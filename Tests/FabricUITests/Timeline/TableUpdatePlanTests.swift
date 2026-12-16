@@ -56,7 +56,6 @@ struct TableUpdatePlanTests {
     /// the old identities yields the new identities, operation by operation and in merged batches alike, and every
     /// kept item that changed place is moved, never removed.
     @Test func replayedPlanProducesTheNewListForRandomEdits() {
-        // Arrange
         var seed = UInt64(0x51A7)
         func next(_ bound: Int) -> Int {
             seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
@@ -66,7 +65,6 @@ struct TableUpdatePlanTests {
         var batchMismatches = 0
         var extraRemovals = 0
 
-        // Act
         for _ in 0..<300 {
             let old = (0..<(5 + next(40))).map { Item(id: $0, content: 0) }
             var new = old.filter { _ in next(5) != 0 }.map { next(4) == 0 ? Item(id: $0.id, content: 1) : $0 }
@@ -90,7 +88,6 @@ struct TableUpdatePlanTests {
             extraRemovals += removals - (old.count - kept.count)
         }
 
-        // Assert
         #expect(mismatches == 0)
         #expect(batchMismatches == 0)
         #expect(extraRemovals == 0)
@@ -98,27 +95,21 @@ struct TableUpdatePlanTests {
 
     /// A first page of rows is one insertion call, not one per row.
     @Test func runOfInsertionsIsOneBatch() {
-        // Arrange
         let new = (0..<100).map { Item(id: $0, content: 0) }
 
-        // Act
         let plan = TableUpdatePlan(from: [Int](), to: new.map(\.id), diff: ListDiffer.diff(from: [Item](), to: new))
 
-        // Assert
         #expect(plan.operations.count == 100)
         #expect(plan.batches == [.insert(IndexSet(integersIn: 0..<100))])
     }
 
     /// One item moved to the front is one move, and an item whose content changed is an update at its new position.
     @Test func movedItemIsOneMoveAndChangedItemIsAnUpdate() {
-        // Arrange
         let old = [Item(id: 1, content: 0), Item(id: 2, content: 0), Item(id: 3, content: 0)]
         let new = [Item(id: 3, content: 0), Item(id: 1, content: 0), Item(id: 2, content: 5)]
 
-        // Act
         let plan = TableUpdatePlan(from: old.map(\.id), to: new.map(\.id), diff: ListDiffer.diff(from: old, to: new))
 
-        // Assert
         #expect(plan.operations == [.move(from: 2, to: 0)])
         #expect(plan.updates == [2])
     }
@@ -127,14 +118,11 @@ struct TableUpdatePlanTests {
     /// their new positions after the other operations, leave the updates, and the replayed plan still yields the new
     /// list; a replaced position that is a new item is ignored.
     @Test func replacedItemsAreRemovedAndInsertedAgainInsteadOfUpdated() {
-        // Arrange
         let old = (0..<6).map { Item(id: $0, content: 0) }
         let new = [Item(id: 1, content: 0), Item(id: 2, content: 7), Item(id: 3, content: 7), Item(id: 4, content: 7), Item(id: 9, content: 0), Item(id: 5, content: 0)]
 
-        // Act
         let plan = TableUpdatePlan(from: old.map(\.id), to: new.map(\.id), diff: ListDiffer.diff(from: old, to: new), replacing: IndexSet([1, 3, 4]))
 
-        // Assert
         #expect(plan.operations == [.remove(0), .insert(4), .remove(3), .remove(1), .insert(1), .insert(3)])
         #expect(plan.updates == [2])
         #expect(Self.replay(plan.operations, on: old.map(\.id), new: new.map(\.id)) == new.map(\.id))

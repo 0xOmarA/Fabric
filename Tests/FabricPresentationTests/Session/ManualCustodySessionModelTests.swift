@@ -20,7 +20,6 @@ struct ManualCustodySessionModelTests {
     /// no action at all (no sign-in), and this process's custody check fails; once the Keychain answers, the check
     /// publishes the key without the custody clock moving, and the same model turns `active` without being rebuilt.
     @Test func unreadableSealingKeyOnManualCustodyShowsWaitingStateWithoutSignIn() async throws {
-        // Arrange
         let fixture = try await SessionFixture.signedIn()
         fixture.keychain.setAnswering(false)
         let process = try await fixture.relaunch()
@@ -31,13 +30,11 @@ struct ManualCustodySessionModelTests {
         let waitingActions = model.actions
         let custodyWhileLocked = await process.checkCustody()
 
-        // Act
         fixture.keychain.setAnswering(true)
         let custodyAfterUnlock = await process.checkCustody()
         await process.credentials.credentialsMayHaveChanged(fixture.account)
         await untilChanged({ model.state }, from: waiting)
 
-        // Assert
         #expect(waiting == .account(.credentialsUnavailable(.interactionRequired)))
         #expect(waitingActions.isEmpty)
         #expect(!custodyWhileLocked)
@@ -51,7 +48,6 @@ struct ManualCustodySessionModelTests {
     /// history", constructs no consent and calls no removal, and leaves every file of the store, the sealing-key item
     /// and the registry stage exactly as they were.
     @Test func dismissingTheRevokedDeviceSheetOnManualCustodyDeletesNothing() async throws {
-        // Arrange
         let fixture = try await SessionFixture.signedIn()
         try await fixture.transition(to: .retired(.deviceRevoked(.hardLogout)))
         let process = try await fixture.relaunch()
@@ -67,11 +63,9 @@ struct ManualCustodySessionModelTests {
         let storeBefore = try await fixture.storeDigests()
         let itemBefore = fixture.sealingItem
 
-        // Act
         sheet.dismiss()
         let lookup = try await fixture.registry.account(fixture.account)
 
-        // Assert
         #expect(model.state == .account(.deviceRevoked))
         #expect(model.actions == [.reviewRetiredSession])
         #expect(sheet.step == .closed(.keptForHistory))
@@ -91,7 +85,6 @@ struct ManualCustodySessionModelTests {
     /// Only the confirmation step of the sheet reaches the removal: asking to remove shows the confirmation, and
     /// confirming hands exactly one consent for this account to the logout journal, which enters `loggingOut`.
     @Test func confirmedRemovalOnManualCustodyHandsTheJournalOneConsentForTheAccount() async throws {
-        // Arrange
         let fixture = try await SessionFixture.signedIn()
         try await fixture.transition(to: .retired(.deviceRevoked(.invalidGrant)))
         let process = try await fixture.relaunch()
@@ -108,11 +101,9 @@ struct ManualCustodySessionModelTests {
         let confirming = sheet.step
         let consentsBeforeConfirmation = removal.consents
 
-        // Act
         await sheet.confirmRemoval()
         let lookup = try await fixture.registry.account(fixture.account)
 
-        // Assert
         #expect(confirming == .confirmingRemoval)
         #expect(consentsBeforeConfirmation.isEmpty)
         #expect(removal.consents == [DestructiveConsent(confirming: .account(fixture.account))])

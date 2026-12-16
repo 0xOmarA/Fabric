@@ -71,17 +71,14 @@ struct MenuClosesWithItsRoomCompositionTests {
     /// The menu card opened on a message of the first room is gone, and no card shows, once the window left that room.
     @Test(arguments: Leaving.allCases)
     func aMessagesMenuClosesWhenTheWindowLeavesItsConversation(way: Leaving) async throws {
-        // Arrange
         let open = try await Self.launch()
         let window = try #require(open.window.window)
         let card = try await Self.openMenuInFirstRoom(open)
 
-        // Act
         try await Self.leave(open, way)
         let shown = (card.isShown, MenuCard.showing(in: window) != nil, window.contentView?.subviews.contains { $0 === card.view } == true)
         await open.close()
 
-        // Assert
         #expect(shown == (false, false, false), "\(way): shown \(shown.0), registered \(shown.1), in the window \(shown.2)")
     }
 
@@ -103,7 +100,6 @@ struct MenuClosesWithItsRoomCompositionTests {
     /// A card opened from a view of the window that is not the transcript closes on navigation, as Slack's menus do.
     @Test(arguments: Moving.allCases)
     func aCardOpenedOutsideTheTranscriptClosesOnNavigation(way: Moving) async throws {
-        // Arrange
         let open = try await Self.launch()
         let window = try #require(open.window.window)
         try await open.showRoomWithRows(open.rooms[0])
@@ -114,7 +110,6 @@ struct MenuClosesWithItsRoomCompositionTests {
         menu.addItem(NSMenuItem(title: "Photos…", action: Selector(("chooseSample:")), keyEquivalent: ""))
         let card = try #require(MenuCard.show(menu, from: anchor))
 
-        // Act
         switch way {
         case .anotherConversation: try await open.showRoomWithRows(open.rooms[1])
         case .rightPane:
@@ -124,7 +119,6 @@ struct MenuClosesWithItsRoomCompositionTests {
         let shown = (card.isShown, MenuCard.showing(in: window) != nil)
         await open.close()
 
-        // Assert
         #expect(shown == (false, false), "\(way): \(shown)")
     }
 
@@ -133,7 +127,6 @@ struct MenuClosesWithItsRoomCompositionTests {
     /// second room took the transcript's place act on nothing: no pinned list and no redaction reach the server, for
     /// either room, and no confirmation opens.
     @Test func anItemChosenLateInAnotherConversationSendsNothing() async throws {
-        // Arrange
         let open = try await Self.launch()
         let card = try await Self.openMenuInFirstRoom(open)
         let timeline = open.window.timeline
@@ -147,7 +140,6 @@ struct MenuClosesWithItsRoomCompositionTests {
         }
         let transport = open.scene.transport
 
-        // Act
         try await open.showRoomWithRows(open.rooms[1])
         await open.scene.settled {
             for (menu, pin, delete) in chosen {
@@ -163,7 +155,6 @@ struct MenuClosesWithItsRoomCompositionTests {
         let sheet = open.window.window?.attachedSheet
         await open.close()
 
-        // Assert
         #expect(writes.isEmpty, "sent: \(writes)")
         #expect(sheet == nil, "a confirmation opened: \(String(describing: sheet))")
     }

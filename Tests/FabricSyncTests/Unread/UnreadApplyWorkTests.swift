@@ -27,13 +27,11 @@ struct UnreadApplyWorkTests {
     /// 40 rooms: each main row takes the message as a delta and nothing walks the unread run, under the cap or over it.
     /// The counts stay what a rebuild computes: one more under the cap, the cap's lower bound over it, the gap named.
     @Test func newMessageInFortyRoomsCostsTheSameStepsAtAHundredTenAndElevenHundredUnread() async throws {
-        // Arrange
         let sizes = [110, 1_100]
         var steps: [Int: Int64] = [:]
         var counts: [Int: [ScopeCounts]] = [:]
         var audits: [Int: [Bool]] = [:]
 
-        // Act
         var store = try await UnreadWorkStore.seed(rooms: 40, unreadPerRoom: sizes[0])
         for size in sizes {
             try await store.grow(to: size)
@@ -42,7 +40,6 @@ struct UnreadApplyWorkTests {
             audits[size] = try await store.audits()
         }
 
-        // Assert
         #expect(steps[1_100] == steps[110], "\(steps)")
         #expect(counts[110]?.map(\.unread.value) == Array(repeating: 111, count: 40))
         #expect(counts[1_100]?.map(\.unread.value) == Array(repeating: 1_000, count: 40))
@@ -55,13 +52,11 @@ struct UnreadApplyWorkTests {
     /// walk 110 events at the first size and stop at the cap at the other two, so the sizes on both sides of the cap
     /// are what tell the delta from a recount.
     @Test func newMessageCostsTheSameStepsAtAHundredTenElevenHundredAndElevenThousandUnread() async throws {
-        // Arrange
         let sizes = [110, 1_100, 11_000]
         var steps: [Int: Int64] = [:]
         var counts: [Int: [ScopeCounts]] = [:]
         var audits: [Int: [Bool]] = [:]
 
-        // Act
         var store = try await UnreadWorkStore.seed(rooms: 1, unreadPerRoom: sizes[0])
         for size in sizes {
             try await store.grow(to: size)
@@ -70,7 +65,6 @@ struct UnreadApplyWorkTests {
             audits[size] = try await store.audits()
         }
 
-        // Assert
         #expect(steps[1_100] == steps[110] && steps[11_000] == steps[110], "\(steps)")
         #expect(counts[110]?.map(\.unread.value) == [111])
         #expect(sizes.dropFirst().allSatisfy { counts[$0]?.map(\.unread.value) == [1_000] })
@@ -84,13 +78,11 @@ struct UnreadApplyWorkTests {
     /// term, whose join no unsigned field classifies here, reads only the user's own member events (`event_member_key`).
     @Test(arguments: [OwnReceiptPlace.sixthMessage, .fortyNineBeforeTheNewest])
     func ownReceiptRecountCostsTheSameStepsAtElevenHundredAndElevenThousandMessages(place: OwnReceiptPlace) async throws {
-        // Arrange
         let sizes = [1_100, 11_000]
         var steps: [Int: Int64] = [:]
         var counts: [Int: UnreadCount] = [:]
         var audits: [Int: Bool] = [:]
 
-        // Act
         for size in sizes {
             let store = try await UnreadWorkStore.seed(rooms: 1, unreadPerRoom: size)
             steps[size] = try await store.ownReceiptSteps(atCopy: place.copy(of: size))
@@ -98,7 +90,6 @@ struct UnreadApplyWorkTests {
             audits[size] = try await store.fixture.auditMatches(try UnreadWorkStore.room(0))
         }
 
-        // Assert
         #expect(steps[11_000] == steps[1_100], "\(steps)")
         #expect(sizes.allSatisfy { counts[$0]?.value == place.unread && counts[$0]?.namesAGap == false }, "\(counts)")
         #expect(place == .sixthMessage || sizes.allSatisfy { counts[$0] == .exact(49) }, "\(counts)")
@@ -111,13 +102,11 @@ struct UnreadApplyWorkTests {
     /// Notifications check the effective read position on each arrival. Neither
     /// that check nor the New line should walk the unread backlog.
     @Test func whereUnreadStartsCostsTheSameStepsAtAHundredAndFiveThousandUnread() async throws {
-        // Arrange
         let sizes = [100, 5_000]
         var steps: [Int: Int64] = [:]
         var positionSteps: [Int: Int64] = [:]
         var found: [Int: Bool] = [:]
 
-        // Act
         for size in sizes {
             let store = try await UnreadWorkStore.seed(rooms: 1, unreadPerRoom: size)
             let room = try UnreadWorkStore.room(0)
@@ -139,7 +128,6 @@ struct UnreadApplyWorkTests {
         }
         print("unread-start-steps: \(sizes.map { "\($0) unread: \(steps[$0] ?? -1) (read position \(positionSteps[$0] ?? -1))" }.joined(separator: "; "))")
 
-        // Assert
         #expect((steps[5_000] ?? .max) <= (steps[100] ?? 0) * 3 / 2, "\(steps)")
         #expect(sizes.allSatisfy { found[$0] == true }, "\(found)")
         #expect((positionSteps[5_000] ?? .max) <= (positionSteps[100] ?? 0) * 3 / 2, "\(positionSteps)")
@@ -148,14 +136,12 @@ struct UnreadApplyWorkTests {
     /// The newest own message is near the live end. Finding the New line must not decode and sort every earlier
     /// message I sent. A newer reply in a thread does not advance the main room's read position.
     @Test func findingTheFirstUnreadDoesNotWalkMyEntireConversation() async throws {
-        // Arrange
         let room = try UnreadWorkStore.room(0)
         let root = try EventId("$own0")
         let expected = try EventId("$firstUnread")
         var steps: [Int64] = []
         var found: [EventId?] = []
 
-        // Act
         for size in [96, 1_024] {
             let fixture = try await UnreadFixture.make()
             try await fixture.join(room)
@@ -172,7 +158,6 @@ struct UnreadApplyWorkTests {
             found.append(result.1)
         }
 
-        // Assert
         print("own-history-start-steps: \(steps)")
         #expect(found == [expected, expected])
         #expect(steps[1] <= steps[0] * 3 / 2)
@@ -181,13 +166,11 @@ struct UnreadApplyWorkTests {
     /// A recent receipt already beats all my messages. Finding it should not query
     /// and sort all my messages just because they fall outside the recent slice.
     @Test func aRecentReceiptBoundsTheOwnHistoryLookup() async throws {
-        // Arrange
         let room = try UnreadWorkStore.room(0)
         let receipt = try EventId("$covered")
         var steps: [Int64] = []
         var matches: [Bool] = []
 
-        // Act
         for size in [96, 1_024] {
             let fixture = try await UnreadFixture.make()
             try await fixture.join(room)
@@ -207,7 +190,6 @@ struct UnreadApplyWorkTests {
             matches.append(result.1)
         }
 
-        // Assert
         #expect(matches == [true, true])
         #expect(steps[1] <= steps[0] * 3 / 2, "\(steps)")
     }
@@ -215,7 +197,6 @@ struct UnreadApplyWorkTests {
     /// Only an older main message is mine. Newer thread replies cross both page boundaries and must not
     /// move the line or prevent the Unreads list from finding the next two main messages.
     @Test func firstUnreadAfterManyThreadRepliesAgreesWithTheUnreadsList() async throws {
-        // Arrange
         let fixture = try await UnreadFixture.make()
         let room = try UnreadWorkStore.room(0)
         try await fixture.join(room)
@@ -226,7 +207,6 @@ struct UnreadApplyWorkTests {
         events += [.message("$first"), .message("$second")]
         try await fixture.sync(room, events, edges: try UnreadEdges.first())
 
-        // Act
         let result = try await fixture.read { snapshot throws(StoreFailure) -> (EventId?, [EventId]) in
             guard case .interned(let nid) = try snapshot.lookup(room) else { return (nil, []) }
             let first = try UnreadStart.firstEvent(room: nid, roomId: room, account: UnreadFixture.me, in: snapshot)
@@ -234,7 +214,6 @@ struct UnreadApplyWorkTests {
             return (first, unread)
         }
 
-        // Assert
         #expect(result.0 == expected.first)
         #expect(result.1 == expected)
     }
@@ -246,14 +225,12 @@ struct UnreadApplyWorkTests {
     /// walks the room's unread messages down to the position or to the cap of 1,000 (about 44,000 steps a page in the
     /// history profile). The steps of the other projection the store runs (`RelationsIndex`) are printed beside them.
     @Test func aPageOfOlderHistoryCostsTheSameStepsAtAHundredTenThousandAndAHundredThousandMessages() async throws {
-        // Arrange
         let sizes = [100, 10_000, 100_000]
         var steps: [Int: Int64] = [:]
         var others: [Int: Int64] = [:]
         var kept: [Int: Bool] = [:]
         var audits: [Int: Bool] = [:]
 
-        // Act
         for size in sizes {
             let store = try await UnreadWorkStore.seed(rooms: 1, unreadPerRoom: size)
             let room = try UnreadWorkStore.room(0)
@@ -267,7 +244,6 @@ struct UnreadApplyWorkTests {
         }
         print("history-page-steps: \(sizes.map { "\($0) messages: counts \(steps[$0] ?? -1), other projections \(others[$0] ?? -1)" }.joined(separator: "; "))")
 
-        // Assert
         #expect(steps[10_000] == steps[100] && steps[100_000] == steps[100], "\(steps)")
         #expect(sizes.allSatisfy { kept[$0] == true }, "\(kept)")
         #expect(sizes.allSatisfy { audits[$0] == true }, "\(audits)")
@@ -279,13 +255,11 @@ struct UnreadApplyWorkTests {
     /// the room again (only the row's gap facts are taken again), and the rows equal a rebuild. Before, every such page
     /// counted the newest 1,000 again (about 35,000 steps a page in the history profile).
     @Test func aPageBelowARoomOverTheCapWithNoReadPositionCostsTheSameStepsAtEverySize() async throws {
-        // Arrange
         let sizes = [2_000, 10_000, 100_000]
         var steps: [Int: Int64] = [:]
         var kept: [Int: Bool] = [:]
         var audits: [Int: Bool] = [:]
 
-        // Act
         for size in sizes {
             let store = try await UnreadWorkStore.seed(rooms: 1, unreadPerRoom: size)
             let before = try await store.mainCounts()
@@ -296,7 +270,6 @@ struct UnreadApplyWorkTests {
         }
         print("capped-page-steps: \(sizes.map { "\($0) messages: counts \(steps[$0] ?? -1)" }.joined(separator: "; "))")
 
-        // Assert
         #expect(steps[10_000] == steps[2_000] && steps[100_000] == steps[2_000], "\(steps)")
         #expect(sizes.allSatisfy { kept[$0] == true }, "\(kept)")
         #expect(sizes.allSatisfy { audits[$0] == true }, "\(audits)")
@@ -306,14 +279,11 @@ struct UnreadApplyWorkTests {
     /// projections run room by room, run no projection step: other users' receipts are no input of the counts
     /// (`othersReceipts`, DC 11.4), whatever the rooms hold.
     @Test func otherUsersReceiptsInFortyRoomsRunNoProjectionStep() async throws {
-        // Arrange
         let store = try await UnreadWorkStore.seed(rooms: 40, unreadPerRoom: 1_100)
 
-        // Act
         let steps = try await store.foreignReceiptSteps(perRoom: 5)
         let stored = try await store.fixture.receiptRow(try UnreadWorkStore.room(39), user: try UnreadWorkStore.reader(4))
 
-        // Assert
         #expect(steps == 0)
         #expect(stored.map(\.event) == ["$w39-01099"])
     }

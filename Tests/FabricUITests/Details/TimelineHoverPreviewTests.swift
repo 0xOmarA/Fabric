@@ -58,33 +58,27 @@ struct TimelineHoverPreviewTests {
 
     /// Resting on the picture asks for its person's card once the delay has passed.
     @Test func restingOnThePictureAsksForTheCardAfterTheDelay() {
-        // Arrange
         let scene = Scene()
         defer { scene.close() }
 
-        // Act
         scene.cards.rest(on: scene.picture, target: .user(Self.zoe), in: Self.timeline, anchor: scene.picture.bounds, alignLeading: true)
         let early = scene.revealed
         scene.passDelays()
 
-        // Assert
         #expect(early.isEmpty, "the card was asked for before the delay")
         #expect(scene.revealed == [.user(Self.zoe)])
     }
 
     /// Leaving the picture before the delay has passed asks for nothing.
     @Test func leavingFirstAsksForNothing() {
-        // Arrange
         let scene = Scene()
         defer { scene.close() }
 
-        // Act
         scene.cards.rest(on: scene.picture, target: .user(Self.zoe), in: Self.timeline, anchor: scene.picture.bounds, alignLeading: true)
         scene.cards.leave(scene.picture)
         scene.passDelays()
         scene.passDelays()
 
-        // Assert
         #expect(scene.revealed.isEmpty)
         #expect(scene.cards.owner == nil)
     }
@@ -92,7 +86,6 @@ struct TimelineHoverPreviewTests {
     /// Crossing a sender's picture and name in either direction doesn't dismiss
     /// the card or replace it under the pointer. Another row gets its own delay.
     @Test func crossingTheSenderKeepsOneCardInPlace() throws {
-        // Arrange
         let scene = Scene()
         defer { scene.close() }
         let window = NSWindow(contentRect: CGRect(x: -4000, y: -4000, width: 500, height: 320), styleMask: .borderless, backing: .buffered, defer: true)
@@ -113,7 +106,6 @@ struct TimelineHoverPreviewTests {
             scene.cards.show(card, for: request, over: view)
         }
 
-        // Act
         enter(photo)
         scene.passDelays()
         let card = try #require(scene.cards.popover)
@@ -123,7 +115,6 @@ struct TimelineHoverPreviewTests {
         enter(name)
         scene.passDelays()
 
-        // Assert
         #expect(scene.cards.popover === card && card.panel?.frame == frame)
         #expect(scene.cards.owner === name)
         enter(photo)
@@ -150,7 +141,6 @@ struct TimelineHoverPreviewTests {
 
     /// The user's own card offers Set a status and Upload Photo and names no user ID; anyone else's offers Message alone.
     @Test func theButtonsFollowWhoseCardItIs() {
-        // Arrange
         let own = ProfileCardContent(
             name: "Omar", userID: "@omar:fabric.test", avatar: .person("@omar:fabric.test"), isVerified: false, presence: .online, status: nil,
             localTime: nil, offersMessage: false, isYou: true, role: "Admin")
@@ -158,11 +148,9 @@ struct TimelineHoverPreviewTests {
             name: "Zoe", userID: "@zoe:fabric.test", avatar: .person("@zoe:fabric.test"), isVerified: false, presence: .away, status: nil,
             localTime: nil, offersMessage: true)
 
-        // Act
         let ownCard = Self.card(own)
         let otherCard = Self.card(other)
 
-        // Assert
         #expect(ownCard.buttons.map(\.command) == [.setStatus, .uploadPhoto])
         #expect(otherCard.buttons.map(\.command) == [.message])
         #expect(ownCard.photoTop > otherCard.photoTop, "the role strip did not push the photo down")

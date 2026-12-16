@@ -41,10 +41,8 @@ struct MainWindowRenders {
     /// pane shows its rows. The audits of its renders are written to `findings/s3-<state>.json`.
     @Test(arguments: MainWindowRenders.conversations)
     func mainWindowRendersTheCorpusWithAudits(_ conversation: MainWindowConversation) async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "main-window")
 
-        // Act
         let run = try await DesignScene.run(seeding: conversation.parts) { scene, corpus in
             let session = corpus.session
             let manifest = corpus.manifest
@@ -60,7 +58,6 @@ struct MainWindowRenders {
             return MainWindowRun(outputs: outputs, manifest: manifest, mediaReads: scene.mediaReads(), interest: scene.mediaInterestReport())
         }
 
-        // Assert
         let outputs = run.value.outputs
         #expect(outputs.count == RenderSet.a.appearances.count)
         #expect(outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path) && FileManager.default.fileExists(atPath: $0.sidecarURL.path) })

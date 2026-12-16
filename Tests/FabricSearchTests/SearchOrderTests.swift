@@ -17,7 +17,6 @@ struct SearchOrderTests {
     /// matching over the plaintext the test wrote); the sync and pagination writers that store these events in
     /// production are DC's other packages, so events are stored the way they store them.
     @Test func searchFirstPageIsNewestByMessageTimeAfterBackfill() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let room = TestIDs.room("history")
         let start2016: Int64 = 1_451_606_400_000
@@ -42,11 +41,9 @@ struct SearchOrderTests {
         _ = try await store.drain()
         let oracle = corpus.filter { BruteForce.contains($0.body, "status report") }.sorted { $0.timestamp > $1.timestamp }.map(\.id)
 
-        // Act
         let first = try await store.search("status report")
         let all = try await store.searchAll("status report")
 
-        // Assert
         #expect(first.hits.map(\.event) == Array(oracle.prefix(30)))
         #expect(all.map(\.event) == oracle)
         #expect(first.coverage[room]?.indexing == 0)

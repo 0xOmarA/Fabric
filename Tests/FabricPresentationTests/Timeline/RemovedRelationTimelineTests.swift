@@ -33,20 +33,17 @@ struct RemovedRelationTimelineTests {
     /// Fabric in the room (Alice's reaction as the account sees it).
     @Test(arguments: [PresentationStore.me, PresentationStore.alice])
     func removedReactionLeavesNoRowInAnyFrame(_ sender: UserId) async throws {
-        // Arrange
         let store = try await Self.store()
         let reaction = try await Self.reacted(sender, as: "$reaction", in: store)
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let before = timeline.events
         let pillsBefore = timeline.content(of: "$message")?.messageItem?.header.reactions.map(\.count)
 
-        // Act
         try await store.sync([Self.redaction("$removal", of: reaction, by: sender, at: 1_700_000_300_000)])
         let frames = await Self.framesUntilNextWindow(timeline)
         let pillsAfter = timeline.content(of: "$message")?.messageItem?.header.reactions.map(\.count)
         await store.release()
 
-        // Assert
         #expect(before == ["$message"])
         #expect(pillsBefore == [1])
         #expect(frames.count > 1, "the removal brought no new window")
@@ -57,21 +54,18 @@ struct RemovedRelationTimelineTests {
     /// Two people reacted with the same key and Alice takes hers back: the pill goes from 2 to 1 and names Bob only;
     /// the kept row of Alice's reaction is counted nowhere.
     @Test func removedReactionLeavesTheOthersCountAndNames() async throws {
-        // Arrange
         let store = try await Self.store()
         let alices = try await Self.reacted(PresentationStore.alice, as: "$alice-reaction", in: store)
         _ = try await Self.reacted(PresentationStore.bob, as: "$bob-reaction", in: store, sendMessage: false)
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let before = timeline.content(of: "$message")?.messageItem?.header.reactions.first
 
-        // Act
         try await store.sync([Self.redaction("$removal", of: alices, by: PresentationStore.alice, at: 1_700_000_300_000)])
         await timeline.nextWindow()
         let after = timeline.content(of: "$message")?.messageItem?.header.reactions.first
         let events = timeline.events
         await store.release()
 
-        // Assert
         #expect(before?.count == 2)
         #expect(Self.namedCount(before?.reactors) == 2)
         #expect(after?.count == 1)
@@ -84,24 +78,20 @@ struct RemovedRelationTimelineTests {
     /// file: the store sets no `secure_delete`, so a deleted row's bytes stay there until SQLite reuses the page, as a
     /// deleted message's text does; the reaction is removed as a message is.
     @Test func removedReactionLeavesNoKeyInAnyRow() async throws {
-        // Arrange
         let store = try await Self.store()
         let reaction = try await Self.reacted(PresentationStore.alice, as: "$reaction", in: store)
         let before = try Self.tablesHolding(Self.key, in: store)
 
-        // Act
         try await store.sync([Self.redaction("$removal", of: reaction, by: PresentationStore.alice, at: 1_700_000_300_000)])
         await store.release()
         let after = try Self.tablesHolding(Self.key, in: store)
 
-        // Assert
         #expect(!before.isEmpty, "the scan found the key nowhere before the removal")
         #expect(after == [], "the removed reaction's key is still stored in \(after)")
     }
 
     /// An encrypted poll vote taken back: the poll counts no vote, and no frame shows a row for the vote.
     @Test func removedPollVoteLeavesNoRowInAnyFrame() async throws {
-        // Arrange
         let store = try await Self.store()
         let crypto = PresentationCrypto(store: store)
         let alice = try SessionCreator.of(PresentationStore.alice, device: "ALICEDEVICE")
@@ -121,13 +111,11 @@ struct RemovedRelationTimelineTests {
         let before = timeline.events
         let votesBefore = Self.votes(timeline.content(of: "$poll"))
 
-        // Act
         try await store.sync([Self.redaction("$removal", of: vote, by: PresentationStore.alice, at: 1_700_000_300_000)])
         let frames = await Self.framesUntilNextWindow(timeline)
         let votesAfter = Self.votes(timeline.content(of: "$poll"))
         await store.release()
 
-        // Assert
         #expect(before == ["$poll"])
         #expect(votesBefore == [0, 1])
         #expect(frames.allSatisfy { $0 == ["$poll"] }, "a frame showed another row: \(frames)")
@@ -137,7 +125,6 @@ struct RemovedRelationTimelineTests {
     /// An encrypted edit taken back: the message shows its first words again, unedited, and no frame shows a row for
     /// the edit.
     @Test func removedEditLeavesNoRowInAnyFrame() async throws {
-        // Arrange
         let store = try await Self.store()
         let crypto = PresentationCrypto(store: store)
         let alice = try SessionCreator.of(PresentationStore.alice, device: "ALICEDEVICE")
@@ -156,13 +143,11 @@ struct RemovedRelationTimelineTests {
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let before = timeline.content(of: "$message")?.messageItem
 
-        // Act
         try await store.sync([Self.redaction("$removal", of: edit, by: PresentationStore.alice, at: 1_700_000_300_000)])
         let frames = await Self.framesUntilNextWindow(timeline)
         let after = timeline.content(of: "$message")?.messageItem
         await store.release()
 
-        // Assert
         #expect(before?.document == RichContent.document(plainBody: "see you at 6"))
         #expect(frames.allSatisfy { $0 == ["$message"] }, "a frame showed another row: \(frames)")
         #expect(after?.document == RichContent.document(plainBody: "see you at 5"))
@@ -172,7 +157,6 @@ struct RemovedRelationTimelineTests {
     /// An encrypted reaction this Mac first receives together with its removal, its full copy and the redaction in one
     /// sync, leaves no row: the relation is recorded as the redaction is applied, before the bytes forget it.
     @Test func aReactionReceivedWithItsRemovalLeavesNoRow() async throws {
-        // Arrange
         let store = try await Self.store()
         let crypto = PresentationCrypto(store: store)
         let alice = try SessionCreator.of(PresentationStore.alice, device: "ALICEDEVICE")
@@ -186,12 +170,10 @@ struct RemovedRelationTimelineTests {
         try await crypto.deliver(initial, room: Self.room, creator: alice, provenance: alice.direct)
         try await store.sync([message, reaction, Self.redaction("$removal", of: reaction, by: PresentationStore.alice, at: 1_700_000_300_000)])
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let events = timeline.events
         await store.release()
 
-        // Assert
         #expect(events == ["$message"])
     }
 
@@ -200,19 +182,16 @@ struct RemovedRelationTimelineTests {
     /// type, sender and time with an empty content, and its removal names only the event, so nothing says it was a
     /// reaction. Pinned, so a change of it is a decision.
     @Test func aReactionReceivedAlreadyRemovedShowsAsRemoved() async throws {
-        // Arrange
         let store = try await Self.store()
         let message = TestMessage("$message", in: Self.room, from: PresentationStore.bob, body: "lunch at noon?", at: 1_700_000_100_000)
         let served = TestMessage("$reaction", in: Self.room, from: PresentationStore.alice, type: "m.room.encrypted", extra: "", content: "{}", at: 1_700_000_200_000)
         try await store.sync([message, served, Self.redaction("$removal", of: served, by: PresentationStore.alice, at: 1_700_000_300_000)])
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let content = timeline.content(of: "$reaction")
         let events = timeline.events
         await store.release()
 
-        // Assert
         #expect(events == ["$message", "$reaction"])
         guard case .redacted? = content else {
             Issue.record("the reaction received already removed does not show as removed: \(String(describing: content))")
@@ -223,7 +202,6 @@ struct RemovedRelationTimelineTests {
     /// The control: an encrypted message taken back still shows as removed, so the rule above hides only what changed
     /// another event.
     @Test func removedMessageStillShowsAsRemoved() async throws {
-        // Arrange
         let store = try await Self.store()
         let crypto = PresentationCrypto(store: store)
         let alice = try SessionCreator.of(PresentationStore.alice, device: "ALICEDEVICE")
@@ -237,13 +215,11 @@ struct RemovedRelationTimelineTests {
         try await crypto.decrypt([message], in: Self.room)
         let timeline = await TimelineProbe.open(store, room: Self.room)
 
-        // Act
         try await store.sync([Self.redaction("$removal", of: message, by: PresentationStore.alice, at: 1_700_000_300_000)])
         await timeline.nextWindow()
         let content = timeline.content(of: "$message")
         await store.release()
 
-        // Assert
         guard case .redacted? = content else {
             Issue.record("the removed message does not show as removed: \(String(describing: content))")
             return

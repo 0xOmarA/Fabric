@@ -20,7 +20,6 @@ struct LateRoomKeySystemTests {
     func firstMessageOpensOnceItsKeyArrivesInEveryOrder(role: HostRoleArgument, order: KeyOrder) async throws {
         try await ProcessRig.with { rig in
             try await HandoverCryptoPeer.with(in: rig) { bob in
-                // Arrange
                 let owner = try await rig.launch(role)
                 let account = try await rig.signIn("late", through: owner)
                 let first = try await owner.waitForOwning(account.key)
@@ -28,7 +27,6 @@ struct LateRoomKeySystemTests {
                 let room = try await rig.sharedRoom(account, with: bob)
                 let session = try await bob.holdKey(of: room)
 
-                // Act
                 let delivery = try await order.deliver(session: session, in: room, to: account, through: owner, bob: bob, rig: rig)
                 let opened = try await rig.readable(delivery.message, account: account, through: owner)
                 let successor = try await rig.nextOwner(after: owner, generation: first, account: account)
@@ -39,7 +37,6 @@ struct LateRoomKeySystemTests {
                 let claims = try await owner.listener.log().filter { $0.path == HandoverCryptoPeer.claimPath }
                     + (try await successor.listener.log().filter { $0.path == HandoverCryptoPeer.claimPath })
 
-                // Assert
                 #expect((delivery.waiting != nil) == order.waits)
                 #expect(delivery.waiting?.body == nil)
                 #expect((delivery.waiting?.undecryptable != nil) == order.waits)
@@ -58,7 +55,6 @@ struct LateRoomKeySystemTests {
     @Test func keyArrivingAfterTheHandoverOpensTheAgentsMessageInTheApp() async throws {
         try await ProcessRig.with { rig in
             try await HandoverCryptoPeer.with(in: rig) { bob in
-                // Arrange
                 let agent = try await rig.launch(.agent)
                 let account = try await rig.signIn("handover", through: agent)
                 let first = try await agent.waitForOwning(account.key)
@@ -72,7 +68,6 @@ struct LateRoomKeySystemTests {
                 let next = try await app.waitForOwning(account.key, after: first)
                 let inheritedByTheApp = try #require(try await app.eventStates([opening], account: account.key).first)
 
-                // Act
                 try await bob.sendHeldKey(of: room, to: account)
                 let opened = try await rig.readable(opening, account: account, through: app)
                 try await app.submitText("reply", to: room, account: account.key)
@@ -81,7 +76,6 @@ struct LateRoomKeySystemTests {
                 let reply = bob.peer.events(named: "room_message").filter { (try? $0.data.decode(String.self, at: "body")) == "reply" }
                 let claims = try await app.listener.log().filter { $0.path == HandoverCryptoPeer.claimPath }
 
-                // Assert
                 #expect(placedByTheAgent.body == nil)
                 #expect(placedByTheAgent.undecryptable != nil)
                 #expect(next == first + 1)

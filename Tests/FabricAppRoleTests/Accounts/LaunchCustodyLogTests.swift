@@ -18,14 +18,12 @@ struct LaunchCustodyLogTests {
     /// A signed-in account's surface opens with its store usable, and the launch line reads `usable` and nothing more:
     /// none of the store ID's or the key check's bytes, in the line's full text or in what the unified log shows in clear.
     @Test func launchCustodyLineNamesTheVerdictAndNoneOfItsBytes() async throws {
-        // Arrange
         let scene = try AppScene()
         let account = try await scene.signIn()
         let process = try await AppProcess.open(scene.system)
         let row = try #require(await process.listedAccounts().accounts?.first { $0.key == account.key })
         let own = CrashScope(world: try TestScratch.newFolder(named: "custody-lines"))
 
-        // Act
         let lines = await LogTap.listen { tap in
             let opening = await CrashPoints.withScope(own) { await AccountSurface.open(row, process: process) }
             if case .unavailable = opening {
@@ -34,7 +32,6 @@ struct LaunchCustodyLogTests {
             return tap.records.filter { $0.origin == .crashWorld(own.world) && $0.category == .launch && $0.text.hasPrefix("launch custody check:") }
         }
 
-        // Assert
         #expect(lines.map(\.text).contains("launch custody check: usable"))
         #expect(lines.allSatisfy { $0.text == $0.publicText }, "the custody line hides nothing, so it must hold nothing secret")
         #expect(lines.allSatisfy { !$0.text.contains("storeID") && !$0.text.contains("keyCheck") }, "lines: \(lines.map(\.text))")

@@ -24,7 +24,6 @@ struct TextFitAuditTests {
     /// its padding, is not; a truncating label is found once its text and padding pass its frame, but not one whose
     /// value carries its own truncating paragraph style, which draws into its padding as a clipping label does.
     @Test func findsTheTextAFrameCuts() {
-        // Arrange
         let text = "Erwähnungen"
         let width = Self.advance(text)
         let window = FixtureWindows.make(size: DesignSize(width: 400, height: 200))
@@ -37,11 +36,9 @@ struct TextFitAuditTests {
         styled.attributedStringValue = NSAttributedString(string: text, attributes: [.font: Self.font, .paragraphStyle: style])
         [cut, whole, truncated, styled].forEach { window.contentView?.addSubview($0) }
 
-        // Act
         let findings = TextFitAudit.findings(in: window)
         window.close()
 
-        // Assert
         let tooWide = findings.filter { if case .tooWide = $0.kind { true } else { false } }
         #expect(tooWide.count == 2, "\(findings)")
         #expect(tooWide.allSatisfy { $0.text == text })
@@ -51,18 +48,15 @@ struct TextFitAuditTests {
 
     /// Two labels whose texts cross are found overlapping; side by side they are not.
     @Test func findsTextsThatOverlap() {
-        // Arrange
         let window = FixtureWindows.make(size: DesignSize(width: 400, height: 200))
         let first = Self.label("Nachrichten", x: 10, y: 10, width: 120, alignment: .left, mode: .byClipping)
         let second = Self.label("Dateien", x: 60, y: 10, width: 120, alignment: .left, mode: .byClipping)
         let apart = Self.label("Threads", x: 10, y: 100, width: 120, alignment: .left, mode: .byClipping)
         [first, second, apart].forEach { window.contentView?.addSubview($0) }
 
-        // Act
         let findings = TextFitAudit.findings(in: window)
         window.close()
 
-        // Assert
         let overlaps = findings.compactMap { finding -> String? in
             if case .overlaps(let other) = finding.kind { "\(finding.text) | \(other)" } else { nil }
         }
@@ -74,7 +68,6 @@ struct TextFitAuditTests {
     /// that overflows a holder that does not clip draws whole, and a label half scrolled out of a scroll view's clip
     /// view is scrolling: neither is found.
     @Test func findsTextDrawnOutsideWhereItsViewShows() {
-        // Arrange
         let window = FixtureWindows.make(size: DesignSize(width: 400, height: 300))
         let offWindow = Self.label("Nachrichten", x: -500, y: 10, width: 120, alignment: .left, mode: .byClipping)
         let clipping = NSView(frame: NSRect(x: 10, y: 60, width: 60, height: 30))
@@ -93,11 +86,9 @@ struct TextFitAuditTests {
         scroll.documentView = document
         [offWindow, clipping, open, tab, scroll].forEach { window.contentView?.addSubview($0) }
 
-        // Act
         let findings = TextFitAudit.findings(in: window)
         window.close()
 
-        // Assert
         let outside = findings.filter { if case .drawnOutside = $0.kind { true } else { false } }
         #expect(Set(outside.map(\.text)) == ["Nachrichten", "Angeheftet", "Dateien"], "\(findings)")
         #expect(outside.allSatisfy { $0.hidesText })
@@ -106,18 +97,15 @@ struct TextFitAuditTests {
 
     /// A shown label squeezed to no width shows none of its text and is found; the same label at its width is not.
     @Test func findsALabelSqueezedToNothing() {
-        // Arrange
         let text = "Erwähnungen"
         let window = FixtureWindows.make(size: DesignSize(width: 400, height: 200))
         let squeezed = Self.label(text, x: 10, y: 10, width: 0, alignment: .center, mode: .byClipping)
         let whole = Self.label(text, x: 10, y: 60, width: Self.advance(text) + 1, alignment: .center, mode: .byClipping)
         [squeezed, whole].forEach { window.contentView?.addSubview($0) }
 
-        // Act
         let findings = TextFitAudit.findings(in: window)
         window.close()
 
-        // Assert
         #expect(findings.map(\.kind) == [.collapsed], "\(findings)")
         #expect(findings.allSatisfy { $0.text == text && $0.hidesText && Int($0.frame.minY) == 200 - 10 - 20 }, "\(findings)")
     }
@@ -126,7 +114,6 @@ struct TextFitAuditTests {
     /// a left-aligned value is not. W13.2's Arabic S4 drew the query "glass" over the band field's scope label
     /// "example.org" while the audit saw neither: it never looked inside a field and held a view and its subviews apart.
     @Test func findsALabelInsideAFieldOverTheFieldsValue() {
-        // Arrange
         let window = FixtureWindows.make(size: DesignSize(width: 400, height: 200))
         let over = Self.searchField("glass", alignment: .right, y: 20)
         let beside = Self.searchField("glass", alignment: .left, y: 120)
@@ -135,11 +122,9 @@ struct TextFitAuditTests {
             window.contentView?.addSubview(field)
         }
 
-        // Act
         let findings = TextFitAudit.findings(in: window)
         window.close()
 
-        // Assert
         #expect(Self.overlaps(in: findings) == ["example.org | glass"], "\(findings)")
         #expect(findings.filter(\.blocksWhateverTheWords).count == 1, "\(findings)")
         let frame = findings.first { if case .overlaps = $0.kind { true } else { false } }?.frame
@@ -151,7 +136,6 @@ struct TextFitAuditTests {
     /// the label is not.
     @Test func findsAFocusedFieldsQueryUnderALabelInsideIt() throws {
         for (alignment, expected) in [(NSTextAlignment.right, ["example.org | glass"]), (.left, [])] {
-            // Arrange
             let window = FixtureWindows.make(size: DesignSize(width: 400, height: 200))
             let field = Self.searchField("glass", alignment: alignment, y: 20)
             field.addSubview(Self.scopeLabel(in: field))
@@ -160,11 +144,9 @@ struct TextFitAuditTests {
             let editor = try #require(field.currentEditor() as? NSTextView)
             try #require(editor.isFieldEditor && editor.isDescendant(of: field))
 
-            // Act
             let findings = TextFitAudit.findings(in: window)
             window.close()
 
-            // Assert
             #expect(Self.overlaps(in: findings) == expected, "\(alignment.rawValue): \(findings)")
             #expect(findings.count == expected.count, "\(alignment.rawValue): \(findings)")
         }
@@ -173,7 +155,6 @@ struct TextFitAuditTests {
     /// Hosted SwiftUI texts drawn over each other, and one under an AppKit label, are found overlapping; a SwiftUI text
     /// alone is not. The audit reads their frames from their accessibility elements (`DrawnTextReader`).
     @Test func findsHostedTextsOverEachOtherOrUnderAnAppKitLabel() throws {
-        // Arrange
         DrawnTextReader.enable()
         let window = FixtureWindows.make(size: DesignSize(width: 400, height: 200))
         let host = NSHostingView(rootView: OverlappingHostedTexts())
@@ -182,12 +163,10 @@ struct TextFitAuditTests {
         window.contentView?.addSubview(Self.label("Speicherort", x: 20, y: 200 - 110 - 18, width: 120, alignment: .left, mode: .byClipping))
         WindowRenderer.settle(window, try #require(FrameView.of(window)))
 
-        // Act
         let findings = TextFitAudit.findings(in: window)
         let hosted = DrawnTextReader.texts(of: window).map(\.text)
         window.close()
 
-        // Assert
         #expect(Set(hosted) == ["Herunterladen", "Hilfe", "Speicher", "Cache"], "\(hosted)")
         #expect(Set(Self.overlaps(in: findings)) == ["Herunterladen | Hilfe", "Cache | Speicherort"], "\(findings)")
         #expect(findings.count == 2, "\(findings)")
@@ -198,7 +177,6 @@ struct TextFitAuditTests {
     /// another inside the scrolled content still overlaps; and one cut off by an ancestor that does not scroll, past the
     /// window's edge, is found as before.
     @Test func hostedTextBelowAScrollViewsFoldIsShownAndEveryOtherCutStillIsNot() throws {
-        // Arrange
         DrawnTextReader.enable()
         let window = FixtureWindows.make(size: DesignSize(width: 400, height: 300))
         let scroll = NSScrollView(frame: NSRect(x: 20, y: 180, width: 200, height: 100))
@@ -214,12 +192,10 @@ struct TextFitAuditTests {
         window.contentView?.addSubview(clip)
         WindowRenderer.settle(window, try #require(FrameView.of(window)))
 
-        // Act
         let findings = TextFitAudit.findings(in: window)
         let hosted = DrawnTextReader.texts(of: window).map(\.text)
         window.close()
 
-        // Assert
         let outside = findings.filter { if case .drawnOutside = $0.kind { true } else { false } }
         #expect(Set(hosted).isSuperset(of: ["Oben", "Unten", "Seitlich abgeschnitten", "Abgeschnitten"]), "\(hosted)")
         #expect(Set(outside.map(\.text)) == ["Seitlich abgeschnitten", "Abgeschnitten"], "\(findings)")

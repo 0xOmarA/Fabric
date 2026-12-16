@@ -40,14 +40,11 @@ struct RoomCreationRequestTests {
     /// when encrypted, and `events_default` 100 only for spaces, with nothing else overridden and no room version named.
     @Test(arguments: kinds)
     func newRoomFormSendsTheRequestPerKind(_ kind: Kind) {
-        // Arrange
         let spec = CreateRoomSpec(
             name: "Plans", topic: "Weekly", visibility: kind.visibility, encrypted: kind.encrypted, addressLocalPart: "plans", invitees: [], isSpace: kind.isSpace)
 
-        // Act
         let request = RoomCreationRequests.request(for: spec, version: .serverDefault, server: Self.server)
 
-        // Assert
         #expect(request.visibility == (kind.visibility == .publicRoom ? .public : .private))
         #expect(request.preset == (kind.visibility == .publicRoom ? .publicChat : .privateChat))
         #expect(request.roomAliasName == "plans")
@@ -61,14 +58,11 @@ struct RoomCreationRequestTests {
     /// A room left unnamed (New Group or Room lets the name stay empty, DESIGN.md 3.17.2) sends no `name`, so the
     /// server writes no empty `m.room.name` and the room is named from its members; a named one sends its name.
     @Test func unnamedRoomSendsNoName() {
-        // Arrange
         let unnamed = CreateRoomSpec(name: "", topic: nil, visibility: .privateRoom, encrypted: true, addressLocalPart: nil, invitees: [], isSpace: false)
         let named = CreateRoomSpec(name: "Plans", topic: nil, visibility: .privateRoom, encrypted: true, addressLocalPart: nil, invitees: [], isSpace: false)
 
-        // Act
         let requests = [unnamed, named].map { RoomCreationRequests.request(for: $0, version: .serverDefault, server: Self.server) }
 
-        // Assert
         #expect(requests.map(\.name) == [nil, "Plans"])
     }
 
@@ -76,17 +70,14 @@ struct RoomCreationRequestTests {
     /// `restricted` rule naming the space, a canonical `m.space.parent` with the own server, `additional_creators` and
     /// the version.
     @Test func restrictedRoomInASpaceWithACoCreatorWritesItsRuleParentAndCreators() throws {
-        // Arrange
         let bob = try UserId("@bob:fabric.test")
         let spec = CreateRoomSpec(
             name: "Plans", topic: nil, visibility: .privateRoom, encrypted: false, addressLocalPart: nil, invitees: [bob], isSpace: false,
             joining: .spaceMembers(Self.space), place: .inSpace(Self.space), coCreators: [bob])
 
-        // Act
         let request = RoomCreationRequests.request(for: spec, version: .explicit(.v12), server: Self.server)
         let features = RoomCreationRequests.features(of: spec)
 
-        // Assert
         #expect(features == [.restrictedJoinRule, .additionalCreators])
         #expect(request.roomVersion == "12")
         #expect(request.creationContent == ["additional_creators": ["@bob:fabric.test"]])

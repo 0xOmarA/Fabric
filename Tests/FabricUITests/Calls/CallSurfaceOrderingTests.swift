@@ -14,14 +14,11 @@ import Testing
 struct CallSurfaceOrderingTests {
     /// A test copy's call window, presented and brought back, is ordered among its own windows only, at the normal level.
     @Test func callWindowOfATestCopyIsNeverOrderedInFrontOfOtherApps() {
-        // Arrange
         let (controller, panel) = Self.callWindow()
 
-        // Act
         controller.present(.amongOwnWindows)
         controller.bringBack(.amongOwnWindows)
 
-        // Assert
         #expect(panel.orders == [.amongOwnWindows, .amongOwnWindows])
         #expect(panel.level == .normal)
         #expect(!panel.isFloatingPanel)
@@ -29,14 +26,11 @@ struct CallSurfaceOrderingTests {
 
     /// The shipping app's call window comes to the front of every application, as a floating panel.
     @Test func shippingCallWindowComesToTheFrontOfEveryApp() {
-        // Arrange
         let (controller, panel) = Self.callWindow()
 
-        // Act
         controller.present(.onScreen)
         controller.bringBack(.onScreen)
 
-        // Assert
         #expect(panel.orders == [.inFrontOfEveryApp, .inFrontOfEveryApp])
         #expect(panel.level == .floating)
         #expect(panel.isFloatingPanel)
@@ -45,16 +39,13 @@ struct CallSurfaceOrderingTests {
     /// The ring mirror's floating panel, ordered as a test copy orders it, takes the normal level and is ordered among
     /// the app's own windows; as the shipping app orders it, it stays floating and comes to the front of every app.
     @Test func ringPanelIsOrderedAsTheDisplaySays() {
-        // Arrange
         let testCopy = OrderRecordingPanel.floating()
         let shipping = OrderRecordingPanel.floating()
 
-        // Act
         SurfaceDisplay.amongOwnWindows.order(testCopy)
         SurfaceDisplay.onScreen.order(shipping)
         SurfaceDisplay.held.order(shipping)
 
-        // Assert
         #expect(testCopy.orders == [.amongOwnWindows])
         #expect(testCopy.level == .normal)
         #expect(shipping.orders == [.inFrontOfEveryApp])

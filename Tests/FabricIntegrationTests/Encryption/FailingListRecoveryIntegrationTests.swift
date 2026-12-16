@@ -22,7 +22,6 @@ struct FailingListRecoveryIntegrationTests {
     @Test
     func aMemberWhoseQueryFailedOnceIsAskedAgainBySendAndReadsTheMessage() async throws {
         try await EncryptionScenario.with { scenario in
-            // Arrange
             let bob = try await scenario.register("bob")
             let carol = try await scenario.register("carol")
             let bobsNio = try await scenario.nio(bob)
@@ -45,7 +44,6 @@ struct FailingListRecoveryIntegrationTests {
                 let whileFailing = try await Self.listState(of: carol.userID, in: device.store)
                 try await scenario.proxy.clearRules()
 
-                // Act
                 let sending = SendDriver(device: device, engine: engine).start(try .text("while carol's list failed"), to: room)
                 try await scenario.settle()
                 let sentAfter = try await scenario.puts(containing: "/send/m.room.encrypted/").count
@@ -64,7 +62,6 @@ struct FailingListRecoveryIntegrationTests {
             let sentAfter = run.sentAfter
             let afterwards = try await Self.listState(of: carol.userID, in: device.store)
 
-            // Assert
             await bobsNio.stop()
             await carolsNio.stop()
             if case .failing = whileFailing {
@@ -90,7 +87,6 @@ struct FailingListRecoveryIntegrationTests {
     @Test
     func aListAskedAgainAfterAFailureHoldsNoSend() async throws {
         try await EncryptionScenario.with { scenario in
-            // Arrange
             let bob = try await scenario.register("bob")
             let carol = try await scenario.register("carol")
             let bobsNio = try await scenario.nio(bob)
@@ -114,7 +110,6 @@ struct FailingListRecoveryIntegrationTests {
                 _ = try await scenario.proxy.addRule(
                     ProxyMatch(method: .post, path: "^/_matrix/client/v3/keys/query$"), .hold(name: "query", until: .release))
 
-                // Act
                 let driver = SendDriver(device: device, engine: engine)
                 let first = driver.start(try .text("first while asked again"), to: room)
                 try await scenario.settle()
@@ -132,7 +127,6 @@ struct FailingListRecoveryIntegrationTests {
                 return [afterFirst - before, afterSecond - before]
             }
 
-            // Assert
             await bobsNio.stop()
             await carolsNio.stop()
             #expect(counts == [1, 2])

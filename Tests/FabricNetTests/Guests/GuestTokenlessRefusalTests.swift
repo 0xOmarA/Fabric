@@ -16,7 +16,6 @@ struct GuestTokenlessRefusalTests {
     /// credentials saw no token rejection. (A rejection reported anyway is answered `softLoggedOut`, so a coordinator that
     /// reports one ends the read with that instead of waiting for an owner's refresh.)
     @Test func aGuestsTokenlessReadsTheServerRefusesEndAsRejectionsAndReportNoTokenRejection() async throws {
-        // Arrange
         let credentials = ScriptedCredentials()
         credentials.set(.token(AccessToken("guest-token"), .initial, .guest))
         credentials.scriptRecoveries([.softLoggedOut, .softLoggedOut])
@@ -25,7 +24,6 @@ struct GuestTokenlessRefusalTests {
         }
         let member = try UserId("@hosty:fabric.test")
 
-        // Act
         let directory = await Self.failure { () async throws(NetworkFailure) in
             _ = try await fixture.coordinator.read(GetPublicRooms(limit: 30), scope: fixture.scope, options: ReadOptions(base: fixture.options()))
         }
@@ -34,7 +32,6 @@ struct GuestTokenlessRefusalTests {
         }
         let requests = fixture.transport.requests
 
-        // Assert
         #expect(directory == NetworkFailure.rejected(.missingToken, status: 401))
         #expect(profile == NetworkFailure.rejected(.missingToken, status: 401))
         #expect(requests.map(\.authorization) == [.none, .none])

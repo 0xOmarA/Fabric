@@ -19,14 +19,12 @@ struct SidebarFirstLoadRowsTests {
     /// switched off every list test passed): none at once, the eight rows once the delay passed, none after the first
     /// conversation arrived and the stream is live.
     @Test func aPendingFirstLoadShowsTheDelayedRowsThenTakesThemAway() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let window = RoomListWindow(store: store)
         defer { window.close() }
         await window.run { window.scheduler.state == .paused }
         let atOnce = Self.loadingRows(in: window)
 
-        // Act
         await window.time.advance(by: .seconds(1))
         await window.run { Self.loadingRows(in: window)?.showsRows == true }
         let delayed = Self.loadingRows(in: window)?.showsRows
@@ -41,7 +39,6 @@ struct SidebarFirstLoadRowsTests {
         }
         let afterLive = Self.loadingRows(in: window)
 
-        // Assert
         #expect(atOnce == nil)
         #expect(delayed == true)
         #expect(afterLive == nil)

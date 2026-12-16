@@ -19,7 +19,6 @@ import Testing
     /// with a character outside the alphabet or a wrong parity byte is `malformed` with its reason, and data not
     /// yet loaded is `notLoaded`.
     @Test func recoveryKeyVariantsAccepted() async throws {
-        // Arrange
         var generator = SplitMix64(seed: 0x8B01_0001)
         let key = Base64.encode(RandomBytes.bytes(count: 32, using: &generator))
         let other = Base64.encode(RandomBytes.bytes(count: 32, using: &generator))
@@ -50,7 +49,6 @@ import Testing
             "\t  \(made.recoveryKey) \n",
         ]
 
-        // Act
         let variants = typed.map { RecoveryValidator.validate(.recoveryKey(RecoveryKeyText($0)), against: checked, load: .loaded) }
         let paddedCheck = RecoveryValidator.validate(.recoveryKey(RecoveryKeyText(compact)), against: padded, load: .loaded)
         let openedSecret = RecoveryValidator.validate(.recoveryKey(RecoveryKeyText(compact)), against: unchecked, load: .loaded)
@@ -63,7 +61,6 @@ import Testing
         let badParity = RecoveryValidator.validate(.recoveryKey(RecoveryKeyText(made.badParityKey)), against: checked, load: .loaded)
         let notLoaded = RecoveryValidator.validate(.recoveryKey(RecoveryKeyText(compact)), against: checked, load: .notLoaded)
 
-        // Assert
         #expect(made.recoveryKey.hasPrefix("Es"))
         #expect(variants == Array(repeating: .valid(id), count: typed.count))
         #expect(paddedCheck == .valid(id))

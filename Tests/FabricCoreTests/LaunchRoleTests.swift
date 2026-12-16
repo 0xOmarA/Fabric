@@ -10,26 +10,20 @@ struct LaunchRoleTests {
     /// A launch without the role argument is the app, whatever other arguments AppKit or a debugger passes
     /// (backbone 1.4.1).
     @Test func absentRoleArgumentSelectsTheAppAndOtherArgumentsAreIgnored() throws {
-        // Arrange
         let launches = [[Self.path], [Self.path, "-NSDocumentRevisionsDebugMode", "YES"], [Self.path, "--self-test", "case"], []]
 
-        // Act
         let roles = try launches.map { try LaunchRole.parse($0) }
 
-        // Assert
         #expect(roles == [.app, .app, .app, .app])
     }
 
     /// Only the exact `--fabric-role=agent` argument of the launch-agent plist selects the agent role,
     /// wherever it appears after `argv[0]` (backbone 1.4.1).
     @Test func exactAgentArgumentSelectsTheAgent() throws {
-        // Arrange
         let arguments = [Self.path, "-NSDocumentRevisionsDebugMode", "YES", "--fabric-role=agent"]
 
-        // Act
         let role = try LaunchRole.parse(arguments)
 
-        // Assert
         #expect(role == .agent)
         #expect(LaunchRole.agentArgument == "--fabric-role=agent")
     }
@@ -38,17 +32,14 @@ struct LaunchRoleTests {
     /// launchd (attacks R3-INTEGRITY-05, R3-NOTIFICATIONS-02): each variant throws with the position it was
     /// found at.
     @Test func everyMalformedRoleArgumentThrowsAndNoneSelectsTheApp() {
-        // Arrange
         let malformed: [[String]] = [
             [Self.path, "--role", "agent"], [Self.path, "--fabric-role", "agent"], [Self.path, "--fabric-role=Agent"],
             [Self.path, "--fabric-role=app"], [Self.path, "agent"], [Self.path, "--fabric-role=agent", "--fabric-role=agent"],
             [Self.path, "-ROLE=agent"], [Self.path, "--fabric-role=agent "],
         ]
 
-        // Act
         let errors = malformed.map(Self.failure)
 
-        // Assert
         let expected: [LaunchArgumentError?] = [
                 .repeatedRoleArgument(positions: [1, 2]), .repeatedRoleArgument(positions: [1, 2]),
                 .unrecognizedRoleArgument(position: 1), .unrecognizedRoleArgument(position: 1),
@@ -61,13 +52,10 @@ struct LaunchRoleTests {
     /// `argv[0]` is the executable path and is never parsed as a role argument, even when it happens to spell
     /// one.
     @Test func argumentZeroIsNeverReadAsARole() throws {
-        // Arrange
         let arguments = ["--fabric-role=agent"]
 
-        // Act
         let role = try LaunchRole.parse(arguments)
 
-        // Assert
         #expect(role == .app)
     }
 

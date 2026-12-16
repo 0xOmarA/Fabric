@@ -18,15 +18,12 @@ struct AgentJobPlistTests {
     /// A run with `FABRIC_WINDOW_SCREEN=builtin` renders it, and only it of the run's environment, into the job's
     /// variables.
     @Test func renderedJobCarriesTheRunsWindowScreenRequest() throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "agent-job-root")
         let run = ["FABRIC_WINDOW_SCREEN": "builtin", "HOME": "/Users/someone", "PATH": "/usr/bin"]
 
-        // Act
         let job = try AgentJob(bundle: Self.bundle, root: root, keychainRun: "host", keepAlive: false, run: run)
         let variables = try Self.variables(of: job.plist)
 
-        // Assert
         #expect(variables["FABRIC_WINDOW_SCREEN"] == "builtin")
         #expect(variables["FABRIC_DATA_ROOT"] == root.path(percentEncoded: false))
         #expect(variables["FABRIC_KEYCHAIN_RUN"] == "host")
@@ -35,14 +32,11 @@ struct AgentJobPlistTests {
 
     /// A run without the request renders no window-screen variable.
     @Test func renderedJobOfARunWithoutTheRequestCarriesNone() throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "agent-job-root")
 
-        // Act
         let job = try AgentJob(bundle: Self.bundle, root: root, keychainRun: "host", keepAlive: false, run: ["HOME": "/Users/someone"])
         let variables = try Self.variables(of: job.plist)
 
-        // Assert
         #expect(variables["FABRIC_WINDOW_SCREEN"] == nil)
         #expect(variables["FABRIC_KEYCHAIN_RUN"] == "host")
     }

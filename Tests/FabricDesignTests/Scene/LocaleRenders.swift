@@ -46,7 +46,6 @@ struct LocaleRendersChild {
     /// step, light, into the folder the parent named; writes the report the parent reads (`LocaleRenderReport`).
     @Test(.enabled(if: LocaleChild.isChild))
     func childRendersItsLocale() async throws {
-        // Arrange
         let locale = try #require(LocaleChild.locale)
         let direction = LocaleChild.take(locale)
         try #require(direction == locale.direction, "AppKit took its layout direction before the child set \(locale.identifier)")
@@ -54,7 +53,6 @@ struct LocaleRendersChild {
         DesignScene.interfaceLocale = Locale(identifier: locale.identifier)
         let folder = try DesignRenders.folder(named: "locale-\(locale.rawValue)")
 
-        // Act
         var renders: [LocaleRender] = []
         renders += try await Self.renderWindowStates(locale, into: folder)
         renders.append(try Self.renderSignIn(locale, into: folder))
@@ -71,7 +69,6 @@ struct LocaleRendersChild {
             others: found.filter { !gates($0.1) }.map { "\($0.0): \($0.1)" })
         try report.write(locale, in: folder.url)
 
-        // Assert
         #expect(renders.count == Self.states.count)
     }
 

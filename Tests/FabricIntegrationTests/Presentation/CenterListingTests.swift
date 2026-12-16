@@ -40,7 +40,6 @@ struct CenterListingTests {
     /// (another process's add included), while a full read of the journal now fails on the rewritten line; a
     /// notification re-added after its removal is listed once, at the end.
     @Test func listingFoldsOnlyTheLinesAppendedSinceTheLastRead() async throws {
-        // Arrange
         let file = try TestScratch.newFolder(named: "center").appending(path: "notification-center.jsonl")
         let presenter = RecordingPresenter(center: SharedNotificationCenter(file: file), build: BuildStamp(bytes: [1]), label: "agent")
         let other = RecordingPresenter(center: SharedNotificationCenter(file: file), build: BuildStamp(bytes: [1]), label: "app")
@@ -54,12 +53,10 @@ struct CenterListingTests {
         let listed = try await presenter.delivered()
         try Self.scrambleFirstLine(of: file)
 
-        // Act
         try await other.add(third)
         let relisted = try await presenter.delivered()
         let fullRead = #expect(throws: CenterJournalError.self) { try SharedNotificationCenter(file: file).state() }
 
-        // Assert
         #expect(listed.map(\.identifier) == [second.identifier, first.identifier])
         #expect(relisted.map(\.identifier) == [second.identifier, first.identifier, third.identifier])
         #expect(fullRead == .malformedLine)
@@ -71,7 +68,6 @@ struct CenterListingTests {
     /// last adds waited behind it (backbone 9.1 handover, BB-A22); this listing then hung until the runner's no-progress
     /// watchdog named it.
     @Test func listingDoesNotWaitForAnAppendHoldingTheJournalLock() async throws {
-        // Arrange
         let file = try TestScratch.newFolder(named: "center").appending(path: "notification-center.jsonl")
         let adder = RecordingPresenter(center: SharedNotificationCenter(file: file), build: BuildStamp(bytes: [1]), label: "agent")
         let reader = RecordingPresenter(center: SharedNotificationCenter(file: file), build: BuildStamp(bytes: [1]), label: "app")
@@ -81,18 +77,15 @@ struct CenterListingTests {
         defer { try? appender.close() }
         let locked = flock(appender.fileDescriptor, LOCK_EX)
 
-        // Act
         let listed = try await reader.delivered()
         flock(appender.fileDescriptor, LOCK_UN)
 
-        // Assert
         #expect(locked == 0)
         #expect(listed.map(\.identifier) == [first.identifier])
     }
 
     /// A journal file replaced by a shorter one (a new test root at the same path) is folded again from its start.
     @Test func shorterReplacementJournalIsFoldedFromItsStart() async throws {
-        // Arrange
         let file = try TestScratch.newFolder(named: "center").appending(path: "notification-center.jsonl")
         let presenter = RecordingPresenter(center: SharedNotificationCenter(file: file), build: BuildStamp(bytes: [1]), label: "agent")
         try await presenter.add(try Self.message(1))
@@ -103,18 +96,15 @@ struct CenterListingTests {
         try replacement.append(.add(try Self.message(3), build: BuildStamp(bytes: [1]), presenter: "app"))
         try replacement.setAuthorization(.denied)
 
-        // Act
         let listed = try await presenter.delivered()
         let permission = await presenter.authorization()
 
-        // Assert
         #expect(listed.map(\.identifier) == [try Self.message(3).identifier])
         #expect(permission == .denied)
     }
 
     /// The in-memory center lists what its journal folds to, after every kind of entry.
     @Test func memoryListingMatchesTheFoldOfTheJournal() async throws {
-        // Arrange
         let center = SharedNotificationCenter()
         let presenter = RecordingPresenter(center: center, build: BuildStamp(bytes: [1]), label: "agent")
         try await presenter.add(try Self.message(1))
@@ -125,11 +115,9 @@ struct CenterListingTests {
         try await presenter.add(try Self.message(1))
         try center.setAuthorization(.denied)
 
-        // Act
         let listing = try center.listing()
         let state = try center.state()
 
-        // Assert
         #expect(listing.delivered.map(\.identifier) == state.delivered.map(\.request.identifier))
         #expect(listing.delivered.map(\.identifier) == [try Self.message(1).identifier, try Self.message(3).identifier])
         #expect(listing.authorization == .denied)

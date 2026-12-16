@@ -23,7 +23,6 @@ import Testing
         AgreementCase(joinRule: .notPublic, lifetime: 600_000, age: 0, since: .seconds(3)),
     ])
     func ringDeciderAndTheMirrorAgree(_ example: AgreementCase) async throws {
-        // Arrange
         let time = ManualTimeSource()
         let registry = CallSessionRegistry(
             ownUser: try UserId("@me:fabric.test"), engine: UnusedEngine(), sender: UnusedSender(), iceServers: NoServers(), time: time.timeSource)
@@ -34,7 +33,6 @@ import Testing
                 direction: .incoming, invitee: .ownUser, joinRule: example.joinRule, push: .notifies, settlement: .open, arrival: .live,
                 age: age, lifetime: .milliseconds(example.lifetime), sinceReceipt: example.since, busy: .idle))
 
-        // Act
         await registry.receive(try example.invite(), in: room, age: age, sinceReceipt: example.since, joinRule: example.joinRule)
         let presented = !(await registry.sessions().isEmpty)
         let ring: Duration? =
@@ -53,7 +51,6 @@ import Testing
             endedAtRemaining = await registry.sessions().isEmpty
         }
 
-        // Assert
         #expect(presented == (ring != nil))
         #expect(beforeEnd == presented)
         #expect(endedAtRemaining == (ring != nil))

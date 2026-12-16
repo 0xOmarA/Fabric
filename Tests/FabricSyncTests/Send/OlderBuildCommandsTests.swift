@@ -17,19 +17,16 @@ struct OlderBuildCommandsTests {
     /// wrote it.
     @Test(arguments: [OlderWriter.noStamp, .anotherBuild, .newerBuild])
     func aMessageAnOlderVersionQueuedIsHeldNotSent(_ writer: OlderWriter) async throws {
-        // Arrange
         let harness = try await HeldAct.harness()
         let send = try SendHarness.text("from build 6")
         let run = try await PathRun.start(harness, path: .satisfied)
 
-        // Act
         let intent = try await Self.queue(send, stamp: writer.stamp(harness), in: harness)
         try await run.settle()
         let state = try await harness.intent(intent)
         let rows = try await OutgoingRepository(readers: harness.readers, submissions: OutgoingSubmissions(), inbox: .none).items(in: SendHarness.room)
         await run.stop()
 
-        // Assert
         #expect(state.isHeld)
         #expect(harness.server.puts.isEmpty)
         #expect(rows.first { $0.transaction == send.transaction }?.writtenInOlderVersion == true)
@@ -38,19 +35,16 @@ struct OlderBuildCommandsTests {
     /// A reaction an older version queued, on a message of the room: held at import, nothing reaches the server, and the
     /// message carries it as a held reaction an older version wrote.
     @Test func aReactionAnOlderVersionQueuedIsHeldOnItsMessage() async throws {
-        // Arrange
         let harness = try await HeldAct.harness()
         let reaction = try SendFailureTests.reaction(to: HeldAct.target, key: "👍")
         let run = try await PathRun.start(harness, path: .satisfied)
 
-        // Act
         let intent = try await Self.queue(reaction, stamp: nil, in: harness)
         try await run.settle()
         let state = try await harness.intent(intent)
         let marks = try await harness.read { snapshot throws(StoreFailure) in try OutgoingHeld.relations(in: SendHarness.room, in: snapshot) }
         await run.stop()
 
-        // Assert
         #expect(state.isHeld)
         #expect(harness.server.puts.isEmpty)
         #expect(marks[HeldAct.target]?.kind == .reaction)
@@ -59,14 +53,12 @@ struct OlderBuildCommandsTests {
 
     /// Send Now on a message an older version queued sends it once.
     @Test func sendNowSendsAnOlderVersionsMessageOnce() async throws {
-        // Arrange
         let harness = try await HeldAct.harness()
         let send = try SendHarness.text("from build 6")
         let run = try await PathRun.start(harness, path: .satisfied)
         let intent = try await Self.queue(send, stamp: nil, in: harness)
         try await run.settle()
 
-        // Act
         try await harness.submit(RetryOutgoingCommand(room: SendHarness.room, item: send.transaction))
         try await run.settle()
         await harness.time.advance(by: .seconds(61))
@@ -74,7 +66,6 @@ struct OlderBuildCommandsTests {
         let state = try await harness.intent(intent)
         await run.stop()
 
-        // Assert
         #expect(!state.isHeld)
         #expect(harness.server.puts.filter { $0.transaction == send.transaction }.count == 1)
     }
@@ -82,7 +73,6 @@ struct OlderBuildCommandsTests {
     /// A message this build wrote offline, imported only 50 minutes later (the owner was not running): its hour runs from
     /// its writing, so it is held ten minutes after the import, and not one second before.
     @Test func aMessageThisBuildWroteWaitsItsHourFromItsWriting() async throws {
-        // Arrange
         let harness = try await HeldAct.harness()
         let send = try SendHarness.text("written before the owner ran")
         let written = CommandStamping(build: CommandStamping.unbuilt, clock: harness.bound.clock)
@@ -91,7 +81,6 @@ struct OlderBuildCommandsTests {
         let intent = try await Self.queue(send, stamp: stamp, in: harness)
         let run = try await PathRun.start(harness)
 
-        // Act
         await harness.time.advance(by: .seconds(599))
         try await run.settle()
         let short = try await harness.intent(intent)
@@ -100,7 +89,6 @@ struct OlderBuildCommandsTests {
         let atTheHour = try await harness.intent(intent)
         await run.stop()
 
-        // Assert
         #expect(short.state == .pending)
         #expect(atTheHour.isHeld)
     }

@@ -29,7 +29,6 @@ struct HeldSendRenders {
     /// in light and dark: a held row draws its line with its two controls in the row (Send Now or Try Again, and Delete);
     /// the waiting row draws no line and no control and says its wait to VoiceOver.
     @Test func theHeldRowsRenderInLightAndDark() throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "sending-states")
         let rows: [HeldRender] = [
             HeldRender(state: Self.state, variant: nil, item: try Self.heldMessage(), line: "Not sent. There was no connection for over an hour.", fix: "Send Now"),
@@ -42,7 +41,6 @@ struct HeldSendRenders {
                 line: "Not done. There was no connection for over an hour.", fix: "Try Again"),
         ]
 
-        // Act
         var outputs: [RenderOutput] = []
         var drawn: [(lines: [String], fix: String?, delete: String?, label: String)] = []
         for row in rows {
@@ -59,7 +57,6 @@ struct HeldSendRenders {
             }
         }
 
-        // Assert
         #expect(outputs.count == rows.count * RenderSet.a.appearances.count)
         #expect(outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path(percentEncoded: false)) })
         for (index, row) in rows.enumerated() {

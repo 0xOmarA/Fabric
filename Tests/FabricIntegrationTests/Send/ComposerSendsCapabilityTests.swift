@@ -26,7 +26,6 @@ struct ComposerSendsCapabilityTests {
     /// once the first's remote echo arrived, not the root.
     @Test func secondThreadMessageFallsBackToTheFirst() async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
-            // Arrange
             let room = try await Self.room(of: scenario, inviting: [])
             let root = try await Self.serverSide(scenario).send("where?", in: room)
             try await Self.untilStored(scenario.surface, "the root") { snapshot throws(StoreFailure) in
@@ -34,7 +33,6 @@ struct ComposerSendsCapabilityTests {
             }
             let composer = Self.composer(of: scenario, in: room, timeline: .thread(root: root))
 
-            // Act
             let first = try await Self.send(RichContent.document(plainBody: "the cafe"), through: composer, scenario: scenario)
             try await Self.untilStored(scenario.surface, "the first message in the thread") { snapshot throws(StoreFailure) in
                 try StoredThreadFallback.target(inThreadOf: root, in: snapshot) == .latest(first) ? true : nil
@@ -42,7 +40,6 @@ struct ComposerSendsCapabilityTests {
             let second = try await Self.send(RichContent.document(plainBody: "at noon"), through: composer, scenario: scenario)
             let served = try await Self.event(second, in: room, scenario: scenario)
 
-            // Assert
             #expect(served.relation?["rel_type"] == "m.thread")
             #expect(served.relation?["event_id"] == .string(root.rawValue))
             #expect(served.relation?["is_falling_back"] == true)
@@ -53,18 +50,15 @@ struct ComposerSendsCapabilityTests {
     /// A file sent into a thread is a thread message on the server: the root's `m.thread` relations list it.
     @Test func fileSentInAThreadIsListedByTheRootsThreadRelations() async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
-            // Arrange
             let room = try await Self.room(of: scenario, inviting: [])
             let root = try await Self.serverSide(scenario).send("photos here", in: room)
             let sends = MediaSends(media: scenario.surface.media, sends: scenario.surface.sends)
             let png = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="))
 
-            // Act
             let outcome = await sends.send(.bytes(png, name: "dot.png"), in: room, placement: .thread(root: root), caption: .none)
             let file = try await Self.untilDelivered(scenario, in: room)
             let listed = try await Self.threadRelations(of: root, in: room, scenario: scenario)
 
-            // Assert
             #expect(outcome == .sent)
             #expect(listed.contains(file))
         }
@@ -73,7 +67,6 @@ struct ComposerSendsCapabilityTests {
     /// A pill of the sender and one of Bob: the server's event, as Bob reads it, mentions Bob alone.
     @Test func sendingASelfPillOmitsOwnIdFromMentions() async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
-            // Arrange
             let bob = try await scenario.server.registerUser(prefix: "bob")
             let room = try await Self.room(of: scenario, inviting: [bob.userID])
             try await ServerSide(bob, at: scenario.server.serverURL).join(room)
@@ -82,11 +75,9 @@ struct ComposerSendsCapabilityTests {
                 .paragraph([.mention(.user(scenario.user.userID), [.text("me")]), .text(" and "), .mention(.user(bob.userID), [.text("Bob")])])
             ])
 
-            // Act
             let sent = try await Self.send(draft, through: composer, scenario: scenario)
             let served = try await Self.event(sent, in: room, as: bob, scenario: scenario)
 
-            // Assert
             #expect(served.content["m.mentions"] == ["user_ids": [.string(bob.userID.rawValue)]])
         }
     }
@@ -94,17 +85,14 @@ struct ComposerSendsCapabilityTests {
     /// A sticker from the production path is an `m.sticker` on the server with the pack image's body, info and url.
     @Test func stickerSentThroughTheSendPathIsAStickerEvent() async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
-            // Arrange
             let room = try await Self.room(of: scenario, inviting: [])
             let image = ImagePackImage(shortcode: "wave", url: try MxcUri("mxc://fabric.test/wave"), body: "Waving hand")
             let sends = StickerSends(sends: scenario.surface.sends, fallback: RootThreadFallback(), capabilities: LiveCapabilities(.member))
 
-            // Act
             let outcome = await sends.send(image, in: room, placement: .main)
             let sticker = try await Self.untilDelivered(scenario, in: room)
             let served = try await Self.event(sticker, in: room, scenario: scenario)
 
-            // Assert
             #expect(outcome == .sent)
             #expect(served.type == "m.sticker")
             #expect(served.content["body"] == "Waving hand")
@@ -116,17 +104,14 @@ struct ComposerSendsCapabilityTests {
     /// A location from a fixed source is an `m.location` on the server with the exact `geo_uri`.
     @Test func locationSentThroughTheSendPathCarriesTheGeoURI() async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
-            // Arrange
             let room = try await Self.room(of: scenario, inviting: [])
             let source = FixedLocationSource(.fix(LocationFix(latitude: 48.137_154, longitude: 11.576_124, altitude: .unknown, accuracy: 12)))
             let sends = LocationSends(sends: scenario.surface.sends, source: source, fallback: RootThreadFallback(), capabilities: LiveCapabilities(.member))
 
-            // Act
             let outcome = await sends.send(in: room, placement: .main)
             let location = try await Self.untilDelivered(scenario, in: room)
             let served = try await Self.event(location, in: room, scenario: scenario)
 
-            // Assert
             #expect(outcome == .sent)
             #expect(served.content["msgtype"] == "m.location")
             #expect(served.content["geo_uri"] == "geo:48.137154,11.576124;u=12")
@@ -137,7 +122,6 @@ struct ComposerSendsCapabilityTests {
     /// `m.room.encrypted`, and the account's own store decrypts them to an `m.sticker` event and an `m.location` message.
     @Test func stickerAndLocationInAnEncryptedRoomGoEncrypted() async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
-            // Arrange
             let room = try await Self.room(of: scenario, inviting: [])
             try await Self.encrypt(room, scenario: scenario)
             let account = scenario.user.userID
@@ -150,7 +134,6 @@ struct ComposerSendsCapabilityTests {
             let locations = LocationSends(
                 sends: scenario.surface.sends, source: source, fallback: RootThreadFallback(), capabilities: LiveCapabilities(.member))
 
-            // Act
             let stickerOutcome = await stickers.send(image, in: room, placement: .main)
             let sticker = try await Self.untilDelivered(scenario, in: room)
             let locationOutcome = await locations.send(in: room, placement: .main)
@@ -164,7 +147,6 @@ struct ComposerSendsCapabilityTests {
                 return [stickerType, locationType]
             }
 
-            // Assert
             #expect(stickerOutcome == .sent)
             #expect(locationOutcome == .sent)
             #expect(served == ["m.room.encrypted", "m.room.encrypted"])
@@ -175,18 +157,15 @@ struct ComposerSendsCapabilityTests {
     /// A pill of Bob notifies Bob: his `/notifications` lists the event as a highlight (`.m.rule.is_user_mention`).
     @Test func mentionOfBobIsAHighlightInBobsNotifications() async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
-            // Arrange
             let bob = try await scenario.server.registerUser(prefix: "bob")
             let room = try await Self.room(of: scenario, inviting: [bob.userID])
             try await ServerSide(bob, at: scenario.server.serverURL).join(room)
             let composer = Self.composer(of: scenario, in: room, timeline: .main)
             let draft = RichDocument(blocks: [.paragraph([.text("hi "), .mention(.user(bob.userID), [.text("Bob")])])])
 
-            // Act
             let sent = try await Self.send(draft, through: composer, scenario: scenario)
             let notifications = try await Self.notifications(of: bob, scenario: scenario)
 
-            // Assert
             #expect(notifications[sent] == true)
         }
     }

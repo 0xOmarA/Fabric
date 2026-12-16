@@ -44,7 +44,6 @@ struct FollowUpTests {
     /// tool code: the request that carried a token gets its own operation's figures, and the measured commit of a
     /// second call's operation, whose request carried no token, sends nothing anywhere.
     @Test func measuredRunningCommitReachesOnlyItsOwnCallsProgress() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
         let recorder = ProgressRecorder()
@@ -60,7 +59,6 @@ struct FollowUpTests {
         let silentID = try #require(world.alice.submitted.last?.id)
         let done = KindStatus.succeeded(RegisteredSuccess(kind: ProbeCommand.kind, success: ProbeSuccess(label: "sent")))
 
-        // Act
         world.alice.set(silentID, status: .running(.measured(done: 3, total: 4)))
         await world.time.settle()
         let afterTheSilentCommit = recorder.notifications
@@ -72,7 +70,6 @@ struct FollowUpTests {
         let outcomes = [await first.value, await second.value]
         world.alice.endWaits()
 
-        // Assert
         #expect(reportingID != silentID)
         #expect(afterTheSilentCommit == [])
         #expect(afterTheReportingCommit == [Self.progress("a", done: 1, total: 4)])
@@ -83,7 +80,6 @@ struct FollowUpTests {
     /// The progress a follow-up sends strictly increases and comes at most every 500 ms on the clock: a measured
     /// commit inside the interval since the last notification, or one that does not move past it, sends nothing.
     @Test func followUpProgressStrictlyIncreasesAndComesAtMostEveryHalfSecond() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
         let recorder = ProgressRecorder()
@@ -94,7 +90,6 @@ struct FollowUpTests {
         let id = try #require(world.alice.submitted.first?.id)
         let commits: [(Duration, Int64)] = [(.zero, 1), (.zero, 2), (.milliseconds(499), 3), (.milliseconds(1), 3), (.milliseconds(500), 2), (.zero, 3), (.zero, 4)]
 
-        // Act
         for (advance, done) in commits {
             await world.time.advance(by: advance)
             world.alice.set(id, status: .running(.measured(done: done, total: 4)))
@@ -104,7 +99,6 @@ struct FollowUpTests {
         let outcome = await call.value
         world.alice.endWaits()
 
-        // Assert
         #expect(
             recorder.notifications == [Self.progress("a", done: 1, total: 4), Self.progress("a", done: 3, total: 4), Self.progress("a", done: 4, total: 4)])
         #expect(outcome.state == "succeeded")
@@ -114,12 +108,10 @@ struct FollowUpTests {
     /// A call that waits answers on the commit that settles its operation, with no clock moving: the outcome the
     /// tool rebuilds from the success.
     @Test func followUpAnswersOnTheSettlingCommit() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
         let waiting = try AccessWorld.call("probe_converse", #"{"plan":"acts_converse","label":"a","wait_seconds":10}"#)
 
-        // Act
         let call = Task {
             let outcome = await server.callTool(waiting, for: AccessWorld.peer())
             world.alice.endWaits()
@@ -131,7 +123,6 @@ struct FollowUpTests {
         world.alice.set(id, status: .succeeded(RegisteredSuccess(kind: ProbeCommand.kind, success: ProbeSuccess(label: "sent"))))
         let outcome = await call.value
 
-        // Assert
         #expect(outcome.state == "succeeded")
         #expect(outcome.value(at: "outcome", "label") == "sent")
         await world.finish()
@@ -140,12 +131,10 @@ struct FollowUpTests {
     /// A call whose operation does not settle within `wait_seconds` answers its current state once they pass on the
     /// manual clock, with its handle, and not before.
     @Test func followUpAnswersTheCurrentStateWhenWaitSecondsPass() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
         let waiting = try AccessWorld.call("probe_converse", #"{"plan":"acts_converse","label":"a","wait_seconds":3}"#)
 
-        // Act
         let call = world.time.activity.root("test.call") {
             let outcome = await server.callTool(waiting, for: AccessWorld.peer())
             world.alice.endWaits()
@@ -159,7 +148,6 @@ struct FollowUpTests {
         await world.time.advance(by: .seconds(3))
         let outcome = await call.value
 
-        // Assert
         #expect(outcome.state == "waiting")
         #expect(outcome.value(at: "waiting") == "for_network")
         #expect(outcome.handle == OperationHandle(id).text)
@@ -169,7 +157,6 @@ struct FollowUpTests {
     /// A call whose operation comes to need the user answers on that commit, before `wait_seconds` pass on the manual
     /// clock: the report says it waits for the user in Fabric, so the model learns at once rather than after the wait.
     @Test func followUpAnswersOnTheCommitThatNeedsTheUser() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
         let waiting = try AccessWorld.call("probe_converse", #"{"plan":"acts_converse","label":"a","wait_seconds":10}"#)
@@ -187,14 +174,12 @@ struct FollowUpTests {
             wait: .forYouInFabric, sentence: "Fabric needs your password to finish this.", destination: .parkedIntent(id),
             answer: .parkSheet(.interactiveAuthRequired))
 
-        // Act
         world.alice.set(id, status: .needsUser(reason))
         await world.time.settle()
         let answeredBeforeTheWaitPassed = answered.count == 1
         await world.time.advance(by: .seconds(10))
         let outcome = await call.value
 
-        // Assert
         #expect(answeredBeforeTheWaitPassed)
         #expect(outcome.state == "waiting")
         #expect(outcome.value(at: "needs_you_in_fabric") == true)

@@ -27,18 +27,15 @@ struct EmptyTabsOneHeightTests {
     /// At 1200 x 800 and at 760 x 480, Pins' and Files' empty titles stand at the same height.
     @Test(arguments: [NSSize(width: 1200, height: 800), NSSize(width: 760, height: 480)])
     func pinsAndFilesSayTheyAreEmptyAtOneHeight(size: NSSize) async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showRoomWithRows(open.rooms[0])
         let window = try #require(open.window.window)
         SearchWindowTests.resize(window, to: size)
 
-        // Act
         let pins = try await Self.titleTop(of: L10n.headerTabPins(), in: open)
         let files = try await Self.titleTop(of: L10n.headerTabFiles(), in: open)
         await open.close()
 
-        // Assert
         let pinsTop = try #require(pins)
         let filesTop = try #require(files)
         #expect(abs(pinsTop - filesTop) < 1, "Pins' title at \(pinsTop), Files' at \(filesTop)")

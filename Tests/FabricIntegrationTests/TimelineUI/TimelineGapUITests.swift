@@ -30,7 +30,6 @@ struct TimelineGapUITests {
     /// joins the run of Bob's older messages and loses its sender line, keeps its bottom. Reading on up (Page Up, which
     /// no longer moves at the top) brings every older message by itself, in the server's order, with no gap row left.
     @Test func gapAtTheTopLoadsAllHistoryAsTheReaderScrollsUpKeepingTheirPlace() async throws {
-        // Arrange
         let world = try await GapWorld.make(timelineLimit: 20)
         try await world.bobSends(60, prefix: "history")
         try await world.sync()
@@ -40,14 +39,12 @@ struct TimelineGapUITests {
         let messages = world.serverMessages
         let firstShown = try #require(reader.harness.shownEvents.first { messages.contains($0) })
 
-        // Act
         reader.harness.scrollToTop()
         let before = reader.harness.eventPlaces()
         await reader.rest()
         let after = reader.harness.eventPlaces(onScreenOnly: false)
         await reader.readUp()
 
-        // Assert
         #expect(before[firstShown] != nil)
         #expect(TimelineUIHarness.moves(from: before, to: after).isEmpty, "\(TimelineUIHarness.moves(from: before, to: after))")
         #expect(reader.harness.shownEvents.filter { messages.contains($0) } == messages, "\(reader.probe)")
@@ -59,7 +56,6 @@ struct TimelineGapUITests {
     /// gap on and changes no row. The gap is asked again all the same, by itself, and its history then loads: every
     /// message shows in the server's order with no gap left and nothing pressed.
     @Test func gapWhosePagesBringOnlyStoredMessagesIsAskedAgainByItself() async throws {
-        // Arrange
         let world = try await GapWorld.make(timelineLimit: 20)
         try await world.bobSends(60, prefix: "history")
         try await world.sync()
@@ -72,11 +68,9 @@ struct TimelineGapUITests {
         await reader.open()
         let messages = world.serverMessages
 
-        // Act
         await reader.rest()
         await reader.readUp()
 
-        // Assert
         #expect(world.pageRequests > 10)
         #expect(reader.harness.shownEvents.filter { messages.contains($0) } == messages, "\(reader.probe)")
         #expect(reader.harness.shownGaps == 0)
@@ -88,7 +82,6 @@ struct TimelineGapUITests {
     /// that kept its height keeps its top, the message below the gap, which loses its sender line, keeps its bottom).
     /// Reading up closes the gap against the messages read before, in the server's order.
     @Test func gapInTheMiddleFillsAboveTheMessageTheReaderReads() async throws {
-        // Arrange
         let world = try await GapWorld.make(timelineLimit: 30)
         try await world.bobSends(20, prefix: "read")
         try await world.sync()
@@ -106,7 +99,6 @@ struct TimelineGapUITests {
             if let event = item.shownEvent, messages.contains(event.rawValue) { event.rawValue } else { nil }
         }.first)
 
-        // Act
         reader.harness.scroll(rowToTop: gap)
         let before = reader.harness.eventPlaces()
         world.server.release(GapWorld.messages)
@@ -115,7 +107,6 @@ struct TimelineGapUITests {
         await reader.readUp()
         await reader.readDown()
 
-        // Assert
         #expect(before[below] != nil)
         #expect(TimelineUIHarness.moves(from: before, to: after).isEmpty, "\(TimelineUIHarness.moves(from: before, to: after))")
         #expect(reader.harness.shownEvents.filter { messages.contains($0) } == messages)
@@ -127,7 +118,6 @@ struct TimelineGapUITests {
     /// screen at a time. The page asked for when the gap comes within reach holds enough that the rest is read from rows
     /// already on the device: one request for six screens.
     @Test func readingSixScreensUpAsksTheServerOnce() async throws {
-        // Arrange
         let world = try await GapWorld.make(timelineLimit: 60)
         try await world.bobSends(1_000, prefix: "history")
         try await world.sync()
@@ -137,13 +127,11 @@ struct TimelineGapUITests {
         await reader.rest()
         let atOpen = world.pageRequests
 
-        // Act
         for _ in 0..<6 {
             reader.harness.scrollUpOneScreen()
             await reader.rest()
         }
 
-        // Assert
         #expect(atOpen == 0)
         #expect(world.pageRequests == 1, "\(world.pageRequests) requests while reading six screens up; \(reader.harness.timeline.displayed.count) rows drawn in \(reader.harness.timeline.table.rowsHeight) points, a screen of \(reader.harness.clip?.bounds.height ?? 0); pages \(world.server.exchanges(matching: GapWorld.messages).map { $0.request.queryValue("limit") ?? "-" }); \(reader.probe)")
     }
@@ -153,7 +141,6 @@ struct TimelineGapUITests {
     /// and nobody scrolls: they fill one after the other by themselves, one request at a time, and the conversation
     /// shows every message in the server's order.
     @Test func twoGapsNearTheScreenAllFillWithoutScrolling() async throws {
-        // Arrange
         let world = try await GapWorld.make(timelineLimit: 12)
         try await world.bobSends(3, prefix: "first")
         try await world.sync()
@@ -167,10 +154,8 @@ struct TimelineGapUITests {
         let messages = world.serverMessages
         let gapsBefore = reader.harness.shownGaps
 
-        // Act
         await reader.rest()
 
-        // Assert
         #expect(gapsBefore == 2)
         #expect(world.pageRequests <= 4)
         #expect(reader.harness.shownEvents.filter { messages.contains($0) } == messages)
@@ -183,7 +168,6 @@ struct TimelineGapUITests {
     /// button: that gap shows it is loading at once and its page is asked for, and once the server answers every message
     /// shows in the server's order.
     @Test func pressingAGapWhileAnotherLoadsAsksForIt() async throws {
-        // Arrange
         let world = try await GapWorld.make(timelineLimit: 12)
         try await world.bobSends(3, prefix: "first")
         try await world.sync()
@@ -204,14 +188,12 @@ struct TimelineGapUITests {
         let pressed = try #require(reader.gapItem(at: idle))
         let messages = world.serverMessages
 
-        // Act
         timeline.perform(.loadMissing, on: timeline.displayed[idle])
         let activity = timeline.historyActivity(of: pressed.gap)
         world.server.release(GapWorld.messages)
         await reader.rest()
         await reader.readUp()
 
-        // Assert
         #expect(rows.count == 2)
         #expect(activity == .loading(pressed.gap))
         #expect(reader.harness.shownEvents.filter { messages.contains($0) } == messages)
@@ -222,7 +204,6 @@ struct TimelineGapUITests {
     /// the 60 newest, and reads down. Coming within reach of the gap below what they read, it is paged forward from its
     /// older side (`dir=f`): the missing messages arrive right after the ones they read, which keep their place.
     @Test func gapBelowTheReaderIsPagedForwardFromWhatTheyRead() async throws {
-        // Arrange
         let world = try await GapWorld.make(timelineLimit: 60)
         try await world.bobSends(40, prefix: "read")
         try await world.sync()
@@ -239,7 +220,6 @@ struct TimelineGapUITests {
             if case .gap = reader.harness.timeline.displayed[index].content { true } else { false }
         })
 
-        // Act
         reader.harness.scroll(bottomAbove: gap, by: 20)
         let readMessage = try #require(read.last { (reader.harness.offset(ofEvent: $0) ?? -1) >= 0 })
         let before = try #require(reader.harness.offset(ofEvent: readMessage))
@@ -249,7 +229,6 @@ struct TimelineGapUITests {
         let messages = world.serverMessages
         let shown = reader.harness.shownEvents.filter { messages.contains($0) }
 
-        // Assert
         #expect(directions.first == "f")
         #expect(after == before)
         #expect(Array(shown.prefix(read.count + 10)) == Array(messages.prefix(read.count + 10)))
@@ -259,7 +238,6 @@ struct TimelineGapUITests {
     /// goes away, the older gap then fills by itself, and no request is sent again however long the reader stays and
     /// scrolls.
     @Test func gapTheServerSaysIsEmptyGoesAwayAndTheNextOneFills() async throws {
-        // Arrange
         let world = try await GapWorld.make(timelineLimit: 12)
         try await world.bobSends(3, prefix: "first")
         try await world.sync()
@@ -272,7 +250,6 @@ struct TimelineGapUITests {
         defer { reader.close() }
         await reader.open()
 
-        // Act
         await reader.rest()
         let gapsAfterRest = reader.harness.shownGaps
         let requestsAtRest = world.pageRequests
@@ -280,7 +257,6 @@ struct TimelineGapUITests {
         reader.harness.scrollThrough()
         await reader.rest()
 
-        // Assert
         #expect(gapsAfterRest == 0)
         #expect(reader.harness.shownGaps == 0)
         #expect(requestsAtRest >= 2)
@@ -292,7 +268,6 @@ struct TimelineGapUITests {
     /// Accessibility action alike perform `loadMissing`) loads the history at once, inside the retry policy's wait, which
     /// the clock never leaves: a person who asks is never made to wait it out with nothing sent.
     @Test func failingPageStaysFailedUntilTryAgainLoadsIt() async throws {
-        // Arrange
         let world = try await GapWorld.make(timelineLimit: 10)
         try await world.bobSends(15, prefix: "history")
         try await world.sync()
@@ -302,7 +277,6 @@ struct TimelineGapUITests {
         await reader.open()
         let messages = world.serverMessages
 
-        // Act
         reader.harness.scrollToTop()
         await reader.rest()
         await reader.readUp()
@@ -316,7 +290,6 @@ struct TimelineGapUITests {
         let afterRetry = "pressed \(pressed) pages \(world.server.exchanges(matching: GapWorld.messages).map { "\($0.request.queryValue("from") ?? "-") \($0.disposition)" }) gap \(reader.harness.firstGapRow.flatMap(reader.gapItem(at:)).map { "\(reader.harness.timeline.historyActivity(of: $0.gap)) \($0.fill)" } ?? "none") rows \(reader.harness.timeline.displayed.count)"
         await reader.readUp()
 
-        // Assert
         #expect(failed == .failing(gap.gap, .serverTransient))
         #expect(requestsWhileFailed == 1)
         #expect(reader.harness.shownEvents.filter { messages.contains($0) } == messages, "\(afterRetry) \(reader.probe)")

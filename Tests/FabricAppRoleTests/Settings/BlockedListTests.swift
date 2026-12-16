@@ -9,17 +9,14 @@ struct BlockedListTests {
     /// Two reads finish out of order: the newer read's list stays, and the older read's answer, or its failure, never
     /// replaces it (a person just unblocked never comes back, a block never disappears).
     @Test func anOlderReadNeverReplacesANewerOne() {
-        // Arrange
         var list = BlockedList()
         let older = list.beginRead()
         let newer = list.beginRead()
 
-        // Act
         let tookNewer = list.finish(newer, with: ["@ben:example.org"])
         let tookOlder = list.finish(older, with: ["@ben:example.org", "@cleo:example.org"])
         let tookOlderFailure = list.fail(older)
 
-        // Assert
         #expect(tookNewer && !tookOlder && !tookOlderFailure)
         #expect(list.card == .listed([BlockedPerson(userId: "@ben:example.org", name: nil)]))
     }
@@ -28,11 +25,9 @@ struct BlockedListTests {
     /// that still lists the unblocked person (the edit not echoed yet) keeps them hidden, and a failed unblock shows
     /// them again.
     @Test func blocksAndUnblocksShowBeforeTheReadEchoesThem() {
-        // Arrange
         var list = BlockedList()
         _ = list.finish(list.beginRead(), with: ["@ben:example.org"])
 
-        // Act
         list.unblockRecorded("@ben:example.org")
         list.blockRecorded("@cleo:example.org")
         let beforeEcho = list.card
@@ -45,7 +40,6 @@ struct BlockedListTests {
         list.unblockFailed("@cleo:example.org")
         let afterFailure = list.card
 
-        // Assert
         #expect(beforeEcho == .listed([BlockedPerson(userId: "@cleo:example.org", name: nil)]))
         #expect(notEchoedYet == .listed([BlockedPerson(userId: "@cleo:example.org", name: nil)]))
         #expect(echoed == .listed([BlockedPerson(userId: "@cleo:example.org", name: nil)]))
@@ -55,16 +49,13 @@ struct BlockedListTests {
 
     /// A first read that fails says so; a failure after a list was read keeps the list.
     @Test func onlyAFirstReadsFailureShows() {
-        // Arrange
         var first = BlockedList()
         var later = BlockedList()
         _ = later.finish(later.beginRead(), with: ["@ben:example.org"])
 
-        // Act
         _ = first.fail(first.beginRead())
         _ = later.fail(later.beginRead())
 
-        // Assert
         #expect(first.card == .failed)
         #expect(later.card == .listed([BlockedPerson(userId: "@ben:example.org", name: nil)]))
     }

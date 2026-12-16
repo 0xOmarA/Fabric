@@ -16,7 +16,6 @@ struct ShownBackupFetchTests {
     /// starts one fetch of its session; his message of another session in the same room, decrypted while nothing is shown,
     /// starts none.
     @Test func aShownMessagesSessionIsFetchedBeforeTheRestoreReachesItsRoom() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make(backup: true)
         _ = try await UnitBackup.make(on: unit)
         let bob = try UserId("@bob:fabric.test")
@@ -34,7 +33,6 @@ struct ShownBackupFetchTests {
         let ingest = unit.ingest
         let room = unit.room
 
-        // Act
         _ = try await unit.decrypt(otherMessage)
         let unshownFetches = try await unit.unit.intents(of: BackupFetchKind.id)
         _ = try await unit.unit.bound.writer.write(.commandImport(TraceID.random()), context: CommitContext(attention: attention, now: now, receivedAt: now)) {
@@ -43,7 +41,6 @@ struct ShownBackupFetchTests {
         let shownFetches = try await unit.unit.intents(of: BackupFetchKind.id)
         let reason = try await unit.reason(of: shownMessage[0])
 
-        // Assert
         #expect(unshownFetches == 0, "a message not on screen started a fetch before the restore reached its room")
         #expect(shownFetches == 1, "the message on screen waited for the restore")
         #expect(reason == .awaitingBackup)

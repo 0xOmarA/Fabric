@@ -17,13 +17,10 @@ struct SlashBreakTests {
     /// A path too wide for the column starts on a line of its own, and no line ends just after a slash.
     @Test(arguments: ["", " and <code>x</code>"])
     func aLongPathMovesToItsOwnLineAndBreaksAtTheEdge(tail: String) throws {
-        // Arrange
         let request = try LayoutFixtures.request(html: "A very long URL: https://example.com/\(Self.path)/end\(tail)", width: 400)
 
-        // Act
         let lines = Self.lineTexts(of: TextLayoutEngine.preparedText(for: request))
 
-        // Assert
         #expect(lines.first == "A very long URL: ")
         #expect(lines.count >= 3)
         #expect(lines.dropFirst().dropLast().allSatisfy { !$0.hasSuffix("/") })
@@ -31,13 +28,10 @@ struct SlashBreakTests {
 
     /// A short path that fits after the words before it stays on their line.
     @Test func aShortPathStaysOnItsLine() throws {
-        // Arrange
         let request = try LayoutFixtures.request(html: "See ~/path/to/file for details", width: 400)
 
-        // Act
         let lines = Self.lineTexts(of: TextLayoutEngine.preparedText(for: request))
 
-        // Assert
         #expect(lines == ["See ~/path/to/file for details"])
     }
 }

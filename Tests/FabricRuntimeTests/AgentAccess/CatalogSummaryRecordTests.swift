@@ -28,30 +28,24 @@ struct CatalogSummaryRecordTests {
 
     /// A store with no summary answers `notPublished`.
     @Test func storeBeforeTheFirstStartHasNoSummary() async throws {
-        // Arrange
         let store = try await AgentStatusStore.open(FabricPaths(root: try TestScratch.newFolder(named: "unpublished")), profile: .host)
 
-        // Act
         let read = try await store.catalogSummary()
 
-        // Assert
         #expect(read == .notPublished)
     }
 
     /// A published summary reads back in listing order, and the next start's replaces it whole.
     @Test func publishedSummaryReadsBackAndTheNextReplacesIt() async throws {
-        // Arrange
         let store = try await AgentStatusStore.open(FabricPaths(root: try TestScratch.newFolder(named: "published")), profile: .host)
         let first = Self.summary(Self.today)
         let second = Self.summary(Array(Self.today.prefix(2)), build: 2, digest: 2)
 
-        // Act
         try await store.publishCatalogSummary(first)
         let readFirst = try await store.catalogSummary()
         try await store.publishCatalogSummary(second)
         let readSecond = try await store.catalogSummary()
 
-        // Assert
         #expect(readFirst == .published(first))
         #expect(readSecond == .published(second))
     }
@@ -59,14 +53,11 @@ struct CatalogSummaryRecordTests {
     /// Read Only reads one sentence; Read and Send adds one clause per offered class in the sheet's order, as 4.5
     /// words them for today's catalog.
     @Test func sentenceOfTodaysCatalogMatchesTheSheet() {
-        // Arrange
         let summary = Self.summary(Self.today)
 
-        // Act
         let readOnly = summary.sentence(for: .read)
         let readAndSend = summary.sentence(for: .readAndSend)
 
-        // Assert
         #expect(readOnly == "Can read your conversations and messages and wait for new ones.")
         #expect(
             readAndSend
@@ -80,15 +71,12 @@ struct CatalogSummaryRecordTests {
     /// A class with one tool reads as one clause, two as "a and b", and a catalog offering nothing at a scope has no
     /// sentence.
     @Test func clausesJoinAsAnEnglishList() {
-        // Arrange
         let one = Self.summary([Self.today[1]])
         let two = Self.summary([Self.today[1], Self.today[2]])
         let none = Self.summary([])
 
-        // Act
         let sentences = [one, two].map { $0.sentence(for: .readAndSend) }
 
-        // Assert
         #expect(sentences[0] == "Can send messages and files and start conversations.")
         #expect(sentences[1] == "Can send messages and files and start conversations and join and leave conversations and answer invitations.")
         #expect(none.sentence(for: .readAndSend) == nil)

@@ -20,7 +20,6 @@ struct PromptSheetTests {
     /// Lato `metaText`; ticking the box and pressing the confirming button ends the sheet and answers confirmed with the
     /// box ticked.
     @Test func questionsAreSlacksConfirmDialogs() throws {
-        // Arrange
         let window = AccountSheetEndingTests.window()
         let sheets = QueuedSheets()
         let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
@@ -33,7 +32,6 @@ struct PromptSheetTests {
         let held = try #require(sheets.attachedSheet)
         let sheet = try #require(held.contentViewController as? PromptSheet)
 
-        // Act
         let classes = Self.classes(in: held.contentView)
         let look = (
             title: sheet.sheet?.titleLabel.font?.fontName, detail: sheet.detailLabel?.font?.fontName, line: sheet.checkboxLine?.font,
@@ -42,7 +40,6 @@ struct PromptSheetTests {
         sheet.checkbox?.box.performClick(nil)
         sheet.confirmButton?.performClick(nil)
 
-        // Assert
         #expect(!classes.contains { $0.contains("NSAlert") }, "\(classes)")
         #expect(look.title == FormSheetView.modalTitleFont.fontName && look.title?.hasPrefix("Lato") == true)
         #expect(look.detail == "Lato-Regular" && look.box == "Lato-Regular")
@@ -55,7 +52,6 @@ struct PromptSheetTests {
     /// Each question registers the right commands while its sheet is open.
     @Test(arguments: [FabricAppRole.Confirmation.ShortcutContext.damagedFileRemoval, .deviceSignOut, .sendAsText, .sendAsFile], [false, true])
     func shortcutsAnswerTheShownQuestion(context: FabricAppRole.Confirmation.ShortcutContext, confirm: Bool) throws {
-        // Arrange
         let parent = AccountSheetEndingTests.window()
         let sheets = QueuedSheets()
         let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
@@ -73,10 +69,8 @@ struct PromptSheetTests {
         let shown = prompts.confirm(question, on: parent) { answers.append($0) }
         let window = try #require(sheets.attachedSheet as? SheetWindow)
 
-        // Act
         let performed = window.shortcuts.perform(command.id)
 
-        // Assert
         #expect(performed)
         #expect(answers == [confirm ? .confirmed : .cancelled])
         #expect(!shown.isShown && sheets.sheets.isEmpty)
@@ -85,20 +79,17 @@ struct PromptSheetTests {
     /// A message is Slack's one-button alert (`states/058`): the message as the title, no close ×, and one green OK, which
     /// ends it.
     @Test func messagesHaveOneGreenOK() throws {
-        // Arrange
         let window = AccountSheetEndingTests.window()
         let sheets = QueuedSheets()
         let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
         let message = prompts.inform("That link leads nowhere.", on: window)
         let sheet = try #require(sheets.attachedSheet?.contentViewController as? PromptSheet)
 
-        // Act
         let reading = (
             title: sheet.sheet?.titleLabel.stringValue, titles: sheet.buttons.map(\.title), styles: sheet.buttons.map(\.style), close: sheet.sheet?.close.isHidden
         )
         sheet.confirmButton?.performClick(nil)
 
-        // Assert
         #expect(reading.title == "That link leads nowhere.")
         #expect(reading.titles == ["OK"] && reading.styles == [.green] && reading.close == true)
         #expect(sheets.sheets.isEmpty && !message.isShown)
@@ -108,7 +99,6 @@ struct PromptSheetTests {
     /// for VoiceOver, the focus in Link; an address Fabric can't link to keeps the sheet open and says why under the
     /// fields; a usable one answers the words and the address once and ends the sheet.
     @Test func addLinkAsksForTheWordsAndTheAddress() throws {
-        // Arrange
         let window = AccountSheetEndingTests.window()
         let sheets = QueuedSheets()
         let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
@@ -117,7 +107,6 @@ struct PromptSheetTests {
         let sheet = try #require(sheets.attachedSheet?.contentViewController as? PromptSheet)
         let address = try #require(sheet.fields.last)
 
-        // Act
         let empty = sheet.window.shortcuts.perform(ComposerShortcuts.applyLink.id)
         let labels = sheet.fields.map { $0.field.accessibilityLabel() }
         let width = sheet.view.fittingSize.width
@@ -131,7 +120,6 @@ struct PromptSheetTests {
         let afterCorrection = (hidden: sheet.errorLabel?.isHidden, held: sheets.sheets.count, focus: sheet.window.initialFirstResponder)
         sheet.confirmButton?.performClick(nil)
 
-        // Assert
         #expect(!empty && invalid)
         #expect(sheet.fields.count == 2)
         #expect(sheet.fields.first?.field.stringValue == "release notes")
@@ -150,7 +138,6 @@ struct PromptSheetTests {
 
     /// Add Link's one-line error shows without the sheet growing: its fields and buttons stay where they were (B-82).
     @Test func addLinksErrorKeepsTheSheetsSize() throws {
-        // Arrange
         let window = AccountSheetEndingTests.window()
         let sheets = QueuedSheets()
         let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
@@ -160,7 +147,6 @@ struct PromptSheetTests {
         sheet.view.layoutSubtreeIfNeeded()
         let before = (size: sheet.view.fittingSize, field: address.convert(address.bounds, to: sheet.view), confirm: sheet.confirmButton.map { $0.convert($0.bounds, to: sheet.view) })
 
-        // Act
         address.field.stringValue = "javascript:alert(1)"
         address.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: address.field))
         sheet.confirmButton?.performClick(nil)
@@ -168,7 +154,6 @@ struct PromptSheetTests {
         let shown = sheet.errorLabel?.isHidden == false
         let after = (size: sheet.view.fittingSize, field: address.convert(address.bounds, to: sheet.view), confirm: sheet.confirmButton.map { $0.convert($0.bounds, to: sheet.view) })
 
-        // Assert
         #expect(shown, "no error shown")
         #expect(after.size == before.size, "\(before.size) → \(after.size)")
         #expect(after.field == before.field, "\(before.field) → \(after.field)")
@@ -177,7 +162,6 @@ struct PromptSheetTests {
 
     /// A saved custom level is visible, and leaving it alone cannot save.
     @Test func permissionsPickerRequiresChangingTheSavedLevel() throws {
-        // Arrange
         let window = AccountSheetEndingTests.window()
         let sheets = QueuedSheets()
         let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
@@ -191,7 +175,6 @@ struct PromptSheetTests {
         let confirm = try #require(sheet.confirmButton)
         let action = try #require(picker.popUp.action)
 
-        // Act
         let current = picker.popUp.selectedItem?.title
         let before = confirm.isEnabled
         confirm.performClick(nil)
@@ -202,7 +185,6 @@ struct PromptSheetTests {
         picker.popUp.selectItem(withTitle: FormsCopy.customLevelOption)
         NSApplication.shared.sendAction(action, to: picker.popUp.target, from: picker.popUp)
 
-        // Assert
         #expect(current == L10n.roomAdminCustomLevel(level: 75))
         #expect(!before && first.isEmpty)
         #expect(changed && answers == [.chosen(options.count - 1)])
@@ -211,7 +193,6 @@ struct PromptSheetTests {
 
     /// The native upper bound and the field's validation agree before and after an explicit adjustment.
     @Test func numericPromptRefusesTheSavedValueAndOutOfRangeTyping() throws {
-        // Arrange
         let window = AccountSheetEndingTests.window()
         let sheets = QueuedSheets()
         let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
@@ -229,7 +210,6 @@ struct PromptSheetTests {
         let stepper = try #require(TestViews.all(NSStepper.self, in: sheet.view).first)
         let step = try #require(stepper.action)
 
-        // Act
         let currentMaySave = confirm.isEnabled
         field.text = "81"
         field.onChange?(field.text)
@@ -239,7 +219,6 @@ struct PromptSheetTests {
         NSApplication.shared.sendAction(step, to: stepper.target, from: stepper)
         confirm.performClick(nil)
 
-        // Assert
         #expect(!currentMaySave && held == 1)
         #expect(stepper.minValue == -100 && stepper.maxValue == 80 && !stepper.valueWraps)
         #expect(field.text == "80" && answers == [.confirmed(reason: "80")])
@@ -249,7 +228,6 @@ struct PromptSheetTests {
     /// Location's sheet shows the position and how far off it may be before anything is sent, with the Description field
     /// focused and labelled for VoiceOver; Send Location answers the description, Cancel answers cancelled.
     @Test func locationSheetShowsThePositionAndWaits() throws {
-        // Arrange
         let window = AccountSheetEndingTests.window()
         let sheets = QueuedSheets()
         let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
@@ -260,7 +238,6 @@ struct PromptSheetTests {
         let sheet = try #require(sheets.attachedSheet?.contentViewController as? PromptSheet)
         let description = try #require(sheet.fields.first)
 
-        // Act
         let shown = (detail: sheet.detailLabel?.stringValue, label: description.field.accessibilityLabel(), focused: sheet.window.initialFirstResponder === description.field)
         let titles = Self.texts(in: sheet.view)
         description.field.stringValue = "Meeting point"
@@ -273,7 +250,6 @@ struct PromptSheetTests {
         let threadTitles = Self.texts(in: third.view)
         third.cancelButton?.performClick(nil)
 
-        // Assert
         #expect(preview == LocationPreview(LocationFix(latitude: 51.5007, longitude: -0.1246, altitude: .unknown, accuracy: 35), conversation: "Design review"))
         #expect(preview.coordinates == "51.5007, -0.1246")
         #expect(preview.metres == 35)

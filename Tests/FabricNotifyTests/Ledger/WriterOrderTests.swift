@@ -52,7 +52,6 @@ struct WriterOrderTests {
     /// gap's work follows the surviving gap and ends with the closing page; the repair withdraws the alert.
     @Test(arguments: PageWriters.allCases)
     func quarantinedMentionIsNotifiedOnceWhicheverPageWriterPlacesIt(_ writers: PageWriters) async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.alice, Self.bob])
         try await fixture.sync(Self.room, [Self.message("$before")], origin: LedgerOrigins.live(since: "s0"))
@@ -63,14 +62,12 @@ struct WriterOrderTests {
         let coalesced = try await fixture.inspect(Self.room, events: [])
         let gap = try #require(coalesced.gaps[Self.room]?.last)
 
-        // Act
         try await fixture.page(Self.room, gap: gap, [Self.message("$hidden")], closing: false, origin: writers.origins[0])
         try await fixture.page(Self.room, gap: gap, [Self.mention("$mention")], closing: true, origin: writers.origins[1])
         let placed = try await fixture.inspect(Self.room, events: [try EventId("$mention"), try EventId("$hidden")])
         try await fixture.repair(Self.room)
         let repaired = try await fixture.inspect(Self.room, events: [])
 
-        // Assert
         #expect(quarantinedView.liveAlerts.count == 1)
         #expect(quarantinedView.gapWork(of: Self.room).count == 1)
         #expect(coalesced.gaps[Self.room]?.count == quarantinedView.gaps[Self.room]?.count)
@@ -90,7 +87,6 @@ struct WriterOrderTests {
     /// PN-S46's second quarantine run: the room gets no further batch, so the quarantine gap's fill runs before any
     /// later sync of the room; it places the quarantined mention, which is notified once.
     @Test func quarantinedMentionIsNotifiedOnceByAFillBeforeAnyLaterBatch() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.alice, Self.bob])
         try await fixture.sync(Self.room, [Self.message("$before")], origin: LedgerOrigins.live(since: "s0"))
@@ -98,11 +94,9 @@ struct WriterOrderTests {
         try await fixture.runWorkJob()
         let gap = try #require(try await fixture.gaps(Self.room).last)
 
-        // Act
         try await fixture.page(Self.room, gap: gap, [Self.mention("$mention")], closing: true, origin: LedgerOrigins.gapFill)
         let placed = try await fixture.inspect(Self.room, events: [try EventId("$mention")])
 
-        // Assert
         #expect(placed.candidateCount(Self.room, try EventId("$mention")) == 1)
         #expect(placed.candidate(Self.room, try EventId("$mention"))?.state == .shown(.individual))
         #expect(placed.presented(of: try EventId("$mention")).count == 1)
@@ -116,7 +110,6 @@ struct WriterOrderTests {
     /// second session) at the 12th; when the gap fill places them before the repair, the read resolves in the same
     /// transaction, so none of the 12 is notified and only the 13th to the 15th are.
     @Test func readReceiptInAQuarantinedDeltaSuppressesTheMessagesItCovers() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.alice, Self.bob])
         try await fixture.sync(Self.room, [Self.message("$before")], origin: LedgerOrigins.live(since: "s0"))
@@ -124,11 +117,9 @@ struct WriterOrderTests {
         try await fixture.quarantineDelta(Self.room, since: "s1", nextBatch: "q1", readUpTo: try EventId("$m12"), origin: LedgerOrigins.live(since: "s1"))
         let gap = try #require(try await fixture.gaps(Self.room).last)
 
-        // Act
         try await fixture.page(Self.room, gap: gap, delta, closing: true, origin: LedgerOrigins.gapFill)
         let placed = try await fixture.inspect(Self.room, events: delta.map(\.id))
 
-        // Assert
         let read = delta.prefix(12).map(\.id)
         let unread = delta.suffix(3).map(\.id)
         #expect(read.map { placed.candidate(Self.room, $0)?.state } == Array(repeating: .suppressed(.readBeforeShown), count: 12))
@@ -169,7 +160,6 @@ struct WriterOrderTests {
     /// rebuild.
     @Test(arguments: raceOrders)
     func mentionsPlacedByARepairAVisibleGapPageAndALiveSegmentInAnyOrderAreNotifiedOnce(_ order: [RaceWriter]) async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.alice, Self.bob])
         try await fixture.sync(Self.room, [Self.message("$before")], origin: LedgerOrigins.live(since: "s0"))
@@ -178,7 +168,6 @@ struct WriterOrderTests {
         let older = [Self.mention("$m1"), Self.mention("$m2")]
         let newer = [Self.mention("$m3"), Self.mention("$m4"), Self.mention("$m5")]
 
-        // Act
         for writer in order {
             switch writer {
             case .repair: try await Self.rebuildRoom(fixture)
@@ -189,7 +178,6 @@ struct WriterOrderTests {
         let placed = try await fixture.inspect(Self.room, events: (older + newer).map(\.id))
         let mismatches = try await ProjectionAudit(registry: try ProjectionRegistry(fixture.projections), readers: fixture.readers).audit([.room(Self.room)]).mismatches
 
-        // Assert
         let mentions = (older + newer).map(\.id)
         #expect(mentions.map { placed.candidateCount(Self.room, $0) } == [1, 1, 1, 1, 1])
         #expect(mentions.map { placed.presented(of: $0).count } == [1, 1, 1, 1, 1])
@@ -227,7 +215,6 @@ struct WriterOrderTests {
     /// horizon has exactly one.
     @Test(arguments: BootstrapRace.allCases)
     func mentionRacingABootstrapChunkIsNotifiedOnce(_ race: BootstrapRace) async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         let rooms = try (0..<3).map { try RoomId("!boot\($0):example.org") }
         try await fixture.createRooms(rooms, members: [Self.alice, Self.bob], origin: LedgerOrigins.initialSkeleton(.partial(index: 0)))
@@ -239,7 +226,6 @@ struct WriterOrderTests {
         let history = (0..<3).map { Self.message("$history\($0)") }
         let hidden = (0..<3).map { Self.message("$hidden\($0)") }
 
-        // Act
         for (index, room) in rooms.enumerated() {
             let skeletonGap = try #require(try await fixture.gaps(room).first)
             let chunk = CommitOrigin.job(JobName("bootstrap"), .random())
@@ -258,7 +244,6 @@ struct WriterOrderTests {
         }
         let placed = try await fixture.inspect(rooms, events: (mentions + history + hidden).map(\.id))
 
-        // Assert
         #expect(zip(rooms, mentions).map { placed.candidateCount($0, $1.id) } == [1, 1, 1])
         #expect(mentions.map { placed.presented(of: $0.id).count } == [1, 1, 1])
         #expect(zip(rooms, mentions).allSatisfy { placed.candidate($0, $1.id)?.state == .shown(.individual) })

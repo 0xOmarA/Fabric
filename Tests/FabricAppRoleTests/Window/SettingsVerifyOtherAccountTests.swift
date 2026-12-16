@@ -18,7 +18,6 @@ struct SettingsVerifyOtherAccountTests {
     /// Two accounts, the window on the first; Settings › Privacy & Security of the second; Verify This Mac… there. The
     /// window then shows the second account with the flow's sheet, and the first account's window showed none.
     @Test func verifyThisMacForAnAccountTheWindowDoesNotShowShowsItsSheet() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             let second = try await scene.signInSecondAccount()
             try await scene.installCrossSignedOwnDevice(account: second.key, thisMac: .unverified)
@@ -31,7 +30,6 @@ struct SettingsVerifyOtherAccountTests {
         let shownBefore = open.window.session?.surface.key
         let sheetBefore = open.window.verificationSheet.model
 
-        // Act
         let actions = models.session.settings.securityActions
         await open.scene.settled { actions.begin(.startVerification(.ownDevices)) }
         await open.scene.settle {
@@ -44,7 +42,6 @@ struct SettingsVerifyOtherAccountTests {
         let sessionsOfSheet = models.session.verifications.shown
         await open.close()
 
-        // Assert
         #expect(shownBefore == first)
         #expect(sheetBefore == nil)
         guard case .finished(_, .completed(.verificationStarted)) = ended else {

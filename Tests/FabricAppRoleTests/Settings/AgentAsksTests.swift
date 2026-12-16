@@ -20,7 +20,6 @@ struct AgentAsksTests {
     /// The sheet's starting choice asks about every kind; Allow at Read and Send keeps the sheet's choices, Allow at
     /// Read Only keeps every ask on whatever the sheet held.
     @Test func approvalAsksAboutEverythingUnlessTurnedOff() async throws {
-        // Arrange
         let sending = try await ApprovalWorld.make(publishing: AgentAnswerRulesTests.sending)
         let reading = try await ApprovalWorld.make(publishing: AgentAnswerRulesTests.sending)
         let initial = AgentApproval(
@@ -33,13 +32,11 @@ struct AgentAsksTests {
         let atReadOnly = AgentApprovalChoice(
             readAndSend: false, accounts: [AgentApprovalsTests.ava.rawValue], includeEncrypted: true, notAsked: [.renaming], understood: true)
 
-        // Act
         _ = await sending.approvals.allow(AgentApprovalsTests.code, atReadAndSend, accounts: [AgentApprovalsTests.ava])
         _ = await reading.approvals.allow(AgentApprovalsTests.code, atReadOnly, accounts: [AgentApprovalsTests.ava])
         let sent = try await sending.grants().map(\.body.options.asks)
         let read = try await reading.grants().map(\.body.options.asks)
 
-        // Assert
         #expect(initial.notAsked.isEmpty)
         #expect(sent == [AskChoices(notAsked: [.renaming])])
         #expect(read == [.everything])
@@ -48,7 +45,6 @@ struct AgentAsksTests {
     /// The app's section turns "Ask before renaming conversations" off for every grant the app holds, shows it off,
     /// then on again; the other options stay as they were.
     @Test func sectionTurnsOneAskOffAndOnForEveryGrant() async throws {
-        // Arrange
         let world = try await ApprovalWorld.make(publishing: AgentAnswerRulesTests.sending)
         let choice = AgentApprovalChoice(
             readAndSend: true, accounts: [AgentApprovalsTests.ava.rawValue, AgentApprovalsTests.bea.rawValue], includeEncrypted: false, notAsked: [],
@@ -57,14 +53,12 @@ struct AgentAsksTests {
         let client = AgentApprovalsTests.claude.key.hex
         let reader = AgentAppsReader(agentStore: world.store, paths: world.paths, anchor: world.anchor, sealing: world.sealing)
 
-        // Act
         let off = await world.approvals.setAsk(of: client, kind: .renaming, to: false)
         let afterOff = try await world.grants().map(\.body.options)
         let shown = await reader.apps(for: [AgentApprovalsTests.ava, AgentApprovalsTests.bea])
         let on = await world.approvals.setAsk(of: client, kind: .renaming, to: true)
         let afterOn = try await world.grants().map(\.body.options.asks)
 
-        // Assert
         #expect(off && on)
         #expect(afterOff.map(\.asks) == [AskChoices(notAsked: [.renaming]), AskChoices(notAsked: [.renaming])])
         #expect(afterOff.allSatisfy { $0.encrypted == .excluded })
@@ -82,7 +76,6 @@ struct AgentAsksTests {
     /// answer naming the step id alone, without the terms that were shown, is refused (P-1). An Allow on an ask the app
     /// withdrew a moment before (the card can still show it) records nothing and says it was withdrawn.
     @Test func askCardListsEachOpenStepAndRecordsTheAnswer() async throws {
-        // Arrange
         let world = try await ApprovalWorld.make(publishing: AgentAnswerRulesTests.sending)
         let room = try RoomId("!plans:example.org")
         let shown = try Self.row(1)
@@ -99,7 +92,6 @@ struct AgentAsksTests {
         let withdrawn = try Self.row(3, state: .withdrawn)
         _ = try await world.store.insertAccessStep(withdrawn, display: nil)
 
-        // Act
         let steps = await world.approvals.pendingSteps(accounts: world.accounts)
         let kept = await world.approvals.answerStep(try #require(steps.first).id, account: AgentApprovalsTests.ava, allow: true)
         let unnamed = await world.approvals.answerStep(shown.id.hex, account: AgentApprovalsTests.ava, allow: true)
@@ -107,7 +99,6 @@ struct AgentAsksTests {
         let withdrawnAnswers = try await AgentAccessRegistry.open(world.paths, profile: .app).stepAnswers(withdrawn.id)
         let answers = try await AgentAccessRegistry.open(world.paths, profile: .app).stepAnswers(shown.id)
 
-        // Assert
         #expect(steps.map(\.id) == [StepAnswerTerms(row: shown).text, StepAnswerTerms(row: blank).text])
         #expect(steps.first?.sentence == "Claude Code wants to rename a conversation.")
         #expect(steps.first?.rows == [AgentStepLine(label: "Conversation", value: room.rawValue), AgentStepLine(label: "New value", value: "Q4 plans")])

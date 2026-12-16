@@ -25,20 +25,17 @@ struct CreationRecoveryTests {
     /// once the Keychain answers, the creation completes `active` with its store and its credentials.
     @Test
     func aRecoveryRunLeavesACreationThatIsStillRunning() async throws {
-        // Arrange
         let rig = try await CreationRig.make()
         rig.unit.keychain.holdReads()
         let creating = try rig.startCreation()
         await rig.unit.keychain.waitForHeldRead()
         let held = try #require(try await rig.creatingRows().first)
 
-        // Act
         let resolutions = await rig.unit.environment.creationRecovery.recoverInterrupted()
         let storeDuringHold = FilePresence.of(rig.store(of: held.key).paths.store)
         rig.unit.keychain.openReads()
         let created = try await creating.value.get()
 
-        // Assert
         #expect(resolutions == [CreationResolution(account: held.key, outcome: .left(.running))])
         #expect(storeDuringHold == .present)
         #expect(created == held.key)
@@ -53,7 +50,6 @@ struct CreationRecoveryTests {
     /// launch recovery with a set of its own would undo the bound store under the running creation.
     @Test
     func theLaunchsRecoveryLeavesASignInThatStartedBeforeTheRuntime() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let launch = LaunchRecoveries()
         let rig = CreationRig(time: time, unit: try await RuntimeUnit.make(time: time.timeSource, creationRecoveries: launch))
@@ -64,7 +60,6 @@ struct CreationRecoveryTests {
         let runtime = try rig.unit.processRuntime()
         let recorder = OwnershipRecorder(runtime.coordinator, account: held.key)
 
-        // Act
         let running = time.activity.root("test.runtime") { await runtime.run() }
         await time.settle()
         let resolutions = launch.heard
@@ -77,7 +72,6 @@ struct CreationRecoveryTests {
         await runtime.quit(.terminating)
         await running.value
 
-        // Assert
         #expect(resolutions == [CreationResolution(account: held.key, outcome: .left(.running))])
         #expect(stageDuringHold == .creating(.creatingStore))
         #expect(storeDuringHold == .present)
@@ -89,16 +83,13 @@ struct CreationRecoveryTests {
     /// once: `create` returns the account, whose row is `active` and whose store holds the credentials.
     @Test
     func aCreationThatFailsAfterItsCommitPointIsFinished() async throws {
-        // Arrange
         let rig = try await CreationRig.make()
         let rule = CrashScopeRule(name: "creation.afterCreationTransaction", match: .every, action: .fail)
 
-        // Act
         let created = try await CrashPoints.withRules([rule], world: rig.unit.paths.root) { _ in
             try await rig.creation().create(for: .member(try CreationRig.session()))
         }
 
-        // Assert
         #expect(try await rig.stage(of: created) == .active)
         #expect(try await rig.credentials(of: created) == .written)
         #expect(rig.unit.keychain.value(of: rig.unit.namespace.sealingKeyItem(created)) != nil)
@@ -110,12 +101,10 @@ struct CreationRecoveryTests {
     /// runs to its answer: its 2 s deadline is on a manual clock nothing moves.
     @Test
     func failedCreationUnderAScopedFailIsUndoneAloneAndTheEarlierRowWaits() async throws {
-        // Arrange
         let rig = try await CreationRig.make()
         let earlier = try await rig.interruptedCreation(.boundWithoutCredentials)
         let rule = CrashScopeRule(name: "creation.afterBinding", match: .every, action: .fail)
 
-        // Act
         let failure = try await CrashPoints.withRules([rule], world: rig.unit.paths.root) { _ in try await rig.failedCreation() }
         let afterFailure = try await rig.registryKeys()
         let earlierStoreAfterFailure = FilePresence.of(rig.store(of: earlier).paths.store)
@@ -123,7 +112,6 @@ struct CreationRecoveryTests {
         let directoriesAfterFailure = rig.accountDirectories()
         let launch = await rig.unit.environment.creationRecovery.recoverInterrupted()
 
-        // Assert
         #expect(failure == .store(.store(.constraint(ConstraintName(kind: .storeInvariant, detail: "injected at creation.afterBinding")))))
         #expect(afterFailure == [earlier])
         #expect(earlierStoreAfterFailure == .present)
@@ -140,17 +128,14 @@ struct CreationRecoveryTests {
     /// finished `active` with its item kept.
     @Test
     func theLaunchFinishesTheCommittedRowAndUndoesTheOthers() async throws {
-        // Arrange
         let rig = try await CreationRig.make()
         let noStore = try await rig.interruptedCreation(.noStore)
         let unbound = try await rig.interruptedCreation(.unbound)
         let bound = try await rig.interruptedCreation(.boundWithoutCredentials)
         let committed = try await rig.interruptedCreation(.committed)
 
-        // Act
         let resolutions = await rig.unit.environment.creationRecovery.recoverInterrupted()
 
-        // Assert
         #expect(Set(resolutions.map(\.account)) == [noStore, unbound, bound, committed])
         #expect(resolutions.first { $0.account == committed }?.outcome == .finished)
         #expect(resolutions.filter { $0.account != committed }.allSatisfy { $0.outcome == .undone })
@@ -166,14 +151,12 @@ struct CreationRecoveryTests {
     /// the registry again.
     @Test
     func aRecoveryTheRegistryRefusedAtLaunchIsTriedAgainAtTwoSeconds() async throws {
-        // Arrange
         let rig = try await CreationRig.make()
         let account = try await rig.interruptedCreation(.boundWithoutCredentials)
         let runtime = try rig.unit.processRuntime()
         let failure = RegistryFailure.store(.constraint(ConstraintName(kind: .storeInvariant, detail: "the registry could not be read")))
         await rig.unit.registry.failReads([failure])
 
-        // Act
         let running = rig.unit.environment.time.activity.root("test.runtime") { await runtime.run() }
         await rig.time.settle()
         let keysAtLaunch = try await rig.registryKeys()
@@ -183,7 +166,6 @@ struct CreationRecoveryTests {
         running.cancel()
         await running.value
 
-        // Assert
         #expect(keysAtLaunch == [account])
         #expect(!keysAfter.contains(account))
     }
@@ -193,13 +175,11 @@ struct CreationRecoveryTests {
     /// are; with the permission back, the next run undoes the bound store without credentials.
     @Test
     func aStoreThatCannotBeLookedForIsLeftForTheNextRun() async throws {
-        // Arrange
         let rig = try await CreationRig.make()
         let account = try await rig.interruptedCreation(.boundWithoutCredentials)
         let directory = rig.store(of: account).paths.directory
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: directory.path(percentEncoded: false))
 
-        // Act
         let blocked = await rig.unit.environment.creationRecovery.recoverInterrupted()
         let keysWhileBlocked = try await rig.registryKeys()
         let itemWhileBlocked = rig.unit.keychain.value(of: rig.unit.namespace.sealingKeyItem(account))
@@ -207,7 +187,6 @@ struct CreationRecoveryTests {
         let storeAfterBlock = FilePresence.of(rig.store(of: account).paths.store)
         let readable = await rig.unit.environment.creationRecovery.recoverInterrupted()
 
-        // Assert
         #expect(blocked.count == 1)
         guard case .left(.storeUnreadable) = blocked.first?.outcome else {
             Issue.record("the recovery acted on a store it could not look for: \(blocked)")

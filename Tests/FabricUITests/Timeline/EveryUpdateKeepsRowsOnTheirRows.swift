@@ -300,7 +300,6 @@ struct EveryUpdateKeepsRowsOnTheirRows {
 
     @Test(arguments: EveryUpdateKeepsRowsOnTheirRows.cases)
     func everyUpdateKeepsRowsOnTheirRows(_ test: Case) async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Rows", members: [ListsStore.alice, ListsStore.bob])
         try await store.sync(try Self.conversation(test))
@@ -326,12 +325,10 @@ struct EveryUpdateKeepsRowsOnTheirRows {
             _ = await window.settle(model)
         }
 
-        // Act
         let outcome = try await Self.observe(window, model) { try await Self.change(test, store: store, model: model) }
         window.close()
         await store.release()
 
-        // Assert
         #expect(Self.faults(outcome, at: test.place).isEmpty, "\(Self.faults(outcome, at: test.place))")
     }
 
@@ -339,7 +336,6 @@ struct EveryUpdateKeepsRowsOnTheirRows {
     /// person then reads down to the newest, and each newer page arrives below the screen while the window lets go of
     /// rows above it. At every page the list keeps every row on its row and the rows on screen where they were.
     @Test func newerPagesAfterAJumpBackInHistoryKeepRowsOnTheirRows() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Rows", members: [ListsStore.alice, ListsStore.bob])
         let events = (0..<1_000).map { Self.message($0) }
@@ -354,7 +350,6 @@ struct EveryUpdateKeepsRowsOnTheirRows {
         let newestMessage = TimelineRowID.item(.event(try EventId("$m999")))
         var pages: [[String]] = []
 
-        // Act
         for _ in 0..<20 where !model.reachesLiveEnd {
             let clip = timeline.scrollView.contentView
             clip.scroll(to: NSPoint(x: 0, y: timeline.table.bounds.height - clip.bounds.height))
@@ -368,7 +363,6 @@ struct EveryUpdateKeepsRowsOnTheirRows {
         window.close()
         await store.release()
 
-        // Assert
         #expect(opened.problems.isEmpty, "\(opened.problems)")
         #expect(pages.count >= 3)
         #expect(newest)

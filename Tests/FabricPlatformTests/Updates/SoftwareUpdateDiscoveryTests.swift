@@ -12,7 +12,6 @@ struct SoftwareUpdateDiscoveryTests {
     /// Release and development bundles can discover stable updates. Installer rehearsals use explicit fixture wiring.
     @Test(arguments: Channel.allCases)
     func discoveryUsesTheRealAppIdentities(_ channel: Channel) async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "updates-identity")
         let app = root.appending(path: "Fabric.app")
         let contents = app.appending(path: "Contents")
@@ -22,11 +21,9 @@ struct SoftwareUpdateDiscoveryTests {
             .write(to: contents.appending(path: "Info.plist"))
         let bundle = try #require(Bundle(url: app))
 
-        // Act
         let coordinator = try #require(UpdateCoordinator.production(bundle: bundle, root: root, time: .system))
         let snapshot = await coordinator.snapshot()
 
-        // Assert
         #expect(snapshot.canCheck == channel.isReal)
         #expect(!snapshot.canInstall)
         #expect(snapshot.preferences.checks && !snapshot.preferences.installs)

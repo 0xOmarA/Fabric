@@ -10,7 +10,6 @@ struct UnreadMentionJumpTests {
     /// Jumping down to a row far below the viewport leaves the row's foot above the capsule's 30 pt and its 8 pt gap
     /// to the list's foot, where a plain scroll to the row would put it under the capsule.
     @Test func aJumpDownLandsAboveTheCapsule() throws {
-        // Arrange
         let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 240, height: 300))
         let table = NSTableView(frame: NSRect(x: 0, y: 0, width: 240, height: 0))
         table.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("rows")))
@@ -25,13 +24,11 @@ struct UnreadMentionJumpTests {
         let clearance: CGFloat = 30 + UnreadMentionsCapsule.bottomGap
         let target = 30
 
-        // Act
         table.scrollToVisible(RoomListViewController.revealRect(ofRow: table.rect(ofRow: target), clearing: clearance))
         let visible = scroll.contentView.documentVisibleRect
         let row = table.rect(ofRow: target)
         withExtendedLifetime(rows) {}
 
-        // Assert
         #expect(visible.contains(row))
         #expect(row.maxY <= visible.maxY - clearance + 0.5)
     }

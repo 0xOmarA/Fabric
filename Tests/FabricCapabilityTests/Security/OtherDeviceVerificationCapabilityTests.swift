@@ -44,7 +44,6 @@ struct OtherDeviceVerificationCapabilityTests {
     @Test(arguments: Way.allCases, HomeserverKind.allCases)
     func verifyingThisMacWithAnotherClientEndsVerifiedInOneSheet(_ way: Way, on server: HomeserverKind) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let phone = try await peers.anotherDevice(of: alice)
             let identity = try await phone.publishIdentity()
@@ -66,7 +65,6 @@ struct OtherDeviceVerificationCapabilityTests {
                 return try #require(taken)
             }
 
-            // Act
             if way == .otherClientAsksFirst {
                 try await other.request(methods: Self.allMethods, at: try await OtherClientVerification.serverMilliseconds(scenario.server, as: alice))
                 let sheet = try await app.settle(sheet: "the other client's request") { $0 == .incomingRequest }
@@ -146,7 +144,6 @@ struct OtherDeviceVerificationCapabilityTests {
             let surfaces = window.statistics.verificationSheets
             let arrivals = other.arrivals
 
-            // Assert
             #expect(other.requests == (way == .otherClientAsksFirst ? 0 : 1), "requests from the Mac: \(other.requests)")
             #expect(shown.numbers == numbers, "the sheet's numbers \(shown.numbers), the other client's \(numbers)")
             #expect(macAccepted)
@@ -166,7 +163,6 @@ struct OtherDeviceVerificationCapabilityTests {
     @Test(arguments: HomeserverKind.allCases)
     func anAbandonedRequestClosedThenSettingsAsksAfreshAndEndsVerified(on server: HomeserverKind) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let phone = try await peers.anotherDevice(of: alice)
             let identity = try await phone.publishIdentity()
@@ -184,7 +180,6 @@ struct OtherDeviceVerificationCapabilityTests {
             try await abandoned.ready(methods: ["m.sas.v1"])
             let accepted = try await app.settle(sheet: "the sheet's choice after the other client accepted") { if case .choosingMethod = $0 { true } else { false } }
 
-            // Act
             await app.press(.cancel, on: accepted)
             let cancel = try await Self.next("m.key.verification.cancel", at: abandoned, app: app)
             await app.act { pages.perform(.skipStep) }
@@ -193,7 +188,6 @@ struct OtherDeviceVerificationCapabilityTests {
             try fresh.adopt(try await Self.next("m.key.verification.request", at: fresh, app: app))
             let ended = try await Self.compareAndFinish(app: app, other: fresh, scenario: scenario, alice: alice, identity: identity, phoneKey: phoneKey, mac: mac)
 
-            // Assert
             #expect(try cancel.decode(String.self, at: "code") == "m.user")
             #expect(started.succeeded)
             #expect(fresh.txn != abandoned.txn)
@@ -208,7 +202,6 @@ struct OtherDeviceVerificationCapabilityTests {
     @Test(arguments: HomeserverKind.allCases)
     func aRequestLeftOpenAtQuitIsCancelledAtRelaunchAndSettingsAsksAfresh(on server: HomeserverKind) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let phone = try await peers.anotherDevice(of: alice)
             let identity = try await phone.publishIdentity()
@@ -227,7 +220,6 @@ struct OtherDeviceVerificationCapabilityTests {
             _ = try await first.settle(sheet: "the sheet's choice after the other client accepted") { if case .choosingMethod = $0 { true } else { false } }
             try await first.quit()
 
-            // Act
             let app = try await scenario.relaunch(after: first)
             let cancel = try await Self.next("m.key.verification.cancel", at: leftOpen, app: app)
             let started = try await app.perform(.startVerification(.ownDevices))
@@ -237,7 +229,6 @@ struct OtherDeviceVerificationCapabilityTests {
             try await leftOpen.read()
             let cancels = OtherClientVerification.count("m.key.verification.cancel", of: leftOpen.txn, in: leftOpen.drained + fresh.drained)
 
-            // Assert
             #expect(try cancel.decode(String.self, at: "code") == "m.user")
             #expect(cancels == 1, "cancels of the request left open at the other client: \(cancels)")
             #expect(started.succeeded)
@@ -306,7 +297,6 @@ struct OtherDeviceVerificationCapabilityTests {
     @Test(arguments: StartOrder.allCases, HomeserverKind.allCases)
     func bothStartsInEitherOrderEndVerifiedInOneSheet(_ order: StartOrder, on server: HomeserverKind) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let phone = try await peers.anotherDevice(of: alice)
             let identity = try await phone.publishIdentity()
@@ -325,7 +315,6 @@ struct OtherDeviceVerificationCapabilityTests {
             let choosing = try await app.settle(sheet: "the sheet's choice") { if case .choosingMethod = $0 { true } else { false } }
             let macSmaller = Self.sortsFirst(mac, phone.device)
 
-            // Act
             var macStart: JSONView?
             var macStartThroughBeforeTheirs = false
             switch order {
@@ -379,7 +368,6 @@ struct OtherDeviceVerificationCapabilityTests {
                 (try? await scenario.server.publishedKeys(of: alice.userID, device: mac, as: alice).deviceSignatures)?.contains("ed25519:\(identity.selfSigning)") == true
             })
 
-            // Assert
             #expect(!macStartThroughBeforeTheirs, "the Mac's start got through before the other client's start reached it")
             #expect(winner.isMac == macSmaller, "the start that won: \(winner.isMac ? "the Mac's" : "the other client's"), Mac \(mac.rawValue), other \(phone.device.rawValue)")
             #expect(shown.numbers == numbers)

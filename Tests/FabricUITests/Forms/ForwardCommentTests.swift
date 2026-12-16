@@ -109,18 +109,15 @@ struct ForwardCommentTests {
     }
 
     @Test func aCommentBoldedFromTheBarForwardsFormatted() throws {
-        // Arrange
         var answers: [ForwardModalAnswer] = []
         let (modal, comment, window) = try Self.modal { answers.append($0) }
         let bold = try #require(modal.card.comment?.formattingRow.cells.first)
         window.makeFirstResponder(comment.textView)
 
-        // Act
         bold.performClick(nil)
         Self.type("ship it", into: comment)
         modal.card.forwardButton.performClick(nil)
 
-        // Assert
         guard case .forward(let room, let message?) = answers.first else {
             Issue.record("answered \(answers)")
             return
@@ -132,15 +129,12 @@ struct ForwardCommentTests {
     }
 
     @Test func returnInTheCommentForwardsAndAnEmptyCommentSendsNone() throws {
-        // Arrange
         var answers: [ForwardModalAnswer] = []
         let (_, comment, window) = try Self.modal { answers.append($0) }
         window.makeFirstResponder(comment.textView)
 
-        // Act
         comment.textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
 
-        // Assert
         #expect(answers == [.forward(Self.destination, comment: nil)])
     }
 }

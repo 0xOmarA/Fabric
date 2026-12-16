@@ -23,7 +23,6 @@ struct TranscriptPlacementTests {
     /// An echo shown 60 s after the account's message continues its run under no new divider and carries that time;
     /// one shown the next day starts a run under the new day's divider, as its placed event will.
     @Test func echoRunsAndDatesByTheTimeTheModelFirstShowedIt() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Placement", members: [PresentationStore.alice])
         try await store.sync([TestMessage("$mine", in: Self.room, from: PresentationStore.me, body: "before", at: Self.mine)])
@@ -32,7 +31,6 @@ struct TranscriptPlacementTests {
         let soon = store.timelineContext(frames: frames, echoes: echoes, clock: FixedEchoClock(ServerInstant(milliseconds: Self.mine + 60_000)))
         let nextDay = store.timelineContext(frames: frames, echoes: echoes, clock: FixedEchoClock(ServerInstant(milliseconds: Self.mine + 86_400_000)))
 
-        // Act
         let sameRun = TimelineModel(context: soon, room: Self.room, thread: .main)
         let laterDay = TimelineModel(context: nextDay, room: Self.room, thread: .main)
         await frames.run { !sameRun.echoes.isEmpty && !laterDay.echoes.isEmpty && sameRun.statistics.applications >= 1 && laterDay.statistics.applications >= 1 }
@@ -40,7 +38,6 @@ struct TranscriptPlacementTests {
         let laterTail = Array(laterDay.rows.suffix(3))
         let mineHeader = try #require(Self.header(of: soonTail[0]))
 
-        // Assert
         #expect(soonTail.map(\.id) == [.item(.event(try EventId("$mine"))), .item(.outgoing(echoes.transaction))])
         #expect(soonTail.map(\.placement.run) == [.first, .continuation])
         #expect(Self.stamp(of: soonTail[1])?.instant == ServerInstant(milliseconds: Self.mine + 60_000))
@@ -58,21 +55,18 @@ struct TranscriptPlacementTests {
     /// In a window that holds none of the account's rows, an echo still names the account's user, so its avatar takes
     /// the account's colour and its name row the account's name, not "You".
     @Test func echoNamesTheAccountWhenTheWindowHoldsNoneOfItsRows() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Placement", members: [PresentationStore.alice])
         try await store.sync([TestMessage("$theirs", in: Self.room, from: PresentationStore.alice, body: "hello", at: Self.mine)])
         let echoes = OneEcho(room: Self.room)
         let frames = TestFrames()
 
-        // Act
         let model = TimelineModel(
             context: store.timelineContext(frames: frames, echoes: echoes, clock: FixedEchoClock(ServerInstant(milliseconds: Self.mine + 60_000))), room: Self.room,
             thread: .main)
         await frames.run { !model.echoes.isEmpty && model.statistics.applications >= 1 }
         let echo = try #require(model.rows.last)
 
-        // Assert
         #expect(echo.id == .item(.outgoing(echoes.transaction)))
         #expect(echo.placement.ownSender?.user == PresentationStore.me)
         #expect(echo.placement.run == .first)
@@ -82,7 +76,6 @@ struct TranscriptPlacementTests {
     /// The timeline's intro reads the room's one statement about encryption once the timeline says its rows are shown:
     /// a room whose state holds `m.room.encryption` is encrypted, one without it is not, and neither is one-to-one.
     @Test func introStatesTheRoomsEncryptionOnceTheRowsShow() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let plain = try RoomId("!plain:example.org")
         let sealed = try RoomId("!sealed:example.org")
@@ -96,13 +89,11 @@ struct TranscriptPlacementTests {
         let plainModel = TimelineModel(context: store.timelineContext(frames: frames), room: plain, thread: .main)
         let sealedModel = TimelineModel(context: store.timelineContext(frames: frames), room: sealed, thread: .main)
 
-        // Act
         plainModel.rowsShown()
         sealedModel.rowsShown()
         let plainIntro = await Self.known(plainModel)
         let sealedIntro = await Self.known(sealedModel)
 
-        // Assert
         #expect(plainIntro?.encryption == .notEncrypted)
         #expect(sealedIntro?.encryption == .encrypted)
         #expect(plainIntro?.direct == false)
@@ -113,7 +104,6 @@ struct TranscriptPlacementTests {
     /// The intro reads who may join the room as the sidebar does, for the glyph before its name: a room anyone may join
     /// takes the hash, one whose state holds no readable join rule the padlock.
     @Test func introReadsWhoMayJoinTheRoom() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let open = try RoomId("!open:example.org")
         let closed = try RoomId("!closed:example.org")
@@ -127,13 +117,11 @@ struct TranscriptPlacementTests {
         let openModel = TimelineModel(context: store.timelineContext(frames: frames), room: open, thread: .main)
         let closedModel = TimelineModel(context: store.timelineContext(frames: frames), room: closed, thread: .main)
 
-        // Act
         openModel.rowsShown()
         closedModel.rowsShown()
         let openIntro = await Self.known(openModel)
         let closedIntro = await Self.known(closedModel)
 
-        // Assert
         #expect(openIntro?.access == .open)
         #expect(closedIntro?.access == .closed)
         await store.release()
@@ -143,7 +131,6 @@ struct TranscriptPlacementTests {
     /// Alice created names her, as the room's members name her, and one the account created says so; both on 14 November
     /// 2023, the day of the create events' 22:13 UTC in the formatter's UTC calendar.
     @Test func introReadsWhoCreatedTheRoomAndWhen() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let hers = try RoomId("!hers:example.org")
         let mine = try RoomId("!mine:example.org")
@@ -153,13 +140,11 @@ struct TranscriptPlacementTests {
         let hersModel = TimelineModel(context: store.timelineContext(frames: frames), room: hers, thread: .main)
         let mineModel = TimelineModel(context: store.timelineContext(frames: frames), room: mine, thread: .main)
 
-        // Act
         hersModel.rowsShown()
         mineModel.rowsShown()
         let hersIntro = await Self.known(hersModel)
         let mineIntro = await Self.known(mineModel)
 
-        // Assert
         let day = try DayStamp(year: 2023, month: 11, day: 14)
         #expect(hersIntro?.creation == IntroCreation(creator: PresentationStore.alice, isOwn: false, name: UserText("Alice"), day: day))
         #expect(mineIntro?.creation == IntroCreation(creator: PresentationStore.me, isOwn: true, name: UserText("Me"), day: day))
@@ -187,7 +172,6 @@ struct TranscriptPlacementTests {
     /// appeared four frames after the rows): a model of a room whose intro was read before starts with that intro known,
     /// before its rows are shown and before any read, and a room never shown starts unknown, as before.
     @Test func aRoomShownAgainKnowsItsIntroBeforeAnyRead() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let plain = try RoomId("!plain:example.org")
         let other = try RoomId("!other:example.org")
@@ -199,11 +183,9 @@ struct TranscriptPlacementTests {
         first.rowsShown()
         let read = await Self.known(first)
 
-        // Act
         let again = TimelineModel(context: store.timelineContext(frames: frames, warm: warm), room: plain, thread: .main)
         let never = TimelineModel(context: store.timelineContext(frames: frames, warm: warm), room: other, thread: .main)
 
-        // Assert
         #expect(read != nil)
         #expect(again.intro?.state == read.map(TranscriptIntroState.known))
         #expect(never.intro?.state == .unknown)

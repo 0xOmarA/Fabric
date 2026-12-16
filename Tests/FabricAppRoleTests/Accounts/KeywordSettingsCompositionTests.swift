@@ -33,7 +33,6 @@ struct KeywordSettingsCompositionTests {
     /// under the derived ID "Lm5ldA", with ".net" as its pattern and notify, the default sound and highlight as its
     /// actions, instead of a `PUT` under ".net" that the spec forbids and servers refuse.
     @Test func addingADotKeywordThroughTheSettingsBackendPutsAContentRuleUnderItsDerivedId() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             RoomNotificationsCompositionTests.script(
                 scene.transport, before: RoomNotificationsCompositionTests.ruleset(),
@@ -44,14 +43,12 @@ struct KeywordSettingsCompositionTests {
         let process = try #require(open.composition.process)
         let backend = NotificationSettingsBackend(surface: surface, preferences: process.preferences)
 
-        // Act
         let outcome = await open.scene.settled { await backend.apply(.rule(.addKeyword(".net"))) }
         let write = await open.scene.transport.firstWrite(under: RoomNotificationsCompositionTests.rulesPath)
         let states = try await Self.editStates(in: open, afterEchoOf: write)
         let puts = open.scene.transport.requests(.put, Self.dotNetRulePath)
         await open.close()
 
-        // Assert
         #expect(outcome == .applied)
         #expect(write?.method == .put)
         #expect(write?.path == Self.dotNetRulePath)

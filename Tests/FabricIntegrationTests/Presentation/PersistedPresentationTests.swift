@@ -22,7 +22,6 @@ struct PersistedPresentationTests {
     /// next row is added; a presented row with an unknown state code reads as `corruptRow`; and the agent's
     /// permission code reads no default for an unknown value.
     @Test func persistedPayloadsRoundTripUnknownCases() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.reconciler.prepare()
         try await fixture.createRoom(Self.room, members: [Self.bob])
@@ -36,7 +35,6 @@ struct PersistedPresentationTests {
             try txn.execute(PayloadOverwrite.set, Parameters(future.rawValue, sealed), effect: .bookkeeping)
         }
 
-        // Act
         let outcome = try await fixture.reconciler.pass()
         let futureRow = try await fixture.row(future)
         try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in
@@ -44,7 +42,6 @@ struct PersistedPresentationTests {
         }
         let corrupt = await #expect(throws: StoreFailure.self) { try await fixture.presented() }
 
-        // Assert
         #expect(outcome.added.map(\.identifier) == [known])
         #expect(futureRow?.state == .rejected)
         #expect(futureRow?.reason == .presenterRejected)
@@ -58,7 +55,6 @@ struct PersistedPresentationTests {
     /// other, the permission one sets is the one the other reads, and every field of a request (subtitle, activation
     /// URL, a health tag with a problem code this build does not know) reads back verbatim.
     @Test func sharedFileCenterGivesBothRolesOneListAndOnePermission() async throws {
-        // Arrange
         let file = try TestScratch.newFolder(named: "center").appending(path: "notification-center.jsonl")
         let app = RecordingPresenter(center: SharedNotificationCenter(file: file), build: BuildStamp(bytes: [1, 2]), label: "app")
         let agentCenter = SharedNotificationCenter(file: file)
@@ -76,7 +72,6 @@ struct PersistedPresentationTests {
             content: RenderedNotificationText(title: "Fabric", subtitle: nil, body: "paused"), sound: .none, interruption: .passive,
             activation: ActivationURL(.healthFix(.agent)), relevance: .other, marker: .healthNotice(tag))
 
-        // Act
         try await app.add(message)
         try await app.add(notice)
         let listed = try await agent.delivered()
@@ -85,7 +80,6 @@ struct PersistedPresentationTests {
         let permission = await app.authorization()
         let state = try SharedNotificationCenter(file: file).state()
 
-        // Assert
         #expect(listed.map(\.identifier) == [identifier, notice.identifier])
         #expect(listed.last?.marker == .healthNotice(tag))
         #expect(state.adds.map(\.request) == [message, notice])

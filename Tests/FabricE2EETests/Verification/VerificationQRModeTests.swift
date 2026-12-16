@@ -15,20 +15,17 @@ struct VerificationQRModeTests {
     /// the new device marks the master key verified and asks for the secrets; the trusted device, once the scan is
     /// confirmed, signs the new device and marks no master key.
     @Test func qrMode01OwnDeviceTrustingMasterVerifiesBothWays() throws {
-        // Arrange
         var generator = SplitMix64(seed: 30)
         let devices = try OwnDeviceFixtures.devices(using: &generator)
         var pair = try OwnDeviceFixtures.readyPair(devices, using: &generator)
         let code = try #require(Self.shownCode(pair.trusted))
 
-        // Act
         let scanned = pair.new.apply(.action(.scanQR(code.encoded)))
         for message in pair.trusted.outgoingFrom(pair.new, scanned) {
             _ = pair.trusted.apply(.message(message))
         }
         let confirmed = pair.trusted.apply(.action(.confirmQRScanned))
 
-        // Assert
         let master = devices.trusted.master.publicKey
         #expect(code.mode == .selfVerifyingTrustedMaster)
         #expect(scanned.effects.contains(.verifyOwnMaster(Ed25519Key(bytes: master.bytes))))
@@ -43,20 +40,17 @@ struct VerificationQRModeTests {
     /// it: the trusted device signs the new device; the new device, once the scan is confirmed, marks the master key
     /// verified and asks for the secrets.
     @Test func qrMode02OwnDeviceNotTrustingMasterVerifiesBothWays() throws {
-        // Arrange
         var generator = SplitMix64(seed: 31)
         let devices = try OwnDeviceFixtures.devices(using: &generator)
         var pair = try OwnDeviceFixtures.readyPair(devices, using: &generator)
         let code = try #require(Self.shownCode(pair.new))
 
-        // Act
         let scanned = pair.trusted.apply(.action(.scanQR(code.encoded)))
         for message in pair.new.outgoingFrom(pair.trusted, scanned) {
             _ = pair.new.apply(.message(message))
         }
         let confirmed = pair.new.apply(.action(.confirmQRScanned))
 
-        // Assert
         let master = devices.trusted.master.publicKey
         #expect(code.mode == .selfVerifyingUntrustedMaster)
         #expect(scanned.effects.contains(.uploadSignatures([.peerDevice])))
@@ -69,19 +63,16 @@ struct VerificationQRModeTests {
 
     /// The new device finishes QR verification even if the initial backup version read has yet to answer.
     @Test func newDeviceFinishesVerificationBeforeTheBackupVersionRead() throws {
-        // Arrange
         var generator = SplitMix64(seed: 32)
         let devices = try OwnDeviceFixtures.devices(using: &generator)
         var pair = try OwnDeviceFixtures.readyPair(devices, newDeviceBackup: .notYetRead, using: &generator)
         let code = try #require(Self.shownCode(pair.trusted))
 
-        // Act
         let scanned = pair.new.apply(.action(.scanQR(code.encoded)))
         let secrets: [SecretName] = [.crossSigningMaster, .crossSigningSelfSigning, .crossSigningUserSigning]
         let stored = secrets.map { pair.new.apply(.secretStored($0)) }
         let signed = pair.new.apply(.signaturesConfirmed([.ownDevice]))
 
-        // Assert
         #expect(scanned.effects.contains(.requestSecrets(secrets, from: devices.trusted.device)))
         #expect(Self.awaited(scanned.phase) == secrets)
         #expect(stored.last.flatMap { Self.awaited($0.phase) } == [])
@@ -90,7 +81,6 @@ struct VerificationQRModeTests {
 
     /// Verification transfers the same secrets whether the server has a backup or not.
     @Test func verificationRequestsOnlyCrossSigningForKnownAndAbsentBackups() throws {
-        // Arrange
         var generator = SplitMix64(seed: 33)
         let devices = try OwnDeviceFixtures.devices(using: &generator)
         var known = try OwnDeviceFixtures.readyPair(devices, newDeviceBackup: .versionKnown, using: &generator)
@@ -98,11 +88,9 @@ struct VerificationQRModeTests {
         let knownCode = try #require(Self.shownCode(known.trusted))
         let absentCode = try #require(Self.shownCode(absent.trusted))
 
-        // Act
         let withVersion = known.new.apply(.action(.scanQR(knownCode.encoded)))
         let withoutVersion = absent.new.apply(.action(.scanQR(absentCode.encoded)))
 
-        // Assert
         let secrets: [SecretName] = [.crossSigningMaster, .crossSigningSelfSigning, .crossSigningUserSigning]
         #expect(withVersion.effects.contains(.requestSecrets(secrets, from: devices.trusted.device)))
         #expect(Self.awaited(withVersion.phase) == secrets)
@@ -113,7 +101,6 @@ struct VerificationQRModeTests {
     /// The other side scanned our code but reciprocates with another secret: the flow ends as an attack attempt
     /// (`reciprocateSecretMismatch`), `m.key_mismatch` goes out, and nothing is verified or signed.
     @Test func reciprocateWithWrongSecretEndsAsAttackAttempted() throws {
-        // Arrange
         var generator = SplitMix64(seed: 32)
         let alice = try MachineFixtures.alice(using: &generator)
         let bobKeys = try MachineFixtures.bob(using: &generator)
@@ -128,10 +115,8 @@ struct VerificationQRModeTests {
             .start(VerificationStart(fromDevice: alice.device, method: .reciprocateV1(secret: Base64.encode(SpecQRPayload.secret)))), from: alice.user,
             flow: bob.identity.id)
 
-        // Act
         let transition = bob.apply(.message(wrong))
 
-        // Assert
         #expect(shown?.mode == .verifyingAnotherUser)
         #expect(transition.phase == .done(.cancelled(by: .local(.reciprocateSecretMismatch), code: .keyMismatch)))
         #expect(transition.cancelCodes == [.keyMismatch])
@@ -142,7 +127,6 @@ struct VerificationQRModeTests {
     /// `m.key_mismatch`, never as the user's cancel: bytes that are no code, a code of another flow, and a code with the
     /// wrong keys in each mode.
     @Test func scannedCodeWithWrongKeysEndsAsIncorrectCode() throws {
-        // Arrange
         var generator = SplitMix64(seed: 33)
         let alice = try MachineFixtures.alice(using: &generator)
         let bobKeys = try MachineFixtures.bob(using: &generator)
@@ -163,7 +147,6 @@ struct VerificationQRModeTests {
         let mode01 = SpecQRPayload.bytes(mode: 0x01, flowId: flow, first: master, second: stranger, secret: SpecQRPayload.secret)
         let mode02 = SpecQRPayload.bytes(mode: 0x02, flowId: flow, first: stranger, second: master, secret: SpecQRPayload.secret)
 
-        // Act
         var ends = userCodes.map { code in
             var party = bob
             return party.apply(.action(.scanQR(code)))
@@ -171,7 +154,6 @@ struct VerificationQRModeTests {
         ends.append(newDevice.apply(.action(.scanQR(mode01))))
         ends.append(trustedDevice.apply(.action(.scanQR(mode02))))
 
-        // Assert
         let incorrect = VerificationPhase.done(.cancelled(by: .local(.scannedCodeIncorrect), code: .keyMismatch))
         #expect(ends.map(\.phase) == Array(repeating: incorrect, count: 5))
         #expect(ends.map(\.cancelCodes) == Array(repeating: [.keyMismatch], count: 5))

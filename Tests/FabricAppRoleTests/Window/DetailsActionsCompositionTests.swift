@@ -95,7 +95,6 @@ struct DetailsActionsCompositionTests {
     /// do, also from an Accessibility press in a window that is not the active app's: the pop-up menu it opened showed
     /// nothing there, so row B12 never reached Report… (2026-11-27).
     @Test func theProfilesMoreOpensItsMenuAsACard() async throws {
-        // Arrange
         let open = try await Self.launchWithDirectChat()
         let window = open.window
         try await open.show(Self.direct)
@@ -104,14 +103,12 @@ struct DetailsActionsCompositionTests {
         let panel = try #require(window.details.panel)
         let more = try #require(panel.body.buttons.first { $0.accessibilityLabel() == L10n.detailsMoreActions() })
 
-        // Act
         let pressed = more.accessibilityPerformPress()
         let card = MenuCard.showing(in: window.window)
         let shown = card?.isShown
         card?.close(.cancelled)
         await open.close()
 
-        // Assert
         #expect(pressed)
         #expect(shown == true, "no menu card in the window after the press")
     }
@@ -119,13 +116,11 @@ struct DetailsActionsCompositionTests {
     /// ("Carol Chen", "Verify Carol Chen…"), keeping the conversation by its `m.room.name` though, as Slack's, the pane
     /// draws no conversation line under its header.
     @Test func detailsNameAndFormFollowTheConversationWhateverTheListShows() async throws {
-        // Arrange
         let open = try await Self.launchWithDirectChat()
         let window = open.window
         window.perform(.space(.one))
         await open.scene.settle { open.session.list.displayed.map(\.id) == [open.rooms[0]] }
 
-        // Act
         try await open.show(open.rooms[1])
         window.perform(.toggleInspector)
         await open.commandsSettled()
@@ -146,7 +141,6 @@ struct DetailsActionsCompositionTests {
         }
         await open.close()
 
-        // Assert
         #expect(listed == [open.rooms[0]])
         #expect(title == "Room 1")
         #expect(nameRow == "Room 1")
@@ -161,7 +155,6 @@ struct DetailsActionsCompositionTests {
     /// again once it is turned back on; the sheet shows the Activity row, not a switch (DESIGN 3.8.8.5). The scene's sync
     /// never echoes account data by itself, so the test answers a `/sync` with the server's copy of each write.
     @Test func switchesKeepWhatTheUserTurnedAndAct() async throws {
-        // Arrange
         let join = SceneMessage(
             room: try RoomId("!room0:fabric.test"), id: "$carol-join:fabric.test", type: "m.room.member", content: #"{"membership":"join"}"#,
             timestamp: 1_700_000_200_000, sender: Self.carol, stateKey: Self.carol.rawValue)
@@ -184,7 +177,6 @@ struct DetailsActionsCompositionTests {
         let sheet = try #require(window.details.sheet)
         let before = Self.switches(in: sheet.content.about)
 
-        // Act
         sheet.handle(.toggle(.readReceipts, false))
         sheet.handle(.toggle(.showJoinsAndLeaves, false))
         let after = Self.switches(in: sheet.content.about)
@@ -205,7 +197,6 @@ struct DetailsActionsCompositionTests {
         let joinAgain = showsJoin()
         await open.close()
 
-        // Assert
         #expect(joinBefore)
         #expect(before == [true])
         #expect(after == [false])
@@ -232,7 +223,6 @@ struct DetailsActionsCompositionTests {
     /// The switches of an account leave this Mac with the account: when the registry changes, an account it no longer
     /// lists (removed after its sign-out) loses its conversations' switches, while the shown account keeps its own.
     @Test func switchesLeaveWithTheirAccount() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let process = try #require(open.composition.process)
         let switches = open.window.parts.conversations
@@ -243,14 +233,12 @@ struct DetailsActionsCompositionTests {
             switches.set(.joinsAndLeaves, of: room, account: account, to: false)
         }
 
-        // Act
         process.signals.post(.accountsChanged)
         await open.scene.settle { switches.value(.readReceipts, of: room, account: removed) == nil }
         let own = [ConversationSwitch.readReceipts, .joinsAndLeaves].map { switches.value($0, of: room, account: open.account.key) }
         let gone = [ConversationSwitch.readReceipts, .joinsAndLeaves].map { switches.value($0, of: room, account: removed) }
         await open.close()
 
-        // Assert
         #expect(own == [false, false])
         #expect(gone == [nil, nil])
     }
@@ -260,7 +248,6 @@ struct DetailsActionsCompositionTests {
     /// chosen, reads that choice when the store has it. The row's chosen item is compared by what it does, never by its
     /// place in the list.
     @Test func roomControlsCopyTheLinkAndOpenTheEncryptionPage() async throws {
-        // Arrange
         let state = [
             SceneState(type: "m.room.canonical_alias", content: ##"{"alias":"#design:fabric.test"}"##),
             SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#),
@@ -282,7 +269,6 @@ struct DetailsActionsCompositionTests {
             return nil
         }
 
-        // Act
         sheet.handle(.copyLink)
         let link = pasteboard.string(forType: .string)
         sheet.handle(.encryption)
@@ -294,7 +280,6 @@ struct DetailsActionsCompositionTests {
         pasteboard.releaseGlobally()
         await open.close()
 
-        // Assert
         #expect(link == "https://matrix.to/#/%23design:fabric.test")
         #expect(pageTitle == L10n.detailsEncryptionPage())
         #expect(first == .keySharing(nil))
@@ -307,7 +292,6 @@ struct DetailsActionsCompositionTests {
     /// verified people; Use Default removes the conversation's own choice. Each choice is read back from the store and
     /// shown as the row's chosen item.
     @Test func eachKeySharingItemWritesThePolicyItsWordsName() async throws {
-        // Arrange
         let encryption = SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#)
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [encryption]])
         let room = open.rooms[0]
@@ -332,7 +316,6 @@ struct DetailsActionsCompositionTests {
         ]
         let key = open.account.key
 
-        // Act
         var stored: [RoomSharingPolicy] = []
         var shown: [String] = []
         for meaning in meanings {
@@ -351,7 +334,6 @@ struct DetailsActionsCompositionTests {
         }
         await open.close()
 
-        // Assert
         #expect(stored == meanings.map(\.policy))
         #expect(shown == meanings.map(\.words))
     }
@@ -368,14 +350,12 @@ struct DetailsActionsCompositionTests {
     /// lists Room 1 (not yet in the space) and not Room 0, and choosing Room 1 queues the space's edit and takes its row
     /// away; Browse Conversations closes the sheet and opens the space browser in the conversation card, no sheet (A101).
     @Test func spaceTileMenuOpensTheSheetWhoseControlsAct() async throws {
-        // Arrange
         let open = try await Self.editableSpace()
         let window = open.window
         await open.scene.settle { open.session.rail.tiles.count == 1 }
         let menu = try #require(open.session.rail.tiles.first?.menu)
         let rows = { Self.conversations(in: window.details.sheet?.pages.last?.cards?.cards ?? []) }
 
-        // Act
         let titles = menu.items.map(\.title)
         menu.performActionForItem(at: try #require(menu.items.firstIndex { $0.title == L10n.cardSpaceDetails() }))
         await open.commandsSettled()
@@ -396,7 +376,6 @@ struct DetailsActionsCompositionTests {
         let browser = window.spaceBrowserPage != nil
         await open.close()
 
-        // Assert
         #expect(titles.first == "Work" && titles.contains(L10n.cardSpaceDetails()))
         #expect(opened == Self.space)
         #expect(offered == [.addConversation(open.rooms[1])])
@@ -410,7 +389,6 @@ struct DetailsActionsCompositionTests {
     /// A space whose members are lazily loaded, for which the server counts 2,000 joined members, shows "2,000" in its
     /// Members row rather than the handful of members the store holds.
     @Test func spaceMembersRowCountsTheServersCount() async throws {
-        // Arrange
         let big = try RoomId("!big-space:fabric.test")
         let state = [
             #"{"event_id":"$big-create:fabric.test","type":"m.room.create","state_key":"","sender":"@alice:fabric.test","origin_server_ts":1700000500000,"content":{"room_version":"11","type":"m.space"}}"#,
@@ -434,14 +412,12 @@ struct DetailsActionsCompositionTests {
             return nil
         }
 
-        // Act
         window.showSpaceDetails(big)
         await open.commandsSettled()
         await open.scene.settle { members() == 2_000.formatted() }
         let shown = members()
         await open.close()
 
-        // Assert
         #expect(shown == 2_000.formatted())
     }
 
@@ -449,7 +425,6 @@ struct DetailsActionsCompositionTests {
     /// (an `m.ignored_user_list` edit); Shared Conversations pushes its page over the profile, listing the conversation
     /// with Carol, and back returns to the profile.
     @Test func profilePanelMenuAndSharedConversationsAct() async throws {
-        // Arrange
         let open = try await Self.launchWithDirectChat()
         let window = open.window
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("details-\(UUID().uuidString)"))
@@ -467,7 +442,6 @@ struct DetailsActionsCompositionTests {
         let mark = sharing.subviews.compactMap { $0 as? DetailsDisclosureMark }.first
         let count = sharing.detail
 
-        // Act
         let menu = try #require(panel.body.overflowMenu?())
         let titles = menu.items.filter { !$0.isSeparatorItem }.map(\.title)
         menu.performActionForItem(at: 0)
@@ -485,7 +459,6 @@ struct DetailsActionsCompositionTests {
         pasteboard.releaseGlobally()
         await open.close()
 
-        // Assert
         #expect(titles.first == L10n.detailsCopyUserID())
         #expect(copied == Self.carol.rawValue)
         #expect(asked == [L10n.detailsBlockQuestion(name: UserText("Carol Chen"))])
@@ -503,7 +476,6 @@ struct DetailsActionsCompositionTests {
     /// `POST /rooms/{roomId}/forget`, closing the sheet; once the user confirmed, its switches leave this Mac while
     /// another conversation's stay.
     @Test func forgetConversationForgetsAHeldConversation() async throws {
-        // Arrange
         let forget = "/_matrix/client/v3/rooms/!room0:fabric.test/forget"
         let open = try await OpenWindow.launch(rooms: 2, space: "Work", spaceChildren: [1]) { scene, account in
             try await scene.leave(try RoomId("!room0:fabric.test"), sender: AppScene.alice, reason: nil, in: account.key)
@@ -524,7 +496,6 @@ struct DetailsActionsCompositionTests {
         switches.set(.readReceipts, of: open.rooms[0], account: open.account.key, to: false)
         switches.set(.readReceipts, of: open.rooms[1], account: open.account.key, to: false)
 
-        // Act
         sheet.handle(.forget)
         await open.scene.settle { open.scene.transport.count(.post, forget) == 1 }
         let asked = open.scene.prompts.confirmations.map(\.message)
@@ -533,7 +504,6 @@ struct DetailsActionsCompositionTests {
         let kept = [open.rooms[0], open.rooms[1]].map { switches.value(.readReceipts, of: $0, account: open.account.key) }
         await open.close()
 
-        // Assert
         #expect(listed == [open.rooms[1]])
         #expect(offersForget)
         #expect(asked == [L10n.detailsForgetQuestion(name: "Room 0")])
@@ -546,14 +516,12 @@ struct DetailsActionsCompositionTests {
     /// header's title opens its sheet and Conversation Details leaves it open; in the one-to-one conversation
     /// Conversation Details opens the profile panel. A room's details leave the inspector empty.
     @Test func headerTitleAndConversationDetailsOpenTheDetails() async throws {
-        // Arrange
         let open = try await Self.launchWithDirectChat()
         let window = open.window
         await open.commandsSettled()
         open.session.showNoRoom()
         let offeredWithNone = [window.canPerform(.toggleInspector), window.canPerform(.roomInfo)]
 
-        // Act
         try await open.show(open.rooms[0])
         let offeredWithRoom = [window.canPerform(.toggleInspector), window.canPerform(.roomInfo)]
         window.header.onDetails()
@@ -570,7 +538,6 @@ struct DetailsActionsCompositionTests {
         let direct = (form: window.details.form, inspector: window.inspector.content)
         await open.close()
 
-        // Assert
         #expect(offeredWithNone == [false, false])
         #expect(offeredWithRoom == [true, true])
         #expect(fromTitle == .sheet)
@@ -583,7 +550,6 @@ struct DetailsActionsCompositionTests {
     /// Carol's photo on her Members row subscribes to her avatar; closing the sheet releases that subscription, though
     /// the table never reports its rows removed.
     @Test func closingTheSheetReleasesTheMembersPhotos() async throws {
-        // Arrange
         let photo = "mxc://fabric.test/carol"
         let member =
             #"{"event_id":"$carol-photo:fabric.test","type":"m.room.member","state_key":"@carol:fabric.test","sender":"@carol:fabric.test","origin_server_ts":1700000400000,"content":{"membership":"join","displayname":"Carol","avatar_url":"\#(photo)"}}"#
@@ -602,12 +568,10 @@ struct DetailsActionsCompositionTests {
         sheet.members.table.layoutSubtreeIfNeeded()
         let held = sheet.members.photoSubscriptions
 
-        // Act
         window.perform(.toggleInspector)
         let afterClose = sheet.members.photoSubscriptions
         await open.close()
 
-        // Assert
         #expect(held == 1)
         #expect(afterClose == 0)
     }
@@ -615,7 +579,6 @@ struct DetailsActionsCompositionTests {
     /// The Members tab follows the presence the runtime receives: Alice's row has none before any report, Slack's dot
     /// once she is online, its ring once she is away, and the row drawn on screen carries the dot after her name.
     @Test func membersTabFollowsReceivedPresence() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
             try await scene.name(AppScene.alice, "Alice Liddell", in: try RoomId("!room0:fabric.test"), of: account.key)
         }
@@ -627,7 +590,6 @@ struct DetailsActionsCompositionTests {
         await open.scene.settle { alice() != nil }
         let before = alice()?.presence
 
-        // Act
         open.scene.transport.answer(.get, WindowHeaderPeopleTests.syncPath, status: 200, body: WindowHeaderPeopleTests.presence("p1", #"{"presence":"online"}"#))
         await open.scene.settle { alice()?.presence == .online }
         let online = alice()?.presence
@@ -646,7 +608,6 @@ struct DetailsActionsCompositionTests {
         let away = alice()?.presence
         await open.close()
 
-        // Assert
         #expect(before == nil)
         #expect(online == .online)
         #expect(drawnDot)
@@ -662,7 +623,6 @@ struct ProfileCardCompositionTests {
     /// and View Profile opens her person page in the profile panel, closing the card; the user's own card has no
     /// Message.
     @Test func profileCardAsksNothingAndOpensTheProfile() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
             try await scene.name(AppScene.alice, "Alice Liddell", in: try RoomId("!room0:fabric.test"), of: account.key)
         }
@@ -671,7 +631,6 @@ struct ProfileCardCompositionTests {
         let profile = "/_matrix/client/v3/profile/@alice:fabric.test"
         let asked = open.scene.transport.count(.get, profile)
 
-        // Act
         window.showProfileCard(of: AppScene.alice, in: open.session, at: CGPoint(x: 200, y: 300))
         await open.commandsSettled()
         let card = window.details.card
@@ -684,7 +643,6 @@ struct ProfileCardCompositionTests {
         let own = window.details.card?.content
         await open.close()
 
-        // Assert
         #expect(card?.content.name == "Alice Liddell")
         #expect(card?.content.isYou == false)
         #expect(card?.content.offersMessage == true)
@@ -701,14 +659,12 @@ struct ProfileCardCompositionTests {
     /// A click on a person opens the profile card where it landed; the same person reached with no click (a link, View
     /// Profile in a menu) opens the person page in the profile panel instead, and no card.
     @Test func aClickOpensTheCardAndNoClickThePanel() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
             try await scene.name(AppScene.alice, "Alice Liddell", in: try RoomId("!room0:fabric.test"), of: account.key)
         }
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
 
-        // Act
         window.showProfile(AppScene.alice, of: open.account.key, click: CGPoint(x: 240, y: 320))
         await open.scene.settle { window.details.card != nil }
         let clicked = (card: window.details.card?.content.userID, form: window.details.form)
@@ -718,7 +674,6 @@ struct ProfileCardCompositionTests {
         let linked = (card: window.details.card, form: window.details.form, person: window.details.panel?.content.userID)
         await open.close()
 
-        // Assert
         #expect(clicked.card == AppScene.alice.rawValue)
         #expect(clicked.form == DetailsForm.none)
         #expect(linked.card == nil)
@@ -730,7 +685,6 @@ struct ProfileCardCompositionTests {
     /// would hold it, the second card shows, then Alice's read lands. The second card stays, and it is the only one open; without
     /// the order kept, the first person's card replaced it, pointing at the second name.
     @Test func aCardWhoseReadLandsAfterALaterClickShowsNothing() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
             try await scene.name(AppScene.alice, "Alice Liddell", in: try RoomId("!room0:fabric.test"), of: account.key)
         }
@@ -745,7 +699,6 @@ struct ProfileCardCompositionTests {
         await open.scene.settle { window.details.card != nil }
         let popover = window.profileCardPopover
 
-        // Act
         held.gate.release()
         await open.scene.settle { held.firstLanded }
         _ = await open.scene.rest()
@@ -754,7 +707,6 @@ struct ProfileCardCompositionTests {
         let cards = window.statistics.profileCards
         await open.close()
 
-        // Assert
         #expect(shown == AppScene.me.rawValue, "the card open is \(String(describing: shown))")
         #expect(samePopover)
         #expect(cards == [AppScene.me])
@@ -763,7 +715,6 @@ struct ProfileCardCompositionTests {
     /// Either leaving the click's conversation or dismissing its pending card invalidates the opening.
     @Test(arguments: [false, true])
     func leavingOrDismissingAPendingProfileCardKeepsItClosed(changesRoom: Bool) async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         let first = try #require(open.rooms.first)
         let next = try #require(open.rooms.last)
@@ -775,7 +726,6 @@ struct ProfileCardCompositionTests {
         window.showProfileCard(of: AppScene.alice, in: open.session, at: CGPoint(x: 200, y: 300))
         await open.scene.settle { held.gate.waiting == 1 }
 
-        // Act
         if changesRoom {
             try await open.showRoomWithRows(next)
         } else {
@@ -788,7 +738,6 @@ struct ProfileCardCompositionTests {
         let shown = window.statistics.profileCards
         await open.close()
 
-        // Assert
         #expect(card == nil)
         #expect(shown.isEmpty)
     }
@@ -796,7 +745,6 @@ struct ProfileCardCompositionTests {
     /// The card shows the presence and status message the runtime received for Alice: online is Slack's dot, unavailable
     /// its ring; Message starts the direct chat with her (nobody shares one with her yet) and closes the card.
     @Test func cardShowsReceivedPresenceAndMessageStartsTheChat() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
             try await scene.name(AppScene.alice, "Alice Liddell", in: try RoomId("!room0:fabric.test"), of: account.key)
         }
@@ -805,7 +753,6 @@ struct ProfileCardCompositionTests {
         let window = open.window
         let presence = { open.session.surface.ephemeral.snapshot().presence[AppScene.alice]?.state }
 
-        // Act
         open.scene.transport.answer(
             .get, WindowHeaderPeopleTests.syncPath, status: 200,
             body: WindowHeaderPeopleTests.presence("p1", #"{"presence":"online","status_msg":"In a meeting"}"#))
@@ -824,7 +771,6 @@ struct ProfileCardCompositionTests {
         let afterMessage = window.details.card
         await open.close()
 
-        // Assert
         #expect(online?.presence == .online)
         #expect(online?.status == "In a meeting")
         #expect(away?.content.presence == .away)
@@ -837,7 +783,6 @@ struct ProfileCardCompositionTests {
     /// as it opens: it shows the presence, the status message and the local time the server holds for them (C-431, C-337).
     /// Mistake: the card drawn from what the window happens to hold, with no presence, status or Local Time.
     @Test func cardAsksForPresenceAndLocalTimeItDoesNotHold() async throws {
-        // Arrange
         let facts = try AccountPolicyCompositionTests.facts(versions: ["v1.16"])
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, serverFacts: facts) { scene, account in
             try await scene.name(AppScene.alice, "Alice Liddell", in: try RoomId("!room0:fabric.test"), of: account.key)
@@ -851,14 +796,12 @@ struct ProfileCardCompositionTests {
         let tokyo = try #require(TimeZone(identifier: "Asia/Tokyo"))
         let heldBefore = open.session.surface.ephemeral.snapshot().presence[AppScene.alice]
 
-        // Act
         window.showProfileCard(of: AppScene.alice, in: open.session, at: CGPoint(x: 200, y: 300))
         await open.scene.settle { window.details.card != nil }
         let card = window.details.card?.content
         let expected = MainWindowController.localTime(in: .shared(tokyo), at: TimeFormatter.date(of: window.parts.echoClock.now()), locale: window.parts.locale)
         await open.close()
 
-        // Assert
         #expect(heldBefore == nil)
         #expect(card?.presence == .online)
         #expect(card?.status == "At the lake")
@@ -868,7 +811,6 @@ struct ProfileCardCompositionTests {
     /// A guest receives no presence (owner decision 13): Alice's online report shows no dot and no status on the
     /// guest's card, which offers no Message either.
     @Test func guestCardShowsNoPresence() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, access: .guest) { scene, account in
             try await scene.name(AppScene.alice, "Alice Liddell", in: try RoomId("!room0:fabric.test"), of: account.key)
         }
@@ -876,7 +818,6 @@ struct ProfileCardCompositionTests {
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
 
-        // Act
         open.scene.transport.answer(
             .get, WindowHeaderPeopleTests.syncPath, status: 200,
             body: WindowHeaderPeopleTests.presence("p1", #"{"presence":"online","status_msg":"In a meeting"}"#))
@@ -886,7 +827,6 @@ struct ProfileCardCompositionTests {
         let card = window.details.card?.content
         await open.close()
 
-        // Assert
         #expect(card?.presence == nil)
         #expect(card?.status == nil)
         #expect(card?.offersMessage == false)
@@ -894,7 +834,6 @@ struct ProfileCardCompositionTests {
 
     /// The Members menu, pushed page and card offer the same existing chat to a guest, with no draft creation.
     @Test func guestMessageOnlyOpensAnExistingChat() async throws {
-        // Arrange
         let room = try RoomId("!room1:fabric.test")
         let open = try await OpenWindow.launch(rooms: 2, messages: 1, crowdedIn: [0], access: .guest) { scene, account in
             try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["\#(room.rawValue)"]}"#, in: account.key)
@@ -908,7 +847,6 @@ struct ProfileCardCompositionTests {
         let offeredToAlice = offers(AppScene.alice)
         let offeredToCarol = offers(MemberMenuCompositionTests.carol)
 
-        // Act
         sheet.handle(.member(AppScene.alice))
         await open.scene.settle { sheet.pages.last?.profile?.content.buttons.contains(.message) == true }
         let offeredOnPage = sheet.pages.last?.profile?.content.buttons.contains(.message)
@@ -923,7 +861,6 @@ struct ProfileCardCompositionTests {
         let draft = window.newMessage
         await open.close()
 
-        // Assert
         #expect(offeredToAlice && !offeredToCarol)
         #expect(offeredOnPage == true && card?.content.offersMessage == true)
         #expect(landed == room && draft == nil)
@@ -933,7 +870,6 @@ struct ProfileCardCompositionTests {
     /// event names) and for the person page in the profile panel (from a link, the photo their profile names), so each
     /// shows it in place of the default avatar; a person without one is asked for nothing.
     @Test func cardAndPersonPageAskForThePersonsPhoto() async throws {
-        // Arrange
         let photo = try MxcUri("mxc://fabric.test/alice-face")
         let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
             try await scene.name(AppScene.alice, "Alice Liddell", avatar: photo.rawValue, in: try RoomId("!room0:fabric.test"), of: account.key)
@@ -943,7 +879,6 @@ struct ProfileCardCompositionTests {
         open.scene.transport.answer(
             .get, "/_matrix/client/v3/profile/@alice:fabric.test", status: 200, body: #"{"displayname":"Alice Liddell","avatar_url":"\#(photo.rawValue)"}"#)
 
-        // Act
         window.showProfile(AppScene.alice, of: open.account.key, click: CGPoint(x: 200, y: 300))
         await open.scene.settle { window.details.card != nil }
         let byCard = window.statistics.profilePhotos
@@ -956,7 +891,6 @@ struct ProfileCardCompositionTests {
         let byOwnCard = window.statistics.profilePhotos
         await open.close()
 
-        // Assert
         #expect(byCard == [photo])
         #expect(byPage == [photo, photo])
         #expect(byOwnCard == [photo, photo])
@@ -966,7 +900,6 @@ struct ProfileCardCompositionTests {
     /// is "Alice Two" with her second photo in the second room and "Alice One" with her first in the first, never one
     /// room's name with another's photo. The person page takes both from her profile's one answer.
     @Test func cardAndPageNameAndPictureThePersonFromOneSource() async throws {
-        // Arrange
         let first = try MxcUri("mxc://fabric.test/alice-one")
         let second = try MxcUri("mxc://fabric.test/alice-two")
         let global = try MxcUri("mxc://fabric.test/alice-global")
@@ -978,7 +911,6 @@ struct ProfileCardCompositionTests {
         open.scene.transport.answer(
             .get, "/_matrix/client/v3/profile/@alice:fabric.test", status: 200, body: #"{"displayname":"Alice Global","avatar_url":"\#(global.rawValue)"}"#)
 
-        // Act
         try await open.showRoomWithRows(open.rooms[1])
         window.showProfile(AppScene.alice, of: open.account.key, click: CGPoint(x: 200, y: 300))
         await open.scene.settle { window.details.card != nil }
@@ -994,7 +926,6 @@ struct ProfileCardCompositionTests {
         let page = (name: window.details.panel?.content.name, photos: window.statistics.profilePhotos)
         await open.close()
 
-        // Assert
         #expect(inSecond.name == "Alice Two")
         #expect(inSecond.photos == [second])
         #expect(inFirst.name == "Alice One")
@@ -1008,12 +939,10 @@ struct ProfileCardCompositionTests {
     /// conversation, the page shows her profile's (the lead's decision of 2026-11-18: inside a conversation a person looks
     /// the same everywhere).
     @Test func thePageOpenedFromAConversationKeepsTheConversationsNameAndPicture() async throws {
-        // Arrange
         let (open, second, global) = try await Self.aliceInTwoRooms()
         let window = open.window
         let profile = "/_matrix/client/v3/profile/@alice:fabric.test"
 
-        // Act
         try await open.showRoomWithRows(open.rooms[1])
         window.showProfile(AppScene.alice, of: open.account.key, click: CGPoint(x: 200, y: 300))
         await open.scene.settle { window.details.card != nil }
@@ -1026,7 +955,6 @@ struct ProfileCardCompositionTests {
         let outside = (name: window.details.panel?.content.name, photos: window.statistics.profilePhotos)
         await open.close()
 
-        // Assert
         #expect(fromConversation.name == "Alice Two")
         #expect(fromConversation.photos.last == second, "the page asked \(fromConversation.photos)")
         #expect(!fromConversation.photos.contains(global), "the page swapped her picture for her profile's")
@@ -1054,7 +982,6 @@ struct ProfileCardCompositionTests {
     /// scope forgets the card as it closes, and a second closing finds nothing to close. The card is Slack's own popover
     /// card, never a system `NSPopover`.
     @Test func aCardItsPopoverClosedIsReleased() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
             try await scene.name(AppScene.alice, "Alice Liddell", avatar: "mxc://fabric.test/alice-face", in: try RoomId("!room0:fabric.test"), of: account.key)
         }
@@ -1065,7 +992,6 @@ struct ProfileCardCompositionTests {
         let popover = try #require(window.profileCardPopover)
         let before = open.session.ui.presented.filter { $0 == .profileCard }.count
 
-        // Act
         popover.close()
         let afterClose = (
             card: window.details.card, popover: window.profileCardPopover, photos: open.session.profilePhotos.openSubscriptions,
@@ -1075,7 +1001,6 @@ struct ProfileCardCompositionTests {
         let afterSecond = open.session.ui.presented.filter { $0 == .profileCard }.count
         await open.close()
 
-        // Assert
         #expect(before == 1)
         #expect(afterClose.card == nil)
         #expect(afterClose.popover == nil)
@@ -1087,7 +1012,6 @@ struct ProfileCardCompositionTests {
     /// A click on a person in a timeline (a user pill or a sender, in a thread or a result of another conversation) reaches
     /// the window through the room pane and opens the side panel with the name from that timeline.
     @Test func aClickOnAPersonInATimelineOpensTheirPanelNamedAsThatConversationDoes() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1) { scene, account in
             try await scene.name(AppScene.alice, "Alice One", in: try RoomId("!room0:fabric.test"), of: account.key)
             try await scene.name(AppScene.alice, "Alice Two", in: try RoomId("!room1:fabric.test"), of: account.key)
@@ -1096,14 +1020,12 @@ struct ProfileCardCompositionTests {
         try await open.showRoomWithRows(open.rooms[1])
         window.personClick = { CGPoint(x: 200, y: 300) }
 
-        // Act
         window.pane.open(.mention(.user(AppScene.alice)), in: TimelineKey(account: open.account.key, room: open.rooms[0], thread: .main))
         await open.scene.settle { window.details.panel?.content.name == "Alice One" }
         let named = window.details.panel?.content.name
         let sidePanelShown = window.split.isRightCardShown && window.details.card == nil
         await open.close()
 
-        // Assert
         #expect(named == "Alice One")
         #expect(sidePanelShown)
     }
@@ -1111,7 +1033,6 @@ struct ProfileCardCompositionTests {
     /// A person clicked in a conversation other than the shown one (a thread or a result of another room) is named on
     /// the card by the member event of the conversation they were clicked in, not the shown conversation's.
     @Test func aCardNamesThePersonAsTheClickedConversationDoes() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1) { scene, account in
             try await scene.name(AppScene.alice, "Alice One", in: try RoomId("!room0:fabric.test"), of: account.key)
             try await scene.name(AppScene.alice, "Alice Two", in: try RoomId("!room1:fabric.test"), of: account.key)
@@ -1119,7 +1040,6 @@ struct ProfileCardCompositionTests {
         let window = open.window
         try await open.showRoomWithRows(open.rooms[1])
 
-        // Act
         window.showProfile(AppScene.alice, of: open.account.key, click: CGPoint(x: 200, y: 300), in: open.rooms[0])
         await open.scene.settle { window.details.card != nil }
         let clickedElsewhere = window.details.card?.content.name
@@ -1129,7 +1049,6 @@ struct ProfileCardCompositionTests {
         let clickedHere = window.details.card?.content.name
         await open.close()
 
-        // Assert
         #expect(clickedElsewhere == "Alice One")
         #expect(clickedHere == "Alice Two")
     }
@@ -1137,7 +1056,6 @@ struct ProfileCardCompositionTests {
     /// Find members (Slack's field over the Members tab, `channel-header/041`) lists only the members whose name or user
     /// ID it finds, ignoring case and diacritics, with the groups counted by their matches; clearing it lists everyone.
     @Test func findMembersListsOnlyThePeopleItFinds() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
             try await scene.name(AppScene.alice, "Álice Liddell", in: try RoomId("!room0:fabric.test"), of: account.key)
         }
@@ -1153,7 +1071,6 @@ struct ProfileCardCompositionTests {
             sheet.members.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: sheet.members.findField))
         }
 
-        // Act
         find("ALI")
         await open.scene.settle { joined()?.members.map(\.id) == [AppScene.alice] }
         let found = (joined()?.members.map(\.id), joined()?.total)
@@ -1165,7 +1082,6 @@ struct ProfileCardCompositionTests {
         let cleared = Set(joined()?.members.map(\.id) ?? [])
         await open.close()
 
-        // Assert
         #expect(everyone.count > 1)
         #expect(found.0 == [AppScene.alice])
         #expect(found.1 == 1)
@@ -1176,7 +1092,6 @@ struct ProfileCardCompositionTests {
     /// The person page pushed from the Members tab follows the presence reports while it is pushed, as the profile panel
     /// does: Online with "In a meeting" when pushed, then Away with no status once a new report says so.
     @Test func membersTabPersonPageFollowsPresence() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
             try await scene.name(AppScene.alice, "Alice Liddell", in: try RoomId("!room0:fabric.test"), of: account.key)
         }
@@ -1192,7 +1107,6 @@ struct ProfileCardCompositionTests {
         await open.scene.settle { window.details.feed?.shown?.groups.flatMap(\.members).contains { $0.id == AppScene.alice } == true }
         let sheet = try #require(window.details.sheet)
 
-        // Act
         sheet.handle(.member(AppScene.alice))
         let page = try #require(sheet.pages.last?.profile)
         let pushed = (page.content.presence, page.content.status)
@@ -1201,7 +1115,6 @@ struct ProfileCardCompositionTests {
         let later = (page.content.presence, page.content.status)
         await open.close()
 
-        // Assert
         #expect(pushed.0 == .online)
         #expect(pushed.1 == "In a meeting")
         #expect(later.0 == .away)
@@ -1213,7 +1126,6 @@ struct ProfileCardCompositionTests {
     /// shared, there is no Local Time line.
     @Test(arguments: [("v1.16", #"{"displayname":"Alice Liddell","m.tz":"Asia/Tokyo"}"#, true), ("v1.15", #"{"displayname":"Alice Liddell","m.tz":"Asia/Tokyo"}"#, false), ("v1.16", #"{"displayname":"Alice Liddell"}"#, false)])
     func personPageShowsTheSharedLocalTime(_ version: String, _ body: String, _ shows: Bool) async throws {
-        // Arrange
         let facts = try AccountPolicyCompositionTests.facts(versions: [version])
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, serverFacts: facts) { scene, account in
             try await scene.name(AppScene.alice, "Alice Liddell", in: try RoomId("!room0:fabric.test"), of: account.key)
@@ -1222,7 +1134,6 @@ struct ProfileCardCompositionTests {
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
 
-        // Act
         window.showProfile(AppScene.alice, of: open.account.key, click: nil)
         await open.scene.settle { window.details.panel?.content.name == "Alice Liddell" }
         await open.commandsSettled()
@@ -1234,13 +1145,11 @@ struct ProfileCardCompositionTests {
         let expected = now.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: window.parts.locale, calendar: calendar, timeZone: tokyo))
         await open.close()
 
-        // Assert
         #expect(shown == (shows ? expected : nil), "\(version) \(body)")
     }
 
     /// A minute changes Local Time in place. A card opened after the minute uses the same cached time without a read.
     @Test func localTimeLineKeepsCurrentAndSaysHowFarAhead() async throws {
-        // Arrange
         let facts = try AccountPolicyCompositionTests.facts(versions: ["v1.16"])
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, serverFacts: facts) { scene, account in
             try await scene.name(AppScene.alice, "Alice Liddell", in: try RoomId("!room0:fabric.test"), of: account.key)
@@ -1265,7 +1174,6 @@ struct ProfileCardCompositionTests {
         let focused = shell.makeFirstResponder(verification)
         let actions = panel.body.buttons.map(ObjectIdentifier.init)
 
-        // Act
         await open.scene.time.advance(by: .seconds(60))
         await open.scene.settle { window.details.panel?.content.localTime == expected() }
         let later = window.details.panel?.content.localTime
@@ -1280,7 +1188,6 @@ struct ProfileCardCompositionTests {
         let readsAfterCard = open.scene.transport.count(.get, profilePath)
         await open.close()
 
-        // Assert
         #expect(first == firstExpected)
         #expect(later == laterExpected)
         #expect(later?.time != first?.time)
@@ -1293,7 +1200,6 @@ struct ProfileCardCompositionTests {
     /// A person Matrix reports `offline` reads "Away" on their page, as Slack reads Away for anyone not active; a person
     /// with no report shows no presence line.
     @Test func offlinePersonReadsAway() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
             try await scene.name(AppScene.alice, "Alice Liddell", in: try RoomId("!room0:fabric.test"), of: account.key)
         }
@@ -1304,7 +1210,6 @@ struct ProfileCardCompositionTests {
         await open.scene.settle { window.details.panel != nil }
         let unreported = window.details.panel?.content.presence
 
-        // Act
         open.scene.transport.answer(
             .get, WindowHeaderPeopleTests.syncPath, status: 200, body: WindowHeaderPeopleTests.presence("p1", #"{"presence":"offline"}"#))
         await open.scene.settle {
@@ -1313,7 +1218,6 @@ struct ProfileCardCompositionTests {
         let offline = window.details.panel?.content.presence
         await open.close()
 
-        // Assert
         #expect(offline == .away)
         #expect(unreported == nil)
     }
@@ -1321,7 +1225,6 @@ struct ProfileCardCompositionTests {
     /// The person page shows the presence and status message the runtime holds under the name, as Slack's profile shows
     /// them, and follows a new report while it is open: Online with "In a meeting", then Away with none.
     @Test func personPageShowsAndFollowsPresenceAndStatus() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
             try await scene.name(AppScene.alice, "Alice Liddell", in: try RoomId("!room0:fabric.test"), of: account.key)
         }
@@ -1334,7 +1237,6 @@ struct ProfileCardCompositionTests {
             body: WindowHeaderPeopleTests.presence("p1", #"{"presence":"online","status_msg":"In a meeting"}"#))
         await open.scene.settle { presence() == "online" }
 
-        // Act
         window.showProfile(AppScene.alice, of: open.account.key, click: nil)
         await open.scene.settle { window.details.panel != nil }
         let online = (window.details.panel?.content.presence, window.details.panel?.content.status)
@@ -1343,7 +1245,6 @@ struct ProfileCardCompositionTests {
         let away = (window.details.panel?.content.presence, window.details.panel?.content.status)
         await open.close()
 
-        // Assert
         #expect(online.0 == .online)
         #expect(online.1 == "In a meeting")
         #expect(away.0 == .away)
@@ -1355,7 +1256,6 @@ struct ProfileCardCompositionTests {
     /// their photos with the second account's credential; the first account's credential carries only Alice's. A photo is
     /// the server's thumbnail at the size drawn (R15), so the thumbnail requests carry the credentials.
     @Test func profilePhotosAreFetchedByTheAccountThatShowsThePerson() async throws {
-        // Arrange
         let others = [try RoomId("!other0:fabric.test"), try RoomId("!other1:fabric.test")]
         let bob = try UserId("@bob:fabric.test")
         let dana = try UserId("@dana:fabric.test")
@@ -1376,7 +1276,6 @@ struct ProfileCardCompositionTests {
         window.showProfile(AppScene.alice, of: open.account.key, click: CGPoint(x: 200, y: 300))
         await open.scene.settle { !credentials(of: "alice-face").isEmpty }
 
-        // Act
         window.showProfile(bob, of: AppScene.secondAccount, click: CGPoint(x: 200, y: 300))
         await open.scene.settle { window.details.card?.content.userID == bob.rawValue && !credentials(of: "bob-face").isEmpty }
         let shownByCard = window.session?.surface.key
@@ -1388,7 +1287,6 @@ struct ProfileCardCompositionTests {
         let fetched = (alice: credentials(of: "alice-face"), bob: credentials(of: "bob-face"), dana: credentials(of: "dana-face"))
         await open.close()
 
-        // Assert
         let first = RequestAuthorization.bearer(AppScene.accessToken)
         let second = RequestAuthorization.bearer(secondToken)
         #expect(shownByCard == AppScene.secondAccount)

@@ -17,7 +17,6 @@ struct RoomCapabilitiesModelTests {
     /// A member at 0 may not kick; the commit that raises them to 50 lets them kick a member at 0, read again at the
     /// next application of the query.
     @Test func aPromotionShowsAtTheCommitThatCarriesIt() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let room = try RoomId("!power:example.org")
         try await store.join(room, name: "Power", members: [PresentationStore.alice, PresentationStore.bob])
@@ -26,13 +25,11 @@ struct RoomCapabilitiesModelTests {
         await frames.run { model.statistics.applications == 1 }
         let before = model.current.kick(PresentationStore.bob)
 
-        // Act
         try await store.applyState([try PowerLevelsState.raising(PresentationStore.me, to: 50, in: room)], in: room)
         await frames.run { model.statistics.applications == 2 }
         let after = model.current.kick(PresentationStore.bob)
         await store.release()
 
-        // Assert
         #expect(before == .denied(.belowLevel(RequiredLevel(source: .kick, level: 50))))
         #expect(after == .allowed)
     }
@@ -40,7 +37,6 @@ struct RoomCapabilitiesModelTests {
     /// A topic change re-reads the room's rows but parses nothing again and notifies no observer; a commit in another
     /// room starts no read at all; a new power-levels event notifies.
     @Test func otherStateLeavesTheValueAndItsObserversAlone() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let room = try RoomId("!power:example.org")
         let elsewhere = try RoomId("!elsewhere:example.org")
@@ -51,7 +47,6 @@ struct RoomCapabilitiesModelTests {
         let notified = NotificationCount()
         Self.observe(model, counting: notified)
 
-        // Act
         try await store.applyState([try PowerLevelsState.topic("Second", in: room)], in: room)
         await frames.run { model.statistics.applications == 2 }
         let afterTopic = notified.count
@@ -66,7 +61,6 @@ struct RoomCapabilitiesModelTests {
         let afterPromotion = notified.count
         await store.release()
 
-        // Assert
         #expect(afterTopic == 0)
         #expect(parsedAfterTopic == 1)
         #expect(readsAfterElsewhere == readsBeforeElsewhere)

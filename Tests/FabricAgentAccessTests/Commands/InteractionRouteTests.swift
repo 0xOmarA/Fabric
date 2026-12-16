@@ -16,7 +16,6 @@ struct InteractionRouteTests {
     /// Each era and declaration picks its route, and a client in `InteractionQuirks` gets the token fallback
     /// whatever it declared.
     @Test func routeFollowsTheRequestsOwnDeclarationAndTheClientsQuirk() {
-        // Arrange
         let form = ClientCapabilities(elicitation: [.form], experimental: [])
         let urlOnly = ClientCapabilities(elicitation: [.url], experimental: [])
         let peers = [
@@ -24,11 +23,9 @@ struct InteractionRouteTests {
             RequestPeer(era: .modern, capabilities: .none, declaredClient: nil), RequestPeer(era: .modern, capabilities: urlOnly, declaredClient: nil),
         ]
 
-        // Act
         let rendering = peers.map { InteractionRoute(peer: $0, rendering: .rendersWhatItDeclares) }
         let quirky = peers.map { InteractionRoute(peer: $0, rendering: .ignoresElicitation) }
 
-        // Assert
         #expect(rendering == [.inputRequired, .legacyElicitation, .tokenFallback, .tokenFallback])
         #expect(quirky == [.tokenFallback, .tokenFallback, .tokenFallback, .tokenFallback])
     }
@@ -36,7 +33,6 @@ struct InteractionRouteTests {
     /// One connection gets the route of each request: a modern call declaring form elicitation is answered by MRTR,
     /// the next call on the same connection declaring none gets the token fallback (AA-I11's unit twin).
     @Test func eachCallOnOneConnectionGetsItsOwnRequestsRoute() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = world.server(try AccessCatalog { RouteProbe.self }, standings: ["approved": AccessWorld.sender], facts: FixedFacts(accounts: [:], rooms: [:]))
         let arguments = try JSONDocument.parse(Array("{}".utf8))
@@ -48,12 +44,10 @@ struct InteractionRouteTests {
             name: "route_probe", arguments: arguments.root, peer: RequestPeer(era: .modern, capabilities: .none, declaredClient: nil),
             line: LineSequence(2), inputResponses: [:], requestState: nil, progress: nil)
 
-        // Act
         let first = await server.callTool(declaring, for: AccessWorld.peer())
         let second = await server.callTool(silent, for: AccessWorld.peer())
         await world.finish()
 
-        // Assert
         #expect(first.value(at: "outcome", "kind") == "input_required")
         #expect(second.value(at: "outcome", "kind") == "token_fallback")
     }

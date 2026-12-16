@@ -13,14 +13,11 @@ struct CatalogSummaryOfCatalogTests {
     /// is checked with no edit here, and none takes files. The floors of `ProductionToolFloor` catch a writing tool of
     /// agent access 15 going missing.
     @Test func productionSummaryListsEveryToolWithItsTitle() throws {
-        // Arrange
         let catalog = try AccessCatalog(entries: AccessCatalog.productionEntries)
         let commands = catalog.descriptors.filter(\.isCommand).map(\.name.rawValue).sorted()
 
-        // Act
         let summary = try #require(catalog.summary(build: BuildStamp(bytes: [1])))
 
-        // Assert
         #expect(summary.tools.map(\.name) == catalog.descriptors.map(\.name.rawValue))
         #expect(summary.tools.map(\.title) == catalog.descriptors.map(\.title))
         #expect(summary.tools.filter { $0.kind == .command }.map(\.name).sorted() == commands)
@@ -33,19 +30,16 @@ struct CatalogSummaryOfCatalogTests {
     /// A command tool reads `command`, a raised class counts among the tool's classes, and two builds of one catalog
     /// share its digest while another catalog's differs.
     @Test func summaryNamesCommandToolsAndTheDigestFollowsTheCatalog() throws {
-        // Arrange
         let reading = try AccessCatalog { NameLength.self }
         let conversing = try AccessCatalog {
             NameLength.self
             ConverseProbe.self
         }
 
-        // Act
         let first = try #require(reading.summary(build: BuildStamp(bytes: [1])))
         let second = try #require(reading.summary(build: BuildStamp(bytes: [2])))
         let other = try #require(conversing.summary(build: BuildStamp(bytes: [1])))
 
-        // Assert
         #expect(first.digest == second.digest)
         #expect(first.digest != other.digest)
         #expect(other.tools.first { $0.name == "probe_converse" }?.kind == .command)

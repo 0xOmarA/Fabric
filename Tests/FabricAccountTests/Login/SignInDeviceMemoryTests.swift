@@ -19,7 +19,6 @@ struct SignInDeviceMemoryTests {
     /// A single sign-on whose exchange left and lost its answer, then one that finishes: both name one device, the
     /// memory holds it in between and forgets it once the second finished, and the next attempt names a fresh one.
     @Test func aSingleSignOnAfterAnUncertainEndNamesTheSameDevice() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(.login, .failure(.outcomeUnknown(.connectionLostAfterSend)))
         sender.script(.login, .computed { Self.login(echoing: sender) }, times: 2)
@@ -29,14 +28,12 @@ struct SignInDeviceMemoryTests {
         defer { watch.cancel() }
         let flows = await Self.flows(sender: sender, browser: await Self.ssoBrowser(), devices: devices, time: time)
 
-        // Act
         let uncertain = await Self.ssoEnd(flows)
         let kept = devices.device(on: Self.homeserver)
         let finished = try await flows.signInWithSSO(on: Self.homeserver, provider: .homeserverChoice)
         let afterwards = devices.device(on: Self.homeserver)
         _ = try await flows.signInWithSSO(on: Self.homeserver, provider: .homeserverChoice)
 
-        // Assert
         let named = try Self.namedDevices(sender)
         #expect(uncertain == .finishUncertain)
         #expect(kept != nil)
@@ -50,7 +47,6 @@ struct SignInDeviceMemoryTests {
     /// The person cancels while the login token's exchange is out (the server may have signed in): the attempt ends as
     /// cancelled, the device stays kept, and the next attempt names it.
     @Test func cancelWhileTheExchangeIsOutKeepsTheDevice() async throws {
-        // Arrange
         let sender = ScriptedSender()
         let release = Gate()
         sender.script(.login, .held(release, .computed { Self.login(echoing: sender) }))
@@ -70,13 +66,11 @@ struct SignInDeviceMemoryTests {
         }
         await release.waitForArrivals(1)
 
-        // Act
         attempt.cancel()
         let cancelled = await attempt.value
         let kept = devices.device(on: Self.homeserver)
         let next = try await flows.signInWithSSO(on: Self.homeserver, provider: .homeserverChoice)
 
-        // Assert
         let named = try Self.namedDevices(sender)
         #expect(cancelled == .network(.cancelled))
         #expect(kept != nil)
@@ -87,7 +81,6 @@ struct SignInDeviceMemoryTests {
     /// OAuth: the code exchange left and lost its answer; the next attempt's authorisation asks for the same device in its
     /// scope, finishes, and the device is forgotten.
     @Test func anOAuthSignInAfterAnUncertainEndAsksForTheSameDevice() async throws {
-        // Arrange
         let sender = ScriptedSender()
         let device = LastDevice()
         sender.script(.oauthRegister, .value(OAuthClientRegistration(clientId: "client-1")), times: 2)
@@ -106,12 +99,10 @@ struct SignInDeviceMemoryTests {
         let flows = await Self.flows(sender: sender, browser: browser, devices: devices, time: time)
         let metadata = try Self.metadata()
 
-        // Act
         let uncertain = await Self.oauthEnd(flows, metadata: metadata)
         let kept = devices.device(on: Self.homeserver)
         let finished = try await flows.signInWithOAuth(metadata: metadata, on: Self.homeserver)
 
-        // Assert
         let asked = await browser.presented.compactMap { ScriptedBrowser.query("scope", of: $0.url)?.components(separatedBy: "device:").last }
         #expect(uncertain == .finishUncertain)
         #expect(asked.count == 2)
@@ -123,7 +114,6 @@ struct SignInDeviceMemoryTests {
     /// The device grant: a poll lost its answer and the next one finds the code refused, so the grant ends uncertain; the
     /// next grant asks for the same device in its device authorisation request.
     @Test func aDeviceGrantAfterAnUncertainEndAsksForTheSameDevice() async throws {
-        // Arrange
         let sender = ScriptedSender()
         let time = ManualTimeSource()
         sender.script(.oauthRegister, .value(OAuthClientRegistration(clientId: "client-1")), times: 2)
@@ -141,12 +131,10 @@ struct SignInDeviceMemoryTests {
         let flows = await Self.flows(sender: sender, browser: await Self.ssoBrowser(), devices: devices, time: time)
         let metadata = try Self.metadata()
 
-        // Act
         let first = await Self.grantEnd(flows, metadata: metadata, time: time, polls: 2)
         let kept = devices.device(on: Self.homeserver)
         let second = await Self.grantEnd(flows, metadata: metadata, time: time)
 
-        // Assert
         let asked = sender.requests(.oauthDeviceAuthorization).map { request in
             request.formFields.first { $0.name == "scope" }?.value.components(separatedBy: "device:").last
         }
@@ -159,7 +147,6 @@ struct SignInDeviceMemoryTests {
     /// A password sign-in names the device an uncertain attempt left kept, so its session is replaced; with none kept it
     /// names none and the server allocates one, as before.
     @Test func aPasswordSignInNamesAKeptDeviceAndOtherwiseNone() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(.login, .computed { Self.login(echoing: sender) }, times: 2)
         let devices = HeldSignInDevices()
@@ -170,11 +157,9 @@ struct SignInDeviceMemoryTests {
         defer { watch.cancel() }
         let flows = await Self.flows(sender: sender, browser: await Self.ssoBrowser(), devices: devices, time: time)
 
-        // Act
         let first = try await flows.signIn(user: .user("alice"), password: Passphrase("correct horse"), on: Self.homeserver)
         _ = try await flows.signIn(user: .user("alice"), password: Passphrase("correct horse"), on: Self.homeserver)
 
-        // Assert
         #expect(first.deviceId == kept)
         #expect(try Self.namedDevices(sender) == [kept, nil])
         #expect(devices.device(on: Self.homeserver) == nil)
@@ -183,7 +168,6 @@ struct SignInDeviceMemoryTests {
     /// The file keeps each server's device across instances (a quit and a launch), forgets one when told, keeps the
     /// other server's, and a file that is no JSON object counts as empty.
     @Test func theFileKeepsTheDevicesAcrossLaunches() throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "sign-in-devices")
         let file = folder.appending(path: "sign-in-devices.json")
         let other = try HomeserverURL(validating: "https://other.example.org")
@@ -191,7 +175,6 @@ struct SignInDeviceMemoryTests {
         first.remember(try DeviceId("FIRSTDEVICE"), on: Self.homeserver)
         first.remember(try DeviceId("OTHERDEVICE"), on: other)
 
-        // Act
         let relaunched = FileSignInDevices(file: file)
         let readBack = (relaunched.device(on: Self.homeserver), relaunched.device(on: other))
         relaunched.forget(on: Self.homeserver)
@@ -200,7 +183,6 @@ struct SignInDeviceMemoryTests {
         try Data("not json".utf8).write(to: file)
         let unreadable = FileSignInDevices(file: file).device(on: other)
 
-        // Assert
         #expect(readBack.0 == (try DeviceId("FIRSTDEVICE")))
         #expect(readBack.1 == (try DeviceId("OTHERDEVICE")))
         #expect(left.0 == nil)

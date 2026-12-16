@@ -32,7 +32,6 @@ struct ResizeFramesCompositionTests {
 
     /// Down from 1440 pt to the minimum and back up: every width's frame draws rows in each pane it shows.
     @Test func resizingAcrossTheCollapseWidthsNeverShowsAPaneWithoutRows() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: 3, laterMessages: 12)
         await open.waitUntilOwned()
         try await open.showRoomWithRows(open.rooms[0])
@@ -56,7 +55,6 @@ struct ResizeFramesCompositionTests {
             }
         }
 
-        // Act
         for width in down + down.reversed() {
             await open.scene.settled {
                 NarrowWindowRightCardTests.resize(nsWindow, to: width)
@@ -66,7 +64,6 @@ struct ResizeFramesCompositionTests {
         }
         await open.close()
 
-        // Assert
         #expect(faults.isEmpty, "\(faults.prefix(12)); states \(states.prefix(30))")
     }
 }

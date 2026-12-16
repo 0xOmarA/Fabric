@@ -23,7 +23,6 @@ struct LedgerCrashPointTests {
     /// transaction: two owners in a row die there, neither commits the segment, and the third finds neither its
     /// candidate nor its episode and the store's commit sequence where the creation left it.
     @Test func catchUpApplyKillsEveryInstanceBeforeTheSegmentCommits() async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "catch-up-crash")
         let fixture = try await LedgerFixture.create(at: root)
         try await fixture.createRoom(Self.room, members: [Self.alice, try UserId("@bob:example.org")])
@@ -32,7 +31,6 @@ struct LedgerCrashPointTests {
         let world = try CrashWorld(root: root)
         let rule = CrashScopeRule(name: "notify.everyCatchUpApply", match: .every, action: .halt)
 
-        // Act
         let first = try await world.run(rules: [rule]) { process in try await Self.applyCatchUp(process) }
         let second = try await world.run(rules: [rule]) { process in try await Self.applyCatchUp(process) }
         let next = try await LedgerFixture.adopt(root)
@@ -40,7 +38,6 @@ struct LedgerCrashPointTests {
         let episodes = try await next.read { snapshot throws(StoreFailure) in try LedgerInspection.episodes(in: snapshot) }
         let after = try await next.clocks().commit
 
-        // Assert
         #expect(first.end.boundaryName == "notify.everyCatchUpApply")
         #expect(second.end.boundaryName == "notify.everyCatchUpApply")
         #expect(candidates.isEmpty)
@@ -52,7 +49,6 @@ struct LedgerCrashPointTests {
     /// An owner killed at `notify.afterGapWorkBeforeFill` dies with the gap's work committed and its page not yet
     /// requested; the next owner's intent is assigned the same gap at the same priority.
     @Test func killAfterTheGapWorkBeforeTheFillKeepsTheWorkForTheNextOwner() async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "gap-work-crash")
         let fixture = try await LedgerFixture.create(at: root)
         try await fixture.createRoom(Self.room, members: [Self.alice, try UserId("@bob:example.org")])
@@ -64,7 +60,6 @@ struct LedgerCrashPointTests {
         let world = try CrashWorld(root: root)
         let rule = CrashScopeRule(name: "notify.afterGapWorkBeforeFill", match: .every, action: .halt)
 
-        // Act
         let killed = try await world.run(rules: [rule]) { process in
             let owner = try await LedgerFixture.adopt(process.incarnation.root)
             process.onEnd { await owner.release() }
@@ -75,7 +70,6 @@ struct LedgerCrashPointTests {
         let intentAlive = try await next.intentExists(work.intent)
         let assignment = try await next.assignment(work.intent)
 
-        // Assert
         #expect(killed.end.boundaryName == "notify.afterGapWorkBeforeFill")
         #expect(rows.map(\.intent) == [work.intent])
         #expect(rows.first?.pagesDone == 0)

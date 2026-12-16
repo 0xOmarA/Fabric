@@ -17,7 +17,6 @@ struct KeyAskedAgainIntegrationTests {
     @Test
     func aRecipientThatLostTheKeyAndAsksGetsItAgain() async throws {
         try await EncryptionScenario.with(policy: StoredSharingPolicy()) { scenario in
-            // Arrange
             let bob = try await scenario.register("bob")
             let laptop = try await scenario.nio(bob)
             try await laptop.syncOnce()
@@ -35,7 +34,6 @@ struct KeyAskedAgainIntegrationTests {
                 "device_id": .string(scenario.alice.deviceID.rawValue), "request_id": "ask-again-1",
             ]
 
-            // Act
             let dropped = try await laptop.peer.send("ext_ei_lose_and_ask", ask)
             let lostAtFirst = try await Self.holds(laptop, room: room, session: session)
             try await device.sync()
@@ -44,7 +42,6 @@ struct KeyAskedAgainIntegrationTests {
             try await laptop.syncOnce()
             let readsAgain = try await Self.holds(laptop, room: room, session: session)
 
-            // Assert
             await laptop.stop()
             #expect(try dropped.decode(Int.self, at: "dropped") == 1)
             #expect(!lostAtFirst)
@@ -66,7 +63,6 @@ extension KeyAskedAgainIntegrationTests {
     @Test
     func aRecipientThatLostAReplacedKeyAndAsksGetsItAgain() async throws {
         try await EncryptionScenario.with(policy: StoredSharingPolicy()) { scenario in
-            // Arrange
             let bob = try await scenario.register("bob")
             let laptop = try await scenario.nio(bob)
             try await laptop.syncOnce()
@@ -95,7 +91,6 @@ extension KeyAskedAgainIntegrationTests {
                 "device_id": .string(scenario.alice.deviceID.rawValue), "request_id": "ask-again-replaced",
             ]
 
-            // Act
             let dropped = try await laptop.peer.send("ext_ei_lose_and_ask", ask)
             let lostAtFirst = try await Self.holds(laptop, room: room, session: session)
             try await device.sync()
@@ -104,7 +99,6 @@ extension KeyAskedAgainIntegrationTests {
             try await laptop.syncOnce()
             let heldAgain = try await Self.holds(laptop, room: room, session: session)
 
-            // Assert
             await laptop.stop()
             #expect(second.encrypted.session != first.encrypted.session)
             #expect(try dropped.decode(Int.self, at: "dropped") == 1)

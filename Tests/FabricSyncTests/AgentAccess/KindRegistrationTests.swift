@@ -16,7 +16,6 @@ struct KindRegistrationTests {
     /// fill `read`; the withdrawal and the send's cancel `.cancellation`; and every value of a kind registered
     /// `.localOnly` (the history fill, the only one) is `read`.
     @Test func everyPayloadValueDeclaresItsClass() throws {
-        // Arrange
         let room = try RoomId("!room:fabric.test")
         let person = try UserId("@bob:fabric.test")
         let via = [try ServerName("fabric.test")]
@@ -28,7 +27,6 @@ struct KindRegistrationTests {
             room: room, event: try EventId("$event"), thread: .unthreaded, receipt: .read, evidence: ReadEvidence(userAction: .agentAccess(try ClientKey(bytes: Array(repeating: 1, count: 16)))))
         let fill = FillHistoryCommand(room: room, before: try GapID(1), limit: try HistoryFillLimit(30))
 
-        // Act
         let membershipClasses = memberships.map { MembershipCommand(room: room, action: $0).actionClass }
         let stateClasses = states.map { SetStateCommand(room: room, eventType: $0, stateKey: StateKey(""), content: JSONObject()).actionClass }
         let others = [
@@ -47,7 +45,6 @@ struct KindRegistrationTests {
         ]
         let localOnly = submissions.filter { $0.rule == .localOnly }
 
-        // Assert
         #expect(
             membershipClasses == [.is(.membership), .is(.membership), .is(.membership), .is(.membership), .is(.moderation), .is(.moderation), .is(.moderation), .is(.moderation)])
         #expect(stateClasses == [.is(.roomSettings), .is(.roomSettings), .is(.roomSettings)] + Array(repeating: .is(.moderation), count: 6))
@@ -62,14 +59,12 @@ struct KindRegistrationTests {
     /// command's own content and says it was not looked up. (Each value's status and success:
     /// `AgentOperationStatusTests.everyRegisteredValueHasStatusSuccessAndPreview`.)
     @Test func everyRegisteredValueHasItsPreviewWaitsAndReasons() throws {
-        // Arrange
         let room = try RoomId("!room:fabric.test")
         let person = try UserId("@bob:fabric.test")
         let via = [try ServerName("fabric.test")]
         let targeted: [MembershipAction] = [.invite(person), .kick(person), .ban(person), .unban(person)]
         let own: [MembershipAction] = [.join(via: via), .leave, .knock(via: via), .forget]
 
-        // Act
         let kinds = try RegisteredKinds(RoomKindRegistrations.all + [KindRegistration(WithdrawCommand.self, intentKinds: [])])
         let targetedPreviews = targeted.map { MembershipCommand(room: room, action: $0).preview }
         let ownPreviews = own.map { MembershipCommand(room: room, action: $0).preview }
@@ -79,7 +74,6 @@ struct KindRegistrationTests {
         let fill = FillHistoryCommand(room: room, before: try GapID(1), limit: try HistoryFillLimit(30)).preview
         let address = JoinAddressCommand(address: try RoomAlias("#plans:elsewhere.test"), via: []).preview
 
-        // Assert
         #expect(
             kinds.commandKinds
                 == [
@@ -112,7 +106,6 @@ struct KindRegistrationTests {
     /// they name nothing, as do a new direct chat (its kind keeps its rows) and a send whose event the store does not
     /// hold.
     @Test func keptPayloadWithNoIntentReadsASuccessOnlyWhereTheImportIsTheEffect() async throws {
-        // Arrange
         let fixture = try SchemaFixture.fresh()
         let writer = try await fixture.writer()
         let readers = try fixture.readers()
@@ -141,12 +134,10 @@ struct KindRegistrationTests {
             }
         }
 
-        // Act
         let statuses = try await readers.read { snapshot throws(StoreFailure) in
             try records.map { record throws(StoreFailure) in try kinds.storedStatus(of: record.id, kind: record.kind, in: snapshot) }
         }.value
 
-        // Assert
         #expect(
             statuses
                 == Array(repeating: OperationLookup.unknown, count: actions.count) + [

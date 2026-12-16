@@ -47,13 +47,11 @@ struct CrashPointsDebugOnlyTests {
     /// Every line of a shipped module's source that names the variable or declares or calls the arming is in a debug
     /// branch; `CrashPoint.swift` itself has such lines, so the check is not vacuous.
     @Test func crashPointArmingIsCompiledIntoDebugBuildsOnly() throws {
-        // Arrange
         let sources = Tooling.repositoryRoot.appending(path: "Sources", directoryHint: .isDirectory)
         let modules = try FileManager.default.contentsOfDirectory(atPath: sources.path(percentEncoded: false)).filter { !Self.testSupport.contains($0) }
         var found: [String] = []
         var outside: [String] = []
 
-        // Act
         for module in modules {
             let folder = sources.appending(path: module, directoryHint: .isDirectory)
             let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?
@@ -80,7 +78,6 @@ struct CrashPointsDebugOnlyTests {
             }
         }
 
-        // Assert
         #expect(found.contains { $0.hasPrefix("FabricCore/CrashPoint.swift:") })
         #expect(outside.sorted() == [], "outside #if DEBUG in a shipped module: \(outside.sorted())")
     }

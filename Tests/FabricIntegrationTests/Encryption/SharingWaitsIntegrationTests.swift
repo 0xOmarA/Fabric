@@ -26,7 +26,6 @@ struct SharingWaitsIntegrationTests {
     @Test
     func blackholedClaimLeavesOtherRecipientsAtTheTenSecondBound() async throws {
         try await EncryptionScenario.with { scenario in
-            // Arrange
             let bob = try await scenario.register("bob")
             let carol = try await scenario.register("carol")
             let nio = try await scenario.nio(bob)
@@ -47,7 +46,6 @@ struct SharingWaitsIntegrationTests {
                     ProxyMatch(method: .post, path: "^/_matrix/client/v3/keys/claim$"), .hold(name: "claim", until: .release))
                 let started = scenario.time.continuous.now
 
-                // Act
                 let sending = driver.start(try .text("while carol's server is slow"), to: room)
                 try await scenario.proxy.awaitPending(.holdsNamed("claim"), .atLeast(1))
                 try await scenario.settle()
@@ -83,7 +81,6 @@ struct SharingWaitsIntegrationTests {
                     heldAtSend: heldAtSend, bobGot: bobGot, lateKey: lateKey, carolGot: carolGot)
             }
 
-            // Assert
             await nio.stop()
             await carolsNio.stop()
             let carolsDevice = DeviceAddress(user: carol.userID, device: carol.deviceID)
@@ -109,7 +106,6 @@ struct SharingWaitsIntegrationTests {
     @Test
     func tenMessagesInFirstTwoSecondsAfterLoginAllDeliver() async throws {
         try await EncryptionScenario.with(keys: .duringTest) { scenario in
-            // Arrange
             let bob = try await scenario.register("bob")
             let nio = try await scenario.nio(bob)
             let room = try await nio.createRoom(name: "burst", encryption: .encrypted, invite: [scenario.alice.userID])
@@ -118,7 +114,6 @@ struct SharingWaitsIntegrationTests {
             let device = scenario.device
             let bodies = (1...10).map { "burst message \($0)" }
 
-            // Act
             let sent = try await device.withEngine { engine in
                 let driver = SendDriver(device: device, engine: engine)
                 var sent: [SentEvent] = []
@@ -133,7 +128,6 @@ struct SharingWaitsIntegrationTests {
                 received.append(try await nio.waitForMessage(body: body))
             }
 
-            // Assert
             await nio.stop()
             #expect(Set(sent.map(\.encrypted.session)).count == 1)
             #expect(sent.map(\.encrypted.index) == Array(0..<10))

@@ -26,7 +26,6 @@ struct ThreadsTabReplyFieldCompositionTests {
     /// height).
     @Test(arguments: [1200.0, 820.0])
     func theReplyFieldKeepsItsEdgesWhenItGoesLive(width: Double) async throws {
-        // Arrange
         let open = try await ThreadsTabCardsCompositionTests.launch()
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
         let window = try #require(open.window.window)
@@ -36,12 +35,10 @@ struct ThreadsTabReplyFieldCompositionTests {
         let root = ThreadsTabCardsCompositionTests.older
         let idle = try Self.card(of: root, in: list, live: false)
 
-        // Act
         list.reply(in: root)
         let live = try Self.card(of: root, in: list, live: true)
         await open.close()
 
-        // Assert
         for card in [idle, live] {
             #expect(abs(card.field.minX - card.avatar.minX) <= 0.5, "field \(card.field), avatar \(card.avatar)")
             #expect(abs(card.field.minX - ActivityCardGeometry.threadContentInset) <= 0.5, "field \(card.field)")
@@ -59,14 +56,12 @@ struct ThreadsTabReplyFieldCompositionTests {
     /// 21 pt from the card's top and from its edge (20 px of padding inside the 1 px edge), the root's words 65 pt in,
     /// and the box at rest 25 pt above the card's bottom (the 24 px typing line and the edge).
     @Test func aCardsRootAndBoxStandWhereSlacksDo() async throws {
-        // Arrange
         let open = try await ThreadsTabCardsCompositionTests.launch()
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
         _ = await open.scene.rest()
         let root = ThreadsTabCardsCompositionTests.older
         let table = list.table
 
-        // Act
         let top = try #require(list.rows.firstIndex { $0.id.root == root && $0.id.place == .top })
         let bottom = try #require(list.rows.firstIndex { $0.id.root == root && $0.id.place == .bottom })
         let rootRow = try #require(table.rowView(atRow: top + 1, makeIfNecessary: true) as? TimelineRowView)
@@ -79,14 +74,12 @@ struct ThreadsTabReplyFieldCompositionTests {
         let cardBottom = table.rect(ofRow: bottom).maxY
         await open.close()
 
-        // Assert
         #expect(abs(avatar.minX - 21) <= 0.5 && abs(avatar.minY - cardTop - 21) <= 0.5, "avatar \(avatar), card top \(cardTop)")
         #expect(abs(words.minX - 65) <= 0.5, "words \(words)")
         #expect(abs(cardBottom - field.maxY - 25) <= 0.5, "box \(field), card bottom \(cardBottom)")
     }
 
     @Test func aSecondReplyKeepsTheFirstDraftVisibleAndItsPencilWorks() async throws {
-        // Arrange
         let open = try await ThreadsTabCardsCompositionTests.launch()
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
         let root = ThreadsTabCardsCompositionTests.newer
@@ -99,7 +92,6 @@ struct ThreadsTabReplyFieldCompositionTests {
         let index = try #require(list.rows.firstIndex { $0.id.root == root && $0.id.place == .reply })
         let height = list.table.rect(ofRow: index).height
 
-        // Act
         list.reply(in: other)
         _ = await open.scene.rest()
         let row = try #require(list.table.rowView(atRow: index, makeIfNecessary: true))
@@ -108,7 +100,6 @@ struct ThreadsTabReplyFieldCompositionTests {
         let target = try #require(TestViews.descendants(of: row).compactMap { $0 as? ThreadReplyRestButton }.first { !$0.isHidden })
         let preview = try #require(box.surface.restingDraft?.view)
 
-        // Assert
         #expect(preview.string == "Wednesday\nor Friday?")
         #expect(!preview.isEditable && !preview.isSelectable)
         #expect(box.surface.placeholderField.isHidden)
@@ -142,7 +133,6 @@ struct ThreadsTabReplyFieldCompositionTests {
     /// Returning to a cached zoom level must update the message ink, row heights
     /// and draft together. A changed composer alone can mask a stale conversation.
     @Test func resettingZoomRestoresTheMessageAboveAReply() async throws {
-        // Arrange
         let open = try await ThreadsTabCardsCompositionTests.launch()
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
         let root = ThreadsTabCardsCompositionTests.newer
@@ -159,7 +149,6 @@ struct ThreadsTabReplyFieldCompositionTests {
         }
         let original = try measure()
 
-        // Act
         for _ in 0..<4 { open.window.perform(.bigger) }
         _ = await open.scene.rest()
         let larger = try measure()
@@ -167,7 +156,6 @@ struct ThreadsTabReplyFieldCompositionTests {
         _ = await open.scene.rest()
         let restored = try measure()
 
-        // Assert
         #expect(larger.text > original.text && larger.reply > original.reply)
         #expect(restored.text == original.text)
         #expect(restored.reply == original.reply)
@@ -177,7 +165,6 @@ struct ThreadsTabReplyFieldCompositionTests {
 
     /// Resume before the next key, even if there's been no run loop turn since leaving the draft.
     @Test func switchingRepliesInOneTurnKeepsEditingPositionAndBlankLines() async throws {
-        // Arrange
         let open = try await ThreadsTabCardsCompositionTests.launch()
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
         let root = ThreadsTabCardsCompositionTests.newer
@@ -189,13 +176,11 @@ struct ThreadsTabReplyFieldCompositionTests {
         let hour = NSRange(location: 8, length: 4)
         editor.setSelectedRange(hour)
 
-        // Act
         list.reply(in: other)
         let index = try #require(list.rows.firstIndex { $0.id.root == root && $0.id.place == .reply })
         let row = try #require(list.table.rowView(atRow: index, makeIfNecessary: true))
         let box = try #require(TestViews.descendants(of: row).compactMap { $0 as? ThreadsTabRestingBox }.first { !$0.isHidden })
 
-        // Assert
         #expect(box.surface.restingDraft?.view.string == "Meet at four\n\n")
         list.reply(in: root)
         let resumed = try #require(list.replyComposer?.textView)
@@ -268,7 +253,6 @@ struct ThreadsTabReplyFieldCompositionTests {
     /// above the window. Keep it visible, even when the whole card cannot fit.
     @Test(arguments: [480.0, 760.0])
     func aPromotedReplyIncludesTheNewMessage(height: Double) async throws {
-        // Arrange
         typealias Cards = ThreadsTabCardsCompositionTests
         let open = try await Cards.launch()
         let list = try await Cards.showThreadsTab(open)
@@ -276,12 +260,10 @@ struct ThreadsTabReplyFieldCompositionTests {
         window.setContentSize(NSSize(width: 950, height: height))
         window.layoutIfNeeded()
 
-        // Act
         list.reply(in: Cards.older)
         _ = await open.scene.rest()
         let latest = try EventId("$older-3:fabric.test")
 
-        // Assert
         #expect(window.firstResponder === list.replyComposer?.textView)
         open.scene.transport.answer(.get, Cards.syncPath, status: 200, body: Cards.newReplySync)
         await open.scene.settle { list.rows.contains { $0.item?.id == .item(.event(latest)) } }
@@ -319,7 +301,6 @@ struct ThreadsTabReplyFieldCompositionTests {
     }
 
     @Test func aReplyWithOnlyFilesKeepsItsChipsAndHeightWhileWritingInAnotherThread() async throws {
-        // Arrange
         let open = try await ThreadsTabCardsCompositionTests.launch()
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
         let root = ThreadsTabCardsCompositionTests.newer
@@ -331,11 +312,9 @@ struct ThreadsTabReplyFieldCompositionTests {
         _ = await open.scene.rest()
         let height = list.table.rect(ofRow: index).height
 
-        // Act
         list.reply(in: other)
         _ = await open.scene.rest()
 
-        // Assert
         #expect(list.replyComposer?.attachments.isEmpty == true)
         let row = try #require(list.table.rowView(atRow: index, makeIfNecessary: true))
         let box = try #require(TestViews.descendants(of: row).compactMap { $0 as? ThreadsTabRestingBox }.first { !$0.isHidden })
@@ -356,7 +335,6 @@ struct ThreadsTabReplyFieldCompositionTests {
 
     /// A preview that points to a different editor must never send it.
     @Test func aRestingDraftSendsOnlyItsOwnFilesInOneClick() async throws {
-        // Arrange
         let open = try await ThreadsTabCardsCompositionTests.launch()
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
         let root = ThreadsTabCardsCompositionTests.newer
@@ -372,7 +350,6 @@ struct ThreadsTabReplyFieldCompositionTests {
         let first = URL(fileURLWithPath: "/proof.pdf")
         let second = URL(fileURLWithPath: "/notes.txt")
 
-        // Act
         list.reply(in: root)
         list.replyComposer?.attach([.file(first)])
         list.reply(in: other)
@@ -385,7 +362,6 @@ struct ThreadsTabReplyFieldCompositionTests {
         let button = box.surface.sendButton
         let point = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: list.table)
 
-        // Assert
         #expect(button.isTinted && row.hitTest(point) === button)
         let activate = box.surface.resumeRestingDraft
         box.surface.resumeRestingDraft = { list.replySurface }
@@ -432,7 +408,6 @@ struct ThreadsTabReplyFieldCompositionTests {
     /// Reply in Thread (the box's own controls are not read); a click on the target makes that card's box the live
     /// composer, focused, with the resting box gone from the card.
     @Test func aClickOnTheBoxAtRestMakesItTheLiveComposer() async throws {
-        // Arrange
         let open = try await ThreadsTabCardsCompositionTests.launch()
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
         _ = await open.scene.rest()
@@ -444,14 +419,12 @@ struct ThreadsTabReplyFieldCompositionTests {
         let target = try #require(TestViews.descendants(of: row).compactMap { $0 as? ThreadReplyRestButton }.first { !$0.isHidden })
         let resting = (purpose: box.surface.resting, read: box.accessibilityChildren()?.isEmpty, label: target.accessibilityLabel())
 
-        // Act
         target.performClick(nil)
         let live = list.replyingIn
         let focused = list.replyComposer.map { open.window.window?.firstResponder === $0.textView } ?? false
         let boxGone = box.isHidden && target.isHidden
         await open.close()
 
-        // Assert
         #expect(resting.purpose == .threadReply)
         #expect(resting.read == true)
         #expect(resting.label == L10n.actionReplyInThread())
@@ -463,7 +436,6 @@ struct ThreadsTabReplyFieldCompositionTests {
     /// The inline tools toggle within the same strip on every card. Neither the resting boxes
     /// nor the live reply should change height or move when the choice changes.
     @Test func togglingInlineFormattingKeepsEveryBoxInPlace() async throws {
-        // Arrange
         let open = try await ThreadsTabCardsCompositionTests.launch()
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
         let window = try #require(open.window.window)
@@ -483,14 +455,12 @@ struct ThreadsTabReplyFieldCompositionTests {
         list.table.layoutSubtreeIfNeeded()
         let before = (place: place(), newer: replyRow(newer).map { list.table.rect(ofRow: $0).height }, box: list.replySurface.restingGlassHeight)
 
-        // Act
         list.replySurface.formatting.shown = false
         list.table.layoutSubtreeIfNeeded()
         let after = (place: place(), newer: replyRow(newer).map { list.table.rect(ofRow: $0).height }, box: list.replySurface.restingGlassHeight)
         list.replySurface.formatting.shown = original
         await open.close()
 
-        // Assert
         #expect(before.box == after.box)
         #expect(before.newer != nil && before.newer == after.newer, "newer box: \(String(describing: before.newer)) then \(String(describing: after.newer))")
         #expect(before.place != nil && before.place == after.place, "the live card's place: \(String(describing: before.place)) then \(String(describing: after.place))")

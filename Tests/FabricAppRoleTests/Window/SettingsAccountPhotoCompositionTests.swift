@@ -23,7 +23,6 @@ struct SettingsAccountPhotoCompositionTests {
     /// The profile names a photo and the server has its thumbnail: Settings' account row draws that photo, not the
     /// account's generated picture.
     @Test func theAccountRowDrawsTheAccountsPhoto() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.transport.answer(.get, Self.profilePath, status: 200, body: #"{"displayname":"Noor Haddad","avatar_url":"\#(Self.photo)"}"#)
             scene.transport.answer(.get, pathPrefix: "/_matrix/client/v1/media/thumbnail/fabric.test/my-photo", status: 200, bytes: EmoteEditCompositionTests.png)
@@ -33,7 +32,6 @@ struct SettingsAccountPhotoCompositionTests {
         let session = open.session
         await open.scene.settle { session.ownPhoto != nil }
 
-        // Act
         open.window.openSettings(.notifications)
         let controller = try #require(open.window.settings)
         let list = controller.columns.list
@@ -45,7 +43,6 @@ struct SettingsAccountPhotoCompositionTests {
         let drawn = list.drawnPicture(of: key)
         await open.close()
 
-        // Assert
         #expect(session.ownPhoto == (try MxcUri(Self.photo)))
         if case .photo = drawn {
         } else {
@@ -55,7 +52,6 @@ struct SettingsAccountPhotoCompositionTests {
 
     /// The profile names no photo: the account row draws the account's generated picture.
     @Test func anAccountWithoutAPhotoDrawsItsGeneratedPicture() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.transport.answer(.get, Self.profilePath, status: 200, body: #"{"displayname":"Noor Haddad"}"#)
         }
@@ -63,7 +59,6 @@ struct SettingsAccountPhotoCompositionTests {
         let session = open.session
         await open.scene.settle { session.ownName != nil }
 
-        // Act
         open.window.openSettings(.notifications)
         let controller = try #require(open.window.settings)
         let list = controller.columns.list
@@ -72,7 +67,6 @@ struct SettingsAccountPhotoCompositionTests {
         let drawn = list.drawnPicture(of: open.account.key)
         await open.close()
 
-        // Assert
         #expect(drawn == .defaultAvatar(userID: AppScene.me))
     }
 }

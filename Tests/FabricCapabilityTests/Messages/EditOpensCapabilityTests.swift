@@ -32,13 +32,10 @@ struct EditOpensCapabilityTests {
     /// holds the message's text and is the window's first responder, and drawing the window puts ink where its text is.
     @Test(arguments: Route.allCases) func theEditorShowsInTheMessagesRow(route: Route) async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let (app, original, _) = try await Self.aliceSent("Lunch at noon?", in: scenario)
 
-            // Act
             try await Self.open(original, by: route, in: app)
 
-            // Assert
             let window = try app.window
             let editor = try #require(window.pane.inlineEditor)
             let view = editor.view
@@ -61,19 +58,16 @@ struct EditOpensCapabilityTests {
     /// tuwunel holds, and the editor goes.
     @Test func saveSendsTheReplacementTheServerHolds() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let (app, original, held) = try await Self.aliceSent("Lunch at noon?", in: scenario)
             try await Self.open(original, by: .moreActions, in: app)
             let editor = try #require(try app.window.pane.inlineEditor)
             await app.act { editor.composer.textView.setDocument(CapabilityApp.document("Lunch at one?")) }
 
-            // Act
             await app.act { editor.view.saveButton.performClick(nil) }
             try await app.settle("the edited text in Alice's row") {
                 (try? app.shownMessages().contains { $0.event == original && $0.text == "Lunch at one?" }) == true
             }
 
-            // Assert
             let edits = try await held().filter { $0.relation?.type == "m.replace" }
             #expect(edits.map(\.relation) == [CapabilityRelation(type: "m.replace", event: original)])
             #expect(edits.map(\.newBody) == ["Lunch at one?"])
@@ -92,7 +86,6 @@ struct EditOpensCapabilityTests {
     @Test(arguments: [nil, "Lunch at one?", String(repeating: "Lunch at one, then a walk along the river and back. ", count: 6)])
     func eachPartIsHitAndReportedWhereItIsDrawn(after typed: String?) async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let (app, original, _) = try await Self.aliceSent("Lunch at noon?", in: scenario)
             try await Self.open(original, by: .rightClick, in: app)
             let window = try #require(try app.window.window)
@@ -107,7 +100,6 @@ struct EditOpensCapabilityTests {
                 ("Emoji", view.emojiButton),
             ]
 
-            // Act
             var found = first.map { Self.measure($0.0, $0.1, in: window) }
             if !view.formatting.shown {
                 await app.act { view.formattingButton.performClick(nil) }
@@ -116,7 +108,6 @@ struct EditOpensCapabilityTests {
             window.contentView?.layoutSubtreeIfNeeded()
             found += view.formattingRow.cells.enumerated().map { Self.measure("formatting cell \($0.offset)", $0.element, in: window) }
 
-            // Assert
             #expect(found.count > first.count, "the formatting bar shows no cells")
             for part in found {
                 #expect(part.isHit, "\(part.name) drawn at \(part.drawn): the window's hit test finds \(part.hitName)")
@@ -141,7 +132,6 @@ struct EditOpensCapabilityTests {
     /// editor goes.
     @Test func aClickAtSavesDrawnCentreSavesOnlyAfterTheFirstClickFromAnotherApp() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let (app, original, held) = try await Self.aliceSent("Lunch at noon?", in: scenario)
             try await Self.open(original, by: .rightClick, in: app)
             let window = try #require(try app.window.window)
@@ -152,7 +142,6 @@ struct EditOpensCapabilityTests {
             let centre = NSPoint(x: drawn.midX, y: drawn.midY)
             let hit = Self.hit(centre, in: window)
 
-            // Act
             let fromAnotherApp = !window.isKeyWindow
             let firstDelivered = try await Self.click(hit, at: centre, in: window, windowIsKey: false, app: app)
             try await app.settle("the app at rest after the first click") { true }
@@ -162,7 +151,6 @@ struct EditOpensCapabilityTests {
                 (try? app.shownMessages().contains { $0.event == original && $0.text == "Lunch at one?" }) == true
             }
 
-            // Assert
             let edits = try await held().filter { $0.relation?.type == "m.replace" }
             #expect(hit === save, "the window's hit test at Save's centre \(centre) finds \(hit.map { String(describing: type(of: $0)) } ?? "nothing")")
             #expect(fromAnotherApp, "the test's window is key, so its first click is not one from another app")
@@ -178,13 +166,11 @@ struct EditOpensCapabilityTests {
     /// the row shows the message as it was; nothing is sent.
     @Test(arguments: ["Cancel", "Escape"]) func cancelPutsTheRowBack(by key: String) async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let (app, original, held) = try await Self.aliceSent("Lunch at noon?", in: scenario)
             try await Self.open(original, by: .moreActions, in: app)
             let editor = try #require(try app.window.pane.inlineEditor)
             await app.type("!", into: editor.composer)
 
-            // Act
             if key == "Cancel" {
                 await app.act { editor.view.cancelButton.performClick(nil) }
             } else {
@@ -192,7 +178,6 @@ struct EditOpensCapabilityTests {
             }
             try await app.settle("the editor gone") { (try? app.window.pane.inlineEditor) == nil }
 
-            // Assert
             let window = try app.window
             #expect(FormKit.window(of: editor.view) == nil)
             #expect(try app.shownMessages().first { $0.event == original }?.text == "Lunch at noon?")

@@ -13,7 +13,6 @@ struct ExchangeSettlementTests {
     /// The caller parked on `net.exchange` already counts busy, and is no longer parked, when the exchange's `settled`
     /// runs (the coordinator's table removal), and receives the outcome after it.
     @Test func waitingCallerCountsBusyWhenTheExchangeLeavesTheTable() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let atRemoval = Mutex<[ActivitySnapshot?]>([])
         let exchange = try Self.exchange(on: time) { _ in
@@ -26,12 +25,10 @@ struct ExchangeSettlementTests {
         await time.settle()
         let parked = time.activity.snapshot
 
-        // Act
         exchange.transportFinished(.cancelled(.started))
         let received = await caller.value
         let removal = atRemoval.withLock { $0 }
 
-        // Assert
         #expect(parked?.external == ["net.exchange"])
         #expect(removal.map { $0?.running } == [["test.caller"]])
         #expect(removal.map { $0?.external } == [[]])
@@ -46,7 +43,6 @@ struct ExchangeSettlementTests {
     /// completion, so at the removal it is either resumed but not yet scheduled or held there, and both states count
     /// as running and not parked.
     @Test func slotWaiterBehindAnExchangeWithNoCallerCountsBusyWhenTheExchangeLeavesTheTable() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let gate = RateClassGate()
         let key = SlotKey(scope: .anonymous(try HomeserverURL(validating: "https://hs.fabric.test")), rateClass: .authentication)
@@ -69,14 +65,12 @@ struct ExchangeSettlementTests {
         await time.settle()
         let parked = time.activity.snapshot
 
-        // Act
         exchange.transportFinished(.cancelled(.started))
         hold.yield()
         let granted = try await waiter.value
         gate.release(granted)
         let removal = atRemoval.withLock { $0 }
 
-        // Assert
         #expect(exchange.attachedCallers == 0)
         #expect(parked?.parked == ["test.slotWaiter"])
         #expect(removal.map { $0?.running } == [["test.slotWaiter"]])
@@ -86,17 +80,14 @@ struct ExchangeSettlementTests {
     /// An exchange the transport completed refuses a joiner, which a single-flight read finds only while the table
     /// still lists it, so the joiner never inherits a response that came before its read.
     @Test func completedExchangeRefusesAJoiner() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let exchange = try Self.exchange(on: time) { _ in }
         let ticket = exchange.attach()
 
-        // Act
         let beforeCompletion = exchange.join()
         exchange.transportFinished(.cancelled(.started))
         let afterCompletion = exchange.join()
 
-        // Assert
         #expect(beforeCompletion == ticket + 1)
         #expect(afterCompletion == nil)
     }

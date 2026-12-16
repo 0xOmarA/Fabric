@@ -18,19 +18,16 @@ import Testing
 struct ShellPaneLimitsTests {
     /// Real divider drags clamp at each limit and keep a position inside them.
     @Test func listPaneDragsClampAtBothLimits() throws {
-        // Arrange
         let (scene, controller, window) = try AppScene.showingShell(width: 1440)
         defer { withExtendedLifetime(scene) {} }
         let split = controller.split
         window.layoutIfNeeded()
 
-        // Act
         let widths = [180, 60, 230, 451, 500].map { (proposed: CGFloat) -> CGFloat in
             Self.drag(divider: 0, to: proposed, in: split, window: window)
             return split.listItem.viewController.view.frame.width
         }
 
-        // Assert
         #expect(widths == [181, 181, 230, 451, 451])
         #expect(split.listItem.isCollapsed == false)
     }
@@ -41,7 +38,6 @@ struct ShellPaneLimitsTests {
     /// takes the conversation card's place before the list pane collapses, and is back beside it at 1440 pt.
     @Test(arguments: [false, true])
     func windowResizeNeverSqueezesAPane(rightCard: Bool) throws {
-        // Arrange
         let (scene, controller, window) = try AppScene.showingShell(width: 1440)
         defer { withExtendedLifetime(scene) {} }
         let split = controller.split
@@ -52,7 +48,6 @@ struct ShellPaneLimitsTests {
         window.layoutIfNeeded()
         let narrowest = window.contentMinSize.width
 
-        // Act
         var faults: [String] = []
         let widths = Array(stride(from: 1440, through: narrowest, by: -10)) + Array(stride(from: narrowest, through: 1440, by: 10))
         for width in widths {
@@ -68,7 +63,6 @@ struct ShellPaneLimitsTests {
         }
         let back = (list: !split.listItem.isCollapsed, right: !split.rightCardItem.isCollapsed)
 
-        // Assert
         #expect(faults == [])
         #expect(back.list)
         #expect(back.right == rightCard)
@@ -77,7 +71,6 @@ struct ShellPaneLimitsTests {
     /// The same divider reaches 600 pt when asked, then stops widening only at the conversation's 400 pt minimum.
     @Test(arguments: [(CGFloat(1440), CGFloat(637), false), (1800, 911, false), (1440, 637, true)])
     func rightCardWidensUntilTheConversationReachesItsMinimum(windowWidth: CGFloat, maximum: CGFloat, rightToLeft: Bool) throws {
-        // Arrange
         let (scene, controller, window) = try AppScene.showingShell(width: windowWidth)
         defer { withExtendedLifetime(scene) {} }
         let split = controller.split
@@ -91,7 +84,6 @@ struct ShellPaneLimitsTests {
         let conversation = { controller.shell.conversationCard.card.frame.width }
         let splitWidth = split.splitView.bounds.width
 
-        // Act
         Self.drag(divider: divider, to: splitWidth - 250, in: split, window: window)
         let narrowed = right()
         Self.drag(divider: divider, to: splitWidth - split.trailingGutter - 600, in: split, window: window)
@@ -99,7 +91,6 @@ struct ShellPaneLimitsTests {
         Self.drag(divider: divider, to: 0, in: split, window: window)
         let atLimit = (right: right(), conversation: conversation(), sidebar: split.listItem.viewController.view.frame.width)
 
-        // Assert
         #expect(narrowed == 320)
         #expect(widened == 600)
         #expect(atLimit.right == maximum)
@@ -110,14 +101,12 @@ struct ShellPaneLimitsTests {
     /// Resizing temporarily takes width from a wide card. Closing, reopening, and making a new window over the same
     /// preferences all use the chosen width again; the first open layout already has the correct width.
     @Test func wideRightCardKeepsItsChosenWidth() throws {
-        // Arrange
         let (scene, controller, window) = try AppScene.showingShell(width: 1800)
         let split = controller.split
         split.showRightCard(true)
         let initial = controller.shell.rightCard.card.frame.width
         let divider = split.splitViewItems.count - 2
 
-        // Act
         Self.drag(divider: divider, to: split.splitView.bounds.width - split.trailingGutter - 760, in: split, window: window)
         split.rememberRightCardWidthAfterDrag(from: initial)
         window.setContentSize(NSSize(width: 1200, height: 900))
@@ -138,7 +127,6 @@ struct ShellPaneLimitsTests {
         next.split.showRightCard(true)
         let restored = next.shell.rightCard.card.frame.width
 
-        // Assert
         #expect(narrowed.right == 455)
         #expect(narrowed.conversation == 400)
         #expect(scene.preferences.rightCardWidth == 760)
@@ -150,18 +138,15 @@ struct ShellPaneLimitsTests {
 
     /// A second defaults reader opens at the width previously written, and invalid values use the default.
     @Test func rightCardWidthIsStoredInWindowDefaults() throws {
-        // Arrange
         let defaults = try #require(UserDefaults(suiteName: try TestScratch.newDefaultsDomain(named: "right-card-width")))
         let first = DefaultsWindowPreferences(defaults: defaults)
 
-        // Act
         let initial = first.rightCardWidth
         first.rightCardWidth = 760
         let another = DefaultsWindowPreferences(defaults: defaults)
         let read = another.rightCardWidth
         first.rightCardWidth = 200
 
-        // Assert
         #expect(initial == nil)
         #expect(read == 760)
         #expect(another.rightCardWidth == nil)
@@ -170,14 +155,11 @@ struct ShellPaneLimitsTests {
     /// The window's minimum content width is the rail, which holds the spaces, and the conversation card at its 400 pt, which
     /// leaves Fabric room to share a 14-inch MacBook's screen side by side with another app (756 pt).
     @Test func windowMinimumIsTheRailAndTheConversation() throws {
-        // Arrange
         let (scene, _, window) = try AppScene.showingShell(width: 1440)
         defer { withExtendedLifetime(scene) {} }
 
-        // Act
         let minimum = window.contentMinSize.width
 
-        // Assert
         #expect(minimum == FabricMetric[.railWidth] + MainSplitViewController.contentMinimum)
         #expect(minimum <= 756)
     }
@@ -185,7 +167,6 @@ struct ShellPaneLimitsTests {
     /// The DMs page widens the list pane to its share of the window and follows the window; leaving it gives Home back the
     /// width it was resized to.
     @Test func directMessagesPageWidensTheListAndGivesHomeItsWidthBack() throws {
-        // Arrange
         let (scene, controller, window) = try AppScene.showingShell(width: 1440)
         defer { withExtendedLifetime(scene) {} }
         let split = controller.split
@@ -194,7 +175,6 @@ struct ShellPaneLimitsTests {
         window.layoutIfNeeded()
         let home = list()
 
-        // Act
         split.showDirectMessagesLayout(true)
         window.layoutIfNeeded()
         let wide = (list(), MainSplitViewController.directMessagesWidth(forWindowWidth: split.windowWidth))
@@ -204,7 +184,6 @@ struct ShellPaneLimitsTests {
         split.showDirectMessagesLayout(false)
         window.layoutIfNeeded()
 
-        // Assert
         #expect(wide.0 == wide.1)
         #expect(wide.0 > home)
         #expect(followed.0 == followed.1)

@@ -14,7 +14,6 @@ struct WaitForEventsToolTests {
     /// out at once; a wait after the new cursor returns nothing again.
     @Test func waitForEventsReturnsANewMessageOnceAndHonoursTheConversationFilter() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let world = kit.world
             let client = try await kit.client(.read)
             let start = try await client.callTool("wait_for_events", arguments: ["timeout_seconds": 0]).member("structured")
@@ -25,7 +24,6 @@ struct WaitForEventsToolTests {
                 sent = try await kit.rig.post(body, to: world.plainRoom, as: world.bob, transaction: "wait-1")
             }
 
-            // Act
             let woken = try await client.callTool("wait_for_events", arguments: ["after": .string(cursor), "timeout_seconds": 0]).member("structured")
             let narrowed = try await client.callTool(
                 "wait_for_events",
@@ -37,7 +35,6 @@ struct WaitForEventsToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             let events = try woken.member("events").elements()
             #expect(events.count == 1)
             let event = try #require(events.first)
@@ -60,11 +57,9 @@ struct WaitForEventsToolTests {
     /// repeated at most five times, a settle apart, so a gap that is never filled fails instead of hanging.
     @Test func mutedRoomGapReturnsMessagesMissingThenTheMessages() async throws {
         try await MCPScenario.with(world: [.mutedRoom]) { kit in
-            // Arrange
             let client = try await kit.client(.read)
             var cursor = try await kit.eventCursor(through: client)
 
-            // Act
             let gap = try await kit.fireGap()
             var events: [JSONView] = []
             for _ in 0..<5 {
@@ -80,7 +75,6 @@ struct WaitForEventsToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             let kinds = try events.map { try $0.decode(String.self, at: "kind") }
             let rooms = try events.map { try $0.member("conversation").decode(RoomId.self, at: "id") }
             let missing = kinds.indices.filter { kinds[$0] == GapTrigger.kind }

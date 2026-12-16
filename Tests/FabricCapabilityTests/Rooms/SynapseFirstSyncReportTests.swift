@@ -34,62 +34,47 @@ import Testing
 @Suite(.serialized, .scratchDirectory, .reportRun)
 struct SynapseFirstSyncReportTests {
     @Test func firstSyncOfALargeAccountOnSynapse() async throws {
-        // Arrange
         let account = try await SynapseLargeAccount.prepare()
 
-        // Act
         let outcome = await measure(account, report: "first-sync-synapse")
 
-        // Assert
         try outcome.get()
     }
 
     /// The same account on a Synapse whose data are in PostgreSQL, as production runs it, instead of SQLite's one
     /// connection.
     @Test func firstSyncOfALargeAccountOnSynapseWithPostgres() async throws {
-        // Arrange
         let account = try await SynapseLargeAccount.prepare()
 
-        // Act
         let outcome = await measure(account, storage: .postgres, report: "first-sync-synapse-postgres")
 
-        // Assert
         try outcome.get()
     }
 
     @Test func firstSyncOfALargeAccountOnTuwunel() async throws {
-        // Arrange
         let account = try await LargeAccount.prepare(suite: "capability", shape: .firstSyncMeasurement)
 
-        // Act
         let outcome = await measure(account, report: "first-sync-tuwunel")
 
-        // Assert
         try outcome.get()
     }
 
     /// The account of acceptance rows I1 to I3 (385 joined rooms, 60 encrypted of 20 members, one of 10,000 messages),
     /// on Synapse: the like-for-like counterpart of the rows' tuwunel figures.
     @Test func firstSyncOfTheAcceptanceRowsAccountOnSynapse() async throws {
-        // Arrange
         let account = try await SynapseLargeAccount.prepareAcceptanceRows()
 
-        // Act
         let outcome = await measure(account, report: "first-sync-rows-synapse")
 
-        // Assert
         try outcome.get()
     }
 
     /// The account of acceptance rows I1 to I3 on tuwunel.
     @Test func firstSyncOfTheAcceptanceRowsAccountOnTuwunel() async throws {
-        // Arrange
         let account = try await LargeAccount.prepareAcceptanceRows(suite: "capability")
 
-        // Act
         let outcome = await measure(account, report: "first-sync-rows-tuwunel")
 
-        // Assert
         try outcome.get()
     }
 

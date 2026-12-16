@@ -19,7 +19,6 @@ struct StandbyLogoutWipeTests {
     /// app quits and its role lock goes, the agent's attempt finds the stage logging out and observes, and only then
     /// does the journal go on, take the free lease and wipe.
     @Test func standbyAgentsAttemptBeforeItsJournalsWipeLeaseNeverOwnsAndTheDirectoryIsGone() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
         let account = try await unit.signIn()
@@ -27,7 +26,6 @@ struct StandbyLogoutWipeTests {
         let standby = try await StandbyPair.start(unit, account: account.key, time: time)
         unit.keychain.holdWrites(to: unit.namespace.pendingLogoutItem(account.key))
 
-        // Act
         try await unit.beginLogout(account.key)
         await unit.keychain.waitForHeldWrite()
         await standby.quitApp()
@@ -41,7 +39,6 @@ struct StandbyLogoutWipeTests {
         let agentOwned = standby.agentStates.history.contains(where: \.isOwning)
         await standby.quitAgent()
 
-        // Assert
         #expect(attempt == .observing(.blocked(.stageNotOwnable)))
         #expect(presentAtTheAttempt)
         #expect(!presentAfterTheWipe)
@@ -52,14 +49,12 @@ struct StandbyLogoutWipeTests {
     /// wipes while the app's role lock is still held, and the agent's attempt after the role lock goes finds the stage
     /// logging out and observes.
     @Test func standbyAgentsJournalWipesBeforeItsAttemptNeverOwnsAndTheDirectoryStaysGone() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
         let account = try await unit.signIn()
         try await unit.writeAsOwner(of: account.key) { txn throws(StoreFailure) in try txn.setLifecycle(.initialized) }
         let standby = try await StandbyPair.start(unit, account: account.key, time: time)
 
-        // Act
         try await unit.beginLogout(account.key)
         await time.settle()
         await standby.quitAppKeepingItsRoleLock()
@@ -73,7 +68,6 @@ struct StandbyLogoutWipeTests {
         let agentOwned = standby.agentStates.history.contains(where: \.isOwning)
         await standby.quitAgent()
 
-        // Assert
         #expect(attempt == .observing(.blocked(.stageNotOwnable)))
         #expect(!presentAfterTheWipe)
         #expect(!presentAfterTheAttempt)

@@ -18,16 +18,13 @@ struct VerificationChatOnlyTests {
 
     /// The chat the person saw is still Alice's direct chat: the request is queued there.
     @Test func aRequestInTheChatThePersonSawIsQueuedThere() async throws {
-        // Arrange
         let bench = try await VerificationBench.make()
 
-        // Act
         let started = try await bench.write { service, txn throws(StoreFailure) in
             try service.start(.userInChat(VerificationBench.alice, VerificationBench.room), in: &txn)
         }
         let sends = try await bench.roomSends()
 
-        // Assert
         #expect(started == .requestedInRoom)
         #expect(sends.map(\.type) == ["m.room.message"])
     }
@@ -36,10 +33,8 @@ struct VerificationChatOnlyTests {
     /// chat is created; for Bob, with whom there is no chat at all, the same holds, while a plain `user` start for Bob
     /// creates the chat it was agreed to.
     @Test func aRequestWhoseChatIsGoneCreatesNothing() async throws {
-        // Arrange
         let bench = try await VerificationBench.make()
 
-        // Act
         let gone = try await bench.write { service, txn throws(StoreFailure) in
             try service.start(.userInChat(VerificationBench.alice, Self.elsewhere), in: &txn)
         }
@@ -51,7 +46,6 @@ struct VerificationChatOnlyTests {
         _ = try await bench.write { service, txn throws(StoreFailure) in try service.start(.user(VerificationBench.bob), in: &txn) }
         let createdWhenAgreed = try await bench.intents(ofKind: OpenDMKind.id)
 
-        // Assert
         #expect(gone == .refused(.inRoomUnavailable))
         #expect(noChat == .refused(.inRoomUnavailable))
         #expect(sendsAfterRefusals.isEmpty)
@@ -62,13 +56,10 @@ struct VerificationChatOnlyTests {
     /// The command carries the chat: it reads back as written, and its payload is version 2, which a build knowing only
     /// version 1 holds rather than reading it as a plain `user` start.
     @Test func theCommandCarriesTheChatAtVersionTwo() throws {
-        // Arrange
         let command = VerificationCommand.start(.userInChat(VerificationBench.alice, VerificationBench.room))
 
-        // Act
         let read = try VerificationCommand(json: try JSONDocument.parse(command.jsonValue().encoded()).root)
 
-        // Assert
         #expect(read == command)
         #expect(VerificationCommand.payloadVersions == DeclaredPayloadVersions(oldestReadable: 1, current: 2))
     }

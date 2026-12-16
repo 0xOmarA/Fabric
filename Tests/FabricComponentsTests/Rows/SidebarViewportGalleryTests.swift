@@ -8,7 +8,6 @@ struct SidebarViewportGalleryTests {
     /// At startup the same glyph and name columns as the conversation rows appear after the grace period.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func roomSkeletonPreservesSidebarChrome(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 260, height: 380)
         let (field, ink) = Self.field(appearance)
         let loading = SidebarLoadingRows(pitch: 28, glyphX: 22, blockSide: 20, nameX: 48, label: "Loading rooms…",
@@ -19,7 +18,6 @@ struct SidebarViewportGalleryTests {
         loading.frame = CGRect(origin: .zero, size: size)
         field.addSubview(loading)
 
-        // Act
         let grace = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
         let before = loading.subviews.compactMap { $0 as? SkeletonPlaceholderView }.count
         loading.showsRows = true
@@ -28,7 +26,6 @@ struct SidebarViewportGalleryTests {
         try GalleryOutput.rows.save(grace, as: "sidebar-before-loading-grace-\(appearance)")
         try GalleryOutput.rows.save(placeholder, as: "sidebar-first-sync-\(appearance)")
 
-        // Assert
         #expect(before == 0)
         #expect(surface.placeholderLayers.count == 16)
         #expect(surface.placeholderLayers.first?.frame == CGRect(x: 22, y: 4, width: 20, height: 20))
@@ -40,7 +37,6 @@ struct SidebarViewportGalleryTests {
     /// Filtered content and live rows occupy the same viewport with a health footer and without any scroller track width.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func scopedStatusSharesTheNativeListViewport(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 200, height: 280)
         let (field, ink) = Self.field(appearance)
         let layout = SidebarViewportLayout(in: CGRect(origin: .zero, size: size), headerHeight: 66, findHeight: 20,
@@ -50,7 +46,6 @@ struct SidebarViewportGalleryTests {
         let provider = SpecimenRows(ink: ink)
         let boundary = SidebarFooterEdge { _ in ink.withAlphaComponent(0.25) }
 
-        // Act
         table.useConversationAppearance()
         table.rowHeight = 28
         table.delegate = provider
@@ -101,7 +96,6 @@ struct SidebarViewportGalleryTests {
         try GalleryOutput.rows.save(live, as: "sidebar-scoped-conversations-\(appearance)")
         try GalleryOutput.rows.save(empty, as: "sidebar-scoped-no-matches-\(appearance)")
 
-        // Assert
         #expect(layout.showsFooterRule && boundary.frame.maxY == viewport.minY)
         #expect(retries == 1 && selectedWhileRefused == 1 && noticeHasOwnSpace)
         #expect(scroll.scrollerStyle == .overlay && scroll.contentSize.width == size.width)
@@ -113,7 +107,6 @@ struct SidebarViewportGalleryTests {
     /// A plain document can scroll its choices without moving the field above the clip.
     @Test(arguments: [ComponentGalleryAppearance.light, .dark])
     func aChoiceDocumentScrollsUnderItsFixedEditor(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 270, height: 182)
         let (field, ink) = Self.field(appearance)
         let entry = NSTextField(string: "Reading")
@@ -133,7 +126,6 @@ struct SidebarViewportGalleryTests {
         field.addSubview(scroll)
         let last = try #require(labels.last)
 
-        // Act
         let start = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
         let initiallyClipped = !scroll.documentVisibleRect.intersects(last.frame)
         let entryFrame = entry.frame
@@ -142,7 +134,6 @@ struct SidebarViewportGalleryTests {
         try GalleryOutput.rows.save(start, as: "choice-document-start-\(appearance)")
         try GalleryOutput.rows.save(end, as: "choice-document-end-\(appearance)")
 
-        // Assert
         #expect(initiallyClipped)
         #expect(scroll.documentVisibleRect.contains(last.frame))
         #expect(scroll.contentSize.width == size.width)
@@ -181,7 +172,6 @@ struct SidebarViewportGalleryTests {
     /// The no-match state shows the current filter's explanation and a working clear control at either sidebar width.
     @Test(arguments: [200.0, 288.0], ComponentGalleryAppearance.allCases)
     func aCheckedFilterRemainsClearableFromItsEmptyScope(width points: Double, appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: CGFloat(points), height: 240)
         let dark = appearance == .dark || appearance == .increasedDark
         let ink: NSColor = dark ? .white : .black
@@ -199,7 +189,6 @@ struct SidebarViewportGalleryTests {
             heading: heading, command: .init(pushTitle: "Clear filters") { cleared = true },
             buttonAppearance: NSAppearance(named: appearance.appearance), wrapsHeading: true)
 
-        // Act
         empty.frame = CGRect(x: 0, y: 0, width: size.width, height: 190)
         pane.addSubview(empty)
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pane })
@@ -207,7 +196,6 @@ struct SidebarViewportGalleryTests {
         let button = try #require(empty.button)
         button.performClick(nil)
 
-        // Assert
         #expect(empty.accessibilityLabel() == sentence)
         #expect(empty.bounds.contains(button.frame))
         #expect(!button.isHidden && cleared)

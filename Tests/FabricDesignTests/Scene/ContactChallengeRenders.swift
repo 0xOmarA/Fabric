@@ -14,7 +14,6 @@ import Testing
 struct ContactChallengeRenders {
     /// A code failure and a link failure show their own instructions and have different retry actions.
     @Test func contactFailuresKeepTheirOwnChallengeContext() throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "contact-challenge")
         let account = SettingsAccount(
             key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@noor:example.org"), displayName: nil, access: .member)
@@ -34,7 +33,6 @@ struct ContactChallengeRenders {
         ]
         var samples: [([String], [String], Bool, Bool)] = []
 
-        // Act
         for (state, sheet, words, retry) in states {
             for set in [RenderSet.a, .c] {
                 for appearance in set.appearances {
@@ -49,7 +47,6 @@ struct ContactChallengeRenders {
             }
         }
 
-        // Assert
         #expect(samples.count == states.count * 4)
         for (actual, expected, retry, isCode) in samples {
             #expect(expected.allSatisfy { RenderedText.contains($0, in: actual) })

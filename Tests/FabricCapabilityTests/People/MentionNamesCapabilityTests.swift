@@ -16,7 +16,6 @@ struct MentionNamesCapabilityTests {
     /// The conversation preview names both people before Alice opens the room. An unknown remote person keeps their ID.
     @Test(arguments: HomeserverKind.allCases) func aMentionOfAPersonTheMacHasNotLoadedReadsTheirName(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let carol = try await scenario.server.counterpart(prefix: "carol")
             let dave = try await scenario.server.counterpart(prefix: "dave")
@@ -32,7 +31,6 @@ struct MentionNamesCapabilityTests {
             let app = try await scenario.launchApp()
             let session = try await app.signIn(alice)
 
-            // Act
             let expected = "Robert Ross and Dave Bowman and \(remote), the plan is ready"
             try await app.settle("the unopened room preview names both local people") {
                 if case .text(let text)? = session.listModel.content.items.first(where: { $0.id == room })?.preview {
@@ -44,7 +42,6 @@ struct MentionNamesCapabilityTests {
             try await app.open(room)
             let names = try app.window.mentionNames
 
-            // Assert
             try await app.settle("both pills read their names") {
                 names.name(for: .user(bob.user)) == .known(UserText("Robert Ross"))
                     && names.name(for: .user(dave.user)) == .known(UserText("Dave Bowman"))

@@ -11,17 +11,14 @@ import Testing
 struct AccountOperationLaneTests {
     /// The operations that stay with the identity, each in the account-security lane and declaring only it.
     @Test func operationsThatAskForAuthenticationStayInTheAccountSecurityLane() {
-        // Arrange
         let expected = LaneKey.accountSecurity
 
-        // Act
         let lanes = [
             DeleteDevicesOperation.lane, ChangePasswordOperation.lane, DeactivateAccountOperation.lane, LogoutAllOperation.lane,
             AdministrativeContactOperation.lane,
         ]
         let permitted = AccountOperationKind<DeleteDevicesOperation>.permittedLanes
 
-        // Assert
         #expect(lanes == Array(repeating: expected, count: 5))
         #expect(permitted == [expected.kind])
     }
@@ -29,10 +26,8 @@ struct AccountOperationLaneTests {
     /// The operations that need neither authentication nor the identity, each in its own lane, which its kind declares
     /// alone, and none of them the account-security lane.
     @Test func operationsThatNeedNoAuthenticationNeverShareTheIdentitysLane() {
-        // Arrange
         let expected: [LaneKey] = [.profile, .deviceRenames, .administration]
 
-        // Act
         let lanes = [ProfileEditOperation.lane, RenameDeviceOperation.lane, AdminModerationOperation.lane]
         let permitted = [
             AccountOperationKind<ProfileEditOperation>.permittedLanes, AccountOperationKind<RenameDeviceOperation>.permittedLanes,
@@ -40,7 +35,6 @@ struct AccountOperationLaneTests {
         ]
         let photo = ProfilePhotoKind.permittedLanes
 
-        // Assert
         #expect(lanes == expected)
         #expect(permitted == expected.map { Set([$0.kind]) })
         #expect(photo == [.profile])
@@ -49,14 +43,11 @@ struct AccountOperationLaneTests {
     /// The new lanes keep their stored names, which a newer build must read back, and are user-interactive like the
     /// account-security lane (a failed head shows with Retry; none of their kinds parks).
     @Test func theNewLanesStoreTheirNamesAndAreUserInteractive() throws {
-        // Arrange
         let keys: [LaneKey] = [.profile, .deviceRenames, .administration]
 
-        // Act
         let stored = keys.map(\.encoded)
         let decoded = try stored.map(LaneKey.init(encoded:))
 
-        // Assert
         #expect(decoded == keys)
         #expect(keys.map(\.laneClass) == [.userInteractive, .userInteractive, .userInteractive])
         #expect(stored == [#"["profile"]"#, #"["deviceRenames"]"#, #"["administration"]"#])

@@ -27,14 +27,11 @@ struct OwnershipSystemTests {
     /// `OwnershipTwinSystemTests.stoppedOwnerKeepsItsAccountAndIsNeverSignalledInProcessAsInProcesses` shows.
     @Test func stoppedOwnerKeepsOwnershipAcrossTwoAwakeHoursOnTheRig() async throws {
         try await HostRig.with(named: "stopped-owner") { rig in
-            // Arrange
             IdleServer.answer(rig.server)
             let scenario = StoppedOwnerScenario(steps: [.awake(.seconds(120)), .awake(.seconds(7_200)), .asleep(.seconds(7_200))])
 
-            // Act
             let outcome = try await scenario.run(on: InProcessTwin(rig: rig))
 
-            // Assert
             #expect(outcome.beforeGenerationOffset == 0)
             #expect(outcome.holderBefore == .agent)
             #expect(outcome.unchangedWhileStopped == [true, true, true])
@@ -59,7 +56,6 @@ struct OwnershipSystemTests {
     /// pid.
     @Test func replacedLockFileFencesTheStaleOwnerOnTheRig() async throws {
         try await HostRig.with(named: "fence-replaced-lock") { rig in
-            // Arrange
             IdleServer.answer(rig.server)
             let twin = InProcessTwin(rig: rig)
             let bob = try rig.model.registerUser("bob")
@@ -73,7 +69,6 @@ struct OwnershipSystemTests {
             try FileManager.default.removeItem(at: lock)
             try Data().write(to: lock)
 
-            // Act
             let app = try await rig.launch(.app)
             let fresh = try await app.waitForOwning(account.key)
             try await rig.time.settle()
@@ -81,7 +76,6 @@ struct OwnershipSystemTests {
             let stored = try await app.eventStates([message], account: account.key)
             let row = try await StoreHolding.read(account.key, through: app)
 
-            // Assert
             #expect(fresh == stale + 1)
             #expect(agent.yieldReasons(of: account.key) == ["fenced"])
             #expect(agent.ownership(of: account.key).last?.state == "observing")

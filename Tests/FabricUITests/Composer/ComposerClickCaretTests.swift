@@ -153,15 +153,12 @@ struct ComposerClickCaretTests {
     /// box: the placeholder is drawn only, and the click reaches the text under it. Key and not key.
     @Test(arguments: [true, false])
     func clickOnThePlaceholderPutsTheCaretInTheBox(key: Bool) throws {
-        // Arrange
         let box = Self.box(key: key)
 
-        // Act
         let hit = try Self.click(box.window, at: Self.centre(of: box.surface.placeholderField))
         let caret = Self.caret(box)
         box.window.close()
 
-        // Assert
         #expect(hit == "ComposerTextView")
         #expect(caret.focused)
         #expect(caret.selection == NSRange(location: 0, length: 0))
@@ -173,7 +170,6 @@ struct ComposerClickCaretTests {
     /// it landed between, and typing goes there.
     @Test(arguments: [true, false])
     func clickInTextPutsTheCaretWhereItLands(key: Bool) throws {
-        // Arrange
         let box = Self.box(text: "hello world", key: key)
         let view = box.fixture.controller.textView
         view.setSelectedRange(NSRange(location: 5, length: 0))
@@ -181,13 +177,11 @@ struct ComposerClickCaretTests {
         let point = view.convert(CGPoint(x: between.midX, y: between.midY), to: nil)
         view.setSelectedRange(NSRange(location: 11, length: 0))
 
-        // Act
         let hit = try Self.click(box.window, at: point)
         let caret = Self.caret(box)
         box.fixture.type(",")
         box.window.close()
 
-        // Assert
         #expect(hit == "ComposerTextView")
         #expect(caret.focused)
         #expect(caret.selection == NSRange(location: 5, length: 0))
@@ -200,17 +194,14 @@ struct ComposerClickCaretTests {
     /// the end of the text.
     @Test(arguments: [true, false])
     func clickInTheBoxPaddingPutsTheCaretAtTheEnd(key: Bool) throws {
-        // Arrange
         let box = Self.box(text: "hello", key: key)
         let glass = box.surface.glass.convert(box.surface.glass.bounds, to: nil)
         let point = CGPoint(x: glass.minX + 4, y: glass.midY)
 
-        // Act
         let hit = try Self.click(box.window, at: point)
         let caret = Self.caret(box)
         box.window.close()
 
-        // Assert
         #expect(hit != nil)
         #expect(caret.focused)
         #expect(caret.selection == NSRange(location: 5, length: 0))
@@ -220,19 +211,16 @@ struct ComposerClickCaretTests {
 
     /// After a send the box keeps the focus and its caret, drawn at the start of the emptied text.
     @Test func afterSendingTheCaretStaysInTheBox() async throws {
-        // Arrange
         let box = Self.box(key: true)
         try Self.click(box.window, at: Self.centre(of: box.surface.placeholderField))
         box.fixture.type("sent")
 
-        // Act
         box.fixture.pressReturn()
         await box.fixture.controller.sendsSettled()
         ComposerSurfaceTests.lay(box.surface)
         let caret = Self.caret(box)
         box.window.close()
 
-        // Assert
         #expect(caret.focused)
         #expect(caret.selection == NSRange(location: 0, length: 0))
         #expect(caret.drawn)
@@ -243,18 +231,15 @@ struct ComposerClickCaretTests {
     /// box. (Whether AppKit blinks the caret in a window that is not key is not readable in a test window: the text view's
     /// `shouldDrawInsertionPoint` answers the same either way there.)
     @Test func caretStaysWhenTheWindowComesBackToTheFront() throws {
-        // Arrange
         let box = Self.box(key: true)
         try Self.click(box.window, at: Self.centre(of: box.surface.placeholderField))
 
-        // Act
         box.window.key = false
         let behind = Self.caret(box)
         box.window.key = true
         let front = Self.caret(box)
         box.window.close()
 
-        // Assert
         #expect(behind.focused && behind.selection == NSRange(location: 0, length: 0))
         #expect(front.focused && front.drawn && front.insideBox && front.selection == NSRange(location: 0, length: 0))
     }

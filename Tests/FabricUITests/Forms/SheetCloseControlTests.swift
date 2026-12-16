@@ -12,7 +12,6 @@ struct SheetCloseControlTests {
     /// The title row offers Close to VoiceOver only while the sheet can be closed.
     @Test(arguments: [true, false])
     func theCloseControlIsOfferedOnlyWhileTheSheetCanClose(allowsClose: Bool) async {
-        // Arrange
         let sheet = FormSheet("Deactivate account", size: .compact, allowsClose: allowsClose, close: {}) {
             Text("Erasing your messages…")
         } footer: {
@@ -28,7 +27,6 @@ struct SheetCloseControlTests {
             SuiteDriverCommands.prepare(NSApplication.shared) { done.resume(returning: $0) }
         }
 
-        // Act
         var buttons: [String] = []
         if let start = AccessibilityElement(window) {
             SuiteDriverCommands.walk([start], depth: 40) { node in
@@ -40,7 +38,6 @@ struct SheetCloseControlTests {
         }
         window.close()
 
-        // Assert
         #expect(buttons.contains("Close") == allowsClose, "\(buttons)")
     }
 }

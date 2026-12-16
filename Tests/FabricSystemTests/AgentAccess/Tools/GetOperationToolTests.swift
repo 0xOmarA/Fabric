@@ -15,16 +15,13 @@ struct GetOperationToolTests {
     /// A well-formed handle nothing names answers `operation_not_found`, and text that is no handle `invalid_argument`.
     @Test func unknownHandleIsNotFoundAndMalformedTextIsRefusedForAnApprovedClient() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let client = try await kit.client(.read)
 
-            // Act
             let unknown = ToolCallAnswer(try await client.callTool("get_operation", arguments: ["operation": "op_BBBBBBBBBBBBBBBBBBBBBB"]))
             let malformed = ToolCallAnswer(try await client.callTool("get_operation", arguments: ["operation": "not-a-handle"]))
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(unknown == ToolCallAnswer(isError: true, leadingCode: "operation_not_found"))
             #expect(malformed == ToolCallAnswer(isError: true, leadingCode: "invalid_argument"))
         }
@@ -36,11 +33,9 @@ extension GetOperationToolTests {
     /// the server holds, having read `waiting` with `needs_you_in_fabric` before the Allow.
     @Test func getOperationFollowsAQueuedSendToSucceeded() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             let run = try await FixtureStepRun.start(kit, through: client)
 
-            // Act
             let before = try await run.read(through: client).member("structured")
             try await kit.answerStep(run.step, allow: true)
             let after = try await run.read(through: client).member("structured")
@@ -48,7 +43,6 @@ extension GetOperationToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try before.decode(String.self, at: "state") == "waiting")
             #expect(try before.decode(Bool.self, at: "needs_you_in_fabric"))
             #expect(try after.decode(String.self, at: "state") == "succeeded")
@@ -60,12 +54,10 @@ extension GetOperationToolTests {
     /// an unknown handle does, while the first client reads its operation.
     @Test func anotherClientsHandleIsNotFound() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let owner = try await kit.client(.readAndSend)
             let other = try await kit.client(.readAndSend)
             let run = try await FixtureStepRun.start(kit, through: owner)
 
-            // Act
             let own = ToolCallAnswer(try await run.read(through: owner))
             let foreign = ToolCallAnswer(try await run.read(through: other))
             try await owner.disconnect()
@@ -73,7 +65,6 @@ extension GetOperationToolTests {
             try await other.disconnect()
             await other.stop()
 
-            // Assert
             #expect(own == ToolCallAnswer(isError: false, leadingCode: ""))
             #expect(foreign == ToolCallAnswer(isError: true, leadingCode: "operation_not_found"))
         }
@@ -84,7 +75,6 @@ extension GetOperationToolTests {
     /// by the call.
     @Test func getOperationRebuildsTheEventIdAfterAnAgentRestart() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             let run = try await FixtureStepRun.start(kit, through: client)
             try await kit.answerStep(run.step, allow: true)
@@ -92,7 +82,6 @@ extension GetOperationToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Act
             try await kit.restartAgentAlone()
             let again = try await kit.connect(as: "claude-test")
             let rebuilt = try await run.read(through: again).member("structured")
@@ -100,7 +89,6 @@ extension GetOperationToolTests {
             try await again.disconnect()
             await again.stop()
 
-            // Assert
             #expect(try rebuilt.decode(String.self, at: "state") == "succeeded")
             #expect(
                 try rebuilt.member("outcome").decode(String.self, at: "event_id") == first.member("outcome").decode(String.self, at: "event_id"))

@@ -20,10 +20,8 @@ struct IncreaseContrastAndPrefsRowTests {
     /// underlines, content card edge and separators and every skeleton record their role's increased-contrast value.
     @Test(arguments: [DesignAppearance.highContrastLight, .highContrastDark])
     func increasedContrastRendersTakeEveryRolesIncreasedValue(in appearance: DesignAppearance) throws {
-        // Arrange
         let probes = ContrastProbe.all(in: appearance)
 
-        // Act
         var recorded: [String: [String]] = [:]
         for sheet in Set(probes.map(\.sheet)) {
             let sidecar = try GalleryRenderer.sidecar(of: sheet, appearance: appearance)
@@ -34,7 +32,6 @@ struct IncreaseContrastAndPrefsRowTests {
             }
         }
 
-        // Assert
         for probe in probes {
             let expected = probe.property + " " + ComponentGalleryTests.hex(FabricColor.resolved(probe.role, in: appearance))
             let standard = probe.property + " " + ComponentGalleryTests.hex(FabricColor.resolved(probe.role, in: appearance.isDark ? .dark : .light))
@@ -48,10 +45,8 @@ struct IncreaseContrastAndPrefsRowTests {
     /// draws its 1 pt `listSelectedEdge` (#2A0F2D) inside its edge, so it stands apart from the white sheet; at
     /// standard contrast the stand-in has no edge.
     @Test func gallerySelectedPillDrawsItsEdgeUnderIncreaseContrast() throws {
-        // Arrange
         let appearances: [DesignAppearance] = [.highContrastLight, .light]
 
-        // Act
         let edges = try appearances.map { appearance in
             let drawing = try GalleryRenderer.draw(.marks, appearance: appearance, band: try #require(GalleryBand(index: 0)))
             let cell = try #require(drawing.sidecar.cells.first { $0.state == "selected-pill-4" })
@@ -60,7 +55,6 @@ struct IncreaseContrastAndPrefsRowTests {
             return grid.colour(atPoint: point)
         }
 
-        // Assert
         let edge = FabricColor.resolved(ThemeColourRole.listSelectedEdge, in: .highContrastLight)
         let pill = GalleryBackground.listSelected.colour(in: .light)
         #expect(edges[0].deltaE(to: edge) < 2, "#\(String(edges[0].hex, radix: 16))")
@@ -72,13 +66,10 @@ struct IncreaseContrastAndPrefsRowTests {
     /// what lies under them (the card; the key cap's `reactionFill` on it), not the standard 11 percent.
     @Test(arguments: PrefsEdge.allCases)
     func preferencesEdgesTakeTheIncreasedContrastHairline(of edge: PrefsEdge) throws {
-        // Arrange
         let appearances: [DesignAppearance] = [.highContrastLight, .highContrastDark]
 
-        // Act
         let drawn = try appearances.map { appearance in try edge.drawnEdge(in: appearance) }
 
-        // Assert
         for (appearance, colour) in zip(appearances, drawn) {
             let under = edge.underlay(in: appearance)
             let expected = FabricColor.resolved(.hairline, in: appearance).over(under)
@@ -91,13 +82,10 @@ struct IncreaseContrastAndPrefsRowTests {
     /// 3.31.2's transcript skeleton: 32 pt blocks at C28's radius at the message margin, 8 pt bars from the text column
     /// (x 64, Slack's) 10 pt apart, three of 210, 420 and 560 pt then two of 210 and 420, rows 20 pt apart.
     @Test func transcriptSkeletonIsThirtyTwoPointBlocksWithBarsOf210420And560() {
-        // Arrange
         let rows = 2
 
-        // Act
         let shapes = SkeletonView.transcriptRows(count: rows)
 
-        // Assert
         #expect(shapes.map(\.frame) == [
             CGRect(x: 20, y: 0, width: 32, height: 32), CGRect(x: 64, y: 0, width: 210, height: 8), CGRect(x: 64, y: 18, width: 420, height: 8),
             CGRect(x: 64, y: 36, width: 560, height: 8), CGRect(x: 20, y: 64, width: 32, height: 32), CGRect(x: 64, y: 64, width: 210, height: 8),
@@ -110,15 +98,12 @@ struct IncreaseContrastAndPrefsRowTests {
     /// 3.31.2's "fading toward the bottom": a transcript skeleton's shapes start at full opacity and fall row by row to
     /// the floor at the bottom; the list's and rail's skeletons do not fade.
     @Test func transcriptSkeletonFadesTowardTheBottom() {
-        // Arrange
         let height = SkeletonView.transcriptHeight(count: 4)
         let frame = CGRect(x: 0, y: 0, width: 648, height: height)
 
-        // Act
         let fading = SkeletonView(shapes: SkeletonView.transcriptRows(count: 4), surface: .card, fade: .towardBottom, label: "Loading", frame: frame)
         let even = SkeletonView(shapes: SkeletonView.transcriptRows(count: 4), surface: .card, label: "Loading", frame: frame)
 
-        // Assert
         let blocks = fading.shapeLayers.filter { $0.frame.width == 32 }.map(\.opacity)
         #expect(blocks.count == 4 && blocks[0] == 1, "\(blocks)")
         #expect(zip(blocks, blocks.dropFirst()).allSatisfy { $0 > $1 }, "\(blocks)")
@@ -130,10 +115,8 @@ struct IncreaseContrastAndPrefsRowTests {
     /// writes nothing; Escape shows the stored value again; a value set from outside (a failed write's restore) replaces
     /// what the field shows.
     @Test func fieldRowCommitsOnReturnAndRevertsOnEscape() {
-        // Arrange
         var draft = PrefsFieldDraft(stored: "Noor Haddad")
 
-        // Act
         let unchanged = draft.commit()
         draft.text = "Noor H."
         let written = draft.commit()
@@ -143,7 +126,6 @@ struct IncreaseContrastAndPrefsRowTests {
         draft.text = "N"
         draft.storedChanged(to: "Noor Haddad")
 
-        // Assert
         #expect(unchanged == nil)
         #expect(written == "Noor H.")
         #expect(afterEscape == "Noor H.")
@@ -153,17 +135,14 @@ struct IncreaseContrastAndPrefsRowTests {
     /// C69's radio group: one `NSButton` radio per choice drawing Slack's 13 pt radio and no title of its own, titled for
     /// VoiceOver, the chosen one on and the rest off, the radios 26 pt apart as Slack's (`preferences/040`).
     @Test func radioGroupDrawsOneSlackRadioPerChoiceTwentySixPointsApart() throws {
-        // Arrange
         let group = PrefsRadioGroup(options: [PrefsRadioOption("Compact"), PrefsRadioOption("Standard"), PrefsRadioOption("Roomy")], selection: .constant(1))
 
-        // Act
         let hosted = Self.host(group, in: .light)
         let host = hosted.view
         let radios = TestViews.descendants(of: host).compactMap { $0 as? NSButton }.sorted { host.convert($0.bounds, from: $0).minY < host.convert($1.bounds, from: $1).minY }
         let frames = radios.map { host.convert($0.bounds, from: $0) }
         hosted.window.close()
 
-        // Assert
         try #require(radios.count == 3)
         #expect(radios.map { $0.accessibilityLabel() } == ["Compact", "Standard", "Roomy"] && radios.allSatisfy(\.title.isEmpty))
         #expect(radios.map(\.state) == [.off, .on, .off])
@@ -180,14 +159,12 @@ struct IncreaseContrastAndPrefsRowTests {
     /// `prefsDescriptionText`, as Slack's "Includes external people…" (`preferences/057`); the checked mark fills with
     /// `checkboxChecked`, the same blue as Preferences' native checkbox.
     @Test func checkboxRowsAreSlacksMarksTwentySixPointsApart() throws {
-        // Arrange
         let rows = VStack(alignment: .leading, spacing: 0) {
             PrefsCheckboxRow("Desktop notifications", isOn: .constant(true))
             PrefsCheckboxRow("Mobile notifications", isOn: .constant(false))
         }
         let mark = PrefsChoiceMark.image(.checkbox, on: true, contrast: .standard)
 
-        // Act
         let hosted = Self.host(rows, in: .light)
         let host = hosted.view
         let boxes = TestViews.descendants(of: host).compactMap { $0 as? NSButton }.sorted { host.convert($0.bounds, from: $0).minY < host.convert($1.bounds, from: $1).minY }
@@ -195,7 +172,6 @@ struct IncreaseContrastAndPrefsRowTests {
         hosted.window.close()
         let corner = Self.pixel(of: mark, at: CGPoint(x: 6.5, y: 1.5), in: .light)
 
-        // Assert
         try #require(boxes.count == 2)
         #expect(boxes.map(\.state) == [.on, .off])
         #expect(boxes.map { $0.accessibilityLabel() } == ["Desktop notifications", "Mobile notifications"] && boxes.allSatisfy(\.title.isEmpty))
@@ -231,11 +207,9 @@ struct IncreaseContrastAndPrefsRowTests {
     /// seven steps of `TranscriptScale`, each named by its body size with the default marked, on the bound step; it
     /// holds no system slider. Choosing an item sets the step.
     @Test func textSizeIsSlacksSelect() throws {
-        // Arrange
         var chosen = TranscriptScale.size17
         let row = PrefsTextSizeRow("Text size", scale: Binding(get: { chosen }, set: { chosen = $0 }), itemTitle: LocalPaneCopy.step)
 
-        // Act
         let hosted = Self.host(row, in: .light)
         let views = TestViews.descendants(of: hosted.view)
         let select = try #require(views.compactMap { $0 as? PrefsSelectButton }.first)
@@ -245,7 +219,6 @@ struct IncreaseContrastAndPrefsRowTests {
         select.sendAction(select.action, to: select.target)
         hosted.window.close()
 
-        // Assert
         #expect(!views.contains { $0 is NSSlider })
         #expect(titles == ["11 pt", "12 pt", "13 pt", "15 pt (default)", "17 pt", "21 pt", "30 pt"])
         #expect(shown == TranscriptScale.size17.rawValue)
@@ -256,12 +229,10 @@ struct IncreaseContrastAndPrefsRowTests {
     /// open `spinnerArc` arc of three fifths of a turn 16 pt across, and never the system's spinner; it turns with a Core
     /// Animation turn a render never draws, and stands still under Reduce Motion.
     @Test func settingsSpinnerIsSlacks() throws {
-        // Arrange
         let overview = SecurityOverview(
             identity: .noIdentity, recovery: .loaded(.notConfigured), keyStorage: .noSecretStorage, flows: [], identityPublishing: .publishing)
         let card = EncryptionGroupRow(PrivacyCopy.thisMac, content: EncryptionRows.thisMac(overview), toggle: { _ in }, availability: { _ in .offered }) { _ in }
 
-        // Act
         let hosted = Self.host(card.frame(width: 496), in: .light)
         let views = TestViews.descendants(of: hosted.view)
         let spinner = try #require(views.compactMap { $0 as? SlackSpinnerView }.first)
@@ -273,7 +244,6 @@ struct IncreaseContrastAndPrefsRowTests {
         let stroke = spinner.arc.strokeColor.flatMap { NSColor(cgColor: $0) }.map { FabricColor.components(of: $0, in: .light).hex }
         hosted.window.close()
 
-        // Assert
         #expect(!views.contains { $0 is NSProgressIndicator })
         #expect(spinner.intrinsicContentSize == NSSize(width: 16, height: 16))
         #expect(turning == !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
@@ -286,17 +256,14 @@ struct IncreaseContrastAndPrefsRowTests {
     /// as wide as its two buttons alone plus 8, never full width, and as tall as one 36 pt button plus the row's 10 pt
     /// under it.
     @Test func buttonRowSetsSlacksButtonsEightPointsApart() {
-        // Arrange
         let titles = ["Export Keys…", "Import Keys…"]
 
-        // Act
         let row = Self.host(PrefsButtonRow(titles.map { PrefsButton($0) {} }), in: .light)
         let alone = titles.map { title in Self.host(Button(title) {}.buttonStyle(PrefsButtonStyle()).fixedSize(), in: .light) }
         let rowSize = row.view.fittingSize
         let sizes = alone.map(\.view.fittingSize)
         ([row] + alone).forEach { $0.window.close() }
 
-        // Assert
         #expect(abs(rowSize.width - (sizes[0].width + sizes[1].width + 8)) < 0.5, "\(rowSize) from \(sizes)")
         #expect(abs(rowSize.height - (PrefsButtonStyle.height + 10)) < 0.5, "\(rowSize) from \(sizes)")
         #expect(sizes.allSatisfy { abs($0.height - PrefsButtonStyle.height) < 0.5 }, "\(sizes)")
@@ -306,14 +273,12 @@ struct IncreaseContrastAndPrefsRowTests {
     /// row's contrast, 12 pt above the section's next row. Made in a dark window and moved to a light one, as a live
     /// appearance change moves it, its title takes `listButtonText` of the appearance it now draws in.
     @Test func bannerRowIsABannerCardAsWideAsTheMeasure() throws {
-        // Arrange
         let text = BannerText(title: "Your session ended", body: "Sign in again to change these settings.")
         let probe = BannerCardView(
             kind: .warning, text: text, actions: [StateAction(title: "Sign In Again") {}], close: nil,
             contrast: .increased, appearance: .highContrastLight, settings: true)
         let made = Self.host(PrefsBannerRow(kind: .warning, text: text, action: StateAction(title: "Sign In Again") {}), in: .highContrastDark)
 
-        // Act
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.appearance = DesignAppearance.highContrastLight.appearance
@@ -330,7 +295,6 @@ struct IncreaseContrastAndPrefsRowTests {
         made.window.close()
         window.close()
 
-        // Assert
         #expect(size.width == PreferencesRows.measure)
         #expect(abs(size.height - probe.height(forWidth: PreferencesRows.measure)) < 0.5, "\(size)")
         #expect(abs(rowHeight - size.height - 12) < 0.5, "row \(rowHeight), banner \(size.height)")

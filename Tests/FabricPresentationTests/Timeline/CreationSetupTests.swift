@@ -16,7 +16,6 @@ struct CreationSetupTests {
     /// The account's opening direct invitation is visible to sync before its account data can make the round trip.
     @Test(arguments: [true, false])
     func openingDirectInviteDoesNotFlashAboveTheFirstMessage(direct: Bool) async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let me = PresentationStore.me.rawValue
         try await store.join(Self.room, name: "", creator: PresentationStore.me)
@@ -28,11 +27,9 @@ struct CreationSetupTests {
             TestMessage("$hello", in: Self.room, body: "hello", at: 1_700_000_000_004),
         ])
 
-        // Act
         let rows = await TimelineProbe.open(store, room: Self.room).rows
         await store.release()
 
-        // Assert
         #expect(Self.events(of: rows) == (direct ? ["$hello"] : ["$invite", "$hello"]))
     }
 
@@ -42,7 +39,6 @@ struct CreationSetupTests {
     /// The creation, the creator's join, join rules, history visibility, encryption and name show no row; the invitation
     /// that follows, the first message and a later name change by the creator each show.
     @Test func creatorsSetupShowsNoRow() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Setup", members: [PresentationStore.alice])
         try await store.sync([
@@ -57,12 +53,10 @@ struct CreationSetupTests {
             Self.state("$rename", type: "m.room.name", content: #"{"name":"Setup, renamed"}"#, at: 9),
         ])
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let shown = timeline.events
         await store.release()
 
-        // Assert
         #expect(!shown.contains("$create"))
         for folded in ["$join", "$rules", "$history", "$encryption", "$name"] {
             #expect(!shown.contains(folded), "\(folded) shows")
@@ -75,7 +69,6 @@ struct CreationSetupTests {
     /// A change someone else makes right after the creation is no setup: it shows, and the creator's changes after it
     /// show too.
     @Test func anotherPersonsChangeEndsTheSetup() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Setup", members: [PresentationStore.alice])
         try await store.sync([
@@ -84,12 +77,10 @@ struct CreationSetupTests {
             Self.state("$rules", type: "m.room.join_rules", content: #"{"join_rule":"invite"}"#, at: 3),
         ])
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let shown = timeline.events
         await store.release()
 
-        // Assert
         #expect(!shown.contains("$create"))
         #expect(shown.contains("$bobName"))
         #expect(shown.contains("$rules"))
@@ -99,7 +90,6 @@ struct CreationSetupTests {
     /// invitation, the other person's join and the names both take show nothing; the first message shows, and so does a
     /// membership change after it. The same rows in a room that is not direct fold the invitation and joins into one run, with no creation row.
     @Test func directConversationOpensOnTheIntroAlone() async throws {
-        // Arrange
         let opening = [
             Self.state("$create", type: "m.room.create", content: #"{"room_version":"11"}"#, at: 1),
             Self.state("$join", type: "m.room.member", key: "@alice:example.org", content: #"{"membership":"join","displayname":"Alice"}"#, at: 2),
@@ -118,13 +108,11 @@ struct CreationSetupTests {
         try await plain.join(Self.room, name: "Alice", members: [PresentationStore.alice])
         try await plain.sync(opening)
 
-        // Act
         let directShown = await TimelineProbe.open(direct, room: Self.room).rows
         let plainShown = await TimelineProbe.open(plain, room: Self.room).rows
         await direct.release()
         await plain.release()
 
-        // Assert
         #expect(Self.events(of: directShown) == ["$hello", "$aliceName"])
         #expect(!directShown.contains { if case .collapsedRun = $0.content { true } else { false } })
         #expect(Self.events(of: plainShown) == ["$hello", "$aliceName"])
@@ -135,7 +123,6 @@ struct CreationSetupTests {
     /// show nothing, but the departure ends the opening and shows, so the conversation says why nobody else is in it.
     /// Declined and withdrawn invitations show the same way.
     @Test func departureInADirectOpeningShows() async throws {
-        // Arrange
         let opening = [
             Self.state("$create", type: "m.room.create", content: #"{"room_version":"11"}"#, at: 1),
             Self.state("$join", type: "m.room.member", key: "@alice:example.org", content: #"{"membership":"join","displayname":"Alice"}"#, at: 2),
@@ -154,13 +141,11 @@ struct CreationSetupTests {
         let left = try await Self.direct(opening)
         let declined = try await Self.direct(declining)
 
-        // Act
         let leftShown = await TimelineProbe.open(left, room: Self.room).rows
         let declinedShown = await TimelineProbe.open(declined, room: Self.room).rows
         await left.release()
         await declined.release()
 
-        // Assert
         #expect(Self.events(of: leftShown) == ["$leave"])
         #expect(Self.events(of: declinedShown) == ["$decline"])
     }
@@ -170,7 +155,6 @@ struct CreationSetupTests {
     /// into the opening, and the joins that answer the invitations fold with them into one run that names the
     /// people who joined, never the creator.
     @Test func creatorsInvitationsKeepTheSetupGoing() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Setup", members: [PresentationStore.alice])
         try await store.sync([
@@ -186,11 +170,9 @@ struct CreationSetupTests {
             TestMessage("$hello", in: Self.room, body: "hello", at: 1_700_000_000_010),
         ])
 
-        // Act
         let rows = await TimelineProbe.open(store, room: Self.room).rows
         await store.release()
 
-        // Assert
         let runs = rows.compactMap { row -> CollapsedRun? in if case .collapsedRun(let run) = row.content { run } else { nil } }
         #expect(Self.events(of: rows) == ["$hello"])
         #expect(runs.count == 1)
@@ -202,7 +184,6 @@ struct CreationSetupTests {
     /// Whether a room is direct is read with every page and the timeline reads again when it changes, so `m.direct`
     /// listing the room after its window showed hides its opening memberships, with no new row in the room.
     @Test func directnessArrivingLaterHidesTheOpening() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Alice", members: [PresentationStore.alice])
         try await store.sync([
@@ -215,13 +196,11 @@ struct CreationSetupTests {
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let before = timeline.events
 
-        // Act
         try await store.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:example.org":["!setup:example.org"]}"#)
         await timeline.nextWindow()
         let after = timeline.events
         await store.release()
 
-        // Assert
         #expect(!before.contains("$create"), "\(before)")
         #expect(after == ["$hello"])
     }

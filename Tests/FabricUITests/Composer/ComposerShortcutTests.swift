@@ -27,27 +27,21 @@ struct ComposerShortcutTests {
     /// Typing each text into the composer gives Slack's document for it.
     @Test(arguments: corpus)
     func typingGivesSlacksDocument(_ text: String, _ expected: RichDocument) {
-        // Arrange
         let harness = ComposerHarness()
 
-        // Act
         harness.type(text)
 
-        // Assert
         #expect(harness.view.document == expected)
     }
 
     /// The new-line key continues a quote, as Slack's box does, and Backspace on the empty quoted line leaves it.
     @Test func newLineKeyContinuesAQuoteUntilAnEmptyLine() {
-        // Arrange
         let harness = ComposerHarness()
 
-        // Act
         harness.type(">quoted line\nsecond\n")
         harness.pressBackspace()
         harness.type("after")
 
-        // Assert
         #expect(harness.view.document == RichDocument(blocks: [.quote([.paragraph([.text("quoted line"), .lineBreak, .text("second")])]), .paragraph([.text("after")])]))
     }
 
@@ -65,43 +59,34 @@ struct ComposerShortcutTests {
 
     /// One Undo after a shortcut applied restores the literal characters, and the shortcut's result is formatted.
     @Test func oneUndoRestoresTheLiteralCharacters() {
-        // Arrange
         let harness = ComposerHarness()
         harness.type("say *hi*")
         let formatted = harness.view.document
 
-        // Act
         harness.undo.undo()
 
-        // Assert
         #expect(formatted == RichDocument(blocks: [.paragraph([.text("say "), .styled(.bold, [.text("hi")])])]))
         #expect(harness.text == "say *hi*")
     }
 
     /// With "Format as you type" off, every delimiter stays as typed.
     @Test func shortcutsOffKeepEveryCharacter() {
-        // Arrange
         let harness = ComposerHarness(settings: .off)
 
-        // Act
         harness.type("- **bold** _it_")
 
-        // Assert
         #expect(harness.text == "- **bold** _it_")
         #expect(harness.view.document == RichDocument(blocks: [.paragraph([.text("- **bold** _it_")])]))
     }
 
     /// A shortcut applied right after a pill leaves the pill a mention and formats only the typed text.
     @Test func shortcutAfterAPillKeepsThePill() throws {
-        // Arrange
         let harness = ComposerHarness()
         let alice = try UserId("@alice:example.org")
         harness.view.insertPill(.user(alice), displayText: "Alice", replacing: NSRange(location: 0, length: 0))
 
-        // Act
         harness.type("*hi*")
 
-        // Assert
         #expect(harness.view.document == RichDocument(blocks: [.paragraph([.mention(.user(alice), [.text("Alice")]), .text(" "), .styled(.bold, [.text("hi")])])]))
     }
 }

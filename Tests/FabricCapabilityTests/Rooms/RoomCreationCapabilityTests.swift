@@ -25,7 +25,6 @@ struct RoomCreationCapabilityTests {
     /// shows the room under its name.
     @Test(arguments: HomeserverKind.allCases) func createRoomFromNewGroupOrRoomReachesNioAndTuwunel(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let address = scenario.server.ownName("plans")
@@ -33,10 +32,8 @@ struct RoomCreationCapabilityTests {
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
 
-            // Act
             let room = try await app.createRoom(NewRoomTyping(name: "Plans", topic: "Weekly planning", address: address, people: [bob.user]))
 
-            // Assert
             let invited = try await bob.invitedRooms()
             let joined = try await bob.join(alias)
             let history = try await bob.stateHistory(in: room)
@@ -67,19 +64,16 @@ struct RoomCreationCapabilityTests {
     /// direct.
     @Test func directMessageFromNewMessageReachesNioAndTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
 
-            // Act
             let room = try await app.startDirectMessage(with: bob.user)
             try await app.settle("the direct chat listed as direct") {
                 (try? app.session.listModel.content.items.first { $0.id == room }?.directness) == .direct
             }
 
-            // Assert
             let state = try await scenario.server.state(of: room, as: alice)
             let direct = try await scenario.server.directChats(of: alice)
             let invited = try await bob.invitedRooms()

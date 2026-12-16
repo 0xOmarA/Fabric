@@ -15,13 +15,11 @@ struct FixtureLongToolTests {
     /// three steps after progress 0, 1, 2 and 3.
     @Test func progressIncreasesWithEachStepOnTheInjectedClock() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.read)
             let call = try await client.startCall("fixture_long", arguments: ["steps": 3, "step_ms": 900])
             _ = try await call.progress(atLeast: 1)
             try await kit.settle()
 
-            // Act
             var seen: [[Int64]] = []
             for count in 2...4 {
                 try await kit.rig.advance(by: .milliseconds(900))
@@ -32,7 +30,6 @@ struct FixtureLongToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(seen == [[0, 1], [0, 1, 2], [0, 1, 2, 3]])
             #expect(try result.decode(Bool.self, at: "is_error") == false)
             #expect(try result.member("structured").decode(Int64.self, at: "steps") == 3)
@@ -47,7 +44,6 @@ struct FixtureLongToolTests {
     /// anything the server wrote before it.
     @Test func cancelledCallStopsWithinOneStep() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.read)
             let call = try await client.startCall("fixture_long", arguments: ["steps": 6, "step_ms": 900])
             _ = try await call.progress(atLeast: 1)
@@ -58,7 +54,6 @@ struct FixtureLongToolTests {
             }
             let before = try await call.progress(atLeast: 3)
 
-            // Act
             try await call.cancel()
             let handled = ToolCallAnswer(try await client.callTool("fixture_long", arguments: ["steps": 1, "step_ms": 0]))
             try await kit.settle()
@@ -71,7 +66,6 @@ struct FixtureLongToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(before == [0, 1, 2])
             #expect(handled == ToolCallAnswer(isError: false, leadingCode: ""))
             #expect(later == ToolCallAnswer(isError: false, leadingCode: ""))

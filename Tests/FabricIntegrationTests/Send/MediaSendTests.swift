@@ -31,7 +31,6 @@ struct MediaSendTests {
     @Test
     func throttledUploadKilledHalfwayLandsOnceBeforeFollowingText() async throws {
         try await EngineFixture.with(proxyClock: .virtual) { fixture in
-            // Arrange
             let room = try await fixture.createRoom(name: "Photo")
             let scratch = try TestScratch.newFolder(named: "media")
             let setup = SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain"))
@@ -44,7 +43,6 @@ struct MediaSendTests {
             _ = try await fixture.net.proxy.addRule(
                 ProxyMatch(method: .put, path: "^/_matrix/media/v3/upload/"), .blackHole, times: 1)
 
-            // Act
             let proxy = fixture.net.proxy
             let swallowed = try await first.running(sync: .off) { _ in
                 try await first.submit(photoSend)
@@ -65,7 +63,6 @@ struct MediaSendTests {
             let history = try await fixture.sent("m.room.message", in: room)
             let served = try await fixture.download(try MxcUri(Self.string("url", of: history.first?.content) ?? ""))
 
-            // Assert
             #expect(swallowed.blackHoles == 1)
             #expect(history.map(\.body) == ["photo.png", "after the photo"])
             #expect(history.map(\.transaction) == [photoSend.transaction.rawValue, text.transaction.rawValue])
@@ -84,7 +81,6 @@ struct MediaSendTests {
     @Test
     func killDuringEncryptedVideoUploadSendsExactlyOnce() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let bob = try await fixture.mediaPeer("bob")
             let room = try await fixture.sharedRoom(with: bob, encrypted: true)
             let scratch = try TestScratch.newFolder(named: "media")
@@ -97,7 +93,6 @@ struct MediaSendTests {
             let send = try MediaCases.send(staged, msgtype: "m.video", name: "clip.mp4", in: room)
             _ = try await fixture.net.proxy.addRule(ProxyMatch(method: .put, path: "^/_matrix/media/v3/upload/"), .hold(name: "upload", until: .release), times: 1)
 
-            // Act
             let proxy = fixture.net.proxy
             try await first.running { _ in
                 try await first.submit(send)
@@ -122,7 +117,6 @@ struct MediaSendTests {
             let uploads = try await fixture.net.proxy.log().filter { $0.path.hasPrefix("/_matrix/media/v3/upload/") }.map(\.path)
             await bob.stop()
 
-            // Assert
             #expect(events.count == 1)
             #expect(Set(uploads).count == 1)
             #expect(uploads.count == 2)
@@ -137,7 +131,6 @@ struct MediaSendTests {
     @Test
     func fileAboveUploadLimitFailsBeforeAnyTransfer() async throws {
         try await EngineFixture.with(configuration: ServerConfiguration(media: .uploadLimit(bytes: 10_485_760))) { fixture in
-            // Arrange
             let room = try await fixture.createRoom(name: "Limit")
             let limit = try await fixture.mediaConfigLimit()
             let scratch = try TestScratch.newFolder(named: "media")
@@ -148,7 +141,6 @@ struct MediaSendTests {
             let send = try MediaCases.send(staged, msgtype: "m.file", name: "big.zip", in: room)
             try await fixture.net.proxy.resetCounters()
 
-            // Act
             let phase = try await owner.running(sync: .off) { _ in
                 try await owner.submit(send)
                 return try await owner.terminalPhase(send.transaction, "the file reaches a terminal phase")
@@ -156,7 +148,6 @@ struct MediaSendTests {
             await owner.release()
             let media = try await fixture.net.proxy.log().filter { $0.path.hasPrefix("/_matrix/media/") || $0.path.contains("/send/") }
 
-            // Assert
             #expect(phase == .blocked(.fileTooLarge(limit: limit)))
             #expect(media.isEmpty)
         }
@@ -170,7 +161,6 @@ struct MediaSendTests {
     @Test
     func imageSentWhileEncryptionTurnsOnMidPreparationIsEncrypted() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let bob = try await fixture.mediaPeer("bob")
             let room = try await fixture.createRoom(name: "Turns on", invite: [bob.account.userID])
             try await bob.join(room)
@@ -184,7 +174,6 @@ struct MediaSendTests {
             let send = try MediaCases.send(staged, msgtype: "m.image", name: "turns-on.jpg", in: room)
             setup.conditions.set(.unsatisfied)
 
-            // Act
             try await owner.running(sync: .off) { run in
                 try await owner.submit(send)
                 try await fixture.sendState("m.room.encryption", content: ["algorithm": "m.megolm.v1.aes-sha2"], to: room)
@@ -209,7 +198,6 @@ struct MediaSendTests {
             let stagedBytes = try Data(contentsOf: staged.url(in: owner.staging))
             await bob.stop()
 
-            // Assert
             #expect(!puts.isEmpty)
             #expect(puts.allSatisfy { $0.contains("/send/m.room.encrypted/") })
             #expect(served == stagedBytes)
@@ -224,7 +212,6 @@ struct MediaSendTests {
     @Test
     func stagedMediaIsNeverPlaintextOnDisk() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let bob = try await fixture.mediaPeer("bob")
             let plainRoom = try await fixture.createRoom(name: "Plain", invite: [bob.account.userID])
             try await bob.join(plainRoom)
@@ -244,7 +231,6 @@ struct MediaSendTests {
                 try MediaCases.stage(original, mimeType: "application/pdf", into: owner.staging, scratch: scratch), msgtype: "m.file", name: "b.pdf",
                 in: secretRoom)
 
-            // Act
             let sightings = MarkerSightings(marker: marker, under: account)
             let seenOnDisk = try await owner.running { _ in
                 try await owner.submit(plainSend)
@@ -268,7 +254,6 @@ struct MediaSendTests {
             let secretFetched = try await bob.fetch(Self.string("url", of: secretFile) ?? "", file: secretFile)
             await bob.stop()
 
-            // Assert
             #expect(seenOnDisk == false)
             #expect(MediaCases.contains(marker, under: account) == false)
             #expect(plainFetched == MediaCases.digest(original))

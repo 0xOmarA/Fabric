@@ -23,7 +23,6 @@ struct ReceiptWithdrawalScopeTests {
     /// Fifteen shown messages in three rooms; one segment marks all three rooms' receipts and moves the first room's
     /// receipt to its third message: exactly those three candidates are withdrawn by the receipt, twelve stay shown.
     @Test func receiptOverMessagesOfOneRoomWithdrawsExactlyThoseCandidates() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         for room in Self.rooms {
             try await fixture.createRoom(room, members: [Self.alice])
@@ -35,7 +34,6 @@ struct ReceiptWithdrawalScopeTests {
         let receiptTarget = try EventId("$r0m\(Self.covered - 1)")
         let otherNewest = try Self.rooms.indices.dropFirst().map { try EventId("$r\($0)m\(Self.perRoom - 1)") }
 
-        // Act
         try await fixture.write(LedgerOrigins.live()) { txn throws(StoreFailure) in
             try Self.moveReceipt(Self.rooms[0], to: receiptTarget, in: &txn)
             for (room, newest) in zip(Self.rooms.dropFirst(), otherNewest) {
@@ -47,7 +45,6 @@ struct ReceiptWithdrawalScopeTests {
         }
         let after = try await Self.states(fixture)
 
-        // Assert
         let withdrawn = after.filter { $0.value == .withdrawn(.receipt) }.keys.sorted()
         #expect(shownBefore == Self.rooms.count * Self.perRoom)
         #expect(withdrawn == (0..<Self.covered).map { "$r0m\($0)" })

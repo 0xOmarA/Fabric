@@ -8,7 +8,6 @@ struct SidebarRowPlateGalleryTests {
     /// Hover and selection must use the same measured plate. Headers and rows share the rows' inner focus ring; DM focus stays inside.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func hoverSelectionAndFocusFollowTheirMeasuredOutlines(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let home = PlateView(.compactConversation, size: CGSize(width: 260, height: 28))
         let dm = PlateView(.directMessage, size: CGSize(width: 260, height: 73))
         let firstSection = PlateView(.section(gap: 0), size: CGSize(width: 260, height: 24))
@@ -17,7 +16,6 @@ struct SidebarRowPlateGalleryTests {
         dm.fill = .systemBlue
         firstSection.focused = false
 
-        // Act
         let initialHome = try home.render(in: appearance)
         home.fill = .systemRed
         let homeHover = try home.render(in: appearance)
@@ -32,7 +30,6 @@ struct SidebarRowPlateGalleryTests {
         try GalleryOutput.rows.save(directMessage, as: "dm-row-focus-\(appearance)")
         try GalleryOutput.rows.save(laterHeader, as: "section-row-focus-\(appearance)")
 
-        // Assert
         #expect(home.plate.fillRect == CGRect(x: 8, y: 0, width: 244, height: 28))
         #expect(home.plate.focusRect == CGRect(x: 11, y: 3, width: 238, height: 22))
         #expect(dm.plate.fillRect == CGRect(x: 0, y: 0, width: 260, height: 73))

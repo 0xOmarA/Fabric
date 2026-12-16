@@ -43,12 +43,10 @@ struct SyncEngineConnectionPaceTests {
     /// Eight refusals in a row: three requests before the first pause, which is 2 s, then one request per pause of
     /// 4, 8, 16, 32 and 60 s; the request after the last pause is the ninth, which the script leaves parked.
     @Test func refusalsAreRequestedAgainAtAGrowingPace() async throws {
-        // Arrange
         let local = try await Self.refusingEngine(8)
         let before = local.server.requests.count
         let run = local.start(local.parts(), stop: SyncStopSwitch())
 
-        // Act
         var seen: [Standing] = []
         await local.time.settle()
         seen.append(Self.standing(local))
@@ -61,7 +59,6 @@ struct SyncEngineConnectionPaceTests {
         }
         _ = await run.stopWhenScriptEnds(sleeps: .fail)
 
-        // Assert
         let counts = seen.map { Standing(requests: $0.requests - before, pause: $0.pause) }
         #expect(
             counts == [
@@ -76,7 +73,6 @@ struct SyncEngineConnectionPaceTests {
     /// is refused: no request goes and the pause runs to its end, after which the next refusal waits 4 s, the streak
     /// going on.
     @Test func aRetryRequestEndsThePauseAndStartsTheStreakAgainOncePerMinute() async throws {
-        // Arrange
         let local = try await Self.refusingEngine(10)
         let before = local.server.requests.count
         let stop = SyncStopSwitch()
@@ -85,7 +81,6 @@ struct SyncEngineConnectionPaceTests {
         await local.time.continuous.advance(by: .seconds(2))
         let inFourSecondPause = Self.standing(local)
 
-        // Act
         stop.retrySoon()
         await local.time.settle()
         let afterFirst = Self.standing(local)
@@ -97,7 +92,6 @@ struct SyncEngineConnectionPaceTests {
         let afterThatPause = Self.standing(local)
         _ = await run.stopWhenScriptEnds(sleeps: .wake)
 
-        // Assert
         func counted(_ standing: Standing) -> Standing { Standing(requests: standing.requests - before, pause: standing.pause) }
         #expect(counted(inFourSecondPause) == Standing(requests: 4, pause: .seconds(4)))
         #expect(counted(afterFirst) == Standing(requests: 7, pause: .seconds(2)))

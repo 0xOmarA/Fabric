@@ -19,17 +19,14 @@ struct DepartureWarningCardTests {
 
     /// The card carries the consent's sentence; without one the sheet shows no part of it.
     @Test func theConsentsKeysSentenceIsDrawnAsItsCard() async throws {
-        // Arrange
         let withCard = DepartureConsentFacts(action: .signOutOfAllDevices, user: "@noor:example.org", offersErasure: false, keysAtRisk: Self.unread)
         let withoutCard = DepartureConsentFacts(action: .signOutOfAllDevices, user: "@noor:example.org", offersErasure: false, keysAtRisk: nil)
         AssistiveClient.announce()
         defer { AssistiveClient.withdraw() }
 
-        // Act
         let warned = try await Self.texts(of: withCard)
         let plain = try await Self.texts(of: withoutCard)
 
-        // Assert
         #expect(warned.contains { $0.contains(Self.unread) }, "the sheet reads \(warned)")
         #expect(!plain.contains { $0.contains("couldn't check") }, "the sheet reads \(plain)")
         #expect(plain.contains { $0.contains("@noor:example.org") }, "the sheet reads \(plain)")
@@ -39,7 +36,6 @@ struct DepartureWarningCardTests {
     /// least 80 pt; its frame keeps room for the focus ring): the two sign-out sheets put their buttons alike (B-78:
     /// Cancel was 69 pt here and 80 there).
     @Test func theConsentsCancelIsAsWideAsTheSignOutQuestions() async throws {
-        // Arrange
         let facts = DepartureConsentFacts(action: .signOutOfAllDevices, user: "@noor:example.org", offersErasure: false, keysAtRisk: nil)
         let device = try DeviceId("LAPTOP7")
         let session = DeviceSession(id: device, name: UserText("Travel Laptop"), lastSeen: nil, isCurrent: false)
@@ -51,7 +47,6 @@ struct DepartureWarningCardTests {
             window.close()
         }
 
-        // Act
         let cancel = try #require(prompt.cancelButton)
         let questionCancel = cancel.alignmentRect(forFrame: cancel.frame).width
         let consent = try Self.fitted(facts)
@@ -59,7 +54,6 @@ struct DepartureWarningCardTests {
         let widths = consent.contentView.map { Self.buttonFaces(in: $0).mapValues(\.width) } ?? [:]
         let consentCancel = widths["Cancel"]
 
-        // Assert
         #expect(questionCancel >= FormKit.dialogButtonMinimumWidth)
         #expect(consentCancel.map { abs($0 - questionCancel) <= 0.5 } == true, "the consent's buttons \(widths), the question's Cancel \(questionCancel) pt")
     }
@@ -68,7 +62,6 @@ struct DepartureWarningCardTests {
     /// sheet's trailing edge, and their red buttons at one width (B-78: Cancel sat at x 433 in one and 337.5 in the
     /// other, so a click at the first sheet's Cancel landed on the second's Sign Out of All Devices).
     @Test func theConsentsCancelStandsWhereTheSignOutQuestionsDoes() async throws {
-        // Arrange
         let facts = DepartureConsentFacts(action: .signOutOfAllDevices, user: "@noor:example.org", offersErasure: false, keysAtRisk: nil)
         let question = PromptQuestion(
             title: "Sign out of @noor:example.org?", detail: "This Mac's conversations and keys for this account are removed.",
@@ -81,11 +74,9 @@ struct DepartureWarningCardTests {
             consentWindow.close()
         }
 
-        // Act
         let inQuestion = Self.answerRow(in: questionWindow, destructive: DepartureAnswerRow.signOutTitle)
         let inConsent = Self.answerRow(in: consentWindow, destructive: L10n.departureSignOutAllButton())
 
-        // Assert
         let questionRow = try #require(inQuestion, "the question's Cancel and Sign Out")
         let consentRow = try #require(inConsent, "the consent's Cancel and Sign Out of All Devices")
         #expect(abs(questionRow.cancelFromTrailing - consentRow.cancelFromTrailing) <= 1, "\(questionRow) against \(consentRow)")

@@ -62,13 +62,11 @@ struct UnreadDeletedMessageTests {
     /// Alice's mention of the account, deleted as `arrival` says, counts neither as unread nor as a mention.
     @Test(arguments: Arrival.allCases, Place.allCases)
     func aDeletedMessageNeverCounts(_ arrival: Arrival, _ place: Place) async throws {
-        // Arrange
         let fixture = try await UnreadFixture.make()
         try await fixture.join(Self.room)
         let start: [UnreadEvent] = [.message(Self.root.rawValue, from: UnreadFixture.me), Self.counted(in: place)]
         let deleted = Self.mention("$deleted", in: place)
 
-        // Act
         switch arrival {
         case .sameBatchAfter:
             try await fixture.settledSync(Self.room, start + [deleted, Self.deletion], edges: try UnreadEdges.first())
@@ -82,7 +80,6 @@ struct UnreadDeletedMessageTests {
             throw UnreadFixtureError.notCounted
         }
 
-        // Assert
         switch place {
         case .conversation:
             #expect(counts.total.unread == .exact(1))

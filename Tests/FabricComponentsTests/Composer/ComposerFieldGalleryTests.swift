@@ -8,7 +8,6 @@ struct ComposerFieldGalleryTests {
     /// The blue keyboard halo has four points of coverage outside the field and zero points inside.
     @Test(arguments: ComponentGalleryAppearance.allCases, ComposerFieldFocus.allCases)
     func onlyKeyboardFocusDrawsAnOutsideHalo(appearance: ComponentGalleryAppearance, focus: ComposerFieldFocus) throws {
-        // Arrange
         let chrome = ComposerFieldChrome(
             body: { .black },
             outline: { state in state == .keyboard ? .blue : state == .editing ? .green : .red },
@@ -17,13 +16,11 @@ struct ComposerFieldGalleryTests {
         let backdrop = NSView(frame: CGRect(x: 0, y: 0, width: 208, height: 88))
         backdrop.addSubview(chrome.halo)
 
-        // Act
         chrome.place(in: field, focus: focus)
         let ring = try #require(ComponentGallery.bitmap(size: backdrop.frame.size, appearance: appearance) { _ in backdrop })
         chrome.body.updateLayer()
         chrome.edge.updateLayer()
 
-        // Assert
         #expect(chrome.container.frame == field)
         #expect(chrome.glass.frame.size == field.size)
         #expect(chrome.body.frame.size == field.size)
@@ -42,14 +39,12 @@ struct ComposerFieldGalleryTests {
     /// Native editor state controls the overlay. A quote on an otherwise empty line must hide it too.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func placeholderFollowsTheNativeEditorAndPassesThroughHits(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let overlay = ComposerPlaceholderLabel.overlay()
         let field = CGRect(x: 13, y: 9, width: 190, height: 22)
         overlay.stringValue = "Message"
         let host = NSView(frame: CGRect(x: 0, y: 0, width: 220, height: 80))
         host.addSubview(overlay)
 
-        // Act
         overlay.place(over: field)
         let frame = overlay.frame
         overlay.show(isEmpty: true, startsWithBlock: false, isReplaced: false)
@@ -63,7 +58,6 @@ struct ComposerFieldGalleryTests {
         overlay.show(isEmpty: true, startsWithBlock: false, isReplaced: false)
         let bitmap = try #require(ComponentGallery.bitmap(size: host.frame.size, appearance: appearance) { _ in host })
 
-        // Assert
         #expect(frame == CGRect(x: 11, y: 9, width: 194, height: 22))
         #expect(!empty && typed && block && replaced)
         #expect(overlay.hitTest(NSPoint(x: frame.midX, y: frame.midY)) == nil)
@@ -74,13 +68,11 @@ struct ComposerFieldGalleryTests {
     /// Ready Send paints the measured green face and accepts an accessibility press, then returns to idle.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func sendUsesTheSameFaceForNativeAndAccessibleActivation(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let send = ComposerSendAction(image: nil, label: "Send") { _, ready, _ in
             ContentButtonColours(fill: ready ? .green : nil, ink: .white)
         }
         let size = send.intrinsicContentSize
 
-        // Act
         let idle = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in send })
         let idleReach = send.accessibilityPerformPress()
         send.isTinted = true
@@ -89,7 +81,6 @@ struct ComposerFieldGalleryTests {
         let firstClick = send.acceptsFirstMouse(for: nil)
         send.isTinted = false
 
-        // Assert
         #expect(size == CGSize(width: 32, height: 28))
         #expect(try #require(idle.colorAt(x: 12, y: 20)).alphaComponent == 0)
         #expect(try #require(ready.colorAt(x: 12, y: 20)).alphaComponent == 1)
@@ -99,12 +90,10 @@ struct ComposerFieldGalleryTests {
     /// The Add action keeps its target while Location owns its busy face.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func addActionKeepsItsTargetWhileLocationIsReading(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let plus = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
         let action = IconButtonView(image: plus, label: "Add", shape: .composer, colours: IconButtonColours(ink: .labelColor))
         let target = CGSize(width: 28, height: 28)
 
-        // Act
         action.showActivity("Finding your location…")
         let waiting = try #require(ComponentGallery.bitmap(size: target, appearance: appearance) { _ in action })
         let arc = try #require(action.subviews.compactMap { $0 as? ProgressArcView }.first)
@@ -113,7 +102,6 @@ struct ComposerFieldGalleryTests {
         let busyGlyph = action.imagePosition
         action.showActivity(nil)
 
-        // Assert
         #expect(waiting.pixelsWide == 56 && waiting.pixelsHigh == 56)
         #expect(placement == CGRect(x: 6, y: 6, width: 16, height: 16) && !arc.animates)
         #expect(busyGlyph == .noImage && spoken == "Finding your location…")
@@ -123,18 +111,15 @@ struct ComposerFieldGalleryTests {
     /// Twenty measured choices keep a scrollable document inside the available card.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func maximumPollKeepsEveryChoiceAndBoundsTheViewport(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let list = ComposerPollChoiceList()
         let host = NSView(frame: CGRect(x: 0, y: 0, width: 320, height: 165))
         host.addSubview(list)
 
-        // Act
         let viewport = ComposerPollChoiceList.viewportHeight(target: 16, available: 200, fields: 20)
         let standardViewport = ComposerPollChoiceList.viewportHeight(target: 164.8, available: 400, fields: 20)
         list.place(width: 320, bandHeight: 43 + viewport, fields: 20)
         let bitmap = try #require(ComponentGallery.bitmap(size: host.frame.size, appearance: appearance) { _ in host })
 
-        // Assert
         #expect(bitmap.pixelsHigh == 330)
         #expect(list.frame == CGRect(x: 0, y: 36, width: 320, height: viewport))
         #expect(viewport == ComposerPollChoiceList.contentHeight(fields: 2))
@@ -146,7 +131,6 @@ struct ComposerFieldGalleryTests {
     /// Loading a media reply reserves a 28 pt square and leaves the cancel control inside the same band.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func replyCarriesLoadedMediaInItsOriginalBand(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let close = NSButton(frame: .zero)
         let reply = ComposerReplyContent(close: close, quoteFont: .systemFont(ofSize: 13), quoteInk: .labelColor, glyphInk: .labelColor)
         let bitmap = try #require(ComponentGallery.blankBitmap(pixelsWide: 16, pixelsHigh: 16))
@@ -154,7 +138,6 @@ struct ComposerFieldGalleryTests {
         let size = CGSize(width: 270, height: 48)
         let title = NSAttributedString(string: "Replying to Lee")
 
-        // Act
         reply.show(glyph: nil, title: title, quote: "Video", thumbnail: image)
         _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in reply })
         let photo = reply.thumbnail.frame
@@ -162,7 +145,6 @@ struct ComposerFieldGalleryTests {
         let spoken = reply.accessibilityLabel()
         reply.show(glyph: nil, title: title, quote: "Waiting for message", thumbnail: nil)
 
-        // Assert
         #expect(photo == CGRect(x: 37, y: 9.5, width: 28, height: 28))
         #expect(hasImage)
         #expect(reply.thumbnail.isHidden && reply.thumbnail.layer?.contents == nil)
@@ -174,11 +156,9 @@ struct ComposerFieldGalleryTests {
     /// Only an actively edited choice paints its one-point outline. An unavailable choice drops the edge.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func onlyTheActiveChoiceDrawsAFocusOutline(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let choice = ComposerPollChoiceField(fill: .white, focusInk: .blue)
         let size = CGSize(width: 140, height: 32)
 
-        // Act
         let idle = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in choice })
         let idleEdge = choice.layer?.borderWidth
         choice.showsFocus = true
@@ -186,7 +166,6 @@ struct ComposerFieldGalleryTests {
         let edge = choice.layer?.borderWidth
         choice.isEnabled = false
 
-        // Assert
         #expect(idle.pixelsHigh == 64 && focused.pixelsHigh == 64)
         #expect(idleEdge == 0 && edge == 1 && choice.layer?.borderWidth == 0)
     }
@@ -195,7 +174,6 @@ struct ComposerFieldGalleryTests {
     /// A waiting video keeps its fallback and drops its duration until a frame arrives.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func videoChipShowsTheDurationOnlyWithItsPoster(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let font = NSFont.systemFont(ofSize: 13)
         let remove = IconButtonView(image: nil, label: "Remove", shape: .composer, colours: IconButtonColours(ink: .white))
         let style = ComposerAttachmentChipStyle(
@@ -206,7 +184,6 @@ struct ComposerFieldGalleryTests {
         let size = CGSize(width: side, height: side)
         let poster = NSImage(size: size)
 
-        // Act
         chip.showDuration("1:32")
         let waiting = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in chip })
         let before = (chip.showsGlyph, chip.showsLength)
@@ -223,7 +200,6 @@ struct ComposerFieldGalleryTests {
         try GalleryOutput.composer.save(refused, as: "attachment-limit-\(appearance)")
         chip.showFailure(nil)
 
-        // Assert
         #expect(waiting.pixelsWide == 120 && delivered.pixelsHigh == 120)
         #expect(before.0 && !before.1 && !after.0 && after.1)
         #expect(chip.lengthBadge.frame.origin.x == 4 && chip.lengthBadge.frame.height == 16)
@@ -235,7 +211,6 @@ struct ComposerFieldGalleryTests {
     /// A landscape photo fills the square chip edge to edge, cropped, with no bars above or below it.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func photoChipFillsItsSquareWithALandscapePicture(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let font = NSFont.systemFont(ofSize: 13)
         let remove = IconButtonView(image: nil, label: "Remove", shape: .composer, colours: IconButtonColours(ink: .white))
         let style = ComposerAttachmentChipStyle(
@@ -249,14 +224,12 @@ struct ComposerFieldGalleryTests {
             return true
         }
 
-        // Act
         chip.showImage(landscape)
         let rendered = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in chip })
         try GalleryOutput.composer.save(rendered, as: "attachment-photo-fill-\(appearance)")
         let scale = rendered.pixelsWide / Int(size.width)
         let samples = [4, 30, 56].map { rendered.colorAt(x: 30 * scale, y: $0 * scale)?.usingColorSpace(.sRGB) }
 
-        // Assert
         #expect(chip.thumbnail === landscape)
         for (y, sample) in zip([4, 30, 56], samples) {
             let colour = try #require(sample)
@@ -267,7 +240,6 @@ struct ComposerFieldGalleryTests {
     /// Eleven 32 pt tabs keep the last target and its underline reachable in a 344 pt picker.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func packStripRevealsTheEntireSelectedTab(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let scroll = ComposerPackTabs()
         let buttons = (0..<11).map { index in NSButton(title: "Pack \(index)", target: nil, action: nil) }
         let underline = NSView()
@@ -279,12 +251,10 @@ struct ComposerFieldGalleryTests {
         host.addSubview(scroll)
         let last = try #require(buttons.last)
 
-        // Act
         scroll.place(in: 344, tabs: buttons, active: last, underline: underline)
         _ = try #require(ComponentGallery.bitmap(size: CGSize(width: 344, height: 32), appearance: appearance) { _ in host })
         let visible = scroll.documentVisibleRect
 
-        // Assert
         #expect(scroll.frame == CGRect(x: 12, y: 0, width: 320, height: 32))
         #expect(scroll.strip.bounds.width == 352)
         #expect(last.frame == CGRect(x: 320, y: 0, width: 32, height: 30))
@@ -295,20 +265,17 @@ struct ComposerFieldGalleryTests {
     /// Hover highlights a pointer target while leaving the keyboard-selected row's own plate alone.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func completionPointerPlateLeavesTheKeyboardChoiceIdentifiable(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let plate = ComposerCompletionPlate()
         let size = CGSize(width: 320, height: 32)
         let host = NSView(frame: CGRect(origin: .zero, size: size))
         host.addSubview(plate)
         plate.frame = host.bounds
 
-        // Act
         plate.show(InteractionState(isHovered: true), ink: .blue, duration: 0)
         let hover = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host })
         plate.show(InteractionState(isHovered: true, selection: .key), ink: .blue, duration: 0)
         let selected = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host })
 
-        // Assert
         #expect(try #require(hover.colorAt(x: 635, y: 32)).alphaComponent == 1)
         #expect(try #require(selected.colorAt(x: 635, y: 32)).alphaComponent == 0)
     }
@@ -317,13 +284,11 @@ struct ComposerFieldGalleryTests {
     /// A keyboard focus ring and a pointer hover fill produce different pixels inside the same emoji cell.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func emojiFocusAndHoverStayDistinct(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 37, height: 33)
         let keyboard = EmojiCellSample(state: InteractionState(isFocused: true))
         let hovered = EmojiCellSample(state: InteractionState(isHovered: true))
         let pressed = EmojiCellSample(state: InteractionState(isHovered: true, isPressed: true))
 
-        // Act
         let focus = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in keyboard })
         let hover = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in hovered })
         let press = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pressed })
@@ -332,7 +297,6 @@ struct ComposerFieldGalleryTests {
         let hoverMiddle = try #require(hover.colorAt(x: 37, y: 33)?.usingColorSpace(.sRGB))
         let pressMiddle = try #require(press.colorAt(x: 37, y: 33)?.usingColorSpace(.sRGB))
 
-        // Assert
         #expect(focusMiddle.alphaComponent == 0 && focusTop.alphaComponent == 1)
         #expect(hoverMiddle.redComponent > 0.8 && hoverMiddle.alphaComponent == 1)
         #expect(pressMiddle.greenComponent > 0.8 && pressMiddle.alphaComponent == 1)
@@ -341,20 +305,17 @@ struct ComposerFieldGalleryTests {
     /// Progress changes retain the value column and the pill's height through the finishing state.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func uploadPillDoesNotMoveWhenProgressReachesFinishing(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let font = NSFont.systemFont(ofSize: 15, weight: .bold)
         let pill = ComposerUploadProgress(captionFont: font, valueFont: font, ink: .white, fill: .blue, finishing: "Finishing", complete: "100%")
         pill.show(caption: "Uploading notes.txt", value: "2%")
         let width = pill.width(limit: 320)
         let size = CGSize(width: width, height: 28)
 
-        // Act
         _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pill })
         let column = pill.percentage.frame
         pill.show(caption: "Uploading notes.txt", value: "Finishing")
         _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pill })
 
-        // Assert
         #expect(pill.percentage.frame == column && width == pill.width(limit: 320))
         #expect(column.height == 20 && column.maxX == width - 16)
         #expect(pill.accessibilityValue() as? String == "Finishing")
@@ -363,18 +324,15 @@ struct ComposerFieldGalleryTests {
     /// As recipients wrap, the input keeps the 32 pt chip pitch and a complete native text line.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func newMessageRecipientEntryKeepsTheEditorAfterTheChips(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let input = NSTextField(string: "R")
         let host = NewMessageOverlayView(frame: CGRect(x: 0, y: 0, width: 160, height: 100))
         host.addSubview(input)
         host.passesThrough = { $0.y > 70 }
 
-        // Act
         let fit = PeopleTokenLayout.arrange(chipWidths: [100, 90], editorTextWidth: 10, editorHeight: 24, in: 160)
         input.frame = fit.field
         let rendered = try #require(ComponentGallery.bitmap(size: host.frame.size, appearance: appearance) { _ in host })
 
-        // Assert
         #expect(rendered.pixelsWide == 320)
         #expect(fit.chips == [CGRect(x: 0, y: 0, width: 100, height: 32), CGRect(x: 0, y: 34, width: 90, height: 32)])
         #expect(input.frame == CGRect(x: 0, y: 72, width: 160, height: 24))
@@ -385,7 +343,6 @@ struct ComposerFieldGalleryTests {
     /// A narrow warning keeps its first line in the band and offers the full recovery text.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func longNoticeStaysInsideItsBandAndKeepsTheRecoveryText(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let message = "Fabric couldn't save this message on this Mac, so it wasn't sent. Free some space and press Return again."
         let notice = ComposerNoticeBand(kind: .validation, inset: 13, image: nil, font: .systemFont(ofSize: 13)) {
             ComposerNoticeBand.Look(fill: .white, rule: .gray, glyph: .orange, text: .black)
@@ -398,10 +355,8 @@ struct ComposerFieldGalleryTests {
         notice.frame = host.bounds
         host.addSubview(notice)
 
-        // Act
         let rendered = try #require(ComponentGallery.bitmap(size: host.frame.size, appearance: appearance) { _ in host })
 
-        // Assert
         #expect(lines == 2 && rendered.pixelsHigh == 104)
         #expect(notice.bounds.contains(notice.sentence.frame))
         #expect(notice.sentence.frame.minY < notice.glyph.frame.midY && notice.glyph.frame.midY < notice.sentence.frame.midY)
@@ -411,7 +366,6 @@ struct ComposerFieldGalleryTests {
     /// A wrapped C58 disclosure keeps its entire explanation under the completion's row.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func completionRowAndDisclosureKeepTheirFullContent(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let message = "Custom emoji aren't encrypted, so your server can see them."
         let font = NSFont.systemFont(ofSize: 11.5)
         let emoji = CompactListRowView.emoji("👋", font: .systemFont(ofSize: 20))
@@ -427,14 +381,12 @@ struct ComposerFieldGalleryTests {
         host.addSubview(row)
         host.addSubview(footer)
 
-        // Act
         row.title.stringValue = ":wave:"
         row.detail.isHidden = true
         footer.show(message)
         let shown = try #require(ComponentGallery.bitmap(size: host.frame.size, appearance: appearance) { _ in host })
         footer.show(nil)
 
-        // Assert
         #expect(shown.pixelsWide == 288 && !emoji.isHidden)
         #expect(emoji.frame.width == 28 && row.title.frame.minX == 44)
         #expect(height > ComposerCompletionFooter.height(of: message, width: wide, font: font))
@@ -444,7 +396,6 @@ struct ComposerFieldGalleryTests {
     /// An unresolved recipient provides its explanation and the same 20 pt Remove target as a resolved recipient.
     @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
     func recipientChipKeepsItsSeparateMenuAndRemoveActions(appearance: ComponentGalleryAppearance, unknown: Bool) throws {
-        // Arrange
         var menus = 0
         var removals = 0
         let help = unknown ? "No one with this ID" : nil
@@ -456,13 +407,11 @@ struct ComposerFieldGalleryTests {
         view.onClick = { menus += 1 }
         view.onRemove = { removals += 1 }
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in view })
         view.updateLayer()
         let menu = view.accessibilityPerformPress()
         let remove = view.removeButton.accessibilityPerformPress()
 
-        // Assert
         #expect(bitmap.pixelsHigh == 64)
         #expect(view.layer?.cornerRadius == 4 && view.layer?.borderWidth == (unknown ? 1 : 0))
         #expect(view.removeButton.intrinsicContentSize == CGSize(width: 20, height: 20))
@@ -472,7 +421,6 @@ struct ComposerFieldGalleryTests {
     /// The people panel meets the field and retains space for a directory failure and retry.
     @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
     func recipientPanelKeepsTheFullWidthOfItsRows(appearance: ComponentGalleryAppearance, failed: Bool) throws {
-        // Arrange
         let panel = RecipientSuggestionsSurface(palette: { (.windowBackgroundColor, .separatorColor) }) { _ in (.black, 18, 6) }
         let person = CompactListRowView(variant: .recipient)
         person.title.stringValue = "Ava Chen"
@@ -485,12 +433,10 @@ struct ComposerFieldGalleryTests {
         }
         let size = CGSize(width: 360, height: failed ? 80 : 56)
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in panel })
         panel.updateLayer()
         let insets = panel.alignmentRectInsets
 
-        // Assert
         #expect(bitmap.pixelsWide == 720)
         #expect(insets.top == 8 && insets.left == 12 && insets.bottom == 0 && insets.right == 12)
         #expect(panel.layer?.shadowRadius == 9 && panel.layer?.shadowOpacity == 1)
@@ -501,20 +447,17 @@ struct ComposerFieldGalleryTests {
     /// The live recipient editor stays in place when the room form drops its outside focus halo.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func recipientFieldFocusKeepsTheEditorFrame(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let input = NSTextField(string: "Ava")
         let field = RecipientFieldChrome(
             input: input, minimumHeight: 45.5, palette: { ($0 ? .lightGray : .white, $0 ? .blue : .gray) }, haloInk: { .blue })
         let size = CGSize(width: 160, height: 54)
 
-        // Act
         field.showsHalo = true
         let focused = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
         let inputFrame = input.frame
         field.showsHalo = false
         let resting = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
 
-        // Assert
         #expect(input.frame == inputFrame && input.stringValue == "Ava")
         #expect(try #require(focused.colorAt(x: 3, y: 54)).alphaComponent > 0)
         #expect(try #require(resting.colorAt(x: 3, y: 54)).alphaComponent == 0)
@@ -523,17 +466,14 @@ struct ComposerFieldGalleryTests {
     /// The smallest sticker pane keeps both grid rows, the search and the scrollable disclosure visible.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func stickerCardFitsAndReservesTwoRowsWhenDisclosureOpens(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let anchor = CGRect(x: 260, y: 44, width: 28, height: 24)
         let pane = CGRect(x: 0, y: 0, width: 320, height: 448)
         let placed = ComposerStickerPlacement.frame(size: CGSize(width: 344, height: 640), anchor: anchor, pane: pane)
         let card = ComposerPickerCard(size: placed.size, shadow: NSShadow()) { .purple }
 
-        // Act
         let frames = ComposerStickerFrames(size: placed.size, hasAvatar: true, hasSource: true, disclosureHeight: 28, detailHeight: 160, detailOpen: true)
         let image = try #require(ComponentGallery.bitmap(size: placed.size, appearance: appearance) { _ in card })
 
-        // Assert
         #expect(placed.width == 288 && placed.maxY == 440)
         #expect(image.pixelsWide == 576)
         #expect(ComposerStickerPlacement.columns(for: frames.grid.width) == 3)
@@ -544,13 +484,10 @@ struct ComposerFieldGalleryTests {
 
     /// At a shorter height, the open explanation and a complete sticker can use the preview footer's space.
     @Test func compactStickerCardShowsOpenedPrivacyDetails() {
-        // Arrange
         let size = CGSize(width: 344, height: 280)
 
-        // Act
         let frames = ComposerStickerFrames(size: size, hasAvatar: false, hasSource: true, disclosureHeight: 28, detailHeight: 48, detailOpen: true)
 
-        // Assert
         #expect(frames.explanation.height >= frames.document.height)
         #expect(frames.grid.minY == frames.explanation.maxY)
         #expect(frames.grid.height >= ComposerStickerMetrics.cell)
@@ -560,7 +497,6 @@ struct ComposerFieldGalleryTests {
     /// A saved pack and its unavailable counterpart reserve the same row and keep Remove separate.
     @Test(arguments: ComponentGalleryAppearance.allCases, ["Weekend", "Unavailable Pack"])
     func managedPackOffersRemoveWithoutClippingItsIdentity(appearance: ComponentGalleryAppearance, title: String) throws {
-        // Arrange
         let size = CGSize(width: 380, height: 44)
         let host = NSView()
         let picture = NSImageView()
@@ -569,11 +505,9 @@ struct ComposerFieldGalleryTests {
         let remove = ComposerPackManagement.action("Remove")
         [picture, name, source, remove].forEach(host.addSubview)
 
-        // Act
         ComposerPackManagement.place(in: CGRect(origin: .zero, size: size), images: [picture], name: name, source: source, remove: remove)
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host })
 
-        // Assert
         #expect(bitmap.pixelsWide == 760 && picture.frame == CGRect(x: 0, y: 8, width: 28, height: 28))
         #expect(name.frame.minX == 40 && source.frame.maxX == remove.frame.minX - 8)
         #expect(remove.frame.maxX == size.width && remove.keyEquivalent.isEmpty)
@@ -582,7 +516,6 @@ struct ComposerFieldGalleryTests {
     /// An inline error stays below the draft in short and wrapped states.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func inlineFailureFitsBelowItsDraft(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let notice = ComposerInlineNotice(image: nil, glyphInk: .orange, font: .systemFont(ofSize: 13), ink: .labelColor)
         let host = FlippedContainerView()
         notice.install(in: host)
@@ -590,7 +523,6 @@ struct ComposerFieldGalleryTests {
         let message = "Fabric couldn't save this edit. Free some space and press Save again."
         let box: CGFloat = 100
 
-        // Act
         let quiet = notice.height(for: "", width: size.width)
         let short = notice.height(for: "Try again.", width: size.width)
         let wrapped = notice.height(for: message, width: size.width)
@@ -598,7 +530,6 @@ struct ComposerFieldGalleryTests {
         notice.place(below: box, width: size.width, height: wrapped)
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host })
 
-        // Assert
         #expect(quiet == 0 && short == 26 && wrapped == 44)
         #expect(bitmap.pixelsWide == 320 && notice.sentence.frame.minY == box + 8)
         #expect(notice.glyph.frame.minY == notice.sentence.frame.minY + 1)

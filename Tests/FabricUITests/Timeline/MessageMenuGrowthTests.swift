@@ -82,19 +82,16 @@ struct MessageMenuGrowthTests {
     /// arrive allowing both, and the open menu adds Pin to conversation and Delete message…, in the menu's order, after
     /// a separator below everything it showed, which stays as it was; the new items act as the menu's own.
     @Test func aMenuOpenWhenTheRulesArriveGainsWhatTheyAllowLastAndInOrder() async throws {
-        // Arrange
         let item = try Self.message("$mine:example.org", from: Self.me)
         var chosen: [TimelineRowAction] = []
         let growth = try Self.open(item, under: .notRead) { chosen.append($0) }
         let before = Self.rows(growth.menu)
 
-        // Act
         let gained = growth.rulesArrived(offering: Self.actions(of: item, under: try Self.moderator()))
         let after = Self.rows(growth.menu)
         let delete = try #require(growth.menu.items.last)
         growth.menu.performActionForItem(at: growth.menu.index(of: delete))
 
-        // Assert
         #expect(!before.contains(L10n.messageMenuDelete()) && !before.contains(L10n.messageMenuPin()))
         #expect(gained == [.pin, .delete])
         #expect(Array(after.prefix(before.count)) == before)
@@ -106,15 +103,12 @@ struct MessageMenuGrowthTests {
     /// A moderator's menu on another person's message, opened before the rules were read, gains Delete (the removal a
     /// moderator may make) and Pin as its last group once they arrive.
     @Test func aModeratorsMenuOnAnotherPersonsMessageGainsDeleteWhenTheRulesArrive() async throws {
-        // Arrange
         let item = try Self.message("$theirs:example.org", from: Self.alice)
         let growth = try Self.open(item, under: .notRead)
         let before = Self.rows(growth.menu)
 
-        // Act
         let gained = growth.rulesArrived(offering: Self.actions(of: item, under: try Self.moderator()))
 
-        // Assert
         #expect(gained == [.pin, .delete])
         #expect(Array(Self.rows(growth.menu).dropFirst(before.count)) == ["—", L10n.messageMenuPin(), L10n.messageMenuDelete()])
     }
@@ -123,15 +117,12 @@ struct MessageMenuGrowthTests {
     /// Rules allowing more reaching it later (a promotion while it shows) add nothing: only a menu opened before the
     /// rules were read grows.
     @Test func aMenuOpenedWithTheRulesReadGainsNothing() async throws {
-        // Arrange
         let item = try Self.message("$mine:example.org", from: Self.me)
         let growth = try Self.open(item, under: try Self.refusing())
         let before = Self.rows(growth.menu)
 
-        // Act
         let gained = growth.rulesArrived(offering: Self.actions(of: item, under: try Self.moderator()))
 
-        // Assert
         #expect(!before.contains(L10n.messageMenuDelete()))
         #expect(gained.isEmpty)
         #expect(Self.rows(growth.menu) == before)
@@ -140,16 +131,13 @@ struct MessageMenuGrowthTests {
     /// Rules that refuse every redaction and pin arrive while the menu is open: it adds nothing, not even a separator,
     /// and a later arrival adds nothing either.
     @Test func rulesThatRefuseAddNothing() async throws {
-        // Arrange
         let item = try Self.message("$mine:example.org", from: Self.me)
         let growth = try Self.open(item, under: .notRead)
         let before = Self.rows(growth.menu)
 
-        // Act
         let refused = growth.rulesArrived(offering: Self.actions(of: item, under: try Self.refusing()))
         let later = growth.rulesArrived(offering: Self.actions(of: item, under: try Self.moderator()))
 
-        // Assert
         #expect(refused.isEmpty && later.isEmpty)
         #expect(Self.rows(growth.menu) == before)
     }
@@ -158,7 +146,6 @@ struct MessageMenuGrowthTests {
     /// lacks Delete; when the timeline takes the rules, the card's menu ends with Delete message…, everything above it
     /// as it was.
     @Test func theTimelinesOpenCardGainsDeleteWhenTheRoomsRulesAreRead() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!grow:example.org")
         try await store.join(room, name: "Grow", members: [ListsStore.alice])
@@ -173,14 +160,12 @@ struct MessageMenuGrowthTests {
         let card = try #require(MenuCard.showing(in: window.window))
         let before = Self.rows(card.view.cardMenu)
 
-        // Act
         window.timeline.refreshContext(read)
         let after = Self.rows(card.view.cardMenu)
         card.close(.cancelled)
         window.close()
         await store.release()
 
-        // Assert
         #expect(!before.contains(L10n.messageMenuDelete()))
         #expect(Array(after.prefix(before.count)) == before)
         #expect(after.last == L10n.messageMenuDelete())
@@ -191,7 +176,6 @@ extension MessageMenuGrowthTests {
     /// A secondary click on the own message opens the More card at the pointer, not the system's menu (H14); the card,
     /// built while the room's rules are not read, ends with Delete message… once the timeline takes the rules.
     @Test func aSecondaryClickOpensTheCardAtThePointerAndItGainsDelete() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!growctx:example.org")
         try await store.join(room, name: "Grow", members: [ListsStore.alice])
@@ -208,7 +192,6 @@ extension MessageMenuGrowthTests {
                 with: .rightMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.window.windowNumber, context: nil,
                 eventNumber: 0, clickCount: 1, pressure: 1))
 
-        // Act
         let systemMenu = row.menu(for: event)
         let card = try #require(MenuCard.showing(in: window.window))
         let frame = card.view.convert(card.view.bounds, to: nil)
@@ -219,7 +202,6 @@ extension MessageMenuGrowthTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(systemMenu == nil)
         #expect(min(abs(frame.minX - point.x), abs(frame.maxX - point.x)) < 2, "card \(frame) for a click at \(point)")
         #expect(!before.contains(L10n.messageMenuDelete()))

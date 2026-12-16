@@ -48,15 +48,12 @@ struct StepPlanTests {
     /// A step plan answers the operation waiting for the user in Fabric, saying truthfully that it waits for approval and
     /// when it lapses with nothing done, stores one pending step and an index row, and submits nothing.
     @Test func stepPlanStoresItsStepAndSubmitsNothing() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
 
-        // Act
         let outcome = await server.callTool(try AccessWorld.call("step_probe", Self.arguments("converse")), for: AccessWorld.peer())
         let rows = await world.steps.store.all
 
-        // Assert
         #expect(outcome.state == "waiting")
         #expect(outcome.value(at: "waiting") == "for_you_in_fabric")
         #expect(outcome.value(at: "needs_you_in_fabric") == true)
@@ -72,11 +69,9 @@ struct StepPlanTests {
     /// A step over a payload whose class needs a step (`moderation`) is stored with the prepared command shown though
     /// the body wrote `.hidden`; over a `converse` payload it keeps what the body wrote.
     @Test func stepOverAStepClassPayloadIsStoredShown() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
 
-        // Act
         _ = await server.callTool(try AccessWorld.call("step_probe", Self.arguments("moderation"), line: 1), for: AccessWorld.peer())
         _ = await server.callTool(try AccessWorld.call("step_probe", Self.arguments("converse"), line: 2), for: AccessWorld.peer())
         let rows = await world.steps.store.all
@@ -85,22 +80,18 @@ struct StepPlanTests {
             displays.append(try await Self.body(of: row).step.preparedCommand)
         }
 
-        // Assert
         #expect(displays == [.shown, .hidden])
         await world.finish()
     }
 
     /// A second identical call while the step is pending joins it: one row, the same handle, nothing submitted.
     @Test func repeatedCallJoinsThePendingStep() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
 
-        // Act
         let first = await server.callTool(try AccessWorld.call("step_probe", Self.arguments("converse"), line: 1), for: AccessWorld.peer())
         let second = await server.callTool(try AccessWorld.call("step_probe", Self.arguments("converse"), line: 2), for: AccessWorld.peer())
 
-        // Assert
         #expect(await world.steps.store.all.count == 1)
         #expect(first.handle == second.handle)
         #expect(world.alice.submitted.isEmpty)
@@ -110,18 +101,15 @@ struct StepPlanTests {
     /// A stored step posts one `fab1.a.step` notice (2.7, 4.7) naming the step, its account, the client's measured name
     /// and the step's activation token, so the sheet opens from it; a retry that joins the step posts no second one.
     @Test func storedStepPostsItsNoticeOnceWithItsActivationToken() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
 
-        // Act
         _ = await server.callTool(try AccessWorld.call("step_probe", Self.arguments("converse"), line: 1), for: AccessWorld.peer())
         _ = await server.callTool(try AccessWorld.call("step_probe", Self.arguments("converse"), line: 2), for: AccessWorld.peer())
         let row = try #require(await world.steps.store.all.first)
         let token = StepSealer.activationToken(of: row.id, keys: try await FixedKeys().keys(for: row.account))
         await world.finish()
 
-        // Assert
         #expect(
             world.notices.posted == [
                 .step(AccessStepNotice(step: row.id, account: AccessWorld.aliceKey, client: "Test Client", token: try ActivationToken(bytes: token)))
@@ -132,7 +120,6 @@ struct StepPlanTests {
     /// under the step-derived `CommandID` with the call's `.agentAccess` origin, and the step is done; reading it again
     /// submits nothing more.
     @Test func allowedStepIsSubmittedOnceUnderItsStepsCommand() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
         let first = await server.callTool(try AccessWorld.call("step_probe", Self.arguments("converse")), for: AccessWorld.peer())
@@ -140,11 +127,9 @@ struct StepPlanTests {
         let row = try #require(await world.steps.store.all.first)
         world.steps.answers.answer(row, .allowed)
 
-        // Act
         let read = await server.callTool(try AccessWorld.call("get_operation", #"{"operation":"\#(handle)"}"#), for: AccessWorld.peer())
         let again = await server.callTool(try AccessWorld.call("get_operation", #"{"operation":"\#(handle)"}"#), for: AccessWorld.peer())
 
-        // Assert
         #expect(read.state == "queued")
         #expect(again.state == "queued")
         #expect(world.alice.submitted.map(\.id) == [row.command])
@@ -161,7 +146,6 @@ struct StepPlanTests {
     /// Allow named only the step id, so the second call was sent with no ask).
     @Test(arguments: ["b", "a"])
     func allowForOneRowNeverAnswersAnotherStoredUnderTheSameRequestID(label: String) async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
         world.steps.clock.set(.known(ServerInstant(milliseconds: 1_800_000_000_000)))
@@ -174,7 +158,6 @@ struct StepPlanTests {
         world.alice.forget(allowed.command)
         world.steps.clock.advance(by: .seconds(8 * 24 * 60 * 60))
 
-        // Act
         _ = await server.callTool(try AccessWorld.call("step_probe", Self.requested("X", label: label)), for: AccessWorld.peer())
         try await server.settleSteps()
         let again = try #require(await world.steps.store.all.first)
@@ -182,7 +165,6 @@ struct StepPlanTests {
         world.steps.answers.answer(again, .allowed)
         try await server.settleSteps()
 
-        // Assert
         #expect(sentBefore == [allowed.command])
         #expect(again.id == allowed.id)
         #expect(again.state == .pending)
@@ -200,18 +182,15 @@ struct StepPlanTests {
     /// An Allow given while no call waits is acted on by the step runner's pass: the command is submitted once and the
     /// step is done, and a second pass submits nothing more.
     @Test func stepRunnerSubmitsAnAllowedStepWithNoCallWaiting() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
         _ = await server.callTool(try AccessWorld.call("step_probe", Self.arguments("converse")), for: AccessWorld.peer())
         let row = try #require(await world.steps.store.all.first)
         world.steps.answers.answer(row, .allowed)
 
-        // Act
         try await server.settleSteps()
         try await server.settleSteps()
 
-        // Assert
         #expect(world.alice.submitted.map(\.id) == [row.command])
         #expect(await world.steps.store.all.map(\.state) == [.done])
         await world.finish()
@@ -219,17 +198,14 @@ struct StepPlanTests {
 
     /// Don't Allow reports the operation cancelled and submits nothing.
     @Test func refusedStepIsCancelledAndSubmitsNothing() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
         let first = await server.callTool(try AccessWorld.call("step_probe", Self.arguments("converse")), for: AccessWorld.peer())
         let handle = try #require(first.handle)
         world.steps.answers.answer(try #require(await world.steps.store.all.first), .refused)
 
-        // Act
         let read = await server.callTool(try AccessWorld.call("get_operation", #"{"operation":"\#(handle)"}"#), for: AccessWorld.peer())
 
-        // Assert
         #expect(read.state == "cancelled")
         #expect(read.value(at: "approval", "state") == "refused_by_user")
         #expect(world.alice.submitted.isEmpty)
@@ -241,7 +217,6 @@ struct StepPlanTests {
     /// the grant set does not authenticate against its anchor is withdrawn by the allow check and submits nothing.
     @Test(arguments: ["revoked", "narrowed", "unverified"])
     func allowedStepAfterAccessChangedSubmitsNothing(change: String) async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
         let first = await server.callTool(try AccessWorld.call("step_probe", Self.arguments("converse")), for: AccessWorld.peer())
@@ -256,10 +231,8 @@ struct StepPlanTests {
         }
         world.steps.answers.answer(row, .allowed)
 
-        // Act
         let read = await server.callTool(try AccessWorld.call("get_operation", #"{"operation":"\#(handle)"}"#), for: AccessWorld.peer())
 
-        // Assert
         #expect(read.state == "cancelled")
         #expect(world.alice.submitted.isEmpty)
         #expect(await world.steps.store.all.map(\.state) == [.withdrawn])
@@ -269,20 +242,17 @@ struct StepPlanTests {
     /// A change of agent access withdraws every open step the allow check now refuses, so a later Allow submits
     /// nothing.
     @Test func accessChangeWithdrawsTheRevokedClientsSteps() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
         let first = await server.callTool(try AccessWorld.call("step_probe", Self.arguments("converse")), for: AccessWorld.peer())
         let handle = try #require(first.handle)
         world.steps.grants.set(.notGranted, client: AccessWorld.client, account: AccessWorld.aliceKey)
 
-        // Act
         try await server.accessChanged()
         let states = await world.steps.store.all.map(\.state)
         world.steps.answers.answer(try #require(await world.steps.store.all.first), .allowed)
         let read = await server.callTool(try AccessWorld.call("get_operation", #"{"operation":"\#(handle)"}"#), for: AccessWorld.peer())
 
-        // Assert
         #expect(states == [.withdrawn])
         #expect(read.state == "cancelled")
         #expect(world.alice.submitted.isEmpty)
@@ -292,18 +262,15 @@ struct StepPlanTests {
     /// The cancel route withdraws a pending step with no step of its own: the report is cancelled, the row withdrawn,
     /// and a later Allow submits nothing.
     @Test func cancelRouteWithdrawsAPendingStep() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
         let first = await server.callTool(try AccessWorld.call("step_probe", Self.arguments("converse")), for: AccessWorld.peer())
         let handle = try #require(first.handle)
 
-        // Act
         let cancelled = await server.callTool(try AccessWorld.call("cancel_operation", #"{"operation":"\#(handle)"}"#), for: AccessWorld.peer())
         world.steps.answers.answer(try #require(await world.steps.store.all.first), .allowed)
         let read = await server.callTool(try AccessWorld.call("get_operation", #"{"operation":"\#(handle)"}"#), for: AccessWorld.peer())
 
-        // Assert
         #expect(cancelled.state == "cancelled")
         #expect(read.state == "cancelled")
         #expect(await world.steps.store.all.map(\.state) == [.withdrawn])
@@ -314,7 +281,6 @@ struct StepPlanTests {
     /// An allowed step of a `needsConsent` kind is the app's to submit: the agent submits nothing and the step stays
     /// allowed; once the app's command is in the inbox, the agent's step runner marks the step done.
     @Test func consentedKindIsLeftToTheApp() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
         let first = await server.callTool(try AccessWorld.call("step_probe", Self.arguments("consented")), for: AccessWorld.peer())
@@ -322,7 +288,6 @@ struct StepPlanTests {
         let row = try #require(await world.steps.store.all.first)
         world.steps.answers.answer(row, .allowed)
 
-        // Act
         let waiting = await server.callTool(try AccessWorld.call("get_operation", #"{"operation":"\#(handle)"}"#), for: AccessWorld.peer())
         let stateBefore = await world.steps.store.all.map(\.state)
         world.alice.insert(
@@ -332,7 +297,6 @@ struct StepPlanTests {
         try await server.settleSteps()
         let submitted = await server.callTool(try AccessWorld.call("get_operation", #"{"operation":"\#(handle)"}"#), for: AccessWorld.peer())
 
-        // Assert
         #expect(waiting.state == "waiting")
         #expect(stateBefore == [.allowed])
         #expect(submitted.state == "queued")
@@ -343,7 +307,6 @@ struct StepPlanTests {
 
     /// A step past its 24 hours on the homeserver's clock expires unanswered and submits nothing.
     @Test func stepExpiresAfterADayOnTheServersClock() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
         let first = await server.callTool(try AccessWorld.call("step_probe", Self.arguments("converse")), for: AccessWorld.peer())
@@ -351,10 +314,8 @@ struct StepPlanTests {
         world.steps.clock.advance(by: .seconds(24 * 60 * 60))
         world.steps.answers.answer(try #require(await world.steps.store.all.first), .allowed)
 
-        // Act
         let read = await server.callTool(try AccessWorld.call("get_operation", #"{"operation":"\#(handle)"}"#), for: AccessWorld.peer())
 
-        // Assert
         #expect(read.state == "cancelled")
         #expect(read.value(at: "approval", "state") == "approval_timed_out")
         #expect(await world.steps.store.all.map(\.state) == [.expired])
@@ -366,7 +327,6 @@ struct StepPlanTests {
     /// request naming the step, with a `requestState`; the retry with that state re-reads the stored step (pending,
     /// then refused) and never plans again.
     @Test func stepRequestStateReReadsTheStoredAnswer() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world, urls: .opensCustomSchemes)
         let asked = try await StepTrace.$current.withValue(world.trace) {
@@ -376,7 +336,6 @@ struct StepPlanTests {
         let row = try #require(await world.steps.store.all.first)
         let accept = ["step": #"{"action":"accept"}"#]
 
-        // Act
         let pending = try await StepTrace.$current.withValue(world.trace) {
             await server.callTool(
                 try AccessWorld.call("step_probe", Self.arguments("converse"), peer: AccessWorld.modernEliciting, line: 2, requestState: state, responses: accept),
@@ -389,7 +348,6 @@ struct StepPlanTests {
                 for: AccessWorld.peer())
         }
 
-        // Assert
         guard case .url(_, let url, _)? = asked.inputRequests.first?.request else {
             Issue.record("no URL request")
             return
@@ -405,7 +363,6 @@ struct StepPlanTests {
     /// A step's `requestState` replayed with other arguments does not re-read that step: the call plans again, stores
     /// its own step and answers with a URL naming that new step.
     @Test func stepRequestStateWithOtherArgumentsDoesNotReReadTheStep() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world, urls: .opensCustomSchemes)
         let asked = try await StepTrace.$current.withValue(world.trace) {
@@ -414,7 +371,6 @@ struct StepPlanTests {
         let state = try #require(asked.requestState)
         let first = try #require(await world.steps.store.all.first)
 
-        // Act
         let replayed = try await StepTrace.$current.withValue(world.trace) {
             await server.callTool(
                 try AccessWorld.call(
@@ -422,7 +378,6 @@ struct StepPlanTests {
                     responses: ["step": #"{"action":"accept"}"#]), for: AccessWorld.peer())
         }
 
-        // Assert
         let rows = await world.steps.store.all
         #expect(world.trace.entries(startingWith: "body").count == 2)
         #expect(rows.count == 2)
@@ -435,7 +390,6 @@ struct StepPlanTests {
     /// A step's `requestState` presented to another tool with the same arguments does not re-read that step: the other
     /// tool plans, stores its own step and answers with a URL naming that new step.
     @Test func stepRequestStateOnAnotherToolDoesNotReReadTheStep() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world, urls: .opensCustomSchemes)
         let asked = try await StepTrace.$current.withValue(world.trace) {
@@ -444,7 +398,6 @@ struct StepPlanTests {
         let state = try #require(asked.requestState)
         let first = try #require(await world.steps.store.all.first)
 
-        // Act
         let otherTool = try await StepTrace.$current.withValue(world.trace) {
             await server.callTool(
                 try AccessWorld.call(
@@ -452,7 +405,6 @@ struct StepPlanTests {
                     responses: ["step": #"{"action":"accept"}"#]), for: AccessWorld.peer())
         }
 
-        // Assert
         let rows = await world.steps.store.all
         #expect(world.trace.entries(startingWith: "body").count == 2)
         #expect(rows.map(\.tool.rawValue) == ["step_probe", "step_probe_twin"])
@@ -472,15 +424,12 @@ struct StepPlanTests {
     /// A client not recorded as opening custom-scheme URLs gets the complete waiting report even when its request
     /// declared URL elicitation.
     @Test func urlRouteIsOffForAClientNotRecorded() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
 
-        // Act
         let outcome = await server.callTool(
             try AccessWorld.call("step_probe", Self.arguments("converse"), peer: AccessWorld.modernEliciting), for: AccessWorld.peer())
 
-        // Assert
         #expect(outcome.requestState == nil)
         #expect(outcome.state == "waiting")
         await world.finish()
@@ -567,7 +516,6 @@ struct StepPlanTests {
     /// and only the allowed step submits its command, once.
     @Test(arguments: StepEnding.allCases)
     func legacyURLElicitationsGetFreshIdsMappedToTheirStep(ending: StepEnding) async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world, urls: .opensCustomSchemes)
         let interest = ChangeInterest(lists: [], resources: .every)
@@ -575,7 +523,6 @@ struct StepPlanTests {
         let feedTwo = await server.changes(for: AccessWorld.peer(connection: 2), interest: interest)
         let elicitations = world.steps.elicitations
 
-        // Act
         let firstOnOne = await server.callTool(
             try AccessWorld.call("step_probe", Self.arguments("converse"), peer: AccessWorld.legacyEliciting, line: 1), for: AccessWorld.peer(connection: 1))
         let secondOnOne = await server.callTool(
@@ -598,7 +545,6 @@ struct StepPlanTests {
         let mappedAfter = await elicitations.mappedCount
         let statesAfter = await world.steps.store.all.map(\.state)
 
-        // Assert
         #expect(rows.count == 1)
         #expect(idsOnOne.count == 2)
         #expect(idsOnTwo.count == 1)
@@ -619,7 +565,6 @@ struct StepPlanTests {
     /// are told at the withdrawal whatever that read does. Each connection's feed holds exactly its own id, once, and
     /// no id stays mapped.
     @Test func withdrawingAStepCompletesItsLegacyElicitationsBeforeAnyRead() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world, urls: .opensCustomSchemes)
         let interest = ChangeInterest(lists: [], resources: .every)
@@ -633,14 +578,12 @@ struct StepPlanTests {
         let idOnTwo = try #require(Self.elicitationID(of: onTwo))
         let row = try #require(await world.steps.store.all.first)
 
-        // Act
         let named = try await world.gateway.withdrawStep(row.command, client: AccessWorld.client)
         let completedOnOne = await Self.drained(feedOne)
         let completedOnTwo = await Self.drained(feedTwo)
         let mappedAfter = await world.steps.elicitations.mappedCount
         let statesAfter = await world.steps.store.all.map(\.state)
 
-        // Assert
         #expect(named)
         #expect(statesAfter == [.withdrawn])
         #expect(completedOnOne == [.elicitationCompleted(elicitationId: idOnOne)])

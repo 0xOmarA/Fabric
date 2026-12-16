@@ -13,7 +13,6 @@ struct DirectMessagesEmptyStateColourTests {
     /// glyph in the DMs palette's colour of the appearance it ends in.
     @Test(arguments: [false, true])
     func theStateFollowsAnAppearanceSwitch(startsDark: Bool) {
-        // Arrange
         let from = NSAppearance(named: startsDark ? .darkAqua : .aqua)!
         let to = NSAppearance(named: startsDark ? .aqua : .darkAqua)!
         let palette = SidebarPalette.directMessages(contrast: .standard)
@@ -24,13 +23,11 @@ struct DirectMessagesEmptyStateColourTests {
             appearance: DesignAppearance(from, contrast: .standard), palette: palette)
         window.contentView?.addSubview(state)
 
-        // Act
         window.appearance = to
         let ended = DesignAppearance(to, contrast: .standard)
         let words = TestViews.descendants(of: state).compactMap { $0 as? NSTextField }.map { Self.words(of: $0, in: to) }
         let glyph = TestViews.descendants(of: state).compactMap { $0 as? NSImageView }.map { Self.srgb($0.contentTintColor, in: to) }
 
-        // Assert
         #expect(words == [
             Self.srgb(palette.color(.listTextUnread, in: ended), in: to), Self.srgb(palette.color(.listMeta, in: ended), in: to),
         ])

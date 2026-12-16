@@ -23,13 +23,10 @@ struct ShellRightToLeftRenders {
     /// direction after the window was built (`ringMirrorSitsAtTheFootOfTheListPaneRightToLeft`) does not have; the
     /// child process checks the placement and this test reads its exit.
     @Test func ringMirrorSitsOverTheListPaneInAWindowLaunchedRightToLeft() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "ring-right-to-left")
 
-        // Act
         let child = try await RightToLeftChild.run("childPlacesTheRingMirrorOverTheListPane", into: folder.url)
 
-        // Assert
         #expect(child.status == 0, "\(child.log)")
     }
 }
@@ -43,12 +40,10 @@ struct ShellRightToLeftChild {
     /// dark, into the folder the parent named (`FABRIC_DESIGN_RENDERS`).
     @Test(.enabled(if: RightToLeftChild.isChild))
     func childRendersTheShellRightToLeft() async throws {
-        // Arrange
         let direction = RightToLeftChild.takeRightToLeft()
         try #require(direction == .rightToLeft, "AppKit took its layout direction before the child set right to left")
         let folder = try DesignRenders.folder(named: "shell-right-to-left")
 
-        // Act
         let run = try await DesignScene.run(seeding: ShellRenders.parts) { scene, corpus in
             await scene.show(try #require(corpus.manifest.rooms[.designReview]), in: corpus.session)
             var outputs: [RenderOutput] = []
@@ -60,7 +55,6 @@ struct ShellRightToLeftChild {
             return outputs
         }
 
-        // Assert
         #expect(run.value.count == 2)
     }
 
@@ -69,11 +63,9 @@ struct ShellRightToLeftChild {
     /// edge 8 pt before the rail's left edge, all of it over the list pane and inside the window.
     @Test(.enabled(if: RightToLeftChild.isChild))
     func childPlacesTheRingMirrorOverTheListPane() async throws {
-        // Arrange
         let direction = RightToLeftChild.takeRightToLeft()
         try #require(direction == .rightToLeft, "AppKit took its layout direction before the child set right to left")
 
-        // Act
         let run = try await DesignScene.run { scene in
             let session = try await scene.signIn()
             let manifest = try await DesignCorpus(scene: scene, session: session).seed(parts: [.row(.calls)])
@@ -92,7 +84,6 @@ struct ShellRightToLeftChild {
                 list: list.convert(list.bounds, to: nil), content: try #require(window.contentView).bounds, field: controller.shell.field.userInterfaceLayoutDirection)
         }
 
-        // Assert
         let placed = run.value
         #expect(placed.field == .rightToLeft)
         #expect(placed.mirror.maxX == placed.rail.minX - 8, "\(placed.mirror) \(placed.rail)")

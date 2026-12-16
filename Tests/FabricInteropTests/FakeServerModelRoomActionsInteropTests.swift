@@ -13,14 +13,11 @@ extension FakeServerModelInteropTests {
     /// user and typing in a room the caller is not joined to are 403 `M_FORBIDDEN`, `typing: true` without `timeout`
     /// 400 `M_BAD_JSON`.
     @Test func typingReachesTheMembersNextSyncUntilItStops() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
-        // Act
         let model = try await Self.typingFacts(on: ModelRuleServer())
         let real = try await Self.typingFacts(on: tuwunel)
 
-        // Assert
         let expected = [
             "start: 200", "bob sees: alice", "alice sees: alice", "typing for another user: 403 M_FORBIDDEN",
             "not joined: 403 M_FORBIDDEN", "no timeout: 400 M_BAD_JSON", "initial sync: alice", "stop: 200",
@@ -40,14 +37,11 @@ extension FakeServerModelInteropTests {
     /// redacts its target the same way, carries `redacts` at the top level and its `transaction_id` to the sender, and
     /// the same transaction again answers the same event; a member cannot redact another's message that way either.
     @Test func redactionFollowsThePowerLevelsAndStripsTheEvent() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
-        // Act
         let model = try await Self.redactionFacts(on: ModelRuleServer())
         let real = try await Self.redactionFacts(on: tuwunel)
 
-        // Assert
         let expected = [
             "own message: 200", "redacted content: none", "redacted because names the redaction: true",
             "redacted event transaction id for the sender: messages none, initial sync none",
@@ -69,14 +63,11 @@ extension FakeServerModelInteropTests {
     /// removal, also of a tag never set, writes the rest; a request on another user's path acts on the caller's own tags;
     /// an `order` that is not a number is 400 `M_BAD_JSON`.
     @Test func tagsAreTheRoomsMTagAndReachTheNextSync() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
-        // Act
         let model = try await Self.tagFacts(on: ModelRuleServer())
         let real = try await Self.tagFacts(on: tuwunel)
 
-        // Assert
         let tags = "m.favourite order=0.25,m.lowpriority order=0.5,u.work -"
         let expected = [
             "never tagged: none", "favourite: 200", "user tag: 200", "low priority with another member: 200", "read: \(tags)",
@@ -96,14 +87,11 @@ extension FakeServerModelInteropTests {
     /// are 403 `M_FORBIDDEN`, a version 7 room takes a knock, and a room or an alias the server does not hold is 404
     /// `M_NOT_FOUND`.
     @Test func knockingFollowsTheJoinRuleAndTheRoomVersion() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
-        // Act
         let model = try await Self.knockFacts(on: ModelRuleServer())
         let real = try await Self.knockFacts(on: tuwunel)
 
-        // Assert
         let expected = [
             "knock: 200, names the room true", "membership: knock, reason let me in",
             "knock section: m.room.create -,m.room.join_rules -,m.room.member knocker",
@@ -121,14 +109,11 @@ extension FakeServerModelInteropTests {
     /// invite: a room renamed and encrypted after Bob's invite still shows Bob the old name and no encryption, while
     /// Carol, invited after the change, sees the new name and the encryption; each sees the own invite last.
     @Test func inviteStateIsTheRoomAsItStoodAtTheInvite() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
-        // Act
         let model = try await Self.inviteTimeFacts(on: ModelRuleServer())
         let real = try await Self.inviteTimeFacts(on: tuwunel)
 
-        // Assert
         let expected = [
             "invited before the change: name before, encryption none, last own invite true",
             "invited after the change: name after, encryption m.megolm.v1.aes-sha2, last own invite true",
@@ -144,14 +129,11 @@ extension FakeServerModelInteropTests {
     /// `users` and needs 150 for the tombstone; a version 10 successor of a version 12 room names the server, its creator
     /// and the old room's latest event, and lists the creator at 1000.
     @Test func roomUpgradeTombstonesTheRoomAndMovesItsStateToTheSuccessor() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
-        // Act
         let model = try await Self.roomUpgradeFacts(on: ModelRuleServer())
         let real = try await Self.roomUpgradeFacts(on: tuwunel)
 
-        // Assert
         let expected = [
             "not joined: 403 M_FORBIDDEN", "without the level: 403 M_FORBIDDEN", "unsupported version: 400 M_UNSUPPORTED_ROOM_VERSION",
             "no version: 400 M_BAD_JSON", "upgrade: 200",
@@ -171,14 +153,11 @@ extension FakeServerModelInteropTests {
     /// lists the creator at 100 with the tombstone at 100; a version 11 room names no creator in its create event; a
     /// version the server does not serve is 400 `M_UNSUPPORTED_ROOM_VERSION`.
     @Test func createRoomMakesTheRequestedRoomVersion() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
-        // Act
         let model = try await Self.roomVersionFacts(on: ModelRuleServer())
         let real = try await Self.roomVersionFacts(on: tuwunel)
 
-        // Assert
         let expected = [
             "version 7: room_version 7, names the server true, creator named true, creator listed 100, tombstone 100",
             "version 11: room_version 11, names the server true, creator named false, creator listed 100, tombstone 100",

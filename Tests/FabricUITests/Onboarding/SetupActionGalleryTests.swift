@@ -11,7 +11,6 @@ struct SetupActionGalleryTests {
     /// Catches replacement of a native primary, method or quiet action during the wait and retry states.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func samePageKeepsItsNativeActions(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let primary = SetupFooterButton("Continue", action: .submitServer)
         let quiet = SetupFooterButton("Cancel", action: .cancel)
         let method = SetupMethod("Use another device", action: .signInWithAnotherDevice)
@@ -25,7 +24,6 @@ struct SetupActionGalleryTests {
         let firstQuiet = try #require(view.leadingButton)
         let firstMethod = try #require(view.column.subviews.compactMap { $0 as? SetupMethodButton }.first)
 
-        // Act
         view.show(busy)
         let waiting = render(view, appearance: appearance)
         let running = firstPrimary.activity
@@ -34,7 +32,6 @@ struct SetupActionGalleryTests {
         view.show(page)
         let idle = render(view, appearance: appearance)
 
-        // Assert
         #expect(waiting != nil && idle != nil)
         #expect(sameWhileBusy && unavailable && running == .running)
         #expect(view.trailingButton === firstPrimary && firstPrimary.frame.height == 44)
@@ -45,7 +42,6 @@ struct SetupActionGalleryTests {
 
     /// Removing the focused method transfers focus to the next available action.
     @Test func removedMethodHandsFocusToItsReplacement() throws {
-        // Arrange
         let method = SetupMethod("Use another device", action: .signInWithAnotherDevice)
         let replacement = SetupMethod("Use a recovery key", action: .verifyWithRecoveryKey)
         let footer = SetupFooter(leading: SetupFooterButton("Cancel", action: .cancel))
@@ -61,12 +57,10 @@ struct SetupActionGalleryTests {
         let focused = try #require(methods.first)
         let next = try #require(methods.last)
 
-        // Act
         let focusedBefore = window.makeFirstResponder(focused)
         view.show(changed)
         view.layoutSubtreeIfNeeded()
 
-        // Assert
         #expect(focusedBefore)
         #expect(!focused.isDescendant(of: view))
         #expect(next.isDescendant(of: view.column))
@@ -76,7 +70,6 @@ struct SetupActionGalleryTests {
     /// A real password refusal restores Continue on the same native button that displayed progress.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func passwordRetryRestoresContinue(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let server = SignInOptions(AuthFixtures.legacyProfile([LoginFlow(type: .password)]))
         var context = SetupContext(serverName: "example.org", values: [.account: "noor"])
         context.retry = .signInWithPassword
@@ -88,7 +81,6 @@ struct SetupActionGalleryTests {
         let button = try #require(view.trailingButton)
         let field = try #require(view.field(.password))
 
-        // Act
         let readyImage = try #require(render(view, appearance: appearance))
         view.show(checking)
         let checkingImage = try #require(render(view, appearance: appearance))
@@ -100,7 +92,6 @@ struct SetupActionGalleryTests {
         try SetupGalleryImage.write(checkingImage, named: "password-checking-\(appearance)")
         try SetupGalleryImage.write(refusedImage, named: "password-refused-\(appearance)")
 
-        // Assert
         #expect(progress)
         #expect(view.trailingButton === button && view.field(.password) === field)
         #expect(button.isEnabled && button.spinner == nil)
@@ -111,7 +102,6 @@ struct SetupActionGalleryTests {
     /// The method and choice keep their native frames while their enabled and selected faces change.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func methodAndChoiceGallery(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let method = SetupMethod("Use another device", image: .symbol(.qrcode), action: .signInWithAnotherDevice)
         let title = "Sign out of your other devices"
         let ready = SetupPage(header: .none, title: "Sign in", parts: [.method(method), .checkbox(SetupCheckbox(title, isOn: false))], footer: .empty)
@@ -122,7 +112,6 @@ struct SetupActionGalleryTests {
         let action = try #require(view.column.subviews.compactMap { $0 as? SetupMethodButton }.first)
         let choice = try #require(view.column.subviews.compactMap { $0 as? SetupCheckboxButton }.first)
 
-        // Act
         let idle = try #require(render(view, appearance: appearance))
         let readyFrames = [action.frame, choice.frame]
         action.pointerHoverChanged(true)
@@ -135,7 +124,6 @@ struct SetupActionGalleryTests {
         try SetupGalleryImage.write(selected, named: "method-hover-choice-selected-\(appearance)")
         try SetupGalleryImage.write(disabled, named: "method-and-choice-disabled-\(appearance)")
 
-        // Assert
         #expect(readyFrames == [action.frame, heldChoice.frame])
         #expect(action.title == method.title && !action.isEnabled)
         #expect(heldChoice.state == .on && !heldChoice.isEnabled)

@@ -9,7 +9,6 @@ struct MessageActionStripGalleryTests {
     /// (the owner's report of 2026-11-24: one bar for every message).
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func theStripShowsItsWholeSet(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let bar = TimelineHoverBar(
             title: "Message actions", cellColours: IconButtonColours(ink: .labelColor, hover: .selectedContentBackgroundColor, pressed: .separatorColor),
             edgeInk: .separatorColor, surface: .textBackgroundColor,
@@ -29,12 +28,10 @@ struct MessageActionStripGalleryTests {
         }
         let actions: [TimelineHoverBar.Cell] = [.emoji("👍"), .emoji("✨"), .emoji("🙌"), .addReaction, .replyInThread, .forward, .reply, .more]
 
-        // Act
         bar.show(actions, disabled: [.forward], selected: ["👍"])
         bar.pressMore(true)
         let full = try #require(ComponentGallery.bitmap(size: CGSize(width: bar.width, height: 40), appearance: appearance) { _ in bar })
 
-        // Assert
         #expect(bar.cells == actions)
         #expect(bar.width == TimelineHoverBar.width(of: actions))
         #expect(bar.isMorePressed)
@@ -44,18 +41,15 @@ struct MessageActionStripGalleryTests {
     /// Reaching a sender's name paints its underline. The avatar stays clear.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func underlineOnlyPaintsOverTheName(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let target = SenderHitTargetView(frame: .zero)
         let size = CGSize(width: 140, height: 21)
         target.part = .name(font: .systemFont(ofSize: 15), colour: .labelColor)
 
-        // Act
         target.showUnderline(true)
         let named = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in target })
         target.part = .picture
         let picture = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in target })
 
-        // Assert
         #expect((0..<named.pixelsHigh).contains { (named.colorAt(x: 80, y: $0)?.alphaComponent ?? 0) > 0 })
         #expect((0..<picture.pixelsHigh).allSatisfy { picture.colorAt(x: 80, y: $0)?.alphaComponent == 0 })
         try GalleryOutput.messages.save(named, as: "sender-underline-\(appearance)")

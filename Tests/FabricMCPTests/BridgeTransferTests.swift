@@ -21,12 +21,10 @@ extension FabricMCPSuite {
         /// A stat and a read each get the answers of their own transfer, in order; an answer for a transfer that is not
         /// open is dropped; nothing stays open.
         @Test func bridgeAnswersReachTheTransferTheyName() async throws {
-            // Arrange
             let directory = BridgeTransferDirectory()
             let client = RigClient(transfers: directory)
             let parts = PartLog()
 
-            // Act
             let (stat, statFrame, readFrame, transfers, reading) = try await withServer(client) { client in
                 client.send(modern("1", "no/such/method"))
                 _ = await client.nextLine()
@@ -48,7 +46,6 @@ extension FabricMCPSuite {
                 return (await stat, statFrame, readFrame, transfers, reading)
             }
 
-            // Assert
             withExtendedLifetime(reading) {}
             guard case .statFile(let statTransfer, let path) = statFrame, case .readFile(let readTransfer, let readPath, let expected, let maxBytes) = readFrame
             else {
@@ -67,12 +64,10 @@ extension FabricMCPSuite {
 
         /// A refusal ends its transfer with the bridge's closed reason.
         @Test func refusalEndsTheTransferWithItsReason() async throws {
-            // Arrange
             let directory = BridgeTransferDirectory()
             let client = RigClient(transfers: directory)
             let parts = PartLog()
 
-            // Act
             let (transfers, reading) = try await withServer(client) { client in
                 client.send(modern("1", "no/such/method"))
                 _ = await client.nextLine()
@@ -87,7 +82,6 @@ extension FabricMCPSuite {
                 return (transfers, reading)
             }
 
-            // Assert
             withExtendedLifetime(reading) {}
             #expect(parts.all == [.refused(.changed)])
             #expect(transfers.openCount == 0)
@@ -96,13 +90,11 @@ extension FabricMCPSuite {
         /// The connection's close ends a read in progress with `gone` after the chunks that came, delists the
         /// connection, and answers a later read `gone` at once.
         @Test func closedConnectionEndsItsTransfersAndIsDelisted() async throws {
-            // Arrange
             let directory = BridgeTransferDirectory()
             let client = RigClient(transfers: directory)
             let parts = PartLog()
             let lateParts = PartLog()
 
-            // Act
             let (transfers, reading) = try await withServer(client) { client in
                 client.send(modern("1", "no/such/method"))
                 _ = await client.nextLine()
@@ -118,7 +110,6 @@ extension FabricMCPSuite {
             }
             let late = transfers.read("/Users/alice/b.txt", expected: Self.identity, maxBytes: 10) { lateParts.record($0) }
 
-            // Assert
             withExtendedLifetime(reading) {}
             withExtendedLifetime(late) {}
             #expect(parts.all == [.chunk(Data("ab".utf8)), .gone])
@@ -131,11 +122,9 @@ extension FabricMCPSuite {
         /// Reads whose streams are released and a stat whose caller is cancelled leave no transfer open: the count is
         /// exactly what is held, and 0 once nothing is.
         @Test func callerThatStopsReadingLeavesNothingOpen() async throws {
-            // Arrange
             let directory = BridgeTransferDirectory()
             let client = RigClient(transfers: directory)
 
-            // Act
             let (whileHeld, afterReleased, statAnswer, afterCancelled) = try await withServer(client) { client in
                 client.send(modern("1", "no/such/method"))
                 _ = await client.nextLine()
@@ -157,7 +146,6 @@ extension FabricMCPSuite {
                 return (whileHeld, afterReleased, statAnswer, transfers.openCount)
             }
 
-            // Assert
             #expect(whileHeld == 4)
             #expect(afterReleased == 0)
             #expect(statAnswer == .gone)

@@ -17,17 +17,14 @@ extension IdentityOperationTests {
     @Test
     func readsThatHaveNotCaughtUpAreReadAgainAndTheBootstrapSucceeds() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let sender = scenario.device.sender
             sender.after(RequestMatch(.uploadCrossSigningKeys)) { sender.answerWithEarlier(DeviceKeysQuery.self, times: 2) }
 
-            // Act
             let run = try await scenario.device.perform(try PreparedIdentityOperation.bootstrapCrossSigning())
             let outcome = try await scenario.settled(run)
             let published = try await scenario.checker.check(keys: []).master
             let held = try await Self.heldMaster(scenario)
 
-            // Assert
             #expect(scenario.device.sender.servedEarlier.count == 2, "earlier answers served")
             #expect(outcome == .succeeded)
             #expect(try await scenario.device.status(run.id) == .ended(.succeeded))
@@ -43,17 +40,14 @@ extension IdentityOperationTests {
     @Test
     func readsThatNeverCatchUpEndUnconfirmedAndKeepTheKeys() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let sender = scenario.device.sender
             sender.after(RequestMatch(.uploadCrossSigningKeys)) { sender.answerWithEarlier(DeviceKeysQuery.self, times: 1_000) }
 
-            // Act
             let run = try await scenario.device.perform(try PreparedIdentityOperation.bootstrapCrossSigning())
             let outcome = try await scenario.settled(run)
             let published = try await scenario.checker.check(keys: []).master
             let held = try await Self.heldMaster(scenario)
 
-            // Assert
             #expect(scenario.device.sender.servedEarlier.count >= 8, "earlier answers served")
             #expect(outcome == .failed(.preconditionFailed))
             #expect(try await scenario.device.status(run.id) == .ended(.publicationUnconfirmed))
@@ -68,19 +62,16 @@ extension IdentityOperationTests {
     @Test
     func anotherIdentityOnTwoReadsEndsSuperseded() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let sender = scenario.device.sender
             let other = Recorded<DriverReset>()
             sender.after(RequestMatch(.uploadCrossSigningKeys)) {
                 other.record(try DriverReset(try await scenario.driver.send("full_reset", ["mode": "merge"])))
             }
 
-            // Act
             let run = try await scenario.device.perform(try PreparedIdentityOperation.bootstrapCrossSigning())
             let outcome = try await scenario.settled(run)
             let held = try await Self.heldMaster(scenario)
 
-            // Assert
             let reset = try #require(other.first)
             #expect(outcome == .failed(.preconditionFailed))
             #expect(try await scenario.device.status(run.id) == .ended(.resetSuperseded))
@@ -98,7 +89,6 @@ extension IdentityOperationTests {
     @Test
     func aThirdIdentityPublishedJustBeforeTheUploadStandsAndTheBootstrapEnds() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let sender = scenario.device.sender
             let other = Recorded<String>()
             sender.before(RequestMatch(.uploadCrossSigningKeys)) {
@@ -106,13 +96,11 @@ extension IdentityOperationTests {
                 sender.answerWithEarlier(DeviceKeysQuery.self, times: 1)
             }
 
-            // Act
             let run = try await scenario.device.perform(try PreparedIdentityOperation.bootstrapCrossSigning())
             _ = try await scenario.settled(run)
             let published = try await scenario.checker.check(keys: []).master
             let held = try await Self.heldMaster(scenario)
 
-            // Assert
             let third = try #require(other.first)
             #expect(try await scenario.device.status(run.id) == .ended(.concurrentReset))
             #expect(published == third)
@@ -124,7 +112,6 @@ extension IdentityOperationTests {
     @Test
     func aThirdIdentityOnOneReadAtStepFiveIsReadAgainAndTheResetSucceeds() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             _ = try await scenario.establishIdentity()
             let sender = scenario.device.sender
             let third = Recorded<EarlierAnswer>()
@@ -140,13 +127,11 @@ extension IdentityOperationTests {
                 }
             }
 
-            // Act
             let run = try await scenario.device.perform(try PreparedIdentityOperation.resetIdentity())
             let outcome = try await scenario.settled(run)
             let published = try await scenario.checker.check(keys: []).master
             let held = try await Self.heldMaster(scenario)
 
-            // Assert
             #expect(scenario.device.sender.servedEarlier.count == 1, "earlier answers served")
             #expect(outcome == .succeeded)
             #expect(try await scenario.device.status(run.id) == .ended(.succeeded))
@@ -160,7 +145,6 @@ extension IdentityOperationTests {
     @Test
     func aLaggingReadAtStepFiveIsReadAgainAndTheResetSucceeds() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             _ = try await scenario.establishIdentity()
             let sender = scenario.device.sender
             let before = Recorded<EarlierAnswer>()
@@ -175,13 +159,11 @@ extension IdentityOperationTests {
                 }
             }
 
-            // Act
             let run = try await scenario.device.perform(try PreparedIdentityOperation.resetIdentity())
             let outcome = try await scenario.settled(run)
             let published = try await scenario.checker.check(keys: []).master
             let held = try await Self.heldMaster(scenario)
 
-            // Assert
             #expect(scenario.device.sender.servedEarlier.count == 2, "earlier answers served")
             #expect(outcome == .succeeded)
             #expect(try await scenario.device.status(run.id) == .ended(.succeeded))
@@ -195,7 +177,6 @@ extension IdentityOperationTests {
     @Test
     func readsAtStepFiveThatNeverCatchUpLetTheResetGoOn() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             _ = try await scenario.establishIdentity()
             let sender = scenario.device.sender
             let before = Recorded<EarlierAnswer>()
@@ -210,13 +191,11 @@ extension IdentityOperationTests {
                 }
             }
 
-            // Act
             let run = try await scenario.device.perform(try PreparedIdentityOperation.resetIdentity())
             let outcome = try await scenario.settled(run)
             let published = try await scenario.checker.check(keys: []).master
             let held = try await Self.heldMaster(scenario)
 
-            // Assert
             #expect(scenario.device.sender.servedEarlier.count == 8, "earlier answers served")
             #expect(before.first != nil)
             #expect(outcome == .succeeded)

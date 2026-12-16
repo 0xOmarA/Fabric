@@ -23,7 +23,6 @@ struct TimelineFocusTests {
     /// focusing on the older message shows the island's three messages and nothing of `main`, away from the live end,
     /// with no request to DC, since the event is already placed.
     @Test func focusOnIslandEventShowsTheIslandRowsWithoutAskingDC() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Focus", members: [PresentationStore.alice])
         try await store.syncLimited([TestMessage("$new", in: Self.room, body: "newest", at: Self.day + 9_000)], prevBatch: "t-main")
@@ -33,13 +32,11 @@ struct TimelineFocusTests {
         let model = TimelineModel(context: store.timelineContext(frames: frames, pagination: pagination), room: Self.room, thread: .main)
         await frames.run { model.statistics.applications == 1 }
 
-        // Act
         model.focus(on: try EventId("$old"))
         await frames.run { model.statistics.applications == 2 }
         let shown = Self.events(in: model.rows)
         let edge: LiveEdgeState? = if case .loaded(let loaded) = model.content { loaded.output.liveEdge } else { nil }
 
-        // Assert
         #expect(shown == [try EventId("$before"), try EventId("$old"), try EventId("$after")])
         #expect(edge == .notAtLiveEnd)
         #expect(pagination.demands.isEmpty)
@@ -51,7 +48,6 @@ struct TimelineFocusTests {
     /// shows with the message. Every ask is a task the model owns until DC answers, so the task count after the
     /// unrelated commit's frame tells at once whether that read asked again.
     @Test func focusOnUnplacedEventAsksDCOnceAndShowsTheIslandItPlaces() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Focus", members: [PresentationStore.alice])
         try await store.syncLimited([TestMessage("$new", in: Self.room, body: "newest", at: Self.day + 9_000)], prevBatch: "t-main")
@@ -61,7 +57,6 @@ struct TimelineFocusTests {
         await frames.run { model.statistics.applications == 1 }
         let old = try EventId("$old")
 
-        // Act
         model.focus(on: old)
         await frames.run { model.statistics.applications == 2 }
         await pagination.untilWaiting()
@@ -76,7 +71,6 @@ struct TimelineFocusTests {
         pagination.releaseAll(with: .nothingToFill)
         let after = Self.events(in: model.rows)
 
-        // Assert
         #expect(before.isEmpty)
         #expect(tasksAfterCommit == tasksAsking)
         #expect(demandsAfterCommit == [.focus(Self.room, old)])
@@ -92,7 +86,6 @@ struct TimelineFocusTests {
     /// it returns, so the model's task count after the commit's frame is its listeners alone unless that read asked
     /// again.
     @Test func failedFocusIsAskedAgainOnlyByRefreshOrRefocusNotByCommits() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Focus", members: [PresentationStore.alice])
         try await store.syncLimited([TestMessage("$new", in: Self.room, body: "newest", at: Self.day + 9_000)], prevBatch: "t-main")
@@ -109,7 +102,6 @@ struct TimelineFocusTests {
         pagination.releaseAll(with: .focused(.notFound))
         await untilObserved { model.focus == .notFound(old) }
 
-        // Act
         try await store.sync([TestMessage("$newer", in: Self.room, body: "still newer", at: Self.day + 10_000)])
         await frames.run { model.statistics.applications == 3 }
         let tasksAfterCommit = model.runningTasks
@@ -125,7 +117,6 @@ struct TimelineFocusTests {
         await pagination.untilWaiting()
         pagination.releaseAll(with: .focused(.notFound))
 
-        // Assert
         #expect(tasksAsking == listening + 1)
         #expect(tasksAfterCommit == listening)
         #expect(demandsAfterCommit == [.focus(Self.room, old)])
@@ -138,7 +129,6 @@ struct TimelineFocusTests {
     /// focused, where a server answers that it is not there. The room focused has its own `main` messages and an
     /// island, so the window does look the event up among the room's sequences, which must not find the other room's.
     @Test func focusOnEventOfAnotherRoomShowsNoneOfItsRows() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Focus", members: [PresentationStore.alice])
         try await store.syncLimited([TestMessage("$new", in: Self.room, body: "newest", at: Self.day + 9_000)], prevBatch: "t-main")
@@ -150,14 +140,12 @@ struct TimelineFocusTests {
         let model = TimelineModel(context: store.timelineContext(frames: frames, pagination: pagination), room: Self.room, thread: .main)
         await frames.run { model.statistics.applications == 1 }
 
-        // Act
         model.focus(on: try EventId("$foreign"))
         await frames.run { model.statistics.applications == 2 }
         await pagination.untilWaiting()
         let shown = Self.events(in: model.rows)
         pagination.releaseAll(with: .focused(.notFound))
 
-        // Assert
         #expect(shown.isEmpty)
         #expect(pagination.demands == [.focus(Self.room, try EventId("$foreign"))])
         await store.release()
@@ -166,7 +154,6 @@ struct TimelineFocusTests {
     /// The account's own message in `main` sets its read position there: a window focused on an island shows no read
     /// marker, since the position's main-sequence key says nothing about the island's rows.
     @Test func islandWindowShowsNoReadMarkerOfTheMainSequence() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Focus", members: [PresentationStore.alice])
         try await store.syncLimited(
@@ -180,12 +167,10 @@ struct TimelineFocusTests {
         await frames.run { model.statistics.applications == 1 }
         let markerInMain = model.rows.contains { $0.id == .readMarker }
 
-        // Act
         model.focus(on: try EventId("$old"))
         await frames.run { model.statistics.applications == 2 }
         let markerInIsland = model.rows.contains { $0.id == .readMarker }
 
-        // Assert
         #expect(markerInMain)
         #expect(Self.events(in: model.rows) == [try EventId("$before"), try EventId("$old"), try EventId("$after")])
         #expect(!markerInIsland)

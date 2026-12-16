@@ -37,16 +37,13 @@ struct GuestReplacementTests {
     /// the server gets exactly one read receipt for the room, at the newer message. A carry that does not wait for the
     /// lock carries the older position at once and never sends the newer one.
     @Test func aPositionTheGuestsYieldingOwnerCommitsWhileTheCarryWaitsIsPublishedOnceAtTheNewerEvent() async throws {
-        // Arrange
         let mac = try LifecycleMac(upgrade: .inPlace(.revokedBeforeAnswer))
         mac.server.addRoute(LifecycleMac.receipts)
         let guest = try await GuestSeed.signIn(on: mac)
         let bob = try InProcessPeer(connection: mac.server, account: try mac.model.registerUser("bob"))
 
-        // Act
         let round = try await YieldingCarryRound.run(guest: guest, bob: bob, on: mac)
 
-        // Assert
         #expect(round.interrupted)
         #expect(round.carriedWhileHeld == [])
         #expect(round.receiptsWhileHeld == [])
@@ -66,7 +63,6 @@ struct GuestReplacementTests {
     /// Mac and signs it out with the password (the server's interactive authentication of `POST /delete_devices`, scripted
     /// in the test), and the offer is answered.
     @Test func aMemberSignInOfAnInterruptedGuestsUserReplacesItAndCarriesItsKeysPositionsAndDirectChat() async throws {
-        // Arrange
         let mac = try LifecycleMac(upgrade: .inPlace(.revokedBeforeAnswer))
         mac.server.addRoute(LifecycleMac.receipts)
         let guest = try await GuestSeed.signIn(on: mac)
@@ -78,10 +74,8 @@ struct GuestReplacementTests {
         let bob = try InProcessPeer(connection: mac.server, account: bobAccount)
         try await bob.uploadKeys()
 
-        // Act
         let round = try await ReplacingSignInRound.run(guest: guest, bob: bob, bobAccount: bobAccount, deletions: deletions, on: mac)
 
-        // Assert
         #expect(round.decryptedByGuest == ReplacingSignInRound.secret)
         #expect(round.interruptedJournal == .found(.requested))
         #expect(round.replacing?.replaces == .replacing(guest.key))

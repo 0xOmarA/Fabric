@@ -11,7 +11,6 @@ struct OpenAPISchemaTests {
     /// accepted after Fabric decoded it into its model and encoded it again, so a model never turns a valid
     /// body into an invalid one (a missing member, a renamed key, a wrong type).
     @Test func reencodedSpecExamplesStayValidAgainstTheOpenAPISchemas() throws {
-        // Arrange
         let examples = try SpecFixtures.examples().filter { example in
             example.kind == "request" || (example.status.map { (200..<300).contains($0) } ?? false)
         }
@@ -26,12 +25,10 @@ struct OpenAPISchemaTests {
             reencoded.append(sample(encoded))
         }
 
-        // Act
         let verdicts = try OpenAPISchemaOracle.verdicts(for: reencoded, and: originals)
         let after = verdicts.first
         let before = verdicts.second
 
-        // Assert
         let regressions = zip(zip(reencoded, before), after).filter { element in element.0.1.accepted && !element.1.accepted }
             .map { element in "\(element.0.0.operationId) \(element.0.0.kind): \(element.1.errors)" }
         #expect(regressions.isEmpty, "\(regressions)")
@@ -43,7 +40,6 @@ struct OpenAPISchemaTests {
     /// The oracle refuses what breaks a schema: a response without its required `event_id`, a request
     /// body of the wrong type, and a login flow list that is not an array.
     @Test func schemaOracleRefusesValuesThatBreakTheSchema() throws {
-        // Arrange
         let broken = [
             OpenAPICase(operationId: "sendMessage", kind: "response", status: 200, value: .object(JSONObject())),
             OpenAPICase(operationId: "sendMessage", kind: "request", status: nil, value: .string("not an object")),
@@ -57,12 +53,10 @@ struct OpenAPISchemaTests {
                 value: .object(JSONObject(members: [JSONObject.Member(key: "event_id", value: "$a:example.org")])))
         ]
 
-        // Act
         let verdicts = try OpenAPISchemaOracle.verdicts(for: broken, and: valid)
         let refused = verdicts.first
         let accepted = verdicts.second
 
-        // Assert
         #expect(refused.map { $0.accepted } == [false, false, false])
         #expect(accepted.map { $0.accepted } == [true])
     }
@@ -70,7 +64,6 @@ struct OpenAPISchemaTests {
     /// Bodies that Fabric builds itself (a login, a key upload, a room creation, a send of an event)
     /// validate against the schema of their operation.
     @Test func builtRequestBodiesValidateAgainstTheOpenAPISchemas() throws {
-        // Arrange
         let login = LoginRequest(
             type: .password, identifier: .user("@alice:example.org"), password: Passphrase("hunter2"), initialDeviceDisplayName: "Fabric on a Mac",
             refreshToken: false)
@@ -83,10 +76,8 @@ struct OpenAPISchemaTests {
                 value: .object(JSONObject(members: [JSONObject.Member(key: "msgtype", value: "m.text"), JSONObject.Member(key: "body", value: "hi")]))),
         ]
 
-        // Act
         let verdicts = try OpenAPISchemaOracle.verdicts(for: cases)
 
-        // Assert
         #expect(verdicts.map { $0.errors } == [[], [], []])
         #expect(verdicts.map { $0.accepted } == [true, true, true])
     }

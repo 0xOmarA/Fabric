@@ -31,20 +31,17 @@ struct RoomAdminCardsReleaseCompositionTests {
     /// Upgrade card among them, frees the account's session once the app quit and the composition is gone, and no
     /// tracked task of the app is alive at the end.
     @Test func quittingAWindowThatShowedTheAdminCardsFreesTheSessionAndLeavesNoTaskAlive() async throws {
-        // Arrange
         var open: OpenWindow? = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.admin]]) { scene, account in
             try await scene.recordFacts(versions: ["v1.15"], capabilities: Self.capabilities, of: account.key)
             scene.transport.answer(.get, "/_matrix/client/v3/directory/list/room/!room0:fabric.test", status: 200, body: #"{"visibility":"private"}"#)
         }
         let scene = try #require(open).scene
 
-        // Act
         let shown = try await Self.showUpgradeCardAndQuit(try #require(open))
         open = nil
         let rested = await scene.rest()
         let live = scene.time.activity.snapshot?.live
 
-        // Assert
         #expect(shown.offered, "the Settings tab showed no Upgrade Conversation…")
         #expect(shown.end == .quit)
         #expect(rested == .resting)

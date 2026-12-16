@@ -23,14 +23,12 @@ struct DiskFullParityTests {
     /// about a megabyte. Both fail with `diskFull`, both keep the ten rows and their database file byte for byte, and
     /// once space is back (the volume's ballast deleted, the fault released) both commit the same transaction once.
     @Test func realFullVolumeFailsAStoreWriteAsTheTestVFSFullFaultDoes() async throws {
-        // Arrange
         let image = try DiskImage.create(in: try TestScratch.newFolder(named: "volume"), size: 16 * 1024 * 1024)
         defer { image.detach() }
         let real = try await ParityProbeStore.make(at: image.mountPoint.appending(path: "real", directoryHint: .isDirectory), world: .none)
         let modelled = try await ParityProbeStore.make(at: try TestScratch.newFolder(named: "modelled"), world: .registered)
         let remainder = try VolumeRemainder.reserve(on: image.mountPoint)
 
-        // Act
         try image.exhaustSpace()
         try remainder.fill()
         let realFailure = await real.attemptBulk()
@@ -43,7 +41,6 @@ struct DiskFullParityTests {
         let modelledResumed = await modelled.attemptBulk()
         let afterRelease = [try await real.reading(), try await modelled.reading()]
 
-        // Assert
         #expect(realFailure == .failed(.diskFull))
         #expect(modelledFailure == realFailure)
         #expect(whileFull == [real.committed, modelled.committed])

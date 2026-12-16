@@ -22,18 +22,15 @@ struct AgentWriteReadModelTests {
     /// leaves encrypted conversations out gets `hidden` (so the tool refuses instead of creating a second chat), and a
     /// person with no chat gets `none` under either.
     @Test func directChatChoicesHideAnEncryptedChatFromAGrantThatExcludesThem() async throws {
-        // Arrange
         let harness = try await SendHarness.make(projections: .relationsAndSummaries, binding: .bound)
         let chat = try RoomId("!encrypted-dm:example.org")
         try await harness.join(chat, state: try Self.directChat(chat, with: Self.bob, encrypted: true))
         try await harness.setDirect(chat, user: Self.bob)
 
-        // Act
         let shown = try await DirectChatChoices(scope: Self.scope(harness, .everyRoom)).choice(with: Self.bob)
         let hidden = try await DirectChatChoices(scope: Self.scope(harness, .unencryptedOnly)).choice(with: Self.bob)
         let nobody = try await DirectChatChoices(scope: Self.scope(harness, .unencryptedOnly)).choice(with: Self.carol)
 
-        // Assert
         #expect(shown == .joined(chat))
         #expect(hidden == .hidden)
         #expect(nobody == DirectChatChoice.none)
@@ -41,16 +38,13 @@ struct AgentWriteReadModelTests {
 
     /// An unencrypted direct chat with bob stays the joined chat under a grant that leaves encrypted conversations out.
     @Test func directChatChoicesKeepAnUnencryptedChatUnderAnyGrant() async throws {
-        // Arrange
         let harness = try await SendHarness.make(projections: .relationsAndSummaries, binding: .bound)
         let chat = try RoomId("!plain-dm:example.org")
         try await harness.join(chat, state: try Self.directChat(chat, with: Self.bob, encrypted: false))
         try await harness.setDirect(chat, user: Self.bob)
 
-        // Act
         let choice = try await DirectChatChoices(scope: Self.scope(harness, .unencryptedOnly)).choice(with: Self.bob)
 
-        // Assert
         #expect(choice == .joined(chat))
     }
 
@@ -58,19 +52,16 @@ struct AgentWriteReadModelTests {
     /// for a message to bob, and none for carol; once the grant leaves encrypted conversations out, an invitation whose
     /// stripped state shows encryption is `hidden`.
     @Test func directChatChoicesPickAPendingDirectInvitationFromThePerson() async throws {
-        // Arrange
         let harness = try await SendHarness.make(projections: .relationsAndSummaries, binding: .bound)
         let plain = try RoomId("!invited-dm:example.org")
         let invite = #"{"type":"m.room.member","state_key":"@me:example.org","sender":"@bob:example.org","content":{"membership":"invite","is_direct":true}}"#
         try await harness.invite(plain, stripped: [invite])
 
-        // Act
         let toBob = try await DirectChatChoices(scope: Self.scope(harness, .unencryptedOnly)).choice(with: Self.bob)
         let toCarol = try await DirectChatChoices(scope: Self.scope(harness, .unencryptedOnly)).choice(with: Self.carol)
         try await harness.invite(plain, stripped: [invite, #"{"type":"m.room.encryption","state_key":"","sender":"@bob:example.org","content":{"algorithm":"m.megolm.v1.aes-sha2"}}"#])
         let hidden = try await DirectChatChoices(scope: Self.scope(harness, .unencryptedOnly)).choice(with: Self.bob)
 
-        // Assert
         #expect(toBob == .invited(plain))
         #expect(toCarol == DirectChatChoice.none)
         #expect(hidden == .hidden)
@@ -78,16 +69,13 @@ struct AgentWriteReadModelTests {
 
     /// The ignore list answers for the person on it and no one else.
     @Test func ignoredPeopleNameOnlyThePersonTheUserIgnores() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         try await IgnoredUserRows.ignore(Self.carol, writer: harness.writer)
         let people = IgnoredPeople(scope: Self.scope(harness, .everyRoom))
 
-        // Act
         let carol = try await people.ignores(Self.carol)
         let bob = try await people.ignores(Self.bob)
 
-        // Assert
         #expect(carol)
         #expect(!bob)
     }
@@ -95,12 +83,10 @@ struct AgentWriteReadModelTests {
     /// The user is "Myself" in the harness's room: that name is shown everywhere, another is not; once a second joined
     /// room shows another name for the user, "Myself" no longer holds everywhere.
     @Test func ownDisplayNamesHoldOnlyWhenEveryJoinedRoomShowsTheName() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         let names = OwnDisplayNames(scope: Self.scope(harness, .everyRoom))
         let elsewhere = try RoomId("!elsewhere:example.org")
 
-        // Act
         let everywhere = try await names.everyJoinedRoomShows(UserText("Myself"))
         let other = try await names.everyJoinedRoomShows(UserText("Someone Else"))
         try await harness.join(
@@ -111,7 +97,6 @@ struct AgentWriteReadModelTests {
             ])
         let afterSecondRoom = try await names.everyJoinedRoomShows(UserText("Myself"))
 
-        // Assert
         #expect(everywhere)
         #expect(!other)
         #expect(!afterSecondRoom)
@@ -121,7 +106,6 @@ struct AgentWriteReadModelTests {
     /// finds the name not shown everywhere, and one that leaves encrypted conversations out reads only the room it
     /// shows, so the hidden room's name never decides its answer.
     @Test func ownDisplayNamesLeaveOutTheRoomsTheGrantHides() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         let hidden = try RoomId("!hidden:example.org")
         try await harness.join(
@@ -132,18 +116,15 @@ struct AgentWriteReadModelTests {
                 try RoomEvents.state("m.room.encryption", "", #"{"algorithm":"m.megolm.v1.aes-sha2"}"#, id: "$encryption-hidden", in: hidden),
             ])
 
-        // Act
         let everyRoom = try await OwnDisplayNames(scope: Self.scope(harness, .everyRoom)).everyJoinedRoomShows(UserText("Myself"))
         let shownRooms = try await OwnDisplayNames(scope: Self.scope(harness, .unencryptedOnly)).everyJoinedRoomShows(UserText("Myself"))
 
-        // Assert
         #expect(!everyRoom)
         #expect(shownRooms)
     }
 
     /// Two rooms named "Design" and "Ops": each room's settings say its own name holds and the other room's does not.
     @Test func roomSettingsStatesReadTheNameOfTheirOwnRoomOnly() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         let design = try RoomId("!design:example.org")
         let ops = try RoomId("!ops:example.org")
@@ -154,12 +135,10 @@ struct AgentWriteReadModelTests {
         }
         let scope = Self.scope(harness, .everyRoom)
 
-        // Act
         let designIsDesign = try await RoomSettingsStates(scope: scope, room: VisibleRoom(resolvedByGrant: design)).nameIs(UserText("Design"))
         let designIsOps = try await RoomSettingsStates(scope: scope, room: VisibleRoom(resolvedByGrant: design)).nameIs(UserText("Ops"))
         let opsIsOps = try await RoomSettingsStates(scope: scope, room: VisibleRoom(resolvedByGrant: ops)).nameIs(UserText("Ops"))
 
-        // Assert
         #expect(designIsDesign)
         #expect(!designIsOps)
         #expect(opsIsOps)
@@ -168,7 +147,6 @@ struct AgentWriteReadModelTests {
     /// Among the IDs a message writes, the room's joined and invited members are present; one who left, a stranger and a
     /// member of another room are not.
     @Test func presentMembersAreTheJoinedAndInvitedAmongTheWrittenIDs() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         let room = try RoomId("!members:example.org")
         let dave = try UserId("@dave:example.org")
@@ -185,10 +163,8 @@ struct AgentWriteReadModelTests {
         ])
         let facts = RoomFactsRepository(scope: Self.scope(harness, .everyRoom), room: VisibleRoom(resolvedByGrant: room))
 
-        // Act
         let present = try await facts.presentMembers(among: [Self.bob, Self.carol, dave, erin, stranger])
 
-        // Assert
         #expect(present == [Self.bob, Self.carol])
     }
 
@@ -200,19 +176,16 @@ struct AgentWriteReadModelTests {
     /// person asked counted under a grant that hides nothing (a typed stranger on another server then passed the Read
     /// Only reach and was looked up there, the leak `OtherServerReachTests` found).
     @Test func sharedPeopleAreThoseInAConversationTheGrantShows() async throws {
-        // Arrange
         let harness = try await SendHarness.make(projections: .relationsAndSummaries, binding: .bound)
         let hidden = try RoomId("!hidden-shared:example.org")
         let visible = try RoomId("!visible-shared:example.org")
         try await harness.join(hidden, state: try Self.room(hidden, tag: "hidden", members: [Self.bob, Self.carol], encrypted: true))
         try await harness.join(visible, state: try Self.room(visible, tag: "visible", members: [Self.carol], encrypted: false))
 
-        // Act
         let stranger = try UserId("@stranger:elsewhere.example")
         let every = try await SharedPeople(scope: Self.scope(harness, .everyRoom)).sharing([Self.bob, Self.carol, stranger])
         let limited = try await SharedPeople(scope: Self.scope(harness, .unencryptedOnly)).sharing([Self.bob, Self.carol, stranger])
 
-        // Assert
         #expect(every == [Self.bob, Self.carol])
         #expect(limited == [Self.carol])
     }

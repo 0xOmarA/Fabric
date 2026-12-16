@@ -19,19 +19,16 @@ struct ReplyOfferedWhereAllowedTests {
 
     /// Alice's message in each conversation: Mark as Read alone where the account may not post, Reply where it may.
     @Test func replyIsOfferedOnlyWhereTheAccountMayPost() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRooms([Self.announcements, Self.open], members: [Self.alice])
         try await fixture.placeState(Self.announcements, Self.state(messagesNeed: 50))
         try await fixture.placeState(Self.open, Self.state(messagesNeed: 0))
 
-        // Act
         try await fixture.sync(Self.announcements, [.text("$a1", from: Self.alice, "maintenance tonight")], origin: LedgerOrigins.live())
         try await fixture.sync(Self.open, [.text("$o1", from: Self.alice, "lunch?")], origin: LedgerOrigins.live())
         let presented = try await fixture.presented()
         let categories = presented.compactMap { $0.request?.category }
 
-        // Assert
         #expect(categories.count == 2)
         #expect(categories.contains(.placeholder))
         #expect(categories.contains(.message))
@@ -39,14 +36,11 @@ struct ReplyOfferedWhereAllowedTests {
 
     /// The decision alone: refused only when the rules are known and the account's power is below the level.
     @Test func theOfferFollowsTheKnownRulesOnly() throws {
-        // Arrange
         let account = LedgerFixture.me
         let type = try EventType("m.room.message")
 
-        // Act
         let unknown = ReplyOffer.of(account: account, levels: .unknown(.partialData), creators: .unknown(.partialData), sending: type)
 
-        // Assert
         #expect(unknown == .offered)
     }
 

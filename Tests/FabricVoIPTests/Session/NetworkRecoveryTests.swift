@@ -29,14 +29,12 @@ import Testing
     /// the top of the open offer, but once Bob's answer is applied with ICE still down, a fresh restart is offered at
     /// once, gathered on the network that is back, and the call connects on it.
     @Test func networkBackWhileARestartAwaitsItsAnswerOffersAFreshRestartOnceItIsApplied() async {
-        // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room)
         await harness.registry.deliver(.connection(.disconnected), from: ConnectedCalls.media)
         await harness.advance(.seconds(5))
         let offline = restartOffers(harness)
 
-        // Act
         await harness.advance(.seconds(3))
         await harness.registry.networkChanged()
         let whileAwaiting = restartOffers(harness)
@@ -48,7 +46,6 @@ import Testing
         await harness.registry.deliver(.connection(.connected), from: ConnectedCalls.media)
         let recovered = await harness.phase(in: room)
 
-        // Assert
         #expect(offline == 1)
         #expect(whileAwaiting == 1)
         #expect(marked.restart?.network == .changed)
@@ -61,7 +58,6 @@ import Testing
     /// A restart whose answer is applied while ICE is still down meets a network change: a fresh restart is offered at
     /// once.
     @Test func networkChangeAfterARestartIsAppliedOffersAFreshOneAtOnce() async {
-        // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room)
         await harness.registry.deliver(.connection(.disconnected), from: ConnectedCalls.media)
@@ -69,11 +65,9 @@ import Testing
         await harness.remote("m.call.negotiate", bobAnswer, in: room)
         let applied = await harness.phase(in: room)
 
-        // Act
         await harness.registry.networkChanged()
         let restarted = await harness.phase(in: room)
 
-        // Assert
         #expect(applied.restart?.progress == .applied)
         #expect(restartOffers(harness) == 2)
         #expect(restarted.restart?.progress == .awaitingAnswer)
@@ -82,11 +76,9 @@ import Testing
     /// Two outages in one call, as a laptop moving from Wi-Fi to tethering and back: each restarts ICE 5 s after the
     /// loss, each recovers, and the call goes on; nothing is hung up.
     @Test func secondOutageInOneCallRestartsAgainAndRecovers() async {
-        // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room)
 
-        // Act
         var recoveries: [CallSessionPhase?] = []
         for _ in 0..<2 {
             await harness.registry.deliver(.connection(.disconnected), from: ConnectedCalls.media)
@@ -97,7 +89,6 @@ import Testing
             await harness.advance(.seconds(60))
         }
 
-        // Assert
         #expect(restartOffers(harness) == 2)
         let allRecovered = recoveries.allSatisfy { $0.isStablyConnected }
         #expect(allRecovered, "\(recoveries)")
@@ -108,12 +99,10 @@ import Testing
     /// The limit is time without a connection, not a count: network changes 8 s and 20 s into an outage each restart
     /// ICE, the call is alive 29 s after the loss, and it hangs up with `ice_timeout` at 30 s.
     @Test func outageEndsTheCallThirtySecondsAfterTheLossWhateverRestartsRan() async {
-        // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room)
         await harness.registry.deliver(.connection(.disconnected), from: ConnectedCalls.media)
 
-        // Act
         await harness.advance(.seconds(5))
         await harness.remote("m.call.negotiate", bobAnswer, in: room)
         await harness.advance(.seconds(3))
@@ -126,7 +115,6 @@ import Testing
         await harness.advance(.seconds(1))
         let at30 = await harness.registry.outcome(of: call)
 
-        // Assert
         #expect(restartOffers(harness) == 3)
         #expect(at29 == nil)
         #expect(at30 == .iceTimeout)
@@ -137,17 +125,14 @@ import Testing
     /// that restart has no answer 15 s later it is rolled back and the call goes on over the connection it has, instead
     /// of ending a call that works.
     @Test func restartBegunWhileTheConnectionHeldIsDroppedAndTheCallGoesOn() async {
-        // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room)
         await harness.registry.networkChanged()
         let restarting = await harness.phase(in: room)
 
-        // Act
         await harness.advance(.seconds(15))
         let after = await harness.phase(in: room)
 
-        // Assert
         #expect(restarting.restart?.progress == .awaitingAnswer)
         #expect(after.isStablyConnected)
         #expect(harness.engine.operations.last == .rollback(ConnectedCalls.media))
@@ -157,20 +142,17 @@ import Testing
     /// Bob restarts first: his offer 3 s into the outage is answered, and this device's own restart waits a further 5 s
     /// from that answer instead of meeting Bob's at the 5 s mark.
     @Test func answeringThePeersRestartPostponesThisDevicesOwn() async {
-        // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room)
         await harness.registry.deliver(.connection(.disconnected), from: ConnectedCalls.media)
         await harness.advance(.seconds(3))
 
-        // Act
         await harness.remote("m.call.negotiate", bobOffer, in: room)
         await harness.advance(.seconds(2))
         let atFive = restartOffers(harness)
         await harness.advance(.seconds(3))
         let atEight = restartOffers(harness)
 
-        // Assert
         #expect(harness.engine.operations.contains(.answer(ConnectedCalls.media)))
         #expect(atFive == 0)
         #expect(atEight == 1)
@@ -178,7 +160,6 @@ import Testing
 
     /// A network change in a call that is still connecting, or of a version 0 peer, restarts nothing.
     @Test func networkChangeRestartsNothingWhileConnectingOrWithAVersionZeroPeer() async {
-        // Arrange
         let connecting = SessionHarness()
         await connecting.remote("m.call.invite", CallContent.invite("c1", party: "BOBPARTY"), in: room)
         await connecting.registry.answer(in: room, capture: SessionHarness.capture)
@@ -186,11 +167,9 @@ import Testing
         let legacy = SessionHarness()
         await ConnectedCalls.asCallee(legacy, in: room, version: 0, metadata: nil)
 
-        // Act
         await connecting.registry.networkChanged()
         await legacy.registry.networkChanged()
 
-        // Assert
         #expect(restartOffers(connecting) == 0)
         #expect(restartOffers(legacy) == 0)
         #expect(await legacy.phase(in: room).isStablyConnected)

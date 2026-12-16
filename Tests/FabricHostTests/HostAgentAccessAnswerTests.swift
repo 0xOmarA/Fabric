@@ -32,7 +32,6 @@ struct HostAgentAccessAnswerTests {
     /// conversing consents, once reviewed, to every class Read and send admits now, which is every action class of 4.2's
     /// table (three of them with a Fabric-side step), and nothing else of it changes.
     @Test func reviewExtendsConsentedClassesToEveryClassTheScopeAdmits() async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "answers-review")
         let serving = try await world.serve()
         _ = try await world.approvedConnection(on: serving, scope: "readAndSend")
@@ -44,12 +43,10 @@ struct HostAgentAccessAnswerTests {
         try await world.controller.write(grants, of: record, line: "an older release's approval")
         let before = try await world.controller.currentGrants(of: record.identity.key)[world.account]
 
-        // Act
         let reviewed = await world.send("reviewAgentClient", ["client": .string(CompositionWorld.client)])
         let after = try await world.controller.currentGrants(of: record.identity.key)[world.account]
         await world.stop(serving)
 
-        // Assert
         #expect(reviewed[member: "ok"] == true)
         #expect(before?.consentedClasses == [.read, .converse])
         #expect(after?.consentedClasses == Set(ActionClass.allCases))
@@ -60,17 +57,14 @@ struct HostAgentAccessAnswerTests {
     /// `answerUIA` answers the challenge a parked account operation waits on through `account.provideInteractiveAuth`:
     /// the engine sends the request again, now carrying the password stage for the server's session.
     @Test func answerUIAGivesTheParkedOperationThePasswordStage() async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "answers-uia")
         let operation = try await Self.parkedDeletion(in: world)
 
-        // Act
         let answered = await world.send("answerUIA", ["account": .string(world.account.rawValue), "operation": .string(operation), "password": "secret-pw"])
         try await world.settle()
         let requests = world.host.server.exchanges(matching: Self.deleteDevices)
         await world.stopRuntime()
 
-        // Assert
         #expect(answered[member: "ok"] == true)
         #expect(requests.count == 2)
         let auth = Self.body(requests.last)[member: "auth"]
@@ -82,19 +76,16 @@ struct HostAgentAccessAnswerTests {
     /// `answerParkedIntent` with `cancel` cancels the parked operation's intent in the owner's writer: nothing is sent
     /// again and no live intent of the kind is left.
     @Test func answerParkedIntentCancelsTheParkedOperation() async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "answers-parked")
         let operation = try await Self.parkedDeletion(in: world)
         let before = Self.kinds(await world.send("probe", ["account": .string(world.account.rawValue), "probe": "intents"]))
 
-        // Act
         let answered = await world.send("answerParkedIntent", ["account": .string(world.account.rawValue), "operation": .string(operation), "answer": "cancel"])
         try await world.settle()
         let after = Self.kinds(await world.send("probe", ["account": .string(world.account.rawValue), "probe": "intents"]))
         let requests = world.host.server.count(matching: Self.deleteDevices)
         await world.stopRuntime()
 
-        // Assert
         #expect(answered[member: "result"][member: "outcome"] == "cancelled")
         #expect(before.contains("account.deleteDevices"))
         #expect(!after.contains("account.deleteDevices"))
@@ -104,20 +95,17 @@ struct HostAgentAccessAnswerTests {
     /// `answerNeedsUser` reads the operation's status with the server's kinds: a UIA park's registered answer is the
     /// authentication sheet, so `answer.password` reaches the server with the operation's next attempt.
     @Test func answerNeedsUserGivesAUIAParkToTheAuthenticationSheet() async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "answers-needs-uia")
         let kinds = try DeleteDevicesProbe.table()
         let serving = try await world.serve { $0.replacing(kinds: kinds) }
         let operation = try await Self.parkedDeletion(in: world)
 
-        // Act
         let answered = await world.send(
             "answerNeedsUser", ["account": .string(world.account.rawValue), "operation": .string(operation), "answer": ["password": "secret-pw"]])
         try await world.settle()
         let requests = world.host.server.exchanges(matching: Self.deleteDevices)
         await world.stop(serving)
 
-        // Assert
         #expect(answered[member: "result"][member: "answered"] == "accountOperation")
         #expect(requests.count == 2)
         #expect(Self.body(requests.last)[member: "auth"][member: "password"] == "secret-pw")
@@ -128,7 +116,6 @@ struct HostAgentAccessAnswerTests {
     /// gets that edit submitted, and the owner imports and runs it, so the server receives the document's one write and
     /// keeps it.
     @Test func answerNeedsUserSubmitsTheRegisteredCommand() async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "answers-needs-command")
         let kinds = try DeleteDevicesRecordProbe.table()
         let serving = try await world.serve { $0.replacing(kinds: kinds) }
@@ -137,7 +124,6 @@ struct HostAgentAccessAnswerTests {
         let documents = AccountDataRoute.install(on: world.host.server)
         let payload: JSONValue = ["edit": ["recentEmoji", ["used", "🎉"]]]
 
-        // Act
         let answered = await world.send(
             "answerNeedsUser", ["account": .string(world.account.rawValue), "operation": .string(operation), "answer": ["payload": payload]])
         try await world.settle()
@@ -145,7 +131,6 @@ struct HostAgentAccessAnswerTests {
         let kept = documents.document(at: Self.recentEmoji)
         await world.stop(serving)
 
-        // Assert
         #expect(answered[member: "result"][member: "kind"] == "sync.editSharedDocument")
         #expect(writes == 1)
         #expect(kept?[member: "recent_emoji"][0][member: "emoji"] == "🎉")
@@ -154,18 +139,15 @@ struct HostAgentAccessAnswerTests {
     /// `writeAccountData` writes global account data through `sync.editSharedDocument`: the owner fetches the latest
     /// document, sends `m.recent_emoji` with the line's emoji once, reads it back and is done.
     @Test func writeAccountDataWritesGlobalAccountDataThroughTheEngine() async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "answers-account-data")
         let documents = AccountDataRoute.install(on: world.host.server)
 
-        // Act
         let written = await world.send("writeAccountData", ["account": .string(world.account.rawValue), "type": "m.recent_emoji"])
         try await world.settle()
         let writes = world.host.server.count(matching: RequestPattern(.put, Self.recentEmoji))
         let kept = documents.document(at: Self.recentEmoji)
         await world.stopRuntime()
 
-        // Assert
         #expect(written[member: "ok"] == true)
         #expect(writes == 1)
         #expect(kept?[member: "recent_emoji"][0][member: "emoji"] == "👍")
@@ -174,21 +156,18 @@ struct HostAgentAccessAnswerTests {
     /// `writeAccountData` with a room writes room account data through `sync.editSharedDocument`: the owner tags the
     /// joined room `u.fabric.host` with one write.
     @Test func writeAccountDataWritesRoomAccountDataThroughTheEngine() async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "answers-room-data")
         try await world.syncs.answerNext(with: CompositionWorld.joinedRoom(next: "s2"))
         try await world.settle()
         let documents = AccountDataRoute.install(on: world.host.server)
         let tags = "/_matrix/client/v3/user/%40alice%3Afabric.test/rooms/%21room%3Afabric.test/tags"
 
-        // Act
         let written = await world.send("writeAccountData", ["account": .string(world.account.rawValue), "type": "m.tag", "room": "!room:fabric.test"])
         try await world.settle()
         let writes = world.host.server.count(matching: RequestPattern(.put, tags + "/u.fabric.host"))
         let kept = documents.tagNames(at: tags)
         await world.stopRuntime()
 
-        // Assert
         #expect(written[member: "ok"] == true)
         #expect(writes == 1)
         #expect(kept == ["u.fabric.host"])
@@ -196,20 +175,17 @@ struct HostAgentAccessAnswerTests {
 
     /// `swapStepBodies` swaps two `access_step` rows' sealed bodies and keeps the rest of each row.
     @Test func swapStepBodiesSwapsTheSealedBodiesOfTwoRows() async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "answers-swap")
         let store = world.host.environment.agentStore
         let first = try await store.insertAccessStep(try Self.step(0x01, body: 0xA1, account: world.account))
         let second = try await store.insertAccessStep(try Self.step(0x02, body: 0xB2, account: world.account))
 
-        // Act
         let swapped = await world.send(
             "swapStepBodies", ["first": .string(Hexadecimal.encode(first.id.bytes)), "second": .string(Hexadecimal.encode(second.id.bytes))])
         let firstAfter = try await store.accessStep(first.id)
         let secondAfter = try await store.accessStep(second.id)
         await world.stopRuntime()
 
-        // Assert
         #expect(swapped[member: "ok"] == true)
         #expect(firstAfter?.body == second.body)
         #expect(secondAfter?.body == first.body)
@@ -223,7 +199,6 @@ struct HostAgentAccessAnswerTests {
     /// reading counts since the probe's last read. The catalog leaves out the account-gated tools, whose listing reads
     /// the account's server facts from its store.
     @Test func accessWorkCountsStatementsRowsAndCatalogReads() async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "answers-access-work")
         let bob = try await world.provision("@bob:fabric.test", device: "BOBDEV")
         try await world.settle()
@@ -239,7 +214,6 @@ struct HostAgentAccessAnswerTests {
         }.value
         _ = await world.send("probe", ["probe": "accessWork"])
 
-        // Act
         let read = await connection.call(8, "test_read_one_row", #"{"account":"@alice:fabric.test"}"#)
         try await world.settle()
         let afterCall = await world.send("probe", ["probe": "accessWork"])
@@ -248,7 +222,6 @@ struct HostAgentAccessAnswerTests {
         let afterList = await world.send("probe", ["probe": "accessWork"])
         await world.stop(serving)
 
-        // Assert
         #expect(read[member: "result"][member: "structuredContent"][member: "value"] == 1)
         #expect(selectOneSteps > 0)
         let expected: [String: JSONValue] = [
@@ -267,17 +240,14 @@ struct HostAgentAccessAnswerTests {
     /// The `bridgeTransfers` probe lists what the server's relays noted, oldest first, with sizes and refusals and no
     /// byte of a file.
     @Test func bridgeTransfersListsTheNotedStatsAndReads() async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "answers-transfers")
         let serving = try await world.serve()
         serving.service.transfers.note(BridgeTransferRecord(connection: 3, path: "/Users/alice/a.txt", transfer: .stat(.bytes(12))))
         serving.service.transfers.note(BridgeTransferRecord(connection: 3, path: "/Users/alice/b.txt", transfer: .read(.refused(.changed))))
 
-        // Act
         let probed = await world.send("probe", ["probe": "bridgeTransfers"])
         await world.stop(serving)
 
-        // Assert
         #expect(
             probed[member: "result"][member: "transfers"] == [
                 ["bytes": 12, "connection": 3, "end": "bytes", "kind": "stat", "path": "/Users/alice/a.txt"],

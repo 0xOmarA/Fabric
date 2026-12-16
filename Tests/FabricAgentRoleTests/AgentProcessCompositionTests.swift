@@ -26,17 +26,14 @@ struct AgentProcessCompositionTests {
     /// clock book, so a sealing key one episode makes available and a server time one episode measures are the ones agent
     /// access signs, verifies and stamps with.
     @Test func processHoldsOneCustodianAndOneClockBookForEveryReader() async throws {
-        // Arrange
         let starts = StartCount()
         let system = try TestAgentSystem.make(named: "one-custodian", starts: starts)
         let process = try await AgentProcess.compose(system: system)
 
-        // Act
         let first = process.episodeParts
         let second = process.episodeParts
         let episode = try AgentRuntimes.environment(of: process.episodeParts, safetyPasses: AgentEventFeed())
 
-        // Assert
         #expect(first.custodian === second.custodian)
         #expect(first.serverClocks === second.serverClocks)
         #expect(episode.custodian === first.custodian)
@@ -47,17 +44,14 @@ struct AgentProcessCompositionTests {
     /// listener only once the server is composed (`AgentAccessComposition.service`), so no client connects to a server
     /// that is not there and a composed server is never left unreachable.
     @Test func agentAccessStartsTheListenerOnceComposed() async throws {
-        // Arrange
         let starts = StartCount()
         let system = try TestAgentSystem.make(named: "listener-start", starts: starts)
         let process = try await AgentProcess.compose(system: system)
         let runtimes = try AgentRuntimes(process: process, safetyPasses: AgentEventFeed())
         let beforeComposition = starts.count
 
-        // Act
         let service = await AgentAccessComposition.service(process: process, runtimes: runtimes, events: AgentEventFeed())
 
-        // Assert
         #expect(beforeComposition == 0)
         #expect(service != nil)
         #expect(starts.count == 1)

@@ -17,7 +17,6 @@ struct FirstSegmentWatchTests {
     /// follows.
     @Test
     func theFirstFinalSegmentOfTheLeaseAndOfEachWakeIsAnnouncedOnceAfterItsWake() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let feed = ChangeFeed()
         let moments = TrackedFanOut<RefreshMoment>(buffering: .bufferingNewest(64))
@@ -30,7 +29,6 @@ struct FirstSegmentWatchTests {
         let commits = SegmentCommits(feed: feed)
         var readings: [[RefreshMoment]] = []
 
-        // Act
         try commits.publish(.partial(index: 0))
         await time.settle()
         readings.append(heard.all)
@@ -60,7 +58,6 @@ struct FirstSegmentWatchTests {
         moments.finish()
         await hearing.value
 
-        // Assert
         #expect(
             readings == [
                 [],

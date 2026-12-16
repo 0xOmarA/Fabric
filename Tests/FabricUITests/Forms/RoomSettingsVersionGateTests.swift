@@ -31,18 +31,15 @@ struct RoomSettingsVersionGateTests {
     /// encryption, or only the name, leaves the form as it was (no encryption question either) and asks the editor
     /// nothing.
     @Test func aGuestOnVersionOnePointOneSavesNoSetting() {
-        // Arrange
         let gateways = ScriptedRoomGateways()
         let model = RoomSettingsModel(room: Self.room, settings: Self.current, editor: gateways, capabilities: LiveCapabilities(Self.guest(["v1.1"])), time: ManualTimeSource().timeSource)
 
-        // Act
         let availability = model.changeAvailability
         model.save(Self.everything)
         let afterEverything = model.state
         model.save(Self.renamed)
         let afterRename = model.state
 
-        // Assert
         #expect(availability == .needsFullAccount)
         #expect(afterEverything == .editing(Self.current))
         #expect(afterRename == .editing(Self.current))
@@ -52,12 +49,10 @@ struct RoomSettingsVersionGateTests {
     /// The same form offers changes once the guest's server is known to reach v1.2, without being built again: saving the
     /// new name starts at once and ends with the name applied.
     @Test func aGuestsFormOffersChangesOnceItsServerReachesVersionOnePointTwo() async {
-        // Arrange
         let gateways = ScriptedRoomGateways()
         let capabilities = LiveCapabilities(Self.guest(["v1.1"]))
         let model = RoomSettingsModel(room: Self.room, settings: Self.current, editor: gateways, capabilities: capabilities, time: ManualTimeSource().timeSource)
 
-        // Act
         capabilities.update(Self.guest(["v1.1", "v1.2"]))
         let availability = model.changeAvailability
         model.save(Self.renamed)
@@ -65,7 +60,6 @@ struct RoomSettingsVersionGateTests {
         await model.settled()
         let saved = model.state
 
-        // Assert
         #expect(availability == .offered)
         #expect(started == .saving(done: [], remaining: 1))
         #expect(saved == .saved([RoomSettingResult(change: .name("Ideas"), outcome: .applied)]))
@@ -74,18 +68,15 @@ struct RoomSettingsVersionGateTests {
     /// A guest whose server stops being known to reach v1.2 while the encryption question is open changes nothing when
     /// it confirms: the form shows the settings as they are.
     @Test func aConfirmationAfterTheCapabilityIsLostChangesNothing() {
-        // Arrange
         let gateways = ScriptedRoomGateways()
         let capabilities = LiveCapabilities(Self.guest(["v1.2"]))
         let model = RoomSettingsModel(room: Self.room, settings: Self.current, editor: gateways, capabilities: capabilities, time: ManualTimeSource().timeSource)
         model.save(Self.everything)
         let asking = model.state
 
-        // Act
         capabilities.update(Self.guest(["v1.1"]))
         model.confirmEncryption()
 
-        // Assert
         #expect(asking == .confirmingEncryption(Self.everything))
         #expect(model.state == .editing(Self.current))
         #expect(gateways.asked.isEmpty)
@@ -94,7 +85,6 @@ struct RoomSettingsVersionGateTests {
     /// A member is offered changes whatever its server advertises, and a guest whose server's versions are not known
     /// is not.
     @Test func aMemberIsAlwaysOfferedChangesAndAGuestWithUnknownVersionsIsNot() {
-        // Arrange
         let member = RoomSettingsModel(
             room: Self.room, settings: Self.current, editor: ScriptedRoomGateways(),
             capabilities: LiveCapabilities(AccountCapabilities(access: .member, versions: .known(SupportedVersions(versions: ["v1.1"])))), time: ManualTimeSource().timeSource)
@@ -102,10 +92,8 @@ struct RoomSettingsVersionGateTests {
             room: Self.room, settings: Self.current, editor: ScriptedRoomGateways(),
             capabilities: LiveCapabilities(AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded))), time: ManualTimeSource().timeSource)
 
-        // Act
         let offered = [member.changeAvailability, unknown.changeAvailability]
 
-        // Assert
         #expect(offered == [.offered, .needsFullAccount])
     }
 }

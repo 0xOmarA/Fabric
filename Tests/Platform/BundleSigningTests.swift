@@ -16,19 +16,16 @@ import Testing
     /// self-signed case is the unlisted fingerprint it reduces to (`find-identity -v` never lists an untrusted
     /// certificate), and a self-signed signature is covered by the `anchor apple generic` check of `verify`.
     @Test func bundleRefusesSelfSignedAndUnlistedAdHoc() throws {
-        // Arrange
         let output = try Repository.scratchFolder(named: "bundle-output")
         let unlisted = try Self.identityPlist(naming: String(repeating: "0", count: 40))
         let adHoc = try TinyBundle.make()
         try adHoc.signAdHoc()
 
-        // Act
         let selfSigned = try Processes.script("bundle.sh", ["--channel", "development", "--identity-plist", unlisted.path(), "--output", output.path()])
         let unlistedAssembly = try Processes.script("bundle.sh", ["--sign", "adhoc", "--output", output.path()])
         let unlistedSign = try Processes.script("bundle.sh", ["sign", adHoc.url.path(), "--sign", "adhoc"])
         let unlistedVerify = try Processes.script("bundle.sh", ["verify", adHoc.url.path()])
 
-        // Assert
         #expect(selfSigned.status == 1)
         #expect(selfSigned.standardError.contains("is not a valid code-signing identity"))
         #expect(unlistedAssembly.status == 1)
@@ -44,15 +41,12 @@ import Testing
     /// bundle identifier, Apple's anchor, the identity's leaf and the developer intermediate's marker, and holds no
     /// `cdhash`, so it is the same for every rebuild (EI K11).
     @Test func designatedRequirementHasNoCdhash() throws {
-        // Arrange
         let bundle = try TinyBundle.make()
         let name = try Self.identityName()
 
-        // Act
         let signing = try Processes.script("bundle.sh", ["sign", bundle.url.path()])
         let requirement = try bundle.designatedRequirement()
 
-        // Assert
         #expect(signing.status == 0)
         #expect(!requirement.contains("cdhash"))
         #expect(requirement.contains("identifier \"\(bundle.identifier)\" and anchor apple generic"))
@@ -63,15 +57,12 @@ import Testing
     /// A unit-test bundle may be signed ad hoc, and only with `--test-bundle`: its requirement is then the
     /// per-build `cdhash`, which `verify --test-bundle` accepts.
     @Test func adHocSignatureIsAcceptedOnlyForATestBundle() throws {
-        // Arrange
         let bundle = try TinyBundle.make()
 
-        // Act
         let signing = try Processes.script("bundle.sh", ["sign", bundle.url.path(), "--test-bundle", "--sign", "adhoc"])
         let verification = try Processes.script("bundle.sh", ["verify", bundle.url.path(), "--test-bundle"])
         let requirement = try bundle.designatedRequirement()
 
-        // Assert
         #expect(signing.status == 0)
         #expect(verification.status == 0)
         #expect(requirement.contains("cdhash H\""))
@@ -79,14 +70,11 @@ import Testing
 
     /// A suite bundle is a real bundle, so `--test-bundle` is refused for it before anything is built.
     @Test func suiteBundleRefusesTheTestBundleFlag() throws {
-        // Arrange
         let output = try Repository.scratchFolder(named: "bundle-output")
 
-        // Act
         let outcome = try Processes.script(
             "bundle.sh", ["--suite", "gui", "--test-bundle", "--sign", "adhoc", "--output", output.path()])
 
-        // Assert
         #expect(outcome.status == 1)
         #expect(outcome.standardError.contains("a gui suite bundle is a real bundle"))
         #expect(try FileManager.default.contentsOfDirectory(atPath: output.path()).isEmpty)
@@ -96,13 +84,10 @@ import Testing
     /// `--role agent`) fails the post-signing check, so a bundle whose plist and parser disagree is never finished
     /// (backbone 1.4.1).
     @Test func bundleWhosePlistArgumentsDifferFromTheTemplateIsRefused() throws {
-        // Arrange
         let bundle = try TinyBundle.make(agentArguments: ["Contents/MacOS/Fabric", "--role", "agent"])
 
-        // Act
         let outcome = try Processes.script("bundle.sh", ["sign", bundle.url.path()])
 
-        // Assert
         #expect(outcome.status == 1)
         #expect(outcome.standardError.contains("differ from the template's"))
     }

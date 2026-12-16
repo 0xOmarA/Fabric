@@ -16,17 +16,14 @@ extension IdentityOperationTests {
     @Test
     func enableBackupWithoutTheDefaultKeyTurnsBackupOnAndLeavesTheKeyToBeStored() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
 
-            // Act
             let run = try await scenario.device.perform(try PreparedIdentityOperation.enableBackup(defaultKey: nil))
             let outcome = try await scenario.settled(run)
             let report = try await scenario.checker.check(keys: [identity.keyBase64])
             let flag = try await scenario.accountData("m.key_backup")
             let verdict = try await scenario.verdict()
 
-            // Assert
             #expect(outcome == .succeeded || outcome == .removed, "\(outcome)")
             #expect(scenario.device.jobs.recorded.contains { if case .adopted = $0 { true } else { false } })
             #expect(report.backup?.signedByMaster == true)
@@ -45,19 +42,16 @@ extension IdentityOperationTests {
     @Test
     func enableBackupWithoutTheDefaultKeyRemovesAnOldBackupKeyThatOpensNoVersion() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
             let old = try await scenario.enableBackup(identity)
             try await scenario.driver.send("delete_backup", ["version": .string(old.rawValue)])
             let seeded = SecretEntries(content: try await scenario.accountData("m.megolm_backup.v1")).keyIds.map(\.rawValue)
 
-            // Act
             let run = try await scenario.device.perform(try PreparedIdentityOperation.enableBackup(defaultKey: nil))
             let outcome = try await scenario.settled(run)
             let report = try await scenario.checker.check(keys: [identity.keyBase64])
             let verdict = try await scenario.verdict()
 
-            // Assert
             #expect(seeded == [report.defaultKey].compactMap { $0 })
             #expect(outcome == .succeeded || outcome == .removed, "\(outcome)")
             #expect(report.backup?.version != old.rawValue)
@@ -75,7 +69,6 @@ extension IdentityOperationTests {
     @Test
     func enableBackupWithoutTheDefaultKeyRemovesACopyWrittenAfterItsRead() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
             let keyId = try #require(try await scenario.checker.check(keys: [identity.keyBase64]).defaultKey)
             let device = scenario.device
@@ -85,13 +78,11 @@ extension IdentityOperationTests {
                     "store_secret", ["name": "m.megolm_backup.v1", "key_id": .string(keyId), "key": .string(identity.keyBase64), "secret": .string(stray)])
             }
 
-            // Act
             let run = try await device.perform(try PreparedIdentityOperation.enableBackup(defaultKey: nil))
             let outcome = try await scenario.settled(run)
             let report = try await scenario.checker.check(keys: [identity.keyBase64])
             let verdict = try await scenario.verdict()
 
-            // Assert
             #expect(outcome == .succeeded || outcome == .removed, "\(outcome)")
             #expect(device.sender.requests.filter { $0.operation == .setAccountData && $0.target.contains("m.megolm_backup.v1") }.count == 1)
             #expect(report.keyIds["m.megolm_backup.v1"] == [])
@@ -112,7 +103,6 @@ extension IdentityOperationTests {
     @Test
     func enableBackupWithoutTheDefaultKeyYieldsToANewerVersionWhoseKeyItsRemovalTook() async throws {
         try await IdentityScenario.with(winnerKeyWait: WinnerKeyWait(pause: .milliseconds(200), looks: 3)) { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
             let old = try await scenario.enableBackup(identity)
             try await scenario.driver.send("delete_backup", ["version": .string(old.rawValue)])
@@ -126,7 +116,6 @@ extension IdentityOperationTests {
             }
             let mark = device.sender.requests.count
 
-            // Act
             let run = try await device.perform(try PreparedIdentityOperation.enableBackup(defaultKey: nil))
             let status = try await device.status(run.id)
             let afterRemoval = SecretEntries(content: try await scenario.accountData("m.megolm_backup.v1")).keyIds
@@ -135,7 +124,6 @@ extension IdentityOperationTests {
             try await Self.store(winner, keyId: keyId, identity: identity, in: scenario)
             let restored = try await scenario.checker.check(keys: [identity.keyBase64])
 
-            // Assert
             let sent = device.sender.requests.dropFirst(mark)
             #expect(status == .ended(.backupKeyUnavailable))
             #expect(sent.filter { $0.operation == .postRoomKeysVersion }.count == 1)

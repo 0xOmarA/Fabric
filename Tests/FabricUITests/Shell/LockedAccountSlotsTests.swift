@@ -13,7 +13,6 @@ struct LockedAccountSlotsTests {
     /// hidden; lifting the lock takes the stand-ins out and shows the bodies, inside which every view is as its owner
     /// last set it.
     @Test func lockHidesWhatTheOwnersShowWhileItHolds() {
-        // Arrange
         let sidebar = NSView(frame: CGRect(x: 0, y: 0, width: 300, height: 600)), sidebarBody = NSView()
         let pane = NSView(frame: CGRect(x: 0, y: 0, width: 600, height: 600)), paneBody = NSView()
         sidebar.addSubview(sidebarBody)
@@ -28,7 +27,6 @@ struct LockedAccountSlotsTests {
         let second = LockedAccountViews(sidebar: NSView(), pane: NSView())
         slots.register(first)
 
-        // Act
         slots.apply(.locked)
         status.isHidden = true
         noRoom.isHidden = true
@@ -43,7 +41,6 @@ struct LockedAccountSlotsTests {
         slots.apply(.active)
         let unlocked = [list, status, transcript, noRoom, composer].map(\.isHiddenOrHasHiddenAncestor)
 
-        // Assert
         #expect(whileLocked == [true, true, true, true, true])
         #expect(standInsShown == [false, false])
         #expect(afterReregistering == [true, true, true])

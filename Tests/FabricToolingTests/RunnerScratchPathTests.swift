@@ -9,16 +9,13 @@ struct RunnerScratchPathTests {
     /// The option reaches the build, the bin-path query and the test run alike (the lint runs that take it too are
     /// checked in ``RunnerPreflightTests``).
     @Test func runnerPassesTheScratchPathOptionToEverySwiftCall() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let folder = repository.scratch.appending(path: "build-here").path()
 
-        // Act
         let result = try await Tooling.run(
             repository.runner, arguments: ["unit", "--scratch-path", folder], environment: repository.environment)
         let calls = try repository.lines(of: repository.swiftLog)
 
-        // Assert
         #expect(result.status == 0)
         #expect(calls.map { $0.split(separator: " ").prefix(2).joined(separator: " ") } == [
             "build --build-tests", "build --cache-path", "test --skip-build",
@@ -29,16 +26,13 @@ struct RunnerScratchPathTests {
 
     /// The environment value is the default for the option, so scripts that wrap the runner need no flag.
     @Test func runnerUsesTheScratchPathEnvironmentValueWhenNoOptionIsGiven() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let folder = repository.scratch.appending(path: "from-environment").path()
         let environment = repository.environment.merging(["FABRIC_SCRATCH_PATH": folder]) { _, new in new }
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["unit"], environment: environment)
         let calls = try repository.lines(of: repository.swiftLog)
 
-        // Assert
         #expect(result.status == 0)
         #expect(calls.count == 3)
         #expect(calls.allSatisfy { $0.contains("--scratch-path \(folder)") })
@@ -46,14 +40,11 @@ struct RunnerScratchPathTests {
 
     /// Without the option nothing is added, so the default `.build` folder stays the default.
     @Test func runnerLeavesTheBuildFolderAloneWhenNoScratchPathIsGiven() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["unit"], environment: repository.environment)
         let calls = try repository.lines(of: repository.swiftLog)
 
-        // Assert
         #expect(result.status == 0)
         #expect(calls.count == 3)
         #expect(calls.allSatisfy { !$0.contains("--scratch-path") })
@@ -61,13 +52,10 @@ struct RunnerScratchPathTests {
 
     /// A copy after `--` would reach `swift test` only and split one run across two build folders.
     @Test func runnerRejectsAScratchPathPlacedAfterTheSeparator() async throws {
-        // Arrange
         let arguments = ["unit", "--", "--scratch-path", ".build/elsewhere"]
 
-        // Act
         let result = try await Tooling.run(Tooling.script("test.sh"), arguments: arguments)
 
-        // Assert
         #expect(result.status == 1)
         #expect(result.standardError.contains("test.sh: pass --scratch-path before the -- separator"))
     }
@@ -78,13 +66,11 @@ struct RunnerScratchPathTests {
     /// and the release FabricHost, and hands that folder and the arguments after `--` to `bench.sh --report`. A suite
     /// merely named for a report and a fixture's report suite stay out.
     @Test func reportRunsTheReportSuitesFromATestableReleaseBuildThenTheBenchReport() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         try ReportSuiteFiles.write(into: repository.repositoryRoot)
         let folder = repository.scratch.appending(path: "build-here").path()
         let release = "-c release -Xswiftc -enable-testing --scratch-path \(folder)/report-release"
 
-        // Act
         let result = try await Tooling.run(
             repository.runner, arguments: ["report", "--scratch-path", folder, "--", "--commit-milestone", "m1"],
             environment: repository.environment)
@@ -92,7 +78,6 @@ struct RunnerScratchPathTests {
         let variables = try repository.lines(of: repository.reportEnvironmentLog).map { $0.components(separatedBy: "\t") }
         let bench = try repository.lines(of: repository.benchLog)
 
-        // Assert
         #expect(result.status == 0, "\(result.standardError)")
         #expect(calls.count == 3, "\(calls)")
         #expect(variables.count == 1)
@@ -116,18 +101,15 @@ struct RunnerScratchPathTests {
     /// stays out of bench.sh's arguments; `--opt-in` adds the gui suite's report suites (FABRIC_OPT_IN_SUITE=gui). Its
     /// name avoids the word the unit suite skips opt-in tests by, so `unit` runs it.
     @Test func reportFilterNarrowsTheReportSuitesAndOptInAddsTheOwnerAttendedOnes() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         try ReportSuiteFiles.write(into: repository.repositoryRoot)
 
-        // Act
         let result = try await Tooling.run(
             repository.runner, arguments: ["report", "--opt-in", "--", "--filter", "Gui", "--runs", "2"], environment: repository.environment)
         let test = try #require(try repository.lines(of: repository.swiftLog).last)
         let variables = try repository.lines(of: repository.reportEnvironmentLog).map { $0.components(separatedBy: "\t") }
         let bench = try repository.lines(of: repository.benchLog)
 
-        // Assert
         #expect(result.status == 0, "\(result.standardError)")
         #expect(test.contains(
             "--no-parallel --filter ^(?=.*(?:^FabricAlphaTests\\.AlphaReportTests(/|$)))(?=.*(?:Gui)) "
@@ -141,7 +123,6 @@ struct RunnerScratchPathTests {
     /// A report run whose `swift test` exits 0 with a run that never ended (a report suite started and the process
     /// ended partway, as one that calls `exit(0)` does) fails, naming the test.
     @Test func reportRunWhoseProcessEndedBeforeTheRunFinishedFails() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         try ReportSuiteFiles.write(into: repository.repositoryRoot)
         let stream = repository.scratch.appending(path: "cut-report-stream.jsonl")
@@ -150,12 +131,10 @@ struct RunnerScratchPathTests {
             #"{"kind":"event","payload":{"instant":{"absolute":2},"kind":"testStarted","messages":[],"testID":"FabricAlphaTests.AlphaReportTests/figure()/AlphaReportTests.swift:3:5"},"version":"6.4.0"}"#,
         ].joined(separator: "\n").appending("\n").write(to: stream, atomically: true, encoding: .utf8)
 
-        // Act
         let result = try await Tooling.run(
             repository.runner, arguments: ["report"],
             environment: repository.environment.merging(["FAKE_SWIFT_SERIAL_EVENTS": stream.path(percentEncoded: false)]) { _, new in new })
 
-        // Assert
         #expect(result.status != 0, "\(result.standardError)")
         #expect(result.standardError.contains(
             "test.sh: report: the test process ended before the run finished: 1 tests started and not ended: "
@@ -165,13 +144,10 @@ struct RunnerScratchPathTests {
     /// Without a `.reportRun` suite under Tests/ the report run fails before it builds, naming why, and bench.sh
     /// never runs: a report without its suites' figures would look complete.
     @Test func reportWithoutAnyReportSuiteFailsBeforeItBuilds() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["report"], environment: repository.environment)
 
-        // Assert
         #expect(result.status == 1)
         #expect(result.standardError.contains("test.sh: no report suite (.reportRun) under Tests/"))
         #expect(try repository.lines(of: repository.swiftLog).isEmpty)
@@ -183,20 +159,17 @@ struct RunnerScratchPathTests {
     /// app role's tests run in `ui` and the capability tests in `integration`, so `unit` skips their targets too. No name is
     /// skipped for a wall-clock budget.
     @Test func unitSuiteSkipsEveryTestNamedForAnotherSuite() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let owned = [
             "FabricIntegrationTests", "FabricCapabilityTests", "FabricInteropTests", "FabricSystemTests", "FabricUITests",
             "FabricDesignTests", "FabricAppRoleTests", "Keychain", "FabricPlatformChecks", "Gui", "CallsTests(/|$)", "WireBytes",
         ]
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["unit"], environment: repository.environment)
         let testCall = try #require(try repository.lines(of: repository.swiftLog).first { $0.hasPrefix("test ") })
         let words = testCall.split(separator: " ").map(String.init)
         let skipped = words.indices.dropLast().filter { words[$0] == "--skip" }.map { words[$0 + 1] }
 
-        // Assert
         #expect(result.status == 0)
         #expect(skipped == owned)
         #expect(!words.contains("--filter"))

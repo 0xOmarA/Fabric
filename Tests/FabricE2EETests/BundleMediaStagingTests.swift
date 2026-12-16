@@ -15,7 +15,6 @@ struct BundleMediaStagingTests {
     /// The owner downloads a bundle for an account whose directory the wipe moved to its tombstone: the bytes are never
     /// asked for, the media fails as a local fault, and the account directory stays absent.
     @Test func bundleOfARetiredAccountDirectoryDownloadsNothingAndCreatesNothing() async throws {
-        // Arrange
         let root = FabricPaths(root: try TestScratch.newFolder(named: "bundle"))
         let key = try AccountKey("0123456789abcdef0123456789abcdef")
         let paths = root.account(key)
@@ -25,7 +24,6 @@ struct BundleMediaStagingTests {
         let media = LocatorBundleMedia(transfers: transfers, scope: .account(key), staging: paths.stagingFolder) { .unknown }
         let uri = try MxcUri("mxc://example.org/bundle")
 
-        // Act
         var failure: NetworkFailure?
         do throws(NetworkFailure) {
             _ = try await media.ciphertext(of: uri, trace: TraceID.random())
@@ -33,7 +31,6 @@ struct BundleMediaStagingTests {
             failure = error
         }
 
-        // Assert
         #expect(failure == .localFault(.unclassifiedTransportOutcome))
         #expect(transfers.calls == 0)
         #expect(!FileManager.default.fileExists(atPath: paths.directory.path(percentEncoded: false)))
@@ -44,7 +41,6 @@ struct BundleMediaStagingTests {
     /// and one whose transfer failed after writing leaves no file either. Nothing of the sweep of staged media's own
     /// files is touched.
     @Test func aBundleDownloadLeavesNoFileAndRemovesOneACrashLeft() async throws {
-        // Arrange
         let root = FabricPaths(root: try TestScratch.newFolder(named: "bundle-leftover"))
         let key = try AccountKey("0123456789abcdef0123456789abcdef")
         let paths = root.account(key)
@@ -57,7 +53,6 @@ struct BundleMediaStagingTests {
         let writing = WritingTransfers(bytes: [9, 8, 7], failAfterWriting: false)
         let failing = WritingTransfers(bytes: [9, 8, 7], failAfterWriting: true)
 
-        // Act
         let bytes = try await LocatorBundleMedia(transfers: writing, scope: .account(key), staging: paths.stagingFolder) { .unknown }
             .ciphertext(of: uri, trace: TraceID.random())
         let afterDownload = try Self.bundleFiles(in: paths.staging)
@@ -69,7 +64,6 @@ struct BundleMediaStagingTests {
             failure = error
         }
 
-        // Assert
         #expect(bytes == [9, 8, 7])
         #expect(afterDownload.isEmpty, "\(afterDownload)")
         #expect(failure == .cancelled)

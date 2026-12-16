@@ -7,7 +7,6 @@ struct GeometryAuditRowPitchTests {
     /// The list pane with a row on the pitch (44 pt), a selected row off it (40 pt), a plain view inside the list
     /// (20 pt, no row) and a row outside the list pane (30 pt): only the selected row is found, with its height.
     @Test func listRowPitchJudgesOnlyTheRowsOfTheListPane() throws {
-        // Arrange
         let views = [
             Self.view(0, nil, nil, DesignRect(x: 0, y: 0, width: 1440, height: 900)),
             Self.view(1, 0, .listPane, DesignRect(x: 72, y: 40, width: 260, height: 860)),
@@ -20,10 +19,8 @@ struct GeometryAuditRowPitchTests {
         let sidecar = RenderSidecar(
             render: key, set: .a, scale: 2, displayOptions: .standard, transcriptTextSize: 14, media: .ready, views: views, menus: [])
 
-        // Act
         let findings = GeometryAudit.findings(in: sidecar, spec: Self.spec)
 
-        // Assert
         let pitch = findings.filter { finding in
             if case .geometry(let element, _, _) = finding.problem { element == "list row pitch" } else { false }
         }

@@ -25,7 +25,6 @@ struct LinkUnderlineTests {
         #"{"msgtype":"m.text","body":"long","format":"org.matrix.custom.html","formatted_body":"read <a href='https://example.org/long'>a long link whose words run on and on across the text column until it has wrapped onto several lines of the message so that it ends low</a> please"}"#
 
     @Test func hoveringALinkChangesThePointerButKeepsTheUnderline() async throws {
-        // Arrange
         let scene = try await LinkScene.make(contents: [1: Self.twoLinks])
         let text = try scene.text(of: 1)
         var shapes: [PointerShape] = []
@@ -38,7 +37,6 @@ struct LinkUnderlineTests {
         pointer.move(to: plain)
         let atRest = scene.pixels(of: text)
 
-        // Act
         pointer.move(to: first.center)
         let onLink = (link: text.underlinedLink, frames: text.underlineFrames, pixels: scene.pixels(of: text))
         pointer.move(to: plain)
@@ -48,7 +46,6 @@ struct LinkUnderlineTests {
         let gone = (link: text.underlinedLink, pixels: scene.pixels(of: text))
         await scene.close()
 
-        // Assert
         #expect(onLink.link == first.target)
         #expect(onLink.frames.count == 1)
         let strip = try #require(onLink.frames.first)
@@ -62,7 +59,6 @@ struct LinkUnderlineTests {
     }
 
     @Test func onlyOneLinkIsActiveWhileBothStayUnderlined() async throws {
-        // Arrange
         let scene = try await LinkScene.make(contents: [1: Self.twoLinks(1), 3: Self.twoLinks(3)])
         let text = try scene.text(of: 1)
         let other = try scene.text(of: 3)
@@ -77,7 +73,6 @@ struct LinkUnderlineTests {
         pointer.move(to: links[0].center)
         let firstStrip = try #require(text.underlineFrames.first)
 
-        // Act
         var seen: [[RegionTarget?]] = []
         var stable = true
         for link in [links[0], links[1], links[0]] {
@@ -90,7 +85,6 @@ struct LinkUnderlineTests {
         let acrossMessages = [text.underlinedLink, other.underlinedLink]
         await scene.close()
 
-        // Assert
         #expect(seen == [[links[0].target, nil], [links[1].target, nil], [links[0].target, nil]], "\(seen)")
         #expect(stable)
         #expect(LinkScene.hasUnderline(in: atRest, at: firstStrip))
@@ -101,7 +95,6 @@ struct LinkUnderlineTests {
     /// The pointer is on the last line of a link that wraps over several lines: every line of the link is underlined,
     /// the first line's pixels included, and the hand shows there.
     @Test func aWrappedLinkUnderlinesOnEveryLine() async throws {
-        // Arrange
         let scene = try await LinkScene.make(contents: [1: Self.longLink])
         let text = try scene.text(of: 1)
         let link = try #require(scene.links(in: text).first)
@@ -111,7 +104,6 @@ struct LinkUnderlineTests {
         let atRest = scene.pixels(of: text)
         let last = try #require(link.rects.last)
 
-        // Act
         pointer.move(to: CGPoint(x: last.midX, y: last.midY))
         let underlined = text.underlinedLink
         let frames = text.underlineFrames
@@ -119,7 +111,6 @@ struct LinkUnderlineTests {
         let shape = text.cursor(at: CGPoint(x: last.midX, y: last.midY))
         await scene.close()
 
-        // Assert
         #expect(underlined == link.target)
         #expect(frames.count == link.rects.count, "\(frames) for \(link.rects)")
         #expect(frames.allSatisfy { LinkScene.hasUnderline(in: atRest, at: $0) })
@@ -129,7 +120,6 @@ struct LinkUnderlineTests {
 
     /// Dragging across links suspends hover until the mouse comes up.
     @Test func noActiveLinkWhileADragSelectsText() async throws {
-        // Arrange
         let scene = try await LinkScene.make(contents: [1: Self.twoLinks])
         let text = try scene.text(of: 1)
         let link = try #require(scene.links(in: text).first)
@@ -138,7 +128,6 @@ struct LinkUnderlineTests {
         pointer.move(to: start)
         scene.window.timeline.pointerSource = { link.center }
 
-        // Act
         text.mouseDown(with: try scene.event(.leftMouseDown, at: start))
         text.mouseDragged(with: try scene.event(.leftMouseDragged, at: link.center))
         pointer.move(to: link.center)
@@ -148,7 +137,6 @@ struct LinkUnderlineTests {
         let afterDrag = text.underlinedLink
         await scene.close()
 
-        // Assert
         #expect(whileDragging.selected)
         #expect(whileDragging.link == nil)
         #expect(afterDrag == link.target)
@@ -156,7 +144,6 @@ struct LinkUnderlineTests {
 
     /// Programmatic scrolling retargets hover at the pointer's resting place.
     @Test func afterAScrollOnlyTheLinkUnderThePointerIsActive() async throws {
-        // Arrange
         let contents = Dictionary(uniqueKeysWithValues: (0..<40).map { ($0, Self.twoLinks($0)) })
         let scene = try await LinkScene.make(messages: 40, contents: contents)
         let middle = try #require(scene.textNearMiddle())
@@ -166,7 +153,6 @@ struct LinkUnderlineTests {
         scene.window.timeline.pointerSource = { resting }
         let before = scene.underlined()
 
-        // Act
         var steps: [(underlined: [RegionTarget], expected: [RegionTarget])] = []
         for _ in 0..<24 {
             scene.scroll(by: 5)
@@ -174,7 +160,6 @@ struct LinkUnderlineTests {
         }
         await scene.close()
 
-        // Assert
         #expect(before.count == 1)
         #expect(steps.contains { $0.expected.isEmpty }, "some step leaves no link under the pointer")
         #expect(steps.contains { !$0.expected.isEmpty && $0.expected != before.map(\.target) }, "some step brings another link under it")
@@ -185,7 +170,6 @@ struct LinkUnderlineTests {
     /// between, lays out no text: no typesetting, no row measured or prepared, whatever the underline does; and a move
     /// within one message costs at most two window hit tests (the row's hover, and the text's only on a link).
     @Test func pointerMovesLayOutNoText() async throws {
-        // Arrange
         let work = LayoutWorkCounts()
         let contents = Dictionary(uniqueKeysWithValues: stride(from: 0, to: 200, by: 2).map { ($0, Self.twoLinks($0)) })
         let scene = try await LinkScene.make(messages: 200, contents: contents, meter: work)
@@ -199,7 +183,6 @@ struct LinkUnderlineTests {
         pointer.move(to: try #require(points.first).1)
         let before = work.snapshot
 
-        // Act
         var hitTests: [Int] = []
         var lit = 0
         var previous: MessageTextView?
@@ -215,7 +198,6 @@ struct LinkUnderlineTests {
         let spent = work.snapshot.since(before)
         await scene.close()
 
-        // Assert
         #expect(points.count >= 6, "\(points.count) points")
         #expect(lit > 0)
         #expect(LayoutWork.allCases.allSatisfy { spent.count(of: $0) == 0 }, "layout work during pointer moves: \(LayoutWork.allCases.map { ($0, spent.count(of: $0)) })")
@@ -225,7 +207,6 @@ struct LinkUnderlineTests {
     /// Hovering a link changes nothing VoiceOver reads and asks for nothing: the message's link elements keep their
     /// labels and stay enabled, and no action reaches the app.
     @Test func hoverChangesNothingVoiceOverReadsAndSendsNothing() async throws {
-        // Arrange
         let scene = try await LinkScene.make(contents: [1: Self.twoLinks])
         let text = try scene.text(of: 1)
         let row = try #require(scene.window.rowViews().values.first { $0.textView === text })
@@ -233,7 +214,6 @@ struct LinkUnderlineTests {
         let before = read()
         let pointer = PointerPath(window: scene.window.window)
 
-        // Act
         for link in scene.links(in: text) {
             pointer.move(to: link.center)
         }
@@ -241,7 +221,6 @@ struct LinkUnderlineTests {
         let actions = scene.window.actions.performed.count
         await scene.close()
 
-        // Assert
         #expect(!before.isEmpty)
         #expect(during == before)
         #expect(before.allSatisfy { $0[1] == "true" })

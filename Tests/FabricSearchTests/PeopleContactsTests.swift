@@ -15,7 +15,6 @@ struct PeopleContactsTests {
     /// local, today's answer. Mistakes caught: the filter removed (Ben listed as local), the filter applied to the
     /// server's answers too (Ben not listed as `directory`).
     @Test func localPeopleFollowTheContactsAndTheServerAnswersAsItDoes() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let ben = TestIDs.user("@ben:fabric.test")
         let carol = TestIDs.user("@carol:fabric.test")
@@ -32,7 +31,6 @@ struct PeopleContactsTests {
         let silent = FakePeopleServer(directory: [])
         let listing = FakePeopleServer(directory: [DirectoryPerson(user: ben, displayName: UserText("Ben Bright")), DirectoryPerson(user: carol, displayName: nil)])
 
-        // Act
         let unlisted = try await PeopleSearch(directory: directory, server: silent, contacts: withoutBen).people(matching: UserText("bright"))
         let early = Mutex<[[PersonResult]]>([])
         let listed = try await PeopleSearch(directory: directory, server: listing, contacts: withoutBen).people(matching: UserText("bright")) { people in
@@ -42,7 +40,6 @@ struct PeopleContactsTests {
         let everyone = try await PeopleSearch(directory: directory, server: silent).people(matching: UserText("bright"))
         await store.close()
 
-        // Assert
         #expect(unlisted.people.map(\.user) == [carol])
         #expect(early.withLock { $0.map { $0.map(\.user) } } == [[carol]])
         #expect(listed.people.map(\.user) == [carol, ben])

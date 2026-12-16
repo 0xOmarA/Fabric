@@ -8,14 +8,11 @@ import FabricProtocol
 struct PushRuleModelTests {
     /// A malformed rule never hides its neighbours: it is kept with its bytes and the reason.
     @Test func malformedRuleIsIsolatedFromItsNeighbours() throws {
-        // Arrange
         let view = try JSONFixture.view(
             #"{"content":[{"rule_id":"a","default":false,"enabled":true,"actions":["notify"]},{"rule_id":"b","default":false,"enabled":true,"pattern":"cake","actions":["notify"]}]}"#)
 
-        // Act
         let ruleset = try PushRulesetDefinition(json: view)
 
-        // Assert
         guard case .malformed(_, let error) = ruleset.content[0] else {
             Issue.record("expected the first rule to be malformed")
             return
@@ -27,7 +24,6 @@ struct PushRuleModelTests {
 
     /// Each condition kind decodes its parameters; a known kind with bad parameters is malformed.
     @Test func conditionsDecodeTheirParameters() throws {
-        // Arrange
         let views = try [
             #"{"kind":"event_match","key":"content.body","pattern":"*cake*"}"#,
             #"{"kind":"event_property_is","key":"content.m\\.relates_to","value":null}"#,
@@ -36,10 +32,8 @@ struct PushRuleModelTests {
             #"{"kind":"contains_display_name"}"#, #"{"kind":"event_property_is","key":"x","value":1.5}"#,
         ].map(JSONFixture.view)
 
-        // Act
         let decoded = views.map { Decoded<PushConditionDefinition>.decode(from: $0) }
 
-        // Assert
         #expect(decoded[0].validValue == .eventMatch(key: "content.body", pattern: "*cake*"))
         #expect(decoded[1].validValue == .eventPropertyIs(key: #"content.m\.relates_to"#, value: .null))
         #expect(decoded[2].validValue == .eventPropertyContains(key: #"content.m\.mentions.user_ids"#, value: .string("@a:fabric.test")))
@@ -56,13 +50,10 @@ struct PushRuleModelTests {
 
     /// Member count predicates follow the spec grammar and compare as their prefix says.
     @Test func memberCountPredicatesParseAndHold() throws {
-        // Arrange
         let texts = ["2", "==2", "<10", ">=3"]
 
-        // Act
         let predicates = try texts.map { try MemberCountPredicate($0) }
 
-        // Assert
         #expect(predicates.map(\.text) == texts)
         #expect(predicates.map { $0.holds(for: 2) } == [true, true, true, false])
         #expect(predicates.map { $0.holds(for: 3) } == [false, false, true, true])
@@ -72,16 +63,13 @@ struct PushRuleModelTests {
 
     /// Actions decode notify, the deprecated actions and the sound and highlight tweaks.
     @Test func actionsDecodeTweaks() throws {
-        // Arrange
         let views = try [
             #""notify""#, #""dont_notify""#, #""coalesce""#, #"{"set_tweak":"sound","value":"ring"}"#, #"{"set_tweak":"highlight"}"#,
             #"{"set_tweak":"highlight","value":false}"#, #"{"set_tweak":"sound","value":5}"#,
         ].map(JSONFixture.view)
 
-        // Act
         let actions = try views.map { try PushAction(json: $0) }
 
-        // Assert
         #expect(
             actions == [
                 .notify, .dontNotify, .coalesce, .setTweak(.sound("ring")), .setTweak(.highlight(.omitted)),

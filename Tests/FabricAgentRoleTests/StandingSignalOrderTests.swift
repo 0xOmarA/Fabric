@@ -23,7 +23,6 @@ struct StandingSignalOrderTests {
     /// post while no runtime runs).
     @Test(arguments: [SignInPost.thisProcess, .anotherProcess])
     func anAccountSignedInDuringTheLifecyclesFirstStandingReadStartsARuntimeWithNoClockMoved(post: SignInPost) async {
-        // Arrange
         let time = ManualTimeSource()
         let own = HoldingSignals()
         let platform = HoldingSignals()
@@ -45,7 +44,6 @@ struct StandingSignalOrderTests {
         platform.holdNewSubscriptions()
         let startedAt = time.continuous.now
 
-        // Act
         let running = time.activity.root("test.agent") {
             await AgentTasks.run(AgentLifecycle(parts: parts), events: events, signals: signals, beside: [], in: time.activity) { exit in
                 exits.append(exit)
@@ -58,7 +56,6 @@ struct StandingSignalOrderTests {
         events.send(.terminate)
         await running.value
 
-        // Assert
         #expect(reads == 3)
         #expect(started == ["started"])
         #expect(phases == ["launching", "serving(noAccounts)", "running"])

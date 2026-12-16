@@ -47,13 +47,11 @@ struct ProfileCardFramesCompositionTests {
 
     /// A slow server cannot replace the known name and picture with temporary placeholders.
     @Test func openingAProfileUsesTheMessageIdentityBeforeTheServerAnswers() async throws {
-        // Arrange
         let open = try await Self.roomWithPhoto()
         let window = open.window
         let path = "/_matrix/client/v3/profile/@alice:fabric.test"
         open.scene.transport.hold(.get, path)
 
-        // Act
         window.showProfile(AppScene.alice, of: open.account.key, click: nil, in: open.rooms[0])
         await open.scene.settle { window.details.panel != nil }
         let first = window.details.panel?.content
@@ -62,7 +60,6 @@ struct ProfileCardFramesCompositionTests {
         let final = window.details.panel?.content
         await open.close()
 
-        // Assert
         #expect(first?.name == "Alice Liddell")
         guard case .photo? = first?.photo else {
             Issue.record("The profile lost the message's photo while the server was answering")
@@ -73,7 +70,6 @@ struct ProfileCardFramesCompositionTests {
 
     /// Alice's photo shows on her message's row; her card, opened from her name, shows it from its first frame.
     @Test func aCardShowsThePhotoTheConversationShowsFromItsFirstFrame() async throws {
-        // Arrange
         let open = try await Self.roomWithPhoto()
         let window = open.window
         let rowPhoto = Self.rowShowsPhoto(window)
@@ -86,7 +82,6 @@ struct ProfileCardFramesCompositionTests {
         }
         record()
 
-        // Act
         window.showProfileCard(of: AppScene.alice, in: open.session, at: CGPoint(x: 200, y: 300))
         record()
         await open.scene.settle {
@@ -95,7 +90,6 @@ struct ProfileCardFramesCompositionTests {
         }
         await open.close()
 
-        // Assert
         #expect(rowPhoto, "the conversation shows Alice's photo first")
         #expect(frames == ["no card", "card with the photo"], "\(frames)")
     }

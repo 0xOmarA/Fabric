@@ -92,13 +92,11 @@ struct VerificationSheetTests {
     /// The camera's failure is said while the person chooses how to verify, and left behind once they compare emoji or
     /// the check ends (N28L-25: the finished sheet still showed it under Verified.).
     @Test func theCameraProblemLeavesWithTheStepItBelongsTo() throws {
-        // Arrange
         let ready = VerificationPhase.ready(
             ReadyInfo(ourMethods: [.sasV1, .qrCodeScanV1], theirMethods: [.sasV1, .qrCodeShowV1], shownCode: nil))
         let model = Self.sheet(ready, gateway: ScriptedVerificationGateway { .accepted })
         let verified = VerificationPhase.done(.verified(VerifiedSubjects(user: try UserId("@bob:example.org"), device: nil, masterKey: nil)))
 
-        // Act
         model.cameraFailed(.notAllowed)
         let whileChoosing = model.showsCameraProblem
         model.update(VerificationFlowSnapshot(id: Self.flowID, phase: Self.comparing(Self.codes)))
@@ -106,7 +104,6 @@ struct VerificationSheetTests {
         model.update(VerificationFlowSnapshot(id: Self.flowID, phase: verified))
         let whenVerified = model.showsCameraProblem
 
-        // Assert
         #expect(whileChoosing)
         #expect(!whileComparing)
         #expect(!whenVerified)
@@ -115,7 +112,6 @@ struct VerificationSheetTests {
     /// Every phase of a flow has its screen, with the choices the readiness allows; a scan held for the other device's
     /// keys shows the work going on, and the other device's scan held for them is not yet put to the user.
     @Test func everyPhaseHasItsScreen() throws {
-        // Arrange
         let ready = VerificationPhase.ready(
             ReadyInfo(ourMethods: [.sasV1, .qrCodeScanV1], theirMethods: [.sasV1, .qrCodeShowV1], shownCode: nil))
         let shown = try VerificationQRCode(
@@ -129,10 +125,8 @@ struct VerificationSheetTests {
             .qrHeld(.scan(shown)), .qrHeld(.reciprocate(QRExchange(shownCode: shown))),
         ]
 
-        // Act
         let steps = phases.map { VerificationStep(phase: $0, languages: ["en"]) }
 
-        // Assert
         #expect(steps[0] == .waitingForPeer)
         #expect(steps[1] == .incomingRequest)
         #expect(steps[2] == .choosingMethod(VerificationChoices(canCompare: true, shownCode: nil, canScan: true)))
@@ -146,15 +140,12 @@ struct VerificationSheetTests {
 
     /// The comparison shows the seven emoji of the spec's table with their names, and the numbers when no emoji exist.
     @Test func comparisonShowsTheSpecsEmojiWithTheirNamesOrTheNumbers() {
-        // Arrange
         let numbersOnly = Self.comparing(SasCodes(emoji: nil, decimals: SasDecimalCode(bytes: [1, 2, 3, 4, 5])))
 
-        // Act
         let withEmoji = VerificationStep(phase: Self.comparing(Self.codes), languages: ["en"])
         let german = VerificationStep(phase: Self.comparing(Self.codes), languages: ["de"])
         let numbers = VerificationStep(phase: numbersOnly, languages: ["en"])
 
-        // Assert
         let expected = SasEmojiCode(bytes: [0, 1, 2, 3, 4, 5]).emoji
         #expect(expected.count == 7)
         guard case .comparing(let comparison) = withEmoji, case .comparing(let translated) = german, case .comparing(let plain) = numbers else {
@@ -171,12 +162,10 @@ struct VerificationSheetTests {
 
     /// An action is recorded, its buttons wait, and the flow moving ends the wait.
     @Test func recordedActionWaitsUntilTheFlowMoves() async {
-        // Arrange
         let time = ManualTimeSource()
         let gateway = ScriptedVerificationGateway { .accepted }
         let model = Self.sheet(Self.requested(.received(requestedAt: 0)), gateway: gateway, time: time)
 
-        // Act
         model.perform(.accept)
         await model.settled()
         await time.settle()
@@ -185,7 +174,6 @@ struct VerificationSheetTests {
         model.update(VerificationFlowSnapshot(id: Self.flowID, phase: .done(.timedOut)))
         await time.settle()
 
-        // Assert
         #expect(waiting.pending == .accept)
         #expect(waiting.step == .incomingRequest)
         #expect(waitsWhilePending == 1)
@@ -197,36 +185,30 @@ struct VerificationSheetTests {
 
     /// An action the inbox could not record ends its wait at once with the typed reason.
     @Test func unrecordedActionEndsItsWaitWithTheReason() async {
-        // Arrange
         let gateway = ScriptedVerificationGateway { .failed(.storage(.full)) }
         let model = Self.sheet(Self.comparing(Self.codes), gateway: gateway)
 
-        // Act
         model.perform(.confirmSas)
         await model.settled()
         let state = model.state
 
-        // Assert
         #expect(state.notice == .submissionFailed(.storage(.full)))
         #expect(state.pending == nil)
     }
 
     /// A recorded action the flow never reacts to ends as no response after the wait, never as a spinner.
     @Test func actionTheFlowNeverReactsToEndsAsNoResponse() async {
-        // Arrange
         let time = ManualTimeSource()
         let model = Self.sheet(Self.requested(.received(requestedAt: 0)), gateway: ScriptedVerificationGateway { .accepted }, time: time)
         model.perform(.accept)
         await model.settled()
         await time.settle()
 
-        // Act
         await time.advance(by: VerificationSheetModel.responseWait - .seconds(1))
         let beforeWait = model.state
         await time.advance(by: .seconds(1))
         let state = model.state
 
-        // Assert
         #expect(beforeWait.pending == .accept)
         #expect(beforeWait.notice == nil)
         #expect(state.notice == .noResponse)
@@ -237,19 +219,16 @@ struct VerificationSheetTests {
     /// A second action while one waits is not taken, and the sheet says why its buttons are off; once the flow moves
     /// the line goes.
     @Test func secondActionWhileOneWaitsIsNotTakenAndTheSheetSaysWhy() async {
-        // Arrange
         let gateway = ScriptedVerificationGateway { .accepted }
         let model = Self.sheet(Self.comparing(Self.codes), gateway: gateway)
         let idle = model.waitingLine
         model.perform(.confirmSas)
         await model.settled()
 
-        // Act
         model.perform(.rejectSas)
         let waiting = model.waitingLine
         model.update(VerificationFlowSnapshot(id: Self.flowID, phase: .done(.timedOut)))
 
-        // Assert
         #expect(idle == nil)
         #expect(waiting == VerificationCopy.waiting)
         #expect(gateway.actions == [.confirmSas])
@@ -260,7 +239,6 @@ struct VerificationSheetTests {
     /// `responseWait` from the press, the buttons come back, and the next press is taken. Without the bound from the
     /// press, Confirm would leave a sheet whose buttons never come back.
     @Test func aPressWhoseRecordingNeverEndsStillEndsItsWait() async {
-        // Arrange
         let time = ManualTimeSource()
         let gate = SubmissionGate()
         let gateway = ScriptedVerificationGateway {
@@ -271,7 +249,6 @@ struct VerificationSheetTests {
         model.perform(.confirmSas)
         await time.settle()
 
-        // Act
         await time.advance(by: VerificationSheetModel.responseWait)
         let afterWait = model.state
         model.perform(.confirmSas)
@@ -279,7 +256,6 @@ struct VerificationSheetTests {
         await gate.open()
         await model.settled()
 
-        // Assert
         #expect(afterWait.notice == .noResponse)
         #expect(afterWait.pending == nil)
         #expect(again == .confirmSas)

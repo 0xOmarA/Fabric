@@ -13,7 +13,6 @@ struct SearchLinkAccessibilityTests {
     /// Two links give two actions in reading order; the second follows the second link only.
     @Test
     func eachLinkIsAnActionNamedByItsWords() throws {
-        // Arrange
         let text = SearchLinkTextView()
         let words = "Some conversations can't be searched yet. Show Conversations or Try Again"
         let shown = NSAttributedString(string: words, attributes: [.font: NSFont.systemFont(ofSize: 13)])
@@ -27,13 +26,11 @@ struct SearchLinkAccessibilityTests {
         var followed: [String] = []
         text.followed = { followed.append($0) }
 
-        // Act
         let actions = text.accessibilityCustomActions() ?? []
         let names = actions.map(\.name)
         let handler = try #require(actions.last?.handler)
         let performed = handler()
 
-        // Assert
         #expect(names == ["Show Conversations", "Try Again"])
         #expect(performed)
         #expect(followed == ["fabric-search:try-again"])
@@ -42,14 +39,11 @@ struct SearchLinkAccessibilityTests {
     /// Text without links offers no action.
     @Test
     func textWithoutLinksOffersNoAction() {
-        // Arrange
         let text = SearchLinkTextView()
         text.show(NSAttributedString(string: "Showing results for design"), links: [])
 
-        // Act
         let actions = text.accessibilityCustomActions()
 
-        // Assert
         #expect(actions == nil)
     }
 }

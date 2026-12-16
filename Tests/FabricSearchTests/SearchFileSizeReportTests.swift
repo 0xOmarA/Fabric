@@ -115,13 +115,11 @@ struct SearchFileSizeReportTests {
     /// A million messages written by the move in transactions of 256, then live one-message transactions; the file's
     /// size after a checkpoint; and the move's first transaction for 1,000, 10,000 and 100,000 conversations.
     @Test func searchFileSizeAndWriteCostReport() throws {
-        // Arrange
         let file = try TestScratch.newFolder(named: "search-file-size").appending(path: "search.sqlite")
         let connection = try Self.created(file)
         var corpus = SyntheticMessages(seed: 1_117)
         let total = Self.messages
 
-        // Act
         var batches: [Duration] = []
         var written = 0
         while written < total {
@@ -145,7 +143,6 @@ struct SearchFileSizeReportTests {
         let moves = try Self.conversationCounts.map { try Self.firstMoveTransaction(conversations: $0, on: connection) }
         connection.close()
 
-        // Assert
         #expect(bytes > 0)
         try ReportRun.record(try ReportFigure(scenario: "search.file.bytes", unit: .bytes, samples: [bytes]))
         try ReportRun.record(

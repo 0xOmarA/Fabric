@@ -6,10 +6,8 @@ import Testing
 struct ReaderYardstickTests {
     /// The answers are literal IDs in SearchContractCorpus. The cases share one sealed file written by the real move.
     @Test func theShippedReaderReturnsTheExpectedFirstPages() async throws {
-        // Arrange
         let engine = try await ShippedSearch.make(SearchContractCorpus.make())
 
-        // Act
         var pages: [YardstickPage] = []
         do {
             for question in SearchContractCorpus.questions {
@@ -21,7 +19,6 @@ struct ReaderYardstickTests {
         }
         await engine.close()
 
-        // Assert
         #expect(engine.gaps.isEmpty)
         for (question, page) in zip(SearchContractCorpus.questions, pages) {
             let found = page.hits.map(\.message)

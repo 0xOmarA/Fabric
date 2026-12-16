@@ -10,7 +10,6 @@ struct SecretStoragePatchTests {
     /// compare-and-set switch back to what it expected; a removal, an unconditional switch, a switch from no
     /// default and the backup preference have none.
     @Test func everyPatchHasTheInverseCompensationRuns() throws {
-        // Arrange
         let new = try SecretStorageKeyId("new")
         let old = try SecretStorageKeyId("old")
         let description = object(["algorithm": "m.secret_storage.v1.aes-hmac-sha2"])
@@ -22,10 +21,8 @@ struct SecretStoragePatchTests {
             .defaultKey(.unconditional(to: new)), .defaultKey(.compareAndSet(expected: .none, to: new)), .keyBackup(.enabled),
         ]
 
-        // Act
         let inverses = patches.map(\.inverse)
 
-        // Assert
         #expect(
             inverses == [
                 .clearKey(new, written: description), .secret(.crossSigningMaster, try SecretEntryChange(addition: nil, removals: [new])),
@@ -38,17 +35,14 @@ struct SecretStoragePatchTests {
     /// An entry change that neither adds nor removes, or removes the key ID it adds, is refused with its reason;
     /// removals are kept in byte order whatever order they were given in.
     @Test func entryChangesRefuseEmptyAndSelfDefeatingChanges() throws {
-        // Arrange
         let id = try SecretStorageKeyId("k")
         let copy = SecretEntryCopy(keyId: id, encrypted: JSONObject())
         let ids = try ["zeta", "alpha", "Mid"].map { try SecretStorageKeyId($0) }
 
-        // Act
         let empty = Result { () throws(SecretPatchError) in try SecretEntryChange(addition: nil, removals: []) }
         let selfDefeating = Result { () throws(SecretPatchError) in try SecretEntryChange(addition: copy, removals: [id]) }
         let ordered = try SecretEntryChange(addition: nil, removals: Set(ids)).removals
 
-        // Assert
         #expect(throws: SecretPatchError.empty) { try empty.get() }
         #expect(throws: SecretPatchError.removesItsAddition) { try selfDefeating.get() }
         #expect(ordered.map(\.rawValue) == ["Mid", "alpha", "zeta"])
@@ -56,7 +50,6 @@ struct SecretStoragePatchTests {
 
     /// Every patch round-trips through its persisted JSON form, and an empty key ID or an unknown tag is refused.
     @Test func patchesRoundTripTheirPersistedForm() throws {
-        // Arrange
         let new = try SecretStorageKeyId("new")
         let old = try SecretStorageKeyId("old")
         let patches: [SecretStoragePatch] = [
@@ -66,13 +59,11 @@ struct SecretStoragePatchTests {
             .keyBackup(.disabled),
         ]
 
-        // Act
         let decoded = try patches.map { try SecretStoragePatch(json: try JSONDocument.parse($0.jsonValue().encoded()).root) }
         let emptyId = Result { () throws(SecretStorageValueError) in try SecretStorageKeyId("") }
         let unknown = try JSONDocument.parse(Array(#"["replaceAll", {}]"#.utf8))
         let unknownTag = Result { () throws(JSONDecodingError) in try SecretStoragePatch(json: unknown.root) }
 
-        // Assert
         #expect(decoded == patches)
         #expect(throws: SecretStorageValueError.invalidKeyId) { try emptyId.get() }
         #expect(throws: JSONDecodingError.self) { try unknownTag.get() }

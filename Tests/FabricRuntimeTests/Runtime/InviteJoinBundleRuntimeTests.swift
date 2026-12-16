@@ -28,17 +28,14 @@ struct InviteJoinBundleRuntimeTests {
     /// invite at the server's time of the answer; alice's bundle becomes importable and the runtime's import job starts
     /// downloading it, while carol's stays stored.
     @Test func joinThroughTheAppMakesOnlyTheInvitersBundleImportable() async throws {
-        // Arrange
         let launch = try await JoinLaunch.start()
         try await launch.invitedWithBundles()
 
-        // Act
         let join = try await launch.join()
         let outcome = try await launch.outcome()
         let downloads = await launch.downloads(reaching: 1, given: outcome)
         await launch.quit()
 
-        // Assert
         #expect(join == nil)
         #expect(downloads == 1)
         #expect(outcome == JoinBundleOutcome(aliceJoin: .joined(at: launch.server.now), carolJoin: .notRecorded, alice: .importing, carol: .stored))
@@ -47,20 +44,17 @@ struct InviteJoinBundleRuntimeTests {
     /// The app quits while the import job is still downloading alice's bundle. After the next launch the recorded join is
     /// still there, the bundle is still importable, and the new runtime's import job downloads it again.
     @Test func joinRecordAndImportSurviveARelaunch() async throws {
-        // Arrange
         let first = try await JoinLaunch.start()
         try await first.invitedWithBundles()
         _ = try await first.join()
         _ = await first.downloads(reaching: 1, given: try await first.outcome())
         await first.launch.quit()
 
-        // Act
         let second = try await first.relaunch()
         let outcome = try await second.outcome()
         let downloads = await second.downloads(reaching: 2, given: outcome)
         await second.quit()
 
-        // Assert
         #expect(downloads == 2)
         #expect(outcome == JoinBundleOutcome(aliceJoin: .joined(at: second.server.now), carolJoin: .notRecorded, alice: .importing, carol: .stored))
     }

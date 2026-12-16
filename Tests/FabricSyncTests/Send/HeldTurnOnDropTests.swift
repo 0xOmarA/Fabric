@@ -18,10 +18,8 @@ struct HeldTurnOnDropTests {
     /// Turn On made offline, a message typed after it, an hour without a connection: both held. Drop: the change is gone,
     /// the room is no longer held, the message is kept unencrypted, and nothing reaches the server, the change included.
     @Test func dropKeepsWhatTheHeldTurnOnHeldNotSent() async throws {
-        // Arrange
         let (harness, turnOn, typed, run) = try await Self.heldTurnOnWithAMessage()
 
-        // Act
         let dropped = try await Self.drop(turnOn, in: harness)
         try await run.online()
         await harness.time.advance(by: .seconds(60))
@@ -30,7 +28,6 @@ struct HeldTurnOnDropTests {
         let row = try await harness.outgoing(typed.transaction)
         let held = try await EncryptionChangeFailedTests.isHeld(harness)
 
-        // Assert
         #expect(dropped)
         #expect(!held, "the room is still expected encrypted")
         #expect(harness.server.stateWrites.isEmpty, "the dropped change was sent")
@@ -46,14 +43,12 @@ struct HeldTurnOnDropTests {
     /// kept unencrypted, in the conversation's order, saying why (C54, as behind any message not sent in any room), and
     /// once that one is deleted it goes at once, in clear.
     @Test func aMessageTypedAfterTheDropWaitsOnlyBehindTheKeptOneThenGoesInClear() async throws {
-        // Arrange
         let (harness, turnOn, typed, run) = try await Self.heldTurnOnWithAMessage()
         _ = try await Self.drop(turnOn, in: harness)
         try await run.online()
         try await run.settle()
         let later = try SendHarness.text("typed after the drop")
 
-        // Act
         try await harness.submit(later)
         try await run.settle()
         let waiting = try await harness.repository.items(in: SendHarness.room).first { $0.transaction == later.transaction }
@@ -62,7 +57,6 @@ struct HeldTurnOnDropTests {
         try await run.settle()
         await run.stop()
 
-        // Assert
         #expect(waiting?.queue == .behindNotSent, "\(String(describing: waiting?.queue))")
         #expect(putsWhileWaiting == 0)
         #expect(harness.server.puts.map(\.transaction) == [later.transaction], "\(harness.server.puts.map(\.eventType))")
@@ -72,13 +66,11 @@ struct HeldTurnOnDropTests {
     /// The held message's Try Again or Send Now pressed from a row drawn before the Drop (its question never said
     /// unencrypted) sends nothing; its Send…, answered after the Drop, sends it once, in clear.
     @Test func onlySendAfterTheDropSendsAMessageHeldWhileEncryptionWasExpected() async throws {
-        // Arrange
         let (harness, turnOn, typed, run) = try await Self.heldTurnOnWithAMessage()
         _ = try await Self.drop(turnOn, in: harness)
         try await run.online()
         try await run.settle()
 
-        // Act
         try await harness.submit(RetryOutgoingCommand(room: SendHarness.room, item: typed.transaction), lane: .independent)
         try await run.settle()
         let afterStale = harness.server.puts.count
@@ -86,7 +78,6 @@ struct HeldTurnOnDropTests {
         try await run.settle()
         await run.stop()
 
-        // Assert
         #expect(afterStale == 0, "a Try Again without the question sent it")
         #expect(harness.server.puts.map(\.transaction) == [typed.transaction])
         #expect(harness.server.puts.map(\.eventType) == ["m.room.message"])
@@ -95,7 +86,6 @@ struct HeldTurnOnDropTests {
     /// A message the last check refused in clear while the room was held (`couldNotEncrypt`) is kept unencrypted too, so
     /// its Try Again cannot send it in clear once the room is no longer held.
     @Test func aMessageRefusedInClearIsKeptUnencryptedByTheDrop() async throws {
-        // Arrange
         let (harness, turnOn, typed, run) = try await Self.heldTurnOnWithAMessage()
         let control = IntentControl(kinds: harness.kinds)
         let transaction = typed.transaction
@@ -107,7 +97,6 @@ struct HeldTurnOnDropTests {
             try OutgoingRows.setPhase(.failed(.couldNotEncrypt), of: record, in: &txn)
         }
 
-        // Act
         _ = try await Self.drop(turnOn, in: harness)
         try await run.online()
         try await harness.submit(RetryOutgoingCommand(room: SendHarness.room, item: typed.transaction), lane: .independent)
@@ -115,7 +104,6 @@ struct HeldTurnOnDropTests {
         await run.stop()
         let row = try await harness.outgoing(typed.transaction)
 
-        // Assert
         #expect(harness.server.puts.isEmpty)
         guard case .found(let record) = row else {
             Issue.record("the message is gone")

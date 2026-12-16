@@ -22,20 +22,17 @@ struct GuestVersionGateTests {
     /// v1.2 it is offered all of them; while the versions are unknown none of the v1.2 actions; a member is offered all
     /// of them with the versions unknown.
     @Test func aGuestsStateWritesAndOtherEventTypesNeedVersionOnePointTwo() {
-        // Arrange
         let older = AccountCapabilities(access: .guest, versions: .known(SupportedVersions(versions: ["r0.6.1", "v1.1"])))
         let newer = AccountCapabilities(access: .guest, versions: .known(SupportedVersions(versions: ["v1.1", "v1.2"])))
         let unknown = AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded))
         let member = AccountCapabilities.member
         let every = Self.fromVersionOnePointTwo + Self.messageSends
 
-        // Act
         let onOlder = every.map { older.availability(of: $0) }
         let onNewer = every.map { newer.availability(of: $0) }
         let onUnknown = Self.fromVersionOnePointTwo.map { unknown.availability(of: $0) }
         let forMember = every.map { member.availability(of: $0) }
 
-        // Assert
         #expect(onOlder == Array(repeating: .needsFullAccount, count: Self.fromVersionOnePointTwo.count) + Array(repeating: .offered, count: 5))
         #expect(onNewer == Array(repeating: .offered, count: every.count))
         #expect(onUnknown == Array(repeating: .needsFullAccount, count: Self.fromVersionOnePointTwo.count))
@@ -47,13 +44,11 @@ struct GuestVersionGateTests {
     /// text is not yet known (the composer keeps sending and the server decides) and a reaction is refused either way.
     /// On v1.2, and for a member, every room offers every send.
     @Test func aGuestsSendsInAnEncryptedRoomNeedVersionOnePointTwo() {
-        // Arrange
         let older = AccountCapabilities(access: .guest, versions: .known(SupportedVersions(versions: ["v1.1"])))
         let newer = AccountCapabilities(access: .guest, versions: .known(SupportedVersions(versions: ["v1.2"])))
         let member = AccountCapabilities.member
         let rooms: [CapabilityEncryption] = [.encrypted, .unencrypted, .unknown]
 
-        // Act
         let olderText = rooms.map { encryption in Self.messageSends.map { older.availability(of: $0, in: encryption) } }
         let olderReaction = rooms.map { older.availability(of: .react, in: $0) }
         let olderLeave = older.availability(of: .leave, in: .encrypted)
@@ -61,7 +56,6 @@ struct GuestVersionGateTests {
         let memberEvery = rooms.map { encryption in (Self.messageSends + [.react, .sendAttachment]).map { member.availability(of: $0, in: encryption) } }
         let explained = [older.refusedAction(for: .sendText), older.refusedAction(for: .react), older.refusedAction(for: .sendAttachment)]
 
-        // Assert
         #expect(olderText[0] == Array(repeating: .needsFullAccount, count: 5))
         #expect(olderText[1] == Array(repeating: .offered, count: 5))
         #expect(olderText[2] == Array(repeating: .notYetKnown, count: 5))

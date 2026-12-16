@@ -12,14 +12,11 @@ extension FabricMCPRelaySuite {
         /// Any argument but the one optional `--claude-channel` prints the usage line and exits 64 before any lookup,
         /// with nothing on stdout.
         @Test func bridgeRefusesEveryArgumentButTheChannelFlag() throws {
-            // Arrange
             let bridge = try BridgeBinary.url()
             let refused: [[String]] = [["--port", "4242"], ["--claude-channel", "--claude-channel"], ["-v"], ["--client-identity", "x"]]
 
-            // Act
             let runs = try refused.map { try BridgeBinary.run(bridge, arguments: $0, input: Data()) }
 
-            // Assert
             for (arguments, run) in zip(refused, runs) {
                 #expect(run.status == 64, "\(arguments)")
                 #expect(run.standardError == BridgeNotice.usage.bytes, "\(arguments)")
@@ -31,15 +28,12 @@ extension FabricMCPRelaySuite {
         /// finds nothing, writes the unavailable line and exits 69, and never answers the client's line itself (only
         /// the agent writes MCP lines).
         @Test func bridgeWithoutAnAgentExitsUnavailableWithoutWritingALine() throws {
-            // Arrange
             let bundle = try BridgeBinary.installInScratchBundle(identifier: "org.fabric.test.bridge.\(UUID().uuidString.lowercased())")
             let request = Data(#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#.utf8) + Data([0x0A])
 
-            // Act
             let standard = try BridgeBinary.run(bundle, arguments: [], input: request)
             let channel = try BridgeBinary.run(bundle, arguments: ["--claude-channel"], input: request)
 
-            // Assert
             for run in [standard, channel] {
                 #expect(run.status == 69)
                 #expect(run.standardError == BridgeNotice.unavailable.bytes)
@@ -53,16 +47,13 @@ extension FabricMCPRelaySuite {
         /// the real app's bridge under a channel's identifier is not refused. The release identifier stands for both
         /// channels here, so a run without the check could never reach the owner's development agent.
         @Test func bridgeInATestCopyUnderAChannelIdentifierRefusesBeforeAnyLookup() throws {
-            // Arrange
             let refused = try BridgeBinary.installInScratchBundle(identifier: "app.fabric.mac", suite: "gui")
             let own = try BridgeBinary.installInScratchBundle(identifier: "org.fabric.test.bridge.\(UUID().uuidString.lowercased())", suite: "gui")
             let request = Data(#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#.utf8) + Data([0x0A])
 
-            // Act
             let refusals = try [[], ["--claude-channel"], ["--port", "1"]].map { try BridgeBinary.run(refused, arguments: $0, input: request) }
             let ownRun = try BridgeBinary.run(own, arguments: [], input: request)
 
-            // Assert
             for run in refusals {
                 #expect(run.status == 78)
                 #expect(

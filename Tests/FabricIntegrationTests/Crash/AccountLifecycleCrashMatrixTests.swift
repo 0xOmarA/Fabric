@@ -39,14 +39,11 @@ struct AccountLifecycleCrashMatrixTests {
     /// unresolved (and may meet the revoked token) until it quits and the app launches.
     @Test(arguments: UpgradeKillPoint.table)
     func upgradeMatrixEndsAsTheTableSaysAtEveryJournalPoint(_ point: UpgradeKillPoint) async throws {
-        // Arrange
         let mac = try LifecycleMac(upgrade: point.run.serverAnswer)
         let guest = try await GuestSeed.signIn(on: mac)
 
-        // Act
         let round = try await UpgradeRound.run(point, guest: guest, on: mac)
 
-        // Assert
         #expect(round.killedAt == point.killsAt)
         #expect(round.ledgerViolations == [])
         #expect(round.creatingAtEnd == [])
@@ -72,14 +69,11 @@ struct AccountLifecycleCrashMatrixTests {
     /// resolve. No commit shows a member row whose store holds no member token.
     @Test(arguments: CreationKillPoint.allCases)
     func halfCreatedAccountIsFinishedOrUndoneByTheNextLaunchAtEveryCreationPoint(_ point: CreationKillPoint) async throws {
-        // Arrange
         let mac = try LifecycleMac(upgrade: .asTuwunel)
         let device = try mac.model.addDevice(for: try mac.model.registerUser("alice"))
 
-        // Act
         let round = try await CreationRound.run(point, device: device, on: mac)
 
-        // Assert
         #expect(round.killedAt == point.killsAt)
         #expect(round.ledgerViolations == [])
         #expect(round.resolutions == point.expectedResolutions(of: round.created))
@@ -101,14 +95,11 @@ struct AccountLifecycleCrashMatrixTests {
     /// recovery that read an unreadable store as absent would undo the committed account.
     @Test(arguments: StoreDamage.allCases)
     func committedCreationWithAnUnreadableStoreIsLeftCreatingUntilItCanBeReadAgain(_ damage: StoreDamage) async throws {
-        // Arrange
         let mac = try LifecycleMac(upgrade: .asTuwunel)
         let device = try mac.model.addDevice(for: try mac.model.registerUser("alice"))
 
-        // Act
         let round = try await UnreadableCreationRound.run(damage, device: device, on: mac)
 
-        // Assert
         #expect(round.killedAt == "creation.afterCreationTransaction")
         #expect(round.whileUnreadable == ["left: unreadable"])
         #expect(round.rowsWhileUnreadable == ["creating"])
@@ -128,14 +119,11 @@ struct AccountLifecycleCrashMatrixTests {
     /// rows (the only resolution), its row is `active`, the guest stays `retired(storeMissing)`, no row is left
     /// `creating`, and the app never owns the guest.
     @Test func newDeviceReplacingAGuestTheAgentRetiredIsFinishedByTheNextAppLaunch() async throws {
-        // Arrange
         let mac = try LifecycleMac(upgrade: .anotherDevice(.kept))
         let guest = try await GuestSeed.signIn(on: mac)
 
-        // Act
         let round = try await RetiredGuestRound.run(guest: guest, on: mac)
 
-        // Assert
         #expect(round.killedAt == "creation.afterCreationTransaction")
         #expect(round.afterAgent == ["guest retired(storeMissing)", "new creating"])
         #expect(round.resolutions == ["new finished"])
@@ -153,15 +141,12 @@ struct AccountLifecycleCrashMatrixTests {
     /// without "Leave conversations", and the removal wipes the store and removes the row with no leave and no
     /// `/logout`: the user stays joined in both rooms.
     @Test func guestRemovalIsUnavailableWhileItsUpgradeRunsAndLeavesNoRoomOnceItWasInterrupted() async throws {
-        // Arrange
         let mac = try LifecycleMac(upgrade: .inPlace(.keptAnswerHeld))
         let guest = try await GuestSeed.signIn(on: mac)
         let bob = try InProcessPeer(connection: mac.server, account: try mac.model.registerUser("bob"))
 
-        // Act
         let round = try await InterruptedRemovalRound.run(guest: guest, bob: bob, on: mac)
 
-        // Assert
         #expect(round.whileAttempting == ["unavailable", "unavailable"])
         #expect(round.attempt == "failed")
         #expect(round.journal == "requested")
@@ -188,14 +173,11 @@ struct AccountLifecycleCrashMatrixTests {
     /// again, makes the new row `active` and the guest is gone. No run leaves a row `creating` at its end.
     @Test(arguments: HalfUpgradeRemoval.allCases)
     func guestRemovalAfterAKilledUpgradeResolvesTheNewDeviceFirst(_ removal: HalfUpgradeRemoval) async throws {
-        // Arrange
         let mac = try LifecycleMac(upgrade: .anotherDevice(.kept))
         let guest = try await GuestSeed.signIn(on: mac)
 
-        // Act
         let round = try await HalfUpgradeRemovalRound.run(removal, guest: guest, on: mac)
 
-        // Assert
         #expect(round.killedAt == removal.killPoint)
         #expect(round.removal == removal.expectedRemoval)
         #expect(round.newWhileHeld == removal.expectedNewWhileHeld)
@@ -213,15 +195,12 @@ struct AccountLifecycleCrashMatrixTests {
     /// its own (`oldSession`, no "Leave conversations"), and its removal leaves the new account's row as it was, sends no
     /// leave and no `/logout`, and removes the old row.
     @Test func removingTheOldGuestSessionOfACompletedUpgradeLeavesTheNewAccountAndNoRoom() async throws {
-        // Arrange
         let mac = try LifecycleMac(upgrade: .anotherDevice(.kept))
         let guest = try await GuestSeed.signIn(on: mac)
         let bob = try InProcessPeer(connection: mac.server, account: try mac.model.registerUser("bob"))
 
-        // Act
         let round = try await OldSessionRemovalRound.run(guest: guest, bob: bob, on: mac)
 
-        // Assert
         #expect(round.upgrade == "upgradedOnNewDevice")
         #expect(round.confirmation == "oldSession \(guest.model.userId.rawValue)")
         #expect(round.removal == "removalStarted")
@@ -245,15 +224,12 @@ struct AccountLifecycleCrashMatrixTests {
     /// `retired(deviceRevoked(hardLogout))`. No commit shows the guest retired while the exchange was held.
     @Test(arguments: HeldTokenRejection.allCases)
     func rejectedGuestTokenDuringTheUpgradeExchangeInterruptsAndNeverRetiresBeforeItsEnd(_ rejection: HeldTokenRejection) async throws {
-        // Arrange
         let mac = try LifecycleMac(upgrade: rejection.serverAnswer)
         let guest = try await GuestSeed.signIn(on: mac)
         let bob = try InProcessPeer(connection: mac.server, account: try mac.model.registerUser("bob"))
 
-        // Act
         let round = try await TokenRejectionRound.run(rejection, guest: guest, bob: bob, on: mac)
 
-        // Assert
         #expect(round.whileHeld == ["softLoggedOut(upgradeInterrupted)", "softLoggedOut(upgradeInterrupted)"])
         #expect(round.stagesWhileHeld == ["creating", "creating", "active", "softLoggedOut(upgradeInterrupted)"])
         #expect(round.outcome == rejection.expectedOutcome)
@@ -270,15 +246,12 @@ struct AccountLifecycleCrashMatrixTests {
     /// gone from all three, and the row is removed with no leave still owed.
     @Test(arguments: [RuntimeRole.app, RuntimeRole.agent])
     func guestRemovalKilledAfterTheWipeLeavesEveryRoomAtTheNextLaunchOfEitherRole(_ role: RuntimeRole) async throws {
-        // Arrange
         let mac = try LifecycleMac(upgrade: .asTuwunel)
         let guest = try await GuestSeed.signIn(on: mac)
         let bob = try InProcessPeer(connection: mac.server, account: try mac.model.registerUser("bob"))
 
-        // Act
         let round = try await RemovalRound.run(guest: guest, bob: bob, relaunching: role, on: mac)
 
-        // Assert
         #expect(round.killedAt == "logout.afterSealingKeyDeleted")
         #expect(round.leavesAtKill == 0)
         #expect(!round.folderAtKill)
@@ -298,16 +271,13 @@ struct AccountLifecycleCrashMatrixTests {
     /// server gets exactly one read receipt for the room, at the event the guest read, and the new store records the
     /// guest store as carried, once.
     @Test func carryHeldKilledAfterItsReadPublishesTheGuestsReadPositionOnce() async throws {
-        // Arrange
         let mac = try LifecycleMac(upgrade: .anotherDevice(.kept))
         let guest = try await GuestSeed.signIn(on: mac)
         let bob = try InProcessPeer(connection: mac.server, account: try mac.model.registerUser("bob"))
         mac.server.addRoute(LifecycleMac.receipts)
 
-        // Act
         let round = try await CarryRound.run(guest: guest, bob: bob, on: mac)
 
-        // Assert
         #expect(round.killedAt == "carryHeld.afterRead")
         #expect(round.receiptsAtKill == [])
         #expect(round.receipts == [round.readReceipt])
@@ -326,14 +296,11 @@ struct AccountLifecycleCrashMatrixTests {
     /// byte as they were. How chunks of several sessions split is `SalvageRetiredJobTests`' part.
     @Test(arguments: [1, 2, 3])
     func revokedDeviceSalvageResumesAtEveryChunkCommit(chunk: Int) async throws {
-        // Arrange
         let mac = try LifecycleMac(upgrade: .asTuwunel, salvageChunk: SalvageChunkSize(sessions: 1))
         let old = try await SalvageSeed.make(on: mac, rooms: 2)
 
-        // Act
         let round = try await SalvageRound.run(killedBefore: chunk, from: old, on: mac)
 
-        // Assert
         #expect(round.killedAt == "salvage.beforeCommit")
         #expect(round.successorCommits == [3, 2, 1][chunk - 1])
         #expect(round.progress == .finished(.done, merged: 2))
@@ -350,15 +317,12 @@ struct AccountLifecycleCrashMatrixTests {
     /// waits, its sessions list the old device as an old session of this Mac, and answering the offer `removed` records
     /// the item done; the launch after that offers no old session and runs no salvage chunk.
     @Test func salvagedRevokedDeviceIsOfferedAsAnOldSessionUntilTheOfferIsAnswered() async throws {
-        // Arrange
         let mac = try LifecycleMac(upgrade: .asTuwunel)
         let old = try await SalvageSeed.make(on: mac, rooms: 1)
         let account = try await SalvageSeed.salvaged(old, on: mac)
 
-        // Act
         let offer = try await OldSessionsOfferRound.run(old: old, account: account, on: mac)
 
-        // Assert
         #expect(offer.before == .pending)
         #expect(offer.listed == ["\(old.user.deviceId.rawValue) listed"])
         #expect(offer.after == .done)
@@ -375,7 +339,6 @@ struct AccountLifecycleCrashMatrixTests {
     /// `/sync` or intent: one refresh, then the account syncs with the new token, `active`.
     @Test(arguments: ["account.afterRefreshMarkedInFlight", "account.afterTokenResponseBeforeCommit"])
     func refreshKilledInFlightIsReplayedAsTheNextOwnersFirstRequest(_ point: String) async throws {
-        // Arrange
         let mac = try LifecycleMac(upgrade: .asTuwunel)
         let device = try mac.model.registerUser("alice")
         let renewed = try mac.model.signInAgain(device)
@@ -387,10 +350,8 @@ struct AccountLifecycleCrashMatrixTests {
                     "expires_in_ms": 3_600_000,
                 ])))
 
-        // Act
         let round = try await RefreshRound.run(killedAt: point, device: device, renewed: renewed, on: mac)
 
-        // Assert
         #expect(round.killedAt == point)
         #expect(round.firstRequestAfterKill == "POST /_matrix/client/v3/refresh refresh-1")
         #expect(round.refreshesAfterKill == 1)

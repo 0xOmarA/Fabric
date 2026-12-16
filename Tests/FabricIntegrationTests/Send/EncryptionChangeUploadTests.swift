@@ -19,7 +19,6 @@ struct EncryptionChangeUploadTests {
     /// (never behind the message), lands, and the message goes encrypted with its file uploaded again as ciphertext.
     @Test func aFileUploadedBeforeTurnOnGoesAsAnEncryptedUploadOnceTheChangeLands() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let bob = try await fixture.mediaPeer("bob")
             let room = try await fixture.createRoom(name: "Turned on", invite: [bob.account.userID])
             try await bob.join(room)
@@ -37,7 +36,6 @@ struct EncryptionChangeUploadTests {
             let proxy = fixture.net.proxy
             _ = try await proxy.addRule(ProxyMatch(method: .put, path: "^/_matrix/media/v3/upload/"), .hold(name: "upload", until: .release), times: 1)
 
-            // Act
             try await owner.running { _ in
                 try await owner.submit(send)
                 try await owner.until("the file's first upload is held", sending: send.transaction) {
@@ -63,7 +61,6 @@ struct EncryptionChangeUploadTests {
             let opened = try await bob.fetch(fileURL, file: file)
             await bob.stop()
 
-            // Assert
             #expect(sent.map(\.type) == ["m.room.encrypted"], "the message went encrypted: \(sent.map(\.type))")
             #expect(Self.string("url", of: message) == nil, "the event names no unencrypted file")
             #expect(Self.member("key", of: file) != nil, "the file's key is inside the event")

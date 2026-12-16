@@ -32,14 +32,12 @@ struct DirectChatFirstMessageTests {
     /// transaction and content, and the operation reads running; sync then shows the chat joined but not yet encrypted
     /// (its creation still in progress at the server), and the operation reads waiting for the owner, nothing sent.
     @Test func firstMessageIsQueuedWithTheRoomAndTheOperationRunsWhileTheChatIsBeingCreated() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         let agent = try await AgentSide.open(harness)
         harness.server.createRooms(as: Self.chat)
         let first = try Self.message()
         let id = try await agent.submit(OpenDMCommand(user: Self.carol, firstMessage: first), lane: .independent, through: harness)
 
-        // Act
         _ = try await harness.importer.importPending()
         _ = try await harness.settle(IntentID(id))
         let queued = try await harness.outgoing(first.transaction)
@@ -49,7 +47,6 @@ struct DirectChatFirstMessageTests {
         try await harness.settle()
         let midway = try await agent.status(of: id, OpenDMCommand.kind)
 
-        // Assert
         guard case .found(let row) = queued else {
             Issue.record("the first message was not queued with the room")
             return
@@ -64,18 +61,15 @@ struct DirectChatFirstMessageTests {
     /// A version 2 command and creation payload with a first message decode into the values they encode, and the
     /// released version 1 forms (no message) still read, with none.
     @Test func versionTwoPayloadsRoundTripAndVersionOneReadsWithoutAMessage() throws {
-        // Arrange
         let command = #"{"user":"@b:x.test","message":{"txn":"fabM","send":"0102030405060708090a0b0c0d0e0f10","content":{"msgtype":"m.text","body":"hi"}}}"#
         let creation =
             #"{"request":{"invite":["@b:x.test"],"creation_content":{"app.fabric.idempotency_key":"k"}},"key":"k","purpose":{"direct":"@b:x.test"},"message":{"txn":"fabM","send":"0102030405060708090a0b0c0d0e0f10","content":{"msgtype":"m.text","body":"hi"}},"room":null}"#
         let released = #"{"user":"@b:x.test"}"#
 
-        // Act
         let decodedCommand = try OpenDMCommand(json: try JSONDocument.parse(Array(command.utf8)).root)
         let decodedCreation = try RoomCreationPayload(json: try JSONDocument.parse(Array(creation.utf8)).root)
         let decodedRelease = try OpenDMCommand(json: try JSONDocument.parse(Array(released.utf8)).root)
 
-        // Assert
         #expect(decodedCommand.firstMessage?.transaction == (try TransactionId("fabM")))
         #expect(decodedCommand.firstMessage?.send == (try CommandID(bytes: Array(1...16))))
         #expect(decodedCommand.jsonValue() == (try JSONDocument.parse(Array(command.utf8)).root.value()))
@@ -89,7 +83,6 @@ struct DirectChatFirstMessageTests {
     /// and the kind's own reading follows the send, `waiting`, instead of leaving the reader with a succeeded intent and
     /// no success value.
     @Test func firstMessageWaitingForItsChatKeepsTheCreatedChatsOperationRunning() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         let agent = try await AgentSide.open(harness)
         harness.server.createRooms(as: Self.chat)
@@ -99,7 +92,6 @@ struct DirectChatFirstMessageTests {
         _ = try await harness.settle(IntentID(id))
         try await harness.join(Self.chat, state: try EncryptedCreationOrderTests.midCreation(of: Self.chat))
 
-        // Act
         let run = try await harness.launch()
         let reading = try await harness.read { snapshot throws(StoreFailure) -> String in
             guard case .found(let header) = try IntentRecords.header(of: IntentID(id), in: snapshot), header.state == .succeeded else {
@@ -110,7 +102,6 @@ struct DirectChatFirstMessageTests {
         let waiting = try await agent.status(of: id, OpenDMCommand.kind)
         await run.stop()
 
-        // Assert
         #expect(reading == "waiting")
         #expect(waiting == .found(.waiting(.forOwner)))
         #expect(harness.server.puts.isEmpty)
@@ -119,7 +110,6 @@ struct DirectChatFirstMessageTests {
     /// The user cancels the queued first message before the chat is joined: nothing is sent, and the operation ends
     /// `first_message_not_sent`, also when read again later, never `running` for ever.
     @Test func firstMessageCancelledBeforeItLeavesEndsTheOperationNotSent() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         let agent = try await AgentSide.open(harness)
         harness.server.createRooms(as: Self.chat)
@@ -128,7 +118,6 @@ struct DirectChatFirstMessageTests {
         _ = try await harness.importer.importPending()
         _ = try await harness.settle(IntentID(id))
 
-        // Act
         try await harness.submit(CancelOutgoingCommand(room: Self.chat, item: first.transaction), lane: .serial(.room(Self.chat)))
         try await harness.join(Self.chat)
         try await harness.settle()
@@ -136,7 +125,6 @@ struct DirectChatFirstMessageTests {
         try await harness.settle()
         let later = try await agent.status(of: id, OpenDMCommand.kind)
 
-        // Assert
         #expect(harness.server.puts.isEmpty)
         #expect(ended == .found(.failed(.registered(OpenDMCommand.failureReasons[1]))))
         #expect(later == ended)
@@ -146,7 +134,6 @@ struct DirectChatFirstMessageTests {
     /// send's wait for its server is over, never in clear): the operation ends `first_message_not_sent`, not
     /// `succeeded`, and stays so once the user dismisses the failed message, whose row and intent are then gone.
     @Test func firstMessageThatFailedReadsNotSentAndStaysSoOnceDismissed() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         let agent = try await AgentSide.open(harness)
         harness.server.createRooms(as: Self.chat)
@@ -156,7 +143,6 @@ struct DirectChatFirstMessageTests {
         _ = try await harness.settle(IntentID(id))
         try await harness.join(Self.chat, state: try EncryptedCreationOrderTests.midCreation(of: Self.chat))
 
-        // Act
         let run = try await harness.launch()
         var waited = Duration.zero
         while waited <= ShareBounds.answerBound + SendReadiness.prerequisiteBound {
@@ -171,7 +157,6 @@ struct DirectChatFirstMessageTests {
         let row = try await harness.outgoing(first.transaction)
         let dismissed = try await agent.status(of: id, OpenDMCommand.kind)
 
-        // Assert
         #expect(harness.server.puts.isEmpty)
         #expect(failed == .found(.failed(.registered(OpenDMCommand.failureReasons[1]))))
         guard case .noRow = row else {
@@ -186,7 +171,6 @@ struct DirectChatFirstMessageTests {
     /// among the live ones (the source of the attention notice and Settings' "Needs you"), while the creation itself is
     /// done.
     @Test func firstMessageHeldByThePolicyNeedsTheUserAndIsTheAgentsOperation() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         let agent = try await AgentSide.open(harness)
         harness.server.createRooms(as: Self.chat)
@@ -196,7 +180,6 @@ struct DirectChatFirstMessageTests {
         _ = try await harness.settle(IntentID(id))
         let kinds = try RegisteredKinds(RoomKindRegistrations.all)
 
-        // Act
         try await harness.write { txn throws(StoreFailure) in
             guard case .found(let header) = try IntentRecords.header(of: IntentID(first.send), in: txn),
                 case .found(let record) = try OutgoingRows.record(of: first.transaction, in: txn)
@@ -211,7 +194,6 @@ struct DirectChatFirstMessageTests {
         let held = try await agent.status(of: id, OpenDMCommand.kind)
         let live = try await harness.read { snapshot throws(StoreFailure) in try kinds.agentOperations(in: snapshot) }
 
-        // Assert
         let needs = KindStatus.needsUser(
             NeedsUserReason(
                 wait: .forYouInFabric, sentence: "Fabric needs you to check who receives this.", destination: .parkedIntent(first.send),
@@ -227,7 +209,6 @@ struct DirectChatFirstMessageTests {
     /// reads the chat back by its idempotency key instead of creating a second one and queues the first message once, which
     /// waits for the whole chat and is then planned encrypted, never sent in clear; the operation waits on it.
     @Test func openDMWithFirstMessageSurvivesKillBetweenCreateAndSend() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         let agent = try await AgentSide.open(harness)
         harness.server.createRooms(as: Self.chat)
@@ -236,7 +217,6 @@ struct DirectChatFirstMessageTests {
         _ = try await harness.importer.importPending()
         let rule = CrashScopeRule(name: "room.afterCreateBeforeRecord", match: .occurrence(1), action: .fail)
 
-        // Act
         let killed = await CrashPoints.withRules([rule], world: try TestScratch.newFolder(named: "world")) { _ in
             await harness.runEngineUntilItStops(on: ManualTimeSource().timeSource)
         }
@@ -261,7 +241,6 @@ struct DirectChatFirstMessageTests {
         let queuedOnce = try await harness.outgoing(first.transaction)
         let running = try await agent.status(of: id, OpenDMCommand.kind)
 
-        // Assert
         #expect((try? killed.get()) == nil)
         guard case .noRow = queuedAtTheKill else {
             Issue.record("the first message was queued before the chat's record: \(queuedAtTheKill)")

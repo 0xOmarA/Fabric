@@ -19,7 +19,6 @@ struct OwnKeysRecordingTests {
     /// The operation records the own list's generation; the device-list query then applies a newer answer; the
     /// operation's read, issued before it, is not stored, and the newer master stands.
     @Test func anOlderOwnKeysReadNeverReplacesANewerAnswer() async throws {
-        // Arrange
         let store = try await CoreUnitStore.make()
         let own = store.own.user
         let older = try OwnAnswer.random(for: own)
@@ -34,13 +33,11 @@ struct OwnKeysRecordingTests {
             _ = try DeviceQueryApplication.apply(newer.result, to: try TrackedUserStore.pendingQueries(limit: 10, in: txn), validation: .never, in: &txn)
         }
 
-        // Act
         let stored = try await store.write { txn throws(StoreFailure) in
             try OwnKeysRecording.store(older.result, of: own, issuedAt: issued, in: &txn)
         }
         let master = try await Self.master(of: own, on: store)
 
-        // Assert
         #expect(issued != nil)
         #expect(!stored)
         #expect(master == newer.master)
@@ -49,7 +46,6 @@ struct OwnKeysRecordingTests {
     /// No answer overtook the operation's read: its keys are stored, and the master, which differs from the one pinned
     /// at first sight and which this Mac does not hold, reads as a change waiting for acknowledgement.
     @Test func anOwnKeysReadNoAnswerOvertookIsStoredAndComparedWithThePin() async throws {
-        // Arrange
         let store = try await CoreUnitStore.make()
         let own = store.own.user
         let first = try OwnAnswer.random(for: own)
@@ -61,7 +57,6 @@ struct OwnKeysRecordingTests {
             return try OwnKeysRecording.generation(of: own, in: txn)
         }
 
-        // Act
         let stored = try await store.write { txn throws(StoreFailure) in
             try OwnKeysRecording.store(changed.result, of: own, issuedAt: issued, in: &txn)
         }
@@ -73,7 +68,6 @@ struct OwnKeysRecordingTests {
             return pin.state
         }
 
-        // Assert
         #expect(stored)
         #expect(master == changed.master)
         #expect(pin == .changedUnacknowledged)

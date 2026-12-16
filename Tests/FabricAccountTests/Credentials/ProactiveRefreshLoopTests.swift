@@ -11,7 +11,6 @@ struct ProactiveRefreshLoopTests {
     /// Past the due instant the timer waits for the lease's first sync segment, then until 5 s after a path change,
     /// and only then refreshes, once.
     @Test func aDueTokenIsRefreshedOnceTheFirstSegmentCommittedAndFiveSecondsPassedSinceAPathChange() async {
-        // Arrange
         let time = ManualTimeSource()
         let target = CountingRefreshTarget(phase: .due)
         let timer = ProactiveRefreshTimer(refresher: target, time: time.timeSource)
@@ -19,7 +18,6 @@ struct ProactiveRefreshLoopTests {
         let run = time.activity.root("test.timer") { await timer.run(moments.stream) }
         await time.settle()
 
-        // Act
         let beforeSegment = await target.refreshes
         moments.continuation.yield(.pathChanged)
         moments.continuation.yield(.firstSegmentCommitted)
@@ -31,7 +29,6 @@ struct ProactiveRefreshLoopTests {
         moments.continuation.finish()
         await run.value
 
-        // Assert
         #expect(beforeSegment == 0)
         #expect(withinQuietTime == 0)
         #expect(quietWait?.after == .seconds(5))
@@ -41,7 +38,6 @@ struct ProactiveRefreshLoopTests {
     /// A due token whose refresh answers that the session ended is asked for once: the timer then waits for the next
     /// moment instead of asking again at once, so an ended session never spins.
     @Test func aRefreshThatEndedTheSessionIsAskedForOnce() async {
-        // Arrange
         let time = ManualTimeSource()
         let target = EndedRefreshTarget()
         let timer = ProactiveRefreshTimer(refresher: target, time: time.timeSource)
@@ -49,7 +45,6 @@ struct ProactiveRefreshLoopTests {
         let run = time.activity.root("test.timer") { await timer.run(moments.stream) }
         await time.settle()
 
-        // Act
         moments.continuation.yield(.firstSegmentCommitted)
         await time.settle()
         await time.advance(by: .seconds(60))
@@ -57,14 +52,12 @@ struct ProactiveRefreshLoopTests {
         moments.continuation.finish()
         await run.value
 
-        // Assert
         #expect(asked == 1)
     }
 
     /// Between `willSleep` and the next wake a due token is never refreshed, even after its first segment and a long
     /// wait; after the wake the first segment must commit again before it is.
     @Test func aDueTokenIsNotRefreshedFromWillSleepUntilTheFirstSegmentAfterTheWake() async {
-        // Arrange
         let time = ManualTimeSource()
         let target = CountingRefreshTarget(phase: .due)
         let timer = ProactiveRefreshTimer(refresher: target, time: time.timeSource)
@@ -72,7 +65,6 @@ struct ProactiveRefreshLoopTests {
         let run = time.activity.root("test.timer") { await timer.run(moments.stream) }
         await time.settle()
 
-        // Act
         var counts: [Int] = []
         for moment in [RefreshMoment.willSleep, .firstSegmentCommitted, .didWake, .firstSegmentCommitted] {
             moments.continuation.yield(moment)
@@ -83,14 +75,12 @@ struct ProactiveRefreshLoopTests {
         moments.continuation.finish()
         await run.value
 
-        // Assert
         #expect(counts == [0, 0, 0, 1])
     }
 
     /// `waitUntilParked(_:)` returns only once the loop has made its decision and gone back to waiting: held while the
     /// loop still reads the token's phase, it returns right after the loop parks.
     @Test func waitUntilParkedReturnsOnlyAfterTheLoopDecidedAndWentBackToWaiting() async {
-        // Arrange
         let time = ManualTimeSource()
         let phaseRead = ClockFreeLatch()
         let target = CountingRefreshTarget(phase: .unscheduled, phaseRead: phaseRead)
@@ -105,7 +95,6 @@ struct ProactiveRefreshLoopTests {
         _ = await phaseRead.untilHeld(atLeast: 1)
         await time.settle()
 
-        // Act
         let parksWhileDeciding = await timer.parkCount
         let returnedWhileDeciding = returned.isMarked
         phaseRead.open()
@@ -116,7 +105,6 @@ struct ProactiveRefreshLoopTests {
         await run.value
         await waiter.value
 
-        // Assert
         #expect(parksWhileDeciding == 0)
         #expect(returnedWhileDeciding == false)
         #expect(parksAfterDeciding == 1)

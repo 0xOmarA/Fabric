@@ -8,7 +8,6 @@ struct PollControlsGalleryTests {
     /// B-102: an answer that a press can vote shows a face under the pointer; one only displayed never does.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func aVotableAnswerShowsAHoverFace(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let frame = CGRect(x: 0, y: 0, width: 240, height: 32)
         let button = PollOptionButton(frame: frame)
         let control = { (state: PollOptionControl.State) in
@@ -16,7 +15,6 @@ struct PollControlsGalleryTests {
         }
         button.show(control(.pressable))
 
-        // Act
         let rest = try #require(ComponentGallery.bitmap(size: frame.size, appearance: appearance) { _ in button })
         button.hovered = true
         let hover = try #require(ComponentGallery.bitmap(size: frame.size, appearance: appearance) { _ in button })
@@ -24,7 +22,6 @@ struct PollControlsGalleryTests {
         let shown = try #require(ComponentGallery.bitmap(size: frame.size, appearance: appearance) { _ in button })
         let middle = { (bitmap: NSBitmapImageRep) in bitmap.colorAt(x: 240, y: 32)?.usingColorSpace(.deviceRGB) }
 
-        // Assert
         #expect(middle(rest) != nil && middle(hover) != middle(rest))
         #expect(middle(shown) == middle(rest))
     }
@@ -32,7 +29,6 @@ struct PollControlsGalleryTests {
     /// A narrow ended poll gives both similar answers their own readable measure.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func endedAnswersKeepTheWordsAboveTheirResults(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let titles = [
             "Approve the accessibility review after its second pass",
             "Approve the typography review after its second pass",
@@ -45,7 +41,6 @@ struct PollControlsGalleryTests {
         host.alignment = .leading
         host.spacing = 4
 
-        // Act
         let options = titles.enumerated().map { index, title in
             let layout = PollResultLayout(
                 text: title, font: font, width: width, ornaments: resultWidth, showsChoice: true, winner: true, preservesLabel: true)
@@ -70,7 +65,6 @@ struct PollControlsGalleryTests {
         }
         let bitmap = try #require(ComponentGallery.bitmap(size: host.fittingSize, appearance: appearance) { _ in host })
 
-        // Assert
         #expect(options.allSatisfy { $0.0.label.width == 196 && $0.0.label.maxY < $0.0.marksMidY })
         #expect(options.map { $0.0.words.joined(separator: " ") } == titles)
         #expect(options.allSatisfy { !$0.1.isEnabled && !$0.1.acceptsFirstMouse(for: nil) })

@@ -22,7 +22,6 @@ struct ThreadCardFramesCompositionTests {
     /// The first frame of a thread card, in the turn its thread's first read answers, has a visible Close control that
     /// accessibility can press.
     @Test func closeWorksOnTheFirstThreadCardFrame() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch()
         await open.waitUntilOwned()
         let room = open.rooms[0]
@@ -31,7 +30,6 @@ struct ThreadCardFramesCompositionTests {
         let shell = try #require(window.window)
         let key = TimelineKey(account: open.account.key, room: room, thread: .main)
 
-        // Act
         window.openThread(ThreadCardCompositionTests.root, in: key)
         await open.scene.settle { window.split.isRightCardShown }
         shell.contentView?.layoutSubtreeIfNeeded()
@@ -50,7 +48,6 @@ struct ThreadCardFramesCompositionTests {
         let closed = ThreadCardCompositionTests.cardIsGone(open)
         await open.close()
 
-        // Assert
         #expect(shown && drawn)
         #expect(enabled && pressed && closed)
     }
@@ -83,7 +80,6 @@ struct ThreadCardFramesCompositionTests {
     /// while it opens, it goes in one frame, and every message row on screen keeps its view.
     @Test(arguments: [CGFloat(400), 650])
     func openingAndClosingTheThreadCardShowsItWholeOrNotAtAll(width: CGFloat) async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: 3, laterMessages: 6)
         await open.waitUntilOwned()
         try await open.showRoomWithRows(open.rooms[0])
@@ -107,7 +103,6 @@ struct ThreadCardFramesCompositionTests {
         record()
         let views = Self.views(of: window.timeline)
 
-        // Act
         window.openThread(ThreadCardCompositionTests.root, in: TimelineKey(account: account, room: open.rooms[0], thread: .main))
         record()
         await open.scene.settle {
@@ -127,7 +122,6 @@ struct ThreadCardFramesCompositionTests {
         let lost = views.keys.filter { after[$0] != nil && after[$0] != views[$0] }
         await open.close()
 
-        // Assert
         #expect(opening.first.map { $0 > 0 } == true, "the card's first frame shows rows: \(frames)")
         #expect(!widths.isEmpty && widths.allSatisfy { abs($0 - width) < 0.5 }, "the card's open widths: \(widths)")
         #expect(zip(opening, opening.dropFirst()).allSatisfy { $0 <= $1 }, "the card's rows only grow while it opens: \(frames)")
@@ -140,7 +134,6 @@ struct ThreadCardFramesCompositionTests {
     /// stays open, and no frame shows it with its header over no row (measured before the fix: the card's 1 row, then
     /// 0 rows, then the other thread's 1 row).
     @Test func anotherThreadOpenedInTheOpenCardShowsNoEmptyFrame() async throws {
-        // Arrange
         let open = try await ThreadsTabCardsCompositionTests.launch()
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
@@ -159,7 +152,6 @@ struct ThreadCardFramesCompositionTests {
         }
         record()
 
-        // Act
         window.openThread(ThreadsTabCardsCompositionTests.older, in: key)
         record()
         await open.scene.settle {
@@ -168,7 +160,6 @@ struct ThreadCardFramesCompositionTests {
         }
         await open.close()
 
-        // Assert
         #expect(!frames.contains { $0.contains("no header") || $0.hasSuffix(" 0 rows") || $0.hasSuffix("no card") }, "\(frames)")
     }
 
@@ -263,7 +254,6 @@ struct ThreadCardFramesCompositionTests {
     /// A switch to an unread root shows a holding card. Releasing the root opens its content before the reply history
     /// arrives, and the first reply joins the root in view when the separate history request completes.
     @Test func switchingThreadsShowsTheReadStateThenTheRootBeforeTheReplies() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: 3, streaming: true)
         let room = open.rooms[0]
         let root = try EventId("$next:fabric.test")
@@ -277,7 +267,6 @@ struct ThreadCardFramesCompositionTests {
         let window = open.window
         let oldComposer = try #require(window.threadCard.composer)
 
-        // Act
         window.openThread(root, in: TimelineKey(account: open.account.key, room: room, thread: .main))
         await open.scene.settle { open.scene.transport.count(.get, rootPath) == 1 }
         await open.scene.time.advance(by: .seconds(1))
@@ -313,7 +302,6 @@ struct ThreadCardFramesCompositionTests {
         let finalRows = timeline.displayed.compactMap(\.shownEvent)
         await open.close()
 
-        // Assert
         #expect(pending)
         #expect(pendingHeader)
         #expect(hidPreviousThread)

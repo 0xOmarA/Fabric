@@ -31,7 +31,6 @@ struct CallsLifecycleCapabilityTests {
     /// Alice sends no hangup of her own.
     @Test func callEndFromNioEndsAlicesConnectedCall() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Bob and Alice", members: [alice])
@@ -54,12 +53,10 @@ struct CallsLifecycleCapabilityTests {
                 if case .connected = phase { true } else { false }
             }
 
-            // Act
             let hangup = try await bob.sendCallHangup(call: placed.call.call.rawValue, party: CallsSignallingCapabilityTests.bobParty, to: room)
             let calls = try app.calls
             try await app.settle("Alice's call ended by Bob's hangup") { calls.live[room] == nil }
 
-            // Assert
             let hangups = try await scenario.server.contentHistory(of: room, as: bob.account).filter { $0.type == "m.call.hangup" }
             #expect(hangups.map(\.event) == [hangup])
             #expect(hangups.map(\.sender) == [bob.user])
@@ -75,7 +72,6 @@ struct CallsLifecycleCapabilityTests {
     /// the teardown's final pass: Bob's phone stops ringing for a call nobody is on.
     @Test func quitDuringAliceRingingCallHangsItUpAtBob() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Bob and Alice", members: [alice])
@@ -89,13 +85,11 @@ struct CallsLifecycleCapabilityTests {
             }
             let started = app.time.continuous.now.offset
 
-            // Act
             try await app.quit()
             let took = app.time.continuous.now.offset - started
             let hangups = try await scenario.server.contentHistory(of: room, as: bob.account).filter { $0.type == "m.call.hangup" }
             let atNio = try await bob.roomEvents(in: room).filter { $0.type == "m.call.hangup" }
 
-            // Assert
             #expect(hangups.map(\.content["call_id"]) == [placed.call.call.rawValue])
             #expect(hangups.map(\.content["party_id"]) == [placed.party.rawValue])
             #expect(hangups.map(\.content["reason"]) == ["user_hangup"])
@@ -110,7 +104,6 @@ struct CallsLifecycleCapabilityTests {
     /// `invite_timeout`, which tuwunel and nio hold under her call and party, and her engine ends its session.
     @Test func callInviteExpiryHangsUpAliceUnansweredCallAtItsLifetime() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Bob and Alice", members: [alice])
@@ -128,7 +121,6 @@ struct CallsLifecycleCapabilityTests {
             }
             let session = invite.session
 
-            // Act
             try await scenario.server.timeline.advance(by: invite.lifetime - .seconds(1))
             let calls = try app.calls
             try await app.settle("Alice's call still ringing for Bob") { calls.live[room] != nil }
@@ -136,7 +128,6 @@ struct CallsLifecycleCapabilityTests {
             try await scenario.server.timeline.advance(by: .seconds(1))
             try await app.settle("Alice's unanswered call ended") { calls.live[room] == nil }
 
-            // Assert
             let after = try await scenario.server.contentHistory(of: room, as: bob.account).filter { $0.sender == alice.userID }
             let hangups = after.filter { $0.type == "m.call.hangup" }
             let atNio = try await bob.roomEvents(in: room).filter { $0.type == "m.call.hangup" }
@@ -158,7 +149,6 @@ struct CallsLifecycleCapabilityTests {
     /// 30 s on the ring has ended without an answer, a reject or a hangup from Alice.
     @Test func callInviteExpiryEndsTheRingOfNiosInviteAtItsLifetime() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Bob and Alice", members: [alice])
@@ -173,14 +163,12 @@ struct CallsLifecycleCapabilityTests {
             let calls = try app.calls
             try await app.settle("Bob's call ringing in the ring mirror") { calls.coordinator.ringPanel(for: room)?.row.button(for: .answer) != nil }
 
-            // Act
             try await scenario.server.timeline.advance(by: .seconds(19))
             try await app.settle("Bob's call still ringing") { calls.live[room] != nil }
             let ringing = calls.coordinator.ringRooms
             try await scenario.server.timeline.advance(by: .seconds(11))
             try await app.settle("the ring ended at the invite's lifetime") { calls.live[room] == nil && calls.coordinator.ringRooms.isEmpty }
 
-            // Assert
             let fromAlice = try await scenario.server.contentHistory(of: room, as: bob.account).filter { $0.sender == alice.userID && $0.type.hasPrefix("m.call.") }
             #expect(ringing == [room])
             #expect(fromAlice.isEmpty)

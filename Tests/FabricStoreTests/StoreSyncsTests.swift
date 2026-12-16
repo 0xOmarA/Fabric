@@ -16,12 +16,10 @@ struct StoreSyncsTests {
     /// commit issues no sync and the connection reads `synchronous = OFF`, `fullfsync = 0`, `checkpoint_fullfsync = 0`;
     /// under the host's declared profile the same commits sync each file's log once, in full.
     @Test func skippingProfileCommitsWithNoSyncAndTheDeclaredOneSyncsAsTheFilePromises() async throws {
-        // Arrange
         var syncs: [StoreSyncs: [String]] = [:]
         var reports: [StoreSyncs: [DurabilityReport]] = [:]
         let modules = try SchemaModuleSet([NoteModule.self])
 
-        // Act
         for choice in [StoreSyncs.declared, .skippedByTheTestHost] {
             let root = try TestScratch.newFolder(named: "syncs")
             let world = try TestStorage.world(at: root)
@@ -38,7 +36,6 @@ struct StoreSyncsTests {
             reports[choice] = [try await writer.durabilityReport(), try await registry.durabilityReport()]
         }
 
-        // Assert
         #expect(syncs[.declared] == ["accounts/0123456789abcdef0123456789abcdef/store.sqlite-wal wal", "registry.sqlite-wal wal"])
         #expect(syncs[.skippedByTheTestHost] == [])
         #expect(reports[.declared]?.map(\.synchronous) == [.full, .full])
@@ -50,13 +47,10 @@ struct StoreSyncsTests {
     /// The profiles the bundled roles open their stores with, and every role's own, declare their syncs: only an
     /// explicit `making(.skippedByTheTestHost)` skips them.
     @Test func everyRolesProfileDeclaresItsSyncs() {
-        // Arrange
         let roles: [ProcessRole] = [.app, .agent, .host]
 
-        // Act
         let profiles = [ConnectionProfile.app, .agent, .host] + roles.map(ConnectionProfile.init)
 
-        // Assert
         #expect(profiles.allSatisfy { $0.syncs == .declared })
         #expect(ConnectionProfile.host.making(.skippedByTheTestHost).syncs == .skippedByTheTestHost)
     }

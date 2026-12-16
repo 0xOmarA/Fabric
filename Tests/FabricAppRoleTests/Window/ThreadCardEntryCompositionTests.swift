@@ -48,18 +48,15 @@ struct ThreadCardEntryCompositionTests {
     /// A photo replied in the thread loads in the card: the card asks the homeserver for its thumbnail, which the
     /// conversation, hiding thread replies, never does.
     @Test func cardLoadsThePicturesOfItsReplies() async throws {
-        // Arrange
         let open = try await Self.launch(reply: Self.photoReply)
         try await open.showRoomWithRows(open.rooms[0])
         let askedBeforeTheCard = open.scene.transport.paths.contains { $0.contains("/media/thumbnail/fabric.test/harbour") }
 
-        // Act
         try await ThreadCardCompositionTests.openFromRepliesBar(open)
         await open.scene.settle { open.scene.transport.paths.contains { $0.contains("/media/thumbnail/fabric.test/harbour") } }
         let askedByTheCard = open.scene.transport.paths.contains { $0.contains("/media/thumbnail/fabric.test/harbour") }
         await open.close()
 
-        // Assert
         #expect(!askedBeforeTheCard)
         #expect(askedByTheCard)
     }
@@ -67,7 +64,6 @@ struct ThreadCardEntryCompositionTests {
     /// Alice's rich reply in the conversation quotes the thread's reply, which the conversation hides: Show Original
     /// opens the thread card with the reply selected, and the conversation stays where it was, on the live end.
     @Test func showOriginalOfAThreadReplyOpensTheCardAtIt() async throws {
-        // Arrange
         let quoting = SceneMessage(
             room: Self.room, id: "$quoting:fabric.test", type: "m.room.message",
             content: #"{"msgtype":"m.text","body":"agreed","m.relates_to":{"m.in_reply_to":{"event_id":"$reply:fabric.test"}}}"#,
@@ -79,7 +75,6 @@ struct ThreadCardEntryCompositionTests {
         let row = try ThreadCardCompositionTests.rowView(of: "$quoting:fabric.test", in: window.timeline)
         let showOriginal = try #require(row.accessibilityCustomActions()?.first { $0.name == "Show Original" })
 
-        // Act
         await open.scene.settled { _ = showOriginal.handler?() }
         let card = window.threadCard.timeline
         await open.scene.settle { card.table.selectedRow >= 0 && card.displayed.indices.contains(card.table.selectedRow) }
@@ -89,7 +84,6 @@ struct ThreadCardEntryCompositionTests {
         let conversationFocus = window.timeline.model?.focus
         await open.close()
 
-        // Assert
         #expect(opened)
         #expect(selected == .item(.event(Self.reply)))
         #expect(card.pendingOriginal == nil)
@@ -100,7 +94,6 @@ struct ThreadCardEntryCompositionTests {
     /// View › Threads lists the room's thread in the Threads tab; choosing it opens the thread card beside the
     /// conversation card, whose transcript keeps the room's main timeline.
     @Test func threadsListRowOpensTheThreadCard() async throws {
-        // Arrange
         let open = try await Self.launch(reply: Self.textReply)
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
@@ -110,14 +103,12 @@ struct ThreadCardEntryCompositionTests {
         await open.scene.settle { list.displayed.contains { $0.id == Self.root } }
         let index = try #require(list.displayed.firstIndex { $0.id == Self.root })
 
-        // Act
         await open.scene.settled { list.openThread(list.displayed[index].id) }
         await open.scene.settle { window.threadCard.timeline.displayed.count >= 2 }
         let opened = ThreadCardCompositionTests.cardIsOpen(open)
         let conversationThread = window.timeline.model?.thread
         await open.close()
 
-        // Assert
         #expect(opened)
         #expect(conversationThread == .main)
     }

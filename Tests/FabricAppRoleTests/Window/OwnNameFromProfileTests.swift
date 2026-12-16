@@ -37,7 +37,6 @@ struct OwnNameFromProfileTests {
     /// name and photo the account then shows.
     @Test
     func aNicknameNeverStandsInWhileTheProfileReadFails() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             try await scene.name(AppScene.me, "Noor", avatar: Self.nicknamePhoto, in: try RoomId(Self.room), of: account.key)
             scene.transport.answer(.get, Self.profilePath, status: 503, body: #"{"errcode":"M_UNKNOWN","error":"busy"}"#)
@@ -48,7 +47,6 @@ struct OwnNameFromProfileTests {
         let whileFailing = (session.ownName, session.ownPhoto)
         try #require(session.settings.ownProfile.retryPending, "the failed profile read left no retry waiting on the clock")
 
-        // Act
         open.scene.transport.answer(
             .get, Self.profilePath, status: 200, body: Self.profile(photo: Self.profilePhoto))
         await open.scene.time.advance(by: .seconds(2))
@@ -56,7 +54,6 @@ struct OwnNameFromProfileTests {
         let loaded = (session.ownName, session.ownPhoto)
         await open.close()
 
-        // Assert
         #expect(whileFailing.0 == nil)
         #expect(whileFailing.1 == nil)
         #expect(loaded.0 == UserText("Noor Haddad"))
@@ -68,7 +65,6 @@ struct OwnNameFromProfileTests {
     /// read after the rename, the newest, gives the name and photo the account keeps.
     @Test
     func aNicknameNeverStandsInWhileTheProfileReadIsUnderWay() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             try await scene.name(AppScene.me, "Noor", avatar: Self.nicknamePhoto, in: try RoomId(Self.room), of: account.key)
             scene.transport.hold(.get, Self.profilePath)
@@ -80,7 +76,6 @@ struct OwnNameFromProfileTests {
         _ = await open.scene.rest()
         let whileHeld = (session.ownName, session.ownPhoto)
 
-        // Act
         open.scene.transport.answerOnce(
             .get, Self.profilePath, status: 200, body: Self.profile(photo: Self.olderPhoto))
         open.scene.transport.answerOnce(
@@ -90,7 +85,6 @@ struct OwnNameFromProfileTests {
         let loaded = (session.ownName, session.ownPhoto)
         await open.close()
 
-        // Assert
         #expect(whileHeld.0 == nil)
         #expect(whileHeld.1 == nil)
         #expect(loaded.0 == UserText("Noor Haddad"))

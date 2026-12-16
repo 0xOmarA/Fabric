@@ -25,14 +25,11 @@ struct ConversationHeaderViewTests {
 
     /// VoiceOver reads each tab by its name, whatever glyph or selection it shows, and the star by Slack's wording.
     @Test func tabsAndStarSpeakTheirNames() {
-        // Arrange
         let header = Self.header(showing: Self.room("!a"))
 
-        // Act
         header.select(.threads)
         header.layoutSubtreeIfNeeded()
 
-        // Assert
         #expect(header.tabs.map { $0.accessibilityLabel() } == ["Messages", "Threads", "Pins", "Files & links"])
         #expect(header.tabs.map { $0.cell?.accessibilityLabel() } == ["Messages", "Threads", "Pins", "Files & links"])
         #expect(header.tabs.allSatisfy { ($0.image?.accessibilityDescription ?? "").isEmpty })
@@ -43,7 +40,6 @@ struct ConversationHeaderViewTests {
     /// the kind, the name, the call split button, Find and More stand where they stood, and the star and the bell take
     /// the held places; a header holding no place draws the name and the call button elsewhere.
     @Test func heldPlacesKeepEveryPartWhereItStands() {
-        // Arrange
         let reading = ConversationHeaderContent(
             name: "design-review", kind: .privateRoom, star: .absent, notEncrypted: false, members: nil, alerts: .absent, tabs: .all,
             conversation: "!a", details: .none, call: .menu(.enabled), held: HeaderHeldPlaces(star: true, bell: true))
@@ -54,7 +50,6 @@ struct ConversationHeaderViewTests {
             name: "design-review", kind: .privateRoom, star: .off, notEncrypted: false, members: nil, alerts: .alerting, tabs: .all,
             conversation: "!a", details: .offered, call: .menu(.enabled))
 
-        // Act
         let header = Self.header(showing: reading)
         let before = (name: header.nameFrame.frame.minX, call: header.callBox.frame, find: header.find.frame, more: header.more.frame)
         let emptyPlaces = (star: header.star.isHidden, bell: header.bell.isHidden)
@@ -63,7 +58,6 @@ struct ConversationHeaderViewTests {
         let after = (name: header.nameFrame.frame.minX, call: header.callBox.frame, find: header.find.frame, more: header.more.frame)
         let other = Self.header(showing: unheld)
 
-        // Assert
         #expect(emptyPlaces.star && emptyPlaces.bell)
         #expect(!header.star.isHidden && !header.bell.isHidden)
         #expect(after.name == before.name)
@@ -93,13 +87,11 @@ struct ConversationHeaderViewTests {
     /// (`p-avatar_stack--no-outline`, `p-huddle_channel_header_button__container--polish`); the star, the bell, Find and
     /// More are bare buttons outside any box; and a conversation shown after another shows exactly its own boxes.
     @Test func headerBoxesOnlyTheFacepileAndTheCallButton() throws {
-        // Arrange
         let room = Self.header(showing: Self.room("!room"))
         let person = ConversationHeaderContent(
             name: "Ava Chen", kind: .person(.person("@ava:example.org")), star: .off, notEncrypted: false, members: nil, alerts: .alerting, tabs: .all, conversation: "!dm", call: .menu(.enabled), callPeer: "Ava Chen")
         let switched = Self.header(showing: Self.room("!first"))
 
-        // Act
         let shownBoxes = { (header: ConversationHeaderView) in
             [header.facepileBox, header.callBox].filter { !$0.isHidden }.map(ObjectIdentifier.init)
         }
@@ -109,7 +101,6 @@ struct ConversationHeaderViewTests {
         let personBoxes = shownBoxes(switched)
         let bare = [room.star, room.bell, room.find, room.more]
 
-        // Assert
         #expect(Self.glass(in: room).isEmpty && Self.glass(in: switched).isEmpty)
         #expect(roomBoxes == [ObjectIdentifier(room.facepileBox)])
         #expect(personBoxes == [ObjectIdentifier(switched.callBox)])
@@ -123,12 +114,10 @@ struct ConversationHeaderViewTests {
     /// Find round their glyphs, no tile, rim or fill.
     @Test(arguments: [DesignAppearance.light, .dark])
     func headerButtonsAreBareAsSlacks(_ appearance: DesignAppearance) throws {
-        // Arrange
         let header = Self.header(showing: Self.room("!a", call: .menu(.enabled)))
         header.appearance = appearance.appearance
         header.layoutSubtreeIfNeeded()
 
-        // Act
         let rep = try #require(header.bitmapImageRepForCachingDisplay(in: header.bounds))
         header.cacheDisplay(in: header.bounds, to: rep)
         let scale = CGFloat(rep.pixelsWide) / header.bounds.width
@@ -150,7 +139,6 @@ struct ConversationHeaderViewTests {
         let bareFrames: [CGRect] = [header.star.frame, header.bell.frame, header.find.frame]
         let bare = bareFrames.flatMap(ring).map(pixel)
 
-        // Assert
         #expect(edges.allSatisfy { $0.alpha < 0.02 }, "\(edges)")
         #expect(insides.allSatisfy { $0.alpha < 0.02 }, "\(insides)")
         #expect(bare.allSatisfy { $0.alpha < 0.02 }, "\(bare)")
@@ -159,16 +147,14 @@ struct ConversationHeaderViewTests {
     /// More is Slack's kebab: a plain button whose dots stand one above another (the ink drawn is taller than wide),
     /// centred 26 pt from the trailing edge. Both rooms and DMs can show a star.
     @Test func moreIsAPlainVerticalEllipsis() throws {
-        // Arrange
         let header = Self.header(showing: Self.room("!room"))
         let person = Self.header(
             showing: ConversationHeaderContent(
                 name: "Ava Chen", kind: .person(.person("@ava:example.org")), star: .off, notEncrypted: false,
                 members: nil, alerts: .alerting, tabs: .all, conversation: "!dm"))
-        // Act
+
         let ink = try Self.inkBounds(of: header.more)
 
-        // Assert
         #expect(ink.height > ink.width * 2, "\(ink)")
         #expect(header.more.isBordered == false)
         #expect(header.bounds.width - header.more.frame.midX == 26)
@@ -194,16 +180,13 @@ struct ConversationHeaderViewTests {
     /// Each trailing button is a whole number of points wide at whole points in the header, so the facepile's edge and
     /// its text land on pixels and a snapshot at the backing scale keeps its avatars and count (a 68.5 pt box did not).
     @Test func capsulesSitOnWholePoints() {
-        // Arrange
         let counts = [2, 7, 12, 128, 1_204]
 
-        // Act
         let frames = counts.flatMap { count in
             let header = Self.header(showing: Self.room("!room\(count)", count: count))
             return header.trailingButtons.map { $0.convert($0.bounds, to: header) }
         }
 
-        // Assert
         #expect(frames.count == counts.count * 3)
         for frame in frames {
             #expect(frame.minX == frame.minX.rounded() && frame.width == frame.width.rounded() && frame.minY == frame.minY.rounded(), "\(frame)")
@@ -213,19 +196,16 @@ struct ConversationHeaderViewTests {
     /// Choosing Threads keeps Threads selected while the same conversation is shown again, and another conversation
     /// Mistake: a compact tab row hides readable labels even when they fit within the available width.
     @Test func theTabsKeepTheirLabelsWhenTheyFitAtCompactWidth() {
-        // Arrange
         let lone = ConversationHeaderView()
         lone.frame = CGRect(x: 0, y: 0, width: 400, height: ConversationHeaderView.height)
         let several = ConversationHeaderView()
         several.frame = CGRect(x: 0, y: 0, width: 400, height: ConversationHeaderView.height)
 
-        // Act
         lone.show(Self.room("!invite", tabs: .messagesOnly))
         lone.layoutSubtreeIfNeeded()
         several.show(Self.room("!room"))
         several.layoutSubtreeIfNeeded()
 
-        // Assert
         #expect(lone.tabs[0].toolTip == nil, "the lone Messages tab is drawn as a glyph named only by its tooltip")
         #expect(several.tabs[0].toolTip == nil)
         #expect(several.tabs[1].toolTip == nil)
@@ -233,11 +213,9 @@ struct ConversationHeaderViewTests {
 
     /// shows its Messages tab; a header offering only Messages (an invite) selects Messages, with the underline under it.
     @Test func headerTabsGoBackToMessagesForAnotherConversation() throws {
-        // Arrange
         let header = Self.header(showing: Self.room("!first"))
         header.select(.threads)
 
-        // Act
         header.show(Self.room("!first", count: 13))
         let sameConversation = header.selectedTab
         header.select(.files)
@@ -249,7 +227,6 @@ struct ConversationHeaderViewTests {
         let invite = header.selectedTab
         let messages = try #require(header.tabs.first)
 
-        // Assert
         #expect(sameConversation == .threads)
         #expect(otherConversation == .messages)
         #expect(invite == .messages)
@@ -264,7 +241,6 @@ struct ConversationHeaderViewTests {
     /// left, the tabs run from the right with Messages first and its underline under it, each tab's symbol to the right of
     /// its label, and the facepile, the bell, Find and More run to the left edge, More's glyph 25 pt from it.
     @Test func headerMirrorsForRightToLeft() throws {
-        // Arrange
         let plain = Self.header(showing: Self.room("!room"))
         let header = ConversationHeaderView()
         header.userInterfaceLayoutDirection = .rightToLeft
@@ -280,7 +256,6 @@ struct ConversationHeaderViewTests {
             } + header.tabs.map(\.frame) + [header.nameFrame.frame]
         }
 
-        // Act
         let shown = frames(header)
         let expected = frames(plain).map(mirrored)
         let messages = try #require(header.tabs.first)
@@ -288,7 +263,6 @@ struct ConversationHeaderViewTests {
         let symbol = cell.imageRect(forBounds: messages.bounds)
         let label = cell.titleRect(forBounds: messages.bounds)
 
-        // Assert
         #expect(shown == expected, "\(shown) against \(expected)")
         #expect(header.more.frame.midX == 26)
         #expect(header.star.frame.maxX > header.nameFrame.frame.maxX)
@@ -302,7 +276,6 @@ struct ConversationHeaderViewTests {
     /// no words; the conversation's name, measured the same way, left the header. Measured from its text's start, the
     /// label sits after its symbol inside its tab.
     @Test func tabLabelStaysInItsTabInARightToLeftParagraph() throws {
-        // Arrange
         let header = Self.header(showing: Self.room("!room"))
         let tab = header.tabs[1]
         let paragraph = NSMutableParagraphStyle()
@@ -310,14 +283,12 @@ struct ConversationHeaderViewTests {
         paragraph.alignment = .natural
         let plain = try #require(tab.cell).titleRect(forBounds: tab.bounds)
 
-        // Act
         let title = NSMutableAttributedString(attributedString: tab.attributedTitle)
         title.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: title.length))
         tab.attributedTitle = title
         tab.sizeToFit()
         let label = try #require(tab.cell).titleRect(forBounds: tab.bounds)
 
-        // Assert
         #expect(abs(label.minX - plain.minX) <= 1, "\(label) against \(plain)")
         #expect(label.minX >= 0 && label.maxX <= tab.bounds.maxX + 3, "\(label) in \(tab.bounds)")
     }
@@ -326,17 +297,14 @@ struct ConversationHeaderViewTests {
     /// chevron (48 pt, as Slack's huddle button), Join as Slack's Join pill with its chevron, and nothing where no call
     /// can be placed; its segment calls the window's call action.
     @Test func callSplitButtonFollowsItsState() {
-        // Arrange
         let ready = Self.header(showing: Self.room("!a", call: .menu(.enabled)))
         let join = Self.header(showing: Self.room("!b", call: .join(JoinItem(purpose: .answer, enablement: .enabled))))
         let none = Self.header(showing: Self.room("!c"))
         var pressed = 0
         ready.onCall = { pressed += 1 }
 
-        // Act
         ready.callButton.performClick(nil)
 
-        // Assert
         #expect(ready.callBox.isHidden == false)
         #expect(ready.callChevron.isHidden == false)
         #expect(ready.callButton.image?.accessibilityDescription?.isEmpty == false)
@@ -354,18 +322,16 @@ struct ConversationHeaderViewTests {
     /// drawing the button with no box edge round it; the ready button keeps its bare headphones and chevron, with no
     /// fill.
     @Test func inCallButtonIsSlacksGreenButtonWithTheCallsGlyph() {
-        // Arrange
         let video = Self.header(showing: Self.room("!v", call: .join(JoinItem(purpose: .showCall, enablement: .enabled, video: true))))
         let voice = Self.header(showing: Self.room("!p", call: .join(JoinItem(purpose: .showCall, enablement: .enabled, video: false))))
         let join = Self.header(showing: Self.room("!j", call: .join(JoinItem(purpose: .answer, enablement: .enabled))))
         let ready = Self.header(showing: Self.room("!r", call: .menu(.enabled)))
-        // Act
+
         let glyphs = [video.callButton.image, voice.callButton.image, join.joinGlyph.image].map { $0.map { (template: $0.isTemplate, width: $0.size.width) } }
         let fill = video.callFill.layer?.backgroundColor.map { FabricColor.components(of: NSColor(cgColor: $0) ?? .clear, in: .light) }
         let segments = (main: video.callButton.frame, divider: video.callDivider.frame, chevron: video.callChevron.frame)
         let centres = [video.callBox.frame.midY, ready.callBox.frame.midY, video.bell.frame.midY]
 
-        // Assert
         #expect(glyphs.allSatisfy { $0?.template == true && $0?.width == ConversationHeaderView.inCallGlyph }, "\(glyphs)")
         #expect(!video.callFill.isHidden && [FabricColor.resolved(.callActive, in: .light), FabricColor.resolved(.callActive, in: .dark)].contains(fill))
         #expect(video.callButton.contentTintColor == FabricColor.color(.onPrimary))
@@ -386,7 +352,6 @@ struct ConversationHeaderViewTests {
     /// take the pill's dark green ink, the chevron at full ink although it is disabled. Pressing the call segment, which
     /// spans the pill up to its hairline, or the avatar, calls the window's call action, which answers.
     @Test func joinIsSlacksMintPillWithTheCallersAvatar() throws {
-        // Arrange
         let ava = AvatarContent.person("@ava:example.org")
         let content = ConversationHeaderContent(
             name: "Ava Chen", kind: .person(ava), star: .absent, notEncrypted: false, members: nil, alerts: .alerting, tabs: .all,
@@ -395,7 +360,6 @@ struct ConversationHeaderViewTests {
         var pressed = 0
         join.onCall = { pressed += 1 }
 
-        // Act
         let fill = try #require(join.callFill.layer?.backgroundColor.flatMap { NSColor(cgColor: $0) })
         let edge = try #require(join.callFill.layer?.borderColor.flatMap { NSColor(cgColor: $0) })
         let appearance = DesignAppearance(join.effectiveAppearance)
@@ -407,7 +371,6 @@ struct ConversationHeaderViewTests {
         let inks = [join.joinGlyph.contentTintColor, join.joinCount.textColor, join.callChevron.contentTintColor].map { $0.map { FabricColor.components(of: $0, in: appearance) } }
         join.callButton.performClick(nil)
 
-        // Assert
         #expect(FabricColor.components(of: fill, in: appearance) == FabricColor.resolved(.callRingPill, in: appearance))
         #expect(FabricColor.components(of: edge, in: appearance) == FabricColor.resolved(.callRingPillEdge, in: appearance))
         #expect(join.callFill.layer?.borderWidth == 1 && join.callFill.layer?.cornerRadius == 8 && !join.callFill.isHidden)
@@ -427,7 +390,6 @@ struct ConversationHeaderViewTests {
     /// one-to-one conversation's pill, a room's pill (a call rings in any room of two joined members) draws the room's
     /// other member, and a room's pill without that face a default avatar, never the face the previous pill drew.
     @Test func joinPillAvatarIsTheCallersInEveryKindOfConversation() {
-        // Arrange
         let ava = AvatarContent.person("@ava:example.org")
         let ben = AvatarContent.person("@ben:example.org")
         let ringing = CallToolbarItem.join(JoinItem(purpose: .answer, enablement: .enabled))
@@ -442,14 +404,12 @@ struct ConversationHeaderViewTests {
             conversation: "!open", call: ringing, callPeer: "@cy:example.org")
         let header = Self.header(showing: direct)
 
-        // Act
         let first = header.callAvatar.content
         header.show(room)
         let second = header.callAvatar.content
         header.show(faceless)
         let third = header.callAvatar.content
 
-        // Assert
         #expect(first == ava)
         #expect(second == ben)
         #expect(third == .person("@cy:example.org"))
@@ -458,15 +418,12 @@ struct ConversationHeaderViewTests {
     /// One helper scales Slack's headphones for every surface, its height rounded to the half point, so one width draws
     /// one glyph everywhere: the header's 20 pt in-call and Join headphones are the docked bar's.
     @Test func headphonesAtOneWidthAreOneSizeEverywhere() {
-        // Arrange
         let inCall = Self.header(showing: Self.room("!v", call: .join(JoinItem(purpose: .showCall, enablement: .enabled))))
         let join = Self.header(showing: Self.room("!j", call: .join(JoinItem(purpose: .answer, enablement: .enabled))))
         let bar = CallCapsuleView(name: UserText("Ava Chen"), face: .person("@ava:example.org"), duration: "1:02") { _ in }
 
-        // Act
         let sizes = [inCall.callButton.image?.size, join.joinGlyph.image?.size, bar.glyph.image?.size]
 
-        // Assert
         #expect(SlackGlyph.headphones.size(width: 20) == CGSize(width: 20, height: 20.5))
         #expect(sizes.allSatisfy { $0 == SlackGlyph.headphones.size(width: 20) }, "\(sizes)")
     }
@@ -475,7 +432,6 @@ struct ConversationHeaderViewTests {
     /// offline: the call menu it would open holds only the placing items, all disabled while a call rings (3.25.1), so a
     /// click on it asks for no menu.
     @Test func joinPillChevronOffersNothingWhileTheCallRings() {
-        // Arrange
         let ava = AvatarContent.person("@ava:example.org")
         let headers = [ItemEnablement.enabled, .disabled].map { enablement in
             Self.header(
@@ -491,10 +447,8 @@ struct ConversationHeaderViewTests {
             }
         }
 
-        // Act
         headers.forEach { $0.callChevron.performClick(nil) }
 
-        // Assert
         #expect(headers.map(\.callChevron.isHidden) == [false, false])
         #expect(headers.map(\.callChevron.isEnabled) == [false, false])
         #expect(headers.map(\.callButton.isEnabled) == [true, false])
@@ -504,7 +458,6 @@ struct ConversationHeaderViewTests {
     /// A joined conversation's kind, name and chevron are one button that opens the details, and its facepile opens the
     /// members; a preview's title is plain text with no chevron and no Find.
     @Test func titleAndFacepileOpenTheirSurfaces() {
-        // Arrange
         let joined = Self.header(showing: Self.room("!joined"))
         let preview = Self.header(showing: Self.room("!preview", tabs: .messagesOnly))
         var details = 0
@@ -512,11 +465,9 @@ struct ConversationHeaderViewTests {
         joined.onDetails = { details += 1 }
         joined.onMembers = { members += 1 }
 
-        // Act
         joined.titleButton.performClick(nil)
         joined.facepileButton.performClick(nil)
 
-        // Assert
         #expect(details == 1)
         #expect(members == 1)
         #expect(joined.titleButton.isHidden == false)
@@ -531,7 +482,6 @@ struct ConversationHeaderViewTests {
     /// which opens the details where they are explained, and the button says the words; the badge is no element of its
     /// own that looks like a control and offers nothing (the critic's click opened nothing and changed nothing).
     @Test func theNotEncryptedBadgeIsPartOfTheTitle() throws {
-        // Arrange
         let content = ConversationHeaderContent(
             name: "glass-experiments", kind: .publicRoom, star: .off, notEncrypted: true,
             members: HeaderMembers(faces: [.person("@ava:example.org")], count: 12), alerts: .alerting, tabs: .all,
@@ -546,7 +496,6 @@ struct ConversationHeaderViewTests {
         header.onDetails = { opened += 1 }
         let badge = try #require(header.notEncryptedBadgeFrame)
 
-        // Act
         let hit = content0.hitTest(header.convert(CGPoint(x: badge.midX, y: badge.midY), to: nil))
         let landsOnTitle = hit.map { $0 === header.titleButton || $0.isDescendant(of: header.titleButton) } ?? false
         if landsOnTitle {
@@ -556,7 +505,6 @@ struct ConversationHeaderViewTests {
         let badgeElements = TestViews.descendants(of: header).filter { $0.isAccessibilityElement() && $0.accessibilityLabel() == L10n.headerNotEncrypted() }
         window.close()
 
-        // Assert
         #expect(header.titleButton.frame.contains(badge), "title \(header.titleButton.frame), badge \(badge)")
         #expect(landsOnTitle, "the click lands on \(String(describing: hit))")
         #expect(opened == 1)
@@ -571,7 +519,6 @@ struct ConversationHeaderViewTests {
     /// the badge's leading edge and the capsules' 12 pt margin, plus 10 pt: room for the whole name, too little for the
     /// badge.
     @Test func badgeGivesWayToTheWholeName() throws {
-        // Arrange
         let content = ConversationHeaderContent(
             name: "glass-experiments", kind: .publicRoom, star: .off, notEncrypted: true,
             members: HeaderMembers(faces: [.person("@ava:example.org")], count: 12), alerts: .alerting, tabs: .all,
@@ -583,13 +530,11 @@ struct ConversationHeaderViewTests {
         let spare = capsulesLeading - 12 - (wideBadge.minX - FabricMetric[.headerBadgeGap])
         let narrowWidth = (1_000 - spare + 10).rounded(.up)
 
-        // Act
         let narrow = ConversationHeaderView()
         narrow.frame = CGRect(x: 0, y: 0, width: narrowWidth, height: 78)
         narrow.show(content)
         narrow.layoutSubtreeIfNeeded()
 
-        // Assert
         #expect(wide.nameFrame.frame.width.rounded(.up) >= wide.nameFrame.whole)
         #expect(wideBadge.minX > wide.nameFrame.frame.maxX)
         #expect(narrow.notEncryptedBadgeFrame == nil)
@@ -634,14 +579,11 @@ struct HeaderInkTests {
 
     /// A private room's padlock is Slack's filled 13 x 15 pt padlock with its ink 5 pt before the name's.
     @Test func padlockIsSlacksAndSitsFivePointsBeforeTheName() throws {
-        // Arrange
         let content = ConversationHeaderViewTests.room("!a")
 
-        // Act
         let (header, grid) = try Self.drawn(content)
         let runs = Self.inkRuns(grid, rows: 10...40, from: header.star.convert(header.star.bounds, to: header).maxX + 2, to: 200, gap: 1)
 
-        // Assert
         let padlock = try #require(runs.first)
         let name = try #require(runs.dropFirst().first)
         #expect(abs((padlock.upperBound - padlock.lowerBound) - 13) <= 0.5, "\(runs)")
@@ -653,10 +595,8 @@ struct HeaderInkTests {
     /// it shows: with no count, 1, 9 and 10 pins Files starts 22 pt after Pins' ink (the lead's decision of 2026-11-24).
     /// The last label, “Files & links”, has three separate runs of ink.
     @Test func tabsAreSpacedAsSlacks() throws {
-        // Arrange
         let content = ConversationHeaderViewTests.room("!a")
 
-        // Act
         let (header, grid) = try Self.drawn(content)
         let row = (ConversationHeaderView.height - 1 - ConversationHeaderView.tabCentreAboveHairline - 8)...(ConversationHeaderView.height - 6)
         let runs = Self.inkRuns(grid, rows: row, from: 0, to: 500, gap: 2.5)
@@ -668,7 +608,6 @@ struct HeaderInkTests {
             return header.tabs[3].frame.minX - header.tabs[2].frame.maxX
         }
 
-        // Assert
         try #require(runs.count == 10, "\(runs)")
         let ends = [1, 3, 5, 9]
         #expect(abs(runs[0].lowerBound - 25) <= 0.5, "\(runs)")
@@ -687,11 +626,9 @@ struct HeaderInkTests {
     /// Each tab takes a click over the tab row's height, not only on its ink: 12 pt above and below the label's centre
     /// the header's hit test finds the tab (B-29, B-115: clicks 6 pt above and below Threads chose nothing).
     @Test func eachTabTakesClicksOverTheRowsHeight() throws {
-        // Arrange
         let (header, _) = try Self.drawn(ConversationHeaderViewTests.room("!a"))
         let centre = ConversationHeaderView.height - 1 - ConversationHeaderView.tabCentreAboveHairline
 
-        // Act
         var misses: [String] = []
         for tab in header.tabs where !tab.isHidden {
             for dy in [-12.0, 0, 12] {
@@ -702,23 +639,19 @@ struct HeaderInkTests {
             }
         }
 
-        // Assert
         #expect(misses.isEmpty, "\(misses)")
     }
 
     /// The bell's menu opens with its trailing edge on the bell's, into the window (A98: a 225 pt menu opened from the
     /// bell's leading edge hung 125 pt past the window's edge).
     @Test func theBellsMenuOpensIntoTheWindow() throws {
-        // Arrange
         let (header, _) = try Self.drawn(ConversationHeaderViewTests.room("!a"))
         let bell = header.bell
 
-        // Act
         let origin = ConversationHeaderView.menuOrigin(menuWidth: 225, under: bell)
         let menuMaxX = bell.convert(CGPoint(x: origin.x + 225, y: 0), to: header).x
         let bellMaxX = bell.convert(CGPoint(x: bell.bounds.maxX, y: 0), to: header).x
 
-        // Assert
         #expect(abs(menuMaxX - bellMaxX) <= 0.5, "\(menuMaxX) vs \(bellMaxX)")
         #expect(menuMaxX <= header.bounds.maxX)
     }
@@ -726,13 +659,11 @@ struct HeaderInkTests {
     /// A pin that arrives while the pointer rests on Files does not move Files under it: the count waits until the
     /// pointer leaves the tabs, and then Pins shows it with the tabs spaced as before (B-21: Files moved 9 pt).
     @Test func aPinCountWaitsWhileThePointerRestsOnATab() throws {
-        // Arrange
         let (header, _) = try Self.drawn(ConversationHeaderViewTests.room("!a"))
         let files = try #require(header.tabs[3] as? HeaderTabButton)
         let before = files.frame
         files.pointerHoverChanged(true)
 
-        // Act
         header.pinCount = 1
         header.layoutSubtreeIfNeeded()
         let hovered = (frame: files.frame, shown: header.shownPinCount)
@@ -740,7 +671,6 @@ struct HeaderInkTests {
         header.layoutSubtreeIfNeeded()
         let left = (frame: files.frame, shown: header.shownPinCount, gap: files.frame.minX - header.tabs[2].frame.maxX)
 
-        // Assert
         #expect(hovered.frame == before, "\(before) → \(hovered.frame)")
         #expect(hovered.shown == nil)
         #expect(left.shown == 1)
@@ -753,10 +683,8 @@ struct HeaderInkTests {
     /// hairline below it, and the underline's top is 12 pt under the labels' baseline (the ink foot of "Threads", which
     /// has no descender).
     @Test func underlineLiesOverTheHairlineAsSlacks() throws {
-        // Arrange
         let content = ConversationHeaderViewTests.room("!a")
 
-        // Act
         let (header, grid) = try Self.drawn(content)
         let underline = header.underline.frame
         let row = (ConversationHeaderView.height - 1 - ConversationHeaderView.tabCentreAboveHairline - 8)...(ConversationHeaderView.height - 6)
@@ -773,7 +701,6 @@ struct HeaderInkTests {
             }
         }
 
-        // Assert
         try #require(runs.count >= 4, "\(runs)")
         #expect(underline.maxY == ConversationHeaderView.height)
         #expect(underline.height == 2)
@@ -784,11 +711,9 @@ struct HeaderInkTests {
     /// The bell, Find, More, the member count and the unselected tabs take Slack's grey `headerGlyph`, not the label
     /// colour or the body text's, and the bell and Find use the same 20 pt square.
     @Test func headerButtonsTakeSlacksGrey() throws {
-        // Arrange
         let header = ConversationHeaderViewTests.header(showing: ConversationHeaderViewTests.room("!a", call: .menu(.enabled)))
         header.appearance = NSAppearance(named: .aqua)
 
-        // Act
         func bytes(_ colour: NSColor?) -> [Int] {
             var values: [Int] = []
             header.effectiveAppearance.performAsCurrentDrawingAppearance {
@@ -803,7 +728,6 @@ struct HeaderInkTests {
         let title = try AttributedString(threads.attributedTitle, including: \.appKit)
         let label = bytes(title.runs.first?.appKit.foregroundColor)
 
-        // Assert
         let grey = [0x45, 0x45, 0x45]
         #expect(tints == [grey, grey, grey, grey])
         #expect(label == grey)
@@ -815,17 +739,14 @@ struct HeaderInkTests {
     /// Changing notification level swaps the artwork in a fixed box. Check each template directly, since the
     /// ringing and slashed bells have nearly identical ink bounds at this size.
     @Test func theBellIsSlacksForTheLevel() throws {
-        // Arrange
         let levels: [HeaderAlerts] = [.ringing, .alerting, .hidden]
 
-        // Act
         let headers = levels.map { ConversationHeaderViewTests.header(showing: ConversationHeaderViewTests.room("!room", alerts: $0)) }
         let bells = headers.map(\.bell)
         let rep = try #require(bells[0].bitmapImageRepForCachingDisplay(in: bells[0].bounds))
         let scale = CGFloat(rep.pixelsWide) / bells[0].bounds.width
         let inks = try bells.map { try ConversationHeaderViewTests.inkBounds(of: $0) }.map { CGSize(width: $0.width / scale, height: $0.height / scale) }
 
-        // Assert
         let templates: [IconOutline] = [.allNewPosts, .prefsNotifications, .levelOff]
         for (bell, glyph) in zip(bells, templates) {
             let image = try #require(bell.image)
@@ -864,30 +785,24 @@ struct HeaderSlackTitleTests {
 
     /// Only the lock and the name draw in the title area of an encrypted room.
     @Test func roomTitleDrawsOnlyTheLockAndName() throws {
-        // Arrange
         let content = Self.room()
 
-        // Act
         let (header, grid) = try HeaderInkTests.drawn(content)
         let from = header.star.convert(header.star.bounds, to: header).maxX + 2
         let runs = HeaderInkTests.inkRuns(grid, rows: 12...38, from: from, to: 600, gap: 2.5, threshold: 0.7)
 
-        // Assert
         try #require(runs.count == 2, "\(runs)")
         #expect(header.nameFrame.frame.contains(CGPoint(x: runs[1].upperBound, y: header.nameFrame.frame.midY)))
     }
 
     /// Only the name follows the avatar in a DM, with an 8.5 pt gap before its ink.
     @Test func directHeaderSpacesTheAvatarAndName() throws {
-        // Arrange
         let content = Self.person("Alice", presence: .online)
 
-        // Act
         let (header, grid) = try HeaderInkTests.drawn(content)
         let avatar = try #require(header.subviews.first { $0 is AvatarView })
         let runs = HeaderInkTests.inkRuns(grid, rows: 12...38, from: avatar.frame.maxX + 0.5, to: 400, gap: 2.5)
 
-        // Assert
         try #require(runs.count == 1, "\(runs)")
         #expect(abs((runs[0].lowerBound - avatar.frame.maxX) - 8.5) <= 0.5, "\(runs) \(avatar.frame)")
         #expect(header.star.isHidden)
@@ -897,7 +812,6 @@ struct HeaderSlackTitleTests {
     /// The header's person carries Slack's marks: a filled green dot in `presenceOnline` (owner/01) while online and a
     /// hollow grey ring while away (shell/030, owner/02), never the green ring.
     @Test func headerPresenceIsSlacksDotAndRing() throws {
-        // Arrange
         func pixels(_ presence: PresenceMark) throws -> [UInt32] {
             let header = ConversationHeaderView()
             header.appearance = NSAppearance(named: .aqua)
@@ -916,11 +830,9 @@ struct HeaderSlackTitleTests {
             [16, 8, 0].allSatisfy { abs(Int((colour >> $0) & 0xFF) - Int((target >> $0) & 0xFF)) <= 4 }
         }
 
-        // Act
         let online = try pixels(.online)
         let away = try pixels(.away)
 
-        // Assert
         #expect(online.filter { near($0, 0x189E6C) }.count >= 12, "\(Set(online).map { String($0, radix: 16) }.sorted().prefix(40))")
         #expect(away.filter { near($0, 0x5F5E5F) }.count >= 8, "\(Set(away).map { String($0, radix: 16) }.sorted().prefix(40))")
         #expect(!away.contains { near($0, 0x189E6C) || near($0, 0x0A6E42) })
@@ -929,7 +841,6 @@ struct HeaderSlackTitleTests {
     /// The tabs take Slack's own glyphs, a round Messages bubble with its tail at the bottom trailing corner and a
     /// tilted push-pin whose needle points there, and Bold labels selected or not, as channel-header/001.
     @Test func tabGlyphsAndLabelsAreSlacks() throws {
-        // Arrange
         let header = ConversationHeaderViewTests.header(showing: Self.room())
         func ink(_ glyph: SlackGlyph) throws -> PixelGrid {
             let image = glyph.image(label: "")
@@ -939,7 +850,6 @@ struct HeaderSlackTitleTests {
             return try PixelGrid(GalleryRenderer.bitmap(of: host))
         }
 
-        // Act
         let glyphs = header.tabs.compactMap { ($0 as? HeaderTabButton)?.glyph }
         let bubble = try ink(.messagesFilled)
         let pin = try ink(.pin)
@@ -950,7 +860,6 @@ struct HeaderSlackTitleTests {
             return font.fontName
         }
 
-        // Assert
         #expect(glyphs == [.slack(.messagesFilled), HeaderTab.threads.glyph(selected: false), .slack(.pin), HeaderTab.files.glyph(selected: false)])
         #expect(SlackGlyph.messages.size == CGSize(width: 14, height: 14) && SlackGlyph.pin.size == CGSize(width: 13.5, height: 13.5))
         let last = bubble.width - 1
@@ -980,14 +889,11 @@ struct RailGeometryTests {
     /// At 1440 x 900 and 760 x 480 every tile is where 3.3.4 puts it.
     @Test func railGeometryMatchesSpec() {
         for height in [CGFloat(900), 480] {
-            // Arrange
             let rail = Self.rail(windowHeight: height)
 
-            // Act
             let window = { (frame: CGRect) in frame.offsetBy(dx: 0, dy: 40) }
             let tabs = rail.tabTiles.map { window($0.frame) }
 
-            // Assert
             #expect(window(rail.accountTile.frame) == CGRect(x: 18, y: 48, width: 36, height: 36))
             #expect(tabs == [109.5, 177.5, 245.5].map { CGRect(x: 18, y: $0, width: 36, height: 36) })
             #expect(window(rail.createTile.frame) == CGRect(x: 18, y: height - 112, width: 36, height: 36))
@@ -1000,13 +906,10 @@ struct RailGeometryTests {
     /// The account tile and + read their labels through their cells too, where VoiceOver reaches a borderless button,
     /// and the own avatar reads the person's name.
     @Test func railTilesLabelTheirCells() {
-        // Arrange
         let rail = Self.rail(windowHeight: 900)
 
-        // Act
         rail.show(account: RailAccount(user: "@noor:example.org", server: "example.org", displayName: "Noor Haddad", locale: Locale(identifier: "en")))
 
-        // Assert
         #expect(rail.accountTile.cell?.accessibilityLabel() == "@noor:example.org")
         #expect(rail.createTile.cell?.accessibilityLabel()?.isEmpty == false)
         #expect(rail.profileTile.cell?.accessibilityLabel() == "Noor Haddad")
@@ -1014,7 +917,6 @@ struct RailGeometryTests {
 
     /// A locked account's rail takes no clicks on its tabs or +, and its account tile still opens the account menu.
     @Test func lockedRailKeepsOnlyTheAccountTile() {
-        // Arrange
         let rail = Self.rail(windowHeight: 900)
         var menus = 0
         rail.accountMenu = {
@@ -1022,11 +924,9 @@ struct RailGeometryTests {
             return nil
         }
 
-        // Act
         rail.isLocked = true
         rail.accountTile.performClick(nil)
 
-        // Assert
         #expect(rail.tabTiles.allSatisfy { !$0.isEnabled })
         #expect(rail.createTile.isEnabled == false)
         #expect(rail.accountTile.isEnabled)
@@ -1041,7 +941,6 @@ struct RailGeometryTests {
 struct ListPaneClipTests {
     /// The clip follows the two leading corners, then keeps only the top curve edge to edge.
     @Test func listPaneClipsItsContentToItsCorners() throws {
-        // Arrange
         let options = DisplayOptionsSource.shared
         let state = FieldState(options: options)
         let field = FieldView(state: state, frame: CGRect(x: 0, y: 0, width: 600, height: 400))
@@ -1054,12 +953,10 @@ struct ListPaneClipTests {
         let nearTop = CGPoint(x: 1, y: 399)
         let nearBottom = CGPoint(x: 1, y: 1)
 
-        // Act
         let floating = try #require(mask.path)
         pane.corners = .edgeToEdge
         let edgeToEdge = try #require(mask.path)
 
-        // Assert
         #expect(content.view.isDescendant(of: pane.clip))
         #expect(!floating.contains(nearTop) && !floating.contains(nearBottom))
         #expect(!edgeToEdge.contains(nearTop) && edgeToEdge.contains(nearBottom))

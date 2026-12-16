@@ -19,7 +19,6 @@ struct AccountStateCapabilityTests {
     /// account names Bob.
     @Test func blockFromThePersonMenuReachesTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -27,7 +26,6 @@ struct AccountStateCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.open(room)
 
-            // Act
             let menu = try await app.personMenu(of: bob.user, offering: "Copy user ID")
             let block = try #require(menu.items.firstIndex { $0.title.hasPrefix("Block ") })
             await app.act { menu.performActionForItem(at: block) }
@@ -35,7 +33,6 @@ struct AccountStateCapabilityTests {
                 ((try? await Self.accountData("m.ignored_user_list", of: alice, through: app))?["ignored_users"] as? [String: Any])?[bob.user.rawValue] != nil
             })
 
-            // Assert
             let ignored = try await Self.accountData("m.ignored_user_list", of: alice, through: app)
             #expect((ignored["ignored_users"] as? [String: Any]).map { Set($0.keys) } == [bob.user.rawValue])
             #expect(app.prompts.confirmations.last?.confirmTitle == "Block")
@@ -46,7 +43,6 @@ struct AccountStateCapabilityTests {
     /// and tuwunel no longer lists it among her left rooms.
     @Test func forgetFromTheConversationMenuReachesTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -62,11 +58,9 @@ struct AccountStateCapabilityTests {
             }
             let mark = try await app.listener.logMark()
 
-            // Act
             await app.act { window.perform(.forgetConversation) }
             try await app.settle("the room forgotten at tuwunel", untilAsync: { (try? await scenario.server.leftRooms(of: alice))?.contains(room.rawValue) == false })
 
-            // Assert
             let forgets = try await app.listener.log(since: mark).filter { $0.method == "POST" && $0.path.hasSuffix("/forget") }
             #expect(forgets.map(\.status) == [200])
             #expect(try await !scenario.server.leftRooms(of: alice).contains(room.rawValue))
@@ -77,7 +71,6 @@ struct AccountStateCapabilityTests {
     /// Mark as Read clears it.
     @Test func markAsUnreadReachesTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -89,7 +82,6 @@ struct AccountStateCapabilityTests {
             let window = try app.window
             try await app.settle("the room read") { window.shownReadState == .read }
 
-            // Act
             await app.act { window.perform(.markAsRead) }
             try await app.settle("marked unread at tuwunel", untilAsync: {
                 (try? await Self.roomData("m.marked_unread", of: alice, in: room, through: app))?["unread"] as? Bool == true
@@ -100,7 +92,6 @@ struct AccountStateCapabilityTests {
                 (try? await Self.roomData("m.marked_unread", of: alice, in: room, through: app))?["unread"] as? Bool == false
             })
 
-            // Assert
             #expect(shownUnread == .unread)
             #expect(window.shownReadState == .read)
         }
@@ -110,7 +101,6 @@ struct AccountStateCapabilityTests {
     /// notifications.
     @Test func unreadCountInTheRoomListMatchesTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let quiet = try await bob.createRoom(named: "Quiet", members: [alice])
@@ -119,14 +109,12 @@ struct AccountStateCapabilityTests {
             let session = try await app.signIn(alice)
             try await app.open(quiet)
 
-            // Act
             _ = try await bob.sendText("One", to: busy)
             _ = try await bob.sendText("Two", to: busy)
             try await app.settle("two unread in the list") {
                 if case .notify(let count) = session.listModel.content.items.first(where: { $0.id == busy })?.badge { count.value == 2 } else { false }
             }
 
-            // Assert
             #expect(try await scenario.server.served(busy, as: alice).notifications == 2)
         }
     }
@@ -135,7 +123,6 @@ struct AccountStateCapabilityTests {
     /// and Bob's nio client reads the same.
     @Test func formattedTextFromTheComposerReachesNioAndTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -143,13 +130,11 @@ struct AccountStateCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.open(room)
 
-            // Act
             try await app.send("**Ship** it _today_ with `make`")
             try await app.settle("Alice's message at tuwunel", untilAsync: {
                 (try? await scenario.server.messageEvents(of: room, as: bob.account).messages(from: alice.userID))?.isEmpty == false
             })
 
-            // Assert
             let atTuwunel = try #require(try await scenario.server.messageEvents(of: room, as: bob.account).messages(from: alice.userID).last)
             let atNio = try #require(try await bob.messageEvents(in: room).messages(from: alice.userID).last)
             let html = try #require(atTuwunel.formattedBody)
@@ -164,7 +149,6 @@ struct AccountStateCapabilityTests {
     /// Alice sends `/me waves`: tuwunel holds an `m.emote` whose body is "waves", which Bob's nio client reads.
     @Test func emoteFromTheComposerReachesNioAndTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -172,13 +156,11 @@ struct AccountStateCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.open(room)
 
-            // Act
             try await app.send("/me waves")
             try await app.settle("Alice's emote at tuwunel", untilAsync: {
                 (try? await scenario.server.messageEvents(of: room, as: bob.account).messages(from: alice.userID))?.isEmpty == false
             })
 
-            // Assert
             let sent = try #require(try await scenario.server.messageEvents(of: room, as: bob.account).messages(from: alice.userID).last)
             let content = try await Self.content(of: sent.event, in: room, as: bob)
             let atNio = try await bob.messageEvents(in: room).messages(from: alice.userID)

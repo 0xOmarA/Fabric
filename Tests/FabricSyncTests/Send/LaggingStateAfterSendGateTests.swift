@@ -17,7 +17,6 @@ struct LaggingStateAfterSendGateTests {
     /// readiness wait's snapshot) wait for the complete membership, with no member read; once a snapshot fetched after
     /// that delta lands, the send is ready again.
     @Test func anEncryptedSendWaitsForTheStateRefreshInsteadOfReadingTheMembers() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let room = try RoomId("!lagging:example.org")
         try await harness.join(room, state: try RoomEvents.baseRoom(in: room, encryption: true))
@@ -33,7 +32,6 @@ struct LaggingStateAfterSendGateTests {
             }
         }
 
-        // Act
         let written = try await harness.write { txn throws(StoreFailure) in try gate.evaluate(payload, in: txn) }
         let read = try await harness.read { snapshot throws(StoreFailure) in try gate.evaluate(payload, in: snapshot) }
         let refreshed = try RoomEvents.baseRoom(in: room, encryption: true).filter { $0.eventIdText != "$visibility" } + [changed]
@@ -45,7 +43,6 @@ struct LaggingStateAfterSendGateTests {
         }
         let after = try await harness.write { txn throws(StoreFailure) in try gate.evaluate(payload, in: txn) }
 
-        // Assert
         #expect(before == .ready(.encrypted))
         #expect(written == .wait(.completeMembership))
         #expect(read == .wait(.completeMembership))
@@ -57,7 +54,6 @@ struct LaggingStateAfterSendGateTests {
     /// the members, whose answer at the position before the delta would be older than the member keys the parts wrote;
     /// once the final part took the recorded coverage (here left partial), the send reads the members.
     @Test func anEncryptedSendWaitsWhileTheRoomsDeltaIsAppliedInParts() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let room = try RoomId("!parted:example.org")
         try await harness.join(room, state: try RoomEvents.baseRoom(in: room, encryption: true))
@@ -74,7 +70,6 @@ struct LaggingStateAfterSendGateTests {
             }
         }
 
-        // Act
         let written = try await harness.write { txn throws(StoreFailure) in try gate.evaluate(payload, in: txn) }
         let read = try await harness.read { snapshot throws(StoreFailure) in try gate.evaluate(payload, in: snapshot) }
         try await harness.write { txn throws(StoreFailure) in
@@ -82,7 +77,6 @@ struct LaggingStateAfterSendGateTests {
         }
         let after = try await harness.write { txn throws(StoreFailure) in try gate.evaluate(payload, in: txn) }
 
-        // Assert
         #expect(written == .wait(.completeMembership))
         #expect(read == .wait(.completeMembership))
         #expect(after == .fetchMembers)

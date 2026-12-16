@@ -40,25 +40,19 @@ struct AutocompleteTests {
     /// Each line gives its query. The trigger is a pure function, so the cases run off the main actor.
     @Test(arguments: triggers)
     nonisolated func triggerGivesItsQuery(_ trigger: TriggerCase) {
-        // Arrange
         let line = trigger.line
 
-        // Act
         let query = AutocompleteTrigger.query(inLine: line, lineStart: 0, position: trigger.position)
 
-        // Assert
         #expect(query == trigger.query)
     }
 
     /// The complete Matrix ID stays selectable even when its server or localpart exceeds the short name lookup window.
     @Test nonisolated func longMatrixIDKeepsItsWholeReplacementRange() {
-        // Arrange
         let address = "@" + String(repeating: "a", count: 198) + ":example.org"
 
-        // Act
         let query = AutocompleteTrigger.query(inLine: "Hello " + address, lineStart: 17, position: .later)
 
-        // Assert
         #expect(query?.kind == .member)
         #expect(query?.text == String(address.dropFirst()))
         #expect(query?.range == NSRange(location: 23, length: address.utf16.count))
@@ -67,17 +61,14 @@ struct AutocompleteTests {
     /// Typing `@al` asks the source off the main actor and shows its matches; Return accepts the first as a pill
     /// followed by a space and sends nothing.
     @Test func memberSuggestionIsAcceptedAsAPill() async {
-        // Arrange
         let source = ListSuggestions(names: ["Alice", "Alfred", "Bob"])
         let fixture = ComposerControllerFixture(suggestions: source)
         fixture.type("hi @al")
         await fixture.controller.autocompleteSettled()
         let shown = fixture.controller.suggestions.map(\.title)
 
-        // Act
         fixture.pressReturn()
 
-        // Assert
         #expect(shown == ["Alice", "Alfred"])
         #expect(!source.anyRequestOnMain)
         #expect(fixture.controller.textView.document == RichDocument(blocks: [.paragraph([.text("hi "), .mention(.user(ComposerFixture.alice), [.text("Alice")]), .text(" ")])]))
@@ -87,7 +78,6 @@ struct AutocompleteTests {
 
     /// Keyboard selection of an invitee survives later directory matches for the same prefix.
     @Test func roomMatchesRemainUsableWhileTheDirectoryIsLoading() async {
-        // Arrange
         let gate = ClockFreeLatch()
         let source = HeldDirectory(local: ListSuggestions(names: ["Alice", "Alfred"]), gate: gate)
         let fixture = ComposerControllerFixture(suggestions: source)
@@ -95,7 +85,6 @@ struct AutocompleteTests {
         await gate.untilHeld(atLeast: 1)
         let local = fixture.controller.suggestions.map(\.title)
 
-        // Act
         fixture.controller.composer(fixture.controller.textView, popupCommand: .next)
         fixture.controller.composer(fixture.controller.textView, popupCommand: .next)
         gate.open()
@@ -103,7 +92,6 @@ struct AutocompleteTests {
         let all = fixture.controller.suggestions.map(\.title)
         fixture.pressReturn()
 
-        // Assert
         #expect(local == ["Alice", "Alfred"] && all == ["Alice", "Alfred", "Alba"])
         #expect(fixture.controller.textView.document == RichDocument(blocks: [
             .paragraph([.mention(.user(try! UserId("@alfred:example.org")), [.text("Alfred")]), .text(" ")])
@@ -112,16 +100,13 @@ struct AutocompleteTests {
 
     /// The first Down arrow marks the default first row rather than moving past it, as Slack's list does (audit G65).
     @Test func firstDownArrowKeepsTheFirstSuggestion() async {
-        // Arrange
         let fixture = ComposerControllerFixture(suggestions: ListSuggestions(names: ["Alice", "Alfred"]))
         fixture.type("@al")
         await fixture.controller.autocompleteSettled()
 
-        // Act
         fixture.controller.composer(fixture.controller.textView, popupCommand: .next)
         fixture.pressReturn()
 
-        // Assert
         #expect(fixture.controller.textView.document == RichDocument(blocks: [
             .paragraph([.mention(.user(try! UserId("@alice:example.org")), [.text("Alice")]), .text(" ")])
         ]))
@@ -152,7 +137,6 @@ struct AutocompleteTests {
     /// is accepted as a pill as Tab accepts the selected one, and the popup closes. The row reads as a cell inside the
     /// cell, which reads nothing itself (a press on the cell would answer failure out of process).
     @Test func pressingASuggestionThroughAccessibilityAcceptsIt() async throws {
-        // Arrange
         let alfred = try UserId("@alfred:example.org")
         let fixture = ComposerControllerFixture(suggestions: ListSuggestions(names: ["Alice", "Alfred"]))
         fixture.type("hi @al")
@@ -160,10 +144,8 @@ struct AutocompleteTests {
         let row = try Self.suggestion(1, of: fixture)
         row.frame = NSRect(x: 0, y: 0, width: 300, height: 32)
 
-        // Act
         let pressed = row.pressTarget.accessibilityPerformPress()
 
-        // Assert
         #expect(pressed)
         #expect(row.pressTarget.accessibilityRole() == .cell && row.pressTarget.accessibilityLabel()?.hasPrefix("Alfred") == true)
         #expect(!row.isAccessibilityElement() && row.accessibilityLabel() == nil)
@@ -174,7 +156,6 @@ struct AutocompleteTests {
 
     /// A selected suggestion shows its held face, cancels a release outside, and accepts a complete click once.
     @Test func clickingASuggestionAcceptsIt() async throws {
-        // Arrange
         let alfred = try UserId("@alfred:example.org")
         let fixture = ComposerControllerFixture(suggestions: ListSuggestions(names: ["Alfred"]))
         fixture.type("@al")
@@ -191,7 +172,6 @@ struct AutocompleteTests {
 
         let plate = try #require(row.subviews.compactMap { $0 as? ComposerCompletionPlate }.first)
 
-        // Act
         let first = row.acceptsFirstMouse(for: click)
         let hit = row.hitTest(NSPoint(x: SuggestionCell.inset + SuggestionCell.picture + SuggestionCell.pictureGap + 4, y: 16))
         try #require(hit === row, "a click on the title lands on \(hit.map { String(describing: type(of: $0)) } ?? "nothing"), not the row")
@@ -205,7 +185,6 @@ struct AutocompleteTests {
         row.mouseDown(with: click)
         row.mouseUp(with: insideRelease)
 
-        // Assert
         #expect(first)
         #expect(afterDown.0 == "@al" && afterDown.1 == .visible && afterDown.2 == 1)
         #expect(afterCancel.0 == "@al" && afterCancel.1 == .visible && afterCancel.2 == 0)
@@ -224,16 +203,13 @@ struct AutocompleteTests {
     /// stand-in person attends reads the app as active, so its list stays: `AttentionReading` answers, and a composer
     /// built with the stand-in's reading makes a panel that does not hide.
     @Test func suggestionListHidesWhileInactiveUnlessTheStandInAttends() {
-        // Arrange
         let observed = AttentionReading.observed
         let attended = AttentionReading.standIn(SuiteAttention(.attended))
         let idle = AttentionReading.standIn(SuiteAttention(.idle))
 
-        // Act
         let shipping = ComposerControllerFixture().controller.autocompletePanel.hidesOnDeactivate
         let standIn = ComposerControllerFixture(attention: attended).controller.autocompletePanel.hidesOnDeactivate
 
-        // Assert
         #expect(observed.hidesSurfacesWhileInactive && idle.hidesSurfacesWhileInactive && !attended.hidesSurfacesWhileInactive)
         #expect(shipping)
         #expect(!standIn)
@@ -242,14 +218,12 @@ struct AutocompleteTests {
     /// The first Down takes the first suggestion and the second Down the next, so Tab then accepts the second one, as in
     /// Slack; Escape closes the popup without changing the text; the popup's panel can never become key.
     @Test func popupKeysMoveAcceptAndDismiss() async throws {
-        // Arrange
         let alfred = try UserId("@alfred:example.org")
         let source = ListSuggestions(names: ["Alice", "Alfred"])
         let fixture = ComposerControllerFixture(suggestions: source)
         fixture.type("@al")
         await fixture.controller.autocompleteSettled()
 
-        // Act
         fixture.controller.textView.doCommand(by: #selector(NSResponder.moveDown(_:)))
         fixture.controller.textView.doCommand(by: #selector(NSResponder.moveDown(_:)))
         fixture.controller.textView.doCommand(by: #selector(NSResponder.insertTab(_:)))
@@ -258,7 +232,6 @@ struct AutocompleteTests {
         await fixture.controller.autocompleteSettled()
         fixture.controller.textView.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
 
-        // Assert
         #expect(accepted == RichDocument(blocks: [.paragraph([.mention(.user(alfred), [.text("Alfred")]), .text(" ")])]))
         #expect(fixture.controller.popupVisibility == .hidden)
         #expect(!fixture.controller.autocompletePanel.canBecomeKey)
@@ -267,15 +240,12 @@ struct AutocompleteTests {
 
     /// Nothing is completed while text is marked: an input method's `@` composition starts no request.
     @Test func markedTextStartsNoRequest() async {
-        // Arrange
         let source = ListSuggestions(names: ["Alice"])
         let fixture = ComposerControllerFixture(suggestions: source)
 
-        // Act
         fixture.controller.textView.setMarkedText("@al", selectedRange: NSRange(location: 3, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
         await fixture.controller.autocompleteSettled()
 
-        // Assert
         #expect(source.requestCount == 0)
         #expect(fixture.controller.popupVisibility == .hidden)
     }
@@ -284,7 +254,6 @@ struct AutocompleteTests {
     /// caller that stops waiting is never held by an answer that never comes; the request is answered and shown later
     /// (CR-W13-152).
     @Test func cancelledWaitForTheCompletionsEndsWhileARequestIsUnanswered() async {
-        // Arrange
         let gate = ClockFreeLatch()
         let source = ListSuggestions(names: ["Alice"], answeringAt: gate)
         let fixture = ComposerControllerFixture(suggestions: source)
@@ -297,7 +266,6 @@ struct AutocompleteTests {
         await waiters.quiescent()
         let parked = waiters.snapshot?.parked
 
-        // Act
         waiter.cancel()
         await waiters.quiescent()
         let afterCancel = waiters.snapshot?.live
@@ -305,7 +273,6 @@ struct AutocompleteTests {
         await waiter.value
         await controller.autocompleteSettled()
 
-        // Assert
         #expect(parked == ["test.autocompleteSettled"])
         #expect(afterCancel == 0)
         #expect(controller.suggestions.map(\.title) == ["Alice"])

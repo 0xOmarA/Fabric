@@ -21,7 +21,6 @@ import Testing
     /// refused with the explicit `accountRestricted` reason both park `accountRestricted`, never
     /// `interactiveAuthRequired`, which would wait for a password prompt that no restriction ever shows.
     @Test func restrictedAccountParksAccountRestricted() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         await server.script(.send, [.failBeforeDelivery(.needsUser), .needUser(.accountRestricted)])
@@ -36,13 +35,11 @@ import Testing
         let firstWatch = await engine.watch(first.id)
         let secondWatch = await engine.watch(second.id)
 
-        // Act
         _ = try await engine.runUntilQuiescent()
         let firstOutcome = firstWatch.settled
         let secondOutcome = secondWatch.settled
         await engine.stop()
 
-        // Assert
         #expect(firstOutcome == .parked(.accountRestricted))
         #expect(secondOutcome == .parked(.accountRestricted))
         #expect(try await harness.owner.header(first.id).parkReason == .known(.accountRestricted))
@@ -54,7 +51,6 @@ import Testing
     /// declaration permits: the restriction is not the user's to answer, so `IntentWrites` logs no fault for it, where a
     /// park of such a kind for the user's answer is the undeclared park it logs.
     @Test func restrictedParkOfANeverParkingKindIsPermitted() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         await server.script(.send, [.failBeforeDelivery(.needsUser)])
@@ -66,12 +62,10 @@ import Testing
         let engine = harness.engine()
         let watch = await engine.watch(send.id)
 
-        // Act
         _ = try await engine.runUntilQuiescent()
         let outcome = watch.settled
         await engine.stop()
 
-        // Assert
         #expect(SendKind.userParking == .never)
         #expect(outcome == .parked(.accountRestricted))
         #expect(try await harness.owner.header(send.id).parkReason == .known(.accountRestricted))
@@ -82,7 +76,6 @@ import Testing
     /// The refusal parks only the refused intent: a send into another room, queued while the first is parked, goes
     /// out (a suspended user may still act where the server allows it), and the parked one waits.
     @Test func restrictedParkLeavesOtherLanesRunning() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         await server.script(.send, [.needUser(.accountRestricted)])
@@ -97,13 +90,11 @@ import Testing
         _ = try await engine.runUntilQuiescent()
         let parked = refusedWatch.settled
 
-        // Act
         _ = try await harness.insert(other)
         await time.settle()
         let sent = otherWatch.settled
         await engine.stop()
 
-        // Assert
         #expect(parked == .parked(.accountRestricted))
         #expect(sent == .succeeded)
         #expect(await server.timeline == ["allowed"])
@@ -114,7 +105,6 @@ import Testing
     /// The release reopens every `accountRestricted` park and nothing else: the restricted send goes out with its
     /// transaction ID, and a send parked by the trust policy stays parked.
     @Test func releaseReopensOnlyRestrictedParks() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         await server.script(.send, [.needUser(.accountRestricted)])
@@ -132,13 +122,11 @@ import Testing
         let policyPark = policyWatch.settled
         let release = RestrictedWorkRelease(kinds: harness.kinds)
 
-        // Act
         let reopened = try await harness.owner.write { txn throws(StoreFailure) in try release.release(in: &txn) }
         await time.settle()
         let restrictedRow = try await harness.owner.header(restricted.id)
         await engine.stop()
 
-        // Assert
         #expect(restrictedPark == .parked(.accountRestricted))
         #expect(policyPark == .parked(.blockedByPolicy))
         #expect(reopened == [restricted.id])
@@ -151,7 +139,6 @@ import Testing
     /// A probe refused again reopens only the oldest restricted park: one more request reaches the server, the probe
     /// parks `accountRestricted` again, and the younger park is not touched.
     @Test func probeRefusedAgainTouchesOnlyTheOldestPark() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let time = ManualTimeSource()
@@ -164,12 +151,10 @@ import Testing
         let engine = harness.engine()
         _ = try await engine.runUntilQuiescent()
 
-        // Act
         let outcome = try await probe.probe()
         await time.settle()
         await engine.stop()
 
-        // Assert
         #expect(outcome == .refused(older.id))
         #expect(await server.requests(of: .send).count == 3)
         #expect(await server.requests(of: .send).last?.key == older.payload.txnId.rawValue)
@@ -180,7 +165,6 @@ import Testing
     /// A probe the server lets through releases every other restricted park: both sends go out once each with their
     /// own transaction IDs.
     @Test func probeThatGoesThroughReleasesEveryRestrictedPark() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let time = ManualTimeSource()
@@ -192,12 +176,10 @@ import Testing
         let engine = harness.engine()
         _ = try await engine.runUntilQuiescent()
 
-        // Act
         let outcome = try await probe.probe()
         await time.settle()
         await engine.stop()
 
-        // Assert
         #expect(outcome == .lifted(probe: older.id, released: [younger.id]))
         #expect(await server.timeline.count == 2)
         #expect(await server.requests(of: .send).count == 4)
@@ -209,7 +191,6 @@ import Testing
 
     /// With nothing parked `accountRestricted` a probe writes nothing and sends nothing.
     @Test func probeWithNothingParkedSendsNothing() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let time = ManualTimeSource()
@@ -221,12 +202,10 @@ import Testing
         _ = try await engine.runUntilQuiescent()
         let parked = watch.settled
 
-        // Act
         let outcome = try await Self.probe(harness).probe()
         await time.settle()
         await engine.stop()
 
-        // Assert
         #expect(parked == .parked(.blockedByPolicy))
         #expect(outcome == .nothingParked)
         #expect(await server.requests.isEmpty)

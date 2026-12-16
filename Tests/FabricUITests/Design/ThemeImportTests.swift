@@ -12,13 +12,10 @@ struct ThemeImportTests {
     /// Aubergine's file reads back without a problem to a theme whose file is the same text, every colour at byte
     /// precision.
     @Test func aubergineRoundTripsThroughItsFile() {
-        // Arrange
         let text = ImportedTheme.aubergine.json()
 
-        // Act
         let reading = ThemeFile.read(Array(text.utf8))
 
-        // Assert
         #expect(reading.problems == [], "\(reading.problems)")
         #expect(reading.theme?.json() == text)
         #expect(reading.theme?.palettes[.dark]?.colours.count == ImportedTheme.aubergine.palettes[.dark]?.colours.count)
@@ -51,26 +48,20 @@ struct ThemeImportTests {
 
     /// Aubergine's own file passes the check a person's theme takes: the check refuses nothing Fabric draws today.
     @Test func aubergineFilePassesTheContrastCheck() {
-        // Arrange
         let theme = ImportedTheme.aubergine
 
-        // Act
         let failures = ThemeContrast.failures(of: theme)
 
-        // Assert
         #expect(failures == [], "\(failures)")
     }
 
     /// The schema exposes configurable palette roles and excludes reserved colours.
     @Test func schemaExposesConfigurablePaletteRoles() {
-        // Arrange
         let configurable = ["bodyText", "listSelected"]
         let reserved = ["listFailure", "presenceOnline"]
 
-        // Act
         let schema = ThemeSchema.document()
 
-        // Assert
         for role in reserved { #expect(!schema.contains("\"\(role)\"")) }
         for role in configurable { #expect(schema.contains("\"\(role)\": {\"$ref\": \"#/$defs/colour\"}")) }
     }
@@ -79,7 +70,6 @@ struct ThemeImportTests {
     /// the red of a message not delivered, a colour written otherwise, a number, a nested value, a key the format does
     /// not have, and a `$schema` this Fabric does not read. The theme is refused.
     @Test func eachProblemIsNamedByItsLine() {
-        // Arrange
         let file = """
             {
               "$schema": "https://example.org/theme",
@@ -97,10 +87,8 @@ struct ThemeImportTests {
             }
             """
 
-        // Act
         let reading = ThemeFile.read(Array(file.utf8))
 
-        // Assert
         #expect(reading.theme == nil)
         #expect(
             reading.problems.map(\.description) == [
@@ -118,7 +106,6 @@ struct ThemeImportTests {
     /// top level that is not an object, a palette value nested ten thousand deep, keys written twice, values of the
     /// wrong type, and a name on two lines.
     @Test func hostileFilesAreRefused() {
-        // Arrange
         let huge = Array(("{\"name\": \"" + String(repeating: "a", count: 70_000) + "\"}").utf8)
         let binary: [UInt8] = [0xFF, 0xFE, 0x00, 0x7B, 0x01]
         let deep = Array(("{\"$schema\": \"fabric-theme-1\", \"version\": 1, \"name\": \"Deep\", \"dark\": {\"bodyText\": "
@@ -127,10 +114,8 @@ struct ThemeImportTests {
         let types = Array(##"{"$schema": "fabric-theme-1", "version": "1", "name": 7, "light": ["#FFFFFF"]}"##.utf8)
         let twoLines = Array("{\"$schema\": \"fabric-theme-1\", \"version\": 1, \"name\": \"Two\\nLines\", \"dark\": {\"link\": \"#4A9EFF\"}}".utf8)
 
-        // Act
         let readings = [huge, binary, Array("[1, 2]".utf8), deep, twice, types, twoLines].map(ThemeFile.read)
 
-        // Assert
         #expect(readings.allSatisfy { $0.theme == nil })
         #expect(readings[0].problems.map(\.description) == ["line 1: the file is larger than 64 KB, which no theme needs"])
         #expect(readings[1].problems.map(\.message) == ["this is not a JSON document"])
@@ -148,7 +133,6 @@ struct ThemeImportTests {
     /// would move and its nearest passing colour; taking it gives a theme that passes, keeps the colour's hue, records
     /// the change, and writes it to the file, which reads back the same.
     @Test func aPairUnderItsFloorOffersTheNearestPassingColour() throws {
-        // Arrange
         let file = """
             {
               "$schema": "fabric-theme-1",
@@ -162,14 +146,12 @@ struct ThemeImportTests {
         let reading = ThemeFile.read(Array(file.utf8))
         let theme = try #require(reading.theme)
 
-        // Act
         let failures = ThemeContrast.failures(of: theme, lines: reading.lines)
         let adjusted = ThemeContrast.adjusting(theme, failures)
         let after = ThemeContrast.failures(of: adjusted)
         let written = adjusted.json()
         let reread = ThemeFile.read(Array(written.utf8))
 
-        // Assert
         let first = try #require(failures.first)
         #expect(failures.allSatisfy { $0.role == "bodyText" && $0.line == 6 && $0.appearance == .dark })
         #expect(first.description.hasPrefix("line 6: dark: body text on the card is "))
@@ -184,14 +166,11 @@ struct ThemeImportTests {
     /// A surface the theme sets is checked against Fabric's own colours on it: a mid-grey card in light leaves the red of
     /// a message not delivered under its floor, and the card, which the theme set, is the role that would move.
     @Test func aSurfaceTheThemeSetsKeepsFabricsOwnColoursReadable() throws {
-        // Arrange
         let file = ##"{"$schema": "fabric-theme-1", "version": 1, "name": "Slate Card", "light": {"cardBackground": "#8A8A8A"}}"##
         let theme = try #require(ThemeFile.read(Array(file.utf8)).theme)
 
-        // Act
         let failures = ThemeContrast.failures(of: theme)
 
-        // Assert
         #expect(failures.contains { $0.what == "Not delivered on the card" && $0.role == "cardBackground" })
         #expect(failures.allSatisfy { $0.role == "cardBackground" })
     }

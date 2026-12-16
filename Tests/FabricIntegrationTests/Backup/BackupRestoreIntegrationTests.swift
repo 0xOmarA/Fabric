@@ -22,7 +22,6 @@ struct BackupRestoreIntegrationTests {
     @Test
     func freshLoginVerifiedByRecoveryKeyCreatesNoVersion() async throws {
         try await BackupScenario.with { scenario in
-            // Arrange
             let bob = try await scenario.register("bob")
             let nio = try await scenario.nio(bob)
             try await nio.syncOnce()
@@ -37,12 +36,10 @@ struct BackupRestoreIntegrationTests {
             try await scenario.device.store.write { txn throws(StoreFailure) in _ = try txn.intern(room) }
             let recoveryInput = try BackupPrivateKey(representation: key.representation)
 
-            // Act
             try await scenario.readVersion()
             let adoption = try await scenario.adopt(recoveryInput)
             try await scenario.device.drainJobs()
 
-            // Assert
             await nio.stop()
             let counters = try await scenario.proxy.counters().requests
             let server = try await scenario.serverVersion(of: scenario.alice)
@@ -64,7 +61,6 @@ struct BackupRestoreIntegrationTests {
     @Test
     func historyShareBeforeFirstRestoreChunkLeavesOtherRoomsToTheRestore() async throws {
         try await BackupScenario.with { scenario in
-            // Arrange
             let bob = try await scenario.register("bob")
             let nio = try await scenario.nio(bob)
             try await nio.syncOnce()
@@ -87,12 +83,10 @@ struct BackupRestoreIntegrationTests {
             _ = try await scenario.adopt(key)
             let sharing = HistorySharing(creator: scenario.device.creator)
 
-            // Act
             try await scenario.device.store.write { txn throws(StoreFailure) in _ = try sharing.share(sharedRoom, with: bob.userID, in: &txn) }
             try await scenario.device.settle()
             try await scenario.device.drainJobs()
 
-            // Assert
             await nio.stop()
             let shared = try await DeviceRows.provenances(of: sessions.shared, on: scenario.device)
             let other = try await DeviceRows.provenances(of: sessions.other, on: scenario.device)

@@ -75,7 +75,6 @@ struct HeaderTabFramesCompositionTests {
     /// frame in between, and every message row view kept, unconfigured.
     @Test(arguments: Walked.allCases)
     func aTabAndBackShowNoEmptyFrameAndRedrawNoMessage(_ walked: Walked) async throws {
-        // Arrange
         let open = try await walked.launch()
         await open.waitUntilOwned()
         let window = open.window
@@ -97,7 +96,6 @@ struct HeaderTabFramesCompositionTests {
         record()
         let views = Self.messageViews(of: window.timeline)
 
-        // Act
         try PinsTabCompositionTests.press(walked.label, in: window)
         record()
         await open.scene.settle {
@@ -119,7 +117,6 @@ struct HeaderTabFramesCompositionTests {
         }
         await open.close()
 
-        // Assert
         #expect(frames.count == 3, "messages, the tab with its rows, messages: \(frames)")
         #expect(!frames.contains { $0.hasSuffix(" 0 rows") || $0 == "nothing" }, "\(frames)")
         #expect(redrawn.isEmpty, "\(redrawn.prefix(4))")

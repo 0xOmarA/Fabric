@@ -43,16 +43,13 @@ struct LocationCardTests {
     /// The coordinates are four decimals with the hemisphere for the locale, the accuracy is rounded up, and the card's
     /// second line joins them; a URI without `u=` gives no accuracy.
     @Test func cardShowsCoordinatesForTheLocaleAndTheAccuracy() throws {
-        // Arrange
         let london = try #require(LocationCard(try Self.locationItem(try Self.location("Meeting point", at: "geo:51.50081,-0.12472;u=34.2"))))
         let sydney = try #require(LocationCard(try Self.locationItem(try Self.location("Opera House", at: "geo:-33.856784,151.215297"))))
         let english = Locale(identifier: "en_US")
 
-        // Act
         let details = [london.detail(locale: english), sydney.detail(locale: english)]
         let german = london.coordinates(locale: Locale(identifier: "de_DE"))
 
-        // Assert
         #expect(details == ["51.5008° N, 0.1247° W · within 35 m", "33.8568° S, 151.2153° E"])
         #expect(german == "51,5008° N, 0,1247° W")
         #expect(sydney.accuracy == nil)
@@ -61,15 +58,12 @@ struct LocationCardTests {
     /// Open in Maps' link is Apple Maps' `maps:` scheme with the URI's own coordinates as `ll`, the description escaped as
     /// the label, and a span from the accuracy; never a web address.
     @Test func mapsLinkCarriesThePositionAndTheEscapedDescription() throws {
-        // Arrange
         let card = try #require(LocationCard(try Self.locationItem(try Self.location("Tom & Jerry's #1", at: "geo:51.50081,-0.12472;u=35"))))
         let bare = try #require(LocationCard(try Self.locationItem(try Self.location("", at: "geo:10,20"))))
 
-        // Act
         let link = card.mapsURL.absoluteString
         let bareLink = bare.mapsURL.absoluteString
 
-        // Assert
         #expect(link.hasPrefix("maps://?ll=51.50081,-0.12472&q=Tom%20%26%20Jerry%27s%20%231&spn=0.000629,0.00101"))
         #expect(bareLink == "maps://?ll=10,20&q=Location")
     }
@@ -77,15 +71,12 @@ struct LocationCardTests {
     /// VoiceOver reads the description, the coordinates and the accuracy the card draws, and offers Open in Maps first;
     /// the message menu has it too, and the row draws the card with the button as its inline action.
     @Test func locationRowReadsItsPlaceAndPositionAndOffersOpenInMaps() throws {
-        // Arrange
         let item = try Self.location("Meeting point", at: "geo:51.50081,-0.12472;u=35")
 
-        // Act
         let description = TimelineRowDescription(item: item, context: Self.context)
         let drawing = TimelineRowLines.drawing(for: item, width: Self.width, height: 200, context: Self.context, reveal: .resting)
         let menu = MessageMenu.groups(of: description.actions).flatMap { $0 }.map(\.action)
 
-        // Assert
         #expect(description.label == "Bob, 16:30, Location: \u{2068}Meeting point\u{2069}, 51.5008° N, 0.1247° W, within 35 m")
         #expect(description.actions.first == .openInMaps)
         #expect(menu.contains(.openInMaps))
@@ -99,14 +90,11 @@ struct LocationCardTests {
     /// A `geo_uri` that is not a position (out of range, malformed, another scheme) is shown as text: the description
     /// alone in the notice line, read without coordinates, with no card, no button and no Open in Maps action.
     @Test func invalidGeoURIIsShownAsTextAndNeverOpened() throws {
-        // Arrange
         let items = try ["geo:91,0", "geo:51.5,-0.1;u=1e3", "https://maps.example/?ll=1,2"].map { try Self.location("Nowhere", at: $0) }
 
-        // Act
         let descriptions = items.map { TimelineRowDescription(item: $0, context: Self.context) }
         let drawings = items.map { TimelineRowLines.drawing(for: $0, width: Self.width, height: 52, context: Self.context, reveal: .resting) }
 
-        // Assert
         #expect(descriptions.map(\.label) == Array(repeating: "Bob, 16:30, Location: \u{2068}Nowhere\u{2069}", count: 3))
         #expect(descriptions.allSatisfy { !$0.actions.contains(.openInMaps) })
         #expect(items.allSatisfy { TimelineRowMetrics.kind(of: $0) == .notice })
@@ -117,7 +105,6 @@ struct LocationCardTests {
     /// The card's Open in Maps button, pressed, asks the handler for Open in Maps on the row's item, and VoiceOver's
     /// action of that name does the same; laying the row out asks for nothing.
     @Test func openInMapsButtonAndVoiceOverActionPerformIt() throws {
-        // Arrange
         let item = try Self.location("Meeting point", at: "geo:51.50081,-0.12472;u=35")
         let handler = MapsRowHandler()
         let height = TimelineRowMetrics.height(of: item, textHeight: 0, textWidth: TimelineRowMetrics.textWidth(inTableOf: Self.width))
@@ -126,13 +113,11 @@ struct LocationCardTests {
         row.layoutSubtreeIfNeeded()
         let before = handler.performed
 
-        // Act
         let button = try #require(row.inlineActionControl)
         button.performClick(nil)
         let action = try #require(row.accessibilityCustomActions()?.first { $0.name == "Open in Maps" })
         _ = action.handler?()
 
-        // Assert
         #expect(before.isEmpty)
         #expect(button.accessibilityLabel() == "Open in Maps")
         #expect(button.frame.maxX <= TimelineRowMetrics.textLeading + TimelineRowMetrics.fileCardWidth)

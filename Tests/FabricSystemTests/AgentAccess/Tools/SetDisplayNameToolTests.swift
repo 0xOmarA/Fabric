@@ -17,13 +17,11 @@ struct SetDisplayNameToolTests {
     @Test(arguments: MCPOwner.allCases)
     func setDisplayNameReachesBobThenIsAlreadyDone(owner: MCPOwner) async throws {
         try await MCPScenario.with(owner: owner) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend, asks: .nothing)
             let alice = kit.world.alice.user.userID
             let name = "Alice From The Agent"
             let arguments: JSONObject = ["display_name": .string(name)]
 
-            // Act
             let report = try await kit.callWaitingForItsEnd("set_display_name", arguments, through: client)
             let profile = try await kit.rig.tenant.request(
                 RawAdminRequest(method: .get, path: "/_matrix/client/v3/profile/\(alice.rawValue)/displayname"), as: kit.world.bob
@@ -39,7 +37,6 @@ struct SetDisplayNameToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try report.decode(String.self, at: "state") == "succeeded")
             #expect(try report.member("outcome").decode(String.self, at: "display_name") == name)
             #expect(profile == name)
@@ -54,7 +51,6 @@ struct SetDisplayNameToolTests {
     /// answers): the same name again is `already_done` from alice's own member events, and alice's hosts send nothing.
     @Test func setDisplayNameFallsBackToTheMemberEventsWhenTheProfileDoesNotAnswer() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend, asks: .nothing)
             let arguments: JSONObject = ["display_name": "Alice Without A Profile"]
             let call = try await kit.callReadingItsNews("set_display_name", arguments, through: client)
@@ -64,7 +60,6 @@ struct SetDisplayNameToolTests {
             let lookups = try await kit.agent.listener.logMark()
             let mark = try await kit.requestMark()
 
-            // Act
             let again = try await client.callTool("set_display_name", arguments: arguments.merging(["wait_seconds": 0])).member("structured")
             try await kit.settle()
             let requests = try await kit.stateChangingRequests(since: mark)
@@ -72,7 +67,6 @@ struct SetDisplayNameToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try set.decode(String.self, at: "state") == "succeeded")
             #expect(!refused.isEmpty)
             #expect(try again.decode(Bool.self, at: "already_done"))

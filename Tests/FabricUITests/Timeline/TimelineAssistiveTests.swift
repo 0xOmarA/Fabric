@@ -118,14 +118,12 @@ struct TimelineAssistiveTests {
     /// whole-target run) is cancelled before that turn, so a Show Menu that opens the card only through AppKit's timer
     /// opens nothing here, every time.
     @Test func showMenuOnAMessageOpensItsMenuWithWhoHasSeenIt() async throws {
-        // Arrange
         let scene = try await Self.scene()
         let window = scene.window
         let row = try #require(Self.rowView("$words", in: window))
         let client = try Self.client(of: row)
         let expected = (row.messageMenu()?.items ?? []).filter { !$0.isSeparatorItem }.map(\.title)
 
-        // Act
         let listed = client.actions
         let answered = client.perform("AXShowMenu")
         let before = MenuCard.showing(in: window.window)
@@ -136,7 +134,6 @@ struct TimelineAssistiveTests {
         let corner = card.map { row.convert($0.view.convert(NSPoint(x: $0.view.bounds.minX, y: $0.view.bounds.minY), to: nil), from: nil) }
         Self.close(scene)
 
-        // Assert
         #expect(listed.contains("AXShowMenu"), "the message's actions: \(listed)")
         #expect(answered)
         #expect(before == nil, "the card opened before Show Menu answered")
@@ -150,7 +147,6 @@ struct TimelineAssistiveTests {
     /// frame lands on that row, the first and the last too, and still does after the card moved. (A frame stored once in
     /// the flipped card's space was read from its bottom: the middles of the top rows met the bottom rows.)
     @Test func aClickAtTheMiddleOfAMenuRowsFrameLandsOnThatRow() async throws {
-        // Arrange
         let scene = try await Self.scene()
         let window = scene.window
         let row = try #require(Self.rowView("$words", in: window))
@@ -164,13 +160,11 @@ struct TimelineAssistiveTests {
             }
         }
 
-        // Act
         let first = landings()
         card.view.setFrameOrigin(NSPoint(x: card.view.frame.minX + 13, y: card.view.frame.minY + 41))
         let moved = landings()
         Self.close(scene)
 
-        // Assert
         #expect(first.count > 2, "\(first)")
         #expect(first.allSatisfy { $0.hasSuffix("on \($0.split(separator: " ")[0])") }, "\(first)")
         #expect(moved.allSatisfy { $0.hasSuffix("on \($0.split(separator: " ")[0])") }, "after the card moved: \(moved)")
@@ -178,7 +172,6 @@ struct TimelineAssistiveTests {
 
     /// The day divider has no menu, so it lists no Show Menu and refuses one.
     @Test func aRowWithoutAMenuListsNoShowMenu() async throws {
-        // Arrange
         let scene = try await Self.scene()
         let window = scene.window
         let divider = try #require(
@@ -187,14 +180,12 @@ struct TimelineAssistiveTests {
             })
         let client = try Self.client(of: divider)
 
-        // Act
         let listed = client.actions
         let answered = client.perform("AXShowMenu")
         await Task { @MainActor in }.value
         let card = MenuCard.showing(in: window.window)
         Self.close(scene)
 
-        // Assert
         #expect(!listed.contains("AXShowMenu"))
         #expect(!answered)
         #expect(card == nil)
@@ -205,7 +196,6 @@ struct TimelineAssistiveTests {
     /// A picture message whose picture has not arrived says "loading" and lists no image; once drawn it lists the
     /// picture as an image named by its description, framed where the row draws it, and no longer says "loading".
     @Test func aPictureIsAnImageOnceDrawnAndSaysLoadingBefore() async throws {
-        // Arrange
         let scene = try await Self.scene()
         let window = scene.window
         let row = try #require(Self.rowView("$picture", in: window))
@@ -214,7 +204,6 @@ struct TimelineAssistiveTests {
         let png = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="))
         let pixels = try #require(CGImageSourceCreateWithData(png as CFData, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) })
 
-        // Act
         let loading = (label: client.label, images: images().count)
         row.showImage(pixels)
         let drawn = images()
@@ -223,7 +212,6 @@ struct TimelineAssistiveTests {
         let label = client.label
         Self.close(scene)
 
-        // Assert
         #expect(loading.label.hasSuffix(", " + L10n.previewImage() + ", " + L10n.a11yPictureLoading()), "\(loading.label)")
         #expect(loading.images == 0)
         #expect(drawn.map(\.label) == ["cat.png"])
@@ -237,7 +225,6 @@ struct TimelineAssistiveTests {
     /// A link's element, held by a client from an earlier read, says where the link is drawn now: after a later message
     /// pushed its message up and after a scroll, a click at its frame's middle is on the link.
     @Test func aLinksFrameFollowsTheMessageItIsDrawnIn() async throws {
-        // Arrange
         let scene = try await Self.scene(before: Self.fillers(30))
         let window = scene.window
         let row = try #require(Self.rowView("$linked", in: window))
@@ -250,7 +237,6 @@ struct TimelineAssistiveTests {
             return (shown.textView.linkTarget(at: point), point)
         }
 
-        // Act
         let first = onLink()
         try await scene.store.sync([ListsMessage("$later", in: Self.room, from: ListsStore.bob, body: "a later message", at: 1_700_000_400_000)])
         await window.run { window.timeline.displayed.contains { $0.id == Self.row("$later") } }
@@ -263,7 +249,6 @@ struct TimelineAssistiveTests {
         let afterScroll = onLink()
         Self.close(scene)
 
-        // Assert
         for (name, found) in [("first", first), ("after a later message", afterLater), ("after a scroll", afterScroll)] {
             #expect(found.0.map(Self.url) == "https://example.org/x", "\(name): the frame's middle \(String(describing: found.1)) is on \(String(describing: found.0))")
         }
@@ -284,7 +269,6 @@ struct TimelineAssistiveTests {
     /// 14): there the window's hit test finds the picture's and the name's click targets, which take the first click
     /// of a window that is not key, and a press there opens Bob's profile.
     @Test func thePictureAndTheNameAreWhereRowB24ClicksAndTakeTheFirstClick() async throws {
-        // Arrange
         let scene = try await Self.scene()
         let window = scene.window
         let row = try #require(Self.rowView("$words", in: window))
@@ -292,7 +276,6 @@ struct TimelineAssistiveTests {
         let local = window.window.convertFromScreen(frame)
         let at = { (x: CGFloat, y: CGFloat) in NSPoint(x: local.minX + x, y: local.maxY - y) }
 
-        // Act
         var reached: [NSView?] = []
         var firstClick: [Bool] = []
         for point in [at(38, 26), at(70, 14)] {
@@ -315,7 +298,6 @@ struct TimelineAssistiveTests {
         let opened = window.actions.opened
         Self.close(scene)
 
-        // Assert
         let first = try #require(reached.first, "no click reached a target")
         let last = try #require(reached.last, "no click reached a target")
         #expect(first === row.senderPictureTarget, "the picture's click reached \(String(describing: first))")
@@ -332,14 +314,12 @@ struct TimelineAssistiveTests {
     /// closes its picker. The words reach the field as AppKit hands a client's value over (`AccessibleTextField`); the
     /// test window is never shown, so AppKit's own check of whether a client may set it answers no here.
     @Test func confirmInTheSearchChoosesTheFirstFoundAndAnEmojiTakesItsPress() async throws {
-        // Arrange
         let scene = try await Self.scene()
         let window = scene.window
         let row = try #require(Self.rowView("$words", in: window))
         var chosen: [String?] = []
         var shownAfter: [Bool] = []
 
-        // Act
         func show() -> EmojiPickerController {
             let picker = EmojiPickerController(preferences: ComposerFormattingPreference(), presentation: .onScreen)
             picker.onChoose = { chosen.append($0) }
@@ -367,7 +347,6 @@ struct TimelineAssistiveTests {
         shownAfter.append(third.isShown)
         Self.close(scene)
 
-        // Assert
         #expect(set == "thumbs")
         #expect(found == "👍")
         #expect(confirmed)

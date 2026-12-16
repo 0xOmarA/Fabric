@@ -31,7 +31,6 @@ struct SignInCompositionTests {
     /// (C-11: the card stayed blank once the first run handed the window over).
     /// A new account's server: no key backup and no published keys, so first run can read the account's security.
     @Test func passwordSignInOnAnEmptyMacCreatesTheAccountAndShowsIt() async throws {
-        // Arrange
         let scene = try AppScene()
         Self.scriptHomeserver(on: scene.transport, flows: #"[{"type":"m.login.password"}]"#)
         scene.transport.hold(.get, "/_matrix/client/v3/sync")
@@ -52,7 +51,6 @@ struct SignInCompositionTests {
         let coveredHidden = covered.map(\.isHiddenOrHasHiddenAncestor)
         let reachable = Self.accessibleViews(under: shell).filter { view in covered.contains { view.isDescendant(of: $0) } }.map { "\(type(of: $0))" }
 
-        // Act
         signIn.model.submitServer(Self.server)
         await scene.settle { if case .discovering = signIn.model.state { false } else { true } }
         let methods = signIn.model.state
@@ -80,7 +78,6 @@ struct SignInCompositionTests {
         let checklist = try await scene.read(shown.key) { snapshot throws(StoreFailure) in try DeviceBootstrap.rows(in: snapshot).count }
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(formShown)
         #expect(pageOver.inShell && pageOver.last === signIn.controller.view, "the page is not over the window's content")
         #expect(pageOver.frame == shell.bounds, "the page covers \(pageOver.frame) of \(shell.bounds)")
@@ -111,7 +108,6 @@ struct SignInCompositionTests {
     /// activation queue, and the sign-in completes with the callback's login token. A URL that is not the callback
     /// passes on to the queue.
     @Test func singleSignOnCallbackFromAnOpenedURLFinishesTheSignIn() async throws {
-        // Arrange
         let scene = try AppScene()
         Self.scriptHomeserver(on: scene.transport, flows: #"[{"type":"m.login.sso"}]"#)
         let composition = scene.composition()
@@ -131,13 +127,11 @@ struct SignInCompositionTests {
         let callback = "\(redirect)&loginToken=token-from-the-browser"
         let other = "x-fabric-open://n?v=1&k=lastState"
 
-        // Act
         let passedOn = composition.takeSignInCallbacks([other, callback])
         await scene.settle { composition.window?.session != nil || scene.browser.requests.count > 1 }
         let shown = composition.window?.session?.surface.account
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(redirect.hasPrefix("\(BuildIdentity.channel.bundleIdentifier):/sso/callback?attempt="))
         #expect(passedOn == [other])
         #expect(shown?.deviceId == (try DeviceId("NEWDEVICE")))
@@ -151,7 +145,6 @@ struct SignInCompositionTests {
     /// does not take them (they pass on to the activation queue, which opens nothing for them), the sheet the user signs
     /// in with stays open, nothing reaches `POST /login` and no account exists; closing the sheet returns to the methods.
     @Test func unsolicitedSingleSignOnCallbackDoesNotSignIn() async throws {
-        // Arrange
         let scene = try AppScene()
         Self.scriptHomeserver(on: scene.transport, flows: #"[{"type":"m.login.sso"}]"#)
         let composition = scene.composition()
@@ -173,7 +166,6 @@ struct SignInCompositionTests {
             "\(scheme):/sso/callback?attempt=someone-elses-attempt&loginToken=made-up-token",
         ]
 
-        // Act
         let passedOn = composition.takeSignInCallbacks(unsolicited)
         let rested = await scene.rest()
         let waiting = signIn.model.state
@@ -184,7 +176,6 @@ struct SignInCompositionTests {
         let accounts = try await composition.process?.registry.accounts().count
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(rested == .resting)
         #expect(passedOn == unsolicited)
         #expect(scene.browser.requests.count == 1)
@@ -201,7 +192,6 @@ struct SignInCompositionTests {
     /// for the Create Account page, whose footer leads with Back (the container shows no Back of its own); Back returns
     /// to the server's sign-in methods and the sign-in pages.
     @Test func registrationFormReplacesTheSignInFormAndBackReturnsToIt() async throws {
-        // Arrange
         let scene = try AppScene()
         Self.scriptHomeserver(on: scene.transport, flows: #"[{"type":"m.login.password"}]"#)
         scene.transport.answer(.post, "/_matrix/client/v3/register", status: 401, body: #"{"session":"probe","flows":[{"stages":["m.login.dummy"]}],"params":{}}"#)
@@ -213,7 +203,6 @@ struct SignInCompositionTests {
         signIn.model.submitServer(Self.server)
         await scene.settle { Self.offersRegistration(signIn.model.state) }
 
-        // Act
         signIn.model.requestRegistration()
         await scene.settle { signIn.registration != nil || !Self.asksForRegistration(signIn.model.state) }
         let registrationForm = signIn.controller.form
@@ -224,7 +213,6 @@ struct SignInCompositionTests {
         let returned = signIn.model.state
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(registrationForm !== signInForm)
         #expect(backShown)
         #expect(Self.isChoosing(returned), "\(returned)")
@@ -236,7 +224,6 @@ struct SignInCompositionTests {
     /// sign-in once the methods are shown, so the browser sheet opens on the authorisation endpoint with a device scope
     /// and the owner only continues there.
     @Test func suiteSignInLooksUpTheServerAndOpensItsOAuthSheetByItself() async throws {
-        // Arrange
         let scene = try AppScene()
         Self.scriptHomeserver(on: scene.transport, flows: #"[{"type":"m.login.password"}]"#)
         scene.transport.answer(.get, "/_matrix/client/versions", status: 200, body: Self.oauthVersions)
@@ -244,7 +231,6 @@ struct SignInCompositionTests {
         scene.transport.answer(.post, "/oauth/register", status: 201, body: #"{"client_id":"fabric-client"}"#)
         let composition = scene.composition(signIn: .oauth(server: Self.server))
 
-        // Act
         let run = scene.launch(composition)
         await scene.runUntilFirstFrame()
         await scene.settle { !scene.browser.requests.isEmpty || composition.signIn.map { Self.hasStopped($0.model.state) } == true }
@@ -253,7 +239,6 @@ struct SignInCompositionTests {
         let state = composition.signIn?.model.state
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(opened.path() == "/oauth/authorize")
         #expect(query.first { $0.name == "client_id" }?.value == "fabric-client")
         #expect(query.first { $0.name == "scope" }?.value?.contains("urn:matrix:client:device:") == true)
@@ -267,7 +252,6 @@ struct SignInCompositionTests {
     /// password fields, no legacy Create Account and no single sign-on. The legacy entry points send nothing, and Create Account opens the authorisation server's sign-up
     /// page (`prompt=create`); no `POST /register` or `POST /login` is ever sent (spec v1.18, EI S14).
     @Test func serverThatPrefersOAuthOffersOnlyTheOAuthPathAndNeverRegisters() async throws {
-        // Arrange
         let scene = try AppScene()
         Self.scriptMatrixOrg(on: scene.transport)
         let composition = scene.composition()
@@ -279,7 +263,6 @@ struct SignInCompositionTests {
         await scene.settle { if case .discovering = signIn.model.state { false } else { true } }
         let methods = signIn.model.state
 
-        // Act
         signIn.model.signIn(user: "me", password: "secret")
         signIn.model.signIn(singleSignOn: .homeserverChoice)
         signIn.model.requestRegistration()
@@ -291,7 +274,6 @@ struct SignInCompositionTests {
         let query = URLComponents(url: opened, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         guard case .choosing(let options, nil) = methods else {
             Issue.record("the methods are not shown: \(methods)")
             return
@@ -318,7 +300,6 @@ struct SignInCompositionTests {
     /// "Server discovery" steps 2 and 3), and after the 404 asks `/versions` of the server name with its port: the URLs
     /// on the wire, built by the process's coordinator, are exactly those.
     @Test func discoveryAsksTheHostnameOfAServerNameWithAPort() async throws {
-        // Arrange
         let scene = try AppScene()
         Self.scriptHomeserver(on: scene.transport, flows: #"[{"type":"m.login.password"}]"#)
         let composition = scene.composition()
@@ -327,14 +308,12 @@ struct SignInCompositionTests {
         await scene.milestones.waitFor("runtimeStarted")
         let signIn = try #require(composition.signIn)
 
-        // Act
         signIn.model.submitServer("@ada:example.org:8448")
         await scene.settle { if case .discovering = signIn.model.state { false } else { true } }
         let state = signIn.model.state
         let urls = scene.transport.urls
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(Self.isChoosing(state), "\(state)")
         #expect(urls.filter { $0.contains("/.well-known/") } == ["https://example.org/.well-known/matrix/client"])
         #expect(urls.filter { $0.hasSuffix("/_matrix/client/versions") } == ["https://example.org:8448/_matrix/client/versions"])
@@ -344,7 +323,6 @@ struct SignInCompositionTests {
     /// A `.well-known` that answers 503 is the spec's `FAIL_PROMPT`: the form asks the user to confirm or correct the
     /// server, carrying the failure, and no `/versions` request is sent to a guessed base URL.
     @Test func wellKnownServerErrorAsksTheUserInsteadOfFallingBack() async throws {
-        // Arrange
         let scene = try AppScene()
         Self.scriptHomeserver(on: scene.transport, flows: #"[{"type":"m.login.password"}]"#)
         scene.transport.answer(.get, "/.well-known/matrix/client", status: 503, body: #"{"errcode":"M_UNKNOWN","error":"Service unavailable"}"#)
@@ -354,7 +332,6 @@ struct SignInCompositionTests {
         await scene.milestones.waitFor("runtimeStarted")
         let signIn = try #require(composition.signIn)
 
-        // Act
         signIn.model.submitServer("example.org")
         await scene.settle { if case .discovering = signIn.model.state { false } else { true } }
         let state = signIn.model.state
@@ -362,7 +339,6 @@ struct SignInCompositionTests {
         let versions = scene.transport.count(.get, "/_matrix/client/versions")
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(state == .confirmingServer(.wellKnownUnavailable(.serverUnavailable(status: 503))))
         #expect(wellKnown == 1)
         #expect(versions == 0)

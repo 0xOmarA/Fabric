@@ -23,11 +23,9 @@ struct HistoryMentionTests {
     /// The first sync of a new sign-in stores a clear mention, a plain message and the user's own mention: the mention is
     /// recorded as a highlight, the others are not, and nothing becomes a candidate or a notification.
     @Test func theFirstSyncsMentionIsRecordedAndNothingNotifies() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.bob])
 
-        // Act
         try await fixture.sync(
             Self.room,
             [
@@ -39,7 +37,6 @@ struct HistoryMentionTests {
         let candidates = try await fixture.candidates(Self.room)
         let presented = try await fixture.presented()
 
-        // Assert
         #expect(stored == ["$mention highlight"])
         #expect(candidates.isEmpty)
         #expect(presented.isEmpty)
@@ -49,19 +46,16 @@ struct HistoryMentionTests {
     /// An encrypted mention the first sync stored undecryptable has no record; once a key decrypts it, by whichever way
     /// the key came, it is recorded as a highlight, with no candidate and no notification.
     @Test(arguments: KeyArrival.allCases) func anEncryptedMentionIsRecordedOnceItsKeyDecryptsIt(_ arrival: KeyArrival) async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.bob])
         try await fixture.sync(Self.room, [.encrypted("$sealed", from: Self.bob), .text("$after", from: Self.bob, "later")], limited: true, origin: LedgerOrigins.initialSkeleton())
         let waiting = try await fixture.historyRows()
 
-        // Act
         try await fixture.decrypt(Self.room, try EventId("$sealed"), type: "m.room.message", content: Self.mentioning, origin: arrival.origin)
         let stored = try await fixture.historyRows()
         let candidates = try await fixture.candidates(Self.room)
         let presented = try await fixture.presented()
 
-        // Assert
         #expect(waiting.isEmpty)
         #expect(stored == ["$sealed highlight"])
         #expect(candidates.isEmpty)
@@ -72,14 +66,12 @@ struct HistoryMentionTests {
     /// History paged into the first sync's gap, below the horizon, by scrolling back or by a gap's fill: a clear mention
     /// and one decrypted as it is stored are recorded, a plain message is not, and nothing becomes a candidate.
     @Test(arguments: PageKind.allCases) func historyPagedBackIsCheckedForMentions(_ kind: PageKind) async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.bob])
         try await fixture.sync(Self.room, [.text("$newest", from: Self.bob, "now")], limited: true, origin: LedgerOrigins.initialSkeleton())
         let gap = try #require(try await fixture.gaps(Self.room).first)
         try await fixture.prepareDecryption(of: "$sealed", type: "m.room.message", content: Self.mentioning)
 
-        // Act
         try await fixture.page(
             Self.room, gap: gap,
             [
@@ -91,7 +83,6 @@ struct HistoryMentionTests {
         let candidates = try await fixture.candidates(Self.room)
         let presented = try await fixture.presented()
 
-        // Assert
         #expect(stored.sorted() == ["$clear highlight", "$sealed highlight"])
         #expect(candidates.isEmpty)
         #expect(presented.isEmpty)
@@ -101,19 +92,16 @@ struct HistoryMentionTests {
     /// A jump to an older message places it in an island, outside the main timeline the horizon governs: a mention there is
     /// recorded, without a candidate.
     @Test func aMentionInAnIslandIsRecorded() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.bob])
         try await fixture.sync(Self.room, [.text("$newest", from: Self.bob, "now")], limited: true, origin: LedgerOrigins.initialSkeleton())
 
-        // Act
         try await fixture.island(
             Self.room, [.text("$before", from: Self.bob, "context"), .text("$focus", from: Self.bob, "there", mentions: [LedgerFixture.me])],
             focus: try EventId("$focus"))
         let stored = try await fixture.historyRows()
         let candidates = try await fixture.candidates(Self.room)
 
-        // Assert
         #expect(stored == ["$focus highlight"])
         #expect(candidates.isEmpty)
         await fixture.release()
@@ -121,19 +109,16 @@ struct HistoryMentionTests {
 
     /// A mention in a thread, found in history, opens the thread at its root.
     @Test func aThreadReplyFoundInHistoryOpensItsThread() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.bob])
         let root = try EventId("$root")
 
-        // Act
         try await fixture.sync(
             Self.room,
             [.text("$root", from: Self.bob, "topic"), .text("$reply", from: Self.bob, "in the thread", mentions: [LedgerFixture.me], thread: root)],
             limited: true, origin: LedgerOrigins.initialSkeleton())
         let highlights = try await fixture.highlights()
 
-        // Assert
         #expect(highlights.map(\.event.rawValue) == ["$reply"])
         #expect(highlights.first?.threadRoot == root)
         await fixture.release()
@@ -142,7 +127,6 @@ struct HistoryMentionTests {
     /// The person's own keyword rule decides in history as it does live: a message of the first sync with the keyword is
     /// a mention, one without it is not.
     @Test func aKeywordOfThePersonsRulesIsAMentionInHistory() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         let keyword: JSONValue = [
             "rule_id": "deploy", "default": false, "enabled": true, "pattern": "deploy", "actions": ["notify", ["set_tweak": "highlight"]],
@@ -150,13 +134,11 @@ struct HistoryMentionTests {
         try await fixture.writeRules(["global": ["content": [keyword]]])
         try await fixture.createRoom(Self.room, members: [Self.bob])
 
-        // Act
         try await fixture.sync(
             Self.room, [.text("$keyword", from: Self.bob, "the deploy is done"), .text("$other", from: Self.bob, "lunch is done")], limited: true,
             origin: LedgerOrigins.initialSkeleton())
         let stored = try await fixture.historyRows()
 
-        // Assert
         #expect(stored == ["$keyword highlight"])
         await fixture.release()
     }
@@ -164,7 +146,6 @@ struct HistoryMentionTests {
     /// A message this Mac cannot decrypt is never a mention, even under the person's rule that highlights everything in the
     /// conversation: its envelope is not the message. Once decrypted, the rule makes it one.
     @Test func anUndecryptableMessageIsAMentionOnlyOnceDecrypted() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         let everything: JSONValue = [
             "rule_id": "everything", "default": false, "enabled": true,
@@ -176,11 +157,9 @@ struct HistoryMentionTests {
         try await fixture.sync(Self.room, [.encrypted("$sealed", from: Self.bob)], limited: true, origin: LedgerOrigins.initialSkeleton())
         let sealed = try await fixture.historyRows()
 
-        // Act
         try await fixture.decrypt(Self.room, try EventId("$sealed"), type: "m.room.message", content: ["msgtype": "m.text", "body": "plain words"])
         let stored = try await fixture.historyRows()
 
-        // Assert
         #expect(sealed.isEmpty)
         #expect(stored == ["$sealed highlight"])
         await fixture.release()
@@ -191,13 +170,11 @@ struct HistoryMentionTests {
     /// nearest own member event stored after a mention is a change of display name while joined, the user was joined
     /// already, and the mention is recorded.
     @Test func historyBeforeTheUserJoinedHoldsNoMention() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         let renamed = try RoomId("!renamed:example.org")
         try await fixture.createRoom(Self.room, members: [Self.bob])
         try await fixture.createRoom(renamed, members: [Self.bob])
 
-        // Act
         try await fixture.sync(
             Self.room,
             [
@@ -216,7 +193,6 @@ struct HistoryMentionTests {
             limited: true, origin: LedgerOrigins.initialSkeleton())
         let stored = try await fixture.historyRows()
 
-        // Assert
         #expect(stored.sorted() == ["$earlier highlight", "$joined highlight"])
         await fixture.release()
     }
@@ -224,7 +200,6 @@ struct HistoryMentionTests {
     /// A message deleted before this Mac could read it is never recorded, even under a rule that highlights every event
     /// of the conversation: its stripped envelope is not a mention.
     @Test func aDeletedMessageIsNeverRecorded() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         let everything: JSONValue = [
             "rule_id": "everything", "default": false, "enabled": true,
@@ -236,28 +211,23 @@ struct HistoryMentionTests {
         try await fixture.sync(Self.room, [.encrypted("$sealed", from: Self.bob)], limited: true, origin: LedgerOrigins.initialSkeleton())
         try await fixture.redact(Self.room, try EventId("$sealed"))
 
-        // Act
         try await fixture.decrypt(Self.room, try EventId("$sealed"), type: "m.room.message", content: Self.mentioning)
         let stored = try await fixture.historyRows()
 
-        // Assert
         #expect(stored.isEmpty)
         await fixture.release()
     }
 
     /// A conversation the user left records no mention found in its history: there is nowhere to open it.
     @Test func aConversationTheUserLeftRecordsNothing() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.bob])
         try await fixture.sync(Self.room, [.encrypted("$sealed", from: Self.bob)], limited: true, origin: LedgerOrigins.initialSkeleton())
         try await fixture.setMembership(Self.room, .left, epoch: 1)
 
-        // Act
         try await fixture.decrypt(Self.room, try EventId("$sealed"), type: "m.room.message", content: Self.mentioning)
         let stored = try await fixture.historyRows()
 
-        // Assert
         #expect(stored.isEmpty)
         await fixture.release()
     }
@@ -265,7 +235,6 @@ struct HistoryMentionTests {
     /// A mention the history holds already is listed once: a live encrypted mention recorded when it decrypted, its
     /// candidate pruned since, decrypted again (a later key's re-decryption) keeps its one record.
     @Test func aMentionAlreadyRecordedIsRecordedOnce() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.bob])
         try await fixture.sync(Self.room, [.encrypted("$e1", from: Self.bob)], origin: LedgerOrigins.live())
@@ -274,11 +243,9 @@ struct HistoryMentionTests {
         try await fixture.prune(retainedDecisions: 0, retainedCommits: 0)
         let pruned = try await fixture.candidates(Self.room)
 
-        // Act
         try await fixture.decrypt(Self.room, try EventId("$e1"), type: "m.room.message", content: Self.mentioning, origin: KeyArrival.backup.origin)
         let stored = try await fixture.historyRows()
 
-        // Assert
         #expect(pruned.isEmpty)
         #expect(stored == ["$e1 highlight"])
         await fixture.release()

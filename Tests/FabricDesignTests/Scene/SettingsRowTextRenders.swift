@@ -12,7 +12,6 @@ import Testing
 struct SettingsRowTextRenders {
     /// Permission and cache actions stay beside their own status at the standard width.
     @Test func permissionAndCacheActionsStayBesideTheirStatus() throws {
-        // Arrange
         DrawnTextReader.enable()
         let folder = try DesignRenders.folder(named: "forms")
         let account = StoragePanePressTests.ava
@@ -20,7 +19,6 @@ struct SettingsRowTextRenders {
         let model = SettingsLocalModel(values: .standard, facts: facts, actions: .inert)
         var samples: [(RenderOutput, String, String)] = []
 
-        // Act
         for appearance in RenderSet.a.appearances {
             let calls = SettingsPressWindow(account: account, pane: .calls) { _ in SettingsPaneBody.calls(model) }
             defer { calls.close() }
@@ -36,7 +34,6 @@ struct SettingsRowTextRenders {
             samples.append((cachePicture, LocalPaneCopy.mediaCache(facts.mediaCache), LocalPaneCopy.clearMediaCache))
         }
 
-        // Assert
         #expect(samples.count == 6)
         for (output, status, operation) in samples {
             let words = output.sidecar.drawnText

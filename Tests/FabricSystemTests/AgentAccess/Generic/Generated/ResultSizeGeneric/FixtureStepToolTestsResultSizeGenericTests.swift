@@ -17,9 +17,6 @@ struct FixtureStepToolTestsResultSizeGenericTests {
     /// `ResultSizeGeneric.resultsStayUnderTheBudget` over each case and era.
     @Test(arguments: FixtureStepToolTests.toolCases, [MCPClientEra.modern, .legacy])
     func resultsStayUnderTheBudget(toolCase: ToolCase, era: MCPClientEra) async throws {
-        // Arrange
-        // Act
-        // Assert
         try await ResultSizeGeneric.resultsStayUnderTheBudget(toolCase: toolCase, era: era)
     }
 }

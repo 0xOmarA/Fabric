@@ -17,14 +17,12 @@ struct BackupRestoreSeedingTests {
     /// drained after a seed written anyway (which writes no row); once the store knows a room the plan is that version's
     /// seed, and after the seed the plan is that room.
     @Test func restoreOfAStoreWithoutRoomsPlansNothingUntilARoomIsKnown() async throws {
-        // Arrange
         let unit = try await SeedingUnit.make()
         let key = try BackupPrivateKey.generate()
         try await unit.backup.hold(key, source: .userEntry)
         try await unit.backup.read(version: "7", of: key, trust: .keyMatchesTrustedKey)
         let version = try BackupVersion("7")
 
-        // Act
         let withoutRooms = try await unit.plan()
         try await unit.backup.write { txn throws(StoreFailure) in try RestoreProgressStore.seed(version, in: &txn) }
         let afterAnEmptySeed = try await unit.plan()
@@ -33,7 +31,6 @@ struct BackupRestoreSeedingTests {
         try await unit.backup.write { txn throws(StoreFailure) in try RestoreProgressStore.seed(version, in: &txn) }
         let afterTheSeed = try await unit.plan()
 
-        // Assert
         #expect(withoutRooms == .drained)
         #expect(afterAnEmptySeed == .drained)
         #expect(withARoom == .seed("7"))

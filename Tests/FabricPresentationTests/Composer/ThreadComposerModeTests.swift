@@ -30,15 +30,12 @@ struct ThreadComposerModeTests {
     /// A composer made for a thread's view sends plain text as a thread message of the root, into the thread, with the
     /// reply fallback naming the root when the thread holds nothing else.
     @Test func threadViewComposerSendsIntoTheThread() async throws {
-        // Arrange
         let sender = RecordingSender(failing: nil)
         let composer = Self.composer(.thread(root: Self.root), sender: sender, fallback: .root)
 
-        // Act
         let outcome = await composer.send(RichContent.document(plainBody: "in the thread"))
         let send = try #require(sender.sent.first)
 
-        // Assert
         #expect(outcome == .sent(send.transaction))
         #expect(
             send.content["m.relates_to"]
@@ -49,15 +46,12 @@ struct ThreadComposerModeTests {
 
     /// The thread's fallback names its latest message, read when the message is sent, not the root.
     @Test func threadFallbackPointsAtLatestThreadMessage() async throws {
-        // Arrange
         let sender = RecordingSender(failing: nil)
         let composer = Self.composer(.thread(root: Self.root), sender: sender, fallback: .latest(Self.latest))
 
-        // Act
         _ = await composer.send(RichContent.document(plainBody: "and another"))
         let send = try #require(sender.sent.first)
 
-        // Assert
         #expect(
             send.content["m.relates_to"]
                 == ["rel_type": "m.thread", "event_id": "$root", "is_falling_back": true, "m.in_reply_to": ["event_id": "$latest"]])
@@ -65,16 +59,13 @@ struct ThreadComposerModeTests {
 
     /// A reply whose target is the thread's root is the thread's plain form: falling back, to the latest message.
     @Test func replyInThreadOnTheRootIsAPlainThreadMessage() async throws {
-        // Arrange
         let sender = RecordingSender(failing: nil)
         let composer = Self.composer(.thread(root: Self.root), sender: sender, fallback: .latest(Self.latest))
         composer.setMode(.reply(to: Self.root, .thread(root: Self.root)))
 
-        // Act
         _ = await composer.send(RichContent.document(plainBody: "about the root"))
         let send = try #require(sender.sent.first)
 
-        // Assert
         #expect(
             send.content["m.relates_to"]
                 == ["rel_type": "m.thread", "event_id": "$root", "is_falling_back": true, "m.in_reply_to": ["event_id": "$latest"]])
@@ -83,16 +74,13 @@ struct ThreadComposerModeTests {
 
     /// A reply to another message of the thread is a real reply: not falling back, naming the message, targeting it.
     @Test func replyWithinThreadIsARealReply() async throws {
-        // Arrange
         let sender = RecordingSender(failing: nil)
         let composer = Self.composer(.thread(root: Self.root), sender: sender, fallback: .latest(Self.latest))
         composer.setMode(.reply(to: Self.first, .thread(root: Self.root)))
 
-        // Act
         _ = await composer.send(RichContent.document(plainBody: "that one"))
         let send = try #require(sender.sent.first)
 
-        // Assert
         #expect(
             send.content["m.relates_to"]
                 == ["m.in_reply_to": ["event_id": "$first"], "rel_type": "m.thread", "event_id": "$root", "is_falling_back": false])
@@ -102,19 +90,16 @@ struct ThreadComposerModeTests {
 
     /// A thread view's composer comes back to its thread after a reply is sent and after Escape cancels one.
     @Test func threadComposerStaysInItsThreadAfterAReplyAndAfterEscape() async throws {
-        // Arrange
         let sender = RecordingSender(failing: nil)
         let composer = Self.composer(.thread(root: Self.root), sender: sender, fallback: .root)
         composer.setMode(.reply(to: Self.first, .thread(root: Self.root)))
 
-        // Act
         _ = await composer.send(RichContent.document(plainBody: "yes"))
         let afterReply = composer.mode
         composer.setMode(.reply(to: Self.first, .thread(root: Self.root)))
         composer.cancelReplyOrEdit()
         let afterEscape = composer.mode
 
-        // Assert
         #expect(afterReply == .thread(root: Self.root))
         #expect(afterEscape == .thread(root: Self.root))
     }
@@ -122,11 +107,9 @@ struct ThreadComposerModeTests {
     /// Reply in Thread from the main timeline starts the thread for one send; the main composer then writes new messages
     /// again, and Escape cancels a thread started that way.
     @Test func mainComposerReturnsToNewMessagesAfterAThreadItStarted() async throws {
-        // Arrange
         let sender = RecordingSender(failing: nil)
         let composer = Self.composer(.main, sender: sender, fallback: .root)
 
-        // Act
         let started = composer.beginThread(root: Self.root, rooting: .mayRoot)
         _ = await composer.send(RichContent.document(plainBody: "starting a thread"))
         let afterSend = composer.mode
@@ -135,7 +118,6 @@ struct ThreadComposerModeTests {
         let afterEscape = composer.mode
         let send = try #require(sender.sent.first)
 
-        // Assert
         #expect(started)
         #expect(send.thread == .thread(root: Self.root))
         #expect(afterSend == .new)
@@ -145,16 +127,13 @@ struct ThreadComposerModeTests {
     /// Reply in Thread on an event that relates to another is refused by the composer itself, so a nested or related
     /// thread root is never sent even if a surface asked for one; a thread composer refuses another thread's root.
     @Test func composerRefusesToStartAThreadFromARelatedEvent() async throws {
-        // Arrange
         let sender = RecordingSender(failing: nil)
         let main = Self.composer(.main, sender: sender, fallback: .root)
         let thread = Self.composer(.thread(root: Self.root), sender: sender, fallback: .root)
 
-        // Act
         let related = main.beginThread(root: Self.first, rooting: .related)
         let other = thread.beginThread(root: Self.first, rooting: .mayRoot)
 
-        // Assert
         #expect(!related)
         #expect(main.mode == .new)
         #expect(!other)

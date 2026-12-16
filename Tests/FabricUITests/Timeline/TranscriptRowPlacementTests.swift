@@ -55,7 +55,6 @@ struct TranscriptRowPlacementTests {
     /// view ends where the transcript ends. The test runs frames only, with no layout pass of its own, so the rows are
     /// read as the update left them.
     @Test func deletingAMessageAboveTheNewLineKeepsEveryRowInPlace() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Placement", members: [ListsStore.alice, ListsStore.bob])
         try await store.sync(Self.messages())
@@ -70,7 +69,6 @@ struct TranscriptRowPlacementTests {
         let heightBefore = timeline.table.rect(ofRow: deletedBefore).height
         let offScreen = timeline.table.rect(ofRow: deletedBefore).maxY < timeline.scrollView.contentView.bounds.minY - timeline.scrollView.contentView.bounds.height
 
-        // Act
         try await store.sync([ListsMessage("$delete", in: Self.room, from: ListsStore.me, type: "m.room.redaction", content: #"{"redacts":"$m9"}"#, at: 1_700_001_000_000)])
         await window.frames.run {
             guard let row = timeline.displayed.first(where: { $0.id == deleted }), case .redacted = row.content else {
@@ -89,7 +87,6 @@ struct TranscriptRowPlacementTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(deletedBefore < newLineBefore, "the deleted message lies above the New line")
         #expect(offScreen, "the deleted message lies more than a screen above the viewport")
         #expect(heightAfter != heightBefore, "the deleted message's row changed height: \(heightBefore) to \(heightAfter)")
@@ -112,7 +109,6 @@ struct TranscriptRowPlacementCostTests {
     /// A window grown to the largest the list holds (400 drawn rows, by scrolling to its top until it stops growing),
     /// at its end: one message arriving makes the table ask for a handful of row heights, not hundreds.
     @Test func oneArrivingMessageInTheLargestWindowAsksForAFewHeights() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Cost", members: [ListsStore.alice, ListsStore.bob])
         try await store.sync(
@@ -135,7 +131,6 @@ struct TranscriptRowPlacementCostTests {
         window.layout()
         let before = timeline.statistics.heightLookups
 
-        // Act
         try await store.sync([ListsMessage("$arrived", in: Self.room, from: ListsStore.alice, body: "one more", at: 1_700_100_000_000)])
         await window.run { timeline.displayed.last?.id == .item(.event(try! EventId("$arrived"))) }
         _ = await window.settle(model)
@@ -143,7 +138,6 @@ struct TranscriptRowPlacementCostTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(largest >= 400, "the window grew to the largest the list holds: \(largest) rows")
         #expect(lookups <= 8, "heights asked for one arriving message in \(largest) rows: \(lookups)")
     }

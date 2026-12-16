@@ -16,7 +16,6 @@ struct CorePayloadTests {
 
     /// Every stage of every payload decodes to the value it was encoded from.
     @Test func everyPayloadStageRoundTripsThroughItsJSONForm() throws {
-        // Arrange
         let bob = try UserId("@bob:fabric.test")
         let recipient = ToDeviceRecipient(
             user: bob, device: try DeviceId("BOBDEVICE"), curve25519: try Curve25519PrivateKey.generate().publicKey,
@@ -60,14 +59,12 @@ struct CorePayloadTests {
             QueryKeysPayload(phase: .querying([PendingQuery(nid: try UserNid(4), user: bob, generation: try DirtyGeneration(2))])),
         ]
 
-        // Act
         let decodedUploads = try uploads.map(Self.roundTrip)
         let decodedSends = try sends.map(Self.roundTrip)
         let decodedRepairs = try repairs.map(Self.roundTrip)
         let decodedClaims = try claims.map(Self.roundTrip)
         let decodedQueries = try queries.map(Self.roundTrip)
 
-        // Assert
         #expect(decodedUploads == uploads)
         #expect(decodedSends == sends)
         #expect(decodedRepairs == repairs)
@@ -77,18 +74,15 @@ struct CorePayloadTests {
 
     /// A payload naming a stage or phase this build does not know is refused, never read as a default.
     @Test func unknownStagesAreRefused() throws {
-        // Arrange
         let texts = [
             #"{"purpose":"replenish","fallback":"asNeeded","stage":"sent"}"#, #"{"phase":"waiting"}"#,
             #"{"peer":"AAAA","user":"@b:x","stage":"resolve"}"#,
         ]
 
-        // Act
         let upload = Result { try UploadKeysPayload(json: try JSONDocument.parse(Array(texts[0].utf8)).root) }
         let query = Result { try QueryKeysPayload(json: try JSONDocument.parse(Array(texts[1].utf8)).root) }
         let repair = Result { try RepairChannelPayload(json: try JSONDocument.parse(Array(texts[2].utf8)).root) }
 
-        // Assert
         #expect(throws: JSONDecodingError.self) { try upload.get() }
         #expect(throws: JSONDecodingError.self) { try query.get() }
         #expect(throws: JSONDecodingError.self) { try repair.get() }

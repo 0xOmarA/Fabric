@@ -31,7 +31,6 @@ struct GrantTests {
     /// counts or the total.
     @Test(arguments: [false, true])
     func nothingOfAHiddenConversationLeaves(large: Bool) throws {
-        // Arrange
         let fixture = try Self.corpus()
         let visible = Self.grant(large: large)
         let builder = EngineQueryBuilder(analyzer: StandInAnalyzer(), with: FixedWith())
@@ -39,13 +38,11 @@ struct GrantTests {
         let newest = try builder.query(Q.words("budget"), sort: .newest, scope: .account, visible: visible)
         let reader = BoundReader(store: fixture.file, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now), words: StandInAnalyzer())
 
-        // Act
         let relevantPage = try reader.page(EngineRequest(query: relevant, cursor: nil, pageSize: 30), use: ReaderFixture.noUse)
         let newestPage = try reader.page(EngineRequest(query: newest, cursor: nil, pageSize: 30), use: ReaderFixture.noUse)
         let counts = try reader.counts(relevant)
         let total = try reader.total(relevant, upTo: 1_000)
 
-        // Assert
         #expect((relevant.visible != nil) == large)
         #expect(relevantPage.texts == ["budget daily", "budget quiet"])
         #expect(newestPage.texts == ["budget daily", "budget quiet"])

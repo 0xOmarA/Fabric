@@ -23,7 +23,6 @@ struct OlderCopyLaunchTests {
     /// The newer copy's background part is registered (the item reads `enabled`, the stamp names that copy) and the
     /// account store holds `e2ee` one version past this build's.
     @Test func anOlderCopyChangesNothingAndAsksToBeQuit() async throws {
-        // Arrange
         let launchd = HeldRegistration(status: .enabled)
         let own = RegistrationStamp(build: BuildStamp(bytes: [1, 2, 1]), path: BundlePath(stored: "/Users/someone/Desktop/Fabric 6.app"))
         let scene = try AppScene(registration: .reconcile(launchd, own: own))
@@ -35,7 +34,6 @@ struct OlderCopyLaunchTests {
         let composition = scene.composition()
         let delegate = AppDelegate(composition: composition, events: AppEvents())
 
-        // Act
         let run = scene.launch(composition)
         await scene.settle { composition.phase != .launching }
         let after = try Self.digests(of: scene.paths.root)
@@ -48,7 +46,6 @@ struct OlderCopyLaunchTests {
         let end = await scene.quit(composition, run: run)
         launchd.release()
 
-        // Assert
         #expect(end == .notComposed)
         #expect(phase == .failed)
         #expect(!opened)

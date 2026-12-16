@@ -24,7 +24,6 @@ struct PeopleSearchIntegrationTests {
     @Test
     func localMemberAndDirectoryOnlyUserAreMergedAndLabelled() async throws {
         try await RuntimeScenario.with { scenario in
-            // Arrange
             let device = try await scenario.signIn("alice")
             let bob = try await scenario.server.registerUser(prefix: "bob")
             let carol = try await scenario.server.registerUser(prefix: "carol")
@@ -48,13 +47,11 @@ struct PeopleSearchIntegrationTests {
             }
             let mark = try await scenario.proxy.log().count
 
-            // Act
             let result = try await searches.people.people(matching: UserText(pat))
             let searchesSent = try await scenario.proxy.log().filter { $0.index >= mark && $0.path == Self.directoryPath }
             await runtime.quit(.terminating)
             await running.value
 
-            // Assert
             #expect(
                 result.people == [
                     PersonResult(user: bob.userID, displayName: UserText("\(pat) Lindqvist"), source: .localAndDirectory),

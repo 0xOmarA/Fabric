@@ -17,16 +17,13 @@ struct ServerSearchHitTests {
     /// every term as a substring, yet it is a hit of the page with its text, as a message, emphasising the server's
     /// highlights rather than the typed term.
     @Test func serverResultTheLocalIndexCannotMatchIsAHitWithTheServersHighlights() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let planning = TestEvent.text("planning", "planning session", at: 5_000)
         try await store.store([planning], in: Self.room)
         let local = try await store.search("plans").hits
 
-        // Act
         let hits = try await store.serverHits(of: [planning], in: Self.room, highlights: ["planning"])
 
-        // Assert
         #expect(local.isEmpty)
         #expect(hits.map(\.event) == [planning.id])
         #expect(hits.map(\.text) == [UserText("planning session")])
@@ -39,7 +36,6 @@ struct ServerSearchHitTests {
     /// is a hit with the new name and a topic change one with the `text/plain` rendering of `m.topic`, each saying
     /// what it is.
     @Test func roomNameAndTopicServerResultsAreHitsWithTheirTextAndKind() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let name = TestEvent.roomName("name", "Budget planning", at: 7_000)
         let topic = TestEvent.roomTopic("topic", plain: "old budget topic", rich: "budget topic", at: 6_000)
@@ -47,10 +43,8 @@ struct ServerSearchHitTests {
         try await store.storeState(topic, in: Self.room)
         let local = try await store.search("budget").hits
 
-        // Act
         let hits = try await store.serverHits(of: [name, topic], in: Self.room, highlights: ["budget"])
 
-        // Assert
         #expect(local.isEmpty)
         #expect(hits.map(\.event) == [name.id, topic.id])
         #expect(hits.map(\.text) == [UserText("Budget planning"), UserText("budget topic")])
@@ -61,15 +55,12 @@ struct ServerSearchHitTests {
     /// A full page of twenty results none of which the local post-filter matches loses none of them: all twenty are
     /// hits, in the page's order.
     @Test func fullPageOfUnmatchableServerResultsLosesNone() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let events = (0..<ServerSearchRequest.resultLimit).map { TestEvent.text("stem\($0)", "planning round \($0)", at: Int64(9_000 - $0)) }
         try await store.store(events, in: Self.room)
 
-        // Act
         let hits = try await store.serverHits(of: events, in: Self.room, highlights: ["planning"])
 
-        // Assert
         #expect(ServerSearchRequest.resultLimit == 20)
         #expect(hits.map(\.event) == events.map(\.id))
         await store.close()
@@ -78,7 +69,6 @@ struct ServerSearchHitTests {
     /// The local hits' rules hold for server hits: a redacted result, a result the store does not hold and an
     /// unknown state event are not listed; the readable result beside them is.
     @Test func redactedMissingAndOtherStateResultsAreNotHits() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let kept = TestEvent.text("kept", "budget kept", at: 4_000)
         let redacted = TestEvent.text("redacted", "budget redacted", at: 3_000)
@@ -88,10 +78,8 @@ struct ServerSearchHitTests {
         try await store.storeState(avatar, in: Self.room)
         try await store.redact(redacted, in: Self.room)
 
-        // Act
         let hits = try await store.serverHits(of: [kept, redacted, missing, avatar], in: Self.room)
 
-        // Assert
         #expect(hits.map(\.event) == [kept.id])
         await store.close()
     }
@@ -99,17 +87,14 @@ struct ServerSearchHitTests {
     /// An `m.server_notice` result outside the server-notices room is ignored, as every other surface ignores it, and
     /// listed once the room carries the `m.server_notice` tag (DC 14.2; `server_notices.md`).
     @Test func serverNoticeResultIsAHitOnlyInTheNoticesRoom() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let notice = TestEvent.notice("notice", "budget limit reached", at: 4_000)
         try await store.store([notice], in: Self.room)
         let untagged = try await store.serverHits(of: [notice], in: Self.room)
 
-        // Act
         try await store.setTags(["m.server_notice"], of: Self.room)
         let tagged = try await store.serverHits(of: [notice], in: Self.room)
 
-        // Assert
         #expect(untagged.isEmpty)
         #expect(tagged.map(\.event) == [notice.id])
         await store.close()
@@ -120,7 +105,6 @@ struct ServerSearchHitTests {
     /// left out of the account scope, of an explicit scope of all three, and of every local page's `serverRooms`, the
     /// rooms the offer follows.
     @Test func eligibleLeavesOutEncryptedAndUnknownEncryptionRooms() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let open = TestIDs.room("open")
         let encrypted = TestIDs.room("encrypted")
@@ -133,13 +117,11 @@ struct ServerSearchHitTests {
         try await store.setEncryption(.encrypted, of: encrypted)
         let all = SearchScope.rooms(try SearchRooms([open, encrypted, unknown]))
 
-        // Act
         let account = try await store.eligibleRooms(in: .account)
         let scoped = try await store.eligibleRooms(in: all)
         let accountPage = try await store.search("budget").serverRooms
         let scopedPage = try await store.search("budget", scope: all).serverRooms
 
-        // Assert
         #expect(account == [open])
         #expect(scoped == [open])
         #expect(accountPage == [open])
@@ -149,16 +131,13 @@ struct ServerSearchHitTests {
 
     /// A room whose stored history reaches its start needs no server search, even unencrypted: its page names no room.
     @Test func roomWhoseHistoryReachesItsStartIsNotEligible() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         try await store.store([TestEvent.text("m", "budget", at: 1_000)], in: Self.room)
         try await store.setTop(.roomStart, of: Self.room)
         try await store.setEncryption(.unencrypted, of: Self.room)
 
-        // Act
         let page = try await store.search("budget")
 
-        // Assert
         #expect(page.hits.map(\.event) == [TestIDs.event("m")])
         #expect(page.serverRooms.isEmpty)
         await store.close()

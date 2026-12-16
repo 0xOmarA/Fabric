@@ -14,20 +14,17 @@ struct NotifiabilityTests {
     /// rules at all. The verdict is sound: for every ruleset and a corpus of events and contexts, no event
     /// of an `impossible` room notifies, even provisionally.
     @Test func mutedByOverrideIsImpossibleEverythingElsePossible() throws {
-        // Arrange
         let room = try RoomId(PushFixtures.roomId)
         let cases = NotifiabilityCases.all
         let corpus = try NotifiabilityCases.corpus()
         let contexts = try NotifiabilityCases.contexts()
 
-        // Act
         let verdicts = try cases.map { entry in PushEvaluator().notifiability(of: room, rules: try PushFixtures.ruleset(entry.global)) }
         let notifyingInImpossibleRooms = try zip(cases, verdicts).filter { _, verdict in verdict != .possible }.flatMap { entry, _ in
             let rules = try PushFixtures.ruleset(entry.global)
             return corpus.flatMap { event in contexts.map { PushFixtures.decide(event, rules, $0) } }.filter(NotifiabilityCases.mayNotify)
         }
 
-        // Assert
         #expect(verdicts.map(NotifiabilityCases.describe) == cases.map(\.expected))
         #expect(notifyingInImpossibleRooms.isEmpty)
     }

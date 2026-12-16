@@ -13,7 +13,6 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct DraftListTests {
     @Test func filesStayWithTheirRoomAndThreadUntilRemovedOrTheSessionEnds() async throws {
-        // Arrange
         let url = try TestScratch.newFolder(named: "draft-attachments").appending(path: "ui.sqlite")
         let store = try await DraftStore.open(url, sealing: DraftStoreTests.SwitchableKey()) { 1 }
         let account = ComposerFixture.account
@@ -23,10 +22,8 @@ struct DraftListTests {
         let photo = ComposerAttachment.image(Data([1, 2, 3]), typeIdentifier: "public.png")
         let file = ComposerAttachment.file(url.deletingLastPathComponent().appending(path: "proof.pdf"))
 
-        // Act
         keeper.keepFiles([photo], for: reply)
 
-        // Assert
         #expect(try await keeper.roomsWithDrafts(of: account) == [main.room])
         #expect(try await store.drafts(of: account).isEmpty)
         #expect(keeper.replies(of: account)[reply]?.files?.items == [photo])
@@ -53,7 +50,6 @@ struct DraftListTests {
     /// Three saved drafts, one of them taken by a send, and one the keeper holds because its save failed: the list has the
     /// held draft, then the two unsent ones, newest save first, with their threads.
     @Test func listsHeldAndSavedDraftsNewestFirstWithoutSends() async throws {
-        // Arrange
         let url = try TestScratch.newFolder(named: "draft-list").appending(path: "ui.sqlite")
         let clock = Mutex<Int64>(0)
         let store = try await DraftStore.open(url, sealing: DraftStoreTests.SwitchableKey()) {
@@ -73,17 +69,14 @@ struct DraftListTests {
         let keeper = DraftKeeper(store: FailingSaves(store: store)) { 100 }
         try? await keeper.save(Self.text("not saved yet"), for: held)
 
-        // Act
         let listed = try await keeper.drafts(of: account)
 
-        // Assert
         #expect(listed.map(\.key) == [held, threaded, first])
         #expect(listed.map(\.document) == [Self.text("not saved yet"), Self.text("in a thread"), Self.text("first")])
         #expect(listed.map(\.savedAt) == [100, 2, 1])
     }
 
     @Test func aListedReplyCanResumeWithItsSelectionButNeverAfterSendingOrDeletion() async throws {
-        // Arrange
         let url = try TestScratch.newFolder(named: "draft-resume").appending(path: "ui.sqlite")
         let store = try await DraftStore.open(url, sealing: DraftStoreTests.SwitchableKey())
         let account = ComposerFixture.account
@@ -91,11 +84,9 @@ struct DraftListTests {
         let position = DraftEditingPosition(selection: NSRange(location: 2, length: 3), firstCharacter: 0, lineOffset: 0)
         let original = Self.text("Hand off")
 
-        // Act
         try await store.save(original, position: position, for: key)
         let keeper = DraftKeeper(store: store)
 
-        // Assert
         #expect(keeper.listedReply(for: key) == nil)
         _ = try await keeper.drafts(of: account)
         #expect(keeper.listedReply(for: key)?.position == position)

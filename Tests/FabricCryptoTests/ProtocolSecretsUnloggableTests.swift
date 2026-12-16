@@ -12,7 +12,6 @@ struct ProtocolSecretsUnloggableTests {
     /// inside its encryption) and a verified export shows type names only, never the Base64, URL-safe
     /// Base64, hexadecimal or recovery-key form of a secret.
     @Test func protocolSecretsRenderOnlyTheirTypeNames() throws {
-        // Arrange
         var generator = SplitMix64(seed: 0x10_6001)
         let storageKey = SecretStorageKey.generate(using: &generator)
         let backupKey = try BackupPrivateKey.generate(using: &generator)
@@ -29,14 +28,12 @@ struct ProtocolSecretsUnloggableTests {
             + [attachment.key.revealJWKKey(), storageKey.recoveryKey.revealForRecovery(), backupKey.representation.revealForRecovery()]
         let values: [Any] = [storageKey, backupKey, sasSecret, attachment.key, attachment, verified]
 
-        // Act
         let rendered = values.flatMap { value -> [String] in
             var dumped = ""
             dump(value, to: &dumped)
             return [String(describing: value), "\(value)", String(reflecting: value), dumped]
         }.joined(separator: "\n")
 
-        // Assert
         #expect(rendered.contains("AttachmentKey"))
         #expect(texts.allSatisfy { !rendered.contains($0) && !rendered.contains(String($0.prefix(12))) })
         #expect(!rendered.contains(secrets[0].prefix(4).map(String.init).joined(separator: ", ")))

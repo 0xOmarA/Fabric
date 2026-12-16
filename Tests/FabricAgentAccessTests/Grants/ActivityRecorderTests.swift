@@ -37,12 +37,10 @@ struct ActivityRecorderTests {
     /// A listed call is one row with its account, tool, outcome, operation and homeserver time, and its detail opens
     /// only for its own seq; three reads of one room in one hour are one row counting 3; the first write is announced.
     @Test func eachCallIsOneWrite() async throws {
-        // Arrange
         let world = try await Self.recorder("recorder")
         let operation = try CommandID(bytes: Array(repeating: 3, count: 16))
         let keys = AccessKeyring(account: AccessWorld.aliceKey, source: OneKeySealing())
 
-        // Act
         await world.recorder.record(Self.activity("probe_converse", counting: .listed, outcome: .succeeded, operation: operation))
         for _ in 0..<3 {
             await world.recorder.record(Self.activity("no_arguments", counting: .counted, outcome: .counted))
@@ -51,7 +49,6 @@ struct ActivityRecorderTests {
         let listed = try #require(rows.first)
         let detail = try keys.unseal(try #require(listed.detail), column: .activityDetail, rowKey: Array(String(listed.seq).utf8))
 
-        // Assert
         #expect(rows.count == 2)
         #expect(listed.account == AccessWorld.aliceKey)
         #expect(listed.tool == "probe_converse")
@@ -69,18 +66,15 @@ struct ActivityRecorderTests {
     /// (client, tool and code, no account, no hour), dated on a registered account's homeserver clock, a later write
     /// adds to the same rows, a count below 1 writes nothing, and each write that wrote is announced.
     @Test func refusalCountsAddToTheirAccountlessRows() async throws {
-        // Arrange
         let world = try await Self.recorder("refusals")
         let plain = RefusalCount(client: Self.client, tool: "no_arguments", code: "client_not_approved", count: 1)
         let named = RefusalCount(client: Self.client, tool: "name_length", code: "client_not_approved", count: 3)
 
-        // Act
         await world.recorder.recordRefusals([plain, named])
         await world.recorder.recordRefusals([RefusalCount(client: Self.client, tool: "no_arguments", code: "client_not_approved", count: 4)])
         await world.recorder.recordRefusals([RefusalCount(client: Self.client, tool: "no_arguments", code: "client_not_approved", count: 0)])
         let rows = try await world.store.activity(after: 0, limit: 10)
 
-        // Assert
         #expect(rows.map(\.tool) == ["no_arguments", "name_length"])
         #expect(rows.map(\.count) == [5, 3])
         #expect(rows.allSatisfy { $0.account == nil && $0.client == Self.client })

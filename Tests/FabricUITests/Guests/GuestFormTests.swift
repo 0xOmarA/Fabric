@@ -28,13 +28,11 @@ struct GuestFormTests {
     /// A guest keeping guests out is asked first ("Stop Allowing Guests?"): Cancel sends nothing and shows the settings
     /// again, confirming sends the one guest-access change. A member saves the same change without a question.
     @Test func aGuestIsAskedBeforeItStopsAllowingGuests() async {
-        // Arrange
         let guestGateways = ScriptedRoomGateways()
         let memberGateways = ScriptedRoomGateways()
         let guest = RoomSettingsModel(room: Self.room, settings: Self.open, editor: guestGateways, capabilities: Self.guest(), time: ManualTimeSource().timeSource)
         let member = RoomSettingsModel(room: Self.room, settings: Self.open, editor: memberGateways, time: ManualTimeSource().timeSource)
 
-        // Act
         guest.save(Self.closed)
         let asked = guest.state
         guest.declineGuestsOff()
@@ -48,7 +46,6 @@ struct GuestFormTests {
         await member.settled()
         let memberSaved = member.state
 
-        // Assert
         #expect(asked == .confirmingGuestsOff(Self.closed))
         #expect(declined == .editing(Self.open))
         #expect(sentAfterDecline == 0)
@@ -59,12 +56,10 @@ struct GuestFormTests {
     /// A guest's search terms ask the directory nothing and say they need a full account; the list without terms is
     /// asked for. A member's terms are asked for.
     @Test func aGuestsDirectoryTermsAskNothing() async {
-        // Arrange
         let directory = RecordingDirectory()
         let guest = DirectoryModel(directory: directory, capabilities: Self.guest(), time: ManualTimeSource().timeSource)
         let member = DirectoryModel(directory: directory, time: ManualTimeSource().timeSource)
 
-        // Act
         guest.search(text: "swift", server: nil)
         let refused = guest.state.notice
         let askedForTerms = directory.queries
@@ -75,7 +70,6 @@ struct GuestFormTests {
         await member.settled()
         let searched = member.state
 
-        // Assert
         #expect(refused == .needsFullAccount(.searchDirectory))
         #expect(askedForTerms.isEmpty)
         #expect(browsed.notice == nil)

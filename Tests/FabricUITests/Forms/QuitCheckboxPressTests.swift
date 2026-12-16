@@ -10,7 +10,6 @@ import Testing
 struct QuitCheckboxPressTests {
     /// Down on the words holds; up turns; down on the gap, a drag off and up turns nothing; the hand is over all of it.
     @Test func theWholeCheckboxTurnsOnReleaseInsideOnly() throws {
-        // Arrange
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 80), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         let checkbox = QuitCheckbox(title: "Don’t ask again")
@@ -28,7 +27,6 @@ struct QuitCheckboxPressTests {
                 eventNumber: 0, clickCount: 1, pressure: 1))
         }
 
-        // Act
         let targets = [words, gap].map { window.contentView?.hitTest($0) === checkbox }
         let hands = [words, gap].map { checkbox.pointerHand.shape(at: $0) }
         checkbox.mouseDown(with: try event(.leftMouseDown, words))
@@ -41,7 +39,6 @@ struct QuitCheckboxPressTests {
         let cancelled = (checkbox.isOn, turns)
         window.close()
 
-        // Assert
         #expect(targets == [true, true], "the words and the gap are the control's: \(targets)")
         #expect(hands == [.pointingHand, .pointingHand], "\(hands)")
         #expect(held == (true, false, 0), "a press only holds: \(held)")

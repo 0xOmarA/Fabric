@@ -38,7 +38,6 @@ struct AgentAccessCapabilityTests {
     /// itself, and its sentences are the ones the running agent's catalog generates for today's tools (agent access 4.5).
     @Test func grantsAndConsentInSettingsLetTheAgentReadAndRefuseItsSendAtReadOnly() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -49,7 +48,6 @@ struct AgentAccessCapabilityTests {
             try await app.settle("Bob's message in Alice's timeline") { (try? app.shownMessages().contains { $0.event == asked }) == true }
             let client = try await scenario.connectClient(to: agent, as: "capability-agent")
 
-            // Act
             let refused = try await client.call("read_messages", ["conversation": .string(room.rawValue)])
             let code = try #require(try refused.error?.decode(String.self, at: "request_code"))
             let agents = try await app.agentsPane(onRequest: code)
@@ -71,7 +69,6 @@ struct AgentAccessCapabilityTests {
             let atNio = try await bob.messages(in: room)
             let shownApps = agents.facts.apps
 
-            // Assert
             #expect(refused.errorCode == "client_not_approved")
             #expect(waiting == .listed([AgentAppRow(id: code, name: "capability-agent", status: AgentsCopy.waiting, request: code)]))
             #expect(sheet.title == AgentsCopy.approvalTitle("capability-agent"))
@@ -104,7 +101,6 @@ struct AgentAccessCapabilityTests {
     /// Bob's message.
     @Test func approvingFromTheAgentsPaneAloneLetsTheClientRead() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -120,7 +116,6 @@ struct AgentAccessCapabilityTests {
             let opened = agents.facts
             let waiting = try #require(opened.apps.rows.first { $0.request == code })
 
-            // Act
             await app.act { agents.perform(.choose(waiting.id)) }
             try await app.settle("the request chosen") { agents.facts.selectedRequest == waiting.id }
             let offered = agents.facts.apps.rows.first { $0.id == agents.facts.selectedRequest }?.review
@@ -134,7 +129,6 @@ struct AgentAccessCapabilityTests {
             try await app.settle("the approval written") { agents.facts.approval == nil && agents.facts.pendingRequests == 0 }
             let read = try await client.call("read_messages", ["conversation": .string(room.rawValue)])
 
-            // Assert
             #expect(opened.selectedRequest == nil)
             #expect(waiting.review == .review(code))
             #expect(offered == .review(code))
@@ -147,7 +141,6 @@ struct AgentAccessCapabilityTests {
     /// the room's name.
     @Test func readingConversationsReturnsTheMessagesNioSentAsTuwunelHoldsThem() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -160,12 +153,10 @@ struct AgentAccessCapabilityTests {
             let client = try await scenario.connectClient(to: agent, as: "capability-agent")
             try await app.approve(client, readAndSend: false)
 
-            // Act
             let page = try await client.call("read_messages", ["conversation": .string(room.rawValue), "limit": 10]).content
             let atTuwunel = try await scenario.server.history(of: room, as: bob.account).filter { $0.type == "m.room.message" }
             let atNio = try await bob.messages(in: room)
 
-            // Assert
             let messages = try page.member("messages").elements()
             #expect(try page.member("conversation").decode(String.self, at: "name") == "Plans")
             #expect(try messages.map { try $0.decode(EventId.self, at: "id") } == atTuwunel.map(\.event))
@@ -183,7 +174,6 @@ struct AgentAccessCapabilityTests {
     /// windows are timers on the Mac's clock, which only the settles move.
     @Test func waitingForEventsReturnsTheMessageNioSentOnce() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -196,7 +186,6 @@ struct AgentAccessCapabilityTests {
             let cursor = try start.decode(String.self, at: "cursor")
             let began = app.time.continuous.now
 
-            // Act
             let pending = try await client.start("wait_for_events", ["after": .string(cursor), "timeout_seconds": 30])
             _ = try await client.call("list_accounts")
             try await app.settle("the wait parked in the agent") { agent.callsRunning == 1 }
@@ -210,7 +199,6 @@ struct AgentAccessCapabilityTests {
             ).content
             let atTuwunel = try await scenario.server.history(of: room, as: bob.account).filter { $0.type == "m.room.message" }
 
-            // Assert
             let events = try woken.member("events").elements()
             #expect(try woken.decode(String.self, at: "outcome") == "events")
             #expect(try events.map { try $0.decode(String.self, at: "kind") } == ["message"])
@@ -232,7 +220,6 @@ struct AgentAccessCapabilityTests {
     /// to Bob, and Alice's own timeline shows it.
     @Test func sendingFromTheAgentReachesNioAndTuwunelAsAlicesMessage() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -242,7 +229,6 @@ struct AgentAccessCapabilityTests {
             let client = try await scenario.connectClient(to: agent, as: "capability-agent")
             try await app.approve(client, readAndSend: true)
 
-            // Act
             let started = try await client.call(
                 "send_message", ["conversation": .string(room.rawValue), "markdown": "On my **way**", "wait_seconds": 0]
             ).content
@@ -263,7 +249,6 @@ struct AgentAccessCapabilityTests {
             let event = try report.member("outcome").decode(EventId.self, at: "event_id")
             let formatted = try await scenario.server.formattedBody(of: event, in: room, as: bob.account)
 
-            // Assert
             #expect(try report.decode(String.self, at: "state") == "succeeded")
             #expect(atTuwunel.map(\.event) == [event])
             #expect(atTuwunel.map(\.sender) == [alice.userID])
@@ -281,7 +266,6 @@ struct AgentAccessCapabilityTests {
     /// her join event, and the app lists the room as joined.
     @Test func joiningFromTheAgentJoinsAliceAtTuwunelAndNio() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.nio.createRoom(name: "Launch", invite: [alice.userID])
@@ -293,7 +277,6 @@ struct AgentAccessCapabilityTests {
             try await app.approve(client, readAndSend: true)
             let before = try await scenario.server.membership(of: alice.userID, in: room, as: bob.account)?.string("membership")
 
-            // Act
             let started = try await client.call("join_conversation", ["conversation": .string(room.rawValue), "wait_seconds": 0]).content
             let operation = try started.decode(String.self, at: "operation")
             let agents = try app.agentsPane
@@ -309,7 +292,6 @@ struct AgentAccessCapabilityTests {
             let after = try await scenario.server.membership(of: alice.userID, in: room, as: bob.account)?.string("membership")
             let atNio = try await bob.memberships(of: alice.userID, in: room)
 
-            // Assert
             #expect(before == "invite")
             #expect(try started.decode(String.self, at: "state") == "waiting")
             #expect(try started.member("approval").decode(String.self, at: "state") == "waiting_for_approval")

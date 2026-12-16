@@ -8,14 +8,11 @@ import Testing
 struct SearchPreparingShareTests {
     /// Everything searchable, or nothing preparing, says nothing; a part says its share, never 100.
     @Test func theShareShowsOnlyWhileSomethingIsLeft() {
-        // Arrange
         let cases: [SearchPreparing?] = [nil, SearchPreparing(searchable: 3, total: 3), SearchPreparing(searchable: 0, total: 0),
                                          SearchPreparing(searchable: 1_300, total: 1_700), SearchPreparing(searchable: 1_699, total: 1_700)]
 
-        // Act
         let shares = cases.map(SeamResultsSource.indexingPercent(of:))
 
-        // Assert
         #expect(shares == [nil, nil, nil, 76, 99])
     }
 }

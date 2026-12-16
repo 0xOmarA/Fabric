@@ -294,14 +294,11 @@ struct LintTimeRuleTests {
     /// Sites are numbered per class, so a debt entry names one site and a new one is never covered by an old entry.
     @Test(arguments: SiteCase.all)
     func siteCasesReportExactlyTheirSites(siteCase: SiteCase) async throws {
-        // Arrange
         let root = try LintRoot.make()
         for (path, text) in siteCase.files { try root.write(path, text) }
 
-        // Act
         let result = try await root.lint(["--rules", siteCase.rule])
 
-        // Assert
         #expect(result.standardOutput == siteCase.output)
         #expect(result.status == (siteCase.output.isEmpty ? 0 : 1))
     }
@@ -310,15 +307,12 @@ struct LintTimeRuleTests {
     /// converted is stale, and debt that shrank with its site passes.
     @Test(arguments: DebtCase.all)
     func debtEntriesLiftExactlyTheirSites(debtCase: DebtCase) async throws {
-        // Arrange
         let root = try LintRoot.make()
         try root.write(debtCase.path, debtCase.file)
         try root.write("scripts/debt/\(debtCase.rule).txt", debtCase.debt)
 
-        // Act
         let result = try await root.lint(["--rules", debtCase.rule])
 
-        // Assert
         #expect(result.standardOutput == debtCase.output)
         #expect(result.status == debtCase.status)
     }
@@ -327,19 +321,16 @@ struct LintTimeRuleTests {
     /// and knew L17 as the design-token rule; it must leave the overhaul's L17 fixtures out instead of running the
     /// old design-token rule (and the engine's L29) on them.
     @Test func parityLeavesTheFixturesOfTheOverhaulRulesOutOfItsReferences() async throws {
-        // Arrange
         let checkout = try ParityCheckout.make()
         try checkout.root.write(
             "Tests/FabricToolingTests/Fixtures/lint/L17/bad-task-sleep/Tests/FabricCoreTests/Waits.swift",
             "func waits() async throws {\n    try await Task.sleep(for: .seconds(1))\n}\n")
         let oldScript = try checkout.writeOldScriptStandIn()
 
-        // Act
         let capture = try await checkout.captureOld(oldScript: oldScript)
         let corpora = try FileManager.default.contentsOfDirectory(
             atPath: checkout.output.appending(path: "corpora").path(percentEncoded: false))
 
-        // Assert
         #expect(capture.status == 0)
         #expect(corpora.sorted() == ["fx-L29-bad-colour"])
     }

@@ -10,14 +10,12 @@ struct WriteUrgencyTests {
     /// With nothing announced the history page goes at once; with two live commits announced it waits through the
     /// first's end and goes after the second's. Fails if a page went while live work was announced, or never went.
     @Test func aHistoryPageWaitsUntilNoLiveCommitIsAnnounced() async {
-        // Arrange
         let time = ManualTimeSource()
         let urgency = WriteUrgency()
         let went = Mutex([String]())
         let first = urgency.begin()
         let second = urgency.begin()
 
-        // Act
         let free = time.activity.root("test.free") {
             await WriteUrgency().yield()
             went.withLock { $0.append("free") }
@@ -36,7 +34,6 @@ struct WriteUrgencyTests {
         await held.value
         let afterBoth = went.withLock { $0 }
 
-        // Assert
         #expect(whileAnnounced == ["free"])
         #expect(afterFirst == ["free"])
         #expect(afterBoth == ["free", "held"])

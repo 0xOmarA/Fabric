@@ -19,7 +19,6 @@ import Testing
     /// answered, the row is gone and the engine has nothing left to do. Without the stop the request would still be
     /// held when the engine rests, as the cancelled upload of row C1 ran to the server's answer.
     @Test func cancellingTheRowStopsTheRequestInFlight() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let time = ManualTimeSource()
         let server = HeldRequest()
@@ -33,7 +32,6 @@ import Testing
         let heldBeforeTheCancel = server.held
         let control = IntentControl(kinds: harness.kinds)
 
-        // Act
         let cancelled = try await harness.owner.write { txn throws(StoreFailure) in try control.cancel(item.id, in: &txn) }
         await time.settle()
         let heldAfterTheCancel = server.held
@@ -41,7 +39,6 @@ import Testing
         let row = try await harness.owner.header(item.id)
         await engine.stop()
 
-        // Assert
         #expect(heldBeforeTheCancel == 1)
         #expect(cancelled == .cancelled)
         #expect(heldAfterTheCancel == 0)
@@ -52,7 +49,6 @@ import Testing
     /// The server answers the held request: the step records its answer and settles the row, and nothing stops it on
     /// the way (the row leaving the store with the step's own commit is no cancel).
     @Test func aStepThatSettlesItsOwnRowKeepsItsOutcome() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let time = ManualTimeSource()
         let server = HeldRequest()
@@ -65,13 +61,11 @@ import Testing
         let watch = await engine.watch(item.id)
         _ = try await engine.runUntilQuiescent()
 
-        // Act
         server.answer()
         await time.settle()
         let outcome = await watch.outcome()
         await engine.stop()
 
-        // Assert
         #expect(server.ends == [.answered])
         #expect(outcome == .succeeded)
     }

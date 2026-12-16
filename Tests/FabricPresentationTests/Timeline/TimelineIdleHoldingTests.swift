@@ -20,16 +20,13 @@ struct TimelineIdleHoldingTests {
     /// listener), every rows query having
     /// read once, and both readings are equal.
     @Test func idleListAndTimelineHoldOnePageEachForAnAccountThreeTimesLarger() async throws {
-        // Arrange
         let accounts = [IdleAccount(rooms: 62, openRoomMessages: 110), IdleAccount(rooms: 186, openRoomMessages: 330)]
 
-        // Act
         var readings: [IdleReading] = []
         for account in accounts {
             readings.append(try await Self.idle(account))
         }
 
-        // Assert
         let expected = IdleReading(
             listItems: RoomListModel.pageRows, timelineItems: TimelineRows.page.value, modelTasks: 8, feedSubscribers: 6, listReads: 1,
             timelineReads: 1)

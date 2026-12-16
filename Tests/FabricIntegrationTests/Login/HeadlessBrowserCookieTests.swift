@@ -11,46 +11,37 @@ struct HeadlessBrowserCookieTests {
 
     /// A cookie set with `Max-Age=0` and no `Expires` ends with the answer, so no request carries it.
     @Test func maxAgeZeroDropsTheCookie() throws {
-        // Arrange
         let jar = CookieJar()
         let url = try #require(Self.page)
 
-        // Act
         jar.store(fields: ["Set-Cookie": "grant=abc; Path=/; Max-Age=0", "Date": "Wed, 21 Oct 2015 07:28:00 GMT"], for: url)
 
-        // Assert
         #expect(jar.header(for: url) == nil)
     }
 
     /// A cookie whose `Expires` is before the answer's `Date` ends with the answer, although the date is long past
     /// either way on this machine's clock.
     @Test func expiresBeforeTheAnswersDateDropsTheCookie() throws {
-        // Arrange
         let jar = CookieJar()
         let url = try #require(Self.page)
 
-        // Act
         jar.store(
             fields: ["Set-Cookie": "grant=abc; Path=/; Expires=Wed, 21 Oct 2015 07:27:59 GMT", "Date": "Wed, 21 Oct 2015 07:28:00 GMT"],
             for: url)
 
-        // Assert
         #expect(jar.header(for: url) == nil)
     }
 
     /// A cookie whose `Expires` is after the answer's `Date` is kept and sent, although that instant is years before
     /// this machine's clock: only the answer's own `Date` decides.
     @Test func expiresAfterTheAnswersDateKeepsTheCookie() throws {
-        // Arrange
         let jar = CookieJar()
         let url = try #require(Self.page)
 
-        // Act
         jar.store(
             fields: ["Set-Cookie": "grant=abc; Path=/; Expires=Wed, 21 Oct 2015 07:28:01 GMT", "Date": "Wed, 21 Oct 2015 07:28:00 GMT"],
             for: url)
 
-        // Assert
         #expect(jar.header(for: url) == "grant=abc")
     }
 }

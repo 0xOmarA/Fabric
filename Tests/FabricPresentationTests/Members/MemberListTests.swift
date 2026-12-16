@@ -14,7 +14,6 @@ struct MemberListTests {
     /// A room joined with lazily loaded members shows the members it has and labels the list partial with DC's
     /// reason, while a room joined with every member reads complete.
     @Test func partialMemberListIsLabelledPartial() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let lazy = try RoomId("!lazy:example.org")
         let full = try RoomId("!full:example.org")
@@ -22,14 +21,12 @@ struct MemberListTests {
         try await store.join(full, name: "Full", members: [PresentationStore.alice, PresentationStore.bob])
         let frames = TestFrames()
 
-        // Act
         let lazyList = MemberListModel(room: lazy, own: nil, reader: store.readers, feed: store.feed, scheduler: frames, loading: RecordingMemberLoading())
         let fullList = MemberListModel(room: full, own: nil, reader: store.readers, feed: store.feed, scheduler: frames, loading: RecordingMemberLoading())
         await frames.run { lazyList.statistics.applications == 1 && fullList.statistics.applications == 1 }
         let lazyMembers = Self.labels(lazyList)
         let fullMembers = Self.labels(fullList)
 
-        // Assert
         #expect(lazyList.coverage == .partial(.partialData))
         #expect(lazyMembers == [.named(UserText("Alice")), .named(UserText("Me"))])
         #expect(fullList.coverage == .complete)
@@ -40,7 +37,6 @@ struct MemberListTests {
     /// Opening the list of a lazily loaded room asks for the room's whole member list exactly once, however many reads
     /// follow; the list of a complete room asks nothing (DC 9.3 "fetch on open", R169).
     @Test func openingAPartialMemberListLoadsAllMembers() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let lazy = try RoomId("!lazy:example.org")
         let full = try RoomId("!full:example.org")
@@ -50,7 +46,6 @@ struct MemberListTests {
         let lazyLoading = RecordingMemberLoading()
         let fullLoading = RecordingMemberLoading()
 
-        // Act
         let lazyList = MemberListModel(room: lazy, own: nil, reader: store.readers, feed: store.feed, scheduler: frames, loading: lazyLoading)
         let fullList = MemberListModel(room: full, own: nil, reader: store.readers, feed: store.feed, scheduler: frames, loading: fullLoading)
         await frames.run { lazyList.statistics.applications == 1 && fullList.statistics.applications == 1 }
@@ -61,7 +56,6 @@ struct MemberListTests {
         try await store.join(lazy, name: "Lazy", members: [PresentationStore.alice, PresentationStore.bob], lazyMembers: .lazy)
         await frames.run { lazyList.statistics.applications == 2 }
 
-        // Assert
         #expect(lazyAsked == .asked)
         #expect(fullList.wholeListRequest == .notAsked)
         #expect(lazyList.coverage == .partial(.partialData))
@@ -76,7 +70,6 @@ struct MemberListTests {
     /// invited and knocking counted in full though the page never reached them (DESIGN.md 3.13.5's Members tab counts
     /// everyone and leads with Asked to Join).
     @Test func memberListReadsRequestsToJoinAndCountsEveryGroupPastItsPage() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let room = try RoomId("!big:example.org")
         let crowd = try (0..<199).map { try UserId("@m\(1_000 + $0):example.org") }
@@ -88,7 +81,6 @@ struct MemberListTests {
             state: [member("@ivy:example.org", "invite", 0), member("@kim:example.org", "knock", 1)])
         let frames = TestFrames()
 
-        // Act
         let list = MemberListModel(room: room, own: nil, reader: store.readers, feed: store.feed, scheduler: frames, loading: RecordingMemberLoading())
         await frames.run { list.statistics.applications == 1 }
         guard case .loaded(let output) = list.content else {
@@ -97,7 +89,6 @@ struct MemberListTests {
             return
         }
 
-        // Assert
         #expect(output.items.count == 200)
         #expect(output.items.allSatisfy { $0.membership == .join })
         #expect(output.more == .available)
@@ -111,7 +102,6 @@ struct MemberListTests {
     /// A member the list leads with is read though the page of 200 ends before them: Zed, joined after 200 others in
     /// user order, is in the list's led members once it leads with him, and nowhere before.
     @Test func ledMembersAreReadWhereverThePageEnds() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let room = try RoomId("!led:example.org")
         let zed = try UserId("@zed:example.org")
@@ -122,12 +112,10 @@ struct MemberListTests {
         await frames.run { list.statistics.applications == 1 }
         let before = Self.output(list)
 
-        // Act
         list.lead([zed])
         await frames.run { list.statistics.applications == 2 }
         let after = Self.output(list)
 
-        // Assert
         #expect(before?.items.contains { $0.id == zed } == false)
         #expect(before?.leading.isEmpty == true)
         #expect(after?.leading.map(\.id) == [zed])
@@ -138,7 +126,6 @@ struct MemberListTests {
 
     /// A match past the first page is found by name, word of the local part or prefix of the full address.
     @Test func findMatchesMembersPastTheFirstPageWithoutSearchingServerNames() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let room = try RoomId("!filtered:example.org")
         let crowd = try (0..<206).map { try UserId("@crowd\($0):example.org") }
@@ -150,7 +137,6 @@ struct MemberListTests {
         let list = MemberListModel(room: room, own: nil, reader: store.readers, feed: store.feed, scheduler: frames, loading: RecordingMemberLoading())
         await frames.run { list.statistics.applications == 1 }
 
-        // Act
         var matches: [[UserId]?] = []
         for (index, query) in ["  mul ", "ZÖE", "Illust", "zed.illustrator:ar", "art.example"].enumerated() {
             list.find(query)
@@ -160,7 +146,6 @@ struct MemberListTests {
         list.find("")
         await frames.run { list.statistics.applications == 7 }
 
-        // Assert
         #expect(matches == [[artist], [artist], [artist], [artist], []])
         #expect(Self.output(list)?.items.count == 200)
         await store.release()
@@ -169,7 +154,6 @@ struct MemberListTests {
     /// A second character reuses only the same room in the same snapshot. A later commit replaces
     /// the matching rows, including a member who did not appear in the first search.
     @Test func memberFilterReusesOnlyAnUnchangedRoster() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let room = try RoomId("!seen:example.org")
         let other = try RoomId("!other:example.org")
@@ -182,7 +166,6 @@ struct MemberListTests {
         let next = MemberListParameters(room: room, rows: PageRows(clamping: 10), filter: MemberFilter("personnew"))
         let elsewhere = MemberListParameters(room: other, rows: PageRows(clamping: 10), filter: MemberFilter("person"))
 
-        // Act
         let prior = try await store.readers.read { snapshot throws(StoreFailure) in
             let page = try definition.read(initial, in: snapshot)
             return definition.build(page, parameters: initial, prior: .nothingShown)
@@ -202,7 +185,6 @@ struct MemberListTests {
         }.value
         await store.release()
 
-        // Assert
         #expect(reads.0 == reads.1)
         #expect(reads.0.isEmpty)
         #expect(reads.2.isEmpty)

@@ -15,7 +15,6 @@ struct DockMenuRenders {
     /// Review the failure cap, long names and New Message in both appearances.
     @Test(arguments: [false, true])
     func dockMenuDrawsItsAvailableActions(dark: Bool) throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "dock-menu").url.appending(path: "dock-menu")
         let personal = try AccountKey("0123456789abcdef0123456789abcdef")
         let work = try AccountKey("fedcba9876543210fedcba9876543210")
@@ -28,11 +27,9 @@ struct DockMenuRenders {
             DockAccount(key: work, name: "Noor at Work", undelivered: Array(failures.prefix(3))),
         ]
 
-        // Act
         let full = try render(DockMenuFacts(accounts: accounts, newMessageEnabled: true), named: "dock-menu", dark: dark, in: folder)
         let offline = try render(DockMenuFacts(accounts: [], newMessageEnabled: false, accountsReadable: false), named: "dock-menu-accounts", dark: dark, in: folder)
 
-        // Assert
         #expect(full.items.compactMap(\.subtitle) == ["Noor at Work", "Noor at Work", "Noor at Work", "Noor Haddad", "Noor Haddad"])
         #expect(offline.items.first?.isEnabled == false && offline.items.last?.isEnabled == false)
     }

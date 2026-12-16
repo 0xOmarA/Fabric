@@ -14,7 +14,6 @@ struct CheckpointTests {
     /// connection's `busy_timeout` is 0) and leaves the log in place; once the reader ends its snapshot the next
     /// checkpoint truncates the log, and the reader saw exactly the rows committed before its snapshot.
     @Test func truncateCheckpointDefersWhileASecondConnectionReads() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let writer = try await fixture.writer()
         for index in 0..<20 {
@@ -33,13 +32,11 @@ struct CheckpointTests {
         probe.close()
         let checkpointer = WALCheckpointer(writer: writer, profile: .host)
 
-        // Act
         let whileReading = try await checkpointer.truncate()
         let logWhileReading = try Self.walSize(fixture)
         try reader.execute("COMMIT")
         let afterwards = try await checkpointer.truncate()
 
-        // Assert
         #expect(seen == .integer(20))
         #expect(busyTimeout == .integer(0))
         #expect(whileReading == .deferred)
@@ -52,16 +49,13 @@ struct CheckpointTests {
     /// With no reader holding a snapshot, the compaction job's `TRUNCATE` checkpoint empties the log and keeps every
     /// committed row (backbone 5.2).
     @Test func truncateWithoutReadersEmptiesTheLog() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let writer = try await fixture.writer()
         try await writer.insertProbe(label: "logged")
         let sizeBefore = try Self.walSize(fixture)
 
-        // Act
         let outcome = try await WALCheckpointer(writer: writer, profile: .host).truncate()
 
-        // Assert
         #expect(sizeBefore > 0)
         #expect(outcome == .truncated)
         #expect(try Self.walSize(fixture) == 0)
@@ -73,21 +67,18 @@ struct CheckpointTests {
     /// leave the database file exactly as large as before them while the log holds every frame; the writer
     /// reports `wal_autocheckpoint` off.
     @Test func aCommitNeverCheckpointsTheLog() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let writer = try await fixture.writer(checkpoints: .manual)
         try await writer.insertProbe(label: "first")
         let databaseBefore = try Self.size(of: fixture.store.paths.store)
         let label = String(repeating: "x", count: 200 * 1024)
 
-        // Act
         for index in 0..<120 {
             try await writer.insertProbe(label: "\(index) \(label)")
         }
         let history = await writer.checkpointer.settled()
         let report = try await writer.durabilityReport()
 
-        // Assert
         #expect(try Self.size(of: fixture.store.paths.store) == databaseBefore)
         #expect(history.passes == 0)
         #expect(history.largestLogFrames > 6_000)
@@ -100,7 +91,6 @@ struct CheckpointTests {
     /// frames, because each pass copies the log on the checkpointer's own connection and the next commit
     /// restarts it; every pass copied the whole log.
     @Test func backgroundPassesKeepTheLogBoundedUnderSustainedWrites() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let threshold = try CheckpointThreshold(frames: 256)
         let writer = try await fixture.writer(checkpoints: .passive(after: threshold))
@@ -108,7 +98,6 @@ struct CheckpointTests {
         let frameBytes = 4_096 + 24
         let bound = threshold.frames + 64
 
-        // Act
         var largestFile = 0
         for index in 0..<300 {
             try await writer.insertProbe(label: "\(index) \(label)")
@@ -117,7 +106,6 @@ struct CheckpointTests {
         }
         let history = await writer.checkpointer.settled()
 
-        // Assert
         #expect(history.passes >= 15)
         #expect(history.largestLogFrames >= threshold.frames)
         #expect(history.largestLogFrames < bound)

@@ -22,12 +22,10 @@ struct AccountFixtureSchemaTests {
     /// the `account` module, or before it, is refused when the module set is built, not at the first sync batch that
     /// records `device_since` (`no such table: identity_binding`); production's order is accepted.
     @Test func theEncryptionModuleIsRefusedWithoutTheAccountModuleBeforeIt() throws {
-        // Arrange
         let without = AccountSchema.dataCoreModules + [E2EEModule.self]
         let before = AccountSchema.dataCoreModules + [E2EEModule.self, AccountModule.self]
         let production = AccountSchema.dataCoreModules + [AccountModule.self, E2EEModule.self]
 
-        // Act
         let missing = #expect(throws: SchemaModuleSetError.self) {
             _ = try SchemaModuleSet.accountStore(without)
         }
@@ -36,7 +34,6 @@ struct AccountFixtureSchemaTests {
         }
         let accepted = Result { try SchemaModuleSet.accountStore(production) }
 
-        // Assert
         #expect(missing == .requiredModuleMissing(E2EEModule.id, requires: AccountModule.id))
         #expect(early == .requiredModuleMissing(E2EEModule.id, requires: AccountModule.id))
         #expect(E2EEModule.requires == [AccountModule.id])
@@ -47,16 +44,13 @@ struct AccountFixtureSchemaTests {
     /// `account` objects the module creates, read through temporary copies so the
     /// checked-in files gain no side files, and hold no object that no module of this build creates.
     @Test func accountFixturesHoldExactlyTheAccountModulesDDL() throws {
-        // Arrange
         let expected = try ModuleObjects.accountModule()
         let everyModule = try ModuleObjects.everyAccountStoreModule()
         let fixtures = try AccountFixtures.recordingCurrentAccountVersion()
 
-        // Act
         let checks = try fixtures.map { try AccountFixtures.check($0, account: expected, every: everyModule) }
         let sideFiles = try AccountFixtures.sideFiles()
 
-        // Assert
         #expect(Set(fixtures.map(\.lastPathComponent)).isSuperset(of: ["account-v4.sqlite"]))
         #expect(Set(expected.keys) == ["identity_binding", "credentials", "device_bootstrap", "guest_upgrade", "identity_session"])
         for check in checks {

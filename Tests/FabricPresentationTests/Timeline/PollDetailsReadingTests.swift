@@ -25,7 +25,6 @@ struct PollDetailsReadingTests {
     /// Carol and then Dan chose Tuesday and Alice Wednesday: Tuesday lists Dan before Carol, named; "No Votes" lists the
     /// account and Bob, and not Erin, whom the account ignores.
     @Test func listsEachAnswersVotersAndWhoHasNotVoted() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Details", members: [PresentationStore.alice, PresentationStore.bob, Self.carol, Self.dan, Self.erin])
         try await store.sync([
@@ -34,11 +33,9 @@ struct PollDetailsReadingTests {
         ])
         try await store.ignore([Self.erin])
 
-        // Act
         let details = await Self.reading(store).details(of: try EventId("$poll"))
         await store.release()
 
-        // Assert
         guard case .details(let list) = details else {
             Issue.record("no details: \(details)")
             return
@@ -52,7 +49,6 @@ struct PollDetailsReadingTests {
     /// "No Votes" is left out of a room of fifty-one joined members, and of one whose member list was loaded lazily; the
     /// voters are still listed.
     @Test func noVotesIsLeftOutOfALargeRoomAndOfAPartialMemberList() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let many = try (1...50).map { try UserId("@member\($0):example.org") }
         let lazy = try RoomId("!lazy:example.org")
@@ -61,12 +57,10 @@ struct PollDetailsReadingTests {
         try await store.sync([Self.poll, Self.vote("$carol-vote", many[0], "tue", at: 110)])
         try await store.sync([Self.poll(in: lazy), Self.vote("$alice-vote", PresentationStore.alice, "wed", at: 110, in: lazy)])
 
-        // Act
         let large = await Self.reading(store).details(of: try EventId("$poll"))
         let partial = await PollDetailsReading(room: lazy, account: PresentationStore.me, readers: store.readers).details(of: try EventId("$poll-lazy"))
         await store.release()
 
-        // Assert
         guard case .details(let largeList) = large, case .details(let partialList) = partial else {
             Issue.record("no details: \(large), \(partial)")
             return
@@ -79,21 +73,18 @@ struct PollDetailsReadingTests {
 
     /// A transient read failure has a remedy while a successful read of a missing tally is empty.
     @Test func distinguishesAReadFailureFromAnUnavailableTally() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Planning", members: [PresentationStore.alice])
         let reader = CountingReader(store.readers)
         let reading = PollDetailsReading(room: Self.room, account: PresentationStore.me, readers: reader)
         let poll = try EventId("$unavailable")
 
-        // Act
         reader.failing(true)
         let failed = await reading.details(of: poll)
         reader.failing(false)
         let empty = await reading.details(of: poll)
         await store.release()
 
-        // Assert
         #expect(failed == .failed)
         #expect(empty == .unknown)
     }

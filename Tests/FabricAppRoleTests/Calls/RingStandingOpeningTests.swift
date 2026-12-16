@@ -23,18 +23,15 @@ import Testing
 struct RingStandingOpeningTests {
     /// The session reads the opening wait while the call rings: the mirror stays, the same panel, and Join stays.
     @Test func anOpeningWaitTheWindowDoesNotShowYetKeepsTheMirror() async throws {
-        // Arrange
         let opening = try await Self.ringing()
         let panel = try #require(opening.calls.coordinator.ringPanel(for: opening.room))
 
-        // Act
         try await Self.readWhileOpening(opening)
         let standing = opening.health.ringStanding
         let kept = opening.calls.coordinator.ringPanel(for: opening.room)
         let told = opening.calls.coordinator.standing
         await opening.open.close()
 
-        // Assert
         #expect(standing.sending == .maySend)
         #expect(told.sending == .maySend)
         #expect(kept === panel)
@@ -43,11 +40,9 @@ struct RingStandingOpeningTests {
     /// The opening wait lasts until the window shows it: then the account cannot send, the mirror goes with the window's
     /// opening line, and nothing offers what the server could not honour.
     @Test func anOpeningWaitTheWindowShowsTakesTheMirrorAway() async throws {
-        // Arrange
         let opening = try await Self.ringing()
         try await Self.readWhileOpening(opening)
 
-        // Act
         await opening.open.scene.time.advance(by: OpeningWaitHold.openingSettle)
         await opening.open.scene.settle { opening.calls.coordinator.ringPanel(for: opening.room) == nil }
         let standing = opening.health.ringStanding
@@ -55,7 +50,6 @@ struct RingStandingOpeningTests {
         let mirror = opening.calls.coordinator.ringPanel(for: opening.room)
         await opening.open.close()
 
-        // Assert
         #expect(standing.sending == .cannotSend)
         #expect(lines.contains(.openingAccount), "\(lines)")
         #expect(mirror == nil)

@@ -23,18 +23,15 @@ import Testing
     /// whatever is left and collecting every change's outcome, the registry holds nothing, every media session the
     /// engine prepared was ended and its event stream finished.
     @Test(arguments: 0..<RandomCallSequenceTests.sequenceShards) func randomCallEventSequencesAlwaysEndWithEverythingReleased(shard: Int) async throws {
-        // Arrange
         let length = Self.sequenceCount / Self.sequenceShards
         let seeds = (shard * length..<(shard + 1) * length).map(Self.seed)
         var violations: [SequenceViolation] = []
 
-        // Act
         for seed in seeds {
             let outcome = await RandomCallRun(seed: seed).play(steps: 60)
             violations += outcome.violations
         }
 
-        // Assert
         #expect(seeds.count == length)
         #expect(violations.isEmpty, "first violations: \(violations.prefix(3))")
     }
@@ -43,16 +40,13 @@ import Testing
     /// sequences 0, 1, 2, 8 and 353 of the thousand (the first to reach a phase not reached before) between them
     /// prepare an invite, invite, ring, answer, connect, become connected and renegotiate.
     @Test func randomCallEventSequencesReachEveryPhase() async throws {
-        // Arrange
         let seeds = [0, 1, 2, 8, 353].map(Self.seed)
         var reachedPhases: Set<String> = []
 
-        // Act
         for seed in seeds {
             reachedPhases.formUnion(await RandomCallRun(seed: seed).play(steps: 60).phases)
         }
 
-        // Assert
         #expect(reachedPhases.isSuperset(of: ["preparingInvite", "inviting", "incoming", "answering", "connecting", "connected", "renegotiating"]))
     }
 }

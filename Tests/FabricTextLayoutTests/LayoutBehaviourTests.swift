@@ -15,14 +15,11 @@ struct LayoutBehaviourTests {
     private static let nestedExample = #"<b>A<del>B<code>C</code>D</del>E</b>F<a href="https://example.org"><i>G</i>H</a>I"#
 
     @Test func nestedInlineDecorationsEndBeforeTheirSiblings() throws {
-        // Arrange
         let request = try LayoutFixtures.request(html: Self.nestedExample)
 
-        // Act
         let content = AttributedBuilder.content(for: request)
         let characters = content.runs.flatMap { Array(repeating: $0.attributes, count: $0.range.count) }
 
-        // Assert
         #expect(content.text == "ABCDEFGHI")
         #expect(content.spans.map(\.range) == [2..<3, 1..<4, 6..<8])
         try #require(characters.count == 9)
@@ -39,29 +36,23 @@ struct LayoutBehaviourTests {
 
     /// The HTML reader already consumed the closing newline of a pre. An additional authored one is a code line.
     @Test func codeKeepsAuthoredFinalLineBreak() throws {
-        // Arrange
         let request = try LayoutFixtures.request(html: "<pre><code>one\n\n</code></pre><p>next</p>")
 
-        // Act
         let prepared = TextLayoutEngine.preparedText(for: request)
 
-        // Assert
         #expect(prepared.attributedString.string.contains("one\u{2028}"))
     }
 
     /// A long paragraph wraps into more lines in a narrower column, its height grows with the line count, and no
     /// line's visible glyphs run past the column.
     @Test func narrowerColumnWrapsIntoMoreLinesThatFitTheColumn() throws {
-        // Arrange
         let text = String(repeating: "The quick brown fox jumps over the lazy dog. ", count: 12)
         let wide = try LayoutFixtures.request(plain: text, width: 600)
         let narrow = try LayoutFixtures.request(plain: text, width: 200)
 
-        // Act
         let wideText = TextLayoutEngine.preparedText(for: wide)
         let narrowText = TextLayoutEngine.preparedText(for: narrow)
 
-        // Assert
         #expect(narrowText.lines.count > wideText.lines.count)
         #expect(narrowText.size.height > wideText.size.height)
         #expect(narrowText.lines.allSatisfy { $0.origin.x + $0.metrics.width - CTLineGetTrailingWhitespaceWidth($0.line) <= 200.5 })
@@ -71,13 +62,10 @@ struct LayoutBehaviourTests {
     /// Lines are stacked without overlap and the height is the bottom of the last line rounded up to the half point, a
     /// 2x display's pixel.
     @Test func linesStackDownwardsAndHeightCoversTheLastLine() throws {
-        // Arrange
         let request = try LayoutFixtures.request(html: LayoutFixtures.varied[4], width: 160)
 
-        // Act
         let prepared = TextLayoutEngine.preparedText(for: request)
 
-        // Assert
         let tops = prepared.lines.map(\.top)
         #expect(prepared.lines.count > 4)
         #expect(zip(prepared.lines, prepared.lines.dropFirst()).allSatisfy { $0.bottom <= $1.top + 0.001 })
@@ -90,13 +78,10 @@ struct LayoutBehaviourTests {
     /// A Hebrew paragraph is flush right and an English one flush left, each paragraph by its own first strong
     /// character.
     @Test func rightToLeftParagraphIsFlushRightAndLeftToRightFlushLeft() throws {
-        // Arrange
         let request = try LayoutFixtures.request(html: "<p>שלום עולם and some English</p><p>English first, then עברית</p>", width: 600)
 
-        // Act
         let prepared = TextLayoutEngine.preparedText(for: request)
 
-        // Assert
         let hebrew = try #require(prepared.lines.first)
         let english = try #require(prepared.lines.last)
         #expect(prepared.lines.count == 2)
@@ -107,18 +92,16 @@ struct LayoutBehaviourTests {
 
     /// A transcript's common edge moves a mixed-language line and its quote bar without reordering the glyphs.
     @Test func transcriptAlignmentKeepsTheShapedReadingOrder() throws {
-        // Arrange
         let natural = try LayoutFixtures.request(html: "<blockquote><p>English, then עברית!</p></blockquote>", width: 420)
         let mirrored = LayoutRequest(
             document: natural.document, width: natural.width, style: natural.style, names: natural.names,
             details: natural.details, alignmentDirection: .rightToLeft)
-        // Act
+
         let ordinary = TextLayoutEngine.preparedText(for: natural)
         let aligned = TextLayoutEngine.preparedText(for: mirrored)
         let first = try #require(ordinary.lines.first)
         let next = try #require(aligned.lines.first)
 
-        // Assert
         #expect(first.range == next.range && first.metrics.width == next.metrics.width)
         #expect(next.origin.x > first.origin.x)
         let quote = try #require(aligned.decorations.first { $0.kind == .quoteBar }?.rects.first)
@@ -127,13 +110,10 @@ struct LayoutBehaviourTests {
 
     /// Table cells start at equal column stops after the row's indent, and header cells are in bold.
     @Test func tableCellsStartAtEqualColumnStops() throws {
-        // Arrange
         let request = try LayoutFixtures.request(html: "<table><tr><th>aa</th><th>bb</th><th>cc</th></tr></table>", width: 600)
 
-        // Act
         let prepared = TextLayoutEngine.preparedText(for: request)
 
-        // Assert
         let second = try #require(prepared.selectionRects(for: prepared.snapped(3..<4)).first)
         let third = try #require(prepared.selectionRects(for: prepared.snapped(6..<7)).first)
         let font = try #require(LayoutFixtures.runAttribute(kCTFontAttributeName, at: 0, in: prepared))
@@ -147,7 +127,6 @@ struct LayoutBehaviourTests {
     /// A closed `details` block shows only its summary line; opening it through the identifier of its disclosure
     /// region adds the body's lines.
     @Test func detailsBodyAppearsOnlyWhenItsDisclosureIsOpened() throws {
-        // Arrange
         let html = "<details><summary>Logs</summary><p>first line of the body</p><p>second line</p></details>"
         let closed = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html))
         let region = try #require(closed.interactiveRegions.first)
@@ -156,10 +135,8 @@ struct LayoutBehaviourTests {
             return
         }
 
-        // Act
         let opened = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html, details: .expanded([id])))
 
-        // Assert
         #expect(closed.lines.count == 1)
         #expect(closed.text(in: region.range) == "\u{25B8} Logs")
         #expect(opened.lines.count == 3)
@@ -170,17 +147,14 @@ struct LayoutBehaviourTests {
     /// Opening an outer `details` block does not renumber the blocks and spoilers after it, so an identifier taken
     /// from a closed layout still names the same block once another one opens.
     @Test func openingADetailsBlockKeepsLaterIdentifiersStable() throws {
-        // Arrange
         let html = """
             <details><summary>A</summary><details><summary>B</summary>b</details><span data-mx-spoiler>s1</span></details>\
             <details><summary>C</summary>c</details><span data-mx-spoiler>s2</span>
             """
         let closed = TextLayoutEngine.measurement(of: try LayoutFixtures.request(html: html))
 
-        // Act
         let opened = TextLayoutEngine.measurement(of: try LayoutFixtures.request(html: html, details: .expanded([DetailsID(ordinal: 0)])))
 
-        // Assert
         #expect(closed.interactiveRegions.map(\.target) == [.disclosure(DetailsID(ordinal: 0)), .disclosure(DetailsID(ordinal: 2)), .spoiler(SpoilerID(ordinal: 1))])
         #expect(
             opened.interactiveRegions.map(\.target) == [
@@ -192,17 +166,14 @@ struct LayoutBehaviourTests {
     /// A square custom emoji declared at 64 px is scaled down to two line heights; a wide one keeps its declared
     /// 20 px height and is limited in width; one without a size takes one line height square.
     @Test func customEmojiReserveAtMostTwoLineHeights() throws {
-        // Arrange
         let html = """
             a <img src="mxc://x.org/square" alt=":sq:" width="64" height="64"> b <img src="mxc://x.org/wide" alt=":w:" width="300" height="20"> \
             c <img src="mxc://x.org/bare" alt=":b:">
             """
         let line = StyleMetrics(sheet: .standard).inlineObjectLineHeight
 
-        // Act
         let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html))
 
-        // Assert
         let slots = prepared.decorations.compactMap { decoration -> LayoutRect? in
             guard case .inlineImage = decoration.kind else {
                 return nil
@@ -220,14 +191,11 @@ struct LayoutBehaviourTests {
     /// Nested quotes draw one bar per level, each running through every paragraph of its quote; a code block gets
     /// one background over its three lines; a rule reserves space between its neighbours.
     @Test func quotesCodeBlocksAndRulesGetBlockDecorations() throws {
-        // Arrange
         let html = LayoutFixtures.varied[7] + LayoutFixtures.varied[6] + "<hr><p>end</p>"
         let metrics = StyleMetrics(sheet: .standard)
 
-        // Act
         let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html))
 
-        // Assert
         let bars = prepared.decorations.filter { $0.kind == .quoteBar }.flatMap(\.rects)
         let code = prepared.decorations.filter { $0.kind == .codeBlock }.flatMap(\.rects)
         let rule = try #require(prepared.decorations.first { $0.kind == .rule }?.rects.first)
@@ -243,13 +211,10 @@ struct LayoutBehaviourTests {
     /// Each code block's copy button copies that block's code as written, its lines joined by newlines and nothing of
     /// the text around it.
     @Test func codeBlocksCarryTheCodeTheirCopyButtonCopies() throws {
-        // Arrange
         let html = "<p>before</p><pre><code>let x = 1\n\tlet y = 2</code></pre><p>between</p><pre><code>z</code></pre>"
 
-        // Act
         let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html, width: 400))
 
-        // Assert
         #expect(prepared.codeBlocks.map(\.code) == ["let x = 1\n\tlet y = 2", "z"])
     }
 
@@ -257,14 +222,11 @@ struct LayoutBehaviourTests {
     /// 1 pt edge on all four sides, the box the full column wide; a one-line block is 36 pt tall, a long line wraps 8 pt before
     /// the trailing edge, and the box adds its padding to the text's height instead of reaching into the text around it.
     @Test func codeBlockIsSlacksPaddedBox() throws {
-        // Arrange
         let long = String(repeating: "let value = compute(value) ", count: 12)
         let html = "<p>before</p><pre><code>let x = 1</code></pre><pre><code>\(long)</code></pre><p>after</p>"
 
-        // Act
         let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html, width: 400))
 
-        // Assert
         let boxes = prepared.decorations.filter { $0.kind == .codeBlock }.flatMap(\.rects)
         try #require(boxes.count == 2)
         let (one, wrapped) = (boxes[0], boxes[1])
@@ -290,7 +252,6 @@ struct LayoutBehaviourTests {
     /// weight, which is not the link ink; `@room`, as Slack's @here, bold in the text's own ink (the context's fill, no
     /// colour of its own).
     @Test func roomPillIsBoldInTheTextsInkAndAPersonsIsMentionBlue() throws {
-        // Arrange
         let alice = try UserId("@alice:example.org")
         let document = RichDocument(blocks: [
             .paragraph([.mention(.user(alice), [.text(UserText("Alice"))]), .text(UserText(" and ")), .mention(.roomNotification, [.text(UserText("@room"))])])
@@ -298,13 +259,11 @@ struct LayoutBehaviourTests {
         let names = TableMentionNames(users: [alice.rawValue: "Alice"])
         let request = LayoutRequest(document: document, width: try LayoutWidth(points: 600), style: .standard, names: names, details: .allCollapsed)
 
-        // Act
         let prepared = TextLayoutEngine.preparedText(for: request)
         let string = prepared.attributedString.string as NSString
         let person = string.range(of: "Alice").location
         let room = string.range(of: "@room").location
 
-        // Assert
         let personColour = LayoutFixtures.runAttribute(kCTForegroundColorAttributeName, at: person, in: prepared)
         let roomColour = LayoutFixtures.runAttribute(kCTForegroundColorAttributeName, at: room, in: prepared)
         let personFont = try #require(LayoutFixtures.runAttribute(kCTFontAttributeName, at: person, in: prepared))
@@ -319,14 +278,11 @@ struct LayoutBehaviourTests {
     /// A strikethrough line crosses its text above the baseline, and links carry the appearance's link colour
     /// while plain text takes the drawing context's colour.
     @Test func strikethroughAndColoursFollowTheStyle() throws {
-        // Arrange
         let html = "<del>gone</del> <a href=\"https://example.org\">link</a>"
         let dark = StyleSheet(textSize: try TextSize(points: 13), appearance: .dark)
 
-        // Act
         let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html, style: dark))
 
-        // Assert
         let strike = try #require(prepared.decorations.first { $0.kind == .strikethrough }?.rects.first)
         let line = try #require(prepared.lines.first)
         let linkColor = try #require(LayoutFixtures.runAttribute(kCTForegroundColorAttributeName, at: 6, in: prepared))
@@ -339,14 +295,11 @@ struct LayoutBehaviourTests {
 
     /// A larger text size makes the same document taller, and a style change changes the revision.
     @Test func largerTextSizeIsTallerAndChangesTheRevision() throws {
-        // Arrange
         let large = StyleSheet(textSize: try TextSize(points: 24), appearance: .light)
 
-        // Act
         let standard = TextLayoutEngine.measurement(of: try LayoutFixtures.request(html: LayoutFixtures.typicalMessage))
         let bigger = TextLayoutEngine.measurement(of: try LayoutFixtures.request(html: LayoutFixtures.typicalMessage, style: large))
 
-        // Assert
         #expect(bigger.height > standard.height)
         #expect(large.revision != StyleSheet.standard.revision)
         #expect(StyleSheet(textSize: .standard, appearance: .light).revision == StyleSheet.standard.revision)
@@ -354,26 +307,20 @@ struct LayoutBehaviourTests {
 
     /// A document with no content lays out to no lines and no height.
     @Test func emptyDocumentHasNoLinesAndNoHeight() throws {
-        // Arrange
         let request = try LayoutFixtures.request(html: "<p></p><script>x</script>")
 
-        // Act
         let measurement = TextLayoutEngine.measurement(of: request)
 
-        // Assert
         #expect(measurement == TextMeasurement(height: 0, lineCount: 0, interactiveRegions: []))
     }
 
     /// A list with `start="5"` numbers its items 5 and 6, never from one (`instant_messaging.md`: a client that
     /// renders `ol` MUST honour `start`).
     @Test func orderedListMarkersCountFromStart() throws {
-        // Arrange
         let request = try LayoutFixtures.request(html: "<ol start=\"5\"><li>a</li><li>b</li></ol>")
 
-        // Act
         let prepared = TextLayoutEngine.preparedText(for: request)
 
-        // Assert
         let string = prepared.attributedString.string
         #expect(string.contains("5.\ta"))
         #expect(string.contains("6.\tb"))
@@ -382,26 +329,20 @@ struct LayoutBehaviourTests {
 
     /// A list without `start` numbers its items from one.
     @Test func orderedListWithoutStartCountsFromOne() throws {
-        // Arrange
         let request = try LayoutFixtures.request(html: "<ol><li>a</li><li>b</li></ol>")
 
-        // Act
         let prepared = TextLayoutEngine.preparedText(for: request)
 
-        // Assert
         #expect(prepared.attributedString.string.contains("1.\ta"))
         #expect(prepared.attributedString.string.contains("2.\tb"))
     }
 
     /// A negative start counts up through zero.
     @Test func orderedListNegativeAndZeroStart() throws {
-        // Arrange
         let request = try LayoutFixtures.request(html: "<ol start=\"-2\"><li>a</li><li>b</li><li>c</li></ol>")
 
-        // Act
         let prepared = TextLayoutEngine.preparedText(for: request)
 
-        // Assert
         let string = prepared.attributedString.string
         #expect(string.contains("-2.\ta"))
         #expect(string.contains("-1.\tb"))
@@ -410,13 +351,10 @@ struct LayoutBehaviourTests {
 
     /// A start at the top of the nine-digit range numbers every later item with the range's end instead of trapping.
     @Test func orderedListStartAtTheUpperBoundClampsInsteadOfOverflowing() throws {
-        // Arrange
         let request = try LayoutFixtures.request(html: "<ol start=\"999999999\"><li>a</li><li>b</li></ol>")
 
-        // Act
         let prepared = TextLayoutEngine.preparedText(for: request)
 
-        // Assert
         let string = prepared.attributedString.string
         #expect(string.contains("999999999.\ta"))
         #expect(string.contains("999999999.\tb"))
@@ -425,13 +363,10 @@ struct LayoutBehaviourTests {
 
     /// A `start` that is not a number numbers the list from one.
     @Test func unreadableStartCountsFromOne() throws {
-        // Arrange
         let request = try LayoutFixtures.request(html: "<ol start=\"abc\"><li>a</li><li>b</li></ol>")
 
-        // Act
         let prepared = TextLayoutEngine.preparedText(for: request)
 
-        // Assert
         #expect(prepared.attributedString.string.contains("1.\ta"))
         #expect(prepared.attributedString.string.contains("2.\tb"))
     }
@@ -439,14 +374,11 @@ struct LayoutBehaviourTests {
     /// A list inside an item of another keeps its own start, lettered at the second level as Slack's are, and the outer
     /// list continues from its own.
     @Test func nestedOrderedListKeepsItsOwnStart() throws {
-        // Arrange
         let request = try LayoutFixtures.request(
             html: "<ol start=\"7\"><li>x<ol start=\"3\"><li>p</li><li>q</li></ol></li><li>y</li></ol>")
 
-        // Act
         let prepared = TextLayoutEngine.preparedText(for: request)
 
-        // Assert
         let markers = prepared.attributedString.string.split(whereSeparator: \.isNewline).compactMap { line in
             line.split(separator: "\t").first.map(String.init)
         }

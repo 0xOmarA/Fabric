@@ -53,7 +53,6 @@ import Testing
     /// nothing in the per-user temporary folder. Its report goes to a file in the scope, so no pipe can fill and
     /// stall the child.
     @Test func everyCoreWrapperFailsToCompileInALogger() async throws {
-        // Arrange
         let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let arguments = ProcessInfo.processInfo.arguments
         let testBinary = arguments.firstIndex(of: "--test-bundle-path").map { URL(filePath: arguments[$0 + 1]) }
@@ -79,12 +78,10 @@ import Testing
         process.standardError = reportHandle
         process.standardOutput = FileHandle.nullDevice
 
-        // Act
         try await runToEnd(process)
         try reportHandle.close()
         let report = try String(contentsOf: reportFile, encoding: .utf8)
 
-        // Assert
         #expect(process.terminationStatus == 0, "\(report)")
         for wrapper in ["AccessToken", "RefreshToken", "OAuthClientSecret", "SecretBytes", "Passphrase", "RecoveryKeyText", "UserText"] {
             #expect(report.contains("FabricCore.\(wrapper) is unloggable"))

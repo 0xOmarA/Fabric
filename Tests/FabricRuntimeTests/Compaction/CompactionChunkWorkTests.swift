@@ -18,7 +18,6 @@ struct CompactionChunkWorkTests {
     /// rows (production's 500 scaled down): the run takes several chunk transactions, no chunk reports more than 8 rows,
     /// the room keeps all 16 messages (nothing is evicted, however far past the budget) and the forgotten room none.
     @Test func everyCompactionChunkHandlesAtMostThePolicysRows() async throws {
-        // Arrange
         let store = try await CompactionStore.make(spacing: CompactionStore.spacing(Int64(Self.batch)))
         let history = try RoomId("!history:example.org")
         let forgotten = try RoomId("!history-gone:example.org")
@@ -32,12 +31,10 @@ struct CompactionChunkWorkTests {
         try await store.forget(forgotten)
         let job = store.job(policy: CompactionStore.policy(rowsPerChunk: Self.rowsPerChunk))
 
-        // Act
         let chunks = try await store.drainMeasuring(job)
         let kept = try await store.count(.messages, in: history)
         let left = try await store.count(.messages, in: forgotten)
 
-        // Assert
         let reported = chunks.map(\.processedRows)
         #expect(chunks.count >= 2, "\(reported)")
         #expect(reported.allSatisfy { $0 <= Self.rowsPerChunk }, "\(reported)")

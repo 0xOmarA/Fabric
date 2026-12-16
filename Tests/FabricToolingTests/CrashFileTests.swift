@@ -49,7 +49,6 @@ struct CrashFileTests {
     /// data root that names the signal, the role, the process and the planted frame; standard error carries the same
     /// account. The agent role is named from its launch argument.
     @Test func eachFatalSignalLeavesAnAccountAndAnExitStatusOfItsOwn() async throws {
-        // Arrange
         let folder = try Tooling.makeScratchDirectory()
         let program = try await Self.compile(in: folder, debug: true)
         let cases: [(how: String, signal: String, number: Int32, role: String, arguments: [String])] = [
@@ -57,7 +56,6 @@ struct CrashFileTests {
             ("abort", "SIGABRT", 6, "agent", ["--fabric-role=agent"]),
         ]
 
-        // Act
         var outcomes: [(status: Int32, files: [String], account: String, standardError: String)] = []
         for entry in cases {
             let root = folder.appending(path: "root-\(entry.how)", directoryHint: .isDirectory)
@@ -69,7 +67,6 @@ struct CrashFileTests {
             outcomes.append((result.status, files, account, result.standardError))
         }
 
-        // Assert
         #expect(outcomes.map(\.status) == cases.map { 96 + $0.number })
         for (outcome, entry) in zip(outcomes, cases) {
             #expect(outcome.files.count == 1)
@@ -85,19 +82,16 @@ struct CrashFileTests {
     /// Compiled as a release build compiles it, the file defines no symbol and holds none of the account's text, so the
     /// owner's app crashes as macOS crashes any app.
     @Test func aReleaseBuildHoldsNoHandler() async throws {
-        // Arrange
         let folder = try Tooling.makeScratchDirectory()
         let object = folder.appending(path: "release.o")
         let source = Tooling.repositoryRoot.appending(path: "Sources/FabricCrashFile/FabricCrashFile.c").path(percentEncoded: false)
         let include = Tooling.repositoryRoot.appending(path: "Sources/FabricCrashFile/include").path(percentEncoded: false)
 
-        // Act
         let compiled = try await Tooling.run(
             URL(filePath: "/usr/bin/xcrun"), arguments: ["clang", "-c", "-O2", "-I", include, source, "-o", object.path(percentEncoded: false)])
         let symbols = try await Tooling.run(URL(filePath: "/usr/bin/nm"), arguments: ["-a", object.path(percentEncoded: false)])
         let bytes = try Data(contentsOf: object)
 
-        // Assert
         #expect(compiled.status == 0, "\(compiled.standardError)")
         #expect(!symbols.standardOutput.contains("crash"), "\(symbols.standardOutput)")
         #expect(bytes.range(of: Data("fabric test crash".utf8)) == nil)

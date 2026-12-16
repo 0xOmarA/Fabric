@@ -15,7 +15,6 @@ extension IdentityOperationTests {
     @Test
     func resetIdentityCarriesBackupForwardWithoutRestore() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
             let version = try await scenario.enableBackup(identity)
             let current = try await scenario.driver.send("get_backup_version").member("version")
@@ -26,10 +25,8 @@ extension IdentityOperationTests {
             let mark = scenario.device.sender.requests.count
             let reset = try PreparedIdentityOperation.resetIdentity()
 
-            // Act
             let outcome = try await scenario.settled(try await scenario.device.perform(reset))
 
-            // Assert
             let report = try await scenario.checker.check(keys: [try IdentityScenario.base64(of: try #require(reset.recoveryKey))])
             let sent = scenario.device.sender.requests.dropFirst(mark).map(\.operation)
             #expect(outcome == .succeeded)

@@ -20,7 +20,6 @@ struct SearchFileOutboxTests {
     /// Fails if a failed search commit is taken as applied (the row deleted, the message lost) or if the drain redoes
     /// from memory what the store does not hold.
     @Test func fullDiskOnTheSearchFileLosesNothing() async throws {
-        // Arrange
         let harness = try await SearchFileHarness.make()
         let reopened = try await Self.reopenWithFaults(harness)
         let world = try #require(reopened.searchWorld)
@@ -28,7 +27,6 @@ struct SearchFileOutboxTests {
         try await reopened.store.store([message], in: Self.room)
         world.arm([SQLiteFaultRule(at: try reopened.nextSearchOrdinal(), .fullUntilReleased)])
 
-        // Act
         var failure: StoreFailure?
         do {
             try await reopened.drain()
@@ -41,7 +39,6 @@ struct SearchFileOutboxTests {
         try await reopened.store.store([TestEvent.text("after", "space returned", at: 1_700_000_001_000)], in: Self.room)
         let counts = try await reopened.drain()
 
-        // Assert
         #expect(failure == .diskFull)
         #expect(outboxAfterFailure.count == 1)
         #expect(recordsAfterFailure.isEmpty)
@@ -55,7 +52,6 @@ struct SearchFileOutboxTests {
     /// rebuilt, while the unchanged file opens as consistent. Fails if the store keeps no copy of the applied commit
     /// (the deliberate mistake: the stage does not raise it) and the outbox alone decides.
     @Test func fileBehindTheStoreMustBeRebuilt() async throws {
-        // Arrange
         let harness = try await SearchFileHarness.make()
         let root = harness.store.root
         try await harness.receive([TestEvent.text("one", "first", at: 1_700_000_000_000)], in: Self.room)
@@ -71,14 +67,12 @@ struct SearchFileOutboxTests {
         let unchangedVerdict = unchanged.recovery.verdict
         await unchanged.close()
 
-        // Act
         for suffix in ["", "-wal", "-shm"] {
             try? FileManager.default.removeItem(at: URL(filePath: file.path(percentEncoded: false) + suffix))
         }
         try FileManager.default.copyItem(at: copy, to: file)
         let restored = try await SearchFileHarness.open(root: root)
 
-        // Assert
         #expect(unchangedVerdict == .consistent)
         #expect(restored.recovery.verdict == .rebuild(.fileBehindStore))
         await restored.close()
@@ -90,7 +84,6 @@ struct SearchFileOutboxTests {
     /// rows after the snapshot are deleted before the new generation is in place (the deliberate mistake: the retention
     /// ignored).
     @Test func generationChangeKeepsTheRowsAfterItsSnapshot() async throws {
-        // Arrange
         let harness = try await SearchFileHarness.make()
         let before = TestEvent.text("before", "written before the snapshot", at: 1_700_000_000_000)
         let during = [
@@ -105,12 +98,10 @@ struct SearchFileOutboxTests {
         }
         try await harness.store.store([TestEvent.text("unrelated", "commit after the copy", at: 1_700_000_003_000)], in: Self.room)
 
-        // Act
         let redo = try await harness.live.finishGenerationChange(next)
         try await harness.store.store([TestEvent.text("after", "after the swap", at: 1_700_000_004_000)], in: Self.room)
         try await harness.drain()
 
-        // Assert
         let texts = try await next.read { txn throws(StoreFailure) in try txn.query(SearchFileProbe.records, NoBindings()) }.map(\.text)
         #expect(texts == ["written before the snapshot", "arrived while copying", "arrived later still", "commit after the copy", "after the swap"])
         #expect(redo.redone >= 3)
@@ -125,20 +116,17 @@ struct SearchFileOutboxTests {
     /// mirrors a commit the search file may still lose to a power cut (the deliberate mistake: the applied commit
     /// instead of the checkpointed one), which a cut would turn into a rebuild.
     @Test func storeMirrorsOnlyWhatACheckpointMadeDurable() async throws {
-        // Arrange
         let harness = try await SearchFileHarness.make()
         try await harness.store.store([TestEvent.text("durable-1", "first", at: 1_700_000_000_000)], in: Self.room)
         try await harness.live.drain()
         let drained = try await harness.appliedCommit()
 
-        // Act
         try await harness.store.store([TestEvent.text("durable-2", "second", at: 1_700_000_001_000)], in: Self.room)
         let beforeCheckpoint = try await Self.storeCopy(harness)
         _ = await harness.file.checkpointNow()
         try await harness.store.store([TestEvent.text("durable-3", "third", at: 1_700_000_002_000)], in: Self.room)
         let afterCheckpoint = try await Self.storeCopy(harness)
 
-        // Assert
         #expect(drained > 0)
         #expect((beforeCheckpoint ?? 0) < drained)
         #expect(afterCheckpoint == drained)

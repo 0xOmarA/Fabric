@@ -42,7 +42,6 @@ struct RoomNotificationsCompositionTests {
     /// exactly one `PUT` of the room's override rule with no actions and an `event_match` condition on `room_id`, and
     /// no room rule; once the echo arrives the surface's read says the alerts are hidden.
     @Test func hidingAlertsOfARoomWithoutARuleWritesAnOverrideRule() async throws {
-        // Arrange
         let mute = Self.muteRule
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             Self.script(scene.transport, before: Self.ruleset(), after: Self.ruleset(override: [mute]), put: Self.overridePath)
@@ -50,7 +49,6 @@ struct RoomNotificationsCompositionTests {
         await open.waitUntilOwned()
         let before = try await open.session.surface.notifications.state(of: Self.room)
 
-        // Act
         let notifications = open.session.surface.notifications
         let outcome = await open.scene.settled { await notifications.apply(.mute, to: Self.room) }
         let write = await open.scene.transport.firstWrite(under: Self.rulesPath)
@@ -59,7 +57,6 @@ struct RoomNotificationsCompositionTests {
         let roomRules = open.scene.transport.count(.put, Self.roomRulePath)
         await open.close()
 
-        // Assert
         #expect(before.setting == .defaultSetting)
         #expect(!before.alertsHidden)
         #expect(outcome == .applied)
@@ -82,14 +79,12 @@ struct RoomNotificationsCompositionTests {
     /// sends one `PUT` of the room rule with no actions and no override; once the echo arrives the read says mentions
     /// and keywords with the alerts hidden.
     @Test func mentionsOnlyForARoomWithoutARuleWritesARoomRule() async throws {
-        // Arrange
         let quiet = Self.roomRule(actions: "[]")
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             Self.script(scene.transport, before: Self.ruleset(), after: Self.ruleset(room: [quiet]), put: Self.roomRulePath)
         }
         await open.waitUntilOwned()
 
-        // Act
         let notifications = open.session.surface.notifications
         let outcome = await open.scene.settled { await notifications.apply(.mentionsAndKeywords, to: Self.room) }
         let write = await open.scene.transport.firstWrite(under: Self.rulesPath)
@@ -98,7 +93,6 @@ struct RoomNotificationsCompositionTests {
         let overrides = open.scene.transport.count(.put, Self.overridePath)
         await open.close()
 
-        // Assert
         #expect(outcome == .applied)
         #expect(write?.method == .put)
         #expect(write?.path == Self.roomRulePath)
@@ -116,7 +110,6 @@ struct RoomNotificationsCompositionTests {
     /// messages sends one `PUT` of the room rule with `notify` and the default sound, and once the echo arrives the read
     /// says every message with the alerts shown.
     @Test func everyMessageInAMentionsOnlyRoomWritesANotifyingRoomRule() async throws {
-        // Arrange
         let loud = Self.roomRule(actions: #"["notify",{"set_tweak":"sound","value":"default"}]"#)
         let quietDefaults = [Self.underride(".m.rule.message"), Self.underride(".m.rule.encrypted")]
         let open = try await OpenWindow.launch(rooms: 1, crowdedIn: [0]) { scene, _ in
@@ -128,7 +121,6 @@ struct RoomNotificationsCompositionTests {
         await Self.untilStored(Self.ruleset(underride: quietDefaults), in: open)
         let before = try await open.session.surface.notifications.state(of: Self.room)
 
-        // Act
         let notifications = open.session.surface.notifications
         let outcome = await open.scene.settled { await notifications.apply(.allMessages, to: Self.room) }
         let write = await open.scene.transport.firstWrite(under: Self.rulesPath)
@@ -137,7 +129,6 @@ struct RoomNotificationsCompositionTests {
         let puts = open.scene.transport.requests(.put, Self.roomRulePath)
         await open.close()
 
-        // Assert
         #expect(before.setting == .defaultSetting)
         #expect(before.defaultLevel == .mentionsAndKeywordsOnly)
         #expect(outcome == .applied)
@@ -161,7 +152,6 @@ struct RoomNotificationsCompositionTests {
     /// was pending (N28L-11).
     /// Mistake: the pending mark outliving the answer, so a menu opened during the write keeps reading "Saving…".
     @Test func theBellsSavingMarkEndsWithTheAnswer() async throws {
-        // Arrange
         let mute = Self.muteRule
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             Self.script(scene.transport, before: Self.ruleset(), after: Self.ruleset(override: [mute]), put: Self.overridePath)
@@ -173,7 +163,6 @@ struct RoomNotificationsCompositionTests {
         let hide = try #require(menu.items.firstIndex { $0.title == "Hide alerts" })
         let saving = { (menu: NSMenu?) in menu?.items.first { $0.title == "Hide alerts" }?.subtitle == "Saving…" }
 
-        // Act
         menu.performActionForItem(at: hide)
         let whilePending = saving(open.window.notificationLevelMenu())
         let write = await open.scene.transport.firstWrite(under: Self.rulesPath)
@@ -183,7 +172,6 @@ struct RoomNotificationsCompositionTests {
         let afterAnswer = saving(open.window.notificationLevelMenu())
         await open.close()
 
-        // Assert
         #expect(whilePending, "the menu read during the write says nothing of it")
         #expect(!afterAnswer, "the menu read after the answer still says Saving…")
     }
@@ -191,7 +179,6 @@ struct RoomNotificationsCompositionTests {
     /// override as the details sheet's menu does; once the echo arrives the bell shows `bell.slash` and its menu checks
     /// Hide alerts. The menu is read where the press routes it, without popping it.
     @Test func theBellOpensTheNotificationLevelMenuAndItsChoiceWritesTheRule() async throws {
-        // Arrange
         let mute = Self.muteRule
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             Self.script(scene.transport, before: Self.ruleset(), after: Self.ruleset(override: [mute]), put: Self.overridePath)
@@ -204,7 +191,6 @@ struct RoomNotificationsCompositionTests {
         var shown: [NSMenu] = []
         header.presentMenu = { menu, _ in shown.append(menu) }
 
-        // Act
         header.bell.performClick(nil)
         let menu = try #require(shown.first)
         let levels = menu.items.filter { $0.identifier == MenuCard.level }
@@ -221,7 +207,6 @@ struct RoomNotificationsCompositionTests {
         let puts = open.scene.transport.requests(.put, Self.overridePath)
         await open.close()
 
-        // Assert
         let defaultTitle = before.defaultLevel == .everyMessage ? "Use default (All new posts)" : "Use default (Mentions and keywords)"
         let expected = [defaultTitle, before.defaultLevel == .everyMessage ? "Mentions and keywords" : "Notify for all new posts", "Hide alerts"]
         #expect(titles == expected)
@@ -239,7 +224,6 @@ struct RoomNotificationsCompositionTests {
     /// whose Hide Alerts the room's levels replace once read, with More options under them, and Leave room last; Hide
     /// alerts chosen there writes the room's mute rule as the bell's does.
     @Test func aRoomRowsMenuShowsTheRoomsLevelsAndItsChoiceWritesTheRule() async throws {
-        // Arrange
         let mute = Self.muteRule
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             Self.script(scene.transport, before: Self.ruleset(), after: Self.ruleset(override: [mute]), put: Self.overridePath)
@@ -249,7 +233,6 @@ struct RoomNotificationsCompositionTests {
         await open.scene.settle { list.rows.contains { $0.item?.id == Self.room } }
         let entry = try #require(list.rows.first { $0.item?.id == Self.room })
 
-        // Act
         let menu = try #require(list.rowMenu(entry))
         let before = menu.items.map(\.title)
         await open.scene.settle { menu.items.contains { $0.identifier == MenuCard.level } }
@@ -263,7 +246,6 @@ struct RoomNotificationsCompositionTests {
         let after = try await Self.state(in: open, afterEchoOf: write, to: Self.overridePath, ruleset: Self.ruleset(override: [mute]))
         await open.close()
 
-        // Assert
         #expect(Array(titles.prefix(3)) == ["Room details", "Copy", "Star room"])
         #expect(before.contains(L10n.cardHideAlerts()))
         #expect(menu.items[heading].title == L10n.headerNotifyHeading())
@@ -280,7 +262,6 @@ struct RoomNotificationsCompositionTests {
     /// says that the server refused the change, never that Fabric could not save on the Mac (V2N-24, C-391: the bell
     /// and the row stayed muted and the alert said only "Fabric could not save this on your Mac.").
     @Test func aRefusedBellChoiceShowsTheServersLevelAndSaysTheServerRefused() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.sync("s1", global: Self.ruleset()))
             scene.transport.answer(.get, Self.rulesPath, status: 200, body: Self.ruleset())
@@ -294,7 +275,6 @@ struct RoomNotificationsCompositionTests {
         header.presentMenu = { menu, _ in shown.append(menu) }
         let said = open.scene.prompts.informations.count
 
-        // Act
         header.bell.performClick(nil)
         let menu = try #require(shown.first)
         let hide = try #require(menu.items.firstIndex { $0.title == "Hide alerts" })
@@ -311,7 +291,6 @@ struct RoomNotificationsCompositionTests {
         let row = open.session.list.displayed.first { $0.id == Self.room }
         await open.close()
 
-        // Assert
         #expect(open.scene.transport.count(.put, Self.overridePath) >= 1)
         #expect(!state.alertsHidden)
         #expect(bell != .hidden, "\(String(describing: bell))")
@@ -325,7 +304,6 @@ struct RoomNotificationsCompositionTests {
     /// that it is being saved, so the first press shows it registered (C-392: the check stayed on Use default, with no
     /// mark of the press).
     @Test func aBellChoiceTheServerHoldsShowsCheckedAndSaving() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.sync("s1", global: Self.ruleset()))
             scene.transport.answer(.get, Self.rulesPath, status: 200, body: Self.ruleset())
@@ -338,7 +316,6 @@ struct RoomNotificationsCompositionTests {
         var shown: [NSMenu] = []
         header.presentMenu = { menu, _ in shown.append(menu) }
 
-        // Act
         header.bell.performClick(nil)
         let menu = try #require(shown.first)
         let hide = try #require(menu.items.firstIndex { $0.title == "Hide alerts" })
@@ -349,7 +326,6 @@ struct RoomNotificationsCompositionTests {
         let checked = again?.items.filter { $0.state == .on }.map { [$0.title, $0.subtitle ?? ""] }
         await open.close()
 
-        // Assert
         #expect(checked == [["Hide alerts", "Saving…"]], "\(String(describing: checked))")
     }
 

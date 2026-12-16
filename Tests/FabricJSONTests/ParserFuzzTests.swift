@@ -141,20 +141,17 @@ extension FabricJSONSuite {
         /// error exactly where Python finds broken grammar; and, inside each poisoned array, the defect
         /// stays in its own item.
         @Test func poisonedDocumentFailsOnlyOnGrammar() throws {
-            // Arrange
             let documents = corpus()
             let scratch = try TestScratch.newFolder(named: "json")
             let corpusURL = scratch.appending(path: "corpus.b64")
             let answersURL = scratch.appending(path: "fabric.txt")
             try Support.writeBase64Lines(documents, to: corpusURL)
 
-            // Act
             try fabricAnswers(documents).write(to: answersURL, atomically: true, encoding: .utf8)
             let python = try Support.runPython(
                 Self.pythonOracle, arguments: [corpusURL.path(percentEncoded: false), answersURL.path(percentEncoded: false)])
             let poisoned = try documents[800..<1_600].map { try JSONDocument.parse($0).root.decodeEach(Item.self) }
 
-            // Assert
             #expect(python.status == 0, "\(python.standardError)")
             let report = String(decoding: python.standardOutput, as: UTF8.self).split(separator: "\n").map(String.init)
             #expect(report.count == 1, "disagreements: \(report.prefix(10))")

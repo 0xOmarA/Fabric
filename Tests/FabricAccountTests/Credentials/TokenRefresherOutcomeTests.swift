@@ -19,7 +19,6 @@ struct TokenRefresherOutcomeTests {
     /// server has seen exactly one request; after the answer all five get generation 1, and one commit holds both new
     /// tokens, the new schedule and `refresh_state` idle.
     @Test func fiveRejectionsOfOneGenerationJoinTheRefreshOnTheWireAndCommitItOnce() async throws {
-        // Arrange
         let fixture = try await RefresherFixture.make()
         let gate = Gate()
         fixture.sender.script(.refresh, .held(gate, RefresherFixture.refreshed("access-1", "refresh-1")))
@@ -30,7 +29,6 @@ struct TokenRefresherOutcomeTests {
         await gate.waitForArrivals(1)
         await fixture.time.settle()
 
-        // Act
         let sentWhileJoined = gate.arrivals
         gate.open()
         var outcomes: [RefreshOutcome] = []
@@ -40,7 +38,6 @@ struct TokenRefresherOutcomeTests {
         let row = try await fixture.row()
         await fixture.writer.release()
 
-        // Assert
         let next = try CredentialGeneration(1)
         #expect(sentWhileJoined == 1)
         #expect(outcomes == Array(repeating: .refreshed(next), count: 5))
@@ -58,16 +55,13 @@ struct TokenRefresherOutcomeTests {
 
     /// A rejection of a generation already replaced is answered with the stored one and sends nothing.
     @Test func aRejectionOfAnAlreadyReplacedGenerationIsAnsweredWithTheStoredOneAndSendsNothing() async throws {
-        // Arrange
         let fixture = try await RefresherFixture.make()
         fixture.sender.script(.refresh, RefresherFixture.refreshed("access-1", "refresh-1"))
         let first = await fixture.refresher.refresh(after: .initial)
 
-        // Act
         let outcome = await fixture.refresher.refresh(after: .initial)
         await fixture.writer.release()
 
-        // Assert
         #expect(first == .refreshed(try CredentialGeneration(1)))
         #expect(outcome == .refreshed(try CredentialGeneration(1)))
         #expect(fixture.sender.requests(.refresh).count == 1)
@@ -77,14 +71,12 @@ struct TokenRefresherOutcomeTests {
     /// registry stays `active`, the tokens stay, and the refresh stays marked in flight for a replay (C58). Each attempt
     /// comes after the pace the one before it set (`RefreshPaceTests`).
     @Test func transientRefreshFailuresRetryLaterAndKeepTheSessionTokensAndInFlightMark() async throws {
-        // Arrange
         let fixture = try await RefresherFixture.make()
         let failures: [NetworkFailure] = [
             .serverUnavailable(status: 503), .connectivity(.refused), .serverUnavailable(status: 502),
         ]
         failures.forEach { fixture.sender.script(.refresh, .failure($0)) }
 
-        // Act
         var outcomes: [RefreshOutcome] = []
         for _ in failures {
             outcomes.append(await fixture.refresher.refresh(after: .initial))
@@ -94,7 +86,6 @@ struct TokenRefresherOutcomeTests {
         let stage = try await fixture.stage()
         await fixture.writer.release()
 
-        // Assert
         #expect(outcomes == failures.map(RefreshOutcome.retryLater))
         #expect(fixture.sender.requests(.refresh).count == 3)
         #expect(stage == .active)
@@ -107,17 +98,14 @@ struct TokenRefresherOutcomeTests {
     /// An answer lost after sending is resent at once with the same refresh token, and the second answer is
     /// committed.
     @Test func aRefreshAnswerLostAfterSendingIsResentAtOnceWithTheSameRefreshToken() async throws {
-        // Arrange
         let fixture = try await RefresherFixture.make()
         fixture.sender.script(.refresh, .failure(.outcomeUnknown(.timedOutAfterSend)))
         fixture.sender.script(.refresh, RefresherFixture.refreshed("access-1", "refresh-1"))
 
-        // Act
         let outcome = await fixture.refresher.refresh(after: .initial)
         let row = try await fixture.row()
         await fixture.writer.release()
 
-        // Assert
         #expect(outcome == .refreshed(try CredentialGeneration(1)))
         #expect(fixture.sender.requests(.refresh).map(\.text) == Array(repeating: #"{"refresh_token":"refresh-0"}"#, count: 2))
         #expect(row.access == AccessToken("access-1"))
@@ -126,18 +114,15 @@ struct TokenRefresherOutcomeTests {
     /// `M_UNKNOWN_TOKEN` with `soft_logout: true` on the refresh soft-logs the account out and keeps every token
     /// (C58, A5); a second call answers the same end without another request.
     @Test func aSoftUnknownTokenAnswerToTheRefreshSoftLogsOutAndKeepsBothTokens() async throws {
-        // Arrange
         let fixture = try await RefresherFixture.make()
         fixture.sender.script(.refresh, .failure(.rejected(.unknownToken(.soft), status: 401)))
 
-        // Act
         let outcome = await fixture.refresher.refresh(after: .initial)
         let again = await fixture.refresher.refresh(after: .initial)
         let row = try await fixture.row()
         let stage = try await fixture.stage()
         await fixture.writer.release()
 
-        // Assert
         #expect(outcome == .ended(.softLoggedOut(.refreshTokenExpired)))
         #expect(again == .ended(.softLoggedOut(.refreshTokenExpired)))
         #expect(stage == .softLoggedOut(.refreshTokenExpired))
@@ -152,7 +137,6 @@ struct TokenRefresherOutcomeTests {
     /// in the same state is retired as revoked, as before.
     @Test(arguments: [AccountAccess.guest, .member])
     func aRejectionWhileTheUpgradeJournalIsUnreadableEndsAGuestSoftly(_ access: AccountAccess) async throws {
-        // Arrange
         let fixture = try await RefresherFixture.make(access: access)
         _ = try await fixture.writer.write(.commandImport(TraceID.random()), context: CustodyFixture.context) { txn throws(StoreFailure) in
             try txn.execute(UndecodableUpgradeRow.write, NoBindings(), effect: .bookkeeping)
@@ -160,12 +144,10 @@ struct TokenRefresherOutcomeTests {
         fixture.sender.script(.refresh, .failure(.rejected(.unknownToken(.hard), status: 401)))
         fixture.sender.script(.getTokenOwner, .failure(.rejected(.unknownToken(.hard), status: 401)))
 
-        // Act
         let outcome = await fixture.refresher.refresh(after: .initial)
         let stage = try await fixture.stage()
         await fixture.writer.release()
 
-        // Assert
         let guest = access == .guest
         #expect(outcome == .ended(guest ? .softLoggedOut(.upgradeInterrupted) : .deviceRevoked(.hardLogout)))
         #expect(stage == (guest ? .softLoggedOut(.upgradeInterrupted) : .retired(.deviceRevoked(.hardLogout))))
@@ -177,7 +159,6 @@ struct TokenRefresherOutcomeTests {
     /// relaunch, with nothing syncing and no "Sign in again".
     @Test
     func aSessionEndTheRegistryFailedToRecordIsRecordedAgainAtTwoSeconds() async throws {
-        // Arrange
         let fixture = try await RefresherFixture.make()
         fixture.sender.script(.refresh, .failure(.rejected(.unknownToken(.hard), status: 401)))
         fixture.sender.script(.getTokenOwner, .failure(.rejected(.unknownToken(.hard), status: 401)))
@@ -186,7 +167,6 @@ struct TokenRefresherOutcomeTests {
         try #require(await fixture.refresher.registryRecordPending, "the failed record left no retry waiting on the clock")
         await fixture.time.continuous.sleepers(atLeast: 1)
 
-        // Act
         try Self.registry(of: fixture, "DROP TRIGGER refuse_writes")
         await fixture.time.advance(by: .seconds(2) - .milliseconds(1))
         let justBefore = try await fixture.stage()
@@ -196,7 +176,6 @@ struct TokenRefresherOutcomeTests {
         let pending = await fixture.refresher.registryRecordPending
         await fixture.writer.release()
 
-        // Assert
         #expect(outcome == .ended(.deviceRevoked(.hardLogout)))
         #expect(justBefore == .active)
         #expect(stage == .retired(.deviceRevoked(.hardLogout)))
@@ -213,17 +192,14 @@ struct TokenRefresherOutcomeTests {
     /// A refused refresh token is confirmed with `whoami` on the current access token: a hard rejection there retires
     /// the account as revoked; the confirmation carries the stored token, outside the credential store.
     @Test func aRefusedRefreshTokenConfirmedByWhoamiRetiresTheAccountAsRevoked() async throws {
-        // Arrange
         let fixture = try await RefresherFixture.make()
         fixture.sender.script(.refresh, .failure(.rejected(.unknownToken(.hard), status: 401)))
         fixture.sender.script(.getTokenOwner, .failure(.rejected(.unknownToken(.hard), status: 401)))
 
-        // Act
         let outcome = await fixture.refresher.refresh(after: .initial)
         let stage = try await fixture.stage()
         await fixture.writer.release()
 
-        // Assert
         #expect(outcome == .ended(.deviceRevoked(.hardLogout)))
         #expect(stage == .retired(.deviceRevoked(.hardLogout)))
         #expect(fixture.sender.requests(.getTokenOwner).count == 1)
@@ -239,16 +215,13 @@ struct TokenRefresherOutcomeTests {
     /// confirmation: tuwunel answers an expired token softly once and then forgets it, so a `whoami` would be answered
     /// hard for a device that still exists.
     @Test func aRefusalAfterASoftRejectionEndsTheSessionSoftlyWithoutAWhoami() async throws {
-        // Arrange
         let fixture = try await RefresherFixture.make()
         fixture.sender.script(.refresh, .failure(.authentication(.refreshRejected)))
 
-        // Act
         let outcome = await fixture.refresher.refresh(after: .initial, reported: .soft)
         let stage = try await fixture.stage()
         await fixture.writer.release()
 
-        // Assert
         #expect(outcome == .ended(.softLoggedOut(.refreshTokenExpired)))
         #expect(stage == .softLoggedOut(.refreshTokenExpired))
         #expect(fixture.sender.requests(.refresh).count == 1)
@@ -260,19 +233,16 @@ struct TokenRefresherOutcomeTests {
     /// the session softly without another refresh request or `whoami`, as `refreshTokenExpired`: the server stopped
     /// renewing the session, which is what the sign-in has to say.
     @Test func aRefusedRefreshWhoseAccessTokenWhoamiAcceptsIsNeverSentAgain() async throws {
-        // Arrange
         let fixture = try await RefresherFixture.make()
         fixture.sender.script(.refresh, .failure(.rejected(.unknownToken(.hard), status: 401)))
         fixture.sender.script(.getTokenOwner, .value(GetTokenOwnerResponse(userId: try UserId("@alice:example.org"))))
 
-        // Act
         let outcome = await fixture.refresher.refresh(after: .initial)
         let stage = try await fixture.stage()
         let row = try await fixture.row()
         let next = await fixture.refresher.refresh(after: .initial, reported: .soft)
         await fixture.writer.release()
 
-        // Assert
         #expect(outcome == .retryLater(.rejected(.unknownToken(.hard), status: 401)))
         #expect(stage == .active)
         #expect(row.refresh == .notIssued)
@@ -284,17 +254,14 @@ struct TokenRefresherOutcomeTests {
     /// The next owner after a refresh was cut off replays the same refresh token as its first request, before anything
     /// else (attack R1-P12), and commits generation 1.
     @Test func theNextOwnerReplaysAnInFlightRefreshBeforeAnyOtherRequest() async throws {
-        // Arrange
         let fixture = try await RefresherFixture.make(state: .inFlight)
         fixture.sender.script(.refresh, RefresherFixture.refreshed("access-1", "refresh-1"))
         let next = try await fixture.nextOwner()
 
-        // Act
         let preparation = await next.refresher.prepareForRequests()
         let generation = await next.refresher.generation
         await next.writer.release()
 
-        // Assert
         #expect(preparation == .attempted(.refreshed(try CredentialGeneration(1))))
         #expect(generation == (try CredentialGeneration(1)))
         #expect(fixture.sender.requests.map(\.operation) == [.refresh])
@@ -304,7 +271,6 @@ struct TokenRefresherOutcomeTests {
     /// A token the estimate shows past its whole lifetime is refreshed before the first request; one that is not even
     /// due is left alone and sends nothing (attack R1-B11). The estimate moves only with the manual clock.
     @Test func aTokenTheEstimateShowsExpiredIsRefreshedBeforeTheFirstRequestAndANotYetDueOneIsNot() async throws {
-        // Arrange
         let fixture = try await RefresherFixture.make()
         fixture.sender.script(.refresh, RefresherFixture.refreshed("access-1", "refresh-1"))
         fixture.estimate.observe(.known(ServerInstant(milliseconds: 1_010_000)))
@@ -312,11 +278,9 @@ struct TokenRefresherOutcomeTests {
         let sentEarly = fixture.sender.requests(.refresh).count
         await fixture.time.advance(by: .seconds(200))
 
-        // Act
         let late = await fixture.refresher.prepareForRequests()
         await fixture.writer.release()
 
-        // Assert
         #expect(early == .unchanged)
         #expect(sentEarly == 0)
         #expect(late == .attempted(.refreshed(try CredentialGeneration(1))))
@@ -325,17 +289,14 @@ struct TokenRefresherOutcomeTests {
 
     /// A soft-logged-out account's next owner starts ended and never replays the refused refresh token.
     @Test func aSoftLoggedOutAccountsNextOwnerStartsEndedAndNeverReplaysTheRefusedToken() async throws {
-        // Arrange
         let fixture = try await RefresherFixture.make()
         fixture.sender.script(.refresh, .failure(.rejected(.unknownToken(.soft), status: 401)))
         let first = await fixture.refresher.refresh(after: .initial)
         let next = try await fixture.nextOwner()
 
-        // Act
         let preparation = await next.refresher.prepareForRequests()
         await next.writer.release()
 
-        // Assert
         #expect(first == .ended(.softLoggedOut(.refreshTokenExpired)))
         #expect(preparation == .attempted(.ended(.softLoggedOut(.refreshTokenExpired))))
         #expect(fixture.sender.requests(.refresh).count == 1)
@@ -344,7 +305,6 @@ struct TokenRefresherOutcomeTests {
     /// An OAuth session refreshes at the token endpoint persisted with it, with the refresh grant, so no metadata fetch
     /// is needed offline (C58); an answer without a new refresh token keeps the old one.
     @Test func anOAuthSessionRefreshesAtItsPersistedTokenEndpointAndKeepsTheOldRefreshToken() async throws {
-        // Arrange
         let endpoint = try EndpointURL("https://auth.example.org/token")
         let session = OAuthSession(issuer: "https://auth.example.org/", clientId: "client-1", tokenEndpoint: endpoint, revocationEndpoint: nil)
         let fixture = try await RefresherFixture.make(api: .oauth(session))
@@ -354,12 +314,10 @@ struct TokenRefresherOutcomeTests {
                 OAuthTokenResponse(accessToken: AccessToken("access-1"), tokenType: "Bearer", expiresIn: 300),
                 date: .known(ServerInstant(milliseconds: 2_000_000))))
 
-        // Act
         let outcome = await fixture.refresher.refresh(after: .initial)
         let row = try await fixture.row()
         await fixture.writer.release()
 
-        // Assert
         #expect(outcome == .refreshed(try CredentialGeneration(1)))
         #expect(fixture.sender.requests.map(\.operation) == [.oauthToken])
         #expect(fixture.sender.requests(.oauthToken).first?.text == "grant_type=refresh_token&refresh_token=refresh-0&client_id=client-1")

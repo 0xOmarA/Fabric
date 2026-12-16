@@ -29,7 +29,6 @@ struct LockedWindowTests {
     /// list) is drawn under or around the locked views; a room shown while the lock holds (as a link or Next Room shows
     /// one) stays hidden too, and no header shows.
     @Test func lockedAtLaunchDrawsNoConversationUnderTheLockedViews() async throws {
-        // Arrange
         let first = try RoomId("!room0:fabric.test")
         let open = try await OpenWindow.launch(rooms: 2, messages: 2) { scene, account in
             let agent = try await AccountRegistry.open(scene.paths, writer: .agent, profile: .host, signals: LocalOnlySignals())
@@ -46,7 +45,6 @@ struct LockedWindowTests {
         let atLaunch = Self.drawnUnderTheLock(in: window)
         let standInsAtLaunch = Self.standInsShown(in: window)
 
-        // Act
         await open.openRoom(open.rooms[1])
         await open.scene.settle { session.shownRoom == open.rooms[1] && window.pane.composer != nil && window.pane.composer !== restored }
         let afterOpening = Self.drawnUnderTheLock(in: window)
@@ -55,7 +53,6 @@ struct LockedWindowTests {
         let restriction = session.health.restriction
         await open.close()
 
-        // Assert
         #expect(atLaunch == [])
         #expect(afterOpening == [])
         #expect(standInsAtLaunch == [true, true])
@@ -68,7 +65,6 @@ struct LockedWindowTests {
     /// Members and Room Info with one shown under the lock; Show Details carried out anyway leaves the right card closed,
     /// and an inspector opened after the lock (as Room Info's or a profile's read opens one when it ends) opens nothing.
     @Test func lockedWindowOpensNoRightCard() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         let window = open.window
         let session = open.session
@@ -79,7 +75,6 @@ struct LockedWindowTests {
         process.restrictions.apply(.restricted(open.account.key, .locked, reason: nil))
         await open.scene.settle { window.lockedSlots.state == .locked }
 
-        // Act
         let enabledWithoutRoom = [MenuCommand.toggleInspector].filter(window.canPerform)
         window.toggleDetails()
         let shownAfterShowDetails = window.split.isRightCardShown
@@ -94,7 +89,6 @@ struct LockedWindowTests {
         let content = window.inspector.content
         await open.close()
 
-        // Assert
         #expect(noRoomAtFirst)
         #expect(enabledWithoutRoom.isEmpty)
         #expect(!shownAfterShowDetails)
@@ -108,7 +102,6 @@ struct LockedWindowTests {
     /// card lets go of the thread: its header leaves the slot and its timeline and composer let go of it (DESIGN.md
     /// 3.20.6).
     @Test func lockClosesTheDetailsAndReleasesTheThread() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch()
         let window = open.window
         let process = try #require(open.composition.process)
@@ -119,7 +112,6 @@ struct LockedWindowTests {
         await open.commandsSettled()
         let detailsBefore = window.details.form
 
-        // Act
         process.restrictions.apply(.restricted(key, .locked, reason: nil))
         await open.scene.settle { window.lockedSlots.state == .locked }
         let detailsLocked = window.details.form
@@ -134,7 +126,6 @@ struct LockedWindowTests {
         let content = window.inspector.content
         await open.close()
 
-        // Assert
         #expect(detailsBefore == .sheet)
         #expect(detailsLocked == DetailsForm.none)
         #expect(!sheetAttached)
@@ -146,7 +137,6 @@ struct LockedWindowTests {
     /// While the account is locked, opening a thread (as the replies bar, Reply in Thread or a thread link asks once a
     /// read ends) opens nothing: no thread card, no right card, no thread kept alive (DESIGN.md 3.20.6).
     @Test func lockedWindowOpensNoThread() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch()
         let window = open.window
         let process = try #require(open.composition.process)
@@ -154,14 +144,12 @@ struct LockedWindowTests {
         process.restrictions.apply(.restricted(open.account.key, .locked, reason: nil))
         await open.scene.settle { window.lockedSlots.state == .locked }
 
-        // Act
         window.openThread(ThreadCardCompositionTests.root, in: TimelineKey(account: open.account.key, room: open.rooms[0], thread: .main))
         await open.commandsSettled()
         let gone = ThreadCardCompositionTests.cardIsGone(open)
         let content = window.inspector.content
         await open.close()
 
-        // Assert
         #expect(gone)
         #expect(content == .empty)
     }
@@ -170,7 +158,6 @@ struct LockedWindowTests {
     /// restriction in the session's presentation, so neither the session's state nor the card changes) still shows the
     /// locked views: the window follows the restriction board itself.
     @Test func lockUnderAnotherSessionStateShowsTheLockedViews() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         let window = open.window
         let health = open.session.health
@@ -186,14 +173,12 @@ struct LockedWindowTests {
         let rested = await open.scene.rest()
         let before = window.lockedSlots.state
 
-        // Act
         process.restrictions.apply(.restricted(key, .locked, reason: nil))
         await open.scene.run(until: { window.lockedSlots.state == .locked }, passingAtMost: 0)
         let after = window.lockedSlots.state
         let drawn = Self.drawnUnderTheLock(in: window)
         await open.close()
 
-        // Assert
         #expect(rested == .resting)
         #expect(before == .active)
         #expect(after == .locked)
@@ -205,7 +190,6 @@ struct LockedWindowTests {
     /// and React (as its menu carries them out) begin no reply, ask for no reaction and give the hidden composer no focus,
     /// so nothing typed on the locked page is queued to be sent once the lock lifts (DESIGN.md 3.20.6).
     @Test func lockedWindowTakesNoRowCommands() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 2)
         let window = open.window
         let process = try #require(open.composition.process)
@@ -219,7 +203,6 @@ struct LockedWindowTests {
         process.restrictions.apply(.restricted(open.account.key, .locked, reason: nil))
         await open.scene.settle { window.lockedSlots.state == .locked }
 
-        // Act
         let selectedUnderTheLock = window.timeline.table.selectedRow
         let enabledLocked = commands.filter(window.canPerform)
         window.pane.perform(.reply, on: item, in: timeline)
@@ -230,7 +213,6 @@ struct LockedWindowTests {
         let reactionPrompts = open.scene.prompts.reactionChoices
         await open.close()
 
-        // Assert
         #expect(enabledBefore.contains(.reply) && enabledBefore.contains(.react))
         #expect(selectedUnderTheLock == row)
         #expect(enabledLocked == [])
@@ -247,7 +229,6 @@ struct LockedWindowTests {
     /// from that lock, and the scene's server, which answers every request, then proves it lifted, as a real server that
     /// unlocked the account would: the board reports the account unrestricted and the window rightly shows it active.
     @Test func lockStoredByAnotherProcessShowsTheLockedViews() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         await open.waitUntilOwned()
         let window = open.window
@@ -259,7 +240,6 @@ struct LockedWindowTests {
             try await AccountRegistry.open(paths, writer: .agent, profile: .host, signals: LocalOnlySignals())
         })
 
-        // Act
         _ = try await open.scene.settled(throwing: { try await agent.storeLock(AccountLock(reason: UserText(Self.reason)), for: key) })
         process.signals.post(.accountsChanged)
         await open.scene.settle { window.lockedSlots.state == .locked }
@@ -268,7 +248,6 @@ struct LockedWindowTests {
         let drawn = Self.drawnUnderTheLock(in: window)
         await open.close()
 
-        // Assert
         #expect(before == .active)
         #expect(board == nil)
         #expect(after == .locked)
@@ -281,7 +260,6 @@ struct LockedWindowTests {
     /// the chosen space are chosen again and everything is drawn at full strength. A sidebar read finishing during
     /// the lock must leave both marks off.
     @Test func lockedShellIsDrawnDisabled() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1, space: "Design", spaceChildren: [0])
         let window = open.window
         let rail = window.shell.rail
@@ -294,7 +272,6 @@ struct LockedWindowTests {
         await open.scene.settle { spaces.chosen == space }
         let tile = { spaces.tiles.first { $0.kind == .space(space) } }
 
-        // Act
         process.restrictions.apply(.restricted(open.account.key, .locked, reason: nil))
         await open.scene.settle { window.lockedSlots.state == .locked }
         window.followListScope()
@@ -310,7 +287,6 @@ struct LockedWindowTests {
         )
         await open.close()
 
-        // Assert
         #expect(locked.tab == nil)
         #expect(locked.tabs == [RailView.lockedAlpha, RailView.lockedAlpha, RailView.lockedAlpha])
         #expect(locked.create == RailView.lockedAlpha && locked.field == RailView.lockedAlpha && !locked.item)
@@ -325,7 +301,6 @@ struct LockedWindowTests {
     /// Forward, Previous and Next Room or Unread, and Go › Space are disabled, so nothing is queued to be sent once the
     /// lock lifts; each comes back when it lifts.
     @Test func lockedWindowTakesNoRoomOrGoCommand() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 3, messages: 1, unreadIn: [2], space: "Design", spaceChildren: [0])
         let window = open.window
         let process = try #require(open.composition.process)
@@ -340,7 +315,6 @@ struct LockedWindowTests {
         process.restrictions.apply(.restricted(open.account.key, .locked, reason: nil))
         await open.scene.settle { window.lockedSlots.state == .locked }
 
-        // Act
         let enabledLocked = commands.filter(window.canPerform)
         window.perform(.leaveRoom)
         window.perform(.back)
@@ -351,7 +325,6 @@ struct LockedWindowTests {
         let confirmations = open.scene.prompts.confirmations
         await open.close()
 
-        // Assert
         #expect(Set([MenuCommand.markAsRead, .leaveRoom, .togglePin, .toggleAlerts, .back, .nextRoom, .space(.one)]).isSubset(of: Set(enabledBefore)))
         #expect(enabledLocked == [])
         #expect(shownLocked == open.rooms[1])
@@ -363,7 +336,6 @@ struct LockedWindowTests {
     /// the locked views (DESIGN.md 3.20.7): the server's reason arriving for the same lock says nothing more, and a lock
     /// that lifts and comes back is announced again.
     @Test func lockIsAnnouncedOnceWithThePageTitle() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         let window = open.window
         let process = try #require(open.composition.process)
@@ -372,7 +344,6 @@ struct LockedWindowTests {
         _ = await open.scene.rest()
         let before = spoken.spoken.count
 
-        // Act
         process.restrictions.apply(.restricted(key, .locked, reason: nil))
         await open.scene.settle { window.lockedSlots.state == .locked }
         let afterLock = Array(spoken.spoken.dropFirst(before))
@@ -386,7 +357,6 @@ struct LockedWindowTests {
         let locks = spoken.spoken.dropFirst(before).filter { $0 == Self.lockedTitle }
         await open.close()
 
-        // Assert
         #expect(afterLock == [Self.lockedTitle])
         #expect(afterReason == [Self.lockedTitle])
         #expect(locks.count == 2)

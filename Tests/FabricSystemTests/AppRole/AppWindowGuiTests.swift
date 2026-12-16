@@ -27,12 +27,10 @@ struct AppWindowGuiTests {
     /// clicked event's `ActivationURL` reports navigation to that event and shows its row, rendered from the store, and
     /// the proxy sees no request.
     @Test @MainActor func notificationClickOpensTheEventOfflineOnColdLaunch() async throws {
-        // Arrange
         let bundle = try AppBundleRig.assemble(suite: "gui")
         defer { AppBundleRig.unregister(bundle) }
         let report = try AppReport.make(named: "click")
 
-        // Act
         let observed = try await SystemScenario.with { scenario in
             let host = try await scenario.launch(.app)
             let account = try await scenario.signIn("click", through: host)
@@ -61,7 +59,6 @@ struct AppWindowGuiTests {
                 requests: requests, room: room.rawValue, event: clicked.rawValue)
         }
 
-        // Assert
         #expect(observed.shownRoom == observed.room)
         #expect(observed.destination == observed.event)
         #expect(observed.requests == 0)
@@ -76,12 +73,10 @@ struct AppWindowGuiTests {
     /// hardened runtime and the production entitlements (`BundleSignatureTests/bundledAppIsHardenedAndItsMediaLoads` checks
     /// them on the same assembly), so this is also ES-S8's call from the hardened bundle.
     @Test @MainActor func voiceCallFromTheBundleConnectsToTheAiortcPeer() async throws {
-        // Arrange
         let bundle = try AppBundleRig.assemble(suite: "gui")
         defer { AppBundleRig.unregister(bundle) }
         let report = try AppReport.make(named: "call")
 
-        // Act
         let observed = try await SystemScenario.with { scenario in
             let host = try await scenario.launch(.app)
             let account = try await scenario.signIn("caller", through: host)
@@ -107,7 +102,6 @@ struct AppWindowGuiTests {
 
         let signature = try ToolRun.require("/usr/bin/codesign", ["-dv", bundle.app.appending(path: "Contents/MacOS/Fabric").path(percentEncoded: false)])
 
-        // Assert
         #expect((signature.standardOutput + signature.standardError).contains("(runtime)"), "the copy that called is not hardened")
         #expect(observed.audioFrames >= 50)
         #expect(observed.phases.starts(with: ["preparing", "inviting"]))

@@ -30,7 +30,6 @@ struct SharedConversationsCompositionTests {
 
     /// The profile prefetches before the disclosure is pressed, and a new page keeps the current room's focus.
     @Test func profilePrefetchAndSummaryKeepTheFocusedRoom() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.transport.answer(.get, "/_matrix/client/versions", status: 200, body: #"{"versions":["v1.19"]}"#)
             scene.transport.hold(.get, Self.path)
@@ -59,7 +58,6 @@ struct SharedConversationsCompositionTests {
         window.keyboardNavigation = { true }
         let focused = window.makeFirstResponder(first)
 
-        // Act
         open.scene.transport.answerOnce(.get, Self.path, status: 200, body: #"{"joined":["!b:fabric.test"],"count":2}"#)
         let more = page.cardViews.first?.rowViews.first { row in
             if case .link(_, .showMore) = row.row { return true }
@@ -79,7 +77,6 @@ struct SharedConversationsCompositionTests {
         let requests = open.scene.transport.requests(.get, Self.path)
         await open.close()
 
-        // Assert
         #expect(prefetched && localCount == "1")
         #expect(focused && retained && retainedFocus)
         #expect(showedSkeleton && hidPendingAction)
@@ -92,7 +89,6 @@ struct SharedConversationsCompositionTests {
     /// batch: the model shows `!room0` known to both and `!b` known to the server, with one request carrying Alice's ID
     /// and the account's token.
     @Test func sharedConversationsComeFromTheStoreAndTheServerThroughTheWindow() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.transport.answer(.get, "/_matrix/client/versions", status: 200, body: #"{"versions":["v1.18","v1.19"]}"#)
             scene.transport.answer(.get, Self.path, status: 200, body: #"{"joined":["!room0:fabric.test","!b:fabric.test"],"count":2}"#)
@@ -100,13 +96,11 @@ struct SharedConversationsCompositionTests {
         await open.waitUntilOwned()
         let model = open.session.makeMutualRooms(with: AppScene.alice)
 
-        // Act
         model.load()
         let list = await Self.settled(model, in: open)
         let requests = open.scene.transport.requests(.get, Self.path)
         await open.close()
 
-        // Assert
         #expect(list?.rooms == [MutualRoom(room: open.rooms[0], source: .both), MutualRoom(room: Self.remote, source: .server)])
         #expect(list?.count == 2)
         #expect(requests.count == 1)
@@ -117,7 +111,6 @@ struct SharedConversationsCompositionTests {
     /// The server refuses the list with `M_UNRECOGNIZED` 404: `!room0` stays listed from the store, and the server's part
     /// reads unavailable, so the page says the server did not list them.
     @Test func sharedConversationsKeepTheLocalListWhenTheServerRefuses() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.transport.answer(.get, "/_matrix/client/versions", status: 200, body: #"{"versions":["v1.19"]}"#)
             scene.transport.answer(.get, Self.path, status: 404, body: #"{"errcode":"M_UNRECOGNIZED","error":"Unrecognized request"}"#)
@@ -125,13 +118,11 @@ struct SharedConversationsCompositionTests {
         await open.waitUntilOwned()
         let model = open.session.makeMutualRooms(with: AppScene.alice)
 
-        // Act
         model.load()
         let list = await Self.settled(model, in: open)
         let requests = open.scene.transport.count(.get, Self.path)
         await open.close()
 
-        // Assert
         #expect(list?.rooms == [MutualRoom(room: open.rooms[0], source: .local)])
         #expect(list?.caption == .serverDidNotList)
         #expect(requests == 1)

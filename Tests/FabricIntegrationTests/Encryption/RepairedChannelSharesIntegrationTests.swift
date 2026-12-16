@@ -20,7 +20,6 @@ struct RepairedChannelSharesIntegrationTests {
     @Test
     func aRepairedChannelGetsTheKeysItOwesWithoutAnotherSend() async throws {
         try await EncryptionScenario.with { scenario in
-            // Arrange
             let bob = try await scenario.register("bob")
             let nio = try await scenario.nio(bob)
             let room = try await scenario.encryptedRoom(createdBy: nio)
@@ -36,14 +35,12 @@ struct RepairedChannelSharesIntegrationTests {
             _ = try await nio.peer.send("ext_ei_rotate", ["room": .string(room.rawValue)])
             try await nio.sendText("after the loss", to: room)
 
-            // Act
             let repaired = try await device.sync()
             try await device.settle()
             try await nio.syncOnce()
             _ = try await nio.peer.waitForEvent(named: "to_device") { data in (try? data.decode(String.self, at: "type")) == "DummyEvent" }
             let after = Self.roomKeys(of: session, in: nio)
 
-            // Assert
             await nio.stop()
             #expect(sent.encrypted.session.sessionId.rawValue == session)
             #expect(repaired.summary.undecryptable == 1)
@@ -59,7 +56,6 @@ struct RepairedChannelSharesIntegrationTests {
     @Test
     func aKeyOwedWhenTheProcessEndsAfterTheRepairGoesOutAtTheNextLaunch() async throws {
         try await EncryptionScenario.with { scenario in
-            // Arrange
             let bob = try await scenario.register("bob")
             let nio = try await scenario.nio(bob)
             let room = try await scenario.encryptedRoom(createdBy: nio)
@@ -78,7 +74,6 @@ struct RepairedChannelSharesIntegrationTests {
                 times: 1)
             try await device.sync()
 
-            // Act
             try await device.withEngine { _ in
                 try await scenario.proxy.awaitPending(.holdsNamed("dummy"), .atLeast(1))
                 scenario.sender.stopNext(.sendToDevice)
@@ -93,7 +88,6 @@ struct RepairedChannelSharesIntegrationTests {
             try await nio.syncOnce()
             let afterRelaunch = Self.roomKeys(of: session, in: nio)
 
-            // Assert
             await nio.stop()
             #expect(beforeRelaunch == 1, "the key went out before the process ended")
             #expect(afterRelaunch == 2, "the key the repair owed was lost with the process")

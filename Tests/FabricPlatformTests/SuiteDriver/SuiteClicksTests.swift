@@ -19,18 +19,15 @@ struct SuiteClicksTests {
     /// Once counting started, each press and release of either button adds one to its own count, a move adds one to
     /// the moves with the cursor's place, and the command answers the counts for this process only.
     @Test func pressesAndReleasesAreCountedAndAnswered() throws {
-        // Arrange
         SuiteClicks.start()
         let before = SuiteClicks.counts
         let pid = getpid()
         let events = try [NSEvent.EventType.leftMouseDown, .leftMouseUp, .leftMouseDown, .rightMouseDown, .rightMouseUp, .mouseMoved].map(Self.event)
 
-        // Act
         events.forEach(SuiteClicks.count)
         let answer = SuiteDriverCommands.answer(["clicks", "\(pid)"], pid: pid) { NSApplication.shared }.answer
         let refused = SuiteDriverCommands.answer(["clicks", "\(pid + 1)"], pid: pid) { NSApplication.shared }.answer
 
-        // Assert
         let after = SuiteClicks.counts
         #expect(after.leftDown == before.leftDown + 2)
         #expect(after.leftUp == before.leftUp + 1)

@@ -15,7 +15,6 @@ import Testing
     /// the valid servers and the invite is submitted.
     @Test func invalidTurnUriIsDroppedAndCallProceeds() async throws {
         try await NetFixture.with(configuration: ServerConfiguration(turn: .configured(ttl: .seconds(3_600)))) { fixture in
-            // Arrange
             try await fixture.proxy.addRule(
                 .exactPath("/_matrix/client/v3/voip/turnServer", method: .get),
                 .rewrite([.append(path: "uris", values: ["turn://127.0.0.1:3478", "turn:127.0.0.1:99999"])]))
@@ -26,14 +25,12 @@ import Testing
                 ownUser: fixture.alice.userID, engine: engine, sender: sender, iceServers: cache, time: fixture.clocks.timeSource)
             let room = try await fixture.createRoom(name: "call")
 
-            // Act
             _ = try await registry.startCall(
                 in: room, target: .anyMember, media: .voice, capture: CapturePlan(audio: .receiveOnly, video: .none))
             await fixture.clocks.advance(by: .milliseconds(200))
             await registry.fireDueTimers()
             let state = await cache.state
 
-            // Assert
             let servers = engine.requests.first?.iceServers ?? []
             #expect(servers.map { $0.uris.map(\.description) } == [["stun:127.0.0.1:3478"], ["turn:127.0.0.1:3478?transport=udp"]])
             guard case .turn(let credential) = servers.last?.credential else {

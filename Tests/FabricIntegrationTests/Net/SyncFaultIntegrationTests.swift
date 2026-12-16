@@ -16,7 +16,6 @@ struct SyncFaultIntegrationTests {
     @Test
     func errorSequence503HtmlRateLimitMalformedJsonKeepsSyncing() async throws {
         try await NetFixture.with { fixture in
-            // Arrange
             let room = try await fixture.createRoom(name: "Errors")
             let since = try await EpochIntegrationTests.initialSync(fixture)
             let sync = ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .present)
@@ -27,7 +26,6 @@ struct SyncFaultIntegrationTests {
             ]
             var outcomes: [SyncPollOutcome] = []
 
-            // Act
             for fault in faults {
                 try await fixture.proxy.addRule(sync, fault, times: 1)
                 outcomes.append(await Self.poll(fixture, since: since))
@@ -39,7 +37,6 @@ struct SyncFaultIntegrationTests {
                 RetryPolicy.decide($0, profile: .mustSucceed, attempt: .first, idempotency: .idempotent, jitter: .none)
             }
 
-            // Assert
             #expect(outcomes.map(\.name) == ["serverUnavailable.503", "rateLimited", "unparseableBody"])
             #expect(outcomes[1] == .failed(.rateLimited(retryAfter: .seconds(1))))
             #expect(decisions == [.retry(after: .seconds(2)), .retry(after: .seconds(1)), .retry(after: .seconds(2))])

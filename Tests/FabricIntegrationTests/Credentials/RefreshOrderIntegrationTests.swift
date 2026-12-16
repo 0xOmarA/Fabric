@@ -32,12 +32,10 @@ struct RefreshOrderIntegrationTests {
     /// removing the device, so the device alone would not show it.
     @Test func aSlowRefreshAnswerIsWaitedForAndItsRefreshTokenNeverSentTwice() async throws {
         try await SessionFixture.with(tokens: Self.noGrace) { fixture in
-            // Arrange
             _ = try await fixture.proxy.addRule(.exactPath(Self.tokenPath, method: .post), .hold(name: "slow", until: .release), times: 1)
             let mark = try await fixture.logMark()
             let refresher = try fixture.owner.refresher
 
-            // Act
             let refresh = Task { await refresher.refresh(after: .initial) }
             try await fixture.proxy.awaitPending(.holdsNamed("slow"), .exactly(1))
             await fixture.advanceCoordinator(by: .seconds(45), step: .seconds(1))
@@ -46,7 +44,6 @@ struct RefreshOrderIntegrationTests {
             let outcome = await refresh.value
             let owner = await fixture.whoami()
 
-            // Assert
             #expect(sentWhileHeld == 1)
             #expect(outcome == .refreshed(try CredentialGeneration(1)))
             #expect(try await fixture.refreshes(since: mark).map(\.status) == [200])
@@ -60,13 +57,11 @@ struct RefreshOrderIntegrationTests {
     /// then succeed, with one successful wire request per read and at most one rejected attempt with the old token.
     @Test func requestsQueueBehindAHeldRefreshAndAllSucceedWithItsToken() async throws {
         try await SessionFixture.with(tokens: Self.noGrace) { fixture in
-            // Arrange
             let old = try await fixture.row().access
             try await fixture.expire(old)
             _ = try await fixture.proxy.addRule(.exactPath(Self.tokenPath, method: .post), .hold(name: "refresh", until: .release), times: 1)
             let mark = try await fixture.logMark()
 
-            // Act
             let (answers, rejected, queued) = try await withThrowingTaskGroup(of: Result<GetTokenOwnerResponse, NetworkFailure>.self) { group in
                 group.addTask { await fixture.whoami(number: 0) }
                 try await fixture.proxy.awaitPending(.holdsNamed("refresh"), .exactly(1))
@@ -85,7 +80,6 @@ struct RefreshOrderIntegrationTests {
             let oldToken = old.revealForAuthorizationHeader()
             let reads = Dictionary(grouping: log.filter { $0.path == "/_matrix/client/v3/account/whoami" }) { $0.query["test_read"] }
 
-            // Assert
             #expect(rejected == 1 && queued == 7)
             #expect(answers.count == 8)
             #expect(answers.allSatisfy { (try? $0.get().deviceId) == fixture.session.deviceId })
@@ -108,7 +102,6 @@ struct RefreshOrderIntegrationTests {
     /// the server only spends the grant once.
     @Test func heldRefreshDeadlineLetsAQueuedReadStart() async throws {
         try await SessionFixture.with(tokens: Self.noGrace) { fixture in
-            // Arrange
             let path = "/_matrix/client/v3/account/whoami"
             let token = ProxyMatch.exactPath(Self.tokenPath, method: .post)
             let response = GetTokenOwnerResponse(userId: fixture.session.userId, deviceId: fixture.session.deviceId)
@@ -117,7 +110,6 @@ struct RefreshOrderIntegrationTests {
             let refresher = try fixture.owner.refresher
             let mark = try await fixture.logMark()
 
-            // Act
             let refresh = Task { await refresher.refresh(after: .initial) }
             defer { refresh.cancel() }
             try await fixture.proxy.awaitPending(.holdsNamed("refresh"), .exactly(1))
@@ -134,7 +126,6 @@ struct RefreshOrderIntegrationTests {
             let log = try await fixture.proxy.log(since: mark)
             try await fixture.proxy.release(name: "refresh")
 
-            // Assert
             #expect(queued == 1)
             #expect(refreshOutcome == .retryLater(.serverUnavailable(status: 503)))
             #expect(try answer.get().deviceId == fixture.session.deviceId)
@@ -151,7 +142,6 @@ struct RefreshOrderIntegrationTests {
         try await SessionFixture.with(
             tokens: .shortLived(access: .seconds(120), refresh: .seconds(3_600), grace: .zero, expiredRefresh: .softLogout)
         ) { fixture in
-            // Arrange
             let owner = try fixture.owner
             owner.estimate.observe(fixture.session.tokens.issuedAt)
             try await fixture.expire(try await fixture.row().access)
@@ -161,7 +151,6 @@ struct RefreshOrderIntegrationTests {
             await fixture.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
             let mark = try await fixture.logMark()
 
-            // Act
             let answers = await withTaskGroup(of: Result<GetTokenOwnerResponse, NetworkFailure>.self) { group in
                 for _ in 0..<5 {
                     group.addTask { await fixture.whoami() }
@@ -171,7 +160,6 @@ struct RefreshOrderIntegrationTests {
             }
             let log = try await fixture.proxy.finishedLog(since: mark)
 
-            // Assert
             #expect(log.first?.path == Self.tokenPath)
             #expect(log.filter { $0.path == Self.tokenPath }.map(\.status) == [200])
             #expect(log.allSatisfy { $0.status != 401 })
@@ -187,7 +175,6 @@ struct RefreshOrderIntegrationTests {
     /// grace.)
     @Test func aHandOverBeforeTheRefreshLeftSpendsTheRefreshTokenOnce() async throws {
         try await SessionFixture.with(tokens: Self.noGrace) { fixture in
-            // Arrange
             let mark = try await fixture.logMark()
             let refresher = try fixture.owner.refresher
             let rule = CrashScopeRule(name: "account.afterRefreshMarkedInFlight", match: .every, action: .fail)
@@ -197,12 +184,10 @@ struct RefreshOrderIntegrationTests {
             let afterKill = try await fixture.row()
             let sentBeforeTheKill = try await fixture.refreshes(since: mark).count
 
-            // Act
             let next = try await fixture.changeOwner()
             let replay = await next.refresher.prepareForRequests()
             let owner = await fixture.whoami()
 
-            // Assert
             #expect(killed == .retryLater(.cancelled))
             #expect(afterKill.refreshState == .inFlight)
             #expect(sentBeforeTheKill == 0)
@@ -223,7 +208,6 @@ struct RefreshOrderIntegrationTests {
         try await SessionFixture.with(
             tokens: .shortLived(access: .seconds(120), refresh: .seconds(3_600), grace: .zero, expiredRefresh: .softLogout)
         ) { fixture in
-            // Arrange
             let owner = try await fixture.changeOwner()
             let seen = try await fixture.coordinator.read(GetVersions(), scope: fixture.scope, options: ReadOptions(base: SendOptions(trace: .random())))
             owner.estimate.observe(seen.serverDate)
@@ -235,7 +219,6 @@ struct RefreshOrderIntegrationTests {
             let timer = ProactiveRefreshTimer(refresher: owner.refresher, time: fixture.ownerClocks.timeSource)
             let moments = TrackedStream<RefreshMoment>.makeStream()
 
-            // Act
             var attempts: [Int] = []
             var served: [Result<GetTokenOwnerResponse, NetworkFailure>] = []
             try await withThrowingTaskGroup(of: Void.self) { group in
@@ -265,7 +248,6 @@ struct RefreshOrderIntegrationTests {
             }
             let statuses = try await fixture.refreshes(since: mark).map(\.status)
 
-            // Assert
             #expect(attempts == [1, 1, 2, 2, 3])
             #expect(statuses == [503, 429, 200])
             #expect(served.allSatisfy { (try? $0.get().deviceId) == fixture.session.deviceId })
@@ -278,21 +260,18 @@ struct RefreshOrderIntegrationTests {
     /// `refreshTokenExpired`, the cause the sign-in states, with one token request in all.
     @Test func aRefusedRefreshEndsTheSessionAtTheAccessTokensEndAsRefreshTokenExpired() async throws {
         try await SessionFixture.with(tokens: Self.noGrace) { fixture in
-            // Arrange
             let owner = try fixture.owner
             owner.estimate.observe(fixture.session.tokens.issuedAt)
             await fixture.ownerClocks.advance(by: .seconds(1_801))
             try await fixture.expireRefreshGrant()
             let mark = try await fixture.logMark()
 
-            // Act
             let refused = await owner.refresher.refreshIfDue()
             let stillServed = await fixture.whoami()
             try await fixture.expire(try await fixture.row().access)
             let ended = await fixture.whoami()
             let stage = try await fixture.stage()
 
-            // Assert
             #expect({ if case .attempted(.retryLater) = refused { true } else { false } }())
             #expect(try stillServed.get().deviceId == fixture.session.deviceId)
             #expect(ended.networkFailure == .authentication(.notSignedIn))
@@ -305,17 +284,14 @@ struct RefreshOrderIntegrationTests {
     /// `ownershipLost` without a request, and only the new owner's refresh reaches the server.
     @Test func anOwnerThatLostTheAccountNeverRefreshes() async throws {
         try await SessionFixture.with(tokens: Self.noGrace) { fixture in
-            // Arrange
             let old = try fixture.owner.refresher
             let next = try await fixture.changeOwner()
             let mark = try await fixture.logMark()
 
-            // Act
             let fenced = await old.refresh(after: .initial)
             let sentByTheOldOwner = try await fixture.refreshes(since: mark).count
             let refreshed = await next.refresher.refresh(after: .initial)
 
-            // Assert
             #expect(fenced == .ownershipLost)
             #expect(sentByTheOldOwner == 0)
             #expect(refreshed == .refreshed(try CredentialGeneration(1)))

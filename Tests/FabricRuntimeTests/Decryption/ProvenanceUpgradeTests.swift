@@ -15,7 +15,6 @@ struct ProvenanceUpgradeTests {
     /// EI 1.21, 1.23: a direct key that authenticates a session held from backup publishes `trust` for the
     /// session's owner in its commit, so a shield computed from the backup provenance is re-read.
     @Test func directKeyAuthenticatingABackupSessionPublishesTrustForItsOwner() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make()
         let bob = try UserId("@bob:fabric.test")
         let creator = try UnitCreator.of(bob)
@@ -23,10 +22,8 @@ struct ProvenanceUpgradeTests {
         _ = try await unit.deliver(session, creator: creator, provenance: .backup(try BackupVersion("3")))
         let evidence = SenderEvidence.pendingDevice(curve25519: creator.curve, claimedEd25519: creator.ed25519)
 
-        // Act
         let committed = try await Self.deliver(session, creator: creator, provenance: .direct(evidence), in: unit)
 
-        // Assert
         #expect(committed.value.authenticated == 1)
         #expect(committed.record.changes.scopes(of: .trust) == [.user(bob)])
         #expect(try await Self.provenance(of: session, in: unit) == .direct(evidence))
@@ -36,7 +33,6 @@ struct ProvenanceUpgradeTests {
     /// not arrived, has its pending evidence upgraded to the device when the list arrives, in a commit that
     /// publishes `trust` for the owner.
     @Test func pendingEvidenceLeftByAnAuthenticatingKeyIsUpgradedWhenTheListArrives() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make()
         let bob = try UserId("@bob:fabric.test")
         let phone = try DeviceId("PHONE")
@@ -53,12 +49,10 @@ struct ProvenanceUpgradeTests {
         let tracker = DeviceTracker(creator: unit.creator)
         try await unit.write { txn throws(StoreFailure) in _ = try tracker.track([bob], in: &txn) }
 
-        // Act
         let committed = try await CryptoStore.write(unit.unit.bound.writer) { txn throws(StoreFailure) in
             try DeviceQueryApplication.apply(listed, to: try TrackedUserStore.pendingQueries(limit: 10, in: txn), validation: .never, in: &txn)
         }
 
-        // Assert
         #expect(committed.value.upgradedEvidence == 1)
         #expect(committed.record.changes.scopes(of: .trust).contains(.user(bob)))
         #expect(

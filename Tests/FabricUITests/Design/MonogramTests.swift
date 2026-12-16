@@ -17,7 +17,6 @@ struct MonogramTests {
     /// FNV-1a 64 hash and hue; the hash is a fixed function of the bytes, never Swift's per-process seeded `Hasher`, so the same
     /// table holds in every process; over 10,000 seeded synthetic user IDs every hue gets 0.85 to 1.15 of the mean.
     @Test func monogramHueIsStableAcrossRuns() {
-        // Arrange
         let vectors: [(String, UInt64, Int)] = [
             ("@ava:example.org", 0xA775_6381_DE0B_5587, 2), ("@ben:example.org", 0x112E_9CA0_FD48_2EF8, 0),
             ("@noor:example.org", 0x426E_84E9_6036_CED5, 7), ("!design:example.org", 0x3CBF_F252_849B_2526, 4),
@@ -25,7 +24,6 @@ struct MonogramTests {
         ]
         var generator = SplitMix64(seed: 7)
 
-        // Act
         let hashes = vectors.map { MonogramHue.fnv1a($0.0) }
         let hues = vectors.map { MonogramHue.index(for: $0.0) }
         var counts = [Int](repeating: 0, count: MonogramHue.count)
@@ -33,7 +31,6 @@ struct MonogramTests {
             counts[MonogramHue.index(for: "@" + generator.localpart() + ":example.org")] += 1
         }
 
-        // Assert
         #expect(hashes == vectors.map(\.1))
         #expect(hues == vectors.map(\.2))
         let mean = 10_000.0 / Double(MonogramHue.count)
@@ -43,18 +40,15 @@ struct MonogramTests {
     /// A fixed table of 16 Matrix IDs and their hue indices, the same for a person under any display name: the hue
     /// follows the ID alone.
     @Test @MainActor func monogramHueFollowsTheId() {
-        // Arrange
         let ids = [
             "@ava:example.org", "@ben:example.org", "@noor:example.org", "@maya:example.org", "@priya:example.org", "@sam:example.org",
             "@mallory:example.org", "@alice:example.org", "@bob:example.org", "@chloe:example.org", "@release:example.org",
             "@élodie:example.net", "@ava:example.net", "!design:example.org", "!climbing:example.org", "!notices:example.org",
         ]
 
-        // Act
         let indices = ids.map(MonogramHue.index(for:))
         let renamed = ids.map { MonogramPalette.hue(for: $0) }
 
-        // Assert
         #expect(indices == ids.map { Int(MonogramHue.finalised(MonogramHue.fnv1a($0)) >> 61) })
         #expect(renamed.map(\.name) == indices.map { MonogramPalette.hues[$0].name })
         #expect(Set(indices).count >= 6, "\(indices)")
@@ -64,13 +58,10 @@ struct MonogramTests {
     /// spread over the hues: the sixteen rooms `!mroom1` to `!mroom16` take at least six of the eight, so a rail of
     /// such spaces is never one colour (FNV-1a's top bits alone give every one of them hue 0).
     @Test func monogramHueSpreadsIdsThatDifferOnlyAtTheEnd() {
-        // Arrange
         let ids = (1...16).map { "!mroom\($0)" }
 
-        // Act
         let hues = ids.map(MonogramHue.index(for:))
 
-        // Assert
         #expect(Set(hues).count >= 6, "\(hues)")
     }
 
@@ -79,7 +70,6 @@ struct MonogramTests {
     /// white initials reach 4.5:1 on both stops, and no stop is hot pink: from hue 300° to 360° chroma at most 0.12, and
     /// none within 15° of 340 above 0.10. Slack's avatar pink and the first renders' space tile substituted fail.
     @Test func monogramHuesAreDistinctAndClearOfStatus() {
-        // Arrange
         let hues = MonogramPalette.hues
         let guarded: [SRGBValue] = DesignAppearance.allCases.flatMap { appearance in
             [
@@ -89,7 +79,6 @@ struct MonogramTests {
             ]
         }
 
-        // Act
         var closest = Double.infinity
         for (index, first) in hues.enumerated() {
             for second in hues.dropFirst(index + 1) {
@@ -99,7 +88,6 @@ struct MonogramTests {
         let nearestGuarded = hues.map { hue in guarded.map { Double(hue.top.deltaE2000(to: $0)) }.min() ?? 0 }
         let white = SRGBValue(hex: 0xFFFFFF)
 
-        // Assert
         #expect(closest >= 20, "\(closest)")
         #expect(nearestGuarded.allSatisfy { $0 >= 12 }, "\(nearestGuarded)")
         #expect(hues.allSatisfy { white.contrast(with: $0.top) >= 4.5 && white.contrast(with: $0.bottom) >= 4.5 })
@@ -121,7 +109,6 @@ struct MonogramTests {
     /// ID's first letter when the name has none; people never get a monogram (Slack's default avatar,
     /// `DefaultAvatarTests`).
     @Test func roomMonogramLettersFollowTheRules() {
-        // Arrange
         let locale = Locale(identifier: "en_US")
         let rooms: [(String?, MonogramFace)] = [
             ("#general", .initials("G")), ("123 Club", .initials("C")), ("ドラえもん", .initials("ド")), ("Weekend Climbing", .initials("W")),
@@ -129,10 +116,8 @@ struct MonogramTests {
             ("élodie's room", .initials("É")), ("Иван и друзья", .initials("И")), ("🧗 Climbers", .emoji("🧗")), ("…", .initials("D")),
         ]
 
-        // Act
         let roomFaces = rooms.map { MonogramInitials.room(name: $0.0, roomID: "!design:example.org", locale: locale) }
 
-        // Assert
         for (index, item) in rooms.enumerated() {
             #expect(roomFaces[index] == item.1, "\(item.0 ?? "nil")")
         }
@@ -153,13 +138,10 @@ extension SplitMix64 {
 struct AvatarRuleTests {
     /// A room's letter is uppercased in the user's locale: a dotless-i name becomes a dotted capital in Turkish.
     @Test func roomMonogramUppercasesInTheUsersLocale() {
-        // Arrange
         let turkish = Locale(identifier: "tr_TR")
 
-        // Act
         let letter = MonogramInitials.room(name: "ilker's room", roomID: "!ilker:example.org", locale: turkish)
 
-        // Assert
         #expect(letter == .initials("İ"))
     }
 
@@ -167,16 +149,13 @@ struct AvatarRuleTests {
     /// members, never the user and never more than two; the second avatar lies over the first's bottom trailing corner,
     /// each at 0.67 of the side.
     @Test @MainActor func memberStackPicksRecentSpeakers() {
-        // Arrange
         let me = "@me:x", alice = "@alice:x", bob = "@bob:x", sam = "@sam:x", priya = "@priya:x"
 
-        // Act
         let two = MemberStackMembers.pick(recentSpeakers: [me, alice, alice, bob, sam], joinedMembers: [priya], ownUser: me)
         let topUp = MemberStackMembers.pick(recentSpeakers: [me, sam], joinedMembers: [me, sam, priya, bob], ownUser: me)
         let alone = MemberStackMembers.pick(recentSpeakers: [], joinedMembers: [me, alice], ownUser: me)
         let stack = MemberStackView(side: 36, surface: .card, first: .person(alice), second: .person(bob))
 
-        // Assert
         #expect(two == [alice, bob])
         #expect(topUp == [sam, priya])
         #expect(alone == [alice])
@@ -187,11 +166,9 @@ struct AvatarRuleTests {
     /// Avatars of 16 pt and smaller request the 32 px crop at 1x, up to 40 pt the 96 px crop, and from 48 pt the
     /// 320 x 240 scaled thumbnail, centre-cropped to a square (ES 1.2.6, CR-W14-9).
     @Test func largeAvatarsRequestTheScaledThumbnail() throws {
-        // Arrange
         let uri = try MxcUri("mxc://example.org/avatar")
         let sides: [CGFloat] = [16, 20, 24, 28, 32, 40, 48, 72, 96]
 
-        // Act
         let buckets = try sides.map { side -> ThumbnailBucket? in
             let request = try AvatarImageRequest.request(for: uri, diameter: side, backingScale: 2)
             guard case .serverThumbnail(let bucket, _) = request.key.variant else {
@@ -202,7 +179,6 @@ struct AvatarRuleTests {
         let oneX = AvatarImageRequest.bucket(diameter: 16, backingScale: 1)
         let crop = AvatarImageRequest.centreSquare(of: CGSize(width: 320, height: 240))
 
-        // Assert
         #expect(buckets == [.crop32, .crop96, .crop96, .crop96, .crop96, .crop96, .scale320x240, .scale320x240, .scale320x240])
         #expect(oneX == .crop32)
         #expect(crop == CGRect(x: 40, y: 0, width: 240, height: 240))

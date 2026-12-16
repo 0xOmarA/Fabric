@@ -19,15 +19,12 @@ struct VisibleRowsFirstTests {
 
     /// Rows on screen ask at visible priority, rows near it at prefetch priority, in the same pass.
     @Test func rowsOnScreenAskAtVisiblePriorityAndRowsNearItAtPrefetch() throws {
-        // Arrange
         let media = TimelineMediaInterestTests.RecordingMedia()
         let interest = TimelineMediaInterest(source: media)
         let frames = try Self.frames(12)
 
-        // Act
         interest.viewportChanged(frames: frames, viewport: Self.viewport)
 
-        // Assert
         let byRow = Dictionary(uniqueKeysWithValues: zip(media.subscribed, media.priorities))
         let onScreen = frames.filter { $0.rect.intersects(Self.viewport) }.map(\.item.id)
         let near = frames.filter { !$0.rect.intersects(Self.viewport) }.map(\.item.id)
@@ -39,7 +36,6 @@ struct VisibleRowsFirstTests {
     /// A row near the screen that scrolls on screen before its picture arrived asks nothing more: its one ask stands, and
     /// the repository's fetch of it goes on.
     @Test func aRowThatComesOnScreenKeepsItsOneAsk() throws {
-        // Arrange
         let media = TimelineMediaInterestTests.RecordingMedia()
         let interest = TimelineMediaInterest(source: media)
         let frames = try Self.frames(12)
@@ -48,10 +44,8 @@ struct VisibleRowsFirstTests {
         let before = media.subscribed.count
         let scrolledUp = NSRect(x: 0, y: 1_200, width: 600, height: 800)
 
-        // Act
         interest.viewportChanged(frames: frames, viewport: scrolledUp)
 
-        // Assert
         let asked = Array(media.subscribed.dropFirst(before))
         #expect(!asked.contains(waiting), "the row asked again: \(asked)")
         #expect(interest.heldRows.contains(waiting))

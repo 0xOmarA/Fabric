@@ -29,7 +29,6 @@ struct HeaderFirstClickCompositionTests {
     /// A one-to-one conversation with Alice: the Voice Call segment and its chevron refuse the first click, and so does
     /// the Join pill while her call rings; the Threads tab beside them, the star, the bell, Find and the title take it.
     @Test func theCallControlsRefuseTheFirstClickWhileTheTabsAndOtherButtonsTakeIt() async throws {
-        // Arrange
         let open = try await CallStatesCompositionTests.launchWithAlicesPanel(systemEvents: ScriptedSystemEvents())
         let main = open.window
         let window = try #require(main.window)
@@ -37,7 +36,6 @@ struct HeaderFirstClickCompositionTests {
         let threads = try #require(zip(header.tabs, HeaderTab.allCases).first { $0.1 == .threads }?.0)
         let others: [NSView] = [threads, header.star, header.bell, header.find, header.titleButton].filter { !$0.isHiddenOrHasHiddenAncestor }
 
-        // Act
         let voice = Self.hit(header.callButton, in: window)
         let chevron = Self.hit(header.callChevron, in: window)
         let otherHits = others.map { Self.hit($0, in: window) }
@@ -50,7 +48,6 @@ struct HeaderFirstClickCompositionTests {
         await open.session.calls.registry.hangUp(in: open.rooms[0])
         await open.close()
 
-        // Assert
         #expect(voice === header.callButton)
         #expect(voice?.acceptsFirstMouse(for: nil) == false)
         #expect(chevron === header.callChevron)

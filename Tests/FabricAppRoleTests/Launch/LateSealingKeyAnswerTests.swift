@@ -30,7 +30,6 @@ struct LateSealingKeyAnswerTests {
     /// custody; once the outstanding read answers, the app runs custody again and owns the account with nothing else
     /// waking it. A missing retry fails at rest, at once.
     @Test func lateSealingKeyAnswerRetriesCustodyAndOwnsTheAccount() async throws {
-        // Arrange
         let scene = try AppScene(wire: .homeserver)
         let account = try await scene.signIn()
         scene.holdSealingReads(of: account.key)
@@ -56,13 +55,11 @@ struct LateSealingKeyAnswerTests {
         }
         let blocked = await coordinator.state(of: account.key)
 
-        // Act
         scene.openSealingReads(of: account.key)
         await scene.settle(untilAsync: { Self.isOwning(await coordinator.state(of: account.key)) })
         let owned = await coordinator.state(of: account.key)
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(blocked == .observing(.blocked(.custody)))
         #expect(Self.isOwning(owned))
         #expect(end == .quit)

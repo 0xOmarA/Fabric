@@ -31,11 +31,9 @@ struct SuiteAttentionCompositionTests {
     /// for the gate's dwell. Switched to idle: her next message, on screen for ten times the dwell, is not. Switched back
     /// to attended: it is receipted one dwell later.
     @Test func attendedOpeningReceiptsAndIdleSendsNothing() async throws {
-        // Arrange
         let standIn = SuiteAttention(.attended)
         let open = try await Self.openRoom(standIn: standIn, messages: ["first"])
 
-        // Act
         await open.scene.time.advance(by: AttentionFacts.seenDwell)
         await open.scene.settle { Self.receipts(open.scene).count == 1 }
         let attended = Self.receipts(open.scene)
@@ -50,7 +48,6 @@ struct SuiteAttentionCompositionTests {
         let back = Self.receipts(open.scene)
         await open.quit()
 
-        // Assert
         #expect(attended == ["m.read $first"])
         #expect(idle == ["m.read $first"])
         #expect(back == ["m.read $first", "m.read $second"])
@@ -64,14 +61,12 @@ struct SuiteAttentionCompositionTests {
     /// Breakage (third test-strength audit, A9): the two mapping lines of either reader swapped, or the gate passing
     /// `.read`, and every other member sees how far the person has read after they turned that off.
     @Test func anAccountsPrivateChoiceSendsOnlyPrivateReceiptsWhenReadingAndMarkingRead() async throws {
-        // Arrange
         let standIn = SuiteAttention(.attended)
         let open = try await Self.openRoom(standIn: standIn, messages: ["first"])
         let window = try #require(open.composition.window)
         let session = try #require(window.session)
         try await session.surface.owner.write { txn throws(StoreFailure) in try LedgerPreferences.setReceiptVisibility(.privateReceipt, in: &txn) }
 
-        // Act
         await open.scene.time.advance(by: AttentionFacts.seenDwell)
         await open.scene.settle { Self.receipts(open.scene).count == 1 }
         let read = Self.receipts(open.scene)
@@ -85,7 +80,6 @@ struct SuiteAttentionCompositionTests {
         let marked = Self.receipts(open.scene)
         await open.quit()
 
-        // Assert
         #expect(read == ["m.read.private $first"])
         #expect(idle == ["m.read.private $first"])
         #expect(marked == ["m.read.private $first", "m.read.private $second"])
@@ -94,11 +88,9 @@ struct SuiteAttentionCompositionTests {
     /// Idle from launch: the room opened with Alice's message on screen gets no receipt however long it stays; once the
     /// stand-in attends, the message is receipted one dwell later.
     @Test func idleOpeningSendsNothingUntilTheStandInAttends() async throws {
-        // Arrange
         let standIn = SuiteAttention(.idle)
         let open = try await Self.openRoom(standIn: standIn, messages: ["first"])
 
-        // Act
         await open.scene.time.advance(by: AttentionFacts.seenDwell * 10)
         _ = await open.scene.rest()
         let idle = Self.receipts(open.scene)
@@ -108,7 +100,6 @@ struct SuiteAttentionCompositionTests {
         let attended = Self.receipts(open.scene)
         await open.quit()
 
-        // Assert
         #expect(idle == [])
         #expect(attended == ["m.read $first"])
     }

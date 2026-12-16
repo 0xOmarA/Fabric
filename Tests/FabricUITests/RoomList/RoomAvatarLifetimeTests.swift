@@ -23,7 +23,6 @@ struct RoomAvatarLifetimeTests {
     /// The room list's avatar source whose owners let go is freed although a row's read is under way: the read ends and
     /// its subscription goes back to the repository.
     @Test func roomAvatarSourceWhoseOwnersLetGoEndsItsReadAndGivesItsSubscriptionBack() async throws {
-        // Arrange
         let activity = Activity.tracked()
         let files = try CountingMediaFiles.overRepository(named: "avatar-source")
         var source = await MediaSourceBuilding.built(in: activity) { RepositoryRoomAvatars(repository: files) }
@@ -32,11 +31,9 @@ struct RoomAvatarLifetimeTests {
         let whileHeld = SourceReading(activity: activity, files: files)
         let reference = HeldWeakly(source)
 
-        // Act
         source = nil
         await activity.quiescent()
 
-        // Assert
         #expect(whileHeld.live == 1)
         #expect(whileHeld.subscribed.count == 1)
         #expect(reference.isFreed, "the source's read kept the source alive")
@@ -46,17 +43,14 @@ struct RoomAvatarLifetimeTests {
 
     /// A row showing a room's avatar does not keep the avatar source alive once its owner let go of it.
     @Test func roomRowDoesNotKeepItsAvatarSourceAlive() async throws {
-        // Arrange
         let item = try await Self.skyItem()
         var source: RecordingRoomAvatars? = RecordingRoomAvatars()
         let reference = HeldWeakly(source)
         let row = Self.row(showing: item, avatars: try #require(source))
         let asked = source?.asked
 
-        // Act
         source = nil
 
-        // Assert
         #expect(asked == [Self.skyPicture])
         #expect(reference.isFreed, "the row kept its avatar source alive")
         #expect(row.item?.id == Self.sky)
@@ -64,7 +58,6 @@ struct RoomAvatarLifetimeTests {
 
     /// A row showing a room's avatar that the table lets go of, without reusing it, gives the avatar back to its source.
     @Test func roomRowLetGoGivesItsAvatarBack() async throws {
-        // Arrange
         let item = try await Self.skyItem()
         let source = RecordingRoomAvatars()
         var row: RoomListRowView? = Self.row(showing: item, avatars: source)
@@ -72,10 +65,8 @@ struct RoomAvatarLifetimeTests {
         let asked = source.asked
         let releasedWhileShown = source.released
 
-        // Act
         row = nil
 
-        // Assert
         #expect(asked == [Self.skyPicture])
         #expect(releasedWhileShown.isEmpty)
         #expect(reference.isFreed)

@@ -22,12 +22,10 @@ struct RemovedRelationRowTests {
     /// nothing write the same row.
     @Test(arguments: RemovedRelationCase.all)
     func removedRelationKeepsItsTypeAndTargetOnly(_ removed: RemovedRelationCase) async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         try await fixture.store([.message("message", "hello"), removed.event], in: Self.room)
         try await fixture.store([.redaction("removal", of: "relating", timestamp: 3_000)], in: Self.room)
 
-        // Act
         let kept = try await Self.row(fixture)
         try await Self.rebuild(fixture)
         let rebuilt = try await Self.row(fixture)
@@ -38,7 +36,6 @@ struct RemovedRelationRowTests {
         let fromNothing = try await Self.row(fixture)
         let audit = try await fixture.audit([Self.room])
 
-        // Assert
         #expect(kept == removed.kept)
         #expect(rebuilt == removed.kept)
         #expect(repaired == removed.kept, "a repair's chunked rebuild lost the row")

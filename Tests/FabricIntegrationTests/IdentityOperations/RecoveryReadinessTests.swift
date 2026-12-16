@@ -15,7 +15,6 @@ extension IdentityOperationTests {
     @Test
     func readinessWaitsWhileThisMacsOwnUploadIsUnconfirmed() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let device = scenario.device
             let server = scenario.server
             let alice = scenario.alice
@@ -26,12 +25,10 @@ extension IdentityOperationTests {
                 between.withLock { $0 = read }
             }
 
-            // Act
             let run = try await device.perform(try PreparedIdentityOperation.bootstrapCrossSigning())
             let outcome = try await scenario.settled(run)
             let after = try await device.readiness()
 
-            // Assert
             #expect(outcome == .succeeded)
             #expect(between.withLock { $0 } == .waitingForIdentity)
             #expect(after == .ready)

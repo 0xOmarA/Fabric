@@ -21,7 +21,6 @@ struct MediaEndpointCompositionTests {
     /// avatar (its standard rows show room photos) go straight to the legacy thumbnail endpoint, never to the
     /// authenticated one first.
     @Test func storedLegacyFactsSendTheFirstThumbnailToTheLegacyEndpoint() async throws {
-        // Arrange
         let scene = try AppScene()
         let account = try await scene.signIn()
         try await scene.join([SceneRoom(room: try RoomId("!pictured:fabric.test"), name: "Pictured", avatar: "room-face")], in: account.key)
@@ -31,7 +30,6 @@ struct MediaEndpointCompositionTests {
         }
         let composition = scene.composition()
 
-        // Act
         let run = scene.launch(composition)
         await scene.runUntilFirstFrame()
         await scene.milestones.waitFor("runtimeStarted")
@@ -40,7 +38,6 @@ struct MediaEndpointCompositionTests {
         let paths = scene.transport.paths
         _ = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(paths.contains("/_matrix/media/v3/thumbnail/fabric.test/room-face"))
         #expect(!paths.contains("/_matrix/client/v1/media/thumbnail/fabric.test/room-face"))
     }
@@ -49,7 +46,6 @@ struct MediaEndpointCompositionTests {
     /// fail as that rejection, also when it was asked for before the runtime started; the window's repository never
     /// retries it at the legacy endpoint.
     @Test func storedAuthenticatedFactsKeepAnUnrecognisedDownloadOffTheLegacyEndpoint() async throws {
-        // Arrange
         let scene = try AppScene()
         let account = try await scene.signIn()
         let facts = try Self.facts(versions: ["v1.10", "v1.11"])
@@ -62,14 +58,12 @@ struct MediaEndpointCompositionTests {
         await scene.runUntilFirstFrame()
         let repository = try #require(composition.window?.session?.surface.media.repository)
 
-        // Act
         let subscription = try await Self.subscribe(to: "modern", in: repository)
         await scene.milestones.waitFor("runtimeStarted")
         let state = await Self.settled(subscription, in: repository, scene: scene)
         let paths = scene.transport.paths
         _ = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(state == .failed(.network(.rejected(.unrecognized, status: 404)), .onUserAction))
         #expect(paths.contains(Self.authenticatedDownload("modern")))
         #expect(!paths.contains(Self.legacyDownload("modern")))
@@ -79,7 +73,6 @@ struct MediaEndpointCompositionTests {
     /// v1.11 `/versions` its server answers, and the window's repository follows: a download the authenticated endpoint
     /// does not recognise then fails as that rejection instead of falling back to the legacy endpoint.
     @Test func ownersRefreshedFactsReachTheWindowsRepository() async throws {
-        // Arrange
         let scene = try AppScene()
         let account = try await scene.signIn()
         scene.transport.answer(.get, "/_matrix/client/versions", status: 200, body: #"{"versions":["v1.10","v1.11"]}"#)
@@ -90,14 +83,12 @@ struct MediaEndpointCompositionTests {
         await scene.milestones.waitFor("runtimeStarted")
         let repository = try #require(composition.window?.session?.surface.media.repository)
 
-        // Act
         await scene.settle(untilAsync: { await repository.endpointGeneration == .authenticated })
         let state = await Self.settled(try await Self.subscribe(to: "fresh", in: repository), in: repository, scene: scene)
         let stored = try await scene.read(account.key) { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }
         let paths = scene.transport.paths
         _ = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(stored.mediaEndpointGeneration == .authenticated)
         #expect(state == .failed(.network(.rejected(.unrecognized, status: 404)), .onUserAction))
         #expect(!paths.contains(Self.legacyDownload("fresh")))

@@ -10,7 +10,6 @@ struct SelectTests {
     /// The native command trigger is pressed only during the presenter call and never opens when disabled.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func commandSelectClearsPressAndKeepsItsSpokenValue(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let menu = NSMenu()
         menu.addItem(NSMenuItem(title: "Everyone", selected: true) {})
         let title = NSTextField(labelWithString: "")
@@ -29,7 +28,6 @@ struct SelectTests {
             menuOrigin = point
         }
 
-        // Act
         let size = CGSize(width: select.measuredWidth, height: 36)
         let rest = try Self.sample(select, size, appearance, y: 9)
         select.performClick(nil)
@@ -40,7 +38,6 @@ struct SelectTests {
         select.isEnabled = false
         select.performClick(nil)
 
-        // Assert
         #expect(size.width < 224 && rest == [0, 0, 255, 255])
         #expect(cappedWidth == 224)
         #expect(presentations == 1 && !select.menuIsOpen)
@@ -53,7 +50,6 @@ struct SelectTests {
     /// The held press uses its own face before activation, and a cancelled press returns to the reachable hover.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func commandSelectShowsDistinctHoverAndHeldPress(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let select = CommandSelectView(
             choice: "Everyone", choices: NSMenu(), label: "Audience", title: NSTextField(labelWithString: ""),
             glyph: nil
@@ -70,7 +66,6 @@ struct SelectTests {
         select.menuPresenter = { _, _, _ in popups += 1 }
         let cell = try #require(select.cell)
 
-        // Act
         select.setHovered(true)
         let hover = try Self.sample(select, size, appearance, y: 9)
         cell.highlight(true, withFrame: select.bounds, in: select)
@@ -81,7 +76,6 @@ struct SelectTests {
         select.isEnabled = false
         let disabled = try Self.sample(select, size, appearance, y: 9)
 
-        // Assert
         #expect(hover == [0, 255, 0, 255] && returned == hover)
         #expect(immediate.redComponent > 0.95 && immediate.greenComponent < 0.05)
         #expect(held == [255, 0, 0, 255] && disabled == [0, 0, 255, 255])
@@ -90,7 +84,6 @@ struct SelectTests {
 
     /// A reused native item must keep its current handler alive, release the previous one and honour disabled state.
     @Test func aReboundItemOnlyRunsItsCurrentEnabledAction() throws {
-        // Arrange
         let app = NSApplication.shared
         let menu = NSMenu()
         menu.autoenablesItems = false
@@ -99,7 +92,6 @@ struct SelectTests {
         menu.addItem(item)
         weak var original: AnyObject?
 
-        // Act
         autoreleasepool {
             original = item.target
             menu.performActionForItem(at: 0)
@@ -110,7 +102,6 @@ struct SelectTests {
         let action = try #require(item.action)
         let dispatched = app.sendAction(action, to: item.target, from: item)
 
-        // Assert
         #expect(dispatched)
         #expect(original == nil)
         #expect(chosen == ["original", "replacement"])

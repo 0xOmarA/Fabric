@@ -24,7 +24,6 @@ struct SyncStallSystemTests {
     /// notice.
     @Test func stalledSyncRaisesOneNoticeOnTheRigAndWithdrawsItOnRecovery() async throws {
         try await HostRig.with(named: "s14-stall") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
             let room = try await catchUp.pairRooms(1)[0]
             let stall = RigSyncStall(catchUp: catchUp)
@@ -38,7 +37,6 @@ struct SyncStallSystemTests {
             try await rig.time.advance(by: RigSyncStall.backoffs)
             let faulted = stall.syncs.dropFirst(before).prefix(6).map(\.outcomeText)
 
-            // Act
             var events: [EventId] = []
             for index in 0..<5 {
                 events.append(try await catchUp.bob.send(text: BurstText.text("stalled-s14", index), in: room))
@@ -56,7 +54,6 @@ struct SyncStallSystemTests {
             let withdrawn = try notices.map { try !rig.center.state().isDelivered($0.add.request.identifier) }
             let fresh = try await RigComputedHold.run(through: catchUp.owner, in: rig)
 
-            // Assert
             #expect(faulted == ["500", "500", "500", "connectionLost", "connectionLost", "connectionLost"])
             #expect(noticesBeforeStall == 0)
             #expect(stalledReported)
@@ -77,7 +74,6 @@ struct SyncStallSystemTests {
     /// posted within three finished `/sync`s after the faults cleared.
     @Test func swallowedLongPollIsRestartedAndTheLoopOutlastsAServerErrorAnHTML429AndMalformedJSON() async throws {
         try await HostRig.with(named: "a21-supervised") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
             let room = try await catchUp.pairRooms(1)[0]
             let stall = RigSyncStall(catchUp: catchUp)
@@ -87,7 +83,6 @@ struct SyncStallSystemTests {
             try await catchUp.owner.command("wake")
             let before = stall.syncs.count
 
-            // Act
             try await rig.time.advance(by: RigSyncStall.stallTime)
             try await rig.time.settle()
             let restartsDuringStall = stall.syncs.count - before
@@ -107,7 +102,6 @@ struct SyncStallSystemTests {
             let posted = try rig.center.eventAdds(containing: "after-a21")
             let pollsToMessage = stall.syncs.dropFirst(cleared).filter(\.finished).count
 
-            // Assert
             #expect(restartsDuringStall >= 2)
             #expect(stalledReported)
             #expect(faulted == ["500", "429", "200"])

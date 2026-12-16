@@ -53,7 +53,6 @@ struct UnreadableDeviceListsTests {
     /// for have dirty lists.
     @Test(arguments: Report.allCases)
     func anUnreadableDeviceListsSectionMarksEveryTrackedListDirty(report: Report) async throws {
-        // Arrange
         let unit = try await CoreUnitStore.make()
         let users = [unit.own.user, try UserId("@bob:fabric.test"), try UserId("@carol:fabric.test")]
         let tracker = DeviceTracker(creator: unit.creator)
@@ -70,10 +69,8 @@ struct UnreadableDeviceListsTests {
         let before = try await Self.dirty(users, in: unit)
         let ingest = unit.ingest
 
-        // Act
         try await unit.write { txn throws(StoreFailure) in try ingest.applyKeyMetadata(metadata, context: context, in: &txn) }
 
-        // Assert
         #expect(before == [false, false, false])
         #expect(try await Self.dirty(users, in: unit) == report.dirty)
     }

@@ -49,7 +49,6 @@ struct PasswordResetModelTests {
     /// sign-on or only OAuth, or whose `m.login.sso` sets `oauth_aware_preferred` beside `m.login.password` (with or
     /// without the OAuth API), has no reset: no model is made there.
     @Test func passwordResetIsOfferedExactlyWhereThePasswordMethodIs() async throws {
-        // Arrange
         let profiles: [HomeserverProfile] = [
             Self.passwordServer,
             try AuthFixtures.oauthProfile(createsAccounts: false, deviceGrant: false, legacy: [LoginFlow(type: .password)]),
@@ -59,7 +58,6 @@ struct PasswordResetModelTests {
             try AuthFixtures.oauthProfile(createsAccounts: false, deviceGrant: false, legacy: [LoginFlow(type: .password), AuthFixtures.ssoPreferringOAuth]),
         ]
 
-        // Act
         var media: [ResetMedia?] = []
         var calls: [[BackendCall]] = []
         for profile in profiles {
@@ -68,7 +66,6 @@ struct PasswordResetModelTests {
             calls.append(harness.backend.calls)
         }
 
-        // Assert
         let lookUp = BackendCall.discover(.serverName(try ServerName("example.org")))
         #expect(media == [.emailAndPhone, .emailAndPhone, nil, nil, nil, nil])
         #expect(calls.allSatisfy { $0 == [lookUp] })
@@ -78,7 +75,6 @@ struct PasswordResetModelTests {
     /// A reset page that asks for one medium only never sends a request by the other: by email, a phone request is
     /// never sent, and by phone, an email request is never sent.
     @Test func resetRequestsOnlyTheMediaThePageAsksFor() async throws {
-        // Arrange
         var script = ScriptedSignInBackend.Script()
         script.resetRequest = { contact, hosts in
             .sent(PasswordResetSession(contact: contact, validation: Self.linkValidation, hosts: hosts, interactiveSession: nil))
@@ -90,7 +86,6 @@ struct PasswordResetModelTests {
         let byPhone = PasswordResetModel(backend: phoneBackend, offer: PasswordResetOffer(hosts: hosts, media: .phone))
         let number = try PhoneNumber(country: "GB", number: "07700900000")
 
-        // Act
         byEmail.request(phone: "07700900000", country: "GB")
         byPhone.request(email: "alice@example.org")
         let untouched = [byEmail.state, byPhone.state]
@@ -99,7 +94,6 @@ struct PasswordResetModelTests {
         await byEmail.settled()
         await byPhone.settled()
 
-        // Assert
         #expect(untouched == [.askingContact(nil), .askingContact(nil)])
         #expect(emailBackend.calls == [.resetRequest(.email("alice@example.org"))])
         #expect(phoneBackend.calls == [.resetRequest(.phone(number))])
@@ -109,7 +103,6 @@ struct PasswordResetModelTests {
     /// resend that session, no new request with a fresh secret goes out, and the page comes back with the session the
     /// server answered, so the first email's link stays good.
     @Test func resendKeepsTheSessionOnScreen() async throws {
-        // Arrange
         var script = ScriptedSignInBackend.Script()
         script.resetRequest = { contact, hosts in
             .sent(PasswordResetSession(contact: contact, validation: Self.linkValidation, hosts: hosts, interactiveSession: nil))
@@ -120,11 +113,9 @@ struct PasswordResetModelTests {
         await reset.settled()
         let first = reset.state
 
-        // Act
         reset.resend()
         await reset.settled()
 
-        // Assert
         guard case .followingLink(let session, nil) = first else {
             Issue.record("no link page: \(first)")
             return
@@ -138,7 +129,6 @@ struct PasswordResetModelTests {
     /// secret and the same attempt, a retry the server answers without a second email; a request after a sent one for the
     /// same address, after Change, sends the same secret with the next attempt, keeping the session.
     @Test func tryAgainAndTheSameAddressAgainKeepTheSecret() async throws {
-        // Arrange
         let answers = AnswerQueue([false, true, true])
         var script = ScriptedSignInBackend.Script()
         script.resetRequest = { contact, hosts async throws(NetworkFailure) -> PasswordResetRequest in
@@ -150,7 +140,6 @@ struct PasswordResetModelTests {
         let harness = await Self.signIn(script, profile: Self.passwordServer)
         let reset = try #require(harness.signIn.makePasswordReset())
 
-        // Act
         reset.request(email: "alice@example.org")
         await reset.settled()
         let lost = reset.state
@@ -161,7 +150,6 @@ struct PasswordResetModelTests {
         await reset.settled()
         let again = reset.state
 
-        // Assert
         let sends = harness.backend.resetSends
         #expect(lost == .askingContact(.connection(.noAnswer)))
         #expect(sends.count == 3)
@@ -176,7 +164,6 @@ struct PasswordResetModelTests {
     /// After an email was sent to one address, a request for another address must open a new session: its page says the
     /// email sent earlier no longer works, and the new request carries a fresh secret.
     @Test func anotherAddressSaysTheEarlierEmailNoLongerWorks() async throws {
-        // Arrange
         var script = ScriptedSignInBackend.Script()
         script.resetRequest = { contact, hosts in
             .sent(PasswordResetSession(contact: contact, validation: Self.linkValidation, hosts: hosts, interactiveSession: nil))
@@ -186,7 +173,6 @@ struct PasswordResetModelTests {
         reset.request(email: "alice@example.org")
         await reset.settled()
 
-        // Act
         reset.startOver()
         reset.request(email: "alice@work.example")
         await reset.settled()
@@ -196,7 +182,6 @@ struct PasswordResetModelTests {
             if case .notice(.weather(let line, _)) = part { line } else { nil }
         }
 
-        // Assert
         let sends = harness.backend.resetSends
         guard case .followingLink(_, .earlierNoLongerWorks?) = reset.state else {
             Issue.record("the new address's page did not say the earlier email no longer works: \(reset.state)")
@@ -211,7 +196,6 @@ struct PasswordResetModelTests {
     /// of build 11, finding 3): the second sheet's request carries the same client secret with the next attempt, so the
     /// session is the one the first email's link validates, and its page says nothing about an earlier email.
     @Test func forgotPasswordPressedAgainForTheSameAddressKeepsTheSession() async throws {
-        // Arrange
         var script = ScriptedSignInBackend.Script()
         script.resetRequest = { contact, hosts in
             .sent(PasswordResetSession(contact: contact, validation: Self.linkValidation, hosts: hosts, interactiveSession: nil))
@@ -221,12 +205,10 @@ struct PasswordResetModelTests {
         first.request(email: "alice@example.org")
         await first.settled()
 
-        // Act
         let second = try #require(harness.signIn.makePasswordReset())
         second.request(email: "alice@example.org")
         await second.settled()
 
-        // Assert
         let sends = harness.backend.resetSends
         #expect(sends.count == 2)
         #expect(Set(sends.map(\.clientSecret)).count == 1)
@@ -241,7 +223,6 @@ struct PasswordResetModelTests {
     /// one: the second sheet's request opens a new session with a fresh secret, and its page says the email sent earlier
     /// no longer works, as it does within one sheet.
     @Test func forgotPasswordPressedAgainForAnotherAddressSaysTheEarlierEmailNoLongerWorks() async throws {
-        // Arrange
         var script = ScriptedSignInBackend.Script()
         script.resetRequest = { contact, hosts in
             .sent(PasswordResetSession(contact: contact, validation: Self.linkValidation, hosts: hosts, interactiveSession: nil))
@@ -251,12 +232,10 @@ struct PasswordResetModelTests {
         first.request(email: "alice@example.org")
         await first.settled()
 
-        // Act
         let second = try #require(harness.signIn.makePasswordReset())
         second.request(email: "alice@work.example")
         await second.settled()
 
-        // Assert
         let sends = harness.backend.resetSends
         try #require(sends.count == 2)
         #expect(sends[0].clientSecret != sends[1].clientSecret)
@@ -269,7 +248,6 @@ struct PasswordResetModelTests {
     /// The answer to the password change is lost after it left (audit once-and-order-3, N-3): the page says the password
     /// may already be changed and offers to sign in with the new one, instead of reading as if nothing changed.
     @Test func aLostResetAnswerSaysThePasswordMayAlreadyBeChanged() async throws {
-        // Arrange
         var script = ScriptedSignInBackend.Script()
         script.resetRequest = { contact, hosts in
             .sent(PasswordResetSession(contact: contact, validation: Self.linkValidation, hosts: hosts, interactiveSession: nil))
@@ -281,7 +259,6 @@ struct PasswordResetModelTests {
         await reset.settled()
         reset.continueAfterLink()
 
-        // Act
         reset.reset(newPassword: "New-secret-1")
         await reset.settled()
         var context = SetupContext(serverName: "example.org", values: [:])
@@ -291,7 +268,6 @@ struct PasswordResetModelTests {
             if case .notice(.weather(let line, let links)) = part { (line, links) } else { nil }
         }
 
-        // Assert
         guard case .choosingPassword(_, .answerLost?) = reset.state else {
             Issue.record("a lost answer read as something else: \(reset.state)")
             return
@@ -305,7 +281,6 @@ struct PasswordResetModelTests {
     /// they followed the link; then to the new password, and the reset changes the password, signing the other sessions
     /// out by default; nothing signs in. Continuing anywhere else does nothing.
     @Test func linkResetGoesFromTheAddressToTheNewPasswordToChanged() async throws {
-        // Arrange
         var script = ScriptedSignInBackend.Script()
         script.resetRequest = { contact, hosts in
             .sent(PasswordResetSession(contact: contact, validation: Self.linkValidation, hosts: hosts, interactiveSession: nil))
@@ -316,7 +291,6 @@ struct PasswordResetModelTests {
         let backend = harness.backend
         let reset = try #require(signIn.makePasswordReset())
 
-        // Act
         reset.continueAfterLink()
         let beforeRequest = reset.state
         reset.request(email: "alice@example.org")
@@ -330,7 +304,6 @@ struct PasswordResetModelTests {
         await reset.settled()
         let finished = reset.state
 
-        // Assert
         #expect(beforeRequest == .askingContact(nil))
         #expect(following == .followingLink(Self.session(Self.linkValidation), nil))
         #expect(resetBeforeContinuing == following)
@@ -343,7 +316,6 @@ struct PasswordResetModelTests {
     /// With a `submit_url` the sheet asks for the code, submits it exactly as typed, and only an accepted code leads to
     /// the new password; a wrong code stays on the code screen with its notice.
     @Test func codeResetSubmitsTheCodeAsTypedBeforeTheNewPassword() async throws {
-        // Arrange
         var script = ScriptedSignInBackend.Script()
         script.resetRequest = { contact, hosts in
             .sent(PasswordResetSession(contact: contact, validation: Self.codeValidation, hosts: hosts, interactiveSession: nil))
@@ -357,7 +329,6 @@ struct PasswordResetModelTests {
         reset.request(phone: "07700900000", country: "GB")
         await reset.settled()
 
-        // Act
         reset.submit(code: "1234")
         await reset.settled()
         let wrong = reset.state
@@ -365,7 +336,6 @@ struct PasswordResetModelTests {
         await reset.settled()
         let accepted = reset.state
 
-        // Assert
         let session = try PasswordResetSession(
             contact: .phone(PhoneNumber(country: "GB", number: "07700900000")), validation: Self.codeValidation,
             hosts: ValidationHosts(Self.passwordServer), interactiveSession: nil)
@@ -377,7 +347,6 @@ struct PasswordResetModelTests {
     /// A reset before the link was followed stays on the new-password screen asking to follow it, with the kept
     /// session, so the next attempt needs no new link.
     @Test func resetBeforeTheLinkIsFollowedAsksToFollowItAndKeepsTheSession() async throws {
-        // Arrange
         let kept = PasswordResetSession(
             contact: .email("alice@example.org"), validation: Self.linkValidation, hosts: ValidationHosts(Self.passwordServer),
             interactiveSession: try UIASessionID("uia-1"))
@@ -394,7 +363,6 @@ struct PasswordResetModelTests {
         await reset.settled()
         reset.continueAfterLink()
 
-        // Act
         reset.reset(newPassword: "New-secret-1")
         await reset.settled()
         let early = reset.state
@@ -402,7 +370,6 @@ struct PasswordResetModelTests {
         await reset.settled()
         let finished = reset.state
 
-        // Assert
         #expect(early == .choosingPassword(kept, .followTheLinkFirst))
         #expect(finished == .changed)
         #expect(backend.calls.filter { if case .resetRequest = $0 { true } else { false } }.count == 1)
@@ -412,7 +379,6 @@ struct PasswordResetModelTests {
     /// names exactly what it misses; the server's refusals land on the screen they concern, its own weak-password
     /// refusal of a password that met the rule included.
     @Test func emptyFieldsAndRefusalsLandOnTheirScreens() async throws {
-        // Arrange
         let missing = try #require(PasswordShortfall([.minimumLength, .lowercaseLetter, .uppercaseLetter, .symbol]))
         var script = ScriptedSignInBackend.Script()
         let requests = Counter()
@@ -426,7 +392,6 @@ struct PasswordResetModelTests {
         let backend = harness.backend
         let reset = try #require(signIn.makePasswordReset())
 
-        // Act
         reset.request(email: "")
         let empty = reset.state
         reset.request(email: "nobody@example.org")
@@ -443,7 +408,6 @@ struct PasswordResetModelTests {
         await reset.settled()
         let weak = reset.state
 
-        // Assert
         #expect(empty == .askingContact(.contactEmpty))
         #expect(unknown == .askingContact(.contactNotFound))
         #expect(noPassword == .choosingPassword(Self.session(Self.linkValidation), .passwordEmpty))
@@ -456,7 +420,6 @@ struct PasswordResetModelTests {
     /// two letters is named, and neither sends a request; a number with a lower-case country and spaces around it is
     /// sent as `PhoneNumber` reads it (the country upper-cased, the spaces trimmed).
     @Test func resetPhoneNumberIsCheckedBeforeAnyRequest() async throws {
-        // Arrange
         var script = ScriptedSignInBackend.Script()
         script.resetRequest = { contact, hosts in
             .sent(PasswordResetSession(contact: contact, validation: Self.codeValidation, hosts: hosts, interactiveSession: nil))
@@ -465,7 +428,6 @@ struct PasswordResetModelTests {
         let reset = try #require(harness.signIn.makePasswordReset())
         let number = try PhoneNumber(country: "GB", number: "07700900000")
 
-        // Act
         reset.request(phone: "  ", country: "GB")
         let empty = reset.state
         reset.request(phone: "07700900000", country: "United Kingdom")
@@ -474,7 +436,6 @@ struct PasswordResetModelTests {
         reset.request(phone: " 07700900000 ", country: "gb")
         await reset.settled()
 
-        // Assert
         #expect(empty == .askingContact(.contactEmpty))
         #expect(country == .askingContact(.countryUnusable))
         #expect(callsBefore == 1)

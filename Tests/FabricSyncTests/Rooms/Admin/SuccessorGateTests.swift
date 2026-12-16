@@ -92,26 +92,20 @@ struct SuccessorGateTests {
     /// A full account's offer follows the successor's summary.
     @Test(arguments: memberCases)
     func fullAccountOfferFollowsTheJoinConditions(_ gate: GateCase) {
-        // Arrange
         let link = Self.link(joined: false)
 
-        // Act
         let offer = SuccessorGate.offer(for: link, facts: gate.facts)
 
-        // Assert
         #expect(offer == gate.offer)
     }
 
     /// No valid successor offers nothing, and a joined successor opens whatever else is known.
     @Test func noSuccessorOffersNothingAndAJoinedOneOpens() throws {
-        // Arrange
         let refusing = try Self.member(Self.summary("invite"))
 
-        // Act
         let none = SuccessorGate.offer(for: nil, facts: refusing)
         let joined = SuccessorGate.offer(for: Self.link(joined: true), facts: refusing)
 
-        // Assert
         #expect(none == .none)
         #expect(joined == .open(Self.successor))
     }
@@ -119,13 +113,10 @@ struct SuccessorGateTests {
     /// A guest's offer follows the successor's guest access: refused guests get the caption, `can_join` and an
     /// unanswered read get the join.
     @Test func guestOfferFollowsTheSuccessorsGuestAccess() {
-        // Arrange
         let link = Self.link(joined: false)
 
-        // Act
         let offers = [SuccessorGuestAccess.refusesGuests, .allowsGuests, .unknown].map { SuccessorGate.offer(for: link, facts: Self.guest($0)) }
 
-        // Assert
         #expect(offers == [.caption(.guestsNotAllowed), .join(link), .join(link)])
     }
 }

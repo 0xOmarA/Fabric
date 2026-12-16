@@ -14,21 +14,18 @@ import Testing
 struct ChangePasswordSheetTests {
     /// The password sheet takes the height of its fields or confirmation, even in a tall host.
     @Test func passwordSheetFitsItsContentInATallHost() throws {
-        // Arrange
         let account = SettingsAccount(key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@sender:example.org"), displayName: nil, access: .member)
         let facts = AccountFormFacts(
             account: account, server: "example.org", displayName: "Sender", nameEditable: true, showOnline: true, shareTimeZone: nil, contacts: nil,
             password: .change, signOut: true, createAccount: false, signOutAll: false, deactivate: false)
         let proposed = CGSize(width: SheetShellSize.standard.width, height: 900)
 
-        // Act
         let editing = AccountFormModel(facts: facts) { _ in }
         let completed = AccountFormModel(facts: facts) { _ in }
         completed.showPasswordSheet(.changed)
         let editingSize = NSHostingController(rootView: ChangePasswordSheet(model: editing)).sizeThatFits(in: proposed)
         let completedSize = NSHostingController(rootView: ChangePasswordSheet(model: completed)).sizeThatFits(in: proposed)
 
-        // Assert
         #expect(editingSize.width == proposed.width && completedSize.width == proposed.width)
         #expect(editingSize.height < proposed.height)
         #expect(completedSize.height > 0 && completedSize.height < editingSize.height)
@@ -38,7 +35,6 @@ struct ChangePasswordSheetTests {
     /// New and Verify alone, and Continue sends no current password for the server's own stage to ask (3.24.2); a
     /// password sign-in draws Current Password first.
     @Test func currentPasswordOnlyForAPasswordSignIn() throws {
-        // Arrange
         let account = SettingsAccount(key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@noor:example.org"), displayName: nil, access: .member)
         let facts = { (asks: Bool) in
             AccountFormFacts(
@@ -46,18 +42,15 @@ struct ChangePasswordSheetTests {
                 password: .change, signOut: true, createAccount: false, signOutAll: false, deactivate: false, asksCurrentPassword: asks)
         }
 
-        // Act
         let withoutPassword = Self.secureFields(of: facts(false))
         let withPassword = Self.secureFields(of: facts(true))
 
-        // Assert
         #expect(withoutPassword == [.newPassword, .newPassword], "\(withoutPassword)")
         #expect(withPassword == [.password, .newPassword, .newPassword], "\(withPassword)")
     }
 
     /// Native editors reject changes while the user is waiting and can edit again on refusal.
     @Test(arguments: [false, true]) func passwordSubmissionLocksEveryVisibleNativeField(asksCurrent: Bool) throws {
-        // Arrange
         let account = SettingsAccount(
             key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@sender:example.org"), displayName: nil, access: .member)
         let facts = AccountFormFacts(
@@ -67,7 +60,6 @@ struct ChangePasswordSheetTests {
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 520, height: 600), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
 
-        // Act
         let available: [[Bool]] = [PasswordSheetState.sending, .editing(newPassword: "Use a stronger password.", other: nil)].map { state in
             model.showPasswordSheet(state)
             let host = NSHostingView(rootView: ChangePasswordSheet(model: model))
@@ -78,7 +70,6 @@ struct ChangePasswordSheetTests {
         }
         window.close()
 
-        // Assert
         let count = asksCurrent ? 3 : 2
         #expect(available == [Array(repeating: false, count: count), Array(repeating: true, count: count)])
     }

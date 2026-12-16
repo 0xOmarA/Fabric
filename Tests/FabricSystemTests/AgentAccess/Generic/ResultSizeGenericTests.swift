@@ -25,13 +25,11 @@ struct ResultSizeGenericTests {
         try GenericCaseSlots.required()
         let large = try await LargeAccount.prepare(suite: "system")
         try await OwnedServerProcessRig.with(variant: large.variant) { rig in
-            // Arrange
             let client = try await LargeAccountAccess.approvedClient(on: rig, account: large.manifest.main, era: era)
             let listing = try await client.listing()
             let cases = try LargeAccountAccess.runnable(GenericCases.all, in: listing)
             let paged = try LargeAccountAccess.conversationPages()
 
-            // Act
             var findings: [String: [ResultSizeFinding]] = [:]
             for (toolCase, arguments) in cases {
                 let answer = try await client.callTool(toolCase.tool, arguments: arguments)
@@ -43,7 +41,6 @@ struct ResultSizeGenericTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(cases.map(\.0.tool).contains("list_conversations"))
             #expect(findings == [:])
         }

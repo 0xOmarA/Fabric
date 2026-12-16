@@ -24,13 +24,11 @@ struct AdoptionRuntimeTests {
     /// restore fetches the rooms' keys. The restore's fetch is awaited only once the store shows the restore started, so
     /// an adoption that started none fails the test instead of waiting for a fetch that never comes.
     @Test func recoveryKeyUnlockOnANewLoginAdoptsTheBackupItsOwnVersionReadFindsAndRestoresIt() async throws {
-        // Arrange
         let launch = try await BackupLaunch.start()
         try await launch.declineCrossSigning()
         try await launch.seedRooms()
         let scene = try await AdoptionServer.script(launch)
 
-        // Act
         let operation = try await launch.startOperation(PreparedIdentityOperation.adoptIdentity(scene.entered))
         let status = try await launch.ended(operation)
         let version = try BackupVersion("1")
@@ -49,7 +47,6 @@ struct AdoptionRuntimeTests {
         let restoreFetches = launch.server.count(matching: BackupLaunch.roomRestore)
         await launch.quit()
 
-        // Assert
         #expect(scene.versionBeforeTheUnlock == .confirmedAbsent)
         #expect(status == .ended(.succeeded))
         #expect(reading.state.known?.version == version)

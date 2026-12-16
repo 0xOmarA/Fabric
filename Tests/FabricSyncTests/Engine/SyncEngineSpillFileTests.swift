@@ -22,7 +22,6 @@ struct SyncEngineSpillFileTests {
     /// run that applies it leaves the folder empty once its final unit committed (the position moved); a crash on the
     /// next spilled response leaves `sync.json` again, and the next owner's acquisition empties the folder.
     @Test func spilledCatchUpKeepsOneSpillFileAcrossCrashesUntilItsFinalUnitOrTheNextAcquisition() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         let paths = local.fixture.store.paths
         let room = "!spill:example.org"
@@ -36,7 +35,6 @@ struct SyncEngineSpillFileTests {
         let engine = SpillEngine(local: local, server: server, time: time)
         var afterCrashes: [[String]] = []
 
-        // Act
         for _ in 0..<3 {
             try await engine.runUntilBackoff(failingAfterParse: true)
             afterCrashes.append(SpillListing.names(in: paths.spill))
@@ -51,7 +49,6 @@ struct SyncEngineSpillFileTests {
         _ = try await FileLeaseAcquirer(modules: local.fixture.modules).acquire(local.fixture.store, as: .app, wait: .immediate)
         let afterAcquisition = SpillListing.names(in: paths.spill)
 
-        // Assert
         #expect(afterCrashes == [["sync.json"], ["sync.json"], ["sync.json"]])
         #expect(afterApply == [])
         #expect(position == "s1")

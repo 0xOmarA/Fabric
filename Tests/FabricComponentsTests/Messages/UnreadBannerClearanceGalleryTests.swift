@@ -8,7 +8,6 @@ struct UnreadBannerClearanceGalleryTests {
     /// The preceding row clips while the New line clears the glass, even when the live end limits the landing.
     @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
     func theUnreadBandKeepsItsGlassAndMarkerClear(appearance: ComponentGalleryAppearance, atLiveEnd: Bool) throws {
-        // Arrange
         let viewport = CGRect(x: 0, y: 0, width: 456, height: 180)
         let preceding = CGRect(x: 0, y: -14, width: viewport.width, height: 52)
         let band = UnreadBannerClearance.frame(in: viewport, height: 28, gap: 8, flipped: true)
@@ -16,7 +15,6 @@ struct UnreadBannerClearanceGalleryTests {
         let marker = atLiveEnd ? 87 : rest
         let joined = CGRect(x: 64, y: 60, width: 260, height: 16)
 
-        // Act
         let covered = try #require(UnreadBannerClearance.coveredBand(in: viewport, markerTop: marker, height: 28, gap: 8, atLiveEnd: atLiveEnd))
         let maskFrame = UnreadBannerClearance.coverFrame(in: viewport, height: preceding.maxY, flipped: true)
         let image = try #require(ComponentGallery.bitmap(size: viewport.size, appearance: appearance) { _ in
@@ -44,7 +42,6 @@ struct UnreadBannerClearanceGalleryTests {
 
         try GalleryOutput.messages.save(image, as: "unread-\(atLiveEnd ? "short-tail" : "landing")-\(appearance)")
 
-        // Assert
         #expect(band == CGRect(x: 16, y: 8, width: 424, height: 28))
         #expect(covered.intersects(preceding) && covered.height == 44 && !covered.intersects(joined))
         #expect(maskFrame.contains(band) && maskFrame.maxY == preceding.maxY)
@@ -56,11 +53,9 @@ struct UnreadBannerClearanceGalleryTests {
 
     /// A window-wide invalidation changes pixels only within the cover's frame.
     @Test func theUnreadCoverOnlyPaintsWithinItsFrame() throws {
-        // Arrange
         let viewport = CGRect(x: 0, y: 0, width: 120, height: 80)
         let frame = UnreadBannerClearance.coverFrame(in: viewport, height: 20, flipped: false)
 
-        // Act
         let before = try Self.unreadCoverProbe(viewport: viewport, cover: nil)
         let after = try Self.unreadCoverProbe(viewport: viewport, cover: frame)
         let previousTop = try DatePillTests.pixel(in: before, x: 30, y: 20)
@@ -68,7 +63,6 @@ struct UnreadBannerClearanceGalleryTests {
         let previousBelow = try DatePillTests.pixel(in: before, x: 30, y: 100)
         let visibleBelow = try DatePillTests.pixel(in: after, x: 30, y: 100)
 
-        // Assert
         #expect(coveredTop != previousTop)
         #expect(visibleBelow == previousBelow)
     }
@@ -76,18 +70,15 @@ struct UnreadBannerClearanceGalleryTests {
     /// The New line's label, which overhangs its row into the covered band, shows whole through the cover's notch while
     /// the rest of the band stays covered.
     @Test func theNewLabelShowsThroughTheCover() throws {
-        // Arrange
         let viewport = CGRect(x: 0, y: 0, width: 120, height: 80)
         let frame = UnreadBannerClearance.coverFrame(in: viewport, height: 20, flipped: false)
         let notch = CGRect(x: 80, y: 0, width: 30, height: 8)
 
-        // Act
         let covered = try Self.unreadCoverProbe(viewport: viewport, cover: frame)
         let notched = try Self.unreadCoverProbe(viewport: viewport, cover: frame, notch: notch)
         let underLabel = try DatePillTests.pixel(in: notched, x: 190, y: 36)
         let besideLabel = try DatePillTests.pixel(in: notched, x: 30, y: 36)
 
-        // Assert
         #expect(underLabel != (try DatePillTests.pixel(in: covered, x: 190, y: 36)))
         #expect(underLabel == (try DatePillTests.pixel(in: covered, x: 30, y: 100)))
         #expect(besideLabel == (try DatePillTests.pixel(in: covered, x: 30, y: 36)))

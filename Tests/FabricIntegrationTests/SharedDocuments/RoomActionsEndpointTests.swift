@@ -33,7 +33,6 @@ struct RoomActionsEndpointTests {
     @Test
     func roomActionsReachTheTagAndMarkerEndpoints() async throws {
         try await RuntimeScenario.with { scenario in
-            // Arrange
             let device = try await scenario.signIn("actions")
             let room = try await scenario.emojiRoom(as: device)
             let runtime = try scenario.processRuntime()
@@ -53,7 +52,6 @@ struct RoomActionsEndpointTests {
             let quarter = try TagOrder(try JSONNumber("0.25"))
             let half = try TagOrder(try JSONNumber("0.5"))
 
-            // Act
             try await actions.markUnread(room)
             try await settling.untilMarkedUnread()
             let marked = try await scenario.markedUnread(of: room, as: device)
@@ -78,7 +76,6 @@ struct RoomActionsEndpointTests {
             await runtime.quit(.terminating)
             await running.value
 
-            // Assert
             #expect(marked?["unread"] == .bool(true))
             #expect(pinned == ServerRoomTags(["m.favourite": 0.25]))
             #expect(moved == ServerRoomTags(["m.lowpriority": nil]))

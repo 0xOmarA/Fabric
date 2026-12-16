@@ -25,12 +25,10 @@ struct HealthLineWordsTests {
     /// place; or the kept row still saying the old share, aloud or on screen; or another line (another action) taking
     /// the sync line's row.
     @Test func theSyncLineStaysOneElementWhileItsShareChanges() throws {
-        // Arrange
         let footer = HealthLinesView(actions: Silent())
         footer.frame = CGRect(x: 0, y: 0, width: 260, height: 300)
         let other = HealthLine(glyph: .syncing, text: "Syncing history 42%", button: ("Syncing history 42%", .fix(.showSettings(.notifications))), pinned: true)
 
-        // Act
         footer.show([Self.sync(41)])
         let first = try #require(footer.rows.first)
         footer.show([Self.sync(42)])
@@ -39,7 +37,6 @@ struct HealthLineWordsTests {
         footer.show([other])
         let third = try #require(footer.rows.first)
 
-        // Assert
         #expect(first === second, "a new row for the new share")
         #expect(words.spoken == "Syncing history 42%" && words.button == "Syncing history 42%" && words.label == "Syncing history 42%", "\(words)")
         #expect(third !== second, "a line with another action took the sync line's row")

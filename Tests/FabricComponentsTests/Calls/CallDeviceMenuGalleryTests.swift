@@ -25,7 +25,6 @@ struct CallDeviceMenuGalleryTests {
     /// Every status stays readable in each appearance without becoming a menu command.
     @Test(arguments: Status.allCases, ComponentGalleryAppearance.allCases)
     func nativeDeviceStatusesUseReadableInk(_ status: Status, _ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let title = status.rawValue
         let checked = status.checked
         let item = CallMenuStatusRow.item(title, checked: checked)
@@ -37,14 +36,12 @@ struct CallDeviceMenuGalleryTests {
         host.layer?.backgroundColor = NSColor(srgbRed: shade, green: shade, blue: shade, alpha: 1).cgColor
         host.addSubview(row)
 
-        // Act
         let image = try #require(ComponentGallery.bitmap(size: host.frame.size, appearance: appearance) { _ in host })
         try GalleryOutput.calls.save(image, as: "call-menu-\(status.rawValue.replacingOccurrences(of: " ", with: "-"))-\(appearance.appearance.rawValue)")
         let textContrast = Self.peakContrast(in: image, x: 60..<111, background: shade)
         let checkContrast = Self.peakContrast(in: image, x: 24..<48, background: shade)
         let trailingContrast = Self.peakContrast(in: image, x: (image.pixelsWide - 16)..<image.pixelsWide, background: shade)
 
-        // Assert
         #expect(item.action == nil && !item.isEnabled && item.state == (checked ? .on : .off))
         #expect(row.accessibilityLabel() == title && row.accessibilityRole() == .staticText)
         #expect(row.frame.height == 22)
@@ -56,14 +53,11 @@ struct CallDeviceMenuGalleryTests {
     /// A native menu starts below the painted call stage in both view-coordinate orientations.
     @Test(arguments: [false, true])
     func theMenuClearsTheStage(_ flipped: Bool) {
-        // Arrange
         let trigger = CGRect(x: 0, y: 0, width: 24, height: 24)
         let stage = CGRect(x: -75, y: flipped ? -237 : -9, width: 388, height: 270)
 
-        // Act
         let origin = CallMenuPlacement.origin(anchor: trigger, stage: stage, flipped: flipped)
 
-        // Assert
         #expect(origin == CGPoint(x: 0, y: flipped ? 37 : -13))
     }
 

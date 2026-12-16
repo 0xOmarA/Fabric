@@ -15,17 +15,14 @@ import Testing
 struct BundleBuildReaderTests {
     /// The running build keeps the launch's value while the disk build reads the updated file.
     @Test func diskBuildFollowsAnUpdateWhileTheRunningBuildStays() throws {
-        // Arrange
         let bundle = try BuildFixture.bundle(build: BuildFixture.first)
         let reader = BundleBuildReader(bundle: try #require(Bundle(url: bundle)))
         let running = try reader.runningBuild()
 
-        // Act
         try BuildFixture.writeInfo(build: BuildFixture.second, in: bundle)
         let disk = try reader.diskBuild()
         let stillRunning = try reader.runningBuild()
 
-        // Assert
         #expect(running == BuildStamp(bytes: Array(0..<16)))
         #expect(stillRunning == running)
         #expect(disk == BuildStamp(bytes: Array(repeating: 0xab, count: 16)))
@@ -33,13 +30,11 @@ struct BundleBuildReaderTests {
 
     /// A missing key, an upper-case or short value and an unreadable file are typed errors.
     @Test func absentMalformedAndUnreadableBuildsAreRefused() throws {
-        // Arrange
         let absent = try BuildFixture.bundle(build: nil)
         let upper = try BuildFixture.bundle(build: BuildFixture.first.uppercased())
         let short = try BuildFixture.bundle(build: "abcd")
         let missing = try TestScratch.newFolder(named: "Missing.app")
 
-        // Act
         let errors = [absent, upper, short, missing].map { url -> BuildReadError? in
             do throws(BuildReadError) {
                 _ = try BundleBuildReader(bundle: Bundle(url: url) ?? .main).diskBuild()
@@ -49,22 +44,18 @@ struct BundleBuildReaderTests {
             }
         }
 
-        // Assert
         #expect(errors == [.absent, .malformed, .malformed, .unreadable])
     }
 
     /// The watch yields when the plist is rewritten in place.
     @Test func watchNoticesARewrite() async throws {
-        // Arrange
         let bundle = try BuildFixture.bundle(build: BuildFixture.first)
         let reader = BundleBuildReader(bundle: try #require(Bundle(url: bundle)))
         let changes = reader.diskChanges(time: ManualTimeSource().timeSource)
 
-        // Act
         try BuildFixture.writeInfo(build: BuildFixture.second, in: bundle)
         let rewrite = await StreamCollection.collect(1, from: changes)
 
-        // Assert
         #expect(rewrite == [DiskBuildChange()])
     }
 
@@ -72,7 +63,6 @@ struct BundleBuildReaderTests {
     /// looks again exactly one second of manual time later (not at 999 ms), and that look finds the new bundle's plist
     /// and yields, so the disk build reads the update.
     @Test func plistWatchRetriesOnceAfterExactlyOneSecondOfManualTime() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let clock = time.clock(of: .continuous)
         let bundle = try BuildFixture.bundle(build: BuildFixture.first)
@@ -83,7 +73,6 @@ struct BundleBuildReaderTests {
         let deletion = await changes.next()
         await clock.sleepers(atLeast: 1)
 
-        // Act
         await time.advance(by: .milliseconds(999))
         let beforeTheSecond = time.sleeperCount
         try FileManager.default.moveItem(at: replacement, to: bundle)
@@ -93,7 +82,6 @@ struct BundleBuildReaderTests {
         let reappearance = await changes.next()
         let disk = try reader.diskBuild()
 
-        // Assert
         #expect(deletion == DiskBuildChange())
         #expect(beforeTheSecond == 1)
         #expect(afterTheSecond == 0)
@@ -104,7 +92,6 @@ struct BundleBuildReaderTests {
     /// A plist that never comes back is looked for 60 times, a second of manual time apart, and then left to the
     /// agent's safety pass: after a minute no look is pending and the watch has yielded nothing but the deletion.
     @Test func plistWatchStopsLookingAfterSixtyLooksOfManualTime() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let clock = time.clock(of: .continuous)
         let bundle = try BuildFixture.bundle(build: BuildFixture.first)
@@ -122,7 +109,6 @@ struct BundleBuildReaderTests {
         _ = await changes.next()
         await clock.sleepers(atLeast: 1)
 
-        // Act
         var pending: [Int] = []
         for _ in 0..<60 {
             await time.advance(by: .seconds(1))
@@ -131,14 +117,12 @@ struct BundleBuildReaderTests {
         forwarding.cancel()
         let after = await changes.next()
 
-        // Assert
         #expect(pending == Array(repeating: 1, count: 59) + [0])
         #expect(after == nil)
     }
 
     /// Ending the stream while the watch looks for a missing plist cancels the pending look.
     @Test func endingThePlistWatchCancelsItsPendingLook() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let clock = time.clock(of: .continuous)
         let bundle = try BuildFixture.bundle(build: BuildFixture.first)
@@ -149,12 +133,10 @@ struct BundleBuildReaderTests {
         await clock.sleepers(atLeast: 1)
         let pendingBefore = time.sleeperCount
 
-        // Act
         changes = nil
         await time.settle()
         let pendingAfter = time.sleeperCount
 
-        // Assert
         #expect(pendingBefore == 1)
         #expect(pendingAfter == 0)
     }

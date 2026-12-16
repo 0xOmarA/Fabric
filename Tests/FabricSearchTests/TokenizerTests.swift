@@ -19,7 +19,6 @@ struct TokenizerTests {
     /// against Python in `QueryCorpusTests`. Spec statements M9, M17, M20, M22, M24. Mistakes caught: the old substring rule (a piece inside a word accepted),
     /// whole-word candidates that miss a whole-word hit (a hit lost at the group boundary).
     @Test func tokenizerAndPostFilterFindEveryWordBeginning() {
-        // Arrange
         var generator = SplitMix64(seed: 0x5EA2C4)
         var cases: [SubstringCase] = []
         var inside: [SubstringCase] = []
@@ -43,7 +42,6 @@ struct TokenizerTests {
             }
         }
 
-        // Act
         let failures = cases.filter { item in
             let normalized = SearchNormalizer.normalize(item.text)
             let document = SearchTokenizer.documentTokens(of: normalized)
@@ -60,7 +58,6 @@ struct TokenizerTests {
             PostFilter.matches(SearchNormalizer.normalize(item.text), terms: [SearchTerm(normalized: item.term)])
         }
 
-        // Assert
         #expect(failures.isEmpty, "\(failures.prefix(5).map { "\($0.term.debugDescription) in \($0.text.debugDescription)" })")
         #expect(acceptedInside.isEmpty, "\(acceptedInside.prefix(5).map { "\($0.term.debugDescription) in \($0.text.debugDescription)" })")
         #expect(cases.count == 3_000)
@@ -70,14 +67,11 @@ struct TokenizerTests {
     /// Normalisation folds case, diacritics and compatibility forms without a locale, collapses whitespace and is
     /// idempotent (DC 14.3, D17, Law 24).
     @Test func normalisationFoldsCaseDiacriticsWidthAndWhitespace() {
-        // Arrange
         let inputs = ["  Café\n\tSOCIÉTÉ  ", "ＡＢＣ１２３", "ﬁle", "Straße", "ПРИВЕТ  мир", "Ünïcode"]
 
-        // Act
         let normalized = inputs.map(SearchNormalizer.normalize)
         let twice = normalized.map(SearchNormalizer.normalize)
 
-        // Assert
         #expect(normalized == ["cafe societe", "abc123", "file", "strasse", "привет мир", "unicode"])
         #expect(twice == normalized)
     }
@@ -85,14 +79,11 @@ struct TokenizerTests {
     /// Words, trigrams over the whole text (spaces and punctuation included) and CJK unigrams and bigrams are the
     /// plaintext tokens (DC 14.3).
     @Test func documentTokensAreWordsTrigramsAndCjkGrams() {
-        // Arrange
         let text = SearchNormalizer.normalize("C++ 東京")
 
-        // Act
         let tokens = SearchTokenizer.documentTokens(of: text)
         let rendered = Set(tokens.map { "\($0.kind.rawValue):\(String(decoding: $0.bytes, as: UTF8.self))" })
 
-        // Assert
         #expect(
             rendered == [
                 "1:c", "1:東京", "2:c++", "2:++ ", "2:+ 東", "2: 東京", "3:東", "3:京", "3:東京",
@@ -103,7 +94,6 @@ struct TokenizerTests {
     /// characters; the kind tag separates equal text of different kinds, and another key gives other tokens.
     /// The oracle is CryptoKit's HMAC over the same HKDF-derived key, computed here independently.
     @Test func blindTokensAreTruncatedKeyedHashesInBase32() throws {
-        // Arrange
         let secret = Array(SHA256.hash(data: Data("key one".utf8)))
         let key = try SealingKeyHolder(secret: secret).derivedKey(.searchIndex)
         let other = try SealingKeyHolder(secret: Array(SHA256.hash(data: Data("key two".utf8)))).derivedKey(.searchIndex)
@@ -112,12 +102,10 @@ struct TokenizerTests {
         let word = SearchToken(kind: .word, bytes: Array("hello".utf8))
         let trigram = SearchToken(kind: .trigram, bytes: Array("hello".utf8))
 
-        // Act
         let hashed = BlindTokenizer(key: key).hash([word, trigram])
         let otherKey = BlindTokenizer(key: other).hash([word])
         let expected = Array(HMAC<SHA256>.authenticationCode(for: [1] + Array("hello".utf8), using: derived).prefix(6))
 
-        // Assert
         #expect(hashed.first?.text == Base32.lowercase(expected))
         #expect(hashed.allSatisfy { $0.text.count == 10 && $0.text.allSatisfy { "abcdefghijklmnopqrstuvwxyz234567".contains($0) } })
         #expect(hashed.first != hashed.last)
@@ -126,26 +114,20 @@ struct TokenizerTests {
 
     /// Base32 matches the RFC 4648 test vectors (lower case, no padding).
     @Test func base32MatchesRfc4648Vectors() {
-        // Arrange
         let inputs = ["", "f", "fo", "foo", "foob", "fooba", "foobar"]
 
-        // Act
         let encoded = inputs.map { Base32.lowercase(Array($0.utf8)) }
 
-        // Assert
         #expect(encoded == ["", "my", "mzxq", "mzxw6", "mzxw6yq", "mzxw6ytb", "mzxw6ytboi"])
     }
 
     /// Query text never becomes FTS syntax (SEARCH-03): quotes delimit phrases only when they pair, and operators,
     /// colons, stars and parentheses stay inside terms.
     @Test func parserKeepsOperatorsAsTextAndPairsQuotes() {
-        // Arrange
         let text = #"say "Hello  World" a:b NEAR(x) foo* -bar OR "unbalanced"#
 
-        // Act
         let terms = QueryParser.terms(of: text).map(\.normalized)
 
-        // Assert
         #expect(terms == ["say", "hello world", "a:b", "near(x)", "foo*", "-bar", "or", "\"unbalanced"])
         #expect(QueryParser.terms(of: text).map(\.form) == [.word, .phrase, .word, .word, .word, .word, .word, .word])
     }

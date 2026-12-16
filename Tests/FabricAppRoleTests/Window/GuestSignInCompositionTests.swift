@@ -29,7 +29,6 @@ struct GuestSignInCompositionTests {
     /// "Ada"}` once, its intent ends when the server answers, the strict gate refused nothing, and after a relaunch the
     /// account is owned again.
     @Test func guestSignInStoresAGuestWhoseTypedNameItsOwnerSendsAndIsOwnedAgainAfterARelaunch() async throws {
-        // Arrange
         let scene = try AppScene(wire: .homeserver)
         let model = try GuestSignInServer.model(on: scene.server, versions: ["v1.1", "v1.2", "v1.19"])
         let composition = scene.composition()
@@ -41,7 +40,6 @@ struct GuestSignInCompositionTests {
         await scene.settle { if case .discovering = signIn.model.state { false } else { true } }
         let methods = signIn.model.state
 
-        // Act
         signIn.model.continueAsGuest(name: "Ada")
         await scene.settle { composition.window?.session != nil || SignInCompositionTests.hasStopped(signIn.model.state) }
         let account = try #require(composition.window?.session?.surface.account, "\(signIn.model.state)")
@@ -61,7 +59,6 @@ struct GuestSignInCompositionTests {
         let ownedAgain = await relaunch.process?.runtime.coordinator.runtime(of: account.key) != nil
         let secondEnd = await scene.quit(relaunch, run: rerun)
 
-        // Assert
         guard case .choosing(let options, nil) = methods else {
             Issue.record("the methods are not shown: \(methods)")
             return
@@ -89,7 +86,6 @@ extension GuestSignInCompositionTests {
     /// registry stays empty, and the only registration request is the methods page's probe (`POST /register` without a
     /// `kind`): no `kind=guest` registration is sent.
     @Test func guestSignInIsNotOfferedWhereTheServerAdvertisesOnlyVersionOnePointOne() async throws {
-        // Arrange
         let scene = try AppScene(wire: .homeserver)
         _ = try GuestSignInServer.model(on: scene.server, versions: ["v1.1"])
         let composition = scene.composition()
@@ -101,7 +97,6 @@ extension GuestSignInCompositionTests {
         await scene.settle { if case .discovering = signIn.model.state { false } else { true } }
         let methods = signIn.model.state
 
-        // Act
         signIn.model.continueAsGuest(name: "Ada")
         let rest = await scene.settleEnding { false }
         let end = signIn.model.state
@@ -110,7 +105,6 @@ extension GuestSignInCompositionTests {
         let registrations = GuestSignInServer.registrationKinds(on: scene.server)
         let quit = await scene.quit(composition, run: run)
 
-        // Assert
         guard case .choosing(let options, nil) = methods else {
             Issue.record("the methods are not shown: \(methods)")
             return

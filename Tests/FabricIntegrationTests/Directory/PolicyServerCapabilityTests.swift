@@ -43,7 +43,6 @@ struct PolicyServerCapabilityTests {
     @Test func setPolicyServerThenRemoveItReadsBack() async throws {
         try await AppSurfaceScenario.with(user: "alice", rules: Self.rules, wire: .serverNameThroughProxy) {
             scenario in
-            // Arrange
             let room = try await RoomAdminSteps.roomHeld(["preset": "private_chat", "name": "Plans"], in: scenario)
             let facts = try await RoomAdminSteps.untilServerFacts(in: scenario) { values in
                 guard case .known(let versions) = values.versions else {
@@ -56,7 +55,6 @@ struct PolicyServerCapabilityTests {
             let server = scenario.user.userID.server
             let mark = try await scenario.proxy.logMark()
 
-            // Act
             let setting = await settings.policyServer(of: room, capabilities: capabilities)
             let lookup = await settings.lookUpPolicyServer(server)
             var saved: CommandEnd?
@@ -68,7 +66,6 @@ struct PolicyServerCapabilityTests {
             let emptied = try await RoomAdminSteps.serverState("m.room.policy", of: room, readBy: scenario.user, in: scenario)
             let lookups = try await scenario.proxy.log(since: mark).filter { $0.path == "/.well-known/matrix/policy_server" }
 
-            // Assert
             #expect(setting == .supported(PolicyServerState(current: .none, change: .changeable)))
             #expect(lookup == .success(PolicyServerOffer(server: server, ed25519Key: Self.key)))
             #expect(lookups.count == 1)

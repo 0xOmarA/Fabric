@@ -16,7 +16,6 @@ struct ClosedWindowsLetGoCompositionTests {
     /// A View Source window the person closes is let go at once: the window keeps no source window and the account's
     /// scope no longer lists it, while the account stays signed in.
     @Test func aClosedViewSourceWindowIsLetGo() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         let window = open.window
         let ui = open.session.ui
@@ -27,13 +26,11 @@ struct ClosedWindowsLetGoCompositionTests {
         let attached = host.attachedSheet === source
         let centered = abs(source.frame.midX - host.frame.midX) < 1 && abs(source.frame.midY - host.frame.midY) < 1
 
-        // Act
         source.close()
         await open.scene.settle { window.sources.isEmpty }
         let after = (window.sources.count, ui.presented.filter { $0 == .sourceWindow }.count)
         await open.close()
 
-        // Assert
         #expect(shown == (1, 1))
         #expect(attached && centered)
         #expect(after == (0, 0))
@@ -41,7 +38,6 @@ struct ClosedWindowsLetGoCompositionTests {
 
     /// A local read failure offers one Retry, a missing event offers none, and success keeps the exact document.
     @Test func sourceReadKeepsOneWindowThroughFailureAndRetry() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         let window = open.window
         let room = try #require(open.rooms.first)
@@ -63,7 +59,6 @@ struct ClosedWindowsLetGoCompositionTests {
             return .notStored
         }
 
-        // Act
         window.pane.perform(.viewSource, on: message, in: timeline)
         await open.scene.settle { gate.waiting == 1 }
         let opened = window.sources.last
@@ -84,7 +79,6 @@ struct ClosedWindowsLetGoCompositionTests {
         let absentControls = absent?.window?.contentViewController?.children.first?.view.subviews.flatMap(\.subviews).flatMap(\.subviews).compactMap { $0 as? NSButton }
         await open.close()
 
-        // Assert
         #expect(pending && failed == AppCopy.sourceReadFailed)
         #expect(sourceText == #"{"content":{"body":"fixture"}}"# && sameWindow && reads == 3)
         #expect(absent?.text == AppCopy.sourceUnavailable && absentControls?.isEmpty == true)
@@ -94,7 +88,6 @@ struct ClosedWindowsLetGoCompositionTests {
     /// recovery key they showed is not kept for the rest of the session (the pages' own dropping of the key is
     /// `FirstRunRecoveryKeyLifetimeTests`).
     @Test func firstRunThatEndedIsLetGoWithItsPages() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         let window = open.window
         let firstRun = FirstRunCoordinator(window: window, session: open.session)
@@ -102,19 +95,16 @@ struct ClosedWindowsLetGoCompositionTests {
         firstRun.start()
         _ = await open.scene.rest()
 
-        // Act
         firstRun.finished()
         let kept = (window.firstRun == nil, firstRun.controller == nil, firstRun.ended)
         await open.close()
 
-        // Assert
         #expect(kept == (true, true, true))
     }
 
     /// First sign-in uses the existing controller and window for first run and the account that follows it. A guest's first
     /// run shows its pages without reading the account's security, which this fixture does not answer.
     @Test func inlineFirstRunReusesTheWindowAndReleasesItsCoverOnDone() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, access: .guest)
         let window = open.window
         let original = try #require(window.window)
@@ -125,7 +115,6 @@ struct ClosedWindowsLetGoCompositionTests {
         let firstRun = FirstRunCoordinator(window: window, session: session, inline: signIn)
         window.firstRun = firstRun
 
-        // Act
         firstRun.start()
         await open.scene.settle { firstRun.controller != nil }
         let page = try #require(firstRun.controller)
@@ -135,7 +124,6 @@ struct ClosedWindowsLetGoCompositionTests {
         let revealed = window.signInPage == nil && signIn.form == nil && window.session === session && window.window === original
         await open.close()
 
-        // Assert
         #expect(mounted)
         #expect(revealed)
     }

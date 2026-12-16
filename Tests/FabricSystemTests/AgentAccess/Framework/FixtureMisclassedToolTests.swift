@@ -14,11 +14,9 @@ struct FixtureMisclassedToolTests {
     /// agent operation and bob is still joined.
     @Test func planActingOutsideItsDeclaredClassIsRefusedBeforeAnythingIsStored() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             let room = kit.world.plainRoom
 
-            // Act
             let answer = ToolCallAnswer(
                 try await client.callTool(
                     "fixture_misclassed", arguments: ["conversation": .string(room.rawValue), "person": .string(kit.world.bob.userID.rawValue)]))
@@ -29,7 +27,6 @@ struct FixtureMisclassedToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(answer == ToolCallAnswer(isError: true, leadingCode: "internal_fault"))
             #expect(steps.isEmpty)
             #expect(operations.isEmpty)

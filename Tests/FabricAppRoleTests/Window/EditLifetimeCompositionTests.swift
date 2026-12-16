@@ -35,7 +35,6 @@ struct EditLifetimeCompositionTests {
     /// accessibility parts, the box keeps its draft and takes the focus back. While the edit is open VoiceOver finds the
     /// editor as the last part of the edited message's element, though it floats over the row outside the table.
     @Test func cancelEndsTheEditAndVoiceOverFindsTheEditorInItsMessage() async throws {
-        // Arrange
         let bench = try await WindowBench.launch(rooms: 1, extra: [TimelineActionsTests.own(Self.own.rawValue, body: "see you at nine")])
         try await bench.open.showRoomWithRows(bench.open.rooms[0])
         let window = bench.window
@@ -53,7 +52,6 @@ struct EditLifetimeCompositionTests {
         let parts = message.accessibilityChildren() ?? []
         let parent = editor.view.accessibilityParent() as AnyObject?
 
-        // Act
         editor.view.cancelButton.performClick(nil)
         let rest = await bench.scene.rest()
         let kinds = try await bench.commandKinds().filter { $0 != SetTypingCommand.kind.rawValue }
@@ -63,7 +61,6 @@ struct EditLifetimeCompositionTests {
         )
         await bench.close()
 
-        // Assert
         #expect((parts.last as AnyObject?) === editor.view, "\(parts)")
         #expect(parent === message)
         #expect(after.editor == nil && after.drawn == nil && !after.listed)
@@ -76,7 +73,6 @@ struct EditLifetimeCompositionTests {
     /// comes back with its text in its row once the room shows again. An untouched edit ends with the room switch and
     /// does not come back. Nothing is recorded either way.
     @Test func roomSwitchKeepsATypedEditAndEndsAnUntouchedOne() async throws {
-        // Arrange
         let bench = try await WindowBench.launch(rooms: 2, messages: 1, extra: [TimelineActionsTests.own(Self.own.rawValue, body: "see you at nine")])
         let rooms = bench.open.rooms
         try await bench.open.showRoomWithRows(rooms[0])
@@ -87,7 +83,6 @@ struct EditLifetimeCompositionTests {
         let typed = try #require(pane.inlineEditor)
         typed.composer.textView.insertText(" sharp", replacementRange: NSRange(location: typed.composer.textView.string.utf16.count, length: 0))
 
-        // Act
         try await bench.open.showRoomWithRows(rooms[1])
         let away = (editor: pane.inlineEditor, drawn: bench.window.timeline.inlineEditor, kept: pane.parkedEdits.holds(at: key))
         try await bench.open.showRoomWithRows(rooms[0])
@@ -102,7 +97,6 @@ struct EditLifetimeCompositionTests {
         let kinds = try await bench.commandKinds().filter { $0 != SetTypingCommand.kind.rawValue }
         await bench.close()
 
-        // Assert
         #expect(away.editor == nil && away.drawn == nil && away.kept)
         #expect(back.editor === typed && back.drawn === typed.view && back.text == "see you at nine sharp")
         #expect(untouched.editor == nil && untouched.kept == false)
@@ -113,7 +107,6 @@ struct EditLifetimeCompositionTests {
     /// A bar taking the composer's place (the account left, was removed, or was invited back) ends the edit: the account
     /// can't send there, so a save could only fail.
     @Test func aBarInTheComposersPlaceEndsTheEdit() async throws {
-        // Arrange
         let bench = try await WindowBench.launch(rooms: 1, extra: [TimelineActionsTests.own(Self.own.rawValue, body: "see you at nine")])
         try await bench.open.showRoomWithRows(bench.open.rooms[0])
         let pane = bench.window.pane
@@ -121,19 +114,16 @@ struct EditLifetimeCompositionTests {
         let editor = try #require(pane.inlineEditor)
         editor.composer.textView.insertText(" sharp", replacementRange: NSRange(location: 0, length: 0))
 
-        // Act
         pane.showStanding(RoomStandingBar.content(of: .invited(.open(nil))))
         let ended = (editor: pane.inlineEditor, drawn: bench.window.timeline.inlineEditor, kept: pane.parkedEdits.holds(at: bench.open.timelineKey))
         await bench.close()
 
-        // Assert
         #expect(ended.editor == nil && ended.drawn == nil && ended.kept == false)
     }
 
     /// Return on an edit whose text was emptied asks the window's Delete question about the message, as Slack does, and
     /// records no empty replacement; declined, the edit stays open.
     @Test func emptiedEditAsksTheWindowToDeleteTheMessage() async throws {
-        // Arrange
         let bench = try await WindowBench.launch(rooms: 1, extra: [TimelineActionsTests.own(Self.own.rawValue, body: "see you at nine")])
         try await bench.open.showRoomWithRows(bench.open.rooms[0])
         let pane = bench.window.pane
@@ -144,14 +134,12 @@ struct EditLifetimeCompositionTests {
         editor.composer.textView.selectAll(nil)
         editor.composer.textView.deleteBackward(nil)
 
-        // Act
         editor.composer.textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
         let rest = await bench.scene.rest()
         let kinds = try await bench.commandKinds().filter { $0 != SetTypingCommand.kind.rawValue }
         let open = pane.inlineEditor
         await bench.close()
 
-        // Assert
         #expect(bench.scene.prompts.confirmations.map(\.confirmTitle) == [AppCopy.deleteConfirm])
         #expect(rest == .resting)
         #expect(kinds == before)
@@ -160,7 +148,6 @@ struct EditLifetimeCompositionTests {
 
     /// The server removing the edited message ends the edit, so Save can never send an `m.replace` of a removed event.
     @Test func removedMessageEndsTheEdit() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: [TimelineActionsTests.own(Self.own.rawValue, body: "see you at nine")]) { scene, _ in
             scene.transport.answerOnce(.get, TimelineActionsTests.syncPath, status: 200, body: #"{"next_batch":"s1"}"#)
             // Keep the second poll open until the editor is on screen and the removal arrives.
@@ -174,14 +161,12 @@ struct EditLifetimeCompositionTests {
         let editor = try #require(pane.inlineEditor)
         editor.composer.textView.insertText(" sharp", replacementRange: NSRange(location: 0, length: 0))
 
-        // Act
         open.scene.transport.answerOnce(.get, TimelineActionsTests.syncPath, status: 200, body: Self.redactionResponse(of: Self.own, in: open.rooms[0]))
         await open.scene.settle { open.window.timeline.model?.hidesRemovedMessage(Self.own) == true }
         let removed = open.window.timeline.model?.hidesRemovedMessage(Self.own) == true
         let after = (editor: pane.inlineEditor, drawn: open.window.timeline.inlineEditor)
         await open.close()
 
-        // Assert
         #expect(removed)
         #expect(after.editor == nil && after.drawn == nil)
     }
@@ -191,7 +176,6 @@ struct EditLifetimeCompositionTests {
     /// text first (Slack's edit closes onto the saved message). The wire holds the poll from s1 until the edit is there to
     /// answer it, as a server's long poll waits for news, so the edit arrives without sync's spacing of empty polls.
     @Test func savedEditorGoesInTheUpdateThatBringsTheSave() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: [TimelineActionsTests.own(Self.own.rawValue, body: "see you at nine")]) { scene, _ in
             scene.transport.answerOnce(.get, TimelineActionsTests.syncPath, status: 200, body: #"{"next_batch":"s1"}"#)
             scene.transport.hold(.get, TimelineActionsTests.syncPath)
@@ -205,7 +189,6 @@ struct EditLifetimeCompositionTests {
         let text = editor.composer.textView
         text.insertText(" sharp", replacementRange: NSRange(location: text.string.utf16.count, length: 0))
 
-        // Act
         editor.view.saveButton.performClick(nil)
         await open.scene.settled { await editor.composer.sendsSettled() }
         let savedAt = open.scene.time.continuous.now
@@ -215,7 +198,6 @@ struct EditLifetimeCompositionTests {
         let after = (shown: Self.shown(Self.own, in: open), waited: savedAt.duration(to: open.scene.time.continuous.now))
         await open.close()
 
-        // Assert
         #expect(held.drawn && held.shown == RichDocument(blocks: [.paragraph([.text("see you at nine")])]))
         #expect(after.shown == RichDocument(blocks: [.paragraph([.text("see you at nine sharp")])]))
         #expect(after.waited < TimelineViewController.inlineSaveWait)
@@ -225,7 +207,6 @@ struct EditLifetimeCompositionTests {
     /// to the same conversation's draft. A second Return alone must not send that draft.
     @Test(arguments: [false, true], [false, true])
     func typingImmediatelyAfterAnEditKeepsTheFirstLetter(recorded: Bool, secondReturn: Bool) async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: [TimelineActionsTests.own(Self.own.rawValue, body: "see you at nine")])
         try await open.showRoomWithRows(open.rooms[0])
         let shell = try #require(open.window.window as? ShellWindow)
@@ -237,7 +218,6 @@ struct EditLifetimeCompositionTests {
         let key = try ComposerFocusRealWindowTests.key("a", shell, code: 0)
         let enter = try ComposerFocusRealWindowTests.key("\r", shell, code: 36)
 
-        // Act
         editor.save()
         if recorded { await open.scene.settled { await editor.composer.sendsSettled() } }
         let held = !editor.composer.textView.isEditable && shell.firstResponder === editor.composer.textView
@@ -248,7 +228,6 @@ struct EditLifetimeCompositionTests {
         await open.scene.settled { await editor.composer.sendsSettled() }
         await open.close()
 
-        // Assert
         #expect(held)
         #expect(untouched == "cp")
         #expect(result.0 == "cap" && result.1)
@@ -257,7 +236,6 @@ struct EditLifetimeCompositionTests {
 
     /// A formatting key can arrive before the first character of the next message.
     @Test func boldImmediatelyAfterAnEditAppliesToTheNewDraft() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: [TimelineActionsTests.own(Self.own.rawValue, body: "see you at nine")])
         try await open.showRoomWithRows(open.rooms[0])
         let shell = try #require(open.window.window as? ShellWindow)
@@ -267,7 +245,6 @@ struct EditLifetimeCompositionTests {
         let bold = try ComposerFocusRealWindowTests.key("b", shell, modifiers: .command, code: 11)
         let letter = try ComposerFocusRealWindowTests.key("k", shell, code: 40)
 
-        // Act
         editor.save()
         let accepted = shell.performKeyEquivalent(with: bold)
         shell.sendEvent(letter)
@@ -275,14 +252,12 @@ struct EditLifetimeCompositionTests {
         await open.scene.settled { await editor.composer.sendsSettled() }
         await open.close()
 
-        // Assert
         #expect(accepted)
         #expect(result == RichDocument(blocks: [.paragraph([.styled(.bold, [.text("k")])])]))
     }
 
     /// Command-V can arrive before the reply's edited row is ready. Use only the thread's draft.
     @Test func pasteImmediatelyAfterSavingAReplyStaysInTheThread() async throws {
-        // Arrange
         let open = try await Self.launchThreads()
         await Self.openThread(0, in: open)
         let shell = try #require(open.window.window as? ShellWindow)
@@ -304,14 +279,12 @@ struct EditLifetimeCompositionTests {
         text.insertText(" revised", replacementRange: NSRange(location: text.string.utf16.count, length: 0))
         let paste = try ComposerFocusRealWindowTests.key("v", shell, modifiers: .command, code: 9)
 
-        // Act
         editor.save()
         let accepted = shell.performKeyEquivalent(with: paste)
         let result = (reply.textView.string, channel.textView.string, shell.firstResponder === reply.textView)
         await open.scene.settled { await editor.composer.sendsSettled() }
         await open.close()
 
-        // Assert
         #expect(accepted)
         #expect(result.0 == "blue pigment")
         #expect(result.1.isEmpty)
@@ -379,13 +352,11 @@ struct EditLifetimeCompositionTests {
     /// In the thread card, Up in the empty box edits the account's newest reply of the thread in the card, never in the
     /// conversation; after Cancel, the card's Edit on that reply's row edits it in the card too.
     @Test func threadCardUpAndEditEditTheCardsOwnReply() async throws {
-        // Arrange
         let open = try await Self.launchThreads()
         await Self.openThread(0, in: open)
         let card = open.window.threadCard
         let composer = try #require(card.composer)
 
-        // Act
         composer.textView.doCommand(by: #selector(NSResponder.moveUp(_:)))
         let fromUp = (card: card.inlineEditor?.message.event, pane: open.window.pane.inlineEditor, drawn: card.timeline.inlineEditor != nil)
         card.inlineEditor?.cancel()
@@ -394,7 +365,6 @@ struct EditLifetimeCompositionTests {
         let fromEdit = (card: card.inlineEditor?.message.event, pane: open.window.pane.inlineEditor, drawn: card.timeline.inlineEditor != nil)
         await open.close()
 
-        // Assert
         #expect(fromUp.card == Self.mine[0] && fromUp.pane == nil && fromUp.drawn)
         #expect(fromEdit.card == Self.mine[0] && fromEdit.pane == nil && fromEdit.drawn)
     }
@@ -403,14 +373,12 @@ struct EditLifetimeCompositionTests {
     /// first thread opens again), and keeps an edit with typed changes, which comes back with its text, beside the card's
     /// new composer, when the first thread opens again.
     @Test func anotherThreadEndsAnUntouchedEditAndKeepsATypedOne() async throws {
-        // Arrange
         let open = try await Self.launchThreads()
         let card = open.window.threadCard
         await Self.openThread(0, in: open)
         let row = try #require(card.timeline.displayed.first { $0.id == .item(.event(Self.mine[0])) })
         card.timeline.perform(.edit, on: row)
 
-        // Act
         await Self.openThread(1, in: open)
         let untouchedAway = (editor: card.inlineEditor, drawn: card.timeline.inlineEditor)
         await Self.openThread(0, in: open)
@@ -426,7 +394,6 @@ struct EditLifetimeCompositionTests {
         let typedBack = (editor: card.inlineEditor, drawn: card.timeline.inlineEditor, text: card.inlineEditor?.composer.textView.string)
         await open.close()
 
-        // Assert
         #expect(untouchedAway.editor == nil && untouchedAway.drawn == nil && untouchedBack == nil)
         #expect(typedAway.editor == nil && typedAway.drawn == nil)
         #expect(typedBack.editor === typed && typedBack.drawn === typed.view && typedBack.text == "my reply 0 sharp")
@@ -463,7 +430,6 @@ struct EditLifetimeCompositionTests {
     /// departure, so neither holds the departed session's sender or comes back if the account signs in again; the first
     /// account's edit, kept while the second account showed, comes back once the window shows the first account again.
     @Test func aLeavingAccountTakesItsEditsAndTheOtherAccountKeepsItsOwn() async throws {
-        // Arrange
         let open = try await Self.launchTwoAccounts()
         let window = open.window
         let pane = window.pane
@@ -484,7 +450,6 @@ struct EditLifetimeCompositionTests {
         _ = try Self.editWithChanges(Self.secondOwn[1], in: open)
         let before = (first: pane.parkedEdits.holds(at: firstKey), kept: pane.parkedEdits.holds(at: keptKey))
 
-        // Act
         try await SignedOutAccountCompositionTests.retireTheSecondAccount(in: open)
         await open.scene.settle { window.session?.surface.key == open.account.key }
         let after = (kept: pane.parkedEdits.holds(at: keptKey), open: pane.parkedEdits.holds(at: openKey))
@@ -493,7 +458,6 @@ struct EditLifetimeCompositionTests {
         let back = pane.inlineEditor
         await open.close()
 
-        // Assert
         #expect(before == (true, true))
         #expect(after == (false, false))
         #expect(back === firstEdit && firstEdit.composer.textView.string == "see you at nine sharp")
@@ -504,7 +468,6 @@ struct EditLifetimeCompositionTests {
     /// built again over new parts with the same preferences (a relaunch) starts with the bar expanded. The preferences in
     /// the app's user defaults keep it across a new reading of them, collapsed until expanded.
     @Test func formattingBarChoiceIsTheWindowsAndOutlivesIt() async throws {
-        // Arrange
         let bench = try await WindowBench.launch(rooms: 1, messages: 1)
         try await bench.open.showRoomWithRows(bench.open.rooms[0])
         let window = bench.window
@@ -513,7 +476,6 @@ struct EditLifetimeCompositionTests {
         let started = (conversation.formattingShown, thread.formattingShown, window.parts.preferences.formattingBarShown)
         let defaults = try #require(UserDefaults(suiteName: try TestScratch.newDefaultsDomain(named: "formatting")))
 
-        // Act
         conversation.formattingButton.performClick(nil)
         let expanded = (conversation.formattingShown, thread.formattingShown, window.parts.preferences.formattingBarShown)
         let relaunched = MainWindowController(parts: Self.relaunchedParts(window.parts))
@@ -525,7 +487,6 @@ struct EditLifetimeCompositionTests {
         relaunched.close()
         await bench.close()
 
-        // Assert
         #expect(conversation.formatting === thread.formatting)
         #expect(started == (false, false, false))
         #expect(expanded == (true, true, true))
@@ -535,20 +496,17 @@ struct EditLifetimeCompositionTests {
     /// Every window of the app follows the one formatting bar choice at once: Aa in one window's box shows the bar in a
     /// second window's boxes too, the conversation's and the thread's, without either window being built again.
     @Test func formattingBarChoiceIsSharedByEveryWindowOfTheApp() async throws {
-        // Arrange
         let bench = try await WindowBench.launch(rooms: 1, messages: 1)
         try await bench.open.showRoomWithRows(bench.open.rooms[0])
         let window = bench.window
         let second = MainWindowController(parts: window.parts)
         let before = (second.pane.composerSurface.formattingShown, second.threadCard.composerSurface.formattingShown)
 
-        // Act
         window.pane.composerSurface.formattingButton.performClick(nil)
         let after = (second.pane.composerSurface.formattingShown, second.threadCard.composerSurface.formattingShown)
         second.close()
         await bench.close()
 
-        // Assert
         #expect(before == (false, false))
         #expect(after == (true, true))
     }

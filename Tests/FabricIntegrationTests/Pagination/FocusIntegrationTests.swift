@@ -19,16 +19,13 @@ struct FocusIntegrationTests {
     /// A link to an event tuwunel does not have: the timeline's focus state says not found.
     @Test func permalinkToUnknownEventReportsNotFound() async throws {
         try await HistoryFixture.with { fixture in
-            // Arrange
             let room = try await fixture.sharedRoom(name: "missing link")
             try await fixture.bobSends(2, prefix: "filler", in: room)
             try await fixture.syncer.sync(limit: 5)
             let missing = try EventId("$fabricatedmissingevent0000000000000000000000")
 
-            // Act
             let focus = try await FocusTimeline.focus(on: missing, in: room, fixture: fixture)
 
-            // Assert
             #expect(focus == .notFound(missing))
         }
     }
@@ -37,17 +34,14 @@ struct FocusIntegrationTests {
     /// the window on the original, which shows the edited text.
     @Test func permalinkToEditOpensTheOriginal() async throws {
         try await HistoryFixture.with { fixture in
-            // Arrange
             let room = try await fixture.sharedRoom(name: "edit link")
             let original = try await fixture.bob.sendText("lunch at noon", to: room)
             let edit = try await fixture.bob.edit(original, to: "lunch at one", in: room)
             try await fixture.bobSends(8, prefix: "filler", in: room)
             try await fixture.syncer.sync(limit: 3)
 
-            // Act
             let shown = try await FocusTimeline.open(edit, showing: original, in: room, fixture: fixture)
 
-            // Assert
             #expect(shown.focus == .placed(original))
             #expect(shown.anchor == .around(original))
             #expect(shown.text == RichContent.document(plainBody: "lunch at one"))
@@ -58,17 +52,14 @@ struct FocusIntegrationTests {
     /// with its context, within the range.
     @Test func jumpToDateOpensTheTranscriptAtTheFirstMessageAfterTheInstant() async throws {
         try await HistoryFixture.with { fixture in
-            // Arrange
             let room = try await fixture.sharedRoom(name: "jump to date")
             let sent = try await fixture.bobSends(3, prefix: "day", in: room)
             try await fixture.bobSends(8, prefix: "later", in: room)
             try await fixture.syncer.sync(limit: 3)
             let instant = try await FocusTimeline.timestamp(of: sent[1], in: room, fixture: fixture)
 
-            // Act
             let result = await fixture.controller.paginate(.focusDate(room, instant, .forward))
 
-            // Assert
             guard case .focusedDate(.centred(let landing)) = result else {
                 Issue.record("the jump did not centre a message: \(result)")
                 return
@@ -83,7 +74,6 @@ struct FocusIntegrationTests {
     /// nor its replies: opening the thread through the production model shows every reply, in tuwunel's order.
     @Test func threadOlderThanTheFirstSyncWindowShowsEveryReplyOnOpen() async throws {
         try await HistoryFixture.with { fixture in
-            // Arrange
             let room = try await fixture.sharedRoom(name: "old thread")
             let root = try await fixture.bob.sendText("root", to: room)
             var replies: [EventId] = []
@@ -93,10 +83,8 @@ struct FocusIntegrationTests {
             try await fixture.bobSends(8, prefix: "filler", in: room)
             try await FocusTimeline.syncAndKeepPosition(limit: 3, fixture: fixture)
 
-            // Act
             let rows = try await FocusTimeline.openThread(root, in: room, rows: 4, fixture: fixture)
 
-            // Assert
             #expect(rows.map(\.event) == replies)
         }
     }
@@ -105,7 +93,6 @@ struct FocusIntegrationTests {
     /// the reply shows its reaction.
     @Test func backFilledThreadReplyShowsItsReactions() async throws {
         try await HistoryFixture.with { fixture in
-            // Arrange
             let room = try await fixture.sharedRoom(name: "reacted thread")
             let root = try await fixture.bob.sendText("root", to: room)
             let reply = try await fixture.bob.sendThreadReply("reply", root: root, to: room)
@@ -113,10 +100,8 @@ struct FocusIntegrationTests {
             try await fixture.bobSends(8, prefix: "filler", in: room)
             try await FocusTimeline.syncAndKeepPosition(limit: 3, fixture: fixture)
 
-            // Act
             let rows = try await FocusTimeline.openThread(root, in: room, rows: 1, fixture: fixture)
 
-            // Assert
             #expect(rows.map(\.event) == [reply])
             #expect(rows.first?.reactions == [ShownReaction(key: "👍", count: 1)])
         }

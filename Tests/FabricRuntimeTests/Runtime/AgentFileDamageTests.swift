@@ -25,7 +25,6 @@ struct AgentFileDamageTests {
     /// first agent showed stays delivered, alerting once, and no later pass adds or removes it.
     @Test(arguments: [AgentFileDamage.torn, .rolledBack])
     func aDamagedAgentFileOpensAsItsDamageSaysAndTheShownNoticeStaysDeliveredOnce(_ damage: AgentFileDamage) async throws {
-        // Arrange
         let time = ManualTimeSource()
         let center = NoticeCenter()
         let unit = try await RuntimeUnit.make(role: .agent, presenting: .given(center), time: time.timeSource)
@@ -36,14 +35,12 @@ struct AgentFileDamageTests {
         let consumed = try await Self.earlierAgents(of: unit, presentingTo: center, notice: identifier, keepingACopyIn: copy)
         let uiPosition = damage.positionAfterDamage(consumed)
 
-        // Act
         try damage.apply(in: unit.paths, rollingBackTo: copy)
         let reopened = try await AgentStatusStore.open(unit.paths, profile: .host)
         let noticer = NoticeRig.noticer(unit: unit, center: center, store: reopened)
         let passes = [await noticer.pass(), await noticer.pass()]
         let relayed = try await AgentFilePosition.relay(through: reopened)
 
-        // Assert
         #expect(reopened.opening == damage.expectedOpening)
         #expect((relayed.file == consumed.file) == damage.keepsFileIdentity)
         #expect(passes.allSatisfy { $0.added.isEmpty && $0.removed.isEmpty })

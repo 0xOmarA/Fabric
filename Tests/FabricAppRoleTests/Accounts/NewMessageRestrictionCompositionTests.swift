@@ -23,7 +23,6 @@ struct NewMessageRestrictionCompositionTests {
     /// The suspended account's New Message to Ava: the line under the To row names the suspension and the account's
     /// server, no composer for a new chat shows, and no `sync.openDM` is recorded.
     @Test func suspendedAccountsNewMessageSaysSoAndOffersNoNewConversation() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         let room = AccountRestrictionCompositionTests.refusedRoom
@@ -33,7 +32,6 @@ struct NewMessageRestrictionCompositionTests {
         let health = open.session.health
         await open.scene.settle { health.selection == .banner(.session(.restricted(.suspended))) }
 
-        // Act
         open.window.showNewMessage(to: [Self.ava], in: open.session)
         await open.scene.settle { open.window.newMessage?.pane.people == [Self.ava] }
         await open.commandsSettled()
@@ -42,7 +40,6 @@ struct NewMessageRestrictionCompositionTests {
         let kinds = try await open.scene.intentKinds(of: open.account.key)
         await open.close()
 
-        // Assert
         #expect(line == L10n.newMessageSuspendedLine(server: "fabric.test"))
         #expect(composer == nil)
         #expect(!kinds.contains("sync.openDM"))

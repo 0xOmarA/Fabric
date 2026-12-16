@@ -11,29 +11,23 @@ struct ServerTrustTests {
     /// Under the system's settings alone no host has an authority of the test's: the system decides every chain.
     @Test(arguments: ["127.0.0.1", "localhost", "id.example.org"])
     func systemTrustNamesNoAuthority(_ host: String) {
-        // Arrange
         let trust = ServerTrust.system
 
-        // Act
         let authorities = trust.authorities(for: host)
 
-        // Assert
         #expect(authorities.isEmpty)
     }
 
     /// A named authority is trusted for loopback hosts, and for no other host, whatever it looks like.
     @Test func namedAuthorityIsTrustedForLoopbackHostsOnly() throws {
-        // Arrange
         let trust = try ServerTrust(loopbackAuthority: Data(Fixture.authority.utf8))
         let der = try #require(ServerTrust.certificates(in: Data(Fixture.authority.utf8)).first)
         let loopback = ["127.0.0.1", "localhost", "::1"]
         let others = ["id.example.org", "192.168.1.20", "127.0.0.1.example.org", "10.0.0.1", "localhost.example.org"]
 
-        // Act
         let forLoopback = loopback.map { trust.authorities(for: $0) }
         let forOthers = others.map { trust.authorities(for: $0) }
 
-        // Assert
         #expect(forLoopback == loopback.map { _ in [der] })
         #expect(forOthers == others.map { _ in [] })
     }
@@ -41,16 +35,13 @@ struct ServerTrustTests {
     /// The authority file holds PEM blocks (every one is taken) or one DER certificate; a file with no certificate, or
     /// a block that is not one, is refused.
     @Test func authorityFileIsReadAsPEMOrDER() throws {
-        // Arrange
         let both = Data((Fixture.authority + "\n" + Fixture.otherAuthority).utf8)
         let der = try #require(ServerTrust.certificates(in: Data(Fixture.authority.utf8)).first)
         let notACertificate = Data("-----BEGIN CERTIFICATE-----\nAAECAwQF\n-----END CERTIFICATE-----\n".utf8)
 
-        // Act
         let fromPEM = try ServerTrust(loopbackAuthority: both)
         let fromDER = try ServerTrust(loopbackAuthority: der)
 
-        // Assert
         guard case .loopbackAlsoTrusting(let pemAuthorities) = fromPEM else {
             Issue.record("PEM read as \(fromPEM)")
             return
@@ -63,14 +54,11 @@ struct ServerTrustTests {
 
     /// Loopback is localhost, 127.0.0.0/8 and ::1, and nothing that only looks like them.
     @Test func loopbackHostsAreOnlyThisMacsOwnAddresses() {
-        // Arrange
         let loopback = ["localhost", "LOCALHOST", "127.0.0.1", "127.8.9.10", "::1", "[::1]"]
         let others = ["127.0.0.1.example.org", "localhost.example.org", "128.0.0.1", "127.0.0", "127.0.0.256", "::2", "example.org", ""]
 
-        // Act
         let read = (loopback + others).map(ServerTrust.isLoopback)
 
-        // Assert
         #expect(read == loopback.map { _ in true } + others.map { _ in false })
     }
 
@@ -78,7 +66,6 @@ struct ServerTrustTests {
     /// whatever its trust: a password challenge, and a server trust challenge without a chain.
     @Test(arguments: [NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodServerTrust])
     func delegateLeavesOtherChallengesToTheSystem(_ method: String) throws {
-        // Arrange
         let delegate = SessionDelegate(trust: try ServerTrust(loopbackAuthority: Data(Fixture.authority.utf8)))
         let space = URLProtectionSpace(host: "127.0.0.1", port: 8448, protocol: NSURLProtectionSpaceHTTPS, realm: nil, authenticationMethod: method)
         let challenge = URLAuthenticationChallenge(
@@ -86,10 +73,8 @@ struct ServerTrustTests {
         let task = URLSession(configuration: .ephemeral).dataTask(with: try #require(URL(string: "https://127.0.0.1:8448/")))
         let answered = Mutex<[URLSession.AuthChallengeDisposition]>([])
 
-        // Act
         delegate.urlSession(URLSession.shared, task: task, didReceive: challenge) { disposition, _ in answered.withLock { $0.append(disposition) } }
 
-        // Assert
         #expect(answered.withLock { $0 } == [.performDefaultHandling])
     }
 }

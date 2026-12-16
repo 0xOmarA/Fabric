@@ -16,7 +16,6 @@ struct CorruptionTests {
     /// files rename them aside and create new ones under `recreate`; the account store, the inbox and the
     /// registry stay byte-identical under `salvageReadOnly`.
     @Test func corruptCrashSafeFileIsRecreatedAndPowerSafeFileIsNotTouched() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let notes = try SchemaModuleSet([NoteModule.self])
         let crashSafe: [(StoreFileKind, URL)] = [(.agentStatus, fixture.root.agentStore), (.uiState, fixture.root.uiStore)]
@@ -29,7 +28,6 @@ struct CorruptionTests {
         try damaged.forEach { try FileBytes.flip($0, range: Self.damage) }
         let damagedDigests = try damaged.map(FileBytes.databaseDigests)
 
-        // Act
         var recreated: [URL] = []
         var contents: [[String]] = []
         for (kind, url) in crashSafe {
@@ -51,7 +49,6 @@ struct CorruptionTests {
             _ = try await fixture.acquirer().acquire(fixture.store, as: .app, wait: .immediate)
         }
 
-        // Assert
         #expect(recreated.map(\.lastPathComponent) == ["agent.sqlite.corrupt-1", "ui.sqlite.corrupt-1"])
         #expect(try recreated.map(FileBytes.digest) == [damagedDigests[0][0], damagedDigests[1][0]])
         #expect(contents == [[], []])
@@ -65,7 +62,6 @@ struct CorruptionTests {
     /// A recreated file that is damaged again is renamed to the next free aside name, `.corrupt-2`, beside the kept
     /// `.corrupt-1`: an earlier copy is never overwritten (backbone 5.2).
     @Test func secondDamageOfARecreatedFileTakesTheNextAsideName() async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "store")
         let url = root.appending(path: "agent.sqlite")
         let notes = try SchemaModuleSet([NoteModule.self])
@@ -74,10 +70,8 @@ struct CorruptionTests {
         try await Self.reopen(url, kind: .agentStatus, modules: notes)
         try FileBytes.flip(url, range: Self.damage)
 
-        // Act
         let opening = try await SharedDatabase.open(url, kind: .agentStatus, modules: notes, profile: .agent)
 
-        // Assert
         guard case .recreated(_, let aside) = opening else {
             Issue.record("the damaged file was not recreated")
             return

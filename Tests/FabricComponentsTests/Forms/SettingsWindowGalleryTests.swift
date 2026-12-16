@@ -9,20 +9,17 @@ struct SettingsWindowGalleryTests {
     /// Native layout keeps a full-width title above navigation and content at every supported height.
     @Test(arguments: [480.0, 640.0, 920.0])
     func titleStaysPinnedAndNavigationKeepsItsWidth(height: Double) {
-        // Arrange
         let root = NSView(frame: SettingsWindowLayout.initialFrame)
         let title = NSView()
         let columns = NSView()
         let navigation = NSView()
         let content = NSView()
 
-        // Act
         SettingsWindowLayout.installColumns(navigation: navigation, content: content, in: columns)
         SettingsWindowLayout.installTitle(title, above: columns, in: root)
         root.setFrameSize(CGSize(width: 780, height: height))
         root.layoutSubtreeIfNeeded()
 
-        // Assert
         #expect(title.frame == CGRect(x: 0, y: height - 77, width: 780, height: 77))
         #expect(columns.frame == CGRect(x: 0, y: 0, width: 780, height: height - 77))
         #expect(navigation.frame == CGRect(x: 0, y: 0, width: 221, height: height - 77))
@@ -32,14 +29,12 @@ struct SettingsWindowGalleryTests {
     /// A long duplicate account name cannot use the ID's reserved width in the 40 pt header.
     @Test(arguments: ComponentGalleryAppearance.allCases, ["alpha.example.org", "beta.example.org"])
     func duplicateLongNamesKeepTheirDistinctServer(appearance: ComponentGalleryAppearance, server: String) throws {
-        // Arrange
         let native = try #require(NSAppearance(named: appearance.appearance))
         let name = String(repeating: "Shared Account ", count: 8)
         let id = "@" + String(repeating: "local", count: 15) + ":" + server
         let label = SettingsAccountIdentifier(id, server: server, font: .systemFont(ofSize: 15))
         let slot = NSView()
 
-        // Act
         let root = Self.host(SettingsAccountIdentity(identifier: label) {
             Text(name).font(.system(size: 18, weight: .bold))
         } detail: { _ in
@@ -47,7 +42,6 @@ struct SettingsWindowGalleryTests {
         }.frame(height: 40, alignment: .bottom), width: 498.5, appearance: native)
         let frame = try #require(Self.frame(slot, in: root))
 
-        // Assert
         #expect(root.bounds.height == 40)
         #expect(label.complete == id)
         #expect(label.displayed.hasPrefix("@local"))

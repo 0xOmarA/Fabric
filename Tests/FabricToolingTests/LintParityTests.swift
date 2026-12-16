@@ -147,7 +147,6 @@ struct LintParityTests {
     /// as printed its L17 finding differed, so the bad fixture showed as a difference although the engine matched
     /// it byte for byte. The engine's `lint: read N files once, started K tools` line is no difference either.
     @Test func parityRunsTheL29FixturesWithL17OnTheOldScriptAndFindsAMatchingEngineIdentical() async throws {
-        // Arrange
         let checkout = try ParityCheckout.make()
         let oldScript = try checkout.writeOldScriptStandIn()
         try checkout.write(
@@ -157,11 +156,9 @@ struct LintParityTests {
                 status: 1),
             as: .new)
 
-        // Act
         let capture = try await checkout.captureOld(oldScript: oldScript)
         let compare = try await checkout.compare()
 
-        // Assert
         #expect(capture.status == 0)
         #expect(compare.standardOutput == "parity: 1 runs compared, 0 differ, 1 finding lines in the references\n")
         #expect(compare.status == 0)
@@ -170,16 +167,13 @@ struct LintParityTests {
     /// An old script that did not run the rule prints clean on a bad fixture; when the new side does the same the
     /// pair is identical, yet it proves nothing, so compare reports the reference as void and fails.
     @Test func parityFailsWhenTheOldScriptFoundNothingInABadFixture() async throws {
-        // Arrange
         let checkout = try ParityCheckout.make()
         let clean = LintRunRecord(standardOutput: "", standardError: "lint: clean\n", status: 0)
         try checkout.write(clean, as: .old)
         try checkout.write(clean, as: .new)
 
-        // Act
         let compare = try await checkout.compare()
 
-        // Assert
         #expect(
             compare.standardOutput
                 == "VOID reference fx-L29-bad-colour/L29: the old script found nothing in a bad fixture, so it did not run the rule\n"
@@ -192,14 +186,11 @@ struct LintParityTests {
     /// makes a corpus or runs a script.
     @Test(arguments: OldScriptSource.allCases)
     func captureOldRefusesARunThatDoesNotNameExactlyOneOldScript(_ source: OldScriptSource) async throws {
-        // Arrange
         let checkout = try ParityCheckout.make()
         let oldScript = try checkout.writeOldScriptStandIn()
 
-        // Act
         let capture = try await checkout.captureOld(naming: source, oldScript: oldScript)
 
-        // Assert
         #expect(capture.standardError == "parity: capture-old needs exactly one of --ref and --old-script\n")
         #expect(capture.status == 64)
         #expect(!FileManager.default.fileExists(atPath: checkout.output.appending(path: "old").path(percentEncoded: false)))

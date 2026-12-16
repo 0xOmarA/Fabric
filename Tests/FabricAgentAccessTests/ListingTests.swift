@@ -55,13 +55,10 @@ struct ListingTests {
 
     /// Before approval every tool is listed with its declared schema, whatever the gates say.
     @Test func unapprovedClientIsListedEveryToolUngated() async throws {
-        // Arrange
         let server = try Self.server(standing: .notApproved(AccessWorld.client))
 
-        // Act
         let listing = try await server.listTools(for: AccessWorld.peer(), page: ListPage(cursor: nil))
 
-        // Assert
         #expect(listing.tools.map(\.name) == ["name_length", "gated_room_read"])
         #expect(Self.accountProperty(of: listing.tools.first)?["enum"] == nil)
     }
@@ -70,15 +67,12 @@ struct ListingTests {
     /// account whose server allows display names, with `account` an optional one-value enum; `name_length` on both,
     /// with `account` required.
     @Test func approvedClientIsListedToolsOnTheAccountsWhereTheyWork() async throws {
-        // Arrange
         let server = try Self.server(standing: Self.bothGrants)
 
-        // Act
         let listing = try await server.listTools(for: AccessWorld.peer(), page: ListPage(cursor: nil))
         let gated = listing.tools.first { $0.name == "gated_room_read" }
         let named = listing.tools.first { $0.name == "name_length" }
 
-        // Assert
         #expect(Self.accountProperty(of: gated)?["enum"] == ["@alice:example.org"])
         #expect(Self.required(of: gated) == ["conversation"])
         #expect(Self.accountProperty(of: named)?["enum"] == ["@alice:example.org", "@alice:work.example.org"])
@@ -89,17 +83,14 @@ struct ListingTests {
     /// with facts for alice only, `name_length` is listed with `account` required and offering both alice and bob,
     /// while `gated_room_read`, whose gate needs the facts, is offered on alice alone.
     @Test func ungatedToolStaysListedOnAnAccountWhoseFactsCannotBeRead() async throws {
-        // Arrange
         let server = AccessWorld.server(
             try Self.catalog(), standing: AccessWorld.aliceAndBob,
             facts: FixedFacts(accounts: [AccessWorld.aliceKey: AccessWorld.member()], rooms: [:]))
 
-        // Act
         let listing = try await server.listTools(for: AccessWorld.peer(), page: ListPage(cursor: nil))
         let named = listing.tools.first { $0.name == "name_length" }
         let gated = listing.tools.first { $0.name == "gated_room_read" }
 
-        // Assert
         #expect(Self.accountProperty(of: named)?["enum"] == ["@alice:example.org", "@bob:example.org"])
         #expect(Self.required(of: named) == ["account", "name"])
         #expect(Self.accountProperty(of: gated)?["enum"] == ["@alice:example.org"])
@@ -109,7 +100,6 @@ struct ListingTests {
     /// account whose facts cannot be read, `checked_accounts` is listed while `gated_room_read`, whose display-name
     /// gate decides its listing, is not.
     @Test func toolWhoseOnlyAccountGateIsConditionalStaysListedOnAnAccountWhoseFactsCannotBeRead() async throws {
-        // Arrange
         let server = AccessWorld.server(
             try AccessCatalog {
                 CheckedAccounts.self
@@ -117,26 +107,21 @@ struct ListingTests {
             }, standing: AccessWorld.approved([AccessWorld.grant(AccessWorld.alice, key: AccessWorld.aliceKey, scope: .read)]),
             facts: FixedFacts(accounts: [:], rooms: [:]))
 
-        // Act
         let listing = try await server.listTools(for: AccessWorld.peer(), page: ListPage(cursor: nil))
 
-        // Assert
         #expect(listing.tools.map(\.name) == ["checked_accounts"])
     }
 
     /// Two connections of the same principal get identical listings, and a page cursor Fabric never gave is invalid.
     @Test func listingDependsOnThePrincipalAloneAndRefusesForeignCursors() async throws {
-        // Arrange
         let server = try Self.server(standing: Self.bothGrants)
 
-        // Act
         let first = try await server.listTools(for: AccessWorld.peer(connection: 1), page: ListPage(cursor: nil))
         let second = try await server.listTools(for: AccessWorld.peer(connection: 2), page: ListPage(cursor: nil))
         let foreign = await #expect(throws: MCPFault.self) {
             try await server.listTools(for: AccessWorld.peer(), page: ListPage(cursor: "page-2"))
         }
 
-        // Assert
         #expect(first == second)
         #expect(foreign?.code == .invalidParams)
     }
@@ -145,7 +130,6 @@ struct ListingTests {
     /// a page of two without one, every tool once and in catalog order; the cursor pages only for the client it was given
     /// to, so another client sending it gets `-32602`.
     @Test func listingPagesAndItsCursorPagesOnlyForItsClient() async throws {
-        // Arrange
         let other = ClientKey(sha256Digest: Array(repeating: 9, count: 32))
         let server = CommandWorld().server(
             try AccessCatalog {
@@ -162,14 +146,12 @@ struct ListingTests {
             }, grants: FixedGrants(standings: ["approved": .notApproved(AccessWorld.client), "other": .notApproved(other)]),
             facts: FixedFacts(accounts: [:], rooms: [:]), listPageSize: .fixtureCatalog)
 
-        // Act
         let first = try await server.listTools(for: AccessWorld.peer(), page: ListPage(cursor: nil))
         let second = try await server.listTools(for: AccessWorld.peer(), page: ListPage(cursor: first.next))
         let foreign = await #expect(throws: MCPFault.self) {
             try await server.listTools(for: AccessWorld.peer("other"), page: ListPage(cursor: first.next))
         }
 
-        // Assert
         #expect(first.tools.map(\.name) == [
             "name_length", "gated_room_read", "no_arguments", "display_name_accounts", "granted_accounts", "checked_accounts", "held_call", "held_wait",
         ])
@@ -182,13 +164,10 @@ struct ListingTests {
     /// reads Fabric's own state (read-only, closed world), `gated_room_read` may publish a receipt (not read-only,
     /// not destructive, idempotent).
     @Test func annotationsDeriveFromTheEffectAndTheRaisingRule() async throws {
-        // Arrange
         let server = try Self.server(standing: .notApproved(AccessWorld.client))
 
-        // Act
         let listing = try await server.listTools(for: AccessWorld.peer(), page: ListPage(cursor: nil))
 
-        // Assert
         #expect(
             listing.tools.first?.annotations
                 == ["title": "Name Length", "readOnlyHint": true, "openWorldHint": false])

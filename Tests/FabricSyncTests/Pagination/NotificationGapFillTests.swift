@@ -16,7 +16,6 @@ struct NotificationGapFillTests {
     /// R1-B1 (unit variant): a visible-gap demand fills and closes the gap first; the fill then finds no work
     /// row (PN deletes it with the gap) and succeeds without a request of its own.
     @Test func fillWhoseWorkEndedSucceedsWithoutRequestAgainstScriptedServer() async throws {
-        // Arrange
         let fixture = try await PaginationFixture.make(try ServerRoom(tag: "rb", head: 41))
         try await fixture.createRoom()
         try await fixture.applySync(try fixture.room.sync(since: nil, limit: 10, epoch: 1))
@@ -25,11 +24,9 @@ struct NotificationGapFillTests {
         _ = await fixture.controller.paginate(.visibleGap(gap, targetVisibleItems: try VisibleItemTarget(100)))
         let requestsBefore = await fixture.server.requests(.messages).count
 
-        // Act
         let outcome = try await fixture.run(intent)
         let shape = try await fixture.shape()
 
-        // Assert
         #expect(outcome == .removed || outcome == .succeeded)
         #expect(await fixture.server.requests(.messages).count == requestsBefore)
         #expect(shape.shape.main == [.boundary(.roomStart)] + (0...40).map(ShapeItem.event))
@@ -40,7 +37,6 @@ struct NotificationGapFillTests {
     /// appended after the gap, never contiguously; the fill pages from `next_batch` bounded by `since` and
     /// places the quarantined events between the older events and the newer batch in server order.
     @Test func quarantinedDeltaIsPlacedByItsGapFillInScriptedServerOrder() async throws {
-        // Arrange
         var room = try ServerRoom(tag: "qg", head: 51)
         let fixture = try await PaginationFixture.make(room)
         try await fixture.createRoom()
@@ -50,7 +46,6 @@ struct NotificationGapFillTests {
         let quarantine = QuarantineWrite(account: PaginationFixture.me, anomalies: fixture.anomalies)
         let delta = try QuarantineFixture.joinedDelta(room.room)
 
-        // Act
         let outcome = try await fixture.write { txn throws(StoreFailure) in
             try quarantine.write(
                 QuarantinedDelta(
@@ -70,7 +65,6 @@ struct NotificationGapFillTests {
         let fill = try await fixture.run(try await fixture.createGapFill(gap))
         let filled = try await fixture.shape()
 
-        // Assert
         #expect(outcome.timeline.gapsPlaced.count == 1)
         #expect(sealed.shape.main.suffix(2) == [.event(50), .gap(ShapeGap(backward: 61, forward: 51, cause: .quarantined))])
         #expect(appended.shape.main.suffix(6) == [.event(50), .gap(ShapeGap(backward: 61, forward: 51, cause: .limitedSync))] + (61...64).map(ShapeItem.event))
@@ -91,7 +85,6 @@ struct NotificationGapFillTests {
     /// quarantine applies that residue at once, so both rows exist unresolved before the fill, and the fill's
     /// transaction that places the event resolves them, before the ledger evaluates it.
     @Test func defectiveSectionReceiptResolvesWhenItsGapFillPlacesTheEvent() async throws {
-        // Arrange
         var room = try ServerRoom(tag: "qm", head: 51)
         let fixture = try await PaginationFixture.make(room)
         try await fixture.createRoom()
@@ -103,7 +96,6 @@ struct NotificationGapFillTests {
         let quarantine = QuarantineWrite(account: PaginationFixture.me, anomalies: fixture.anomalies)
         let roomID = room.room
 
-        // Act
         let outcome = try await fixture.write { txn throws(StoreFailure) in
             try quarantine.write(
                 QuarantinedDelta(
@@ -117,7 +109,6 @@ struct NotificationGapFillTests {
         let after = try await fixture.read { snapshot throws(StoreFailure) in try ResidueRows(roomID, user: PaginationFixture.me, in: snapshot) }
         let key = try #require(try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(MainKeyProbe.ofEvent, read.rawValue).first })
 
-        // Assert
         #expect(outcome.residue == .applied)
         #expect(before == ResidueRows(receipt: [ResidueRow(event: read.rawValue, resolved: nil)], fullyRead: [ResidueRow(event: read.rawValue, resolved: nil)]))
         #expect(fill == .removed || fill == .succeeded)
@@ -127,7 +118,6 @@ struct NotificationGapFillTests {
     /// A definitive rejection of the fill's page makes the gap `unavailable` and the intent succeeds: every end
     /// is visible on the gap row, never a terminal failure (attack R3-INTEGRITY-07).
     @Test func definitiveRejectionMakesGapUnavailableAndTheFillSucceeds() async throws {
-        // Arrange
         let fixture = try await PaginationFixture.make(try ServerRoom(tag: "dr", head: 41))
         try await fixture.createRoom()
         try await fixture.applySync(try fixture.room.sync(since: nil, limit: 10, epoch: 1))
@@ -135,11 +125,9 @@ struct NotificationGapFillTests {
         await fixture.server.script(.messages, .failure(.rejected(.forbidden, status: 403)))
         let intent = try await fixture.createGapFill(gap)
 
-        // Act
         let outcome = try await fixture.run(intent)
         let fill = try await fixture.fill(of: gap)
 
-        // Assert
         #expect(outcome == .removed || outcome == .succeeded)
         #expect(fill?.fill == .unavailable)
         #expect(await fixture.server.requests(.messages).count == 1)
@@ -149,7 +137,6 @@ struct NotificationGapFillTests {
     /// savepoint, makes the gap `unavailable`, records the room anomaly `quarantined` with its repair, and the
     /// fill succeeds; no event of the page is placed.
     @Test func mergeFaultMakesGapUnavailableAndRecordsQuarantinedAnomaly() async throws {
-        // Arrange
         let fixture = try await PaginationFixture.make(try ServerRoom(tag: "mf", head: 41))
         try await fixture.createRoom()
         try await fixture.applySync(try fixture.room.sync(since: nil, limit: 10, epoch: 1))
@@ -160,7 +147,6 @@ struct NotificationGapFillTests {
         let intent = try await fixture.createGapFill(gap)
         let payload = NotificationGapFillPayload(intent: intent, room: fixture.room.room)
 
-        // Act
         let response = try await fixture.gapFill.runRemote(.page, payload, trace: .random())
         let kind = fixture.gapFill
         let step = try await fixture.write { txn throws(StoreFailure) in
@@ -174,7 +160,6 @@ struct NotificationGapFillTests {
         let health = try await fixture.read { snapshot throws(StoreFailure) in try RoomHealthStore.health(of: roomID, in: snapshot) }
         let placed = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(PlacedCount.all, NoBindings()).first ?? 0 }
 
-        // Assert
         #expect(response == .committed(.unavailable))
         #expect(step == "succeeded")
         #expect(fill?.fill == .unavailable)
@@ -190,7 +175,6 @@ struct NotificationGapFillTests {
     /// check, and a page held while nothing changes is applied to its gap; either way every event is placed
     /// once, in server order.
     @Test func heldPageIsDiscardedWhenItsGapClosedAndAppliedOtherwise() async throws {
-        // Arrange
         let fixture = try await PaginationFixture.make(try ServerRoom(tag: "dl", head: 31))
         try await fixture.createRoom()
         try await fixture.applySync(try fixture.room.sync(since: nil, limit: 10, epoch: 1))
@@ -199,7 +183,6 @@ struct NotificationGapFillTests {
         let target = try VisibleItemTarget(5)
         await fixture.server.hold(.messages)
 
-        // Act
         let delayed = Task { await controller.paginate(.visibleGap(gap, targetVisibleItems: target)) }
         await fixture.server.awaitHeld(.messages, count: 1)
         let fill = try await fixture.run(try await fixture.createGapFill(gap))
@@ -218,7 +201,6 @@ struct NotificationGapFillTests {
         let applied = await held.value
         let afterApply = try await other.shape()
 
-        // Assert
         #expect(fill == .removed || fill == .succeeded)
         guard case .paged(let stale) = discarded, case .paged(let fresh) = applied else {
             Issue.record("unexpected results \(discarded) \(applied)")
@@ -235,17 +217,14 @@ struct NotificationGapFillTests {
     /// start order, which ranks a two-member room's fill created last ahead of two `other` fills created before it,
     /// and those two oldest first.
     @Test func fillsStartInTheWorkRowsPriorityOrder() async throws {
-        // Arrange
         let fixture = try await PaginationFixture.make(try ServerRoom(tag: "so", head: 5))
         let first = try await fixture.createGapFill(try GapID(11), priority: .other)
         let second = try await fixture.createGapFill(try GapID(12), priority: .other)
         let pair = try await fixture.createGapFill(try GapID(13), priority: .twoMemberRoom)
         let kind = fixture.gapFill
 
-        // Act
         let order = try await fixture.read { snapshot throws(StoreFailure) in try kind.startOrder(in: snapshot) }
 
-        // Assert
         #expect(order == .ranked([pair, first, second]))
     }
 }

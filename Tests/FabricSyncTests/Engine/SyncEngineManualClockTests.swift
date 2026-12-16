@@ -14,7 +14,6 @@ struct SyncEngineManualClockTests {
     /// manual clock after four requests (the skeleton and three long polls) and after five once the clock moved 1 s,
     /// and a terminating stop ends the parked wait at once.
     @Test func nonAdvancingBackoffParksOnTheManualClockUntilItIsAdvanced() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1")))
         local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s1")))
@@ -27,7 +26,6 @@ struct SyncEngineManualClockTests {
         let firstDeadline = time.nextDeadline
         let requestsBeforeAdvance = local.server.requests.count
 
-        // Act
         await time.advance(by: .seconds(1))
         let secondDeadline = time.nextDeadline
         let requestsAfterAdvance = local.server.requests.count
@@ -35,7 +33,6 @@ struct SyncEngineManualClockTests {
         stop.request(.terminating)
         let reason = try await run.value
 
-        // Assert
         #expect(firstDeadline == ManualDeadline(on: .continuous, at: .seconds(1), after: .seconds(1)))
         #expect(requestsBeforeAdvance == 4)
         #expect(secondDeadline == ManualDeadline(on: .continuous, at: .seconds(3), after: .seconds(2)))

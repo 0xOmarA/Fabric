@@ -17,7 +17,6 @@ struct AccountUploadLimitTests {
     /// recorded that instead, in the same transactions the send's step would read them in.
     @Test(arguments: [RuntimeRole.app, .agent, .host(.app), .host(.agent)])
     func everyRolesAccountContextReadsTheStoredUploadSize(_ role: RuntimeRole) async throws {
-        // Arrange
         let unit = try await RuntimeUnit.make()
         let row = try await unit.signIn()
         let context = AccountContext(account: row, role: role, environment: unit.environment)
@@ -28,7 +27,6 @@ struct AccountUploadLimitTests {
         let stated = try Self.facts(uploadSize: 1_000, at: 1)
         let refresh = try Self.facts(uploadSize: 4_000, at: 2)
 
-        // Act
         let first = try await writer.write(.commandImport(TraceID.random()), context: RuntimeUnit.context) {
             txn throws(StoreFailure) -> UploadLimit in
             try ServerFactsRecord.record(stated, in: &txn)
@@ -41,7 +39,6 @@ struct AccountUploadLimitTests {
         }.value
         await writer.release()
 
-        // Assert
         #expect(first == .bytes(1_000))
         #expect(refreshed == .bytes(4_000))
     }

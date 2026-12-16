@@ -12,13 +12,10 @@ import Testing
 struct ReasonNotEncryptedTests {
     /// The line is there unless the conversation is known unencrypted.
     @Test func theLineFollowsTheConversationsEncryption() {
-        // Arrange
         let cases: [DetailsEncryption?] = [.encrypted(historyShared: false), .encrypted(historyShared: true), .unknown, nil, .unencrypted]
 
-        // Act
         let lines = cases.map(MainWindowController.reasonLine)
 
-        // Assert
         let line = L10n.moderationReasonNotEncrypted()
         #expect(line == "The reason is not encrypted.")
         #expect(lines == [line, line, line, line, ""])
@@ -27,13 +24,11 @@ struct ReasonNotEncryptedTests {
     /// A question with a reason field and a line draws the line under the field, in `metaText`; a question without one
     /// draws none.
     @Test func theReasonSheetDrawsTheLineUnderItsField() throws {
-        // Arrange
         let window = AccountSheetEndingTests.window()
         let sheets = QueuedSheets()
         let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
         let line = L10n.moderationReasonNotEncrypted()
 
-        // Act
         _ = prompts.askWithReason(
             Confirmation(message: "Remove Bob from this conversation?", detail: "They can join again.", confirmTitle: "Remove", destructive: true, fieldLine: line),
             on: window
@@ -49,7 +44,6 @@ struct ReasonNotEncryptedTests {
         let without = try #require(sheets.attachedSheet?.contentViewController as? PromptSheet)
         without.view.layoutSubtreeIfNeeded()
 
-        // Assert
         #expect(drawn?.stringValue == line)
         if let drawn {
             let below = drawn.convert(drawn.bounds, to: nil).maxY <= field.convert(field.bounds, to: nil).minY

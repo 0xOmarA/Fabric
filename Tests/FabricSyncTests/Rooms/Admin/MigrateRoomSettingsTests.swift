@@ -40,7 +40,6 @@ struct MigrateRoomSettingsTests {
     /// room rule and its disabled state, and the direct chat entry. Nothing of the other room's rule or the default
     /// rule moves. The edits' own requests never get an answer, so the edits stay pending to be read.
     @Test func joinedSuccessorGetsTagsRulesAndDirectEntryQueuedAsEdits() async throws {
-        // Arrange
         let harness = try await AdminHarness.make()
         harness.server.hangUnscripted()
         try await harness.join(Self.old)
@@ -50,7 +49,6 @@ struct MigrateRoomSettingsTests {
         try await harness.setDirectEntry(user: Self.bob, room: Self.old)
         let intent = try await harness.submit(MigrateRoomSettingsCommand(predecessor: Self.old, successor: Self.new))
 
-        // Act
         try await harness.runEngine()
         let state = try await harness.state(of: intent)
         let tags = try await harness.pending(.roomTags(Self.new))
@@ -60,7 +58,6 @@ struct MigrateRoomSettingsTests {
         let elsewhere = try await harness.pending(.pushRule(.override, SharedDocumentKey.RuleID("!elsewhere:example.org")))
         let master = try await harness.pending(.pushRule(.override, SharedDocumentKey.RuleID(".m.rule.master")))
 
-        // Assert
         #expect(state == nil)
         #expect(
             tags == [
@@ -94,7 +91,6 @@ struct MigrateRoomSettingsTests {
     /// nanosecond earlier, then failed `gaveUp` with nothing queued.
     @Test(arguments: SuccessorArrival.allCases)
     func migrationRunsAtTheJoinCommitAndGivesUpAfterExactlyTheBound(_ arrival: SuccessorArrival) async throws {
-        // Arrange
         let wait = SuccessorWait(bound: .seconds(300), looks: 3)
         let harness = try await AdminHarness.make(successorWait: wait)
         harness.server.hangUnscripted()
@@ -105,7 +101,6 @@ struct MigrateRoomSettingsTests {
         let firstWait = harness.time.nextDeadline
         let editsWhileWaiting = try await harness.pending(.roomTags(Self.new))
 
-        // Act
         let liveBeforeTheEnd: IntentState?
         switch arrival {
         case .joinBeforeAnyBound, .joinAfterTwoBounds:
@@ -125,7 +120,6 @@ struct MigrateRoomSettingsTests {
         let sleepers = harness.time.sleeperCount
         await engine.stop()
 
-        // Assert
         #expect(firstWait?.after == wait.bound)
         #expect(editsWhileWaiting.isEmpty)
         #expect(liveBeforeTheEnd == .pending)
@@ -149,7 +143,6 @@ struct MigrateRoomSettingsTests {
     /// A user banned from the successor can never run the migration: the intent fails at once, without waiting on the
     /// clock for a join (no timer is ever left), and queues nothing.
     @Test func bannedFromTheSuccessorFailsTheMigrationWithoutWaiting() async throws {
-        // Arrange
         let harness = try await AdminHarness.make()
         harness.server.hangUnscripted()
         try await harness.join(Self.old)
@@ -159,14 +152,12 @@ struct MigrateRoomSettingsTests {
         }
         let intent = try await harness.submit(MigrateRoomSettingsCommand(predecessor: Self.old, successor: Self.new))
 
-        // Act
         let engine = try await harness.startEngine()
         let lookup = try await harness.intent(intent)
         let sleepers = harness.time.sleeperCount
         await engine.stop()
         let edits = try await harness.pending(.roomTags(Self.new))
 
-        // Assert
         guard case .found(let header) = lookup else {
             Issue.record("the failed migration should still be listed: \(lookup)")
             return
@@ -181,18 +172,15 @@ struct MigrateRoomSettingsTests {
     /// Each look that finds the join missing is counted in the payload, so the count survives a restart: after the
     /// first look two of the three looks are left, then one, then none, and a further look gives up.
     @Test func eachLookWithoutAJoinUsesOneOfTheLooksTheWaitAllows() throws {
-        // Arrange
         let wait = SuccessorWait(bound: .seconds(1), looks: 3)
         let fresh = MigrateRoomSettingsPayload(predecessor: Self.old, successor: Self.new, stage: .fresh)
         let commit = try CommitSeq(7)
 
-        // Act
         let first = fresh.looking(within: wait, at: commit)
         let second = first?.looking(within: wait, at: commit)
         let third = second?.looking(within: wait, at: commit)
         let fourth = third?.looking(within: wait, at: commit)
 
-        // Assert
         #expect(first?.stage == .waiting(since: commit, looksLeft: 2))
         #expect(second?.stage == .waiting(since: commit, looksLeft: 1))
         #expect(third?.stage == .waiting(since: commit, looksLeft: 0))
@@ -202,31 +190,25 @@ struct MigrateRoomSettingsTests {
     /// A waiting payload keeps its looks across the JSON form the store persists, and a fresh one keeps its
     /// absence of a wait.
     @Test func payloadKeepsTheLooksLeftThroughItsJsonForm() throws {
-        // Arrange
         let waiting = MigrateRoomSettingsPayload(predecessor: Self.old, successor: Self.new, stage: .waiting(since: try CommitSeq(9), looksLeft: 41))
         let fresh = MigrateRoomSettingsPayload(predecessor: Self.old, successor: Self.new, stage: .fresh)
 
-        // Act
         let decodedWaiting = try MigrateRoomSettingsPayload(json: JSONDocument.parse(waiting.jsonValue().encoded()).root)
         let decodedFresh = try MigrateRoomSettingsPayload(json: JSONDocument.parse(fresh.jsonValue().encoded()).root)
 
-        // Assert
         #expect(decodedWaiting == waiting)
         #expect(decodedFresh == fresh)
     }
 
     /// Submitting the same pair twice while the first is live queues one migration.
     @Test func samePairIsMigratedByOneIntent() async throws {
-        // Arrange
         let harness = try await AdminHarness.make()
         try await harness.join(Self.old)
 
-        // Act
         let first = try await harness.submit(MigrateRoomSettingsCommand(predecessor: Self.old, successor: Self.new))
         let second = try await harness.submit(MigrateRoomSettingsCommand(predecessor: Self.old, successor: Self.new))
         let intents = try await harness.intents()
 
-        // Assert
         #expect(first != second)
         #expect(intents.filter { $0.hasPrefix("sync.migrateRoomSettings:") }.count == 1)
     }

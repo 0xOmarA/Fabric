@@ -10,7 +10,6 @@ struct FirstRunSkipWhileAskingTests {
     /// Use Another Device, then Skip before the flow's sheet shows: the handler hears the skip while asking, once, and
     /// the page moves on; a Skip on a page that asked for nothing is an ordinary skip.
     @Test func skipWhileTheRequestIsSentIsReportedOnce() {
-        // Arrange
         let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: true, hasRecovery: true)
         let asking = FirstRunController(plan: plan, appIcon: nil, options: .fixed(.standard))
         let idle = FirstRunController(plan: plan, appIcon: nil, options: .fixed(.standard))
@@ -20,11 +19,9 @@ struct FirstRunSkipWhileAskingTests {
         idle.handler = idleHandler
         asking.perform(.verifyWithAnotherDevice)
 
-        // Act
         asking.perform(.skipStep)
         idle.perform(.skipStep)
 
-        // Assert
         #expect(askingHandler.calls == ["verifyWithAnotherDevice", "skippedWhileAsking"])
         #expect(asking.step != .verify)
         #expect(idleHandler.calls.isEmpty)
@@ -33,7 +30,6 @@ struct FirstRunSkipWhileAskingTests {
 
     /// A failed overview keeps Get Notified available, with one read in flight and no jump after the user moves on.
     @Test func failedSecurityOverviewCanRetryWithoutBlockingIndependentSteps() {
-        // Arrange
         let notifications = FirstRunPlan(
             user: "@noor:example.org", hasIdentityWithOtherDevices: false, hasRecovery: false, canSetUpRecovery: false)
         let recovered = FirstRunPlan(user: notifications.user, hasIdentityWithOtherDevices: true, hasRecovery: false)
@@ -41,7 +37,6 @@ struct FirstRunSkipWhileAskingTests {
         let handler = RecordingFirstRun()
         controller.handler = handler
 
-        // Act
         controller.securityOverviewFailed()
         let failed = controller.page
         controller.perform(.tryAgain)
@@ -50,7 +45,6 @@ struct FirstRunSkipWhileAskingTests {
         controller.perform(.skipStep)
         controller.securityOverviewResolved(recovered)
 
-        // Assert
         #expect(failed.footer.trailing?.action == .turnOnNotifications)
         #expect(failed.notice == .weather(
             SetupCopy.firstRunSecurityReadFailed, [SetupLink(SetupCopy.tryAgain, action: .tryAgain)]))
@@ -61,7 +55,6 @@ struct FirstRunSkipWhileAskingTests {
 
     /// The permission screen stays present until the simulated macOS answer lands.
     @Test func notificationPermissionWaitsForTheAnswerAndNamesTheNextStep() {
-        // Arrange
         let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: false, hasRecovery: true)
         let controller = FirstRunController(plan: plan, appIcon: nil, options: .fixed(.standard))
         let handler = RecordingFirstRun()
@@ -72,7 +65,6 @@ struct FirstRunSkipWhileAskingTests {
         view.layoutSubtreeIfNeeded()
         let idleFrame = view.trailingButton?.frame
 
-        // Act
         controller.perform(.turnOnNotifications)
         controller.perform(.turnOnNotifications)
         let pending = controller.page
@@ -83,7 +75,6 @@ struct FirstRunSkipWhileAskingTests {
         controller.perform(.turnOnNotifications)
         controller.notificationPermissionAnswered(.declined)
 
-        // Assert
         #expect(pending.title == SetupCopy.notifyTitle && pending.notice == .status(SetupCopy.awaitingNotificationPermission))
         #expect(idleFrame != nil && pendingFrame == idleFrame)
         #expect(pending.footer.trailing?.isEnabled == false)

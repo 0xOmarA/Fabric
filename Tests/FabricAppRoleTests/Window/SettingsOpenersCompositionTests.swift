@@ -58,7 +58,6 @@ struct SettingsOpenersCompositionTests {
     /// Notifications for that account, not the first; a destination that names Ben (a verification notice) opens Privacy &
     /// Security for Ben.
     @Test func perAccountPanesOpenOnTheOpenersAccount() async throws {
-        // Arrange
         let (open, listing, parts) = try await Self.launch()
         open.window.processParts = Self.parts(parts, listing: listing)
         open.window.perform(.settings)
@@ -66,13 +65,11 @@ struct SettingsOpenersCompositionTests {
         await open.scene.settle { model.accounts.count == 2 }
         let fromTheWindow = model.chosenAccount?.key
 
-        // Act
         open.window.navigate(to: .settings(.privacyAndSecurity, account: Self.ben))
         let named = model.chosenAccount?.key
         let pane = model.pane
         await open.close()
 
-        // Assert
         #expect(model.accounts.first?.key == Self.ben)
         #expect(fromTheWindow == open.account.key)
         #expect(named == Self.ben)
@@ -84,7 +81,6 @@ struct SettingsOpenersCompositionTests {
     /// The account is signed in for real (its registry row and store), since the launch forgets the kept row of an
     /// account the registry does not list as signed in or signing in.
     @Test func keptAccountRowSurvivesTheRegistrysFirstAnswer() async throws {
-        // Arrange
         let listing = ScriptedAccounts()
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             let second = try await scene.signInSecondAccount()
@@ -94,7 +90,6 @@ struct SettingsOpenersCompositionTests {
         let parts = try #require(open.window.processParts)
         open.window.processParts = Self.parts(parts, listing: listing)
 
-        // Act
         open.window.openSettings(open.window.settingsModel.pane)
         let model = try #require(open.window.settings?.model)
         await open.scene.settle { model.accounts.count == 2 }
@@ -102,7 +97,6 @@ struct SettingsOpenersCompositionTests {
         let kept = open.scene.preferences.settingsMemory.lastRow
         await open.close()
 
-        // Assert
         #expect(pane == .account(AppScene.secondAccount, tab: .accountInformation))
         #expect(kept == .account(AppScene.secondAccount))
     }
@@ -111,7 +105,6 @@ struct SettingsOpenersCompositionTests {
     /// account's row on the tab it showed last, Update your status opens the Set a status dialog over the window and
     /// leaves Settings where it was, and Sign Out… opens Account Information.
     @Test func accountAndProfileMenusLandOnTheirRows() async throws {
-        // Arrange
         let (open, listing, parts) = try await Self.launch(benFirst: false)
         let calls = SettingsCalls()
         open.window.processParts = Self.parts(parts, listing: listing, addAccount: { calls.signIns += 1 })
@@ -125,7 +118,6 @@ struct SettingsOpenersCompositionTests {
         let status = profileMenu.filter { $0.action == #selector(MainWindowController.openStatusSettings(_:)) }
         let leave = profileMenu.filter { $0.action == #selector(MainWindowController.openDepartureSettings(_:)) }
 
-        // Act
         window.addAccountFromMenu(add)
         window.openAccountsSettings(nil)
         let settingsPane = window.settingsModel.pane
@@ -138,7 +130,6 @@ struct SettingsOpenersCompositionTests {
         let leavePane = window.settingsModel.pane
         await open.close()
 
-        // Assert
         #expect(calls.signIns == 1)
         #expect(window.settingsModel.presence == .open)
         #expect(profileSettings.count == 1)
@@ -169,17 +160,14 @@ struct SettingsOpenersCompositionTests {
     /// The profile menu's head, the account's name over its user ID and its presence line, is Slack's account header in
     /// the menu card, as tall as all its lines (A67: the card's one-line row cut "Online" off after the user ID).
     @Test func theProfileMenusHeadShowsEveryLineInTheCard() async throws {
-        // Arrange
         let (open, _, _) = try await Self.launch(benFirst: false)
         let menu = open.window.profileMenu()
 
-        // Act
         let head = menu.items.first
         head?.subtitle = "@ben:example.org\nOnline"
         let rows = MenuCardLayout.rows(of: menu, width: 300)
         await open.close()
 
-        // Assert
         #expect(head?.identifier == MenuCard.person)
         #expect((rows.first?.frame.height ?? 0) > 46, "\(String(describing: rows.first))")
     }
@@ -188,7 +176,6 @@ struct SettingsOpenersCompositionTests {
     /// meanwhile; the pane says it is opening until then, then draws the account's models, or says the account cannot be
     /// opened.
     @Test func paneOfAnAccountWhoseSessionIsNotOpenOpensItOnce() async throws {
-        // Arrange
         let (open, listing, parts) = try await Self.launch(benFirst: false)
         let session = open.session
         let calls = SettingsCalls()
@@ -200,7 +187,6 @@ struct SettingsOpenersCompositionTests {
         open.window.openSettings(.appearance)
         let panes = try #require(open.window.settings?.panes)
 
-        // Act
         let first = panes.paneState(of: open.account.key)
         let again = panes.paneState(of: open.account.key)
         let benFirst = panes.paneState(of: Self.ben)
@@ -211,7 +197,6 @@ struct SettingsOpenersCompositionTests {
         let opens = calls.opened
         await open.close()
 
-        // Assert
         #expect(Self.isOpening(first))
         #expect(Self.isOpening(again))
         #expect(Self.isOpening(benFirst))
@@ -222,7 +207,6 @@ struct SettingsOpenersCompositionTests {
 
     /// The real pane shows the selected account opening and then unavailable if its session cannot open.
     @Test func messagesAndMediaUsesTheSelectedAccountsSessionStatus() async throws {
-        // Arrange
         let (open, listing, parts) = try await Self.launch(benFirst: false) { scene, _ in
             scene.parts.activityLinesOffered = true
         }
@@ -236,14 +220,12 @@ struct SettingsOpenersCompositionTests {
         await open.scene.settle { controller.model.accounts.count == 2 }
         controller.model.chooseAccount(Self.ben)
 
-        // Act
         let opening = controller.panes.activitySectionChoice()
         await open.scene.settle { Self.isUnavailable(controller.panes.paneState(of: Self.ben)) }
         let refused = controller.panes.activitySectionChoice()
         let selection = controller.model.chosenAccount?.key
         await open.close()
 
-        // Assert
         #expect(Self.activityWaitingLine(opening) == SettingsCopy.accountLoading)
         #expect(Self.activityWaitingLine(refused) == SettingsCopy.accountUnavailable)
         #expect(selection == Self.ben)
@@ -259,11 +241,9 @@ struct SettingsOpenersCompositionTests {
     /// Storage: the window's account shows its store's own figure, and Ben, whose store this Mac cannot open, says so in
     /// place of a figure instead of measuring for ever.
     @Test func storageReadsEveryAccountsStoreWithoutItsPanes() async throws {
-        // Arrange
         let (open, listing, parts) = try await Self.launch(benFirst: false)
         open.window.processParts = Self.parts(parts, listing: listing)
 
-        // Act
         open.window.openSettings(.storage)
         let panes = try #require(open.window.settings?.panes)
         let model = try #require(open.window.settings?.model)
@@ -274,7 +254,6 @@ struct SettingsOpenersCompositionTests {
         let built = panes.accountModels(Self.ben)
         await open.close()
 
-        // Assert
         #expect(figures.map(\.account.key) == [open.account.key, Self.ben])
         #expect((figures.first?.used ?? 0) > 0)
         #expect(figures.last?.store == .unavailable)
@@ -284,7 +263,6 @@ struct SettingsOpenersCompositionTests {
 
     /// A request recorded after Settings opened is listed and counted once the person chooses Agents.
     @Test func agentsAreReadAgainWhenChosen() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let process = try #require(open.composition.process)
         open.window.openSettings(.notifications)
@@ -300,13 +278,11 @@ struct SettingsOpenersCompositionTests {
         let keys = [AccessKeyring(account: open.account.key, source: CustodianAccessSealing(custodian: process.environment.custodian))]
         _ = try await open.scene.settled(throwing: { try await process.agentStore.recordAccessRequest(fields, macs: fields.macs(under: keys)) })
 
-        // Act
         controller.model.select(SettingsPaneRow.pane(.agents))
         await open.scene.settle { agents.facts.pendingRequests == 1 && controller.model.badges.pendingAgentRequests == 1 }
         let after = agents.facts.pendingRequests
         await open.close()
 
-        // Assert
         #expect(before == 0)
         #expect(after == 1)
     }
@@ -315,7 +291,6 @@ struct SettingsOpenersCompositionTests {
     /// message keys the account's store holds that no trusted backup holds (EI 1.11), and, once confirmed, signs the
     /// account out through the process, and cancelling it signs nothing out.
     @Test func accountFormDrawsAndCarriesOutItsAccountActions() async throws {
-        // Arrange
         let (open, listing, parts) = try await Self.launch(benFirst: false) { scene, _ in Self.answerLegacyFacts(scene) }
         let calls = SettingsCalls()
         open.window.processParts = Self.parts(parts, listing: listing, leaveAccount: { key, departure in
@@ -332,7 +307,6 @@ struct SettingsOpenersCompositionTests {
 
         let risk = try #require(await SignOutRisk.read(from: open.session.surface.readers))
 
-        // Act
         open.scene.prompts.confirmation = .cancelled
         form.perform(.signOut)
         await open.commandsSettled()
@@ -343,7 +317,6 @@ struct SettingsOpenersCompositionTests {
         let asked = open.scene.prompts.confirmations
         await open.close()
 
-        // Assert
         #expect(facts.password == .change)
         #expect(facts.signOut)
         #expect(facts.createAccount == false)
@@ -358,7 +331,6 @@ struct SettingsOpenersCompositionTests {
     /// Settings rows do (in the app both are the registry's rows; this registry still has Ben's row being created), since
     /// only an account the window lists has a live UI scope to ask through.
     @Test func signingOutAnotherAccountAsksAboutThatAccountsKeys() async throws {
-        // Arrange
         let (open, listing, parts) = try await Self.launch(benFirst: false) { scene, _ in Self.answerLegacyFacts(scene) }
         let calls = SettingsCalls()
         open.window.processParts = Self.parts(parts, listing: listing, leaveAccount: { key, _ in
@@ -372,13 +344,11 @@ struct SettingsOpenersCompositionTests {
         open.scene.prompts.confirmation = .confirmed
         open.window.signedInAccounts = listing.rows
 
-        // Act
         open.window.askToLeave(Self.ben, guest: false)
         await open.commandsSettled()
         let asked = open.scene.prompts.confirmations
         await open.close()
 
-        // Assert
         #expect(asked == [AppCopy.signOutQuestion("@ben:fabric.test", risk: nil, unsent: .unreadable)])
         #expect(asked != [AppCopy.signOutQuestion("@ben:fabric.test", risk: shownRisk, unsent: .unreadable)])
         #expect(calls.left == [Self.ben.rawValue])
@@ -387,7 +357,6 @@ struct SettingsOpenersCompositionTests {
     /// Two clicks on Sign Out… before the question shows (the keys at risk are read from the store between the click
     /// and the question) ask once and sign out once; once that departure has run, Sign Out… asks again.
     @Test func signOutClickedTwiceAsksOnce() async throws {
-        // Arrange
         let (open, listing, parts) = try await Self.launch(benFirst: false) { scene, _ in Self.answerLegacyFacts(scene) }
         let calls = SettingsCalls()
         open.window.processParts = Self.parts(parts, listing: listing, leaveAccount: { key, _ in
@@ -401,7 +370,6 @@ struct SettingsOpenersCompositionTests {
         let form = try #require(panes.accountModels(key)?.form)
         open.scene.prompts.confirmation = .confirmed
 
-        // Act
         form.perform(.signOut)
         form.perform(.signOut)
         await open.commandsSettled()
@@ -412,7 +380,6 @@ struct SettingsOpenersCompositionTests {
         let askedAgain = open.scene.prompts.confirmations.count
         await open.close()
 
-        // Assert
         #expect(asked == 1)
         #expect(left == [key.rawValue])
         #expect(askedAgain == 2)
@@ -421,7 +388,6 @@ struct SettingsOpenersCompositionTests {
     /// A guest's form draws Remove Guest Account… (which asks the guest question) and, with W14.11's sheet registered,
     /// Create Account…, which opens that sheet for the guest.
     @Test func guestFormDrawsRemoveAndCreateAccount() async throws {
-        // Arrange
         let (open, listing, parts) = try await Self.launch(benFirst: false, access: .guest)
         let upgrades = GuestUpgradeSlot()
         let presenter = RecordingUpgrades()
@@ -434,7 +400,6 @@ struct SettingsOpenersCompositionTests {
         let form = try #require(panes.accountModels(key)?.form)
         let facts = form.facts
 
-        // Act
         form.perform(.createAccount)
         open.scene.prompts.confirmation = .cancelled
         form.perform(.signOut)
@@ -442,7 +407,6 @@ struct SettingsOpenersCompositionTests {
         let asked = open.scene.prompts.confirmations.map(\.message)
         await open.close()
 
-        // Assert
         #expect(facts.account.isGuest)
         #expect(facts.signOut)
         #expect(facts.createAccount)
@@ -456,7 +420,6 @@ struct SettingsOpenersCompositionTests {
     /// asked with the sentence that names the account it may already have and no box, and its removal leaves nothing;
     /// while its upgrade still runs, nothing is asked.
     @Test func removeGuestAccountOffersLeaveConversationsAndWordsAnInterruptedUpgrade() async throws {
-        // Arrange
         let (open, listing, parts) = try await Self.launch(benFirst: false, access: .guest)
         let calls = SettingsCalls()
         let standing = GuestStandingScript()
@@ -474,7 +437,6 @@ struct SettingsOpenersCompositionTests {
         open.window.openSettings(.account(key, tab: .accountInformation))
         open.scene.prompts.confirmation = .confirmed
 
-        // Act
         standing.next = .guest(leaveConversations: .offered)
         open.window.askToLeave(key, guest: true)
         await open.commandsSettled()
@@ -491,7 +453,6 @@ struct SettingsOpenersCompositionTests {
         let options = open.scene.prompts.options
         await open.close()
 
-        // Assert
         let server = String(user.split(separator: ":", maxSplits: 1).last ?? "")
         #expect(asked == [AppCopy.removeGuestQuestion, AppCopy.removeGuestQuestion, AppCopy.removeInterruptedGuestQuestion(user: user, server: server)])
         #expect(options == [AppCopy.leaveConversationsOption, AppCopy.leaveConversationsOption])
@@ -502,7 +463,6 @@ struct SettingsOpenersCompositionTests {
     /// While a guest's upgrade attempt runs, Remove Guest Account… is disabled with "Creating your account…" (3.24.2);
     /// once it ended, the button is offered again the next time Account Information draws.
     @Test func removeGuestAccountIsDisabledWhileTheUpgradeRuns() async throws {
-        // Arrange
         let (open, listing, parts) = try await Self.launch(benFirst: false, access: .guest)
         let standing = GuestStandingScript()
         standing.next = .unavailable
@@ -511,7 +471,6 @@ struct SettingsOpenersCompositionTests {
         open.window.openSettings(.account(key, tab: .accountInformation))
         let panes = try #require(open.window.settings?.panes)
 
-        // Act
         _ = panes.content(for: .account(key, tab: .accountInformation))
         let form = try #require(panes.accountModels(key)?.form)
         await open.scene.settle { form.facts.removalBlocked }
@@ -522,7 +481,6 @@ struct SettingsOpenersCompositionTests {
         let afterwards = form.facts.removalBlocked
         await open.close()
 
-        // Assert
         #expect(whileRunning)
         #expect(!afterwards)
     }
@@ -530,7 +488,6 @@ struct SettingsOpenersCompositionTests {
     /// A name the server refuses to change returns the field to the stored name and says why under it, with Try Again
     /// repeating the write.
     @Test func failedNameWriteRestoresTheRowAndSaysWhy() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in Self.answerLegacyFacts(scene) }
         open.scene.transport.answer(.put, pathPrefix: "/_matrix/client/v3/profile/", status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"no"}"#)
         let key = open.account.key
@@ -541,14 +498,12 @@ struct SettingsOpenersCompositionTests {
         _ = await open.scene.rest()
         let stored = form.facts.displayName
 
-        // Act
         form.perform(.setName("Ava Chen"))
         await open.scene.settle { form.facts.failure(of: .name) != nil }
         let failure = form.facts.failure(of: .name)
         let shown = form.facts.displayName
         await open.close()
 
-        // Assert
         #expect(failure?.row == .name)
         #expect(failure?.retry == .setName("Ava Chen"))
         #expect(failure?.sentence.hasPrefix(AccountFormCopy.nameFailed) == true)
@@ -558,7 +513,6 @@ struct SettingsOpenersCompositionTests {
     /// Blocked people reads as loading until the ignore list is read, then lists it; blocking the account's own user is
     /// refused with a line that says why and offers no Try Again.
     @Test func blockedPeopleSayLoadingAndARefusedBlock() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let key = open.account.key
         open.window.openSettings(.privacyAndSecurity)
@@ -569,13 +523,11 @@ struct SettingsOpenersCompositionTests {
         await open.scene.settle { privacy.facts.blocked != .loading }
         let read = privacy.facts.blocked
 
-        // Act
         privacy.perform(.block(open.account.userId.rawValue))
         await open.scene.settle { privacy.facts.blockFailure != nil }
         let failure = privacy.facts.blockFailure
         await open.close()
 
-        // Assert
         #expect(atFirst == .loading)
         #expect(read == .listed([]))
         #expect(failure == BlockFailure(sentence: PrivacyCopy.blockSelf, retry: nil))

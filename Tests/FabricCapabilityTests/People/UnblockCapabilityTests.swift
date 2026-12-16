@@ -28,7 +28,6 @@ struct UnblockCapabilityTests {
     /// notification's sender and text, so the next one says whose messages they were.
     @Test(arguments: HomeserverKind.allCases) func unblockShowsWhatTheyWroteWhileBlockedInPlace(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let world = try await BlockedConversation.make(on: scenario, encryption: .plain)
             let app = try await scenario.launchApp()
             _ = try await app.signIn(world.alice)
@@ -40,7 +39,6 @@ struct UnblockCapabilityTests {
             try await app.settle("the app at rest in Lunch") { true }
             let notified = try app.deliveredNotifications().count
 
-            // Act
             try await world.unblock(in: app, from: .fromTheApp)
             try await app.settle("the refetch at rest") { true }
             let delivered = try app.deliveredNotifications()
@@ -48,7 +46,6 @@ struct UnblockCapabilityTests {
             try await app.open(world.plans)
             try await app.settle("Bob's messages from the block shown") { app.shownIDs().contains(unread) }
 
-            // Assert
             #expect(written.withheld)
             #expect(notifiedAfter == notified, "delivered after the unblock: \(delivered.map { "\($0.content.subtitle ?? "") | \($0.content.body)" })")
             try await world.expectWhole(in: app, written: written)
@@ -59,7 +56,6 @@ struct UnblockCapabilityTests {
     /// relaunched app resumes the recorded refetch and shows the whole conversation.
     @Test(arguments: HomeserverKind.allCases) func aQuitBeforeTheRefetchResumesItAtTheNextLaunch(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let world = try await BlockedConversation.make(on: scenario, encryption: .plain)
             let app = try await scenario.launchApp()
             _ = try await app.signIn(world.alice)
@@ -72,7 +68,6 @@ struct UnblockCapabilityTests {
             try await app.settle("the refetch's page refused") { await Self.refetchAsked(app, since: mark) }
             let shownAtQuit = app.shownIDs()
 
-            // Act
             try await app.quit()
             try await app.listener.removeRule(refused)
             let again = try await scenario.relaunch(after: app)
@@ -80,7 +75,6 @@ struct UnblockCapabilityTests {
             try await again.open(world.plans)
             try await again.settle("Bob's messages from the block shown") { again.shownIDs().contains(written.bobLast) }
 
-            // Assert
             #expect(written.withheld)
             #expect(!shownAtQuit.contains(written.bobFirst))
             try await world.expectWhole(in: again, written: written)
@@ -91,17 +85,14 @@ struct UnblockCapabilityTests {
     /// Alice's device while she ignored him (neither server withholds to-device messages from an ignored sender).
     @Test(arguments: HomeserverKind.allCases) func anEncryptedConversationComesBackDecrypted(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let world = try await BlockedConversation.make(on: scenario, encryption: .encrypted)
             let app = try await scenario.launchApp()
             _ = try await app.signIn(world.alice)
             let written = try await world.blockAndWrite(in: app, blocking: .fromTheApp)
 
-            // Act
             try await world.unblock(in: app, from: .fromTheApp)
             try await app.settle("Bob's messages from the block shown") { app.shownIDs().contains(written.bobLast) }
 
-            // Assert
             #expect(written.withheld)
             try await world.expectWhole(in: app, written: written)
         }
@@ -111,17 +102,14 @@ struct UnblockCapabilityTests {
     /// hides his messages, then shows the whole conversation, as for a block made in the app.
     @Test(arguments: HomeserverKind.allCases) func aBlockFromAnotherDeviceEndsTheSame(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let world = try await BlockedConversation.make(on: scenario, encryption: .plain)
             let app = try await scenario.launchApp()
             _ = try await app.signIn(world.alice)
             let written = try await world.blockAndWrite(in: app, blocking: .fromAnotherDevice)
 
-            // Act
             try await world.unblock(in: app, from: .fromAnotherDevice)
             try await app.settle("Bob's messages from the block shown") { app.shownIDs().contains(written.bobLast) }
 
-            // Assert
             #expect(written.withheld)
             try await world.expectWhole(in: app, written: written)
         }
@@ -135,7 +123,6 @@ struct UnblockCapabilityTests {
     /// block may notify once the snapshot lands: they arrived while the room's details were refused.)
     @Test(arguments: HomeserverKind.allCases) func aSnapshotAnsweredAfterTheUnblockPutsTheMessagesInPlace(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let world = try await BlockedConversation.make(on: scenario, encryption: .plain)
             let app = try await scenario.launchApp()
             let initialSyncs = ProxyMatch(method: .get, path: "^/_matrix/client/v3/sync$", since: .absent)
@@ -151,7 +138,6 @@ struct UnblockCapabilityTests {
             try await app.settle("the refetch's page refused") { await Self.refetchAsked(app, since: mark) }
             let answeredBeforeTheUnblock = try await Self.initialSyncsAnswered(app)
 
-            // Act
             try await app.listener.removeRule(refusedSnapshots)
             try await Self.pass("Bob's messages placed by the snapshot", in: app, on: scenario) { app.shownIDs().contains(written.bobLast) }
             let placedBySnapshot = app.shownIDs()
@@ -162,7 +148,6 @@ struct UnblockCapabilityTests {
             let delivered = try app.deliveredNotifications()
             let bobName = try await scenario.server.displayName(of: world.bob.user, as: world.alice)
 
-            // Assert
             let fromBob = delivered.filter { $0.content.subtitle?.contains(bobName) == true }
             let atServer = try await scenario.server.messageEvents(of: world.plans, as: world.alice)
             let messages = atServer.filter { ["m.room.message", "m.room.encrypted"].contains($0.type) && !written.hanging.contains($0.event) }
@@ -182,7 +167,6 @@ struct UnblockCapabilityTests {
     /// page.
     @Test(arguments: HomeserverKind.allCases) func anUnblockPagesOnlyTheConversationsThePersonIsIn(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let world = try await BlockedConversation.make(on: scenario, encryption: .plain)
             let dave = try await scenario.server.registerUser(prefix: "dave")
             let erin = try await scenario.server.registerUser(prefix: "erin")
@@ -203,13 +187,11 @@ struct UnblockCapabilityTests {
             let mark = try await app.listener.logMark()
             let listsShared = try await Self.advertisesMutualRooms(scenario, as: world.alice)
 
-            // Act
             try await world.unblock(in: app, from: .fromTheApp)
             try await app.settle("Bob's messages from the block shown") { app.shownIDs().contains(written.bobLast) }
             try await app.settle("the app at rest") { true }
             let log = try await app.listener.log(since: mark)
 
-            // Assert
             let paths = log.map { $0.path.removingPercentEncoding ?? $0.path }
             let paged = Set(log.filter { $0.path.hasSuffix("/messages") && $0.query["limit"] == "100" }.compactMap { entry in
                 ([world.plans, world.lunch] + others).first { (entry.path.removingPercentEncoding ?? entry.path).contains($0.rawValue) }

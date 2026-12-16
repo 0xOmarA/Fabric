@@ -15,10 +15,8 @@ struct VerificationMachineTests {
     /// both sides verified on each other's fixed keys, with equal codes, no cancellation, and no duplicate that
     /// changed a phase or produced an effect.
     @Test func verificationTransitionTableAllPermutations() throws {
-        // Arrange
         let seeds = UInt64(0)..<UInt64(300)
 
-        // Act
         var failures: [UInt64] = []
         var duplicates = 0
         var simultaneous = 0
@@ -38,7 +36,6 @@ struct VerificationMachineTests {
             }
         }
 
-        // Assert
         #expect(failures.isEmpty)
         #expect(duplicates > 300)
         #expect(simultaneous == 100)
@@ -47,7 +44,6 @@ struct VerificationMachineTests {
     /// One own device of a to-device fan-out answers with `ready`: the flow fixes that device and the other
     /// devices asked get `m.accepted`.
     @Test func fanOutReadyCancelsTheOtherDevicesWithAccepted() throws {
-        // Arrange
         var generator = SplitMix64(seed: 1)
         let alice = try MachineFixtures.alice(using: &generator)
         let other = try DeviceId("OTHERDEV")
@@ -59,10 +55,8 @@ struct VerificationMachineTests {
         let ready = MachineFixtures.message(
             .ready(VerificationReady(fromDevice: other, methods: [.sasV1])), from: alice.user, flow: party.identity.id)
 
-        // Act
         let transition = party.apply(.message(ready))
 
-        // Assert
         #expect(transition.cancelCodes == [.accepted])
         #expect(transition.effects.first == .send(.cancel(VerificationCancel(code: .accepted, reason: "Accepted on another device")), to: .devices([second])))
         #expect(transition.fixedPeer?.device == other)
@@ -72,7 +66,6 @@ struct VerificationMachineTests {
     /// The peer declines a fan-out request: the flow ends cancelled by the peer and every device asked gets
     /// `m.user`.
     @Test func declinedFanOutEndsCancelledAndTellsEveryDeviceAsked() throws {
-        // Arrange
         var generator = SplitMix64(seed: 2)
         let alice = try MachineFixtures.alice(using: &generator)
         let bob = try MachineFixtures.bob(using: &generator)
@@ -80,17 +73,14 @@ struct VerificationMachineTests {
             alice, peer: bob, peerDevice: nil, pinned: nil, phase: MachineFixtures.sentRequest(to: [bob.device]), using: &generator)
         let decline = MachineFixtures.message(.cancel(VerificationCancel(code: .user)), from: bob.user, flow: party.identity.id)
 
-        // Act
         let transition = party.apply(.message(decline))
 
-        // Assert
         #expect(transition.phase == .done(.cancelled(by: .peer, code: .user)))
         #expect(transition.cancelCodes == [.user])
     }
 
     /// Both devices start, with different methods: the flow is cancelled with `m.unexpected_message`.
     @Test func startsWithDifferentMethodsCancelUnexpectedMessage() throws {
-        // Arrange
         var generator = SplitMix64(seed: 3)
         let alice = try MachineFixtures.alice(using: &generator)
         let bob = try MachineFixtures.bob(using: &generator)
@@ -100,27 +90,22 @@ struct VerificationMachineTests {
         let reciprocate = MachineFixtures.message(
             .start(VerificationStart(fromDevice: bob.device, method: .reciprocateV1(secret: "c2VjcmV0c2VjcmV0"))), from: bob.user, flow: party.identity.id)
 
-        // Act
         let transition = party.apply(.message(reciprocate))
 
-        // Assert
         #expect(transition.phase == .done(.cancelled(by: .local(.protocolViolation), code: .unexpectedMessage)))
         #expect(transition.cancelCodes == [.unexpectedMessage])
     }
 
     /// A flow without progress for 10 minutes ends timed out and tells the peer `m.timeout`.
     @Test func deadlineInReadyTimesOutAndSendsTimeout() throws {
-        // Arrange
         var generator = SplitMix64(seed: 4)
         let alice = try MachineFixtures.alice(using: &generator)
         let bob = try MachineFixtures.bob(using: &generator)
         var party = try MachineFixtures.party(
             alice, peer: bob, peerDevice: bob.device, pinned: nil, phase: MachineFixtures.readyForEverything, using: &generator)
 
-        // Act
         let transition = party.apply(.deadlinePassed)
 
-        // Assert
         #expect(transition.phase == .done(.timedOut))
         #expect(transition.cancelCodes == [.timeout])
     }
@@ -128,7 +113,6 @@ struct VerificationMachineTests {
     /// An in-room event for a request whose event ID this device has not recorded yet is buffered in
     /// `requested`, and sends nothing.
     @Test func inRoomEventBeforeOwnRequestIsBuffered() throws {
-        // Arrange
         var generator = SplitMix64(seed: 5)
         let alice = try MachineFixtures.alice(using: &generator)
         let bob = try MachineFixtures.bob(using: &generator)
@@ -138,10 +122,8 @@ struct VerificationMachineTests {
             alice, peer: bob, transport: .inRoom(try RoomId("!dm:fabric.test")), peerDevice: nil, pinned: nil, phase: placeholder, using: &generator)
         let ready = MachineFixtures.message(.ready(VerificationReady(fromDevice: bob.device, methods: [.sasV1])), from: bob.user, flow: party.identity.id)
 
-        // Act
         let transition = party.apply(.message(ready))
 
-        // Assert
         guard case .requested(let request) = transition.phase else {
             Issue.record("the placeholder left requested")
             return
@@ -153,7 +135,6 @@ struct VerificationMachineTests {
     /// The peer's MAC names a key outside the keys fixed at the start: `m.key_mismatch`; the same MAC without
     /// that key verifies the device (C70).
     @Test func macNamingKeyOutsideTheFixedSetCancelsKeyMismatch() throws {
-        // Arrange
         var generator = SplitMix64(seed: 6)
         let alice = try MachineFixtures.alice(using: &generator)
         let bob = try MachineFixtures.bob(using: &generator)
@@ -167,11 +148,9 @@ struct VerificationMachineTests {
         let craftedMac = try MachineFixtures.peerMac(keys: [device, extra], method: .hkdfHmacSha256V2, bobEphemeral: bobEphemeral, alice: crafted, bob: bob)
         let honestMac = try MachineFixtures.peerMac(keys: [device], method: .hkdfHmacSha256V2, bobEphemeral: bobEphemeral, alice: honest, bob: bob)
 
-        // Act
         let refused = crafted.apply(.message(MachineFixtures.message(.mac(craftedMac), from: bob.user, flow: crafted.identity.id)))
         let accepted = honest.apply(.message(MachineFixtures.message(.mac(honestMac), from: bob.user, flow: honest.identity.id)))
 
-        // Assert
         #expect(refused.phase == .done(.cancelled(by: .local(.sasMacMismatch), code: .keyMismatch)))
         #expect(refused.cancelCodes == [.keyMismatch])
         #expect(accepted.phase == .done(.verified(VerifiedSubjects(user: bob.user, device: bob.device, masterKey: nil))))
@@ -181,7 +160,6 @@ struct VerificationMachineTests {
     /// Under the legacy MAC name, a peer MAC in libolm's encoding and one in the standard encoding (what nio 0.26
     /// sends) both verify; a MAC over another key does not.
     @Test func legacyMacInEitherEncodingVerifiesAndAnotherKeyDoesNot() throws {
-        // Arrange
         var generator = SplitMix64(seed: 7)
         let alice = try MachineFixtures.alice(using: &generator)
         let bob = try MachineFixtures.bob(using: &generator)
@@ -197,12 +175,10 @@ struct VerificationMachineTests {
         let standardMac = try MachineFixtures.peerMac(keys: [device], method: .hkdfHmacSha256V2, bobEphemeral: bobEphemeral, alice: standard, bob: bob)
         let forgedMac = try MachineFixtures.peerMac(keys: [wrong], method: .hkdfHmacSha256V2, bobEphemeral: bobEphemeral, alice: forged, bob: bob)
 
-        // Act
         let fromLibolm = libolm.apply(.message(MachineFixtures.message(.mac(libolmMac), from: bob.user, flow: libolm.identity.id)))
         let fromNio = standard.apply(.message(MachineFixtures.message(.mac(standardMac), from: bob.user, flow: standard.identity.id)))
         let fromForger = forged.apply(.message(MachineFixtures.message(.mac(forgedMac), from: bob.user, flow: forged.identity.id)))
 
-        // Assert
         let verified = VerificationPhase.done(.verified(VerifiedSubjects(user: bob.user, device: bob.device, masterKey: nil)))
         #expect(fromLibolm.phase == verified)
         #expect(fromNio.phase == verified)
@@ -213,7 +189,6 @@ struct VerificationMachineTests {
     /// side verifies the other's master key and signs it with its user-signing key. A code whose second key is
     /// not alice's master key is refused with `m.key_mismatch`.
     @Test func qrScanAndReciprocationVerifyBothMasterKeys() throws {
-        // Arrange
         var generator = SplitMix64(seed: 10)
         let aliceKeys = try MachineFixtures.alice(using: &generator)
         let bobKeys = try MachineFixtures.bob(using: &generator)
@@ -236,7 +211,6 @@ struct VerificationMachineTests {
             mode: .verifyingAnotherUser, flowId: alice.identity.id.rawValue, firstKey: bobCode.firstKey, secondKey: QRCodeKey(bobKeys.master.publicKey),
             sharedSecret: bobCode.sharedSecret)
 
-        // Act
         let scanned = alice.apply(.action(.scanQR(bobCode.encoded)))
         for message in alice.outgoing(scanned) {
             _ = bob.apply(.message(message))
@@ -246,7 +220,6 @@ struct VerificationMachineTests {
         let bobDone = bob.apply(.signaturesConfirmed([.peerMaster]))
         let refused = forged.apply(.action(.scanQR(wrongCode.encoded)))
 
-        // Assert
         #expect(bobCode.mode == .verifyingAnotherUser)
         #expect(scanned.effects.contains(.uploadSignatures([.peerMaster])))
         #expect(shownConfirmed.effects.contains(.uploadSignatures([.peerMaster])))
@@ -257,17 +230,14 @@ struct VerificationMachineTests {
 
     /// An action that does not fit the phase changes nothing and sends nothing.
     @Test func actionOutsideItsPhaseIsIgnored() throws {
-        // Arrange
         var generator = SplitMix64(seed: 8)
         let alice = try MachineFixtures.alice(using: &generator)
         let bob = try MachineFixtures.bob(using: &generator)
         var party = try MachineFixtures.party(
             alice, peer: bob, peerDevice: nil, pinned: nil, phase: MachineFixtures.sentRequest(to: [bob.device]), using: &generator)
 
-        // Act
         let transition = party.apply(.action(.confirmSas))
 
-        // Assert
         #expect(transition.disposition == .ignored(.notApplicable))
         #expect(transition.effects.isEmpty)
         #expect(party.state.phase == MachineFixtures.sentRequest(to: [bob.device]))
@@ -277,7 +247,6 @@ struct VerificationMachineTests {
     /// secrets, and a retry asks the verified device again without a new SAS (C68), the flow staying ended: an ended
     /// flow never moves again (the owner's log: a retried flow went from done back to waiting for secrets).
     @Test func secretsDeadlineEndsTypedAndRetryAsksAgain() throws {
-        // Arrange
         var generator = SplitMix64(seed: 9)
         let alice = try MachineFixtures.alice(using: &generator)
         let other = PartyKeys(user: alice.user, device: try DeviceId("OTHERDEV"), deviceKey: alice.deviceKey, master: alice.master)
@@ -289,11 +258,9 @@ struct VerificationMachineTests {
                 received: [.crossSigningMaster], selfSignature: .waitingForKey))
         var party = try MachineFixtures.party(alice, peer: other, peerDevice: other.device, pinned: pinned, phase: waiting, using: &generator)
 
-        // Act
         let timedOut = party.apply(.deadlinePassed)
         let retried = party.apply(.action(.retrySecretTransfer))
 
-        // Assert
         #expect(timedOut.phase == .done(.verifiedWithoutSecrets(missing: [.crossSigningSelfSigning, .crossSigningUserSigning])))
         #expect(retried.effects == [.requestSecrets([.crossSigningSelfSigning, .crossSigningUserSigning], from: other.device)])
         #expect(retried.phase == timedOut.phase)
@@ -305,7 +272,6 @@ struct VerificationMachineTests {
     /// backup key it ends `verifiedWithoutSecrets` naming only that key (the sheet then says the recovery key restores
     /// the older messages); with it, `verified`. A secret that comes later is still kept (`SecretReceipt`).
     @Test func selfVerificationFinishesWithoutWaitingForTheBackupKey() throws {
-        // Arrange
         var generator = SplitMix64(seed: 11)
         let alice = try MachineFixtures.alice(using: &generator)
         let other = PartyKeys(user: alice.user, device: try DeviceId("OTHERDEV"), deviceKey: alice.deviceKey, master: alice.master)
@@ -318,14 +284,12 @@ struct VerificationMachineTests {
         var withoutBackup = try MachineFixtures.party(alice, peer: other, peerDevice: other.device, pinned: pinned, phase: signing, using: &generator)
         var withBackup = try MachineFixtures.party(alice, peer: other, peerDevice: other.device, pinned: pinned, phase: signing, using: &generator)
 
-        // Act
         let signed = withoutBackup.apply(.signaturesConfirmed([.ownDevice]))
         let lastKey = withoutBackup.apply(.secretStored(.crossSigningMaster))
         _ = withBackup.apply(.secretStored(.megolmBackupV1))
         _ = withBackup.apply(.signaturesConfirmed([.ownDevice]))
         let complete = withBackup.apply(.secretStored(.crossSigningMaster))
 
-        // Assert
         guard case .awaitingSecrets = signed.phase else {
             Issue.record("the flow ended before the master key came: \(signed.phase)")
             return

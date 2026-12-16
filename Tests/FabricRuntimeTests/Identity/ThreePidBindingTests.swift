@@ -18,18 +18,15 @@ struct ThreePidBindingTests {
     /// the homeserver carries that server's sid, the client secret, the server's name and its token, which the intent's
     /// payload never holds.
     @Test func bindingAnEmailValidatesWithTheIdentityServerThenBindsThroughTheHomeserver() async throws {
-        // Arrange
         let unit = try await IdentitySessionUnit.make()
         try await unit.setGlobal("m.identity_server", content: "{\"base_url\":\"https://id.example.org\"}")
         let validation = IdentityValidation(identity: unit.session)
         let opened = try await validation.requestEmail("alice@example.org", interaction: .none, trace: TraceID.random())
         let confirmed = try await validation.submit(IdentityServerDouble.validationCode, for: opened, interaction: .none, trace: TraceID.random())
 
-        // Act
         let intent = try await unit.runContactOperation(.bind(opened.binding))
         let reason = try await unit.terminalReason(of: intent)
 
-        // Assert
         let request = try #require(unit.server.requests.first { $0.operation == .identityEmailRequestTokenV2 })
         let bind = try #require(unit.server.requests.first { $0.operation == .bind3PID })
         let body = try Bind3PIDRequest(json: try JSONDocument.parse(Array(bind.body.utf8)).root)
@@ -48,17 +45,14 @@ struct ThreePidBindingTests {
     /// A phone number's code is submitted to the identity server exactly as the user typed it, spaces and dash included,
     /// and a code the server does not accept reads as not confirmed.
     @Test func bindingAPhoneSubmitsTheCodeUnchanged() async throws {
-        // Arrange
         let unit = try await IdentitySessionUnit.make()
         try await unit.setGlobal("m.identity_server", content: "{\"base_url\":\"https://id.example.org\"}")
         let validation = IdentityValidation(identity: unit.session)
         let opened = try await validation.requestPhone(PhoneNumber(country: "GB", number: "07700 900000"), interaction: .none, trace: TraceID.random())
 
-        // Act
         let wrong = try await validation.submit("0042-a", for: opened, interaction: .none, trace: TraceID.random())
         let right = try await validation.submit(IdentityServerDouble.validationCode, for: opened, interaction: .none, trace: TraceID.random())
 
-        // Assert
         let submits = unit.server.requests.filter { $0.operation == .identityMsisdnSubmitTokenPostV2 }
         let codes = try submits.map { try JSONDocument.parse(Array($0.body.utf8)).root.decode(String.self, at: "token") }
         let request = try #require(unit.server.requests.first { $0.operation == .identityMsisdnRequestTokenV2 })
@@ -72,17 +66,14 @@ struct ThreePidBindingTests {
     /// The sheet's Resend asks the identity server again with the same client secret and a `send_attempt` one higher,
     /// so the server keeps one session and sends one more message; the session it answers is the one the bind uses.
     @Test func resendKeepsTheClientSecretAndRaisesTheAttempt() async throws {
-        // Arrange
         let unit = try await IdentitySessionUnit.make()
         try await unit.setGlobal("m.identity_server", content: "{\"base_url\":\"https://id.example.org\"}")
         let validation = IdentityValidation(identity: unit.session)
         let opened = try await validation.requestEmail("alice@example.org", interaction: .none, trace: TraceID.random())
 
-        // Act
         let resent = try await validation.resend(opened, interaction: .none, trace: TraceID.random())
         let again = try await validation.resend(resent, interaction: .none, trace: TraceID.random())
 
-        // Assert
         let bodies = try unit.server.requests.filter { $0.operation == .identityEmailRequestTokenV2 }.map {
             try IdentityRequestEmailValidation(json: try JSONDocument.parse(Array($0.body.utf8)).root)
         }
@@ -97,7 +88,6 @@ struct ThreePidBindingTests {
     /// With the identity server turned off, or moved to another server after the address was validated, the bind sends
     /// nothing to the homeserver and ends with the refusal's code.
     @Test func bindIsRefusedWhenIdentityServerDisabledOrChanged() async throws {
-        // Arrange
         let disabled = try await IdentitySessionUnit.make()
         let moved = try await IdentitySessionUnit.make()
         let validated = IdentityServerBinding(
@@ -105,11 +95,9 @@ struct ThreePidBindingTests {
         try await disabled.setGlobal("m.identity_server", content: #"{"base_url":null}"#)
         try await moved.setGlobal("m.identity_server", content: "{\"base_url\":\"https://other.example.org\"}")
 
-        // Act
         let off = try await disabled.terminalReason(of: try await disabled.runContactOperation(.bind(validated)))
         let changed = try await moved.terminalReason(of: try await moved.runContactOperation(.bind(validated)))
 
-        // Assert
         #expect(off == .rejected(try ErrorCode(IdentityRefusal.identityServerOff)))
         #expect(changed == .rejected(try ErrorCode(IdentityRefusal.identityServerChanged)))
         #expect(!disabled.server.requests.contains { $0.operation == .bind3PID })
@@ -120,15 +108,12 @@ struct ThreePidBindingTests {
     /// An unbind names the identity server it is given in `id_server` and needs no identity session, so it works with
     /// the identity server turned off; without a server it leaves `id_server` out for the homeserver to choose.
     @Test func unbindSendsTheIdServer() async throws {
-        // Arrange
         let unit = try await IdentitySessionUnit.make()
         try await unit.setGlobal("m.identity_server", content: #"{"base_url":null}"#)
 
-        // Act
         _ = try await unit.runContactOperation(.unbind(medium: .email, address: "alice@example.org", identityServer: .named("id.example.org")))
         _ = try await unit.runContactOperation(.unbind(medium: .msisdn, address: "447700900000", identityServer: .remembered))
 
-        // Assert
         let bodies = try unit.server.requests.filter { $0.operation == .unbind3pidFromAccount }.map {
             try Unbind3pidFromAccountRequest(json: try JSONDocument.parse(Array($0.body.utf8)).root)
         }

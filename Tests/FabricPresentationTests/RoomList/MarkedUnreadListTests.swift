@@ -77,21 +77,18 @@ struct MarkedUnreadListTests {
     /// reads `markedUnread` and then nothing; a quiet, notifying or highlighting count outranks the mark either way.
     @Test(arguments: Unread.allCases)
     func markedUnreadRoomCarriesTheMarkedBadge(_ unread: Unread) async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Marked", members: [PresentationStore.alice])
         if let message = unread.message(in: Self.room) {
             try await store.sync([message])
         }
 
-        // Act
         try await store.syncRoomAccountData(Self.room, type: "m.marked_unread", content: #"{"unread":true}"#)
         let marked = await Self.rows(of: store).first { $0.id == Self.room }?.badge
         try await store.syncRoomAccountData(Self.room, type: "m.marked_unread", content: #"{"unread":false}"#)
         let cleared = await Self.rows(of: store).first { $0.id == Self.room }?.badge
         await store.release()
 
-        // Assert
         #expect(marked == unread.marked)
         #expect(cleared == unread.cleared)
     }
@@ -99,7 +96,6 @@ struct MarkedUnreadListTests {
     /// Of a marked-only room, a room with nothing unread and a room with an unread message, the Unread filter lists
     /// exactly the marked and the unread room; once the flag is cleared it lists the unread room alone.
     @Test func unreadFilterIncludesAMarkedOnlyRoom() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let marked = try RoomId("!flagged:example.org")
         let quiet = try RoomId("!read:example.org")
@@ -110,13 +106,11 @@ struct MarkedUnreadListTests {
         try await store.sync([TestMessage("$news", in: busy, body: "news")])
         try await store.syncRoomAccountData(marked, type: "m.marked_unread", content: #"{"unread":true}"#)
 
-        // Act
         let listed = await Self.rows(of: store, filter: .unread).map(\.id)
         try await store.syncRoomAccountData(marked, type: "m.marked_unread", content: #"{"unread":false}"#)
         let afterClearing = await Self.rows(of: store, filter: .unread).map(\.id)
         await store.release()
 
-        // Assert
         #expect(Set(listed) == [marked, busy])
         #expect(afterClearing == [busy])
     }

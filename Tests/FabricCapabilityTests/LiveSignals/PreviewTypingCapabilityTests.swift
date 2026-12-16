@@ -22,7 +22,6 @@ struct PreviewTypingCapabilityTests {
     /// result is opened, her next keystroke makes the server serve her as typing.
     @Test(arguments: HomeserverKind.allCases) func typingInAPreviewedResultReachesNobody(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Harbour", members: [alice])
@@ -34,7 +33,6 @@ struct PreviewTypingCapabilityTests {
             try await app.searchMessages(for: "ferry")
             _ = try await app.openSearchResult(found)
 
-            // Act
             try await app.type("Hi")
             try await app.settle("the app at rest") { true }
             let whilePreviewed = try await scenario.server.served(room, as: bob.account).typing
@@ -45,7 +43,6 @@ struct PreviewTypingCapabilityTests {
             try await scenario.server.untilTyping(alice.userID, in: room, as: bob.account)
             let afterOpening = try await scenario.server.served(room, as: bob.account).typing
 
-            // Assert
             #expect(whilePreviewed.isEmpty)
             #expect(afterOpening == [alice.userID])
         }

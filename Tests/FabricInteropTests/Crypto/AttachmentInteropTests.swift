@@ -17,7 +17,6 @@ import Testing
     /// whose 64-bit counter half wraps decrypts as nio's counter does; every Fabric IV has a zero counter
     /// half, and no two encryptions share key or IV.
     @Test func attachmentsInteropBothDirections() async throws {
-        // Arrange
         var generator = SplitMix64(seed: 0xA77_0001)
         let scratch = try TestScratch.newFolder(named: "ei")
         let sizes = [0, 1, 15, 16, 17, 65_539, 196_621]
@@ -29,7 +28,6 @@ import Testing
         let wrapKey = RandomBytes.bytes(count: 32, using: &generator)
         let wrapIV = RandomBytes.bytes(count: 8, using: &generator) + [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFE]
 
-        // Act
         let fabricFiles = try originals.enumerated().map { index, url in
             var sink = try FileAttachmentSink(url: scratch.appending(path: "fabric-\(index).bin"))
             let encryption = try AttachmentCipher.encrypt(source: try FileByteSource(url: url), into: &sink, chunkSize: 65_537)
@@ -44,7 +42,6 @@ import Testing
         let tamperedVerdict = try Self.decrypt(observed.tamperedNioFile, chunkSize: 1_000)
         let wrapPlain = try Self.decrypt(observed.wrapFile, chunkSize: 7)
 
-        // Assert
         let plaintexts = try originals.map { Array(try Data(contentsOf: $0)) }
         #expect(observed.nioDecryptsFabric == plaintexts.map { Decision.accepted($0) })
         #expect(fabricDecryptsNio == plaintexts.map { Decision.accepted($0) })

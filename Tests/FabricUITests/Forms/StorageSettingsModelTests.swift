@@ -20,19 +20,16 @@ struct StorageSettingsModelTests {
     /// Remove… works, then the folder cannot be read again: the pane says the file was removed and lists only the other
     /// file, never "The folder could not be read." over the removed one.
     @Test func aRemovalThatWorkedIsSaidWhenTheListCannotBeReadAgain() async {
-        // Arrange
         let access = ScriptedDamagedAccess(listings: [.success([Self.first, Self.second]), .failure(.cannotList)])
         let model = StorageSettingsModel(access: access, drafts: NoRestorer(), time: ManualTimeSource().timeSource)
         model.load()
         await model.settled()
 
-        // Act
         model.requestRemoval(of: Self.first)
         model.confirmRemoval()
         await model.settled()
         let state = model.state
 
-        // Assert
         #expect(access.removed == [Self.first.name])
         #expect(state.notice == .removed(file: Self.first.name))
         #expect(state.files == [Self.second])
@@ -42,21 +39,18 @@ struct StorageSettingsModelTests {
     /// A list that cannot be read is a failed list, not an empty one; opening Storage again lists again, and a list that
     /// worked is not read again (C-272).
     @Test func aFailedListIsListedAgainWhenStorageOpensAgain() async {
-        // Arrange
         let access = ScriptedDamagedAccess(listings: [.failure(.cannotList), .success([Self.first])])
         let model = StorageSettingsModel(access: access, drafts: NoRestorer(), time: ManualTimeSource().timeSource)
         model.load()
         await model.settled()
         let failed = model.state
 
-        // Act
         model.reloadIfListingFailed()
         await model.settled()
         let listed = model.state
         model.reloadIfListingFailed()
         await model.settled()
 
-        // Assert
         #expect(failed.listingFailed && failed.files.isEmpty)
         #expect(listed == StorageState(files: [Self.first], activity: .idle, notice: nil))
         #expect(!listed.listingFailed)
@@ -65,17 +59,14 @@ struct StorageSettingsModelTests {
 
     /// While a file is recovered or removed, its own row says so and the other rows keep their place (C-271).
     @Test func theRunningOperationIsSaidInItsFilesRow() {
-        // Arrange
         let recovering = StorageActivity.recovering(Self.first)
         let removing = StorageActivity.removing(Self.second)
 
-        // Act
         let recoveringRow = StoragePane.progress(of: recovering, on: Self.first)
         let otherRow = StoragePane.progress(of: recovering, on: Self.second)
         let removingRow = StoragePane.progress(of: removing, on: Self.second)
         let idleRow = StoragePane.progress(of: .idle, on: Self.first)
 
-        // Assert
         #expect(recoveringRow == StorageCopy.recovering)
         #expect(otherRow == nil)
         #expect(removingRow == StorageCopy.removing)
@@ -85,7 +76,6 @@ struct StorageSettingsModelTests {
     /// A listing that never answers ends at its limit, not a second before: the pane says it took too long and lists
     /// nothing, and the late answer changes nothing.
     @Test func aListingThatHangsEndsAtItsLimit() async {
-        // Arrange
         let release = Gate()
         let time = ManualTimeSource()
         let access = ScriptedDamagedAccess(listings: [.success([Self.first])], listingGate: release)
@@ -94,7 +84,6 @@ struct StorageSettingsModelTests {
         await model.awaitHeld(at: release)
         await time.settle()
 
-        // Act
         await time.advance(by: StorageSettingsModel.listLimit - .seconds(1))
         let before = model.state
         await time.advance(by: .seconds(1))
@@ -102,7 +91,6 @@ struct StorageSettingsModelTests {
         release.open()
         await model.settled()
 
-        // Assert
         #expect(before.activity == .loading)
         #expect(timedOut == StorageState(files: [], activity: .idle, notice: .timedOut(.listing)))
         #expect(model.state == timedOut)
@@ -111,7 +99,6 @@ struct StorageSettingsModelTests {
     /// Recover Drafts on a file whose read never answers ends at its limit: the pane says so, keeps the file listed and
     /// takes another press.
     @Test func aRecoveryThatHangsEndsAtItsLimit() async {
-        // Arrange
         let release = Gate()
         let time = ManualTimeSource()
         let access = ScriptedDamagedAccess(listings: [.success([Self.first])], salvageGate: release)
@@ -122,7 +109,6 @@ struct StorageSettingsModelTests {
         await model.awaitHeld(at: release)
         await time.settle()
 
-        // Act
         await time.advance(by: StorageSettingsModel.recoveryLimit - .seconds(1))
         let before = model.state
         await time.advance(by: .seconds(1))
@@ -130,7 +116,6 @@ struct StorageSettingsModelTests {
         release.open()
         await model.settled()
 
-        // Assert
         #expect(before.activity == .recovering(Self.first))
         #expect(timedOut == StorageState(files: [Self.first], activity: .idle, notice: .timedOut(.recovering(file: Self.first.name))))
         #expect(model.state == timedOut)

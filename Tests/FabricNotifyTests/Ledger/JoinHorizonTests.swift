@@ -51,14 +51,12 @@ struct JoinHorizonTests {
     /// to the join event, so the pre-join events of the batch are below it.
     @Test(arguments: [UInt64(1), 2, 3])
     func joinInTheTimelineRaisesTheHorizonToTheJoinEvent(seed: UInt64) async throws {
-        // Arrange
         var generator = SplitMix64(seed: seed)
         let timeline = Timeline(seed: seed, pre: Int.random(in: 1...6, using: &generator), post: Int.random(in: 1...6, using: &generator))
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.alice])
         try await fixture.setMembership(Self.room, .invited, epoch: 2)
 
-        // Act
         try await fixture.sync(Self.room, timeline.all, origin: LedgerOrigins.live()) { txn throws(StoreFailure) in
             try LedgerFixture.membershipWrite(Self.room, .joined, epoch: 3, in: &txn)
         }
@@ -67,7 +65,6 @@ struct JoinHorizonTests {
         let joinKey = try await fixture.itemKey(timeline.join.id)
         let horizon = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.horizon(of: Self.room, in: snapshot) }
 
-        // Assert
         #expect(outcome.postWithOneCandidate == timeline.post.count)
         #expect(outcome.preWithCandidate == 0)
         #expect(outcome.cause == .joined)
@@ -81,7 +78,6 @@ struct JoinHorizonTests {
     /// history of the batch gets no candidate, while a later own join of the same run with the join before it is a
     /// profile change that moves nothing.
     @Test func joinWithoutUnsignedFieldsIsClassifiedByTheInviteBeforeIt() async throws {
-        // Arrange
         let pre = (0..<4).map { TestEvent.text("$bare_pre_\($0)", from: Self.alice, "before \($0)") }
         let invite = TestEvent.member("$bare_invite", user: LedgerFixture.me, "invite")
         let join = TestEvent.member("$bare_join", user: LedgerFixture.me, "join")
@@ -91,7 +87,6 @@ struct JoinHorizonTests {
         try await fixture.createRoom(Self.room, members: [Self.alice])
         try await fixture.setMembership(Self.room, .invited, epoch: 2)
 
-        // Act
         try await fixture.sync(Self.room, pre + [invite, join] + post, origin: LedgerOrigins.live()) { txn throws(StoreFailure) in
             try LedgerFixture.membershipWrite(Self.room, .joined, epoch: 3, in: &txn)
         }
@@ -111,7 +106,6 @@ struct JoinHorizonTests {
         }
         let joinKey = try await fixture.itemKey(join.id)
 
-        // Assert
         #expect(afterJoin?.key == joinKey)
         #expect(afterProfile == afterJoin)
         #expect(preCandidates == 0)
@@ -124,7 +118,6 @@ struct JoinHorizonTests {
     /// the invite right before it, classifies it after the fact. The horizon is then raised to the join, so the pre-join
     /// history of that page gets no candidate, and the gap work ends at the join.
     @Test func joinClassifiedByTheNextPageRaisesTheHorizonAndEndsTheFill() async throws {
-        // Arrange
         let pre = (0..<3).map { TestEvent.text("$late_pre_\($0)", from: Self.alice, "before \($0)") }
         let invite = TestEvent.member("$late_invite", user: LedgerFixture.me, "invite")
         let join = TestEvent.member("$late_join", user: LedgerFixture.me, "join")
@@ -140,7 +133,6 @@ struct JoinHorizonTests {
         let afterFirst = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.gapWork(in: snapshot) }
         let second = try #require(try await fixture.gaps(Self.room).first)
 
-        // Act
         try await fixture.page(Self.room, gap: second, pre + [invite], closing: false, origin: LedgerOrigins.gapFill)
         let horizon = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.horizon(of: Self.room, in: snapshot) }
         let work = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.gapWork(in: snapshot) }
@@ -157,7 +149,6 @@ struct JoinHorizonTests {
         }
         let joinKey = try await fixture.itemKey(join.id)
 
-        // Assert
         #expect(afterFirst.count == 1)
         #expect(horizon?.key == joinKey)
         #expect(work.isEmpty)
@@ -171,7 +162,6 @@ struct JoinHorizonTests {
     /// start, carries the own invite, so the join is the transition. The horizon is raised to it in the batch, the
     /// batch's pre-join history gets no candidate and the gap before it, below the horizon, gets no gap work.
     @Test func joinClassifiedByTheLegacyStateBlockOfItsBatch() async throws {
-        // Arrange
         let pre = (0..<3).map { TestEvent.text("$block_pre_\($0)", from: Self.alice, "before \($0)") }
         let join = TestEvent.member("$block_join", user: LedgerFixture.me, "join")
         let post = (0..<2).map { TestEvent.text("$block_post_\($0)", from: Self.alice, "after \($0)") }
@@ -181,7 +171,6 @@ struct JoinHorizonTests {
         try await fixture.createRoom(Self.room, members: [Self.alice])
         try await fixture.setMembership(Self.room, .invited, epoch: 2)
 
-        // Act
         try await fixture.sync(Self.room, pre + [join] + post, limited: true, origin: LedgerOrigins.live()) { txn throws(StoreFailure) in
             _ = try RoomStateIngest(account: LedgerFixture.me).apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
         }
@@ -200,7 +189,6 @@ struct JoinHorizonTests {
         }
         let joinKey = try await fixture.itemKey(join.id)
 
-        // Assert
         #expect(horizon?.key == joinKey)
         #expect(work.isEmpty)
         #expect(preCandidates == 0)
@@ -223,7 +211,6 @@ struct JoinHorizonTests {
     /// the gap may hide another join, so the horizon is not raised past it and the post-join events behind the gap
     /// stay eligible for the gap fill.
     @Test func joinWithoutUnsignedFieldsAcrossAGapIsNotClassified() async throws {
-        // Arrange
         let invite = TestEvent.member("$gap_invite", user: LedgerFixture.me, "invite")
         let join = TestEvent.member("$gap_join", user: LedgerFixture.me, "join")
         let post = (0..<2).map { TestEvent.text("$gap_post_\($0)", from: Self.alice, "after \($0)") }
@@ -232,7 +219,6 @@ struct JoinHorizonTests {
         try await fixture.sync(Self.room, [invite], origin: LedgerOrigins.live())
         try await fixture.setMembership(Self.room, .invited, epoch: 2)
 
-        // Act
         try await fixture.sync(Self.room, [join] + post, limited: true, origin: LedgerOrigins.live()) { txn throws(StoreFailure) in
             try LedgerFixture.membershipWrite(Self.room, .joined, epoch: 3, in: &txn)
         }
@@ -240,7 +226,6 @@ struct JoinHorizonTests {
         let joinKey = try await fixture.itemKey(join.id)
         let work = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.gapWork(in: snapshot) }
 
-        // Assert
         #expect(horizon != nil)
         #expect(horizon?.key != joinKey)
         #expect(work.count == 1)
@@ -252,7 +237,6 @@ struct JoinHorizonTests {
     /// raises the horizon and ends the work; pre-join events of that page and later pages never become candidates.
     @Test(arguments: [UInt64(11), 12, 13, 14])
     func joinHorizonCoversPostJoinEventsBehindAGap(seed: UInt64) async throws {
-        // Arrange
         var generator = SplitMix64(seed: seed)
         let timeline = Timeline(seed: seed, pre: Int.random(in: 1...8, using: &generator), post: Int.random(in: 3...12, using: &generator))
         let fixture = try await LedgerFixture.make()
@@ -261,7 +245,6 @@ struct JoinHorizonTests {
         let visible = Array(timeline.post.suffix(2))
         let hidden = timeline.pre + [timeline.join] + timeline.post.dropLast(2)
 
-        // Act
         try await fixture.sync(Self.room, visible, limited: true, origin: LedgerOrigins.live()) { txn throws(StoreFailure) in
             try LedgerFixture.membershipWrite(Self.room, .joined, epoch: 3, in: &txn)
         }
@@ -276,7 +259,6 @@ struct JoinHorizonTests {
         }
         let outcome = try await Self.check(fixture, timeline)
 
-        // Assert
         #expect(workAfterJoin.count == 1)
         #expect(outcome.postWithOneCandidate == timeline.post.count)
         #expect(outcome.preWithCandidate == 0)
@@ -288,20 +270,17 @@ struct JoinHorizonTests {
     /// A join applied locally from an intent's outcome (no timeline), followed by a limited sync whose gap hides the
     /// join event: post-join events are candidates, pre-join ones are not.
     @Test func locallyAppliedJoinThenLimitedSync() async throws {
-        // Arrange
         let timeline = Timeline(seed: 21, pre: 3, post: 5)
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.alice])
         try await fixture.setMembership(Self.room, .invited, epoch: 2)
 
-        // Act
         try await fixture.setMembership(Self.room, .joined, epoch: 3, origin: .intent(.random(), .random()))
         try await fixture.sync(Self.room, Array(timeline.post.suffix(1)), limited: true, origin: LedgerOrigins.live())
         let gap = try #require(try await fixture.gaps(Self.room).first)
         try await fixture.page(Self.room, gap: gap, timeline.pre + [timeline.join] + timeline.post.dropLast(), closing: true, origin: LedgerOrigins.gapFill)
         let outcome = try await Self.check(fixture, timeline)
 
-        // Assert
         #expect(outcome.postWithOneCandidate == timeline.post.count)
         #expect(outcome.preWithCandidate == 0)
         #expect(outcome.gapWork == 0)
@@ -311,14 +290,12 @@ struct JoinHorizonTests {
     /// A rejoin after old history: the history read before leaving stays below the new horizon, the new join's
     /// events are candidates, and a later own profile change never moves the horizon.
     @Test func rejoinAfterOldHistory() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.alice])
         try await fixture.sync(Self.room, [.text("$old1", from: Self.alice, "old"), .text("$old2", from: Self.alice, "old")], origin: LedgerOrigins.live())
         try await fixture.setMembership(Self.room, .left, epoch: 1)
         let timeline = Timeline(seed: 31, pre: 0, post: 3, previous: "leave")
 
-        // Act
         try await fixture.sync(Self.room, timeline.all, limited: true, origin: LedgerOrigins.live()) { txn throws(StoreFailure) in
             try LedgerFixture.membershipWrite(Self.room, .joined, epoch: 2, in: &txn)
         }
@@ -328,7 +305,6 @@ struct JoinHorizonTests {
         let outcome = try await Self.check(fixture, timeline)
         let old = try await fixture.candidate(Self.room, try EventId("$old1"))
 
-        // Assert
         #expect(outcome.postWithOneCandidate == 3)
         #expect(old?.state == .withdrawn(.membershipEnded))
         #expect(horizonAfterJoin?.membershipEpoch == 2)

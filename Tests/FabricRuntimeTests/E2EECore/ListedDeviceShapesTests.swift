@@ -17,13 +17,10 @@ struct ListedDeviceShapesTests {
     /// Each accepted shape decodes and validates, and the validated device names the listed keys.
     @Test(arguments: acceptedShapes)
     func aDeviceListedInAShapeOtherClientsAcceptIsAccepted(_ shape: ListedShape) throws {
-        // Arrange
         let listing = try shape.listing()
 
-        // Act
         let outcome = try listing.validate()
 
-        // Assert
         guard case .accepted(let device) = outcome else {
             Issue.record("\(shape.name): \(outcome)")
             return
@@ -35,13 +32,10 @@ struct ListedDeviceShapesTests {
     /// Shapes the specification says must not be trusted stay refused.
     @Test(arguments: ListedShape.refused)
     func aDeviceWhoseOwnSignatureFailsIsRefused(_ shape: ListedShape) throws {
-        // Arrange
         let listing = try shape.listing()
 
-        // Act
         let outcome = try listing.validate()
 
-        // Assert
         #expect(outcome.isRefused, "\(shape.name)")
     }
 }

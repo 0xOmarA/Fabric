@@ -14,7 +14,6 @@ import Testing
 struct EmojiPickerFramesCompositionTests {
     /// Composer and reaction pickers stay clear of the toolbar while the window changes size.
     @Test(arguments: [false, true]) func emojiPickerStaysInsideTheContentArea(reaction: Bool) async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showRoomWithRows(try #require(open.rooms.first))
         let window = try #require(open.window.window)
@@ -27,7 +26,6 @@ struct EmojiPickerFramesCompositionTests {
         let anchor = NSView(frame: CGRect(x: searchFrame.midX, y: anchorY, width: 20, height: 20))
         content.addSubview(anchor)
 
-        // Act
         let picker = EmojiPickerController(preferences: ComposerFormattingPreference(), presentation: .onScreen, frequentlyUsed: [])
         picker.show(from: anchor, placement: reaction ? .reaction(rect: nil) : .composer)
         let pickerFrame = picker.pickerView.frame
@@ -46,7 +44,6 @@ struct EmojiPickerFramesCompositionTests {
         picker.close()
         await open.close()
 
-        // Assert
         #expect(searchFrame.width > 0 && searchFrame.height > 0)
         #expect(searchFrame.minX < pickerFrame.maxX && pickerFrame.minX < searchFrame.maxX)
         #expect(!searchFrame.intersects(pickerFrame))
@@ -58,7 +55,6 @@ struct EmojiPickerFramesCompositionTests {
     /// After the grid scrolls to Travel & Places, every emoji's frame is where the grid draws it on the screen, and a
     /// click at the middle of each emoji on screen reaches the grid at that emoji.
     @Test func aClickAtEachEmojisFrameLandsOnThatEmojiAfterAScroll() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showRoomWithRows(open.rooms[0])
         open.window.pane.composerSurface.emojiButton.performClick(nil)
@@ -69,7 +65,6 @@ struct EmojiPickerFramesCompositionTests {
         let grid = view.grid
         let content = try #require(host.contentView)
 
-        // Act
         view.scrollTo(.travelAndPlaces)
         host.layoutIfNeeded()
         let cells = (grid.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityElement }
@@ -99,7 +94,6 @@ struct EmojiPickerFramesCompositionTests {
         host.close()
         await open.close()
 
-        // Assert
         #expect(cells.count == grid.layout.items.count)
         #expect(clicked > 20, "only \(clicked) emoji on screen after the scroll")
         #expect(misplaced.isEmpty, "\(misplaced.prefix(5)) of \(misplaced.count)")

@@ -17,14 +17,12 @@ struct ComposerReplyRowLookTests {
     /// is in the quieter meta ink. Mistake: the quote in the placeholder's grey under a near-black lead.
     @Test(arguments: [DesignAppearance.light, .dark])
     func theQuoteIsReadableAndLargerThanItsLead(_ appearance: DesignAppearance) throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture)
         let quote = "Can we settle the rail order?"
         surface.replyPreview = { _ in ComposerReplyPreview(sender: UserText("Ava Chen"), quote: quote) }
         let pair = ContrastPair(.fixed(.bodyText), on: [.fixed(.composerBody)], base: .card, .text, "the reply row's quote")
 
-        // Act
         fixture.controller.beginReply(to: try EventId("$original"), thread: .main)
         let fields = TestViews.descendants(of: surface.replyRow).compactMap { $0 as? NSTextField }
         let field = fields.first { $0.stringValue == quote }
@@ -32,7 +30,6 @@ struct ComposerReplyRowLookTests {
         let leadInk = lead.flatMap { try? AttributedString($0.attributedStringValue, including: \.appKit) }?.runs.first?.appKit.foregroundColor
         let ratio = ContrastRules.ratio(of: pair, in: appearance)
 
-        // Assert
         let shown = try #require(field, "no quote in the reply row")
         #expect(shown.font?.pointSize == FabricFont.font(.composerReplyQuote).pointSize)
         #expect((shown.font?.pointSize ?? 0) > ComposerReplyMetrics.titleSize)

@@ -24,14 +24,12 @@ struct WrongListingTests {
     /// signatures: ODD is kept as a device mismatch and BARE as unsigned, only the laptop is stored. The second answer
     /// lists the laptop alone: the rows go. A third lists ODD again, and untracking bob forgets it.
     @Test func aRefusedListingIsKeptWithWhyUntilTheListChangesOrTheUserIsUntracked() async throws {
-        // Arrange
         let unit = try await CoreUnitStore.make()
         let tracker = DeviceTracker(creator: unit.creator)
         let laptopObject = try Self.object(for: Self.laptop)
         let bareObject = try Self.unsigned(Self.object(for: Self.bare))
         try await unit.write { txn throws(StoreFailure) in _ = try tracker.track([Self.bob], in: &txn) }
 
-        // Act
         let first = try await Self.answer([Self.laptop: laptopObject, Self.odd: laptopObject, Self.bare: bareObject], unit: unit)
         try await unit.write { txn throws(StoreFailure) in _ = try tracker.markDirty([Self.bob], in: &txn) }
         let second = try await Self.answer([Self.laptop: laptopObject], unit: unit)
@@ -42,7 +40,6 @@ struct WrongListingTests {
             return try WrongListingStore.listings(of: try txn.intern(Self.bob), in: txn)
         }
 
-        // Assert
         #expect(
             first.listings == [WrongListing(device: "BARE", refusal: .unsigned), WrongListing(device: "ODD", refusal: .deviceMismatch)])
         #expect(first.devices == ["LAPTOP"])
@@ -55,7 +52,6 @@ struct WrongListingTests {
     /// keeps its known keys, as a known device listed with other keys does, and is no wrongly listed device: it still
     /// reads what is sent, so nothing may say it cannot.
     @Test func aKnownDeviceListedWronglyLaterKeepsItsKeysAndIsNotCounted() async throws {
-        // Arrange
         let unit = try await CoreUnitStore.make()
         let tracker = DeviceTracker(creator: unit.creator)
         let laptopObject = try Self.object(for: Self.laptop)
@@ -64,10 +60,8 @@ struct WrongListingTests {
         _ = try await Self.answer([Self.laptop: laptopObject], unit: unit)
         try await unit.write { txn throws(StoreFailure) in _ = try tracker.markDirty([Self.bob], in: &txn) }
 
-        // Act
         let after = try await Self.answer([Self.laptop: oddObject], unit: unit)
 
-        // Assert
         #expect(after.listings.isEmpty)
         #expect(after.devices == ["LAPTOP"])
     }
@@ -75,21 +69,18 @@ struct WrongListingTests {
     /// A refused listing is named in the log as the unified log keeps it (private values hidden): which user's which
     /// device gets no keys, and which check refused it, so the account's own exported log tells why a person cannot read.
     @Test func aRefusedListingNamesTheUserTheDeviceAndTheCheckInTheLog() async throws {
-        // Arrange
         let unit = try await CoreUnitStore.make()
         let tracker = DeviceTracker(creator: unit.creator)
         let bareObject = try Self.unsigned(Self.object(for: Self.bare))
         let broken: JSONValue = ["user_id": .string(Self.bob.rawValue), "device_id": "BROKEN"]
         try await unit.write { txn throws(StoreFailure) in _ = try tracker.track([Self.bob], in: &txn) }
 
-        // Act
         let lines = try await LogTap.listen { tap in
             _ = try await Self.answer([Self.bare: bareObject, try DeviceId("BROKEN"): broken], unit: unit)
             return tap.records.filter { $0.category == .crypto && $0.publicText.contains("of \(Self.bob.rawValue) gets no room keys") }
                 .map(\.publicText)
         }
 
-        // Assert
         #expect(
             lines.contains(
                 "device BARE of @bob:fabric.test gets no room keys: its keys don't check out (its listing is not signed by its own key; check unsigned)"))

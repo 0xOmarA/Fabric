@@ -48,7 +48,6 @@ struct RoomCreationPlacementTests {
     /// A creation inside a space is stored with the space as its purpose, and its `settle` step queues the space's
     /// child event naming the room through the account's server; a standalone creation's `settle` queues nothing.
     @Test func roomCreatedInASpaceIsListedByTheSpaceWhenItsCreationSettles() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let inSpace = try await harness.submit(CreateRoomCommand(request: CreateRoomRequest(name: "Plans"), place: .inSpace(Self.space)), lane: .independent)
         let standalone = try await harness.submit(CreateRoomCommand(request: CreateRoomRequest(name: "Notes")), lane: .independent)
@@ -57,14 +56,12 @@ struct RoomCreationPlacementTests {
         let own = OwnDevice(user: SendHarness.me, device: try DeviceId("SENDDEVICE"), account: harness.schema.store.account)
         let kind = CreateRoomKind(device: own, sender: harness.server, kinds: harness.kinds)
 
-        // Act
         try await harness.write { txn throws(StoreFailure) in
             _ = try kind.runLocal(.settle, alone, in: &txn)
             _ = try kind.runLocal(.settle, placed, in: &txn)
         }
         let edits = try await Self.edits(harness)
 
-        // Assert
         #expect(placed.purpose == .roomInSpace(Self.space))
         #expect(alone.purpose == .room)
         let fields = try SpaceChildFields(via: [SendHarness.me.server], order: nil, suggestion: .notSuggested)
@@ -75,7 +72,6 @@ struct RoomCreationPlacementTests {
     /// the creation stores it, and the creation's `settle` queues the message's send in the new room with the command's
     /// transaction and content, so the message goes once the room exists and never without it.
     @Test func groupCreationQueuesItsFirstMessageWhenItSettles() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let first = FirstMessage(transaction: try TransactionId("groupfirst"), send: .random(), content: SendHarness.content("hello both"))
         let command = CreateRoomCommand(request: CreateRoomRequest(name: "Group"), firstMessage: first)
@@ -85,14 +81,12 @@ struct RoomCreationPlacementTests {
         let own = OwnDevice(user: SendHarness.me, device: try DeviceId("SENDDEVICE"), account: harness.schema.store.account)
         let kind = CreateRoomKind(device: own, sender: harness.server, kinds: harness.kinds)
 
-        // Act
         try await harness.write { txn throws(StoreFailure) in
             _ = try kind.runLocal(.settle, created, in: &txn)
         }
         let queued = try await harness.outgoing(first.transaction)
         let content = try await harness.content(first.transaction)
 
-        // Assert
         #expect(decoded == command)
         #expect(created.firstMessage == first)
         guard case .found(let row) = queued else {
@@ -106,17 +100,14 @@ struct RoomCreationPlacementTests {
     /// The command and the creation keep the space through their JSON forms at version 2, and a version 1 command, which
     /// has no `space`, reads as a standalone room.
     @Test func creationInASpaceKeepsTheSpaceThroughItsStoredForms() throws {
-        // Arrange
         let command = CreateRoomCommand(request: CreateRoomRequest(name: "Plans"), place: .inSpace(Self.space))
         let earlier = #"{"request":{"name":"n","preset":"private_chat"}}"#
         let purpose = RoomCreationPurpose.roomInSpace(Self.space)
 
-        // Act
         let decoded = try CreateRoomCommand(json: try JSONDocument.parse(command.jsonValue().encoded()).root)
         let versionOne = try CreateRoomCommand(json: try JSONDocument.parse(Array(earlier.utf8)).root)
         let purposeDecoded = try RoomCreationPurpose(json: try JSONDocument.parse(purpose.jsonValue().encoded()).root)
 
-        // Assert
         #expect(decoded == command)
         #expect(command.jsonValue() == ["request": CreateRoomRequest(name: "Plans").jsonValue(), "space": "!space:example.org"])
         #expect(versionOne.place == .standalone)

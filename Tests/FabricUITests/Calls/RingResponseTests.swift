@@ -11,16 +11,13 @@ struct RingResponseTests {
     /// offered neither button; a room that refuses the answer drops Join; offline Join is disabled with its reason; Not
     /// Now is offered whenever the account can send.
     @Test func ringOffersWhatTheServerCanHonour() {
-        // Arrange
         let answerings: [Bool?] = [true, nil, false]
         let standings = [AccountSending.maySend, .cannotSend].flatMap { sending in
             [RingConnection.online, .offline].map { RingStanding(sending: sending, connection: $0) }
         }
 
-        // Act
         let responses = answerings.flatMap { answering in standings.map { RingResponse(answering: answering, standing: $0) } }
 
-        // Assert
         let enabled = RingResponse(answering: true, standing: .ready)
         #expect(enabled.answer == .enabled && enabled.decline == .enabled)
         #expect(responses.map(\.answer) == [
@@ -39,7 +36,6 @@ struct RingResponseTests {
     /// The mirror draws the rule's buttons: both enabled; offline Join drawn disabled with the offline reason as its help
     /// while Not Now acts; Not Now alone where the room refuses the answer.
     @Test func mirrorDrawsTheRulesButtons() {
-        // Arrange
         let video = CallFacts.test(.incoming, media: .video, session: nil)
         let face = AvatarContent.person("@ava:example.org")
         let offline = RingStanding(sending: .maySend, connection: .offline)
@@ -48,7 +44,6 @@ struct RingResponseTests {
             RingResponse(answering: false, standing: .ready), RingResponse(answering: nil, standing: .ready),
         ]
 
-        // Act
         let mirrors = responses.map { response in
             RingMirrorPanel(content: RingMirrorContent(video, response: response), name: UserText("Ava"), face: face) { _ in }.row
         }
@@ -57,7 +52,6 @@ struct RingResponseTests {
         }
         let offlineHelp = mirrors.dropFirst().first?.button(for: .answer)?.accessibilityHelp()
 
-        // Assert
         #expect(drawn == [[true, true], [false, true], [nil, true], [nil, true]])
         #expect(offlineHelp == "You're offline, so the call can't be answered")
     }

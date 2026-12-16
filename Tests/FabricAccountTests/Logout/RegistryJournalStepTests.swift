@@ -19,16 +19,13 @@ struct RegistryJournalStepTests {
     /// the process would block or fail the wipe) and its holder record is untouched afterwards (R2-INTEGRITY-13,
     /// R3-NOTIFICATIONS-10). The journal then deletes both items, removes the row and logs the stored token out once.
     @Test func theWipeTakesTheProvidedLeaseRemovesNotificationsUnderItAndNeverOpensTheLockFile() async throws {
-        // Arrange
         let fixture = try await JournalFixture.make()
         let lock = try HeldLockFile(fixture.custody.store.paths.ownerLock, record: "held by this process's owner")
         let journal = fixture.journal()
         _ = try await journal.beginLogout(fixture.account, consent: fixture.consent)
 
-        // Act
         let progress = await journal.resume(fixture.account)
 
-        // Assert
         #expect(progress == .completed(.sessionEnded))
         #expect(fixture.events.recorded == [.leaseAcquired, .notificationsRemoved(.held, .present), .leaseReleased])
         #expect(try lock.contents() == "held by this process's owner")
@@ -47,7 +44,6 @@ struct RegistryJournalStepTests {
     /// request and leaves the Keychain items a journal interrupted in `wipingLocal` had (the orphan items of EI 1.7)
     /// byte-identical (C66).
     @Test func aReinstallWithoutApplicationSupportResumesNothingAndKeepsTheOrphanItems() async throws {
-        // Arrange
         let fixture = try await JournalFixture.make()
         fixture.leases.refuse(with: .cancelled)
         let interrupted = fixture.journal()
@@ -61,10 +57,8 @@ struct RegistryJournalStepTests {
         let sender = ScriptedSender()
         let reinstalled = fixture.journal(registry: registry, logouts: logouts, sender: sender)
 
-        // Act
         let outcomes = await reinstalled.pass()
 
-        // Assert
         #expect(stopped == .waiting(.lease(.cancelled)))
         #expect(outcomes.isEmpty)
         #expect(sender.requests.isEmpty)
@@ -78,16 +72,13 @@ struct RegistryJournalStepTests {
     /// Only the confirmation dialog enters the journal: the agent's registry refuses the transition as the agent's,
     /// and the account stays `active` (EI 1.8). Only the registry is involved, so the scene has no account store.
     @Test func theAgentsRegistryRefusesToEnterTheJournalAndTheAccountStaysActive() async throws {
-        // Arrange
         let scene = try await RegistryScene.make()
         let journal = scene.journal(registry: scene.agentRegistry)
 
-        // Act
         let refusal = await #expect(throws: LogoutStartFailure.self) {
             try await journal.beginLogout(scene.account, consent: scene.consent)
         }
 
-        // Assert
         guard case .registry(.forbidden(let change)) = refusal else {
             Issue.record("expected the registry to refuse, got \(String(describing: refusal))")
             return
@@ -104,7 +95,6 @@ struct RegistryJournalStepTests {
     /// no directory, the tombstone and the sealing-key item are deleted, the registry row is removed and the stored
     /// token is logged out once (C66).
     @Test func aWipeLeaseThatFindsTheDirectoryAlreadyRetiredFinishesTheJournal() async throws {
-        // Arrange
         let fixture = try await JournalFixture.make()
         let journal = fixture.journal()
         _ = try await journal.beginLogout(fixture.account, consent: fixture.consent)
@@ -112,10 +102,8 @@ struct RegistryJournalStepTests {
         let tombstone = LocalWipe(paths: fixture.custody.paths).tombstone(of: fixture.account)
         fixture.leases.findWiped { try FileManager.default.moveItem(at: directory, to: tombstone) }
 
-        // Act
         let progress = await journal.resume(fixture.account)
 
-        // Assert
         #expect(progress == .completed(.sessionEnded))
         #expect(fixture.events.recorded == [.leaseRefused, .notificationsRemoved(.free, .gone)])
         #expect(!FileManager.default.fileExists(atPath: directory.path(percentEncoded: false)))
@@ -129,7 +117,6 @@ struct RegistryJournalStepTests {
     /// `wipingLocal` with the directory already gone; the next pass, with the keychain answering, deletes the key
     /// without taking the lease again (no store is left to own) and finishes the journal.
     @Test func anUnavailableSecretStoreAtTheSealingKeyDeletionLeavesWipingLocalAndTheNextPassFinishes() async throws {
-        // Arrange
         let fixture = try await JournalFixture.make()
         let journal = fixture.journal()
         _ = try await journal.beginLogout(fixture.account, consent: fixture.consent)
@@ -142,10 +129,8 @@ struct RegistryJournalStepTests {
         let directoryWhileWaiting = FileManager.default.fileExists(atPath: fixture.directory.path(percentEncoded: false))
         fixture.keychain.answerNormally()
 
-        // Act
         let finished = await journal.resume(fixture.account)
 
-        // Assert
         #expect(waiting == .waiting(.keychain(.wipingLocal, .interactionRequired)))
         #expect(stageWhileWaiting == .loggingOut(.wipingLocal))
         #expect(directoryWhileWaiting == false)
@@ -158,16 +143,13 @@ struct RegistryJournalStepTests {
     /// A store whose sealing-key item is gone cannot give its tokens: the journal records that no server logout is
     /// possible, wipes locally, sends nothing and removes the account (EI 1.11 `keyMissing`).
     @Test func aStoreWithoutItsSealingKeyIsWipedLocallyAndNoLogoutIsSent() async throws {
-        // Arrange
         let fixture = try await JournalFixture.make()
         fixture.keychain.removeBehindTheBack(fixture.custody.item)
         let journal = fixture.journal()
         _ = try await journal.beginLogout(fixture.account, consent: fixture.consent)
 
-        // Act
         let progress = await journal.resume(fixture.account)
 
-        // Assert
         #expect(progress == .completed(.notPossible))
         #expect(fixture.sender.requests.isEmpty)
         #expect(fixture.keychain.value(of: fixture.pendingItem) == nil)
@@ -180,7 +162,6 @@ struct RegistryJournalStepTests {
     /// logout request carries the late token. The owner is the store's writer, which holds the store until it has
     /// written the refreshed token.
     @Test func aTokenRefreshedAfterSavingIsTheOneTheServerLogoutSends() async throws {
-        // Arrange
         let open = try await JournalFixture.writing()
         let fixture = open.fixture
         let journal = fixture.journal()
@@ -191,10 +172,8 @@ struct RegistryJournalStepTests {
         await open.writer.release()
         fixture.leases.grant()
 
-        // Act
         let progress = await journal.resume(fixture.account)
 
-        // Assert
         #expect(progress == .completed(.sessionEnded))
         #expect(fixture.sender.requests(.logout).map(\.scope) == [
             .provisional(
@@ -207,7 +186,6 @@ struct RegistryJournalStepTests {
     /// change: the loop is running and parked when the app (another process) confirms the logout, and once the
     /// announcement is delivered and the loop settled the row is gone, the directory deleted and one logout sent.
     @Test func theRunLoopDrivesAJournalAnotherProcessEnteredToTheEndOnceItIsAnnounced() async throws {
-        // Arrange
         let fixture = try await JournalFixture.make()
         let relay = RelaySignals()
         let journal = fixture.journal(signals: relay)
@@ -217,14 +195,12 @@ struct RegistryJournalStepTests {
         let stageBeforeTheLogout = try await fixture.stage()
         _ = try await app.beginLogout(fixture.account, consent: fixture.consent)
 
-        // Act
         relay.announce(.accountsChanged)
         await fixture.time.settle()
         let row = try await fixture.registry.account(fixture.account)
         loop.cancel()
         await loop.value
 
-        // Assert
         #expect(stageBeforeTheLogout == .active)
         #expect(row == .confirmedAbsent)
         #expect(fixture.sender.requests(.logout).count == 1)

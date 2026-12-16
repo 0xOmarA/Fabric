@@ -14,14 +14,12 @@ import Testing
 struct ComposerToolbarShortcutActionTests {
     /// Formatting visibility, commands, mentions and emoji use the composer they were invoked from.
     @Test func assignedWritingToolsUseTheComposer() throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture)
         let keys = Self.window(for: surface, fixture: fixture)
         defer { keys.window.close() }
         let editor = fixture.controller.textView
 
-        // Act
         let formatting = try keys.press(ComposerControlCommand.toggleFormatting.shortcut)
         let formatsHidden = !surface.formattingShown
         let commands = try keys.press(ComposerControlCommand.slashCommands.shortcut)
@@ -31,7 +29,6 @@ struct ComposerToolbarShortcutActionTests {
         let mentionText = editor.string
         let emoji = try keys.press(ComposerControlCommand.emoji.shortcut)
 
-        // Assert
         #expect(formatting && formatsHidden)
         #expect(commands && slash == "/")
         #expect(mention && mentionText == "@")
@@ -40,7 +37,6 @@ struct ComposerToolbarShortcutActionTests {
 
     /// Photos use the existing chooser. The other attachment tools reach their original host actions.
     @Test func assignedAttachmentToolsUseTheComposer() throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture)
         let keys = Self.window(for: surface, fixture: fixture)
@@ -60,7 +56,6 @@ struct ComposerToolbarShortcutActionTests {
         }
         surface.shareLocation = { sender in location = sender === composer }
 
-        // Act
         let photos = try keys.press(ComposerControlCommand.photos.shortcut)
         let added = fixture.controller.attachments
         let stickerKey = try keys.press(ComposerControlCommand.stickers.shortcut)
@@ -69,7 +64,6 @@ struct ComposerToolbarShortcutActionTests {
         let tookFocus = keys.window.makeFirstResponder(chip.remove)
         let removed = try keys.press(ComposerControlCommand.removeAttachment.shortcut)
 
-        // Assert
         #expect(photos && openedVisualChooser && added == [.file(file)])
         #expect(stickerKey && stickers)
         #expect(locationKey && location)
@@ -107,7 +101,6 @@ struct ComposerToolbarShortcutActionTests {
 
     /// Two overflow commands present the menus built by their respective buttons, and Add shows its menu as a card.
     @Test func assignedMenuControlsOpenTheirOwnMenu() throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture, width: 356)
         let keys = Self.window(for: surface, fixture: fixture)
@@ -116,7 +109,6 @@ struct ComposerToolbarShortcutActionTests {
         let expected = [surface.formattingRow.moreMenu().items.map(\.title), surface.moreToolsMenu().items.map(\.title)]
         var opened: [[String]] = []
 
-        // Act
         let usedStandIn = MenuPopUpIsland.withStandIn({ menu in
             opened.append(menu.items.map(\.title))
             return false
@@ -131,7 +123,6 @@ struct ComposerToolbarShortcutActionTests {
         let addTitles = card?.view.cardMenu.items.map(\.title)
         card?.close(.cancelled)
 
-        // Assert
         #expect(usedStandIn)
         #expect(expected.allSatisfy { !$0.isEmpty })
         #expect(opened == expected)
@@ -140,7 +131,6 @@ struct ComposerToolbarShortcutActionTests {
 
     /// Poll keys open and close the editor, change its options, remove the focused choice and start the draft.
     @Test func assignedPollControlsWriteAndStartThePoll() throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let started = PollStarts()
         let surface = ComposerPollEditorTests.surface(fixture, started: started)
@@ -149,7 +139,6 @@ struct ComposerToolbarShortcutActionTests {
         let expected = try #require(PollStartDraft(question: "Which day?", answers: ["Monday", "Tuesday"],
                                                   disclosure: .disclosed, allowsMultiple: true))
 
-        // Act
         #expect(try keys.press(ComposerControlCommand.poll.shortcut))
         let opened = fixture.controller.pollDraft != nil
         #expect(try keys.press(ComposerControlCommand.cancelPoll.shortcut))
@@ -170,7 +159,6 @@ struct ComposerToolbarShortcutActionTests {
         keys.window.makeFirstResponder(fixture.controller.textView)
         #expect(try keys.press(ComposerControlCommand.sendPoll.shortcut))
 
-        // Assert
         #expect(opened && cancelled && tookFocus)
         #expect(undisclosed == .undisclosed)
         #expect(started.polls == [expected])
@@ -178,7 +166,6 @@ struct ComposerToolbarShortcutActionTests {
 
     /// The assigned key clicks the real poll Options control with its poll-specific menu.
     @Test func assignedPollOptionsOpensThePollMenu() throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerPollEditorTests.surface(fixture, started: PollStarts())
         let keys = Self.window(for: surface, fixture: fixture)
@@ -191,16 +178,13 @@ struct ComposerToolbarShortcutActionTests {
         options.cell = click
         click.menu = originalMenu
 
-        // Act
         let handled = try keys.press(ComposerControlCommand.pollOptions.shortcut)
 
-        // Assert
         #expect(handled && !expected.isEmpty && click.opened == expected)
     }
 
     /// Trust shortcuts take the action the current notice offers and refuse a review with no review control.
     @Test func assignedTrustControlsFollowTheirNotice() throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture)
         let keys = Self.window(for: surface, fixture: fixture)
@@ -215,7 +199,6 @@ struct ComposerToolbarShortcutActionTests {
         surface.showPeople = { shown.append($0) }
         surface.closeTrustLine = { dismissed.append($0) }
 
-        // Act
         surface.showTrust(ConversationTrust(changed: [], unsigned: [], unreadDevices: [UnreadDevicesOwner(user: person, name: name)]))
         _ = try keys.press(ComposerControlCommand.reviewDevices.shortcut)
         let reviewsWithoutControl = reviews
@@ -225,7 +208,6 @@ struct ComposerToolbarShortcutActionTests {
         #expect(try keys.press(ComposerControlCommand.showPeople.shortcut))
         #expect(try keys.press(ComposerControlCommand.dismissTrust.shortcut))
 
-        // Assert
         #expect(reviewsWithoutControl == 0 && reviews == 1)
         #expect(shown == [[person]])
         #expect(dismissed == [["@test:example.org|DEVICE"]] && surface.trustRow.isHidden)

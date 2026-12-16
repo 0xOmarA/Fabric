@@ -25,10 +25,8 @@ struct GuestAcquisitionTests {
     /// before; redaction is offered on v1.19 only; setting the display name and reacting are offered throughout, sending
     /// an attachment never. Every request of the guest's device is listed for the version advertised at its launch.
     @Test func acquisitionRecordsTheAdvertisedVersionsAndCapabilitiesFollowThem() async throws {
-        // Arrange
         let world = try await GuestWorld.make(role: .app, versions: Self.steps[0])
 
-        // Act
         var readings: [GuestFactsReading] = []
         var unlisted: [String] = []
         for versions in Self.steps {
@@ -42,7 +40,6 @@ struct GuestAcquisitionTests {
         let versionReads = world.server.count(matching: GuestWorld.versions)
         world.server.shutDown()
 
-        // Assert
         #expect(readings.map(\.versions) == Self.steps.map { .known(SupportedVersions(versions: $0)) })
         #expect(versionReads == Self.steps.count)
         #expect(readings.map(\.generation) == [.legacy, .authenticated, .authenticated, .authenticated, .authenticated])
@@ -66,17 +63,14 @@ struct GuestAcquisitionTests {
     /// and the first `/sync` was sent, so the run covered both.
     @Test(arguments: [RuntimeRole.app, .agent])
     func guestAcquisitionSendsOnlyGuestListedOperations(_ role: RuntimeRole) async throws {
-        // Arrange
         let world = try await GuestWorld.make(role: role, versions: ["v1.1", "v1.2", "v1.19"])
 
-        // Act
         let launch = try await world.launch()
         let requests = world.guestRequests()
         await launch.quit()
         world.server.shutDown()
         let unlisted = try GuestRequestJudge.unlisted(requests, advertising: SpecVersion(major: 1, minor: 19))
 
-        // Assert
         #expect(unlisted == [])
         #expect(requests.contains { $0.method == .post && $0.path == "/_matrix/client/v3/keys/upload" })
         #expect(requests.contains { $0.method == .get && $0.path == "/_matrix/client/v3/sync" })

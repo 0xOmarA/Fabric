@@ -14,7 +14,6 @@ import Testing
 struct LeaseScopedTests {
     /// Two callers of one lease get the same value, built once (DC 7.4's one controller per account).
     @Test func twoCallersOfOneLeaseShareTheValueBuiltOnce() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
         let account = try await unit.signIn()
@@ -26,7 +25,6 @@ struct LeaseScopedTests {
         let owner = try #require(await runtime.coordinator.runtime(of: account.key))
         var builds = 0
 
-        // Act
         let first = owner.leaseScoped(LeaseProbe.self) {
             builds += 1
             return LeaseProbe(of: owner)
@@ -38,7 +36,6 @@ struct LeaseScopedTests {
         await runtime.quit(.terminating)
         await running.value
 
-        // Assert
         #expect(builds == 1)
         #expect(first.probe.map(ObjectIdentifier.init) == second.probe.map(ObjectIdentifier.init))
         #expect(first.probe != nil)
@@ -47,7 +44,6 @@ struct LeaseScopedTests {
     /// A runtime still held after its lease ended (a control line or a timeline demand in flight) no longer keeps the
     /// value built over its lease, and a later call answers `leaseEnded` without building one.
     @Test func aLeasesValueIsReleasedWhenTheLeaseEndsThoughItsRuntimeIsHeld() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
         let account = try await unit.signIn()
@@ -60,7 +56,6 @@ struct LeaseScopedTests {
         let watched = WeakProbe(owner.leaseScoped(LeaseProbe.self) { LeaseProbe(of: owner) }.probe)
         var buildsAfterTheEnd = 0
 
-        // Act
         await runtime.quit(.terminating)
         await running.value
         let afterTheEnd = owner.leaseScoped(LeaseProbe.self) {
@@ -68,7 +63,6 @@ struct LeaseScopedTests {
             return LeaseProbe(of: owner)
         }
 
-        // Assert
         #expect(watched.wasAttached)
         #expect(watched.isAlive == false)
         #expect(afterTheEnd.probe == nil)
@@ -78,7 +72,6 @@ struct LeaseScopedTests {
     /// A lease that kept a value over its writer and feed, then a yield and a new acquisition: once the second lease
     /// owns the account the census lists it alone, so nothing of the first lease outlived it.
     @Test func aLeaseThatKeptAValueLeavesNothingBehindAfterAHandover() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
         let account = try await unit.signIn()
@@ -90,7 +83,6 @@ struct LeaseScopedTests {
         let attached = await WeakProbe.attaching(to: account.key, of: runtime.coordinator)
         let first = unit.environment.census.snapshot()
 
-        // Act
         await runtime.coordinator.yield(account.key, reason: .requested)
         await recorder.waitFor { state in
             if case .owning(let generation) = state, first.allSatisfy({ generation > $0.generation }) {
@@ -102,7 +94,6 @@ struct LeaseScopedTests {
         await runtime.quit(.terminating)
         await running.value
 
-        // Assert
         #expect(attached.wasAttached)
         #expect(attached.isAlive == false)
         #expect(afterHandover.count == 1)

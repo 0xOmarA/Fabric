@@ -18,7 +18,6 @@ struct QuitChildProcess {
     /// Runs the scenario and writes `QuitOutcome` into the folder the parent named.
     @Test(.enabled(if: QuitScenario.current != nil))
     func childQuits() throws {
-        // Arrange
         let scenario = try #require(QuitScenario.current)
         let folder = URL(filePath: try #require(ProcessInfo.processInfo.environment[QuitChild.folderVariable]))
         let fabric = try #require(FabricApplication.shared as? FabricApplication)
@@ -44,7 +43,6 @@ struct QuitChildProcess {
         RunLoopPump.until { window.attachedSheet != nil || [.noSheet, .assignedKey, .textBeingEdited].contains(scenario) }
         var staleKeyWasHandled = false
 
-        // Act
         let beepsBefore = fabric_test_beeps_heard()
         _ = AppKitBeeps.expecting {
             if scenario == .logOutWithAForm {
@@ -75,7 +73,6 @@ struct QuitChildProcess {
             beeps: Int(fabric_test_beeps_heard() - beepsBefore))
         try JSONEncoder().encode(outcome).write(to: folder.appending(path: QuitChild.resultName))
 
-        // Assert
         #expect(!staleKeyWasHandled)
         #expect(outcome == scenario.expected)
     }

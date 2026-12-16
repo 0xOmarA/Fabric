@@ -20,11 +20,9 @@ struct UnreadPropertyTests {
     /// integration suite's.
     @Test(arguments: seeds)
     func unreadCountsEqualBruteForce(seed: UInt64) async throws {
-        // Arrange
         var script = try await UnreadScript.start(seed: seed)
         var mismatches: [StepMismatch] = []
 
-        // Act
         for step in 0..<Self.steps {
             try await script.step()
             let snapshot = try await script.snapshot()
@@ -36,7 +34,6 @@ struct UnreadPropertyTests {
             }
         }
 
-        // Assert
         #expect(mismatches.isEmpty, "seed \(seed): \(mismatches.prefix(1))")
     }
 
@@ -46,11 +43,9 @@ struct UnreadPropertyTests {
     /// counts and their certainty equal the ground truth and a full recount of the room.
     @Test(arguments: Array<UInt64>(17...80))
     func historyPagesKeepCountsEqualToARecount(seed: UInt64) async throws {
-        // Arrange
         var script = try await UnreadScript.start(seed: seed)
         var mismatches: [StepMismatch] = []
 
-        // Act
         for step in 0..<60 {
             try await script.step()
             let snapshot = try await script.snapshot()
@@ -61,7 +56,6 @@ struct UnreadPropertyTests {
             }
         }
 
-        // Assert
         #expect(mismatches.isEmpty, "seed \(seed): \(mismatches.prefix(1))")
     }
 
@@ -70,12 +64,10 @@ struct UnreadPropertyTests {
     /// notify count of that timeline: the ledger withdraws exactly what the counts stop counting (R1-B12).
     @Test(arguments: seeds)
     func countsAndLedgerShareReadPosition(seed: UInt64) async throws {
-        // Arrange
         var script = try await UnreadScript.start(seed: seed)
         var ledger = LedgerStub()
         var disagreements: [LedgerDisagreement] = []
 
-        // Act
         for step in 0..<Self.steps {
             try await script.step()
             let snapshot = try await script.snapshot(keyed: LedgerStub.candidates(of: script.model))
@@ -89,7 +81,6 @@ struct UnreadPropertyTests {
             }
         }
 
-        // Assert
         #expect(disagreements.isEmpty, "seed \(seed): \(disagreements.prefix(1))")
     }
 }

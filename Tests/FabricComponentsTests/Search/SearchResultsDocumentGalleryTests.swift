@@ -9,7 +9,6 @@ struct SearchResultsDocumentGalleryTests {
     /// Opens each scoped command and displays the measured search progress and its note in all appearances.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func theDocumentKeepsItsNativeDestinationsAndCoverage(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let document = SearchResultsDocumentView(frame: CGRect(x: 0, y: 0, width: 450, height: 70))
         let progress = ProgressArcView(side: 12, animates: false, arc: .init(stroke: 1.5, fraction: 0.75, inset: 1)) { _ in .labelColor }
         let note = SearchLinkTextView()
@@ -23,7 +22,6 @@ struct SearchResultsDocumentGalleryTests {
         var reached: [SearchResultsDocumentView.Command] = []
         document.command = { reached.append($0) }
 
-        // Act
         document.moveDown(nil)
         document.moveUp(nil)
         document.insertNewline(nil)
@@ -43,7 +41,6 @@ struct SearchResultsDocumentGalleryTests {
         try GalleryOutput.frames.save(bitmap, as: "result-document-progress-\(appearance)")
         let range = try #require(coverage.links.first?.range)
 
-        // Assert
         #expect(reached == [.next, .previous, .commit, .cancel])
         #expect(document.focusRingMaskBounds == document.visibleRect.insetBy(dx: 3, dy: 3))
         #expect(!document.focusRingMaskBounds.isEmpty)

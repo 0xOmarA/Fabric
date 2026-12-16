@@ -23,7 +23,6 @@ struct VerificationLineCapabilityTests {
     /// preview, and none of Bob's ready, start, key, MAC and done events after it has a row of its own, unsupported or not.
     @Test func aVerificationInTheDirectChatIsOneLineThatEndsYouVerifiedThem() async throws {
         try await SecurityPeers.run { scenario, peers in
-            // Arrange
             let bob = try await peers.person(prefix: "bob")
             let identity = try await bob.publishIdentity()
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -39,7 +38,6 @@ struct VerificationLineCapabilityTests {
             try #require(try await bob.track(alice.userID).contains(mac))
             let window = try app.window
 
-            // Act
             let flow = try await RoomSas.request(from: bob, to: alice.userID, in: room)
             let sheet = try await app.settle(sheet: "the incoming request's sheet") { $0 == .incomingRequest }
             try await app.settle("the request's line") { Self.lines(in: window, of: flow.id).count == 1 }
@@ -65,7 +63,6 @@ struct VerificationLineCapabilityTests {
             let unsupported = window.timeline.displayed.filter { if case .unsupported = $0.content { true } else { false } }
             let donePreview = Self.preview(of: room, in: session)
 
-            // Assert
             #expect(comparison.numbers == bobNumbers)
             #expect(openLines.map(\.text) == [L10n.verificationRequestUser(requester: openLines.first?.line.peer ?? UserText(""))])
             #expect(openLines.first?.line.direction == .incoming)
@@ -84,7 +81,6 @@ struct VerificationLineCapabilityTests {
     /// verification, his cancel has no row, and the list's preview says the same.
     @Test func aRequestTheOtherPersonCancelsEndsAsOneCancelledLine() async throws {
         try await SecurityPeers.run { scenario, peers in
-            // Arrange
             let bob = try await peers.person(prefix: "bob")
             try await bob.publishIdentity()
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -99,7 +95,6 @@ struct VerificationLineCapabilityTests {
             let flow = try await RoomSas.request(from: bob, to: alice.userID, in: room)
             try await app.settle("the request's line") { Self.lines(in: window, of: flow.id).count == 1 }
 
-            // Act
             try await flow.cancel(code: "m.user")
             try await app.settle("the request's line to say Bob cancelled") {
                 Self.lines(in: window, of: flow.id).first.map { $0.line.outcome == .cancelledByThem } == true
@@ -108,7 +103,6 @@ struct VerificationLineCapabilityTests {
             let bobsRows = Self.rows(after: flow.id, from: bob.user, in: window)
             let unsupported = window.timeline.displayed.filter { if case .unsupported = $0.content { true } else { false } }
 
-            // Assert
             #expect(lines.count == 1)
             #expect(lines.first?.text == lines.first.map { L10n.verificationLineCancelledByThem(name: $0.line.peer) })
             #expect(unsupported.isEmpty)

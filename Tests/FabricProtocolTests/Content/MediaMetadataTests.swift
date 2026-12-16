@@ -30,27 +30,21 @@ extension FabricProtocolSuite {
             #"{"w":32769,"h":480}"#, #"{"w":640}"#, #"{"h":480}"#, #"{"w":null,"h":480}"#, #"{"w":1e3,"h":480}"#,
         ])
         func malformedMediaInfoDecodesAsDeclaredInvalid(info: String) throws {
-            // Arrange
             let text = info
 
-            // Act
             let decoded = try decodedInfo(text)
             let message = try imageMessage(info: text)
 
-            // Assert
             #expect(decoded.size == .invalid)
             #expect(message.body == "cat.png")
         }
 
         /// Sizes inside the range decode as valid with both sides, whatever else the info holds.
         @Test func wellFormedSizeDecodesAsValidWithBothSides() throws {
-            // Arrange
             let text = #"{"w":32768,"h":1,"mimetype":"image/jpeg","size":31037,"is_animated":false}"#
 
-            // Act
             let info = try decodedInfo(text)
 
-            // Assert
             #expect(info.size == .valid(try PixelSize(width: 32768, height: 1)))
             #expect(info.byteCount == .valid(try ByteCount(31037)))
             #expect(info.mimeType == .hint(try MIMEType("image/jpeg")))
@@ -61,13 +55,10 @@ extension FabricProtocolSuite {
         /// An info object with none of the members declares nothing, which is not the same as declaring
         /// something unusable.
         @Test func absentDeclarationsAreAbsentNotInvalid() throws {
-            // Arrange
             let text = "{}"
 
-            // Act
             let info = try decodedInfo(text)
 
-            // Assert
             #expect(info.size == .absent)
             #expect(info.byteCount == .absent)
             #expect(info.mimeType == .absent)
@@ -78,29 +69,23 @@ extension FabricProtocolSuite {
         /// larger number are invalid.
         @Test(arguments: [#"{"size":"123"}"#, #"{"size":-1}"#, #"{"size":9007199254740992}"#, #"{"size":1.5}"#])
         func invalidByteCountDecodesAsInvalid(info: String) throws {
-            // Arrange
             let text = info
 
-            // Act
             let decoded = try decodedInfo(text)
 
-            // Assert
             #expect(decoded.byteCount == .invalid)
         }
 
         /// A duration is whole milliseconds up to one day; a longer one, a negative one and a string are
         /// invalid, and the limits themselves are valid.
         @Test func durationOutsideOneDayDecodesAsInvalid() throws {
-            // Arrange
             let texts = [
                 #"{"duration":86400001}"#, #"{"duration":-1}"#, #"{"duration":"5"}"#, #"{"duration":86400000}"#,
                 #"{"duration":0}"#,
             ]
 
-            // Act
             let durations = try texts.map { try decodedInfo($0).duration }
 
-            // Assert
             #expect(
                 durations == [
                     .invalid, .invalid, .invalid, .valid(try MediaDuration(milliseconds: 86_400_000)),
@@ -111,16 +96,13 @@ extension FabricProtocolSuite {
         /// A MIME type is a hint only when it is `type/subtype`; text without a slash, an empty type and a
         /// number are invalid, and parameters are accepted.
         @Test func mimeTypeThatIsNotATypeDecodesAsInvalid() throws {
-            // Arrange
             let texts = [
                 #"{"mimetype":"notamime"}"#, #"{"mimetype":"/png"}"#, #"{"mimetype":5}"#, #"{"mimetype":"a/b/c"}"#,
                 #"{"mimetype":"text/plain; charset=utf-8"}"#, #"{"mimetype":"IMAGE/PNG"}"#,
             ]
 
-            // Act
             let mimeTypes = try texts.map { try decodedInfo($0).mimeType }
 
-            // Assert
             #expect(
                 mimeTypes == [
                     .invalid, .invalid, .invalid, .invalid, .hint(try MIMEType("text/plain; charset=utf-8")),
@@ -132,14 +114,11 @@ extension FabricProtocolSuite {
         /// Every unusable declaration stays in the info object's extensions, so the message re-encodes with
         /// the sender's own bytes for it.
         @Test func invalidDeclarationsSurviveReencoding() throws {
-            // Arrange
             let text = #"{"w":"640","h":480,"size":"123","duration":-5,"mimetype":"nope","org.example.blur":"abc"}"#
 
-            // Act
             let info = try decodedInfo(text)
             let encoded = Support.normalised(info.jsonValue())
 
-            // Assert
             #expect(try encoded == Support.normalised(Support.parse(text).value()))
             #expect(info.size == .invalid)
             #expect(info.extensions["org.example.blur"] == "abc")
@@ -148,17 +127,14 @@ extension FabricProtocolSuite {
         /// A thumbnail's own declarations are checked the same way, and an encrypted thumbnail wins over a
         /// plain one.
         @Test func thumbnailInfoIsCheckedAndEncryptedThumbnailWins() throws {
-            // Arrange
             let text = """
                 {"thumbnail_url":"mxc://example.org/plain","thumbnail_info":{"w":0,"h":10,"size":12},
                  "thumbnail_file":{"v":"v2","url":"mxc://example.org/enc","key":{"alg":"A256CTR","k":"a"},
                  "iv":"b","hashes":{"sha256":"c"}}}
                 """
 
-            // Act
             let info = try decodedInfo(text)
 
-            // Assert
             #expect(info.thumbnailInfo?.size == .invalid)
             #expect(info.thumbnailInfo?.byteCount == .valid(try ByteCount(12)))
             guard case .encrypted(let file)? = info.thumbnailSource else {
@@ -171,13 +147,10 @@ extension FabricProtocolSuite {
         /// A `url` that is not an `mxc://` URI makes the message a message without a source, not a
         /// malformed one, so its body stays readable.
         @Test func nonMxcUrlLeavesMessageWithoutSource() throws {
-            // Arrange
             let text = Self.fileMessageWithWebUrl
 
-            // Act
             let message = try RoomMessageContent(json: Support.parse(text))
 
-            // Assert
             guard case .file(let media) = message.kind else {
                 Issue.record("expected m.file, got \(message.kind)")
                 return

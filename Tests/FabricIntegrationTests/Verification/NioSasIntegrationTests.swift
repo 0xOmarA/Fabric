@@ -22,7 +22,6 @@ struct NioSasIntegrationTests {
     @Test
     func nioSasAsInitiatorAndResponderWithDuplicatedEvents() async throws {
         try await VerificationScenario.with { scenario in
-            // Arrange
             let bob = try await scenario.register("bob")
             let nio = try await scenario.driver(bob)
             try await nio.nioTrack(scenario.alice.userID)
@@ -31,7 +30,6 @@ struct NioSasIntegrationTests {
             let device = scenario.device
             let bobDevice = VerifiedSubjects(user: bob.userID, device: bob.deviceID, masterKey: nil)
 
-            // Act
             let incoming = try await nio.nioSasStart(alice.userID, device: alice.deviceID, duplicate: true)
             let incomingFlow = try FlowID(incoming)
             try await device.syncExpecting(incomingFlow, "legacy start") { if case .requested = $0 { true } else { false } }
@@ -67,7 +65,6 @@ struct NioSasIntegrationTests {
             try await device.syncExpecting(outgoingFlow, "verified") { if case .done = $0 { true } else { false } }
             let nioOutgoing = try await nio.nioSasState(outgoing)
 
-            // Assert
             await nio.nio.stop()
             #expect(incomingCodes?.decimals == nioIncomingCodes.decimals)
             #expect(try await device.phase(incomingFlow) == .done(.verified(bobDevice)))

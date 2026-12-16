@@ -13,7 +13,6 @@ struct AccessibilityValueTests {
     /// A Settings sheet's password field (Create an Account, Change Password, the recovery key): a value set through
     /// Accessibility reaches the sheet's binding, as typing does.
     @Test func settingsSecureFieldTakesAValueSetThroughAccessibility() throws {
-        // Arrange
         final class Box {
             var text = ""
         }
@@ -27,11 +26,9 @@ struct AccessibilityValueTests {
         host.layoutSubtreeIfNeeded()
         let field = try #require(TestViews.descendants(NSSecureTextField.self, of: host).first, "no AppKit secure field in the input")
 
-        // Act
         field.setAccessibilityValue("correct horse battery staple")
         window.close()
 
-        // Assert
         #expect(box.text == "correct horse battery staple")
         #expect(field.accessibilityLabel() == "New password" || field.cell?.accessibilityLabel() == "New password")
     }
@@ -40,7 +37,6 @@ struct AccessibilityValueTests {
     /// application types out of process: its element is the field's cell, and both a value set on it and text inserted at
     /// the field editor's selection reach the sheet's binding, as typing does.
     @Test func settingsSecureFieldTakesWhatAClientTypesIntoItsCell() throws {
-        // Arrange
         final class Box {
             var text = ""
         }
@@ -55,7 +51,6 @@ struct AccessibilityValueTests {
         let field = try #require(TestViews.descendants(NSSecureTextField.self, of: host).first, "no AppKit secure field in the input")
         let element = try #require(field.cell as AnyObject?)
 
-        // Act
         let settable = ClientRequests.settable(element, "AXSelectedText")
         ClientRequests.set(element, "Abcdef1!", "AXValue")
         let byValue = box.text
@@ -66,7 +61,6 @@ struct AccessibilityValueTests {
         let byInsertion = box.text
         window.close()
 
-        // Assert
         #expect(ClientRequests.value(element, "AXSubrole") as? String == "AXSecureTextField")
         #expect(settable)
         #expect(byValue == "Abcdef1!")
@@ -80,7 +74,6 @@ struct AccessibilityValueTests {
     /// cell's own value and selected-text setters, and the field's selected-text setter. On 2026-11-16 the Create an Account sheet's fields stayed
     /// empty in the real app though the cell's legacy set (the test above) reached the binding.
     @Test func settingsSecureFieldTakesTextByEveryRoute() throws {
-        // Arrange
         final class Box {
             var text = ""
         }
@@ -95,7 +88,6 @@ struct AccessibilityValueTests {
         let field = try #require(TestViews.descendants(AccessibleSecureField.self, of: host).first, "no AppKit secure field in the input")
         let cell = try #require(field.cell as? AccessibleSecureFieldCell)
 
-        // Act
         cell.setAccessibilityValue("Abcdef1!")
         let byCellValue = box.text
         cell.setAccessibilityValue("")
@@ -105,7 +97,6 @@ struct AccessibilityValueTests {
         let byInsertions = box.text
         window.close()
 
-        // Assert
         #expect(byCellValue == "Abcdef1!")
         #expect(byInsertions == "Abcdef1!")
     }
@@ -114,7 +105,6 @@ struct AccessibilityValueTests {
     /// the field's selected-text setter, and the field editor taking it without reporting a change. The form is told all
     /// the same, as typing tells it, and its binding holds the text.
     @Test func anInsertionTheEditorDoesNotReportReachesTheForm() throws {
-        // Arrange
         final class Box {
             var text = ""
         }
@@ -132,18 +122,15 @@ struct AccessibilityValueTests {
         let delegate = editor.delegate
         editor.delegate = nil
 
-        // Act
         field.setAccessibilitySelectedText("Chosen-pw-1!")
         let held = box.text
         editor.delegate = delegate
         window.close()
 
-        // Assert
         #expect(held == "Chosen-pw-1!")
     }
 
     @Test func setupSecureFieldTakesAnInsertionWithinItsLimit() throws {
-        // Arrange
         final class Heard: NSObject, NSTextFieldDelegate {
             var texts: [String] = []
             func controlTextDidChange(_ notification: Notification) {
@@ -166,7 +153,6 @@ struct AccessibilityValueTests {
         }
         let listed = content.accessibilityChildren()?.compactMap { $0 as AnyObject } ?? []
 
-        // Act
         window.makeFirstResponder(password)
         ClientRequests.set(password.cell as AnyObject, "hunter2!", "AXSelectedText")
         window.makeFirstResponder(limited)
@@ -174,7 +160,6 @@ struct AccessibilityValueTests {
         let limitedText = limited.stringValue
         window.close()
 
-        // Assert
         #expect(listed.contains { $0 === password.cell })
         #expect(heard.texts == ["hunter2!"])
         #expect(limitedText.isEmpty)
@@ -184,15 +169,12 @@ struct AccessibilityValueTests {
     /// A form's text box (a sheet's name, Browse Public Rooms' search): a value set through Accessibility while another
     /// field has the focus reaches the form as an edit.
     @Test func formTextBoxTakesAValueSetThroughAccessibility() {
-        // Arrange
         let box = FormTextBox(placeholder: "Name")
         var edits: [String] = []
         box.onChange = { edits.append($0) }
 
-        // Act
         box.field.setAccessibilityValue("Design Review")
 
-        // Assert
         #expect(box.text == "Design Review")
         #expect(edits == ["Design Review"])
     }
@@ -277,14 +259,11 @@ struct TableCellAuditTests {
 
     /// The planted row view that is an element is flagged; the row read through its target passes and is reached.
     @Test func aRowViewThatIsAnElementIsFlaggedAndItsTargetPasses() {
-        // Arrange
         let kinds = (planted: true, fixed: false)
 
-        // Act
         let planted = Self.audit(asElement: kinds.planted)
         let fixed = Self.audit(asElement: kinds.fixed)
 
-        // Assert
         #expect(planted.findings.contains { if case .elementIsTableCell = $0 { true } else { false } }, "\(planted.findings)")
         #expect(fixed.findings.isEmpty, "\(fixed.findings)")
         #expect(fixed.elements.contains { $0.label == "First" && $0.role == .button }, "\(fixed.elements.map(\.label))")
@@ -303,16 +282,13 @@ struct ReactionGridAccessibilityTests {
 
     /// The grid is a named group whose emoji are the same buttons on every listing, each naming the grid as its parent.
     @Test func gridIsTheParentItsEmojiName() throws {
-        // Arrange
         let picker = ReactionGridAccessibilityTests.picker(["👍"])
         let grid = try #require(TestViews.descendants(ComposerEmojiGridView.self, of: picker).first)
 
-        // Act
         let first = grid.accessibilityChildren() ?? []
         let again = grid.accessibilityChildren() ?? []
         let elements = first.compactMap { $0 as? NSAccessibilityElement }
 
-        // Assert
         #expect(grid.isAccessibilityElement() && grid.accessibilityRole() == .group && grid.accessibilityLabel()?.isEmpty == false)
         #expect(elements.count > 100)
         #expect(zip(first, again).allSatisfy { ($0 as AnyObject) === ($1 as AnyObject) })
@@ -326,7 +302,6 @@ struct ReactionGridAccessibilityTests {
 struct OwnElementsEnabledTests {
     /// A group, a pressable part and an emoji of the emoji grid are enabled.
     @Test func ownElementsAreEnabled() throws {
-        // Arrange
         let host = NSView(frame: NSRect(x: 0, y: 0, width: 100, height: 40))
         let member = NSButton(title: "Home", target: nil, action: nil)
         host.addSubview(member)
@@ -335,10 +310,8 @@ struct OwnElementsEnabledTests {
         let picker = ReactionGridAccessibilityTests.picker(["👍"])
         let emoji = try #require(TestViews.descendants(ComposerEmojiGridView.self, of: picker).first?.accessibilityChildren()?.first as? NSAccessibilityElement)
 
-        // Act
         let enabled = [group.isAccessibilityEnabled(), part.isAccessibilityEnabled(), emoji.isAccessibilityEnabled()]
 
-        // Assert
         #expect(enabled == [true, true, true])
     }
 }
@@ -349,7 +322,6 @@ struct OwnElementsEnabledTests {
 struct ParentNamesTheListerTests {
     /// A group in a host that is no element names the element around the host; in a host that is one, the host.
     @Test func groupNamesTheElementThatListsIt() {
-        // Arrange
         let outer = NSView(frame: NSRect(x: 0, y: 0, width: 200, height: 40))
         outer.setAccessibilityElement(true)
         outer.setAccessibilityRole(.group)
@@ -363,11 +335,9 @@ struct ParentNamesTheListerTests {
         element.setAccessibilityElement(true)
         let named = VoiceOverGroup(role: .tabGroup, label: "Views", host: element, members: [])
 
-        // Act
         _ = group.gather(host.accessibilityChildren())
         _ = named.gather(element.accessibilityChildren())
 
-        // Assert
         #expect((group.accessibilityParent() as AnyObject?) === outer)
         #expect((named.accessibilityParent() as AnyObject?) === element)
     }

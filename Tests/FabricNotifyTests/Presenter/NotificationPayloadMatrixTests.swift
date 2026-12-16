@@ -18,12 +18,10 @@ struct NotificationPayloadMatrixTests {
     /// Hidden says the account's activity alone for every text; Sender Only keeps a message's room and sender and drops
     /// every preview word; Full keeps the preview; the table holds one row per text and level.
     @Test func everyTextAtEveryPreviewLevelIsRecorded() throws {
-        // Arrange
         let renderer = NotificationTextRenderer(resolver: L10nResolver(translations: [:]))
         let account = NotificationRenderingTests.me
         let levels: [(String, NotificationPrivacy)] = [("Full", .full), ("Sender Only", .senderOnly), ("Hidden", .hidden)]
 
-        // Act
         var rows: [(level: String, text: NotificationText, shown: RenderedNotificationText)] = []
         for (name, level) in levels {
             for text in NotificationRenderingTests.texts {
@@ -38,7 +36,6 @@ struct NotificationPayloadMatrixTests {
         let senderOnly = rows.filter { $0.level == "Sender Only" }.map(\.shown)
         let full = rows.filter { $0.level == "Full" }.map(\.shown)
 
-        // Assert
         #expect(rows.count == NotificationRenderingTests.texts.count * 3)
         #expect(hidden.allSatisfy { $0 == activity })
         #expect(senderOnly.allSatisfy { shown in !Self.previewWords.contains { Self.words(of: shown).contains($0) } })

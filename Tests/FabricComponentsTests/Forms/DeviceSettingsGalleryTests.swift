@@ -9,10 +9,8 @@ struct DeviceSettingsGalleryTests {
     /// Every display environment keeps the listed and loading rows on the same measure.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func deviceCardsKeepTheirRowMeasure(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let native = try #require(NSAppearance(named: appearance.appearance))
 
-        // Act
         var heights: [State: CGFloat] = [:]
         for state in State.allCases {
             let sample = NSHostingController(rootView: Sample(state: state))
@@ -23,7 +21,6 @@ struct DeviceSettingsGalleryTests {
             heights[state] = size.height
         }
 
-        // Assert
         #expect(heights[.loading] == heights[.listed])
         #expect(heights[.refused] == 64)
         #expect((heights[.narrowRequest] ?? 0) > DeviceRequestMetrics.height)

@@ -18,7 +18,6 @@ struct ImagePackReadModelTests {
     /// A pack with `"usage": []` offers emoticons and stickers alike ("If absent or empty, all usage types are
     /// assumed"), so the read model offers it in both pickers, while a sticker-only pack offers no emoticons.
     @Test func emptyUsageOffersEmoticonsAndStickers() async throws {
-        // Arrange
         let harness = try await AdminHarness.make()
         try await harness.join(
             Self.room,
@@ -27,10 +26,8 @@ struct ImagePackReadModelTests {
                 try Self.state("m.room.image_pack", #"{"pack":{"display_name":"S","usage":["sticker"]},"images":{"s":{"url":"mxc:@x/s"}}}"#, key: "s"),
             ])
 
-        // Act
         let packs = try await harness.read { snapshot throws(StoreFailure) in try ImagePacks.available(in: Self.room, in: snapshot) }.packs
 
-        // Assert
         #expect(packs.map(\.id.stateKey) == ["all", "s"])
         #expect(packs.map { [$0.offers(.emoticon), $0.offers(.sticker)] } == [[true, true], [false, true]])
     }
@@ -38,7 +35,6 @@ struct ImagePackReadModelTests {
     /// A pack without `pack`, and one whose `pack` names neither a display name nor an avatar, take the defining room's
     /// `m.room.name` and `m.room.avatar`; a pack that states both keeps its own.
     @Test func packWithoutMetadataTakesRoomNameAndAvatar() async throws {
-        // Arrange
         let harness = try await AdminHarness.make()
         try await harness.join(
             Self.room,
@@ -50,10 +46,8 @@ struct ImagePackReadModelTests {
                 try Self.state("m.room.image_pack", #"{"pack":{"display_name":"Own","avatar_url":"mxc:@x/own"},"images":{}}"#, key: "own"),
             ])
 
-        // Act
         let packs = try await harness.read { snapshot throws(StoreFailure) in try ImagePacks.available(in: Self.room, in: snapshot) }.packs
 
-        // Assert
         #expect(packs.map(\.id.stateKey) == ["bare", "own", "partial"])
         #expect(packs.map(\.name) == [.room(.named(UserText("Party Room"))), .declared(UserText("Own")), .room(.named(UserText("Party Room")))])
         #expect(packs.map(\.avatar) == [try Self.uri("room"), try Self.uri("own"), try Self.uri("room")])
@@ -62,7 +56,6 @@ struct ImagePackReadModelTests {
 
     /// The room's canonical space and that space's canonical space both contribute their packs, nearest first.
     @Test func canonicalSpaceChainIsWalkedRecursively() async throws {
-        // Arrange
         let harness = try await AdminHarness.make()
         let spaceA = try RoomId("!a:example.org")
         let spaceB = try RoomId("!b:example.org")
@@ -70,17 +63,14 @@ struct ImagePackReadModelTests {
         try await harness.join(spaceA, extra: [try Self.parent(spaceB, of: spaceA), try Self.pack("pa", in: spaceA)])
         try await harness.join(spaceB, extra: [try Self.pack("pb", in: spaceB)])
 
-        // Act
         let set = try await harness.read { snapshot throws(StoreFailure) in try ImagePacks.available(in: Self.room, in: snapshot) }
 
-        // Assert
         #expect(set.packs.map(\.id) == [ImagePackID(room: spaceA, stateKey: "pa"), ImagePackID(room: spaceB, stateKey: "pb")])
         #expect(set.packs.map(\.source) == [.space(spaceA), .space(spaceB)])
     }
 
     /// Two spaces naming each other as canonical parent end the walk when it comes back: each contributes once.
     @Test func canonicalSpaceCycleTerminates() async throws {
-        // Arrange
         let harness = try await AdminHarness.make()
         let spaceA = try RoomId("!a:example.org")
         let spaceB = try RoomId("!b:example.org")
@@ -88,16 +78,13 @@ struct ImagePackReadModelTests {
         try await harness.join(spaceA, extra: [try Self.parent(spaceB, of: spaceA), try Self.pack("pa", in: spaceA)])
         try await harness.join(spaceB, extra: [try Self.parent(spaceA, of: spaceB), try Self.pack("pb", in: spaceB)])
 
-        // Act
         let spaces = try await harness.read { snapshot throws(StoreFailure) in try ImagePacks.canonicalSpaces(of: Self.room, in: snapshot) }
 
-        // Assert
         #expect(spaces == [spaceA, spaceB])
     }
 
     /// A chain of six canonical spaces is followed for `spaceDepthLimit` (5) of them; the sixth contributes nothing.
     @Test func traversalStopsAtDepthLimit() async throws {
-        // Arrange
         let harness = try await AdminHarness.make()
         let chain = try (1...6).map { try RoomId("!s\($0):example.org") }
         try await harness.join(Self.room, extra: [try Self.parent(chain[0], of: Self.room)])
@@ -106,10 +93,8 @@ struct ImagePackReadModelTests {
             try await harness.join(space, extra: parent + [try Self.pack("p\(index + 1)", in: space)])
         }
 
-        // Act
         let packs = try await harness.read { snapshot throws(StoreFailure) in try ImagePacks.available(in: Self.room, in: snapshot) }.packs
 
-        // Assert
         #expect(ImagePacks.spaceDepthLimit == 5)
         #expect(packs.map(\.id.stateKey) == ["p1", "p2", "p3", "p4", "p5"])
     }
@@ -117,7 +102,6 @@ struct ImagePackReadModelTests {
     /// A canonical space the user has left offers none of its packs, though the store still holds them, and the walk
     /// stops there, so its own canonical space is not reached either.
     @Test func spaceUserHasNotJoinedContributesNoPacks() async throws {
-        // Arrange
         let harness = try await AdminHarness.make()
         let left = try RoomId("!left:example.org")
         let above = try RoomId("!above:example.org")
@@ -126,17 +110,14 @@ struct ImagePackReadModelTests {
         try await harness.join(above, extra: [try Self.pack("above", in: above)])
         try await Self.leave(left, in: harness)
 
-        // Act
         let set = try await harness.read { snapshot throws(StoreFailure) in try ImagePacks.available(in: Self.room, in: snapshot) }
 
-        // Assert
         #expect(set.packs.isEmpty)
     }
 
     /// A parent that is not canonical, and a canonical parent without `via` (no longer a parent, `m.space.parent.yaml`),
     /// surface nothing; with two canonical parents, the lowest room ID is the one followed.
     @Test func nonCanonicalParentIsNotSurfaced() async throws {
-        // Arrange
         let harness = try await AdminHarness.make()
         let claim = try RoomId("!claim:example.org")
         let noVia = try RoomId("!novia:example.org")
@@ -153,10 +134,8 @@ struct ImagePackReadModelTests {
             try await harness.join(space, extra: [try Self.pack("p", in: space)])
         }
 
-        // Act
         let packs = try await harness.read { snapshot throws(StoreFailure) in try ImagePacks.available(in: Self.room, in: snapshot) }.packs
 
-        // Assert
         #expect(packs.map(\.id) == [ImagePackID(room: lower, stateKey: "p")])
     }
 
@@ -164,7 +143,6 @@ struct ImagePackReadModelTests {
     /// room the store never held, a pack its room no longer defines and a room the user left are listed unresolved with
     /// their reasons, while `available` offers only the resolved one.
     @Test func referencesListUnresolvedOnesInDocumentOrder() async throws {
-        // Arrange
         let harness = try await AdminHarness.make()
         let party = try RoomId("!party:example.org")
         let left = try RoomId("!left:example.org")
@@ -176,12 +154,10 @@ struct ImagePackReadModelTests {
             type: "m.image_pack.rooms",
             content: #"{"rooms":{"!unknown:example.org":{"u":{}},"!party:example.org":{"deleted":{},"p":{}},"!left:example.org":{"l":{}}}}"#)
 
-        // Act
         let read = try await harness.read { snapshot throws(StoreFailure) in
             ReferenceReading(references: try ImagePackReferences.list(in: snapshot), offered: try ImagePacks.available(in: Self.room, in: snapshot).packs)
         }
 
-        // Assert
         #expect(
             read.references.map(\.id) == [
                 ImagePackID(room: try RoomId("!unknown:example.org"), stateKey: "u"), ImagePackID(room: party, stateKey: "deleted"),

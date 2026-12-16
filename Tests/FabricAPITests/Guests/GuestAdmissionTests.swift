@@ -13,10 +13,8 @@ struct GuestAdmissionTests {
     /// `displayname` field of the profile operations, the peeking `/events` with `room_id`). An operation added or
     /// dropped, a loosened restriction, or a version that differs from its marker fails it.
     @Test func guestAdmissionListIsTheModulesList() throws {
-        // Arrange
         let script = try Self.loaderScript()
 
-        // Act
         let output = try SpecFixtures.runPython(script, arguments: [try SpecFixtures.specDirectory().appending(path: "data").path(percentEncoded: false)])
         let module = try JSONDocument.parse([UInt8](output.standardOutput)).root.elements().map { entry in
             ModuleEntry(
@@ -31,7 +29,6 @@ struct GuestAdmissionTests {
                 needsRoom: entry == .peekEvents)
         }
 
-        // Assert
         #expect(output.status == 0, "\(output.standardError)")
         #expect(module.count == 26)
         #expect(Set(table) == Set(module), "table only: \(Set(table).subtracting(module)); module only: \(Set(module).subtracting(table))")
@@ -43,10 +40,8 @@ struct GuestAdmissionTests {
     /// `anonymous`, and every other one is `refused`, including the optional-token writes `changePassword` and
     /// `deactivateAccount`; the peeking `/events` is listed and the deprecated `getEvents` on the same path is not.
     @Test func everyOperationHasTheAdmissionItsAuthAndTheListGive() {
-        // Arrange
         let listed = Set(GuestListedOperation.allCases.map(\.operation))
 
-        // Act
         let admissions = EndpointCatalog.specEndpoints.map { type in
             (type.operation, type.auth, type.effect, GuestAdmission.of(operation: type.operation, auth: type.auth, effect: type.effect, profileField: nil))
         }
@@ -54,7 +49,6 @@ struct GuestAdmissionTests {
         let avatar = GuestAdmission.of(operation: .setProfileField, auth: .accessToken, effect: .idempotentWrite, profileField: "avatar_url")
         let timeZone = GuestAdmission.of(operation: .deleteProfileField, auth: .accessToken, effect: .idempotentWrite, profileField: "m.tz")
 
-        // Assert
         for (operation, auth, effect, admission) in admissions where operation != .setProfileField && operation != .deleteProfileField {
             let expected: GuestAdmission =
                 if listed.contains(operation) { .listed }
@@ -72,19 +66,16 @@ struct GuestAdmissionTests {
     /// `isListed(_:on:)` follows the newest version the server advertises: removing the display name needs v1.16, the
     /// authenticated media reads v1.12, and entries without a marker are listed on every version.
     @Test func listedEntriesFollowTheAdvertisedVersion() {
-        // Arrange
         let v115 = SupportedVersions(versions: ["v1.1", "v1.11", "v1.15"])
         let v116 = SupportedVersions(versions: ["v1.16"])
         let v111 = SupportedVersions(versions: ["r0.6.1", "v1.11"])
 
-        // Act
         let deleteOn115 = GuestAdmission.isListed(.deleteDisplayName, on: v115)
         let deleteOn116 = GuestAdmission.isListed(.deleteDisplayName, on: v116)
         let mediaOn111 = GuestAdmission.isListed(.getContentAuthed, on: v111)
         let mediaOn115 = GuestAdmission.isListed(.getContentAuthed, on: v115)
         let syncOn111 = GuestAdmission.isListed(.sync, on: v111)
 
-        // Assert
         #expect(!deleteOn115)
         #expect(deleteOn116)
         #expect(!mediaOn111)

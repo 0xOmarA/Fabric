@@ -23,7 +23,6 @@ struct RealBundleChannelTests {
     /// the sentence that names both channels; with `--channel release`, or for a suite bundle without one, it goes on to
     /// the signing identity, which refuses the unlisted one, and still builds nothing.
     @Test func aRealBundleIsNotAssembledWithoutItsChannel() async throws {
-        // Arrange
         let scratch = try Tooling.makeScratchDirectory()
         let output = scratch.appending(path: "output", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
@@ -33,13 +32,11 @@ struct RealBundleChannelTests {
         let (environment, record) = try Self.recordingSwift(in: scratch)
         let common = ["--output", output.path(percentEncoded: false), "--identity-plist", identity.path(percentEncoded: false)]
 
-        // Act
         var results: [ProcessResult] = []
         for options in [[], ["assemble"], ["--channel", "release"], ["--suite", "gui"]] {
             results.append(try await Tooling.run(URL(filePath: "/bin/bash"), arguments: [Tooling.script("bundle.sh").path(percentEncoded: false)] + options + common, environment: environment))
         }
 
-        // Assert
         #expect(results.map(\.status) == [64, 64, 1, 1], "\(results.map(\.standardError))")
         #expect(results.prefix(2).allSatisfy { $0.standardError.contains(Self.bundleRefusal) }, "\(results.map(\.standardError))")
         #expect(results.suffix(2).allSatisfy { !$0.standardError.contains("needs its channel") && $0.standardError.contains("is not a valid code-signing identity") }, "\(results.map(\.standardError))")
@@ -51,7 +48,6 @@ struct RealBundleChannelTests {
     /// without one; with `--channel release` the build goes on to its first step (the commit, which the throwaway
     /// repository does not have). No checkout, build folder or bundle is made.
     @Test func thePreviewBuildAndItsCheckRefuseWithoutAChannel() async throws {
-        // Arrange
         let repository = try TestScratch.newFolder(named: "preview-repository")
         let scripts = repository.appending(path: "scripts", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: scripts, withIntermediateDirectories: true)
@@ -60,13 +56,11 @@ struct RealBundleChannelTests {
         try #require(initialised.status == 0, "git init: \(initialised.standardError)")
         let script = scripts.appending(path: "preview.sh").path(percentEncoded: false)
 
-        // Act
         let build = try await Tooling.run(URL(filePath: "/bin/bash"), arguments: [script, "build", "--dest", "build/out"])
         let check = try await Tooling.run(URL(filePath: "/bin/bash"), arguments: [script, "check", "/nonexistent/Fabric.app", repository.path(percentEncoded: false)])
         let named = try await Tooling.run(URL(filePath: "/bin/bash"), arguments: [script, "build", "--channel", "release", "--ref", "no-such-ref", "--dest", "build/out"])
         let made = try FileManager.default.contentsOfDirectory(atPath: repository.path(percentEncoded: false)).filter { $0 != ".git" }.sorted()
 
-        // Assert
         #expect(build.status == 64 && build.standardError.contains("name the channel: --channel release for the owner's app"), "\(build.standardError)")
         #expect(check.status == 64 && check.standardError.contains("check needs APP, SOURCE and the channel"), "\(check.standardError)")
         #expect(named.status == 1 && named.standardError.contains("no-such-ref names no commit"), "\(named.standardError)")
@@ -77,7 +71,6 @@ struct RealBundleChannelTests {
     /// bundle, and refuses to name a bundle as a channel it is not (a Fabric Dev bundle asked for as release, the owner's
     /// app asked for as development), writing nothing.
     @Test func theChecksAndTheNoteFollowTheChannelAskedFor() async throws {
-        // Arrange
         let scratch = try Tooling.makeScratchDirectory()
         let release = try Self.bundle(in: scratch, named: "Release", identifier: "app.fabric.mac", display: "Fabric")
         let development = try Self.bundle(in: scratch, named: "Development", identifier: "app.fabric.mac.dev", display: "Fabric Dev")
@@ -87,7 +80,6 @@ struct RealBundleChannelTests {
             try await Tooling.run(URL(filePath: "/usr/bin/python3"), arguments: ["-I", preview.appending(path: "handover.py").path(percentEncoded: false)] + arguments)
         }
 
-        // Act
         let unchecked = try await Tooling.run(
             URL(filePath: "/usr/bin/python3"),
             arguments: ["-I", preview.appending(path: "check.py").path(percentEncoded: false), release.path(percentEncoded: false), Tooling.repositoryRoot.path(percentEncoded: false)])
@@ -96,7 +88,6 @@ struct RealBundleChannelTests {
         let devAsRelease = try await handover([development.path(percentEncoded: false), "release", "0123abc", note("dev-as-release").path(percentEncoded: false)])
         let releaseAsDev = try await handover([release.path(percentEncoded: false), "development", "0123abc", note("release-as-dev").path(percentEncoded: false)])
 
-        // Assert
         #expect(unchecked.status == 64 && unchecked.standardError.contains("name the channel the bundle must be"), "\(unchecked.standardError)")
         #expect(written.status == 0, "\(written.standardError)")
         #expect(text.contains("- Channel: **release** (the owner's app)\n- Name: **Fabric**\n- Bundle identifier: `app.fabric.mac`\n"), "\(text)")

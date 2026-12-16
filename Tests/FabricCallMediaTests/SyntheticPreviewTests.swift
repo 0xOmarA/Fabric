@@ -11,15 +11,12 @@ import Testing
 @Suite struct SyntheticPreviewTests {
     /// Mistake: a synthetic camera gives no preview.
     @Test func aSyntheticCameraGivesTheSelfViewItsFrames() async throws {
-        // Arrange
         let engine = WebRTCCallEngine(configuration: .automated, time: ManualTimeSource().timeSource)
         let session = try await engine.prepare(MediaSessionRequest(iceServers: [], capture: CapturePlan(audio: .receiveOnly, video: .synthetic(.frameCounter))))
 
-        // Act
         let preview = try engine.localPreview(for: session)
         await engine.end(session)
 
-        // Assert
         guard case .frames = preview else {
             Issue.record("the synthetic camera gives no preview: \(preview)")
             return

@@ -15,17 +15,14 @@ struct OwnFootprintReportTests {
     /// Other tests of this process may read too, which only raises the mark, so the remembered maximum is bounded
     /// below rather than matched.
     @Test func processMarkKeepsTheMaximumAReadingAnswered() throws {
-        // Arrange
         let meter = ownFootprint
 
-        // Act
         let reading = try meter.read()
         let remembered = meter.highWater
         try ReportRun.record(ReportFigure(scenario: "host.ownReading.current", unit: .bytes, samples: [Int64(clamping: reading.current)]))
         try ReportRun.record(
             ReportFigure(scenario: "host.ownReading.lifetimeMaximum", unit: .bytes, samples: [Int64(clamping: reading.lifetimeMaximum)]))
 
-        // Assert
         #expect(reading.current > 0, "reading: \(reading)")
         #expect(reading.lifetimeMaximum >= reading.current, "reading: \(reading)")
         #expect(remembered >= reading.lifetimeMaximum, "reading: \(reading), remembered: \(remembered)")
@@ -35,14 +32,11 @@ struct OwnFootprintReportTests {
     /// 64 MiB block from the Swift allocator, the bytes in use are at least its size, whatever else the process frees
     /// meanwhile. A reading of nothing (zeros instead of libmalloc's figures) fails.
     @Test func heapInUseCountsABlockTheProcessHolds() throws {
-        // Arrange
         let held = [UInt8](repeating: 1, count: 64 << 20)
 
-        // Act
         let inUse = withExtendedLifetime(held) { OwnHeap.bytesInUse() }
         try ReportRun.record(ReportFigure(scenario: "host.ownHeap.inUseWhileHolding64MiB", unit: .bytes, samples: [Int64(inUse)]))
 
-        // Assert
         #expect(inUse >= held.count, "in use: \(inUse)")
     }
 }

@@ -34,10 +34,8 @@ struct AssembledWindowRenders {
     /// The window's states, each rendered in light and dark into one folder, each render showing the real list, the
     /// real conversation and the real message box (the thread's with the side card's rows as well).
     @Test func assembledWindowRendersItsStatesWithTheRealParts() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "window-int")
 
-        // Act
         let run = try await DesignScene.run(seeding: Self.parts, beforeLaunch: { scene in
             Self.present([(CorpusPerson.alice.userID, "online")], on: scene.worlds.org.server)
         }) { scene, corpus in
@@ -76,7 +74,6 @@ struct AssembledWindowRenders {
             return AssembledWindowRun(renders: renders, manifest: manifest)
         }
 
-        // Assert
         #expect(run.value.renders.count == 8)
         for render in run.value.renders {
             let problems = Self.problems(of: render)

@@ -19,14 +19,12 @@ struct TranscriptLoadingTests {
     /// A frame drawn before the model's first read was applied shows the waiting line and no row; once the rows are read
     /// the line is gone.
     @Test func aConversationWhoseFirstReadIsUnderWayDrawsItsWaitingLine() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Loading", members: [ListsStore.alice])
         try await store.sync([ListsMessage("$one", in: Self.room, from: ListsStore.alice, body: "one", at: 1_700_000_100_000)])
         let window = TimelineWindow(store: store)
         let model = window.model(of: Self.room)
 
-        // Act
         window.timeline.show(model, history: window.pagination)
         window.timeline.frame(FrameTick(number: 1))
         let readUnderWay = if case .loading = model.content { true } else { false }
@@ -36,7 +34,6 @@ struct TranscriptLoadingTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(readUnderWay)
         #expect(drawnWhileReading.0)
         #expect(drawnWhileReading.1 == 0)

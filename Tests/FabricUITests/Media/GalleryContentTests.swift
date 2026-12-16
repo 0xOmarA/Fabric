@@ -38,7 +38,6 @@ struct GalleryContentTests {
     /// One image, video, audio clip, file and sticker, in that order: `all` lists the four files newest first
     /// and never the sticker, and each other filter lists exactly its own kind, switching in one read.
     @Test func filtersListOnlyTheirOwnKindAndStickersNever() async throws {
-        // Arrange
         let store = try await GalleryStore.make()
         try await store.join(Self.room)
         try await store.sync(GalleryEvent.oneOfEachKind(), in: Self.room)
@@ -47,7 +46,6 @@ struct GalleryContentTests {
         let model = gallery.model
         await gallery.run("the four files are listed") { model.content.entries.count == 4 }
 
-        // Act
         var listed: [GalleryFilter: [String]] = [.all: model.content.entries.map(\.id.rawValue)]
         for (filter, kind) in [(GalleryFilter.images, MediaKind.image), (.videos, .video), (.audio, .audio), (.files, .file)] {
             model.setFilter(filter)
@@ -55,7 +53,6 @@ struct GalleryContentTests {
             listed[filter] = model.content.entries.map(\.id.rawValue)
         }
 
-        // Assert
         #expect(listed[.all] == ["$file", "$audio", "$video", "$image"])
         #expect(listed[.images] == ["$image"])
         #expect(listed[.videos] == ["$video"])
@@ -69,7 +66,6 @@ struct GalleryContentTests {
     /// audio, files and videos without a thumbnail show their kind's symbol, so no cell downloads an original behind the
     /// user's back.
     @Test func thumbnailsUseTheSendersThumbnailOrTheSymbolNeverALargeOriginal() async throws {
-        // Arrange
         let store = try await GalleryStore.make()
         try await store.join(Self.room)
         try await store.sync(GalleryEvent.thumbnailCases(), in: Self.room)
@@ -80,14 +76,12 @@ struct GalleryContentTests {
         let pixels = try TargetPixels(200)
         let image = try #require(model.content.entries.first { $0.id.rawValue == "$plain" })
 
-        // Act
         let plans = Dictionary(
             uniqueKeysWithValues: model.content.entries.map { ($0.id.rawValue, GalleryMediaRequests.thumbnail(of: $0, pixels: pixels)) })
         let thumbnailed = plans["$thumbnailed"]
         let plain = plans["$plain"]
         let limited = GalleryMediaRequests.thumbnail(of: image, pixels: pixels, automaticLimit: 65_536)
 
-        // Assert
         guard case .request(let senderThumbnail)? = thumbnailed, case .request(let original)? = plain else {
             Issue.record("expected requests for the two images, got \(String(describing: plans))")
             return
@@ -119,7 +113,6 @@ struct GalleryContentTests {
     /// The gallery keeps the play mark after the picture arrives and omits it for photos.
     @Test(arguments: [DesignAppearance.light, .dark])
     func playableVideoKeepsItsMarkOverTheThumbnail(appearance: DesignAppearance) async throws {
-        // Arrange
         let store = try await GalleryStore.make()
         try await store.join(Self.room)
         try await store.sync(
@@ -136,7 +129,6 @@ struct GalleryContentTests {
         let files = try CountingMediaFiles.overRepository(named: "video-marks")
         let appearanceName: NSAppearance.Name = appearance == .dark ? .darkAqua : .aqua
 
-        // Act
         let tile = FilesTileItem()
         tile.configure(playable, files: files, limit: 0) {}
         tile.view.appearance = NSAppearance(named: appearanceName)
@@ -155,7 +147,6 @@ struct GalleryContentTests {
 
         await store.release()
 
-        // Assert
         #expect(beforeFiles && afterFiles && !photoHasMark)
         #expect(filesMark.image != nil)
         #expect(filesFrame == NSRect(x: 38, y: 38, width: 44, height: 44))
@@ -165,7 +156,6 @@ struct GalleryContentTests {
     /// A message with a thumbnail has two content URIs, and redacting it evicts both exactly once: a later,
     /// unrelated commit evicts nothing again.
     @Test func redactedFileEvictsItsThumbnailToo() async throws {
-        // Arrange
         let store = try await GalleryStore.make()
         try await store.join(Self.room)
         try await store.sync([GalleryEvent.withThumbnail("doomed", at: 1_700_000_101_000), .file("kept", at: 1_700_000_102_000)], in: Self.room)
@@ -175,7 +165,6 @@ struct GalleryContentTests {
         let model = gallery.model
         await gallery.run("both files are listed") { model.content.entries.count == 2 }
 
-        // Act
         try await store.sync([.redaction("redact", of: "doomed", at: 1_700_000_103_000)], in: Self.room)
         await gallery.run("the redacted file left the list") { model.content.entries.count == 1 }
         await gallery.run("the redacted file's eviction ended") { !model.evictions.isEmpty }
@@ -183,7 +172,6 @@ struct GalleryContentTests {
         try await store.sync([.text("later", at: 1_700_000_104_000)], in: Self.room)
         await gallery.run("the later commit was read") { model.statistics.applications > reads }
 
-        // Assert
         #expect(model.content.entries.map(\.id.rawValue) == ["$kept"])
         #expect(eviction.requests == [[GalleryHistory.uri(of: "doomed"), GalleryHistory.uri(of: "doomed-thumb")]])
         #expect(model.evictions == [.evicted([GalleryHistory.uri(of: "doomed"), GalleryHistory.uri(of: "doomed-thumb")])])
@@ -193,7 +181,6 @@ struct GalleryContentTests {
     /// A gap the server cannot fill ends the search: the gallery asks once, shows the files it has with the gap
     /// still before them, and reports the history as unavailable instead of asking again.
     @Test func unfillableGapStopsTheSearchWithoutRepeatingItself() async throws {
-        // Arrange
         let store = try await GalleryStore.make()
         try await store.join(Self.room)
         try await store.syncLimited(
@@ -203,11 +190,9 @@ struct GalleryContentTests {
         let gallery = makeGallery(store, frames: frames, pagination: pagination)
         let model = gallery.model
 
-        // Act
         await gallery.run("the recent file is listed") { model.content.entries.count == 1 }
         await gallery.run("the history is reported unavailable") { model.backward.isUnavailable }
 
-        // Assert
         guard case .loaded(let output, _) = model.content, case .gap(let gap) = output.older else {
             Issue.record("expected a gallery that still ends at a gap, got \(model.content)")
             return
@@ -221,7 +206,6 @@ struct GalleryContentTests {
     /// A file message that names no source cannot be opened, and one whose attachment uses an algorithm Fabric
     /// does not support fails as undecryptable, both before any request is made.
     @Test func entriesWithoutAUsableSourceFailToOpenBeforeAnyRequest() async throws {
-        // Arrange
         let store = try await GalleryStore.make()
         try await store.join(Self.room)
         try await store.sync(GalleryEvent.unusableSources(), in: Self.room)
@@ -231,7 +215,6 @@ struct GalleryContentTests {
         await gallery.run("both files are listed") { model.content.entries.count == 2 }
         let byID = Dictionary(uniqueKeysWithValues: model.content.entries.map { ($0.id.rawValue, $0) })
 
-        // Act
         let outcomes = try await GalleryMediaHarness.with { media in
             let opener = MediaOpener(files: media.repository, mark: ReceivedFileMark(now: { Date(timeIntervalSince1970: 0) }))
             var failures: [String: MediaOpenFailure] = [:]
@@ -245,7 +228,6 @@ struct GalleryContentTests {
             return OpenOutcomes(failures: failures, requests: media.transfers.requests)
         }
 
-        // Assert
         #expect(outcomes.failures["$sourceless"] == .noSource)
         #expect(outcomes.failures["$exotic"] == .undecryptable(.decryption(.unsupportedAlgorithm("A128CTR"))))
         #expect(outcomes.requests.isEmpty)

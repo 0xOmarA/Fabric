@@ -9,10 +9,8 @@ struct ApiExampleTests {
     /// the same members, so no member of any example is lost or invented. Error examples go through the
     /// error body and the UIA challenge, which are the models those statuses carry.
     @Test func everySpecExampleRequestAndResponseRoundTrips() throws {
-        // Arrange
         let examples = try SpecFixtures.examples()
 
-        // Act
         let outcomes = try examples.map { example -> ExampleOutcome in
             let view = try SpecFixtures.view(of: example.value)
             let encoded: JSONValue
@@ -28,7 +26,6 @@ struct ApiExampleTests {
             return ExampleOutcome(example: example, result: same ? .equal : .changed(encoded))
         }
 
-        // Assert
         let failures = outcomes.filter { $0.result != .equal && $0.result != .noModel }
         #expect(examples.count >= 250, "only \(examples.count) examples were found")
         #expect(failures.isEmpty, "\(failures.map(\.description).joined(separator: "\n"))")

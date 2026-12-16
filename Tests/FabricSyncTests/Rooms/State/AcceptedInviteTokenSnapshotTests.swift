@@ -19,7 +19,6 @@ struct AcceptedInviteTokenSnapshotTests {
     /// key with a display-name change that carries no token. The snapshot then answers with Carol's join bound to
     /// `tok-a`: Carol's key keeps the stream's event, `tok-a` is recorded, and the invitation is no longer pending.
     @Test func tokenOfAMemberKeyTheStreamKeepsIsStillRecorded() async throws {
-        // Arrange
         let harness = try await RoomStateHarness.make()
         let invitation = try RoomEvents.state("m.room.third_party_invite", "tok-a", Self.invitationContent, id: "$invite")
         try await harness.apply(try RoomEvents.join(RoomEvents.fullSnapshot(try RoomEvents.baseRoom() + [invitation])))
@@ -34,12 +33,10 @@ struct AcceptedInviteTokenSnapshotTests {
         let joined = try RoomEvents.state("m.room.member", Self.carol, boundJoin, id: "$joined", sender: Self.carol)
         let snapshot = try RoomEvents.join(RoomEvents.fullSnapshot(try RoomEvents.baseRoom() + [invitation, joined]))
 
-        // Act
         let outcome = try await harness.apply(snapshot, from: .fetchedSnapshot(issuedAt: issued))
         let rows = try await harness.stateRows(RoomEvents.room)
         let invites = try await harness.read { txn throws(StoreFailure) in try RoomThirdPartyInvites.read(of: RoomEvents.room, in: txn) }
 
-        // Assert
         #expect(outcome.keptStreamKeys == 1)
         #expect(rows.contains("m.room.member|\(Self.carol) -> $renamed valid streamDelta"))
         #expect(invites.acceptedTokens == ["tok-a"])

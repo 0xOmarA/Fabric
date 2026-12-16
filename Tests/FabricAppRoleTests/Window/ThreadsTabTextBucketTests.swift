@@ -24,7 +24,6 @@ struct ThreadsTabTextBucketTests {
     /// Fails if showing a Threads tab of eight threads pushes the conversation's typeset text out of the cache, or if
     /// a card is left without its text.
     @Test func aTabOfEightThreadsKeepsTheConversationsTextAndEveryCardsText() async throws {
-        // Arrange
         let roots = try (0..<Self.threads).map { try EventId("$root\($0):fabric.test") }
         let replies = try (0..<Self.threads).map { try EventId("$reply\($0):fabric.test") }
         var messages: [SceneMessage] = []
@@ -50,7 +49,6 @@ struct ThreadsTabTextBucketTests {
         let conversation = TimelineKey(account: open.account.key, room: Self.room, thread: .main)
         let typesetBefore = window.textLayout.preparedText(of: shown, in: conversation, width: width) != nil
 
-        // Act
         window.perform(.threads)
         let list = try #require(window.threadsTab)
         await open.scene.settle { Set(list.displayed.map(\.id)) == Set(roots) }
@@ -59,7 +57,6 @@ struct ThreadsTabTextBucketTests {
         let cardsWithoutText = list.rowsWithoutText
         await open.close()
 
-        // Assert
         #expect(typesetBefore)
         #expect(typesetAfter, "the Threads tab pushed the shown conversation's lines out")
         #expect(cardsWithoutText == 0)
@@ -67,7 +64,6 @@ struct ThreadsTabTextBucketTests {
 
     /// Returning to a recycled card restores its body after other timelines evict the Threads bucket.
     @Test func scrollingBackRestoresTextEvictedFromTheSharedCache() async throws {
-        // Arrange
         let roots = try (0..<24).map { try EventId("$scroll-root-\($0):fabric.test") }
         let replies = try (0..<roots.count).map { try EventId("$scroll-reply-\($0):fabric.test") }
         var messages: [SceneMessage] = []
@@ -98,7 +94,6 @@ struct ThreadsTabTextBucketTests {
         let textLayout = open.window.textLayout
         let text = try #require(textLayout.textRow(for: item, width: width))
 
-        // Act
         list.table.scrollRowToVisible(list.rows.count - 1)
         list.table.layoutSubtreeIfNeeded()
         _ = await open.scene.rest()
@@ -116,7 +111,6 @@ struct ThreadsTabTextBucketTests {
         let returnedHeight = list.table.rect(ofRow: first).height
         await open.close()
 
-        // Assert
         #expect(startedDrawn)
         #expect(removed)
         #expect(restored)

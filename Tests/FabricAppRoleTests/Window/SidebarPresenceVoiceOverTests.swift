@@ -15,7 +15,6 @@ import Testing
 struct SidebarPresenceVoiceOverTests {
     /// Online, then offline: the row's element reads its name, then "Online", then "Away" once she goes offline.
     @Test func aDirectRowReadsThePresenceItDraws() async throws {
-        // Arrange
         let scene = try AppScene(wire: .homeserver)
         _ = try await scene.signIn()
         let composition = scene.composition()
@@ -27,7 +26,6 @@ struct SidebarPresenceVoiceOverTests {
         await scene.settle { scene.syncParked(from: nil) }
         let mark = { SidebarPresenceCompositionTests.mark(of: room, in: list) }
 
-        // Act
         #expect(scene.answerSync(from: nil, with: try SidebarPresenceCompositionTests.response(next: "s1", presence: "online", joining: true)))
         await scene.settle { scene.syncParked(from: "s1") && mark() == .presence(.online) }
         let online = Self.reading(of: room, in: list, window: window)
@@ -36,7 +34,6 @@ struct SidebarPresenceVoiceOverTests {
         let away = Self.reading(of: room, in: list, window: window)
         _ = await scene.quit(composition, run: run)
 
-        // Assert
         let parts = { (reading: String?) in reading?.components(separatedBy: ", ") ?? [] }
         #expect(parts(online).count >= 2 && parts(online)[1] == L10n.detailsOnline(), "\(online ?? "nothing")")
         #expect(parts(away).count >= 2 && parts(away)[1] == L10n.detailsAway(), "\(away ?? "nothing")")

@@ -35,7 +35,6 @@ struct MediaCapabilityTests {
     /// declared size, and her own timeline shows the image row under that event.
     @Test(arguments: HomeserverKind.allCases) func mediaUploadFromPhotosReachesNioAsAnImageItDownloads(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob", extensions: CapabilityServer.mediaExtensions)
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Photos", members: [alice])
@@ -44,14 +43,12 @@ struct MediaCapabilityTests {
             try await app.open(room)
             let file = try Self.write(Self.picture, named: "dots.png")
 
-            // Act
             try await app.attach([file], photos: true)
             try await app.pressReturn()
             try await app.settle("Alice's image placed in her timeline") {
                 (try? app.shownMedia().contains { $0.sender == alice.userID }) == true
             }
 
-            // Assert
             let images = try await scenario.server.contentHistory(of: room, as: bob.account).filter { $0.type == "m.room.message" }
             let received = try await bob.roomEvents(in: room).filter { $0.type == "m.room.message" }
             let shown = try app.shownMedia().filter { $0.sender == alice.userID }
@@ -76,7 +73,6 @@ struct MediaCapabilityTests {
     /// with the original her app downloaded through the authenticated media endpoint, byte for byte what Bob uploaded.
     @Test(arguments: HomeserverKind.allCases) func mediaDownloadOfNiosImageShowsItsRowAndOpensItsOriginal(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob", extensions: CapabilityServer.mediaExtensions)
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Photos", members: [alice])
@@ -85,7 +81,6 @@ struct MediaCapabilityTests {
             try await app.open(room)
             let url = try await bob.uploadMedia(at: try Self.write(Self.picture, named: "sunrise.png"), contentType: "image/png")
 
-            // Act
             let sent = try await bob.sendMedia(
                 CapabilityMediaMessage(
                     messageType: "m.image", name: "sunrise.png", url: url, mimeType: "image/png", size: Int64(Self.picture.count), width: 3, height: 2),
@@ -96,7 +91,6 @@ struct MediaCapabilityTests {
             let window = try app.window.window
             try await app.settle("the image's original in the viewer") { MediaViewer.showing(in: window)?.view.showsOriginal == true }
 
-            // Assert
             let shown = try app.shownMedia().filter { $0.sender == bob.user }
             let media = try #require(url.split(separator: "/").last.map(String.init))
             let downloads = try await app.listener.finishedLog { $0.method == "GET" && $0.path.contains("/media/download/") && $0.path.hasSuffix(media) }

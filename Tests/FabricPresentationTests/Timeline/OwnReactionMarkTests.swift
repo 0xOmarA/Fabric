@@ -17,7 +17,6 @@ struct OwnReactionMarkTests {
     /// A synced own 👍 reads `reacted` with its annotation event, a 🎉 still in the queue reads `sending` with its
     /// transaction, and a reaction of alice's alone reads `none`.
     @Test func ownReactionMarksCarryTheAnnotationOrTheOutgoingItem() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Reactions", members: [PresentationStore.alice])
         try await store.sync([
@@ -30,7 +29,6 @@ struct OwnReactionMarkTests {
         let frames = TestFrames()
         let model = TimelineModel(context: store.timelineContext(frames: frames), room: Self.room, thread: .main)
 
-        // Act
         await frames.run { model.statistics.applications == 1 }
         let reactions = model.rows.compactMap { row -> [ReactionItem]? in
             guard case .message(let message) = row.content else {
@@ -39,7 +37,6 @@ struct OwnReactionMarkTests {
             return message.header.reactions
         }.first
 
-        // Assert
         #expect(reactions?.map(\.key) == ["❤", "👍", "🎉"])
         #expect(reactions?.map(\.count) == [1, 1, 1])
         #expect(reactions?.map(\.own) == [.none, .reacted(try EventId("$thumb-me")), .sending(party)])

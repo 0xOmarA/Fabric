@@ -14,17 +14,14 @@ struct MentionMatchingTests {
     /// mentioning Bob; `alice` finds both messages holding the word. Mistake caught: a typed user ID matched as its
     /// first word only, or not matched at all.
     @Test func aMentionIsFoundByTheFullUserIDAndByItsLocalPart() throws {
-        // Arrange
         let fixture = try ReaderFixture()
         try fixture.add("thanks Alice Chen @alice:fabric.test for the fix", daysAgo: 1)
         try fixture.add("alice in wonderland at the offsite", daysAgo: 2)
         try fixture.add("@bob:fabric.test reviewed the fix", daysAgo: 3)
 
-        // Act
         let byID = try fixture.page(Q.words("@alice:fabric.test"), sort: .newest)
         let byLocalPart = try fixture.page(Q.words("alice"), sort: .newest)
 
-        // Assert
         #expect(byID.texts == ["thanks Alice Chen @alice:fabric.test for the fix"])
         #expect(byLocalPart.texts == ["thanks Alice Chen @alice:fabric.test for the fix", "alice in wonderland at the offsite"])
     }
@@ -32,17 +29,14 @@ struct MentionMatchingTests {
     /// The same mention in a conversation the person forgot is not shown: the access rules hold for a match by user ID
     /// as for any other. Mistake caught: a hit found by an identifier escaping the store's check.
     @Test func aMentionInAForgottenConversationIsNotShown() throws {
-        // Arrange
         let fixture = try ReaderFixture()
         let key = try fixture.add("thanks @alice:fabric.test", daysAgo: 1, room: ReaderFixture.other)
         try fixture.add("ping @alice:fabric.test", daysAgo: 2)
         let forgotten = try #require(try fixture.file.record(key)).event
         let authority = StoreRefuses([forgotten: .forgotten])
 
-        // Act
         let page = try fixture.page(Q.words("@alice:fabric.test"), sort: .newest, authority: authority)
 
-        // Assert
         #expect(page.texts == ["ping @alice:fabric.test"])
         #expect(page.withheld == [.forgotten: 1])
     }

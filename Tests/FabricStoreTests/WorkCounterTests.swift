@@ -44,16 +44,13 @@ struct WorkCounterTests {
     /// A snapshot that runs nothing counts no steps even after a large scan ran on the same connection, and two
     /// snapshots running the same seek count the same steps: each counts only its own statements.
     @Test func snapshotCountsOnlyTheStepsOfItsOwnStatements() async throws {
-        // Arrange
         let readers = try await Self.readers(items: 500)
         _ = try await Self.scanSteps(on: readers)
 
-        // Act
         let idle = try await readers.read { snapshot throws(StoreFailure) in snapshot.statementSteps }.value
         let firstSeek = try await Self.seekSteps(on: readers)
         let secondSeek = try await Self.seekSteps(on: readers)
 
-        // Assert
         #expect(idle == 0)
         #expect(firstSeek > 0)
         #expect(firstSeek == secondSeek)
@@ -63,21 +60,18 @@ struct WorkCounterTests {
     /// the same insert count the same steps: the counts the statements add themselves stay within the transaction
     /// that ran them (`WriteTransaction.statementSteps`).
     @Test func writeTransactionCountsOnlyTheStepsOfItsOwnStatements() async throws {
-        // Arrange
         let writer = try await StoreFixture.fresh().writer()
         _ = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) {
             txn throws(StoreFailure) in
             try txn.execute(ProbeFill.items, Parameters(Int64(500), Self.room), effect: .bookkeeping)
         }
 
-        // Act
         let idle = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) {
             txn throws(StoreFailure) in txn.statementSteps
         }.value
         let first = try await Self.insertSteps(with: writer, label: "first")
         let second = try await Self.insertSteps(with: writer, label: "second")
 
-        // Assert
         #expect(idle == 0)
         #expect(first > 0)
         #expect(first == second)
@@ -87,14 +81,11 @@ struct WorkCounterTests {
     /// savepoint around an empty body (`SAVEPOINT` and `RELEASE`) adds steps to a transaction that runs no
     /// other statement, the same steps every time.
     @Test func savepointStatementsCountInTheTransactionsSteps() async throws {
-        // Arrange
         let writer = try await StoreFixture.fresh().writer()
 
-        // Act
         let first = try await Self.isolatedSteps(with: writer)
         let second = try await Self.isolatedSteps(with: writer)
 
-        // Assert
         #expect(first > 0)
         #expect(first == second)
     }
@@ -120,10 +111,8 @@ struct WorkCounterTests {
     /// Over 100 and 1,000 items a key seek counts exactly the same steps, while a full scan's steps depend on the
     /// table and grow at most linearly with it: the counter tells a bounded read from one that walks the table.
     @Test func seekStepsStayFlatWhileScanStepsGrowWithTheTable() async throws {
-        // Arrange
         let stores = [100: try await Self.readers(items: 100), 1_000: try await Self.readers(items: 1_000)]
 
-        // Act
         let seek = try await WorkScaling.expectIndependent(sizes: [100, 1_000], tolerance: 0) { items in
             try await Self.seekSteps(on: try #require(stores[items]))
         }
@@ -134,7 +123,6 @@ struct WorkCounterTests {
             try await Self.scanSteps(on: try #require(stores[items]))
         }
 
-        // Assert
         #expect(seek.violations == [])
         #expect(scanIndependent.violations.count == 1)
         #expect(scanIndependent.samples.map(\.work).allSatisfy { $0 > 0 })

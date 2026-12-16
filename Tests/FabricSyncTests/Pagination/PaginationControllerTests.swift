@@ -15,17 +15,14 @@ struct PaginationControllerTests {
     /// A visible gap is paged backward until enough rows were added: one page of 200 satisfies a target of 30,
     /// places events 191 to 390 right before the batch, and leaves the gap older than them with the page's `end`.
     @Test func visibleGapPagesUntilEnoughRowsThenStops() async throws {
-        // Arrange
         let fixture = try await PaginationFixture.make(try ServerRoom(tag: "vg", head: 401))
         try await fixture.createRoom()
         try await fixture.applySync(try fixture.room.sync(since: nil, limit: 10, epoch: 1))
         let gap = try #require(try await fixture.shape().gaps.first?.id)
 
-        // Act
         let result = await fixture.controller.paginate(.visibleGap(gap, targetVisibleItems: try VisibleItemTarget(30)))
         let after = try await fixture.shape()
 
-        // Assert
         guard case .paged(let report) = result else {
             Issue.record("unexpected result \(result)")
             return
@@ -42,7 +39,6 @@ struct PaginationControllerTests {
     /// request's `from` count against the gap, the third makes it `unavailable`, and no boundary appears; after
     /// the user's retry the real page places the events, and only the real start of the room is a boundary.
     @Test func emptyPagesRepeatingTheirTokenMakeGapUnavailableAndNeverRoomStart() async throws {
-        // Arrange
         let fixture = try await PaginationFixture.make(try ServerRoom(tag: "np", head: 31))
         try await fixture.createRoom()
         try await fixture.applySync(try fixture.room.sync(since: nil, limit: 10, epoch: 1))
@@ -53,7 +49,6 @@ struct PaginationControllerTests {
         }
         let target = try VisibleItemTarget(20)
 
-        // Act
         var results: [PaginationResult] = []
         var fills: [GapFillRow?] = []
         for _ in 0..<3 {
@@ -67,7 +62,6 @@ struct PaginationControllerTests {
         let retried = await fixture.controller.paginate(.visibleGap(gap, targetVisibleItems: target))
         let after = try await fixture.shape()
 
-        // Assert
         #expect(fills.map { $0?.fill } == [.retrying, .retrying, .unavailable])
         #expect(fills.map { $0?.attempts } == [1, 2, 3])
         #expect(fills.first??.lastFailure == "noProgress")
@@ -85,7 +79,6 @@ struct PaginationControllerTests {
     /// A definitive rejection makes the gap `unavailable` and a transient failure makes it `failing` with a
     /// retry instant; neither places a boundary or any event.
     @Test func failedRequestsMarkTheGapButNeverTheRoomStart() async throws {
-        // Arrange
         let fixture = try await PaginationFixture.make(try ServerRoom(tag: "fr", head: 31))
         try await fixture.createRoom()
         try await fixture.applySync(try fixture.room.sync(since: nil, limit: 10, epoch: 1))
@@ -94,7 +87,6 @@ struct PaginationControllerTests {
         await fixture.server.script(.messages, .failure(.rejected(.forbidden, status: 403)))
         let target = try VisibleItemTarget(5)
 
-        // Act
         let transient = await fixture.controller.paginate(.visibleGap(gap, targetVisibleItems: target))
         let waiting = await fixture.controller.paginate(.visibleGap(gap, targetVisibleItems: target))
         let afterTransient = try await fixture.fill(of: gap)
@@ -103,7 +95,6 @@ struct PaginationControllerTests {
         let afterDefinitive = try await fixture.fill(of: gap)
         let shape = try await fixture.shape()
 
-        // Assert
         #expect(transient == .failing(gap, .serverTransient))
         #expect(waiting == .failing(gap, .serverTransient))
         #expect(await fixture.server.requests(.messages).count == 2)
@@ -117,7 +108,6 @@ struct PaginationControllerTests {
     /// request instead of sending its own, and both see its result; every event is placed once. The test acts only
     /// once the server holds the first request and once the controller counts the second demand as waiting for it.
     @Test func twoDemandsJoinOneHeldPageRequest() async throws {
-        // Arrange
         let fixture = try await PaginationFixture.make(try ServerRoom(tag: "sf", head: 301))
         try await fixture.createRoom()
         try await fixture.applySync(try fixture.room.sync(since: nil, limit: 10, epoch: 1))
@@ -131,14 +121,12 @@ struct PaginationControllerTests {
         await controller.awaitWaitingDemands(of: fixture.room.room, .backward, count: 1)
         let requestsWhileHeld = await fixture.server.requests(.messages).count
 
-        // Act
         await fixture.server.release(.messages)
         let results = [await first.value, await second.value]
         let requests = await fixture.server.requests(.messages).count
         let waitingAfter = await controller.waitingDemands(of: fixture.room.room, .backward)
         let shape = try await fixture.shape()
 
-        // Assert
         #expect(requestsWhileHeld == 1)
         #expect(results[0] == results[1])
         #expect(requests == 1)
@@ -151,7 +139,6 @@ struct PaginationControllerTests {
     /// history fetch pages the room's newest gap (71 back to 61) while the reader asks for the older gap at the top
     /// (51 back): the reader's demand waits for the room's request in flight, then sends its own, and its gap is filled.
     @Test func aDemandForAnotherGapWaitsThenFillsItsOwn() async throws {
-        // Arrange
         var room = try ServerRoom(tag: "og", head: 61)
         let fixture = try await PaginationFixture.make(room)
         try await fixture.createRoom()
@@ -169,13 +156,11 @@ struct PaginationControllerTests {
         let reader = Task { await controller.paginate(.visibleGap(older, targetVisibleItems: target)) }
         await controller.awaitWaitingDemands(of: room.room, .backward, count: 1)
 
-        // Act
         await fixture.server.release(.messages)
         _ = await background.value
         let result = await reader.value
         let shape = try await fixture.shape()
 
-        // Assert
         #expect(gaps.count == 2)
         guard case .paged(let report) = result else {
             Issue.record("the reader's demand ended \(result)")

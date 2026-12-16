@@ -19,11 +19,9 @@ struct ScenarioAuditTests {
     /// finding carries the stored rows (every one with the corrupted counts) and the rebuilt rows (none with them).
     @Test
     func engineScenarioEndingWithDriftedCountsReportsTheProjectionOfThatRoom() async throws {
-        // Arrange
         let findings = ScenarioAuditFindings()
         let drifted = RoomBox()
 
-        // Act
         try await ScenarioAudit.$reporting.withValue(.collecting(findings)) {
             try await EngineFixture.with { fixture in
                 let room = try await fixture.createRoom(name: "Drift")
@@ -36,7 +34,6 @@ struct ScenarioAuditTests {
             }
         }
 
-        // Assert
         let room = try #require(drifted.room)
         let counts = findings.all.compactMap { Self.unreadRows(of: room, $0) }
         let rows = try #require(counts.first)
@@ -53,11 +50,9 @@ struct ScenarioAuditTests {
     /// recount, reports nothing.
     @Test
     func engineScenarioEndingWithAQueuedRecountLeavesThoseCountsToTheRecount() async throws {
-        // Arrange
         let findings = ScenarioAuditFindings()
         let observed = RecountObservation()
 
-        // Act
         try await ScenarioAudit.$reporting.withValue(.collecting(findings)) {
             try await EngineFixture.with { fixture in
                 let bob = try await fixture.keyPeer("bob")
@@ -74,7 +69,6 @@ struct ScenarioAuditTests {
             }
         }
 
-        // Assert
         #expect(observed.mismatches == [UnreadCounts.name])
         #expect(findings.all.isEmpty)
     }
@@ -82,17 +76,14 @@ struct ScenarioAuditTests {
     /// A store registered for the audit outside any scenario's scope is reported by its file, so a fixture that opens
     /// a store where nothing audits it fails its tests.
     @Test func storeRegisteredOutsideAnyScenarioIsReported() throws {
-        // Arrange
         let findings = ScenarioAuditFindings()
         let store = StoreLocation(
             root: FabricPaths(root: try TestScratch.newFolder(named: "unscoped")), account: try AccountKey("0123456789abcdef0123456789abcdef"))
 
-        // Act
         ScenarioAudit.$reporting.withValue(.collecting(findings)) {
             ScenarioAudit.register(store: store, sealing: TestSealingKey(), projections: [RoomListOrder()])
         }
 
-        // Assert
         #expect(findings.all == [.outsideScenario(store.paths.store.lastPathComponent)])
     }
 

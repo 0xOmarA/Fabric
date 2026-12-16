@@ -16,7 +16,6 @@ struct BackupJobsRestoreTests {
     /// The version's restore finished before the reset (its room done, with counts): starting the reset's restore sets
     /// the room pending again with no counts, so the restore job fetches what the version holds now.
     @Test func resetRestoreRestartsARestoreThatFinishedEarlier() async throws {
-        // Arrange
         let bound = try await CryptoStore.bound()
         let version = try BackupVersion("1")
         let versionID = try BackupVersionID("1")
@@ -26,13 +25,11 @@ struct BackupJobsRestoreTests {
             try RestoreProgressStore.record(room, version: version, imported: 3, rejected: 1, state: .done, in: &txn)
         }
 
-        // Act
         let restarted = try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in
             try BackupJobs().startRestore(of: versionID, in: &txn)
             return try RestoreProgressStore.summary(version, in: txn)
         }.value
 
-        // Assert
         #expect(restarted == RestoreSummary(pending: 1, done: 0, failed: 0, imported: 0, rejected: 0))
     }
 
@@ -42,17 +39,14 @@ struct BackupJobsRestoreTests {
     /// replaces the version in the same round instead of waiting for a room that may never come (the unit throws `stuck`
     /// when a round ends quiescent with the reset still live, which is how the wait for a restore that never starts ends).
     @Test func resetRestoringFirstOnAnAccountWithoutRoomsReplacesTheVersion() async throws {
-        // Arrange
         let unit = try await IdentityResetUnit.make()
         let recoveryKey = try await unit.establishIdentity()
         try await unit.enableBackup(recoveryKey)
         let before = try #require(unit.server.snapshot.backup)
         let knowsARoom = try await unit.read { snapshot throws(StoreFailure) in try RestoreProgressStore.hasRoomsToSeed(in: snapshot) }
 
-        // Act
         let reset = try await unit.resetBackup(.restoreFirst, recoveryKey)
 
-        // Assert
         let after = unit.server.snapshot
         let report = KeyServerChecker.check(after, keys: [try SecretStorageKey(recoveryKey: recoveryKey)])
         let old = try BackupVersion(before.version)
@@ -74,7 +68,6 @@ struct BackupJobsRestoreTests {
     /// with V's room still pending, the keys-held check reads the server's version and ends the reset
     /// `backupVersionChanged` without creating or deleting a version, and the disable runs to its end in the same round.
     @Test func resetRestoringFirstEndsOnceTheOldVersionIsNoLongerCurrentAndFreesTheSecurityLane() async throws {
-        // Arrange
         let unit = try await IdentityResetUnit.make()
         let recoveryKey = try await unit.establishIdentity()
         try await unit.enableBackup(recoveryKey)
@@ -90,7 +83,6 @@ struct BackupJobsRestoreTests {
         _ = try await engine.runUntilQuiescent()
         let disableBehindTheReset = disableWatch.settled
 
-        // Act
         let replacement = try unit.server.replaceBackupAsOtherDevice()
         try await unit.requestBackupVersionRead()
         _ = try await engine.runUntilQuiescent()
@@ -98,7 +90,6 @@ struct BackupJobsRestoreTests {
         let disableEnd = disableWatch.settled
         await engine.stop()
 
-        // Assert
         let pending = RestoreSummary(pending: 1, done: 0, failed: 0, imported: 0, rejected: 0)
         let replacementID = try BackupVersionID(replacement)
         let recorded = try await unit.read { snapshot throws(StoreFailure) in try BackupProgressRows.isCurrent(replacementID, in: snapshot) }

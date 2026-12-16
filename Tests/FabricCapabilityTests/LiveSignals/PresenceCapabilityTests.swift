@@ -18,7 +18,6 @@ struct PresenceCapabilityTests {
     /// tuwunel reports her offline to Bob, and nio's sync applies her offline presence.
     @Test func presenceChoiceFromTheProfileMenuReachesNioAndTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -27,14 +26,12 @@ struct PresenceCapabilityTests {
             try await app.settle("the app at rest") { true }
             let before = try await scenario.server.presence(of: alice.userID, as: bob.account).presence
 
-            // Act
             let wasChecked = try await app.chooseShowOnline()
             try await app.settle("Alice offline at tuwunel", untilAsync: {
                 (try? await scenario.server.presence(of: alice.userID, as: bob.account))?.presence == "offline"
             })
             let atNio = try await bob.signals(in: room).presence[alice.userID]
 
-            // Assert
             #expect(before == "online")
             #expect(wasChecked)
             #expect(try await scenario.server.presence(of: alice.userID, as: bob.account).presence == "offline")
@@ -46,7 +43,6 @@ struct PresenceCapabilityTests {
     /// conversation rings his avatar (away). He comes back online and the ring fills (online).
     @Test(arguments: HomeserverKind.allCases) func presenceFromNioShowsOnTheConversationHeader(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Bob", members: [alice])
@@ -55,7 +51,6 @@ struct PresenceCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.open(room)
 
-            // Act
             try await bob.setPresence("unavailable")
             try await app.settle("Bob away on the header") { (try? app.headerPresence()) == .away }
             let awayAtTuwunel = try await scenario.server.presence(of: bob.user, as: alice).presence
@@ -63,7 +58,6 @@ struct PresenceCapabilityTests {
             try await app.settle("Bob online on the header") { (try? app.headerPresence()) == .online }
             let onlineAtTuwunel = try await scenario.server.presence(of: bob.user, as: alice).presence
 
-            // Assert
             #expect(awayAtTuwunel == "unavailable")
             #expect(onlineAtTuwunel == "online")
             #expect(try app.headerPresence() == PresenceMark.online)
@@ -75,7 +69,6 @@ struct PresenceCapabilityTests {
     /// meeting", DESIGN 3.13.12).
     @Test func statusSetElsewhereShowsInTheMembersRow() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -86,13 +79,11 @@ struct PresenceCapabilityTests {
             await app.act { window.openConversationDetails(tab: .members) }
             try await app.settle("Bob in the members list") { Self.member(bob.user, in: window) != nil }
 
-            // Act
             try await scenario.server.setPresence("online", status: "In a meeting", of: bob.account)
             try await app.settle("Bob's status in his members row") { Self.member(bob.user, in: window)?.detail == "In a meeting" }
             let atTuwunel = try await scenario.server.presence(of: bob.user, as: alice)
             let row = try Self.cell(of: bob.user, in: window)
 
-            // Assert
             #expect(atTuwunel.statusMessage == "In a meeting")
             #expect(Self.member(bob.user, in: window)?.presence == .online)
             #expect(row.toolTip == "In a meeting")

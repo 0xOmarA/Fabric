@@ -12,14 +12,11 @@ struct AppKitBeepGuardTests {
     /// The guard is in place in this process, before any test touched AppKit: AppKit's other beeps are silent and
     /// heard.
     @Test func guardIsInstalledAndAppKitsOtherBeepsAreSilentAndHeard() {
-        // Arrange
         let guarding = AppKitBeeps.isGuarding
 
-        // Act
         let silent = AppKitBeeps.isSilent
         let listening = AppKitBeeps.isListening
 
-        // Assert
         #expect(guarding)
         #expect(silent)
         #expect(listening)
@@ -29,18 +26,15 @@ struct AppKitBeepGuardTests {
     /// to end editing (as Tab or Return in a refusing field does), is heard through AppKit's sound log as it beeps,
     /// named by the method that beeped, and not played.
     @Test func textSystemBeepIsHeardNamedAndNotPlayed() {
-        // Arrange
         let refusing = RefusingFieldDelegate()
         let field = NSTextField(string: "draft")
         field.delegate = refusing
         let before = AppKitBeeps.heard
 
-        // Act
         let (ended, beeps) = AppKitBeeps.expecting {
             field.textShouldEndEditing(NSTextView())
         }
 
-        // Assert
         #expect(!ended)
         #expect(beeps == [Self.textSystemBeep])
         #expect(AppKitBeeps.heard == before + 1)
@@ -49,13 +43,11 @@ struct AppKitBeepGuardTests {
 
     /// A text-system beep the test does not expect fails it, naming the beep.
     @Test func unexpectedTextSystemBeepFailsTheTestNamingIt() {
-        // Arrange
         let refusing = RefusingFieldDelegate()
         let field = NSTextField(string: "draft")
         field.delegate = refusing
         let named = Mutex<[String]>([])
 
-        // Act
         withKnownIssue {
             _ = field.textShouldEndEditing(NSTextView())
         } matching: { issue in
@@ -63,26 +55,22 @@ struct AppKitBeepGuardTests {
             return true
         }
 
-        // Assert
         #expect(named.withLock { $0 } == [Self.textSystemBeep])
     }
 
     /// A key down, a command and text that no responder handles reach the end of the chain, where AppKit would beep:
     /// each is recorded, named, and none is played.
     @Test func unhandledKeyCommandAndTextAreRecordedNotPlayed() throws {
-        // Arrange
         let view = NSView()
         let key = try Self.key("x")
         let before = AppKitBeeps.heard
 
-        // Act
         let (_, beeps) = AppKitBeeps.expecting {
             view.keyDown(with: key)
             view.doCommand(by: #selector(NSResponder.insertTab(_:)))
             view.insertText("x")
         }
 
-        // Assert
         #expect(beeps == [
             "AppKit beeped: a keyDown: nobody handled at NSView, the end of the responder chain",
             "AppKit beeped: a insertTab: command nobody handled at NSView, the end of the responder chain",
@@ -93,27 +81,22 @@ struct AppKitBeepGuardTests {
 
     /// A command a responder of the chain handles never counts as a beep.
     @Test func handledCommandIsNoBeep() {
-        // Arrange
         let field = NSTextView()
 
-        // Act
         let (_, beeps) = AppKitBeeps.expecting {
             field.doCommand(by: #selector(NSResponder.selectAll(_:)))
         }
 
-        // Assert
         #expect(beeps == [])
     }
 
     /// A beep the test does not expect fails it, naming the beep.
     @Test func unexpectedBeepFailsTheTestNamingIt() throws {
-        // Arrange
         let view = NSView()
         let key = try Self.key("q")
 
         let named = Mutex<[String]>([])
 
-        // Act
         withKnownIssue {
             view.keyDown(with: key)
         } matching: { issue in
@@ -121,14 +104,12 @@ struct AppKitBeepGuardTests {
             return true
         }
 
-        // Assert
         #expect(named.withLock { $0 } == ["AppKit beeped: a keyDown: nobody handled at NSView, the end of the responder chain"])
     }
 
     /// A beep at a window something observes is named by the window's own class: key-value observing gives the window
     /// a runtime subclass (NSKVONotifying_NSWindow), and the beep still reads "at NSWindow".
     @Test func observedWindowsBeepIsNamedByItsOwnClass() throws {
-        // Arrange
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 80, height: 60), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         let observation = window.observe(\.title) { _, _ in }
@@ -136,12 +117,10 @@ struct AppKitBeepGuardTests {
         let key = try Self.key("w")
         let runtimeClass = NSStringFromClass(try #require(object_getClass(window)))
 
-        // Act
         let (_, beeps) = AppKitBeeps.expecting {
             window.keyDown(with: key)
         }
 
-        // Assert
         #expect(runtimeClass.hasPrefix("NSKVONotifying_"))
         #expect(beeps == ["AppKit beeped: a keyDown: nobody handled at NSWindow, the end of the responder chain"])
     }

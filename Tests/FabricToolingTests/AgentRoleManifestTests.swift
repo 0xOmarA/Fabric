@@ -14,13 +14,10 @@ struct AgentRoleManifestTests {
     /// G3 on the evaluated manifest: the transitive closure of `FabricAgentRole` holds the runtime and the platform
     /// adapters and none of the UI, media, WebRTC, app-role or test-support targets.
     @Test func agentRoleClosureExcludesAppOnlyTargets() async throws {
-        // Arrange
         let manifest = try await EvaluatedManifest.checkedIn()
 
-        // Act
         let closure = manifest.closure(of: "FabricAgentRole")
 
-        // Assert
         #expect(closure.contains("FabricRuntime"))
         #expect(closure.contains("FabricPlatform"))
         #expect(closure.isDisjoint(with: Self.appOnly))

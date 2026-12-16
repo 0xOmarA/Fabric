@@ -115,21 +115,18 @@ struct MainMenuTests {
 
     /// The grouped favourite commands retain their key equivalents and occupy one parent item.
     @Test func favouriteShortcutsAreGrouped() throws {
-        // Arrange
         let bindings = ShortcutBindings()
         let firstPinned = WindowShortcuts.pinned(try #require(PinnedShortcut(rawValue: 1)))
         let custom = MenuKeyEquivalent("j", [.command, .option, .control])
         let bar = MainMenuBuilder.build(bindings: bindings)
         let conversation = try #require(bar.menu(.conversation))
 
-        // Act
         let holder = try #require(conversation.items.first { $0.title == "Go to Favourite" })
         let submenu = try #require(holder.submenu)
         let favourites = submenu.items.filter { $0.action == FabricMenuAction.goToPinned.selector }
         let after = submenu.items.first { $0.action == FabricMenuAction.goToFirstUnpinned.selector }
         let assigned = bindings.set([custom], for: firstPinned)
 
-        // Assert
         #expect(favourites.count == PinnedShortcut.allCases.count)
         #expect(assigned == .available && favourites.first.flatMap { MenuKeyEquivalent(of: $0) } == custom)
         #expect(favourites.dropFirst().allSatisfy { MenuKeyEquivalent(of: $0) == nil })
@@ -141,11 +138,9 @@ struct MainMenuTests {
     /// each selector and tag belongs to one command, including its aliases,
     /// and with no responder registered every Fabric item is disabled, not missing (CR-W14-6).
     @Test func mainMenuFollowsTheSpecTable() throws {
-        // Arrange
         let bar = MainMenuBuilder.build(bindings: ShortcutBindings())
         let router = FabricMenuRouter()
 
-        // Act
         let built = bar.menu.items.compactMap { item in item.submenu.map { (menu: $0.title, items: Self.compared($0)) } }
         let fabricItems = Self.items(of: bar.menu).filter { $0.action.flatMap(FabricMenuAction.init(selector:)) != nil }
         let actions = fabricItems.compactMap { $0.action.flatMap(FabricMenuAction.init(selector:)) }
@@ -174,7 +169,6 @@ struct MainMenuTests {
             return router.validateMenuItem(item) || router.responds(to: item.action)
         }
 
-        // Assert
         #expect(built.map(\.menu) == Self.table.map(\.menu))
         #expect(helpKeys == helpCommand.defaultKeys)
         for (builtMenu, expected) in zip(built, Self.table) {
@@ -193,13 +187,11 @@ struct MainMenuTests {
     /// each further key stays answered by a hidden item that keeps its key equivalent, also after the menus open and
     /// show their items from the window's facts. Fails if a command shows twice in its menu, or a further key is lost.
     @Test func eachCommandIsListedOnceAndItsOtherKeysStillAnswer() {
-        // Arrange
         let bar = MainMenuBuilder.build(bindings: ShortcutBindings())
         let further = ShortcutRegistry.commands.flatMap { command in
             command.defaultKeys.filter { !$0.modifiers.isEmpty }.dropFirst().map { (id: command.id, key: $0) }
         }
 
-        // Act
         for menu in bar.menu.items.compactMap(\.submenu) {
             bar.menuNeedsUpdate(menu)
         }
@@ -213,7 +205,6 @@ struct MainMenuTests {
             }
         }.map { "\($0.id) \($0.key)" }
 
-        // Assert
         #expect(repeated == [], "\(repeated)")
         #expect(!further.isEmpty)
         #expect(unanswered == [], "\(unanswered)")
@@ -223,10 +214,8 @@ struct MainMenuTests {
     /// them apart (N28M-22: View showed "Threads" for the Threads view, ⇧⌘T, and again for the conversation's Threads tab,
     /// ⌃2, beside Messages Tab, Pins Tab and Files Tab). Fails if a menu's shown items repeat a title.
     @Test func noMenuShowsTwoItemsOfOneTitle() {
-        // Arrange
         let bar = MainMenuBuilder.build(bindings: ShortcutBindings())
 
-        // Act
         for menu in bar.menu.items.compactMap(\.submenu) {
             bar.menuNeedsUpdate(menu)
         }
@@ -236,17 +225,14 @@ struct MainMenuTests {
             return Dictionary(grouping: titles) { $0 }.filter { $0.value.count > 1 }.keys.map { "\(menu.title) › \($0)" }
         }.sorted()
 
-        // Assert
         #expect(repeated == [], "\(repeated)")
     }
 
     /// Menu shortcuts are unique in overlapping scopes and macOS keeps its reserved actions.
     @Test func keyEquivalentsAreUniqueAndNeverReserved() {
-        // Arrange
         let items = Self.items(of: MainMenuBuilder.build(bindings: ShortcutBindings()).menu)
         let registry = Dictionary(uniqueKeysWithValues: ShortcutRegistry.commands.map { ($0.id, $0) })
 
-        // Act
         let shortcuts = items.compactMap { item in
             MenuKeyEquivalent(of: item).map {
                 let scope = (item.representedObject as? String).flatMap { registry[$0]?.scope } ?? .window
@@ -263,7 +249,6 @@ struct MainMenuTests {
             (grouped[entry.shortcut] ?? []).filter { $0.action != entry.allowedAction }.map { "\(entry.shortcut) → \($0.action ?? "none")" }
         }
 
-        // Assert
         #expect(duplicates.isEmpty)
         #expect(misused.isEmpty)
         #expect(!shortcuts.isEmpty)
@@ -273,10 +258,8 @@ struct MainMenuTests {
     /// box's own toggles of the same styles (the owner's report of 2026-11-18); ⌘F is Search and ⌘E Edit Last Message, the
     /// two exceptions of CR-W14-6.
     @Test func textSystemShortcutsKeepTheirStandardActionsExceptSearchAndEdit() {
-        // Arrange
         let items = Self.items(of: MainMenuBuilder.build(bindings: ShortcutBindings()).menu)
 
-        // Act
         let wrong = ReservedShortcuts.textSystem.compactMap { binding -> String? in
             let bound = items.filter {
                 MenuKeyEquivalent(of: $0) == binding.shortcut && $0.representedObject as? String != SearchCallFileShortcuts.search.id
@@ -289,7 +272,6 @@ struct MainMenuTests {
         let commandF = items.first { MenuKeyEquivalent(of: $0) == MenuKeyEquivalent("f", [.command]) }?.action
         let commandE = items.first { MenuKeyEquivalent(of: $0) == MenuKeyEquivalent("e", [.command]) }?.action
 
-        // Assert
         #expect(wrong == [])
         #expect(commandF == FabricMenuAction.findInConversation.selector)
         #expect(commandE == FabricMenuAction.editLastMessage.selector)
@@ -298,14 +280,12 @@ struct MainMenuTests {
     /// A registered responder takes its actions whatever the window's focus, through the router, which validates by the
     /// responder's own answer; withdrawing it disables the items again, and a later registration takes over an action.
     @Test func registeredRespondersCarryTheirActionsAndOthersStayDisabled() throws {
-        // Arrange
         let bar = MainMenuBuilder.build(bindings: ShortcutBindings())
         let router = FabricMenuRouter()
         let first = RecordingResponder(enabled: true)
         let second = RecordingResponder(enabled: false)
         let reply = try #require(Self.items(of: bar.menu).first { $0.action == FabricMenuAction.reply.selector })
 
-        // Act
         let token = router.register(first, for: [.reply, .tapback])
         let enabledWithFirst = router.validateMenuItem(reply)
         router.perform(.reply, sender: reply)
@@ -315,7 +295,6 @@ struct MainMenuTests {
         router.withdraw(token)
         let enabledAfterWithdrawal = router.validateMenuItem(reply)
 
-        // Assert
         #expect(enabledWithFirst)
         #expect(first.performed == [.reply])
         #expect(enabledWithSecond == false)
@@ -327,7 +306,6 @@ struct MainMenuTests {
     /// that carry a command's further keys stay hidden, A147); a fact that hides an item hides it and the separators it
     /// would leave doubled, and a fact's title replaces the base title until the fact goes.
     @Test func menuNeedsUpdateShowsHidesAndRetitlesFromTheFacts() throws {
-        // Arrange
         let bindings = ShortcutBindings()
         let bar = MainMenuBuilder.build(bindings: bindings)
         let conversation = try #require(bar.menu(.conversation))
@@ -335,7 +313,6 @@ struct MainMenuTests {
         let pin = try #require(conversation.items.first { $0.action == FabricMenuAction.togglePin.selector })
         let tags = try #require(conversation.items.first { $0.identifier == FabricMenuBar.tagsIdentifier })
 
-        // Act
         bar.menuNeedsUpdate(conversation)
         let withoutFacts = conversation.items.filter(\.isHidden)
         bar.facts = facts
@@ -346,7 +323,6 @@ struct MainMenuTests {
         facts.answers = [:]
         bar.menuNeedsUpdate(conversation)
 
-        // Assert
         #expect(withoutFacts.allSatisfy { item in
             guard let id = item.representedObject as? String else { return false }
             let keyless = ShortcutRegistry.registered.contains { $0.id == id } && bindings.keys(for: id).allSatisfy { $0.modifiers.isEmpty }
@@ -362,19 +338,16 @@ struct MainMenuTests {
 
     /// Hiding every item between two separators hides one of the separators, so no doubled line shows.
     @Test func hidingAGroupLeavesNoDoubledSeparator() throws {
-        // Arrange
         let bar = MainMenuBuilder.build(bindings: ShortcutBindings())
         let conversation = try #require(bar.menu(.conversation))
         let facts = FixedFacts()
         facts.answers = [.action(.startVideoCall): .absent, .action(.startVoiceCall): .absent, .action(.shareMyScreen): .absent]
         bar.facts = facts
 
-        // Act
         bar.menuNeedsUpdate(conversation)
         let shown = conversation.items.filter { !$0.isHidden }
         let doubled = zip(shown, shown.dropFirst()).filter { $0.isSeparatorItem && $1.isSeparatorItem }.count
 
-        // Assert
         #expect(doubled == 0)
         #expect(shown.first?.isSeparatorItem == false)
         #expect(shown.last?.isSeparatorItem == false)

@@ -14,17 +14,14 @@ import Testing
     /// A remote negotiate offer during a connected call is applied by the engine and answered with an
     /// `m.call.negotiate` whose description is an answer.
     @Test func remoteNegotiateOfferWhileConnectedIsAnsweredWithNegotiate() async {
-        // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room)
         let before = harness.engine.operations.count
 
-        // Act
         await harness.remote(
             "m.call.negotiate", NegotiationContent.negotiate("c1", party: "BOBPARTY", type: "offer", sdp: NegotiationContent.sdp(audio: "sendrecv")),
             in: room)
 
-        // Assert
         #expect(harness.engine.operations.dropFirst(before).contains(.answer(ConnectedCalls.media)))
         #expect(harness.sender.types.last == "m.call.negotiate")
         #expect(NegotiationContent.descriptionType(of: harness.sender.last("m.call.negotiate")) == .answer)
@@ -34,20 +31,17 @@ import Testing
     /// The callee's own ICE restart is out when Bob's offer arrives: the callee is polite, so the engine answers Bob's
     /// offer, a negotiate answer is sent, and the call is connected again once ICE connects.
     @Test func calleeInACollisionRollsBackAndAnswers() async {
-        // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room)
         await harness.registry.networkChanged()
         let restarting = await harness.phase(in: room)
         let before = harness.engine.operations.count
 
-        // Act
         await harness.remote(
             "m.call.negotiate", NegotiationContent.negotiate("c1", party: "BOBPARTY", type: "offer", sdp: NegotiationContent.sdp(audio: "sendrecv")),
             in: room)
         await harness.registry.deliver(.connection(.connected), from: ConnectedCalls.media)
 
-        // Assert
         #expect(restarting.negotiationProgress == .awaitingAnswer)
         #expect(Array(harness.engine.operations.dropFirst(before)) == [.answer(ConnectedCalls.media)])
         #expect(NegotiationContent.descriptionType(of: harness.sender.last("m.call.negotiate")) == .answer)
@@ -57,20 +51,17 @@ import Testing
     /// The caller's own ICE restart is out when Bob's offer arrives: the caller is impolite, so nothing is answered or
     /// sent and its restart still waits for Bob's answer.
     @Test func callerInACollisionIgnoresTheRemoteOffer() async throws {
-        // Arrange
         let harness = SessionHarness()
         let call = try await ConnectedCalls.asCaller(harness, in: room)
         await harness.registry.networkChanged()
         let operations = harness.engine.operations.count
         let sent = harness.sender.types
 
-        // Act
         await harness.remote(
             "m.call.negotiate",
             NegotiationContent.negotiate(call.call.rawValue, party: "BOBONE", type: "offer", sdp: NegotiationContent.sdp(audio: "sendrecv")),
             in: room)
 
-        // Assert
         #expect(harness.engine.operations.count == operations)
         #expect(harness.sender.types == sent)
         #expect(await harness.phase(in: room).negotiationProgress == .awaitingAnswer)
@@ -79,19 +70,16 @@ import Testing
     /// A negotiate offer whose age (11 s) reached its 10 s lifetime is ignored: no engine operation, nothing sent, the
     /// phase unchanged.
     @Test func expiredNegotiateIsIgnored() async {
-        // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room)
         let operations = harness.engine.operations.count
         let sent = harness.sender.types
 
-        // Act
         await harness.remote(
             "m.call.negotiate",
             NegotiationContent.negotiate("c1", party: "BOBPARTY", type: "offer", sdp: NegotiationContent.sdp(audio: "sendonly"), lifetime: 10_000),
             in: room, age: EventAge.atReceipt(reportedMilliseconds: 11_000, window: .unobserved))
 
-        // Assert
         #expect(harness.engine.operations.count == operations)
         #expect(harness.sender.types == sent)
         #expect(await ConnectedCalls.party(harness, in: room)?.hold == HoldState.none)
@@ -100,20 +88,17 @@ import Testing
     /// The same offer 5 s old, and one 5 s old that waited 6 s for its key, are judged by age plus wait: the first is
     /// answered, the second (11 s in all) ignored.
     @Test func negotiateAgeCountsTheWaitForItsKey() async {
-        // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room)
         let offer = NegotiationContent.negotiate("c1", party: "BOBPARTY", type: "offer", sdp: NegotiationContent.sdp(audio: "sendrecv"), lifetime: 10_000)
         let fiveSeconds = EventAge.atReceipt(reportedMilliseconds: 5_000, window: .unobserved)
         let before = harness.sender.types.filter { $0 == "m.call.negotiate" }.count
 
-        // Act
         await harness.remote("m.call.negotiate", offer, in: room, age: fiveSeconds, sinceReceipt: .seconds(6))
         let afterLate = harness.sender.types.filter { $0 == "m.call.negotiate" }.count
         await harness.remote("m.call.negotiate", offer, in: room, age: fiveSeconds)
         let afterFresh = harness.sender.types.filter { $0 == "m.call.negotiate" }.count
 
-        // Assert
         #expect(afterLate == before)
         #expect(afterFresh == before + 1)
     }
@@ -122,11 +107,9 @@ import Testing
     /// interruption restart nothing, the call still waits 15 s in, and the interruption ends it 30 s after the loss with
     /// one `ice_timeout` hangup.
     @Test func versionZeroCalleeIsNeverSentNegotiate() async {
-        // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room, version: 0, metadata: nil)
 
-        // Act
         await harness.registry.networkChanged()
         await harness.registry.deliver(.connection(.disconnected), from: ConnectedCalls.media)
         await harness.advance(.seconds(5))
@@ -136,7 +119,6 @@ import Testing
         await harness.advance(.seconds(15))
         let outcome = await harness.registry.outcome(of: CallKey(room: room, call: TestIDs.call("c1")))
 
-        // Assert
         #expect(interrupted.isConnected)
         #expect(waiting.isConnected)
         #expect(!harness.sender.types.contains("m.call.negotiate"))
@@ -148,11 +130,9 @@ import Testing
     /// Bob answers the account's invite with version 0: the call never renegotiates either, and a negotiate offer Bob
     /// sends anyway is not answered.
     @Test func versionZeroAnswerToOurInviteDisablesRenegotiation() async throws {
-        // Arrange
         let harness = SessionHarness()
         let call = try await ConnectedCalls.asCaller(harness, in: room, version: 0, metadata: nil)
 
-        // Act
         await harness.registry.networkChanged()
         await harness.remote(
             "m.call.negotiate",
@@ -162,7 +142,6 @@ import Testing
         await harness.advance(.seconds(30))
         let outcome = await harness.registry.outcome(of: call)
 
-        // Assert
         #expect(!harness.sender.types.contains("m.call.negotiate"))
         #expect(!harness.engine.operations.contains(.makeOffer(ConnectedCalls.media, .restart)))
         #expect(!harness.engine.operations.contains(.answer(ConnectedCalls.media)))
@@ -176,13 +155,10 @@ import Testing
         VersionCase(version: 1, level: .current), VersionCase(version: "2", level: .current), VersionCase(version: "1.1", level: .current),
     ])
     func onlyTheNumberZeroIsVersionZero(_ example: VersionCase) {
-        // Arrange
         let content = CallContent.hangup("c1", party: "BOBPARTY", version: example.version)
 
-        // Act
         let signal = Signals.decode("m.call.hangup", content, from: SessionHarness.bob)
 
-        // Assert
         #expect(signal.level == example.level)
     }
 
@@ -190,32 +166,26 @@ import Testing
     /// string `"0"` included.
     @Test(arguments: ["0", "1", "2", "1.1"] as [JSONValue])
     func negotiatedControlsOfferedForEveryVersionButZero(_ version: JSONValue) async {
-        // Arrange
         let harness = SessionHarness()
 
-        // Act
         await ConnectedCalls.asCallee(harness, in: room, version: version)
         let controls = await harness.phase(in: room)?.controls
 
-        // Assert
         #expect(controls == NegotiatedControls(hold: .enabled, camera: .enabled, sharing: .enabled))
     }
 
     /// No negotiated control is offered when the invite (Bob calls) or the selected answer (Bob answers) is version 0,
     /// and asking for a hold anyway is unavailable and sends nothing.
     @Test func negotiatedControlsAbsentWhenEitherSideIsVersionZero() async throws {
-        // Arrange
         let calleeHarness = SessionHarness()
         let callerHarness = SessionHarness()
         await ConnectedCalls.asCallee(calleeHarness, in: room, version: 0, metadata: nil)
         _ = try await ConnectedCalls.asCaller(callerHarness, in: room, version: 0, metadata: nil)
 
-        // Act
         let asCallee = await calleeHarness.phase(in: room)?.controls
         let asCaller = await callerHarness.phase(in: room)?.controls
         let hold = await ConnectedCalls.attempt(.hold, calleeHarness, in: room)
 
-        // Assert
         #expect(asCallee == NegotiatedControls.none)
         #expect(asCaller == NegotiatedControls.none)
         #expect(hold.outcome == .unavailable)
@@ -226,15 +196,12 @@ import Testing
     /// While the account's invite rings, before an answer is selected, the call's facts are unknown and no negotiated
     /// control is offered.
     @Test func negotiatedControlsAbsentBeforeAnAnswerIsSelected() async throws {
-        // Arrange
         let harness = SessionHarness()
         _ = try await harness.registry.startCall(in: room, target: .user(SessionHarness.bob), media: .voice, capture: SessionHarness.capture)
 
-        // Act
         await harness.advance(.milliseconds(200))
         let controls = await harness.phase(in: room)?.controls
 
-        // Assert
         #expect(controls == NegotiatedControls.none)
     }
 }

@@ -41,16 +41,13 @@ struct LinkDropTests {
     /// A link dragged as text or as a URL shows Copy and opens once when dropped; the root view is registered for both
     /// types. Fails if the field takes no drags, shows no Copy, or opens anything else or nothing.
     @Test func aDroppedLinkOpensWhetherItCameAsTextOrAsAURL() throws {
-        // Arrange
         var opened: [PastedLink] = []
         let field = Self.field { opened.append($0) }
         let link = try #require(PastedLink(Self.message))
 
-        // Act
         let asText = Self.drop(ScriptedDrag(text: Self.message), on: field)
         let asURL = Self.drop(Self.urlDrag("https://matrix.to/#/@alice:example.org"), on: field)
 
-        // Assert
         #expect(Set(field.registeredDraggedTypes) == Set(LinkDrop.draggedTypes))
         #expect(asText.shown == .copy && asText.taken)
         #expect(asURL.shown == .copy && asURL.taken)
@@ -60,7 +57,6 @@ struct LinkDropTests {
     /// Text that is no link, a web address, a megabyte that begins as a link, and a file's URL are not taken: no Copy,
     /// no drop, nothing opened. Fails if any of them is offered Copy or opens something.
     @Test func anythingButALinkIsNotTaken() {
-        // Arrange
         var opened: [PastedLink] = []
         let field = Self.field { opened.append($0) }
         let drags = [
@@ -69,10 +65,8 @@ struct LinkDropTests {
             ScriptedDrag(files: [URL(filePath: "/Users/example/plans.txt")]),
         ]
 
-        // Act
         let results = drags.map { Self.drop($0, on: field) }
 
-        // Assert
         #expect(results.allSatisfy { $0.shown.isEmpty && !$0.taken })
         #expect(opened.isEmpty)
     }
@@ -81,20 +75,17 @@ struct LinkDropTests {
     /// dragged link is not taken; a field with no link drop takes no drags at all. Fails if a link opens behind a
     /// sheet or a modal, or if a field without a drop registers for drags.
     @Test func noLinkIsTakenUnderASheetOrAModal() {
-        // Arrange
         var opened: [PastedLink] = []
         let sheet = SheetState()
         let field = Self.field(refuses: { sheet.isUp }) { opened.append($0) }
         let bare = FieldView(state: FieldState(options: .fixed(.standard)), frame: CGRect(x: 0, y: 0, width: 800, height: 600))
 
-        // Act
         let underSheet = Self.drop(ScriptedDrag(text: Self.message), on: field)
         sheet.isUp = false
         field.addSubview(ModalScrimView())
         let underModal = Self.drop(ScriptedDrag(text: Self.message), on: field)
         let onBare = Self.drop(ScriptedDrag(text: Self.message), on: bare)
 
-        // Assert
         #expect(underSheet.shown.isEmpty && !underSheet.taken)
         #expect(underModal.shown.isEmpty && !underModal.taken)
         #expect(onBare.shown.isEmpty && !onBare.taken)

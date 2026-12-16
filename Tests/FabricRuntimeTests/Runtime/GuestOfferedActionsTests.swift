@@ -41,11 +41,9 @@ struct GuestOfferedActionsTests {
     /// guest may not send.
     @Test(arguments: Self.offered, [RuntimeRole.app, .agent])
     func everyOfferedGuestActionSendsOnlyGuestListedOperations(_ action: AccountAction, _ role: RuntimeRole) async throws {
-        // Arrange
         let fixture = try await OfferedActionFixture.make(role: role)
         let start = fixture.world.server.exchanges.count
 
-        // Act
         let expectation = try await fixture.perform(action)
         let requests = fixture.world.guestRequests(from: start)
         await fixture.launch.quit()
@@ -53,7 +51,6 @@ struct GuestOfferedActionsTests {
         let unlisted = try GuestRequestJudge.unlisted(requests, advertising: SpecVersion(major: 1, minor: 19))
         let own = requests.filter { !OfferedActionFixture.isBackground($0) }.map { "\($0.method.rawValue) \($0.path)" }
 
-        // Assert
         #expect(unlisted == [])
         #expect(expectation.isMet(by: own), "\(action) sent \(own)")
     }

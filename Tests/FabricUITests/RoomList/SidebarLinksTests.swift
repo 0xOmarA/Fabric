@@ -49,14 +49,11 @@ struct SidebarLinksTests {
     /// With links and conversations, the links come first, then the rule, then Favourites, listed although no
     /// conversation is a favourite, with no gap above its header and its hint under it; the sections follow as before.
     @Test func linksLeadHomeOverTheRuleAndAnEmptyFavourites() throws {
-        // Arrange
         let items = [try SidebarListTests.item("Alpha"), try SidebarListTests.item("Zed", section: .lowPriority)]
 
-        // Act
         let rows = SidebarLayout.rows(of: items, collapsed: [], selected: nil, filter: SidebarFilter(), links: Self.links)
         let headers = rows.compactMap { if case .header(let header) = $0 { header } else { nil } }
 
-        // Assert
         #expect(
             rows.map(\.id) == [
                 .link(.threads), .link(.draftsAndSent), .link(.directories), .divider, .header(.favourites), .hint(.favourites), .header(.rooms),
@@ -68,15 +65,12 @@ struct SidebarLinksTests {
 
     /// Favourites with a conversation lists it with no hint; folded away while empty, Favourites shows its header alone.
     @Test func theHintShowsOnlyUnderAnOpenEmptyFavourites() throws {
-        // Arrange
         let favourite = try SidebarListTests.item("Fave", section: .favourites)
         let room = try SidebarListTests.item("Alpha")
 
-        // Act
         let listed = SidebarLayout.rows(of: [favourite, room], collapsed: [], selected: nil, filter: SidebarFilter(), links: Self.links)
         let folded = SidebarLayout.rows(of: [room], collapsed: [.favourites], selected: nil, filter: SidebarFilter(), links: Self.links)
 
-        // Assert
         #expect(listed.map(\.id).prefix(6) == [.link(.threads), .link(.draftsAndSent), .link(.directories), .divider, .header(.favourites), .room(favourite.id, .favourites)])
         #expect(!listed.contains { $0.id == .hint(.favourites) })
         #expect(folded.map(\.id).prefix(6) == [.link(.threads), .link(.draftsAndSent), .link(.directories), .divider, .header(.favourites), .header(.rooms)])
@@ -85,14 +79,11 @@ struct SidebarLinksTests {
     /// A list with no conversation shows no links, so the new account's empty state shows; a filter takes the links, the
     /// rule and the empty Favourites away, as finding does.
     @Test func noConversationsOrAFilterShowNoLinks() throws {
-        // Arrange
         let room = try SidebarListTests.item("Alpha", badge: .notify(.exact(1)))
 
-        // Act
         let empty = SidebarLayout.rows(of: [], collapsed: [], selected: nil, filter: SidebarFilter(), links: Self.links)
         let filtered = SidebarLayout.rows(of: [room], collapsed: [], selected: nil, filter: SidebarFilter(unread: true), links: Self.links)
 
-        // Assert
         #expect(empty.isEmpty)
         #expect(filtered.map(\.id) == [.header(.rooms), .room(room.id, .rooms)])
     }
@@ -105,11 +96,9 @@ struct SidebarLinksTests {
     /// the hint's row is 44 pt with its words 32 pt in and 4 pt down on two 19.5 pt lines, 20 pt clear of the trailing
     /// edge, read as text.
     @Test func theLinksTheRuleAndTheHintDrawInSlacksLook() async throws {
-        // Arrange
         let (window, store) = try await Self.scene()
         let list = window.list
 
-        // Act
         let heights = try [SidebarRowID.link(.threads), .divider, .hint(.favourites)].map { try Self.height(of: $0, in: list) }
         let link = try Self.view(.link(.directories), in: list, as: SidebarLinkRowView.self)
         let rule = try Self.view(.divider, in: list, as: SidebarDividerRowView.self)
@@ -121,7 +110,6 @@ struct SidebarLinksTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(heights == [28, 24, 44])
         #expect(link.iconFrame == NSRect(x: 16, y: 6, width: 16, height: 16))
         #expect(link.titleFrame.minX == FabricMetric[.listSectionLabel] - SidebarRowMetrics.labelPadding)
@@ -140,14 +128,12 @@ struct SidebarLinksTests {
     /// The link to the page that shows takes the selected pill, its words and icon in `listSelectedText`, and no hover;
     /// it recedes to the inactive pill while the window is not key, and drops it when the page goes.
     @Test func theCurrentLinkTakesTheSelectedPill() async throws {
-        // Arrange
         let (window, store) = try await Self.scene()
         let list = window.list
         let link = try Self.view(.link(.directories), in: list, as: SidebarLinkRowView.self)
         let appearance = DesignAppearance(link.effectiveAppearance, contrast: .standard)
         link.showHover(true)
 
-        // Act
         let hovered = link.showsHover
         list.currentLink = .directories
         let shown = (link.current, link.ink, link.showsHover, link.titleStyle.colour)
@@ -159,7 +145,6 @@ struct SidebarLinksTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(hovered)
         #expect(shown.0 && !shown.2)
         #expect(shown.1 == FabricColor.resolved(.listSelectedText, in: appearance).color && shown.3 == shown.1)
@@ -173,7 +158,6 @@ struct SidebarLinksTests {
     /// through the links and on past the rule to Favourites' header, and past the hint to Rooms'; Up comes back the same
     /// way; Return on a link and VoiceOver's press open its page.
     @Test func theArrowsStopOnTheLinksAndReturnOpensOne() async throws {
-        // Arrange
         let (window, store) = try await Self.scene()
         let list = window.list
         var opened: [SidebarLink] = []
@@ -182,7 +166,6 @@ struct SidebarLinksTests {
         let down = SidebarListControllerTests.arrow(NSDownArrowFunctionKey, 125), up = SidebarListControllerTests.arrow(NSUpArrowFunctionKey, 126)
         let before = window.poster.posts.count
 
-        // Act
         list.table.keyDown(with: down)
         let first = try Self.view(.link(.threads), in: list, as: SidebarLinkRowView.self)
         let onFirst = (list.focusedMark, first.keyboardFocused)
@@ -203,7 +186,6 @@ struct SidebarLinksTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(onFirst.0 == .link(.threads) && onFirst.1)
         #expect(announced)
         #expect(marks == [.link(.draftsAndSent), .link(.directories), .header(.favourites), .header(.rooms), .header(.favourites), .link(.directories)])
@@ -215,20 +197,17 @@ struct SidebarLinksTests {
     /// inactive window, as Slack's links do. (A table's row views are its own subviews, so the hit points are in the
     /// table's space.)
     @Test func aLinkTakesTheFirstClickAnywhereOnIt() async throws {
-        // Arrange
         let (window, store) = try await Self.scene()
         let table = window.list.table
         let link = try Self.view(.link(.directories), in: window.list, as: SidebarLinkRowView.self)
         link.layoutSubtreeIfNeeded()
 
-        // Act
         let points = [NSPoint(x: link.titleFrame.midX, y: link.titleFrame.midY), NSPoint(x: link.iconFrame.midX, y: link.iconFrame.midY)]
         let hits = points.map { link.hitTest(link.convert($0, to: table)) }
         let takes = link.acceptsFirstMouse(for: nil)
         window.close()
         await store.release()
 
-        // Assert
         #expect(hits.allSatisfy { $0 === link })
         #expect(takes)
     }
@@ -236,11 +215,9 @@ struct SidebarLinksTests {
     /// Words in the find field take the links, the rule and the empty Favourites away with the rows they do not match,
     /// and they come back with them.
     @Test func findingTakesTheLinksAway() async throws {
-        // Arrange
         let (window, store) = try await Self.scene()
         let list = window.list
 
-        // Act
         SidebarFindTests.find("alp", in: list)
         let finding = list.rows.map(\.id)
         SidebarFindTests.find("", in: list)
@@ -248,7 +225,6 @@ struct SidebarLinksTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(finding == [.header(.rooms), .room(Self.alpha, .rooms)])
         #expect(cleared == [.link(.threads), .link(.draftsAndSent), .link(.directories), .divider, .header(.favourites), .hint(.favourites)])
     }
@@ -259,7 +235,6 @@ struct SidebarLinksTests {
     /// hint and no insertion line; dropped, the window hears the move into Favourites. The links and the rule take no
     /// drop.
     @Test func aRoomDroppedOnTheHintBecomesAFavourite() async throws {
-        // Arrange
         let (window, store) = try await Self.scene()
         let list = window.list
         list.rowsMayMove = { true }
@@ -276,7 +251,6 @@ struct SidebarLinksTests {
         let rule = try #require(list.rows.firstIndex { $0.id == .divider })
         let link = try #require(list.rows.firstIndex { $0.id == .link(.directories) })
 
-        // Act
         let overRule = list.tableView(list.table, validateDrop: drag, proposedRow: rule, proposedDropOperation: .on)
         let overLink = list.tableView(list.table, validateDrop: drag, proposedRow: link, proposedDropOperation: .on)
         let overHint = list.tableView(list.table, validateDrop: drag, proposedRow: hint, proposedDropOperation: .on)
@@ -289,7 +263,6 @@ struct SidebarLinksTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(overRule.isEmpty && overLink.isEmpty)
         #expect(overHint == .move)
         #expect(!fill.0 && fill.1 == section, "\(fill.1) \(section)")

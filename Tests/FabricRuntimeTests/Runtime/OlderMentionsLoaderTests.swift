@@ -31,7 +31,6 @@ struct OlderMentionsLoaderTests {
     /// Only entries belonging to the archive survive. A reply can open its thread before the parent
     /// arrives, but must never use a parent that turns out to be in a different room.
     @Test func aPageOfServerMentionsIsRecordedOnceForListedRooms() async throws {
-        // Arrange
         let unit = try await LoaderUnit.make()
         let root = try EventId("$root")
         let foreign = try EventId("$foreign")
@@ -51,7 +50,6 @@ struct OlderMentionsLoaderTests {
         let server = NotificationsServer(pages: [first, first, ["next_token": "page-3", "notifications": []]])
         let loader = unit.owner.olderMentionsLoader(sender: server, time: unit.unit.environment.time)
 
-        // Act
         let page = try await loader.page(from: nil, trace: .random())
         let again = try await loader.page(from: nil, trace: .random())
         let last = try await loader.page(from: "page-2", trace: .random())
@@ -60,7 +58,6 @@ struct OlderMentionsLoaderTests {
         let queries = server.queries
         await unit.end()
 
-        // Assert
         #expect(Self.counts(page) == OlderMentionsPage(reported: 5, added: 3, next: .more("page-2")))
         #expect(Self.counts(again) == OlderMentionsPage(reported: 5, added: 0, next: .more("page-2")))
         #expect(Self.counts(last) == OlderMentionsPage(reported: 0, added: 0, next: .end))
@@ -83,11 +80,9 @@ struct OlderMentionsLoaderTests {
     /// A server without `/notifications` answers 404 `M_UNRECOGNIZED`: the page fails as `unsupported`, not as a network
     /// failure the list would offer to retry.
     @Test func aServerWithoutTheNotificationsListIsUnsupported() async throws {
-        // Arrange
         let unit = try await LoaderUnit.make()
         let loader = unit.owner.olderMentionsLoader(sender: NotificationsServer(pages: []), time: unit.unit.environment.time)
 
-        // Act
         let failure: OlderMentionsFailure?
         do {
             _ = try await loader.page(from: nil, trace: .random())
@@ -97,7 +92,6 @@ struct OlderMentionsLoaderTests {
         }
         await unit.end()
 
-        // Assert
         #expect(failure == .unsupported)
     }
 

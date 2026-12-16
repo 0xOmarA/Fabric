@@ -68,7 +68,6 @@ struct RetryJoinTests {
     /// report, not `already_done` without an operation and not the plan's refusal; nothing more is submitted.
     @Test(arguments: ["done_once_landed", "refused_once_landed"])
     func retryWhosePlanNoLongerActsJoinsTheFirstOperation(plan: String) async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
         let arguments = Self.probe(plan, request: "retry-1")
@@ -76,10 +75,8 @@ struct RetryJoinTests {
         let id = try #require(world.alice.submitted.first?.id)
         world.alice.set(id, status: .succeeded(RegisteredSuccess(kind: ProbeCommand.kind, success: ProbeSuccess(label: "sent"))))
 
-        // Act
         let retry = try await Self.call(server, "probe_converse", arguments, line: 2, landed: true)
 
-        // Assert
         #expect(first.handle != nil)
         #expect(retry.errorCode == nil)
         #expect(retry.handle == first.handle)
@@ -93,15 +90,12 @@ struct RetryJoinTests {
     /// With no earlier command under the request ID, a plan that finds the state reached answers `already_done` with
     /// no handle, and a plan that refuses keeps its refusal; nothing is submitted.
     @Test func planThatNoLongerActsWithoutAnEarlierCommandKeepsItsAnswer() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
 
-        // Act
         let done = try await Self.call(server, "probe_converse", Self.probe("done_once_landed", request: "fresh-1"), line: 1, landed: true)
         let refused = try await Self.call(server, "probe_converse", Self.probe("refused_once_landed", request: "fresh-2"), line: 2, landed: true)
 
-        // Assert
         #expect(done.errorCode == nil)
         #expect(done.handle == nil)
         #expect(done.value(at: "already_done") == .bool(true))
@@ -114,15 +108,12 @@ struct RetryJoinTests {
     /// `request_id_conflict`, never the other command's report nor the plan's own answer.
     @Test(arguments: ["done_once_landed", "refused_once_landed"])
     func otherArgumentsWhosePlanNoLongerActsAreAConflict(plan: String) async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
         _ = try await Self.call(server, "probe_converse", Self.probe(plan, label: "a", request: "shared"), line: 1, landed: false)
 
-        // Act
         let other = try await Self.call(server, "probe_converse", Self.probe(plan, label: "b", request: "shared"), line: 2, landed: true)
 
-        // Assert
         #expect(other.errorCode == "request_id_conflict")
         #expect(other.handle == nil)
         #expect(world.alice.submitted.count == 1)
@@ -137,17 +128,14 @@ struct RetryJoinTests {
     /// again).
     @Test(arguments: ["step_then_done", "step_then_refused", "step_then_submit"])
     func retryAfterAStepJoinsTheStepsOperation(plan: String) async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.steppingServer(world)
         let arguments = Self.probe(plan, request: "stepped-1")
         let first = try await Self.stepAllowedAndDone(server, world, arguments)
         let row = try #require(await world.steps.store.all.first)
 
-        // Act
         let retry = try await Self.call(server, "probe_converse", arguments, line: 2, landed: true)
 
-        // Assert
         #expect(first.handle == OperationHandle(row.command).text)
         #expect(retry.errorCode == nil)
         #expect(retry.handle == first.handle)
@@ -163,15 +151,12 @@ struct RetryJoinTests {
     /// `request_id_conflict` whatever the plan now answers, and submits nothing more.
     @Test(arguments: ["step_then_done", "step_then_refused", "step_then_submit"])
     func otherArgumentsAfterAStepAreAConflict(plan: String) async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.steppingServer(world)
         _ = try await Self.stepAllowedAndDone(server, world, Self.probe(plan, label: "a", request: "stepped-shared"))
 
-        // Act
         let other = try await Self.call(server, "probe_converse", Self.probe(plan, label: "b", request: "stepped-shared"), line: 2, landed: true)
 
-        // Assert
         #expect(other.errorCode == "request_id_conflict")
         #expect(other.handle == nil)
         #expect(world.alice.submitted.count == 1)
@@ -182,7 +167,6 @@ struct RetryJoinTests {
     /// turned an "Ask before" option on), and the retry answers the first call's handle with its report and stores no
     /// step, so no Allow can act a second time.
     @Test func retryWhosePlanNowAsksAStepJoinsTheFirstCommand() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.steppingServer(world)
         let arguments = Self.probe("submit_then_step", request: "unstepped-1")
@@ -190,10 +174,8 @@ struct RetryJoinTests {
         let id = try #require(world.alice.submitted.first?.id)
         world.alice.set(id, status: .succeeded(RegisteredSuccess(kind: ProbeCommand.kind, success: ProbeSuccess(label: "sent"))))
 
-        // Act
         let retry = try await Self.call(server, "probe_converse", arguments, line: 2, landed: true)
 
-        // Assert
         #expect(first.handle != nil)
         #expect(retry.errorCode == nil)
         #expect(retry.handle == first.handle)
@@ -207,7 +189,6 @@ struct RetryJoinTests {
     /// call's handle with its report; the same refusal under a request ID no command holds stays
     /// `not_in_conversation`, and so does a call with no request ID; nothing more is submitted.
     @Test func retryTheGateRefusesJoinsTheFirstOperation() async throws {
-        // Arrange
         let world = CommandWorld()
         let catalog = try AccessCatalog { OrderedProbe.self }
         let joined = world.server(catalog, standings: ["approved": AccessWorld.sender], facts: try AccessWorld.joinedFacts())
@@ -224,12 +205,10 @@ struct RetryJoinTests {
         let id = try #require(world.alice.submitted.first?.id)
         world.alice.set(id, status: .succeeded(RegisteredSuccess(kind: ProbeCommand.kind, success: ProbeSuccess(label: "sent"))))
 
-        // Act
         let retry = try await Self.call(left, "ordered_probe", ordered("gated-1"), line: 2, landed: false)
         let fresh = try await Self.call(left, "ordered_probe", ordered("gated-2"), line: 3, landed: false)
         let unnamed = try await Self.call(left, "ordered_probe", ordered(nil), line: 4, landed: false)
 
-        // Assert
         #expect(first.handle != nil)
         #expect(retry.errorCode == nil)
         #expect(retry.handle == first.handle)

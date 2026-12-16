@@ -24,7 +24,6 @@ struct PresenceFollowCapabilityTests {
     /// The offscreen window is never ordered in, so deliver its close notification to the controller directly.
     @Test func openingSettingsStartsNoSecondPresenceFollower() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             let presenceRequest = ProxyMatch(method: .get, path: "^/_matrix/client/v3/presence/")
@@ -71,7 +70,6 @@ struct PresenceFollowCapabilityTests {
                 presenceRequest, .replace(ReplacementResponse(status: 200, body: .json(["presence": "online"])), forward: .never))
             try await scenario.server.timeline.advance(by: .milliseconds(1))
 
-            // Act
             let form = try await app.openAccountInformation()
             try await app.settle("the Settings recheck restores the presence controls") {
                 presence.serverPresence == .kept && form.facts.showOnline == true
@@ -85,7 +83,6 @@ struct PresenceFollowCapabilityTests {
             }
             try await app.settle("after the Settings close notification") { true }
 
-            // Assert
             #expect(settings.model.presence == .closed)
             #expect(session.settings.presence === presence)
             #expect(presence.statistics.followerStarts == 1)

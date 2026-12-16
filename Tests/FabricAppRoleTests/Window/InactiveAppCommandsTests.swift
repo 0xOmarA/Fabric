@@ -22,18 +22,15 @@ import Testing
 struct InactiveAppCommandsTests {
     /// File › New Group or Room… opens its sheet.
     @Test func newGroupOrRoomOpensItsSheetWhileTheAppIsNotActive() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let app = InactiveApp(open)
         let item = try #require(app.item(.newGroupOrRoom))
 
-        // Act
         let pressed = app.press(item)
         await open.commandsSettled()
         let form = open.window.form?.kind
         await open.close()
 
-        // Assert
         #expect(pressed)
         guard case .createRoom = form else {
             Issue.record("the create-room sheet is not shown: \(String(describing: form))")
@@ -44,19 +41,16 @@ struct InactiveAppCommandsTests {
     /// The list header's New Message button, which sends its command with no target, opens the New Message pane over
     /// the conversation card.
     @Test func listNewMessageButtonOpensItsPaneWhileTheAppIsNotActive() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let app = InactiveApp(open)
         let button = open.session.list.header.newMessage
 
-        // Act
         app.withDelegate { button.performClick(nil) }
         await open.commandsSettled()
         let pane = open.window.newMessage?.pane
         let overCard = pane.map { open.window.conversationCard.slots.controller(in: .overlay) === $0 } ?? false
         await open.close()
 
-        // Assert
         #expect(open.window.window?.contentView.map { button.isDescendant(of: $0) } == true)
         #expect(pane != nil)
         #expect(overCard)
@@ -64,41 +58,35 @@ struct InactiveAppCommandsTests {
 
     /// View › Show Details opens the shown conversation's details.
     @Test func showDetailsOpensTheDetailsWhileTheAppIsNotActive() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         try await open.show(open.rooms[0])
         await open.scene.settle { open.window.headerFacts != nil }
         let app = InactiveApp(open)
         let item = try #require(app.item(.toggleDetails))
 
-        // Act
         let pressed = app.press(item)
         await open.commandsSettled()
         let form = open.window.details.form
         await open.close()
 
-        // Assert
         #expect(pressed)
         #expect(form == .sheet)
     }
 
     /// Conversation › Mark as Read records the mark of the shown room, which the owner publishes as the receipt.
     @Test func markAsReadRecordsTheMarkWhileTheAppIsNotActive() async throws {
-        // Arrange
         let bench = try await WindowBench.launch(rooms: 1, messages: 1)
         try await bench.open.show(bench.open.rooms[0])
         let app = InactiveApp(bench.open)
         let item = try #require(app.item(.toggleRead))
         let before = try await bench.commandKinds()
 
-        // Act
         let pressed = app.press(item)
         _ = await bench.scene.rest()
         let kinds = try await bench.commandKinds()
         let marks = try await bench.commands(of: MarkRoomReadCommand.self)
         await bench.close()
 
-        // Assert
         #expect(pressed)
         #expect(kinds == before + [MarkRoomReadCommand.kind.rawValue])
         #expect(marks.map(\.room) == [bench.open.rooms[0]])
@@ -109,21 +97,18 @@ struct InactiveAppCommandsTests {
     /// the delegate answers. (The other way, a notification's action, never reaches AppKit's search either: its response
     /// becomes a command or an activation destination, `NotificationResponseRouter`.)
     @Test func dockMenusNewMessageOpensItsPaneWhileTheAppIsNotActive() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let app = InactiveApp(open)
         await open.scene.settle { app.delegate.applicationDockMenu(NSApplication.shared)?.items.contains { $0.title == L10n.menuNewMessage() } == true }
         let menu = try #require(app.delegate.applicationDockMenu(NSApplication.shared))
         let item = try #require(menu.items.first { $0.title == L10n.menuNewMessage() })
 
-        // Act
         let pressed = app.press(MenuPlace(menu: menu, item: item))
         await open.commandsSettled()
         let pane = open.window.newMessage?.pane
         let overCard = pane.map { open.window.conversationCard.slots.controller(in: .overlay) === $0 } ?? false
         await open.close()
 
-        // Assert
         #expect(item.target != nil)
         #expect(pressed)
         #expect(pane != nil)
@@ -134,7 +119,6 @@ struct InactiveAppCommandsTests {
     /// command, so AppKit's search finds what it found before: here, with no window key or main, nothing, and the item
     /// stays disabled.
     @Test func activeAppOrNoPrimaryWindowLeavesTheSearchAsItWas() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let active = InactiveApp(open)
         active.delegate.isActive = { true }
@@ -142,7 +126,6 @@ struct InactiveAppCommandsTests {
         windowless.delegate.primaryWindow = { nil }
         let item = try #require(active.item(.newGroupOrRoom))
 
-        // Act
         let pressedActive = active.press(item)
         let pressedWindowless = windowless.press(item)
         await open.commandsSettled()
@@ -150,7 +133,6 @@ struct InactiveAppCommandsTests {
         let answered = [active, windowless].map { $0.delegate.responds(to: FabricMenuAction.newGroupOrRoom.selector) }
         await open.close()
 
-        // Assert
         #expect(pressedActive == false)
         #expect(pressedWindowless == false)
         #expect(form == nil)

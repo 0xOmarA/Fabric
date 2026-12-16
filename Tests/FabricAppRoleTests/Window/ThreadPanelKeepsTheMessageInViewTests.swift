@@ -226,7 +226,6 @@ struct ThreadPanelKeepsTheMessageInViewTests {
     /// At the live edge with the root above newer messages, opening the thread rewraps and grows those messages.
     /// The root stays in the conversation at its previous height in the window through both width passes.
     @Test func openingAnEarlierVisibleThreadAtTheLiveEdgeKeepsItsRootInPlace() async throws {
-        // Arrange
         let open = try await Self.launch(after: 4)
         let window = open.window
         let timeline = window.timeline
@@ -250,7 +249,6 @@ struct ThreadPanelKeepsTheMessageInViewTests {
         #expect(clip.maxY >= timeline.table.rowsHeight - 2)
         let key = TimelineKey(account: open.account.key, room: Self.room, thread: .main)
 
-        // Act
         window.openThread(Self.root, in: key)
         var tops = [rootTop()]
         let end = await open.scene.settleEnding {
@@ -261,7 +259,6 @@ struct ThreadPanelKeepsTheMessageInViewTests {
         let showsThread = window.split.isRightCardShown
         await open.close()
 
-        // Assert
         #expect(end == .resting)
         #expect(showsThread && grew, "the thread opened and the messages below the root rewrapped")
         #expect(tops.allSatisfy { top in top.map { abs($0 - before) <= 1 } ?? false }, "the root began at \(before) and read \(tops)")
@@ -270,14 +267,12 @@ struct ThreadPanelKeepsTheMessageInViewTests {
     /// C-435: in a 760 by 480 pt window the thread opened from the conversation shows its root whole at its top, author
     /// line and picture included. Mistake: the root's top cut above the card's content edge, a question with no asker.
     @Test func aThreadInASmallWindowShowsItsRootWhole() async throws {
-        // Arrange
         let open = try await Self.launch(after: 4)
         let window = open.window
         let host = try #require(window.window)
         SearchWindowTests.resize(host, to: NSSize(width: 760, height: 480))
         let key = TimelineKey(account: open.account.key, room: Self.room, thread: .main)
 
-        // Act
         await open.scene.settled { window.openThread(Self.root, in: key) }
         await open.scene.settle { window.threadCard.timeline.displayed.count >= 2 }
         await open.scene.settle { true }
@@ -289,7 +284,6 @@ struct ThreadPanelKeepsTheMessageInViewTests {
         let visible = thread.scrollView.contentView.convert(thread.scrollView.contentView.bounds, to: nil)
         await open.close()
 
-        // Assert
         #expect(rootFrame != nil, "the root has no row in view")
         #expect(rootFrame.map { $0.maxY <= visible.maxY + 0.5 } == true, "the root's top \(String(describing: rootFrame?.maxY)) above the card's edge \(visible.maxY)")
     }
@@ -298,14 +292,12 @@ struct ThreadPanelKeepsTheMessageInViewTests {
     /// that line (the row's foot) stays where it was while the thread was open (Motion rule 5).
     @Test(arguments: Place.allCases)
     func closingTheThreadKeepsTheMessageWhereItWas(_ place: Place) async throws {
-        // Arrange
         let (open, top) = try await Self.shown(place)
         let opening = try await Self.open(open, top: top, place: place)
         let timeline = open.window.timeline
         let index = try #require(timeline.displayed.firstIndex { $0.id == .item(.event(Self.root)) })
         let footOpen = timeline.table.rect(ofRow: index).maxY - timeline.scrollView.contentView.documentVisibleRect.minY
 
-        // Act
         open.window.closeThread()
         var closing = Self.faults(open, top: footOpen, place: place, foot: true).map { "first frame: \($0)" }
         await open.scene.settle {
@@ -317,7 +309,6 @@ struct ThreadPanelKeepsTheMessageInViewTests {
         let widthClosed = timeline.table.bounds.width
         await open.close()
 
-        // Assert
         #expect(widthClosed == opening.widths.0, "the conversation had its width back: \(widthClosed), \(opening.widths)")
         #expect(closing.isEmpty, "\(closing.count) faults: \(closing.prefix(4))")
     }

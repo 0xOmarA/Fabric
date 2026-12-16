@@ -29,7 +29,6 @@ struct HostRestRuleTests {
     /// `settle` holds the rule with every exchange on the wire parked at the server, and so does the settle after the
     /// quit.
     @Test func settlingLinesWithARequestHeldBeforeTheWireBreakTheRestRule() async throws {
-        // Arrange
         let gate = HandOffGate()
         gate.close(holding: Self.sync)
         let breaches = RestBreaches()
@@ -38,7 +37,6 @@ struct HostRestRuleTests {
         let running = try await host.running()
         _ = try await HostSettleTests.provision(running)
 
-        // Act
         let settled = await running.send("settle")
         let parkedAtSettle = host.server.parked.count
         let advanced = await running.send("advanceClock", ["milliseconds": 1])
@@ -50,7 +48,6 @@ struct HostRestRuleTests {
         let matched = host.rule.reading
         await running.quit()
 
-        // Assert
         #expect(settled[member: "ok"] == true)
         #expect(advanced[member: "ok"] == true)
         #expect(held == 1)
@@ -68,7 +65,6 @@ struct HostRestRuleTests {
     /// A settle and an advance through the host's quiescence, as a test's own world settles, throw `exchangesUnmatched`
     /// with both counts while the gate holds the `/sync`; once it sent the request on, the settle returns.
     @Test func settleAndAdvanceThroughTheHostsQuiescenceThrowWhileARequestIsHeldBeforeTheWire() async throws {
-        // Arrange
         let gate = HandOffGate()
         gate.close(holding: Self.sync)
         let host = try await ComposedHost.build(named: "rest-rule-quiescence", HostSettleTests.manualApp, handOff: { gate.transport(over: $0) })
@@ -76,7 +72,6 @@ struct HostRestRuleTests {
         _ = try await HostSettleTests.provision(running)
         let quiescence = try host.quiescence
 
-        // Act
         let settled = await Self.outcome { () async throws(ComposedHostFailure) in try await quiescence.settle(untilExchanges: nil) }
         let parkedAtSettle = host.server.parked.count
         let advanced = await Self.outcome { () async throws(ComposedHostFailure) in try await quiescence.advance(by: .milliseconds(1), asleep: false) }
@@ -85,7 +80,6 @@ struct HostRestRuleTests {
         let afterOpen = await Self.outcome { () async throws(ComposedHostFailure) in try await quiescence.settle(untilExchanges: nil) }
         await running.quit()
 
-        // Assert
         #expect(settled == .failed(.exchangesUnmatched(HostExchanges(onTheWire: parkedAtSettle + 1, heldByServer: parkedAtSettle))))
         #expect(advanced == .failed(.exchangesUnmatched(HostExchanges(onTheWire: parkedAtAdvance + 1, heldByServer: parkedAtAdvance))))
         #expect(afterOpen == .rested)
@@ -95,7 +89,6 @@ struct HostRestRuleTests {
     /// held by the server, and the settle after the quit breaks the rule with exactly that; once the gate lets the
     /// cancelled request go on, it is withdrawn and nothing is on the wire.
     @Test func settleAfterAQuitThatLeftARequestHeldBeforeTheWireBreaksTheRestRule() async throws {
-        // Arrange
         let gate = HandOffGate()
         gate.close(holding: Self.sync)
         let breaches = RestBreaches()
@@ -105,13 +98,11 @@ struct HostRestRuleTests {
         _ = try await HostSettleTests.provision(running)
         _ = await running.send("settle")
 
-        // Act
         await running.quit()
         let released = gate.open()
         await host.settleAfterQuit()
         let afterRelease = host.rule.reading
 
-        // Assert
         #expect(breaches.recorded.map(\.moment) == ["the settle line", "the runtime's quit"])
         #expect(breaches.recorded.last?.exchanges == HostExchanges(onTheWire: 1, heldByServer: 0))
         #expect(released == 1)
@@ -124,7 +115,6 @@ struct HostRestRuleTests {
     /// breach of exactly one on the wire and none held; once the gate lets the cancelled request go on, the server
     /// withdraws it, and the next settle after the quit finds nothing on the wire.
     @Test func settleAfterAQuitTheTestDroveWithARequestStillHeldBeforeTheWireBreaksTheRestRule() async throws {
-        // Arrange
         let gate = HandOffGate()
         gate.close(holding: Self.sync)
         let breaches = RestBreaches()
@@ -136,13 +126,11 @@ struct HostRestRuleTests {
         await running.runtime.quit(.terminating)
         await running.task.value
 
-        // Act
         await host.settleAfterQuit()
         let atTheQuit = breaches.recorded
         let released = gate.open()
         await host.settleAfterQuit()
 
-        // Assert
         #expect(atTheQuit.map(\.moment) == ["the settle line", "the settle after the quit"])
         #expect(atTheQuit.last?.exchanges == HostExchanges(onTheWire: 1, heldByServer: 0))
         #expect(released == 1)
@@ -155,7 +143,6 @@ struct HostRestRuleTests {
     /// exactly one on the wire and none held; once the gate lets the cancelled request go on, the next settle after the
     /// quit finds nothing on the wire.
     @Test func memberSettleAfterItsQuitWithARequestStillHeldBeforeItsWireBreaksTheRestRule() async throws {
-        // Arrange
         let gate = HandOffGate()
         gate.close(holding: Self.sync)
         let breaches = RestBreaches()
@@ -169,13 +156,11 @@ struct HostRestRuleTests {
         await member.member.quit()
         _ = await run.value
 
-        // Act
         await member.settleAfterQuit()
         let atTheQuit = breaches.recorded
         let released = gate.open()
         await member.settleAfterQuit()
 
-        // Assert
         #expect(provisioned[member: "ok"] == true)
         #expect(atTheQuit.map(\.moment) == ["the settle line", "the member's quit"])
         #expect(atTheQuit.last?.exchanges == HostExchanges(onTheWire: 1, heldByServer: 0))
@@ -187,7 +172,6 @@ struct HostRestRuleTests {
     /// A rig member whose `/sync` the gate holds answers `settle` `ok` and breaks the rule with one exchange on the wire
     /// more than the server holds of its wire; once the gate sends the request on, the next `settle` holds it.
     @Test func memberSettleLineWithARequestHeldBeforeItsWireBreaksTheRestRule() async throws {
-        // Arrange
         let gate = HandOffGate()
         gate.close(holding: Self.sync)
         let breaches = RestBreaches()
@@ -198,7 +182,6 @@ struct HostRestRuleTests {
         let provisioned = await member.send(
             "provision", ["user": "@alice:fabric.test", "device": "ALICEDEV", "accessToken": "token-a", "homeserver": .string(MemberRig.homeserver)])
 
-        // Act
         let settled = await member.send("settle")
         let parked = rig.server.parked.count
         let released = gate.open()
@@ -208,7 +191,6 @@ struct HostRestRuleTests {
         _ = await run.value
         await member.settleAfterQuit()
 
-        // Assert
         #expect(provisioned[member: "ok"] == true)
         #expect(settled[member: "ok"] == true)
         #expect(released == 1)

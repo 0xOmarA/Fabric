@@ -17,10 +17,8 @@ import Testing
 struct NarrowLocationRenders {
     /// Mistake: the card or its place's name missing in the narrow window.
     @Test func aNarrowLocationCardShowsItsPlace() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "location-narrow")
 
-        // Act
         let run = try await DesignScene.run(seeding: [.designReview(.relations)]) { scene, corpus in
             let room = try #require(corpus.manifest.rooms[.designReview])
             let shared = try await corpus.peerSends(
@@ -42,7 +40,6 @@ struct NarrowLocationRenders {
             return (outputs, lines)
         }
 
-        // Assert
         let (outputs, lines) = run.value
         #expect(outputs.count == RenderSet.a.appearances.count)
         #expect(lines.allSatisfy { $0.contains { $0.contains("Studio, third floor") } }, "\(lines.first ?? [])")

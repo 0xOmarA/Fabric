@@ -35,17 +35,14 @@ struct GalleryTests {
 
     /// The set of files we can disclose can change without a new message in this room.
     @Test func galleryKeepsTrackOfTrustAndRoomAccountDataWhilePrepared() {
-        // Arrange
         let definition = GalleryDefinition(own: GalleryStore.own)
         let parameters = GalleryParameters(room: Self.room, filter: .all, depth: .initial, formatter: Self.formatter)
         let other = GalleryIDs.room("elsewhere")
 
-        // Act
         let trust = definition.touches(DirtySet([.trust: [.user(GalleryStore.me)]]), parameters: parameters)
         let ignored = definition.touches(DirtySet([.accountData: [.room(Self.room)]]), parameters: parameters)
         let unrelated = definition.touches(DirtySet([.timeline: [.room(other)]]), parameters: parameters)
 
-        // Assert
         #expect(definition.interest.isSuperset(of: [.trust, .accountData]))
         #expect(trust)
         #expect(ignored)
@@ -55,7 +52,6 @@ struct GalleryTests {
     /// A hidden Files tab ignores bursts of history while its query keeps track of changes.
     /// Opening must drop the invalid snapshot synchronously, even before a listener can run.
     @Test func preparedGalleryRechecksTheStoreBeforeItCanExposeARedactedFile() async throws {
-        // Arrange
         let store = try await GalleryStore.make()
         try await store.join(Self.room)
         let start = GalleryHistory.start
@@ -72,7 +68,6 @@ struct GalleryTests {
             await gallery.run("the first file is prepared") { model.content.entries.count == 1 }
             let reads = model.statistics.readsStarted
 
-            // Act
             for index in 1...8 {
                 try await store.sync([.text("note-\(index)", at: start + Int64(index))], in: Self.room)
                 if frames.hasRequests { frames.tick() }
@@ -96,7 +91,6 @@ struct GalleryTests {
             let ready = model.content.entries.map(\.id)
             let afterImport = model.statistics.readsStarted
 
-            // Assert
             #expect(covered == reads)
             #expect(immediate.isEmpty)
             #expect(fresh == reads + 1)
@@ -121,7 +115,6 @@ struct GalleryTests {
     /// machinery and the media cache are the production ones. The variant against tuwunel with nio sending 100
     /// encrypted files needs the app's composition root and runs with W12.1.
     @Test func galleryShowsExactlyUnredactedFilesAndEvictsRedacted() async throws {
-        // Arrange
         let store = try await GalleryStore.make()
         try await store.join(Self.room)
         let history = GalleryHistory(total: 126, liveCount: 30, pageSize: 24, fileEvery: 21, redactEvery: 3)
@@ -149,7 +142,6 @@ struct GalleryTests {
                 GalleryEvent.redaction("redact-\(index)", of: file, at: history.endOfTime + Int64(index))
             }
 
-            // Act
             try await store.sync(redactions, in: Self.room)
             await gallery.run("the redacted files left the list") { model.content.entries.count == history.files.count - redacted.count }
             await gallery.run("the redacted files' eviction ended") { !model.evictions.isEmpty }
@@ -167,7 +159,6 @@ struct GalleryTests {
             }
             let gaps = scan.value.pages.flatMap(\.rows).filter { row in if case .gap = row.content { true } else { false } }.count
 
-            // Assert
             #expect(listedBefore == history.files.reversed().map { GalleryIDs.event($0) })
             #expect(cachedBefore == 6)
             #expect(pagination.demands.count == 4)
@@ -191,7 +182,6 @@ struct GalleryTests {
     /// Ordinary sentences do not need full message rows. Look for real destinations anywhere
     /// in a message, including a host without a scheme and a URL with no dot in its host.
     @Test func linksSurviveSkippingSentencePunctuation() async throws {
-        // Arrange
         let store = try await GalleryStore.make()
         try await store.join(Self.room)
         let lines = ["One", "Two", "It is ready. See you tomorrow.", "Sam: thank you.", "See www.example.org.",
@@ -204,14 +194,12 @@ struct GalleryTests {
         let definition = GalleryDefinition(own: GalleryStore.own)
         let parameters = GalleryParameters(room: Self.room, filter: .all, depth: .initial, formatter: Self.formatter, includesLinks: true)
 
-        // Act
         let scan = try await store.readers.read { snapshot throws(StoreFailure) in
             try definition.read(parameters, in: snapshot)
         }
         let result = definition.build(scan.value, parameters: parameters, prior: .nothingShown)
         await store.release()
 
-        // Assert
         #expect(result.scannedRows == messages.count + 1)
         #expect(scan.value.pages.flatMap(\.rows).count == 4)
         #expect(result.links.map(\.event) == ["text-5", "text-4"].map { GalleryIDs.event($0) })
@@ -222,7 +210,6 @@ struct GalleryTests {
     /// window and one in the window before it are both listed, the walk ends at the gap, and every stored row and the
     /// gap row were scanned.
     @Test func galleryReadWalksStoredWindowsUntilTheFirstGap() async throws {
-        // Arrange
         let store = try await GalleryStore.make()
         try await store.join(Self.room)
         let history = GalleryHistory(total: 450, liveCount: 450, pageSize: 450, fileEvery: 225, redactEvery: 1)
@@ -230,7 +217,6 @@ struct GalleryTests {
         let definition = GalleryDefinition(own: GalleryStore.own)
         let parameters = GalleryParameters(room: Self.room, filter: .all, depth: .initial, formatter: Self.formatter)
 
-        // Act
         let scan = try await store.readers.read { snapshot throws(StoreFailure) in
             try definition.read(parameters, in: snapshot)
         }
@@ -256,7 +242,6 @@ struct GalleryTests {
         let latest = definition.build(refreshed.value, parameters: parameters, prior: .shown(first))
         await store.release()
 
-        // Assert
         #expect(history.files == ["file-0", "file-225"])
         #expect(scan.value.pages.count == 2)
         #expect(walked.entries.map(\.id) == ["file-225", "file-0"].map { GalleryIDs.event($0) })

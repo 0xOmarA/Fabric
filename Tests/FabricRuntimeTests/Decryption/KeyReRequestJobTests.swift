@@ -14,7 +14,6 @@ struct KeyReRequestJobTests {
     /// opens 25 requests, waits while they are unsent, opens 25 more once they went out, then the last 10, and ends;
     /// every session has exactly one request and no chunk opened more than 25.
     @Test func aNewTrustedOwnDeviceGetsEverySessionAskedOnceInBoundedBatches() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make()
         let bob = try UserId("@bob:fabric.test")
         var sessions: [FabricCore.MegolmSessionId] = []
@@ -38,7 +37,6 @@ struct KeyReRequestJobTests {
         }
         let job = KeyReRequestJob(device: own, creator: unit.creator, policy: .ownDevices)
 
-        // Act
         var opened: [Int] = []
         var heldBack = 0
         for _ in 0..<10 {
@@ -69,7 +67,6 @@ struct KeyReRequestJobTests {
         let rows = try await unit.read { snapshot throws(StoreFailure) in try KeyRequestStore.all(in: snapshot) }
         let marked = try await unit.read { snapshot throws(StoreFailure) in try JobMarks.next(job: KeyReRequestJob.name, limit: 1, in: snapshot) }
 
-        // Assert
         #expect(unasked == 0, "a lone device asks for nothing")
         #expect(opened == [25, 25, 10, 0])
         #expect(heldBack == 2, "the pass waits twice while 25 requests are unsent")
@@ -84,7 +81,6 @@ struct KeyReRequestJobTests {
     /// newest to oldest: two at a time, the one session of the room the window shows (older than every other) and the
     /// newest of another room, then the other two of that room, newest first.
     @Test func anUnverifiedMacAsksNothingAndItsVerificationAsksTheShownRoomFirstThenNewest() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make()
         let own = unit.unit.own
         let identity = try UnitCrossSigning.create(for: own.user)
@@ -135,7 +131,6 @@ struct KeyReRequestJobTests {
         let context = CommitContext(attention: attention, now: now, receivedAt: now)
         let all = sessions
 
-        // Act
         try await unit.write { txn throws(StoreFailure) in
             let before = try KeyReRequests.askable(of: own, in: txn)
             try identity.install([phone, mac], in: &txn)
@@ -166,7 +161,6 @@ struct KeyReRequestJobTests {
             }
         }
 
-        // Assert
         #expect(unverifiedRequests == 0, "the unverified Mac asks nothing")
         #expect(unverifiedReasons == Array(repeating: .keyNotYetReceived, count: 4), "the rows say why, not that a key is asked for")
         #expect(passBeforeVerifying.isEmpty, "a trusted phone alone starts no pass while the Mac is unverified")

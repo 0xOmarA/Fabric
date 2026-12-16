@@ -83,13 +83,10 @@ struct BundleSuiteClaimsTests {
     /// A test copy's `Info.plist` after the strip step holds no URL type at all, the sign-in callback's included, and no
     /// Service, and passes the check.
     @Test func copyClaimsNoSchemeAfterTheStrip() async throws {
-        // Arrange
         let suite = "gui"
 
-        // Act
         let rendered = try await Self.render(suite: suite, strip: true)
 
-        // Assert
         #expect(rendered.status == 0, "\(rendered.standardError)")
         #expect(rendered.info.CFBundleURLTypes == nil)
         #expect(rendered.info.CFBundleDocumentTypes == nil)
@@ -99,27 +96,21 @@ struct BundleSuiteClaimsTests {
 
     /// A test copy that still carries the template's URL types is refused by the check, which names the key.
     @Test func copyStillClaimingSchemesIsRefused() async throws {
-        // Arrange
         let suite = "gui"
 
-        // Act
         let rendered = try await Self.render(suite: suite, strip: false)
 
-        // Assert
         #expect(rendered.status == 5)
         #expect(rendered.standardError.contains("carries CFBundleURLTypes"))
     }
 
     /// The real app keeps both schemes, `matrix` and its identifier for the sign-in callback, and the check leaves it be.
     @Test func realAppKeepsItsTwoSchemes() async throws {
-        // Arrange
         let suite: String? = nil
 
-        // Act
         let rendered = try await Self.render(suite: suite, strip: false)
         let schemes = (rendered.info.CFBundleURLTypes ?? []).flatMap { $0.CFBundleURLSchemes ?? [] }
 
-        // Assert
         #expect(rendered.status == 0, "\(rendered.standardError)")
         #expect(schemes.sorted() == ["app.fabric.mac.dev", "matrix"])
     }
@@ -127,7 +118,6 @@ struct BundleSuiteClaimsTests {
     /// A test copy that carries the template's Service but no URL type is refused by the check, which names the key: a
     /// copy that listed "Open in" in the owner's Services menu could be started by it.
     @Test func copyStillOfferingTheServiceIsRefused() async throws {
-        // Arrange
         let app = try Tooling.makeScratchDirectory().appending(path: "Fabric.app", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: app.appending(path: "Contents"), withIntermediateDirectories: true)
         let lines = [
@@ -142,10 +132,8 @@ struct BundleSuiteClaimsTests {
             "app_check_suite_claims \"$1\" || exit 5",
         ]
 
-        // Act
         let result = try await Tooling.run(URL(filePath: "/bin/bash"), arguments: ["-c", lines.joined(separator: "\n"), "bash", app.path(percentEncoded: false)])
 
-        // Assert
         #expect(result.status == 5)
         #expect(result.standardError.contains("carries NSServices"))
     }
@@ -153,14 +141,11 @@ struct BundleSuiteClaimsTests {
     /// The real app offers one Service, "Open in" and its display name, taking plain text and URLs, sent to its own port
     /// as `openLinkService`, the method its Service provider answers; no template placeholder is left in it.
     @Test func realAppOffersOpenInItsNameAsAService() async throws {
-        // Arrange
         let suite: String? = nil
 
-        // Act
         let rendered = try await Self.render(suite: suite, strip: false)
         let services = rendered.info.NSServices ?? []
 
-        // Assert
         #expect(rendered.status == 0, "\(rendered.standardError)")
         #expect(services.count == 1)
         #expect(services.first?.NSMessage == "openLinkService")
@@ -172,41 +157,32 @@ struct BundleSuiteClaimsTests {
     /// A gui test copy declares LSUIElement, so macOS never brings it forward when it is launched beside another test
     /// copy that holds the front (row D12, 2026-11-23); `bundle.sh` marks only `--suite gui`.
     @Test func guiCopyChecksInAsAnAccessoryApplication() async throws {
-        // Arrange
         let suite = "gui"
 
-        // Act
         let rendered = try await Self.render(suite: suite, strip: true, mark: true)
 
-        // Assert
         #expect(rendered.status == 0, "\(rendered.standardError)")
         #expect(rendered.info.LSUIElement == true)
     }
 
     /// The real app's Info.plist carries no LSUIElement: it is a regular application from its check-in.
     @Test func realAppIsNoAccessoryApplication() async throws {
-        // Arrange
         let suite: String? = nil
 
-        // Act
         let rendered = try await Self.render(suite: suite, strip: false)
 
-        // Assert
         #expect(rendered.status == 0, "\(rendered.standardError)")
         #expect(rendered.info.LSUIElement == nil)
     }
 
     /// `bundle.sh` runs the accessory mark in its branch for `--suite gui` and nowhere else.
     @Test func bundleScriptMarksOnlyWindowSuiteCopies() throws {
-        // Arrange
         let script = try String(contentsOf: Tooling.script("bundle.sh"), encoding: .utf8)
         let opening = "if [[ \"$SUITE\" == gui ]]; then"
 
-        // Act
         let calls = script.components(separatedBy: "\n").filter { $0.contains("app_mark_suite_accessory \"") }
         let branch = script.components(separatedBy: opening).dropFirst().first?.components(separatedBy: "\nfi").first ?? ""
 
-        // Assert
         #expect(calls.count == 1)
         #expect(branch.contains("app_mark_suite_accessory \"$APP\""))
     }

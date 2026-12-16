@@ -16,7 +16,6 @@ struct IgnoredSenderSearchTests {
     /// Bob's message is on no page while Alice ignores him and on the next page once she no longer does; Alice's own
     /// message with the same term is listed throughout.
     @Test func anIgnoredSendersMessageIsListedOnlyOnceUnignored() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let bobs = TestEvent(
             id: TestIDs.event("bobs"), type: "m.room.message", sender: SearchStore.bob, timestamp: 2_000,
@@ -27,13 +26,11 @@ struct IgnoredSenderSearchTests {
         try await store.store([bobs, alices], in: Self.room)
         let before = try await store.searchAll("quarterly")
 
-        // Act
         try await Self.setIgnored(SearchStore.bob, true, in: store)
         let ignored = try await store.searchAll("quarterly")
         try await Self.setIgnored(SearchStore.bob, false, in: store)
         let unignored = try await store.searchAll("quarterly")
 
-        // Assert
         #expect(before.map(\.event) == [bobs.id, alices.id])
         #expect(ignored.map(\.event) == [alices.id])
         #expect(unignored.map(\.event) == [bobs.id, alices.id])

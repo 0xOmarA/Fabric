@@ -22,7 +22,6 @@ struct ServerNoticeTimelineTests {
     /// The same server notice in both rooms: the tagged room shows it as a message with the server-notice style,
     /// the untagged room shows Alice's text message and no row for the notice.
     @Test func serverNoticeShowsOnlyInTheTaggedNoticeRoom() async throws {
-        // Arrange
         let store = try await Self.prepared()
         try await store.sync([
             TestMessage("$real", in: Self.notices, from: PresentationStore.alice, content: Self.notice, at: 1_700_000_100_000),
@@ -31,14 +30,12 @@ struct ServerNoticeTimelineTests {
         ])
         let frames = TestFrames()
 
-        // Act
         let tagged = TimelineModel(context: store.timelineContext(frames: frames), room: Self.notices, thread: .main)
         let untagged = TimelineModel(context: store.timelineContext(frames: frames), room: Self.group, thread: .main)
         await frames.run { tagged.statistics.applications == 1 && untagged.statistics.applications == 1 }
         let taggedStyles = Self.styles(of: tagged)
         let untaggedStyles = Self.styles(of: untagged)
 
-        // Assert
         #expect(taggedStyles == [try EventId("$real"): .serverNotice])
         #expect(untaggedStyles == [try EventId("$text"): .text])
         await store.release()
@@ -47,7 +44,6 @@ struct ServerNoticeTimelineTests {
     /// Alice's text message edited into a server notice in the untagged room keeps its own content and style: the
     /// edit is ignored.
     @Test func editIntoServerNoticeOutsideTheNoticeRoomIsIgnored() async throws {
-        // Arrange
         let store = try await Self.prepared()
         let edit = #"{"msgtype":"m.text","body":"* Usage limit reached","m.new_content":\#(Self.notice),"m.relates_to":{"rel_type":"m.replace","event_id":"$text"}}"#
         try await store.sync([
@@ -56,12 +52,10 @@ struct ServerNoticeTimelineTests {
         ])
         let frames = TestFrames()
 
-        // Act
         let model = TimelineModel(context: store.timelineContext(frames: frames), room: Self.group, thread: .main)
         await frames.run { model.statistics.applications == 1 }
         let message = Self.messages(of: model)[try EventId("$text")]
 
-        // Assert
         #expect(message?.style == .text)
         #expect(message?.document == RichContent.document(plainBody: "hello"))
         #expect(Self.messages(of: model)[try EventId("$edit")] == nil)
@@ -71,7 +65,6 @@ struct ServerNoticeTimelineTests {
     /// An open timeline of an untagged room hides its server notice; tagging the room `m.server_notice` shows it
     /// with the server-notice style without reopening the timeline.
     @Test func taggingAnOpenRoomShowsItsServerNotice() async throws {
-        // Arrange
         let store = try await Self.prepared()
         try await store.sync([TestMessage("$later", in: Self.group, from: PresentationStore.alice, content: Self.notice, at: 1_700_000_100_000)])
         let frames = TestFrames()
@@ -79,12 +72,10 @@ struct ServerNoticeTimelineTests {
         await frames.run { model.statistics.applications == 1 }
         let before = Self.styles(of: model)
 
-        // Act
         try await Self.tag(Self.group, in: store)
         await frames.run { model.statistics.applications == 2 }
         let after = Self.styles(of: model)
 
-        // Assert
         #expect(before.isEmpty)
         #expect(after == [try EventId("$later"): .serverNotice])
         await store.release()

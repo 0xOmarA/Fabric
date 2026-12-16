@@ -27,14 +27,12 @@ import Testing
 struct WindowCommandsTests {
     /// Go › Back and Forward retrace the rooms the window showed, in order, and are disabled at the ends of the history.
     @Test func backAndForwardRetraceTheRoomsTheWindowShowed() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 3)
         open.session.open(open.rooms[0], origin: .keyboard)
         open.session.open(open.rooms[1], origin: .keyboard)
         open.session.open(open.rooms[2], origin: .keyboard)
         let forwardAtEnd = open.window.canPerform(.forward)
 
-        // Act
         open.window.perform(.back)
         let afterOneBack = open.session.shownRoom
         open.window.perform(.back)
@@ -44,7 +42,6 @@ struct WindowCommandsTests {
         let afterForward = open.session.shownRoom
         await open.close()
 
-        // Assert
         #expect(forwardAtEnd == false)
         #expect(afterOneBack == open.rooms[1])
         #expect(afterTwoBacks == open.rooms[0])
@@ -55,13 +52,11 @@ struct WindowCommandsTests {
     /// Go › Next Room and Previous Room move through the list as drawn, from no room starting at the top, and stop at the
     /// last room instead of wrapping.
     @Test func nextAndPreviousRoomFollowTheListWithoutWrapping() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 3)
         await open.commandsSettled()
         open.session.showNoRoom()
         let listed = open.session.list.displayed.map(\.id)
 
-        // Act
         open.window.perform(.nextRoom)
         let first = open.session.shownRoom
         open.window.perform(.nextRoom)
@@ -72,7 +67,6 @@ struct WindowCommandsTests {
         let previous = open.session.shownRoom
         await open.close()
 
-        // Assert
         #expect(first == listed.first)
         #expect(last == listed.last)
         #expect(nextAtEnd == false)
@@ -82,7 +76,6 @@ struct WindowCommandsTests {
     /// Go › Next Room steps through the rows the list draws, not the stored order: it never lands on the joined space
     /// the Home list leaves out, and once the Rooms section is collapsed around the shown room no other room lies above.
     @Test func nextRoomFollowsTheDrawnRowsNotTheStoredOrder() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 3, space: "Club", spaceChildren: [0])
         await open.commandsSettled()
         open.session.showNoRoom()
@@ -90,7 +83,6 @@ struct WindowCommandsTests {
         let stored = open.session.list.displayed.map(\.id)
         let drawn = open.session.list.rows.compactMap { $0.item?.id }
 
-        // Act
         var visited: [RoomId] = []
         while open.window.canPerform(.nextRoom), visited.count < 6 {
             open.window.perform(.nextRoom)
@@ -100,7 +92,6 @@ struct WindowCommandsTests {
         let aboveWhileCollapsed = open.window.canPerform(.previousRoom)
         await open.close()
 
-        // Assert
         #expect(stored.contains(space))
         #expect(!drawn.contains(space))
         #expect(visited == drawn)
@@ -113,7 +104,6 @@ struct WindowCommandsTests {
     /// the Favourites copy one row up, and goes on to the Rooms section instead of cycling between Room 1 and Room 0.
     /// Previous Room walks the same rows back.
     @Test func nextRoomReachesEachCopyOfARoomListedTwice() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 4) { scene, account in
             try await scene.syncRoomAccountData(
                 try RoomId("!room0:fabric.test"), type: "m.tag", content: #"{"tags":{"m.favourite":{"order":0.1},"u.work":{}}}"#, in: account.key)
@@ -126,7 +116,6 @@ struct WindowCommandsTests {
         let drawn: [SidebarRowID?] = list.rows.filter { $0.item != nil }.map(\.id)
         let selected = { list.rows.indices.contains(list.table.selectedRow) ? list.rows[list.table.selectedRow].id : nil }
 
-        // Act
         var down: [SidebarRowID?] = []
         while open.window.canPerform(.nextRoom), down.count < 8 {
             open.window.perform(.nextRoom)
@@ -140,7 +129,6 @@ struct WindowCommandsTests {
         let shown = open.session.shownRoom
         await open.close()
 
-        // Assert
         #expect(drawn.count == 5)
         #expect(drawn.prefix(3) == [.room(open.rooms[0], .favourites), .room(open.rooms[1], .favourites), .room(open.rooms[0], .userTag("work"))])
         #expect(down == drawn)
@@ -151,17 +139,14 @@ struct WindowCommandsTests {
     /// Go › Next Unread skips the rooms with nothing unread and lands on the one whose badge claims unread messages;
     /// from there no unread room lies further down.
     @Test func nextUnreadSkipsRoomsWithNothingUnread() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 3, messages: 0, unreadIn: [1])
         let unread = open.session.list.displayed.filter { $0.id == open.rooms[1] }.map(\.badge)
 
-        // Act
         open.window.perform(.nextUnread)
         let landed = open.session.shownRoom
         let furtherDown = open.window.canPerform(.nextUnread)
         await open.close()
 
-        // Assert
         #expect(unread.count == 1)
         #expect(landed == open.rooms[1])
         #expect(furtherDown == false)
@@ -170,19 +155,16 @@ struct WindowCommandsTests {
     /// Go › Next Unread stops at a room the user marked unread (`m.marked_unread` synced true) though it holds no
     /// message, whose row reads the marked badge, and from there no unread room lies further down.
     @Test func nextUnreadStopsAtAMarkedUnreadRoom() async throws {
-        // Arrange
         let open = try await Self.launchMarkingSecondRoomUnread()
         let badge = { open.session.list.displayed.first { $0.id == open.rooms[1] }?.badge }
         await open.scene.settle { badge() == .markedUnread }
         let marked = badge()
 
-        // Act
         open.window.perform(.nextUnread)
         let landed = open.session.shownRoom
         let furtherDown = open.window.canPerform(.nextUnread)
         await open.close()
 
-        // Assert
         #expect(marked == .markedUnread)
         #expect(landed == open.rooms[1])
         #expect(furtherDown == false)
@@ -193,20 +175,17 @@ struct WindowCommandsTests {
     /// visible as AppKit would for the window in front of the user (the receipt gate resets the flag only for a room
     /// opened in front of the user, PN 1.11.3).
     @Test func openingAMarkedUnreadRoomResetsItsBadge() async throws {
-        // Arrange
         let open = try await Self.launchMarkingSecondRoomUnread()
         let badge = { open.session.list.displayed.first { $0.id == open.rooms[1] }?.badge }
         await open.scene.settle { badge() == .markedUnread }
         open.window.publisher.windowChanged(.keyAndVisible)
 
-        // Act
         open.session.open(open.rooms[1], origin: .keyboard)
         await open.scene.settle { badge() == RoomBadge.none }
         let afterOpening = badge()
         let markers = try await RoomActionsCompositionTests.markerTargets(open)
         await open.close()
 
-        // Assert
         #expect(afterOpening == RoomBadge.none)
         #expect(markers == ["\(open.rooms[1].rawValue)|markedUnread"])
     }
@@ -220,18 +199,15 @@ struct WindowCommandsTests {
 
     /// View › the first space filters the list to the rooms of the rail's first space; Space 2 is disabled while the rail has one.
     @Test func spaceOneFiltersTheListToTheFirstSpace() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, space: "Work", spaceChildren: [0])
         await open.scene.settle { open.session.rail.displayed.count == 1 }
         let secondSlot = open.window.canPerform(.space(.two))
 
-        // Act
         open.window.perform(.space(.one))
         await open.scene.settle { open.session.list.displayed.map(\.id) == [open.rooms[0]] }
         let filter = open.session.listModel.filter
         await open.close()
 
-        // Assert
         #expect(secondSlot == false)
         #expect(filter == .space(try RoomId("!space:fabric.test")))
         #expect(open.session.list.displayed.map(\.id) == [open.rooms[0]])
@@ -241,7 +217,6 @@ struct WindowCommandsTests {
     /// back still `join`) keeps the account joined, the room listed and shown, and a sheet says why; the refused leave no
     /// longer holds the room's lane.
     @Test func refusedLeaveKeepsTheConversationAndExplains() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2)
         let transport = open.scene.transport
         transport.answer(
@@ -251,7 +226,6 @@ struct WindowCommandsTests {
         open.session.open(open.rooms[0], origin: .keyboard)
         let room = open.rooms[0]
 
-        // Act
         open.window.perform(.leaveRoom)
         await open.commandsSettled()
         let told = open.scene.prompts.informations
@@ -264,7 +238,6 @@ struct WindowCommandsTests {
         let memberships = try await open.scene.intentStates("sync.membership", of: open.account.key)
         await open.close()
 
-        // Assert
         #expect(told == [AppCopy.departureRefused(.serverNoticeRoom, of: .leave)])
         #expect(told == ["You can't leave this room. Your server uses this conversation for notices about your account."])
         #expect(shown == room)
@@ -279,7 +252,6 @@ struct WindowCommandsTests {
     /// longer holds the room's lane. The test waits for the bar's decline to end (`standingActionsSettled()`), however it
     /// ends, so a decline that ends without the sheet fails the test at once.
     @Test func refusedDeclineKeepsTheInviteAndExplains() async throws {
-        // Arrange
         let invited = try RoomId("!notices:fabric.test")
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             try await scene.invite(to: invited, name: "Server Notices", in: account.key)
@@ -293,7 +265,6 @@ struct WindowCommandsTests {
         open.session.show(invited, anchor: .liveEnd, thread: .main)
         await open.scene.settle { open.window.pane.standingBar?.shown.buttons.isSuperset(of: [.accept, .decline]) == true }
 
-        // Act
         open.window.pane.standingBar?.decline(nil)
         await open.scene.settled { await open.session.standingActionsSettled() }
         let told = open.scene.prompts.informations
@@ -304,7 +275,6 @@ struct WindowCommandsTests {
         let memberships = try await open.scene.intentStates("sync.membership", of: open.account.key)
         await open.close()
 
-        // Assert
         #expect(told == ["You can't decline this invitation. Your server uses this conversation for notices about your account."])
         #expect(bar?.buttons == [.accept, .decline, .block])
         #expect(memberships == [])
@@ -316,17 +286,14 @@ struct WindowCommandsTests {
 
     /// Room › Reply starts the composer's reply to the selected message.
     @Test func replyStartsTheComposerReplyToTheSelectedMessage() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 2)
         try await open.showRoomWithRows(open.rooms[0])
         open.selectFirstMessage()
 
-        // Act
         open.window.perform(.reply)
         let reply = open.window.pane.composer?.replyState
         await open.close()
 
-        // Assert
         #expect(reply == .replyingOrEditing)
     }
 
@@ -335,7 +302,6 @@ struct WindowCommandsTests {
     /// the window stops showing the room. The succeeded intent is deleted at once, so the requests the wire saw are what
     /// counts.
     @Test func leaveSendsNothingWhenCancelledAndExactlyOneLeaveWhenConfirmed() async throws {
-        // Arrange
         let path = "/_matrix/client/v3/rooms/!room0:fabric.test/leave"
         let open = try await OpenWindow.launch(rooms: 2)
         open.scene.transport.answer(.post, path, status: 200, body: "{}")
@@ -347,7 +313,6 @@ struct WindowCommandsTests {
         let leavesAfterCancel = open.scene.transport.count(.post, path)
         let membershipsAfterCancel = try await open.scene.intentStates(MembershipKind.id.rawValue, of: open.account.key)
 
-        // Act
         open.scene.prompts.confirmation = .confirmed
         open.window.perform(.leaveRoom)
         await open.scene.settle { open.session.shownRoom == nil }
@@ -356,7 +321,6 @@ struct WindowCommandsTests {
         let shownAfterConfirm = open.session.shownRoom
         await open.close()
 
-        // Assert
         #expect(open.scene.prompts.confirmations.map(\.confirmTitle) == [AppCopy.leaveConfirm, AppCopy.leaveConfirm])
         #expect(restAfterCancel == .resting)
         #expect(shownAfterCancel == open.rooms[0])
@@ -370,7 +334,6 @@ struct WindowCommandsTests {
     /// Conversation › Mark as Read is offered only while a joined conversation is shown, and over an unread one records
     /// exactly one mark of it as read (`sync.markRoomRead`, which the owner imports as the marker it publishes).
     @Test func markAsReadIsOfferedOnlyWithARoomShownAndRecordsOneMarkOfThatRoom() async throws {
-        // Arrange
         let bench = try await WindowBench.launch(rooms: 2, messages: 1)
         await bench.open.commandsSettled()
         bench.open.session.showNoRoom()
@@ -379,14 +342,12 @@ struct WindowCommandsTests {
         let enabledWithRoom = bench.window.canPerform(.markAsRead)
         let before = try await bench.commandKinds()
 
-        // Act
         bench.window.perform(.markAsRead)
         let rest = await bench.scene.rest()
         let kinds = try await bench.commandKinds()
         let marks = try await bench.commands(of: MarkRoomReadCommand.self)
         await bench.close()
 
-        // Assert
         #expect(enabledWithoutRoom == false)
         #expect(enabledWithRoom)
         #expect(rest == .resting)
@@ -400,7 +361,6 @@ struct WindowCommandsTests {
     /// window's recent reactions, the account's stored `m.recent_emoji` then Slack's defaults (C50), and each choice is
     /// recorded as exactly one `m.reaction` annotation with that key.
     @Test func reactActsOnTheSelectedMessageOrTheLastOneAndRecordsOneAnnotationEach() async throws {
-        // Arrange
         let bench = try await WindowBench.launch(rooms: 1, messages: 2)
         await bench.open.commandsSettled()
         bench.open.session.showNoRoom()
@@ -410,7 +370,6 @@ struct WindowCommandsTests {
         bench.scene.prompts.reaction = .chosen("🎉")
         let before = try await bench.commandKinds()
 
-        // Act
         let readers = bench.open.session.surface.readers
         let storedBefore = try await readers.read { snapshot throws(StoreFailure) in try RecentEmojiOrder.read(in: snapshot).recent }.value
         bench.window.perform(.react)
@@ -424,7 +383,6 @@ struct WindowCommandsTests {
         let sends = try await bench.commands(of: SendRoomEventCommand.self)
         await bench.close()
 
-        // Assert
         #expect(enabledWithoutRoom == false)
         #expect(enabledWithoutSelection)
         #expect(enabledWithSelection)
@@ -445,7 +403,6 @@ struct WindowCommandsTests {
     /// File › New Room shows the create-room form once; submitting it moves the form to creating and records exactly one
     /// creation of the private, encrypted room named as typed. Nothing imports it here, so the form stays creating.
     @Test func newRoomFormRecordsOnePrivateEncryptedCreationNamedAsTyped() async throws {
-        // Arrange
         let bench = try await WindowBench.launch(rooms: 1)
         await bench.scene.settled { bench.window.perform(.newRoom) }
         guard case .createRoom(let model) = bench.window.form?.kind else {
@@ -455,7 +412,6 @@ struct WindowCommandsTests {
         }
         let before = try await bench.commandKinds()
 
-        // Act
         await bench.scene.settled {
             model.create(name: "Plans", topic: "", visibility: .privateRoom, encrypted: true, address: "", invitees: "", isSpace: false)
         }
@@ -465,7 +421,6 @@ struct WindowCommandsTests {
         let creations = try await bench.commands(of: CreateRoomCommand.self)
         await bench.close()
 
-        // Assert
         #expect(bench.window.statistics.formsPresented == 1)
         #expect(rest == .resting)
         #expect(state == .creating)
@@ -480,11 +435,9 @@ struct WindowCommandsTests {
     /// A search of the window opens the results card in the split view, before the conversation card, and its query
     /// lists the one local hit, which stays the only one once the composition is at rest.
     @Test func searchOpensTheResultsCardWhoseQueryListsTheOneLocalHit() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         let pane = try #require(open.window.search)
 
-        // Act
         await open.scene.settled { pane.search(for: "message") }
         await open.scene.settle { !pane.page.cards.isEmpty }
         let rest = await open.scene.rest()
@@ -492,7 +445,6 @@ struct WindowCommandsTests {
         let items = open.window.split.splitViewItems.map(\.viewController)
         await open.close()
 
-        // Assert
         #expect(items.count == 4)
         #expect(items.dropFirst().first === pane.presenter.host)
         #expect(items.dropFirst(2).first === open.window.split.conversationItem.viewController)
@@ -503,16 +455,13 @@ struct WindowCommandsTests {
     /// New Message opened for Alice (a profile's Message) shows her chip in "To:" and, with no chat with her yet, a
     /// composer for one under the pane, having queued nothing.
     @Test func newMessageToAPersonStartsWithTheirChip() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
 
-        // Act
         open.window.showNewMessage(to: [AppScene.alice], in: open.session)
         await open.scene.settle { open.window.pane.newConversationComposer != nil }
         let people = open.window.newMessage?.pane.people
         await open.close()
 
-        // Assert
         #expect(people == [AppScene.alice])
     }
 
@@ -520,7 +469,6 @@ struct WindowCommandsTests {
     /// a composer for a chat with her that does not exist yet; the first message typed there and Return queues the
     /// direct chat with that message only after the confirmation is accepted.
     @Test func newMessageQueuesADirectChatWithItsFirstMessage() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         open.window.perform(.newMessage)
         let pane = try #require(open.window.newMessage?.pane)
@@ -531,7 +479,6 @@ struct WindowCommandsTests {
         let composer = try #require(open.window.pane.newConversationComposer)
         open.scene.prompts.holds = true
 
-        // Act
         composer.textView.insertText("Hello Alice", replacementRange: NSRange(location: NSNotFound, length: 0))
         composer.textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
         let first = try #require(open.scene.prompts.held.last)
@@ -545,7 +492,6 @@ struct WindowCommandsTests {
         let kinds = try await open.intentKinds(holding: "sync.openDM", orOnceEnded: { await open.commandsSettled() })
         await open.close()
 
-        // Assert
         #expect(pane.people == [AppScene.alice])
         #expect(first !== next)
         #expect(stillInDraft == "Hello Alice" && afterCancel == stillInDraft)
@@ -556,7 +502,6 @@ struct WindowCommandsTests {
     /// File › Join Room shows the directory, which lists the server's rooms as it opens; joining a room from it queues
     /// the join on the room's lane.
     @Test func joinRoomFormQueuesTheJoin() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         open.scene.transport.answer(.get, "/_matrix/client/v3/publicRooms", status: 200, body: #"{"chunk":[]}"#)
         open.window.perform(.joinRoom)
@@ -567,31 +512,26 @@ struct WindowCommandsTests {
         await open.scene.settle { model.state.query != nil && model.state.activity == .idle }
         let room = PublicRoomSummary(id: try RoomId("!public:fabric.test"), name: nil, topic: nil, alias: nil, memberCount: 3, worldReadable: true, joinRule: nil)
 
-        // Act
         model.join(room)
         let kinds = try await open.intentKinds(holding: "sync.membership", orOnceEnded: { await model.settled() })
         await open.close()
 
-        // Assert
         #expect(open.window.statistics.formsPresented == 0)
         #expect(kinds.contains("sync.membership"))
     }
 
     /// The live settings page starts with the stored values and queues a topic edit.
     @Test func roomSettingsReadTheRoomAndQueueAChange() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [.roomAdmin]])
         open.scene.transport.answer(.put, pathPrefix: "/_matrix/client/v3/rooms/", status: 200, body: #"{"event_id":"$state:fabric.test"}"#)
         let sheet = try await open.roomDetails(.settings)
         let settings = try #require(sheet.settings as? RoomSettingsTabController)
         let initial = settings.model.state
 
-        // Act
         settings.model.save(RoomSettings(name: "Room 0", topic: "Plans for the week", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed))
         let kinds = try await open.intentKinds(holding: "sync.setState", orOnceEnded: { await settings.model.settled() })
         await open.close()
 
-        // Assert
         #expect(initial == .editing(RoomSettings(name: "Room 0", topic: "", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)))
         #expect(kinds.contains("sync.setState"))
     }
@@ -600,12 +540,10 @@ struct WindowCommandsTests {
     /// and chooses the header's Threads tab in the conversation card (DESIGN.md 3.7.3). (⌥⌘I is View › Show Details
     /// since revision 3, DESIGN.md 3.13.1: `DetailsCompositionTests` covers it.)
     @Test func membersDriveTheInspectorAndThreadsTheTab() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         open.session.open(open.rooms[0], origin: .keyboard)
         await open.scene.settle { open.window.shownFacts?.room == open.rooms[0] }
 
-        // Act
         open.window.perform(.members)
         let collapsedAfterMembers = open.window.inspectorItem.isCollapsed
         let members = open.window.inspector.shown as? MemberListViewController
@@ -618,7 +556,6 @@ struct WindowCommandsTests {
         let list = open.window.threadsTab?.model?.room
         await open.close()
 
-        // Assert
         #expect(collapsedAfterMembers == false)
         #expect(membersContent == .members(open.rooms[0]))
         #expect(Set(members?.displayed.map(\.id) ?? []) == [AppScene.me, AppScene.alice])
@@ -631,11 +568,9 @@ struct WindowCommandsTests {
     /// View › Bigger, Smaller and Actual Size step the timeline's text size, keep it in the window's preferences, and
     /// disable themselves at the limits.
     @Test func textSizeCommandsStepTheSizeAndKeepIt() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let actualSizeAtLaunch = open.window.canPerform(.actualSize)
 
-        // Act
         open.window.perform(.bigger)
         let bigger = open.scene.preferences.textSize.points
         open.window.perform(.actualSize)
@@ -647,7 +582,6 @@ struct WindowCommandsTests {
         let smallerAtLimit = open.window.canPerform(.smaller)
         await open.close()
 
-        // Assert
         #expect(actualSizeAtLaunch == false)
         #expect(bigger == 16)
         #expect(actual == 15)
@@ -657,7 +591,6 @@ struct WindowCommandsTests {
 
     /// A text size step never clears the mounted transcript or moves the first fully visible message.
     @Test func aTextSizeStepKeepsTheReadingRowVisible() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 60)
         try await open.showRoomWithRows(open.rooms[0])
         let transcript = open.window.timeline
@@ -679,7 +612,6 @@ struct WindowCommandsTests {
         }
         let before = try #require(top())
 
-        // Act
         open.window.perform(.bigger)
         var frames = [top()]
         let rested = await open.scene.settleEnding {
@@ -692,7 +624,6 @@ struct WindowCommandsTests {
         let points = open.window.textLayout.style.textSize.points
         await open.close()
 
-        // Assert
         #expect(rested == .resting && points == 16 && prepared)
         #expect(frames.allSatisfy { $0.map { abs($0 - before) <= 1 } ?? false }, "The reading offset began at \(before), then read \(frames)")
     }
@@ -700,37 +631,31 @@ struct WindowCommandsTests {
     /// Go › Jump to First Unread shows the shown room's first event after the read position (no receipt: its first
     /// message).
     @Test func jumpToFirstUnreadShowsTheFirstEventAfterTheReadPosition() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 3)
         open.session.open(open.rooms[0], origin: .keyboard)
         let first = try EventId("$m0-0:fabric.test")
 
-        // Act
         open.window.perform(.jumpToFirstUnread)
         await open.commandsSettled()
         await open.close()
 
-        // Assert
         #expect(open.scene.milestones.milestones.contains(.navigated(.event(open.account.key, open.rooms[0], first))))
     }
 
     /// Edit › Search All Rooms focuses the toolbar's field, unscoped, and leaves the inspector alone; a search lists the
     /// local hit.
     @Test func searchAllRoomsFocusesTheFieldAndASearchListsTheLocalHit() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         open.window.perform(.searchAllRooms)
         let focused = open.window.window?.firstResponder === open.window.searchField.field
             || (open.window.window?.firstResponder as? NSTextView)?.delegate === open.window.searchField.field
         let pane = open.window.search
 
-        // Act
         pane?.search(for: "message")
         await open.scene.settle { pane?.page.cards.isEmpty == false }
         let hits = pane?.page.cards.map(\.result.record.event) ?? []
         await open.close()
 
-        // Assert
         #expect(focused)
         #expect(open.window.inspector.content == .empty)
         #expect(hits == [try EventId("$m0-0:fabric.test")])
@@ -739,11 +664,9 @@ struct WindowCommandsTests {
     /// Help › Fabric Help docks Slack's Keyboard Shortcuts pane in the right card under its title, its search field
     /// focused, and Help again closes it, as Slack's ⌘/ toggles its pane.
     @Test func helpDocksTheShortcutsPaneAndTogglesIt() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         try await open.show(open.rooms[0])
 
-        // Act
         open.window.perform(.help)
         let content = open.window.inspector.content
         let shown = open.window.split.isRightCardShown
@@ -755,7 +678,6 @@ struct WindowCommandsTests {
         let closed = !open.window.split.isRightCardShown
         await open.close()
 
-        // Assert
         #expect(content == .shortcuts && shown && title == "Keyboard Shortcuts")
         #expect(panel != nil && focused)
         #expect(closed && open.window.statistics.helpOpened == 1)
@@ -763,7 +685,6 @@ struct WindowCommandsTests {
 
     /// Rebinding Help changes the menu path that opens the real shortcut panel.
     @Test func helpFollowsItsAssignedAndRestoredKeys() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let command = WindowShortcuts.fabricHelp
         let bindings = ShortcutBindings.shared
@@ -772,7 +693,6 @@ struct WindowCommandsTests {
         let defaultKey = try #require(command.defaultKeys.first)
         let changed = MenuKeyEquivalent("h", [.command, .control, .option, .shift])
 
-        // Act
         let assigned = bindings.set([changed], for: command)
         let stale = try SearchCallShortcutTests.press(defaultKey, in: open.window)
         let before = open.window.statistics.helpOpened
@@ -788,7 +708,6 @@ struct WindowCommandsTests {
         let afterReset = open.window.statistics.helpOpened
         await open.close()
 
-        // Assert
         #expect(assigned == .available)
         #expect(!stale && before == 0)
         #expect(rebound && after == 1 && shown == "Keyboard Shortcuts")
@@ -802,7 +721,6 @@ struct WindowCommandsTests {
     /// person's own collapse, then brings it back. The list pane is a plain split item, so nothing in the window
     /// answers the standard `toggleSidebar:` for it, and an item sending that action was drawn disabled.
     @Test func showSidebarTogglesTheListPaneWithFocusInTheList() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2)
         let window = try #require(open.window.window)
         let split = open.window.split
@@ -816,7 +734,6 @@ struct WindowCommandsTests {
         let shownBefore = split.listItem.isCollapsed == false
         let forwardedBefore = router.statistics.forwarded
 
-        // Act
         let enabled = router.validateMenuItem(item)
         let answered = list.tryToPerform(action, with: item)
         let collapsed = (pane: split.listItem.isCollapsed, by: split.listCollapse, forwarded: router.statistics.forwarded - forwardedBefore)
@@ -825,7 +742,6 @@ struct WindowCommandsTests {
         let reopened = (pane: split.listItem.isCollapsed, by: split.listCollapse, forwarded: router.statistics.forwarded - forwardedBefore)
         await open.close()
 
-        // Assert
         #expect(item.title == "Show Sidebar")
         #expect(focused)
         #expect(shownBefore)
@@ -845,7 +761,6 @@ struct WindowCommandsTests {
     /// opens (DESIGN.md 3.29.2): Hide Sidebar while the list pane shows and Show Sidebar once the person collapsed it;
     /// Show Details while nothing is open and Hide Details while the shown room's details sheet is.
     @Test func viewMenuTitlesFollowTheListPaneAndTheDetails() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let window = open.window
         let view = try #require(window.menuBar.menu(.view))
@@ -858,7 +773,6 @@ struct WindowCommandsTests {
         try await open.show(open.rooms[0])
         await open.scene.settle { window.headerFacts != nil }
 
-        // Act
         let initial = titles()
         window.perform(.toggleSidebar)
         let collapsed = titles()
@@ -871,7 +785,6 @@ struct WindowCommandsTests {
         let closed = titles()
         await open.close()
 
-        // Assert
         #expect(initial == [L10n.menuHideSidebar(), L10n.menuShowDetails()])
         #expect(collapsed == [L10n.menuShowSidebar(), L10n.menuShowDetails()])
         #expect(form == .sheet)
@@ -881,18 +794,15 @@ struct WindowCommandsTests {
 
     /// Without an account (the sign-in shows) the commands that act on an account are disabled.
     @Test func accountCommandsAreDisabledWithoutAnAccount() async throws {
-        // Arrange
         let scene = try AppScene()
         let composition = scene.composition()
         let run = scene.launch(composition)
         await scene.runUntilFirstFrame()
 
-        // Act
         let enabled = [MenuCommand.newMessage, .newRoom, .joinRoom, .searchAllRooms, .search, .members, .markAsRead, .back, .togglePin, .toggleLowPriority]
             .filter { composition.window?.canPerform($0) == true }
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(enabled.isEmpty)
         #expect(end == .quit)
     }
@@ -901,7 +811,6 @@ struct WindowCommandsTests {
     /// disabled (DESIGN.md 3.29.2): the list is hidden with the shell, although its split item is not collapsed, so a
     /// press would only fold away the list the account will show.
     @Test func sidebarItemWaitsUnderTheSignInPage() async throws {
-        // Arrange
         let scene = try AppScene()
         let composition = scene.composition()
         let run = scene.launch(composition)
@@ -910,14 +819,12 @@ struct WindowCommandsTests {
         let view = try #require(window.menuBar.menu(.view))
         let sidebar = try #require(view.items.first { $0.action == FabricMenuAction.toggleListPane.selector })
 
-        // Act
         view.delegate?.menuNeedsUpdate?(view)
         let covered = (page: window.signInPage != nil, collapsed: window.split.listItem.isCollapsed)
         let title = sidebar.title
         let enabled = window.canPerform(.toggleSidebar)
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(covered.page && !covered.collapsed)
         #expect(title == L10n.menuShowSidebar())
         #expect(!enabled)

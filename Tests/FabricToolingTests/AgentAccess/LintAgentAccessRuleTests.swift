@@ -16,7 +16,6 @@ struct LintAgentAccessRuleTests {
     /// a comment) and registers no `ToolCase`, are findings; a tool whose scenario file calls it and registers its case,
     /// and a type of the tools' folder that is no tool, are not.
     @Test func everyToolNeedsAScenarioFileThatCallsItAndRegistersItsCase() async throws {
-        // Arrange
         let root = try LintRoot.make()
         try root.write("Sources/FabricAgentAccess/Tools/AlphaTool.swift", "enum AlphaTool: QueryTool {\n    static let name: ToolName = \"alpha_tool\"\n}\n")
         try root.write(
@@ -27,10 +26,8 @@ struct LintAgentAccessRuleTests {
         try root.write(
             "Tests/FabricSystemTests/AgentAccess/Tools/GammaToolToolTests.swift", "// calls \"gamma_tool\"\nstruct GammaToolToolTests {\n    let other = \"other_tool\"\n}\n")
 
-        // Act
         let result = try await root.lint(["--rules", "L31"])
 
-        // Assert
         #expect(result.status == 1)
         #expect(
             Self.lines(result.standardOutput) == [
@@ -44,7 +41,6 @@ struct LintAgentAccessRuleTests {
     /// declared in that tool's own body or in an extension of it, never against another tool's or a nested type's, so
     /// a scenario file that calls only its neighbour's name is a finding and the others are not.
     @Test func eachToolOfAFileIsCheckedAgainstItsOwnWireName() async throws {
-        // Arrange
         let root = try LintRoot.make()
         try root.write(
             "Sources/FabricAgentAccess/Tools/Pairs.swift",
@@ -75,10 +71,8 @@ struct LintAgentAccessRuleTests {
                 "struct \(suite) {\n    let call = \"\(call)\"\n}\n\nextension \(suite): ToolCaseProvider {\n}\n")
         }
 
-        // Act
         let result = try await root.lint(["--rules", "L31"])
 
-        // Assert
         #expect(result.status == 1)
         #expect(
             Self.lines(result.standardOutput) == [
@@ -90,7 +84,6 @@ struct LintAgentAccessRuleTests {
     /// allowlist are findings; the edge text values' own entry, another target's entry and a reveal named in a comment
     /// are not.
     @Test func toolsNeverRevealAndOnlyTheEdgeTextValuesAreOnTheAllowlist() async throws {
-        // Arrange
         let root = try LintRoot.make()
         try root.write(
             "Sources/FabricAgentAccess/Tools/Leaky.swift", "enum Leaky {\n    // value.revealText()\n    static func run(_ value: UserText) -> String { value.revealText() }\n}\n")
@@ -99,10 +92,8 @@ struct LintAgentAccessRuleTests {
             "scripts/reveal-allowlist.txt",
             "Sources/FabricAgentAccess/Wire/TextValues.swift\nSources/FabricAgentAccess/Tools/Leaky.swift  # a tool\nSources/FabricMedia/Upload.swift\n")
 
-        // Act
         let result = try await root.lint(["--rules", "L32"])
 
-        // Assert
         #expect(result.status == 1)
         #expect(
             Self.lines(result.standardOutput) == [
@@ -115,7 +106,6 @@ struct LintAgentAccessRuleTests {
     /// 1,200 characters are findings, in a production tool and in a fixture; literal text on the declaration's line or
     /// the next is not.
     @Test func toolTextIsOneLiteralWithinItsLimit() async throws {
-        // Arrange
         let root = try LintRoot.make()
         let long = String(repeating: "x", count: 1201)
         let fits = String(repeating: "y", count: 1200)
@@ -147,10 +137,8 @@ struct LintAgentAccessRuleTests {
 
             """)
 
-        // Act
         let result = try await root.lint(["--rules", "L33"])
 
-        // Assert
         #expect(result.status == 1)
         #expect(
             Self.lines(result.standardOutput) == [
@@ -165,7 +153,6 @@ struct LintAgentAccessRuleTests {
     /// descriptor, or imports it `@testable`, is a finding; the descriptor types, a file that does not import the
     /// target and a test outside the agent-access folder are not.
     @Test func agentAccessSystemTestsReadOnlyDescriptors() async throws {
-        // Arrange
         let root = try LintRoot.make()
         try root.write(
             "Sources/FabricAgentAccess/Catalog/Types.swift",
@@ -177,10 +164,8 @@ struct LintAgentAccessRuleTests {
         try root.write("Tests/FabricSystemTests/AgentAccess/Support/Unrelated.swift", "import FabricJSON\n\nstruct AccessServer {}\n")
         try root.write("Tests/FabricHostTests/HostTests.swift", "import FabricAgentAccess\n\nlet server: AccessServer? = nil\n")
 
-        // Act
         let result = try await root.lint(["--rules", "L34"])
 
-        // Assert
         #expect(result.status == 1)
         #expect(
             Self.lines(result.standardOutput) == [
@@ -193,7 +178,6 @@ struct LintAgentAccessRuleTests {
     /// the agent's composition and the test host's server, are findings; the construction inside `compose`, the two
     /// callers and a test target are not.
     @Test func onlyTheCompositionBuildsTheServer() async throws {
-        // Arrange
         let root = try LintRoot.make()
         try root.write(
             "Sources/FabricAgentAccess/Composition/AgentAccess.swift",
@@ -203,10 +187,8 @@ struct LintAgentAccessRuleTests {
         try root.write("Sources/FabricAppRole/Rogue.swift", "func rogue() {\n    _ = AccessServer.init(catalog: 3)\n    _ = try? AgentAccess.compose(parts)\n}\n")
         try root.write("Tests/FabricAgentAccessTests/World.swift", "func world() { _ = AccessServer(catalog: 4) }\n")
 
-        // Act
         let result = try await root.lint(["--rules", "L35"])
 
-        // Assert
         #expect(result.status == 1)
         #expect(
             Self.lines(result.standardOutput) == [
@@ -220,7 +202,6 @@ struct LintAgentAccessRuleTests {
     /// outside its own file, and an agent-access file other than the step consent submitter on the consent allowlist are
     /// findings; a comment, the anchor writer's own file, an app-side file and another target's allowlist entry are not.
     @Test func agentProcessCodeNeverWritesGrantsOrBuildsConsent() async throws {
-        // Arrange
         let root = try LintRoot.make()
         try root.write(
             "Sources/FabricAgentAccess/Grants/Grants.swift", "// StepConsentSubmitter is the app's\nstruct Grants {\n    let writer: AccessGrantWriter\n}\n")
@@ -231,10 +212,8 @@ struct LintAgentAccessRuleTests {
             "scripts/consent-allowlist.txt",
             "Sources/FabricRuntime/AgentAccess/AppSide/StepConsentSubmitter.swift\nSources/FabricAgentAccess/Steps/Consent.swift\nSources/FabricE2EE/Devices.swift\n")
 
-        // Act
         let result = try await root.lint(["--rules", "L36"])
 
-        // Assert
         #expect(result.status == 1)
         #expect(
             Self.lines(result.standardOutput) == [
@@ -249,7 +228,6 @@ struct LintAgentAccessRuleTests {
     /// constructed `VisibleRoom` in a tool or an event kind are findings; the seam's reads, ordinary text that starts
     /// with "Update", on one line or many, and the framework's own folders are not.
     @Test func toolsAndEventKindsReachTheEngineOnlyThroughTheSeam() async throws {
-        // Arrange
         let root = try LintRoot.make()
         try root.write(
             "Sources/FabricAgentAccess/Tools/Reads.swift",
@@ -260,10 +238,8 @@ struct LintAgentAccessRuleTests {
         try root.write("Sources/FabricAgentAccess/Events/Kinds/Arrived.swift", "enum Arrived {\n    let room = VisibleRoom(id: 1)\n}\n")
         try root.write("Sources/FabricAgentAccess/Composition/Seam.swift", "let reader: DatabaseReader? = nil\n")
 
-        // Act
         let result = try await root.lint(["--rules", "L37"])
 
-        // Assert
         #expect(result.status == 1)
         let seam = "reach the engine through AccountReads, DirectoryReads, DeviceReads or CommandDrafts (agent access 6.0, AA-L7)"
         #expect(

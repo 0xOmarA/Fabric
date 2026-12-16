@@ -21,7 +21,6 @@ struct RoomPreviewSmallWindowTests {
     /// A public room with a long name and topic, previewed in the whole of a 760 × 480 pt window as the conversation card
     /// places it, its Join handled as the window handles it: Join is shown, drawn whole and inside the window.
     @Test func joinIsDrawnWholeInsideASmallWindow() async throws {
-        // Arrange
         let room = try RoomId("!plans:example.org")
         let model = RoomPreviewModel(source: AnsweredPreview(room: room), time: ManualTimeSource().timeSource)
         let page = RoomPreviewPageController(model: model, photos: nil, offers: RoomPreviewOffers(mayJoin: true, mayKnock: true))
@@ -37,7 +36,6 @@ struct RoomPreviewSmallWindowTests {
             if case .showing = model.state { true } else { false }
         }
 
-        // Act
         content.layoutSubtreeIfNeeded()
         let join = page.actionButton
         let frame = join.convert(join.bounds, to: content)
@@ -46,7 +44,6 @@ struct RoomPreviewSmallWindowTests {
         let size = content.frame.size
         window.close()
 
-        // Assert
         #expect(size == NSSize(width: 760, height: 480), "\(size)")
         #expect(shown)
         #expect(join.bounds.width > 0 && join.bounds.height > 0, "\(join.bounds)")

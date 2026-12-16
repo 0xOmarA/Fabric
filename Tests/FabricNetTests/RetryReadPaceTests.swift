@@ -30,18 +30,15 @@ struct RetryReadPaceTests {
     /// Three 503s in a row wait 2, 4 and 8 s, the request after each going exactly when its pause ends; the fourth
     /// request's answer ends the read.
     @Test func threeServerErrorsWaitTwoFourAndEightSeconds() async throws {
-        // Arrange
         let fixture = try CoordinatorFixture()
         let read = Self.read(fixture)
 
-        // Act
         let first = await Self.refuse(fixture, thenWait: .seconds(2))
         let second = await Self.refuse(fixture, thenWait: .seconds(4))
         let third = await Self.refuse(fixture, thenWait: .seconds(8))
         await fixture.transport.next().respond(status: 200, body: #"{"capabilities":{}}"#)
         let received = await read.value
 
-        // Assert
         #expect([first, second, third] == [PauseEnd(before: 1, after: 2), PauseEnd(before: 2, after: 3), PauseEnd(before: 3, after: 4)])
         #expect((try? received.get())?.trace.attempt == 4)
     }
@@ -49,11 +46,9 @@ struct RetryReadPaceTests {
     /// A wake's epoch during the 4 s pause starts the count again: the 503 after it waits 2 s. A second wake 6 s after
     /// the first, within 60 s of it, does not: the count goes on, and the 503 after it waits its third step, 8 s, not 2 s.
     @Test func twoEpochsWithinAMinuteResetTheCountOnce() async throws {
-        // Arrange
         let fixture = try CoordinatorFixture()
         let read = Self.read(fixture)
 
-        // Act
         let observed = await following(fixture) { network -> [PauseEnd] in
             let first = await Self.refuse(fixture, thenWait: .seconds(2))
             await fixture.transport.next().respond(status: 503, headers: ["Content-Type": "text/html"], body: "<html>busy</html>")
@@ -71,7 +66,6 @@ struct RetryReadPaceTests {
         await fixture.transport.next().respond(status: 200, body: #"{"capabilities":{}}"#)
         let received = await read.value
 
-        // Assert
         #expect(observed == [PauseEnd(before: 1, after: 2), PauseEnd(before: 3, after: 4), PauseEnd(before: 5, after: 6)])
         #expect((try? received.get())?.trace.attempt == 6)
     }

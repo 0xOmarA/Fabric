@@ -11,14 +11,11 @@ import Testing
     /// `ProgramArguments` of the checked-in template and of every plist `bundle.sh` renders (both real channels, a test
     /// copy's tests identity and the platform suite's scratch identifier) select the agent role.
     @Test func roleDispatchSelectsOnlyByTheCanonicalArgument() throws {
-        // Arrange
         let rendered = try [["--channel", "development"], ["--channel", "release"], ["--suite", "gui"], ["--suite", "platform"]].map(Self.render)
         let plists = [Repository.agentTemplate] + rendered
 
-        // Act
         let roles = try plists.map { try LaunchRole.parse(try Repository.programArguments(of: $0)) }
 
-        // Assert
         #expect(roles == [.agent, .agent, .agent, .agent, .agent])
         #expect(try Repository.programArguments(of: Repository.agentTemplate) == ["Contents/MacOS/Fabric", "--fabric-role=agent"])
     }
@@ -27,16 +24,13 @@ import Testing
     /// every plist `bundle.sh` renders declares exactly `<bundle id>.mcp` for its own identifier, so the bridge's
     /// lookup name and launchd's reservation can never disagree.
     @Test func renderedPlistsDeclareExactlyTheirAgentAccessService() throws {
-        // Arrange
         let options = [["--channel", "development"], ["--channel", "release"], ["--suite", "gui"], ["--suite", "platform"]]
         let identifiers = ["app.fabric.mac.dev", "app.fabric.mac", "app.fabric.mac.tests", "app.fabric.mac.platformtest"]
         let rendered = try options.map(Self.render)
 
-        // Act
         let template = try Self.agentKeys(Repository.agentTemplate)
         let keys = try rendered.map(Self.agentKeys)
 
-        // Assert
         #expect(template.MachServices == ["@AGENT_ACCESS_SERVICE@": true])
         #expect(keys.map(\.MachServices) == identifiers.map { [$0 + ".mcp": true] })
         #expect(keys.map(\.Label) == identifiers.map { $0 + ".agent" })
@@ -58,13 +52,10 @@ import Testing
     /// Every near miss of the plist's agent argument is refused by the parser with the position it was found at,
     /// and none falls back to the app role, which would start a UI from launchd.
     @Test func malformedVariantsOfThePlistArgumentAreRefusedAndNoneSelectsTheApp() throws {
-        // Arrange
         let variants = try Self.malformedVariants()
 
-        // Act
         let errors = variants.map(Self.failure)
 
-        // Assert
         let expected: [LaunchArgumentError?] = [
             .repeatedRoleArgument(positions: [1, 2]), .repeatedRoleArgument(positions: [1, 2]),
             .unrecognizedRoleArgument(position: 1), .unrecognizedRoleArgument(position: 1),
@@ -76,14 +67,11 @@ import Testing
     /// The built `Fabric` executable, started with each malformed variant, exits with `EX_USAGE` from
     /// `LaunchRole.select` before any role code runs (BB-A32, BB-A28's refusal half).
     @Test func builtExecutableExitsWithUsageStatusOnEveryMalformedRoleArgument() throws {
-        // Arrange
         let executable = Repository.buildProducts.appending(path: "Fabric")
         let variants = try Self.malformedVariants()
 
-        // Act
         let statuses = try variants.map { try Processes.run(executable, arguments: Array($0.dropFirst())).status }
 
-        // Assert
         #expect(statuses == Array(repeating: EX_USAGE, count: variants.count))
     }
 

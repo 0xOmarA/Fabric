@@ -34,7 +34,6 @@ struct ThreadListCompositionTests {
     /// that the lease answers `notOwned` by design (the panel asks again the next time it opens), so the answer would
     /// depend on how fast the launch acquires the lease.
     @Test func threadsPanelAsksTheServerThroughTheLeaseAndListsTheScriptedRoot() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.transport.answer(.get, Self.threadsPath, status: 200, body: Self.threadsAnswer)
         }
@@ -42,7 +41,6 @@ struct ThreadListCompositionTests {
         open.session.open(Self.room, origin: .keyboard)
         await open.scene.settle { open.window.shownFacts?.room == Self.room }
 
-        // Act
         open.window.perform(.threads)
         let threads = open.window.threadsTab
         await open.scene.settle {
@@ -56,7 +54,6 @@ struct ThreadListCompositionTests {
         let text = threads.flatMap { list in list.displayed.first.map { list.text(of: $0) } }
         await open.close()
 
-        // Assert
         #expect(requests.count == 1)
         #expect(requests.first?.query("include") == "all")
         #expect(requests.first?.authorization == .bearer(AppScene.accessToken))

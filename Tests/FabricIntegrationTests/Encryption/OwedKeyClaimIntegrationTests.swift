@@ -22,7 +22,6 @@ struct OwedKeyClaimIntegrationTests {
     @Test
     func aDeviceWithNoKeyLeftIsClaimedAgainAtAGrowingPaceUntilItGetsTheKey() async throws {
         try await EncryptionScenario.with { scenario in
-            // Arrange
             let bob = try await scenario.register("bob")
             let carol = try await scenario.register("carol")
             let nio = try await scenario.nio(bob)
@@ -38,7 +37,6 @@ struct OwedKeyClaimIntegrationTests {
                     .rewrite([.delete(path: "one_time_keys/\(carol.userID.rawValue)")]), times: 3)
                 let eventsBefore = try await scenario.puts(containing: "/send/m.room.encrypted/").count
 
-                // Act
                 let sending = driver.start(try .text("owed to carol"), to: room)
                 try await scenario.settle()
                 let eventsAtOnce = try await scenario.puts(containing: "/send/m.room.encrypted/").count - eventsBefore
@@ -66,7 +64,6 @@ struct OwedKeyClaimIntegrationTests {
                         liveClaims: liveClaims, eventsAfter: eventsAfter, decrypted: decrypted)
             }
 
-            // Assert
             await nio.stop()
             await carolsNio.stop()
             #expect(run.sent.outcome == .withheldFrom([WithheldDevice(user: carol.userID, target: .device(carol.deviceID), code: .noOlm)]))
@@ -84,7 +81,6 @@ struct OwedKeyClaimIntegrationTests {
     @Test
     func aDeviceThatLeavesItsOwnersListIsClaimedNoLonger() async throws {
         try await EncryptionScenario.with { scenario in
-            // Arrange
             let bob = try await scenario.register("bob")
             let carol = try await scenario.register("carol")
             let nio = try await scenario.nio(bob)
@@ -105,7 +101,6 @@ struct OwedKeyClaimIntegrationTests {
                 let claimsWhileListed = try await Self.claims(in: scenario) - claimsBefore
                 await carolsNio.stop()
 
-                // Act
                 _ = try await scenario.server.request(
                     RawAdminRequest(method: .post, path: "/_matrix/client/v3/logout", body: .object(JSONObject())), as: carol)
                 try await device.sync()
@@ -116,7 +111,6 @@ struct OwedKeyClaimIntegrationTests {
                 return (claimsAtSend: claimsAtSend, claimsWhileListed: claimsWhileListed, claimsAfter: claimsAfter, liveClaims: liveClaims)
             }
 
-            // Assert
             await nio.stop()
             #expect(run.claimsAtSend == 1)
             #expect(run.claimsWhileListed == 3)

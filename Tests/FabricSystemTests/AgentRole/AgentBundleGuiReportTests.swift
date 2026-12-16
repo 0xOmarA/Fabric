@@ -21,10 +21,8 @@ struct AgentBundleGuiReportTests {
     /// each time). The run fails only when the agent never mapped WebRTC, so a small attributed figure could not come
     /// from a reading of anything.
     @Test func headlessRoleFootprintReport() async throws {
-        // Arrange
         let megabyte: Int64 = 1_024 * 1_024
 
-        // Act
         let measured = try await BundledAgentScenario.with { context in
             try await context.waitUntilCaughtUp()
             let idle = try AgentFootprint.measure(try await context.root.waitForPhase(.running, build: context.bundle.build))
@@ -39,7 +37,6 @@ struct AgentBundleGuiReportTests {
             return HeadlessFootprints(idle: idle, afterCatchUp: try AgentFootprint.measure(caughtUpPid))
         }
 
-        // Assert
         #expect(measured.idle.mapsWebRTC)
         try ReportRun.record(
             try ReportFigure(scenario: "agent.headless.idleFootprint", unit: .bytes, samples: [measured.idle.bytes], target: FigureTarget(.median, limit: 25 * megabyte)))
@@ -59,10 +56,8 @@ struct AgentBundleGuiReportTests {
     /// BB-A28's footprint figure: the agent's footprint after every tenth of 300 messages a nio peer sends into an
     /// encrypted room, each awaited in the agent's store, against the 40 MB agent row (p99 of the 30 samples).
     @Test func agentFootprintUnderTrafficReport() async throws {
-        // Arrange
         let megabyte: Int64 = 1_024 * 1_024
 
-        // Act
         let samples = try await BundledAgentScenario.with { context in
             let peer = try await context.scenario.peer("traffic")
             let room = try await bundledWithin("the agent's device keys are published and the room is shared", .seconds(120)) {
@@ -81,7 +76,6 @@ struct AgentBundleGuiReportTests {
             return samples
         }
 
-        // Assert
         #expect(samples.count == 30)
         try ReportRun.record(try ReportFigure(scenario: "agent.trafficFootprint", unit: .bytes, samples: samples, target: FigureTarget(.p99, limit: 40 * megabyte)))
     }
@@ -90,10 +84,8 @@ struct AgentBundleGuiReportTests {
     /// runs the suite fixture job over a 10,000-event store, against its 40 MB budget (the largest sample). The run fails
     /// only when the job never ends within ten minutes, which `AgentBundleGuiTests` gates without a clock.
     @Test func dataJobFootprintReport() async throws {
-        // Arrange
         let megabyte: Int64 = 1_024 * 1_024
 
-        // Act
         let observed = try await BundledAgentScenario.with(environment: ["FABRIC_DATA_JOB": "footprint"]) { context in
             let store = try await DataJobProbe.prepare(context).store
             let pid = try await context.root.waitForPhase(.running, build: context.bundle.build)
@@ -106,7 +98,6 @@ struct AgentBundleGuiReportTests {
             return DataJobSamples(finished: try !DataJobProbe.isRunning(store), samples: samples)
         }
 
-        // Assert
         #expect(observed.finished)
         try ReportRun.record(
             try ReportFigure(scenario: "agent.dataJobFootprint", unit: .bytes, samples: observed.samples, target: FigureTarget(.p99, limit: 40 * megabyte)))
@@ -115,10 +106,8 @@ struct AgentBundleGuiReportTests {
     /// PN-S36's restart figure (F-PN22, F-PN28): from the new `FabricBuildID` installed in place to launchd's agent of the
     /// disk build reporting `running`, its 10 s throttle included, against 20 s.
     @Test func agentRestartOnUpdateReport() async throws {
-        // Arrange
         let bound = Duration.seconds(20)
 
-        // Act
         let elapsed = try await BundledAgentScenario.with(keepAlive: true) { context in
             _ = try await context.root.waitForPhase(.running, build: context.bundle.build)
             let update = try context.bundle.installUpdateInPlace()
@@ -127,7 +116,6 @@ struct AgentBundleGuiReportTests {
             return start.duration(to: ContinuousClock.now)
         }
 
-        // Assert
         try ReportRun.record(try ReportFigure(scenario: "agent.restartOnUpdate", durations: [elapsed], target: FigureTarget(.median, limit: Int64(bound / .nanoseconds(1)))))
     }
 }

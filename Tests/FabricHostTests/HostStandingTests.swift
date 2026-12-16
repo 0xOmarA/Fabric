@@ -20,7 +20,6 @@ struct HostStandingTests {
     /// Every combination of background delivery, agent access and the account set reads `AgentStanding`'s stampless row,
     /// except delivery on with no account, which a host reads as `wanted`.
     @Test func hostSourceReadsTheStamplessTable() async throws {
-        // Arrange
         var rows: [HostStandingRow] = []
         for delivery in [BackgroundDeliveryPreference.on, .off] {
             for access in [AgentAccessPreference.on, .off] {
@@ -30,7 +29,6 @@ struct HostStandingTests {
             }
         }
 
-        // Act
         var read: [StandingRead] = []
         for row in rows {
             let stores = try await HostStores.make()
@@ -38,7 +36,6 @@ struct HostStandingTests {
             read.append(await HostStandingSource(preferences: stores.preferences, registry: stores.registry).read())
         }
 
-        // Assert
         #expect(
             read == [
                 .read(.wanted), .read(.wanted), .read(.wanted), .read(.wanted),
@@ -49,7 +46,6 @@ struct HostStandingTests {
     /// With delivery off, agent access on and an account signed in, the host waits idle while nothing is demanded and
     /// starts under `own(.only([account]), .silent)` once the `setAccessDemand` line names the account.
     @Test func setAccessDemandStartsTheHostOnTheDemandedAccount() async throws {
-        // Arrange
         let stores = try await HostStores.make()
         let account = try await stores.write(HostStandingRow(delivery: .off, access: .on, accounts: .some))
         let demand = HostDemand()
@@ -59,11 +55,9 @@ struct HostStandingTests {
         let idle = await standing.serving.apply(.reread)
         let waiting = Task { await standing.waitUntilServing(quit: WakeSignal()) }
 
-        // Act
         demand.set([account])
         let started = await waiting.value
 
-        // Assert
         #expect(idle == .changed(.idle(.noDemand)))
         #expect(started == .started(OwnershipPlan(scope: .only([account]), posting: .silent)))
     }

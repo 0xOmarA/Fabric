@@ -27,7 +27,6 @@ struct ProfilePhotoStagingCompositionTests {
     /// this test queued it behind a device removal waiting for its password.) The picture is removed a step after the
     /// intent's end is committed, so the test waits for that, failing at rest if it stays.
     @Test func photoCancelledWhileQueuedKeepsItsPictureUntilTheIntentEnds() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         let parts = try PhotoParts(open)
@@ -42,7 +41,6 @@ struct ProfilePhotoStagingCompositionTests {
         await open.scene.settle { transport.count(.put, Self.namePath) == 1 }
         let picture = try Self.picture()
 
-        // Act
         let photoRun = Task { await profile.setPhoto(picture) }
         _ = await CommitWait.until(feed: parts.feed) { () async -> Bool? in
             await AccountDepartureCompositionTests.liveIntents(of: ProfilePhotoKind.id, in: parts.readers) > 0 ? true : nil
@@ -61,7 +59,6 @@ struct ProfilePhotoStagingCompositionTests {
         let stagedAfterwards = parts.staging.names()
         await open.close()
 
-        // Assert
         #expect(cancelled == .failed(.cancelled))
         #expect(stagedWhileQueued.count == 1)
         #expect(uploadsWhileQueued == 0, "the photo did not wait for the earlier name")
@@ -73,7 +70,6 @@ struct ProfilePhotoStagingCompositionTests {
     /// The server refuses the upload as too large: the intent fails, the owner run removes it, and its staged picture is
     /// deleted with it, so nothing is left in the folder.
     @Test func photoWhoseUploadIsRefusedLeavesNoStagedPicture() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         let parts = try PhotoParts(open)
@@ -83,14 +79,12 @@ struct ProfilePhotoStagingCompositionTests {
         transport.answer(.put, pathPrefix: "/_matrix/media/v3/upload/", status: 413, body: #"{"errcode":"M_TOO_LARGE","error":"Too large"}"#)
         let picture = try Self.picture()
 
-        // Act
         let outcome = await parts.profile.setPhoto(picture)
         let staged = parts.staging.names()
         let live = await AccountDepartureCompositionTests.liveIntents(of: ProfilePhotoKind.id, in: parts.readers)
         let avatarWrites = transport.count(.put, Self.avatarPath)
         await open.close()
 
-        // Assert
         #expect(outcome == .tooLarge)
         #expect(staged.isEmpty)
         #expect(live == 0)
@@ -102,7 +96,6 @@ struct ProfilePhotoStagingCompositionTests {
     /// `staging/profile-photo/` comes back with the user's picture in it, so the other process's wipe lease never meets a
     /// directory without its store (backbone 3.1, CR-W13-71). The test puts the directory back before the window closes.
     @Test func photoStagedAfterTheWipeRetiredTheAccountDirectoryFailsAndCreatesNothing() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         let parts = try PhotoParts(open)
@@ -116,7 +109,6 @@ struct ProfilePhotoStagingCompositionTests {
         let tombstone = directory.deletingLastPathComponent().appending(path: ".wipe-" + directory.lastPathComponent, directoryHint: .isDirectory)
         try FileManager.default.moveItem(at: directory, to: tombstone)
 
-        // Act
         let outcome = await parts.profile.setPhoto(picture)
         let recreated = FileManager.default.fileExists(atPath: directory.path(percentEncoded: false))
         try? FileManager.default.removeItem(at: directory)
@@ -125,7 +117,6 @@ struct ProfilePhotoStagingCompositionTests {
         let uploads = transport.count(.put, Self.avatarPath)
         await open.close()
 
-        // Assert
         #expect(outcome == .failed(.internalFault))
         #expect(!recreated)
         #expect(live == 0)

@@ -30,12 +30,10 @@ extension PlatformChecks {
         /// launchd stopped the headless role meanwhile, and whether switching it on again started it. Only the switch's
         /// states and the status after switching on are asserted; the job's reaction is recorded.
         @Test(.opensSystemSettingsOrControlCenter, .registersABackgroundItem, .takesFocus) func backgroundItemIsListedAndItsSwitchTurnsOffAndOnAgain() async throws {
-            // Arrange
             let facts = try FactRecord("PN-M3-login-items")
             let roles = try await bundle.startBothRoles()
             let names = [bundle.identity.displayName, bundle.identity.bundleName]
 
-            // Act
             let shown = try facts.note("shown", driver.readLoginItem(names: names))
             let switchedOff = try driver.setLoginItem(names: [shown.matchedName], to: .off)
             try await facts.note("statusWhenOff", bundle.perform("registrationStatus", on: .app).value("status"))
@@ -51,7 +49,6 @@ extension PlatformChecks {
                 restarted ? AgentReaction.restarted : (Processes.isAlive(roles.agent.pid) ? .stillRunning : .stopped))
             try facts.finish()
 
-            // Assert
             #expect(shown.state == .on)
             #expect(switchedOff.state == .off)
             #expect(switchedOn.state == .on)
@@ -66,7 +63,6 @@ extension PlatformChecks {
         /// Dock's own click is not performed, because keeping a tile in the Dock would change the owner's Dock; a Dock
         /// click opens through the same LaunchServices call.
         @Test(.registersABackgroundItem, .takesFocus) func headlessRoleStaysInvisibleAndAFinderOpenReachesTheInterface() async throws {
-            // Arrange
             let facts = try FactRecord("PN-M3-invisibility")
             let roles = try await bundle.startBothRoles()
             let withInterface = try facts.note("withInterface", driver.presence(of: bundle.presenceTarget))
@@ -74,7 +70,6 @@ extension PlatformChecks {
             _ = await Processes.awaitExit(of: roles.interface.pid, within: .seconds(10))
             try facts.note("dockSettledAfterQuit", Self.dockSettles(bundle, using: driver, within: .seconds(5)))
 
-            // Act
             let watched = try facts.note("headlessOnly", driver.watchPresence(of: bundle.presenceTarget, for: .seconds(3)))
             let report = try driver.presence(of: bundle.presenceTarget)
             try facts.note("headless", report.processes.first { $0.pid == roles.agent.pid })
@@ -89,7 +84,6 @@ extension PlatformChecks {
             try facts.note("interfaceLaunches", later.filter { $0.kind == .launched && $0.role == .app }.map(\.pid))
             try facts.finish()
 
-            // Assert
             #expect(withInterface.dockTiles.showsAtLeastOneTile)
             #expect(withInterface.processes.contains { $0.pid == roles.interface.pid && $0.policy == .regular })
             #expect(watched.maxSwitcherEntries == 0)

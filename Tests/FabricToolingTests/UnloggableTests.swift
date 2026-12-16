@@ -135,16 +135,13 @@ struct UnloggableScriptTests {
     /// which is what the check requires; one compiler run with the script's flags, told to check every file whatever
     /// errors an earlier one has, type-checks the control snippet and the module's file.
     @Test func checkPassesWhenTheWrapperFailsToCompileInALogger() async throws {
-        // Arrange
         let compiler = try makeCompiler(unloggable: "Safe", loggable: "")
         let modules = compiler.modules.resolvingSymlinksInPath().path(percentEncoded: false)
         let flags = "-typecheck -swift-version 6 -package-name fixture -I \(modules.hasSuffix("/") ? String(modules.dropLast()) : modules) "
 
-        // Act
         let result = try await check(compiler, table: "Wrap Safe\n")
         let calls = try calls(of: compiler)
 
-        // Assert
         #expect(result.status == 0)
         #expect(result.standardError.contains("check-unloggable: Wrap.Safe is unloggable"))
         #expect(calls.count == 1)
@@ -156,13 +153,10 @@ struct UnloggableScriptTests {
     /// A type that is not marked `PublicLogValue` and still compiles in a `.public` interpolation of `Log` fails the
     /// check, whatever the wrappers do: the facade's general overload has lost its `.public` (requirement 8).
     @Test func checkFailsWhenAnUnmarkedTypeCompilesInAPublicInterpolation() async throws {
-        // Arrange
         let compiler = try makeCompiler(unloggable: "Safe", loggable: "", publicLoggable: true)
 
-        // Act
         let result = try await check(compiler, table: "Wrap Safe\n")
 
-        // Assert
         #expect(result.status == 1)
         #expect(result.standardError.contains("check-unloggable: Wrap.Safe is unloggable"))
         #expect(result.standardError.contains("check-unloggable: a type not marked PublicLogValue compiles in a .public interpolation of Log"))
@@ -171,14 +165,11 @@ struct UnloggableScriptTests {
     /// A wrapper that gained `CustomStringConvertible` compiles inside a logger and fails the check, while its
     /// neighbours on the same row, checked in the same compiler run, are still judged unloggable.
     @Test func checkFailsWhenAWrapperCompilesInALogger() async throws {
-        // Arrange
         let compiler = try makeCompiler(unloggable: "Safe Sealed", loggable: "Leaky")
 
-        // Act
         let result = try await check(compiler, table: "Wrap Safe Leaky Sealed\n")
         let calls = try calls(of: compiler)
 
-        // Assert
         #expect(result.status == 1)
         #expect(result.standardError.contains("check-unloggable: Wrap.Sealed is unloggable"))
         #expect(calls.count == 1)
@@ -191,13 +182,10 @@ struct UnloggableScriptTests {
     /// overload added to `LogInterpolation` that takes any value) fails the check and is not judged unloggable, while
     /// its neighbour on the row still is.
     @Test func checkFailsWhenAWrapperFailsInALoggerButCompilesThroughTheFacade() async throws {
-        // Arrange
         let compiler = try makeCompiler(unloggable: "Safe", loggable: "", facadeLoggable: "Open")
 
-        // Act
         let result = try await check(compiler, table: "Wrap Safe Open\n")
 
-        // Assert
         #expect(result.status == 1)
         #expect(result.standardError.contains("check-unloggable: Wrap.Safe is unloggable"))
         #expect(result.standardError.contains("check-unloggable: Wrap.Open compiles inside Log"))
@@ -208,13 +196,10 @@ struct UnloggableScriptTests {
     /// A compile error for any other reason than the missing conformance proves nothing and fails the check, echoing
     /// the compiler's first lines.
     @Test func checkFailsWhenTheWrapperTypeDoesNotExist() async throws {
-        // Arrange
         let compiler = try makeCompiler(unloggable: "Safe", loggable: "")
 
-        // Act
         let result = try await check(compiler, table: "Wrap Missing\n")
 
-        // Assert
         #expect(result.status == 1)
         #expect(result.standardError.contains("check-unloggable: Wrap.Missing failed for an unexpected reason"))
         #expect(result.standardError.contains("cannot find type 'Missing' in scope"))
@@ -224,14 +209,11 @@ struct UnloggableScriptTests {
     /// another row passes: the compiler stops at the missing import, so the script checks the other modules again in
     /// a second run without that module's file.
     @Test func checkFailsWhenTheModuleCannotBeImported() async throws {
-        // Arrange
         let compiler = try makeCompiler(unloggable: "Safe", loggable: "")
 
-        // Act
         let result = try await check(compiler, table: "Wrap Safe\nNoSuchModule Safe\n")
         let calls = try calls(of: compiler)
 
-        // Assert
         #expect(result.status == 1)
         #expect(result.standardError.contains("check-unloggable: Wrap.Safe is unloggable"))
         #expect(result.standardError.contains("check-unloggable: NoSuchModule.Safe failed for an unexpected reason"))
@@ -251,7 +233,6 @@ struct UnloggableScriptTests {
         PackageFolder(name: "Fabric_2.X", packageName: "fabric_2_x"),
     ])
     func checkDerivesTheSwiftPMPackageNameFromAFolderWithHyphensAndDots(folder: PackageFolder) async throws {
-        // Arrange
         let compiler = try makeCompiler(unloggable: "Safe", loggable: "")
         let scripts = compiler.scratch.appending(path: "\(folder.name)/scripts", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: scripts, withIntermediateDirectories: true)
@@ -260,14 +241,12 @@ struct UnloggableScriptTests {
         let tableURL = compiler.scratch.appending(path: "table.txt")
         try "Wrap Safe\n".write(to: tableURL, atomically: true, encoding: .utf8)
 
-        // Act
         let result = try await Tooling.run(
             scripts.appending(path: "check-unloggable.sh"),
             arguments: ["--table", tableURL.path(percentEncoded: false), "--modules-dir", compiler.modules.path(percentEncoded: false)],
             environment: compiler.environment)
         let calls = try calls(of: compiler)
 
-        // Assert
         #expect(result.status == 0)
         #expect(result.standardError.contains("check-unloggable: Wrap.Safe is unloggable"))
         #expect(calls.count == 1)

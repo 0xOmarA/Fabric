@@ -16,13 +16,11 @@ import Testing
     /// given up and reported, with their number, as the session's events: every tone sent is reported. The events are read
     /// once the session ended, which finishes them, so a report that never comes fails the test instead of holding it.
     @Test func tonesTheAudioDoesNotCarryAreReportedAsRefused() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let engine = WebRTCCallEngine(configuration: .automated, time: time.timeSource)
         let session = try await engine.prepare(MediaSessionRequest(iceServers: [], capture: Self.synthetic))
         let events = engine.events(session)
 
-        // Act
         await engine.sendTone(session, .one)
         await engine.sendTone(session, .two)
         await time.settle()
@@ -35,7 +33,6 @@ import Testing
             }
         }
 
-        // Assert
         #expect(givenUp == [.one, .two])
         #expect(reported == 2)
     }

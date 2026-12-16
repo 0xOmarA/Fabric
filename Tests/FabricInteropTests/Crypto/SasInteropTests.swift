@@ -15,7 +15,6 @@ import Testing
     /// them altered; vodozemac's `verify_mac` accepts Fabric's v2 MACs and refuses one made for another key;
     /// the accept commitment matches the oracle's; and both refuse an all-zero ephemeral key.
     @Test func sasBytesAndMacsMatchVodozemac() async throws {
-        // Arrange
         var generator = SplitMix64(seed: 0x5A5_0019)
         let alice = try SasDevice(user: "@alice:fabric.test", device: "FABRICDEV")
         let bob = try SasDevice(user: "@bob:vodozemac.test", device: "VODODEV")
@@ -33,7 +32,6 @@ import Testing
             "short_authentication_string": ["decimal", "emoji"], "org.example.note": "Grüße ✓",
         ]
 
-        // Act
         let observed = try await EIPeer.with(.vodozemac) { oracle in
             try await runs.asyncMap { try await Self.observe($0, alice: alice, bob: bob, start: startContent, oracle: oracle) }
         }
@@ -45,7 +43,6 @@ import Testing
         }
         let fabricZeroKey = Self.refusal(of: Array(repeating: 0, count: 32))
 
-        // Assert
         #expect(observed.flatMap(\.fabricCodes).count == 16)
         #expect(observed.flatMap(\.fabricCodes) == observed.flatMap(\.vodozemacCodes))
         #expect(observed.flatMap(\.fabricMacs).count == 48)

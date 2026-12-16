@@ -16,7 +16,6 @@ struct PublicHistoryIntegrationTests {
     @Test
     func anOutsiderReadsAWorldReadableRoomToItsBeginningAndNothingElse() async throws {
         try await DirectoryScenario.with(use: .outsiderReadsWorldReadableRoom) { scenario in
-            // Arrange
             let open = try await scenario.createPublicRoom(name: "Open History", worldReadable: true)
             let closed = try await scenario.createPublicRoom(name: "Members Only")
             for index in 1...25 {
@@ -24,7 +23,6 @@ struct PublicHistoryIntegrationTests {
             }
             try await scenario.say("not for outsiders", in: closed, as: scenario.alice)
 
-            // Act
             let listed = try await scenario.bobReader.worldReadableRooms().map(\.id)
             var events: [ReceivedEvent] = []
             var from: PaginationToken?
@@ -40,7 +38,6 @@ struct PublicHistoryIntegrationTests {
             }
             let members = try await scenario.executor.expect(GetMembersByRoom(roomId: open), as: scenario.alice).chunk ?? []
 
-            // Assert
             #expect(listed.contains(open))
             #expect(!listed.contains(closed))
             #expect(events.compactMap(PreviewIntegrationTests.body) == (1...25).reversed().map { "open \($0)" })

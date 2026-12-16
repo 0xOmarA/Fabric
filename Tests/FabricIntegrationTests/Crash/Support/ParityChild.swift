@@ -191,10 +191,8 @@ struct RealKillParityChild {
     /// fails on.
     @Test(.enabled(if: ParityChildLaunch.current != nil))
     func childRunsItsWorkloadUntilItsParentKillsIt() async throws {
-        // Arrange
         let launch = try #require(ParityChildLaunch.current)
 
-        // Act
         let end = await CrashPoints.withRules([launch.rule], world: launch.root, onHalt: { boundary in
             ParityChannel.announce("halted \(boundary.text)")
             ParityChannel.waitForTheKill()
@@ -208,7 +206,6 @@ struct RealKillParityChild {
         }
         ParityChannel.announce(end)
 
-        // Assert
         #expect(end == "halted", "the workload ended without reaching its kill boundary")
     }
 }

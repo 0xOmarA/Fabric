@@ -20,7 +20,6 @@ struct SaveMediaCapabilityTests {
     /// A plain file: Save to File… offers "report.txt" and writes Bob's bytes where Alice chose, fetched with her token.
     @Test func saveToFileWritesNiosFileWhereChosen() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob", extensions: CapabilityServer.mediaExtensions)
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Files", members: [alice])
@@ -35,11 +34,9 @@ struct SaveMediaCapabilityTests {
             let destination = try TestScratch.newFolder(named: "saved").appending(path: "kept.txt", directoryHint: .notDirectory)
             app.files.destination = destination
 
-            // Act
             try await app.perform(.saveToFile, on: sent)
             try await app.settle("the file saved") { FileManager.default.fileExists(atPath: destination.path(percentEncoded: false)) }
 
-            // Assert
             let media = try #require(url.split(separator: "/").last.map(String.init))
             let downloads = try await app.listener.finishedLog { $0.method == "GET" && $0.path.contains("/media/download/") && $0.path.hasSuffix(media) }
             #expect(app.files.suggestedNames == ["report.txt"])
@@ -53,7 +50,6 @@ struct SaveMediaCapabilityTests {
     /// An encrypted file: what is written is the plaintext Bob encrypted, never the ciphertext tuwunel stores.
     @Test func saveToFileWritesTheDecryptedFileOfAnEncryptedRoom() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(
                 prefix: "bob", extensions: CapabilityServer.mediaExtensions + CapabilityServer.crossSigningExtensions)
             try await bob.crossSignOwnDevice()
@@ -72,11 +68,9 @@ struct SaveMediaCapabilityTests {
             let destination = try TestScratch.newFolder(named: "saved").appending(path: "secret.txt", directoryHint: .notDirectory)
             app.files.destination = destination
 
-            // Act
             try await app.perform(.saveToFile, on: sent)
             try await app.settle("the file saved") { FileManager.default.fileExists(atPath: destination.path(percentEncoded: false)) }
 
-            // Assert
             #expect(app.files.suggestedNames == ["secret.txt"])
             #expect(try Data(contentsOf: destination) == notes)
             #expect(app.prompts.informations.isEmpty)
@@ -86,7 +80,6 @@ struct SaveMediaCapabilityTests {
     /// Cancel in the save panel: nothing is fetched and nothing is written.
     @Test func cancelledSaveFetchesNothing() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob", extensions: CapabilityServer.mediaExtensions)
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Files", members: [alice])
@@ -99,11 +92,9 @@ struct SaveMediaCapabilityTests {
                 CapabilityMediaMessage(messageType: "m.file", name: "report.txt", url: url, mimeType: "text/plain", size: Int64(notes.count)), to: room)
             try await app.settle("Bob's file in Alice's timeline") { (try? app.shownMedia().contains { $0.event == sent }) == true }
 
-            // Act
             try await app.perform(.saveToFile, on: sent)
             try await app.settle("the app at rest") { true }
 
-            // Assert
             let media = try #require(url.split(separator: "/").last.map(String.init))
             let downloads = try await app.listener.finishedLog { $0.method == "GET" && $0.path.contains("/media/download/") && $0.path.hasSuffix(media) }
             #expect(app.files.suggestedNames == ["report.txt"])

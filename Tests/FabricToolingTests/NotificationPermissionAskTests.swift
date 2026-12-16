@@ -15,12 +15,10 @@ struct NotificationPermissionAskTests {
     /// permission center, is one of the listed lines, and each listed line is still there; the presenter's
     /// `requestAuthorization()` is `NotificationPermission.request()` and nothing else.
     @Test func thePresenterAsksOnlyThroughItsPermission() async throws {
-        // Arrange
         let root = Tooling.repositoryRoot
         let sources = try await RepositoryFiles.tracked().filter { $0.hasPrefix("Sources/") && $0.hasSuffix(".swift") }
         let presenter = try Self.codeLines(of: root.appending(path: "Sources/FabricPlatform/Notifications/UserNotificationPresenter.swift"))
 
-        // Act
         var asking: [String: [String]] = [:]
         for path in sources {
             let lines = try Self.codeLines(of: root.appending(path: path)).filter { line in NotificationPermissionAsk.calls.contains { line.contains($0) } }
@@ -31,7 +29,6 @@ struct NotificationPermissionAskTests {
         let request = presenter.firstIndex(of: "package func requestAuthorization() async -> AuthorizationRequestOutcome {")
         let body = request.map { Array(presenter[($0 + 1)...].prefix(2)) }
 
-        // Assert
         #expect(asking == NotificationPermissionAsk.lines)
         #expect(body == ["await permission.request()", "}"])
     }

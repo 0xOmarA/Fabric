@@ -13,7 +13,6 @@ struct OwnDeviceRequestLineLayoutTests {
     /// `ownDeviceRequestLineFitsItsPane`: offered 200, 240, 300 and 420 pt, each form takes the pane's width and no more,
     /// so nothing (the button and the glyph included) is drawn outside the pane.
     @Test func ownDeviceRequestLineFitsItsPane() throws {
-        // Arrange
         let lines = [
             OwnDeviceRequestLine(deviceName: "Ava Chen's iPhone 15 Pro Max for Travels", methods: .supported),
             OwnDeviceRequestLine(deviceName: nil, methods: .supported),
@@ -22,7 +21,6 @@ struct OwnDeviceRequestLineLayoutTests {
         ]
         let widths: [CGFloat] = [200, 240, 300, 420]
 
-        // Act
         var measured: [(String, CGFloat, CGFloat)] = []
         for line in lines {
             for width in widths {
@@ -32,7 +30,6 @@ struct OwnDeviceRequestLineLayoutTests {
             }
         }
 
-        // Assert
         for (sentence, width, drawn) in measured {
             #expect(drawn == width, "\(sentence) at \(width) pt is \(drawn) pt wide")
         }

@@ -26,7 +26,6 @@ struct SyncEngineIntegrityTests {
     @Test
     func toDeviceAcknowledgedOnlyAfterPowerSafeCommit() async throws {
         try await EngineFixture.with(proxyClock: .virtual) { fixture in
-            // Arrange
             let bob = try await fixture.peer("bob")
             let owner = try await fixture.acquire()
             try await owner.publishDeviceKeys()
@@ -39,7 +38,6 @@ struct SyncEngineIntegrityTests {
             try await fixture.net.proxy.reached(.waiting, 1)
             let heldFirst = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.decryptedBody(event, snapshot) }
 
-            // Act
             var body: String?
             var releases = 0
             while body == nil, releases < Self.continuationLimit {
@@ -53,7 +51,6 @@ struct SyncEngineIntegrityTests {
             _ = try await task.value.get()
             await bob.stop()
 
-            // Assert
             #expect(heldFirst == nil)
             #expect(body == "acknowledged after commit")
             #expect(durability.fullfsync == .enabled)
@@ -69,7 +66,6 @@ struct SyncEngineIntegrityTests {
     @Test
     func poisonItemsDoNotBlockBatchOrRoom() async throws {
         try await EngineFixture.with(proxyClock: .virtual) { fixture in
-            // Arrange
             let room = try await fixture.createRoom(name: "Poison")
             let owner = try await fixture.acquire()
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.streaming(snapshot) }
@@ -82,7 +78,6 @@ struct SyncEngineIntegrityTests {
             try await fixture.net.proxy.addRule(
                 ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .present), .replace(ReplacementResponse(status: 200, body: .text(body)), forward: .never), times: 1)
 
-            // Act
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.token(snapshot) == next }
             let ids = try ["$good1", "$surrogate", "$good2", "$long", "$notype"].map(PoisonBody.event)
             let placed = try await owner.read { snapshot throws(StoreFailure) in
@@ -96,7 +91,6 @@ struct SyncEngineIntegrityTests {
             let stateRows = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(StateValidityProbe.ofRoom, room.rawValue) }
             let position = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.token(snapshot) }
 
-            // Assert
             #expect(placed == [true, true, true, false, false])
             #expect(summary != .notSummarised)
             #expect(stateRows.contains("m.room.power_levels|2"))
@@ -114,7 +108,6 @@ struct SyncEngineIntegrityTests {
     @Test(arguments: [ProxyProfile.specMinimum, .lazyEverywhere])
     func profileRunsKeepStreamCorrect(_ profile: ProxyProfile) async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             try await fixture.net.proxy.setProfiles([profile])
             let room = try await fixture.createRoom(name: "Profiles")
             let owner = try await fixture.acquire()
@@ -128,13 +121,11 @@ struct SyncEngineIntegrityTests {
             sent.append(try await fixture.send("after rename", to: room))
             let last = try #require(sent.last)
 
-            // Act
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.placed(last, in: room, snapshot) }
             let stored = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(StoredItemsQuery.ofRoom, room.rawValue) }
             let name = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(StateEventProbe.ofKey, Parameters(room.rawValue, "m.room.name")) }
             let server = try await fixture.serverOrder(of: room)
 
-            // Assert
             #expect(Array(StoredOrder(rows: stored).mainEvents.suffix(5)) == sent.map(\.rawValue))
             #expect(Array(server.suffix(5)) == sent.map(\.rawValue))
             #expect(name == [rename.rawValue])

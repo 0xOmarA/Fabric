@@ -44,7 +44,6 @@ struct AttentionTests {
     /// Weaker oracle: the thresholds of PN 1.7.9 and 1.11.3; facts are published once and only the clock
     /// moves, so any reliance on republication would show (attack R1-B2).
     @Test func attentionPredicatesUseTheirClockNotPublication() throws {
-        // Arrange
         var clock = ManualClock()
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let room = try RoomId("!room:example.org")
@@ -54,7 +53,6 @@ struct AttentionTests {
         var seen: [Bool] = []
         var focused: [Bool] = []
 
-        // Act
         for step in [Duration.milliseconds(500), .milliseconds(500), .seconds(118), .seconds(2), .seconds(178), .seconds(1)] {
             clock.advance(by: step)
             seen.append(facts.isSeen(row: row, at: clock.now))
@@ -62,7 +60,6 @@ struct AttentionTests {
         }
         let refreshed = facts.refreshingLastInput(idle: .seconds(10), at: clock.now)
 
-        // Assert
         #expect(seen == [false, true, true, false, false, false])
         #expect(focused == [true, true, true, true, true, false])
         #expect(refreshed.isSeen(row: row, at: clock.now))
@@ -74,19 +71,16 @@ struct AttentionTests {
     /// stale published fact cannot hide recent input elsewhere and an idle reading cannot move recency
     /// backwards (backbone 2.3); the agent's `.none` facts stay `.none`.
     @Test func refreshKeepsTheLaterOfPublishedAndSystemWideInput() throws {
-        // Arrange
         let clock = ManualClock()
         let later = clock.start + .seconds(100)
         let facts = AttentionFacts.app(
             AppAttention(window: .keyAndVisible, session: .active, lastInput: .last(later), timeline: .none))
         let idle = FixedIdle(idle: .seconds(50))
 
-        // Act
         let keptPublished = facts.refreshingLastInput(idle: idle.idleNow(), at: clock.start + .seconds(120))
         let tookSystem = facts.refreshingLastInput(idle: idle.idleNow(), at: clock.start + .seconds(200))
         let agent = AttentionFacts.none.refreshingLastInput(idle: .zero, at: clock.start)
 
-        // Assert
         #expect(keptPublished == .app(AppAttention(window: .keyAndVisible, session: .active, lastInput: .last(later), timeline: .none)))
         #expect(
             tookSystem
@@ -100,7 +94,6 @@ struct AttentionTests {
     /// both predicates false, because a receipt or a suppressed notification needs every condition at once
     /// (PN 1.11.3, C5).
     @Test func nothingIsFocusedOrSeenWhenTheSessionIsInactiveOrTheWindowNotKey() throws {
-        // Arrange
         let clock = ManualClock()
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let room = try RoomId("!room:example.org")
@@ -115,12 +108,10 @@ struct AttentionTests {
         ]
         let at = clock.start + .seconds(2)
 
-        // Act
         let results = variants.map { facts in
             [facts.isSeen(row: row, at: at), facts.isFocused(account: account, room: room, thread: .main, at: at)]
         }
 
-        // Assert
         #expect(results == Array(repeating: [false, false], count: 4))
     }
 }

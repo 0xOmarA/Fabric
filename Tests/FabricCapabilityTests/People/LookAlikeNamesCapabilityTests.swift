@@ -19,7 +19,6 @@ struct LookAlikeNamesCapabilityTests {
     /// message to a room the account is in: both senders read as their names alone, with no aside.
     @Test func aSameServerLookAlikeIsNamedAloneWithNothingBeside() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let me = try await scenario.server.registerUser(prefix: "me")
             let alice = try await scenario.server.counterpart(prefix: "alice")
             let mallory = try await scenario.server.counterpart(prefix: "mallory")
@@ -31,12 +30,10 @@ struct LookAlikeNamesCapabilityTests {
             let app = try await scenario.launchApp()
             _ = try await app.signIn(me)
 
-            // Act
             try await app.open(room)
             try await app.settle("both messages under their senders' names") { (try? Self.senders(in: app))?.count == 2 }
             let senders = try Self.senders(in: app)
 
-            // Assert
             #expect(senders == ["Alice", "\u{0410}lice"])
         }
     }

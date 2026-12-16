@@ -12,20 +12,17 @@ import Testing
 struct RollbackMarkerSyncTests {
     /// An older build's marker of a device that signed in before, and the same document emptied.
     @Test func olderBuildsMarkerIsEmptiedOnceAndAnEmptyOneIsLeftAlone() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         let old = #"{"type":"app.fabric.rollback_marker.OLDDEVICE","content":{"store_id":"00112233445566778899aabbccddeeff","watermark":4,"v":1}}"#
         let emptied = #"{"type":"app.fabric.rollback_marker.GONEDEVICE","content":{}}"#
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", accountData: [old, emptied])))
 
-        // Act
         try await local.apply(through: "s1")
         let afterFirst = try await Self.retirements(local)
         local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s2", accountData: [old])))
         try await local.apply(through: "s2")
         let afterSecond = try await Self.retirements(local)
 
-        // Assert
         #expect(afterFirst == ["app.fabric.rollback_marker.OLDDEVICE"])
         #expect(afterSecond == afterFirst)
     }

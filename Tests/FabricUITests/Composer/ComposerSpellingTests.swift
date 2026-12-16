@@ -21,7 +21,6 @@ struct ComposerSpellingTests {
     /// Turning correction off stops automatic correction and text replacement in every box at once, the conversation's,
     /// the thread's and an edit's, and leaves the underline and grammar marks; smart quotes and dashes stay off throughout.
     @Test func correctionOffReachesEveryBoxAtOnce() {
-        // Arrange
         let formatting = Self.everythingOn()
         let conversation = ComposerControllerFixture()
         let thread = ComposerControllerFixture()
@@ -34,11 +33,9 @@ struct ComposerSpellingTests {
         let views = [conversation.controller.textView, thread.controller.textView, editor.composer.textView]
         let before = views.map(Self.switches)
 
-        // Act
         formatting.spelling.choices.correctsAutomatically = false
         let after = views.map(Self.switches)
 
-        // Assert
         #expect(before.allSatisfy { $0 == [true, true, true, true] })
         #expect(after.allSatisfy { $0 == [false, false, true, true] }, "\(after)")
         #expect(views.allSatisfy { !$0.isAutomaticQuoteSubstitutionEnabled && !$0.isAutomaticDashSubstitutionEnabled })
@@ -48,7 +45,6 @@ struct ComposerSpellingTests {
     /// Automatically and Text Replacement are one choice; Check Spelling While Typing and Check Grammar With Spelling are
     /// their own; Smart Quotes and Smart Dashes are unavailable in a box.
     @Test func editMenuItemsShowAndChangeTheOneChoice() {
-        // Arrange
         let formatting = Self.everythingOn()
         let first = ComposerControllerFixture()
         let second = ComposerControllerFixture()
@@ -61,7 +57,6 @@ struct ComposerSpellingTests {
         let underline = NSMenuItem(title: "Check Spelling While Typing", action: #selector(NSTextView.toggleContinuousSpellChecking(_:)), keyEquivalent: "")
         let quotes = NSMenuItem(title: "Smart Quotes", action: #selector(NSTextView.toggleAutomaticQuoteSubstitution(_:)), keyEquivalent: "")
 
-        // Act
         _ = first.controller.textView.validateMenuItem(correct)
         let shownOn = correct.state
         first.controller.textView.toggleAutomaticSpellingCorrection(correct)
@@ -73,7 +68,6 @@ struct ComposerSpellingTests {
         let quotesEnabled = first.controller.textView.validateMenuItem(quotes)
         first.controller.textView.toggleAutomaticQuoteSubstitution(quotes)
 
-        // Assert
         #expect(shownOn == .on)
         #expect(shownOff == (.off, .off))
         #expect(!formatting.spelling.choices.correctsAutomatically)
@@ -86,7 +80,6 @@ struct ComposerSpellingTests {
     /// replacement in any box, the conversation's, the thread's or an edit's, and Edit › Spelling and Grammar › Correct
     /// Spelling Automatically shows it off; the red underline and grammar marks stay on, since they change nothing.
     @Test func correctionIsOffUntilThePersonTurnsItOn() {
-        // Arrange
         let formatting = ComposerFormattingPreference()
         let conversation = ComposerControllerFixture()
         let edited = ComposerControllerFixture()
@@ -95,11 +88,9 @@ struct ComposerSpellingTests {
         let editor = InlineEditorView(composer: edited.controller, formatting: formatting)
         let correct = NSMenuItem(title: "Correct Spelling Automatically", action: #selector(NSTextView.toggleAutomaticSpellingCorrection(_:)), keyEquivalent: "")
 
-        // Act
         let switches = [conversation.controller.textView, editor.composer.textView].map(Self.switches)
         _ = conversation.controller.textView.validateMenuItem(correct)
 
-        // Assert
         #expect(switches.allSatisfy { $0 == [false, false, true, true] }, "\(switches)")
         #expect(correct.state == .off)
         #expect(ComposerSpellingChoices.standard == ComposerSpellingChoices(correctsAutomatically: false, underlinesMisspellings: true, checksGrammar: true))

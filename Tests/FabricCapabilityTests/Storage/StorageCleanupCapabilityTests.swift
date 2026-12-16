@@ -27,7 +27,6 @@ struct StorageCleanupCapabilityTests {
     /// store keeps none of its messages but still its state.
     @Test func storageCleanupForgettingARemovedConversationDeletesItsMessagesFromThisMac() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Old project", members: [alice])
@@ -42,7 +41,6 @@ struct StorageCleanupCapabilityTests {
             try await app.settle("the conversation held after the removal") { (try? app.listStanding(of: room)) == .held(.removed) }
             let leftBefore = try await scenario.server.leftRooms(of: alice)
 
-            // Act
             try await app.pressDetailsRow("Forget Conversation…") { command in
                 if case .forget = command { true } else { false }
             }
@@ -50,7 +48,6 @@ struct StorageCleanupCapabilityTests {
             try await app.settle("the conversation gone from the list") { !session.listModel.content.items.contains { $0.id == room } }
             try await app.settle("its messages gone from this Mac", untilAsync: { (try? await app.storedEvents(of: room).messages) == 0 })
 
-            // Assert
             let kept = try await app.storedEvents(of: room)
             let leftAfter = try await scenario.server.leftRooms(of: alice)
             let forgets = try await app.listener.finishedLog { $0.method == "POST" && $0.path.hasSuffix("/forget") }

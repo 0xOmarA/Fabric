@@ -34,7 +34,6 @@ struct CommandKindsSystemTests {
     /// order, once.
     @Test func unknownCommandKindWaitsInInboxAndRunsAfterUpdate() async throws {
         try await HostRig.with(named: "command-kinds") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
             let older = catchUp.owner
             let account = catchUp.account
@@ -46,7 +45,6 @@ struct CommandKindsSystemTests {
             let newerSendVersion = SendRoomEventKind.payloadVersions.current + 1
             let roomPuts = RequestPattern(.put, pathPrefix: "/_matrix/client/v3/rooms/")
 
-            // Act
             let unknown = try await older.submitSend("newer kind in R", to: roomR, account: account.key, commandKind: "fabric.next.sendRoomEvent")
             let behind = try await older.submitSend("known send behind it in R", to: roomR, account: account.key)
             try await older.submitText("send in S", to: roomS, account: account.key)
@@ -92,7 +90,6 @@ struct CommandKindsSystemTests {
             let rFinal = kinds.sentBodies(in: roomR)
             let sFinal = kinds.sentBodies(in: roomS)
 
-            // Assert
             #expect(sWhileOlder == ["send in S"])
             #expect(rWhileOlder.isEmpty)
             #expect(inboxWhileOlder == [unknown.command, behind.command])

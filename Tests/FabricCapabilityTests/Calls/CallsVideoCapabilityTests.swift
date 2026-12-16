@@ -35,7 +35,6 @@ struct CallsVideoCapabilityTests {
     /// call, and once Bob answers with video from nio her call window is the video window.
     @Test func callVideoFromTheConversationMenuOffersVideoAtNio() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Bob and Alice", members: [alice])
@@ -44,7 +43,6 @@ struct CallsVideoCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.open(room)
 
-            // Act
             try await app.choose(.startVideoCall)
             let placed = try await app.settleCall(in: room, "Alice's video invite sent") { phase in
                 if case .inviting(let invite) = phase, case .delivered = invite.delivery { true } else { false }
@@ -60,7 +58,6 @@ struct CallsVideoCapabilityTests {
                 if case .connecting = phase { true } else { false }
             }
 
-            // Assert
             let calls = try app.calls
             #expect(media.engine.preparedCaptures.map(\.audio) == [.microphone])
             #expect(media.engine.preparedCaptures.map(\.video) == [.camera(.systemDefault)])
@@ -79,7 +76,6 @@ struct CallsVideoCapabilityTests {
     /// `m.call.answer` whose SDP carries the video section; her call window is the video window.
     @Test func callVideoFromNioRingsAsVideoAndIsAnsweredWithTheCamera() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Bob and Alice", members: [alice])
@@ -98,13 +94,11 @@ struct CallsVideoCapabilityTests {
                 (try? app.shownCallEvents().contains { $0.event == invite }) == true
             }
 
-            // Act
             try await app.pressInRing(.answer, of: room)
             let answered = try await app.settleCall(in: room, "Alice's video answer sent") { phase in
                 if case .connecting = phase { true } else { false }
             }
 
-            // Assert
             let calls = try app.calls
             let answers = try await scenario.server.contentHistory(of: room, as: bob.account).filter { $0.type == "m.call.answer" }
             let received = try await bob.roomEvents(in: room).filter { $0.type == "m.call.answer" }

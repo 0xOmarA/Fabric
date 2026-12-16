@@ -25,7 +25,6 @@ struct PresenceOffCapabilityTests {
     @Test(arguments: servers)
     func presenceControlsAndLinesFollowWhatTheServerKeeps(on kind: HomeserverKind, presence: PresenceKeeping) async throws {
         try await CapabilityScenario.run(configuration: ServerConfiguration(presence: presence), on: kind) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -34,7 +33,6 @@ struct PresenceOffCapabilityTests {
             try await app.open(room)
             let window = try app.window
 
-            // Act
             let form = try await app.openAccountInformation()
             try await app.settle("what the server does with presence judged") { session.settings.presence.serverPresence != .unknown }
             let judged = session.settings.presence.serverPresence
@@ -47,7 +45,6 @@ struct PresenceOffCapabilityTests {
             let aliceAtTheServer = try? await scenario.server.presence(of: alice.userID, as: bob.account).presence
             let syncs = try await app.listener.log().filter { $0.path == "/_matrix/client/v3/sync" }.compactMap { $0.query["set_presence"] }
 
-            // Assert
             let showOnline = NSSelectorFromString("toggleShowOnline:")
             let status = NSSelectorFromString("openStatusSettings:")
             #expect(syncs.contains("online"))
@@ -79,7 +76,6 @@ struct PresenceOffCapabilityTests {
     /// Show when I'm online and the Status field are back.
     @Test func controlsComeBackWhenTheServerKeepsPresenceAgain() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             let refusal = try await app.listener.addRule(
@@ -92,12 +88,10 @@ struct PresenceOffCapabilityTests {
             try await app.settle("Online status's line") { form.facts.presenceOff }
             let refused = form.facts
 
-            // Act
             try await app.listener.removeRule(refusal)
             _ = try await app.openAccountInformation()
             try await app.settle("Show when I'm online back") { !form.facts.presenceOff && form.facts.showOnline != nil }
 
-            // Assert
             #expect(refused.showOnline == nil)
             #expect(refused.status == nil)
             #expect(session.settings.presence.serverPresence == .kept)

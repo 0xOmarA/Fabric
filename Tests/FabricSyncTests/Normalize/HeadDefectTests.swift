@@ -50,14 +50,11 @@ struct HeadDefectTests {
     /// and then carries no lists.
     @Test(arguments: Head.allCases)
     func onlyAnUnreadableDeviceListsSectionIsReportedLost(head: Head) throws {
-        // Arrange
         let body = SyncBodies.response(rooms: [], headSections: head.sections)
 
-        // Act
         let units = try SyncBodies.units(body, frame: try SyncBodies.incremental())
         let metadata = try #require(units.compactMap(\.finalHeadMetadata).last)
 
-        // Assert
         #expect(metadata.deviceListsUnreadable == head.losesDeviceLists)
         if head.losesDeviceLists {
             guard case .unknown = metadata.deviceLists else {

@@ -17,7 +17,6 @@ struct RedactRouteTests {
     /// its content `{"redacts": <target>, "reason": "spam"}`, and no `/redact`; a member's is exactly one `/redact` of the
     /// target with the reason and no `PUT /send`. Both succeed.
     @Test func guestRedactionGoesThroughSendOnV118AndMembersUseRedact() async throws {
-        // Arrange
         let target = try EventId("$theirs:example.org")
         let guest = try await SendHarness.make(profile: .guest)
         let member = try await SendHarness.make(profile: .member)
@@ -26,13 +25,11 @@ struct RedactRouteTests {
         let guestRemoval = RedactCommand(room: SendHarness.room, target: .event(target), reason: .stated("spam"), transaction: .generate())
         let memberRemoval = RedactCommand(room: SendHarness.room, target: .event(target), reason: .stated("spam"), transaction: .generate())
 
-        // Act
         let guestOutcome = try await guest.settle(try await guest.submit(guestRemoval))
         let memberOutcome = try await member.settle(try await member.submit(memberRemoval))
         let guestPuts = guest.server.puts
         let guestContents = try guestPuts.map { try JSONDocument.parse($0.body).root.value() }
 
-        // Assert
         #expect(guestOutcome == .succeeded)
         #expect(guestPuts.map(\.eventType) == ["m.room.redaction"])
         #expect(guestPuts.map(\.transaction) == [guestRemoval.transaction])

@@ -10,14 +10,13 @@ import UniformTypeIdentifiers
 struct MediaViewerGalleryTests {
     /// A 40 pt Gaussian crosses 10% to 90% intensity in about 103 points.
     @Test func backingSoftensSharpEdgesAndReusesTheRenderWhileZooming() throws {
-        // Arrange
         let bounds = CGRect(x: 0, y: 0, width: 400, height: 300)
         let white = CIImage(color: .white).cropped(to: CGRect(x: 200, y: 0, width: 200, height: 300))
         let chart = white.composited(over: CIImage(color: .black))
         let pixels = try #require(CIContext().createCGImage(chart, from: bounds))
         let backing = MediaViewerBacking(pixels)
         let area = CGSize(width: 1200, height: 900)
-        // Act
+
         let result = try #require(backing.image(covering: area))
         let data = try #require(result.tiffRepresentation)
         let sample = try #require(NSBitmapImageRep(data: data))
@@ -26,7 +25,7 @@ struct MediaViewerGalleryTests {
         }
         let transition = edge.count { (0.1...0.9).contains($0) }
         let points = CGFloat(transition) * area.width / CGFloat(sample.pixelsWide)
-        // Assert
+
         #expect(backing.image(covering: area) === result)
         #expect((90...116).contains(points))
         #expect(backing.image(covering: CGSize(width: 700, height: 900)) !== result)
@@ -60,7 +59,6 @@ struct MediaViewerGalleryTests {
     /// Spinner, progress, actions, zoom and the centered failure stack use the measured viewer frames.
     @Test(arguments: Example.allCases, ComponentGalleryAppearance.allCases)
     func galleryKeepsItsVisibleStates(_ example: Example, _ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let viewer = Self.makeViewer()
         let previewSize = CGSize(width: 616, height: 440)
         let previewBounds = CGRect(origin: .zero, size: previewSize)
@@ -78,7 +76,6 @@ struct MediaViewerGalleryTests {
         viewer.increasesContrast = appearance.increasedContrast
         viewer.reducesTransparency = appearance.increasedContrast
 
-        // Act
         viewer.show(content, preview: example == .waiting ? nil : preview, position: 2, count: 3, hasPrevious: true, hasNext: true)
         switch example {
         case .waiting, .loadingUnknown, .videoWaiting: break
@@ -106,7 +103,6 @@ struct MediaViewerGalleryTests {
                     nativePlayer: nativePlayer.frame, picture: viewer.shownPictureFrame())
         }
 
-        // Assert
         #expect(viewer.spinner.isHidden == (example != .waiting && example != .videoWaiting))
         #expect(viewer.progressBar.isHidden == (example != .loadingKnown && example != .loadingUnknown))
         #expect(viewer.progressBar.isIndeterminate == (example != .loadingKnown))
@@ -152,7 +148,6 @@ struct MediaViewerGalleryTests {
     /// The underlying conversation is dimmed, as under Slack's viewer, even at the first frame of the viewer's reveal.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func theEntranceScrimDimsThePreviousSurface(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 220, height: 160)
         let host = NSView(frame: CGRect(origin: .zero, size: size))
         let conversation = NSView(frame: host.bounds)
@@ -161,7 +156,6 @@ struct MediaViewerGalleryTests {
         host.addSubview(conversation)
         let viewer = Self.makeViewer()
 
-        // Act
         viewer.install(in: host)
         viewer.isHidden = true
         let first = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host })
@@ -172,7 +166,6 @@ struct MediaViewerGalleryTests {
         try GalleryOutput.calls.save(last, as: "media-viewer-returned-content-\(appearance.appearance.rawValue)")
         let after = try #require(last.colorAt(x: 40, y: 40)?.usingColorSpace(.sRGB))
 
-        // Assert
         #expect(before.redComponent < 0.7 && before.redComponent > 0.3)
         #expect(after.redComponent > 0.8 && after.greenComponent < 0.3)
         #expect(host.subviews.count == 1 && host.subviews.first === conversation)
@@ -180,13 +173,11 @@ struct MediaViewerGalleryTests {
 
     /// Layout and repeated indeterminate updates keep the current 1.2 second sweep.
     @Test func anIndeterminateBarKeepsItsSweepThroughResize() throws {
-        // Arrange
         let viewer = Self.makeViewer()
         let bar = viewer.progressBar
         bar.frame = CGRect(x: 0, y: 0, width: 400, height: 3)
         bar.progress = nil
 
-        // Act
         let first = try #require(bar.sweepIdentity)
         bar.frame.size.width = 480
         bar.layoutSubtreeIfNeeded()
@@ -194,7 +185,6 @@ struct MediaViewerGalleryTests {
         let resized = bar.sweepIdentity
         viewer.reducesMotion = true
 
-        // Assert
         #expect(resized == first)
         #expect(bar.sweepIdentity == nil)
         #expect(bar.isIndeterminate)
@@ -203,7 +193,6 @@ struct MediaViewerGalleryTests {
     /// Samples both tips of the sweep against the surrounding area while the preview remains visible.
     @Test(arguments: [-0.18, 0.96], ComponentGalleryAppearance.allCases)
     func everySweepFrameClipsToItsTrack(_ position: CGFloat, _ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let viewer = Self.makeViewer()
         let bar = viewer.progressBar
         viewer.reducesMotion = true
@@ -216,7 +205,6 @@ struct MediaViewerGalleryTests {
         canvas.bounds = CGRect(x: 0, y: 0, width: 180, height: 22)
         canvas.backgroundColor = NSColor.black.cgColor
 
-        // Act
         track.removeFromSuperlayer()
         track.position = CGPoint(x: 30, y: 10)
         segment.frame.origin.x = position
@@ -227,7 +215,6 @@ struct MediaViewerGalleryTests {
         context.flushGraphics()
         try GalleryOutput.calls.save(rendered, as: "media-viewer-progress-\(position < 0 ? "entry" : "exit")-\(appearance.appearance.rawValue)")
 
-        // Assert
         let inside = position < 0 ? 32 : 147
         let outside = position < 0 ? 24 : 156
         #expect(try #require(rendered.colorAt(x: inside, y: 11)?.usingColorSpace(.sRGB)).redComponent >= 0.94)
@@ -238,7 +225,6 @@ struct MediaViewerGalleryTests {
     /// Play shows a denser circle under the pointer and a denser one again while held, and returns to rest (B-93).
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func playShowsDistinctHoverAndHeldFaces(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let side = CGFloat(24)
         let button = MediaViewerPlayButton()
         button.image = NSImage(systemSymbolName: "play.fill", accessibilityDescription: nil)
@@ -254,7 +240,6 @@ struct MediaViewerGalleryTests {
             return try #require(bitmap.colorAt(x: 24, y: 5)?.usingColorSpace(.sRGB)).redComponent
         }
 
-        // Act
         let rest = try face("rest")
         button.setHovered(true)
         let hovered = try face("hover")
@@ -265,7 +250,6 @@ struct MediaViewerGalleryTests {
         button.setHovered(false)
         let settled = try face("rest-after-exit")
 
-        // Assert
         #expect(rest - hovered > 0.08 && hovered - held > 0.08, "rest \(rest), hover \(hovered), held \(held)")
         #expect(abs(restored - hovered) < 0.01 && abs(settled - rest) < 0.01)
     }
@@ -279,7 +263,6 @@ struct MediaViewerGalleryTests {
     /// The same 24 pt control shows both faces without re-laying out the picture.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func theManualAnimationHasVisiblePlayAndStopFaces(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let storage = NSMutableData()
         let target = try #require(CGImageDestinationCreateWithData(storage, UTType.gif.identifier as CFString, 2, nil))
         let pictureSize = CGSize(width: 500, height: 300)
@@ -300,7 +283,6 @@ struct MediaViewerGalleryTests {
         viewer.show(content, preview: nil, position: 1, count: 1, hasPrevious: false, hasNext: false)
         viewer.showOriginal(image, reducesMotion: true, autoplay: false)
 
-        // Act
         let idle = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in viewer })
         try GalleryOutput.calls.save(idle, as: "media-viewer-animation-play-\(appearance.appearance.rawValue)")
         let original = viewer.playButton.frame
@@ -312,7 +294,6 @@ struct MediaViewerGalleryTests {
         let runningFrame = viewer.playButton.frame
         viewer.finishManualAnimation()
 
-        // Assert
         #expect(!viewer.playButton.isHidden && defaultTitle == "Play" && runningTitle == "Stop Animation")
         #expect(original.size == CGSize(width: 24, height: 24) && runningFrame == original && viewer.playButton.frame == original)
         #expect(!viewer.picture.imageView.animates && viewer.playButton.toolTip == "Play")
@@ -342,7 +323,6 @@ struct MediaViewerGalleryTests {
     /// Mistake: Try Again left out of the controls the viewer inks; its title drawn in another colour.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func tryAgainReadsOnTheDarkStage(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let viewer = Self.makeViewer()
         viewer.frame = CGRect(x: 0, y: 0, width: 760, height: 480)
         viewer.increasesContrast = appearance.increasedContrast
@@ -350,7 +330,6 @@ struct MediaViewerGalleryTests {
             name: "picture.png", subtitle: "Aster · 09:00", accessibilityLabel: "Picture viewer", caption: nil, size: CGSize(width: 616, height: 440),
             isImage: true, failureTitle: "Couldn't load this picture", actions: [.save], zoomLabel: { _ in "Fitted" }, placeLabel: { "\($0) of \($1)" })
 
-        // Act
         viewer.show(content, preview: nil, position: 1, count: 1, hasPrevious: false, hasNext: false)
         viewer.display(.failed(reason: Self.explanation, canRetry: true))
         viewer.layoutSubtreeIfNeeded()
@@ -358,7 +337,6 @@ struct MediaViewerGalleryTests {
         let title = try AttributedString(button.attributedTitle, including: \.appKit)
         let titleInk = title.runs.first?.appKit.foregroundColor
 
-        // Assert
         #expect(!viewer.retry.isHidden)
         #expect(button.contentTintColor == .white, "\(String(describing: button.contentTintColor))")
         #expect(titleInk == .white, "\(String(describing: titleInk))")
@@ -368,7 +346,6 @@ struct MediaViewerGalleryTests {
     /// A file shared in a room names the room after the time, with Slack's hash before its name; one in a direct
     /// message names none.
     @Test func subtitleMarksTheRoomWithItsGlyph() {
-        // Arrange
         let viewer = Self.makeViewer()
         let line = "09:00 in design-review – picture.png"
         func content(_ place: MediaViewerPlace?) -> MediaViewerContent {
@@ -378,13 +355,11 @@ struct MediaViewerGalleryTests {
                 placeLabel: { "\($0) of \($1)" }, place: place)
         }
 
-        // Act
         viewer.show(content(MediaViewerPlace(name: "design-review", isPrivate: false)), preview: nil, position: 1, count: 1, hasPrevious: false, hasNext: false)
         let inRoom = viewer.subtitle.attributedStringValue
         viewer.show(content(nil), preview: nil, position: 1, count: 1, hasPrevious: false, hasNext: false)
         let inMessage = viewer.subtitle.attributedStringValue
 
-        // Assert
         #expect(inRoom.containsAttachments)
         #expect(inRoom.string.contains("in \u{FFFC}design-review"))
         #expect(inRoom.string.replacingOccurrences(of: "\u{FFFC}", with: "") == line)

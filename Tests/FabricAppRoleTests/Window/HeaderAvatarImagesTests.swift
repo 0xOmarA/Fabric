@@ -11,7 +11,6 @@ import Testing
 struct HeaderAvatarImagesTests {
     /// A released callback cannot replace the current account's cached or newly decoded photo of the same URI.
     @Test func switchingSourcesIgnoresAReleasedPhotoDelivery() throws {
-        // Arrange
         let uri = try MxcUri("mxc://example.org/tern")
         let rect = CGRect(x: 0, y: 0, width: 12, height: 12)
         let context = CIContext()
@@ -24,14 +23,12 @@ struct HeaderAvatarImagesTests {
         second.kept[uri] = kept
         header.want([uri], from: first)
 
-        // Act
         header.want([uri], from: second)
         let immediate = header.images[uri]
         first.deliver(stale, to: MediaInterestToken(value: 1))
         let afterStale = header.images[uri]
         second.deliver(fresh, to: MediaInterestToken(value: 1))
 
-        // Assert
         #expect(first.released == [MediaInterestToken(value: 1)])
         #expect(second.asked == [uri])
         #expect(immediate == kept)
@@ -43,7 +40,6 @@ struct HeaderAvatarImagesTests {
     /// nothing of the old source is released to the new one, whose own subscriptions (a list row's, token 1) stay, and
     /// every picture still wanted is subscribed from the new source.
     @Test func aNewSourceAfterTheOldWentAwayReleasesNothingOfTheOld() throws {
-        // Arrange
         let alice = try MxcUri("mxc://fabric.test/alice")
         let bob = try MxcUri("mxc://fabric.test/bob")
         let images = HeaderAvatarImages()
@@ -52,11 +48,9 @@ struct HeaderAvatarImagesTests {
         let second = CountingAvatars()
         let listRow = second.subscribe(try MxcUri("mxc://fabric.test/row"), pixels: 32) { _ in }
 
-        // Act
         first = nil
         images.want([alice], from: second)
 
-        // Assert
         #expect(listRow == MediaInterestToken(value: 1))
         #expect(second.released.isEmpty)
         #expect(second.asked == [try MxcUri("mxc://fabric.test/row"), alice])

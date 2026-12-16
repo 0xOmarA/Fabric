@@ -23,7 +23,6 @@ import Testing
     /// device, and decrypts the waiting event.
     @Test func unsolicitedForwardedKeyIgnored() async throws {
         try await Vodozemac.with { oracle in
-            // Arrange
             let room = try RoomId("!room:fabric.test")
             let bob = try UserId("@bob:fabric.test")
             let device = try await DecryptionDevice.create()
@@ -49,12 +48,10 @@ import Testing
             let unsolicited = try await own.event("m.forwarded_room_key", try await Self.forward(unrequested, room: room, creator: creator))
             let answer = try await own.event("m.forwarded_room_key", try await Self.forward(requested, room: room, creator: creator))
 
-            // Act
             let ignored = try await device.applyToDevice([fromMallory, unsolicited])
             let stateAfterIgnored = try await device.read(refs[0])
             let accepted = try await device.applyToDevice([answer])
 
-            // Assert
             #expect(first.undecryptable == [.keyNotYetReceived: 1])
             #expect(ignored.decrypted == 2)
             #expect(ignored.forwardedKeys == 0)
@@ -85,7 +82,6 @@ import Testing
     /// with nio forwarding the keys is W6.1's.)
     @Test func fourHundredForwardedKeysDecryptAtMostTwoHundredInline() async throws {
         try await Vodozemac.with { oracle in
-            // Arrange
             let room = try RoomId("!room:fabric.test")
             let bob = try UserId("@bob:fabric.test")
             let device = try await DecryptionDevice.create()
@@ -112,13 +108,11 @@ import Testing
             }
             let job = RedecryptJob(decryption: device.ingest.decryption)
 
-            // Act
             let summary = try await device.applyToDevice(forwards)
             let inline = try await Self.decryptedEvents(refs, in: device)
             let marked = try await device.core.read { txn throws(StoreFailure) in try RedecryptMarks.count(in: txn) }
             let chunks = try await Self.drain(job, in: device)
 
-            // Assert
             #expect(waiting.undecryptable == [.keyNotYetReceived: 400])
             #expect(summary.forwardedKeys == 400)
             #expect(summary.lateKeys.attempted == 200)

@@ -29,7 +29,6 @@ struct LeaseHelperSubscriptionTests {
     /// starts its sync loop.
     @Test
     func buildingTheHelpersTakesEverySubscriptionTheyFollowBeforeAnyHelperRuns() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
         let account = try await unit.signIn(refresh: .issued(RefreshToken("unit-refresh")))
@@ -43,12 +42,10 @@ struct LeaseHelperSubscriptionTests {
         let owner = await lease.owner
         let before = SubscriptionCounts(of: owner)
 
-        // Act
         let built = Self.countsWithHelpersBuilt(by: owner)
         await runtime.quit(.terminating)
         await running.value
 
-        // Assert
         #expect(built.moments == before.moments + 1)
         #expect(built.commits == before.commits + 4)
         #expect(built.mirrorStates == before.mirrorStates + 1)
@@ -63,7 +60,6 @@ struct LeaseHelperSubscriptionTests {
     /// the first announcement of the generation it already used.
     @Test
     func theWorkConditionsStartFromTheStoredCredentialGeneration() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
         let account = try await unit.signIn(refresh: .issued(RefreshToken("unit-refresh")))
@@ -80,7 +76,6 @@ struct LeaseHelperSubscriptionTests {
         let recorder = OwnershipRecorder(runtime.coordinator, account: account.key)
         let running = time.activity.root("test.runtime") { await runtime.run() }
 
-        // Act
         await recorder.waitForOwning()
         await time.settle()
         let lease = try #require(await runtime.coordinator.runtime(of: account.key))
@@ -88,7 +83,6 @@ struct LeaseHelperSubscriptionTests {
         await runtime.quit(.terminating)
         await running.value
 
-        // Assert
         #expect(epoch == CredentialEpoch(7))
     }
 
@@ -99,7 +93,6 @@ struct LeaseHelperSubscriptionTests {
     /// wake every step waiting for credentials newer than 6 to retry with the token it already used.
     @Test
     func theWorkConditionsNeverStepBackToAnOlderCredentialGeneration() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let account = try AccountKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
         let conditions = AccountWorkConditions(process: ProcessConditions(), generation: CredentialEpoch(0))
@@ -112,7 +105,6 @@ struct LeaseHelperSubscriptionTests {
         let stored = StoredGeneration(generation: try CredentialGeneration(7))
         let next = try CredentialGeneration(8)
 
-        // Act
         let following = time.activity.root("test.generations") { await conditions.follow(generations.stream, of: account, in: stored) }
         await time.settle()
         generations.continuation.yield(next)
@@ -122,7 +114,6 @@ struct LeaseHelperSubscriptionTests {
         hearing.cancel()
         await hearing.value
 
-        // Assert
         #expect(heard.all == [.credentials(CredentialEpoch(7)), .credentials(CredentialEpoch(8))])
         #expect(conditions.current().credentials == CredentialEpoch(8))
     }
@@ -135,7 +126,6 @@ struct LeaseHelperSubscriptionTests {
     /// cannot be written.
     @Test
     func theCustodyNeverStepsBackToAMirrorStateQueuedBeforeItsRead() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
         let account = try await unit.signIn()
@@ -154,7 +144,6 @@ struct LeaseHelperSubscriptionTests {
         let states = TrackedStream<MirrorState>.makeStream()
         states.continuation.yield(.unavailable(.interactionRequired))
 
-        // Act
         let following = time.activity.root("test.custody") { await custody.followMirror(states.stream) }
         await time.settle()
         let availability = custody.availability()
@@ -163,7 +152,6 @@ struct LeaseHelperSubscriptionTests {
         await runtime.quit(.terminating)
         await running.value
 
-        // Assert
         #expect(mirrorState == .writable)
         #expect(availability == .writable)
     }

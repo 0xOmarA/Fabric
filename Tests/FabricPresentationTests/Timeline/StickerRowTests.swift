@@ -20,7 +20,6 @@ struct StickerRowTests {
 
     /// A synced `m.sticker` with `url` and `info` is a sticker row with that mxc source and the declared size.
     @Test func incomingStickerBecomesAStickerMediaRow() async throws {
-        // Arrange
         let store = try await Self.store()
         try await store.sync([
             TestMessage(
@@ -28,12 +27,10 @@ struct StickerRowTests {
                 content: Hoisted.literal1, at: 1_700_000_100_000)
         ])
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let sticker = timeline.content(of: "$sticker")?.mediaItem
         await store.release()
 
-        // Assert
         #expect(sticker?.kind == .sticker)
         #expect(sticker?.media.source == .plain(try MxcUri("mxc://example.org/cat")))
         #expect(sticker?.media.info?.size == .valid(try PixelSize(width: 128, height: 96)))
@@ -42,18 +39,15 @@ struct StickerRowTests {
 
     /// A sticker without `url` or `file` still shows as a sticker row with its body, not as an unsupported event.
     @Test func stickerWithoutUrlOrFileStaysVisibleWithItsBody() async throws {
-        // Arrange
         let store = try await Self.store()
         try await store.sync([
             TestMessage("$sticker", in: Self.room, from: PresentationStore.alice, type: "m.sticker", extra: "", content: #"{"body":"waving cat"}"#, at: 1_700_000_100_000)
         ])
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let sticker = timeline.content(of: "$sticker")?.mediaItem
         await store.release()
 
-        // Assert
         #expect(sticker?.kind == .sticker)
         #expect(sticker?.media.source == nil)
         #expect(sticker?.body == UserText("waving cat"))
@@ -61,7 +55,6 @@ struct StickerRowTests {
 
     /// An encrypted `m.sticker` decrypts to a sticker row whose source is its encrypted `file`.
     @Test func encryptedStickerDecryptsToAStickerRow() async throws {
-        // Arrange
         let store = try await Self.store()
         let crypto = PresentationCrypto(store: store)
         let alice = try SessionCreator.of(PresentationStore.alice, device: "ALICEDEVICE")
@@ -75,12 +68,10 @@ struct StickerRowTests {
         try await store.sync([sticker])
         try await crypto.decrypt([sticker], in: Self.room)
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let row = timeline.content(of: "$sticker")?.mediaItem
         await store.release()
 
-        // Assert
         #expect(row?.kind == .sticker)
         guard case .encrypted(let encrypted)? = row?.media.source else {
             Issue.record("the decrypted sticker has no encrypted source: \(String(describing: row))")

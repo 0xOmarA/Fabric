@@ -14,7 +14,6 @@ struct GetConversationToolTests {
     /// room alice is not in is `conversation_not_found`.
     @Test func getConversationListsMembersRolesAndActions() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let world = kit.world
             let client = try await kit.client(.read)
             let stranger = try await kit.rig.tenant.request(
@@ -24,13 +23,11 @@ struct GetConversationToolTests {
             let elsewhere = try stranger.document().root.decode(RoomId.self, at: "room_id")
             await kit.rig.tenant.claim(elsewhere)
 
-            // Act
             let answer = try await client.callTool("get_conversation", arguments: ["conversation": .string(world.separatedRoom.rawValue)])
             let unknown = ToolCallAnswer(try await client.callTool("get_conversation", arguments: ["conversation": .string(elsewhere.rawValue)]))
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try answer.decode(Bool.self, at: "is_error") == false)
             let room = try answer.member("structured")
             #expect(try room.decode(RoomId.self, at: "id") == world.separatedRoom)

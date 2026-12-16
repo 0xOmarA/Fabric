@@ -26,14 +26,12 @@ struct GuestStateWriteGateCompositionTests {
     /// on v1.1 the live tab accepts the rename and queues just one state change.
     @Test(arguments: [StateWriteGateCase.guestOnOne, .guestOnTwo, .memberOnOne])
     func settingsFollowTheGuestStateWriteGate(_ entry: StateWriteGateCase) async throws {
-        // Arrange
         let open = try await Self.launch(entry, state: [0: [.roomAdmin]])
         let sheet = try await open.roomDetails(.settings)
         let model = (sheet.settings as? RoomSettingsTabController)?.model
         let offered = sheet.content.tabs.contains(.settings)
         var states = 0
 
-        // Act
         if let model, case .editing(let current) = model.state {
             let renamed = RoomSettings(
                 name: "Renamed", topic: current.topic, joinRule: current.joinRule, history: current.history, encrypted: current.encrypted, guests: current.guests)
@@ -45,7 +43,6 @@ struct GuestStateWriteGateCompositionTests {
         let kinds = try await open.scene.intentKinds(of: open.account.key)
         await open.close()
 
-        // Assert
         #expect(offered == entry.offered)
         #expect((model != nil) == entry.offered)
         #expect(kinds.contains(SetStateKind.id.rawValue) == entry.offered)
@@ -56,18 +53,15 @@ struct GuestStateWriteGateCompositionTests {
     /// and never reaches the window; a guest on v1.2 and a member on v1.1 hand it to the window, which empties the field.
     @Test(arguments: [StateWriteGateCase.guestOnOne, .guestOnTwo, .memberOnOne])
     func roomNickFollowsTheGuestStateWriteGate(_ entry: StateWriteGateCase) async throws {
-        // Arrange
         let open = try await Self.launch(entry)
         await open.openRoom(open.rooms[0])
 
-        // Act
         await open.sendInComposer("/myroomnick Me")
         let kept = open.window.pane.composer?.textView.string
         let told = open.scene.prompts.informations
         let carriedOut = open.window.statistics.slashCommands
         await open.close()
 
-        // Assert
         #expect(kept == (entry.offered ? "" : "/myroomnick Me"))
         #expect(told == (entry.offered ? [] : [GuestCopy.needsFullAccount(.setRoomNickname)]))
         #expect(carriedOut == (entry.offered ? 1 : 0))
@@ -77,17 +71,14 @@ struct GuestStateWriteGateCompositionTests {
     /// not to a guest on v1.1 (DESIGN 3.29's placing fact includes `placeCall`).
     @Test(arguments: [StateWriteGateCase.guestOnOne, .guestOnTwo, .memberOnOne])
     func callCommandsFollowTheGuestVersionGate(_ entry: StateWriteGateCase) async throws {
-        // Arrange
         let open = try await Self.launch(entry)
         open.session.open(open.rooms[0], origin: .keyboard)
         await open.scene.settle { open.session.callPeer != .unknown && open.window.conversation != .none }
         let peer = open.session.callPeer
 
-        // Act
         let offered = [open.window.canPerform(.startVoiceCall), open.window.canPerform(.startVideoCall)]
         await open.close()
 
-        // Assert
         #expect(peer == .known(open.rooms[0], .user(AppScene.alice)))
         #expect(offered == [entry.offered, entry.offered])
     }
@@ -96,13 +87,11 @@ struct GuestStateWriteGateCompositionTests {
     /// registered screen in a one-to-one room is refused before anything is prepared: no media session, no capture
     /// plan, no `sync.sendRoomEvent` intent and no live call.
     @Test func aGuestOnVersionOnePointOnePlacesNoCallAndSendsNothing() async throws {
-        // Arrange
         let open = try await Self.launch(.guestOnOne)
         let calls = open.session.calls
         let room = open.rooms[0]
         let selection = calls.registerScreenContent(PickedScreenContent(SCContentFilter()))
 
-        // Act
         let outcomes = [await calls.start(.voice, in: room), await calls.start(.video, in: room), await calls.startScreenShare(selection, in: room)]
         let plans = open.scene.callMedia.engine.plans
         let prepared = open.scene.callMedia.engine.prepared
@@ -110,7 +99,6 @@ struct GuestStateWriteGateCompositionTests {
         let kinds = try await open.scene.intentKinds(of: open.account.key)
         await open.close()
 
-        // Assert
         #expect(outcomes == [.needsFullAccount, .needsFullAccount, .needsFullAccount])
         #expect(plans.isEmpty)
         #expect(prepared.isEmpty)

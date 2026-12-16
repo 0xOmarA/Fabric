@@ -14,16 +14,13 @@ struct RetiredDirectoryLockTests {
     /// whichever role asks and however it waits.
     @Test(arguments: [ProcessRole.app, .agent, .host], [LockWait.immediate, .untilReleased])
     func acquisitionAfterTheDirectoryWasRetiredCreatesNothing(role: ProcessRole, wait: LockWait) async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         try retire(fixture)
 
-        // Act
         let failure = await #expect(throws: OwnershipFailure.self) {
             _ = try await fixture.acquirer().acquire(fixture.store, as: role, wait: wait)
         }
 
-        // Assert
         #expect(failure == .accountDirectoryMissing)
         #expect(FilePresence.of(fixture.store.paths.directory) == .absent)
     }
@@ -33,7 +30,6 @@ struct RetiredDirectoryLockTests {
     /// the tombstone's lock is free. The acquisition opens the lock file before or after the retirement as the threads
     /// run; either way the result is the same, and `aLockOpenedBeforeTheRetirementIsGivenBack` pins the first order.
     @Test func acquisitionWaitingWhileTheHolderRetiresTheDirectoryFailsOnceItLetsGo() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let holder = try await fixture.writer(role: .app)
         let activity = Activity.tracked()
@@ -49,12 +45,10 @@ struct RetiredDirectoryLockTests {
         }
         await activity.quiescent()
 
-        // Act
         let tombstone = try retire(fixture)
         await holder.release()
         let failure = await waiter.value
 
-        // Assert
         #expect(failure == .accountDirectoryMissing)
         #expect(FilePresence.of(fixture.store.paths.directory) == .absent)
         #expect(LockAttemptOutcome(LockFile.lock(tombstone.appending(path: "owner.lock"), wait: .immediate)) == .locked)
@@ -64,16 +58,13 @@ struct RetiredDirectoryLockTests {
     /// lock is the tombstone's, so it is given back at once and the attempt reports the missing folder; nothing is
     /// created at the account's path.
     @Test func aLockOpenedBeforeTheRetirementIsGivenBack() throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let url = fixture.store.paths.ownerLock
         let handle = try #require(try LockFile.open(url))
         let tombstone = try retire(fixture)
 
-        // Act
         let attempt = LockAttemptOutcome(try LockFile.lock(handle, at: url, wait: .immediate))
 
-        // Assert
         #expect(attempt == .folderMissing)
         #expect(FilePresence.of(fixture.store.paths.directory) == .absent)
         #expect(LockAttemptOutcome(LockFile.lock(tombstone.appending(path: "owner.lock"), wait: .immediate)) == .locked)
@@ -82,15 +73,12 @@ struct RetiredDirectoryLockTests {
     /// A lock file whose folder is there is created when missing and locked, as for a store whose `owner.lock` was
     /// never taken.
     @Test func aMissingLockFileInAPresentFolderIsCreatedAndLocked() throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let url = fixture.store.paths.ownerLock
         try? FileManager.default.removeItem(at: url)
 
-        // Act
         let attempt = LockAttemptOutcome(LockFile.lock(url, wait: .immediate))
 
-        // Assert
         #expect(attempt == .locked)
         #expect(FilePresence.of(url) == .present)
     }

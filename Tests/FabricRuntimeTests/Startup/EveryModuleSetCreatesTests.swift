@@ -27,13 +27,10 @@ struct EveryModuleSetCreatesTests {
     /// Each set creates every module, in registration order, at its current version. Fails if any module lists a
     /// statement before one it depends on (an index before its table), which a fresh file of that set would refuse.
     @Test func everySetCreatesItsModulesInWrittenOrder() throws {
-        // Arrange
         let sets = try Self.sets()
 
-        // Act
         let created = try sets.map { name, set in (name, set.moduleIDs, try set.createOnAFreshFile().map(\.module)) }
 
-        // Assert
         for (name, expected, records) in created {
             #expect(Set(records) == Set(expected) && records.count == expected.count, "\(name): \(records)")
         }
@@ -45,15 +42,12 @@ struct EveryModuleSetCreatesTests {
     /// search file, or such a statement would read or write the store. Fails when a module of either adds a name the
     /// other has.
     @Test func theAccountStoreAndTheSearchFileShareNoName() throws {
-        // Arrange
         let store = try AccountComposition.accountModules()
         let search = try SchemaModuleSet.searchFile
 
-        // Act
         let shared = try store.schemaNamesOnAFreshFile().intersection(try search.schemaNamesOnAFreshFile())
         let searchNames = try search.schemaNamesOnAFreshFile()
 
-        // Assert
         #expect(shared.isEmpty, "\(shared.sorted())")
         #expect(searchNames.isSuperset(of: ["search_record", "search_meta", "move_conversation"]), "\(searchNames.sorted())")
     }
@@ -61,7 +55,6 @@ struct EveryModuleSetCreatesTests {
     /// Every non-documentation line of `Sources/` that builds a module set is in a file whose set a creation test
     /// checks, or in one of the files named as exempt with the reason. Fails when a new set appears without a check.
     @Test func everyFileThatBuildsASetIsChecked() throws {
-        // Arrange
         let checked: Set<String> = [
             "Sources/FabricAccount/Registry/RegistryModule.swift",
             "Sources/FabricAppRole/State/UIStateFile.swift",
@@ -84,10 +77,8 @@ struct EveryModuleSetCreatesTests {
         let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
 
-        // Act
         let building = try Self.filesBuildingSets(under: root)
 
-        // Assert
         #expect(building.subtracting(checked).subtracting(exempt).isEmpty, "unchecked: \(building.subtracting(checked).subtracting(exempt))")
         #expect(checked.subtracting(building).isEmpty, "no longer building a set: \(checked.subtracting(building))")
     }

@@ -16,21 +16,18 @@ struct UnreadDeltaTests {
     /// Messages after a limited batch add to the main row, which keeps the batch's gap as its oldest gap after the
     /// position, and a second limited batch adds its own gap without replacing it.
     @Test func messagesAfterALimitedBatchAddToTheRowThatKeepsItsOldestGap() async throws {
-        // Arrange
         let fixture = try await UnreadFixture.make()
         try await fixture.join(Self.room)
         try await fixture.sync(Self.room, [.message("$a")], edges: try UnreadEdges.first())
         let limited = try await fixture.sync(Self.room, [.message("$c")], edges: try UnreadEdges.next(since: 1, limit: 1, limited: .limited, prevBatch: 2))
         let gap = try #require(limited.gapsPlaced.first?.gap)
 
-        // Act
         try await fixture.sync(Self.room, [.message("$d"), .mention("$e")], edges: try UnreadEdges.next(since: 3, limit: 20))
         let later = try await fixture.sync(Self.room, [.message("$g")], edges: try UnreadEdges.next(since: 5, limit: 1, limited: .limited, prevBatch: 6))
         let laterGap = try #require(later.gapsPlaced.first?.gap)
         let counts = try await fixture.mainCounts(Self.room)
         let stored = try await fixture.storedFirstGap(Self.room, scope: .main)
 
-        // Assert
         #expect(counts.unread == .atLeast(5, UnreadUncertainty(causes: [.gap(gap), .gap(laterGap)])))
         #expect(counts.highlight == .atLeast(1, UnreadUncertainty(causes: [.gap(gap), .gap(laterGap)])))
         #expect(stored == gap)
@@ -40,7 +37,6 @@ struct UnreadDeltaTests {
     /// A batch that repeats the events on both sides of the row's only gap proves them adjacent and closes the gap:
     /// the row's oldest gap after its position is gone, so the scope is counted again and its count is exact.
     @Test func batchClosingTheRowsGapMakesTheCountExact() async throws {
-        // Arrange
         let fixture = try await UnreadFixture.make()
         try await fixture.join(Self.room)
         try await fixture.sync(Self.room, [.message("$a")], edges: try UnreadEdges.first())
@@ -48,11 +44,9 @@ struct UnreadDeltaTests {
         let gap = try #require(limited.gapsPlaced.first?.gap)
         let before = try await fixture.mainCounts(Self.room)
 
-        // Act
         let closing = try await fixture.sync(Self.room, [.message("$a"), .message("$c"), .message("$d")], edges: try UnreadEdges.next(since: 3, limit: 20))
         let after = try await fixture.mainCounts(Self.room)
 
-        // Assert
         #expect(before.unread == .atLeast(2, UnreadUncertainty(causes: [.gap(gap)])))
         #expect(closing.gapsClosed == [gap])
         #expect(after.unread == .exact(3))
@@ -62,13 +56,11 @@ struct UnreadDeltaTests {
     /// A limited batch flags every row of the room, the thread's too, with its gap, which lies after every read
     /// position; the rows equal a rebuild.
     @Test func limitedBatchFlagsTheMainAndTheThreadRowsWithItsGap() async throws {
-        // Arrange
         let fixture = try await UnreadFixture.make()
         try await fixture.join(Self.room)
         let root = try EventId("$root")
         try await fixture.sync(Self.room, [.message("$root"), .threadReply("$t1", root: root)], edges: try UnreadEdges.first())
 
-        // Act
         let limited = try await fixture.sync(Self.room, [.message("$m")], edges: try UnreadEdges.next(since: 2, limit: 1, limited: .limited, prevBatch: 3))
         let gap = try #require(limited.gapsPlaced.first?.gap)
         let rootNid = try await fixture.nid(root)
@@ -76,7 +68,6 @@ struct UnreadDeltaTests {
             throw UnreadFixtureError.notCounted
         }
 
-        // Assert
         #expect(counts.main.unread == .atLeast(2, UnreadUncertainty(causes: [.gap(gap)])))
         #expect(counts.threads[rootNid]?.unread == .atLeast(1, UnreadUncertainty(causes: [.gap(gap)])))
         #expect(try await fixture.storedFirstGap(Self.room, scope: .thread(root: rootNid)) == gap)
@@ -86,13 +77,11 @@ struct UnreadDeltaTests {
     /// A limited batch that holds no event still records its gap after every read position, with nothing appended to
     /// find it by: the timeline changed with no event placed in main, so every row is counted again and gets the gap.
     @Test func limitedBatchHoldingNoEventFlagsTheMainAndTheThreadRowsWithItsGap() async throws {
-        // Arrange
         let fixture = try await UnreadFixture.make()
         try await fixture.join(Self.room)
         let root = try EventId("$root")
         try await fixture.sync(Self.room, [.message("$root"), .threadReply("$t1", root: root)], edges: try UnreadEdges.first())
 
-        // Act
         let limited = try await fixture.sync(Self.room, [], edges: try UnreadEdges.next(since: 2, limit: 1, limited: .limited, prevBatch: 3))
         let gap = try #require(limited.gapsPlaced.first?.gap)
         let rootNid = try await fixture.nid(root)
@@ -100,7 +89,6 @@ struct UnreadDeltaTests {
             throw UnreadFixtureError.notCounted
         }
 
-        // Assert
         #expect(counts.main.unread == .atLeast(1, UnreadUncertainty(causes: [.gap(gap)])))
         #expect(counts.threads[rootNid]?.unread == .atLeast(1, UnreadUncertainty(causes: [.gap(gap)])))
         #expect(try await fixture.storedFirstGap(Self.room, scope: .thread(root: rootNid)) == gap)
@@ -110,7 +98,6 @@ struct UnreadDeltaTests {
     /// A row with a gap that a build before the gap bits wrote (no oldest gap recorded) is counted again on the next
     /// message, which records the gap.
     @Test func rowWithoutItsOldestGapRecordedIsCountedAgainByTheNextMessage() async throws {
-        // Arrange
         let fixture = try await UnreadFixture.make()
         try await fixture.join(Self.room)
         let limited = try await fixture.sync(Self.room, [.message("$a")], edges: try UnreadEdges.next(since: 0, limit: 1, limited: .limited, prevBatch: 0))
@@ -120,11 +107,9 @@ struct UnreadDeltaTests {
         }
         let stripped = try await fixture.storedFirstGap(Self.room, scope: .main)
 
-        // Act
         try await fixture.sync(Self.room, [.message("$b")], edges: try UnreadEdges.next(since: 1, limit: 20))
         let restored = try await fixture.storedFirstGap(Self.room, scope: .main)
 
-        // Assert
         #expect(stripped == nil)
         #expect(restored == gap)
         #expect(try await fixture.mainCounts(Self.room).unread == .atLeast(2, UnreadUncertainty(causes: [.gap(gap)])))
@@ -136,7 +121,6 @@ struct UnreadDeltaTests {
     /// audit compares the oldest gap only where the row records one, so an upgraded store is neither reported nor
     /// repaired for rows whose counts are correct.
     @Test func rowsWithTheGapFlagAndNoOldestGapRecordedAuditAsTheirRebuild() async throws {
-        // Arrange
         let fixture = try await UnreadFixture.make()
         try await fixture.join(Self.room)
         let root = try EventId("$root")
@@ -146,13 +130,11 @@ struct UnreadDeltaTests {
         let rootNid = try await fixture.nid(root)
         let recorded = try await fixture.auditMatches(Self.room)
 
-        // Act
         try await fixture.write { txn throws(StoreFailure) in
             try txn.execute(UnreadCertaintyStrip.gapBits, NoBindings(), effect: .bookkeeping)
         }
         let stripped = try await fixture.auditMatches(Self.room)
 
-        // Assert
         #expect(recorded)
         #expect(try await fixture.storedFirstGap(Self.room, scope: .main) == nil)
         #expect(try await fixture.storedFirstGap(Self.room, scope: .thread(root: rootNid)) == nil)
@@ -163,7 +145,6 @@ struct UnreadDeltaTests {
     /// A row that records a gap other than its oldest one after the position differs from its rebuild: the audit still
     /// compares every oldest gap a row records.
     @Test func rowRecordingAGapOtherThanItsOldestDiffersFromItsRebuild() async throws {
-        // Arrange
         let fixture = try await UnreadFixture.make()
         try await fixture.join(Self.room)
         try await fixture.sync(Self.room, [.message("$a")], edges: try UnreadEdges.first())
@@ -173,13 +154,11 @@ struct UnreadDeltaTests {
         let newer = try #require(later.gapsPlaced.first?.gap)
         let recorded = try await fixture.storedFirstGap(Self.room, scope: .main)
 
-        // Act
         try await fixture.write { txn throws(StoreFailure) in
             try txn.execute(UnreadMainGapSet.room, newer.value, effect: .bookkeeping)
         }
         let replaced = try await fixture.storedFirstGap(Self.room, scope: .main)
 
-        // Assert
         #expect(recorded == oldest)
         #expect(replaced == newer)
         #expect(try await fixture.auditMatches(Self.room) == false)
@@ -189,18 +168,15 @@ struct UnreadDeltaTests {
     /// floored by the server's counts (U1): a new message counts the scope again, so notify stays the floor instead of
     /// the floor plus one.
     @Test func flooredMainRowIsCountedAgainSoTheFloorDoesNotGrowWithTheMessages() async throws {
-        // Arrange
         let fixture = try await UnreadFixture.make()
         try await fixture.join(Self.room)
         try await fixture.setBootstrap(.pending, notificationHint: 10, room: Self.room, recount: true)
         try await fixture.sync(Self.room, [.message("$a")], edges: try UnreadEdges.first())
         let before = try await fixture.mainCounts(Self.room)
 
-        // Act
         try await fixture.sync(Self.room, [.message("$b")], edges: try UnreadEdges.next(since: 1, limit: 20))
         let after = try await fixture.mainCounts(Self.room)
 
-        // Assert
         #expect(before.unread == .atLeast(1, UnreadUncertainty(causes: [.ownReceiptUnknown])))
         #expect(before.notify == .atLeast(10, UnreadUncertainty(causes: [.ownReceiptUnknown])))
         #expect(after.unread == .atLeast(2, UnreadUncertainty(causes: [.ownReceiptUnknown])))
@@ -211,7 +187,6 @@ struct UnreadDeltaTests {
     /// A standalone count update can raise or lower the server floor before the
     /// first receipt arrives, even without a new message or membership change.
     @Test func changedNotificationHintsUpdateOnlyThePendingFloor() async throws {
-        // Arrange
         let fixture = try await UnreadFixture.make()
         try await fixture.join(Self.room)
         try await fixture.setBootstrap(.pending, notificationHint: 10, room: Self.room, recount: true)
@@ -224,7 +199,6 @@ struct UnreadDeltaTests {
             }
         }
 
-        // Act
         try await report(16)
         let raised = try await fixture.mainCounts(Self.room)
         try await report(4)
@@ -233,7 +207,6 @@ struct UnreadDeltaTests {
         let known = try await fixture.mainCounts(Self.room)
         try await report(21)
 
-        // Assert
         #expect(raised.notify == .atLeast(16, UnreadUncertainty(causes: [.ownReceiptUnknown])))
         #expect(lowered.notify == .atLeast(4, UnreadUncertainty(causes: [.ownReceiptUnknown])))
         #expect(try await fixture.mainCounts(Self.room) == known)
@@ -244,16 +217,13 @@ struct UnreadDeltaTests {
     /// (hostile-input audit A10): at the next launch the floor it gives is the wire's ceiling, a billion, not
     /// `Int.max`, so the Dock badge and every sum over rooms stay far from overflowing.
     @Test func aStoredCountAtTheEndOfTheRangeFloorsAtTheWiresCeiling() async throws {
-        // Arrange
         let fixture = try await UnreadFixture.make()
         try await fixture.join(Self.room)
         try await fixture.setBootstrap(.pending, notificationHint: .max, room: Self.room, recount: true)
 
-        // Act
         try await fixture.sync(Self.room, [.message("$a")], edges: try UnreadEdges.first())
         let counts = try await fixture.mainCounts(Self.room)
 
-        // Assert
         #expect(counts.notify == .atLeast(Int(WireNumber.countCeiling), UnreadUncertainty(causes: [.ownReceiptUnknown])))
         #expect(try await fixture.auditMatches(Self.room))
     }
@@ -264,7 +234,6 @@ struct UnreadDeltaTests {
     /// the floor the room no longer has. notify is the two messages, not the floor plus one.
     @Test(arguments: [#"{"algorithm":"m.megolm.v1.aes-sha2"}"#, #"{"algorithm":7}"#])
     func flooredMainRowIsCountedAgainWhenTheBatchEndsTheRoomsUnencryptedState(encryption: String) async throws {
-        // Arrange
         let fixture = try await UnreadFixture.make()
         try await fixture.join(Self.room)
         try await fixture.setBootstrap(.pending, notificationHint: 10, room: Self.room, recount: true)
@@ -272,11 +241,9 @@ struct UnreadDeltaTests {
         let before = try await fixture.mainCounts(Self.room)
         let state = UnreadEvent(id: try EventId("$enc"), sender: UnreadFixture.alice, type: "m.room.encryption", stateKey: "", content: encryption)
 
-        // Act
         try await fixture.sync(Self.room, state: state, then: [.message("$b")], edges: try UnreadEdges.next(since: 1, limit: 20))
         let after = try await fixture.mainCounts(Self.room)
 
-        // Assert
         #expect(before.notify == .atLeast(10, UnreadUncertainty(causes: [.ownReceiptUnknown])))
         #expect(after.unread == .atLeast(2, UnreadUncertainty(causes: [.ownReceiptUnknown])))
         #expect(after.notify == .atLeast(2, UnreadUncertainty(causes: [.ownReceiptUnknown])))
@@ -286,7 +253,6 @@ struct UnreadDeltaTests {
     /// A row whose own receipt was unknown while the bootstrap chunk was pending is counted again on the next message
     /// once the chunk is done, which no mark announces, so the `ownReceiptUnknown` cause goes and the count is exact.
     @Test func unknownReceiptRowIsCountedAgainOnceTheBootstrapIsDone() async throws {
-        // Arrange
         let fixture = try await UnreadFixture.make()
         try await fixture.join(Self.room)
         try await fixture.setBootstrap(.pending, notificationHint: nil, room: Self.room, recount: true)
@@ -295,11 +261,9 @@ struct UnreadDeltaTests {
         let pending = try await fixture.mainCounts(Self.room)
         try await fixture.setBootstrap(.done, notificationHint: nil, room: Self.room, recount: false)
 
-        // Act
         try await fixture.sync(Self.room, [.message("$c")], edges: try UnreadEdges.next(since: 2, limit: 20))
         let done = try await fixture.mainCounts(Self.room)
 
-        // Assert
         #expect(pending.unread == .atLeast(2, UnreadUncertainty(causes: [.ownReceiptUnknown])))
         #expect(done.unread == .exact(3))
         #expect(try await fixture.auditMatches(Self.room))

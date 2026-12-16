@@ -88,7 +88,6 @@ struct GoToSaysJoinCompositionTests {
     /// saying the people there will see the join; a press of Go to Earlier Conversation (the label it had) sends nothing;
     /// one press of Join sends one join and opens the older room.
     @Test func notInTheEarlierRoomTheDetailsSayJoinAndOnePressJoinsOnce() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.create]]) { scene, account in
             scene.transport.answer(.get, Self.earlierSummary, status: 200, body: Self.summary(of: Self.earlier, rule: "public"))
             scene.transport.answer(.post, Self.earlierJoin, status: 200, body: #"{"room_id":"!old:elsewhere.example"}"#)
@@ -98,7 +97,6 @@ struct GoToSaysJoinCompositionTests {
         try await Self.openDetails(of: open)
         let window = open.window
 
-        // Act
         let rows = await Self.earlierRows(of: open)
         let row = Self.rowView(doing: .joinEarlierConversation, in: window)
         let drawn = (tooltip: row?.toolTip, help: row?.accessibilityHelp(), label: row?.accessibilityLabel())
@@ -112,7 +110,6 @@ struct GoToSaysJoinCompositionTests {
         let shown = open.session.shownRoom
         await open.close()
 
-        // Assert
         #expect(rows.last == .action(title: L10n.detailsJoinEarlierConversation(), symbol: nil, isDestructive: false, command: .joinEarlierConversation))
         #expect(drawn.tooltip == L10n.detailsJoinEarlierConversationHelp())
         #expect(drawn.help == L10n.detailsJoinEarlierConversationHelp())
@@ -125,7 +122,6 @@ struct GoToSaysJoinCompositionTests {
     /// In the older room already: the details offer Go to Earlier Conversation, with no join help, and a press opens
     /// the older room and sends nothing.
     @Test func inTheEarlierRoomTheDetailsSayGoToAndSendNothing() async throws {
-        // Arrange
         let moved = SceneState(type: "m.room.tombstone", content: #"{"body":"moved","replacement_room":"!room1:fabric.test"}"#)
         let create = SceneState(type: "m.room.create", content: #"{"room_version":"11","predecessor":{"room_id":"!room0:fabric.test"}}"#)
         let open = try await OpenWindow.launch(rooms: 2, state: [0: [moved], 1: [create]])
@@ -136,7 +132,6 @@ struct GoToSaysJoinCompositionTests {
         await open.commandsSettled()
         let window = open.window
 
-        // Act
         let rows = await Self.earlierRows(of: open)
         let row = Self.rowView(doing: .goToEarlierConversation, in: window)
         let help = row?.accessibilityHelp()
@@ -146,7 +141,6 @@ struct GoToSaysJoinCompositionTests {
         let shown = open.session.shownRoom
         await open.close()
 
-        // Assert
         #expect(rows.last == .action(title: L10n.detailsGoToEarlierConversation(), symbol: nil, isDestructive: false, command: .goToEarlierConversation))
         #expect(help == nil)
         #expect(joins.isEmpty)
@@ -157,7 +151,6 @@ struct GoToSaysJoinCompositionTests {
     /// join: the card says why and holds no control, and nothing is sent.
     @Test(arguments: [(200, "invite"), (404, "")])
     func anEarlierRoomThatCannotBeJoinedIsNotOfferedAsAJoin(status: Int, rule: String) async throws {
-        // Arrange
         let body = status == 200 ? Self.summary(of: Self.earlier, rule: rule) : #"{"errcode":"M_NOT_FOUND","error":"Room not found"}"#
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.create]]) { scene, account in
             scene.transport.answer(.get, Self.earlierSummary, status: status, body: body)
@@ -166,12 +159,10 @@ struct GoToSaysJoinCompositionTests {
         await open.waitUntilOwned()
         try await Self.openDetails(of: open)
 
-        // Act
         let rows = await Self.earlierRows(of: open)
         let joins = open.scene.transport.paths(.post, prefix: "/_matrix/client/v3/join/")
         await open.close()
 
-        // Assert
         let reason = status == 200 ? L10n.detailsEarlierNeedsInvitation() : L10n.detailsEarlierUnreachable()
         #expect(rows == [.note(L10n.detailsContinuesEarlier()), .note(reason)])
         #expect(joins.isEmpty)
@@ -179,7 +170,6 @@ struct GoToSaysJoinCompositionTests {
 
     /// Join Earlier Conversation that the server refuses says why in a message, and the window stays where it was.
     @Test func aRefusedEarlierJoinSaysWhy() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.create]]) { scene, account in
             scene.transport.answer(.get, Self.earlierSummary, status: 200, body: Self.summary(of: Self.earlier, rule: "public"))
             scene.transport.answer(.post, Self.earlierJoin, status: 403, body: Self.refusal)
@@ -190,7 +180,6 @@ struct GoToSaysJoinCompositionTests {
         try await Self.openDetails(of: open)
         _ = await Self.earlierRows(of: open)
 
-        // Act
         open.window.details.sheet?.handle(.joinEarlierConversation)
         await open.scene.settle { !open.scene.prompts.informations.isEmpty }
         let told = open.scene.prompts.informations
@@ -198,7 +187,6 @@ struct GoToSaysJoinCompositionTests {
         let shown = open.session.shownRoom
         await open.close()
 
-        // Assert
         #expect(told.count == 1 && told.first?.isEmpty == false, "\(told)")
         #expect(joins == 1)
         #expect(shown == open.rooms[0])
@@ -208,7 +196,6 @@ struct GoToSaysJoinCompositionTests {
     /// tooltip and help saying the people there will see the join; a press of Go to New Room (the label it had) sends
     /// nothing; one press of Join sends one join and opens the new room.
     @Test func notInTheNewRoomTheBarSaysJoinAndOnePressJoinsOnce() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.tombstone]]) { scene, account in
             scene.transport.answer(.get, Self.successorSummary, status: 200, body: Self.summary(of: Self.successor, rule: "public"))
             scene.transport.answer(.post, Self.successorJoin, status: 200, body: #"{"room_id":"!new:elsewhere.example"}"#)
@@ -219,7 +206,6 @@ struct GoToSaysJoinCompositionTests {
         await open.scene.settle { open.window.pane.standingBar?.shown.buttons.isEmpty == false }
         let bar = try #require(open.window.pane.standingBar)
 
-        // Act
         let offered = bar.shown.buttons
         let drawn = (title: bar.joinNewRoomButton.title, tooltip: bar.joinNewRoomButton.toolTip, help: bar.joinNewRoomButton.accessibilityHelp())
         bar.goToNewRoom(nil)
@@ -231,7 +217,6 @@ struct GoToSaysJoinCompositionTests {
         let joins = open.scene.transport.requests(.post, Self.successorJoin).count
         await open.close()
 
-        // Assert
         #expect(offered == [.joinNewRoom])
         #expect(drawn.title == "Join New Room")
         #expect(drawn.tooltip == L10n.standingJoinNewRoomHelp())
@@ -243,7 +228,6 @@ struct GoToSaysJoinCompositionTests {
     /// The standing bar of a replaced room whose new room the account is in: Go to New Room, and a press opens the new
     /// room and sends nothing.
     @Test func inTheNewRoomTheBarSaysGoToAndSendsNothing() async throws {
-        // Arrange
         let moved = SceneState(type: "m.room.tombstone", content: #"{"body":"moved","replacement_room":"!room1:fabric.test"}"#)
         let create = SceneState(type: "m.room.create", content: #"{"room_version":"11","predecessor":{"room_id":"!room0:fabric.test"}}"#)
         let open = try await OpenWindow.launch(rooms: 2, state: [0: [moved], 1: [create]])
@@ -252,7 +236,6 @@ struct GoToSaysJoinCompositionTests {
         await open.scene.settle { open.window.pane.standingBar?.shown.buttons.isEmpty == false }
         let bar = try #require(open.window.pane.standingBar)
 
-        // Act
         let offered = bar.shown.buttons
         bar.goToNewRoom(nil)
         await open.scene.settle { open.session.shownRoom == open.rooms[1] }
@@ -260,7 +243,6 @@ struct GoToSaysJoinCompositionTests {
         let shown = open.session.shownRoom
         await open.close()
 
-        // Assert
         #expect(offered == [.goToNewRoom])
         #expect(joins.isEmpty)
         #expect(shown == open.rooms[1])
@@ -268,7 +250,6 @@ struct GoToSaysJoinCompositionTests {
 
     /// Join New Room that the server refuses says why in a message, and the window stays on the old room.
     @Test func aRefusedNewRoomJoinSaysWhy() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.tombstone]]) { scene, account in
             scene.transport.answer(.get, Self.successorSummary, status: 200, body: Self.summary(of: Self.successor, rule: "public"))
             scene.transport.answer(.post, Self.successorJoin, status: 403, body: Self.refusal)
@@ -280,14 +261,12 @@ struct GoToSaysJoinCompositionTests {
         await open.scene.settle { open.window.pane.standingBar?.shown.buttons == [.joinNewRoom] }
         let bar = try #require(open.window.pane.standingBar)
 
-        // Act
         bar.joinNewRoom(nil)
         await open.scene.settled { await open.session.standingActionsSettled() }
         let told = open.scene.prompts.informations
         let shown = open.session.shownRoom
         await open.close()
 
-        // Assert
         #expect(told.count == 1 && told.first?.isEmpty == false, "\(told)")
         #expect(shown == open.rooms[0])
     }

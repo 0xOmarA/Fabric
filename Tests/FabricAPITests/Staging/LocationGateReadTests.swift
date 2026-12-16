@@ -16,13 +16,11 @@ import Testing
     /// or a video a file does not skip its check.
     @Test(arguments: GateReadCase.allCases)
     func gateReadsAPlainFileOnlyToItsSignature(_ sample: GateReadCase) throws {
-        // Arrange
         let scratch = try TestScratch.newFolder(named: "gate-read")
         let staging = AccountFolder(["staging"], in: scratch)
         let staged = try StagingWriter.stage(MemoryByteSource(data: sample.bytes), in: staging, census: .standalone())
         let read = ReadCount()
 
-        // Act
         let admitted = try? LocationGate.admit(staged, as: .file) { url throws(AttachmentRangeFailure) in
             do {
                 return CountingBytes(source: try FileByteSource(url: url), read: read)
@@ -31,7 +29,6 @@ import Testing
             }
         }
 
-        // Assert
         #expect(admitted != nil)
         switch sample {
         case .plain: #expect(read.bytes == 32)

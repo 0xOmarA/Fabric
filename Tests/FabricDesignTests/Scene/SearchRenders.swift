@@ -22,10 +22,8 @@ struct SearchRenders {
     /// Every search state renders light and dark, each drawing the field and the card; the results renders draw the
     /// page's header and the kind chooser, and the typing renders the suggestions panel.
     @Test func searchRendersEveryState() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "search")
 
-        // Act
         let run = try await DesignScene.run(seeding: Self.parts) { scene, corpus in
             let session = corpus.session
             let manifest = corpus.manifest
@@ -105,7 +103,6 @@ struct SearchRenders {
             return outputs
         }
 
-        // Assert
         let outputs = run.value
         #expect(outputs.count == 24)
         for output in outputs {

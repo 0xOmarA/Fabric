@@ -12,7 +12,6 @@ import Testing
 struct RoomListStatesTests {
     /// Fails if the list stays blank after its first read failed, or if Try Again does not read it again.
     @Test func aFailedFirstReadSaysSoAndTryAgainReadsTheListAgain() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!general:example.org")
         try await store.joinAll([ListsRoom(room: room, name: "General")])
@@ -20,7 +19,6 @@ struct RoomListStatesTests {
         reader.failing(true)
         let window = RoomListWindow(store: store, reader: reader)
 
-        // Act
         await window.run {
             if case .failed = window.model.content { return window.scheduler.state == .paused }
             return false
@@ -34,7 +32,6 @@ struct RoomListStatesTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(retry?.title == "Try Again")
         #expect(shownWhileFailed.isEmpty)
         #expect(afterRetry.0 == [room] && afterRetry.1 == nil)

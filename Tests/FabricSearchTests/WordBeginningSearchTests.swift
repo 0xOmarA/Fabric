@@ -17,7 +17,6 @@ struct WordBeginningSearchTests {
     /// Mistakes caught: the old substring rule (research listed first, as the newest), the groups merged by time
     /// (searching before search).
     @Test func searchFindsWordsThatBeginWithItWholeWordsFirstNeverResearch() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let room = TestIDs.room("words")
         try await store.store(
@@ -27,12 +26,10 @@ struct WordBeginningSearchTests {
                 TestEvent.text("research", "research notes", at: 5_000), TestEvent.text("researched", "we researched it", at: 6_000),
             ], in: room)
 
-        // Act
         let hits = try await store.searchAll("search").map(\.event)
         let typing = try await store.searchAll("sear").map(\.event)
         let quoted = try await store.searchAll("\"search\"").map(\.event)
 
-        // Assert
         #expect(hits == ["search", "light", "searches", "searching"].map(TestIDs.event))
         #expect(typing == ["light", "searches", "searching", "search"].map(TestIDs.event))
         #expect(quoted == [TestIDs.event("search")])
@@ -47,7 +44,6 @@ struct WordBeginningSearchTests {
     /// cursor that forgets its group (the first group read again).
     @Test(arguments: [37, 30])
     func pagingCrossesTheGroupBoundaryWithoutRepeatOrLoss(whole: Int) async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let room = TestIDs.room("deploys")
         var generator = SplitMix64(seed: UInt64(whole))
@@ -74,7 +70,6 @@ struct WordBeginningSearchTests {
         let session = SearchSession(readers: store.readers, damage: RecordingDamage())
         let query = SearchQuery(text: UserText("deploy"), scope: .account, sequence: 1)
 
-        // Act
         var pages: [[EventId]] = []
         guard case .page(var page) = try await session.firstPage(query) else {
             throw SearchStoreError.superseded
@@ -89,7 +84,6 @@ struct WordBeginningSearchTests {
         }
         let listed = pages.flatMap(\.self)
 
-        // Assert
         #expect(expectedWhole.count == whole)
         #expect(expectedBeginning.count == 50)
         #expect(listed == expectedWhole.reversed() + expectedBeginning.reversed())
@@ -109,7 +103,6 @@ struct WordBeginningSearchTests {
     /// begins with them; a code word is found by its parts and whole, a mention by the user's name. Mistakes caught: a
     /// short term matched as a substring or a word's beginning (one letter listing every message).
     @Test func shortTermsFindWholeWordsAndCodeIsFoundByItsParts() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let room = TestIDs.room("code")
         try await store.store(
@@ -119,7 +112,6 @@ struct WordBeginningSearchTests {
                 TestEvent.text("mention", "ask @dana:example.org", at: 5_000),
             ], in: room)
 
-        // Act
         let letter = try await store.searchAll("a").map(\.event)
         let twoLetters = try await store.searchAll("ap").map(\.event)
         let part = try await store.searchAll("case").map(\.event)
@@ -129,7 +121,6 @@ struct WordBeginningSearchTests {
         let mention = try await store.searchAll("dana").map(\.event)
         let server = try await store.searchAll("xample").map(\.event)
 
-        // Assert
         #expect(letter == [TestIDs.event("article")])
         #expect(twoLetters.isEmpty)
         #expect(part == [TestIDs.event("snake")])
@@ -149,10 +140,8 @@ struct WordBeginningSearchTests {
     /// fragment inside a word marked), a phrase split into words marked separately with its quotes, a message's word
     /// marked only as far as the term (the card and the panel marking one word two ways, H4).
     @Test func marksAreWhatMatched() {
-        // Arrange
         let text = "Research on search: Searching a database"
 
-        // Act
         let search = Self.marked(text, "search", .message)
         let afterUnspaced = Self.marked("中文apis", "api", .message)
         let unspacedBeginning = Self.marked("東京の部屋です", "部屋", .message)
@@ -163,7 +152,6 @@ struct WordBeginningSearchTests {
         let name = Self.marked("Sales and Design", "s", .name)
         let server = Self.marked("pinged @dana:example.org", "dana xample", .message)
 
-        // Assert
         #expect(search == ["search", "Searching"])
         #expect(afterUnspaced == ["apis"])
         #expect(unspacedBeginning == ["部屋"])
@@ -189,7 +177,6 @@ struct WordBeginningSearchTests {
     /// person on company.test offered for "c", the named room for its topic and member, every direct message for the
     /// account's own initial), the trigram table's substring ("sig" offering Design).
     @Test func oneLetterOffersOnlyRoomsAndPeopleWhoseNameBeginsWithIt() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let carol = TestIDs.user("@carol:company.test")
         let bob = TestIDs.user("@bob:company.test")
@@ -210,7 +197,6 @@ struct WordBeginningSearchTests {
         _ = try await store.drain()
         let search = DirectorySearch(readers: store.readers, damage: RecordingDamage(), account: SearchStore.alice)
 
-        // Act
         let roomsS = Set(try await search.rooms(matching: UserText("s"), limit: 10))
         let roomsC = Set(try await search.rooms(matching: UserText("c"), limit: 10))
         let roomsA = Set(try await search.rooms(matching: UserText("a"), limit: 10))
@@ -223,7 +209,6 @@ struct WordBeginningSearchTests {
         let peopleInside = try await search.people(matching: UserText("tone"), limit: 10)
         let peopleById = try await search.people(matching: UserText("dave:company"), limit: 10).map(\.user)
 
-        // Assert
         #expect(roomsS == [sales, direct])
         #expect(roomsC == [crew])
         #expect(roomsA.isEmpty)

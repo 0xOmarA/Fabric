@@ -19,7 +19,6 @@ struct DecryptionNotificationSystemTests {
     /// app, as a message, and no new Olm session was made for it.
     @Test func newOwnerMemberDecryptsOverTheAgentsOlmSessionAndNotifiesWithoutRestart() async throws {
         try await HostRig.with(named: "s37-olm-owner") { rig in
-            // Arrange
             let keys = try await RigKeys.make(in: rig, role: .agent)
             let catchUp = keys.catchUp
             try await catchUp.bob.send(text: "first-s37", in: keys.room)
@@ -30,7 +29,6 @@ struct DecryptionNotificationSystemTests {
             _ = try await app.waitForOwning(catchUp.account.key)
             try await catchUp.settlePresented()
 
-            // Act
             await catchUp.bob.rotate(keys.room)
             let next = try await catchUp.bob.send(text: "next-s37", in: keys.room)
             try await catchUp.settlePresented()
@@ -38,7 +36,6 @@ struct DecryptionNotificationSystemTests {
             let states = try await app.eventStates([next], account: catchUp.account.key)
             let counts = await catchUp.bob.counts
 
-            // Assert
             #expect(first["first-s37"]?.first?.presenter == "agent")
             #expect(first["first-s37"]?.first?.text.contains("first-s37") == true)
             #expect(posted["next-s37"]?.count == 1)
@@ -67,7 +64,6 @@ struct DecryptionRigTests {
     /// placeholder stays the first message's.
     @Test func lateRoomKeyUpgradesThePlaceholderInPlaceAndAQuickKeyShowsNone() async throws {
         try await HostRig.with(named: "s8-late-key") { rig in
-            // Arrange
             let keys = try await RigKeys.make(in: rig, role: .app)
             let late = try await keys.withheldMessage("late-s8")
             try await rig.time.advance(by: LedgerGrace.decryption - .milliseconds(1))
@@ -75,7 +71,6 @@ struct DecryptionRigTests {
             try await rig.time.advance(by: .milliseconds(1) + PresentationReconciler.coalescing)
             let placeholder = try #require(try keys.catchUp.center().adds.ofCategory(.placeholder).first)
 
-            // Act
             try await keys.release(late)
             let lateAdds = try keys.catchUp.center().adds(of: placeholder.request.identifier)
             await keys.catchUp.bob.rotate(keys.room)
@@ -86,7 +81,6 @@ struct DecryptionRigTests {
             let adds = try keys.catchUp.center().adds.of(.event)
             let quickAdds = adds.containing("quick-s8")
 
-            // Assert
             #expect(beforeGrace.isEmpty)
             #expect(!placeholder.text.contains("late-s8"))
             #expect(lateAdds.count == 2)
@@ -106,11 +100,9 @@ struct DecryptionRigTests {
     /// message has one identifier, every add of it is silent, the last one carries its text and is the app's.
     @Test func lateKeyAfterAnOwnerChangePostsSilentlyFromTheNewOwner() async throws {
         try await HostRig.with(named: "s9-handover-key") { rig in
-            // Arrange
             let keys = try await RigKeys.make(in: rig, role: .agent)
             let withheld = try await keys.withheldMessage("handover-s9")
 
-            // Act
             let app = try await rig.launch(.app)
             _ = try await app.waitForOwning(keys.catchUp.account.key)
             try await keys.catchUp.settlePresented()
@@ -119,7 +111,6 @@ struct DecryptionRigTests {
             let adds = try keys.catchUp.center().adds.of(.event)
             let identifiers = adds.identifiers
 
-            // Assert
             #expect(identifiers.count == 1)
             #expect(adds.sounding.isEmpty)
             #expect(adds.last?.text.contains("handover-s9") == true)
@@ -134,20 +125,17 @@ struct DecryptionRigTests {
     /// the text.
     @Test func overnightUndecryptableMessagesAreNotifiedAtTheWakeAndUpdatedSilently() async throws {
         try await HostRig.with(named: "s53-overnight-keys") { rig in
-            // Arrange
             let keys = try await RigKeys.make(in: rig, role: .agent)
             let night = try await RigNight.begin(keys.catchUp, flush: keys.room, rest: .asleep)
             await keys.catchUp.bob.rotate(keys.room)
             let withheld = try await keys.withheld(["dm-1-s53", "dm-2-s53", "dm-3-s53"])
 
-            // Act
             try await night.end(rest: .asleep)
             let shown = try #require(try keys.catchUp.center().adds.firstPlaceholderOrSummary)
             let badgeRooms = try keys.catchUp.store.roomsWithNotifications()
             try await keys.release(withheld)
             let updates = Array(try keys.catchUp.center().adds(of: shown.request.identifier).dropFirst())
 
-            // Assert
             #expect(!shown.text.lowercased().contains("decrypt"))
             #expect(badgeRooms == [keys.room.rawValue])
             #expect(Set(updates.sounds).isSubset(of: [NotificationSound.none]))

@@ -27,7 +27,6 @@ struct InRoomVerificationIngestTests {
     /// Bob's in-room request addressed to the user, placed by a live response, creates one responder flow under the
     /// request's event ID, in the room, with bob's device as its peer and the phase `requested`.
     @Test func placedRequestAddressedToTheUserBecomesAResponderFlow() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         let me = LocalEngine.me.rawValue
         let joined = SyntheticSync.room(
@@ -36,11 +35,9 @@ struct InRoomVerificationIngestTests {
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [joined])))
         let reader = VerificationFlowReader(device: try Self.own(local))
 
-        // Act
         try await local.apply(through: "s1")
         let flows = try await local.read { snapshot throws(StoreFailure) in try reader.flows(in: snapshot) }
 
-        // Assert
         #expect(flows.map(\.id) == [FlowID(event: try EventId("$request"))])
         #expect(flows.map(\.role) == [.responder])
         #expect(flows.map(\.peerUser) == [try UserId(Self.bob)])
@@ -52,7 +49,6 @@ struct InRoomVerificationIngestTests {
     /// Bob cancels his request with an in-room `m.key.verification.cancel` in the next response: the flow the request
     /// created ends cancelled by the peer with bob's code.
     @Test func peerCancelInALaterResponseEndsTheFlow() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         let own = try Self.own(local)
         _ = try await SchemaFixture.write(local.writer) { txn throws(StoreFailure) in
@@ -70,11 +66,9 @@ struct InRoomVerificationIngestTests {
         local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s2", joined: [SyntheticSync.room(Self.room, state: [], timeline: [Self.cancel("$cancel", of: "$request")])])))
         let reader = VerificationFlowReader(device: own)
 
-        // Act
         try await local.apply(through: "s2")
         let flow = try await local.read { snapshot throws(StoreFailure) in try reader.flow(FlowID(event: try Self.event("$request")), in: snapshot) }
 
-        // Assert
         #expect(flow?.phase == .done(.cancelled(by: .peer, code: .user)))
     }
 
@@ -82,7 +76,6 @@ struct InRoomVerificationIngestTests {
     /// order, so the request creates the responder flow and the cancel then ends it. Handed over the other way round,
     /// the cancel would find no flow and park in an initiator placeholder that swallows the request.
     @Test func requestAndCancelInOneResponseReachEIInTimelineOrder() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         let own = try Self.own(local)
         _ = try await SchemaFixture.write(local.writer) { txn throws(StoreFailure) in
@@ -99,11 +92,9 @@ struct InRoomVerificationIngestTests {
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [joined])))
         let reader = VerificationFlowReader(device: own)
 
-        // Act
         try await local.apply(through: "s1")
         let flow = try await local.read { snapshot throws(StoreFailure) in try reader.flow(FlowID(event: try Self.event("$request")), in: snapshot) }
 
-        // Assert
         #expect(flow?.role == .responder)
         #expect(flow?.phase == .done(.cancelled(by: .peer, code: .user)))
     }
@@ -113,7 +104,6 @@ struct InRoomVerificationIngestTests {
     /// places in main: the ready is already in main, so it is not handed to EI again and the placeholder still holds
     /// it once. EI keeps no digest for a placeholder's buffered message, so a second hand-over would buffer it twice.
     @Test func readyRedeliveredBesideANewEventIsNotHandedToEIAgain() async throws {
-        // Arrange
         let local = try await LocalEngine.make(room: OwnRequestOnItsWay())
         let own = try Self.own(local)
         _ = try await SchemaFixture.write(local.writer) { txn throws(StoreFailure) in
@@ -133,12 +123,10 @@ struct InRoomVerificationIngestTests {
         local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s2", joined: [SyntheticSync.room(Self.room, state: [], timeline: [ready, later])])))
         let id = FlowID(event: try EventId("$ownRequest"))
 
-        // Act
         try await local.apply(through: "s2")
         let held = try await local.read { snapshot throws(StoreFailure) in try Self.buffered(id, own: own, in: snapshot) }
         let laterPlaced = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(MainPlacement.ofEvent, "$later").first ?? 0 }
 
-        // Assert
         #expect(laterPlaced == 1)
         #expect(held.map(\.body.type) == [.ready])
     }
@@ -147,7 +135,6 @@ struct InRoomVerificationIngestTests {
     /// ID before the merge), so EI takes it once: the placeholder that waits for this device's own request holds it
     /// once, not once per copy.
     @Test func readyListedTwiceInOneResponseIsHandedToEIOnce() async throws {
-        // Arrange
         let local = try await LocalEngine.make(room: OwnRequestOnItsWay())
         let own = try Self.own(local)
         _ = try await SchemaFixture.write(local.writer) { txn throws(StoreFailure) in
@@ -165,18 +152,15 @@ struct InRoomVerificationIngestTests {
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [joined])))
         let id = FlowID(event: try EventId("$ownRequest"))
 
-        // Act
         try await local.apply(through: "s1")
         let held = try await local.read { snapshot throws(StoreFailure) in try Self.buffered(id, own: own, in: snapshot) }
 
-        // Assert
         #expect(held.map(\.body.type) == [.ready])
     }
 
     /// A bootstrap chunk whose timeline overlaps the main sequence places bob's request in main, but only the live
     /// stream hands events to EI: the chunk's history creates no flow.
     @Test func bootstrapChunkRequestPlacedInMainCreatesNoFlow() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         let me = LocalEngine.me.rawValue
         let state = SyntheticSync.baseState(room: Self.room, creator: me, encrypted: false) + [SyntheticSync.ownJoin(of: Self.room, user: me)]
@@ -186,12 +170,10 @@ struct InRoomVerificationIngestTests {
         local.server.answerChunk(of: Self.room, with: SyntheticSync.room(Self.room, state: state, timeline: [Self.request("$request", to: me), latest]))
         let reader = VerificationFlowReader(device: try Self.own(local))
 
-        // Act
         let report = try await BootstrapJob(parts: local.parts(), stop: SyncStopSwitch()).drain()
         let placed = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(MainPlacement.ofEvent, "$request").first ?? 0 }
         let flows = try await local.read { snapshot throws(StoreFailure) in try reader.flows(in: snapshot) }
 
-        // Assert
         #expect(report.rooms == 1)
         #expect(placed == 1)
         #expect(flows.isEmpty)

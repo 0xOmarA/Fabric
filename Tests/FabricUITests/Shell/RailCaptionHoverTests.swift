@@ -11,7 +11,6 @@ struct RailCaptionHoverTests {
     /// behind another app), so neither icon nor caption ever lights; or the caption outside the tile's tracking area.
     @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
     func theCaptionLightsItsTileAsTheIconDoes(appearance: NSAppearance.Name) throws {
-        // Arrange
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 700), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: appearance)
@@ -22,7 +21,6 @@ struct RailCaptionHoverTests {
         rail.layoutSubtreeIfNeeded()
         var findings: [String] = []
 
-        // Act
         for tile in rail.tabTiles {
             let item = try #require(tile.labelReach, "\(tile.kind) has no item")
             let below = CGPoint(x: item.midX, y: item.maxY - 3)
@@ -50,7 +48,6 @@ struct RailCaptionHoverTests {
         }
         window.close()
 
-        // Assert
         #expect(findings.isEmpty, "\(findings)")
     }
 }

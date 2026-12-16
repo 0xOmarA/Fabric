@@ -21,7 +21,6 @@ struct WakeArrivalTests {
     /// token due after the wake would wait for the next one, up to one long poll.
     @Test
     func aWakeArmsTheFirstSegmentWaitBeforeTheNetworkControlHearsIt() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
         let account = try await unit.signIn()
@@ -41,7 +40,6 @@ struct WakeArrivalTests {
         await time.settle()
         let beforeTheWake = heard.all
 
-        // Act
         await runtime.handle(.didWake, owned: [lease]) { observation in
             if observation == .wake {
                 segments.commit()
@@ -54,7 +52,6 @@ struct WakeArrivalTests {
         await runtime.quit(.terminating)
         await running.value
 
-        // Assert
         #expect(beforeTheWake == [.firstSegmentCommitted])
         #expect(afterTheWake == [.firstSegmentCommitted, .didWake, .firstSegmentCommitted])
     }

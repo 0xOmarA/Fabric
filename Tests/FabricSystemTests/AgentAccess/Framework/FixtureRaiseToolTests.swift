@@ -13,17 +13,14 @@ struct FixtureRaiseToolTests {
     /// A read-only client's `act: true` is `scope_insufficient`; no fixture run reaches alice's store.
     @Test func readOnlyGrantActingIsScopeInsufficientWithNothingInTheInbox() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.read)
 
-            // Act
             let answer = ToolCallAnswer(try await client.callTool("fixture_raise", arguments: ["act": true]))
             try await kit.settle()
             let live = try await kit.agentOperationTools()
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(answer == ToolCallAnswer(isError: true, leadingCode: "scope_insufficient"))
             #expect(live == [])
         }
@@ -33,17 +30,14 @@ struct FixtureRaiseToolTests {
     /// holds as one live operation of the tool.
     @Test func readAndSendGrantSubmitsOnce() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
 
-            // Act
             let answer = try await client.callTool("fixture_raise", arguments: ["act": true])
             try await kit.settle()
             let live = try await kit.agentOperationTools()
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try answer.member("structured").decode(Bool.self, at: "acted"))
             #expect(live == ["fixture_raise"])
         }
@@ -53,11 +47,9 @@ struct FixtureRaiseToolTests {
     /// `internal_fault`; no operation reaches alice's store, no step is posted and no state-changing request leaves.
     @Test func misclassedRaiseIsRefusedWithNothingStoredWhateverTheGrant() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             let mark = try await kit.requestMark()
 
-            // Act
             let plain = ToolCallAnswer(try await client.callTool("fixture_raise", arguments: ["act": true, "misclassed": true]))
             try await client.disconnect()
             await client.stop()
@@ -71,7 +63,6 @@ struct FixtureRaiseToolTests {
             try await reviewed.disconnect()
             await reviewed.stop()
 
-            // Assert
             #expect(plain == ToolCallAnswer(isError: true, leadingCode: "internal_fault"))
             #expect(consented == ToolCallAnswer(isError: true, leadingCode: "internal_fault"))
             #expect(live == [])
@@ -83,11 +74,9 @@ struct FixtureRaiseToolTests {
     /// A read-only and a read-and-send client both list the tool, whose base scope is Read Only.
     @Test func bothGrantsListTheTool() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let reader = try await kit.client(.read)
             let writer = try await kit.client(.readAndSend)
 
-            // Act
             let read = try await reader.listTools()
             let written = try await writer.listTools()
             try await reader.disconnect()
@@ -95,7 +84,6 @@ struct FixtureRaiseToolTests {
             try await writer.disconnect()
             await writer.stop()
 
-            // Assert
             #expect(read.contains("fixture_raise"))
             #expect(written.contains("fixture_raise"))
         }

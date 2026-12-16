@@ -8,7 +8,6 @@ struct AppKitChoiceRowsGalleryTests {
     /// A radio, its title, help and chip keep the same spacing when help is absent.
     @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
     func radioHelpAndChipsAlignToTheTitle(appearance: ComponentGalleryAppearance, showsHelp: Bool) throws {
-        // Arrange
         let row = NSView(frame: CGRect(x: 0, y: 0, width: 300, height: showsHelp ? 50 : 30))
         let native = try #require(NSAppearance(named: appearance.appearance))
         row.appearance = native
@@ -18,14 +17,12 @@ struct AppKitChoiceRowsGalleryTests {
         let chip = Self.box(width: 80, height: 10)
         let accessory = NSStackView(views: [chip])
 
-        // Act
         AppKitChoiceRows.installRadio(in: row, mark: mark, side: 13, gap: 13, label: title, capHeight: 10, help: help, accessory: accessory)
         row.layoutSubtreeIfNeeded()
         let titleFrame = Self.frame(title, in: row)
         let helpFrame = help.map { Self.frame($0, in: row) }
         let chipFrame = Self.frame(chip, in: row)
 
-        // Assert
         #expect(mark.frame.minX == 0 && mark.frame.size == CGSize(width: 13, height: 13))
         #expect(titleFrame.minX == 26 && chipFrame.minX == 26)
         #expect(helpFrame == (showsHelp ? CGRect(x: 26, y: 16, width: 160, height: 18) : nil))
@@ -36,7 +33,6 @@ struct AppKitChoiceRowsGalleryTests {
     /// A form column pins its rows' width; the switch's text now fills the row up to the switch.
     @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
     func switchStaysTrailingWithOrWithoutASymbol(appearance: ComponentGalleryAppearance, hasSymbol: Bool) throws {
-        // Arrange
         let row = NSView(frame: CGRect(x: 0, y: 0, width: 300, height: 34))
         row.widthAnchor.constraint(equalToConstant: 300).isActive = true
         let native = try #require(NSAppearance(named: appearance.appearance))
@@ -46,11 +42,9 @@ struct AppKitChoiceRowsGalleryTests {
         let toggle = Self.box(width: 54, height: 30)
         let symbol = hasSymbol ? Self.box(width: 18, height: 18) : nil
 
-        // Act
         AppKitChoiceRows.installSwitch(in: row, symbol: symbol, title: title, help: help, toggle: toggle)
         row.layoutSubtreeIfNeeded()
 
-        // Assert
         let leading: CGFloat = hasSymbol ? 26 : 0
         #expect(Self.frame(title, in: row) == CGRect(x: leading, y: 0, width: 140, height: 14))
         #expect(Self.frame(help, in: row) == CGRect(x: leading, y: 16, width: 160, height: 18))

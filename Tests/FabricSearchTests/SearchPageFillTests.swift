@@ -15,7 +15,6 @@ struct SearchPageFillTests {
     /// the account's newer hits would fill if the scope leaked; it lists only that room and
     /// the same events once the store is opened again.
     @Test func firstPagesAreFullAccountWideAndScopedToTheSparseRoomWarmAndReopened() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let busy = (0..<4).map { TestIDs.room("busy\($0)") }
         let sparse = TestIDs.room("sparse")
@@ -28,7 +27,6 @@ struct SearchPageFillTests {
         _ = try await store.drain()
         let sparseScope = SearchScope.rooms(SearchRooms(single: sparse))
 
-        // Act
         let common = try await store.search("common")
         let twoTerms = try await store.search("common alpha")
         let warm = try await store.search("alpha", scope: sparseScope)
@@ -37,7 +35,6 @@ struct SearchPageFillTests {
         let cold = try await reopened.search("alpha", scope: sparseScope)
         await reopened.close()
 
-        // Assert
         #expect(common.hits.count == SearchSession.pageSize)
         #expect(twoTerms.hits.count == SearchSession.pageSize)
         #expect(warm.hits.count == SearchSession.pageSize)

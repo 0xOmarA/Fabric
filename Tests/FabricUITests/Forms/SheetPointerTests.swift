@@ -31,7 +31,6 @@ struct SheetPointerTests {
     /// orders of AppKit's exits and enters.
     @Test(arguments: PointerPath.Order.allCases)
     func promptButtonsLightOnlyUnderThePointer(order: PointerPath.Order) throws {
-        // Arrange
         let prompt = PromptSheet(question: PromptQuestion(title: "Rename this conversation?", detail: "Everyone sees the new name.", confirm: "Rename", cancel: "Cancel"))
         let window = Self.laidOut(prompt.window)
         let sheet = try #require(prompt.sheet)
@@ -41,7 +40,6 @@ struct SheetPointerTests {
         let pointer = PointerPath(window: window, order: order)
         let outside = CGPoint(x: 4, y: 4)
 
-        // Act
         HoverWork.reset()
         var looks: [[ContentButtonState?]] = []
         for target in [nil, cancel, confirm, sheet.close, nil] as [FormButton?] {
@@ -68,7 +66,6 @@ struct SheetPointerTests {
         let covered = (Self.look(of: confirm), confirm.pointerHand.shape(at: Self.middle(of: confirm)))
         window.close()
 
-        // Assert
         #expect(
             looks == [
                 [.rest, .rest, .rest], [.rest, .rest, .rest], [.rest, .rest, .hovered], [.hovered, .rest, .rest], [.rest, .rest, .rest],
@@ -83,17 +80,14 @@ struct SheetPointerTests {
 
     /// A new DM's send action stays visually primary even though a second Return must never send it.
     @Test func safeReturnDoesNotMakeCancelTheAffirmativeButton() throws {
-        // Arrange
         let question = PromptQuestion(title: "Start this direct message?", detail: "", confirm: "Create and Send", cancel: "Cancel", defaultButton: .cancel)
 
-        // Act
         let prompt = PromptSheet(question: question)
         let window = Self.laidOut(prompt.window)
         let cancel = try #require(prompt.cancelButton)
         let confirm = try #require(prompt.confirmButton)
         defer { window.close() }
 
-        // Assert
         #expect(cancel.style == .outlined && cancel.keyEquivalent == "\r")
         #expect(confirm.style == .green && confirm.keyEquivalent.isEmpty)
         #expect(window.initialFirstResponder === cancel)
@@ -106,7 +100,6 @@ struct SheetPointerTests {
     /// same way, and so does the green action when Tab gives Cancel the keyboard (where the Mac's keyboard navigation lets a
     /// button take it). The keyboard's first holder is the window's initial first responder, so the sheet starts with it.
     @Test func dialogsOpenWithTheirPrimaryRingedUntilTheKeyboardMoves() async throws {
-        // Arrange
         let green = PromptSheet(question: PromptQuestion(title: "Join #design?", detail: "", confirm: "Join", cancel: "Cancel"))
         let red = PromptSheet(question: PromptQuestion(title: "Leave #design?", detail: "", confirm: "Leave", cancel: "Cancel", destructive: true))
         let field = FormTextBox(placeholder: "Name")
@@ -115,7 +108,6 @@ struct SheetPointerTests {
         let model = try #require(await QuitSheetModel.prepare(concerns: [concern], suppression: RecordingSuppression()))
         let quit = QuitAlertTests.dialog(model)
 
-        // Act
         let windows = [green.window, red.window, withField.window, quit.window].map { Self.laidOut($0) }
         windows.forEach { $0.makeFirstResponder($0.initialFirstResponder) }
         let rings = [green.confirmButton, red.confirmButton, withField.confirmButton, quit.buttons.last].map { $0?.drawsFocusRing }
@@ -130,7 +122,6 @@ struct SheetPointerTests {
         let greenAfterTab = green.buttons.first.map { windows[0].firstResponder === $0 } == true ? green.confirmButton?.drawsFocusRing : nil
         windows.forEach { $0.close() }
 
-        // Assert
         #expect(rings == [true, false, false, true], "\(rings)")
         #expect(openers[0] === green.confirmButton)
         #expect(openers[1] == nil || openers[1] !== red.confirmButton)
@@ -146,14 +137,12 @@ struct SheetPointerTests {
     /// An alert with a second button is a question and opens with its OK ringed. Fails if a one-button alert or message
     /// opens ringed or with OK holding the keyboard, if Return stops answering it, or if the question loses its ring.
     @Test func aOneButtonAlertOpensWithItsOKUnringed() async throws {
-        // Arrange
         let alert = PromptSheet(alert: "Fabric couldn’t ban Field Reviewer.", detail: "You are not allowed to do that here.", ok: "OK", other: nil)
         let message = PromptSheet(message: "Fabric couldn’t open the link.", ok: "OK")
         let question = PromptSheet(alert: "Open the link?", detail: "", ok: "Open", other: "Cancel")
         var answers: [NSApplication.ModalResponse] = []
         alert.onEnd = { answers.append($0) }
 
-        // Act
         let windows = [alert.window, message.window, question.window].map { Self.laidOut($0) }
         windows.forEach { $0.makeFirstResponder($0.initialFirstResponder) }
         let rings = [alert, message, question].map { $0.confirmButton?.drawsFocusRing }
@@ -163,7 +152,6 @@ struct SheetPointerTests {
         await ProfilePhotoTests.mainQueueTurn()
         windows.forEach { $0.close() }
 
-        // Assert
         #expect(rings == [false, false, true], "\(rings)")
         #expect(holders == [false, false], "\(holders)")
         #expect(returned && answers == [.alertFirstButtonReturn], "\(returned) \(answers)")
@@ -173,7 +161,6 @@ struct SheetPointerTests {
     /// and the arrow once it is not; Slack's switch shows the hand. The system's focus ring follows each one's own shape:
     /// the radio's circle (its corners stay out) and the switch's pill (its corners stay out).
     @Test func choiceRowsAndSwitchesShowTheHandAndRingTheirShape() throws {
-        // Arrange
         let row = FormChoiceRow(title: "Anyone", line: "Anyone can find and join.", selected: false, target: nil, action: nil)
         let toggle = FormToggle()
         let column = FormKit.column([row, toggle], spacing: 20)
@@ -181,7 +168,6 @@ struct SheetPointerTests {
         let window = Self.window(holding: column)
         let label = Self.middle(of: row.label)
 
-        // Act
         let shapes = [row.pointerHand.shape(at: Self.middle(of: row.radio)), row.wordsHand.shape(at: label), toggle.pointerHand.shape(at: Self.middle(of: toggle))]
         row.radio.isEnabled = false
         let disabled = [row.pointerHand.shape(at: Self.middle(of: row.radio)), row.wordsHand.shape(at: label)]
@@ -190,7 +176,6 @@ struct SheetPointerTests {
         let rings = (row.radio.focusRingType, toggle.focusRingType)
         window.close()
 
-        // Assert
         #expect(shapes == [.pointingHand, .pointingHand, .pointingHand], "\(shapes)")
         #expect(disabled == [.arrow, .arrow])
         #expect(radioMask.centre && !radioMask.corner)
@@ -203,7 +188,6 @@ struct SheetPointerTests {
     /// the hand. Both orders of AppKit's exits and enters.
     @Test(arguments: PointerPath.Order.allCases)
     func settingsCardTintsOnlyTheHoveredLinksRow(order: PointerPath.Order) throws {
-        // Arrange
         let edit = #selector(NSResponder.cancelOperation(_:))
         let card = SettingsCardView.make(
             rows: [
@@ -221,7 +205,6 @@ struct SheetPointerTests {
         let tint = { (state: ContentButtonState) in ContentButtonLook.fill(of: .plain, in: state, appearance: appearance)?.cgColor }
         let tints = { rows.map { row in ContentButtonState.allCases.first { state in row.layer?.backgroundColor == tint(state) } ?? .rest } }
 
-        // Act
         let rest = tints()
         pointer.move(to: Self.middle(of: links[1]))
         let overSecond = tints()
@@ -235,7 +218,6 @@ struct SheetPointerTests {
         let after = tints()
         window.close()
 
-        // Assert
         #expect(rows.count == 2 && links.count == 2)
         #expect(rest == [.rest, .rest])
         #expect(overSecond == [.rest, .hovered], "\(overSecond)")
@@ -249,7 +231,6 @@ struct SheetPointerTests {
     /// Match (green) darkens a step only while the pointer is over each, with the hand; while an answer waits They Match is
     /// Slack's disabled primary (`primaryDisabledFill`) under the pointer, with the arrow. They keep their titles for VoiceOver, and neither answers Return.
     @Test func verificationButtonsLightUnderThePointerAndRestWhileAnAnswerWaits() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let gateway = ScriptedVerificationGateway { .accepted }
         let model = VerificationSheetModel(
@@ -261,7 +242,6 @@ struct SheetPointerTests {
         let match = try #require(buttons.first { $0.title == VerificationCopy.match })
         let pointer = PointerPath(window: window)
 
-        // Act
         var looks: [[ContentButtonState?]] = []
         for target in [mismatch, match, nil] as [FormButton?] {
             pointer.move(to: target.map(Self.middle) ?? CGPoint(x: 2, y: 2))
@@ -288,7 +268,6 @@ struct SheetPointerTests {
         let pendingAction = model.state.pending
         pendingWindow.close()
 
-        // Assert
         #expect(looks == [[.hovered, .rest], [.rest, .hovered], [.rest, .rest]], "\(looks)")
         #expect(hands == [.pointingHand, .pointingHand])
         #expect(styles.0 == .outlined && styles.1 == .green)
@@ -301,7 +280,6 @@ struct SheetPointerTests {
     /// take it away, and once the pointer leaves it stays a whole 2.5 s more and then goes. The pointer over the card
     /// beside the toast holds nothing.
     @Test func toastWaitsWhileThePointerIsOverIt() throws {
-        // Arrange
         let host = FlippedContainerView(frame: CGRect(x: 0, y: 0, width: 600, height: 400))
         let window = Self.window(holding: host)
         var departures: [(Duration, () -> Void, cancelled: Bool)] = []
@@ -316,7 +294,6 @@ struct SheetPointerTests {
         let toast = try #require(presenter.showing)
         let pointer = PointerPath(window: window)
 
-        // Act
         pointer.move(to: CGPoint(x: 20, y: 20))
         let besideHeld = departures.map(\.cancelled)
         pointer.move(to: Self.middle(of: toast))
@@ -329,7 +306,6 @@ struct SheetPointerTests {
         let afterSecond = presenter.showing
         window.close()
 
-        // Assert
         #expect(besideHeld == [false])
         #expect(overToast.0 == [true] && overToast.1)
         #expect(afterFirstDeparture === toast)
@@ -343,7 +319,6 @@ struct SheetPointerTests {
     /// Slack's focus ring and the keyboard, as in Slack, and loses the ring when the keyboard moves to Cancel.
     @Test(arguments: PointerPath.Order.allCases)
     func deleteModalLightsOnlyItsButtonUnderThePointer(order: PointerPath.Order) throws {
-        // Arrange
         let content = FlippedContainerView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
         let window = NSWindow(contentRect: content.frame, styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
@@ -361,7 +336,6 @@ struct SheetPointerTests {
         let outside = Self.middle(of: behind)
         let ringAtOpen = (card.deleteButton.showsSlackFocus, window.firstResponder === card.deleteButton)
 
-        // Act
         let rest = try [card.cancelButton, card.deleteButton].map(Self.face)
         var states: [[Bool]] = []
         var faces: [[[CGFloat]]] = []
@@ -384,7 +358,6 @@ struct SheetPointerTests {
         modal.close(confirmed: false)
         window.close()
 
-        // Assert
         #expect(ringAtOpen.0 && ringAtOpen.1)
         #expect(
             states == [

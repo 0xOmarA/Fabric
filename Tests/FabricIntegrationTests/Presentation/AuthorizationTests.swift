@@ -21,7 +21,6 @@ struct AuthorizationTests {
     /// delivered row stays, the fresh row is rejected after 120 s of awake time, and an inherited row at once.
     @Test(arguments: [PresenterAuthorization.notDetermined, .denied, .alertsOff])
     func authorizationStatesGovernPosting(state: PresenterAuthorization) async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.reconciler.prepare()
         try await fixture.createRoom(Self.room, members: [Self.bob])
@@ -35,7 +34,6 @@ struct AuthorizationTests {
         try await fixture.receipt(Self.room, at: try EventId("$read"))
         let fresh = try await fixture.identifier(of: try EventId("$fresh"), in: Self.room)
 
-        // Act
         let waiting = try await fixture.reconciler.pass()
         await fixture.time.advance(by: .seconds(119))
         let stillWaiting = try await fixture.reconciler.pass()
@@ -47,7 +45,6 @@ struct AuthorizationTests {
         let atOnce = try await next.reconciler.pass()
         let center = try next.center.state()
 
-        // Assert
         #expect(waiting.added.isEmpty)
         #expect(waiting.plan?.waiting == [fresh])
         #expect(waiting.plan?.removals.contains(read) == true)
@@ -64,7 +61,6 @@ struct AuthorizationTests {
 
     /// A grant 60 s after the first decision under `notDetermined` adds the waiting row with its sound.
     @Test func grantSixtySecondsAfterTheFirstDecisionAddsItWithItsSound() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try fixture.center.setAuthorization(.notDetermined)
         try await fixture.reconciler.prepare()
@@ -76,10 +72,8 @@ struct AuthorizationTests {
         try fixture.center.setAuthorization(.authorized)
         await fixture.time.advance(by: .seconds(1))
 
-        // Act
         let outcome = try await fixture.reconciler.pass()
 
-        // Assert
         #expect(outcome.added.map(\.identifier) == [identifier])
         #expect(outcome.added.first?.sound == .standard)
         #expect(outcome.added.first?.interruption == .active)
@@ -89,7 +83,6 @@ struct AuthorizationTests {
 
     /// A grant after two days of `notDetermined` and 300 decisions adds only the decision made after the grant.
     @Test func grantAfterTwoDaysAddsOnlyDecisionsMadeAfterTheGrant() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try fixture.center.setAuthorization(.notDetermined)
         try await fixture.reconciler.prepare()
@@ -103,11 +96,9 @@ struct AuthorizationTests {
         try await fixture.sync(Self.room, [.text("$after", from: Self.bob, "after the grant")])
         let after = try await fixture.identifier(of: try EventId("$after"), in: Self.room)
 
-        // Act
         let outcome = try await fixture.reconciler.pass()
         let rows = try await fixture.presented()
 
-        // Assert
         #expect(outcome.added.map(\.identifier) == [after])
         #expect(try fixture.center.state().adds.map(\.request.identifier) == [after])
         #expect(rows.filter { $0.row.state == .rejected }.count == 300)
@@ -116,20 +107,17 @@ struct AuthorizationTests {
 
     /// The interface role requests at every activation that reads `notDetermined` and never on other triggers.
     @Test func interfaceRoleRequestsAtEachActivationReadingNotDetermined() async throws {
-        // Arrange
         let center = SharedNotificationCenter()
         try center.setAuthorization(.notDetermined)
         let presenter = RecordingPresenter(center: center, build: BuildStamp(bytes: [1]), label: "app")
         await presenter.answerRequests(with: .fail)
         let monitor = AuthorizationMonitor(presenter: presenter, role: .interface, presence: PosterIdle(), time: TestTimeSource().timeSource, sink: nil)
 
-        // Act
         for trigger in [AuthorizationTrigger.processStart, .wake, .safetyPass, .activation, .presenterError, .activation] {
             await monitor.read(trigger)
             await monitor.performDueRequest()
         }
 
-        // Assert
         #expect(await presenter.requestCount == 2)
         #expect(try center.state().requests == 2)
     }
@@ -137,7 +125,6 @@ struct AuthorizationTests {
     /// The headless role requests once per instance, only while the user is present, and a new instance requests
     /// again; an answered request leaves the shared permission for the other role.
     @Test func headlessRoleRequestsOncePerInstanceWhileTheUserIsPresent() async throws {
-        // Arrange
         let center = SharedNotificationCenter()
         try center.setAuthorization(.notDetermined)
         let presenter = RecordingPresenter(center: center, build: BuildStamp(bytes: [1]), label: "agent")
@@ -148,7 +135,6 @@ struct AuthorizationTests {
         let second = AuthorizationMonitor(presenter: presenter, role: .headless, presence: idle, time: TestTimeSource().timeSource, sink: nil)
         let app = RecordingPresenter(center: center, build: BuildStamp(bytes: [1]), label: "app")
 
-        // Act
         await first.read(.processStart)
         await first.performDueRequest()
         let whileAway = await presenter.requestCount
@@ -162,7 +148,6 @@ struct AuthorizationTests {
         await second.performDueRequest()
         let shared = await app.authorization()
 
-        // Assert
         #expect(whileAway == 0)
         #expect(await first.requestCount == 1)
         #expect(await second.requestCount == 1)

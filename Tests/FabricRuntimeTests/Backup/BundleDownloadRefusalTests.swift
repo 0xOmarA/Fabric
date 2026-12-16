@@ -25,30 +25,24 @@ struct BundleDownloadRefusalTests {
     /// The media server refuses the download as forbidden: the chunk fails, and the bundle is still `importing`, to be
     /// downloaded again.
     @Test func aForbiddenDownloadIsTriedAgain() async throws {
-        // Arrange
         let store = try await Self.importingBundle()
         let job = Self.job(on: store, media: RefusingMedia(failure: .rejected(.forbidden, status: 403)))
 
-        // Act
         let failed = try await Self.runChunk(job, on: store)
         let state = try await Self.state(on: store)
 
-        // Assert
         #expect(failed)
         #expect(state == .importing)
     }
 
     /// The media server no longer has the file: the bundle is marked expired, as before.
     @Test func aMissingFileExpiresTheBundle() async throws {
-        // Arrange
         let store = try await Self.importingBundle()
         let job = Self.job(on: store, media: RefusingMedia(failure: .rejected(.notFound, status: 404)))
 
-        // Act
         let failed = try await Self.runChunk(job, on: store)
         let state = try await Self.state(on: store)
 
-        // Assert
         #expect(!failed)
         #expect(state == .expired)
     }

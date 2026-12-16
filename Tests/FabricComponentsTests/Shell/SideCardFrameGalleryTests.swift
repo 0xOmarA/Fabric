@@ -8,7 +8,6 @@ struct SideCardFrameGalleryTests {
     /// The frame is tested at the minimum useful width with and without its temporary slots.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func slotsKeepTheBodyAndNativeCloseInPlace(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         var closes = 0
         let close = NSButton(image: NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close") ?? NSImage(), target: nil, action: nil)
         close.isBordered = false
@@ -33,7 +32,6 @@ struct SideCardFrameGalleryTests {
             card.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
         }
 
-        // Act
         let plain = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
         try GalleryOutput.frames.save(plain, as: "right-card-default-\(appearance)")
         let plainBody = body.frame
@@ -50,7 +48,6 @@ struct SideCardFrameGalleryTests {
         card.showFooter(nil)
         card.layoutSubtreeIfNeeded()
 
-        // Assert
         #expect(closes == 1 && header.accessibilityLabel() == "Conversation details")
         #expect(title.maxX + 8 <= close.frame.minX && close.frame.maxX == size.width - 8)
         #expect(body.isFlipped && card.subviews.contains { $0 === body })

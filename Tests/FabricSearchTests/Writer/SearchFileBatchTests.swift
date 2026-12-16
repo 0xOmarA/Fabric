@@ -26,17 +26,14 @@ struct SearchFileBatchTests {
     /// waits its turn behind the history (the deliberate mistake: nothing taken ahead).
     @Test(arguments: [1_000, 4_000])
     func liveMessageWaitsOneChunkWhateverTheHistory(queued: Int) async throws {
-        // Arrange
         let harness = try await SearchFileHarness.make(shape: Self.shape)
         try await harness.store.store(Self.page(queued, from: 1_600_000_000_000, named: "old"), in: Self.history, perTransaction: 250)
         let message = TestEvent.text("now", "urgent reply", at: 1_700_000_000_000)
         try await harness.store.store([message], in: Self.live)
         let backlog = try await harness.live.backlog()
 
-        // Act
         let first = try await harness.live.step()
 
-        // Assert
         #expect(backlog == Int64(queued + 1))
         #expect(try await harness.record(message)?.text == "urgent reply")
         #expect(first.aheadRows == 1)
@@ -49,7 +46,6 @@ struct SearchFileBatchTests {
     /// commit, and an open after the app ended there redoes only the rest. Fails if a chunk is committed without its
     /// mark (the deliberate mistake: `markApplied` left out), which redoes the whole queue.
     @Test func everyChunkCarriesItsMark() async throws {
-        // Arrange
         let harness = try await SearchFileHarness.make(shape: Self.shape)
         let root = harness.store.root
         try await harness.store.store(Self.page(1_000, from: 1_600_000_000_000, named: "marked"), in: Self.history, perTransaction: 250)
@@ -57,10 +53,8 @@ struct SearchFileBatchTests {
         let appliedAfterOne = try await harness.appliedCommit()
         await harness.close()
 
-        // Act
         let reopened = try await SearchFileHarness.open(root: root, shape: Self.shape)
 
-        // Assert
         #expect(appliedAfterOne > 0)
         #expect(reopened.recovered.redone == 750)
         #expect(reopened.recovered.written == 750)
@@ -73,13 +67,11 @@ struct SearchFileBatchTests {
     /// above the applied commit. Fails if two drains apply the same rows at once (a second record, an orphan FTS5 row)
     /// or a live message is lost between them.
     @Test func batchAndLivePathWriteAtOnce() async throws {
-        // Arrange
         let harness = try await SearchFileHarness.make(shape: Self.shape)
         let history = Self.page(2_000, from: 1_600_000_000_000, named: "bulk")
         try await harness.store.store(history, in: Self.history, perTransaction: 250)
         let liveMessages = (0..<20).map { TestEvent.text("live-\($0)", "live message \($0)", at: 1_700_000_000_000 + Int64($0)) }
 
-        // Act
         async let batch = harness.drain()
         for message in liveMessages {
             try await harness.store.store([message], in: Self.live)
@@ -88,7 +80,6 @@ struct SearchFileBatchTests {
         _ = try await batch
         try await harness.drain()
 
-        // Assert
         let records = try await harness.records()
         let dump = try await harness.indexDump()
         #expect(records.count == 2_020)

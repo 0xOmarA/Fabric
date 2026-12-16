@@ -51,7 +51,6 @@ struct FootNoticeClearanceCompositionTests {
     /// Thirty conversations with a message each (all unread), the last ten direct ones, the first ten with a mention:
     /// every view lists more rows than the shortest window shows.
     @Test func noListRowMeetsTheFootInAnyViewWithAnyNoticesAtAnySize() async throws {
-        // Arrange
         let mentioned = try (0..<10).map { (try EventId("$m\($0)-0:fabric.test"), try RoomId("!room\($0):fabric.test")) }
         let open = try await OpenWindow.launch(rooms: 30, messages: 1) { scene, account in
             let direct = (20..<30).map { "\"!room\($0):fabric.test\"" }.joined(separator: ",")
@@ -67,7 +66,6 @@ struct FootNoticeClearanceCompositionTests {
         var problems: [String] = []
         var checked = 0
 
-        // Act
         for view in PaneView.allCases {
             await Self.choose(view, in: open)
             for size in Self.sizes {
@@ -81,7 +79,6 @@ struct FootNoticeClearanceCompositionTests {
         }
         await open.close()
 
-        // Assert
         #expect(checked > 0)
         #expect(problems.isEmpty, "\(problems.count) problems:\n\(problems.prefix(40).joined(separator: "\n"))")
     }
@@ -90,7 +87,6 @@ struct FootNoticeClearanceCompositionTests {
     /// nothing when AppKit stacked the content above the foot (the rebuilt UI's real window, where a list that reserved
     /// the notices' height left an empty band as tall as them), when the foot is hidden, or when it is elsewhere.
     @Test func theCoverIsWhatTheFootOverlapsAndNothingWhenTheContentStandsAboveIt() {
-        // Arrange
         let pane = NSView(frame: CGRect(x: 0, y: 0, width: 260, height: 600))
         let content = NSView(frame: CGRect(x: 0, y: 0, width: 260, height: 600))
         let foot = NSView(frame: CGRect(x: 0, y: 0, width: 260, height: 75))
@@ -98,7 +94,6 @@ struct FootNoticeClearanceCompositionTests {
         pane.addSubview(foot)
         let elsewhere = NSView(frame: CGRect(x: 0, y: 0, width: 260, height: 75))
 
-        // Act
         let over = SessionSidebarController.cover(of: foot, over: content)
         content.frame = CGRect(x: 0, y: 75, width: 260, height: 525)
         let stacked = SessionSidebarController.cover(of: foot, over: content)
@@ -109,7 +104,6 @@ struct FootNoticeClearanceCompositionTests {
         let apart = SessionSidebarController.cover(of: elsewhere, over: content)
         let none = SessionSidebarController.cover(of: nil, over: content)
 
-        // Assert
         #expect(over == 75)
         #expect(stacked == 0)
         #expect(partly == 35)

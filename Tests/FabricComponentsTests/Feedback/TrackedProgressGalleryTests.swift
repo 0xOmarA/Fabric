@@ -8,7 +8,6 @@ struct TrackedProgressGalleryTests {
     /// The tracked ring keeps its quarter arc and stops when hidden or when motion is reduced.
     @Test(arguments: ProgressArcView.TrackedSize.allCases, ComponentGalleryAppearance.allCases)
     func trackedArcKeepsItsTrackAndWindowLifetime(_ role: ProgressArcView.TrackedSize, _ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let dark = appearance == .dark || appearance == .increasedDark
         let colour: NSColor = dark ? .white : .black
         let side: CGFloat = switch role {
@@ -23,7 +22,6 @@ struct TrackedProgressGalleryTests {
         window.isReleasedWhenClosed = false
         defer { window.close() }
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in view })
         try GalleryOutput.signIn.save(bitmap, as: "progress-\(role)-\(appearance)")
         let detached = view.shapeLayer.animation(forKey: ProgressArcView.animationKey) == nil
@@ -37,7 +35,6 @@ struct TrackedProgressGalleryTests {
         let stopped = view.shapeLayer.animation(forKey: ProgressArcView.animationKey) == nil
         let track = try #require(view.trackLayer)
 
-        // Assert
         #expect(bitmap.pixelsWide == Int(side * 2))
         #expect(view.intrinsicContentSize == size)
         #expect(view.isFlipped && !view.isAccessibilityElement())

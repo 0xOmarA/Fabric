@@ -19,10 +19,8 @@ import Testing
 @Suite(.serialized, .scratchDirectory, .reportRun)
 struct SlidingSyncProbeReportTests {
     @Test(arguments: [500, 2_000]) func classicSkeletonAgainstAFirstSlidingPage(rooms: Int) async throws {
-        // Arrange
         let account = try await SynapseLargeAccount.prepare(.firstSyncMeasurement(rooms: rooms))
 
-        // Act
         var figures: [String: Any] = ["rooms": rooms]
         for kind in ProbeKind.allCases {
             let instance = try await SynapseInstance.start(account.options(storage: .postgres))
@@ -48,7 +46,6 @@ struct SlidingSyncProbeReportTests {
             try data.write(to: file)
         }
 
-        // Assert
         let pages = try #require(figures[ProbeKind.firstSlidingPage.rawValue] as? [[String: Any]])
         #expect(pages.allSatisfy { ($0["rooms"] as? Int) == 60 })
     }

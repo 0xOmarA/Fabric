@@ -36,15 +36,12 @@ struct MathsRowTextTests {
     /// The summary of a maths message reads its fallback, never the LaTeX source; the row's VoiceOver label and the
     /// composer's visible text of the same document read the source.
     @Test func mathsMessageSummaryReadsTheFallbackWhileTheLabelAndComposerKeepTheSource() throws {
-        // Arrange
         let item = try Self.row(Self.document)
 
-        // Act
         let summary = TimelineText.summary(of: item.content, context: Self.context)
         let label = TimelineRowDescription(item: item, context: Self.context).label
         let composerText = VisibleText.of(Self.document)
 
-        // Assert
         #expect(summary == "This is an equation: sin(x)=a/b")
         #expect(label.contains("This is an equation: \\sin(x)=\\frac{a}{b}"))
         #expect(composerText == "This is an equation: \\sin(x)=\\frac{a}{b}")
@@ -52,14 +49,11 @@ struct MathsRowTextTests {
 
     /// A maths message whose fallback is empty reads its source, so the row is never announced as blank.
     @Test func mathsMessageWithAnEmptyFallbackReadsItsSource() throws {
-        // Arrange
         let item = try Self.row(RichContent.document(html: #"<div data-mx-maths="x^2"></div>"#))
 
-        // Act
         let summary = TimelineText.summary(of: item.content, context: Self.context)
         let label = TimelineRowDescription(item: item, context: Self.context).label
 
-        // Assert
         #expect(summary == "x^2")
         #expect(label.contains("x^2"))
     }
@@ -71,16 +65,13 @@ struct MathsRowTextTests {
     /// Breakage (B22, 2026-11-15): the label read the raw source `\fabricnosuchcommand{a}` where the row drew "first",
     /// "second" and "third".
     @Test func formulaThatCannotBeSetReadsTheFallbackItDraws() throws {
-        // Arrange
         let block = try Self.row(
             RichContent.document(html: #"<p>fallback</p><div data-mx-maths="\fabricnosuchcommand{a}"><p>first</p><p>second</p><p>third</p></div>"#))
         let inline = try Self.row(RichContent.document(html: #"Area <span data-mx-maths="\nosuch{r}">pi r squared</span> here"#))
         let empty = try Self.row(RichContent.document(html: #"<div data-mx-maths="\nosuch{q}"></div>"#))
 
-        // Act
         let labels = [block, inline, empty].map { TimelineRowDescription(item: $0, context: Self.context).label }
 
-        // Assert
         #expect(labels[0] == "Alice, 09:00, fallback\nfirst\nsecond\nthird")
         #expect(labels[1] == "Alice, 09:00, Area pi r squared here")
         #expect(labels[2] == "Alice, 09:00, \\nosuch{q}")

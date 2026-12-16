@@ -27,7 +27,6 @@ struct RecentEmojiRuntimeTests {
     @Test
     func reactionsAndMessagesSentThroughTheRuntimeUpdateRecentEmoji() async throws {
         try await RuntimeScenario.with { scenario in
-            // Arrange
             let device = try await scenario.signIn("emoji")
             let room = try await scenario.emojiRoom(as: device)
             let target = try await scenario.sendText("lunch at noon?", in: room, as: device)
@@ -41,7 +40,6 @@ struct RecentEmojiRuntimeTests {
             let reaction = TransactionId.generate()
             let message = TransactionId.generate()
 
-            // Act
             _ = try await owner.submitter.submit(try Command(try Self.reaction("👍", to: target, in: room, transaction: reaction), lane: .serial(.room(room)), origin: .ui))
             let afterReaction = try await scenario.recentEmoji(of: device, onceSent: reaction, by: owner)
             _ = try await owner.submitter.submit(try Command(try Self.text("🌮 for 🎉 and 🌮", in: room, transaction: message), lane: .serial(.room(room)), origin: .ui))
@@ -49,7 +47,6 @@ struct RecentEmojiRuntimeTests {
             await runtime.quit(.terminating)
             await running.value
 
-            // Assert
             #expect(afterReaction == [RecentUse(emoji: "👍", total: 2), RecentUse(emoji: "🎉", total: 3)])
             #expect(afterMessage == [RecentUse(emoji: "🎉", total: 4), RecentUse(emoji: "🌮", total: 1), RecentUse(emoji: "👍", total: 2)])
         }

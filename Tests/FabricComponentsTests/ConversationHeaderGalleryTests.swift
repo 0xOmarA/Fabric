@@ -8,7 +8,6 @@ struct ConversationHeaderGalleryTests {
     /// Outlined actions, bare glyphs, the privacy badge and the tab underline share the shell's layout.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func headerControlsInTheConversationCard(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let pane = NSViewController()
         pane.view = NSView()
         let card = ConversationCardSlotsController(pane: pane, headerHeight: 87)
@@ -70,7 +69,6 @@ struct ConversationHeaderGalleryTests {
             headerView.addSubview(part)
         }
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: headerView.frame.size, appearance: appearance) { _ in
             headerView.wantsLayer = true
             NSAppearance(named: appearance.appearance)?.performAsCurrentDrawingAppearance {
@@ -80,7 +78,6 @@ struct ConversationHeaderGalleryTests {
         })
         try GalleryOutput.search.save(bitmap, as: "conversation-header-\(appearance)")
 
-        // Assert
         #expect(card.slots.controller(in: .header) === header)
         #expect(!restBox.isHovered && box.isHovered && glyph.isHovered)
         #expect(titleButton.focusRingMaskBounds == titleButton.bounds)

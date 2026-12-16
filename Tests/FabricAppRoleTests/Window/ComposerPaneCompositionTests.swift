@@ -34,7 +34,6 @@ struct ComposerPaneCompositionTests {
     /// At the live end the file row shows progress. Once navigation takes that row off screen,
     /// the composer must show the same upload and keep updating until it finishes.
     @Test func uploadRowStaysWhileTheWindowIsAwayFromTheLiveEnd() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 3) { scene, _ in UploadProgressCompositionTests.scriptServer(scene.transport) }
         let room = open.rooms[0]
         open.scene.transport.answer(.get, "/_matrix/client/v3/rooms/\(room.rawValue)/context/\(Self.far.rawValue)", status: 200, body: Self.farContext)
@@ -46,7 +45,6 @@ struct ComposerPaneCompositionTests {
         await open.scene.settle { ComposerUploads(items: open.window.timeline.displayed) != nil }
         let atLiveEnd = ComposerUploads(items: open.window.timeline.displayed)
 
-        // Act
         open.window.navigate(to: .event(open.account.key, room, Self.far, .main))
         await open.scene.settle { Self.showsIslandOfFar(open) && surface.uploads != nil }
         let away = surface.uploads
@@ -61,7 +59,6 @@ struct ComposerPaneCompositionTests {
         let afterSent = surface.uploads
         await open.close()
 
-        // Assert
         #expect(atLiveEnd?.percentage == "0%")
         #expect(away == atLiveEnd)
         #expect(echoesShown == 0)
@@ -73,7 +70,6 @@ struct ComposerPaneCompositionTests {
     /// A file the conversation card's composer sends into a thread after Reply in Thread shows in the card's upload pill
     /// while it uploads, though its echo is no row of the main timeline, and the row goes once the server took the file.
     @Test func uploadRowShowsAFileSentIntoAThreadFromTheCard() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 3) { scene, _ in UploadProgressCompositionTests.scriptServer(scene.transport) }
         let room = open.rooms[0]
         await open.waitUntilOwned()
@@ -83,7 +79,6 @@ struct ComposerPaneCompositionTests {
         let inThread = composer.beginThread(root: try EventId("$m0-0:fabric.test"), rooting: .mayRoot)
         composer.composer(composer.textView, didPasteAttachments: [.image(MediaCompositionTests.png, typeIdentifier: "public.png")], changeCount: 1)
 
-        // Act
         composer.send()
         _ = await open.scene.transport.firstWrite(under: UploadProgressCompositionTests.uploadPrefix)
         await open.scene.settle { surface.uploads != nil }
@@ -94,7 +89,6 @@ struct ComposerPaneCompositionTests {
         let afterSent = surface.uploads
         await open.close()
 
-        // Assert
         #expect(inThread)
         #expect(uploading != nil)
         #expect(mainEchoes == 0)
@@ -105,7 +99,6 @@ struct ComposerPaneCompositionTests {
     /// thread's timeline counts it as its card's upload: the conversation's pill shows only what its own box sent (DESIGN.md
     /// 3.11.8, "sent from this card").
     @Test func uploadFromTheThreadCardNeverShowsInTheConversationsPill() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 3) { scene, _ in UploadProgressCompositionTests.scriptServer(scene.transport) }
         let room = open.rooms[0]
         await open.waitUntilOwned()
@@ -116,7 +109,6 @@ struct ComposerPaneCompositionTests {
         let composer = try #require(card.composer)
         composer.composer(composer.textView, didPasteAttachments: [.image(MediaCompositionTests.png, typeIdentifier: "public.png")], changeCount: 1)
 
-        // Act
         composer.send()
         _ = await open.scene.transport.firstWrite(under: UploadProgressCompositionTests.uploadPrefix)
         await open.scene.settle { card.timeline.model?.cardUploads.isEmpty == false }
@@ -126,7 +118,6 @@ struct ComposerPaneCompositionTests {
         await open.scene.settle { card.timeline.model?.cardUploads.isEmpty == true }
         await open.close()
 
-        // Assert
         #expect(threadUploads == 1)
         #expect(conversation.pill == nil && conversation.uploads == 0)
     }
@@ -135,7 +126,6 @@ struct ComposerPaneCompositionTests {
     /// follows, even while the card's list shows no model at the moment of the send: the note never depends on what the
     /// card's list shows.
     @Test func threadCardSendIsNotedOnItsOwnThreadWhateverTheListShows() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 3) { scene, _ in UploadProgressCompositionTests.scriptServer(scene.transport) }
         let room = open.rooms[0]
         await open.waitUntilOwned()
@@ -148,7 +138,6 @@ struct ComposerPaneCompositionTests {
         card.timeline.hide()
         composer.composer(composer.textView, didPasteAttachments: [.image(MediaCompositionTests.png, typeIdentifier: "public.png")], changeCount: 1)
 
-        // Act
         composer.send()
         _ = await open.scene.transport.firstWrite(under: UploadProgressCompositionTests.uploadPrefix)
         let noted = (thread: thread.notedCardUploads, conversation: open.window.timeline.model?.notedCardUploads)
@@ -156,7 +145,6 @@ struct ComposerPaneCompositionTests {
         open.scene.transport.answer(.put, pathPrefix: UploadProgressCompositionTests.uploadPrefix, status: 200, body: "{}")
         await open.close()
 
-        // Assert
         #expect(!listShowedAModel)
         #expect(noted.thread == 1)
         #expect(noted.conversation == 0)
@@ -166,7 +154,6 @@ struct ComposerPaneCompositionTests {
     /// shows in the conversation's upload pill and never in the thread card's, though its echo is a row of the card's
     /// timeline: the thread card's pill shows only the files its own box sends (DESIGN.md 3.11.8, [C56]).
     @Test func uploadFromTheConversationIntoAnOpenThreadNeverShowsInTheThreadCardsPill() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 3) { scene, _ in UploadProgressCompositionTests.scriptServer(scene.transport) }
         let room = open.rooms[0]
         await open.waitUntilOwned()
@@ -179,7 +166,6 @@ struct ComposerPaneCompositionTests {
         let inThread = composer.beginThread(root: root, rooting: .mayRoot)
         composer.composer(composer.textView, didPasteAttachments: [.image(MediaCompositionTests.png, typeIdentifier: "public.png")], changeCount: 1)
 
-        // Act
         composer.send()
         _ = await open.scene.transport.firstWrite(under: UploadProgressCompositionTests.uploadPrefix)
         await open.scene.settle { open.window.pane.composerSurface.uploads != nil && Self.showsAnUpload(card.timeline.model) }
@@ -189,7 +175,6 @@ struct ComposerPaneCompositionTests {
         await open.scene.settle { open.window.pane.composerSurface.uploads == nil }
         await open.close()
 
-        // Assert
         #expect(inThread)
         #expect(uploading.conversation != nil)
         #expect(uploading.threadUploads == 0)
@@ -199,7 +184,6 @@ struct ComposerPaneCompositionTests {
     /// Sending a rejected thread message as a file shows progress on that visible thread row. Neither
     /// composer duplicates it, and the progress disappears when the upload finishes.
     @Test func sendAsFileOnAThreadMessageShowsProgressInItsVisibleFileRow() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 3) { scene, _ in Self.scriptRefusingServer(scene.transport) }
         let room = open.rooms[0]
         await open.waitUntilOwned()
@@ -220,7 +204,6 @@ struct ComposerPaneCompositionTests {
         }
         let threadKey = try #require(card.timeline.model?.key)
 
-        // Act
         open.window.pane.perform(.sendAsFile, on: try #require(refused), in: threadKey)
         _ = await open.scene.transport.firstWrite(under: UploadProgressCompositionTests.uploadPrefix)
         await open.scene.settle { ComposerUploads(items: card.timeline.displayed) != nil }
@@ -232,7 +215,6 @@ struct ComposerPaneCompositionTests {
         await open.scene.settle { ComposerUploads(items: card.timeline.displayed) == nil }
         await open.close()
 
-        // Assert
         #expect(uploading?.label.contains(MediaSends.pastedTextName) == true)
         #expect(threadPill == nil)
         #expect(conversationPill == nil)
@@ -241,7 +223,6 @@ struct ComposerPaneCompositionTests {
     /// A file the conversation's box sends that is never recorded (it cannot be read, so it is never staged) leaves no
     /// note of the card's uploads behind once the user was told: a note waits for its send's record, which never comes.
     @Test func fileThatIsNeverRecordedLeavesNoNoteOnTheCard() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 3) { scene, _ in UploadProgressCompositionTests.scriptServer(scene.transport) }
         let room = open.rooms[0]
         await open.waitUntilOwned()
@@ -250,13 +231,11 @@ struct ComposerPaneCompositionTests {
         let missing = try TestScratch.newFolder(named: "never-written").appending(path: "missing.pdf", directoryHint: .notDirectory)
         composer.composer(composer.textView, didPasteAttachments: [.file(missing)], changeCount: 1)
 
-        // Act
         composer.send()
         await open.scene.settle { !open.scene.prompts.informations.isEmpty }
         let notes = open.window.timeline.model?.notedCardUploads
         await open.close()
 
-        // Assert
         #expect(open.scene.prompts.informations.count == 1)
         #expect(notes == 0)
     }
@@ -265,7 +244,6 @@ struct ComposerPaneCompositionTests {
     /// text is longer) leaves no note of the card's uploads behind once the user was told why: the file is never recorded,
     /// so no record would ever end its note. The message stays where it was.
     @Test func sendAsFileWhoseFileIsNeverPreparedLeavesNoNoteOnTheCard() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 3) { scene, _ in
             Self.scriptRefusingServer(scene.transport)
             scene.transport.answer(.get, UploadProgressCompositionTests.configPath, status: 200, body: #"{"m.upload.size":4}"#)
@@ -288,14 +266,12 @@ struct ComposerPaneCompositionTests {
 
         let refusal = AppCopy.fileNotSent(.tooLarge(limit: 4))
 
-        // Act
         open.window.pane.perform(.sendAsFile, on: try #require(refused), in: model.key)
         await open.scene.settle { open.scene.prompts.informations.contains(refusal) }
         let notes = model.notedCardUploads
         let told = open.scene.prompts.informations.filter { $0 == refusal }.count
         await open.close()
 
-        // Assert
         #expect(told == 1)
         #expect(notes == 0)
     }

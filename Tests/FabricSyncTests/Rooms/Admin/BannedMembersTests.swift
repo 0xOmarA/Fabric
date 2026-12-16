@@ -15,7 +15,6 @@ struct BannedMembersTests {
     /// the account without a reason with her name in the ban itself, are listed newest first with their names, reasons,
     /// senders and times; Dan, joined, and Erin, who left, are not.
     @Test func bannedMembersListsEveryBannedUserWithReasonAndSender() async throws {
-        // Arrange
         let harness = try await RoomStateHarness.make()
         let state = try RoomEvents.baseRoom() + [
             Self.member("@dan:example.org", #"{"membership":"join","displayname":"Dan"}"#, id: "$dan", sender: "@dan:example.org", at: 1_000),
@@ -29,12 +28,10 @@ struct BannedMembersTests {
         try await harness.apply(try RoomEvents.join(RoomEvents.fullSnapshot(state)))
         let facts = harness.facts
 
-        // Act
         let page = try await harness.read { txn throws(StoreFailure) in
             try facts.bannedMembers(of: RoomEvents.room, from: .first, size: .standard, in: txn)
         }
 
-        // Assert
         #expect(page.members.map(\.user.rawValue) == ["@bob:example.org", "@carol:example.org"])
         #expect(page.members.map(\.name) == [.known(UserText("Bob B")), .known(UserText("Carol C"))])
         #expect(page.members.map(\.reason) == [.stated("spam"), StatedReason.none])
@@ -46,7 +43,6 @@ struct BannedMembersTests {
 
     /// A ban lifted later (Bob's member event `leave`, sent by Alice) leaves the list; the ban still in effect stays.
     @Test func bannedMembersExcludesUsersUnbannedSince() async throws {
-        // Arrange
         let harness = try await RoomStateHarness.make()
         let state = try RoomEvents.baseRoom() + [
             Self.member("@bob:example.org", #"{"membership":"ban"}"#, id: "$bob-ban", sender: "@alice:example.org", at: 3_000),
@@ -58,7 +54,6 @@ struct BannedMembersTests {
             try facts.bannedMembers(of: RoomEvents.room, from: .first, size: .standard, in: txn)
         }
 
-        // Act
         try await harness.apply(
             try RoomEvents.join(
                 RoomEvents.after([Self.member("@bob:example.org", #"{"membership":"leave"}"#, id: "$bob-unban", sender: "@alice:example.org", at: 4_000)])))
@@ -66,7 +61,6 @@ struct BannedMembersTests {
             try facts.bannedMembers(of: RoomEvents.room, from: .first, size: .standard, in: txn)
         }
 
-        // Assert
         #expect(before.members.map(\.user.rawValue) == ["@bob:example.org", "@carol:example.org"])
         #expect(after.members.map(\.user.rawValue) == ["@carol:example.org"])
     }
@@ -74,7 +68,6 @@ struct BannedMembersTests {
     /// Five bans read two at a time come newest first across three pages, two bans of the same instant ordered by user
     /// ID, each page continuing exactly after the last one shown, and the last page ending the list.
     @Test func bannedMembersPageNewestFirstFromTheLastOneShown() async throws {
-        // Arrange
         let harness = try await RoomStateHarness.make()
         let bans = try [("@u1:example.org", 1_000), ("@u2:example.org", 2_000), ("@u3b:example.org", 3_000), ("@u3a:example.org", 3_000), ("@u5:example.org", 5_000)]
             .map { user, at in try Self.member(user, #"{"membership":"ban"}"#, id: "$ban-\(user.dropFirst().prefix(3))", sender: "@alice:example.org", at: at) }
@@ -82,7 +75,6 @@ struct BannedMembersTests {
         let facts = harness.facts
         let size = BannedPageSize(clamping: 2)
 
-        // Act
         let first = try await harness.read { txn throws(StoreFailure) in try facts.bannedMembers(of: RoomEvents.room, from: .first, size: size, in: txn) }
         guard case .more(let second) = first.continuation else {
             Issue.record("the first page ended the list")
@@ -99,7 +91,6 @@ struct BannedMembersTests {
             try facts.bannedMembers(of: RoomEvents.room, from: .after(third), size: size, in: txn)
         }
 
-        // Assert
         #expect(first.members.map(\.user.rawValue) == ["@u5:example.org", "@u3a:example.org"])
         #expect(middle.members.map(\.user.rawValue) == ["@u3b:example.org", "@u2:example.org"])
         #expect(last.members.map(\.user.rawValue) == ["@u1:example.org"])

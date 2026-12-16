@@ -23,7 +23,6 @@ struct LogoutJournalIntegrationTests {
     @Test
     func logoutWithoutNetworkWipesLocallyThenLogsOutServer() async throws {
         try await LogoutScenario.with { scenario in
-            // Arrange
             let device = try await scenario.signIn("offline")
             await scenario.observe(.pathUnsatisfied)
             let journal = scenario.journal()
@@ -37,11 +36,9 @@ struct LogoutJournalIntegrationTests {
             let acceptedOffline = try await scenario.tokenAccepted(device)
             let requestsOffline = try await scenario.logoutRequests()
 
-            // Act
             await scenario.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
             let progress = await finished.value
 
-            // Assert
             #expect(requestsOffline == 0)
             #expect(try stageOffline.stage == .loggingOut(.serverLogout))
             #expect(
@@ -66,13 +63,11 @@ struct LogoutJournalIntegrationTests {
     @Test
     func killAtEachLogoutStepCompletesWipe() async throws {
         try await LogoutScenario.with { scenario in
-            // Arrange
             var devices: [LogoutCrashPoint: SignedInDevice] = [:]
             for point in LogoutCrashPoint.allCases {
                 devices[point] = try await scenario.signIn("kill-\(point.rawValue.lowercased())")
             }
 
-            // Act
             var interruptions: [LogoutCrashPoint: JournalProgress] = [:]
             var completions: [LogoutCrashPoint: JournalProgress] = [:]
             var faults: [CrashScopeFault] = []
@@ -89,7 +84,6 @@ struct LogoutJournalIntegrationTests {
                 completions[point] = await scenario.journal().resume(device.account)
             }
 
-            // Assert
             #expect(faults.isEmpty)
             for point in LogoutCrashPoint.allCases {
                 guard let device = devices[point] else {

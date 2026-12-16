@@ -14,7 +14,6 @@ struct OffscreenLabelTests {
     /// colour of text drawn twice.
     @Test(arguments: [DesignAppearance.light, .dark], [SystemColour.secondaryLabel, .label])
     func translucentLabelTextCompositesOnceInARender(in appearance: DesignAppearance, colour: SystemColour) throws {
-        // Arrange
         let card = FabricColor.resolved(.cardBackground, in: appearance)
         let probe = LabelProbe(appearance: appearance, size: CGSize(width: 200, height: 60))
         let field = NSTextField(labelWithString: "\u{2588}\u{2588}\u{2588}\u{2588}")
@@ -23,12 +22,10 @@ struct OffscreenLabelTests {
         field.frame = CGRect(x: 10, y: 10, width: 180, height: 40)
         probe.sheet.addSubview(field)
 
-        // Act
         let grid = try PixelGrid(GalleryRenderer.bitmap(of: probe.laidOut()))
         let pixel = grid[x: 40 * 2, y: 30 * 2]
         probe.close()
 
-        // Assert
         let drawn = SRGBValue(red: pixel.red, green: pixel.green, blue: pixel.blue)
         let expected = FabricColor.components(of: colour.color, in: appearance).over(card)
         #expect(drawn.deltaE(to: expected) < 2, "drew #\(String(drawn.hex, radix: 16)), expected #\(String(expected.hex, radix: 16))")
@@ -40,10 +37,8 @@ struct OffscreenLabelTests {
     /// pixel either way, and exactly one fast path is taken out.
     @Test(arguments: LabelShape.allCases)
     func renderedLabelInkLandsWhereTheFastPathPutsIt(for shape: LabelShape) throws {
-        // Arrange
         let ways = [false, true]
 
-        // Act
         let inks = try ways.map { replaced in
             let probe = LabelProbe(appearance: .dark, size: CGSize(width: 260, height: 90))
             let field = shape.field()
@@ -60,7 +55,6 @@ struct OffscreenLabelTests {
             return RenderedInk(taken: taken, box: try RenderedInk.box(in: PixelGrid(rep)))
         }
 
-        // Assert
         let fastPath = inks[0].box, replaced = inks[1].box
         #expect(inks.map(\.taken) == [0, 1])
         #expect(fastPath.width > 0 && fastPath.height > 0, "\(shape): no ink")

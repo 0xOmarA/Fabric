@@ -21,26 +21,20 @@ struct SignOutEverywhereKeysCompositionTests {
 
     /// The store cannot answer: Sign Out of All Devices… opens its consent with the "couldn't check" card.
     @Test func anUnreadableBackupStateWarnsInTheConsent() async throws {
-        // Arrange
         let unreadable: @Sendable (ReaderPool) async -> SignOutRisk? = { _ in nil }
 
-        // Act
         let facts = try await Self.consent(readingRisk: unreadable)
 
-        // Assert
         #expect(facts?.action == .signOutOfAllDevices)
         #expect(facts?.keysAtRisk == Self.unread)
     }
 
     /// The store answers, and this Mac holds no message key a backup lacks: the consent draws no card.
     @Test func aStoreWithNoKeyAtRiskDrawsNoCard() async throws {
-        // Arrange
         let storeRead: @Sendable (ReaderPool) async -> SignOutRisk? = { await SignOutRisk.read(from: $0) }
 
-        // Act
         let facts = try await Self.consent(readingRisk: storeRead)
 
-        // Assert
         #expect(facts?.action == .signOutOfAllDevices)
         #expect(facts != nil && facts?.keysAtRisk == nil)
     }
@@ -49,7 +43,6 @@ struct SignOutEverywhereKeysCompositionTests {
     /// Deactivate consent, opened second, stays when the read ends. Before, the late read replaced it with Sign Out of All
     /// Devices? under the person's cursor.
     @Test func aConsentWhoseKeyReadEndsLastNeverReplacesTheOneShown() async throws {
-        // Arrange
         let gate = HeldGate()
         let held: @Sendable (ReaderPool) async -> SignOutRisk? = { readers in
             await gate.pass()
@@ -75,13 +68,11 @@ struct SignOutEverywhereKeysCompositionTests {
         await open.scene.settle { form.departureSheet != nil }
         let second = form.departureSheet?.action
 
-        // Act
         gate.release()
         _ = await open.scene.rest()
         let shown = form.departureSheet?.action
         await open.close()
 
-        // Assert
         #expect(second == .deactivate)
         #expect(shown == .deactivate)
     }

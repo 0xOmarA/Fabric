@@ -12,7 +12,6 @@ import Testing
 struct SystemTimeZoneChangesTests {
     /// A posted `NSSystemTimeZoneDidChange` ends the wait as a change and removes its observer.
     @Test func aTimeZoneChangeEndsTheWait() async {
-        // Arrange
         let time = ManualTimeSource()
         let center = NotificationCenter()
         let changes = SystemTimeZoneChanges(center: center)
@@ -21,11 +20,9 @@ struct SystemTimeZoneChangesTests {
         await time.settle()
         let observingWhileWaiting = changes.isObserving
 
-        // Act
         center.post(name: .NSSystemTimeZoneDidChange, object: nil)
         let end = await waiting.value
 
-        // Assert
         #expect(observingWhileWaiting)
         #expect(end == .changed)
         #expect(changes.isObserving == false)
@@ -33,18 +30,15 @@ struct SystemTimeZoneChangesTests {
 
     /// Cancelling the waiting task ends the wait without a change and removes its observer.
     @Test func cancellingTheWaitEndsItWithoutAChange() async {
-        // Arrange
         let time = ManualTimeSource()
         let changes = SystemTimeZoneChanges(center: NotificationCenter())
         let next: @MainActor @Sendable () async -> TimeZoneWaitEnd = { await changes.next() }
         let waiting = time.activity.root("test.timeZone", operation: next)
         await time.settle()
 
-        // Act
         waiting.cancel()
         let end = await waiting.value
 
-        // Assert
         #expect(end == .cancelled)
         #expect(changes.isObserving == false)
     }

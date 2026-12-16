@@ -75,13 +75,10 @@ struct LinkDisclosureTests {
     /// Bare ASCII labels and the same names with a trailing dot have identical display and comparison forms.
     @Test(arguments: ["WWW.News-24.Example", "foo.local", "ROOM_5", "42.sub.domain", "127.0.0.1", "www.xn--bcher-kva.de"])
     func simpleNamesAgreeWithTheFullNormalization(_ name: String) throws {
-        // Arrange
         let qualified = try #require(ComparableHost(name + "."))
 
-        // Act
         let host = try #require(ComparableHost(name))
 
-        // Assert
         #expect(host == qualified)
         #expect(host.display == qualified.display)
     }
@@ -89,30 +86,24 @@ struct LinkDisclosureTests {
     /// Each case of the table is marked, or not, as it says.
     @Test(arguments: cases)
     func disclosureFollowsTheTable(_ link: Case) throws {
-        // Arrange
         let url = try LinkURL(link.href)
 
-        // Act
         let disclosure = LinkDisclosure.of(url: url, visibleText: link.text)
 
-        // Assert
         #expect(disclosure.differs == link.differs)
     }
 
     /// The question names the hosts so they cannot deceive: a look-alike by its Punycode, a clean Unicode host with its
     /// Punycode after it, and an override never reaches the words.
     @Test func theQuestionNamesTheHostsInASafeForm() throws {
-        // Arrange
         let lookAlike = try LinkURL("https://pаypal.com/")
         let reordered = try LinkURL("https://yourbank.com/")
         let unicode = try LinkURL("https://bücher.de/")
 
-        // Act
         let first = LinkDisclosure.of(url: lookAlike, visibleText: "paypal.com")
         let second = LinkDisclosure.of(url: reordered, visibleText: "your\u{202E}bank.com")
         let third = LinkDisclosure.of(url: unicode, visibleText: "yourbank.com")
 
-        // Assert
         #expect(first == .destinationDiffers(shown: "paypal.com", real: "xn--pypal-4ve.com"))
         guard case .destinationDiffers(let shown, let real) = second else {
             Issue.record("the override was not marked")
@@ -125,29 +116,23 @@ struct LinkDisclosureTests {
 
     /// An address that begins with a name before an `@` names that name, and the host it really goes to.
     @Test func aNameBeforeTheAtIsNamedAsWhatTheAddressReads() throws {
-        // Arrange
         let url = try LinkURL("https://yourbank.com:secret@evil.example/login")
 
-        // Act
         let disclosure = LinkDisclosure.of(url: url, visibleText: "https://yourbank.com:secret@evil.example/login")
 
-        // Assert
         #expect(disclosure == .misleadingAddress(real: "evil.example", reads: "yourbank.com"))
     }
 
     /// Punycode round-trips RFC 3492's own examples, and text that is not Punycode is refused rather than misread.
     @Test func punycodeFollowsRFC3492() {
-        // Arrange
         let samples: [(String, String)] = [
             ("bücher", "bcher-kva"), ("例え", "r8jz45g"), ("テスト", "zckzah"), ("pаypal", "pypal-4ve"),
             ("他们为什么不说中文", "ihqwcrb4cv8a8dqg056pqjye"),
         ]
 
-        // Act
         let encoded = samples.map { Punycode.encode(Array($0.0.unicodeScalars)) }
         let decoded = samples.map { Punycode.decode($0.1).map { String(String.UnicodeScalarView($0)) } }
 
-        // Assert
         #expect(encoded == samples.map(\.1))
         #expect(decoded == samples.map(\.0))
         #expect(Punycode.decode("bcher-kv!") == nil)
@@ -157,15 +142,12 @@ struct LinkDisclosureTests {
     /// The tooltip and question's address shows a reordering or invisible character percent-encoded, as the browser
     /// sends it; any other address as written.
     @Test func theShownAddressEncodesHiddenFormatting() throws {
-        // Arrange
         let reordered = try LinkURL("https://moc.knab\u{202E}.example/")
         let plain = try LinkURL("https://bücher.de/a?b=c")
 
-        // Act
         let shownReordered = reordered.shownAddress
         let shownPlain = plain.shownAddress
 
-        // Assert
         #expect(shownReordered == "https://moc.knab%E2%80%AE.example/")
         #expect(shownPlain == "https://bücher.de/a?b=c")
     }

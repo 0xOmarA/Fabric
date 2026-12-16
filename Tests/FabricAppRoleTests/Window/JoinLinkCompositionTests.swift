@@ -76,12 +76,10 @@ struct JoinLinkCompositionTests {
     /// A public room: the link asks 'Join "Elsewhere"?' with the room's address and count, and Cancel sends nothing and
     /// leaves the preview.
     @Test func aJoinLinkAsksOverThePreviewAndCancelJoinsNothing() async throws {
-        // Arrange
         let open = try await Self.launch(joinRule: "public")
         open.scene.prompts.confirmation = .cancelled
         open.scene.prompts.answers[Self.lookUp] = .confirmed
 
-        // Act
         await Self.open(Self.joinLink, in: open)
         let asked = open.scene.prompts.confirmations.dropFirst()
         let lookUp = open.scene.prompts.confirmations.first?.message
@@ -89,7 +87,6 @@ struct JoinLinkCompositionTests {
         let stillPreviewing = open.window.roomPreviewPage != nil
         await open.close()
 
-        // Assert
         #expect(lookUp == Self.lookUp)
         #expect(asked.map(\.message) == [L10n.joinLinkTitle(room: UserText("Elsewhere"))])
         #expect(asked.first?.detail.contains(L10n.joinLinkAddressAndCount(address: "#elsewhere:a.example", count: 4)) == true, "\(asked)")
@@ -102,28 +99,23 @@ struct JoinLinkCompositionTests {
     /// Join in the question joins through the link's servers, once (the parameter is `via` from v1.12 and
     /// `server_name` before, `joining.yaml`, as the account's server facts say; either way the link's server is named).
     @Test func joinInTheQuestionJoinsThroughTheLinksServers() async throws {
-        // Arrange
         let open = try await Self.launch(joinRule: "public")
         open.scene.prompts.confirmation = .confirmed
 
-        // Act
         await Self.open(Self.joinLink, in: open)
         await open.scene.settle { open.scene.transport.count(.post, Self.joinPath) > 0 }
         let joins = open.scene.transport.requests(.post, Self.joinPath)
         await open.close()
 
-        // Assert
         #expect(joins.map { $0.query.filter { $0.name == "via" || $0.name == "server_name" }.map(\.value) } == [["b.example"]])
     }
 
     /// A knock room: the link asks 'Ask to join "Elsewhere"?' with a message field; Ask to Join sends the knock with the
     /// message as its reason. No join is sent.
     @Test func aJoinLinkToAKnockRoomAsksToJoinWithAMessage() async throws {
-        // Arrange
         let open = try await Self.launch(joinRule: "knock")
         open.scene.prompts.textAnswer = "I'm on the climbing team"
 
-        // Act
         await Self.open(Self.joinLink, in: open)
         await open.scene.settle { open.scene.transport.count(.post, Self.knockPath) > 0 }
         let asked = open.scene.prompts.textQuestions
@@ -132,7 +124,6 @@ struct JoinLinkCompositionTests {
         let joins = open.scene.transport.count(.post, Self.joinPath)
         await open.close()
 
-        // Assert
         #expect(asked.map(\.message) == [L10n.knockLinkTitle(room: UserText("Elsewhere"))])
         #expect(asked.first?.detail.contains(L10n.knockLinkManagers()) == true)
         #expect(asked.first?.confirmTitle == L10n.joinLinkAskToJoin())
@@ -144,31 +135,25 @@ struct JoinLinkCompositionTests {
 
     /// A room that needs an invitation: once looked up, the preview's bar says so and the link asks nothing more.
     @Test func aJoinLinkToAnInviteOnlyRoomAsksNothingButTheLookUp() async throws {
-        // Arrange
         let open = try await Self.launch(joinRule: "invite")
 
-        // Act
         await Self.open(Self.joinLink, in: open)
         let asked = open.scene.prompts.confirmations.map(\.message) + open.scene.prompts.textQuestions.map(\.message)
         let sheets = open.window.statistics.joinLinkSheets
         await open.close()
 
-        // Assert
         #expect(asked == [Self.lookUp])
         #expect(sheets == 0)
     }
 
     /// A link without `action=join` opens the preview once looked up, and asks nothing more.
     @Test func aPlainRoomLinkOpensThePreviewAfterTheLookUpAlone() async throws {
-        // Arrange
         let open = try await Self.launch(joinRule: "public")
 
-        // Act
         await Self.open("matrix:roomid/elsewhere:a.example?via=b.example", in: open)
         let asked = open.scene.prompts.confirmations.map(\.message)
         await open.close()
 
-        // Assert
         #expect(asked == [Self.lookUp])
     }
 
@@ -176,7 +161,6 @@ struct JoinLinkCompositionTests {
     /// which, about the lookup and never about the room's messages, with Try Again (C-299).
     @Test(arguments: [(503, "M_UNKNOWN"), (400, "M_UNKNOWN")])
     func aFailedLookUpNamesTheRoomAndWhatFailed(status: Int, errcode: String) async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         open.scene.transport.answer(.get, "/_matrix/client/versions", status: 200, body: #"{"versions":["v1.14"],"unstable_features":{"im.nheko.summary":true}}"#)
@@ -184,14 +168,12 @@ struct JoinLinkCompositionTests {
         open.scene.transport.answer(.get, Self.unstablePath, status: status, body: failure)
         open.scene.transport.answer(.get, Self.stablePath, status: status, body: failure)
 
-        // Act
         await Self.open("matrix:roomid/elsewhere:a.example?via=b.example", in: open)
         let page = open.window.roomPreviewPage
         let lines = page?.shownLines ?? []
         let retries = page.map { TestViews.all(FormButton.self, in: $0.view).filter { $0.title == FormsCopy.tryAgain }.count } ?? 0
         await open.close()
 
-        // Assert
         let said = status == 503 ? L10n.roomPreviewLookupUnreachable() : L10n.roomPreviewLookupRefused()
         #expect(lines == [Self.room, said], "\(lines)")
         #expect(!lines.contains(L10n.roomPreviewMessagesUnavailable()))
@@ -201,17 +183,14 @@ struct JoinLinkCompositionTests {
     /// A permalink to a message of a room the account is not in asks before joining, and the question names the room by
     /// its ID (which names its server), never by the text the link showed.
     @Test func theJoinQuestionOfAMessageLinkNamesTheRoom() async throws {
-        // Arrange
         let open = try await Self.launch(joinRule: "public")
         open.scene.prompts.confirmation = .cancelled
 
-        // Act
         open.window.pane.navigate(DestinationParser.resolve("https://matrix.to/#/!elsewhere:a.example/$ev:a.example?via=b.example", in: open.account.key))
         await open.scene.settle { !open.scene.prompts.confirmations.isEmpty }
         let asked = open.scene.prompts.confirmations
         await open.close()
 
-        // Assert
         #expect(asked.map(\.message) == [L10n.joinLinkTitle(room: UserText("!elsewhere:a.example"))])
     }
 
@@ -222,7 +201,6 @@ struct JoinLinkCompositionTests {
     /// Room links keep the sender's wording beside a pill that opens the actual destination. Person pills use their
     /// local name or identifier, and `@room` is drawn without a link.
     @Test func authoredRoomLinkWordsDoNotChangeThePillsDestination() async throws {
-        // Arrange
         let roomId = try RoomId("!room0:fabric.test")
         let message = SceneMessage(room: roomId, id: "$pills:fabric.test", type: "m.room.message", content: Self.pills, timestamp: 1_700_000_200_000)
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, extra: [message])
@@ -230,7 +208,6 @@ struct JoinLinkCompositionTests {
         let window = try #require(open.window.window)
         window.layoutIfNeeded()
 
-        // Act
         let texts = TestViews.all(MessageTextView.self, in: open.window.timeline.table)
         let pills = texts.flatMap(\.regionFrames).compactMap { region -> MentionTarget? in
             if case .mention(let target, _) = region.target {
@@ -241,7 +218,6 @@ struct JoinLinkCompositionTests {
         let shown = texts.compactMap { $0.text.map { $0.text(in: $0.fullRange) } }.joined(separator: "\n")
         await open.close()
 
-        // Assert
         let linkedRoom = try RoomId("!x:evil.org")
         #expect(shown.contains("#announcements"), "\(shown)")
         #expect(pills.contains(.room(.id(linkedRoom), via: [])))

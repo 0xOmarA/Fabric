@@ -9,13 +9,10 @@ struct BenchRunnerTests {
     /// Prepare runs once, then every warm-up and measured run iterates, then teardown runs once; only the
     /// measured runs are summarised.
     @Test func runnerPreparesWarmsUpMeasuresAndTearsDownInOrder() async throws {
-        // Arrange
         let scenario = try RecordingScenario(plan: MeasurementPlan(warmups: 2, measuredRuns: 5), failure: .none)
 
-        // Act
         let report = try await BenchRunner().measure(scenario)
 
-        // Assert
         #expect(
             scenario.events == [
                 "prepare", "iterate", "iterate", "iterate", "iterate", "iterate", "iterate", "iterate", "teardown",
@@ -26,75 +23,60 @@ struct BenchRunnerTests {
 
     /// The report carries the target the scenario declares, and its figures are nanoseconds.
     @Test func reportCarriesTheScenarioTargetInNanoseconds() async throws {
-        // Arrange
         let budget = try Budget(.p99, limit: .milliseconds(5))
         let scenario = try RecordingScenario(
             plan: MeasurementPlan(warmups: 0, measuredRuns: 2), failure: .none, budget: budget)
 
-        // Act
         let report = try await BenchRunner().measure(scenario)
 
-        // Assert
         #expect(report.budget == budget)
         #expect(report.unit == .nanoseconds)
     }
 
     /// A failing run fails the whole measurement and still tears the scenario down.
     @Test func failingRunFailsTheMeasurementAndStillTearsDown() async throws {
-        // Arrange
         let scenario = try RecordingScenario(
             plan: MeasurementPlan(warmups: 0, measuredRuns: 3), failure: .iteration(number: 2))
 
-        // Act
         let failure = await #expect(throws: BenchFailure.self) { try await BenchRunner().measure(scenario) }
 
-        // Assert
         #expect(failure == .iteration(.unexpectedCount(expected: 3, actual: 2)))
         #expect(scenario.events == ["prepare", "iterate", "iterate", "teardown"])
     }
 
     /// A scenario whose preparation fails never iterates and is not torn down, because nothing was built.
     @Test func failingPreparationSkipsEveryRun() async throws {
-        // Arrange
         let scenario = try RecordingScenario(plan: .standard, failure: .preparation)
 
-        // Act
         let failure = await #expect(throws: BenchFailure.self) { try await BenchRunner().measure(scenario) }
 
-        // Assert
         #expect(failure == .preparation(.workspaceUnavailable(unavailableFolder, unavailableCause)))
         #expect(scenario.events == ["prepare"])
     }
 
     /// Plans refuse negative warm-ups and zero measured runs.
     @Test func measurementPlanRefusesNegativeWarmupsAndZeroRuns() {
-        // Arrange
         let warmups = -1
 
-        // Act
         let negative = #expect(throws: MeasurementPlanError.self) {
             try MeasurementPlan(warmups: warmups, measuredRuns: 1)
         }
         let none = #expect(throws: MeasurementPlanError.self) { try MeasurementPlan(warmups: 0, measuredRuns: 0) }
 
-        // Assert
         #expect(negative == .negativeWarmups(-1))
         #expect(none == .noMeasuredRuns)
     }
 
     /// Scenario names are dotted ASCII words: empty segments and other characters are refused.
     @Test func scenarioNamesAreDottedAsciiWords() throws {
-        // Arrange
         let valid = "app.coldLaunch"
 
-        // Act
         let accepted = try ScenarioName(valid)
         let doubled = #expect(throws: ScenarioNameError.self) { try ScenarioName("store..fence") }
         let trailing = #expect(throws: ScenarioNameError.self) { try ScenarioName("store.") }
         let spaced = #expect(throws: ScenarioNameError.self) { try ScenarioName("store fence") }
         let empty = #expect(throws: ScenarioNameError.self) { try ScenarioName("") }
 
-        // Assert
         #expect(accepted.rawValue == "app.coldLaunch")
         #expect(doubled == .emptySegment("store..fence"))
         #expect(trailing == .emptySegment("store."))

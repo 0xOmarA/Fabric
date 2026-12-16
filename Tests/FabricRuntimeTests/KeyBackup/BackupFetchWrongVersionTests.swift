@@ -17,7 +17,6 @@ struct BackupFetchWrongVersionTests {
     /// The fetch is answered `M_WRONG_ROOM_KEYS_VERSION`: its answer is the wrong version, and settling it asks for one
     /// version read and leaves the backup's trust unknown.
     @Test func aWrongVersionAnswerReadsTheVersionAgain() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make(backup: true)
         let backup = try await UnitBackup.make(on: unit)
         var kinds = unit.unit.kinds
@@ -26,14 +25,12 @@ struct BackupFetchWrongVersionTests {
         let session = try MegolmSessionIdText.of(try Megolm.newOutbound())
         let planned = BackupFetchPayload(session: session, room: unit.room, version: backup.version, stage: .planned)
 
-        // Act
         let answer = try await kind.runRemote(.fetch, planned, trace: TraceID.random())
         let answered = BackupFetchPayload(session: session, room: unit.room, version: backup.version, stage: .answered(answer))
         _ = try await unit.write { txn throws(StoreFailure) in try kind.runLocal(.settle, answered, in: &txn) }
         let reads = try await unit.unit.intents(of: ReadBackupVersionKind.id)
         let trust = try await unit.read { snapshot throws(StoreFailure) in try BackupStateStore.current(in: snapshot).trust }
 
-        // Assert
         #expect(answer == .wrongVersion)
         #expect(reads == 1)
         #expect(trust == .notApplicable)
@@ -42,7 +39,6 @@ struct BackupFetchWrongVersionTests {
     /// The answer's JSON form: a wrong version round-trips, and is also marked absent, so a build before it reads the
     /// answer as the backup holding no copy; the absent answer of such a build reads as before.
     @Test func theWrongVersionAnswerReadsAsAbsentToAnOlderBuild() throws {
-        // Arrange
         let session = try MegolmSessionIdText.of(try Megolm.newOutbound())
         let room = try RoomId("!room:fabric.test")
         let version = try BackupVersion("1")
@@ -51,7 +47,6 @@ struct BackupFetchWrongVersionTests {
             "session": session.jsonValue(), "room": room.jsonValue(), "version": "1", "stage": "answered", "answer": ["absent": true],
         ]
 
-        // Act
         let encoded = wrong.jsonValue()
         var answer: JSONValue?
         if case .object(let object) = encoded {
@@ -60,7 +55,6 @@ struct BackupFetchWrongVersionTests {
         let decoded = try BackupFetchPayload(json: try JSONDocument.parse(encoded.encoded()).root)
         let older = try BackupFetchPayload(json: try JSONDocument.parse(olderForm.encoded()).root)
 
-        // Assert
         #expect(decoded.stage == .answered(.wrongVersion))
         #expect(answer == ["absent": true, "wrongVersion": true])
         #expect(older.stage == .answered(.notInBackup))

@@ -22,7 +22,6 @@ struct StickerPickerRefreshTests {
     /// without reading the packs, and the picker is freed. The refresh runs on the main actor in order, so one yield lets
     /// it reach its wait for a commit before the close.
     @Test func closingThePickerEndsTheRefreshWithoutACommit() async {
-        // Arrange
         let feed = ChangeFeed()
         let commits = feed.subscribeToEveryCommit()
         var picker: StickerPickerController? = Self.picker()
@@ -38,7 +37,6 @@ struct StickerPickerRefreshTests {
         await Task.yield()
         let followingBeforeClose = feed.subscriberCount
 
-        // Act
         picker?.close()
         let followingAfterClose = feed.subscriberCount
         if followingAfterClose != 0 {
@@ -47,7 +45,6 @@ struct StickerPickerRefreshTests {
         await refresh.value
         picker = nil
 
-        // Assert
         #expect(followingBeforeClose == 1)
         #expect(followingAfterClose == 0, "the closed picker's refresh still follows the store")
         #expect(reads.count == 0)
@@ -57,7 +54,6 @@ struct StickerPickerRefreshTests {
     /// A commit while the picker shows reads the packs again and shows them; once none is missing the refresh ends by
     /// itself.
     @Test func aCommitWhileThePickerShowsReadsThePacksUntilNoneIsMissing() async throws {
-        // Arrange
         let feed = ChangeFeed()
         let commits = feed.subscribeToEveryCommit()
         let picker = Self.picker()
@@ -68,13 +64,11 @@ struct StickerPickerRefreshTests {
         }
         let landed = CommitRecord(commitSeq: try CommitSeq(900), generation: try FabricCore.OwnershipGeneration(1), origin: .otherProcess, changes: .everything)
 
-        // Act
         feed.publish(landed)
         await refresh.value
         let shown = picker.isShown
         picker.close()
 
-        // Assert
         #expect(reads.count == 1)
         #expect(shown)
     }

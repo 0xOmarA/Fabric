@@ -17,20 +17,17 @@ struct MessageMenuCardTests {
     /// Every entry of the More menu is in Slack's sentence case: no word after the first starts with a capital, so no
     /// label looks borrowed from another menu (A111: "Report Message…" alone among "Copy message" and "View source").
     @Test func everyMessageMenuEntryIsInSentenceCase() {
-        // Arrange
         let actions: [TimelineRowAction] = [
             .react, .viewReactions, .reply, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .markUnreadFromHere, .viewSource,
             .delete, .report,
         ]
 
-        // Act
         let titles = actions.map { MessageMenu.entry($0).title }
         let capitalised = titles.filter { title in
             title.split(separator: " ").dropFirst().contains { word in word.first.map { $0.isUppercase } ?? false }
         }
         let fromMenu = Set(MessageMenu.groups(of: actions).flatMap { $0 }.map(\.title))
 
-        // Assert
         #expect(fromMenu.contains(MessageMenu.entry(.report).title))
         #expect(capitalised.isEmpty, "\(capitalised)")
     }
@@ -43,7 +40,6 @@ struct MessageMenuCardTests {
     /// with the pointer gone, both go. Today is the message's day, so its delivery row reads the time alone and no title
     /// widens the card.
     @Test func moreOpensSlacksCardAndTheRowKeepsItsHoverWhileItShows() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!card:example.org")
         try await store.join(room, name: "Card", members: [ListsStore.alice, ListsStore.bob])
@@ -54,7 +50,6 @@ struct MessageMenuCardTests {
         row.mouseEntered(with: try Self.event(in: window.window, over: row))
         let more = try #require(window.timeline.hoverBar.cellButtons.last)
 
-        // Act
         window.timeline.hoverCellChosen(.more, anchor: more)
         let card = try #require(MenuCard.showing(in: window.window))
         let titles = card.view.rows.compactMap { row -> String? in
@@ -75,7 +70,6 @@ struct MessageMenuCardTests {
         _ = card.view.key(try Self.key(53, "\u{1b}", in: window.window))
         await window.timeline.tasks.untilRunning(atMost: 0)
 
-        // Assert
         #expect(inWindow)
         #expect(card.view.frame.width == 300, "\(card.view.frame.width)")
         #expect(card.view.rows.filter { if case .item = $0.kind { true } else { false } }.allSatisfy { $0.frame.height == 28 })
@@ -96,7 +90,6 @@ struct MessageMenuCardTests {
     /// fill and the bar stays over it with More pressed, as Slack's do (`message-actions/015`). Once the card closes, the
     /// row under the pointer takes the hover and the bar.
     @Test func crossingAnotherRowWhileTheCardShowsKeepsTheMenusRowHovered() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!cross:example.org")
         try await store.join(room, name: "Cross", members: [ListsStore.alice, ListsStore.bob])
@@ -114,13 +107,11 @@ struct MessageMenuCardTests {
         let card = try #require(MenuCard.showing(in: window.window))
         held.mouseExited(with: try Self.event(in: window.window, over: crossed))
 
-        // Act
         crossed.mouseEntered(with: try Self.event(in: window.window, over: crossed))
         let whileShown = (held.hovering, crossed.hovering, window.timeline.hoveredItem, window.timeline.hoverBar.isHidden, window.timeline.hoverBar.isMorePressed)
         _ = card.view.key(try Self.key(53, "\u{1b}", in: window.window))
         await window.timeline.tasks.untilRunning(atMost: 0)
 
-        // Assert
         #expect(whileShown.0 && !whileShown.1, "held \(whileShown.0), crossed \(whileShown.1)")
         #expect(whileShown.2 == held.item?.id && !whileShown.3 && whileShown.4)
         #expect(!held.hovering && crossed.hovering)
@@ -131,7 +122,6 @@ struct MessageMenuCardTests {
 
     /// In the minimum window the real cards fit under the toolbar at opening and after receipt growth.
     @Test func messageMenuAndSeenByStayBelowTheToolbar() throws {
-        // Arrange
         let window = ShellWindow(size: CGSize(width: 760, height: 480), movementLog: nil)
         window.isReleasedWhenClosed = false
         defer { window.close() }
@@ -158,7 +148,6 @@ struct MessageMenuCardTests {
             menu.addItem(withTitle: "Action \(number)", action: nil, keyEquivalent: "")
         }
 
-        // Act
         let card = try #require(MenuCard.show(menu, from: anchor, placement: .besideLeading))
         let opened = card.view.frame
         _ = card.view.key(try Self.key(125, "\u{f701}", in: window))
@@ -168,7 +157,6 @@ struct MessageMenuCardTests {
         menu.addItem(withTitle: "Later action", action: nil, keyEquivalent: "")
         card.menuChanged()
 
-        // Assert
         let top = toolbar.frame.minY - 8
         #expect(opened.maxY <= top && card.view.frame.maxY <= top)
         #expect(nested.maxY <= top && submenu.frame.maxY <= top)
@@ -181,7 +169,6 @@ struct MessageMenuCardTests {
     /// enabled item, a disabled one is skipped, and the card closes before the item's action runs; a submenu's row opens
     /// its own card beside it with →.
     @Test func cardKeysChooseItemsAsSlacksDo() throws {
-        // Arrange
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         let content = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
@@ -208,7 +195,6 @@ struct MessageMenuCardTests {
             return menu
         }
 
-        // Act
         var reasons: [MenuCard.CloseReason] = []
         let first = try #require(MenuCard.show(menu(), from: anchor) { reasons.append($0) })
         _ = first.view.key(try Self.key(14, "e", in: window))
@@ -224,7 +210,6 @@ struct MessageMenuCardTests {
         third.close(.cancelled)
         let submenuAfterClose = third.view.submenuCard
 
-        // Assert
         #expect(recorder.chosen == ["Edit message", "Copy link"])
         #expect(reasons == [.chosen, .chosen, .cancelled])
         #expect(submenu?.cardMenu.items.map(\.title) == ["Alice"])
@@ -234,7 +219,6 @@ struct MessageMenuCardTests {
 
     /// Up selects one menu row while the empty composer holds focus, then reaches the composer again after dismissal.
     @Test func openingMenuConsumesUpBeforeTheComposerCanEdit() throws {
-        // Arrange
         let composer = ComposerKeyboard()
         defer { composer.close() }
         let window = composer.window
@@ -246,7 +230,6 @@ struct MessageMenuCardTests {
         let up = try Self.key(126, "\u{F700}", in: window, modifiers: [.numericPad, .function])
         let escape = try Self.key(53, "\u{1b}", in: window)
 
-        // Act
         let selected = MenuCard.routeLocalEvent(up, to: card)
         if let selected { composer.view.keyDown(with: selected) }
         let highlight = card.view.highlighted
@@ -255,7 +238,6 @@ struct MessageMenuCardTests {
         let resumed = MenuCard.routeLocalEvent(up, to: MenuCard.showing(in: window))
         if let resumed { composer.view.keyDown(with: resumed) }
 
-        // Assert
         #expect(window.firstResponder === composer.view)
         #expect(selected == nil && dismissed == nil)
         #expect(highlight == menu.index(of: delete) && highlight != menu.index(of: edit))
@@ -268,7 +250,6 @@ struct MessageMenuCardTests {
     /// over the menu (the owner's report of 2026-11-23); its readers scroll between the Back row pinned at the top and
     /// Show All pinned at the foot, and Back returns.
     @Test func crowdedMenusScrollInsideTheWindow() throws {
-        // Arrange
         let frame = NSRect(x: 0, y: 0, width: 760, height: 480)
         let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
@@ -294,7 +275,6 @@ struct MessageMenuCardTests {
         let seen = menu.addItem(withTitle: "Seen by 21", action: nil, keyEquivalent: "")
         seen.submenu = readers
 
-        // Act
         let card = try #require(MenuCard.show(menu, from: anchor))
         defer {
             card.close(.cancelled)
@@ -320,7 +300,6 @@ struct MessageMenuCardTests {
         _ = card.view.key(try Self.key(123, "\u{F702}", in: window))
         let backInMenu = card.view.cardMenu === menu && !card.view.showsSubmenuInPlace && readers.items.first?.title.hasPrefix("Reader Reader") == true
 
-        // Assert
         #expect(card.view.frame.height <= 464)
         #expect(frame.insetBy(dx: 8, dy: 8).contains(card.view.frame))
         #expect(selected.height == 28)
@@ -338,7 +317,6 @@ struct MessageMenuCardTests {
     /// the window's top its top edge is the control's, from one near the bottom its bottom edge is the control's (the
     /// owner's report of 2026-11-23: it opened at one place for the first and the last message).
     @Test func theMenuOpensBesideItsControlAndFlipsUpNearTheBottom() throws {
-        // Arrange
         let frame = NSRect(x: 0, y: 0, width: 1200, height: 800)
         let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
@@ -354,14 +332,12 @@ struct MessageMenuCardTests {
             menu.addItem(withTitle: "Action \(number)", action: nil, keyEquivalent: "")
         }
 
-        // Act
         let fromHigh = try #require(MenuCard.show(menu, from: high, placement: .besideLeading)).view.frame
         let card = try #require(MenuCard.show(menu, from: low, placement: .besideLeading))
         let fromLow = card.view.frame
         card.close(.cancelled)
         window.close()
 
-        // Assert
         #expect(fromHigh.maxY == high.frame.maxY && fromHigh.maxX == high.frame.minX, "\(fromHigh)")
         #expect(fromLow.minY == low.frame.minY && fromLow.maxX == low.frame.minX, "\(fromLow)")
         #expect(fromHigh.height == fromLow.height)
@@ -371,7 +347,6 @@ struct MessageMenuCardTests {
     /// the edge with more beyond it has its sign, and at the end of the list only the top edge has one, which also falls
     /// between two rows.
     @Test func aScrollingCardEndsBetweenRowsAndShowsWhereMoreIs() throws {
-        // Arrange
         let frame = NSRect(x: 0, y: 0, width: 620, height: 480)
         let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
@@ -386,7 +361,6 @@ struct MessageMenuCardTests {
             menu.addItem(withTitle: "Action \(number)", action: nil, keyEquivalent: "")
         }
 
-        // Act
         let card = try #require(MenuCard.show(menu, from: anchor, placement: .besideLeading))
         let heights = menu.items.indices.filter { !menu.items[$0].isSeparatorItem }.map { card.view.drawnFrame(ofItem: $0).height }
         let atStart = card.view.scrollSigns
@@ -396,7 +370,6 @@ struct MessageMenuCardTests {
         card.close(.cancelled)
         window.close()
 
-        // Assert
         #expect(heights.allSatisfy { $0 == 0 || $0 == 28 }, "\(heights)")
         #expect(heights.contains(0))
         #expect(!atStart.above && atStart.below)
@@ -407,7 +380,6 @@ struct MessageMenuCardTests {
 
     /// Inserting an item above a highlighted item keeps the same item at the pointer when it can still fit.
     @Test func growingCardKeepsTheHighlightedItemUnderThePointer() throws {
-        // Arrange
         let rect = NSRect(x: 0, y: 0, width: 1440, height: 900)
         let window = NSWindow(contentRect: rect, styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
@@ -429,7 +401,6 @@ struct MessageMenuCardTests {
         card.view.highlight(menu.index(of: held), opening: true)
         let before = card.view.convert(card.view.drawnFrame(ofItem: menu.index(of: held)), to: nil)
 
-        // Act
         menu.insertItem(NSMenuItem(title: "New action", action: nil, keyEquivalent: ""), at: 0)
         let after = card.view.convert(card.view.drawnFrame(ofItem: menu.index(of: held)), to: nil)
         let selected = card.view.highlighted
@@ -442,7 +413,6 @@ struct MessageMenuCardTests {
         let cleared = replacement.view.highlighted == nil && replacement.isShown
         replacement.close(.cancelled)
 
-        // Assert
         #expect(selected != nil)
         #expect(before == after)
         #expect(contained)

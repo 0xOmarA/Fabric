@@ -9,7 +9,6 @@ struct AvatarFaceGalleryTests {
     /// All of the portrait arrangements keep their measurements and preserve the underlying artwork.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func portraitsAndGroupsKeepTheirArtworkAndSpacing(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let user = try UserId("@portrait:example.org")
         let other = try UserId("@other:example.org")
         let plain = Self.avatar(side: 36, user: user)
@@ -28,7 +27,6 @@ struct AvatarFaceGalleryTests {
         let badge = PersonPictureState.generated(user).menuImage(size: .avatar(14.4))
         let surface = MessageGalleryPictures.panel(CGRect(x: 0, y: 0, width: 248, height: 118))
 
-        // Act
         online.showMark(.presence(ink: ink, ring: false, inset: inset))
         away.showMark(.presence(ink: ink, ring: true, inset: inset))
         badged.showMark(.badge(badge))
@@ -48,7 +46,6 @@ struct AvatarFaceGalleryTests {
         let bitmap = try #require(ComponentGallery.bitmap(size: surface.frame.size, appearance: appearance) { _ in surface })
         try GalleryOutput.messages.save(bitmap, as: "avatar-marks-and-groups-\(appearance)")
 
-        // Assert
         #expect(online.picture.artworkIdentity === artwork)
         #expect(plain.cutOut == nil)
         #expect(online.presenceColour != nil && away.presenceColour != nil)

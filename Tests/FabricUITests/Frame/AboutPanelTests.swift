@@ -13,14 +13,12 @@ struct AboutPanelTests {
     /// Fails if the app's Info.plist names no copyright, About does not show it, has no Acknowledgements… link, or the
     /// link's window leaves out the Lato typeface, the emoji data or WebRTC, or a licence.
     @Test func aboutShowsTheCopyrightAndOpensTheAcknowledgements() throws {
-        // Arrange
         let template = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../Packaging/Info.plist.template").standardized
         let plist = try String(contentsOf: template, encoding: .utf8)
         let copyright = try #require(Self.value(of: "NSHumanReadableCopyright", in: plist), "the Info.plist template names no copyright")
         let lines = AboutPanel.Lines(info: ["CFBundleName": "Fabric", "CFBundleShortVersionString": "1.0", "CFBundleVersion": "7", "NSHumanReadableCopyright": copyright])
         let icon = try #require(NSImage(systemSymbolName: "app.fill", accessibilityDescription: nil))
 
-        // Act
         var presented: [NSWindow] = []
         let about = AboutPanel.window(lines, icon: icon) { presented.append($0) }
         defer { about.close() }
@@ -33,7 +31,6 @@ struct AboutPanelTests {
         defer { notices.close() }
         let text = (notices.contentViewController?.children.first?.view as? ReferenceTextView)?.shownText ?? ""
 
-        // Assert
         #expect(shown.contains(copyright), "\(shown)")
         #expect(link.title == "Acknowledgements…")
         #expect(content.bounds.contains(link.frame), "the link at \(link.frame) in \(content.bounds)")

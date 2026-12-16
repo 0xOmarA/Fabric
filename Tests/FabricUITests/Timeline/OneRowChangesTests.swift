@@ -48,14 +48,12 @@ struct OneRowChangesTests {
     /// its cell changes, and an edited or reacted row draws text in every frame.
     @Test(arguments: Change.allCases)
     func aChangeToOneMessageChangesOnlyItsRow(_ change: Change) async throws {
-        // Arrange
         let rig = try await SendRig.make()
         let target = try #require(rig.window.timeline.displayed.dropLast(3).last { $0.shownEvent?.rawValue.hasPrefix("$w") == true && TimelineRowHeader.header(of: $0.content)?.authorship == .others })
         let event = try #require(target.shownEvent)
         let view = rig.window.timeline.shownRowView(of: target.id)
         rig.alsoExempt = [target.id]
 
-        // Act
         try await rig.store.sync([change.event(on: event, in: SendKeepsRowsTests.room)])
         var textless = 0
         let moment = await rig.drive(
@@ -71,7 +69,6 @@ struct OneRowChangesTests {
         let viewAfter = rig.window.timeline.shownRowView(of: target.id)
         await rig.close()
 
-        // Assert
         #expect(moment.findings.isEmpty, "\(moment)")
         #expect(after != nil && after != target)
         switch change {
@@ -88,7 +85,6 @@ struct OneRowChangesTests {
     /// height. Every row on screen keeps its view, its configuration and its pixels where it now sits, and every loaded
     /// row view lies on its row after each frame (the transcript puts row views back after an update, `placeRowViews`).
     @Test func deletingTheOwnSentMessageAboveTheScreenLeavesEveryRowViewOnItsRow() async throws {
-        // Arrange
         let rig = try await SendRig.make()
         _ = try await rig.send(order: .answerFirst)
         try await rig.store.sync((0..<20).map { index in
@@ -100,7 +96,6 @@ struct OneRowChangesTests {
         let viewport = rig.window.timeline.scrollView.contentView.documentVisibleRect
         let above = rig.window.timeline.table.rect(ofRow: index).maxY <= viewport.minY
 
-        // Act
         rig.checksSendRow = false
         try await rig.store.sync([Change.deletion.event(on: rig.event, in: SendKeepsRowsTests.room)])
         var offTheirRows: [String] = []
@@ -117,7 +112,6 @@ struct OneRowChangesTests {
             })
         await rig.close()
 
-        // Assert
         #expect(above, "the sent message was not above the viewport")
         #expect(moment.findings.isEmpty, "\(moment)")
         #expect(offTheirRows.isEmpty, "\(offTheirRows.prefix(3))")

@@ -13,19 +13,16 @@ struct ReconciliationTests {
     /// A sent item's row shows the event ID the server returned until sync places that event: the placing transaction
     /// deletes the row and links the transaction ID to the event.
     @Test func sentRowIsDeletedAndLinkedWhenSyncPlacesItsRecordedEvent() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let send = try SendHarness.text("hello")
         let outcome = try await harness.settle(try await harness.submit(send))
         let sent = try await harness.outgoing(send.transaction)
         let event = "$\(send.transaction.rawValue)"
 
-        // Act
         try await harness.sync([UnreadEvent.message(event, from: SendHarness.me, body: "hello")], edges: try UnreadEdges.first())
         let row = try await harness.outgoing(send.transaction)
         let linked = try await harness.read { snapshot throws(StoreFailure) in try snapshot.query(LinkedEventProbe.of, send.transaction.rawValue) }
 
-        // Assert
         #expect(outcome == .succeeded)
         guard case .found(let record) = sent else {
             Issue.record("the sent row is gone before sync placed its event")
@@ -38,7 +35,6 @@ struct ReconciliationTests {
 
     /// The account's own event that arrives before the send's response is matched by its `unsigned.transaction_id`.
     @Test func ownEventMatchedByTransactionIdBeforeTheResponse() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let send = try SendHarness.text("raced")
         try await harness.submit(send)
@@ -46,12 +42,10 @@ struct ReconciliationTests {
             id: try EventId("$raced"), sender: SendHarness.me, type: "m.room.message", stateKey: nil, content: #"{"msgtype":"m.text","body":"raced"}"#,
             unsigned: #"{"transaction_id":"\#(send.transaction.rawValue)"}"#)
 
-        // Act
         try await harness.sync([event], edges: try UnreadEdges.first())
         let row = try await harness.outgoing(send.transaction)
         let linked = try await harness.read { snapshot throws(StoreFailure) in try snapshot.query(LinkedEventProbe.of, send.transaction.rawValue) }
 
-        // Assert
         #expect(row == .noRow)
         #expect(linked == ["$raced"])
     }
@@ -59,7 +53,6 @@ struct ReconciliationTests {
     /// Another user's event carrying the same transaction ID is never matched: the hint exists only on the sending
     /// device's own events.
     @Test func othersEventWithTheSameTransactionIdLeavesTheRow() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let send = try SendHarness.text("mine")
         try await harness.submit(send)
@@ -67,11 +60,9 @@ struct ReconciliationTests {
             id: try EventId("$theirs"), sender: UnreadFixture.alice, type: "m.room.message", stateKey: nil, content: #"{"msgtype":"m.text","body":"x"}"#,
             unsigned: #"{"transaction_id":"\#(send.transaction.rawValue)"}"#)
 
-        // Act
         try await harness.sync([event], edges: try UnreadEdges.first())
         let row = try await harness.outgoing(send.transaction)
 
-        // Assert
         guard case .found(let record) = row else {
             Issue.record("the row was reconciled with another user's event")
             return

@@ -36,7 +36,6 @@ struct StoreToolReadGuardTests {
 
     /// The walk finds an argument list and a command line that pass the flag, and leaves a comment that names it.
     @Test func theWalkFindsTheFlagInCallsAndNotInComments() async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "planted")
         let folder = root.appending(path: "Tests/PlantedTests", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -49,10 +48,8 @@ struct StoreToolReadGuardTests {
             """
         try planted.write(to: folder.appending(path: "Planted.swift"), atomically: true, encoding: .utf8)
 
-        // Act
         let found = try await Self.readersOutsideTheHelper(under: root)
 
-        // Assert
         #expect(found == ["Tests/PlantedTests/Planted.swift:1", "Tests/PlantedTests/Planted.swift:2"])
     }
 }

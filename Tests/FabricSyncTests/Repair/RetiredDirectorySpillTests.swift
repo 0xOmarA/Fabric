@@ -16,15 +16,12 @@ struct RetiredDirectorySpillTests {
     /// A bootstrap body above the spill threshold for an account whose directory left fails `unwritable` and makes
     /// nothing.
     @Test func bootstrapSpillOfARetiredAccountDirectoryFailsAndCreatesNothing() throws {
-        // Arrange
         let retired = try RetiredAccount.make()
         let spill = BootstrapSpill(paths: retired.paths, threshold: .standard)
         let body = JSONBody.memory([UInt8](repeating: UInt8(ascii: " "), count: SpillThreshold.standard.bytes + 1))
 
-        // Act
         let result = Result { () throws(BootstrapSpillFailure) in try spill.body(for: body) }
 
-        // Assert
         #expect(throws: BootstrapSpillFailure.self) { try result.get() }
         #expect(!FileManager.default.fileExists(atPath: retired.paths.directory.path(percentEncoded: false)))
         #expect(try retired.tombstoneEntries() == ["store.sqlite"])
@@ -33,14 +30,11 @@ struct RetiredDirectorySpillTests {
     /// A state snapshot's spill file for an account whose directory left fails as the missing folder it met and makes
     /// nothing.
     @Test func stateSnapshotSpillOfARetiredAccountDirectoryFailsAndCreatesNothing() throws {
-        // Arrange
         let retired = try RetiredAccount.make()
         let spill = StateSnapshotSpill(paths: retired.paths, intent: IntentID.random())
 
-        // Act
         let result = Result { () throws(SpillFailure) in try spill.write([Array(#"{"type":"m.room.name"}"#.utf8)]) }
 
-        // Assert
         #expect(throws: SpillFailure.io(NSFileNoSuchFileError)) { try result.get() }
         #expect(!FileManager.default.fileExists(atPath: retired.paths.directory.path(percentEncoded: false)))
         #expect(try retired.tombstoneEntries() == ["store.sqlite"])

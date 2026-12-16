@@ -17,13 +17,11 @@ extension IdentityOperationTests {
     @Test
     func aMadeRecoveryKeyIsKeptUntilTheConfirmationNamesIt() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
             let beforeSync = try await scenario.device.keptRecoveryKey()
             try await scenario.device.mirrorAccountData(from: scenario.server, as: scenario.alice)
             let operations = scenario.device.operations
 
-            // Act
             let kept = try await scenario.device.keptRecoveryKey()
             let other = RecoveryKeyText(SecretStorageKey.generate().recoveryKey.revealForRecovery())
             let wrong = try await scenario.device.write { txn throws(StoreFailure) in try operations.confirmKeptRecoveryKey(other, in: &txn) }
@@ -36,7 +34,6 @@ extension IdentityOperationTests {
                 try operations.confirmKeptRecoveryKey(identity.recoveryKey, in: &txn)
             }
 
-            // Assert
             #expect(beforeSync == .none, "a key whose default has not been synced is not offered yet")
             #expect(kept == .awaitingConfirmation(identity.recoveryKey))
             #expect(!wrong)
@@ -53,13 +50,11 @@ extension IdentityOperationTests {
     @Test
     func aNewRecoveryKeyReplacesTheKeptOneAndAPassphraseKeepsNone() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
             let operations = scenario.device.operations
             let change = try PreparedIdentityOperation.changeRecoveryKey(to: .random)
             let newKey = try #require(change.recoveryKey)
 
-            // Act
             let changed = try await scenario.settled(try await scenario.device.perform(change))
             try await scenario.device.mirrorAccountData(from: scenario.server, as: scenario.alice)
             let afterChange = try await scenario.device.keptRecoveryKey()
@@ -72,7 +67,6 @@ extension IdentityOperationTests {
             let afterPassphrase = try await scenario.device.keptRecoveryKey()
             let newKept = try await scenario.device.write { txn throws(StoreFailure) in try operations.confirmKeptRecoveryKey(newKey, in: &txn) }
 
-            // Assert
             #expect(changed == .succeeded)
             #expect(afterChange == .awaitingConfirmation(newKey))
             #expect(!oldKept, "the replaced key is forgotten")

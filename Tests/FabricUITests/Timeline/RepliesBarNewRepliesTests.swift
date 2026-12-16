@@ -23,7 +23,6 @@ struct RepliesBarNewRepliesTests {
     /// The account's message with Alice's reply in its thread, under twenty messages; the account answers in the thread
     /// (its own reply reads it): the bar goes from "1 new reply" to "2 replies", frame by frame without a height change.
     @Test func theBarSaysHowManyRepliesAreNewAndKeepsItsRowsHeightWhenTheThreadIsRead() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Bar", members: [ListsStore.alice])
         let root = try EventId("$root")
@@ -43,7 +42,6 @@ struct RepliesBarNewRepliesTests {
         var heights: [CGFloat?] = []
         var findings: [String] = []
 
-        // Act
         _ = try await store.sync([Self.threadReply("$mine", from: ListsStore.me, body: "Booked", at: 1_700_000_203_000)])
         var before = probe.shot()
         for _ in 0..<80 {
@@ -61,7 +59,6 @@ struct RepliesBarNewRepliesTests {
         let readWords = Self.bar(of: root, in: window)?.countText
         await store.release()
 
-        // Assert
         #expect(newWords == "1 new reply")
         #expect(readWords == "2 replies")
         #expect(height != nil && heights.allSatisfy { $0 == height }, "the root's row was \(String(describing: height)) high, then \(heights)")
@@ -73,7 +70,6 @@ struct RepliesBarNewRepliesTests {
     /// message's label said only how many replies the thread had, so a person who cannot see the bar never heard of new
     /// replies.
     @Test func theRootsMessageSaysTheRepliesAreNewAsItsBarDoes() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Bar", members: [ListsStore.alice])
         let root = try EventId("$root")
@@ -87,13 +83,11 @@ struct RepliesBarNewRepliesTests {
         await window.run { Self.bar(of: root, in: window)?.unread == .unread(1) }
         let unreadLabel = Self.rowView(of: root, in: window)?.accessibilityLabel() ?? ""
 
-        // Act
         _ = try await store.sync([Self.threadReply("$mine", from: ListsStore.me, body: "Booked", at: 1_700_000_203_000)])
         await window.run { Self.bar(of: root, in: window)?.unread == .read }
         let readLabel = Self.rowView(of: root, in: window)?.accessibilityLabel() ?? ""
         await store.release()
 
-        // Assert
         #expect(unreadLabel.contains("1 new reply") && !unreadLabel.contains("in thread"), "while unread: “\(unreadLabel)”")
         #expect(readLabel.contains("2 replies in thread") && !readLabel.contains("new repl"), "once read: “\(readLabel)”")
     }

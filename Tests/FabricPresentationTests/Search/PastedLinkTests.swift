@@ -18,18 +18,15 @@ struct PastedLinkTests {
     /// matrix.to and `matrix:` forms read by what they link to; text that is not such a link reads as none. Fails if a
     /// message link reads as its conversation, if a broken link reads as one, or if an ordinary web address does.
     @Test func aPastedLinkReadsAsAMessageAConversationOrAPerson() throws {
-        // Arrange
         let room = try RoomId("!plans:example.org")
         let via = [try ServerName("example.org")]
 
-        // Act
         let readings = [
             Self.message, "https://matrix.to/#/!plans:example.org?via=example.org", "https://matrix.to/#/@alice:example.org",
             "matrix:roomid/plans:example.org/e/launch?via=example.org", "  \(Self.message)  ",
         ].map(PastedLink.init)
         let none = ["hello", "https://example.org/page", "https://matrix.to/#/nothing", "matrix:x/thing", ""].map(PastedLink.init)
 
-        // Assert
         #expect(readings[0] == .message(MatrixLink(target: .event(.id(room), try EventId("$launch"), via: via), action: nil)))
         #expect(readings[1] == .conversation(MatrixLink(target: .room(.id(room), via: via), action: nil)))
         #expect(readings[2] == .person(MatrixLink(target: .user(try UserId("@alice:example.org")), action: nil)))
@@ -42,15 +39,12 @@ struct PastedLinkTests {
     /// query row, and choosing that row opens the link. Fails if the link row is missing, is not first, or opens
     /// something else.
     @Test func thePanelOffersGoToMessageFirstForAPastedLink() throws {
-        // Arrange
         let link = try #require(PastedLink(Self.message))
         let reading = Self.reader.read(Self.message, caret: (Self.message as NSString).length)
 
-        // Act
         let panel = SearchPanelRules.content(reading: reading, inputs: SearchPanelInputs(open: nil)) { _ in "" }
         let action = SearchPanelRules.action(of: try #require(panel.rows.first), reading: reading, now: Date(timeIntervalSince1970: 0), calendar: Calendar(identifier: .gregorian))
 
-        // Assert
         #expect(panel.rows.first == .address(.openLink(link)))
         #expect(action == .openLink(link.link))
     }
@@ -60,18 +54,15 @@ struct PastedLinkTests {
     /// while a link of the longest length still reads. Fails if the length cap is missing at any of these readers, or if
     /// it refuses a link of the longest length.
     @Test func aMegabyteOfTextIsNoLinkAndOffersNoRow() throws {
-        // Arrange
         let huge = Self.message + "&pad=" + String(repeating: "a", count: 1 << 20)
         let longest = Self.message + "&pad=" + String(repeating: "a", count: PastedLink.maximumLength - Self.message.utf8.count - 5)
         #expect(MatrixLink.parse(huge) != nil)
         #expect(longest.utf8.count == PastedLink.maximumLength)
 
-        // Act
         let read = PastedLink(huge)
         let panel = SearchPanelRules.address(of: huge) { _ in true }
         let readLongest = PastedLink(longest)
 
-        // Assert
         #expect(read == nil)
         #expect(panel == nil)
         #expect(readLongest != nil && readLongest?.link.target == PastedLink(Self.message)?.link.target)

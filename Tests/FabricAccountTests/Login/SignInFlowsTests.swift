@@ -15,7 +15,6 @@ struct SignInFlowsTests {
     /// A password sign-in asks for a refresh token (owner decision 11) and names no device, and its session carries
     /// the server's device, the issued refresh token and a schedule on the answer's `Date`.
     @Test func passwordSignInAsksForARefreshTokenAndNoDevice() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(
             .login,
@@ -26,10 +25,8 @@ struct SignInFlowsTests {
                 date: .known(ServerInstant(milliseconds: 5_000_000))))
         let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) })
 
-        // Act
         let session = try await flows.signIn(user: .user("alice"), password: Passphrase("secret"), on: Self.homeserver)
 
-        // Assert
         let body = try JSONDocument.parse(try #require(sender.requests(.login).first?.body)).root
         #expect(try body.decode(Bool.self, at: "refresh_token") == true)
         #expect(body["device_id"] == nil)
@@ -47,13 +44,11 @@ struct SignInFlowsTests {
     /// so the owner's refresher can renew it (owner decision 11, EI 1.9).
     @Test(arguments: LegacyLogin.allCases)
     func everyLegacyLoginAsksForARefreshTokenAndKeepsTheIssuedOne(_ login: LegacyLogin) async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(.login, Self.renewableLogin(device: "LEGACYDEVICE"))
         let browser = await ScriptedBrowser { request, _ in .success(.callback(Self.ssoCallback(answering: request, token: "sso-token"))) }
         let flows = await Self.flows(sender: sender, browser: browser)
 
-        // Act
         let session: SignedInSession
         switch login {
         case .password:
@@ -64,7 +59,6 @@ struct SignInFlowsTests {
             session = try await flows.signInWithSSO(on: Self.homeserver, provider: .homeserverChoice)
         }
 
-        // Assert
         let bodies = try sender.requests(.login).map { try JSONDocument.parse(try #require($0.body)).root }
         #expect(bodies.count == 1)
         #expect(try bodies.map { try $0.decode(Bool.self, at: "refresh_token") } == [true])
@@ -76,13 +70,11 @@ struct SignInFlowsTests {
     /// another device or single sign-on, does not, so Change Password asks only the first for its current password.
     @Test(arguments: LegacyLogin.allCases)
     func everyLegacyLoginRecordsWhetherItUsedAPassword(_ login: LegacyLogin) async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(.login, Self.renewableLogin(device: "LEGACYDEVICE"))
         let browser = await ScriptedBrowser { request, _ in .success(.callback(Self.ssoCallback(answering: request, token: "sso-token"))) }
         let flows = await Self.flows(sender: sender, browser: browser)
 
-        // Act
         let session: SignedInSession
         switch login {
         case .password:
@@ -93,7 +85,6 @@ struct SignInFlowsTests {
             session = try await flows.signInWithSSO(on: Self.homeserver, provider: .homeserverChoice)
         }
 
-        // Assert
         #expect(session.signIn == (login == .password ? .password : .withoutPassword))
         #expect(AccountGrant.member(session).signIn == session.signIn)
     }
@@ -103,7 +94,6 @@ struct SignInFlowsTests {
     /// renewal spends it (`POST /refresh`), so the resumed session renews silently (owner decision 11, EI 1.11).
     @Test(.scratchDirectory, arguments: [LegacyLogin.password, .singleSignOn])
     func sameDeviceReloginAsksForARefreshTokenThatTheRefresherRenewsWith(_ login: LegacyLogin) async throws {
-        // Arrange
         let fixture = try await RefresherFixture.make()
         let active = try await fixture.registryRow()
         _ = try await fixture.registry.transition(fixture.account, from: active.sequence, to: .softLoggedOut(.serverRequested))
@@ -120,13 +110,11 @@ struct SignInFlowsTests {
             case .singleSignOn: .sso(.homeserverChoice)
             }
 
-        // Act
         let outcome = try await flows.reauthenticate(account, with: method, keys: keys, refresher: fixture.refresher, registry: fixture.registry)
         let adopted = try await fixture.row()
         let renewal = await fixture.refresher.refresh(after: adopted.generation)
         let renewed = try await fixture.row()
 
-        // Assert
         let body = try JSONDocument.parse(try #require(fixture.sender.requests(.login).first?.body)).root
         let spent = try fixture.sender.requests(.refresh).map { try JSONDocument.parse(try #require($0.body)).root.decode(String.self, at: "refresh_token") }
         #expect(try body.decode(Bool.self, at: "refresh_token") == true)
@@ -141,32 +129,26 @@ struct SignInFlowsTests {
 
     /// A wrong password is its own typed failure, never a transport error.
     @Test func wrongPasswordIsWrongCredentials() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(.login, .failure(.rejected(.forbidden, status: 403)))
         let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) })
 
-        // Act
         let failure = await Self.failure { () async throws(SignInFailure) in
             _ = try await flows.signIn(user: .user("alice"), password: Passphrase("wrong"), on: Self.homeserver)
         }
 
-        // Assert
         #expect(failure == .wrongCredentials)
     }
 
     /// Discovery before sign-in reads `/versions` in the anonymous scope of the server the user typed, which the
     /// coordinator never gives a token, although `/versions` sends one in an account's scope (versions.yaml:37-40).
     @Test func discoveryVersionsProbeStaysAnonymous() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(.getVersions, .value(SupportedVersions(versions: ["v1.12"])))
         let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) })
 
-        // Act
         _ = await flows.discover(.url(Self.homeserver))
 
-        // Assert
         #expect(GetVersions.auth == .optionalToken)
         #expect(sender.requests(.getVersions).map(\.scope) == [.anonymous(Self.homeserver)])
     }
@@ -175,7 +157,6 @@ struct SignInFlowsTests {
     /// identity server's scope that carries no token (so the request goes to that server and never to the homeserver),
     /// together with `/versions`, and the profile names the server once its status check answered.
     @Test func discoveryProbesTheDeclaredIdentityServer() async throws {
-        // Arrange
         let sender = ScriptedSender()
         let base = try HomeserverURL(validating: "https://matrix.example.org")
         let identity = try IdentityServerURL(validating: "https://id.example.org")
@@ -187,10 +168,8 @@ struct SignInFlowsTests {
         sender.script(.getLoginFlows, .value(LoginFlows(flows: [LoginFlow(type: .password)])))
         let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) })
 
-        // Act
         let outcome = await flows.discover(.serverName(try ServerName("example.org")))
 
-        // Assert
         let status = try #require(sender.requests(.identityPingV2).first)
         #expect(status.scope == .identityServer(IdentityServerScope(requester: .discovery, server: identity, credential: .anonymous)))
         #expect(status.target == "/_matrix/identity/v2")
@@ -206,17 +185,14 @@ struct SignInFlowsTests {
     /// A guest sign-in registers with the guest kind under the anonymous scope, naming only the device, and its
     /// session carries the guest the server created and the token, with no refresh token.
     @Test func guestSignInRegistersTheGuestKindUnderTheAnonymousScope() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(
             .register,
             .value(RegisterResponse(userId: try UserId("@guest_1:example.org"), accessToken: AccessToken("guest-token"), deviceId: try DeviceId("GUESTDEVICE"))))
         let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) })
 
-        // Act
         let session = try await flows.signInAsGuest(on: Self.homeserver, deviceName: "Fabric (guest)")
 
-        // Assert
         let request = try #require(sender.requests(.register).first)
         #expect(request.query == [QueryItem(name: "kind", value: "guest")])
         #expect(request.scope == .anonymous(Self.homeserver))
@@ -230,36 +206,30 @@ struct SignInFlowsTests {
     /// A server that does not register guests answers `M_GUEST_ACCESS_FORBIDDEN` or `M_FORBIDDEN`, and both end as
     /// "not offered"; another rejection stays the network failure it is.
     @Test func refusedGuestSignInIsNotOffered() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(.register, .failure(.rejected(.guestAccessForbidden, status: 403)))
         sender.script(.register, .failure(.rejected(.forbidden, status: 403)))
         sender.script(.register, .failure(.rejected(.invalidParam, status: 400)))
         let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) })
 
-        // Act
         var failures: [SignInFailure?] = []
         for _ in 0..<3 {
             failures.append(await Self.failure { () async throws(SignInFailure) in _ = try await flows.signInAsGuest(on: Self.homeserver) })
         }
 
-        // Assert
         #expect(failures == [.methodNotOffered, .methodNotOffered, .network(.rejected(.invalidParam, status: 400))])
     }
 
     /// SSO opens the redirect with the bundle-identifier callback naming the attempt and exchanges the callback's
     /// `loginToken` once as `m.login.token`.
     @Test func ssoExchangesTheCallbackLoginTokenOnce() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(.login, Self.ssoLogin)
         let browser = await ScriptedBrowser { request, _ in .success(.callback(Self.ssoCallback(answering: request, token: "token-1"))) }
         let flows = await Self.flows(sender: sender, browser: browser)
 
-        // Act
         let session = try await flows.signInWithSSO(on: Self.homeserver, provider: .identityProvider("oidc-1"))
 
-        // Assert
         let presented = await browser.presented
         #expect(presented.count == 1)
         let redirect = presented.first.flatMap { ScriptedBrowser.query("redirectUrl", of: $0.url) }
@@ -279,19 +249,16 @@ struct SignInFlowsTests {
     /// sign-in-finish-is-single-use); the sign-in ends with the server's wait, which the page shows, and the person's next
     /// attempt goes through the browser for a new token.
     @Test func ssoExchangeRefusedByTheRateLimitIsNotSentAgain() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(.login, .failure(.rateLimited(retryAfter: .seconds(4))))
         sender.script(.login, Self.ssoLogin)
         let browser = await ScriptedBrowser { request, _ in .success(.callback(Self.ssoCallback(answering: request, token: "token-1"))) }
         let flows = await Self.flows(sender: sender, browser: browser)
 
-        // Act
         let failure = await Self.failure { () async throws(SignInFailure) in
             _ = try await flows.signInWithSSO(on: Self.homeserver, provider: .identityProvider("oidc-1"))
         }
 
-        // Assert
         #expect(failure == .network(.rateLimited(retryAfter: .seconds(4))))
         #expect(await browser.presented.count == 1)
         #expect(sender.requests(.login).count == 1)
@@ -300,17 +267,14 @@ struct SignInFlowsTests {
     /// A password sign-in the server's limit refuses is not resent: the person sees the server's wait and decides
     /// (a wrong password resent after the wait would only be refused again).
     @Test func passwordSignInRefusedByTheRateLimitIsNotResent() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(.login, .failure(.rateLimited(retryAfter: .seconds(4))))
         let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) })
 
-        // Act
         let failure = await Self.failure { () async throws(SignInFailure) in
             _ = try await flows.signIn(user: .user("alice"), password: Passphrase("secret"), on: Self.homeserver)
         }
 
-        // Assert
         #expect(failure == .network(.rateLimited(retryAfter: .seconds(4))))
         #expect(sender.requests(.login).count == 1)
     }
@@ -318,17 +282,14 @@ struct SignInFlowsTests {
     /// Every SSO attempt names a fresh identifier of at least 128 bits of URL-safe text in its `redirectUrl`
     /// (sso_login.md, security consideration 2), so two attempts never share one.
     @Test func ssoRedirectCarriesAFreshAttemptIdentifier() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(.login, Self.ssoLogin, times: 2)
         let browser = await ScriptedBrowser { request, index in .success(.callback(Self.ssoCallback(answering: request, token: "token-\(index)"))) }
         let flows = await Self.flows(sender: sender, browser: browser)
 
-        // Act
         _ = try await flows.signInWithSSO(on: Self.homeserver, provider: .homeserverChoice)
         _ = try await flows.signInWithSSO(on: Self.homeserver, provider: .homeserverChoice)
 
-        // Assert
         let redirects = await browser.presented.compactMap { ScriptedBrowser.query("redirectUrl", of: $0.url) }
         let attempts = redirects.compactMap { URLComponents(string: $0)?.queryItems?.first { $0.name == "attempt" }?.value }
         #expect(redirects.count == 2)
@@ -343,18 +304,15 @@ struct SignInFlowsTests {
     /// of its own) is never exchanged: the sheet opens again, and when no callback of the attempt arrives the
     /// sign-in ends as an invalid callback without any `POST /login`.
     @Test func ssoCallbackWithoutTheAttemptIdentifierIsNeverExchanged() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(.login, Self.ssoLogin)
         let browser = await ScriptedBrowser { _, _ in .success(.callback(URL(string: "\(Channel.tests.bundleIdentifier):/sso/callback?loginToken=attacker-token")!)) }
         let flows = await Self.flows(sender: sender, browser: browser)
 
-        // Act
         let failure = await Self.failure { () async throws(SignInFailure) in
             _ = try await flows.signInWithSSO(on: Self.homeserver, provider: .homeserverChoice)
         }
 
-        // Assert
         let presented = await browser.presented
         #expect(failure == .callbackInvalid)
         #expect(presented.count == 3)
@@ -365,7 +323,6 @@ struct SignInFlowsTests {
     /// waiting attempt is exchanged. An identifier is single use: replaying the first attempt's callback during a
     /// later attempt exchanges nothing more.
     @Test func ssoCallbackWithAnotherAttemptsIdentifierIsNeverExchanged() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(.login, Self.ssoLogin, times: 3)
         let first = Mutex<URL?>(nil)
@@ -385,14 +342,12 @@ struct SignInFlowsTests {
         }
         let flows = await Self.flows(sender: sender, browser: browser)
 
-        // Act
         _ = try await flows.signInWithSSO(on: Self.homeserver, provider: .homeserverChoice)
         _ = try await flows.signInWithSSO(on: Self.homeserver, provider: .homeserverChoice)
         let replay = await Self.failure { () async throws(SignInFailure) in
             _ = try await flows.signInWithSSO(on: Self.homeserver, provider: .homeserverChoice)
         }
 
-        // Assert
         let tokens = try sender.requests(.login).map { try JSONDocument.parse(try #require($0.body)).root.decode(String.self, at: "token") }
         #expect(tokens == ["token-0", "token-2"])
         let presented = await browser.presented
@@ -403,7 +358,6 @@ struct SignInFlowsTests {
     /// A callback that carries the attempt's identifier and a token but comes back to the OAuth path is not an SSO
     /// callback and is never exchanged.
     @Test func ssoCallbackOnTheOAuthPathIsNeverExchanged() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(.login, Self.ssoLogin)
         let browser = await ScriptedBrowser { request, _ in
@@ -413,12 +367,10 @@ struct SignInFlowsTests {
         }
         let flows = await Self.flows(sender: sender, browser: browser)
 
-        // Act
         let failure = await Self.failure { () async throws(SignInFailure) in
             _ = try await flows.signInWithSSO(on: Self.homeserver, provider: .homeserverChoice)
         }
 
-        // Assert
         let presented = await browser.presented
         #expect(failure == .callbackInvalid)
         #expect(presented.count == 3)
@@ -428,7 +380,6 @@ struct SignInFlowsTests {
     /// A callback of the attempt with no `loginToken`, then one with an empty `loginToken`, is ignored each time and
     /// never exchanged; the attempt's callback with a token that follows is the one exchanged.
     @Test func ssoCallbackWithAMissingOrEmptyLoginTokenIsNeverExchanged() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(.login, Self.ssoLogin)
         let browser = await ScriptedBrowser { request, index in
@@ -438,10 +389,8 @@ struct SignInFlowsTests {
         }
         let flows = await Self.flows(sender: sender, browser: browser)
 
-        // Act
         _ = try await flows.signInWithSSO(on: Self.homeserver, provider: .homeserverChoice)
 
-        // Assert
         let tokens = try sender.requests(.login).map { try JSONDocument.parse(try #require($0.body)).root.decode(String.self, at: "token") }
         let presented = await browser.presented
         #expect(tokens == ["token-2"])
@@ -452,7 +401,6 @@ struct SignInFlowsTests {
     /// code is exchanged, once, with its PKCE verifier; `whoami` with the new token confirms the device of the
     /// scope (auth report A6).
     @Test func oauthIgnoresAnotherAttemptsCallbackAndExchangesItsOwnCodeOnce() async throws {
-        // Arrange
         let sender = ScriptedSender()
         let device = Mutex<String?>(nil)
         sender.script(.oauthRegister, .value(OAuthClientRegistration(clientId: "client-1")))
@@ -474,10 +422,8 @@ struct SignInFlowsTests {
         }
         let flows = await Self.flows(sender: sender, browser: browser)
 
-        // Act
         let session = try await flows.signInWithOAuth(metadata: try Self.metadata(), on: Self.homeserver)
 
-        // Assert
         let presented = await browser.presented
         let exchanges = sender.requests(.oauthToken).map(\.text)
         #expect(presented.count == 2)
@@ -505,7 +451,6 @@ struct SignInFlowsTests {
     /// specification's.
     @Test(arguments: [(["v1.14"], "urn:matrix:org.matrix.msc2967.client:"), (["v1.15"], "urn:matrix:client:")])
     func theScopeFollowsTheVersionsDiscoveryFound(versions: [String], prefix: String) async throws {
-        // Arrange
         let sender = ScriptedSender()
         let device = LastDevice()
         sender.script(.getVersions, .value(SupportedVersions(versions: versions)))
@@ -526,7 +471,6 @@ struct SignInFlowsTests {
         let flows = await Self.flows(sender: sender, browser: browser, time: time)
         let undiscovered = await Self.flows(sender: ScriptedSender(), browser: browser, time: time)
 
-        // Act
         let metadata = try Self.metadata()
         let discovered = await flows.discover(.url(Self.homeserver))
         _ = try await flows.signInWithOAuth(metadata: metadata, on: Self.homeserver)
@@ -546,7 +490,6 @@ struct SignInFlowsTests {
             .first { $0.name == "scope" }?.value
         let fallback = await undiscovered.scopeNames(on: Self.homeserver)
 
-        // Assert
         guard case .ready = discovered else {
             Issue.record("discovery did not reach a profile: \(discovered)")
             return
@@ -561,7 +504,6 @@ struct SignInFlowsTests {
     /// Only callbacks of other attempts come back, three times: the sign-in ends as answers meant for another sign-in,
     /// not as a callback Fabric cannot read, and no code is exchanged (audit test-strength-3, B19).
     @Test func onlyCallbacksOfAnotherAttemptEndAsAnswersForAnotherSignIn() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(.oauthRegister, .value(OAuthClientRegistration(clientId: "client-1")))
         let browser = await ScriptedBrowser { _, index in
@@ -570,7 +512,6 @@ struct SignInFlowsTests {
         let flows = await Self.flows(sender: sender, browser: browser)
         let metadata = try Self.metadata()
 
-        // Act
         let failure: OAuthFailure?
         do throws(OAuthFailure) {
             _ = try await flows.signInWithOAuth(metadata: metadata, on: Self.homeserver)
@@ -579,7 +520,6 @@ struct SignInFlowsTests {
             failure = error
         }
 
-        // Assert
         #expect(failure == .callbackOfAnotherAttempt)
         #expect(await browser.presented.count == 3)
         #expect(sender.requests(.oauthToken).isEmpty)
@@ -589,7 +529,6 @@ struct SignInFlowsTests {
     /// so a second sign-in on the same executor does not reuse the first flow's `client_id`: its attempt, its token
     /// request and its session carry the second registration's.
     @Test func everyAuthorisationFlowRegistersANewClient() async throws {
-        // Arrange
         let sender = ScriptedSender()
         let device = LastDevice()
         sender.script(.oauthRegister, .value(OAuthClientRegistration(clientId: "client-1")))
@@ -600,11 +539,9 @@ struct SignInFlowsTests {
         let flows = await Self.flows(sender: sender, browser: browser)
         let metadata = try Self.metadata()
 
-        // Act
         let first = try await flows.signInWithOAuth(metadata: metadata, on: Self.homeserver)
         let second = try await flows.signInWithOAuth(metadata: metadata, on: Self.homeserver)
 
-        // Assert
         let presentedClients = await browser.presented.map { ScriptedBrowser.query("client_id", of: $0.url) }
         let exchanges = sender.requests(.oauthToken).map(\.text)
         #expect(sender.requests(.oauthRegister).count == 2)
@@ -618,7 +555,6 @@ struct SignInFlowsTests {
     /// A device grant after a code grant on the same executor is a new flow and registers again; its device
     /// authorisation, its polling and its session use the new `client_id`.
     @Test func deviceGrantAfterACodeGrantRegistersAgain() async throws {
-        // Arrange
         let sender = ScriptedSender()
         let time = ManualTimeSource()
         let device = LastDevice()
@@ -644,7 +580,6 @@ struct SignInFlowsTests {
         let metadata = try Self.metadata()
         _ = try await flows.signInWithOAuth(metadata: metadata, on: Self.homeserver)
 
-        // Act
         let session = try await withThrowingTaskGroup(of: SignedInSession?.self) { group -> SignedInSession? in
             group.addTask { try await flows.signInWithDeviceGrant(metadata: metadata, on: Self.homeserver, presenter: RecordingPresenter()) }
             await time.continuous.sleepers(atLeast: 1)
@@ -652,7 +587,6 @@ struct SignInFlowsTests {
             return try await group.next() ?? nil
         }
 
-        // Assert
         #expect(sender.requests(.oauthRegister).count == 2)
         #expect(sender.requests(.oauthDeviceAuthorization).first?.text.contains("client_id=client-2") == true)
         #expect(sender.requests(.oauthToken).last?.text.contains("client_id=client-2") == true)
@@ -662,7 +596,6 @@ struct SignInFlowsTests {
     /// A flow the user cancelled in the browser sheet is over; trying again is a new flow that registers a new
     /// client and exchanges its code with it.
     @Test func cancelledFlowThenRetryRegistersAgain() async throws {
-        // Arrange
         let sender = ScriptedSender()
         let device = LastDevice()
         sender.script(.oauthRegister, .value(OAuthClientRegistration(clientId: "client-1")))
@@ -675,7 +608,6 @@ struct SignInFlowsTests {
         let flows = await Self.flows(sender: sender, browser: browser)
         let metadata = try Self.metadata()
 
-        // Act
         let cancelled: OAuthFailure?
         do throws(OAuthFailure) {
             _ = try await flows.signInWithOAuth(metadata: metadata, on: Self.homeserver)
@@ -685,7 +617,6 @@ struct SignInFlowsTests {
         }
         let retried = try await flows.signInWithOAuth(metadata: metadata, on: Self.homeserver)
 
-        // Assert
         let presentedClients = await browser.presented.map { ScriptedBrowser.query("client_id", of: $0.url) }
         #expect(cancelled == .cancelled)
         #expect(sender.requests(.oauthRegister).count == 2)
@@ -697,7 +628,6 @@ struct SignInFlowsTests {
     /// The device grant shows the user code, polls through `authorization_pending` and `slow_down` (5 s slower
     /// after it) on the continuous clock, and signs in once approved.
     @Test func deviceGrantPollsThroughPendingAndSlowDown() async throws {
-        // Arrange
         let sender = ScriptedSender()
         let time = ManualTimeSource()
         sender.script(.oauthRegister, .value(OAuthClientRegistration(clientId: "client-1")))
@@ -721,12 +651,10 @@ struct SignInFlowsTests {
         let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) }, time: time)
         let metadata = try Self.metadata()
 
-        // Act
         let (session, pauses) = await ClockDriver.run(on: time) { () async -> SignedInSession? in
             try? await flows.signInWithDeviceGrant(metadata: metadata, on: Self.homeserver, presenter: presenter)
         }
 
-        // Assert
         #expect(presenter.prompts.map(\.userCode) == ["BCDFG-HJKLM"])
         #expect(sender.requests(.oauthToken).count == 3)
         #expect(sender.requests(.oauthToken).allSatisfy { $0.text.contains("device_code=device-code-1") })
@@ -743,7 +671,6 @@ struct SignInFlowsTests {
         .rateLimited(retryAfter: .seconds(1)),
     ])
     func aDeviceGrantPollThatFailsForAPassingReasonPollsAgain(failure: NetworkFailure) async throws {
-        // Arrange
         let sender = ScriptedSender()
         let time = ManualTimeSource()
         try Self.scriptDeviceGrant(sender, expiresIn: 600)
@@ -754,12 +681,10 @@ struct SignInFlowsTests {
         let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) }, time: time)
         let metadata = try Self.metadata()
 
-        // Act
         let (result, pauses) = await Self.grant(on: time, polls: 3) { () async throws(OAuthFailure) -> SignedInSession in
             try await flows.signInWithDeviceGrant(metadata: metadata, on: Self.homeserver, presenter: presenter)
         }
 
-        // Assert
         #expect((try? result.get())?.tokens.access == AccessToken("access-1"))
         #expect(pauses == [.seconds(2), .seconds(2), .seconds(2)])
         #expect(sender.requests(.oauthToken).count == 3)
@@ -825,7 +750,6 @@ struct SignInFlowsTests {
     /// code unspent. In the last order the code's life is 7 s, so the lost poll at 6 s is the last.
     @Test(arguments: AfterALostPoll.allCases)
     func aDeviceGrantAfterALostAnswerEndsUncertainOnlyWhenTheCodeIsRefused(after order: AfterALostPoll) async throws {
-        // Arrange
         let sender = ScriptedSender()
         let time = ManualTimeSource()
         try Self.scriptDeviceGrant(sender, expiresIn: order == .lostUntilTheCodesLifeEnds ? 7 : 600)
@@ -838,12 +762,10 @@ struct SignInFlowsTests {
         let metadata = try Self.metadata()
         let polls = 2 + (order == .lostUntilTheCodesLifeEnds ? 1 : order.answers.count)
 
-        // Act
         let (result, pauses) = await Self.grant(on: time, polls: polls) { () async throws(OAuthFailure) -> SignedInSession in
             try await flows.signInWithDeviceGrant(metadata: metadata, on: Self.homeserver, presenter: RecordingPresenter())
         }
 
-        // Assert
         switch (result, order.end) {
         case (.success(let session), nil):
             #expect(session.tokens.access == AccessToken("access-1"))
@@ -859,7 +781,6 @@ struct SignInFlowsTests {
     /// Every poll never reaches the server until the code's own lifetime (7 s, polled every 2 s) ends: the grant polls at
     /// 2, 4 and 6 s, and ends as an expired code, the same end as a person who never approved; it never ends earlier.
     @Test func aDeviceGrantWhosePollsKeepFailingEndsWhenTheCodeExpires() async throws {
-        // Arrange
         let sender = ScriptedSender()
         let time = ManualTimeSource()
         try Self.scriptDeviceGrant(sender, expiresIn: 7)
@@ -867,12 +788,10 @@ struct SignInFlowsTests {
         let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) }, time: time)
         let metadata = try Self.metadata()
 
-        // Act
         let (result, pauses) = await Self.grant(on: time, polls: 3) { () async throws(OAuthFailure) -> SignedInSession in
             try await flows.signInWithDeviceGrant(metadata: metadata, on: Self.homeserver, presenter: RecordingPresenter())
         }
 
-        // Assert
         guard case .failure(let failure) = result else {
             Issue.record("the grant signed in")
             return
@@ -885,7 +804,6 @@ struct SignInFlowsTests {
     /// A final answer ends the grant at once: the server refuses the device code (`invalid_grant`), and nothing is polled
     /// again.
     @Test func aDeviceGrantRefusedForGoodEndsAtOnce() async throws {
-        // Arrange
         let sender = ScriptedSender()
         let time = ManualTimeSource()
         try Self.scriptDeviceGrant(sender, expiresIn: 600)
@@ -894,12 +812,10 @@ struct SignInFlowsTests {
         let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) }, time: time)
         let metadata = try Self.metadata()
 
-        // Act
         let (result, pauses) = await Self.grant(on: time, polls: 1) { () async throws(OAuthFailure) -> SignedInSession in
             try await flows.signInWithDeviceGrant(metadata: metadata, on: Self.homeserver, presenter: RecordingPresenter())
         }
 
-        // Assert
         guard case .failure(let failure) = result else {
             Issue.record("the grant signed in")
             return
@@ -965,7 +881,6 @@ struct SignInFlowsTests {
     /// dummy at once), asks for a refresh token in every request (owner decision 11) and signs in the new device
     /// with the one the server issued.
     @Test func registrationAnswersTokenTermsAndDummyInOrder() async throws {
-        // Arrange
         let sender = ScriptedSender()
         let session = try UIASessionID("uia-1")
         let flow = [UIAFlow(stages: [.registrationToken, .terms, .dummy])]
@@ -986,10 +901,8 @@ struct SignInFlowsTests {
         let responder = ScriptedResponder(answers: [.registrationToken("token-1"), .acceptedTerms])
         let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) })
 
-        // Act
         let signedIn = try await flows.register(username: "bob", password: Self.registrationPassword, on: Self.hosts, responder: responder)
 
-        // Assert
         let stages = try sender.requests(.register).map { request -> String? in
             let root = try JSONDocument.parse(try #require(request.body)).root
             return root["auth"].flatMap { try? $0.decode(String.self, at: "type") }
@@ -1008,7 +921,6 @@ struct SignInFlowsTests {
     /// instead goes on to `/versions` at the server name with its port. The exact URL on the wire is checked over
     /// the real coordinator by `SignInCompositionTests`.
     @Test func discoveryAsksTheHostnameAndPromptsOnServerErrors() async throws {
-        // Arrange
         let failing = ScriptedSender()
         failing.script(.getWellknown, .failure(.serverUnavailable(status: 503)))
         let missing = ScriptedSender()
@@ -1017,11 +929,9 @@ struct SignInFlowsTests {
         let browser = await ScriptedBrowser { _, _ in .failure(.presentationUnavailable) }
         let user = try UserId("@ada:example.org:8448")
 
-        // Act
         let prompted = await Self.flows(sender: failing, browser: browser).discover(.userId(user))
         let fellBack = await Self.flows(sender: missing, browser: browser).discover(.userId(user))
 
-        // Assert
         #expect(prompted == .prompt(.wellKnownUnavailable(.serverUnavailable(status: 503))))
         #expect(failing.requests(.getWellknown).map(\.scope) == [.anonymous(try HomeserverURL(validating: "https://example.org"))])
         #expect(failing.requests(.getVersions).isEmpty)
@@ -1032,25 +942,21 @@ struct SignInFlowsTests {
     /// A registration the server refuses with `M_WEAK_PASSWORD`, before or after its UIA stages, ends as its own
     /// typed failure rather than a generic network refusal, so the form can ask for another password.
     @Test func serverWeakPasswordRefusalOfARegistrationIsWeakPassword() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(.register, .failure(.rejected(.weakPassword, status: 400)))
         let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) })
         let password = try StrongPassword("Bob-secret-1")
 
-        // Act
         let failure = await Self.failure { () async throws(SignInFailure) in
             _ = try await flows.register(username: "bob", password: password, on: Self.hosts, responder: ScriptedResponder(answers: []))
         }
 
-        // Assert
         #expect(failure == .weakPassword)
     }
 
     /// Registration whose terms policy has no version ends with the typed error before anything is asked: no
     /// request carries an `m.login.terms` answer, and no further `/register` is sent.
     @Test func registrationWithInvalidTermsStopsWithAnError() async throws {
-        // Arrange
         let sender = ScriptedSender()
         let challenge = UIAChallenge(
             session: try UIASessionID("uia-2"), flows: [UIAFlow(stages: [.terms, .dummy])], params: try TermsFixtures.versionlessParams())
@@ -1058,12 +964,10 @@ struct SignInFlowsTests {
         let responder = ScriptedResponder(answers: [.acceptedTerms, .acceptedTerms])
         let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) })
 
-        // Act
         let failure = await Self.failure { () async throws(SignInFailure) in
             _ = try await flows.register(username: "bob", password: Self.registrationPassword, on: Self.hosts, responder: responder)
         }
 
-        // Assert
         let stages = try sender.requests(.register).map { request -> String? in
             let root = try JSONDocument.parse(try #require(request.body)).root
             return root["auth"].flatMap { try? $0.decode(String.self, at: "type") }
@@ -1077,7 +981,6 @@ struct SignInFlowsTests {
     /// else, without asking the user, and the account is created; terms without a `policies` key stop before anything
     /// is asked or submitted.
     @Test func registrationWithEmptyTermsSubmitsTheStageOnceWithoutAsking() async throws {
-        // Arrange
         let sender = ScriptedSender()
         let challenge = UIAChallenge(session: try UIASessionID("uia-3"), flows: [UIAFlow(stages: [.terms])], params: try TermsFixtures.emptyParams())
         sender.script(.register, .failure(.interactiveAuthRequired(challenge)))
@@ -1090,7 +993,6 @@ struct SignInFlowsTests {
         let responder = ScriptedResponder(answers: [])
         let browser = await ScriptedBrowser { _, _ in .failure(.presentationUnavailable) }
 
-        // Act
         let signedIn = try await Self.flows(sender: sender, browser: browser).register(
             username: "bob", password: Self.registrationPassword, on: Self.hosts, responder: responder)
         let stopped = await Self.failure { () async throws(SignInFailure) in
@@ -1098,7 +1000,6 @@ struct SignInFlowsTests {
                 username: "bob", password: Self.registrationPassword, on: Self.hosts, responder: responder)
         }
 
-        // Assert
         let auths = try sender.requests(.register).map { try Self.json($0)["auth"]?.value() as JSONValue? }
         #expect(auths == [nil, ["type": "m.login.terms", "session": "uia-3"]])
         #expect(responder.asked.isEmpty)
@@ -1112,7 +1013,6 @@ struct SignInFlowsTests {
     /// to the answer's `submit_url` with that session ID and secret, and the stage is submitted as `m.login.msisdn`
     /// whose `threepid_creds` carry the same session ID and client secret.
     @Test func registrationPhoneStageRequestsTokenSubmitsCodeThenThreepidCreds() async throws {
-        // Arrange
         let sender = ScriptedSender()
         let session = try UIASessionID("uia-phone")
         let submitURL = "https://example.org/_matrix/client/unstable/add_threepid/msisdn/submit_token"
@@ -1126,10 +1026,8 @@ struct SignInFlowsTests {
         let responder = ScriptedResponder(answers: [.phoneNumber(number), .phoneCode(try ValidationCode("123456"))])
         let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) })
 
-        // Act
         let signedIn = try await flows.register(username: "bob", password: Self.registrationPassword, on: Self.hosts, responder: responder)
 
-        // Assert
         let tokenRequest = try Self.json(try #require(sender.requests(.requestTokenToRegisterMSISDN).first))
         let secret = try tokenRequest.decode(String.self, at: "client_secret")
         #expect(try tokenRequest.decode(String.self, at: "country") == "GB")
@@ -1160,7 +1058,6 @@ struct SignInFlowsTests {
     /// wrong-code outcome of every code submission: it asks for the code again with `M_THREEPID_AUTH_FAILED` attached
     /// and keeps the session; the right code then completes the stage.
     @Test func registrationPhoneStageWrongCodeAsksAgain() async throws {
-        // Arrange
         let sender = ScriptedSender()
         let session = try UIASessionID("uia-phone")
         let incorrect = MatrixErrorKind.unrecognizedCode(try ErrorCode("M_TOKEN_INCORRECT"))
@@ -1178,10 +1075,8 @@ struct SignInFlowsTests {
         ])
         let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) })
 
-        // Act
         _ = try await flows.register(username: "bob", password: Self.registrationPassword, on: Self.hosts, responder: responder)
 
-        // Assert
         let codes = try sender.requests(.submitValidationToken).map { try Self.json($0).decode(String.self, at: "token") }
         #expect(codes == ["111111", "222222", "123456"])
         #expect(responder.asked.map(\.previousAttempt) == [.none, .none, .rejected(.threepidAuthFailed), .rejected(.threepidAuthFailed)])
@@ -1194,7 +1089,6 @@ struct SignInFlowsTests {
     /// Resend Code asks for another text for the same session: the same client secret with the next `send_attempt`,
     /// and the code then goes with the session ID of the newest answer.
     @Test func registrationPhoneStageResendSendsTheNextAttemptWithTheSameSecret() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(
             .register,
@@ -1210,10 +1104,8 @@ struct SignInFlowsTests {
         ])
         let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) })
 
-        // Act
         _ = try await flows.register(username: "bob", password: Self.registrationPassword, on: Self.hosts, responder: responder)
 
-        // Assert
         let requests = try sender.requests(.requestTokenToRegisterMSISDN).map(Self.json)
         #expect(requests.count == 2)
         #expect(try requests.map { try $0.decode(Int64.self, at: "send_attempt") } == [1, 2])
@@ -1227,7 +1119,6 @@ struct SignInFlowsTests {
     /// stage asks for a number again with the refusal attached, never opens the browser page, and the next number gets
     /// its text and completes the stage with its code.
     @Test func registrationPhoneNumberTheServerRefusesIsAskedAgain() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(
             .register,
@@ -1245,10 +1136,8 @@ struct SignInFlowsTests {
         let browser = await ScriptedBrowser { _, _ in .success(.dismissed) }
         let flows = await Self.flows(sender: sender, browser: browser)
 
-        // Act
         let signedIn = try await flows.register(username: "bob", password: Self.registrationPassword, on: Self.hosts, responder: responder)
 
-        // Assert
         let presented = await browser.presented
         #expect(presented.isEmpty)
         #expect(responder.asked.map(\.step).prefix(2) == [.collectPhoneNumber, .collectPhoneNumber])
@@ -1268,7 +1157,6 @@ struct SignInFlowsTests {
         "http://example.org/_matrix/client/unstable/add_threepid/msisdn/submit_token", "/relative/submit_token",
     ])
     func registrationPhoneCodeIsNeverSentOutsideTheServersHosts(submitURL: String) async throws {
-        // Arrange
         let sender = ScriptedSender()
         let challenge = UIAChallenge(session: try UIASessionID("uia-phone"), flows: [UIAFlow(stages: [.msisdn])])
         sender.script(.register, .failure(.interactiveAuthRequired(challenge)))
@@ -1280,10 +1168,8 @@ struct SignInFlowsTests {
         let browser = await ScriptedBrowser { _, _ in .success(.dismissed) }
         let flows = await Self.flows(sender: sender, browser: browser)
 
-        // Act
         let signedIn = try await flows.register(username: "bob", password: Self.registrationPassword, on: Self.hosts, responder: responder)
 
-        // Assert
         let presented = await browser.presented
         #expect(presented.map(\.url.absoluteString) == ["https://example.org/_matrix/client/v3/auth/m.login.msisdn/fallback/web?session=uia-phone"])
         #expect(sender.requests(.submitValidationToken).isEmpty)
@@ -1296,7 +1182,6 @@ struct SignInFlowsTests {
     /// A `submit_url` on the identity server the homeserver's `.well-known` declares is admitted: the code goes there
     /// as exactly `{sid, client_secret, token}`, the token as typed with its spaces, without an access token.
     @Test func registrationPhoneCodeGoesToAnAdmittedHostExactlyAsTyped() async throws {
-        // Arrange
         let sender = ScriptedSender()
         let submitURL = "https://id.example.org/_matrix/identity/v2/validate/msisdn/submitToken"
         let hosts = ValidationHosts(homeserver: Self.homeserver, identityServer: try IdentityServerURL(validating: "https://id.example.org"), issuer: nil)
@@ -1312,10 +1197,8 @@ struct SignInFlowsTests {
         ])
         let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) })
 
-        // Act
         _ = try await flows.register(username: "bob", password: Self.registrationPassword, on: hosts, responder: responder)
 
-        // Assert
         let secret = try Self.json(try #require(sender.requests(.requestTokenToRegisterMSISDN).first)).decode(String.self, at: "client_secret")
         let submissions = sender.requests(.submitValidationToken)
         #expect(submissions.map(\.location) == [.absolute(try EndpointURL(submitURL))])
@@ -1327,7 +1210,6 @@ struct SignInFlowsTests {
     /// Plain `http` is admitted only to the local insecure homeserver's own host and port: its own address takes the
     /// code, while the same host on another port and another local host open the fallback page with nothing sent.
     @Test func registrationPhoneCodeOverPlainHttpGoesOnlyToTheLocalHomeserverItself() async throws {
-        // Arrange
         let local = try HomeserverURL(validating: "http://127.0.0.1:8008")
         let hosts = ValidationHosts(homeserver: local, identityServer: nil, issuer: nil)
         let addresses = [
@@ -1350,7 +1232,6 @@ struct SignInFlowsTests {
             browsers.append(await ScriptedBrowser { _, _ in .success(.dismissed) })
         }
 
-        // Act
         for (sender, browser) in zip(senders, browsers) {
             let responder = ScriptedResponder(answers: [
                 .phoneNumber(try PhoneNumber(country: "GB", number: "07700900123")), .phoneCode(try ValidationCode("123456")),
@@ -1359,7 +1240,6 @@ struct SignInFlowsTests {
                 username: "bob", password: Self.registrationPassword, on: hosts, responder: responder)
         }
 
-        // Assert
         let sent = senders.map { $0.requests(.submitValidationToken).map(\.location) }
         #expect(sent == [[.absolute(try EndpointURL(addresses[0]))], [], []])
         var pages: [[String]] = []
@@ -1374,7 +1254,6 @@ struct SignInFlowsTests {
     /// `submit_url` the hosts do not admit (one that reached the submission without the token answer's check) sends
     /// nothing and is the typed `untrustedSubmitURL`, while an admitted one is sent.
     @Test func registrationCodeSubmissionChecksTheHostAgainBeforeSending() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(.submitValidationToken, .value(ValidationTokenResponse(success: true)))
         let tokens = RegistrationPhoneTokens(sender: sender, hosts: Self.hosts, options: SendOptions(trace: .random()))
@@ -1382,12 +1261,10 @@ struct SignInFlowsTests {
         let inside = try EndpointURL("https://example.org/submit")
         let code = try ValidationCode("123456")
 
-        // Act
         let refused = try await tokens.submitCode(code, for: ThreePidValidation(sid: "sid-1", clientSecret: "secret", submitURL: outside))
         let refusedRequests = sender.requests(.submitValidationToken).count
         let accepted = try await tokens.submitCode(code, for: ThreePidValidation(sid: "sid-1", clientSecret: "secret", submitURL: inside))
 
-        // Assert
         #expect(refused == .untrustedSubmitURL(outside))
         #expect(refusedRequests == 0)
         #expect(accepted == .validated)
@@ -1397,7 +1274,6 @@ struct SignInFlowsTests {
     /// The guest upgrade has no phone token request of its own: its phone stage opens the fallback page at once,
     /// asks for no number and posts no code anywhere, so no host ever receives one from it.
     @Test func guestUpgradePhoneStageOpensTheFallbackPageAndPostsNoCode() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(
             .register,
@@ -1409,12 +1285,10 @@ struct SignInFlowsTests {
         let browser = await ScriptedBrowser { _, _ in .success(.dismissed) }
         let flows = await Self.flows(sender: sender, browser: browser)
 
-        // Act
         let answer = await flows.upgradeGuest(
             token: AccessToken("guest-token"), user: try UserId("@guest1:example.org"), device: try DeviceId("GUESTDEV"),
             password: Passphrase("Guest-secret-1"), on: Self.homeserver, responder: responder)
 
-        // Assert
         let presented = await browser.presented
         #expect(presented.map(\.url.absoluteString) == ["https://example.org/_matrix/client/v3/auth/m.login.msisdn/fallback/web?session=uia-guest"])
         #expect(responder.asked.isEmpty)
@@ -1430,7 +1304,6 @@ struct SignInFlowsTests {
     /// Generating a login token has no phone token request of its own, so its phone stage opens the fallback page at
     /// once, without asking for a number.
     @Test func loginTokenPhoneStageOpensTheFallbackPageWithoutAskingForANumber() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(
             .generateLoginToken,
@@ -1440,12 +1313,10 @@ struct SignInFlowsTests {
         let browser = await ScriptedBrowser { _, _ in .success(.dismissed) }
         let flows = await Self.flows(sender: sender, browser: browser)
 
-        // Act
         let generated = try await flows.generateLoginToken(
             for: try AccountKey("0123456789abcdef0123456789abcdef"), on: Self.homeserver, user: .user("@bob:example.org"),
             responder: responder)
 
-        // Assert
         let presented = await browser.presented
         #expect(presented.map(\.url.absoluteString) == ["https://example.org/_matrix/client/v3/auth/m.login.msisdn/fallback/web?session=uia-token"])
         #expect(responder.asked.isEmpty)

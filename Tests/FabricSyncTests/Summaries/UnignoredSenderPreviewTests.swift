@@ -20,7 +20,6 @@ struct UnignoredSenderPreviewTests {
     /// pointer is no longer Ghost's event and Ghost holds no membership; lifting the ignore still brings Ghost's message
     /// back, equal to a rebuild.
     @Test func aSenderWithoutAMemberEventIsFoundAgainWhenTheIgnoreIsLifted() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make("ghost-back")
         try await fixture.join(room, state: try RoomEvents.baseRoom(in: room))
@@ -28,12 +27,10 @@ struct UnignoredSenderPreviewTests {
         try await IgnoredSenderPreviewTests.setIgnoreList(in: fixture, content: IgnoredSenderPreviewTests.list([Self.ghost]))
         let ignored = try await fixture.summary(room)
 
-        // Act
         try await IgnoredSenderPreviewTests.setIgnoreList(in: fixture, content: IgnoredSenderPreviewTests.list([]))
         let restored = try await fixture.summary(room)
         let audit = try await fixture.audit([room])
 
-        // Assert
         #expect(ignored?.latest == .event(EventID.make("b1")))
         #expect(restored?.latest == .event(EventID.make("g1")))
         #expect(restored?.preview == .text(UserText("from ghost")))
@@ -43,7 +40,6 @@ struct UnignoredSenderPreviewTests {
     /// Every message of the room is Ghost's: ignoring Ghost leaves the room with no preview at all, and lifting the
     /// ignore finds Ghost's newest message again although there is no pointer to compare it with.
     @Test func aRoomLeftWithoutAPreviewByTheIgnoreRegainsItWhenTheIgnoreIsLifted() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make("ghost-only")
         try await fixture.join(room, state: try RoomEvents.baseRoom(in: room))
@@ -51,12 +47,10 @@ struct UnignoredSenderPreviewTests {
         try await IgnoredSenderPreviewTests.setIgnoreList(in: fixture, content: IgnoredSenderPreviewTests.list([Self.ghost]))
         let ignored = try await fixture.summary(room)
 
-        // Act
         try await IgnoredSenderPreviewTests.setIgnoreList(in: fixture, content: IgnoredSenderPreviewTests.list([]))
         let restored = try await fixture.summary(room)
         let audit = try await fixture.audit([room])
 
-        // Assert
         #expect(ignored?.latest == LatestItemRecord.none)
         #expect(restored?.latest == .event(EventID.make("g2")))
         #expect(audit.isEmpty, "\(audit)")

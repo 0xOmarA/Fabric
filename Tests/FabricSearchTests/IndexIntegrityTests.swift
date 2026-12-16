@@ -27,11 +27,9 @@ struct IndexIntegrityTests {
     /// what the brute-force oracle over the bodies returns, with every message indexed and nothing queued.
     @Test(arguments: IndexingCrash.all)
     func searchIndexingHaltedAtEveryChunkMatchesTheOracle(_ crash: IndexingCrash) async throws {
-        // Arrange
         let seed = try await Self.seeded.value
         let world = try CrashWorld(root: try seed.clone(into: TestScratch.newFolder(named: "world")))
 
-        // Act
         let killed = try await world.run(rules: [crash.rule]) { process async throws in
             let store = try await SearchStore.open(root: process.incarnation.root, checkpoints: .manual)
             process.onEnd { await store.close() }
@@ -46,7 +44,6 @@ struct IndexIntegrityTests {
                 left: left, results: try await Self.results(of: store), drained: try await IndexRows.read(store, room: IndexingSeed.room))
         }
 
-        // Assert
         let recovery = try recovered.outcome.get()
         #expect(seed.rows(afterChunks: IndexingCrash.chunks - 1).pending != [:])
         #expect(seed.rows(afterChunks: IndexingCrash.chunks).pending == [:])
@@ -64,7 +61,6 @@ struct IndexIntegrityTests {
     /// re-indexes from the event store, and every query returns exactly what it returned before the damage, which is
     /// the brute-force oracle's answer, with every message indexed and nothing queued.
     @Test func flippedStructureByteIsDetectedAndRebuiltToIdenticalResults() async throws {
-        // Arrange
         let corpus = IndexingSeed.corpus(count: 300)
         let store = try await SearchStore.make(named: "integrity")
         try await store.store(corpus, in: IndexingSeed.room, perTransaction: 100)
@@ -74,7 +70,6 @@ struct IndexIntegrityTests {
         try await StoreSurgery.flipStructureByte(root: store.root)
         let damaged = try await SearchStore.open(root: store.root)
 
-        // Act
         let damage = RecordingDamage()
         let failure = await Self.failure(of: damaged, damage: damage)
         try await damaged.write { txn throws(StoreFailure) in try SearchVerificationJob.scheduleRun(in: &txn) }
@@ -82,7 +77,6 @@ struct IndexIntegrityTests {
         let after = try await Self.results(of: damaged)
         let rows = try await IndexRows.read(damaged, room: IndexingSeed.room)
 
-        // Assert
         #expect(before == Self.oracle(corpus))
         #expect(failure == "indexDamaged")
         #expect(damage.targets == [.messageIndex])

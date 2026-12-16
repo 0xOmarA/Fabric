@@ -25,7 +25,6 @@ struct RoomJoinAccessTests {
     /// A room whose rule is `restricted` reads as restricted with every `m.room_membership` room of its allow list, in
     /// order, and keeps an allow entry of another type aside; a `knock_restricted` room reads as such.
     @Test func restrictedRoomReadsAsRestrictedWithItsAllowList() async throws {
-        // Arrange
         let harness = try await AdminHarness.make()
         let allow =
             #"[{"type":"m.room_membership","room_id":"!space:example.org"},{"type":"org.example.badge","badge":"gold"},{"type":"m.room_membership","room_id":"!lobby:example.org"}]"#
@@ -35,11 +34,9 @@ struct RoomJoinAccessTests {
             harness, AdminHarness.other,
             extra: [try AdminRooms.state("m.room.join_rules", #"{"join_rule":"knock_restricted","allow":\#(allow)}"#, in: AdminHarness.other)])
 
-        // Act
         let restricted = try await Self.access(of: AdminHarness.room, in: harness)
         let knockRestricted = try await Self.access(of: AdminHarness.other, in: harness)
 
-        // Assert
         guard case .known(let first) = restricted, case .known(let second) = knockRestricted else {
             Issue.record("the join access was not read")
             return
@@ -53,7 +50,6 @@ struct RoomJoinAccessTests {
     /// Choosing invite in a restricted room writes `invite` without `allow`; switching it to `knock_restricted` keeps
     /// its rooms and the condition of an unknown type, and keeps the event's unknown members.
     @Test func switchingRestrictedToKnockRestrictedKeepsTheAllowListAndUnknownConditions() async throws {
-        // Arrange
         let harness = try await AdminHarness.make()
         let content = #"{"join_rule":"restricted","allow":[{"type":"m.room_membership","room_id":"!space:example.org"},{"type":"org.example.badge"}],"org.example.note":"keep"}"#
         try await AdminRooms.join(harness, AdminHarness.room, extra: [try AdminRooms.state("m.room.join_rules", content, in: AdminHarness.room)])
@@ -62,11 +58,9 @@ struct RoomJoinAccessTests {
             return
         }
 
-        // Act
         let invite = try access.content(setting: .invite)
         let knockRestricted = try access.content(setting: .knockRestricted(access.rule.allowedRooms))
 
-        // Assert
         #expect(invite == ["join_rule": "invite", "org.example.note": "keep"])
         #expect(
             knockRestricted
@@ -80,12 +74,10 @@ struct RoomJoinAccessTests {
     /// A rule this build does not offer is read as written, never as invite, and writing it again writes the same
     /// name.
     @Test func unrecognisedJoinRuleIsReadAndRewrittenAsItWas() async throws {
-        // Arrange
         let harness = try await AdminHarness.make()
         try await AdminRooms.join(
             harness, AdminHarness.room, extra: [try AdminRooms.state("m.room.join_rules", #"{"join_rule":"org.example.vouched"}"#, in: AdminHarness.room)])
 
-        // Act
         let read = try await Self.access(of: AdminHarness.room, in: harness)
         guard case .known(let access) = read else {
             Issue.record("the join access was not read")
@@ -93,7 +85,6 @@ struct RoomJoinAccessTests {
         }
         let rewritten = try access.content(setting: access.rule)
 
-        // Assert
         #expect(access.rule == .unrecognised("org.example.vouched"))
         #expect(rewritten == ["join_rule": "org.example.vouched"])
     }
@@ -102,7 +93,6 @@ struct RoomJoinAccessTests {
     /// invite and public in every version, and only those in a version this build does not know.
     @Test(arguments: Array(1...12))
     func offeredJoinRulesFollowTheVersionFeatureMatrix(_ number: Int) throws {
-        // Arrange
         let version = RoomVersion(try RoomVersionId(String(number)))
         var expected: [JoinRuleKind] = [.invite, .publicRoom]
         if number >= 7 {
@@ -115,11 +105,9 @@ struct RoomJoinAccessTests {
             expected.append(.knockRestricted)
         }
 
-        // Act
         let offered = JoinRuleKind.offered(in: version)
         let unknown = JoinRuleKind.offered(in: RoomVersion(try RoomVersionId("org.example.\(number)")))
 
-        // Assert
         #expect(offered == expected)
         #expect(unknown == [.invite, .publicRoom])
     }
@@ -127,7 +115,6 @@ struct RoomJoinAccessTests {
     /// In a version 6 room, writing knock or restricted is refused before any command is built, while invite is
     /// written; a room without a join rules event reads as invite-only.
     @Test func aRuleTheVersionLacksIsRefusedBeforeQueueing() async throws {
-        // Arrange
         let harness = try await AdminHarness.make()
         try await AdminRooms.join(harness, AdminHarness.room, version: "6")
         guard case .known(let access) = try await Self.access(of: AdminHarness.room, in: harness) else {
@@ -135,12 +122,10 @@ struct RoomJoinAccessTests {
             return
         }
 
-        // Act
         let knock = Result { () throws(JoinRuleRefusal) in try access.command(setting: .knock, in: AdminHarness.room) }
         let restricted = Result { () throws(JoinRuleRefusal) in try access.command(setting: .restricted([Self.space]), in: AdminHarness.room) }
         let invite = try access.command(setting: .publicRoom, in: AdminHarness.room)
 
-        // Assert
         #expect(access.rule == .invite)
         #expect(knock.failure == .notSupportedByVersion(.knock, .known(.v6)))
         #expect(restricted.failure == .notSupportedByVersion(.restricted, .known(.v6)))

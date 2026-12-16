@@ -20,13 +20,11 @@ struct ActivityLinesAccountDataIntegrationTests {
     @Test
     func twoDevicesChoicesMergeAndArriveThroughSync() async throws {
         try await LedgerEngine.with { fixture in
-            // Arrange
             let owner = try await LedgerEngine.acquire(fixture)
             let room = try await fixture.createRoom(name: "Choices")
             let deviceA = SharedDocumentEditor(account: fixture.alice, accountKey: fixture.net.account, sender: fixture.net.coordinator)
             let deviceB = try await Self.secondDevice(of: fixture.net)
 
-            // Act
             try await Self.write(.roomActivityLines(room, .set([.joinsAndLeaves: .alwaysHide])), with: deviceA)
             try await Self.write(.roomActivityLines(room, .set([.pins: .alwaysShow])), as: deviceB, on: fixture.net)
             try await Self.write(.activityLines(.set(.deletedMessages, .hide)), as: deviceB, on: fixture.net)
@@ -40,7 +38,6 @@ struct ActivityLinesAccountDataIntegrationTests {
             let settings = try await owner.read { snapshot throws(StoreFailure) in try ActivityLineChoices.settings(in: snapshot) }
             await owner.release()
 
-            // Assert
             #expect(conversation.overrides == [.joinsAndLeaves: .alwaysHide, .pins: .alwaysShow, .profileChanges: .alwaysHide])
             #expect(settings.hidden == [.deletedMessages])
             #expect(conversation.shows(.deletedMessages, under: settings) == false)

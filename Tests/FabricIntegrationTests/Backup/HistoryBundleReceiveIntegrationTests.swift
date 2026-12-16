@@ -21,7 +21,6 @@ struct HistoryBundleReceiveIntegrationTests {
     @Test
     func bundleImportWaitsForTheInvitersDeviceList() async throws {
         try await HistoryScenario.with { scenario in
-            // Arrange
             let parties = try await BundleParties.prepare(in: scenario)
             let room = try RoomId("!waits:example.org")
             let shared = try await SessionSeeds.plant(3, in: room, on: parties.sender, shared: .shared)
@@ -31,7 +30,6 @@ struct HistoryBundleReceiveIntegrationTests {
                 _ = try HistoryBundles.joined(room, invitedBy: parties.alice.userID, at: now, in: &txn)
             }
 
-            // Act
             try await parties.receiver.drainJobs()
             let stateWhileWaiting = try await BundleRows.state(room: room, inviter: parties.alice.userID, on: parties.receiver)
             let storedWhileWaiting = try await DeviceRows.provenances(of: shared, on: parties.receiver)
@@ -39,7 +37,6 @@ struct HistoryBundleReceiveIntegrationTests {
             try await parties.receiver.settle()
             try await parties.receiver.drainJobs()
 
-            // Assert
             await parties.stop()
             #expect(stateWhileWaiting == .importing)
             #expect(storedWhileWaiting.isEmpty)
@@ -56,7 +53,6 @@ struct HistoryBundleReceiveIntegrationTests {
     @Test
     func bundleArrivingAfterItsJoinIsImportedWithinTheWindowOnly() async throws {
         try await HistoryScenario.with { scenario in
-            // Arrange
             let parties = try await BundleParties.prepare(in: scenario)
             let recent = try RoomId("!recent:example.org")
             let old = try RoomId("!old:example.org")
@@ -69,14 +65,12 @@ struct HistoryBundleReceiveIntegrationTests {
                 _ = try HistoryBundles.joined(old, invitedBy: parties.alice.userID, at: now.advanced(by: .seconds(-25 * 3_600)), in: &txn)
             }
 
-            // Act
             try await parties.share(recent)
             let recentOnArrival = try await BundleRows.state(room: recent, inviter: parties.alice.userID, on: parties.receiver)
             try await parties.share(old)
             let oldOnArrival = try await BundleRows.state(room: old, inviter: parties.alice.userID, on: parties.receiver)
             try await parties.receiver.drainJobs()
 
-            // Assert
             await parties.stop()
             #expect(recentOnArrival == .importing)
             #expect(oldOnArrival == .stored)

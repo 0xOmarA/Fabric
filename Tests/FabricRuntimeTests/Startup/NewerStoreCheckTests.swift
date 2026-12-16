@@ -16,7 +16,6 @@ struct NewerStoreCheckTests {
     /// An idle inspection keeps SQLite's WAL index available. Another opener must still see a later change.
     /// Start with a regular inspection so SQLite has its empty log beside the newly created store.
     @Test func launchReusesOnlyTheIndexAndReleasesEveryInspection() async throws {
-        // Arrange
         let root = try await Self.root()
         let file = root.store.store.paths.store
         let modules = try AccountComposition.accountModules()
@@ -27,7 +26,6 @@ struct NewerStoreCheckTests {
         let before = try FolderDigest.of(root.paths.root)
         let newer = NewerAccountStore.steppedForward
 
-        // Act
         let access = try await StoreFileAccess.read(
             file, kind: .accountStore, modules: modules, profile: .app, census: census, keeping: catalogs)
         let after = try FolderDigest.of(root.paths.root)
@@ -36,7 +34,6 @@ struct NewerStoreCheckTests {
         let finding = await NewerStoreCheck.survey(root.paths, profile: .app, keeping: catalogs)
         catalogs.close()
 
-        // Assert
         #expect(access == .present(.writable))
         #expect(after == before)
         #expect(held == 1)
@@ -46,13 +43,10 @@ struct NewerStoreCheckTests {
 
     /// The account store at this build's versions, and a registry, agent and UI file of this build's: nothing is newer.
     @Test func filesOfThisBuildAreNotNewer() async throws {
-        // Arrange
         let root = try await Self.root()
 
-        // Act
         let finding = await NewerStoreCheck.survey(root.paths, profile: .app)
 
-        // Assert
         #expect(finding == .noneNewer)
     }
 
@@ -60,16 +54,13 @@ struct NewerStoreCheckTests {
     /// store and the version are named, and no file under the data root changed, none was added or removed.
     @Test(arguments: NewerAccountStore.allCases)
     func aNewerAccountStoreIsFoundAndNothingIsWritten(_ newer: NewerAccountStore) async throws {
-        // Arrange
         let root = try await Self.root()
         try RawFile.execute(newer.sql, on: root.store.store.paths.store)
         let before = try FolderDigest.of(root.paths.root)
 
-        // Act
         let finding = await NewerStoreCheck.survey(root.paths, profile: .app)
         let after = try FolderDigest.of(root.paths.root)
 
-        // Assert
         #expect(finding == .newer(.accountStore(root.store.store.account), newer.version))
         #expect(after == before, "changed: \(Set(before.keys).union(after.keys).filter { before[$0] != after[$0] }.sorted())")
     }
@@ -77,7 +68,6 @@ struct NewerStoreCheckTests {
     /// A shared file is additive: a newer module version there is one this build keeps writing, so it is not newer;
     /// a floor above this build is.
     @Test func aSharedFileIsNewerOnlyWhenItsFloorExcludesThisBuild() async throws {
-        // Arrange
         let root = try await Self.root()
         try RawFile.execute("UPDATE schema_module SET version = version + 5 WHERE module = 'device_preference'", on: root.paths.registry)
         let additive = await NewerStoreCheck.survey(root.paths, profile: .app)
@@ -85,10 +75,8 @@ struct NewerStoreCheckTests {
         try RawFile.execute("UPDATE schema_module SET min_writer_build = \(above) WHERE module = 'device_preference'", on: root.paths.registry)
         let version = try RawFile.integer("SELECT version FROM schema_module WHERE module = 'device_preference'", on: root.paths.registry)
 
-        // Act
         let floored = await NewerStoreCheck.survey(root.paths, profile: .app)
 
-        // Assert
         #expect(additive == .noneNewer)
         #expect(floored == .newer(.registry, try SchemaVersion(version)))
     }
@@ -96,17 +84,14 @@ struct NewerStoreCheckTests {
     /// A wiped account's tombstone (`accounts/.wipe-<key>`) is not an account: a newer store left in it never stops a
     /// launch.
     @Test func aWipedAccountsTombstoneIsNotRead() async throws {
-        // Arrange
         let root = try await Self.root()
         try RawFile.execute("UPDATE schema_module SET version = version + 1 WHERE module = 'e2ee'", on: root.store.store.paths.store)
         let folder = root.store.store.paths.directory
         try FileManager.default.moveItem(
             at: folder, to: folder.deletingLastPathComponent().appending(path: ".wipe-" + root.store.store.account.rawValue, directoryHint: .isDirectory))
 
-        // Act
         let finding = await NewerStoreCheck.survey(root.paths, profile: .app)
 
-        // Assert
         #expect(finding == .noneNewer)
     }
 

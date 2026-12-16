@@ -22,11 +22,9 @@ struct ComposerSendQueueTests {
     /// (no list draws its row), the second's stays until its turn, typing meanwhile waits for the empty box, and once
     /// the record opens both reach the sender in order, each with its own text, and nothing is left behind.
     @Test func secondPressWhileTheFirstIsRecordedSendsInOrder() async {
-        // Arrange
         let gate = ComposerGate()
         let fixture = ComposerControllerFixture(sendGate: gate, openSends: false)
 
-        // Act
         fixture.type("one")
         fixture.pressReturn()
         await gate.untilWaiting(1)
@@ -39,7 +37,6 @@ struct ComposerSendQueueTests {
         gate.open()
         await fixture.controller.sendsSettled()
 
-        // Assert
         #expect(afterFirst.isEmpty)
         #expect(afterSecond == "two")
         #expect(whileHeld == ["one"])
@@ -50,12 +47,10 @@ struct ComposerSendQueueTests {
     /// A thread message is held while its fallback is read (the composer's preparing phase), its text still in the box:
     /// the typing and press meanwhile wait, and the second message goes after it, in the thread, with its own text.
     @Test func pressWhileAThreadMessageIsPreparedWaitsItsTurn() async throws {
-        // Arrange
         let root = try EventId("$root")
         let reading = ComposerGate()
         let fixture = ComposerControllerFixture(timeline: .thread(root: root), fallback: HeldFallback(gate: reading))
 
-        // Act
         fixture.type("first in thread")
         fixture.pressReturn()
         await reading.untilWaiting(1)
@@ -66,7 +61,6 @@ struct ComposerSendQueueTests {
         reading.open()
         await fixture.controller.sendsSettled()
 
-        // Assert
         #expect(preparing)
         #expect(afterSecond == "first in thread")
         #expect(Self.bodies(fixture) == ["first in thread", "second in thread"])
@@ -76,12 +70,10 @@ struct ComposerSendQueueTests {
     /// A send that fails to be recorded puts itself and every send waiting behind it back into the box, in order and
     /// before anything typed since, with the waiting chips back in the band; none of the waiting ones is sent.
     @Test func failedSendTakesTheWaitingOnesBackInOrder() async {
-        // Arrange
         let gate = ComposerGate()
         let fixture = ComposerControllerFixture(failing: .diskFull, sendGate: gate, openSends: false)
         let photo = ComposerAttachment.file(URL(fileURLWithPath: "/photo.png"))
 
-        // Act
         fixture.type("one")
         fixture.pressReturn()
         await gate.untilWaiting(1)
@@ -93,7 +85,6 @@ struct ComposerSendQueueTests {
         gate.open()
         await fixture.controller.sendsSettled()
 
-        // Assert
         #expect(chipsAfterPress.isEmpty)
         #expect(Self.bodies(fixture) == ["one"])
         #expect(fixture.controller.textView.string == "one\ntwo\ntyped since")
@@ -104,13 +95,11 @@ struct ComposerSendQueueTests {
 
     /// A reply is one send: a press after it, before it is recorded, sends a plain message, not a second reply.
     @Test func pressAfterAReplyIsNotASecondReply() async throws {
-        // Arrange
         let gate = ComposerGate()
         let fixture = ComposerControllerFixture(sendGate: gate, openSends: false)
         let original = try EventId("$original")
         #expect(fixture.controller.beginReply(to: original, thread: .main))
 
-        // Act
         fixture.type("the reply")
         fixture.pressReturn()
         await gate.untilWaiting(1)
@@ -119,7 +108,6 @@ struct ComposerSendQueueTests {
         gate.open()
         await fixture.controller.sendsSettled()
 
-        // Assert
         let sent = fixture.sender.sent
         #expect(Self.bodies(fixture) == ["the reply", "a new message"])
         #expect(sent.first?.content["m.relates_to"] != nil)
@@ -128,18 +116,15 @@ struct ComposerSendQueueTests {
 
     /// Send pressed while an input method is composing commits the composition and sends it; Return there only commits.
     @Test func sendWhileComposingCommitsAndSends() async {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture)
         let view = fixture.controller.textView
         view.setMarkedText("にほん", selectedRange: NSRange(location: 3, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
 
-        // Act
         let marked = view.hasMarkedText()
         surface.sendButton.performClick(nil)
         await fixture.controller.sendsSettled()
 
-        // Assert
         #expect(marked)
         #expect(!view.hasMarkedText())
         #expect(Self.bodies(fixture) == ["にほん"])

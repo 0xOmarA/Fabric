@@ -25,7 +25,6 @@ struct LargeCatchUpNotificationSystemTests {
     /// summaries sounds.
     @Test func nightOverSixtyLimitedRoomsFillsTheGapsOfTheUnmutedRoomsOnly() async throws {
         try await HostRig.with(named: "s48-many") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
             let pairs = try await catchUp.pairRooms(10)
             let groups = try await catchUp.groupRooms(20)
@@ -39,7 +38,6 @@ struct LargeCatchUpNotificationSystemTests {
             let pagesBefore = rig.server.exchanges.count
             rig.server.pace(LargeCatchUpRooms.pages, try BodyPacing(firstByte: .seconds(1), bytesPerSecond: 1_000_000), times: 1_000)
 
-            // Act
             try await night.end(rest: .asleep)
             try await rig.time.advance(by: .seconds(120))
             let filled = Set(LargeCatchUpRooms.pagedRooms(in: Array(rig.server.exchanges.dropFirst(pagesBefore))))
@@ -53,7 +51,6 @@ struct LargeCatchUpNotificationSystemTests {
             let pairIdentifiers = LargeCatchUpRooms.identifiers(of: pairs)
 
 
-            // Assert
             #expect(filled == Set(unmuted))
             #expect(try store.gapWorkCount() == 0)
             #expect(rig.server.pacedBodies.peakFlowing == 2)
@@ -74,7 +71,6 @@ struct LargeCatchUpNotificationSystemTests {
     @Test(arguments: OutageAges.allCases)
     func ringInviteInTheLaterSegmentOfACatchUpRingsAtOnceOnlyWhenItsAgeIsKnown(_ ages: OutageAges) async throws {
         try await HostRig.with(named: "s54-ring-\(ages.rawValue)") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
             let groups = try await catchUp.groupRooms(150)
             let direct = try await catchUp.pairRooms(1)[0]
@@ -92,13 +88,11 @@ struct LargeCatchUpNotificationSystemTests {
                 rig.server.shape(.sync, .unsignedAge(.removed))
             }
 
-            // Act
             try await night.end(rest: .asleep)
             let adds = try catchUp.center().adds
             let rings = adds.of(.ring)
             let mentionAdds = adds.of(.event).containing("s54 mention")
 
-            // Assert
             #expect(rings.sounds == (ages == .reported ? [.ring] : []))
             #expect(mentionAdds.identifiers.count == 1)
             #expect(adds.messagesAndSummaries.sounding.count <= 1)

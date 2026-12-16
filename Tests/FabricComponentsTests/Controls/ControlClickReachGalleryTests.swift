@@ -8,7 +8,6 @@ struct ControlClickReachGalleryTests {
     /// Mistake: the area keeps the click itself, lends it to a hidden or disabled control, draws, or speaks.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func aClickInTheAreaReachesItsControlOnlyWhileItCanTakeIt(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         _ = NSApplication.shared
         let control = NSButton(title: "Home", target: nil, action: nil)
         control.frame = NSRect(x: 16, y: 40, width: 40, height: 40)
@@ -20,7 +19,6 @@ struct ControlClickReachGalleryTests {
         host.addSubview(reach)
         let label = NSPoint(x: 36, y: 20)
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: host.frame.size, appearance: appearance) { _ in host })
         try GalleryOutput.frames.save(bitmap, as: "control-click-reach-\(appearance)")
         let shown = reach.hitTest(label)
@@ -31,7 +29,6 @@ struct ControlClickReachGalleryTests {
         control.isHidden = true
         let hidden = reach.hitTest(label)
 
-        // Assert
         #expect(shown === control)
         #expect(outside == nil && disabled == nil && hidden == nil)
         #expect(!reach.isAccessibilityElement())

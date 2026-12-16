@@ -17,7 +17,6 @@ struct RenderAuditTests {
     /// window turns dark. Every token is right and only the pixels show it, so the sampler flags exactly that label
     /// and not the correct label beside it, which uses the dynamic `labelColor`.
     @Test func contrastSamplerFlagsTheDarkModeTextBug() throws {
-        // Arrange
         let window = FixtureWindows.make()
         let content = try #require(window.contentView)
         content.addSubview(FixtureWindows.swatch(frame: content.bounds, colour: .windowBackgroundColor))
@@ -28,10 +27,8 @@ struct RenderAuditTests {
         let run = RenderRunFolder(url: try TestScratch.newFolder(named: "renders"))
         let output = try WindowRenderer.render(window, RenderRequest(key: try RenderKey(surface: "fixture", state: "text-bug", appearance: .dark)), into: run)
 
-        // Act
         let findings = ContrastSampler.findings(in: output.sidecar, pixels: output.pixels)
 
-        // Assert
         let flagged = findings.compactMap { $0.view.flatMap(output.sidecar.view) }.flatMap(\.textRuns).map(\.text)
         #expect(flagged == ["Design Review"])
         if case .lowContrast(_, let ratio, let required, _, _) = findings.first?.problem {
@@ -45,7 +42,6 @@ struct RenderAuditTests {
     /// D24's exemption: in standard contrast white text on the sent bubble's blue passes although it is below 4.5:1,
     /// and the same pair under Increase Contrast, which exempts nothing, is flagged.
     @Test func contrastSamplerExemptsOnlyD24PairsInStandardContrast() throws {
-        // Arrange
         let window = FixtureWindows.make()
         let content = try #require(window.contentView)
         let bubble = SRGBColour(hex: "#0091FF") ?? SRGBColour(red: 0, green: 0, blue: 1)
@@ -57,11 +53,9 @@ struct RenderAuditTests {
         let high = try WindowRenderer.render(
             window, RenderRequest(key: try RenderKey(surface: "fixture", state: "sent", appearance: .dark, contrast: .high), set: .c), into: run)
 
-        // Act
         let standardFindings = ContrastSampler.findings(in: standard.sidecar, pixels: standard.pixels)
         let highFindings = ContrastSampler.findings(in: high.sidecar, pixels: high.pixels)
 
-        // Assert
         #expect(standardFindings.isEmpty, "\(standardFindings)")
         #expect(highFindings.count == 1, "\(highFindings)")
     }
@@ -71,7 +65,6 @@ struct RenderAuditTests {
     /// under it, never over it, so the view keeps its own colour where it covers the glass and beside it, and the glass
     /// it leaves uncovered is still painted.
     @Test func viewOverGlassStaysOverItInTheCriticPass() throws {
-        // Arrange
         let window = FixtureWindows.make()
         let content = try #require(window.contentView)
         content.addSubview(FixtureWindows.swatch(frame: content.bounds, colour: .white))
@@ -83,10 +76,8 @@ struct RenderAuditTests {
             FixtureWindows.swatch(frame: NSRect(x: 300, y: 60, width: 300, height: 200), colour: NSColor(srgbRed: card.red, green: card.green, blue: card.blue, alpha: 1)))
         let run = RenderRunFolder(url: try TestScratch.newFolder(named: "renders"))
 
-        // Act
         let output = try WindowRenderer.render(window, RenderRequest(key: try RenderKey(surface: "fixture", state: "cover", appearance: .light)), into: run)
 
-        // Assert
         let height = Int(content.bounds.height)
         func isCard(_ x: Int, _ y: Int) -> Bool {
             guard let pixel = output.criticPixels.colour(x: x * WindowRenderer.scale, y: (height - y) * WindowRenderer.scale) else {
@@ -107,7 +98,6 @@ struct RenderAuditTests {
     /// `effectIsInteractive` is macOS 27's, the system every design run uses.
     @available(macOS 27.0, *)
     @Test func sidecarRecordsFramesColoursAndLabels() throws {
-        // Arrange
         let window = FixtureWindows.make()
         let content = try #require(window.contentView)
         let fieldState = FieldState(theme: .aubergine, options: .fixed(.standard), keyState: .notKey)
@@ -147,10 +137,8 @@ struct RenderAuditTests {
         let output = try WindowRenderer.render(window, RenderRequest(key: key), into: run)
         let expectedBlue = try #require(Self.srgb(.systemBlue, in: .aqua))
 
-        // Act
         let sidecar = try RenderSidecar(json: JSONDocument.parse(Array(try Data(contentsOf: output.sidecarURL))).root)
 
-        // Assert
         #expect(sidecar == output.sidecar)
         #expect(sidecar.render == key)
         #expect(sidecar.scale == 2)
@@ -191,7 +179,6 @@ struct RenderAuditTests {
     /// dots gain none, so the audit passes; a bubble and dots that ignore Reduce Motion are seen moving, scaling and
     /// pulsing, and the audit flags each of those animations.
     @Test func motionRecorderSeesOnlyOpacityUnderReduceMotion() throws {
-        // Arrange
         let window = FixtureWindows.make()
         let content = try #require(window.contentView)
         let bubble = ArrivingBubbleFixture(frame: NSRect(x: 40, y: 100, width: 200, height: 32), behaviour: .followsReduceMotion)
@@ -203,7 +190,6 @@ struct RenderAuditTests {
         }
         let key = try RenderKey(surface: "fixture", state: "motion", appearance: .dark)
 
-        // Act
         let following = MotionLog(
             render: key,
             steps: [
@@ -219,7 +205,6 @@ struct RenderAuditTests {
                 MotionRecorder.record(step: "typing", kind: .typing, expected: ["opacity"], under: faultyDots) { faultyDots.start(reduceMotion: .on) },
             ])
 
-        // Assert
         #expect(following.steps.map { $0.animations.map(\.keyPath) } == [["opacity"], []])
         #expect(MotionAudit.findings(in: following, reduceMotion: .on).isEmpty)
         let flagged = MotionAudit.findings(in: faulty, reduceMotion: .on).map(\.problem)
@@ -230,20 +215,17 @@ struct RenderAuditTests {
     /// With Reduce Motion off, a step whose expected animation never appears is flagged, so a recorder that sees
     /// nothing cannot pass a surface whose motion is gone.
     @Test func motionAuditFlagsMissingMotionWithReduceMotionOff() throws {
-        // Arrange
         let window = FixtureWindows.make()
         let content = try #require(window.contentView)
         let bubble = ArrivingBubbleFixture(frame: NSRect(x: 40, y: 100, width: 200, height: 32), behaviour: .followsReduceMotion)
         content.addSubview(bubble)
         let key = try RenderKey(surface: "fixture", state: "motion", appearance: .dark)
 
-        // Act
         let moving = MotionLog(
             render: key,
             steps: [MotionRecorder.record(step: "receive", kind: .moving, expected: ["position.y"], under: bubble) { bubble.arrive(reduceMotion: .off) }])
         let still = MotionLog(render: key, steps: [MotionRecorder.record(step: "receive", kind: .moving, expected: ["position.y"], under: bubble) {}])
 
-        // Assert
         #expect(MotionAudit.findings(in: moving, reduceMotion: .off).isEmpty)
         #expect(MotionAudit.findings(in: still, reduceMotion: .off).map(\.problem) == [.motionMissing(step: "receive", keyPath: "position.y")])
     }
@@ -252,15 +234,12 @@ struct RenderAuditTests {
     /// FabricUI's `AccessibilityAudit.isSystemPart`): the traffic lights, the toolbar's item viewers and a scroller's
     /// arrows and pages, so a main-window render reports none of them; a finding about Fabric's own control stays.
     @Test func renderAccessibilityLeavesOutTheSweepsSystemParts() {
-        // Arrange
         let parts = ["_NSThemeCloseWidget[0]", "NSToolbarItemViewer[2]", "NSThemeWidget[1]", "NSAccessibilityScrollerPart[0]"]
         let system = parts.map { FabricUI.AuditFinding.missingLabel(path: ["NSThemeFrame", $0], role: "AXButton") }
         let own = FabricUI.AuditFinding.missingLabel(path: ["FieldView", "NSButton[3]"], role: "AXButton")
 
-        // Act
         let left = system.filter { !RenderAccessibility.isSystemWidget($0) }
 
-        // Assert
         #expect(left.isEmpty, "\(left)")
         #expect(!RenderAccessibility.isSystemWidget(own))
         #expect(parts.allSatisfy { FabricUI.AccessibilityAudit.isSystemPart(named: $0) })
@@ -279,7 +258,6 @@ struct RenderAuditTests {
     /// pixel, so the platter is never painted empty over the box. The red swatch's centre lies at x 400 + 20 + 40 + 100
     /// and, from the top, 900 - (20 + 10 + 20 + 30), at 2x.
     @Test func glassHalfAPointWideKeepsItsContent() throws {
-        // Arrange
         let window = FixtureWindows.make()
         let content = try #require(window.contentView)
         let accessory = GlassFixtures.region(.bottomAccessory, frame: NSRect(x: 400, y: 20, width: 600, height: 120))
@@ -297,10 +275,8 @@ struct RenderAuditTests {
         let key = try RenderKey(surface: "fixture", state: "half-point-glass", appearance: .light)
         let red = try #require(Self.srgb(.systemRed, in: .aqua))
 
-        // Act
         let output = try WindowRenderer.render(window, RenderRequest(key: key), into: run)
 
-        // Assert
         let pixels = output.criticPixels
         let centre = try #require(pixels.colour(x: 560 * pixels.scale, y: 820 * pixels.scale))
         #expect(centre.deltaE(to: red) < 3, "\(centre)")

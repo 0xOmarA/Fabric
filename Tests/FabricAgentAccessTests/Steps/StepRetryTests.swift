@@ -35,7 +35,6 @@ struct StepRetryTests {
     /// again, now that the chat exists, answers the step's operation and submits nothing more: one command in the inbox,
     /// the step's, and one step row.
     @Test func retryAfterAnAllowedStepJoinsTheStepsOperation() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
         let first = await server.callTool(try AccessWorld.call("first_contact_probe", Self.arguments, line: 1), for: AccessWorld.peer())
@@ -44,12 +43,10 @@ struct StepRetryTests {
         world.steps.answers.answer(row, .allowed)
         _ = await server.callTool(try AccessWorld.call("get_operation", #"{"operation":"\#(handle)"}"#, line: 2), for: AccessWorld.peer())
 
-        // Act
         let retry = try await FirstContactProbe.$chatExists.withValue(true) {
             await server.callTool(try AccessWorld.call("first_contact_probe", Self.arguments, line: 3), for: AccessWorld.peer())
         }
 
-        // Assert
         #expect(first.state == "waiting")
         #expect(retry.handle == handle)
         #expect(retry.state == "queued")
@@ -61,17 +58,14 @@ struct StepRetryTests {
     /// The call sends with no step; the user then turns the option on, so the same call plans the step: it answers the
     /// first send's operation, stores no step and submits nothing more.
     @Test func retryThatWouldNowAskJoinsTheFirstSend() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
         let first = try await FirstContactProbe.$chatExists.withValue(true) {
             await server.callTool(try AccessWorld.call("first_contact_probe", Self.arguments, line: 1), for: AccessWorld.peer())
         }
 
-        // Act
         let retry = await server.callTool(try AccessWorld.call("first_contact_probe", Self.arguments, line: 2), for: AccessWorld.peer())
 
-        // Assert
         #expect(first.handle != nil)
         #expect(retry.handle == first.handle)
         #expect(world.alice.submitted.count == 1)
@@ -82,18 +76,15 @@ struct StepRetryTests {
     /// The same request ID with other arguments after a stored step is `request_id_conflict`, never the step's
     /// operation or a new send.
     @Test func sameRequestWithOtherArgumentsAfterAStepIsAConflict() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
         _ = await server.callTool(try AccessWorld.call("first_contact_probe", Self.arguments, line: 1), for: AccessWorld.peer())
         let other = #"{"label":"b","client_request_id":"first-contact-1","wait_seconds":0}"#
 
-        // Act
         let retry = try await FirstContactProbe.$chatExists.withValue(true) {
             await server.callTool(try AccessWorld.call("first_contact_probe", other, line: 2), for: AccessWorld.peer())
         }
 
-        // Assert
         #expect(retry.errorCode == "request_id_conflict")
         #expect(world.alice.submitted.isEmpty)
         await world.finish()

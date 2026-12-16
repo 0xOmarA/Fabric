@@ -29,7 +29,6 @@ struct SearchOlderHistoryWindowTests {
     /// The note names the limit: "Searched back to … Older messages are still downloading.", and no request reaches the
     /// server's search. Fails if the page said only "Nothing turned up", or asked the server.
     @Test func aConversationWhoseOlderHistoryIsNotHereSaysSo() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let engines = try SeamResultsPageWindowTests.launchEngines(time: time.timeSource)
         let open = try await OpenWindow.launch(rooms: 1, time: time, search: engines, attention: .standIn(SuiteAttention(.idle))) { scene, account in
@@ -47,7 +46,6 @@ struct SearchOlderHistoryWindowTests {
         }
         let field = open.window.searchField
 
-        // Act
         await open.scene.settled {
             SearchWindowTests.type("zebrawood", into: field)
             _ = field.control(field.field, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:)))
@@ -60,7 +58,6 @@ struct SearchOlderHistoryWindowTests {
         let asked = open.scene.transport.count(.post, "/_matrix/client/v3/search")
         await open.close()
 
-        // Assert
         #expect(cards == 0)
         #expect(note.contains("Searched back to") && note.contains("while older messages download"), "\(note)")
         #expect(asked == 0)

@@ -18,7 +18,6 @@ struct ProcessAccountsTests {
     /// wakes the owner: the submitter runs the custody check that publishes the key (PN-S57).
     @Test
     func aStandingByAgentsResponseCommandIsSealedIntoTheInboxAndWakesTheOwner() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(time: time.timeSource)
         let account = try await unit.signIn()
@@ -29,7 +28,6 @@ struct ProcessAccountsTests {
             id: CommandID.random(), kind: CommandKindID("test.response"), payloadVersion: try PayloadVersion(1), lane: .independent,
             origin: .ui, payload: .object(JSONObject(members: [])), trace: TraceID.random())
 
-        // Act
         let lookup = await accounts.submitter(for: account.key)
         let receipt: CommandReceipt? =
             switch lookup {
@@ -37,7 +35,6 @@ struct ProcessAccountsTests {
             case .unavailable: nil
             }
 
-        // Assert
         #expect(receipt?.id == command.id)
         #expect(unit.platform.posted.contains(.commandsSubmitted(account.key)))
     }

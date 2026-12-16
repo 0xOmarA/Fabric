@@ -18,7 +18,6 @@ struct LeaseEventLoaderTests {
     /// stores it unplaced, records `keyNotYetReceived` and asks Bob's devices for the key; the lease hands every caller
     /// that one loader, and a second load answers from the store without a request.
     @Test func theLeasesLoaderStoresAFetchedEncryptedTargetUnplacedAndAsksForItsKey() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .app, time: time.timeSource)
         let account = try await unit.signIn()
@@ -36,7 +35,6 @@ struct LeaseEventLoaderTests {
         let clocks = unit.environment.time
         let loader = try #require(owner.leaseScoped(EventLoader.self) { owner.eventLoader(sender: server, time: clocks) }.current)
 
-        // Act
         let kept = owner.leaseScoped(EventLoader.self) { owner.eventLoader(sender: server, time: clocks) }.current
         let load = await loader.load(history.paged, in: room, trace: .random())
         let again = await loader.load(history.paged, in: room, trace: .random())
@@ -46,7 +44,6 @@ struct LeaseEventLoaderTests {
         await runtime.quit(.terminating)
         await running.value
 
-        // Assert
         guard case .stored(let stored) = load else {
             Issue.record("not stored: \(load)")
             return

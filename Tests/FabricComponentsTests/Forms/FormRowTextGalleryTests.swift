@@ -9,7 +9,6 @@ struct FormRowTextGalleryTests {
     /// The action stays reachable in both placements and follows the trailing edge in right-to-left forms.
     @Test(arguments: ComponentGalleryAppearance.allCases, PlacementSample.allCases)
     func statusKeepsItsActionWhenTheMeasureChanges(appearance: ComponentGalleryAppearance, sample: PlacementSample) throws {
-        // Arrange
         _ = NSApplication.shared
         let status = NSView()
         let action = NSButton(title: "Clear Media Cache…", target: nil, action: nil)
@@ -28,13 +27,11 @@ struct FormRowTextGalleryTests {
         let root = NSHostingView(rootView: form)
         let size = root.fittingSize
 
-        // Act
         let picture = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in root })
         try GalleryOutput.frames.save(picture, as: "form-status-\(appearance)-\(sample)")
         let label = status.convert(status.bounds, to: root)
         let button = action.convert(action.bounds, to: root)
 
-        // Assert
         #expect(status.isDescendant(of: root) && action.isDescendant(of: root))
         #expect(button.width == 154 && button.height == 28)
         switch sample {

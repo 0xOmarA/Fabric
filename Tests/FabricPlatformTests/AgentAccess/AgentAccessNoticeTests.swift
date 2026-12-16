@@ -23,13 +23,10 @@ struct AgentAccessNoticeTests {
     /// A signed client's request is titled with its measured name and names the request code; its click carries the
     /// code and the token.
     @Test func requestNoticeNamesTheMeasuredClientAndCode() throws {
-        // Arrange
         let notice = AgentAccessNotice.request(AccessRequestNotice(client: Self.client, requester: .named("Claude Code"), code: RequestCode("K7Q-42F")!, token: Self.token))
 
-        // Act
         let request = try #require(PresenterAgentAccessNotices.request(for: notice, privacy: .hidden, renderer: Self.renderer))
 
-        // Assert
         #expect(request.identifier.rawValue == "fab1.a.request." + Self.client.hex)
         #expect(request.category == .agentRequest)
         #expect(request.content.title.contains("Claude Code"))
@@ -40,14 +37,11 @@ struct AgentAccessNoticeTests {
 
     /// An unsigned program's request never uses a name it chose: Fabric's own title, its path as the subtitle.
     @Test func unsignedRequestShowsFabricsWordingAndThePath() throws {
-        // Arrange
         let notice = AgentAccessNotice.request(
             AccessRequestNotice(client: Self.client, requester: .unsigned(path: "/Users/me/bin/Claude Code"), code: RequestCode("K7Q-42F")!, token: Self.token))
 
-        // Act
         let request = try #require(PresenterAgentAccessNotices.request(for: notice, privacy: .full, renderer: Self.renderer))
 
-        // Assert
         #expect(request.content.title == "An unsigned program wants to use Fabric")
         #expect(request.content.subtitle == "/Users/me/bin/Claude Code")
     }
@@ -56,7 +50,6 @@ struct AgentAccessNoticeTests {
     /// `hidden`; each has its own category and identifier.
     @Test(arguments: [NotificationPrivacy.full, .hidden])
     func accountNoticesFollowThePrivacyLevel(privacy: NotificationPrivacy) throws {
-        // Arrange
         let step = try StepID(bytes: Array(repeating: 1, count: 16))
         let notices: [AgentAccessNotice] = [
             .step(AccessStepNotice(step: step, account: Self.account, client: "Claude Code", token: Self.token)),
@@ -64,10 +57,8 @@ struct AgentAccessNoticeTests {
             .sent(AccessSentNotice(account: Self.account, client: Self.client, clientName: "Claude Code", room: try RoomNid(9), roomName: UserText("Design"))),
         ]
 
-        // Act
         let requests = notices.compactMap { PresenterAgentAccessNotices.request(for: $0, privacy: privacy, renderer: Self.renderer) }
 
-        // Assert
         #expect(requests.map(\.category) == [.agentStep, .agentAttention, .agentSent])
         #expect(requests.map { $0.identifier.rawValue.hasPrefix("fab1.a.") } == [true, true, true])
         switch privacy {
@@ -84,30 +75,24 @@ struct AgentAccessNoticeTests {
     /// None of the four categories has an action, so nothing an agent asked for is allowed from a banner, and their
     /// identifiers are the `fab1.a.` names.
     @Test func agentAccessCategoriesHaveNoActions() {
-        // Arrange
         let categories: [NotificationCategory] = [.agentRequest, .agentStep, .agentAttention, .agentSent]
 
-        // Act
         let actions = categories.map { NotificationCategoryTable.actions(of: $0) }
         let names: [String] = categories.map { category in category.rawValue }
 
-        // Assert
         #expect(actions.allSatisfy { $0.isEmpty })
         #expect(names == ["fab1.a.request", "fab1.a.step", "fab1.a.attention", "fab1.a.sent"])
     }
 
     /// A posted notice reaches the presenter with the account's privacy level applied.
     @Test func postedNoticeReachesThePresenter() async throws {
-        // Arrange
         let presenter = AddedNotices()
         let notices = PresenterAgentAccessNotices(presenter: presenter, renderer: Self.renderer) { _ in .hidden }
         let step = try StepID(bytes: Array(repeating: 1, count: 16))
 
-        // Act
         await notices.post(.step(AccessStepNotice(step: step, account: Self.account, client: "Claude Code", token: Self.token)))
         let added = await presenter.added
 
-        // Assert
         #expect(added.map(\.category) == [.agentStep])
         #expect(added.first?.content.body == "New activity")
     }

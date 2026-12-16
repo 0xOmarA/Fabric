@@ -23,7 +23,6 @@ struct ForgedWithheldCapabilityTests {
     /// it), never as withheld by Bob; once Bob's device sends the key, both show his words.
     @Test(arguments: HomeserverKind.allCases) func aWithheldNoticeForgedByAnotherMemberChangesNothing(on server: HomeserverKind) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
-            // Arrange
             let bob = try await peers.person(prefix: "bob", keyDelivery: true)
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let mallory = try await scenario.server.registerUser(prefix: "mallory")
@@ -46,7 +45,6 @@ struct ForgedWithheldCapabilityTests {
             let firstReason = Self.undecryptable(first, in: app)
             let bobCurve = try await Self.curve25519(of: bob, askedBy: mallory, on: scenario.server)
 
-            // Act
             let path = "/_matrix/client/v3/sendToDevice/m.room_key.withheld/forged1"
             let notice: JSONValue = [
                 "algorithm": "m.megolm.v1.aes-sha2", "room_id": .string(room.rawValue), "session_id": .string(session),
@@ -66,7 +64,6 @@ struct ForgedWithheldCapabilityTests {
                 return shown.contains { $0.event == first } && shown.contains { $0.event == second }
             })
 
-            // Assert
             if case .withheld = secondReason {
                 Issue.record("the forged notice labelled Bob's message withheld")
             }
@@ -86,7 +83,6 @@ struct ForgedWithheldCapabilityTests {
         on server: HomeserverKind
     ) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
-            // Arrange
             let bob = try await peers.person(prefix: "bob", keyDelivery: true)
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let phone = try await peers.anotherDevice(of: alice, keyDelivery: true)
@@ -102,7 +98,6 @@ struct ForgedWithheldCapabilityTests {
             _ = try await bob.nio.peer.send(
                 "ext_sync_block_device", ["user_id": .string(alice.userID.rawValue), "device_id": .string(mac.rawValue)])
 
-            // Act
             let event = try await bob.sendText("Meet at noon", to: room)
             _ = try await bob.nio.peer.send(
                 "ext_sync_send_withheld_notice",
@@ -119,7 +114,6 @@ struct ForgedWithheldCapabilityTests {
             let answered = try await phone.nio.peer.send("ext_sync_answer_key_requests", ["expect": 1])
             try await app.settle("Bob's message readable") { ((try? app.shownMessages()) ?? []).contains { $0.event == event } }
 
-            // Assert
             #expect(whileAsked == .withheld(.unverified))
             #expect(label.contains(L10n.timelineUnreadableThisMacUnverified()))
             #expect(try answered.decode(Int.self, at: "answered") == 1)

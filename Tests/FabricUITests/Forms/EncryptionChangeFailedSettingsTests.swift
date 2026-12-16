@@ -20,15 +20,12 @@ struct EncryptionChangeFailedSettingsTests {
 
     /// The row and both choices are drawn for a failed change, and not for an unencrypted room without one.
     @Test func aFailedChangeIsSaidWithItsTwoChoices() {
-        // Arrange
         let failedTab = Self.tab(Self.failed, editor: ScriptedRoomGateways())
         let plainTab = Self.tab(Self.failed.with(encryptionChangeFailed: false), editor: ScriptedRoomGateways())
 
-        // Act
         let failedWords = Self.words(in: failedTab.view)
         let plainWords = Self.words(in: plainTab.view)
 
-        // Assert
         #expect(failedWords.contains(L10n.encryptionChangeFailed()))
         #expect(failedWords.contains(L10n.encryptionChangeFailedLine()))
         #expect(Self.links(in: failedTab.view).contains(L10n.encryptionChangeTryAgain()))
@@ -40,17 +37,14 @@ struct EncryptionChangeFailedSettingsTests {
 
     /// Try Again sends the change again; Keep Unencrypted sends only its own choice.
     @Test(arguments: [true, false]) func eachChoiceSendsOnlyItself(_ tryAgain: Bool) async throws {
-        // Arrange
         let gateways = ScriptedRoomGateways()
         let tab = Self.tab(Self.failed, editor: gateways)
         let title = tryAgain ? L10n.encryptionChangeTryAgain() : L10n.encryptionChangeKeepUnencrypted()
         let button = try #require(Self.descendants(of: tab.view).compactMap { $0 as? LinkButton }.first { $0.title == title })
 
-        // Act
         button.performClick(nil)
         await tab.model.settled()
 
-        // Assert
         let change: RoomSettingChange = tryAgain ? .retryEncryptionChange : .keepUnencrypted
         #expect(gateways.asked == ["apply \(change)"])
     }

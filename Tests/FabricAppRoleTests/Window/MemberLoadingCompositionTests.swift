@@ -47,13 +47,11 @@ struct MemberLoadingCompositionTests {
     /// View › Members on the lazily loaded room sends one `GET /members`, and the list then shows all five members and
     /// is no longer labelled partial.
     @Test func openingAPartialMemberListLoadsAllMembers() async throws {
-        // Arrange
         let open = try await Self.launch()
         await open.waitUntilOwned()
         await open.openRoom(Self.room)
         let before = try await Self.coverage(in: open)
 
-        // Act
         open.window.perform(.members)
         let members = open.window.inspector.shown as? MemberListViewController
         await open.scene.settle { members == nil || members?.displayed.isEmpty == false }
@@ -69,7 +67,6 @@ struct MemberLoadingCompositionTests {
         let requests = open.scene.transport.count(.get, Self.membersPath)
         await open.close()
 
-        // Assert
         #expect(model != nil)
         #expect(before == .partial)
         #expect(firstShown == 3)

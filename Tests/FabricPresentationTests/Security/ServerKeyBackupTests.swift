@@ -8,15 +8,12 @@ import Testing
 struct ServerKeyBackupTests {
     /// An unusable version is a backup the server holds; no backup and an unread one stay as they were.
     @Test func anUnusableVersionIsABackupTheServerHolds() throws {
-        // Arrange
         let version = try BackupVersionID("2")
 
-        // Act
         let unusable = ServerKeyBackup(.unusable(version))
         let absent = ServerKeyBackup(.absent)
         let notRead = ServerKeyBackup(.notRead)
 
-        // Assert
         #expect(unusable == .present)
         #expect(absent == .absent)
         #expect(notRead == .notRead)

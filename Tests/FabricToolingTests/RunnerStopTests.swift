@@ -109,7 +109,6 @@ struct RunnerStopTests {
     /// SIGTERM to the run's process group reaches the test process through the stopper, the script waits for it to end
     /// before deleting the run folder, and nothing of the run is left running.
     @Test func aStoppedRunEndsItsTestProcessBeforeDeletingItsFolder() async throws {
-        // Arrange
         let files = FileManager.default
         let root = try TestScratch.newFolder(named: "stopped-run")
         let probe = try TestScratch.newFolder(named: "probe")
@@ -136,7 +135,6 @@ struct RunnerStopTests {
             "FABRIC_STALL_STOP_GRACE_SECONDS": "20",
         ]
 
-        // Act
         let result = try await Tooling.run(
             URL(filePath: "/usr/bin/python3"),
             arguments: ["-I", probe.appending(path: "driver.py").path(percentEncoded: false), root.path(percentEncoded: false), probe.path(percentEncoded: false)],
@@ -148,7 +146,6 @@ struct RunnerStopTests {
             }, uniquingKeysWith: { _, last in last })
         let log = (try? String(contentsOf: probe.appending(path: "run.log"), encoding: .utf8)) ?? ""
 
-        // Assert
         #expect(result.status == 0, "driver: \(result.standardError)")
         #expect(seen["helper"] == "yes", "the stand-in test helper never started: \(log)")
         #expect(seen["stopped"] == "yes", "the SIGTERM to the run's group never reached the test process: \(log)")

@@ -37,7 +37,6 @@ struct AgentAccessCompositionTests {
     /// registered is gone (`startActivityLog`) and a Clear Activity the app wrote before the agent started has erased
     /// the registered account's row (`AccessControlApplier.applyPending`).
     @Test func startPublishesTheSummaryStartsTheActivityLogAndAppliesAPendingClear() async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "composition-start")
         let departed = try AccountKey("dddddddddddddddddddddddddddddddd")
         let stranger = try ClientKey(bytes: Array(repeating: 0xEE, count: 16))
@@ -47,14 +46,12 @@ struct AgentAccessCompositionTests {
             ActivityRecord(client: stranger, account: world.account, tool: "get_operation", outcome: .succeeded, operation: nil, at: nil))
         let cleared = await world.send("clearAgentActivity")
 
-        // Act
         let serving = try await world.serve()
         let summary = try await world.host.environment.agentStore.catalogSummary()
         let departedRows = try await world.host.environment.agentStore.activityCount(of: departed)
         let accountRows = try await world.host.environment.agentStore.activityCount(of: world.account)
         await world.stop(serving)
 
-        // Assert
         #expect(cleared[member: "ok"] == true)
         #expect(summary == .published(try #require(serving.service.catalog.summary(build: world.host.environment.options.build))))
         #expect(departedRows == 0)
@@ -66,13 +63,11 @@ struct AgentAccessCompositionTests {
     /// access logs `approved` at Read Only (`approval:approved:read`) on the account at a time of its homeserver's
     /// clock, and the client's next call is no longer refused for approval.
     @Test func unapprovedCallIsRequestedAndApprovalThroughTheWriterIsLoggedOnTheAccountsClock() async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "composition-approve")
         let serving = try await world.serve()
         let connection = serving.listener.open(clientNamed: Self.client)
         _ = await connection.initialize()
 
-        // Act
         let refused = await connection.call(2, "get_operation", #"{"operation":"op-unknown"}"#)
         try await world.settle()
         let requests = await world.send("probe", ["probe": "agentRequests"])
@@ -84,7 +79,6 @@ struct AgentAccessCompositionTests {
         let afterCall = await world.send("probe", ["probe": "agentActivity"])
         await world.stop(serving)
 
-        // Assert
         #expect(String(decoding: refused.encoded(), as: UTF8.self).contains("client_not_approved"))
         #expect(!String(decoding: granted.encoded(), as: UTF8.self).contains("client_not_approved"))
         let listed = requests[member: "result"][member: "requests"]
@@ -104,7 +98,6 @@ struct AgentAccessCompositionTests {
     /// A request recorded while only Alice's account was registered is signed for an account added later
     /// (`AgentStoreRequests.accountsChanged(previous:)` on `accountsChanged`): the app then lists it as verified on both.
     @Test func requestRecordedBeforeAnAccountIsAddedIsSignedForIt() async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "composition-accounts")
         let serving = try await world.serve()
         let connection = serving.listener.open(clientNamed: Self.client)
@@ -113,13 +106,11 @@ struct AgentAccessCompositionTests {
         try await world.settle()
         let before = await world.send("probe", ["probe": "agentRequests"])
 
-        // Act
         let bob = try await world.provision("@bob:fabric.test", device: "BOBDEV")
         try await world.settle()
         let after = await world.send("probe", ["probe": "agentRequests"])
         await world.stop(serving)
 
-        // Assert
         #expect(before[member: "result"][member: "requests"][0][member: "accounts"] == [.string(world.account.rawValue)])
         #expect(after[member: "result"][member: "requests"][0][member: "accounts"] == .array([world.account, bob].map(\.rawValue).sorted().map { .string($0) }))
     }
@@ -128,7 +119,6 @@ struct AgentAccessCompositionTests {
     /// (`ConnectionBounds.admit` chained into the server); once one of the four ends, its slot is given back
     /// (`ConnectionBounds.release`) and the next connection is served.
     @Test func unapprovedConnectionsPastTheirBoundAreClosedAndAnEndedOneGivesItsSlotBack() async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "composition-bounds")
         let serving = try await world.serve()
         var open: [InProcessClient] = []
@@ -138,7 +128,6 @@ struct AgentAccessCompositionTests {
             open.append(connection)
         }
 
-        // Act
         let fifth = serving.listener.open(clientNamed: Self.client)
         try await world.settle()
         let fifthClosed = fifth.connection.closeReason
@@ -149,7 +138,6 @@ struct AgentAccessCompositionTests {
         let sixthClosed = sixth.connection.closeReason
         await world.stop(serving)
 
-        // Assert
         #expect(open.allSatisfy { $0.connection.closeReason == nil })
         #expect(fifthClosed == .tooManyConnections)
         #expect(sixthClosed == nil)
@@ -162,7 +150,6 @@ struct AgentAccessCompositionTests {
     /// process's clock book, and the scope change the app makes in it is logged by agent access at a time of that
     /// episode's estimate (within its hour), never unknown and never the previous episode's.
     @Test func eachEpisodeRegistersItsOwnClockForAgentAccessOverAGrantedAccount() async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "composition-episodes")
         let serving = try await world.serve()
         let connection = serving.listener.open(clientNamed: Self.client)
@@ -174,7 +161,6 @@ struct AgentAccessCompositionTests {
         let hour: Int64 = 3_600_000
         let base = MemoryHomeserver.defaultEpoch.milliseconds
 
-        // Act
         var episode = Episode(runtime: world.runtime, running: world.running)
         var rounds: [EpisodeReading] = []
         for round in 1...3 {
@@ -203,7 +189,6 @@ struct AgentAccessCompositionTests {
         await episode.running.value
         await world.host.settleAfterQuit()
 
-        // Assert
         #expect(rounds == Array(repeating: EpisodeReading(running: true, inItsHour: true), count: 3))
     }
 
@@ -211,7 +196,6 @@ struct AgentAccessCompositionTests {
     /// through the sink the composition hands `AccessDemand` (`HostDemandSink`), as the agent's lifecycle receives it:
     /// the `accessDemand` probe reads nothing before the command and the account after it.
     @Test func agentCommandOnAGrantedAccountIsDemandedThroughTheHostsSink() async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "composition-demand")
         let serving = try await world.serve()
         let connection = serving.listener.open(clientNamed: Self.client)
@@ -230,13 +214,11 @@ struct AgentAccessCompositionTests {
         let operations = try await ProcessOperationsSource(access: world.access, kinds: try AgentAccessKinds.table(), relays: AccountChangeRelays())
             .operations(for: world.account)
 
-        // Act
         _ = try await operations.submit(command)
         try await world.settle()
         let after = await world.send("probe", ["probe": "accessDemand"])
         await world.stop(serving)
 
-        // Assert
         #expect(before[member: "result"][member: "accounts"] == [])
         #expect(after[member: "result"][member: "accounts"] == [.string(world.account.rawValue)])
     }
@@ -247,7 +229,6 @@ struct AgentAccessCompositionTests {
     /// reach only streams registered when posted. The signal is handled once the start-up work is done, so the
     /// approval is logged; a stream taken after the start-up work would never see it.
     @Test func accessChangePostedDuringStartUpIsHandledAfterIt() async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "composition-start-race")
         let requesting = try await world.serve()
         let connection = requesting.listener.open(clientNamed: Self.client)
@@ -258,7 +239,6 @@ struct AgentAccessCompositionTests {
         let signals = RegisteredOnlySignals()
         let approved = Mutex<JSONValue>(.null)
 
-        // Act
         let serving = try await world.serve { parts in
             parts.replacing(
                 grantAnchor: FirstReadHookAnchor(base: parts.grantAnchor) {
@@ -270,7 +250,6 @@ struct AgentAccessCompositionTests {
         let logged = Self.rows(await world.send("probe", ["probe": "agentActivity"])).filter { $0[member: "outcome"] == "approval:approved:read" }
         await world.stop(serving)
 
-        // Assert
         #expect(approved.withLock { $0 }[member: "ok"] == true)
         #expect(logged.count == 1)
         #expect(logged.first?[member: "account"] == .string(world.account.rawValue))
@@ -283,7 +262,6 @@ struct AgentAccessCompositionTests {
     /// call pending until its 15-second timeout. The call runs in a tracked task, so settling the host also waits until
     /// the test's side has read whatever the server wrote.
     @Test func pendingWaitWakesFromTheAccountRelayAlone() async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "composition-relay")
         let serving = try await world.serve { $0.replacing(catalog: HostTestTools.entries) }
         let connection = try await world.approvedConnection(on: serving, scope: "read").client
@@ -297,7 +275,6 @@ struct AgentAccessCompositionTests {
         try await world.settle()
         let beforeTheMessage = answered.withLock { $0 }
 
-        // Act
         try await world.syncs.answerNext(with: CompositionWorld.message("$relay-1", next: "s3"))
         try await world.settle()
         await world.manual.advance(by: EventHub.coalescing + EventHub.gather)
@@ -307,7 +284,6 @@ struct AgentAccessCompositionTests {
         await call.value
         await world.stop(serving)
 
-        // Assert
         #expect(beforeTheMessage == nil)
         #expect(answer?[member: "result"][member: "structuredContent"][member: "events"] == 1)
     }
@@ -319,7 +295,6 @@ struct AgentAccessCompositionTests {
     /// answered yet, makes the agent ask his server for its `Date` once (`GET /versions`, CR-W12-114), and while that
     /// request fails the charge is refused with a one-second retry.
     @Test func dailyQuotaIsChargedOnTheAccountsHomeserverDay() async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "composition-quota")
         let day: Int64 = 86_400_000
         await world.host.server.time.advance(by: .milliseconds(day))
@@ -334,7 +309,6 @@ struct AgentAccessCompositionTests {
         let serverNow = try #require(world.knownNow(on: world.account))
         let bobClock = world.knownNow(on: bob)
 
-        // Act
         let charged = await connection.call(6, "test_quota_probe", #"{"account":"@alice:fabric.test","wait_seconds":0}"#)
         world.host.server.enqueue(.fault(.connectionLost), for: Self.versions)
         let refused = await connection.call(7, "test_quota_probe", #"{"account":"@bob:fabric.test","wait_seconds":0}"#)
@@ -346,7 +320,6 @@ struct AgentAccessCompositionTests {
             client: client, account: world.account, quota: .sends, at: ServerInstant(milliseconds: serverNow.milliseconds - day))
         await world.stop(serving)
 
-        // Assert
         #expect(serverNow.milliseconds >= MemoryHomeserver.defaultEpoch.milliseconds + day)
         #expect(bobClock == nil)
         #expect(charged[member: "result"][member: "isError"] != true)
@@ -367,7 +340,6 @@ struct AgentAccessCompositionTests {
     /// 50, a `withFixtures` that named it, or parts that dropped the size they are given list every tool on the first
     /// page and fail here.
     @Test func fixtureCatalogListsToolsInPagesOfItsConfiguredSize() async throws {
-        // Arrange
         let rig = try MemberRig(named: "composition-paging")
         let listener = TrackedAccessListener()
         let member = try await rig.start(
@@ -378,7 +350,6 @@ struct AgentAccessCompositionTests {
         let connection = listener.open(clientNamed: Self.client)
         _ = await connection.initialize()
 
-        // Act
         var pages = [await connection.request(2, #"{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}"#)]
         while case .string(let cursor) = pages[pages.count - 1][member: "result"][member: "nextCursor"], pages.count <= names.count {
             let id = pages.count + 2
@@ -388,7 +359,6 @@ struct AgentAccessCompositionTests {
         let ending = await run.value
         await member.settleAfterQuit()
 
-        // Assert
         let listed = pages.map(Self.toolNames)
         #expect(member.lines.events(named: "accessListening").map { $0[member: "port"] } == [.null])
         #expect(names.count > 8)

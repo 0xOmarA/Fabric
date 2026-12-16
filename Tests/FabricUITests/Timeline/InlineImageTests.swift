@@ -78,16 +78,13 @@ struct InlineImageTests {
     /// A received emote is asked for once, at its slot's longer side in pixels, and its decoded image is drawn in the
     /// slot instead of the placeholder.
     @Test func receivedCustomEmoteDrawsItsDecodedImageInTheReservedRect() throws {
-        // Arrange
         let text = try Self.prepared(Self.emoteHTML)
         let slot = try Self.slot(in: text)
         let source = RecordingInlineImages(delivering: try Self.red())
 
-        // Act
         let view = Self.view(showing: text, source: source)
         let centre = try Self.pixel(at: CGPoint(x: slot.midX, y: slot.midY), of: view)
 
-        // Assert
         #expect(source.subscribed.map(\.source.rawValue) == [Self.emoteSource])
         #expect(source.pixels == [Int((max(slot.width, slot.height) * 2).rounded(.up))])
         #expect(centre[0] > 0.9 && centre[1] < 0.3 && centre[2] < 0.3 && centre[3] > 0.9, "\(centre)")
@@ -96,16 +93,13 @@ struct InlineImageTests {
     /// Until an image arrives, and for good when it fails (nothing is delivered), the slot shows the grey placeholder;
     /// an `img` whose source is not `mxc` is never asked for.
     @Test func inlineImageShowsPlaceholderUntilDeliveredAndAfterFailure() throws {
-        // Arrange
         let text = try Self.prepared(Self.emoteHTML + Self.webImageHTML)
         let slot = try Self.slot(in: text)
         let source = RecordingInlineImages(delivering: nil)
 
-        // Act
         let view = Self.view(showing: text, source: source)
         let centre = try Self.pixel(at: CGPoint(x: slot.midX, y: slot.midY), of: view)
 
-        // Assert
         #expect(source.subscribed.map(\.source.rawValue) == [Self.emoteSource])
         #expect(!view.hasInlineImage(try MxcUri(Self.emoteSource)))
         #expect(centre[3] > 0.05, "\(centre)")
@@ -114,45 +108,36 @@ struct InlineImageTests {
 
     /// Hovering a custom emote shows its title, the pack shortcode.
     @Test func customEmoteTooltipShowsItsTitle() throws {
-        // Arrange
         let text = try Self.prepared(Self.emoteHTML)
         let slot = try Self.slot(in: text)
 
-        // Act
         let view = Self.view(showing: text, source: RecordingInlineImages(delivering: nil))
 
-        // Assert
         #expect(view.toolTip(at: CGPoint(x: slot.midX, y: slot.midY)) == "cat_wave")
         #expect(view.toolTip(at: CGPoint(x: slot.maxX + 40, y: slot.midY)) == nil)
     }
 
     /// Hovering an inline picture shows its alt text.
     @Test func inlinePictureTooltipShowsItsAlt() throws {
-        // Arrange
         let text = try Self.prepared(Self.pictureHTML)
         let slot = try Self.slot(in: text)
 
-        // Act
         let view = Self.view(showing: text, source: RecordingInlineImages(delivering: nil))
 
-        // Assert
         #expect(view.toolTip(at: CGPoint(x: slot.midX, y: slot.midY)) == "a photo of the bay")
     }
 
     /// A row reused for another item shows no text, which releases every inline image interest of the text it showed,
     /// and an image delivered afterwards is not kept.
     @Test func inlineImageInterestIsReleasedWhenTheRowIsReused() throws {
-        // Arrange
         let text = try Self.prepared(Self.emoteHTML + Self.secondPictureHTML)
         let source = RecordingInlineImages(delivering: nil)
         let view = Self.view(showing: text, source: source)
         let subscribed = source.subscribed.count
 
-        // Act
         view.show(nil)
         source.deliverToAll(try Self.red())
 
-        // Assert
         #expect(subscribed == 2)
         #expect(source.held == 0)
         #expect(!view.hasInlineImage(try MxcUri(Self.emoteSource)))
@@ -161,19 +146,16 @@ struct InlineImageTests {
     /// A text view whose row left the table releases its inline images and forgets them while keeping its text; shown
     /// the same text again (the row is back), it asks for them again and draws what arrives.
     @Test func suspendedInlineImagesAreAskedForAgainWhenTheSameTextReturns() throws {
-        // Arrange
         let text = try Self.prepared(Self.emoteHTML)
         let emote = try MxcUri(Self.emoteSource)
         let source = RecordingInlineImages(delivering: try Self.red())
         let view = Self.view(showing: text, source: source)
 
-        // Act
         view.suspendInlineImages()
         let heldWhileOut = source.held
         let imageWhileOut = view.hasInlineImage(emote)
         view.show(text)
 
-        // Assert
         #expect(heldWhileOut == 0)
         #expect(!imageWhileOut)
         #expect(view.text === text)
@@ -185,7 +167,6 @@ struct InlineImageTests {
     /// When the timeline stops, the inline image interest of every row it showed is released, and an image delivered
     /// afterwards reaches no row.
     @Test func inlineImageInterestIsReleasedWhenTheTimelineStops() async throws {
-        // Arrange
         let room = try RoomId("!emotes:example.org")
         let store = try await ListsStore.make()
         try await store.join(room, name: "Emotes", members: [ListsStore.alice])
@@ -196,11 +177,9 @@ struct InlineImageTests {
         _ = await window.show(room)
         await window.run { source.held > 0 }
 
-        // Act
         window.timeline.hide()
         source.deliverToAll(try Self.red())
 
-        // Assert
         #expect(source.subscribed.map(\.source.rawValue) == [Self.emoteSource])
         #expect(source.held == 0)
         #expect(inline.heldCount == 0)
@@ -218,7 +197,6 @@ struct InlineImageTests {
     /// The messages are ten minutes apart, so each starts a run of its own (DESIGN C40) and the room is several screens
     /// tall.
     @Test func inlineImageInterestFollowsTheRowsInTheTableWhileScrolling() async throws {
-        // Arrange
         let room = try RoomId("!scroll:example.org")
         let store = try await ListsStore.make()
         try await store.join(room, name: "Emotes", members: [ListsStore.alice])
@@ -236,7 +214,6 @@ struct InlineImageTests {
         let bottom = table.bounds.height - clip.bounds.height
         var steps = [Self.step(window, inline: inline, source: source)]
 
-        // Act
         for y in [0, bottom, 0, bottom] {
             clip.scroll(to: NSPoint(x: 0, y: y))
             window.layout()
@@ -246,7 +223,6 @@ struct InlineImageTests {
         window.close()
         await store.release()
 
-        // Assert
         let atLiveEdge = steps[0].held
         #expect(bottom > 4 * clip.bounds.height)
         #expect(steps.allSatisfy { $0.held == $0.loadedEmoteRows && $0.sourceHeld == $0.held }, "\(steps)")
@@ -273,16 +249,13 @@ struct InlineImageTests {
     /// The repository is asked for the plain server thumbnail of the content bucket that covers the slot, fetched
     /// automatically at visible priority (an inline image is never encrypted).
     @Test func inlineImageRequestIsThePlainThumbnailBucketOfItsRect() throws {
-        // Arrange
         let mxc = try MxcUri(Self.requestSource)
         let image = InlineImage(source: mxc, alt: UserText("cat"), kind: .customEmote(title: UserText("cat_wave")))
         let target = try TargetPixels(36)
 
-        // Act
         let request = try #require(RepositoryInlineImages.request(for: image, pixels: 36))
         let large = try #require(RepositoryInlineImages.request(for: image, pixels: 500))
 
-        // Assert
         #expect(request.key == (try MediaResourceKey(source: .plain(mxc), variant: .serverThumbnail(ThumbnailBucket.fitting(target, role: .content), .still))))
         #expect(request.key == (try MediaResourceKey(source: .plain(mxc), variant: .serverThumbnail(.scale320x240, .still))))
         #expect(large.key == (try MediaResourceKey(source: .plain(mxc), variant: .serverThumbnail(.scale640x480, .still))))

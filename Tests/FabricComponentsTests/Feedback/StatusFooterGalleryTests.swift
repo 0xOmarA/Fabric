@@ -24,7 +24,6 @@ struct StatusFooterGalleryTests {
     /// The accessory claims space only for its rows and the 8 pt below them.
     @Test(arguments: Example.allCases, ComponentGalleryAppearance.allCases)
     func footerKeepsItsRowsAnchoredToTheSidebarBottom(_ example: Example, _ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let footer = StatusLineStackView()
         let accessory = StatusLineAccessoryController(footer: footer, initialWidth: 260)
         _ = accessory.view
@@ -62,7 +61,6 @@ struct StatusFooterGalleryTests {
         case .lockedOffline: [offline]
         }
 
-        // Act
         footer.installRows(rows)
         let pixels = try #require(ComponentGallery.bitmap(size: CGSize(width: 260, height: 100), appearance: appearance) { _ in
             footer.wantsLayer = true
@@ -82,7 +80,6 @@ struct StatusFooterGalleryTests {
         }
         footer.installRows([])
 
-        // Assert
         #expect(pixels.pixelsWide == 520)
         #expect(hidden == rows.isEmpty && accessory.isHidden)
         let measuredRows = rows.reduce(CGFloat.zero) { $0 + $1.rowHeight(forWidth: 260) }
@@ -102,7 +99,6 @@ struct StatusFooterGalleryTests {
     /// A closed source leaves its full failure and destination in the footer, with a separate remedy when available.
     @Test(arguments: [false, true], ComponentGalleryAppearance.allCases)
     func forwardFailureKeepsItsReasonDestinationAndActions(_ recoverable: Bool, _ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let reason = recoverable
             ? "The message wasn't forwarded because the disk is full."
             : "The message wasn't forwarded because it was removed or can't be read any more."
@@ -126,7 +122,6 @@ struct StatusFooterGalleryTests {
             look: { _ in StatusLineLook(track: .separatorColor, progress: .labelColor, glyphTint: .secondaryLabelColor, text: .labelColor) },
             action: { presses.append("retry") }, dismiss: { presses.append("dismiss") })
 
-        // Act
         footer.installRows([row])
         let size = CGSize(width: width, height: row.rowHeight(forWidth: width) + 8)
         let image = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
@@ -141,7 +136,6 @@ struct StatusFooterGalleryTests {
         retry?.performClick(nil)
         close.performClick(nil)
 
-        // Assert
         #expect(row.frame.maxY + 8 == size.height && row.bounds.contains(row.label.frame))
         #expect(row.label.stringValue == sentence && row.accessibilityLabel() == sentence)
         #expect(row.label.maximumNumberOfLines == 0 && row.label.cell?.truncatesLastVisibleLine == false)

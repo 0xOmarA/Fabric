@@ -16,17 +16,14 @@ struct RevisionThreeAuditTests {
     /// off (the band, a toolbar item, the search field, the close button, the rail, the list's join, a list row, the
     /// right and bottom gutters, the header, the message avatar and the text column) is flagged once per part.
     @Test func geometryAuditFlagsFramesOffTheirTokens() throws {
-        // Arrange
         let key = try RenderKey(surface: "fixture", state: "geometry", appearance: .light)
         let right = GeometryFixture(offset: 0).sidecar(key: key)
         let wrong = GeometryFixture(offset: 2).sidecar(key: key)
         let spec = GeometrySpecs.fabric(for: right)
 
-        // Act
         let clean = GeometryAudit.findings(in: right, spec: spec)
         let planted = GeometryAudit.findings(in: wrong, spec: spec)
 
-        // Assert
         #expect(clean.isEmpty, "\(clean)")
         let elements = planted.compactMap { finding -> String? in
             if case .geometry(let element, _, _) = finding.problem { element } else { nil }
@@ -45,17 +42,14 @@ struct RevisionThreeAuditTests {
     /// measure, the hover bar, its cells, rise and inset, reaction pills and gaps, the replies bar, the date divider and
     /// New line bands, the composer's height, insets and Send, the typing strip, and the right and results cards.
     @Test func geometryAuditFlagsNamedPartsOffTheirTokens() throws {
-        // Arrange
         let key = try RenderKey(surface: "fixture", state: "geometry-parts", appearance: .light)
         let right = GeometryPartsFixture(offset: 0).sidecar(key: key)
         let wrong = GeometryPartsFixture(offset: 2).sidecar(key: key)
         let spec = GeometrySpecs.fabric(for: right)
 
-        // Act
         let clean = GeometryAudit.findings(in: right, spec: spec)
         let planted = GeometryAudit.findings(in: wrong, spec: spec)
 
-        // Assert
         #expect(clean.isEmpty, "\(clean)")
         let elements = planted.compactMap { finding -> String? in
             if case .geometry(let element, _, _) = finding.problem { element } else { nil }
@@ -66,17 +60,14 @@ struct RevisionThreeAuditTests {
     /// Below the narrow width the cards lose their gutters: a card 8 pt from the edges of a 979 pt window is flagged,
     /// one that reaches them is not.
     @Test func geometryAuditTakesTheGuttersAwayBelowTheNarrowWidth() throws {
-        // Arrange
         let key = try RenderKey(surface: "fixture", state: "narrow", appearance: .dark, size: DesignSize(width: 979, height: 720))
         let floating = GeometryFixture.cardOnly(key: key, gutter: 8)
         let edgeToEdge = GeometryFixture.cardOnly(key: key, gutter: 0)
         let spec = GeometrySpecs.fabric(for: floating)
 
-        // Act
         let floatingFindings = GeometryAudit.findings(in: floating, spec: spec)
         let edgeFindings = GeometryAudit.findings(in: edgeToEdge, spec: spec)
 
-        // Assert
         #expect(edgeFindings.isEmpty, "\(edgeFindings)")
         #expect(
             floatingFindings.map(\.problem) == [
@@ -90,7 +81,6 @@ struct RevisionThreeAuditTests {
     /// a plain view are each flagged; and the same theme fill in the list pane (the frame) and red on a failed send's
     /// line pass.
     @Test func colourAuditFlagsColoursWithoutARoleAndRedOutsideFailure() throws {
-        // Arrange
         let key = try RenderKey(surface: "fixture", state: "colours", appearance: .dark)
         let dark = FabricUI.DesignAppearance.dark
         let palette = ColourPalettes.fabric
@@ -107,10 +97,8 @@ struct RevisionThreeAuditTests {
             stray: try #require(SRGBColour(hex: "#13579B")))
         let sidecar = RenderSidecar(render: key, set: .a, scale: 2, displayOptions: .standard, transcriptTextSize: 14, media: .ready, views: views, menus: [])
 
-        // Act
         let findings = ColourAudit.findings(in: sidecar, palette: palette)
 
-        // Assert
         let byView = Dictionary(grouping: findings, by: { $0.view ?? -1 }).mapValues { $0.map(\.problem) }
         #expect(byView[ColourFixture.card] == nil, "\(findings)")
         #expect(byView[ColourFixture.body] == nil, "\(findings)")
@@ -131,7 +119,6 @@ struct RevisionThreeAuditTests {
     /// capsule is flagged. A palette that named the [Sys] roles only by FabricUI's names matched `labelColor` to the
     /// first role with its value (`cardRim`) and flagged both.
     @Test func colourAuditPassesAppKitLabelsOnGlassAndFlagsAColouredMark() throws {
-        // Arrange
         let window = FixtureWindows.make()
         let content = try #require(window.contentView)
         let accessory = GlassFixtures.region(.bottomAccessory, frame: NSRect(x: 400, y: 20, width: 600, height: 60))
@@ -144,10 +131,8 @@ struct RevisionThreeAuditTests {
         let run = RenderRunFolder(url: try TestScratch.newFolder(named: "renders"))
         let output = try WindowRenderer.render(window, RenderRequest(key: try RenderKey(surface: "fixture", state: "glass-labels", appearance: .dark)), into: run)
 
-        // Act
         let findings = ColourAudit.findings(in: output.sidecar, palette: ColourPalettes.fabric)
 
-        // Assert
         let label = try #require(output.sidecar.views.first { $0.textRuns.contains { $0.text == "Message Alice" } })
         let starred = try #require(output.sidecar.views.first { $0.textRuns.contains { $0.text == "Starred" } })
         let bell = try #require(output.sidecar.views.first { $0.symbols.contains { $0.name == "bell" } })
@@ -163,7 +148,6 @@ struct RevisionThreeAuditTests {
     /// region holds (a popover's content) is flagged as outside the frame, and in the Settings window outside its
     /// examples as `settingsCarriesNoThemeColourOutsideExamples`.
     @Test func colourAuditKeepsThemeRolesInTheFrameAndOutOfSettings() throws {
-        // Arrange
         let wash = ColourPalettes.srgb(FabricColor.resolved(.listWashOpaque, in: .light, theme: .aubergine))
         let frame = DesignRect(x: 0, y: 0, width: 100, height: 100)
         let views = [
@@ -182,10 +166,8 @@ struct RevisionThreeAuditTests {
             render: try RenderKey(surface: "fixture", state: "theme-places", appearance: .light), set: .a, scale: 2, displayOptions: .standard,
             transcriptTextSize: 14, media: .ready, views: views, menus: [])
 
-        // Act
         let findings = ColourAudit.findings(in: sidecar, palette: ColourPalettes.fabric)
 
-        // Assert
         let byView = Dictionary(grouping: findings, by: { $0.view ?? -1 }).mapValues { $0.map(\.problem) }
         #expect(byView[2] == nil, "\(findings)")
         #expect(byView[4] == [.themeRoleOutsideTheFrame(role: "listWashOpaque", className: "NSView")], "\(findings)")
@@ -199,7 +181,6 @@ struct RevisionThreeAuditTests {
     /// system font pass, as AppKit records them; a label left in the system font (a role that fell back to SF Pro), a
     /// Helvetica label and a Menlo label in the same window are each flagged once.
     @Test func fontAuditFlagsRunsOutsideLatoAndMonaco() throws {
-        // Arrange
         let window = FixtureWindows.make()
         let content = try #require(window.contentView)
         let fonts: [(String, NSFont)] = [
@@ -216,10 +197,8 @@ struct RevisionThreeAuditTests {
         let run = RenderRunFolder(url: try TestScratch.newFolder(named: "renders"))
         let output = try WindowRenderer.render(window, RenderRequest(key: try RenderKey(surface: "fixture", state: "fonts", appearance: .light)), into: run)
 
-        // Act
         let findings = FontAudit.findings(in: output.sidecar)
 
-        // Assert
         let flagged = findings.compactMap { finding -> String? in
             if case .fontNotFabric(_, let text) = finding.problem { text } else { nil }
         }
@@ -230,7 +209,6 @@ struct RevisionThreeAuditTests {
     /// In dark, a card's fill that resolves to a role whose dark value is not neutral is flagged
     /// (`noticeSurfacesAreNeutralInDark`), while the same role in light is not judged by the dark rule.
     @Test func colourAuditKeepsDarkCardFillsNeutral() throws {
-        // Arrange
         let plum = try #require(SRGBColour(hex: "#3A1342"))
         let palette = ColourRolePalette(
             roles: [
@@ -246,10 +224,8 @@ struct RevisionThreeAuditTests {
                 transcriptTextSize: 14, media: .ready, views: views, menus: [])
         }
 
-        // Act
         let findings = renders.map { ColourAudit.findings(in: $0, palette: palette).map(\.problem) }
 
-        // Assert
         #expect(findings == [[.notNeutralInDark(role: "plumSurface", className: "NSView")], []], "\(findings)")
     }
 
@@ -258,7 +234,6 @@ struct RevisionThreeAuditTests {
     /// exposed to accessibility is flagged. The window's traffic lights, which the system labels on screen, are not
     /// Fabric's to judge.
     @Test func accessibilityAuditFlagsUnlabelledControlsMissingTooltipsAndAnExposedField() throws {
-        // Arrange
         let good = FixtureWindows.make()
         let bad = FixtureWindows.make()
         for (window, labelled) in [(good, true), (bad, false)] {
@@ -277,11 +252,9 @@ struct RevisionThreeAuditTests {
         }
         let key = try RenderKey(surface: "fixture", state: "accessibility", appearance: .light)
 
-        // Act
         let clean = RenderAccessibility.findings(of: good, render: key)
         let planted = RenderAccessibility.findings(of: bad, render: key).map(\.problem.description)
 
-        // Assert
         #expect(clean.isEmpty, "\(clean)")
         #expect(planted.contains { $0.hasPrefix("AXButton has no label") }, "\(planted)")
         #expect(planted.contains { $0.hasPrefix("symbol-only AXButton") && $0.hasSuffix("has no tooltip") }, "\(planted)")

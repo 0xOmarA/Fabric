@@ -19,7 +19,6 @@ import Testing
 struct ActivationQueueTests {
     /// If two message notifications are clicked in quick succession, a slow first lookup cannot replace the second.
     @Test func slowNotificationLookupCannotReplaceTheNewerClick() async throws {
-        // Arrange
         let queue = ActivationQueue()
         let window = RecordingNavigator()
         let old = try Self.url(room: 1, event: 10)
@@ -29,7 +28,6 @@ struct ActivationQueueTests {
         let resolver = DelayedActivationResolver(held: old, gate: gate, started: started.continuation)
         await queue.windowReady(ActivationServices(navigator: window, requests: try await Rows(), resolver: resolver, activator: RecordedActivations()))
 
-        // Act
         let first = Task { await queue.navigate(to: .url(old)) }
         var entries = started.stream.makeAsyncIterator()
         _ = await entries.next()
@@ -37,14 +35,12 @@ struct ActivationQueueTests {
         gate.release()
         await first.value
 
-        // Assert
         #expect(window.destinations == [Self.event(room: 2, event: 20)])
     }
 
     /// A click that arrives before the window is ready (F-PN5: it can arrive before `applicationDidFinishLaunching`) is
     /// queued and opened right after the first frame; of several, the newest destination opens, once.
     @Test func destinationsBeforeWindowReadyOpenTheNewestOnceAfterTheFirstFrame() async throws {
-        // Arrange
         let queue = ActivationQueue()
         let window = RecordingNavigator()
         let rows = try await Rows()
@@ -52,10 +48,8 @@ struct ActivationQueueTests {
         await queue.navigate(to: .url(try Self.url(room: 2, event: 20)))
         let openedBeforeReady = window.destinations.count
 
-        // Act
         await queue.windowReady(Self.services(window, rows: rows))
 
-        // Assert
         #expect(openedBeforeReady == 0)
         #expect(queue.statistics.queued == 2)
         #expect(window.destinations == [Self.event(room: 2, event: 20)])
@@ -64,13 +58,11 @@ struct ActivationQueueTests {
     /// At window-ready the newest request row opens and becomes the consumed position; a later check finds nothing
     /// newer and opens nothing; a row appended afterwards opens at the next check.
     @Test func requestRowsAreConsumedByPositionAndOpenedOnce() async throws {
-        // Arrange
         let queue = ActivationQueue()
         let window = RecordingNavigator()
         let rows = try await Rows()
         try await rows.append(try Self.url(room: 1, event: 10))
 
-        // Act
         await queue.windowReady(Self.services(window, rows: rows))
         await queue.checkRequests()
         let afterRepeat = window.destinations
@@ -78,7 +70,6 @@ struct ActivationQueueTests {
         await queue.checkRequests()
         let file = try await rows.fileIdentity()
 
-        // Assert
         #expect(afterRepeat == [Self.event(room: 1, event: 10)])
         #expect(window.destinations == [Self.event(room: 1, event: 10), Self.event(room: 2, event: 20)])
         #expect(queue.position == .consumed(file: file, seq: appended))
@@ -87,7 +78,6 @@ struct ActivationQueueTests {
     /// A recreated `agent.sqlite` has a new file identity: its first row (sequence 1, below the consumed 7) is new to
     /// the UI and opens, rather than being skipped as already consumed.
     @Test func recreatedAgentFileResetsTheConsumedPosition() async throws {
-        // Arrange
         let queue = ActivationQueue()
         let window = RecordingNavigator()
         let rows = try await Rows()
@@ -98,13 +88,11 @@ struct ActivationQueueTests {
         let consumedBefore = queue.position
         let fileBefore = try await rows.fileIdentity()
 
-        // Act
         try await rows.recreate()
         let first = try await rows.append(try Self.url(room: 3, event: 30))
         await queue.checkRequests()
         let file = try await rows.fileIdentity()
 
-        // Assert
         #expect(first == ActivationSequence(value: 1))
         #expect(file != fileBefore)
         #expect(consumedBefore == .consumed(file: fileBefore, seq: ActivationSequence(value: 7)))
@@ -114,7 +102,6 @@ struct ActivationQueueTests {
 
     /// Of several unread rows only the newest opens (PN 1.8.7 step 4), and the app is brought forward once per opening.
     @Test func severalNewRowsOpenOnlyTheNewestAndActivateOnce() async throws {
-        // Arrange
         let queue = ActivationQueue()
         let window = RecordingNavigator()
         let rows = try await Rows()
@@ -122,10 +109,8 @@ struct ActivationQueueTests {
         try await rows.append(try Self.url(room: 2, event: 20))
         let activator = RecordedActivations()
 
-        // Act
         await queue.windowReady(ActivationServices(navigator: window, requests: rows, resolver: DirectResolver(), activator: activator))
 
-        // Assert
         #expect(window.destinations == [Self.event(room: 2, event: 20)])
         #expect(activator.count == 1)
     }
@@ -133,15 +118,12 @@ struct ActivationQueueTests {
     /// A malformed `x-fabric-open:` URL is refused by the codec and brings the window forward as it was; other schemes
     /// are not the queue's.
     @Test func malformedActivationURLOpensTheLastState() async throws {
-        // Arrange
         let queue = ActivationQueue()
         let window = RecordingNavigator()
         await queue.windowReady(Self.services(window, rows: try await Rows()))
 
-        // Act
         await queue.open(urls: ["x-fabric-open://n?v=1&k=event&a=nothex", "https://example.org/x-fabric-open"])
 
-        // Assert
         #expect(queue.statistics.refusedURLs == 1)
         #expect(window.lastStates == 1)
         #expect(window.destinations.isEmpty)
@@ -151,7 +133,6 @@ struct ActivationQueueTests {
     /// room alias, a room ID with `via` and `action=join`, an event, a user's profile and a user with `action=chat`; one
     /// that arrives before the window is ready waits for it like any other destination.
     @Test func externalMatrixUriOpensTheDestination() async throws {
-        // Arrange
         let queue = ActivationQueue()
         let window = RecordingNavigator()
         window.shownAccount = Self.account
@@ -163,7 +144,6 @@ struct ActivationQueueTests {
         let via = [try ServerName("b.example")]
         let alice = try UserId("@alice:a.example")
 
-        // Act
         for url in [
             "matrix:roomid/r:a.example?via=b.example&action=join", "MATRIX:roomid/r:a.example/e/ev?via=b.example", "matrix:u/alice:a.example",
             "matrix:u/alice:a.example?action=chat",
@@ -171,7 +151,6 @@ struct ActivationQueueTests {
             await queue.open(urls: [url])
         }
 
-        // Assert
         #expect(window.steps.allSatisfy { if case .navigated = $0 { false } else { true } }, "every link went the outside way")
         #expect(openedBeforeReady == 0)
         #expect(
@@ -188,7 +167,6 @@ struct ActivationQueueTests {
     /// `matrix:` URI does: a link to a message lands on that message, a link to a conversation and to a person open
     /// them; a matrix.to link that names nothing is said on the window, and an ordinary web address is not the queue's.
     @Test func aMatrixToLinkOpensAsAMatrixUriDoes() async throws {
-        // Arrange
         let queue = ActivationQueue()
         let window = RecordingNavigator()
         window.shownAccount = Self.account
@@ -196,7 +174,6 @@ struct ActivationQueueTests {
         let room = try RoomId("!plans:example.org")
         let via = [try ServerName("example.org")]
 
-        // Act
         for url in [
             "https://matrix.to/#/!plans:example.org/$launch?via=example.org", "https://matrix.to/#/!plans:example.org?via=example.org",
             " https://matrix.to/#/@alice:example.org ", "https://matrix.to/#/nothing", "https://example.org/page",
@@ -204,7 +181,6 @@ struct ActivationQueueTests {
             await queue.open(urls: [url])
         }
 
-        // Assert
         #expect(
             window.destinations == [
                 .link(Self.account, RoomLink(room: .room(room), event: try EventId("$launch"), via: via, intent: .open)),
@@ -221,7 +197,6 @@ struct ActivationQueueTests {
     /// the window, each once. Fails if such a text is ignored without a word, or if an `x-fabric-open:` URL or a
     /// callback handed over this way opens anything.
     @Test func aTextHandedOverAsALinkOpensOrIsSaidOnTheWindow() async throws {
-        // Arrange
         let queue = ActivationQueue()
         let window = RecordingNavigator()
         window.shownAccount = Self.account
@@ -232,14 +207,12 @@ struct ActivationQueueTests {
             message + "&pad=" + String(repeating: "a", count: 1 << 20),
         ]
 
-        // Act
         await queue.open(linkText: message)
         await queue.open(linkText: "matrix:u/alice:example.org")
         for text in others {
             await queue.open(linkText: text)
         }
 
-        // Assert
         #expect(
             window.destinations == [
                 .link(
@@ -254,7 +227,6 @@ struct ActivationQueueTests {
     /// A burst whose texts Fabric cannot open, an over-long one among them, says one notice with the count of all of them
     /// and brings the app forward once. Fails if the over-long text is said alone or left out of the count.
     @Test func anOverLongTextInABurstCountsInItsOneNotice() async throws {
-        // Arrange
         let queue = ActivationQueue()
         let window = RecordingNavigator()
         window.shownAccount = Self.account
@@ -262,11 +234,9 @@ struct ActivationQueueTests {
         await queue.windowReady(ActivationServices(navigator: window, requests: try await Rows(), resolver: DirectResolver(), activator: activations))
         let long = "matrix:u/" + String(repeating: "a", count: 1 << 20)
 
-        // Act
         await queue.open(urls: ["matrix:x/one", long, "matrix:x/two"])
         await queue.open(urls: ["matrix:x/three", long])
 
-        // Assert
         #expect(window.refusals == [.unreadableLinks(3), .unreadableLinks(2)])
         #expect(activations.count == 2)
         #expect(window.destinations.isEmpty)
@@ -276,7 +246,6 @@ struct ActivationQueueTests {
     /// window is ready waits and opens right after the first frame. Fails if the link opens with no account, is lost
     /// without a word, or opens before the window is ready.
     @Test func aHandedLinkWaitsForTheWindowAndNeedsAnAccount() async throws {
-        // Arrange
         let early = ActivationQueue()
         let earlyWindow = RecordingNavigator()
         earlyWindow.shownAccount = Self.account
@@ -284,13 +253,11 @@ struct ActivationQueueTests {
         let signedOutWindow = RecordingNavigator()
         await signedOut.windowReady(Self.services(signedOutWindow, rows: try await Rows()))
 
-        // Act
         await early.open(linkText: "matrix:u/alice:example.org")
         let beforeReady = earlyWindow.destinations
         await early.windowReady(Self.services(earlyWindow, rows: try await Rows()))
         await signedOut.open(linkText: "matrix:u/alice:example.org")
 
-        // Assert
         #expect(beforeReady.isEmpty)
         #expect(earlyWindow.destinations == [.user(Self.account, try UserId("@alice:example.org"))])
         #expect(signedOutWindow.destinations.isEmpty)
@@ -303,7 +270,6 @@ struct ActivationQueueTests {
     /// whose newest is the megabyte says it on the window. Fails if the queue reads the text without its length cap,
     /// refuses a link of the longest length, or opens the megabyte.
     @Test func aMegabyteOfTextIsRefusedAsAnUnreadableLink() async throws {
-        // Arrange
         let queue = ActivationQueue()
         let window = RecordingNavigator()
         window.shownAccount = Self.account
@@ -313,11 +279,9 @@ struct ActivationQueueTests {
         let longest = message + "&pad=" + String(repeating: "a", count: PastedLink.maximumLength - message.utf8.count - 5)
         #expect(MatrixLink.parse(huge) != nil)
 
-        // Act
         await queue.open(urls: [huge, "matrix:" + String(repeating: "r", count: 1 << 20), longest])
         await queue.open(urls: [longest, huge])
 
-        // Assert
         #expect(window.refusals == [.unreadable])
         #expect(
             window.destinations == [
@@ -331,15 +295,12 @@ struct ActivationQueueTests {
     /// A `matrix:` URL that names nothing Fabric opens, or arrives while no account is shown, is counted as refused and
     /// opens nothing, rather than being dropped silently.
     @Test func malformedOrAccountlessMatrixUriIsCountedAsRefused() async throws {
-        // Arrange
         let queue = ActivationQueue()
         let window = RecordingNavigator()
         await queue.windowReady(Self.services(window, rows: try await Rows()))
 
-        // Act
         await queue.open(urls: ["matrix:x/thing", "matrix:u/", "matrix:r/plans:a.example"])
 
-        // Assert
         #expect(queue.statistics.refusedURLs == 3)
         #expect(queue.statistics.opened == 0)
         #expect(window.destinations.isEmpty)
@@ -349,18 +310,15 @@ struct ActivationQueueTests {
     /// no account is shown brings the window forward saying there is no account, and brings the app forward once; a
     /// burst whose newest Fabric cannot read says once how many it could not read.
     @Test func aMatrixUriThatOpensNothingIsSaidOnTheWindow() async throws {
-        // Arrange
         let queue = ActivationQueue()
         let window = RecordingNavigator()
         let activations = RecordedActivations()
         await queue.windowReady(ActivationServices(navigator: window, requests: try await Rows(), resolver: DirectResolver(), activator: activations))
 
-        // Act
         await queue.open(urls: ["matrix:x/thing", "matrix:u/", "matrix:r/plans:a.example", "matrix:roomid/r:a.example/e/ev"])
         let afterAccountless = (window.refusals, activations.count)
         await queue.open(urls: ["matrix:x/one", "matrix:r/plans:a.example", "matrix:x/two", "matrix:x/three"])
 
-        // Assert
         #expect(afterAccountless.0 == [.noAccount])
         #expect(afterAccountless.1 == 1)
         #expect(window.refusals == [.noAccount, .unreadableLinks(3)])
@@ -372,7 +330,6 @@ struct ActivationQueueTests {
     /// A burst of links from another app collapses to its newest (one link at a time): only the newest reaches the
     /// window, the earlier ones dropped unread, whatever they were; the window and the app come forward once for it.
     @Test func aBurstOfLinksCollapsesToItsNewest() async throws {
-        // Arrange
         let queue = ActivationQueue()
         let window = RecordingNavigator()
         window.shownAccount = Self.account
@@ -380,10 +337,8 @@ struct ActivationQueueTests {
         await queue.windowReady(ActivationServices(navigator: window, requests: try await Rows(), resolver: DirectResolver(), activator: activations))
         let newest = RoomLink(room: .alias(try RoomAlias("#a4:watcher.example")), event: nil, via: [], intent: .open)
 
-        // Act
         await queue.open(urls: ["matrix:r/a1:watcher.example", "matrix:r/a2:watcher.example", "matrix:x/bad", "matrix:r/a4:watcher.example"])
 
-        // Assert
         #expect(window.steps == [.broughtForward(.link(Self.account, newest)), .navigatedFromOutside(.link(Self.account, newest))])
         #expect(window.refusals.isEmpty)
         #expect(activations.count == 1)
@@ -393,7 +348,6 @@ struct ActivationQueueTests {
     /// A link that arrives while an older link's question or notice shows replaces it where the person already is: the
     /// window navigates, but neither it nor the app is brought forward again, and a refusal over it neither.
     @Test func aNewerLinkOverAnOlderLinksSheetIsNotBroughtForwardAgain() async throws {
-        // Arrange
         let queue = ActivationQueue()
         let window = RecordingNavigator()
         window.shownAccount = Self.account
@@ -403,11 +357,9 @@ struct ActivationQueueTests {
         window.showsLinkSheet = true
         let second = RoomLink(room: .alias(try RoomAlias("#a2:watcher.example")), event: nil, via: [], intent: .open)
 
-        // Act
         await queue.open(urls: ["matrix:r/a2:watcher.example"])
         await queue.open(urls: ["matrix:x/bad"])
 
-        // Assert
         #expect(activations.count == 1)
         #expect(Array(window.steps.dropFirst(2)) == [.navigatedFromOutside(.link(Self.account, second)), .refused(.unreadable)])
     }
@@ -415,7 +367,6 @@ struct ActivationQueueTests {
     /// A `matrix:` link Fabric cannot read that arrives before the window is ready is said once the window is ready, after
     /// the newest destination queued before it opens; one queued before that destination is superseded by it.
     @Test func anUnreadableMatrixUriBeforeWindowReadyIsSaidAfterTheFirstFrame() async throws {
-        // Arrange
         let queue = ActivationQueue()
         let window = RecordingNavigator()
         window.shownAccount = Self.account
@@ -424,10 +375,8 @@ struct ActivationQueueTests {
         await queue.open(urls: ["matrix:x/after"])
         let saidBeforeReady = window.refusals.count
 
-        // Act
         await queue.windowReady(Self.services(window, rows: try await Rows()))
 
-        // Assert
         #expect(saidBeforeReady == 0)
         #expect(window.destinations == [Self.event(room: 1, event: 10)])
         #expect(window.refusals == [.unreadable])
@@ -436,15 +385,12 @@ struct ActivationQueueTests {
 
     /// A link Fabric cannot read alone before the window is ready is said once it is ready.
     @Test func anUnreadableMatrixUriAloneBeforeWindowReadyIsSaid() async throws {
-        // Arrange
         let queue = ActivationQueue()
         let window = RecordingNavigator()
         await queue.open(urls: ["matrix:u/"])
 
-        // Act
         await queue.windowReady(Self.services(window, rows: try await Rows()))
 
-        // Assert
         #expect(window.refusals == [.unreadable])
         #expect(window.lastStates == 0)
     }
@@ -454,7 +400,6 @@ struct ActivationQueueTests {
     /// whatever the navigation asks or says on the window (an account that is not signed in) begins on a window that is
     /// on screen.
     @Test func theWindowIsBroughtForwardBeforeEachNavigation() async throws {
-        // Arrange
         let queue = ActivationQueue()
         let window = RecordingNavigator()
         window.shownAccount = Self.account
@@ -462,11 +407,9 @@ struct ActivationQueueTests {
         let alice = try UserId("@alice:a.example")
         let event = Self.event(room: 1, event: 10)
 
-        // Act
         await queue.open(.url(try Self.url(room: 1, event: 10)))
         await queue.open(urls: ["matrix:u/alice:a.example"])
 
-        // Assert
         #expect(
             window.steps == [
                 .broughtForward(event), .navigated(event), .broughtForward(.user(Self.account, alice)), .navigatedFromOutside(.user(Self.account, alice)),

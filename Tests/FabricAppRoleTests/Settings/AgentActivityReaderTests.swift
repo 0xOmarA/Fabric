@@ -22,7 +22,6 @@ struct AgentActivityReaderTests {
     /// Ava's user ID, the action, Plans by the store's name and the result. The page of another app holds nothing, and
     /// the app's section in the pane says it was last used at the newest row's time.
     @Test func pagesNewestFirstAndNamesEveryColumn() async throws {
-        // Arrange
         let world = try await ApprovalWorld.make(publishing: [
             CatalogSummaryTool(name: "send_message", title: "Send Message", classes: [.converse], files: .noFiles, kind: .command)
         ])
@@ -44,7 +43,6 @@ struct AgentActivityReaderTests {
         }
         let app = AgentApprovalsTests.claude.key.hex
 
-        // Act
         let first = try #require(await reader.page(AgentActivityRequest(filter: app, before: .max), accounts: world.accounts))
         let oldest = try #require(first.entries.last?.id)
         let second = try #require(await reader.page(AgentActivityRequest(filter: app, before: oldest), accounts: world.accounts))
@@ -53,7 +51,6 @@ struct AgentActivityReaderTests {
             .apps(for: [AgentApprovalsTests.ava], names: AgentAppsReader.names(of: world.accounts))
         let section = try #require(apps.rowsListed.first?.detail)
 
-        // Assert
         let all = first.entries + second.entries
         #expect(first.entries.count == AgentActivityReader.pageSize)
         #expect(first.more)
@@ -77,7 +74,6 @@ struct AgentActivityReaderTests {
     /// definition gave it, which reaches the app only through the catalog summary the agent published; a tool the
     /// summary does not list reads "Use <name>", and before any summary is published every tool does.
     @Test func aToolNewToTheAppReadsByItsTitleFromTheCatalog() async throws {
-        // Arrange
         let world = try await ApprovalWorld.make(publishing: [
             CatalogSummaryTool(name: "summon_owl", title: "Summon an Owl", classes: [.read], files: .noFiles, kind: .query)
         ])
@@ -90,11 +86,9 @@ struct AgentActivityReaderTests {
         let reader = AgentActivityReader(agentStore: world.store, paths: world.paths, sealing: world.sealing) { _, _ in nil }
         let unpublished = AgentActivityReader(agentStore: silent.store, paths: silent.paths, sealing: silent.sealing) { _, _ in nil }
 
-        // Act
         let page = try #require(await reader.page(AgentActivityRequest(filter: nil, before: .max), accounts: world.accounts))
         let before = try #require(await unpublished.page(AgentActivityRequest(filter: nil, before: .max), accounts: silent.accounts))
 
-        // Assert
         let unnamed = { (tool: String) in AgentActivityWords.action(tool: tool, outcome: .succeeded, titles: [:]) }
         #expect(page.entries.map(\.action) == [unnamed("retired_tool"), "Summon an Owl"])
         #expect(before.entries.map(\.action) == [unnamed("summon_owl")])
@@ -105,7 +99,6 @@ struct AgentActivityReaderTests {
     /// never "None" as if no conversation was involved; a client with no decision yet is named from its waiting request,
     /// and the App pop-up offers only decided apps.
     @Test func unopenableDetailSaysItCouldNotBeReadAndWaitingAppsAreNamed() async throws {
-        // Arrange
         let world = try await ApprovalWorld.make(publishing: nil)
         let foreign = AccessKeyring(account: AgentApprovalsTests.bea, source: world.sealing)
         let detail = JSONValue.object(["conversation": .string(Self.plans.rawValue)]).encoded()
@@ -116,10 +109,8 @@ struct AgentActivityReaderTests {
         }
         let reader = AgentActivityReader(agentStore: world.store, paths: world.paths, sealing: world.sealing) { _, _ in "Plans" }
 
-        // Act
         let page = try #require(await reader.page(AgentActivityRequest(filter: nil, before: .max), accounts: world.accounts))
 
-        // Assert
         let entry = try #require(page.entries.first)
         #expect(page.entries.count == 1)
         #expect(entry.conversation == AgentActivityCopy.couldNotRead)
@@ -132,7 +123,6 @@ struct AgentActivityReaderTests {
     /// not be read (the registry or the waiting requests), the row says the app could not be read, never that it was
     /// removed.
     @Test func anAppNoReadNamesIsRemovedOnlyWhenEveryNameWasRead() async throws {
-        // Arrange
         let world = try await ApprovalWorld.make(publishing: nil)
         let stranger = ClientIdentity(
             code: .signed(team: TeamIdentifier("ZZZZZZZZZZ"), identifier: SigningIdentifier("org.example.stranger")), kind: .commandLineAgent,
@@ -142,28 +132,23 @@ struct AgentActivityReaderTests {
         let row = try #require(try await world.store.activity(before: .max, client: nil, limit: 1).first)
         let reader = AgentActivityReader(agentStore: world.store, paths: world.paths, sealing: world.sealing) { _, _ in nil }
 
-        // Act
         let read = await reader.entry(of: row, apps: [:], appsRead: true, users: [:], titles: [:])
         let unread = await reader.entry(of: row, apps: [:], appsRead: false, users: [:], titles: [:])
 
-        // Assert
         #expect(read.app == AgentActivityCopy.removedApp)
         #expect(unread.app == AgentActivityCopy.couldNotRead)
     }
 
     /// The words of results: a counted row says how many times only above one, and a refusal says why.
     @Test func resultsSayHowManyTimesAndWhyRefused() {
-        // Arrange
         let refused = ActivityOutcome.refused(code: "client_not_approved")
 
-        // Act
         let once = AgentActivityWords.result(.counted, count: 1)
         let thrice = AgentActivityWords.result(.counted, count: 3)
         let readOnly = AgentActivityWords.result(.refused(code: "scope_insufficient"), count: 1)
         let notApproved = AgentActivityWords.result(refused, count: 1)
         let notApprovedFour = AgentActivityWords.result(refused, count: 4)
 
-        // Assert
         #expect(once == AgentActivityWords.result(.succeeded, count: 1))
         #expect(thrice != once)
         #expect(readOnly != notApproved)

@@ -19,7 +19,6 @@ struct SelectionAcrossMessagesTests {
     /// from that word to its end, the second whole and the third up to the pointer; the hover strip stays away while the
     /// drag runs; Copy writes the passage, each part under Alice's name, the parts a blank line apart.
     @Test func aDragSelectsThroughTheMessagesItReaches() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Select", members: [ListsStore.alice])
         try await store.sync([
@@ -48,7 +47,6 @@ struct SelectionAcrossMessagesTests {
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("select-across-\(UUID().uuidString)"))
         rows.forEach { $0.textView.copyPasteboard = pasteboard }
 
-        // Act
         first.mouseDown(with: try event(.leftMouseDown, at: press))
         first.mouseDragged(with: try event(.leftMouseDragged, at: release))
         let stripDuringDrag = timeline.hoverBar.isHidden
@@ -59,7 +57,6 @@ struct SelectionAcrossMessagesTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(selected[0].hasSuffix("words") && selected[0].count < "First message words".count, "\(selected)")
         #expect(selected[1] == "Second message", "\(selected)")
         #expect(selected[2].hasPrefix("Third") && selected[2].count < "Third message ends here".count, "\(selected)")

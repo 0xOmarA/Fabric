@@ -16,17 +16,14 @@ struct LatestEventRulesTests {
     /// later message.
     @Test(arguments: LatestEventCase.allCases)
     func latestEventRules(_ row: LatestEventCase) async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make("latest")
         try await fixture.join(room, state: try RoomEvents.baseRoom(in: room))
 
-        // Act
         try await row.drive(fixture, room: room)
         let summary = try await fixture.summary(room)
         let audit = try await fixture.audit([room])
 
-        // Assert
         #expect(summary?.latest == row.expectedLatest, "\(row)")
         #expect(summary?.preview == row.expectedPreview, "\(row)")
         #expect(audit.isEmpty, "\(row): \(audit)")
@@ -35,7 +32,6 @@ struct LatestEventRulesTests {
     /// DC 10.4: a bump type is a 10.3 candidate, so a server notice synced into a room without the tag leaves its
     /// activity key as the earlier message set it, while the same notice in the tagged room bumps it.
     @Test func serverNoticeBumpsOnlyTheTaggedRoom() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let untagged = RoomID.make("untagged")
         let tagged = RoomID.make("tagged")
@@ -48,13 +44,11 @@ struct LatestEventRulesTests {
         let untaggedBefore = try await fixture.summary(untagged)?.activity
         let taggedBefore = try await fixture.summary(tagged)?.activity
 
-        // Act
         try await fixture.deliver([LatestEventCase.serverNotice("un")], in: untagged)
         try await fixture.deliver([LatestEventCase.serverNotice("tn")], in: tagged)
         let untaggedAfter = try await fixture.summary(untagged)?.activity
         let taggedAfter = try await fixture.summary(tagged)?.activity
 
-        // Assert
         #expect(untaggedBefore != nil)
         #expect(untaggedAfter == untaggedBefore)
         #expect(taggedBefore != nil)
@@ -65,14 +59,12 @@ struct LatestEventRulesTests {
     /// the `m.server_notice` tag; tagging the room makes it the latest event in the tag's own transaction, and removing
     /// the tag returns the preview to the message before it; each write leaves the summary equal to a rebuild.
     @Test func writingTheServerNoticeTagRecomputesTheLatestEvent() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make("notices")
         try await fixture.join(room, state: try RoomEvents.baseRoom(in: room))
         try await fixture.deliver([.message("a", "before", sender: SummaryFixture.bob), LatestEventCase.serverNotice("n")], in: room)
         let untagged = try await fixture.summary(room)
 
-        // Act
         try await fixture.setTags(room, content: #"{"tags":{"m.server_notice":{}}}"#)
         let tagged = try await fixture.summary(room)
         let taggedAudit = try await fixture.audit([room])
@@ -80,7 +72,6 @@ struct LatestEventRulesTests {
         let retagged = try await fixture.summary(room)
         let retaggedAudit = try await fixture.audit([room])
 
-        // Assert
         #expect(untagged?.latest == .event(EventID.make("a")))
         #expect(untagged?.preview == .text(UserText("before")))
         #expect(tagged?.latest == .event(EventID.make("n")))

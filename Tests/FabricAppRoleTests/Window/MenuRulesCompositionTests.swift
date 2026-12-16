@@ -26,7 +26,6 @@ struct MenuRulesCompositionTests {
     /// page's container answers before the window's router, is disabled and goes nowhere, and every other window item
     /// is disabled too; once the sheet ends, Back is enabled again.
     @Test func windowItemsDisableUnderASheet() async throws {
-        // Arrange
         let open = try await RichWindow.launch()
         let window = try #require(open.window.window)
         let composer = try #require(open.window.pane.composer?.textView)
@@ -35,7 +34,6 @@ struct MenuRulesCompositionTests {
         open.scene.prompts.holds = true
         open.scene.prompts.sheets = open.scene.sheets
 
-        // Act
         open.window.perform(.leaveRoom)
         let sheet = try #require(open.scene.sheets.attachedSheet)
         let under = MenuSweep(window: open.window, sheet: sheet).entries(from: window.firstResponder)
@@ -69,7 +67,6 @@ struct MenuRulesCompositionTests {
         let signInAfter = MenuSweep(window: signedOut).entries(from: signInWindow.firstResponder)
         _ = await scene.quit(composition, run: run)
 
-        // Assert
         let enabledUnder = Self.enabledFabricItems(under)
         let appWide = Set(under.filter { $0.action.map(FabricMenuAction.appWide.contains) == true }.map(\.path))
         #expect(!enabledUnder.isEmpty)
@@ -100,7 +97,6 @@ struct MenuRulesCompositionTests {
     /// the window, as AppKit attaches it on screen, View › Hide Details ⌥⌘I is the one File, View or Conversation item
     /// still enabled, its target found as AppKit finds it from the sheet; chosen, it closes the details.
     @Test func hideDetailsStaysEnabledUnderTheDetailsSheet() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         let window = try #require(open.window.window)
         try await open.show(open.rooms[0])
@@ -110,7 +106,6 @@ struct MenuRulesCompositionTests {
         let sheet = try #require(open.window.details.sheetWindow)
         open.scene.sheets.begin(sheet, on: window)
 
-        // Act
         let under = MenuSweep(window: open.window, sheet: sheet).entries(from: window.firstResponder)
         let hide = try #require(under.first { $0.action == .toggleDetails })
         let target = try #require(hide.target)
@@ -118,7 +113,6 @@ struct MenuRulesCompositionTests {
         let form = open.window.details.form
         await open.close()
 
-        // Assert
         let windowItems = under.filter { entry in
             !entry.hidden && entry.action?.routing == .registered && ["File", "View", "Conversation"].contains(Self.menu(of: entry))
         }
@@ -134,7 +128,6 @@ struct MenuRulesCompositionTests {
     /// Alice, though the list keeps its rows under the page: Go to Favourite holds no conversation and Verify… is not
     /// offered.
     @Test func lockedAccountMenusNameNoConversation() async throws {
-        // Arrange
         let direct = try RoomId("!room0:fabric.test")
         let open = try await OpenWindow.launch(rooms: 3) { scene, account in
             try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"\#(AppScene.alice.rawValue)":["\#(direct.rawValue)"]}"#, in: account.key)
@@ -149,7 +142,6 @@ struct MenuRulesCompositionTests {
         let before = MenuSweep(window: open.window).entries(from: window.firstResponder).filter { !$0.hidden }
         let favourites = before.filter { $0.action == .goToPinned }.map(\.item.title)
 
-        // Act
         open.scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 401, body: AccountRestrictionCompositionTests.lockedBody)
         AccountRestrictionCompositionTests.refuseTheOwnersStartAsLocked(on: open.scene.transport)
         await open.scene.settle { open.window.lockedSlots.state == LockedAccountState.locked }
@@ -157,7 +149,6 @@ struct MenuRulesCompositionTests {
         let rowsUnderThePage = open.window.favouriteRows.count
         await open.close()
 
-        // Assert
         #expect(favourites.count == 2 && !favourites.contains { $0.isEmpty }, "\(favourites)")
         #expect(before.contains { $0.action == .verifyPerson && $0.item.title.contains("Alice") })
         #expect(rowsUnderThePage == 2)
@@ -170,7 +161,6 @@ struct MenuRulesCompositionTests {
     /// separator first, last, or next to another, for a guest, over a held conversation, over an invite (a preview of a
     /// conversation the user may join) and over an upgraded room.
     @Test func hiddenItemsLeaveNoStraySeparators() async throws {
-        // Arrange
         let tombstone = SceneState(
             type: "m.room.tombstone", content: #"{"body":"This room has moved","replacement_room":"!next:fabric.test"}"#)
         let member = try await OpenWindow.launch(rooms: 3, messages: 1, state: [2: [tombstone]]) { scene, account in
@@ -179,7 +169,6 @@ struct MenuRulesCompositionTests {
         }
         var strays: [String] = []
 
-        // Act
         try await member.show(member.rooms[1], expecting: .held)
         strays += Self.strays(of: member, state: "held")
         try await member.show(try RoomId("!invite:fabric.test"), expecting: .invited)
@@ -192,7 +181,6 @@ struct MenuRulesCompositionTests {
         strays += Self.strays(of: guest, state: "guest")
         await guest.close()
 
-        // Assert
         #expect(strays.isEmpty, "\(strays)")
     }
 
@@ -200,7 +188,6 @@ struct MenuRulesCompositionTests {
     /// the first nine conversations in Favourites order. These actions are unbound by default.
     /// With three favourites the fourth action is unavailable and the first unpinned action still opens its row.
     @Test func goToFavouriteFollowsTheFavouritesSection() async throws {
-        // Arrange
         let many = try await OpenWindow.launch(rooms: 12) { scene, account in
             for index in 1...11 {
                 let order = Double(12 - index) / 100
@@ -214,7 +201,6 @@ struct MenuRulesCompositionTests {
         }
         let manyItems = try MenuItemsCompositionTests.entries(.goToPinned, in: many)
 
-        // Act
         let first = try #require(manyItems.first { $0.item.tag == 1 })
         many.window.router.perform(.goToPinned, sender: first.item)
         let openedByFirst = many.session.shownRoom
@@ -233,7 +219,6 @@ struct MenuRulesCompositionTests {
         let openedAfterFavourites = few.session.shownRoom
         await few.close()
 
-        // Assert
         let titles = manyItems.map(\.item.title)
         let keys = manyItems.map { MenuKeyEquivalent(of: $0.item) }
         let allEnabled = manyItems.allSatisfy(\.enabled)
@@ -265,7 +250,6 @@ struct MenuRulesCompositionTests {
     /// "Nothing sent" is read against the store once sign-in's own work (the identity gate's confirmation, the key
     /// upload, the backup version's read) has ended or parked, so only what the keys start can differ.
     @Test func keysOfHiddenItemsBeepAndSendNothing() async throws {
-        // Arrange
         let announcements = SceneState(
             type: "m.room.power_levels", content: #"{"users":{"@alice:fabric.test":100},"events_default":50,"events":{}}"#)
         let open = try await OpenWindow.launch(rooms: 3, messages: 1, state: [2: [announcements]]) { scene, account in
@@ -277,7 +261,6 @@ struct MenuRulesCompositionTests {
         open.selectFirstMessage()
         let before = try await open.scene.intentKinds(of: open.account.key)
 
-        // Act
         let replyWhereShown = try Self.answerHiddenCommand(WindowShortcuts.replyEllipsis, key: "ꜵ", in: open.window)
         try await open.show(open.rooms[1], expecting: .held)
         let replyOverHeld = try Self.answerHiddenCommand(WindowShortcuts.replyEllipsis, key: "ꜵ", in: open.window)
@@ -291,7 +274,6 @@ struct MenuRulesCompositionTests {
         let explained = open.window.statistics.fullAccountExplanations
         await open.close()
 
-        // Assert
         #expect(replyWhereShown == .notHandled)
         #expect([replyOverHeld, alertsOverHeld, jumpOnAnOldServer, reactInAnnouncements] == [.handled, .handled, .handled, .handled])
         #expect(played == [.beep, .beep, .beep, .beep])
@@ -305,7 +287,6 @@ struct MenuRulesCompositionTests {
     /// to the menu, whose item reaches the container, enabled, and goes back, with no beep; on a form with nowhere to go
     /// back to it beeps and goes nowhere.
     @Test func keyOfAnItemAnotherResponderAnswersFollowsThatResponder() async throws {
-        // Arrange
         let scene = try AppScene()
         let composition = scene.composition()
         let run = scene.launch(composition)
@@ -320,7 +301,6 @@ struct MenuRulesCompositionTests {
         window.makeFirstResponder(field)
         let back = try #require(ConversationMenuTests.key("[", [.command], in: window))
 
-        // Act
         let withAWayBack = controller.answerHiddenKey(back)
         let item = try #require(MenuSweep(window: controller).entries(from: window.firstResponder).first { $0.action == .goBack })
         if let target = item.target {
@@ -333,7 +313,6 @@ struct MenuRulesCompositionTests {
         let beeps = scene.sounds.played
         _ = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(withAWayBack == .notHandled)
         #expect(item.target is SignInContainer && item.enabled, "\(item)")
         #expect(backs.count == 1)
@@ -359,7 +338,6 @@ struct MenuRulesCompositionTests {
     /// the menus gate on what it recorded, is `ServerSupportCapabilityTests`; the five room versions and the member
     /// without power are swept here.
     @Test func everySurfaceOffersOnlyWhatTheServerAndRoomSupport() async throws {
-        // Arrange
         let versions = ["1", "7", "8", "10", "12"]
         let servers: [(name: String, versions: [String], capabilities: String?)] = [
             ("older, capabilities unread", ["r0.6.1", "v1.1"], nil),
@@ -370,7 +348,6 @@ struct MenuRulesCompositionTests {
         var findings: [String] = []
         var readings: [String: SurfaceReading] = [:]
 
-        // Act
         for server in servers {
             var state: [Int: [SceneState]] = [:]
             for (index, version) in versions.enumerated() {
@@ -421,7 +398,6 @@ struct MenuRulesCompositionTests {
             await open.close()
         }
 
-        // Assert
         #expect(findings.isEmpty, "\(findings)")
         #expect(readings.count == 30)
         let fullServerItems: Set<FabricMenuAction> = [.jumpToDate, .toggleAlerts, .togglePin, .toggleLowPriority]

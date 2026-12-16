@@ -15,7 +15,6 @@ import Testing
 struct OwnerAccessQuitTests {
     /// Both asks answer nil with no time passing.
     @Test func theQuitEndsAWaitForTheOwner() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(time: time.timeSource)
         let account = try await unit.signIn()
@@ -26,13 +25,11 @@ struct OwnerAccessQuitTests {
         await time.settle()
         let startedAt = time.timeSource.continuousNow
 
-        // Act
         await coordinator.yieldAll(.terminating)
         let endedWithTheQuit = await waiting.value
         let askedAfter = await access.runtime()
         let passed = startedAt.duration(to: time.timeSource.continuousNow)
 
-        // Assert
         #expect(endedWithTheQuit)
         #expect(askedAfter == nil)
         #expect(passed == .zero)

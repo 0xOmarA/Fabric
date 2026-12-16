@@ -16,40 +16,33 @@ struct SyncEngineFreshnessTests {
     /// A store nothing was ever loaded into reads `neverLoaded` before the skeleton, `catchingUp` while it is applied
     /// (its window is unobserved) and `live` once it is.
     @Test func newStoreIsNeverLoadedThenCatchingUpThroughTheSkeletonAndLiveOnceApplied() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1")))
         let before = try await Self.commit(of: local)
         let log = FreshnessLog()
 
-        // Act
         try await local.apply(through: "s1", observer: log)
 
-        // Assert
         #expect(log.reports == [.neverLoaded, .catchingUp(since: before), .live])
     }
 
     /// A new run over a loaded store (an acquisition, or the watchdog's restart) reads `catchingUp` since the store's
     /// commit before it has heard from the server: its first request is parked and nothing else is reported.
     @Test func loadedStoreIsCatchingUpFromTheRunsStartBeforeItsFirstAnswer() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1")))
         try await local.apply(through: "s1")
         let loaded = try await Self.commit(of: local)
         let log = FreshnessLog()
 
-        // Act
         try await local.apply(through: "s1", observer: log)
 
-        // Assert
         #expect(log.reports == [.catchingUp(since: loaded)])
     }
 
     /// The immediate request after an acquisition (`timeout=0`, not a long poll) makes the stream `live` once its answer
     /// is applied: a caught-up account does not wait for its first long poll to return to stop catching up.
     @Test func firstAnswerOfARunIsLiveOnceAppliedThoughItIsNoLongPoll() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1")))
         try await local.apply(through: "s1")
@@ -57,10 +50,8 @@ struct SyncEngineFreshnessTests {
         local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s2")))
         let log = FreshnessLog()
 
-        // Act
         try await local.apply(through: "s2", observer: log)
 
-        // Assert
         #expect(local.server.requests.map(\.serverTimeout) == [.zero, .seconds(30), .zero, .seconds(30)])
         #expect(log.reports == [.catchingUp(since: loaded), .live])
     }
@@ -68,7 +59,6 @@ struct SyncEngineFreshnessTests {
     /// Requests that keep failing at once for want of a path back off as `offline`; the answer after the backoff is a
     /// catch-up of this run (its window is unobserved) and the stream is `live` once it is applied.
     @Test func requestsWithoutAPathAreOfflineUntilAnAnswerIsApplied() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1")))
         try await local.apply(through: "s1")
@@ -77,10 +67,8 @@ struct SyncEngineFreshnessTests {
         local.server.enqueue([noPath, noPath, noPath, .body(SyntheticSync.response(nextBatch: "s2"))])
         let log = FreshnessLog()
 
-        // Act
         try await local.apply(through: "s2", observer: log, sleeps: .wake)
 
-        // Assert
         #expect(log.reports == [.catchingUp(since: loaded), .offline, .catchingUp(since: loaded), .live])
     }
 

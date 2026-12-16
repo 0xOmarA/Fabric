@@ -32,13 +32,11 @@ struct UploadCancelRuntimeTests {
     /// closed with nothing of the body sent, the server stores nothing (it keeps only the media ID `create` reserved,
     /// empty), the room gets no event and the item's row is gone. Moving the rest of the body afterwards sends nothing.
     @Test func cancelBeforeTheFirstByteLeavesNothingStored() async throws {
-        // Arrange
         let launch = try await UploadLaunch.start(encrypted: false)
         let send = try await launch.sendFile(Self.file, name: "report.pdf")
         await launch.settle()
         let flowingBeforeTheCancel = launch.server.bodies
 
-        // Act
         try await launch.cancel(send.transaction)
         await launch.settle()
         launch.server.flowBody(.rest, of: MediaRepository.reservedUploads)
@@ -50,7 +48,6 @@ struct UploadCancelRuntimeTests {
         let phase = try await launch.phase(of: send.transaction)
         await launch.quit()
 
-        // Assert
         #expect(flowingBeforeTheCancel.map(\.end) == [.flowing])
         #expect(bodies.map(\.end) == [.cut])
         #expect(bodies.map(\.received) == [0])
@@ -64,7 +61,6 @@ struct UploadCancelRuntimeTests {
     /// and stores nothing, and no byte more goes out; the room gets no event and the row is gone. The plaintext the
     /// upload into this unencrypted room streamed from is deleted with the request.
     @Test func cancelMidBodyCutsTheUploadAndStoresNothing() async throws {
-        // Arrange
         let launch = try await UploadLaunch.start(encrypted: false)
         let send = try await launch.sendFile(Self.file, name: "report.pdf")
         await launch.settle()
@@ -72,7 +68,6 @@ struct UploadCancelRuntimeTests {
         await launch.settle()
         let plaintextWhileUploading = launch.plaintextFiles().count
 
-        // Act
         try await launch.cancel(send.transaction)
         await launch.settle()
         launch.server.flowBody(.rest, of: MediaRepository.reservedUploads)
@@ -84,7 +79,6 @@ struct UploadCancelRuntimeTests {
         let plaintextAfterTheCancel = launch.plaintextFiles().count
         await launch.quit()
 
-        // Assert
         #expect(plaintextWhileUploading == 1)
         #expect(plaintextAfterTheCancel == 0)
         #expect(bodies.map(\.end) == [.cut])
@@ -98,7 +92,6 @@ struct UploadCancelRuntimeTests {
     /// request, the room gets no event, and since the server may keep the file (here it does), the row stays as the
     /// window's notice that the file may already have been uploaded, readable, as the room is not encrypted.
     @Test func cancelAfterTheLastByteBeforeTheAnswerSaysTheFileMayBeOnTheServer() async throws {
-        // Arrange
         let launch = try await UploadLaunch.start(encrypted: false)
         launch.media.holdAnswers()
         let send = try await launch.sendFile(Self.file, name: "report.pdf")
@@ -107,7 +100,6 @@ struct UploadCancelRuntimeTests {
         await launch.settle()
         let parkedBeforeTheCancel = launch.server.parked.filter { MediaRepository.reservedUploads.matches($0.request) }.count
 
-        // Act
         try await launch.cancel(send.transaction)
         await launch.settle()
         let parkedAfterTheCancel = launch.server.parked.filter { MediaRepository.reservedUploads.matches($0.request) }.count
@@ -116,7 +108,6 @@ struct UploadCancelRuntimeTests {
         let phase = try await launch.phase(of: send.transaction)
         await launch.quit()
 
-        // Assert
         #expect(parkedBeforeTheCancel == 1)
         #expect(parkedAfterTheCancel == 0)
         #expect(stored.values.map { Data($0) } == [Self.file])
@@ -128,7 +119,6 @@ struct UploadCancelRuntimeTests {
     /// there, the room gets no event, no request the server received carries the attachment's key, what the server
     /// stores is the staged ciphertext, and the row stays as the notice that the file was uploaded, encrypted.
     @Test func encryptedCancelAfterTheAnswerLeavesCiphertextWhoseKeyNeverLeft() async throws {
-        // Arrange
         let launch = try await UploadLaunch.start(encrypted: true)
         let send = try await launch.sendFile(Self.file, name: "report.pdf")
         await launch.settle()
@@ -136,7 +126,6 @@ struct UploadCancelRuntimeTests {
         await launch.settle()
         let phaseBeforeTheCancel = try await launch.phase(of: send.transaction)
 
-        // Act
         try await launch.cancel(send.transaction)
         await launch.settle()
         let stored = launch.media.stored
@@ -145,7 +134,6 @@ struct UploadCancelRuntimeTests {
         let phase = try await launch.phase(of: send.transaction)
         await launch.quit()
 
-        // Assert
         #expect(phaseBeforeTheCancel != .sending)
         #expect(stored.values.map { $0 } == [send.ciphertext])
         #expect(roomSends == 0)
@@ -156,14 +144,12 @@ struct UploadCancelRuntimeTests {
     /// In an encrypted room a cancel mid-body cuts the ciphertext's upload: the server stores nothing, the bytes that
     /// went out were ciphertext, and no request carried the key.
     @Test func encryptedCancelMidBodyStoresNothing() async throws {
-        // Arrange
         let launch = try await UploadLaunch.start(encrypted: true)
         let send = try await launch.sendFile(Self.file, name: "report.pdf")
         await launch.settle()
         launch.server.flowBody(.bytes(Int64(Self.file.count / 4)), of: MediaRepository.reservedUploads)
         await launch.settle()
 
-        // Act
         try await launch.cancel(send.transaction)
         await launch.settle()
         launch.server.flowBody(.rest, of: MediaRepository.reservedUploads)
@@ -174,7 +160,6 @@ struct UploadCancelRuntimeTests {
         let phase = try await launch.phase(of: send.transaction)
         await launch.quit()
 
-        // Assert
         #expect(bodies.map(\.end) == [.cut])
         #expect(bodies.map(\.size) == [Int64(send.ciphertext.count)])
         #expect(stored.isEmpty)
@@ -194,7 +179,6 @@ struct UploadPlaintextLifetimeTests {
 
     /// The run's start deletes the ended process's folder and keeps its own.
     @Test func aRunSweepsTheFoldersOfEndedProcesses() async throws {
-        // Arrange
         let unit = try await RuntimeUnit.make()
         let root = unit.environment.temporary.url
         let ended = root.appending(path: "Fabric/\(Self.endedProcess)", directoryHint: .isDirectory)
@@ -205,13 +189,11 @@ struct UploadPlaintextLifetimeTests {
         }
         let account = try await unit.signIn()
 
-        // Act
         let launch = try await PolicyLaunch.start(unit, account: account)
         let endedAfterTheStart = FileManager.default.fileExists(atPath: ended.path(percentEncoded: false))
         let ownAfterTheStart = FileManager.default.fileExists(atPath: own.path(percentEncoded: false))
         await launch.quit()
 
-        // Assert
         #expect(!endedAfterTheStart)
         #expect(ownAfterTheStart)
     }
@@ -224,14 +206,12 @@ struct UploadLeaveRuntimeTests {
 
     /// The leave comes with half the body on the server: the body is cut, nothing is stored, and the leave goes out.
     @Test func leavingStopsTheRoomsUpload() async throws {
-        // Arrange
         let launch = try await UploadLaunch.start(encrypted: false)
         let send = try await launch.sendFile(UploadCancelRuntimeTests.file, name: "report.pdf")
         await launch.settle()
         launch.server.flowBody(.bytes(Int64(UploadCancelRuntimeTests.file.count / 2)), of: MediaRepository.reservedUploads)
         await launch.settle()
 
-        // Act
         try await launch.leave()
         await launch.settle()
         let bodies = launch.server.bodies
@@ -241,7 +221,6 @@ struct UploadLeaveRuntimeTests {
         let phase = try await launch.phase(of: send.transaction)
         await launch.quit()
 
-        // Assert
         #expect(bodies.map(\.end) == [.cut])
         #expect(stored.isEmpty)
         #expect(roomSends == 0)
@@ -259,7 +238,6 @@ struct UploadQuitRuntimeTests {
     /// The quit comes with half the body on the server: the body is cut before the server stops, nothing is stored,
     /// and the item is still on its way.
     @Test func quittingClosesTheUploadAndKeepsTheMessageQueued() async throws {
-        // Arrange
         let launch = try await UploadLaunch.start(encrypted: false)
         let send = try await launch.sendFile(UploadCancelRuntimeTests.file, name: "report.pdf")
         await launch.settle()
@@ -267,7 +245,6 @@ struct UploadQuitRuntimeTests {
         await launch.settle()
         let plaintextWhileUploading = launch.plaintextFiles().count
 
-        // Act
         await launch.launch.quit()
         let plaintextAfterTheQuit = launch.plaintextFiles().count
         let bodies = launch.server.bodies
@@ -275,7 +252,6 @@ struct UploadQuitRuntimeTests {
         let phase = try? await launch.phase(of: send.transaction)
         launch.server.shutDown()
 
-        // Assert
         #expect(plaintextWhileUploading == 1)
         #expect(plaintextAfterTheQuit == 0)
         #expect(bodies.map(\.end) == [.cut])
@@ -291,7 +267,6 @@ struct UploadQuitRuntimeTests {
 struct FailedUploadDeleteRuntimeTests {
     /// The upload is answered, the event's `PUT` refused 403: Delete Message keeps the notice of the stored file.
     @Test func deletingAFailedMessageWhoseFileWentUpSaysTheFileIsOnTheServer() async throws {
-        // Arrange
         let launch = try await UploadLaunch.start(encrypted: false)
         let send = try await launch.sendFile(UploadCancelRuntimeTests.file, name: "report.pdf")
         await launch.settle()
@@ -302,14 +277,12 @@ struct FailedUploadDeleteRuntimeTests {
         await launch.settle()
         let failed = try await launch.phase(of: send.transaction)
 
-        // Act
         try await launch.cancel(send.transaction)
         await launch.settle()
         let stored = launch.media.stored
         let phase = try await launch.phase(of: send.transaction)
         await launch.quit()
 
-        // Assert
         #expect(refused != nil)
         #expect(failed.map { if case .failed = $0 { true } else { false } } == true)
         #expect(stored.values.map { Data($0) } == [UploadCancelRuntimeTests.file])

@@ -19,7 +19,6 @@ struct KeyExportJobInteropTests {
     /// file with the passphrase and holds exactly those sessions (room, ID, key at the first index, sender key and
     /// claimed key), and the job reports every session exported. `BatchLimitTests` pins the production page of 500.
     @Test func exportJobFileImportsIntoNio() async throws {
-        // Arrange
         let core = try await CoreDevice.create(sender: ToDeviceServer(), oneTimeKeys: 0)
         let keys = try await core.keys()
         let planted = try await ExportFixture.plant(7, rooms: 3, on: core, keys: keys)
@@ -30,13 +29,11 @@ struct KeyExportJobInteropTests {
         let drain = JobDrain(writer: core.writer, readers: core.readers, jobs: jobs, role: .app, time: ManualTimeSource().timeSource, jitter: .none)
         let ticket = exports.submit(KeyExportRequest(destination: file, passphrase: Passphrase("job export")))
 
-        // Act
         _ = try await drain.drainAvailable()
         let nio = try await EIPeer.with(.nio) { nio in
             try await nio.send("import_keys", ["path": .string(file.path(percentEncoded: false)), "passphrase": "job export"])
         }
 
-        // Assert
         guard case .finished(let outcome) = exports.status(of: ticket) else {
             Issue.record("the export did not finish")
             return

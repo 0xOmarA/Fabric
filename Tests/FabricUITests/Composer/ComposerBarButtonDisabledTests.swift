@@ -41,17 +41,14 @@ struct ComposerBarButtonDisabledTests {
     /// Accept (the primary) and Decline (an ordinary action) each draw differently disabled than enabled.
     @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
     func aDisabledBarActionLooksDisabled(appearance: NSAppearance.Name) throws {
-        // Arrange
         let accept = ComposerBarButton(title: "Accept", forward: true)
         let decline = ComposerBarButton(title: "Decline", forward: false)
 
-        // Act
         let acceptEnabled = try Self.fill(of: accept, enabled: true, appearance: appearance)
         let acceptDisabled = try Self.fill(of: accept, enabled: false, appearance: appearance)
         let declineEnabled = try Self.titleAlpha(of: decline, enabled: true, appearance: appearance)
         let declineDisabled = try Self.titleAlpha(of: decline, enabled: false, appearance: appearance)
 
-        // Assert
         #expect(Self.distance(acceptEnabled, acceptDisabled) > 0.1, "Accept's fill \(acceptEnabled) enabled, \(acceptDisabled) disabled")
         #expect(declineEnabled == 1 && declineDisabled < 0.6, "Decline's title alpha \(declineEnabled) enabled, \(declineDisabled) disabled")
     }

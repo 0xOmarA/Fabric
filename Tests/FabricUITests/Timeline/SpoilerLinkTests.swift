@@ -18,7 +18,6 @@ struct SpoilerLinkTests {
         #"{"msgtype":"m.text","body":"see it now","format":"org.matrix.custom.html","formatted_body":"see <span data-mx-spoiler><a href='https://evil.example/x'>tap to reveal</a></span> now"}"#
 
     @Test func theFirstClickRevealsAndOnlyAClickOnTheRevealedLinkOpensIt() async throws {
-        // Arrange
         let scene = try await LinkScene.make(contents: [1: Self.coveredLink])
         let text = try scene.text(of: 1)
         let link = try #require(scene.links(in: text).first)
@@ -34,7 +33,6 @@ struct SpoilerLinkTests {
         let menuWhileCovered = text.linkTarget(at: link.center)
         let elementsWhileCovered = text.regionElements(parent: text).count
 
-        // Act
         text.mouseDown(with: try scene.event(.leftMouseDown, at: link.center))
         text.mouseUp(with: try scene.event(.leftMouseUp, at: link.center))
         let afterFirst = (revealed: text.isRevealed(spoiler), activated: activated)
@@ -45,7 +43,6 @@ struct SpoilerLinkTests {
         let afterSecond = activated
         await scene.close()
 
-        // Assert
         #expect(menuWhileCovered == nil)
         #expect(elementsWhileCovered == 0)
         #expect(afterFirst.revealed)
@@ -58,7 +55,6 @@ struct SpoilerLinkTests {
     /// VoiceOver hears a covered spoiler as hidden, never its words, and the message offers Reveal Spoiler; the action
     /// reveals it, after which the row reads its words, the link is an element VoiceOver can press, and the action is gone.
     @Test func voiceOverRevealsTheSpoilerThroughTheMessagesAction() async throws {
-        // Arrange
         let scene = try await LinkScene.make(contents: [1: Self.coveredLink])
         let text = try scene.text(of: 1)
         let row = try #require(scene.window.rowViews().values.first { $0.textView === text })
@@ -67,14 +63,12 @@ struct SpoilerLinkTests {
         let coveredActions = row.accessibilityCustomActions()?.map(\.name) ?? []
         let reveal = try #require(row.accessibilityCustomActions()?.first { $0.name == L10n.a11yRevealSpoiler() })
 
-        // Act
         let performed = reveal.handler?() ?? false
         let shownLabel = row.accessibilityLabel() ?? ""
         let shownActions = row.accessibilityCustomActions()?.map(\.name) ?? []
         let elements = text.regionElements(parent: row).compactMap { ($0 as? TextRegionElement)?.target }
         await scene.close()
 
-        // Assert
         #expect(coveredLabel.contains(L10n.a11yHiddenSpoiler()), "\(coveredLabel)")
         #expect(!coveredLabel.contains("tap to reveal"), "\(coveredLabel)")
         #expect(coveredActions.contains(L10n.a11yRevealSpoiler()))
@@ -87,7 +81,6 @@ struct SpoilerLinkTests {
 
     /// Space on the message the arrows chose reveals its hidden spoiler, as Reveal Spoiler does, and opens nothing.
     @Test func spaceOnTheChosenMessageRevealsItsSpoiler() async throws {
-        // Arrange
         let scene = try await LinkScene.make(contents: [1: Self.coveredLink])
         let text = try scene.text(of: 1)
         let table = scene.window.timeline.table
@@ -100,13 +93,11 @@ struct SpoilerLinkTests {
                 with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: " ",
                 charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49))
 
-        // Act
         let before = text.hasCoveredSpoiler
         table.keyDown(with: space)
         let after = text.hasCoveredSpoiler
         await scene.close()
 
-        // Assert
         #expect(before)
         #expect(!after)
         #expect(activated.isEmpty)

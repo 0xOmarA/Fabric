@@ -16,11 +16,9 @@ struct SynapseInstanceTests {
     /// process's server may listen there and answer an anonymous `/versions` (2026-11-17, candidate ac8234eb1f: a 200
     /// from Synapse after the stop). Any other server refuses the token.
     @Test func startedInstanceRegistersThroughSharedSecretAndTokenAndLeavesNothing() async throws {
-        // Arrange
         let instance = try await SynapseInstance.start(using: await Self.ownSlot())
         let folder = instance.directory
 
-        // Act
         let alice = try await instance.registerUser(prefix: "alice")
         let whoami = try await instance.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/account/whoami"), as: alice)
         let token = try #require(instance.registrationToken)
@@ -32,7 +30,6 @@ struct SynapseInstanceTests {
         await instance.stop()
         let afterStop = try? await instance.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/account/whoami"), as: alice)
 
-        // Assert
         #expect(whoami.status == 200)
         #expect(try whoami.document().root.decode(String.self, at: "user_id") == alice.userID.rawValue)
         #expect(alice.userID.server.rawValue == "synapse.test")
@@ -46,15 +43,13 @@ struct SynapseInstanceTests {
     /// With registration closed, as a company server runs, `/register` refuses and the instance has no token; its users
     /// still come through the shared secret.
     @Test func closedRegistrationRefusesRegisterButNotTheSharedSecret() async throws {
-        // Arrange
         let options = SynapseOptions(registration: .disabled)
 
         try await SynapseInstance.withInstance(options, using: await Self.ownSlot()) { instance in
-            // Act
+
             let register = try await instance.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/register", body: [:]), as: nil)
             let alice = try await instance.registerUser(prefix: "alice")
 
-            // Assert
             #expect(instance.registrationToken == nil)
             #expect(register.status == 403)
             #expect(alice.userID.server.rawValue == "synapse.test")
@@ -67,7 +62,6 @@ struct SynapseInstanceTests {
     /// provider: Synapse's fetch of its key set at start fails (logged CRITICAL, Synapse keeps running), and with the
     /// endpoints named the redirect needs nothing fetched.
     @Test func identityProviderIsOfferedAndRedirectsToTheProvider() async throws {
-        // Arrange
         let provider = try #require(URL(string: "http://127.0.0.1:9/provider"))
         let options = SynapseOptions(
             passwordSignIn: .refused,
@@ -79,13 +73,12 @@ struct SynapseInstanceTests {
             ssoClientWhitelist: ["http://127.0.0.1/"])
 
         try await SynapseInstance.withInstance(options, using: await Self.ownSlot()) { instance in
-            // Act
+
             let login = try await instance.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/login"), as: nil)
             let redirect = try await Self.redirect(
                 of: instance.baseURL.appending(path: "_matrix/client/v3/login/sso/redirect/oidc-google")
                     .appending(queryItems: [URLQueryItem(name: "redirectUrl", value: "http://127.0.0.1:4321/done")]))
 
-            // Assert
             let flows = try login.document().root.member("flows").elements()
             let types = try flows.map { try $0.decode(String.self, at: "type") }
             #expect(types.contains("m.login.sso"))
@@ -106,12 +99,10 @@ struct SynapseInstanceTests {
     /// Two tenants of the farm's shared Synapse are one server launched once: each registers its own users, which
     /// authenticate as themselves, and the operator command of tuwunel's admin room is refused on Synapse.
     @Test func farmSharesOneSynapseBetweenTenants() async throws {
-        // Arrange
         let configuration = ServerConfiguration(serverName: "farm-synapse.test")
         let first = try await ServerFarm.shared.tenant(configuration, on: .synapse)
         let second = try await ServerFarm.shared.tenant(configuration, on: .synapse)
 
-        // Act
         let alice = try await first.registerUser(prefix: "alice")
         let bob = try await second.registerUser(prefix: "bob")
         let whoami = try await second.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/account/whoami"), as: bob)
@@ -119,7 +110,6 @@ struct SynapseInstanceTests {
             try await first.operatorCommand(.forceLeaveRoom(user: alice.userID, room: try RoomId("!room:farm-synapse.test")))
         }
 
-        // Assert
         #expect(await ServerFarm.shared.launches(of: configuration, on: .synapse) == 1)
         #expect(first.serverURL == second.serverURL)
         #expect(first.homeserver == .synapse)
@@ -131,13 +121,10 @@ struct SynapseInstanceTests {
     /// The shared-secret MAC is the hex HMAC-SHA1 of the NUL-joined parts, as Synapse's admin API documents it; the
     /// value was computed with Python's `hmac.new(b"secret", b"n\x00u\x00p\x00notadmin", hashlib.sha1).hexdigest()`.
     @Test func sharedSecretMacMatchesPythonsHmac() {
-        // Arrange
         let parts = ["n", "u", "p", "notadmin"]
 
-        // Act
         let mac = SharedSecretRegistration.mac(secret: "secret", parts: parts)
 
-        // Assert
         #expect(mac == Self.pythonMac)
     }
 

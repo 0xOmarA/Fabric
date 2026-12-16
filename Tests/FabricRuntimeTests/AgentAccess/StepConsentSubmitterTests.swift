@@ -49,17 +49,14 @@ struct StepConsentSubmitterTests {
     /// An allowed step of a `needsConsent` kind is recorded, then submitted once with its own `CommandID`, its origin
     /// and the consent the rule names.
     @Test func consentedKindIsSubmittedWithItsOwnIdentityOriginAndConsent() async throws {
-        // Arrange
         let id = StepID.random()
         let command = CommandID.random()
         let body = try Self.body(command: command, kind: "test.consented", submitter: .app)
         let doubles = SubmitterDoubles()
         let submitter = Self.submitter(OpenedStep(row: Self.row(id, command: command), body: .opened(body)), grant: Self.securityGrant, doubles: doubles)
 
-        // Act
         let outcome = try await submitter.allow(StepAnswerTerms(row: Self.row(id, command: command)))
 
-        // Assert
         guard case .submit(let submission) = body.action else {
             Issue.record("the body has no command")
             return
@@ -74,7 +71,6 @@ struct StepConsentSubmitterTests {
 
     /// A step of a kind the agent submits only has its answer recorded; nothing is submitted.
     @Test func agentSubmittedKindOnlyRecordsTheAnswer() async throws {
-        // Arrange
         let id = StepID.random()
         let command = CommandID.random()
         let doubles = SubmitterDoubles()
@@ -82,10 +78,8 @@ struct StepConsentSubmitterTests {
             OpenedStep(row: Self.row(id, command: command), body: .opened(try Self.body(command: command, kind: "test.probe", submitter: .agent))),
             grant: Self.securityGrant, doubles: doubles)
 
-        // Act
         let outcome = try await submitter.allow(StepAnswerTerms(row: Self.row(id, command: command)))
 
-        // Assert
         #expect(outcome == .answerRecorded)
         #expect(doubles.answers.recorded == [RecordedAnswer(step: id, answer: .allowed)])
         #expect(doubles.inbox.submitted.isEmpty)
@@ -94,7 +88,6 @@ struct StepConsentSubmitterTests {
     /// After revocation, or for a step already withdrawn, the allow check fails and no consent is built or submitted.
     @Test(arguments: ["revoked", "withdrawn"])
     func stepThatFailsTheAllowCheckSubmitsNothing(case kind: String) async throws {
-        // Arrange
         let id = StepID.random()
         let command = CommandID.random()
         let doubles = SubmitterDoubles()
@@ -104,10 +97,8 @@ struct StepConsentSubmitterTests {
             OpenedStep(row: Self.row(id, state: state, command: command), body: .opened(try Self.body(command: command, kind: "test.consented", submitter: .app))),
             grant: grant, doubles: doubles)
 
-        // Act
         let outcome = try await submitter.allow(StepAnswerTerms(row: Self.row(id, command: command)))
 
-        // Assert
         #expect(outcome == .withdrawn(kind == "revoked" ? .accessRevoked : .notAllowed(.withdrawn)))
         #expect(doubles.inbox.submitted.isEmpty)
     }
@@ -115,7 +106,6 @@ struct StepConsentSubmitterTests {
     /// A body that did not open with its own binding, or a step of another account, is refused as damaged before
     /// anything is recorded or submitted.
     @Test func damagedOrForeignStepIsRefusedBeforeAnythingIsRecorded() async throws {
-        // Arrange
         let id = StepID.random()
         let command = CommandID.random()
         let other = try AccountKey("22222222222222222222222222222222")
@@ -125,11 +115,9 @@ struct StepConsentSubmitterTests {
             OpenedStep(row: Self.row(id, account: other, command: command), body: .opened(try Self.body(command: command, kind: "test.consented", submitter: .app))),
             grant: Self.securityGrant, doubles: doubles)
 
-        // Act
         let failures = [await Self.failure { () throws(StepConsentFailure) in try await damaged.allow(StepAnswerTerms(row: Self.row(id, command: command))) },
             await Self.failure { () throws(StepConsentFailure) in try await foreign.allow(StepAnswerTerms(row: Self.row(id, command: command))) }]
 
-        // Assert
         #expect(failures == [.damaged, .damaged])
         #expect(doubles.answers.recorded.isEmpty)
         #expect(doubles.inbox.submitted.isEmpty)
@@ -139,7 +127,6 @@ struct StepConsentSubmitterTests {
     /// again with other arguments after the shown one went), the Allow is `changed`, and nothing is recorded or
     /// submitted.
     @Test func allowOfARowThatChangedSinceItWasShownRecordsNothing() async throws {
-        // Arrange
         let id = StepID.random()
         let command = CommandID.random()
         let doubles = SubmitterDoubles()
@@ -153,10 +140,8 @@ struct StepConsentSubmitterTests {
             OpenedStep(row: replaced, body: .opened(try Self.body(command: command, kind: "test.consented", submitter: .app))), grant: Self.securityGrant,
             doubles: doubles)
 
-        // Act
         let failure = await Self.failure { () throws(StepConsentFailure) in try await submitter.allow(shown) }
 
-        // Assert
         #expect(failure == .changed)
         #expect(doubles.answers.recorded.isEmpty)
         #expect(doubles.inbox.submitted.isEmpty)

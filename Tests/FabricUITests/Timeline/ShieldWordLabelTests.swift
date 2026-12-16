@@ -60,13 +60,10 @@ struct ShieldWordLabelTests {
         (.sentInClear(.ignoredEdit), "unencrypted edit ignored", "This edit was sent without encryption and was ignored."),
     ])
     func theLabelSaysTheShieldsWordAndTheHelpItsSentence(_ authenticity: AuthenticityMark, word: String, sentence: String) throws {
-        // Arrange
         let item = try Self.row(authenticity)
 
-        // Act
         let spoken = Self.spoken(item)
 
-        // Assert
         #expect(spoken.label == "Bob, 09:00, wire it now, " + word)
         #expect(spoken.help == sentence)
     }
@@ -74,13 +71,10 @@ struct ShieldWordLabelTests {
     /// A message without a shield keeps its label as it was, and its row has no help.
     @Test(arguments: [AuthenticityMark.decrypted(.verified), .notEncrypted])
     func aMessageWithoutAShieldKeepsItsLabelAndHasNoHelp(_ authenticity: AuthenticityMark) throws {
-        // Arrange
         let item = try Self.row(authenticity)
 
-        // Act
         let spoken = Self.spoken(item)
 
-        // Assert
         #expect(spoken.label == "Bob, 09:00, wire it now")
         #expect(spoken.help == nil)
     }
@@ -93,15 +87,12 @@ struct ShieldWordLabelTests {
             "You verified this person's identity before it changed. Verify them again to read their messages."),
     ])
     func aRefusedSenderReadsTheReason(_ reason: UndecryptableReason, short: String, sentence: String) throws {
-        // Arrange
         let item = try Self.row(.notEncrypted)
         let header = try #require(TimelineRowHeader.header(of: item.content))
         let refused = TimelineItem(id: item.id, content: .undecryptable(header, reason))
 
-        // Act
         let spoken = Self.spoken(refused)
 
-        // Assert
         #expect(spoken.label == "Bob, 09:00, " + short)
         #expect(spoken.help == sentence)
     }

@@ -34,18 +34,15 @@ struct GuestVerificationTests {
     /// guest's device sends no signature or cross-signing upload and nothing into the group room, and
     /// every request it sends is on the spec's guest list for v1.19.
     @Test func aGuestsVerificationOfAMemberWithNoDirectChatGoesByToDeviceAndUploadsNoSignature() async throws {
-        // Arrange
         let pair = try await GuestVerificationPair.start()
         let start = pair.world.server.exchanges.count
 
-        // Act
         let end = try await pair.verify(initiatedBy: .guest)
         let requests = pair.world.guestRequests(from: start)
         let pin = try await pair.guestPinOfMember()
         await pair.end()
         let unlisted = try GuestRequestJudge.unlisted(requests, advertising: SpecVersion(major: 1, minor: 19))
 
-        // Assert
         #expect(end.transports == [.toDevice, .toDevice])
         #expect(end.decimals.count == 2)
         #expect(end.decimals[0] != nil)
@@ -66,18 +63,15 @@ struct GuestVerificationTests {
     /// guest list for v1.19.
     @Test(arguments: [GuestVerificationSide.guest, .member])
     func aRequestlessStartBetweenAGuestAndAMemberEndsVerifiedByToDeviceWithoutSignatureUploads(_ initiator: GuestVerificationSide) async throws {
-        // Arrange
         let pair = try await GuestVerificationPair.start()
         let start = pair.world.server.exchanges.count
 
-        // Act
         let end = try await pair.verifyWithoutRequest(initiatedBy: initiator)
         let requests = pair.world.guestRequests(from: start)
         let pin = try await pair.guestPinOfMember()
         await pair.end()
         let unlisted = try GuestRequestJudge.unlisted(requests, advertising: SpecVersion(major: 1, minor: 19))
 
-        // Assert
         #expect(end.transports == [.toDevice, .toDevice])
         #expect(end.decimals.count == 2)
         #expect(end.decimals[0] != nil)

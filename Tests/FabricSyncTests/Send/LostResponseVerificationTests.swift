@@ -29,7 +29,6 @@ struct LostResponseVerificationTests {
     /// already made and the kick waits for the store to show it. At the observation deadline the member event, read back
     /// again, still states `leave`, and the kick counts as done: it succeeds and its row goes, never shown as failed.
     @Test func lostKickIsVerifiedAndCountsAsDoneOnManualTime() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let room = SendHarness.room
         let kick = "POST \(ScriptedSendServer.path(of: Kick(roomId: room, request: KickRequest(userId: Self.bob))))"
@@ -38,7 +37,6 @@ struct LostResponseVerificationTests {
         harness.server.script(member, first: [.json(#"{"membership":"leave"}"#), .json(#"{"membership":"leave"}"#)])
         let intent = try await harness.submit(MembershipCommand(room: room, action: .kick(Self.bob)))
 
-        // Act
         let run = try await harness.launch(watching: [intent])
         let retryDeadline = harness.time.nextDeadline?.after
         let kicksBeforeTheBackoff = harness.server.requests.filter { $0 == kick }.count
@@ -52,7 +50,6 @@ struct LostResponseVerificationTests {
         await run.stop()
         let row = try await harness.intent(intent)
 
-        // Assert
         #expect(retryDeadline == Self.firstBackoff)
         #expect(kicksBeforeTheBackoff == 1)
         #expect(kicksAfterTheBackoff == 2)
@@ -71,7 +68,6 @@ struct LostResponseVerificationTests {
     /// idempotency key (and not the other joined room, whose key is another's), records it, and once the store shows the
     /// join the creation succeeds naming that room. Only one creation is ever posted.
     @Test func lostRoomCreationIsFoundByItsKeyAndNeverPostedAgain() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let other = try RoomId("!other:example.org")
         let created = try RoomId("!created:example.org")
@@ -83,7 +79,6 @@ struct LostResponseVerificationTests {
         harness.server.script(create, first: [.lost])
         let intent = try await harness.submit(CreateRoomCommand(request: CreateRoomRequest(name: "Created once")), lane: .independent)
 
-        // Act
         let run = try await harness.launch(watching: [intent])
         let posted = try #require(harness.server.bodies(of: create).first)
         let key = try JSONDocument.parse(posted).root.member("creation_content").decode(String.self, at: "app.fabric.idempotency_key")
@@ -100,7 +95,6 @@ struct LostResponseVerificationTests {
         await run.stop()
         let room = try await harness.read { snapshot throws(StoreFailure) in try RoomCreations.room(of: intent, in: snapshot) }
 
-        // Assert
         #expect(readBackDeadline == Self.firstBackoff)
         #expect(requestsBeforeTheBackoff == [create])
         #expect(outcomeBeforeTheJoin == [nil])

@@ -15,7 +15,6 @@ import Testing
     /// plan with its measured duration, no thumbnail, a random 32-digit staged name, and a key that opens the ciphertext
     /// to exactly the file's bytes.
     @Test func audioIsStagedThroughTheStagingWriterWithItsDuration() async throws {
-        // Arrange
         let scratch = try TestScratch.newFolder(named: "media")
         let source = scratch.appending(path: "note.wav")
         let wave = Self.wave(sampleRate: 8_000, samples: 4_000)
@@ -23,10 +22,8 @@ import Testing
         let staging = AccountFolder(["staging"], in: scratch)
         let preparer = MediaPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded))
 
-        // Act
         let preparation = try await preparer.prepare(source, name: "note.wav")
 
-        // Assert
         guard case .prepared(let plan) = preparation else {
             Issue.record("expected an audio plan, got \(preparation)")
             return
@@ -42,17 +39,14 @@ import Testing
 
     /// A file AVFoundation reads no track in is not this half's: nothing is staged and the caller sends it as a file.
     @Test func fileWithoutAudioOrVideoIsLeftToTheCore() async throws {
-        // Arrange
         let scratch = try TestScratch.newFolder(named: "media")
         let source = scratch.appending(path: "notes.txt")
         try Data(String(repeating: "notes\n", count: 50).utf8).write(to: source)
         let staging = AccountFolder(["staging"], in: scratch)
         let preparer = MediaPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded))
 
-        // Act
         let preparation = try await preparer.prepare(source, name: "notes.txt")
 
-        // Assert
         #expect(preparation == .notAudioVisual)
         #expect(!FileManager.default.fileExists(atPath: staging.url.path(percentEncoded: false)))
     }
@@ -60,13 +54,10 @@ import Testing
     /// A duration AVFoundation could not load is no duration, never a measured zero declared as
     /// `info.duration: 0`.
     @Test func durationThatCannotBeLoadedIsNone() {
-        // Arrange
         let loaded = Double?.none
 
-        // Act
         let duration = AttachmentDuration(loadedSeconds: loaded)
 
-        // Assert
         #expect(duration == .none)
     }
 
@@ -80,14 +71,11 @@ import Testing
         LoadedDurationCase(seconds: -1, expected: nil),
     ])
     func loadedDurationIsMeasuredInWholeMilliseconds(_ sample: LoadedDurationCase) throws {
-        // Arrange
         let expected =
             try sample.expected.map { try AttachmentDuration.measured(MediaDuration(milliseconds: $0)) } ?? AttachmentDuration.none
 
-        // Act
         let duration = AttachmentDuration(loadedSeconds: sample.seconds)
 
-        // Assert
         #expect(duration == expected)
     }
 

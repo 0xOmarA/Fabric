@@ -35,7 +35,6 @@ struct GuestHistoryBundleTests {
     /// guest list for the advertised version, and the server refused none.
     @Test(arguments: [BundleGeneration.legacy, .authenticated])
     func aHistoryBundleSharedWithAGuestIsReadThroughItsMediaGenerationAndDecryptsThePreInviteMessages(_ generation: BundleGeneration) async throws {
-        // Arrange
         let mac = try LifecycleMac(upgrade: .asTuwunel)
         mac.advertise(generation.versions)
         mac.model.setGuestGate(.strict(try GuestTokenRequests.oracle.get(), advertising: generation.advertised))
@@ -45,10 +44,8 @@ struct GuestHistoryBundleTests {
         let pat = try InProcessPeer(connection: mac.server, account: try mac.model.registerUser("pat"))
         try await pat.uploadKeys()
 
-        // Act
         let round = try await HistoryBundleRound.run(guest: guest, pat: pat, media: media, advertising: generation.advertised, on: mac)
 
-        // Assert
         #expect(round.uploads == 1)
         #expect(round.bundlesSent == 1)
         #expect(round.downloads == [generation.download(of: round.uploaded, by: guest.model.accessToken)])

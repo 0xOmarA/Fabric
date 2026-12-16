@@ -21,7 +21,6 @@ import FabricTestScratchTesting
     /// `GET /rooms/{roomId}/state` as Alice after the last sync.
     @Test func stateMapMatchesTuwunelAfterSnapshotStateAfterAndLegacySyncs() async throws {
         try await TuwunelInstance.withInstance(InstanceVariant(suite: "room-state")) { instance in
-            // Arrange
             let alice = try await instance.registerUser(prefix: "alice")
             let bob = try await instance.registerUser(prefix: "bob")
             let nio = try await NioPeer.start(account: bob, homeserver: instance.baseURL)
@@ -35,7 +34,6 @@ import FabricTestScratchTesting
             let ingest = RoomStateIngest(account: alice.userID)
             let facts = RoomFacts(account: alice.userID)
 
-            // Act
             let initial = try await scenario.sync(since: nil, stateAfter: .requested)
             _ = try await store.write { txn throws(StoreFailure) in try ingest.apply(initial.delta, from: .stream(.skeleton(.initialLogin)), in: &txn) }
             try await scenario.putState("m.room.topic", content: ["topic": "Second"])
@@ -57,7 +55,6 @@ import FabricTestScratchTesting
             let topic = try await store.readers.read { txn throws(StoreFailure) in try facts.state("m.room.topic", of: room, in: txn) }.value
             await nio.stop()
 
-            // Assert
             #expect(initial.usedStateAfter)
             #expect(afterSync.usedStateAfter)
             #expect(!legacy.usedStateAfter)

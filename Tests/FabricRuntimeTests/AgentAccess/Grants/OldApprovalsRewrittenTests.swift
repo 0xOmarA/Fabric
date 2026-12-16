@@ -26,20 +26,17 @@ struct OldApprovalsRewrittenTests {
     /// option kept), moves the module's generation so a running older background part re-reads it, leaves a body build
     /// 6's decoder refuses, and rewrites nothing at the next launch.
     @Test func firstLaunchRewritesTheOldApprovalSoBuildSixCannotReadIt() async throws {
-        // Arrange
         let root = try Build6Root.copy("rewrite")
         let world = try await root.world()
         let before = try await Build6Root.options(of: world)
         let generation = try await world.registry.snapshot().generation
 
-        // Act
         let rewritten = try await world.writer.resealFirstForm()
         let again = try await world.writer.resealFirstForm()
         let after = try await Build6Root.options(of: world)
         let moved = try await world.registry.snapshot().generation
         let grant = try #require(try await world.verified().grants[GrantWorld.claude.key]?.first)
 
-        // Assert
         #expect((try? BuildSixOptions(json: before.root)) != nil)
         #expect((try? before.root.member("asks")) == nil)
         #expect(rewritten == 1)
@@ -54,7 +51,6 @@ struct OldApprovalsRewrittenTests {
     /// The join build 6's background part left in alice's inbox, which asks about joining under the grant and has no
     /// answer, is refused at import: no intent is made, the inbox no longer holds it, and it reads `cancelled`.
     @Test func joinBuildSixQueuedIsRefusedAtImportAndReadsCancelled() async throws {
-        // Arrange
         let root = try Build6Root.copy("queued")
         let owner = try await root.owner()
         let importer = CommandImporter(
@@ -62,13 +58,11 @@ struct OldApprovalsRewrittenTests {
             account: GrantWorld.alice)
         let before = try await owner.status(of: root.queued)
 
-        // Act
         _ = try await importer.importPending()
         let after = try await owner.status(of: root.queued)
         let inInbox = try await owner.inbox.contains(root.queued)
         let intent = try await owner.hasIntent(root.queued)
 
-        // Assert
         #expect(before == .found(.queued))
         #expect(after == .found(.cancelled))
         #expect(!inInbox)
@@ -79,7 +73,6 @@ struct OldApprovalsRewrittenTests {
     /// joining: the gate refuses only what would have had to be asked.
     @Test(arguments: [Build6Admission.allowedStep, .joiningNotAsked])
     func joinBuildSixQueuedImportsWhenItNeedsNoAsking(_ admission: Build6Admission) async throws {
-        // Arrange
         let root = try Build6Root.copy("admitted")
         let world = try await root.world()
         switch admission {
@@ -97,11 +90,9 @@ struct OldApprovalsRewrittenTests {
             inbox: owner.inbox, writer: owner.writer, handlers: owner.handlers, time: ManualTimeSource().timeSource, agentGate: root.gate(),
             account: GrantWorld.alice)
 
-        // Act
         _ = try await importer.importPending()
         let intent = try await owner.hasIntent(root.queued)
 
-        // Assert
         #expect(intent)
     }
 
@@ -109,13 +100,11 @@ struct OldApprovalsRewrittenTests {
     /// made), is removed by the owner's sweep before its engine starts: it reads `cancelled`, and a second sweep finds
     /// nothing.
     @Test func acceptBuildSixImportedIsCancelledBeforeAnythingSends() async throws {
-        // Arrange
         let root = try Build6Root.copy("imported")
         let owner = try await root.owner()
         let before = try await owner.status(of: root.imported)
         let time = ManualTimeSource().timeSource
 
-        // Act
         let cancelled = await AgentIntentSweep.run(
             writer: owner.writer, readers: owner.readers, kinds: owner.kinds, gate: root.gate(), account: GrantWorld.alice, context: .withoutAttention,
             time: time)
@@ -124,7 +113,6 @@ struct OldApprovalsRewrittenTests {
             time: time)
         let after = try await owner.status(of: root.imported)
 
-        // Assert
         #expect(before != .found(.cancelled))
         #expect(before != .unknown)
         #expect(cancelled == 1)
@@ -135,21 +123,18 @@ struct OldApprovalsRewrittenTests {
     /// The same accept with its request under way (its transmission marker armed) stays: it may have reached the server,
     /// and its operation reports what the server answers.
     @Test func acceptWhoseRequestIsUnderWayStays() async throws {
-        // Arrange
         let root = try Build6Root.copy("armed")
         let owner = try await root.owner()
         _ = try await owner.writer.write(.commandImport(TraceID.random()), context: CryptoStore.context) { txn throws(StoreFailure) in
             try IntentTransmission.set(.armed, for: IntentID(root.imported), in: &txn)
         }
 
-        // Act
         let cancelled = await AgentIntentSweep.run(
             writer: owner.writer, readers: owner.readers, kinds: owner.kinds, gate: root.gate(), account: GrantWorld.alice, context: .withoutAttention,
             time: ManualTimeSource().timeSource)
         let after = try await owner.status(of: root.imported)
         let intent = try await owner.hasIntent(root.imported)
 
-        // Assert
         #expect(cancelled == 0)
         #expect(after != .found(.cancelled))
         #expect(intent)

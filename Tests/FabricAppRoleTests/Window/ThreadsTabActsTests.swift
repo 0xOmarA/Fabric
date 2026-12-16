@@ -136,7 +136,6 @@ struct ThreadsTabActsTests {
     /// own reply asks first. Before the fix each of these did nothing, the pane dropping every act while the
     /// conversation's transcript was hidden.
     @Test func everyMessageMenuActWorksInACardOpenedFromTheThreadsTab() async throws {
-        // Arrange
         let open = try await Self.launch()
         await open.waitUntilOwned()
         try await Self.openFromThreadsTab(open)
@@ -151,7 +150,6 @@ struct ThreadsTabActsTests {
         let ownOffered = try Self.menu(of: Self.own, in: open).items.map(\.title)
         print("card menu on Alice's reply: \(offered); on the own reply: \(ownOffered)")
 
-        // Act
         let reacted = try Self.choose(.react, on: Self.reply, in: open)
         await open.scene.settle { prompts.reactionChoices.count == 1 }
         let reactionAsked = prompts.reactionChoices.count
@@ -190,7 +188,6 @@ struct ThreadsTabActsTests {
         }
         await open.close()
 
-        // Assert
         #expect(layout)
         #expect(stillLayout)
         #expect(reacted && reactionAsked == 1)
@@ -206,7 +203,6 @@ struct ThreadsTabActsTests {
     /// ⌘T (Conversation › Add Reaction) with focus in the card's timeline asks for a reaction to the card's message, the
     /// Threads tab showing; before the fix the item was enabled and did nothing.
     @Test func addReactionKeyInTheCardAsksForAReactionBesideTheThreadsTab() async throws {
-        // Arrange
         let open = try await Self.launch()
         try await Self.openFromThreadsTab(open)
         let window = open.window
@@ -219,13 +215,11 @@ struct ThreadsTabActsTests {
         let focusInCard = window.window?.firstResponder === card.table
         let enabled = window.canPerform(.react)
 
-        // Act
         window.perform(.react)
         await open.scene.settle { prompts.reactionChoices.count == 1 }
         let asked = prompts.reactionChoices.count
         await open.close()
 
-        // Assert
         #expect(layout)
         #expect(focusInCard)
         #expect(enabled)
@@ -236,7 +230,6 @@ struct ThreadsTabActsTests {
     /// are disabled, since the conversation's transcript they would act on is hidden, and ⌘E opens no editor there.
     /// Before the fix the first three were enabled and did nothing, and ⌘E opened an editor in the hidden transcript.
     @Test func messageCommandsAreDisabledOverTheThreadsTabWithNoThreadOpen() async throws {
-        // Arrange
         let open = try await Self.launch()
         let window = open.window
         try await open.showRoomWithRows(open.rooms[0])
@@ -245,14 +238,12 @@ struct ThreadsTabActsTests {
         window.window?.makeFirstResponder(list.table)
         let hidden = window.timeline.view.isHiddenOrHasHiddenAncestor && !window.split.isRightCardShown
 
-        // Act
         let enabled = [MenuCommand.reply, .replyInThread, .react, .editLastMessage].filter(window.canPerform)
         window.perform(.editLastMessage)
         let editor = window.pane.inlineEditor
         let focusInList = window.window?.firstResponder === list.table
         await open.close()
 
-        // Assert
         #expect(enabledOnMessages == [.reply, .react, .editLastMessage])
         #expect(hidden)
         #expect(enabled == [])
@@ -262,7 +253,6 @@ struct ThreadsTabActsTests {
 
     @Test(arguments: [false, true])
     func upInsideAnEmptyReplyBoxEditsThatThreadsOwnReply(collapsed: Bool) async throws {
-        // Arrange
         let later = try [EventId("$later-1:fabric.test"), EventId("$later-2:fabric.test")]
         let open = try await Self.launch(laterReplies: collapsed ? later : [])
         let list = try await Self.showThreadsTab(open)
@@ -271,12 +261,10 @@ struct ThreadsTabActsTests {
         _ = await open.scene.rest()
         let field = try #require(list.replyComposer?.textView)
 
-        // Act
         field.doCommand(by: #selector(NSResponder.moveUp(_:)))
         let card = open.window.threadCard
         await open.scene.settle { card.inlineEditor != nil }
 
-        // Assert
         #expect(open.window.pane.inlineEditor == nil)
         #expect(card.inlineEditor?.message.event == Self.own)
         #expect(card.inlineEditor?.composer.textView.string == "see you there")
@@ -289,7 +277,6 @@ struct ThreadsTabActsTests {
     /// reaction; ⌘E edits the own reply in its row of the card, with focus in the editor. Before the fix they acted on
     /// the hidden transcript and did nothing, or opened an editor there.
     @Test func messageCommandsActOnTheOpenThreadOverTheThreadsTab() async throws {
-        // Arrange
         let open = try await Self.launch()
         try await Self.openFromThreadsTab(open)
         let window = open.window
@@ -299,7 +286,6 @@ struct ThreadsTabActsTests {
         let layout = Self.threadsTabWithCard(open)
         let composer = try #require(window.threadCard.composer)
 
-        // Act
         let enabled = [MenuCommand.reply, .react, .editLastMessage].filter(window.canPerform)
         window.perform(.reply)
         let cardReply = composer.replyState
@@ -313,7 +299,6 @@ struct ThreadsTabActsTests {
         let focusInCard = (window.window?.firstResponder as? NSView)?.isDescendant(of: window.threadCard.view) == true
         await open.close()
 
-        // Assert
         #expect(layout)
         #expect(enabled == [.reply, .react, .editLastMessage])
         #expect(cardReply == .replyingOrEditing)

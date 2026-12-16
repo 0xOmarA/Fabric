@@ -22,14 +22,12 @@ struct CallBackOutcomeTests {
         CallBackPress(answer: .placed, title: nil),
     ])
     func callBackSaysWhyNoCallWasPlaced(_ press: CallBackPress) async throws {
-        // Arrange
         let actions = RecordingActions()
         actions.callBackAnswer = press.answer
         let controller = Self.controller(CallWindowContent(CallFacts.test(.ended(.remoteHangup(.leftRoom)), media: .voice), callBack: true), actions)
         controller.loadViewIfNeeded()
         let name = controller.nameCapsuleText
 
-        // Act
         let button = try #require(controller.button(for: .callBack))
         button.performClick(nil)
         let pending = (button.isEnabled, button.accessibilityLabel())
@@ -38,7 +36,6 @@ struct CallBackOutcomeTests {
         await controller.pressesSettled()
         let title = controller.nameCapsuleText
 
-        // Assert
         #expect(requested.count == 1 && actions.callBackCount == 1)
         #expect(!pending.0 && pending.1 == "Calling…")
         #expect(button.isEnabled)
@@ -48,17 +45,14 @@ struct CallBackOutcomeTests {
     /// A failure text the call showed before it ended goes when it ends: the ended window shows the name, not the
     /// failure of a call that is over.
     @Test func failureOfTheCallGoesWhenItEnds() {
-        // Arrange
         let controller = Self.controller(CallWindowContent(CallFacts.test(.connected(.good), media: .voice)), RecordingActions())
         controller.loadViewIfNeeded()
         controller.showFailure("Couldn't put the call on hold")
         let during = controller.statusText
 
-        // Act
         controller.apply(CallWindowContent(CallFacts.test(.ended(.remoteHangup(.leftRoom)), media: .voice), callBack: true))
         let ended = controller.nameCapsuleText
 
-        // Assert
         #expect(during == "Couldn't put the call on hold")
         #expect(ended != during)
     }

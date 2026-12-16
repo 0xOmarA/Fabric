@@ -34,7 +34,6 @@ struct MediaSourceLifetimeTests {
     /// A timeline image source whose owners let go is freed although a row's read is under way: the read ends and its
     /// subscription goes back to the repository.
     @Test func timelineImageSourceWhoseOwnersLetGoEndsItsReadAndGivesItsSubscriptionBack() async throws {
-        // Arrange
         let activity = Activity.tracked()
         let files = try CountingMediaFiles.overRepository(named: "image-source")
         var source = await MediaSourceBuilding.built(in: activity) { RepositoryMediaInterest(repository: files, scale: 2) }
@@ -43,11 +42,9 @@ struct MediaSourceLifetimeTests {
         let whileHeld = SourceReading(activity: activity, files: files)
         let reference = HeldWeakly(source)
 
-        // Act
         source = nil
         await activity.quiescent()
 
-        // Assert
         #expect(whileHeld.live == 1)
         #expect(whileHeld.subscribed.count == 1)
         #expect(reference.isFreed, "the source's read kept the source alive")
@@ -58,7 +55,6 @@ struct MediaSourceLifetimeTests {
     /// An inline image source whose owners let go is freed although a text's read is under way: the read ends and its
     /// subscription goes back to the repository.
     @Test func inlineImageSourceWhoseOwnersLetGoEndsItsReadAndGivesItsSubscriptionBack() async throws {
-        // Arrange
         let activity = Activity.tracked()
         let files = try CountingMediaFiles.overRepository(named: "inline-source")
         var source = await MediaSourceBuilding.built(in: activity) { RepositoryInlineImages(repository: files) }
@@ -67,11 +63,9 @@ struct MediaSourceLifetimeTests {
         let whileHeld = SourceReading(activity: activity, files: files)
         let reference = HeldWeakly(source)
 
-        // Act
         source = nil
         await activity.quiescent()
 
-        // Assert
         #expect(whileHeld.live == 1)
         #expect(whileHeld.subscribed.count == 1)
         #expect(reference.isFreed, "the source's read kept the source alive")
@@ -82,17 +76,14 @@ struct MediaSourceLifetimeTests {
     /// A timeline showing image rows that goes with its window, nothing having hidden it, gives every image interest
     /// back to its source.
     @Test func timelineFreedWithItsWindowGivesBackItsImageInterest() async throws {
-        // Arrange
         let store = try await ListsStore.make(named: "window-images")
         try await store.join(Self.room, name: "Pictures", members: [ListsStore.alice])
         try await store.sync((0..<3).map(Self.photoMessage))
         let media = TimelineMediaInterestTests.RecordingMedia()
 
-        // Act
         let shown = await Self.showImagesAndLetGo(store, media: media)
         await store.release()
 
-        // Assert
         #expect(shown.heldWhileShown > 0)
         #expect(shown.controller.isFreed)
         #expect(media.held.isEmpty)
@@ -100,17 +91,14 @@ struct MediaSourceLifetimeTests {
 
     /// The timeline's inline images, let go while texts still hold interest, give every interest back to their source.
     @Test func inlineImagesLetGoGiveBackEveryInterest() throws {
-        // Arrange
         let source = RecordingInlineImages(delivering: nil)
         var inline: TimelineInlineImages? = TimelineInlineImages(source: source, scale: 2)
         _ = inline?.subscribe(Self.emote, points: 18) { _ in }
         _ = inline?.subscribe(Self.emote, points: 36) { _ in }
         let heldWhileKept = source.held
 
-        // Act
         inline = nil
 
-        // Assert
         #expect(heldWhileKept == 2)
         #expect(source.held == 0)
     }
@@ -130,7 +118,6 @@ struct MediaSourceLifetimeTests {
     }
 
     @Test func placedPhotoBridgesToTheRealDownloadButNeverOverAnEdit() throws {
-        // Arrange
         let source = TimelineMediaInterestTests.KeepingMedia()
         let interest = TimelineMediaInterest(source: source)
         let preview = try TimelineMediaInterestTests.picture()
@@ -142,7 +129,6 @@ struct MediaSourceLifetimeTests {
         let other = TimelineItem(id: row, content: .media(try Self.photo()))
         let frame = NSRect(x: 0, y: 0, width: 600, height: 200)
 
-        // Act
         source.uploadPictures?.keepUpload(preview, for: transaction)
         let pending = interest.shownTile(for: placed)
         let replacement = interest.shownTile(for: edited)
@@ -153,7 +139,6 @@ struct MediaSourceLifetimeTests {
         let failure = interest.shownTile(for: placed)
         deliver(.picture(preview))
 
-        // Assert
         #expect(pending == .preview(preview))
         #expect(replacement == .placeholder)
         #expect(unrelated == .placeholder)

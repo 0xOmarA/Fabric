@@ -15,11 +15,9 @@ struct SharingPolicyStoreTests {
     /// Each policy reads back as the account's choice and as the room's override, the effective policy follows the
     /// override, and a cleared override leaves the room inheriting the account's choice.
     @Test func storedPolicyRoundTripsEveryCase() async throws {
-        // Arrange
         let unit = try await CoreUnitStore.make()
         let before = try await unit.read { txn throws(StoreFailure) in try SharingPolicyStore.settings(of: Self.room, in: txn) }
 
-        // Act
         var read: [SharingPolicySettings] = []
         for policy in SharingPolicy.allCases {
             read.append(
@@ -34,7 +32,6 @@ struct SharingPolicyStoreTests {
             return try SharingPolicyStore.settings(of: Self.room, in: txn)
         }
 
-        // Assert
         #expect(before == SharingPolicySettings(account: .notChosen, room: .inheritsAccount))
         #expect(read == SharingPolicy.allCases.map { SharingPolicySettings(account: .chosen($0), room: .overrides($0)) })
         #expect(cleared == SharingPolicySettings(account: .chosen(.allDevices), room: .inheritsAccount))
@@ -42,7 +39,6 @@ struct SharingPolicyStoreTests {
 
     /// A stored code no build defines makes the account's choice, and a room's override, a store fault.
     @Test func anUnknownStoredPolicyIsRefused() async throws {
-        // Arrange
         let unit = try await CoreUnitStore.make()
         let other = try RoomId("!other:fabric.test")
         try await unit.write { txn throws(StoreFailure) in
@@ -50,7 +46,6 @@ struct SharingPolicyStoreTests {
             try txn.execute(UnknownRoomPolicyWrite.insert, try txn.intern(other), effect: .bookkeeping)
         }
 
-        // Act
         let account = await Self.failure { () async throws -> AccountSharingPolicy in
             try await unit.read { txn throws(StoreFailure) in try SharingPolicyStore.account(in: txn) }
         }
@@ -58,7 +53,6 @@ struct SharingPolicyStoreTests {
             try await unit.read { txn throws(StoreFailure) in try SharingPolicyStore.settings(of: other, in: txn) }
         }
 
-        // Assert
         #expect(account == .corruptRow)
         #expect(override == .corruptRow)
     }

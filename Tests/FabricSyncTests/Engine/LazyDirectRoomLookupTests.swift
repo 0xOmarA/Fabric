@@ -12,30 +12,24 @@ struct LazyDirectRoomLookupTests {
     /// The direct chat's summary names Bob as its one hero and counts two joined members, and no member event of Bob
     /// was sent: opening a chat with Bob finds this room instead of creating a second one.
     @Test func lazilyLoadedDirectChatIsFoundFromTheServersSummary() async throws {
-        // Arrange
         let local = try await Self.synced(joined: 2)
 
-        // Act
         let found = try await local.read { snapshot throws(StoreFailure) in
             try DirectRooms.existing(with: Self.bob, account: LocalEngine.me, presence: .joinedOrInvited, in: snapshot)
         }
 
-        // Assert
         #expect(found == .existing(try RoomId(Self.room)))
     }
 
     /// The same chat whose summary counts three joined members is shared with someone besides Bob: no direct chat
     /// with Bob alone exists.
     @Test func lazilyLoadedRoomWithAThirdMemberIsNoDirectChat() async throws {
-        // Arrange
         let local = try await Self.synced(joined: 3)
 
-        // Act
         let found = try await local.read { snapshot throws(StoreFailure) in
             try DirectRooms.existing(with: Self.bob, account: LocalEngine.me, presence: .joinedOrInvited, in: snapshot)
         }
 
-        // Assert
         #expect(found == .none)
     }
 

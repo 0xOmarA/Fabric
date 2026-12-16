@@ -50,10 +50,8 @@ struct PinsTabRenders {
     /// Each appearance of set A renders the window with the Pins tab chosen, each PNG beside its sidecar; the sidecar
     /// draws the two pinned messages' words, Ben's above Priya's, inside the cards, and the Pins tab's label with its count.
     @Test func pinsTabRendersInLightAndDark() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "pins-tab")
 
-        // Act
         let run = try await DesignScene.run(seeding: Self.recipe) { scene, corpus in
             let session = corpus.session
             let room = try #require(corpus.manifest.rooms[.designReview])
@@ -73,7 +71,6 @@ struct PinsTabRenders {
             return outputs
         }
 
-        // Assert
         let outputs = run.value
         #expect(outputs.count == RenderSet.a.appearances.count)
         for output in outputs {
@@ -90,11 +87,9 @@ struct PinsTabRenders {
     /// card for the pin being fetched, then Priya's card; the skeleton is part of the second card and reads nothing to
     /// VoiceOver. Answered 404 afterwards, the pin leaves the list.
     @Test func pinsTabRendersWhileAPinLoads() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "pins-tab")
         let pending = try EventId(Self.pendingPin)
 
-        // Act
         let run = try await DesignScene.run(seeding: Self.recipe) { scene, corpus in
             let session = corpus.session
             let room = try #require(corpus.manifest.rooms[.designReview])
@@ -123,7 +118,6 @@ struct PinsTabRenders {
             return outputs
         }
 
-        // Assert
         let outputs = run.value
         #expect(outputs.count == RenderSet.a.appearances.count)
         for output in outputs {

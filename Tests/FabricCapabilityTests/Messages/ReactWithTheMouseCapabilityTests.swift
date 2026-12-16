@@ -50,7 +50,6 @@ struct ReactWithTheMouseCapabilityTests {
     /// an annotation of Bob's message with the key she clicked, and the row shows both pills as hers.
     @Test func aReactionChosenWithTheMouseReachesTheServer() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -61,7 +60,6 @@ struct ReactWithTheMouseCapabilityTests {
             try await app.settle("Bob's message in Alice's timeline") { (try? app.shownItem(message)) != nil }
             app.prompts.showsRealPicker = true
 
-            // Act
             try await app.pressHoverCell(L10n.actionsAddReaction(), on: message)
             let first = try Self.clickEmoji(at: 0, in: app)
             try await app.settle("the first reaction placed") { Self.reactions(on: message, in: app).contains { $0.key == first.key && Self.isPlaced($0.own) } }
@@ -76,7 +74,6 @@ struct ReactWithTheMouseCapabilityTests {
             let second = try Self.clickEmoji(at: 1, in: app)
             try await app.settle("the second reaction placed") { Self.reactions(on: message, in: app).contains { $0.key == second.key && Self.isPlaced($0.own) } }
 
-            // Assert
             let atTuwunel = try await scenario.server.messageEvents(of: room, as: bob.account).filter { $0.type == "m.reaction" }
             #expect(first.hit == "ComposerEmojiGridView" && second.hit == "ComposerEmojiGridView", "\(first.hit), \(second.hit)")
             #expect(first.key != second.key)

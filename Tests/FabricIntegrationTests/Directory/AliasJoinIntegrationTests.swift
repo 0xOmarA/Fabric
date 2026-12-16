@@ -32,7 +32,6 @@ struct AliasJoinIntegrationTests {
     @Test
     func aliasJoinNoDuplicateAndJoin504StillJoins() async throws {
         try await EngineFixture.with(proxyClock: .virtual) { fixture in
-            // Arrange
             let owner = try await AdminOwner.acquire(fixture, setup: SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain")))
             let bob = try await fixture.net.server.registerUser(prefix: "bob")
             let executor = try EndpointExecutor(server: fixture.net.server)
@@ -48,7 +47,6 @@ struct AliasJoinIntegrationTests {
                 .replace(ReplacementResponse(status: 504, body: .text("<html><body>504 Gateway Time-out</body></html>"), contentType: "text/html"), forward: .after),
                 times: 1)
 
-            // Act
             let outcome = try await owner.running { run in
                 _ = try await owner.untilCommitted("the first sync is committed") { snapshot throws(StoreFailure) in try EngineProbes.token(snapshot) }
                 let resolved = try await reader.resolve(alias)
@@ -89,7 +87,6 @@ struct AliasJoinIntegrationTests {
             let members = try await fixture.joinedMembers(of: room)
             let joinPosts = try await fixture.net.proxy.counters().requests.filter { $0.key.hasPrefix("POST /_matrix/client/v3/join/") }.values.reduce(0, +)
 
-            // Assert
             #expect(outcome.resolved.room == room)
             #expect(outcome.resolved.servers == [try ServerName(fixture.net.server.serverName)])
             #expect(outcome.plan == .join(MembershipCommand(room: room, action: .join(via: [try ServerName(fixture.net.server.serverName)]))))

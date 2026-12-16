@@ -18,7 +18,6 @@ struct OwnProfileReadBackTests {
     /// a plain read asked meanwhile still joins.
     @Test
     func aReadBackWaitsForTheReadUnderWayAndReadsAgain() async throws {
-        // Arrange
         let server = HeldProfileServer()
         let reads = OwnProfileReads(feed: ChangeFeed(), read: { await server.read() }, stored: { nil }, activations: .notFollowed)
         let (joins, joined) = AsyncStream<Void>.makeStream()
@@ -28,7 +27,6 @@ struct OwnProfileReadBackTests {
         async let opening = reads.read(.asked)
         _ = await arrivals.next()
 
-        // Act
         async let readBack = reads.read(.readBack)
         async let joining = reads.read(.asked)
         let first: Void? = await waiters.next()
@@ -38,7 +36,6 @@ struct OwnProfileReadBackTests {
         let readBackState = await readBack
         let joiningState = await joining
 
-        // Assert
         try #require(first != nil && second != nil, "the read-back and the plain read did not both wait for the opening read")
         #expect(openingState == .loaded(HeldProfileServer.before))
         #expect(joiningState == .loaded(HeldProfileServer.before))

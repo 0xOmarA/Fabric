@@ -26,18 +26,15 @@ struct InviteJoinBundleTests {
     /// Bob invites the account and sends it a bundle; the stream then delivers the account's join. The join is recorded
     /// with bob and the response's `Date`, bob's earlier bundle becomes importable, and carol's stays stored.
     @Test func syncedJoinFromAnInviteLetsTheInvitersBundleImport() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         local.server.dateAnswers(Self.joinedAt)
         local.server.answer(since: nil, with: .body(Self.invite(nextBatch: "s1")))
         local.server.answer(since: "s1", with: .body(Self.join(nextBatch: "s2", invited: true)))
         try await Self.storeBundles(from: [Self.bob, Self.carol], receivedAt: Self.joinedAt.advanced(by: .seconds(-3_600)), in: local.writer)
 
-        // Act
         try await local.apply(through: "s2")
         let outcome = try await Self.outcome(in: local.writer)
 
-        // Assert
         #expect(outcome.bobJoin == .joined(at: Self.joinedAt))
         #expect(outcome.carolJoin == .notRecorded)
         #expect(outcome.bobBundle == .importing)
@@ -47,17 +44,14 @@ struct InviteJoinBundleTests {
     /// A join the stream delivers for a room the account was never invited to records no inviter, so a bundle in it
     /// stays stored.
     @Test func joinWithoutAnInviteImportsNothing() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         local.server.dateAnswers(Self.joinedAt)
         local.server.answer(since: nil, with: .body(Self.join(nextBatch: "s1", invited: false)))
         try await Self.storeBundles(from: [Self.bob], receivedAt: Self.joinedAt.advanced(by: .seconds(-3_600)), in: local.writer)
 
-        // Act
         try await local.apply(through: "s1")
         let outcome = try await Self.outcome(in: local.writer)
 
-        // Assert
         #expect(outcome.bobJoin == .notRecorded)
         #expect(outcome.bobBundle == .stored)
     }
@@ -65,7 +59,6 @@ struct InviteJoinBundleTests {
     /// The join intent's recording (Fabric accepted the invite, Law 16) reports the join with the answer's `Date`
     /// before the stream shows it, and a bundle bob sends after the join finds the recorded join.
     @Test func acceptedInviteRecordsTheInviterWhenTheServerAnswers() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         try await harness.invite(Self.room, stripped: [Self.ownInvite, Self.create])
         let own = OwnDevice(user: SendHarness.me, device: try DeviceId("SENDDEVICE"), account: harness.schema.store.account)
@@ -73,11 +66,9 @@ struct InviteJoinBundleTests {
         let answer = MembershipAnswer(answeredAt: .known(Self.joinedAt))
         let join = MembershipCommand(room: Self.room, action: .join(via: []))
 
-        // Act
         _ = try await harness.write { txn throws(StoreFailure) in try kind.record(.request, answer, join, in: &txn) }
         let recorded = try await harness.write { txn throws(StoreFailure) in try BundleJoinWindows.join(Self.room, inviter: Self.bob, in: txn) }
 
-        // Assert
         #expect(recorded == .joined(at: Self.joinedAt))
     }
 

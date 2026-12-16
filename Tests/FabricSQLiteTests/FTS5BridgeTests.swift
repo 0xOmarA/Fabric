@@ -56,15 +56,12 @@ struct FTS5BridgeTests {
     /// Fails if the tokenizer drops `FTS5_TOKEN_COLOCATED` (`x` would be at 1 and `b` at 2), or keeps the mark byte in
     /// the token (`x` would match nothing).
     @Test func colocatedTokenSharesThePreviousPosition() throws {
-        // Arrange
         let connection = try Self.table()
         try Self.insert(connection, 1, t: "a\u{1F}\u{1D}x\u{1F}b")
 
-        // Act
         let x = try Self.instances(connection, "t : \"x\"")
         let b = try Self.instances(connection, "t : \"b\"")
 
-        // Assert
         #expect(x[1] == [[0, 0, 0]])
         #expect(b[1] == [[0, 0, 1]])
     }
@@ -72,16 +69,13 @@ struct FTS5BridgeTests {
     /// A query string is cut like a row, so `"a␟b"` is the phrase `a` then `b`, and a colocated token stands in for
     /// its word in a phrase. Fails if query strings are not cut at U+001F (the phrase would be one unknown token).
     @Test func queryStringsAreCutIntoPhrases() throws {
-        // Arrange
         let connection = try Self.table()
         try Self.insert(connection, 1, t: "a\u{1F}\u{1D}x\u{1F}b")
 
-        // Act
         let inOrder = try Self.instances(connection, "t : \"a\u{1F}b\"")
         let throughColocated = try Self.instances(connection, "t : \"x\u{1F}b\"")
         let reversed = try Self.instances(connection, "t : \"b\u{1F}a\"")
 
-        // Assert
         #expect(inOrder[1] == [[0, 0, 0]])
         #expect(throughColocated[1] == [[0, 0, 0]])
         #expect(reversed.isEmpty)
@@ -90,30 +84,24 @@ struct FTS5BridgeTests {
     /// Instances carry the phrase number in expression order and the column: the second phrase of `"b" OR "a"` is
     /// `a`, and a field column match reports column 1. Fails if the function swaps fields or the byte order.
     @Test func instancesReportPhraseColumnAndPosition() throws {
-        // Arrange
         let connection = try Self.table()
         try Self.insert(connection, 7, t: "a\u{1F}c\u{1F}b", f: "k:1\u{1F}c:!room")
 
-        // Act
         let rows = try Self.instances(connection, "(t : \"b\" OR t : \"a\") AND f : \"c:!room\"")
 
-        // Assert
         #expect(rows[7]?.sorted { $0.lexicographicallyPrecedes($1) } == [[0, 0, 2], [1, 0, 0], [2, 1, 1]])
     }
 
     /// Without the bridge FTS5 cannot open a table over `fabric`: the registration is what makes the search file
     /// usable, on every connection. Fails if the tokenizer were found some other way (a stale global registration).
     @Test func tableNeedsTheBridgeOnItsConnection() throws {
-        // Arrange
         let path = try TestScratch.newFolder(named: "fts5").appending(path: "plain.sqlite").path(percentEncoded: false)
         let connection = try SQLiteConnection(path: path, mode: .createIfMissing)
 
-        // Act
         let failure = #expect(throws: SQLiteFailure.self) {
             try connection.execute("CREATE VIRTUAL TABLE doc USING fts5(t, tokenize='fabric')")
         }
 
-        // Assert
         #expect(failure?.message.contains("fabric") == true)
     }
 }

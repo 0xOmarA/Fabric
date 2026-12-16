@@ -19,7 +19,6 @@ struct ProcessAccessTests {
     /// holds no runtime of it) and yet vends that account's request sender, the episode's own, so a directory read in
     /// `serving(.onDemand)` runs while the app owns.
     @Test func onDemandEpisodeVendsASenderWhileTheAppOwns() async throws {
-        // Arrange
         let unit = try await RuntimeUnit.make(role: .agent)
         let account = try await unit.signIn()
         try await unit.writeAsOwner(of: account.key) { txn throws(StoreFailure) in try txn.setLifecycle(.initialized) }
@@ -37,7 +36,6 @@ struct ProcessAccessTests {
         let running = Task { await episode.run() }
         await recorder.waitFor { $0 == .observing(.blocked(.outOfScope)) }
 
-        // Act
         await episode.apply(OwnershipPlan(scope: .only([account.key]), posting: .silent))
         let history = await recorder.waitFor { state in
             switch state {
@@ -52,7 +50,6 @@ struct ProcessAccessTests {
         await stopping.value
         await running.value
 
-        // Assert
         #expect(history == [.observing(.blocked(.outOfScope)), .observing(.lowerPriority)])
         #expect(!history.contains { $0.isOwning || $0 == .acquiring })
         #expect(owned == nil)
@@ -71,7 +68,6 @@ struct ProcessAccessTests {
     /// and the episode run as tracked tasks of the unit's clocks and the test settles after each step, so the relay has
     /// followed the switch and the acquisition before the commit, whatever order the scheduler runs the tasks in.
     @Test func processAccessReadsOwnershipFactsAndChangesAcrossEpisodes() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .app, time: time.timeSource)
         let member = try await unit.signIn()
@@ -98,7 +94,6 @@ struct ProcessAccessTests {
         await time.settle()
         _ = subscription.drain()
 
-        // Act
         let owned = await access.ownership(of: member.key)
         let writer = try #require(await episode.coordinator.runtime(of: member.key)?.writer)
         let committed = try await writer.write(.commandImport(TraceID.random()), context: RuntimeUnit.context) { txn throws(StoreFailure) in
@@ -113,7 +108,6 @@ struct ProcessAccessTests {
         await access.episodeEnded()
         let ended = await access.ownership(of: member.key)
 
-        // Assert
         #expect(idleOwnership == .notOwned)
         #expect(owned == .owned)
         #expect(ended == .notOwned)
@@ -134,7 +128,6 @@ struct ProcessAccessTests {
     /// publishes a record at the commit's version; a position read when `run()` starts would already include the
     /// commit, and the feed would carry nothing.
     @Test func changeSourceRunAfterTheOwnersCommitStillCarriesIt() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .app, time: time.timeSource)
         let member = try await unit.signIn()
@@ -156,7 +149,6 @@ struct ProcessAccessTests {
         }
         await time.settle()
 
-        // Act
         let following = time.activity.root("test.changes") { await changes.run() }
         await time.settle()
         let carried = subscription.drain()
@@ -165,7 +157,6 @@ struct ProcessAccessTests {
         await episode.quit(.terminating)
         await running.value
 
-        // Assert
         #expect(carried.map { $0.version >= committed.record.version } == [true])
     }
 
@@ -173,7 +164,6 @@ struct ProcessAccessTests {
     /// itself: nothing of the account changes in this process again, so its relay and the agent's tasks over it end
     /// instead of waiting for the process to exit.
     @Test func aChangeSourceEndsOnceTheProcessForgetsItsAccount() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
         let member = try await unit.signIn()
@@ -188,14 +178,12 @@ struct ProcessAccessTests {
         await time.settle()
         let before = ended.withLock { $0 }
 
-        // Act
         await access.forget(member.key)
         await time.settle()
         let after = ended.withLock { $0 }
         following.cancel()
         await following.value
 
-        // Assert
         #expect(!before)
         #expect(after)
     }
@@ -205,7 +193,6 @@ struct ProcessAccessTests {
     /// sender, not the stand-in's; after the episode ends a new wait parks again with no answer, and cancelling it
     /// answers `cancelled`. Each park is shown by the tracked activity reaching quiescence with the waiter parked.
     @Test func idleSenderWaitParksUntilAnEpisodeAndAgainAfterIt() async throws {
-        // Arrange
         let unit = try await RuntimeUnit.make(role: .agent)
         let spareServer = unit.spareServer()
         let spare = try unit.spareRuntime(spareServer: spareServer)
@@ -217,7 +204,6 @@ struct ProcessAccessTests {
         await activity.quiescent()
         let parkedWhileIdle = activity.snapshot
 
-        // Act
         await access.switchTo(ProcessAccess.Episode(runtime: episode))
         let vended = await waiting.value
         await access.episodeEnded()
@@ -227,7 +213,6 @@ struct ProcessAccessTests {
         afterEnd.cancel()
         let cancelled = await afterEnd.value
 
-        // Assert
         #expect(parkedWhileIdle?.live == 1)
         #expect(parkedWhileIdle?.parked == ["test.senderWait"])
         #expect(parkedWhileIdle?.external == [])

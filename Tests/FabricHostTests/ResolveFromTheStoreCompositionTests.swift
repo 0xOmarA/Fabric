@@ -21,7 +21,6 @@ struct ResolveFromTheStoreCompositionTests {
     /// server, which asks the address's server, before the grant was applied, and a Read and Send client could make it do
     /// so 600 times a minute.
     @Test func addressesResolveOnlyFromTheStoreForReadsAndPlans() async throws {
-        // Arrange
         let world = try await GetMessageCompositionTests.world(named: "resolve-store", scope: "readAndSend")
         let server = world.world.host.server
         Self.answerLookups(server)
@@ -31,7 +30,6 @@ struct ResolveFromTheStoreCompositionTests {
             ("send_message", #"{"conversation":"%@","markdown":"hello"}"#), ("rename_conversation", #"{"conversation":"%@","name":"New name"}"#),
         ]
 
-        // Act
         var answers: [String: [String: JSONValue]] = [:]
         var id = 10
         for (tool, template) in calls {
@@ -44,7 +42,6 @@ struct ResolveFromTheStoreCompositionTests {
         let requests = Self.paths(server, after: before)
         await world.world.stop(world.serving)
 
-        // Assert
         for (tool, _) in calls {
             let byTarget = answers[tool] ?? [:]
             #expect(GetMessageCompositionTests.code(byTarget["!nowhere:example.org"] ?? .null) == "conversation_not_found", "\(tool): \(byTarget)")
@@ -61,7 +58,6 @@ struct ResolveFromTheStoreCompositionTests {
     /// other request. The breach (row 6): the plan looked the address up first, so its server heard of it before Alice
     /// was asked, and heard of it even when she said no.
     @Test func aJoinByAnUnknownAddressAsksFirstAndSendsTheAddressOnlyInTheJoin() async throws {
-        // Arrange
         let world = try await GetMessageCompositionTests.world(named: "resolve-join", scope: "readAndSend")
         let server = world.world.host.server
         Self.answerLookups(server)
@@ -69,7 +65,6 @@ struct ResolveFromTheStoreCompositionTests {
         server.answerAlways(join, with: .response(.ok(["room_id": "!new:other.example"])))
         let before = server.exchanges.count
 
-        // Act
         let call = await world.connection.call(10, "join_conversation", ##"{"conversation":"#new:other.example","wait_seconds":0}"##)[member: "result"]
         try await world.world.settle()
         let beforeAllow = Self.paths(server, after: before)
@@ -81,7 +76,6 @@ struct ResolveFromTheStoreCompositionTests {
         let afterAllow = Self.paths(server, after: before)
         await world.world.stop(world.serving)
 
-        // Assert
         #expect(call[member: "isError"] != true, "\(call)")
         #expect(beforeAllow.isEmpty, "\(beforeAllow)")
         #expect(step[member: "kind"] == "joining", "\(steps)")
@@ -99,7 +93,6 @@ struct ResolveFromTheStoreCompositionTests {
     /// server answers the creation step's own check first (the joined rooms and their create events, none of them this
     /// creation's), which it makes before it creates.
     @Test func aFirstMessageToSomeoneNewReadsTheProfileOnlyAfterTheAllow() async throws {
-        // Arrange
         let world = try await GetMessageCompositionTests.world(named: "resolve-person", encrypted: "included", scope: "readAndSend")
         let server = world.world.host.server
         let profile = RequestPattern(.get, pathPrefix: "/_matrix/client/v3/profile/")
@@ -111,7 +104,6 @@ struct ResolveFromTheStoreCompositionTests {
             with: .response(.ok(["creator": "@alice:fabric.test", "room_version": "10"])))
         let before = server.exchanges.count
 
-        // Act
         let call = await world.connection.call(10, "message_person", #"{"person":"@ghost:other.example","markdown":"Hello","wait_seconds":0}"#)[
             member: "result"]
         try await world.world.settle()
@@ -127,7 +119,6 @@ struct ResolveFromTheStoreCompositionTests {
             member: "result"]
         await world.world.stop(world.serving)
 
-        // Assert
         #expect(call[member: "isError"] != true, "\(call)")
         #expect(beforeAllow.isEmpty, "\(beforeAllow)")
         #expect(step[member: "kind"] == "first_contact", "\(steps)")

@@ -22,12 +22,10 @@ struct GuestSessionRequestsTests {
     /// `/joined_rooms` or `/keys/changes`.
     @Test(arguments: [RuntimeRole.app, .agent])
     func aGuestOwnerTakesEncryptedTrafficWithGuestListedOperationsOnly(_ role: RuntimeRole) async throws {
-        // Arrange
         let session = try await GuestChat.start(role: role, rooms: [.encrypted])
         let encrypted = session.rooms[0]
         let start = session.world.server.exchanges.count
 
-        // Act
         let secret = try await session.bob.send(text: "secret message", in: encrypted)
         await session.world.act(
             as: session.bobAccount, .put, "/_matrix/client/v3/rooms/\(GuestWorld.segment(encrypted))/send/m.room.encrypted/undecryptable",
@@ -54,7 +52,6 @@ struct GuestSessionRequestsTests {
         }
         let unlistedReads = requests.filter { $0.path.hasSuffix("/joined_rooms") || $0.path.hasSuffix("/keys/changes") }
 
-        // Assert
         #expect(unlisted == [])
         #expect(keySharing.map(\.path) == [])
         #expect(unlistedReads.map(\.path) == [])
@@ -67,12 +64,10 @@ struct GuestSessionRequestsTests {
     /// DC 9.10), its answer reaches the room once, and it stores the removal as a leave.
     @Test(arguments: [RuntimeRole.app, .agent])
     func aGuestOwnersMarkersAnswerAndRemovalUseGuestListedOperationsOnly(_ role: RuntimeRole) async throws {
-        // Arrange
         let session = try await GuestChat.start(role: role, rooms: [.plain, .plain, .plain])
         let (plain, other, removed) = (session.rooms[0], session.rooms[1], session.rooms[2])
         let start = session.world.server.exchanges.count
 
-        // Act
         _ = try await session.bob.send(text: "plain message", in: plain)
         _ = try await session.bob.send(
             ["msgtype": "m.text", "body": "hi guest", "m.mentions": ["user_ids": [.string(session.world.guest.userId.rawValue)]]], type: "m.room.message", in: plain)
@@ -95,7 +90,6 @@ struct GuestSessionRequestsTests {
         let markers = requests.filter { $0.path.contains("/receipt/") || $0.path.hasSuffix("/read_markers") || $0.path.contains("/account_data/") }
         let answers = requests.filter { $0.method == .put && $0.path.contains("/rooms/\(GuestWorld.segment(plain))/send/m.room.message/") }
 
-        // Assert
         #expect(unlisted == [])
         #expect(markers.map(\.path) == [])
         #expect(answers.count == 1)

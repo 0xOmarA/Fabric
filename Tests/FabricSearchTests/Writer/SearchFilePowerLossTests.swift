@@ -21,17 +21,14 @@ struct SearchFilePowerLossTests {
     /// before their changes are durable in the search file (the deliberate mistake: delete up to the applied commit),
     /// which a cut that loses the search file's last commits turns into a missing record or a rebuild verdict.
     @Test func everyPowerCutIsRepairedFromTheOutbox() async throws {
-        // Arrange
         let workload = OutboxWorkload()
         let tally = OutboxTally()
 
-        // Act
         let report = try await PowerCutMatrix.run(scenario: workload, models: OutboxWorkload.models) { cutCase, reading in
             tally.record(reading)
             return OutboxWorkload.violations(of: cutCase, in: reading)
         }
 
-        // Assert
         #expect(report.findings == [], "\(report.findings.prefix(5))")
         #expect(report.cuts >= 10)
         #expect(tally.redoneAfterACut > 0)

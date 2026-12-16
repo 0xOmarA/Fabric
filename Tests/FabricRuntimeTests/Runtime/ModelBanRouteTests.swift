@@ -23,7 +23,6 @@ struct ModelBanRouteTests {
     /// Noor bans Sam, who joined, with a reason; Sam's membership is `ban`. Noor unbans Sam; it is `leave`. A second unban
     /// of Sam, now not banned, is refused with 403, and so is a ban by Sam, who is not joined.
     @Test func banAndUnbanAnswerAndWriteTheMembership() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: time)
         let model = ServerModel(server: server)
@@ -36,7 +35,6 @@ struct ModelBanRouteTests {
         let target: JSONValue = ["user_id": .string(samAccount.userId.rawValue), "reason": "spam"]
         let noorTarget: JSONValue = ["user_id": .string(noorAccount.userId.rawValue)]
 
-        // Act
         let ban = try await Self.post("ban", in: room, target, as: noorAccount, on: server)
         let banned = model.membership(of: samAccount.userId, in: room)
         let unban = try await Self.post("unban", in: room, target, as: noorAccount, on: server)
@@ -44,7 +42,6 @@ struct ModelBanRouteTests {
         let unbanAgain = try await Self.post("unban", in: room, target, as: noorAccount, on: server)
         let banBySam = try await Self.post("ban", in: room, noorTarget, as: samAccount, on: server)
 
-        // Assert
         #expect(ban == 200)
         #expect(banned == "ban")
         #expect(unban == 200)

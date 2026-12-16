@@ -14,7 +14,6 @@ struct RefresherYieldTests {
     /// A yield waits until the last nanosecond of its 5 s limit for a refresh on the wire, then abandons it: the
     /// in-flight mark stays for the next owner and every later call answers that ownership was lost.
     @Test func aYieldAbandonsARefreshStillOnTheWireExactlyAtItsLimitAndLeavesItInFlight() async throws {
-        // Arrange
         let fixture = try await RefresherFixture.make()
         let gate = Gate()
         fixture.sender.script(.refresh, .held(gate, RefresherFixture.refreshed("access-1", "refresh-1")))
@@ -29,7 +28,6 @@ struct RefresherYieldTests {
         }
         await fixture.time.continuous.sleepers(atLeast: 1)
 
-        // Act
         await fixture.time.advance(by: .seconds(5) - .nanoseconds(1))
         let returnedBeforeTheLimit = returned.isMarked
         await fixture.time.advance(by: .nanoseconds(1))
@@ -40,7 +38,6 @@ struct RefresherYieldTests {
         let row = try await fixture.row()
         await fixture.writer.release()
 
-        // Assert
         #expect(returnedBeforeTheLimit == false)
         #expect(finish == .abandoned)
         #expect(later == .ownershipLost)
@@ -51,7 +48,6 @@ struct RefresherYieldTests {
 
     /// A refresh that ends within the limit settles the yield at once: the clock never reaches the limit.
     @Test func aYieldSettlesAsSoonAsTheRefreshOnTheWireEndsWithinItsLimit() async throws {
-        // Arrange
         let fixture = try await RefresherFixture.make()
         let gate = Gate()
         fixture.sender.script(.refresh, .held(gate, RefresherFixture.refreshed("access-1", "refresh-1")))
@@ -61,14 +57,12 @@ struct RefresherYieldTests {
         let yielding = fixture.time.activity.root("test.yield") { await refresher.finishInFlight(within: .seconds(5)) }
         await fixture.time.continuous.sleepers(atLeast: 1)
 
-        // Act
         gate.open()
         let finish = await yielding.value
         await refreshing.value
         let row = try await fixture.row()
         await fixture.writer.release()
 
-        // Assert
         #expect(finish == .settled)
         #expect(fixture.time.continuous.now.offset == .zero)
         #expect(row.refreshState == .idle)

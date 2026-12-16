@@ -17,9 +17,6 @@ struct FixtureLongToolTestsUntrustedTextGenericTests {
     /// `UntrustedTextGeneric.untrustedTextStaysInDataFields` over each case and era.
     @Test(arguments: FixtureLongToolTests.toolCases, [MCPClientEra.modern, .legacy])
     func untrustedTextStaysInDataFields(toolCase: ToolCase, era: MCPClientEra) async throws {
-        // Arrange
-        // Act
-        // Assert
         try await UntrustedTextGeneric.untrustedTextStaysInDataFields(toolCase: toolCase, era: era)
     }
 }

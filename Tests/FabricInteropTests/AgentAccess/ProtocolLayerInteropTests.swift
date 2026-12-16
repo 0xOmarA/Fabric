@@ -18,7 +18,6 @@ struct ProtocolLayerInteropTests {
     /// probe a zero budget: the host cannot answer before the fallback continues it, so the timeout path runs at once.
     @Test
     func sdkSpeaksToTheProtocolLayerInBothEras() async throws {
-        // Arrange
         let host = try await ProtocolOnlyHostProcess.start(executable: try FabricHostBinary.url())
         let client = try await MCPClientPeer.start()
         let payloadBytes = 5 * 1024 * 1024 - 1_880
@@ -26,7 +25,6 @@ struct ProtocolLayerInteropTests {
         let expectedEcho = Self.hex(SHA256.hash(data: Data(repeating: UInt8(ascii: "x"), count: payloadBytes)))
         let expectedBlob = Self.hex(SHA256.hash(data: Data((0..<blobBytes).map { UInt8($0 % 251) })))
 
-        // Act
         var versions: [String] = []
         var echoes: [String] = []
         var blobs: [String] = []
@@ -47,7 +45,6 @@ struct ProtocolLayerInteropTests {
         await client.stop()
         await host.stop()
 
-        // Assert
         #expect(versions == ["2026-07-28", "2025-11-25", "2025-06-18"])
         #expect(echoes == Array(repeating: expectedEcho, count: 3))
         #expect(blobs == Array(repeating: expectedBlob, count: 3))

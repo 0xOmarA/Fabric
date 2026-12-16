@@ -12,12 +12,10 @@ struct OwnersPrivateWordTests {
     /// types, tool fields and log lines) or of its documents, holds the word in any case; the scan reads every such file,
     /// so a new one that uses the word fails here.
     @Test func noStringSourceOrDocumentUsesTheOwnersPrivateWord() throws {
-        // Arrange
         let root = StringsFixtures.repositoryRoot
         let folders = ["Localization", "Sources"].map { root.appending(path: $0, directoryHint: .isDirectory) }
         let suffixes = [".strings", ".stringsdict", ".swift", ".md"]
 
-        // Act
         var scanned = 0
         var holding: [String] = []
         for folder in folders {
@@ -33,7 +31,6 @@ struct OwnersPrivateWordTests {
             }
         }
 
-        // Assert
         #expect(scanned > 500, "the scan read \(scanned) files")
         #expect(holding.isEmpty, "files holding the owner's private word: \(holding)")
     }

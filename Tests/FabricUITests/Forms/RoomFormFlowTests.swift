@@ -31,7 +31,6 @@ struct RoomFormFlowTests {
     /// A Create the server refuses for another reason than the address says why under the field and leaves Create as
     /// the one way to try again: no second, smaller Try Again beside the sentence (V1N-13).
     @Test func aRefusedCreateOffersCreateAlone() async throws {
-        // Arrange
         var script = ScriptedRoomGateways.Script()
         script.create = { _ in .failed(.connection(.noAnswer)) }
         let model = CreateRoomModel(creator: ScriptedRoomGateways(script), offer: .plainRoomsOnly, time: ManualTimeSource().timeSource)
@@ -41,14 +40,12 @@ struct RoomFormFlowTests {
         draft.name = "General"
         sheet.prefill(draft, step: 3)
 
-        // Act
         sheet.createPressed()
         await model.settled()
         Self.apply(sheet)
         let words = TestViews.visibleWords(in: sheet.view)
         let buttons = TestViews.all(FormButton.self, in: sheet.view).map(\.title)
 
-        // Assert
         #expect(words.contains(RoomAdminCopy.failure(.connection(.noAnswer))), "\(words)")
         #expect(!buttons.contains(FormsCopy.tryAgain), "\(buttons)")
         #expect(buttons.filter { $0 == FormsCopy.create }.count == 1, "\(buttons)")
@@ -58,7 +55,6 @@ struct RoomFormFlowTests {
     /// may have 242 characters, and Next keeps step 2 for a 243-character one, saying how long it may be; the model
     /// refuses an address no alias could hold.
     @Test func anAddressLongerThanAnAliasMayBeStaysOnStepTwo() async throws {
-        // Arrange
         let model = CreateRoomModel(creator: ScriptedRoomGateways(ScriptedRoomGateways.Script()), offer: .plainRoomsOnly, time: ManualTimeSource().timeSource)
         let sheet = CreateRoomSheetController(model: model, context: NewRoomContext(server: "example.org"))
         _ = NSWindow(contentViewController: sheet)
@@ -67,7 +63,6 @@ struct RoomFormFlowTests {
         draft.rule = .public
         draft.typedAddress = String(repeating: "a", count: 243)
 
-        // Act
         let fits = CreateRoomModel.addressProblem(String(repeating: "a", count: 242), visibility: .publicRoom, server: "example.org")
         let noServer = CreateRoomModel.addressProblem(String(repeating: "a", count: 254), visibility: .privateRoom)
         sheet.prefill(draft, step: 2)
@@ -75,7 +70,6 @@ struct RoomFormFlowTests {
         let step = sheet.stepShown
         let words = TestViews.visibleWords(in: sheet.view)
 
-        // Assert
         #expect(fits == nil)
         #expect(noServer == .addressTooLong(maximum: 253))
         #expect(step == 2)
@@ -90,7 +84,6 @@ struct RoomFormFlowTests {
     /// its empty text back when editing ended, so Create found no one to invite.
     @Test(arguments: [PeopleEntry.typed, .setThroughAccessibility])
     func aMatrixIDEnteredInThePeopleFieldIsInvited(_ entry: PeopleEntry) async throws {
-        // Arrange
         let specs = Recorded<CreateRoomSpec>()
         var script = ScriptedRoomGateways.Script()
         script.create = { spec in
@@ -110,7 +103,6 @@ struct RoomFormFlowTests {
         let fields = AccessibilityAudit.audit(window.contentView).elements.filter { $0.label == FormsCopy.peoplePlaceholder }
         let views = TestViews.all(PeopleTokenField.self, in: window.contentView ?? sheet.view).count
 
-        // Act
         switch entry {
         case .typed:
             input.currentEditor()?.insertText(Self.bob.rawValue)
@@ -124,7 +116,6 @@ struct RoomFormFlowTests {
         await model.settled()
         window.close()
 
-        // Assert
         #expect(editing)
         #expect(fields.count == 1 && views == 1, "the window holds \(views) People fields, \(fields.count) read: \(fields.map(\.path))")
         #expect(edited == Self.bob.rawValue, "the field editor, which holds the field's text while it has the keyboard, kept \(edited ?? "nothing")")
@@ -136,7 +127,6 @@ struct RoomFormFlowTests {
     /// line came or went) keeps the same People field with what it holds, so the ID typed is still invited: a rebuilt step
     /// with a fresh field had dropped it, and had left an earlier copy that an assistive application could fill instead.
     @Test func stepThreeDrawnAgainKeepsTheFieldAndWhatItHolds() async throws {
-        // Arrange
         let specs = Recorded<CreateRoomSpec>()
         var script = ScriptedRoomGateways.Script()
         script.create = { spec in
@@ -154,7 +144,6 @@ struct RoomFormFlowTests {
         window.makeFirstResponder(before)
         before.currentEditor()?.insertText(Self.bob.rawValue)
 
-        // Act
         sheet.showStep(3)
         let after = sheet.picker?.field.input
         let fields = TestViews.all(PeopleTokenField.self, in: window.contentView ?? sheet.view).count
@@ -162,7 +151,6 @@ struct RoomFormFlowTests {
         await model.settled()
         window.close()
 
-        // Assert
         #expect(after === before)
         #expect(fields == 1)
         #expect(specs.values.map(\.invitees) == [[Self.bob]])
@@ -179,7 +167,6 @@ struct RoomFormFlowTests {
     /// The name may stay empty (3.17.2): Next passes step 1 with no name, and Create sends the room unnamed instead of
     /// refusing it on step 3, where there is no name field.
     @Test func anEmptyNameReachesTheCreation() async throws {
-        // Arrange
         let specs = Recorded<CreateRoomSpec>()
         var script = ScriptedRoomGateways.Script()
         script.create = { spec in
@@ -190,14 +177,12 @@ struct RoomFormFlowTests {
         let sheet = CreateRoomSheetController(model: model)
         _ = NSWindow(contentViewController: sheet)
 
-        // Act
         sheet.next()
         sheet.next()
         let step = sheet.stepShown
         sheet.createPressed()
         await model.settled()
 
-        // Assert
         #expect(step == 3)
         #expect(specs.values.map(\.name) == [""])
         #expect(model.state == .created(Self.room))
@@ -207,7 +192,6 @@ struct RoomFormFlowTests {
     /// on a version that has additional creators, never in space mode; once someone is ticked step 3 shows the
     /// co-creator line, and the ticked person reaches the creation as a co-creator.
     @Test func coCreatorItemFollowsTheOfferAndReachesTheCreation() async throws {
-        // Arrange
         let specs = Recorded<CreateRoomSpec>()
         var script = ScriptedRoomGateways.Script()
         script.create = { spec in
@@ -230,7 +214,6 @@ struct RoomFormFlowTests {
         }
         let menuTitles = { (sheet: CreateRoomSheetController) in sheet.picker?.field.menu(forChipAt: 0).items.map(\.title) ?? [] }
 
-        // Act
         let titles = [menuTitles(offered), menuTitles(plain), menuTitles(spaceMode)]
         let lineBefore = TestViews.visibleWords(in: offered.view).contains(FormsCopy.coCreatorsLine)
         let tick = offered.picker?.field.menu(forChipAt: 0).items.first { $0.title == FormsCopy.coCreator }
@@ -239,7 +222,6 @@ struct RoomFormFlowTests {
         offered.createPressed()
         await model.settled()
 
-        // Assert
         #expect(titles[0].contains(FormsCopy.coCreator))
         #expect(!titles[1].contains(FormsCopy.coCreator) && !titles[2].contains(FormsCopy.coCreator))
         #expect(!lineBefore && lineAfter)
@@ -252,7 +234,6 @@ struct RoomFormFlowTests {
     /// conversation; text that names no room leaves it disabled and opens nothing; a guest's band opens rooms too, and
     /// no Open searches the directory.
     @Test func addressBandOpensTheRoomItNames() async throws {
-        // Arrange
         let gateways = ScriptedRoomGateways()
         let guestGateways = ScriptedRoomGateways()
         let guest = LiveCapabilities(AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded)))
@@ -276,7 +257,6 @@ struct RoomFormFlowTests {
         }
         var enabled: [Bool] = []
 
-        // Act
         enabled.append(type(page, "hello"))
         Self.press(page.openButton)
         for text in ["#climbing:example.org", "https://matrix.to/#/!abc:example.org?via=elsewhere.org", "matrix:r/garden:example.org?action=join"] {
@@ -288,7 +268,6 @@ struct RoomFormFlowTests {
         await model.settled()
         await guestModel.settled()
 
-        // Assert
         #expect(enabled == [false, true, true, true, true])
         #expect(
             opened == [
@@ -305,7 +284,6 @@ struct RoomFormFlowTests {
     /// `restricted` or `knock_restricted` child naming the space offers its members Join. Join All joins only the rows
     /// that offer Join, never knocking; Ask to Join sends the knock with the message typed in its popover.
     @Test func spaceBrowserRowsFollowTheirJoinRules() async throws {
-        // Arrange
         let children = [
             Self.child("alpha", rule: nil), Self.child("knock", rule: .knock), Self.child("board", rule: .invite), Self.child("team", rule: .restricted),
             Self.child("mixed", rule: .knockRestricted, allowed: [Self.space]), Self.child("elsewhere", rule: .knockRestricted, allowed: [try RoomId("!other:example.org")]),
@@ -323,7 +301,6 @@ struct RoomFormFlowTests {
         let labels = { TestViews.all(RoomRowView.self, in: page.view).map { $0.accessibilityLabel() ?? "" } }
         let titled = { (title: String) in TestViews.all(FormButton.self, in: page.view).filter { $0.title == title } }
 
-        // Act
         let rows = labels()
         let joins = titled(FormsCopy.join).count
         let askButtons = titled(FormsCopy.askToJoin)
@@ -343,7 +320,6 @@ struct RoomFormFlowTests {
         Self.apply(page)
         let words = TestViews.visibleWords(in: page.view)
 
-        // Assert
         #expect(rows.count == 6)
         #expect(rows[0].contains("public room") && rows[1].contains("private room") && rows[3].contains("private room"))
         #expect(rows[2].contains(FormsCopy.needsInvitation))
@@ -361,7 +337,6 @@ struct RoomFormFlowTests {
     /// account already asked to join (its stored membership is `knock`) shows "Request sent" and sends no second knock;
     /// the space without a topic shows its main address, from its own chunk, under the title.
     @Test func spaceBrowserOffersFollowTheRoomsTheAccountIsIn() async throws {
-        // Arrange
         let other = try RoomId("!other:example.org")
         let children = [
             SpaceChild(
@@ -387,7 +362,6 @@ struct RoomFormFlowTests {
         Self.apply(page)
         let titled = { (title: String) in TestViews.all(FormButton.self, in: page.view).filter { $0.title == title } }
 
-        // Act
         let offers = children.map { $0.offer(in: Self.space) }
         let words = TestViews.visibleWords(in: page.view)
         let asks = titled(FormsCopy.askToJoin).count
@@ -398,7 +372,6 @@ struct RoomFormFlowTests {
         Self.press(page.question?.joinButton)
         await model.settled()
 
-        // Assert
         #expect(offers == [.membersOnly(UserText("Design Team")), .join, .join, .askToJoin])
         #expect(words.contains(FormsCopy.membersOnly("Design Team")))
         #expect(words.contains(FormsCopy.requestSent))
@@ -409,16 +382,13 @@ struct RoomFormFlowTests {
 
     /// The space browser's second header row (3.16.3) shows the space's topic, and its main address when it has none.
     @Test func spaceBrowserHeaderShowsTheAddressWithoutATopic() {
-        // Arrange
         let address = "#design:example.org"
 
-        // Act
         let withTopic = SpaceBrowserPageController.secondRow(topic: "Everything about design", address: address)
         let withoutTopic = SpaceBrowserPageController.secondRow(topic: nil, address: address)
         let emptyTopic = SpaceBrowserPageController.secondRow(topic: "", address: address)
         let neither = SpaceBrowserPageController.secondRow(topic: nil, address: nil)
 
-        // Assert
         #expect(withTopic == "Everything about design")
         #expect(withoutTopic == address && emptyTopic == address)
         #expect(neither.isEmpty)
@@ -427,7 +397,6 @@ struct RoomFormFlowTests {
     /// Name and Photo's Edit over the avatar (3.18.2) opens its menu; Choose Photo… takes the file the panel gives, which
     /// enables Save Changes, and saving sends the photo.
     @Test func namePhotoEditChoosesAPhotoAndSavesIt() async throws {
-        // Arrange
         let settings = RoomSettings(name: "Plans", topic: "", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
         let gateways = ScriptedRoomGateways()
         let model = RoomSettingsModel(room: Self.room, settings: settings, editor: gateways, time: ManualTimeSource().timeSource)
@@ -446,7 +415,6 @@ struct RoomFormFlowTests {
         let window = ShownWindow.holding(sheet)
         let save = { TestViews.all(FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges } }
 
-        // Act
         let enabledAtFirst = save()?.isEnabled
         Self.press(sheet.editPhotoButton)
         let items = menus.first?.items.map(\.title)
@@ -457,7 +425,6 @@ struct RoomFormFlowTests {
         Self.press(save())
         await model.settled()
 
-        // Assert
         #expect(enabledAtFirst == false)
         #expect(items == [FormsCopy.choosePhoto])
         #expect(sheet.photo == .choose(RoomPhotoChoice(file: file)))
@@ -473,7 +440,6 @@ struct RoomFormFlowTests {
     /// page, with no Try Again, since saving again would be refused again (DESIGN 3.21.3; C-303). Fails if Try Again
     /// shows, Learn More is missing or opens another page.
     @Test func aSaveRefusedForAnAccountLimitOffersLearnMoreNotTryAgain() async throws {
-        // Arrange
         let page = try #require(URL(string: "https://example.org/storage"))
         let settings = RoomSettings(name: "Plans", topic: "", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
         let model = RoomSettingsModel(room: Self.room, settings: settings, editor: LimitEditor(page: page), time: ManualTimeSource().timeSource)
@@ -484,7 +450,6 @@ struct RoomFormFlowTests {
         sheet.prefill(settings.with(name: "Garden"))
         let save = try #require(TestViews.all(FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges })
 
-        // Act
         Self.press(save)
         await model.settled()
         sheet.view.layoutSubtreeIfNeeded()
@@ -493,7 +458,6 @@ struct RoomFormFlowTests {
         TestViews.all(FormButton.self, in: sheet.view).first { $0.title == FormsCopy.learnMore }.map(Self.press)
         sheetWindow.close()
 
-        // Assert
         #expect(problem?.hasSuffix("You've reached a limit on your server. This limit can be raised.") == true, "\(String(describing: problem))")
         #expect(!titles.contains(FormsCopy.tryAgain) && titles.contains(FormsCopy.learnMore), "\(titles)")
         #expect(opened == [page], "\(opened)")
@@ -502,7 +466,6 @@ struct RoomFormFlowTests {
     /// The account limit's line on a refused save names the account's server, which the window gives the form, as the
     /// other room forms' limit lines do (C-303). Fails if it says "your server" though the form knows the server.
     @Test func aSaveRefusedForAnAccountLimitNamesTheAccountsServer() async throws {
-        // Arrange
         let page = try #require(URL(string: "https://example.org/storage"))
         let settings = RoomSettings(name: "Plans", topic: "", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
         let model = RoomSettingsModel(
@@ -512,13 +475,11 @@ struct RoomFormFlowTests {
         sheet.prefill(settings.with(name: "Garden"))
         let save = try #require(TestViews.all(FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges })
 
-        // Act
         Self.press(save)
         await model.settled()
         let problem = sheet.saveProblem
         sheetWindow.close()
 
-        // Assert
         #expect(problem?.hasSuffix("You've reached a limit on example.org. This limit can be raised.") == true, "\(String(describing: problem))")
     }
 
@@ -526,7 +487,6 @@ struct RoomFormFlowTests {
     /// typed and says another change is still being saved, and the Allow Guests box goes back to what the room keeps
     /// instead of showing a value that was not saved.
     @Test func aSaveWhileAnotherRunsKeepsWhatWasTypedAndTheBoxItsValue() async throws {
-        // Arrange
         let settings = RoomSettings(name: "Plans", topic: "", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
         let release = Gate()
         let model = RoomSettingsModel(room: Self.room, settings: settings, editor: HeldEditor(release: release), time: ManualTimeSource().timeSource)
@@ -540,7 +500,6 @@ struct RoomFormFlowTests {
         sheet.prefill(settings.with(name: "Garden"))
         let save = try #require(TestViews.all(FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges })
 
-        // Act
         Self.press(save)
         guests.isOn.toggle()
         Self.press(guests)
@@ -552,7 +511,6 @@ struct RoomFormFlowTests {
         sheetWindow.close()
         tabWindow.close()
 
-        // Assert
         #expect(problem == FormsCopy.anotherSaveRuns)
         #expect(kept == "Garden")
         #expect(box == false)
@@ -562,7 +520,6 @@ struct RoomFormFlowTests {
     /// power levels keep the account from writing its photo draws the avatar without Edit, one that lets it draws Edit,
     /// and a guest, who sets no room photo, gets none either.
     @Test func editPhotoShowsOnlyWhereThePhotoCanBeSet() async throws {
-        // Arrange
         let settings = RoomSettings(name: "Plans", topic: "", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
         let time = ManualTimeSource().timeSource
         let refused = RoomSettingsModel(room: Self.room, settings: settings, editor: PhotoPermission(allowed: false), time: time)
@@ -573,13 +530,11 @@ struct RoomFormFlowTests {
         await allowed.settled()
         await guest.settled()
 
-        // Act
         let sheets = [refused, allowed, guest].map { SettingsEditSheet(model: $0, kind: .name) }
         let windows = sheets.map { ShownWindow.holding($0) }
         let offered = sheets.map { $0.editPhotoButton != nil }
         windows.forEach { $0.close() }
 
-        // Assert
         #expect(offered == [false, true, false])
     }
 
@@ -587,7 +542,6 @@ struct RoomFormFlowTests {
     /// application out of process reads (row B11): performing it asks for one picture as the menu's item does, without
     /// the menu, and the chosen file enables Save Changes.
     @Test func namePhotoEditOffersChoosePhotoAsAVoiceOverAction() async throws {
-        // Arrange
         let settings = RoomSettings(name: "Plans", topic: "", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
         let model = RoomSettingsModel(room: Self.room, settings: settings, editor: ScriptedRoomGateways(), time: ManualTimeSource().timeSource)
         let sheet = SettingsEditSheet(model: model, kind: .name)
@@ -601,12 +555,10 @@ struct RoomFormFlowTests {
         let window = ShownWindow.holding(sheet)
         let save = { TestViews.all(FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges } }
 
-        // Act
         let actions = sheet.editPhotoButton?.accessibilityCustomActions() ?? []
         let performed = actions.first?.handler?()
         await sheet.photoSettled()
 
-        // Assert
         #expect(actions.map(\.name) == [FormsCopy.choosePhoto])
         #expect(performed == true)
         #expect(menus.isEmpty)
@@ -618,7 +570,6 @@ struct RoomFormFlowTests {
 
     /// A saved room portrait uses the shared 96 pt binding, and the removal is only a draft until Save.
     @Test func nameAndPhotoShowsTheExistingImageAndOffersItsRemoval() async throws {
-        // Arrange
         let address = try MxcUri("mxc://example.org/room-portrait")
         let settings = RoomSettings(name: "Plans", topic: "", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed, avatar: address)
         let source = try DeliveringAvatars()
@@ -633,7 +584,6 @@ struct RoomFormFlowTests {
         let menu = sheet.photoMenu().items.map(\.title)
         let actions = try #require(sheet.editPhotoButton?.accessibilityCustomActions())
 
-        // Act
         let remove = try #require(actions.first { $0.name == AccountFormCopy.removePhoto })
         let removed = remove.handler?()
         let draft = sheet.photo
@@ -643,7 +593,6 @@ struct RoomFormFlowTests {
         Self.press(save)
         await model.settled()
 
-        // Assert
         #expect(visible == .photo(source.image) && avatar.side == 96)
         #expect(source.asked.map(\.uri) == [address])
         #expect(menu == [FormsCopy.choosePhoto, AccountFormCopy.removePhoto])
@@ -656,7 +605,6 @@ struct RoomFormFlowTests {
     /// A chosen file that is not a picture is not taken: the photo stays as it was, Save Changes stays off, and the
     /// sheet says why under the photo; the file is read once, when it is chosen, never again as the sheet redraws.
     @Test func aFileThatIsNotAPictureIsRefusedWithAWord() async throws {
-        // Arrange
         let settings = RoomSettings(name: "Plans", topic: "", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
         let model = RoomSettingsModel(room: Self.room, settings: settings, editor: ScriptedRoomGateways(), time: ManualTimeSource().timeSource)
         let sheet = SettingsEditSheet(model: model, kind: .name)
@@ -673,14 +621,12 @@ struct RoomFormFlowTests {
         let window = ShownWindow.holding(sheet)
         let save = { TestViews.all(FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges } }
 
-        // Act
         Self.press(sheet.editPhotoButton)
         let choose = menus.first?.items.first { $0.title == FormsCopy.choosePhoto }
         _ = choose.flatMap { item in item.action.map { NSApplication.shared.sendAction($0, to: item.target, from: item) } }
         await sheet.photoSettled()
         let words = TestViews.visibleWords(in: sheet.view)
 
-        // Assert
         #expect(sheet.photo == .unchanged)
         #expect(save()?.isEnabled == false)
         #expect(words.contains(FormsCopy.notAPicture("notes.txt")))
@@ -692,7 +638,6 @@ struct RoomFormFlowTests {
     /// (the test, on the main actor, runs on while the read waits), the photo is not taken yet, and it is taken when the
     /// read ends.
     @Test func namePhotoReadsTheChosenFileWithoutHoldingTheSheet() async throws {
-        // Arrange
         let settings = RoomSettings(name: "Plans", topic: "", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
         let model = RoomSettingsModel(room: Self.room, settings: settings, editor: ScriptedRoomGateways(), time: ManualTimeSource().timeSource)
         let sheet = SettingsEditSheet(model: model, kind: .name)
@@ -709,7 +654,6 @@ struct RoomFormFlowTests {
         }
         let window = ShownWindow.holding(sheet)
 
-        // Act
         Self.press(sheet.editPhotoButton)
         let choose = menus.first?.items.first { $0.title == FormsCopy.choosePhoto }
         _ = choose.flatMap { item in item.action.map { NSApplication.shared.sendAction($0, to: item.target, from: item) } }
@@ -718,7 +662,6 @@ struct RoomFormFlowTests {
         await gate.open()
         await sheet.photoSettled()
 
-        // Assert
         #expect(photoWhileReading == .unchanged)
         #expect(sheet.photo == .choose(RoomPhotoChoice(file: file)))
         #expect(panels.windows.count == 1 && panels.windows.first === window)

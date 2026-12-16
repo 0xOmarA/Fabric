@@ -26,7 +26,6 @@ struct AccountDepartureCompositionTests {
     /// fails the wait for it once the scene is at rest. The sheet gets the password the moment the departure, having
     /// read the removal, cancels the run waiting on it, whether or not the owner has stopped yet.
     @Test func deviceRemovedWhileDeactivationWaitsForThePasswordEntersNothing() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         let scene = open.scene
@@ -42,14 +41,12 @@ struct AccountDepartureCompositionTests {
         }
         await scene.settle { sheet.wasAsked }
 
-        // Act
         _ = try await scene.settled(throwing: { try await AccountRetirement(registry: parts.registry).retire(parts.account, reason: .deviceRevoked(.hardLogout)) })
         let ended = await scene.result(of: deactivation)
         let stage = try await parts.stage()
         let deactivations = scene.transport.count(.post, path)
         await open.close()
 
-        // Assert
         #expect(ended == .sessionEndedElsewhere(.retired(.deviceRevoked(.hardLogout))))
         #expect(stage == .retired(.deviceRevoked(.hardLogout)))
         #expect(deactivations == 1)
@@ -64,7 +61,6 @@ struct AccountDepartureCompositionTests {
     /// Once the departure ended, the head's run is cancelled and its sheet answered, so it ends as a run whose user left
     /// it, reading the store, rather than writing an answer to an owner the retirement may already have stopped.
     @Test func deviceRemovedWhileSignOutEverywhereIsQueuedEntersNothing() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         let scene = open.scene
@@ -89,7 +85,6 @@ struct AccountDepartureCompositionTests {
             return live > 0 ? live : nil
         }
 
-        // Act
         _ = try await scene.settled(throwing: { try await AccountRetirement(registry: parts.registry).retire(parts.account, reason: .deviceRevoked(.hardLogout)) })
         let ended = await scene.result(of: signOut)
         headRun.cancel()
@@ -99,7 +94,6 @@ struct AccountDepartureCompositionTests {
         let logouts = transport.count(.post, "/_matrix/client/v3/logout/all")
         await open.close()
 
-        // Assert
         #expect(queued == 1)
         #expect(ended == .sessionEndedElsewhere(.retired(.deviceRevoked(.hardLogout))))
         #expect(stage == .retired(.deviceRevoked(.hardLogout)))
@@ -116,7 +110,6 @@ struct AccountDepartureCompositionTests {
     /// the run, and the person who had deactivated their account was told the server didn't confirm it and to sign in
     /// on another device to check.
     @Test func aDeactivationAnsweredAfterTheSessionEndedIsConfirmedWithItsReceipt() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         let scene = open.scene
@@ -141,7 +134,6 @@ struct AccountDepartureCompositionTests {
         await scene.settle(untilAsync: { await coordinator.state(of: parts.account) == .yielding(.retired) })
         await scene.settle { open.window.session == nil }
 
-        // Act
         let answerWasStillHeld = scene.transport.heldKeys.contains(request)
         let heldFor = heldAt.duration(to: scene.time.timeSource.continuousNow)
         scene.transport.answerOnce(.post, path, status: 200, body: #"{"id_server_unbind_result":"no-support"}"#)
@@ -151,7 +143,6 @@ struct AccountDepartureCompositionTests {
         let deactivations = scene.transport.count(.post, path)
         await open.close()
 
-        // Assert
         #expect(answerWasStillHeld)
         #expect(heldFor < AccountRuntime.wireSettleBound)
         #expect(ended == .journalEntered(.loggingOut(.stoppingOwners), .identityServerUnbind(.noSupport)))

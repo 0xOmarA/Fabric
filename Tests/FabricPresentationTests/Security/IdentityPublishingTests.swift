@@ -20,7 +20,6 @@ struct IdentityPublishingTests {
     /// A bootstrap whose journal stands before its confirmation reads publishing; once its row is gone the overview reads
     /// nothing publishing, with no time passing.
     @Test func aBootstrapNotConfirmedReadsPublishingUntilItEnds() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let frames = TestFrames()
         let time = ManualTimeSource()
@@ -28,7 +27,6 @@ struct IdentityPublishingTests {
         await frames.run { security.statistics.applications == 1 }
         let before = security.overview?.identityPublishing
 
-        // Act
         try await Self.start(Self.first, in: store)
         await frames.run { security.statistics.applications == 2 }
         let publishing = security.overview?.identityPublishing
@@ -36,7 +34,6 @@ struct IdentityPublishingTests {
         await frames.run { security.statistics.applications == 3 }
         let ended = security.overview?.identityPublishing
 
-        // Assert
         #expect(before == IdentityPublishing.none)
         #expect(publishing == .publishing)
         #expect(ended == IdentityPublishing.none)
@@ -46,7 +43,6 @@ struct IdentityPublishingTests {
     /// Publishing reads `publishing` until its bound and `overdue` from the bound on, a later read of the same publishing
     /// included, and nothing once it ends; a new publishing starts a new bound.
     @Test func publishingPastItsBoundReadsOverdueUntilItEnds() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let frames = TestFrames()
         let time = ManualTimeSource()
@@ -56,7 +52,6 @@ struct IdentityPublishingTests {
         await frames.run { security.statistics.applications == 2 }
         await time.settle()
 
-        // Act
         await time.advance(by: IdentityOperations.publishingWait - .seconds(1))
         let lastSecond = security.overview?.identityPublishing
         await time.advance(by: .seconds(1))
@@ -74,7 +69,6 @@ struct IdentityPublishingTests {
         await time.advance(by: IdentityOperations.publishingWait - .seconds(1))
         let againLastSecond = security.overview?.identityPublishing
 
-        // Assert
         #expect(lastSecond == .publishing)
         #expect(atBound == .overdue)
         #expect(readAgain == .overdue)

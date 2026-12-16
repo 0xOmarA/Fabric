@@ -23,10 +23,8 @@ struct BackupKeyReminderTests {
     /// Only a verified Mac that lacks the backup's key shows the line, with its words and its one fix; a Mac that holds
     /// its keys, an unverified one (which shows "This Mac isn't verified") and an account still loading show none.
     @Test func aMacWithoutTheBackupsKeyShowsOneLineThatRestoresFromTheRecoveryKey() throws {
-        // Arrange
         let options = VerificationOptions(verifiers: [try DeviceId("PHONE")], recovery: .configured)
 
-        // Act
         let lacking = HealthBanner.tiers(Self.facts(keys: .backupKeyNotHeld)).lines
         let holding = HealthBanner.tiers(Self.facts(keys: .consistent)).lines
         let unverified = HealthBanner.tiers(Self.facts(.thisDeviceUnverified(options), keys: .backupKeyNotHeld)).lines
@@ -34,7 +32,6 @@ struct BackupKeyReminderTests {
         let line = HealthLine.of(.backupKeyNotHere, wording: HealthWording(server: "example.org", user: "@you:example.org"))
         let banner = try #require(NotificationsBannerContent.of(.backupKeyNotHere))
 
-        // Assert
         #expect(lacking == [.backupKeyNotHere])
         #expect(holding.isEmpty)
         #expect(unverified == [.thisMacUnverified])
@@ -51,13 +48,11 @@ struct BackupKeyReminderTests {
     /// close is forgotten, so when this Mac lacks the key again (a new backup) the line shows again. Another account's close
     /// is its own. ("This Mac isn't verified" is closed for the launch only: the next test.)
     @Test func aClosedReminderStaysClosedAcrossLaunchesUntilItsStateChanges() throws {
-        // Arrange
         let kept = MemoryClosedReminders()
         let first = HealthBannerModel(time: ManualTimeSource().timeSource, reminders: kept, account: "a")
         first.update(Self.facts(keys: .backupKeyNotHeld))
         let shownAtFirst = first.tiers.lines
 
-        // Act
         first.dismiss(.backupKeyNotHere)
         let afterClose = first.tiers.lines
         let relaunched = HealthBannerModel(time: ManualTimeSource().timeSource, reminders: kept, account: "a")
@@ -72,7 +67,6 @@ struct BackupKeyReminderTests {
         relaunched.update(Self.facts(keys: .backupKeyNotHeld))
         let afterChange = relaunched.tiers.lines
 
-        // Assert
         #expect(shownAtFirst == [.backupKeyNotHere])
         #expect(afterClose.isEmpty)
         #expect(afterRelaunch.isEmpty, "the closed line came back after a relaunch")
@@ -85,14 +79,12 @@ struct BackupKeyReminderTests {
     /// the Mac is verified some people may not see what is sent from it, so after a relaunch the line is back, with words
     /// that say both what it cannot read and what others may not see; and nothing is written to keep it closed.
     @Test func aClosedUnverifiedMacLineComesBackAtTheNextLaunch() throws {
-        // Arrange
         let kept = MemoryClosedReminders()
         let options = VerificationOptions(verifiers: [try DeviceId("PHONE")], recovery: .configured)
         let unverified = Self.facts(.thisDeviceUnverified(options), keys: .backupKeyNotHeld)
         let first = HealthBannerModel(time: ManualTimeSource().timeSource, reminders: kept, account: "a")
         first.update(unverified)
 
-        // Act
         first.dismiss(.thisMacUnverified)
         let afterClose = first.tiers.lines
         let relaunched = HealthBannerModel(time: ManualTimeSource().timeSource, reminders: kept, account: "a")
@@ -100,7 +92,6 @@ struct BackupKeyReminderTests {
         let afterRelaunch = relaunched.tiers.lines
         let line = HealthLine.of(.thisMacUnverified, wording: HealthWording(server: "example.org", user: "@you:example.org"))
 
-        // Assert
         #expect(afterClose.isEmpty)
         #expect(afterRelaunch == [.thisMacUnverified], "the closed line stayed closed after a relaunch")
         #expect(kept.closed(of: "a").isEmpty)
@@ -113,18 +104,15 @@ struct BackupKeyReminderTests {
     /// are, in the conversation's line and Why? (the lead's decision of 2026-11-18), and nothing at the foot offers the
     /// recovery key, which would restore from nothing.
     @Test func anAccountWithoutKeyStorageKeepsOneReminderAtTheFoot() throws {
-        // Arrange
         let options = VerificationOptions(verifiers: [try DeviceId("PHONE")], recovery: .notConfigured)
         let none = EncryptionSetup(recovery: .loaded(.notConfigured))
         let verified = BannerFacts(session: .active, delivery: .healthy, connectivity: .online, identity: .verified, now: .now, encryption: none)
         let unverified = BannerFacts(
             session: .active, delivery: .healthy, connectivity: .online, identity: .thisDeviceUnverified(options), now: .now, encryption: none)
 
-        // Act
         let verifiedLines = HealthBanner.tiers(verified).lines
         let unverifiedLines = HealthBanner.tiers(unverified).lines
 
-        // Assert
         #expect(verifiedLines == [.recoveryNotSetUp])
         #expect(unverifiedLines == [.thisMacUnverified])
     }

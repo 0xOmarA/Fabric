@@ -15,7 +15,6 @@ extension PlatformChecks {
         /// the outcome, so its launches are known by the sequence the launched process records.
         @Test(.registersABackgroundItem, .takesFocus, arguments: ProbeBackend.allCases)
         func activationReachesTheUIColdAndWarm(backend: ProbeBackend) async throws {
-            // Arrange
             let bundle = try ScratchBundle.assemble(backend: backend)
             defer { bundle.tearDown() }
             let facts = try FactRecord(backend.factName("PN-P3"))
@@ -23,7 +22,6 @@ extension PlatformChecks {
             _ = try await bundle.perform("quit", on: .app)
             _ = await Processes.awaitExit(of: roles.interface.pid, within: .seconds(10))
 
-            // Act
             let cold = try await bundle.perform("openFreshInstance", on: .agent, argument: "7", timeout: .seconds(20))
             try facts.note("coldLaunchedPid", cold.values["launchedPid"])
             let coldInterface = try await bundle.awaitRecord("the cold UI launch", timeout: .seconds(20)) {
@@ -40,7 +38,6 @@ extension PlatformChecks {
             let activatorExited = try facts.note("activatorExited", await Processes.awaitExit(of: activator.pid, within: .seconds(10)))
             try facts.finish()
 
-            // Assert
             #expect(try cold.value("outcome") == "launched")
             #expect(try warm.value("outcome") == "launched")
             #expect(Self.launchNames(cold, coldInterface, in: backend))
@@ -59,13 +56,11 @@ extension PlatformChecks {
         /// through the backend (`postSignal`), which the headless role records when it arrives.
         @Test(.registersABackgroundItem, arguments: ProbeBackend.allCases)
         func headlessRoleReceivesProcessSignals(backend: ProbeBackend) async throws {
-            // Arrange
             let bundle = try ScratchBundle.assemble(backend: backend)
             defer { bundle.tearDown() }
             let facts = try FactRecord(backend.factName("PN-P4"))
             let roles = try await bundle.startBothRoles()
 
-            // Act
             let postedAt = ContinuousClock.now
             let answer = try await bundle.perform("ping", on: .agent, timeout: .seconds(5))
             let latency = ContinuousClock.now - postedAt
@@ -78,7 +73,6 @@ extension PlatformChecks {
             try facts.note("signalLatency", "\(ContinuousClock.now - signalledAt)")
             try facts.finish()
 
-            // Assert
             #expect(answer.pid == roles.agent.pid)
             #expect(try answer.value("backend") == backend.rawValue)
             #expect(try answer.value("ppid") == "1")

@@ -26,7 +26,6 @@ struct AccountSecurityCompositionTests {
     /// natively (`PUT /devices/{id}`, read back with `GET /devices/{id}`), while signing another device out is the page's
     /// link with its ID: asked anyway, nothing is sent to a deletion endpoint.
     @Test func oauthAccountSessionsPaneRefersDeletionToTheAccountPage() async throws {
-        // Arrange
         let open = try await Self.launch(.oauth(Self.metadata(actions: ["org.matrix.device_delete"])))
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -37,7 +36,6 @@ struct AccountSecurityCompositionTests {
         await open.scene.settle { sessions.state.listing != .loading }
         let old = try DeviceId("OLDLAPTOP")
 
-        // Act
         let route = sessions.signOutRoute(for: old)
         sessions.requestSignOut(of: [old])
         let refused = sessions.state.notice
@@ -49,7 +47,6 @@ struct AccountSecurityCompositionTests {
         let reads = transport.count(.get, "/_matrix/client/v3/devices/OLDLAPTOP")
         await open.close()
 
-        // Assert
         let link = DevicePageLink(action: .signOut, url: try #require(URL(string: "https://offline.invalid/manage?action=org.matrix.device_delete&device_id=OLDLAPTOP")))
         #expect(route == .accountPage(link))
         #expect(refused == .signOutNotOffered(.accountPage(link)))
@@ -62,19 +59,16 @@ struct AccountSecurityCompositionTests {
     /// Asked directly, the sessions' device manager signs nothing out on an OAuth server without an account page: it
     /// answers that the server offers no sign-out, and no request reaches a deletion endpoint.
     @Test func deviceManagerSendsNoDeletionToAnOAuthServerWithoutAnAccountPage() async throws {
-        // Arrange
         let open = try await Self.launch(.oauth(Self.metadata(actions: ["org.matrix.device_delete"], page: false)))
         await open.waitUntilOwned()
         let transport = open.scene.transport
         transport.answer(.post, "/_matrix/client/v3/delete_devices", status: 200, body: "{}")
         let manager = try RestrictionSurfaceCompositionTests.deviceSessions(open)
 
-        // Act
         let outcome = await manager.signOut([try DeviceId("OLDLAPTOP")], responder: LateSheet())
         let deletions = transport.count(.post, "/_matrix/client/v3/delete_devices") + transport.paths(.delete, prefix: "/_matrix/client/v3/devices").count
         await open.close()
 
-        // Assert
         #expect(outcome == .notOffered(.unavailable(.noAccountManagementPage)))
         #expect(deletions == 0)
     }
@@ -82,11 +76,9 @@ struct AccountSecurityCompositionTests {
     /// The production `AccountSettings` composes the departure and the password change: on a legacy v1.16 server all
     /// three actions are native and erasing is offered; a guest is offered none.
     @Test func accountSettingsComposesTheDeparture() async throws {
-        // Arrange
         let member = try await Self.launch(.legacy(capabilities: "{}"))
         let guest = try await Self.launch(.legacy(capabilities: "{}"), access: .guest)
 
-        // Act
         let security = member.session.settings.accountSecurity
         await security.refresh()
         let offered = security.actions
@@ -96,7 +88,6 @@ struct AccountSecurityCompositionTests {
         await member.close()
         await guest.close()
 
-        // Assert
         #expect([offered.password, offered.signOutEverywhere, offered.deactivation] == [.native, .native, .native])
         #expect(offered.erasure == .offered)
         #expect([guestOffered.password, guestOffered.signOutEverywhere, guestOffered.deactivation] == Array(repeating: .needsFullAccount, count: 3))
@@ -105,7 +96,6 @@ struct AccountSecurityCompositionTests {
     /// On an OAuth server that lists `org.matrix.account_deactivate`, Deactivate Account… opens that link and sends
     /// nothing; Sign Out of All Devices… is not offered and sends nothing either (CR-W14-25).
     @Test func oauthAccountDeactivationOpensTheAccountDeactivateLinkAndSendsNothing() async throws {
-        // Arrange
         let open = try await Self.launch(.oauth(Self.metadata(actions: ["org.matrix.account_deactivate"])))
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -114,13 +104,11 @@ struct AccountSecurityCompositionTests {
         settings.openPage = { opened.record($0) }
         let consent = DestructiveConsent(confirming: .account(open.session.surface.key))
 
-        // Act
         let deactivation = await settings.accountSecurity.deactivate(erasure: .keepContent, consent: consent)
         let everywhere = await settings.accountSecurity.signOutEverywhere(consent: consent)
         let sent = transport.count(.post, "/_matrix/client/v3/account/deactivate") + transport.count(.post, "/_matrix/client/v3/logout/all")
         await open.close()
 
-        // Assert
         let link = try #require(URL(string: "https://offline.invalid/manage?action=org.matrix.account_deactivate"))
         #expect(deactivation == .openedAccountPage(link))
         #expect(everywhere == .notOffered(.accountManagementPage))
@@ -130,17 +118,14 @@ struct AccountSecurityCompositionTests {
 
     /// `m.change_password` disabled: the change is refused with the capability and no `POST /account/password` leaves.
     @Test func changePasswordDisabledByCapabilitySendsNothing() async throws {
-        // Arrange
         let open = try await Self.launch(.legacy(capabilities: #"{"m.change_password":{"enabled":false}}"#))
         await open.waitUntilOwned()
         let transport = open.scene.transport
 
-        // Act
         let outcome = await open.session.settings.accountSecurity.changePassword(current: "Old-Passw0rd", new: "N3w-Passw0rd!", otherSessions: .keep)
         let sent = transport.count(.post, "/_matrix/client/v3/account/password")
         await open.close()
 
-        // Assert
         #expect(outcome == .notPermittedByServer(.capability(.changePassword)))
         #expect(sent == 0)
     }
@@ -149,7 +134,6 @@ struct AccountSecurityCompositionTests {
     /// `org.matrix.profile` link through the window, answers that it did, and sends no `POST /account/password` even to
     /// a server that would accept one, nor writes an intent.
     @Test func oauthPasswordChangeOpensTheProfilePageAndSendsNothing() async throws {
-        // Arrange
         let open = try await Self.launch(.oauth(Self.metadata(actions: ["org.matrix.profile"])))
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -158,13 +142,11 @@ struct AccountSecurityCompositionTests {
         let opened = OpenedPages()
         settings.openPage = { opened.record($0) }
 
-        // Act
         let outcome = await settings.accountSecurity.changePassword(current: "Old-Passw0rd", new: "N3w-Passw0rd!", otherSessions: .keep)
         let sent = transport.count(.post, "/_matrix/client/v3/account/password")
         let intents = await AccountDepartureCompositionTests.liveIntents(of: ChangePasswordOperation.kindID, in: open.session.surface.readers)
         await open.close()
 
-        // Assert
         let link = try #require(URL(string: "https://offline.invalid/manage?action=org.matrix.profile"))
         #expect(outcome == .openedAccountPage(link))
         #expect(opened.pages == [link])
@@ -175,19 +157,16 @@ struct AccountSecurityCompositionTests {
     /// A new password that meets the specification's rule can still fail the server's own policy: its 400
     /// `M_WEAK_PASSWORD` reads as refused as weak by the server, not as another failure, after the one request.
     @Test func serverWeakPasswordRefusalReadsAsRefusedAsWeakByTheServer() async throws {
-        // Arrange
         let open = try await Self.launch(.legacy(capabilities: "{}"))
         await open.waitUntilOwned()
         let transport = open.scene.transport
         transport.answer(
             .post, "/_matrix/client/v3/account/password", status: 400, body: #"{"errcode":"M_WEAK_PASSWORD","error":"Password too weak"}"#)
 
-        // Act
         let outcome = await open.session.settings.accountSecurity.changePassword(current: nil, new: "N3w-Passw0rd!", otherSessions: .keep)
         let sent = transport.count(.post, "/_matrix/client/v3/account/password")
         await open.close()
 
-        // Assert
         #expect(outcome == .refusedAsWeakByServer)
         #expect(sent == 1)
     }
@@ -196,7 +175,6 @@ struct AccountSecurityCompositionTests {
     /// change your password." (C-426: it said only "The server refused the request."); the same refusal with no
     /// reason keeps the general sentence.
     @Test func aRefusedPasswordChangeSaysWhatTheServerSaid() async throws {
-        // Arrange
         let open = try await Self.launch(.legacy(capabilities: "{}"))
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -204,13 +182,11 @@ struct AccountSecurityCompositionTests {
         transport.answerOnce(.post, path, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"Refused by the critique fixture"}"#)
         transport.answerOnce(.post, path, status: 403, body: #"{"errcode":"M_FORBIDDEN"}"#)
 
-        // Act
         let said = await open.session.settings.accountSecurity.changePassword(current: nil, new: "N3w-Passw0rd!", otherSessions: .keep)
         let silent = await open.session.settings.accountSecurity.changePassword(current: nil, new: "N3w-Passw0rd!", otherSessions: .keep)
         let sent = transport.count(.post, path)
         await open.close()
 
-        // Assert
         #expect(sent == 2)
         #expect(SettingsAccountModels.passwordSheet(after: said, server: "example.org")
             == .editing(newPassword: nil, other: "Fabric couldn't change your password. The server said: \u{201C}Refused by the critique fixture\u{201D}"), "\(said)")
@@ -222,19 +198,16 @@ struct AccountSecurityCompositionTests {
     /// A new password that misses the spec's parts is refused with what it misses before any intent is written or any
     /// request leaves, although the server would accept it.
     @Test func weakPasswordIsRefusedBeforeAnyRequest() async throws {
-        // Arrange
         let open = try await Self.launch(.legacy(capabilities: "{}"))
         await open.waitUntilOwned()
         let transport = open.scene.transport
         transport.answer(.post, "/_matrix/client/v3/account/password", status: 200, body: "{}")
 
-        // Act
         let outcome = await open.session.settings.accountSecurity.changePassword(current: nil, new: "password", otherSessions: .keep)
         let sent = transport.count(.post, "/_matrix/client/v3/account/password")
         let intents = await AccountDepartureCompositionTests.liveIntents(of: ChangePasswordOperation.kindID, in: open.session.surface.readers)
         await open.close()
 
-        // Assert
         guard case .tooWeak(let shortfall) = outcome else {
             Issue.record("the weak password was not refused: \(outcome)")
             return
@@ -247,7 +220,6 @@ struct AccountSecurityCompositionTests {
     /// The current password the form collected answers the server's password stage once, without asking the sheet:
     /// the second `POST /account/password` carries it with `logout_devices` false, and the change succeeds.
     @Test func currentPasswordAnswersThePasswordStageWithoutTheSheet() async throws {
-        // Arrange
         let open = try await Self.launch(.legacy(capabilities: "{}"))
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -255,13 +227,11 @@ struct AccountSecurityCompositionTests {
         transport.answer(.post, "/_matrix/client/v3/account/password", status: 200, body: "{}")
         let settings = open.session.settings
 
-        // Act
         let outcome = await settings.accountSecurity.changePassword(current: "Old-Passw0rd", new: "N3w-Passw0rd!", otherSessions: .keep)
         let bodies = try transport.requests(.post, "/_matrix/client/v3/account/password").map { try JSONDocument.parse($0.body).root }
         let shown = settings.statistics.stagesShown
         await open.close()
 
-        // Assert
         #expect(outcome == .changed)
         #expect(bodies.count == 2)
         #expect(try bodies.last?.member("auth").decode(String.self, at: "password") == "Old-Passw0rd")
@@ -277,7 +247,6 @@ struct AccountSecurityCompositionTests {
     /// Both operations run as tracked tasks of the scene and the head's sheet parks at the sheet's wait, so each wait
     /// here ends when its condition holds or fails once the scene is at rest, whichever task the scheduler runs first.
     @Test func departureCancelledWhileQueuedNeverSendsLater() async throws {
-        // Arrange
         let open = try await Self.launch(.legacy(capabilities: "{}"))
         await open.waitUntilOwned()
         let scene = open.scene
@@ -296,7 +265,6 @@ struct AccountSecurityCompositionTests {
         await scene.settle { departure.value != nil || ![.idle, .running(.notWritten)].contains(security.departure) }
         let progress = security.departure
 
-        // Act
         let cancelled = await scene.settled { await security.cancelDeparture() }
         let outcome = await scene.result(of: departure)
         head.answer()
@@ -305,7 +273,6 @@ struct AccountSecurityCompositionTests {
         let logouts = transport.count(.post, "/_matrix/client/v3/logout/all")
         await open.close()
 
-        // Assert
         #expect(progress == .running(.queued))
         #expect(cancelled == .removed)
         #expect(outcome == .departed(.stayed(.ended(.cancelled))))
@@ -318,7 +285,6 @@ struct AccountSecurityCompositionTests {
     /// it no longer holds `.serial(.accountSecurity)`), the departure reads cancelled, and the one challenged request is
     /// the only `/account/deactivate` sent.
     @Test func cancelAtThePasswordStageRemovesTheParkedDeactivation() async throws {
-        // Arrange
         let open = try await Self.launch(.legacy(capabilities: "{}"))
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -331,7 +297,6 @@ struct AccountSecurityCompositionTests {
         let asked = if case .asking = settings.stages.state { true } else { false }
         let progress = security.departure
 
-        // Act
         let cancelled = await open.scene.settled { await security.cancelDeparture() }
         settings.stages.cancel()
         let outcome = await open.scene.result(of: departure)
@@ -339,7 +304,6 @@ struct AccountSecurityCompositionTests {
         let sent = transport.count(.post, "/_matrix/client/v3/account/deactivate")
         await open.close()
 
-        // Assert
         #expect(asked)
         #expect(progress == .running(.awaitingUser))
         #expect(cancelled == .removed)
@@ -351,7 +315,6 @@ struct AccountSecurityCompositionTests {
     /// Erasing is withheld on a server before v1.10, which has no `erase`: nothing is sent. Keeping the content sends no
     /// `erase` at all, and the answer's `no-support` unbind result reaches the departure's outcome.
     @Test func deactivationSendsEraseOnlyFromV110AndCarriesTheUnbindResult() async throws {
-        // Arrange
         let open = try await Self.launch(.legacy(capabilities: "{}", versions: #"["v1.9"]"#))
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -359,14 +322,12 @@ struct AccountSecurityCompositionTests {
         let security = open.session.settings.accountSecurity
         let consent = DestructiveConsent(confirming: .account(open.session.surface.key))
 
-        // Act
         let erasing = await security.deactivate(erasure: .eraseContent, consent: consent)
         let erasingSent = transport.count(.post, "/_matrix/client/v3/account/deactivate")
         let keeping = await security.deactivate(erasure: .keepContent, consent: consent)
         let bodies = try transport.requests(.post, "/_matrix/client/v3/account/deactivate").map { try JSONDocument.parse($0.body).root }
         await open.close()
 
-        // Assert
         #expect(erasing == .notOffered(.specVersion(MatrixVersion(major: 1, minor: 10))))
         #expect(erasingSent == 0)
         #expect(keeping == .departed(.journalEntered(.loggingOut(.stoppingOwners), .identityServerUnbind(.noSupport))))
@@ -377,7 +338,6 @@ struct AccountSecurityCompositionTests {
     /// Cancel Request on a departure's outcome whose answer comes after the person closed the sheet: the sheet stays
     /// closed. Before, the answer opened the closed sheet again, or replaced another departure's sheet opened meanwhile.
     @Test func aCancelRequestAnsweredAfterItsSheetClosedOpensNothing() async throws {
-        // Arrange
         let open = try await Self.launch(.legacy(capabilities: "{}"))
         await open.waitUntilOwned()
         let key = open.account.key
@@ -395,14 +355,12 @@ struct AccountSecurityCompositionTests {
         form.perform(.closeDepartureSheet)
         let closed = form.departureSheet
 
-        // Act
         held.gate.release()
         await open.scene.settle { held.firstLanded }
         _ = await open.scene.rest()
         let shown = form.departureSheet
         await open.close()
 
-        // Assert
         #expect(closed == nil)
         #expect(shown == nil)
     }
@@ -411,7 +369,6 @@ struct AccountSecurityCompositionTests {
     /// the one the person chose last, and the first decode ending after it changes nothing. Before, the first picture's
     /// sheet replaced the second's.
     @Test func anEarlierPhotoDecodedLastNeverReplacesALaterChoicesSheet() async throws {
-        // Arrange
         let first = try RoomPhotoCompositionTests.png()
         let second = first.deletingLastPathComponent().appending(path: "second.png", directoryHint: .notDirectory)
         try #require(RoomPhotoCompositionTests.pngBytes).write(to: second)
@@ -432,14 +389,12 @@ struct AccountSecurityCompositionTests {
         await open.scene.settle { form.photoSheet != nil }
         let later = form.photoSheet?.file
 
-        // Act
         held.gate.release()
         await open.scene.settle { held.firstLanded }
         _ = await open.scene.rest()
         let shown = form.photoSheet?.file
         await open.close()
 
-        // Assert
         #expect(later == second)
         #expect(shown == second)
     }

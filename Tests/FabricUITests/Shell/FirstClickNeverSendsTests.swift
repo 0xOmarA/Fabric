@@ -89,7 +89,6 @@ struct FirstClickNeverSendsTests {
     }
 
     @Test func aProfilesCallAndARequestsApproveAndDeclineDoNotTakeTheFirstClick() throws {
-        // Arrange
         let (window, host) = Self.window(CGSize(width: 900, height: 700))
         let panel = Self.profile([.call(.menu(.enabled)), .overflow])
         panel.frame = CGRect(x: 0, y: 0, width: 432, height: 600)
@@ -111,7 +110,6 @@ struct FirstClickNeverSendsTests {
         let overflow = try #require(panel.buttons.last)
         let message = try #require(page.buttons.first)
 
-        // Act
         let refusing = [Self.answer("Call", split.call), Self.answer("Approve", requests.approve), Self.answer("Decline", requests.decline)]
         let taking = [
             Self.answer("call options", split.chevron), Self.answer("the profile's ⋮", overflow), Self.answer("Message", message),
@@ -119,7 +117,6 @@ struct FirstClickNeverSendsTests {
         ]
         window.close()
 
-        // Assert
         #expect(refusing.filter { !$0.refuses }.isEmpty, "\(refusing)")
         #expect(taking.filter { !$0.takes }.isEmpty, "\(taking)")
     }
@@ -132,7 +129,6 @@ struct FirstClickNeverSendsTests {
     }
 
     @Test func theFormsJoinButtonsDoNotTakeTheFirstClickAndTheirNeighboursDo() async throws {
-        // Arrange
         let children = [try Self.child("alpha", rule: nil), try Self.child("knock", rule: .knock)]
         var script = ScriptedRoomGateways.Script()
         script.children = { _ in .page(SpaceChildrenPage(children: children, nextBatch: "more")) }
@@ -150,7 +146,6 @@ struct FirstClickNeverSendsTests {
         let loadMore = try #require(titled(FormsCopy.loadMore, browser.view).first)
         let send = try #require(request.sendButton)
 
-        // Act
         let refusing = [
             Self.answer("a row's Join", rowJoin), Self.answer("a row's Ask to Join", rowAsk), Self.answer("Join All", joinAll),
             Self.answer("Send Request", send),
@@ -159,30 +154,25 @@ struct FirstClickNeverSendsTests {
         browserWindow.close()
         requestWindow.close()
 
-        // Assert
         #expect(refusing.filter { !$0.refuses }.isEmpty, "\(refusing)")
         #expect(taking.takes)
     }
 
     @Test func theLocationSheetsSendLocationDoesNotTakeTheFirstClickAndItsCancelDoes() throws {
-        // Arrange
         let question = PromptQuestion(title: L10n.locationConfirmTitle(conversation: "Design review"), detail: "", confirm: L10n.locationSend(), cancel: FormsCopy.cancel)
         let sheet = PromptSheet(question: question, fields: [(L10n.locationDescription(), FormTextBox(placeholder: ""))])
         let window = Self.window(sheet, CGSize(width: 440, height: 260))
         let send = try #require(sheet.confirmButton)
         let cancel = try #require(TestViews.all(FormButton.self, in: sheet.view).first { $0.title == FormsCopy.cancel })
 
-        // Act
         let answers = (send: Self.answer("Send Location", send), cancel: Self.answer("Cancel", cancel))
         window.close()
 
-        // Assert
         #expect(answers.send.refuses, "\(answers.send)")
         #expect(answers.cancel.takes, "\(answers.cancel)")
     }
 
     @Test func theIncomingCallsJoinAndNotNowTakeTheFirstClick() throws {
-        // Arrange
         let ring = RingMirrorPanel(
             content: RingMirrorContent(CallFacts.test(.incoming, media: .voice, session: nil)), name: UserText("Ben Ortiz"),
             face: .person("@ben:example.org")
@@ -191,11 +181,9 @@ struct FirstClickNeverSendsTests {
         let accept = try #require(ring.row.button(for: .answer))
         let decline = try #require(ring.row.button(for: .decline))
 
-        // Act
         let answers = [Self.answer("Join", accept), Self.answer("Not Now", decline)]
         ring.panel.close()
 
-        // Assert
         #expect(answers.filter { !$0.takes }.isEmpty, "\(answers)")
     }
 }

@@ -13,7 +13,6 @@ import Testing
 struct SearchResultsPointerWindowTests {
     /// A click selects the visible result it reaches and previews the event without visiting it.
     @Test func aClickSelectsAndPreviewsExactlyOneResult() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 2)
         let controller = open.window
         let window = try #require(controller.window)
@@ -35,7 +34,6 @@ struct SearchResultsPointerWindowTests {
         let hit = window.contentView?.hitTest(click.locationInWindow)
         let receiver = try #require(hit as? SearchPageCardView, "\(String(describing: hit)) at \(frame)")
 
-        // Act
         await open.scene.settled {
             receiver.mouseDown(with: click)
             receiver.mouseUp(with: release)
@@ -47,7 +45,6 @@ struct SearchResultsPointerWindowTests {
         let resultsOpen = search.isOpen
         await open.close()
 
-        // Assert
         #expect(chosen == [target])
         #expect(shown == second)
         #expect(visited == history)
@@ -58,7 +55,6 @@ struct SearchResultsPointerWindowTests {
     /// does nothing even when it comes back to be released (B-124, rule 6). Fails if the press opens the conversation
     /// before the release, or a press dragged out still chooses the card.
     @Test func aPressActsOnlyOnItsReleaseInsideTheCard() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 2)
         let controller = open.window
         let window = try #require(controller.window)
@@ -78,7 +74,6 @@ struct SearchResultsPointerWindowTests {
         let dragBack = try #require(Self.mouse(.leftMouseDragged, at: middle, in: window))
         let release = try #require(Self.mouse(.leftMouseUp, at: middle, in: window))
 
-        // Act
         await open.scene.settled { card.mouseDown(with: press) }
         let shownWhileHeld = open.session.shownRoom
         let chosenWhileHeld = card.chosen
@@ -98,7 +93,6 @@ struct SearchResultsPointerWindowTests {
         let chosenAfterRelease = card.chosen
         await open.close()
 
-        // Assert
         #expect(shownWhileHeld == first)
         #expect(!chosenWhileHeld)
         #expect(shownAfterDragOut == first)
@@ -110,7 +104,6 @@ struct SearchResultsPointerWindowTests {
     /// The card under the pointer, and only that card, draws its hover; moving to another card moves it, and leaving the
     /// page drops it (B-125). Fails if no card follows the pointer, or two cards show the hover at once.
     @Test func theCardUnderThePointerAloneShowsTheHover() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 2)
         let controller = open.window
         let window = try #require(controller.window)
@@ -130,7 +123,6 @@ struct SearchResultsPointerWindowTests {
         page.hover.pointerSource = { pointer }
         let before = cards.flatMap(\.subviews).compactMap { $0 as? RowActionsBar }.count
 
-        // Act
         page.hover.recompute(.move)
         let overFirst = cards.map(\.hovered)
         let firstBar = try #require(cards[0].subviews.compactMap { $0 as? RowActionsBar }.first)
@@ -160,7 +152,6 @@ struct SearchResultsPointerWindowTests {
         #expect(page.cards.contains { $0.hovered })
         await open.close()
 
-        // Assert
         #expect(overFirst == [true, false, false, false])
         #expect(before == 0)
         #expect(immediatelyHittable)

@@ -9,14 +9,12 @@ struct FloatingCardGalleryTests {
     /// leave its trailing side open too, its top and bottom edges running on to meet the next card's.
     @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
     func floatingAndAdjoiningCardsShareTheMeasuredSurface(appearance: ComponentGalleryAppearance, rightToLeft: Bool) throws {
-        // Arrange
         let round = CornerRadii(uniform: 6)
         let trailing = CornerRadii(topLeading: 0, topTrailing: 6, bottomLeading: 0, bottomTrailing: 6)
         let dark = appearance == .dark || appearance == .increasedDark
         let ink: NSColor = dark ? .lightGray : .darkGray
         let fill: NSColor = dark ? .darkGray : .white
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 350, height: 104), appearance: appearance) { _ in
             let host = NSView()
             for (index, radii) in [round, trailing].enumerated() {
@@ -38,7 +36,6 @@ struct FloatingCardGalleryTests {
         let openTrailing = FloatingCardSurface.path(in: rect, radii: trailing, flipped: true, leftToRight: !rightToLeft, openLeading: nil, openTrailing: 0.5)
         let openBoth = FloatingCardSurface.path(in: rect, radii: trailing, flipped: true, leftToRight: !rightToLeft, openLeading: 0.5, openTrailing: 0.5)
 
-        // Assert
         #expect(path.contains(CGPoint(x: rightToLeft ? 149 : 1, y: 1)))
         #expect(!path.contains(CGPoint(x: rightToLeft ? 1 : 149, y: 1)))
         #expect(openTrailing.boundingBox == CGRect(x: rightToLeft ? -0.5 : 0, y: 0, width: 150.5, height: 80))

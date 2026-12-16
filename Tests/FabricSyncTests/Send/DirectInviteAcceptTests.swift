@@ -17,16 +17,13 @@ struct DirectInviteAcceptTests {
     /// edit the join queued reads the server's `m.direct` (absent), writes exactly the one listing and reads it back, and
     /// no intent is left.
     @Test func directInviteJoinPutsExactlyOneDirectListing() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         try await harness.invite(Self.room, stripped: [Self.ownInvite(direct: true)])
         let join = try await harness.submit(MembershipCommand(room: Self.room, action: .join(via: [])), lane: .serial(.room(Self.room)))
 
-        // Act
         let outcome = try await harness.settle(join)
         let intents = try await harness.intents()
 
-        // Assert
         #expect(outcome == .succeeded)
         #expect(Self.directRequests(of: harness) == ["GET \(Self.directPath)", "PUT \(Self.directPath)", "GET \(Self.directPath)"])
         #expect(harness.server.document(at: Self.directPath) == JSONObject(members: [JSONObject.Member(key: "@bob:example.org", value: ["!dm:example.org"])]))
@@ -36,16 +33,13 @@ struct DirectInviteAcceptTests {
     /// An invite without `is_direct` stays an ordinary room: the join succeeds, queues no edit and nothing reads or
     /// writes `m.direct`.
     @Test func ordinaryInviteJoinWritesNoDirectListing() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         try await harness.invite(Self.room, stripped: [Self.ownInvite(direct: false)])
         let join = try await harness.submit(MembershipCommand(room: Self.room, action: .join(via: [])), lane: .serial(.room(Self.room)))
 
-        // Act
         let outcome = try await harness.settle(join)
         let intents = try await harness.intents()
 
-        // Assert
         #expect(outcome == .succeeded)
         #expect(Self.directRequests(of: harness).isEmpty)
         #expect(intents.isEmpty)
@@ -54,17 +48,14 @@ struct DirectInviteAcceptTests {
     /// A direct invite `m.direct` already names (the inviter's other device, or this user's other client, listed it)
     /// needs no second listing: the join succeeds and nothing reads or writes `m.direct`.
     @Test func directInviteAlreadyListedJoinWritesNoSecondListing() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         try await harness.invite(Self.room, stripped: [Self.ownInvite(direct: true)])
         try await harness.setDirect(Self.room, user: try UserId("@bob:example.org"))
         let join = try await harness.submit(MembershipCommand(room: Self.room, action: .join(via: [])), lane: .serial(.room(Self.room)))
 
-        // Act
         let outcome = try await harness.settle(join)
         let intents = try await harness.intents()
 
-        // Assert
         #expect(outcome == .succeeded)
         #expect(Self.directRequests(of: harness).isEmpty)
         #expect(intents.isEmpty)

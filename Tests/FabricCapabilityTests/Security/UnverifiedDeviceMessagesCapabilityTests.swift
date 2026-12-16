@@ -18,7 +18,6 @@ struct UnverifiedDeviceMessagesCapabilityTests {
     /// Both bodies show. The unsigned phone's message carries its authenticity mark.
     @Test func signedAndUnsignedDevicesMessagesShowAndNotify() async throws {
         try await SecurityPeers.run { scenario, peers in
-            // Arrange
             let laptop = try await peers.person(prefix: "bob")
             try await laptop.publishIdentity()
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -30,7 +29,6 @@ struct UnverifiedDeviceMessagesCapabilityTests {
             try await laptop.sync()
             try await phone.sync()
 
-            // Act
             let fromLaptop = try await laptop.sendText("From the laptop", to: room)
             let fromPhone = try await phone.sendText("From the phone", to: room)
             try await app.settle("both notifications") { (try? app.deliveredNotifications().count) == 2 }
@@ -44,7 +42,6 @@ struct UnverifiedDeviceMessagesCapabilityTests {
             let label = view.accessibilityLabel() ?? ""
             let atTuwunel = try await scenario.server.history(of: room, as: laptop.account).filter { [fromLaptop, fromPhone].contains($0.event) }
 
-            // Assert
             #expect(atTuwunel.map(\.type) == ["m.room.encrypted", "m.room.encrypted"])
             #expect(notified.contains { $0.contains("From the laptop") })
             #expect(notified.contains { $0.contains("From the phone") })

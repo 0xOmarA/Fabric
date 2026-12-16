@@ -9,7 +9,6 @@ struct DetailsInlineTextGalleryTests {
     /// Plain, channel and private values retain their title while the lock reserves its trailing clearance.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func conversationValueKeepsItsInlinePrefix(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let font = NSFont.systemFont(ofSize: 15)
         let text = "Design Review"
         let named = DetailsValueText.make(text, font: font, ink: .labelColor)
@@ -18,12 +17,10 @@ struct DetailsInlineTextGalleryTests {
         let field = NSTextField(labelWithString: "")
         field.attributedStringValue = locked
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 220, height: 28), appearance: appearance) { _ in field })
         let lock = locked.displayRuns.first?.attachment
         let kern = channel.displayRuns.first?.attributes[.kern] as? CGFloat
 
-        // Assert
         #expect(named.string == text)
         #expect(channel.string == "#\u{2009}Design Review")
         #expect(kern == 2)
@@ -35,7 +32,6 @@ struct DetailsInlineTextGalleryTests {
     /// The full and compact names use the same optional marks without losing a suffix or reserving empty space.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func personNameKeepsAvailableMarksInOrder(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let font = NSFont.boldSystemFont(ofSize: 15)
         let seal = DetailsGlyphs.clock(side: 13)
         let dot = DetailsGlyphs.clock(side: 9)
@@ -47,13 +43,11 @@ struct DetailsInlineTextGalleryTests {
         let label = NSTextField(labelWithString: "")
         label.attributedStringValue = line
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 220, height: 28), appearance: appearance) { _ in label })
         let marks = line.displayRuns.compactMap { $0.attachment }
         let first = marks.first
         let last = marks.dropFirst().first
 
-        // Assert
         #expect(plain.string == "Mara")
         #expect(line.string.dropLast(2) == "Mara (you) ")
         #expect(first?.image === seal && first?.bounds.minY == -2)

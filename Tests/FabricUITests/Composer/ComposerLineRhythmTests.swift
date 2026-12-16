@@ -12,21 +12,18 @@ struct ComposerLineRhythmTests {
 
     /// The empty composer's placeholder draws its first capital on the line the same capital takes once typed.
     @Test func placeholderSitsOnTheTypedLine() throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture)
         let placeholder = surface.placeholderField
         let resting = try #require(Self.inkBands(PixelGrid(GalleryRenderer.bitmap(of: placeholder)), firstLetterOnly: true).first)
         let restingTop = placeholder.convert(CGPoint(x: 0, y: resting.top), to: surface).y
 
-        // Act
         let view = fixture.controller.textView
         view.insertText("M", replacementRange: NSRange(location: 0, length: 0))
         ComposerSurfaceTests.lay(surface)
         let typed = try #require(Self.inkBands(PixelGrid(GalleryRenderer.bitmap(of: view)), firstLetterOnly: true).first)
         let typedTop = view.convert(CGPoint(x: 0, y: typed.top), to: surface).y
 
-        // Assert
         #expect(abs(restingTop - typedTop) <= 0.5 && abs(resting.height - typed.height) <= 0.5, "placeholder \(resting) at \(restingTop), typed \(typed) at \(typedTop)")
     }
 

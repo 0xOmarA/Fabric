@@ -8,7 +8,6 @@ struct TranscriptOverlaysGalleryTests {
     /// Draws each jump kind and the highlighted edit surface in light, dark and both contrast settings.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func transcriptOverlaysFollowTheirContent(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let dark = appearance == .dark || appearance == .increasedDark
         let card = dark ? NSColor(srgbRed: 26 / 255, green: 29 / 255, blue: 33 / 255, alpha: 1) : .white
         let edit = NSColor(
@@ -23,7 +22,6 @@ struct TranscriptOverlaysGalleryTests {
         let cover = InlineEditCover(editor: editor, textColumn: 62, background: card, highlight: edit)
         cover.frame = CGRect(x: 0, y: 20, width: 440, height: 50)
 
-        // Act
         Self.show(down, text: "1 New Message", symbol: "arrow.down", spoken: "1 New Message")
         let forOne = down.intrinsicContentSize.width
         Self.show(down, text: "12 New Messages", symbol: "arrow.down", spoken: "12 New Messages")
@@ -47,7 +45,6 @@ struct TranscriptOverlaysGalleryTests {
         try GalleryOutput.search.save(bitmap, as: "transcript-overlays-\(appearance)")
         let ink = down.title.frame.insetBy(dx: 2, dy: 0).union(down.arrow.frame)
 
-        // Assert
         #expect(down.intrinsicContentSize.width > forOne)
         #expect(down.button.accessibilityLabel() == "12 New Messages")
         #expect(mentions.button.cell?.accessibilityLabel() == "2 unread mentions")

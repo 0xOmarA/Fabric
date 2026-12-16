@@ -21,7 +21,6 @@ struct PictureParentTests {
     /// have each listed the parts, in either order, the picture names the presented element as its parent, and so does
     /// every element-made part beside it.
     @Test func aPictureNamesThePresentedElementThatListsIt() async throws {
-        // Arrange
         let scene = try await TimelineAssistiveTests.scene()
         let window = scene.window
         let row = try #require(TimelineAssistiveTests.rowView("$picture", in: window))
@@ -35,7 +34,6 @@ struct PictureParentTests {
         row.addSubview(other)
         row.addSubview(presented)
 
-        // Act
         _ = presented.element.accessibilityChildren()
         _ = row.accessibilityChildren()
         let afterTheRow = (presented.element.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityElement }
@@ -48,7 +46,6 @@ struct PictureParentTests {
         other.removeFromSuperview()
         TimelineAssistiveTests.close(scene)
 
-        // Assert
         #expect(picture != nil, "the presented element lists no picture: \(elements)")
         #expect(pictureParent === presented.element, "the picture names \(String(describing: pictureParent))")
         #expect(strays.isEmpty, "parts naming another parent: \(strays)")

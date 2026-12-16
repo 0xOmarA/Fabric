@@ -9,13 +9,10 @@ import Testing
 struct FileLimitWordsTests {
     /// A 24 MiB limit is "the 24 MB your server accepts".
     @Test func theLimitIsNamedAsTheLimit() {
-        // Arrange
         let limit: Int64 = 25_165_824
 
-        // Act
         let words = AppCopy.fileNotSent(.tooLarge(limit: limit))
 
-        // Assert
         #expect(words == "This file is larger than the 24 MB your server accepts.")
     }
 }

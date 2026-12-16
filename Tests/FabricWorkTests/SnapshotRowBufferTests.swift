@@ -26,17 +26,14 @@ import Testing
     /// here (`readerWithNoHandleWaitingReadsTheRowsOnlyToOrderThem` sees one the reader makes whether or not a handle
     /// waits).
     @Test func readerOrdersTheQueriedRowsInTheirOneBufferReadingEachAFixedNumberOfTimes() async throws {
-        // Arrange
         let rows = try await RankedLiveRows.stored()
         let neverHeld = IntentID.random()
         let waited: Set<IntentID> = [rows.ranked[5], neverHeld]
         let census = ResourceCensus.standalone()
 
-        // Act
         let ordered = try await rows.readCounted(waitingFor: waited, census: census)
         let afterwards = SnapshotCensusReading(census.snapshot())
 
-        // Assert
         #expect(ordered.ids == rows.startOrder)
         #expect(ordered.settledWaits == [neverHeld: .noRow(imported: .none)])
         #expect(ordered.access == RowAccess(reads: 96 + 96 + 64 + 96, writes: 0, swaps: 31))
@@ -52,15 +49,12 @@ import Testing
     /// the place of the pass over the IDs when a handle waits; an array built only when a handle waits, in place of that
     /// pass, or built in place of a pass of the ordering, reads each row as that pass did and is not seen.
     @Test func readerWithNoHandleWaitingReadsTheRowsOnlyToOrderThem() async throws {
-        // Arrange
         let rows = try await RankedLiveRows.stored()
         let census = ResourceCensus.standalone()
 
-        // Act
         let ordered = try await rows.readCounted(waitingFor: [], census: census)
         let afterwards = SnapshotCensusReading(census.snapshot())
 
-        // Assert
         #expect(ordered.ids == rows.startOrder)
         #expect(ordered.settledWaits.isEmpty)
         #expect(ordered.access == RowAccess(reads: 96 + 96 + 64, writes: 0, swaps: 31))
@@ -75,7 +69,6 @@ import Testing
     /// count its copy, fails here, and the census readings of the reader tests above would no longer see a second
     /// storage of the rows; an array built from the rows is no storage, and the census never counts it.
     @Test func swapInACopyThatSharesTheRowsCountsASecondBufferUntilBothGo() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let engine = try await SerialIndependentEngine.make(fixture, server: FakeServer(), board: RankingBoard())
         let creator = IntentCreator(kinds: engine.kinds)
@@ -87,7 +80,6 @@ import Testing
         }
         let census = ResourceCensus.standalone()
 
-        // Act
         let copied = try await engine.owner.readers.read { snapshot throws(StoreFailure) -> CopiedRows in
             let rows = try LiveRowBuffer(reading: snapshot, census: census)
             let read = SnapshotCensusReading(census.snapshot())
@@ -100,7 +92,6 @@ import Testing
         }.value
         let afterwards = SnapshotCensusReading(census.snapshot())
 
-        // Assert
         let ids = copied.original
         #expect(Set(ids) == Set(intents.map(\.id)))
         #expect(copied.copy == [ids[2], ids[1], ids[0]])

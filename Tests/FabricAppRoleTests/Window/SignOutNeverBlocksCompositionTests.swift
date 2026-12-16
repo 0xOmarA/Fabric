@@ -22,7 +22,6 @@ struct SignOutNeverBlocksCompositionTests {
     /// The password prompt is held open five times the limit: the sign-out still waits for the person, with no line
     /// saying it may still go through. Cancel in the sheet ends it, and the next sign-out, rename and password change go.
     @Test func aPromptHeldOpenPastTheLimitStaysTheirsAndTheNextActionsGo() async throws {
-        // Arrange
         let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"))
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -35,7 +34,6 @@ struct SignOutNeverBlocksCompositionTests {
         sessions.confirmSignOut()
         await open.scene.settle { SettingsCompositionTests.showsStageSheet(open.window.form, of: stages) }
 
-        // Act
         await open.scene.time.advance(by: SessionsModel.limit * 5)
         await open.scene.settle { open.scene.transport.answersInFlight == 0 }
         let whilePrompting = (sessions.state.activity, sessions.state.notice, SettingsCompositionTests.showsStageSheet(open.window.form, of: stages))
@@ -45,7 +43,6 @@ struct SignOutNeverBlocksCompositionTests {
         let next = try await Self.nextActions(in: open, sessions: sessions)
         await open.close()
 
-        // Assert
         #expect(whilePrompting.0 == .signingOut([ParkedAuthenticationCompositionTests.oldDevice]))
         #expect(whilePrompting.1 == nil)
         #expect(whilePrompting.2)
@@ -58,7 +55,6 @@ struct SignOutNeverBlocksCompositionTests {
     /// the server then asks for the password, Fabric answers Cancel itself (no sheet comes up), the sign-out ends for
     /// real, the pane says nothing was changed, and the next sign-out, rename and password change go.
     @Test func aSignOutPastItsLimitCanBeStoppedForRealAndTheNextActionsGo() async throws {
-        // Arrange
         let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"))
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -72,7 +68,6 @@ struct SignOutNeverBlocksCompositionTests {
         await open.scene.settle { transport.count(.post, deletes) >= 1 }
         let lead = try #require(await open.scene.waitForSleeper(labelled: "form.attemptDeadline"))
 
-        // Act
         await open.scene.time.advance(by: lead)
         await open.scene.settle { sessions.state.notice == .signOutStillWaiting }
         let pastLimit = (sessions.state.activity, sessions.state.notice)
@@ -87,7 +82,6 @@ struct SignOutNeverBlocksCompositionTests {
         let next = try await Self.nextActions(in: open, sessions: sessions)
         await open.close()
 
-        // Assert
         #expect(lead == SessionsModel.limit)
         #expect(pastLimit.0 == .signingOut([ParkedAuthenticationCompositionTests.oldDevice]))
         #expect(pastLimit.1 == .signOutStillWaiting)
@@ -103,7 +97,6 @@ struct SignOutNeverBlocksCompositionTests {
     /// challenge, and the next sign-out, rename and password change go. Before, the operation stayed parked at the head
     /// of the account-security lane and every later one waited behind it.
     @Test func anOperationNobodyFollowsAtItsPromptIsGivenUp() async throws {
-        // Arrange
         let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"))
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -120,7 +113,6 @@ struct SignOutNeverBlocksCompositionTests {
         let run = open.scene.time.activity.root("test.changePassword") { await operations.run(operation, responder: stages.responder(for: .changePassword)) }
         await open.scene.settle { if case .asking = stages.state { true } else { false } }
 
-        // Act
         run.cancel()
         stages.cancel()
         let end = await open.scene.settled { await run.value }
@@ -129,7 +121,6 @@ struct SignOutNeverBlocksCompositionTests {
         let next = try await Self.nextActions(in: open, sessions: sessions, passwordsBefore: 1)
         await open.close()
 
-        // Assert
         #expect(end == .ended(.cancelled))
         #expect(authenticated == 0)
         #expect(next == NextActions.allWent)

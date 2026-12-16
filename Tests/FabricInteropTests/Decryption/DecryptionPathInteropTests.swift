@@ -15,7 +15,6 @@ import Testing
     /// batch finds every result already stored, and the reader serves every payload from its sealed row.
     @Test func coldStartPerformsZeroDecryptions() async throws {
         try await Vodozemac.with { oracle in
-            // Arrange
             let room = try RoomId("!room:fabric.test")
             let bob = try UserId("@bob:fabric.test")
             let device = try await DecryptionDevice.create()
@@ -39,7 +38,6 @@ import Testing
             }
             let relaunched = device.relaunchedIngest()
 
-            // Act
             let prepared = try await relaunched.decryption.preDecrypt(refs, room: room, readers: device.core.readers)
             let reapplied = try await device.decrypt(refs, in: room, prepared: prepared, with: relaunched)
             let contents = try await device.core.read { snapshot throws(StoreFailure) in
@@ -56,7 +54,6 @@ import Testing
                 return bytes
             }
 
-            // Assert
             #expect(firstLaunch == 5_000)
             #expect(device.ingest.decryption.meter.megolmDecryptions == 5_000)
             #expect(prepared.count == 0)
@@ -74,7 +71,6 @@ import Testing
     /// redacting the edit deletes its plaintext, so it reads as no record afterwards.
     @Test func threadEditRedactionDecryptFromSyncRelationsAndContext() async throws {
         try await Vodozemac.with { oracle in
-            // Arrange
             let room = try RoomId("!room:fabric.test")
             let bob = try UserId("@bob:fabric.test")
             let device = try await DecryptionDevice.create()
@@ -105,7 +101,6 @@ import Testing
             let refs = try await device.store(built, in: room)
             let decryption = device.ingest.decryption
 
-            // Act
             let sync = try await device.decrypt([refs[0], refs[2]], in: room)
             let relations = try await device.decrypt([refs[1]], in: room)
             let context = try await device.decrypt([refs[3], refs[4], refs[0]], in: room)
@@ -115,7 +110,6 @@ import Testing
             }
             device.events.remove(refs[2].nid)
 
-            // Assert
             #expect(sync.decrypted == 2)
             #expect(relations.decrypted == 1)
             #expect(context.decrypted == 1)

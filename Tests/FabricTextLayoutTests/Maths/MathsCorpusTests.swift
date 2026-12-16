@@ -27,13 +27,10 @@ struct MathsCorpusTests {
 
     /// Each formula typesets to its golden dump.
     @Test(arguments: corpus) func mathsCorpusMatchesGoldens(_ entry: Case) throws {
-        // Arrange
         let source = entry.source
 
-        // Act
         let box = try MathsProbe.box(source, mode: entry.mode)
 
-        // Assert
         let dump = MathsDump.of(box)
         #expect(dump == entry.golden, "golden for \(source):\n\(dump)")
     }

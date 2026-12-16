@@ -14,7 +14,6 @@ import Testing
 struct IdentityTermsRenders {
     /// Each identical translation has its own checkbox and only both enable Agree.
     @Test func identicalPolicyTranslationsEachNeedTheirOwnTick() async throws {
-        // Arrange
         let server = "id.example.org"
         let shared = "Example Terms"
         let link = try #require(URL(string: "https://example.org/terms"))
@@ -31,7 +30,6 @@ struct IdentityTermsRenders {
         host.setFrameSize(host.fittingSize)
         host.layoutSubtreeIfNeeded()
 
-        // Act
         let outputs = try [RenderSet.a, .c].flatMap { set in
             try set.appearances.map { appearance in
                 try SecurityRender.render(view, surface: "c-identity-terms", state: "same-translation", appearance: appearance, contrast: set.contrast, into: folder)
@@ -52,7 +50,6 @@ struct IdentityTermsRenders {
         await SwiftUIElements.mainQueueTurn()
         window.close()
 
-        // Assert
         #expect(outputs.count == 4 && outputs.allSatisfy { $0.sidecar.render.size.width == 420 })
         #expect(afterOne.count == 2 && count == 1 && beforeSecond == 0 && agreements == 1)
     }

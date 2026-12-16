@@ -9,7 +9,6 @@ struct SetupQuietActionGalleryTests {
     /// The title keeps its natural position while the measured overhang becomes part of the native action.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func quietActionBindsTheWholePlate(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let button = SetupQuietButton(title: "Back", contrast: appearance.increasedContrast ? .increased : .standard)
         let root = NSView(frame: CGRect(x: 0, y: 0, width: 300, height: 80))
         root.addSubview(button)
@@ -19,7 +18,6 @@ struct SetupQuietActionGalleryTests {
         button.place(titleFrame: titleFrame)
         let point = CGPoint(x: titleFrame.minX - 5, y: titleFrame.midY)
 
-        // Act
         let rest = root.hitTest(point)
         let restingImage = try #require(ComponentGallery.bitmap(size: root.bounds.size, appearance: appearance) { _ in root })
         button.pointerHoverChanged(true)
@@ -34,7 +32,6 @@ struct SetupQuietActionGalleryTests {
         try SetupGalleryImage.write(hoverImage, named: "quiet-hovered-\(appearance)")
         try SetupGalleryImage.write(pressImage, named: "quiet-pressed-\(appearance)")
 
-        // Assert
         #expect(!titleFrame.contains(point))
         #expect(rest === button && hovered === button && pressed === button)
         #expect(button.frame == titleFrame.insetBy(dx: -10, dy: -4))
@@ -45,7 +42,6 @@ struct SetupQuietActionGalleryTests {
     /// Both shipping hosts paint the same ordered gesture states over the same background.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func filesAndSetupShareTheQuietControlProgression(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let root = NSView(frame: CGRect(x: 0, y: 0, width: 280, height: 72))
         root.wantsLayer = true
         let setup = SetupQuietButton(title: "Back", contrast: appearance.increasedContrast ? .increased : .standard)
@@ -64,7 +60,6 @@ struct SetupQuietActionGalleryTests {
             ("pressed", true, true, true), ("disabled", false, true, false),
         ]
 
-        // Act
         var alphas: [CGFloat] = []
         for (name, enabled, hover, press) in states {
             setup.isEnabled = enabled
@@ -79,7 +74,6 @@ struct SetupQuietActionGalleryTests {
             alphas.append(setup.plateFill?.alpha ?? 0)
         }
 
-        // Assert
         #expect(alphas[0] == 0 && alphas[1] > 0 && alphas[2] > alphas[1] && alphas[3] == 0)
         #expect(setup.focusRingMaskBounds == setup.bounds)
     }

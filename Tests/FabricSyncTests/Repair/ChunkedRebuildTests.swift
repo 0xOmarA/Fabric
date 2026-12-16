@@ -17,7 +17,6 @@ struct ChunkedRebuildTests {
     /// finds nothing.
     @Test(arguments: Array(UInt64(1)...UInt64(4)))
     func chunkedRelationsRebuildFromNothingEqualsWholeRoomRebuild(seed: UInt64) async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         var scenario = RelationsScenario(seed: seed)
         for _ in 0..<100 {
@@ -28,7 +27,6 @@ struct ChunkedRebuildTests {
         try await ChunkedRebuilds.wipeRelations(fixture.writer)
         let index = RelationsIndex(ownUser: RelationsFixture.alice, plaintext: fixture.plaintexts)
 
-        // Act
         var chunks: [Int] = []
         for room in scenario.rooms {
             chunks.append(try await ChunkedRebuilds.run(index, room: room, writer: fixture.writer))
@@ -36,7 +34,6 @@ struct ChunkedRebuildTests {
         let chunked = try await scenario.storedDigests(fixture)
         let audit = try await fixture.audit(scenario.rooms)
 
-        // Assert
         #expect(chunked == whole)
         #expect(audit.mismatches == [])
         #expect(chunks.allSatisfy { $0 == 3 }, "\(chunks)")
@@ -47,7 +44,6 @@ struct ChunkedRebuildTests {
     /// effective content reads replacements, so the original keeps its real edit and edit count, as the
     /// whole-room rebuild computes them, and the audit finds nothing.
     @Test func chunkedRelationsRebuildWithAStrayReplacementRowEqualsWholeRoomRebuild() async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         let room = RoomID.make("stray")
         try await fixture.store(
@@ -58,14 +54,12 @@ struct ChunkedRebuildTests {
         }
         let index = RelationsIndex(ownUser: RelationsFixture.alice, plaintext: fixture.plaintexts)
 
-        // Act
         let chunks = try await ChunkedRebuilds.run(index, room: room, writer: fixture.writer)
         let effective = try await fixture.read { snapshot throws(StoreFailure) in
             try RelationsRead.effectiveContent(of: EventID.make("stray-original"), in: snapshot)
         }
         let audit = try await fixture.audit([room])
 
-        // Assert
         #expect(chunks == 3)
         #expect(effective.edit == .edited(by: EventID.make("stray-edit")))
         #expect(effective.editCount == 1)
@@ -77,7 +71,6 @@ struct ChunkedRebuildTests {
     /// room's own rows. Rebuilding only the original's room in chunks keeps the real edit and edit count, and the
     /// audit of the room finds nothing.
     @Test func chunkedRelationsRebuildIgnoresAStaleReplacementRowOfAnotherRoom() async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         let room = RoomID.make("staleTarget")
         let elsewhere = RoomID.make("staleElsewhere")
@@ -90,14 +83,12 @@ struct ChunkedRebuildTests {
         }
         let index = RelationsIndex(ownUser: RelationsFixture.alice, plaintext: fixture.plaintexts)
 
-        // Act
         let chunks = try await ChunkedRebuilds.run(index, room: room, writer: fixture.writer)
         let effective = try await fixture.read { snapshot throws(StoreFailure) in
             try RelationsRead.effectiveContent(of: EventID.make("stale-original"), in: snapshot)
         }
         let audit = try await fixture.audit([room])
 
-        // Assert
         #expect(chunks == 3)
         #expect(effective.edit == .edited(by: EventID.make("stale-edit")))
         #expect(effective.editCount == 1)
@@ -109,7 +100,6 @@ struct ChunkedRebuildTests {
     /// the values alone compare equal, so only the home check finds them. Afterwards the aggregate's one home is
     /// the room and the audit of both rooms finds nothing.
     @Test func chunkedRelationsRebuildMovesEqualAggregatesStoredUnderAStaleHome() async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         let room = RoomID.make("homeTarget")
         let elsewhere = RoomID.make("homeElsewhere")
@@ -122,7 +112,6 @@ struct ChunkedRebuildTests {
         }
         let index = RelationsIndex(ownUser: RelationsFixture.alice, plaintext: fixture.plaintexts)
 
-        // Act
         let chunks = try await ChunkedRebuilds.run(index, room: room, writer: fixture.writer)
         let homes = try await fixture.read { snapshot throws(StoreFailure) in
             try snapshot.query(AggregateHomes.of, EventID.make("home-original").rawValue)
@@ -132,7 +121,6 @@ struct ChunkedRebuildTests {
         }
         let audit = try await fixture.audit([room, elsewhere])
 
-        // Assert
         #expect(chunks == 3)
         #expect(homes == [room.rawValue])
         #expect(reactions == [ReactionGroup(key: "👍", groupKey: "👍", count: 1, own: .none)])
@@ -144,7 +132,6 @@ struct ChunkedRebuildTests {
     /// never counts it, since it groups only the room's own rows. The chunked rebuild of the target's room counts
     /// only the real reaction and names the group by its key, and the audit of the room finds nothing.
     @Test func chunkedRelationsRebuildIgnoresAStaleAnnotationRowOfAnotherRoom() async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         let room = RoomID.make("staleAnnotationTarget")
         let elsewhere = RoomID.make("staleAnnotationElsewhere")
@@ -158,14 +145,12 @@ struct ChunkedRebuildTests {
         }
         let index = RelationsIndex(ownUser: RelationsFixture.alice, plaintext: fixture.plaintexts)
 
-        // Act
         let chunks = try await ChunkedRebuilds.run(index, room: room, writer: fixture.writer)
         let reactions = try await fixture.read { snapshot throws(StoreFailure) in
             try RelationsRead.reactions(on: EventID.make("stale-annotation-target"), in: snapshot)
         }
         let audit = try await fixture.audit([room])
 
-        // Assert
         #expect(chunks == 3)
         #expect(reactions == [ReactionGroup(key: "👍", groupKey: "👍", count: 1, own: .none)])
         #expect(audit.mismatches == [])
@@ -176,7 +161,6 @@ struct ChunkedRebuildTests {
     /// counts it. The chunked rebuild of the root's room summarises only the real reply, and the audit of the
     /// room finds nothing.
     @Test func chunkedRelationsRebuildIgnoresAStaleThreadReplyRowOfAnotherRoom() async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         let room = RoomID.make("staleReplyRoot")
         let elsewhere = RoomID.make("staleReplyElsewhere")
@@ -190,14 +174,12 @@ struct ChunkedRebuildTests {
         }
         let index = RelationsIndex(ownUser: RelationsFixture.alice, plaintext: fixture.plaintexts)
 
-        // Act
         let chunks = try await ChunkedRebuilds.run(index, room: room, writer: fixture.writer)
         let summary = try await fixture.read { snapshot throws(StoreFailure) in
             try RelationsRead.threadSummary(of: EventID.make("stale-reply-root"), in: snapshot)
         }
         let audit = try await fixture.audit([room])
 
-        // Assert
         #expect(chunks == 3)
         #expect(summary.replies == .exact(1))
         #expect(summary.latest == EventID.make("stale-reply-real"))
@@ -209,18 +191,15 @@ struct ChunkedRebuildTests {
     /// event's type and integer), and the tail; afterwards the audit finds the relations index equal to a
     /// whole-room rebuild.
     @Test func chunkedRelationsRebuildOfLargeRoomResumesInsidePhasesAndEqualsWholeRoomRebuild() async throws {
-        // Arrange
         let room = try await SnapshotChunkRoom.make(members: 700)
         _ = try await room.projectionSteps(applying: SnapshotChunkRoom.chunk(room.room))
         let index = try #require(room.projections.compactMap { $0 as? RelationsIndex }.first)
         let roomId = room.room.room
 
-        // Act
         let chunks = try await ChunkedRebuilds.run(index, room: roomId, writer: room.fixture.writer)
         let audit = try await ProjectionAudit(registry: try ProjectionRegistry(room.projections), readers: room.fixture.readers)
             .audit([.room(roomId)])
 
-        // Assert
         #expect(chunks == 9)
         #expect(audit.mismatches == [])
     }
@@ -230,21 +209,18 @@ struct ChunkedRebuildTests {
     /// up to 250 members each: every name equals the whole-room rebuild's, the stray name is gone, and the audit
     /// finds nothing.
     @Test func chunkedSummaryRebuildOfDamagedNamesEqualsWholeRoomRebuild() async throws {
-        // Arrange
         let room = try await SnapshotChunkRoom.make(members: 700)
         _ = try await room.projectionSteps(applying: SnapshotChunkRoom.chunk(room.room))
         let summary = try #require(room.projections.compactMap { $0 as? RoomSummary }.first)
         let roomId = room.room.room
         try await room.fixture.write { txn throws(StoreFailure) in try ChunkedRebuilds.damageNames(of: roomId, in: &txn) }
 
-        // Act
         let chunks = try await ChunkedRebuilds.run(summary, room: roomId, writer: room.fixture.writer)
         let audit = try await room.summaryAudit()
         let names = try await room.fixture.read { snapshot throws(StoreFailure) in
             try snapshot.query(ChunkedRebuildNames.of, Parameters(roomId.rawValue, "@twin:server.example", "@ghost:server.example"))
         }
 
-        // Assert
         #expect(chunks == 4)
         #expect(audit.isEmpty, "\(audit)")
         #expect(names == ["User 25 (@twin:server.example)"])

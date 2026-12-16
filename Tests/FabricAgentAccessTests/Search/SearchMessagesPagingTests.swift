@@ -31,13 +31,10 @@ struct SearchMessagesPagingTests {
     /// budget, keeps at least one result and gives a cursor; each result's text is an excerpt of at most 600
     /// characters, marked as cut, and each context message's at most 300. Mistake it catches: excerpts not cut.
     @Test func pageStopsBeforeTheResultBudget() async throws {
-        // Arrange
         let server = try SearchWorld.server(try Self.world(count: 60, filler: "lorem ipsum dolor ", length: 130))
 
-        // Act
         let outcome = try await SearchWorld.search(server, #"{"query":"budget","limit":50,"context":5}"#)
 
-        // Assert
         let results = Self.events(outcome)
         #expect(!results.isEmpty)
         #expect(results.count < 50)
@@ -55,14 +52,12 @@ struct SearchMessagesPagingTests {
     /// first page is on no later page, the total staying the first page's. Mistake it catches: the cursor not
     /// carrying the first page's snapshot (the newcomer would appear, or shift the pages into a repeat).
     @Test func pagesHoldNoRepeatsNoGapsAndNothingNewer() async throws {
-        // Arrange
         let standIn = try Self.world(count: 25)
         let server = try SearchWorld.server(standIn)
         var seen: [String] = []
         var cursor: String?
         var totals: [Int64] = []
 
-        // Act
         repeat {
             let arguments = cursor.map { #"{"query":"budget","limit":7,"cursor":"\#($0)"}"# } ?? #"{"query":"budget","limit":7}"#
             let page = try await SearchWorld.search(server, arguments)
@@ -74,7 +69,6 @@ struct SearchMessagesPagingTests {
             }
         } while cursor != nil && seen.count < 100
 
-        // Assert
         #expect(seen == (0..<25).reversed().map { "$m\($0)" })
         #expect(Set(totals) == [25])
     }
@@ -82,17 +76,14 @@ struct SearchMessagesPagingTests {
     /// A cursor is refused for another query, another sort and another account, each `cursor_invalid`. Mistake it
     /// catches: a cursor opened without its filters or account (a page of one search returned for another).
     @Test func cursorIsRefusedForAnythingElse() async throws {
-        // Arrange
         let server = try SearchWorld.server(try Self.world(count: 5), withBob: true)
         let first = try await SearchWorld.search(server, #"{"account":"@alice:example.org","query":"budget","limit":2}"#)
         let cursor = try #require(first.structured?[member: "next_cursor"]?.text)
 
-        // Act
         let otherQuery = try await SearchWorld.search(server, #"{"account":"@alice:example.org","query":"budget item","limit":2,"cursor":"\#(cursor)"}"#)
         let otherSort = try await SearchWorld.search(server, #"{"account":"@alice:example.org","query":"budget","sort":"oldest","limit":2,"cursor":"\#(cursor)"}"#)
         let otherAccount = try await SearchWorld.search(server, #"{"account":"@bob:example.org","query":"budget","limit":2,"cursor":"\#(cursor)"}"#)
 
-        // Assert
         #expect(otherQuery.errorCode == "cursor_invalid")
         #expect(otherSort.errorCode == "cursor_invalid")
         #expect(otherAccount.errorCode == "cursor_invalid")
@@ -101,17 +92,14 @@ struct SearchMessagesPagingTests {
     /// A cursor whose snapshot is gone (the index was rebuilt) is `cursor_expired`. Mistake it catches: a rebuilt
     /// index paged from an old position (repeats and gaps).
     @Test func cursorOfARebuiltIndexHasExpired() async throws {
-        // Arrange
         let standIn = try Self.world(count: 5)
         let server = try SearchWorld.server(standIn)
         let first = try await SearchWorld.search(server, #"{"query":"budget","limit":2}"#)
         let cursor = try #require(first.structured?[member: "next_cursor"]?.text)
         standIn.rebuild()
 
-        // Act
         let next = try await SearchWorld.search(server, #"{"query":"budget","limit":2,"cursor":"\#(cursor)"}"#)
 
-        // Assert
         #expect(next.errorCode == "cursor_expired")
     }
 }
@@ -164,14 +152,11 @@ struct SearchMessagesArgumentTests {
     /// everything, an empty list allowed (and any rule of the input table left out).
     @Test(arguments: refused)
     func refusedArgumentIsInvalidWithPathAndRule(_ arguments: String, _ path: String, _ rule: String?) async throws {
-        // Arrange
         let standIn = try Self.standIn()
         let server = try SearchWorld.server(standIn)
 
-        // Act
         let outcome = try await SearchWorld.search(server, arguments)
 
-        // Assert
         #expect(outcome.errorCode == "invalid_argument")
         #expect(outcome.errorMember("path") == .string(path))
         if let rule {
@@ -183,13 +168,10 @@ struct SearchMessagesArgumentTests {
     /// A structured filter alone, with no query, is a search. Mistake it catches: the empty query refused even with a
     /// filter (the table allows it).
     @Test func filterWithoutQueryIsASearch() async throws {
-        // Arrange
         let server = try SearchWorld.server(try Self.standIn())
 
-        // Act
         let outcome = try await SearchWorld.search(server, #"{"from":["@bob:example.org"]}"#)
 
-        // Assert
         #expect(outcome.structured?[member: "results"]?.elements.count == 1)
     }
 }

@@ -41,26 +41,20 @@ struct TruthEngineTests {
     /// ties). The truth breaks no hard rule.
     @Test(arguments: HardRule.allCases)
     func theTruthKeepsTheHardRule(_ rule: HardRule) async throws {
-        // Arrange
         let run = try await SharedRuns.truth.value
 
-        // Act
         let violations = run.violations(of: rule)
 
-        // Assert
         #expect(violations.isEmpty, "\(violations.prefix(5))")
     }
 
     /// Mistake: a pair whose order contradicts another pair, or a statement the arguments miss. The truth keeps every
     /// pair, and the arguments of the order tests list every statement the question book names.
     @Test func theTruthKeepsEveryOrderRule() async throws {
-        // Arrange
         let run = try await SharedRuns.truth.value
 
-        // Act
         let violations = run.orderStatements.flatMap(run.orderViolations)
 
-        // Assert
         #expect(Set(run.orderStatements) == Set(SharedRuns.orderStatements))
         #expect(violations.isEmpty, "\(violations.prefix(5))")
     }
@@ -68,13 +62,10 @@ struct TruthEngineTests {
     /// Mistake: a measure computed wrongly (a discount off by one, the ideal order not sorted). The truth scores 1 on
     /// every measure and gets every filter set exactly right.
     @Test func theTruthScoresTheCeiling() async throws {
-        // Arrange
         let run = try await SharedRuns.truth.value
 
-        // Act
         let scores = run.scores()
 
-        // Assert
         #expect(scores.questions >= 200)
         #expect(scores.successAtOne == 1)
         #expect(abs(scores.ndcgAtTen - 1) < 1e-9)
@@ -92,13 +83,10 @@ struct StartingWeightsTests {
     /// differ in more than the named signal. Every pair of every statement holds under the starting weights.
     @Test(arguments: SharedRuns.orderStatements)
     func theStartingWeightsOrderThePairAsTheBookDoes(_ statement: String) async throws {
-        // Arrange
         let run = try await SharedRuns.startingWeights.value
 
-        // Act
         let violations = run.orderViolations(of: statement)
 
-        // Assert
         #expect(violations.isEmpty, "\(violations)")
     }
 }
@@ -111,14 +99,11 @@ struct YardstickSensitivityTests {
     /// fault, or the score named for it drops.
     @Test(arguments: WorseEngine.Fault.allCases)
     func aWorseEngineIsCaught(_ fault: WorseEngine.Fault) async throws {
-        // Arrange
         let corpus = try await SharedCorpus.planted.value
         let truth = try await SharedRuns.plantedTruth.value
 
-        // Act
         let run = try await YardstickRun.measure(WorseEngine(corpus: corpus, fault: fault), on: corpus)
 
-        // Assert
         let scores = run.scores()
         let best = truth.scores()
         switch fault {
@@ -221,26 +206,20 @@ struct TodaysSearchTests {
     /// Today's search against each hard rule.
     @Test(arguments: HardRule.allCases)
     func todaysSearchAgainstTheHardRule(_ rule: HardRule) async throws {
-        // Arrange
         let run = try await SharedRuns.today.value
 
-        // Act
         let violations = run.violations(of: rule)
 
-        // Assert
         Self.judge(rule.rawValue, violations.map(\.description))
     }
 
     /// Today's search against each must-rule of order.
     @Test(arguments: SharedRuns.orderStatements)
     func todaysSearchAgainstTheOrderRule(_ statement: String) async throws {
-        // Arrange
         let run = try await SharedRuns.today.value
 
-        // Act
         let violations = run.orderViolations(of: statement)
 
-        // Assert
         Self.judge(statement, violations.map(\.description))
     }
 
@@ -248,12 +227,10 @@ struct TodaysSearchTests {
     /// takes its figures from it). Runs only when asked.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["FABRIC_SEARCH_YARDSTICK_REPORT"] != nil))
     func writeTheBaselineReport() async throws {
-        // Arrange
         let today = try await SharedRuns.today.value
         let truth = try await SharedRuns.truth.value
         let path = ProcessInfo.processInfo.environment["FABRIC_SEARCH_YARDSTICK_REPORT"] ?? ""
 
-        // Act
         let weights = try await SharedRuns.startingWeights.value
         let report =
             Self.ownerExamples(today)
@@ -261,7 +238,6 @@ struct TodaysSearchTests {
             + "\n" + YardstickReport.markdown(weights, title: "The spec's starting weights (R10) over the yardstick's reading", ceiling: truth)
             + "\n" + (try await Self.worseEngineTable())
 
-        // Assert
         try report.write(toFile: path, atomically: true, encoding: .utf8)
         #expect(!report.isEmpty)
     }

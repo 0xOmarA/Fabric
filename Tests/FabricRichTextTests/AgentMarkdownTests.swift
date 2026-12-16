@@ -13,14 +13,11 @@ struct AgentMarkdownTests {
         "@bob:example.org: hi", "hi @bob:example.org, there", "thanks @bob:example.org.", "ping @bob:example.org",
     ])
     func memberIDBecomesTheirPill(_ text: String) throws {
-        // Arrange
         let bob = try UserId("@bob:example.org")
         let carol = try UserId("@carol:example.org")
 
-        // Act
         let document = AgentMarkdown.document(markdown: UserText(text + " @carol:example.org @bob:example.org.uk @room"), members: [bob])
 
-        // Assert
         let mentions = MentionExtractor.mentions(in: document)
         #expect(mentions.users == [bob])
         #expect(mentions.room == .absent)
@@ -29,13 +26,10 @@ struct AgentMarkdownTests {
 
     /// The Markdown subset applies: `**bold**` is bold, and the visible text keeps every character the pill stands for.
     @Test func markdownStylesAndPillsKeepTheVisibleText() throws {
-        // Arrange
         let bob = try UserId("@bob:example.org")
 
-        // Act
         let document = AgentMarkdown.document(markdown: UserText("**Yes** @bob:example.org"), members: [bob])
 
-        // Assert
         guard case .paragraph(let inlines) = document.blocks.first else {
             Issue.record("no paragraph")
             return
@@ -47,15 +41,12 @@ struct AgentMarkdownTests {
 
     /// Text that shows nothing once read is empty; any visible character is not.
     @Test func whitespaceOnlyTextIsEmpty() {
-        // Arrange
         let blankText = UserText(" \n \n")
         let writtenText = UserText(" x ")
 
-        // Act
         let blank = AgentMarkdown.isEmpty(AgentMarkdown.document(markdown: blankText, members: []))
         let written = AgentMarkdown.isEmpty(AgentMarkdown.document(markdown: writtenText, members: []))
 
-        // Assert
         #expect(blank)
         #expect(!written)
     }
@@ -64,13 +55,10 @@ struct AgentMarkdownTests {
     /// a colon or a comma, with a port, and inside a longer server name as that longer ID; an ID in inline code, an `@`
     /// inside a word and a name with no server are none.
     @Test func candidatesAreTheFullIDsTheTextWrites() throws {
-        // Arrange
         let text = UserText("@bob:example.org: hi, @carol:example.org, @dave:example.org:8448 @erin:example.org.uk `@code:example.org` mail@frank:example.org @room @nobody")
 
-        // Act
         let candidates = AgentMarkdown.candidates(in: text)
 
-        // Assert
         #expect(
             candidates
                 == Set(try ["@bob:example.org", "@carol:example.org", "@dave:example.org:8448", "@erin:example.org.uk"].map { try UserId($0) }))
@@ -80,15 +68,12 @@ struct AgentMarkdownTests {
     /// may both end at one place wins where it is written (`@bob:10.0.0` ends before the `.1` of `@bob:10.0.0.1`): the
     /// lookup at each `@` tries the members' lengths, longest first.
     @Test func longestMemberIDWinsAmongManyAtWords() throws {
-        // Arrange
         let short = try UserId("@bob:10.0.0")
         let long = try UserId("@bob:10.0.0.1")
         let text = UserText(String(repeating: "@x ", count: 200) + "@bob:10.0.0.1 and @bob:10.0.0")
 
-        // Act
         let document = AgentMarkdown.document(markdown: text, members: [short, long])
 
-        // Assert
         guard case .paragraph(let inlines) = document.blocks.first else {
             Issue.record("no paragraph")
             return

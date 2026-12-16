@@ -9,14 +9,12 @@ struct GuestPreviewPolicyTests {
     /// (re-derived here).
     @Test(arguments: PreviewRoomEncryption.allCases, LinkPreviewSetting.allCases)
     func previewPolicyNeverPreviewsForAGuest(_ room: PreviewRoomEncryption, _ setting: LinkPreviewSetting) {
-        // Arrange
         let lists: [[MessageLink]] = [
             [], [MessageLink(text: "https://example.com/a", placement: .prose)], [MessageLink(text: "https://example.com/a", placement: .code)],
             [MessageLink(text: "mailto:a@example.com", placement: .prose)],
         ]
         let roomSettings: [RoomPreviewSetting] = [.allowed, .turnedOff]
 
-        // Act
         var guest: [PreviewDecision] = []
         var member: [PreviewDecision] = []
         var expectedMember: [PreviewDecision] = []
@@ -29,7 +27,6 @@ struct GuestPreviewPolicyTests {
             }
         }
 
-        // Assert
         #expect(guest.allSatisfy { $0 == .skip(.guestAccount) })
         #expect(member == expectedMember)
     }

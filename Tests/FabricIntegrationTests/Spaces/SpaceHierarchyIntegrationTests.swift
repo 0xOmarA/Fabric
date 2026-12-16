@@ -16,7 +16,6 @@ struct SpaceHierarchyIntegrationTests {
     /// `from`, it replaces the cache, and no second page is stored (DC 18.3 "Rooms: space graph").
     @Test func invalidHierarchyTokenRestarts() async throws {
         try await HierarchyFixture.with(pageSize: 2) { fixture in
-            // Arrange
             let alice = fixture.net.alice
             let space = try await fixture.createSpace("Restart", as: alice)
             for name in ["one", "two", "three"] {
@@ -33,12 +32,10 @@ struct SpaceHierarchyIntegrationTests {
                 ProxyMatch(method: .get, path: "/hierarchy$", query: ["from": token.rawValue]), .replace(refusal, forward: .never), times: 1)
             let server = try await fixture.serverHierarchy(of: space)
 
-            // Act
             let restarted = try await fixture.cache.loadMore(space, trace: .random())
             let stored = try await fixture.storedPages(of: space)
             let statuses = try await fixture.hierarchyStatuses()
 
-            // Assert
             #expect(server.count == 4)
             #expect(restarted.pages.map(\.number) == [0])
             #expect(restarted.rooms.map(\.roomId) == Array(server.prefix(2)))
@@ -54,7 +51,6 @@ struct SpaceHierarchyIntegrationTests {
     /// appears (DC 9.6: stale means older than 10,000 commits).
     @Test func pageOlderThanTenThousandCommitsIsRefetchedWhenSpaceOpens() async throws {
         try await HierarchyFixture.with(pageSize: 10) { fixture in
-            // Arrange
             let alice = fixture.net.alice
             let space = try await fixture.createSpace("Stale", as: alice)
             let first = try await fixture.createRoom("first", as: alice)
@@ -63,7 +59,6 @@ struct SpaceHierarchyIntegrationTests {
             let added = try await fixture.createRoom("added", as: alice)
             try await fixture.addChild(added, to: space, as: alice)
 
-            // Act
             try await fixture.advanceCommits(by: 10_000)
             let atLimit = try await fixture.cache.open(space, trace: .random())
             try await fixture.advanceCommits(by: 1)
@@ -72,7 +67,6 @@ struct SpaceHierarchyIntegrationTests {
             let stored = try await fixture.storedPages(of: space)
             let statuses = try await fixture.hierarchyStatuses()
 
-            // Assert
             #expect(initial.rooms.map(\.roomId) == [space, first])
             #expect(atLimit == initial)
             #expect(pastLimit.rooms.map(\.roomId) == server)
@@ -87,7 +81,6 @@ struct SpaceHierarchyIntegrationTests {
     /// bytes tuwunel sent; the last page has no `next_batch`.
     @Test func pagesFollowNextBatchToGrandchildThroughUnjoinedSubspace() async throws {
         try await HierarchyFixture.with(pageSize: 2) { fixture in
-            // Arrange
             let alice = fixture.net.alice
             let space = try await fixture.createSpace("Top", as: alice)
             let subspace = try await fixture.createSpace("Bob's subspace", as: fixture.bob)
@@ -99,11 +92,9 @@ struct SpaceHierarchyIntegrationTests {
             try await fixture.addChild(subspace, to: space, as: alice)
             let server = try await fixture.serverHierarchy(of: space)
 
-            // Act
             let pages = try await fixture.openAndLoadAll(space, limit: 10)
             let stored = try await fixture.storedPages(of: space)
 
-            // Assert
             #expect(server.count == 5)
             #expect(server.contains(grandchild))
             #expect(server.contains(subspace))

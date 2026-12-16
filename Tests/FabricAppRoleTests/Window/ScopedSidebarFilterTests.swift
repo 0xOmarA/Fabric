@@ -14,7 +14,6 @@ import Testing
 struct ScopedSidebarFilterTests {
     /// A tag that matches no room in the chosen space stays checked and clearable there.
     @Test func theActiveTagStaysReachableInAnEmptySpace() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, space: "Reading", spaceChildren: [0]) { scene, account in
             try await scene.tag(try RoomId("!room1:fabric.test"), ["u.Research", "u.Reference"], in: account.key)
         }
@@ -24,7 +23,6 @@ struct ScopedSidebarFilterTests {
         list.setFilter(SidebarFilter(tag: "Research"))
         let space = try RoomId("!space:fabric.test")
 
-        // Act
         open.session.listModel.setFilter(.space(space))
         await open.scene.settle {
             if case .space(let shown, _, _) = list.scope { return shown == space && list.shownRooms.isEmpty }
@@ -40,7 +38,6 @@ struct ScopedSidebarFilterTests {
         let isOn = list.filter.isOn
         await open.close()
 
-        // Assert
         #expect(titles == ["Reference", "Research"] && checked == ["Research"])
         #expect(!isOn)
     }

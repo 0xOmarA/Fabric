@@ -13,7 +13,6 @@ struct ReceiptGateTests {
     /// The table of facts, idle readings and clock readings of PN-T7: only the attentive, dwelled cases produce
     /// `seen`, and the receipt names the newest seen row not sent by the user, in the timeline it was shown in.
     @Test func receiptGateRequiresAttentionAndVisibility() {
-        // Arrange
         let scene = AttentionScene(now: ManualClock().continuousInstant)
         let dwelled = [scene.row("$older", visibleFor: 3), scene.row("$newer", visibleFor: 2)]
         let cases: [(String, AttentionFacts)] = [
@@ -28,7 +27,6 @@ struct ReceiptGateTests {
             ("agent", .none),
         ]
 
-        // Act
         let outcomes = cases.map { name, facts -> String in
             guard case .event(let target) = ReceiptGate.evaluate(facts, at: scene.now).target else {
                 return "\(name): none"
@@ -46,7 +44,6 @@ struct ReceiptGateTests {
             return "\(name): \(target.event.event.rawValue) in \(thread) seen \(basis)"
         }
 
-        // Assert
         #expect(
             outcomes == [
                 "attentive: $newer in main seen $newer",
@@ -64,7 +61,6 @@ struct ReceiptGateTests {
     /// A row that became visible while the user was attentive is receipted by the driver's own timer 1 s later, with
     /// no further fact published.
     @Test func driverReceiptsARowOneSecondAfterItBecameVisibleWithoutANewFact() async {
-        // Arrange
         let time = ManualTimeSource()
         let clock = TimeSourceInstantClock(time.timeSource)
         let sink = RecordingReceiptSink()
@@ -76,20 +72,17 @@ struct ReceiptGateTests {
         _ = await sink.waitFor(1)
         await time.settle()
 
-        // Act
         await time.advance(by: .seconds(1))
         let decisions = sink.recorded
         running.cancel()
         await running.value
 
-        // Assert
         #expect(decisions.map { $0.receipts.map(\.event.event.rawValue) } == [[], ["$arrived"]])
     }
 
     /// A user idle for more than 120 s gets no receipt; the first input anywhere in the session, seen only through the
     /// idle reading and never published as a fact, receipts the visible row within 5 s.
     @Test func inputOutsideFabricRestoresReceiptsWithinFiveSeconds() async {
-        // Arrange
         let time = ManualTimeSource()
         let clock = TimeSourceInstantClock(time.timeSource)
         let sink = RecordingReceiptSink()
@@ -102,21 +95,18 @@ struct ReceiptGateTests {
         _ = await sink.waitFor(1)
         await time.settle()
 
-        // Act
         idle.set(.zero)
         await time.advance(by: ReceiptGate.idlePoll)
         let decisions = sink.recorded
         running.cancel()
         await running.value
 
-        // Assert
         #expect(decisions.map { $0.receipts.map(\.event.event.rawValue) } == [[], ["$waiting"]])
     }
 
     /// The read marker moves forward with the receipt, stays put when the view scrolls back to an earlier row, and moves
     /// on to a later row shown after the marker in the same view.
     @Test func readMarkerNeverMovesBackwards() async {
-        // Arrange
         let time = ManualTimeSource()
         let clock = TimeSourceInstantClock(time.timeSource)
         let sink = RecordingReceiptSink()
@@ -133,13 +123,11 @@ struct ReceiptGateTests {
         await time.advance(by: .seconds(2))
         let later = AttentionScene(now: clock.now())
 
-        // Act
         driver.factsChanged(later.facts(rows: [later.row("$a", visibleFor: 5), later.row("$b", visibleFor: 5), later.row("$c", visibleFor: 5)]))
         let decisions = await sink.waitFor(3)
         running.cancel()
         await running.value
 
-        // Assert
         #expect(decisions.map { $0.readMarkers.map(\.event.event.rawValue) } == [["$b"], [], ["$c"]])
     }
 
@@ -148,7 +136,6 @@ struct ReceiptGateTests {
     /// regaining the window, or moving into one of its threads, keeps it open; another room, and the same room after
     /// no timeline was shown, are opened again.
     @Test func driverReportsEachRoomOpeningOnce() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let clock = TimeSourceInstantClock(time.timeSource)
         let sink = RecordingReceiptSink()
@@ -169,7 +156,6 @@ struct ReceiptGateTests {
         let running = time.activity.root("test.receiptGate", operation: run)
         _ = await sink.waitFor(1)
 
-        // Act
         for (index, facts) in sequence.enumerated() {
             driver.factsChanged(facts)
             _ = await sink.waitFor(index + 2)
@@ -178,7 +164,6 @@ struct ReceiptGateTests {
         running.cancel()
         await running.value
 
-        // Assert
         #expect(opened == ["-", "!room:example.org", "-", "-", "-", "!other:example.org", "-", "!other:example.org"])
     }
 }

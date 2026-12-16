@@ -15,7 +15,6 @@ struct RefreshPaceTests {
     /// rejection, the timer's due refresh); the stored token stays meanwhile. The third attempt succeeds and clears the
     /// pace.
     @Test func aRefreshThatFailedTransientlyWaitsAGrowingPaceBeforeItIsSentAgain() async throws {
-        // Arrange
         let fixture = try await RefresherFixture.make()
         fixture.estimate.observe(.known(RefresherFixture.issuedAt))
         fixture.sender.script(.refresh, .failure(.serverUnavailable(status: 503)), times: 2)
@@ -23,7 +22,6 @@ struct RefreshPaceTests {
         let refresher = fixture.refresher
         await fixture.time.advance(by: .seconds(61))
 
-        // Act
         let first = await refresher.refresh(after: .initial)
         let pacedRejection = await refresher.refresh(after: .initial)
         let pacedTimer = await refresher.refreshIfDue()
@@ -39,7 +37,6 @@ struct RefreshPaceTests {
         let third = await refresher.refresh(after: .initial)
         let row = try await fixture.row()
 
-        // Assert
         let unavailable = RefreshOutcome.retryLater(.serverUnavailable(status: 503))
         #expect(first == unavailable)
         #expect(pacedRejection == unavailable)
@@ -57,13 +54,11 @@ struct RefreshPaceTests {
 
     /// A refresh answered 429 with `Retry-After: 30 s` is not sent again for 30 s.
     @Test func aRateLimitedRefreshIsNotSentAgainBeforeItsRetryAfter() async throws {
-        // Arrange
         let fixture = try await RefresherFixture.make()
         fixture.sender.script(.refresh, .failure(.rateLimited(retryAfter: .seconds(30))))
         fixture.sender.script(.refresh, RefresherFixture.refreshed("access-1", "refresh-1"))
         let refresher = fixture.refresher
 
-        // Act
         let limited = await refresher.refresh(after: .initial)
         await fixture.time.advance(by: .milliseconds(29_999))
         let paced = await refresher.refresh(after: .initial)
@@ -71,7 +66,6 @@ struct RefreshPaceTests {
         await fixture.time.advance(by: .milliseconds(1))
         let refreshed = await refresher.refresh(after: .initial)
 
-        // Assert
         #expect(limited == .retryLater(.rateLimited(retryAfter: .seconds(30))))
         #expect(paced == limited)
         #expect(sentWithinRetryAfter == 1)
@@ -81,7 +75,6 @@ struct RefreshPaceTests {
     /// A token the account's clock shows past its 120 s lifetime is refreshed before a request carries it: five readers
     /// at once get one refresh. A token not past it, or a generation no longer stored, is usable with no request.
     @Test func aTokenPastItsLifetimeIsRefreshedOnceBeforeAnyRequestCarriesIt() async throws {
-        // Arrange
         let fixture = try await RefresherFixture.make()
         fixture.estimate.observe(.known(RefresherFixture.issuedAt))
         fixture.sender.script(.refresh, RefresherFixture.refreshed("access-1", "refresh-1", date: ServerInstant(milliseconds: 1_200_000)))
@@ -89,7 +82,6 @@ struct RefreshPaceTests {
         let beforeExpiry = await refresher.refreshIfExpired(.initial)
         await fixture.time.sleepMachine(for: .seconds(200))
 
-        // Act
         let checks = await withTaskGroup(of: ExpiryCheck.self) { group -> [ExpiryCheck] in
             for _ in 0..<5 {
                 group.addTask { await refresher.refreshIfExpired(.initial) }
@@ -99,7 +91,6 @@ struct RefreshPaceTests {
         let stale = await refresher.refreshIfExpired(.initial)
         let fresh = await refresher.refreshIfExpired(try CredentialGeneration(1))
 
-        // Assert
         #expect(beforeExpiry == .usable)
         #expect(checks == Array(repeating: .attempted(.refreshed(try CredentialGeneration(1))), count: 5))
         #expect(stale == .usable)
@@ -111,7 +102,6 @@ struct RefreshPaceTests {
     /// account's clock, which never goes back. The new token is due 60 s after its answer arrived on that clock, not at
     /// once: the timer has nothing to do for 60 s.
     @Test func aTokenIssuedByAServerWhoseClockWasSetBackIsDueHalfItsLifetimeAfterItArrived() async throws {
-        // Arrange
         let fixture = try await RefresherFixture.make()
         fixture.estimate.observe(.known(RefresherFixture.issuedAt))
         await fixture.time.advance(by: .seconds(61))
@@ -119,12 +109,10 @@ struct RefreshPaceTests {
         fixture.sender.script(.refresh, RefresherFixture.refreshed("access-1", "refresh-1", date: setBack))
         fixture.sender.script(.refresh, RefresherFixture.refreshed("access-2", "refresh-2", date: setBack))
 
-        // Act
         let first = await fixture.refresher.refreshIfDue()
         let phase = await fixture.refresher.phase()
         let again = await fixture.refresher.refreshIfDue()
 
-        // Assert
         #expect(first == .attempted(.refreshed(try CredentialGeneration(1))))
         #expect(phase == .notYetDue(remaining: .seconds(60)))
         #expect(again == .notDue)

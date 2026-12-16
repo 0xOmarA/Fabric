@@ -23,7 +23,6 @@ import Testing
 struct ThreadsTabMenuCompositionTests {
     /// A reply's message menu uses the thread receipt while the root's menu uses the room receipt.
     @Test func threadsMessageMenusReadTheScopeOfEachMessage() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let root = ThreadCardCompositionTests.root
         let reply = ThreadCardCompositionTests.reply
@@ -53,7 +52,6 @@ struct ThreadsTabMenuCompositionTests {
         tab.view.layoutSubtreeIfNeeded()
         let seenByOne = L10n.actionsMenuSeenBy(count: 1)
 
-        // Act
         func reader(of event: EventId) async throws -> UserId? {
             let index = try #require(tab.rows.firstIndex { $0.item?.shownEvent == event })
             let row = try #require(tab.table.rowView(atRow: index, makeIfNecessary: true) as? TimelineRowView)
@@ -66,13 +64,11 @@ struct ThreadsTabMenuCompositionTests {
         let replyReader = try await reader(of: reply)
         await open.close()
 
-        // Assert
         #expect(rootReader == carol)
         #expect(replyReader == AppScene.alice)
     }
 
     @Test func aCardsMenuOffersViewThreadAndCopyLinkAndSendsNothing() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: 3)
         try await open.showRoomWithRows(open.rooms[0])
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("fabric-test-\(UUID().uuidString)"))
@@ -87,7 +83,6 @@ struct ThreadsTabMenuCompositionTests {
         let message = try #require(tab.rows.firstIndex { $0.item != nil })
         let sentBefore = Self.seenByOthers(in: open)
 
-        // Act
         let onTop = tab.table.menu(for: try Self.secondaryClick(onRow: top, of: tab))
         let onMore = tab.table.menu(for: try Self.secondaryClick(onRow: more, of: tab))
         let onMessage = tab.table.menu(for: try Self.secondaryClick(onRow: message, of: tab))
@@ -101,7 +96,6 @@ struct ThreadsTabMenuCompositionTests {
         let sentAfter = Self.seenByOthers(in: open)
         await open.close()
 
-        // Assert
         let titles = [L10n.actionsViewThread(), L10n.actionCopyLink()]
         #expect(onTop?.items.map(\.title) == titles)
         #expect(onMore?.items.map(\.title) == titles)
@@ -116,7 +110,6 @@ struct ThreadsTabMenuCompositionTests {
     /// alone opens nothing (selection is not reading). Both go through the row's press target: the row view itself is
     /// no element and has no name (the window's accessibility audit, `elementIsTableCell`).
     @Test func aCardsTopSaysItsThreadAndItsPressOpensIt() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: 3)
         try await open.showRoomWithRows(open.rooms[0])
         open.window.perform(.threads)
@@ -130,7 +123,6 @@ struct ThreadsTabMenuCompositionTests {
         let expected = try #require(tab.displayed.first { $0.id == root }.map(tab.text(of:)))
         let sentBefore = Self.seenByOthers(in: open)
 
-        // Act
         let said = target.accessibilityLabel()
         let rowIsAnElement = topView.isAccessibilityElement() || !(topView.accessibilityLabel() ?? "").isEmpty
         tab.table.selectRowIndexes(IndexSet(integer: top), byExtendingSelection: false)
@@ -142,7 +134,6 @@ struct ThreadsTabMenuCompositionTests {
         let sentAfter = Self.seenByOthers(in: open)
         await open.close()
 
-        // Assert
         #expect(said == expected, "\(String(describing: said)) is not \(expected)")
         #expect(!rowIsAnElement, "the card's top row view is an element or names itself, which the accessibility audit refuses")
         #expect(!openedBySelecting)
@@ -157,7 +148,6 @@ struct ThreadsTabMenuCompositionTests {
     /// items going to the window; over the field between cards it goes. The card's top offers View thread and Copy Link to VoiceOver as actions, and View thread there opens
     /// the thread. Nothing another person sees is sent.
     @Test func aCardsMoreButtonShowsOnHoverWithTheCardsMenu() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: 3)
         try await open.showRoomWithRows(open.rooms[0])
         open.window.perform(.threads)
@@ -180,7 +170,6 @@ struct ThreadsTabMenuCompositionTests {
         let target = try #require(topView.subviews.compactMap { $0 as? RowPressTarget }.first { !$0.isHidden })
         let sentBefore = Self.seenByOthers(in: open)
 
-        // Act
         tab.hoverCard(atRow: message)
         let shown = !tab.cardBar.isHidden && tab.hoveredCard == root
         let bar = tab.table.convert(tab.cardBar.frame, from: tab.view)
@@ -199,7 +188,6 @@ struct ThreadsTabMenuCompositionTests {
         let sentAfter = Self.seenByOthers(in: open)
         await open.close()
 
-        // Assert
         let titles = [L10n.actionsViewThread(), L10n.actionCopyLink()]
         #expect(shown)
         #expect(tab.cardBar.cells == ThreadListViewController.rootBarCells)
@@ -221,7 +209,6 @@ struct ThreadsTabMenuCompositionTests {
     /// thread, and performing it (or pressing the top) answers the call before the window changes, then opens the thread.
     /// An opening during the call is what the Accessibility server reports as a failed action (AXError -25200).
     @Test func aCardTopsViewThreadActionAnswersThenOpensTheThread() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: 3)
         try await open.showRoomWithRows(open.rooms[0])
         open.window.perform(.threads)
@@ -234,7 +221,6 @@ struct ThreadsTabMenuCompositionTests {
         let target = try #require(topView.subviews.compactMap { $0 as? RowPressTarget }.first { !$0.isHidden })
         let opened = { open.window.inspector.content == .thread(open.rooms[0], root: root) && open.window.split.isRightCardShown }
 
-        // Act
         let viewThread = try #require(target.accessibilityCustomActions()?.first { $0.name == L10n.actionsViewThread() })
         let answered = viewThread.handler?() ?? false
         let openDuringTheAction = opened()
@@ -248,7 +234,6 @@ struct ThreadsTabMenuCompositionTests {
         let openedByThePress = opened()
         await open.close()
 
-        // Assert
         #expect(answered)
         #expect(!openDuringTheAction, "View thread changed the window while its call waited for its answer")
         #expect(openedByTheAction)

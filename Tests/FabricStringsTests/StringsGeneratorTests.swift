@@ -88,13 +88,10 @@ struct StringsGeneratorTests {
     /// BB G7's stamp test: the checked-in generated file is byte for byte what the generator produces from the
     /// strings file, so editing the strings without running the generator fails.
     @Test func checkedInGeneratedFileIsWhatTheGeneratorProduces() throws {
-        // Arrange
         let arguments = [StringsFixtures.generator.path(), "--check"]
 
-        // Act
         let result = try StringsFixtures.run(StringsFixtures.ruby, arguments: arguments)
 
-        // Assert
         #expect(result.status == 0)
         #expect(result.output == "")
     }
@@ -103,7 +100,6 @@ struct StringsGeneratorTests {
     /// stays, in order. Nothing in the file is computed from the strings file as a whole, so two branches that
     /// each add a string in a different place merge without a conflict in the generated file.
     @Test func addingAnEntryOnlyAddsItsOwnLines() throws {
-        // Arrange
         let directory = try TestScratch.newFolder(named: "strings")
         let first = "/* The first line. */\n\"first\" = \"First\";\n"
         let added = "/* The added line. */\n/* @args who:user */\n\"added\" = \"Added by %1$@\";\n"
@@ -115,7 +111,6 @@ struct StringsGeneratorTests {
         let beforeSwift = directory.appending(path: "before.swift")
         let afterSwift = directory.appending(path: "after.swift")
 
-        // Act
         let beforeResult = try StringsFixtures.runGenerator(input: before, output: beforeSwift)
         let afterResult = try StringsFixtures.runGenerator(input: after, output: afterSwift)
         let beforeLines = try String(contentsOf: beforeSwift, encoding: .utf8)
@@ -129,7 +124,6 @@ struct StringsGeneratorTests {
             return true
         }
 
-        // Assert
         #expect(beforeResult.status == 0)
         #expect(afterResult.status == 0)
         #expect(kept)
@@ -138,17 +132,14 @@ struct StringsGeneratorTests {
 
     /// `--check` fails with a message when the output file is stale and leaves it untouched.
     @Test func checkModeFailsOnAStaleOutputWithoutWritingIt() throws {
-        // Arrange
         let directory = try TestScratch.newFolder(named: "strings")
         let input = directory.appending(path: "en.strings")
         let output = directory.appending(path: "L10n.swift")
         try "/* One. */\n\"a\" = \"x\";\n".write(to: input, atomically: true, encoding: .utf8)
         try "stale".write(to: output, atomically: true, encoding: .utf8)
 
-        // Act
         let result = try StringsFixtures.runGenerator(input: input, output: output, options: ["--check"])
 
-        // Assert
         #expect(result.status == 1)
         #expect(result.output.contains("is out of date"))
         #expect(try String(contentsOf: output, encoding: .utf8) == "stale")
@@ -158,16 +149,13 @@ struct StringsGeneratorTests {
     /// and no Swift file is written.
     @Test(arguments: malformed)
     func generatorRefusesMalformedStrings(input malformed: MalformedInput) throws {
-        // Arrange
         let directory = try TestScratch.newFolder(named: "strings")
         let input = directory.appending(path: "en.strings")
         let output = directory.appending(path: "L10n.swift")
         try malformed.contents.write(to: input, atomically: true, encoding: .utf8)
 
-        // Act
         let result = try StringsFixtures.runGenerator(input: input, output: output)
 
-        // Assert
         #expect(result.status == 1)
         #expect(result.output.contains("gen-strings: \(input.path()):"))
         #expect(result.output.contains(malformed.reason))
@@ -177,7 +165,6 @@ struct StringsGeneratorTests {
     /// Each kind of argument becomes its Swift type, labels and values follow the `@args` names in position
     /// order even when the template reorders them, and special characters survive into the Swift literal.
     @Test func generatorEmitsOneTypedFunctionPerKeyWithItsArgumentKinds() throws {
-        // Arrange
         let directory = try TestScratch.newFolder(named: "strings")
         let input = directory.appending(path: "en.strings")
         let output = directory.appending(path: "L10n.swift")
@@ -194,11 +181,9 @@ struct StringsGeneratorTests {
             """
         try strings.write(to: input, atomically: true, encoding: .utf8)
 
-        // Act
         let result = try StringsFixtures.runGenerator(input: input, output: output)
         let swift = try String(contentsOf: output, encoding: .utf8)
 
-        // Assert
         #expect(result.status == 0)
         #expect(
             swift.contains(

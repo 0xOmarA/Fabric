@@ -32,7 +32,6 @@ struct PinsTabCompositionTests {
     /// message in every tab), its VoiceOver actions Copy text, Copy link, Unpin and Delete message, and Unpin sends one `PUT` of the list without the message; where it does
     /// not, they are Copy link and Copy text alone, the empty-list wording says pinned messages appear here, and the message menu offers no Pin either.
     @Test func unpinInThePinnedListNeedsThePowerToPin() async throws {
-        // Arrange
         let mighty = try await Self.launch(state: [Self.moderator, Self.pins(#"["$a:fabric.test"]"#)]) { scene, _ in
             Self.scriptWrites(scene.transport, before: #"["$a:fabric.test"]"#, after: "[]")
         }
@@ -43,7 +42,6 @@ struct PinsTabCompositionTests {
         let mightyMenu = mightyTab.menu(of: a).items.map(\.title)
         let mightyActions = mightyTab.card(of: a)?.target.accessibilityCustomActions()?.map(\.name)
 
-        // Act
         await mighty.waitUntilOwned()
         let unpin = try #require(mightyTab.card(of: a)?.target.accessibilityCustomActions()?.first { $0.name == L10n.messageMenuUnpin() })
         _ = unpin.handler?()
@@ -59,7 +57,6 @@ struct PinsTabCompositionTests {
         let messageMenu = try Self.messageMenu(of: a, in: weak.window)
         await weak.close()
 
-        // Assert
         #expect(mightyMenu == [L10n.messageMenuCopyLink(), L10n.messageMenuCopy(), "", L10n.messageMenuUnpin(), "", L10n.messageMenuDelete()])
         #expect(mightyActions == [L10n.messageMenuCopy(), L10n.messageMenuCopyLink(), L10n.messageMenuUnpin(), L10n.messageMenuDelete()])
         #expect(write?.path == PinsCompositionTests.pinsPath)
@@ -75,7 +72,6 @@ struct PinsTabCompositionTests {
     /// message, the message and the undecryptable one (as the transcript shows it) in the list's order, and leaves out the
     /// 404 and the state event; once the message is deleted, it leaves the list and the count.
     @Test func pinnedListFollowsTheEventOrderAndOmitsUndisplayablePins() async throws {
-        // Arrange
         let state = [Self.moderator, Self.pins(#"["$far:fabric.test","$gone:fabric.test","$red:fabric.test","$topic:fabric.test","$secret:fabric.test"]"#)]
         let extra = [
             SceneMessage.text("$red:fabric.test", in: Self.room, body: "soon gone", at: 1_700_000_300_000),
@@ -89,7 +85,6 @@ struct PinsTabCompositionTests {
         await open.waitUntilOwned()
         let window = open.window
 
-        // Act
         try Self.press(L10n.headerTabPins(), in: window)
         await open.scene.settle { window.pinsTab?.shownPins.count == 3 && window.pinsTab?.shownPins.allSatisfy { if case .shown = $0 { true } else { false } } == true }
         let tab = try #require(window.pinsTab)
@@ -106,7 +101,6 @@ struct PinsTabCompositionTests {
         let count = window.header.pinCount
         await open.close()
 
-        // Assert
         #expect(beforeRedaction == ["$far:fabric.test", "$red:fabric.test", "$secret:fabric.test"])
         #expect(listed == ["$far:fabric.test", "$secret:fabric.test"])
         #expect(Self.isPlaceholder(secret))
@@ -120,7 +114,6 @@ struct PinsTabCompositionTests {
     /// the words sit high on the tab's grey field, their middle 26% of the way down, as Slack's empty Pins tab
     /// (`states/071`).
     @Test func pinsTabWithoutPinsShowsItsEmptyState() async throws {
-        // Arrange
         let open = try await Self.launch(state: [Self.moderator, Self.pins(#"["$a:fabric.test"]"#)])
         await open.waitUntilOwned()
         let window = open.window
@@ -128,7 +121,6 @@ struct PinsTabCompositionTests {
         await open.scene.settle { window.pinsTab?.shownCards.count == 1 }
 
 
-        // Act
         Self.sync([Self.pinnedList("[]", id: "$pins-empty:fabric.test")], state: [Self.moderatorEvent], in: open)
         await open.scene.settle { (window.pinsTab?.stateView as? TextStateView) != nil }
         let state = window.pinsTab?.stateView as? TextStateView
@@ -143,7 +135,6 @@ struct PinsTabCompositionTests {
         let tabTitle = Self.tab(L10n.headerTabPins(), in: window)?.attributedTitle.string
         await open.close()
 
-        // Assert
         #expect(title == L10n.pinsTabEmpty())
         #expect(body == L10n.pinsTabEmptyMayPin())
         #expect(placement == .upperCard)
@@ -156,7 +147,6 @@ struct PinsTabCompositionTests {
     /// A failed refresh leaves the same cards visible and offers Retry even when the last good list was empty.
     @Test(arguments: [false, true])
     func failedRefreshKeepsPinsAndOffersRetry(hasPin: Bool) async throws {
-        // Arrange
         let ids = hasPin ? #"["$a:fabric.test"]"# : "[]"
         let open = try await Self.launch(state: [Self.moderator, Self.pins(ids)])
         await open.waitUntilOwned()
@@ -172,7 +162,6 @@ struct PinsTabCompositionTests {
         let before = tab.shownCards.first
         let origin = pane.scroll.contentView.bounds.origin
 
-        // Act
         tab.applyReadState(.failedKeeping(output, .busy))
         pane.layoutSubtreeIfNeeded()
         let cardKept = tab.shownCards.first === before && before?.isHiddenOrHasHiddenAncestor != true
@@ -187,7 +176,6 @@ struct PinsTabCompositionTests {
         let cleared = pane.refreshNotice == nil
         await open.close()
 
-        // Assert
         #expect((before != nil) == hasPin)
         #expect(cardKept && viewportKept)
         #expect(errorReplacedEmpty)
@@ -200,7 +188,6 @@ struct PinsTabCompositionTests {
     /// holds the message and flashes it. Opening the tab and going to the message send no read receipt, read marker or
     /// typing notice beyond what showing the conversation sent.
     @Test func pinnedRowJumpsToTheEventAndTheTabSendsNothing() async throws {
-        // Arrange
         let open = try await Self.launch(state: [Self.moderator, Self.pins(#"["$a:fabric.test"]"#)])
         let window = open.window
         await open.commandsSettled()
@@ -211,7 +198,6 @@ struct PinsTabCompositionTests {
         let sentWhileShown = Self.seenByOthers(in: open)
         let card = try #require(window.pinsTab?.shownCards.first)
 
-        // Act
         let pressed = card.target.accessibilityPerformPress()
         let a = try EventId("$a:fabric.test")
         await open.scene.settle {
@@ -220,7 +206,6 @@ struct PinsTabCompositionTests {
         let held = window.timeline.displayed.contains { $0.id == .item(.event(a)) }
         await open.close()
 
-        // Assert
         #expect(pressed)
         #expect(held)
         #expect(sentWhileShown == sentBefore)
@@ -271,7 +256,6 @@ struct PinsTabCompositionTests {
     /// sender's name and the words included, and carries Unpin and Copy Link as actions; the header's Pins tab reads its
     /// count after its name; the window with the tab open passes the accessibility audit, the cards' rows included.
     @Test func pinnedCardsReadAsTheirMessagesAndPassTheAudit() async throws {
-        // Arrange
         let open = try await Self.launch(state: [Self.moderator, Self.pins(#"["$a:fabric.test","$b:fabric.test"]"#)])
         let window = open.window
         let a = try EventId("$a:fabric.test")
@@ -279,7 +263,6 @@ struct PinsTabCompositionTests {
         window.timeline.view.layoutSubtreeIfNeeded()
         let transcriptRead = (window.timeline.table.rowView(atRow: index, makeIfNecessary: true) as? TimelineRowView)?.accessibilityLabel()
 
-        // Act
         try Self.press(L10n.headerTabPins(), in: window)
         await open.scene.settle { window.pinsTab?.shownCards.count == 2 && window.pinsTab?.shownCards.allSatisfy { $0.row.drawnLines.isEmpty == false } == true }
         let tab = try #require(window.pinsTab)
@@ -291,7 +274,6 @@ struct PinsTabCompositionTests {
         sweep.audit("pins tab", window.window)
         await open.close()
 
-        // Assert
         #expect(transcriptRead?.contains("first pinned") == true)
         // Pins include the day in the timestamp. The transcript gets it from the day divider instead.
         let pinnedRead = try #require(reads.first)
@@ -311,7 +293,6 @@ struct PinsTabCompositionTests {
     ///
     /// Breakage (2026-11-15): with the row's buttons walked, the stop after the first card was a button inside it.
     @Test func pinnedCardsAreKeyViewStopsAndReturnGoesToTheMessage() async throws {
-        // Arrange
         let open = try await Self.launch(state: [Self.moderator, Self.pins(#"["$a:fabric.test","$b:fabric.test"]"#)])
         let window = open.window
         try Self.press(L10n.headerTabPins(), in: window)
@@ -327,7 +308,6 @@ struct PinsTabCompositionTests {
             next = KeyViewLoop.next(after: view)
         }
 
-        // Act
         shell.makeFirstResponder(cards[0])
         shell.selectKeyView(following: cards[0])
         let afterTab = shell.firstResponder
@@ -341,7 +321,6 @@ struct PinsTabCompositionTests {
         let jumped = window.timeline.searchJump?.event
         await open.close()
 
-        // Assert
         #expect(loop.first === cards[1])
         #expect(!loop.contains { view in cards.contains { view !== $0 && view.isDescendant(of: $0) } })
         let focusable = cards.map(\.canBecomeKeyView)
@@ -352,7 +331,6 @@ struct PinsTabCompositionTests {
 
     /// Revisiting a cached width needs to change the drawn lines as well as the row height, in the same frame.
     @Test func returningToANarrowPinsTabWrapsTheTextAgain() async throws {
-        // Arrange
         let event = try EventId("$wrap:fabric.test")
         let body = "Use the blue paper for the foldout and the yellow one for the cover. Keep the back page blank."
         let message = SceneMessage.text(event.rawValue, in: Self.room, body: body, at: 1_700_000_300_000)
@@ -367,7 +345,6 @@ struct PinsTabCompositionTests {
         let row = try #require(tab.card(of: event)?.row)
         let original = try #require(row.textView.text?.lines.count)
 
-        // Act
         SearchWindowTests.resize(window, to: narrow)
         await open.scene.settle { (row.textView.text?.lines.count ?? 0) > original }
         let wrapped = try #require(row.textView.text?.lines.count)
@@ -377,7 +354,6 @@ struct PinsTabCompositionTests {
         let restored = row.textView.text?.lines.count
         await open.close()
 
-        // Assert
         #expect(wrapped > original)
         #expect(expanded == original)
         #expect(restored == wrapped)
@@ -386,7 +362,6 @@ struct PinsTabCompositionTests {
     /// A pinned message of six lines shows all six in its card, as the transcript's row of the same message does, and its
     /// row is laid out for all of them: a message is never folded where it is read (DECISIONS "Folding").
     @Test func pinnedCardShowsTheWholeMessage() async throws {
-        // Arrange
         let long = SceneMessage.text("$long:fabric.test", in: Self.room, body: #"one\ntwo\nthree\nfour\nfive\nsix"#, at: 1_700_000_300_000)
         let open = try await Self.launch(state: [Self.moderator, Self.pins(#"["$long:fabric.test","$a:fabric.test"]"#)], extra: [long])
         let window = open.window
@@ -397,7 +372,6 @@ struct PinsTabCompositionTests {
         let transcriptRow = try #require(window.timeline.table.rowView(atRow: index, makeIfNecessary: true) as? TimelineRowView)
         await open.scene.settle { transcriptRow.textView.text?.lines.count == 6 }
 
-        // Act
         try Self.press(L10n.headerTabPins(), in: window)
         await open.scene.settle {
             let shown = window.pinsTab?.card(of: event)?.row.textView.text != nil
@@ -416,7 +390,6 @@ struct PinsTabCompositionTests {
         let transcriptLines = transcriptRow.textView.text?.lines.count
         await open.close()
 
-        // Assert
         #expect(shownLines.count == 6)
         #expect(shownLines.last.map { abs($0.bottom - shownHeight) < 0.5 } == true)
         #expect(rowHeight == laidOutFor)
@@ -432,14 +405,12 @@ struct PinsTabCompositionTests {
     ///
     /// Breakage (2026-11-17): both lines had one identity, the guard dropped the second and recorded `repeatedRows`.
     @Test func twoHistoryHiddenLinesAreDrawnInTheirPlaces() async throws {
-        // Arrange
         let open = try await Self.launch(state: [Self.moderator])
         await open.waitUntilOwned()
         let window = open.window
         let d = try EventId("$d:fabric.test")
         let message = #"{"event_id":"$d:fabric.test","type":"m.room.message","sender":"@alice:fabric.test","origin_server_ts":1700000400000,"content":{"msgtype":"m.text","body":"after the break"}}"#
 
-        // Act
         Self.sync([message], in: open)
         await open.scene.settle { window.timeline.displayed.contains { $0.id == .item(.event(d)) } }
         let shape = window.timeline.displayed.compactMap { row -> String? in
@@ -452,7 +423,6 @@ struct PinsTabCompositionTests {
         let alarms = window.timeline.alarms
         await open.close()
 
-        // Assert
         #expect(shape == ["hidden", "$a:fabric.test", "$b:fabric.test", "$c:fabric.test", "hidden", "$d:fabric.test"], "\(shape)")
         #expect(alarms.isEmpty)
     }

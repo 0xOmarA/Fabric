@@ -11,13 +11,11 @@ struct AttachmentCipherTests {
     /// 1, 15, 17 and 4,096 bytes; the ciphertext is AES-256-CTR from the IV, the IV's counter half is zero,
     /// and the hash is the SHA-256 of the ciphertext.
     @Test func ciphertextAndHashDoNotDependOnChunking() throws {
-        // Arrange
         var source = SplitMix64(seed: 0xA77_5001)
         let plaintext = RandomBytes.bytes(count: 100_003, using: &source)
         let sizes = [1, 15, 17, 4_096]
         let chunks = Self.chunks(of: plaintext, sizes: sizes)
 
-        // Act
         var wholeGenerator = SplitMix64(seed: 7)
         var whole = try AttachmentEncryptor(using: &wholeGenerator)
         let wholeCiphertext = try whole.encrypt(plaintext)
@@ -30,7 +28,6 @@ struct AttachmentCipherTests {
         let reference = try AESCTR.apply(
             key: try AES256Key(RandomBytes.secret(count: 32, using: &keyGenerator)), iv: wholeResult.iv, to: plaintext)
 
-        // Assert
         #expect(chunkedCiphertext == wholeCiphertext)
         #expect(chunkedResult == wholeResult)
         #expect(wholeCiphertext == reference)
@@ -42,7 +39,6 @@ struct AttachmentCipherTests {
     /// yields `hashMismatch`, which carries no sink, after the sink was told to discard what it was given, so
     /// no plaintext of a tampered file reaches the caller or stays in staging.
     @Test func decryptionReleasesPlaintextOnlyForTheExpectedHash() throws {
-        // Arrange
         var generator = SplitMix64(seed: 0xA77_5002)
         let plaintext = RandomBytes.bytes(count: 70_001, using: &generator)
         var encryptor = try AttachmentEncryptor(using: &generator)
@@ -50,7 +46,6 @@ struct AttachmentCipherTests {
         let encryption = encryptor.finish()
         let tampered = ciphertext.enumerated().map { $0.offset == 50_000 ? $0.element ^ 0x80 : $0.element }
 
-        // Act
         let verdicts = try [1, 16, 999, 70_001].map { size in
             try Self.decrypt(Self.chunks(of: ciphertext, sizes: [size]), encryption: encryption)
         }
@@ -60,7 +55,6 @@ struct AttachmentCipherTests {
         try Self.chunks(of: tampered, sizes: [40_000]).forEach { try recorded.decrypt($0) }
         let recordedVerdict = recorded.finish()
 
-        // Assert
         #expect(verdicts == Array(repeating: plaintext, count: 4))
         #expect(tamperedVerdict == nil)
         #expect(log.events == ["write 40000", "write 30001", "discard"])
@@ -70,7 +64,6 @@ struct AttachmentCipherTests {
     /// The wire strings round-trip; a JWK `k` in URL-safe or standard Base64, padded or not, gives the same
     /// key; a 31-byte key, a character outside both alphabets, a 15-byte IV and a 31-byte hash are refused.
     @Test func wireStringsParseStrictlyAndRoundTrip() throws {
-        // Arrange
         var generator = SplitMix64(seed: 0xA77_5003)
         var encryptor = try AttachmentEncryptor(using: &generator)
         _ = try encryptor.encrypt(Array("thumbnail".utf8))
@@ -80,7 +73,6 @@ struct AttachmentCipherTests {
         let iv = encryption.ivBase64
         let hash = encryption.sha256Base64
 
-        // Act
         let parsed = try [urlSafe, standard, standard + "="].map { try AttachmentEncryption(jwkKey: $0, ivBase64: iv, sha256Base64: hash) }
         let refusals = [
             Self.refusal(Base64.encode(Array(repeating: 1, count: 31)), iv, hash),
@@ -89,7 +81,6 @@ struct AttachmentCipherTests {
             Self.refusal(urlSafe, iv, Base64.encode(Array(repeating: 0, count: 31))),
         ]
 
-        // Assert
         #expect(parsed == Array(repeating: encryption, count: 3))
         #expect(urlSafe.count == 43)
         #expect(refusals == [.malformedKey, .malformedKey, .malformedIV, .malformedHash])

@@ -43,14 +43,11 @@ extension FabricJSONSuite {
         /// (attack R2-PERFORMANCE-10), and the reader still yields every head section before any room, for
         /// in-memory and source bodies alike; the sync-level variant runs in W6.1.
         @Test func roomsBeforeHeadBodyAppliesHeadFirst() throws {
-            // Arrange
             let bytes = Array(Self.roomsFirstBody.utf8)
 
-            // Act
             let memory = try JSONStreamReader(body: .memory(bytes), layout: .syncResponse)
             let file = try JSONStreamReader(body: .source(MemorySource(bytes: bytes)), layout: .syncResponse)
 
-            // Assert
             let expected = [
                 "section:next_batch", "section:rooms.leave", "section:to_device", "section:account_data",
                 "section:device_one_time_keys_count", "member:join/!a:x", "member:join/!b:x", "member:invite/!c:x",
@@ -66,7 +63,6 @@ extension FabricJSONSuite {
         /// budget is yielded alone rather than split or dropped, and in-memory and source bodies part
         /// identically.
         @Test func partsRespectTheByteLimitAndKeepOversizedElementsAlone() throws {
-            // Arrange
             let big = String(repeating: "b", count: 3_000)
             let elements = [10, 10, 10, big.count, 10, 10].enumerated().map { index, length in
                 #"{"state_key":"\#(index)","pad":"\#(String(repeating: "p", count: length))"}"#
@@ -75,7 +71,6 @@ extension FabricJSONSuite {
             let layout = JSONStreamLayout(
                 fanOutKey: "rooms", partitionPaths: [["state", "events"]], partBudget: try PartBudget(maxElements: 3, maxBytes: 1_000))
 
-            // Act
             let partKeys = try [JSONBody.memory(Array(body.utf8)), .source(MemorySource(bytes: Array(body.utf8)))].map { source in
                 let reader = try JSONStreamReader(body: source, layout: layout)
                 let array = try #require(reader.members.first?.partitions.first)
@@ -87,7 +82,6 @@ extension FabricJSONSuite {
                 return keys
             }
 
-            // Assert
             #expect(partKeys[0] == [["0", "1", "2"], ["3"], ["4", "5"]])
             #expect(partKeys[1] == partKeys[0])
         }
@@ -97,7 +91,6 @@ extension FabricJSONSuite {
         /// the entries parsed, so the tape's capacity is what reserving that count gives, never the larger one
         /// of growing by doubling (backbone 2.1 part memory).
         @Test func sourcePartTapeIsReservedForExactlyItsEntries() throws {
-            // Arrange
             let elements = [
                 #"{"state_key":"a","content":{"list":[1,true,null,"s"],"empty":{}}}"#, "17", #""bare""#, "[[],[false]]",
                 #"{"k":-2.5e3}"#, "null", #"{"state_key":"b","nested":[{"x":[{"y":"z"}]}]}"#,
@@ -108,7 +101,6 @@ extension FabricJSONSuite {
             let reader = try JSONStreamReader(body: .source(MemorySource(bytes: Array(body.utf8))), layout: layout)
             let array = try #require(reader.members.first?.partitions.first)
 
-            // Act
             var parts = try reader.parts(of: array)
             var tapes: [TapeShape] = []
             var raws: [String] = []
@@ -120,7 +112,6 @@ extension FabricJSONSuite {
                 raws += part.elements.map { String(decoding: $0.raw.bytes, as: UTF8.self) }
             }
 
-            // Assert
             #expect(raws == elements)
             #expect(tapes.map(\.count) == [20, 16])
             #expect(tapes.map(\.capacity) == tapes.map(\.reservedCapacity))
@@ -129,14 +120,11 @@ extension FabricJSONSuite {
         /// Pass 1 validates the whole body before pass 2 yields anything, so a grammar error late in the body
         /// fails the read before any section is applied, at the same offset for memory and source bodies.
         @Test func brokenGrammarAnywhereFailsBeforeAnythingIsYielded() throws {
-            // Arrange
             let body = #"{"to_device":{"events":[]},"rooms":{"join":{"!a:x":{"timeline":{"events":[1,2,]}}}}}"#
 
-            // Act
             let memory = Result { try JSONStreamReader(body: .memory(Array(body.utf8)), layout: .syncResponse) }
             let file = Result { try JSONStreamReader(body: .source(MemorySource(bytes: Array(body.utf8))), layout: .syncResponse) }
 
-            // Assert
             let offset = body.utf8.count - "]}}}}}".utf8.count
             #expect(throws: JSONStreamError.grammar(.unexpectedByte(UInt8(ascii: "]"), offset: offset))) { try memory.get() }
             #expect(throws: JSONStreamError.grammar(.unexpectedByte(UInt8(ascii: "]"), offset: offset))) { try file.get() }
@@ -145,14 +133,11 @@ extension FabricJSONSuite {
         /// A source that stops being readable partway through is an unreadable body at that offset, never a
         /// shorter valid one.
         @Test func sourceThatFailsMidBodyIsReportedAsUnreadable() throws {
-            // Arrange
             let bytes = Array(Self.roomsFirstBody.utf8)
             let source = MemorySource(bytes: bytes, failure: .from(offset: 100))
 
-            // Act
             let result = Result { try JSONStreamReader(body: .source(source), layout: .syncResponse) }
 
-            // Assert
             #expect(throws: JSONStreamError.grammar(.unreadable(offset: 100))) { try result.get() }
         }
     }

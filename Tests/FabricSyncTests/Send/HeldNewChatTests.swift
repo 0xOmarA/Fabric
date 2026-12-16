@@ -22,13 +22,11 @@ struct HeldNewChatTests {
 
     /// Offline for an hour: the creation is held; when the path returns, no room is created and nothing is sent.
     @Test func aNewChatWrittenOfflineIsHeldAfterAnHour() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         harness.server.createRooms(as: Self.created)
         let (creation, _) = try await Self.open(in: harness)
         let run = try await PathRun.start(harness)
 
-        // Act
         await harness.time.advance(by: .seconds(3_600))
         try await run.settle()
         let held = try await harness.intent(creation)
@@ -37,7 +35,6 @@ struct HeldNewChatTests {
         try await run.settle()
         await run.stop()
 
-        // Assert
         #expect(held.isHeld)
         #expect(harness.server.roomCreations == 0)
         #expect(harness.server.puts.isEmpty)
@@ -47,12 +44,10 @@ struct HeldNewChatTests {
     /// and a waiting one is not: the list shows only what the person must decide on. Sign Out's count of unsent messages
     /// includes its first message, waiting and held.
     @Test func aHeldNewChatIsListedWithItsPersonAndText() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let (creation, _) = try await Self.open(in: harness)
         let run = try await PathRun.start(harness)
 
-        // Act
         await harness.time.advance(by: .seconds(3_599))
         try await run.settle()
         let waiting = try await harness.read { snapshot throws(StoreFailure) in try HeldConversations.all(in: snapshot) }
@@ -64,7 +59,6 @@ struct HeldNewChatTests {
 
         let unsent = try await Self.unsent(harness)
 
-        // Assert
         #expect(waiting.isEmpty)
         #expect(held == [HeldConversation(intent: creation, people: [Self.bob], body: "hello Bob")])
         #expect(unsentWhileWaiting == 1)
@@ -74,19 +68,16 @@ struct HeldNewChatTests {
     /// A room the Create Room form made offline with no first message, held after an hour, is listed by its name for the
     /// list's top (with Create Now and Delete); Sign Out counts nothing for it, since it carries no message.
     @Test func aHeldRoomWithoutAMessageIsListedByItsName() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let creation = try await harness.submit(CreateRoomCommand(request: CreateRoomRequest(name: "Design")), lane: .independent)
         let run = try await PathRun.start(harness)
 
-        // Act
         await harness.time.advance(by: .seconds(3_600))
         try await run.settle()
         let held = try await harness.read { snapshot throws(StoreFailure) in try HeldConversations.all(in: snapshot) }
         let unsent = try await Self.unsent(harness)
         await run.stop()
 
-        // Assert
         #expect(held == [HeldConversation(intent: creation, people: [], body: nil, room: "Design")])
         #expect(unsent == 0)
     }
@@ -94,13 +85,11 @@ struct HeldNewChatTests {
     /// One second short of the hour: the chat is created when the path returns, and its first message is queued with the
     /// instant of the person's act, not the creation's moment; Sign Out counts it once, from the creation or its row.
     @Test func aNewChatOneSecondShortOfTheHourIsCreatedAndItsMessageKeepsTheHour() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         harness.server.createRooms(as: Self.created)
         let (creation, message) = try await Self.open(in: harness)
         let run = try await PathRun.start(harness)
 
-        // Act
         await harness.time.advance(by: .seconds(3_599))
         try await run.settle()
         try await run.online()
@@ -111,7 +100,6 @@ struct HeldNewChatTests {
         let sent = harness.server.puts.count
         await run.stop()
 
-        // Assert
         #expect(harness.server.roomCreations == 1)
         #expect(unsent == (sent == 0 ? 1 : 0), "the first message, now in the room's queue, counts once until it is sent")
         #expect(instants == [MacClock.reference.milliseconds, MacClock.reference.milliseconds])

@@ -41,12 +41,10 @@ struct MenuCardLifetimeTests {
     /// The card closes when its timeline stops showing (the thread card closing, the conversation hidden), and Reply kept
     /// from it and chosen once another room shows performs nothing, on either room.
     @Test func aCardClosesWithItsTimelineAndItsItemsActOnNothingAfter() async throws {
-        // Arrange
         let scene = try await Self.scene()
         let menu = scene.card.view.cardMenu
         let reply = try #require(menu.items.firstIndex { $0.title == TimelineRowAction.reply.title }, "no Reply in \(menu.items.map(\.title))")
 
-        // Act
         scene.window.timeline.hide()
         let shown = (scene.card.isShown, MenuCard.showing(in: scene.window.window) != nil)
         _ = await scene.window.show(Self.next)
@@ -55,7 +53,6 @@ struct MenuCardLifetimeTests {
         scene.window.close()
         await scene.store.release()
 
-        // Assert
         #expect(shown == (false, false), "\(shown)")
         #expect(performed.isEmpty, "\(performed)")
     }
@@ -63,14 +60,12 @@ struct MenuCardLifetimeTests {
     /// A change of appearance or text size shows the same conversation again from nothing (`showAgain`): the card stays,
     /// and Reply chosen from it still acts on its message; another room shown in its place closes it.
     @Test func aCardStaysWhenItsConversationShowsAgainAndClosesWhenAnotherRoomShows() async throws {
-        // Arrange
         let scene = try await Self.scene()
         let timeline = scene.window.timeline
         let model = try #require(timeline.model)
         let menu = scene.card.view.cardMenu
         let reply = try #require(menu.items.firstIndex { $0.title == TimelineRowAction.reply.title }, "no Reply in \(menu.items.map(\.title))")
 
-        // Act
         timeline.showAgain(model, history: scene.window.pagination)
         await scene.window.run { !timeline.displayed.isEmpty }
         let kept = (scene.card.isShown, MenuCard.showing(in: scene.window.window) === scene.card)
@@ -81,7 +76,6 @@ struct MenuCardLifetimeTests {
         scene.window.close()
         await scene.store.release()
 
-        // Assert
         #expect(kept == (true, true), "showing the same conversation again closed its menu: \(kept)")
         #expect(performed == [PerformedAction(action: .reply, row: scene.first)], "\(performed)")
         #expect(afterNext == (false, false), "\(afterNext)")
@@ -89,13 +83,11 @@ struct MenuCardLifetimeTests {
 
     /// The card closes when an update takes its message out of the transcript, and stays while one keeps it.
     @Test func aCardClosesWhenItsMessageLeavesTheTranscript() async throws {
-        // Arrange
         let scene = try await Self.scene()
         let timeline = scene.window.timeline
         let model = try #require(timeline.model)
         let width = try #require(timeline.layoutWidth)
 
-        // Act
         timeline.apply(timeline.displayed, context: timeline.rowContext, width: width, model: model)
         let kept = scene.card.isShown
         timeline.apply(timeline.displayed.filter { $0.id != scene.first }, context: timeline.rowContext, width: width, model: model)
@@ -103,26 +95,22 @@ struct MenuCardLifetimeTests {
         scene.window.close()
         await scene.store.release()
 
-        // Assert
         #expect(kept, "an update that kept the message closed its menu")
         #expect(afterLeaving == (false, false), "\(afterLeaving)")
     }
 
     /// The hover bar's More leaves out what the bar offers, as Slack's More menu does, while the row's own menu keeps it.
     @Test func theMoreMenuLeavesTheBarsActionsToTheBar() async throws {
-        // Arrange
         let scene = try await Self.scene()
         let row = try #require(scene.window.timeline.shownRowView(of: scene.first) as? TimelineRowView)
         scene.card.close(.cancelled)
         let onBar: Set<TimelineRowAction> = [.react, .reply, .replyInThread, .forward]
 
-        // Act
         let full = (row.messageMenu()?.items ?? []).map(\.title)
         let more = (row.messageMenu(leaving: onBar)?.items ?? []).map(\.title)
         scene.window.close()
         await scene.store.release()
 
-        // Assert
         let barTitles = onBar.map(\.title)
         #expect(full.contains(TimelineRowAction.reply.title), "\(full)")
         #expect(!more.contains { barTitles.contains($0) }, "\(more)")
@@ -133,7 +121,6 @@ struct MenuCardLifetimeTests {
     /// and AppKit reused the row view for that room's message: Reply chosen from it then performs nothing, neither on the
     /// message it was opened for nor on the one the row view shows now.
     @Test func aRowsMenuChosenAfterItsViewShowsAnotherRoomsMessageActsOnNothing() async throws {
-        // Arrange
         let scene = try await Self.scene()
         let timeline = scene.window.timeline
         let row = try #require(timeline.shownRowView(of: scene.first) as? TimelineRowView)
@@ -141,7 +128,6 @@ struct MenuCardLifetimeTests {
         let reply = try #require(menu.items.firstIndex { $0.title == TimelineRowAction.reply.title }, "no Reply in \(menu.items.map(\.title))")
         scene.card.close(.cancelled)
 
-        // Act
         _ = await scene.window.show(Self.next)
         let elsewhere = try #require(timeline.displayed.firstIndex { $0.id == .item(.event(try EventId("$elsewhere"))) })
         row.prepareForReuse()
@@ -151,7 +137,6 @@ struct MenuCardLifetimeTests {
         scene.window.close()
         await scene.store.release()
 
-        // Assert
         #expect(performed.isEmpty, "\(performed)")
     }
 }

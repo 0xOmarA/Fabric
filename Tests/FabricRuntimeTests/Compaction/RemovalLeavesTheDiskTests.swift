@@ -30,7 +30,6 @@ struct RemovalLeavesTheDiskTests {
     /// on the freelist. Fails without `secure_delete` (the short text stays in its page) and with `FAST` (the long
     /// message's tail stays on its freed overflow page).
     @Test func aDeletedMessageLeavesNoByteInTheStoreFile() async throws {
-        // Arrange
         let store = try await CompactionStore.make(named: "removal-file")
         try await store.join(Self.room)
         try await store.syncBatches(
@@ -42,13 +41,11 @@ struct RemovalLeavesTheDiskTests {
         #expect(try await checkpointer.truncate() == .truncated)
         let before = Self.copies(of: [Self.short, Self.long], in: store)
 
-        // Act
         try await Self.delete(["$short", "$long"], in: store)
         let folded = try await checkpointer.truncate()
         let after = Self.copies(of: [Self.short, Self.long], in: store)
         await store.release()
 
-        // Assert
         #expect(before.file[Self.short, default: 0] > 0 && before.file[Self.long, default: 0] > 0, "the scan found the texts before: \(before)")
         #expect(folded == .truncated)
         #expect(after.file.values.allSatisfy { $0 == 0 }, "a deleted text is still in the store file: \(after.file)")
@@ -60,7 +57,6 @@ struct RemovalLeavesTheDiskTests {
     /// truncated. Fails if the deletion marks nothing for the fold (the log keeps the text until a compaction run) or
     /// if the fold ran before its time.
     @Test func aDeletionEmptiesTheLogWithinTheGatherTime() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let store = try await CompactionStore.make(named: "removal-fold")
         try await store.join(Self.room)
@@ -69,7 +65,6 @@ struct RemovalLeavesTheDiskTests {
         let fold = Self.fold(of: store, time: time)
         let inLog = Self.copies(of: [Self.short], in: store).log[Self.short, default: 0]
 
-        // Act
         let wake = try await fold.look()
         let early = Self.copies(of: [Self.short], in: store).log[Self.short, default: 0]
         await time.advance(by: RemovalFold.gather)
@@ -78,7 +73,6 @@ struct RemovalLeavesTheDiskTests {
         let marks = try await Self.marks(in: store)
         await store.release()
 
-        // Assert
         #expect(inLog > 0, "the deletion's log held the text")
         #expect(wake == ClockReading(sinceOrigin: .zero).advanced(by: RemovalFold.gather))
         #expect(early > 0, "nothing is folded before the gather time")
@@ -92,7 +86,6 @@ struct RemovalLeavesTheDiskTests {
     /// look is `retry` later, and the attempt after the reader let go empties the log. Fails if a deferred attempt were
     /// taken for a fold (the marks would go and the text stay in the log).
     @Test func aReaderHoldingTheLogDefersTheFoldUntilItLetsGo() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let store = try await CompactionStore.make(named: "removal-reader")
         try await store.join(Self.room)
@@ -102,7 +95,6 @@ struct RemovalLeavesTheDiskTests {
         let reader = try SQLiteConnection(path: store.store.paths.store.path(percentEncoded: false), mode: .readOnly)
         try reader.execute("BEGIN; SELECT count(*) FROM event_ref;")
 
-        // Act
         _ = try await fold.look()
         await time.advance(by: RemovalFold.gather)
         let held = try await fold.look()
@@ -116,7 +108,6 @@ struct RemovalLeavesTheDiskTests {
         let marks = try await Self.marks(in: store)
         await store.release()
 
-        // Assert
         #expect(held == ClockReading(sinceOrigin: .zero).advanced(by: RemovalFold.gather + RemovalFold.retry))
         #expect(heldText > 0, "the held log keeps the text")
         #expect(heldMarks > 0, "a deferred fold keeps its marks")
@@ -128,7 +119,6 @@ struct RemovalLeavesTheDiskTests {
     /// The marks are durable: a fold that starts on a store whose last owner ended before it folded (a quit, a kill, a
     /// yield) folds at its first look's gather time, with no commit to wake it.
     @Test func theNextOwnerFoldsWhatTheLastOneLeftMarked() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let store = try await CompactionStore.make(named: "removal-next")
         try await store.join(Self.room)
@@ -137,14 +127,12 @@ struct RemovalLeavesTheDiskTests {
         let marksLeft = try await Self.marks(in: store)
         let next = Self.fold(of: store, time: time)
 
-        // Act
         let wake = try await next.look()
         await time.advance(by: RemovalFold.gather)
         _ = try await next.look()
         let after = Self.copies(of: [Self.short], in: store)
         await store.release()
 
-        // Assert
         #expect(marksLeft == 1)
         #expect(wake != nil)
         #expect(after.log.values.allSatisfy { $0 == 0 }, "\(after)")
@@ -153,7 +141,6 @@ struct RemovalLeavesTheDiskTests {
     /// A removed reaction leaves no byte of its key in the store file or the log once the fold ran. Fails without
     /// `secure_delete` or without the fold.
     @Test func aRemovedReactionLeavesNoByteOfItsKey() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let store = try await CompactionStore.make(named: "removal-reaction")
         try await store.join(Self.room)
@@ -168,14 +155,12 @@ struct RemovalLeavesTheDiskTests {
         try await Self.delete(["$reaction"], in: store)
         let fold = Self.fold(of: store, time: time)
 
-        // Act
         _ = try await fold.look()
         await time.advance(by: RemovalFold.gather)
         _ = try await fold.look()
         let after = Self.copies(of: [Self.key], in: store)
         await store.release()
 
-        // Assert
         #expect(before.file[Self.key, default: 0] + before.log[Self.key, default: 0] > 0, "the scan found the key before")
         #expect(after.file.values.allSatisfy { $0 == 0 } && after.log.values.allSatisfy { $0 == 0 }, "\(after)")
     }
@@ -183,7 +168,6 @@ struct RemovalLeavesTheDiskTests {
     /// An edit that replaces a message's text marks the fold too, and the fold empties the log. The original keeps its
     /// text in its own row, as on the server: an edit adds a version, it removes none. Fails if an edit marks nothing.
     @Test func anEditEmptiesTheLogToo() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let store = try await CompactionStore.make(named: "removal-edit")
         try await store.join(Self.room)
@@ -194,14 +178,12 @@ struct RemovalLeavesTheDiskTests {
         let fold = Self.fold(of: store, time: time)
         let logBefore = Self.logSize(of: store)
 
-        // Act
         _ = try await fold.look()
         await time.advance(by: RemovalFold.gather)
         _ = try await fold.look()
         let logAfter = Self.logSize(of: store)
         await store.release()
 
-        // Assert
         #expect(marks == 1)
         #expect(logBefore > 0)
         #expect(logAfter == 0)

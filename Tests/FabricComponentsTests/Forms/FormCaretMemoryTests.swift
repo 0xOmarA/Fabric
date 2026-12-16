@@ -8,7 +8,6 @@ import Testing
 struct FormCaretMemoryTests {
     /// The first arrival puts the caret after the text; a later one puts back the caret the field had when it left.
     @Test func theCaretComesBackWhereItWas() throws {
-        // Arrange
         _ = NSApplication.shared
         let field = NSTextField(string: "The reason I report this")
         field.frame = CGRect(x: 0, y: 0, width: 240, height: 24)
@@ -24,7 +23,6 @@ struct FormCaretMemoryTests {
         var memory = FormCaretMemory()
         let length = (field.stringValue as NSString).length
 
-        // Act
         _ = window.makeFirstResponder(field)
         let appKitSelection = field.currentEditor()?.selectedRange
         memory.restore(in: field)
@@ -36,7 +34,6 @@ struct FormCaretMemoryTests {
         memory.restore(in: field)
         let again = field.currentEditor()?.selectedRange
 
-        // Assert
         #expect(appKitSelection == NSRange(location: 0, length: length))
         #expect(first == NSRange(location: length, length: 0))
         #expect(again == NSRange(location: 4, length: 0))

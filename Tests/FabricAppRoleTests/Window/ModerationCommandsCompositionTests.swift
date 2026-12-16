@@ -28,16 +28,13 @@ struct ModerationCommandsCompositionTests {
     /// (R113 1) A member at 0 in a room with the default levels typing `/kick @alice` is refused below the kick level, and
     /// no `sync.membership` intent is recorded.
     @Test func aMemberAtZeroKickingIsRefusedAndRecordsNothing() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let slash = Self.slash(of: open)
 
-        // Act
         let failure = await Self.failure { () async throws(ModerationFailure) in try await slash.moderate(AppScene.alice, .kick, reason: UserText(""), in: open.rooms[0]) }
         let kinds = try await open.scene.intentKinds(of: open.account.key)
         await open.close()
 
-        // Assert
         #expect(failure == .notPermitted(.kick, .belowLevel(RequiredLevel(source: .kick, level: 50))))
         #expect(kinds.contains(MembershipKind.id.rawValue) == false)
     }
@@ -45,33 +42,27 @@ struct ModerationCommandsCompositionTests {
     /// (R113 3) In a version 12 room an admin at 100 kicking its creator, Alice, is refused: a creator outranks every
     /// level.
     @Test func anAdminKickingAVersionTwelveCreatorIsRefused() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(
             rooms: 1, state: [0: [SceneState(type: "m.room.create", content: #"{"room_version":"12"}"#), Self.levels(#"{"@me:fabric.test":100}"#)]])
         let slash = Self.slash(of: open)
 
-        // Act
         let failure = await Self.failure { () async throws(ModerationFailure) in try await slash.moderate(AppScene.alice, .kick, reason: UserText(""), in: open.rooms[0]) }
         let kinds = try await open.scene.intentKinds(of: open.account.key)
         await open.close()
 
-        // Assert
         #expect(failure == .notPermitted(.kick, .targetNotOutranked(.creator)))
         #expect(kinds.contains(MembershipKind.id.rawValue) == false)
     }
 
     /// (R113 4) A moderator at 50 kicking Carol at 0 records exactly one kick of her with the stated reason.
     @Test func aModeratorKickingAMemberAtZeroRecordsOneIntentWithTheReason() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, crowdedIn: [0], state: [0: [Self.levels(#"{"@me:fabric.test":50}"#)]])
         let slash = Self.slash(of: open)
 
-        // Act
         let failure = await Self.failure { () async throws(ModerationFailure) in try await slash.moderate(Self.carol, .kick, reason: UserText(" off topic "), in: open.rooms[0]) }
         let memberships = failure == nil ? try await open.payloads(of: MembershipKind.self, count: 1) : []
         await open.close()
 
-        // Assert
         #expect(failure == nil)
         #expect(memberships.map(\.action) == [.kick(Self.carol)])
         #expect(memberships.map(\.reason) == [.stated("off topic")])
@@ -81,17 +72,14 @@ struct ModerationCommandsCompositionTests {
     /// (R113 5) In a room whose power levels the store does not hold (one it has never seen), the answer is unknown and
     /// the kick is recorded: the server decides.
     @Test func unknownPowerLevelsRecordTheModeration() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let slash = Self.slash(of: open)
         let unseen = try RoomId("!unseen:fabric.test")
 
-        // Act
         let failure = await Self.failure { () async throws(ModerationFailure) in try await slash.moderate(Self.carol, .kick, reason: UserText(""), in: unseen) }
         let memberships = failure == nil ? try await open.payloads(of: MembershipKind.self, count: 1) : []
         await open.close()
 
-        // Assert
         #expect(failure == nil)
         #expect(memberships.map(\.action) == [.kick(Self.carol)])
         #expect(memberships.map(\.room) == [unseen])
@@ -100,17 +88,14 @@ struct ModerationCommandsCompositionTests {
     /// `/unban @carol reason` typed by an admin queues `sync.membership` unban of Carol with the reason and empties the
     /// composer.
     @Test func slashUnbanQueuesSyncMembershipUnban() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#)]])
         await open.openRoom(open.rooms[0])
 
-        // Act
         await open.sendInComposer("/unban @carol:fabric.test apologised")
         let memberships = try await open.payloads(of: MembershipKind.self, count: 1)
         let composerText = open.window.pane.composer?.textView.string
         await open.close()
 
-        // Assert
         #expect(memberships.map(\.action) == [.unban(Self.carol)])
         #expect(memberships.map(\.reason) == [.stated("apologised")])
         #expect(memberships.map(\.room) == [open.rooms[0]])
@@ -120,18 +105,15 @@ struct ModerationCommandsCompositionTests {
     /// Room Settings' unbanner refuses a member at 0, below the ban level, before it queues anything; an admin's unban of
     /// the same person is queued as `sync.membership` unban.
     @Test func unbanBelowTheBanLevelIsRefusedBeforeQueueing() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, state: [1: [Self.levels(#"{"@me:fabric.test":100}"#)]])
         let unbanner = open.session.surface.admin.unbanner
 
-        // Act
         let refused = await unbanner.unban(Self.carol, in: open.rooms[0], reason: .none)
         let kindsAfterRefusal = try await open.scene.intentKinds(of: open.account.key)
         let queued = await unbanner.unban(Self.carol, in: open.rooms[1], reason: .stated("forgiven"))
         let memberships = queued == .queued ? try await open.payloads(of: MembershipKind.self, count: 1) : []
         await open.close()
 
-        // Assert
         #expect(refused == .notPermitted(.belowLevel(RequiredLevel(source: .ban, level: 50))))
         #expect(kindsAfterRefusal.contains(MembershipKind.id.rawValue) == false)
         #expect(queued == .queued)
@@ -144,14 +126,12 @@ struct ModerationCommandsCompositionTests {
     /// `/topic` keeps the text in the composer with that command's notice, nothing is recorded and the window carries out
     /// no command (ES 1.8.6 rule 10, DESIGN 3.11's notice rows).
     @Test func refusedRoomCommandsStayInTheComposerWithTheirNotice() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels("{}", invite: 50)]])
         try await open.showRoomWithRows(open.rooms[0])
         let typed = ["/invite @bob:fabric.test", "/kick @alice:fabric.test", "/ban @alice:fabric.test", "/unban @bob:fabric.test", "/topic Fridays"]
         var kept: [String] = []
         var notices: [String] = []
 
-        // Act
         for text in typed {
             await open.sendInComposer(text)
             kept.append(open.window.pane.composer?.textView.string ?? "")
@@ -161,7 +141,6 @@ struct ModerationCommandsCompositionTests {
         let carriedOut = open.window.statistics.slashCommands
         await open.close()
 
-        // Assert
         #expect(kept == typed)
         #expect(
             notices == [
@@ -178,14 +157,12 @@ struct ModerationCommandsCompositionTests {
     /// that command's own sentence naming Carol (DESIGN 3.11's role rows, CR-W14-22 (8)); nothing is recorded and the
     /// window carries out no command.
     @Test func aTargetWhoseRoleIsTheSameKeepsTheCommandWithItsRoleNotice() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, crowdedIn: [0], state: [0: [Self.levels(#"{"@me:fabric.test":50,"@carol:fabric.test":50}"#)]])
         try await open.showRoomWithRows(open.rooms[0])
         let typed = ["/kick @carol:fabric.test", "/ban @carol:fabric.test spam", "/unban @carol:fabric.test"]
         var kept: [String] = []
         var notices: [String] = []
 
-        // Act
         for text in typed {
             await open.sendInComposer(text)
             kept.append(open.window.pane.composer?.textView.string ?? "")
@@ -195,7 +172,6 @@ struct ModerationCommandsCompositionTests {
         let carriedOut = open.window.statistics.slashCommands
         await open.close()
 
-        // Assert
         #expect(kept == typed)
         #expect(
             notices == [
@@ -211,7 +187,6 @@ struct ModerationCommandsCompositionTests {
     /// store's rules refuse are said in the window's sheet with the composer's sentences (ES 1.8.6 rule 10): the kick
     /// below the room's kick level of 100, the ban of Carol, whose level is the same as the user's; nothing is recorded.
     @Test func aCommandTheStoresRulesRefuseIsSaidInTheWindowsSheet() async throws {
-        // Arrange
         let levels = SceneState(type: "m.room.power_levels", content: #"{"users":{"@me:fabric.test":50,"@carol:fabric.test":50},"kick":100}"#)
         let open = try await OpenWindow.launch(rooms: 1, crowdedIn: [0], state: [0: [levels]])
         open.session.open(open.rooms[0], origin: .keyboard)
@@ -221,7 +196,6 @@ struct ModerationCommandsCompositionTests {
             return
         }
 
-        // Act
         open.window.pane.composer(composer, perform: .kick(AppScene.alice, reason: UserText("")))
         open.window.pane.composer(composer, perform: .ban(Self.carol, reason: UserText("spam")))
         await open.scene.settle { open.window.moderations.isIdle }
@@ -229,7 +203,6 @@ struct ModerationCommandsCompositionTests {
         let kinds = try await open.scene.intentKinds(of: open.account.key)
         await open.close()
 
-        // Assert
         #expect(
             told == [
                 "You can't remove people from this conversation.",
@@ -244,7 +217,6 @@ struct ModerationCommandsCompositionTests {
     /// Add Reaction. On v1.2 both rooms offer all three. A member on v1.1 is offered all three too.
     @Test(arguments: [GuestGateCase.guestOnOne, .guestOnTwo, .memberOnOne])
     func aGuestsSendsFollowTheVersionOnePointTwoGate(_ entry: GuestGateCase) async throws {
-        // Arrange
         let facts = ServerFacts(
             versions: .known(SupportedVersions(versions: entry.versions)), capabilities: .unknown(.notYetLoaded), mediaConfig: .unknown(.notYetLoaded),
             authMetadata: .unknown(.notYetLoaded), refreshedAt: try CommitSeq(1))
@@ -256,13 +228,11 @@ struct ModerationCommandsCompositionTests {
         await Self.show(open.rooms[0], encryption: .encrypted, in: open)
         let encryptedMenu = Self.menuActions(of: open)
 
-        // Act
         await open.sendInComposer("hello")
         let kept = open.window.pane.composer?.textView.string
         let told = open.scene.prompts.informations
         await open.close()
 
-        // Assert
         let sendItems = [TimelineRowAction.reply.title, TimelineRowAction.react.title, TimelineRowAction.replyInThread.title]
         #expect(sendItems.map { encryptedMenu.contains($0) } == entry.encryptedMenu)
         #expect(sendItems.map { unencryptedMenu.contains($0) } == entry.unencryptedMenu)

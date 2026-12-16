@@ -25,13 +25,11 @@ struct NewMessagePaneTests {
 
     /// A114: the recipient label shares the editor's first baseline and stays there if chips wrap.
     @Test func recipientLabelSharesTheNativeInputBaseline() async throws {
-        // Arrange
         let scene = try await Self.typed("")
         let field = scene.pane.field
         let header = try #require(Self.parent(of: field, under: scene.pane.view))
         let label = try #require(header.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue == L10n.newMessageTo() })
 
-        // Act
         let caption = Self.baseline(label, in: header)
         let input = Self.baseline(field.input, in: field)
         let entry = field.convert(CGPoint(x: 0, y: input), to: header).y
@@ -39,7 +37,6 @@ struct NewMessagePaneTests {
         scene.draw()
         let wrappedCaption = Self.baseline(label, in: header)
 
-        // Assert
         #expect(label.font?.pointSize == 15 && field.input.font?.pointSize == 15)
         #expect(abs(caption - entry) <= 0.5)
         #expect(field.lineCount > 1 && abs(wrappedCaption - caption) <= 0.5)
@@ -58,7 +55,6 @@ struct NewMessagePaneTests {
     /// Owner report 16: with the To field focused and empty, its placeholder draws on the line the same words take once
     /// typed, not on the 5 pt higher line AppKit's cell lays this font out on.
     @Test func recipientPlaceholderSitsOnTheLineTypedTextTakes() async throws {
-        // Arrange
         let scene = try await Self.typed("")
         // Installing the controller sizes this offscreen window to its fitting width. Give the field
         // enough room for the whole prompt, including punctuation that extends below the baseline.
@@ -72,13 +68,11 @@ struct NewMessagePaneTests {
         scene.draw()
         let placeholder = try #require(Self.inkRows(of: input))
 
-        // Act
         editor.insertText(L10n.newMessageToPlaceholder(), replacementRange: editor.selectedRange())
         #expect(scene.pane.field.tokens.isEmpty && editor.string == L10n.newMessageToPlaceholder())
         scene.draw()
         let typed = try #require(Self.inkRows(of: input))
 
-        // Assert
         #expect(abs(placeholder.top - typed.top) <= 0.5 && abs(placeholder.bottom - typed.bottom) <= 0.5,
                 "placeholder \(placeholder), typed \(typed) in a \(input.bounds.height) pt field")
     }
@@ -102,14 +96,11 @@ struct NewMessagePaneTests {
     /// An Accessibility press on a suggestion (VoiceOver, Voice Control, an outside driver) chooses the person, as a
     /// click does.
     @Test func accessibilityPressOnASuggestionChoosesThePerson() async throws {
-        // Arrange
         let scene = try await Self.typed("av")
         let row = try #require(scene.pane.picker.panel.rows.first)
 
-        // Act
         let pressed = row.accessibilityPerformPress()
 
-        // Assert
         #expect(pressed)
         #expect(scene.pane.field.tokens.compactMap(\.user) == [Self.ava])
         #expect(scene.pane.picker.panel.isHidden)
@@ -117,7 +108,6 @@ struct NewMessagePaneTests {
 
     /// The pressed suggestion and query survive a drag away, and a later click chooses the person once.
     @Test func suggestionCommitsOnlyOnReleaseInside() async throws {
-        // Arrange
         let scene = try await Self.typed("av")
         let panel = scene.pane.picker.panel
         let row = try #require(panel.rows.first as? SuggestionRowView)
@@ -129,7 +119,6 @@ struct NewMessagePaneTests {
         let cancel = try Self.pointer(.leftMouseUp, at: outside, in: scene.window)
         let release = try Self.pointer(.leftMouseUp, at: inside, in: scene.window)
 
-        // Act
         row.mouseDown(with: down)
         let holding = row.showingPress && scene.pane.field.tokens.isEmpty && !panel.isHidden
         row.mouseDragged(with: drag)
@@ -141,7 +130,6 @@ struct NewMessagePaneTests {
         row.mouseDown(with: down)
         row.mouseUp(with: release)
 
-        // Assert
         #expect(holding)
         #expect(draggedOff)
         #expect(cancelled)
@@ -197,7 +185,6 @@ struct NewMessagePaneTests {
     }
 
     @Test func aDirectoryFullOfMatchesKeepsTheChosenRecentAtTheSameRow() async throws {
-        // Arrange
         var script = ScriptedRoomGateways.Script()
         let many = try (0..<9).map { index in
             PersonResult(user: try UserId("@ben\(index):example.org"), displayName: UserText("Ben \(index)"), source: .directory)
@@ -211,7 +198,6 @@ struct NewMessagePaneTests {
         ]
         scene.pane.focus()
 
-        // Act
         picker.field.text = "be"
         picker.field.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: picker.field.input))
         scene.press(#selector(NSResponder.moveDown(_:)))
@@ -219,7 +205,6 @@ struct NewMessagePaneTests {
         await scene.people.settled()
         scene.draw()
 
-        // Assert
         #expect(picker.panel.highlighted == 1)
         #expect(picker.panel.current?.user == Self.ben)
         #expect(picker.panel.suggestions.count == 8)
@@ -335,27 +320,21 @@ struct NewMessagePaneTests {
 
     /// ↓ then Return chooses the second person.
     @Test func downAndReturnChooseTheHighlightedPerson() async throws {
-        // Arrange
         let scene = try await Self.typed("av")
 
-        // Act
         scene.press(#selector(NSResponder.moveDown(_:)))
         scene.press(#selector(NSResponder.insertNewline(_:)))
 
-        // Assert
         #expect(scene.pane.field.tokens.compactMap(\.user) == [Self.ben])
     }
 
     /// Every suggestion shows the name and the user ID, and VoiceOver reads both, the known person first.
     @Test func everySuggestionShowsAndReadsTheNameAndTheID() async throws {
-        // Arrange
         let typed = "av"
 
-        // Act
         let scene = try await Self.typed(typed)
         let panel = scene.pane.picker.panel
 
-        // Assert
         #expect(panel.suggestions.map(\.user) == [Self.ava, Self.ben])
         #expect(panel.suggestions.allSatisfy { $0.showsUserID })
         #expect(
@@ -369,7 +348,6 @@ struct NewMessagePaneTests {
 
     /// Short and long results fill the same field width. Same-name people remain distinguishable by their IDs.
     @Test func twoPeopleOfOneLongNameShowTheirNamesAndIDsWhole() async throws {
-        // Arrange
         let scene = try await Self.typed("")
         let name = "Field Planner With A Long Display Name"
         let long = [
@@ -380,7 +358,6 @@ struct NewMessagePaneTests {
         let panel = scene.pane.picker.panel
         scene.window.setContentSize(NSSize(width: 800, height: 600))
 
-        // Act
         scene.pane.picker.show(long)
         scene.draw()
         let rows = panel.rows.compactMap { $0 as? SuggestionRowView }
@@ -392,7 +369,6 @@ struct NewMessagePaneTests {
         scene.draw()
         let shortWidth = panel.alignmentRect(forFrame: panel.frame).width
 
-        // Assert
         #expect(rows.count == 2)
         #expect(cut.isEmpty, "rows cut: \(cut), panel \(card.width) pt")
         #expect(longRight <= paneWidth, "the panel ends at \(longRight) in a pane \(paneWidth) pt wide")
@@ -401,15 +377,12 @@ struct NewMessagePaneTests {
 
     /// A full Matrix ID nobody found is offered as typed, and choosing it makes a person chip.
     @Test func fullMatrixIDNobodyFoundIsOfferedAsTyped() async throws {
-        // Arrange
         let stranger = "@stranger:remote.test"
         let scene = try await Self.typed(stranger)
 
-        // Act
         let offered = scene.pane.picker.panel.suggestions.map(\.user.rawValue)
         scene.press(#selector(NSResponder.insertNewline(_:)))
 
-        // Assert
         #expect(offered == [stranger])
         #expect(scene.pane.picker.panel.notice == nil)
         #expect(scene.pane.field.tokens.map(\.user?.rawValue) == [stranger])
@@ -417,14 +390,11 @@ struct NewMessagePaneTests {
 
     /// Text that finds no one says so and names the way out: the full Matrix ID on the account's server.
     @Test func searchThatFindsNoOneSaysSo() async throws {
-        // Arrange
         let typed = "zz top"
 
-        // Act
         let scene = try await Self.typed(typed)
         let panel = scene.pane.picker.panel
 
-        // Assert
         #expect(panel.isHidden == false)
         #expect(panel.suggestions.isEmpty)
         #expect(panel.notice == L10n.peopleSearchNoMatch(server: "example.org"))
@@ -432,14 +402,11 @@ struct NewMessagePaneTests {
 
     /// A directory the server would not search (disabled, refused, unreachable) says so under the people found here.
     @Test func directoryThatCannotBeSearchedSaysSo() async throws {
-        // Arrange
         let typed = "av"
 
-        // Act
         let scene = try await Self.typed(typed, failure: .failed(.serverTransient))
         let panel = scene.pane.picker.panel
 
-        // Assert
         #expect(panel.suggestions.map(\.user) == [Self.ava, Self.ben])
         #expect(panel.notice == L10n.peopleSearchDirectoryFailed(server: "example.org"))
     }
@@ -447,25 +414,20 @@ struct NewMessagePaneTests {
     /// Choosing a person tells the window who is chosen, so it can show the conversation with exactly them; removing
     /// the chip tells it nobody is.
     @Test func choosingAndRemovingPeopleTellsTheWindowWhoIsChosen() async throws {
-        // Arrange
         let scene = try await Self.typed("av")
 
-        // Act
         scene.press(#selector(NSResponder.insertNewline(_:)))
         let chosen = scene.requests
         scene.pane.field.remove(at: 0)
 
-        // Assert
         #expect(chosen == [.people([Self.ava], unknown: false)])
         #expect(scene.requests == [.people([Self.ava], unknown: false), .people([], unknown: false)])
     }
 
     /// Committing and removing an unmatched recipient immediately show and clear its recovery hint.
     @Test func chipThatFindsNoOneIsTold() async throws {
-        // Arrange
         let scene = try await Self.typed("unmatched")
 
-        // Act
         let committed = scene.pane.picker.commitTyped()
         let chip = try #require(scene.pane.field.chips.first)
         let message = scene.pane.notice.stringValue
@@ -473,7 +435,6 @@ struct NewMessagePaneTests {
         let help = chip.accessibilityHelp()
         let removed = chip.removeButton.accessibilityPerformPress()
 
-        // Assert
         #expect(committed && visible && message == L10n.newMessageUnknownChosen())
         #expect(help?.isEmpty == false && removed)
         #expect(scene.pane.notice.isHidden && scene.pane.field.tokens.isEmpty)
@@ -482,31 +443,25 @@ struct NewMessagePaneTests {
 
     /// Return in the emptied To field moves the cursor on to the composer under the pane.
     @Test func returnInTheEmptiedFieldAsksForTheComposer() async throws {
-        // Arrange
         let scene = try await Self.typed("av")
         scene.press(#selector(NSResponder.insertNewline(_:)))
 
-        // Act
         scene.press(#selector(NSResponder.insertNewline(_:)))
 
-        // Assert
         #expect(scene.requests.last == .focusComposer)
     }
 
     /// Nobody chosen, or a grey chip that finds no one: Return in the empty field says so under the To row and does not
     /// move on.
     @Test func returnWithNobodyOrAGreyChipSaysSoAndStays() async throws {
-        // Arrange
         let scene = try await Self.typed("")
 
-        // Act
         scene.pane.returnInEmptyField()
         let nobody = scene.pane.notice.stringValue
         scene.pane.field.add(PersonToken(unknown: "zz top"))
         scene.pane.returnInEmptyField()
         let grey = scene.pane.notice.stringValue
 
-        // Assert
         #expect(nobody == L10n.newMessageNobodyChosen())
         #expect(grey == L10n.newMessageUnknownChosen())
         #expect(!scene.requests.contains(.focusComposer))
@@ -515,24 +470,20 @@ struct NewMessagePaneTests {
     /// The line of a suspended account stays under the To row while chips come and go, and gives way to Return's own
     /// reason only while that shows.
     @Test func restrictionLineStaysWhileChipsChange() async throws {
-        // Arrange
         let scene = try await Self.typed("av")
         let line = L10n.newMessageSuspendedLine(server: "example.org")
 
-        // Act
         scene.pane.restriction = line
         let shown = scene.pane.notice.stringValue
         scene.press(#selector(NSResponder.insertNewline(_:)))
         let afterChip = scene.pane.notice.stringValue
 
-        // Assert
         #expect(shown == line)
         #expect(afterChip == line)
         #expect(!scene.pane.notice.isHidden)
     }
 
     @Test func arrowKeysKeepEightRowsAndTheirPictureSubscriptions() throws {
-        // Arrange
         let photos = DeliveringPhotos(image: try DeliveringPhotos.plainImage(), delayed: true)
         let panel = PeopleSuggestionsView()
         panel.photos = photos
@@ -540,7 +491,6 @@ struct NewMessagePaneTests {
             PersonSuggestion(user: try UserId("@sam\($0):example.org"), name: "Sam", showsUserID: true)
         }
 
-        // Act
         for count in [7, 8, 12] {
             panel.show(Array(people.prefix(count)))
             #expect((panel.notice != nil) == (count > 8))
@@ -551,7 +501,7 @@ struct NewMessagePaneTests {
             #expect(panel.moveHighlight(1))
             #expect(panel.current?.user == people[index % 8].user)
         }
-        // Assert
+
         #expect(panel.rows.map(ObjectIdentifier.init) == original)
         #expect(photos.asked == subscriptions)
         #expect(photos.deliverPending() == 8)
@@ -560,30 +510,24 @@ struct NewMessagePaneTests {
 
     /// A chosen person's chip shows their picture, as their suggestion did.
     @Test func chipShowsTheChosenPersonsPicture() async throws {
-        // Arrange
         let photos = DeliveringPhotos(image: try DeliveringPhotos.plainImage())
         let scene = try await Self.typed("av", photos: photos)
 
-        // Act
         scene.press(#selector(NSResponder.insertNewline(_:)))
         let chip = try #require(scene.pane.field.chips.first)
 
-        // Assert
         #expect(photos.asked.contains(Self.ava))
         #expect(chip.avatar?.content == .photo(photos.image))
     }
 
     /// Escape closes the open suggestions first and keeps the pane; a second Escape asks the window to close it.
     @Test func escapeClosesTheSuggestionsThenThePane() async throws {
-        // Arrange
         let scene = try await Self.typed("av")
 
-        // Act
         scene.press(#selector(NSResponder.cancelOperation(_:)))
         let afterFirst = (scene.pane.picker.panel.isHidden, scene.requests)
         scene.press(#selector(NSResponder.cancelOperation(_:)))
 
-        // Assert
         #expect(afterFirst.0)
         #expect(afterFirst.1.isEmpty)
         #expect(scene.requests == [.cancel])
@@ -591,13 +535,10 @@ struct NewMessagePaneTests {
 
     /// The pane's controls are named for Accessibility: the pane and the To field.
     @Test func paneControlsAreNamed() async throws {
-        // Arrange
         let typed = ""
 
-        // Act
         let scene = try await Self.typed(typed)
 
-        // Assert
         #expect(scene.pane.view.accessibilityLabel() == L10n.newMessagePaneTitle())
         #expect(scene.pane.field.input.accessibilityLabel() == L10n.newMessageToLabel())
     }

@@ -17,13 +17,11 @@ struct WithheldShareReasonsMigrationTests {
     /// mark of a row recorded before reasons were kept, which the menu reads from its code and today's trust; and
     /// `readable_from` empty (the device got no key later).
     @Test func versionSevenRowsKeepTheirDeviceAndReadAsRecordedBeforeReasons() async throws {
-        // Arrange
         let store = try CryptoStore.copyOfFixture(E2EEModule.id, .seventh)
         let file = store.store.paths.store
         try RawFile.execute(
             "INSERT INTO withheld_share (session_id, user_nid, device_id, withheld_code) VALUES ('c2Vzc2lvbg', 1, 'PHONE', 'm.unverified')", on: file)
 
-        // Act
         let writer = try await store.writer()
         _ = try await writer.runPendingMigrations(store.modules, trace: TraceID.random(), context: CryptoStore.context)
         await writer.release()
@@ -32,7 +30,6 @@ struct WithheldShareReasonsMigrationTests {
             "SELECT count(*) FROM withheld_share WHERE device_id = 'PHONE' AND from_index = 0 AND reason = \(KeyRefusalReason.recordedBeforeReasons.rawValue) AND readable_from IS NULL",
             on: file)
 
-        // Assert
         #expect(version == E2EEModule.currentVersion.value)
         #expect(E2EEModule.currentVersion.value >= 8)
         #expect(kept == 1)
@@ -41,12 +38,10 @@ struct WithheldShareReasonsMigrationTests {
     /// A build whose `e2ee` module knows version 7 meets a store this build took to version 8: its owner refuses the store
     /// (`schemaTooNew(8)`), its readers open the store read-only at version 8, and the file keeps its exact bytes.
     @Test func aBuildThatKnowsVersionSevenRefusesTheStoreAndLeavesItUnchanged() async throws {
-        // Arrange
         let store = try CryptoStore.copyOfFixture(E2EEModule.id, .eighth)
         let older = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [AccountModule.self, VersionSevenE2EEModule.self])
         let before = try RawFile.digest(store.store.paths.store)
 
-        // Act
         let acquisition: OwnershipFailure?
         do {
             _ = try await FileLeaseAcquirer(modules: older).acquire(store.store, as: .app, wait: .immediate)
@@ -58,7 +53,6 @@ struct WithheldShareReasonsMigrationTests {
             try StoreOpening.openReaders(store.store, modules: older, connections: try ReaderCount(1), profile: .host, sealing: store.keys))
         let after = try RawFile.digest(store.store.paths.store)
 
-        // Assert
         #expect(acquisition == .schemaTooNew(.eighth))
         #expect(opening == .readOnly(.eighth))
         #expect(after == before)

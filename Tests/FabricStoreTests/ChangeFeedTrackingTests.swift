@@ -13,7 +13,6 @@ struct ChangeFeedTrackingTests {
     /// A wait for two subscriptions stays parked through the first and is resumed by the second, so a test publishes
     /// only once the code under test listens.
     @Test func countWaiterResumesAtTheSubscriptionThatMakesTheCount() async {
-        // Arrange
         let feed = ChangeFeed()
         let activity = Activity.tracked()
         let waiter = activity.root("test.waitForTwo") { await feed.subscribed(atLeast: 2) }
@@ -22,11 +21,9 @@ struct ChangeFeedTrackingTests {
         await activity.quiescent()
         let parkedAfterOne = activity.snapshot?.parked
 
-        // Act
         let second = feed.subscribe([.timeline])
         let end = await waiter.value
 
-        // Assert
         #expect(parkedAfterOne == ["test.waitForTwo"])
         #expect(end == .reached)
         #expect(feed.subscriberCount == 2)
@@ -35,17 +32,14 @@ struct ChangeFeedTrackingTests {
 
     /// A cancelled count wait ends `cancelled` without a subscription.
     @Test func cancelledCountWaitEndsCancelled() async {
-        // Arrange
         let feed = ChangeFeed()
         let activity = Activity.tracked()
         let waiter = activity.root("test.waitForOne") { await feed.subscribed(atLeast: 1) }
         await activity.quiescent()
 
-        // Act
         waiter.cancel()
         let end = await waiter.value
 
-        // Assert
         #expect(end == .cancelled)
         #expect(activity.snapshot?.live == 0)
     }
@@ -53,7 +47,6 @@ struct ChangeFeedTrackingTests {
     /// A tracked loop parked on its wakeups lets the activity be quiescent, and a publish counts it busy again until
     /// it has drained the record: after quiescence the loop has seen exactly the published records, once each.
     @Test func subscriberParkedOnItsWakeupsHasDrainedEachPublishAtQuiescence() async throws {
-        // Arrange
         let feed = ChangeFeed()
         let activity = Activity.tracked()
         let subscription = feed.subscribeToEveryCommit()
@@ -68,14 +61,12 @@ struct ChangeFeedTrackingTests {
         let beforePublish = drained.withLock { $0 }
         let record = try Self.record(1)
 
-        // Act
         feed.publish(record)
         await activity.quiescent()
         let afterPublish = drained.withLock { $0 }
         loop.cancel()
         await loop.value
 
-        // Assert
         #expect(beforePublish.isEmpty)
         #expect(afterPublish == [[record]])
     }
@@ -83,7 +74,6 @@ struct ChangeFeedTrackingTests {
     /// A commit arrives while the first read is in flight. Even if that read sees no work due, the next
     /// pass must see the change and install its deadline without waiting for a second commit.
     @Test func aCommitDuringAReadStillSchedulesTheNextPass() async throws {
-        // Arrange
         let feed = ChangeFeed()
         let time = ManualTimeSource()
         let clock = OpenedClock.continuous(of: time.timeSource)
@@ -100,7 +90,6 @@ struct ChangeFeedTrackingTests {
         }
         await time.settle()
 
-        // Act
         feed.publish(record)
         await time.settle()
         firstRead.notify()
@@ -109,7 +98,6 @@ struct ChangeFeedTrackingTests {
         running.cancel()
         await running.value
 
-        // Assert
         #expect(delay == .seconds(3))
         #expect(time.sleeperCount == 0)
         #expect(feed.subscriberCount == 0)
@@ -118,7 +106,6 @@ struct ChangeFeedTrackingTests {
     /// The commit signal subscribes when it is made: three commits published before its run starts post one
     /// `storeCommitted` exactly one window after the run starts, not a nanosecond earlier, and nothing more.
     @Test func commitsBeforeThePosterRunsPostOnceAfterExactlyOneWindow() async throws {
-        // Arrange
         let feed = ChangeFeed()
         let time = ManualTimeSource()
         let signals = RecordedSignals()
@@ -131,7 +118,6 @@ struct ChangeFeedTrackingTests {
         await time.settle()
         let window = time.nextDeadline?.after
 
-        // Act
         await time.advance(by: CommitSignalPoster.window - .nanoseconds(1))
         let beforeTheWindow = signals.posted
         await time.advance(by: .nanoseconds(1))
@@ -141,7 +127,6 @@ struct ChangeFeedTrackingTests {
         running.cancel()
         await running.value
 
-        // Assert
         #expect(window == CommitSignalPoster.window)
         #expect(beforeTheWindow.isEmpty)
         #expect(afterTheWindow == [.storeCommitted(account)])
@@ -152,7 +137,6 @@ struct ChangeFeedTrackingTests {
     /// The cross-process watcher checks on a poke at once, and otherwise exactly every safety interval: a commit of
     /// another connection is published as a coarse record at the interval, not a nanosecond earlier.
     @Test func watcherChecksOnAPokeAndAtExactlyTheSafetyInterval() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let readers = try fixture.readers()
         let writer = try await fixture.writer()
@@ -173,7 +157,6 @@ struct ChangeFeedTrackingTests {
         let afterThePoke = subscription.drain()
         let second = try await writer.insertProbe(label: "second")
 
-        // Act
         await time.advance(by: CrossProcessCommitWatcher.safetyInterval - .nanoseconds(1))
         let beforeTheInterval = subscription.drain()
         await time.advance(by: .nanoseconds(1))
@@ -181,7 +164,6 @@ struct ChangeFeedTrackingTests {
         running.cancel()
         await running.value
 
-        // Assert
         #expect(beforeThePoke.isEmpty)
         #expect(afterThePoke.map(\.version) == [first.version])
         #expect(beforeTheInterval.isEmpty)

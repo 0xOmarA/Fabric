@@ -22,7 +22,6 @@ struct MediaSweepTests {
     /// The message declares the original's size: a download this large is bounded by it (`ReceivedMediaBounds`).
     @Test func theSweepKeepsARunningDownloadsPartialAndTrimsStaleOnesOldestFirst() async throws {
         try await RepositoryHarness.with { harness in
-            // Arrange
             let key = try MediaResourceKey(source: .plain(try RepositoryHarness.uri("running")), variant: .original)
             let gate = FakeGate()
             harness.transfers.answer(RepositoryHarness.downloadPath("running"), with: .resuming(gate))
@@ -45,7 +44,6 @@ struct MediaSweepTests {
             await harness.time.settle()
             let downloading = harness.transfers.requests.count
 
-            // Act
             let report = try await harness.repository.sweepAfterLaunch()
             let runningAfterSweep = Self.size(of: running)
             let staleLeft = stale.map { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
@@ -60,7 +58,6 @@ struct MediaSweepTests {
             }
             await harness.repository.release(subscription)
 
-            // Assert
             #expect(downloading == 1)
             #expect(runningAfterSweep == received)
             #expect(staleLeft == [false, true, true])
@@ -74,7 +71,6 @@ struct MediaSweepTests {
     /// runs: the sweep does not take it for a file a kill left without a row, and the download finishes into the cache.
     @Test func aDownloadInstalledButNotYetIndexedIsNotSwept() async throws {
         try await RepositoryHarness.with { harness in
-            // Arrange
             let key = try MediaResourceKey(source: .plain(try RepositoryHarness.uri("installed")), variant: .original)
             let gate = FakeGate()
             let sent = Data("a picture the timeline asked for".utf8)
@@ -84,7 +80,6 @@ struct MediaSweepTests {
             await harness.time.settle()
             let installed = FileManager.default.fileExists(atPath: harness.cache.file(for: key.digest).path(percentEncoded: false))
 
-            // Act
             let report = try await harness.repository.sweepAfterLaunch()
             gate.open(with: Data())
             await harness.time.settle()
@@ -92,7 +87,6 @@ struct MediaSweepTests {
             let bytes = cached.flatMap { try? Data(contentsOf: $0.url) }
             await harness.repository.release(subscription)
 
-            // Assert
             #expect(installed)
             #expect(report.orphanFiles == 0)
             #expect(bytes == sent)
@@ -102,7 +96,6 @@ struct MediaSweepTests {
     /// An import of Fabric's own upload is written into `tmp/` and not moved into place yet when the sweep runs, beside a
     /// file a killed import left there: the sweep deletes the left one only, and the import then lands in the cache.
     @Test func anImportBeingWrittenIsNotSweptAndALeftOneIs() async throws {
-        // Arrange
         let scratch = try TestScratch.newFolder(named: "media")
         let cache = DiskMediaCache(directory: scratch.appending(path: "media"))
         let key = try MediaResourceKey(source: .plain(try RepositoryHarness.uri("imported")), variant: .original)
@@ -115,13 +108,11 @@ struct MediaSweepTests {
         let left = cache.importTarget(for: killed.digest)
         try Data("what a killed import wrote".utf8).write(to: left)
 
-        // Act
         let report = try await cache.sweep()
         let leftAfterSweep = FileManager.default.fileExists(atPath: left.path(percentEncoded: false))
         let imported = try? await cache.importFile(target, as: key.digest, pool: .originals, content: .plainBytes)
         let bytes = imported.flatMap { try? Data(contentsOf: $0.url) }
 
-        // Assert
         #expect(report.importFiles == 1)
         #expect(!leftAfterSweep)
         #expect(bytes == written)

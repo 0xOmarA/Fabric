@@ -23,7 +23,6 @@ struct DesignAuditsWriteTests {
     /// the padlock), which share it.
     @available(macOS 26.1, *)
     @Test func designAuditsWriteEveryAuditsFindings() throws {
-        // Arrange
         let window = AuditMistakesFixture.window()
         let run = RenderRunFolder(url: try TestScratch.newFolder(named: "renders"))
         let render = try WindowRenderer.render(window, RenderRequest(key: try RenderKey(surface: "fixture", state: "every-audit", appearance: .dark)), into: run)
@@ -33,10 +32,8 @@ struct DesignAuditsWriteTests {
             pixels: GlassRulesAuditTests.paint(orchid, in: AuditMistakesFixture.orchid, over: render.pixels), criticPixels: render.criticPixels,
             accessibility: render.accessibility)
 
-        // Act
         _ = try DesignAudits.write([planted], surface: "fixture-every-audit", context: .other, into: run)
 
-        // Assert
         let written = try AuditMistakesFixture.entries(in: Data(contentsOf: run.url.appending(path: "findings/fixture-every-audit.json")))
         let audits = Set(written.map(\.audit))
         let expected = Set(DesignAuditName.allCases.filter { $0 != .motion }.map(\.rawValue))

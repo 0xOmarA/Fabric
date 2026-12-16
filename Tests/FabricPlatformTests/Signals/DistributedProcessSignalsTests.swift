@@ -15,7 +15,6 @@ struct DistributedProcessSignalsTests {
     /// Every signal posted by one instance reaches another instance's stream in posting order, and the posting
     /// instance's own stream receives none of them.
     @Test func signalsReachAnotherInstanceInOrderButNotThePoster() async throws {
-        // Arrange
         let namespace = "app.fabric.test.signals." + UUID().uuidString
         let poster = DistributedProcessSignals(namespace: namespace)
         let receiver = DistributedProcessSignals(namespace: namespace)
@@ -23,7 +22,6 @@ struct DistributedProcessSignalsTests {
         let own = poster.incoming()
         let signals = try SignalSamples.all()
 
-        // Act
         for signal in signals {
             poster.post(signal)
         }
@@ -31,7 +29,6 @@ struct DistributedProcessSignalsTests {
         let atReceiver = await StreamCollection.collect(signals.count, from: received)
         let atPoster = await StreamCollection.collect(1, from: own)
 
-        // Assert
         #expect(atReceiver == signals)
         #expect(atPoster == [.accountsChanged])
     }
@@ -42,7 +39,6 @@ struct DistributedProcessSignalsTests {
     /// the other relies on them (`SignalEcho.confirmObserving`), so the parent hears the child's confirmation round and
     /// then its answer. The launchd-spawned variant is the platform suite's PN-P4.
     @Test func processSignalsReachAgentRole() async throws {
-        // Arrange
         let namespace = "app.fabric.test.signals." + UUID().uuidString
         let folder = try TestScratch.newFolder(named: "agent")
         let parent = DistributedProcessSignals(namespace: namespace)
@@ -52,7 +48,6 @@ struct DistributedProcessSignalsTests {
         _ = try await child.marker(SignalEcho.readyMarker)
         let signals = try SignalSamples.all()
 
-        // Act
         for signal in signals {
             parent.post(signal)
         }
@@ -60,7 +55,6 @@ struct DistributedProcessSignalsTests {
         let written = try await child.marker(SignalEcho.receivedMarker)
         await child.finish()
 
-        // Assert
         #expect(parentConfirmation == signals)
         #expect(SignalEcho.decode(written) == signals)
         #expect(fromChild == signals + [.agentStatusChanged])

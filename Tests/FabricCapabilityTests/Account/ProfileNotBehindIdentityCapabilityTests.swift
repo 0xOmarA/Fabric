@@ -26,7 +26,6 @@ struct ProfileNotBehindIdentityCapabilityTests {
     /// tuwunel's profile, and the identity is still not on the server.
     @Test func aNameAndAPictureSavedWhileTheServerRefusesThisMacsIdentityReachTheServer() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             let refusal = ReplacementResponse(status: 502, body: .json(["errcode": "M_UNKNOWN", "error": "injected"]))
@@ -40,7 +39,6 @@ struct ProfileNotBehindIdentityCapabilityTests {
             try await app.settle("the name field and the photo menu offered") { form.facts.nameEditable && form.facts.photoEditable }
             app.files.picture = try DisplayNameAvatarCapabilityTests.pictureFile()
 
-            // Act
             await app.perform(.setName("Ada Byron"), on: form)
             try await app.settle("the new name on the server", untilAsync: {
                 (try? await scenario.server.profile(of: alice.userID, as: alice))?.displayName == "Ada Byron"
@@ -50,7 +48,6 @@ struct ProfileNotBehindIdentityCapabilityTests {
             let profile = try await scenario.server.profile(of: alice.userID, as: alice)
             let identity = try await scenario.server.publishedKeys(of: alice.userID, device: try app.device, as: alice).master
 
-            // Assert
             #expect(identity == nil, "the identity reached the server, so nothing was in front of the profile")
             #expect(profile.displayName == "Ada Byron")
             #expect(uploading)
@@ -63,7 +60,6 @@ struct ProfileNotBehindIdentityCapabilityTests {
     /// renames it at tuwunel, and the identity is still not on the server (device renames have a lane of their own).
     @Test func aDeviceRenamedWhileTheServerRefusesThisMacsIdentityIsRenamedAtTheServer() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             let refusal = ReplacementResponse(status: 502, body: .json(["errcode": "M_UNKNOWN", "error": "injected"]))
@@ -76,13 +72,11 @@ struct ProfileNotBehindIdentityCapabilityTests {
             let mac = try app.device
             let pane = try await app.devicesPane()
 
-            // Act
             await app.act { pane.rename(mac, to: "Work Mac") }
             try await app.settle("the rename read back") { pane.state.notice == .renamed }
             let renamed = try await scenario.server.namedDevices(of: alice).first { $0.id == mac }
             let identity = try await scenario.server.publishedKeys(of: alice.userID, device: mac, as: alice).master
 
-            // Assert
             #expect(identity == nil, "the identity reached the server, so nothing was in front of the rename")
             #expect(renamed?.name == "Work Mac", "\(String(describing: renamed))")
         }
@@ -92,7 +86,6 @@ struct ProfileNotBehindIdentityCapabilityTests {
     /// a picture saved meanwhile reaches tuwunel's profile before the held upload is let through.
     @Test func aPictureSavedWhileThisMacsIdentityUploadWaitsReachesTheServerFirst() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             _ = try await app.listener.addRule(.exactPath(Self.upload, method: .post), .hold(name: "identity", until: .release))
@@ -105,13 +98,11 @@ struct ProfileNotBehindIdentityCapabilityTests {
             try await app.settle("the photo menu offered") { form.facts.photoEditable }
             app.files.picture = try DisplayNameAvatarCapabilityTests.pictureFile()
 
-            // Act
             try await DisplayNameAvatarCapabilityTests.choosePhoto(in: form, app: app)
             let uploading = try await DisplayNameAvatarCapabilityTests.savePhoto(in: form, app: app)
             let whileHeld = try await scenario.server.profile(of: alice.userID, as: alice)
             _ = try await app.listener.release(name: "identity")
 
-            // Assert
             #expect(uploading)
             #expect(whileHeld.avatar != nil, "the picture waited behind the held identity upload: \(form.facts.failures)")
             #expect(form.facts.failures.isEmpty, "\(form.facts.failures)")

@@ -16,7 +16,6 @@ struct ShortTermMatchesReportTests {
     private static let terms = "abcdefghijklmnopqrstuvwxyz0123456789".map(String.init) + ["Ana"]
 
     @Test func whatAShortTermMatchesOutsideItsWords() async throws {
-        // Arrange
         let corpus = try await SharedCorpus.corpus(.small)
         let analyzer = SearchAnalyzer(forms: SystemWordForms())
         let documents = corpus.messages.filter { !$0.text.isEmpty && $0.availability == .onThisMac }.map { message in
@@ -24,7 +23,6 @@ struct ShortTermMatchesReportTests {
             return (message.text, analyzer.document(text), analyzer.wordRanges(of: text), Set(ReferenceText.foldedWords(of: message.text)))
         }
 
-        // Act
         var lines: [String] = []
         for typed in Self.terms {
             let term = analyzer.term(UserText(typed), beginning: false)
@@ -52,7 +50,6 @@ struct ShortTermMatchesReportTests {
             }
         }
 
-        // Assert
         for line in lines {
             print(line)
         }

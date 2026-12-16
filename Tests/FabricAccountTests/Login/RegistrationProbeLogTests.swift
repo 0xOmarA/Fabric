@@ -12,13 +12,11 @@ struct RegistrationProbeLogTests {
     /// The registration probe's refusals, each carrying a planted server value (a backup version, an error code the
     /// server made up), log their case and status; the public text holds none of the planted values.
     @Test func refusedProbeLogsCaseAndStatusAndNoServerValue() async throws {
-        // Arrange
         let failures: [NetworkFailure] = [
             .rejected(.wrongRoomKeysVersion(current: try BackupVersionID("planted-backup-8K")), status: 403),
             .rejected(.unrecognizedCode(try ErrorCode("M_PLANTED_CODE_8K")), status: 400),
         ]
 
-        // Act
         let lines = await LogTap.listen { tap in
             for failure in failures {
                 #expect(RegistrationProbeAnswer(failure) == .notOffered)
@@ -26,7 +24,6 @@ struct RegistrationProbeLogTests {
             return tap.records.filter { $0.category == .identity && $0.text.contains("registration probe refused") && $0.text.contains("8K") }
         }
 
-        // Assert
         #expect(lines.count == 2)
         #expect(lines.map(\.publicText).contains("registration probe refused: wrongRoomKeysVersion(current: <mask.hash>) with status 403"))
         #expect(lines.allSatisfy { !$0.publicText.contains("planted") && !$0.publicText.contains("8K") }, "\(lines.map(\.publicText))")

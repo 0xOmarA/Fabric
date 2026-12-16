@@ -52,7 +52,6 @@ struct MemberMenuCompositionTests {
     /// Cancelling an invitation by email asks the question an invitation to a Matrix ID asks, under that name (N28M-26:
     /// it was Revoke and asked nothing); a refusal restores the row's × and says why on the Members sheet.
     @Test func refusedInvitationRevocationRestoresTheRowAndUsesItsSheet() async throws {
-        // Arrange
         let token = "pending-invitation"
         let invite = SceneState(
             type: "m.room.third_party_invite",
@@ -82,7 +81,6 @@ struct MemberMenuCompositionTests {
 
         let startedFocused = host.makeFirstResponder(button) && host.firstResponder === button
 
-        // Act
         button.performClick(nil)
         await open.scene.settle { open.scene.transport.count(.put, path) == 1 }
         let held = !button.isEnabled && button.label == L10n.detailsRevokingInvitation()
@@ -97,7 +95,6 @@ struct MemberMenuCompositionTests {
         let informedOn = open.scene.prompts.informedWindows.compactMap { $0 }.last
         await open.close()
 
-        // Assert
         #expect(held && restored && requests == 1)
         #expect(startedFocused && movedFocus)
         #expect(asked.count == 1 && asked.first?.hasPrefix(L10n.moderationCancelInvitationQuestion(name: UserText("Mara Avery"), room: UserText("")).components(separatedBy: " to ").first ?? "") == true, "\(asked)")
@@ -150,7 +147,6 @@ struct MemberMenuCompositionTests {
     /// menus sends nothing. Copy User ID puts Alice's ID on the window's pasteboard, Block… asks the person page's
     /// question, and Message closes the details for the conversation with her.
     @Test func anAdminsMenuOnAMemberOffersRemoveAndBanAndItsItemsAct() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [SceneState.levels(#"{"@me:fabric.test":100,"@alice:fabric.test":0}"#)]])
         let sheet = try await Self.openMembers(of: open)
         let window = try #require(open.window.details.sheetWindow)
@@ -162,7 +158,6 @@ struct MemberMenuCompositionTests {
         let writesBefore = Self.writes(open)
         let name = open.window.details.feed?.shown?.groups.flatMap(\.members).first { $0.id == AppScene.alice }?.name ?? ""
 
-        // Act
         let alices = try Self.rightClickMenu(on: AppScene.alice, in: sheet, window: window)
         let own = try Self.rightClickMenu(on: AppScene.me, in: sheet, window: window)
         let row = try Self.row(of: AppScene.alice, in: sheet)
@@ -193,7 +188,6 @@ struct MemberMenuCompositionTests {
         pasteboard.releaseGlobally()
         await open.close()
 
-        // Assert
         let titles = Self.titles(alices)
         #expect(titles.first == L10n.detailsMessage(), "\(titles)")
         #expect(titles.contains(L10n.detailsCopyUserID()) && titles.contains(L10n.detailsBlockPerson(name: UserText(name))), "\(titles)")
@@ -214,16 +208,13 @@ struct MemberMenuCompositionTests {
     /// A moderator (50) over an admin Alice (100): her menu keeps Message and Copy User ID and offers no Remove and no
     /// Ban, which the room would refuse.
     @Test func aMemberAboveTheUserIsOfferedNoRemoveOrBan() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [SceneState.levels(#"{"@me:fabric.test":50,"@alice:fabric.test":100}"#)]])
         let sheet = try await Self.openMembers(of: open)
         let window = try #require(open.window.details.sheetWindow)
 
-        // Act
         let titles = Self.titles(try Self.rightClickMenu(on: AppScene.alice, in: sheet, window: window))
         await open.close()
 
-        // Assert
         #expect(titles.first == L10n.detailsMessage(), "\(titles)")
         #expect(titles.contains(L10n.detailsCopyUserID()), "\(titles)")
         #expect(!titles.contains(L10n.detailsRemovePerson()) && !titles.contains(L10n.detailsBanPerson()), "\(titles)")
@@ -240,7 +231,6 @@ struct MemberMenuCompositionTests {
     /// the room's power levels for the server, and Mention closes the details and puts her mention in the message box,
     /// sending no message.
     @Test func roleAndMentionRouteToTheirActsAndTheKeyboardAndVoiceOverReachTheMenu() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [SceneState.levels(#"{"@me:fabric.test":100,"@alice:fabric.test":0}"#)]])
         let sheet = try await Self.openMembers(of: open)
         let window = try #require(open.window.details.sheetWindow)
@@ -248,7 +238,6 @@ struct MemberMenuCompositionTests {
         sheet.members.present = { menu, _, _ in presented.append(menu) }
         let row = try Self.row(of: AppScene.alice, in: sheet)
 
-        // Act
         let menu = try #require(try Self.rightClickMenu(on: AppScene.alice, in: sheet, window: window))
         let cell = try #require(sheet.members.table.view(atColumn: 0, row: row, makeIfNecessary: true))
         let actions = cell.subviews.compactMap { $0 as? RowPressTarget }.first?.accessibilityCustomActions()?.map(\.name) ?? []
@@ -274,7 +263,6 @@ struct MemberMenuCompositionTests {
         let sends = open.scene.transport.paths(.put, prefix: "").filter { $0.contains("/send/") }
         await open.close()
 
-        // Assert
         let titles = Self.titles(menu)
         #expect(titles.first == L10n.detailsMessage(), "\(titles)")
         let mentionAt = titles.firstIndex(of: L10n.detailsMentionPerson()) ?? .max
@@ -295,22 +283,18 @@ struct MemberMenuCompositionTests {
 
     /// A moderator (50) over Alice (0): Role offers Moderator and Member, never Admin above the user's own power.
     @Test func aModeratorIsOfferedNoRoleAboveItsOwn() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [SceneState.levels(#"{"@me:fabric.test":50,"@alice:fabric.test":0}"#)]])
         let sheet = try await Self.openMembers(of: open)
         let window = try #require(open.window.details.sheetWindow)
 
-        // Act
         let menu = try Self.rightClickMenu(on: AppScene.alice, in: sheet, window: window)
         await open.close()
 
-        // Assert
         #expect(Self.roles(menu) == [L10n.roomAdminRoleModerator(), L10n.roomAdminRoleMember() + " ✓"], "\(Self.titles(menu))")
     }
 
     /// Carol invited by an admin: her menu offers Cancel Invitation… in place of Remove from Conversation…, and Ban….
     @Test func anInvitedPersonIsOfferedCancelInvitationInPlaceOfRemove() async throws {
-        // Arrange
         let invited = SceneState(type: "m.room.member", content: #"{"membership":"invite"}"#, sender: AppScene.me, stateKey: Self.carol.rawValue)
         let open = try await OpenWindow.launch(
             rooms: 1, messages: 1, crowdedIn: [0], state: [0: [.roomAdmin, invited]])
@@ -321,11 +305,9 @@ struct MemberMenuCompositionTests {
         }
         sheet.members.table.layoutSubtreeIfNeeded()
 
-        // Act
         let titles = Self.titles(try Self.rightClickMenu(on: Self.carol, in: sheet, window: window))
         await open.close()
 
-        // Assert
         #expect(titles.contains(L10n.detailsCancelInvitation()), "\(titles)")
         #expect(!titles.contains(L10n.detailsRemovePerson()), "\(titles)")
         #expect(titles.last == L10n.detailsBanPerson(), "\(titles)")
@@ -335,7 +317,6 @@ struct MemberMenuCompositionTests {
     /// Each destructive question names the room of the menu the user chose it from. Cancel Invitation's question carries
     /// the Reason field's line as Remove's does, and dismisses with Keep Invitation, never a second Cancel (C-324).
     @Test func moderationUsesTheMembershipAndNameOfTheMenusRoom() async throws {
-        // Arrange
         let invited = SceneState(type: "m.room.member", content: #"{"membership":"invite"}"#, sender: AppScene.me, stateKey: Self.carol.rawValue)
         let admin = SceneState.roomAdmin
         let open = try await OpenWindow.launch(rooms: 2, messages: 1, crowdedIn: [0, 1], state: [0: [admin, invited], 1: [admin]])
@@ -344,7 +325,6 @@ struct MemberMenuCompositionTests {
         let invitedMenu = try #require(invitedSheet.members.memberMenu?(Self.carol))
         open.scene.prompts.confirmation = .cancelled
 
-        // Act
         try Self.choose(L10n.detailsCancelInvitation(), in: invitedMenu)
         let joinedSheet = try await Self.openMembers(of: open, room: room, waitingFor: Self.carol)
         let joinedMenu = try #require(joinedSheet.members.memberMenu?(Self.carol))
@@ -357,7 +337,6 @@ struct MemberMenuCompositionTests {
         let questions = asked.map(\.message)
         await open.close()
 
-        // Assert
         #expect(joinedTitles.contains(L10n.detailsRemovePerson()) && !joinedTitles.contains(L10n.detailsCancelInvitation()))
         #expect(questions.count == 3)
         #expect(questions.first?.contains("Room 0") == true)
@@ -369,14 +348,11 @@ struct MemberMenuCompositionTests {
     /// In a conversation that may be encrypted, Cancel Invitation's Reason field says the reason is not encrypted, as
     /// Remove's and Ban's do (C-324).
     @Test func cancelInvitationSaysTheReasonIsNotEncrypted() {
-        // Arrange
         let line = MainWindowController.reasonLine(nil)
 
-        // Act
         let invitation = MainWindowController.question(.kick, name: UserText("Carol"), room: UserText("Room 0"), invitation: true, reasonLine: line)
         let removal = MainWindowController.question(.kick, name: UserText("Carol"), room: UserText("Room 0"), invitation: false, reasonLine: line)
 
-        // Assert
         #expect(!line.isEmpty)
         #expect(invitation.fieldLine == line && removal.fieldLine == line)
         #expect(invitation.cancelTitle == L10n.moderationKeepInvitation())

@@ -17,7 +17,6 @@ struct ClearInEncryptedRoomIntegrationTests {
     /// Bob sends "before" in clear, Alice turns encryption on, Bob sends "after" in clear; Alice's sync stores all three.
     @Test func aClearMessageAfterEncryptionIsMarkedAndOneBeforeIsNot() async throws {
         try await HistoryFixture.with { fixture in
-            // Arrange
             let room = try await fixture.sharedRoom(name: "clear into encrypted")
             let before = try await Self.sendClear(["msgtype": "m.text", "body": "before"], in: room, fixture: fixture)
             _ = try await fixture.net.server.request(
@@ -29,7 +28,6 @@ struct ClearInEncryptedRoomIntegrationTests {
             let after = try await Self.sendClear(["msgtype": "m.text", "body": "wire it now"], in: room, fixture: fixture)
             try await fixture.syncer.sync(limit: 20)
 
-            // Act
             let marks = try await Self.observeMarks(fixture: fixture, room: room, events: [before, after])
             let account = fixture.net.account
             let program = try await fixture.read { snapshot throws(StoreFailure) -> [EventId: ClearArrivalMark] in
@@ -40,7 +38,6 @@ struct ClearInEncryptedRoomIntegrationTests {
                 return marks
             }
 
-            // Assert
             #expect(marks[before] == .notEncrypted, "\(marks)")
             #expect(marks[after] == .sentInClear(.message), "\(marks)")
             #expect(program[before] == .unmarked)

@@ -26,19 +26,17 @@ struct ComposerSurfaceBehaviourTests {
     /// The conversation surface sizes its scrolling field to the wrapped chips that TextKit actually lays out: the
     /// alphabet in the sent message's 13 pt code takes three lines of the 155 pt surface.
     @Test func wrappedInlineCodeFitsTheComposerViewport() throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture, width: 155, formatting: false)
         let view = fixture.controller.textView
 
-        // Act
         fixture.type("`abcdefghijklmnopqrstuvwxyz`")
         ComposerSurfaceTests.lay(surface)
 
         let scroll = try #require(view.enclosingScrollView)
         let chips = view.currentMarks().filter { $0.kind == .inlineCode }
         let last = try #require(chips.last)
-        // Assert
+
         #expect(chips.count == 3)
         #expect(scroll.contentView.bounds.height >= last.rect.maxY)
     }
@@ -46,7 +44,6 @@ struct ComposerSurfaceBehaviourTests {
     /// Ledger C-437: the people list stays where it opened while the person types the query; it hangs from the query's
     /// "@", not from the moving caret (it slid 9 pt between "@" and "@fi").
     @Test func suggestionsStayWhereTheyOpenedWhileTyping() async throws {
-        // Arrange
         let fixture = ComposerControllerFixture(suggestions: ListSuggestions(names: ["Alice", "Alfred", "Bob"]))
         let window = Self.window()
         fixture.controller.window = window
@@ -57,13 +54,11 @@ struct ComposerSurfaceBehaviourTests {
         await fixture.controller.autocompleteSettled()
         let opened = fixture.controller.autocompletePanel.frame
 
-        // Act
         fixture.type("al")
         await fixture.controller.autocompleteSettled()
         let typed = fixture.controller.autocompletePanel.frame
         window.close()
 
-        // Assert
         #expect(opened.width > 0 && typed.width > 0, "the list did not show: \(opened), \(typed)")
         #expect(abs(typed.minX - opened.minX) <= 0.5, "the list opened at x \(opened.minX) and moved to \(typed.minX)")
     }
@@ -72,7 +67,6 @@ struct ComposerSurfaceBehaviourTests {
     /// panel edge to edge (Slack's rows have no padding above or below), both 32 pt suggestions are in view and each
     /// row's title starts 16 pt in, where a row without a picture starts it.
     @Test func autocompletePanelShowsItsRowsOnThePanel() async throws {
-        // Arrange
         let fixture = ComposerControllerFixture(suggestions: ListSuggestions(names: ["Alice", "Alfred", "Bob"]))
         let window = Self.window()
         fixture.controller.window = window
@@ -81,7 +75,6 @@ struct ComposerSurfaceBehaviourTests {
         ComposerSurfaceTests.lay(surface)
         let glass = try #require(surface.composerFrameOnScreen())
 
-        // Act
         fixture.type("@al")
         await fixture.controller.autocompleteSettled()
         let panel = fixture.controller.autocompletePanel
@@ -94,7 +87,6 @@ struct ComposerSurfaceBehaviourTests {
         let title = (cell as? SuggestionCell)?.label
         window.close()
 
-        // Assert
         #expect(panel.frame.minX >= glass.minX && panel.frame.maxX <= glass.maxX)
         let height = 2 * 32 + 2 * ComposerCompletionPlacement.padding
         #expect(panel.frame.size == CGSize(width: ComposerCompletionPlacement.width, height: height))
@@ -110,7 +102,6 @@ struct ComposerSurfaceBehaviourTests {
     /// A reply started before the transcript shows its original waits, then names it as soon as the host says the
     /// transcript changed, with no keystroke in between.
     @Test func replyRowFollowsTheTranscript() throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture)
         let shown = TranscriptBox()
@@ -118,13 +109,11 @@ struct ComposerSurfaceBehaviourTests {
         let event = try EventId("$late")
         let arrived = ComposerReplyPreview(sender: UserText("Ava Chen"), quote: "Can we settle the rail order?")
 
-        // Act
         fixture.controller.beginReply(to: event, thread: .main)
         let waiting = surface.replyRow.preview
         shown.previews[event] = arrived
         surface.replyPreviewMayHaveChanged()
 
-        // Assert
         #expect(waiting == .waiting)
         #expect(surface.replyRow.preview == arrived)
         #expect(surface.replyRow.content.accessibilityLabel()?.contains("Can we settle the rail order?") == true)
@@ -134,7 +123,6 @@ struct ComposerSurfaceBehaviourTests {
     /// started from a search result followed by the jump to the latest, or scrolling far back): the host's waiting
     /// answer and the keystrokes after it leave the sender and the quote in place.
     @Test func replyRowKeepsTheOriginalItNamed() throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture)
         let shown = TranscriptBox()
@@ -145,13 +133,11 @@ struct ComposerSurfaceBehaviourTests {
         fixture.controller.beginReply(to: event, thread: .main)
         let before = surface.replyRow.preview
 
-        // Act
         shown.previews[event] = nil
         surface.replyPreviewMayHaveChanged()
         let afterWindowMoved = surface.replyRow.preview
         fixture.type("ok")
 
-        // Assert
         #expect(before == named)
         #expect(afterWindowMoved == named)
         #expect(surface.replyRow.preview == named)
@@ -161,14 +147,12 @@ struct ComposerSurfaceBehaviourTests {
     /// placeholder reads "Reply…" and the reply row reads "Replying in thread to Ava Chen" over the thread's first
     /// message; the row's ✕ ends the thread, back to a new message in the conversation, and keeps the text.
     @Test func replyInThreadFromTheConversationNamesTheThread() throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture, formatting: false)
         let root = try EventId("$root")
         let ava = UserText("Ava Chen")
         surface.replyPreview = { event in event == root ? ComposerReplyPreview(sender: ava, quote: "Can we settle the rail order?") : .waiting }
 
-        // Act
         let began = fixture.controller.beginThread(root: root, rooting: .mayRoot)
         ComposerSurfaceTests.lay(surface)
         let threading = (
@@ -179,7 +163,6 @@ struct ComposerSurfaceBehaviourTests {
         surface.replyRow.close.performClick(nil)
         ComposerSurfaceTests.lay(surface)
 
-        // Assert
         #expect(began)
         #expect(threading.mode == .thread(root: root))
         #expect(threading.lead == L10n.composerPlaceholderReply())
@@ -196,7 +179,6 @@ struct ComposerSurfaceBehaviourTests {
     /// leading once both are read, as Slack's clip chip does (`composer/059`: a play glyph and "1:32"); a video whose frame
     /// can't be read keeps its glyph and shows no length. Photos and videos are both visual, only videos are videos.
     @Test func videoChipShowsItsGlyphThenItsFrameWithItsLength() async throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture)
         let frame = try #require(Self.frameImage())
@@ -204,14 +186,12 @@ struct ComposerSurfaceBehaviourTests {
         surface.thumbnail = { attachment in attachment == .file(readable) ? frame : nil }
         surface.videoLength = { url in url == readable ? 92 : nil }
 
-        // Act
         fixture.controller.attach([.file(readable), .file(URL(fileURLWithPath: "/Volumes/Design/broken.mp4"))])
         let chips = surface.chips
         let before = chips.map { (glyph: $0.showsGlyph, thumbnail: $0.thumbnail == nil, length: $0.showsLength) }
         await surface.thumbnailsSettled()
         chips.forEach { $0.layoutSubtreeIfNeeded() }
 
-        // Assert
         #expect(chips.count == 2)
         #expect(chips.allSatisfy { $0.content.isVideo && $0.content.isVisual })
         #expect(before.allSatisfy { $0.glyph && $0.thumbnail && !$0.length })
@@ -226,20 +206,17 @@ struct ComposerSurfaceBehaviourTests {
     /// The placeholder hides as soon as an input method marks text in the empty composer, before anything is committed,
     /// and comes back when the composition is cancelled.
     @Test func placeholderHidesUnderMarkedText() {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture)
         let view = fixture.controller.textView
         let emptyShows = !surface.placeholderField.isHidden
 
-        // Act
         view.setMarkedText("に", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
         let composing = surface.placeholderField.isHidden
         ComposerSurfaceTests.lay(surface)
         let composingAfterLayout = surface.placeholderField.isHidden
         view.setMarkedText("", selectedRange: NSRange(location: 0, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
 
-        // Assert
         #expect(emptyShows)
         #expect(composing)
         #expect(composingAfterLayout)
@@ -250,12 +227,10 @@ struct ComposerSurfaceBehaviourTests {
     /// Backspace takes the block away. Mistake: the placeholder decided by the text being empty alone.
     @Test(arguments: [ComposerFormat.quote, .bulletedList, .numberedList, .codeBlock])
     func placeholderHidesUnderAnEmptyBlock(_ format: ComposerFormat) {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture)
         let view = fixture.controller.textView
 
-        // Act
         view.applyFormat(format, sender: nil)
         let hiddenAtOnce = surface.placeholderField.isHidden
         ComposerSurfaceTests.lay(surface)
@@ -263,7 +238,6 @@ struct ComposerSurfaceBehaviourTests {
         view.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
         let shownAgain = !surface.placeholderField.isHidden
 
-        // Assert
         #expect(hiddenAtOnce)
         #expect(hiddenAfterLayout)
         #expect(shownAgain)
@@ -271,7 +245,6 @@ struct ComposerSurfaceBehaviourTests {
 
     /// The notice row goes as soon as the text it refers to is edited.
     @Test func noticeRowGoesWhenTheTextIsEdited() async {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture, formatting: false)
         fixture.type("/invite nobody")
@@ -280,11 +253,9 @@ struct ComposerSurfaceBehaviourTests {
         ComposerSurfaceTests.lay(surface)
         let shown = (notice: fixture.controller.notice, rows: surface.fillRows, hidden: surface.noticeRow.isHidden)
 
-        // Act
         fixture.type("x")
         ComposerSurfaceTests.lay(surface)
 
-        // Assert
         #expect(shown.notice == .invalidCommand("invite"))
         #expect(shown.rows == [.notice(lines: 1)])
         #expect(!shown.hidden)
@@ -297,7 +268,6 @@ struct ComposerSurfaceBehaviourTests {
     /// the format it applied shows its cell bright, alone. Divider adds a line rather than turning a format on.
     @Test(arguments: ComposerFormat.allCases.filter { $0 != .divider })
     func formattingCellDoesWhatItsMenuItemDoes(format: ComposerFormat) throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture)
         surface.setFormattingShown(true)
@@ -306,11 +276,9 @@ struct ComposerSurfaceBehaviourTests {
         view.setSelectedRange(NSRange(location: 0, length: 4))
         let index = try #require(ComposerFormattingRow.items.firstIndex(of: format))
 
-        // Act
         surface.formattingRow.cells[index].performClick(nil)
         let pressed = surface.formattingRow.cells.indices.filter { surface.formattingRow.cells[$0].tint == .iconButtonGlyphHover }
 
-        // Assert
         if format == .link {
             #expect(fixture.prompts.asked == ["link:word"])
             #expect(view.formatsCoveringSelection().isEmpty)
@@ -325,7 +293,6 @@ struct ComposerSurfaceBehaviourTests {
     /// The formatting bar's symbols grey while the text field lacks the focus, as Slack greys its bar, and an applied
     /// format's symbol stays bright, its plate shown only with the focus.
     @Test func formattingRowDimsWithoutTheFocus() throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let window = Self.window()
         fixture.controller.window = window
@@ -336,7 +303,6 @@ struct ComposerSurfaceBehaviourTests {
         fixture.controller.textView.setSelectedRange(NSRange(location: 0, length: 4))
         fixture.controller.textView.toggleComposerBold(nil)
 
-        // Act
         window.makeFirstResponder(fixture.controller.textView)
         let focused = surface.formattingRow.cells.map(\.tint)
         let pressedFocused = try checked(0, of: surface.formattingRow.cells, "the formatting row").isOn
@@ -344,7 +310,6 @@ struct ComposerSurfaceBehaviourTests {
         let unfocused = surface.formattingRow.cells.map(\.tint)
         window.close()
 
-        // Assert
         #expect(focused == [.iconButtonGlyphHover] + Array(repeating: ColourRole.composerFormatGlyph, count: ComposerFormattingRow.items.count - 1))
         #expect(unfocused == [.iconButtonGlyphHover] + Array(repeating: ColourRole.composerFormatQuietGlyph, count: ComposerFormattingRow.items.count - 1))
         #expect(pressedFocused)
@@ -354,7 +319,6 @@ struct ComposerSurfaceBehaviourTests {
     /// The Add menu has Photos… (photos and videos) and Files…, whose chosen files become chips; a guest's Add menu
     /// opens no panel and the host explains why, as it does for files handed to the composer directly.
     @Test func addMenuChoosesPhotosOrFilesAndRefusesAGuest() {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture)
         surface.thumbnail = { _ in nil }
@@ -370,14 +334,12 @@ struct ComposerSurfaceBehaviourTests {
         let guestChooser = ChooserRecord()
         guestSurface.choose = { visual, _, _ in guestChooser.asked.append(visual) }
 
-        // Act
         let menu = surface.addMenu()
         menu.performActionForItem(at: 0)
         menu.performActionForItem(at: 1)
         guestSurface.addMenu().performActionForItem(at: 0)
         guest.controller.attach([.file(photo)])
 
-        // Assert
         #expect(menu.items.map(\.title) == [L10n.composerAddPhotos(), L10n.composerAddFromComputer()])
         #expect(chooser.asked == [true, false])
         #expect(fixture.controller.attachments == [.file(photo), .file(file)])
@@ -391,14 +353,12 @@ struct ComposerSurfaceBehaviourTests {
     /// driver's in-app backend (which reads a menu a control carries, never one an action pops up) find the same items
     /// as the click: Location among them once the host sends locations, and choosing it asks the host for one position.
     @Test func plusCarriesTheAddMenuWithLocation() throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture)
         let bare = ComposerSurfaceTests.surface(ComposerControllerFixture())
         var asked = 0
         surface.shareLocation = { _ in asked += 1 }
 
-        // Act
         let menu = try #require(surface.plusButton.menu)
         menu.delegate?.menuNeedsUpdate?(menu)
         let titles = menu.items.map(\.title)
@@ -407,7 +367,6 @@ struct ComposerSurfaceBehaviourTests {
         let bareMenu = try #require(bare.plusButton.menu)
         bareMenu.delegate?.menuNeedsUpdate?(bareMenu)
 
-        // Assert
         #expect(titles == [L10n.composerAddPhotos(), L10n.composerAddFromComputer(), L10n.composerAddLocation()])
         #expect(menu.items.map(\.title) == titles)
         #expect(asked == 1)
@@ -418,7 +377,6 @@ struct ComposerSurfaceBehaviourTests {
     /// centre on the main display: on the window the surface is in while the host has given the composer none, and on
     /// the composer's window once it has. The surface's window is found among the app's windows.
     @Test func addMenuPanelIsASheetOnTheComposersWindowOrTheSurfaces() {
-        // Arrange
         _ = NSApplication.shared
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture)
@@ -431,12 +389,10 @@ struct ComposerSurfaceBehaviourTests {
             chosen([])
         }
 
-        // Act
         surface.addMenu().performActionForItem(at: 0)
         fixture.controller.window = composerWindow
         surface.addMenu().performActionForItem(at: 1)
 
-        // Assert
         #expect(parents.count == 2)
         #expect(parents.first.flatMap { $0 } === window)
         #expect(parents.last.flatMap { $0 } === composerWindow)
@@ -444,17 +400,14 @@ struct ComposerSurfaceBehaviourTests {
 
     /// A chip's remove button removes its own attachment and leaves the others in order.
     @Test func chipRemoveTakesItsOwnAttachment() {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture)
         surface.thumbnail = { _ in nil }
         let files = ["a.pdf", "b.pdf", "c.pdf"].map { URL(fileURLWithPath: "/Volumes/Design/\($0)") }
         fixture.controller.attach(files.map { .file($0) })
 
-        // Act
         surface.chips[1].remove.performClick(nil)
 
-        // Assert
         #expect(fixture.controller.attachments == [.file(files[0]), .file(files[2])])
         #expect(surface.chips.map(\.content.name) == ["a.pdf", "c.pdf"])
     }
@@ -462,7 +415,6 @@ struct ComposerSurfaceBehaviourTests {
     /// Mention types "@" at the caret, with a space before it after a word; Commands types "/" in an empty box once, and
     /// its menu item is disabled while the box holds text.
     @Test func mentionAndCommandsTypeTheirTriggers() {
-        // Arrange
         let empty = ComposerControllerFixture()
         let emptySurface = ComposerSurfaceTests.surface(empty)
         let word = ComposerControllerFixture()
@@ -479,7 +431,6 @@ struct ComposerSurfaceBehaviourTests {
         texted.type("hello")
         let textCommands = textedSurface.moreToolsMenu()
 
-        // Act
         emptySurface.moreToolsMenu().performActionForItem(at: 1)
         wordSurface.moreToolsMenu().performActionForItem(at: 1)
         spacedSurface.moreToolsMenu().performActionForItem(at: 1)
@@ -487,7 +438,6 @@ struct ComposerSurfaceBehaviourTests {
         commandSurface.moreToolsMenu().performActionForItem(at: 0)
         textCommands.performActionForItem(at: 0)
 
-        // Assert
         #expect(empty.controller.textView.string == "@")
         #expect(word.controller.textView.string == "hi @")
         #expect(spaced.controller.textView.string == "hi @")
@@ -500,7 +450,6 @@ struct ComposerSurfaceBehaviourTests {
     /// Send loses its tint and the Return hint goes while the window is not key, and both come back when it is key
     /// again; the text stays.
     @Test func sendLosesItsTintWhileTheWindowIsNotKey() {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let window = Self.window()
         fixture.controller.window = window
@@ -509,7 +458,6 @@ struct ComposerSurfaceBehaviourTests {
         ComposerSurfaceTests.lay(surface)
         let key = (tinted: surface.sendButton.isTinted, hint: !surface.returnHint.isHidden)
 
-        // Act
         NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
         ComposerSurfaceTests.lay(surface)
         let resigned = (tinted: surface.sendButton.isTinted, hint: !surface.returnHint.isHidden)
@@ -517,7 +465,6 @@ struct ComposerSurfaceBehaviourTests {
         ComposerSurfaceTests.lay(surface)
         window.close()
 
-        // Assert
         #expect(key.tinted && key.hint)
         #expect(!resigned.tinted && !resigned.hint)
         #expect(surface.sendButton.isTinted && !surface.returnHint.isHidden)
@@ -564,7 +511,6 @@ struct ComposerReplyPreviewTests {
     /// question, the transcript's words for a message it can't read yet, each with its sender; a message the transcript
     /// doesn't show waits.
     @Test func replyPreviewNamesEveryKindOfOriginal() async throws {
-        // Arrange
         let room = try RoomId("!replies:example.org")
         let store = try await ListsStore.make()
         try await store.join(room, name: "Replies", members: [ListsStore.alice])
@@ -573,12 +519,10 @@ struct ComposerReplyPreviewTests {
         _ = await window.show(room)
         let items = window.timeline.displayed
 
-        // Act
         let previews = try ["$text", "$photo", "$where", "$poll", "$sealed", "$missing"].map { ComposerReplyPreview.of(try EventId($0), in: items) }
         window.close()
         await store.release()
 
-        // Assert
         let sender = previews[0].sender
         #expect(sender != nil)
         #expect(previews[0] == ComposerReplyPreview(sender: sender, quote: "Can we settle the rail order? Then ship."))
@@ -618,7 +562,6 @@ struct ComposerReplyQuoteTests {
     /// and writes no Markdown: a code block quotes its code without the fence, a quote its words without "> ", a list
     /// its items without "- ".
     @Test func replyQuoteHidesSpoilersAndWritesNoMarkup() async throws {
-        // Arrange
         let room = try RoomId("!quotes:example.org")
         let store = try await ListsStore.make()
         try await store.join(room, name: "Quotes", members: [ListsStore.alice])
@@ -627,12 +570,10 @@ struct ComposerReplyQuoteTests {
         _ = await window.show(room)
         let items = window.timeline.displayed
 
-        // Act
         let quotes = try ["$spoiler", "$code", "$quote", "$list"].map { ComposerReplyPreview.of(try EventId($0), in: items).quote }
         window.close()
         await store.release()
 
-        // Assert
         #expect(quotes == ["The answer is \(L10n.a11ySpoiler())", "let x = 1 let y = 2", "Ship it Agreed", "One Two"])
         #expect(!quotes[0].contains("forty-two"))
     }
@@ -651,7 +592,6 @@ struct ComposerUploadsTests {
     /// One upload is named with its share; three read "Uploading 3 files" with the share of all their bytes; queued
     /// echoes and other rows count for nothing, and with no upload running there is no pill.
     @Test func uploadPillNamesOneFileOrCountsSeveralWithTheirCombinedShare() throws {
-        // Arrange
         let one = [try Self.echo("t1", "design.pdf", done: 40, total: 100)]
         let three = [
             try Self.echo("t1", "design.pdf", done: 40, total: 100), try Self.echo("t2", "shot.png", done: 100, total: 100),
@@ -659,12 +599,10 @@ struct ComposerUploadsTests {
         ]
         let idle = [try Self.echo("t4", "later.pdf", done: nil, total: 300)]
 
-        // Act
         let single = ComposerUploads(items: one)
         let several = ComposerUploads(items: three)
         let none = ComposerUploads(items: idle)
 
-        // Assert
         #expect(single?.label == L10n.composerUploadingOne(name: "design.pdf"))
         #expect(single?.percentage == "40%")
         #expect(several?.label == L10n.composerUploadingMany(count: 3))

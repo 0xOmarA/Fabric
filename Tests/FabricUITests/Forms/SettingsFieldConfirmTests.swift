@@ -14,14 +14,12 @@ import Testing
 struct SettingsFieldConfirmTests {
     /// The name row, as Account Information draws it, confirmed each way.
     @Test func confirmingTheNameSavesAsReturnDoesAndLeavingSavesNothing() async throws {
-        // Arrange
         var writes: [String] = []
         let row = PrefsFieldRow(
             AccountFormCopy.name, value: Binding(get: { "Noor Haddad" }, set: { writes.append($0) }), width: 360,
             emptyQuestion: PrefsEmptyQuestion(AccountFormCopy.removeNameQuestion, confirm: AccountFormCopy.removeName))
         let (window, field) = try Self.hosted(row)
 
-        // Act
         let editing = window.makeFirstResponder(field)
         field.setAccessibilityValue("Noor H")
         await Self.turn()
@@ -49,7 +47,6 @@ struct SettingsFieldConfirmTests {
         await Self.turn()
         window.close()
 
-        // Assert
         #expect(editing && left)
         #expect(sent)
         #expect(afterAction == ["Noor H"])
@@ -62,12 +59,10 @@ struct SettingsFieldConfirmTests {
 
     /// The status row confirmed through its cell saves, as Return does; an emptied status is saved, clearing it.
     @Test func confirmingTheStatusSavesAsReturnDoes() async throws {
-        // Arrange
         var writes: [String] = []
         let row = StatusFieldRow(value: "In a meeting", enabled: true, settings: nil) { writes.append($0) }
         let (window, field) = try Self.hosted(row)
 
-        // Act
         _ = window.makeFirstResponder(field)
         field.setAccessibilityValue("At lunch")
         await Self.turn()
@@ -79,7 +74,6 @@ struct SettingsFieldConfirmTests {
         await Self.turn()
         window.close()
 
-        // Assert
         #expect(writes == ["At lunch", ""])
     }
 
@@ -115,7 +109,6 @@ extension SettingsFieldConfirmTests {
     /// confirmed through its cell, does what Return does (its `onReturn`), as Settings' fields do: both are the same
     /// `AccessibleTextField`, whose confirm sends the field's action.
     @Test func aSheetsFieldConfirmedThroughItsCellDoesWhatReturnDoes() async throws {
-        // Arrange
         var returned = 0
         let box = FormTextBox(placeholder: "Name")
         box.onReturn = { returned += 1 }
@@ -125,7 +118,6 @@ extension SettingsFieldConfirmTests {
         box.frame = CGRect(x: 0, y: 0, width: 400, height: 60)
         box.layoutSubtreeIfNeeded()
 
-        // Act
         let editing = window.makeFirstResponder(box.field)
         (box.field.cell as AnyObject).confirmRequest?("AXConfirm")
         await Self.turn()
@@ -137,7 +129,6 @@ extension SettingsFieldConfirmTests {
         let typed = box.field.stringValue
         window.close()
 
-        // Assert
         #expect(editing)
         #expect(typed == "Design reviews")
         #expect(afterEmptyConfirm == 1)

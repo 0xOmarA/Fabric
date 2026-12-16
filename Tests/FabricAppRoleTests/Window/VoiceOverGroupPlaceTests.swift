@@ -15,7 +15,6 @@ struct VoiceOverGroupPlaceTests {
     /// The window moves 60 pt right and 40 pt up after the rail was read: the group's frame moves with it and equals its
     /// tabs' frames together; a tab hidden afterwards leaves the group's children.
     @Test func theGroupsFrameAndMembersFollowTheWindow() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let window = try #require(open.window.window)
         window.layoutIfNeeded()
@@ -25,7 +24,6 @@ struct VoiceOverGroupPlaceTests {
         let before = group.accessibilityFrame()
         let listed = group.accessibilityChildren()?.count
 
-        // Act
         window.setFrameOrigin(NSPoint(x: window.frame.minX + 60, y: window.frame.minY + 40))
         let moved = group.accessibilityFrame()
         let drawn = tiles.map { $0.accessibilityFrame() }.reduce(NSRect.null) { $0.union($1) }
@@ -34,7 +32,6 @@ struct VoiceOverGroupPlaceTests {
         tiles[2].isHidden = false
         await open.close()
 
-        // Assert
         #expect(!before.isEmpty)
         #expect(moved == before.offsetBy(dx: 60, dy: 40), "\(before) → \(moved)")
         #expect(moved == drawn, "\(moved) drawn at \(drawn)")

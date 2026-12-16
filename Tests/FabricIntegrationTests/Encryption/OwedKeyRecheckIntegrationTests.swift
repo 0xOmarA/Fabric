@@ -20,13 +20,10 @@ import Testing
 struct OwedKeyRecheckIntegrationTests {
     /// Nothing changes: her channel opens and both owed keys go to her.
     @Test func withNothingChangedTheOwedKeysGoWhenTheChannelOpens() async throws {
-        // Arrange
         let change = Change.nothing
 
-        // Act
         let run = try await Self.owedKeys(after: change)
 
-        // Assert
         #expect(run.precondition)
         #expect(run.encryptedSharesSent > 0)
         #expect(!run.carolStates.isEmpty && run.carolStates.allSatisfy { $0 == Self.encrypted || $0 == Self.sent })
@@ -34,13 +31,10 @@ struct OwedKeyRecheckIntegrationTests {
 
     /// Carol leaves the room before her channel opens: no key goes to her.
     @Test func aDeviceWhoseOwnerLeftGetsNoOwedKey() async throws {
-        // Arrange
         let change = Change.ownerLeaves
 
-        // Act
         let run = try await Self.owedKeys(after: change)
 
-        // Assert
         #expect(run.precondition)
         #expect(run.encryptedSharesSent == 0)
         #expect(!run.carolStates.contains { Self.holdsOrWillHold.contains($0) })
@@ -48,13 +42,10 @@ struct OwedKeyRecheckIntegrationTests {
 
     /// Carol signs her device out before her channel opens, so her list no longer has it: no key goes to it.
     @Test func aDeviceRemovedSinceGetsNoOwedKey() async throws {
-        // Arrange
         let change = Change.deviceRemoved
 
-        // Act
         let run = try await Self.owedKeys(after: change)
 
-        // Assert
         #expect(run.precondition)
         #expect(run.encryptedSharesSent == 0)
         #expect(!run.carolStates.contains { Self.holdsOrWillHold.contains($0) })
@@ -63,13 +54,10 @@ struct OwedKeyRecheckIntegrationTests {
     /// Carol's server lists her device with other keys before her channel opens (a replaced device): no key goes to
     /// it.
     @Test func aDeviceWhoseKeysWereReplacedGetsNoOwedKey() async throws {
-        // Arrange
         let change = Change.deviceKeysReplaced
 
-        // Act
         let run = try await Self.owedKeys(after: change)
 
-        // Assert
         #expect(run.precondition)
         #expect(run.encryptedSharesSent == 0)
         #expect(!run.carolStates.contains { Self.holdsOrWillHold.contains($0) })
@@ -78,13 +66,10 @@ struct OwedKeyRecheckIntegrationTests {
     /// The account narrows its sharing choice to cross-signed devices before her channel opens; her device, whose
     /// owner publishes no identity, is refused now: no key goes to it.
     @Test func aNarrowedSharingChoiceRefusesTheOwedKey() async throws {
-        // Arrange
         let change = Change.choiceNarrowed
 
-        // Act
         let run = try await Self.owedKeys(after: change)
 
-        // Assert
         #expect(run.precondition)
         #expect(run.encryptedSharesSent == 0)
         #expect(!run.carolStates.contains { Self.holdsOrWillHold.contains($0) })
@@ -93,13 +78,10 @@ struct OwedKeyRecheckIntegrationTests {
     /// Under the same choice, carol publishes a cross-signing identity and does not sign this device before her
     /// channel opens: the device is no longer one the choice allows, so no key goes to it.
     @Test func aDeviceTheChoiceNoLongerAllowsGetsNoOwedKey() async throws {
-        // Arrange
         let change = Change.deviceNoLongerAllowed
 
-        // Act
         let run = try await Self.owedKeys(after: change)
 
-        // Assert
         #expect(run.precondition)
         #expect(run.encryptedSharesSent == 0)
         #expect(!run.carolStates.contains { Self.holdsOrWillHold.contains($0) })
@@ -108,13 +90,10 @@ struct OwedKeyRecheckIntegrationTests {
     /// The room's key is replaced while carol's share of it is still pending (a send waits for her channel), then the
     /// choice narrows: the replaced key's pending share is checked again too, and no key goes to her.
     @Test func aPendingShareOfAReplacedKeyIsCheckedAgain() async throws {
-        // Arrange
         let change = Change.choiceNarrowed
 
-        // Act
         let run = try await Self.owedKeys(after: change, replacedWhilePending: true)
 
-        // Assert
         #expect(run.precondition)
         #expect(run.encryptedSharesSent == 0)
         #expect(!run.carolStates.contains { Self.holdsOrWillHold.contains($0) })

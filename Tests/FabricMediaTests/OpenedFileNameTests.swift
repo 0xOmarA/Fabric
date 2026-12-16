@@ -43,15 +43,12 @@ struct OpenedFileNameTests {
     /// with the right one after it, and bytes recognised as neither picture nor PDF leave the name as sent.
     @Test(arguments: Self.cases.indices)
     func theBytesGiveTheHandedFileItsExtension(_ index: Int) throws {
-        // Arrange
         let sample = Self.cases[index]
         let url = try TestScratch.newFolder(named: "opened-\(index)").appending(path: "bytes", directoryHint: .notDirectory)
         try sample.bytes.data.write(to: url)
 
-        // Act
         let handed = OpenedFileName.name(SafeFileName(untrusted: sample.sent, sniffedExtension: .unknown), contentsOf: url)
 
-        // Assert
         #expect(handed.value == sample.handed, "\(sample.sent) of \(sample.bytes.rawValue) bytes")
     }
 
@@ -62,13 +59,10 @@ struct OpenedFileNameTests {
         ("installer.dat", "application/x-sh", "installer.dat"), ("disk.dat", "application/x-apple-diskimage", "disk.dat"), ("IMG_0042", "", "IMG_0042"),
     ])
     func saveSuggestsTheDeclaredTypesExtensionButNeverARunnableOne(sent: String, mimeType: String, suggested: String) throws {
-        // Arrange
         let declared: DeclaredMimeType = mimeType.isEmpty ? .absent : .hint(try MIMEType(mimeType))
 
-        // Act
         let name = OpenedFileName.suggested(SafeFileName(untrusted: sent, sniffedExtension: .unknown), declared: declared)
 
-        // Assert
         #expect(name.value == suggested)
     }
 }

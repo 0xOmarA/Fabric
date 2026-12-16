@@ -24,7 +24,6 @@ struct LateSenderNameTests {
 
     /// Bob's rows change from his Matrix ID to "Bob Builder" and his picture, and nothing on screen moves or grows.
     @Test func aLateNameAndPictureChangeOnlyTheirRowsWordsAndPicture() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Late", members: [ListsStore.alice])
         let bob = ListsStore.bob
@@ -45,7 +44,6 @@ struct LateSenderNameTests {
         let before = Self.headers(of: bob, in: window)
         let onScreen = Set(window.visibleOffsets().keys)
 
-        // Act
         let readsBefore = model.statistics.readsStarted
         try await store.seeMember(
             #"{"membership":"join","displayname":"Bob Builder","avatar_url":"\#(Self.photo)"}"#, of: bob, in: Self.room, at: start - 30_000)
@@ -82,7 +80,6 @@ struct LateSenderNameTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(before.map(\.label) == [.userId(bob), .userId(bob)])
         #expect(before.map(\.picture) == [nil, nil])
         #expect(bobs.isSubset(of: onScreen), "Bob's rows are on screen")

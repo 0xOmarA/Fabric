@@ -12,14 +12,12 @@ struct SyntheticTimelineTests {
     /// Two stores seeded from one spec hold the same 2,000 rooms and the same messages, row for row, and
     /// what they hold is exactly what the plan says; a different seed changes the content.
     @Test func syntheticTimelineSeedsTwoThousandRoomsDeterministically() async throws {
-        // Arrange
         let timeline = SyntheticTimeline(try SyntheticTimelineSpec(seed: 42, roomCount: 2_000, eventsPerRoom: 5))
         let reseeded = SyntheticTimeline(try SyntheticTimelineSpec(seed: 43, roomCount: 2_000, eventsPerRoom: 5))
         let first = try SeededStore.make()
         let second = try SeededStore.make()
         let other = try SeededStore.make()
 
-        // Act
         let firstSeeded = try await SyntheticTimelineSeeder(timeline).seedFreshRoot(
             at: first.folder, account: first.account)
         let secondSeeded = try await SyntheticTimelineSeeder(timeline)
@@ -30,7 +28,6 @@ struct SyntheticTimelineTests {
         let secondStored = try await SyntheticTimelineSeeder.digest(of: second.readers(for: secondSeeded.store))
         let otherStored = try await SyntheticTimelineSeeder.digest(of: other.readers(for: other.location))
 
-        // Assert
         #expect(firstSeeded.report == SeedingReport(rooms: 2_000, events: 10_000, commits: 8))
         #expect(secondSeeded.report == firstSeeded.report)
         #expect(firstStored == plan)
@@ -42,16 +39,13 @@ struct SyntheticTimelineTests {
     /// A room is a pure function of the spec and its index: asking for it out of order, or twice, gives the
     /// same room, and its identifiers and timestamps follow the spec.
     @Test func roomsAreRandomAccessAndRepeatable() throws {
-        // Arrange
         let timeline = SyntheticTimeline(
             try SyntheticTimelineSpec(seed: 5, roomCount: 100, eventsPerRoom: 6, senderCount: 3))
 
-        // Act
         let late = try timeline.room(at: 99)
         let early = try timeline.room(at: 0)
         let lateAgain = try timeline.room(at: 99)
 
-        // Assert
         #expect(late == lateAgain)
         #expect(late.roomId != early.roomId)
         #expect(late.name == "Room 99")
@@ -63,29 +57,23 @@ struct SyntheticTimelineTests {
 
     /// Every room ID and event ID of a timeline is distinct.
     @Test func identifiersAreUniqueAcrossTheTimeline() throws {
-        // Arrange
         let timeline = SyntheticTimeline(try SyntheticTimelineSpec(seed: 9, roomCount: 300, eventsPerRoom: 4))
 
-        // Act
         let rooms = try (0..<300).map { try timeline.room(at: $0) }
         let roomIds = Set(rooms.map(\.roomId.rawValue))
         let eventIds = Set(rooms.flatMap { $0.events.map(\.eventId.rawValue) })
 
-        // Assert
         #expect(roomIds.count == 300)
         #expect(eventIds.count == 1_200)
     }
 
     /// A room without messages has no last activity, and a room index outside the timeline is refused.
     @Test func emptyRoomHasNoActivityAndOutOfRangeIndexIsRefused() throws {
-        // Arrange
         let timeline = SyntheticTimeline(try SyntheticTimelineSpec(seed: 1, roomCount: 3, eventsPerRoom: 0))
 
-        // Act
         let room = try timeline.room(at: 2)
         let failure = #expect(throws: SyntheticTimelineError.self) { try timeline.room(at: 3) }
 
-        // Assert
         #expect(room.events.isEmpty)
         #expect(room.lastActivityMilliseconds == nil)
         #expect(failure == .roomIndexOutOfRange(3, count: 3))
@@ -93,10 +81,8 @@ struct SyntheticTimelineTests {
 
     /// Specs without rooms or senders, or with a negative event count, are refused.
     @Test func invalidSpecsAreRefused() {
-        // Arrange
         let seed: UInt64 = 1
 
-        // Act
         let noRooms = #expect(throws: SyntheticTimelineError.self) {
             try SyntheticTimelineSpec(seed: seed, roomCount: 0, eventsPerRoom: 1)
         }
@@ -107,7 +93,6 @@ struct SyntheticTimelineTests {
             try SyntheticTimelineSpec(seed: seed, roomCount: 1, eventsPerRoom: 1, senderCount: 0)
         }
 
-        // Assert
         #expect(noRooms == .noRooms)
         #expect(negative == .negativeEventCount(-2))
         #expect(noSenders == .noSenders)
@@ -115,17 +100,14 @@ struct SyntheticTimelineTests {
 
     /// A batch size of zero is refused, and a small batch size commits more often with the same content.
     @Test func batchSizeControlsCommitsNotContent() async throws {
-        // Arrange
         let timeline = SyntheticTimeline(try SyntheticTimelineSpec(seed: 2, roomCount: 10, eventsPerRoom: 2))
         let store = try SeededStore.make()
 
-        // Act
         let zero = #expect(throws: SyntheticSeedingError.self) { try RoomBatchSize(0) }
         let seeded = try await SyntheticTimelineSeeder(timeline, roomsPerTransaction: RoomBatchSize(3))
             .seedFreshRoot(at: store.folder, account: store.account)
         let stored = try await SyntheticTimelineSeeder.digest(of: store.readers(for: seeded.store))
 
-        // Assert
         #expect(zero == .batchSizeNotPositive(0))
         #expect(seeded.report == SeedingReport(rooms: 10, events: 20, commits: 4))
         #expect(stored == (try timeline.digest()))

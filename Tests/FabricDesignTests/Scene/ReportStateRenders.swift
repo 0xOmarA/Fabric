@@ -15,7 +15,6 @@ extension SettingsSheetRenders {
     /// and the refusal under it; still on its way once the server has not answered in time, with Don't Send; sent, with
     /// the receiving server named; taken back; and too late to take back. Each render reads the words of its state.
     @Test func reportRendersEveryStateAfterReportIsPressed() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "report-states")
         let typed = "Posting links to a fake sign-in page"
         let refusal = RoomAdminFailure.connection(.refused(.forbidden))
@@ -31,7 +30,6 @@ extension SettingsSheetRenders {
         ]
         var outputs: [(state: String, states: [ReportState], words: [String], expected: [String])] = []
 
-        // Act
         for entry in cases {
             for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
                 let time = ManualTimeSource()
@@ -60,7 +58,6 @@ extension SettingsSheetRenders {
             }
         }
 
-        // Assert
         #expect(outputs.count == cases.count * 2)
         let reached = Dictionary(outputs.map { ($0.state, $0.states.last) }, uniquingKeysWith: { first, _ in first })
         #expect(reached["report-sending"] == .sending)

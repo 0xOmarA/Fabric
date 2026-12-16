@@ -14,14 +14,12 @@ struct WorldHeldLockTests {
     /// A lease acquired inside a world is that world's one held lock; the instant the world is abandoned the lock is
     /// free, while the lease value still exists, and another acquirer takes the store at once with the next generation.
     @Test func leaseAcquiredInAWorldIsFreeTheInstantTheWorldIsAbandoned() async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "world-lease")
         let store = StoreLocation(root: FabricPaths(root: root), account: try AccountKey("0123456789abcdef0123456789abcdef"))
         let modules = try SchemaModuleSet.accountStore([ProbeModule.self])
         _ = try AccountStoreFile.create(store, modules: modules, creator: .app)
         let scope = CrashScope(world: root)
 
-        // Act
         let run = try await CrashPoints.withScope(scope) { () async throws -> AbandonedLeaseRun in
             let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .host, wait: .immediate)
             let heldBefore = scope.heldLocks
@@ -32,7 +30,6 @@ struct WorldHeldLockTests {
             return AbandonedLeaseRun(heldBefore: heldBefore, heldAfter: scope.heldLocks, abandoned: lease.generation, successor: successor)
         }
 
-        // Assert
         #expect(run.heldBefore == 1)
         #expect(run.heldAfter == 0)
         #expect(run.abandoned == (try OwnershipGeneration(1)))
@@ -43,7 +40,6 @@ struct WorldHeldLockTests {
     /// failure) after taking the lock, which it gives back at once: the store's generation is not bumped and the next acquirer
     /// gets the first generation.
     @Test func acquisitionInAnAbandonedWorldIsRefusedAndBumpsNothing() async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "world-dead-lease")
         let store = StoreLocation(root: FabricPaths(root: root), account: try AccountKey("0123456789abcdef0123456789abcdef"))
         let modules = try SchemaModuleSet.accountStore([ProbeModule.self])
@@ -51,7 +47,6 @@ struct WorldHeldLockTests {
         let scope = CrashScope(world: root)
         scope.abandon()
 
-        // Act
         let refusal = await CrashPoints.withScope(scope) { () async -> OwnershipFailure? in
             do throws(OwnershipFailure) {
                 _ = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .host, wait: .immediate)
@@ -62,7 +57,6 @@ struct WorldHeldLockTests {
         }
         let successor = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
 
-        // Assert
         #expect(refusal == .store(.io(code: FileOperation.lock.sqliteExtendedCode)))
         #expect(successor.generation == (try OwnershipGeneration(1)))
         #expect(scope.heldLocks == 0)

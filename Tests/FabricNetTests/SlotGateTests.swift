@@ -10,21 +10,18 @@ struct SlotGateTests {
     /// The long poll, two rooms' read receipts and markers, and a page of history
     /// can occupy six HTTP/1 connections. An admitted send must still be able to start.
     @Test func apiTransportDoesNotQueueAnAdmittedSendBehindBackgroundTraffic() async throws {
-        // Arrange
         let gate = RateClassGate()
         let scope = RequestScope.account(try AccountKey("0123456789abcdef0123456789abcdef"))
         let classes: [RateClass] = [.sync, .send, .send, .send, .send, .pagination, .send]
         var held: [SlotGrant] = []
         defer { for grant in held { gate.release(grant) } }
 
-        // Act
         for kind in classes {
             held.append(try await gate.acquire(SlotKey(scope: scope, rateClass: kind), priority: .userInitiated))
         }
         let api = URLSessionTransport.configuration(for: .api, userAgent: "Test")
         let transfer = URLSessionTransport.configuration(for: .transfer, userAgent: "Test")
 
-        // Assert
         #expect(api.httpMaximumConnectionsPerHost >= held.count)
         #expect(transfer.httpMaximumConnectionsPerHost == 10)
     }
@@ -33,7 +30,6 @@ struct SlotGateTests {
     /// before or after that transfer reaches the queue must unlock the main slot.
     @Test(arguments: [RequestPriority.prefetch, .visible], [false, true])
     func openingAQueuedTilePromotesItsOwnTicket(priority: RequestPriority, early: Bool) async throws {
-        // Arrange
         let gate = RateClassGate()
         let key = SlotKey(scope: .account(try AccountKey("0123456789abcdef0123456789abcdef")), rateClass: .mediaDownload)
         var held: [SlotGrant] = []
@@ -47,7 +43,6 @@ struct SlotGateTests {
         defer { tile.cancel() }
         await gate.queueChanges.wait(since: mark)
 
-        // Act
         gate.release(first)
         if !early { opening.open() }
         let running = gate.running(key)
@@ -57,7 +52,6 @@ struct SlotGateTests {
         gate.release(photo)
         opening.open()
 
-        // Assert
         #expect(running == 8)
         #expect(queued == 0)
         #expect(photo.lane == .main)
@@ -66,7 +60,6 @@ struct SlotGateTests {
 
     /// A late open cannot take a slot after a tile has been cancelled.
     @Test func openingAWithdrawnTileDoesNotAdmitAnotherTile() async throws {
-        // Arrange
         let gate = RateClassGate()
         let key = SlotKey(scope: .account(try AccountKey("0123456789abcdef0123456789abcdef")), rateClass: .mediaDownload)
         var held: [SlotGrant] = []
@@ -82,13 +75,11 @@ struct SlotGateTests {
         defer { next.cancel() }
         await gate.queueChanges.wait(since: nextMark)
 
-        // Act
         opening.open()
         let queued = gate.queued(key)
         for grant in held { gate.release(grant) }
         gate.release(try await next.value)
 
-        // Assert
         #expect(cancelled == nil)
         #expect(queued == 1)
         #expect(gate.running(key) == 0)
@@ -97,7 +88,6 @@ struct SlotGateTests {
     /// Scrolling can queue more thumbnails than fit in the pool. Opening the next
     /// photo must not wait behind a thumbnail even when both prefetch slots are in use.
     @Test func aFullGalleryStillLetsTheReaderOpenAPhoto() async throws {
-        // Arrange
         let gate = RateClassGate()
         let key = SlotKey(scope: .account(try AccountKey("0123456789abcdef0123456789abcdef")), rateClass: .mediaDownload)
         var held: [SlotGrant] = []
@@ -109,7 +99,6 @@ struct SlotGateTests {
         defer { waiting.cancel() }
         await gate.queueChanges.wait(since: mark)
 
-        // Act
         gate.release(first)
         let queued = gate.queued(key)
         let photo = queued == 1 ? try await gate.acquire(key, priority: .userInitiated) : nil
@@ -120,7 +109,6 @@ struct SlotGateTests {
         gate.release(thumbnail)
         for grant in held { gate.release(grant) }
 
-        // Assert
         #expect(queued == 1)
         #expect(photo != nil)
         #expect(full == 8)
@@ -132,7 +120,6 @@ struct SlotGateTests {
     /// message, releasing that message must leave room for the reader's next jump or scroll.
     @Test(arguments: [RequestPriority.maintenance, .prefetch])
     func paginationKeepsRoomForTheReader(_ background: RequestPriority) async throws {
-        // Arrange
         let gate = RateClassGate()
         let key = SlotKey(scope: .account(try AccountKey("0123456789abcdef0123456789abcdef")), rateClass: .pagination)
         let history = try await gate.acquire(key, priority: .maintenance)
@@ -144,7 +131,6 @@ struct SlotGateTests {
         defer { waiting.cancel() }
         await gate.queueChanges.wait(since: mark)
 
-        // Act
         gate.release(message)
         let queued = gate.queued(key)
         let visible = queued == 1 ? try await gate.acquire(key, priority: .visible) : nil
@@ -156,7 +142,6 @@ struct SlotGateTests {
         gate.release(more)
         gate.release(notifications)
 
-        // Assert
         #expect(queued == 1)
         #expect(visible != nil)
         #expect(full == 4)
@@ -168,13 +153,11 @@ struct SlotGateTests {
     /// returned and the idle pool dropped, never shares its number with a later request: the running count
     /// stays equal to the holders, at the class's capacity, and one holder leaving frees exactly one slot.
     @Test func releaseBetweenIssueAndArrivalNeverReusesATicket() async throws {
-        // Arrange
         let gate = RateClassGate()
         let key = SlotKey(scope: .account(try AccountKey("0123456789abcdef0123456789abcdef")), rateClass: .fetch)
         let first = try await gate.acquire(key, priority: .visible)
         let lateTicket = gate.issueTicket(key)
 
-        // Act
         gate.release(first)
         let late = try await gate.wait(for: lateTicket, priority: .visible)
         var held = [late]
@@ -185,7 +168,6 @@ struct SlotGateTests {
         gate.release(late)
         let runningAfterLateLeaves = gate.running(key)
 
-        // Assert
         #expect(runningWhenFull == 6)
         #expect(Set(held.map(\.ticket)).count == 6)
         #expect(runningAfterLateLeaves == 5)

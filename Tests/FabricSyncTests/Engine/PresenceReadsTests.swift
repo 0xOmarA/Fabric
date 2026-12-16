@@ -22,7 +22,6 @@ struct PresenceReadsTests {
     /// A read answers with `last_active_ago` 5000 and a status message: one request, and the map holds the report with the
     /// last-active instant five seconds before the read was asked.
     @Test func presenceFetchedOnDemandUpdatesTheMapWithFreshLastActive() async throws {
-        // Arrange
         let server = HeldPresenceServer()
         let time = ManualTimeSource().timeSource
         let asked = time.continuousNow
@@ -31,12 +30,10 @@ struct PresenceReadsTests {
         let reading = Task { await reads.refresh(Self.alice) }
         await server.requests(atLeast: 1)
 
-        // Act
         server.answer(#"{"presence":"online","last_active_ago":5000,"status_msg":"lunch","currently_active":true}"#)
         let outcome = await reading.value
         let report = ephemeral.snapshot().presence[Self.alice]
 
-        // Assert
         #expect(outcome == .merged)
         #expect(server.paths == ["/_matrix/client/v3/presence/@alice:example.org/status"])
         #expect(report?.state == "online")
@@ -48,7 +45,6 @@ struct PresenceReadsTests {
     /// A sync report that arrives while a read is under way is newer than the read's answer: the answer is dropped and
     /// the sync report stays.
     @Test func presenceReadOlderThanASyncReportDoesNotOverwriteIt() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         let sync = GatedSyncServer()
         let server = HeldPresenceServer()
@@ -65,14 +61,12 @@ struct PresenceReadsTests {
         sync.release(SyntheticSync.response(nextBatch: "s1", presence: [report]), receivedAt: asked.advanced(by: .seconds(1)))
         await sync.requests(atLeast: 2)
 
-        // Act
         server.answer(#"{"presence":"online","last_active_ago":0}"#)
         let outcome = await reading.value
         let kept = ephemeral.snapshot().presence[Self.alice]
         stop.request(.terminating)
         _ = await running.result
 
-        // Assert
         #expect(outcome == .olderThanKnown)
         #expect(kept?.state == "unavailable")
         #expect(kept?.statusMessage == "away")
@@ -80,7 +74,6 @@ struct PresenceReadsTests {
 
     /// Two callers asking for Alice while one read is under way share it: one request, the same outcome for both.
     @Test func presenceReadsOfOneUserShareOneRequest() async throws {
-        // Arrange
         let server = HeldPresenceServer()
         let time = ManualTimeSource().timeSource
         let reads = PresenceReads(sender: server, account: Self.account, ephemeral: EphemeralState(), time: time)
@@ -89,11 +82,9 @@ struct PresenceReadsTests {
         let second = Task { await reads.refresh(Self.alice) }
         await reads.awaitCallers(atLeast: 2, of: Self.alice)
 
-        // Act
         server.answer(#"{"presence":"offline"}"#)
         let outcomes = [await first.value, await second.value]
 
-        // Assert
         #expect(outcomes == [.merged, .merged])
         #expect(server.paths.count == 1)
     }

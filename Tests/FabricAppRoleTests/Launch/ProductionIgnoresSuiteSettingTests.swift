@@ -64,18 +64,15 @@ struct ProductionIgnoresSuiteSettingTests {
     /// than the same copy without it.
     @Test(arguments: settings)
     func productionBundleIgnoresTheSetting(_ setting: Setting) throws {
-        // Arrange
         let production = Bundle(for: ProductionMarker.self)
         let own = AppLaunchOptionsTests.isolated([:])
         let arguments = ["Fabric"] + setting.base + setting.arguments
 
-        // Act
         let real = try AppLaunchOptions.read(bundle: production, arguments: arguments, environment: setting.environment, benchmarks: .included)
         let copyWith = try AppLaunchOptions.suite(
             arguments: arguments, environment: own.merging(setting.environment) { _, setting in setting }, benchmarks: .included)
         let copyWithout = try AppLaunchOptions.suite(arguments: ["Fabric"] + setting.base, environment: own, benchmarks: .included)
 
-        // Assert
         #expect(real == .production)
         #expect(copyWith != copyWithout)
     }

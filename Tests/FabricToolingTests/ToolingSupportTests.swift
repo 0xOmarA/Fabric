@@ -12,17 +12,14 @@ struct ToolingSupportTests {
     /// deletes it when the test ends, and not the test process's own folder; the run folders of the lint and bench
     /// runs it starts go below that folder too, so no two tests share a runs lock.
     @Test func childTemporaryFolderIsInsideTheTestScratchScope() async throws {
-        // Arrange
         let scope = try TestScratch.folder().path(percentEncoded: false)
 
-        // Act
         let result = try await Tooling.run(
             URL(filePath: "/bin/sh"), arguments: ["-c", "printf '%s\\n' \"$TMPDIR\" \"$FABRIC_LINT_TMP_ROOT\" \"$FABRIC_BENCH_TMP_ROOT\""])
         let folders = result.standardOutput.split(separator: "\n").map(String.init)
         let folder = folders.first ?? ""
         let isFolder = try URL(filePath: folder).resourceValues(forKeys: [.isDirectoryKey]).isDirectory
 
-        // Assert
         #expect(result.status == 0)
         #expect(folder.hasPrefix(scope))
         #expect(isFolder == true)
@@ -31,14 +28,11 @@ struct ToolingSupportTests {
 
     /// A caller that names `TMPDIR` itself (a run of the runner script under test) keeps its own value.
     @Test func callerChosenTemporaryFolderOverridesTheScopeFolder() async throws {
-        // Arrange
         let chosen = try TestScratch.newFolder(named: "chosen").path(percentEncoded: false)
 
-        // Act
         let result = try await Tooling.run(
             URL(filePath: "/bin/sh"), arguments: ["-c", "printf %s \"$TMPDIR\""], environment: ["TMPDIR": chosen])
 
-        // Assert
         #expect(result.status == 0)
         #expect(result.standardOutput == chosen)
     }
@@ -49,7 +43,6 @@ struct ToolingSupportTests {
     /// and while the user's default ignore and attributes files ignore the committed file and give it an attribute.
     /// The same commit fails when that configuration reaches git, so the fixture is hostile.
     @Test func scratchRepositoryReadsNoUserOrSystemGitConfiguration() async throws {
-        // Arrange
         let machine = try HostileGitMachine.make()
         let root = try TestScratch.newFolder(named: "repository")
         let git = URL(filePath: "/usr/bin/git")
@@ -60,7 +53,6 @@ struct ToolingSupportTests {
         await #expect(try inRoot(["init", "-q", "-b", "develop"]).status == 0)
         try "base\n".write(to: root.appending(path: "file.txt"), atomically: true, encoding: .utf8)
 
-        // Act
         let added = try await inRoot(["add", "file.txt"])
         let attributes = try await inRoot(["check-attr", "-a", "file.txt"])
         let refused = try await inRoot(["commit", "-q", "-m", "refused"], environment: ["GIT_CONFIG_GLOBAL": machine.globalConfig])
@@ -68,7 +60,6 @@ struct ToolingSupportTests {
         let commit = try await inRoot(["cat-file", "commit", "HEAD"])
         let origins = try await inRoot(["config", "--list", "--show-origin"])
 
-        // Assert
         #expect(added.status == 0, "\(added.standardError)")
         #expect(attributes.status == 0)
         #expect(attributes.standardOutput == "")

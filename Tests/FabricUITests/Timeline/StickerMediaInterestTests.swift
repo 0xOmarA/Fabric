@@ -21,7 +21,6 @@ struct StickerMediaInterestTests {
     /// A synced `m.sticker` of 200 × 100 pixels is a media row whose reserved box is 200 × 100 points, and the viewport
     /// reaching it subscribes its image with its own mxc source.
     @Test func stickerRowReservesItsBoxAndRequestsItsImage() async throws {
-        // Arrange
         let store = try await ListsStore.make(named: "sticker")
         try await store.join(Self.room, name: "Stickers", members: [ListsStore.alice])
         try await store.sync([
@@ -38,14 +37,12 @@ struct StickerMediaInterestTests {
         let interest = TimelineMediaInterest(source: media)
         let sticker = try #require(row)
 
-        // Act
         let kind = TimelineRowMetrics.kind(of: sticker)
         interest.viewportChanged(
             frames: [RowFrame(item: sticker, rect: NSRect(x: 0, y: 0, width: 600, height: 136))], viewport: NSRect(x: 0, y: 0, width: 600, height: 600))
         let subscribed = media.subscribed
         interest.releaseAll()
 
-        // Assert
         guard case .media(let box) = kind else {
             Issue.record("the sticker row reserves no media box: \(kind)")
             return

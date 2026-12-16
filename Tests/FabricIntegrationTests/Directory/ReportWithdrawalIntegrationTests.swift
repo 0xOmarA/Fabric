@@ -17,12 +17,10 @@ import Testing
 struct ReportWithdrawalIntegrationTests {
     @Test func aReportTheServerTookCannotBeTakenBackAndReachesTheAdministratorsOnce() async throws {
         try await AppSurfaceScenario.with(user: "bob") { scenario in
-            // Arrange
             let room = try await RoomAdminSteps.roomHeld(["preset": "private_chat", "name": "Reported"], in: scenario)
             let reason = "report-\(UUID().uuidString)"
             let reporter = scenario.surface.admin.reporter
 
-            // Act
             let submission = await reporter.submit(.room(room), reason: reason)
             guard case .recorded(let ticket) = submission else {
                 Issue.record("the report was not recorded: \(submission)")
@@ -34,7 +32,6 @@ struct ReportWithdrawalIntegrationTests {
             let adminRoom = try await scenario.server.adminRoomID()
             let posts = try await Self.bodies(of: adminRoom, readBy: operatorAccount, in: scenario).filter { $0.contains(reason) }
 
-            // Assert
             #expect(end == .sent)
             #expect(withdrawal == .alreadyLeft)
             #expect(posts.count == 1, "\(posts)")

@@ -25,7 +25,6 @@ struct LinkCursorTests {
     /// every point declares the arrow; and the shapes set while the pointer walks plain text, a pill, the link and plain
     /// text again are the arrow, the hand and the arrow, set once each.
     @Test func handOverLinksAndPillsWhereAClickWouldReachThem() async throws {
-        // Arrange
         let scene = try await HoverScene.make(direction: .leftToRight, contents: [0: Self.rich])
         let text = try #require(scene.row(scene.upper)).textView
         var shapes: [PointerShape] = []
@@ -38,7 +37,6 @@ struct LinkCursorTests {
         let pointer = PointerPath(window: scene.window.window)
         let points = [mention, room, link].map { CGPoint(x: $0.midX, y: $0.midY) }
 
-        // Act
         let declared = points.map(text.cursor(at:))
         let overPlain = text.cursor(at: plain)
         pointer.move(through: [plain, points[0], CGPoint(x: points[0].x + 1, y: points[0].y), points[2], plain])
@@ -49,7 +47,6 @@ struct LinkCursorTests {
         modal.close(confirmed: false)
         await scene.close()
 
-        // Assert
         #expect(declared == [.pointingHand, .pointingHand, .pointingHand], "\(declared)")
         #expect(overPlain == .arrow)
         #expect(walked == [.arrow, .pointingHand, .arrow], "\(walked)")
@@ -59,7 +56,6 @@ struct LinkCursorTests {
     /// The bar of the next message may lie over a link of the row above, as Slack's does (one bar for every message, the
     /// owner's report of 2026-11-24): where it lies, the bar has click and cursor priority; beside it the link shows the hand.
     @Test func noHandUnderTheNextMessagesBar() async throws {
-        // Arrange
         let scene = try await HoverScene.make(direction: .leftToRight, contents: [0: Self.rich])
         let pointer = PointerPath(window: scene.window.window)
         pointer.move(to: scene.inLowerRowAwayFromBar)
@@ -79,7 +75,6 @@ struct LinkCursorTests {
             x: covered.x - normalFrame.width / 2, y: covered.y - normalFrame.height / 2,
             width: normalFrame.width, height: normalFrame.height)
 
-        // Act
         let underNatural = samples.filter { normalFrame.contains($0) }.map { text.cursor(at: $0) }
         let besideNatural = samples.filter { !normalFrame.contains($0) }.map { text.cursor(at: $0) }
         bar.frame = host.convert(overlap, from: nil)
@@ -88,7 +83,6 @@ struct LinkCursorTests {
         let clear = text.cursor(at: beside)
         await scene.close()
 
-        // Assert
         #expect(underNatural.allSatisfy { $0 == .arrow }, "\(underNatural)")
         #expect(!besideNatural.isEmpty && besideNatural.allSatisfy { $0 == .pointingHand }, "\(besideNatural)")
         #expect(overlap.contains(covered) && !overlap.contains(beside))
@@ -99,7 +93,6 @@ struct LinkCursorTests {
     /// A link preview card declares the hand where a click opens its link, the arrow over Hide Preview, and the arrow
     /// everywhere under the Delete modal's scrim.
     @Test func previewCardShowsTheHandWhereAClickOpensIt() throws {
-        // Arrange
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         let host = NSView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
@@ -115,7 +108,6 @@ struct LinkCursorTests {
         let hide = try #require(view.subviews.compactMap { $0 as? NSButton }.first)
         let hideFrame = hide.convert(hide.bounds, to: nil)
 
-        // Act
         let middle = view.cursor(at: CGPoint(x: frame.midX, y: frame.midY))
         let onHide = view.cursor(at: CGPoint(x: hideFrame.midX, y: hideFrame.midY))
         let preview = MessagePreview(sender: "Noor", senderID: "@noor:example.org", time: "10:00 AM", text: "hello")
@@ -124,7 +116,6 @@ struct LinkCursorTests {
         modal.close(confirmed: false)
         window.close()
 
-        // Assert
         #expect(middle == .pointingHand)
         #expect(onHide == .arrow)
         #expect(underScrim == .arrow)

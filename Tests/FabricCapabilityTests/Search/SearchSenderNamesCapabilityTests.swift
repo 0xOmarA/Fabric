@@ -25,7 +25,6 @@ struct SearchSenderNamesCapabilityTests {
     /// Ross", not his Matrix ID.
     @Test(arguments: HomeserverKind.allCases) func aServerResultOfASenderKnownOnlyFromHistoryReadsTheirName(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let carol = try await scenario.server.counterpart(prefix: "carol")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -40,12 +39,10 @@ struct SearchSenderNamesCapabilityTests {
             let session = try await app.signIn(alice)
             try await app.settle("the room in the list, never opened") { session.listModel.content.items.contains { $0.id == room } }
 
-            // Act
             let page = try await app.searchOlderMessages(for: "ferry", in: room)
             try await app.searchMessages(for: "ferry")
             let result = try app.searchResults().first { $0.record.event == bobs }
 
-            // Assert
             #expect(page.results.contains { $0.event == bobs })
             #expect(result?.senderName == "Robert Ross")
         }

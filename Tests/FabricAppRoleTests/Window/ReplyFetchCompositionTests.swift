@@ -24,13 +24,11 @@ struct ReplyFetchCompositionTests {
     /// message by ID exactly once and the reply's quote then shows its text, while the timeline still shows only the
     /// reply.
     @Test func replyToAnUnstoredMessageOfAnOwnedAccountFetchesItOnceAndTheQuoteResolves() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: [Self.reply]) { scene, _ in
             scene.transport.answer(.get, Self.targetPath, status: 200, body: Self.target)
         }
         await open.waitUntilOwned()
 
-        // Act
         try await open.showRoomWithRows(Self.room)
         await open.scene.settle { Self.resolved(Self.quote(in: open.window.timeline.displayed)) }
         let rest = await open.scene.rest()
@@ -39,7 +37,6 @@ struct ReplyFetchCompositionTests {
         let fetches = open.scene.transport.count(.get, Self.targetPath)
         await open.close()
 
-        // Assert
         #expect(rest == .resting)
         #expect(quote?.event == (try EventId("$target:fabric.test")))
         #expect(Self.quotedDocument(quote) == RichContent.document(plainBody: "lunch at noon?"))
@@ -51,7 +48,6 @@ struct ReplyFetchCompositionTests {
     /// placeholder; once the holder lets go and the app owns the account, the message is fetched exactly once and the
     /// quote resolves.
     @Test func replyShownBeforeTheAccountIsOwnedFetchesItsTargetOnceTheAppOwnsIt() async throws {
-        // Arrange
         let bench = try await WindowBench.launch(rooms: 1, extra: [Self.reply]) { scene, _ in
             scene.transport.answer(.get, Self.targetPath, status: 200, body: Self.target)
         }
@@ -60,7 +56,6 @@ struct ReplyFetchCompositionTests {
         let quoteWhileHeld = Self.quote(in: bench.window.timeline.displayed)
         let fetchesWhileHeld = bench.scene.transport.count(.get, Self.targetPath)
 
-        // Act
         bench.releaseHolder()
         await bench.open.waitUntilOwned()
         await bench.scene.settle { Self.resolved(Self.quote(in: bench.window.timeline.displayed)) }
@@ -69,7 +64,6 @@ struct ReplyFetchCompositionTests {
         let fetches = bench.scene.transport.count(.get, Self.targetPath)
         await bench.close()
 
-        // Assert
         #expect(restWhileHeld == .resting)
         #expect(quoteWhileHeld?.event == (try EventId("$target:fabric.test")))
         #expect(Self.resolved(quoteWhileHeld) == false)

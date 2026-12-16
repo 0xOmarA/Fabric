@@ -12,16 +12,13 @@ struct OwnerClockTests {
     /// The plain context the owner commits its acquisition and migrations with, taken after the process clock moved an
     /// hour, begins and is received at the moved instant and carries no attention facts.
     @Test func ownerPlainContextBeginsAtTheInjectedClocksInstant() async {
-        // Arrange
         let clock = ManualTimeSource()
         let time = clock.timeSource
         let start = time.continuousNow
         await clock.advance(by: .seconds(3_600))
 
-        // Act
         let context = OwnerParts.plainContext(time)
 
-        // Assert
         #expect(start.duration(to: context.now) == .seconds(3_600))
         #expect(context.receivedAt == context.now)
         #expect(context.attention == .none)

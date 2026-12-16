@@ -12,7 +12,6 @@ struct SettingsSelectRowTests {
     /// no room fails the row-height checks. Both rows must continue to host the native select.
     @Test(arguments: DesignAppearance.allCases)
     func fieldAndSectionSelectsReserveOnlyTheTextTheyDisplay(appearance: DesignAppearance) throws {
-        // Arrange
         let label = "Camera"
         let items = ["Automatic", "Desk"]
         let help = "Choose a camera for calls."
@@ -20,12 +19,10 @@ struct SettingsSelectRowTests {
         let section = SectionPopUpRow(label: label, items: items, selection: .constant(1), help: help)
         let plainSection = SectionPopUpRow(label: label, items: items, selection: .constant(1), help: nil)
 
-        // Act
         let fieldRow = try Self.measure(field, in: appearance)
         let sectionRow = try Self.measure(section, in: appearance)
         let plainRow = try Self.measure(plainSection, in: appearance)
 
-        // Assert
         #expect(fieldRow.height - sectionRow.height > 16 && fieldRow.height - sectionRow.height < 34)
         #expect(sectionRow.height - plainRow.height > 16 && sectionRow.height - plainRow.height < 34)
         for row in [fieldRow, sectionRow, plainRow] {

@@ -22,7 +22,6 @@ struct SearchFileMoveTests {
     /// `moved` counts records written rather than the events handed over (a skipped event would keep it below
     /// `to_move` for good), or if the move plans from anything but the store's present state.
     @Test func aBatchWritesItsRecordsRowAndMarkTogether() async throws {
-        // Arrange
         let harness = try await SearchFileHarness.make()
         let plain = TestEvent.text("move-plain", "quarterly figures", at: 1_700_000_000_000)
         let edited = TestEvent.text("move-edited", "draft wording", at: 1_700_000_001_000)
@@ -35,14 +34,12 @@ struct SearchFileMoveTests {
         let events = [redacted.id, edit.id, edited.id, plain.id, unknown]
         try await harness.live.beginMove([SearchFileMoveStart(room: Self.room, toMove: 5)], uses: [])
 
-        // Act
         let first = try await harness.live.writeMoveBatch(conversation: Self.room, events: events, below: 41, done: false, uses: [])
         let rows = try await harness.live.moveRows()
         let second = try await harness.live.writeMoveBatch(conversation: Self.room, events: events, below: 9, done: false, uses: [])
         let third = try await harness.live.writeMoveBatch(conversation: Self.room, events: [], below: 7, done: true, uses: [])
         let rowsAfter = try await harness.live.moveRows()
 
-        // Assert
         let records = try await harness.records()
         #expect(Set(records.map(\.event)) == [plain.id.rawValue, edited.id.rawValue])
         #expect(try await harness.record(edited)?.text == "final wording")
@@ -61,16 +58,13 @@ struct SearchFileMoveTests {
     /// `beginMove` writes one row per conversation with its count to move and where its walk starts, nothing walked
     /// yet, in one transaction. Fails if a conversation is left without its row, its count or its starting position.
     @Test func beginMoveWritesARowPerConversation() async throws {
-        // Arrange
         let harness = try await SearchFileHarness.make()
         let other = TestIDs.room("move-other")
 
-        // Act
         try await harness.live.beginMove(
             [SearchFileMoveStart(room: Self.room, toMove: 12, below: 900), SearchFileMoveStart(room: other, toMove: 0)],
             uses: [.openedConversation(other, atMs: 1_700_000_000_000)])
 
-        // Assert
         let rows = try await harness.live.moveRows()
         #expect(
             rows == [
@@ -84,19 +78,16 @@ struct SearchFileMoveTests {
     /// A batch and a live drain over the same events at once leave one record each and no FTS5 row without a record:
     /// both go through the file's one gate. Fails if the move writes outside the gate.
     @Test func aBatchAndALiveDrainShareTheGate() async throws {
-        // Arrange
         let harness = try await SearchFileHarness.make()
         let messages = (0..<300).map { TestEvent.text("shared-\($0)", "shared message \($0)", at: 1_700_000_000_000 + Int64($0)) }
         try await harness.store.store(messages, in: Self.room)
         try await harness.live.beginMove([SearchFileMoveStart(room: Self.room, toMove: 300)], uses: [])
 
-        // Act
         async let moved = harness.live.writeMoveBatch(
             conversation: Self.room, events: messages.map(\.id), below: nil, done: true, uses: [])
         try await harness.drain()
         _ = try await moved
 
-        // Assert
         let records = try await harness.records()
         let dump = try await harness.indexDump()
         #expect(records.count == 300)
@@ -107,13 +98,11 @@ struct SearchFileMoveTests {
     /// On a damaged file a batch fails with `io(code: 8202)` and writes nothing, so the caller starts a new file.
     /// Fails if a damaged file takes a batch.
     @Test func aDamagedFileRefusesTheBatch() async throws {
-        // Arrange
         let harness = try await SearchFileHarness.make()
         let message = TestEvent.text("move-damaged", "never written", at: 1_700_000_000_000)
         try await harness.store.store([message], in: Self.room)
         await harness.live.recordDamage()
 
-        // Act
         var failure: StoreFailure?
         do {
             _ = try await harness.live.writeMoveBatch(conversation: Self.room, events: [message.id], below: nil, done: true, uses: [])
@@ -121,7 +110,6 @@ struct SearchFileMoveTests {
             failure = error
         }
 
-        // Assert
         #expect(failure == .io(code: 8202))
         #expect(try await harness.records().isEmpty)
         #expect(try await harness.live.moveRows().isEmpty)
@@ -134,7 +122,6 @@ struct SearchFileMoveTests {
     /// Fails if the mirror follows the file's own `done` instead of the checkpoint (the deliberate mistake: reading
     /// `moveBatch`), which a power cut could take back while the store already says moved.
     @Test func theStoreSaysMovedOnlyOnceTheFinishIsCheckpointed() async throws {
-        // Arrange
         let harness = try await SearchFileHarness.make()
         let other = TestIDs.room("move-mirror-other")
         let salt = try await harness.store.write { txn throws(StoreFailure) in try SearchFileGenerations.startNew(in: &txn).salt }
@@ -143,7 +130,6 @@ struct SearchFileMoveTests {
             [SearchFileMoveStart(room: Self.room, toMove: 0), SearchFileMoveStart(room: other, toMove: 0)], uses: [])
         _ = try await harness.live.writeMoveBatch(conversation: Self.room, events: [], below: nil, done: true, uses: [])
 
-        // Act
         let oneLeft = try await harness.live.finishMove(salt: salt, store: store)
         _ = try await harness.live.writeMoveBatch(conversation: other, events: [], below: nil, done: true, uses: [])
         let notCheckpointed = try await harness.live.finishMove(salt: salt, store: store)
@@ -158,7 +144,6 @@ struct SearchFileMoveTests {
         let stale = try await harness.live.finishMove(salt: salt, store: store)
         let movedAfterReplacement = try await Self.storeMoved(harness)
 
-        // Assert
         #expect(!oneLeft)
         #expect(!notCheckpointed)
         #expect(!firstOnly)
@@ -179,7 +164,6 @@ struct SearchFileMoveTests {
     /// start's position (the deliberate mistake: the walk starting from the top, which takes the newer message), its
     /// count or a batch's events, or never records the finish.
     @Test func theMoveRunsThroughTheWriter() async throws {
-        // Arrange
         let harness = try await SearchFileHarness.make()
         let other = TestIDs.room("move-run-other")
         let here = (0..<300).map { TestEvent.text("run-\($0)", "moved message \($0)", at: 1_700_000_000_000 + Int64($0)) }
@@ -191,7 +175,6 @@ struct SearchFileMoveTests {
             live: harness.live, readers: harness.store.readers, salt: salt, store: SearchStoreState(harness.store))
         let move = SearchMove(readers: harness.store.readers, writer: writer, me: SearchStore.alice)
 
-        // Act
         var steps: [SearchMoveStep] = []
         steps.append(try await move.step(first: []))
         try await harness.store.store([TestEvent.text("run-newer", "arrived after the begin", at: 1_700_000_150_000)], in: Self.room)
@@ -205,7 +188,6 @@ struct SearchFileMoveTests {
         let mirrored = try await writer.moveState()
         let afterMirror = try await move.step(first: [])
 
-        // Assert
         #expect(steps.first == .begun(conversations: 2))
         #expect(steps.last == .waitingForCheckpoint)
         #expect(rows[Self.room].map { [$0.toMove, $0.moved] } == [300, 300])

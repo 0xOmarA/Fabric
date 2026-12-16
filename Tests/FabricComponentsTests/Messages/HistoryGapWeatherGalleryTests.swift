@@ -6,13 +6,10 @@ import Testing
 struct HistoryGapWeatherGalleryTests {
     /// A long reason can shorten while a complete retry and its 13 pt glyph fit inside the capsule.
     @Test func aWarningAndRetryRetainTheirOwnSpace() {
-        // Arrange
         let lane = CGRect(x: 0, y: 0, width: 220, height: 46)
 
-        // Act
         let layout = HistoryGapWeather(in: lane, reasonWidth: 400, actionWidth: 53)
 
-        // Assert
         #expect(layout.pill == CGRect(x: 0, y: 11, width: 220, height: 24))
         #expect(layout.warning.size == CGSize(width: 13, height: 13))
         #expect(layout.reason.minX == layout.warning.maxX + 6)
@@ -24,7 +21,6 @@ struct HistoryGapWeatherGalleryTests {
     @MainActor
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func failedGapKeepsItsReasonAndRetryApart(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 300, height: 46)
         let host = NSView(frame: CGRect(origin: .zero, size: size))
         let reasonText = "Couldn't load messages."
@@ -41,7 +37,6 @@ struct HistoryGapWeatherGalleryTests {
         let warning = NSImageView(image: icon)
         let retry = NSButton(title: actionText, target: nil, action: nil)
 
-        // Act
         card.wantsLayer = true
         let dark = appearance == .dark || appearance == .increasedDark
         card.layer?.backgroundColor = NSColor(white: dark ? 0.15 : 0.96, alpha: 1).cgColor
@@ -59,7 +54,6 @@ struct HistoryGapWeatherGalleryTests {
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host })
         try GalleryOutput.design.save(bitmap, as: "history-gap-retry-\(appearance.appearance.rawValue)")
 
-        // Assert
         #expect(bitmap.pixelsWide == 600)
         #expect(card.frame.contains(warning.frame) && card.frame.contains(retry.frame))
         #expect(reason.frame.maxX < retry.frame.minX)

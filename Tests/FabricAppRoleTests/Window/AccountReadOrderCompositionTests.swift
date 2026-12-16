@@ -23,7 +23,6 @@ struct AccountReadOrderCompositionTests {
     /// and the navigation says it is not signed in. Taking the confirming read's rows would give the departed account a
     /// session and a live scope again.
     @Test func anOpenWhoseConfirmingReadADepartureOvertookKeepsNoSession() async throws {
-        // Arrange
         let open = try await WindowAccountSwitchTests.launch()
         let window = open.window
         let parts = try #require(window.processParts)
@@ -42,7 +41,6 @@ struct AccountReadOrderCompositionTests {
             steps.refresh = await parts.refreshAccounts()
         }
 
-        // Act
         window.navigate(to: .room(AppScene.secondAccount, .room(WindowAccountSwitchTests.others[0]), via: []))
         await open.scene.settle {
             steps.refresh != nil && (window.statistics.signedOutRefusals == 1 || window.session?.surface.key == AppScene.secondAccount)
@@ -54,7 +52,6 @@ struct AccountReadOrderCompositionTests {
         )
         await open.close()
 
-        // Assert
         #expect(steps.refresh == .read)
         #expect(after.0 == [open.account.key])
         #expect(after.1 == false)
@@ -69,7 +66,6 @@ struct AccountReadOrderCompositionTests {
     /// The launch still shows the account, from the window's rows; a launch that gave up with its read would leave the
     /// window showing nothing, since applying the refresh's rows shows no account of its own.
     @Test func aLaunchWhoseReadSettingsRefreshOvertookStillShowsTheAccount() async throws {
-        // Arrange
         let scene = try AppScene()
         let account = try await scene.signIn()
         try await scene.join([SceneRoom(room: try RoomId("!room0:fabric.test"), name: "Room 0")], in: account.key)
@@ -79,7 +75,6 @@ struct AccountReadOrderCompositionTests {
             steps.refresh = await composition?.window?.processParts?.refreshAccounts()
         }
 
-        // Act
         let run = scene.launch(composition)
         await scene.runUntilFirstFrame()
         await scene.milestones.waitFor("runtimeStarted")
@@ -87,7 +82,6 @@ struct AccountReadOrderCompositionTests {
         let shown = (window.session?.surface.key, window.signedInAccounts.map(\.key), composition.signIn == nil)
         _ = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(steps.refresh == .read)
         #expect(shown.0 == account.key)
         #expect(shown.1 == [account.key])
@@ -101,7 +95,6 @@ struct AccountReadOrderCompositionTests {
     /// would list it, may run). A sign-in that took its rows without telling the Dock would leave the account out of the
     /// Dock until the registry next changed.
     @Test func aSignInsReadThatAppliesListsTheNewAccountInTheDockAgain() async throws {
-        // Arrange
         let scene = try AppScene()
         SignInCompositionTests.scriptHomeserver(on: scene.transport, flows: #"[{"type":"m.login.password"}]"#)
         let composition = scene.composition()
@@ -132,7 +125,6 @@ struct AccountReadOrderCompositionTests {
         await scene.settle { signing.waiting == 1 && dock.accounts.count == 1 }
         let listedOnceCreated = dock.accounts.map(\.key)
 
-        // Act
         older.release()
         await scene.settle { dock.accounts.isEmpty }
         signing.release()
@@ -143,7 +135,6 @@ struct AccountReadOrderCompositionTests {
         let refreshed = await scene.result(of: refresh)
         _ = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(listedOnceCreated.count == 1)
         #expect(afterTheSignIn.0 == listedOnceCreated)
         #expect(afterTheSignIn.1 == listedOnceCreated)
@@ -163,7 +154,6 @@ extension AccountReadOrderCompositionTests {
     /// it, inside a task of the scene's clock, so the sign-in's model counts its work there (`ModelTasks` takes the
     /// activity of the task that builds it) and the scene waits for the account's creation.
     @Test func aSignInsReadThatDropsAnAccountListsSettingsAgainAndDropsItsSwitches() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let window = open.window
         let first = open.account.key
@@ -197,7 +187,6 @@ extension AccountReadOrderCompositionTests {
         await open.scene.settle { change.waiting == 1 }
         let listedWhileHeld = (window.signedInAccounts.map(\.key), window.settings?.model.accounts.map(\.key), switches.value(.readReceipts, of: room, account: first))
 
-        // Act
         signing.release()
         await open.scene.settle { window.session?.surface.key == created.first && window.settings?.model.accounts.map(\.key) == created }
         let after = (
@@ -207,7 +196,6 @@ extension AccountReadOrderCompositionTests {
         change.release()
         await open.close()
 
-        // Assert
         #expect(created.count == 1)
         #expect(Set(listedWhileHeld.0) == Set([first] + created))
         #expect(Set(listedWhileHeld.1 ?? []) == Set([first] + created))

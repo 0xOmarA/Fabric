@@ -12,19 +12,16 @@ struct SpecDefaultRulesTests {
     /// the rule under "Default Override Rules" and "Default Underride Rules" of `push.md`, and every one
     /// decodes as a valid rule.
     @Test func specDefaultRulesMatchTheSpecDefinitions() throws {
-        // Arrange
         let text = try String(
             contentsOf: try PushFixtures.specDirectory().appending(path: "content/client-server-api/modules/push.md"), encoding: .utf8)
         let user = try UserId(PushFixtures.ownUser)
 
-        // Act
         let specOverride = try SpecText.blocks(in: text, from: "##### Default Override Rules", to: "##### Default Underride Rules")
         let specUnderride = try SpecText.blocks(in: text, from: "##### Default Underride Rules", to: "#### Push Rules: API")
         let generatedOverride = try SpecDefaultRules.override.map { try SpecText.canonical($0.json) }
         let generatedUnderride = try SpecDefaultRules.underride.map { try SpecText.canonical($0.json) }
         let decoded = SpecDefaultRules.definitions(of: .override, for: user) + SpecDefaultRules.definitions(of: .underride, for: user)
 
-        // Assert
         #expect(specOverride.count == 10)
         #expect(specUnderride.count == 5)
         #expect(generatedOverride == specOverride)
@@ -37,7 +34,6 @@ struct SpecDefaultRulesTests {
     /// default sound, a notice is suppressed, an invite for the user notifies, an invite for someone else is
     /// a member event, and a two-member room's message has the one-to-one sound.
     @Test func specDefaultsAloneDecideByTheirIdsWithTheUserSubstituted() throws {
-        // Arrange
         let rules = PushRuleset.specDefaults(for: try UserId(PushFixtures.ownUser))
         let mention = try PushFixtures.message(#"{"body": "hi", "m.mentions": {"user_ids": ["@alice:example.org"]}}"#)
         let notice = try PushFixtures.message(#"{"body": "hi", "msgtype": "m.notice"}"#)
@@ -47,7 +43,6 @@ struct SpecDefaultRulesTests {
             #"{"type": "m.room.member", "state_key": "@carol:example.org", "sender": "@bob:example.org", "content": {"membership": "invite"}}"#)
         let plain = try PushFixtures.message(#"{"body": "hi"}"#)
 
-        // Act
         let decisions = [
             PushFixtures.decide(mention, rules, try PushFixtures.context()),
             PushFixtures.decide(notice, rules, try PushFixtures.context()),
@@ -56,7 +51,6 @@ struct SpecDefaultRulesTests {
             PushFixtures.decide(plain, rules, try PushFixtures.context(members: .known(2))),
         ]
 
-        // Assert
         #expect(rules.override.map(\.ruleId.rawValue) == SpecDefaultRules.override.map(\.ruleId))
         #expect(rules.underride.map(\.ruleId.rawValue) == SpecDefaultRules.underride.map(\.ruleId))
         #expect(decisions[0] == .notify(NotifyPresentation(rule: try PushRuleId(".m.rule.is_user_mention"), sound: .standard, highlight: .highlight)))
@@ -70,7 +64,6 @@ struct SpecDefaultRulesTests {
     /// spec neighbours, after the user's own rules, while the rules the server sent keep its order and its
     /// changed `enabled` state.
     @Test func missingPredefinedRulesAreFilledNextToTheirSpecNeighbours() throws {
-        // Arrange
         let global = #"""
             {"override": [
               {"rule_id": "mine", "default": false, "enabled": true, "conditions": [{"kind": "event_match", "key": "type", "pattern": "x.y"}], "actions": []},
@@ -83,10 +76,8 @@ struct SpecDefaultRulesTests {
             ]}
             """#
 
-        // Act
         let rules = try PushFixtures.ruleset(global)
 
-        // Assert
         #expect(
             rules.override.map(\.ruleId.rawValue) == [
                 "mine", ".m.rule.master", ".m.rule.suppress_notices", ".m.rule.invite_for_me", ".m.rule.member_event", ".m.rule.is_user_mention",
@@ -103,7 +94,6 @@ struct SpecDefaultRulesTests {
     /// a rule ID are skipped while the rules around them keep notifying; a rule kind this build does not
     /// define is kept verbatim and not evaluated.
     @Test func malformedRulesAreSkippedAndTheOthersKeepNotifying() throws {
-        // Arrange
         let global = #"""
             {"content": [
               {"rule_id": "nopattern", "default": false, "enabled": true, "actions": ["notify", {"set_tweak": "highlight"}]},
@@ -118,11 +108,9 @@ struct SpecDefaultRulesTests {
             """#
         let event = try PushFixtures.message(#"{"body": "time for tea"}"#)
 
-        // Act
         let rules = try PushFixtures.ruleset(global)
         let decision = PushFixtures.decide(event, rules, try PushFixtures.context(members: .known(3)))
 
-        // Assert
         #expect(rules.content.map(\.ruleId.rawValue) == ["tea"])
         #expect(rules.override.prefix(2).map(\.ruleId.rawValue) == ["badcount", "custom"])
         #expect(decision == .notify(NotifyPresentation(rule: try PushRuleId("tea"), sound: .named("kettle"), highlight: .plain)))
@@ -135,7 +123,6 @@ struct SpecDefaultRulesTests {
     /// A predefined rule whose actions differ from the spec (a server that made `.m.rule.message` sound) is
     /// used as sent and reported, and the historical `dont_notify` alone means silent.
     @Test func divergentPredefinedActionsAreUsedAsSentAndReported() throws {
-        // Arrange
         let global = #"""
             {"underride": [
               {"rule_id": ".m.rule.message", "default": true, "enabled": true, "conditions": [{"kind": "event_match", "key": "type", "pattern": "m.room.message"}], "actions": ["notify", {"set_tweak": "sound", "value": "default"}]}
@@ -146,12 +133,10 @@ struct SpecDefaultRulesTests {
             """#
         let tombstone = try PushFixtures.event(#"{"type": "m.room.tombstone", "state_key": "", "sender": "@bob:example.org", "content": {}}"#)
 
-        // Act
         let rules = try PushFixtures.ruleset(global)
         let message = PushFixtures.decide(try PushFixtures.message(#"{"body": "x"}"#), rules, try PushFixtures.context())
         let upgrade = PushFixtures.decide(tombstone, rules, try PushFixtures.context())
 
-        // Assert
         #expect(rules.divergencesFromSpecDefaults().map(\.rawValue) == [".m.rule.tombstone", ".m.rule.message"])
         #expect(message == .notify(NotifyPresentation(rule: try PushRuleId(".m.rule.message"), sound: .standard, highlight: .plain)))
         #expect(upgrade == .silent(.rule(try PushRuleId(".m.rule.tombstone"))))

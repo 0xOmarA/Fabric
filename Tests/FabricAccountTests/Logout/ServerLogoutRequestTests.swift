@@ -12,15 +12,12 @@ struct ServerLogoutRequestTests {
     /// access token first and then the refresh token, each with its type hint and the persisted client ID, sent
     /// anonymously; no `POST /logout` goes out.
     @Test func oauthLogoutRevokesAccessThenRefreshWithTheClientId() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(.oauthRevoke, .value(EmptyResponse()), times: 2)
         let record = PendingLogoutRecord(homeserver: Self.homeserver, session: .oauth(try Self.ending(refresh: .issued(RefreshToken("refresh-1")))))
 
-        // Act
         let answer = await ServerLogoutRequest(sender: sender).end(record, trace: .random())
 
-        // Assert
         #expect(answer == .ended)
         #expect(
             sender.sessionEndings == [
@@ -30,15 +27,12 @@ struct ServerLogoutRequestTests {
 
     /// An OAuth session the server issued no refresh token for is ended by one revocation of the access token.
     @Test func oauthLogoutWithoutRefreshTokenRevokesOnlyAccess() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(.oauthRevoke, .value(EmptyResponse()), times: 2)
         let record = PendingLogoutRecord(homeserver: Self.homeserver, session: .oauth(try Self.ending(refresh: .notIssued)))
 
-        // Act
         let answer = await ServerLogoutRequest(sender: sender).end(record, trace: .random())
 
-        // Assert
         #expect(answer == .ended)
         #expect(sender.sessionEndings == [try Self.revocation(of: "access-1", hint: "access_token")])
     }
@@ -46,17 +40,14 @@ struct ServerLogoutRequestTests {
     /// Metadata that declared no revocation endpoint (a non-conforming server: the spec requires the field) leaves
     /// only `POST /logout` under the access token; nothing is revoked.
     @Test func oauthLogoutWithoutRevocationEndpointFallsBackToLogout() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(.logout, .value(JSONObject()))
         let record = PendingLogoutRecord(
             homeserver: Self.homeserver,
             session: .oauth(try Self.ending(refresh: .issued(RefreshToken("refresh-1")), revocation: .undeclared)))
 
-        // Act
         let answer = await ServerLogoutRequest(sender: sender).end(record, trace: .random())
 
-        // Assert
         #expect(answer == .ended)
         #expect(sender.sessionEndings == [.logout(with: "access-1", of: Self.homeserver)])
     }
@@ -65,16 +56,13 @@ struct ServerLogoutRequestTests {
     /// for a dead token) included, ends the attempt as `refused` with that status: the refresh token is not sent.
     @Test(arguments: [400, 401])
     func oauthRevokeRefusedStopsAndReportsRefused(status: Int) async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(.oauthRevoke, .failure(.rejected(.oauth(.invalidClient), status: status)))
         sender.script(.oauthRevoke, .value(EmptyResponse()))
         let record = PendingLogoutRecord(homeserver: Self.homeserver, session: .oauth(try Self.ending(refresh: .issued(RefreshToken("refresh-1")))))
 
-        // Act
         let answer = await ServerLogoutRequest(sender: sender).end(record, trace: .random())
 
-        // Assert
         #expect(answer == .refused(status: status))
         #expect(sender.sessionEndings == [try Self.revocation(of: "access-1", hint: "access_token")])
     }
@@ -82,16 +70,13 @@ struct ServerLogoutRequestTests {
     /// A transient failure of the refresh token's revocation, after the access token's succeeded, is reported as
     /// `failed` with that failure, for the journal's retry policy.
     @Test func oauthRefreshRevokeTransientFailureIsReportedFailed() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(.oauthRevoke, .value(EmptyResponse()))
         sender.script(.oauthRevoke, .failure(.serverUnavailable(status: 503)))
         let record = PendingLogoutRecord(homeserver: Self.homeserver, session: .oauth(try Self.ending(refresh: .issued(RefreshToken("refresh-1")))))
 
-        // Act
         let answer = await ServerLogoutRequest(sender: sender).end(record, trace: .random())
 
-        // Assert
         #expect(answer == .failed(.serverUnavailable(status: 503)))
         #expect(sender.sessionEndings.count == 2)
     }
@@ -100,37 +85,30 @@ struct ServerLogoutRequestTests {
     /// 401 `M_UNKNOWN_TOKEN` without `soft_logout` (the token is unknown: the device is gone) counts as ended.
     @Test(arguments: [LegacyAnswer.success, .deadToken])
     func legacyLogoutSendsOneLogoutUnderItsOwnToken(answer scripted: LegacyAnswer) async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(.logout, scripted.answer)
         let record = PendingLogoutRecord(homeserver: Self.homeserver, session: .legacy(AccessToken("legacy-1")))
 
-        // Act
         let answer = await ServerLogoutRequest(sender: sender).end(record, trace: .random())
 
-        // Assert
         #expect(answer == .ended)
         #expect(sender.sessionEndings == [.logout(with: "legacy-1", of: Self.homeserver)])
     }
 
     /// A legacy `POST /logout` refused with another 4xx is `refused` with that status.
     @Test func legacyLogoutRefusedReportsRefused() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(.logout, .failure(.rejected(.forbidden, status: 403)))
         let record = PendingLogoutRecord(homeserver: Self.homeserver, session: .legacy(AccessToken("legacy-1")))
 
-        // Act
         let answer = await ServerLogoutRequest(sender: sender).end(record, trace: .random())
 
-        // Assert
         #expect(answer == .refused(status: 403))
     }
 
     /// `401 M_UNKNOWN_TOKEN` with `soft_logout: true` says the token is merely invalid and the device is still listed:
     /// the answer is `expired`, never `ended`. A 401 that says neither (no Matrix body, `M_UNKNOWN`) is a refusal.
     @Test func aSoftLogoutIsExpiredAndAnUnexplained401IsRefused() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(.logout, .failure(.rejected(.unknownToken(.soft), status: 401)))
         sender.script(.logout, .failure(.rejected(.noMatrixBody, status: 401)))
@@ -138,12 +116,10 @@ struct ServerLogoutRequestTests {
         let record = PendingLogoutRecord(homeserver: Self.homeserver, session: .legacy(AccessToken("legacy-1")))
         let request = ServerLogoutRequest(sender: sender)
 
-        // Act
         let soft = await request.end(record, trace: .random())
         let bodiless = await request.end(record, trace: .random())
         let unknown = await request.end(record, trace: .random())
 
-        // Assert
         #expect(soft == .expired)
         #expect(bodiless == .refused(status: 401))
         #expect(unknown == .refused(status: 401))
@@ -153,7 +129,6 @@ struct ServerLogoutRequestTests {
     /// the answer names none; a session without a refresh token, or an OAuth one, cannot be renewed and sends nothing;
     /// a refused refresh token is `refused` and a 503 `failed`.
     @Test func renewalRefreshesALegacySessionAndOnlyThat() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(.refresh, .value(RefreshResponse(accessToken: AccessToken("access-2"))))
         sender.script(.refresh, .failure(.rejected(.unknownToken(.hard), status: 401)))
@@ -162,14 +137,12 @@ struct ServerLogoutRequestTests {
         let refreshable = EndableSession.legacy(AccessToken("access-1"), refresh: .issued(RefreshToken("refresh-1")))
         let options = SendOptions(priority: .userInitiated, trace: .random())
 
-        // Act
         let renewed = await request.renew(refreshable, at: Self.homeserver, options: options)
         let refused = await request.renew(refreshable, at: Self.homeserver, options: options)
         let failed = await request.renew(refreshable, at: Self.homeserver, options: options)
         let without = await request.renew(.legacy(AccessToken("access-1")), at: Self.homeserver, options: options)
         let oauth = await request.renew(.oauth(try Self.ending(refresh: .issued(RefreshToken("refresh-1")))), at: Self.homeserver, options: options)
 
-        // Assert
         #expect(renewed == .renewed(.legacy(AccessToken("access-2"), refresh: .issued(RefreshToken("refresh-1")))))
         #expect(refused == .refused(status: 401))
         #expect(failed == .failed(.serverUnavailable(status: 503)))

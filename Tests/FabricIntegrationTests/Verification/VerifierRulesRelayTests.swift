@@ -21,13 +21,11 @@ struct VerifierRulesRelayTests {
     /// request becomes a prompt naming that device.
     @Test func freshUnverifiedOwnDevicesCannotVerifyEachOtherOverTheRelay() async throws {
         try await RelayScenario.with { scenario in
-            // Arrange
             try scenario.publishIdentity()
             let driver = try await scenario.driver("DRIVERDEV")
             try await driver.publish(signedBy: nil)
             try await scenario.device.track([scenario.alice])
 
-            // Act
             let started = try await scenario.device.write { service, txn throws(StoreFailure) in try service.start(.ownDevices, in: &txn) }
             driver.send("m.key.verification.request", content: scenario.request("fresh-unsigned", from: driver))
             try await scenario.device.sync()
@@ -41,7 +39,6 @@ struct VerifierRulesRelayTests {
             try await scenario.device.sync()
             let promptsOnceSigned = try await scenario.device.requestedFlows()
 
-            // Assert
             #expect(started == .refused(.noVerifierAvailable))
             #expect(promptsWhileUnsigned.isEmpty)
             #expect(flowsWhileUnsigned.isEmpty)
@@ -56,7 +53,6 @@ struct VerifierRulesRelayTests {
     /// never the new unsigned device, and the new device's request is ignored without a prompt or an answer.
     @Test func verifiedOwnDeviceWithoutTheSelfSigningKeyIsNoVerifierOverTheRelay() async throws {
         try await RelayScenario.with { scenario in
-            // Arrange
             try scenario.publishIdentity()
             let holder = try await scenario.driver("HOLDERDEV")
             try await holder.publish(signedBy: scenario.identity.selfSigning)
@@ -70,7 +66,6 @@ struct VerifierRulesRelayTests {
                 try TrustGraph.ownIdentity(of: own, secretStorage: .loaded(.notConfigured), in: txn)
             }
 
-            // Act
             let started = try await scenario.device.write { service, txn throws(StoreFailure) in try service.start(.ownDevices, in: &txn) }
             let requests = scenario.relay.outbox(type: "m.key.verification.request")
             newcomer.send("m.key.verification.request", content: scenario.request("from-newcomer", from: newcomer))
@@ -78,7 +73,6 @@ struct VerifierRulesRelayTests {
             let prompts = try await scenario.device.requestedFlows()
             let toNewcomer = Self.verificationMessages(scenario).filter { $0.device == newcomer.device.rawValue }
 
-            // Assert
             #expect(standing == .verified)
             guard case .started(let flow) = started else {
                 Issue.record("self-verification did not start: \(started)")
@@ -98,7 +92,6 @@ struct VerifierRulesRelayTests {
     /// device's request then becomes a prompt naming that device.
     @Test func ownCrossSignedDeviceRequestPromptsAfterTheDeviceListChangeOverTheRelay() async throws {
         try await RelayScenario.with { scenario in
-            // Arrange
             try scenario.publishIdentity()
             let second = try await scenario.driver("SECONDDEV")
             try await second.publish(signedBy: scenario.identity.selfSigning)
@@ -112,12 +105,10 @@ struct VerifierRulesRelayTests {
                 return try DeviceStore.devices(of: nid, in: txn).contains { $0.id == second.device }
             }
 
-            // Act
             second.send("m.key.verification.request", content: scenario.request("own-plain", from: second))
             try await scenario.device.sync()
             let prompts = try await scenario.device.requestedFlows()
 
-            // Assert
             #expect(stored)
             #expect(queries.map { ($0.body?.field("device_keys")?.objectMembers ?? []).map(\.key.rawValue) } == [[alice.rawValue]])
             #expect(prompts.map(\.id.rawValue) == ["own-plain"])
@@ -130,7 +121,6 @@ struct VerifierRulesRelayTests {
     /// message Fabric sends.
     @Test func secretAskedByAnUncrossSignedOwnDeviceIsRefusedAndTheSignedOneGetsTheSeed() async throws {
         try await RelayScenario.with { scenario in
-            // Arrange
             let holder = try await scenario.driver("HOLDERDEV", oneTimeKeys: 1)
             try await scenario.fabricAsVerifier(holder: holder)
             let stranger = try await scenario.driver("STRANGERDEV", oneTimeKeys: 1)
@@ -138,7 +128,6 @@ struct VerifierRulesRelayTests {
             try await scenario.device.track([scenario.alice])
             let name = "m.cross_signing.self_signing"
 
-            // Act
             stranger.send("m.secret.request", content: Self.secretRequest(name, id: "refused-request", from: stranger))
             holder.send("m.secret.request", content: Self.secretRequest(name, id: "answered-request", from: holder))
             try await scenario.device.sync()
@@ -148,7 +137,6 @@ struct VerifierRulesRelayTests {
                 [try IncomingRequestStore.count(in: .refused, in: txn), try IncomingRequestStore.count(in: .answered, in: txn)]
             }
 
-            // Assert
             #expect(scenario.relay.outbox(type: "m.room.encrypted").map(\.device) == [holder.device.rawValue])
             #expect(stranger.received("m.room.encrypted").isEmpty)
             #expect(toHolder.map { $0.field("type")?.textValue } == ["m.secret.send"])

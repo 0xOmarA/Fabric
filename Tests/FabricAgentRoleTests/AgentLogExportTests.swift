@@ -20,7 +20,6 @@ struct AgentLogExportTests {
     /// waiting out `AppLogExport.agentWait` (no clock moves), and the file holds every line of both, the agent's included,
     /// from the start the app asked for.
     @Test func theAgentsCompanionAnswersTheAppsExportAndItsLinesAreInTheFile() async throws {
-        // Arrange
         let clock = ManualTimeSource()
         let bus = ProcessBus()
         let agentLogs = OwnEntries(AgentExportSamples.entries(process: "agent", pid: 20, firstSecond: 1))
@@ -34,7 +33,6 @@ struct AgentLogExportTests {
         let destination = process.paths.root.appending(path: "fabric-logs.txt")
         let answering = clock.activity.root(companion.label) { await companion.work() }
 
-        // Act
         let exporting = clock.activity.root("test.export") { () async -> LogExportSummary? in
             try? await export.export(since: AgentExportSamples.start, to: destination)
         }
@@ -44,7 +42,6 @@ struct AgentLogExportTests {
         _ = await answering.value
         let processes = try String(contentsOf: destination, encoding: .utf8).split(separator: "\n").map { $0.split(separator: "\t")[2] }
 
-        // Assert
         #expect(summary == LogExportSummary(scope: .thisProcessAndAgent, entries: 2 * AgentExportSamples.linesPerProcess))
         #expect(processes == ["app", "agent", "app", "agent", "app", "agent"])
         #expect(agentLogs.startsAsked == [AgentExportSamples.start])

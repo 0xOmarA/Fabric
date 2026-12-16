@@ -48,7 +48,6 @@ struct RoomUpgradeAnswerCompositionTests {
     /// The person went on to another conversation and opened its details: the server's answer leaves them there, the
     /// details open.
     @Test func anAnswerWhileAnotherRoomsDetailsShowLeavesThemOpen() async throws {
-        // Arrange
         let (open, tab) = try await Self.launch()
         try await Self.upgrade(in: tab, of: open)
         let other = try RoomId("!room1:fabric.test")
@@ -56,7 +55,6 @@ struct RoomUpgradeAnswerCompositionTests {
         open.window.openConversationDetails(tab: .about)
         await open.scene.settle { open.window.details.room == other && open.window.details.sheet != nil }
 
-        // Act
         open.scene.transport.answerOnce(.post, Self.upgrade, status: 200, body: Self.answer)
         _ = await open.scene.rest()
         let room = open.window.details.room
@@ -64,24 +62,20 @@ struct RoomUpgradeAnswerCompositionTests {
         let shown = open.session.shownRoom
         await open.close()
 
-        // Assert
         #expect(room == other && sheet != nil, "the upgrade's answer closed another room's details")
         #expect(shown == other, "the upgrade's answer took the person away from the conversation they went to")
     }
 
     /// Still at the old room: the server's answer closes its details for the new room.
     @Test func anAnswerAtTheOldRoomClosesItsDetails() async throws {
-        // Arrange
         let (open, tab) = try await Self.launch()
         try await Self.upgrade(in: tab, of: open)
 
-        // Act
         open.scene.transport.answerOnce(.post, Self.upgrade, status: 200, body: Self.answer)
         await open.scene.settle { open.window.details.sheet == nil }
         let sheet = open.window.details.sheet
         await open.close()
 
-        // Assert
         #expect(sheet == nil, "the old room's details stayed open after its upgrade")
     }
 }

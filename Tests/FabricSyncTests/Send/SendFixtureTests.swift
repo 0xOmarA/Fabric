@@ -127,54 +127,42 @@ struct SendFixtureTests {
     /// Each released payload decodes at version 1 into the value it encodes back to.
     @Test(arguments: released)
     func releasedPayloadDecodesIntoTheValueItEncodes(_ fixture: Fixture) throws {
-        // Arrange
         let document = try JSONDocument.parse(Array(fixture.json.utf8))
 
-        // Act
         let encoded = try fixture.roundTrip(document.root)
 
-        // Assert
         #expect(encoded == (try document.root.value()))
     }
 
     /// Each version 2 payload decodes into the value it encodes back to, its lane or purpose kept.
     @Test(arguments: releasedVersionTwo)
     func versionTwoPayloadDecodesIntoTheValueItEncodes(_ fixture: Fixture) throws {
-        // Arrange
         let document = try JSONDocument.parse(Array(fixture.json.utf8))
 
-        // Act
         let encoded = try fixture.roundTrip(document.root)
 
-        // Assert
         #expect(encoded == (try document.root.value()))
     }
 
     /// Each version 4 payload decodes into the value it encodes back to, its expiry and renewal kept.
     @Test(arguments: releasedVersionFour)
     func versionFourPayloadDecodesIntoTheValueItEncodes(_ fixture: Fixture) throws {
-        // Arrange
         let document = try JSONDocument.parse(Array(fixture.json.utf8))
 
-        // Act
         let encoded = try fixture.roundTrip(document.root)
 
-        // Assert
         #expect(encoded == (try document.root.value()))
     }
 
     /// A media payload written before version 4 reads its reserved media ID with no expiry and as the original one, so
     /// it is uploaded to as before and may still be replaced once; this build writes version 5 and reads from version 1.
     @Test func mediaPayloadBeforeVersionFourReadsWithoutExpiryAsAnOriginalId() throws {
-        // Arrange
         let fixture = try #require(Self.released.first { $0.name == "sendRoomEvent media" })
         let document = try JSONDocument.parse(Array(fixture.json.utf8))
 
-        // Act
         let payload = try SendRoomEventKind.decodePayload(document.root, version: try PayloadVersion(3))
         let versions = SendRoomEventKind.payloadVersions
 
-        // Assert
         guard case .files(let uploads) = payload.media else {
             Issue.record("no files: \(payload.media)")
             return
@@ -187,17 +175,14 @@ struct SendFixtureTests {
     /// A send confined to unencrypted rooms (version 5, agent access 4.10) keeps its `only` through a round trip, and a
     /// version 4 payload, which has none, reads as going into any room and encodes back unchanged.
     @Test func confinedPayloadKeepsItsConfinementAndAnOlderOneGoesAnywhere() throws {
-        // Arrange
         let older = try #require(Self.released.first { $0.name == "sendRoomEvent fresh" })
         let confined = older.json.replacingOccurrences(of: #""stage":{"stage":"fresh"}}"#, with: #""stage":{"stage":"fresh"},"only":"unencrypted"}"#)
         let document = try JSONDocument.parse(Array(confined.utf8))
         let olderDocument = try JSONDocument.parse(Array(older.json.utf8))
 
-        // Act
         let payload = try SendRoomEventKind.decodePayload(document.root, version: try PayloadVersion(5))
         let olderPayload = try SendRoomEventKind.decodePayload(olderDocument.root, version: try PayloadVersion(4))
 
-        // Assert
         #expect(payload.confinement == .unencryptedRooms)
         #expect(payload.jsonValue() == (try document.root.value()))
         #expect(olderPayload.confinement == .anyRoom)
@@ -206,13 +191,10 @@ struct SendFixtureTests {
 
     /// A staged file whose name could leave the staging folder is refused when its payload is read.
     @Test func stagedNameOutsideTheStagingFolderIsRefused() throws {
-        // Arrange
         let json = Self.staged.replacingOccurrences(of: "0123abcd", with: "../escape")
 
-        // Act
         let decoded = Result { try StagedUpload(json: try JSONDocument.parse(Array(json.utf8)).root) }
 
-        // Assert
         #expect((try? decoded.get()) == nil)
     }
 }

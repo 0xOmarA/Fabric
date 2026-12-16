@@ -42,7 +42,6 @@ import Testing
 
     /// The composer had the keyboard; the stacked card shows a field of its own, which takes it.
     @Test func stackingGivesFocusToTheCardTakingTheConversationsPlace() throws {
-        // Arrange
         let cardField = Self.field()
         let card = Self.pane()
         card.view.addSubview(cardField)
@@ -54,7 +53,6 @@ import Testing
         window.layoutIfNeeded()
         window.makeFirstResponder(composer)
 
-        // Act
         window.setContentSize(NSSize(width: 760, height: 480))
         split.windowWidth = 760
         split.fitPanes(width: 760)
@@ -62,7 +60,6 @@ import Testing
         let focused = window.firstResponder as? NSView
         window.close()
 
-        // Assert
         #expect(split.rightCardStacked)
         #expect(focused.map { $0 === cardField || $0.isDescendant(of: cardField) } == true)
     }
@@ -70,7 +67,6 @@ import Testing
     /// The composer had the keyboard; the stacked card offers nothing to focus, so the window keeps it rather than the
     /// search field after the composer in the key loop.
     @Test func stackingNeverHandsFocusToTheSearchField() throws {
-        // Arrange
         let split = MainSplitViewController(list: Self.pane(), conversation: Self.pane(), right: Self.pane())
         let composer = Self.field()
         let search = Self.field()
@@ -79,7 +75,6 @@ import Testing
         window.layoutIfNeeded()
         window.makeFirstResponder(composer)
 
-        // Act
         window.setContentSize(NSSize(width: 760, height: 480))
         split.windowWidth = 760
         split.fitPanes(width: 760)
@@ -87,7 +82,6 @@ import Testing
         let responder = window.firstResponder
         window.close()
 
-        // Assert
         #expect(split.rightCardStacked)
         #expect(responder === window)
     }

@@ -25,17 +25,14 @@ struct SenderLabelTests {
     /// Presented in its own transaction with the user ID (a mention, so the present sounds), added to the OS, then one
     /// silent `.passive` update with the display name.
     @Test func unknownSenderIsPresentedAtOnceAndUpdatedSilently() async throws {
-        // Arrange
         let fixture = try await Self.pendingFixture()
         try await fixture.sync(Self.room, [.text("$m", from: Self.alice, "hi", mentions: [LedgerFixture.me])], origin: LedgerOrigins.live())
         let first = try await fixture.presented()
         try await fixture.recordAllAdded()
 
-        // Act
         try await fixture.resolveLookup(Self.room, of: Self.alice, name: "Alice")
         let updated = try await fixture.presented()
 
-        // Assert
         #expect(first.count == 1)
         guard case .message(_, let firstSender, _)? = first.first?.request?.text, case .message(_, let updatedSender, _)? = updated.first?.request?.text else {
             Issue.record("expected message texts")
@@ -55,16 +52,13 @@ struct SenderLabelTests {
     /// update carries the name and keeps the present's sound and interruption, since it is the first add the OS gets,
     /// so a mention whose sender's name commits before the reconciler's pass still sounds (PN 1.7.8).
     @Test func nameArrivingBeforeTheFirstAddKeepsThePresentsSound() async throws {
-        // Arrange
         let fixture = try await Self.pendingFixture()
         try await fixture.sync(Self.room, [.text("$m", from: Self.alice, "hi", mentions: [LedgerFixture.me])], origin: LedgerOrigins.live())
         let first = try await fixture.presented()
 
-        // Act
         try await fixture.resolveLookup(Self.room, of: Self.alice, name: "Alice")
         let updated = try await fixture.presented()
 
-        // Assert
         guard case .message(_, let updatedSender, _)? = updated.first?.request?.text else {
             Issue.record("expected a message text")
             return
@@ -80,17 +74,14 @@ struct SenderLabelTests {
 
     /// A notification the user dismissed before the name arrived is never updated or presented again.
     @Test func dismissedNotificationIsNotUpdatedByALateName() async throws {
-        // Arrange
         let fixture = try await Self.pendingFixture()
         try await fixture.sync(Self.room, [.text("$m", from: Self.alice, "hi")], origin: LedgerOrigins.live())
         try await fixture.recordAllAdded()
         try await fixture.dismiss(try await fixture.presented().map(\.row.identifier))
 
-        // Act
         try await fixture.resolveLookup(Self.room, of: Self.alice, name: "Alice")
         let after = try await fixture.presented()
 
-        // Assert
         #expect(after.count == 1)
         #expect(after.first?.row.state == .dismissed)
         #expect(after.first?.row.revision == 1)
@@ -99,16 +90,13 @@ struct SenderLabelTests {
 
     /// With privacy `hidden` no sender appears, so the name changes nothing.
     @Test func hiddenPrivacyProducesNoUpdate() async throws {
-        // Arrange
         let fixture = try await Self.pendingFixture()
         try await fixture.setPrivacy(.hidden)
         try await fixture.sync(Self.room, [.text("$m", from: Self.alice, "hi")], origin: LedgerOrigins.live())
 
-        // Act
         try await fixture.resolveLookup(Self.room, of: Self.alice, name: "Alice")
         let after = try await fixture.presented()
 
-        // Assert
         #expect(after.count == 1)
         #expect(after.first?.row.revision == 1)
         #expect(after.first?.request?.text == .activity(AccountLabel(user: LedgerFixture.me)))

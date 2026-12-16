@@ -26,7 +26,6 @@ struct RoomSettingsCapabilityTests {
     /// list shows the new name.
     @Test func roomSettingsNameAndTopicReachNioAndTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await scenario.server.createRoom(as: alice, CapabilityRoomSetup(name: "Plans", topic: "Weekly", members: [bob.account]))
@@ -35,14 +34,12 @@ struct RoomSettingsCapabilityTests {
             try await app.open(room)
             let tab = try await app.openSettings()
 
-            // Act
             try await app.edit(.name, to: "Plans 2026", in: tab)
             let named = tab.model.state
             try await app.edit(.topic, to: "Quarterly planning", in: tab)
             let topical = tab.model.state
             try await app.settle("the new name in the list") { (try? app.listTitle(of: room)) == "Plans 2026" }
 
-            // Assert
             let state = try await scenario.server.state(of: room, as: bob.account)
             let history = try await bob.stateHistory(in: room)
             let name = state.latest("m.room.name")
@@ -69,7 +66,6 @@ struct RoomSettingsCapabilityTests {
     /// history, and both saves report applied.
     @Test func roomSettingsWhoCanJoinAndHistoryReachNioAndTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await scenario.server.createRoom(as: alice, CapabilityRoomSetup(name: "Plans", members: [bob.account]))
@@ -78,13 +74,11 @@ struct RoomSettingsCapabilityTests {
             try await app.open(room)
             let tab = try await app.openSettings()
 
-            // Act
             try await app.choose(SettingsWords.joinRule(.knock), for: .joinRule, in: tab)
             let ruled = tab.model.state
             try await app.choose(SettingsWords.history(.joined), for: .history, in: tab)
             let historied = tab.model.state
 
-            // Assert
             let state = try await scenario.server.state(of: room, as: bob.account)
             let history = try await bob.stateHistory(in: room)
             let rule = state.latest("m.room.join_rules")
@@ -109,7 +103,6 @@ struct RoomSettingsCapabilityTests {
     /// Bob renames the room from nio: Alice's room list shows the new name.
     @Test func renameFromNioShowsInTheRoomList() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -117,11 +110,9 @@ struct RoomSettingsCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.settle("the room listed under its name") { (try? app.listTitle(of: room)) == "Plans" }
 
-            // Act
             try await bob.rename(room, to: "Plans 2026")
             try await app.settle("the new name in the list") { (try? app.listTitle(of: room)) == "Plans 2026" }
 
-            // Assert
             #expect(try app.listTitle(of: room) == "Plans 2026")
         }
     }
@@ -131,7 +122,6 @@ struct RoomSettingsCapabilityTests {
     /// keeps her topic, so her next edit starts from all three.
     @Test func settingsChangedFromNioShowInTheOpenSettingsTab() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await scenario.server.createRoom(
@@ -143,14 +133,12 @@ struct RoomSettingsCapabilityTests {
             try await app.edit(.topic, to: "Quarterly planning", in: tab)
             let saved = tab.model.state
 
-            // Act
             try await bob.rename(room, to: "Plans 2026")
             try await bob.setHistoryVisibility("joined", of: room)
             try await app.settle("Bob's name and rule drawn in the Settings tab") {
                 Self.drawnTexts(of: tab).contains("Plans 2026") && tab.model.settingsShown.history == .joined
             }
 
-            // Assert
             let drawn = Self.drawnTexts(of: tab)
             guard case .saved = saved, case .saved = tab.model.state else {
                 Issue.record("the Settings tab is \(tab.model.state) after \(saved)")
@@ -170,7 +158,6 @@ struct RoomSettingsCapabilityTests {
     /// `m.room.avatar` naming an uploaded image, and nio reads the photo from her and no name from her.
     @Test func nameAndPhotoSavesOnlyThePhotoOverAnotherMembersRename() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await scenario.server.createRoom(
@@ -183,14 +170,12 @@ struct RoomSettingsCapabilityTests {
             let sheet = try #require(tab.editSheet as? SettingsEditSheet)
             app.files.picture = try Self.pictureFile()
 
-            // Act
             try await bob.rename(room, to: "Plans 2026")
             try await app.settle("Bob's name in the Settings tab") { tab.model.settingsShown.name == "Plans 2026" }
             try await app.choosePhoto(in: sheet)
             try await app.saveEdit(sheet, of: .name, in: tab)
             let saved = tab.model.state
 
-            // Assert
             let state = try await scenario.server.state(of: room, as: bob.account)
             let history = try await bob.stateHistory(in: room)
             let name = state.latest("m.room.name")
@@ -215,7 +200,6 @@ struct RoomSettingsCapabilityTests {
     /// `m.room.encryption` with Megolm, nio reads it in the room's history, and the card then says the room is encrypted.
     @Test func turnOnEncryptionInSettingsReachesNioAndTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await scenario.server.createRoom(as: alice, CapabilityRoomSetup(name: "Plans", members: [bob.account]))
@@ -224,14 +208,12 @@ struct RoomSettingsCapabilityTests {
             try await app.open(room)
             let tab = try await app.openSettings()
 
-            // Act
             try await app.pressSettingsLink(FormsCopy.turnOnEncryption, in: tab)
             let asked: Bool = if case .confirmingEncryption = tab.model.state { true } else { false }
             await app.act { tab.model.confirmEncryption() }
             try await app.settle("encryption saved") { if case .saved = tab.model.state { true } else { false } }
             try await app.settle("the Settings tab shows the room encrypted") { tab.model.settingsShown.encrypted }
 
-            // Assert
             let state = try await scenario.server.state(of: room, as: bob.account)
             let history = try await bob.stateHistory(in: room)
             let encryption = state.latest("m.room.encryption")
@@ -247,7 +229,6 @@ struct RoomSettingsCapabilityTests {
     /// holds her `m.room.guest_access` of `can_join`, nio reads it in the room's history, and the save reports applied.
     @Test func allowGuestsInSettingsReachesNioAndTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await scenario.server.createRoom(as: alice, CapabilityRoomSetup(name: "Plans", joinRule: .publicRoom, members: [bob.account]))
@@ -258,12 +239,10 @@ struct RoomSettingsCapabilityTests {
             let box = try #require(tab.view.descendants(of: DetailsCheckbox.self).first)
             let before = box.isOn
 
-            // Act
             await app.act { CapabilityApp.press(box) }
             try await app.settle("guests saved") { if case .saved = tab.model.state { true } else { false } }
             let saved = tab.model.state
 
-            // Assert
             let state = try await scenario.server.state(of: room, as: bob.account)
             let history = try await bob.stateHistory(in: room)
             let access = state.latest("m.room.guest_access")
@@ -297,7 +276,6 @@ struct RoomSettingsCapabilityTests {
     /// name, holds her topic, and nio reads no rule or name from her after Bob's.
     @Test func roomSettingsEditSheetSavesOnlyItsSectionOverAnotherMembersChanges() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await scenario.server.createRoom(
@@ -308,7 +286,6 @@ struct RoomSettingsCapabilityTests {
             let tab = try await app.openSettings()
             let sheet = try await app.startEdit(.topic, typing: "Quarterly planning", in: tab)
 
-            // Act
             try await bob.setJoinRule(.invite, of: room)
             try await bob.rename(room, to: "Plans 2026")
             try await app.settle("Bob's rule and name in the Settings tab") {
@@ -317,7 +294,6 @@ struct RoomSettingsCapabilityTests {
             try await app.saveEdit(sheet, of: .topic, in: tab)
             let saved = tab.model.state
 
-            // Assert
             let state = try await scenario.server.state(of: room, as: bob.account)
             let history = try await bob.stateHistory(in: room)
             let rule = state.latest("m.room.join_rules")

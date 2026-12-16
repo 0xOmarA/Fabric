@@ -19,17 +19,14 @@ struct CompositionCensusTests {
     /// `sqlite.connections`, their prepared statements, the owner's feed subscriptions and its one lease; after the quit
     /// and the next audit nothing is left.
     @Test func owningProcessCountsItsOwnerInTheEnvironmentCensusUntilItQuits() async throws {
-        // Arrange
         let launch = try await CensusLaunch.prepared()
         let before = launch.census.snapshot()
 
-        // Act
         let running = await launch.startOwning()
         let owning = launch.census.snapshot()
         await launch.quit(running)
         let after = launch.census.snapshot()
 
-        // Assert
         #expect(owning[.live(CensusName("sqlite.connections"))] == 1 + RuntimeRole.app.readerCount.value)
         #expect(owning[.live(CensusName("sqlite.statements"))] > 0)
         #expect(owning[.live(CensusName("feed.subscribers"))] > 0)
@@ -42,19 +39,16 @@ struct CompositionCensusTests {
     /// are listed there, a measure that exists only when the composition gave the engine its census, and both read 0
     /// because a reconcile drops its snapshot; after the quit nothing moved.
     @Test func owningProcessCountsItsIntentEngineSnapshotsInTheEnvironmentCensus() async throws {
-        // Arrange
         let launch = try await CensusLaunch.prepared()
         let before = launch.census.snapshot()
         let snapshots = CensusMeasure.live(CensusName("work.engineSnapshots"))
         let rows = CensusMeasure.heldBytes(CensusName("work.engineSnapshotRows"))
 
-        // Act
         let running = await launch.startOwning()
         let owning = launch.census.snapshot()
         await launch.quit(running)
         let after = launch.census.snapshot()
 
-        // Assert
         #expect(before.counts[snapshots] == nil)
         #expect(owning.counts[snapshots] == 0)
         #expect(owning.counts[rows] == 0)
@@ -65,17 +59,14 @@ struct CompositionCensusTests {
     /// reconciler's scan at the owner's start meters its page there: each of these measures exists in the census only
     /// when its choke point was given it. Nothing is scheduled or held once the process settled, and nothing after it quit.
     @Test func ownersLedgerTimerAndReconcilerScanCountInTheEnvironmentCensus() async throws {
-        // Arrange
         let launch = try await CensusLaunch.prepared()
         let before = launch.census.snapshot()
 
-        // Act
         let running = await launch.startOwning()
         let owning = launch.census.snapshot()
         await launch.quit(running)
         let after = launch.census.snapshot()
 
-        // Assert
         let measures = Set(owning.counts.keys)
         #expect(measures.isSuperset(of: [
             .live(CensusName("deadlines.ledger")), .live(CensusName("timers.clockSleepers")), .heldBytes(CensusName("notify.liveScanRows")),
@@ -91,18 +82,15 @@ struct CompositionCensusTests {
     /// the meters out or count its decryptions where nobody reads them. Nothing is held while the process owns, and
     /// nothing is left after it quit.
     @Test func ownersKeyImportAndSendContextCountInTheEnvironmentCensus() async throws {
-        // Arrange
         let launch = try await CensusLaunch.prepared()
         let before = launch.census.snapshot()
 
-        // Act
         let running = await launch.startOwning()
         let owning = launch.census.snapshot()
         let sendCensus = await launch.runtime.coordinator.runtime(of: launch.account.key)?.owner.assembly.send.census
         await launch.quit(running)
         let after = launch.census.snapshot()
 
-        // Assert
         #expect(owning.counts[.heldBytes(CensusName("e2ee.keyExportReader"))] == 0)
         #expect(owning.counts[.heldBytes(CensusName("e2ee.importSessions"))] == 0)
         #expect(sendCensus === launch.census)
@@ -113,19 +101,16 @@ struct CompositionCensusTests {
     /// applies it, metered in the environment's census, and the ledger's catch-up pass over the response ranks in the same
     /// census; once applied, the portion and the ranking hold nothing, and nothing is left after the quit.
     @Test func syncResponseMetersItsToDevicePortionAndRankingInTheEnvironmentCensus() async throws {
-        // Arrange
         let launch = try await CensusLaunch.prepared()
         let before = launch.census.snapshot()
         let running = await launch.startOwning()
 
-        // Act
         await launch.answerSync(
             #"{"next_batch":"s1","to_device":{"events":[{"type":"m.dummy","sender":"@bob:fabric.test","content":{}},{"type":"m.dummy","sender":"@bob:fabric.test","content":{}}]},"rooms":{"join":{}}}"#)
         let applied = launch.census.snapshot()
         await launch.quit(running)
         let after = launch.census.snapshot()
 
-        // Assert
         #expect(applied.peak(of: CensusName("sync.toDevicePortions")) == 2)
         #expect(applied[.heldBytes(CensusName("sync.toDevicePortions"))] == 0)
         #expect(applied.counts.keys.contains(.heldBytes(CensusName("notify.rankerViews"))))

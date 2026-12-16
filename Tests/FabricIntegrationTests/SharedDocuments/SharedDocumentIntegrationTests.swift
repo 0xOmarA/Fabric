@@ -17,7 +17,6 @@ struct SharedDocumentIntegrationTests {
     /// writing, and "replace this entry" then overwrites only that value.
     @Test func directPutPreservesMalformedEntryOrWaits() async throws {
         try await DocumentFixture.with { fixture in
-            // Arrange
             let path = fixture.accountDataPath("m.direct")
             let malformed: JSONValue = [
                 "@bob:example.org": "not an array", "@carol:example.org": ["!c:example.org", 42], "not a user id": ["!x:example.org"],
@@ -26,7 +25,6 @@ struct SharedDocumentIntegrationTests {
             try await fixture.secondDeviceWrite(try JSONObject(json: try JSONDocument.parse(malformed.encoded()).root), at: path)
             let untouched = try await fixture.serverDocument(path)
 
-            // Act
             let added = try await fixture.run(try await fixture.submit(.direct(.add(Users.dave, try RoomId("!d:example.org")))))
             let afterAdd = try await fixture.serverDocument(path)
             let blocked = try await fixture.submit(.direct(.add(Users.bob, try RoomId("!b:example.org"))))
@@ -37,7 +35,6 @@ struct SharedDocumentIntegrationTests {
             let replaced = try await fixture.run(blocked)
             let afterReplace = try await fixture.serverDocument(path)
 
-            // Assert
             #expect(added == .succeeded)
             #expect(afterAdd.removing("@dave:example.org").isSameDocument(as: untouched))
             #expect(afterAdd["@dave:example.org"] == ["!d:example.org"])

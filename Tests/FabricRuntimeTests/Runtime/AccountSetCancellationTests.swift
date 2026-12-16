@@ -16,7 +16,6 @@ struct AccountSetCancellationTests {
     /// waits out its backoff. Its task is cancelled: `run()` returns, having read the account set at most once more,
     /// rather than reading it again and again (three more reads stop the test).
     @Test func aCancelledRuntimeStopsReadingTheAccountSetAndReturns() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let faults = AccountSetFaults()
         faults.fail(with: .store(.io(code: 6922)))
@@ -27,7 +26,6 @@ struct AccountSetCancellationTests {
         await time.settle()
         let readsBeforeTheCancel = faults.reads
 
-        // Act
         running.cancel()
         let ending = await Self.first(running: running, spinning: faults, past: readsBeforeTheCancel + 3)
         if case .spun = ending {
@@ -36,7 +34,6 @@ struct AccountSetCancellationTests {
         }
         let readsAfterTheCancel = faults.reads - readsBeforeTheCancel
 
-        // Assert
         #expect(ending == .returned)
         #expect(readsAfterTheCancel <= 1, "reads of the account set after the cancel: \(readsAfterTheCancel)")
     }

@@ -35,18 +35,15 @@ struct QuitEndsOpenReadsCompositionTests {
     }
 
     @Test func quittingWithAnUnansweredWindowReadLeavesNothingAlive() async throws {
-        // Arrange
         var open: OpenWindow? = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [RoomAdminCardsReleaseCompositionTests.admin]])
         let scene = try #require(open).scene
         let asked = try await Self.openTheListingRead(in: try #require(open))
 
-        // Act
         let end = await Self.quit(try #require(open))
         open = nil
         let rested = await scene.rest()
         let live = scene.time.activity.snapshot?.live
 
-        // Assert
         #expect(asked == 1, "the listing read never left")
         #expect(end == .quit)
         #expect(rested == .resting)

@@ -24,16 +24,13 @@ struct MessageMenuReceiptsTests {
 
     /// The status follows the actual text block's bottom edge, including when its last line fills the column.
     @Test func messageReceiptStaysInsideShortAndWrappedMessages() {
-        // Arrange
         let short = CGRect(x: 60, y: 40, width: 90, height: 22)
         let full = CGRect(x: 60, y: 70, width: 324, height: 22)
 
-        // Act
         let besideShort = MessageReceiptLayout.frame(beside: short, bodyTrailing: short.maxX, contentWidth: 400)
         let belowLongerLine = MessageReceiptLayout.frame(beside: short, bodyTrailing: full.maxX, contentWidth: 400)
         let besideFull = MessageReceiptLayout.frame(beside: full, bodyTrailing: full.maxX, contentWidth: 400)
 
-        // Assert
         #expect(besideShort.minX == short.maxX + 5)
         #expect(besideShort.maxY == short.maxY)
         #expect(belowLongerLine.maxX == full.maxX - 5)
@@ -48,7 +45,6 @@ struct MessageMenuReceiptsTests {
     /// "Sending…" from an echo's first moment, its wait, "Delivered" once its server accepted it, and its failure words
     /// with the full reason under them; nothing on Alice's message or on the account's own removed message.
     @Test func deliveryRowSaysWhereTheAccountsMessageStands() throws {
-        // Arrange
         let limit = UserLimit(info: LimitInfo(text: "https://example.org/limits"), upgrade: .hard)
         let rows = [
             try Self.message("$mine", from: Self.me), try Self.message("$theirs", from: Self.alice), try Self.echo("quiet", phase: .sending),
@@ -57,11 +53,9 @@ struct MessageMenuReceiptsTests {
             TimelineItem(id: .item(.event(try EventId("$removed"))), content: .redacted(try Self.header("$removed", from: Self.me))),
         ]
 
-        // Act
         let rowsShown = rows.map { MessageMenuReceipts.delivery(of: $0, times: Self.listsTimes, today: .unknown) }
         let sameDay = MessageMenuReceipts.delivery(of: rows[0], times: Self.listsTimes, today: .known(try DayStamp(year: 2023, month: 11, day: 14)))
 
-        // Assert
         #expect(rowsShown.map { $0.map { Self.withoutIsolates($0.title) } } == [
             "Delivered " + Self.listsTimes.moment(of: ServerInstant(milliseconds: 1_700_000_000_000)), nil, "Sending…", "Waiting for encryption keys", "Delivered", "Not delivered · Limit reached", nil,
         ])
@@ -75,7 +69,6 @@ struct MessageMenuReceiptsTests {
     /// only on a day of another year; an echo its server has accepted says when the timeline first showed it, the time
     /// alone on its own day, as its row does.
     @Test func menuTimesLeaveOutThisYearAndDateADeliveredEcho() throws {
-        // Arrange
         let times = Self.listsTimes
         let mine = try Self.message("$mine", from: Self.me)
         let thisYear = try DayStamp(year: 2023, month: 11, day: 20)
@@ -85,13 +78,11 @@ struct MessageMenuReceiptsTests {
         echo.stamp = EchoStamp(instant: ServerInstant(milliseconds: 1_700_000_000_000), time: "10:13 PM")
         let sent = TimelineItem(id: .item(.outgoing(echo.transaction)), content: .outgoing(echo))
 
-        // Act
         let later = MessageMenuReceipts.delivery(of: mine, times: times, today: .known(thisYear)).map { Self.withoutIsolates($0.title) }
         let anotherYear = MessageMenuReceipts.delivery(of: mine, times: times, today: .known(nextYear)).map { Self.withoutIsolates($0.title) }
         let echoSameDay = MessageMenuReceipts.delivery(of: sent, times: times, today: .known(sentDay)).map { Self.withoutIsolates($0.title) }
         let echoLater = MessageMenuReceipts.delivery(of: sent, times: times, today: .known(thisYear)).map { Self.withoutIsolates($0.title) }
 
-        // Assert
         let moment = Self.withoutIsolates(times.moment(of: ServerInstant(milliseconds: 1_700_000_000_000), inTheYearOf: thisYear))
         #expect(later == "Delivered " + moment)
         #expect(later?.contains("2023") == false && later?.contains("Nov 14") == true)
@@ -104,7 +95,6 @@ struct MessageMenuReceiptsTests {
     /// whatever their receipts' milliseconds (the owner's report of 2026-11-23: 25, 21, 22, 23, 24, 18, 19, 20 for one
     /// minute); a reader whose receipt carried no time comes last.
     @Test func readersOfOneMinuteAreInNameOrder() throws {
-        // Arrange
         let minute: Int64 = 1_700_000_040_000
         func reader(_ number: Int, at milliseconds: Int64?) throws -> NamedReader {
             NamedReader(
@@ -116,10 +106,8 @@ struct MessageMenuReceiptsTests {
             try reader(3, at: minute - 60_000), try reader(18, at: minute + 10_000), try reader(9, at: nil), try reader(2, at: minute + 1_000),
         ]
 
-        // Act
         let ordered = NamedReader.seenByOrder(read).map { $0.reader.user.rawValue }
 
-        // Assert
         #expect(ordered == [
             "@reader2:example.org", "@reader18:example.org", "@reader21:example.org", "@reader22:example.org", "@reader25:example.org",
             "@reader3:example.org", "@reader9:example.org",
@@ -131,7 +119,6 @@ struct MessageMenuReceiptsTests {
     /// time, never the account; Alice's message has no delivery row and its "Seen by 1" names Bob alone, leaving her out
     /// as its sender. The thread card's ⋯ builds the same section.
     @Test func seenByListsWhoReadTheMessageNewestFirst() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!seen:example.org")
         try await store.join(room, name: "Seen", members: [ListsStore.alice, ListsStore.bob])
@@ -147,13 +134,11 @@ struct MessageMenuReceiptsTests {
         _ = await window.show(room)
         let views = window.rowViews().values
 
-        // Act
         let mine = try #require(views.first { $0.item?.id == .item(.event(try EventId("$m1"))) }?.messageMenu())
         let theirs = try #require(views.first { $0.item?.id == .item(.event(try EventId("$a1"))) }?.messageMenu())
         let card = try #require(window.timeline.messageMenu(of: .item(.event(try EventId("$m1")))))
         await window.timeline.tasks.untilRunning(atMost: 0)
 
-        // Assert
         let times = Self.listsTimes
         let sent = times.moment(of: ServerInstant(milliseconds: 1_700_000_101_000))
         let alice = times.moment(of: ServerInstant(milliseconds: 1_700_000_400_000))
@@ -175,7 +160,6 @@ struct MessageMenuReceiptsTests {
     /// Choosing a person of the Seen by list opens that person's profile through the app, as a click on their name in a
     /// message does: choosing Bob, the second of the list, opens Bob's and nobody else's.
     @Test func choosingAPersonOfSeenByOpensTheirProfile() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!chosen:example.org")
         try await store.join(room, name: "Chosen", members: [ListsStore.alice, ListsStore.bob])
@@ -189,10 +173,8 @@ struct MessageMenuReceiptsTests {
         let list = try #require(Self.lastSection(of: menu).last?.submenu)
         let bob = try #require(list.items.firstIndex { $0.title.hasPrefix("Bob\t") })
 
-        // Act
         list.performActionForItem(at: bob)
 
-        // Assert
         #expect(bob == 1)
         #expect(window.actions.opened == [.mention(.user(ListsStore.bob))])
         window.close()
@@ -202,20 +184,17 @@ struct MessageMenuReceiptsTests {
     /// The list names at most 20 people, newest first, then offers "Show All 23", which can be chosen and carries what
     /// opens the Seen by sheet (owner R4: it used to be "and 3 more", a row that led nowhere).
     @Test func seenByNamesTwentyThenOffersShowAll() throws {
-        // Arrange
         let readers = try (0..<23).map { index in
             NamedReader(
                 reader: MessageReader(user: try UserId("@r\(index):fabric.test"), readAt: ServerInstant(milliseconds: 1_700_000_100_000)),
                 name: .named(UserText("Reader \(index)")))
         }
 
-        // Act
         let target = NSObject()
         let showAll = SeenByShowAll(event: try EventId("$m1"), sender: nil, action: #selector(NSObject.copy), target: target)
         let list = MessageMenuReceipts.list(
             of: readers, times: Self.listsTimes, today: .unknown, target: target, selector: #selector(NSObject.copy), showAll: showAll)
 
-        // Assert
         #expect(list.items.count == 22)
         #expect(list.items.prefix(20).allSatisfy { $0.isEnabled })
         #expect(list.items.first?.title.hasPrefix("Reader 0\t") == true)
@@ -229,7 +208,6 @@ struct MessageMenuReceiptsTests {
     /// yet", still not clickable and with no list; a store that cannot say takes the row out, and with it the section's
     /// separator when no delivery row stands before it.
     @Test func seenByWaitsThenSaysNotSeenYetOrLeavesTheMenu() throws {
-        // Arrange
         let mine = NSMenu()
         mine.addItem(NSMenuItem(title: "Copy", action: nil, keyEquivalent: ""))
         let theirs = NSMenu()
@@ -239,11 +217,9 @@ struct MessageMenuReceiptsTests {
         let theirsSection = try #require(MessageMenuReceipts.append(to: theirs, item: try Self.message("$theirs", from: Self.alice), times: Self.listsTimes, today: day))
         let reading = (mine.items.last?.title, mine.items.last?.isEnabled)
 
-        // Act
         mineSection.fill(.readers([]), times: Self.listsTimes, today: .unknown, target: NSObject(), selector: #selector(NSObject.copy))
         theirsSection.fill(.unknown, times: Self.listsTimes, today: .unknown, target: NSObject(), selector: #selector(NSObject.copy))
 
-        // Assert
         #expect(reading.0 == "Seen by" && reading.1 == false)
         #expect(mine.items.map(\.title).map(Self.withoutIsolates) == ["Copy", "", "Delivered 9:00 AM", "Not seen yet"])
         #expect(mine.items.last?.isEnabled == false && mine.items.last?.submenu == nil)
@@ -252,7 +228,6 @@ struct MessageMenuReceiptsTests {
 
     /// A failed snapshot leaves the same disabled receipt row at the same menu position.
     @Test func failedReceiptReadLeavesAnUnavailableRow() async throws {
-        // Arrange
         let menu = NSMenu()
         menu.addItem(NSMenuItem(title: "Copy", action: nil, keyEquivalent: ""))
         let item = try Self.message("$receipt:example.org", from: Self.alice)
@@ -262,10 +237,8 @@ struct MessageMenuReceiptsTests {
         let reader = MessageReadersReading(room: try RoomId("!room:example.org"), thread: .main, account: Self.me, readers: BusyReceiptReader())
         let event = try #require(MessageMenuReceipts.seenEvent(of: item))
 
-        // Act
         section.fill(await reader.readers(of: event), times: Self.listsTimes, today: .unknown, target: NSObject(), selector: #selector(NSObject.copy))
 
-        // Assert
         #expect(section.seenBy === original && menu.index(of: original) == position)
         #expect(original.title == "Read receipts unavailable" && !original.isEnabled && original.submenu == nil)
     }
@@ -285,7 +258,6 @@ struct MessageMenuReceiptsTests {
     /// after a visible item it shows. A store that cannot say who read the account's own message takes out Seen by
     /// alone, keeping the separator and the delivery row.
     @Test func separatorShowsOnlyAfterVisibleItemsAndStaysWithTheDeliveryRow() throws {
-        // Arrange
         let quiet = NSMenu()
         let hidden = NSMenuItem(title: "Copy", action: nil, keyEquivalent: "")
         hidden.isHidden = true
@@ -294,12 +266,10 @@ struct MessageMenuReceiptsTests {
         mine.addItem(NSMenuItem(title: "Copy", action: nil, keyEquivalent: ""))
         let day = TranscriptToday.known(try DayStamp(year: 2023, month: 11, day: 14))
 
-        // Act
         MessageMenuReceipts.append(to: quiet, item: try Self.echo("going", phase: .sending), times: Self.listsTimes, today: day)
         let mineSection = try #require(MessageMenuReceipts.append(to: mine, item: try Self.message("$mine", from: Self.me), times: Self.listsTimes, today: day))
         mineSection.fill(.unknown, times: Self.listsTimes, today: day, target: NSObject(), selector: #selector(NSObject.copy))
 
-        // Assert
         #expect(quiet.items.map(\.isSeparatorItem) == [false, true, false])
         #expect(try checked(1, of: quiet.items, "the message menu").isHidden)
         #expect(quiet.items.first { !$0.isHidden }?.title == "Sending…")

@@ -13,7 +13,6 @@ struct ServerFactsInteropTests {
     /// `403 M_FORBIDDEN`, the code of a real refusal too, and the member event then states `leave`: so the code alone
     /// cannot tell "already done" from "not allowed", and `sync.membership` reads the member event back.
     @Test func repeatedKickOfAUserWhoLeftIsRefusedForbiddenAndReadsBackLeave() async throws {
-        // Arrange
         let tenant = try await ServerFarm.shared.tenant()
         let alice = try await tenant.registerUser(prefix: "alice")
         let bob = try await tenant.registerUser(prefix: "bob")
@@ -24,13 +23,11 @@ struct ServerFactsInteropTests {
         _ = try await Self.call(tenant, .post, "rooms/\(encoded)/join", body: [:], as: bob).requiring(status: 200..<300, path: "join")
         let kick: JSONValue = ["user_id": .string(bob.userID.rawValue)]
 
-        // Act
         let first = try await Self.call(tenant, .post, "rooms/\(encoded)/kick", body: kick, as: alice)
         let repeated = try await Self.call(tenant, .post, "rooms/\(encoded)/kick", body: kick, as: alice)
         let member = try await Self.call(tenant, .get, "rooms/\(encoded)/state/m.room.member/\(Self.segment(bob.userID.rawValue))", as: alice)
         let joined = try await Self.call(tenant, .get, "rooms/\(encoded)/joined_members", as: alice)
 
-        // Assert
         #expect(first.status == 200)
         #expect(repeated.status == 403)
         #expect(try repeated.document().root.decode(String.self, at: "errcode") == "M_FORBIDDEN")
@@ -42,19 +39,16 @@ struct ServerFactsInteropTests {
     /// `creation_content`'s `app.fabric.idempotency_key` is kept in the room's `m.room.create`, and the room is listed
     /// in `/joined_rooms` at once: the two reads that find a creation whose response was lost (BB-A19).
     @Test func creationContentKeyIsKeptInTheCreateEventOfAJoinedRoom() async throws {
-        // Arrange
         let tenant = try await ServerFarm.shared.tenant()
         let alice = try await tenant.registerUser(prefix: "alice")
         let key = tenant.name("creation-key")
 
-        // Act
         let created = try await Self.call(
             tenant, .post, "createRoom", body: ["name": "Created once", "creation_content": ["app.fabric.idempotency_key": .string(key)]], as: alice)
         let room = try created.document().root.decode(String.self, at: "room_id")
         let joined = try await Self.call(tenant, .get, "joined_rooms", as: alice)
         let create = try await Self.call(tenant, .get, "rooms/\(Self.segment(room))/state/m.room.create/", as: alice)
 
-        // Assert
         #expect(created.status == 200)
         #expect(try joined.document().root.decode([String].self, at: "joined_rooms") == [room])
         #expect(create.status == 200)

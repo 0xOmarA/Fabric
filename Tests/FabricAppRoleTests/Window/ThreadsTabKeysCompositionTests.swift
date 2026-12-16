@@ -23,7 +23,6 @@ struct ThreadsTabKeysCompositionTests {
     static let newer = try! EventId("$newer:fabric.test")
 
     @Test func arrowsSendNothingOptionArrowsMoveBetweenCardsAndReturnOpensTheThread() async throws {
-        // Arrange
         let open = try await Self.launch()
         try await open.showRoomWithRows(open.rooms[0])
         open.window.perform(.threads)
@@ -38,7 +37,6 @@ struct ThreadsTabKeysCompositionTests {
         let sentBefore = Self.seenByOthers(in: open)
         tab.table.selectRowIndexes(IndexSet(integer: roots[0]), byExtendingSelection: false)
 
-        // Act
         var passed: [Int] = [tab.table.selectedRow]
         for _ in 0..<(tab.rows.count + 2) {
             tab.table.keyDown(with: try Self.key(125))
@@ -58,7 +56,6 @@ struct ThreadsTabKeysCompositionTests {
         let opened = open.window.threadCard.timeline.displayed.contains { $0.id == .item(.event(first)) }
         await open.close()
 
-        // Assert
         #expect(Set(passed).isSuperset(of: roots), "the arrows passed over \(passed), the roots are at \(roots)")
         #expect(sentAfterArrows == sentBefore)
         #expect(unreadAfter == unreadBefore)

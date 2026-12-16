@@ -21,14 +21,12 @@ import Testing
 struct ThreadsTabClickCompositionTests {
     /// A click on a root's words opens its thread beside the Threads tab.
     @Test func aClickOnARootsWordsOpensItsThread() async throws {
-        // Arrange
         let open = try await ThreadsTabCardsCompositionTests.launch(seedingThreadOrder: true)
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
         let older = ThreadsTabCardsCompositionTests.older
         let row = try Self.rowView(of: older, in: list)
         let window = try #require(open.window.window)
 
-        // Act
         try await Self.click(
             at: { row.wordsView.convert(NSPoint(x: 8, y: row.wordsView.bounds.midY), to: nil) }, in: window, on: row.wordsView, open: open)
         await open.scene.settle { Self.threadOpen(older, in: open) }
@@ -37,7 +35,6 @@ struct ThreadsTabClickCompositionTests {
         let tab = open.window.shownTab
         await open.close()
 
-        // Assert
         #expect(opened)
         #expect(shown)
         #expect(tab == .threads)
@@ -45,7 +42,6 @@ struct ThreadsTabClickCompositionTests {
 
     /// A click on the reply's leading padding reaches the table and opens the reply in its thread.
     @Test func aClickOnAReplyOpensItsThreadAtTheReply() async throws {
-        // Arrange
         let open = try await ThreadsTabCardsCompositionTests.launch(seedingThreadOrder: true)
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
         let older = ThreadsTabCardsCompositionTests.older
@@ -54,21 +50,18 @@ struct ThreadsTabClickCompositionTests {
         let window = try #require(open.window.window)
         let beside = { row.convert(NSPoint(x: row.bounds.minX + 2, y: row.bounds.midY), to: nil) }
 
-        // Act
         try await Self.click(at: beside, in: window, on: row, open: open)
         await open.scene.settle { Self.threadOpen(older, in: open) && Self.chosenInPanel(open) == reply }
         let opened = Self.threadOpen(older, in: open)
         let chosen = Self.chosenInPanel(open)
         await open.close()
 
-        // Assert
         #expect(opened)
         #expect(chosen == reply, "the panel brought \(String(describing: chosen)) into view, not the clicked reply")
     }
 
     /// A root's time opens and flashes the message in the conversation.
     @Test func aClickOnATimeGoesToTheMessageInTheConversation() async throws {
-        // Arrange
         let open = try await ThreadsTabCardsCompositionTests.launch(seedingThreadOrder: true)
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
         let older = ThreadsTabCardsCompositionTests.older
@@ -77,7 +70,6 @@ struct ThreadsTabClickCompositionTests {
         let time = row.timeLink
         let linked = time.onActivate != nil && !time.isHidden
 
-        // Act
         try await Self.click(at: { Self.middle(of: time) }, in: window, on: time, open: open)
         await open.scene.settle {
             open.window.shownTab == .messages && open.window.timeline.searchJump?.event == older
@@ -88,7 +80,6 @@ struct ThreadsTabClickCompositionTests {
         let panelOpened = Self.threadOpen(older, in: open)
         await open.close()
 
-        // Assert
         #expect(linked)
         #expect(tab == .messages)
         #expect(jumped == older)
@@ -98,14 +89,12 @@ struct ThreadsTabClickCompositionTests {
     /// VoiceOver's press on a card's reply opens its thread with that reply in view, as a click does, once the press has
     /// been answered.
     @Test func voiceOverPressOnACardMessageOpensItsThread() async throws {
-        // Arrange
         let open = try await ThreadsTabCardsCompositionTests.launch(seedingThreadOrder: true)
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
         let older = ThreadsTabCardsCompositionTests.older
         let reply = try EventId("$older-2:fabric.test")
         let row = try Self.rowView(of: reply, in: list)
 
-        // Act
         let client = row.messageElement.flatMap { AccessibilityElement($0) }
         let actions = client?.actions ?? []
         let pressed = actions.contains("AXPress") && client?.perform("AXPress") == true
@@ -117,7 +106,6 @@ struct ThreadsTabClickCompositionTests {
         let chosen = Self.chosenInPanel(open)
         await open.close()
 
-        // Assert
         #expect(actions.contains("AXPress"), "the message cell's actions: \(actions)")
         #expect(pressed)
         #expect(!openDuringThePress, "the press changed the window while its call waited for its answer (AXError -25200)")
@@ -127,7 +115,6 @@ struct ThreadsTabClickCompositionTests {
 
     /// VoiceOver reaches the reply's time as a separate link and goes to that reply from the Messages tab.
     @Test func voiceOverPressOnAReplyTimeGoesToTheMessage() async throws {
-        // Arrange
         let open = try await ThreadsTabCardsCompositionTests.launch(seedingThreadOrder: true)
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
         let older = ThreadsTabCardsCompositionTests.older
@@ -136,7 +123,6 @@ struct ThreadsTabClickCompositionTests {
         let message = row.messageElement.flatMap { AccessibilityElement($0) }
         let time = message?.children.first { $0.object === row.timeLink }
 
-        // Act
         let actions = time?.actions ?? []
         let pressed = actions.contains("AXPress") && time?.perform("AXPress") == true
         let duringPress = open.window.shownTab
@@ -147,7 +133,6 @@ struct ThreadsTabClickCompositionTests {
         let shown = Self.chosenInPanel(open)
         await open.close()
 
-        // Assert
         #expect(time?.role == "AXLink")
         #expect(time?.label.isEmpty == false)
         #expect(actions.contains("AXPress"))
@@ -159,7 +144,6 @@ struct ThreadsTabClickCompositionTests {
 
     /// A text selection or a press on a link leaves the Threads tab in place.
     @Test func aSelectionDragAndALinkClickOpenNothing() async throws {
-        // Arrange
         let open = try await ThreadsTabCardsCompositionTests.launch(seedingThreadOrder: true)
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
         let older = ThreadsTabCardsCompositionTests.older
@@ -173,7 +157,6 @@ struct ThreadsTabClickCompositionTests {
         let start = { words.convert(NSPoint(x: 4, y: words.bounds.midY), to: nil) }
         let end = { words.convert(NSPoint(x: min(words.bounds.width - 4, 80), y: words.bounds.midY), to: nil) }
 
-        // Act
         try await Self.drag(from: start, to: end, in: window, on: words, open: open)
         _ = await open.scene.rest()
         let openedByDrag = Self.threadOpen(older, in: open)
@@ -185,7 +168,6 @@ struct ThreadsTabClickCompositionTests {
         let tab = open.window.shownTab
         await open.close()
 
-        // Assert
         #expect(!openedByDrag)
         #expect(!openedByLink)
         #expect(tab == .threads)

@@ -19,16 +19,13 @@ import Testing
     /// forged copy could not read, decrypts with his words, and the held copy is the direct one.
     @Test func forgedBackupCopyThenTheRealDirectKeyDecrypts() async throws {
         try await Vodozemac.with { oracle in
-            // Arrange
             let world = try await ForgedWorld.make(oracle)
             _ = try await world.deliver(try await world.forgedCopy(), as: .backup(try BackupVersion("1")))
             let refs = try await world.bobWrites("The real words")
             let before = try await world.device.read(refs[0])
 
-            // Act
             let summary = try await world.device.applyToDevice([try await world.bob.event("m.room_key", world.group.roomKey(room: world.room))])
 
-            // Assert
             if case .decrypted = before {
                 Issue.record("the forged copy read Bob's message")
             }
@@ -43,18 +40,15 @@ import Testing
     /// message can no longer be read: nothing the replaced copy gave it is kept.
     @Test func eventsTheReplacedCopyDecryptedAreDecryptedAgain() async throws {
         try await Vodozemac.with { oracle in
-            // Arrange
             let world = try await ForgedWorld.make(oracle)
             _ = try await world.deliver(try await world.group.inboundCopy(at: 0), as: .backup(try BackupVersion("1")))
             let refs = try await world.bobWrites("Read with the backup's copy")
             let before = try await world.device.contents(of: refs[0])
 
-            // Act
             let summary = try await world.deliver(
                 try await world.forgedCopy(), as: .direct(.pendingDevice(curve25519: world.bob.device.curve25519, claimedEd25519: world.bob.device.ed25519)))
             let after = try await world.device.read(refs[0])
 
-            // Assert
             #expect(before?.content.bytes == world.built[0].payload.contentBytes)
             #expect(summary.improved == 1)
             if case .decrypted = after {
@@ -69,7 +63,6 @@ import Testing
     /// decrypts.
     @Test func forgedCopyNeverReplacesTheDirectOne() async throws {
         try await Vodozemac.with { oracle in
-            // Arrange
             let world = try await ForgedWorld.make(oracle)
             _ = try await world.deliver(
                 try await world.group.inboundCopy(at: 5),
@@ -79,10 +72,8 @@ import Testing
                 refs += try await world.bobWrites("Message \(index)")
             }
 
-            // Act
             let summary = try await world.deliver(try await world.forgedCopy(), as: .backup(try BackupVersion("1")))
 
-            // Assert
             #expect(summary.rejected == 1)
             #expect(try await world.device.contents(of: refs[5])?.content.bytes == world.built[5].payload.contentBytes)
             let held = try await world.held()

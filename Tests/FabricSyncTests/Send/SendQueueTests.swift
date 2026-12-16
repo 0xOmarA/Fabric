@@ -15,7 +15,6 @@ struct SendQueueTests {
     /// Three queued messages go out once each, in queue order, each under its own transaction ID; each intent succeeds
     /// and each row shows the event the server returned.
     @Test func threeQueuedSendsArePutOnceEachInQueueOrder() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let sends = try ["one", "two", "three"].map { try SendHarness.text($0) }
         var intents: [IntentID] = []
@@ -23,7 +22,6 @@ struct SendQueueTests {
             intents.append(try await harness.submit(send))
         }
 
-        // Act
         let outcomes = try await harness.settle(intents)
         var phases: [OutgoingPhase] = []
         for send in sends {
@@ -33,7 +31,6 @@ struct SendQueueTests {
         }
         let left = try await harness.intents()
 
-        // Assert
         #expect(outcomes == [.succeeded, .succeeded, .succeeded])
         #expect(harness.server.puts.map(\.transaction) == sends.map(\.transaction))
         #expect(phases == (try sends.map { .sent(try EventId("$\($0.transaction.rawValue)")) }))
@@ -43,17 +40,14 @@ struct SendQueueTests {
     /// A content above the 65,536 bytes of an event is blocked in `prepare`: the row shows the size, the intent fails,
     /// and nothing reaches the server.
     @Test func contentOverTheEventSizeLimitIsBlockedWithoutARequest() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let send = try SendHarness.text(String(repeating: "x", count: 70_000))
         let intent = try await harness.submit(send)
 
-        // Act
         let outcome = try await harness.settle(intent)
         let record = try await harness.outgoing(send.transaction)
         let intents = try await harness.intents()
 
-        // Assert
         guard case .found(let row) = record, case .blocked(.contentTooLarge(let bytes)) = row.phase else {
             Issue.record("the send was not blocked for its size: \(record)")
             return
@@ -69,7 +63,6 @@ struct SendQueueTests {
     /// (C54): with the engine idle, only the head's `PUT` exists. After the user's retry both go out, in order, the
     /// head's second `PUT` identical to its first.
     @Test func refusedHeadHoldsTheMessageBehindUntilTheUserRetries() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         harness.server.refuse(1, with: .forbidden, status: 403)
         let head = try SendHarness.text("head")
@@ -80,7 +73,6 @@ struct SendQueueTests {
         let putsWhileBlocked = harness.server.puts.map(\.transaction)
         let firstItem = try await harness.repository.items(in: SendHarness.room).first?.queue
 
-        // Act
         try await harness.submit(RetryOutgoingCommand(room: SendHarness.room, item: head.transaction))
         let retried = try await harness.settle(behindIntent)
         var phases: [OutgoingPhase] = []
@@ -90,7 +82,6 @@ struct SendQueueTests {
             }
         }
 
-        // Assert
         let forbidden = try ErrorCode("M_FORBIDDEN")
         #expect(blocked == [.failed(.rejected(forbidden)), nil])
         #expect(putsWhileBlocked == [head.transaction])

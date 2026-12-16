@@ -51,15 +51,12 @@ struct TestReadGuardTests {
     /// `#require`, `checked`, `checkedRow`, a line that checks `indices.contains(`, a dictionary's `rows[7]?`, a comment,
     /// SIGTERM, SIGKILL, an exit status, a call named in a string, and a file that installs the crash-file handler.
     @Test func theTreeWalkFindsEachKindAndNoCheckedOne() async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "planted")
         try Self.plant(Self.plantedFiles, in: root)
 
-        // Act
         let run = try await Self.guardRun(["tree", "--bare-ceiling", "0"], in: root)
         let withinTheCeiling = try await Self.guardRun(["tree", "--bare-ceiling", "1"], in: root)
 
-        // Assert
         #expect(run.status == 1)
         #expect(
             run.findings.sorted() == [
@@ -76,7 +73,6 @@ struct TestReadGuardTests {
     /// child are named by file and line, the old reads in the same file are not blamed on the change, a dictionary's
     /// optional read stays exempt, and a change without a new one passes.
     @Test func theChangedWalkNamesOnlyTheReadsAChangeAdded() async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "changed")
         try await Self.git(["init", "-q", "-b", "develop"], in: root)
         try Self.plant(["Tests/PlantedTests/Old.swift": "let old = menu.items[2]\nlet oldBare = rows[3]\n"], in: root)
@@ -96,11 +92,9 @@ struct TestReadGuardTests {
         try await Self.git(["add", "-A"], in: root)
         try await Self.git(["commit", "-q", "-m", "clean"], in: root)
 
-        // Act
         let change = try await Self.guardRun(["changed", "--base", "develop", "--head", "change"], in: root)
         let clean = try await Self.guardRun(["changed", "--base", "develop", "--head", "clean"], in: root)
 
-        // Assert
         #expect(change.status == 1)
         #expect(
             change.findings.sorted() == [
@@ -113,12 +107,10 @@ struct TestReadGuardTests {
     /// (and passes), the pinning run (`--no-write`) refuses the higher ceiling and writes nothing, and a read added past
     /// the lowered ceiling fails by name.
     @Test func theCeilingFallsWhenABareReadGoes() async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "ceiling")
         let ceiling = root.appending(path: "scripts/lib/test-read-guard.ceiling")
         try Self.plant(["Tests/PlantedTests/Rows.swift": "let a = rows[0]\nlet b = cells[1]\n", "scripts/lib/test-read-guard.ceiling": "3\n"], in: root)
 
-        // Act
         let pinned = try await Self.guardRun(["tree", "--no-write"], in: root)
         let pinnedLeft = try String(contentsOf: ceiling, encoding: .utf8)
         let lowered = try await Self.guardRun(["tree"], in: root)
@@ -126,7 +118,6 @@ struct TestReadGuardTests {
         try Self.plant(["Tests/PlantedTests/Rows.swift": "let a = rows[0]\nlet b = cells[1]\nlet c = items[2]\n"], in: root)
         let above = try await Self.guardRun(["tree"], in: root)
 
-        // Assert
         #expect(pinned.status == 1 && pinnedLeft == "3\n", "\(pinned.summary)")
         #expect(lowered.status == 0 && loweredTo == "2\n", "\(lowered.summary)")
         #expect(above.status == 1 && above.findings.contains("Tests/PlantedTests/Rows.swift:3 bare"), "\(above.findings)")
@@ -135,7 +126,6 @@ struct TestReadGuardTests {
     /// In a helper's folder, the changed walk of a change that removed a bare read writes the lower ceiling for the change
     /// to commit, and fails until it is committed with it.
     @Test func theChangedWalkLowersTheCeilingOfAChangeThatRemovedARead() async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "changed-ceiling")
         let ceiling = root.appending(path: "scripts/lib/test-read-guard.ceiling")
         try await Self.git(["init", "-q", "-b", "develop"], in: root)
@@ -145,13 +135,11 @@ struct TestReadGuardTests {
         try await Self.git(["switch", "-q", "-c", "change"], in: root)
         try Self.plant(["Tests/PlantedTests/Rows.swift": "let a = try checked(0, of: rows, \"rows\")\nlet b = cells[1]\n"], in: root)
 
-        // Act
         let first = try await Self.guardRun(["changed", "--base", "develop"], in: root)
         let written = try String(contentsOf: ceiling, encoding: .utf8)
         try await Self.git(["commit", "-q", "-am", "change"], in: root)
         let committed = try await Self.guardRun(["changed", "--base", "develop", "--head", "change"], in: root)
 
-        // Assert
         #expect(first.status == 1 && written == "1\n", "\(first.summary)")
         #expect(committed.status == 0, "\(committed.summary)")
     }

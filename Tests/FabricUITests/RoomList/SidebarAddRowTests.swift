@@ -40,11 +40,9 @@ struct SidebarAddRowTests {
     /// glyph column 6 pt down, filled as the find field is, its + in the rows' ink, and "Add rooms" where the rows'
     /// names start, in their font and ink; VoiceOver reads it as a button named for it.
     @Test func roomsEndInTheAddRowInSlacksLook() async throws {
-        // Arrange
         let (window, store) = try await Self.scene()
         let list = window.list
 
-        // Act
         let ids = list.rows.map(\.id)
         let view = try Self.addRow(list)
         let index = try #require(list.rows.firstIndex { $0.id == .add(.rooms) })
@@ -56,7 +54,6 @@ struct SidebarAddRowTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(ids == [.header(.rooms), .room(Self.alpha, .rooms), .room(Self.beta, .rooms), .add(.rooms), .header(.lowPriority)])
         #expect(height == 28)
         #expect(view.tileFrame == NSRect(x: 32, y: 6, width: 16, height: 16))
@@ -72,7 +69,6 @@ struct SidebarAddRowTests {
     /// with its trailing edge at the pill's and at least Slack's 200 pt wide; the row draws no hover while the card
     /// shows, and once the card closes the hover is the pointer's again.
     @Test func itsPressOpensItsMenuUnderTheRow() async throws {
-        // Arrange
         let (window, store) = try await Self.scene()
         let list = window.list
         var asked: [SidebarRowID] = []
@@ -85,7 +81,6 @@ struct SidebarAddRowTests {
         let view = try Self.addRow(list)
         view.showHover(true)
 
-        // Act
         let pressed = view.pressTarget.accessibilityPerformPress()
         let card = try #require(MenuCard.showing(in: window.window))
         let content = try #require(window.window.contentView)
@@ -97,7 +92,6 @@ struct SidebarAddRowTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(pressed)
         #expect(asked == [.add(.rooms)])
         #expect(frame.maxX == pill.maxX && frame.width >= 200, "\(frame) \(pill)")
@@ -111,7 +105,6 @@ struct SidebarAddRowTests {
     /// focus; Down goes on to the next header and Up comes back; Return opens its menu; Left folds Rooms away under the
     /// cursor, which goes up to Rooms' header.
     @Test func theArrowsStopOnItAndReturnOpensItsMenu() async throws {
-        // Arrange
         let (window, store) = try await Self.scene()
         let list = window.list
         var asked: [SidebarRowID] = []
@@ -128,7 +121,6 @@ struct SidebarAddRowTests {
         let left = SidebarListControllerTests.arrow(NSLeftArrowFunctionKey, 123)
         let before = window.poster.posts.count
 
-        // Act
         list.table.keyDown(with: down)
         let view = try Self.addRow(list)
         let onAdd = (list.focusedMark, list.focusedHeader, view.keyboardFocused, SidebarListControllerTests.selectedRow(list))
@@ -145,7 +137,6 @@ struct SidebarAddRowTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(onAdd.0 == .add(.rooms) && onAdd.1 == nil && onAdd.2 && onAdd.3 == .room(Self.beta, .rooms))
         #expect(announced)
         #expect(onLowPriority == .lowPriority)
@@ -156,11 +147,9 @@ struct SidebarAddRowTests {
 
     /// Words in the find field take the Add row away with the rows they do not match, and it comes back with them.
     @Test func findingTakesTheAddRowAway() async throws {
-        // Arrange
         let (window, store) = try await Self.scene()
         let list = window.list
 
-        // Act
         SidebarFindTests.find("alp", in: list)
         let finding = list.rows.map(\.id)
         SidebarFindTests.find("", in: list)
@@ -168,7 +157,6 @@ struct SidebarAddRowTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(!finding.contains(.add(.rooms)) && finding.contains(.room(Self.alpha, .rooms)))
         #expect(cleared)
     }

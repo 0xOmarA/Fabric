@@ -20,14 +20,11 @@ struct SetupRetryTests {
     @Test func aDroppedSendIsSentAgainAfterAPauseAndAnswered() async throws {
         let path = "/_matrix/client/v3/rooms/!r:fabric.test/send/m.room.message/txn-1"
         try await ProxyFixture.with(routes: [CannedRoute(method: .put, path: path, response: .json(["event_id": "$e"]))]) { fixture in
-            // Arrange
             let (retry, pauses) = Self.recordingRetry()
             try await fixture.proxy.addRule(.exactPath(path, method: .put), .dropAfterForward, times: 1)
 
-            // Act
             let answer = try await retry.send(RawAdminRequest(method: .put, path: path, body: ["body": "hi"]), bearer: "t", through: fixture.viaProxy)
 
-            // Assert
             #expect(answer.status == 200)
             #expect(fixture.upstreamRequests(for: path).count == 2)
             #expect(pauses.recorded == [.milliseconds(200)])
@@ -39,16 +36,13 @@ struct SetupRetryTests {
     @Test func aDroppedCreateRoomIsNotSentAgain() async throws {
         let path = "/_matrix/client/v3/createRoom"
         try await ProxyFixture.with(routes: [CannedRoute(method: .post, path: path, response: .json(["room_id": "!r:fabric.test"]))]) { fixture in
-            // Arrange
             let (retry, pauses) = Self.recordingRetry()
             try await fixture.proxy.addRule(.exactPath(path, method: .post), .dropAfterForward, times: 1)
 
-            // Act
             let failure = await #expect(throws: HarnessFailure.self) {
                 try await retry.send(RawAdminRequest(method: .post, path: path, body: [:]), bearer: "t", through: fixture.viaProxy)
             }
 
-            // Assert
             guard case .transport = failure else {
                 Issue.record("a dropped createRoom failed with \(String(describing: failure)), not its transport failure")
                 return
@@ -65,16 +59,13 @@ struct SetupRetryTests {
     @Test func aRequestThatIsNeverAnsweredSaysTheTestServerDidNotAnswer() async throws {
         let path = "/_matrix/client/v3/account/whoami"
         try await ProxyFixture.with(routes: [CannedRoute(method: .get, path: path, response: .json(["user_id": "@a:fabric.test"]))]) { fixture in
-            // Arrange
             let (retry, pauses) = Self.recordingRetry()
             try await fixture.proxy.addRule(.exactPath(path, method: .get), .dropAfterForward)
 
-            // Act
             let failure = await #expect(throws: HarnessFailure.self) {
                 try await retry.send(RawAdminRequest(method: .get, path: path), bearer: "t", through: fixture.viaProxy)
             }
 
-            // Assert
             guard case .testServerDidNotAnswer(let request, let attempts, _) = failure else {
                 Issue.record("a request never answered failed with \(String(describing: failure))")
                 return
@@ -92,16 +83,13 @@ struct SetupRetryTests {
             instance in
             let proxy = try await FaultProxy.start(upstream: instance.baseURL, clock: .virtual)
             do {
-                // Arrange
                 let (retry, pauses) = Self.recordingRetry()
                 let tenant = instance.tenant(test: "SetupRetryTests/registration", at: proxy.url, retry: retry)
                 try await proxy.addRule(.exactPath("/_matrix/client/v3/register", method: .post), .dropAfterForward, times: 1)
 
-                // Act
                 let alice = try await tenant.registerUser(prefix: "alice")
                 let whoami = try await instance.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/account/whoami"), as: alice)
 
-                // Assert
                 #expect(alice.userID.rawValue.hasPrefix("@" + tenant.naming.localpart(prefix: "alice", number: 1 + SetupRetry.retryNumberStep) + ":"))
                 #expect(whoami.status == 200)
                 #expect(await tenant.users.map(\.userID) == [alice.userID])

@@ -18,17 +18,14 @@ struct TypingModelTests {
 
     /// The account's own user is never listed; Alice is, with her name in the room.
     @Test func typingModelExcludesOwnUser() async throws {
-        // Arrange
         let store = try await Self.prepared()
         let source = ScriptedEphemeral()
         let model = TypingModel(source: source, room: Self.room, account: PresentationStore.me, readers: store.readers, feed: store.feed)
         await model.applied(atLeast: 1)
 
-        // Act
         source.setTyping([PresentationStore.me, PresentationStore.alice], in: Self.room)
         await model.applied(atLeast: 2)
 
-        // Assert
         #expect(model.typing == [TypingMember(user: PresentationStore.alice, name: .named(UserText("Alice")))])
         await store.release()
     }
@@ -36,7 +33,6 @@ struct TypingModelTests {
     /// A list without Alice replaces the one with her: the model shows the map's list for the room as it is, never a
     /// union with what it showed before.
     @Test func typingListIsReplacedNotMerged() async throws {
-        // Arrange
         let store = try await Self.prepared()
         let source = ScriptedEphemeral()
         let model = TypingModel(source: source, room: Self.room, account: PresentationStore.me, readers: store.readers, feed: store.feed)
@@ -44,18 +40,15 @@ struct TypingModelTests {
         source.setTyping([PresentationStore.alice, PresentationStore.bob], in: Self.room)
         await model.applied(atLeast: 2)
 
-        // Act
         source.setTyping([PresentationStore.bob], in: Self.room)
         await model.applied(atLeast: 3)
 
-        // Assert
         #expect(model.typing.map(\.user) == [PresentationStore.bob])
         await store.release()
     }
 
     /// When the account's sync stops (the lease ends and the maps empty), the list empties.
     @Test func typingClearsWhenSyncStops() async throws {
-        // Arrange
         let store = try await Self.prepared()
         let source = ScriptedEphemeral()
         let model = TypingModel(source: source, room: Self.room, account: PresentationStore.me, readers: store.readers, feed: store.feed)
@@ -64,11 +57,9 @@ struct TypingModelTests {
         await model.applied(atLeast: 2)
         let before = model.typing.map(\.user)
 
-        // Act
         source.stopSync()
         await model.applied(atLeast: 3)
 
-        // Assert
         #expect(before == [PresentationStore.alice])
         #expect(model.typing.isEmpty)
         await store.release()
@@ -79,7 +70,6 @@ struct TypingModelTests {
     /// taken only once the previous read was applied (two listeners reading at once could apply the older list last and
     /// leave "Bob is typing" on screen with nothing to wake the model again).
     @Test func typingChangeDuringAMembershipReadIsShownAfterIt() async throws {
-        // Arrange
         let store = try await Self.prepared()
         let source = ScriptedEphemeral()
         let model = TypingModel(source: source, room: Self.room, account: PresentationStore.me, readers: store.readers, feed: store.feed)
@@ -89,12 +79,10 @@ struct TypingModelTests {
         await model.applied(atLeast: 2)
         source.replaceTypingAfterNextSnapshot([], in: Self.room)
 
-        // Act
         try await store.join(Self.other, name: "Other")
         await model.applied(atLeast: 4)
         let applicationsAtSnapshots = source.stopRecording()
 
-        // Assert
         #expect(applicationsAtSnapshots == [0, 1, 2, 3])
         #expect(model.typing.isEmpty)
         #expect(model.applications == 4)

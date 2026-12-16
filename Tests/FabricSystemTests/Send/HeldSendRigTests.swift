@@ -16,12 +16,10 @@ struct HeldSendRigTests {
     /// it again in the 61 s after, past the room send's longest retry pause (60 s), so a second send would have gone.
     @Test func bobReceivesAHeldMessageOnlyThroughSendNowAndOnce() async throws {
         try await SendRig.with(named: "held-send-now") { rig in
-            // Arrange
             let (bob, room) = try await Self.roomWithBob(rig)
             let transaction = try TransactionId("held-send-now")
             try await Self.sendOffline("written offline", transaction: transaction, in: room, rig: rig)
 
-            // Act
             try await rig.rig.time.advance(by: .seconds(3_600))
             try await rig.settle()
             try await rig.app.command("path", ["interface": "en0"])
@@ -33,7 +31,6 @@ struct HeldSendRigTests {
             try await rig.settle()
             let afterSendNow = try await Self.bodies(in: room, as: bob, rig: rig)
 
-            // Assert
             #expect(whileHeld.isEmpty)
             #expect(afterSendNow == ["written offline"])
             #expect(rig.puts(in: room).count == 1)
@@ -43,18 +40,15 @@ struct HeldSendRigTests {
     /// Offline for 59 minutes 59 seconds, then online: the message goes by itself, and Bob reads it once.
     @Test func bobReceivesAMessageThatWaitedLessThanAnHour() async throws {
         try await SendRig.with(named: "held-short") { rig in
-            // Arrange
             let (bob, room) = try await Self.roomWithBob(rig)
             try await Self.sendOffline("just in time", transaction: try TransactionId("held-short"), in: room, rig: rig)
 
-            // Act
             try await rig.rig.time.advance(by: .seconds(3_599))
             try await rig.settle()
             try await rig.app.command("path", ["interface": "en0"])
             try await rig.settle()
             let received = try await Self.bodies(in: room, as: bob, rig: rig)
 
-            // Assert
             #expect(received == ["just in time"])
         }
     }
@@ -62,14 +56,12 @@ struct HeldSendRigTests {
     /// Offline for an hour, Delete, then online: Bob reads nothing, and the server received no request of it.
     @Test func bobReceivesNothingOfAHeldMessageDeleted() async throws {
         try await SendRig.with(named: "held-delete") { rig in
-            // Arrange
             let (bob, room) = try await Self.roomWithBob(rig)
             let transaction = try TransactionId("held-delete")
             try await Self.sendOffline("never meant", transaction: transaction, in: room, rig: rig)
             try await rig.rig.time.advance(by: .seconds(3_600))
             try await rig.settle()
 
-            // Act
             try await rig.submit(raw: CancelOutgoingCommand(room: room, item: transaction), room: room)
             try await rig.settle()
             try await rig.app.command("path", ["interface": "en0"])
@@ -78,7 +70,6 @@ struct HeldSendRigTests {
             try await rig.settle()
             let received = try await Self.bodies(in: room, as: bob, rig: rig)
 
-            // Assert
             #expect(received.isEmpty)
             #expect(rig.puts(in: room).isEmpty)
         }

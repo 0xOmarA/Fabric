@@ -10,14 +10,11 @@ struct RoleConnectionSizesTests {
     /// the app keeps the host's. Before, every host connection took the host's sizes from its lease's role, so
     /// BB-A22's agent wrote through an 8 MB page cache and read through two 4 MB readers.
     @Test func hostBehavingAsTheAgentOpensItsStoresWithTheAgentsSizes() {
-        // Arrange
         let roles: [RuntimeRole] = [.app, .agent, .host(.agent), .host(.app)]
 
-        // Act
         let profiles = roles.map(\.connectionProfile)
         let readers = roles.map(\.readerCount)
 
-        // Assert
         #expect(profiles == [.app, .agent, .agent, .host])
         #expect(readers == [.forRole(.app), .forRole(.agent), .forRole(.agent), .forRole(.host)])
         #expect(readers.map(\.value) == [4, 1, 1, 2])

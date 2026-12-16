@@ -22,7 +22,6 @@ struct AccountOperationIntegrationTests {
     @Test
     func crossSigningResetKilledAfterUia401ResumesToCompletion() async throws {
         try await AccountOperationHarness.with { harness in
-            // Arrange
             let first = try CrossSigningResetOperation.master(of: harness.alice.userID, key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
             _ = try await harness.raw(.post, "/_matrix/client/v3/keys/device_signing/upload", body: ["master_key": first.jsonValue()], as: harness.alice)
                 .requiring(status: 200..<300, path: "device_signing/upload")
@@ -34,11 +33,9 @@ struct AccountOperationIntegrationTests {
                 return
             }
 
-            // Act
             let request = try await harness.answer(intent, as: CrossSigningResetOperation.self, with: .password(Passphrase(harness.alice.password)))
             let settled = try await harness.run(until: intent, settles: .gone)
 
-            // Assert
             let uploads = harness.sender.requests(.uploadCrossSigningKeys)
             let resent = try JSONDocument.parse(uploads.last?.body ?? []).root
             #expect(parked == .parked)
@@ -57,7 +54,6 @@ struct AccountOperationIntegrationTests {
     @Test
     func wrongPasswordRepromptsThenDeviceDeletionIsReadBack() async throws {
         try await AccountOperationHarness.with { harness in
-            // Arrange
             let second = try await harness.secondDevice()
             let intent = try await harness.submit(DeviceManagementCommand.delete(DeleteDevicesOperation(devices: [second.deviceID])))
             try await harness.run(until: intent, settles: .parked)
@@ -68,11 +64,9 @@ struct AccountOperationIntegrationTests {
                 return
             }
 
-            // Act
             try await harness.answer(intent, as: DeleteDevicesOperation.self, with: .password(Passphrase(harness.alice.password)))
             let settled = try await harness.run(until: intent, settles: .gone)
 
-            // Assert
             #expect(reparked == .parked)
             #expect(rejected.stageError == .rejected(.forbidden))
             #expect(settled == .gone)
@@ -90,16 +84,13 @@ struct AccountOperationIntegrationTests {
     @Test
     func profileEditsAndRenameApplyInOrder() async throws {
         try await AccountOperationHarness.with { harness in
-            // Arrange
             let firstEdit = try await harness.submit(AccountOperationCommand(ProfileEditOperation.set(field: "displayname", value: "Alice One")))
             let secondEdit = try await harness.submit(AccountOperationCommand(ProfileEditOperation.set(field: "displayname", value: "Alice Two")))
             let rename = try await harness.submit(
                 DeviceManagementCommand.rename(RenameDeviceOperation(device: harness.alice.deviceID, name: "Work laptop")))
 
-            // Act
             let settled = try await harness.run(untilGone: [rename, firstEdit, secondEdit])
 
-            // Assert
             #expect(settled == [.gone, .gone, .gone])
             #expect(try await harness.standing(of: firstEdit) == .gone)
             #expect(try await harness.standing(of: secondEdit) == .gone)
@@ -117,17 +108,14 @@ struct AccountOperationIntegrationTests {
     @Test
     func passwordChangeKeepsOtherSessions() async throws {
         try await AccountOperationHarness.with { harness in
-            // Arrange
             let other = try await harness.secondDevice()
             let change = ChangePasswordOperation(newPassword: try StrongPassword("A-new-password-for-alice-1"), otherSessions: .keep)
             let intent = try await harness.submit(AccountOperationCommand(change))
             try await harness.run(until: intent, settles: .parked)
             try await harness.answer(intent, as: ChangePasswordOperation.self, with: .password(Passphrase(harness.alice.password)))
 
-            // Act
             let settled = try await harness.run(until: intent, settles: .gone)
 
-            // Assert
             #expect(settled == .gone)
             #expect(try await harness.passwordLogin("A-new-password-for-alice-1") == 200)
             #expect(try await harness.passwordLogin(harness.alice.password) == 403)
@@ -146,14 +134,12 @@ struct AccountOperationIntegrationTests {
     @Test
     func adminBehavesAgainstTuwunel() async throws {
         try await AccountOperationHarness.with(owner: .serverOperator) { harness in
-            // Arrange
             let bob = try await harness.server.registerUser(prefix: "bob")
             let reads = AccountReads(context: harness.context)
             let bobContext = try harness.context(
                 of: bob, key: try AccountKey("11bb22cc33dd44ee55ff667788990011"), facts: FixedPolicyFacts(.moderating))
             let trace = TraceID.random()
 
-            // Act
             var locks: [ModerationSwitch] = []
             var suspensions: [ModerationSwitch] = []
             for action in [ModerationAction.lock(.on), .lock(.off), .suspend(.on), .suspend(.off)] {
@@ -174,7 +160,6 @@ struct AccountOperationIntegrationTests {
             let refusedOperation = await Self.remoteFailure(
                 AdminModerationOperation(user: harness.alice.userID, action: .lock(.on)), in: bobContext)
 
-            // Assert
             #expect(locks == [.on, .off])
             #expect(suspensions == [.on, .off])
             #expect(harness.sender.requests(.setAdminLockUser).map(\.body) == [Array(#"{"locked":true}"#.utf8), Array(#"{"locked":false}"#.utf8)])
@@ -195,20 +180,17 @@ struct AccountOperationIntegrationTests {
     @Test
     func deviceReadShowsTheRenameAndAnUnknownDeviceIsNotFound() async throws {
         try await AccountOperationHarness.with { harness in
-            // Arrange
             let reads = AccountReads(context: harness.context)
             let missing = try DeviceId("NOSUCHDEVICE")
             let rename = try await harness.submit(
                 DeviceManagementCommand.rename(RenameDeviceOperation(device: harness.alice.deviceID, name: "Studio Mac")))
             try await harness.run(until: rename, settles: .gone)
 
-            // Act
             let device = try await reads.device(harness.alice.deviceID, trace: TraceID.random())
             let unknown = await netOutcome { () async throws(NetworkFailure) in
                 try await reads.device(missing, trace: TraceID.random())
             }
 
-            // Assert
             #expect(device.deviceId == harness.alice.deviceID)
             #expect(device.displayName == "Studio Mac")
             #expect(unknown.networkFailure == .rejected(.notFound, status: 404))
@@ -226,7 +208,6 @@ struct AccountOperationIntegrationTests {
     @Test
     func contactsListTokenRequestsAddAndDeleteAgainstTuwunel() async throws {
         try await AccountOperationHarness.with { harness in
-            // Arrange
             let listed = try await harness.raw(.get, "/_matrix/client/v3/capabilities", as: harness.alice).requiring(status: 200..<300, path: "capabilities")
             let tuwunelAllows = try listed.document().root.member("capabilities").member("m.3pid_changes").decode(Bool.self, at: "enabled")
             _ = try await harness.proxy.addRule(
@@ -239,7 +220,6 @@ struct AccountOperationIntegrationTests {
             let remove = try await harness.submit(ThreePidCommand(.remove(medium: .email, address: "alice@example.org")))
             let number = try PhoneNumber(country: "GB", number: "07700900000")
 
-            // Act
             let contacts = try await reads.contacts(trace: TraceID.random())
             let email = await netOutcome { () async throws(NetworkFailure) in
                 try await tokens.contactEmail("alice@example.org", at: homeserver, trace: TraceID.random())
@@ -252,7 +232,6 @@ struct AccountOperationIntegrationTests {
             let dismissed = try await harness.dismiss(add)
             let removed = try await harness.run(until: remove, settles: .gone)
 
-            // Assert
             let emailBody = try JSONDocument.parse(harness.sender.requests(.requestTokenTo3PIDEmail).first?.body ?? []).root
             #expect(tuwunelAllows == false)
             #expect(contacts.isEmpty)
@@ -273,20 +252,17 @@ struct AccountOperationIntegrationTests {
     @Test
     func bindAndUnbindAreRefusedAsUnrecognizedByTuwunel() async throws {
         try await AccountOperationHarness.with { harness in
-            // Arrange
             let binding = IdentityServerBinding(
                 contact: ValidatedContact(sid: "abc123987", clientSecret: "d0nt-T3ll"), server: try IdentityServerURL(validating: "https://example.org"))
             let bind = try await harness.submit(ThreePidCommand(.bind(binding)))
             let unbind = try await harness.submit(ThreePidCommand(.unbind(medium: .email, address: "alice@example.org", identityServer: .remembered)))
 
-            // Act
             try await harness.run(until: bind, settles: .gone)
             let bindReason = try await harness.terminalReason(of: bind)
             _ = try await harness.dismiss(bind)
             try await harness.run(until: unbind, settles: .gone)
             let unbindReason = try await harness.terminalReason(of: unbind)
 
-            // Assert
             let unrecognized = try ErrorCode("M_UNRECOGNIZED")
             #expect(bindReason == .rejected(unrecognized))
             #expect(unbindReason == .rejected(unrecognized))
@@ -301,12 +277,10 @@ struct AccountOperationIntegrationTests {
     @Test
     func passwordResetTokenRequestsAnswerTypedErrorsFromTuwunel() async throws {
         try await AccountOperationHarness.with { harness in
-            // Arrange
             let tokens = ValidationTokens(sender: harness.sender)
             let homeserver = harness.context.homeserver
             let number = try PhoneNumber(country: "GB", number: "07700900000")
 
-            // Act
             let email = await netOutcome { () async throws(NetworkFailure) in
                 try await tokens.passwordResetEmail("alice@example.org", at: homeserver, trace: TraceID.random())
             }
@@ -314,7 +288,6 @@ struct AccountOperationIntegrationTests {
                 try await tokens.passwordResetPhone(number, at: homeserver, trace: TraceID.random())
             }
 
-            // Assert
             let log = try await harness.proxy.log().filter { $0.path.hasPrefix("/_matrix/client/v3/account/password/") }
             #expect(email.networkFailure == .rejected(.threepidDenied, status: 403))
             #expect(phone.networkFailure == .rejected(.unrecognized, status: 404))

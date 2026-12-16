@@ -34,7 +34,6 @@ struct SearchDamageCompositionTests {
     /// the query runs, and once the app's drain rebuilt the directories (no rebuild waits and the probe finds Alice) the
     /// same text suggests Alice from the local people again.
     @Test func damagedPeopleTableMakesSuggestionsUnavailableAndTheOwnersRebuildRestoresAlice() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             scene.transport.answer(.post, Self.userDirectoryPath, status: 200, body: #"{"limited":false,"results":[]}"#)
             try await Self.nameAlice(in: try RoomId("!room0:fabric.test"), of: account.key, scene: scene)
@@ -51,7 +50,6 @@ struct SearchDamageCompositionTests {
         let before = try await probe.health()
         let commits = owner.feed.subscribeToEveryCommit()
 
-        // Act
         model.suggestions.search("alice")
         await open.scene.settle { Self.finished(model.suggestions.state) }
         let damaged = model.suggestions.state
@@ -62,7 +60,6 @@ struct SearchDamageCompositionTests {
         let again = model.suggestions.state
         await open.close()
 
-        // Assert
         #expect(before == SearchHealth(requested: [], answer: .damaged))
         #expect(damaged == .unavailable)
         #expect(requests > 0)
@@ -74,7 +71,6 @@ struct SearchDamageCompositionTests {
     /// damaged, the owner commits the message index rebuild request while the query runs, and once the app's drain
     /// rebuilt and re-indexed the index the same query lists the room's three messages.
     @Test func damagedMessageIndexFailsThePaneQueryAndTheOwnersRebuildListsTheThreeMessages() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 3) { scene, account in
             try await SearchTableSurgery.corruptFirstLeaf(of: .messages, account: account.key, in: scene)
         }
@@ -85,7 +81,6 @@ struct SearchDamageCompositionTests {
         let before = try await probe.health()
         let commits = owner.feed.subscribeToEveryCommit()
 
-        // Act
         pane.search(for: "message")
         await open.scene.settle { Self.finished(pane.page.model.state) }
         let failed = if case .failed = pane.page.model.state { true } else { false }
@@ -96,7 +91,6 @@ struct SearchDamageCompositionTests {
         let hits = pane.page.cards.count
         await open.close()
 
-        // Assert
         #expect(before == SearchHealth(requested: [], answer: .damaged))
         #expect(failed)
         #expect(requests > 0)

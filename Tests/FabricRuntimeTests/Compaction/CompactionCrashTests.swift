@@ -31,11 +31,9 @@ struct CompactionCrashTests {
     /// leaves exactly the reference's final store.
     @Test(arguments: CompactionCrash.all)
     func crashAtEveryCompactionChunkLosesNothing(_ crash: CompactionCrash) async throws {
-        // Arrange
         let seed = try await Self.seeded.value
         let world = try CrashWorld(root: try seed.clone(into: TestScratch.newFolder(named: "world")))
 
-        // Act
         let killed = try await world.run(rules: [crash.rule]) { process async throws in
             let store = try await CompactionStore.open(at: process.incarnation.root, checkpoints: .manual)
             process.onEnd { await store.release() }
@@ -49,7 +47,6 @@ struct CompactionCrashTests {
             return CompactionRecovery(left: left, resumed: try await Fingerprint.of(store))
         }
 
-        // Assert
         try #require(seed.stages.count == CompactionCrash.chunks + 1, "the reference run took \(seed.stages.count - 1) chunks")
         let recovery = try recovered.outcome.get()
         #expect(seed.stages.allSatisfy { $0.orphans == 0 })

@@ -13,7 +13,6 @@ struct MessageLinkPreviewGalleryTests {
     /// Every wide preview reserves the C42 crop at the same document width.
     @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
     func aWideCropHasTheAuthoredHeight(appearance: ComponentGalleryAppearance, banner: Bool) throws {
-        // Arrange
         let column: CGFloat = 420
         let size = CGSize(width: 200, height: banner ? 20 : 200)
         let image = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
@@ -25,7 +24,6 @@ struct MessageLinkPreviewGalleryTests {
         let hide = NSButton()
         let card = MessageLinkPreview(frame: .zero, radius: 8, hideControl: hide, hideSymbol: { nil })
 
-        // Act
         let layout = LinkPreviewLayout(
             column: column, siteLine: 16, title: "A new page", titleType: Self.title,
             summary: nil, summaryType: Self.summary, image: .wide)
@@ -39,7 +37,6 @@ struct MessageLinkPreviewGalleryTests {
 
         try GalleryOutput.composer.save(bitmap, as: "link-wide-\(appearance)-\(banner ? "banner" : "square")")
 
-        // Assert
         #expect(GalleryInk.bands(of: hide) == 0)
         #expect(picture == CGRect(x: 10, y: 52, width: 400, height: 209.5))
         #expect(layout.size.height == picture.maxY + 10)
@@ -48,7 +45,6 @@ struct MessageLinkPreviewGalleryTests {
     /// Native picture and Hide Preview mirror with the label without recalculating from a stale row width.
     @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
     func theNativeCardMirrorsTheMeasuredPictureAndButton(appearance: ComponentGalleryAppearance, mirrored: Bool) throws {
-        // Arrange
         let layout = LinkPreviewLayout(
             column: 236, siteLine: 16, title: "A preview with a long title", titleType: Self.title,
             summary: "Words in a narrow column", summaryType: Self.summary, image: .thumbnail)
@@ -61,7 +57,6 @@ struct MessageLinkPreviewGalleryTests {
             MessageGalleryPictures.panel(CGRect(x: 0, y: 0, width: 40, height: 40), fill: .systemTeal)
         }?.cgImage)
 
-        // Act
         card.userInterfaceLayoutDirection = mirrored ? .rightToLeft : .leftToRight
         card.show(
             layout, ink: LinkPreviewInk(
@@ -73,7 +68,7 @@ struct MessageLinkPreviewGalleryTests {
         let bitmap = try #require(ComponentGallery.bitmap(size: layout.size, appearance: appearance) { _ in card })
 
         try GalleryOutput.composer.save(bitmap, as: "link-thumbnail-\(appearance)-\(mirrored ? "rtl" : "ltr")")
-        // Assert
+
         #expect(bitmap.pixelsWide == 472)
         #expect(!card.picture.isHidden)
         #expect(card.picture.frame == CGRect(x: mirrored ? 10 : 146, y: 32, width: 80, height: 80))
@@ -85,7 +80,6 @@ struct MessageLinkPreviewGalleryTests {
     /// Hide remains reachable at rest and its icon appears independently on hover and keyboard focus.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func hideIsDrawnOnHoverAndKeyboardFocus(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let layout = LinkPreviewLayout(
             column: 250, siteLine: 16, title: nil, titleType: Self.title,
             summary: nil, summaryType: Self.summary, image: nil)
@@ -96,7 +90,6 @@ struct MessageLinkPreviewGalleryTests {
             layout, ink: LinkPreviewInk(site: NSAttributedString(string: "example.org"), title: nil, summary: nil,
                                         image: nil, fill: .controlBackgroundColor, edge: .separatorColor, skeleton: .controlColor))
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: layout.size, appearance: appearance) { _ in card })
         card.updateHideControl(hovered: false, focused: false)
         let rest = hide.image
@@ -105,7 +98,6 @@ struct MessageLinkPreviewGalleryTests {
         card.updateHideControl(hovered: false, focused: true)
         let focus = hide.image
 
-        // Assert
         #expect(!hide.isHidden && !hide.frame.isEmpty)
         #expect(rest == nil && hover === glyph && focus === glyph)
         #expect(card.picture.isHidden && bitmap.pixelsWide == 500)

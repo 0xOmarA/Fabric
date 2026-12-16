@@ -14,7 +14,6 @@ struct OwnerLockBookTests {
     /// waiter owns the store and the book lists no wait of it.
     @Test(arguments: [LockContest.sameIdentity, .otherIdentity])
     func aBlockedAcquisitionIsBookedWithWhoHoldsItsLockUntilItTakesIt(_ contest: LockContest) async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let store = fixture.store
         let modules = fixture.modules
@@ -27,13 +26,11 @@ struct OwnerLockBookTests {
         }
         _ = await activity.quiescent(waitingOnlyOn: [FileLeaseAcquirer.holderWaitSource])
 
-        // Act
         let blocked = OwnerLockBook.process.waits(of: waiter)
         _ = consume lease
         _ = try await acquisition.value
         let afterwards = OwnerLockBook.process.waits(of: waiter)
 
-        // Assert
         let path = store.paths.ownerLock.path(percentEncoded: false)
         let expected: OwnerLockHolder = contest == .sameIdentity ? .itself : .other(holder)
         #expect(blocked == [OwnerLockWait(path: path, holder: expected)])
@@ -45,14 +42,11 @@ extension OwnerLockBookTests {
     /// A debug build keeps the process's book, which the in-process rig reads; a release build, the shipped app's,
     /// keeps none, so it books no lock and lists no wait.
     @Test func onlyADebugBuildKeepsTheBook() {
-        // Arrange
         let process = OwnerLockBook.process
 
-        // Act
         let debug = OwnerLockBook.kept(in: .debug)
         let release = OwnerLockBook.kept(in: .release)
 
-        // Assert
         #expect(debug === process)
         #expect(OwnerLockBook.kept === process)
         #expect(release == nil)

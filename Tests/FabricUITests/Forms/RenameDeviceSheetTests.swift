@@ -13,7 +13,6 @@ import Testing
 struct RenameDeviceSheetTests {
     /// Idle: the field has the focus and the name, and Save, pressed as VoiceOver presses it, sends.
     @Test func theFieldTakesTheFocusAndSaveSends() async throws {
-        // Arrange
         AssistiveClient.announce()
         defer { AssistiveClient.withdraw() }
         let name = RenameSheetName("Travel Phone")
@@ -23,14 +22,12 @@ struct RenameDeviceSheetTests {
         let field = try #require(Self.fields(in: hosted.view).first)
         let save = try #require(await Self.element(labelled: SessionsCopy.save, in: hosted.window))
 
-        // Act
         let focused = hosted.window.firstResponder === field || hosted.window.firstResponder === field.currentEditor()
         let pressed = save.perform("AXPress")
         await withCheckedContinuation { (resumed: CheckedContinuation<Void, Never>) in
             DispatchQueue.main.async { resumed.resume() }
         }
 
-        // Assert
         #expect(focused)
         #expect(field.stringValue == "Travel Phone")
         #expect(save.enabled)
@@ -40,7 +37,6 @@ struct RenameDeviceSheetTests {
 
     /// Busy: Save waits (disabled) and the typed name stays; a refusal is said in the sheet.
     @Test func saveWaitsWhileBusyAndTheSheetSaysARefusal() async throws {
-        // Arrange
         AssistiveClient.announce()
         defer { AssistiveClient.withdraw() }
         let name = RenameSheetName("Phone")
@@ -48,11 +44,9 @@ struct RenameDeviceSheetTests {
         let hosted = Self.host(name: name, busy: true, failure: failure) {}
         defer { hosted.window.contentViewController = nil }
 
-        // Act
         let save = try #require(await Self.element(labelled: SessionsCopy.save, in: hosted.window))
         let texts = Self.texts(in: hosted.window)
 
-        // Assert
         #expect(!save.enabled)
         #expect(Self.fields(in: hosted.view).first?.stringValue == "Phone")
         #expect(texts.contains(failure), "\(texts)")

@@ -16,7 +16,6 @@ struct LedgerHistoryCompactionTests {
     /// by an older build. The last ten history records share a chunk with ten search entries.
     /// Neither store touches the other room.
     @Test func forgottenRoomHistoryGoesAfterItsEventsAtMostAChunkBoundAtATime() async throws {
-        // Arrange
         let store = try await CompactionStore.make()
         let forgotten = try RoomId("!gone:example.org")
         let kept = try RoomId("!kept:example.org")
@@ -36,10 +35,8 @@ struct LedgerHistoryCompactionTests {
         let recordsBefore = try await store.historyRecords(in: forgotten)
         try await store.forget(forgotten)
 
-        // Act
         let outcomes = try await store.drain(store.job(policy: try Self.policy(budget: 1 << 40, periodCommits: 20_000)))
 
-        // Assert
         #expect(recordsBefore == 50)
         #expect(outcomes.prefix(8).map(\.processed) == [17, 20, 13, 0, 20, 20, 20, 7])
         let remaining = try await store.read { snapshot throws(StoreFailure) in
@@ -56,7 +53,6 @@ struct LedgerHistoryCompactionTests {
     /// for 5 records of each kind: the pruning phase deletes the oldest 45 in chunks of 20, 20 and 5 and keeps the
     /// newest 5; the same store under a budget that pays for 5,000 keeps them all.
     @Test func compactionTrimsTheHistoryToItsShareOfTheStoreLimit() async throws {
-        // Arrange
         let small = try await CompactionStore.make(named: "small")
         let large = try await CompactionStore.make(named: "large")
         let room = try RoomId("!busy:example.org")
@@ -65,11 +61,9 @@ struct LedgerHistoryCompactionTests {
             try await store.history(50, prefix: "x", in: room)
         }
 
-        // Act
         let smallOutcomes = try await small.drain(small.job(policy: try Self.policy(budget: 4_000_000, periodCommits: 1)))
         try await large.drain(large.job(policy: try Self.policy(budget: 4_000_000_000, periodCommits: 1)))
 
-        // Assert
         #expect(Array(smallOutcomes.prefix(3)).map(\.processed) == [20, 20, 5])
         #expect(try await small.historyEvents() == (45..<50).map { "$x\($0)" })
         #expect(try await large.historyRecords(in: room) == 50)

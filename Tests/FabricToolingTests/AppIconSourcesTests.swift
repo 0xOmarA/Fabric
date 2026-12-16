@@ -98,13 +98,10 @@ struct AppIconSourcesTests {
     /// `app_icon_stacks` lists the appearances of AppIcon's own stacks, light, dark and tintable, and neither a layer
     /// named AppIcon inside another asset's stack nor that asset's appearance.
     @Test func stacksAreReadFromTheCataloguesListing() async throws {
-        // Arrange
         let listing = Self.listing
 
-        // Act
         let read = try await Self.script("app_icon_stacks \"$1\"", [listing])
 
-        // Assert
         #expect(read.status == 0, "\(read.standardError)")
         #expect(read.standardOutput.split(separator: "\n") == ["NSAppearanceNameDarkAqua", "NSAppearanceNameAqua", "ISAppearanceTintable"])
     }
@@ -112,53 +109,42 @@ struct AppIconSourcesTests {
     /// A listing whose first AppIcon stack, the dark one, is an icon image lists only the light and tintable stacks, so
     /// the step's check names the dark one.
     @Test func aListingWithoutTheDarkStackListsOnlyTheLight() async throws {
-        // Arrange
         let stack = try #require(Self.listing.range(of: "\"AssetType\" : \"IconImageStack\""))
         let listing = Self.listing.replacingCharacters(in: stack, with: "\"AssetType\" : \"Icon Image\"")
 
-        // Act
         let read = try await Self.script("app_icon_stacks \"$1\"", [listing])
 
-        // Assert
         #expect(read.standardOutput.split(separator: "\n") == ["NSAppearanceNameAqua", "ISAppearanceTintable"])
     }
 
     /// `app_icon_sizes` reads every size from 16 to 1024 pixels out of an icon file that holds them all, the @2x images
     /// at twice their name's size.
     @Test func everySizeIsReadFromAnIconFile() async throws {
-        // Arrange
         let file = try await Self.icns(holding: Self.everySize)
 
-        // Act
         let read = try await Self.script("app_icon_sizes \"$1\"", [file.path(percentEncoded: false)])
 
-        // Assert
         #expect(read.status == 0, "\(read.standardError)")
         #expect(read.standardOutput.split(separator: "\n") == ["16", "32", "64", "128", "256", "512", "1024"])
     }
 
     /// An icon file without its 1024 pixel image reads without 1024, and a file iconutil cannot read fails the read.
     @Test func aMissingSizeOrAnUnreadableFileIsSeen() async throws {
-        // Arrange
         let file = try await Self.icns(holding: Self.everySize.filter { $0.pixels != 1024 })
         let unreadable = try Tooling.makeScratchDirectory().appending(path: "AppIcon.icns")
         try Data("not an icon".utf8).write(to: unreadable)
 
-        // Act
         let read = try await Self.script("app_icon_sizes \"$1\"", [file.path(percentEncoded: false)])
         let failed = try await Self.script("app_icon_sizes \"$1\"", [unreadable.path(percentEncoded: false)])
 
-        // Assert
         #expect(read.standardOutput.split(separator: "\n") == ["16", "32", "64", "128", "256", "512"])
         #expect(failed.status != 0)
     }
 
     /// The accent colour set holds DESIGN.md 2.6.7's four `accent` values: standard, dark, Increase Contrast and both.
     @Test func accentColourHoldsItsFourValues() throws {
-        // Arrange
         let url = Tooling.repositoryRoot.appending(path: "Packaging/Assets.xcassets/AccentColor.colorset/Contents.json")
 
-        // Act
         let set = try JSONDecoder().decode(ColourSet.self, from: Data(contentsOf: url))
         let values = Dictionary(uniqueKeysWithValues: set.colors.map { entry in
             let appearances = (entry.appearances ?? []).map { "\($0.appearance)=\($0.value)" }.sorted().joined(separator: ",")
@@ -166,7 +152,6 @@ struct AppIconSourcesTests {
             return (appearances, rgb)
         })
 
-        // Assert
         #expect(
             values == ["": 0x1264A3, "luminosity=dark": 0x1D9BD1, "contrast=high": 0x0B4F84, "contrast=high,luminosity=dark": 0x5CC0E6],
             "\(values.mapValues { String($0, radix: 16) })")
@@ -176,17 +161,14 @@ struct AppIconSourcesTests {
     /// FabricUI's symbol catalogue holds exactly the four custom symbols of DESIGN.md 2.8, each a symbol set with its own
     /// SVG, which the icon step then requires by name in the compiled catalogue.
     @Test func theFourCustomSymbolsAreInTheirCatalogue() throws {
-        // Arrange
         let folder = Tooling.repositoryRoot.appending(path: "Sources/FabricUI/Design/Symbols.xcassets")
 
-        // Act
         let sets = try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)).filter { $0.hasSuffix(".symbolset") }.sorted()
         let withoutTheirSVG = sets.filter { set in
             let name = String(set.dropLast(".symbolset".count))
             return !FileManager.default.fileExists(atPath: folder.appending(path: "\(set)/\(name).svg").path(percentEncoded: false))
         }
 
-        // Assert
         #expect(sets == ["fabric.face.smiling.badge.plus.symbolset", "fabric.face.smiling.symbolset", "fabric.shield.dotted.symbolset", "fabric.slash.square.symbolset"])
         #expect(withoutTheirSVG.isEmpty, "\(withoutTheirSVG)")
     }

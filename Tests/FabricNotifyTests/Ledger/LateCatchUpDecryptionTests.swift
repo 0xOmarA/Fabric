@@ -59,20 +59,17 @@ struct LateCatchUpDecryptionTests {
     /// A limited catch-up response leaves gap work, so its episode stays open after the final segment; the mention
     /// that decrypts afterwards is presented individually with highlight relevance and is not counted in a summary.
     @Test func lateDecryptedMentionTakesAnIndividualSlotWhileItsEpisodeIsOpen() async throws {
-        // Arrange
         let fixture = try await Self.prepared()
         try await fixture.sync(Self.room, [.encrypted("$late", from: Self.alice, age: Self.twoHours)], limited: true, origin: LedgerOrigins.catchUp())
         let waiting = try await fixture.candidate(Self.room, try EventId("$late"))
         let episodes = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.episodes(in: snapshot) }
 
-        // Act
         try await fixture.decrypt(Self.room, try EventId("$late"), type: "m.room.message", content: Self.mention)
         let decided = try await fixture.candidate(Self.room, try EventId("$late"))
         let presented = try await Self.presentedRow(fixture, of: try EventId("$late"))
         let summary = try await fixture.summary(Self.room)
         let after = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.episodes(in: snapshot) }
 
-        // Assert
         #expect(waiting?.state == .awaitingDecryption)
         #expect(episodes.count == 1)
         #expect(decided?.state == .shown(.individual))
@@ -86,18 +83,15 @@ struct LateCatchUpDecryptionTests {
     /// A response without a gap ends its episode at its final segment; the mention that decrypts afterwards joins
     /// the room's summary as a highlight and gets no individual notification.
     @Test func lateDecryptedMentionJoinsTheSummaryOnceItsEpisodeEnded() async throws {
-        // Arrange
         let fixture = try await Self.prepared()
         try await fixture.sync(Self.room, [.encrypted("$late", from: Self.alice, age: Self.twoHours)], origin: LedgerOrigins.catchUp())
         let episodes = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.episodes(in: snapshot) }
 
-        // Act
         try await fixture.decrypt(Self.room, try EventId("$late"), type: "m.room.message", content: Self.mention)
         let decided = try await fixture.candidate(Self.room, try EventId("$late"))
         let presented = try await Self.presentedRow(fixture, of: try EventId("$late"))
         let summary = try await fixture.summary(Self.room)
 
-        // Assert
         #expect(episodes.isEmpty)
         #expect(decided?.state == .summarised)
         #expect(presented == nil)
@@ -109,20 +103,17 @@ struct LateCatchUpDecryptionTests {
     /// An open episode whose room already holds its 3 individual grants has no budget for the room: the mention that
     /// decrypts afterwards joins the summary.
     @Test func lateDecryptedMentionJoinsTheSummaryWhenTheRoomAllowanceIsSpent() async throws {
-        // Arrange
         let fixture = try await Self.prepared()
         let clear = (0..<3).map { TestEvent.text("$m\($0)", from: Self.alice, "ping \($0)", age: Self.twoHours, mentions: [LedgerFixture.me]) }
         let events = [TestEvent.encrypted("$late", from: Self.alice, age: Self.twoHours)] + clear
         try await fixture.sync(Self.room, events, limited: true, origin: LedgerOrigins.catchUp())
         let granted = try await fixture.candidates(Self.room).filter { $0.state == .shown(.individual) }.count
 
-        // Act
         try await fixture.decrypt(Self.room, try EventId("$late"), type: "m.room.message", content: Self.mention)
         let decided = try await fixture.candidate(Self.room, try EventId("$late"))
         let presented = try await Self.presentedRow(fixture, of: try EventId("$late"))
         let summary = try await fixture.summary(Self.room)
 
-        // Assert
         #expect(granted == 3)
         #expect(decided?.state == .summarised)
         #expect(presented == nil)

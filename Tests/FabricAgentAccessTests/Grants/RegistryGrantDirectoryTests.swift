@@ -49,13 +49,11 @@ struct RegistryGrantDirectoryTests {
     /// ask choices (renaming turned off here, every other ask on), then denied; an unmeasured principal is
     /// unidentifiable.
     @Test func standingFollowsTheRegistryAtEachRequest() async throws {
-        // Arrange
         let world = try await Self.world("standing")
         let peer = AccessWorld.measuredPeer(Self.client).principal
         let options = GrantOptions(encrypted: .included, asks: AskChoices(notAsked: [.renaming]), files: .dontAsk, sends: .notify, pushes: .off)
         let body = GrantBody(scope: .readAndSend, options: options, consentedClasses: [.read, .converse], grantedAt: nil)
 
-        // Act
         let before = await world.directory.standing(of: peer)
         try await world.writer.approve(try Self.request(world.sealing), grants: [AccessWorld.aliceKey: body])
         await world.grants.noteChanged()
@@ -64,7 +62,6 @@ struct RegistryGrantDirectoryTests {
         let denied = await world.directory.standing(of: peer)
         let stranger = await world.directory.standing(of: AccessWorld.peer("stranger").principal)
 
-        // Assert
         #expect(before == .notApproved(Self.client.key))
         guard case .approved(let standing) = approved else {
             Issue.record("expected approved, got \(approved)")
@@ -82,18 +79,15 @@ struct RegistryGrantDirectoryTests {
     /// A Read Only approval reads back Read Only, consenting to read alone, so dispatch's step 3 refuses the client
     /// every tool above Read Only (`CatalogGuaranteeTests`): the writer never widens the scope the user chose.
     @Test func readOnlyApprovalReadsBackReadOnly() async throws {
-        // Arrange
         let world = try await Self.world("read-only")
         let peer = AccessWorld.measuredPeer(Self.client).principal
         let options = GrantOptions(encrypted: .included, asks: .everything, files: .dontAsk, sends: .notify, pushes: .off)
         let body = GrantBody(scope: .read, options: options, consentedClasses: [.read], grantedAt: nil)
 
-        // Act
         try await world.writer.approve(try Self.request(world.sealing), grants: [AccessWorld.aliceKey: body])
         await world.grants.noteChanged()
         let approved = await world.directory.standing(of: peer)
 
-        // Assert
         guard case .approved(let standing) = approved else {
             Issue.record("expected approved, got \(approved)")
             return
@@ -105,7 +99,6 @@ struct RegistryGrantDirectoryTests {
     /// AA-T11's quota leg through the production quotas: the new conversations charged by one agent start are still
     /// charged after `agent.sqlite` is reopened by the next, and the upload byte quota refuses the byte past 200 MiB.
     @Test func quotasSurviveANewAgentStart() async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "quotas"))
         let clock = FixedServerClock(now: ServerInstant(milliseconds: 1_728_000_000_000))
         let first = AgentStoreQuotas(store: try await AgentStatusStore.open(paths, profile: .host), clock: clock)
@@ -113,7 +106,6 @@ struct RegistryGrantDirectoryTests {
             _ = await first.charge([.newConversation], client: AccessWorld.client, account: AccessWorld.aliceKey)
         }
 
-        // Act
         let next = AgentStoreQuotas(store: try await AgentStatusStore.open(paths, profile: .host), clock: clock)
         let last = await next.charge([.newConversation], client: AccessWorld.client, account: AccessWorld.aliceKey)
         let over = await next.charge([.newConversation], client: AccessWorld.client, account: AccessWorld.aliceKey)
@@ -121,7 +113,6 @@ struct RegistryGrantDirectoryTests {
         let oneMore = await next.charge(bytes: 1, client: AccessWorld.client, account: AccessWorld.aliceKey)
         let reads = await next.charge([.read], client: AccessWorld.client, account: AccessWorld.aliceKey)
 
-        // Assert
         #expect(last == .charged(QuotaReceipt(client: AccessWorld.client, account: AccessWorld.aliceKey, classes: [.newConversation], at: clock.now)))
         #expect(over == .refused(retryAfter: .milliseconds(86_400_000)))
         #expect(allBytes == .granted)

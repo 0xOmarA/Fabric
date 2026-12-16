@@ -22,16 +22,13 @@ import UniformTypeIdentifiers
 struct HandedFileNameTests {
     /// A picture sent without an extension is shown under its sent name and handed to the system named with its type.
     @Test func aPictureSentWithoutAnExtensionReachesTheSystemNamedWithItsType() throws {
-        // Arrange
         let media = MediaMessage(
             url: try ImageLoadingRig.uri("photo"),
             info: MediaInfo(byteCount: .valid(try ByteCount(3_000)), mimeType: .hint(try MIMEType("image/png"))))
         let entry = GalleryEntry(try ImageLoadingRig.item(media, name: "IMG_31be47"))
 
-        // Act
         let promise = FilesFilePromise(entry: entry) { _, _, finished in finished(.failed) }
 
-        // Assert
         #expect(entry.fileName.value == "IMG_31be47")
         #expect(entry.shownName == "IMG_31be47")
         #expect(entry.saveName == "IMG_31be47.png")
@@ -52,7 +49,6 @@ struct HandedFileNameTests {
     /// name line, the viewer's title, the Files tab's row and search's preview title; only what is handed
     /// to the system carries the type.
     @Test func everyLabelShowsTheNameAsSent() async throws {
-        // Arrange
         let room = try RoomId("!labels:example.org")
         let store = try await ListsStore.make(named: "labels")
         try await store.join(room, name: "Labels", members: [ListsStore.alice])
@@ -62,7 +58,6 @@ struct HandedFileNameTests {
         window.layout()
         let rig = try ImageLoadingRig(named: "labels-files")
 
-        // Act
         let row = try #require(PictureTileTests.row("$img", in: window))
         let rowLine = row.drawnLines.first { $0.style == .fileName }?.text
         let item = try #require(window.timeline.displayed.compactMap { item -> MediaItem? in
@@ -79,7 +74,6 @@ struct HandedFileNameTests {
         let previewTitle = preview.window?.title
         preview.window?.close()
 
-        // Assert
         #expect(rowLine == "IMG_31be47")
         #expect(viewer.shownName == "IMG_31be47")
         #expect(document.nameLabel.stringValue == "IMG_31be47")

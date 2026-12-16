@@ -9,14 +9,12 @@ struct SetupPageGalleryTests {
     /// A tall mark pushes the title down. Starting to scroll must not move the fields vertically.
     @Test(arguments: [30.0, 64.0])
     func signInKeepsItsHeaderAndTitleAnchors(headerHeight: CGFloat) throws {
-        // Arrange
         let view = SetupPageLayoutView(frame: .zero, arrangement: .centred)
         let header = NSView()
         let title = NSView()
         let field = NSView()
         view.install([row(.header, height: headerHeight, view: header), row(.title, height: 52, view: title), row(.field, height: 46, view: field)])
 
-        // Act
         view.frame.size = CGSize(width: 1280, height: 800)
         view.layoutRows()
         let wideField = field.frame
@@ -24,7 +22,6 @@ struct SetupPageGalleryTests {
         view.frame.size = CGSize(width: 360, height: 240)
         view.layoutRows()
 
-        // Assert
         #expect(!wideScrolled)
         #expect(header.frame.midY == SetupPageMetrics.headerCentre)
         #expect(title.frame.minY == (headerHeight == 30 ? SetupPageMetrics.titleTop : header.frame.maxY + 24))
@@ -39,20 +36,17 @@ struct SetupPageGalleryTests {
 
     /// Catches losing the first-run inset, kicker clearance or title anchor when the viewport narrows.
     @Test func stepKeepsItsTitleAndFitsTheLeadingInset() {
-        // Arrange
         let view = SetupPageLayoutView(frame: .zero, arrangement: .step)
         let kicker = NSView()
         let title = NSView()
         view.install([row(.kicker, height: 14, view: kicker), row(.title, height: 52, view: title)])
 
-        // Act
         view.frame.size = CGSize(width: 1280, height: 800)
         view.layoutRows()
         let wideTitle = title.frame
         view.frame.size = CGSize(width: 440, height: 220)
         view.layoutRows()
 
-        // Assert
         #expect(wideTitle == CGRect(x: 77, y: 120, width: 660, height: 52))
         #expect(title.frame == CGRect(x: 20, y: 120, width: 400, height: 52))
         #expect(kicker.frame.maxY == 92)
@@ -61,24 +55,20 @@ struct SetupPageGalleryTests {
 
     /// Catches an oversized gap in the account-setup waiting page.
     @Test func accountSetupKeepsItsSpinnerNearTheTitle() {
-        // Arrange
         let view = SetupPageLayoutView(frame: .zero, arrangement: .centred)
         let title = NSView()
         let spinner = NSView()
         view.install([row(.title, height: 52, view: title), row(.spinner, height: 16, view: spinner)])
 
-        // Act
         view.frame.size = CGSize(width: 760, height: 480)
         view.layoutRows()
 
-        // Assert
         #expect(spinner.frame.minY - title.frame.maxY == 16)
     }
 
     /// The notice slot stays in place when empty, and expands for a refusal that needs another line.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func reservedNoticeKeepsItsRowAndFitsLongerContent(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let view = SetupPageLayoutView(frame: .zero, arrangement: .step)
         let title = NSTextField(labelWithString: "Enter your recovery key")
         title.font = .boldSystemFont(ofSize: 26)
@@ -95,7 +85,6 @@ struct SetupPageGalleryTests {
         let refusal = measure.reservingSpace(for: row(.fieldLine, height: 36, view: warning))
         let size = CGSize(width: 760, height: 480)
 
-        // Act
         view.install([titleRow, empty, actionsRow])
         let ready = try #require(render(view, size: size, appearance: appearance))
         let initialY = actions.frame.minY
@@ -104,7 +93,6 @@ struct SetupPageGalleryTests {
         try GalleryOutput.signIn.save(ready, as: "notice-reserved-\(appearance)")
         try GalleryOutput.signIn.save(failed, as: "notice-expanded-\(appearance)")
 
-        // Assert
         #expect(empty.views.isEmpty && empty.height == 22)
         #expect(refusal.kind == .notice)
         #expect(warning.frame.height == 36)

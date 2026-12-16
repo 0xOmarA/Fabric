@@ -10,14 +10,11 @@ import Testing
 struct SymbolButtonFocusTests {
     /// Mistake: AppKit's default mask, the image's own shape, so the focus ring thickens the cross.
     @Test func aSymbolButtonsFocusRingIsItsSquare() throws {
-        // Arrange
         let close = FormButton(symbol: SymbolUse(.xmark, 13, .semibold), label: FormsCopy.close, ink: .metaText)
         close.frame = CGRect(x: 0, y: 0, width: 28, height: 28)
 
-        // Act
         let mask = close.focusRingMaskBounds
 
-        // Assert
         #expect(mask == close.bounds, "\(mask) in \(close.bounds)")
     }
 }

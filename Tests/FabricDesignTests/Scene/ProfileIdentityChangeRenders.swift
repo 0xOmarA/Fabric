@@ -20,7 +20,6 @@ import Testing
 struct ProfileIdentityChangeRenders {
     /// Mistake: the panel redrawn for the changed identity drops or moves its action row, or keeps the Verified row.
     @Test func anIdentityChangeInPlaceKeepsTheActionRow() throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "details")
         let size = DesignSize(width: 320, height: 680)
         let user = try UserId("@mara:example.org")
@@ -36,7 +35,6 @@ struct ProfileIdentityChangeRenders {
         window.contentView = panel.view
         defer { window.close() }
 
-        // Act
         var outputs: [(verified: RenderOutput, changed: RenderOutput)] = []
         var slots: [(verified: [CGRect], changed: [CGRect])] = []
         for appearance in RenderSet.a.appearances {
@@ -52,7 +50,6 @@ struct ProfileIdentityChangeRenders {
             slots.append((verifiedSlots, changedSlots))
         }
 
-        // Assert
         #expect(outputs.count == 2)
         for (verified, changed) in outputs {
             let before = RenderedText.texts(in: verified.sidecar)

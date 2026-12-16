@@ -26,13 +26,10 @@ struct PlainBodyTests {
         ["**not bold** # not a heading\n> not a quote", #"p("**not bold** # not a heading" br "> not a quote")"#],
     ])
     func plainBodyLineStructureMatchesGolden(_ pair: [String]) {
-        // Arrange
         let body = pair[0]
 
-        // Act
         let document = RichContent.document(plainBody: body)
 
-        // Assert
         #expect(DocumentDump.dump(document) == pair[1])
     }
 
@@ -45,35 +42,28 @@ struct PlainBodyTests {
         ["reply\n> later quote", "reply\n> later quote"],
     ])
     func replyFallbackLinesAreStrippedFromTheBody(_ pair: [String]) {
-        // Arrange
         let body = pair[0]
 
-        // Act
         let stripped = ReplyFallback.strip(body: body)
 
-        // Assert
         #expect(stripped == pair[1])
     }
 
     /// A message that replies to nothing keeps its leading quote: only replies lose a fallback.
     @Test func standaloneMessageKeepsItsLeadingQuote() throws {
-        // Arrange
         let reply = RoomMessageContent(
             body: "> quoted\n\nreply", kind: .text(TextMessage()),
             relatesTo: RelatesToContent(inReplyTo: InReplyTo(eventId: try EventId("$target"))))
         let standalone = RoomMessageContent(body: "> quoted\n\nreply", kind: .text(TextMessage()))
 
-        // Act
         let documents = [RichContent.document(for: reply), RichContent.document(for: standalone)]
 
-        // Assert
         #expect(documents.map(DocumentDump.dump) == [#"p("reply")"#, #"p("> quoted") p("reply")"#])
     }
 
     /// A reply's formatted body loses its `mx-reply` and is preferred over the body; an unknown format falls
     /// back to the body.
     @Test func formattedReplyLosesMxReplyAndUnknownFormatsUseTheBody() throws {
-        // Arrange
         let relation = RelatesToContent(inReplyTo: InReplyTo(eventId: try EventId("$target")))
         let html = RoomMessageContent(
             body: "> <@a:x.org> q\n\nanswer",
@@ -82,10 +72,8 @@ struct PlainBodyTests {
         let unknown = RoomMessageContent(
             body: "plain", kind: .notice(TextMessage(formatted: FormattedBody(format: .unknown("org.example.md"), body: "**md**"))))
 
-        // Act
         let documents = [RichContent.document(for: html), RichContent.document(for: unknown)]
 
-        // Assert
         #expect(documents.map(DocumentDump.dump) == [#"p(b("answer"))"#, #"p("plain")"#])
     }
 }

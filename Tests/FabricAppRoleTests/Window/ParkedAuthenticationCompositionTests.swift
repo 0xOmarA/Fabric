@@ -46,7 +46,6 @@ struct ParkedAuthenticationCompositionTests {
     /// step, Continue in Browser opens the stage's fallback page, and Done sends `POST /delete_devices` again with an
     /// `auth` of the session alone, which the server accepts.
     @Test func deviceSignOutCompletesThroughSSOFallback() async throws {
-        // Arrange
         let open = try await Self.launch()
         open.scene.transport.answer(.post, Self.deleteDevicesPath, status: 200, body: "{}")
         open.scene.transport.answerOnce(.post, Self.deleteDevicesPath, status: 401, body: Self.challenge(stage: "m.login.sso", session: "sso-session"))
@@ -57,7 +56,6 @@ struct ParkedAuthenticationCompositionTests {
         await open.scene.settle { Self.asks(stages.state) || sessions.state.notice != nil }
         let asked = stages.state
 
-        // Act
         stages.openBrowserPage()
         await open.scene.settle { Self.asks(stages.state) || sessions.state.notice != nil }
         let afterOpening = Self.browserStep(of: stages.state)
@@ -68,7 +66,6 @@ struct ParkedAuthenticationCompositionTests {
         let opened = try Self.recorder(of: open).openedInBrowser
         await open.close()
 
-        // Assert
         let page = try #require(URL(string: "\(Self.homeserver)/_matrix/client/v3/auth/m.login.sso/fallback/web?session=sso-session"))
         let request = UIAStageRequest(session: try UIASessionID("sso-session"), step: .completeInBrowser(page, .fallback(.sso)), previousAttempt: .none)
         #expect(asked == .asking(request))
@@ -85,7 +82,6 @@ struct ParkedAuthenticationCompositionTests {
     /// past its authentication, the sheet saying Checking… and the action still running its journal. The journal's later steps
     /// (the own key query, signatures, secret storage, backup) are EI 1.28's and its tests'.
     @Test func resetIdentityCompletesThroughTheOAuthStage() async throws {
-        // Arrange
         let open = try await Self.launch()
         let transport = open.scene.transport
         let account = "https://offline.invalid/account/reset"
@@ -102,7 +98,6 @@ struct ParkedAuthenticationCompositionTests {
         await open.scene.settle { Self.asks(stages.state) || Self.hasFinished(actions.state) }
         let asked = stages.state
 
-        // Act
         stages.openBrowserPage()
         await open.scene.settle { Self.asks(stages.state) || Self.hasFinished(actions.state) }
         let afterOpening = Self.browserStep(of: stages.state)
@@ -114,7 +109,6 @@ struct ParkedAuthenticationCompositionTests {
         let opened = try Self.recorder(of: open).openedInBrowser
         await open.close()
 
-        // Assert
         let page = try #require(URL(string: account))
         let request = UIAStageRequest(session: try UIASessionID("oauth-session"), step: .completeInBrowser(page, .accountManagement), previousAttempt: .none)
         #expect(asked == .asking(request))
@@ -129,7 +123,6 @@ struct ParkedAuthenticationCompositionTests {
     /// Done while the server still lists the browser stage asks again, with the step back at Continue in Browser and
     /// the sheet saying the server has not confirmed yet; opening the page again and Done then complete the sign-out.
     @Test func browserStepTheServerHasNotConfirmedIsAskedAgain() async throws {
-        // Arrange
         let open = try await Self.launch()
         let transport = open.scene.transport
         let challenge = Self.challenge(stage: "m.login.sso", session: "sso-session")
@@ -144,7 +137,6 @@ struct ParkedAuthenticationCompositionTests {
         stages.openBrowserPage()
         await open.scene.settle { Self.asks(stages.state) || sessions.state.notice != nil }
 
-        // Act
         stages.finishBrowserStep()
         await open.scene.settle { Self.asks(stages.state) || sessions.state.notice != nil }
         let unconfirmed = stages.state
@@ -157,7 +149,6 @@ struct ParkedAuthenticationCompositionTests {
         let opened = try Self.recorder(of: open).openedInBrowser
         await open.close()
 
-        // Assert
         guard case .asking(let request) = unconfirmed else {
             Issue.record("the unconfirmed step was not asked again: \(unconfirmed)")
             return
@@ -172,7 +163,6 @@ struct ParkedAuthenticationCompositionTests {
     /// A stage type Fabric does not know opens its fallback page, and cancelling the sheet then ends the sign-out as
     /// cancelled by the user, with nothing sent again.
     @Test func unknownStageUsesTheFallbackAndCancelEndsTyped() async throws {
-        // Arrange
         let open = try await Self.launch()
         open.scene.transport.answer(
             .post, Self.deleteDevicesPath, status: 401, body: Self.challenge(stage: "org.example.custom", session: "custom-session"))
@@ -184,7 +174,6 @@ struct ParkedAuthenticationCompositionTests {
         stages.openBrowserPage()
         await open.scene.settle { Self.asks(stages.state) || sessions.state.notice != nil }
 
-        // Act
         stages.cancel()
         await open.scene.settle { sessions.state.notice != nil || Self.asks(stages.state) }
         let notice = sessions.state.notice
@@ -193,7 +182,6 @@ struct ParkedAuthenticationCompositionTests {
         let left = try await open.scene.intentStates("account.deleteDevices", of: open.account.key)
         await open.close()
 
-        // Assert
         let page = try #require(URL(string: "\(Self.homeserver)/_matrix/client/v3/auth/org.example.custom/fallback/web?session=custom-session"))
         #expect(opened == [page])
         #expect(notice == .cancelled)
@@ -204,7 +192,6 @@ struct ParkedAuthenticationCompositionTests {
     /// A server that lists an email flow before a password flow gets the password: the sheet asks for it once, and the
     /// device is signed out with an `m.login.password` stage.
     @Test func deviceSignOutWithEmailFirstFlowCompletesWithPassword() async throws {
-        // Arrange
         let open = try await Self.launch()
         let transport = open.scene.transport
         transport.answer(.post, Self.deleteDevicesPath, status: 200, body: "{}")
@@ -218,7 +205,6 @@ struct ParkedAuthenticationCompositionTests {
         await open.scene.settle { Self.asks(stages.state) || sessions.state.notice != nil }
         let asked = stages.state
 
-        // Act
         stages.submitPassword("correct horse")
         await open.scene.settle { sessions.state.notice != nil || Self.asks(stages.state) }
         let notice = sessions.state.notice
@@ -226,7 +212,6 @@ struct ParkedAuthenticationCompositionTests {
         let sheet = stages.state
         await open.close()
 
-        // Assert
         guard case .asking(let request) = asked else {
             Issue.record("the sheet was not asked: \(asked)")
             return
@@ -247,7 +232,6 @@ struct ParkedAuthenticationCompositionTests {
     /// password again with the refusal marked (what the host's sign-out line cancels on); cancelling then ends the
     /// sign-out cancelled with the one wrong attempt sent.
     @Test func refusedPasswordIsAskedAgainMarkedRefused() async throws {
-        // Arrange
         let open = try await Self.launch()
         let transport = open.scene.transport
         transport.answer(
@@ -260,7 +244,6 @@ struct ParkedAuthenticationCompositionTests {
         sessions.confirmSignOut()
         await open.scene.settle { Self.asks(stages.state) || sessions.state.notice != nil }
 
-        // Act
         stages.submitPassword("wrong horse")
         await open.scene.settle { Self.asks(stages.state) || sessions.state.notice != nil }
         let askedAgain = stages.state
@@ -270,7 +253,6 @@ struct ParkedAuthenticationCompositionTests {
         let requests = transport.count(.post, Self.deleteDevicesPath)
         await open.close()
 
-        // Assert
         let request = UIAStageRequest(
             session: try UIASessionID("pw"), step: .collectPassword(.user(AppScene.me.rawValue)), previousAttempt: .rejected(.forbidden))
         #expect(askedAgain == .asking(request))
@@ -281,14 +263,12 @@ struct ParkedAuthenticationCompositionTests {
     /// A server whose only flow needs an email address, which a parked operation cannot validate, ends the sign-out
     /// with the typed reason without showing the sheet: one request, no stage asked, and no intent left in the lane.
     @Test func deviceSignOutWithOnlyAnEmailFlowEndsWithoutAsking() async throws {
-        // Arrange
         let open = try await Self.launch()
         open.scene.transport.answer(
             .post, Self.deleteDevicesPath, status: 401, body: Self.challenge(stage: "m.login.email.identity", session: "email-session"))
         let sessions = try await Self.sessions(of: open)
         let stages = open.session.settings.stages
 
-        // Act
         sessions.requestSignOut(of: [Self.oldDevice])
         sessions.confirmSignOut()
         await open.scene.settle { sessions.state.notice != nil || Self.asks(stages.state) }
@@ -298,7 +278,6 @@ struct ParkedAuthenticationCompositionTests {
         let left = try await open.scene.intentStates("account.deleteDevices", of: open.account.key)
         await open.close()
 
-        // Assert
         let flows = [UIAFlow(stages: [.emailIdentity])]
         #expect(notice == .failed(.authenticationUnavailable(.unsupported(flows))))
         #expect(sheet == .idle)
@@ -311,7 +290,6 @@ struct ParkedAuthenticationCompositionTests {
     /// and no second stage asked (the sheet says Checking… while the reset goes on), instead of ending as if the server
     /// had refused an answer Fabric never sent.
     @Test func resetIdentitySendsTheDummyStageAfterThePassword() async throws {
-        // Arrange
         let open = try await Self.launchForReset()
         let transport = open.scene.transport
         transport.answer(.post, Self.uploadPath, status: 200, body: "{}")
@@ -323,7 +301,6 @@ struct ParkedAuthenticationCompositionTests {
         actions.confirm()
         await open.scene.settle { Self.showsAuthenticationSheet(open.window.form, of: stages) || Self.hasFinished(actions.state) }
 
-        // Act
         stages.submitPassword("correct horse")
         await open.scene.settle { transport.count(.post, Self.uploadPath) >= 3 || Self.hasFinished(actions.state) }
         let rested = await open.scene.rest()
@@ -332,7 +309,6 @@ struct ParkedAuthenticationCompositionTests {
         let askedAgain = Self.asks(stages.state)
         await open.close()
 
-        // Assert
         #expect(bodies.count == 3)
         guard case .object(let password)? = Self.auth(of: bodies.dropLast().last) else {
             Issue.record("the second upload carried no auth object")
@@ -348,7 +324,6 @@ struct ParkedAuthenticationCompositionTests {
     /// A server that lists `m.login.dummy` again after it was sent, with nothing more completed, gets it once: the reset
     /// ends with the typed no-progress reason, with three uploads and no second sheet.
     @Test func resetIdentitySendsARepeatedDummyStageOnce() async throws {
-        // Arrange
         let open = try await Self.launchForReset()
         let transport = open.scene.transport
         transport.answer(.post, Self.uploadPath, status: 200, body: "{}")
@@ -361,7 +336,6 @@ struct ParkedAuthenticationCompositionTests {
         actions.confirm()
         await open.scene.settle { Self.showsAuthenticationSheet(open.window.form, of: stages) || Self.hasFinished(actions.state) }
 
-        // Act
         stages.submitPassword("correct horse")
         await open.scene.settle { Self.hasFinished(actions.state) && open.window.form == nil }
         let rested = await open.scene.rest()
@@ -370,7 +344,6 @@ struct ParkedAuthenticationCompositionTests {
         let sheets = open.window.statistics.authenticationSheets
         await open.close()
 
-        // Assert
         #expect(action == .finished(.resetIdentity, .failed(.connection(.authenticationUnavailable(.noProgress(.dummy))))))
         #expect(bodies.count == 3)
         #expect(Self.auth(of: bodies.last) == ["type": "m.login.dummy", "session": "reset"])
@@ -381,7 +354,6 @@ struct ParkedAuthenticationCompositionTests {
     /// An identity reset whose server asks for `m.login.terms` with an empty `policies` object answers it by itself:
     /// the second upload carries `{type, session}`, and no sheet is shown.
     @Test func resetIdentityAnswersPolicyFreeTermsWithoutASheet() async throws {
-        // Arrange
         let open = try await Self.launchForReset()
         let transport = open.scene.transport
         transport.answer(.post, Self.uploadPath, status: 200, body: "{}")
@@ -390,7 +362,6 @@ struct ParkedAuthenticationCompositionTests {
             body: #"{"session":"terms","flows":[{"stages":["m.login.terms"]}],"params":{"m.login.terms":{"policies":{}}}}"#)
         let actions = open.session.settings.securityActions
 
-        // Act
         actions.begin(.resetIdentity)
         actions.confirm()
         await open.scene.settle { transport.count(.post, Self.uploadPath) >= 2 || Self.hasFinished(actions.state) }
@@ -399,7 +370,6 @@ struct ParkedAuthenticationCompositionTests {
         let sheets = open.window.statistics.authenticationSheets
         await open.close()
 
-        // Assert
         #expect(bodies.count == 2)
         #expect(Self.auth(of: bodies.last) == ["type": "m.login.terms", "session": "terms"])
         #expect(rested == .resting)
@@ -409,13 +379,11 @@ struct ParkedAuthenticationCompositionTests {
     /// An identity reset whose server confirms it only by email, which the sheet cannot validate, ends with the typed
     /// reason that names the flows, without showing the sheet and with one upload.
     @Test func resetIdentityWithOnlyAnEmailFlowEndsWithoutAsking() async throws {
-        // Arrange
         let open = try await Self.launchForReset()
         let transport = open.scene.transport
         transport.answer(.post, Self.uploadPath, status: 401, body: Self.challenge(stage: "m.login.email.identity", session: "email"))
         let actions = open.session.settings.securityActions
 
-        // Act
         actions.begin(.resetIdentity)
         actions.confirm()
         await open.scene.settle { Self.hasFinished(actions.state) }
@@ -425,7 +393,6 @@ struct ParkedAuthenticationCompositionTests {
         let sheets = open.window.statistics.authenticationSheets
         await open.close()
 
-        // Assert
         let flows = [UIAFlow(stages: [.emailIdentity])]
         #expect(action == .finished(.resetIdentity, .failed(.connection(.authenticationUnavailable(.unsupported(flows))))))
         #expect(uploads == 1)
@@ -436,7 +403,6 @@ struct ParkedAuthenticationCompositionTests {
     /// A device sign-out whose server asks for `m.login.terms` with policies shows the window's sheet with a box per
     /// policy; ticking every box and Continue answer the stage with `{type, session}`, and the device is signed out.
     @Test func deviceSignOutAsksForTermsInTheSheet() async throws {
-        // Arrange
         let open = try await Self.launch()
         let transport = open.scene.transport
         let terms = """
@@ -451,7 +417,6 @@ struct ParkedAuthenticationCompositionTests {
         await open.scene.settle { Self.showsAuthenticationSheet(open.window.form, of: stages) || sessions.state.notice != nil }
         let shownForm = Self.showsAuthenticationSheet(open.window.form, of: stages)
 
-        // Act
         stages.setAccepted("privacy", true)
         stages.setAccepted("tos", true)
         stages.acceptTerms()
@@ -462,7 +427,6 @@ struct ParkedAuthenticationCompositionTests {
         let sheets = open.window.statistics.authenticationSheets
         await open.close()
 
-        // Assert
         #expect(shownForm)
         #expect(rested == .resting)
         #expect(sheets == 1)
@@ -477,7 +441,6 @@ struct ParkedAuthenticationCompositionTests {
     /// sheets' 420 pt wide and exactly as large as the page asks. The password typed into the page and its Continue answer the stage, the sheet
     /// ends and the device is signed out.
     @Test func aPasswordStageIsASettingsSheetOnTheSettingsWindow() async throws {
-        // Arrange
         let open = try await Self.launch()
         let transport = open.scene.transport
         transport.answer(.post, Self.deleteDevicesPath, status: 200, body: "{}")
@@ -496,7 +459,6 @@ struct ParkedAuthenticationCompositionTests {
             page.pageView.page.title
         )
 
-        // Act
         page.pageView.onEdit(.password, "correct horse")
         page.perform(.submitStage)
         await open.scene.settle { sessions.state.notice != nil && open.window.form == nil }
@@ -506,7 +468,6 @@ struct ParkedAuthenticationCompositionTests {
         let bodies = transport.requests(.post, Self.deleteDevicesPath)
         await open.close()
 
-        // Assert
         #expect(shown.0)
         #expect(shown.1)
         #expect(shown.2 == [.titled, .fullSizeContentView])

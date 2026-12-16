@@ -40,12 +40,10 @@ struct SecurityRecoveryCompositionTests {
     /// restore starts fetching rooms; nothing is written to secret storage. The restore's first fetch is awaited only
     /// once the key was accepted, so a refusal fails the test instead of waiting for a fetch that never comes.
     @Test func backupKeyEnteredAsRecoveryRestoresAndTrustsTheBackup() async throws {
-        // Arrange
         let key = try BackupPrivateKey.generate()
         let open = try await Self.launch(version: key)
         let gateway = Self.gateway(open)
 
-        // Act
         let result = await Self.perform(on: gateway, in: open, .enterRecovery(.recoveryKey(RecoveryKeyCodec.encode(key.key.secret))), consent: nil, responder: LateSheet())
         if result == .completed(.backupKeyAccepted) {
             await open.scene.transport.waitForRequests(1, .get, prefix: "/_matrix/client/v3/room_keys/keys/")
@@ -54,7 +52,6 @@ struct SecurityRecoveryCompositionTests {
         let writes = Self.secretWrites(open)
         await open.close()
 
-        // Assert
         #expect(result == .completed(.backupKeyAccepted))
         #expect(backup == HeldBackup(source: .userEntry, trust: .keyMatchesTrustedKey))
         #expect(writes == [])
@@ -63,17 +60,14 @@ struct SecurityRecoveryCompositionTests {
     /// A backup key that opens no version the server has, typed as the recovery key of an account without secret storage,
     /// is refused as wrong input, and nothing is held.
     @Test func wrongBackupKeyIsRefused() async throws {
-        // Arrange
         let open = try await Self.launch(version: try BackupPrivateKey.generate())
         let gateway = Self.gateway(open)
         let other = RecoveryKeyCodec.encode(try BackupPrivateKey.generate().key.secret)
 
-        // Act
         let result = await Self.perform(on: gateway, in: open, .enterRecovery(.recoveryKey(other)), consent: nil, responder: LateSheet())
         let backup = try await Self.backup(open)
         await open.close()
 
-        // Assert
         #expect(result == .refused(.recoveryInputWrong))
         #expect(backup == HeldBackup(source: nil, trust: .untrusted))
     }
@@ -82,7 +76,6 @@ struct SecurityRecoveryCompositionTests {
     /// server here publishes no identity, so the adoption ends `secretsDoNotMatchIdentity`), and is never taken for a
     /// backup key.
     @Test func secretStorageKeyStillGoesToAdoption() async throws {
-        // Arrange
         let storage = SecretStorageKey.generate()
         let open = try await Self.launch(version: try BackupPrivateKey.generate()) { scene, account in
             try await Self.storeSecretStorage(describing: storage, in: account, of: scene)
@@ -93,12 +86,10 @@ struct SecurityRecoveryCompositionTests {
         }
         let gateway = Self.gateway(open)
 
-        // Act
         let result = await Self.perform(on: gateway, in: open, .enterRecovery(.recoveryKey(storage.recoveryKey)), consent: nil, responder: LateSheet())
         let backup = try await Self.backup(open)
         await open.close()
 
-        // Assert
         #expect(result == .identityOperationEnded(.secretsDoNotMatchIdentity))
         #expect(backup.source == nil)
     }
@@ -107,7 +98,6 @@ struct SecurityRecoveryCompositionTests {
     /// mark, reads it back, and
     /// leaves the backup version alone; the local preference is disabled at once.
     @Test func disableBackupThroughTheGatewayWritesOnlyTheFlag() async throws {
-        // Arrange
         let flag = Self.accountData + "m.key_backup"
         let open = try await Self.launch(version: try BackupPrivateKey.generate()) { scene, _ in
             scene.transport.answer(.get, flag, status: 200, body: #"{"enabled":true}"#)
@@ -116,7 +106,6 @@ struct SecurityRecoveryCompositionTests {
         }
         let gateway = Self.gateway(open)
 
-        // Act
         let result = await Self.perform(on: gateway, in: open, .disableBackup, consent: nil, responder: LateSheet())
         let bodies = open.scene.transport.requests(.put, flag).map(\.body)
         let device = open.session.surface.account.deviceId
@@ -124,7 +113,6 @@ struct SecurityRecoveryCompositionTests {
         let preference = try await Self.preference(open)
         await open.close()
 
-        // Assert
         #expect(result.normalised == .completed(.done))
         #expect(bodies.map { try? JSONDocument.parse($0).root.decode(JSONValue.self) } == [["enabled": false, "app.fabric.disabled_by": .string(device.rawValue)]])
         #expect(versionWrites == [0, 0, 0])
@@ -136,7 +124,6 @@ struct SecurityRecoveryCompositionTests {
     /// storage on a device that does not hold the published cross-signing keys (EI 1.26: secret storage is never written
     /// without them) and so writes nothing.
     @Test func storingHeldSecretsRunsTheReencryptionUnderTheDefaultKeyOnly() async throws {
-        // Arrange
         let storage = SecretStorageKey.generate()
         let other = SecretStorageKey.generate()
         let open = try await Self.launch(version: try BackupPrivateKey.generate()) { scene, account in
@@ -144,13 +131,11 @@ struct SecurityRecoveryCompositionTests {
         }
         let gateway = Self.gateway(open)
 
-        // Act
         let withOther = await Self.perform(on: gateway, in: open, .storeHeldSecrets(.recoveryKey(other.recoveryKey)), consent: nil, responder: LateSheet())
         let withDefault = await Self.perform(on: gateway, in: open, .storeHeldSecrets(.recoveryKey(storage.recoveryKey)), consent: nil, responder: LateSheet())
         let writes = Self.secretWrites(open)
         await open.close()
 
-        // Assert
         #expect(withOther == .refused(.recoverySecretsUseOtherKey))
         #expect(withDefault == .identityOperationEnded(.crossSigningKeysNotHeld))
         #expect(writes == [])
@@ -158,16 +143,13 @@ struct SecurityRecoveryCompositionTests {
 
     /// Removing the other copies without the user's consent is a fault the gateway refuses before anything is written.
     @Test func removingOtherCopiesWithoutConsentWritesNothing() async throws {
-        // Arrange
         let open = try await Self.launch(version: try BackupPrivateKey.generate())
         let gateway = Self.gateway(open)
 
-        // Act
         let result = await Self.perform(on: gateway, in: open, .removeOtherCopies(.megolmBackupV1, [try SecretStorageKeyId("old")]), consent: nil, responder: LateSheet())
         let writes = Self.secretWrites(open)
         await open.close()
 
-        // Assert
         #expect(result == .failed(.internalFault))
         #expect(writes == [])
     }
@@ -175,7 +157,6 @@ struct SecurityRecoveryCompositionTests {
     /// With the user's consent to it, removing the other copies of the backup key puts `m.megolm_backup.v1` back with only
     /// its copy under the default key, reads it back, and ends done.
     @Test func removingOtherCopiesWithConsentKeepsOnlyTheDefaultKeysCopy() async throws {
-        // Arrange
         let document = Self.accountData + "m.megolm_backup.v1"
         let kept = #"{"iv":"aaaaaaaaaaaaaaaaaaaaaa==","ciphertext":"a2VwdA","mac":"bWFjbWFjbWFjbWFjbWFjbWFjbWFjbWFjbWFjbWFjbWE="}"#
         let dropped = #"{"iv":"bbbbbbbbbbbbbbbbbbbbbb==","ciphertext":"b2xk","mac":"bWFjbWFjbWFjbWFjbWFjbWFjbWFjbWFjbWFjbWFjbWE="}"#
@@ -187,13 +168,11 @@ struct SecurityRecoveryCompositionTests {
         let gateway = Self.gateway(open)
         let consent = DestructiveConsent(confirming: .secretStorageCopies(open.session.surface.key))
 
-        // Act
         let result = await Self.perform(on: gateway, in: open, .removeOtherCopies(.megolmBackupV1, [try SecretStorageKeyId("k2")]), consent: consent, responder: LateSheet())
         let bodies = open.scene.transport.requests(.put, document).map { try? JSONDocument.parse($0.body).root.decode(JSONValue.self) }
         let expected = try JSONDocument.parse(Array(#"{"encrypted":{"k1":\#(kept)}}"#.utf8)).root.decode(JSONValue.self)
         await open.close()
 
-        // Assert
         #expect(result.normalised == .completed(.done))
         #expect(bodies == [expected])
     }
@@ -204,7 +183,6 @@ struct SecurityRecoveryCompositionTests {
     /// changed meanwhile (`k2` here) ends it `concurrentRecoveryKeyChange` at its first read, as only a reset with an
     /// entered key ends. Nothing is created, deleted or written either way.
     @Test func resettingTheBackupWithTheRecoveryKeyRunsUnderTheDefaultKeyOnly() async throws {
-        // Arrange
         let storage = SecretStorageKey.generate()
         let other = SecretStorageKey.generate()
         let open = try await Self.launch(version: try BackupPrivateKey.generate()) { scene, account in
@@ -215,7 +193,6 @@ struct SecurityRecoveryCompositionTests {
         let consent = DestructiveConsent(confirming: .keyBackup(open.session.surface.key))
         let wrong = RecoveryKeyCodec.encode(try BackupPrivateKey.generate().key.secret)
 
-        // Act
         let withWrong = await Self.perform(on: gateway, in: open, .resetBackup(.recoveryKey(wrong)), consent: consent, responder: LateSheet())
         let withOther = await Self.perform(on: gateway, in: open, .resetBackup(.recoveryKey(other.recoveryKey)), consent: consent, responder: LateSheet())
         let withDefault = await Self.perform(on: gateway, in: open, .resetBackup(.recoveryKey(storage.recoveryKey)), consent: consent, responder: LateSheet())
@@ -223,7 +200,6 @@ struct SecurityRecoveryCompositionTests {
         let writes = Self.secretWrites(open)
         await open.close()
 
-        // Assert
         #expect(withWrong == .refused(.recoveryInputWrong))
         #expect(withOther == .refused(.recoverySecretsUseOtherKey))
         #expect(withDefault == .identityOperationEnded(.concurrentRecoveryKeyChange))
@@ -235,7 +211,6 @@ struct SecurityRecoveryCompositionTests {
     /// anything runs; the right one first adopts the identity with it (the server here publishes no identity, so the
     /// adoption ends `secretsDoNotMatchIdentity` and the re-encryption never starts). Nothing is written either way.
     @Test func reencryptingWithTheOtherKeyAdoptsWithItFirst() async throws {
-        // Arrange
         let storage = SecretStorageKey.generate()
         let other = SecretStorageKey.generate()
         let open = try await Self.launch(version: try BackupPrivateKey.generate()) { scene, account in
@@ -248,7 +223,6 @@ struct SecurityRecoveryCompositionTests {
         let gateway = Self.gateway(open)
         let wrong = RecoveryKeyCodec.encode(try BackupPrivateKey.generate().key.secret)
 
-        // Act
         let withWrongOther = await Self.perform(on: gateway, in: open, 
             .reencryptUnderDefault(defaultKey: .recoveryKey(storage.recoveryKey), otherKey: .recoveryKey(wrong), obtaining: .crossSigningMaster), consent: nil,
             responder: LateSheet())
@@ -258,7 +232,6 @@ struct SecurityRecoveryCompositionTests {
         let writes = Self.secretWrites(open)
         await open.close()
 
-        // Assert
         #expect(withWrongOther == .refused(.recoveryInputWrong))
         #expect(withOther == .identityOperationEnded(.secretsDoNotMatchIdentity))
         #expect(writes == [])
@@ -269,7 +242,6 @@ struct SecurityRecoveryCompositionTests {
     /// secret, whose copies under that key are gone after a reset or a recovery-key change. The server here holds no copy
     /// under that key, so the adoption ends `secretsDoNotMatchIdentity` and nothing is written.
     @Test func reencryptingTheBackupKeyAdoptsOnlyTheBackupKey() async throws {
-        // Arrange
         let storage = SecretStorageKey.generate()
         let other = SecretStorageKey.generate()
         let open = try await Self.launch(version: try BackupPrivateKey.generate()) { scene, account in
@@ -282,7 +254,6 @@ struct SecurityRecoveryCompositionTests {
         let crossSigningReads = open.scene.transport.paths(.get, prefix: Self.accountData + "m.cross_signing.").count
         let backupKeyReads = open.scene.transport.paths(.get, prefix: Self.accountData + "m.megolm_backup.v1").count
 
-        // Act
         let result = await Self.perform(
             on: gateway, in: open,
             .reencryptUnderDefault(defaultKey: .recoveryKey(storage.recoveryKey), otherKey: .recoveryKey(other.recoveryKey), obtaining: .megolmBackupV1),
@@ -292,7 +263,6 @@ struct SecurityRecoveryCompositionTests {
         let writes = Self.secretWrites(open)
         await open.close()
 
-        // Assert
         #expect(result == .identityOperationEnded(.secretsDoNotMatchIdentity))
         #expect(crossSigningReadsAfter == crossSigningReads)
         #expect(backupKeyReadsAfter > backupKeyReads)
@@ -303,7 +273,6 @@ struct SecurityRecoveryCompositionTests {
     /// restored first): the reset ends before anything is created, and the gateway answers the server's count of keys at
     /// risk, which Reset Anyway… names (EI 1.27, C73), rather than a bare end.
     @Test func resettingABackupWithKeysAtRiskAnswersTheirCount() async throws {
-        // Arrange
         let storage = SecretStorageKey.generate()
         let key = try BackupPrivateKey.generate()
         let open = try await Self.launch(version: key) { scene, account in
@@ -315,13 +284,11 @@ struct SecurityRecoveryCompositionTests {
         let gateway = Self.gateway(open)
         let consent = DestructiveConsent(confirming: .keyBackup(open.session.surface.key))
 
-        // Act
         let result = await Self.perform(on: gateway, in: open, .resetBackup(.recoveryKey(storage.recoveryKey)), consent: consent, responder: LateSheet())
         let versionWrites = [HTTPMethod.post, .put, .delete].map { open.scene.transport.paths($0, prefix: Self.versionPath).count }
         let writes = Self.secretWrites(open)
         await open.close()
 
-        // Assert
         #expect(result == .consentRequired(keysAtRisk: 7))
         #expect(versionWrites == [0, 0, 0])
         #expect(writes == [])

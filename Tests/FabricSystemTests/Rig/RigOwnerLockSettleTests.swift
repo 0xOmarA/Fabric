@@ -13,7 +13,6 @@ struct RigOwnerLockSettleTests {
     /// own other task holds it, and its settle then returns only once the lock was let go and the blocked task went on.
     @Test(arguments: [LockHolding.otherMember, .sameMember])
     func aMemberBlockedOnALockItHoldsItselfIsActiveUntilItsWaitEnds(_ holding: LockHolding) async throws {
-        // Arrange
         let book = OwnerLockBook()
         let time = ManualTimeSource()
         let member = ProcessIdentity(pid: 101, instance: .drawn())
@@ -29,7 +28,6 @@ struct RigOwnerLockSettleTests {
         _ = await time.activity.quiescent(waitingOnlyOn: [FileLeaseAcquirer.holderWaitSource])
         let settling = RigMemberSettling(time: time, identity: member, book: book)
 
-        // Act
         let whileBlocked = settling.reading.state
         let settle = Task { await settling.settleAlone() }
         book.released(path)
@@ -38,7 +36,6 @@ struct RigOwnerLockSettleTests {
         await time.settle()
         let afterwards = settling.reading.state
 
-        // Assert
         #expect(whileBlocked == (holding == .sameMember ? .active : .settled))
         #expect(end == .reached)
         #expect(afterwards == .settled)

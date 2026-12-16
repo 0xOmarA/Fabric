@@ -21,17 +21,14 @@ struct TestChannelGuardTests {
     /// test scripts never name the file, so every unit, integration and system test executable is compiled as that
     /// channel.
     @Test func theCheckedInChannelIsTheTestsOne() throws {
-        // Arrange
         let source = try String(contentsOf: Self.buildIdentity, encoding: .utf8)
         let identity = try Self.identityPlist()
         let tests = try #require(identity["tests"])
         let scripts = try ["test.sh", "test-target.sh"].map { try String(contentsOf: Tooling.script($0), encoding: .utf8) }
 
-        // Act
         let channelLines = source.components(separatedBy: "\n").filter { $0.contains("package static let channel: Channel = ") }
         let realIdentifiers = Self.realEntries.compactMap { identity[$0]?["BundleIdentifier"] }
 
-        // Assert
         #expect(
             channelLines == [
                 "    package static let channel: Channel = .release", "    package static let channel: Channel = .development",
@@ -57,7 +54,6 @@ struct TestChannelGuardTests {
     /// the checked-in `BuildIdentity.swift`: it names the channel in the build's environment and leaves the file as it
     /// was, byte for byte; a copy an older assembly left on a real channel is refused unchanged.
     @Test func suiteBundlesAreCompiledAsTheTestsChannelAndRealBundlesAsTheirOwn() async throws {
-        // Arrange
         let scratch = try Tooling.makeScratchDirectory()
         let step = try Self.compileStepScript(in: scratch)
         let original = try Data(contentsOf: Self.buildIdentity)
@@ -68,7 +64,6 @@ struct TestChannelGuardTests {
             ("", "development", "development", "excluded"),
         ]
 
-        // Act
         var outcomes: [(status: Int32, environment: [String], unchanged: Bool)] = []
         for (index, entry) in cases.enumerated() {
             let file = try Self.copyOfBuildIdentity(in: scratch, named: "case\(index).swift")
@@ -83,7 +78,6 @@ struct TestChannelGuardTests {
         let refused = try await Tooling.run(
             URL(filePath: "/bin/bash"), arguments: [step.path(percentEncoded: false), stale.path(percentEncoded: false), "gui", "development"])
 
-        // Assert
         #expect(outcomes.map(\.status) == Array(repeating: 0, count: cases.count))
         #expect(
             outcomes.map(\.environment)
@@ -99,16 +93,13 @@ struct TestChannelGuardTests {
     /// it, so a build that is stopped leaves the file on the tests channel (2026-11-15: a stopped
     /// FabricPlatformChecks run left it on the release channel, and the next test run compiled as the owner's app).
     @Test func theBundleScriptRewritesNoFileOfTheCheckout() throws {
-        // Arrange
         let bundle = try String(contentsOf: Tooling.script("bundle.sh"), encoding: .utf8)
         let lines = bundle.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("#") }
 
-        // Act
         let naming = lines.filter { $0.contains("BUILD_IDENTITY") }
         let builds = lines.filter { $0.contains("swift build ") }
         let exporting = lines.filter { $0.contains("export ") && $0.contains("FABRIC_BUILD_") }
 
-        // Assert
         #expect(
             naming == [
                 "BUILD_IDENTITY=\"$REPO_ROOT/Sources/FabricCore/Paths/BuildIdentity.swift\"",
@@ -126,7 +117,6 @@ struct TestChannelGuardTests {
     /// No other target takes them. SwiftPM evaluates the checked-in `Package.swift`, copied alone into a scratch folder
     /// for each case, the cases side by side.
     @Test func theManifestCompilesTheChannelTheBuildEnvironmentNames() async throws {
-        // Arrange
         let manifest = try String(contentsOf: Tooling.repositoryRoot.appending(path: "Package.swift"), encoding: .utf8)
         var packages: [URL] = []
         for _ in 0..<4 {
@@ -145,7 +135,6 @@ struct TestChannelGuardTests {
         let inherited = base
         let folders = packages
 
-        // Act
         let defines = try await withThrowingTaskGroup(of: (Int, [String: [String]]).self) { group in
             for (index, entry) in cases.enumerated() {
                 group.addTask {
@@ -164,7 +153,6 @@ struct TestChannelGuardTests {
             return found.sorted { $0.0 < $1.0 }.map(\.1)
         }
 
-        // Assert
         #expect(defines == cases.map { $0.defines.isEmpty ? [:] : ["FabricCore": $0.defines] })
     }
 
@@ -173,7 +161,6 @@ struct TestChannelGuardTests {
     /// gets an argument the script would refuse anyway and a `swift` that only records that it ran, so a script
     /// without the refusal fails here at once, for another reason, and builds nothing.
     @Test func theTestScriptsRefuseABuildChannelInTheEnvironment() async throws {
-        // Arrange
         let scratch = try Tooling.makeScratchDirectory()
         let stub = try Self.recordingSwift(in: scratch)
         let runs: [(script: String, arguments: [String])] = [
@@ -182,7 +169,6 @@ struct TestChannelGuardTests {
         ]
         let environments = [["FABRIC_BUILD_CHANNEL": "release"], ["FABRIC_BUILD_BENCHMARKS": "included"]]
 
-        // Act
         var outcomes: [(name: String, status: Int32, standardError: String)] = []
         for run in runs {
             for environment in environments {
@@ -192,7 +178,6 @@ struct TestChannelGuardTests {
             }
         }
 
-        // Assert
         for outcome in outcomes {
             #expect(outcome.status != 0, "\(outcome.name)")
             #expect(
@@ -206,18 +191,15 @@ struct TestChannelGuardTests {
     /// platform`: the target needs the test driver that runner starts and assembles real bundles, and run alone its
     /// checks stall (2026-11-15). A run that names it beside another target is refused too.
     @Test func theTargetScriptRefusesThePlatformChecks() async throws {
-        // Arrange
         let scratch = try Tooling.makeScratchDirectory()
         let stub = try Self.recordingSwift(in: scratch)
         let folder = scratch.appending(path: "never-built", directoryHint: .isDirectory).path(percentEncoded: false)
         let script = Tooling.script("test-target.sh")
 
-        // Act
         let alone = try await Tooling.run(script, arguments: ["FabricPlatformChecks", "--scratch-path", folder], environment: stub.environment)
         let beside = try await Tooling.run(
             script, arguments: ["FabricCoreTests", "FabricPlatformChecks", "--scratch-path", folder, "--", "--filter", "X"], environment: stub.environment)
 
-        // Assert
         for result in [alone, beside] {
             #expect(result.status == 1)
             #expect(result.standardError.contains("run it with scripts/test.sh platform"), "\(result.standardError)")
@@ -230,7 +212,6 @@ struct TestChannelGuardTests {
     /// The plist `bundle.sh` renders for every suite but `platform` is the tests channel's, `--channel` or not, the
     /// platform suite's is PN's scratch identifier, and only a real bundle's names a real identity.
     @Test func suiteBundlesAreNamedAsTheTestsChannel() async throws {
-        // Arrange
         let scratch = try Tooling.makeScratchDirectory()
         let identity = try Self.identityPlist()
         let tests = try #require(identity["tests"]?["BundleIdentifier"])
@@ -241,7 +222,6 @@ struct TestChannelGuardTests {
             ["--suite", "platform"], ["--channel", "release"], ["--channel", "development"],
         ]
 
-        // Act
         var labels: [String] = []
         for (index, option) in options.enumerated() {
             let output = scratch.appending(path: "agent\(index).plist")
@@ -250,7 +230,6 @@ struct TestChannelGuardTests {
             labels.append(try Self.label(of: output))
         }
 
-        // Assert
         #expect(labels == [tests, tests, tests, tests, platform, real[0], real[1]].map { $0 + ".agent" })
     }
 
@@ -258,7 +237,6 @@ struct TestChannelGuardTests {
     /// a shared app or notification identity only when `bundle.sh` recorded it as compiled as the tests channel; no rows
     /// file names a real identity's subsystem; every system test that assembles a bundle passes `--suite`.
     @Test func theRunnerAndTheRigsUseOnlyTheTestsChannel() throws {
-        // Arrange
         let acceptance = Tooling.repositoryRoot.appending(path: "scripts/acceptance", directoryHint: .isDirectory)
         let files = try FileManager.default.contentsOfDirectory(at: acceptance, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "py" }
@@ -269,14 +247,12 @@ struct TestChannelGuardTests {
             .filter { !$0.path(percentEncoded: false).contains("/Tests/Platform/") }
             .filter { try String(contentsOf: $0, encoding: .utf8).contains("appending(path: \"scripts/bundle.sh\")") }
 
-        // Act
         let naming = try files.filter { file in
             let text = try String(contentsOf: file, encoding: .utf8)
             return realSubsystem.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
         }.map(\.lastPathComponent)
         let unsuited = try rigs.filter { !(try String(contentsOf: $0, encoding: .utf8).contains("\"--suite\"")) }.map(\.lastPathComponent)
 
-        // Assert
         #expect(kit.contains("values[\"Bundles\"][\"tests\"][\"BundleIdentifier\"] = SHARED"))
         #expect(kit.contains("SUBSYSTEM: str = _TESTS_ENTRY[\"BundleIdentifier\"]"))
         #expect(kit.contains("BUILD_CHANNEL_KEY = \"FabricBuildChannel\""))

@@ -53,15 +53,12 @@ struct TestWindowPlacementTests {
     /// the built-in display's visible frame at the same fraction of the free room, keeping its size; one on the built-in
     /// display alone stays; one reaching across the border is pulled inside.
     @Test func theDecisionCarriesAFrameAsTheAppsPlacementDoes() {
-        // Arrange
         let centred = Self.shifted(CGRect(x: 880, y: 400, width: 800, height: 615))
         let staying = Self.shifted(CGRect(x: -1500, y: -500, width: 800, height: 600))
         let across = Self.shifted(CGRect(x: -400, y: -500, width: 800, height: 600))
 
-        // Act
         let placed = [centred, staying, across].map { fabric_test_windows_placed($0, Self.frames, Self.visibleFrames, 1) }
 
-        // Assert
         #expect(placed[0] == Self.shifted(CGRect(x: -1264, y: -456, width: 800, height: 615)))
         #expect(placed[1] == staying)
         #expect(placed[2] == Self.shifted(CGRect(x: -800, y: -500, width: 800, height: 600)))
@@ -70,18 +67,15 @@ struct TestWindowPlacementTests {
     /// A child window a system service places by itself where the password AutoFill list opened, on the external
     /// display, takes a frame on the built-in display as it is about to show, its size kept.
     @Test func aWindowAboutToShowOnTheOtherDisplayTakesTheBuiltinDisplay() {
-        // Arrange
         let popup = NSPanel(
             contentRect: Self.shifted(CGRect(x: 1369, y: 693, width: 352, height: 293)), styleMask: [.borderless], backing: .buffered, defer: true)
         popup.level = NSWindow.Level(rawValue: 101)
 
-        // Act
         let frame = Self.onStandIns { () -> CGRect in
             fabric_test_windows_place_for_showing(popup)
             return popup.frame
         }
 
-        // Assert
         #expect(Self.onBuiltinAlone(frame), "\(frame)")
         #expect(frame.size == CGSize(width: 352, height: 293))
         #expect(!popup.isVisible)
@@ -91,37 +85,31 @@ struct TestWindowPlacementTests {
     /// built-in display as a sheet begins on it, so the sheet AppKit then shows as a window of its own beside the host's
     /// frame (an alert's, SwiftUI's) opens there.
     @Test func aSheetsHostThatNeverShowedTakesTheBuiltinDisplay() {
-        // Arrange
         let host = NSWindow(contentRect: Self.shifted(CGRect(x: 0, y: 0, width: 720, height: 456)), styleMask: [.borderless], backing: .buffered, defer: true)
         host.isReleasedWhenClosed = false
 
-        // Act
         let frame = Self.onStandIns { () -> CGRect in
             fabric_test_windows_place_for_showing(host)
             return host.frame
         }
         host.close()
 
-        // Assert
         #expect(Self.onBuiltinAlone(frame), "\(frame)")
         #expect(frame.size == CGSize(width: 720, height: 456))
     }
 
     /// A window already on the built-in display keeps its frame: the step moves nothing that needs no move.
     @Test func aWindowOnTheBuiltinDisplayStays() {
-        // Arrange
         let frame = Self.shifted(CGRect(x: -1500, y: -500, width: 400, height: 300))
         let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
 
-        // Act
         let after = Self.onStandIns { () -> CGRect in
             fabric_test_windows_place_for_showing(window)
             return window.frame
         }
         window.close()
 
-        // Assert
         #expect(after == frame)
     }
 }

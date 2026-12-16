@@ -13,16 +13,13 @@ struct ThemeTests {
     /// Every [T] role `FabricColor` resolves reads the theme it is given: with a test theme whose every colour is a
     /// distinct test colour, each [T] role returns that theme's value in all four appearances, and no card role changes.
     @Test func themeRolesComeFromTheRecord() {
-        // Arrange
         let test = TestTheme.distinct()
         let cards = ColourRole.allCases.map { role in DesignAppearance.allCases.map { FabricColor.resolved(role, in: $0) } }
 
-        // Act
         let fromTest = ThemeColourRole.allCases.map { role in DesignAppearance.allCases.map { FabricColor.resolved(role, in: $0, theme: test) } }
         let expected = ThemeColourRole.allCases.map { role in test.colours[role].all.map { $0?.value ?? FabricColor.clear } }
         let cardsAfter = ColourRole.allCases.map { role in DesignAppearance.allCases.map { FabricColor.resolved(role, in: $0) } }
 
-        // Assert
         #expect(fromTest == expected)
         #expect(Set(fromTest.flatMap { $0 }.filter { $0.alpha > 0 }.map(\.hex)).count > ThemeColourRole.allCases.count)
         #expect(cardsAfter == cards)
@@ -30,17 +27,14 @@ struct ThemeTests {
 
     /// AppKit colours stay dynamic. Controls and hints must not disappear under Increase Contrast.
     @Test func systemAndHighContrastColours() {
-        // Arrange
         let system: Set<ColourRole> = [.glassLabel, .glassSecondary, .placeholder, .disabledGlyph, .glassFill, .accent, .focusRing]
         let visible: [ColourRole] = [.primaryButton, .dialogFieldEdge, .dialogButtonEdge, .dialogHint, .newMessageRule, .composerCodeFill, .composerCodeEdge]
 
-        // Act
         let systemRoles = Set(ColourRole.allCases.filter(\.isSystemRole))
         let missing = visible.filter { role in
             DesignAppearance.allCases.contains { FabricColor.resolved(role, in: $0).alpha == 0 }
         }
 
-        // Assert
         #expect(missing.isEmpty)
         #expect(systemRoles == system)
         #expect(ColourRole.glassLabel.uniformSystemColour == .label)
@@ -50,13 +44,11 @@ struct ThemeTests {
     /// their selection, the old frost and warm card, and variant A's light field, pane and pill, each for the reasons
     /// the table gives.
     @Test func driftLimitsAdmitSlackAndRejectTheFirstRenders() {
-        // Arrange
         let limits = FabricTheme.aubergine.driftLimits
         func judge(_ hex: UInt32, _ region: DriftRegion, _ mode: DriftMode) -> DriftVerdict {
             limits.limit(region, mode)?.judge(SRGBValue(hex: hex)) ?? .rejected([])
         }
 
-        // Act
         let admitted = [
             judge(0x340F3B, .field, .dark), judge(0x370D3B, .field, .dark), judge(0x240525, .field, .dark), judge(0x190D1B, .listPane, .dark),
             judge(0x1B0E1F, .listPane, .dark), judge(0x211125, .listPane, .dark), judge(0x7D3886, .selectedRow, .dark),
@@ -66,7 +58,6 @@ struct ThemeTests {
         ]
         let neutral = [0x1A1D22, 0x222428, 0x34373C].map { limits.neutral.judge(SRGBValue(hex: $0)) }
 
-        // Assert
         #expect(admitted.allSatisfy { $0 == .admitted }, "\(admitted)")
         #expect(neutral.allSatisfy { $0 == .admitted }, "\(neutral)")
         #expect(judge(0xE880D6, .field, .dark) == .rejected([.hue, .lightness, .chroma]))
@@ -84,17 +75,14 @@ struct ThemeTests {
     /// The dark card, its hover, its body and metadata text and its composited hairline are neutral: chroma at most
     /// 0.015, and from 0.005 a hue from 220° to 290°; the dark card is chroma 0.009 at hue 256.
     @Test func darkCardIsNeutral() {
-        // Arrange
         let card = FabricColor.resolved(.cardBackground, in: .dark)
         let samples = [
             card, FabricColor.resolved(.rowHover, in: .dark).over(card), FabricColor.resolved(.bodyText, in: .dark),
             FabricColor.resolved(.metaText, in: .dark), FabricColor.resolved(.hairline, in: .dark).over(card),
         ]
 
-        // Act
         let verdicts = samples.map { FabricTheme.aubergine.driftLimits.neutral.judge($0) }
 
-        // Assert
         #expect(verdicts.allSatisfy { $0 == .admitted }, "\(verdicts)")
         #expect(abs(card.oklch.chroma - 0.009) < 0.002 && abs(card.oklch.hue - 256) < 4, "\(card.oklch)")
     }
@@ -102,23 +90,18 @@ struct ThemeTests {
     /// Every dark value of `listSelected` has OKLCH lightness at most 0.469 and chroma at most 0.145, Slack's #7D3986
     /// plus 0.005 and 0.004.
     @Test func darkSelectionNoBrighterThanSlack() {
-        // Arrange
         let values = [FabricTheme.aubergine.colours.listSelected.dark, FabricTheme.aubergine.colours.listSelected.darkIncreasedContrast]
 
-        // Act
         let lch = values.compactMap { $0?.value.oklch }
 
-        // Assert
         #expect(lch.count == 2)
         #expect(lch.allSatisfy { $0.lightness <= 0.469 && $0.chroma <= 0.145 }, "\(lch)")
     }
 
     /// Compare the dark theme's marks against their reference colours and keep the high-contrast variants legible.
     @Test func darkThemeMarksNoBrighterThanSlack() {
-        // Arrange
         let theme = FabricTheme.aubergine
 
-        // Act
         let marks: [(ThemeColourRole, UInt32)] = [
             (.railBadge, 0xCFA1DE), (.listCountPill, 0xCDA1DB), (.listSelectedText, 0xEFE1F5), (.railGlyph, 0xFFEAFF), (.railDot, 0xFFEAFF),
             (.railRing, 0xFFEAFF),
@@ -128,7 +111,6 @@ struct ThemeTests {
              MarkBound.keepsChroma(theme.colours[role].darkIncreasedContrast?.value ?? .white(alpha: 0), reference: SRGBValue(hex: reference)))
         }
 
-        // Assert
         for (role, passes, keeps) in results {
             #expect(passes && keeps, "\(role)")
         }
@@ -140,14 +122,11 @@ struct ThemeTests {
     /// their dark value in light, since call windows are always dark, as Slack's huddle window is; no call role is a theme
     /// role, so the stage keeps Slack's huddle colour whatever theme the main window wears.
     @Test func callRolesKeepSlacksHuddleColoursInBothModes() {
-        // Arrange
         let calls: [ColourRole] = [.callStage, .callBandLight, .callBandDark, .callControlOn, .callControlOff, .callControlOnGlyph, .callTileEdge, .callLeave]
 
-        // Act
         let stage = DesignAppearance.allCases.map { FabricColor.resolved(.callStage, in: $0) }
         let lightIsDark = calls.map { FabricColor.resolved($0, in: .light) == FabricColor.resolved($0, in: .dark) }
 
-        // Assert
         #expect(stage.allSatisfy { $0 == SRGBValue(hex: 0x4A154B) }, "\(stage)")
         #expect(lightIsDark.allSatisfy { $0 }, "\(lightIsDark)")
         #expect(calls.allSatisfy { ThemeColourRole(rawValue: $0.rawValue) == nil })
@@ -158,16 +137,13 @@ struct ThemeTests {
     /// the app menu bar has no theme chooser. Keyboard Shortcuts can name the controls in Settings.
     @MainActor
     @Test func builtInThemeIsTheDefault() {
-        // Arrange
         let menu = MainMenuBuilder.build(bindings: ShortcutBindings())
 
-        // Act
         let running = RunningTheme()
         let pane = ThemeSettingsModel(actions: .inert)
         let entries = MainMenuTests.items(of: menu.menu).filter { !$0.isHidden }.map(\.title)
         let choosing = entries.filter { title in ["Theme", "Aubergine"].contains { title.localizedCaseInsensitiveContains($0) } }
 
-        // Assert
         #expect(running.theme == .aubergine && running.changes == 0)
         #expect(pane.chosen == nil && pane.listings.isEmpty && ThemePaneCopy.builtIn == "Aubergine")
         #expect(!entries.isEmpty)

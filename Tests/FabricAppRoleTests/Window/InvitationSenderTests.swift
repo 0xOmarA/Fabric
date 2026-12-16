@@ -112,7 +112,6 @@ struct InvitationSenderTests {
     /// title, the ID after the compact row's name and in what VoiceOver reads of the row, and no request for a picture
     /// another server holds.
     @Test func everyInvitationShowsWhoSentItByID() async throws {
-        // Arrange
         let table = try Self.table()
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             try await scene.name(AppScene.alice, "Alice Smith", avatar: Self.alicePicture, in: try RoomId("!room0:fabric.test"), of: account.key)
@@ -123,7 +122,6 @@ struct InvitationSenderTests {
         await open.waitUntilOwned()
         let list = open.session.list
 
-        // Act
         var seen: [(Hostile, StandingBarContent?, String?, String?, String?, RoomAvatar?)] = []
         for hostile in table {
             await open.openRoom(hostile.room)
@@ -143,7 +141,6 @@ struct InvitationSenderTests {
         let media = open.scene.transport.paths(.get, prefix: "/_matrix/client/v1/media") + open.scene.transport.paths(.get, prefix: "/_matrix/media")
         await open.close()
 
-        // Assert
         for (hostile, bar, spoken, suffix, rowSpoken, avatar) in seen {
             let lines = bar.map { Self.plain($0.line).components(separatedBy: "\n") } ?? []
             let expected = [hostile.caption] + [hostile.warning, hostile.firstContact ? "You have no conversations with this person." : nil].compactMap { $0 }

@@ -8,7 +8,6 @@ struct SidebarHeaderLayoutGalleryTests {
     /// The switch at rest and held, off and on: held, its knob stretches 3 pt toward the middle (B-129).
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func theSwitchStretchesItsKnobWhileHeld(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let dark = appearance == .dark || appearance == .increasedDark
         let ink: NSColor = dark ? .white : .black
         let root = ActivityCardField(fill: dark ? NSColor(white: 0.13, alpha: 1) : NSColor(white: 0.98, alpha: 1))
@@ -21,12 +20,10 @@ struct SidebarHeaderLayoutGalleryTests {
             return stamp
         }
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: root.frame.size, appearance: appearance) { _ in root })
         try GalleryOutput.rows.save(bitmap, as: "sidebar-switch-held-\(appearance)")
         let knob = CGRect(x: 3, y: 3.5, width: 11, height: 11)
 
-        // Assert
         #expect(switches.count == 4)
         #expect(SidebarHeaderLayout.pressedKnob(knob, isOn: false) == CGRect(x: 3, y: 3.5, width: 14, height: 11))
         #expect(SidebarHeaderLayout.pressedKnob(knob, isOn: true) == CGRect(x: 0, y: 3.5, width: 14, height: 11))

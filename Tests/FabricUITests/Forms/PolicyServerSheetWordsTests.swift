@@ -11,7 +11,6 @@ import Testing
 struct PolicyServerSheetWordsTests {
     /// Each answer of the check has its own words under the field, and only an offered key shows Use Server.
     @Test func everyCheckSaysWhatItFound() async {
-        // Arrange
         let answers: [String: PolicyServerCheck] = [
             "not a name!": .notAServer, "members.example": .membersUnread, "far.example": .unreachable(server: "far.example"),
             "none.example": .notOffered(server: "none.example"),
@@ -23,7 +22,6 @@ struct PolicyServerSheetWordsTests {
         var found: [String: [String]] = [:]
         var offersUse: [Bool] = []
 
-        // Act
         for typed in answers.keys.sorted() {
             sheet.type(typed)
             whileChecking.append(sheet.resultWords.joined())
@@ -34,7 +32,6 @@ struct PolicyServerSheetWordsTests {
         sheet.type("")
         let blank = sheet.resultWords
 
-        // Assert
         #expect(whileChecking == answers.keys.sorted().map { L10n.roomAdminPolicyChecking(server: $0) }, "\(whileChecking)")
         #expect(found["not a name!"] == [L10n.roomAdminPolicyNotAServer()])
         #expect(found["members.example"] == [L10n.roomAdminPolicyMembersUnread()])

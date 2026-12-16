@@ -23,7 +23,6 @@ struct ClearArrivalTimelineTests {
     /// Bob's message before the encryption event is unmarked, his message after it is marked, and the encryption line
     /// itself (a state event) is not.
     @Test func onlyAClearMessageAfterTheEncryptionEventIsMarked() async throws {
-        // Arrange
         let store = try await Self.store()
         try await store.sync([
             TestMessage("$early", in: Self.room, from: PresentationStore.bob, body: "before", at: 1_700_000_100_000),
@@ -32,14 +31,12 @@ struct ClearArrivalTimelineTests {
         ])
         try await Self.encrypt(store, by: "$encryption")
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let early = timeline.content(of: "$early")?.eventHeader?.authenticity
         let late = timeline.content(of: "$late")?.eventHeader?.authenticity
         let line = timeline.content(of: "$encryption")?.stateChange
         await store.release()
 
-        // Assert
         #expect(early == .notEncrypted)
         #expect(late == .sentInClear(.message))
         #expect(line == .encryptionEnabled)
@@ -48,23 +45,19 @@ struct ClearArrivalTimelineTests {
     /// The room is encrypted by an event this Mac holds only from a state block, with no place in the room's order:
     /// every clear message is marked, the safe side.
     @Test func aMessageWhosePlaceCannotBeComparedIsMarked() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Clear", members: [PresentationStore.alice, PresentationStore.bob], state: [Self.encryptionState])
         try await store.sync([TestMessage("$clear", in: Self.room, from: PresentationStore.bob, body: "hello", at: 1_700_000_300_000)])
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let mark = timeline.content(of: "$clear")?.eventHeader?.authenticity
         await store.release()
 
-        // Assert
         #expect(mark == .sentInClear(.message))
     }
 
     /// A room this Mac created encrypted, whose encryption event it has not seen: a clear message in it is marked.
     @Test func aRoomExpectedEncryptedMarksAClearMessage() async throws {
-        // Arrange
         let store = try await Self.store()
         let room = Self.room
         try await store.write { txn throws(StoreFailure) in
@@ -75,34 +68,28 @@ struct ClearArrivalTimelineTests {
         }
         try await store.sync([TestMessage("$clear", in: Self.room, from: PresentationStore.bob, body: "hello", at: 1_700_000_300_000)])
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let mark = timeline.content(of: "$clear")?.eventHeader?.authenticity
         await store.release()
 
-        // Assert
         #expect(mark == .sentInClear(.message))
     }
 
     /// In a room not known encrypted nothing is marked.
     @Test func anUnencryptedRoomMarksNothing() async throws {
-        // Arrange
         let store = try await Self.store()
         try await store.sync([TestMessage("$clear", in: Self.room, from: PresentationStore.bob, body: "hello", at: 1_700_000_300_000)])
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let mark = timeline.content(of: "$clear")?.eventHeader?.authenticity
         await store.release()
 
-        // Assert
         #expect(mark == .notEncrypted)
     }
 
     /// A clear reply to an encrypted message is marked even where it stands before the encryption event; a clear message
     /// beside it that replies to nothing is not.
     @Test func aClearReplyToAnEncryptedMessageIsMarkedWhereverItStands() async throws {
-        // Arrange
         let store = try await Self.store()
         var session = try Megolm.newOutbound()
         let secret = try PresentationCrypto.encrypted(
@@ -115,13 +102,11 @@ struct ClearArrivalTimelineTests {
         try await store.sync([secret, reply, plain, Self.encryptionEvent(at: 1_700_000_200_000)])
         try await Self.encrypt(store, by: "$encryption")
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let replied = timeline.content(of: "$reply")?.eventHeader?.authenticity
         let alone = timeline.content(of: "$plain")?.eventHeader?.authenticity
         await store.release()
 
-        // Assert
         #expect(replied == .sentInClear(.message))
         #expect(alone == .notEncrypted)
     }
@@ -129,7 +114,6 @@ struct ClearArrivalTimelineTests {
     /// Alice's encrypted message edited by a clear edit of hers: the original keeps its text, and the edit shows as its own
     /// row marked as an ignored edit in clear.
     @Test func aClearEditOfAnEncryptedMessageNeverReplacesItAndIsMarked() async throws {
-        // Arrange
         let store = try await Self.store()
         let crypto = PresentationCrypto(store: store)
         let alice = try SessionCreator.of(PresentationStore.alice, device: "ALICEDEVICE")
@@ -147,13 +131,11 @@ struct ClearArrivalTimelineTests {
         try await crypto.decrypt([secret], in: Self.room)
         try await Self.encrypt(store, by: "$encryption")
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let original = timeline.content(of: "$secret")?.messageItem
         let editRow = timeline.content(of: "$edit")?.eventHeader?.authenticity
         await store.release()
 
-        // Assert
         #expect(original?.document == RichContent.document(plainBody: "meet at noon"))
         #expect(original?.header.edit == .unedited)
         #expect(editRow == .sentInClear(.ignoredEdit))
@@ -161,18 +143,15 @@ struct ClearArrivalTimelineTests {
 
     /// The room list's preview of a clear latest message after the encryption event says "Not encrypted" with its text.
     @Test func theRoomListPreviewOfAClearMessageIsMarked() async throws {
-        // Arrange
         let store = try await PresentationStore.composed()
         try await store.join(Self.room, name: "Clear", members: [PresentationStore.alice, PresentationStore.bob])
         try await store.sync([Self.encryptionEvent(at: 1_700_000_200_000)])
         try await Self.encrypt(store, by: "$encryption")
         try await store.sync([TestMessage("$late", in: Self.room, from: PresentationStore.bob, body: "wire it now", at: 1_700_000_300_000)])
 
-        // Act
         let previews = try await UnverifiedDevicePreviewTests.previews(of: store)
         await store.release()
 
-        // Assert
         #expect(previews[Self.room] == .notEncrypted(.text(UserText("wire it now"))))
     }
 

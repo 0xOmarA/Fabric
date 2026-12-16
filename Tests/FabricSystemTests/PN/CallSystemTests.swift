@@ -26,7 +26,6 @@ struct CallSystemTests {
     @Test(arguments: RigSenderSkew.allCases)
     func skewedLiveRingEndsAtItsLifetimeLessItsBoundedAge(_ skew: RigSenderSkew) async throws {
         try await HostRig.with(named: "ring-skew-\(skew.rawValue)") { rig in
-            // Arrange
             let call = try await RigCallRoom.make(in: rig)
             try await rig.time.advance(by: RigCallRoom.window)
             rig.server.shape(.sync, .unsignedAge(.fixed(skew.age)))
@@ -34,7 +33,6 @@ struct CallSystemTests {
             let ring = try #require(try call.center().adds.first { $0.kind == .ring })
             let pollsAtTheRing = rig.server.exchanges(matching: .sync).count
 
-            // Act
             try await rig.time.advance(by: skew.ringLasts - .milliseconds(1))
             let before = try call.center()
             try await rig.time.advance(by: .milliseconds(1))
@@ -43,7 +41,6 @@ struct CallSystemTests {
             try await rig.time.advance(by: .seconds(60))
             let later = try call.center()
 
-            // Assert
             #expect(ring.request.category == .ring)
             #expect(ring.request.sound == .ring)
             #expect(before.isDelivered(ring.request.identifier))
@@ -61,16 +58,13 @@ struct CallSystemTests {
     @Test(arguments: RigRingEnding.allCases)
     func ringEndsAtOnceOnAnAnswerElsewhereOrAHangup(_ ending: RigRingEnding) async throws {
         try await HostRig.with(named: "ring-end-\(ending.rawValue)") { rig in
-            // Arrange
             let call = try await RigCallRoom.make(in: rig)
             try await call.bobSends("m.call.invite", CallEvents.invite(callID: "end", lifetime: 60_000))
             let ring = try #require(try call.center().adds.first { $0.kind == .ring })
 
-            // Act
             try await ending.end(call)
             let state = try call.center()
 
-            // Assert
             #expect(!state.isDelivered(ring.request.identifier))
             #expect(state.removals == [ring.request.identifier])
             #expect(state.adds(of: ring.request.identifier).count == 1)
@@ -84,7 +78,6 @@ struct CallSystemTests {
     /// first call adds nothing, the second one silent missed call, and no ring is ever added.
     @Test func invitesThatEndedOrExpiredWithNoOwnerRunningAddNoRing() async throws {
         try await HostRig.with(named: "ring-ended") { rig in
-            // Arrange
             let call = try await RigCallRoom.make(in: rig)
             _ = try await call.agent.quit()
             rig.server.shape(.sync, .unsignedAge(.fromServerClock))
@@ -93,14 +86,12 @@ struct CallSystemTests {
             try await call.bob.send(CallEvents.invite(callID: "expired", lifetime: 60_000), type: "m.call.invite", in: call.room)
             try await rig.time.advance(by: .seconds(130))
 
-            // Act
             let next = try await rig.launch(.agent)
             _ = try await next.waitForOwning(call.account.key)
             try await rig.time.settle()
             try await rig.time.advance(by: PresentationReconciler.coalescing)
             let adds = try next.member.environment.center.state().adds
 
-            // Assert
             #expect(adds.filter { $0.kind == .ring }.isEmpty)
             #expect(adds.map(\.kind) == [.missedCall])
             #expect(adds.map(\.request.sound) == [NotificationSound.none])
@@ -113,12 +104,10 @@ struct CallSystemTests {
     @Test(arguments: ["ui", "headless"])
     func declineFromAgentNotificationRejectsWithoutAWindow(routing: String) async throws {
         try await HostRig.with(named: "ring-decline-\(routing)") { rig in
-            // Arrange
             let call = try await RigCallRoom.make(in: rig, agentArguments: ["--response-routing", routing])
             try await call.bobSends("m.call.invite", CallEvents.invite(callID: "s19-decline", lifetime: 60_000))
             let declined = try #require(try call.center().adds.first { $0.kind == .ring })
 
-            // Act
             let declineOutcome = try await call.agent.respond(to: declined, action: "decline")
             try await rig.time.settle()
             let rejects = rig.model.timeline(of: call.room).filter { $0.type == "m.call.reject" }
@@ -128,7 +117,6 @@ struct CallSystemTests {
             try await call.agent.respond(to: answered, action: "answer")
             try await rig.time.settle()
 
-            // Assert
             #expect(rejects.map(\.sender) == [call.account.user.userId.rawValue])
             #expect(rejects.map(\.callID) == ["s19-decline"])
             #expect(activationsAfterDecline == 0)
@@ -144,14 +132,12 @@ struct CallSystemTests {
     /// `unsupportedCall` notification each (PN 1.9, "Not v1.19").
     @Test func callVersionVariantsAndUnstableNotifyTypes() async throws {
         try await HostRig.with(named: "ring-variants") { rig in
-            // Arrange
             let call = try await RigCallRoom.make(in: rig)
             let variants: [CallVariant] = [
                 CallVariant(callID: "s20-string", version: "1", party: "p1"), CallVariant(callID: "s20-number", version: 1, party: "p2"),
                 CallVariant(callID: "s20-v0", version: 0, party: nil),
             ]
 
-            // Act
             var ringsPerInvite: [Int] = []
             for variant in variants {
                 let before = try call.center().adds.filter { $0.kind == .ring }.count
@@ -163,7 +149,6 @@ struct CallSystemTests {
             try await call.bobSends("org.matrix.msc4075.rtc.notification", ["notification_type": "ring", "m.mentions": ["room": true]])
             let state = try call.center()
 
-            // Assert
             #expect(ringsPerInvite == [1, 1, 1])
             #expect(state.adds.filter { $0.kind == .ring }.count == 3)
             #expect(Set(state.adds.filter { $0.kind == .ring }.map(\.request.identifier)).count == 3)

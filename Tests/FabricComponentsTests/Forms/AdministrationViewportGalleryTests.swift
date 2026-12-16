@@ -8,7 +8,6 @@ struct AdministrationViewportGalleryTests {
     /// Eighteen connections keep the last line reachable without moving the heading or the footer.
     @Test(arguments: ComponentGalleryAppearance.allCases, [2, 18])
     func sessionsFitTheHeightOfTheParent(appearance: ComponentGalleryAppearance, count: Int) throws {
-        // Arrange
         _ = NSApplication.shared
         let height: CGFloat = 480
         let width: CGFloat = 432
@@ -35,7 +34,6 @@ struct AdministrationViewportGalleryTests {
             body.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -72),
         ])
 
-        // Act
         body.show(entries, parentHeight: height)
         let openedHeight = body.visibleHeight
         let size = CGSize(width: 480, height: chrome + openedHeight)
@@ -51,7 +49,6 @@ struct AdministrationViewportGalleryTests {
         let visible = document.visibleRect
         let footerFrame = done.frame
 
-        // Assert
         #expect(size.height <= floor(height * 0.8))
         #expect(body.rows.count == count)
         #expect(visible.intersects(last.convert(last.bounds, to: document)))
@@ -65,7 +62,6 @@ struct AdministrationViewportGalleryTests {
     /// Full and sparse rows keep clipped values available through their tooltips and VoiceOver.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func sessionsExposeTheCompleteAddressAndAgent(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let address = "2001:0db8:85a3:0000:0000:8a2e:0370:7334"
         let seen = "Last seen 2 hours ago"
         let agent = "FabricClient/6.0 desktop session on macOS 26.1 (English, independent connection 456)"
@@ -83,12 +79,10 @@ struct AdministrationViewportGalleryTests {
             column.topAnchor.constraint(equalTo: card.topAnchor, constant: 8),
         ])
 
-        // Act
         NSLayoutConstraint.activate(rows.map { $0.widthAnchor.constraint(equalTo: column.widthAnchor) })
         let picture = try #require(ComponentGallery.bitmap(size: CGSize(width: 246, height: 148), appearance: appearance) { _ in card })
         try GalleryOutput.frames.save(picture, as: "administration-session-metadata-\(appearance)")
 
-        // Assert
         #expect(full.heading.lineBreakMode == .byTruncatingMiddle && full.detail?.lineBreakMode == .byTruncatingMiddle)
         #expect(abs(full.heading.alignmentRect(forFrame: full.heading.frame).width - 222) <= 1)
         let detailWidth = full.detail.map { $0.alignmentRect(forFrame: $0.frame).width } ?? 0

@@ -26,7 +26,6 @@ struct LeaseThreadListDecryptionTests {
     /// reply bundled: the root is stored unplaced, records `keyNotYetReceived` and asks Bob's devices for its key, and
     /// the thread's summary names the reply.
     @Test func aThreadListRootWithoutItsKeyIsStoredUnplacedAndItsKeyRequested() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .app, time: time.timeSource)
         let account = try await unit.signIn()
@@ -43,7 +42,6 @@ struct LeaseThreadListDecryptionTests {
         let server = ThreadListServer(page: thread.page)
         let loader = owner.threadLoader(sender: server, time: unit.environment.time)
 
-        // Act
         let page = try await loader.threadList(of: room, from: nil, trace: .random())
         let stored = try await thread.stored(through: owner)
         let ledger = try await KeyRequestLedger.reading(of: thread.session, in: room, through: owner)
@@ -51,7 +49,6 @@ struct LeaseThreadListDecryptionTests {
         await runtime.quit(.terminating)
         await running.value
 
-        // Assert
         #expect(requests == 1)
         #expect(page == ThreadListPage(roots: [thread.root], next: nil))
         #expect(stored.placement == .unplaced)

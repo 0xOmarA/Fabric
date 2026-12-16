@@ -23,11 +23,9 @@ struct RoomSettingsQuestionTests {
     /// Turn On Encryption is asked; another member's change arrives; the user confirms. Only encryption is sent, and the
     /// form then shows the other member's settings with encryption on.
     @Test func confirmingEncryptionSendsOnlyEncryptionOverAnotherMembersChange() async {
-        // Arrange
         let gateways = ScriptedRoomGateways()
         let model = RoomSettingsModel(room: Self.room, settings: Self.opened, editor: gateways, time: ManualTimeSource().timeSource)
 
-        // Act
         model.save(model.settingsShown.with(encrypted: true))
         let asked = model.state
         model.update(Self.changedByOthers)
@@ -36,7 +34,6 @@ struct RoomSettingsQuestionTests {
         let saved = model.state
         model.dismiss()
 
-        // Assert
         #expect(asked == .confirmingEncryption(Self.opened.with(encrypted: true)))
         #expect(gateways.asked == ["apply \(RoomSettingChange.enableEncryption)"])
         #expect(saved == .saved([RoomSettingResult(change: .enableEncryption, outcome: .applied)]))
@@ -46,12 +43,10 @@ struct RoomSettingsQuestionTests {
     /// A guest is asked before it stops allowing guests; another member's change arrives; it confirms. Only guest access
     /// is sent.
     @Test func confirmingGuestsOffSendsOnlyGuestAccessOverAnotherMembersChange() async {
-        // Arrange
         let gateways = ScriptedRoomGateways()
         let guest = LiveCapabilities(AccountCapabilities(access: .guest, versions: .known(SupportedVersions(versions: ["v1.19"]))))
         let model = RoomSettingsModel(room: Self.room, settings: Self.opened, editor: gateways, capabilities: guest, time: ManualTimeSource().timeSource)
 
-        // Act
         model.save(model.settingsShown.with(guests: .notAllowed))
         let asked = model.state
         model.update(Self.changedByOthers)
@@ -59,7 +54,6 @@ struct RoomSettingsQuestionTests {
         await model.settled()
         let saved = model.state
 
-        // Assert
         #expect(asked == .confirmingGuestsOff(Self.opened.with(guests: .notAllowed)))
         #expect(gateways.asked == ["apply \(RoomSettingChange.guests(.notAllowed))"])
         #expect(saved == .saved([RoomSettingResult(change: .guests(.notAllowed), outcome: .applied)]))

@@ -14,16 +14,13 @@ struct InterningResiduePlanTests {
     /// primary key read in key order (no sort), and the integer's room and whether its event is stored are primary-key
     /// seeks of `event_ref` and `event`.
     @Test func interningResidueReadsSeekTheirKeys() throws {
-        // Arrange
         let ddl = (WorkModule.creation + DataCoreModule.creation + SyncModule.creation).map { "\($0)" }
         let probe = try StatementPlanProbe(at: try TestScratch.newFolder(named: "sync").appending(path: "plans.sqlite"), creating: ddl)
         defer { probe.close() }
         let reads = [InterningResidueQuery.after.sql, ResidueEventQuery.room.sql, ResidueEventQuery.stored.sql].map { "\($0)" }
 
-        // Act
         let plans = try reads.map { try probe.plan($0).details }
 
-        // Assert
         #expect(
             plans == [
                 ["SEARCH job_mark USING PRIMARY KEY (job=? AND item>?)"],

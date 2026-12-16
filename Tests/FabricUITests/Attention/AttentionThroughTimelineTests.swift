@@ -28,7 +28,6 @@ struct AttentionThroughTimelineTests {
     /// of the test's time, as its own documentation asks: every advance then waits until its sleep is parked again, so
     /// no sleeper of it arrives while the clock moves and none is passed without waking.
     @Test func idleUserIsNotFocusedThroughRealPublisher() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Attention", members: [ListsStore.alice])
         try await store.sync([Self.message("$a0", at: 0), Self.message("$a1", at: 1), Self.message("$a2", at: 2)])
@@ -46,7 +45,6 @@ struct AttentionThroughTimelineTests {
         await window.run { window.publisher.publications >= 1 && window.scheduler.state == .paused }
         let driving = time.activity.root("receiptGate.driver") { await driver.run() }
 
-        // Act
         await time.advance(by: .seconds(1))
         await recorder.evaluation(atOrAfter: start + .seconds(1))
         await time.advance(by: .seconds(99))
@@ -75,7 +73,6 @@ struct AttentionThroughTimelineTests {
         await driving.value
         let receipts = recorder.decisions.flatMap { stamped in stamped.decision.receipts.map { ReceiptAt(event: $0.event.event, at: stamped.at - start) } }
 
-        // Assert
         #expect(receipts == [
             ReceiptAt(event: try EventId("$a2"), at: .seconds(1)),
             ReceiptAt(event: try EventId("$late1"), at: .seconds(101)),
@@ -95,7 +92,6 @@ struct AttentionThroughTimelineTests {
     /// source shows input elsewhere in the session within five minutes, the open room at its live edge is still
     /// focused, and the publisher published nothing new for it.
     @Test func readingWithoutFabricInputStaysFocusedWhileTheSessionHasInput() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Reading", members: [ListsStore.alice])
         try await store.sync([Self.message("$r0", at: 0)])
@@ -110,14 +106,12 @@ struct AttentionThroughTimelineTests {
         await window.run { window.publisher.publications >= 1 && window.scheduler.state == .paused }
         let publications = window.publisher.publications
 
-        // Act
         await time.advance(by: .seconds(170))
         idle.inputNow()
         await time.advance(by: .seconds(10))
         let refreshed = writerSource.refreshed(at: clock.now())
         let focused = refreshed.isFocused(account: ListsStore.account, room: Self.room, thread: .main, at: clock.now())
 
-        // Assert
         #expect(focused)
         #expect(window.publisher.publications == publications)
         window.close()
@@ -127,7 +121,6 @@ struct AttentionThroughTimelineTests {
     /// A row that was on screen while the window was covered counts as visible only from the moment the window is
     /// attended again, so it needs a full second in front of the user before it can be receipted (C5).
     @Test func rowShownWhileWindowWasCoveredCountsFromWhenAttentionReturned() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Covered", members: [ListsStore.alice])
         try await store.sync([Self.message("$c0", at: 0)])
@@ -140,7 +133,6 @@ struct AttentionThroughTimelineTests {
         await window.run { window.publisher.publications >= 1 && window.scheduler.state == .paused }
         let shownAt = clock.now()
 
-        // Act
         await time.advance(by: .seconds(30))
         window.publisher.windowChanged(.keyAndVisible)
         await window.run { window.scheduler.state == .paused }
@@ -148,7 +140,6 @@ struct AttentionThroughTimelineTests {
         let rows: [VisibleRowFact] =
             if case .app(let app)? = sink.published.last, case .showing(let timeline) = app.timeline { timeline.rows } else { [] }
 
-        // Assert
         #expect(attendedAt - shownAt == .seconds(30))
         #expect(!rows.isEmpty)
         #expect(rows.allSatisfy { $0.visibleSince == attendedAt })

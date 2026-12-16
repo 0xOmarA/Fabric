@@ -21,7 +21,6 @@ struct RoomPermissionsCapabilityTests {
     /// Alice sets Invite people to Moderators and admins: the room's power levels say `invite` 50, sent by her.
     @Test func permissionChangedInSettingsReachesTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await scenario.server.createRoom(as: alice, CapabilityRoomSetup(name: "Plans", members: [bob.account]))
@@ -31,13 +30,11 @@ struct RoomPermissionsCapabilityTests {
             let tab = try await app.openSettings()
             app.prompts.optionTitles = ["Invite people", "Moderators and admins"]
 
-            // Act
             try await app.pressAdminLink(inCard: "Permissions", of: tab)
             try await app.settle("invite at 50 at tuwunel", untilAsync: {
                 (try? await Self.powerLevels(of: room, as: bob))?["invite"] as? Int == 50
             })
 
-            // Assert
             let levels = try await Self.powerLevels(of: room, as: bob)
             let history = try await bob.stateHistory(in: room)
             #expect(levels["invite"] as? Int == 50)
@@ -50,7 +47,6 @@ struct RoomPermissionsCapabilityTests {
     /// Alice makes Bob a Moderator from the Roles card: the power levels give Bob 50, and the card then lists him.
     @Test func roleGivenInSettingsReachesTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await scenario.server.createRoom(as: alice, CapabilityRoomSetup(name: "Plans", members: [bob.account]))
@@ -61,14 +57,12 @@ struct RoomPermissionsCapabilityTests {
             app.prompts.roleMember = PersonSuggestion(user: bob.user, name: nil, showsUserID: true)
             app.prompts.optionTitle = "Moderator"
 
-            // Act
             try await app.pressAdminAction("Make Someone a Moderator or Admin…", of: tab)
             try await app.settle("Bob at 50 at tuwunel", untilAsync: {
                 ((try? await Self.powerLevels(of: room, as: bob))?["users"] as? [String: Any])?[bob.user.rawValue] as? Int == 50
             })
             try await app.settle("Bob listed under Roles") { app.adminRowLabels(of: tab).contains { $0.contains("Moderator") && $0.contains(bob.user.rawValue) } }
 
-            // Assert
             let history = try await bob.stateHistory(in: room)
             #expect(history.all("m.room.power_levels").last?.sender == alice.userID)
         }
@@ -77,7 +71,6 @@ struct RoomPermissionsCapabilityTests {
     /// Alice publishes an address: the directory resolves it to the room and the room's canonical alias names it.
     @Test func publishedAddressSetInSettingsReachesTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await scenario.server.createRoom(as: alice, CapabilityRoomSetup(name: "Plans", members: [bob.account]))
@@ -88,13 +81,11 @@ struct RoomPermissionsCapabilityTests {
             let alias = "#\(scenario.server.ownName("plans")):\(scenario.server.serverName)"
             app.prompts.textAnswers = [.confirmed(reason: alias)]
 
-            // Act
             try await app.pressAdminLink(inRow: "Published address", of: tab)
             try await app.settle("the room's main address at tuwunel", untilAsync: {
                 (try? await scenario.server.state(of: room, as: bob.account))?.latest("m.room.canonical_alias")?.string("alias") == alias
             })
 
-            // Assert
             let state = try await scenario.server.state(of: room, as: bob.account)
             #expect(state.latest("m.room.canonical_alias")?.sender == alice.userID)
             #expect(try await scenario.server.resolve(alias: alias, as: bob.account) == room)
@@ -106,7 +97,6 @@ struct RoomPermissionsCapabilityTests {
     /// no Settings tab at all.
     @Test func settingsCardsOfferNoChangeBelowTheLevels() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let carol = try await scenario.server.registerUser(prefix: "carol")
@@ -117,7 +107,6 @@ struct RoomPermissionsCapabilityTests {
             _ = try await app.signIn(alice)
             _ = carol
 
-            // Act
             try await app.open(room)
             let tab = try await app.openSettings()
             try await app.settle("the Permissions, Roles and Addresses cards") { tab.appendix.count >= 3 }
@@ -129,7 +118,6 @@ struct RoomPermissionsCapabilityTests {
             await app.act { window.openConversationDetails() }
             try await app.settle("the other room's details") { window.details.sheet != nil && window.details.room == other }
 
-            // Assert
             #expect(permissionsButtons == [], "\(String(describing: permissionsButtons))")
             #expect(rolesButtons == [], "\(String(describing: rolesButtons))")
             #expect(labels.contains { $0.hasPrefix("Invite people") })

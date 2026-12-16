@@ -11,7 +11,6 @@ struct ChoiceMarkRoleTests {
     /// A swapped fill, a lost contrast setting or a mark using the other placement's size changes the render.
     @Test(arguments: DesignAppearance.allCases)
     func eachChoiceUsesItsPlacementRoles(appearance: DesignAppearance) throws {
-        // Arrange
         let settings = FabricChoiceMark(kind: .checkbox, isOn: false, label: "Allow replies")
         let details = DetailsCheckbox(isOn: false, label: "Allow invitations")
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 36, height: 20), styleMask: .borderless, backing: .buffered, defer: true)
@@ -26,7 +25,6 @@ struct ChoiceMarkRoleTests {
         window.contentView?.addSubview(details)
         let contrast = ContrastSetting(appearance)
 
-        // Act
         settings.show(isOn: true, label: "Allow replies", contrast: contrast)
         details.show(isOn: true, label: "Allow invitations", contrast: contrast)
         let selectedSettings = try PixelGrid(GalleryRenderer.bitmap(of: settings))
@@ -34,7 +32,6 @@ struct ChoiceMarkRoleTests {
         let settingsFill = selectedSettings.colour(atPoint: CGPoint(x: 6.5, y: 2))
         let detailsFill = selectedDetails.colour(atPoint: CGPoint(x: 7, y: 2))
 
-        // Assert
         #expect(selectedSettings.width == 26 && selectedSettings.height == 26)
         #expect(selectedDetails.width == 28 && selectedDetails.height == 28)
         #expect(settingsFill.deltaE(to: FabricColor.resolved(.checkboxChecked, in: appearance)) < 3)
@@ -43,7 +40,6 @@ struct ChoiceMarkRoleTests {
 
     /// A disabled Preferences row cannot change the binding through its hosted native control.
     @Test func disabledPreferenceDoesNotDispatchTheNativePress() throws {
-        // Arrange
         var checked = false
         let choice = PrefsCheckboxRow(
             "Allow replies", isOn: Binding(get: { checked }, set: { checked = $0 }), placement: .inline
@@ -52,10 +48,8 @@ struct ChoiceMarkRoleTests {
         defer { hosted.window.close() }
         let button = try #require(TestViews.descendants(of: hosted.view).compactMap { $0 as? FabricChoiceMark }.first)
 
-        // Act
         button.performClick(nil)
 
-        // Assert
         #expect(!button.isEnabled)
         #expect(button.state == .off)
         #expect(!checked)

@@ -14,28 +14,22 @@ struct LeakProbeTests {
 
     /// Visible rooms, names, members and counts are no leak.
     @Test func visibleOutputsAreNoLeak() throws {
-        // Arrange
         let observation = LeakObservation(
             rooms: [try RoomId("!plain:example.org")], names: ["Plain"], members: [try UserId("@bob:example.org")], counts: ["unread": 3, "rooms": 1])
 
-        // Act
         let leaks = try Self.world().leaks(in: observation)
 
-        // Assert
         #expect(leaks.isEmpty)
     }
 
     /// A hidden room, its name, its only member and a count that includes it are each a leak.
     @Test func everyKindOfLeakIsFound() throws {
-        // Arrange
         let observation = LeakObservation(
             rooms: [try RoomId("!plain:example.org"), try RoomId("!secret:example.org")], names: ["Plain", "Secret"],
             members: [try UserId("@carol:example.org")], counts: ["unread": 5])
 
-        // Act
         let leaks = try Self.world().leaks(in: observation)
 
-        // Assert
         #expect(
             leaks == [
                 .room("!secret:example.org"), .name("Secret"), .member("@carol:example.org"), .count(name: "unread", observed: 5, visible: 3),

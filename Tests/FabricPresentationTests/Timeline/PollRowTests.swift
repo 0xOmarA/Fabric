@@ -29,7 +29,6 @@ struct PollRowTests {
     /// offers an answer of a new ID: the row shows the reaction, the edit mark, the new question and Wednesday's new
     /// words, keeps the original two answers by ID, and counts Alice's vote.
     @Test func unstablePollCarriesItsReactionsVotesAndEdit() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Polls", members: [PresentationStore.alice, PresentationStore.bob])
         let edited = Self.start("Which day works?", ["Tuesday", "Wed (late)"]).replacingOccurrences(
@@ -49,13 +48,11 @@ struct PollRowTests {
                 at: 1_700_000_130_000),
         ])
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let content = timeline.content(of: "$poll")
         let editRow = timeline.content(of: "$edit")
         await store.release()
 
-        // Assert
         guard case .poll(let poll)? = content else {
             Issue.record("the poll is not a poll row: \(String(describing: content))")
             return
@@ -71,7 +68,6 @@ struct PollRowTests {
     /// Each answer's row carries its first three voters, the latest first, with their names and pictures in the room,
     /// while the tally still counts every voter.
     @Test func eachAnswerCarriesItsFirstThreeVotersNamedWithTheirPictures() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let people = ["carol", "dan", "erin", "fay"]
         let users = try people.map { try UserId("@\($0):example.org") }
@@ -87,11 +83,9 @@ struct PollRowTests {
                     content: Self.start("Which day?", ["Tuesday", "Wednesday"]), at: 1_700_000_100_000)
             ] + votes + [Self.vote("$vote-alice", from: PresentationStore.alice, "wed", at: 1_700_000_200_000)])
 
-        // Act
         let content = await TimelineProbe.open(store, room: Self.room).content(of: "$poll")
         await store.release()
 
-        // Assert
         guard case .poll(let poll)? = content else {
             Issue.record("the poll is not a poll row: \(String(describing: content))")
             return

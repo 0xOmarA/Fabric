@@ -11,7 +11,6 @@ struct KeyExportTests {
     /// nested arrays, come back element for element whatever the chunk size of either pass; an export of no
     /// sessions reads as an empty array.
     @Test func writtenExportReadsBackInAnyChunkSize() throws {
-        // Arrange
         var generator = SplitMix64(seed: 0xE4B_5001)
         let sessions = (0..<25).map { index in
             Array(#"{"room_id":"!r\#(index):x","note":"a]b,c{\"d\"}[e","chain":[["x"],[]],"n":\#(index),"t":"grüße"}"#.utf8)
@@ -19,11 +18,9 @@ struct KeyExportTests {
         let file = try Self.write(sessions, rounds: 1_000, generator: &generator)
         let empty = try Self.write([], rounds: 1_000, generator: &generator)
 
-        // Act
         let readBack = try [1, 3, 64, 77, file.count].map { try Self.read(file, chunkSize: $0) }
         let emptyBack = try Self.read(empty, chunkSize: 5)
 
-        // Assert
         #expect(readBack == Array(repeating: sessions, count: 5))
         #expect(emptyBack == [])
     }
@@ -35,7 +32,6 @@ struct KeyExportTests {
     /// header), a wrong passphrase, a plaintext that is not an array, a trailing comma, and a second pass
     /// over another file.
     @Test func malformedExportsFailWithTypedErrors() throws {
-        // Arrange
         var generator = SplitMix64(seed: 0xE4B_5002)
         let good = try ExportComposer.file(#"[{"a":1}]"#, generator: &generator)
         let crlf = Array(String(decoding: good, as: UTF8.self).split(separator: "\n").joined(separator: "\r\n").utf8) + [0x0D, 0x0A]
@@ -55,7 +51,6 @@ struct KeyExportTests {
         ]
         let other = try ExportComposer.file(#"[{"b":2}]"#, generator: &generator)
 
-        // Act
         let crlfRead = try Self.read(crlf, chunkSize: 11)
         let verificationErrors = cases.map { file in Self.failure { () throws(KeyExportError) in _ = try Self.verify(file, passphrase: "passphrase") } }
         let wrongPassphrase = Self.failure { () throws(KeyExportError) in _ = try Self.verify(good, passphrase: "Passphrase") }
@@ -69,7 +64,6 @@ struct KeyExportTests {
             _ = try decryptor.finish()
         }
 
-        // Assert
         #expect(crlfRead == [Array(#"{"a":1}"#.utf8)])
         #expect(
             verificationErrors == [
@@ -84,17 +78,14 @@ struct KeyExportTests {
     /// An element over 1 MiB is reported with its length and without its bytes, and the elements after it
     /// still arrive.
     @Test func oversizedElementIsReportedWithoutItsBytes() throws {
-        // Arrange
         var generator = SplitMix64(seed: 0xE4B_5003)
         let long = "\"" + String(repeating: "a", count: 1_048_586) + "\""
         let file = try ExportComposer.file("[" + long + #",{"k":"v"}]"#, generator: &generator)
 
-        // Act
         let verified = try Self.verify(file, passphrase: "passphrase")
         var decryptor = KeyExportDecryptor(verified: verified)
         let elements = try decryptor.decrypt(file) + (try decryptor.finish())
 
-        // Assert
         #expect(elements.count == 2)
         #expect(Self.describe(elements) == ["oversized 1048588", #"session {"k":"v"}"#])
     }

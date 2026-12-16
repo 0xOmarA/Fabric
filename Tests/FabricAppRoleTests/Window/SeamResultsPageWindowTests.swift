@@ -24,7 +24,6 @@ import Testing
 struct SeamResultsPageWindowTests {
     /// The live file supplies the window's spelling correction and the link runs the original query once chosen.
     @Test func aSpellingCorrectionFromTheFileCanBeUndoneInTheWindow() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let event = try EventId("$observing:example.org")
         let time = ManualTimeSource()
@@ -43,7 +42,6 @@ struct SeamResultsPageWindowTests {
         let search = try #require(open.window.search)
         let page = search.page
 
-        // Act
         await open.scene.settled { search.search(for: "obsevatory") }
         await open.scene.settle { if case .shown = page.model.state { true } else { false } }
         page.refresh()
@@ -59,7 +57,6 @@ struct SeamResultsPageWindowTests {
         let linkWent = page.correctionAction.isHidden
         await open.close()
 
-        // Assert
         #expect(answering == .searchFile)
         #expect(cards == [event])
         #expect(explanation?.contains("Showing results for") == true && explanation?.contains("observatory") == true)
@@ -73,13 +70,11 @@ struct SeamResultsPageWindowTests {
     /// since today's engine neither ranks nor reads back. Only the conversation scope is offered.
     /// Mistake: reading an unscoped fixture, offering an unsupported order, or reporting the first page as the total.
     @Test func todaysEngineListsTheStoresMessagesThroughTheSeam() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let engines = try Self.launchEngines(override: "blind-index", time: time.timeSource)
         let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: time, search: engines)
         let controller = open.window
 
-        // Act
         let page = try await Self.search("message", in: open)
         let events = page.cards.map(\.result.record.event)
         let sent = page.cards.map(\.result.record.sent)
@@ -89,7 +84,6 @@ struct SeamResultsPageWindowTests {
         let filters = await controller.seamResultsSource(of: open.session).filters()
         await open.close()
 
-        // Assert
         #expect(controller.search?.page === page)
         #expect(answering == .blindIndex)
         #expect(events.count == 30)
@@ -104,7 +98,6 @@ struct SeamResultsPageWindowTests {
     /// The real search file finds the older of two name-only messages. The production window names that fallback
     /// below the filter row, with the inside-ledger message absent.
     @Test func olderNameMatchesShowTheNoteInTheProductionWindow() async throws {
-        // Arrange
         let room = try RoomId("!mentions-search-window:example.org")
         let time = ManualTimeSource()
         let engines = try Self.launchEngines(override: "search-file", time: time.timeSource)
@@ -130,7 +123,6 @@ struct SeamResultsPageWindowTests {
         }
         let engine = await search.answering
 
-        // Act
         let field = open.window.searchField
         await open.scene.settled {
             SearchWindowTests.type("mentions:me", into: field)
@@ -143,7 +135,6 @@ struct SeamResultsPageWindowTests {
         let note = page.olderMentionNote.isHidden ? nil : page.olderMentionNote.stringValue
         await open.close()
 
-        // Assert
         #expect(engine == .searchFile)
         #expect(shown == [older.id])
         #expect(note == "Older results are matched by your name.")
@@ -154,7 +145,6 @@ struct SeamResultsPageWindowTests {
     /// Mistake: the page left in the window after navigating, the field keeping the query, or Back building a new page
     /// (text or scroll lost).
     @Test func choosingAConversationLeavesThePageAndBackReturnsIt() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: ManualTimeSource())
         let controller = open.window
         let window = try #require(controller.window)
@@ -167,7 +157,6 @@ struct SeamResultsPageWindowTests {
         let scrolled = page.scrollOffset
         let row = try #require(open.session.list.rows.firstIndex { $0.item?.id == open.rooms[1] })
 
-        // Act
         await open.scene.settled { open.session.list.table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false) }
         await open.scene.settle { !search.isOpen && open.session.shownRoom == open.rooms[1] }
         let left = (open: search.isOpen, inWindow: page.view.isDescendant(of: content), text: controller.searchField.field.stringValue)
@@ -178,7 +167,6 @@ struct SeamResultsPageWindowTests {
         )
         await open.close()
 
-        // Assert
         #expect(!left.open)
         #expect(!left.inWindow)
         #expect(left.text.isEmpty)
@@ -193,18 +181,15 @@ struct SeamResultsPageWindowTests {
     /// message is a file, under the file's own name, and no text message that says the same word.
     /// Mistake: Files empty on today's engine (a kind offered that lists nothing), or a text message listed as a file.
     @Test func todaysEngineListsFilesByTheirStoredMessage() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let notes = SearchNavigationTests.photoNotes()
         let words = SceneMessage.text("$words:fabric.test", in: room, body: "photo notes later", at: 1_700_000_095_000)
         let open = try await OpenWindow.launch(rooms: 1, messages: 3, extra: [notes, words], time: ManualTimeSource())
         let source = open.window.seamResultsSource(of: open.session)
 
-        // Act
         let page = try await source.page(SearchPageRequest(text: "photo", kind: .files, sort: .newest))
         await open.close()
 
-        // Assert
         let files = page.items.compactMap { item -> SearchFileHit? in
             guard case .file(let hit) = item else {
                 return nil
@@ -221,7 +206,6 @@ struct SeamResultsPageWindowTests {
     /// C-358: the toolbar offers matching names and queries. The results page exposes the file engine's complete
     /// facet bar and sorts once the move finishes.
     @Test func theDefaultAppOffersFacetsOnResultsAfterTheMoveEnds() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let engines = try Self.launchEngines(time: time.timeSource)
         let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: time, search: engines, attention: .standIn(SuiteAttention(.idle)))
@@ -236,7 +220,6 @@ struct SeamResultsPageWindowTests {
         }
         let turned = await search.answering
 
-        // Act
         let field = open.window.searchField
         await SearchPanelWindowTests.focus(open, field)
         let panelVisible = !field.driver.panel.isHidden
@@ -252,7 +235,6 @@ struct SeamResultsPageWindowTests {
         let chips = page.chips.map(\.role)
         await open.close()
 
-        // Assert
         #expect(AppLaunchOptions.production.searchEngine == .searchFile)
         #expect(turned == .searchFile)
         #expect(panelVisible)

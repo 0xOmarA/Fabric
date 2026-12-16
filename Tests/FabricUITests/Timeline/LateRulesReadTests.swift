@@ -55,7 +55,6 @@ struct LateRulesReadTests {
     /// and a row's mark stays set whether it is drawn or cleared (seen 2026-11-18); the pixels and the configurations
     /// stand for drawing.
     @Test func aLateRulesReadConfiguresOnlyTheRowsWithReactions() async throws {
-        // Arrange
         let store = try await Self.store()
         let gate = RulesGate(store.readers)
         let window = TimelineWindow(store: store, reader: gate)
@@ -78,7 +77,6 @@ struct LateRulesReadTests {
         var findings: [String] = []
         var frames = 0
 
-        // Act
         gate.release()
         await model.roomCapabilities.untilRunning(atMost: waiting - 1)
         for _ in 0..<10 where !window.timeline.roomRulesRead {
@@ -101,7 +99,6 @@ struct LateRulesReadTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(opened.problems.isEmpty, "\(opened.problems)")
         #expect(!readBefore, "the rows showed before the rules were read")
         #expect(readAfter)

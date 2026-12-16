@@ -14,7 +14,6 @@ import Testing
 struct SearchFileSignOutTests {
     /// Two hundred messages and a use fact, then sign-out: no record, no use, no free page, and a smaller file.
     @Test func signOutLeavesNothingInTheSealedFile() async throws {
-        // Arrange
         let file = try await RealSearchFile.make(policy: .manual)
         let messages = (0..<200).map { TestEvent.text("out-\($0)", "message to clear \($0) " + String(repeating: "padding ", count: 40), at: 1_700_000_000_000 + Int64($0)) }
         try await file.store.store(messages, in: SearchFileRealFileTests.room)
@@ -23,10 +22,8 @@ struct SearchFileSignOutTests {
         let recordsBefore = try await file.recordCount()
         let pagesBefore = try file.pragma("page_count")
 
-        // Act
         try await file.live.signOut()
 
-        // Assert
         let uses = try await file.connection.read { txn throws(StoreFailure) in try txn.query(RealFileProbe.uses, NoBindings()).first }
         #expect(recordsBefore == 200)
         #expect(try await file.recordCount() == 0)

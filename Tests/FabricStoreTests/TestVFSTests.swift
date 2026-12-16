@@ -19,7 +19,6 @@ struct TestVFSTests {
     /// checkpoint leaves a database file byte for byte equal (by SHA-256, header counters aside) to the one the
     /// plain unix VFS writes, while the shim's world saw writes of both the log and the main file.
     @Test func passThroughLeavesTheSameDatabaseBytesAsThePlainUnixVFS() throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "vfs")
         let plainFolder = folder.appending(path: "plain")
         let shimFolder = folder.appending(path: "shim")
@@ -27,12 +26,10 @@ struct TestVFSTests {
         try FileManager.default.createDirectory(at: shimFolder, withIntermediateDirectories: true)
         let world = try TestStorage.world(at: shimFolder)
 
-        // Act
         let plain = try Self.runWorkload(at: plainFolder.appending(path: "db.sqlite"), fileSystem: .unix)
         let shimmed = try Self.runWorkload(at: shimFolder.appending(path: "db.sqlite"), fileSystem: .processDefault)
         let ledger = world.ledger
 
-        // Assert
         #expect(plain.fileSystem == "unix")
         #expect(shimmed.fileSystem == SQLiteTestVFS.name)
         #expect(shimmed.digest == plain.digest)
@@ -44,16 +41,13 @@ struct TestVFSTests {
     /// A commit to a power-safe file (the account store: `synchronous=FULL`, `fullfsync=1`) syncs exactly one
     /// file once: the write-ahead log, with `SQLITE_SYNC_FULL`; the main file receives no write.
     @Test func powerSafeCommitSyncsTheLogOnceWithAFullSync() async throws {
-        // Arrange
         let store = try await Self.storeInWorld()
         try await store.writer.insertProbe(label: "first")
         let before = store.world.ledger
 
-        // Act
         try await store.writer.insertProbe(label: "second")
         let commit = store.world.ledger.since(before)
 
-        // Assert
         #expect(commit.syncs.map(\.role) == [.wal])
         #expect(commit.syncs(of: .wal, strength: .full) == 1)
         #expect(commit.writes(to: .wal) > 0)
@@ -63,7 +57,6 @@ struct TestVFSTests {
     /// A commit to a crash-safe file (agent status: `synchronous=NORMAL`) syncs nothing; its frames only reach
     /// the log.
     @Test func crashSafeCommitSyncsNothing() async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "shared")
         let world = try TestStorage.world(at: root)
         let paths = FabricPaths(root: root)
@@ -73,11 +66,9 @@ struct TestVFSTests {
         try await database.write { txn throws(StoreFailure) in try txn.execute(NoteInsert.body, "first") }
         let before = world.ledger
 
-        // Act
         try await database.write { txn throws(StoreFailure) in try txn.execute(NoteInsert.body, "second") }
         let commit = world.ledger.since(before)
 
-        // Assert
         #expect(commit.syncs.isEmpty)
         #expect(commit.writes(to: .wal) > 0)
         #expect(commit.writes(to: .main) == 0)
@@ -88,12 +79,10 @@ struct TestVFSTests {
     /// the log once in full, which makes the deferred one power-safe too. The first deferred commit after a checkpoint
     /// emptied the log syncs only the restarted log's header, once.
     @Test func deferredCommitOfThePowerSafeStoreSyncsNothingAndLeavesTheWriterPowerSafe() async throws {
-        // Arrange
         let store = try await Self.storeInWorld()
         try await store.writer.insertProbe(label: "first")
         let beforeDeferred = store.world.ledger
 
-        // Act
         try await store.writer.insertProbe(label: "deferred", flush: .deferred)
         let deferred = store.world.ledger.since(beforeDeferred)
         let level = try await store.writer.durabilityReport().synchronous
@@ -106,7 +95,6 @@ struct TestVFSTests {
         let restart = store.world.ledger.since(beforeRestart)
         let labels = try await store.fixture.labels()
 
-        // Assert
         #expect(deferred.syncs.isEmpty)
         #expect(deferred.writes(to: .wal) > 0)
         #expect(level == .full)
@@ -119,17 +107,14 @@ struct TestVFSTests {
     /// A checkpoint copies the log into the main file and then syncs the main file exactly once, with
     /// `SQLITE_SYNC_FULL` (`checkpoint_fullfsync=1` on every kind).
     @Test func checkpointSyncsTheMainFileOnceWithAFullSync() async throws {
-        // Arrange
         let store = try await Self.storeInWorld()
         try await store.writer.insertProbe(label: "first")
         try await store.writer.insertProbe(label: "second")
         let before = store.world.ledger
 
-        // Act
         let outcome = try await WALCheckpointer(writer: store.writer, profile: .host).truncate()
         let checkpoint = store.world.ledger.since(before)
 
-        // Assert
         #expect(outcome == .truncated)
         #expect(checkpoint.syncs(of: .main) == 1)
         #expect(checkpoint.syncs(of: .main, strength: .full) == 1)
@@ -139,18 +124,15 @@ struct TestVFSTests {
     /// 100 power-safe commits record exactly 100 full syncs, all of the log, and no write of the main file: the
     /// count is exact however loaded the machine is, because nothing is flushed.
     @Test func hundredPowerSafeCommitsSyncTheLogAHundredTimes() async throws {
-        // Arrange
         let store = try await Self.storeInWorld()
         try await store.writer.insertProbe(label: "first")
         let before = store.world.ledger
 
-        // Act
         for index in 0..<100 {
             try await store.writer.insertProbe(label: "commit \(index)")
         }
         let commits = store.world.ledger.since(before)
 
-        // Assert
         #expect(commits.syncs.count == 100)
         #expect(commits.syncs(of: .wal, strength: .full) == 100)
         #expect(commits.writes(to: .main) == 0)
@@ -159,18 +141,15 @@ struct TestVFSTests {
     /// A disk that is full at a commit's first write fails that commit with `diskFull` and keeps every earlier
     /// row; the space is back for the next commit, which lands.
     @Test func fullDiskAtACommitsFirstWriteFailsItAsDiskFull() async throws {
-        // Arrange
         let store = try await Self.storeInWorld()
         try await store.writer.insertProbe(label: "first")
         let ordinal = try #require(Self.nextOrdinal(of: store.world))
         store.world.arm([SQLiteFaultRule(at: ordinal, .full)])
 
-        // Act
         let failure = await #expect(throws: StoreFailure.self) { try await store.writer.insertProbe(label: "refused") }
         try await store.writer.insertProbe(label: "accepted")
         let event = store.world.ledger.events.first { $0.ordinal == ordinal }
 
-        // Assert
         #expect(failure == .diskFull)
         #expect(event?.outcome == .failed(code: SQLITE_FULL))
         #expect(try await store.fixture.labels() == ["first", "accepted"])
@@ -179,19 +158,16 @@ struct TestVFSTests {
     /// A disk that fills for good refuses every write until it is released: two commits fail with `diskFull`,
     /// and after `releaseFull()` the next one lands.
     @Test func diskFullUntilReleasedRefusesEveryCommitUntilReleased() async throws {
-        // Arrange
         let store = try await Self.storeInWorld()
         try await store.writer.insertProbe(label: "first")
         let ordinal = try #require(Self.nextOrdinal(of: store.world))
         store.world.arm([SQLiteFaultRule(at: ordinal, .fullUntilReleased)])
 
-        // Act
         let firstFailure = await #expect(throws: StoreFailure.self) { try await store.writer.insertProbe(label: "a") }
         let secondFailure = await #expect(throws: StoreFailure.self) { try await store.writer.insertProbe(label: "b") }
         store.world.releaseFull()
         try await store.writer.insertProbe(label: "after release")
 
-        // Assert
         #expect(firstFailure == .diskFull)
         #expect(secondFailure == .diskFull)
         #expect(try await store.fixture.labels() == ["first", "after release"])
@@ -200,7 +176,6 @@ struct TestVFSTests {
     /// An I/O error on the log's sync fails the commit with `SQLITE_IOERR_FSYNC` and the commit is not visible;
     /// the ordinal of the sync is found by a dry run of an identical commit.
     @Test func ioErrorOnTheLogSyncFailsTheCommitWithItsCode() async throws {
-        // Arrange
         let store = try await Self.storeInWorld()
         try await store.writer.insertProbe(label: "first")
         let dryStart = store.world.ledger
@@ -210,11 +185,9 @@ struct TestVFSTests {
         let ordinal = try #require(SQLiteIOOrdinal((dryRun.lastOrdinal?.value ?? 0) + 1 + syncOffset))
         store.world.arm([SQLiteFaultRule(at: ordinal, .ioError)])
 
-        // Act
         let failure = await #expect(throws: StoreFailure.self) { try await store.writer.insertProbe(label: "lost") }
         let event = store.world.ledger.events.first { $0.ordinal == ordinal }
 
-        // Assert
         #expect(failure == .io(code: SQLITE_IOERR | (4 << 8)))
         #expect(event.map { Self.isSync($0.operation) } == true)
         #expect(try await store.fixture.labels() == ["first", "dry"])
@@ -224,7 +197,6 @@ struct TestVFSTests {
     /// system call would set it: a stale `ENOSPC` left by an earlier full disk on the same thread would otherwise make
     /// FabricStore read the injected fault as `diskFull` (CR-W13-74).
     @Test func injectedIOErrorReportsEIOWhateverErrnoTheThreadHeld() throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "errno")
         let world = try TestStorage.world(at: folder)
         let connection = try Self.walDatabase(at: folder.appending(path: "db.sqlite"), synchronous: "FULL")
@@ -232,10 +204,8 @@ struct TestVFSTests {
         world.arm([SQLiteFaultRule(at: ordinal, .ioError)])
         errno = ENOSPC
 
-        // Act
         let failure = #expect(throws: SQLiteFailure.self) { try connection.execute("INSERT INTO t (v) VALUES ('refused')") }
 
-        // Assert
         #expect(failure?.extendedCode == SQLITE_IOERR | (3 << 8))
         #expect(failure?.systemError == .errno(EIO))
     }
@@ -243,7 +213,6 @@ struct TestVFSTests {
     /// A kill at an ordinal hands the kill handler the files exactly as they were before that call (its clone
     /// holds the earlier commit and not the killed one), and every later call of the world is dropped.
     @Test func killHandsTheHandlerTheFilesBeforeTheCallAndDropsEveryLaterCall() async throws {
-        // Arrange
         let store = try await Self.storeInWorld()
         try await store.writer.insertProbe(label: "first")
         let ordinal = try #require(Self.nextOrdinal(of: store.world))
@@ -258,13 +227,11 @@ struct TestVFSTests {
             }
         }
 
-        // Act
         await #expect(throws: StoreFailure.self) { try await store.writer.insertProbe(label: "killed") }
         await #expect(throws: StoreFailure.self) { try await store.writer.insertProbe(label: "after the kill") }
         let afterKill = store.world.ledger.events.filter { $0.ordinal >= ordinal }
         let successorLabels = try await StoreFixture(rootURL: successor, creation: .useExisting).labelsAfterAcquiring()
 
-        // Assert
         #expect(cloned.result == .cloned)
         #expect(store.world.liveness == .killedAt(ordinal))
         #expect(!afterKill.isEmpty)
@@ -275,14 +242,12 @@ struct TestVFSTests {
     /// A power cut keeps every commit of a `synchronous=FULL` file (each one synced its log) and loses the commits
     /// of a `synchronous=NORMAL` file since its last checkpoint; both images pass `integrity_check`.
     @Test func powerCutKeepsSyncedCommitsAndLosesUnsyncedOnes() throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "power")
         let world = try TestStorage.world(at: root, tracking: .unsyncedWrites)
         let full = try Self.walDatabase(at: root.appending(path: "full.sqlite"), synchronous: "FULL")
         let normal = try Self.walDatabase(at: root.appending(path: "normal.sqlite"), synchronous: "NORMAL")
         let image = try TestScratch.newFolder(named: "image").appending(path: "root")
 
-        // Act
         for connection in [full, normal] {
             for index in 1...3 {
                 try connection.execute("INSERT INTO t (v) VALUES ('row \(index)')")
@@ -293,7 +258,6 @@ struct TestVFSTests {
         let normalImage = try Self.inspect(image.appending(path: "normal.sqlite"))
         let writeAfterCut = Result { () throws(SQLiteFailure) in try full.execute("INSERT INTO t (v) VALUES ('late')") }
 
-        // Assert
         #expect(fullImage == ImageReading(rows: 3, integrity: "ok"))
         #expect(normalImage == ImageReading(rows: 0, integrity: "ok"))
         #expect(world.liveness == .killedBetweenCalls)
@@ -305,7 +269,6 @@ struct TestVFSTests {
     /// (only a prefix of that write landed), longer than when every unsynced write is lost and shorter than the
     /// live log.
     @Test func seededPowerCutsRepeatAndATornSectorCutsTheLogInsideASector() throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "power")
         let world = try TestStorage.world(at: root, tracking: .unsyncedWrites)
         let connection = try Self.walDatabase(at: root.appending(path: "normal.sqlite"), synchronous: "NORMAL")
@@ -315,7 +278,6 @@ struct TestVFSTests {
         let images = try TestScratch.newFolder(named: "images")
         let names = ["subset-a", "subset-b", "torn", "lost"]
 
-        // Act
         try world.kill { instant throws(PowerLossFailure) in
             try instant.image(.seededSubsetLost(seed: 7), into: images.appending(path: names[0]))
             try instant.image(.seededSubsetLost(seed: 7), into: images.appending(path: names[1]))
@@ -326,7 +288,6 @@ struct TestVFSTests {
         let logs = try names.map { try Data(contentsOf: images.appending(path: "\($0)/normal.sqlite-wal")) }
         let tornInsideAWrite = Self.endsInsideAWrite(logs[2].count, of: "normal.sqlite-wal", in: world.ledger)
 
-        // Assert
         #expect(logs[0] == logs[1])
         #expect(logs[2].count > logs[3].count)
         #expect(logs[2].count < live.count)
@@ -339,7 +300,6 @@ struct TestVFSTests {
     /// Observing the write of a commit's last frame, the image holds the commits before it only, while the observed
     /// commit and a later one reach the files.
     @Test func observedCallImagesTheFilesBeforeItAndTheWorldGoesOn() async throws {
-        // Arrange
         let store = try await Self.storeInWorld()
         try await store.writer.insertProbe(label: "zero")
         let beforeFirst = store.world.ledger
@@ -360,13 +320,11 @@ struct TestVFSTests {
             }
         }
 
-        // Act
         try await store.writer.insertProbe(label: "second")
         try await store.writer.insertProbe(label: "third")
         let imageLabels = try await StoreFixture(rootURL: image, creation: .useExisting).labelsAfterAcquiring()
         let liveLabels = try await store.fixture.labels()
 
-        // Assert
         #expect(cloned.result == .cloned)
         #expect(store.world.liveness == .alive)
         #expect(imageLabels == ["zero", "first"])
@@ -376,7 +334,6 @@ struct TestVFSTests {
     /// A snapshot between two calls images the world without killing it; the models that lose different unsynced
     /// changes have different outcomes, and once a checkpoint synced everything every model has the same one.
     @Test func snapshotImagesWithoutKillingAndOutcomesDifferOnlyWhileChangesAreUnsynced() throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "power")
         let world = try TestStorage.world(at: root, tracking: .unsyncedWrites)
         let connection = try Self.walDatabase(at: root.appending(path: "normal.sqlite"), synchronous: "NORMAL")
@@ -386,7 +343,6 @@ struct TestVFSTests {
         let image = try TestScratch.newFolder(named: "snapshot").appending(path: "root")
         let models: [PowerLossModel] = [.allUnsyncedWritesLost, .tornSector(seed: 7)]
 
-        // Act
         let unsynced = try world.snapshot { instant throws(PowerLossFailure) in
             try instant.image(.allUnsyncedWritesLost, into: image)
             return models.map { instant.outcome(of: $0) }
@@ -397,7 +353,6 @@ struct TestVFSTests {
         let imaged = try Self.inspect(image.appending(path: "normal.sqlite"))
         let live = try Self.count(on: connection)
 
-        // Assert
         #expect(world.liveness == .alive)
         #expect(unsynced[0] != unsynced[1])
         #expect(synced[0] == synced[1])
@@ -408,18 +363,15 @@ struct TestVFSTests {
     /// In a test process every connection opens on the test VFS, and the debug check of `ConnectionOpener`
     /// refuses a store connection on the plain unix VFS as a store invariant.
     @Test func plainUnixStoreConnectionIsRefusedInATestProcess() throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "check")
         let onDefault = try SQLiteConnection(path: folder.appending(path: "a.sqlite").path(percentEncoded: false), mode: .createIfMissing)
         let onUnix = try SQLiteConnection(
             path: folder.appending(path: "b.sqlite").path(percentEncoded: false), mode: .createIfMissing, fileSystem: .unix)
 
-        // Act
         let accepted = Result { () throws(StoreFailure) in try TestProcessFileSystem.verify(onDefault, processRunsTests: true) }
         let refused = Result { () throws(StoreFailure) in try TestProcessFileSystem.verify(onUnix, processRunsTests: true) }
         let outsideTests = Result { () throws(StoreFailure) in try TestProcessFileSystem.verify(onUnix, processRunsTests: false) }
 
-        // Assert
         #expect(SQLiteTestVFS.processRunsTests)
         #expect(try onDefault.fileSystemName() == SQLiteTestVFS.name)
         #expect((try? accepted.get()) != nil)

@@ -13,7 +13,6 @@ struct SidebarRowGalleryTests {
     /// normal background style, so AppKit does not turn the glyph white on the light selected plate.
     @Test(arguments: DesignAppearance.allCases)
     func focusedSelectionKeepsTheJoinRuleGlyphInk(_ appearance: DesignAppearance) throws {
-        // Arrange
         let item = try SidebarSamples.item("Design review", access: .closed)
         let row = RoomListRowView(frame: CGRect(x: 0, y: 0, width: 260, height: 28))
         let port = SurfaceHost(colour: FabricColor.resolved(.listWashOpaque, in: appearance), size: row.bounds.size)
@@ -21,14 +20,12 @@ struct SidebarRowGalleryTests {
         port.addSubview(row)
         row.configure(item, density: .compact, listSize: .medium, locale: Locale(identifier: "en_US"), time: "09:00", avatars: RecordingRoomAvatars())
 
-        // Act
         row.isSelected = true
         row.isEmphasized = true
         row.keyboardFocused = true
         port.layoutSubtreeIfNeeded()
         let styles = row.subviews.compactMap { ($0 as? NSControl)?.cell?.backgroundStyle }
 
-        // Assert
         #expect(row.interiorBackgroundStyle == .normal)
         #expect(!styles.isEmpty && styles.allSatisfy { $0 == .normal })
     }
@@ -37,7 +34,6 @@ struct SidebarRowGalleryTests {
     /// row's plate and share its width equally.
     @Test(arguments: [RoomListDensity.compact, .standard], DesignAppearance.allCases)
     func swipeStateKeepsTitleOutOfBothActions(_ density: RoomListDensity, _ appearance: DesignAppearance) throws {
-        // Arrange
         let height: CGFloat = density == .compact ? 28 : 73
         let title = "Design notes for the long conversation that reaches the trailing action slot"
         let item = if density == .compact {
@@ -56,7 +52,6 @@ struct SidebarRowGalleryTests {
         let before = row.partFrames.name
         let originalMark = try #require(density == .compact ? row.partFrames.glyph : row.partFrames.avatar)
 
-        // Act
         row.installSwipe(actions: [RowSwipe(.hideAlerts) {}, RowSwipe(.leave) {}], edge: .trailing) { _ in }
         row.revealSwipe(at: row.swipeWidth)
         port.layoutSubtreeIfNeeded()
@@ -71,7 +66,6 @@ struct SidebarRowGalleryTests {
         let prefixFont = FabricFont.font(density == .compact ? .listRow : .listSection, list: .medium)
         let prefix = ceil("Design…".size(withAttributes: [.font: prefixFont]).width) + 4
 
-        // Assert
         #expect(frames.count == 2 && alerts.maxX == leave.minX)
         #expect(alerts.height == height && leave.height == height)
         #expect(before.intersects(alerts))
@@ -85,7 +79,6 @@ struct SidebarRowGalleryTests {
     /// Relaying a late picture to the wrong event, truncating the portrait or skipping the accessible open action fails.
     @Test(arguments: [125.0, 260.0], DesignAppearance.allCases)
     func mentionKeepsItsPortraitSnippetAndAction(_ width: Double, _ appearance: DesignAppearance) throws {
-        // Arrange
         let event = try EventId("$current:example.org")
         let before = try EventId("$previous:example.org")
         let uri = try MxcUri("mxc://example.org/tern")
@@ -102,7 +95,6 @@ struct SidebarRowGalleryTests {
         var opened = false
         row.show(previous) { false }
 
-        // Act
         row.prepareForReuse()
         row.show(input) {
             opened = true
@@ -117,7 +109,6 @@ struct SidebarRowGalleryTests {
         let photo = try PixelGrid(GalleryRenderer.bitmap(of: port)).colour(atPoint: centre)
         let activated = row.pressTarget.accessibilityPerformPress()
 
-        // Assert
         #expect(row.bounds.height == 99)
         #expect(row.portrait.frame == NSRect(x: 20, y: 34, width: 28, height: 28))
         #expect(row.pressTarget.accessibilityRole() == .button)

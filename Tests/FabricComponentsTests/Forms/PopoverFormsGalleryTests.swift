@@ -8,7 +8,6 @@ struct PopoverFormsGalleryTests {
     /// A compact group, its empty section and its scrolling state keep the title outside the rows.
     @Test(arguments: ComponentGalleryAppearance.allCases, [0, 2, 20])
     func groupedListPinsItsTitle(appearance: ComponentGalleryAppearance, count: Int) throws {
-        // Arrange
         _ = NSApplication.shared
         let font = NSFont.systemFont(ofSize: 13)
         let entries = (0..<count).map { number in
@@ -25,7 +24,6 @@ struct PopoverFormsGalleryTests {
         }
         let paper = NSBox()
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: list.frame.size, appearance: appearance) { _ in
             paper.boxType = .custom
             paper.borderWidth = 0
@@ -37,7 +35,6 @@ struct PopoverFormsGalleryTests {
         })
         try GalleryOutput.frames.save(bitmap, as: "grouped-list-\(appearance)-\(count)")
 
-        // Assert
         #expect(bitmap.pixelsWide == 600)
         #expect(list.heading.frame.minY == list.scroll.frame.maxY + 9)
         #expect(list.lines.count == count + 2)
@@ -56,7 +53,6 @@ struct PopoverFormsGalleryTests {
     /// its owner (B-109: the first Tab used to open the toolbar's Search under the popover).
     @Test
     func listKeepsTheKeyboardInsidePollDetails() throws {
-        // Arrange
         _ = NSApplication.shared
         let font = NSFont.systemFont(ofSize: 13)
         let entries = (0..<20).map { number in
@@ -73,7 +69,6 @@ struct PopoverFormsGalleryTests {
         owner.layoutSubtreeIfNeeded()
         let clip = list.scroll.contentView
 
-        // Act
         let tookKeyboard = window.makeFirstResponder(list)
         list.insertTab(nil)
         let afterTab = window.firstResponder
@@ -90,7 +85,6 @@ struct PopoverFormsGalleryTests {
         list.escape = { closed += 1 }
         list.cancelOperation(nil)
 
-        // Assert
         #expect(tookKeyboard)
         #expect(afterTab === list && afterBacktab === list)
         #expect(afterDown == AppKitPopoverListView.rowHeight)
@@ -113,7 +107,6 @@ struct PopoverFormsGalleryTests {
     /// Progress, an empty result and a retry remain below the same title.
     @Test(arguments: ComponentGalleryAppearance.allCases, FeedbackState.allCases)
     func feedbackKeepsTheTitle(appearance: ComponentGalleryAppearance, state: FeedbackState) throws {
-        // Arrange
         let type = NSFont.systemFont(ofSize: 13)
         let look = AppKitPopoverListView.Look(fonts: (.boldSystemFont(ofSize: 13.5), type, type, type),
                                               body: .labelColor, metadata: .secondaryLabelColor)
@@ -134,14 +127,12 @@ struct PopoverFormsGalleryTests {
         let height: CGFloat = state == .retry ? 84 : 56
         let list = AppKitPopoverListView(title: "Poll Details", groups: [], look: look, feedback: .init(view: status, height: height))
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: list.frame.size, appearance: appearance) { _ in
             FormGalleryBackdrop.show(behind: list, appearance: appearance)
             return list
         })
         try GalleryOutput.frames.save(bitmap, as: "poll-feedback-\(appearance)-\(state)")
 
-        // Assert
         #expect(list.frame.size == CGSize(width: 300, height: 36 + height))
         #expect(status.isDescendant(of: list) && !list.scroll.isDescendant(of: list) && list.lines.isEmpty)
         #expect(status.frame.maxY < list.heading.frame.minY)
@@ -170,7 +161,6 @@ struct PopoverFormsGalleryTests {
     /// When late actions need more room than the host can give them, rows scroll inside the box below the toolbar.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func menuGrowthKeepsItsFirstActionVisible(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         _ = NSApplication.shared
         let host = CGRect(x: 0, y: 0, width: 760, height: 480)
         let toolbar = CGRect(x: 0, y: 0, width: host.width, height: 52)
@@ -178,7 +168,6 @@ struct PopoverFormsGalleryTests {
         let early = MenuFace(count: 4)
         let late = MenuFace(count: 23)
 
-        // Act
         let openings = try [early, late].map { menu in
             let size = MenuCardViewport.fittedSize(menu.natural, in: content)
             menu.frame = CGRect(origin: MenuCardViewport.origin(CGPoint(x: 365, y: 83), size: size, in: content), size: size)
@@ -195,7 +184,6 @@ struct PopoverFormsGalleryTests {
             return menu.frame
         }
 
-        // Assert
         #expect(openings.allSatisfy { $0.minY >= toolbar.maxY + MenuCardViewport.margin })
         #expect(openings[1].height > openings[0].height && openings[1].height < late.natural.height)
         #expect(late.viewport.visible(late.frames[0], offset: 0).height == AppKitMenuCardSurface.rowHeight)

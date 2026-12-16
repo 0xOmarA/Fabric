@@ -16,7 +16,6 @@ import Testing
 struct SuiteDriverHostedWalkTests {
     /// The walk from the window reaches the hosted pop-up, and picking its second item sets the selection to 1.
     @Test func aHostedPopUpIsReachedAndPickedWithoutShowingItsMenu() async throws {
-        // Arrange
         let chosen = Chosen()
         let row = PrefsPopUpRow("Access", items: ["Read Only", "Read and Send"], selection: Binding(get: { chosen.index }, set: { chosen.index = $0 }))
         let host = NSHostingView(rootView: row)
@@ -31,7 +30,6 @@ struct SuiteDriverHostedWalkTests {
 
         SuiteDriverCommands.announced = false
 
-        // Act
         let waited = await withCheckedContinuation { (done: CheckedContinuation<Int, Never>) in
             SuiteDriverCommands.prepare(NSApplication.shared) { done.resume(returning: $0) }
         }
@@ -49,7 +47,6 @@ struct SuiteDriverHostedWalkTests {
         let titles = menu.items.map(\.title)
         menu.performActionForItem(at: 1)
 
-        // Assert
         #expect(SuiteDriverCommands.announced)
         #expect(built, "SwiftUI's tree after \(waited) turns")
         #expect(found.count == 1)

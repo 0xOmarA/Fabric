@@ -16,7 +16,6 @@ struct HealthDetailGalleryTests {
     /// The detail remains 8 pt from its row and gives Escape back to the original keyboard target.
     @Test(arguments: Variant.allCases, ComponentGalleryAppearance.allCases)
     func overlayKeepsItsCardInsideAndReturnsFocus(_ variant: Variant, _ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let frame = CGRect(x: 0, y: 0, width: 700, height: 400)
         let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
@@ -39,7 +38,6 @@ struct HealthDetailGalleryTests {
             closed += 1
         }
 
-        // Act
         surface.mount(in: window, over: host, beside: anchor)
         let bitmap = try #require(ComponentGallery.bitmap(size: frame.size, appearance: appearance) { _ in surface })
         try GalleryOutput.frames.save(bitmap, as: "health-detail-\(variant)-\(appearance)")
@@ -62,7 +60,6 @@ struct HealthDetailGalleryTests {
         let dismissedByTrigger = surface.isClosed
         surface.close()
 
-        // Assert
         #expect(bitmap.pixelsWide == 1_400)
         #expect(placed.minX == anchor.maxX + 8 && placed.maxY == anchor.maxY)
         #expect(placed.width == 320 && frame.contains(placed))
@@ -88,7 +85,6 @@ struct HealthDetailGalleryTests {
     /// Fraction and wording advance inside the same detail row and do not reparent it.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func progressChangesInPlaceWhileDetailsAreRead(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let font = NSFont.systemFont(ofSize: 12.5)
         let look = StatusLineLook(track: .separatorColor, progress: .labelColor)
         let row = StatusLineView(
@@ -100,7 +96,6 @@ struct HealthDetailGalleryTests {
         let initial = row.barFillWidth
         let track = try #require(row.barTrackWidth)
 
-        // Act
         row.updateProgress(0.422, text: "Updating your messages… 42%")
         body.installRows([row])
         row.layoutSubtreeIfNeeded()
@@ -108,7 +103,6 @@ struct HealthDetailGalleryTests {
         row.updateProgress(0.521, text: "Updating your messages… 52%")
         let updated = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in body })
 
-        // Assert
         #expect(updated.pixelsWide == 640)
         #expect(body.subviews.first === row && body.frame.size == size)
         #expect(initial == (track * 0.421).rounded() && before == (track * 0.422).rounded())

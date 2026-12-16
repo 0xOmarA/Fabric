@@ -29,17 +29,14 @@ struct FoldedNewestStretchTests {
     /// moved by 100 held before) are joins shows the folded line at the bottom with the messages before it above, and
     /// settles.
     @Test func aNewestStretchThatFoldsToOneLineFillsTheListAndSettles() async throws {
-        // Arrange
         let store = try await Self.store(messages: 150, joins: 450)
         let window = TimelineWindow(store: store)
         let model = window.model(of: Self.room)
 
-        // Act
         window.timeline.show(model, history: window.pagination)
         let run = await window.settle(model)
         let rows = window.timeline.displayed
 
-        // Assert
         #expect(run.updates.count > 1, "the window grew: \(run.updates.count) updates")
         #expect(run.problems.isEmpty, "\(run.problems)")
         #expect(model.anchor == .liveEnd)
@@ -92,17 +89,14 @@ struct FoldedNewestStretchTests {
 
     /// The first answer opens on the newest messages across a run of hidden joins.
     @Test func hiddenRecentActivityDoesNotDelayTheNewestMessages() async throws {
-        // Arrange
         let store = try await Self.store(messages: 1_000, joins: 450)
         let window = TimelineWindow(store: store)
         let model = window.model(of: Self.room, visibility: .joinsAndLeavesOff)
 
-        // Act
         window.timeline.show(model, history: window.pagination)
         let run = await window.settle(model)
         let rows = window.timeline.displayed
 
-        // Assert
         #expect(run.problems.isEmpty, "\(run.problems)")
         #expect(model.statistics.readsStarted == 1)
         #expect(run.updates.count == 1)
@@ -116,16 +110,13 @@ struct FoldedNewestStretchTests {
 
     /// The room opens on its last message even if all recent rows within the ordinary cap are hidden.
     @Test func anOpeningSkipsHiddenActivityBeyondTheCapWithoutAButton() async throws {
-        // Arrange
         let store = try await Self.store(messages: 300, joins: 1_200)
         let window = TimelineWindow(store: store)
         let model = window.model(of: Self.room, visibility: .joinsAndLeavesOff, storedRowCap: 1_000)
 
-        // Act
         window.timeline.show(model, history: window.pagination)
         let run = await window.settle(model)
 
-        // Assert
         #expect(run.problems.isEmpty, "\(run.problems)")
         #expect(model.statistics.readsStarted == 1)
         #expect(run.updates.count == 1)
@@ -140,16 +131,13 @@ struct FoldedNewestStretchTests {
     /// shows where its history begins, and settles without asking for more: it never loads for ever. Its start shows:
     /// the list is never empty, it says where history begins (DESIGN 3.8.8.7).
     @Test func aConversationWhoseEveryEventDrawsNothingSettles() async throws {
-        // Arrange
         let store = try await Self.store(messages: 0, joins: 1_350, includeCreation: true)
         let window = TimelineWindow(store: store)
         let model = window.model(of: Self.room, visibility: .joinsAndLeavesOff, storedRowCap: 400)
 
-        // Act
         window.timeline.show(model, history: window.pagination)
         let run = await window.settle(model)
 
-        // Assert
         #expect(run.problems.isEmpty, "\(run.problems)")
         #expect(model.olderRows == .none)
         #expect(model.statistics.readsStarted == 1)
@@ -166,7 +154,6 @@ struct FoldedNewestStretchTests {
     /// 400 messages) reaches the oldest message: at every step the list settles, never shows a set of rows twice and
     /// never hands the list back and forth, and keeps the rows on screen where they were.
     @Test func scrollingUpThroughAFoldedStretchInHistoryReachesTheOldestMessage() async throws {
-        // Arrange
         let store = try await Self.store(messages: 400, joins: 450, after: 400)
         let window = TimelineWindow(store: store)
         let model = window.model(of: Self.room)
@@ -176,7 +163,6 @@ struct FoldedNewestStretchTests {
         var sawFoldedLine = false
         let oldest = TimelineRowID.item(.event(try EventId("$m0")))
 
-        // Act
         for _ in 0..<40 where !window.timeline.displayed.contains(where: { $0.id == oldest }) {
             let clip = window.timeline.scrollView.contentView
             clip.scroll(to: .zero)
@@ -187,7 +173,6 @@ struct FoldedNewestStretchTests {
             sawFoldedLine = sawFoldedLine || window.timeline.displayed.contains { Self.isFoldedLine($0) }
         }
 
-        // Assert
         #expect(problems.isEmpty, "\(problems)")
         #expect(window.timeline.displayed.contains { $0.id == oldest })
         #expect(sawFoldedLine)
@@ -200,18 +185,15 @@ struct FoldedNewestStretchTests {
     /// window grows from its own rows and drops none while it draws too few: the folded line's first join (which names
     /// it) never becomes a newer one from one update to the next.
     @Test func aJumpIntoAFoldedStretchSettlesAroundIt() async throws {
-        // Arrange
         let store = try await Self.store(messages: 600, joins: 450, after: 600)
         let window = TimelineWindow(store: store)
         let model = window.model(of: Self.room, anchor: .around(try EventId("$j225")))
         let firstAfter = TimelineRowID.item(.event(try EventId("$m600")))
 
-        // Act
         window.timeline.show(model, history: window.pagination)
         let run = await window.settle(model)
         let rows = window.timeline.displayed
 
-        // Assert
         #expect(run.problems.isEmpty, "\(run.problems)")
         let firstJoins = run.updates.compactMap { update in update.rows.lazy.compactMap(Self.firstJoin).first }
         #expect(firstJoins.count >= 2)
@@ -227,18 +209,15 @@ struct FoldedNewestStretchTests {
     /// around it draws one folded line, shorter than the pane, nothing older is stored, and only newer rows can fill
     /// the list: it grows toward them and shows the first message after the stretch, then settles.
     @Test func aJumpIntoAStretchAtTheStartOfHistoryGrowsTowardNewerRows() async throws {
-        // Arrange
         let store = try await Self.store(messages: 0, joins: 450, after: 100)
         let window = TimelineWindow(store: store)
         let model = window.model(of: Self.room, anchor: .around(try EventId("$j225")))
         let firstAfter = TimelineRowID.item(.event(try EventId("$m0")))
 
-        // Act
         window.timeline.show(model, history: window.pagination)
         let run = await window.settle(model)
         let rows = window.timeline.displayed
 
-        // Assert
         #expect(run.swaps.isEmpty, "\(run.swaps)")
         #expect(rows.contains { $0.id == firstAfter }, "the rows: \(rows.prefix(4).map(\.id))")
         window.close()
@@ -248,7 +227,6 @@ struct FoldedNewestStretchTests {
     /// A message arriving after the window grew through the folded stretch shows at the bottom, and the list settles
     /// again without swapping or moving what was on screen.
     @Test func aMessageArrivingAfterTheWindowGrewShowsAndTheListSettles() async throws {
-        // Arrange
         let store = try await Self.store(messages: 150, joins: 450)
         let window = TimelineWindow(store: store)
         let model = window.model(of: Self.room)
@@ -258,13 +236,11 @@ struct FoldedNewestStretchTests {
         let late = TimelineRowID.item(.event(try EventId("$late")))
         let drained = model.statistics.recordsDrained
 
-        // Act
         try await store.sync([ListsMessage("$late", in: Self.room, from: ListsStore.alice, body: "late", at: Self.start + 86_400_000 * 19)])
         await Self.untilTheCommitReaches(model, in: window, after: drained)
         let run = await window.settle(model)
         let rows = window.timeline.displayed
 
-        // Assert
         #expect(opened.problems.isEmpty, "\(opened.problems)")
         #expect(run.problems.isEmpty, "\(run.problems)")
         #expect(rows.last?.id == late, "the newest rows: \(rows.suffix(3).map(\.id))")
@@ -282,7 +258,6 @@ struct FoldedNewestStretchTests {
     /// list does not draw short content from the bottom).
     @Test(arguments: [(ArrivalShape.growing, 1), (.growing, 2), (.growing, 3), (.notGrowing, 1)])
     func aMessageArrivingBeforeTheWindowsReadLandsShowsAndTheListSettles(_ shape: ArrivalShape, afterRead: Int) async throws {
-        // Arrange
         let store = try await Self.store(messages: shape.messages, joins: shape.joins)
         let late = ListsMessage("$late", in: Self.room, from: ListsStore.alice, body: "late", at: Self.start + 86_400_000 * 19)
         let reader = ArrivalAfterRead(store.readers, afterRead: afterRead) { _ = try? await store.sync([late]) }
@@ -290,13 +265,11 @@ struct FoldedNewestStretchTests {
         let model = window.model(of: Self.room)
         let lateRow = TimelineRowID.item(.event(try EventId("$late")))
 
-        // Act
         window.timeline.show(model, history: window.pagination)
         await window.run { reader.arrived && model.statistics.recordsDrained > 0 }
         let run = await window.settle(model)
         let rows = window.timeline.displayed
 
-        // Assert
         #expect(model.statistics.readsStarted > 1, "the window was read again after the message: \(model.statistics.readsStarted) reads")
         #expect(run.swaps.isEmpty, "\(run.swaps)")
         #expect(rows.last?.id == lateRow, "the newest rows: \(rows.suffix(3).map(\.id))")

@@ -37,13 +37,11 @@ import Testing
     /// Small-order and zero Ed25519 keys parse in both and never verify a signature, including the
     /// universal forgery that CryptoKit alone accepts.
     @Test func lowOrderAndZeroKeysRejectedLikeVodozemac() async throws {
-        // Arrange
         var generator = SplitMix64(seed: 0xC65)
         let fabricAccount = try OlmAccountSecrets.generate(using: &generator)
         let honest = try Ed25519PrivateKey.generate(using: &generator)
         let honestSignature = try honest.sign(Array("message".utf8)).bytes
 
-        // Act
         let cases = try await Vodozemac.with { vodozemac in
             var local = generator
             let fixture = try await LowOrderFixture.make(fabricAccount, vodozemac, using: &local)
@@ -52,7 +50,6 @@ import Testing
             return curve + edwards
         }
 
-        // Assert
         let baselines = cases.filter { $0.label.hasPrefix("unmodified") }
         let parses = cases.filter { $0.label.hasPrefix("parse") }
         let lowOrder = cases.filter { !$0.label.hasPrefix("unmodified") && !$0.label.hasPrefix("parse") }

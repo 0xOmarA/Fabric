@@ -9,13 +9,10 @@ extension FabricMCPRelaySuite {
         /// 256 KiB unacknowledged, 64 held lines and the 30-second reconnect window with a lookup every 250 ms; a
         /// changed shipped value fails here even where a scaled test still passes.
         @Test func shippedRelayLimitsAreTheAgentAccessBounds() {
-            // Arrange
             let shipped = RelayLimits.standard
 
-            // Act
             let scaled = shipped.bytesDivided(by: 1024)
 
-            // Assert
             #expect(shipped.chunkBytes == 256 * 1024)
             #expect(shipped.inboundLineBytes == 5 * 1024 * 1024)
             #expect(shipped.retainedLines == 40)

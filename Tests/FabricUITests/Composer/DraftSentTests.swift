@@ -21,13 +21,11 @@ import Testing
 struct DraftSentTests {
     /// The store reads a marked draft as `sending` until anything else writes it, and a deletion forgets the mark.
     @Test func markedDraftReadsAsSendingUntilItIsWrittenAgain() async throws {
-        // Arrange
         let store = try await DraftStore.open(try Self.file(), sealing: DraftStoreTests.SwitchableKey())
         let sent = RichDocument(blocks: [.paragraph([.text("ship it")])])
         let later = RichDocument(blocks: [.paragraph([.text("and then")])])
         let transaction = TransactionId.generate()
 
-        // Act
         try await store.markSending(sent, as: transaction, for: ComposerFixture.draftKey)
         let marked = try await store.draft(for: ComposerFixture.draftKey)
         try await store.save(later, for: ComposerFixture.draftKey)
@@ -38,7 +36,6 @@ struct DraftSentTests {
         try await store.save(sent, for: ComposerFixture.draftKey)
         let savedAgain = try await store.draft(for: ComposerFixture.draftKey)
 
-        // Assert
         #expect(marked == .sending(sent, transaction))
         #expect(rewritten == .saved(later))
         #expect(deleted == DraftRead.none)
@@ -49,7 +46,6 @@ struct DraftSentTests {
     /// kill at `shared.uiState.beforeCommit`): the next composer of the room asks the account, which recorded the send,
     /// deletes the draft and stays empty, so Return cannot send the text again.
     @Test func killBeforeTheDraftsDeletionLeavesADraftTheNextComposerDrops() async throws {
-        // Arrange
         let url = try Self.file()
         let key = DraftStoreTests.SwitchableKey()
         let text = RichDocument(blocks: [.paragraph([.text("ship it")])])
@@ -60,7 +56,6 @@ struct DraftSentTests {
         await sending.restoreDraft()
         let kill = CrashScopeRule(name: "shared.uiState.beforeCommit", match: .occurrence(2), action: .halt)
 
-        // Act
         let scope = await CrashPoints.withRules([kill], world: url.deletingLastPathComponent()) { scope in
             sending.send()
             await sending.sendsSettled()
@@ -72,7 +67,6 @@ struct DraftSentTests {
         await reopened.restoreDraft()
         let left = try await DraftStore.open(url, sealing: key).draft(for: ComposerFixture.draftKey)
 
-        // Assert
         #expect(scope.life != .alive)
         #expect(sender.sent.count == 1)
         guard case .sending(text, let transaction) = afterTheKill else {
@@ -86,23 +80,19 @@ struct DraftSentTests {
 
     /// A draft whose send began but was never recorded (the inbox refused it, the process died before) comes back.
     @Test func draftOfASendNeverRecordedComesBack() async throws {
-        // Arrange
         let drafts = RecordingDrafts()
         let text = RichDocument(blocks: [.paragraph([.text("not yet")])])
         try await drafts.markSending(text, as: TransactionId.generate(), for: ComposerFixture.draftKey)
         let composer = Self.composer(drafts: drafts, sender: GatedSender(failing: nil, gate: Self.openGate()), sent: RecordedSends([]))
 
-        // Act
         await composer.restoreDraft()
 
-        // Assert
         #expect(composer.textView.document == text)
         #expect(drafts.deletes.isEmpty)
     }
 
     /// A failed read keeps the local recovery action visible until the saved draft returns.
     @Test func unavailableDraftOffersRetryInTheComposer() async throws {
-        // Arrange
         let key = DraftStoreTests.SwitchableKey()
         let store = try await DraftStore.open(try Self.file(), sealing: key)
         let text = RichDocument(blocks: [.paragraph([.text("Keep this draft")])])
@@ -112,7 +102,6 @@ struct DraftSentTests {
         surface.bind(composer)
         key.set(unlocked: false)
 
-        // Act
         await composer.restoreDraft()
         let failedRead = composer.notice
         let retry = (!surface.draftRetry.isHidden, surface.draftRetry.title)
@@ -120,7 +109,6 @@ struct DraftSentTests {
         surface.draftRetry.performClick(nil)
         _ = await composer.tasks.settled()
 
-        // Assert
         #expect(failedRead == .draftReadUnavailable && retry.0 && retry.1 == L10n.designTryAgain())
         #expect(composer.notice == nil && surface.draftRetry.isHidden)
         #expect(composer.textView.document == text)
@@ -128,7 +116,6 @@ struct DraftSentTests {
 
     /// An unresolved previous send leaves its saved document protected until the inbox can answer.
     @Test func uncertainPreviousSendProtectsTheDraftUntilRetryResolvesIt() async throws {
-        // Arrange
         let drafts = RecordingDrafts()
         let text = RichDocument(blocks: [.paragraph([.text("Previous message")])])
         let transaction = TransactionId.generate()
@@ -137,7 +124,6 @@ struct DraftSentTests {
         let state = DraftSendResolution()
         let composer = Self.composer(drafts: drafts, sender: sender, sent: state)
 
-        // Act
         await composer.restoreDraft()
         let pending = (composer.notice, composer.textView.isEditable, composer.textView.string)
         composer.send()
@@ -146,7 +132,6 @@ struct DraftSentTests {
         composer.retryDraftRead()
         _ = await composer.tasks.settled()
 
-        // Assert
         #expect(pending.0 == .draftSendUnresolved && !pending.1 && pending.2.isEmpty)
         #expect(kept == .sending(text, transaction) && sender.sent.isEmpty)
         #expect(composer.notice == nil && composer.textView.isEditable && composer.textView.document == text)
@@ -154,21 +139,18 @@ struct DraftSentTests {
 
     /// A version 1 file (the build before) opens in this build with its draft, which reads as saved and can be marked.
     @Test func versionOneFileKeepsItsDraftAndTakesTheMark() async throws {
-        // Arrange
         let url = try Self.file()
         let key = DraftStoreTests.SwitchableKey()
         let text = RichDocument(blocks: [.paragraph([.text("from before")])])
         let old = try await SharedDatabase.open(url, kind: .uiState, modules: try SchemaModuleSet([DraftModuleVersionOne.self]), profile: .app, sealing: .perRowKeys)
         try await DraftStore(database: old.database, keys: DraftSealingKeys { _ in key }).saveAsVersionOne(text, for: ComposerFixture.draftKey)
 
-        // Act
         let store = try await DraftStore.open(url, sealing: key)
         let read = try await store.draft(for: ComposerFixture.draftKey)
         let transaction = TransactionId.generate()
         try await store.markSending(text, as: transaction, for: ComposerFixture.draftKey)
         let marked = try await store.draft(for: ComposerFixture.draftKey)
 
-        // Assert
         #expect(read == .saved(text))
         #expect(marked == .sending(text, transaction))
     }
@@ -176,7 +158,6 @@ struct DraftSentTests {
     /// A build of version 1 that saves over a marked draft (it never reads or writes the mark) leaves a draft this build
     /// reads as saved: the mark names the earlier bytes, not the new ones.
     @Test func olderBuildsSaveOverAMarkedDraftIsReadAsSaved() async throws {
-        // Arrange
         let url = try Self.file()
         let key = DraftStoreTests.SwitchableKey()
         let store = try await DraftStore.open(url, sealing: key)
@@ -184,11 +165,9 @@ struct DraftSentTests {
         let newer = RichDocument(blocks: [.paragraph([.text("typed in the older build")])])
         let old = try await SharedDatabase.open(url, kind: .uiState, modules: try SchemaModuleSet([DraftModuleVersionOne.self]), profile: .app, sealing: .perRowKeys)
 
-        // Act
         try await DraftStore(database: old.database, keys: DraftSealingKeys { _ in key }).saveAsVersionOne(newer, for: ComposerFixture.draftKey)
         let read = try await DraftStore.open(url, sealing: key).draft(for: ComposerFixture.draftKey)
 
-        // Assert
         #expect(read == .saved(newer))
     }
 

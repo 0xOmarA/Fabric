@@ -25,10 +25,8 @@ extension FabricMCPSuite {
         /// a stream never carries a kind it did not ask for; every message carries its own `subscriptionId`; teardown is
         /// a successful result and `notifications/cancelled`, both with the id; a fifth stream is refused.
         @Test func listenStreamsAcknowledgeFirstAndSendOnlyWhatWasAsked() async throws {
-            // Arrange
             let handler = FakeHandler()
 
-            // Act
             let observed = await withServer(RigClient(handler: handler)) { client in
                 client.send(Self.listen(1, uris: 20, lists: false))
                 let ackA = await client.nextLine()
@@ -53,7 +51,6 @@ extension FabricMCPSuite {
                 return (ackA, ackB, fifth, pushes, teardown, client.frames)
             }
 
-            // Assert
             let (ackA, ackB, fifth, pushes, teardown, frames) = observed
             #expect(try ackA?.json["method"]?.string() == "notifications/subscriptions/acknowledged")
             #expect(try ackA?.json["params"]?["notifications"]?["resourceSubscriptions"]?.count == 20)
@@ -77,7 +74,6 @@ extension FabricMCPSuite {
         /// keeps exactly its acknowledged set; it announces one update per restored URI and the list change it asked
         /// for; a replay whose note differs from its honoured count ends gracefully instead.
         @Test func replayedStreamKeepsItsAcknowledgedSet() async throws {
-            // Arrange
             let handler = FakeHandler()
             let request = Self.listen(7, uris: 40, first: 0, lists: true)
             let firstNote = await withServer(RigClient(handler: handler)) { client in
@@ -90,7 +86,6 @@ extension FabricMCPSuite {
             let resumed = RigClient(handler: handler)
             let stale = RigClient(handler: handler)
 
-            // Act
             let restored = try await withServer(resumed) { client in
                 client.replay(LineSequence(1), request, note: firstNote)
                 return try await client.lines { line in try line.json["method"]?.string() == "notifications/tools/list_changed" }
@@ -100,7 +95,6 @@ extension FabricMCPSuite {
                 return [await client.nextLine(), await client.nextLine()]
             }
 
-            // Assert
             let methods = try restored.map { try $0.json["method"]?.string() }
             #expect(!methods.contains("notifications/subscriptions/acknowledged"))
             #expect(methods.filter { $0 == "notifications/resources/updated" }.count == 32)

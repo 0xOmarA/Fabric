@@ -24,7 +24,6 @@ struct MembershipChangeTests {
     /// Every cell of the table shows the line DESIGN C11 gives it, or none for the no-change and must-never-happen cells
     /// and for a leave whose previous membership is unknown.
     @Test func membershipTransitionsFollowTheSpecTable() async throws {
-        // Arrange
         let cases = try Self.cases()
         let halves = [Array(cases.prefix(cases.count / 2)), Array(cases.dropFirst(cases.count / 2))]
         let rooms = [Self.room, Self.secondRoom]
@@ -40,7 +39,6 @@ struct MembershipChangeTests {
             try await store.sync(messages)
         }
 
-        // Act
         var shown: [MembershipChangeKind?] = []
         var spacers = 0
         for (room, half) in zip(rooms, halves) {
@@ -55,7 +53,6 @@ struct MembershipChangeTests {
         }
         await store.release()
 
-        // Assert
         #expect(spacers == cases.count)
         for (cell, kind) in zip(cases, shown) {
             #expect(kind == cell.expected, "\(cell.from ?? "absent") → \(cell.to), by \(cell.bySubject ? "the member" : "another member")")
@@ -65,7 +62,6 @@ struct MembershipChangeTests {
     /// A leave by someone else with no `prev_content` is leave → leave, no change: no line, also when the store holds the
     /// join event `replaces_state` names (Fabric never substitutes it).
     @Test func leaveWithoutPrevContentBySomeoneElseIsNoChange() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Members", members: [PresentationStore.alice])
         try await store.sync([
@@ -76,68 +72,54 @@ struct MembershipChangeTests {
                 unsigned: #","unsigned":{"replaces_state":"$join"}"#, at: 1_700_000_200_000),
         ])
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         await store.release()
 
-        // Assert
         #expect(!timeline.events.contains("$leave"))
         #expect(timeline.events.contains("$join"))
     }
 
     /// knock → leave sent by the member is a withdrawn request, not "left".
     @Test func knockRetractedBySelf() async throws {
-        // Arrange
         let event = Self.member(
             "$cell", subject: "@sam:example.org", sender: "@sam:example.org", content: #"{"membership":"leave"}"#,
             unsigned: #","unsigned":{"prev_content":{"membership":"knock"}}"#, at: 1_700_000_200_000)
 
-        // Act
         let kind = try await Self.kind(of: event)
 
-        // Assert
         #expect(kind == .knockWithdrawn)
     }
 
     /// knock → leave sent by a moderator is a declined request, not a removal.
     @Test func knockDeniedByModerator() async throws {
-        // Arrange
         let event = Self.member(
             "$cell", subject: "@sam:example.org", sender: "@alice:example.org", content: #"{"membership":"leave"}"#,
             unsigned: #","unsigned":{"prev_content":{"membership":"knock"}}"#, at: 1_700_000_200_000)
 
-        // Act
         let kind = try await Self.kind(of: event)
 
-        // Assert
         #expect(kind == .knockDeclined)
     }
 
     /// knock → invite is an accepted request, not a plain invitation.
     @Test func knockAcceptedIsNotAPlainInvite() async throws {
-        // Arrange
         let event = Self.member(
             "$cell", subject: "@sam:example.org", sender: "@alice:example.org", content: #"{"membership":"invite"}"#,
             unsigned: #","unsigned":{"prev_content":{"membership":"knock"}}"#, at: 1_700_000_200_000)
 
-        // Act
         let kind = try await Self.kind(of: event)
 
-        // Assert
         #expect(kind == .knockAccepted)
     }
 
     /// invite → invite changes nothing and shows no line.
     @Test func inviteToInviteShowsNoLine() async throws {
-        // Arrange
         let event = Self.member(
             "$cell", subject: "@sam:example.org", sender: "@alice:example.org", content: #"{"membership":"invite"}"#,
             unsigned: #","unsigned":{"prev_content":{"membership":"invite"}}"#, at: 1_700_000_200_000)
 
-        // Act
         let kind = try await Self.kind(of: event)
 
-        // Assert
         #expect(kind == nil)
     }
 

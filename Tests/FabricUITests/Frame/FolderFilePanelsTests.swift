@@ -14,7 +14,6 @@ struct FolderFilePanelsTests {
     /// Photos… and Files… get every visible file sorted by name; a one-file kind gets the first; a save gets the
     /// suggested name in the folder. A hidden window can use the folder chooser, and no window yields no answer.
     @Test func folderAnswersItsFilesByNameAndSavesUnderTheSuggestedName() throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "choose")
         for name in ["b.txt", "a.png", ".hidden"] {
             try Data(name.utf8).write(to: folder.appending(path: name))
@@ -27,7 +26,6 @@ struct FolderFilePanelsTests {
         var chosen: [[String]] = []
         let take: @MainActor ([URL]) -> Void = { chosen.append($0.map(\.lastPathComponent)) }
 
-        // Act
         panels.choose(.openFiles(visual: true), on: window, chosen: take)
         panels.choose(.openFiles(visual: false), on: window, chosen: take)
         panels.choose(.openFile, on: window, chosen: take)
@@ -37,7 +35,6 @@ struct FolderFilePanelsTests {
         var saved: URL?
         PanelFileChooser(panels: panels).chooseExportDestination(suggestedName: "fabric-logs.txt", on: window) { saved = $0 }
 
-        // Assert
         #expect(!window.isVisible)
         #expect(chosen == [["a.png", "b.txt"], ["a.png", "b.txt"], ["a.png"], ["a.png"], ["fabric-keys.txt"], []])
         #expect(saved?.deletingLastPathComponent().standardizedFileURL == folder.standardizedFileURL)

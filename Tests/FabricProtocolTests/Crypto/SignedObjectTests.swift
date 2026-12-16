@@ -99,12 +99,10 @@ extension FabricProtocolSuite {
         /// implementation, verifies over the bytes Fabric computes, for a device-keys object, a one-time
         /// key and a cross-signing key.
         @Test func unknownFieldsSurviveSignatureCheck() throws {
-            // Arrange
             let signed = try produce()
             let user = try UserId("@alice:example.org")
             let device = KeyID(algorithm: .ed25519, identifier: "DEVICE1")
 
-            // Act
             let deviceKeys = try DeviceKeysObject(json: signed.root.member("device_keys"))
             let oneTimeKey = try SignedKeyObject(json: signed.root.member("one_time_key"))
             let crossSigning = try CrossSigningKeyObject(json: signed.root.member("cross_signing"))
@@ -120,7 +118,6 @@ extension FabricProtocolSuite {
                     key: signed.publicKey),
             ]
 
-            // Assert
             #expect(results == [true, true, true])
             #expect(deviceKeys.extensions["org.example.future"] != nil)
             #expect(oneTimeKey.extensions["org.example.hint"] == "z")
@@ -132,20 +129,17 @@ extension FabricProtocolSuite {
         /// The bytes of a model rebuilt from the typed fields alone do not verify, which is why signatures
         /// are checked over the received bytes and never over a re-encoding of a model.
         @Test func signatureDoesNotVerifyOverBytesRebuiltFromTypedFieldsOnly() throws {
-            // Arrange
             let signed = try produce()
             let received = try DeviceKeysObject(json: signed.root.member("device_keys"))
             let rebuilt = DeviceKeysObject(
                 userId: received.userId, deviceId: received.deviceId, algorithms: received.algorithms,
                 keys: received.keys, signatures: received.signatures)
 
-            // Act
             let overReceived = try Self.verifies(
                 received.signedBytes(), signature: signature(of: received), key: signed.publicKey)
             let overRebuilt = try Self.verifies(
                 rebuilt.signedBytes(), signature: signature(of: received), key: signed.publicKey)
 
-            // Assert
             #expect(overReceived)
             #expect(!overRebuilt)
             #expect(rebuilt.received == nil)
@@ -154,7 +148,6 @@ extension FabricProtocolSuite {
         /// `unsigned` is outside the signature, so changing it leaves the signature valid; changing a
         /// covered member does not.
         @Test func unsignedIsOutsideTheSignatureAndCoveredMembersAreInside() throws {
-            // Arrange
             let signed = try produce()
             let original = try DeviceKeysObject(json: signed.root.member("device_keys"))
             let renamed = try DeviceKeysObject(json: signed.root.member("device_keys_other_unsigned"))
@@ -162,13 +155,11 @@ extension FabricProtocolSuite {
                 .replacingOccurrences(of: "m.megolm.v1.aes-sha2", with: "m.megolm.v2.aes-sha2")
             let tampered = try DeviceKeysObject(json: Support.parse(tamperedText))
 
-            // Act
             let originalSignature = try signature(of: original)
             let verdicts = try [original, renamed, tampered].map {
                 try Self.verifies($0.signedBytes(), signature: originalSignature, key: signed.publicKey)
             }
 
-            // Assert
             #expect(verdicts == [true, true, false])
             #expect(renamed.unsigned?.deviceDisplayName == "Renamed")
         }
@@ -176,17 +167,14 @@ extension FabricProtocolSuite {
         /// An object with a duplicate key, or a string that needed repair, has no bytes a signature can be
         /// trusted over.
         @Test func duplicateKeysAndRepairedStringsHaveNoSignedBytes() throws {
-            // Arrange
             let duplicate = """
                 {"user_id":"@a:b","device_id":"D","device_id":"E","algorithms":[],"keys":{},"signatures":{}}
                 """
             let repaired = #"{"user_id":"@a:b","device_id":"D","algorithms":[],"keys":{},"signatures":{},"x":"\#\ud800"}"#
 
-            // Act
             let duplicated = try DeviceKeysObject(json: Support.parse(duplicate))
             let broken = try DeviceKeysObject(json: Support.parse(repaired))
 
-            // Assert
             #expect(throws: SignedPayloadError.untrustworthy(.duplicateKey("device_id"))) { try duplicated.signedBytes() }
             #expect(throws: SignedPayloadError.untrustworthy(.repairedString)) { try broken.signedBytes() }
             #expect(duplicated.deviceId.rawValue == "E")
@@ -195,7 +183,6 @@ extension FabricProtocolSuite {
         /// Device keys that miss a strict member do not decode: a missing signature set, key map or
         /// algorithm list could otherwise pass for a device without keys.
         @Test func deviceKeysMissingAStrictMemberFailToDecode() throws {
-            // Arrange
             let members = ["user_id", "device_id", "algorithms", "keys", "signatures"]
             let full = #"{"user_id":"@a:b","device_id":"D","algorithms":[],"keys":{"ed25519:D":"k"},"signatures":{}}"#
             let value = try Support.parse(full).value()
@@ -207,7 +194,6 @@ extension FabricProtocolSuite {
                 return try Support.parse(String(decoding: JSONValue.object(object).encoded(), as: UTF8.self))
             }
 
-            // Act
             let failures = withoutEach.map { view -> JSONDecodingFailure? in
                 do {
                     _ = try DeviceKeysObject(json: view)
@@ -217,7 +203,6 @@ extension FabricProtocolSuite {
                 }
             }
 
-            // Assert
             #expect(failures == members.map { JSONDecodingFailure.missingKey(JSONKey($0)) })
         }
     }

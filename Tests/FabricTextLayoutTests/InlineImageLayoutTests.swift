@@ -22,14 +22,11 @@ struct InlineImageLayoutTests {
     /// A custom emote's decoration carries its source, alt text and title, in a square one inline-object line height
     /// tall.
     @Test func customEmoteDecorationCarriesItsSourceAltAndTitle() throws {
-        // Arrange
         let html = Self.emoteHTML
         let line = StyleMetrics(sheet: .standard).inlineObjectLineHeight
 
-        // Act
         let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html))
 
-        // Assert
         let images = prepared.decorations.compactMap { decoration -> InlineImage? in
             guard case .inlineImage(let image) = decoration.kind else {
                 return nil
@@ -48,13 +45,10 @@ struct InlineImageLayoutTests {
     /// A picture's tooltip is its alt text, an emote without a title also shows its alt text, and an image with
     /// neither has no tooltip.
     @Test func pictureAndUntitledEmoteTooltipsAreTheirAltText() throws {
-        // Arrange
         let html = Self.mixedHTML
 
-        // Act
         let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html))
 
-        // Assert
         let images = prepared.decorations.compactMap { decoration -> InlineImage? in
             guard case .inlineImage(let image) = decoration.kind else {
                 return nil

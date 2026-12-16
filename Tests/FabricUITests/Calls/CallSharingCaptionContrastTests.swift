@@ -10,15 +10,12 @@ struct CallSharingCaptionContrastTests {
     /// Each call window appearance's plate over white against the caption's ink.
     @Test(arguments: [DesignAppearance.dark, .highContrastDark])
     func theSharingCaptionStaysReadableOverABrightShare(_ appearance: DesignAppearance) {
-        // Arrange
         let white = SRGBValue(red: 1, green: 1, blue: 1)
         let plate = FabricColor.resolved(.callPill, in: appearance)
         let ink = FabricColor.resolved(.glassLabel, in: appearance)
 
-        // Act
         let contrast = ink.over(plate.over(white)).contrast(with: plate.over(white))
 
-        // Assert
         #expect(contrast >= 4.5, "\(appearance): \(contrast)")
     }
 }

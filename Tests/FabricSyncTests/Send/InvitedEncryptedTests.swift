@@ -22,19 +22,16 @@ struct InvitedEncryptedTests {
     /// server that left it out): the room stays expected encrypted, its encryption is not confirmed absent, the send's gate
     /// waits for the encryption event, and plaintext for it is refused.
     @Test func anInvitationThatShowsEncryptionKeepsTheRoomFromEverReadingUnencrypted() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         try await harness.invite(Self.room, stripped: [Self.encryptionStripped, Self.ownInvite])
         let expectedAtInvite = try await Self.isExpected(harness)
 
-        // Act
         try await harness.join(Self.room, state: try EncryptedCreationOrderTests.midCreation(of: Self.room))
         let encryption = try await Self.encryption(harness)
         let payload = try Self.payload()
         let verdict = try await harness.write { txn throws(StoreFailure) in try SendGate(context: harness.context).evaluate(payload, in: txn) }
         let refused = await ClearSendGuard(readers: harness.readers).refuses(Self.room)
 
-        // Assert
         #expect(expectedAtInvite)
         #expect(try await Self.isExpected(harness))
         if case .unencrypted = encryption {
@@ -47,17 +44,14 @@ struct InvitedEncryptedTests {
     /// The invitation does not show encryption: it decides nothing. The join's complete snapshot without the event then
     /// confirms the room unencrypted, and the last check lets plaintext out.
     @Test func anInvitationThatDoesNotShowEncryptionDecidesNothing() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         try await harness.invite(Self.room, stripped: [Self.ownInvite])
         let expectedAtInvite = try await Self.isExpected(harness)
 
-        // Act
         try await harness.join(Self.room, state: try EncryptedCreationOrderTests.midCreation(of: Self.room))
         let encryption = try await Self.encryption(harness)
         let refused = await ClearSendGuard(readers: harness.readers).refuses(Self.room)
 
-        // Assert
         #expect(!expectedAtInvite)
         #expect(try await !Self.isExpected(harness))
         guard case .unencrypted = encryption else {
@@ -70,14 +64,11 @@ struct InvitedEncryptedTests {
     /// An `m.room.encryption` in the stripped state under another state key is not the room's encryption: the
     /// invitation decides nothing by it.
     @Test func anEncryptionEventUnderAnotherStateKeyIsNotTheRooms() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         let elsewhere = #"{"type":"m.room.encryption","state_key":"other","sender":"\#(Self.inviter)","content":{"algorithm":"m.megolm.v1.aes-sha2"}}"#
 
-        // Act
         try await harness.invite(Self.room, stripped: [elsewhere, Self.ownInvite])
 
-        // Assert
         #expect(try await !Self.isExpected(harness))
     }
 
@@ -86,7 +77,6 @@ struct InvitedEncryptedTests {
     /// `state_after`, not a complete snapshot). The send asks the room's state before its first message instead of
     /// guessing clear; the answer is the encryption event, and the message is planned encrypted, nothing sent in clear.
     @Test func aRoomInvitedWithoutEncryptionShownIsAskedBeforeTheFirstSendAndPlannedEncrypted() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         try await harness.createOlmAccount()
         try await harness.invite(Self.room, stripped: [Self.ownInvite])
@@ -104,7 +94,6 @@ struct InvitedEncryptedTests {
         try await harness.settle()
         let putsBeforeTheJoin = harness.server.puts
 
-        // Act
         let me = SendHarness.me.rawValue
         let joined = try RoomEvents.join(
             RoomEvents.after([
@@ -120,7 +109,6 @@ struct InvitedEncryptedTests {
         try await harness.settle()
         let encryption = try await Self.encryption(harness)
 
-        // Assert
         #expect(putsBeforeTheJoin.isEmpty, "nothing leaves before the join")
         #expect(encryptionAtJoin == .unknown, "the join's sync did not decide the room's encryption")
         #expect(harness.server.requests.contains(read), "the room's encryption was asked")

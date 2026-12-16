@@ -11,7 +11,6 @@ struct PrefsAreaCaretTests {
     /// Type, move the caret, Tab to another field and Shift-Tab back: the caret is where it was, nothing selected. Keyboard
     /// navigation selects a field's text after it takes the keyboard (`selectText`), which the area must not do.
     @Test func theHostedAreaKeepsItsCaret() throws {
-        // Arrange
         _ = NSApplication.shared
         let text = Text_()
         let area = PrefsTextArea("Keywords", text: Binding(get: { text.value }, set: { text.value = $0 }), lines: 1, maxLines: 4)
@@ -30,7 +29,6 @@ struct PrefsAreaCaretTests {
         host.layoutSubtreeIfNeeded()
         let field = try #require(TestViews.descendants(of: host).compactMap { $0 as? PrefsAreaField }.first)
 
-        // Act
         _ = window.makeFirstResponder(field)
         field.currentEditor()?.insertText("planning budget")
         field.currentEditor()?.selectedRange = NSRange(location: 4, length: 0)
@@ -41,7 +39,6 @@ struct PrefsAreaCaretTests {
         let returned = window.firstResponder === field.currentEditor()
         let back = field.currentEditor()?.selectedRange
 
-        // Assert
         #expect(away && returned)
         #expect(field.stringValue == "planning budget")
         #expect(back == NSRange(location: 4, length: 0), "\(String(describing: back))")
@@ -50,7 +47,6 @@ struct PrefsAreaCaretTests {
     /// Tab in a pane whose only text field is the area (Notifications' Keywords) comes back to the area itself: the
     /// caret stays where it was, nothing selected, so the next key types at the caret instead of replacing the text.
     @Test func tabInTheOnlyFieldKeepsItsCaret() throws {
-        // Arrange
         _ = NSApplication.shared
         let text = Text_()
         let area = PrefsTextArea("Keywords", text: Binding(get: { text.value }, set: { text.value = $0 }), lines: 1, maxLines: 4)
@@ -64,7 +60,6 @@ struct PrefsAreaCaretTests {
         host.layoutSubtreeIfNeeded()
         let field = try #require(TestViews.descendants(of: host).compactMap { $0 as? PrefsAreaField }.first)
 
-        // Act
         _ = window.makeFirstResponder(field)
         field.currentEditor()?.insertText("planning budget")
         field.currentEditor()?.selectedRange = NSRange(location: 12, length: 0)
@@ -72,7 +67,6 @@ struct PrefsAreaCaretTests {
         let kept = window.firstResponder === field.currentEditor()
         let back = field.currentEditor()?.selectedRange
 
-        // Assert
         #expect(kept)
         #expect(field.stringValue == "planning budget")
         #expect(back == NSRange(location: 12, length: 0), "\(String(describing: back))")

@@ -59,13 +59,10 @@ struct HostClassifierTests {
     /// Plain `http` is allowed to exactly the local hosts; every other host is refused as public.
     @Test(arguments: cases)
     func plainHTTPIsAllowedOnlyToLocalHosts(input host: HostCase) throws {
-        // Arrange
         let text = "http://\(host.host)/"
 
-        // Act
         let result = Result { () throws(HomeserverURLError) in try HomeserverURL(validating: text) }
 
-        // Assert
         switch result {
         case .success(.insecureLocal):
             #expect(host.local, "\(text) was allowed as local")

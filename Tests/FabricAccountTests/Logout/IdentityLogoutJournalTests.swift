@@ -15,7 +15,6 @@ struct IdentityLogoutJournalTests {
     /// server with that token in its own scope after the homeserver's `POST /logout`; an identity server that fails the
     /// logout leaves the journal's outcome as the homeserver's.
     @Test func signingOutLogsOutOfTheIdentityServer() async throws {
-        // Arrange
         let open = try await JournalFixture.writing()
         let fixture = open.fixture
         let server = try IdentityServerURL(validating: "https://id.example.org")
@@ -29,11 +28,9 @@ struct IdentityLogoutJournalTests {
         fixture.sender.script(.identityLogout, .failure(.connectivity(.refused)))
         fixture.sender.script(.identityLogout, .value(JSONObject()))
 
-        // Act
         _ = try await fixture.journal().beginLogout(fixture.account, consent: fixture.consent)
         let finished = await fixture.journal().resume(fixture.account)
 
-        // Assert
         let operations = fixture.sender.requests.map(\.operation)
         let identity = fixture.sender.requests(.identityLogout)
         #expect(finished == .completed(.sessionEnded))
@@ -49,7 +46,6 @@ struct IdentityLogoutJournalTests {
     /// The pending-logout item keeps the identity tokens through the wipe and reads them back; an item of an earlier build
     /// without them reads with none, and an entry that does not read is left out rather than sent.
     @Test func pendingLogoutItemCarriesTheIdentityTokens() async throws {
-        // Arrange
         let fixture = try await JournalFixture.make()
         let maintainer = fixture.custody.custodian.maintainer
         let homeserver = try HomeserverURL(validating: "https://example.org")
@@ -59,7 +55,6 @@ struct IdentityLogoutJournalTests {
         let damaged =
             "{\"v\":1,\"homeserver\":\"https://example.org\",\"api\":\"legacy\",\"access\":\"a\",\"identity\":[{\"server\":\"http://id.example.org\",\"token\":\"t\"},{\"token\":\"u\"}]}"
 
-        // Act
         try await maintainer.savePendingLogout(record, for: fixture.account)
         let roundTrip = await maintainer.readPendingLogout(for: fixture.account)
         fixture.keychain.overwrite(fixture.pendingItem, with: Array(earlier.utf8))
@@ -67,7 +62,6 @@ struct IdentityLogoutJournalTests {
         fixture.keychain.overwrite(fixture.pendingItem, with: Array(damaged.utf8))
         let fromDamaged = await maintainer.readPendingLogout(for: fixture.account)
 
-        // Assert
         #expect(roundTrip == .present(record))
         #expect(fromEarlier == .present(PendingLogoutRecord(homeserver: homeserver, session: .legacy(AccessToken("a")))))
         #expect(fromDamaged == .present(PendingLogoutRecord(homeserver: homeserver, session: .legacy(AccessToken("a")))))

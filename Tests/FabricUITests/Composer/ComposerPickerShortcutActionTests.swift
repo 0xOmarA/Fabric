@@ -13,7 +13,6 @@ struct ComposerPickerShortcutActionTests {
     /// A category assignment clears the search and selects the category's tab.
     @Test(arguments: EmojiSection.allCases)
     func assignedEmojiCategoryShowsItsTab(_ section: EmojiSection) throws {
-        // Arrange
         let picker = EmojiPickerController(preferences: ComposerFormattingPreference(), presentation: .offscreen(SurfaceRecorder()))
         let view = picker.pickerView
         let keys = ComposerShortcutActionWindow(view: view, commands: ComposerShortcuts.pickerCommands, isInScope: { picker.isShown }, action: picker.action(for:))
@@ -23,10 +22,8 @@ struct ComposerPickerShortcutActionTests {
         view.search.stringValue = "tada"
         view.filter("tada")
 
-        // Act
         let tookKey = try keys.press(section.shortcut)
 
-        // Assert
         #expect(tookKey)
         #expect(view.activeSection == section)
         #expect(view.search.stringValue.isEmpty)
@@ -35,7 +32,6 @@ struct ComposerPickerShortcutActionTests {
     /// Each assigned tone changes the picker and saves the choice in its preferences.
     @Test(arguments: EmojiSkinTone.allCases)
     func assignedEmojiToneUpdatesThePreference(_ tone: EmojiSkinTone) throws {
-        // Arrange
         var saved: [EmojiSkinTone] = []
         let preferences = ComposerFormattingPreference(keepSkinTone: { saved.append($0) })
         preferences.skinTone = tone == .none ? .dark : .none
@@ -45,10 +41,8 @@ struct ComposerPickerShortcutActionTests {
         defer { keys.window.close() }
         picker.show(from: picker.pickerView)
 
-        // Act
         let tookKey = try keys.press(tone.shortcut)
 
-        // Assert
         #expect(tookKey)
         #expect(preferences.skinTone == tone)
         #expect(picker.pickerView.grid.tone == tone)
@@ -57,7 +51,6 @@ struct ComposerPickerShortcutActionTests {
 
     /// The emoji keys move, focus search, show tones, insert the choice and close the picker.
     @Test func assignedEmojiControlsActOnThePicker() throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         fixture.type("Draft ")
         fixture.controller.openEmojiPicker(from: NSView(), preferences: ComposerFormattingPreference())
@@ -70,7 +63,6 @@ struct ComposerPickerShortcutActionTests {
         grid.choose(index: initial)
         let directions: [ComposerPickerCommand] = [.emojiUp, .emojiDown, .emojiLeft, .emojiRight]
 
-        // Act
         let positions = try directions.map { direction in
             let moved = try keys.press(direction.shortcut)
             #expect(moved)
@@ -86,7 +78,6 @@ struct ComposerPickerShortcutActionTests {
         picker.show(from: view)
         let closed = try keys.press(ComposerPickerCommand.closeEmoji.shortcut)
 
-        // Assert
         #expect(positions == [1, initial, initial - 1, initial])
         #expect(searched && searchHasFocus && openedTones && tonesAreVisible)
         #expect(inserted && closedAfterInsert && fixture.controller.textView.string == "Draft \(chosen)")
@@ -95,7 +86,6 @@ struct ComposerPickerShortcutActionTests {
 
     /// An emoji search field gives its native command callbacks back to AppKit while text is marked.
     @Test func emojiSearchLeavesMarkedTextToAppKit() throws {
-        // Arrange
         let picker = EmojiPickerController(preferences: ComposerFormattingPreference(), presentation: .offscreen(SurfaceRecorder()))
         let view = picker.pickerView
         let keys = ComposerShortcutActionWindow(view: view, commands: [], isInScope: { picker.isShown }, action: picker.action(for:))
@@ -103,7 +93,6 @@ struct ComposerPickerShortcutActionTests {
         picker.show(from: view)
         let search = try Self.markedSearch(view.search, in: keys.window)
 
-        // Act
         let escape = #selector(NSResponder.cancelOperation(_:))
         let intercepted = picker.control(view.search, textView: search, doCommandBy: escape)
         let stillShown = picker.isShown
@@ -111,14 +100,12 @@ struct ComposerPickerShortcutActionTests {
         search.unmarkText()
         let closed = picker.control(view.search, textView: search, doCommandBy: escape)
 
-        // Assert
         #expect(!intercepted && stillShown && stillMarked)
         #expect(closed && !picker.isShown)
     }
 
     /// The sticker keys navigate the real grid and pack tabs, use pack controls, and choose or close.
     @Test func assignedStickerControlsActOnThePicker() throws {
-        // Arrange
         let original = StickerPickerTests.packs()
         let first = try #require(original.first)
         let images = try (0..<(StickerGridView.columns * 2)).map { index in
@@ -146,7 +133,6 @@ struct ComposerPickerShortcutActionTests {
         picker.onChoose = { chosen.append($0) }
         let directions: [ComposerPickerCommand] = [.stickerUp, .stickerDown, .stickerLeft, .stickerRight]
 
-        // Act
         let positions = try directions.map { direction in
             let moved = try keys.press(direction.shortcut)
             #expect(moved)
@@ -177,7 +163,6 @@ struct ComposerPickerShortcutActionTests {
         picker.show(from: view)
         #expect(try keys.press(ComposerPickerCommand.closeStickers.shortcut))
 
-        // Assert
         #expect(positions == [1, initial, initial - 1, initial])
         #expect(searchHasFocus && recents == .recents)
         #expect(firstPack == .pack(0) && secondPack == .pack(1) && previousPack == .pack(0))
@@ -187,7 +172,6 @@ struct ComposerPickerShortcutActionTests {
 
     /// A sticker search field gives its native command callbacks back to AppKit while text is marked.
     @Test func stickerSearchLeavesMarkedTextToAppKit() throws {
-        // Arrange
         let (picker, _) = StickerPickerTests.picker(encrypted: false, packs: StickerPickerTests.packs())
         let view = picker.pickerView
         let keys = ComposerShortcutActionWindow(view: view, commands: [], isInScope: { picker.ownsKeyboard }, action: picker.action(for:))
@@ -195,7 +179,6 @@ struct ComposerPickerShortcutActionTests {
         picker.show(from: view)
         let search = try Self.markedSearch(view.search, in: keys.window)
 
-        // Act
         let escape = #selector(NSResponder.cancelOperation(_:))
         let intercepted = picker.control(view.search, textView: search, doCommandBy: escape)
         let stillShown = picker.isShown
@@ -203,7 +186,6 @@ struct ComposerPickerShortcutActionTests {
         search.unmarkText()
         let closed = picker.control(view.search, textView: search, doCommandBy: escape)
 
-        // Assert
         #expect(!intercepted && stillShown && stillMarked)
         #expect(closed && !picker.isShown)
     }

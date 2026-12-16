@@ -9,7 +9,6 @@ struct UnreadGroupHeaderGalleryTests {
     /// is cut before the count instead of running under it.
     @Test(arguments: ["design-review", "a conversation whose name is far longer than the sidebar can show"], ComponentGalleryAppearance.allCases)
     func markAsReadStaysWholeBesideAnyName(_ name: String, _ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 300, height: UnreadGroupHeaderView.height)
         let header = UnreadGroupHeaderView(
             title: name, count: "3 new", markReadTitle: "Mark as read",
@@ -18,11 +17,9 @@ struct UnreadGroupHeaderGalleryTests {
             titleFont: .boldSystemFont(ofSize: 13), countFont: .systemFont(ofSize: 12), ink: .labelColor, secondaryInk: .secondaryLabelColor,
             actionInk: .linkColor)
 
-        // Act
         let image = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in header })
         try GalleryOutput.calls.save(image, as: "unread-group-\(name.count > 20 ? "long" : "short")-\(appearance.appearance.rawValue)")
 
-        // Assert
         #expect(header.markRead.frame.minX >= 0 && header.markRead.frame.maxX <= size.width - UnreadGroupMetrics.inset + 0.5)
         #expect(header.title.frame.maxX <= header.count.frame.minX)
         #expect(header.count.frame.maxX <= header.markRead.frame.minX)

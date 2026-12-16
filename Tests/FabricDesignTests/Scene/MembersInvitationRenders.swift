@@ -19,12 +19,10 @@ import Testing
 struct MembersInvitationRenders {
     /// Mistake: an invitation row drops its inviter or its Cancel Invitation, or a group header miscounts its rows.
     @Test func joinedInvitedAndEmailInvitationsReadSideBySide() throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "details")
         let content = try Self.content()
         let sizes = [DesignSize(width: 420, height: 680), DesignSize(width: 320, height: 680)]
 
-        // Act
         var outputs: [RenderOutput] = []
         var rows: [[DetailsMemberListRow]] = []
         for size in sizes {
@@ -40,7 +38,6 @@ struct MembersInvitationRenders {
             rows.append(content.rows)
         }
 
-        // Assert
         #expect(outputs.count == 4)
         for output in outputs {
             let texts = RenderedText.texts(in: output.sidecar)
@@ -60,7 +57,6 @@ struct MembersInvitationRenders {
     /// (`askWithReason`: the question's words over a reason box), drawn light and dark.
     /// Mistake: the prompt loses its reason field or its Keep Invitation.
     @Test func cancelInvitationAsksForAnOptionalReason() throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "details")
         let question = MainWindowController.question(
             .kick, name: UserText("Ivo Invited"), room: UserText("Design review"), invitation: true,
@@ -75,7 +71,6 @@ struct MembersInvitationRenders {
         window.contentViewController = sheet
         defer { window.close() }
 
-        // Act
         var outputs: [RenderOutput] = []
         for appearance in RenderSet.a.appearances {
             outputs.append(try WindowRenderer.render(
@@ -83,7 +78,6 @@ struct MembersInvitationRenders {
                 into: folder))
         }
 
-        // Assert
         #expect(outputs.count == 2)
         for output in outputs {
             let texts = RenderedText.texts(in: output.sidecar)
@@ -98,7 +92,6 @@ struct MembersInvitationRenders {
     /// same words as a refused cancellation of a Matrix ID's invitation), drawn light and dark. Mistake: the refusal names
     /// no invitation, or gives no reason.
     @Test func aRefusedRevokeSaysWhichInvitationStays() throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "details")
         let said = L10n.moderationRefusedCancelInvitation(name: UserText("pat@example.com"))
         let reason = RoomAdminCopy.failure(.connection(.refused(.forbidden))) + " " + L10n.moderationRefusedNextStep()
@@ -112,7 +105,6 @@ struct MembersInvitationRenders {
         window.contentViewController = sheet
         defer { window.close() }
 
-        // Act
         var outputs: [RenderOutput] = []
         for appearance in RenderSet.a.appearances {
             outputs.append(try WindowRenderer.render(
@@ -120,7 +112,6 @@ struct MembersInvitationRenders {
                 into: folder))
         }
 
-        // Assert
         #expect(outputs.count == 2)
         for output in outputs {
             let texts = RenderedText.texts(in: output.sidecar)

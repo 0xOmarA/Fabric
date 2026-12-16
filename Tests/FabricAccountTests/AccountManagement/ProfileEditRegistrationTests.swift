@@ -17,13 +17,10 @@ import Testing
 struct ProfileEditRegistrationTests {
     /// Every value of the profile edit, the display name's and another field's, sets and removals alike, is `profile`.
     @Test func everyPayloadValueDeclaresItsClass() {
-        // Arrange
         let values = ProfileEditValue.allCases.map(\.command)
 
-        // Act
         let classes = values.map(\.actionClass)
 
-        // Assert
         #expect(classes == Array(repeating: .is(.profile), count: ProfileEditValue.allCases.count))
     }
 
@@ -31,17 +28,14 @@ struct ProfileEditRegistrationTests {
     /// running until the intent succeeds, and then its success, compared with the literal JSON object AA 6.3 names.
     @Test(arguments: ProfileEditValue.allCases)
     func everyRegisteredValueHasStatusSuccessAndPreview(_ value: ProfileEditValue) async throws {
-        // Arrange
         let rig = try await ProfileEditRig.make()
         let id = try await rig.submitAndImport(value.command)
         let preview = try await rig.read { snapshot throws(StoreFailure) in try rig.kinds.preview(of: id, in: snapshot) }
         let before = try await rig.status(of: id)
 
-        // Act
         try await rig.end(id) { header, txn throws(StoreFailure) in try IntentWrites.succeed(header, retention: .delete, in: &txn) }
         let after = try await rig.status(of: id)
 
-        // Assert
         #expect(preview == .preview(value.command.preview))
         #expect(before == .found(.running(.unmeasured)))
         guard case .found(.succeeded(let success)) = after else {
@@ -55,20 +49,17 @@ struct ProfileEditRegistrationTests {
     /// A display-name edit the server refused with 403 reads the kind's `not_permitted`; one that gave up keeps the
     /// shared reason.
     @Test func refusedProfileEditReadsNotPermitted() async throws {
-        // Arrange
         let rig = try await ProfileEditRig.make()
         let refused = try await rig.submitAndImport(ProfileEditValue.setDisplayName.command)
         let gaveUp = try await rig.submitAndImport(ProfileEditValue.setDisplayName.command)
         let forbidden = try ErrorCode("M_FORBIDDEN")
 
-        // Act
         try await rig.end(refused) { header, txn throws(StoreFailure) in
             try IntentWrites.fail(header, reason: .rejected(forbidden), kinds: rig.intentKinds, in: &txn)
         }
         try await rig.end(gaveUp) { header, txn throws(StoreFailure) in try IntentWrites.fail(header, reason: .gaveUp, kinds: rig.intentKinds, in: &txn) }
         let statuses = [try await rig.status(of: refused), try await rig.status(of: gaveUp)]
 
-        // Assert
         let notPermitted = AccountOperationCommand<ProfileEditOperation>.failureReasons[0]
         #expect(notPermitted.code == "not_permitted")
         #expect(statuses == [.found(.failed(.registered(notPermitted))), .found(.failed(.terminal(.gaveUp)))])

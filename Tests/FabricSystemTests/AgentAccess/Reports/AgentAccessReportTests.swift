@@ -24,14 +24,11 @@ struct AgentAccessReportTests {
     /// against the same agent with agent access off: the CPU share of each, in parts per million, and the footprint
     /// after each window, in bytes.
     @Test func idleAgentWithAndWithoutAccessReport() async throws {
-        // Arrange
         let window: Duration = .seconds(600)
 
-        // Act
         let off = try await AccessIdleReportRun.measure(access: .off, clients: 0, accounts: .owned, window: window)
         let on = try await AccessIdleReportRun.measure(access: .on, clients: 0, accounts: .owned, window: window)
 
-        // Assert
         #expect(on.listening)
         try ReportRun.record(try ReportFigure(scenario: "access.idle.cpuOff", unit: .partsPerMillion, samples: [off.cpuPartsPerMillion]))
         try ReportRun.record(
@@ -45,13 +42,10 @@ struct AgentAccessReportTests {
 
     /// AA-B2 `access.connectedIdle`: the same agent with four clients connected and idle for 10 minutes.
     @Test func connectedIdleClientsReport() async throws {
-        // Arrange
         let window: Duration = .seconds(600)
 
-        // Act
         let connected = try await AccessIdleReportRun.measure(access: .on, clients: 4, accounts: .owned, window: window)
 
-        // Assert
         #expect(connected.listening)
         try ReportRun.record(
             try ReportFigure(
@@ -63,13 +57,10 @@ struct AgentAccessReportTests {
     /// minute idle with no client and again after a minute with the 16 connected, so no difference between two agent
     /// processes' heaps enters the figure.
     @Test func sixteenConnectionsFootprintReport() async throws {
-        // Arrange
         let window: Duration = .seconds(60)
 
-        // Act
         let sixteen = try await AccessIdleReportRun.measure(access: .on, clients: 16, accounts: .owned, window: window, idleFirst: window)
 
-        // Assert
         #expect(sixteen.listening)
         try ReportRun.record(
             try ReportFigure(
@@ -82,14 +73,11 @@ struct AgentAccessReportTests {
     /// that quit with background delivery off (`serving(.onDemand)`): its CPU share, its footprint and its requests over
     /// the window (its network wakeups), each against no agent process at all, which costs nothing.
     @Test func residentAgentWithoutAccountsReport() async throws {
-        // Arrange
         let window: Duration = .seconds(600)
 
-        // Act
         let noAccounts = try await AccessIdleReportRun.measure(access: .on, clients: 0, accounts: .none, window: window)
         let onDemand = try await AccessIdleReportRun.measure(access: .on, clients: 0, accounts: .signedInByAnAppWithDeliveryOff, window: window)
 
-        // Assert
         #expect(noAccounts.listening)
         #expect(onDemand.listening)
         try ReportRun.record(try ReportFigure(scenario: "access.resident.cpu", unit: .partsPerMillion, samples: [noAccounts.cpuPartsPerMillion]))

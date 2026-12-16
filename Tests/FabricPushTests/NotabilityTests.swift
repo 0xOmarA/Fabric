@@ -12,21 +12,18 @@ struct NotabilityTests {
     /// membership, edits, reactions, redactions, receipts and call signalling never count even when a rule
     /// makes them notify; own, ignored and redacted events never count.
     @Test func unreadClassificationTableHolds() throws {
-        // Arrange
         let rules = try PushFixtures.ruleset(
             #"{"override": [{"rule_id": "alerts", "default": false, "enabled": true, "conditions": [{"kind": "event_match", "key": "type", "pattern": "org.example.alert"}], "actions": ["notify"]}, {"rule_id": "loud", "default": false, "enabled": true, "conditions": [{"kind": "event_match", "key": "content.loud", "pattern": "yes"}], "actions": ["notify"]}, {"rule_id": "maybe", "default": false, "enabled": true, "conditions": [{"kind": "event_match", "key": "type", "pattern": "org.example.maybe"}, {"kind": "room_member_count", "is": "3"}], "actions": ["notify"]}]}"#
         )
         let ignored = IgnoredUsers(users: [try UserId("@spam:example.org")])
         let rows = UnreadTable.rows
 
-        // Act
         let effects = try rows.map { row in
             let event = try row.event()
             let context = try PushFixtures.context(members: row.members)
             return Notability.classify(event, state: row.state, rules: rules, context: context, ignored: ignored).unread
         }
 
-        // Assert
         #expect(rows.count == 40)
         for (row, effect) in zip(rows, effects) {
             #expect(effect == row.expected, "\(row.label)")
@@ -36,7 +33,6 @@ struct NotabilityTests {
     /// The push half of a classification is the evaluator's decision, except that own and ignored senders
     /// are silent by their cause; an undecryptable direct message counts and notifies by its envelope.
     @Test func pushHalfIsTheEnvelopeDecisionAndOwnAndIgnoredAreSilent() throws {
-        // Arrange
         let rules = PushRuleset.specDefaults(for: try UserId(PushFixtures.ownUser))
         let ignored = IgnoredUsers(users: [try UserId("@spam:example.org")])
         let room = try RoomId(PushFixtures.roomId)
@@ -46,12 +42,10 @@ struct NotabilityTests {
         let own = try PushFixtures.event(#"{"type": "m.room.message", "sender": "@alice:example.org", "content": {"body": "x"}}"#)
         let spam = try PushFixtures.event(#"{"type": "m.room.message", "sender": "@spam:example.org", "content": {"body": "x"}}"#)
 
-        // Act
         let direct = Notability.classify(envelope, state: .intact, rules: rules, context: try PushFixtures.context(members: .known(2)), ignored: ignored)
         let ownClass = Notability.classify(own, state: .intact, rules: rules, context: try PushFixtures.context(), ignored: ignored)
         let spamClass = Notability.classify(spam, state: .intact, rules: rules, context: try PushFixtures.context(), ignored: ignored)
 
-        // Assert
         #expect(
             direct
                 == Notability(

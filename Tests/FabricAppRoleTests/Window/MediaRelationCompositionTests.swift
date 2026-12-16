@@ -22,7 +22,6 @@ import Testing
 struct MediaRelationCompositionTests {
     /// A file in a thread's view is sent with the thread relation, into the thread.
     @Test func mediaSentFromAThreadCarriesTheThreadRelation() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: ThreadComposerCompositionTests.thread(in: try RoomId("!room0:fabric.test")))
         await open.waitUntilOwned()
         let room = open.rooms[0]
@@ -30,14 +29,12 @@ struct MediaRelationCompositionTests {
         let composer = try #require(open.window.pane.composer)
         composer.composer(composer.textView, didPasteAttachments: [.image(MediaCompositionTests.png, typeIdentifier: "public.png")], changeCount: 1)
 
-        // Act
         composer.send()
         await open.commandsSettled()
         let sentFiles = open.window.statistics.filesSent
         let sent = try await Self.sentItems(in: open, room: room, count: 1).first { $0.content["msgtype"] == "m.image" }
         await open.close()
 
-        // Assert
         #expect(sentFiles == 1)
         #expect(sent?.thread == .thread(root: ThreadComposerCompositionTests.root))
         #expect(ThreadComposerCompositionTests.relation(of: sent)?["rel_type"] == "m.thread")
@@ -47,7 +44,6 @@ struct MediaRelationCompositionTests {
 
     /// A file sent while replying answers the message replied to.
     @Test func mediaSentWhileReplyingCarriesInReplyTo() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         await open.waitUntilOwned()
         let room = open.rooms[0]
@@ -57,14 +53,12 @@ struct MediaRelationCompositionTests {
         composer.beginReply(to: target, thread: .main)
         composer.composer(composer.textView, didPasteAttachments: [.image(MediaCompositionTests.png, typeIdentifier: "public.png")], changeCount: 1)
 
-        // Act
         composer.send()
         await open.commandsSettled()
         let sentFiles = open.window.statistics.filesSent
         let sent = try await Self.sentItems(in: open, room: room, count: 1).first { $0.content["msgtype"] == "m.image" }
         await open.close()
 
-        // Assert
         #expect(sentFiles == 1)
         #expect(ThreadComposerCompositionTests.relation(of: sent) == ["m.in_reply_to": ["event_id": .string(target.rawValue)]])
         #expect(sent?.target == .event(target))
@@ -73,21 +67,18 @@ struct MediaRelationCompositionTests {
 
     /// Return with only an attachment sends it and ends the reply, as a text send would.
     @Test func attachmentOnlySendLeavesReplyMode() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showRoomWithRows(open.rooms[0])
         let composer = try #require(open.window.pane.composer)
         composer.beginReply(to: try EventId("$m0-0:fabric.test"), thread: .main)
         composer.composer(composer.textView, didPasteAttachments: [.image(MediaCompositionTests.png, typeIdentifier: "public.png")], changeCount: 1)
 
-        // Act
         composer.send()
         let mode = composer.model.mode
         await open.commandsSettled()
         let sentFiles = open.window.statistics.filesSent
         await open.close()
 
-        // Assert
         #expect(sentFiles == 1)
         #expect(mode == .new)
         #expect(composer.attachments.isEmpty)
@@ -95,17 +86,14 @@ struct MediaRelationCompositionTests {
 
     /// A media message without a caption carries `filename`, the file's name as `body` and an empty `m.mentions`.
     @Test func mediaContentCarriesMentions() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         let room = open.rooms[0]
 
-        // Act
         let outcome = await open.session.mediaSends.send(.bytes(MediaCompositionTests.png, name: "dot.png"), in: room, placement: .main, caption: .none)
         let sent = try await Self.sentItems(in: open, room: room, count: 1).first { $0.content["msgtype"] == "m.image" }
         await open.close()
 
-        // Assert
         #expect(outcome == .sent)
         #expect(sent?.content["m.mentions"] == .object(JSONObject()))
         #expect(sent?.content["filename"] == "dot.png")
@@ -115,7 +103,6 @@ struct MediaRelationCompositionTests {
     /// A caption is the `body` (and formatted body when formatted) while `filename` names the file, and its pills are the
     /// message's mentions, the sender left out; a plain caption has no formatted body.
     @Test func captionedMediaContentUsesFilenameAndBody() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         let room = open.rooms[0]
@@ -124,7 +111,6 @@ struct MediaRelationCompositionTests {
         ])
         let plain = RichDocument(blocks: [.paragraph([.text("just a dot")])])
 
-        // Act
         let richOutcome = await open.session.mediaSends.send(
             .bytes(MediaCompositionTests.png, name: "look.png"), in: room, placement: .main,
             caption: .text(OutgoingText(draft: formatted, names: NoMentionNames())))
@@ -135,7 +121,6 @@ struct MediaRelationCompositionTests {
         let simple = items.first { $0.content["filename"] == "plain.png" }
         await open.close()
 
-        // Assert
         #expect(richOutcome == .sent)
         #expect(simpleOutcome == .sent)
         #expect(rich?.content["body"] == "look Alice me")

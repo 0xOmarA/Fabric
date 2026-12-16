@@ -10,29 +10,23 @@ import Testing
 struct StepRouteTests {
     /// A recorded client gets the URL route of its request's era when the request declared URL elicitation.
     @Test func recordedClientGetsTheURLRouteOfItsEra() {
-        // Arrange
         let june = RequestPeer(era: .legacy(.legacyJune), capabilities: ClientCapabilities(elicitation: [.form, .url], experimental: []), declaredClient: nil)
 
-        // Act
         let routes = [AccessWorld.modernEliciting, AccessWorld.legacyEliciting, june].map { StepRoute(peer: $0, rendering: .opensCustomSchemes) }
 
-        // Assert
         #expect(routes == [.modernURL, .legacyURL, .complete])
     }
 
     /// A client not recorded, or a request that declared no URL elicitation, gets the complete report in every era.
     @Test func unrecordedClientOrUndeclaredURLModeGetsTheCompleteReport() {
-        // Arrange
         let formOnly = RequestPeer(era: .modern, capabilities: ClientCapabilities(elicitation: [.form], experimental: []), declaredClient: nil)
 
-        // Act
         let routes = [
             StepRoute(peer: AccessWorld.modernEliciting, rendering: .refusesCustomSchemes),
             StepRoute(peer: AccessWorld.legacyEliciting, rendering: .refusesCustomSchemes), StepRoute(peer: formOnly, rendering: .opensCustomSchemes),
             StepRoute(peer: AccessWorld.modernBare, rendering: .opensCustomSchemes),
         ]
 
-        // Assert
         #expect(routes == [.complete, .complete, .complete, .complete])
     }
 }

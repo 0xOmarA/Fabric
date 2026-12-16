@@ -18,7 +18,6 @@ struct InvitationRefreshTests {
     /// Mallory's server: after the refold the row holds no picture, the invitation is titled by its inviter, and the room
     /// is no longer named for the refold.
     @Test func aStoredInvitationIsSummarisedAgainByTodaysRules() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make("olderinvite")
         try await fixture.invite(
@@ -36,14 +35,12 @@ struct InvitationRefreshTests {
         }
         let before = try await fixture.summary(room)?.avatar?.rawValue
 
-        // Act
         var jobs = DeferredJobRegistry()
         try jobs.register(MemberNameRefoldJob())
         _ = try await JobDrain(writer: fixture.writer, readers: fixture.readers, jobs: jobs, role: .app, time: ManualTimeSource().timeSource)
             .drainAvailable()
         let after = try await fixture.summary(room)
 
-        // Assert
         #expect(before == Self.picture)
         #expect(after?.avatar == nil)
         #expect(after?.displayName == .invitedBy(UserText("Mallory")))

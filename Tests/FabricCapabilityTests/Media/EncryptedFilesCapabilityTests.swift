@@ -33,7 +33,6 @@ struct EncryptedFilesCapabilityTests {
     /// decrypts the download into the file byte for byte. Her own timeline shows the file row under the event.
     @Test func filesSendInAnEncryptedRoomCarriesItsKeyAndNioDecryptsIt() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(
                 prefix: "bob", extensions: CapabilityServer.mediaExtensions + CapabilityServer.crossSigningExtensions)
             try await bob.crossSignOwnDevice()
@@ -44,14 +43,12 @@ struct EncryptedFilesCapabilityTests {
             try await app.open(room)
             let file = try MediaCapabilityTests.write(FilesCapabilityTests.notes, named: "notes.txt")
 
-            // Act
             try await app.attach([file], photos: false)
             try await app.pressReturn()
             try await app.settle("Alice's encrypted file placed in her timeline") {
                 (try? app.shownMedia().contains { $0.sender == alice.userID }) == true
             }
 
-            // Assert
             let fromAlice = try await scenario.server.contentHistory(of: room, as: bob.account).filter { $0.sender == alice.userID }
             let atTuwunel = fromAlice.filter { $0.type == "m.room.encrypted" }
             let atNio = try await bob.roomEvents(in: room).filter { $0.sender == alice.userID && $0.type == "m.room.message" }
@@ -82,7 +79,6 @@ struct EncryptedFilesCapabilityTests {
     /// plaintext; closing the Quick Look window deletes the file and its folder.
     @Test func filesOpenOfNiosEncryptedFileDecryptsItIntoAPrivateFileQuickLookReleases() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(
                 prefix: "bob", extensions: CapabilityServer.mediaExtensions + CapabilityServer.crossSigningExtensions)
             try await bob.crossSignOwnDevice()
@@ -99,7 +95,6 @@ struct EncryptedFilesCapabilityTests {
                 to: room)
             try await app.settle("Bob's encrypted file in Alice's timeline") { (try? app.shownMedia().contains { $0.event == sent }) == true }
 
-            // Act
             try await app.openMedia(sent)
             let viewing = try app.session.viewing
             try await app.settle("the file open in Quick Look") { viewing.quickLookWindows == 1 }
@@ -113,7 +108,6 @@ struct EncryptedFilesCapabilityTests {
             await app.act { viewer.window?.close() }
             try await app.settle("the Quick Look window closed") { viewing.quickLookWindows == 0 }
 
-            // Assert
             let shownRows = try app.shownMedia().filter { $0.sender == bob.user }
             let media = try #require(attachment.url.split(separator: "/").last.map(String.init))
             let downloads = try await app.listener.finishedLog { $0.method == "GET" && $0.path.contains("/media/download/") && $0.path.hasSuffix(media) }

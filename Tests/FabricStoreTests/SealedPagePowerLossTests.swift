@@ -25,7 +25,6 @@ struct SealedPagePowerLossTests {
     /// or the 100 after. Fails on a sealed page torn into another, a checksum mask wrong after recovery, or zeros copied
     /// by a checkpoint.
     @Test func everyPowerCutLeavesTheOldOrTheNewTransaction() throws {
-        // Arrange
         let files = try SealedSearchFolder.make("power")
         let world = try TestStorage.world(at: files.folder, tracking: .unsyncedWrites)
         let writer = try files.open(key: SealedKeys.key(), keepLogOnClose: true)
@@ -36,7 +35,6 @@ struct SealedPagePowerLossTests {
         let old = Dictionary(uniqueKeysWithValues: (0 ..< 50).map { (Int64($0), SealedCorpus.text($0)) })
         let new = Dictionary(uniqueKeysWithValues: (0 ..< 100).map { (Int64($0), SealedCorpus.text($0)) })
 
-        // Act
         let images = try Self.imagesAtEveryCall(world: world, name: "power-images") {
             try SealedSearchFolder.insert(50 ..< 100, on: writer)
             try writer.execute("PRAGMA search.wal_checkpoint(TRUNCATE)")
@@ -62,7 +60,6 @@ struct SealedPagePowerLossTests {
             }
         }
 
-        // Assert
         #expect(images.count > 20)
         #expect(wrong.isEmpty, "\(wrong.prefix(5))")
         #expect(sawOld)
@@ -74,7 +71,6 @@ struct SealedPagePowerLossTests {
     /// of its own commits, the search file's never past the store's, and no super-journal is ever written. Fails on
     /// the order of the two commits or a super-journal.
     @Test func theAttachedPairNeverHasTheSearchSideAheadOfTheStore() throws {
-        // Arrange
         let files = try SealedSearchFolder.make("pair")
         let world = try TestStorage.world(at: files.folder, tracking: .unsyncedWrites)
         let search = SearchFileAttachment(file: files.search, key: SealedKeys.key(), sealedBefore: 0)
@@ -83,7 +79,6 @@ struct SealedPagePowerLossTests {
         try SealedSearchFolder.createSchema(on: writer)
         try writer.execute("PRAGMA search.wal_checkpoint(TRUNCATE)")
 
-        // Act
         let images = try Self.imagesAtEveryCall(world: world, name: "pair-images") {
             for commit in 0 ..< 3 {
                 try writer.execute("BEGIN IMMEDIATE")
@@ -122,7 +117,6 @@ struct SealedPagePowerLossTests {
         }
         let superJournals = world.ledger.events.filter { $0.role == .superJournal || $0.file.contains("-mj") }
 
-        // Assert
         #expect(images.count > 10)
         #expect(wrong.isEmpty, "\(wrong.prefix(5))")
         #expect(pairs.contains("3/3"))
@@ -137,7 +131,6 @@ struct SealedPagePowerLossTests {
     /// header masked with the wrong nonce or a page sealed at the wrong number in either path.
     @Test(arguments: [SealedArrival.headerThenPage, SealedArrival.spillRewrites])
     func everyPowerCutLeavesTheOldOrTheNewTransactionWhateverOrderFramesArriveIn(_ arrival: SealedArrival) throws {
-        // Arrange
         let files = try SealedSearchFolder.make("arrival-\(arrival)")
         let world = try TestStorage.world(at: files.folder, tracking: .unsyncedWrites)
         let writer = try files.open(key: SealedKeys.key(), keepLogOnClose: true)
@@ -152,7 +145,6 @@ struct SealedPagePowerLossTests {
         let old = Dictionary(uniqueKeysWithValues: (0 ..< 50).map { (Int64($0), SealedCorpus.text($0)) })
         let new = Dictionary(uniqueKeysWithValues: (0 ..< 120).map { (Int64($0), $0 < 50 ? SealedCorpus.text($0) + " edited" : SealedCorpus.text($0)) })
 
-        // Act
         let images = try Self.imagesAtEveryCall(world: world, name: "arrival-images-\(arrival)") {
             try writer.execute("BEGIN IMMEDIATE")
             try SealedSearchFolder.insert(50 ..< 120, on: writer, inTransaction: true)
@@ -179,7 +171,6 @@ struct SealedPagePowerLossTests {
             }
         }
 
-        // Assert
         #expect(images.count > 10)
         #expect(wrong.isEmpty, "\(wrong.prefix(5))")
         #expect(sawNew)
@@ -191,7 +182,6 @@ struct SealedPagePowerLossTests {
     /// and passes both integrity checks; after the change it is the new key. Fails on a window in which the file is
     /// under no key or two, or a lost rename that leaves the complete new file unused.
     @Test func aKeyChangeCutAnywhereLeavesTheFileWhollyUnderOneKey() throws {
-        // Arrange
         let files = try SealedSearchFolder.make("rekey")
         let world = try TestStorage.world(at: files.folder, tracking: .unsyncedWrites)
         let current = SealedKeys.key(generation: 1)
@@ -204,7 +194,6 @@ struct SealedPagePowerLossTests {
         let nextFile = files.folder.appending(path: "search.sqlite.next")
         let expected = Dictionary(uniqueKeysWithValues: (0 ..< 100).map { (Int64($0), SealedCorpus.text($0)) })
 
-        // Act
         let images = try Self.imagesAtEveryCall(world: world, name: "rekey-images") {
             try SearchFileKeyChange.build(from: source, next: nextFile, key: next)
             try source.execute("DETACH search")
@@ -238,7 +227,6 @@ struct SealedPagePowerLossTests {
         }
         let after = SearchFileKeyChange.key(of: files.search, among: [current, next])?.generation
 
-        // Assert
         #expect(renames.count == 1)
         #expect(images.count > 5)
         #expect(wrong.isEmpty, "\(wrong.prefix(5))")
@@ -251,14 +239,12 @@ struct SealedPagePowerLossTests {
     /// lock fails and nothing is built; once it closed, the change goes through. Fails on a key change that proceeds
     /// beside another connection.
     @Test func aKeyChangeIsRefusedWhileAnotherConnectionHoldsTheFile() throws {
-        // Arrange
         let files = try SealedPageLayerTestsFiles.closed("rekey-held", key: SealedKeys.key())
         let source = try files.open(key: SealedKeys.key(), access: .write(.existingFile))
         let other = try files.open(key: SealedKeys.key(), access: .read)
         _ = try SealedSearchFolder.records(on: other)
         let nextFile = files.folder.appending(path: "search.sqlite.next")
 
-        // Act
         var refused = false
         do {
             try SearchFileKeyChange.build(from: source, next: nextFile, key: SealedKeys.key(generation: 2))
@@ -271,7 +257,6 @@ struct SealedPagePowerLossTests {
         let builtAfter = SearchFileKeyChange.key(of: nextFile, among: [SealedKeys.key(generation: 2)]) != nil
         source.close()
 
-        // Assert
         #expect(refused)
         #expect(!builtWhileHeld)
         #expect(builtAfter)

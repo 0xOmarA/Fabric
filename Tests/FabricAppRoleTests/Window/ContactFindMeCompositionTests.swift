@@ -29,7 +29,6 @@ struct ContactFindMeCompositionTests {
 
     /// A held resend refuses duplicate writes and a refusal returns to the same code.
     @Test func refusedResendKeepsItsCodeAndDisablesBothCompetingActions() async throws {
-        // Arrange
         let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"))
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -47,7 +46,6 @@ struct ContactFindMeCompositionTests {
         await open.scene.settle { form.contactSheet == .enterCode(.email, address: address, problem: nil) }
         transport.hold(.post, tokens)
 
-        // Act
         form.perform(.resendContact)
         let pending = form.contactSheet
         form.perform(.resendContact)
@@ -59,7 +57,6 @@ struct ContactFindMeCompositionTests {
         let counts = (transport.count(.post, tokens), transport.count(.post, verify))
         await open.close()
 
-        // Assert
         #expect(pending == .resending(.email, address: address, via: .code))
         if case .enterCode(.email, let retained, .some) = reply {
             #expect(retained == address)
@@ -74,7 +71,6 @@ struct ContactFindMeCompositionTests {
     /// the identity server as typed, is followed by the bind through the homeserver with that session, that server's name
     /// and its token.
     @Test func findMeForAnEmailSubmitsTheTypedCodeThenBindsAtTheChosenIdentityServer() async throws {
-        // Arrange
         let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"), identityServer: Self.chosen)
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -89,7 +85,6 @@ struct ContactFindMeCompositionTests {
         let offer = contacts.findMe
         let address = try Self.first(contacts.contacts)
 
-        // Act
         let started = await contacts.startFindMe(address, country: "GB", terms: terms)
         guard case .validating(let session) = started else {
             Issue.record("no validation session was opened: \(started)")
@@ -105,7 +100,6 @@ struct ContactFindMeCompositionTests {
         let validationCredentials = transport.requests(.post, "/_matrix/identity/v2/validate/email/requestToken").map(\.authorization)
         await open.close()
 
-        // Assert
         #expect(offer == .offered(try IdentityServerURL(validating: "https://id.example.org")))
         #expect(wrong == .wrongCode)
         #expect(bindsAfterTheWrongCode == 0)
@@ -125,7 +119,6 @@ struct ContactFindMeCompositionTests {
     /// A read of email and phone that finds no network keeps the list read before, turns its changes off and says why
     /// under it with Try Again, rather than replacing every address with a failure (C-283).
     @Test func anOfflineReadKeepsTheListReadBefore() async throws {
-        // Arrange
         let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"))
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -140,13 +133,11 @@ struct ContactFindMeCompositionTests {
         let reads = transport.count(.get, list)
         transport.hold(.get, list)
 
-        // Act
         form.perform(.readContacts)
         await open.scene.settle { transport.count(.get, list) == reads + 1 }
         transport.failHeld()
         await open.scene.settle { form.facts.failures[.contacts] != nil }
 
-        // Assert
         #expect(form.facts.contacts == .listed(["ava@example.org"], kinds: ["ava@example.org": .email]))
         #expect(!form.facts.addsContacts && !form.facts.removesContacts)
         #expect(form.facts.failures[.contacts]?.retry == .readContacts)
@@ -157,7 +148,6 @@ struct ContactFindMeCompositionTests {
     /// the late answer changes nothing on the new sheet, which still asks for an address. Before, it replaced the new
     /// sheet with the closed one's "Check Your Email" for the old address.
     @Test func aResendAnsweredAfterItsSheetClosedChangesNothingOnTheNextSheet() async throws {
-        // Arrange
         let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"))
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -180,13 +170,11 @@ struct ContactFindMeCompositionTests {
         form.perform(.addContact(.email))
         let reopened = form.contactSheet
 
-        // Act
         transport.answerOnce(.post, requestToken, status: 200, body: #"{"sid":"hs-sid-2"}"#)
         _ = await open.scene.rest()
         let shown = form.contactSheet
         await open.close()
 
-        // Assert
         #expect(reopened == .entering(.email, problem: nil))
         #expect(shown == .entering(.email, problem: nil))
     }
@@ -195,7 +183,6 @@ struct ContactFindMeCompositionTests {
     /// in the sheet's country, and with no code typed (the identity server confirms it by its own link) the bind follows
     /// at once, sending the identity server no code.
     @Test func findMeForAPhoneNumberReadsTheListedNumberInTheSheetsCountryAndBindsWithoutACode() async throws {
-        // Arrange
         let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"), identityServer: Self.chosen)
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -207,7 +194,6 @@ struct ContactFindMeCompositionTests {
         await contacts.refresh()
         let number = try Self.first(contacts.contacts)
 
-        // Act
         let started = await contacts.startFindMe(number, country: "GB", terms: terms)
         guard case .validating(let session) = started else {
             Issue.record("no validation session was opened: \(started)")
@@ -220,7 +206,6 @@ struct ContactFindMeCompositionTests {
         let binds = try Self.bodies(.post, "/_matrix/client/v3/account/3pid/bind", on: transport)
         await open.close()
 
-        // Assert
         #expect(try opened.map { try $0.decode(String.self, at: "phone_number") } == ["+447700900123"])
         #expect(try opened.map { try $0.decode(String.self, at: "country") } == ["GB"])
         #expect(finished == .done)
@@ -232,7 +217,6 @@ struct ContactFindMeCompositionTests {
     /// Stopping "Let people find me" unbinds the address through the homeserver at the chosen identity server, by name,
     /// and sends the identity server nothing itself.
     @Test func stoppingFindMeUnbindsAtTheChosenIdentityServer() async throws {
-        // Arrange
         let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"), identityServer: Self.chosen)
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -242,13 +226,11 @@ struct ContactFindMeCompositionTests {
         await contacts.refresh()
         let address = try Self.first(contacts.contacts)
 
-        // Act
         let stopped = await contacts.stopFindMe(address)
         let unbinds = try Self.bodies(.post, "/_matrix/client/v3/account/3pid/unbind", on: transport)
         let identityRequests = transport.paths(.post, prefix: "/_matrix/identity/")
         await open.close()
 
-        // Assert
         #expect(stopped == .done)
         #expect(unbinds.count == 1)
         #expect(try unbinds.first?.decode(String.self, at: "id_server") == "id.example.org")
@@ -260,7 +242,6 @@ struct ContactFindMeCompositionTests {
     /// With an identity server chosen, removing an address and deactivating the account both name it in `id_server`,
     /// so the homeserver unbinds there, and the removal's unbind result reaches the outcome.
     @Test func removingAnAddressAndDeactivatingNameTheChosenIdentityServer() async throws {
-        // Arrange
         let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"), identityServer: Self.chosen)
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -273,14 +254,12 @@ struct ContactFindMeCompositionTests {
         await contacts.refresh()
         let address = try Self.first(contacts.contacts)
 
-        // Act
         let removed = await contacts.remove(address)
         let deactivated = await security.deactivate(erasure: .keepContent, consent: consent)
         let deletes = try Self.bodies(.post, "/_matrix/client/v3/account/3pid/delete", on: transport)
         let deactivations = try Self.bodies(.post, "/_matrix/client/v3/account/deactivate", on: transport)
         await open.close()
 
-        // Assert
         #expect(removed == .done(unbind: .success))
         #expect(deactivated == .departed(.journalEntered(.loggingOut(.stoppingOwners), .identityServerUnbind(.success))))
         #expect(try deletes.map { try $0.decode(String.self, at: "id_server") } == ["id.example.org"])
@@ -291,7 +270,6 @@ struct ContactFindMeCompositionTests {
     /// the address, and the read made after the removal lands first with an empty list; then the held read lands. The list
     /// stays empty; without the order kept, the removed address was listed again.
     @Test func anOlderReadOfTheAddressesLandingLastIsDropped() async throws {
-        // Arrange
         let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"), identityServer: Self.chosen)
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -309,13 +287,11 @@ struct ContactFindMeCompositionTests {
         let removed = await contacts.remove(address)
         let afterRemoval = contacts.contacts
 
-        // Act
         held.gate.release()
         _ = await open.scene.result(of: opening)
         let shown = contacts.contacts
         await open.close()
 
-        // Assert
         #expect(removed == .done(unbind: .success))
         #expect(afterRemoval == .loaded([]), "\(afterRemoval)")
         #expect(shown == .loaded([]), "the list shows \(shown) after the address was removed")
@@ -325,7 +301,6 @@ struct ContactFindMeCompositionTests {
     /// lookup failing so the box is unknown); meanwhile the lookup made after the address was unbound lands, finding
     /// nobody; then the held one lands. The box stays unchecked; without the order kept, the older answer was shown again.
     @Test func anOlderFindMeLookupLandingLastIsDropped() async throws {
-        // Arrange
         let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"), identityServer: Self.chosen)
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -354,13 +329,11 @@ struct ContactFindMeCompositionTests {
         await contacts.readFindable()
         let afterTheNewer = contacts.findable[address.address]
 
-        // Act
         held.gate.release()
         _ = await open.scene.result(of: opening)
         let shown = contacts.findable[address.address]
         await open.close()
 
-        // Assert
         #expect(bound == .done)
         #expect(afterTheNewer == .notFound)
         #expect(shown == .notFound, "the box shows \(String(describing: shown)) after a newer lookup found nobody")
@@ -369,7 +342,6 @@ struct ContactFindMeCompositionTests {
     /// The user chose no identity server (`"base_url": null`): "Let people find me" is not offered, starting and stopping
     /// it say so, and nothing reaches an identity server or the homeserver's bind and unbind.
     @Test func findMeWithoutAChosenIdentityServerIsNotOfferedAndSendsNothing() async throws {
-        // Arrange
         let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"), identityServer: #"{"base_url":null}"#)
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -379,7 +351,6 @@ struct ContactFindMeCompositionTests {
         await contacts.refresh()
         let address = try Self.first(contacts.contacts)
 
-        // Act
         let started = await contacts.startFindMe(address, country: "GB", terms: CountedTerms())
         let stopped = await contacts.stopFindMe(address)
         let identityRequests = transport.paths(.post, prefix: "/_matrix/identity/")
@@ -387,7 +358,6 @@ struct ContactFindMeCompositionTests {
             + transport.paths(.post, prefix: "/_matrix/client/v3/account/3pid/unbind")
         await open.close()
 
-        // Assert
         #expect(started == .notOffered(.noIdentityServer))
         #expect(stopped == .notOffered(.noIdentityServer))
         #expect(identityRequests.isEmpty)
@@ -398,7 +368,6 @@ struct ContactFindMeCompositionTests {
     /// code is `ownerUnavailable` at once, the quit having ended every wait for an owner (UNSTABLE-4; it waited out
     /// `OwnerAccess.ownerWait` before), and neither the code nor a bind is sent.
     @Test func findMeFinishedAfterTheOwnerStoppedIsOwnerUnavailableAndSendsNothing() async throws {
-        // Arrange
         let clock = ManualTimeSource()
         let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"), identityServer: Self.chosen, time: clock)
         await open.waitUntilOwned()
@@ -418,14 +387,12 @@ struct ContactFindMeCompositionTests {
             return
         }
 
-        // Act
         await open.close()
         let finishing = open.scene.time.activity.root("test.finishFindMe") { await contacts.finishFindMe(session, code: "123456", terms: terms) }
         let finished = await finishing.value
         let codes = transport.count(.post, "/_matrix/identity/v2/validate/email/submitToken")
         let binds = transport.count(.post, "/_matrix/client/v3/account/3pid/bind")
 
-        // Assert
         #expect(finished == .ownerUnavailable)
         #expect(codes == 0)
         #expect(binds == 0)

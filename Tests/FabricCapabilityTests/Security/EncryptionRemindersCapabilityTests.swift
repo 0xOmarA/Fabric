@@ -25,7 +25,6 @@ struct EncryptionRemindersCapabilityTests {
     /// Bob's message from before the Mac is readable with nothing more done.
     @Test func signingInOnANewMacShowsVerifyThisMacAndTheRecoveryKeyOpensHistory() async throws {
         try await SecurityPeers.run { scenario, peers in
-            // Arrange
             let bob = try await peers.person(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Diary", encryption: .encrypted, members: [alice])
@@ -45,7 +44,6 @@ struct EncryptionRemindersCapabilityTests {
             try await first.settle("the room key backed up") { (try? first.securityOverview()?.backup.activity) == .upToDate }
             try await first.quit()
 
-            // Act
             let second = try await scenario.launchApp()
             _ = try await second.signIn(alice, keepingFirstRun: true)
             let window = try second.window
@@ -72,7 +70,6 @@ struct EncryptionRemindersCapabilityTests {
             }
             let published = try await scenario.server.publishedKeys(of: alice.userID, device: try second.device, as: alice)
 
-            // Assert
             #expect(methods == [.verifyWithAnotherDevice, .verifyWithRecoveryKey])
             #expect(keyPage == "Enter your recovery key")
             #expect(published.deviceSignedBySelfSigning)
@@ -87,7 +84,6 @@ struct EncryptionRemindersCapabilityTests {
     /// waiting with nothing sent.
     @Test func useAnotherDeviceAsksTheDeviceAnotherClientSigned() async throws {
         try await SecurityPeers.run { scenario, peers in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let phone = try await peers.anotherDevice(of: alice)
             try await phone.publishIdentity()
@@ -98,13 +94,11 @@ struct EncryptionRemindersCapabilityTests {
             let pages = try #require(window.firstRun?.controller)
             let mac = try app.device
 
-            // Act
             await app.act { pages.perform(.verifyWithAnotherDevice) }
             try await app.settle("the Verify window open on the request") { (try? app.verificationSheet)??.state.step == .waitingForPeer }
             let drained = try await phone.nio.peer.send("ext_ei_verify_drain")
             let requests = try drained.member("events").elements().filter { (try? $0.decode(String.self, at: "type")) == "m.key.verification.request" }
 
-            // Assert
             #expect(requests.count == 1)
             #expect(try requests.first?.member("content").decode(String.self, at: "from_device") == mac.rawValue)
         }
@@ -115,7 +109,6 @@ struct EncryptionRemindersCapabilityTests {
     /// in place of waiting out its deadline with nothing sent, and Use Recovery Key is still offered.
     @Test func useAnotherDeviceSaysWhenNoDeviceCanVerify() async throws {
         try await SecurityPeers.run { scenario, peers in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let phone = try await peers.anotherDevice(of: alice)
             try await phone.publishIdentity()
@@ -129,11 +122,9 @@ struct EncryptionRemindersCapabilityTests {
                 if case .thisDeviceUnverified(let options)? = try? app.ownIdentity() { options.verifiers.isEmpty } else { false }
             }
 
-            // Act
             await app.act { pages.perform(.verifyWithAnotherDevice) }
             try await app.settle("Verify This Mac says why") { pages.stage == .page && Self.refusal(on: pages.page) != nil }
 
-            // Assert
             #expect(try logout.decode(Int.self, at: "status") == 200)
             #expect(Self.refusal(on: pages.page) == "None of your devices can verify this one. Use your recovery key instead.")
             #expect(pages.page.parts.contains { if case .method(let method) = $0 { method.action == .verifyWithAnotherDevice } else { false } })
@@ -150,21 +141,18 @@ struct EncryptionRemindersCapabilityTests {
     /// first run leaves Keep Your Messages Safe out and goes straight to Get Notified.
     @Test func keepYourMessagesSafeIsLeftOutWhereThisMacCannotHoldTheIdentity() async throws {
         try await SecurityPeers.run { scenario, peers in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let phone = try await peers.anotherDevice(of: alice)
             _ = try await phone.publishIdentity()
             _ = try await phone.nio.peer.send("raw_request", ["method": "POST", "path": "/_matrix/client/v3/logout", "body": [:]])
             let app = try await scenario.launchApp()
 
-            // Act
             _ = try await app.signIn(alice, keepingFirstRun: true)
             let window = try app.window
             try await app.settle("first run shown") { window.firstRun?.controller != nil }
             let pages = try #require(window.firstRun?.controller)
             let readiness = try app.securityOverview()?.recoveryReadiness
 
-            // Assert
             #expect(readiness == .identityNotHeld)
             #expect(!pages.plan.steps.contains(.keepSafe), "\(pages.plan.steps)")
             #expect(pages.step == .notify)
@@ -176,11 +164,9 @@ struct EncryptionRemindersCapabilityTests {
     /// reminder is left. A Mac whose identity is new has nothing to verify, so Verify This Mac never shows.
     @Test func aNewAccountIsShownItsRecoveryKeyOnFirstRun() async throws {
         try await SecurityPeers.run { scenario, _ in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
 
-            // Act
             _ = try await app.signIn(alice, keepingFirstRun: true)
             let window = try app.window
             try await app.settle("Keep Your Messages Safe offered") { window.firstRun?.controller?.step == .keepSafe }
@@ -208,7 +194,6 @@ struct EncryptionRemindersCapabilityTests {
             await app.act { pages.perform(.finish) }
             try await app.settle("no reminder once recovery exists") { app.footBanner == nil }
 
-            // Assert
             #expect(steps == [.keepSafe, .notify, .loginItems, .done], "\(steps)")
             #expect(offered == .makeRecoveryKey)
             #expect(untouched == .loaded(.notConfigured), "nothing is made before Set Up Recovery")

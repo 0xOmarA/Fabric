@@ -19,14 +19,12 @@ struct ActivityLinesPreviewTests {
     /// Hiding joins in Settings moves a room's preview from Bob's invitation of Carol back to Bob's message, in the
     /// commit that stored the document, and showing them again brings the invitation back.
     @Test func anotherPersonsInvitationLeavesThePreviewWhileJoinsAreHidden() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make("invite")
         try await fixture.join(room, state: try RoomEvents.baseRoom(in: room))
         try await fixture.deliver([.message("b1", "from bob"), Self.invite("inv", of: Self.carol)], in: room)
         let before = try await fixture.summary(room)
 
-        // Act
         try await Self.setSettings(in: fixture, #"{"joins_and_leaves":"hide"}"#)
         let hidden = try await fixture.summary(room)
         let hiddenAudit = try await fixture.audit([room])
@@ -34,7 +32,6 @@ struct ActivityLinesPreviewTests {
         let shown = try await fixture.summary(room)
         let shownAudit = try await fixture.audit([room])
 
-        // Assert
         #expect(before?.latest == .event(EventID.make("inv")))
         #expect(hidden?.latest == .event(EventID.make("b1")))
         #expect(hidden?.preview == .text(UserText("from bob")))
@@ -46,13 +43,11 @@ struct ActivityLinesPreviewTests {
     /// The conversation's own choice wins over Settings, both ways: Always Hide takes the invitation out while Settings
     /// show joins, and Always Show keeps it while Settings hide them.
     @Test func theConversationsChoiceWinsOverSettings() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make("override")
         try await fixture.join(room, state: try RoomEvents.baseRoom(in: room))
         try await fixture.deliver([.message("b1", "from bob"), Self.invite("inv", of: Self.carol)], in: room)
 
-        // Act
         try await Self.setConversation(room, in: fixture, #"{"joins_and_leaves":"always_hide"}"#)
         let alwaysHidden = try await fixture.summary(room)
         let hiddenAudit = try await fixture.audit([room])
@@ -61,7 +56,6 @@ struct ActivityLinesPreviewTests {
         let alwaysShown = try await fixture.summary(room)
         let shownAudit = try await fixture.audit([room])
 
-        // Assert
         #expect(alwaysHidden?.latest == .event(EventID.make("b1")))
         #expect(hiddenAudit.isEmpty, "\(hiddenAudit)")
         #expect(alwaysShown?.latest == .event(EventID.make("inv")))
@@ -71,7 +65,6 @@ struct ActivityLinesPreviewTests {
     /// A message whose content does not decode is an unsupported line: hiding those moves the preview back to Bob's
     /// message, and an invitation arriving while joins are hidden never becomes the preview.
     @Test func aMessageThatDoesNotDecodeLeavesThePreviewWhileUnsupportedLinesAreHidden() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make("malformed")
         try await fixture.join(room, state: try RoomEvents.baseRoom(in: room))
@@ -79,14 +72,12 @@ struct ActivityLinesPreviewTests {
         try await fixture.deliver([.message("b1", "from bob"), malformed], in: room)
         let before = try await fixture.summary(room)
 
-        // Act
         try await Self.setSettings(in: fixture, #"{"unsupported":"hide","joins_and_leaves":"hide"}"#)
         let hidden = try await fixture.summary(room)
         try await fixture.deliver([Self.invite("inv", of: Self.carol, timestamp: 1_200)], in: room)
         let afterInvite = try await fixture.summary(room)
         let audit = try await fixture.audit([room])
 
-        // Assert
         #expect(Self.decodes(type: "m.room.message", ["msgtype": "m.text"]) == false)
         #expect(before?.latest == .event(EventID.make("bad")))
         #expect(hidden?.latest == .event(EventID.make("b1")))
@@ -96,18 +87,15 @@ struct ActivityLinesPreviewTests {
 
     /// An incoming invitation of the account stays the preview while joins are hidden.
     @Test func theAccountsOwnInvitationIsNeverHidden() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make("own")
         try await fixture.join(room, state: try RoomEvents.baseRoom(in: room))
         try await fixture.deliver([.message("b1", "from bob"), Self.invite("own", of: SummaryFixture.me)], in: room)
 
-        // Act
         try await Self.setSettings(in: fixture, #"{"joins_and_leaves":"hide","profile_changes":"hide"}"#)
         let summary = try await fixture.summary(room)
         let audit = try await fixture.audit([room])
 
-        // Assert
         #expect(summary?.latest == .event(EventID.make("own")))
         #expect(audit.isEmpty, "\(audit)")
     }

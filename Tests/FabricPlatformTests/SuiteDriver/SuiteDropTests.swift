@@ -77,13 +77,10 @@ struct SuiteDropTests {
     /// A drop on a plain view inside the target reaches the target, as AppKit hands a drag to the first registered view
     /// from the hit up; it gets AppKit's calls in order and reads the files, which the step names in its answer.
     @Test func dropReachesTheRegisteredViewAboveTheHitInAppKitsOrder() throws {
-        // Arrange
         let (window, target) = window()
 
-        // Act
         let line = SuiteDrop.drop(files: Self.files, at: NSPoint(x: 20, y: 20), in: window, sequence: 1)
 
-        // Assert
         #expect(target.calls == ["entered", "updated", "prepare", "perform", "conclude", "ended"])
         #expect(target.dropped == Self.files)
         #expect(line["destination"] as? String == "Target")
@@ -96,41 +93,32 @@ struct SuiteDropTests {
 
     /// A drop where no view from the hit up is registered for file URLs reaches nobody.
     @Test func dropWithoutARegisteredViewReachesNobody() throws {
-        // Arrange
         let (window, target) = window()
 
-        // Act
         let line = SuiteDrop.drop(files: Self.files, at: NSPoint(x: 200, y: 50), in: window, sequence: 2)
 
-        // Assert
         #expect(line["destination"] is NSNull)
         #expect(target.calls.isEmpty)
     }
 
     /// A target that offers no operation is told the drag left and ended, and never asked to perform it.
     @Test func targetThatOffersNothingIsNeverDroppedOn() throws {
-        // Arrange
         let (window, target) = window()
         target.offer = []
 
-        // Act
         let line = SuiteDrop.drop(files: Self.files, at: NSPoint(x: 20, y: 20), in: window, sequence: 3)
 
-        // Assert
         #expect(target.calls == ["entered", "updated", "exited", "ended"])
         #expect(line["performed"] as? Bool == false)
     }
 
     /// The drop comes on a pasteboard of its own, never the general or the drag pasteboard, and each drop on a new one.
     @Test func dropComesOnAPasteboardOfItsOwn() throws {
-        // Arrange
         let (window, target) = window()
 
-        // Act
         _ = SuiteDrop.drop(files: Self.files, at: NSPoint(x: 20, y: 20), in: window, sequence: 4)
         _ = SuiteDrop.drop(files: Self.files, at: NSPoint(x: 20, y: 20), in: window, sequence: 5)
 
-        // Assert
         #expect(target.pasteboards.count == 2)
         #expect(Set(target.pasteboards).count == 2)
         #expect(!target.pasteboards.contains(.general) && !target.pasteboards.contains(.drag))

@@ -18,17 +18,14 @@ struct ServerPeopleDirectoryTests {
     /// the breakers, fails at once while offline, and its display name is the result; a user of the homeserver depends
     /// on the homeserver only.
     @Test func profileLookupUsesTheNegativeCacheAndTheUsersServer() async throws {
-        // Arrange
         let remote = try UserId("@gina:remote.test")
         let local = try UserId("@hal:home.test")
         let sender = RecordingSender(answer: .body(#"{"displayname":"Gina"}"#))
         let directory = ServerPeopleDirectory(account: Self.account, user: Self.me, sender: sender)
 
-        // Act
         let found = await directory.profile(of: remote)
         _ = await directory.profile(of: local)
 
-        // Assert
         let reads = sender.reads
         #expect(found == .found(UserText("Gina")))
         #expect(reads.map(\.target) == ["/_matrix/client/v3/profile/%40gina%3Aremote.test", "/_matrix/client/v3/profile/%40hal%3Ahome.test"])
@@ -41,19 +38,16 @@ struct ServerPeopleDirectoryTests {
     /// The profile's photo comes from the same answer as its name, so a person page names and pictures the person from
     /// one profile; a failed lookup and a profile without `avatar_url` have none.
     @Test func profilePhotoComesWithTheName() async throws {
-        // Arrange
         let user = try UserId("@gina:remote.test")
         let photo = "mxc://remote.test/gina"
         let named = RecordingSender(answer: .body(#"{"displayname":"Gina","avatar_url":"\#(photo)"}"#))
         let bare = RecordingSender(answer: .body(#"{"displayname":"Gina"}"#))
         let failing = RecordingSender(answer: .failure(.rejected(.notFound, status: 404)))
 
-        // Act
         let found = await ServerPeopleDirectory(account: Self.account, user: Self.me, sender: named).profileWithPhoto(of: user)
         let withoutPhoto = await ServerPeopleDirectory(account: Self.account, user: Self.me, sender: bare).profileWithPhoto(of: user)
         let notFound = await ServerPeopleDirectory(account: Self.account, user: Self.me, sender: failing).profileWithPhoto(of: user)
 
-        // Assert
         #expect(found == ServerProfile(lookup: .found(UserText("Gina")), photo: try MxcUri(photo)))
         #expect(withoutPhoto == ServerProfile(lookup: .found(UserText("Gina")), photo: nil))
         #expect(notFound == ServerProfile(lookup: .notFound, photo: nil))
@@ -63,39 +57,33 @@ struct ServerPeopleDirectoryTests {
     /// Only `M_NOT_FOUND` means the user does not exist; another refusal, a server failure and a cancellation are
     /// failed or cancelled lookups, and a profile without a display name is found without one.
     @Test func onlyNotFoundMeansNoSuchUser() async throws {
-        // Arrange
         let user = try UserId("@ida:remote.test")
         let answers: [RecordingSender.Answer] = [
             .failure(.rejected(.notFound, status: 404)), .failure(.rejected(.forbidden, status: 403)), .failure(.serverUnavailable(status: 502)),
             .failure(.cancelled), .body("{}"),
         ]
 
-        // Act
         var lookups: [ProfileLookup] = []
         for answer in answers {
             lookups.append(await ServerPeopleDirectory(account: Self.account, user: Self.me, sender: RecordingSender(answer: answer)).profile(of: user))
         }
 
-        // Assert
         #expect(lookups == [.notFound, .failed(.permanent), .failed(.serverTransient), .cancelled, .found(nil)])
     }
 
     /// A directory search posts the typed term and the limit, keeps the server's order and display names, and a
     /// failed or cancelled search is typed for the people search to report once.
     @Test func directorySearchPostsTheTermAndReadsThePeople() async throws {
-        // Arrange
         let sender = RecordingSender(
             answer: .body(#"{"limited":false,"results":[{"user_id":"@jo:remote.test","display_name":"Jo"},{"user_id":"@kim:home.test"}]}"#))
         let directory = ServerPeopleDirectory(account: Self.account, user: Self.me, sender: sender)
         let failing = ServerPeopleDirectory(account: Self.account, user: Self.me, sender: RecordingSender(answer: .failure(.serverUnavailable(status: 503))))
         let cancelled = ServerPeopleDirectory(account: Self.account, user: Self.me, sender: RecordingSender(answer: .failure(.cancelled)))
 
-        // Act
         let people = try await directory.searchDirectory(UserText("jo k"), limit: 20)
         let failure = await Self.failure { () async throws(PeopleDirectoryFailure) in _ = try await failing.searchDirectory(UserText("jo"), limit: 20) }
         let cancellation = await Self.failure { () async throws(PeopleDirectoryFailure) in _ = try await cancelled.searchDirectory(UserText("jo"), limit: 20) }
 
-        // Assert
         let read = try #require(sender.reads.first)
         #expect(people == [DirectoryPerson(user: try UserId("@jo:remote.test"), displayName: UserText("Jo")), DirectoryPerson(user: try UserId("@kim:home.test"), displayName: nil)])
         #expect(read.target == "/_matrix/client/v3/user_directory/search")

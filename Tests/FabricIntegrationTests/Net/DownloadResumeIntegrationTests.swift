@@ -21,18 +21,15 @@ struct DownloadResumeIntegrationTests {
     @Test
     func downloadInterruptedAtSixtyPercentResumesWithOnlyTheRemainingBytes() async throws {
         try await NetFixture.with { fixture in
-            // Arrange
             let resume = try await ResumeScenario.make(fixture)
             try await fixture.proxy.addRule(resume.match, .serveRanges(RangeServing()))
             try await fixture.proxy.addRule(resume.match, .dropAfterBytes(ResumeScenario.cut), times: 1)
 
-            // Act
             let first = await netOutcome { () throws(NetworkFailure) in try await resume.download(fixture) }
             let partialAfterFirst = try await resume.cutPartial(after: first, fixture: fixture)
             let second = await netOutcome { () throws(NetworkFailure) in try await resume.download(fixture) }
             let log = try await fixture.proxy.finishedLog { $0.path == resume.path }
 
-            // Assert
             #expect(first.networkFailure == .connectivity(.lostAfterSend))
             #expect((1...ResumeScenario.cut).contains(partialAfterFirst.count))
             #expect(partialAfterFirst == resume.bytes.prefix(partialAfterFirst.count))
@@ -52,7 +49,6 @@ struct DownloadResumeIntegrationTests {
     @Test
     func changedValidatorRestartsTheDownloadFromTheFirstByte() async throws {
         try await NetFixture.with { fixture in
-            // Arrange
             let resume = try await ResumeScenario.make(fixture)
             try await fixture.proxy.addRule(resume.match, .serveRanges(RangeServing(entityTag: "\"v1\"")), times: 1)
             try await fixture.proxy.addRule(resume.match, .dropAfterBytes(ResumeScenario.cut), times: 1)
@@ -60,11 +56,9 @@ struct DownloadResumeIntegrationTests {
             let partialAfterFirst = try await resume.cutPartial(after: first, fixture: fixture)
             try await fixture.proxy.addRule(resume.match, .serveRanges(RangeServing(entityTag: "\"v2\"")))
 
-            // Act
             let second = await netOutcome { () throws(NetworkFailure) in try await resume.download(fixture) }
             let log = try await fixture.proxy.finishedLog { $0.path == resume.path }
 
-            // Assert
             #expect(first.networkFailure == .connectivity(.lostAfterSend))
             #expect(second.networkFailure == nil)
             #expect((try? Data(contentsOf: resume.destination)) == resume.bytes)
@@ -81,7 +75,6 @@ struct DownloadResumeIntegrationTests {
     @Test
     func rangeAnsweredFromAnotherOffsetIsNeverSplicedAndRestartsWhole() async throws {
         try await NetFixture.with { fixture in
-            // Arrange
             let resume = try await ResumeScenario.make(fixture)
             try await fixture.proxy.addRule(resume.match, .serveRanges(RangeServing()), times: 1)
             try await fixture.proxy.addRule(resume.match, .dropAfterBytes(ResumeScenario.cut), times: 1)
@@ -89,11 +82,9 @@ struct DownloadResumeIntegrationTests {
             let partialAfterFirst = try await resume.cutPartial(after: first, fixture: fixture)
             try await fixture.proxy.addRule(resume.match, .serveRanges(RangeServing(misreportedStart: 1_000)), times: 1)
 
-            // Act
             let second = await netOutcome { () throws(NetworkFailure) in try await resume.download(fixture) }
             let log = try await fixture.proxy.finishedLog { $0.path == resume.path }
 
-            // Assert
             #expect(first.networkFailure == .connectivity(.lostAfterSend))
             #expect(second.networkFailure == nil)
             #expect((try? Data(contentsOf: resume.destination)) == resume.bytes)
@@ -108,17 +99,14 @@ struct DownloadResumeIntegrationTests {
     @Test
     func interruptedDownloadFromServerWithoutRangesRestartsWhole() async throws {
         try await NetFixture.with { fixture in
-            // Arrange
             let resume = try await ResumeScenario.make(fixture)
             try await fixture.proxy.addRule(resume.match, .dropAfterBytes(ResumeScenario.cut), times: 1)
 
-            // Act
             let first = await netOutcome { () throws(NetworkFailure) in try await resume.download(fixture) }
             let leftoversAfterFirst = try resume.leftovers()
             let second = await netOutcome { () throws(NetworkFailure) in try await resume.download(fixture) }
             let log = try await fixture.proxy.finishedLog { $0.path == resume.path }
 
-            // Assert
             #expect(first.networkFailure == .connectivity(.lostAfterSend))
             #expect(leftoversAfterFirst.isEmpty)
             #expect(second.networkFailure == nil)

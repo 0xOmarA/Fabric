@@ -18,7 +18,6 @@ struct DevicesCapabilityTests {
     /// the authentication sheet) removes it at tuwunel, nio's next sync is refused, and the card no longer lists it.
     @Test(arguments: HomeserverKind.allCases) func devicesListRenamesAndSignsOutAnotherDevice(on server: HomeserverKind) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let phone = try await peers.anotherDevice(of: alice)
             let app = try await scenario.launchApp()
@@ -28,7 +27,6 @@ struct DevicesCapabilityTests {
             let listed = app.listedDevices(pane)
             let atTuwunel = try await scenario.server.namedDevices(of: alice)
 
-            // Act
             await app.act { pane.rename(phone.device, to: "Alice's phone") }
             try await app.settle("the rename read back") { pane.state.notice == .renamed }
             let renamedAtTuwunel = try await scenario.server.namedDevices(of: alice).first { $0.id == phone.device }
@@ -42,7 +40,6 @@ struct DevicesCapabilityTests {
             let afterAtTuwunel = try await scenario.server.namedDevices(of: alice).map(\.id)
             let refusal = await phone.syncRefusal()
 
-            // Assert
             #expect(listed.first?.id == mac)
             #expect(listed.first?.isCurrent == true)
             #expect(Set(listed.map(\.id)) == Set(atTuwunel.map(\.id)))
@@ -60,7 +57,6 @@ struct DevicesCapabilityTests {
     /// identity signed it, and not Alice's phone, a nio device that never was.
     @Test func theSealShowsOnlyForADeviceTheAccountCrossSigned() async throws {
         try await SecurityPeers.run { scenario, peers in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let phone = try await peers.anotherDevice(of: alice)
             let app = try await scenario.launchApp()
@@ -68,11 +64,9 @@ struct DevicesCapabilityTests {
             try await app.settle(identity: "This Mac verified by its own identity") { $0 == .verified }
             let mac = try app.device
 
-            // Act
             let pane = try await app.devicesPane()
             let listed = app.listedDevices(pane)
 
-            // Assert
             #expect(listed.first { $0.id == mac }?.isVerified == true, "\(listed)")
             #expect(listed.first { $0.id == phone.device }?.isVerified == false, "\(listed)")
         }

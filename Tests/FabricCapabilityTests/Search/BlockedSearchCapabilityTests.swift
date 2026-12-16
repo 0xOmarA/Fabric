@@ -25,7 +25,6 @@ struct BlockedSearchCapabilityTests {
     /// is read too: on a server that returns Bob's message the app is what leaves it out.
     @Test(arguments: HomeserverKind.allCases) func serverResultsLeaveOutABlockedPersonsMessages(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let carol = try await scenario.server.counterpart(prefix: "carol")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -42,12 +41,10 @@ struct BlockedSearchCapabilityTests {
             try await app.settle("the room in the list, never opened") { session.listModel.content.items.contains { $0.id == room } }
             let atServer = try await scenario.server.searchMessages(for: "ferry", as: alice)
 
-            // Act
             let page = try await app.searchOlderMessages(for: "ferry", in: room)
             try await app.searchMessages(for: "ferry")
             let listed = try app.searchResults().map(\.record.event)
 
-            // Assert
             #expect(atServer.contains(carols))
             #expect(page.results.contains { $0.event == carols })
             #expect(Set(listed) == [carolsNew, carols])

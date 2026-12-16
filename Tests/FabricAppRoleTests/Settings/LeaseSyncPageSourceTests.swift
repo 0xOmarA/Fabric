@@ -14,7 +14,6 @@ struct LeaseSyncPageSourceTests {
     /// stored name reads "Unnamed conversation", never its ID. Fails if a status, a pause or a failure lands on the wrong
     /// words.
     @Test func everyStatusAndFailureLandsOnThePage() throws {
-        // Arrange
         let a = try RoomId("!a:example.org")
         let b = try RoomId("!b:example.org")
         let c = try RoomId("!c:example.org")
@@ -30,11 +29,9 @@ struct LeaseSyncPageSourceTests {
                 Self.conversation(e, .failed(.repeatedlyFailed(.storageFull)), remaining: .unknown),
             ])
 
-        // Act
         let overview = LeaseSyncPageSource.overview(of: progress, names: [a: "Announcements", b: "Design reviews", c: "Ava Chen", d: "Release planning"])
         let byRoom = Dictionary(uniqueKeysWithValues: overview.conversations.map { ($0.room, $0) })
 
-        // Assert
         #expect(overview.activity == .paused(.limitedConnection))
         #expect(byRoom[a]?.state == .done && byRoom[a]?.estimatedRemaining == 0)
         #expect(byRoom[b]?.state == .inProgress(fraction: 0.4) && byRoom[b]?.estimatedRemaining == 900 && byRoom[b]?.name == "Design reviews")

@@ -13,7 +13,6 @@ import Testing
 struct RoomAdminPeopleRenders {
     /// Only the available person has an action. Held moderation retains its text, picture and row.
     @Test func creatorAvailableAndPendingRowsStayDistinct() throws {
-        // Arrange
         let target = GalleryUnban()
         let ready = SettingsPersonRow(
             user: "@alex:example.org", name: UserText("Alex"), lines: ["Banned yesterday"], spoken: "Alex, banned yesterday",
@@ -29,7 +28,6 @@ struct RoomAdminPeopleRenders {
         window.contentView = card
         let folder = try DesignRenders.folder(named: "room-admin")
 
-        // Act
         let outputs = try [RenderSet.a, .c].flatMap { set in
             try set.appearances.map { appearance in
                 let key = try RenderKey(surface: "c-room-admin", state: "creator-available-pending", appearance: appearance, contrast: set.contrast)
@@ -42,7 +40,6 @@ struct RoomAdminPeopleRenders {
         }
         rows.first { $0.user == ready.user }?.button?.performClick(nil)
 
-        // Assert
         #expect(outputs.count == 4 && target.fired == 1)
         #expect(actionByPerson == [creator.user: [], ready.user: [L10n.moderationUnbanConfirm()], held.user: []])
         #expect(rows.first { $0.user == held.user }?.accessibilityLabel()?.contains(FormsCopy.unbanPending) == true)

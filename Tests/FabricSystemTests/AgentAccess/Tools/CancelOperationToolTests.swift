@@ -15,16 +15,13 @@ struct CancelOperationToolTests {
     /// A well-formed handle nothing names answers `operation_not_found`, and text that is no handle `invalid_argument`.
     @Test func unknownHandleIsNotFoundAndMalformedTextIsRefusedForAnApprovedClient() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
 
-            // Act
             let unknown = ToolCallAnswer(try await client.callTool("cancel_operation", arguments: ["operation": "op_BBBBBBBBBBBBBBBBBBBBBB"]))
             let malformed = ToolCallAnswer(try await client.callTool("cancel_operation", arguments: ["operation": "not-a-handle"]))
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(unknown == ToolCallAnswer(isError: true, leadingCode: "operation_not_found"))
             #expect(malformed == ToolCallAnswer(isError: true, leadingCode: "invalid_argument"))
         }
@@ -37,11 +34,9 @@ extension CancelOperationToolTests {
     /// operation stays cancelled and the server never sees the message.
     @Test func cancelWithdrawsAPendingStep() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             let run = try await FixtureStepRun.start(kit, through: client)
 
-            // Act
             let cancelled = try await client.callTool("cancel_operation", arguments: ["operation": .string(run.operation)]).member("structured")
             let answered = try await kit.answerStep(run.step, allow: true)
             let after = try await run.read(through: client).member("structured")
@@ -49,7 +44,6 @@ extension CancelOperationToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try cancelled.decode(String.self, at: "state") == "cancelled")
             #expect(answered == "withdrawn")
             #expect(try after.decode(String.self, at: "state") == "cancelled")
@@ -63,7 +57,6 @@ extension CancelOperationToolTests {
     /// withdrawal first, the report reads `cancelled` and the server never sees the message.
     @Test func cancelWithdrawsAQueuedSendBeforeItLeaves() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             let run = try await FixtureStepRun.start(kit, through: client)
             let app = try await kit.recordStepAnswer(run.step, allow: true)
@@ -71,7 +64,6 @@ extension CancelOperationToolTests {
             try await kit.settle()
             let queued = try await run.read(through: client).member("structured")
 
-            // Act
             let cancelAnswer = try await kit.cancelCarryingImports(run.operation, through: client, outwaiting: MCPScenario.longerThanTheImportWait)
             try await kit.rig.resume(app)
             try await kit.settle()
@@ -80,7 +72,6 @@ extension CancelOperationToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try queued.decode(String.self, at: "state") == "queued")
             #expect(try cancelAnswer.member("structured").decode(String.self, at: "state") == "queued")
             #expect(try after.decode(String.self, at: "state") == "cancelled")
@@ -92,19 +83,16 @@ extension CancelOperationToolTests {
     /// the event the server holds, and the message stays.
     @Test func cancelOfASentMessageReturnsItsFinalReport() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             let run = try await FixtureStepRun.start(kit, through: client)
             try await kit.answerStep(run.step, allow: true)
 
-            // Act
             let answer = try await client.callTool("cancel_operation", arguments: ["operation": .string(run.operation)]).member("structured")
             try await kit.settle()
             let sent = try await FixtureStepRun.messages(kit)
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try answer.decode(String.self, at: "state") == "succeeded")
             #expect(try [answer.member("outcome").decode(String.self, at: "event_id")] == sent)
         }
@@ -117,12 +105,10 @@ extension CancelOperationToolTests {
     /// report reads `succeeded`.
     @Test func cancelOfAnotherClientsHandleIsNotFound() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let owner = try await kit.client(.readAndSend)
             let other = try await kit.client(.readAndSend)
             let run = try await FixtureStepRun.start(kit, through: owner)
 
-            // Act
             let whileWaiting = ToolCallAnswer(try await other.callTool("cancel_operation", arguments: ["operation": .string(run.operation)]))
             try await kit.answerStep(run.step, allow: true)
             let afterSending = ToolCallAnswer(try await other.callTool("cancel_operation", arguments: ["operation": .string(run.operation)]))
@@ -133,7 +119,6 @@ extension CancelOperationToolTests {
                 await client.stop()
             }
 
-            // Assert
             #expect(whileWaiting == ToolCallAnswer(isError: true, leadingCode: "operation_not_found"))
             #expect(afterSending == ToolCallAnswer(isError: true, leadingCode: "operation_not_found"))
             #expect(try report.decode(String.self, at: "state") == "succeeded")
@@ -147,7 +132,6 @@ extension CancelOperationToolTests {
     /// reads `succeeded`.
     @Test func cancelOfAnImportedOperationWithoutACancelRuleIsNotCancellable() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             let room = try kit.scratchRoom()
             let bob = kit.world.bob.userID
@@ -161,7 +145,6 @@ extension CancelOperationToolTests {
             try await kit.answerStep(step, allow: true)
             let before = try await client.callTool("get_operation", arguments: ["operation": .string(operation)]).member("structured")
 
-            // Act
             let cancel = ToolCallAnswer(try await client.callTool("cancel_operation", arguments: ["operation": .string(operation)]))
             let unchanged = try await client.callTool("get_operation", arguments: ["operation": .string(operation)]).member("structured")
             try await kit.rig.advance(by: .seconds(1))
@@ -171,7 +154,6 @@ extension CancelOperationToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try before.decode(String.self, at: "state") == "running")
             #expect(cancel == ToolCallAnswer(isError: true, leadingCode: "not_cancellable"))
             #expect(try unchanged.decode(String.self, at: "state") == "running")
@@ -193,7 +175,6 @@ extension CancelOperationToolTests {
     /// message reaches bob the cancelled one never does.
     @Test func cancelOfASendStillQueuedCancelsItAndItNeverArrives() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             let room = kit.world.plainRoom
             let app = try #require(kit.runningApp)
@@ -202,7 +183,6 @@ extension CancelOperationToolTests {
             let queued = try await Self.send("Queued behind it", to: room, through: client)
             try await kit.settle()
 
-            // Act
             let cancel = try await kit.cancelCarryingImports(queued, through: client).member("structured")
             try await kit.rig.advance(by: .seconds(1))
             try await kit.settle()
@@ -213,7 +193,6 @@ extension CancelOperationToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try cancel.decode(String.self, at: "state") == "cancelled")
             #expect(try first.decode(String.self, at: "state") == "succeeded")
             #expect(bodies.contains("Held at the proxy"))
@@ -226,7 +205,6 @@ extension CancelOperationToolTests {
     /// the cancelled one never does.
     @Test func cancelOfASendWhoseOnlyAttemptWasRefusedCancelsItAndItNeverArrives() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             let room = kit.world.plainRoom
             let app = try #require(kit.runningApp)
@@ -238,7 +216,6 @@ extension CancelOperationToolTests {
             let intents = try await kit.owningHost.command("probe", ["probe": "intents", "account": .string(kit.world.alice.key.rawValue)])
             let intentsBeforeTheCancel = String(decoding: try intents.member("intents").value().encoded(), as: UTF8.self)
 
-            // Act
             let cancelAnswer = try await kit.cancelCarryingImports(refused, through: client)
             let cancelState = try? cancelAnswer.member("structured").decode(String.self, at: "state")
             try await app.listener.accept()
@@ -249,7 +226,6 @@ extension CancelOperationToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try before.decode(String.self, at: "state") != "succeeded")
             #expect(
                 cancelState == "cancelled",
@@ -267,7 +243,6 @@ extension CancelOperationToolTests {
     /// first two forwards: URLSession sends an idempotent request again by itself once its connection drops unanswered.
     @Test func cancelOfASendWrittenThenCutIsTooLateAndItArrivesOnce() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             let room = kit.world.plainRoom
             let app = try #require(kit.runningApp)
@@ -276,7 +251,6 @@ extension CancelOperationToolTests {
             try await kit.settle()
             let before = try await client.callTool("get_operation", arguments: ["operation": .string(cut)]).member("structured")
 
-            // Act
             let cancel = try await kit.cancelCarryingImports(cut, through: client)
             let during = try await client.callTool("get_operation", arguments: ["operation": .string(cut)]).member("structured")
             try await kit.rig.advance(by: .seconds(60))
@@ -288,7 +262,6 @@ extension CancelOperationToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try ["running", "waiting"].contains(before.decode(String.self, at: "state")))
             #expect(
                 ToolCallAnswer(cancel) == ToolCallAnswer(isError: true, leadingCode: "too_late_to_cancel"),

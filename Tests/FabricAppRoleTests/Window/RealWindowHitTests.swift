@@ -17,7 +17,6 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct RealWindowHitTests {
     @Test func hitTestAnswersForTheBarAndTheSidebarRowsInTheRealWindow() async throws {
-        // Arrange
         let scene = try AppScene(wire: .homeserver)
         _ = try await scene.signIn()
         let room = "!hit:fabric.test"
@@ -52,7 +51,6 @@ struct RealWindowHitTests {
             rowMiddles.append(CGPoint(x: frame.midX, y: frame.midY))
         }
 
-        // Act
         let barHits = [CGPoint(x: bar.midX, y: bar.minY + 6), CGPoint(x: bar.midX, y: bar.maxY - 6)].map { point in
             if case .view(let hit) = timeline.hoverBar.windowHit(at: point) { hit.isDescendant(of: timeline.hoverBar) } else { false }
         }
@@ -62,7 +60,6 @@ struct RealWindowHitTests {
         let flipped = window.contentView?.isFlipped
         _ = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(flipped == true, "the real window's content view is flipped")
         #expect(!timeline.hoverBar.isHidden && barHits == [true, true], "\(barHits)")
         #expect(!rowHits.isEmpty && rowHits.allSatisfy { $0 }, "\(rowHits)")

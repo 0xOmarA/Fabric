@@ -11,13 +11,10 @@ import Testing
     /// A host whose timers only poll something local wakes at every deadline up to the end of the advance and moves the
     /// whole way.
     @Test func advanceAloneWakesEveryDeadlineToTheEndWhenNothingGoesOutside() async throws {
-        // Arrange
         let polling = PollingHost(pollEvery: .seconds(1), polls: 5)
 
-        // Act
         let advanced = try await polling.quiescence.advanceAlone(by: .seconds(10), asleep: false) { 0 }
 
-        // Assert
         #expect(advanced == .seconds(10))
         #expect(polling.wakes == 5)
         #expect(polling.time.continuous.now.offset == .seconds(10))
@@ -26,13 +23,10 @@ import Testing
     /// The wake that put an exchange on the wire ends the advance there: the clocks stand at that instant and no later
     /// sleeper has woken.
     @Test func advanceAloneStopsAfterTheWakeThatPutAnExchangeOnTheWire() async throws {
-        // Arrange
         let polling = PollingHost(pollEvery: .seconds(1), polls: 5, exchangeAtPoll: 3)
 
-        // Act
         let advanced = try await polling.quiescence.advanceAlone(by: .seconds(10), asleep: false) { 0 }
 
-        // Assert
         #expect(advanced == .seconds(3))
         #expect(polling.wakes == 3)
         #expect(polling.time.continuous.now.offset == .seconds(3))
@@ -40,13 +34,10 @@ import Testing
 
     /// A signal posted at a wake ends the advance there too.
     @Test func advanceAloneStopsAfterTheWakeThatPostedASignal() async throws {
-        // Arrange
         let polling = PollingHost(pollEvery: .seconds(1), polls: 5, postAtPoll: 2)
 
-        // Act
         let advanced = try await polling.quiescence.advanceAlone(by: .seconds(10), asleep: false) { polling.posts }
 
-        // Assert
         #expect(advanced == .seconds(2))
         #expect(polling.wakes == 2)
     }
@@ -54,13 +45,10 @@ import Testing
     /// A wake between two whole milliseconds that goes outside ends the advance on the next whole millisecond, which
     /// the clocks then stand on, so the timeline's other clocks, moved in whole milliseconds, meet it.
     @Test func advanceAloneStoppedBetweenMillisecondsStandsOnTheNextWholeOne() async throws {
-        // Arrange
         let polling = PollingHost(pollEvery: .microseconds(1_500), polls: 3, exchangeAtPoll: 1)
 
-        // Act
         let advanced = try await polling.quiescence.advanceAlone(by: .seconds(1), asleep: false) { 0 }
 
-        // Assert
         #expect(advanced == .milliseconds(2))
         #expect(polling.time.continuous.now.offset == .milliseconds(2))
         #expect(polling.wakes == 1)

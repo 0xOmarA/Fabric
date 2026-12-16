@@ -14,7 +14,6 @@ struct SyncEngineClockTests {
     /// A batch applied an hour of process time after the clock's start begins exactly an hour after it, and the
     /// context source is asked for the facts at that instant.
     @Test func batchTransactionBeginsAtTheInjectedClocksInstant() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1")))
         let start = local.time.timeSource.continuousNow
@@ -25,17 +24,14 @@ struct SyncEngineClockTests {
             return .none
         }
 
-        // Act
         try await local.apply(through: "s1", contexts: contexts)
 
-        // Assert
         #expect(beginnings.instants.map { start.duration(to: $0) } == [.seconds(3_600)])
     }
 
     /// A continuity loss the engine runs an hour of process time after the clock's start (a stored position written
     /// under another live filter) commits exactly an hour after it.
     @Test func continuityLossCommitBeginsAtTheInjectedClocksInstant() async throws {
-        // Arrange
         let probe = ContextProbe()
         let local = try await LocalEngine.make(probes: [probe])
         try await local.storePosition(token: "old", epoch: 4, digest: Array(repeating: 7, count: 32))
@@ -43,17 +39,14 @@ struct SyncEngineClockTests {
         let start = local.time.timeSource.continuousNow
         await local.time.advance(by: .seconds(3_600))
 
-        // Act
         try await local.apply(through: "fresh")
 
-        // Assert
         #expect(probe.jobBeginnings(of: Self.continuityLoss).map { start.duration(to: $0) } == [.seconds(3_600)])
     }
 
     /// A joined room the skeleton after a continuity loss leaves out, which `/joined_rooms` no longer lists, is left
     /// in a commit that begins an hour after the clock's start when the process clock moved an hour.
     @Test func joinedRoomsReconciliationCommitBeginsAtTheInjectedClocksInstant() async throws {
-        // Arrange
         let probe = ContextProbe()
         let local = try await LocalEngine.make(probes: [probe])
         let me = LocalEngine.me.rawValue
@@ -68,17 +61,14 @@ struct SyncEngineClockTests {
         let start = local.time.timeSource.continuousNow
         await local.time.advance(by: .seconds(3_600))
 
-        // Act
         try await local.apply(through: "fresh")
 
-        // Assert
         #expect(probe.jobBeginnings(of: Self.joinedRoomsReconciliation).map { start.duration(to: $0) } == [.seconds(3_600)])
     }
 
     /// Every bootstrap commit of a room fetched an hour of process time after the clock's start begins exactly an
     /// hour after it.
     @Test func bootstrapCommitsBeginAtTheInjectedClocksInstant() async throws {
-        // Arrange
         let probe = ContextProbe()
         let local = try await LocalEngine.make(probes: [probe])
         let me = LocalEngine.me.rawValue
@@ -90,10 +80,8 @@ struct SyncEngineClockTests {
         let start = local.time.timeSource.continuousNow
         await local.time.advance(by: .seconds(3_600))
 
-        // Act
         let report = try await BootstrapJob(parts: local.parts(), stop: SyncStopSwitch()).drain()
 
-        // Assert
         #expect(report.rooms == 1)
         #expect(Set(probe.jobBeginnings(of: Self.bootstrap).map { start.duration(to: $0) }) == [.seconds(3_600)])
     }

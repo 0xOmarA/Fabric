@@ -21,7 +21,6 @@ struct DisableBackupRuntimeTests {
     /// same step, nothing creates, changes or deletes a backup version or touches `m.megolm_backup.v1`, and a room key
     /// created afterwards is not uploaded.
     @Test func disableBackupWritesKeyBackupEnabledFalseAndStopsUploads() async throws {
-        // Arrange
         let launch = try await BackupLaunch.start()
         let key = try BackupPrivateKey.generate()
         try await launch.declineCrossSigning()
@@ -39,7 +38,6 @@ struct DisableBackupRuntimeTests {
         launch.server.answerAlways(flag, with: .response(.ok(["enabled": false])))
         launch.server.answerAlways(put, with: .response(.ok([:])))
 
-        // Act
         let device = await launch.own.device
         let operation = try await launch.startOperation(PreparedIdentityOperation.disableBackup())
         let status = try await launch.ended(operation)
@@ -53,7 +51,6 @@ struct DisableBackupRuntimeTests {
         let bodies = written.map(Self.body(of:))
         await launch.quit()
 
-        // Assert
         #expect(bodies == [["enabled": false, "app.fabric.disabled_by": .string(device.rawValue)]])
         #expect(status == .ended(.succeeded))
         #expect(reading.state.preference == .disabled)

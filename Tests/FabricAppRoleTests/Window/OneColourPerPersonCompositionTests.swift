@@ -24,7 +24,6 @@ import Testing
 struct OneColourPerPersonCompositionTests {
     /// The first timeline render uses a sender's picture already held by the account window.
     @Test func aWindowThatAlreadyHoldsThePhotoDrawsItInTheTranscript() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let sender = try UserId("@tern:example.org")
         let uri = try MxcUri("mxc://example.org/tern")
@@ -40,14 +39,12 @@ struct OneColourPerPersonCompositionTests {
         let open = try await OpenWindow.launch(rooms: 1, extra: [message], state: [0: [membership]])
         open.session.keptPictures.keep(photo, for: uri)
 
-        // Act
         try await open.showRoomWithRows(room)
         let timeline = open.window.timeline
         let index = timeline.displayed.firstIndex { $0.id == .item(.event(event)) }
         let shown = index.flatMap { timeline.table.rowView(atRow: $0, makeIfNecessary: true) as? TimelineRowView }?.avatarContent
         await open.close()
 
-        // Assert
         #expect(shown == .photo(photo))
     }
 
@@ -99,7 +96,6 @@ struct OneColourPerPersonCompositionTests {
 
     /// Room 0 (no name, not marked direct) and room 1 (marked direct), Alice gone from both: every place draws her.
     @Test func aPersonWhoLeftIsTheSamePictureEverywhere() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 3, messages: 1, state: [0: [Self.noName, Self.aliceLeft], 1: [Self.aliceLeft], 2: [Self.aliceLeft]]) {
             scene, account in
             try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room1:fabric.test"]}"#, in: account.key)
@@ -107,13 +103,11 @@ struct OneColourPerPersonCompositionTests {
         await open.waitUntilOwned()
         let alice = AvatarContent.defaultAvatar(userID: AppScene.alice)
 
-        // Act
         let unnamed = try await Self.drawn(open.rooms[0], in: open)
         let direct = try await Self.drawn(open.rooms[1], in: open)
         let named = try await Self.drawn(open.rooms[2], in: open)
         await open.close()
 
-        // Assert
         for (name, drawn) in [("the unnamed conversation", unnamed), ("the direct conversation", direct)] {
             #expect(drawn.row == alice, "\(name)'s sidebar row draws \(String(describing: drawn.row))")
             #expect(drawn.header == .person(alice), "\(name)'s header draws \(String(describing: drawn.header))")
@@ -128,7 +122,6 @@ struct OneColourPerPersonCompositionTests {
     /// one-to-one not marked direct (room 0) and a direct conversation of three (room 3, Alice and Carol) each carry the
     /// mark the sidebar's row draws.
     @Test func searchReadsTheConversationAsTheSidebarDoes() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 4, crowdedIn: [3], state: [0: [Self.noName, Self.aliceLeft], 1: [Self.aliceLeft]]) { scene, account in
             try await scene.syncGlobalAccountData(
                 type: "m.direct", content: #"{"@alice:fabric.test":["!room1:fabric.test","!room3:fabric.test"]}"#, in: account.key)
@@ -138,13 +131,11 @@ struct OneColourPerPersonCompositionTests {
         let describer = try #require(open.window.search?.describer)
         let rooms = [open.rooms[0], open.rooms[1], open.rooms[3]]
 
-        // Act
         let found = await describer.conversations(of: rooms)
         let marks = rooms.map { room in found.first { $0.room == room }?.mark }
         let faces = rooms.map { room in open.session.list.displayed.first { $0.id == room }?.face }
         await open.close()
 
-        // Assert
         #expect(marks == [.person(AppScene.alice), .person(AppScene.alice), .group(AppScene.alice)], "\(marks)")
         #expect(faces == [.person(AppScene.alice), .person(AppScene.alice), .group(lead: AppScene.alice, others: 2)], "\(faces)")
     }
@@ -154,7 +145,6 @@ struct OneColourPerPersonCompositionTests {
     /// (`RoomSummaryRead.memberAvatar`): the sidebar's row, the header's person, the intro, search and her message all
     /// name it.
     @Test func aPersonWhoLeftShowsTheirLastPictureEverywhere() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let history = [
             SceneMessage(room: room, id: "$alice-photo:fabric.test", type: "m.room.member", content: Self.joinedWithPhoto, timestamp: 1_700_000_050_000,
@@ -173,7 +163,6 @@ struct OneColourPerPersonCompositionTests {
             if case .known? = window.timeline.model?.intro?.state { open.window.search != nil } else { false }
         }
 
-        // Act
         let row = open.session.list.displayed.first { $0.id == room }?.personAvatar
         var intro: MxcUri?
         if case .known(let read)? = window.timeline.model?.intro?.state {
@@ -192,7 +181,6 @@ struct OneColourPerPersonCompositionTests {
         let resultsPage = try await SearchPageWindowTests.pagePicture(of: try EventId("$alice-said:fabric.test"), saying: "see you", in: room, open: open)
         await open.close()
 
-        // Assert
         let photo = try MxcUri(Self.photo)
         #expect(row == photo, "the sidebar's row: \(String(describing: row))")
         #expect(header == photo, "the header: \(String(describing: header))")
@@ -206,7 +194,6 @@ struct OneColourPerPersonCompositionTests {
     /// (the lead's decision of 2026-11-18): her last picture and her last name, as her message shows them, not the
     /// generated picture of the leave that carries none, and the page keeps them after her profile answers.
     @Test func theCardAndThePageShowAPersonWhoLeftAsTheConversationDoes() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let open = try await OpenWindow.launch(rooms: 1, extra: Self.aliceSpokeThenLeft(in: room), state: [0: [Self.aliceLeft]])
         await open.waitUntilOwned()
@@ -214,7 +201,6 @@ struct OneColourPerPersonCompositionTests {
         let window = open.window
         Self.answerAlicesProfile(in: open)
 
-        // Act
         window.showProfile(AppScene.alice, of: open.account.key, click: CGPoint(x: 200, y: 300), in: room)
         await open.scene.settle { window.details.card != nil }
         let card = (name: window.details.card?.content.name, photo: window.statistics.profilePhotos.last)
@@ -224,7 +210,6 @@ struct OneColourPerPersonCompositionTests {
         let page = (name: window.details.panel?.content.name, photo: window.statistics.profilePhotos.last)
         await open.close()
 
-        // Assert
         let photo = try MxcUri(Self.photo)
         #expect(card.name == "Alice")
         #expect(card.photo == photo, "the card asked \(String(describing: card.photo))")

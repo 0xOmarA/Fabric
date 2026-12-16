@@ -14,13 +14,10 @@ struct ContactOffersTests {
     /// Every row of the table.
     @Test(arguments: ContactOfferCase.table)
     func findMeFollowsTheIdentityServerChoiceAndThreePidChanges(_ example: ContactOfferCase) throws {
-        // Arrange
         let policy = try example.server.policy()
 
-        // Act
         let offers = ContactOffers(policy: policy, access: example.access, selection: example.selection)
 
-        // Assert
         #expect(offers.changes == example.changes)
         #expect(offers.findMe == example.findMe)
     }

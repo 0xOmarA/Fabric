@@ -12,14 +12,11 @@ import Testing
 struct FilesMenuActionTests {
     /// Each kind with and without a conversation to forward to.
     @Test func menuOffersCopyImageForImagesAndForwardWhileAConversationQualifies() {
-        // Arrange
         let kinds: [MediaKind] = [.image, .video, .audio, .file]
 
-        // Act
         let reachable = kinds.map { FilesMenuAction.offered(for: $0, canForward: true) }
         let unreachable = kinds.map { FilesMenuAction.offered(for: $0, canForward: false) }
 
-        // Assert
         #expect(reachable[0] == [.save, .copyImage, .copyLink, .forward, .showInConversation])
         #expect(reachable[1] == [.save, .copyLink, .forward, .showInConversation])
         #expect(reachable.dropFirst(2).allSatisfy { $0 == [.openInQuickLook, .save, .copyLink, .forward, .showInConversation] })

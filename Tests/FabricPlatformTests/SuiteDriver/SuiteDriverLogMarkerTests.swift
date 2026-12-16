@@ -10,27 +10,21 @@ import Testing
 struct SuiteDriverLogMarkerTests {
     /// A marker with its text is logged and answered `logged`.
     @Test func aMarkerWithItsTextIsLogged() {
-        // Arrange
         let pid = ProcessInfo.processInfo.processIdentifier
 
-        // Act
         let answer = Self.answer(["log-marker", "\(pid)", "leak-scan-marker-0123456789ab"])
 
-        // Assert
         #expect(answer.status == 0 && answer.out == "logged\n" && answer.err.isEmpty)
     }
 
     /// Without the text, or with an empty one, the request is refused as bad arguments; for another pid too.
     @Test func aMarkerWithoutTextOrForAnotherProcessIsRefused() {
-        // Arrange
         let pid = ProcessInfo.processInfo.processIdentifier
 
-        // Act
         let bare = Self.answer(["log-marker", "\(pid)"])
         let empty = Self.answer(["log-marker", "\(pid)", ""])
         let other = Self.answer(["log-marker", "\(pid + 1)", "leak-scan-marker-0123456789ab"])
 
-        // Assert
         #expect(bare.status == 64 && bare.out.isEmpty)
         #expect(empty.status == 64 && empty.out.isEmpty)
         #expect(other.status == 64 && other.err.contains("answers for pid \(pid)"))

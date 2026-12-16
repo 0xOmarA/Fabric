@@ -26,7 +26,6 @@ struct NotificationActivationTests {
     /// The real response enters through the notification delegate, even when macOS supplies only its identifier.
     @Test(arguments: [true, false])
     func notificationOpensOldMessageFromActivity(carriesPayload: Bool) async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 110)
         let room = open.rooms[1]
         let event = try EventId("$m1-3:fabric.test")
@@ -49,14 +48,12 @@ struct NotificationActivationTests {
         await open.scene.settle { open.window.showsActivityFeedOnly }
         let feedCoveredConversation = open.window.showsActivityFeedOnly
 
-        // Act
         let outcome = await NotificationResponseDelegate(router: open.composition.router).respond(to: fields)
         await open.scene.settle { open.scene.milestones.milestones.contains(.eventShown(room: room, event: event)) }
         let showsConversation = !open.window.showsActivityFeedOnly && open.session.shownRoom == room
         let highlighted = open.window.timeline.searchJump?.event
         await open.close()
 
-        // Assert
         #expect(feedCoveredConversation)
         #expect(outcome == .activated(.url(expected)))
         #expect(showsConversation)
@@ -65,7 +62,6 @@ struct NotificationActivationTests {
 
     /// The visible account's Activity feed gives way when the message belongs to another signed-in account.
     @Test func notificationSwitchesAccountsFromActivity() async throws {
-        // Arrange
         let room = try RoomId("!other-notifications:fabric.test")
         let event = try EventId("$other-notification:fabric.test")
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
@@ -78,7 +74,6 @@ struct NotificationActivationTests {
         await open.scene.settle { open.window.showsActivityFeedOnly }
         let beganInFirstAccount = open.window.session?.surface.key == open.account.key && open.window.showsActivityFeedOnly
 
-        // Act
         await open.composition.queue.open(urls: [url.text])
         await open.scene.settle { open.scene.milestones.milestones.contains(.eventShown(room: room, event: event)) }
         let account = open.window.session?.surface.key
@@ -87,7 +82,6 @@ struct NotificationActivationTests {
         let showingActivity = open.window.showsActivityFeedOnly
         await open.close()
 
-        // Assert
         #expect(beganInFirstAccount)
         #expect(account == AppScene.secondAccount && shownRoom == room && highlighted == event)
         #expect(!showingActivity)
@@ -95,7 +89,6 @@ struct NotificationActivationTests {
 
     /// A purged event can still open its own room. A notification from a replaced store cannot use its reused indices.
     @Test func missingMessageFallsBackToItsRoomButWrongStoreDoesNot() async throws {
-        // Arrange
         let scene = try AppScene()
         let account = try await scene.signIn()
         let room = try RoomId("!retained:fabric.test")
@@ -111,11 +104,9 @@ struct NotificationActivationTests {
         let missing = ActivationURL(.notification(NotificationDestination(account: account.key, target: target, storeTag: tag)))
         let wrongStore = ActivationURL(.notification(NotificationDestination(account: account.key, target: target, storeTag: wrongTag)))
 
-        // Act
         let missingResolution = await resolver.destination(of: try ActivationURL(parsing: missing.text))
         let wrongStoreResolution = await resolver.destination(of: try ActivationURL(parsing: wrongStore.text))
 
-        // Assert
         #expect(missingResolution == .destination(.unavailableNotifiedMessage(account.key, room)))
         #expect(wrongStoreResolution == .lastState)
     }
@@ -124,7 +115,6 @@ struct NotificationActivationTests {
     /// request failing as not connected, opens the clicked event's room after the first frame and shows the event's
     /// row in the timeline, read from the store; the room shown at launch was another one.
     @Test func clickDeliveredAtLaunchOpensTheEventFromTheStoreWithTheNetworkDown() async throws {
-        // Arrange
         let scene = try AppScene()
         let account = try await scene.signIn()
         let lobby = try RoomId("!lobby:fabric.test")
@@ -139,7 +129,6 @@ struct NotificationActivationTests {
         composition.prepareWindow()
         await composition.queue.open(urls: [url.text])
 
-        // Act
         let run = scene.launch(composition)
         await scene.settle { scene.milestones.index(of: "eventShown") != nil }
         let shownRows = composition.window?.timeline.displayed.map(\.id) ?? []
@@ -152,7 +141,6 @@ struct NotificationActivationTests {
         }
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(navigated == [.event(account.key, target, clicked)])
         #expect(scene.milestones.milestones.contains(.eventShown(room: target, event: clicked)))
         #expect(shownRoom == target)
@@ -166,7 +154,6 @@ struct NotificationActivationTests {
     /// The resolver reads nids back from the store with no network: a room URL opens the room, an event URL the event,
     /// and a nid the store never interned opens the last state rather than a wrong place.
     @Test func storeResolverTurnsNidsIntoDestinationsAndRefusesUnknownOnes() async throws {
-        // Arrange
         let scene = try AppScene()
         let account = try await scene.signIn()
         let room = try RoomId("!resolve:fabric.test")
@@ -177,12 +164,10 @@ struct NotificationActivationTests {
             .notification(NotificationDestination(account: account.key, target: .event(room: try RoomNid(9_999), event: try EventNid(9_999), threadRoot: nil))))
         let resolver = StoreActivationResolver(lookups: StoreDestinationResolver(readers: SceneReaders(scene: scene)))
 
-        // Act
         let resolvedEvent = await resolver.destination(of: eventURL)
         let resolvedUnknown = await resolver.destination(of: unknown)
         let resolvedHealth = await resolver.destination(of: ActivationURL(.healthFix(.agent)))
 
-        // Assert
         #expect(resolvedEvent == .destination(.event(account.key, room, try EventId("$r1:fabric.test"), .main)))
         #expect(resolvedUnknown == .lastState)
         #expect(resolvedHealth == .destination(.settings(.notifications)))
@@ -193,7 +178,6 @@ extension NotificationActivationTests {
     /// A ring's Answer resolves to answering its call, and a missed call's Call Back to placing a call in its room, while
     /// the clicks on the same notifications open the call and the room as before (K7, K8).
     @Test func callButtonsResolveToWhatTheyDo() async throws {
-        // Arrange
         let scene = try AppScene()
         let account = try await scene.signIn()
         let room = try RoomId("!ring:fabric.test")
@@ -211,13 +195,11 @@ extension NotificationActivationTests {
         let missed = NotificationDestination(account: account.key, target: .callBack(room: roomNid))
         let resolver = StoreActivationResolver(lookups: StoreDestinationResolver(readers: SceneReaders(scene: scene)))
 
-        // Act
         let answer = await resolver.destination(of: ActivationURL(.callAction(ring, .answer)))
         let ringClick = await resolver.destination(of: ActivationURL(.notification(ring)))
         let callBack = await resolver.destination(of: ActivationURL(.callAction(missed, .callBack)))
         let missedClick = await resolver.destination(of: ActivationURL(.notification(missed)))
 
-        // Assert
         let call = try CallID("c1")
         #expect(answer == .destination(.call(account.key, room, call, .answer)))
         #expect(ringClick == .destination(.call(account.key, room, call, .open)))

@@ -17,7 +17,6 @@ struct ReadingPlaceReturnTests {
     static let room = TimelineTableTests.room
 
     @Test func aPlaceSurvivesAFrameBeforeTheRowsArrive() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Table", members: [ListsStore.alice])
         try await store.sync(TimelineTableTests.messages(40))
@@ -31,7 +30,6 @@ struct ReadingPlaceReturnTests {
         let event = try #require(place.event)
         let returning = window.model(of: Self.room, anchor: .around(event))
 
-        // Act
         timeline.expectReadingPlace(place)
         timeline.show(returning, history: window.pagination)
         window.frames.refresh()
@@ -42,7 +40,6 @@ struct ReadingPlaceReturnTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(rowsAtTheFirstFrame == 0, "the frame ran before the rows were read")
         #expect(landed.anchors.first?.row == place.anchors.first?.row, "landed on \(String(describing: landed.anchors.first)), was \(String(describing: place.anchors.first))")
         #expect(abs((landed.anchors.first?.offset ?? .infinity) - (place.anchors.first?.offset ?? 0)) < 0.5)

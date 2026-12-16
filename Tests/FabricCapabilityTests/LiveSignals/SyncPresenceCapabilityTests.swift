@@ -22,7 +22,6 @@ struct SyncPresenceCapabilityTests {
     /// after the quit is the agent's and says `unavailable`, and Bob sees her away, never online.
     @Test func agentAloneNeverShowsThePersonOnline() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -33,7 +32,6 @@ struct SyncPresenceCapabilityTests {
             let windowSyncs = try await Self.presences(of: app.listener, since: 0)
             let withTheWindow = try await server.presence(of: alice.userID, as: bob.account).presence
 
-            // Act
             try await app.quit()
             let quitMark = try await app.listener.logMark()
             let alone = try await agent.alone(after: app)
@@ -43,7 +41,6 @@ struct SyncPresenceCapabilityTests {
             let withTheAgent = try await server.presence(of: alice.userID, as: bob.account).presence
             let atNioWithTheAgent = try await bob.signals(in: room).presence[alice.userID]
 
-            // Assert
             #expect(windowSyncs.contains("online"))
             #expect(!windowSyncs.contains(Self.absent))
             #expect(withTheWindow == "online")
@@ -59,7 +56,6 @@ struct SyncPresenceCapabilityTests {
     /// online. Each change rides on the sync after it, which Bob's message ends the long poll for.
     @Test func windowSaysUnavailableWhileThePersonIsIdle() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -70,7 +66,6 @@ struct SyncPresenceCapabilityTests {
             let atTheMac = try await server.presence(of: alice.userID, as: bob.account).presence
             let atTheMacSyncs = try await Self.presences(of: app.listener, since: 0)
 
-            // Act
             let idleMark = try await app.listener.logMark()
             app.input.lastInput(.seconds(601))
             _ = try await bob.sendText("Are you around?", to: room)
@@ -87,7 +82,6 @@ struct SyncPresenceCapabilityTests {
             })
             let backSyncs = try await Self.presences(of: app.listener, since: backMark)
 
-            // Assert
             #expect(atTheMac == "online")
             #expect(Set(atTheMacSyncs) == ["online"], "the window's syncs at the Mac carried set_presence \(atTheMacSyncs)")
             #expect(idleSyncs.contains("unavailable"), "the window's syncs once idle carried set_presence \(idleSyncs)")
@@ -101,7 +95,6 @@ struct SyncPresenceCapabilityTests {
     /// sees her offline. She quits the window: the agent's syncs say `offline` too, and she stays offline to Bob.
     @Test func presenceSwitchedOffStaysOffThroughTheAgent() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -110,7 +103,6 @@ struct SyncPresenceCapabilityTests {
             try await app.settle("the app at rest") { true }
             let server = scenario.server
 
-            // Act
             let offMark = try await app.listener.logMark()
             let wasChecked = try await app.chooseShowOnline()
             try await app.settle("Alice offline at tuwunel", untilAsync: {
@@ -129,7 +121,6 @@ struct SyncPresenceCapabilityTests {
             let withTheAgent = try await server.presence(of: alice.userID, as: bob.account).presence
             let atNio = try await bob.signals(in: room).presence[alice.userID]
 
-            // Assert
             #expect(wasChecked)
             #expect(windowSyncs.last == "offline", "the window's syncs after the choice carried set_presence \(windowSyncs)")
             #expect(!windowSyncs.contains(Self.absent))
@@ -147,7 +138,6 @@ struct SyncPresenceCapabilityTests {
     @Test(arguments: HomeserverKind.allCases)
     func lockSendsAwayOnceAndCarolSeesIt(on kind: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: kind) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let carol = try await scenario.server.registerUser(prefix: "carol")
@@ -159,7 +149,6 @@ struct SyncPresenceCapabilityTests {
             try await app.settle("Alice online", untilAsync: { (try? await server.presence(of: alice.userID, as: bob.account))?.presence == "online" })
             var watch = try await PresenceWatch.start(carol, on: server)
 
-            // Act
             let lockMark = try await app.listener.logMark()
             events.post(.sessionInactive)
             try await app.settle("Alice away at the server", untilAsync: {
@@ -186,7 +175,6 @@ struct SyncPresenceCapabilityTests {
             let backPuts = try await Self.presencePuts(of: app.listener, since: unlockMark)
             let carolBack = try await watch.next(of: alice.userID)
 
-            // Assert
             #expect(lockedPuts.count == 1, "presence requests while locked: \(lockedPuts)")
             #expect(!lockedSyncs.dropFirst().contains("online"), "a locked window's syncs carried set_presence \(lockedSyncs)")
             #expect(carolLocked.contains("unavailable"), "Carol saw Alice as \(carolLocked) while locked")

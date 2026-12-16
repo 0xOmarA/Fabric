@@ -15,14 +15,12 @@ struct UIStateFileTests {
     /// The selection written by one launch is read by the next; a second write replaces it; clearing leaves no
     /// selection, which the first frame reads as "no room selected".
     @Test func selectionSurvivesReopeningAndIsReplacedAndCleared() async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "ui-state"))
         let account = try AccountKey("ffeeddccbbaa99887766554433221100")
         let first = try RoomId("!first:fabric.test")
         let second = try RoomId("!second:fabric.test")
         let writing = try await UIStateFile.open(paths)
 
-        // Act
         try await SelectionStore(database: writing.database).select(first, of: account)
         let reopened = try await UIStateFile.open(paths)
         let afterFirst = try await SelectionStore(database: reopened.database).selection()
@@ -31,7 +29,6 @@ struct UIStateFileTests {
         try await SelectionStore(database: reopened.database).clear()
         let afterClear = try await SelectionStore(database: reopened.database).selection()
 
-        // Assert
         #expect(writing.opening == .opened)
         #expect(afterFirst == .room(account, first))
         #expect(afterSecond == .room(account, second))
@@ -41,17 +38,14 @@ struct UIStateFileTests {
     /// A damaged `ui.sqlite` is renamed aside and recreated empty (CorruptionPolicy.recreate): the next launch starts
     /// with no selection and the damaged bytes are kept beside it, never deleted.
     @Test func damagedFileIsRenamedAsideAndRecreatedWithDefaults() async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "ui-state"))
         try FileManager.default.createDirectory(at: paths.root, withIntermediateDirectories: true)
         try Data(repeating: 0x5A, count: 8_192).write(to: paths.uiStore)
 
-        // Act
         let state = try await UIStateFile.open(paths)
         let selection = try await SelectionStore(database: state.database).selection()
         let aside = try FileManager.default.contentsOfDirectory(atPath: paths.root.path(percentEncoded: false)).filter { $0.hasPrefix("ui.sqlite.corrupt") }
 
-        // Assert
         #expect(state.opening == .recreated)
         #expect(selection == .none)
         #expect(aside.count == 1)
@@ -61,7 +55,6 @@ struct UIStateFileTests {
     /// nothing written, another account's draft is saved and read back with its own key, and it does not open with a
     /// key that is not its account's.
     @Test func draftsAreSealedWithTheirOwnAccountsKey() async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "ui-state"))
         let first = try AccountKey("ffeeddccbbaa99887766554433221100")
         let locked = try AccountKey("00112233445566778899aabbccddeeff")
@@ -72,7 +65,6 @@ struct UIStateFileTests {
         let lockedKey = TimelineKey(account: locked, room: room, thread: .main)
         let document = RichContent.document(html: "kept <b>draft</b>")
 
-        // Act
         let refused: Bool
         do {
             try await drafts.save(document, for: lockedKey)
@@ -86,7 +78,6 @@ struct UIStateFileTests {
         let underOtherKey = try? await otherKey.draft(for: key)
         let lockedRow = try await DraftStore(database: state.database, keys: DraftSealingKeys { _ in FixedSealing() }).draft(for: lockedKey)
 
-        // Assert
         #expect(refused)
         #expect(saved == .saved(document))
         #expect(underOtherKey == nil)

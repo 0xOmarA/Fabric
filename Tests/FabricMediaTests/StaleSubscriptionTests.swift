@@ -14,7 +14,6 @@ import Testing
 struct StaleSubscriptionTests {
     @Test func aSubscriptionWhoseViewWasReplacedCountsForNothing() async throws {
         try await RepositoryHarness.with { harness in
-            // Arrange
             let fixture = try encryptAttachment(ImageFixtures.png(width: 8, height: 6))
             harness.transfers.answer(RepositoryHarness.downloadPath("stale"), with: .bytes(fixture.ciphertext))
             let key = try MediaResourceKey(
@@ -29,7 +28,6 @@ struct StaleSubscriptionTests {
             await harness.time.settle()
             replaced.end()
 
-            // Act
             let stale = await harness.repository.subscribe(try request(limit: 20 << 20), for: MediaConsumer(), while: replaced)
             let recorder = harness.record(stale)
             await harness.time.settle()
@@ -38,7 +36,6 @@ struct StaleSubscriptionTests {
             await harness.time.settle()
             let shown = await firstState(of: waiting, where: isFailed)
 
-            // Assert
             #expect(harness.transfers.requests.isEmpty, "the replaced view's limit fetched: \(harness.transfers.requests)")
             #expect(staleStates.isEmpty, "the replaced view's subscription ends at once: \(staleStates)")
             #expect(shown == .failed(.awaitingUserAction(declared), .onUserAction), "the row's view still waits for Load: \(String(describing: shown))")

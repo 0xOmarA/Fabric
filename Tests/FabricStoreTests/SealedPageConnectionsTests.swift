@@ -14,15 +14,12 @@ struct SealedPageConnectionsTests {
     /// Foundation shortens paths like `/private/etc` to a symlink, as it did with the acceptance runner's
     /// directory. Only resolve the parent path here. No database is opened or created.
     @Test func searchPathsKeepTheCanonicalDirectory() {
-        // Arrange
         let alias = URL(filePath: "/etc/search.sqlite")
         let canonical = URL(filePath: "/private/etc/search.sqlite")
 
-        // Act
         let resolvedAlias = SealedPageVFS.resolvedPath(alias)
         let resolvedCanonical = SealedPageVFS.resolvedPath(canonical)
 
-        // Assert
         #expect(resolvedAlias == "/private/etc/search.sqlite")
         #expect(resolvedCanonical == "/private/etc/search.sqlite")
     }
@@ -31,7 +28,6 @@ struct SealedPageConnectionsTests {
     /// sees each commit once it is made, the checkpoint connection copies the log into the database file, and every
     /// page of both is sealed under the one registration. Fails on state kept per connection in the layer.
     @Test func aWriterAReaderAndACheckpointConnectionShareTheFile() throws {
-        // Arrange
         let files = try SealedSearchFolder.make("connections")
         let search = SearchFileAttachment(file: files.search, key: SealedKeys.key(), sealedBefore: 0)
         let writer = try SearchFileScratch.writer(files.store, search: search)
@@ -40,7 +36,6 @@ struct SealedPageConnectionsTests {
         let reader = try SearchFileScratch.reader(files.store, search: search)
         let checkpointer = try SearchFileScratch.checkpointer(files.store, search: search)
 
-        // Act
         let first = try SealedSearchFolder.records(on: reader).count
         try SealedSearchFolder.insert(100 ..< 200, on: writer)
         let second = try SealedSearchFolder.records(on: reader).count
@@ -58,7 +53,6 @@ struct SealedPageConnectionsTests {
             readerWrote = false
         }
 
-        // Assert
         #expect(first == 100)
         #expect(second == 200)
         #expect(sealedByCheckpoint > 0)
@@ -81,14 +75,12 @@ struct SealedPageConnectionsTests {
     /// order that opens a journal, an attach that does not create the tables or register the tokenizer, settings left
     /// out, or a table created in the store.
     @Test func theSearchFileIsCreatedThroughTheAttachmentAndMatchesOnAttachedConnections() throws {
-        // Arrange
         let files = try SealedSearchFolder.make("creation")
         let world = try TestStorage.world(at: files.folder)
         let search = SearchFileAttachment(file: files.search, key: SealedKeys.key(), sealedBefore: 0)
         let writer = try SearchFileScratch.writer(files.store, search: search)
         let tokens = ["the", "kelvoratine", "plan"].joined(separator: "\u{1F}")
 
-        // Act
         try writer.execute(
             """
             INSERT INTO search.search_text (rowid, t, f) VALUES (7, '\(tokens)', '');
@@ -106,7 +98,6 @@ struct SealedPageConnectionsTests {
         reader.close()
         writer.close()
 
-        // Assert
         #expect(written == [7])
         #expect(read == [7])
         #expect(missing.isEmpty)
@@ -120,7 +111,6 @@ struct SealedPageConnectionsTests {
     /// new key creates a new, empty file with the module's tables at version 1. Fails if the old file were left (the
     /// attach under the new key would refuse its pages) or its row survived.
     @Test func aDiscardedFileIsGoneAndTheNextAttachCreatesANewOne() throws {
-        // Arrange
         let files = try SealedSearchFolder.make("discard")
         let world = try TestStorage.world(at: files.folder)
         let next = files.folder.appending(path: "search.sqlite.next")
@@ -129,7 +119,6 @@ struct SealedPageConnectionsTests {
         writer.close()
         try Data([1, 2, 3]).write(to: next)
 
-        // Act
         try SearchFileKeyChange.discard(current: files.search, next: next)
         let left = [files.search, next].filter { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
         let renewed = SearchFileAttachment(file: files.search, key: SealedKeys.key(generation: 2), sealedBefore: 0)
@@ -138,7 +127,6 @@ struct SealedPageConnectionsTests {
         let version = try SealedSearchFolder.scalar("PRAGMA search.user_version", on: reopened)
         reopened.close()
 
-        // Assert
         #expect(left.isEmpty)
         #expect(found.isEmpty)
         #expect(version == .integer(1))
@@ -149,20 +137,17 @@ struct SealedPageConnectionsTests {
     /// or temporary table of its plaintext can reach the disk beside the sealed file, whichever connection creates or
     /// opens it. Fails if the attachment took a connection with temporary files on disk.
     @Test func anAttachmentRefusesAConnectionWhoseTemporaryDataWouldReachTheDisk() throws {
-        // Arrange
         let files = try SealedSearchFolder.make("temp-store")
         let attachment = SearchFileAttachment(file: files.search, key: SealedKeys.key(), sealedBefore: 0)
         try attachment.register(store: files.store)
         let connection = try SQLiteConnection(path: SealedPageVFS.resolvedPath(files.store), mode: .createIfMissing, fileSystem: .sealedPages)
         try connection.execute("PRAGMA temp_store = FILE")
 
-        // Act
         let refusal = #expect(throws: StoreFailure.self) {
             try attachment.attach(to: connection, access: .write(.createIfMissing))
         }
         connection.close()
 
-        // Assert
         guard case .constraint? = refusal else {
             Issue.record("the attachment was not refused: \(String(describing: refusal))")
             return
@@ -188,7 +173,6 @@ struct SealedPageConnectionsTests {
     /// a key derived for any other purpose makes no page key; a salt has 16 bytes. Fails on a generation or salt left
     /// out of the derivation, or a page key from another purpose's key.
     @Test func thePageKeyIsDerivedPerGenerationAndSaltAndOnlyForPages() throws {
-        // Arrange
         let keys = SwitchableKeys()
         let salt = SearchFileSalt.random()
         let first = try #require(PageKey(try keys.derivedKey(.searchPages(generation: 1, salt: salt))))
@@ -197,12 +181,10 @@ struct SealedPageConnectionsTests {
         let again = try #require(PageKey(try keys.derivedKey(.searchPages(generation: 1, salt: salt))))
         let files = try SealedPageLayerTestsFiles.closed("derived", key: first)
 
-        // Act
         let page = try files.page(1)
         let opens = [first, nextGeneration, otherSalt, again].map { $0.opensFirstPage(page) }
         let fromIndexKey = PageKey(try keys.derivedKey(.searchIndex))
 
-        // Assert
         #expect(opens == [true, false, false, true])
         #expect(fromIndexKey == nil)
         #expect(SearchFileSalt(bytes: [UInt8](repeating: 1, count: 15)) == nil)

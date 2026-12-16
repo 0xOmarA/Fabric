@@ -36,21 +36,18 @@ struct StageFlowTests {
     /// end closes it.
     @Test(arguments: StageFlow.allCases)
     func theSheetChecksAnAnswerOnlyForAFlowThatSignalsItsEnd(flow: StageFlow) async {
-        // Arrange
         let time = ManualTimeSource()
         let activity = Activity.tracked()
         let model = UIAStageModel(time: time.timeSource)
         let exchange = Self.ask(model, for: flow, in: activity)
         await activity.quiescent()
 
-        // Act
         model.submitPassword("correct horse")
         await activity.quiescent()
         let answered = model.state
         model.ended(flow)
         let afterEnd = model.state
 
-        // Assert
         #expect(exchange.answer == .password(Passphrase("correct horse")))
         #expect(answered == (flow.signalsEnd ? .checking(Self.passwordStage) : .idle), "\(flow)")
         #expect(afterEnd == .idle)
@@ -59,7 +56,6 @@ struct StageFlowTests {
     /// Checking… lasts no longer than its limit: the sheet then says it could not confirm the answer, Try Again checks for
     /// another limit, and Cancel closes the sheet.
     @Test func checkingStopsAtItsLimitAndOffersTryAgainAndCancel() async {
-        // Arrange
         let time = ManualTimeSource()
         let activity = Activity.tracked()
         let model = UIAStageModel(time: time.timeSource)
@@ -69,7 +65,6 @@ struct StageFlowTests {
         await activity.quiescent()
         await time.settle()
 
-        // Act
         await time.advance(by: UIAStageModel.checkingLimit - .seconds(1))
         let lastSecond = model.state
         await time.advance(by: .seconds(1))
@@ -83,7 +78,6 @@ struct StageFlowTests {
         await time.advance(by: UIAStageModel.checkingLimit)
         let afterCancel = model.state
 
-        // Assert
         #expect(lastSecond == .checking(Self.passwordStage))
         #expect(limited == .unconfirmed(Self.passwordStage))
         #expect(again == .checking(Self.passwordStage))
@@ -96,7 +90,6 @@ struct StageFlowTests {
     /// The flow's end closes the sheet that could not confirm its answer; another flow's end leaves a checking sheet as it
     /// is.
     @Test func onlyTheAskingFlowsEndClosesTheSheet() async {
-        // Arrange
         let time = ManualTimeSource()
         let activity = Activity.tracked()
         let model = UIAStageModel(time: time.timeSource)
@@ -106,7 +99,6 @@ struct StageFlowTests {
         await activity.quiescent()
         await time.settle()
 
-        // Act
         model.ended(.changePassword)
         let otherEnded = model.state
         await time.advance(by: UIAStageModel.checkingLimit)
@@ -114,7 +106,6 @@ struct StageFlowTests {
         model.ended(.contacts)
         let ended = model.state
 
-        // Assert
         #expect(otherEnded == .checking(Self.passwordStage))
         #expect(limited == .unconfirmed(Self.passwordStage))
         #expect(ended == .idle)
@@ -123,7 +114,6 @@ struct StageFlowTests {
     /// The page of a sheet that could not confirm: the stage's title, the sentence that says so, Cancel and Try Again;
     /// its Try Again checks again and its Cancel closes it.
     @Test func theUnconfirmedPageOffersTryAgainAndCancel() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let activity = Activity.tracked()
         let model = UIAStageModel(time: time.timeSource)
@@ -137,7 +127,6 @@ struct StageFlowTests {
         await time.settle()
         await time.advance(by: UIAStageModel.checkingLimit)
 
-        // Act
         let unconfirmed = try #require(driver.page(for: model.state))
         driver.perform(.tryAgain)
         let afterTryAgain = model.state
@@ -145,7 +134,6 @@ struct StageFlowTests {
         driver.perform(.cancel)
         let afterCancel = model.state
 
-        // Assert
         #expect(checking?.isBusy == true && checking?.title == asked?.title)
         #expect(unconfirmed.title == asked?.title)
         #expect(unconfirmed.notice == .refusal(SetupCopy.answerNotConfirmed))
@@ -161,13 +149,10 @@ struct StageFlowTests {
     /// that ends it), so a presenter cannot state that it signals and forget to.
     @Test(arguments: StageFlow.allCases)
     func everyPresenterOfAFlowThatSignalsTellsTheSheetItEnded(flow: StageFlow) throws {
-        // Arrange
         let asks = try Self.presenterCounts.get()[flow] ?? [:]
 
-        // Act
         let silent = asks.filter { $0.value.ends < $0.value.asks }
 
-        // Assert
         #expect(!asks.isEmpty, "no presenter asks the sheet for \(flow)")
         if flow.signalsEnd {
             #expect(silent.isEmpty, "\(flow) states it signals its end, but these ask without telling the sheet: \(silent)")

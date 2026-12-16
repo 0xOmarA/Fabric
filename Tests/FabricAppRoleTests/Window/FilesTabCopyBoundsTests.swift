@@ -71,13 +71,10 @@ struct FilesTabCopyBoundsTests {
     /// The photo's bytes are a PNG whose header states 20,000 × 10,001 pixels (24 KB, within its declared 1,234 bytes and
     /// the slack): nothing reaches the pasteboard and the person is told the picture is too large to copy.
     @Test func copyImageOfAPicturePastTheDecodeCapCopiesNothingAndSaysSo() async throws {
-        // Arrange
         let bomb = try Self.pngBomb(width: 20_000, height: 10_001)
 
-        // Act
         let (copied, told) = try await Self.copyBeach(serving: bomb)
 
-        // Assert
         #expect(!copied)
         #expect(told == [L10n.mediaCopyTooLarge()])
     }
@@ -85,13 +82,10 @@ struct FilesTabCopyBoundsTests {
     /// The photo declares 1,234 bytes and its server serves 2 MiB: nothing reaches the pasteboard and the person is told
     /// the file is larger than its message said.
     @Test func copyImageOfAFileFarOverItsDeclaredSizeSaysSo() async throws {
-        // Arrange
         let oversized = [UInt8](repeating: 0, count: 2 << 20)
 
-        // Act
         let (copied, told) = try await Self.copyBeach(serving: oversized)
 
-        // Assert
         #expect(!copied)
         #expect(told == [L10n.mediaOpenLargerThanDeclared()])
     }

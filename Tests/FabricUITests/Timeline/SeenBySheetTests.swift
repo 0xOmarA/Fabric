@@ -23,7 +23,6 @@ struct SeenBySheetTests {
     /// opens the sheet, which holds all 76, newest receipt first, each with "at" or "by" as their position says, and
     /// nobody else.
     @Test func showAllOpensTheSheetWithEveryReaderAndTrueTimes() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!many:example.org")
         let readers = try (0..<76).map { try UserId("@reader\($0):example.org") }
@@ -40,7 +39,6 @@ struct SeenBySheetTests {
         var held: SeenBySheetController?
         window.timeline.showsSeenBy = { held = $0 }
 
-        // Act
         let menu = try #require(window.timeline.messageMenu(of: .item(.event(try EventId("$m1")))))
         await window.timeline.tasks.untilRunning(atMost: 0)
         let list = try #require(MessageMenuReceiptsTests.lastSection(of: menu).last?.submenu)
@@ -58,7 +56,6 @@ struct SeenBySheetTests {
         window.close()
         await store.release()
 
-        // Assert
         let times = MessageMenuReceiptsTests.listsTimes
         let expected = (0..<76).reversed().map { index -> String in
             let moment = times.moment(of: ServerInstant(milliseconds: 1_700_000_300_000 + Int64(index) * 60_000))
@@ -78,12 +75,10 @@ struct SeenBySheetTests {
     /// 450" and Load More; each Load More names the next 200 of that order; the last page leaves no count and no Load
     /// More.
     @Test func aLargeListLoadsInPagesWithItsCount() async throws {
-        // Arrange
         let source = try Readers(count: 450)
         let sheet = SeenBySheetController(count: 450, times: MessageMenuReceiptsTests.listsTimes, today: .unknown, source: source.source)
         _ = sheet.view
 
-        // Act
         await sheet.open()
         let first = (sheet.table.numberOfRows, Self.plain(sheet.showing.stringValue), sheet.loadMoreButton.isHidden)
         await sheet.loadMore()
@@ -92,7 +87,6 @@ struct SeenBySheetTests {
         let last = (sheet.table.numberOfRows, sheet.showing.isHidden, sheet.loadMoreButton.isHidden)
         await sheet.loadMore()
 
-        // Assert
         #expect(first.0 == 200 && first.1 == "Showing 200 of 450" && !first.2)
         #expect(second.0 == 400 && second.1 == "Showing 400 of 450")
         #expect(last.0 == 450 && last.1 && last.2)
@@ -103,13 +97,11 @@ struct SeenBySheetTests {
     /// skips anyone: the second page continues the order taken when the sheet opened, and the sheet says "1 more since
     /// you opened this" with Reload, which takes the order again with the new reader first.
     @Test func aReceiptBetweenPagesListsNobodyTwiceAndIsSaid() async throws {
-        // Arrange
         let source = try Readers(count: 300)
         let sheet = SeenBySheetController(count: 300, times: MessageMenuReceiptsTests.listsTimes, today: .unknown, source: source.source)
         _ = sheet.view
         await sheet.open()
 
-        // Act
         source.readers.insert(MessageReader(user: try UserId("@newcomer:example.org"), readAt: nil), at: 0)
         await sheet.loadMore()
         let users = sheet.readers.map(\.reader.user)
@@ -117,7 +109,6 @@ struct SeenBySheetTests {
         await sheet.open()
         let reloaded = (sheet.total, sheet.readers.first?.reader.user.rawValue)
 
-        // Assert
         #expect(users.count == 300 && Set(users).count == 300)
         #expect(users == source.readers.dropFirst().map(\.user))
         #expect(said.0 == "1 more since you opened this" && !said.1)
@@ -130,7 +121,6 @@ struct SeenBySheetTests {
     /// Reload, and the list under the pointer stays as it was. Reload lists the newcomer first. Before, the sheet looked
     /// for new readers only after it named a page, so with one page nobody who came later was ever said or listed.
     @Test func aReaderWhoArrivesWhileTheFirstPageIsOpenIsSaid() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!few:example.org")
         let readers = try (0..<25).map { try UserId("@reader\($0):example.org") }
@@ -156,7 +146,6 @@ struct SeenBySheetTests {
         _ = sheet.view
         let opened = (sheet.readers.map(\.reader.user), sheet.showing.isHidden, sheet.reloadButton.isHidden, sheet.loadMoreButton.isHidden)
 
-        // Act
         let looked = sheet.looksAfterMoves
         try await store.receipt(room, from: readers[3], at: "$later", readAt: 1_700_000_400_000)
         await sheet.untilLooked(past: looked)
@@ -171,7 +160,6 @@ struct SeenBySheetTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(opened.0.count == 25 && opened.1 && opened.2 && opened.3, "\(opened)")
         #expect(afterMove.0 == 0 && afterMove.1 && afterMove.2, "\(afterMove)")
         #expect(said.0 == "1 more since you opened this" && !said.1 && !said.2, "\(said)")
@@ -184,7 +172,6 @@ struct SeenBySheetTests {
     /// before it kept "Seen by 25", the title it had when it was shown. The window is a plain one, as AppKit makes for a
     /// sheet presented from a view controller, named only through its accessibility setters.
     @Test func theSheetsNameFollowsItsHeadingAfterReload() async throws {
-        // Arrange
         _ = NSApplication.shared
         let source = try Readers(count: 25)
         let sheet = SeenBySheetController(count: 25, times: MessageMenuReceiptsTests.listsTimes, today: .unknown, source: source.source)
@@ -194,13 +181,11 @@ struct SeenBySheetTests {
         await sheet.open()
         let opened = (sheet.sheet?.titleLabel.stringValue, window.accessibilityTitle(), window.accessibilityLabel())
 
-        // Act
         source.readers.insert(MessageReader(user: try UserId("@newcomer:example.org"), readAt: nil), at: 0)
         await sheet.open()
         let reloaded = (sheet.sheet?.titleLabel.stringValue, window.accessibilityTitle(), window.accessibilityLabel())
         window.close()
 
-        // Assert
         let before = L10n.actionsMenuSeenBy(count: 25)
         let after = L10n.actionsMenuSeenBy(count: 26)
         #expect(opened.0 == before && opened.1 == before && opened.2 == before, "\(opened)")
@@ -211,12 +196,10 @@ struct SeenBySheetTests {
     /// Try Again, keeps the count the menu gave in the title and the rows already read, and offers no Load More as if
     /// the list were whole; Try Again reads again.
     @Test func aFailedReadSaysSoAndTriesAgain() async throws {
-        // Arrange
         let source = try Readers(count: 300)
         let sheet = SeenBySheetController(count: 300, times: MessageMenuReceiptsTests.listsTimes, today: .unknown, source: source.source)
         _ = sheet.view
 
-        // Act
         source.failOrder = true
         await sheet.open()
         let openFailed = (sheet.sheet?.titleLabel.stringValue, Self.plain(sheet.showing.stringValue), sheet.tryAgainButton.isHidden, sheet.table.numberOfRows)
@@ -230,7 +213,6 @@ struct SeenBySheetTests {
         await sheet.loadMore()
         let whole = (sheet.table.numberOfRows, sheet.tryAgainButton.isHidden)
 
-        // Assert
         #expect(openFailed.0 == L10n.actionsMenuSeenBy(count: 300))
         #expect(openFailed.1 == L10n.seenByCouldNotRead() && !openFailed.2 && openFailed.3 == 0)
         #expect(afterTryAgain == 200)
@@ -241,7 +223,6 @@ struct SeenBySheetTests {
     /// The sheet asks for the pictures of every row it holds, past the twentieth too, and a picture that arrives after it
     /// opened replaces that row's default avatar.
     @Test func picturesOfEveryRowAreAskedForAndTakenLate() async throws {
-        // Arrange
         let source = try Readers(count: 30, withPictures: true)
         let sheet = SeenBySheetController(count: 30, times: MessageMenuReceiptsTests.listsTimes, today: .unknown, source: source.source)
         var wanted: Set<PersonPhoto> = []
@@ -252,7 +233,6 @@ struct SeenBySheetTests {
         let before = sheet.rowFace(25)
         let picture = try #require(Self.picture())
 
-        // Act
         let late = PersonPhoto(uri: try MxcUri("mxc://example.org/p25"), pixels: TimelinePeoplePhotos.rowPixels)
         sheet.showPhotos([late: picture])
         let after = sheet.rowFace(25)
@@ -260,7 +240,6 @@ struct SeenBySheetTests {
         let cell = sheet.table.view(atColumn: 0, row: row, makeIfNecessary: true) as? ReceiptReaderList.Cell
         let drawn = (cell?.portrait as? AvatarView)?.content
 
-        // Assert
         #expect(wanted.count == 30 && wanted.contains(late))
         #expect(before == .defaultAvatar(userID: reader))
         #expect(after == .photo(picture) && drawn == .photo(picture))

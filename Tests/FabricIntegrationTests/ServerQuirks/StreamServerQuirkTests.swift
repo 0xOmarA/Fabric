@@ -24,7 +24,6 @@ struct StreamServerQuirkTests {
     @Test(.tags(.serverQuirks), arguments: ServerFace.allCases)
     func streamedMessagesArePlacedOnceInTheOrderTheyWereSent(face: ServerFace) async throws {
         try await EngineFixture.with(proxyClock: .virtual, face: face) { fixture in
-            // Arrange
             let room = try await fixture.createRoom(name: "Faces")
             let opening = try await fixture.send("opening", to: room)
             let owner = try await fixture.acquire()
@@ -40,7 +39,6 @@ struct StreamServerQuirkTests {
             }
             let last = sent[2]
 
-            // Act
             try await owner.syncUntilCommitted("the last of the three messages is placed") { snapshot throws(StoreFailure) in
                 try EngineProbes.placed(last, in: room, snapshot)
             }
@@ -48,7 +46,6 @@ struct StreamServerQuirkTests {
             let membership = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.ownMembership(of: room, snapshot) }
             await owner.release()
 
-            // Assert
             let main = StoredOrder(rows: rows, face: face).mainEvents
             let expected = [opening] + sent
             #expect(main.filter { id in expected.contains { $0.rawValue == id } } == expected.map(\.rawValue))
@@ -67,7 +64,6 @@ struct StreamServerQuirkTests {
     @Test(.tags(.serverQuirks), arguments: ServerFace.allCases)
     func silentJoinerBehindALimitedBatchIsListedOrTheListIsMarkedPartial(face: ServerFace) async throws {
         try await EngineFixture.with(proxyClock: .virtual, face: face) { fixture in
-            // Arrange
             let owner = try await fixture.acquire()
             try await owner.syncUntilCommitted("the stream starts") { snapshot throws(StoreFailure) in try EngineProbes.streaming(snapshot) }
             let room = try await fixture.createRoom(name: "Joiners")
@@ -87,7 +83,6 @@ struct StreamServerQuirkTests {
             }
             let newest = last
 
-            // Act
             try await owner.syncUntilCommitted("the newest message after the join is placed") { snapshot throws(StoreFailure) in
                 try EngineProbes.placed(newest, in: room, snapshot)
             }
@@ -95,7 +90,6 @@ struct StreamServerQuirkTests {
             let after = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.coverage(of: room, snapshot) }
             await owner.release()
 
-            // Assert
             let complete = String(MemberCoverage.complete.rawValue)
             #expect(Self.memberCoverage(before) == complete)
             switch face {

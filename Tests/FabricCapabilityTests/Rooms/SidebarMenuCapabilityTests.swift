@@ -28,7 +28,6 @@ struct SidebarMenuCapabilityTests {
     @Test(arguments: HomeserverKind.allCases)
     func rightClickMarkAsReadReachesTheServer(_ homeserver: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: homeserver) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let quiet = try await bob.createRoom(named: "Quiet", members: [alice])
@@ -40,7 +39,6 @@ struct SidebarMenuCapabilityTests {
             try await app.open(quiet)
             try await app.settle("Plans unread in the list") { Self.unread(room, in: session) }
 
-            // Act
             let menu = try await app.contextMenu(ofRoom: room)
             let titles = menu.items.filter { !$0.isSeparatorItem }.map(\.title)
             try await app.choose("Mark as read", in: menu)
@@ -51,7 +49,6 @@ struct SidebarMenuCapabilityTests {
             _ = try await bob.sendText("Elsewhere", to: quiet)
             try await app.settle("the next sync in") { (try? app.shownMessages().contains { $0.text == "Elsewhere" }) == true }
 
-            // Assert
             let served = try await scenario.server.served(room, as: alice)
             let fullyRead = try await AccountStateCapabilityTests.roomData("m.fully_read", of: alice, in: room, through: app)
             #expect(Array(titles.prefix(5)) == ["Room details", "Copy", "Star room", "Mark as read", "Tags"])
@@ -71,7 +68,6 @@ struct SidebarMenuCapabilityTests {
     /// receipt in a conversation whose switch was off.
     @Test func markAsReadSendsNoPublicReceiptWhereTheConversationsSwitchIsOff() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let quiet = try await bob.createRoom(named: "Quiet", members: [alice])
@@ -83,7 +79,6 @@ struct SidebarMenuCapabilityTests {
             try await app.settle("Plans unread in the list") { Self.unread(room, in: session) }
             try app.window.parts.conversations.set(.readReceipts, of: room, account: session.surface.key, to: false)
 
-            // Act
             let menu = try await app.contextMenu(ofRoom: room)
             try await app.choose("Mark as read", in: menu)
             try await app.settle("Plans read at tuwunel", untilAsync: {
@@ -92,7 +87,6 @@ struct SidebarMenuCapabilityTests {
                 return served?.notifications == 0 && fullyRead?["event_id"] as? String == message.rawValue
             })
 
-            // Assert
             let seenByBob = try await scenario.server.served(room, as: bob.account)
             let seenByAlice = try await scenario.server.served(room, as: alice)
             #expect(!seenByBob.receipts.contains { $0.user == alice.userID })
@@ -107,7 +101,6 @@ struct SidebarMenuCapabilityTests {
     /// both at tuwunel; a right-click on a space in the rail opens the space's menu.
     @Test func controlClickHeaderAndRailMenusOpenAndAct() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let carol = try await scenario.server.counterpart(prefix: "carol")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -125,7 +118,6 @@ struct SidebarMenuCapabilityTests {
             _ = try await carol.sendText("Hello", to: withCarol)
             try await app.settle("both direct messages unread") { Self.unread(withBob, in: session) && Self.unread(withCarol, in: session) }
 
-            // Act
             let controlMenu = try await app.contextMenu(ofRoom: room, control: true)
             let directMenu = try await app.contextMenu(ofRoom: withBob)
             let headerMenu = try await app.contextMenu(ofHeader: .directMessages)
@@ -139,7 +131,6 @@ struct SidebarMenuCapabilityTests {
             })
             let railMenu = try await app.contextMenu(ofSpace: space)
 
-            // Assert
             #expect(controlMenu.items.contains { $0.title == "Mark as unread" })
             #expect(directMenu.items.contains { $0.title == "Mark as read" })
             #expect(headerTitles == ["Direct messages", "Start direct message", "", "Mark all as read"])
@@ -155,7 +146,6 @@ struct SidebarMenuCapabilityTests {
     /// the row's Tags › lists it unchecked after the next sync.
     @Test func tagsFromTheRowMenuBarAndHeaderReachTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -164,7 +154,6 @@ struct SidebarMenuCapabilityTests {
             try await app.open(room)
             let window = try app.window
 
-            // Act
             let menu = try await app.contextMenu(ofRoom: room)
             let tags = try #require(menu.items.first { $0.title == "Tags" }?.submenu)
             try await app.choose("New tag…", in: tags)
@@ -186,7 +175,6 @@ struct SidebarMenuCapabilityTests {
                 return rowTags.contains { $0.title == "Work" && $0.state == .off } || !rowTags.contains { $0.title == "Work" }
             }
 
-            // Assert
             #expect(headerTags.contains { $0.0 == "Work" && $0.1 == .on })
             #expect(try await !Self.tags(of: room, alice, app).contains("u.Work"))
         }
@@ -196,7 +184,6 @@ struct SidebarMenuCapabilityTests {
     /// at tuwunel on Bob's message and clears the badge.
     @Test func voiceOverActionsOfARowActAsItsMenu() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let quiet = try await bob.createRoom(named: "Quiet", members: [alice])
@@ -208,7 +195,6 @@ struct SidebarMenuCapabilityTests {
             try await app.settle("Plans unread in the list") { Self.unread(room, in: session) }
             let menu = try await app.contextMenu(ofRoom: room)
 
-            // Act
             let actions = try Self.voiceOverActions(of: room, in: app)
             let markAsRead = try #require(actions.first { $0.name == "Mark as read" })
             await app.act { _ = markAsRead.handler?() }
@@ -216,7 +202,6 @@ struct SidebarMenuCapabilityTests {
                 (try? await scenario.server.served(room, as: alice))?.receipts.contains { $0.user == alice.userID && $0.event == message } == true
             })
 
-            // Assert
             let names = actions.map(\.name)
             #expect(
                 Array(names.prefix(6)) == [
@@ -237,7 +222,6 @@ struct SidebarMenuCapabilityTests {
     /// click. No click goes through the window: the table's mouse tracking never returns in a test.
     @Test func firstClickOnARowActsWhileTheWindowIsInactive() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let quiet = try await bob.createRoom(named: "Quiet", members: [alice])
@@ -253,7 +237,6 @@ struct SidebarMenuCapabilityTests {
             let main = try app.window.window
             #expect(main?.isKeyWindow == false)
 
-            // Act
             let roomAccepts = try await app.firstMouse(ofRoom: room)
             try await app.settle("Plans opened by its first click") { session.shownRoom == room }
             let directAccepts = try await app.firstMouse(ofRoom: withBob)
@@ -262,7 +245,6 @@ struct SidebarMenuCapabilityTests {
             let collapsed = session.list.collapsed.contains(.directMessages)
             let railAccepts = try await app.firstMouse(ofSpace: space)
 
-            // Assert
             #expect(roomAccepts)
             #expect(directAccepts)
             #expect(headerAccepts)

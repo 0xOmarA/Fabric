@@ -14,7 +14,6 @@ struct WithResolutionTests {
     /// the thread Cat started; not a conversation Cat never wrote in. Mistake caught: `with:` read as `from:`, or the
     /// direct conversations read from the wrong person's entry.
     @Test func withFindsTheDirectConversationAndTheThreadsThePersonWroteIn() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let catRoom = TestIDs.room("withcat")
         try await store.write { txn throws(StoreFailure) in
@@ -33,7 +32,6 @@ struct WithResolutionTests {
         let structured = Q.all(Q.require(.term("plan", beginning: false)), Q.require(.with(ReaderFixture.cat)))
         let people = StoredWithResolution.people(in: structured)
 
-        // Act
         let direct = try await store.read { snapshot throws(StoreFailure) in
             try StoredWithResolution.directConversations(of: people, in: snapshot)
         }
@@ -42,7 +40,6 @@ struct WithResolutionTests {
         let reader = BoundReader(store: fixture.file, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now), words: StandInAnalyzer())
         let page = try reader.page(EngineRequest(query: query, cursor: nil, pageSize: 30), use: ReaderFixture.noUse)
 
-        // Assert
         #expect(people == [ReaderFixture.cat])
         #expect(resolution.directConversations(with: ReaderFixture.cat) == [TestIDs.room("withcat")])
         #expect(resolution.threads(writtenBy: ReaderFixture.cat) == [root, started])

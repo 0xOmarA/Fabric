@@ -9,17 +9,14 @@ struct FirstRunProgressGalleryTests {
     /// Skipping verification bypasses recovery, and the progress counts only the steps available in that run.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func notificationsAfterSkippingVerificationShowStepTwoOfThree(_ appearance: ComponentGalleryAppearance) {
-        // Arrange
         let controller = firstRun(appearance)
 
-        // Act
         let before = render(controller, appearance: appearance)
         let first = controller.page.kicker
         controller.perform(.skipStep)
         let after = render(controller, appearance: appearance)
         let headings = controller.pageView.column.subviews.compactMap { ($0 as? SetupLabel)?.stringValue }
 
-        // Assert
         #expect(before != nil && after != nil)
         #expect(first == "Step 1 of 4")
         #expect(controller.step == .notify)
@@ -30,13 +27,11 @@ struct FirstRunProgressGalleryTests {
     /// The making, waiting and failure states keep their own message and the failure draws one muted triangle.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func recoverySetupFailureKeepsRetryAndUsesWeatherInk(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let controller = firstRun(appearance)
         controller.thisMacVerified()
         let reason = "The server could not finish setup."
         let offer = render(controller, appearance: appearance)
 
-        // Act
         controller.perform(.makeRecoveryKey)
         let making = render(controller, appearance: appearance)
         let makingMessage = controller.page.notice?.sentence
@@ -46,7 +41,6 @@ struct FirstRunProgressGalleryTests {
         controller.recoveryKeyFailed(reason)
         let failure = render(controller, appearance: appearance)
 
-        // Assert
         #expect(offer != nil && making != nil && waiting != nil && failure != nil)
         #expect(makingMessage != nil && waitingMessage != nil && makingMessage != waitingMessage)
         #expect(controller.page.fields.isEmpty)

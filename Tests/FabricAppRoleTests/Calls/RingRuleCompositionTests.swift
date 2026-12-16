@@ -79,7 +79,6 @@ struct RingRuleCompositionTests {
     /// and Decline Call exactly where Not Now is; each reads what the state's rule gives.
     @Test(arguments: State.allCases)
     func answerAndDeclineCallFollowTheRingsButtons(_ state: State) async throws {
-        // Arrange
         let events = ScriptedSystemEvents()
         let open = try await Self.launch(state, systemEvents: events)
         let window = open.window
@@ -87,7 +86,6 @@ struct RingRuleCompositionTests {
         let room = open.rooms[0]
         try await Self.enter(state, open: open, events: events)
 
-        // Act
         await calls.registry.receive(
             try CallShellCompositionTests.aliceInvite(call: "rule-\(state.rawValue)"), in: room, age: .unknown(.notReportedByServer),
             sinceReceipt: .zero, joinRule: .notPublic)
@@ -100,7 +98,6 @@ struct RingRuleCompositionTests {
         await calls.registry.hangUp(in: room)
         await open.close()
 
-        // Assert
         #expect(reading.join == state.expected.answer && reading.notNow == state.expected.decline, "\(reading)")
         #expect(reading.mirror == (state.expected.decline != nil), "\(reading)")
         #expect(reading.headerAnswers == (reading.join == true), "the header's Join and the mirror's disagree: \(reading)")

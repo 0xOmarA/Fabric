@@ -29,7 +29,6 @@ struct FocusOutcomeTests {
 
     /// DC answers that the focused message is not found: the state goes from placing to not found for that message.
     @Test func focusOnUnknownEventReportsNotFound() async throws {
-        // Arrange
         let scene = try await FocusScene.make()
         let old = try EventId("$old")
         scene.model.focus(on: old)
@@ -37,11 +36,9 @@ struct FocusOutcomeTests {
         await scene.pagination.untilAsked(1)
         let whileAsking = scene.model.focus
 
-        // Act
         scene.pagination.answerOldest(with: .focused(.notFound))
         await untilObserved { scene.model.focus != .placing(old) }
 
-        // Assert
         #expect(whileAsking == .placing(old))
         #expect(scene.model.focus == .notFound(old))
         #expect(scene.pagination.demands == [.focus(Self.room, old)])
@@ -50,18 +47,15 @@ struct FocusOutcomeTests {
 
     /// DC answers that the server refused the message: the state says forbidden.
     @Test func focusOnForbiddenEventReportsForbidden() async throws {
-        // Arrange
         let scene = try await FocusScene.make()
         let old = try EventId("$old")
         scene.model.focus(on: old)
         await scene.frames.run { scene.model.statistics.applications == 2 }
         await scene.pagination.untilAsked(1)
 
-        // Act
         scene.pagination.answerOldest(with: .focused(.forbidden))
         await untilObserved { scene.model.focus != .placing(old) }
 
-        // Assert
         #expect(scene.model.focus == .forbidden(old))
         await scene.store.release()
     }
@@ -69,7 +63,6 @@ struct FocusOutcomeTests {
     /// An unavailable answer is asked again once when the stream leaves `offline`, not a second time when it leaves it
     /// again, and once more at Try Again.
     @Test func transientFocusFailureIsAskedAgainOnceWhenConnectivityReturnsAndOnRetry() async throws {
-        // Arrange
         let scene = try await FocusScene.make()
         let old = try EventId("$old")
         scene.model.focus(on: old)
@@ -78,7 +71,6 @@ struct FocusOutcomeTests {
         scene.pagination.answerOldest(with: .focused(.unavailable(.connectivity)))
         await untilObserved { scene.model.focus != .placing(old) }
 
-        // Act
         await scene.connectivityReturns()
         await scene.frames.run { scene.model.statistics.applications == 3 }
         await scene.pagination.untilAsked(2)
@@ -91,7 +83,6 @@ struct FocusOutcomeTests {
         await scene.frames.run { scene.model.statistics.applications == 4 }
         await scene.pagination.untilAsked(3)
 
-        // Assert
         #expect(askedAfterSecondReturn == 2)
         #expect(!readAfterSecondReturn)
         #expect(scene.pagination.demands == Array(repeating: .focus(Self.room, old), count: 3))
@@ -102,7 +93,6 @@ struct FocusOutcomeTests {
     /// The window moved from `$a` to `$b` while DC answered for `$a` with a placement elsewhere: that answer is ignored,
     /// so the window stays on `$b` and takes `$b`'s answer.
     @Test func staleFocusResultForAPreviousAnchorIsIgnored() async throws {
-        // Arrange
         let scene = try await FocusScene.make()
         let first = try EventId("$a")
         let second = try EventId("$b")
@@ -114,12 +104,10 @@ struct FocusOutcomeTests {
         await scene.frames.run { scene.model.statistics.applications == 3 }
         await scene.pagination.untilAsked(2)
 
-        // Act
         scene.pagination.answerOldest(with: .focused(.placed(FocusPlacement(event: elsewhere, sequence: try SequenceID(1), role: .island))))
         scene.pagination.answerOldest(with: .focused(.notFound))
         await untilObserved { scene.model.focus != .placing(second) }
 
-        // Assert
         #expect(scene.model.focus == .notFound(second))
         #expect(scene.model.anchor == .around(second))
         await scene.store.release()
@@ -128,7 +116,6 @@ struct FocusOutcomeTests {
     /// A link to a stored edit opens the window on the original, which shows the edit's text: the anchor and the placed
     /// event are the original's, and DC is not asked, since the store has both.
     @Test func focusOnStoredEditCentresOnItsOriginal() async throws {
-        // Arrange
         let scene = try await FocusScene.make(extra: [
             TestMessage("$orig", in: Self.room, body: "lunch at noon", at: Self.day + 1_000),
             TestMessage.edit("$edit", of: "$orig", in: Self.room, body: "lunch at one", at: Self.day + 2_000),
@@ -136,14 +123,12 @@ struct FocusOutcomeTests {
         let original = try EventId("$orig")
         let edit = try EventId("$edit")
 
-        // Act
         scene.model.focus(on: edit)
         await scene.frames.run { scene.model.focus != .placing(edit) }
         if scene.model.focus == .placed(original) {
             await scene.frames.run { FocusScene.events(in: scene.model.rows).contains(original) }
         }
 
-        // Assert
         #expect(scene.model.focus == .placed(original))
         #expect(scene.text(of: original) == RichContent.document(plainBody: "lunch at one"))
         #expect(scene.pagination.demands.isEmpty)
@@ -154,7 +139,6 @@ struct FocusOutcomeTests {
     /// own) and asks DC to place the edit, whose answer is the original; once the original's island is stored the window
     /// re-anchors on it and shows the edit's text.
     @Test func focusOnStoredEditWhoseOriginalIsNotStoredAsksDCForTheOriginal() async throws {
-        // Arrange
         let scene = try await FocusScene.make(extra: [TestMessage.edit("$edit", of: "$orig", in: Self.room, body: "lunch at one", at: Self.day + 2_000)])
         let original = try EventId("$orig")
         let edit = try EventId("$edit")
@@ -168,14 +152,12 @@ struct FocusOutcomeTests {
         try await scene.store.island(
             [TestMessage("$orig", in: Self.room, body: "lunch at noon", at: Self.day + 1_000)], in: Self.room, focus: "$orig", start: "o-start", end: "o-end")
 
-        // Act
         scene.pagination.answerOldest(with: .focused(.placed(FocusPlacement(event: original, sequence: try SequenceID(1), role: .island))))
         await untilObserved { scene.model.focus != .placing(edit) }
         if scene.model.anchor == .around(original) {
             await scene.frames.run { FocusScene.events(in: scene.model.rows).contains(original) }
         }
 
-        // Assert
         #expect(whileAsking == .placing(edit))
         #expect(rowsWhileAsking.isEmpty)
         #expect(scene.pagination.demands == [.focus(Self.room, edit)])
@@ -188,7 +170,6 @@ struct FocusOutcomeTests {
     /// An encrypted edit nothing decrypted names its original in its cleartext `m.relates_to`: the link still opens the
     /// window on the original.
     @Test func focusOnEncryptedEditResolvesThroughCleartextRelation() async throws {
-        // Arrange
         let sealed = TestMessage(
             "$sealed-edit", in: Self.room, from: PresentationStore.alice, type: "m.room.encrypted", extra: "",
             content: #"{"algorithm":"m.megolm.v1.aes-sha2","ciphertext":"AwgAEnAc","device_id":"PEER","sender_key":"c2VuZGVy","session_id":"c2Vzc2lvbg","m.relates_to":{"rel_type":"m.replace","event_id":"$orig"}}"#,
@@ -197,11 +178,9 @@ struct FocusOutcomeTests {
         let original = try EventId("$orig")
         let edit = try EventId("$sealed-edit")
 
-        // Act
         scene.model.focus(on: edit)
         await scene.frames.run { scene.model.focus != .placing(edit) }
 
-        // Assert
         #expect(scene.model.focus == .placed(original))
         #expect(scene.model.anchor == .around(original))
         #expect(scene.pagination.demands.isEmpty)
@@ -211,7 +190,6 @@ struct FocusOutcomeTests {
     /// DC answers a focus on an unstored edit with the placement of its original in an island: the window re-anchors on
     /// the original and shows the island.
     @Test func focusOnAnEditDCPlacesElsewhereReanchorsOnTheOriginal() async throws {
-        // Arrange
         let scene = try await FocusScene.make()
         let edit = try EventId("$far-edit")
         let original = try EventId("$old")
@@ -220,14 +198,12 @@ struct FocusOutcomeTests {
         await scene.pagination.untilAsked(1)
         try await scene.store.island(FocusScene.islandMessages, in: Self.room, focus: "$old", start: "t-start", end: "t-end")
 
-        // Act
         scene.pagination.answerOldest(with: .focused(.placed(FocusPlacement(event: original, sequence: try SequenceID(1), role: .island))))
         await untilObserved { scene.model.focus != .placing(edit) }
         if scene.model.anchor == .around(original) {
             await scene.frames.run { FocusScene.events(in: scene.model.rows).contains(original) }
         }
 
-        // Assert
         #expect(scene.model.focus == .placed(original))
         #expect(FocusScene.events(in: scene.model.rows) == [try EventId("$before"), original, try EventId("$after")])
         #expect(scene.pagination.demands == [.focus(Self.room, edit)])
@@ -237,7 +213,6 @@ struct FocusOutcomeTests {
     /// Another process owns the account: the focus waits, shown as waiting, without asking again at commits, and asks
     /// exactly once more when this process owns the account.
     @Test func focusWhileAnotherProcessOwnsWaitsThenAsksOnceWhenOwned() async throws {
-        // Arrange
         let scene = try await FocusScene.make()
         let old = try EventId("$old")
         scene.model.focus(on: old)
@@ -252,12 +227,10 @@ struct FocusOutcomeTests {
         await scene.frames.run { scene.model.statistics.applications == 3 }
         let askedBeforeOwner = scene.pagination.demands.count
 
-        // Act
         scene.pagination.grantOwnership()
         await scene.frames.run { scene.model.statistics.applications == 4 }
         await scene.pagination.untilAsked(2)
 
-        // Assert
         #expect(askedBeforeOwner == 1)
         #expect(scene.pagination.demands == [.focus(Self.room, old), .focus(Self.room, old)])
         #expect(scene.model.focus == .placing(old))
@@ -267,7 +240,6 @@ struct FocusOutcomeTests {
     /// A jump to 15 November asks for its start forward; DC names a message of an island, and the window shows the rows
     /// around it.
     @Test func focusAtDateShowsTheRowsAroundTheResolvedMessage() async throws {
-        // Arrange
         let scene = try await FocusScene.make(versions: ["v1.6"])
         try await scene.store.island(FocusScene.islandMessages, in: Self.room, focus: "$old", start: "t-start", end: "t-end")
         let old = try EventId("$old")
@@ -276,13 +248,11 @@ struct FocusOutcomeTests {
             placement: FocusPlacement(event: old, sequence: try SequenceID(1), role: .island), timestamp: ServerInstant(milliseconds: Self.day + 2_000),
             asked: ServerInstant(milliseconds: Self.day))
 
-        // Act
         scene.model.focus(at: noon, direction: .forward)
         await scene.pagination.untilAsked(1)
         scene.pagination.answerOldest(with: .focusedDate(.centred(landing)))
         await scene.frames.run { FocusScene.events(in: scene.model.rows).contains(old) }
 
-        // Assert
         #expect(scene.pagination.demands == [.focusDate(Self.room, ServerInstant(milliseconds: Self.day), .forward)])
         #expect(scene.model.dateJump == .landed(old))
         #expect(scene.model.anchor == .around(old))
@@ -292,7 +262,6 @@ struct FocusOutcomeTests {
 
     /// Two jumps that land on the same message are two landings, so the transcript centres it each time.
     @Test func aSecondJumpToTheSameMessageLandsAgain() async throws {
-        // Arrange
         let scene = try await FocusScene.make(versions: ["v1.6"])
         try await scene.store.island(FocusScene.islandMessages, in: Self.room, focus: "$old", start: "t-start", end: "t-end")
         let old = try EventId("$old")
@@ -301,7 +270,6 @@ struct FocusOutcomeTests {
             placement: FocusPlacement(event: old, sequence: try SequenceID(1), role: .island), timestamp: ServerInstant(milliseconds: Self.day + 2_000),
             asked: ServerInstant(milliseconds: Self.day))
 
-        // Act
         scene.model.focus(at: noon, direction: .forward)
         await scene.pagination.untilAsked(1)
         scene.pagination.answerOldest(with: .focusedDate(.centred(landing)))
@@ -313,7 +281,6 @@ struct FocusOutcomeTests {
         await scene.frames.run { scene.model.dateLanding != first }
         let second = scene.model.dateLanding
 
-        // Assert
         #expect(first?.event == old)
         #expect(second?.event == old)
         #expect(first?.number != second?.number)
@@ -322,17 +289,14 @@ struct FocusOutcomeTests {
 
     /// No message lies after the day: the state says so for the day, and the window stays where it was.
     @Test func focusAtDateWithNoMessageAfterShowsNoEventState() async throws {
-        // Arrange
         let scene = try await FocusScene.make(versions: ["v1.6"])
         let day = Date(timeIntervalSince1970: TimeInterval(Self.day / 1_000))
 
-        // Act
         scene.model.focus(at: day, direction: .forward)
         await scene.pagination.untilAsked(1)
         scene.pagination.answerOldest(with: .focusedDate(.noEventInDirection))
         await untilObserved { scene.model.dateJump != .resolving(day) }
 
-        // Assert
         #expect(scene.model.dateJump == .noEventInDirection(day))
         #expect(scene.model.anchor == .liveEnd)
         await scene.store.release()
@@ -340,16 +304,13 @@ struct FocusOutcomeTests {
 
     /// A server advertising only v1.5 and a guest's account are not offered jump to date: nothing is asked.
     @Test func focusAtDateIsNotOfferedBelowV16OrToAGuest() async throws {
-        // Arrange
         let oldServer = try await FocusScene.make(versions: ["v1.5"])
         let guest = try await FocusScene.make(versions: ["v1.19"], access: .guest)
         let day = Date(timeIntervalSince1970: TimeInterval(Self.day / 1_000))
 
-        // Act
         oldServer.model.focus(at: day, direction: .forward)
         guest.model.focus(at: day, direction: .forward)
 
-        // Assert
         #expect(oldServer.model.dateJump == .notOffered)
         #expect(guest.model.dateJump == .notOffered)
         #expect(oldServer.pagination.demands.isEmpty)
@@ -361,7 +322,6 @@ struct FocusOutcomeTests {
     /// DC centres the closest message, sent three days after the day asked for: the window shows the rows around it and
     /// the state says it lies outside the range, with the instant it was sent.
     @Test func focusAtDateFarFromAnyMessageShowsOutsideRangeAroundTheClosest() async throws {
-        // Arrange
         let scene = try await FocusScene.make(versions: ["v1.6"])
         try await scene.store.island(FocusScene.islandMessages, in: Self.room, focus: "$old", start: "t-start", end: "t-end")
         let old = try EventId("$old")
@@ -371,7 +331,6 @@ struct FocusOutcomeTests {
             placement: FocusPlacement(event: old, sequence: try SequenceID(1), role: .island), timestamp: sent,
             asked: ServerInstant(milliseconds: Self.day - 3 * 86_400_000))
 
-        // Act
         scene.model.focus(at: threeDaysBefore, direction: .forward)
         await scene.pagination.untilAsked(1)
         scene.pagination.answerOldest(with: .focusedDate(.centred(landing)))
@@ -382,7 +341,6 @@ struct FocusOutcomeTests {
             await scene.frames.run { FocusScene.events(in: scene.model.rows).contains(old) }
         }
 
-        // Assert
         #expect(jump == .outsideRange(old, closest: sent))
         #expect(anchor == .around(old))
         #expect(FocusScene.events(in: scene.model.rows) == [try EventId("$before"), old, try EventId("$after")])
@@ -392,20 +350,17 @@ struct FocusOutcomeTests {
     /// DC placed the server's event but found no message next to it within its budget: the window centres that event
     /// and the jump counts as landed on it.
     @Test func focusAtDateWithNothingShownNearbyCentresTheServersEvent() async throws {
-        // Arrange
         let scene = try await FocusScene.make(versions: ["v1.6"])
         try await scene.store.island(FocusScene.islandMessages, in: Self.room, focus: "$old", start: "t-start", end: "t-end")
         let old = try EventId("$old")
         let noon = Date(timeIntervalSince1970: TimeInterval(Self.day / 1_000) + 43_200)
         let placement = FocusPlacement(event: old, sequence: try SequenceID(1), role: .island)
 
-        // Act
         scene.model.focus(at: noon, direction: .forward)
         await scene.pagination.untilAsked(1)
         scene.pagination.answerOldest(with: .focusedDate(.nothingShownNearby(placement)))
         await scene.pagination.untilAnswered(1)
 
-        // Assert
         #expect(scene.model.dateJump == .landed(old))
         #expect(scene.model.anchor == .around(old))
         await scene.store.release()
@@ -414,7 +369,6 @@ struct FocusOutcomeTests {
     /// Another process owns the account: the jump waits, shown as waiting for the owner for that day, and asks exactly
     /// once more for the same day when this process owns the account.
     @Test func focusAtDateWhileAnotherProcessOwnsWaitsThenAsksOnceWhenOwned() async throws {
-        // Arrange
         let scene = try await FocusScene.make(versions: ["v1.6"])
         let noon = Date(timeIntervalSince1970: TimeInterval(Self.day / 1_000) + 43_200)
         let demand = PaginationDemand.focusDate(Self.room, ServerInstant(milliseconds: Self.day), .forward)
@@ -427,7 +381,6 @@ struct FocusOutcomeTests {
         await scene.pagination.untilWaitingForOwner(1)
         let askedBeforeOwner = scene.pagination.demands.count
 
-        // Act
         scene.pagination.grantOwnership()
         await scene.pagination.untilOwnerWaitsEnded(1)
         let afterOwner = scene.model.dateJump
@@ -435,7 +388,6 @@ struct FocusOutcomeTests {
             await scene.pagination.untilAsked(2)
         }
 
-        // Assert
         #expect(askedBeforeOwner == 1)
         #expect(afterOwner == .resolving(noon))
         #expect(scene.pagination.demands == [demand, demand])
@@ -445,7 +397,6 @@ struct FocusOutcomeTests {
     /// The user jumps to 15 November, then to 16 November before the first answer comes: the first jump's answer, a
     /// message of an island, is ignored, and the second jump's answer is what the state shows.
     @Test func newerDateJumpIgnoresTheOlderJumpsAnswer() async throws {
-        // Arrange
         let scene = try await FocusScene.make(versions: ["v1.6"])
         try await scene.store.island(FocusScene.islandMessages, in: Self.room, focus: "$old", start: "t-start", end: "t-end")
         let old = try EventId("$old")
@@ -458,7 +409,6 @@ struct FocusOutcomeTests {
         scene.model.focus(at: second, direction: .forward)
         await scene.pagination.untilAsked(2)
 
-        // Act
         scene.pagination.answer(.focusDate(Self.room, ServerInstant(milliseconds: Self.day), .forward), with: .focusedDate(.centred(landing)))
         await scene.pagination.untilAnswered(1)
         let afterOlder = scene.model.dateJump
@@ -466,7 +416,6 @@ struct FocusOutcomeTests {
         scene.pagination.answer(.focusDate(Self.room, ServerInstant(milliseconds: Self.day + 86_400_000), .forward), with: .focusedDate(.noEventInDirection))
         await scene.pagination.untilAnswered(2)
 
-        // Assert
         #expect(afterOlder == .resolving(second))
         #expect(anchorAfterOlder == .liveEnd)
         #expect(scene.model.dateJump == .noEventInDirection(second))
@@ -477,7 +426,6 @@ struct FocusOutcomeTests {
     /// The first jump waits for the owner when the user jumps to another day: once this process owns the account, the
     /// first jump is not asked again and the state stays on the second.
     @Test func newerDateJumpEndsTheOlderJumpsWaitForTheOwner() async throws {
-        // Arrange
         let scene = try await FocusScene.make(versions: ["v1.6"])
         let first = Date(timeIntervalSince1970: TimeInterval(Self.day / 1_000))
         let second = first.addingTimeInterval(86_400)
@@ -490,11 +438,9 @@ struct FocusOutcomeTests {
         scene.model.focus(at: second, direction: .forward)
         await scene.pagination.untilAsked(2)
 
-        // Act
         scene.pagination.grantOwnership()
         await scene.pagination.untilOwnerWaitsEnded(1)
 
-        // Assert
         #expect(scene.model.dateJump == .resolving(second))
         #expect(scene.pagination.demands == [firstDemand, secondDemand])
         await scene.store.release()
@@ -503,21 +449,18 @@ struct FocusOutcomeTests {
     /// A thread opened from the thread list has no stored order, so its view reads no row and no gap: the model asks DC
     /// to start the thread, with no action beyond opening it.
     @Test func threadOpenedFromTheListAsksForItsRepliesWithoutAGapRow() async throws {
-        // Arrange
         let root = try EventId("$new")
         let scene = try await FocusScene.make()
 
         let thread = TimelineModel(context: scene.context, room: Self.room, thread: .thread(root: root))
         let listening = thread.runningTasks
 
-        // Act
         await scene.frames.run { thread.statistics.applications == 1 }
         let asking = thread.runningTasks
         if asking > listening {
             await scene.pagination.untilAsked(1)
         }
 
-        // Assert
         #expect(thread.rows.isEmpty)
         #expect(asking == listening + 1)
         #expect(scene.pagination.demands == [.threadStart(Self.room, root: root, targetReplies: try VisibleItemTarget(TimelineModel.pageTarget))])
@@ -527,7 +470,6 @@ struct FocusOutcomeTests {
     /// Starting the thread answered that another process owns the account: the model asks once more when this process
     /// owns it.
     @Test func threadStartWaitingForTheOwnerAsksAgainOnceOwned() async throws {
-        // Arrange
         let root = try EventId("$new")
         let scene = try await FocusScene.make()
         let thread = TimelineModel(context: scene.context, room: Self.room, thread: .thread(root: root))
@@ -537,7 +479,6 @@ struct FocusOutcomeTests {
         await scene.pagination.untilWaitingForOwner(1)
         let waitingTasks = thread.runningTasks
 
-        // Act
         scene.pagination.grantOwnership()
         await scene.frames.run { thread.statistics.applications == 2 }
         let askingTasks = thread.runningTasks
@@ -545,7 +486,6 @@ struct FocusOutcomeTests {
             await scene.pagination.untilAsked(2)
         }
 
-        // Assert
         #expect(askingTasks == waitingTasks)
         #expect(scene.pagination.demands.count == 2)
         await scene.store.release()
@@ -555,7 +495,6 @@ struct FocusOutcomeTests {
     /// it shows the thread as nothing stored, so the window drops it and shows the read after the answer, with the reply
     /// the first open brought, and never says that nothing older will come while it still shows no reply.
     @Test func threadStartAnswerIsShownByAReadAfterIt() async throws {
-        // Arrange
         let root = try EventId("$root")
         let reply = try EventId("$reply")
         let scene = try await FocusScene.make(extra: [
@@ -574,7 +513,6 @@ struct FocusOutcomeTests {
         scene.frames.tick()
         await scene.reader.untilHeld()
 
-        // Act
         let batch = ThreadLiveBatch(room: Self.room, nextBatch: try SyncToken("s1"), liveGapSequence: 0)
         try await scene.store.write { txn throws(StoreFailure) in
             try ThreadOrder.appendLive([ThreadLiveReply(event: reply, root: root)], batch: batch, in: &txn)
@@ -586,7 +524,6 @@ struct FocusOutcomeTests {
         let shown = FocusScene.events(in: thread.rows)
         let looking = thread.canLoadOlder || !shown.isEmpty
 
-        // Assert
         #expect(shown.contains(reply))
         #expect(looking)
         await scene.store.release()

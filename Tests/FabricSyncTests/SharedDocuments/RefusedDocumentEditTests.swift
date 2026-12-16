@@ -42,12 +42,10 @@ struct RefusedDocumentEditTests {
     /// and the document's next edit is written once the server takes writes again.
     @Test(arguments: fabricsOwn)
     func aRefusedEditOfFabricsOwnDocumentLeavesTheLaneSilently(_ edit: SharedDocumentEdit) async throws {
-        // Arrange
         let harness = try await DocumentHarness.make()
         harness.server.refusesWrites = true
         let refused = try await harness.submit(edit)
 
-        // Act
         _ = try await harness.run(refused)
         let gone = if case .noRow = try await harness.header(of: refused) { true } else { false }
         let listed = try await Self.listed(in: harness)
@@ -56,7 +54,6 @@ struct RefusedDocumentEditTests {
         let next = try await harness.submit(edit)
         let nextOutcome = try await harness.run(next)
 
-        // Assert
         #expect(edit.isFabricsOwn)
         #expect(gone)
         #expect(listed.isEmpty)
@@ -68,16 +65,13 @@ struct RefusedDocumentEditTests {
     /// its setting.
     @Test(arguments: zip(persons.map(\.0), persons.map(\.1)))
     func aRefusedEditOfThePersonsSettingWaitsForTheWindow(_ edit: SharedDocumentEdit, _ setting: RefusedSetting) async throws {
-        // Arrange
         let harness = try await DocumentHarness.make()
         harness.server.refusesWrites = true
         let refused = try await harness.submit(edit)
 
-        // Act
         let outcome = try await harness.run(refused)
         let listed = try await Self.listed(in: harness)
 
-        // Assert
         #expect(!edit.isFabricsOwn)
         #expect(outcome == .failed(.rejected(Self.forbidden)))
         #expect(listed == [RefusedDocumentEdit(intent: refused, setting: setting, reason: .rejected(Self.forbidden))])
@@ -88,7 +82,6 @@ struct RefusedDocumentEditTests {
 
     /// A room's state documents are not listed: they are the person's act in the room, which the room's forms follow.
     @Test func aRefusedEditOfARoomsStateIsNotASetting() async throws {
-        // Arrange
         let harness = try await DocumentHarness.make()
         try await harness.join(Self.room, state: try RoomEvents.baseRoom(in: Self.room))
         let path = SharedDocumentEditTests.path(GetRoomStateWithKey(roomId: Self.room, eventType: try EventType("m.room.topic"), stateKey: StateKey("")))
@@ -96,11 +89,9 @@ struct RefusedDocumentEditTests {
         harness.server.refusesWrites = true
         let refused = try await harness.submit(.topic(Self.room, .set("new")))
 
-        // Act
         let outcome = try await harness.run(refused)
         let listed = try await Self.listed(in: harness)
 
-        // Assert
         #expect(outcome == .failed(.rejected(Self.forbidden)))
         #expect(listed.isEmpty)
     }

@@ -20,20 +20,17 @@ struct ReplyQuoteTests {
 
     /// Alice's target and Bob's reply to it are both stored: the reply quotes Alice's text and nothing is fetched.
     @Test func replyToStoredMessageQuotesItsTextWithoutFetching() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Replies", members: [PresentationStore.alice, PresentationStore.bob])
         try await store.sync([TestMessage("$target", in: Self.room, body: "lunch at noon?", at: 1_700_000_100_000), Self.reply(at: 1_700_000_200_000)])
         let frames = TestFrames()
         let fetches = RecordingFetches()
 
-        // Act
         let timeline = TimelineModel(context: store.timelineContext(frames: frames, events: fetches), room: Self.room, thread: .main)
         await frames.run { timeline.statistics.applications == 1 }
         let quote = Self.quote(in: timeline)
         await store.release()
 
-        // Assert
         #expect(quote?.event == Self.target)
         #expect(Self.document(of: quote) == RichContent.document(plainBody: "lunch at noon?"))
         #expect(Self.sender(of: quote) == PresentationStore.alice)
@@ -43,14 +40,12 @@ struct ReplyQuoteTests {
     /// Only Bob's reply is stored: the quote is a loading placeholder, the model fetches the target once by ID, and the
     /// fetched (unplaced) target then shows in the quote while the timeline still holds only the reply.
     @Test func replyToUnstoredEventFetchesItOnceAndTheQuoteResolves() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Replies", members: [PresentationStore.alice, PresentationStore.bob])
         try await store.sync([Self.reply(at: 1_700_000_200_000)])
         let server = ScriptedEventServer(events: [Self.target: Self.targetJSON])
         let frames = TestFrames()
 
-        // Act
         let timeline = TimelineModel(context: store.timelineContext(frames: frames, events: store.loader(server: server)), room: Self.room, thread: .main)
         await frames.run { timeline.statistics.applications == 1 }
         let placeholder = Self.quote(in: timeline)?.target
@@ -59,7 +54,6 @@ struct ReplyQuoteTests {
         let events = timeline.rows.compactMap { row -> EventId? in if case .item(.event(let event)) = row.id { event } else { nil } }
         await store.release()
 
-        // Assert
         #expect(placeholder == .missing(.fetching))
         #expect(Self.document(of: resolved) == RichContent.document(plainBody: "lunch at noon?"))
         #expect(Self.sender(of: resolved) == PresentationStore.alice)
@@ -70,7 +64,6 @@ struct ReplyQuoteTests {
     /// The server does not have the target: the quote says not found, and a second timeline over the same store shows
     /// that at once without asking the server again (the negative cache, DC 8.8).
     @Test func replyToEventTheServerLacksSaysNotFoundAndIsNotAskedAgain() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Replies", members: [PresentationStore.alice, PresentationStore.bob])
         try await store.sync([Self.reply(at: 1_700_000_200_000)])
@@ -80,14 +73,12 @@ struct ReplyQuoteTests {
         let first = TimelineModel(context: store.timelineContext(frames: frames, events: loader), room: Self.room, thread: .main)
         await frames.run { Self.quote(in: first)?.target == .missing(.notFound) }
 
-        // Act
         let fetches = RecordingFetches()
         let second = TimelineModel(context: store.timelineContext(frames: frames, events: fetches), room: Self.room, thread: .main)
         await frames.run { second.statistics.applications == 1 }
         let shown = Self.quote(in: second)?.target
         await store.release()
 
-        // Assert
         #expect(shown == .missing(.notFound))
         #expect(server.fetches(of: Self.target) == 1)
         #expect(fetches.requests.isEmpty)
@@ -97,7 +88,6 @@ struct ReplyQuoteTests {
     /// not a reply: the thread's row quotes nothing, although the fallback names the stored root. The reply is appended
     /// to the thread's order as the sync merge appends it (`ThreadOrder.appendLive`).
     @Test func threadFallbackReplyQuotesNothing() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Replies", members: [PresentationStore.alice])
         try await store.sync([
@@ -113,14 +103,12 @@ struct ReplyQuoteTests {
         let frames = TestFrames()
         let fetches = RecordingFetches()
 
-        // Act
         let thread = TimelineModel(
             context: store.timelineContext(frames: frames, events: fetches), room: Self.room, thread: .thread(root: try EventId("$root")))
         await frames.run { thread.statistics.applications == 1 }
         let marks = thread.rows.compactMap { row -> ReplyMark? in if case .message(let message) = row.content { message.reply } else { nil } }
         await store.release()
 
-        // Assert
         #expect(marks == [.none])
         #expect(fetches.requests.isEmpty)
     }

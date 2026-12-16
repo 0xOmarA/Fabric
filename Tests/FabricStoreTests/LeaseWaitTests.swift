@@ -11,7 +11,6 @@ struct LeaseWaitTests {
     /// local work of its first attempt (`store.lock`); once the app releases, the waiting host owns the store with the
     /// app's generation plus one.
     @Test func waitingAcquisitionOwnsWithTheNextGenerationOnceTheHolderReleases() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let holder = try await fixture.writer(role: .app)
         let activity = Activity.tracked()
@@ -23,12 +22,10 @@ struct LeaseWaitTests {
         _ = await activity.quiescent(waitingOnlyOn: [FileLeaseAcquirer.holderWaitSource])
         let whileHeld = activity.snapshot
 
-        // Act
         await holder.release()
         let generation = try await waiter.value
         let afterRelease = activity.snapshot
 
-        // Assert
         #expect(whileHeld?.parked == ["test.acquire"])
         #expect(whileHeld?.external == [FileLeaseAcquirer.holderWaitSource])
         #expect(generation.value == holder.generation.value + 1)

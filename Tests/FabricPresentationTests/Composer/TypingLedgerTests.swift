@@ -23,47 +23,38 @@ struct TypingLedgerTests {
 
     /// A start in A, then a start in B: A's stop goes out before B's start.
     @Test func keystrokeInAnotherRoomStopsTheFirstRoomBeforeTheStart() {
-        // Arrange
         let sent = SentTyping()
         let ledger = Self.ledger(time: ManualTimeSource(), sent: sent)
         ledger.deliver(.typing, in: Self.roomA)
 
-        // Act
         ledger.deliver(.typing, in: Self.roomB)
 
-        // Assert
         #expect(sent.notices == [TypingNotice(Self.roomA, .typing), TypingNotice(Self.roomA, .stopped), TypingNotice(Self.roomB, .typing)])
         #expect(ledger.announced == [Self.roomB])
     }
 
     /// Releasing A stops it once; the composer's own stop that follows is not sent again.
     @Test func releasingARoomStopsItOnce() {
-        // Arrange
         let sent = SentTyping()
         let ledger = Self.ledger(time: ManualTimeSource(), sent: sent)
         ledger.deliver(.typing, in: Self.roomA)
 
-        // Act
         ledger.release(Self.roomA)
         ledger.deliver(.stopped, in: Self.roomA)
         ledger.release(Self.roomA)
 
-        // Assert
         #expect(sent.notices == [TypingNotice(Self.roomA, .typing), TypingNotice(Self.roomA, .stopped)])
     }
 
     /// With A announced and C never typed in, closing the window stops A once and sends nothing for C.
     @Test func releaseAllStopsEveryAnnouncedRoomAndNoOther() {
-        // Arrange
         let sent = SentTyping()
         let ledger = Self.ledger(time: ManualTimeSource(), sent: sent)
         ledger.deliver(.typing, in: Self.roomA)
 
-        // Act
         ledger.releaseAll()
         ledger.releaseAll()
 
-        // Assert
         #expect(sent.notices == [TypingNotice(Self.roomA, .typing), TypingNotice(Self.roomA, .stopped)])
         #expect(!sent.notices.contains { $0.room == Self.roomC })
         #expect(ledger.announced.isEmpty)
@@ -71,7 +62,6 @@ struct TypingLedgerTests {
 
     /// A composer typed at t0 and left alone is stopped by the ledger's timer exactly at t0 + 5 s, and the timer ends.
     @Test func pauseIsStoppedByTheLedgersTimerOnTheInjectedClock() async {
-        // Arrange
         let time = ManualTimeSource()
         let sent = SentTyping()
         let ledger = Self.ledger(time: time, sent: sent)
@@ -80,12 +70,10 @@ struct TypingLedgerTests {
         ledger.typed(in: Self.roomA, by: composer, stopsAt: composer.typingStopDeadline)
         await time.settle()
 
-        // Act
         await time.advance(by: TypingPolicy.idleLimit - .milliseconds(1))
         let early = sent.notices
         await time.advance(by: .milliseconds(1))
 
-        // Assert
         #expect(early == [TypingNotice(Self.roomA, .typing)])
         #expect(sent.notices == [TypingNotice(Self.roomA, .typing), TypingNotice(Self.roomA, .stopped)])
         #expect(ledger.announced.isEmpty)
@@ -95,7 +83,6 @@ struct TypingLedgerTests {
     /// A composer typed in again before the deadline moves it: the timer wakes at the first deadline, finds the user still
     /// typing, and stops the room only 5 s after the last keystroke.
     @Test func keystrokeBeforeTheDeadlineMovesTheStop() async {
-        // Arrange
         let time = ManualTimeSource()
         let sent = SentTyping()
         let ledger = Self.ledger(time: time, sent: sent)
@@ -107,12 +94,10 @@ struct TypingLedgerTests {
         _ = composer.keystroke()
         ledger.typed(in: Self.roomA, by: composer, stopsAt: composer.typingStopDeadline)
 
-        // Act
         await time.advance(by: .seconds(2))
         let atFirstDeadline = sent.notices
         await time.advance(by: .seconds(3))
 
-        // Assert
         #expect(atFirstDeadline == [TypingNotice(Self.roomA, .typing)])
         #expect(sent.notices == [TypingNotice(Self.roomA, .typing), TypingNotice(Self.roomA, .stopped)])
         #expect(time.sleeperCount == 0)

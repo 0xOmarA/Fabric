@@ -25,10 +25,8 @@ import Testing
     /// Each line written to an echoing process is awaited as it comes back, the exit is awaited once its input
     /// closed, and the line stream holds exactly what was echoed.
     @Test func echoedLinesArriveOnDemandAndTheExitIsAwaited() async throws {
-        // Arrange
         let process = try Self.echo(named: "echo-lines", output: .lines)
 
-        // Act
         try process.send(line: "one")
         let first = await process.output.firstLine { $0 == "one" }
         try process.send(line: "two")
@@ -40,7 +38,6 @@ import Testing
             streamed.append(line)
         }
 
-        // Assert
         #expect(first == .found("one"))
         #expect(second == .found("two"))
         #expect(exit == .exited(0))
@@ -50,17 +47,14 @@ import Testing
     /// A test step's wait for an exit ends with `HarnessFailure.cancelled` when its task is cancelled, while a cleanup's
     /// wait for the same process still ends with the exit once it comes.
     @Test func exitWaitOfATestStepEndsOnCancellationAndTheCleanupWaitGetsTheExit() async throws {
-        // Arrange
         let process = try Self.echo(named: "echo-exit", output: .lines)
         let step = Task { try await process.waitForExit() }
 
-        // Act
         step.cancel()
         let failure = await #expect(throws: HarnessFailure.self) { _ = try await step.value }
         process.closeInput()
         let exit = await process.exited()
 
-        // Assert
         #expect(failure == .cancelled(what: "echo-exit to exit"))
         #expect(exit == .exited(0))
     }
@@ -68,17 +62,14 @@ import Testing
     /// A watched log delivers each line the process appends to its log file as a line event, keeps the file as the
     /// log, and ends its line stream at the exit, so a wait for a line that never came ends instead of hanging.
     @Test func watchedLogDeliversAppendedLinesAndEndsAtTheExit() async throws {
-        // Arrange
         let process = try Self.echo(named: "echo-log", output: .watchedLog)
 
-        // Act
         try process.send(line: #"INFO Listening on ["tcp:127.0.0.1:4242"]"#)
         let listening = await process.output.firstLine { $0.contains("Listening on") }
         process.closeInput()
         let exit = await process.exited()
         let missing = await process.output.firstLine { $0.contains("never logged") }
 
-        // Assert
         #expect(listening == .found(#"INFO Listening on ["tcp:127.0.0.1:4242"]"#))
         #expect(exit == .exited(0))
         #expect(missing == .ended)
@@ -88,15 +79,12 @@ import Testing
     /// The default spec gives a wrapped program the production grace, which the wrapper renders as fifty 100 ms
     /// checks before `SIGKILL`; the immediate grace renders none.
     @Test func defaultSpecRendersTheProductionGraceAsFiftyChecks() throws {
-        // Arrange
         let spec = ProcessSpec(
             name: "any", executable: URL(filePath: "/usr/bin/true"), logFile: try TestScratch.newFolder(named: "grace").appending(path: "any.log"))
 
-        // Act
         let standard = ManagedProcess.lifelineScript(grace: spec.lifelineGrace)
         let immediate = ManagedProcess.lifelineScript(grace: .immediate)
 
-        // Assert
         #expect(spec.lifelineGrace == .standard)
         #expect(LifelineGrace.standard.duration == .seconds(5))
         #expect(standard.contains("while [ $n -lt 50 ]"))
@@ -106,13 +94,10 @@ import Testing
     /// A short tool's status and both of its streams come back once it exited, also when it writes far more than a
     /// pipe holds before it reads its input.
     @Test func commandRunnerReturnsStatusAndBothStreamsOfAToolThatWritesBeforeReading() async throws {
-        // Arrange
         let script = "head -c 200000 /dev/zero | tr '\\0' a; cat >&2; exit 3"
 
-        // Act
         let output = try await CommandRunner.run("/bin/sh", ["-c", script], input: Data("from the input".utf8))
 
-        // Assert
         #expect(output.status == 3)
         #expect(output.standardOutput == String(repeating: "a", count: 200_000))
         #expect(output.standardError == "from the input")
@@ -120,18 +105,15 @@ import Testing
 
     /// A template clone copies the whole folder tree in one call and refuses a destination that exists, naming it.
     @Test func templateCloneCopiesTheTreeAndRefusesAnExistingDestination() throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "clone")
         let source = folder.appending(path: "template/db", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: source.appending(path: "nested"), withIntermediateDirectories: true)
         try Data("rocks".utf8).write(to: source.appending(path: "nested/CURRENT"))
         let destination = folder.appending(path: "instance-db", directoryHint: .isDirectory)
 
-        // Act
         try TemplateBuilder.clone(source, to: destination)
         let again = #expect(throws: HarnessFailure.self) { try TemplateBuilder.clone(source, to: destination) }
 
-        // Assert
         #expect(try Data(contentsOf: destination.appending(path: "nested/CURRENT")) == Data("rocks".utf8))
         guard case .fileSystem(let operation, _, let reason) = again else {
             Issue.record("expected a file-system failure, got \(String(describing: again))")
@@ -143,14 +125,11 @@ import Testing
 
     /// The kernel's process table answers for this process and for a pid that is not in use.
     @Test func processStatusReadsTheKernelTableWithoutATool() {
-        // Arrange
         let own = getpid()
 
-        // Act
         let running = ProcessStatus.of(own)
         let unused = ProcessStatus.of(Int32.max)
 
-        // Assert
         #expect(running == .running)
         #expect(unused == .gone)
     }
@@ -158,18 +137,15 @@ import Testing
     /// A server that logs its listening line is asked for `/versions` exactly once and is then ready on the port it
     /// logged; a server that exits before it listens fails the start with its exit and log.
     @Test func readinessIsTheListeningLineAndOneVersionsRequest() async throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "readiness")
         let standIn = try StandInServer.write(named: "fake-ok", in: folder, script: StandInServer.answering(status: 200))
         let launcher = StandInServer.launcher(executable: standIn)
 
-        // Act
         let running = try await launcher.start(
             configuration: ServerConfiguration(), directory: folder.appending(path: "server"), registrationToken: "t")
         await TuwunelLauncher.terminate(running.process)
         let requests = running.process.logTail(lines: 50).split(separator: "\n").filter { $0.hasPrefix("REQUEST ") }
 
-        // Assert
         #expect(requests == ["REQUEST GET /_matrix/client/versions"])
         #expect(running.baseURL.port.map { $0 > 0 } == true)
     }
@@ -179,7 +155,6 @@ import Testing
     /// never as requests the harness made. The probes ask for paths of their own, so a real probe of `GET /` cannot
     /// change them.
     @Test func standInAnswersStrayProbesApartFromTheHarnessRequests() async throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "stray")
         let standIn = try StandInServer.write(named: "fake-probed", in: folder, script: StandInServer.answering(status: 200))
         let launcher = StandInServer.launcher(executable: standIn)
@@ -187,14 +162,12 @@ import Testing
             configuration: ServerConfiguration(), directory: folder.appending(path: "server"), registrationToken: "t")
         let port = try #require(running.baseURL.port)
 
-        // Act
         let fetched = await StrayRequest.send(
             path: "/fetch-probe", authority: "127.0.0.1:\(port)", headers: StrayRequest.nodeFetch, to: running.baseURL)
         let named = await StrayRequest.send(path: "/named-probe", authority: "localhost:\(port)", to: running.baseURL)
         await TuwunelLauncher.terminate(running.process)
         let lines = running.process.logTail(lines: 50).split(separator: "\n")
 
-        // Assert
         #expect(fetched == .answered(status: 421))
         #expect(named == .answered(status: 421))
         #expect(lines.filter { $0.hasPrefix("REQUEST ") } == ["REQUEST GET /_matrix/client/versions"])
@@ -204,18 +177,15 @@ import Testing
     /// A `/versions` answer other than 200 after the listening line fails the start at once, after that one request:
     /// readiness is never retried.
     @Test func versionsAnswerOtherThanOkFailsTheStartAfterOneRequest() async throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "not-ready")
         let standIn = try StandInServer.write(named: "fake-503", in: folder, script: StandInServer.answering(status: 503))
         let launcher = StandInServer.launcher(executable: standIn)
 
-        // Act
         let failure = await #expect(throws: HarnessFailure.self) {
             _ = try await launcher.start(
                 configuration: ServerConfiguration(), directory: folder.appending(path: "server"), registrationToken: "t")
         }
 
-        // Assert
         guard case .notReady(_, let reason, let tail) = failure else {
             Issue.record("expected notReady, got \(String(describing: failure))")
             return
@@ -226,18 +196,15 @@ import Testing
 
     /// A server that exits before its listening line fails the start with its own exit and log, at its exit.
     @Test func serverExitingBeforeItListensFailsTheStartWithItsExitAndLog() async throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "early-exit")
         let standIn = try StandInServer.write(named: "fake-exit", in: folder, script: "echo 'fatal: no database' >&2\nexit 4")
         let launcher = StandInServer.launcher(executable: standIn)
 
-        // Act
         let failure = await #expect(throws: HarnessFailure.self) {
             _ = try await launcher.start(
                 configuration: ServerConfiguration(), directory: folder.appending(path: "server"), registrationToken: "t")
         }
 
-        // Assert
         guard case .processExited(let name, let exit, let tail) = failure else {
             Issue.record("expected processExited, got \(String(describing: failure))")
             return
@@ -251,14 +218,12 @@ import Testing
     /// the test that waits, named after the process. Each registers as it begins, also for a process that already
     /// ended; while the process runs, both stay pending until its exit ends them.
     @Test func exitWaitsArePendingWaitsOfTheirTestUntilTheExitEndsThem() async throws {
-        // Arrange
         let ended = try Self.echo(named: "echo-ended", output: .lines)
         ended.closeInput()
         let running = try Self.echo(named: "echo-running", output: .lines)
         let own = RunningTest.test(id: String(describing: try #require(Test.current).id))
         let runningExit: @Sendable (PendingWait) -> Bool = { $0.test == own && $0.awaits == "echo-running to exit" }
 
-        // Act
         let cleanupWait = await Self.firstWait { _ = await ended.exited() }
         let stepWait = try await Self.firstWait { _ = try await ended.waitForExit() }
         /* Both register, so the sightings below find the running process's waits instead of parking the test. */
@@ -273,7 +238,6 @@ import Testing
         let exits = try await [cleanup.value, step.value]
         let after = PendingWaits.shared.pending.filter { $0.test == own }
 
-        // Assert
         #expect(during == [first, second])
         #expect(exits == [.exited(0), .exited(0)])
         #expect(after.isEmpty)
@@ -284,7 +248,6 @@ import Testing
     /// while the server stays silent it is pending until cancelling the start ends it, stops the server and fails the
     /// start as cancelled.
     @Test func readinessWaitIsAPendingWaitOfItsTestUntilTheStartEnds() async throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "silent")
         let pipe = try await NamedPipe.make(named: "never-written", in: folder)
         let standIn = try StandInServer.write(named: "fake-silent", in: folder, script: "exec cat \(pipe.quoted)")
@@ -297,7 +260,6 @@ import Testing
             }
         }
 
-        // Act
         let closedServerWait = await Self.firstWait {
             _ = try? await launcher.start(
                 configuration: ServerConfiguration(), directory: folder.appending(path: "closed"), registrationToken: "t",
@@ -315,7 +277,6 @@ import Testing
         let failure = await #expect(throws: HarnessFailure.self) { _ = try await silent.value }
         let after = PendingWaits.shared.pending.filter { $0.test == own }
 
-        // Assert
         #expect(during == [readiness])
         #expect(failure == .cancelled(what: readinessWait))
         #expect(after.isEmpty)

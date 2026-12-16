@@ -24,17 +24,14 @@ struct SpacesCapabilityTests {
     /// the spaces rail lists the space.
     @Test func createSpaceFromCreateSpaceReachesNioAndTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
 
-            // Act
             let space = try await app.createRoom(NewRoomTyping(name: "Guild", people: [bob.user], isSpace: true))
             try await app.settle("the space in the rail") { (try? app.session.rail.displayed.contains { $0.id == space }) == true }
 
-            // Assert
             let invited = try await bob.invitedRooms()
             let joined = try await bob.join(space.rawValue)
             let history = try await bob.stateHistory(in: space)
@@ -55,7 +52,6 @@ struct SpacesCapabilityTests {
     /// holds its `m.space.parent`, and Bob's nio reads the child event in the space's history.
     @Test func createRoomInAChosenSpaceListsItAsTheSpacesChildAtTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let space = try await scenario.server.createRoom(as: alice, CapabilityRoomSetup(name: "Guild", members: [bob.account], isSpace: true))
@@ -63,10 +59,8 @@ struct SpacesCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.chooseSpace(space)
 
-            // Act
             let room = try await app.createRoom(NewRoomTyping(name: "Design"))
 
-            // Assert
             let spaceState = try await scenario.server.state(of: space, as: bob.account)
             let roomState = try await scenario.server.state(of: room, as: alice)
             let children = try await scenario.server.children(of: space, as: bob.account)
@@ -85,7 +79,6 @@ struct SpacesCapabilityTests {
     /// choosing it scopes the room list to that room.
     @Test(arguments: HomeserverKind.allCases) func spaceFromNioShowsInTheRailAndScopesTheList(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let space = try await scenario.server.createRoom(as: bob.account, CapabilityRoomSetup(name: "Guild", members: [alice], isSpace: true))
@@ -99,13 +92,11 @@ struct SpacesCapabilityTests {
                 return listed.isSuperset(of: [design, elsewhere])
             }
 
-            // Act
             try await app.chooseSpace(space)
             try await app.settle("the list scoped to the space") {
                 (try? app.session.listModel.content.items.map(\.id).contains(elsewhere)) == false
             }
 
-            // Assert
             let session = try app.session
             let index = session.rail.displayed.firstIndex { $0.id == space }
             #expect(index.flatMap(session.rail.title(at:)) == "Guild")
@@ -118,7 +109,6 @@ struct SpacesCapabilityTests {
     /// lists the room.
     @Test(arguments: HomeserverKind.allCases) func browseSpaceJoinsItsRoomAtTuwunel(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let space = try await scenario.server.createRoom(
@@ -130,13 +120,11 @@ struct SpacesCapabilityTests {
             try await app.chooseSpace(space)
             let page = try await app.browse(space)
 
-            // Act
             try await app.pressRowButton(FormsCopy.join, ofRoomNamed: "Design", in: page)
             try await app.settle("the room joined and listed") {
                 page.model.state.joined.contains(design) && (try? app.session.listModel.content.items.contains { $0.id == design }) == true
             }
 
-            // Assert
             let member = try await scenario.server.membership(of: alice.userID, in: design, as: bob.account)
             let history = try await bob.stateHistory(in: design).all("m.room.member", stateKey: alice.userID.rawValue)
             #expect(member?.string("membership") == "join")

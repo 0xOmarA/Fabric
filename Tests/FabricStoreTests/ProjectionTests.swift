@@ -12,17 +12,14 @@ struct ProjectionTests {
     /// commit pipeline throws `projectionOrder` naming the offender and the whole transaction rolls back, the body's
     /// row included (backbone 2.3).
     @Test func projectionMarkingEarlierStageThrows() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let registry = try ProjectionRegistry([PerEventProbe(), EarlierStageMarker()])
         let writer = try await fixture.writer(registry: registry)
 
-        // Act
         let failure = await #expect(throws: StoreFailure.self) {
             try await writer.insertProbe(label: "body row")
         }
 
-        // Assert
         #expect(failure == .projectionOrder(EarlierStageMarker.name))
         #expect(try await fixture.labels() == [])
     }
@@ -30,47 +27,38 @@ struct ProjectionTests {
     /// The registry refuses a projection whose output another projection of the same stage consumes: projections of one
     /// stage have no order among them, so the consumer could run before its producer (backbone 2.3).
     @Test func registryRefusesAnOutputConsumedAtTheSameStage() {
-        // Arrange
         let projections: [any Projection] = [RoomTotals(), SameStageSummaryConsumer()]
 
-        // Act
         let failure = #expect(throws: ProjectionRegistryError.self) {
             _ = try ProjectionRegistry(projections)
         }
 
-        // Assert
         #expect(failure == .outputConsumedAtOrBeforeItsStage(producer: RoomTotals.name, consumer: SameStageSummaryConsumer.name))
     }
 
     /// Projection names key logs, audits and `StoreFailure`, so the registry refuses two projections with one name.
     @Test func registryRefusesTwoProjectionsWithOneName() {
-        // Arrange
         let projections: [any Projection] = [RoomTotals(), RoomTotals()]
 
-        // Act
         let failure = #expect(throws: ProjectionRegistryError.self) {
             _ = try ProjectionRegistry(projections)
         }
 
-        // Assert
         #expect(failure == .duplicateName(RoomTotals.name))
     }
 
     /// The commit record's dirty set holds both the body's marks and the projection's output marks, and a reader sees
     /// the projection's rows at the record's version (backbone 2.3, 2.5).
     @Test func committedRecordCarriesTheBodyMarksAndTheProjectionOutput() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let writer = try await fixture.writer(registry: try ProjectionRegistry([RoomTotals()]))
         let room = try RoomId("!counted:example.org")
 
-        // Act
         let record = try await writer.insertProbe(room: room.rawValue, label: "a", amount: 5)
         let totals = try await fixture.readers().read { snapshot throws(StoreFailure) in
             try snapshot.query(ProbeTotals.stored, room.rawValue)
         }
 
-        // Assert
         #expect(record.changes == DirtySet([.timeline: [.room(room)], .summary: [.room(room)]]))
         #expect(totals.value == [ProbeTotalRow(room: room.rawValue, total: 5)])
         #expect(totals.version == record.version)
@@ -79,13 +67,11 @@ struct ProjectionTests {
     /// An isolatable failure inside one room's savepoint rolls back that room's rows and dirty marks only; the other
     /// room's rows, marks and projection output commit (backbone 2.7).
     @Test func failedRoomSavepointDiscardsItsRowsAndMarksAndTheRestCommits() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let writer = try await fixture.writer(registry: try ProjectionRegistry([RoomTotals()]))
         let good = try RoomId("!good:example.org")
         let bad = try RoomId("!bad:example.org")
 
-        // Act
         let committed = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) {
             txn throws(StoreFailure) -> StoreFailure? in
             try txn.isolated(.room(good)) { room throws(StoreFailure) in
@@ -102,7 +88,6 @@ struct ProjectionTests {
             }
         }
 
-        // Assert
         #expect(committed.value == .constraint(ConstraintName(kind: .check, detail: "injected")))
         #expect(committed.record.changes == DirtySet([.timeline: [.room(good)], .summary: [.room(good)]]))
         #expect(try await fixture.labels() == ["good"])
@@ -112,13 +97,11 @@ struct ProjectionTests {
     /// before stays, the projection output and consumption made inside are discarded, so the commit-time run applies
     /// the kept room again and its total matches its committed rows (backbone 2.7).
     @Test func rolledBackNestedSavepointKeepsTheMarksHeldBeforeIt() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let writer = try await fixture.writer(registry: try ProjectionRegistry([RoomTotals()]))
         let kept = try RoomId("!kept:example.org")
         let discarded = try RoomId("!discarded:example.org")
 
-        // Act
         let committed = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) {
             txn throws(StoreFailure) -> StoreFailure? in
             try txn.isolated(.room(kept)) { outer throws(StoreFailure) -> StoreFailure? in
@@ -141,7 +124,6 @@ struct ProjectionTests {
             try snapshot.query(ProbeTotals.stored, kept.rawValue) + snapshot.query(ProbeTotals.stored, discarded.rawValue)
         }
 
-        // Assert
         #expect(committed.value == .constraint(ConstraintName(kind: .check, detail: "injected")))
         #expect(committed.record.changes == DirtySet([.timeline: [.room(kept)], .summary: [.room(kept)]]))
         #expect(totals.value == [ProbeTotalRow(room: kept.rawValue, total: 1)])
@@ -151,13 +133,11 @@ struct ProjectionTests {
     /// Projections run inside a room's savepoint consume that room's marks, so the commit-time run does not apply them
     /// a second time.
     @Test func roomProjectionsRunInsideTheSavepointAreNotRunAgainAtCommit() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let counter = ApplyCounter()
         let writer = try await fixture.writer(registry: try ProjectionRegistry([counter]))
         let room = try RoomId("!once:example.org")
 
-        // Act
         _ = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) { txn throws(StoreFailure) in
             try txn.isolated(.room(room)) { inner throws(StoreFailure) in
                 try inner.execute(ProbeInsert.item, Parameters(room.rawValue, "x", Int64(1)), effect: .changes([.timeline: [.room(room)]]))
@@ -165,14 +145,12 @@ struct ProjectionTests {
             }
         }
 
-        // Assert
         #expect(counter.applied == [DirtySet([.timeline: [.room(room)]])])
     }
 
     /// A room run in parts applies each projection to the marks the room added since its previous run only, and the
     /// commit-time run finds nothing left of the room.
     @Test func secondRunOfARoomAppliesOnlyTheMarksAddedSinceTheFirst() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let counter = ApplyCounter()
         let writer = try await fixture.writer(registry: try ProjectionRegistry([counter]))
@@ -180,7 +158,6 @@ struct ProjectionTests {
         let first = try EventId("$first")
         let second = try EventId("$second")
 
-        // Act
         _ = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) { txn throws(StoreFailure) in
             for event in [first, second] {
                 try txn.isolated(.room(room)) { inner throws(StoreFailure) in
@@ -192,14 +169,12 @@ struct ProjectionTests {
             }
         }
 
-        // Assert
         #expect(counter.applied == [DirtySet([.timeline: [.room(room), .event(room, first)]]), DirtySet([.timeline: [.event(room, second)]])])
     }
 
     /// The commit-time run applies what no room run took: a mark recorded in a room after that room's run and the marks
     /// of a room that never ran, and nothing the room run already applied.
     @Test func commitRunAppliesTheMarksLeftAfterRoomRunsOnly() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let counter = ApplyCounter()
         let writer = try await fixture.writer(registry: try ProjectionRegistry([counter]))
@@ -207,7 +182,6 @@ struct ProjectionTests {
         let other = try RoomId("!other:example.org")
         let late = try EventId("$late")
 
-        // Act
         _ = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) { txn throws(StoreFailure) in
             try txn.isolated(.room(projected)) { inner throws(StoreFailure) in
                 try inner.execute(ProbeInsert.item, Parameters(projected.rawValue, "early", Int64(1)), effect: .changes([.timeline: [.room(projected)]]))
@@ -218,20 +192,17 @@ struct ProjectionTests {
             try txn.execute(ProbeInsert.item, Parameters(other.rawValue, "other", Int64(1)), effect: .changes([.timeline: [.room(other)]]))
         }
 
-        // Assert
         #expect(counter.applied == [DirtySet([.timeline: [.room(projected)]]), DirtySet([.timeline: [.event(projected, late), .room(other)]])])
     }
 
     /// A projection that fails inside a room's savepoint consumes nothing: the marks its stage took, recorded before the
     /// savepoint, go back to the stage, so the commit-time run applies them.
     @Test func failedRoomRunGivesItsMarksBackToTheCommitRun() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let projection = FailingOnceCounter()
         let writer = try await fixture.writer(registry: try ProjectionRegistry([projection]))
         let room = try RoomId("!retried:example.org")
 
-        // Act
         let committed = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) {
             txn throws(StoreFailure) -> StoreFailure? in
             try txn.execute(ProbeInsert.item, Parameters(room.rawValue, "x", Int64(1)), effect: .changes([.timeline: [.room(room)]]))
@@ -245,7 +216,6 @@ struct ProjectionTests {
             }
         }
 
-        // Assert
         #expect(committed.value == .constraint(ConstraintName(kind: .check, detail: "first apply fails")))
         #expect(projection.attempts == 2)
         #expect(projection.applied == [DirtySet([.timeline: [.room(room)]])])
@@ -254,18 +224,15 @@ struct ProjectionTests {
     /// A write with the `bookkeeping` effect commits its row but marks nothing, so its record has an empty dirty set
     /// and no subscriber receives it.
     @Test func bookkeepingWritesPublishNoChanges() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let feed = ChangeFeed()
         let subscription = feed.subscribe(Set(InputKind.allCases))
         let writer = try await fixture.writer(feed: feed)
 
-        // Act
         let record = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) { txn throws(StoreFailure) in
             try txn.execute(ProbeInsert.item, Parameters("!r:example.org", "bookkeeping", Int64(1)), effect: .bookkeeping)
         }.record
 
-        // Assert
         #expect(record.changes.isEmpty)
         #expect(subscription.drain() == [])
         #expect(try await fixture.labels() == ["bookkeeping"])

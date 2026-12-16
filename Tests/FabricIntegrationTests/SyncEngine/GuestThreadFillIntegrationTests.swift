@@ -25,7 +25,6 @@ struct GuestThreadFillIntegrationTests {
     @Test
     func roomMessagesRouteClosesThreadGapsFromStoredRowsOrFillsThroughMessages() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let bob = try await fixture.peer("bob")
             let owner = try await fixture.acquire()
             let pages = GuestThreadPages(fixture: fixture, owner: owner)
@@ -34,7 +33,6 @@ struct GuestThreadFillIntegrationTests {
             try await GuestThreads.closeMainGaps(of: covered.room, pages: pages, owner: owner)
             try await fixture.net.proxy.resetCounters()
 
-            // Act
             let first = await pages.controller.paginate(.threadGap(filled.gap, targetReplies: try VisibleItemTarget(500)))
             let messagesAfterFirst = try await GuestThreads.requests(containing: "/messages", fixture: fixture)
             let second = await pages.controller.paginate(.threadGap(covered.gap, targetReplies: try VisibleItemTarget(500)))
@@ -48,7 +46,6 @@ struct GuestThreadFillIntegrationTests {
             await bob.stop()
             await owner.release()
 
-            // Assert
             #expect(GuestThreads.stop(of: first) == .gapClosed, "\(first)")
             #expect(GuestThreads.requests(of: first) >= 3)
             #expect(messagesAfterFirst == GuestThreads.requests(of: first))

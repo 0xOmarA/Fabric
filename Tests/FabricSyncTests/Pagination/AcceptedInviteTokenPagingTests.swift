@@ -13,7 +13,6 @@ struct AcceptedInviteTokenPagingTests {
     /// A page above the live sync's gap carries Carol's join with `tok-page` among its events and, in `state`, Dave's
     /// leave whose `prev_content` is the join with `tok-state`: both tokens are recorded.
     @Test func scrollbackPageRecordsTheTokensOfItsMemberEvents() async throws {
-        // Arrange
         let fixture = try await PaginationFixture.make(try ServerRoom(tag: "sb", head: 31))
         try await fixture.createRoom()
         try await fixture.applySync(try fixture.room.sync(since: nil, limit: 10, epoch: 1))
@@ -24,18 +23,15 @@ struct AcceptedInviteTokenPagingTests {
         let page = try JSONDocument.parse(Array(#"{"start":"t21","end":"t20","chunk":[\#(carol)],"state":[\#(dave)]}"#.utf8)).root.value()
         await fixture.server.script(.messages, .body(page))
 
-        // Act
         _ = await fixture.controller.paginate(.visibleGap(gap, targetVisibleItems: try VisibleItemTarget(1)))
         let tokens = try await Self.tokens(fixture)
 
-        // Assert
         #expect(tokens == ["tok-page", "tok-state"])
     }
 
     /// Opening a permalink to Carol's join, which carries `tok-ctx`, fetches its `/context`, whose `state` holds Erin's
     /// member event with `tok-erin` in its `prev_content`: both tokens are recorded.
     @Test func contextAnswerRecordsTheTokensOfItsMemberEvents() async throws {
-        // Arrange
         let fixture = try await PaginationFixture.make(try ServerRoom(tag: "cx", head: 31))
         try await fixture.createRoom()
         try await fixture.applySync(try fixture.room.sync(since: nil, limit: 10, epoch: 1))
@@ -47,11 +43,9 @@ struct AcceptedInviteTokenPagingTests {
             Array(#"{"event":\#(focus),"events_before":[],"events_after":[],"state":[\#(erin)],"start":"c1","end":"c2"}"#.utf8)).root.value()
         await fixture.server.script(.context, .body(answer))
 
-        // Act
         _ = await fixture.controller.paginate(.focus(fixture.room.room, try EventId("$carol-ctx")))
         let tokens = try await Self.tokens(fixture)
 
-        // Assert
         #expect(tokens == ["tok-ctx", "tok-erin"])
     }
 

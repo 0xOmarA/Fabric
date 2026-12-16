@@ -13,7 +13,6 @@ struct WithheldDepartureTests {
     /// The withheld deactivation then a revoked device: the session ended elsewhere and the journal stays empty; a
     /// local fault in the same place may have sent the request, so that departure enters the journal unconfirmed.
     @Test func withheldOperationFollowedByARevokedDeviceIsNotTheDeparture() async throws {
-        // Arrange
         let account = try AccountDepartureTests.account
         let consent = DestructiveConsent(confirming: .account(account))
         let revoked = DeviceSessionEnd.retired(.deviceRevoked(.hardLogout))
@@ -26,11 +25,9 @@ struct WithheldDepartureTests {
             account: account, runner: ScriptedRunner(end: .ended(.failed(.localFault))), journal: faultJournal,
             session: EndsAfterTheFirstRead(end: revoked), time: ManualTimeSource().timeSource)
 
-        // Act
         let withheldOutcome = await withheld.depart(DeactivateAccountOperation(erasure: .keepContent), consent: consent, responder: CancellingResponder())
         let faultOutcome = await fault.depart(DeactivateAccountOperation(erasure: .keepContent), consent: consent, responder: CancellingResponder())
 
-        // Assert
         #expect(withheldOutcome == .sessionEndedElsewhere(revoked))
         #expect(withheldJournal.entries.isEmpty)
         #expect(faultOutcome == .journalEnteredUnconfirmed(.loggingOut(.stoppingOwners)))

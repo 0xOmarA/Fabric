@@ -11,7 +11,6 @@ struct ActivityReadingTests {
     /// not idle, settled on both sources but not on the network alone; once both answers came and the tasks ended it is
     /// idle; the count is the snapshot's at both moments.
     @Test func eachConditionReadsAsItsWaiterWouldWithTasksParkedAtExternalWaits() async throws {
-        // Arrange
         let activity = Activity.tracked()
         let lanes = Mutex<[TrackedResumer<Void, Never>]>([])
         let roots = ["net.exchange", "keychain.lane"].map { source in
@@ -24,7 +23,6 @@ struct ActivityReadingTests {
         await activity.quiescent()
         let parkedCount = try #require(activity.snapshot?.quiescences)
 
-        // Act
         let parked = ReadingsOfEveryCondition(activity)
         lanes.withLock { $0 }.forEach { _ = $0.resume(returning: ()) }
         for root in roots {
@@ -33,7 +31,6 @@ struct ActivityReadingTests {
         let ended = ReadingsOfEveryCondition(activity)
         let endedCount = try #require(activity.snapshot?.quiescences)
 
-        // Assert
         #expect(parked.quiescent == ActivityReading(quiescences: parkedCount, condition: .holds))
         #expect(parked.idle?.condition == .unmet)
         #expect(parked.networkOnly?.condition == .unmet)
@@ -47,19 +44,16 @@ struct ActivityReadingTests {
     /// A task holding a raw wait is busy: no condition holds while it is; once it ends every one does and the count has
     /// moved by exactly one. An untracked activity counts nothing and gives no reading.
     @Test func aBusyTaskLeavesEveryConditionUnmetAndItsEndMovesTheCountByOne() async {
-        // Arrange
         let activity = Activity.tracked()
         let gate = RawGate()
         let before = activity.reading(.quiescent)
         let root = activity.root("raw") { await gate.hold() }
 
-        // Act
         let busy = ReadingsOfEveryCondition(activity)
         gate.open()
         await root.value
         let ended = ReadingsOfEveryCondition(activity)
 
-        // Assert
         #expect(before == ActivityReading(quiescences: 0, condition: .holds))
         #expect([busy.quiescent, busy.idle, busy.networkOnly, busy.bothSources].map { $0?.condition } == Array(repeating: .unmet, count: 4))
         #expect([ended.quiescent, ended.idle, ended.networkOnly, ended.bothSources] == Array(repeating: ActivityReading(quiescences: 1, condition: .holds), count: 4))

@@ -14,14 +14,12 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct KeptPicturesCompositionTests {
     @Test func sentPreviewsShareTheAccountPictureBudgetAndPurge() throws {
-        // Arrange
         let image = try Self.image(side: 100)
         let cost = image.bytesPerRow * image.height
         let kept = KeptPictures(cap: cost)
         let address = try MxcUri("mxc://fabric.test/cover")
         let transaction = try TransactionId("cover")
 
-        // Act
         kept.keep(image, for: address)
         kept.keepUpload(image, for: transaction)
         let stored = kept.uploadPreview(for: transaction)
@@ -32,7 +30,6 @@ struct KeptPicturesCompositionTests {
         kept.keepUpload(image, for: transaction)
         kept.decodedImagesPurged(.warning)
 
-        // Assert
         #expect(stored === image)
         #expect(replaced == nil)
         #expect(afterRelease == 0)
@@ -43,7 +40,6 @@ struct KeptPicturesCompositionTests {
     /// Twenty panel-sized pictures (20 MiB) are kept; the account's repository hears that the app was hidden and halves
     /// its decoded pictures, and the window's kept pictures are halved with them.
     @Test func theWindowsKeptPicturesPurgeWithTheAccountsRepository() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let kept = open.session.keptPictures
         let panel = try Self.image(side: 512)
@@ -53,12 +49,10 @@ struct KeptPicturesCompositionTests {
         let before = kept.bytes
         let cost = panel.bytesPerRow * panel.height
 
-        // Act
         await open.session.surface.media.repository.applicationHidden()
         let after = kept.bytes
         await open.close()
 
-        // Assert
         #expect(before == 20 * cost)
         #expect(before > KeptPictures.byteCap / 2)
         #expect(after <= KeptPictures.byteCap / 2)

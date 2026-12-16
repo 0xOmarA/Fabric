@@ -16,14 +16,11 @@ struct EpisodeCustodianTests {
     /// Two episodes' environments over the same parts hold one custodian, the one the parts hold, so a sealing key one
     /// episode makes available is available to every reader of the process.
     @Test func everyEpisodeSharesTheProcessCustodian() async throws {
-        // Arrange
         let parts = try await AgentEpisodeFixture.parts(named: "custodian", time: ManualTimeSource().timeSource)
 
-        // Act
         let composed = try AgentRuntimes.environment(of: parts, safetyPasses: AgentEventFeed())
         let episode = try AgentRuntimes.environment(of: parts, safetyPasses: AgentEventFeed())
 
-        // Assert
         #expect(composed.custodian === episode.custodian)
     }
 }

@@ -8,14 +8,12 @@ import Testing
 struct SuiteDriverScrollTests {
     /// Mistake: a set leaving the view where it was, scrolling past the document's end, or taking a fraction outside 0 to 1.
     @Test func aFractionScrollsTheAreaThereAndOneOutsideIsRefused() throws {
-        // Arrange
         let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 200, height: 100))
         scroll.hasVerticalScroller = true
         let document = FlippedDocument(frame: NSRect(x: 0, y: 0, width: 200, height: 500))
         scroll.documentView = document
         let area = try #require(AccessibilityElement(scroll))
 
-        // Act
         let half = SuiteDriverCommands.setText("0.5", on: area, application: NSApplication.shared)
         let atHalf = scroll.contentView.bounds.minY
         let end = SuiteDriverCommands.setText("1", on: area, application: NSApplication.shared)
@@ -23,7 +21,6 @@ struct SuiteDriverScrollTests {
         let outside = SuiteDriverCommands.setText("1.5", on: area, application: NSApplication.shared)
         let afterOutside = scroll.contentView.bounds.minY
 
-        // Assert
         #expect(half && atHalf == 200)
         #expect(end && atEnd == 400)
         #expect(!outside && afterOutside == 400)

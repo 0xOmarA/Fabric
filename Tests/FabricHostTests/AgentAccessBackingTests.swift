@@ -38,7 +38,6 @@ struct AgentAccessBackingTests {
     /// account; after the owner imported its withdrawal it reads `cancelled` with that origin, the commit woke the
     /// demand, and the demand let the account go.
     @Test func submittedCommandReadsQueuedThenItsWithdrawalCancelsItAndReleasesTheDemand() async throws {
-        // Arrange
         let host = try await ComposedHost.build(named: "backing", HostSettleTests.manualApp)
         let manual = try host.manual
         let runtime = try ProcessRuntime(environment: host.environment.runtime, agentStatus: host.environment.agentStatus, logouts: host.environment.logouts)
@@ -60,7 +59,6 @@ struct AgentAccessBackingTests {
         let relaying = manual.activity.root("test.relays") { await relays.run(access: access, activity: manual.activity) { _ in } }
         let quiescence = try host.quiescence
 
-        // Act
         _ = try await operations.submit(command)
         let queued = try await operations.operation(command.id)
         let queuedStatuses = try await source.statuses(of: account)
@@ -80,7 +78,6 @@ struct AgentAccessBackingTests {
         await relaying.value
         await host.settleAfterQuit()
 
-        // Assert
         guard case .found(let waiting) = queued, case .found(let finished) = ended else {
             Issue.record("the command was not found: \(queued), \(ended)")
             return
@@ -99,7 +96,6 @@ struct AgentAccessBackingTests {
     /// A command of the user's own (not of agent access) waiting in the inbox demands nothing: the operation rule of 2.4
     /// counts agent commands only.
     @Test func userCommandInTheInboxDemandsNothing() async throws {
-        // Arrange
         let host = try await ComposedHost.build(named: "backing-user", HostSettleTests.manualApp)
         let runtime = try ProcessRuntime(environment: host.environment.runtime, agentStatus: host.environment.agentStatus, logouts: host.environment.logouts)
         let access = ProcessAccess(initial: runtime)
@@ -113,11 +109,9 @@ struct AgentAccessBackingTests {
         let room = try RoomId("!invited:fabric.test")
         let command = try Command(MembershipCommand(room: room, action: .leave), lane: .serial(.room(room)), origin: .ui)
 
-        // Act
         _ = try await source.operations(for: account).submit(command)
         let statuses = try await source.statuses(of: account)
 
-        // Assert
         #expect(statuses.isEmpty)
     }
 }
@@ -130,7 +124,6 @@ extension AgentAccessBackingTests {
     /// after a refusal a missing event of the account's own does not prove it left, since a server answers 404 for a
     /// room it holds the account only invited to (N28L-9).
     @Test func importedCommandReadsItsIntentsStatusAndItsSettlementByTheShownLeaveWakesTheFollowUpAndTheDemand() async throws {
-        // Arrange
         let host = try await ComposedHost.build(named: "backing-imported", HostSettleTests.manualApp)
         let manual = try host.manual
         let world = try await BackingWorld.provisioned(host)
@@ -152,7 +145,6 @@ extension AgentAccessBackingTests {
         let running = manual.activity.root("test.runtime") { await world.runtime.run() }
         let quiescence = try host.quiescence
 
-        // Act
         _ = try await operations.submit(command)
         try await quiescence.settle(untilExchanges: nil)
         await demand.follow([world.account])
@@ -179,7 +171,6 @@ extension AgentAccessBackingTests {
         await following.value
         await host.settleAfterQuit()
 
-        // Assert
         guard case .found(let live) = imported, case .found(let ended) = finished else {
             Issue.record("the command was not found: \(imported), \(finished)")
             return
@@ -204,7 +195,6 @@ extension AgentAccessBackingTests {
     /// reads the imported intent's status, because the inbox is read first (`CommandNaming`). Read the other way round,
     /// the store read would come before the import and the inbox read after it, and the lookup would answer `unknown`.
     @Test func importRightAfterTheLookupsFirstReadStillNamesTheCommand() async throws {
-        // Arrange
         let host = try await ComposedHost.build(named: "backing-lookup", HostSettleTests.manualApp)
         let manual = try host.manual
         let quiescence = try host.quiescence
@@ -218,14 +208,12 @@ extension AgentAccessBackingTests {
         let command = try Command(MembershipCommand(room: room, action: .leave), lane: .serial(.room(room)), origin: Self.clientA)
         _ = try await operations.submit(command)
 
-        // Act
         let looked = try await operations.operation(command.id)
         let firstReads = owner.firstReads
         await world.runtime.quit(.terminating)
         await owner.stopped()
         await host.settleAfterQuit()
 
-        // Assert
         #expect(firstReads == 1)
         guard case .found(let record) = looked else {
             Issue.record("the command was not found: \(looked)")
@@ -239,7 +227,6 @@ extension AgentAccessBackingTests {
     /// An account's keys are derived from the HMAC of `fabric.agentAccess.server|<store ID>` under its sealing key's
     /// `agentAccessServer` derivation, for the store whose identity the store's meta names.
     @Test func accessKeysDeriveFromTheAgentAccessServerKeyOverTheStoresIdentity() async throws {
-        // Arrange
         let host = try await ComposedHost.build(named: "backing-keys", HostSettleTests.manualApp)
         let world = try await BackingWorld.provisioned(host)
         let keys = ProcessAccessKeys(access: world.access)
@@ -252,10 +239,8 @@ extension AgentAccessBackingTests {
             .authenticationCode(for: Array("fabric.agentAccess.server|".utf8) + store.bytes)
         let expected = AccountAccessKeys(derivingFrom: SecretBytes(code), store: store)
 
-        // Act
         let derived = try await keys.keys(for: world.account)
 
-        // Assert
         #expect(derived.store == store)
         #expect(derived.token.withSecretBytes { $0 } == expected.token.withSecretBytes { $0 })
         #expect(derived.command.withSecretBytes { $0 } == expected.command.withSecretBytes { $0 })
@@ -265,7 +250,6 @@ extension AgentAccessBackingTests {
     /// Once the custody check finds the Keychain locked, the account's keys answer `account_unavailable(locked)`, and an
     /// account the process holds no store of answers `account_unavailable(storage)`.
     @Test func lockedSealingKeyAnswersAccountUnavailableLocked() async throws {
-        // Arrange
         let host = try await ComposedHost.build(named: "backing-locked", HostSettleTests.manualApp)
         let world = try await BackingWorld.provisioned(host)
         let keys = ProcessAccessKeys(access: world.access)
@@ -275,11 +259,9 @@ extension AgentAccessBackingTests {
         host.environment.keychain.set(.locked)
         _ = await custody.check(world.account, deadline: .background)
 
-        // Act
         let locked = await Self.failure { () async throws(ToolError) in _ = try await keys.keys(for: world.account) }
         let unknown = await Self.failure { () async throws(ToolError) in _ = try await keys.keys(for: stranger) }
 
-        // Assert
         #expect(locked == .accountUnavailable(.locked))
         #expect(unknown == .accountUnavailable(.storage))
     }

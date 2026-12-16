@@ -14,7 +14,6 @@ struct IdentifierAndFileSearchTests {
     /// A typed identifier matches complete spellings, including the same words with spaces under M9.
     /// Leading and trailing extensions do not consume page slots or count as matches.
     @Test func identifiersRequireBothBoundariesAcrossPages() async throws {
-        // Arrange
         let newer = TestEvent.text("leading-extension", "use old_retry_backoff_ms", at: 105)
         let suffix = TestEvent.text("trailing-extension", "use retry_backoff_ms.bak", at: 104)
         let complete = TestEvent.text("complete-identifier", "set retry_backoff_ms", at: 103)
@@ -24,7 +23,6 @@ struct IdentifierAndFileSearchTests {
         let pager = Self.pager(file)
         let query = Q.words("retry_backoff_ms")
 
-        // Act
         let first = try await Self.page(pager, query: query, sort: .newest)
         let next = try #require(first.next)
         let last = try await Self.page(pager, query: query, sort: .newest, after: next)
@@ -32,7 +30,6 @@ struct IdentifierAndFileSearchTests {
         let relevant = try await Self.page(pager, query: query, sort: .relevance)
         let counts = try await pager.counts(Self.request(query, sort: .newest))
 
-        // Assert
         #expect(first.hits.map(\.event) == [complete.id])
         #expect(last.hits.map(\.event) == [spaces.id])
         #expect(last.next == nil)
@@ -44,7 +41,6 @@ struct IdentifierAndFileSearchTests {
 
     /// A complete identifier can share an OR group with a regular word.
     @Test func anotherAlternativeCanMatchWithoutAnIdentifier() async throws {
-        // Arrange
         let longer = TestEvent.text("contains-identifier", "old_retry_backoff_ms is obsolete", at: 103)
         let alternative = TestEvent.text("alternative-word", "the fallback is enabled", at: 102)
         let file = try await Self.open([longer, alternative])
@@ -52,10 +48,8 @@ struct IdentifierAndFileSearchTests {
         let word = QueryCondition(excluded: false, test: .term("fallback", beginning: false))
         let query = Q.all(QueryRequirement(anyOf: [term, word]))
 
-        // Act
         let answer = try await Self.page(Self.pager(file), query: query, sort: .relevance)
 
-        // Assert
         #expect(answer.hits.map(\.event) == [alternative.id])
         #expect(answer.next == nil)
         await file.close()
@@ -63,7 +57,6 @@ struct IdentifierAndFileSearchTests {
 
     /// has:file includes both file and image events and leaves plain text out.
     @Test func filesIncludeDocumentsAndImages() async throws {
-        // Arrange
         let image = TestEvent(
             id: TestIDs.event("file-filter-image"), type: "m.room.message", timestamp: 103,
             content: ["msgtype": "m.image", "body": "lapwing.png", "url": "mxc://example.org/lapwingPNG"])
@@ -75,13 +68,11 @@ struct IdentifierAndFileSearchTests {
         let pager = Self.pager(file)
         let query = Q.all(Q.require(.has(.file)))
 
-        // Act
         let first = try await Self.page(pager, query: query, sort: .newest)
         let next = try #require(first.next)
         let last = try await Self.page(pager, query: query, sort: .newest, after: next)
         let counts = try await pager.counts(Self.request(query, sort: .newest))
 
-        // Assert
         #expect(first.hits.map(\.event) == [image.id])
         #expect(last.hits.map(\.event) == [document.id])
         #expect(last.next == nil)
@@ -94,7 +85,6 @@ struct IdentifierAndFileSearchTests {
     /// notes-colour-tokens.txt; `notes` finds every file. A message's own words keep the identifier rule: `notes-photo`
     /// does not find "old_notes-photo" written in a message.
     @Test func aFileNameIsFoundByAnyRunOfItsParts() async throws {
-        // Arrange
         let firstPhoto = Self.attachment("notes-photo-one", "m.image", "notes-photo-1.png", at: 106)
         let secondPhoto = Self.attachment("notes-photo-two", "m.image", "notes-photo-2.png", at: 105)
         let tokens = Self.attachment("notes-colour-tokens", "m.file", "notes-colour-tokens.txt", at: 104)
@@ -103,14 +93,12 @@ struct IdentifierAndFileSearchTests {
         let file = try await Self.open([firstPhoto, secondPhoto, tokens, plan, written])
         let pager = Self.pager(file)
 
-        // Act
         let photos = try await Self.found("notes-photo", in: pager)
         let whole = try await Self.found("notes-colour-tokens.txt", in: pager)
         let withoutExtension = try await Self.found("notes-colour-tokens", in: pager)
         let middle = try await Self.found("colour-tokens", in: pager)
         let notes = try await Self.found("notes", in: pager)
 
-        // Assert
         #expect(photos == [firstPhoto.id, secondPhoto.id])
         #expect(whole == [tokens.id])
         #expect(withoutExtension == [tokens.id])

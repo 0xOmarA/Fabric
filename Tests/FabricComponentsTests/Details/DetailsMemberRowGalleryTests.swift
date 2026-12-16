@@ -9,7 +9,6 @@ struct DetailsMemberRowGalleryTests {
     /// A member's role and name stay fixed as the native More button becomes reachable.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func memberMoreKeepsTheColumns(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let colours = DetailsGalleryPictures.palette(appearance)
         let name = NSTextField(labelWithString: "")
         let role = NSTextField(labelWithString: "Moderator")
@@ -23,7 +22,6 @@ struct DetailsMemberRowGalleryTests {
         let size = CGSize(width: 360, height: 60)
         more.isHidden = true
 
-        // Act
         let resting = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in DetailsGalleryPictures.card(face, size: size, appearance: appearance) })
         let before = (name.frame, role.frame)
         more.isHidden = false
@@ -32,7 +30,6 @@ struct DetailsMemberRowGalleryTests {
         try GalleryOutput.details.save(resting, as: "detail-member-rest-\(appearance)")
         try GalleryOutput.details.save(active, as: "detail-member-more-\(appearance)")
 
-        // Assert
         #expect(name.frame == before.0 && role.frame == before.1)
         #expect(more.frame.width == 26 && more.frame.height == 26)
         #expect(more.frame.minX - role.frame.maxX == 10)
@@ -42,7 +39,6 @@ struct DetailsMemberRowGalleryTests {
     /// A request gives its note and time the same column as the name and keeps available actions trailing.
     @Test(arguments: [false, true], ComponentGalleryAppearance.allCases)
     func requestedMembershipKeepsTheSecondaryLine(canApprove: Bool, appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let colours = DetailsGalleryPictures.palette(appearance)
         let name = NSTextField(labelWithString: "Mara Avery")
         name.textColor = colours.ink
@@ -62,12 +58,10 @@ struct DetailsMemberRowGalleryTests {
         let face = DetailsMemberRowFace(inset: 28, portrait: try Self.portrait(), name: name, detail: detail, time: time,
                                         actions: actions, fitActions: actions.place)
 
-        // Act
         let size = CGSize(width: 580, height: 60)
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in DetailsGalleryPictures.card(face, size: size, appearance: appearance) })
         try GalleryOutput.details.save(bitmap, as: "detail-request-\(canApprove ? "both" : "decline")-\(appearance)")
 
-        // Assert
         #expect(detail.frame.minX == name.frame.minX && detail.frame.minY > name.frame.minY)
         #expect(detail.frame.maxX < actions.frame.minX && decline.frame.height == 26)
         #expect(time.frame.minY == detail.frame.minY && detail.frame.maxX < time.frame.minX)
@@ -93,7 +87,6 @@ struct DetailsMemberRowGalleryTests {
     /// A pending invitation uses the same portrait and line with an absent, available or held action.
     @Test(arguments: InvitationAction.allCases, ComponentGalleryAppearance.allCases)
     func pendingInvitationFitsItsIdentity(action: InvitationAction, appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let colours = DetailsGalleryPictures.palette(appearance)
         let name = NSTextField(labelWithString: "Mara Avery")
         name.textColor = colours.ink
@@ -111,12 +104,10 @@ struct DetailsMemberRowGalleryTests {
             return revoke.frame.minX - 12
         }
 
-        // Act
         let size = CGSize(width: 400, height: 60)
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in DetailsGalleryPictures.card(face, size: size, appearance: appearance) })
         try GalleryOutput.details.save(bitmap, as: "detail-invitation-\(action.rawValue)-\(appearance)")
 
-        // Assert
         #expect(reason.frame.minX - portrait.frame.maxX == 12)
         #expect(revoke.isHidden == (action == .readOnly) && revoke.isEnabled != working)
         #expect(!reason.isHidden && reason.stringValue == "Pending · Invited by Celia")

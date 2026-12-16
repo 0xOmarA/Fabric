@@ -14,12 +14,10 @@ struct RunnerTemporaryFolderTests {
     /// folder is gone once the run ended. The selection arguments of each `swift test` call are exactly the ones
     /// `--print-calls` prints for the run, so the selection tests that read the printed calls read what runs.
     @Test func runnerGivesEveryToolATemporaryFolderOfItsRunInsideTheRepositoryAndDeletesIt() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let testTmp = Self.testTmp(of: repository)
         let printed = try await RunnerCalls.printed("all", runner: repository.runner, environment: repository.environment)
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["all"], environment: repository.environment)
         let calls = try repository.lines(of: repository.environmentLog).map { $0.split(separator: "\t").map(String.init) }
         let left = (try? FileManager.default.contentsOfDirectory(atPath: testTmp.path(percentEncoded: false))) ?? []
@@ -28,7 +26,6 @@ struct RunnerTemporaryFolderTests {
             return Array(words.drop { $0 != "--xunit-output" }.dropFirst(2))
         }
 
-        // Assert
         #expect(result.status == 0)
         #expect(calls.map { $0.first ?? "" } == ["lint", "swift", "swift", "lint"] + Array(repeating: "swift", count: 9))
         #expect(calls.allSatisfy { $0.count == 5 && $0[3] == "present" && $0[4] == "inherited" })
@@ -47,7 +44,6 @@ struct RunnerTemporaryFolderTests {
     /// the lock of a test process folder inside it, and deletes it once they are gone. A folder whose locks are
     /// free goes even when its name holds the pid of a live process (pids are reused).
     @Test func runnerKeepsTheFolderOfAKilledRunWhileItsProcessesLiveAndDeletesItAfterwards() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let testTmp = Self.testTmp(of: repository)
         let orphanedTool = testTmp.appending(path: "run-orphaned", directoryHint: .isDirectory)
@@ -64,7 +60,6 @@ struct RunnerTemporaryFolderTests {
         let toolHolder = try await FlockHolder.start(holding: orphanedTool.appending(path: "run.lock"))
         let testHolder = try await FlockHolder.start(holding: testLock)
 
-        // Act
         let whileAlive = try await Tooling.run(repository.runner, arguments: ["unit"], environment: repository.environment)
         let leftWhileAlive = try FileManager.default.contentsOfDirectory(atPath: testTmp.path(percentEncoded: false)).sorted()
         let keptFiles = (try? FileManager.default.contentsOfDirectory(atPath: orphanedTool.appending(path: "tmp").path(percentEncoded: false))) ?? []
@@ -73,7 +68,6 @@ struct RunnerTemporaryFolderTests {
         let afterwards = try await Tooling.run(repository.runner, arguments: ["unit"], environment: repository.environment)
         let leftAfterwards = try FileManager.default.contentsOfDirectory(atPath: testTmp.path(percentEncoded: false)).sorted()
 
-        // Assert
         #expect(whileAlive.status == 0)
         #expect(leftWhileAlive.filter { $0.hasPrefix("run-") } == ["run-orphaned", "run-testing"])
         #expect(keptFiles == ["TemporaryDirectory.abc"])
@@ -87,7 +81,6 @@ struct RunnerTemporaryFolderTests {
     /// a file under the mount point is immutable until the detach, so a sweep that deleted before detaching would fail
     /// to delete the folder, as it would on a real mount.
     @Test func runnerDetachesAStandInVolumeAndDeletesItsFolder() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let abandoned = Self.testTmp(of: repository).appending(path: "run-killed", directoryHint: .isDirectory)
         let volume = abandoned.appending(path: "test-scratch/4242-0000beef/disk/volume", directoryHint: .isDirectory)
@@ -103,12 +96,10 @@ struct RunnerTemporaryFolderTests {
             .write(to: repository.mounts, atomically: true, encoding: .utf8)
         let environment = repository.environment.merging(["FABRIC_TUWUNEL": "/nonexistent/tuwunel"]) { _, new in new }
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["unit"], environment: environment)
         let detaches = try repository.lines(of: repository.hdiutilLog)
         let folderLeft = FileManager.default.fileExists(atPath: abandoned.path(percentEncoded: false))
 
-        // Assert
         #expect(result.status == 1)
         #expect(result.standardError.contains("tuwunel is missing"))
         #expect(!result.standardError.contains("cannot delete the abandoned run folder"))
@@ -119,16 +110,13 @@ struct RunnerTemporaryFolderTests {
 
     /// A run that fails in its preflight still deletes its temporary folder.
     @Test func runnerDeletesItsTemporaryFolderWhenThePreflightFails() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let environment = repository.environment.merging(["FABRIC_TUWUNEL": "/nonexistent/tuwunel"]) { _, new in new }
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["unit"], environment: environment)
         let left =
             (try? FileManager.default.contentsOfDirectory(atPath: Self.testTmp(of: repository).path(percentEncoded: false))) ?? []
 
-        // Assert
         #expect(result.status == 1)
         #expect(result.standardError.contains("tuwunel is missing"))
         #expect(left == [".runs.lock"])

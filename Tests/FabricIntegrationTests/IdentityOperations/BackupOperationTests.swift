@@ -19,21 +19,18 @@ extension IdentityOperationTests {
     @Test
     func resetBackupRestoresFirstThenReplacesKeyAndVersion() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
             let old = try await scenario.enableBackup(identity)
             let unlocked = try await scenario.unlock(identity.recoveryKey)
             let id = try await scenario.device.start(try PreparedIdentityOperation.resetBackup(.restoreFirst, defaultKey: unlocked))
             let device = scenario.device
 
-            // Act
             async let ended = device.drive(id, stimulus: .testCommits)
             var restores = device.jobs.restores.makeAsyncIterator()
             let restored = await restores.next()
             try await device.write { txn throws(StoreFailure) in try BackupRows.finishRestore(of: old, in: &txn) }
             let outcome = try await ended
 
-            // Assert
             let current = try await scenario.driver.send("get_backup_version").member("version").decode(String.self, at: "version")
             let oldVersion = try await scenario.server.request(
                 RawAdminRequest(method: .get, path: "/_matrix/client/v3/room_keys/version/\(old.rawValue)"), as: scenario.alice)
@@ -53,7 +50,6 @@ extension IdentityOperationTests {
     @Test
     func resetBackupRestoresAgainAfterAnEarlierRestoreFinished() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
             let old = try await scenario.enableBackup(identity)
             let device = scenario.device
@@ -62,13 +58,11 @@ extension IdentityOperationTests {
             let id = try await device.start(try PreparedIdentityOperation.resetBackup(.restoreFirst, defaultKey: unlocked))
             let restores = device.jobs.restores
 
-            // Act
             async let ended = device.drive(id, stimulus: .testCommits)
             let restored = await NamedWait.until("the reset asks for a restore") { await restores.first { _ in true } }
             try await device.write { txn throws(StoreFailure) in try BackupRows.finishRestore(of: old, in: &txn) }
             let outcome = try await ended
 
-            // Assert
             let current = try await scenario.driver.send("get_backup_version").member("version").decode(String.self, at: "version")
             #expect(restored == old)
             #expect(outcome == .succeeded || outcome == .removed)
@@ -86,7 +80,6 @@ extension IdentityOperationTests {
     @Test
     func resetBackupWhenThisDeviceHoldsEveryServerKeyReplacesWithoutConsent() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
             let old = try await scenario.enableBackup(identity)
             let device = scenario.device
@@ -99,7 +92,6 @@ extension IdentityOperationTests {
             let adoptions = device.jobs.adoptions
             let before = try await scenario.driver.send("get_backup_version").member("version").decode(Int64.self, at: "count")
 
-            // Act
             async let ended = device.drive(id, stimulus: .testCommits)
             let restored = await NamedWait.until("the reset asks for a restore") { await restores.first { _ in true } }
             try await device.write { txn throws(StoreFailure) in try BackupRows.finishRestore(of: old, in: &txn) }
@@ -110,7 +102,6 @@ extension IdentityOperationTests {
             let outcome = try await ended
             let status = try await device.status(id)
 
-            // Assert
             let current = try await scenario.driver.send("get_backup_version").member("version").decode(String.self, at: "version")
             #expect(before == 5)
             #expect(restored == old)
@@ -128,7 +119,6 @@ extension IdentityOperationTests {
     @Test
     func resetBackupWithKeysOnlyOnTheServerAsksConsentNamingTheCount() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
             let old = try await scenario.enableBackup(identity)
             try await Self.uploadServerOnlyKeys(5, to: old, in: scenario)
@@ -138,7 +128,6 @@ extension IdentityOperationTests {
             let restores = device.jobs.restores
             let callsBefore = device.jobs.recorded.count
 
-            // Act
             async let ended = device.drive(id, stimulus: .testCommits)
             _ = await NamedWait.until("the reset asks for a restore") { await restores.first { _ in true } }
             try await device.write { txn throws(StoreFailure) in try BackupRows.finishRestore(of: old, in: &txn) }
@@ -146,7 +135,6 @@ extension IdentityOperationTests {
             let status = try await device.status(id)
             let consent = try await device.store.read { txn throws(StoreFailure) in try IdentityOperations.consentRequest(of: id, in: txn) }
 
-            // Assert
             let current = try await scenario.driver.send("get_backup_version").member("version")
             #expect(status == .ended(.consentRequired))
             #expect(consent == .keysAtRisk(5))
@@ -162,7 +150,6 @@ extension IdentityOperationTests {
     @Test
     func resetBackupConsentCoversOnlyTheCountItNamed() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
             let old = try await scenario.enableBackup(identity)
             try await Self.uploadServerOnlyKeys(5, to: old, in: scenario)
@@ -170,7 +157,6 @@ extension IdentityOperationTests {
             let unlocked = try await scenario.unlock(identity.recoveryKey)
             let short = try await device.start(try PreparedIdentityOperation.resetBackup(.acceptedLoss(keysAtRisk: 4), defaultKey: unlocked))
 
-            // Act
             _ = try await device.drive(short)
             let shortStatus = try await device.status(short)
             let shortConsent = try await device.store.read { txn throws(StoreFailure) in try IdentityOperations.consentRequest(of: short, in: txn) }
@@ -179,7 +165,6 @@ extension IdentityOperationTests {
             let fullOutcome = try await device.drive(full)
             let after = try await scenario.driver.send("get_backup_version").member("version").decode(String.self, at: "version")
 
-            // Assert
             #expect(shortStatus == .ended(.consentRequired))
             #expect(shortConsent == .keysAtRisk(5))
             #expect(between == old.rawValue)
@@ -197,7 +182,6 @@ extension IdentityOperationTests {
     @Test
     func enableBackupLosingToAWinnerThatStoresItsKeyLaterAdoptsTheWinner() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
             let keyId = try #require(try await scenario.checker.check(keys: [identity.keyBase64]).defaultKey)
             let device = scenario.device
@@ -214,12 +198,10 @@ extension IdentityOperationTests {
             let unlocked = try await scenario.unlock(identity.recoveryKey)
             let advanced = device.advances.count
 
-            // Act
             let run = try await device.perform(try PreparedIdentityOperation.enableBackup(defaultKey: unlocked))
             let outcome = try await scenario.settled(run)
             let status = try await device.status(run.id)
 
-            // Assert
             let created = try #require(winner.first)
             let current = try await scenario.driver.send("get_backup_version").member("version").decode(String.self, at: "version")
             let held = try await device.heldKeys()
@@ -242,7 +224,6 @@ extension IdentityOperationTests {
     @Test
     func enableBackupFindingAVersionJustCreatedElsewhereAdoptsItOnceItsKeyIsStored() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
             let keyId = try #require(try await scenario.checker.check(keys: [identity.keyBase64]).defaultKey)
             let device = scenario.device
@@ -259,12 +240,10 @@ extension IdentityOperationTests {
             let unlocked = try await scenario.unlock(identity.recoveryKey)
             let advanced = device.advances.count
 
-            // Act
             let run = try await device.perform(try PreparedIdentityOperation.enableBackup(defaultKey: unlocked))
             let outcome = try await scenario.settled(run)
             let status = try await device.status(run.id)
 
-            // Assert
             let created = try #require(existing.first)
             let current = try await scenario.driver.send("get_backup_version").member("version").decode(String.self, at: "version")
             let held = try await device.heldKeys()
@@ -286,7 +265,6 @@ extension IdentityOperationTests {
     @Test
     func enableBackupWhoseVersionIsSupersededBeforeAdoptionYieldsToTheLaterVersion() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
             let keyId = try #require(try await scenario.checker.check(keys: [identity.keyBase64]).defaultKey)
             let device = scenario.device
@@ -302,11 +280,9 @@ extension IdentityOperationTests {
             let unlocked = try await scenario.unlock(identity.recoveryKey)
             let advanced = device.advances.count
 
-            // Act
             let run = try await device.perform(try PreparedIdentityOperation.enableBackup(defaultKey: unlocked))
             let outcome = try await scenario.settled(run)
 
-            // Assert
             let winner = try #require(later.first)
             let current = try await scenario.driver.send("get_backup_version").member("version").decode(String.self, at: "version")
             let held = try await device.heldKeys()
@@ -330,7 +306,6 @@ extension IdentityOperationTests {
     @Test
     func enableBackupWhoseVersionIsSupersededAfterItsKeyWriteYieldsToTheLaterVersion() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
             let keyId = try #require(try await scenario.checker.check(keys: [identity.keyBase64]).defaultKey)
             let device = scenario.device
@@ -348,11 +323,9 @@ extension IdentityOperationTests {
             let unlocked = try await scenario.unlock(identity.recoveryKey)
             let advanced = device.advances.count
 
-            // Act
             let run = try await device.perform(try PreparedIdentityOperation.enableBackup(defaultKey: unlocked))
             let outcome = try await scenario.settled(run)
 
-            // Assert
             let winner = try #require(later.first)
             let current = try await scenario.driver.send("get_backup_version").member("version").decode(String.self, at: "version")
             let report = try await scenario.checker.check(keys: [identity.keyBase64])
@@ -377,7 +350,6 @@ extension IdentityOperationTests {
     @Test
     func enableBackupWhoseKeyIsOverwrittenAfterItsReadBackStoresItAgain() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
             let keyId = try #require(try await scenario.checker.check(keys: [identity.keyBase64]).defaultKey)
             let device = scenario.device
@@ -392,11 +364,9 @@ extension IdentityOperationTests {
             }
             let unlocked = try await scenario.unlock(identity.recoveryKey)
 
-            // Act
             let run = try await device.perform(try PreparedIdentityOperation.enableBackup(defaultKey: unlocked))
             let outcome = try await scenario.settled(run)
 
-            // Assert
             let current = try await scenario.driver.send("get_backup_version").member("version").decode(String.self, at: "version")
             let report = try await scenario.checker.check(keys: [identity.keyBase64])
             #expect(outcome == .succeeded)
@@ -421,7 +391,6 @@ extension IdentityOperationTests {
     @Test
     func enableBackupLosingToAWinnerWhoseKeyNeverArrivesEndsAfterItsLastRead() async throws {
         try await IdentityScenario.with(winnerKeyWait: WinnerKeyWait(pause: .milliseconds(200), looks: 3)) { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
             let device = scenario.device
             let winner = Recorded<WinnerBackup>()
@@ -433,11 +402,9 @@ extension IdentityOperationTests {
             let mark = device.sender.requests.count
             let advanced = device.advances.count
 
-            // Act
             let run = try await device.perform(try PreparedIdentityOperation.enableBackup(defaultKey: unlocked))
             let status = try await device.status(run.id)
 
-            // Assert
             let created = try #require(winner.first)
             let current = try await scenario.driver.send("get_backup_version").member("version").decode(String.self, at: "version")
             let reads = device.sender.requests.dropFirst(mark).filter { $0.operation == .getAccountData && $0.target.contains("m.megolm_backup.v1") }

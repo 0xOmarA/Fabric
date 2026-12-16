@@ -18,13 +18,10 @@ struct BackupSignatureAttemptsTests {
     /// signature. The operation writes the signature `OperationRecording.missLimit` times, once per read-back that missed
     /// the previous write, then moves on to its last phase.
     @Test func aSignatureTheServerNeverKeepsIsWrittenAtMostTheMissLimitThenTheOperationMovesOn() async throws {
-        // Arrange
         let scene = try await SigningScene.make()
 
-        // Act
         let run = try await scene.runAgainstAServerThatDropsTheSignature(rounds: 12)
 
-        // Assert
         #expect(run.writes == Int(OperationRecording.missLimit))
         #expect(run.position == .main(scene.finishIndex))
     }
@@ -32,16 +29,13 @@ struct BackupSignatureAttemptsTests {
     /// A signature write persisted with its attempts comes back with them after a restart, and one persisted by a build
     /// before the write counted them (`["signingWrite", version]`) decodes as the first attempt.
     @Test func aPersistedSignatureWriteKeepsItsAttemptsAndAnOlderOneDecodesAsTheFirst() throws {
-        // Arrange
         let version = ServerBackupVersion(version: try BackupVersionID("1"), algorithm: BackupTrustEvaluation.algorithm, authData: JSONObject(), count: 0)
         let current = BackupStep.signingWrite(version, attempts: 2)
         let older: JSONValue = [.string("signingWrite"), version.jsonValue()]
 
-        // Act
         let restored = try BackupStep(json: try JSONDocument.parse(current.jsonValue().encoded()).root)
         let upgraded = try BackupStep(json: try JSONDocument.parse(older.encoded()).root)
 
-        // Assert
         #expect(restored == current)
         #expect(upgraded == .signingWrite(version, attempts: 0))
     }

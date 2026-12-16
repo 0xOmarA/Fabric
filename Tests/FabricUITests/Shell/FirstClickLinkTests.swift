@@ -29,7 +29,6 @@ struct FirstClickLinkTests {
     }
 
     @Test func thePreviewCardAndTheSharedLinksTakeTheFirstClick() throws {
-        // Arrange
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         let host = FlippedContainerView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
@@ -51,12 +50,10 @@ struct FirstClickLinkTests {
         footer.frame = CGRect(x: 200, y: 320, width: 140, height: 20)
         host.addSubview(footer)
 
-        // Act
         let cardAnswer = Self.answer(preview)
         let linkAnswer = Self.answer(link)
         let footerAnswer = Self.answer(footer)
 
-        // Assert
         #expect(cardAnswer.hitIsTheView && cardAnswer.takes, "the preview card: \(cardAnswer)")
         #expect(linkAnswer.hitIsTheView && linkAnswer.takes, "the text link: \(linkAnswer)")
         #expect(footerAnswer.hitIsTheView && footerAnswer.takes, "the footer link: \(footerAnswer)")

@@ -19,17 +19,14 @@ struct AccountDepartureTests {
     /// A deactivation that succeeded enters the journal for the account with the confirmation's consent, and the
     /// departure reports the stage the journal answered.
     @Test func succeededDeactivationEntersTheJournalWithTheSameConsent() async throws {
-        // Arrange
         let account = try Self.account
         let runner = ScriptedRunner(end: .ended(.succeeded))
         let journal = RecordingJournal(stage: .loggingOut(.stoppingOwners))
         let consent = DestructiveConsent(confirming: .account(account))
         let departure = AccountDeparture(account: account, runner: runner, journal: journal, session: StandingSession(), time: ManualTimeSource().timeSource)
 
-        // Act
         let outcome = await departure.depart(DeactivateAccountOperation(erasure: .eraseContent), consent: consent, responder: CancellingResponder())
 
-        // Assert
         #expect(outcome == .journalEntered(.loggingOut(.stoppingOwners), .notReported))
         #expect(runner.ran == [DeactivateAccountOperation.kindID])
         #expect(journal.entries == [JournalEntryRecord(account: account, consent: consent)])
@@ -39,7 +36,6 @@ struct AccountDepartureTests {
     /// account not owned here, a cancelled departure) leaves the account as it is while its session exists: the
     /// journal is never entered.
     @Test func unsuccessfulOperationsNeverEnterTheJournal() async throws {
-        // Arrange
         let account = try Self.account
         let ends: [OwnerOperationEnd] = [
             .ended(.failed(.rejected(try ErrorCode("M_FORBIDDEN")))), .ended(.cancelled), .ended(.parked(.signedOut)), .notOwned,
@@ -48,14 +44,12 @@ struct AccountDepartureTests {
         let journal = RecordingJournal(stage: .loggingOut(.stoppingOwners))
         let consent = DestructiveConsent(confirming: .account(account))
 
-        // Act
         var outcomes: [DepartureOutcome] = []
         for end in ends {
             let departure = AccountDeparture(account: account, runner: ScriptedRunner(end: end), journal: journal, session: StandingSession(), time: ManualTimeSource().timeSource)
             outcomes.append(await departure.depart(LogoutAllOperation(), consent: consent, responder: CancellingResponder()))
         }
 
-        // Assert
         #expect(outcomes == ends.map(DepartureOutcome.stayed))
         #expect(journal.entries.isEmpty)
     }
@@ -63,21 +57,18 @@ struct AccountDepartureTests {
     /// A consent for another account (or another subject) sends nothing at all: the server never deactivates an
     /// account whose local data the consent does not cover.
     @Test func consentForAnotherSubjectSendsNothing() async throws {
-        // Arrange
         let account = try Self.account
         let other = try AccountKey("ffffffffffffffffffffffffffffffff")
         let runner = ScriptedRunner(end: .ended(.succeeded))
         let journal = RecordingJournal(stage: .loggingOut(.stoppingOwners))
         let departure = AccountDeparture(account: account, runner: runner, journal: journal, session: StandingSession(), time: ManualTimeSource().timeSource)
 
-        // Act
         let wrongAccount = await departure.depart(
             DeactivateAccountOperation(erasure: .keepContent), consent: DestructiveConsent(confirming: .account(other)), responder: CancellingResponder())
         let wrongSubject = await departure.depart(
             DeactivateAccountOperation(erasure: .keepContent), consent: DestructiveConsent(confirming: .keyBackup(account)),
             responder: CancellingResponder())
 
-        // Assert
         #expect(wrongAccount == .refused(.consentForAnotherSubject))
         #expect(wrongSubject == .refused(.consentForAnotherSubject))
         #expect(runner.ran.isEmpty)
@@ -87,16 +78,13 @@ struct AccountDepartureTests {
     /// When the server ended the session but the journal cannot be entered, the departure says so with the
     /// journal's typed failure.
     @Test func journalRefusalAfterSuccessIsReported() async throws {
-        // Arrange
         let account = try Self.account
         let journal = RecordingJournal(failure: .notSignedIn(.unknown(UnrecognizedStage(code: 99, detail: nil))))
         let departure = AccountDeparture(account: account, runner: ScriptedRunner(end: .ended(.succeeded)), journal: journal, session: StandingSession(), time: ManualTimeSource().timeSource)
 
-        // Act
         let outcome = await departure.depart(
             LogoutAllOperation(), consent: DestructiveConsent(confirming: .account(account)), responder: CancellingResponder())
 
-        // Assert
         #expect(outcome == .journalNotEntered(.notSignedIn(.unknown(UnrecognizedStage(code: 99, detail: nil)))))
         #expect(journal.entries.count == 1)
     }

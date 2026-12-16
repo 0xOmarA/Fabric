@@ -23,7 +23,6 @@ import WebRTC
     /// screen stream's video the screen's view, the extra stream's video feeds none and its audio is disabled; a later
     /// `video_muted` on the screen takes its track off the screen's view while its audio stays enabled.
     @Test func appliedOfferFeedsEachViewOnlyItsOwnStream() async throws {
-        // Arrange
         let engine = WebRTCCallEngine(configuration: .automated, time: ManualTimeSource().timeSource)
         let peer = try OfferingPeer(factory: engine.ensureFactory(), streams: [("cam", .audio), ("cam", .video), ("screen", .audio), ("screen", .video), ("extra", .audio), ("extra", .video)])
         let offer = try await peer.offer()
@@ -38,7 +37,6 @@ import WebRTC
             DescribedStream(id: MediaStreamID("screen"), purpose: .screenShare, audio: .unmuted, video: .muted),
         ])
 
-        // Act
         await engine.describeRemoteStreams(session, described)
         _ = try await engine.answer(session, SignallingPayload(SessionDescription(type: .offer, sdp: offer)))
         try views.attachScreenAfterTheAnswer(to: engine.live(session))
@@ -48,7 +46,6 @@ import WebRTC
         await engine.end(session)
         peer.close()
 
-        // Assert
         #expect(first.feeds == ["cam": [.cameraView, .firstFrameWatcher], "screen": [.screenView], "extra": []])
         #expect(first.playing == ["cam": true, "screen": true, "extra": false])
         #expect(second.feeds == ["cam": [.cameraView, .firstFrameWatcher], "screen": [], "extra": []])
@@ -60,7 +57,6 @@ import WebRTC
     /// describes as `m.screenshare` leaves the camera's view and feeds only the screen's view, while the stream it
     /// describes as `m.usermedia` takes the camera's view: a shared screen never draws in the camera's view.
     @Test func streamRedescribedAsTheScreenLeavesTheCameraView() async throws {
-        // Arrange
         let engine = WebRTCCallEngine(configuration: .automated, time: ManualTimeSource().timeSource)
         let peer = try OfferingPeer(factory: engine.ensureFactory(), streams: [("first", .audio), ("first", .video), ("second", .audio), ("second", .video)])
         let offer = try await peer.offer()
@@ -74,13 +70,11 @@ import WebRTC
             DescribedStream(id: MediaStreamID("second"), purpose: .userMedia, audio: .unmuted, video: .unmuted),
         ])
 
-        // Act
         await engine.describeRemoteStreams(session, swapped)
         let after = try Self.observe(engine, session, offer: offer, views: views)
         await engine.end(session)
         peer.close()
 
-        // Assert
         #expect(before.feeds == ["first": [.cameraView, .firstFrameWatcher], "second": []])
         #expect(after.feeds == ["first": [.screenView], "second": [.cameraView, .firstFrameWatcher]])
         #expect(after.playing == ["first": true, "second": true])
@@ -90,21 +84,18 @@ import WebRTC
     /// feeds the camera's view, where the first-frame watcher and the frame probes are, and its audio plays; its second
     /// stream feeds no view and its audio is disabled.
     @Test func peerWithoutMetadataHasItsFirstStreamDrawnAsTheCamera() async throws {
-        // Arrange
         let engine = WebRTCCallEngine(configuration: .automated, time: ManualTimeSource().timeSource)
         let peer = try OfferingPeer(factory: engine.ensureFactory(), streams: [("first", .audio), ("first", .video), ("second", .audio), ("second", .video)])
         let offer = try await peer.offer()
         let session = try await engine.prepare(MediaSessionRequest(iceServers: [], capture: Self.listenOnly))
         let views = try ViewRenderers.attachedBeforeTheAnswer(to: engine.live(session))
 
-        // Act
         _ = try await engine.answer(session, SignallingPayload(SessionDescription(type: .offer, sdp: offer)))
         try views.attachScreenAfterTheAnswer(to: engine.live(session))
         let observed = try Self.observe(engine, session, offer: offer, views: views)
         await engine.end(session)
         peer.close()
 
-        // Assert
         #expect(observed.feeds == ["first": [.cameraView, .firstFrameWatcher], "second": []])
         #expect(observed.playing == ["first": true, "second": false])
         #expect(observed.media == RemoteMedia(userMedia: .present(audio: .playing, video: .drawn), screenShare: .absent))
@@ -112,15 +103,12 @@ import WebRTC
 
     /// A Fabric offer labels its tracks with the stream the capture plan describes.
     @Test func offerLabelsItsTracksWithThePlansStream() async throws {
-        // Arrange
         let engine = WebRTCCallEngine(configuration: .automated, time: ManualTimeSource().timeSource)
         let session = try await engine.prepare(MediaSessionRequest(iceServers: [], capture: CapturePlan(audio: .receiveOnly, video: .synthetic(.frameCounter))))
 
-        // Act
         let offer = try await engine.makeOffer(session, .none)
         await engine.end(session)
 
-        // Assert
         let sections = RemoteSections(sdp: offer.revealForEngine().sdp).sections
         #expect(sections.filter { $0.kind == .video }.map(\.stream) == [.stream(LocalStream.userMediaID)])
     }

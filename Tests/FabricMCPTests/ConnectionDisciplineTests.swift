@@ -12,7 +12,6 @@ extension FabricMCPSuite {
         /// the frame that answers it; a request with a drop answer is answered by a line that settles it, and every
         /// other answer settles nothing.
         @Test func everyLineIsAcknowledgedOnceBeforeItsAnswer() async throws {
-            // Arrange
             let client = RigClient()
             let lines: [String] = [
                 initialize("1", revision: "2025-11-25"),
@@ -29,7 +28,6 @@ extension FabricMCPSuite {
             ]
             let answered: Set<RPCID> = [.int(1), .int(3), .int(4), .int(5), .int(6), .int(8), .int(11)]
 
-            // Act
             try await withServer(client) { client in
                 for line in lines {
                     client.send(line)
@@ -46,7 +44,6 @@ extension FabricMCPSuite {
                 }
             }
 
-            // Assert
             let frames = client.frames
             var acknowledgements: [LineSequence: [String]] = [:]
             var acknowledgedAt: [LineSequence: Int] = [:]
@@ -84,13 +81,11 @@ extension FabricMCPSuite {
         /// requests concurrently, so the test holds the `initialize` answer until the later `tools/list` answer is out,
         /// and collects until every asserted id is in rather than relying on any answer order.
         @Test func claudeChannelConnectionServesTheLegacyEraOnly() async throws {
-            // Arrange
             let hold = DescribeHold(passing: 1)
             let channel = RigClient(handler: FakeHandler(describeHold: hold), mode: .claudeChannel)
             let standard = RigClient()
             let asserted: Set<RPCID> = [.int(1), .int(2), .int(3), .int(4)]
 
-            // Act
             let channelLines = try await withServer(channel) { client in
                 client.send(modern("1", "server/discover"))
                 client.send(modern("2", "tools/list"))
@@ -112,7 +107,6 @@ extension FabricMCPSuite {
                 return try await client.lines(until: { try $0.json["id"].flatMap(RPCID.init(json:)) == .int(1) })
             }
 
-            // Assert
             let byID = try Dictionary(uniqueKeysWithValues: channelLines.compactMap { line -> (RPCID, ServerLine)? in
                 guard let id = try line.json["id"].flatMap(RPCID.init(json:)) else { return nil }
                 return (id, line)
@@ -132,11 +126,9 @@ extension FabricMCPSuite {
         /// A second hello on a measured connection closes it as unidentifiable without measuring again, so it cannot
         /// change the connection's mode or relay identity, and nothing sent after it is served.
         @Test func secondHelloClosesTheConnectionWithoutMeasuringAgain() async throws {
-            // Arrange
             let client = RigClient()
             let forged = BridgeHello(mode: .claudeChannel, parent: 1, relay: RelayIdentity.random(), resumed: true)
 
-            // Act
             let (before, after) = try await withServer(client) { client in
                 client.send(modern("1", "tools/list"))
                 let before = try await client.lines(until: { try $0.json["id"].flatMap(RPCID.init(json:)) == .int(1) })
@@ -146,7 +138,6 @@ extension FabricMCPSuite {
                 return (before, after)
             }
 
-            // Assert
             #expect(try before.last?.json["result"]?["tools"]?.count == 3)
             #expect(after == nil)
             #expect(client.connection.closeReason == .unidentifiable)

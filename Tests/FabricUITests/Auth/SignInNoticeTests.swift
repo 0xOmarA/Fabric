@@ -12,7 +12,6 @@ import Testing
 struct SignInNoticeTests {
     /// Every legacy sign-in failure maps to one notice, and the user's own cancellations to none.
     @Test func everyLegacyFailureMapsToItsNoticeAndCancellationsToNone() {
-        // Arrange
         let failures: [SignInFailure] = [
             .wrongCredentials, .userDeactivated, .accountRestricted(.locked), .accountRestricted(.suspended), .methodNotOffered,
             .browser(.cancelledByUser), .browser(.alreadyInProgress), .browser(.presentationUnavailable), .browser(.systemFailure(code: 3)),
@@ -20,10 +19,8 @@ struct SignInNoticeTests {
             .network(.connectivity(.noPath)), .network(.rateLimited(retryAfter: .seconds(4))), .finishUncertain,
         ]
 
-        // Act
         let notices = failures.map { SignInNotice($0) }
 
-        // Assert
         #expect(
             notices == [
                 .wrongCredentials, .accountDeactivated, .accountRestricted(.locked), .accountRestricted(.suspended), .methodNotOffered,
@@ -36,14 +33,11 @@ struct SignInNoticeTests {
     /// The server's `M_WEAK_PASSWORD` has its own notice, which says what to do, instead of the generic refusal every
     /// other rejected request shows.
     @Test func weakPasswordHasItsOwnNotice() {
-        // Arrange
         let failure = SignInFailure.weakPassword
         let refusal = AuthCopy.connection(ConnectionNotice(NetworkFailure.rejected(.weakPassword, status: 400)))
 
-        // Act
         let notice = SignInNotice(failure)
 
-        // Assert
         #expect(notice == .weakPassword)
         #expect(notice.map(AuthCopy.notice) == "The server wants a stronger password. Choose a longer one, or one with more kinds of characters.")
         #expect(notice.map(AuthCopy.notice) != refusal)
@@ -51,7 +45,6 @@ struct SignInNoticeTests {
 
     /// Every OAuth failure maps to one notice, and the user's own cancellation to none.
     @Test func everyOAuthFailureMapsToItsNoticeAndCancellationToNone() throws {
-        // Arrange
         let device = try DeviceId("ABCDEFGHIJ")
         let failures: [OAuthFailure] = [
             .registrationNotOffered, .registration(.connectivity(.dns)), .attempt(.signUpNotOffered), .attempt(.unbuildableURL),
@@ -60,10 +53,8 @@ struct SignInNoticeTests {
             .deviceAuthorization(.outcomeUnknown(.timedOutAfterSend)), .deviceGrantExpired, .finishUncertain,
         ]
 
-        // Act
         let notices = failures.map { SignInNotice($0) }
 
-        // Assert
         #expect(
             notices == [
                 .methodNotOffered, .connection(.offline), .accountCreationNotOffered, .internalFault,
@@ -77,17 +68,14 @@ struct SignInNoticeTests {
     /// finished, from the strings file, with Try Again; never that it took too long, never that the server did not answer,
     /// and never the token refused.
     @Test func anUncertainEndSaysFabricCannotTellWhetherTheSignInFinished() {
-        // Arrange
         var context = SetupContext(serverName: "example.org", values: [:])
         context.retry = .continueWithOAuth
 
-        // Act
         let legacy = SignInNotice(SignInFailure.finishUncertain)
         let oauth = SignInNotice(OAuthFailure.finishUncertain)
         let sentence = legacy.map(AuthCopy.notice)
         let page = legacy.map { SetupPages.weather($0, context: context) }
 
-        // Assert
         #expect(legacy == .signInMayHaveFinished)
         #expect(oauth == .signInMayHaveFinished)
         #expect(sentence == "Fabric couldn't tell whether the sign-in finished. Sign in again.")
@@ -107,7 +95,6 @@ struct SignInNoticeTests {
     /// `temporarily_unavailable`), and only answers meant for another sign-in (another `state`); no two read the same,
     /// none reads "not allowed", and only the ones trying again can fix offer Try Again.
     @Test func eachOAuthRefusalSaysWhatItIs() {
-        // Arrange
         let failures: [OAuthFailure] = [
             .denied(.accessDenied), .denied(.serverError), .denied(.temporarilyUnavailable), .denied(.invalidScope), .denied(.unauthorizedClient),
             .denied(.unknown("consent_required")), .callbackOfAnotherAttempt,
@@ -116,14 +103,12 @@ struct SignInNoticeTests {
         var retrying = context
         retrying.retry = .continueWithOAuth
 
-        // Act
         let notices = failures.map { SignInNotice($0) }
         let sentences = notices.compactMap { $0.map(AuthCopy.notice) }
         let offersTryAgain = notices.compactMap { $0 }.map { notice in
             if case .weather(_, let links) = SetupPages.weather(notice, context: retrying) { !links.isEmpty } else { false }
         }
 
-        // Assert
         #expect(
             notices == [
                 .declined, .authorizationServerTrouble, .authorizationServerTrouble, .refusedByServer(.invalidScope), .refusedByServer(.unauthorizedClient),
@@ -137,32 +122,26 @@ struct SignInNoticeTests {
 
     /// Connection notices keep the server's definitive answer and tell sessions that need attention apart.
     @Test func connectionNoticesKeepDefinitiveAnswersAndSessionProblems() {
-        // Arrange
         let failures: [NetworkFailure] = [
             .rejected(.userInUse, status: 400), .protocolViolation(.unreadable(offset: 0)), .authentication(.notSignedIn), .localFault(.unclassifiedTransportOutcome),
         ]
 
-        // Act
         let notices = failures.map { ConnectionNotice($0) }
 
-        // Assert
         #expect(notices == [.refused(.userInUse), .unreadableAnswer, .sessionNeedsAttention, .internalFault])
     }
 
     /// An account operation the server's facts withheld before sending reads as the server's `M_FORBIDDEN`, beside a
     /// server refusal that keeps its own code and the ends that are no refusal at all.
     @Test func accountOperationWithheldByServerReadsAsForbiddenRefusal() throws {
-        // Arrange
         let unknown = try ErrorCode("ORG_EXAMPLE_UNKNOWN")
         let reasons: [TerminalReason] = [
             .notPermittedByServer, .rejected(try ErrorCode("M_USER_IN_USE")), .rejected(unknown), .gaveUp, .cancelled,
             .localFault, .concurrentEditing, .preconditionFailed,
         ]
 
-        // Act
         let notices = reasons.map { ConnectionNotice($0) }
 
-        // Assert
         #expect(
             notices == [
                 .refused(.forbidden), .refused(.userInUse), .refused(.unrecognizedCode(unknown)), .noAnswer, .cancelled,
@@ -173,17 +152,14 @@ struct SignInNoticeTests {
     /// A room administration request the server's facts withheld before sending reads as the server's `M_FORBIDDEN`
     /// refusal, so the room form shows the not-allowed sentence rather than a Fabric fault.
     @Test func roomAdministrationWithheldByServerReadsAsForbiddenRefusal() throws {
-        // Arrange
         let unknown = try ErrorCode("ORG_EXAMPLE_UNKNOWN")
         let reasons: [TerminalReason] = [
             .notPermittedByServer, .rejected(try ErrorCode("M_ROOM_IN_USE")), .rejected(unknown), .gaveUp, .cancelled,
             .localFault, .concurrentEditing, .preconditionFailed,
         ]
 
-        // Act
         let failures = reasons.map { RoomAdminFailure($0) }
 
-        // Assert
         #expect(
             failures == [
                 .connection(.refused(.forbidden)), .connection(.refused(.roomInUse)), .connection(.refused(.unrecognizedCode(unknown))),

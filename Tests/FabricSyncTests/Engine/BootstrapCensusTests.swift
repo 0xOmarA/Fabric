@@ -15,7 +15,6 @@ struct BootstrapCensusTests {
     /// A chunk whose response carries two to-device events is applied, room done, with its cursor's meter made in the
     /// parts' census: the meter is there, read zero, and never held either event, since the chunk discards its head.
     @Test func bootstrapChunkMetersItsCursorInThePartsCensusAndHoldsNoneOfItsToDeviceEvents() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [Self.skeletonRoom()])))
         try await local.apply(through: "s1")
@@ -23,11 +22,9 @@ struct BootstrapCensusTests {
         local.server.answerChunks(withToDevice: [Self.dummy, Self.dummy])
         let census = ResourceCensus.standalone()
 
-        // Act
         let report = try await BootstrapJob(parts: local.parts(census: census), stop: SyncStopSwitch()).drain()
         let applied = census.snapshot()
 
-        // Assert
         #expect(report.rooms == 1)
         #expect(applied.counts[.heldBytes(Self.portions)] == 0)
         #expect(applied.peak(of: Self.portions) == 0)

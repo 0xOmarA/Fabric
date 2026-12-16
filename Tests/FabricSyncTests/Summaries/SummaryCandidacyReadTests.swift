@@ -16,7 +16,6 @@ struct SummaryCandidacyReadTests {
     /// A sync commit placing 20 decrypted messages reads one payload, and the room shows the newest message
     /// with the newest timestamp as its activity.
     @Test func twentyMessageSegmentDecidesCandidacyOnce() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make("reads")
         try await fixture.join(room, state: try SummaryState.room(room))
@@ -25,12 +24,10 @@ struct SummaryCandidacyReadTests {
         let decryptions = (0..<20).map { Self.decryption("e\($0)", body: "secret \($0)") }
         let before = fixture.summaryReads.count
 
-        // Act
         let commit = try await fixture.deliver(events, in: room, decrypting: decryptions)
         let reads = fixture.summaryReads.count - before
         let summary = try await fixture.summary(room)
 
-        // Assert
         #expect(reads == 1)
         #expect(summary?.latest == .event(EventID.make("e19")))
         #expect(summary?.preview == .text(UserText("secret 19")))
@@ -41,7 +38,6 @@ struct SummaryCandidacyReadTests {
     /// hidden reaction carries the newest timestamp of all, the pointer takes the newest placed message and
     /// the activity key the newest candidate timestamp, never the reaction's.
     @Test func activityTakesNewestCandidateTimestampWhilePointerTakesNewestPlacement() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make("skew")
         try await fixture.join(room, state: try SummaryState.room(room))
@@ -51,12 +47,10 @@ struct SummaryCandidacyReadTests {
             .reaction("re", to: "late", key: "k", sender: SummaryFixture.bob, timestamp: 12_000),
         ]
 
-        // Act
         let commit = try await fixture.deliver(events, in: room)
         let summary = try await fixture.summary(room)
         let audit = try await fixture.audit([room])
 
-        // Assert
         #expect(summary?.latest == .event(EventID.make("newest")))
         #expect(summary?.preview == .text(UserText("newest placed")))
         #expect(summary?.activity == ActivityKey(commit: commit.commitSeq.value, timestamp: 9_000))

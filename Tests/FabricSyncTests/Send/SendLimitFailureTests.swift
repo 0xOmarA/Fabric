@@ -22,18 +22,15 @@ struct SendLimitFailureTests {
     /// A `PUT /send` refused `403 M_RESOURCE_LIMIT_EXCEEDED` leaves the row `failed` with the contact and the message,
     /// read back by a reader pool opened afterwards, and the intent failed with the error's code.
     @Test func sendRefusedForAResourceLimitKeepsTheAdminContact() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         harness.server.refuse(1, with: .resourceLimitExceeded(Self.resourceLimit), status: 403)
         let send = try SendHarness.text("over the limit")
         try await harness.submit(send)
 
-        // Act
         let failed = try await harness.withEngine { try await Self.failure(of: send.transaction, in: harness) }
         let reopened = try await Self.storedFailure(of: send.transaction, in: harness)
         let intents = try await harness.intents()
 
-        // Assert
         #expect(failed == .resourceLimited(Self.resourceLimit))
         #expect(reopened == .resourceLimited(Self.resourceLimit))
         #expect(intents == ["\(SendRoomEventKind.id.rawValue):\(IntentState.failed.rawValue)"])
@@ -43,18 +40,15 @@ struct SendLimitFailureTests {
     /// A file's upload refused `403 M_USER_LIMIT_EXCEEDED` leaves the row `failed` with the limit's page and that it can
     /// be raised, read back by a reader pool opened afterwards; the message itself is never sent.
     @Test func uploadRefusedForAUserLimitKeepsItsPageAfterReopening() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let limit = UserLimit(info: .page(try #require(URL(string: "https://example.org/limits"))), upgrade: .raisable)
         harness.server.refuseUploads(with: .userLimitExceeded(limit), status: 403)
         let send = try Self.media(try Self.stage(Data("a picture".utf8), into: harness.staging))
         try await harness.submit(send)
 
-        // Act
         let failed = try await harness.withEngine { try await Self.failure(of: send.transaction, in: harness) }
         let reopened = try await Self.storedFailure(of: send.transaction, in: harness)
 
-        // Assert
         #expect(failed == .userLimited(limit))
         #expect(reopened == .userLimited(limit))
         #expect(harness.server.puts.isEmpty)
@@ -64,17 +58,14 @@ struct SendLimitFailureTests {
     /// with the contact and the message, read back by a reader pool opened afterwards; no file is uploaded and the
     /// message itself is never sent.
     @Test func mediaCreationRefusedForAResourceLimitKeepsTheAdminContact() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         harness.server.refuseMediaCreation(with: .resourceLimitExceeded(Self.resourceLimit), status: 403)
         let send = try Self.media(try Self.stage(Data("a picture".utf8), into: harness.staging))
         try await harness.submit(send)
 
-        // Act
         let failed = try await harness.withEngine { try await Self.failure(of: send.transaction, in: harness) }
         let reopened = try await Self.storedFailure(of: send.transaction, in: harness)
 
-        // Assert
         #expect(failed == .resourceLimited(Self.resourceLimit))
         #expect(reopened == .resourceLimited(Self.resourceLimit))
         #expect(harness.server.mediaCreations == 1)
@@ -86,19 +77,16 @@ struct SendLimitFailureTests {
     /// before the members existed (the code alone) reads as the limit with no page and a hard limit, or as the bare
     /// refusal for any other code.
     @Test func storedRefusalsReadBackAndOldRowsStillDecode() throws {
-        // Arrange
         let limit = UserLimit(info: .page(try #require(URL(string: "https://example.org/limits"))), upgrade: .raisable)
         let written = [SendFailure.userLimited(limit), .resourceLimited(Self.resourceLimit), .resourceLimited(ResourceLimit(adminContact: nil, message: nil))]
         let oldUserLimit = #"{"failure":"rejected","code":"M_USER_LIMIT_EXCEEDED"}"#
         let oldForbidden = #"{"failure":"rejected","code":"M_FORBIDDEN"}"#
 
-        // Act
         let read = try written.map { try SendFailure(json: try JSONDocument.parse($0.jsonValue().encoded()).root) }
         let encoded = String(decoding: SendFailure.userLimited(limit).jsonValue().encoded(), as: UTF8.self)
         let oldLimit = try SendFailure(json: try JSONDocument.parse(Array(oldUserLimit.utf8)).root)
         let forbidden = try SendFailure(json: try JSONDocument.parse(Array(oldForbidden.utf8)).root)
 
-        // Assert
         #expect(read == written)
         #expect(encoded == Self.storedUserLimit)
         #expect(oldLimit == .userLimited(UserLimit(info: .absent, upgrade: .hard)))

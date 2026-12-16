@@ -23,7 +23,6 @@ struct AccountServerSearchTests {
     /// A page's `highlights` travel with its results as user text, beside the result the adapter stored and the next
     /// batch the server offered.
     @Test func serverSearchPageCarriesHighlights() async throws {
-        // Arrange
         let store = try await CompactionStore.make(named: "server-search")
         try await store.join(Self.room)
         let time = ManualTimeSource().timeSource
@@ -32,11 +31,9 @@ struct AccountServerSearchTests {
             writer: store.writer, settlement: FetchedEventSettlement(account: CompactionStore.me, payloads: NoStoredPayloads()), time: time)
         let source = AccountServerSearch(sender: sender, account: CompactionStore.account, islands: islands)
 
-        // Act
         let page = try await source.search(ServerSearchRequest(term: UserText("plans"), rooms: [Self.room], batch: nil))
         await store.writer.release()
 
-        // Assert
         #expect(page.highlights == [UserText("planning"), UserText("plans")])
         #expect(page.results == [ServerSearchResult(event: try EventId("$planning:example.org"), room: Self.room, originServerTimestamp: 1_700_000_100_000)])
         #expect(page.continuation == .more(ServerSearchBatch(token: "page-2")))
@@ -49,7 +46,6 @@ struct AccountServerSearchTests {
     /// the whole page stored in one commit (140 events, so 76 of them left for the index job and missing from the next
     /// local query).
     @Test func aFullPageIsTwentyResultsStoredNineToACommit() async throws {
-        // Arrange
         let store = try await CompactionStore.make(named: "server-search-full-page")
         try await store.join(Self.room)
         let time = ManualTimeSource().timeSource
@@ -58,7 +54,6 @@ struct AccountServerSearchTests {
             writer: store.writer, settlement: FetchedEventSettlement(account: CompactionStore.me, payloads: NoStoredPayloads()), time: time)
         let source = AccountServerSearch(sender: sender, account: CompactionStore.account, islands: islands)
 
-        // Act
         let page = try await source.search(ServerSearchRequest(term: UserText("plans"), rooms: [Self.room], batch: nil))
         await store.writer.release()
         let events = page.results.map(\.event)
@@ -75,7 +70,6 @@ struct AccountServerSearchTests {
             return commits
         }
 
-        // Assert
         #expect(ServerSearchRequest.resultLimit == 20)
         #expect(ServerSearchRequest.resultsPerCommit == 9)
         #expect(page.results.count == 20)
@@ -87,7 +81,6 @@ struct AccountServerSearchTests {
     /// hold, is asked for by their member event once, after the search and before the page is listed (owner report R14);
     /// a sender the members hold, as above, is never asked for.
     @Test func aResultsSenderWithoutAProfileIsAskedForOnce() async throws {
-        // Arrange
         let store = try await CompactionStore.make(named: "server-search")
         try await store.join(Self.room)
         let time = ManualTimeSource().timeSource
@@ -96,11 +89,9 @@ struct AccountServerSearchTests {
             writer: store.writer, settlement: FetchedEventSettlement(account: CompactionStore.me, payloads: NoStoredPayloads()), time: time)
         let source = AccountServerSearch(sender: sender, account: CompactionStore.account, islands: islands)
 
-        // Act
         _ = try await source.search(ServerSearchRequest(term: UserText("plans"), rooms: [Self.room], batch: nil))
         await store.writer.release()
 
-        // Assert
         #expect(sender.targets.count == 2)
         #expect(sender.targets.first == "/_matrix/client/v3/search")
         #expect(sender.targets.last?.contains("/state/m.room.member/") == true)
@@ -118,7 +109,6 @@ struct AccountServerSearchTests {
         RejectionCase(failure: .serverUnavailable(status: 502), expected: .failed(.serverTransient)),
     ])
     func serverThatDoesNotSearchIsUnrecognizedAndOtherFailuresKeepTheirClass(_ rejection: RejectionCase) async throws {
-        // Arrange
         let store = try await CompactionStore.make(named: "server-search")
         let time = ManualTimeSource().timeSource
         let islands = ServerSearchIslands(
@@ -126,7 +116,6 @@ struct AccountServerSearchTests {
         let sender = AnsweringSearchSender(answer: .failure(rejection.failure), receivedAt: time.continuousNow)
         let source = AccountServerSearch(sender: sender, account: CompactionStore.account, islands: islands)
 
-        // Act
         let failure: ServerSearchFailure?
         do {
             _ = try await source.search(ServerSearchRequest(term: UserText("plans"), rooms: [Self.room], batch: nil))
@@ -136,7 +125,6 @@ struct AccountServerSearchTests {
         }
         await store.writer.release()
 
-        // Assert
         #expect(failure == rejection.expected)
     }
 

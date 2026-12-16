@@ -12,7 +12,6 @@ struct RunnerScratchBundleTests {
     /// in a run folder is deleted, a copy elsewhere (another clone) is only unregistered, and a bundle under another
     /// identifier is left alone; the run then passes in the four ticks of a granted run.
     @Test func runStartUnregistersEarlierScratchCopiesAndDeletesThoseInRunFolders() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let inRunFolder = repository.runRoot.appending(path: "20260101-000000-1/platform/FabricPlatformTest.app")
         let elsewhere = repository.scratch.appending(path: "other-clone/FabricPlatformPermission.app")
@@ -27,12 +26,10 @@ struct RunnerScratchBundleTests {
             "FAKE_DRIVER_ACCESSIBILITY": "granted", "FAKE_DRIVER_JOURNAL": #"{"entries":{"settings":[]}}"#,
         ]) { _, new in new }
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["platform", "--opt-in"], environment: environment)
         let unregistered = try repository.lines(of: repository.lsregisterLog).filter { $0.hasPrefix("-u ") }
         let registrations = try repository.lines(of: repository.launchServicesDatabase)
 
-        // Assert
         #expect(result.status == 0, "\(result.standardError)")
         #expect(unregistered.contains("-u \(inRunFolderPath)"))
         #expect(unregistered.contains("-u \(elsewherePath)"))
@@ -46,14 +43,12 @@ struct RunnerScratchBundleTests {
     /// A scratch bundle a check's teardown left registered and on disk is unregistered and deleted at the end of the
     /// run, with a notice, and the run still passes.
     @Test func runEndUnregistersAndDeletesTheScratchBundleACheckLeftBehind() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let environment = repository.environment.merging([
             "FAKE_DRIVER_ACCESSIBILITY": "granted", "FAKE_DRIVER_JOURNAL": #"{"entries":{"settings":[]}}"#,
             "FAKE_SWIFT_LEAVES_SCRATCH_BUNDLE": "1",
         ]) { _, new in new }
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["platform", "--opt-in"], environment: environment)
         let unregistered = try repository.lines(of: repository.lsregisterLog).filter { $0.hasPrefix("-u ") }
         let registrations = try repository.lines(of: repository.launchServicesDatabase)
@@ -62,7 +57,6 @@ struct RunnerScratchBundleTests {
             .map { repository.runRoot.appending(path: "\($0)/platform/FabricPlatformTest.app") }
             .filter { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
 
-        // Assert
         #expect(result.status == 0, "\(result.standardError)")
         #expect(result.standardError.contains("test.sh: NOTICE a check left the scratch bundle "))
         #expect(unregistered.contains { $0.hasSuffix("/platform/FabricPlatformTest.app") })
@@ -73,7 +67,6 @@ struct RunnerScratchBundleTests {
     /// A copy that stays registered after `lsregister -u` refuses the run before anything is built, naming the copy,
     /// and releases the run lock.
     @Test func runStartIsRefusedWhileAnEarlierScratchCopyStaysRegistered() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let stuck = repository.scratch.appending(path: "other-clone/FabricPlatformTest.app")
         try FileManager.default.createDirectory(
@@ -84,10 +77,8 @@ struct RunnerScratchBundleTests {
             "FAKE_LS_KEEPS_REGISTRATIONS": "1",
         ]) { _, new in new }
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["platform", "--opt-in"], environment: environment)
 
-        // Assert
         #expect(result.status == 1)
         #expect(
             result.standardError.contains(

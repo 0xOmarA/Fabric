@@ -32,7 +32,6 @@ struct SignOutEndsTheSessionTests {
     /// with the stored refresh token, then the logout under the renewed token, which ends the session; the pending-logout
     /// item and the owed row are gone. Counting the first answer as ended would send one logout and no refresh.
     @Test func anExpiredTokenIsRenewedAndTheSessionEndedWithTheNewOne() async throws {
-        // Arrange
         let fixture = try await JournalFixture.make(credentials: .legacyRefreshable)
         let sender = ScriptedSender()
         sender.script(.logout, Self.expired)
@@ -41,10 +40,8 @@ struct SignOutEndsTheSessionTests {
         let journal = fixture.journal(sender: sender)
         _ = try await journal.beginLogout(fixture.account, consent: fixture.consent)
 
-        // Act
         let progress = await journal.resume(fixture.account)
 
-        // Assert
         #expect(progress == .completed(.sessionEnded))
         #expect(
             sender.sessionEndings == [
@@ -63,7 +60,6 @@ struct SignOutEndsTheSessionTests {
     /// at a gate, so the post the sign-out's first step makes is not counted), so Settings reads it; once online the
     /// logout meets `soft_logout`, the token is renewed, the session ends and the listing is empty.
     @Test func offlineAtSignOutThenOnlineAfterTheTokenExpiredStillEndsTheSession() async throws {
-        // Arrange
         let fixture = try await JournalFixture.make(credentials: .legacyRefreshable)
         let sender = ScriptedSender()
         let sent = Gate()
@@ -78,7 +74,6 @@ struct SignOutEndsTheSessionTests {
         let postsWhileSending = fixture.signals.posted.count
         let listedWhileSending = try await fixture.logouts.signOutNotices(among: try await fixture.registry.accounts()).map(\.user)
 
-        // Act
         sent.open()
         await fixture.time.settle()
         let listedWhileOffline = try await fixture.logouts.signOutNotices(among: try await fixture.registry.accounts()).map(\.user)
@@ -86,7 +81,6 @@ struct SignOutEndsTheSessionTests {
         await fixture.time.advance(by: .seconds(2))
         let progress = await resuming.value
 
-        // Assert
         #expect(sent.arrivals == 1)
         #expect(listedWhileSending == [])
         #expect(listedWhileOffline == [try UserId("@alice:example.org")])
@@ -102,7 +96,6 @@ struct SignOutEndsTheSessionTests {
     /// tries again after 2 s; the person then removes the session from another device, the next logout meets an unknown
     /// token, and the journal ends with the session ended and nothing kept.
     @Test func aSoftLoggedOutSessionWithNothingToRenewItKeepsTryingAndIsListed() async throws {
-        // Arrange
         let fixture = try await JournalFixture.make(credentials: .legacy)
         let sender = ScriptedSender()
         sender.script(.logout, Self.expired)
@@ -112,7 +105,6 @@ struct SignOutEndsTheSessionTests {
         let resuming = fixture.time.activity.root("test.resume") { await journal.resume(fixture.account) }
         await fixture.time.settle()
 
-        // Act
         let pause = fixture.time.nextDeadline
         let listed = try await fixture.logouts.signOutNotices(among: try await fixture.registry.accounts()).map(\.user)
         let itemKept = fixture.keychain.value(of: fixture.pendingItem) != nil
@@ -120,7 +112,6 @@ struct SignOutEndsTheSessionTests {
         await fixture.time.advance(by: .seconds(2))
         let progress = await resuming.value
 
-        // Assert
         #expect(pause?.after == .seconds(2))
         #expect(listed == [try UserId("@alice:example.org")])
         #expect(itemKept)
@@ -134,7 +125,6 @@ struct SignOutEndsTheSessionTests {
     /// The server refuses the renewal: the attempt stays open, made again after the growing pause (2 s, then 4 s),
     /// each time logging out and renewing anew, until a logout meets an unknown token.
     @Test func aRefusedRenewalKeepsTheAttemptOpenAtAGrowingPace() async throws {
-        // Arrange
         let fixture = try await JournalFixture.make(credentials: .legacyRefreshable)
         let sender = ScriptedSender()
         sender.script(.logout, Self.expired, times: 2)
@@ -145,7 +135,6 @@ struct SignOutEndsTheSessionTests {
         let resuming = fixture.time.activity.root("test.resume") { await journal.resume(fixture.account) }
         await fixture.time.settle()
 
-        // Act
         let first = fixture.time.nextDeadline
         await fixture.time.advance(by: .seconds(2))
         await fixture.time.settle()
@@ -154,7 +143,6 @@ struct SignOutEndsTheSessionTests {
         await fixture.time.advance(by: .seconds(4))
         let progress = await resuming.value
 
-        // Assert
         #expect(first?.after == .seconds(2))
         #expect(second?.after == .seconds(4))
         guard case .owed(let row) = owed else {
@@ -171,7 +159,6 @@ struct SignOutEndsTheSessionTests {
     /// meets a 503, and it is killed during the pause. A new process's journal reads the pending-logout item and ends
     /// the session under the renewed token without another refresh (the server would refuse the old refresh token).
     @Test func aRelaunchAfterTheRenewalEndsTheSessionWithTheRenewedTokens() async throws {
-        // Arrange
         let fixture = try await JournalFixture.make(credentials: .legacyRefreshable)
         let first = ScriptedSender()
         first.script(.logout, Self.expired)
@@ -187,10 +174,8 @@ struct SignOutEndsTheSessionTests {
         second.script(.logout, .value(JSONObject()))
         second.script(.refresh, .failure(.rejected(.unknownToken(.soft), status: 401)))
 
-        // Act
         let progress = await fixture.journal(sender: second).resume(fixture.account)
 
-        // Assert
         #expect(interrupted == .waiting(.cancelled))
         #expect(progress == .completed(.sessionEnded))
         #expect(second.sessionEndings == [.logout(with: Self.renewed, of: Self.homeserver)])
@@ -212,7 +197,6 @@ struct JournalLocalRetryTests {
     /// waiting at `wipingLocal` and nothing else is announced. When the 2 s pause ends the loop drives the journal again,
     /// the lease is given and the journal completes.
     @Test func aLocalStepThatHadToWaitIsTriedAgainWhenItsPauseEnds() async throws {
-        // Arrange
         let fixture = try await JournalFixture.make()
         fixture.leases.refuse(with: .store(.busy))
         let journal = fixture.journal(signals: RelaySignals())
@@ -223,7 +207,6 @@ struct JournalLocalRetryTests {
         let pause = fixture.time.nextDeadline
         fixture.leases.grant()
 
-        // Act
         await fixture.time.advance(by: .seconds(2) - .nanoseconds(1))
         let beforeThePauseEnded = try await fixture.stage()
         await fixture.time.advance(by: .nanoseconds(1))
@@ -232,7 +215,6 @@ struct JournalLocalRetryTests {
         loop.cancel()
         await loop.value
 
-        // Assert
         #expect(waiting == .loggingOut(.wipingLocal))
         #expect(pause?.after == .seconds(2))
         #expect(beforeThePauseEnded == .loggingOut(.wipingLocal))

@@ -28,10 +28,8 @@ struct ProcessFootprintReportTests {
     /// `read()` folds into `processFootprint.highWater` and not a mark of its own), its figures line arrives, and
     /// the mapping was written. No figure is compared with a bound.
     @Test func lifetimeMaximumReportOfAFreedPeak() async throws {
-        // Arrange
         let marker = Self.figuresMarker
 
-        // Act
         let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
             let before = try processFootprint.read().lifetimeMaximum
             let sample = try TransientPages.touchAndRelease(bytes: Self.touched)
@@ -51,7 +49,6 @@ struct ProcessFootprintReportTests {
         try ReportRun.record(ReportFigure(scenario: "harness.freedPeak.maximumAfter", unit: .bytes, samples: [Int64(clamping: figures.peak)]))
         try ReportRun.record(ReportFigure(scenario: "harness.freedPeak.currentAfter", unit: .bytes, samples: [Int64(clamping: figures.current)]))
 
-        // Assert
         #expect(figures.sample == 1)
     }
 }

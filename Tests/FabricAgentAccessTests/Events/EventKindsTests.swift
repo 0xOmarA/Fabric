@@ -24,7 +24,6 @@ struct EventKindsTests {
     /// contact's direct invitation is a `new_direct_chat`, which waiting for `invite` also returns and waiting for
     /// `new_direct_chat` returns alone; a kick of alice, another change of her own membership, is neither.
     @Test func invitationsAreInvitesAndFirstContactsNewDirectChats() async throws {
-        // Arrange
         let world = EventWorld()
         let start = try await world.start()
         let kick = try EventId("$kick")
@@ -34,11 +33,9 @@ struct EventKindsTests {
             source: .ownMembership, type: "m.room.member", room: AccessWorld.room, event: kick, sender: AccessWorld.bob,
             parts: Self.member(AccessWorld.alice, ["membership": "leave"], previous: ["membership": "join"]))
 
-        // Act
         let invites = try await world.wait(after: start, kinds: ["invite"])
         let firstContacts = try await world.wait(after: start, kinds: ["new_direct_chat"])
 
-        // Assert
         #expect(invites.events.map(\.kind.rawValue) == ["invite", "new_direct_chat"])
         #expect(invites.events.map(\.conversation) == [AccessWorld.room, Self.lobby])
         #expect(invites.events.map { Self.member($0.payload, "inviter") } == [.string(AccessWorld.bob.rawValue), .string(Self.carol.rawValue)])
@@ -49,7 +46,6 @@ struct EventKindsTests {
     /// A message flagged as mentioning alice is a `mention` of kind `user` with the message, another message a
     /// `message`: waiting for `message` returns both, waiting for `mention` only the first.
     @Test func mentionsRefineMessages() async throws {
-        // Arrange
         let world = EventWorld()
         let start = try await world.start()
         world.append(
@@ -58,11 +54,9 @@ struct EventKindsTests {
         world.append(
             source: .roomEvent, type: "m.room.message", room: AccessWorld.room, event: try EventId("$chat"), sender: Self.ann, parts: Self.text("lunch?"))
 
-        // Act
         let messages = try await world.wait(after: start, kinds: ["message"])
         let mentions = try await world.wait(after: start, kinds: ["mention"])
 
-        // Assert
         #expect(messages.events.map(\.kind.rawValue) == ["mention", "message"])
         #expect(Self.member(messages.events.first?.payload, "mention_kind") == "user")
         #expect(messages.events.map { Self.member(Self.member($0.payload, "message"), "text_preview") } == ["alice, look", "lunch?"])
@@ -71,17 +65,14 @@ struct EventKindsTests {
 
     /// A rename of a joined conversation is `conversation_renamed` with the name the event replaced and the new one.
     @Test func renamesNameTheOldAndTheNewName() async throws {
-        // Arrange
         let world = EventWorld()
         let start = try await world.start()
         world.append(
             source: .roomEvent, type: "m.room.name", room: AccessWorld.room, event: try EventId("$rename"), sender: Self.ann,
             parts: Self.state("m.room.name", "", ["name": "Design review"], previous: ["name": "Design"]))
 
-        // Act
         let renamed = try await world.wait(after: start, kinds: ["conversation_renamed"])
 
-        // Assert
         #expect(renamed.events.map(\.kind.rawValue) == ["conversation_renamed"])
         #expect(Self.member(renamed.events.first?.payload, "old_name") == "Design")
         #expect(Self.member(renamed.events.first?.payload, "new_name") == "Design review")
@@ -92,7 +83,6 @@ struct EventKindsTests {
     /// derived to no kind, was cached so, and the cursor passed it: the program never heard of the rename.
     @Test
     func anArrivalWhoseStoreCouldNotBeReadIsDerivedAgainAtTheNextWait() async throws {
-        // Arrange
         let world = EventWorld()
         let start = try await world.start()
         world.append(
@@ -100,7 +90,6 @@ struct EventKindsTests {
             parts: Self.state("m.room.name", "", ["name": "Design review"], previous: ["name": "Design"]))
         world.store.failReads(1)
 
-        // Act
         var failure: ToolError?
         do {
             _ = try await world.wait(after: start, kinds: ["conversation_renamed"])
@@ -109,7 +98,6 @@ struct EventKindsTests {
         }
         let renamed = try await world.wait(after: start, kinds: ["conversation_renamed"])
 
-        // Assert
         #expect(failure == .accountUnavailable(.storage))
         #expect(renamed.events.map(\.kind.rawValue) == ["conversation_renamed"])
     }
@@ -118,7 +106,6 @@ struct EventKindsTests {
     /// place of the first; her later change to another name and Bob's change are events of their own; a leave is no
     /// display-name change, and a display-name change is no `membership_changed`.
     @Test func displayNameChangesFoldPerPersonAndName() async throws {
-        // Arrange
         let world = EventWorld()
         let start = try await world.start()
         let rooms = [AccessWorld.room, Self.lobby, try RoomId("!third:example.org")]
@@ -137,11 +124,9 @@ struct EventKindsTests {
             source: .roomEvent, type: "m.room.member", room: Self.lobby, event: try EventId("$left"), sender: Self.ann,
             parts: Self.member(Self.ann, ["membership": "leave"], previous: ["membership": "join", "displayname": "Anna"]))
 
-        // Act
         let renames = try await world.wait(after: start, kinds: ["display_name_changed"])
         let memberships = try await world.wait(after: start, kinds: ["membership_changed"])
 
-        // Assert
         #expect(renames.events.map(\.eventID) == [try EventId("$annie-0"), try EventId("$bobby"), try EventId("$anna")])
         #expect(renames.events.map { Self.member($0.payload, "new_name") } == ["Annie", "Bobby", "Anna"])
         #expect(renames.events.map { Self.member($0.payload, "old_name") } == ["Ann", "Bob", "Annie"])
@@ -151,17 +136,14 @@ struct EventKindsTests {
 
     /// Bob removing Ann is `membership_changed` naming Ann, her membership now and before, and Bob as who made it.
     @Test func membershipChangesNameThePersonTheMembershipsAndWhoMadeThem() async throws {
-        // Arrange
         let world = EventWorld()
         let start = try await world.start()
         world.append(
             source: .roomEvent, type: "m.room.member", room: AccessWorld.room, event: try EventId("$kick-ann"), sender: AccessWorld.bob,
             parts: Self.member(Self.ann, ["membership": "leave"], previous: ["membership": "join", "displayname": "Ann"]))
 
-        // Act
         let changed = try await world.wait(after: start, kinds: ["membership_changed"])
 
-        // Assert
         let payload = try #require(changed.events.first?.payload)
         #expect(changed.events.count == 1)
         #expect(Self.member(payload, "person") == .string(Self.ann.rawValue))
@@ -173,7 +155,6 @@ struct EventKindsTests {
     /// Alice's own profile change, which the journal records as an own membership row, is a `display_name_changed` of
     /// alice when the wait includes her own events and nothing otherwise; it is never an `invite`.
     @Test func theUsersOwnProfileChangeIsADisplayNameChange() async throws {
-        // Arrange
         let world = EventWorld()
         let start = try await world.start()
         world.append(
@@ -181,12 +162,10 @@ struct EventKindsTests {
             flags: [.fromMe],
             parts: Self.member(AccessWorld.alice, ["membership": "join", "displayname": "Alice B"], previous: ["membership": "join", "displayname": "Alice"]))
 
-        // Act
         let mine = try await world.wait(after: start, kinds: ["display_name_changed"], includeMyOwn: true)
         let others = try await world.wait(after: start, kinds: ["display_name_changed"])
         let invites = try await world.wait(after: start, kinds: ["invite"], includeMyOwn: true)
 
-        // Assert
         #expect(mine.events.map(\.kind.rawValue) == ["display_name_changed"])
         #expect(Self.member(mine.events.first?.payload, "person") == .string(AccessWorld.alice.rawValue))
         #expect(Self.member(mine.events.first?.payload, "new_name") == "Alice B")
@@ -198,7 +177,6 @@ struct EventKindsTests {
     /// `membership_changed` naming her, the membership and who made it; her own leave comes back only with
     /// `include_my_own`; none of them is an `invite`, while an invitation is still one and never a membership change.
     @Test func theUsersOwnLeaveKickOrBanIsAMembershipChange() async throws {
-        // Arrange
         let world = EventWorld()
         let start = try await world.start()
         world.append(
@@ -214,12 +192,10 @@ struct EventKindsTests {
             source: .ownMembership, type: "m.room.member", room: try RoomId("!fourth:example.org"), event: try EventId("$invited"), sender: Self.carol,
             parts: Self.member(AccessWorld.alice, ["membership": "invite"], previous: nil))
 
-        // Act
         let changes = try await world.wait(after: start, kinds: ["membership_changed"])
         let mine = try await world.wait(after: start, kinds: ["membership_changed"], includeMyOwn: true)
         let invites = try await world.wait(after: start, kinds: ["invite"], includeMyOwn: true)
 
-        // Assert
         #expect(changes.events.map(\.eventID) == [try EventId("$kicked"), try EventId("$banned")])
         #expect(changes.events.map { Self.member($0.payload, "person") } == [.string(AccessWorld.alice.rawValue), .string(AccessWorld.alice.rawValue)])
         #expect(changes.events.map { Self.member($0.payload, "membership") } == ["leave", "ban"])
@@ -232,7 +208,6 @@ struct EventKindsTests {
     /// annotation and a reference) are no `message`, so none waits for a decryption that would make it nothing; an
     /// encrypted message waiting for its key is a `message` with `pending` and no preview.
     @Test func anEncryptedReactionWaitingForItsKeyIsNoMessage() async throws {
-        // Arrange
         let world = EventWorld()
         let start = try await world.start()
         world.append(
@@ -245,10 +220,8 @@ struct EventKindsTests {
             source: .roomEvent, type: "m.room.encrypted", room: AccessWorld.room, event: try EventId("$sealed-message"), sender: Self.ann,
             flags: [.decryptionPending], parts: Self.sealed(relation: nil))
 
-        // Act
         let messages = try await world.wait(after: start, kinds: ["message"])
 
-        // Assert
         #expect(messages.events.map(\.eventID) == [try EventId("$sealed-message")])
         #expect(Self.member(Self.member(messages.events.first?.payload, "message"), "decryption") == "pending")
         #expect(Self.member(Self.member(messages.events.first?.payload, "message"), "text_preview") == nil)
@@ -257,7 +230,6 @@ struct EventKindsTests {
     /// A message decrypted from a device its owner has not cross-signed is a `message`, and a `mention` when it mentions
     /// alice, with `decryption: unverified_device` and no preview, even when its parts carry text.
     @Test func aMessageFromAnUnverifiedDeviceHasNoPreview() async throws {
-        // Arrange
         let world = EventWorld()
         let start = try await world.start()
         world.append(
@@ -267,10 +239,8 @@ struct EventKindsTests {
             source: .roomEvent, type: "m.room.encrypted", room: AccessWorld.room, event: try EventId("$unverified-ping"), sender: Self.ann,
             flags: [.mentionsMe], parts: Self.text("alice, secret plans", decryption: .unverifiedDevice))
 
-        // Act
         let messages = try await world.wait(after: start, kinds: ["message"])
 
-        // Assert
         let carried = messages.events.map { Self.member($0.payload, "message") }
         #expect(messages.events.map(\.kind.rawValue) == ["message", "mention"])
         #expect(carried.map { Self.member($0, "decryption") } == ["unverified_device", "unverified_device"])
@@ -282,7 +252,6 @@ struct EventKindsTests {
     /// user's own messages after them that the wait leaves out; one more event waiting is, and so is a full answer
     /// whose display-name changes fold into one event while a message waits after them.
     @Test func aFullAnswerSaysWhetherMoreEventsWait() async throws {
-        // Arrange
         let world = EventWorld()
         let start = try await world.start()
         for index in 1...2 {
@@ -304,11 +273,9 @@ struct EventKindsTests {
         world.append(
             source: .roomEvent, type: "m.room.message", room: AccessWorld.room, event: try EventId("$after-rename"), sender: Self.ann, parts: Self.text("hi"))
 
-        // Act
         let overflowing = try await world.wait(after: start, kinds: ["message"], maxEvents: 2)
         let folded = try await world.wait(after: foldStart, kinds: ["display_name_changed", "message"], maxEvents: 2)
 
-        // Assert
         #expect(exact.events.count == 2)
         #expect(exact.more == false)
         #expect(overflowing.events.count == 2)
@@ -320,18 +287,15 @@ struct EventKindsTests {
     /// A gap, which has no sender, reaches a wait narrowed to Bob's messages as `messages_missing`; a wait narrowed to
     /// another conversation does not see it.
     @Test func aGapReachesAWaitNarrowedToPeople() async throws {
-        // Arrange
         let world = EventWorld()
         let start = try await world.start()
         world.append(source: .gap, type: "", room: AccessWorld.room)
         world.append(
             source: .roomEvent, type: "m.room.message", room: AccessWorld.room, event: try EventId("$ann-says"), sender: Self.ann, parts: Self.text("hi"))
 
-        // Act
         let fromBob = try await world.wait(after: start, kinds: ["message"], people: [AccessWorld.bob])
         let elsewhere = try await world.wait(after: start, kinds: ["message"], conversations: [Self.lobby])
 
-        // Assert
         #expect(fromBob.events.map(\.kind.rawValue) == ["messages_missing"])
         #expect(fromBob.events.map(\.conversation) == [AccessWorld.room])
         #expect(elsewhere.events.isEmpty)

@@ -22,12 +22,10 @@ struct GrantAnchorItemTests {
 
     /// Stage, promote and stage again: the entry moves next to current and keeps current while the next is staged.
     @Test func stagingKeepsCurrentAndPromotionMovesNext() async throws {
-        // Arrange
         let backend = DictionaryItems()
         let anchor = KeychainGrantAnchorWriter(backend: backend, item: Self.item)
         let reader = KeychainGrantAnchor(backend: backend, item: Self.item)
 
-        // Act
         let before = try reader.contents()
         try await anchor.stage(Self.first, for: Self.alice)
         try await anchor.promote(Self.alice)
@@ -39,7 +37,6 @@ struct GrantAnchorItemTests {
         try await anchor.deleteAll()
         let deleted = try reader.contents()
 
-        // Assert
         #expect(before == .missing)
         #expect(promoted == .present([Self.alice: GrantAnchorEntry(current: Self.first, next: nil)]))
         #expect(staged == .present([Self.alice: GrantAnchorEntry(current: Self.first, next: Self.second)]))
@@ -49,18 +46,15 @@ struct GrantAnchorItemTests {
 
     /// A locked Keychain is `unavailable`, never a missing item; a value another process wrote reads as unreadable.
     @Test func unavailableIsNotMissingAndForeignValuesAreUnreadable() async throws {
-        // Arrange
         let locked = DictionaryItems(failing: KeychainStatus.interactionNotAllowed)
         let foreign = DictionaryItems()
         _ = foreign.add(Self.item, value: SecretBytes(Array("not json".utf8)))
 
-        // Act
         let lockedRead = #expect(throws: GrantAnchorFailure.self) {
             try KeychainGrantAnchor(backend: locked, item: Self.item).contents()
         }
         let foreignRead = try KeychainGrantAnchor(backend: foreign, item: Self.item).contents()
 
-        // Assert
         #expect(lockedRead == .unavailable)
         #expect(foreignRead == .unreadable)
     }

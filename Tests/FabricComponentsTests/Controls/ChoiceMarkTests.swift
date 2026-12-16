@@ -11,13 +11,11 @@ struct ChoiceMarkTests {
     /// A missing check, swapped colour, wrong size or square radio changes a measured pixel.
     @Test(arguments: ChoiceMarkTests.variants, ComponentGalleryAppearance.allCases)
     func choiceMarkRendersBothValues(variant: ChoiceMarkVariant, appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let palette = appearance.choicePalette
         let button = ChoiceMarkView(variant: variant, isOn: false, label: "Allow replies", palette: palette)
         let size = button.frame.size
         let measuredSide = variant == .details ? 14 : 13
 
-        // Act
         let offImage = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in button })
         let off = try GalleryPixels(offImage)
         button.show(isOn: true, label: "Allow replies", palette: palette)
@@ -32,7 +30,6 @@ struct ChoiceMarkTests {
         let checkX = variant == .details ? 12 : 11
         let cornerAlpha = on.colour(x: 3, y: 3).alphaComponent
 
-        // Assert
         #expect(button.focusRingMaskBounds.size == CGSize(width: measuredSide, height: measuredSide))
         #expect(off.width == measuredSide * 2 && off.height == measuredSide * 2)
         #expect(Self.matches(off.colour(x: midpoint, y: midpoint), palette.off))
@@ -49,7 +46,6 @@ struct ChoiceMarkTests {
     /// A checked Preferences mark keeps its check and exact bounds during the native hold.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func preferencesCheckboxShadesItsCommittedValueWhileHeld(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let palette = appearance.choicePalette
         let target = ChoicePresses()
         let button = ChoiceMarkView(variant: .preferences(.checkbox), isOn: true, label: "Correct spelling automatically", palette: palette)
@@ -58,7 +54,6 @@ struct ChoiceMarkTests {
         let cell = try #require(button.cell)
         let checked = try GalleryPixels(#require(ComponentGallery.bitmap(size: button.bounds.size, appearance: appearance) { _ in button }))
 
-        // Act
         cell.highlight(true, withFrame: button.bounds, in: button)
         let held = try GalleryPixels(#require(ComponentGallery.bitmap(size: button.bounds.size, appearance: appearance) { _ in button }))
         let heldValue = button.accessibilityValue() as? Int
@@ -68,7 +63,6 @@ struct ChoiceMarkTests {
         button.performClick(nil)
         let released = try GalleryPixels(#require(ComponentGallery.bitmap(size: button.bounds.size, appearance: appearance) { _ in button }))
 
-        // Assert
         let shadedFill = try #require(palette.on.blended(withFraction: 0.1, of: .black))
         #expect(Self.matches(held.colour(x: 13, y: 4), shadedFill))
         #expect(!Self.matches(held.colour(x: 13, y: 4), checked.colour(x: 13, y: 4)))
@@ -83,14 +77,12 @@ struct ChoiceMarkTests {
     /// Reuse changes the name and current value. Disabled presses and inactive first clicks cannot dispatch an action.
     @Test(arguments: ChoiceMarkTests.variants)
     func choiceMarkUpdatesInPlace(variant: ChoiceMarkVariant) {
-        // Arrange
         let target = ChoicePresses()
         let palette = ComponentGalleryAppearance.light.choicePalette
         let button = ChoiceMarkView(variant: variant, isOn: false, label: "Allow replies", palette: palette)
         button.target = target
         button.action = #selector(ChoicePresses.pressed(_:))
 
-        // Act
         button.performClick(nil)
         let activatedValue = button.accessibilityValue() as? Int
         button.show(isOn: false, label: "Allow invitations", palette: ComponentGalleryAppearance.increasedDark.choicePalette)
@@ -99,7 +91,6 @@ struct ChoiceMarkTests {
         let disabledValue = button.accessibilityValue() as? Int
         let role: NSAccessibility.Role = variant == .preferences(.radio) ? .radioButton : .checkBox
 
-        // Assert
         #expect(target.values == [true])
         #expect(activatedValue == 1 && disabledValue == 0)
         #expect(button.cell?.accessibilityLabel() == "Allow invitations")
@@ -111,16 +102,13 @@ struct ChoiceMarkTests {
     /// An unread choice stays mixed until the same control receives the actual setting.
     @Test
     func mixedChoiceExposesTheNativeCheckboxState() {
-        // Arrange
         let palette = ComponentGalleryAppearance.light.choicePalette
         let mark = ChoiceMarkView(variant: .preferences(.checkbox), isOn: false, label: "Discoverable", palette: palette)
 
-        // Act
         mark.showMixed(label: "Discoverable", palette: palette)
         let mixed = mark.accessibilityValue() as? Int
         mark.show(isOn: false, label: "Discoverable", palette: palette)
 
-        // Assert
         #expect(mixed == 2)
         #expect(mark.accessibilityValue() as? Int == 0)
     }
@@ -128,20 +116,17 @@ struct ChoiceMarkTests {
     /// The Details heading and sentence keep their measured alignment with the 14 pt checkbox.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func detailsLabelsKeepTheirOffsetFromTheCheckbox(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let mark = ChoiceMarkView(variant: .details, isOn: true, label: "Allow replies", palette: appearance.choicePalette)
         let size = CGSize(width: 150, height: 22)
         let container = NSView(frame: CGRect(origin: .zero, size: size))
         let label = NSTextField(labelWithString: "Allow replies")
 
-        // Act
         mark.frame.origin = CGPoint(x: 0, y: 4)
         label.frame = CGRect(x: DetailsChoiceMetrics.sentenceIndent, y: 0, width: 110, height: size.height)
         container.addSubview(mark)
         container.addSubview(label)
         let gallery = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in container })
 
-        // Assert
         #expect(mark.frame.minX == 0 && mark.frame.width == 14)
         #expect(label.frame.minX == 25 && gallery.pixelsWide == 300)
     }
@@ -149,7 +134,6 @@ struct ChoiceMarkTests {
     /// Holding the Details choice changes its 14 pt fill. Dragging off restores the same value and exact pixels.
     @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
     func heldDetailsChoiceShowsAVisibleStepUntilCancelled(appearance: ComponentGalleryAppearance, checked: Bool) throws {
-        // Arrange
         let palette = ChoiceMarkPalette(on: .blue, off: .cyan, edge: .black, ink: .white) { _ in
             NSColor.red.withAlphaComponent(0.35)
         }
@@ -157,14 +141,12 @@ struct ChoiceMarkTests {
         let cell = try #require(choice.cell)
         let size = choice.bounds.size
 
-        // Act
         let rest = try GalleryPixels(#require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in choice }))
         cell.highlight(true, withFrame: choice.bounds, in: choice)
         let held = try GalleryPixels(#require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in choice }))
         cell.highlight(false, withFrame: choice.bounds, in: choice)
         let cancelled = try GalleryPixels(#require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in choice }))
 
-        // Assert
         #expect(size == CGSize(width: 14, height: 14) && choice.isChecked == checked)
         #expect(held.colour(x: 14, y: 5).redComponent > rest.colour(x: 14, y: 5).redComponent + 0.2)
         #expect(Self.matches(cancelled.colour(x: 14, y: 5), rest.colour(x: 14, y: 5)))

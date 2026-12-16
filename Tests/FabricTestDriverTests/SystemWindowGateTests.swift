@@ -14,19 +14,16 @@ struct SystemWindowGateTests {
     /// same request with the built-in display alone refuses it too, naming the person's focus; no request beside an
     /// external display lets it open.
     @Test func sessionsAreRefusedWheneverTheRunAsksForTheBuiltInDisplay() throws {
-        // Arrange
         let asked = ["FABRIC_WINDOW_SCREEN": "builtin"]
         let beside = SystemWindowGate(environment: asked) { [false, true] }
         let lidClosed = SystemWindowGate(environment: asked) { [false] }
         let alone = SystemWindowGate(environment: asked) { [true] }
         let unasked = SystemWindowGate(environment: [:]) { [false, true] }
 
-        // Act
         let refusals = (beside.refusal(opening: "Control Center"), alone.refusal(opening: "System Settings (Login Items)"))
         let lidClosedAnswer = lidClosed.refusal(opening: "Control Center")
         let unaskedAnswer = unasked.refusal(opening: "Control Center")
 
-        // Assert
         guard case .failed(let besideReason) = try #require(refusals.0), case .failed(let aloneReason) = try #require(refusals.1),
             case .failed(let lidClosedReason) = try #require(lidClosedAnswer)
         else {

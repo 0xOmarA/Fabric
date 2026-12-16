@@ -9,7 +9,6 @@ struct FirstRunRecoveryCheckGalleryTests {
     /// A waiting result holds Back, and a refusal returns the existing field and native action.
     @Test(arguments: ComponentGalleryAppearance.allCases, [760, 1280])
     func checkingRecoveryHoldsBackUntilTheResult(_ appearance: ComponentGalleryAppearance, width: Int) throws {
-        // Arrange
         let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: true, hasRecovery: true)
         let options = DisplayOptions(contrast: appearance.increasedContrast ? .increased : .standard, motion: .reduced)
         let controller = FirstRunController(plan: plan, appIcon: nil, options: .fixed(options))
@@ -22,7 +21,6 @@ struct FirstRunRecoveryCheckGalleryTests {
         let field = try #require(view.field(.recoveryKey))
         let primary = try #require(view.trailingButton)
 
-        // Act
         view.onEdit(.recoveryKey, "fixture-only")
         let ready = ComponentGallery.bitmap(size: size, appearance: appearance) { _ in view }
         let readyFrames = [box.frame, primary.frame, rest.frame]
@@ -43,7 +41,6 @@ struct FirstRunRecoveryCheckGalleryTests {
         if let waiting { try SetupGalleryImage.write(waiting, named: "recovery-checking-\(suffix)") }
         if let refused { try SetupGalleryImage.write(refused, named: "recovery-refused-\(suffix)") }
 
-        // Assert
         #expect(ready != nil && waiting != nil && refused != nil)
         #expect(readyFrames == waitingFrames)
         #expect(waitingFrames == refusedFrames)

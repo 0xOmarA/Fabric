@@ -24,11 +24,9 @@ struct LegacySSOIntegrationTests {
             try await LoginEnvironment.with(
                 configuration: broker, use: .own(reason: "it brokers to the test's own upstream"), signingInAs: .upstream(ada)
             ) { env in
-                // Arrange
                 let providerID = try await env.ssoProviderID()
                 let mark = try await env.proxy.log().count
 
-                // Act
                 let chosen = try await env.flows.signInWithSSO(on: env.homeserver, provider: .homeserverChoice)
                 let named = try await env.flows.signInWithSSO(on: env.homeserver, provider: .identityProvider(providerID))
                 let exchanges = try await env.proxy.finishedLog(since: mark) {
@@ -48,7 +46,6 @@ struct LegacySSOIntegrationTests {
                     replay = error
                 }
 
-                // Assert
                 #expect(presented == ["/_matrix/client/v3/login/sso/redirect", "/_matrix/client/v3/login/sso/redirect/\(providerID)"])
                 #expect(callbacks.count == 2)
                 #expect(callbacks.allSatisfy { $0.absoluteString.hasPrefix("\(Channel.tests.bundleIdentifier):/sso/callback?") })

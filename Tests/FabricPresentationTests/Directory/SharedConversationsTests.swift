@@ -29,16 +29,13 @@ struct SharedConversationsTests {
     /// A server advertising v1.18 is sent no `GET /mutual_rooms`: the list is the store's two rooms, its count 2, with no
     /// caption while every member list is complete.
     @Test func sharedConversationsAskNothingBeforeV119() async throws {
-        // Arrange
         let store = try await Self.store()
         let server = MutualRoomsServer(pages: [nil: Self.page([Self.remote], count: 1, next: nil)])
         let model = Self.model(store: store, server: server, versions: ["v1.17", "v1.18"])
 
-        // Act
         model.load()
         let list = await Self.settled(model)
 
-        // Assert
         #expect(server.targets.isEmpty)
         #expect(list?.rooms.map(\.room) == Self.mine)
         #expect(list?.count == 2)
@@ -55,7 +52,6 @@ struct SharedConversationsTests {
     /// places and the second request asks for the same user `from` the first page's `next_batch`; the grouped order
     /// for the next opening puts the room both sources know first.
     @Test func sharedConversationsCountMatchesTheList() async throws {
-        // Arrange
         let store = try await Self.store()
         let second = try RoomId("!remote2:example.org")
         let server = MutualRoomsServer(pages: [
@@ -63,13 +59,11 @@ struct SharedConversationsTests {
         ])
         let model = Self.model(store: store, server: server, versions: ["v1.19"])
 
-        // Act
         model.load()
         let first = await Self.settled(model)
         model.loadMore()
         let complete = await Self.settled(model)
 
-        // Assert
         #expect(first?.rooms == [MutualRoom(room: Self.mine[0], source: .local), MutualRoom(room: Self.mine[1], source: .both), MutualRoom(room: Self.remote, source: .server)])
         #expect(first?.count == 4)
         #expect(complete?.rooms.map(\.room) == Self.mine + [Self.remote, second])
@@ -84,19 +78,16 @@ struct SharedConversationsTests {
 
     /// After the last page (no `next_batch`) asking for more sends nothing.
     @Test func loadMoreSendsTheNextBatchTokenWithTheSameUser() async throws {
-        // Arrange
         let store = try await Self.store()
         let server = MutualRoomsServer(pages: [nil: Self.page([Self.remote], count: 3, next: "p2"), "p2": Self.page([], count: 3, next: nil)])
         let model = Self.model(store: store, server: server, versions: ["v1.19"])
         model.load()
         _ = await Self.settled(model)
 
-        // Act
         model.loadMore()
         let last = await Self.settled(model)
         model.loadMore()
 
-        // Assert
         #expect(server.targets.count == 2)
         #expect(server.targets.last == "/_matrix/client/v1/mutual_rooms?user_id=%40bob%3Aexample.org&from=p2")
         #expect(last?.count == 3)
@@ -106,16 +97,13 @@ struct SharedConversationsTests {
     /// A v1.19 server that answers `M_UNRECOGNIZED` 404 does not list them: the store's rooms stay, the server's part reads
     /// unavailable and the caption says the server did not list them.
     @Test func serverWithoutMutualRoomsShowsLocalOnly() async throws {
-        // Arrange
         let store = try await Self.store()
         let server = MutualRoomsServer(pages: [:])
         let model = Self.model(store: store, server: server, versions: ["v1.19"])
 
-        // Act
         model.load()
         let list = await Self.settled(model)
 
-        // Assert
         #expect(server.targets.count == 1)
         #expect(list?.rooms.map(\.room) == Self.mine)
         #expect(list?.caption == .serverDidNotList)
@@ -129,17 +117,14 @@ struct SharedConversationsTests {
     /// On a server without v1.19 the store's list stands alone, and a joined room whose member list is partial makes it
     /// possibly short: the list is captioned as this Mac's conversations.
     @Test func sharedConversationsCaptionTheStoreListWhileAMemberListIsPartial() async throws {
-        // Arrange
         let store = try await Self.store()
         try await store.join(try RoomId("!lazy:example.org"), name: "Lazy", members: [PresentationStore.alice], lazyMembers: .lazy)
         let server = MutualRoomsServer(pages: [:])
         let model = Self.model(store: store, server: server, versions: ["v1.18"])
 
-        // Act
         model.load()
         let list = await Self.settled(model)
 
-        // Assert
         #expect(list?.local == .partial)
         #expect(list?.caption == .thisMacOnly)
         #expect(list?.count == 2)
@@ -149,16 +134,13 @@ struct SharedConversationsTests {
 
     /// A guest account is sent nothing (ES 1.4.7: the list needs a full account), whatever the server's versions.
     @Test func guestAccountAsksNothing() async throws {
-        // Arrange
         let store = try await Self.store()
         let server = MutualRoomsServer(pages: [nil: Self.page([Self.remote], count: 1, next: nil)])
         let model = Self.model(store: store, server: server, versions: ["v1.19"], access: .guest)
 
-        // Act
         model.load()
         let list = await Self.settled(model)
 
-        // Assert
         #expect(server.targets.isEmpty)
         #expect(list?.rooms.map(\.room) == Self.mine)
         await store.release()

@@ -18,7 +18,6 @@ struct RecipientSetIntegrationTests {
     @Test
     func staleDeviceListRevalidatedBeforeShare() async throws {
         try await EncryptionScenario.with { scenario in
-            // Arrange
             let bob = try await scenario.register("bob")
             let nio = try await scenario.nio(bob)
             let room = try await scenario.encryptedRoom(createdBy: nio)
@@ -32,14 +31,12 @@ struct RecipientSetIntegrationTests {
             try await EncryptionInspection.ageListValidation(of: bob.userID, byDays: 8, in: device.store)
             let queriesBefore = scenario.sender.requests(.queryKeys).count
 
-            // Act
             let second = try await device.withEngine { engine in
                 try await SendDriver(device: device, engine: engine).send(try .text("to both devices"), to: room).sent()
             }
             try await secondNio.syncOnce()
             let received = try await secondNio.waitForMessage(body: "to both devices")
 
-            // Assert
             await nio.stop()
             await secondNio.stop()
             #expect(scenario.sender.requests(.queryKeys).count == queriesBefore + 1)
@@ -57,7 +54,6 @@ struct RecipientSetIntegrationTests {
     @Test
     func dmMessageSentImmediatelyAfterCreateIncludesInvitee() async throws {
         try await EncryptionScenario.with { scenario in
-            // Arrange
             let bob = try await scenario.register("bob")
             let nio = try await scenario.nio(bob)
             try await nio.syncOnce()
@@ -72,7 +68,6 @@ struct RecipientSetIntegrationTests {
             try await scenario.device.sync()
             let device = scenario.device
 
-            // Act
             let sent = try await device.withEngine { engine in
                 try await SendDriver(device: device, engine: engine).send(try .text("first words in the DM"), to: room).sent()
             }
@@ -82,7 +77,6 @@ struct RecipientSetIntegrationTests {
             let received = try #require(
                 try history.member("events").elements().first { (try? $0.decode(String.self, at: "event_id")) == sent.event.rawValue })
 
-            // Assert
             await nio.stop()
             #expect(sent.outcome == .allDevices)
             #expect(try await EncryptionInspection.shares(of: sent.encrypted.session, in: device.store) == [bob.deviceID.rawValue: 3])

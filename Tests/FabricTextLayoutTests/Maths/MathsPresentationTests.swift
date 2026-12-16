@@ -19,7 +19,6 @@ struct MathsPresentationTests {
     /// and as a block it builds exactly the text and attribute runs of its fallback children laid out on their own, it
     /// draws no formula, and its region says it fell back.
     @Test func unknownCommandFallsBackToTheSendersHTML() throws {
-        // Arrange
         let cases = [
             (#"before <span data-mx-maths="\unknowncmd{x}">x<sup>2</sup> <b>y</b></span> after"#, "before x<sup>2</sup> <b>y</b> after"),
             (#"<span data-mx-maths="\begin{tikzpicture}x\end{tikzpicture}">t<i>z</i></span>"#, "t<i>z</i>"),
@@ -28,7 +27,6 @@ struct MathsPresentationTests {
             (#"<div data-mx-maths="\begin{xymatrix}a\end{xymatrix}"><p><b>m</b></p></div>"#, "<p><b>m</b></p>"),
         ]
 
-        // Act
         let built = try cases.map { maths, plain in
             (
                 maths: AttributedBuilder.content(for: try LayoutFixtures.request(html: maths)),
@@ -37,7 +35,6 @@ struct MathsPresentationTests {
             )
         }
 
-        // Assert
         for (index, result) in built.enumerated() {
             #expect(result.maths.text == result.plain.text, "case \(index)")
             #expect(result.maths.runs.map(\.range) == result.plain.runs.map(\.range), "case \(index)")
@@ -51,17 +48,14 @@ struct MathsPresentationTests {
     /// A formula the typesetter cannot set whose fallback shows nothing shows its source in the monospace font, inline
     /// and as a block, the block at the code block's size on its background, so the message is never blank.
     @Test func fallbackWithoutTextShowsTheSourceInMonospace() throws {
-        // Arrange
         let inlineHTML = #"x <span data-mx-maths="\unknowncmd{q}">  </span>"#
         let blockHTML = #"<div data-mx-maths="\begin{tikzpicture}\end{tikzpicture}"> </div>"#
         let mono = LayoutResources.font(for: FontKey(family: .monospace, weight: .regular, slant: .upright, size: StyleMetrics(sheet: .standard).base))
         let blockMono = LayoutResources.font(for: FontKey(family: .monospace, weight: .regular, slant: .upright, size: StyleMetrics(sheet: .standard).codeSize))
 
-        // Act
         let inline = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: inlineHTML))
         let block = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: blockHTML))
 
-        // Assert
         #expect(inline.attributedString.string == #"x \unknowncmd{q}"#)
         #expect(block.attributedString.string == #"\begin{tikzpicture}\end{tikzpicture}"#)
         let inlineFont = try #require(LayoutFixtures.runAttribute(kCTFontAttributeName, at: 3, in: inline))
@@ -78,17 +72,14 @@ struct MathsPresentationTests {
     /// typeset formula as its source and a fallen-back one as its fallback, in place; and the region under a formula's
     /// rectangle is that formula's.
     @Test func latexSourceIsAvailableForEveryFormula() throws {
-        // Arrange
         let sources = [#"x^2 + \alpha"#, #"\foo{1}"#, #"\frac{1}{2}"#, #"\bar{ x"#]
         let html = """
             A <span data-mx-maths="\(sources[0])">x2</span> B <span data-mx-maths="\(sources[1])">fb</span> C\
             <div data-mx-maths="\(sources[2])">half</div><div data-mx-maths="\(sources[3])">  </div>
             """
 
-        // Act
         let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html))
 
-        // Assert
         let regions = prepared.maths
         #expect(regions.map { $0.source.revealForDisplay() } == sources)
         #expect(regions.map(\.presentation) == [.typeset, .fallback, .typeset, .source])
@@ -104,17 +95,14 @@ struct MathsPresentationTests {
     /// A typeset formula is drawn by `drawMaths`: the lines alone leave its rectangle blank (its object character has
     /// no glyph), while drawing the formulas inks it, glyphs, bars and the radical's strokes alike.
     @Test func typesetFormulaDrawsItsGlyphsRulesAndStrokes() throws {
-        // Arrange
         let request = try LayoutFixtures.request(html: #"<div data-mx-maths="\sqrt{\frac{a}{b}}">fallback</div>"#, width: 200)
         let prepared = TextLayoutEngine.preparedText(for: request)
         let region = try #require(prepared.maths.first)
         let formula = try #require(prepared.formulas.first)
 
-        // Act
         let linesOnly = try Self.render(prepared, width: 200, height: Int(prepared.size.height) + 4, maths: false)
         let withMaths = try Self.render(prepared, width: 200, height: Int(prepared.size.height) + 4, maths: true)
 
-        // Assert
         let box = try #require(region.rects.first)
         #expect(linesOnly.darkPixels(in: box) == 0)
         #expect(withMaths.darkPixels(in: box) > 40)
@@ -129,15 +117,12 @@ struct MathsPresentationTests {
     /// block, so a spoiler, the selection and the source view's region, all drawn from the line box, reach past its
     /// antialiased edges.
     @Test func typesetFormulaInkStaysAClearanceInsideItsLineBox() throws {
-        // Arrange
         let inlineHTML = #"so <span data-mx-maths="\sqrt{\frac{\frac{a}{b}}{\frac{c}{d}}}">r</span> ok"#
         let blockHTML = #"<div data-mx-maths="\sum_{i=0}^{n} \frac{\sqrt{a_i}}{b_i}">s</div>"#
 
-        // Act
         let inline = try Self.inkMargins(of: TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: inlineHTML)))
         let block = try Self.inkMargins(of: TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: blockHTML)))
 
-        // Assert
         let clearance = 1.0
         #expect(inline.above >= clearance - 0.001, "\(inline)")
         #expect(abs(inline.below - clearance) < 0.001, "\(inline)")
@@ -148,7 +133,6 @@ struct MathsPresentationTests {
     /// The spoilers inside a typeset formula's fallback are not drawn, so they are not counted, open or closed: the
     /// spoiler after the formula is the first, and a closed `details` block with typeset formulas does not shift it.
     @Test func spoilersInsideTypesetFormulasAreNotCounted() throws {
-        // Arrange
         let inline = #"<span data-mx-maths="y"><span data-mx-spoiler>a</span></span> <span data-mx-spoiler>b</span>"#
         let details = """
             <details><summary>S</summary><div data-mx-maths="p"><span data-mx-spoiler>a</span></div>\
@@ -156,12 +140,10 @@ struct MathsPresentationTests {
             <span data-mx-spoiler>d</span>
             """
 
-        // Act
         let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: inline))
         let closed = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: details))
         let opened = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: details, details: .expanded([DetailsID(ordinal: 0)])))
 
-        // Assert
         #expect(prepared.interactiveRegions.map(\.target) == [.spoiler(SpoilerID(ordinal: 0))])
         #expect(prepared.interactiveRegions.map { prepared.text(in: $0.range) } == ["b"])
         let closedSpoilers = closed.interactiveRegions.filter { if case .spoiler = $0.target { true } else { false } }
@@ -174,7 +156,6 @@ struct MathsPresentationTests {
     /// Sources that could make the typesetter recurse or grow without bound, and macro definitions, are refused, so
     /// those formulas show their fallback (the security warning of `instant_messaging.md`).
     @Test func unboundedOrMacroSourcesFallBack() {
-        // Arrange
         let sources = [
             String(repeating: "{", count: 40) + "x" + String(repeating: "}", count: 40),
             String(repeating: "x", count: MathsParser.maximumLength + 1),
@@ -183,26 +164,21 @@ struct MathsPresentationTests {
             #"\def\a{\a}\a"#, #"\newcommand{\x}{y}\x"#, #"\input{/etc/passwd}"#, "", "   ",
         ]
 
-        // Act
         let typesets = sources.map { MathsFormula.typesets($0) }
 
-        // Assert
         #expect(typesets == Array(repeating: false, count: sources.count))
         #expect(MathsFormula.typesets(String(repeating: "{", count: 20) + "x" + String(repeating: "}", count: 20)))
     }
 
     /// A formula wider than its column is set smaller so it fits, down to half its size.
     @Test func formulaWiderThanItsColumnShrinksToFit() throws {
-        // Arrange
         let source = #"a+b+c+d+e+f+g+h+i+j+k+l+m+n+o+p"#
         let metrics = StyleMetrics(sheet: .standard)
 
-        // Act
         let roomy = try MathsFormula.typeset(source, mode: .inline, size: 13, color: .context, metrics: metrics, availableWidth: 10_000)
         let narrow = try MathsFormula.typeset(source, mode: .inline, size: 13, color: .context, metrics: metrics, availableWidth: roomy.box.width * 0.8)
         let tiny = try MathsFormula.typeset(source, mode: .inline, size: 13, color: .context, metrics: metrics, availableWidth: 10)
 
-        // Assert
         #expect(narrow.box.width < roomy.box.width * 0.85)
         #expect(narrow.box.width > roomy.box.width * 0.7)
         #expect(abs(tiny.box.width - roomy.box.width / 2) < roomy.box.width * 0.05)

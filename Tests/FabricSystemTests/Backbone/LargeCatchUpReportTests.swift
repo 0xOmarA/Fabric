@@ -32,15 +32,12 @@ struct LargeCatchUpReportTests {
     /// yield request runs beside the wait for `owning`, so the time ends at the event, not at the app's later work.
     @Test
     func largeCatchUpFootprintAndHandoverReport() async throws {
-        // Arrange
         let large = try await LargeAccount.prepare(suite: "system")
 
-        // Act
         let run = try await OwnedServerProcessRig.with(variant: large.variant) { rig in
             try await LargeCatchUpReportRun.run(large.manifest, on: rig, handovers: Self.handovers)
         }
 
-        // Assert
         #expect(run.handovers.count == Self.handovers)
         try ReportRun.record(
             try ReportFigure(scenario: "agent.largeCatchUpFootprint", unit: .bytes, samples: [run.peakFootprint], target: FigureTarget(.median, limit: 40 * 1_024 * 1_024)))

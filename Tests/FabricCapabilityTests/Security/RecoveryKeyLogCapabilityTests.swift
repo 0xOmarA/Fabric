@@ -23,13 +23,11 @@ struct RecoveryKeyLogCapabilityTests {
     @Test(arguments: HomeserverKind.allCases) func recoveryKeyNeverReachesTheLogOrTheExport(on server: HomeserverKind) async throws {
         try await LogTap.listen { tap in
             try await SecurityPeers.run(on: server) { scenario, _ in
-                // Arrange
                 let alice = try await scenario.server.registerUser(prefix: "alice")
                 let app = try await scenario.launchApp()
                 _ = try await app.signIn(alice)
                 try await app.settle(identity: "This Mac verified by its own identity") { $0 == .verified }
 
-                // Act
                 let made = try await app.perform(.setUpRecovery(.randomKey))
                 let enabled = try await app.perform(.enableBackup)
                 guard case .completed(.recoveryKeyCreated(let shown?)) = made else {
@@ -42,7 +40,6 @@ struct RecoveryKeyLogCapabilityTests {
                 let heard = records.filter { record in forms.contains { record.text.contains($0) } }
                 let exported = try Self.export(records)
 
-                // Assert
                 #expect(enabled.succeeded, "\(enabled)")
                 #expect(forms.count == 3)
                 #expect(heard.isEmpty, "emissions holding the recovery key: \(heard.prefix(3).map(\.category))")

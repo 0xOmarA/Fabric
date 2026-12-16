@@ -20,7 +20,6 @@ struct ReportCapabilityTests {
     /// ends sent, and Alice's own message offers no Report.
     @Test func reportFromTheMessageMenuReachesTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -35,7 +34,6 @@ struct ReportCapabilityTests {
             let window = try app.window
             let mark = try await app.listener.logMark()
 
-            // Act
             let offeredOnOwn = app.offeredActions(on: own)
             try await app.perform(.report, on: message)
             try await app.settle("the report form") { window.form.map { if case .report = $0.kind { true } else { false } } == true }
@@ -46,7 +44,6 @@ struct ReportCapabilityTests {
             await app.act { model.send(reason: "Spam") }
             try await app.settle("the report sent") { model.state == .sent }
 
-            // Assert
             let reports = try await app.listener.log(since: mark).filter { $0.method == "POST" && $0.path.contains("/report/") }
             #expect(reports.map { $0.path.removingPercentEncoding } == ["/_matrix/client/v3/rooms/\(room.rawValue)/report/\(message.rawValue)"])
             #expect(reports.map(\.status) == [200])

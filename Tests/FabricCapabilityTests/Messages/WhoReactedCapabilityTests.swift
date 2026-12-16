@@ -21,7 +21,6 @@ struct WhoReactedCapabilityTests {
     /// alone; Bob becomes "Robert" and the pill says so. Reading the tooltip makes no request of the server.
     @Test(arguments: HomeserverKind.allCases) func whoReactedTooltipFollowsTheServer(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let carol = try await scenario.server.counterpart(prefix: "carol")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -34,7 +33,6 @@ struct WhoReactedCapabilityTests {
             try await app.open(room)
             try await app.settle("Bob's message in Alice's timeline") { (try? app.shownItem(message)) != nil }
 
-            // Act
             _ = try await bob.react(to: message, with: "🎉", in: room)
             let carols = try await carol.react(to: message, with: "🎉", in: room)
             let both = "Bob Rivera and Carol Diaz reacted with :tada:"
@@ -50,7 +48,6 @@ struct WhoReactedCapabilityTests {
             try await app.settle("Bob's new name") { (try? Self.tooltip(on: message, in: app)) == "Robert reacted with :tada:" }
             let afterRename = try Self.tooltip(on: message, in: app)
 
-            // Assert
             #expect(named == both)
             #expect(namedAgain == both)
             #expect(asked.isEmpty, "requests while the tooltip was read: \(asked.map { "\($0.method) \($0.path)" })")

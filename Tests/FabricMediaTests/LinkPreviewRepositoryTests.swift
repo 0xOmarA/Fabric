@@ -19,11 +19,9 @@ struct LinkPreviewRepositoryTests {
     /// once, and the first ask after the hour reaches it again.
     @Test func previewIsAskedForOncePerHour() async throws {
         try await RepositoryHarness.with { harness in
-            // Arrange
             harness.transfers.answer(Self.authenticated, with: .bytes(Self.page))
             let permit = try Self.permit("https://example.com/a")
 
-            // Act
             let first = await harness.repository.linkPreview(permit)
             _ = await harness.repository.linkPreview(permit)
             await harness.time.advance(by: .seconds(3_599))
@@ -32,7 +30,6 @@ struct LinkPreviewRepositoryTests {
             await harness.time.advance(by: .seconds(1))
             _ = await harness.repository.linkPreview(permit)
 
-            // Assert
             guard case .preview(let preview) = first else {
                 Issue.record("expected a preview, got \(first)")
                 return
@@ -48,13 +45,11 @@ struct LinkPreviewRepositoryTests {
     /// Two rows asking for one link while its request is on its way share that request and its answer.
     @Test func concurrentAsksForOneLinkShareOneRequest() async throws {
         try await RepositoryHarness.with { harness in
-            // Arrange
             let gate = FakeGate()
             harness.transfers.answer(Self.authenticated, with: .gated(gate))
             let permit = try Self.permit("https://example.com/shared")
             let repository = harness.repository
 
-            // Act
             async let first = repository.linkPreview(permit)
             await harness.transfers.waitForRequests(1)
             async let second = repository.linkPreview(permit)
@@ -62,7 +57,6 @@ struct LinkPreviewRepositoryTests {
             gate.open(with: Self.page)
             let answers = await [first, second]
 
-            // Assert
             #expect(Self.previewRequests(harness).count == 1)
             #expect(answers[0] == answers[1])
             #expect(answers.allSatisfy { if case .preview = $0 { true } else { false } })
@@ -72,13 +66,10 @@ struct LinkPreviewRepositoryTests {
     /// A server that advertises only versions before v1.11 is asked at the legacy endpoint, with the page's URL.
     @Test func legacyServerIsAskedAtTheLegacyEndpoint() async throws {
         try await RepositoryHarness.with(generation: .legacy) { harness in
-            // Arrange
             harness.transfers.answer(Self.legacy, with: .bytes(Self.page))
 
-            // Act
             let outcome = await harness.repository.linkPreview(try Self.permit("https://example.com/old"))
 
-            // Assert
             #expect(harness.transfers.requests == ["\(Self.legacy)?url=https%3A%2F%2Fexample.com%2Fold"])
             #expect(outcome != .unavailable(.empty))
         }
@@ -88,15 +79,12 @@ struct LinkPreviewRepositoryTests {
     /// one, and later downloads use the legacy endpoints.
     @Test func unknownServerThatRejectsTheAuthenticatedEndpointIsAskedAtTheLegacyOne() async throws {
         try await RepositoryHarness.with(generation: .unknown) { harness in
-            // Arrange
             harness.transfers.answer(Self.authenticated, with: .failure(.rejected(.unrecognized, status: 404)))
             harness.transfers.answer(Self.legacy, with: .bytes(Self.page))
 
-            // Act
             let outcome = await harness.repository.linkPreview(try Self.permit("https://example.com/unknown"))
             let generation = await harness.repository.endpointGeneration
 
-            // Assert
             #expect(Self.previewRequests(harness).map { String($0.prefix { $0 != "?" }) } == [Self.authenticated, Self.legacy])
             #expect(generation == .legacy)
             guard case .preview(let preview) = outcome else {
@@ -110,16 +98,13 @@ struct LinkPreviewRepositoryTests {
     /// An answer with no title, description or image, and a server that refuses previews, both give nothing to show.
     @Test func emptyAnswerAndRefusalShowNothing() async throws {
         try await RepositoryHarness.with { harness in
-            // Arrange
             harness.transfers.answer(Self.authenticated + "?url=https%3A%2F%2Fexample.com%2Fempty", with: .bytes(Data(#"{"og:type":"website"}"#.utf8)))
             harness.transfers.answer(
                 Self.authenticated + "?url=https%3A%2F%2Fexample.com%2Frefused", with: .failure(.rejected(.forbidden, status: 403)))
 
-            // Act
             let empty = await harness.repository.linkPreview(try Self.permit("https://example.com/empty"))
             let refused = await harness.repository.linkPreview(try Self.permit("https://example.com/refused"))
 
-            // Assert
             #expect(empty == .unavailable(.empty))
             #expect(refused == .unavailable(.network(.rejected(.forbidden, status: 403))))
         }
@@ -131,12 +116,10 @@ struct LinkPreviewRepositoryTests {
     /// for the hour, as if the server had no preview.
     @Test func aPassingFailureIsKeptForAGrowingPauseNotForTheHour() async throws {
         try await RepositoryHarness.with { harness in
-            // Arrange
             harness.transfers.answer(Self.authenticated, with: .failure(.serverUnavailable(status: 502)))
             let permit = try Self.permit("https://example.com/slow")
             let repository = harness.repository
 
-            // Act
             let failed = await repository.linkPreview(permit)
             await harness.time.advance(by: .seconds(2) - .milliseconds(1))
             _ = await repository.linkPreview(permit)
@@ -154,7 +137,6 @@ struct LinkPreviewRepositoryTests {
             _ = await repository.linkPreview(permit)
             let withinTheHour = Self.previewRequests(harness).count
 
-            // Assert
             #expect(failed == .unavailable(.network(.serverUnavailable(status: 502))))
             #expect(withinTheFirstPause == 1)
             #expect(afterTheFirstPause == 2)
@@ -168,13 +150,11 @@ struct LinkPreviewRepositoryTests {
     /// 4 s, 8 s ... 512 s apart and then every 600 s: never more often, however often a timeline asks.
     @Test func aLinkThatKeepsFailingIsAskedAtTheGrowingPaceCappedAtTenMinutes() async throws {
         try await RepositoryHarness.with { harness in
-            // Arrange
             harness.transfers.answer(Self.authenticated, with: .failure(.outcomeUnknown(.timedOutAfterSend)))
             let permit = try Self.permit("https://example.com/never")
             let repository = harness.repository
             var asked: [Int] = []
 
-            // Act
             for second in 0...3_000 {
                 let before = Self.previewRequests(harness).count
                 _ = await repository.linkPreview(permit)
@@ -185,7 +165,6 @@ struct LinkPreviewRepositoryTests {
             }
             let gaps = zip(asked.dropFirst(), asked).map { $0 - $1 }
 
-            // Assert
             #expect(gaps == [2, 4, 8, 16, 32, 64, 128, 256, 512, 600, 600, 600])
         }
     }
@@ -193,18 +172,15 @@ struct LinkPreviewRepositoryTests {
     /// A refusal (403) is an answer: kept for the hour, never asked again within it.
     @Test func aRefusalIsKeptForTheHour() async throws {
         try await RepositoryHarness.with { harness in
-            // Arrange
             harness.transfers.answer(Self.authenticated, with: .failure(.rejected(.forbidden, status: 403)))
             let permit = try Self.permit("https://example.com/refused")
             let repository = harness.repository
 
-            // Act
             _ = await repository.linkPreview(permit)
             await harness.time.advance(by: .seconds(3_599))
             _ = await repository.linkPreview(permit)
             let withinTheHour = Self.previewRequests(harness).count
 
-            // Assert
             #expect(withinTheHour == 1)
         }
     }
@@ -213,18 +189,15 @@ struct LinkPreviewRepositoryTests {
     /// reaches the server at once.
     @Test func aNetworkChangeEndsThePauseOfAPassingFailure() async throws {
         try await RepositoryHarness.with { harness in
-            // Arrange
             harness.transfers.answer(Self.authenticated, with: .failure(.connectivity(.noPath)))
             let permit = try Self.permit("https://example.com/offline")
             let repository = harness.repository
             _ = await repository.linkPreview(permit)
             harness.transfers.answer(Self.authenticated, with: .bytes(Self.page))
 
-            // Act
             await repository.networkChanged()
             let answered = await repository.linkPreview(permit)
 
-            // Assert
             #expect(Self.previewRequests(harness).count == 2)
             #expect(answered != .unavailable(.network(.connectivity(.noPath))))
         }

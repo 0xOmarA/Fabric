@@ -19,13 +19,10 @@ struct GrantAsksUpgradeTests {
 
     /// The defaults ask about every kind; the first form opens with every ask on and its other options kept.
     @Test func firstFormOpensWithEveryAskOn() throws {
-        // Arrange
         let document = try JSONDocument.parse(Array(Self.firstForm.utf8))
 
-        // Act
         let options = try GrantOptions(json: document.root)
 
-        // Assert
         #expect(GrantOptions.defaults.asks == .everything)
         #expect(options.asks == .everything)
         #expect(AskKind.allCases.allSatisfy { options.asks[$0] == .ask })
@@ -37,15 +34,12 @@ struct GrantAsksUpgradeTests {
     /// The second form keeps each choice through a seal's encoding, holds no `new_people` beside the options, and an
     /// older build's decoder (which requires it) refuses it.
     @Test func secondFormKeepsEachChoiceAndAnOlderDecoderRefusesIt() throws {
-        // Arrange
         let options = GrantOptions.defaults.with(asks: AskChoices(notAsked: [.renaming, .displayName]))
 
-        // Act
         let encoded = options.jsonValue().encoded()
         let reopened = try GrantOptions(json: try JSONDocument.parse(encoded).root)
         let older = try? OlderGrantOptions(json: try JSONDocument.parse(encoded).root)
 
-        // Assert
         #expect(reopened == options)
         #expect(reopened.asks[.renaming] == .dontAsk)
         #expect(reopened.asks[.newPeople] == .ask)
@@ -55,15 +49,12 @@ struct GrantAsksUpgradeTests {
 
     /// An `asks` object missing one kind, or holding an unknown value, is refused as a whole.
     @Test func incompleteAsksAreRefused() throws {
-        // Arrange
         let missing = #"{"encrypted":"included","asks":{"new_people":"ask","creating":"ask","joining":"ask","invitations":"ask","renaming":"ask"},"files":"ask","sends":"notify","pushes":"off"}"#
         let unknown = #"{"encrypted":"included","asks":{"new_people":"maybe","creating":"ask","joining":"ask","invitations":"ask","renaming":"ask","display_name":"ask"},"files":"ask","sends":"notify","pushes":"off"}"#
 
-        // Act
         let first = try? GrantOptions(json: try JSONDocument.parse(Array(missing.utf8)).root)
         let second = try? GrantOptions(json: try JSONDocument.parse(Array(unknown.utf8)).root)
 
-        // Assert
         #expect(first == nil)
         #expect(second == nil)
     }
@@ -71,7 +62,6 @@ struct GrantAsksUpgradeTests {
     /// A registry whose `agent_access` module is at version 2 opens in this build at version 3; a grant sealed there in
     /// the first form, with neither ask on, verifies with every ask on, and the agent's grant directory reads it so.
     @Test func grantApprovedBeforeTheAsksAsksAboutEverythingAfterTheUpgrade() async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "asks-upgrade"))
         let modules = try SchemaModuleSet([RegistryModule.self, AccountLockModule.self, DevicePreferenceModule.self, AgentAccessModuleVersionTwo.self])
         _ = try await SharedDatabase.open(paths.registry, kind: .registry, modules: modules, profile: .host)
@@ -87,12 +77,10 @@ struct GrantAsksUpgradeTests {
             try txn.execute(GrantRowEdit.body, .body(sealed.bytes, row.client.bytes, Array(GrantWorld.alice.rawValue.utf8)))
         }
 
-        // Act
         let set = try await world.verified()
         let grant = try #require(set.grants[GrantWorld.claude.key]?.first)
         let version = try await raw.read { txn throws(StoreFailure) in try txn.query(ModuleVersionQuery.agentAccess, NoBindings()).first }
 
-        // Assert
         #expect(version == 3)
         #expect(set.damaged.isEmpty)
         #expect(grant.body.options.asks == .everything)

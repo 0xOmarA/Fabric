@@ -12,7 +12,6 @@ struct AbandonableWorkTests {
     /// work still blocks; once the gate opens, the work's value is disposed of.
     @Test
     func cancelledWaiterReturnsWhileWorkBlocksAndLateValueIsDisposed() async {
-        // Arrange
         let activity = Activity.tracked()
         let gate = BlockingGate()
         let disposed = DisposedValues()
@@ -24,14 +23,12 @@ struct AbandonableWorkTests {
         }
         await activity.quiescent()
 
-        // Act
         waiter.cancel()
         let outcome = await waiter.value
         let disposedWhileBlocked = disposed.values
         gate.open()
         await activity.quiescent()
 
-        // Assert
         #expect(Self.describe(outcome) == "abandoned")
         #expect(disposedWhileBlocked.isEmpty)
         #expect(disposed.values == [7])
@@ -40,7 +37,6 @@ struct AbandonableWorkTests {
     /// The work returns while its waiter waits: the waiter gets the value and nothing is disposed of.
     @Test
     func workFinishingFirstHandsItsValueToTheWaiter() async {
-        // Arrange
         let activity = Activity.tracked()
         let gate = BlockingGate()
         let disposed = DisposedValues()
@@ -52,11 +48,9 @@ struct AbandonableWorkTests {
         }
         await activity.quiescent()
 
-        // Act
         gate.open()
         let outcome = await waiter.value
 
-        // Assert
         #expect(Self.describe(outcome) == "finished 11")
         #expect(disposed.values.isEmpty)
     }
@@ -65,7 +59,6 @@ struct AbandonableWorkTests {
     /// external gate; nothing is left running, and both are gone once the work returned.
     @Test
     func blockedWorkAndItsWaiterAreParkedTrackedTasks() async {
-        // Arrange
         let activity = Activity.tracked()
         let gate = BlockingGate()
         let waiter = activity.root("test.waiter") {
@@ -75,7 +68,6 @@ struct AbandonableWorkTests {
             }, disposingLate: { _ in })
         }
 
-        // Act
         await activity.quiescent()
         let whileBlocked = activity.snapshot
         gate.open()
@@ -83,7 +75,6 @@ struct AbandonableWorkTests {
         await activity.quiescent()
         let afterwards = activity.snapshot
 
-        // Assert
         #expect(whileBlocked.map(Self.describe) == "live 2, running [], parked [test.waiter, test.work], external [test.gate]")
         #expect(afterwards.map(Self.describe) == "live 0, running [], parked [], external []")
     }
@@ -92,7 +83,6 @@ struct AbandonableWorkTests {
     /// was cancelled and returned, and leaves the census as it found it once the call returned (backbone 6.4).
     @Test
     func abandonedWorkCountsUntilItsBlockingCallReturns() async throws {
-        // Arrange
         let activity = Activity.tracked()
         let census = ResourceCensus(activity: activity)
         let gate = BlockingGate()
@@ -108,11 +98,9 @@ struct AbandonableWorkTests {
         _ = await waiter.value
         let abandoned = census.snapshot()[.live(CensusName("tasks.abandoned"))]
 
-        // Act
         gate.open()
         await activity.quiescent()
 
-        // Assert
         #expect(abandoned == 1)
         #expect(try census.snapshot().difference(from: before).isEmpty)
     }

@@ -14,15 +14,12 @@ struct SuiteStandInFeedTests {
     /// Mistake: the switch ignored; the stand-in copy listing no camera, asking, or keeping the silent engine policy; a
     /// copy without the switch given the stand-in feed.
     @Test func theFeedSwitchGivesACopyTheStandInCameraAndScreen() throws {
-        // Arrange
         let environment = ["FABRIC_DATA_ROOT": "/Volumes/Scratch/suite/root", "FABRIC_KEYCHAIN_RUN": "stand-in"]
 
-        // Act
         let standIn = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: environment.merging(["FABRIC_SUITE_FEED": "stand-in"]) { $1 }, benchmarks: .excluded)
         let silent = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: environment, benchmarks: .excluded)
         let capture = standIn.devices.capture()
 
-        // Assert
         #expect(standIn.devices == .standInFeed)
         #expect(silent.devices == .silent)
         #expect(standIn.devices.callMedia == .standInFeed && silent.devices.callMedia == .suiteBundle)

@@ -20,7 +20,6 @@ struct SendEchoMechanismTests {
     /// the echoes; the inbox holds the ten commands, and after the owner's import the store shows each send exactly once,
     /// as its outgoing row.
     @Test func tenSendsShowTheirEchoesWhileTheirInboxCommitIsHeldAndNothingIsSyncedFirst() async throws {
-        // Arrange
         let harness = try await SendHarness.make(storage: .observed)
         let world = try harness.observedWorld()
         let gate = ClockFreeLatch()
@@ -28,7 +27,6 @@ struct SendEchoMechanismTests {
         let sends = try (1...10).map { try SendHarness.text("echo \($0)") }
         let before = world.ledger
 
-        // Act
         var receipts: [Task<CommandReceipt, any Error>] = []
         for (index, send) in sends.enumerated() {
             receipts.append(Task { try await submitter.submit(send, origin: .ui) })
@@ -45,7 +43,6 @@ struct SendEchoMechanismTests {
         _ = try await harness.importer.importPending()
         let stored = try await harness.repository.items(in: SendHarness.room)
 
-        // Assert
         #expect(echoes.map(\.transaction) == sends.map(\.transaction))
         #expect(echoes.allSatisfy { $0.source == .submitted })
         #expect(syncedBeforeEchoes == 0)

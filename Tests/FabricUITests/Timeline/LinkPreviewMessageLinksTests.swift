@@ -11,7 +11,6 @@ struct LinkPreviewMessageLinksTests {
     /// A plain body's links are prose in reading order, through quotes and lists; a link inside inline code or a
     /// spoiler is code, and a code block's text holds no link at all.
     @Test func linksInCodeAndSpoilersAreNeverProse() throws {
-        // Arrange
         let link = { (url: String) throws -> RichInline in .link(try LinkURL(url), [.text(url)]) }
         let document = RichDocument(blocks: [
             .paragraph([.text("see "), try link("https://first.example/"), .text(" and "), .styled(.code, [try link("https://code.example/")])]),
@@ -20,10 +19,8 @@ struct LinkPreviewMessageLinksTests {
             .list(.bulleted, items: [[.paragraph([try link("https://listed.example/")])]]),
         ])
 
-        // Act
         let links = MessageLinks.links(in: document)
 
-        // Assert
         #expect(links == [
             MessageLink(text: "https://first.example/", placement: .prose),
             MessageLink(text: "https://code.example/", placement: .code),
@@ -34,13 +31,10 @@ struct LinkPreviewMessageLinksTests {
 
     /// A plain body's scanned links (the link scanner a plain body goes through) are prose.
     @Test func plainBodyLinksArePreviewed() {
-        // Arrange
         let document = RichDocument(blocks: [.paragraph(LinkScanner.inlines(in: "look at https://example.com/page now"))])
 
-        // Act
         let links = MessageLinks.links(in: document)
 
-        // Assert
         #expect(links == [MessageLink(text: "https://example.com/page", placement: .prose)])
     }
 }

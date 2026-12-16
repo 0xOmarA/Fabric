@@ -18,7 +18,6 @@ struct BackupFetchIntegrationTests {
     @Test
     func fetchStoresBackedUpSessionAndSettlesAbsentOne() async throws {
         try await BackupScenario.with { scenario in
-            // Arrange
             let bob = try await scenario.register("bob")
             let nio = try await scenario.nio(bob)
             try await nio.syncOnce()
@@ -42,10 +41,8 @@ struct BackupFetchIntegrationTests {
             }
             let whileOutstanding = try await FetchStatus.of(absent, in: room, on: scenario.device)
 
-            // Act
             try await scenario.device.settle()
 
-            // Assert
             await nio.stop()
             let afterAnswer = try await FetchStatus.of(absent, in: room, on: scenario.device)
             let provenances = try await DeviceRows.provenances(of: [present.rawValue, absent.rawValue], on: scenario.device)

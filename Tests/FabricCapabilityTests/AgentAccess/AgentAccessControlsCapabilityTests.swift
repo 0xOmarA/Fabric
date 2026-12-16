@@ -27,7 +27,6 @@ struct AgentAccessControlsCapabilityTests {
     /// lists as waiting, as any unknown app's.
     @Test func removingAnAppAsksFirstThenItsNextCallIsRefused() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -43,7 +42,6 @@ struct AgentAccessControlsCapabilityTests {
             let store = try #require(app.composition.process?.agentStore)
             let firstCode = try await store.accessRequests().map(\.fields.code.text)
 
-            // Act
             await app.act { agents.perform(.confirm(.remove(id, name: "capability-agent"))) }
             try await app.settle("at rest") { true }
             let unasked = try await app.storedApps()
@@ -63,7 +61,6 @@ struct AgentAccessControlsCapabilityTests {
             let asksAgain = agents.facts.apps.rows
             let logged = try await store.activity(before: .max, client: nil, limit: 100)
 
-            // Assert
             #expect(section.signer == AgentsCopy.signer(team: "TESTTEAM01", identifier: "capability-agent"))
             #expect(section.scope == .readOnly)
             #expect(section.accounts == [alice.userID.rawValue])
@@ -89,7 +86,6 @@ struct AgentAccessControlsCapabilityTests {
     /// next send is refused for its scope and Bob receives nothing more.
     @Test func accessPopUpWidensAndNarrowsTheAgentsNextCall() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -102,7 +98,6 @@ struct AgentAccessControlsCapabilityTests {
             let id = try app.chooseApp(named: "capability-agent", in: agents)
             let readOnlySend = try await client.call("send_message", ["conversation": .string(room.rawValue), "markdown": "First", "wait_seconds": 0])
 
-            // Act
             await app.act { agents.perform(.setScope(id, .readAndSend)) }
             try await app.settle("Read and Send kept") { agents.facts.apps.rows.contains { $0.id == id && $0.status == AgentsCopy.canReadAndSend } }
             let widened = try await client.call("list_accounts").content.member("accounts").elements().map { try $0.decode(String.self, at: "access") }
@@ -119,7 +114,6 @@ struct AgentAccessControlsCapabilityTests {
             try await app.settle("the refused send at rest") { true }
             let atTuwunel = try await scenario.server.history(of: room, as: bob.account).filter { $0.type == "m.room.message" && $0.sender == alice.userID }
 
-            // Assert
             #expect(readOnlySend.errorCode == "scope_insufficient")
             #expect(widened == ["read_and_send"])
             #expect(sent.errorCode == nil, "\(sent.text)")
@@ -137,7 +131,6 @@ struct AgentAccessControlsCapabilityTests {
     /// progress" until the agent learns it was sent and settles it to Done, which the test waits for in the store.
     @Test func activitySheetListsWhatTheAppDidWithoutMessageText() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -164,7 +157,6 @@ struct AgentAccessControlsCapabilityTests {
             let agents = try app.agentsPane
             let id = try app.chooseApp(named: "capability-agent", in: agents)
 
-            // Act
             await app.act { agents.perform(.showActivity(id)) }
             try await app.settle("the activity listed") {
                 agents.facts.activity?.entries.contains { $0.action == "Send Message" } == true
@@ -172,7 +164,6 @@ struct AgentAccessControlsCapabilityTests {
             let sheet = try #require(agents.facts.activity)
             let spoken = sheet.entries.map { AgentActivityCopy.spoken($0, locale: Locale(identifier: "en_US")) }
 
-            // Assert
             let entries = sheet.entries
             let read = try #require(entries.first { $0.action == "Read Messages" })
             let send = try #require(entries.first { $0.action == "Send Message" })
@@ -205,7 +196,6 @@ struct AgentAccessControlsCapabilityTests {
     /// approved.
     @Test func clearHistoryAndForgetAllAppsEmptyTheLogAndEndAccess() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -222,7 +212,6 @@ struct AgentAccessControlsCapabilityTests {
             try await app.settle("the activity listed") { agents.facts.activity?.entries.isEmpty == false }
             let before = try await Self.actions(in: store)
 
-            // Act
             await app.act { agents.perform(.ask(.clearHistory)) }
             let askedClear = agents.facts.confirming
             await app.act { agents.perform(.confirm(.clearHistory)) }
@@ -238,7 +227,6 @@ struct AgentAccessControlsCapabilityTests {
             try await app.settle("the agent forgot its log", untilAsync: { (try? await Self.actions(in: store))?.isEmpty == true })
             let afterForget = try await client.call("list_accounts")
 
-            // Assert
             #expect(!before.isEmpty)
             #expect(askedClear == .clearHistory)
             #expect(afterClear.errorCode == nil, "\(afterClear.text)")
@@ -256,7 +244,6 @@ struct AgentAccessControlsCapabilityTests {
     /// forgotten", each dated.
     @Test func approvalsClearsAndForgetsAreInTheLogWithTheirTimes() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -277,7 +264,6 @@ struct AgentAccessControlsCapabilityTests {
                 (try? await store.activity(before: .max, client: nil, limit: 100))?.contains { $0.outcome == outcome } == true
             }
 
-            // Act
             await app.act { agents.perform(.setScope(id, .readAndSend)) }
             try await app.settle("Read and Send kept") { agents.facts.apps.rows.contains { $0.id == id && $0.status == AgentsCopy.canReadAndSend } }
             await app.act { agents.perform(.setScope(id, .readOnly)) }
@@ -301,7 +287,6 @@ struct AgentAccessControlsCapabilityTests {
             try await app.settle("All apps forgotten listed") { agents.facts.activity?.entries.contains { $0.action == forgotten } == true }
             let afterForget = try #require(agents.facts.activity?.entries)
 
-            // Assert
             let byYou = AgentActivityWords.result(.historyCleared, count: 1)
             let refusal = try #require(changes.first { $0.result == AgentActivityWords.result(.refused(code: "client_not_approved"), count: 1) })
             #expect(changes.filter { $0.result == byYou }.map(\.action) == [narrowed, widened, approved])

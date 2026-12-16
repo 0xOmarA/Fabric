@@ -80,20 +80,17 @@ struct CallStatesCompositionTests {
     /// calls (its server facts or registry row read again) the button is drawn hidden, with nothing else changing, so
     /// the drawn button never offers a press the call rule then refuses.
     @Test func headerFollowsTheAccountsCallCapability() async throws {
-        // Arrange
         let open = try await Self.launchWithAlicesPanel(systemEvents: ScriptedSystemEvents())
         let capabilities = open.session.capabilities
         let guest = AccountCapabilities(access: .guest, versions: capabilities.current.versions)
         let drawn = open.window.header.content?.call
 
-        // Act
         capabilities.update(guest)
         await open.scene.settle { open.window.header.content?.call != drawn }
         let after = open.window.header.content?.call
         let rule = open.window.menuRules.callItem
         await open.close()
 
-        // Assert
         #expect(guest.availability(of: .placeCall) != .offered, "a guest here is not offered calls")
         #expect(drawn == .menu(.enabled))
         #expect(after == .hidden, "\(String(describing: after))")
@@ -104,7 +101,6 @@ struct CallStatesCompositionTests {
     /// capabilities do not yet say it is offered calls, so the header draws no call button; when the capability arrives
     /// the button appears by itself, with nothing else changing.
     @Test func callButtonAppearsWhenTheCapabilityArrivesAfterTheRoomIsShown() async throws {
-        // Arrange
         let open = try await Self.launchWithAlicesPanel(systemEvents: ScriptedSystemEvents())
         let capabilities = open.session.capabilities
         let member = capabilities.current
@@ -112,13 +108,11 @@ struct CallStatesCompositionTests {
         await open.scene.settle { open.window.header.content?.call == .hidden }
         let before = open.window.header.content?.call
 
-        // Act
         capabilities.update(member)
         await open.scene.settle { open.window.header.content?.call == .menu(.enabled) }
         let after = open.window.header.content?.call
         await open.close()
 
-        // Assert
         #expect(before == .hidden, "\(String(describing: before))")
         #expect(after == .menu(.enabled), "\(String(describing: after))")
     }
@@ -128,7 +122,6 @@ struct CallStatesCompositionTests {
     /// press: the button reads what the press reads, and turns enabled when that read lands. The Conversation menu's
     /// call items, validated each time the menu opens, are disabled for that moment too and enabled once it landed.
     @Test func callButtonWaitsVisiblyForWhoTheCallWouldGoTo() async throws {
-        // Arrange
         let directs =
             #"{"next_batch":"s1","account_data":{"events":[{"type":"m.direct","content":{"\#(AppScene.alice.rawValue)":["!room0:fabric.test"]}}]}}"#
         let open = try await OpenWindow.launch(rooms: 2, systemEvents: ScriptedSystemEvents()) { scene, _ in
@@ -148,14 +141,12 @@ struct CallStatesCompositionTests {
         open.window.header.onCall()
         let invitesWhileWaiting = open.scene.transport.requests(.put, under: "/_matrix/client/v3/rooms/!room0:fabric.test/send/m.call.invite/")
 
-        // Act
         gate.release()
         await open.scene.settle { open.window.header.content?.call == .menu(.enabled) }
         let read = open.window.header.content?.call
         let menuOnceRead = open.window.canPerform(.startVoiceCall)
         await open.close()
 
-        // Assert
         #expect(waiting == .menu(.disabled), "\(String(describing: waiting))")
         #expect(!menuWhileWaiting, "Conversation › Start Voice Call was offered before who the call would go to was read")
         #expect(menuOnceRead, "Conversation › Start Voice Call stayed disabled once who the call would go to was read")
@@ -168,13 +159,11 @@ struct CallStatesCompositionTests {
     /// button does, and place nothing.
     @Test(arguments: [MenuCommand.startVoiceCall, .startVideoCall])
     func aCallRefusedAfterTheMenusPressSaysWhy(_ command: MenuCommand) async throws {
-        // Arrange
         let open = try await Self.launchWithAlicesPanel(systemEvents: ScriptedSystemEvents())
         let prompts = open.scene.prompts
         let capabilities = open.session.capabilities
         let offered = open.window.canPerform(command)
 
-        // Act
         open.window.perform(command)
         capabilities.update(AccountCapabilities(access: .guest, versions: capabilities.current.versions))
         await open.scene.settle { !prompts.informations.isEmpty }
@@ -182,7 +171,6 @@ struct CallStatesCompositionTests {
         let invites = open.scene.transport.requests(.put, under: "/_matrix/client/v3/rooms/!room0:fabric.test/send/m.call.invite/")
         await open.close()
 
-        // Assert
         #expect(offered, "the menu offered the command when it was chosen")
         #expect(told == [GuestCopy.needsFullAccount(.placeCall)], "\(told)")
         #expect(invites.isEmpty)
@@ -192,7 +180,6 @@ struct CallStatesCompositionTests {
     /// would go to is read as "not one to one" and no call is offered; then her join arrives. The call button turns
     /// enabled with nothing else done, and a press places the call.
     @Test func callButtonWakesWhenTheOtherMemberArrivesAfterTheRoomOpens() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         func member(_ membership: String, at time: Int) -> String {
             #"{"event_id":"$alice-\#(membership):fabric.test","type":"m.room.member","state_key":"\#(AppScene.alice.rawValue)","sender":"\#(AppScene.alice.rawValue)","origin_server_ts":\#(time),"content":{"membership":"\#(membership)","displayname":"Alice"}}"#
@@ -216,7 +203,6 @@ struct CallStatesCompositionTests {
         await open.scene.settle { open.window.conversation != .none && open.session.callPeer != .unknown }
         let alone = (peer: open.session.callPeer, button: open.window.header.content?.call)
 
-        // Act
         open.scene.transport.answer(.get, RoomLinksCompositionTests.syncPath, status: 200, body: sync("s2", member("join", at: 1_700_000_600_000)))
         await open.scene.settle { open.window.header.content?.call == .menu(.enabled) }
         let joined = (peer: open.session.callPeer, button: open.window.header.content?.call)
@@ -227,7 +213,6 @@ struct CallStatesCompositionTests {
         await registry.hangUp(in: room)
         await open.close()
 
-        // Assert
         #expect(alone.peer == .known(room, .notOneToOne), "\(alone.peer)")
         #expect(alone.button != .menu(.enabled), "\(String(describing: alone.button))")
         #expect(joined.peer == .known(room, .user(AppScene.alice)), "\(joined.peer)")
@@ -241,7 +226,6 @@ struct CallStatesCompositionTests {
     /// stands, so the call items and the call button stay offered; without the order kept they turned off for as long as
     /// the room stayed unchanged, though the room is one to one.
     @Test func anOlderReadOfWhoTheCallGoesToLandingLastIsDropped() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         func member(_ membership: String, at time: Int) -> String {
             #"{"event_id":"$alice-\#(membership):fabric.test","type":"m.room.member","state_key":"\#(AppScene.alice.rawValue)","sender":"\#(AppScene.alice.rawValue)","origin_server_ts":\#(time),"content":{"membership":"\#(membership)","displayname":"Alice"}}"#
@@ -276,7 +260,6 @@ struct CallStatesCompositionTests {
         open.scene.transport.answer(.get, RoomLinksCompositionTests.syncPath, status: 200, body: sync("s2", member("join", at: 1_700_000_600_000)))
         await open.scene.settle { open.session.callPeer == .known(room, .user(AppScene.alice)) }
 
-        // Act
         gate.release()
         await open.scene.settle { reads.firstLanded }
         let peer = open.session.callPeer
@@ -284,7 +267,6 @@ struct CallStatesCompositionTests {
         let offered = open.window.canPerform(.startVoiceCall)
         await open.close()
 
-        // Assert
         #expect(peer == .known(room, .user(AppScene.alice)), "\(peer)")
         #expect(button == .menu(.enabled), "\(String(describing: button))")
         #expect(offered, "Start Voice Call is not offered in a one-to-one room")
@@ -294,12 +276,10 @@ struct CallStatesCompositionTests {
     /// never ends silently: the header is redrawn as the rule reads now, and the person is told why in the window's
     /// words for the reason (here, that a guest can't make calls).
     @Test func aRefusedCallPressRedrawsTheButtonAndSaysWhy() async throws {
-        // Arrange
         let open = try await Self.launchWithAlicesPanel(systemEvents: ScriptedSystemEvents())
         let prompts = open.scene.prompts
         let capabilities = open.session.capabilities
 
-        // Act
         capabilities.update(AccountCapabilities(access: .guest, versions: capabilities.current.versions))
         let drawn = open.window.header.content?.call
         open.window.header.onCall()
@@ -309,7 +289,6 @@ struct CallStatesCompositionTests {
         let invites = open.scene.transport.requests(.put, under: "/_matrix/client/v3/rooms/!room0:fabric.test/send/m.call.invite/")
         await open.close()
 
-        // Assert
         #expect(drawn == .menu(.enabled), "the press meets a button drawn before the rule changed")
         #expect(redrawn == .hidden, "\(String(describing: redrawn))")
         #expect(told == [GuestCopy.needsFullAccount(.placeCall)], "\(told)")
@@ -325,7 +304,6 @@ struct CallStatesCompositionTests {
     /// a third member joins during a live call: the in-call button stays and the placing items stay hidden; once the
     /// call ends the button is not drawn, in the header or the panel.
     @Test func callStatesMatchTheTable() async throws {
-        // Arrange
         let events = ScriptedSystemEvents()
         let open = try await Self.launchWithAlicesPanel(systemEvents: events)
         let window = open.window
@@ -344,7 +322,6 @@ struct CallStatesCompositionTests {
         var chevrons: [(row: String, enabled: Bool, placing: [Bool])] = []
         let chevron = { (row: String, reading: Reading) in chevrons.append((row, window.header.callChevron.isEnabled, reading.placing)) }
 
-        // Act
         let none = Self.reading(window)
         chevron("none", none)
         try await ring("ringing", shown)
@@ -394,7 +371,6 @@ struct CallStatesCompositionTests {
         let crowdedEnded = Self.reading(window)
         await open.close()
 
-        // Assert
         #expect(none == Reading(header: .menu(.enabled), toolbar: [MainToolbar.bandItem], placing: [true, true, true], profile: .menu(.enabled), profilePlacing: [true, true]))
         #expect(
             ringing == Reading(
@@ -433,7 +409,6 @@ struct CallStatesCompositionTests {
     /// call is under way the header's in-call button and the docked bar's Show Call Window both bring the hidden call
     /// window back.
     @Test func headerJoinAndInCallItemShareOneAction() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let window = open.window
         let calls = open.session.calls
@@ -463,7 +438,6 @@ struct CallStatesCompositionTests {
             await open.scene.settle { window.header.content?.call == .menu(.enabled) && calls.coordinator.inCallItem == nil }
         }
 
-        // Act
         try await ring("header")
         let fromHeader = try await answer { window.header.callButton.performClick(nil) }
         await hangUp()
@@ -485,7 +459,6 @@ struct CallStatesCompositionTests {
         await calls.registry.hangUp(in: room)
         await open.close()
 
-        // Assert
         #expect(fromHeader == 1 && fromMirror == 1, "answers \([fromHeader, fromMirror])")
         #expect(byHeader && byItem)
     }

@@ -16,13 +16,10 @@ import Testing
 struct SuiteFileChoiceTests {
     /// A bundle without the suite mark ignores the setting: its requests go to the system panels.
     @Test func productionBundleIgnoresTheChooseFolder() throws {
-        // Arrange
         let environment = [FileChoiceSource.variable: "/Users/someone/choose"]
 
-        // Act
         let options = try AppLaunchOptions.read(bundle: Bundle(for: ChooseBundleMarker.self), arguments: ["Fabric"], environment: environment)
 
-        // Assert
         #expect(options.files == .panels)
         #expect(AppLaunchOptions.production.files == .panels)
     }
@@ -32,7 +29,6 @@ struct SuiteFileChoiceTests {
     /// conversation's box and the thread's. Without the folder every request would reach the system panels, so the test
     /// stops before asking when the setting was not read.
     @Test func suiteBundleAnswersEveryRequestFromTheFolder() throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "choose")
         for name in ["two.pdf", "one.png"] {
             try Data(name.utf8).write(to: folder.appending(path: name))
@@ -51,7 +47,6 @@ struct SuiteFileChoiceTests {
         let take: @MainActor (URL?) -> Void = { names.append($0.map { [$0.lastPathComponent] } ?? []) }
         let takeAll: @MainActor ([URL]) -> Void = { names.append($0.map(\.lastPathComponent)) }
 
-        // Act
         let parts = InterfaceParts.production(
             recording: LoggedLaunchRecording(), frames: DisplayLinkFrames(), time: scene.time.timeSource, devices: options.devices, paths: scene.paths,
             files: options.files)
@@ -62,7 +57,6 @@ struct SuiteFileChoiceTests {
         mainWindow.pane.composerSurface.choose(true, shown, takeAll)
         mainWindow.threadCard.composerSurface.choose(false, shown, takeAll)
 
-        // Assert
         #expect(relative.files == .panels)
         #expect(names == [["one.png"], ["one.png"], ["fabric-logs.txt"], ["one.png", "two.pdf"], ["one.png", "two.pdf"], ["one.png", "two.pdf"]])
     }

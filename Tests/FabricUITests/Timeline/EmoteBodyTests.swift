@@ -12,7 +12,6 @@ import Testing
 struct EmoteBodyTests {
     /// Shaping, copying and measured height use the same displayed text and action role.
     @Test func preparingAnActionKeepsItsActorAndStyleWhenTheNameArrives() throws {
-        // Arrange
         let actor = try UserId("@tern:example.org")
         let event = try EventId("$emote")
         let key = TimelineKey(account: ListsStore.account, room: try RoomId("!actions:example.org"), thread: .main)
@@ -21,13 +20,11 @@ struct EmoteBodyTests {
         let waiting = Self.item(event: event, actor: actor, label: .userId(actor))
         let named = Self.item(event: event, actor: actor, label: .named(UserText("Tern")))
 
-        // Act
         let beforeHeight = layout.prepareNow(try #require(layout.textRow(for: waiting, width: width)), in: key)
         let before = try #require(layout.preparedText(of: waiting, in: key, width: width))
         let afterHeight = layout.prepareNow(try #require(layout.textRow(for: named, width: width)), in: key)
         let after = try #require(layout.preparedText(of: named, in: key, width: width))
 
-        // Assert
         let font = InlineCodeMessageTextTests.FontSignature(FabricFont.font(.messageEmote))
         let first = try #require(after.lines.first)
         #expect(before.text(in: before.fullRange) == "@tern:example.org waves to the room")

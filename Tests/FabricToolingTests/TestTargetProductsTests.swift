@@ -36,17 +36,14 @@ struct TestTargetProductsTests {
     }
 
     @Test func everyStartedExecutableIsBuiltWithItsTarget() async throws {
-        // Arrange
         let started = try Self.started()
         let repository = try await RunnerStandIns()
 
-        // Act
         let result = try await Tooling.run(
             Tooling.script("test-target.sh"), arguments: started.keys.sorted() + ["--build-only"],
             environment: repository.environment)
         let builds = try repository.lines(of: repository.swiftLog)
 
-        // Assert
         #expect(result.status == 0, "\(result.standardError)")
         #expect(started["FabricMCPRelayTests"]?.contains("FabricMCPBridge") == true)
         #expect(started["FabricCapabilityTests"]?.contains("FabricHost") == true)

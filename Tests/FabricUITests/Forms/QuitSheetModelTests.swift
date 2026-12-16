@@ -58,13 +58,10 @@ struct QuitSheetModelTests {
 
     /// Accounts that are fine or switched off by the user never produce a sheet.
     @Test func fineAndSwitchedOffAccountsProduceNoSheet() async {
-        // Arrange
         let suppression = RecordingSuppression()
 
-        // Act
         let sheet = await QuitSheetModel.prepare(concerns: Self.quiet, suppression: suppression)
 
-        // Assert
         #expect(sheet == nil)
     }
 
@@ -73,7 +70,6 @@ struct QuitSheetModelTests {
     /// sync. None of them produces a sheet, alone or together, so the sheet never says Fabric "can't notify you while
     /// it's closed" where it cannot notify while open either.
     @Test func problemsQuittingDoesNotWorsenProduceNoSheet() async {
-        // Arrange
         let degraded: [DeliveryProblem] = [
             .notificationsNotAuthorized(.notDetermined), .notificationsNotAuthorized(.denied), .notificationsNotAuthorized(.alertsOff),
             .sessionEnded, .syncStalled,
@@ -83,10 +79,8 @@ struct QuitSheetModelTests {
                 account: try! AccountKey(String(repeating: "0", count: 31) + String(index)), name: "@p\(index):example.org", state: .degraded(problem))
         }
 
-        // Act
         let sheet = await QuitSheetModel.prepare(concerns: concerns, suppression: RecordingSuppression())
 
-        // Assert
         #expect(sheet == nil)
     }
 
@@ -94,16 +88,13 @@ struct QuitSheetModelTests {
     /// running: the agent may well be running, and the registrar has no finding yet. Once it has one, the reason is
     /// named.
     @Test func anAgentStillBeingCheckedIsNotNamedAsNotRunning() async throws {
-        // Arrange
         let checking = QuitConcern(
             account: try AccountKey("00000000000000000000000000000007"), name: "@gus:example.org",
             state: .onlyWhileOpen(.agentNotRunning(.noLiveAgent)), registration: .inProgress)
 
-        // Act
         let whileChecking = await QuitSheetModel.prepare(concerns: [checking], suppression: RecordingSuppression())
         let found = try #require(await QuitSheetModel.prepare(concerns: [Self.first], suppression: RecordingSuppression()))
 
-        // Assert
         #expect(whileChecking == nil)
         #expect(
             found.state
@@ -112,13 +103,10 @@ struct QuitSheetModelTests {
 
     /// Reasons are grouped across accounts and listed most important first.
     @Test func reasonsAreGroupedAcrossAccountsAndRankedByImportance() async throws {
-        // Arrange
         let suppression = RecordingSuppression()
 
-        // Act
         let sheet = try #require(await QuitSheetModel.prepare(concerns: [Self.second, Self.first, Self.third] + Self.quiet, suppression: suppression))
 
-        // Assert
         #expect(
             sheet.state
                 == .asking(
@@ -130,15 +118,12 @@ struct QuitSheetModelTests {
 
     /// A reason the user silenced is left out, and a sheet of only silenced reasons is not shown.
     @Test func silencedReasonsAreLeftOut() async throws {
-        // Arrange
         let some = RecordingSuppression(silenced: ["agentNotRunning.noLiveAgent"])
         let all = RecordingSuppression(silenced: ["agentNotRunning.noLiveAgent", "loginItemNeedsApproval"])
 
-        // Act
         let partial = try #require(await QuitSheetModel.prepare(concerns: [Self.first, Self.second], suppression: some))
         let none = await QuitSheetModel.prepare(concerns: [Self.first, Self.second], suppression: all)
 
-        // Assert
         #expect(
             partial.state == .asking(QuitSheetContent(reasons: [QuitReason(problem: .loginItemNeedsApproval, accounts: [Self.second], dontAskAgain: false)])))
         #expect(none == nil)
@@ -146,49 +131,40 @@ struct QuitSheetModelTests {
 
     /// Fix cancels the quit and names the fix of the most important reason.
     @Test func fixNamesTheFixOfTheMostImportantReason() async throws {
-        // Arrange
         let approval = QuitConcern(
             account: try AccountKey("00000000000000000000000000000006"), name: "@fay:example.org",
             state: .onlyWhileOpen(.loginItemNeedsApproval))
         let sheet = try #require(await QuitSheetModel.prepare(concerns: [Self.first, approval], suppression: RecordingSuppression()))
 
-        // Act
         sheet.fix()
 
-        // Assert
         #expect(sheet.state == .decided(.fix(.openLoginItems)))
     }
 
     /// Quit Anyway remembers exactly the reasons the user ticked, then quits.
     @Test func quitAnywayRemembersTheTickedReasonsAndQuits() async throws {
-        // Arrange
         let suppression = RecordingSuppression()
         let sheet = try #require(await QuitSheetModel.prepare(concerns: [Self.first, Self.second], suppression: suppression))
         sheet.toggleDontAskAgain(code: "loginItemNeedsApproval")
 
-        // Act
         sheet.quitAnyway()
         await sheet.settled()
         let decided = sheet.state
 
-        // Assert
         #expect(decided == .decided(.quit))
         #expect(suppression.suppressCalls == [["loginItemNeedsApproval"]])
     }
 
     /// Ticking a reason twice unticks it, and Quit Anyway with nothing ticked remembers nothing.
     @Test func tickingTwiceUnticksAndNothingTickedRemembersNothing() async throws {
-        // Arrange
         let suppression = RecordingSuppression()
         let sheet = try #require(await QuitSheetModel.prepare(concerns: [Self.first], suppression: suppression))
         sheet.toggleDontAskAgain(code: "agentNotRunning.noLiveAgent")
         sheet.toggleDontAskAgain(code: "agentNotRunning.noLiveAgent")
 
-        // Act
         sheet.quitAnyway()
         await sheet.settled()
 
-        // Assert
         #expect(suppression.suppressCalls == [[]])
     }
 }

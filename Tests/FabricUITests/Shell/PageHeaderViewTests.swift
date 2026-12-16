@@ -10,15 +10,12 @@ import Testing
 struct PageHeaderViewTests {
     /// The title starts 18 pt in and sits on the band's middle. The divider occupies the last point.
     @Test func theTitleAndTheLineStandWhereSlacksDo() {
-        // Arrange
         let header = PageHeaderView(title: "Threads")
         header.frame = NSRect(x: 0, y: 0, width: 600, height: PageHeaderView.height)
 
-        // Act
         header.layoutSubtreeIfNeeded()
         let title = header.title.frame
 
-        // Assert
         #expect(PageHeaderView.height == 49)
         #expect(title.minX + 2 == 18)
         #expect(title.midY == header.bounds.midY)

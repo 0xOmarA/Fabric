@@ -14,7 +14,6 @@ struct SegmentCursorStreamingTests {
     /// one that did not fit), never a room of the unit after it, so only one unit's rooms are in memory while it
     /// commits (BB-A22: a unit read ahead doubled the parse working set).
     @Test func firstUnitIsYieldedWithoutReadingTheRoomsOfTheNextUnit() throws {
-        // Arrange
         let rooms = (0..<20).map { index in
             RoomEntry(
                 group: "join", id: "!r\(index):example.org",
@@ -25,10 +24,8 @@ struct SegmentCursorStreamingTests {
         var cursor = try SegmentCursor(reader: reader, frame: try SyncBodies.incremental(), head: .apply(.source(source)))
         source.forgetReads()
 
-        // Act
         let unit = try #require(try cursor.next())
 
-        // Assert
         #expect(unit.shape == "rooms+head0:2")
         #expect(source.furthestRead <= reader.members[2].range.upperBound)
         #expect(source.furthestRead > reader.members[1].range.upperBound)
@@ -38,15 +35,12 @@ struct SegmentCursorStreamingTests {
     /// each read as one part of the array; only the last carries the key metadata and account data (`complete`) and
     /// shares the room unit, and every portion knows the response's total.
     @Test func toDevicePortionsAreReadPartByPartInServerOrder() throws {
-        // Arrange
         let room = RoomEntry(group: "join", id: "!a:example.org", value: SyncBodies.joined(stateAfter: [], timeline: [SyncBodies.event("$m1")]))
         let body = SyncBodies.response(rooms: [room], toDevice: (0..<25).map(SyncBodies.toDevice), roomsFirst: true)
         let budget = try SegmentBudget(toDeviceEvents: 10, rooms: 100, events: 250, bytes: 256 * 1_024, partEvents: 2_000, partBytes: 2 * 1_024 * 1_024, receiptGroup: 2_000)
 
-        // Act
         let units = try SyncBodies.units(body, frame: try SyncBodies.incremental(budget: budget))
 
-        // Assert
         let heads = units.compactMap(\.headUnit)
         #expect(units.map(\.shape) == ["head:10", "head:10", "rooms+head5:1!"])
         #expect(heads.map(\.portion) == [.toDeviceOnly, .toDeviceOnly, .complete])
@@ -57,14 +51,11 @@ struct SegmentCursorStreamingTests {
     /// A head segment is one part of the array, so it also stops at the part byte bound: with parts of 200 bytes, six
     /// to-device events of about 80 bytes come two at a time (under the standard bound, 512 KiB of events at most).
     @Test func toDevicePortionsStopAtThePartByteBound() throws {
-        // Arrange
         let body = SyncBodies.response(rooms: [], toDevice: (0..<6).map(SyncBodies.toDevice))
         let budget = try SegmentBudget(toDeviceEvents: 500, rooms: 100, events: 250, bytes: 256 * 1_024, partEvents: 2_000, partBytes: 200, receiptGroup: 2_000)
 
-        // Act
         let units = try SyncBodies.units(body, frame: try SyncBodies.incremental(budget: budget))
 
-        // Assert
         #expect(units.map(\.shape) == ["head:2", "head:2", "head:2!"])
         #expect(units.compactMap(\.headUnit).flatMap(\.toDeviceNumbers) == Array(0..<6))
     }
@@ -72,14 +63,11 @@ struct SegmentCursorStreamingTests {
     /// A `to_device` section whose `events` is not an array is decoded whole as before: a defect, no to-device event,
     /// and the response still applies its room with the head in one final unit.
     @Test func toDeviceSectionWithoutAnEventsArrayAppliesNoToDeviceEvent() throws {
-        // Arrange
         let room = RoomEntry(group: "join", id: "!a:example.org", value: SyncBodies.joined(stateAfter: [], timeline: [SyncBodies.event("$m1")]))
         let body = SyncBodies.response(rooms: [room], toDeviceSection: ["events": "not an array"])
 
-        // Act
         let units = try SyncBodies.units(body, frame: try SyncBodies.incremental())
 
-        // Assert
         #expect(units.map(\.shape) == ["rooms+head0:1!"])
         #expect(units.first?.deltas.first?.timeline.events.ids == ["$m1"])
     }
@@ -88,14 +76,11 @@ struct SegmentCursorStreamingTests {
     /// apply: the cursor reads them while it fills the unit, so without reading ahead it still knows that unit is the
     /// last and marks it final, with no empty unit after it.
     @Test func trailingRoomsWithNothingToApplyLeaveTheLastRoomUnitFinal() throws {
-        // Arrange
         let known = RoomEntry(group: "join", id: "!a:example.org", value: SyncBodies.joined(stateAfter: [], timeline: [SyncBodies.event("$m1")]))
         let unknown = RoomEntry(group: "future", id: "!b:example.org", value: SyncBodies.joined(stateAfter: [], timeline: [SyncBodies.event("$m2")]))
 
-        // Act
         let units = try SyncBodies.units(SyncBodies.response(rooms: [known, unknown]), frame: try SyncBodies.incremental())
 
-        // Assert
         #expect(units.map(\.shape) == ["rooms+head0:1!"])
         #expect(units.map(\.index) == [0])
         #expect(units.flatMap(\.deltas).map(\.room.rawValue) == ["!a:example.org"])

@@ -11,7 +11,6 @@ struct MonthCalendarViewTests {
     /// chosen day is the one VoiceOver hears as chosen, each day is read by its whole date, → moves the chosen day by a
     /// day and ↑ by a week, a press on an offered day chooses it and tells the target, and none moves past the latest day.
     @Test func aMonthOffersItsDaysUpToTheLatest() throws {
-        // Arrange
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .gmt
         calendar.locale = Locale(identifier: "en_US")
@@ -24,7 +23,6 @@ struct MonthCalendarViewTests {
         month.target = target
         month.action = #selector(Presses.changed(_:))
 
-        // Act
         month.layoutSubtreeIfNeeded()
         let shown = month.days.compactMap(\.face)
         let offered = shown.filter(\.offered).map(\.number)
@@ -39,7 +37,6 @@ struct MonthCalendarViewTests {
         month.keyDown(with: try Self.key(.rightArrow))
         let pastLatest = calendar.component(.day, from: month.dateValue)
 
-        // Assert
         #expect(shown.map(\.number) == Array(1...30))
         #expect(offered == Array(1...16))
         #expect(chosen == [10])

@@ -11,7 +11,6 @@ import Testing
     /// The more urgent job drains completely before the less urgent one starts, two marks per chunk, until no
     /// marks remain.
     @Test func jobsDrainInPriorityOrderUntilNoMarksRemain() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let owner = try await fixture.owner()
         var jobs = DeferredJobRegistry()
@@ -21,10 +20,8 @@ import Testing
         try await addMarks(UrgentJob.name, count: 3, owner: owner)
         let drain = JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .agent, time: ManualTimeSource().timeSource)
 
-        // Act
         let report = try await drain.drainAvailable()
 
-        // Assert
         #expect(report.chunks == [UrgentJob.name, UrgentJob.name, LowJob.name, LowJob.name])
         #expect(try await markCount(UrgentJob.name, owner: owner) == 0)
         #expect(try await markCount(LowJob.name, owner: owner) == 0)
@@ -33,7 +30,6 @@ import Testing
     /// An `appOnly` job never runs in the agent role, whose drain leaves its marks alone; the app role drains it
     /// (backbone 10.3: the agent stays light).
     @Test func appOnlyJobIsNeverDrainedByTheAgentRole() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let owner = try await fixture.owner()
         var jobs = DeferredJobRegistry()
@@ -42,12 +38,10 @@ import Testing
         let agent = JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .agent, time: ManualTimeSource().timeSource)
         let app = JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .app, time: ManualTimeSource().timeSource)
 
-        // Act
         let agentReport = try await agent.drainAvailable()
         let marksAfterAgent = try await markCount(AppOnlyJob.name, owner: owner)
         let appReport = try await app.drainAvailable()
 
-        // Assert
         #expect(agentReport.chunks.isEmpty)
         #expect(marksAfterAgent == 3)
         #expect(appReport.chunks == [AppOnlyJob.name, AppOnlyJob.name])
@@ -57,7 +51,6 @@ import Testing
     /// A chunk whose inputs changed between `prepareChunk` and `commit` is discarded without writing, and the
     /// drain prepares again over the current marks (backbone 6.3).
     @Test func staleChunkIsDiscardedAndItsInputsDrainedAgain() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let owner = try await fixture.owner()
         let lateMark = OneShot {
@@ -70,10 +63,8 @@ import Testing
         try await addMarks(UrgentJob.name, count: 2, owner: owner)
         let drain = JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .agent, time: ManualTimeSource().timeSource)
 
-        // Act
         let report = try await drain.drainAvailable()
 
-        // Assert
         #expect(report.staleChunks == [UrgentJob.name])
         #expect(report.chunks == [UrgentJob.name, UrgentJob.name])
         #expect(try await markCount(UrgentJob.name, owner: owner) == 0)
@@ -84,7 +75,6 @@ import Testing
     /// stay for the next owner. Before the drain looked at cancellation, the cancelled drain went on to commit all ten
     /// chunks of the twenty marks.
     @Test func cancelledDrainStopsAfterTheChunkInHand() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let owner = try await fixture.owner()
         let hold = ChunkHold()
@@ -93,14 +83,12 @@ import Testing
         try await addMarks(UrgentJob.name, count: 20, owner: owner)
         let drain = JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .agent, time: ManualTimeSource().timeSource)
 
-        // Act
         let draining = Task { try await drain.drainAvailable() }
         await hold.waitUntilHeld()
         draining.cancel()
         hold.release()
         let report = try await draining.value
 
-        // Assert
         #expect(report.chunks == [UrgentJob.name])
         #expect(try await markCount(UrgentJob.name, owner: owner) == 18)
     }
@@ -111,7 +99,6 @@ import Testing
     /// drain that called `committed` after a rolled-back transaction, or never, would let a job's state outside the
     /// store describe writes that never happened.
     @Test func committedRunsOnlyAfterTheChunksTransactionCommitted() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let owner = try await fixture.owner()
         let watch = CommitWatch()
@@ -119,13 +106,11 @@ import Testing
         try jobs.register(CommitWatchingJob(record: watch))
         try await addMarks(UrgentJob.name, count: 2, owner: owner)
 
-        // Act
         let failed = try await JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .agent, time: ManualTimeSource().timeSource, jitter: .none).drainAvailable()
         let commitsAfterFailure = watch.commits
         let marksAfterFailure = try await markCount(UrgentJob.name, owner: owner)
         let retried = try await JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .agent, time: ManualTimeSource().timeSource, jitter: .none).drainAvailable()
 
-        // Assert
         #expect(failed.chunks.isEmpty)
         #expect(commitsAfterFailure.isEmpty)
         #expect(marksAfterFailure == 2)
@@ -139,7 +124,6 @@ import Testing
     /// server backs off, a drain right after skips it, a drain after a recovery runs it at once, and a second recovery at
     /// the same moment, within 60 s of the first, leaves the new backoff running.
     @Test func aRecoveryEndsTheBackoffOnceAMinute() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let owner = try await fixture.owner()
         let attempts = Attempts()
@@ -154,7 +138,6 @@ import Testing
         _ = try await drain.drainAvailable()
         let whileBackingOff = attempts.count
 
-        // Act
         recoveries.request()
         _ = try await drain.drainAvailable()
         let afterTheRecovery = attempts.count
@@ -162,7 +145,6 @@ import Testing
         _ = try await drain.drainAvailable()
         let afterTheSecondRecovery = attempts.count
 
-        // Assert
         #expect(whileBackingOff == 1)
         #expect(afterTheRecovery == 2)
         #expect(afterTheSecondRecovery == 2)

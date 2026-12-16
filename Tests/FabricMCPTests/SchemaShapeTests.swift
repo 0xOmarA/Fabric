@@ -101,7 +101,6 @@ extension FabricMCPSuite {
         /// Generated samples encode and decode back member by member; the same samples through a shape whose `make`
         /// swaps two same-typed fields do not, which is how the generic suite catches such a swap.
         @Test func shapesAcceptExactlyTheirTypesValues() throws {
-            // Arrange
             var random = SystemRandomNumberGenerator()
             let samples = (0..<200).map { _ in
                 SampleInput(
@@ -112,11 +111,9 @@ extension FabricMCPSuite {
                     mode: Bool.random(using: &random) ? .fast : .careful)
             }.filter { $0.first != $0.second }
 
-            // Act
             let decoded = try samples.map { try SampleInput.shape.decode(try JSONDocument.parse(SampleInput.shape.encode($0).encoded()).root) }
             let swapped = try samples.map { try SampleInput.swappedShape.decode(try JSONDocument.parse(SampleInput.shape.encode($0).encoded()).root) }
 
-            // Assert
             #expect(decoded == samples)
             #expect(zip(swapped, samples).allSatisfy { $0.0 != $0.1 })
         }
@@ -125,7 +122,6 @@ extension FabricMCPSuite {
         /// the rule, never the value; JSON `null` for an optional member decodes as absent and a defaulted member takes
         /// its default; the same negatives are refused by Python's `jsonschema` against the derived schema.
         @Test func negativesAreRefusedByTheDecoderAndBySchemaValidation() throws {
-            // Arrange
             let base = #""first":1,"second":2,"flag":true,"modes":[],"rows":[]"#
             let negatives: [(String, SchemaFault)] = [
                 (#"{"first":"1","second":2,"flag":true,"modes":[],"rows":[]}"#, .invalid(Self.path("first"), .type(.integer))),
@@ -144,7 +140,6 @@ extension FabricMCPSuite {
             let instances = scratch.appending(path: "instances.jsonl")
             try (negatives.map(\.0) + [nullOptional.replacingOccurrences(of: #","limit":null"#, with: "")]).joined(separator: "\n").write(to: instances, atomically: true, encoding: .utf8)
 
-            // Act
             let faults = negatives.map { negative -> SchemaFault? in
                 do {
                     _ = try SampleInput.shape.decode(try JSONDocument.parse(Array(negative.0.utf8)).root)
@@ -158,7 +153,6 @@ extension FabricMCPSuite {
             let absent = try SampleInput.shape.decode(try JSONDocument.parse(Array(nullOptional.utf8)).root)
             let python = try PythonOracle.run(Self.validator, arguments: [schemaFile.path(percentEncoded: false), instances.path(percentEncoded: false)])
 
-            // Assert
             #expect(faults == negatives.map(\.1))
             #expect(faults.allSatisfy { !String(describing: $0).contains("1001") && !String(describing: $0).contains("waytoolong") })
             #expect(absent.limit == nil && absent.mode == .fast)
@@ -169,17 +163,14 @@ extension FabricMCPSuite {
         /// Every derived schema passes the 2020-12 meta-schema (`Draft202012Validator.check_schema`) and the input rules:
         /// an object root, no combinators, snake_case keys of at most 64 characters, `additionalProperties: false`.
         @Test func derivedSchemasPassTheMetaschemaAndTheInputRules() throws {
-            // Arrange
             let schemas = [SampleInput.schema.value, SampleRow.schema.value]
             let scratch = try TestScratch.newFolder(named: "schemas")
             let file = scratch.appending(path: "schemas.jsonl")
             try schemas.map { String(decoding: $0.encoded(), as: UTF8.self) }.joined(separator: "\n").write(to: file, atomically: true, encoding: .utf8)
 
-            // Act
             let python = try PythonOracle.run(Self.metaschemaCheck, arguments: [file.path(percentEncoded: false)])
             let rules = schemas.map(Self.followsInputRules)
 
-            // Assert
             #expect(python.status == 0, "\(python.standardError)")
             #expect(String(decoding: python.standardOutput, as: UTF8.self) == "ok\nok\n")
             #expect(rules == [true, true])

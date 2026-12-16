@@ -62,12 +62,10 @@ struct NoticeCardGalleryTests {
     /// A card's narrow actions must stay below the copy and wide actions remain trailing.
     @Test(arguments: Variant.allCases, ComponentGalleryAppearance.allCases)
     func remedyRowKeepsItsOrderAndStaysInsideTheCard(_ variant: Variant, _ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let fixture = try Self.card(variant, appearance: appearance)
         let card = fixture.card
         let widths: [CGFloat] = [360, 559, 560, 720]
 
-        // Act
         let passes = try widths.map { width in
             let size = CGSize(width: width, height: card.fittedHeight(forWidth: width))
             let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
@@ -77,7 +75,6 @@ struct NoticeCardGalleryTests {
                     close: card.closeControl?.frame, under: card.buttonsUnderText)
         }
 
-        // Assert
         #expect(card.accessibilityRole() == .group && card.accessibilityLabel() == variant.title)
         #expect(card.quoteLabel?.stringValue == variant.quote)
         #expect(card.actionControls.map(\.title) == variant.actions)
@@ -118,7 +115,6 @@ struct NoticeCardGalleryTests {
     /// The contact remains selectable and fully visible even when a quote uses its two-line budget.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func administratorTextHasItsOwnSelectableLine(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let contact = "Administrator: " + Array(repeating: "@administrator-at-the-regional-help-desk:example.org", count: 8).joined(separator: " ")
         let count = "and 1 more notice"
         let card = try Self.card(.quotedWarning, appearance: appearance, administrator: contact, additionalNotices: count).card
@@ -128,7 +124,6 @@ struct NoticeCardGalleryTests {
         let more = try #require(card.additionalNoticesLabel)
         let action = try #require(card.actionControls.first)
 
-        // Act
         let sizes = try [CGFloat(359), NoticeCardView.narrowWidth].map { width in
             let size = CGSize(width: width, height: card.fittedHeight(forWidth: width))
             let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
@@ -139,7 +134,6 @@ struct NoticeCardGalleryTests {
         let link = try #require(ComponentGallery.bitmap(size: linkSize, appearance: appearance) { _ in withLink })
         try GalleryOutput.frames.save(link, as: "notice-contact-link-\(appearance)")
 
-        // Assert
         #expect(administrator.stringValue == contact && administrator.isSelectable && !administrator.isEditable)
         #expect(administrator.maximumNumberOfLines == 0 && administrator.lineBreakMode == .byWordWrapping)
         #expect(quote.maximumNumberOfLines == 2 && !quote.isSelectable)
@@ -161,7 +155,6 @@ struct NoticeCardGalleryTests {
 
     /// Card actions invoke distinct handlers and an account announcement is posted once, even after reattachment.
     @Test func eachOfferedActionWorksAndRemountDoesNotAnnounceAgain() throws {
-        // Arrange
         var actions: [String] = []
         var spoken: [String] = []
         let fixture = try Self.card(.quotedWarning, appearance: .light, action: { actions.append($0) }, announce: { text, _ in spoken.append(text) })
@@ -170,14 +163,12 @@ struct NoticeCardGalleryTests {
         window.isReleasedWhenClosed = false
         defer { window.close() }
 
-        // Act
         window.contentView = card
         card.actionControls.first?.performClick(nil)
         card.closeControl?.performClick(nil)
         window.contentView = nil
         window.contentView = card
 
-        // Assert
         #expect(actions == ["Details", "Close"])
         #expect(spoken == [Variant.quotedWarning.title])
     }
@@ -185,7 +176,6 @@ struct NoticeCardGalleryTests {
     /// A hosted health notice occupies exactly its padded size, then returns all of that space when it clears.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func statusSlotCollapsesWhenItsNoticeGoesAway(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let fixture = try Self.card(.shortAction, appearance: appearance)
         let card = fixture.card
         let slot = NoticeCardSlot()
@@ -197,7 +187,6 @@ struct NoticeCardGalleryTests {
         parent.view.needsLayout = false
         let empty = slot.height(forWidth: 700)
 
-        // Act
         slot.setNotice(card)
         let changed = parent.view.needsLayout
         let size = CGSize(width: 700, height: slot.height(forWidth: 700))
@@ -212,7 +201,6 @@ struct NoticeCardGalleryTests {
         let placed = card.frame
         slot.setNotice(nil)
 
-        // Assert
         #expect(empty == 0 && slot.height(forWidth: 700) == 0)
         #expect(changed)
         #expect(placed.origin == CGPoint(x: 8, y: 8))

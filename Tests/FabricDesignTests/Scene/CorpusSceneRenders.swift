@@ -36,10 +36,8 @@ struct CorpusSceneRenders {
     /// missing ("Loading messages…"), light and dark, with ink in its frame.
     @Test
     func rowSeventeenRendersTheGapRowAfterTheTransportFailure() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "corpus-scenes")
 
-        // Act
         let run = try await DesignScene.run(seeding: CorpusRecipe(parts: [.row(.delays)], entering: false)) { scene, corpus in
             var outputs: [RenderOutput] = []
             let entry = try await corpus.enterTransportFailure { room in
@@ -60,7 +58,6 @@ struct CorpusSceneRenders {
             return outputs
         }
 
-        // Assert
         #expect(run.value.map(\.sidecar.render.appearance) == RenderSet.a.appearances)
         for output in run.value {
             let problems = Self.drawn([L10n.timelineGapLoading()], in: output)
@@ -74,10 +71,8 @@ struct CorpusSceneRenders {
     /// verify this Mac) is drawn with ink in its frame.
     @Test
     func rowNineteenRendersThisMacIsNotVerified() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "corpus-scenes")
 
-        // Act
         let run = try await DesignScene.run(cloning: .unverifiedMac) { scene, corpus in
             await SettingsRenders.answerAccountReads(of: corpus.session, in: scene)
             let window = try await SettingsRenders.open(.privacyAndSecurity, in: scene)
@@ -92,7 +87,6 @@ struct CorpusSceneRenders {
             return outputs
         }
 
-        // Assert
         #expect(run.value.map(\.sidecar.render.appearance) == RenderSet.a.appearances)
         for output in run.value {
             let problems = Self.drawn([PrivacyCopy.macUnverified], in: output)
@@ -105,11 +99,9 @@ struct CorpusSceneRenders {
     /// The list pane draws the permission explanation and its remedy in both appearances.
     @Test
     func rowNineteenRendersTheNotificationsLine() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "corpus-scenes")
         let expected = BannerSelection.banner(.delivery(.notificationsNotAuthorized(.denied)))
 
-        // Act
         let run = try await DesignScene.run(cloning: .signedIn, presenter: .denied) { scene, corpus in
             let session = corpus.session
             let board = try #require(scene.composition.process?.environment.board)
@@ -133,7 +125,6 @@ struct CorpusSceneRenders {
             return (outputs, [line.text, remedy])
         }
 
-        // Assert
         let (outputs, words) = run.value
         #expect(words.count == 2, "\(words)")
         #expect(outputs.map(\.sidecar.render.appearance) == RenderSet.a.appearances)
@@ -152,11 +143,9 @@ struct CorpusSceneRenders {
     /// inside the window, each tile with ink in its frame.
     @Test
     func rowTwentyRendersTheListAndRailAtScale() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "corpus-scenes")
         let template = try await DesignCorpusTemplate.template(.largeAccount)
 
-        // Act
         let run = try await DesignScene.run(cloning: template) { scene, _ in
             var outputs: [RenderOutput] = []
             for appearance in RenderSet.a.appearances {
@@ -167,7 +156,6 @@ struct CorpusSceneRenders {
             return outputs
         }
 
-        // Assert
         #expect(run.value.map(\.sidecar.render.appearance) == RenderSet.a.appearances)
         for output in run.value {
             let problems = Self.atScale(in: output)
@@ -182,12 +170,10 @@ struct CorpusSceneRenders {
     /// ends at the footer's top line, so no room's name is drawn under a line (`SidebarLook.footerCoverProblems`).
     @Test
     func rowTwentyRendersTheSkeletonSegments() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "corpus-scenes")
         let template = try await DesignCorpusTemplate.template(.largeAccount)
         let image = try #require(template.skeletonImage)
 
-        // Act
         let run = try await DesignScene.run(cloning: template, root: image, launch: .shown, beforeLaunch: { scene in
             let world = scene.worlds.org
             for device in world.routes.loggedInDevices(of: try UserId(CorpusPerson.noor.userID)) {
@@ -204,7 +190,6 @@ struct CorpusSceneRenders {
             return outputs
         }
 
-        // Assert
         #expect(run.value.map(\.sidecar.render.appearance) == RenderSet.a.appearances)
         for output in run.value {
             let rooms = RenderedTranscript.listRows(in: output.sidecar).filter { $0.contains("Room ") }
@@ -250,11 +235,9 @@ struct CorpusSceneRenders {
     /// signed in.
     @Test(arguments: SignInVariant.allCases)
     func rowTwentyOneRendersEachSignInVariant(_ variant: SignInVariant) async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "corpus-scenes")
         let state = "row-21-\(Self.stateName(of: variant))"
 
-        // Act
         let run = try await DesignScene.run { scene in
             var outputs: [RenderOutput] = []
             _ = try await scene.signIn(variant) { _ in
@@ -267,7 +250,6 @@ struct CorpusSceneRenders {
             return (outputs, scene.shownSession() != nil)
         }
 
-        // Assert
         let (outputs, signedIn) = run.value
         #expect(signedIn)
         #expect(outputs.map(\.sidecar.render.appearance) == RenderSet.a.appearances)

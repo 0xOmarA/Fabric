@@ -42,15 +42,12 @@ struct PosterUnderDiskLoadReportTests {
     /// Ten rounds of twenty messages to an agent-owned account under the parallel writers, each from the peer's sends to
     /// the twentieth notification added.
     @Test func posterAddsStayFastUnderParallelDiskLoad() async throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "x2-poster-load")
 
-        // Act
         let run = try await SystemScenario.with { scenario in
             try await PosterUnderDiskLoad.run(rounds: Self.rounds, perRound: Self.perRound, scenario: scenario, loadIn: folder)
         }
 
-        // Assert
         #expect(run.rounds.count == Self.rounds)
         #expect(run.passes > 0, "the disk load completed no pass, so the poster was measured without it")
         try ReportRun.record(try ReportFigure(scenario: "notify.posterAdds.diskLoad", durations: run.rounds))

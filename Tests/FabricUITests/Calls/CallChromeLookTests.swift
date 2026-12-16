@@ -50,7 +50,6 @@ struct CallChromeLookTests {
     /// the large window's title, 11 x 11.5 pt before the small window's, 20 pt on the docked bar with its title 8 pt
     /// after them, and on the ring mirror's Accept.
     @Test func callSurfacesDrawSlacksOutlinedHeadphones() throws {
-        // Arrange
         let window = makeWindow(.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true)))
         let controller = window.callViewController
         let bar = CallCapsuleView(name: UserText("Ava Chen"), face: .person("@ava:example.org"), duration: "1:02") { _ in }
@@ -58,7 +57,6 @@ struct CallChromeLookTests {
         let mirror = RingMirrorView(
             content: RingMirrorContent(.test(.incoming)), name: UserText("Ava Chen"), face: .person("@ava:example.org")) { _ in }
 
-        // Act
         let title = try #require(Self.titleImage(of: controller))
         controller.toggleSize()
         let smallTitle = try #require(Self.titleImage(of: controller))
@@ -66,7 +64,6 @@ struct CallChromeLookTests {
         let accept = try #require(mirror.button(for: .answer)?.image)
         let images = [title, smallTitle, bar.glyph.image, accept].compactMap(\.self)
 
-        // Assert
         #expect(title.size == CGSize(width: 13, height: 13.5) && smallTitle.size == CGSize(width: 11, height: 11.5))
         #expect(bar.glyph.image?.size.width == 20 && bar.title.frame.minX - bar.glyph.frame.maxX == 8)
         #expect(images.count == 4 && images.allSatisfy { $0.isTemplate })
@@ -84,18 +81,15 @@ struct CallChromeLookTests {
     /// with its two wedges pointing in to the centre in the large window, 17 x 15 pt with them pointing out to the corners
     /// in the small one; the wedges are filled and the middle is clear.
     @Test func sizeButtonIsSlacksWedgedRectangle() throws {
-        // Arrange
         let window = makeWindow(.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true)))
         let controller = window.callViewController
         controller.loadViewIfNeeded()
 
-        // Act
         let large = try #require(controller.sizeButton.image)
         let largeTint = controller.sizeButton.contentTintColor
         controller.toggleSize()
         let small = try #require(controller.sizeButton.image)
 
-        // Assert
         #expect(large.size == CGSize(width: 20, height: 17.5) && small.size == CGSize(width: 17, height: 15))
         #expect(largeTint == FabricColor.color(.callSizeGlyph) && controller.sizeButton.contentTintColor == FabricColor.color(.callSizeGlyph))
         #expect(Self.alpha(of: large, at: CGPoint(x: 13, y: 7)) > 0.5, "the large glyph's top wedge sits by the centre")
@@ -106,17 +100,14 @@ struct CallChromeLookTests {
     /// The screen share control draws Slack's hollow monitor on a thin stem, 20 pt wide in the large window and 18 pt in
     /// the small one, its screen clear inside (SF's `display` fills it).
     @Test func screenShareDrawsSlacksHollowMonitor() throws {
-        // Arrange
         let window = makeWindow(.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true)))
         let controller = window.callViewController
         let share = try #require(controller.circle(for: .screenShare))
 
-        // Act
         let large = try #require(share.glyph.image)
         controller.toggleSize()
         let small = try #require(share.glyph.image)
 
-        // Assert
         #expect(large.size == CGSize(width: 20, height: 19) && small.size == CGSize(width: 18, height: 16))
         #expect(Self.alpha(of: large, at: CGPoint(x: 10, y: 7)) < 0.2 && Self.alpha(of: small, at: CGPoint(x: 9, y: 6)) < 0.2)
         #expect(Self.alpha(of: large, at: CGPoint(x: 10, y: 16)) > 0.5, "the stem")
@@ -125,14 +116,11 @@ struct CallChromeLookTests {
     /// The large window's tiles sit as Slack's do (`huddles/013`: y 193 to 720 of 897): centred below the stage's 40 pt
     /// top row, so in a 1558 x 897 pt window the 528 pt tiles span y 192 to 720 from the window's top.
     @Test func largeTilesSitBelowTheStagesTopRow() {
-        // Arrange
         let size = CGSize(width: 1558, height: 897)
 
-        // Act
         let layout = CallWindowLayout(size: size, window: .large, controls: [77, 77, 47, 47], leave: 74, titleCentre: 16, bands: true)
         let tiles = CallWindowLayout.tiles(count: 2, in: layout.stage, window: .large)
 
-        // Assert
         #expect(tiles.map(\.height) == [528, 528])
         #expect(tiles.allSatisfy { size.height - $0.maxY == 192 && size.height - $0.minY == 720 }, "\(tiles)")
     }
@@ -140,16 +128,13 @@ struct CallChromeLookTests {
     /// The ring mirror is Slack's invitation card (`huddles/049`): a solid `ringCard` blue card with no glass anywhere
     /// in it, its sentence white, and Decline Slack's lighter blue Not Now (`ringDecline`).
     @Test func ringMirrorIsSlacksSolidBlueCard() throws {
-        // Arrange
         let mirror = RingMirrorView(
             content: RingMirrorContent(.test(.incoming)), name: UserText("Ava Chen"), face: .person("@ava:example.org")) { _ in }
         mirror.appearance = NSAppearance(named: .darkAqua)
 
-        // Act
         let fill = try #require(mirror.card.layer?.backgroundColor.flatMap { NSColor(cgColor: $0) })
         let decline = try #require(mirror.button(for: .decline))
 
-        // Assert
         #expect(FabricColor.components(of: fill, in: .dark) == FabricColor.resolved(.ringCard, in: .dark))
         #expect(mirror.card.frame == CGRect(origin: .zero, size: RingMirrorView.size))
         #expect(Self.glass(in: mirror).isEmpty)
@@ -167,7 +152,6 @@ struct CallChromeLookTests {
     /// only its bottom trailing corner; and the small window draws Slack's gradient bands, its control band running under
     /// the stage panel up to the title band.
     @Test func callChromeMatchesSlacksDetails() throws {
-        // Arrange
         let bar = CallCapsuleView(name: UserText("Ava Chen"), face: .person("@ava:example.org"), duration: "1:02") { _ in }
         bar.appearance = NSAppearance(named: .aqua)
         let tile = CallParticipantTile(role: .peer)
@@ -178,7 +162,6 @@ struct CallChromeLookTests {
         small.show(name: "You", face: .person("@me:example.org"), muted: false, invited: false)
         let window = makeWindow(.test(.connected(.good), media: .voice, streams: CallMediaFacts(negotiated: Self.offered)))
 
-        // Act
         tile.layoutSubtreeIfNeeded()
         small.layoutSubtreeIfNeeded()
         let buttons = bar.subviews.compactMap { $0 as? NSButton }.compactMap { $0.identifier?.rawValue }
@@ -190,7 +173,6 @@ struct CallChromeLookTests {
         let shape = try #require(tile.badge.invitationOutline)
         let bands = window.callViewController.drawnBands
 
-        // Assert
         #expect(buttons == ["callCapsule.showWindow", CallControl.hangUp.rawValue], "\(buttons)")
         #expect(FabricColor.components(of: barFill, in: .light) == FabricColor.resolved(.callDockBar, in: .light))
         #expect(hatchStrokes >= 3, "the back square's visible part is hatched: \(hatch)")

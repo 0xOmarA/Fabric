@@ -19,12 +19,10 @@ struct SearchPageRedrawTests {
     /// conversations' heights) laid out per conversation, so typesetting one conversation's results pushed another's out
     /// and the page typeset and redrew itself without end; or a result drawn without its typeset text.
     @Test func resultsOfManyConversationsAreLaidOutOnceAndThePageRests() async throws {
-        // Arrange
         let page = try Self.page(conversations: 12)
         let watch = PassWatch()
         page.textLaidOut = { watch.passed() }
 
-        // Act
         page.model.search("pricing")
         await SearchPageViewTests.until { page.model.items.count == 12 }
         page.refresh()
@@ -35,7 +33,6 @@ struct SearchPageRedrawTests {
             await page.model.settled()
         }
 
-        // Assert
         #expect(rested)
         #expect(watch.passes <= 2)
         #expect(page.document.layoutPasses == atRest)

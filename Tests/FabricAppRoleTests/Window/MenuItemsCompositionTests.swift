@@ -26,7 +26,6 @@ struct MenuItemsCompositionTests {
     /// Over a read conversation the item reads Mark as Unread and records one `m.marked_unread` flag set on it; over an
     /// unread one it reads Mark as Read and records one mark of it as read. Nothing else is recorded.
     @Test func markAsReadOrUnreadFollowsTheReadState() async throws {
-        // Arrange
         let unread = SceneMessage.text("$unread:fabric.test", in: try RoomId("!room1:fabric.test"), body: "news", at: 1_700_000_100_000)
         let bench = try await WindowBench.launch(rooms: 2, extra: [unread])
         let open = bench.open
@@ -34,7 +33,6 @@ struct MenuItemsCompositionTests {
         await open.scene.settle { (try? Self.entry(.toggleRead, in: open).item.title) == L10n.menuMarkAsUnread() }
         let before = try await bench.commandKinds()
 
-        // Act
         let unreadItem = try Self.entry(.toggleRead, in: open)
         let first = open.window.router.perform(.toggleRead, sender: unreadItem.item)
         let firstRest = await open.scene.rest()
@@ -49,7 +47,6 @@ struct MenuItemsCompositionTests {
         let marks = try await bench.commands(of: MarkRoomReadCommand.self)
         await bench.close()
 
-        // Assert
         #expect(unreadItem.enabled && readItem.enabled)
         #expect(first == .delivered && second == .delivered)
         #expect(firstRest == .resting && secondRest == .resting)
@@ -65,7 +62,6 @@ struct MenuItemsCompositionTests {
     /// write is held: the scene's sync never echoes account data, so a write taken at once would leave the store
     /// without the server's copy, while the app's sync brings it.
     @Test func unreadAndJoinsAndLeavesFlipTheirSwitchesAndCheckmarks() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1) { scene, _ in
             scene.transport.keepAccountData(.read, pathPrefix: Self.accountData)
             scene.transport.keepAccountData(.write, pathPrefix: Self.accountData)
@@ -83,7 +79,6 @@ struct MenuItemsCompositionTests {
         }
         let initially = try read()
 
-        // Act
         let unreadItem = try Self.entry(.showUnread, in: open)
         let joinsItem = try Self.entry(.toggleJoinsAndLeaves, in: open)
         open.window.router.perform(.showUnread, sender: unreadItem.item)
@@ -99,7 +94,6 @@ struct MenuItemsCompositionTests {
         let writes = open.scene.transport.paths(.put, prefix: Self.settingsDocument).count
         await open.close()
 
-        // Assert
         #expect(unreadItem.enabled && joinsItem.enabled)
         #expect(initially.unread == false)
         #expect(initially.hidesJoins == false)
@@ -125,7 +119,6 @@ struct MenuItemsCompositionTests {
     /// Copy Link to Conversation puts the conversation's `matrix.to` link on the window's pasteboard: by its canonical
     /// alias when it has one, else by its ID with the servers that route to it.
     @Test func copyLinkToConversationCopiesTheAliasLinkOrTheIdWithItsServers() async throws {
-        // Arrange
         let alias = SceneState(type: "m.room.canonical_alias", content: ##"{"alias":"#design:fabric.test"}"##)
         let open = try await OpenWindow.launch(rooms: 2, state: [0: [alias]])
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("fabric-test-\(UUID().uuidString)"))
@@ -133,7 +126,6 @@ struct MenuItemsCompositionTests {
         try await open.show(open.rooms[0])
         let item = try Self.entry(.copyConversationLink, in: open)
 
-        // Act
         open.window.router.perform(.copyConversationLink, sender: item.item)
         await open.scene.settle { pasteboard.string(forType: .string) != nil }
         let byAlias = pasteboard.string(forType: .string)
@@ -146,7 +138,6 @@ struct MenuItemsCompositionTests {
         pasteboard.releaseGlobally()
         await open.close()
 
-        // Assert
         #expect(item.enabled)
         #expect(byAlias == "https://matrix.to/#/%23design:fabric.test")
         #expect(byId == "https://matrix.to/#/!room1:fabric.test?via=fabric.test")
@@ -158,7 +149,6 @@ struct MenuItemsCompositionTests {
     /// third item is not shown, the section holding two (3.29.3); First Unpinned opens the first conversation after the
     /// favourites, selected in its own section.
     @Test func goToPinnedAndFirstUnpinnedOpenTheirRows() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 4) { scene, account in
             try await scene.tag(try RoomId("!room1:fabric.test"), ["m.favourite"], in: account.key)
             try await scene.tag(try RoomId("!room2:fabric.test"), ["m.favourite"], in: account.key)
@@ -177,7 +167,6 @@ struct MenuItemsCompositionTests {
         let first = try #require(pinned.first { $0.item.tag == 1 })
         let unpinned = try Self.entry(.goToFirstUnpinned, in: open)
 
-        // Act
         open.window.router.perform(.goToPinned, sender: second.item)
         let afterSecond = (shown: open.session.shownRoom, selected: list.selectedRoom, section: list.selectedSection)
         open.window.router.perform(.goToPinned, sender: first.item)
@@ -186,7 +175,6 @@ struct MenuItemsCompositionTests {
         let afterUnpinned = (shown: open.session.shownRoom, selected: list.selectedRoom, section: list.selectedSection)
         await open.close()
 
-        // Assert
         #expect(Set(drawn) == [open.rooms[1], open.rooms[2]])
         #expect(second.enabled && first.enabled && unpinned.enabled)
         #expect(!pinned.contains { $0.item.tag == 3 })
@@ -198,7 +186,6 @@ struct MenuItemsCompositionTests {
 
     /// Edit Last Message opens edit in place on the account's last own message, with focus in its editor.
     @Test func editLastMessageEditsTheOwnMessageInPlace() async throws {
-        // Arrange
         let own = try EventId("$own:fabric.test")
         let bench = try await WindowBench.launch(
             rooms: 1, messages: 1, extra: [TimelineActionsTests.own(own.rawValue, body: "see you at nine", at: 1_700_000_200_000)])
@@ -207,13 +194,11 @@ struct MenuItemsCompositionTests {
         let item = try Self.entry(.editLastMessage, in: bench.open)
         let editingBefore = pane.inlineEditor?.message.event
 
-        // Act
         let delivery = bench.window.router.perform(.editLastMessage, sender: item.item)
         let editing = pane.inlineEditor?.message.event
         let focused = pane.inlineEditor.map { bench.window.window?.firstResponder === $0.composer.textView } ?? false
         await bench.close()
 
-        // Assert
         #expect(item.enabled)
         #expect(delivery == .delivered)
         #expect(editingBefore == nil)
@@ -223,7 +208,6 @@ struct MenuItemsCompositionTests {
 
     /// In a one-to-one conversation with Alice, Verify Alice… records one request to verify her, and nothing else.
     @Test func verifyAsksToVerifyTheOneToOnePerson() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let bench = try await WindowBench.launch(rooms: 1) { scene, account in
             try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"\#(AppScene.alice.rawValue)":["\#(room.rawValue)"]}"#, in: account.key)
@@ -235,14 +219,12 @@ struct MenuItemsCompositionTests {
         let item = try Self.entry(.verifyPerson, in: open)
         let before = try await bench.commandKinds()
 
-        // Act
         open.window.router.perform(.verifyPerson, sender: item.item)
         await open.scene.settle(untilAsync: { ((try? await bench.commands(of: VerificationCommand.self)) ?? []).isEmpty == false })
         let requests = try await bench.commands(of: VerificationCommand.self)
         let kinds = try await bench.commandKinds()
         await bench.close()
 
-        // Assert
         #expect(item.item.title == L10n.menuVerifyPerson(name: UserText("Alice")))
         #expect(item.hidden == false && item.enabled)
         #expect(requests == [.start(.userInChat(AppScene.alice, room))])
@@ -253,7 +235,6 @@ struct MenuItemsCompositionTests {
     /// Unread, on the store's read state rather than the list's rows, and records one `m.marked_unread` flag set on it;
     /// an unread one there reads Mark as Read (3.29.3).
     @Test func markAsReadOrUnreadFollowsTheStoreWhereTheListDoesNotShowTheConversation() async throws {
-        // Arrange
         let unread = SceneMessage.text("$unread:fabric.test", in: try RoomId("!room1:fabric.test"), body: "news", at: 1_700_000_100_000)
         let bench = try await WindowBench.launch(rooms: 3, space: "Work", spaceChildren: [2], extra: [unread])
         let open = bench.open
@@ -265,7 +246,6 @@ struct MenuItemsCompositionTests {
         let readTitle = try Self.entry(.toggleRead, in: open).item.title
         let before = try await bench.commandKinds()
 
-        // Act
         let item = try Self.entry(.toggleRead, in: open)
         open.window.router.perform(.toggleRead, sender: item.item)
         _ = await open.scene.rest()
@@ -276,7 +256,6 @@ struct MenuItemsCompositionTests {
         let unreadTitle = try Self.entry(.toggleRead, in: open).item.title
         await bench.close()
 
-        // Assert
         #expect(!listed.contains(open.rooms[0]))
         #expect(readTitle == L10n.menuMarkAsUnread())
         #expect(afterFirst == before + [SetMarkedUnreadCommand.kind.rawValue])
@@ -287,7 +266,6 @@ struct MenuItemsCompositionTests {
     /// In a one-to-one conversation with Alice once the user verified her (her master key pinned and verified), Verify
     /// Alice… is offered neither in the Conversation menu nor in the header's ⋯ menu that borrows it ([S14], 3.13).
     @Test func verifyIsNotOfferedForAVerifiedPerson() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let master = try HeldMessageCompositionTests.masterKey(of: AppScene.alice)
         let bench = try await WindowBench.launch(rooms: 1) { scene, account in
@@ -304,7 +282,6 @@ struct MenuItemsCompositionTests {
         }
         let open = bench.open
 
-        // Act
         try await open.show(room)
         await open.scene.settle { open.window.shownFacts?.room == room && open.window.shownFacts?.peerIdentity != nil }
         let identity = open.window.shownFacts?.peerIdentity
@@ -314,7 +291,6 @@ struct MenuItemsCompositionTests {
         let enabled = open.window.canPerform(.verifyPerson)
         await bench.close()
 
-        // Assert
         #expect(identity == .verified)
         #expect(person == nil)
         #expect(shown.isEmpty)

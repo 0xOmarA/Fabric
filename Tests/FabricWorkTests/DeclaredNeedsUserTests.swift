@@ -13,7 +13,6 @@ import Testing
     /// the sheet's reason, and a reason naming a sheet the kind does not declare reads as running; through one that
     /// declares nothing, all three read as running.
     @Test func kindsNeedsUserReasonIsReadOnlyWhenDeclared() async throws {
-        // Arrange
         let rig = try await StatusRig.make()
         let room = try TestRooms.r()
         let origin = try StatusRig.agentOrigin()
@@ -28,11 +27,9 @@ import Testing
         let declared = OperationStatusReader(kinds: try RegisteredKinds([KindRegistration(DeclaredRecordSend.self, intentKinds: [SendKind.id])]))
         let undeclared = OperationStatusReader(kinds: try RegisteredKinds([KindRegistration(UndeclaredRecordSend.self, intentKinds: [SendKind.id])]))
 
-        // Act
         let read = try await commands.asyncMap { try await declared.status(of: $0.id, kind: SendCommand.kind, readers: rig.owner.readers, inbox: rig.inbox) }
         let refused = try await commands.asyncMap { try await undeclared.status(of: $0.id, kind: SendCommand.kind, readers: rig.owner.readers, inbox: rig.inbox) }
 
-        // Assert
         #expect(read == [.found(.needsUser(RecordSends.reason(for: "live"))), .found(.running(.unmeasured)), .found(.needsUser(RecordSends.reason(for: "gone")))])
         #expect(refused == [.found(.running(.unmeasured)), .found(.running(.unmeasured)), .found(.running(.unmeasured))])
     }
@@ -41,7 +38,6 @@ import Testing
     /// value; one that opens another intent, and the same reason through a registration that does not declare it, read
     /// as the shared park reason instead.
     @Test func kindsOwnParkReasonIsReadOnlyWhenDeclared() async throws {
-        // Arrange
         let rig = try await StatusRig.make()
         let room = try TestRooms.r()
         let origin = try StatusRig.agentOrigin()
@@ -58,11 +54,9 @@ import Testing
         let declared = OperationStatusReader(kinds: try RegisteredKinds([KindRegistration(DeclaredOwnParkSend.self, intentKinds: [SendKind.id])]))
         let undeclared = OperationStatusReader(kinds: try RegisteredKinds([KindRegistration(UndeclaredOwnParkSend.self, intentKinds: [SendKind.id])]))
 
-        // Act
         let read = try await commands.asyncMap { try await declared.status(of: $0.id, kind: SendCommand.kind, readers: rig.owner.readers, inbox: rig.inbox) }
         let refused = try await commands.asyncMap { try await undeclared.status(of: $0.id, kind: SendCommand.kind, readers: rig.owner.readers, inbox: rig.inbox) }
 
-        // Assert
         let shared = commands.map { OperationLookup.found(KindStatus.parked(OwnParks.declared.answer, opening: $0.id)) }
         #expect(read[0] == .found(.needsUser(OwnParks.declared.reason(opening: commands[0].id))))
         #expect(read[1] == .found(.needsUser(OwnParks.reworded(opening: commands[1].id))))
@@ -76,7 +70,6 @@ import Testing
     /// another intent, park or wait reason; a record's declaration its wait reason, sheet and answer for any record, and
     /// not another sheet, answer or wait reason, or a park's.
     @Test func declarationCoversExactlyItsShape() throws {
-        // Arrange
         let reading = CommandID.random()
         let other = CommandID.random()
         let parks = [ParkReason.interactiveAuthRequired, .blockedByPolicy, .documentNeedsAttention(.globalAccountData(try EventType("m.direct")))].compactMap { park -> NeedsUserReason? in
@@ -96,7 +89,6 @@ import Testing
         let otherAnswer = NeedsUserReason(wait: record.wait, sentence: record.sentence, destination: record.destination, answer: .command(CommandKindID("test.other")))
         let otherWait = NeedsUserReason(wait: WaitReasonName("for_other_person"), sentence: record.sentence, destination: record.destination, answer: record.answer)
 
-        // Act
         let byPark = (parks + [reworded, ownWait, notForUser, record]).map { RegisteredNeedsUser.park.declares($0, reading: IntentID(reading)) }
         let byOwnPark = [own, ownReworded, ownElsewhere, ownOtherPark, ownSharedWait, record].map {
             RegisteredNeedsUser.ownPark(OwnParks.declared).declares($0, reading: IntentID(reading))
@@ -105,7 +97,6 @@ import Testing
             RegisteredNeedsUser.record(RecordSends.declared).declares($0, reading: IntentID(reading))
         }
 
-        // Assert
         #expect(parks.count == 3)
         #expect(byPark == [true, true, true, true, false, false, false])
         #expect(byOwnPark == [true, true, false, false, false, false])

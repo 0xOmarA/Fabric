@@ -11,7 +11,6 @@ struct MediaCacheClearTests {
     /// A cache whose folder refuses deletes reports failure so Settings can show its error. A cache that clears
     /// reports success.
     @Test func aCacheWhoseFilesStaySaysSoAfterTheClear() async throws {
-        // Arrange
         let stuck = DiskMediaCache(directory: try TestScratch.newFolder(named: "stuck").appending(path: "media"))
         let clean = DiskMediaCache(directory: try TestScratch.newFolder(named: "clean").appending(path: "media"))
         try await stuck.prepareDirectory()
@@ -20,12 +19,10 @@ struct MediaCacheClearTests {
         let folder = stuck.directory.path(percentEncoded: false)
         try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder)
 
-        // Act
         let withStuck = await SettingsMediaCache.clear([clean, stuck])
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder)
         let withoutStuck = await SettingsMediaCache.clear([clean])
 
-        // Assert
         #expect(!withStuck)
         #expect(withoutStuck)
     }

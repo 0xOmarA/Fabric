@@ -21,14 +21,12 @@ struct LinkPictureViewerTests {
     /// A press on the card's image asks the window to open the page's image as a picture; a press on its text opens the
     /// link and nothing else.
     @Test func aClickOnTheImageOpensThePictureAndTheRestOpensTheLink() async throws {
-        // Arrange
         let scene = try await Self.scene(picture: true)
         let card = try #require(LinkPreviewClickTests.card(of: "$m1", in: scene))
         let picture = card.picture.convert(card.picture.bounds, to: nil)
         let title = card.convert(CGRect(x: 8, y: 8, width: 4, height: 4), to: nil)
         let pointer = PointerPath(window: scene.window.window)
 
-        // Act
         pointer.press(at: CGPoint(x: picture.midX, y: picture.midY))
         let interactions = scene.window.actions.interactions.map(\.interaction)
         let openedByPicture = scene.window.actions.opened.count
@@ -36,7 +34,6 @@ struct LinkPictureViewerTests {
         let opened = scene.window.actions.opened.map(LinkPreviewTimelineTests.url)
         scene.close()
 
-        // Assert
         guard case .openLinkPicture(let item) = interactions.first else {
             Issue.record("the image's click asked for no picture: \(interactions)")
             return
@@ -55,18 +52,15 @@ struct LinkPictureViewerTests {
     /// The card takes the first click into an inactive window where it opens the link, and refuses it on its image, so
     /// the click that only brings Fabric forward opens no viewer.
     @Test func theImageRefusesTheFirstClickAndTheRestOfTheCardTakesIt() async throws {
-        // Arrange
         let scene = try await Self.scene(picture: true)
         let card = try #require(LinkPreviewClickTests.card(of: "$m1", in: scene))
         let picture = card.picture.convert(card.picture.bounds, to: nil)
         let title = card.convert(CGRect(x: 8, y: 8, width: 4, height: 4), to: nil)
 
-        // Act
         let onPicture = card.acceptsFirstMouse(for: InactiveWindowClick.mouseDown(at: CGPoint(x: picture.midX, y: picture.midY), in: scene.window.window))
         let onTitle = card.acceptsFirstMouse(for: InactiveWindowClick.mouseDown(at: CGPoint(x: title.midX, y: title.midY), in: scene.window.window))
         scene.close()
 
-        // Assert
         #expect(!onPicture)
         #expect(onTitle)
     }
@@ -74,11 +68,9 @@ struct LinkPictureViewerTests {
     /// VoiceOver reaches the picture through the card's Open Picture action, which asks the window to open it once the
     /// call has answered; a card without a picture offers no such action.
     @Test func voiceOverOpensThePictureThroughOpenPicture() async throws {
-        // Arrange
         let scene = try await Self.scene(picture: true)
         let card = try #require(LinkPreviewClickTests.card(of: "$m1", in: scene))
 
-        // Act
         let actions = card.accessibilityCustomActions() ?? []
         let performed = actions.first?.handler?() ?? false
         await Task.yield()
@@ -89,7 +81,6 @@ struct LinkPictureViewerTests {
         let bareActions = try #require(LinkPreviewClickTests.card(of: "$m1", in: bare)).accessibilityCustomActions()
         bare.close()
 
-        // Assert
         #expect(actions.map(\.name) == [L10n.actionOpenPicture()])
         #expect(performed)
         guard case .openLinkPicture(let item) = interactions.first else {
@@ -103,19 +94,16 @@ struct LinkPictureViewerTests {
 
     /// A card whose page has no image opens no picture: a click anywhere on it opens the link.
     @Test func aCardWithoutAnImageOpensTheLink() async throws {
-        // Arrange
         let scene = try await Self.scene(picture: false)
         let card = try #require(LinkPreviewClickTests.card(of: "$m1", in: scene))
         let frame = card.convert(card.bounds, to: nil)
         let pointer = PointerPath(window: scene.window.window)
 
-        // Act
         pointer.press(at: CGPoint(x: frame.midX, y: frame.midY))
         let interactions = scene.window.actions.interactions.count
         let opened = scene.window.actions.opened.map(LinkPreviewTimelineTests.url)
         scene.close()
 
-        // Assert
         #expect(card.onOpenPicture == nil)
         #expect(interactions == 0)
         #expect(opened == ["https://example.com/1"])

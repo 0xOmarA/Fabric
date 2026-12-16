@@ -30,7 +30,6 @@ struct RecoveryFromAnotherClientCapabilityTests {
         async throws
     {
         try await SecurityPeers.run(on: server) { scenario, peers in
-            // Arrange
             let other = try await OtherClientRecovery.setUp(scenario, peers, passphrase: nil, senders: [.unseenDevice])
 
             let timeline = try other.app.window.timeline
@@ -39,13 +38,11 @@ struct RecoveryFromAnotherClientCapabilityTests {
                     && UndecryptableText.fix(of: .sentBeforeThisDevice, remedies: timeline.undecryptableRemedies) == .restoreFromRecoveryKey
             }
 
-            // Act
             let entered = try await other.app.perform(.enterRecovery(.recoveryKey(other.recoveryKey)))
             try await other.app.settle(identity: "this Mac verified by the recovered identity") { $0 == .verified }
             try await other.readEveryMessage()
             let published = try await scenario.server.publishedKeys(of: other.alice.userID, device: try other.app.device, as: other.alice)
 
-            // Assert
             #expect(entered == .completed(.recoveryUnlocked))
             #expect(published.deviceSignedBySelfSigning)
             #expect(published.master?.key == other.master)
@@ -56,16 +53,13 @@ struct RecoveryFromAnotherClientCapabilityTests {
     /// verifies the new Mac and restores the backup as the recovery key does.
     @Test func aPassphraseFromAnotherClientVerifiesThisMacAndRestoresTheBackup() async throws {
         try await SecurityPeers.run { scenario, peers in
-            // Arrange
             let other = try await OtherClientRecovery.setUp(scenario, peers, passphrase: OtherClientRecovery.passphrase, senders: [.unseenDevice])
 
-            // Act
             let entered = try await other.app.perform(.enterRecovery(.passphrase(Passphrase(OtherClientRecovery.passphrase))))
             try await other.app.settle(identity: "this Mac verified by the recovered identity") { $0 == .verified }
             try await other.readEveryMessage()
             let published = try await scenario.server.publishedKeys(of: other.alice.userID, device: try other.app.device, as: other.alice)
 
-            // Assert
             #expect(entered == .completed(.recoveryUnlocked))
             #expect(published.deviceSignedBySelfSigning)
             #expect(published.master?.key == other.master)
@@ -77,15 +71,12 @@ struct RecoveryFromAnotherClientCapabilityTests {
     /// name no device the Mac can attribute; they are held and bound to their messages' sender.
     @Test(arguments: 1...10) func keysFromDeletedUnqueriedAndKnownDevicesAreAllRestored(run: Int) async throws {
         try await SecurityPeers.run { scenario, peers in
-            // Arrange
             let other = try await OtherClientRecovery.setUp(scenario, peers, passphrase: nil, senders: [.deletedDevice, .unseenDevice, .knownDevice])
 
-            // Act
             _ = try await other.app.perform(.enterRecovery(.recoveryKey(other.recoveryKey)))
             try await other.app.settle(identity: "this Mac verified by the recovered identity") { $0 == .verified }
             try await other.readEveryMessage()
 
-            // Assert
             #expect(try other.app.shownMessages().map(\.text).sorted() == other.bodies.sorted(), "run \(run)")
         }
     }
@@ -96,7 +87,6 @@ struct RecoveryFromAnotherClientCapabilityTests {
     /// and every request the Mac made to the backup since the block failed.
     @Test func aHeldKeyOpensItsFirstMessageWithTheBackupOutOfReach() async throws {
         try await SecurityPeers.run { scenario, peers in
-            // Arrange
             let other = try await OtherClientRecovery.setUp(scenario, peers, passphrase: nil, senders: [.deletedDevice], unsentFrom: .deletedDevice)
             _ = try await other.app.perform(.enterRecovery(.recoveryKey(other.recoveryKey)))
             try await other.app.settle(identity: "this Mac verified by the recovered identity") { $0 == .verified }
@@ -106,14 +96,12 @@ struct RecoveryFromAnotherClientCapabilityTests {
             _ = try await other.app.listener.addRule(ProxyMatch(path: "^/_matrix/client/v3/room_keys/"), .replace(blocked, forward: .never))
             let mark = try await other.app.listener.logMark()
 
-            // Act
             try await other.sendUnsent()
             try await other.app.settle("the unsent message decrypted from the held copy") {
                 (try? other.app.shownMessages().contains { $0.text == OtherClientRecovery.unsentBody }) == true
             }
             let backupCalls = try await other.app.listener.log(since: mark).filter { $0.path.hasPrefix("/_matrix/client/v3/room_keys/") }
 
-            // Assert
             #expect(try other.app.shownMessages().map(\.text).contains(OtherClientRecovery.unsentBody))
             #expect(backupCalls.allSatisfy { $0.status == 503 || $0.status == nil }, "\(backupCalls.map { "\($0.method) \($0.path) \($0.status ?? 0)" })")
         }
@@ -126,20 +114,17 @@ struct RecoveryFromAnotherClientCapabilityTests {
     /// test.
     @Test func aKeyAddedToTheBackupAfterTheRestoreIsFetchedForItsMessage() async throws {
         try await SecurityPeers.run { scenario, peers in
-            // Arrange
             let other = try await OtherClientRecovery.setUp(scenario, peers, passphrase: nil, senders: [.unseenDevice])
             _ = try await other.app.perform(.enterRecovery(.recoveryKey(other.recoveryKey)))
             try await other.app.settle(identity: "this Mac verified by the recovered identity") { $0 == .verified }
             try await other.readEveryMessage()
 
-            // Act
             let later = "Backed up after this Mac restored"
             try await other.sendBackedUp(later, sender: .unseenDevice)
             try await other.app.settle("the later message decrypted through the backup") {
                 (try? other.app.shownMessages().contains { $0.text == later }) == true
             }
 
-            // Assert
             #expect(try other.app.shownMessages().map(\.text).contains(later))
         }
     }
@@ -152,7 +137,6 @@ struct RecoveryFromAnotherClientCapabilityTests {
     /// 200, and nothing more.
     @Test func aKeyBackedUpOnlyAfterTheFetchFoundNothingIsFetchedAgain() async throws {
         try await SecurityPeers.run { scenario, peers in
-            // Arrange
             let other = try await OtherClientRecovery.setUp(scenario, peers, passphrase: nil, senders: [.unseenDevice])
             _ = try await other.app.perform(.enterRecovery(.recoveryKey(other.recoveryKey)))
             try await other.app.settle(identity: "this Mac verified by the recovered identity") { $0 == .verified }
@@ -165,7 +149,6 @@ struct RecoveryFromAnotherClientCapabilityTests {
             })
             let shownBeforeUpload = try other.app.shownMessages().map(\.text).contains(later)
 
-            // Act
             try await other.upload(held)
             try await other.server.timeline.advance(by: .seconds(60))
             do {
@@ -178,7 +161,6 @@ struct RecoveryFromAnotherClientCapabilityTests {
             }
             let fetches = try await other.sessionFetches(since: mark)
 
-            // Assert
             #expect(!shownBeforeUpload)
             #expect(try other.app.shownMessages().map(\.text).contains(later))
             #expect(fetches == [404, 200])

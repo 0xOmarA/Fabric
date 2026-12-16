@@ -30,7 +30,6 @@ struct FailedWritesSaidCompositionTests {
     /// details' key sharing, Delete, Try Again, Delete unsent, Block, Unblock and Show When I'm Online. The bell's levels
     /// are each chosen in turn: the ones that differ from the room's write, and each of those says so.
     @Test func everyPressWhoseWriteFailsSaysSo() async throws {
-        // Arrange
         var account: SQLiteTestWorld?
         let open = try await OpenWindow.launch(rooms: 2, messages: 1) { scene, registered in
             account = try TestStorage.world(at: StoreLocation(root: scene.paths, account: registered.key).paths.directory)
@@ -50,7 +49,6 @@ struct FailedWritesSaidCompositionTests {
         store.arm([SQLiteFaultRule(at: try #require(SQLiteIOOrdinal((store.ledger.lastOrdinal?.value ?? 0) + 1)), .fullUntilReleased)])
         var said: [String: [String]] = [:]
 
-        // Act
         let presses: [(String, @MainActor () -> Void)] = [
             ("reaction", { window.interact(.toggleReaction("👍"), on: row, in: key, anchor: nil) }),
             ("list Mark as Unread", { window.setRead(room, to: false, in: session) }),
@@ -77,7 +75,6 @@ struct FailedWritesSaidCompositionTests {
         store.releaseFull()
         await open.close()
 
-        // Assert
         for (name, _) in presses where name != "bell level" {
             #expect(said[name] == [Self.refusal], "\(name) said \(said[name] ?? [])")
         }

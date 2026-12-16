@@ -21,11 +21,9 @@ struct HistoryBundleSealingTests {
 
     /// A stored bundle's file holds no byte of the key on disk, and reads back whole for its import.
     @Test func aStoredBundleFileIsSealedAndOpensForItsImport() async throws {
-        // Arrange
         let bound = try await CryptoStore.bound()
         let (room, inviter) = try await Self.intern(bound)
 
-        // Act
         try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in
             try PendingBundleStore.store(room: room, inviter: inviter, file: Self.file, receivedAt: ServerInstant(milliseconds: 1), in: &txn)
         }
@@ -33,7 +31,6 @@ struct HistoryBundleSealingTests {
             try PendingBundleStore.bundle(room: room, inviter: inviter, in: txn)
         }
 
-        // Assert
         #expect(try Self.keyOnDisk(bound) == 0)
         #expect(try Self.form(bound) == 2)
         #expect(read?.file == .held(Self.file))
@@ -42,7 +39,6 @@ struct HistoryBundleSealingTests {
 
     /// A bundle imported and one expired keep their state and lose their file, key included, in the same transaction.
     @Test func importedAndExpiredBundlesDiscardTheirKey() async throws {
-        // Arrange
         let bound = try await CryptoStore.bound()
         let (room, inviter) = try await Self.intern(bound)
         let carol = try UserId("@carol:fabric.test")
@@ -54,7 +50,6 @@ struct HistoryBundleSealingTests {
             }
         }
 
-        // Act
         try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in
             try PendingBundleStore.setState(.imported, room: room, inviter: inviter, in: &txn)
             try PendingBundleStore.setState(.expired, room: room, inviter: other, in: &txn)
@@ -63,7 +58,6 @@ struct HistoryBundleSealingTests {
             [try PendingBundleStore.bundle(room: room, inviter: inviter, in: txn), try PendingBundleStore.bundle(room: room, inviter: other, in: txn)]
         }
 
-        // Assert
         let path = bound.fixture.store.paths.store
         #expect(try RawFile.integer("SELECT count(*) FROM pending_bundle WHERE length(file) = 0 AND file_form = 3", on: path) == 2)
         #expect(read.map { $0?.file } == [.discarded, .discarded])
@@ -73,7 +67,6 @@ struct HistoryBundleSealingTests {
     /// A row a store before version 15 wrote, its file in clear, reads as held; `sealClearFiles` seals it, after which the
     /// key is no longer on disk and the bundle reads the same; a second pass finds nothing.
     @Test func aClearFileFromBeforeVersionFourteenIsSealedAndReadsTheSame() async throws {
-        // Arrange
         let bound = try await CryptoStore.bound()
         let (room, inviter) = try await Self.intern(bound)
         let path = bound.fixture.store.paths.store
@@ -86,14 +79,12 @@ struct HistoryBundleSealingTests {
         }
         let clearOnDisk = try Self.keyOnDisk(bound)
 
-        // Act
         let sealed = try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in try PendingBundleStore.sealClearFiles(in: &txn) }.value
         let again = try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in try PendingBundleStore.sealClearFiles(in: &txn) }.value
         let after = try await CryptoStore.read(try bound.fixture.readers()) { txn throws(StoreFailure) in
             try PendingBundleStore.bundle(room: room, inviter: inviter, in: txn)?.file
         }
 
-        // Assert
         #expect(clearOnDisk > 0)
         #expect(before == .held(Self.file))
         #expect(sealed == 1)
@@ -107,7 +98,6 @@ struct HistoryBundleSealingTests {
     /// checkpoint, no byte of the key is left anywhere in the store's files, the database's free space and its write-ahead
     /// log included, as anyone with a copy of the disk would look for it.
     @Test func noByteOfASealedClearKeyIsLeftInTheStoreFiles() async throws {
-        // Arrange
         let bound = try await CryptoStore.bound()
         let (room, inviter) = try await Self.intern(bound)
         let path = bound.fixture.store.paths.store
@@ -118,12 +108,10 @@ struct HistoryBundleSealingTests {
         try RawFile.execute("PRAGMA wal_checkpoint(TRUNCATE)", on: path)
         let before = try Self.keyCopies(in: path)
 
-        // Act
         _ = try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in try PendingBundleStore.sealClearFiles(in: &txn) }
         try RawFile.execute("PRAGMA wal_checkpoint(TRUNCATE)", on: path)
         let after = try Self.keyCopies(in: path)
 
-        // Assert
         #expect(before > 0)
         #expect(after == 0, "\(after) copies of the key are left in the store's files")
     }

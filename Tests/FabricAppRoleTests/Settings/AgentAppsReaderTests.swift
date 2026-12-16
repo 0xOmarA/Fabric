@@ -33,7 +33,6 @@ struct AgentAppsReaderTests {
     /// "Can read and send", one with only a read grant "Can read", one whose grant row did not open "Approval damaged",
     /// and one that holds no grant at all "No access", never "Can read".
     @Test func decidedAppsSayWhatTheirGrantsAllow() {
-        // Arrange
         let zed = Self.client("Zed", .approved)
         let ada = Self.client("Ada", .denied)
         let bob = Self.client("Bob", .approved)
@@ -44,10 +43,8 @@ struct AgentAppsReaderTests {
             generation: 1, clients: [:], grants: [zed.identity.key: [Self.grant(zed, .readAndSend)], reader.identity.key: [Self.grant(reader, .read)]],
             damaged: [DamagedGrant(client: cy.identity.key, account: Self.ava)], keyUnavailable: [])
 
-        // Act
         let rows = AgentAppsReader.rows([.damaged(damagedRequest)], clients: [zed, ada, bob, cy, reader], grants: .verified(set))
 
-        // Assert
         #expect(rows.map(\.name) == [AgentsCopy.damagedRequest, "Ada", "Bob", "Cy", "Reader", "Zed"])
         #expect(
             rows.map(\.status) == [
@@ -61,16 +58,13 @@ struct AgentAppsReaderTests {
     /// "Not used yet", which reads as an app that never acted; one whose log was read and holds nothing for it is not
     /// used yet.
     @Test func aLastUseThatCouldNotBeReadSaysSoRatherThanNotUsedYet() throws {
-        // Arrange
         let zed = Self.client("Zed", .approved)
         let set = VerifiedGrantSet(
             generation: 1, clients: [:], grants: [zed.identity.key: [Self.grant(zed, .readAndSend)]], damaged: [], keyUnavailable: [])
 
-        // Act
         let unread = try #require(AgentAppsReader.rows([], clients: [zed], grants: .verified(set), lastUsed: nil).first?.detail)
         let read = try #require(AgentAppsReader.rows([], clients: [zed], grants: .verified(set), lastUsed: [:]).first?.detail)
 
-        // Assert
         #expect(AgentsCopy.lastUse(of: unread, locale: Locale(identifier: "en_US")) == AgentActivityCopy.couldNotRead)
         #expect(AgentsCopy.lastUse(of: read, locale: Locale(identifier: "en_US")) == AgentsCopy.notUsedYet)
     }
@@ -78,7 +72,6 @@ struct AgentAppsReaderTests {
     /// A request whose client was answered is no longer waiting: the approved and the refused client are listed by
     /// their decision only, and the request of a client with no decision yet is still the one waiting row, first.
     @Test func answeredRequestIsNoLongerWaiting() throws {
-        // Arrange
         let approved = Self.client("Claude Code", .approved)
         let refused = Self.client("Other", .denied)
         let undecided = Self.client("Newcomer", .approved)
@@ -95,10 +88,8 @@ struct AgentAppsReaderTests {
         let set = VerifiedGrantSet(
             generation: 1, clients: [:], grants: [approved.identity.key: [Self.grant(approved, .read)]], damaged: [], keyUnavailable: [])
 
-        // Act
         let rows = AgentAppsReader.rows(listing, clients: [approved, refused], grants: .verified(set))
 
-        // Assert
         #expect(rows.map(\.name) == ["Newcomer", "Claude Code", "Other"])
         #expect(rows.map(\.status) == [AgentsCopy.waiting, AgentsCopy.canRead, AgentsCopy.notAllowed])
         #expect(rows.compactMap(\.request).count == 1)
@@ -107,16 +98,13 @@ struct AgentAppsReaderTests {
     /// An approved app holds no grant in effect while agent access is off, and its grants cannot be checked while an
     /// account's key cannot be read; approvals that do not match their anchor read as damaged.
     @Test func approvedAppWithoutAGrantInEffectNeverReadsAsAllowed() {
-        // Arrange
         let app = Self.client("Claude Code", .approved)
         let locked = VerifiedGrantSet(generation: 1, clients: [:], grants: [:], damaged: [], keyUnavailable: [Self.ava])
 
-        // Act
         let whileLocked = AgentAppsReader.status(of: app, grants: .verified(locked))
         let whileOff = AgentAppsReader.status(of: app, grants: .accessOff)
         let unanchored = AgentAppsReader.status(of: app, grants: .anchorUnverified(.missing))
 
-        // Assert
         #expect(whileLocked == AgentsCopy.cantCheck)
         #expect(whileOff == AgentsCopy.noAccess)
         #expect(unanchored == AgentsCopy.approvalDamaged)

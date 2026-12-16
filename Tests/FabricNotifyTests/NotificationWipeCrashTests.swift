@@ -13,7 +13,6 @@ struct NotificationWipeCrashTests {
     /// With `fail` armed at the point, the wipe still removes the account's notifications and answers
     /// `interrupted(removed:)`; without it the same wipe answers `removed`.
     @Test func failAtTheWipesPointAnswersInterruptedAfterTheRemoval() async throws {
-        // Arrange
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let identifier = try NotificationIdentifier.ledger(
             account: account, storeTag: try StoreTag("a1b2c3d4"), subject: .event(room: try RoomNid(1), event: try EventNid(1)))
@@ -22,7 +21,6 @@ struct NotificationWipeCrashTests {
         let rule = CrashScopeRule(name: "notify.afterNotificationWipeBeforeDelete", match: .every, action: .fail)
         let root = try TestScratch.newFolder(named: "wipe")
 
-        // Act
         let interrupted = await CrashPoints.withRules([rule], world: root) { _ in
             await NotificationWipe(presenter: stopped).removeDelivered(account: account)
         }
@@ -30,7 +28,6 @@ struct NotificationWipeCrashTests {
             await NotificationWipe(presenter: finished).removeDelivered(account: account)
         }
 
-        // Assert
         #expect(interrupted == .interrupted(removed: 1))
         #expect(await stopped.remaining.isEmpty)
         #expect(completed == .removed(1))

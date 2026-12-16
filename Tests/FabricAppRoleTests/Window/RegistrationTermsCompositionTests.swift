@@ -26,7 +26,6 @@ struct RegistrationTermsCompositionTests {
     ///
     /// Weaker oracle for the server: the wire answers as a homeserver would (the scene has no network).
     @Test func registrationTermsAreSubmittedOnlyOnceEveryPolicyIsTicked() async throws {
-        // Arrange
         let scene = try AppScene()
         Self.scriptRegistration(on: scene.transport, terms: Self.twoPolicies)
         let composition = scene.composition()
@@ -36,7 +35,6 @@ struct RegistrationTermsCompositionTests {
         let signIn = try #require(composition.signIn)
         let stages = try await Self.registrationStages(of: signIn, in: scene)
 
-        // Act
         stages.setAccepted("privacy_policy", true)
         stages.acceptTerms()
         let earlyState = stages.state
@@ -51,7 +49,6 @@ struct RegistrationTermsCompositionTests {
         let bodies = sent.dropFirst()
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(sent.first == [:])
         #expect(Self.isAcceptingTerms(earlyState), "\(earlyState)")
         #expect(earlyRequests == 1)
@@ -74,7 +71,6 @@ struct RegistrationTermsCompositionTests {
     ///
     /// Weaker oracle for the server: the wire answers as a homeserver would (the scene has no network).
     @Test func registrationWithInvalidTermsStopsWithTheTermsNotice() async throws {
-        // Arrange
         let scene = try AppScene()
         Self.scriptRegistration(on: scene.transport, terms: Self.versionlessPolicy)
         let composition = scene.composition()
@@ -88,7 +84,6 @@ struct RegistrationTermsCompositionTests {
         await scene.settle { signIn.registration != nil || !SignInCompositionTests.asksForRegistration(signIn.model.state) }
         let form = try #require(signIn.registration)
 
-        // Act
         form.register(username: "me", password: "Correct-Horse-9", confirmation: "Correct-Horse-9")
         await scene.settle { Self.hasFailed(form.state) || form.stages.state != .idle }
         let ended = form.state
@@ -96,7 +91,6 @@ struct RegistrationTermsCompositionTests {
         let requests = scene.transport.count(.post, Self.registerPath) - 1
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         let notice = SignInNotice.registrationAbandoned(.invalidParameters(.terms(.policy(id: "tos", .versionMissing))))
         #expect(ended == .filling(.failed(notice)))
         #expect(stagesShown == .idle)
@@ -158,7 +152,6 @@ struct RegistrationTermsCompositionTests {
     /// and nothing else, without a page: the sheet never shows a stage, and the account is created and shown. The
     /// challenge is scripted twice, once for the methods page's registration probe and once for the form.
     @Test func registrationWithEmptyTermsSubmitsTheStageOnceWithNoPage() async throws {
-        // Arrange
         let scene = try AppScene()
         Self.scriptRegistration(on: scene.transport, terms: #"{"policies":{}}"#)
         scene.transport.answer(.post, Self.registerPath, status: 200, body: Self.created)
@@ -171,7 +164,6 @@ struct RegistrationTermsCompositionTests {
         let signIn = try #require(composition.signIn)
         let form = try await Self.registrationForm(of: signIn, in: scene)
 
-        // Act
         form.register(username: "me", password: "Correct-Horse-9", confirmation: "Correct-Horse-9")
         await scene.settle { composition.window?.session != nil || form.stages.state != .idle || Self.hasFailed(form.state) }
         let sheet = form.stages.state
@@ -179,7 +171,6 @@ struct RegistrationTermsCompositionTests {
         let bodies = try scene.transport.requests(.post, Self.registerPath).map { try Self.object($0.body) }.dropFirst()
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(sheet == .idle)
         #expect(bodies.count == 2)
         #expect(bodies.first.map { $0["auth"] == nil } == true)
@@ -191,7 +182,6 @@ struct RegistrationTermsCompositionTests {
     /// Terms without a `policies` key stay invalid: the registration stops with the terms notice, the sheet never shows
     /// the stage, and no `/register` goes out after the challenge.
     @Test func registrationWithoutAPoliciesKeyStopsWithTheTermsNotice() async throws {
-        // Arrange
         let scene = try AppScene()
         Self.scriptRegistration(on: scene.transport, terms: "{}")
         let composition = scene.composition()
@@ -201,7 +191,6 @@ struct RegistrationTermsCompositionTests {
         let signIn = try #require(composition.signIn)
         let form = try await Self.registrationForm(of: signIn, in: scene)
 
-        // Act
         form.register(username: "me", password: "Correct-Horse-9", confirmation: "Correct-Horse-9")
         await scene.settle { Self.hasFailed(form.state) || form.stages.state != .idle }
         let ended = form.state
@@ -209,7 +198,6 @@ struct RegistrationTermsCompositionTests {
         let requests = scene.transport.count(.post, Self.registerPath) - 1
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(ended == .filling(.failed(.registrationAbandoned(.invalidParameters(.terms(.policiesMissing))))))
         #expect(stagesShown == .idle)
         #expect(requests == 1)

@@ -22,7 +22,6 @@ struct DeviceListReadOnceIntegrationTests {
     @Test
     func oneMembersEventsInManyRoomsReadTheirDevicesAtMostOnce() async throws {
         try await EncryptionScenario.with { scenario in
-            // Arrange
             let bob = try await scenario.register("bob")
             let nio = try await scenario.nio(bob)
             var rooms: [RoomId] = []
@@ -36,7 +35,6 @@ struct DeviceListReadOnceIntegrationTests {
                 try await Self.syncUntilQuiet(scenario)
                 let atRest = try await Self.queries(scenario)
 
-                // Act
                 for room in rooms {
                     _ = try await nio.sendText("hello from bob", to: room)
                     try await device.sync()
@@ -60,7 +58,6 @@ struct DeviceListReadOnceIntegrationTests {
                 return [atRest, afterMessages, afterProfile, afterOwnSend, afterEcho]
             }
 
-            // Assert
             await nio.stop()
             #expect(counts[2] - counts[0] <= 1, "bob's list read \(counts[2] - counts[0]) times: \(counts)")
             #expect(counts[1] == counts[0], "messages read bob's list: \(counts)")
@@ -78,7 +75,6 @@ struct DeviceListReadOnceIntegrationTests {
     @Test
     func membershipEventsNamingOnePersonInEverySyncReadTheirDevicesOnceAMinute() async throws {
         try await EncryptionScenario.with { scenario in
-            // Arrange
             try await scenario.proxy.setServerTime(age: .asServed, date: .fromVirtualClock)
             let bob = try await scenario.register("bob")
             let nio = try await scenario.nio(bob)
@@ -105,7 +101,6 @@ struct DeviceListReadOnceIntegrationTests {
                 try await Self.syncUntilQuiet(scenario)
                 let atRest = try await Self.queries(scenario)
 
-                // Act
                 for room in rooms {
                     _ = try await nio.sendText("hello from bob", to: room)
                     try await device.sync()
@@ -137,7 +132,6 @@ struct DeviceListReadOnceIntegrationTests {
                 return [atRest, afterMessages, withinTheMinute, pastTheMinute, deviceChange, heldAgain, afterOwnSend, afterEcho]
             }
 
-            // Assert
             await nio.stop()
             #expect(counts[1] == counts[0], "bob's messages read his list: \(counts)")
             #expect(counts[2] == counts[1], "his name changes within the minute read his list: \(counts)")

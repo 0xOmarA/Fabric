@@ -20,14 +20,11 @@ struct ReceiptKindRuleTests {
     /// Private where the switch is off or cannot be read, public where it is on, the account's choice where it was never
     /// turned, and private when that choice could not be read either.
     @Test func ruleIsPublicOnlyWhereTheSettingsSaySo() {
-        // Arrange
         let switches: [ConversationReceiptSwitch] = [.on, .off, .untouched, .unreadable]
         let choices: [OwnReceiptKind?] = [.read, .readPrivate, nil]
 
-        // Act
         let kinds = switches.map { conversation in choices.map { ReceiptKindRule.kind(conversation: conversation, account: $0) } }
 
-        // Assert
         #expect(kinds[0] == [.read, .read, .read])
         #expect(kinds[1] == [.readPrivate, .readPrivate, .readPrivate])
         #expect(kinds[2] == [.read, .readPrivate, .readPrivate])
@@ -36,13 +33,10 @@ struct ReceiptKindRuleTests {
 
     /// A store the process cannot read answers no receipt choice: nil, never public.
     @Test func storeThatCannotBeReadAnswersNoReceiptChoice() async throws {
-        // Arrange
         let resolver = StoreDestinationResolver(readers: NoReaders())
 
-        // Act
         let kind = await resolver.receiptKind(of: try AccountKey("0123456789abcdef0123456789abcdef"))
 
-        // Assert
         #expect(kind == nil)
     }
 
@@ -50,7 +44,6 @@ struct ReceiptKindRuleTests {
     /// the account sends public ones, and also when the account's choice cannot be read.
     @Test(arguments: [OwnReceiptKind?.some(.read), nil])
     func notificationMarkAsReadSendsAPrivateReceipt(_ choice: OwnReceiptKind?) async throws {
-        // Arrange
         let resolver = try OneRoom(choice: choice)
         let identifier = try NotificationIdentifier("fab1.\(resolver.account.rawValue).e.7")
         let message = NotificationDestination(account: resolver.account, target: .event(room: resolver.roomNid, event: resolver.eventNid, threadRoot: nil))
@@ -61,11 +54,9 @@ struct ReceiptKindRuleTests {
             origin: origin)
         let expectedRoom = try Command(MarkRoomReadCommand(room: resolver.room, receipt: .readPrivate, evidence: evidence), lane: .independent, origin: origin)
 
-        // Act
         let ofEvent = await NotificationResponseRouter.effect(of: .markRead(message, .event), identifier: identifier, resolver: resolver)
         let ofRoom = await NotificationResponseRouter.effect(of: .markRead(message, .room), identifier: identifier, resolver: resolver)
 
-        // Assert
         #expect(Self.payload(of: ofEvent) == expectedEvent.payload)
         #expect(Self.payload(of: ofRoom) == expectedRoom.payload)
     }

@@ -24,7 +24,6 @@ struct FixtureModerateToolTests {
     @Test(arguments: ModerationRun.allCases)
     func allowedValueChangesTheMembershipOnceThenIsAlreadyDone(run: ModerationRun) async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             let room = try kit.scratchRoom()
             let person = run.person(in: kit.world)
@@ -34,7 +33,6 @@ struct FixtureModerateToolTests {
             let before = try await kit.memberEvents(of: person, in: room)
             let arguments = Self.arguments(room: room, person: person, action: run.action)
 
-            // Act
             let call = try await client.callTool("fixture_moderate", arguments: arguments)
             try await kit.settle()
             let steps = try kit.postedSteps()
@@ -54,7 +52,6 @@ struct FixtureModerateToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try call.member("structured").decode(String.self, at: "state") == "waiting")
             #expect(steps.count == 1)
             #expect(sheets == steps.map { StepSheetReading(step: $0, stepLine: run.line, rows: run.sheetRows(room: room, person: person)) })
@@ -76,14 +73,12 @@ struct FixtureModerateToolTests {
     @Test(arguments: HeldModeration.allCases)
     func heldStateIsAlreadyDoneWithTheMembershipThatHolds(held: HeldModeration) async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             let room = try kit.scratchRoom()
             let bob = kit.world.bob.userID
             try await held.prepare(bob, in: room, kit)
             let mark = try await kit.requestMark()
 
-            // Act
             let report = try await client.callTool("fixture_moderate", arguments: Self.arguments(room: room, person: bob, action: held.action))
                 .member("structured")
             try await kit.settle()
@@ -93,7 +88,6 @@ struct FixtureModerateToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try report.decode(String.self, at: "state") == "succeeded")
             #expect(try report.decode(Bool.self, at: "already_done"))
             #expect((try? report.decode(String.self, at: "operation")) == nil)
@@ -109,12 +103,10 @@ struct FixtureModerateToolTests {
     /// ban power), before any step; bob is still joined.
     @Test func valuesWithoutThePowerAreRefusedWithTheirOwnFact() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             let room = kit.world.plainRoom
             let bob = kit.world.bob.userID
 
-            // Act
             var refusals: [ToolCallRefusal?] = []
             for action in ["kick", "ban", "unban"] {
                 refusals.append(ToolCallRefusal(try await client.callTool("fixture_moderate", arguments: Self.arguments(room: room, person: bob, action: action))))
@@ -125,7 +117,6 @@ struct FixtureModerateToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(
                 refusals == [
                     ToolCallRefusal(code: "not_permitted_in_conversation", fact: "power:kick:50/0"),
@@ -142,13 +133,11 @@ struct FixtureModerateToolTests {
     /// value is gated by its own power key.
     @Test func eachValueIsGatedByItsOwnPowerInTheSeparatedRoom() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             let room = kit.world.separatedRoom
             let carol = kit.world.carol.userID
             let refusal = ToolCallRefusal(code: "not_permitted_in_conversation", fact: "power:ban:\(SeparatedPowers.ban)/\(SeparatedPowers.alice)")
 
-            // Act
             let ban = ToolCallRefusal(try await client.callTool("fixture_moderate", arguments: Self.arguments(room: room, person: carol, action: "ban")))
             let unban = ToolCallRefusal(try await client.callTool("fixture_moderate", arguments: Self.arguments(room: room, person: carol, action: "unban")))
             let kick = try await client.callTool("fixture_moderate", arguments: Self.arguments(room: room, person: carol, action: "kick")).member("structured")
@@ -161,7 +150,6 @@ struct FixtureModerateToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect([ban, unban] == [refusal, refusal])
             #expect(try kick.decode(String.self, at: "state") == "waiting")
             #expect(steps.count == 1)

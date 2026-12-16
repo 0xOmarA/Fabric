@@ -23,14 +23,12 @@ struct PublicHistoryReadingIntegrationTests {
     /// server's. Fails if the room were joined, listed, left with a hole, not refreshed, or the closed room stored.
     @Test func aPassStoresAndPagesAWorldReadableRoomWithoutJoining() async throws {
         try await HistoryFixture.with { fixture in
-            // Arrange
             let open = try await Self.bobRoom(name: "Open History", worldReadable: true, fixture)
             let closed = try await Self.bobRoom(name: "Members Only", worldReadable: false, fixture)
             try await fixture.bobSends(300, prefix: "open", in: open)
             try await fixture.bobSends("not for outsiders", in: closed)
             let reading = PublicHistoryReading(parts: Self.parts(fixture, listing: [open, closed]))
 
-            // Act
             let first = try await Self.passToEnd(reading, fixture)
             let membership = try await Self.membership(of: open, fixture)
             let closedMembership = try await Self.membership(of: closed, fixture)
@@ -47,7 +45,6 @@ struct PublicHistoryReadingIntegrationTests {
             let requests = try await fixture.net.proxy.counters().requests.keys.filter { !$0.hasPrefix("GET ") }
             let members = try await Self.joinedMembers(of: open, fixture)
 
-            // Assert
             #expect(first == .done && second == .done)
             #expect(membership == OwnMembership.outsider.rawValue)
             #expect(closedMembership == nil)
@@ -67,18 +64,15 @@ struct PublicHistoryReadingIntegrationTests {
     /// waited. Fails if public rooms were read before the conversations the person is in.
     @Test func nothingIsReadBeforeTheJoinedConversationsAreDone() async throws {
         try await HistoryFixture.with { fixture in
-            // Arrange
             let open = try await Self.bobRoom(name: "Open Later", worldReadable: true, fixture)
             try await fixture.bobSends(5, prefix: "later", in: open)
             try await fixture.net.proxy.resetCounters()
             let reading = PublicHistoryReading(parts: Self.parts(fixture, listing: [open], joinedDone: false))
 
-            // Act
             let pass = try await Self.passToEnd(reading, fixture)
             let membership = try await Self.membership(of: open, fixture)
             let requests = try await fixture.net.proxy.counters().requests.keys.filter { $0.contains(open.rawValue) }
 
-            // Assert
             #expect(pass == .deferred)
             #expect(membership == nil)
             #expect(requests.isEmpty, "\(requests)")
@@ -91,7 +85,6 @@ struct PublicHistoryReadingIntegrationTests {
     /// conversations or for the next pass (five minutes, an hour), as the reading did before.
     @Test func aRoomMadePublicAfterAPassIsReadForTheSearchThatAsks() async throws {
         try await HistoryFixture.with { fixture in
-            // Arrange
             let listing = Shared<[RoomId]>([])
             let board = PublicReadingBoard(running: true)
             let reading = PublicHistoryReading(
@@ -105,7 +98,6 @@ struct PublicHistoryReadingIntegrationTests {
             try await fixture.bobSends("The lanternwick schedule is posted in the open garden.", in: garden)
             listing.withLock { $0 = [garden] }
 
-            // Act
             let round = try #require(board.ask())
             let waited = Shared<PublicReadingWait?>(nil)
             let waiter = fixture.time.activity.root("test.search") {
@@ -119,7 +111,6 @@ struct PublicHistoryReadingIntegrationTests {
             let stored = try await fixture.storedOrder(of: garden)
             running.cancel()
 
-            // Assert
             #expect(waited.withLock { $0 } == .read)
             #expect(membership == OwnMembership.outsider.rawValue)
             #expect(searched.contains(garden))

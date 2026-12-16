@@ -19,7 +19,6 @@ struct RuntimeHandoverTests {
     /// agent's generation plus one while the agent observes at lower priority; the app quits and its role lock is
     /// released, and the agent owns again at the app's generation plus one.
     @Test func appOwnsAtTheAgentsNextGenerationAndTheStandingByAgentOwnsAtTheOneAfterOnceTheAppEnds() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
         let account = try await unit.signIn()
@@ -34,7 +33,6 @@ struct RuntimeHandoverTests {
         let cancelledWhileTheAgentOwned = unit.server.cancelledByYield
         let appLock = try #require(await RoleLock.acquireApp(unit.paths, retryFor: .zero, time: time.timeSource).heldLock)
 
-        // Act
         let appRunning = time.activity.root("test.app") { await app.run() }
         await appStates.waitForOwning()
         await agentStates.waitFor { $0 == .observing(.lowerPriority) }
@@ -46,7 +44,6 @@ struct RuntimeHandoverTests {
         await agent.quit(.terminating)
         await agentRunning.value
 
-        // Assert
         let agentGenerations = agentHistory.compactMap(\.ownedGeneration)
         let appGenerations = appStates.history.compactMap(\.ownedGeneration)
         #expect(appGenerations.count == 1)
@@ -64,7 +61,6 @@ struct RuntimeHandoverTests {
     /// confirm the holder: over that window the app sends no `/sync` and never owns. Once the agent's process ends, the app
     /// owns and its `/sync` requests reach the server as the app's (C55, backbone 2.6, ES 2.1).
     @Test func appWaitingForAFrozenAgentSendsNoSyncAndSyncsOnceItOwns() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
         let account = try await unit.signIn()
@@ -77,7 +73,6 @@ struct RuntimeHandoverTests {
         await agentStates.waitForOwning()
         await unit.server.waitForSyncs(from: .agent, count: 1)
 
-        // Act
         let appRunning = time.activity.root("test.app") { await app.run() }
         await appStates.waitFor { $0 == .observing(.waitingForYield) || $0.isOwning }
         await time.settle()
@@ -92,7 +87,6 @@ struct RuntimeHandoverTests {
         await app.quit(.terminating)
         await appRunning.value
 
-        // Assert
         #expect(window.senders.contains(.agent))
         #expect(!window.senders.contains(.app))
         #expect(!appOwnedInTheWindow)
@@ -108,7 +102,6 @@ struct RuntimeHandoverTests {
     /// started has ended once both processes quit (C12, backbone 2.6, 3.3). The test takes the app's role lock only once
     /// the agent settled, so no probe of the agent's (`RoleLock.isAppRunning`, a momentary shared lock) is under way.
     @Test func atMostOneSyncIsOpenAtEveryStepOfAHandOverAndBack() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
         let account = try await unit.signIn()
@@ -124,7 +117,6 @@ struct RuntimeHandoverTests {
         await time.settle()
         let appLock = try #require(await RoleLock.acquireApp(unit.paths, retryFor: .zero, time: time.timeSource).heldLock)
 
-        // Act
         let appRunning = time.activity.root("test.app") { await app.run() }
         await appStates.waitFor { $0 == .observing(.waitingForYield) || $0.isOwning }
         await time.settle()
@@ -143,7 +135,6 @@ struct RuntimeHandoverTests {
         await agentRunning.value
         let traffic = unit.server.syncTraffic
 
-        // Assert
         #expect(traffic.mostInFlight == 1)
         #expect(traffic.senders.turns == [.agent, .app, .agent])
         #expect(traffic.openAtTheEnd == 0)

@@ -12,19 +12,16 @@ struct HealthBoardTests {
     /// the problem was never published (PN-S13).
     @Test
     func permissionReadBeforeTheFirstReportIsPublishedForTheAccount() async throws {
-        // Arrange
         let board = HealthBoard()
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let marker = try AccountKey("fedcba9876543210fedcba9876543210")
         let changes = board.changes()
         await board.authorizationChanged(.denied)
 
-        // Act
         await board.report(.clear, from: .sync, account: account)
         await board.forget(marker)
         let first = await changes.first { _ in true }
 
-        // Assert
         #expect(first?.account == account)
         #expect(first?.health == .degraded(.notificationsNotAuthorized(.denied)))
     }
@@ -36,19 +33,16 @@ struct HealthBoardTests {
     /// was never told (corpus row 19's render came to rest without the notifications line).
     @Test
     func permissionReadBeforeTheFirstReportIsAnnouncedToProblemFollowers() async throws {
-        // Arrange
         let board = HealthBoard()
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let marker = try AccountKey("fedcba9876543210fedcba9876543210")
         let details = board.detailChanges()
         await board.authorizationChanged(.denied)
 
-        // Act
         await board.report(.clear, from: .sync, account: account)
         await board.report(.problem(.syncStalled), from: .sync, account: marker)
         let first = await details.first { _ in true }
 
-        // Assert
         #expect(first == account)
     }
 
@@ -56,19 +50,16 @@ struct HealthBoardTests {
     /// published for as healthy.
     @Test
     func firstReportOfAHealthyAccountPublishesNothing() async throws {
-        // Arrange
         let board = HealthBoard()
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let marker = try AccountKey("fedcba9876543210fedcba9876543210")
         let changes = board.changes()
         await board.authorizationChanged(.authorized)
 
-        // Act
         await board.report(.clear, from: .sync, account: account)
         await board.forget(marker)
         let first = await changes.first { _ in true }
 
-        // Assert
         #expect(first?.account == marker)
         #expect(first?.health == .healthy)
     }
@@ -80,7 +71,6 @@ struct HealthBoardTests {
     /// never reported it).
     @Test
     func followerStartedAfterAReportIsHandedItAsCurrent() async throws {
-        // Arrange
         let board = HealthBoard()
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let healthy = try AccountKey("abcdefabcdefabcdefabcdefabcdefab")
@@ -89,12 +79,10 @@ struct HealthBoardTests {
         await board.report(.problem(.syncStalled), from: .sync, account: account)
         await board.report(.clear, from: .sync, account: healthy)
 
-        // Act
         let following = await board.follow()
         await board.forget(marker)
         let next = await following.changes.first { _ in true }
 
-        // Assert
         #expect(following.current.map(\.account) == [account])
         #expect(following.current.map(\.health) == [.degraded(.syncStalled)])
         #expect(next?.account == marker)
@@ -106,7 +94,6 @@ struct HealthBoardTests {
     /// permission's line (DESIGN.md 3.20.4); the catch-up is read beside the problems.
     @Test
     func problemsHiddenByTheShownOneAreReadAndAnnounced() async throws {
-        // Arrange
         let board = HealthBoard()
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let marker = try AccountKey("fedcba9876543210fedcba9876543210")
@@ -115,7 +102,6 @@ struct HealthBoardTests {
         let changes = board.changes()
         let details = board.detailChanges()
 
-        // Act
         await board.report(.problem(.storageUnavailable(.full)), from: .ownership, account: account)
         await board.forget(marker)
         let published = await changes.first { _ in true }
@@ -125,7 +111,6 @@ struct HealthBoardTests {
         let catchUp = await board.catchUp(of: account)
         let health = await board.health(of: account)
 
-        // Assert
         #expect(published?.account == marker)
         #expect(announced == account)
         #expect(problems == [.notificationsNotAuthorized(.denied), .storageUnavailable(.full)])

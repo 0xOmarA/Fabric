@@ -44,7 +44,6 @@ struct PowerLevelAndServerACLCapabilityTests {
     /// other users would read back the same.
     @Test func promoteMemberToModeratorLandsInPowerLevels() async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
-            // Arrange
             let carol = try await scenario.server.registerUser(prefix: "carol")
             let room = try await RoomAdminSteps.roomHeld(["preset": "private_chat", "name": "Plans", "room_version": "11"], in: scenario)
             try await Self.join(carol, to: room, invitedBy: scenario.user, in: scenario)
@@ -52,12 +51,10 @@ struct PowerLevelAndServerACLCapabilityTests {
             var users = RoomAdminSteps.object("users", of: before)
             users[JSONKey(carol.userID.rawValue)] = 50
 
-            // Act
             let outcome = await scenario.surface.admin.roomSettings.setLevel(.user(carol.userID), to: try PowerLevel(50), in: room)
             let end = await RoomAdminSteps.end(of: outcome, in: scenario)
             let after = try await RoomAdminSteps.serverState("m.room.power_levels", of: room, readBy: scenario.user, in: scenario)
 
-            // Assert
             #expect(end == .accepted)
             #expect(after.map(RoomAdminSteps.sortedMembers) == Self.expected(before, setting: "users", to: .object(users)))
         }
@@ -67,16 +64,13 @@ struct PowerLevelAndServerACLCapabilityTests {
     /// the server had it.
     @Test func setBanLevelToAdminLandsInPowerLevels() async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
-            // Arrange
             let room = try await RoomAdminSteps.roomHeld(["preset": "private_chat", "name": "Plans"], in: scenario)
             let before = try await RoomAdminSteps.serverState("m.room.power_levels", of: room, readBy: scenario.user, in: scenario)
 
-            // Act
             let outcome = await scenario.surface.admin.roomSettings.setLevel(.action(.scalar(.ban)), to: try PowerLevel(100), in: room)
             let end = await RoomAdminSteps.end(of: outcome, in: scenario)
             let after = try await RoomAdminSteps.serverState("m.room.power_levels", of: room, readBy: scenario.user, in: scenario)
 
-            // Assert
             #expect(end == .accepted)
             #expect(after.map(RoomAdminSteps.sortedMembers) == Self.expected(before, setting: "ban", to: 100))
         }
@@ -87,7 +81,6 @@ struct PowerLevelAndServerACLCapabilityTests {
     /// member, lands `users[carol]` 50 while `users` names neither creator.
     @Test func version12RoomPromotionNeverNamesTheCreator() async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
-            // Arrange
             let bob = try await scenario.server.registerUser(prefix: "bob")
             let carol = try await scenario.server.registerUser(prefix: "carol")
             let room = try await RoomAdminSteps.roomHeld(
@@ -98,14 +91,12 @@ struct PowerLevelAndServerACLCapabilityTests {
             try await Self.join(carol, to: room, invitedBy: scenario.user, in: scenario)
             let settings = scenario.surface.admin.roomSettings
 
-            // Act
             let creator = await settings.setLevel(.user(bob.userID), to: try PowerLevel(50), in: room)
             let promotion = await settings.setLevel(.user(carol.userID), to: try PowerLevel(50), in: room)
             let end = await RoomAdminSteps.end(of: promotion, in: scenario)
             let levels = try await RoomAdminSteps.serverState("m.room.power_levels", of: room, readBy: scenario.user, in: scenario)
             let users = RoomAdminSteps.object("users", of: levels)
 
-            // Assert
             #expect(creator == .refused(.permissions(.creatorNotListed(bob.userID))))
             #expect(end == .accepted)
             #expect(users[JSONKey(carol.userID.rawValue)] == 50)
@@ -118,20 +109,17 @@ struct PowerLevelAndServerACLCapabilityTests {
     /// unblocking it leaves `deny` without it.
     @Test func blockServerThenUnblockReadsBack() async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
-            // Arrange
             let acl: JSONValue = ["allow": ["*"], "deny": [], "allow_ip_literals": false]
             let room = try await RoomAdminSteps.roomHeld(
                 ["preset": "private_chat", "name": "Plans", "initial_state": [["type": "m.room.server_acl", "state_key": "", "content": acl]]], in: scenario)
             let evil = try ACLPattern("evil.example")
             let settings = scenario.surface.admin.roomSettings
 
-            // Act
             let blocked = await RoomAdminSteps.end(of: await settings.editServerACL(.add(.deny, evil), in: room), in: scenario)
             let whileBlocked = try await RoomAdminSteps.serverState("m.room.server_acl", of: room, readBy: scenario.user, in: scenario)
             let unblocked = await RoomAdminSteps.end(of: await settings.editServerACL(.remove(.deny, evil), in: room), in: scenario)
             let afterUnblocking = try await RoomAdminSteps.serverState("m.room.server_acl", of: room, readBy: scenario.user, in: scenario)
 
-            // Assert
             #expect(blocked == .accepted)
             #expect(whileBlocked?["deny"] == ["evil.example"])
             #expect(whileBlocked?["allow"] == ["*"])

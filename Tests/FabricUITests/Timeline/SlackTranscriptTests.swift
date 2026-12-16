@@ -24,14 +24,11 @@ struct SlackTranscriptTests {
     /// The New line takes no room between two messages: its row is the rule's one point, the rule ends 6 pt before
     /// "New" at the trailing end, and the label's middle sits on the rule.
     @Test func newLineIsARuleOnTheBoundary() throws {
-        // Arrange
         let marker = TimelineItem(id: .readMarker, content: .readMarker)
 
-        // Act
         let drawing = TimelineRowLines.drawing(
             for: marker, width: Self.width, height: TimelineRowMetrics.readMarkerHeight, context: TranscriptRowTests.context(), reveal: .resting)
 
-        // Assert
         #expect(TimelineRowMetrics.height(of: marker, textHeight: 0, textWidth: 600) == 1)
         let rule = try #require(drawing.marks.first)
         let label = try #require(drawing.lines.first)
@@ -46,18 +43,15 @@ struct SlackTranscriptTests {
     /// body's size, its capitals centred on the tile's height (not on the name row's line, at the tile's top: the owner's
     /// report), alone: no name and no time (`states/076`, `messages/020`); the thread card draws it the same way, higher.
     @Test func systemRowsAndTheTombstoneAreSlacks() throws {
-        // Arrange
         let header = try Self.header("$gone")
         let removed = TimelineItem(id: .item(.event(header.event)), content: .redacted(header))
         let cardContext = TimelineRowContext(
             backward: .idle, freshness: .live, names: NoMentionNames(), locale: Locale(identifier: "en_US"), thread: .thread(root: header.event))
 
-        // Act
         let height = TimelineRowMetrics.height(of: removed, textHeight: 0, textWidth: 600)
         let drawing = TimelineRowLines.drawing(for: removed, width: Self.width, height: height, context: TranscriptRowTests.context(), reveal: .resting)
         let inCard = TimelineRowLines.drawing(for: removed, width: Self.width, height: height, context: cardContext, reveal: .resting)
 
-        // Assert
         #expect(TimelineRowMetrics.compactHeight == 36)
         #expect(height == TimelineRowMetrics.avatarTop + TimelineRowMetrics.avatarSide + TimelineRowMetrics.runBottom)
         let tile = try #require(drawing.marks.first)
@@ -80,7 +74,6 @@ struct SlackTranscriptTests {
     /// profile set on joining are part of the join. The row draws the first kind's glyph in the avatar column, the
     /// sentence in 13 pt at the text column and the run's first time 6 pt after it, on one baseline.
     @Test func foldedRunNamesWhoDidWhatWithItsTime() throws {
-        // Arrange
         func change(_ user: String, _ name: String, _ kind: MembershipChangeKind) throws -> MembershipChange {
             MembershipChange(subject: try UserId("@\(user):fabric.test"), subjectName: UserText(name), kind: kind, reason: nil)
         }
@@ -94,7 +87,6 @@ struct SlackTranscriptTests {
         let leaves = CollapsedRun(changes: [try change("cy", "Cy", .left), try change("di", "Di", .declinedInvite)], hiddenEvents: 0, time: "4:42 PM")
         let row = TimelineItem(id: .readMarker, content: .collapsedRun(many))
 
-        // Act
         let words = [one, two, many, leaves].map { TranscriptRowTests.withoutIsolates(RunSentence.text(of: $0)) }
         let drawing = TimelineRowLines.drawing(for: row, width: Self.width, height: TimelineRowMetrics.compactHeight, context: TranscriptRowTests.context(), reveal: .resting)
         let glyphs = [many, leaves].map { run in
@@ -104,7 +96,6 @@ struct SlackTranscriptTests {
             ).marks.compactMap { mark -> SymbolName? in if case .symbol(let name, _, _, _) = mark.shape { name } else { nil } }
         }
 
-        // Assert
         #expect(words[0] == "Ava joined.")
         #expect(words[1] == "Ava and Ben joined.")
         #expect(words[2] == "Ava and 2 others joined. Cy left. Ed and Fa were invited. Gil changed their profile.")
@@ -129,7 +120,6 @@ struct SlackTranscriptTests {
     /// person's profile as a pill of them does (pressed as VoiceOver does, through the button's cell, the element the row
     /// lists for it). The row's height holds every part and 40 pt under the button.
     @Test func directIntroIsSlacksWithItsViewProfileButton() throws {
-        // Arrange
         let person = try UserId("@colleague:fabric.test")
         let room = try RoomId("!dm:fabric.test")
         let item = TimelineItem(id: .readMarker, content: .boundary(.roomStart))
@@ -148,7 +138,6 @@ struct SlackTranscriptTests {
         let handler = RecordingRowHandler()
         let row = TimelineRowView(frame: NSRect(x: 0, y: 0, width: Self.width, height: 277))
 
-        // Act
         let known = drawing(state(person))
         let titled = drawing(state(person, title: "Weekly plans"))
         let unknown = drawing(state(nil, .unknown))
@@ -162,7 +151,6 @@ struct SlackTranscriptTests {
         let button = try #require(row.accessibilityChildren()?.compactMap { $0 as? NSButtonCell }.first { $0.accessibilityLabel() == L10n.timelineIntroViewProfile() })
         _ = button.accessibilityPerformPress()
 
-        // Assert
         let named = try #require(known.lines.first { $0.style == .introPersonTitle })
         let title = try #require(titled.lines.first { $0.style == .introPersonTitle })
         let subtitle = try #require(titled.lines.first { $0.style == .notice })
@@ -203,7 +191,6 @@ struct SlackTranscriptTests {
     /// The Add Reaction pill shows after a message's reactions at rest, as Slack's does, not only on hover; under no
     /// reactions, or where adding is refused, it hides.
     @Test func addReactionPillShowsAtRest() throws {
-        // Arrange
         let reactions = [ReactionItem(key: "👍", count: 1, own: .none)]
         let allowed = ReactionGating(adding: .allowed, takingBack: .allowed)
         let refused = ReactionGating(adding: .denied, takingBack: .allowed)
@@ -211,14 +198,12 @@ struct SlackTranscriptTests {
         let none = ReactionPillsView()
         let denied = ReactionPillsView()
 
-        // Act
         atRest.show(reactions, gating: allowed, hovering: false)
         none.show([], gating: allowed, hovering: true)
         none.showAddPill(true)
         denied.show(reactions, gating: refused, hovering: true)
         atRest.showAddPill(false)
 
-        // Assert
         #expect(atRest.showsAddPill)
         #expect(!none.showsAddPill)
         #expect(none.buttons.isEmpty && none.pointerParts.isEmpty)
@@ -231,7 +216,6 @@ struct SlackTranscriptTests {
     /// month, months, a year, years), bare for the only reply and after "Last reply" for several; while today is
     /// unknown, the day and the time.
     @Test func repliesBarSaysTheLastReplyAsSlackDoes() throws {
-        // Arrange
         let today = try DayStamp(year: 2026, month: 11, day: 8)
         let days: [(Int, Int, Int)] = [(2026, 11, 8), (2026, 11, 7), (2026, 10, 27), (2026, 10, 1), (2026, 6, 1), (2025, 9, 1), (2023, 1, 1)]
         let summaries = try days.map { year, month, day in
@@ -239,14 +223,12 @@ struct SlackTranscriptTests {
         }
         let ages = ["1 day ago", "12 days ago", "1 month ago", "5 months ago", "1 year ago", "3 years ago"]
 
-        // Act
         let one = summaries.map { RowInteractionsLayout.lastReplyText($0, replies: .exact(1), today: .known(today)) }
         let several = summaries.map { RowInteractionsLayout.lastReplyText($0, replies: .exact(3), today: .known(today)) }
         let unknown = [ThreadReplyCount.exact(1), .approximate(atLeast: 1)].map {
             RowInteractionsLayout.lastReplyText(RepliesSummary(repliers: [], day: "Oct 28", time: "9:46 AM", stamp: today), replies: $0, today: .unknown)
         }
 
-        // Assert
         #expect(one.map(TranscriptRowTests.withoutIsolates) == ["Today at 9:46 AM"] + ages)
         #expect(several.map(TranscriptRowTests.withoutIsolates) == ["Last reply today at 9:46 AM"] + ages.map { "Last reply " + $0 })
         #expect(unknown.map(TranscriptRowTests.withoutIsolates) == ["Last reply Oct 28 at 9:46 AM", "Last reply Oct 28 at 9:46 AM"])
@@ -255,7 +237,6 @@ struct SlackTranscriptTests {
     /// Lines that arrive after a row was configured without them take their own height in the row, so a row whose
     /// measured height was not known shows its body, not an empty line (the thread card's reply that drew no text).
     @Test func linesArrivingLaterTakeTheirHeight() throws {
-        // Arrange
         let item = try TranscriptRowTests.message("$late", from: TranscriptRowTests.alice, at: 0)
         let text = TextLayoutEngine.preparedText(
             for: LayoutRequest(
@@ -266,11 +247,9 @@ struct SlackTranscriptTests {
         row.configure(TimelineRowConfiguration(item: item, prepared: nil, textHeight: 0, image: nil, context: TranscriptRowTests.context(), handler: handler))
         row.layoutSubtreeIfNeeded()
 
-        // Act
         row.showPrepared(text)
         row.layoutSubtreeIfNeeded()
 
-        // Assert
         #expect(text.size.height > 0)
         #expect(row.textView.frame.height >= CGFloat(text.size.height))
     }
@@ -280,7 +259,6 @@ struct SlackTranscriptTests {
     /// actor as the row's grey text, which wraps as a message's does; a one-line change is Slack's 53 pt. A run of
     /// membership changes still folds into one quiet row.
     @Test func roomChangeIsSlacksSenderRow() throws {
-        // Arrange
         let header = try Self.header("$join")
         let join = TimelineItem(
             id: .item(.event(header.event)),
@@ -296,14 +274,12 @@ struct SlackTranscriptTests {
         let row = TimelineRowView(frame: NSRect(x: 0, y: 0, width: Self.width, height: 53))
         let handler = QuietRowHandler()
 
-        // Act
         let drawing = TimelineRowLines.drawing(for: join, width: Self.width, height: 53, context: TranscriptRowTests.context(), reveal: .resting)
         let joinText = layout.textRow(for: join, width: width)
         let topicText = layout.textRow(for: topic, width: width)
         row.configure(TimelineRowConfiguration(item: join, prepared: nil, textHeight: 22.5, image: nil, context: TranscriptRowTests.context(), handler: handler))
         row.layoutSubtreeIfNeeded()
 
-        // Assert
         #expect(TimelineRowMetrics.kind(of: join) == .roomChange)
         #expect(TimelineRowMetrics.kind(of: run) == .compact)
         #expect(TimelineRowMetrics.height(of: join, textHeight: 22.5, textWidth: 600) == 53)
@@ -323,7 +299,6 @@ struct SlackTranscriptTests {
     /// A location card's title is the place in the sender's words; with none, the kind's name. A location whose
     /// `geo_uri` is not a position shows the words alone, in the line a message's text takes.
     @Test func locationRowShowsTheSendersWords() throws {
-        // Arrange
         let header = try Self.header("$place")
         let named = TimelineItem(
             id: .item(.event(header.event)), content: .location(LocationItem(header: header, body: UserText("Café on Rua Augusta"), geoUri: "geo:38.7,-9.1", reply: .none)))
@@ -331,12 +306,10 @@ struct SlackTranscriptTests {
         let unread = TimelineItem(
             id: .item(.event(header.event)), content: .location(LocationItem(header: header, body: UserText("Café on Rua Augusta"), geoUri: "geo:338.7,-9.1", reply: .none)))
 
-        // Act
         let words = TimelineRowLines.drawing(for: named, width: Self.width, height: 52, context: TranscriptRowTests.context(), reveal: .resting)
         let fallback = TimelineRowLines.drawing(for: bare, width: Self.width, height: 52, context: TranscriptRowTests.context(), reveal: .resting)
         let text = TimelineRowLines.drawing(for: unread, width: Self.width, height: 52, context: TranscriptRowTests.context(), reveal: .resting)
 
-        // Assert
         #expect(words.lines.filter { $0.style == .fileTitle }.map(\.text) == ["Café on Rua Augusta"])
         #expect(fallback.lines.filter { $0.style == .fileTitle }.map(\.text) == [TimelineText.summary(of: bare.content, context: TranscriptRowTests.context())])
         #expect(text.lines.filter { $0.style == .notice }.map(\.text) == ["Café on Rua Augusta"])
@@ -345,14 +318,11 @@ struct SlackTranscriptTests {
     /// The Add Reaction pill's image cell, an accessibility element of its own, reads the pill's name now that the pill
     /// shows at rest.
     @Test func addReactionPillsCellIsNamed() throws {
-        // Arrange
         let view = ReactionPillsView()
 
-        // Act
         view.show([ReactionItem(key: "👍", count: 1, own: .none)], gating: ReactionGating(adding: .allowed, takingBack: .allowed), hovering: false)
         let pill = try #require(view.subviews.flatMap(\.subviews).compactMap { $0 as? NSButton }.first { !$0.isHidden && $0.accessibilityLabel() == L10n.actionsAddReaction() })
 
-        // Assert
         #expect(pill.cell?.accessibilityLabel() == L10n.actionsAddReaction())
     }
 
@@ -361,7 +331,6 @@ struct SlackTranscriptTests {
     /// from the right edge, the name ends at the 60 pt text column with the time to its left, the text column ends 60 pt
     /// from the right edge, and the reaction pills start at its right end, the first pill rightmost.
     @Test func rightToLeftMirrorsTheRow() throws {
-        // Arrange
         let item = try #require(TranscriptRuns.placed([try TranscriptRowTests.message("$rtl", from: TranscriptRowTests.alice, at: 0, reactions: [
             ReactionItem(key: "👍", count: 1, own: .none), ReactionItem(key: "🎉", count: 2, own: .none),
         ])]).first)
@@ -383,11 +352,9 @@ struct SlackTranscriptTests {
             return (avatar, row.textView.frame, row.drawnLines.map(\.frame), pills)
         }
 
-        // Act
         let plain = parts(of: row(.leftToRight))
         let mirror = parts(of: row(.rightToLeft))
 
-        // Assert
         let avatar = try #require(mirror.avatar)
         #expect(avatar == NSRect(x: Self.width - 16 - 36, y: 8, width: 36, height: 36))
         #expect(mirror.avatar == plain.avatar.map(mirrored))
@@ -401,19 +368,16 @@ struct SlackTranscriptTests {
 
     /// In a right-to-left language the New line mirrors with the row. Its rule runs from the label to the right edge.
     @Test func newLineMirrorsForRightToLeft() throws {
-        // Arrange
         let marker = TimelineItem(id: .readMarker, content: .readMarker)
         let new = TimelineRowLines.drawing(
             for: marker, width: Self.width, height: TimelineRowMetrics.readMarkerHeight, context: TranscriptRowTests.context(), reveal: .resting)
         let newView = RowTextView(frame: NSRect(x: 0, y: 0, width: Self.width, height: 1))
         newView.userInterfaceLayoutDirection = .rightToLeft
 
-        // Act
         newView.show(new.lines, marks: new.marks)
         let rule = try #require(newView.shownMarks.first)
         let word = try #require(newView.shownLines.first)
 
-        // Assert
         #expect(word.frame.minX == TimelineRowMetrics.trailingInset, "\(word.frame)")
         #expect(rule.frame.minX == word.frame.maxX + 6 && rule.frame.maxX == Self.width, "\(rule.frame)")
     }

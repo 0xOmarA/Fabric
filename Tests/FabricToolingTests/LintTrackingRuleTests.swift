@@ -16,17 +16,14 @@ struct LintTrackingRuleTests {
     /// every site, so the check reads every list, and the lists read must hold entries: a wrong path or a parse that
     /// finds nothing cannot pass.
     @Test func everyRepositoryDebtEntryNamesOneOwningPackage() throws {
-        // Arrange
         let folder = Tooling.repositoryRoot.appending(path: "scripts/debt", directoryHint: .isDirectory)
         let names = try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))
             .filter { $0.hasSuffix(".txt") }.sorted()
         let lists = try names.map { try RepositoryDebtList(rule: String($0.dropLast(".txt".count)), root: Tooling.repositoryRoot) }
 
-        // Act
         let unowned = lists.flatMap(\.unownedEntries)
         let entries = lists.map(\.entries.count).reduce(0, +)
 
-        // Assert
         #expect(names.contains("L23.txt"))
         #expect(lists.first { $0.rule == "L23" }?.owners == Self.owners)
         #expect(lists.allSatisfy { !$0.owners.isEmpty })

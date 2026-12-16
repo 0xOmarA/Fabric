@@ -33,7 +33,6 @@ struct NarrowingTests {
     /// other account's arrival alone, and a wait whose last account leaves the grant ends at once as `noGrantLeft`
     /// with no events.
     @Test func pendingWaitDropsAnAccountTheGrantNoLongerCoversAndEndsWhenNoneIsLeft() async throws {
-        // Arrange
         let world = CommandWorld()
         let journal = MemoryJournal()
         let visibility = MemoryVisibility()
@@ -48,7 +47,6 @@ struct NarrowingTests {
         }
         await world.time.settle()
 
-        // Act
         visibility.uncover(AccessWorld.aliceWorkKey)
         await hub.accessChanged()
         await world.time.settle()
@@ -73,7 +71,6 @@ struct NarrowingTests {
         await world.time.settle()
         let ended = try await lone.value.get()
 
-        // Assert
         #expect(pendingAfterTheWorkArrival == 1)
         #expect(answered.events.map(\.accountKey) == [AccessWorld.aliceKey])
         #expect(answered.end == .answered)
@@ -86,7 +83,6 @@ struct NarrowingTests {
     /// An arrival gathered while the wait waits out its gather window is not returned when its conversation is hidden
     /// before the window ends: the wait goes on waiting and answers nothing at its timeout.
     @Test func eventsGatheredInAConversationHiddenMidWaitAreNotReturned() async throws {
-        // Arrange
         let world = CommandWorld()
         let journal = MemoryJournal()
         let visibility = MemoryVisibility()
@@ -98,7 +94,6 @@ struct NarrowingTests {
         }
         await world.time.settle()
 
-        // Act
         journal.append(AccessWorld.aliceKey, source: .roomEvent, type: "m.room.message", room: AccessWorld.room, sender: AccessWorld.bob)
         await hub.journalChanged(AccessWorld.aliceKey)
         await world.time.settle()
@@ -111,7 +106,6 @@ struct NarrowingTests {
         await world.time.advance(by: .seconds(50))
         let answered = try await waiting.value.get()
 
-        // Assert
         #expect(pendingAfterTheGather == 1)
         #expect(answered.events.isEmpty)
         #expect(answered.end == .answered)
@@ -122,7 +116,6 @@ struct NarrowingTests {
     /// access and none after; the account's conversation list stays subscribed, gets no update for an arrival in the
     /// hidden conversation and one for an arrival in a conversation the grant still shows.
     @Test func subscriptionToAHiddenConversationGetsOneFinalUpdateAndThenNone() async throws {
-        // Arrange
         let world = CommandWorld()
         let catalog = try Self.catalog()
         let journal = MemoryJournal()
@@ -142,7 +135,6 @@ struct NarrowingTests {
             }
         }
 
-        // Act
         visibility.hide(AccessWorld.room)
         try await server.accessChanged()
         await world.time.advance(by: .zero)
@@ -157,7 +149,6 @@ struct NarrowingTests {
         consumer.cancel()
         await consumer.value
 
-        // Assert
         #expect(atTheChange == [.resourceUpdated(uri: conversation)])
         #expect(!later.contains(.resourceUpdated(uri: conversation)))
         #expect(later == [.resourceUpdated(uri: conversations)])
@@ -169,7 +160,6 @@ struct NarrowingTests {
     /// every resource (a legacy session, which passes on its own subscriptions' updates) gets the same one; neither gets
     /// another for a later message there or a second `m.room.encryption`, even one flagged as turning it on.
     @Test func conversationTurningEncryptedGetsOneFinalUpdateAndThenNone() async throws {
-        // Arrange
         let world = CommandWorld()
         let journal = MemoryJournal()
         let visibility = MemoryVisibility()
@@ -189,7 +179,6 @@ struct NarrowingTests {
             }
         }
 
-        // Act
         visibility.hide(AccessWorld.room)
         journal.append(
             AccessWorld.aliceKey, source: .roomEvent, type: "m.room.encryption", room: AccessWorld.room, sender: AccessWorld.bob,
@@ -210,7 +199,6 @@ struct NarrowingTests {
             await consumer.value
         }
 
-        // Assert
         #expect(atTheArrival.0 == [.resourceUpdated(uri: conversation)])
         #expect(atTheArrival.1 == [.resourceUpdated(uri: conversation)])
         #expect(Array(later.0) == [])
@@ -223,7 +211,6 @@ struct NarrowingTests {
     /// naming the room, which the grant never showed, nor a feed of every resource (a legacy session, whose
     /// subscriptions may name it) gets an update, so a client learns nothing of a room its grant hides.
     @Test func encryptionResentInARoomAlreadyEncryptedSendsNoUpdate() async throws {
-        // Arrange
         let world = CommandWorld()
         let journal = MemoryJournal()
         let visibility = MemoryVisibility()
@@ -244,7 +231,6 @@ struct NarrowingTests {
             }
         }
 
-        // Act
         journal.append(AccessWorld.aliceKey, source: .roomEvent, type: "m.room.encryption", room: AccessWorld.room, sender: AccessWorld.bob)
         journal.append(AccessWorld.aliceKey, source: .roomEvent, type: "m.room.message", room: AccessWorld.room, sender: AccessWorld.bob)
         await server.journalChanged(AccessWorld.aliceKey)
@@ -255,7 +241,6 @@ struct NarrowingTests {
             await consumer.value
         }
 
-        // Assert
         #expect(seen.0 == [])
         #expect(seen.1 == [])
         await world.finish()

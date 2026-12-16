@@ -17,7 +17,6 @@ struct ProfileCapabilityTests {
     /// serves. She renames herself in that other client: the form follows to the new name tuwunel then serves.
     @Test func ownProfileInSettingsIsTuwunelsAndFollowsARenameElsewhere() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             try await scenario.server.setDisplayName("Ada", of: alice)
@@ -30,12 +29,10 @@ struct ProfileCapabilityTests {
             let first = form.facts.displayName
             let served = try await scenario.server.profile(of: alice.userID, as: alice)
 
-            // Act
             try await scenario.server.setDisplayName("Ada Lovelace", of: alice)
             try await app.settle("the rename in Account Information") { form.facts.displayName != first }
             let renamed = form.facts.displayName
 
-            // Assert
             let servedAfter = try await scenario.server.profile(of: alice.userID, as: alice)
             #expect(first == served.displayName)
             #expect(first == "Ada")
@@ -48,7 +45,6 @@ struct ProfileCapabilityTests {
     /// as tuwunel's profile does, under his user ID, and asks for the photo tuwunel's profile names.
     @Test func othersProfileInThePersonPageIsTuwunels() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let photo = try await scenario.server.upload(CapabilityPictures.png, contentType: "image/png", as: bob.account)
@@ -59,12 +55,10 @@ struct ProfileCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.open(room)
 
-            // Act
             let page = try await app.openProfile(of: bob.user)
             try await app.settle("the person page's photo asked for") { (try? app.window.statistics.profilePhotos.isEmpty) == false }
             let asked = try app.window.statistics.profilePhotos.map(\.rawValue)
 
-            // Assert
             let served = try await scenario.server.profile(of: bob.user, as: alice)
             #expect(page.name == served.displayName)
             #expect(page.name == "Robert Ross")

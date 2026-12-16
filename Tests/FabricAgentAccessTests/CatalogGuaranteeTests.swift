@@ -37,11 +37,8 @@ struct CatalogGuaranteeTests {
 
     /// The catalog every sweep runs over builds and holds tools.
     @Test func productionCatalogBuildsWithItsTools() throws {
-        // Arrange
-        // Act
         let descriptors = try Self.catalog().descriptors
 
-        // Assert
         #expect(!descriptors.isEmpty)
         #expect(descriptors.map(\.name.rawValue) == Self.toolNames)
     }
@@ -77,13 +74,11 @@ struct CatalogGuaranteeTests {
     /// members exclude each other); each starting point passes step 6, so each refusal is the malformation's own.
     @Test(arguments: toolNames)
     func malformedArgumentsAreRefusedBeforeAnyLaterStep(tool: String) async throws {
-        // Arrange
         let descriptor = try Self.descriptor(tool)
         let starts = try CatalogArguments.startingPoints(for: descriptor.inputSchema, tool: tool)
         var findings: [String] = []
         var made = 0
 
-        // Act
         for start in starts {
             let (baseWorld, baseServer) = try Self.world(Self.alice(.readAndSend))
             let base = await baseServer.callTool(try CatalogArguments.call(tool, start), for: AccessWorld.peer())
@@ -112,7 +107,6 @@ struct CatalogGuaranteeTests {
             }
         }
 
-        // Assert
         #expect(made >= starts.count)
         #expect(findings == [])
     }
@@ -120,19 +114,16 @@ struct CatalogGuaranteeTests {
     /// AA-G5, the listing: a client approved Read Only lists exactly the tools whose base scope is Read Only; an
     /// unapproved client lists every tool in catalog order naming no account.
     @Test func listingShowsAReadOnlyClientItsReadToolsAndAnUnapprovedOneEveryToolNamingNoAccount() async throws {
-        // Arrange
         let descriptors = try Self.catalog().descriptors
         let (readWorld, reader) = try Self.world(Self.alice(.read))
         let (unapprovedWorld, unapproved) = try Self.world(.notApproved(AccessWorld.client))
 
-        // Act
         let readListing = try await CatalogArguments.listing(of: reader, peer: AccessWorld.peer()).map(\.name)
         let strangerListing = try await CatalogArguments.listing(of: unapproved, peer: AccessWorld.measuredPeer())
         await readWorld.finish()
         await unapprovedWorld.finish()
         let strangerText = strangerListing.map { String(decoding: $0.jsonValue.encoded(), as: UTF8.self) }.joined()
 
-        // Assert
         #expect(readListing == descriptors.filter { $0.baseScope == .read }.map(\.name.rawValue))
         #expect(strangerListing.map(\.name) == descriptors.map(\.name.rawValue))
         #expect(!strangerText.contains(AccessWorld.alice.rawValue))
@@ -143,13 +134,11 @@ struct CatalogGuaranteeTests {
     /// which writes one request row, and nothing later runs.
     @Test(arguments: toolNames)
     func scopeAndApprovalAreEnforcedBeforeAnyLaterStep(tool: String) async throws {
-        // Arrange
         let descriptor = try Self.descriptor(tool)
         let arguments = try CatalogArguments.valid(for: descriptor.inputSchema, tool: tool)
         let (readWorld, reader) = try Self.world(Self.alice(.read))
         let (strangerWorld, stranger) = try Self.world(.notApproved(AccessWorld.client))
 
-        // Act
         let read = await reader.callTool(try CatalogArguments.call(tool, arguments), for: AccessWorld.peer())
         let readLater = Self.laterStepsRun(in: readWorld)
         let first = await stranger.callTool(try CatalogArguments.call(tool, arguments), for: AccessWorld.measuredPeer())
@@ -159,7 +148,6 @@ struct CatalogGuaranteeTests {
         await readWorld.finish()
         await strangerWorld.finish()
 
-        // Assert
         if descriptor.baseScope > .read {
             #expect(read.errorCode == "scope_insufficient")
             #expect(readLater == [])
@@ -177,7 +165,6 @@ struct CatalogGuaranteeTests {
     /// tool's catalog name and the calling client, and no row holds any argument text.
     @Test(arguments: toolNames)
     func everyCallLeavesItsActivityAndNoArgumentText(tool: String) async throws {
-        // Arrange
         let descriptor = try Self.descriptor(tool)
         let marker = "fabric-audit-marker"
         let arguments = try CatalogArguments.valid(for: descriptor.inputSchema, tool: tool, text: marker)
@@ -188,7 +175,6 @@ struct CatalogGuaranteeTests {
         let (strangerWorld, stranger) = try Self.world(.notApproved(AccessWorld.client))
         var findings: [String] = []
 
-        // Act
         let own = await server.callTool(try CatalogArguments.call(tool, arguments), for: AccessWorld.peer())
         let ownRows = world.calls.recorded
         _ = await server.callTool(try CatalogArguments.call(tool, failing), for: AccessWorld.peer())
@@ -209,7 +195,6 @@ struct CatalogGuaranteeTests {
         findings += Self.rowFindings(tool, leg: "own call", rows: ownRows, expected: Self.expectedOutcome(of: own, effect: descriptor.effect))
         findings += Self.rowFindings(tool, leg: "unknown member", rows: failureRows, expected: (.listed, .failed(code: "invalid_argument")))
 
-        // Assert
         #expect(findings == [])
         #expect(failureRows.first?.facts.account == nil)
         #expect(refusals.map(\.tool.rawValue) == [tool])
@@ -220,14 +205,11 @@ struct CatalogGuaranteeTests {
 
     /// AA-G20, the listing: with alice's account granted and bob's (also on this Mac) not, the listing names bob nowhere.
     @Test func listingNamesNoUngrantedAccount() async throws {
-        // Arrange
         let (world, server) = try Self.world(Self.alice(.readAndSend))
 
-        // Act
         let listing = try await CatalogArguments.listing(of: server, peer: AccessWorld.peer())
         await world.finish()
 
-        // Assert
         #expect(!listing.isEmpty)
         #expect(!listing.map { String(decoding: $0.jsonValue.encoded(), as: UTF8.self) }.joined().contains(AccessWorld.bob.rawValue))
     }
@@ -238,7 +220,6 @@ struct CatalogGuaranteeTests {
     /// account (no submission, no index row, no operation lookup).
     @Test(arguments: toolNames)
     func ungrantedAccountIsAnsweredExactlyAsAnUnknownOne(tool: String) async throws {
-        // Arrange
         let descriptor = try Self.descriptor(tool)
         let ungranted = AccessWorld.bob.rawValue
         let unknown = "@nobody:example.org"
@@ -246,7 +227,6 @@ struct CatalogGuaranteeTests {
         let (ownWorld, ownServer) = try Self.world(Self.alice(.readAndSend))
         var findings: [String] = []
 
-        // Act
         let own = await ownServer.callTool(try CatalogArguments.call(tool, arguments), for: AccessWorld.peer())
         await ownWorld.finish()
         for member in ["account", "accounts"] where CatalogArguments.property(member, of: descriptor.inputSchema) != nil {
@@ -268,7 +248,6 @@ struct CatalogGuaranteeTests {
             }
         }
 
-        // Assert
         #expect(!String(describing: own).contains(ungranted))
         #expect(findings == [])
     }
@@ -279,10 +258,8 @@ struct CatalogGuaranteeTests {
     /// or ending in `_cursor`, says "Pass as <input>", and that input is one of the tool's own.
     @Test(arguments: toolNames)
     func everyCursorTheToolAnswersSaysWhichOfItsInputsTakesItBack(tool: String) throws {
-        // Arrange
         let descriptor = try Self.descriptor(tool)
 
-        // Act
         let cursors = CatalogArguments.members(of: descriptor.outputSchema).filter { $0.name == "cursor" || $0.name.hasSuffix("_cursor") }
         let findings = cursors.compactMap { member -> String? in
             guard let description = member.description, let range = description.range(of: "Pass as ") else {
@@ -292,7 +269,6 @@ struct CatalogGuaranteeTests {
             return CatalogArguments.property(String(input), of: descriptor.inputSchema) == nil ? "\(member.name): \(input) is no input" : nil
         }
 
-        // Assert
         #expect(findings == [])
     }
 

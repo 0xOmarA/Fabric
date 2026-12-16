@@ -31,7 +31,6 @@ struct SidebarRowActionsCapabilityTests {
     /// Breakage (recorded 2026-11-15): the copy showed nothing, so the person could not tell it had happened.
     @Test func copyLinkToConversationShowsTheLinkCopiedToast() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -43,14 +42,12 @@ struct SidebarRowActionsCapabilityTests {
             window.pane.pasteboard = pasteboard
             defer { pasteboard.releaseGlobally() }
 
-            // Act
             let menu = try await app.contextMenu(ofRoom: room)
             let copy = try #require(menu.items.first { $0.title == "Copy" }?.submenu)
             try await app.choose("Copy link", in: copy)
             try await app.settle("the link copied") { pasteboard.string(forType: .string) != nil }
             try await app.settle("the toast shown") { window.toasts.showing != nil }
 
-            // Assert
             #expect(pasteboard.string(forType: .string)?.hasPrefix("https://matrix.to/#/") == true)
             #expect(window.toasts.showing?.toast == .linkCopied)
             #expect(window.toasts.showing?.label.stringValue == "Link copied")
@@ -67,7 +64,6 @@ struct SidebarRowActionsCapabilityTests {
     /// show.
     @Test func dragBetweenSectionsWritesTagsAtTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let first = try await bob.createRoom(named: "Alpha", members: [alice])
@@ -92,7 +88,6 @@ struct SidebarRowActionsCapabilityTests {
             }
             try app.window.window?.contentView?.layoutSubtreeIfNeeded()
 
-            // Act
             let lift = try #require(Self.index(of: moved, in: .rooms, list))
             let drag = try Self.lift(lift, of: list)
             let roomsHeader = try #require(Self.header(.rooms, list))
@@ -135,7 +130,6 @@ struct SidebarRowActionsCapabilityTests {
                 (try? await SidebarMenuCapabilityTests.tags(of: first, alice, app))?.contains("m.favourite") == false
             })
 
-            // Assert
             #expect(liftedAlpha == 0.5)
             #expect(refusingAlpha == 0.5)
             #expect(overBeta == .move)
@@ -163,7 +157,6 @@ struct SidebarRowActionsCapabilityTests {
     /// Alice's receipt at tuwunel on Bob's message.
     @Test func swipesAreTheMenusItemsAndNeedTheKeyWindow() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let quiet = try await bob.createRoom(named: "Quiet", members: [alice])
@@ -177,7 +170,6 @@ struct SidebarRowActionsCapabilityTests {
             let index = try #require(Self.index(of: room, in: .rooms, list))
             let row = list.rows[index]
 
-            // Act
             let keyWindow = try app.window.window?.isKeyWindow
             let shownLeading = list.swipeActions(forRow: index, edge: .leading)
             let shownTrailing = list.swipeActions(forRow: index, edge: .trailing)
@@ -189,7 +181,6 @@ struct SidebarRowActionsCapabilityTests {
                 (try? await scenario.server.served(room, as: alice))?.receipts.contains { $0.user == alice.userID && $0.event == message } == true
             })
 
-            // Assert
             #expect(keyWindow == false)
             #expect(shownLeading.isEmpty)
             #expect(shownTrailing.isEmpty)
@@ -207,7 +198,6 @@ struct SidebarRowActionsCapabilityTests {
     /// tuwunel does not forget a room with a removal.
     @Test func removedRowOffersForgetWhereTheServerKeepsTheRoom() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let quiet = try await bob.createRoom(named: "Quiet", members: [alice])
@@ -217,12 +207,10 @@ struct SidebarRowActionsCapabilityTests {
             try await app.open(quiet)
             try await app.settle("Plans listed") { session.list.rows.contains { $0.item?.id == room } }
 
-            // Act
             try await bob.remove(alice.userID, from: room)
             try await app.settle("Plans held") { Self.held(room, in: session) }
             let menu = try await app.contextMenu(ofRoom: room)
 
-            // Assert
             #expect(menu.items.filter { !$0.isSeparatorItem }.map(\.title) == ["Copy link", "Forget conversation…"])
         }
     }
@@ -233,7 +221,6 @@ struct SidebarRowActionsCapabilityTests {
     /// where it stays after the next sync.
     @Test func removedRowOffersRemoveFromListWhereTheServerForgets() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let quiet = try await bob.createRoom(named: "Quiet", members: [alice])
@@ -247,14 +234,12 @@ struct SidebarRowActionsCapabilityTests {
             try await bob.remove(alice.userID, from: room)
             try await app.settle("Plans held") { Self.held(room, in: session) }
 
-            // Act
             let menu = try await app.contextMenu(ofRoom: room)
             try await app.choose("Remove from list…", in: menu)
             try await app.settle("Plans gone from the list") { !session.list.rows.contains { $0.item?.id == room } }
             _ = try await bob.sendText("Elsewhere", to: quiet)
             try await app.settle("the next sync in") { (try? app.shownMessages().contains { $0.text == "Elsewhere" }) == true }
 
-            // Assert
             #expect(menu.items.filter { !$0.isSeparatorItem }.map(\.title) == ["Copy link", "Remove from list…"])
             #expect(app.prompts.confirmations.last?.message == "Remove “\u{2068}Plans\u{2069}” from the List?")
             #expect(!session.list.rows.contains { $0.item?.id == room })

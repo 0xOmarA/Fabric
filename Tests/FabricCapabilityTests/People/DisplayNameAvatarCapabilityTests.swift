@@ -22,7 +22,6 @@ struct DisplayNameAvatarCapabilityTests {
     /// tuwunel's member state names.
     @Test func displayNameSetInSettingsReachesNioAndTuwunelAndNiosNameAndAvatarShowInTheTimeline() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -32,7 +31,6 @@ struct DisplayNameAvatarCapabilityTests {
             let form = try await app.openAccountInformation()
             try await app.settle("the name field offered") { form.facts.nameEditable }
 
-            // Act
             await app.perform(.setName("Ada Byron"), on: form)
             try await app.settle("the new name in Account Information") { form.facts.displayName == "Ada Byron" }
             let photo = try await scenario.server.upload(CapabilityPictures.png, contentType: "image/png", as: bob.account)
@@ -42,7 +40,6 @@ struct DisplayNameAvatarCapabilityTests {
             try await app.settle("Bob's message in Alice's timeline") { (try? app.shownHeader(of: message)) != nil }
             let header = try app.shownHeader(of: message)
 
-            // Assert
             let profile = try await scenario.server.profile(of: alice.userID, as: alice)
             let aliceMember = try await scenario.server.member(alice.userID, in: room, as: bob.account)
             let aliceAtNio = try await bob.memberEvents(of: alice.userID, in: room).last
@@ -65,7 +62,6 @@ struct DisplayNameAvatarCapabilityTests {
     /// photo: Account Information shows its picture, and her own message's row in the timeline names it.
     @Test func avatarChosenInSettingsReachesNioAndTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -76,7 +72,6 @@ struct DisplayNameAvatarCapabilityTests {
             try await app.settle("the photo menu offered") { form.facts.photoEditable }
             app.files.picture = try Self.pictureFile()
 
-            // Act
             try await Self.choosePhoto(in: form, app: app)
             let beforeSave = try await scenario.server.profile(of: alice.userID, as: alice)
             let uploading = try await Self.savePhoto(in: form, app: app)
@@ -92,7 +87,6 @@ struct DisplayNameAvatarCapabilityTests {
                     && (try? app.shownHeader(of: mine))?.senderAvatar?.rawValue == avatar
             }
 
-            // Assert
             let downloaded = try await scenario.server.download(avatar, as: bob.account)
             let aliceMember = try await scenario.server.member(alice.userID, in: room, as: bob.account)
             let aliceAtNio = try await bob.memberEvents(of: alice.userID, in: room).last
@@ -115,7 +109,6 @@ struct DisplayNameAvatarCapabilityTests {
     /// Remove Photo; a Save that comes after (Try Again's action, with no sheet showing) has no picture to send.
     @Test func photoSheetsCancelPublishesNothing() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             let session = try await app.signIn(alice)
@@ -126,14 +119,12 @@ struct DisplayNameAvatarCapabilityTests {
             try await Self.choosePhoto(in: form, app: app)
             let draft = try #require(form.photoSheet)
 
-            // Act
             await app.perform(.closePhotoSheet, on: form)
             let closed = (sheet: form.photoSheet, uploading: form.facts.photoUploading)
             await app.perform(.savePhoto(draft.openingCrop), on: form)
             let afterSave = (sheet: form.photoSheet, uploading: form.facts.photoUploading)
             try await app.settle("the form at rest") { !form.facts.photoUploading }
 
-            // Assert
             let served = try await scenario.server.profile(of: alice.userID, as: alice)
             let staged = (try? FileManager.default.contentsOfDirectory(atPath: staging.path(percentEncoded: false))) ?? []
             #expect(app.files.pictureAsks == 1)
@@ -151,7 +142,6 @@ struct DisplayNameAvatarCapabilityTests {
     /// with Choose Photo… alone in its menu.
     @Test func removePhotoInSettingsReachesNioAndTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -166,11 +156,9 @@ struct DisplayNameAvatarCapabilityTests {
             try await app.settle("Remove Photo offered once the photo is set") { form.facts.hasPhoto && form.facts.photo != nil }
             let set = try await scenario.server.profile(of: alice.userID, as: alice)
 
-            // Act
             await app.perform(.removePhoto, on: form)
             try await app.settle("the photo gone from Account Information") { form.facts.photo == nil && !form.facts.hasPhoto }
 
-            // Assert
             let served = try await scenario.server.profile(of: alice.userID, as: alice)
             let aliceMember = try await scenario.server.member(alice.userID, in: room, as: bob.account)
             let aliceAtNio = try await bob.memberEvents(of: alice.userID, in: room).last

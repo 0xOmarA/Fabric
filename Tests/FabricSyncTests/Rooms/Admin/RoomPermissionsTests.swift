@@ -46,16 +46,13 @@ struct RoomPermissionsTests {
     /// A moderator at 50 may give Bob 50 but not 51, whatever the version.
     @Test(arguments: versions)
     func grantAboveOwnLevelIsRefusedBeforeQueueing(_ version: String) async throws {
-        // Arrange
         let harness = try await AdminHarness.make()
         try await Self.moderatorRoom(version, in: harness)
         let permissions = try #require(try await Self.permissions(of: AdminHarness.room, in: harness))
 
-        // Act
         let atOwn = permissions.setting(.user(Self.bob), to: try PowerLevel(50))
         let above = permissions.setting(.user(Self.bob), to: try PowerLevel(51))
 
-        // Assert
         #expect(permissions.grantCeiling == 50)
         #expect(atOwn == .edit(.powerLevels(AdminHarness.room, .setUser(Self.bob, try PowerLevel(50)), Self.creators(version))))
         #expect(above == .refused(.aboveGrantCeiling(50)))
@@ -64,32 +61,26 @@ struct RoomPermissionsTests {
     /// Dave at 100 cannot be changed by a moderator at 50.
     @Test(arguments: versions)
     func changingAPeerAtOrAboveOwnLevelIsRefused(_ version: String) async throws {
-        // Arrange
         let harness = try await AdminHarness.make()
         try await Self.moderatorRoom(version, in: harness)
         let permissions = try #require(try await Self.permissions(of: AdminHarness.room, in: harness))
 
-        // Act
         let lowerDave = permissions.setting(.user(Self.dave), to: try PowerLevel(10))
 
-        // Assert
         #expect(lowerDave == .refused(.denied(.powerLevelChange(.userAtOrAboveOwn(Self.dave)))))
     }
 
     /// A moderator at 50 may move `kick` (50) to 40 but not `ban` (100) to 40, nor `kick` to 60.
     @Test(arguments: versions)
     func actionLevelAboveOwnIsRefused(_ version: String) async throws {
-        // Arrange
         let harness = try await AdminHarness.make()
         try await Self.moderatorRoom(version, in: harness)
         let permissions = try #require(try await Self.permissions(of: AdminHarness.room, in: harness))
 
-        // Act
         let kickDown = permissions.setting(.action(.scalar(.kick)), to: try PowerLevel(40))
         let banDown = permissions.setting(.action(.scalar(.ban)), to: try PowerLevel(40))
         let kickUp = permissions.setting(.action(.scalar(.kick)), to: try PowerLevel(60))
 
-        // Assert
         #expect(kickDown == .edit(.powerLevels(AdminHarness.room, .setDefault(.kick, try PowerLevel(40)), Self.creators(version))))
         #expect(banDown == .refused(.denied(.powerLevelChange(.levelAboveOwn(.ban)))))
         #expect(kickUp == .refused(.denied(.powerLevelChange(.levelAboveOwn(.kick)))))
@@ -99,7 +90,6 @@ struct RoomPermissionsTests {
     /// level for one is refused, and a creator's grants reach the room's largest integer. In version 10 the same create
     /// event raises nobody, so the same edit carries none.
     @Test func creatorsComeFromTheCreateEventAndAreNeverWrittenInVersion12() async throws {
-        // Arrange
         let harness = try await AdminHarness.make()
         let creation = #","additional_creators":["@carol:example.org"]"#
         try await AdminRooms.join(
@@ -111,12 +101,10 @@ struct RoomPermissionsTests {
         let twelve = try #require(try await Self.permissions(of: AdminHarness.room, in: harness))
         let ten = try #require(try await Self.permissions(of: AdminHarness.other, in: harness))
 
-        // Act
         let toCarol = twelve.setting(.user(Self.carol), to: try PowerLevel(50))
         let toBob = twelve.setting(.user(Self.bob), to: try PowerLevel(RoomPermissions.roomMaximum))
         let inTen = ten.setting(.user(Self.bob), to: try PowerLevel(50))
 
-        // Assert
         let creators = ElevatedCreators(users: [AdminHarness.me, Self.carol])
         #expect(twelve.ownPower == .creator)
         #expect(twelve.grantCeiling == 9_007_199_254_740_991)
@@ -128,15 +116,12 @@ struct RoomPermissionsTests {
 
     /// An ordinary member, below the power-levels event's state level, may change nothing.
     @Test func memberBelowThePowerLevelsLevelIsRefused() async throws {
-        // Arrange
         let harness = try await AdminHarness.make()
         try await AdminRooms.join(harness, AdminHarness.room, others: [Self.bob])
         let permissions = try #require(try await Self.permissions(of: AdminHarness.room, in: harness))
 
-        // Act
         let member = permissions.setting(.user(Self.bob), to: try PowerLevel(0))
 
-        // Assert
         guard case .refused(.denied(.belowLevel(let required))) = member else {
             Issue.record("an ordinary member's edit was \(member)")
             return

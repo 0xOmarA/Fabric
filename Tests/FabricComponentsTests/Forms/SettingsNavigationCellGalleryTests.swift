@@ -8,7 +8,6 @@ struct SettingsNavigationCellGalleryTests {
     /// The inactive selection has matching glyph and label ink, and a held choice uses a distinct neutral face.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func settingsSelectionKeepsItsSymbolAndHeldFace(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let native = try #require(NSAppearance(named: appearance.appearance))
         let dark = native.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         let activeInk = Self.grey(1)
@@ -45,7 +44,6 @@ struct SettingsNavigationCellGalleryTests {
         ]
         let size = CGSize(width: 221, height: fixtures.reduce(0) { $0 + $1.3 })
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
             let root = NSView(frame: CGRect(origin: .zero, size: size))
             root.wantsLayer = true
@@ -81,7 +79,6 @@ struct SettingsNavigationCellGalleryTests {
             (78..<113).contains { y in abs(red(x, y) - activeInk.redComponent) < 0.08 }
         }
 
-        // Assert
         #expect(quietSymbol)
         #expect(activeSymbol)
         #expect(holding == .pressed)

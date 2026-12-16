@@ -53,7 +53,6 @@ struct HiddenConversationWalkTests {
     /// The walk, at Read and at Read and Send.
     @Test(arguments: ["read", "readAndSend"])
     func aHiddenConversationChangesNoAnswerAndNoRequestLeavesTheServer(scope: String) async throws {
-        // Arrange
         let tools = try AccessCatalog.production().descriptors
         var gaps: [String] = []
         var calls: [(name: String, arguments: String)] = []
@@ -69,11 +68,9 @@ struct HiddenConversationWalkTests {
             }
         }
 
-        // Act
         let withHidden = try await Self.answers(to: calls, scope: scope, hidden: true)
         let without = try await Self.answers(to: calls, scope: scope, hidden: false)
 
-        // Assert
         #expect(!calls.isEmpty)
         #expect(gaps.isEmpty, "fields the walk cannot fill from the schema: \(Set(gaps).sorted())")
         #expect(withHidden.answers.count == without.answers.count)
@@ -93,15 +90,13 @@ struct HiddenConversationWalkTests {
     /// An operation-like substring in the sealed cursor does not change the compared wait answer.
     @Test(arguments: ["e1.Exampleop-Remainder", "e1.Exampleop_Remainder"])
     func anOperationLikeSubstringDoesNotChangeANormalisedEventCursor(_ cursor: String) {
-        // Arrange
         let answer: JSONValue = [
             "content": [["type": "text", "text": .string(#"{"events":[],"cursor":"\#(cursor)","outcome":"timeout","applied_timeout_seconds":0}"#)]],
             "structuredContent": ["events": [], "cursor": .string(cursor), "outcome": "timeout", "applied_timeout_seconds": 0],
         ]
-        // Act
+
         let actual = Self.normalised(answer)
 
-        // Assert
         let expected = String(decoding: answer.encoded(), as: UTF8.self).replacingOccurrences(of: cursor, with: "e1.*")
         #expect(actual == expected)
     }

@@ -26,7 +26,6 @@ struct SearchEditedResultWindowTests {
     /// Fails if the page draws the message it read before the edit (its card then shows and reads the old words, so a
     /// person searching the new word sees text without it), or if the engine lists the message by its old word.
     @Test func anEditedMessageIsFoundAndDrawnByItsNewText() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let engines = try SeamResultsPageWindowTests.launchEngines(time: time.timeSource)
         let scene = try AppScene(time: time, wire: .homeserver, attention: .standIn(SuiteAttention(.idle)), search: engines)
@@ -66,7 +65,6 @@ struct SearchEditedResultWindowTests {
             await scene.settled {}
         }
 
-        // Act
         let byNew = Self.found(try await source.page(SearchPageRequest(text: "icebergqq", kind: .messages, sort: .newest)))
         let byOld = Self.found(try await source.page(SearchPageRequest(text: "glacierqq", kind: .messages, sort: .newest)))
         await scene.settled { search.search(for: "icebergqq") }
@@ -77,7 +75,6 @@ struct SearchEditedResultWindowTests {
         let drawn = page.cards.map { $0.row.textView.text?.attributedString.string ?? "" }
         _ = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(beforeEdit == ["$orig:fabric.test we passed the glacierqq at dawn"], "source, before the edit: \(beforeEdit)")
         #expect(byNew == ["$orig:fabric.test we passed the icebergqq at dawn"], "source, new word: \(byNew)")
         #expect(byOld == [], "source, old word: \(byOld)")

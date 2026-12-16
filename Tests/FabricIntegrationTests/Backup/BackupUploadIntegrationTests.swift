@@ -24,7 +24,6 @@ struct BackupUploadIntegrationTests {
     @Test
     func killAtHalfUploadResumesWithoutReupload() async throws {
         try await BackupScenario.with(uploadLimits: Self.uploadLimits) { scenario in
-            // Arrange
             let key = try BackupPrivateKey.generate()
             _ = try await scenario.createVersion(for: key, as: scenario.alice)
             try await scenario.readVersion()
@@ -38,10 +37,8 @@ struct BackupUploadIntegrationTests {
             killed.cancel()
             _ = await killed.result
 
-            // Act
             try await scenario.device.drainJobs()
 
-            // Assert
             let chunks = try scenario.sender.bodies(.putRoomKeys).map(UploadedSessions.ids(in:))
             let counted = Dictionary(chunks.flatMap { $0 }.map { ($0, 1) }, uniquingKeysWith: +)
             let server = try await scenario.serverVersion(of: scenario.alice)
@@ -62,7 +59,6 @@ struct BackupUploadIntegrationTests {
     @Test
     func wrongRoomKeysVersionNeverCreates() async throws {
         try await BackupScenario.with(uploadLimits: Self.uploadLimits) { scenario in
-            // Arrange
             let key = try BackupPrivateKey.generate()
             let first = try await scenario.createVersion(for: key, as: scenario.alice)
             try await scenario.readVersion()
@@ -74,12 +70,10 @@ struct BackupUploadIntegrationTests {
             let second = try await scenario.createVersion(for: try BackupPrivateKey.generate(), as: scenario.alice)
             try await SessionSeeds.plant(2, in: room, on: scenario.device)
 
-            // Act
             try await scenario.device.drainJobs()
             try await scenario.device.settle()
             try await scenario.device.drainJobs()
 
-            // Assert
             let state = try await scenario.device.backupState()
             let counters = try await scenario.proxy.counters().requests
             let server = try await scenario.serverVersion(of: scenario.alice)

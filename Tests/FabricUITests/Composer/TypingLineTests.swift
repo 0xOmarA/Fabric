@@ -21,19 +21,18 @@ struct TypingLineTests {
     }
 
     @Test func fitsSimilarNamesOnBothSidesOfTheirMeasuredBreakpoint() throws {
-        // Arrange
         let line = TypingLineView(frame: NSRect(x: 0, y: 0, width: 400, height: 16))
         let names = try ["Alexandros", "Alexandra"].enumerated().map { index, name in
             TypingMember(user: try UserId("@a\(index):fabric.test"), name: .named(UserText(name)))
         }
-        // Act
+
         line.show(names)
         let required = ceil(line.preferredWidth)
         for width in [required, required - 1, required - 30] {
             line.setFrameSize(NSSize(width: width, height: 16))
             line.layoutSubtreeIfNeeded()
             let text = Self.withoutIsolates(line.words.stringValue)
-            // Assert
+
             #expect(text.contains("are typing"))
             if width == required {
                 #expect(text.contains("Alexandros and Alexandra"))
@@ -52,16 +51,13 @@ struct TypingLineTests {
 
     /// Each name is 12 pt Semibold `bodyText`; the rest of the line is 12 pt Regular `metaText` (C59, `typingLine`).
     @Test func typingNamesAreSemiboldBodyText() throws {
-        // Arrange
         let line = TypingLineView(frame: NSRect(x: 0, y: 0, width: 400, height: 16))
 
-        // Act
         line.show(try Self.members(2))
         let (first, firstColour) = Self.look(of: "Ben Ortiz", in: line.attributedText)
         let (second, secondColour) = Self.look(of: "Ava Chen", in: line.attributedText)
         let (rest, restColour) = Self.look(of: "typing", in: line.attributedText)
 
-        // Assert
         let semibold = NSFontManager.shared.weight(of: FabricFont.font(size: 12, weight: .semibold, design: .standard))
         #expect(first.map { NSFontManager.shared.weight(of: $0) } == semibold)
         #expect(second.map { NSFontManager.shared.weight(of: $0) } == semibold)
@@ -74,16 +70,13 @@ struct TypingLineTests {
     /// The dots are three 4 pt dots before the words, pulsing while motion is standard and still at 60 percent under
     /// Reduce Motion (`typingDotsAreStillUnderReduceMotion`).
     @Test func typingDotsAreStillUnderReduceMotion() throws {
-        // Arrange
         let line = TypingLineView(frame: NSRect(x: 0, y: 0, width: 400, height: 16))
         line.show(try Self.members(1))
         let moving = line.dots.dots.map { $0.animationKeys() ?? [] }
 
-        // Act
         line.options = DisplayOptions(motion: .reduced)
         let still = line.dots.dots
 
-        // Assert
         #expect(moving.allSatisfy { !$0.isEmpty })
         #expect(still.allSatisfy { ($0.animationKeys() ?? []).isEmpty })
         #expect(still.allSatisfy { $0.opacity == FabricMotion.reducedTypingOpacity })
@@ -94,7 +87,6 @@ struct TypingLineTests {
     /// words by the window's typing announcer, at low priority so it never interrupts, once, only while the conversation
     /// holds focus (DESIGN.md 3.32.6); the line itself posts nothing, and nobody typing leaves no value.
     @Test func typingLineIsAPoliteLiveRegion() throws {
-        // Arrange
         let line = TypingLineView(frame: NSRect(x: 0, y: 0, width: 400, height: 16))
         let poster = RecordingPoster()
         let focus = ScriptedConversationFocus()
@@ -107,7 +99,6 @@ struct TypingLineTests {
             announcer.typingChanged(TypingLine.spoken(of: members), from: line)
         }
 
-        // Act
         show(try Self.members(1))
         let unfocused = poster.announcements
         focus.inConversation = true
@@ -116,7 +107,6 @@ struct TypingLineTests {
         let value = line.accessibilityValue() as? String
         show([])
 
-        // Assert
         #expect(unfocused.isEmpty)
         #expect(poster.announcements.map(Self.withoutIsolates) == ["Ben Ortiz and Ava Chen are typing"])
         #expect(poster.priorities == [.low])
@@ -129,19 +119,16 @@ struct TypingLineTests {
     /// The strip is always reserved: the composer is as tall, and the strip as high, with the line as without it
     /// (`typingLineReservesItsStrip`).
     @Test func typingLineReservesItsStrip() throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture)
         let quiet = (surface.accessoryHeight(cardHeight: 700), surface.strip.frame)
 
-        // Act
         surface.showTyping(try Self.members(2))
         ComposerSurfaceTests.lay(surface)
         let typing = (surface.accessoryHeight(cardHeight: 700), surface.strip.frame, surface.typingLine.isHidden)
         surface.showTyping([])
         ComposerSurfaceTests.lay(surface)
 
-        // Assert
         #expect(typing.0 == quiet.0)
         #expect(typing.1 == quiet.1)
         #expect(!typing.2)
@@ -152,21 +139,18 @@ struct TypingLineTests {
     /// With text in the box the Return hint shows; when it and the typing line cannot both fit with 16 pt between them
     /// the hint hides and the line stays, and it comes back once nobody types (`typingLineWinsOverReturnHint`).
     @Test func typingLineWinsOverReturnHint() throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture, width: 420)
         fixture.controller.textView.insertText("hello", replacementRange: NSRange(location: 0, length: 0))
         ComposerSurfaceTests.lay(surface)
         let hintBefore = surface.returnHint.isHidden
 
-        // Act
         surface.showTyping(try Self.members(2))
         ComposerSurfaceTests.lay(surface)
         let crowded = (surface.returnHint.isHidden, surface.typingLine.isHidden, surface.typingLine.frame.width)
         surface.showTyping([])
         ComposerSurfaceTests.lay(surface)
 
-        // Assert
         #expect(!hintBefore)
         #expect(crowded.0)
         #expect(!crowded.1)

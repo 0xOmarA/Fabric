@@ -123,16 +123,13 @@ struct WhoReactedTests {
 
     /// Two others' pill names both; the account's pill names "You" first and says how to take it back.
     @Test func whoReactedTooltipNamesTheReactors() throws {
-        // Arrange
         let party = ReactionItem(key: "🎉", count: 2, own: .none, reactors: .named([Self.named("Ava Chen"), Self.named("Ben Ortiz")]))
         let fire = ReactionItem(key: "🔥", count: 3, own: try Self.own(), reactors: .named([Self.named("Ava Chen"), Self.named("Ben Ortiz")]))
         let shown = RowWindow(Self.item([party, fire]), context: try Self.context())
         defer { shown.close() }
 
-        // Act
         let tooltips = [shown.tooltip(ofPill: 0), shown.tooltip(ofPill: 1)]
 
-        // Assert
         #expect(
             tooltips == [
                 "Ava Chen and Ben Ortiz reacted with Party Popper",
@@ -142,7 +139,6 @@ struct WhoReactedTests {
 
     /// A pill names three people at most, "You" counted among them, then how many more reacted, in the singular for one.
     @Test func whoReactedTooltipStopsAtThreeNames() throws {
-        // Arrange
         let reactors = ReactorNames.named([Self.named("Ava Chen"), Self.named("Ben Ortiz"), Self.named("Cy Park")])
         let many = ReactionItem(key: "👍", count: 7, own: .none, reactors: reactors)
         let manyWithYou = ReactionItem(key: "👀", count: 7, own: try Self.own(), reactors: reactors)
@@ -150,10 +146,8 @@ struct WhoReactedTests {
         let shown = RowWindow(Self.item([many, manyWithYou, oneMore]), context: try Self.context())
         defer { shown.close() }
 
-        // Act
         let tooltips = (0..<3).map { shown.tooltip(ofPill: $0) }
 
-        // Assert
         #expect(
             tooltips == [
                 "Ava Chen, Ben Ortiz, Cy Park, and 4 others reacted with Thumbs Up",
@@ -165,16 +159,13 @@ struct WhoReactedTests {
     /// The reaction is named as C49 names it: an emoji by its short name in title case, matched with or without its
     /// variation selector and with its skin tone; a text key in quotes. The raw key is never shown where a name exists.
     @Test func whoReactedTooltipNamesTheReactionByItsShortName() throws {
-        // Arrange
         let ava = ReactorNames.named([Self.named("Ava Chen")])
         let keys = ["❤️", "❤", "👍🏽", "🇨🇦", "+1"]
         let shown = RowWindow(Self.item(keys.map { ReactionItem(key: $0, count: 1, own: .none, reactors: ava) }), context: try Self.context())
         defer { shown.close() }
 
-        // Act
         let tooltips = keys.indices.map { shown.tooltip(ofPill: $0) }
 
-        // Assert
         #expect(
             tooltips == [
                 "Ava Chen reacted with Red Heart", "Ava Chen reacted with Red Heart", "Ava Chen reacted with Thumbs Up: Medium Skin Tone",
@@ -186,7 +177,6 @@ struct WhoReactedTests {
     /// reaction still sending can always be cancelled; others' pills have no second line; a row read without its
     /// reactors says how many reacted.
     @Test func whoReactedTooltipSaysWhetherTheReactionCanBeTakenBack() throws {
-        // Arrange
         let denied = try Self.capabilities(levels: #"{"events":{"m.room.redaction":100}}"#)
         let own = ReactionItem(key: "🎉", count: 2, own: try Self.own(), reactors: .named([Self.named("Ava Chen")]))
         let sending = ReactionItem(key: "👀", count: 1, own: .sending(try TransactionId("txn")), reactors: .named([]))
@@ -194,10 +184,8 @@ struct WhoReactedTests {
         let shown = RowWindow(Self.item([own, sending, unread]), context: try Self.context(room: .read(denied)))
         defer { shown.close() }
 
-        // Act
         let tooltips = (0..<3).map { shown.tooltip(ofPill: $0) }
 
-        // Assert
         #expect(
             tooltips == [
                 "You and Ava Chen reacted with Party Popper\nYou can't remove your reactions in this conversation.",
@@ -209,7 +197,6 @@ struct WhoReactedTests {
     /// The tooltip follows the page's next read while the pill is on screen: a reactor's new name, and a reactor who took
     /// their reaction back.
     @Test func whoReactedTooltipFollowsNamesAndReactors() throws {
-        // Arrange
         let before = ReactionItem(key: "🎉", count: 2, own: .none, reactors: .named([Self.named("Ava Chen"), Self.named("Ben Ortiz")]))
         let renamed = ReactionItem(key: "🎉", count: 2, own: .none, reactors: .named([Self.named("Ava Chen"), Self.named("Benjamin")]))
         let removed = ReactionItem(key: "🎉", count: 1, own: .none, reactors: .named([Self.named("Benjamin")]))
@@ -217,14 +204,12 @@ struct WhoReactedTests {
         let shown = RowWindow(Self.item([before]), context: context)
         defer { shown.close() }
 
-        // Act
         let first = shown.tooltip(ofPill: 0)
         shown.show(Self.item([renamed]), context: context)
         let afterRename = shown.tooltip(ofPill: 0)
         shown.show(Self.item([removed]), context: context)
         let afterRemoval = shown.tooltip(ofPill: 0)
 
-        // Assert
         #expect(first == "Ava Chen and Ben Ortiz reacted with Party Popper")
         #expect(afterRename == "Ava Chen and Benjamin reacted with Party Popper")
         #expect(afterRemoval == "Benjamin reacted with Party Popper")
@@ -233,20 +218,17 @@ struct WhoReactedTests {
     /// VoiceOver: the message's label says who reacted with each reaction, separated by semicolons; a pill reads its
     /// name and count, the account's own as selected with the help "Removes your reaction".
     @Test func whoReactedIsPartOfTheMessagesVoiceOverLabel() throws {
-        // Arrange
         let heart = ReactionItem(key: "❤️", count: 1, own: .none, reactors: .named([Self.named("Alice")]))
         let thumbs = ReactionItem(key: "👍", count: 3, own: .none)
         let party = ReactionItem(key: "🎉", count: 3, own: try Self.own(), reactors: .named([Self.named("Ava Chen"), Self.named("Ben Ortiz")]))
         let shown = RowWindow(Self.item([heart, thumbs, party]), context: try Self.context())
         defer { shown.close() }
 
-        // Act
         let label = Self.withoutIsolates(shown.row.accessibilityLabel() ?? "")
         let pills = shown.pills.map { pill in
             (label: Self.withoutIsolates(pill.accessibilityLabel() ?? ""), selected: pill.isAccessibilitySelected(), help: pill.accessibilityHelp().map(Self.withoutIsolates))
         }
 
-        // Assert
         #expect(label.hasSuffix("Alice reacted with Red Heart; 3 people reacted with Thumbs Up; You, Ava Chen, and Ben Ortiz reacted with Party Popper"), "\(label)")
         #expect(pills.map(\.label) == ["Red Heart, 1", "Thumbs Up, 3", "Party Popper, 3"])
         #expect(pills.map(\.selected) == [false, false, true])

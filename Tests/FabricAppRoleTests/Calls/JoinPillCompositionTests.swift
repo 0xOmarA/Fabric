@@ -18,7 +18,6 @@ struct JoinPillCompositionTests {
     /// shown. Until its facts are read the header names it from its list row, and its call button takes the rule as it
     /// reads now: no Join is left for a call that is not this conversation's, whose press would be dropped.
     @Test func showingAnotherConversationTakesTheRingingJoinAwayAtOnce() async throws {
-        // Arrange
         let open = try await CallStatesCompositionTests.launchWithAlicesPanel(systemEvents: ScriptedSystemEvents())
         let window = open.window
         let calls = open.session.calls
@@ -29,7 +28,6 @@ struct JoinPillCompositionTests {
         await open.scene.settle { window.header.content?.call == .join(JoinItem(purpose: .answer, enablement: .enabled)) }
         let readsBefore = window.statistics.conversationReads
 
-        // Act
         open.session.open(open.rooms[1], origin: .keyboard)
         let drawn = window.header.content?.call
         let rule = window.menuRules.callItem
@@ -38,7 +36,6 @@ struct JoinPillCompositionTests {
         await calls.registry.hangUp(in: ringing)
         await open.close()
 
-        // Assert
         #expect(readsThen == readsBefore)
         #expect(rule == .menu(.disabled))
         #expect(drawn == rule)
@@ -51,7 +48,6 @@ struct JoinPillCompositionTests {
     /// itself redraws the pill as the rule reads now, disabled, before anything else runs, and says why with the offline
     /// line the app shows elsewhere.
     @Test func aRefusedJoinRedrawsThePillAndSaysWhy() async throws {
-        // Arrange
         let events = ScriptedSystemEvents()
         let open = try await CallStatesCompositionTests.launchWithAlicesPanel(systemEvents: events)
         let window = open.window
@@ -69,7 +65,6 @@ struct JoinPillCompositionTests {
         let stale = window.header.content?.call
         let informedBefore = open.scene.prompts.informations
 
-        // Act
         window.header.callButton.performClick(nil)
         let redrawn = window.header.content?.call
         await open.scene.settle { open.scene.prompts.informations.count > informedBefore.count }
@@ -77,7 +72,6 @@ struct JoinPillCompositionTests {
         await calls.registry.hangUp(in: ringing)
         await open.close()
 
-        // Assert
         #expect(stale == .join(JoinItem(purpose: .answer, enablement: .enabled)))
         #expect(redrawn == .join(JoinItem(purpose: .answer, enablement: .disabled)))
         #expect(informed == ["You are offline. Fabric reconnects by itself."])

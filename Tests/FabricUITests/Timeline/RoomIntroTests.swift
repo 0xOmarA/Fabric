@@ -91,13 +91,10 @@ struct RoomIntroTests {
     /// Bold, and "room." after it, all on the first line's baseline 151.5 pt down; the encryption line; and a row that
     /// ends 25 pt under it, on the whole point.
     @Test func aPublicRoomsIntroIsSlacksChannelForeword() throws {
-        // Arrange
         let intro = try Self.intro("design-review", access: .open)
 
-        // Act
         let (drawing, height) = Self.drawn(intro)
 
-        // Assert
         let marks = drawing.marks.compactMap { mark in Self.glyph(of: mark).map { (mark.frame, $0) } }
         #expect(marks.count == 2, "\(drawing.marks)")
         let title = try #require(marks.first)
@@ -124,13 +121,10 @@ struct RoomIntroTests {
     /// padlock's ink stands 2 pt before the words under it; the padlock is Slack's 20.2 x 23.5 pt in the title and the
     /// header's at the sentence's size in it.
     @Test func aPrivateRoomsTitleStartsSixPointsBeforeItsSentence() throws {
-        // Arrange
         let intro = try Self.intro("design-reference", access: .closed)
 
-        // Act
         let (drawing, _) = Self.drawn(intro)
 
-        // Assert
         let marks = drawing.marks.compactMap { mark in Self.glyph(of: mark).map { (mark.frame, $0) } }
         let title = try #require(marks.first)
         #expect(title.0.minX == 14 && title.1.glyph == .padlock)
@@ -144,14 +138,11 @@ struct RoomIntroTests {
     /// In a narrow column the sentence wraps at its spaces and the glyph and the name move to the next line together;
     /// each line takes 26.4 pt more, and the encryption line and the row follow the last.
     @Test func theRoomsGlyphAndNameMoveToTheNextLineTogether() throws {
-        // Arrange
         let intro = try Self.intro("quarterly-planning-and-review", access: .open)
 
-        // Act
         let wide = Self.drawn(intro)
         let narrow = Self.drawn(intro, width: 420)
 
-        // Assert
         let bold = try #require(narrow.drawing.lines.first { $0.style == .roomIntroName })
         let first = try #require(narrow.drawing.lines.first { $0.style == .roomIntroSentence })
         #expect(bold.frame.minY > first.frame.minY)
@@ -169,13 +160,10 @@ struct RoomIntroTests {
     /// never inside the word; with its encryption unknown the row has no encryption line and ends 25 pt under the
     /// sentence.
     @Test func aNameThatIsAlsoAWordIsNamedWhereTheSentenceNamesIt() throws {
-        // Arrange
         let intro = try Self.intro("is", access: .open, encryption: .unknown)
 
-        // Act
         let (drawing, height) = Self.drawn(intro)
 
-        // Assert
         #expect(drawing.lines.first { $0.style == .roomIntroSentence }?.text.hasPrefix("This is the very beginning of the") == true)
         #expect(drawing.lines.first { $0.style == .roomIntroName }?.text == "is")
         #expect(!drawing.lines.contains { $0.text == L10n.timelineIntroNotEncrypted() || $0.text == L10n.timelineIntroEncrypted() })
@@ -186,17 +174,14 @@ struct RoomIntroTests {
     /// words run on into the room's sentence after a space, on its line and baseline, and the row keeps its height while
     /// they fit; "today" on the day itself, the day written out before it, and with its year in another year.
     @Test func aRoomYouCreatedSaysSoBeforeWhereItBegins() throws {
-        // Arrange
         let days = [Self.today, try DayStamp(year: 2026, month: 12, day: 4), try DayStamp(year: 2026, month: 11, day: 17), try DayStamp(year: 2025, month: 12, day: 4)]
         var intro = try Self.intro("design-review", access: .open)
 
-        // Act
         let drawn = try days.map { day in
             intro.creation = try Self.creation(on: day, own: true)
             return Self.drawn(intro, today: .known(Self.today), width: 1400)
         }
 
-        // Assert
         let openings = drawn.map { $0.drawing.lines.first { $0.style == .roomIntroSentence }.map { SideListsTests.withoutIsolation($0.text) } }
         #expect(
             openings == [
@@ -216,20 +201,17 @@ struct RoomIntroTests {
     /// the font's ascender to its descender, the words after it on the same baseline; their user ID while they have no
     /// name. A long sentence in a narrow column wraps, and the row grows a line.
     @Test func aRoomSomeoneElseCreatedNamesThemAsAMention() throws {
-        // Arrange
         var intro = try Self.intro("design-review", access: .open)
         intro.creation = try Self.creation(on: try DayStamp(year: 2026, month: 12, day: 4))
         var unnamed = intro
         unnamed.creation = try Self.creation(on: try DayStamp(year: 2026, month: 12, day: 4), named: false)
         let plain = try Self.intro("design-review", access: .open)
 
-        // Act
         let (drawing, height) = Self.drawn(intro, today: .known(Self.today), width: 1400)
         let anonymous = Self.drawn(unnamed, today: .known(Self.today), width: 1400).drawing
         let narrow = Self.drawn(intro, today: .known(Self.today), width: 700)
         let narrowPlain = Self.drawn(plain, today: .known(Self.today), width: 700)
 
-        // Assert
         let mention = try #require(drawing.lines.first { $0.style == .roomIntroMention })
         #expect(mention.text == "@Sam Taylor" && mention.frame.minX == 20 && mention.baseline == 151.5)
         let pill = try #require(drawing.marks.first { $0.shape == .rounded(radius: 3, fill: .mentionOtherFill, edge: nil) })

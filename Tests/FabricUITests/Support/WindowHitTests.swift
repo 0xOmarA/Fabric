@@ -13,7 +13,6 @@ import Testing
 struct WindowHitTests {
     @Test(arguments: [true, false])
     func hitLandsOnTheViewUnderThePointInEitherOrientation(flipped: Bool) {
-        // Arrange
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         let content = OrientedView(flipped: flipped, frame: NSRect(x: 0, y: 0, width: 400, height: 300))
@@ -27,13 +26,11 @@ struct WindowHitTests {
             return CGPoint(x: frame.midX, y: frame.midY)
         }
 
-        // Act
         let hits = [top, bottom].map { view in
             if case .view(let hit) = content.windowHit(at: middle(view)) { hit === view } else { false }
         }
         window.close()
 
-        // Assert
         #expect(middle(top).y > middle(bottom).y, "top lies above bottom in window coordinates")
         #expect(hits == [true, true], "\(hits)")
     }

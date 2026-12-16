@@ -61,16 +61,13 @@ struct PresentationCodingTests {
     /// Every subject's identifier parses back to the account, store tag and subject it was built from, and no two
     /// subjects share an identifier.
     @Test func identifierRoundTripsEverySubject() throws {
-        // Arrange
         let subjects = Self.subjects
 
-        // Act
         let identifiers = try subjects.map { subject throws(StoreFailure) in
             try NotificationIdentifier.ledger(account: Self.account, storeTag: Self.tag, subject: subject)
         }
         let parsed = try identifiers.map { try $0.parts }
 
-        // Assert
         #expect(parsed.map(\.subject) == subjects)
         #expect(parsed.allSatisfy { $0.account == Self.account && $0.storeTag == Self.tag })
         #expect(Set(identifiers).count == subjects.count)
@@ -81,20 +78,16 @@ struct PresentationCodingTests {
     @Test(arguments: ["fab1.h.disk", "fab1.0123456789abcdef0123456789abcdef.a1b2c3d4.x.7.42.0", "fab1.0123456789abcdef0123456789abcdef.a1b2c3d4.e.7",
         "fab1.0123456789abcdef0123456789abcdef.a1b2c3d4.e.seven.42.0", "fab1.0123456789abcdef0123456789abcdef.A1B2C3D4.e.7.42.0"])
     func malformedIdentifierIsRejected(text: String) throws {
-        // Arrange
         let identifier = try NotificationIdentifier(text)
 
-        // Act
         let result = Result { () throws(NotificationIdentifierError) in try identifier.parts }
 
-        // Assert
         #expect(throws: NotificationIdentifierError.malformed) { try result.get() }
     }
 
     /// Every text case, with every sound, interruption and relevance, encodes to the payload and decodes to the same
     /// request.
     @Test func payloadRoundTripsEveryTextCase() throws {
-        // Arrange
         let identifier = try NotificationIdentifier.ledger(account: Self.account, storeTag: Self.tag, subject: .event(room: Self.room, event: Self.event))
         let requests = Self.texts.enumerated().map { index, text in
             PresentationRequest(
@@ -105,16 +98,13 @@ struct PresentationCodingTests {
                 relevance: NotificationRelevanceScore.allCases[index % 4])
         }
 
-        // Act
         let decoded = try requests.map { request in try PresentationRequest(json: try JSONDocument.parse(request.jsonValue().encoded()).root) }
 
-        // Assert
         #expect(decoded == requests)
     }
 
     /// A payload of another format version or with an unknown text tag does not decode.
     @Test func payloadOfAnotherVersionOrUnknownTagIsRejected() throws {
-        // Arrange
         let identifier = try NotificationIdentifier.ledger(account: Self.account, storeTag: Self.tag, subject: .summary(room: Self.room, generation: 1))
         let request = PresentationRequest(
             identifier: identifier, group: NotificationGroup(account: Self.account, room: Self.room, threadRoot: nil), category: .summary,
@@ -124,12 +114,10 @@ struct PresentationCodingTests {
         let versioned = text.replacingOccurrences(of: "\"v\":1", with: "\"v\":2")
         let retagged = text.replacingOccurrences(of: "\"summary\",[", with: "\"digest\",[")
 
-        // Act
         let original = try? PresentationRequest(json: try JSONDocument.parse(Array(text.utf8)).root)
         let otherVersion = try? PresentationRequest(json: try JSONDocument.parse(Array(versioned.utf8)).root)
         let unknownTag = try? PresentationRequest(json: try JSONDocument.parse(Array(retagged.utf8)).root)
 
-        // Assert
         #expect(original == request)
         #expect(versioned != text)
         #expect(retagged != text)

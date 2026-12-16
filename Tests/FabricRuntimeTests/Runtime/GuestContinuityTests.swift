@@ -25,7 +25,6 @@ struct GuestContinuityTests {
     /// guest's device sent one `GET /rooms/{roomId}/state/m.room.member/{userId}` per absent room, the failing room's
     /// two more at the check's pace, and no `/joined_rooms`, and every request is on the spec's guest list for v1.19.
     @Test func aGuestsContinuityLossSettlesEveryAbsentRoomFromItsOwnMemberState() async throws {
-        // Arrange
         let chat = try await GuestChat.start(role: .app, rooms: [.plain, .plain, .plain])
         let world = chat.world
         let (removed, cut, failing) = (chat.rooms[0], chat.rooms[1], chat.rooms[2])
@@ -45,7 +44,6 @@ struct GuestContinuityTests {
         }
         let start = world.server.exchanges.count
 
-        // Act
         _ = try await chat.bob.send(text: "wake", in: cut)
         try await GuestContinuitySteps.untilSkeleton(of: world, from: start)
         await world.settle()
@@ -60,7 +58,6 @@ struct GuestContinuityTests {
         await chat.end()
         let unlisted = try GuestRequestJudge.unlisted(requests, advertising: SpecVersion(major: 1, minor: 19))
 
-        // Assert
         #expect(held == [cut, failing])
         #expect(readsBeforeThePause == 2)
         #expect(readsJustBeforeItEnds == 2)

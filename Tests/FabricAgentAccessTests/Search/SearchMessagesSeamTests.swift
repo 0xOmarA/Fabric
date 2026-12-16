@@ -31,15 +31,12 @@ struct SearchMessagesSeamTests {
     /// An engine that cannot count (today's index) gives no `total`, never a number it does not know; one that can gives
     /// it. Mistake it catches: a total made up when the seam's counts answer nil.
     @Test func totalIsAbsentWhileTheEngineCannotCount() async throws {
-        // Arrange
         let uncounted = try SearchWorld.server(try Self.world(count: 3, counts: false))
         let counted = try SearchWorld.server(try Self.world(count: 3, counts: true))
 
-        // Act
         let without = try await SearchWorld.search(uncounted, #"{"query":"budget","server":"never"}"#)
         let with = try await SearchWorld.search(counted, #"{"query":"budget","server":"never"}"#)
 
-        // Assert
         #expect(Self.events(without).count == 3)
         #expect(without.structured?[member: "summary"]?[member: "total"] == nil)
         #expect(with.structured?[member: "summary"]?[member: "total"]?[member: "count"]?.integer == 3)
@@ -48,13 +45,10 @@ struct SearchMessagesSeamTests {
     /// A clause the answering engine cannot run (Q6, the seam's `unsupported`) is a valid query: no results, a note
     /// naming the clause, never an error. Mistake it catches: the seam's refusal answered as `search_unavailable`.
     @Test func clauseTheEngineCannotRunIsANoteWithNoResults() async throws {
-        // Arrange
         let server = try SearchWorld.server(try Self.world(count: 3, refuses: .mentions))
 
-        // Act
         let outcome = try await SearchWorld.search(server, #"{"query":"budget mentions:me","server":"never"}"#)
 
-        // Assert
         #expect(outcome.errorCode == nil)
         #expect(Self.events(outcome).isEmpty)
         let notes = outcome.structured?[member: "summary"]?[member: "understood"]?[member: "notes"]?.elements ?? []
@@ -65,7 +59,6 @@ struct SearchMessagesSeamTests {
     /// with the time it was searched back to; one holding nothing above its newest hole is not downloaded with no time.
     /// Mistake it catches: the new reach read as complete, or its date dropped.
     @Test func historyOnlySyncBroughtIsNotDownloadedWithItsDate() async throws {
-        // Arrange
         let synced = try SearchWorld.room("synced")
         let empty = try SearchWorld.room("empty")
         let standIn = StandInSearch(
@@ -74,10 +67,8 @@ struct SearchMessagesSeamTests {
             messages: [try SearchWorld.message("s1", in: synced, "budget", second: 1)])
         let server = try SearchWorld.server(standIn)
 
-        // Act
         let outcome = try await SearchWorld.search(server, #"{"query":"budget","server":"never"}"#)
 
-        // Assert
         let incomplete = outcome.structured?[member: "summary"]?[member: "coverage"]?[member: "incomplete"]?.elements ?? []
         let byRoom = Dictionary(incomplete.compactMap { entry in entry[member: "conversation"]?[member: "id"]?.text.map { ($0, entry) } }) { first, _ in first }
         #expect(byRoom[synced.rawValue]?[member: "history"]?.text == "not_downloaded")
@@ -91,14 +82,12 @@ struct SearchMessagesSeamTests {
     /// again for a page ending at its last kept hit, so the cursor it seals is exactly there. Mistake it catches: the
     /// seam's cursor after the whole page sealed when the budget stopped it earlier (the rest of that page is lost).
     @Test func budgetStoppedPagesLoseNothingAndReadNothingExtra() async throws {
-        // Arrange
         let standIn = try Self.world(count: 30, filler: "lorem ipsum dolor ", length: 130)
         let server = try SearchWorld.server(standIn)
         var seen: [String] = []
         var cursor: String?
         var pages = 0
 
-        // Act
         repeat {
             let arguments =
                 cursor.map { #"{"query":"budget","limit":50,"context":2,"server":"never","cursor":"\#($0)"}"# }
@@ -109,7 +98,6 @@ struct SearchMessagesSeamTests {
             pages += 1
         } while cursor != nil && pages < 40
 
-        // Assert
         #expect(pages > 1)
         #expect(seen == (0..<30).reversed().map { "$m\($0)" })
         #expect(standIn.log.messagesRead.map(\.rawValue).sorted() == seen.sorted())

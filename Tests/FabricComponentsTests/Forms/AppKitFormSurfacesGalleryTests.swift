@@ -8,7 +8,6 @@ struct AppKitFormSurfacesGalleryTests {
     /// Stacked and inline fields share one edged card where every next row starts lower.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func cardFitsInlineAndStackedRows(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         _ = NSApplication.shared
         let byline = FlippedContainerView()
         byline.addSubview(NSTextField(labelWithString: "Topic"))
@@ -22,11 +21,9 @@ struct AppKitFormSurfacesGalleryTests {
         ) { _ in (.windowBackgroundColor, .separatorColor) }
         card.layout()
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: card.frame.size, appearance: appearance) { _ in card })
         try GalleryOutput.frames.save(bitmap, as: "appkit-form-card-\(appearance)")
 
-        // Assert
         #expect(card.rowViews == [byline, value])
         #expect(byline.frame.minY == 0 && value.frame.minY == byline.frame.maxY)
         #expect(value.frame.height == 44 && card.frame.height == value.frame.maxY)
@@ -38,7 +35,6 @@ struct AppKitFormSurfacesGalleryTests {
     /// The underline stays the same thickness and follows the selected radio when the window loses key.
     @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
     func tabsUseTheirKeyAppearance(appearance: ComponentGalleryAppearance, key: Bool) throws {
-        // Arrange
         _ = NSApplication.shared
         let tabs = AppKitSheetTabsView(titles: ["About", "Members", "Settings"], selected: 1,
                                       titleAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold)],
@@ -47,14 +43,12 @@ struct AppKitFormSurfacesGalleryTests {
         }
         tabs.isKeyAppearance = key
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: tabs.frame.size, appearance: appearance) { _ in
             FormGalleryBackdrop.show(behind: tabs, appearance: appearance)
             return tabs
         })
         try GalleryOutput.frames.save(bitmap, as: "appkit-sheet-tabs-\(appearance)-\(key)")
 
-        // Assert
         let capturedLine = tabs.layer?.sublayers?.first { $0.frame.height == 2 }
         let line = try #require(capturedLine)
         #expect(tabs.tabs.filter { $0.state == .on }.map(\.title) == ["Members"])
@@ -65,7 +59,6 @@ struct AppKitFormSurfacesGalleryTests {
     /// Reduced Transparency replaces the glass, while system and opaque variants keep the same hit-free capsule.
     @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
     func toastRetainsItsWordsInBothMaterials(appearance: ComponentGalleryAppearance, opaque: Bool) throws {
-        // Arrange
         _ = NSApplication.shared
         let native = try #require(NSAppearance(named: appearance.appearance))
         let material: AppKitToastView.Material = opaque
@@ -75,7 +68,6 @@ struct AppKitFormSurfacesGalleryTests {
                                    image: NSImage(systemSymbolName: "link", accessibilityDescription: nil), ink: .labelColor,
                                    material: material, initialAppearance: native)
 
-        // Act
         let board = NSView()
         let measure = CGSize(width: toast.frame.width + 32, height: toast.frame.height + 32)
         toast.setFrameOrigin(CGPoint(x: 16, y: 16))
@@ -86,7 +78,6 @@ struct AppKitFormSurfacesGalleryTests {
         })
         try GalleryOutput.frames.save(bitmap, as: "appkit-toast-\(appearance)-\(opaque)")
 
-        // Assert
         #expect(toast.label.stringValue == "Link copied" && toast.frame.height == 28)
         #expect(!toast.acceptsFirstResponder)
         #expect((toast.capsule is NSGlassEffectView) == !opaque)

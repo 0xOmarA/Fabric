@@ -23,13 +23,11 @@ struct VerificationPromptAlertTests {
     /// A request received the moment it was sent is shown until its receipt plus 2 minutes and withdrawn then, before
     /// EI commits the flow's timeout.
     @Test func verificationRequestAlertWithdrawnAtThePromptDeadline() async throws {
-        // Arrange
         let fixture = try await AlertFixture.make()
         fixture.homeserver.set(Self.start)
         let service = try Self.service(fixture)
         let request = Self.request("t1", device: "BOBDEV", methods: ["m.sas.v1"])
 
-        // Act
         try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in
             try service.receive(toDevice: .request, sender: Self.bob, content: request, in: &txn)
         }
@@ -42,7 +40,6 @@ struct VerificationPromptAlertTests {
         let atDeadline = try await fixture.view(.verificationFlow("t1"))
         await fixture.release()
 
-        // Assert
         let text = NotificationText.verificationRequest(account: AccountLabel(user: AlertFixture.me), requester: .user(.userId(Self.bob)), supportedMethod: true)
         #expect(received == AlertView(state: .shown, live: [text]))
         #expect(justBefore.state == .shown)
@@ -52,14 +49,12 @@ struct VerificationPromptAlertTests {
     /// A request offering only a method Fabric does not run is announced with `supportedMethod` false, for W14.14's
     /// Ignore-only category; one offering SAS with true.
     @Test func alertOfARequestWithoutSupportedMethodCarriesIt() async throws {
-        // Arrange
         let fixture = try await AlertFixture.make()
         fixture.homeserver.set(Self.start)
         let service = try Self.service(fixture)
         let unsupported = Self.request("t1", device: "BOBDEV", methods: ["m.unknown.v1"])
         let supported = Self.request("t2", device: "BOBPHONE", methods: ["m.sas.v1"])
 
-        // Act
         try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in
             try service.receive(toDevice: .request, sender: Self.bob, content: unsupported, in: &txn)
             try service.receive(toDevice: .request, sender: Self.bob, content: supported, in: &txn)
@@ -68,7 +63,6 @@ struct VerificationPromptAlertTests {
         let supportedView = try await fixture.view(.verificationFlow("t2"))
         await fixture.release()
 
-        // Assert
         let label = AccountLabel(user: AlertFixture.me)
         #expect(unsupportedView.live == [.verificationRequest(account: label, requester: .user(.userId(Self.bob)), supportedMethod: false)])
         #expect(supportedView.live == [.verificationRequest(account: label, requester: .user(.userId(Self.bob)), supportedMethod: true)])

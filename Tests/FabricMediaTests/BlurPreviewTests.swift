@@ -12,14 +12,11 @@ struct BlurPreviewTests {
     /// A one-component preview of a colour decodes to that colour everywhere, at 32 pixels on the long side and the
     /// picture's shape.
     @Test func aPreviewOfOneColourDecodesToThatColour() throws {
-        // Arrange
         let hash = Self.hash(ofColour: 0x3366CC)
 
-        // Act
         let preview = try #require(BlurPreview(hash: hash))
         let image = try #require(preview.image(aspect: 2))
 
-        // Assert
         #expect(image.width == 32)
         #expect(image.height == 16)
         let pixels = try Self.pixels(of: image)
@@ -28,40 +25,31 @@ struct BlurPreviewTests {
 
     /// A many-component preview (the BlurHash format's own example) decodes to a picture that is not one colour.
     @Test func aPreviewWithComponentsVaries() throws {
-        // Arrange
         let preview = try #require(BlurPreview(hash: "LEHV6nWB2yk8pyo0adR*.7kCMdnj"))
 
-        // Act
         let pixels = try Self.pixels(of: try #require(preview.image(aspect: 1)))
 
-        // Assert
         #expect(Set(pixels.map(\.red)).count > 4)
     }
 
     /// The preview is read from `xyz.amorgan.blurhash` and from `blurhash`, and from nothing else.
     @Test(arguments: ["xyz.amorgan.blurhash", "blurhash", "thumbhash"])
     func thePreviewIsReadFromEitherField(_ field: String) {
-        // Arrange
         var extensions = JSONObject()
         extensions[JSONKey(field)] = .string(Self.hash(ofColour: 0xFF0000))
 
-        // Act
         let preview = BlurPreview(info: MediaInfo(extensions: extensions))
 
-        // Assert
         #expect((preview != nil) == BlurPreview.fields.contains(field))
     }
 
     /// A string outside the alphabet, of a length its size flag does not give, or too short gives no preview.
     @Test(arguments: ["", "00000", "LEHV6nWB2yk8pyo0adR*.7kCMdn", "LEHV6nWB2yk8pyo0adR*.7kCMdnj0", "LEHV6nWB2yk8pyo0adR*.7kCMd\u{e9}j", "0000 0"])
     func aMalformedPreviewIsRefused(_ hash: String) {
-        // Arrange
         let text = hash
 
-        // Act
         let preview = BlurPreview(hash: text)
 
-        // Assert
         #expect(preview == nil)
     }
 

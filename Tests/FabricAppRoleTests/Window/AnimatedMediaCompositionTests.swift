@@ -20,7 +20,6 @@ import UniformTypeIdentifiers
 struct AnimatedMediaCompositionTests {
     /// The GIF's player replaces a server thumbnail flattened to the colour of the first frame.
     @Test func receivedGIFLoadsAndMovesWithoutOpening() async throws {
-        // Arrange
         let gif = try Self.picture(animated: true)
         let thumbnail = try Self.picture(animated: false)
         let message = SceneMessage(
@@ -33,7 +32,6 @@ struct AnimatedMediaCompositionTests {
         open.scene.transport.answer(.get, pathPrefix: "/_matrix/client/v1/media/thumbnail/fabric.test/dance", status: 200, bytes: Array(thumbnail))
         open.scene.transport.answer(.get, pathPrefix: "/_matrix/client/v1/media/download/fabric.test/dance", status: 200, bytes: Array(gif))
 
-        // Act
         open.window.timeline.tileAnimations = TileAnimationContext(
             time: open.scene.time.timeSource, options: .fixed(.standard), surroundings: .fixed(window: .visible))
         try await open.showRoomWithRows(try #require(open.rooms.first))
@@ -46,7 +44,6 @@ struct AnimatedMediaCompositionTests {
         let paths = open.scene.transport.paths
         await open.close()
 
-        // Assert
         #expect(paths.contains { $0.contains("/media/download/fabric.test/dance") })
         #expect(initial != nil)
         #expect(later != nil && later !== initial)
@@ -55,7 +52,6 @@ struct AnimatedMediaCompositionTests {
 
     /// A GIF from history plays even when its row is created in the thread card instead of the main transcript.
     @Test func aGIFThreadRootAnimatesInTheCard() async throws {
-        // Arrange
         let root = try EventId("$dance:fabric.test")
         let room = try RoomId("!room0:fabric.test")
         let gif = try Self.picture(animated: true)
@@ -71,7 +67,6 @@ struct AnimatedMediaCompositionTests {
         card.tileAnimations = TileAnimationContext(
             time: open.scene.time.timeSource, options: .fixed(.standard), surroundings: .fixed(window: .visible))
 
-        // Act
         try await open.showRoomWithRows(room)
         await open.scene.settled { open.window.openThread(root, in: open.timelineKey) }
         await open.scene.settle { Self.mediaRow(in: open, timeline: card)?.mediaBox.player != nil }
@@ -82,7 +77,6 @@ struct AnimatedMediaCompositionTests {
         let nextFrame = box?.drawnImage
         await open.close()
 
-        // Assert
         #expect(firstFrame != nil)
         #expect(nextFrame != nil && nextFrame !== firstFrame)
     }

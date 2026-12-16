@@ -12,7 +12,6 @@ import Testing
     /// from `fetchLatest`, finds its patch already in the latest copy (which another device has edited since)
     /// and succeeds without a second PUT, so the other device's entry survives.
     @Test func rebaseKindNeverResendsAfterRestart() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         await server.script(.putDocument, [.deliverAndDropResponse])
@@ -29,12 +28,10 @@ import Testing
         let second = try EngineHarness(owner: try await fixture.owner(role: .host), server: server, time: time.timeSource)
         let secondEngine = second.engine()
 
-        // Act
         _ = try await secondEngine.runUntilQuiescent()
         let row = try await second.owner.header(edit.id)
         await secondEngine.stop()
 
-        // Assert
         #expect(attemptsAfterTheLostPut == 1)
         #expect(row == .noRow)
         #expect(await server.requests(of: .putDocument).map(\.body) == ["base,X"])
@@ -46,7 +43,6 @@ import Testing
     /// the room exists, so the intent succeeds with one `createRoom` request and one room (backbone 4.4, 4.5:
     /// outcome unknown with `requiresVerification` verifies first, after a restart or handover too).
     @Test func createRoomWithLostResponseIsReadBackBeforeAnyResendAfterHandover() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         await server.script(.createRoom, [.deliverAndDropResponse])
@@ -62,12 +58,10 @@ import Testing
         let second = try EngineHarness(owner: try await fixture.owner(role: .host), server: server, time: time.timeSource)
         let secondEngine = second.engine()
 
-        // Act
         _ = try await secondEngine.runUntilQuiescent()
         let row = try await second.owner.header(create.id)
         await secondEngine.stop()
 
-        // Assert
         #expect(attemptsAfterTheLostResponse == 1)
         #expect(row == .noRow)
         #expect(await server.rooms == ["dm"])
@@ -79,7 +73,6 @@ import Testing
     /// changed the value meanwhile, so the check fails and the write is never sent again (attack
     /// R2-INTEGRITY-10).
     @Test func rebaseToCheckStepRerunsTheCheckAfterLostResponse() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         await server.script(.write, [.deliverAndDropResponse])
@@ -93,12 +86,10 @@ import Testing
         let sleepersAfterTheLostResponse = time.sleeperCount
         await server.setCheckedValue("Z")
 
-        // Act
         await time.advance(by: RetryPolicy.backoff(profile: CheckedWriteKind.profile, attempt: .first, jitter: .none))
         let state = try await harness.owner.header(write.id).state
         await engine.stop()
 
-        // Assert
         #expect(rebased.step == CheckedStep.check.rawValue)
         #expect(rebased.attempts == 1)
         #expect(sleepersAfterTheLostResponse == 1)
@@ -114,7 +105,6 @@ import Testing
     /// another device has edited since) and succeeds without a second PUT (attacks R1-IC-07,
     /// R2-INTEGRITY-10).
     @Test func storageTroubleAfterADeliveredPutRebasesInsteadOfResending() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let faults = StoreFaults([.busy])
@@ -133,12 +123,10 @@ import Testing
         let rowAfterTrouble = try await harness.owner.header(edit.id)
         await server.editDocument("base,X,Y")
 
-        // Act
         await time.advance(by: .seconds(60))
         let row = try await harness.owner.header(edit.id)
         await engine.stop()
 
-        // Assert
         #expect(putsAfterTrouble == 1)
         #expect(faultsLeft.isEmpty)
         #expect(sleepersAfterTrouble == 1)
@@ -155,7 +143,6 @@ import Testing
     /// `fetchLatest` and PUTs bytes merged against the latest copy, never the parked bytes, so another device's edit
     /// made while it was parked survives (attack R1-IC-07).
     @Test func putParkedAfterItsRequestRebasesWhenReopened() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         await server.script(.putDocument, [.failBeforeDelivery(.needsUser)])
@@ -168,13 +155,11 @@ import Testing
         let parked = try await harness.owner.header(edit.id)
         await server.editDocument("base,Y")
 
-        // Act
         let reopened = try await engine.reopen(edit.id)
         await time.settle()
         let row = try await harness.owner.header(edit.id)
         await engine.stop()
 
-        // Assert
         #expect(parked.state == .parked)
         #expect(row == .noRow)
         #expect(parked.step == DocumentStep.put.rawValue)
@@ -188,7 +173,6 @@ import Testing
     /// Three sends queued offline survive their owner's end: the next owner sends all three once, in queue
     /// order, with their original transaction IDs (C32 engine part).
     @Test func offlineSendsSurviveOwnerChangeInOrderWithTheirTransactionIds() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let room = try TestRooms.r()
@@ -209,12 +193,10 @@ import Testing
         let online = try EngineHarness(owner: try await fixture.owner(role: .host), server: server, time: time.timeSource)
         let onlineEngine = online.engine()
 
-        // Act
         _ = try await onlineEngine.runUntilQuiescent()
         let rows = try await online.owner.allIntents()
         await onlineEngine.stop()
 
-        // Assert
         #expect(headStepOffline == SendStep.freeze.rawValue)
         #expect(requestsOffline == 0)
         #expect(rows.isEmpty)

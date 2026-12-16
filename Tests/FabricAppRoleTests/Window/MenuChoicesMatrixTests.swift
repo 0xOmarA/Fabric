@@ -22,12 +22,10 @@ struct MenuChoicesMatrixTests {
     /// beyond the app, its window, its text and Help: with the locked rule of the shell's items removed it also offered
     /// Unread, Show Joins and Leaves, Mark as Read, Copy Link to Conversation and Go to Favourite.
     @Test func theMenuBarsChoicesAreRecordedForEachStanding() async throws {
-        // Arrange
         let member = try await OpenWindow.launch(rooms: 2, messages: 1)
         try await member.showRoomWithRows(member.rooms[0])
         var sweeps: [(standing: String, entries: [MenuSweep.Entry])] = []
 
-        // Act
         sweeps.append(("Full account, over a conversation", Self.shown(in: member)))
         member.scene.transport.answer(
             .get, AccountRestrictionCompositionTests.syncPath, status: 401, body: AccountRestrictionCompositionTests.lockedBody)
@@ -42,7 +40,6 @@ struct MenuChoicesMatrixTests {
         let url = try Self.folder().appending(path: "menu-choices.md")
         try Self.table(sweeps).write(to: url, atomically: true, encoding: .utf8)
 
-        // Assert
         let lockedOffers = Set(sweeps[1].entries.filter { $0.enabled && $0.target != nil }.map(\.path)).subtracting(Self.processWide)
         #expect(FileManager.default.fileExists(atPath: url.path(percentEncoded: false)))
         #expect(sweeps.allSatisfy { !$0.entries.isEmpty }, "\(sweeps.map { "\($0.standing): \($0.entries.count)" })")

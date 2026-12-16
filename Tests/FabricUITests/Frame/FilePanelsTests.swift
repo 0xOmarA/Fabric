@@ -21,15 +21,12 @@ struct FilePanelsTests {
 
     /// A panel runs as a sheet on the window on screen that asked for it, and its answer is what the user chose.
     @Test func panelRunsAsASheetOnTheWindowThatAskedForIt() {
-        // Arrange
         let record = PanelRecord(answer: [Self.picture])
         let window = ShownWindow.make()
         var chosen: [[URL]] = []
 
-        // Act
         record.panels.choose(.openFiles(visual: true), on: window) { chosen.append($0) }
 
-        // Assert
         #expect(record.asked == [.openFiles(visual: true)])
         #expect(record.windows.count == 1 && record.windows.first === window)
         #expect(chosen == [[Self.picture]])
@@ -38,17 +35,14 @@ struct FilePanelsTests {
     /// With no window, or a window that is not on screen (where AppKit would run the sheet as a panel of its own,
     /// centred on the main display), no panel runs and nothing is chosen.
     @Test func noPanelRunsWithoutAWindowOnScreen() {
-        // Arrange
         let record = PanelRecord(answer: [Self.picture])
         let hidden = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
         hidden.isReleasedWhenClosed = false
         var chosen: [[URL]] = []
 
-        // Act
         record.panels.choose(.openFile, on: nil) { chosen.append($0) }
         record.panels.choose(.openFile, on: hidden) { chosen.append($0) }
 
-        // Assert
         #expect(record.asked.isEmpty)
         #expect(chosen == [[], []])
     }
@@ -56,18 +50,15 @@ struct FilePanelsTests {
     /// The file chooser behind Export Logs and the key export and import runs a save panel offering the suggested name
     /// and an open panel for one file, each as a sheet on the window it is given, and answers the file or nil.
     @Test func fileChooserRunsItsPanelsAsSheetsOnTheWindowItIsGiven() {
-        // Arrange
         let destination = URL(filePath: "/Users/ava/Desktop/fabric-logs.txt")
         let saving = PanelRecord(answer: [destination])
         let opening = PanelRecord(answer: [])
         let window = ShownWindow.make()
         var answers: [URL?] = []
 
-        // Act
         PanelFileChooser(panels: saving.panels).chooseExportDestination(suggestedName: "fabric-logs.txt", on: window) { answers.append($0) }
         PanelFileChooser(panels: opening.panels).chooseImportSource(on: window) { answers.append($0) }
 
-        // Assert
         #expect(saving.asked == [.save(suggestedName: "fabric-logs.txt")])
         #expect(opening.asked == [.openFile])
         #expect((saving.windows + opening.windows).allSatisfy { $0 === window })
@@ -77,18 +68,15 @@ struct FilePanelsTests {
     /// Choose Photo… in an account's form runs an open panel for one picture as a sheet on the window it is given (the
     /// Settings window the form is in); the chosen file becomes the photo, and a cancelled panel does nothing.
     @Test func accountFormsChoosePhotoIsASheetOnItsWindow() throws {
-        // Arrange
         let choosing = PanelRecord(answer: [Self.picture])
         let cancelling = PanelRecord(answer: [])
         var performed: [AccountFormAction] = []
         let facts = try Self.facts()
         let window = ShownWindow.make()
 
-        // Act
         AccountFormModel(facts: facts, chooser: PanelFileChooser(panels: choosing.panels)) { performed.append($0) }.choosePhoto(on: window)
         AccountFormModel(facts: facts, chooser: PanelFileChooser(panels: cancelling.panels)) { performed.append($0) }.choosePhoto(on: window)
 
-        // Assert
         #expect(choosing.asked == [.openPicture] && cancelling.asked == [.openPicture])
         #expect((choosing.windows + cancelling.windows).allSatisfy { $0 === window })
         #expect(performed == [.choosePhoto(Self.picture)])
@@ -97,7 +85,6 @@ struct FilePanelsTests {
     /// `HostWindowReader` behind a SwiftUI view reads the window the view is in, among the app's windows: the window a
     /// SwiftUI form hands its panel.
     @Test func hostWindowReaderReadsTheWindowTheViewIsIn() {
-        // Arrange
         _ = NSApplication.shared
         let host = HostWindow()
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: true)
@@ -105,11 +92,9 @@ struct FilePanelsTests {
         let view = NSHostingView(rootView: Text("Export Logs…").background(HostWindowReader(host: host)))
         let before = host.window
 
-        // Act
         window.contentView = view
         view.layoutSubtreeIfNeeded()
 
-        // Assert
         #expect(before == nil)
         #expect(host.window === window)
     }

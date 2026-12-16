@@ -20,15 +20,12 @@ struct BlankReplyTests {
 
     /// Empty, spaces and line breaks open the conversation; words are a reply.
     @Test func aBlankReplyOpensTheConversationAndSendsNothing() throws {
-        // Arrange
         let blanks = try ["", "   ", " \n\t "].map(Self.delivered)
         let words = try Self.delivered("on my way")
 
-        // Act
         let decodedBlanks = blanks.map(NotificationResponse.decode)
         let decodedWords = NotificationResponse.decode(words)
 
-        // Assert
         #expect(decodedBlanks == Array(repeating: .response(.open(Self.destination)), count: 3))
         #expect(decodedWords == .response(.reply(Self.destination, UserText("on my way"))))
     }

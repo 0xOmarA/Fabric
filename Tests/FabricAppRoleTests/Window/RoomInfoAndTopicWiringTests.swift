@@ -40,16 +40,13 @@ struct RoomInfoAndTopicWiringTests {
     /// The live Settings tab offers the rules for the room version, in display order.
     @Test(arguments: versions)
     func settingsOfferTheRoomsJoinRules(_ version: VersionCase) async throws {
-        // Arrange
         let create = SceneState(type: "m.room.create", content: version.create)
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [create, .roomAdmin]])
 
-        // Act
         let sheet = try await open.roomDetails(.settings)
         let settings = sheet.settings as? RoomSettingsTabController
         await open.close()
 
-        // Assert
         #expect(settings?.model.joinRules == version.offered)
     }
 
@@ -57,12 +54,10 @@ struct RoomInfoAndTopicWiringTests {
     /// that many characters, and records no `m.room.topic` state write. It waits for the window's message itself before
     /// reading it (UNSTABLE 14:37: read right after the commands settled, it was once read before it was said).
     @Test func overlongSlashTopicInTheComposerSaysTheLimitAndRecordsNoTopic() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.openRoom(open.rooms[0])
         let topic = String(repeating: "t", count: RoomTopicLimit.maximum + 1)
 
-        // Act
         await open.sendInComposer("/topic " + topic)
         await open.scene.prompts.informations(atLeast: 1)
         await open.commandsSettled()
@@ -70,7 +65,6 @@ struct RoomInfoAndTopicWiringTests {
         let writes = try await open.recordedPayloads(of: SetStateKind.self).map(\.command.eventType.rawValue)
         await open.close()
 
-        // Assert
         #expect(told == [RoomCopy.refusal(.topicTooLong(maximum: RoomTopicLimit.maximum))])
         #expect(!writes.contains("m.room.topic"))
     }

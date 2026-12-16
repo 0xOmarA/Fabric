@@ -13,56 +13,44 @@ struct BundleAttributionTests {
     /// The room's state is not applied yet (its encryption is unknown), so its members are not followed: the import
     /// waits for it, even with the inviter's list queried.
     @Test func roomWithoutAppliedStateIsWaitedFor() async throws {
-        // Arrange
         let unit = try await AttributionUnit.make(encryption: .unknown)
         try await unit.follow(unit.inviter, as: .queried)
 
-        // Act
         let readiness = try await unit.readiness(now: unit.arrivedPlus(hours: 1))
 
-        // Assert
         #expect(readiness == AttributionReadings(both: .waiting(.roomState)))
     }
 
     /// Nobody follows the inviter's device list, so its devices can never be stored: the import waits, and starts
     /// following it itself.
     @Test func unfollowedInviterIsWaitedFor() async throws {
-        // Arrange
         let unit = try await AttributionUnit.make(encryption: AttributionUnit.encrypted)
 
-        // Act
         let readiness = try await unit.readiness(now: unit.arrivedPlus(hours: 1))
 
-        // Assert
         #expect(readiness == AttributionReadings(both: .waiting(.inviterNotFollowed)))
     }
 
     /// The inviter's list is followed but not queried yet, or queried and dirty again: the import waits for the query.
     @Test(arguments: [FollowedList.neverQueried, .dirty])
     func inviterListAwaitingAQueryIsWaitedFor(list: FollowedList) async throws {
-        // Arrange
         let unit = try await AttributionUnit.make(encryption: AttributionUnit.encrypted)
         try await unit.follow(unit.inviter, as: list)
 
-        // Act
         let readiness = try await unit.readiness(now: unit.arrivedPlus(hours: 1))
 
-        // Assert
         #expect(readiness == AttributionReadings(both: .waiting(.deviceLists)))
     }
 
     /// The inviter's list is queried but another followed member's list still waits for its query: the import waits,
     /// since that member may own some of the sessions.
     @Test func anotherFollowedListAwaitingAQueryIsWaitedFor() async throws {
-        // Arrange
         let unit = try await AttributionUnit.make(encryption: AttributionUnit.encrypted)
         try await unit.follow(unit.inviter, as: .queried)
         try await unit.follow(try UserId("@carol:fabric.test"), as: .neverQueried)
 
-        // Act
         let readiness = try await unit.readiness(now: unit.arrivedPlus(hours: 1))
 
-        // Assert
         #expect(readiness == AttributionReadings(both: .waiting(.deviceLists)))
     }
 
@@ -70,30 +58,24 @@ struct BundleAttributionTests {
     /// counts: its server could not answer): nothing more can name the sessions, so the wait is over.
     @Test(arguments: [FollowedList.queried, .failing])
     func queriedListsEndTheWait(list: FollowedList) async throws {
-        // Arrange
         let unit = try await AttributionUnit.make(encryption: AttributionUnit.encrypted)
         try await unit.follow(unit.inviter, as: list)
         try await unit.follow(try UserId("@carol:fabric.test"), as: .queried)
 
-        // Act
         let readiness = try await unit.readiness(now: unit.arrivedPlus(hours: 1))
 
-        // Assert
         #expect(readiness == AttributionReadings(both: .settled))
     }
 
     /// Nothing is known (room state, inviter's list), yet the bundle arrived more than 48 hours ago: the wait ends
     /// there, so a bundle never waits forever; at 47 hours, and with the homeserver's clock unknown, it still waits.
     @Test func waitEndsTwoDaysAfterTheBundleArrived() async throws {
-        // Arrange
         let unit = try await AttributionUnit.make(encryption: .unknown)
 
-        // Act
         let after49Hours = try await unit.readiness(now: unit.arrivedPlus(hours: 49))
         let after47Hours = try await unit.readiness(now: unit.arrivedPlus(hours: 47))
         let clockUnknown = try await unit.readiness(now: .unknown(.notYetLoaded))
 
-        // Assert
         #expect(after49Hours == AttributionReadings(both: .settled))
         #expect(after47Hours == AttributionReadings(both: .waiting(.roomState)))
         #expect(clockUnknown == AttributionReadings(both: .waiting(.roomState)))
@@ -102,20 +84,17 @@ struct BundleAttributionTests {
     /// A waiting bundle's sessions are held for its room and inviter until dropped, and only for the bundle they were
     /// decoded from: once a newer bundle from the same inviter replaced it, the held sessions are not offered for it.
     @Test func heldSessionsBelongToTheirBundleOnly() async throws {
-        // Arrange
         let unit = try await AttributionUnit.make(encryption: AttributionUnit.encrypted)
         let first = try await unit.bundle()
         let held = BundleHeldCopies()
         held.keep(BundleCopies(bundle: first, copies: [], undecodable: 2))
         let replacement = try await unit.replaceBundle()
 
-        // Act
         let forFirst = held.copies(for: first)?.undecodable
         let forReplacement = held.copies(for: replacement)?.undecodable
         held.drop(first)
         let afterDrop = held.copies(for: first)?.undecodable
 
-        // Assert
         #expect(forFirst == 2)
         #expect(forReplacement == nil)
         #expect(afterDrop == nil)

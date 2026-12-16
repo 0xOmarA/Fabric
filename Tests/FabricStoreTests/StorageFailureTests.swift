@@ -20,12 +20,10 @@ struct StorageFailureTests {
     /// they were, and once space is back the same transaction commits once. A dry run of the transaction on an identical
     /// twin store lists the writes, so a write the matrix missed, or one that failed elsewhere, fails the test.
     @Test func storageFailuresNeverDeleteData() async throws {
-        // Arrange
         let plan = try await MatrixStore.dryRun()
         let store = try await MatrixStore.make(named: "matrix")
         let before = try await store.reading()
 
-        // Act
         var outcomes: [MatrixOutcome] = []
         for position in plan.writes {
             outcomes.append(try await store.attempt(.fullUntilReleased, atPosition: position))
@@ -33,7 +31,6 @@ struct StorageFailureTests {
         try await store.insertBulk()
         let resumed = try await store.fixture.labels()
 
-        // Assert
         #expect(plan.writes.count >= 4, "the bulk transaction wrote \(plan.writes.count) times")
         #expect(outcomes.map(\.position) == plan.writes)
         #expect(outcomes.allSatisfy { $0.failure == .diskFull }, "\(outcomes.filter { $0.failure != .diskFull })")
@@ -47,12 +44,10 @@ struct StorageFailureTests {
     /// storage failure that rolls back the whole transaction (backbone 5.2, 2.7): the committed rows, the database file
     /// and the log's committed frames stay as they were, and the transaction then commits once.
     @Test func ioErrorAtEveryCallIsTransientWithItsCodeAndDeletesNothing() async throws {
-        // Arrange
         let plan = try await MatrixStore.dryRun()
         let store = try await MatrixStore.make(named: "matrix")
         let before = try await store.reading()
 
-        // Act
         var outcomes: [MatrixOutcome] = []
         for position in plan.calls {
             outcomes.append(try await store.attempt(.ioError, atPosition: position))
@@ -60,7 +55,6 @@ struct StorageFailureTests {
         try await store.insertBulk()
         let resumed = try await store.fixture.labels()
 
-        // Assert
         let codes = plan.calls.map { MatrixStore.ioErrorCode(of: plan.operations[$0]) }
         #expect(plan.calls.contains { MatrixStore.isSync(plan.operations[$0]) })
         #expect(outcomes.map(\.failure) == codes.map { StoreFailure.io(code: $0) })
@@ -74,14 +68,12 @@ struct StorageFailureTests {
     /// BB-A10 storage part, key unavailable: a write that needs the sealing key fails with the typed wait
     /// and leaves the store's rows and file bytes unchanged.
     @Test func unavailableSealingKeyWritesNothing() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let writer = try await fixture.writer()
         try await writer.insertProbe(label: "kept")
         let fileBefore = try FileBytes.digest(fixture.store.paths.store)
         fixture.keys.makeUnavailable(.interactionRequired)
 
-        // Act
         let failure = await #expect(throws: StoreFailure.self) {
             _ = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) { txn throws(StoreFailure) in
                 try txn.execute(ProbeInsert.item, Parameters("!r:example.org", "unsealed part", Int64(1)), effect: .bookkeeping)
@@ -90,7 +82,6 @@ struct StorageFailureTests {
             }
         }
 
-        // Assert
         #expect(failure == .sealingKeyUnavailable(.interactionRequired))
         #expect(try await fixture.labels() == ["kept"])
         #expect(try FileBytes.digest(fixture.store.paths.store) == fileBefore)

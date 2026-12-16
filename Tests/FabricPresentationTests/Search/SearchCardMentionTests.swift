@@ -20,7 +20,6 @@ struct SearchCardMentionTests {
     /// "Alice (IT)"; the index holds "Alice (IT) @dana:example.org and Alice (IT) @erin:example.org, done". The card
     /// reads "Dana Scully and @erin:example.org, done".
     @Test func aCardReadsMentionsAsThePillsDo() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Cards", members: [PresentationStore.alice])
         let dana = try UserId("@dana:example.org")
@@ -39,11 +38,9 @@ struct SearchCardMentionTests {
             event: try EventId("$card"), room: Self.room, key: SearchDocKey(rawValue: 1),
             text: UserText("Alice (IT) @dana:example.org and Alice (IT) @erin:example.org, done"), kind: .message, emphasis: .queryTerms)
 
-        // Act
         let previews = await describer.previews(of: [hit], query: "done", now: Date(timeIntervalSince1970: 1_700_000_200))
         await store.release()
 
-        // Assert
         #expect(previews.map(\.body) == ["Dana Scully and @erin:example.org, done"])
     }
 }

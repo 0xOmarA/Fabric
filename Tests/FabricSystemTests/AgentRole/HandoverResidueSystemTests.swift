@@ -30,7 +30,6 @@ struct HandoverResidueSystemTests {
     /// owner's idle wakeups, and its store has gained only the rows of the ten messages in between.
     @Test func handoversLeaveNoResidue() async throws {
         try await HostRig.with(named: "handovers") { rig in
-            // Arrange
             IdleServer.answer(rig.server)
             let agent = try await rig.launch(.agent)
             try await agent.command("setAuthorization", ["value": "authorized"])
@@ -54,7 +53,6 @@ struct HandoverResidueSystemTests {
             }
             let middle = try await MemberResidue.read(agent, account: account.key, rig: rig)
 
-            // Act
             for _ in 0..<HandoverRounds.half {
                 generation = try await rounds.round(after: generation)
                 leases.append(try await MemberResidue.read(agent, account: account.key, rig: rig))
@@ -62,7 +60,6 @@ struct HandoverResidueSystemTests {
             }
             let last = try await MemberResidue.read(agent, account: account.key, rig: rig)
 
-            // Assert
             let center = try agent.member.environment.center.state()
             let replies = await bob.messages(in: room).compactMap(\.body).filter { $0.hasPrefix("from alice ") }
             let count = 2 * HandoverRounds.half

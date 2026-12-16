@@ -17,7 +17,6 @@ struct HoverCostTests {
     /// walks at most the rows on screen, and the two rows whose hover look it moves in a frame where the hovered message
     /// changes; a frame where the hovered message stays the same redraws nothing.
     @Test func scrollingUnderARestingPointerCostsAFewHitTestsAndRedrawsNothingUnchanged() async throws {
-        // Arrange
         let scene = try await HoverScene.make(direction: .leftToRight, messages: 200, threadOn: 196)
         let timeline = scene.window.timeline
         for index in timeline.displayed.indices {
@@ -28,7 +27,6 @@ struct HoverCostTests {
         pointer.move(to: resting)
         timeline.pointerSource = { resting }
 
-        // Act
         var frames: [(hitTests: Int, lookChanges: Int, rowVisits: Int, onScreen: Int, loaded: Int, changed: Bool)] = []
         for _ in 0..<40 {
             let before = timeline.hoveredItem
@@ -41,7 +39,6 @@ struct HoverCostTests {
         }
         await scene.close()
 
-        // Assert
         let unchanged = frames.filter { !$0.changed }
         #expect(frames.contains { $0.loaded > 3 * $0.onScreen }, "the table holds far more rows than show: \(frames.map(\.loaded))")
         #expect(unchanged.count > 20, "most frames keep the hovered message: \(frames.map(\.changed))")
@@ -54,13 +51,11 @@ struct HoverCostTests {
     /// The pointer moves 2 pt at a time within one message, 30 moves: each move costs one hit test, walks no row and
     /// redraws nothing.
     @Test func movingWithinOneMessageCostsOneHitTestAndRedrawsNothing() async throws {
-        // Arrange
         let scene = try await HoverScene.make(direction: .leftToRight, messages: 200)
         let pointer = PointerPath(window: scene.window.window)
         let start = scene.inLowerRowAwayFromBar
         pointer.move(to: start)
 
-        // Act
         var moves: [(hitTests: Int, lookChanges: Int, rowVisits: Int)] = []
         for step in 1...30 {
             HoverWork.reset()
@@ -70,7 +65,6 @@ struct HoverCostTests {
         let hovered = scene.state()
         await scene.close()
 
-        // Assert
         #expect(hovered == scene.hoveredLower, "\(hovered)")
         #expect(moves.allSatisfy { $0.hitTests == 1 && $0.lookChanges == 0 && $0.rowVisits == 0 }, "\(moves)")
     }

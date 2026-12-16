@@ -21,7 +21,6 @@ struct DetailsCompositionTests {
     /// in the right card naming the other person, a space its sheet from Space Details… with no Members tab, and with no
     /// conversation shown nothing opens; ⌥⌘I again closes what is open.
     @Test func detailsOpenInTheirFormPerKind() async throws {
-        // Arrange
         let carol = try UserId("@carol:fabric.test")
         let direct = try RoomId("!carol-direct:fabric.test")
         let space = try RoomId("!space:fabric.test")
@@ -31,7 +30,6 @@ struct DetailsCompositionTests {
         await open.scene.settle { open.session.listModel.content.items.contains { $0.id == direct && $0.directness == .direct } }
         let window = open.window
 
-        // Act
         try await open.show(open.rooms[0])
         await open.scene.settle { window.headerFacts != nil }
         window.perform(.toggleInspector)
@@ -62,7 +60,6 @@ struct DetailsCompositionTests {
         let nothingShown = window.details.form
         await open.close()
 
-        // Assert
         #expect(roomForm == .sheet)
         #expect(roomTabs?.prefix(2) == [.about, .members])
         #expect(roomWidth == 580)
@@ -85,7 +82,6 @@ struct DetailsCompositionTests {
     /// Leave Space… in a space's sheet asks once and leaves that space, not the conversation on screen: the leave goes
     /// to the space's `/leave` (refused here, so the scene ends) and none to the shown room's; the sheet closes.
     @Test func leaveSpaceLeavesTheSpaceItsSheetShows() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, space: "Work", spaceChildren: [0])
         let transport = open.scene.transport
         let spaceLeave = "/_matrix/client/v3/rooms/!space:fabric.test/leave"
@@ -97,7 +93,6 @@ struct DetailsCompositionTests {
         await open.commandsSettled()
         let sheet = try #require(window.details.sheet)
 
-        // Act
         sheet.handle(.leaveSpace)
         await open.commandsSettled()
         let asked = open.scene.prompts.confirmations.count
@@ -106,7 +101,6 @@ struct DetailsCompositionTests {
         let form = window.details.form
         await open.close()
 
-        // Assert
         #expect(asked == 1)
         #expect(spaceLeaves == 1)
         #expect(roomLeaves == 0)
@@ -116,13 +110,11 @@ struct DetailsCompositionTests {
     /// A second ⌥⌘I while the first open still reads the store closes it before anything shows, so no sheet opens (none
     /// queued behind another); Space Details… while a conversation's details read leaves the space's sheet alone.
     @Test func aSecondOpenWhileTheFirstReadsShowsOnlyTheLatest() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, space: "Work", spaceChildren: [0])
         let window = open.window
         try await open.show(open.rooms[0])
         await open.scene.settle { window.headerFacts != nil }
 
-        // Act
         window.perform(.toggleInspector)
         let reading = window.details.opening
         window.perform(.toggleInspector)
@@ -136,7 +128,6 @@ struct DetailsCompositionTests {
         let latestTabs = window.details.sheet?.content.tabs
         await open.close()
 
-        // Assert
         #expect(reading == open.rooms[0])
         #expect(twice == DetailsForm.none)
         #expect(stillReading == nil)
@@ -147,7 +138,6 @@ struct DetailsCompositionTests {
     /// A conversation's sheet closes when another conversation is selected; a space's sheet stays; the profile panel
     /// gives up the right card's header slot and its details when the card takes other content (View › Members).
     @Test func detailsCloseWithTheirConversationAndThePanelGivesUpTheCard() async throws {
-        // Arrange
         let carol = try UserId("@carol:fabric.test")
         let direct = try RoomId("!carol-direct:fabric.test")
         let open = try await OpenWindow.launch(rooms: 2, space: "Work", spaceChildren: [0]) { scene, _ in
@@ -161,7 +151,6 @@ struct DetailsCompositionTests {
         await open.commandsSettled()
         let opened = window.details.form
 
-        // Act
         try await open.show(open.rooms[1])
         let afterSelection = window.details.form
         window.showSpaceDetails(Self.space)
@@ -179,7 +168,6 @@ struct DetailsCompositionTests {
         let inspector = window.inspector.content
         await open.close()
 
-        // Assert
         #expect(opened == .sheet)
         #expect(afterSelection == DetailsForm.none)
         #expect(spaceAfterSelection == Self.space)
@@ -194,7 +182,6 @@ struct DetailsCompositionTests {
     /// and once the server's rules come back through sync the pill reads Alerts Hidden and its menu's checkmark sits on
     /// Hide Alerts, whose subtitle says nothing from the conversation notifies.
     @Test func notificationPillMovesOnTheEcho() async throws {
-        // Arrange
         let rules = RoomNotificationsCompositionTests.self
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             rules.script(scene.transport, before: rules.ruleset(), after: rules.ruleset(override: [rules.muteRule]), put: rules.overridePath)
@@ -209,7 +196,6 @@ struct DetailsCompositionTests {
         let sheet = try #require(window.details.sheet)
         let before = sheet.content.notifications
 
-        // Act
         sheet.handle(.notificationLevel(.hidden))
         await open.scene.settle { sheet.content.notifications == .hidden }
         let after = sheet.content.notifications
@@ -219,7 +205,6 @@ struct DetailsCompositionTests {
         let roomRules = open.scene.transport.count(.put, rules.roomRulePath)
         await open.close()
 
-        // Assert
         #expect(before == .defaultLevel(.everyMessage))
         #expect(after == .hidden)
         #expect(pill == L10n.detailsLevelHidden())
@@ -232,7 +217,6 @@ struct DetailsCompositionTests {
     /// The favourite pill follows the room's tags while the sheet is open: a sync that tags the conversation
     /// `m.favourite` (from another device, here) fills its star.
     @Test func favouritePillFollowsTheTagsEcho() async throws {
-        // Arrange
         let echo =
             #"{"next_batch":"s2","rooms":{"join":{"!room0:fabric.test":{"account_data":{"events":[{"type":"m.tag","content":{"tags":{"m.favourite":{"order":0.5}}}}]}}}}}"#
         let open = try await OpenWindow.launch(rooms: 1)
@@ -245,14 +229,12 @@ struct DetailsCompositionTests {
         let sheet = try #require(window.details.sheet)
         let before = sheet.content.star
 
-        // Act
         open.scene.transport.answer(.get, RoomLinksCompositionTests.syncPath, status: 200, body: echo)
         await open.scene.settle { sheet.content.star == .on }
         let after = sheet.content.star
         let symbol = sheet.header.favourite.symbol
         await open.close()
 
-        // Assert
         #expect(before == .off)
         #expect(after == .on)
         #expect(symbol == .starFill)
@@ -271,7 +253,6 @@ struct DetailsPersonPageTests {
     /// After the New Message draft closed, the first View › Show Details opens the details while the conversation's facts
     /// are read again (they were once cleared until the read ended, and the first press did nothing).
     @Test func personPageMessageAndVerifyActOnThePagesPerson() async throws {
-        // Arrange
         let alice = DetailsCompositionTests.alice
         let bench = try await WindowBench.launch(rooms: 1)
         let window = bench.window
@@ -287,7 +268,6 @@ struct DetailsPersonPageTests {
             return try #require(sheet.pages.last?.profile)
         }
 
-        // Act
         let page = try await openPage(false)
         page.buttons.first?.performClick(nil)
         await bench.scene.settle { window.newMessage?.pane.people == [alice] && window.pane.newConversationComposer != nil }
@@ -313,7 +293,6 @@ struct DetailsPersonPageTests {
         }
         await bench.close()
 
-        // Assert
         #expect(page.buttons.first?.cell?.accessibilityLabel() == L10n.detailsMessage())
         #expect(page.buttons.first?.cell?.accessibilityHelp() == L10n.detailsMessagePerson(name: UserText(page.content.name)))
         #expect(messaged == [alice])

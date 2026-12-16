@@ -20,13 +20,11 @@ struct SpaceGraphClosureTests {
     /// B reads each once too and gives A at depth 1 and C at depth 2. The stored closures hold the same rooms,
     /// neither holds its own space, and the audit finds nothing.
     @Test func spaceCycleReadsEachSpaceEdgeOnce() async throws {
-        // Arrange
         let fixture = try await SpaceTestRooms.make()
         let spaces = fixture.rooms
         try await fixture.joinSpace(spaces.a, children: [spaces.b, spaces.c])
         try await fixture.joinSpace(spaces.b, children: [spaces.a])
 
-        // Act
         let belowA = try await fixture.countedWalk(from: spaces.a)
         let belowB = try await fixture.countedWalk(from: spaces.b)
         let closures = try await fixture.store.read { snapshot throws(StoreFailure) in
@@ -35,7 +33,6 @@ struct SpaceGraphClosureTests {
         }
         let audit = try await fixture.store.audit([spaces.a, spaces.b])
 
-        // Assert
         #expect(belowA.reads.sorted() == [spaces.a, spaces.b, spaces.c].sorted())
         #expect(belowA.depths == [spaces.b: 1, spaces.c: 1])
         #expect(belowB.reads.sorted() == [spaces.a, spaces.b, spaces.c].sorted())
@@ -49,16 +46,13 @@ struct SpaceGraphClosureTests {
     /// the first 16 spaces, one read per level, and records the 16 spaces below the top at depths 1 to 16; the stored
     /// closure of the top holds the same 16 spaces.
     @Test func spaceChainOfTwentyIsWalkedSixteenLevelsWithOneEdgeReadPerLevel() async throws {
-        // Arrange
         let fixture = try await SpaceTestRooms.make()
         let chain = (0..<20).map { RoomID.make("chain\($0)") }
         try await fixture.store.join(try zip(chain, chain.dropFirst()).map { parent, child in try SpaceTestRooms.space(parent, children: [child]) })
 
-        // Act
         let walk = try await fixture.countedWalk(from: chain[0])
         let top = try await fixture.store.read { snapshot throws(StoreFailure) in try SpaceChildren.descendants(of: chain[0], in: snapshot) }
 
-        // Assert
         #expect(walk.reads == Array(chain[0..<16]))
         #expect(walk.depths == Dictionary(uniqueKeysWithValues: (1...16).map { (chain[$0], Int64($0)) }))
         #expect(top == Array(chain[1...16]).sorted())
@@ -68,7 +62,6 @@ struct SpaceGraphClosureTests {
     /// timestamp and room ID; an invalid order counts as absent, and a child event with an empty `via` and a
     /// parent claim alone are not shown.
     @Test func childrenShowInSpecOrderWhileEmptyViasAndBareParentClaimsStayHidden() async throws {
-        // Arrange
         let fixture = try await SpaceTestRooms.make()
         let space = RoomID.make("ordered")
         let rooms = ["ord1", "ord2", "late", "early", "bad", "gone"].map(RoomID.make)
@@ -82,7 +75,6 @@ struct SpaceGraphClosureTests {
         ]
         let claimant = RoomID.make("claimant")
 
-        // Act
         try await fixture.store.join(space, state: try SummaryState.room(space, type: "m.space", extra: children))
         try await fixture.store.join(
             claimant,
@@ -90,7 +82,6 @@ struct SpaceGraphClosureTests {
                 claimant, extra: [try SummaryState.event("m.space.parent", space.rawValue, #"{"via":["example.org"]}"#, in: claimant)]))
         let ordered = try await fixture.store.read { snapshot throws(StoreFailure) in try SpaceChildren.ordered(of: space, in: snapshot) }
 
-        // Assert
         #expect(ordered == [rooms[1], rooms[0], rooms[3], rooms[4], rooms[2]])
     }
 }
@@ -102,7 +93,6 @@ struct SpaceParentTests {
     /// lets add children and once from one it does not: when the space is joined, only the first room shows
     /// under it, with no `m.space.child` event in the space.
     @Test func canonicalParentWithPowerIsShownAndOtherClaimsAreNot() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let space = RoomID.make("parentSpace")
         let endorsed = RoomID.make("endorsed")
@@ -117,12 +107,10 @@ struct SpaceParentTests {
                 members: [TestMember("@bob:example.org", "join")],
                 extra: [try SummaryState.event("m.space.parent", space.rawValue, parent, in: unendorsed, sender: "@bob:example.org")]))
 
-        // Act
         try await fixture.join(space, state: try SummaryState.room(space, type: "m.space", members: [TestMember("@bob:example.org", "join")]))
         let shown = try await fixture.read { snapshot throws(StoreFailure) in try SpaceChildren.ordered(of: space, in: snapshot) }
         let below = try await fixture.read { snapshot throws(StoreFailure) in try SpaceChildren.descendants(of: space, in: snapshot) }
 
-        // Assert
         #expect(shown == [endorsed])
         #expect(below == [endorsed])
     }

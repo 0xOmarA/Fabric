@@ -17,7 +17,6 @@ struct VisiblePicturesFirstCapabilityTests {
     /// The launch opens no conversation, so no picture is asked for before the test opens the room.
     @Test func everyPictureOnScreenIsDrawnAfterOpeningAConversationOfFortyPictures() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let sender = try await scenario.server.counterpart(prefix: "picture-sender", extensions: CapabilityServer.mediaExtensions)
             let reader = try await scenario.server.registerUser(prefix: "picture-reader")
             let room = try await sender.createRoom(named: "Forty pictures", members: [reader])
@@ -33,7 +32,6 @@ struct VisiblePicturesFirstCapabilityTests {
             let rule = try await app.listener.addRule(ProxyMatch(method: .get, path: "/media/.*thumbnail/"), .throttle(bytesPerSecond: 60_000))
             let start = app.time.continuous.now
 
-            // Act
             await app.act { session.open(room, origin: .keyboard) }
             var drive = PictureDrive(app: app, timeline: timeline, mark: mark, sent: sent)
             try await drive.drawViewport()
@@ -52,7 +50,6 @@ struct VisiblePicturesFirstCapabilityTests {
             try await drive.flushAnswers()
             try await app.listener.removeRule(rule)
 
-            // Assert
             let after = drive.counts
             print("FORTY pictures complete: \(after); starting listener open=\(before.inFlight)")
             let sentEvents = Set(sent.keys)

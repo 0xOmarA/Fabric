@@ -21,7 +21,6 @@ struct SyncEngineCatchUpWorkTests {
     /// events and the tracked users. Each stop lands at a different unit boundary, so every boundary is a resumption
     /// point of the same store; the reference committed every unit once, in order.
     @Test func catchUpStoppedAfterEachUnitInTurnAndRequestedAgainEqualsTheUninterruptedStore() async throws {
-        // Arrange
         let script = CatchUpScript()
         let units = try SyncBodies.units(script.catchUp(), frame: try SyncBodies.incremental(budget: script.budget)).count
         let reference = try await LocalEngine.make()
@@ -39,7 +38,6 @@ struct SyncEngineCatchUpWorkTests {
         var committed: [[Int]] = []
         var stoppedAt: [String?] = []
 
-        // Act
         for unit in 0..<(units - 1) {
             let stop = SyncStopSwitch()
             let log = UnitLog(stoppingAfter: .unit(unit, stop))
@@ -52,7 +50,6 @@ struct SyncEngineCatchUpWorkTests {
         _ = try await BootstrapJob(parts: interrupted.parts(budget: script.budget), stop: SyncStopSwitch()).drain()
         let actual = try await interrupted.read { snapshot throws(StoreFailure) in try CatchUpDigest.of(snapshot) }
 
-        // Assert
         #expect(units > 4)
         #expect(referenceUnits.indices == Array(0..<units))
         #expect(committed == (0..<(units - 1)).map { Array(0...$0) })
@@ -70,12 +67,10 @@ struct SyncEngineCatchUpWorkTests {
     /// `UnreadCounts` reads the gaps of one sequence by `timeline_gap_sequence`). The skeleton is applied under the
     /// production budget, in one unit, since only the catch-up's units are measured.
     @Test func catchUpUnitStepsAreEqualOnStoresOfFiveAndFiftyRooms() async throws {
-        // Arrange
         let script = CatchUpScript()
         let units = try SyncBodies.units(script.catchUp(), frame: try SyncBodies.incremental(budget: script.budget)).count
         var work: [Int: [Int64]] = [:]
 
-        // Act
         for stored in [5, 50] {
             let probe = UnitStepsProbe()
             let engine = try await LocalEngine.make(probes: [probe])
@@ -89,7 +84,6 @@ struct SyncEngineCatchUpWorkTests {
         let small = work[5] ?? []
         let large = work[50] ?? []
 
-        // Assert
         #expect(units > 4)
         #expect(small.count == units)
         #expect(large == small, "\(small) \(large)")

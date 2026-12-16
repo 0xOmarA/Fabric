@@ -23,7 +23,6 @@ struct ActivityFeedTests {
 
     @Test(arguments: [ActivityFeedDensity.detailed, .dense])
     func cardContentSharesTheRowClickTargetWhileButtonsKeepTheirOwn(_ density: ActivityFeedDensity) {
-        // Arrange
         let host = NSView(frame: CGRect(x: 0, y: 0, width: 800, height: 100))
         let row = ActivityNotificationRowView()
         row.frame = host.bounds
@@ -33,14 +32,12 @@ struct ActivityFeedTests {
                  cleared: false, selecting: false, focused: true) { _ in }
         row.layoutSubtreeIfNeeded()
 
-        // Act
         let visible = row.subviews.filter { !$0.isHidden && !$0.frame.isEmpty }
         let hits = visible.map { view in
             let point = CGPoint(x: view.frame.midX, y: view.frame.midY)
             return host.hitTest(row.convert(point, to: host))
         }
 
-        // Assert
         for (view, hit) in zip(visible, hits) {
             if let button = view as? NSButton {
                 #expect(hit === button || hit?.isDescendant(of: button) == true, "Click on \(button.accessibilityLabel() ?? "")")
@@ -128,32 +125,30 @@ struct ActivityFeedTests {
     }
 
     @Test func checkingARowAndOpeningItsDetailAreSeparateActions() throws {
-        // Arrange
         let row = ActivityNotificationRowView()
         var actions: [ActivityFeedAction] = []
         row.show(.init(id: "dm", sender: "Kai", context: "Direct message", preview: "Ready?", time: "09:21", unread: 2, total: 3),
                  density: .detailed, style: .system, cleared: false, selecting: true, focused: false) { actions.append($0) }
         let checkbox = try #require(row.subviews.compactMap { $0 as? NSButton }.first { $0.accessibilityLabel() == "Select notification, Kai, Direct message" })
-        // Act
+
         checkbox.performClick(nil)
         let activated = row.accessibilityPerformPress()
-        // Assert
+
         #expect(activated)
         #expect(actions == [.check("dm", range: false), .open("dm")])
         #expect(row.accessibilityLabel()?.contains("2 unread, 3 notifications") == true)
     }
 
     @Test func recycledRowsReplaceTheirTextStateAndActions() {
-        // Arrange
         let row = ActivityNotificationRowView()
         let old = ActivityFeedRow(id: "old", sender: "First account", context: "Mention", preview: "Old text", time: "09:03", unread: 1)
         let fresh = ActivityFeedRow(id: "fresh", sender: "New sender", context: "Thread", preview: "New text", time: "09:20", checked: true)
         var actions: [ActivityFeedAction] = []
         row.show(old, density: .dense, style: .system, cleared: false, selecting: false, focused: true) { actions.append($0) }
-        // Act
+
         row.show(fresh, density: .detailed, style: .system, cleared: true, selecting: true, focused: false) { actions.append($0) }
         let activated = row.accessibilityPerformPress()
-        // Assert
+
         #expect(activated)
         #expect(actions == [.open("fresh")])
         #expect(row.accessibilityLabel()?.contains("Old text") == false)
@@ -162,7 +157,6 @@ struct ActivityFeedTests {
     }
 
     @Test func aMixedFacetKeepsDisclosureSeparateFromChecking() throws {
-        // Arrange
         let checklist = ActivityFacetChecklist(frame: CGRect(x: 0, y: 0, width: 280, height: 90))
         var checked: [String] = []
         var disclosed: [String] = []
@@ -175,11 +169,11 @@ struct ActivityFeedTests {
         let parent = try #require(buttons.first { $0.title == "Mentions" })
         let expand = try #require(buttons.first { $0.accessibilityLabel() == "Expand Mentions" })
         let startedMixed = parent.state == .mixed
-        // Act
+
         expand.performClick(nil)
         let checkedAfterExpansion = checked
         parent.performClick(nil)
-        // Assert
+
         #expect(startedMixed)
         #expect(checkedAfterExpansion.isEmpty)
         #expect(checked == ["mentions"])
@@ -187,7 +181,6 @@ struct ActivityFeedTests {
     }
 
     @Test func aFlippedFilterCardHighlightsOnlyTheControlUnderThePointer() throws {
-        // Arrange
         let rect = CGRect(x: 0, y: 0, width: 300, height: 84)
         let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: true)
         defer { window.orderOut(nil) }
@@ -195,7 +188,6 @@ struct ActivityFeedTests {
         window.contentView = checklist
         let long = String(repeating: "A really long label ", count: 5)
 
-        // Act
         checklist.show([.init(id: "mentions", title: "Mentions", expanded: false),
                         .init(id: "topics", title: long),
                         .init(id: "team", title: "Team", help: "From teammates")])
@@ -204,7 +196,6 @@ struct ActivityFeedTests {
         let buttons = stack.arrangedSubviews.flatMap(\.subviews).compactMap { $0 as? ActivityFacetControl }.filter { !$0.isHidden }
         try #require(buttons.count == 4)
 
-        // Assert
         #expect(buttons[0].toolTip == nil && buttons[2].toolTip == long && buttons[3].toolTip == "From teammates")
         for button in buttons {
             let point = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
@@ -216,7 +207,6 @@ struct ActivityFeedTests {
     }
 
     @Test func filteringTheChecklistReusesTheSurvivingChoice() throws {
-        // Arrange
         let checklist = ActivityFacetChecklist(frame: CGRect(x: 0, y: 0, width: 280, height: 90))
         let blue = ActivityFacetOption(id: "blue", title: "Blue Horizon")
         let red = ActivityFacetOption(id: "red", title: "Red Lantern")
@@ -224,29 +214,24 @@ struct ActivityFeedTests {
         let stack = try #require(checklist.subviews.first as? NSStackView)
         let first = try #require(stack.arrangedSubviews.first)
 
-        // Act
         checklist.show([blue])
         let filtered = stack.arrangedSubviews
         checklist.show([red, blue])
 
-        // Assert
         #expect(filtered == [first])
         #expect(stack.arrangedSubviews.last === first)
     }
 
     @Test func aScopeSearchChecksTheKeyboardChoiceOrAnUnambiguousResult() {
-        // Arrange
         let checklist = ActivityFacetChecklist(frame: CGRect(x: 0, y: 0, width: 280, height: 90))
         let first = ActivityFacetOption(id: "print", title: "Print")
         let last = ActivityFacetOption(id: "product", title: "Product")
         var checks: [String] = []
         checklist.onCheck = { checks.append($0) }
 
-        // Act
         checklist.show([first, .init(id: "private", title: "Private", isEnabled: false), last])
         checklist.checkChoice()
 
-        // Assert
         #expect(checks.isEmpty)
         checklist.stepChoice(by: 1)
         checklist.stepChoice(by: 1)
@@ -264,25 +249,21 @@ struct ActivityFeedTests {
     }
 
     @Test func expandedFiltersFollowTheirParentInTheReadingOrder() throws {
-        // Arrange
         let checklist = ActivityFacetChecklist(frame: CGRect(x: 0, y: 0, width: 280, height: 90))
         let threads = ActivityFacetOption(id: "threads", title: "Threads")
         var mentions = ActivityFacetOption(id: "mentions", title: "Mentions", expanded: false)
         checklist.show([mentions, threads])
 
-        // Act
         mentions.expanded = true
         checklist.show([mentions, .init(id: "you", title: "You", indentation: 1), threads])
         let controls = try #require(checklist.accessibilityChildren() as? [NSButtonCell])
         let labels = controls.map { $0.accessibilityLabel() }
 
-        // Assert
         #expect(labels == ["Mentions", "Collapse Mentions", "You", "Threads"])
     }
 
     /// An AppKit tracking area can extend past the button. Only the topmost button under the pointer lights up.
     @Test func toolbarHoverFollowsTheClickTarget() throws {
-        // Arrange
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 80), styleMask: .borderless, backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         defer { window.close() }
@@ -296,30 +277,25 @@ struct ActivityFeedTests {
             with: .mouseMoved, location: point, modifierFlags: [], timestamp: 0, windowNumber: 0,
             context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
 
-        // Act
         first.mouseMoved(with: move)
         second.mouseMoved(with: move)
         let initial = (first.hovered, second.hovered)
         host.addSubview(NSView(frame: first.frame))
         first.mouseMoved(with: move)
 
-        // Assert
         #expect(initial.0 && !initial.1)
         #expect(!first.hovered)
     }
 
     @Test func anUnreadTabKeepsItsButtonAndSpokenCountWithoutABadge() throws {
-        // Arrange
         let feed = ActivityFeedPane()
         feed.show(ActivityFeedState(tabs: [.init(id: "threads", title: "Threads", unread: 2)], selectedTab: "threads", rows: []))
         let strip = try #require(feed.subviews.flatMap(\.subviews).compactMap { $0 as? TabStripView }.first)
         let button = try #require(strip.buttons.first)
         let counted = button.accessibilityLabel()
 
-        // Act
         feed.show(ActivityFeedState(tabs: [.init(id: "threads", title: "Threads", showsUnreadDot: true)], selectedTab: "threads", rows: []))
 
-        // Assert
         #expect(counted == "Threads, 2 unread")
         #expect(strip.buttons.first === button)
         #expect(button.accessibilityLabel() == "Threads, unread messages")
@@ -327,7 +303,6 @@ struct ActivityFeedTests {
     }
 
     @Test func switchingViewsReusesTheVisibleRowWithoutCarryingOverTheSource() throws {
-        // Arrange
         let feed = ActivityFeedPane()
         feed.frame.size = CGSize(width: 840, height: 520)
         let table = try #require(feed.keyboardTarget as? NSTableView)
@@ -340,7 +315,6 @@ struct ActivityFeedTests {
         let previous = try #require(table.view(atColumn: 0, row: start, makeIfNecessary: true) as? ActivityNotificationRowView)
         table.selectRowIndexes(IndexSet(integer: start), byExtendingSelection: false)
 
-        // Act
         feed.show(ActivityFeedState(tabs: tabs, selectedTab: "direct", rows: [], isLoading: true))
         feed.layoutSubtreeIfNeeded()
         let empty = table.numberOfRows == 0 && table.selectedRow == -1
@@ -352,7 +326,6 @@ struct ActivityFeedTests {
         feed.onAction = { if case .open(let id) = $0 { opened = id } }
         let accepted = current.accessibilityPerformPress()
 
-        // Assert
         #expect(empty)
         #expect(current === previous)
         #expect(current.accessibilityLabel() == after.spokenLabel)
@@ -360,7 +333,6 @@ struct ActivityFeedTests {
     }
 
     @Test func aLiveArrivalKeepsTheExistingRowsTrackingArea() throws {
-        // Arrange
         let feed = ActivityFeedPane()
         feed.frame.size = CGSize(width: 840, height: 520)
         let table = try #require(feed.keyboardTarget as? NSTableView)
@@ -372,13 +344,11 @@ struct ActivityFeedTests {
         let existing = try #require(table.view(atColumn: 0, row: existingIndex, makeIfNecessary: true) as? ActivityNotificationRowView)
         let tracking = try #require(existing.trackingAreas.first)
 
-        // Act
         feed.show(ActivityFeedState(tabs: [.init(id: "all", title: "All", unread: 1)], selectedTab: "all", rows: [newer, earlier]))
         feed.layoutSubtreeIfNeeded()
         let keptIndex = try checkedRow(1, of: table.numberOfRows, "activity after the new arrival")
         let kept = table.view(atColumn: 0, row: keptIndex, makeIfNecessary: true) as? ActivityNotificationRowView
 
-        // Assert
         #expect(kept === existing)
         #expect(kept?.trackingAreas.first === tracking)
     }
@@ -422,7 +392,6 @@ struct ActivityFeedTests {
     /// A relayout can send an enter to the stationary pointer after the keyboard moves focus.
     @Test(arguments: [ActivityFeedDensity.detailed, .dense])
     func keyboardActionsFollowFocusAcrossArrivalsAndRemovals(_ density: ActivityFeedDensity) throws {
-        // Arrange
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 840, height: 640), styleMask: .borderless, backing: .buffered, defer: true)
         defer { window.orderOut(nil) }
         let feed = ActivityFeedPane()
@@ -451,11 +420,9 @@ struct ActivityFeedTests {
         let move = try #require(NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: [], timestamp: 0,
                                                   windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
 
-        // Act
         feed.mouseMoved(with: move)
         try key(125, String(UnicodeScalar(NSDownArrowFunctionKey)!), [.function, .numericPad])
 
-        // Assert
         #expect(table.selectedRow == 1 && !bar.isHidden)
         first.onHover(point)
         mark.performClick(nil)
@@ -479,7 +446,6 @@ struct ActivityFeedTests {
 
     @Test(arguments: [400, 680, 940])
     func denseActionsReplaceMetadataWithoutMovingTheChannel(_ width: Int) throws {
-        // Arrange
         let row = ActivityNotificationRowView()
         let entry = ActivityFeedRow(id: "mention", sender: "Kai", context: "Mention in design", preview: "An update on tomorrow's review",
                                     time: "09:21", unread: 2, reason: image("at"))
@@ -494,11 +460,9 @@ struct ActivityFeedTests {
         #expect(context.isHidden == (width == 400))
         #expect(!timestamp.isHidden && !count.isHidden)
 
-        // Act
         row.showHover(true)
         row.layoutSubtreeIfNeeded()
 
-        // Assert
         #expect(context.frame == frame && context.isHidden == (width == 400))
         #expect(timestamp.isHidden && count.isHidden == (width == 400))
         if !context.isHidden {
@@ -539,7 +503,6 @@ struct ActivityFeedTests {
     }
 
     @Test func activityFilterAndResultsShareTheKeyboardWithoutOpeningAnItem() throws {
-        // Arrange
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 660, height: 480), styleMask: .borderless, backing: .buffered, defer: true)
         defer { window.orderOut(nil) }
         let feed = ActivityFeedPane()
@@ -553,7 +516,6 @@ struct ActivityFeedTests {
         feed.onAction = { actions.append($0) }
         feed.focusSearch()
 
-        // Act
         for code: UInt16 in [126, 53] {
             let editor = try #require(field.currentEditor() as? NSTextView)
             editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
@@ -570,7 +532,6 @@ struct ActivityFeedTests {
         editor.didChangeText()
         editor.doCommand(by: #selector(NSResponder.moveDown(_:)))
 
-        // Assert
         #expect(window.firstResponder === editor)
         #expect(actions == [.search("pending")])
     }
@@ -763,19 +724,18 @@ struct ActivityFeedTests {
 
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func rendersDetailedDenseMinimumAndBulk(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let detailed = CGSize(width: 630, height: 485)
         let dense = CGSize(width: 560, height: 400)
         let compact = CGSize(width: 320, height: 440)
         let bulk = CGSize(width: 520, height: 440)
-        // Act
+
         let renders = try [
             renderFeed(appearance, name: "detailed", size: detailed),
             renderFeed(appearance, name: "dense", size: dense, density: .dense, open: true),
             renderFeed(appearance, name: "minimum-large-text", size: compact, scale: 1.35),
             renderFeed(appearance, name: "bulk", size: bulk, bulk: true),
         ]
-        // Assert
+
         for (bitmap, size) in zip(renders, [detailed, dense, compact, bulk]) {
             #expect(bitmap.pixelsWide == Int(size.width * 2))
             #expect(bitmap.pixelsHigh == Int(size.height * 2))

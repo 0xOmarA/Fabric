@@ -12,7 +12,6 @@ struct SettingsHoverReadingTests {
     /// Every button keeps its role, its name and whether it is enabled while the pointer is over the first one, and the
     /// pointer did light that button (so the reading is taken in the hovered state, not at rest).
     @Test func hoverLeavesWhatVoiceOverReads() throws {
-        // Arrange
         DrawnTextReader.enable()
         let cursor = PointerCursor()
         cursor.show = { _ in }
@@ -36,7 +35,6 @@ struct SettingsHoverReadingTests {
         let before = Self.reading(of: host)
         let restPixel = try Self.pixel(of: host, at: fill)
 
-        // Act
         let event = try #require(
             NSEvent.mouseEvent(
                 with: .mouseMoved, location: over, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0,
@@ -48,7 +46,6 @@ struct SettingsHoverReadingTests {
         let during = Self.reading(of: host)
         window.close()
 
-        // Assert
         #expect(hoveredPixel != restPixel, "the pointer did not light the button")
         #expect(["Try Again", "Continue", "Sign Out", "Close"].allSatisfy { title in before.contains { $0.contains("\"\(title)\"") } }, "\(before)")
         #expect(during == before)

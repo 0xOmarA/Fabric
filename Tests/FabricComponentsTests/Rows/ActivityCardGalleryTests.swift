@@ -12,7 +12,6 @@ struct ActivityCardGalleryTests {
     /// An inset error, square corners, a missing keyboard outline, or a hover wash over selection fails here.
     @Test(arguments: ActivityCardGalleryTests.widths, ComponentGalleryAppearance.allCases)
     func mentionSelectionRetainsTheNeutralGutterAndFocusEdge(width: CGFloat, appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let bounds = CGRect(x: 0, y: 0, width: width, height: ActivityCardGeometry.mentionHeight)
         let card = ActivityCardGeometry.mention(in: bounds).card
         let field = ActivityCardField(fill: Self.colour(30))
@@ -26,7 +25,6 @@ struct ActivityCardGalleryTests {
         field.addSubview(surface)
         surface.frame = card
 
-        // Act
         let renders = try samples.map { sample in
             surface.showHover(sample.hover)
             surface.showSelection(sample.selected, emphasized: sample.focus)
@@ -40,7 +38,6 @@ struct ActivityCardGalleryTests {
             )
         }
 
-        // Assert
         #expect(card.width == width - 16 && card.height == bounds.height - 6)
         for (sample, pixels) in zip(samples, renders) {
             #expect(pixels.outside == 30)
@@ -53,13 +50,10 @@ struct ActivityCardGalleryTests {
     /// Context, sender and preview retain their own frames as the row compresses. The former sidebar pitch fails.
     @Test(arguments: ActivityCardGalleryTests.widths)
     func mentionKeepsTextAndPortraitWithinItsCard(width: CGFloat) {
-        // Arrange
         let bounds = CGRect(x: 0, y: 0, width: width, height: ActivityCardGeometry.mentionHeight)
 
-        // Act
         let frames = ActivityCardGeometry.mention(in: bounds)
 
-        // Assert
         #expect(bounds.height == 99)
         #expect(frames.context.maxY < frames.sender.minY)
         #expect(frames.portrait.width == 28 && frames.portrait.height == 28)
@@ -72,15 +66,12 @@ struct ActivityCardGalleryTests {
     /// An unread band cannot replace the card's border or tint the message above it.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func threadTintLeavesItsBorderAndEarlierMessageIntact(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 260, height: 154)
         let view = ThreadPaint(palette: Self.palette(appearance))
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in view })
         let image = try #require(bitmap.cgImage)
 
-        // Assert
         #expect(try Self.red(image, at: CGPoint(x: 130, y: 38)) == 160)
         #expect(try Self.red(image, at: CGPoint(x: 130, y: 110)) == Self.rest(appearance))
         #expect(try Self.red(image, at: CGPoint(x: 0, y: 38)) == 70)
@@ -89,7 +80,6 @@ struct ActivityCardGalleryTests {
     /// The full Mentions view uses the kit's measured picture slot and focused card in every appearance.
     @Test(arguments: ActivityCardGalleryTests.widths, ComponentGalleryAppearance.allCases)
     func mountedMentionPaintsItsPictureAndKeyboardEdge(width: CGFloat, appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let event = try EventId("$mounted:example.org")
         let user = try UserId("@tern:example.org")
         let font = NSFont.systemFont(ofSize: 13)
@@ -105,14 +95,12 @@ struct ActivityCardGalleryTests {
             event: event, address: nil, context: "Landing · 09:00", sender: "Tern",
             excerpt: "A message for the new tide.", picture: .photo(user, photo))
 
-        // Act
         card.show(content) { true }
         card.isSelected = true
         card.isEmphasized = true
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: width, height: 99), appearance: appearance) { _ in card })
         let image = try #require(bitmap.cgImage)
 
-        // Assert
         #expect(card.portrait.frame == CGRect(x: 20, y: 34, width: 28, height: 28))
         #expect(try Self.red(image, at: CGPoint(x: 34, y: 51)) == 240)
         #expect(try Self.red(image, at: CGPoint(x: 9.5, y: 48)) == 220)
@@ -122,7 +110,6 @@ struct ActivityCardGalleryTests {
 
     /// A stale delivery for the same address cannot change the newly reused event or its accessible open action.
     @Test func reusedMentionCardKeepsTheCurrentEventAndPortrait() throws {
-        // Arrange
         let previous = try EventId("$old:example.org")
         let current = try EventId("$new:example.org")
         let address = try MxcUri("mxc://example.org/picture")
@@ -141,7 +128,6 @@ struct ActivityCardGalleryTests {
         let image = try #require(bitmap.cgImage)
         var opened: EventId?
 
-        // Act
         card.show(old) {
             opened = previous
             return true
@@ -157,7 +143,6 @@ struct ActivityCardGalleryTests {
         card.showPhoto(image, for: current, address: address)
         let activated = card.pressTarget.accessibilityPerformPress()
 
-        // Assert
         #expect(!opensWhileEmpty)
         #expect(stale == nil)
         #expect(card.portrait.state.pixels === image)

@@ -28,13 +28,11 @@ struct SlowLinkTests {
     /// Read every second while a long poll waits and every half millisecond while bytes arrive, the health is
     /// progressing throughout.
     @Test func theOwnersAnswersNeverMakeTheLinkSlow() {
-        // Arrange
         var model = SyncLivenessModel(at: .zero)
         let longPoll = TimeoutProfile.longPoll(serverTimeout: .seconds(30), attempt: 0)
         var now = Duration.zero
         var healths: [WatchedHealth] = []
 
-        // Act
         for (index, answer) in Self.ownersAnswers.enumerated() {
             model.requestStarted(longPoll, at: now)
             let completed = now + .milliseconds(answer)
@@ -60,7 +58,6 @@ struct SlowLinkTests {
             now = completed + .milliseconds(3)
         }
 
-        // Assert
         #expect(healths.count > 1_000)
         #expect(healths.filter { $0 != .progressing }.isEmpty)
     }
@@ -68,11 +65,9 @@ struct SlowLinkTests {
     /// An answer whose bytes keep arriving is a slow link from `slowLinkAfter` after its first byte, and stops being one
     /// when it completes; the watchdog's next reading of the health is that instant.
     @Test func anAnswerStillArrivingAfterFiveSecondsIsASlowLink() {
-        // Arrange
         var model = SyncLivenessModel(at: .zero)
         model.requestStarted(.longPoll(serverTimeout: .seconds(30), attempt: 0), at: .zero)
 
-        // Act
         model.responseBytes(at: .seconds(1))
         let next = model.nextHealthReading(after: .seconds(2))
         let before = model.verdict(at: .seconds(6) - .milliseconds(1)).health
@@ -82,7 +77,6 @@ struct SlowLinkTests {
         model.requestCompleted(at: .seconds(8))
         let completed = model.verdict(at: .seconds(8)).health
 
-        // Assert
         #expect(SyncLivenessModel.slowLinkAfter == .seconds(5))
         #expect(next == .seconds(6))
         #expect([before, at, trickling, completed] == [.progressing, .catchingUp(.slowLink), .catchingUp(.slowLink), .progressing])
@@ -91,20 +85,17 @@ struct SlowLinkTests {
     /// Bytes counted after their answer completed, or of a read the watch does not follow, are progress and never a
     /// response in flight: a long application after them is no slow link.
     @Test func bytesAfterTheAnswerCompletedStartNoSlowLink() {
-        // Arrange
         var model = SyncLivenessModel(at: .zero)
         model.requestStarted(.longPoll(serverTimeout: .seconds(30), attempt: 0), at: .zero)
         model.responseBytes(at: .milliseconds(199))
         model.requestCompleted(at: .milliseconds(200))
 
-        // Act
         model.responseBytes(at: .milliseconds(201))
         let applying = model.verdict(at: .seconds(20)).health
         model.idle(at: .seconds(20))
         model.responseBytes(at: .seconds(21))
         let idle = model.verdict(at: .seconds(40)).health
 
-        // Assert
         #expect([applying, idle] == [.progressing, .progressing])
         #expect(model.nextHealthReading(after: .seconds(40)) == nil)
     }
@@ -112,7 +103,6 @@ struct SlowLinkTests {
     /// The watchdog publishes the slow link when an answer has been arriving for five seconds, with no report since its
     /// first byte (the watch wakes at that instant), and the healthy state again once the answer completes.
     @Test func theWatchdogShowsASlowLinkAtFiveSecondsWithoutAnotherReport() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let board = HealthBoard()
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
@@ -126,7 +116,6 @@ struct SlowLinkTests {
         let request = Sync(serverTimeout: .seconds(30), profile: .longPoll(serverTimeout: .seconds(30), attempt: 0))
         _ = try? await sender.read(request, scope: .account(account), options: ReadOptions(base: SendOptions(trace: TraceID.random())))
 
-        // Act
         watch.progressed(.responseBytes(512))
         await time.advance(by: .seconds(5) - .milliseconds(1))
         let before = await board.catchUp(of: account)
@@ -136,7 +125,6 @@ struct SlowLinkTests {
         await time.advance(by: .milliseconds(1))
         let completed = await board.catchUp(of: account)
 
-        // Assert
         #expect(before == nil)
         #expect(at == .slowLink)
         #expect(completed == nil)

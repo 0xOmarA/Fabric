@@ -18,7 +18,6 @@ struct ArrivalJournalAcquisitionTests {
     /// never hears (it subscribes to signals only when it runs); the next episode acquires the account and its first
     /// `/sync` delivers one account-data document, which the journal records.
     @Test func accountGrantedBeforeItsOwnerAcquiresItRecordsTheFirstSyncsArrivals() async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "journal-acquired")
         let serving = try await world.serve()
         _ = try await world.approvedConnection(on: serving, scope: "read")
@@ -28,7 +27,6 @@ struct ArrivalJournalAcquisitionTests {
         await world.access.episodeEnded()
         let firstSync: JSONValue = ["next_batch": "s2", "account_data": ["events": [["type": "org.fabric.test.arrival", "content": ["n": 1]]]]]
 
-        // Act
         let episode = try await world.nextEpisode(firstSync: firstSync)
         guard case .readers(let readers) = await world.access.readers(for: world.account) else {
             Issue.record("the account's store could not be read")
@@ -41,7 +39,6 @@ struct ArrivalJournalAcquisitionTests {
         await episode.running.value
         await world.host.settleAfterQuit()
 
-        // Assert
         #expect(rows.map { JournalEntry(source: $0.source, type: $0.type) } == [JournalEntry(source: .accountData, type: "org.fabric.test.arrival")])
     }
 }

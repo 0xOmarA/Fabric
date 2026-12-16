@@ -23,14 +23,11 @@ struct RoomMessageBuildersTests {
     /// A pack image with a body and info sends `m.sticker` of kind `sticker`: the image's body, info and url, an empty
     /// `m.mentions`, and the thread relation it is placed with.
     @Test func stickerCommandIsAStickerOfThePackImageInItsThread() throws {
-        // Arrange
         let info = try MediaInfo(json: JSONDocument.parse(Array(#"{"w":64,"h":64,"mimetype":"image/png"}"#.utf8)).root)
         let image = ImagePackImage(shortcode: "wave", url: Self.url, body: "Waving hand", info: info)
 
-        // Act
         let send = try SendRoomEventCommand.sticker(room: Self.room, image: image, relation: .thread(root: Self.root, fallback: Self.latest))
 
-        // Assert
         #expect(send.eventType.rawValue == "m.sticker")
         #expect(send.kind == .sticker)
         #expect(send.content["body"] == "Waving hand")
@@ -52,15 +49,12 @@ struct RoomMessageBuildersTests {
     /// An image without a body (or with an empty one) is sent under its shortcode, and without info with an empty
     /// object; a sticker chosen while replying answers the message.
     @Test func stickerWithoutBodyOrInfoUsesTheShortcodeAndAnEmptyInfo() throws {
-        // Arrange
         let bare = ImagePackImage(shortcode: "wave", url: Self.url)
         let empty = ImagePackImage(shortcode: "smile", url: Self.url, body: "")
 
-        // Act
         let first = try SendRoomEventCommand.sticker(room: Self.room, image: bare, relation: .reply(to: Self.target))
         let second = try SendRoomEventCommand.sticker(room: Self.room, image: empty, relation: .none)
 
-        // Assert
         #expect(first.content["body"] == "wave")
         #expect(first.content["info"] == .object(JSONObject()))
         #expect(first.content["m.relates_to"] == ["m.in_reply_to": ["event_id": "$target"]])
@@ -72,13 +66,10 @@ struct RoomMessageBuildersTests {
     /// A location is an `m.room.message` of kind `location` with the schema's fields: `msgtype` `m.location`, a non-empty
     /// `body` and a `geo_uri` starting `geo:`.
     @Test func locationCommandCarriesTheSchemasFields() throws {
-        // Arrange
         let geo = try GeoURI(latitude: 51.500_7, longitude: -0.124_6, altitude: .unstated, uncertainty: .meters(35))
 
-        // Act
         let send = try SendRoomEventCommand.location(room: Self.room, geo: geo, body: "Location (51.5007, -0.1246)", relation: .none)
 
-        // Assert
         #expect(send.eventType.rawValue == "m.room.message")
         #expect(send.kind == .location)
         #expect(send.content["msgtype"] == "m.location")
@@ -91,16 +82,13 @@ struct RoomMessageBuildersTests {
     /// The four relations: none, a main-timeline reply, the thread's plain form falling back to its latest message, and
     /// a real reply within a thread.
     @Test func placementsResolveToTheSpecsRelations() {
-        // Arrange
         let placements: [MessagePlacement] = [
             .main, .reply(to: Self.target, .main), .thread(root: Self.root), .reply(to: Self.root, .thread(root: Self.root)),
             .reply(to: Self.target, .thread(root: Self.root)),
         ]
 
-        // Act
         let relations = placements.map { $0.relation(fallback: .latest(Self.latest)) }
 
-        // Assert
         #expect(
             relations == [
                 .none, .reply(to: Self.target), .thread(root: Self.root, fallback: Self.latest), .thread(root: Self.root, fallback: Self.latest),

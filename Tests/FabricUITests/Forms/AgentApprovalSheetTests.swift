@@ -13,12 +13,10 @@ struct AgentApprovalSheetTests {
     /// A signed app's sheet draws the icon of the bundle Fabric measured, 48 pt square, and unsigned code's sheet draws
     /// the generic executable icon (AA 4.5): each sheet holds one icon view whose image is its approval's icon.
     @Test func sheetDrawsTheMeasuredIconAndTheGenericOneForUnsignedCode() throws {
-        // Arrange
         let bundle = AgentAppIcon.bundle(Self.measuredBundle)
         let signed = Self.approval(icon: bundle, readOnlyTakesFiles: false, readAndSendTakesFiles: false)
         let unsigned = Self.approval(icon: .genericExecutable, readOnlyTakesFiles: false, readAndSendTakesFiles: false)
 
-        // Act
         let signedSheet = Self.host(signed)
         let unsignedSheet = Self.host(unsigned)
         let signedIcons = TestViews.descendants(AgentAppIconImageView.self, of: signedSheet.view)
@@ -32,7 +30,6 @@ struct AgentApprovalSheetTests {
         signedSheet.window.close()
         unsignedSheet.window.close()
 
-        // Assert
         #expect(signedIcons.map(\.icon) == [bundle])
         #expect(unsignedIcons.map(\.icon) == [.genericExecutable])
         #expect(frames == [CGSize(width: 48, height: 48), CGSize(width: 48, height: 48)], "\(frames)")
@@ -46,7 +43,6 @@ struct AgentApprovalSheetTests {
     /// files (AA 4.2): not at Read Only when only sending takes files, then once the Access pop-up is Read and Send, on;
     /// at Read Only too when reading takes files; never when no tool does.
     @Test func fileQuestionShowsOnlyAtAScopeWhoseToolsTakeFiles() throws {
-        // Arrange
         let sendingTakesFiles = Self.host(Self.approval(icon: .genericExecutable, readOnlyTakesFiles: false, readAndSendTakesFiles: true))
         let readingTakesFiles = Self.host(Self.approval(icon: .genericExecutable, readOnlyTakesFiles: true, readAndSendTakesFiles: true))
         let noFiles = Self.host(Self.approval(icon: .genericExecutable, readOnlyTakesFiles: false, readAndSendTakesFiles: false))
@@ -54,7 +50,6 @@ struct AgentApprovalSheetTests {
         let readingAtReadOnly = Self.fileQuestion(in: readingTakesFiles)
         let noFilesAtReadOnly = Self.fileQuestion(in: noFiles)
 
-        // Act
         try Self.chooseReadAndSend(in: sendingTakesFiles)
         try Self.chooseReadAndSend(in: noFiles)
         let readAndSendAfter = Self.fileQuestion(in: sendingTakesFiles)
@@ -63,7 +58,6 @@ struct AgentApprovalSheetTests {
             hosted.window.close()
         }
 
-        // Assert
         #expect(readOnlyBefore.isEmpty)
         #expect(readAndSendAfter == [.on])
         #expect(readingAtReadOnly == [.on])

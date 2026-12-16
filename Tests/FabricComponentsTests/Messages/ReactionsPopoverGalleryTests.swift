@@ -9,7 +9,6 @@ struct ReactionsPopoverGalleryTests {
     /// The reading, resolved, and unavailable rows keep the same title and group origin.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func theGroupStaysAtTheTopWhilePeopleAreRead(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let variant = CompactListRowVariant.reaction(scroller: 15)
         let list = ReactionsPopoverView(
             title: "Reactions", font: .systemFont(ofSize: 13.5, weight: .semibold), ink: .labelColor,
@@ -31,7 +30,6 @@ struct ReactionsPopoverGalleryTests {
         notice.title.stringValue = "The people could not be loaded."
         notice.detail.isHidden = true
 
-        // Act
         let reading = list.show(headings)
         let scroll = try #require(list.subviews.compactMap { $0 as? NSScrollView }.first)
         let document = try #require(scroll.documentView)
@@ -44,7 +42,6 @@ struct ReactionsPopoverGalleryTests {
         let unavailable = list.show(headings + [.init(view: notice)])
         try Self.capture(list, in: appearance, state: "unavailable")
 
-        // Assert
         #expect(reading == CGSize(width: 300, height: 72))
         #expect(loaded == CGSize(width: 300, height: 128))
         #expect(unavailable == CGSize(width: 300, height: 100))
@@ -58,7 +55,6 @@ struct ReactionsPopoverGalleryTests {
     /// A slow read has real headings first, then one accessible skeleton until its people arrive.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func readingShowsMeasuredPlaceholdersAfterTheGracePeriod(appearance: ComponentGalleryAppearance) async throws {
-        // Arrange
         let variant = CompactListRowVariant.reaction(scroller: 15)
         let list = ReactionsPopoverView(
             title: "Reactions", font: .systemFont(ofSize: 13.5, weight: .semibold), ink: .labelColor,
@@ -78,7 +74,6 @@ struct ReactionsPopoverGalleryTests {
         let scroll = try #require(list.subviews.compactMap { $0 as? NSScrollView }.first)
         let document = try #require(scroll.documentView)
 
-        // Act
         list.beginReading(headings) { try await clock.sleep(until: deadline, tolerance: nil) }
         let initial = await changes.next()
         await clock.sleepers(atLeast: 1)
@@ -91,7 +86,6 @@ struct ReactionsPopoverGalleryTests {
         let loaded = list.show(headings + [.init(view: person)])
         sizes.continuation.finish()
 
-        // Assert
         #expect(initial == CGSize(width: 300, height: 72) && rowsBeforeDelay == 1)
         #expect(withLoading == CGSize(width: 300, height: 100) && loaded == withLoading)
         #expect(waiting.accessibilityLabel() == "Loading" && waiting.placeholderLayers.count == 2)

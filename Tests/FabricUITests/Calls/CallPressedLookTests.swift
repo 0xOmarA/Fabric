@@ -142,14 +142,12 @@ struct CallPressedLookTests {
     /// nothing else: no other segment or control changes. Each look goes the moment AppKit lets the button go, and a
     /// press lays nothing out.
     @Test func aPressDarkensTheSegmentPressedAndNothingElse() throws {
-        // Arrange
         let window = makeWindow()
         let controller = window.callViewController
         let circle = try #require(controller.circle(for: .microphone))
         let chevron = try #require(circle.chevron)
         let rest = try Self.colours(controller)
 
-        // Act
         circle.button.highlight(true)
         let mainPressed = try Self.colours(controller)
         let mainLook = (circle.look(of: .main), circle.look(of: .chevron))
@@ -161,7 +159,6 @@ struct CallPressedLookTests {
         chevron.highlight(false)
         let chevronReleased = try Self.colours(controller)
 
-        // Assert
         let mic = try #require(rest[.microphone])
         let blank = rest.values.joined().filter { $0 == 0 }
         #expect(blank.isEmpty, "the readings are blank: \(rest)")
@@ -183,19 +180,16 @@ struct CallPressedLookTests {
     /// Each control darkens alone while pressed: the camera, the screen share and More.
     @Test(arguments: [CallControl.camera, .screenShare, .more])
     func eachControlDarkensAloneWhilePressed(control: CallControl) throws {
-        // Arrange
         let window = makeWindow()
         let controller = window.callViewController
         let circle = try #require(controller.circle(for: control))
         let rest = try Self.colours(controller)
 
-        // Act
         circle.button.highlight(true)
         let pressed = try Self.colours(controller)
         circle.button.highlight(false)
         let released = try Self.colours(controller)
 
-        // Assert
         let own = try #require(rest[control])
         let expected3 = try Self.pressed(Self.fill(of: circle), in: circle.effectiveAppearance)
         #expect(Self.near(pressed[control]?[0] ?? 0, expected3), "\(Self.hex(pressed[control]?[0] ?? 0)) over \(Self.hex(own[0]))")
@@ -207,7 +201,6 @@ struct CallPressedLookTests {
     /// chevron do, darken again when pressed while open, and lose it all when the menu closes; the camera's main
     /// segment stays as it was.
     @Test func moreAndTheChevronsShowTheOpenLookWhileTheirMenuIsOpen() throws {
-        // Arrange
         let window = makeWindow()
         let controller = window.callViewController
         let more = try #require(controller.circle(for: .more))
@@ -221,7 +214,6 @@ struct CallPressedLookTests {
         let on = try Self.colour(filledWith: FabricColor.color(.callControlOn), in: appearance)
         let onGlyph = Self.rgb(FabricColor.color(.callControlOnGlyph), in: appearance)
 
-        // Act
         more.setOpen(true, .main)
         camera.setOpen(true, .chevron)
         let open = try Self.colours(controller)
@@ -234,7 +226,6 @@ struct CallPressedLookTests {
         let closed = try Self.colours(controller)
         let closedInk = inks()
 
-        // Assert
         #expect(Self.near(open[.more]?[0] ?? 0, on), "\(Self.hex(open[.more]?[0] ?? 0)), the on fill \(Self.hex(on))")
         #expect(Self.near(open[.camera]?[1] ?? 0, on), "\(Self.hex(open[.camera]?[1] ?? 0))")
         #expect(open[.camera]?[0] == rest[.camera]?[0], "the camera's main segment lit with its open chevron")
@@ -250,19 +241,16 @@ struct CallPressedLookTests {
     /// The menu of a control already drawn in the on fill (the camera while it shows) darkens it while open, so the
     /// open state still shows.
     @Test func anOpenMenuOnAControlThatIsOnDarkensIt() throws {
-        // Arrange
         let window = makeWindow(camera: .unmuted)
         let camera = try #require(window.callViewController.circle(for: .camera))
         let rest = try Self.colour(of: camera, x: camera.bounds.width - 4)
 
-        // Act
         camera.setOpen(true, .chevron)
         let open = try Self.colour(of: camera, x: camera.bounds.width - 4)
         let look = camera.look(of: .chevron)
         camera.setOpen(false, .chevron)
         let closed = try Self.colour(of: camera, x: camera.bounds.width - 4)
 
-        // Assert
         #expect(camera.state.isOn)
         #expect(look == .pressed)
         let expected5 = try Self.pressed(.callControlOn, in: camera.effectiveAppearance)
@@ -272,19 +260,16 @@ struct CallPressedLookTests {
 
     /// Leave, a flat button, is its red 24 percent darker while held and its red again when let go.
     @Test func leaveDarkensWhilePressed() throws {
-        // Arrange
         let window = makeWindow()
         let leave = try #require(window.callViewController.button(for: .hangUp) as? CallFlatButton)
         let intended = try Self.colour(filledWith: CallPressed.darkened(FabricColor.color(leave.look.fill)), in: leave.effectiveAppearance)
         let rest = try Self.colour(of: leave, x: 3)
 
-        // Act
         leave.highlight(true)
         let pressed = try Self.colour(of: leave, x: 3)
         leave.highlight(false)
         let released = try Self.colour(of: leave, x: 3)
 
-        // Assert
         #expect(Self.near(pressed, intended), "\(Self.hex(pressed)), intended \(Self.hex(intended))")
         #expect([16, 8, 0].allSatisfy { (pressed >> $0) & 0xFF < (rest >> $0) & 0xFF || (rest >> $0) & 0xFF == 0 }, "\(Self.hex(pressed)) not darker than \(Self.hex(rest))")
         #expect(released == rest)
@@ -294,7 +279,6 @@ struct CallPressedLookTests {
     /// update in the real window: the control row, the chevrons and Leave; a disabled control shows the arrow; the hand
     /// goes when the pointer leaves.
     @Test func everyCallControlShowsTheHandWhereAClickActs() throws {
-        // Arrange
         let window = makeWindow()
         let panel = try #require(window.window)
         let controller = window.callViewController
@@ -313,7 +297,6 @@ struct CallPressedLookTests {
                     timestamp: 0, windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
         }
 
-        // Act
         var shapes: [(String, PointerShape?, PointerShape?)] = []
         for (name, button) in targets {
             button.pointerHand.cursor.show = { _ in }
@@ -329,7 +312,6 @@ struct CallPressedLookTests {
         let disabled = mute.pointerHand.cursor.shown
         let asks = targets.allSatisfy { _, button in button.trackingAreas.contains { $0.owner === button.pointerHand && $0.options.contains(.cursorUpdate) } }
 
-        // Assert
         let notHand = shapes.filter { $0.1 != .pointingHand }.map(\.0)
         let stayed = shapes.filter { $0.2 == .pointingHand }.map(\.0)
         #expect(targets.count == 7)
@@ -344,7 +326,6 @@ struct CallPressedLookTests {
     /// large window a click on the size button and on the title reaches them (the control row lies over the whole stage
     /// and used to take those clicks).
     @Test func theSizeButtonTheKeypadAndShowCallWindowShowTheHand() throws {
-        // Arrange
         let call = makeWindow()
         let keypad = CallKeypadController { _ in }
         let keypadWindow = NSWindow(contentViewController: keypad)
@@ -363,7 +344,6 @@ struct CallPressedLookTests {
             targets.append(("keypad.\(tone.character)", try #require(keypad.key(for: tone) as? CallPressableButton), keypadWindow))
         }
 
-        // Act
         var shapes: [(String, PointerShape?, PointerShape?)] = []
         for (name, button, window) in targets {
             button.pointerHand.cursor.show = { _ in }
@@ -386,7 +366,6 @@ struct CallPressedLookTests {
         keypadWindow.close()
         barWindow.close()
 
-        // Assert
         let notHand = shapes.filter { $0.1 != .pointingHand }.map(\.0)
         let stayed = shapes.filter { $0.2 == .pointingHand }.map(\.0)
         #expect(targets.count == 14)
@@ -399,7 +378,6 @@ struct CallPressedLookTests {
 
     /// The title, a click on which opens the conversation, shows the pointing hand.
     @Test func theTitleShowsTheHand() throws {
-        // Arrange
         let call = makeWindow()
         let window = try #require(call.window)
         let title = try #require(renderedCallSubview(CallTitleView.self, in: call.callViewController.view))
@@ -411,14 +389,12 @@ struct CallPressedLookTests {
                 with: .mouseMoved, location: middle, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0,
                 clickCount: 0, pressure: 0))
 
-        // Act
         button.pointerHand.cursorUpdate(with: moved)
         let over = button.pointerHand.cursor.shown
         button.pointerHand.mouseExited(with: moved)
         let left = button.pointerHand.cursor.shown
         window.close()
 
-        // Assert
         #expect(over == .pointingHand)
         #expect(left != .pointingHand)
     }
@@ -427,7 +403,6 @@ struct CallPressedLookTests {
     /// tiles by their name for VoiceOver; the share tiles, which show their words, have none. What VoiceOver reads of
     /// a tile stays as it was.
     @Test func tilesNameThePersonInATooltip() {
-        // Arrange
         let me = CallParticipantTile(role: .me)
         let peer = CallParticipantTile(role: .peer)
         let share = CallParticipantTile(role: .share)
@@ -436,13 +411,11 @@ struct CallPressedLookTests {
         let preview = CallTileView(kind: .sharePreview)
         let helpBefore = [me, peer].map { $0.accessibilityHelp() }
 
-        // Act
         me.show(name: "You", face: nil, muted: false, invited: false)
         peer.show(name: "Ava Chen", face: nil, muted: true, invited: false)
         share.show(name: CallStrings.sharingScreen, face: nil, muted: false, invited: false)
         peerCamera.setAccessibilityLabel(CallStrings.peerCamera(UserText("Ava Chen")))
 
-        // Assert
         #expect(me.toolTip == "You")
         #expect(peer.toolTip == "Ava Chen")
         #expect(share.toolTip == nil)
@@ -455,7 +428,6 @@ struct CallPressedLookTests {
 
     /// Pressing a control and opening its menu leave what VoiceOver reads alone: its name, role and enabled state.
     @Test func voiceOverReadsTheSameWhilePressedOrOpen() throws {
-        // Arrange
         let window = makeWindow()
         let more = try #require(window.callViewController.circle(for: .more))
         let camera = try #require(window.callViewController.circle(for: .camera))
@@ -465,7 +437,6 @@ struct CallPressedLookTests {
         }
         let before = reading()
 
-        // Act
         more.button.highlight(true)
         more.setOpen(true, .main)
         chevron.highlight(true)
@@ -476,7 +447,6 @@ struct CallPressedLookTests {
         camera.setOpen(false, .chevron)
         chevron.highlight(false)
 
-        // Assert
         #expect(during == before)
     }
 }

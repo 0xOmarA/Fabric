@@ -67,7 +67,6 @@ struct BridgedNetworksCapabilityTests {
     /// instance answers the server's filtered directory, which lists the room Bob published.
     @Test func bridgedNetworksListTheInstanceAndBrowseItsRooms() async throws {
         try await Self.withBridge { scenario in
-            // Arrange
             let bob = try await scenario.server.registerUser(prefix: "bob")
             let room = try await PublishedRooms.create(["preset": "public_chat", "visibility": "public", "name": "Bridged Hall"], by: bob, in: scenario)
             let capabilities = AccountCapabilities(access: .member, versions: scenario.surface.serverFacts.values.versions)
@@ -76,13 +75,11 @@ struct BridgedNetworksCapabilityTests {
                 return
             }
 
-            // Act
             let networks = try await model.networks()
             let mark = try await scenario.proxy.logMark()
             let page = try await Self.firstPage(of: networks.first?.instances.first, in: model)
             let listings = try await scenario.proxy.log(since: mark).filter { $0.path == "/_matrix/client/v3/publicRooms" }.map(\.method)
 
-            // Assert
             #expect(networks.map(\.id) == ["irc"])
             #expect(
                 networks.first?.instances == [

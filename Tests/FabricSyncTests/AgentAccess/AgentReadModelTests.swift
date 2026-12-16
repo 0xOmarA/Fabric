@@ -23,16 +23,13 @@ struct AgentReadModelTests {
     /// makes each of them `AgentRoomReadable`: a new room-scoped repository without the conformance, or one the list
     /// does not name, fails here.
     @Test func everyRoomScopedReadRepositoryIsAgentRoomReadable() throws {
-        // Arrange
         let folders = [
             ("Sources/FabricSync/Repositories/Room", Self.syncRoomRepositories),
             ("Sources/FabricE2EE/Repositories/Room", Self.e2eeRoomRepositories),
         ]
 
-        // Act
         let found = try folders.map { folder, _ in try Self.declaredTypes(in: Repository.root.appending(path: folder, directoryHint: .isDirectory)) }
 
-        // Assert
         for ((folder, listed), declared) in zip(folders, found) {
             #expect(declared == Set(listed.map { String(describing: $0) }), "\(folder)")
         }
@@ -42,7 +39,6 @@ struct AgentReadModelTests {
     /// repository built for the first room reads the first room's timeline, membership, summary, relations and
     /// sharing settings, and an event of the second room reads as not in the room.
     @Test func roomRepositoriesReadOnlyTheirOwnRoom() async throws {
-        // Arrange
         let harness = try await SendHarness.make(projections: .relationsAndSummaries, binding: .bound)
         let first = SendHarness.room
         let second = try RoomId("!other:example.org")
@@ -54,7 +50,6 @@ struct AgentReadModelTests {
         let visible = VisibleRoom(resolvedByGrant: first)
         let unjoined = VisibleRoom(resolvedByGrant: try RoomId("!never:example.org"))
 
-        // Act
         let window = try await RoomTimelineRepository(scope: scope, room: visible).window(.latest(try WindowRows(20))).value
         let membership = try await RoomFactsRepository(scope: scope, room: visible).ownMembership()
         let elsewhere = try await RoomFactsRepository(scope: scope, room: unjoined).ownMembership()
@@ -67,7 +62,6 @@ struct AgentReadModelTests {
         let other = try await relations.reactions(on: try EventId("$second"))
         let sharing = try await RoomSharingRepository(scope: scope, room: visible).settings()
 
-        // Assert
         guard case .window(let rows) = window else {
             Issue.record("the first room's timeline had no window")
             return
@@ -95,7 +89,6 @@ struct AgentReadModelTests {
     /// level): the facts repository built for the first room reads each of the first room's facts, equal to the first
     /// room's read through `RoomFacts` as the account's own user and unequal to the second room's.
     @Test func roomFactsRepositoryReadsEveryFactOfItsOwnRoom() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         let first = SendHarness.room
         let second = try RoomId("!other:example.org")
@@ -111,12 +104,10 @@ struct AgentReadModelTests {
         }
         let repository = RoomFactsRepository(scope: Self.scope(harness), room: VisibleRoom(resolvedByGrant: first))
 
-        // Act
         let read = RoomFactsReading(
             encryption: try await repository.encryption(), historyVisibility: try await repository.historyVisibility(),
             version: try await repository.roomVersion(), members: try await repository.members(), capabilities: try await repository.capabilities())
 
-        // Assert
         #expect(read == direct[0])
         #expect(read.encryption != direct[1].encryption)
         #expect(read.historyVisibility != direct[1].historyVisibility)
@@ -130,7 +121,6 @@ struct AgentReadModelTests {
     /// two; once the server reports 500 joined members, more than the list holds, the list is partial and the count is
     /// the server's, not the two members loaded.
     @Test func joinedMemberCountIsTheServersForAPartialList() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         let room = SendHarness.room
         let facts = RoomFactsRepository(scope: Self.scope(harness), room: VisibleRoom(resolvedByGrant: room))
@@ -148,10 +138,8 @@ struct AgentReadModelTests {
             }
         }
 
-        // Act
         let partial = try await facts.joinedMemberCount()
 
-        // Assert
         #expect(complete == 2)
         #expect(partial == 500)
     }
@@ -160,7 +148,6 @@ struct AgentReadModelTests {
     /// second room holds the fixture state, so its repository reads that content; the first room's full state, which
     /// never had the type, proves it absent; and a room the store has never seen reads as not loaded, never as absent.
     @Test func roomFactsRepositoryReadsStateContentOfItsOwnRoom() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         let first = SendHarness.room
         let second = try RoomId("!other:example.org")
@@ -168,13 +155,11 @@ struct AgentReadModelTests {
         try await harness.join(second, state: try Self.otherState(of: second) + [fixture])
         let type = try EventType("app.fabric.fixture")
 
-        // Act
         let own = try await RoomFactsRepository(scope: Self.scope(harness), room: VisibleRoom(resolvedByGrant: second)).stateContent(of: type, at: StateKey(""))
         let other = try await RoomFactsRepository(scope: Self.scope(harness), room: VisibleRoom(resolvedByGrant: first)).stateContent(of: type, at: StateKey(""))
         let unseen = try await RoomFactsRepository(scope: Self.scope(harness), room: VisibleRoom(resolvedByGrant: try RoomId("!unseen:example.org")))
             .stateContent(of: type, at: StateKey(""))
 
-        // Assert
         guard case .known(let content) = own else {
             Issue.record("the second room's fixture state read as \(own)")
             return
@@ -195,7 +180,6 @@ struct AgentReadModelTests {
     /// summary (the reply), an event of the second room reads as not in the room, and the summary repository reads
     /// Alice's name in the first room, not the second.
     @Test func relationsAndMemberNamesReadOnlyTheirOwnRoom() async throws {
-        // Arrange
         let harness = try await SendHarness.make(projections: .relationsAndSummaries, binding: .bound)
         let first = SendHarness.room
         let second = try RoomId("!other:example.org")
@@ -211,14 +195,12 @@ struct AgentReadModelTests {
         let relations = RoomRelationsRepository(scope: Self.scope(harness), room: VisibleRoom(resolvedByGrant: first))
         let summary = RoomSummaryRepository(scope: Self.scope(harness), room: VisibleRoom(resolvedByGrant: first))
 
-        // Act
         let content = try await relations.effectiveContent(of: try EventId("$first"))
         let otherContent = try await relations.effectiveContent(of: try EventId("$second"))
         let thread = try await relations.threadSummary(of: try EventId("$first"))
         let otherThread = try await relations.threadSummary(of: try EventId("$second"))
         let name = try await summary.memberName(of: alice)
 
-        // Assert
         guard case .inRoom(.computed(let effective)) = content, case .inRoom(.summary(let replies)) = thread else {
             Issue.record("the first message read no effective content or thread summary: \(content), \(thread)")
             return
@@ -233,14 +215,11 @@ struct AgentReadModelTests {
 
     /// A store bound to the harness's user and device: the account's own facts name that user and that device.
     @Test func ownAccountFactsNameTheBoundUserAndDevice() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         let facts = OwnAccountFacts(scope: Self.scope(harness))
 
-        // Act
         let identity = try await facts.identity()
 
-        // Assert
         #expect(identity == .bound(user: SendHarness.me, device: try DeviceId("SENDDEVICE")))
     }
 
@@ -248,7 +227,6 @@ struct AgentReadModelTests {
     /// column, never an unbound store or another identity.
     @Test(arguments: BindingDefect.allCases)
     func ownAccountFactsRefuseADefectiveBindingRow(_ defect: BindingDefect) async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         try await harness.write { txn throws(StoreFailure) in
             switch defect {
@@ -258,7 +236,6 @@ struct AgentReadModelTests {
         }
         let facts = OwnAccountFacts(scope: Self.scope(harness))
 
-        // Act
         let outcome: Result<BindingIdentity, StoreFailure>
         do {
             outcome = .success(try await facts.identity())
@@ -266,7 +243,6 @@ struct AgentReadModelTests {
             outcome = .failure(error)
         }
 
-        // Assert
         #expect(outcome == .failure(.corruptRow(RowLocation(module: BindingFixtureModule.id, column: defect.column, defect: .outOfRange))))
     }
 

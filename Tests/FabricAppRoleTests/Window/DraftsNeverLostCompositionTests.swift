@@ -24,7 +24,6 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct DraftsNeverLostCompositionTests {
     @Test func eachRoomRecoversItsOwnFilesWithOrWithoutText() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         let window = open.window
         let proof = ComposerAttachment.file(URL(fileURLWithPath: "/proof.pdf"))
@@ -32,13 +31,11 @@ struct DraftsNeverLostCompositionTests {
         try await open.showRoomWithRows(open.rooms[0])
         let first = try #require(window.pane.composer)
 
-        // Act
         first.attach([proof])
         first.textView.insertText("Proofs", replacementRange: NSRange(location: NSNotFound, length: 0))
         try await open.showRoomWithRows(open.rooms[1])
         let second = try #require(window.pane.composer)
 
-        // Assert
         #expect(second.attachments.isEmpty)
         second.attach([credits])
         try await open.showRoomWithRows(open.rooms[0])
@@ -57,7 +54,6 @@ struct DraftsNeverLostCompositionTests {
     }
 
     @Test func discardingTheCurrentDraftClearsTheCoveredEditorButProtectsAChangedSelection() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
@@ -65,7 +61,6 @@ struct DraftsNeverLostCompositionTests {
         let key = try #require(composer.draftKey)
         let keeper = try #require(window.draftKeeper)
 
-        // Act
         composer.attach([.file(URL(fileURLWithPath: "/one.pdf"))])
         composer.textView.insertText("Caption", replacementRange: NSRange(location: NSNotFound, length: 0))
         window.presentDraftsPage()
@@ -73,7 +68,6 @@ struct DraftsNeverLostCompositionTests {
         await open.scene.settle { page.drafts.rows.count == 1 }
         guard case .card(let original) = try #require(page.drafts.rows.first) else { return }
 
-        // Assert
         #expect(original.text.contains("Caption"))
         #expect(original.text.contains("one.pdf"))
         let prompts = open.scene.prompts
@@ -102,7 +96,6 @@ struct DraftsNeverLostCompositionTests {
     /// one keeps it alive), the text is already in the drafts at the moment of the switch, the file has it once the
     /// save ran, and back in Room 0 the box shows it.
     @Test func textTypedJustBeforeASwitchIsThereOnComingBack() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         let window = open.window
         let key = TimelineKey(account: open.account.key, room: open.rooms[0], thread: .main)
@@ -110,7 +103,6 @@ struct DraftsNeverLostCompositionTests {
         weak let leaving = window.pane.composer
         try #require(leaving).textView.insertText("typed just before the switch", replacementRange: NSRange(location: NSNotFound, length: 0))
 
-        // Act
         await open.openRoom(open.rooms[1])
         let atTheSwitch = try await window.draftKeeper?.draft(for: key)
         _ = await open.scene.rest()
@@ -121,7 +113,6 @@ struct DraftsNeverLostCompositionTests {
         let shown = window.pane.composer?.textView.string
         await open.close()
 
-        // Assert
         #expect(atTheSwitch == .saved(Self.document("typed just before the switch")))
         #expect(!leftAlive)
         #expect(inTheFile == .saved(Self.document("typed just before the switch")))
@@ -133,7 +124,6 @@ struct DraftsNeverLostCompositionTests {
     /// holds the text. The clock moves only once the composer's 2 s pause is asleep: moved before, the pause began after
     /// the move and the save never came (a whole run of 2026-11-27 read no notice).
     @Test func aDraftTheFileRefusesIsKeptSaidAndSavedLater() async throws {
-        // Arrange
         var top: SQLiteTestWorld?
         let open = try await OpenWindow.launch(rooms: 2, messages: 1) { scene, account in
             top = try TestStorage.world(at: scene.paths.root)
@@ -148,7 +138,6 @@ struct DraftsNeverLostCompositionTests {
         composer.textView.insertText("kept while the disk is full", replacementRange: NSRange(location: NSNotFound, length: 0))
         await open.scene.waitForSleeper(ahead: .seconds(2))
 
-        // Act
         await open.scene.time.advance(by: .seconds(2))
         _ = await open.scene.rest()
         let saidAtTheSave = composer.notice
@@ -164,7 +153,6 @@ struct DraftsNeverLostCompositionTests {
         let inTheFile = try await Self.file(of: open).draft(for: key)
         await open.close()
 
-        // Assert
         #expect(saidAtTheSave == .draftNotSaved)
         #expect(saidAtTheSave?.text == "This draft couldn't be saved on your Mac yet. It stays here, and Fabric keeps trying.")
         #expect(back.0 == "kept while the disk is full")
@@ -176,7 +164,6 @@ struct DraftsNeverLostCompositionTests {
 
     /// A failed Quit save names the exact count and the rooms or threads where the drafts were written.
     @Test func quitNamesEveryHeldDraftItCouldIdentify() async throws {
-        // Arrange
         var top: SQLiteTestWorld?
         let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
             top = try TestStorage.world(at: scene.paths.root)
@@ -195,7 +182,6 @@ struct DraftsNeverLostCompositionTests {
         composer.textView.insertText("Held message", replacementRange: NSRange(location: NSNotFound, length: 0))
         open.scene.prompts.confirmation = .cancelled
 
-        // Act
         let exits = await open.composition.keepDraftsBeforeQuit(.quitFabric)
         let prompt = open.scene.prompts.confirmations.last
         let held = keeper.unsavedCount
@@ -203,7 +189,6 @@ struct DraftsNeverLostCompositionTests {
         open.scene.prompts.confirmation = .confirmed
         await open.close()
 
-        // Assert
         #expect(!exits && held == 2)
         #expect(prompt?.message == "2 drafts couldn't be saved on your Mac")
         #expect(prompt?.detail.contains("Room 0") == true && prompt?.detail.contains("Thread in") == true)
@@ -213,7 +198,6 @@ struct DraftsNeverLostCompositionTests {
     /// Quit while a draft cannot be saved asks first, and Cancel keeps the app open; with every draft saved, Quit asks
     /// nothing about drafts.
     @Test func quitAsksBeforeADraftTheFileRefusesIsLost() async throws {
-        // Arrange
         var top: SQLiteTestWorld?
         let open = try await OpenWindow.launch(rooms: 2, messages: 1) { scene, account in
             top = try TestStorage.world(at: scene.paths.root)
@@ -228,7 +212,6 @@ struct DraftsNeverLostCompositionTests {
         composer.textView.insertText("not saved at quit", replacementRange: NSRange(location: NSNotFound, length: 0))
         open.scene.prompts.confirmation = .cancelled
 
-        // Act
         let quits = await open.composition.keepDraftsBeforeQuit(.quitFabric)
         let sessionEnds = await open.composition.keepDraftsBeforeQuit(.sessionEnds)
         let asked = open.scene.prompts.confirmations.map(\.message)
@@ -236,7 +219,6 @@ struct DraftsNeverLostCompositionTests {
         open.scene.prompts.confirmation = .confirmed
         await open.close()
 
-        // Assert
         #expect(quietQuit)
         #expect(askedBefore == 0)
         #expect(!quits)
@@ -246,7 +228,6 @@ struct DraftsNeverLostCompositionTests {
 
     /// Send on a draft's card sends the draft as it stands into its conversation and drops it from the drafts.
     @Test func aDraftCardsSendSendsTheDraftAndDropsIt() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         let window = open.window
         let room = open.rooms[0]
@@ -257,33 +238,28 @@ struct DraftsNeverLostCompositionTests {
         _ = await open.scene.rest()
         let page = try #require(window.draftsPage)
 
-        // Act
         let listed = page.sendDraftNow(key)
         let write = await open.scene.transport.firstWrite(under: "/_matrix/client/v3/rooms/\(room.rawValue)/send/")
         _ = await open.scene.rest()
         let left = try await keeper.draft(for: key)
         await open.close()
 
-        // Assert
         #expect(listed)
         #expect(write != nil)
         #expect(left == DraftRead.none)
     }
 
     @Test func backKeepsTheSentTabAndOpeningADifferentPageDiscardsForward() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         let controller = open.window
         try await open.showRoomWithRows(open.rooms[0])
         controller.presentDraftsPage()
         controller.draftsPage?.show(.sent)
 
-        // Act
         try await open.showRoomWithRows(open.rooms[1])
         controller.perform(.back)
         _ = await open.scene.rest()
 
-        // Assert
         #expect(controller.draftsPage?.tab == .sent)
         #expect(controller.history.canStep(.forward))
         controller.presentThreadsPage()
@@ -297,7 +273,6 @@ struct DraftsNeverLostCompositionTests {
     }
 
     @Test func sentKeepsItsPlaceUntilTheLastMessageClickedIsReadyAndYieldsToOtherPages() async throws {
-        // Arrange
         let first = try RoomId("!room1:fabric.test")
         let second = try RoomId("!room2:fabric.test")
         let secondEvent = try EventId("$second:fabric.test")
@@ -319,7 +294,6 @@ struct DraftsNeverLostCompositionTests {
         let one = try #require(cards.first { $0.text == "one" })
         let two = try #require(cards.first { $0.text == "two" })
 
-        // Act
         page.sent.open(one)
         page.sent.open(two)
         let keepsPage = controller.draftsPage === page
@@ -333,7 +307,6 @@ struct DraftsNeverLostCompositionTests {
         controller.presentThreadsPage()
         await open.commandsSettled()
 
-        // Assert
         #expect(keepsPage)
         #expect(destination == second)
         #expect(hasTarget)
@@ -343,7 +316,6 @@ struct DraftsNeverLostCompositionTests {
     }
 
     @Test func aSentReplyOpensWithItsConversationAndCannotReplaceANewerSelection() async throws {
-        // Arrange
         let open = try await ThreadsPageCompositionTests.launch()
         let window = open.window
         let room = open.rooms[0]
@@ -357,7 +329,6 @@ struct DraftsNeverLostCompositionTests {
             return card
         }.first)
 
-        // Act
         page.sent.open(reply)
         let held = window.draftsPage === page
         await open.scene.settle { window.draftsPage == nil }
@@ -373,7 +344,6 @@ struct DraftsNeverLostCompositionTests {
         window.presentThreadsPage()
         await open.commandsSettled()
 
-        // Assert
         #expect(held && together)
         #expect(target != nil)
         #expect(window.threadsPage != nil)
@@ -382,7 +352,6 @@ struct DraftsNeverLostCompositionTests {
     }
 
     @Test func returningToAnInvalidatedSentPageWaitsForRowsAndYieldsToNewNavigation() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let message = SceneMessage.ownText("$latest:fabric.test", in: room, body: "latest", at: 1_700_000_120_000)
         let open = try await OpenWindow.launch(rooms: 2, messages: 3, extra: [message])
@@ -397,7 +366,6 @@ struct DraftsNeverLostCompositionTests {
         let first = try #require(held)
         first.retry()
 
-        // Act
         controller.perform(.back)
         let keptRoom = controller.draftsPage == nil && controller.session?.shownRoom == open.rooms[1]
         await open.scene.settle { controller.draftsPage != nil }
@@ -412,7 +380,6 @@ struct DraftsNeverLostCompositionTests {
         controller.presentThreadsPage()
         _ = await open.scene.rest()
 
-        // Assert
         #expect(keptRoom)
         #expect(ready)
         #expect(controller.threadsPage != nil && controller.draftsPage == nil)
@@ -420,7 +387,6 @@ struct DraftsNeverLostCompositionTests {
     }
 
     @Test func backToSentPreservesSelectionAndScrollBeyondItsFirstFiftyMessages() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let messages = (0..<76).map { index in
             SceneMessage.ownText("$s\(index):fabric.test", in: room, body: "Review \(index)", at: 1_700_000_100_000 + Int64(index))
@@ -442,7 +408,6 @@ struct DraftsNeverLostCompositionTests {
         let anchor = try #require(list.readingPlace)
         let selected = try #require(list.selectedID)
 
-        // Act
         try await open.showRoomWithRows(open.rooms[1])
         controller.perform(.back)
         let immediate = controller.draftsPage?.sent.rows.count
@@ -450,7 +415,6 @@ struct DraftsNeverLostCompositionTests {
         _ = await open.scene.rest()
         let restored = try #require(controller.draftsPage?.sent)
 
-        // Assert
         #expect(immediate == list.rows.count)
         #expect(restored.rows.count == list.rows.count)
         #expect(restored.readingPlace == anchor)

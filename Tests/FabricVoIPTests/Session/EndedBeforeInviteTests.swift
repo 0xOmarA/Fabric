@@ -47,16 +47,13 @@ import Testing
     /// nothing.
     @Test(arguments: Ending.allCases)
     func anInviteWhoseCallEndedBeforeItNeverRings(ending: Ending) async throws {
-        // Arrange
         let harness = SessionHarness()
         await ending.deliver(harness, call: "c1", in: room)
         await harness.advance(.seconds(5))
         let sentBefore = harness.sender.types
 
-        // Act
         await harness.remote("m.call.invite", CallContent.invite("c1", party: "BOBPARTY"), in: room, sinceReceipt: .seconds(5))
 
-        // Assert
         #expect(await harness.phase(in: room) == nil)
         #expect(harness.sender.types == sentBefore)
     }
@@ -64,14 +61,11 @@ import Testing
     /// An event that ended ANOTHER call changes nothing: this call's invite rings.
     @Test(arguments: Ending.allCases)
     func anotherCallsEndingLeavesTheInviteRinging(ending: Ending) async throws {
-        // Arrange
         let harness = SessionHarness()
         await ending.deliver(harness, call: "other", in: room)
 
-        // Act
         await harness.remote("m.call.invite", CallContent.invite("c1", party: "BOBPARTY"), in: room)
 
-        // Assert
         guard case .incoming = await harness.phase(in: room) else {
             Issue.record("another call's end kept this invite from ringing")
             return
@@ -81,15 +75,12 @@ import Testing
     /// The memory is bounded by the longest ring Fabric allows (`InviteLiveness.ringCap`): long after it, the same call
     /// ID's invite is judged on its own again (here a fresh invite whose age the server reports as zero).
     @Test func theMemoryEndsWithTheLongestRing() async throws {
-        // Arrange
         let harness = SessionHarness()
         await Ending.hungUp.deliver(harness, call: "c1", in: room)
         await harness.advance(InviteLiveness.ringCap + .seconds(1))
 
-        // Act
         await harness.remote("m.call.invite", CallContent.invite("c1", party: "BOBPARTY"), in: room)
 
-        // Assert
         guard case .incoming = await harness.phase(in: room) else {
             Issue.record("a memory past the longest ring kept an invite from ringing")
             return

@@ -14,7 +14,6 @@ struct ServerModelTests {
     /// Bob's and Carol's long polls are parked; Alice's message in the room Bob shares with her answers Bob's poll at
     /// once with the message, from the send's route, while Carol's poll stays parked.
     @Test func parkedLongPollIsAnsweredByTheSendThatConcernsItsDevice() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let world = try await ModelWorld.make(time: time)
         let carol = ModelClient(server: world.server, account: try world.model.registerUser("carol"))
@@ -27,7 +26,6 @@ struct ServerModelTests {
         _ = await world.server.awaitRequest(.sync, count: 4)
         await time.settle()
 
-        // Act
         let sent = await world.alice.call(.put, "rooms/\(world.roomPath)/send/m.room.message/t1", body: ["body": "hi"])
         let polls = world.server.exchanges(matching: .sync).filter {
             $0.request.query.contains(QueryItem(name: "timeout", value: "30000"))
@@ -38,7 +36,6 @@ struct ServerModelTests {
         let answer = await bobPoll.value
         let carolAnswer = await carolPoll.value
 
-        // Assert
         #expect(sent.status == 200)
         #expect(bobPollAtSend == .answered(status: 200, by: .route("model.rooms")))
         #expect(carolPollAtSend == .parked)
@@ -50,7 +47,6 @@ struct ServerModelTests {
     /// A to-device message sent twice under one transaction ID is queued once; a `/sync` from before it delivers it, a
     /// second `/sync` from the same position delivers it again, and the first `/sync` from a later position drops it.
     @Test func toDeviceMessageIsQueuedOnceAndDroppedWhenALaterPositionIsSynced() async throws {
-        // Arrange
         let world = try await ModelWorld.make(time: ManualTimeSource())
         let since = try await world.bob.since()
         let bob = world.bobAccount
@@ -63,7 +59,6 @@ struct ServerModelTests {
                 ]))
         ]
 
-        // Act
         _ = await world.alice.call(.put, "sendToDevice/m.test/tx1", body: body)
         _ = await world.alice.call(.put, "sendToDevice/m.test/tx1", body: body)
         let queued = world.model.queuedToDevice(for: bob)
@@ -72,7 +67,6 @@ struct ServerModelTests {
         let next = first.json?.field("next_batch")?.textValue ?? ""
         let later = await world.bob.call(.get, "sync", query: ["since": next, "timeout": "0"])
 
-        // Assert
         #expect(queued == 1)
         #expect(first.json?.field("to_device")?.field("events")?.arrayElements?.count == 1)
         #expect(again.json?.field("to_device")?.field("events")?.arrayElements?.count == 1)
@@ -85,14 +79,12 @@ struct ServerModelTests {
     /// with the topic the skipped gap changed, and its `prev_batch` stands right before them: a `/sync` from it gives
     /// the same three, whole.
     @Test func incrementalWindowIsWholeUpToTheLimitAndBeyondItTheLastEventsWithTheGapsState() async throws {
-        // Arrange
         let world = try await ModelWorld.make(time: ManualTimeSource(), timelineLimit: 3)
         let since = try await world.bob.since()
         for number in 1...3 {
             _ = await world.alice.call(.put, "rooms/\(world.roomPath)/send/m.room.message/a\(number)", body: ["body": .string("a\(number)")])
         }
 
-        // Act
         let whole = await world.bob.call(.get, "sync", query: ["since": since, "timeout": "0"])
         _ = await world.alice.call(.put, "rooms/\(world.roomPath)/state/m.room.topic/", body: ["topic": "gap"])
         for number in 4...6 {
@@ -102,7 +94,6 @@ struct ServerModelTests {
         let fromPrevBatch = await world.bob.call(
             .get, "sync", query: ["since": capped.section(world.room)?.field("timeline")?.field("prev_batch")?.textValue ?? "", "timeout": "0"])
 
-        // Assert
         #expect(whole.window(world.room) == "a1,a2,a3; limited false; state none")
         #expect(capped.window(world.room) == "a4,a5,a6; limited true; state m.room.topic")
         #expect(fromPrevBatch.window(world.room) == "a4,a5,a6; limited false; state none")
@@ -114,7 +105,6 @@ struct ServerModelTests {
     /// creation too, and only the empty page past it has none; a page forwards from Bob's `since` gives the first two,
     /// oldest first.
     @Test func messagesPageBackFromAPrevBatchNewestFirstUntilTheRoomsStart() async throws {
-        // Arrange
         let world = try await ModelWorld.make(time: ManualTimeSource(), timelineLimit: 3)
         let since = try await world.bob.since()
         for number in 1...6 {
@@ -123,7 +113,6 @@ struct ServerModelTests {
         let capped = await world.bob.call(.get, "sync", query: ["since": since, "timeout": "0"])
         let prevBatch = capped.section(world.room)?.field("timeline")?.field("prev_batch")?.textValue ?? ""
 
-        // Act
         let first = await world.bob.call(.get, "rooms/\(world.roomPath)/messages", query: ["from": prevBatch, "dir": "b", "limit": "2"])
         let second = await world.bob.call(
             .get, "rooms/\(world.roomPath)/messages", query: ["from": first.json?.field("end")?.textValue ?? "", "dir": "b", "limit": "2"])
@@ -132,7 +121,6 @@ struct ServerModelTests {
             .get, "rooms/\(world.roomPath)/messages", query: ["from": whole.json?.field("end")?.textValue ?? "", "dir": "b", "limit": "100"])
         let forwards = await world.bob.call(.get, "rooms/\(world.roomPath)/messages", query: ["from": since, "dir": "f", "limit": "2"])
 
-        // Assert
         #expect(first.bodies == ["a3", "a2"])
         #expect(first.json?.field("start")?.textValue == prevBatch)
         #expect(first.json?.field("end") != nil)
@@ -150,7 +138,6 @@ struct ServerModelTests {
     /// third message replaces it, so a `/sync` from before both gives only the newer one; a private receipt reaches
     /// Bob's own `/sync` only; a receipt of an event the room does not hold is answered, as tuwunel answers it.
     @Test func readReceiptReachesTheNextSyncOfEveryMemberAndAPrivateOneItsOwnUserOnly() async throws {
-        // Arrange
         let world = try await ModelWorld.make(time: ManualTimeSource())
         var events: [String] = []
         for number in 1...3 {
@@ -162,7 +149,6 @@ struct ServerModelTests {
         let elsewhere = ModelClient(server: world.server, account: try world.model.addDevice(for: world.bobAccount))
         let bob = world.bobAccount.userId.rawValue
 
-        // Act
         let read = await elsewhere.call(.post, "rooms/\(world.roomPath)/receipt/m.read/\(events[1])", body: [:])
         let aliceSees = await world.alice.call(.get, "sync", query: ["since": aliceSince, "timeout": "0"])
         _ = await elsewhere.call(.post, "rooms/\(world.roomPath)/receipt/m.read/\(events[2])", body: [:])
@@ -173,7 +159,6 @@ struct ServerModelTests {
         let alicePrivate = await world.alice.call(.get, "sync", query: ["since": aliceSees.nextBatch, "timeout": "0"])
         let unknown = await elsewhere.call(.post, "rooms/\(world.roomPath)/receipt/m.read/%24nope", body: [:])
 
-        // Assert
         #expect(read.status == 200)
         #expect(aliceSees.receipts(world.room) == ["\(events[1]) m.read \(bob)"])
         #expect(aliceSees.window(world.room) == "; limited false; state none")
@@ -187,7 +172,6 @@ struct ServerModelTests {
     /// (a body with `thread_id`): the next `/sync` of Alice gives both, the threaded one with its `thread_id`; a later
     /// threaded read of the third message replaces only the threaded one, so the unthreaded receipt stays where it was.
     @Test func threadedReceiptIsKeptApartFromTheUnthreadedOneAndCarriesItsThread() async throws {
-        // Arrange
         let world = try await ModelWorld.make(time: ManualTimeSource())
         var events: [String] = []
         for number in 1...3 {
@@ -199,14 +183,12 @@ struct ServerModelTests {
         let bob = world.bobAccount.userId.rawValue
         let thread: JSONValue = ["thread_id": .string(events[0])]
 
-        // Act
         _ = await elsewhere.call(.post, "rooms/\(world.roomPath)/receipt/m.read/\(events[0])", body: [:])
         _ = await elsewhere.call(.post, "rooms/\(world.roomPath)/receipt/m.read/\(events[1])", body: thread)
         let both = await world.alice.call(.get, "sync", query: ["since": aliceSince, "timeout": "0"])
         _ = await elsewhere.call(.post, "rooms/\(world.roomPath)/receipt/m.read/\(events[2])", body: thread)
         let replaced = await world.alice.call(.get, "sync", query: ["since": aliceSince, "timeout": "0"])
 
-        // Assert
         #expect(both.threadedReceipts(world.room) == ["\(events[0]) m.read \(bob) -", "\(events[1]) m.read \(bob) \(events[0])"])
         #expect(replaced.threadedReceipts(world.room) == ["\(events[0]) m.read \(bob) -", "\(events[2]) m.read \(bob) \(events[0])"])
     }
@@ -214,19 +196,16 @@ struct ServerModelTests {
     /// An event the test appends with content that is not an object reaches Bob's next `/sync` as stored, after
     /// Alice's message and with its own event ID; appending to a room the model does not hold stores nothing.
     @Test func appendedMalformedEventReachesTheNextSyncAsStored() async throws {
-        // Arrange
         let world = try await ModelWorld.make(time: ManualTimeSource())
         let since = try await world.bob.since()
         let sent = await world.alice.call(.put, "rooms/\(world.roomPath)/send/m.room.message/t1", body: ["body": "good"])
         let alice = try #require(world.alice.account).userId
 
-        // Act
         let appended = world.model.appendEvent(type: "m.room.message", content: "not an object", from: alice, in: try RoomId(world.room))
         let elsewhere = world.model.appendEvent(type: "m.room.message", content: "not an object", from: alice, in: try RoomId("!absent:elsewhere.test"))
         let answer = await world.bob.call(.get, "sync", query: ["since": since, "timeout": "0"])
         let events = answer.json?.field("rooms")?.field("join")?.field(world.room)?.field("timeline")?.field("events")?.arrayElements ?? []
 
-        // Assert
         #expect(events.map { $0.field("event_id")?.textValue } == [sent.json?.field("event_id")?.textValue, appended?.rawValue])
         #expect(events.last?.field("content") == "not an object")
         #expect(events.last?.field("sender")?.textValue == alice.rawValue)
@@ -236,17 +215,14 @@ struct ServerModelTests {
     /// An initial `/sync` of Bob with an inline filter listing one of his two rooms gives that room alone; without
     /// one, both.
     @Test func inlineRoomFilterGivesOnlyTheListedRooms() async throws {
-        // Arrange
         let world = try await ModelWorld.make(time: ManualTimeSource())
         let created = await world.bob.call(.post, "createRoom", body: [:])
         let other = try #require(created.json?.field("room_id")?.textValue)
         let filter = String(decoding: JSONValue.object(JSONObject(members: [JSONObject.Member(key: "room", value: ["rooms": [.string(other)]])])).encoded(), as: UTF8.self)
 
-        // Act
         let whole = await world.bob.call(.get, "sync", query: ["timeout": "0"])
         let filtered = await world.bob.call(.get, "sync", query: ["timeout": "0", "filter": filter])
 
-        // Assert
         #expect(Set(whole.json?.field("rooms")?.field("join")?.objectMembers?.map(\.key.rawValue) ?? []) == [world.room, other])
         #expect(filtered.json?.field("rooms")?.field("join")?.objectMembers?.map(\.key.rawValue) == [other])
     }
@@ -256,7 +232,6 @@ struct ServerModelTests {
     /// sent two messages, whose section gives only the last three events up to the leave, `limited`, with the topic the
     /// skipped gap changed.
     @Test func leaveWindowIsWholeUpToTheLimitAndBeyondItTheLastEventsUpToTheLeave() async throws {
-        // Arrange
         let world = try await ModelWorld.make(time: ManualTimeSource(), timelineLimit: 3)
         let created = await world.alice.call(.post, "createRoom", body: ["invite": [.string(world.bobAccount.userId.rawValue)]])
         let other = try #require(created.json?.field("room_id")?.textValue)
@@ -271,12 +246,10 @@ struct ServerModelTests {
             _ = await world.alice.call(.put, "rooms/\(otherPath)/send/m.room.message/b\(number)", body: ["body": .string("b\(number)")])
         }
 
-        // Act
         _ = await world.bob.call(.post, "rooms/\(world.roomPath)/leave", body: [:])
         _ = await world.bob.call(.post, "rooms/\(otherPath)/leave", body: [:])
         let left = await world.bob.call(.get, "sync", query: ["since": since, "timeout": "0"])
 
-        // Assert
         #expect(left.leftWindow(world.room) == "a1,a2,-; limited false; state none")
         #expect(left.leftWindow(other) == "b1,b2,-; limited true; state m.room.topic")
     }
@@ -284,19 +257,16 @@ struct ServerModelTests {
     /// A room created with `is_direct: true` invites Bob by a member event carrying `is_direct: true`, which Bob's next
     /// `/sync` shows in the room's invite state; a room created without it invites him by one without the field.
     @Test func aDirectChatsInviteCarriesIsDirectAndAnotherRoomsInviteDoesNot() async throws {
-        // Arrange
         let world = try await ModelWorld.make(time: ManualTimeSource())
         let since = try await world.bob.since()
         let bob = JSONValue.string(world.bobAccount.userId.rawValue)
 
-        // Act
         let direct = await world.alice.call(.post, "createRoom", body: ["invite": [bob], "is_direct": true, "preset": "trusted_private_chat"])
         let plain = await world.alice.call(.post, "createRoom", body: ["invite": [bob]])
         let invited = await world.bob.call(.get, "sync", query: ["since": since, "timeout": "0"])
         let directRoom = try #require(direct.json?.field("room_id")?.textValue)
         let plainRoom = try #require(plain.json?.field("room_id")?.textValue)
 
-        // Assert
         #expect(invited.inviteMemberContent(directRoom, of: world.bobAccount.userId.rawValue)?.field("is_direct") == .bool(true))
         #expect(invited.inviteMemberContent(plainRoom, of: world.bobAccount.userId.rawValue)?.field("membership")?.textValue == "invite")
         #expect(invited.inviteMemberContent(plainRoom, of: world.bobAccount.userId.rawValue)?.field("is_direct") == nil)
@@ -305,18 +275,15 @@ struct ServerModelTests {
     /// Under the strict gate a guest's `POST /createRoom` is refused 403 `M_GUEST_ACCESS_FORBIDDEN` and counted, its
     /// `GET /sync` (listed) is served, and a full user's `POST /createRoom` is served.
     @Test func strictGuestGateRefusesAnUnlistedOperationOfAGuestOnly() async throws {
-        // Arrange
         let world = try await ModelWorld.make(time: ManualTimeSource())
         let oracle = try GuestAccessOracle(specRoot: SpecFixtures.specDirectory())
         world.model.setGuestGate(.strict(oracle, advertising: SpecVersion(major: 1, minor: 12)))
         let guest = ModelClient(server: world.server, account: try world.model.registerGuest())
 
-        // Act
         let refused = await guest.call(.post, "createRoom", body: [:])
         let synced = await guest.call(.get, "sync", query: ["timeout": "0"])
         let full = await world.alice.call(.post, "createRoom", body: [:])
 
-        // Assert
         #expect(refused.status == 403)
         #expect(refused.json?.field("errcode")?.textValue == "M_GUEST_ACCESS_FORBIDDEN")
         #expect(synced.status == 200)
@@ -328,7 +295,6 @@ struct ServerModelTests {
     /// then the guest's own user and device under a new token; the old token is answered 401 `M_UNKNOWN_TOKEN` and the
     /// new one acts as a full user.
     @Test func inPlaceUpgradeRevokedAtAnswerMakesTheGuestFullUnderANewToken() async throws {
-        // Arrange
         let world = try await ModelWorld.make(time: ManualTimeSource())
         world.model.setGuestUpgrade(.inPlace(.revokedAtAnswer))
         let guestAccount = try world.model.registerGuest()
@@ -337,7 +303,6 @@ struct ServerModelTests {
         let anonymous = ModelClient(server: world.server, account: nil)
         let request: JSONValue = ["password": "pw", "guest_access_token": .string(guestToken)]
 
-        // Act
         let challenge = await anonymous.call(.post, "register", body: request)
         let session = challenge.json?.field("session")?.textValue ?? ""
         let answer = await anonymous.call(
@@ -348,7 +313,6 @@ struct ServerModelTests {
         let upgraded = try #require(world.model.current(guestAccount))
         let newWhoami = await ModelClient(server: world.server, account: upgraded).call(.get, "account/whoami")
 
-        // Assert
         #expect(challenge.status == 401)
         #expect(challenge.json?.field("flows") == [["stages": ["m.login.registration_token"]]])
         #expect(answer.status == 200)
@@ -365,7 +329,6 @@ struct ServerModelTests {
     /// An emulated upgrade whose old token is revoked before the answer: when the stage arrives, the guest's parked long
     /// poll is answered 401 at once and the upgrade's answer is held; releasing it delivers the new token.
     @Test func upgradeRevokedBeforeAnswerRejectsTheLongPollThenReleasesTheHeldAnswer() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let world = try await ModelWorld.make(time: time)
         world.model.setGuestUpgrade(.inPlace(.revokedBeforeAnswer))
@@ -385,7 +348,6 @@ struct ServerModelTests {
         _ = await world.server.awaitRequest(ModelClient.register, count: 2)
         await time.settle()
 
-        // Act
         let pollAtStage = world.server.exchanges(matching: .sync).last?.disposition
         let heldWhileParked = world.server.parked.map(\.request.path)
         let released = world.model.releaseHeldUpgrade()
@@ -393,7 +355,6 @@ struct ServerModelTests {
         world.server.shutDown()
         let rejected = await poll.value
 
-        // Assert
         #expect(pollAtStage == .answered(status: 401, by: .route("model.register")))
         #expect(rejected.status == 401)
         #expect(heldWhileParked == ["/_matrix/client/v3/register"])
@@ -407,7 +368,6 @@ struct ServerModelTests {
     /// and parks the answer, the old token goes on answering `whoami` as the full user while it is held, and releasing
     /// it delivers the old token itself.
     @Test func upgradeKeptWithItsAnswerHeldMakesTheGuestFullBeforeTheAnswerArrives() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let world = try await ModelWorld.make(time: time)
         world.model.setGuestUpgrade(.inPlace(.keptAnswerHeld))
@@ -424,13 +384,11 @@ struct ServerModelTests {
         _ = await world.server.awaitRequest(ModelClient.register, count: 2)
         await time.settle()
 
-        // Act
         let heldWhileParked = world.server.parked.map(\.request.path)
         let whoamiWhileHeld = await guest.call(.get, "account/whoami")
         let released = world.model.releaseHeldUpgrade()
         let answer = await upgrade.value
 
-        // Assert
         #expect(heldWhileParked == ["/_matrix/client/v3/register"])
         #expect(whoamiWhileHeld.status == 200)
         #expect(whoamiWhileHeld.json?.field("is_guest") == nil)
@@ -445,7 +403,6 @@ struct ServerModelTests {
     /// before any stage, and one naming another user registers that user through the normal stage while the guest
     /// stays a guest.
     @Test func defaultUpgradeRefusesTheGuestsOwnNameAndRegistersAnotherSeparately() async throws {
-        // Arrange
         let world = try await ModelWorld.make(time: ManualTimeSource())
         let guestAccount = try world.model.registerGuest()
         let guest = ModelClient(server: world.server, account: guestAccount)
@@ -453,7 +410,6 @@ struct ServerModelTests {
         let localpart = String(guestAccount.userId.rawValue.dropFirst().prefix { $0 != ":" })
         let anonymous = ModelClient(server: world.server, account: nil)
 
-        // Act
         let own = await anonymous.call(
             .post, "register", body: ["username": .string(localpart), "password": "pw", "guest_access_token": .string(guestToken)])
         let other: JSONValue = ["username": "someone", "password": "pw", "guest_access_token": .string(guestToken)]
@@ -465,7 +421,6 @@ struct ServerModelTests {
                 "auth", to: ["type": "m.login.registration_token", "token": "model-registration-token", "session": .string(session)]))
         let whoami = await guest.call(.get, "account/whoami")
 
-        // Assert
         #expect(own.status == 400)
         #expect(own.json?.field("errcode")?.textValue == "M_USER_IN_USE")
         #expect(challenge.status == 401)
@@ -475,17 +430,14 @@ struct ServerModelTests {
 
     /// A component's `RequestSender` call, bound to an account by its account key, acts as that account.
     @Test func boundRequestSenderCallerActsAsItsAccount() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let world = try await ModelWorld.make(time: time)
         let key = try AccountKey("0123456789abcdef0123456789abcdef")
         world.model.bind(key, to: world.bobAccount)
         let sender = world.server.sender(time: time.timeSource)
 
-        // Act
         let owner = try await sender.send(GetTokenOwner(), scope: .account(key), options: SendOptions(trace: .random()))
 
-        // Assert
         #expect(owner.value.userId == world.bobAccount.userId)
     }
 }
@@ -496,7 +448,6 @@ extension ServerModelTests {
     /// keys and no user-signing key, Bob's own gives the new user-signing key too, and Bob uploading the new master key
     /// again is accepted while the old one now asks for the password stage.
     @Test func anIdentityResetPublishesTheNewKeysAndIsADeviceListChangeOfItsUser() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let world = try await ModelWorld.make(time: time)
         let bob = world.bobAccount.userId.rawValue
@@ -508,7 +459,6 @@ extension ServerModelTests {
         _ = await world.server.awaitRequest(.sync, count: 2)
         await time.settle()
 
-        // Act
         world.model.resetIdentity(of: world.bobAccount.userId, publishing: new)
         let answered = await poll.value
         let aliceQuery = await world.alice.call(.post, "keys/query", body: ["device_keys": .members([ModelMember(bob, [])])])
@@ -517,7 +467,6 @@ extension ServerModelTests {
         let oldAgain = await world.bob.call(.post, "keys/device_signing/upload", body: old)
         world.server.shutDown()
 
-        // Assert
         #expect(answered.json?.field("device_lists")?.field("changed") == [.string(bob)])
         #expect(aliceQuery.json?.field("master_keys")?.field(bob) == new.field("master_key"))
         #expect(aliceQuery.json?.field("self_signing_keys")?.field(bob) == new.field("self_signing_key"))

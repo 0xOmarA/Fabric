@@ -31,7 +31,6 @@ struct DeviceListNamingCapabilityTests {
     @Test(arguments: HomeserverKind.allCases)
     func aProfileChangeAcrossFourRoomsReadsTheDevicesAtMostOnce(on server: HomeserverKind) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let bob = try await peers.person(prefix: "bob")
             var created: [RoomId] = []
@@ -79,7 +78,6 @@ struct DeviceListNamingCapabilityTests {
 
             defer { watcher.cancel() }
 
-            // Act
             let path = "/_matrix/client/v3/profile/\(user.rawValue)/displayname"
             _ = try await scenario.server.tenant.request(RawAdminRequest(method: .put, path: path, body: ["displayname": "Bob B"]), as: bob.account)
                 .requiring(status: 200..<300, path: path)
@@ -92,7 +90,6 @@ struct DeviceListNamingCapabilityTests {
                 observed.union([after.freshSeq].compactMap { $0 }).subtracting([before.freshSeq].compactMap { $0 }).count
             }
 
-            // Assert
             print("device lists on \(server): one profile change in \(Self.rooms) rooms named bob \(after.generation - before.generation) times; the app read his devices \(reads) times")
             #expect(reads <= 1, "Bob's devices read \(reads) times for one profile change")
         }

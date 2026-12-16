@@ -20,19 +20,16 @@ struct RoomCreationVersionsTests {
     /// has `restricted`, otherwise the newest stable version with it (never an unstable one); co-creators need version
     /// 12, which only the server listing it as stable offers.
     @Test func creationPicksTheDefaultOrTheNewestStableVersionWithTheFeatures() throws {
-        // Arrange
         let modern = RoomCreationVersions(capabilities: try Self.capabilities(default: "10", available: ["9": .stable, "10": .stable, "12": .unstable]))
         let old = RoomCreationVersions(capabilities: try Self.capabilities(default: "6", available: ["6": .stable, "8": .stable, "9": .stable, "11": .unstable]))
         let current = RoomCreationVersions(capabilities: try Self.capabilities(default: "11", available: ["11": .stable, "12": .stable]))
 
-        // Act
         let choices = [
             modern.choice(needing: []), modern.choice(needing: [.restrictedJoinRule]), modern.choice(needing: [.additionalCreators]),
             old.choice(needing: [.restrictedJoinRule]), old.choice(needing: [.knockRestrictedJoinRule]),
             current.choice(needing: [.restrictedJoinRule, .additionalCreators]),
         ]
 
-        // Assert
         #expect(choices == [.serverDefault, .serverDefault, .notOffered, .explicit(.v9), .notOffered, .explicit(.v12)])
         #expect(current.offers([.additionalCreators]))
         #expect(!modern.offers([.additionalCreators]))
@@ -41,14 +38,11 @@ struct RoomCreationVersionsTests {
     /// A server without `m.room_versions` creates in version 1 only, so a restricted room is not offered; capabilities
     /// not read yet offer nothing beyond a plain room.
     @Test func withoutTheCapabilityOnlyVersionOneIsAssumedAndUnreadFactsOfferNothing() {
-        // Arrange
         let unlisted = RoomCreationVersions(capabilities: .known(ServerCapabilities()))
         let unread = RoomCreationVersions(capabilities: .unknown(.notYetLoaded))
 
-        // Act
         let choices = [unlisted.choice(needing: []), unlisted.choice(needing: [.restrictedJoinRule]), unread.choice(needing: []), unread.choice(needing: [.knocking])]
 
-        // Assert
         #expect(choices == [.serverDefault, .notOffered, .serverDefault, .notOffered])
     }
 }

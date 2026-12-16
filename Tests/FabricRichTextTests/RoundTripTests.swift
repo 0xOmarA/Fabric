@@ -18,21 +18,18 @@ struct RoundTripTests {
     /// For every one of 2,000 random canonical documents (the shard's slice of them, each generated from the corpus
     /// seed and its own index), parsing the serialised HTML gives back the same document.
     @Test(arguments: 0..<RoundTripTests.documentShards) func documentToHtmlToDocumentIsTheIdentity(shard: Int) {
-        // Arrange
         let indices = FuzzCorpus.slice(shard, of: Self.documentShards, size: Self.documentCount)
         let documents = indices.map { index in
             var generator = DocumentGenerator(random: SplitMix64(seed: 0x5EED_0004, item: index))
             return generator.document()
         }
 
-        // Act
         let mismatches = documents.compactMap { document -> String? in
             let html = HTMLSerializer.html(document)
             let reparsed = RichContent.document(html: html)
             return reparsed == document ? nil : "\(DocumentDump.dump(document))\n  html: \(html)\n  got:  \(DocumentDump.dump(reparsed))"
         }
 
-        // Assert
         #expect(documents.count == indices.count)
         #expect(mismatches.isEmpty, "\(mismatches.prefix(3).joined(separator: "\n"))")
     }
@@ -41,20 +38,16 @@ struct RoundTripTests {
     /// received message edited in Fabric keeps its formatting. The one loss is an image size declared
     /// invalid, which has no valid value to write and comes back absent.
     @Test(arguments: HTMLCorpusTests.corpus) func parsedCorpusDocumentSerialisesBackToItself(_ entry: HTMLCorpusTests.Case) {
-        // Arrange
         let document = RichContent.document(html: entry.html)
 
-        // Act
         let reparsed = RichContent.document(html: HTMLSerializer.html(document))
 
-        // Assert
         #expect(DocumentDump.dump(reparsed) == DocumentDump.dump(document).replacing("|invalid>", with: "|->"))
     }
 
     /// A single paragraph is written without a wrapping `p`, line breaks as `br` and pills as matrix.to links
     /// (ES 1.7.6).
     @Test func singleParagraphHasNoWrappingParagraphAndPillsAreMatrixToLinks() {
-        // Arrange
         let document = RichDocument(blocks: [
             .paragraph([
                 .text("Hi "), .mention(.user(DocumentGenerator.user), [.text("Alice")]), .lineBreak,
@@ -62,10 +55,8 @@ struct RoundTripTests {
             ])
         ])
 
-        // Act
         let html = HTMLSerializer.html(document)
 
-        // Assert
         #expect(html == "Hi <a href=\"https://matrix.to/#/@alice:example.org\">Alice</a><br><strong>a &lt; b</strong>")
     }
 
@@ -87,20 +78,17 @@ struct RoundTripTests {
     /// (`image_packs.md`). A received emote that declared a size parses back from its rewritten HTML into the same
     /// document, since an emote carries no declared size.
     @Test func customEmotesAreWrittenWithEmoticonTitleAndHeight32() throws {
-        // Arrange
         let source = try MxcUri(Self.catURI)
         let described = ImagePackImage(shortcode: "cat_wave", url: source, body: "a waving cat")
         let undescribed = ImagePackImage(shortcode: "cat_sit", url: source, body: "")
         let received = RichContent.document(html: Self.receivedEmote)
         let picture = RichDocument(blocks: [.paragraph([.inlineImage(source, alt: UserText("photo"), kind: .picture(.valid(try PixelSize(width: 64, height: 48))))])])
 
-        // Act
         let composed = HTMLSerializer.html(RichDocument(blocks: [.paragraph([.customEmote(described), .text(" "), .customEmote(undescribed)])]))
         let rewritten = HTMLSerializer.html(received)
         let written = HTMLSerializer.html(picture)
         let reparsed = RichContent.document(html: rewritten)
 
-        // Assert
         #expect(composed == Self.composedEmotes)
         #expect(rewritten == Self.rewrittenEmote)
         #expect(written == Self.pictureHTML)
@@ -109,13 +97,10 @@ struct RoundTripTests {
 
     /// Spaces HTML would collapse are written as no-break spaces, so the message shows them everywhere.
     @Test func collapsibleSpacesAreWrittenAsNoBreakSpaces() {
-        // Arrange
         let document = RichDocument(blocks: [.paragraph([.text(" two  spaces "), .styled(.bold, [.text("x")])])])
 
-        // Act
         let html = HTMLSerializer.html(document)
 
-        // Assert
         #expect(html == "&nbsp;two &nbsp;spaces <strong>x</strong>")
     }
 }

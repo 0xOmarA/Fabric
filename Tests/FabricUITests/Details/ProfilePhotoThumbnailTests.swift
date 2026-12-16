@@ -22,7 +22,6 @@ struct ProfilePhotoThumbnailTests {
     /// Opening the card twice: the first opening asks the server for the thumbnail once, the second asks nothing, and the
     /// original is never asked for; both draw the photo.
     @Test func aCardOpenedTwiceAsksForTheThumbnailOnceAndNeverTheOriginal() async throws {
-        // Arrange
         let rig = try ImageLoadingRig(named: "card-thumbnail")
         let thumbnail = ImageLoadingRig.png(width: 240, height: 240)
         rig.transfers.answer(ImageLoadingRig.thumbnailPath(Self.avatar), .bytes(thumbnail))
@@ -30,12 +29,10 @@ struct ProfilePhotoThumbnailTests {
         let photos = try #require(await MediaSourceBuilding.built(in: rig.time.activity) { ProfilePhotoImages(repository: rig.repository) })
         let uri = try ImageLoadingRig.uri(Self.avatar)
 
-        // Act
         let first = try await Self.open(uri, pixels: 144, on: photos, rig: rig)
         let afterFirst = rig.transfers.requests
         let second = try await Self.open(uri, pixels: 144, on: photos, rig: rig)
 
-        // Assert
         #expect(first, "the first opening drew no photo")
         #expect(second, "the second opening drew no photo")
         #expect(afterFirst == [ImageLoadingRig.thumbnailPath(Self.avatar)], "the first opening asked \(afterFirst)")
@@ -48,18 +45,15 @@ struct ProfilePhotoThumbnailTests {
     /// A server with no thumbnail of the avatar (404) gives the original instead, asked once; the second opening asks
     /// nothing.
     @Test func withoutAThumbnailTheOriginalIsAskedOnce() async throws {
-        // Arrange
         let rig = try ImageLoadingRig(named: "card-original")
         let original = ImageLoadingRig.png(width: 300, height: 300)
         rig.transfers.answer(ImageLoadingRig.downloadPath(Self.avatar), .bytes(original))
         let photos = try #require(await MediaSourceBuilding.built(in: rig.time.activity) { ProfilePhotoImages(repository: rig.repository) })
         let uri = try ImageLoadingRig.uri(Self.avatar)
 
-        // Act
         let first = try await Self.open(uri, pixels: 144, on: photos, rig: rig)
         let second = try await Self.open(uri, pixels: 144, on: photos, rig: rig)
 
-        // Assert
         #expect(first && second)
         #expect(rig.transfers.requests.filter { $0 == ImageLoadingRig.downloadPath(Self.avatar) }.count == 1)
         #expect(rig.transfers.requests.filter { $0 == ImageLoadingRig.thumbnailPath(Self.avatar) }.count == 1)
@@ -69,15 +63,12 @@ struct ProfilePhotoThumbnailTests {
     /// The card's 144 pixels ask the 320 × 240 bucket and the panel's 512 the 800 × 600 one, the thumbnail first and the
     /// original only after it.
     @Test func theCardAndThePanelAskTheBucketThatHoldsTheirSize() throws {
-        // Arrange
         let uri = try ImageLoadingRig.uri(Self.avatar)
 
-        // Act
         let card = ProfilePhotoImages.sources(of: uri, target: try TargetPixels(144)).map(\.key.variant)
         let panel = ProfilePhotoImages.sources(of: uri, target: try TargetPixels(512)).map(\.key.variant)
         let wideDirectoryCard = ProfilePhotoImages.sources(of: uri, target: try TargetPixels(960)).map(\.key.variant)
 
-        // Assert
         #expect(card == [.serverThumbnail(.scale320x240, .still), .original])
         #expect(panel == [.serverThumbnail(.scale800x600, .still), .original])
         #expect(wideDirectoryCard == [.original])

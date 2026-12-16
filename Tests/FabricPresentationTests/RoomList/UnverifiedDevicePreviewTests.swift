@@ -22,7 +22,6 @@ struct UnverifiedDevicePreviewTests {
 
     /// An unsigned device's decrypted message shows its text in the first room-list frame.
     @Test func unverifiedDeviceMessageIsPreviewedInTheRoomList() async throws {
-        // Arrange
         let store = try await PresentationStore.composed()
         let encryption =
             #"{"event_id":"$encryption","type":"m.room.encryption","state_key":"","sender":"@alice:example.org","origin_server_ts":1700000000000,"content":{"algorithm":"m.megolm.v1.aes-sha2"}}"#
@@ -37,11 +36,9 @@ struct UnverifiedDevicePreviewTests {
             session, in: Self.secret, creator: PresentationStore.alice,
             evidence: .pendingDevice(curve25519: secrets.identityKey.publicKey, claimedEd25519: secrets.signingKey.publicKey), secrets: secrets)
 
-        // Act
         try await store.placeEncrypted("$hidden", body: "secret plans", from: PresentationStore.alice, in: Self.secret, session: session)
         let previews = try await Self.previews(of: store)
 
-        // Assert
         #expect(previews[Self.secret] == .text(UserText("secret plans")))
         #expect(previews[Self.open] == .text(UserText("plain words")))
         await store.release()
@@ -49,7 +46,6 @@ struct UnverifiedDevicePreviewTests {
 
     /// A late room key reveals the preview. Listing the device later leaves the text visible.
     @Test func openListFollowsALaterDecryptionAndALaterDeviceList() async throws {
-        // Arrange
         let store = try await PresentationStore.composed()
         try await store.join(Self.secret, name: "Secret", members: [PresentationStore.alice], state: Self.encryptedState)
         let secrets = try OlmAccountSecrets.generate()
@@ -66,7 +62,6 @@ struct UnverifiedDevicePreviewTests {
         let waiting = model.content.items.first?.preview
         let listened = store.feed.subscribe(RoomListDefinition(own: PresentationStore.own).interest)
 
-        // Act
         try await store.deliver(
             session, in: Self.secret, creator: PresentationStore.alice,
             evidence: .pendingDevice(curve25519: secrets.identityKey.publicKey, claimedEd25519: secrets.signingKey.publicKey), secrets: secrets)
@@ -79,7 +74,6 @@ struct UnverifiedDevicePreviewTests {
         try #require(!listRecords.isEmpty, "the device list's commit reached no listener of the room list")
         let listed = try await Self.previews(of: store)[Self.secret]
 
-        // Assert
         #expect(waiting == .undecryptable)
         #expect(decryptionRecords.contains { $0.changes.kinds.contains(.summary) })
         #expect(decrypted == .text(UserText("secret plans")))
@@ -96,7 +90,6 @@ struct UnverifiedDevicePreviewTests {
     /// The first page suppresses cached plaintext for both refusals, including when the preview came from an edit.
     @Test(arguments: Refusal.allCases, [false, true])
     func theFirstFrameRefusesAnUnsafeCachedPreview(reason: Refusal, edited: Bool) async throws {
-        // Arrange
         let store = try await PresentationStore.composed()
         try await store.join(Self.secret, name: "Preview", members: [PresentationStore.alice, PresentationStore.bob], state: Self.encryptedState)
         let sender = edited ? PresentationStore.me : PresentationStore.alice
@@ -136,7 +129,6 @@ struct UnverifiedDevicePreviewTests {
         try await store.sync(events)
         try await crypto.decrypt(events, in: Self.secret)
 
-        // Act
         let replacement = try CrossSigningIdentity.create(for: creator.user)
         let event = try EventId(encrypted.id)
         try await store.write { txn throws(StoreFailure) in
@@ -155,7 +147,7 @@ struct UnverifiedDevicePreviewTests {
         let cached = try await store.readers.read { snapshot throws(StoreFailure) in
             try RoomSummaryRead.summary(of: room, in: snapshot)
         }.value
-        // Assert
+
         guard case .summarised(let summary) = cached else {
             Issue.record("missing cached room summary")
             await store.release()

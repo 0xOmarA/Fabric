@@ -36,33 +36,27 @@ struct SettingsPersonRowReasonTests {
 
     /// The 241-character reason is drawn whole: its label is as tall as all of its lines.
     @Test func aLongReasonIsShownWhole() throws {
-        // Arrange
         let (window, found) = Self.card(reason: Self.reason)
         defer { window.close() }
         let label = try #require(found)
 
-        // Act
         let needed = Self.neededHeight(of: label)
         let given = label.frame.height
 
-        // Assert
         #expect(needed > 2 * (label.font?.pointSize ?? 0) * 1.5, "the reason should need more than two lines at 480 pt: \(needed)")
         #expect(given >= needed - 1, "the reason is cut: \(given) pt given, \(needed) pt needed")
     }
 
     /// A reason too long for the row's lines ends in an ellipsis and keeps the whole reason on hover.
     @Test func aReasonTooLongForTheRowEndsInAnEllipsisAndHovers() throws {
-        // Arrange
         let reason = String(repeating: Self.reason + " ", count: 8)
         let (window, found) = Self.card(reason: reason)
         defer { window.close() }
         let label = try #require(found)
 
-        // Act
         let ellipsis = label.cell?.truncatesLastVisibleLine == true || label.lineBreakMode == .byTruncatingTail
         let tip = label.toolTip
 
-        // Assert
         #expect(ellipsis, "the last visible line of a cut reason has no ellipsis")
         #expect(tip == reason, "the whole reason is not offered on hover")
         #expect(label.frame.height < Self.neededHeight(of: label), "a reason this long should be cut, not grow the row without bound")

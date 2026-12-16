@@ -16,14 +16,12 @@ struct JoinConversationToolTests {
     @Test(arguments: MCPOwner.allCases)
     func joinByAliasJoinsOnceThenIsAlreadyDone(owner: MCPOwner) async throws {
         try await MCPScenario.with(owner: owner) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend, asks: .nothing)
             let local = kit.rig.tenant.name("join")
             let room = try await kit.createRoom(by: kit.world.bob, ["preset": "public_chat", "room_alias_name": .string(local)])
             let alias = "#\(local):\(kit.rig.tenant.serverName)"
             let arguments: JSONObject = ["conversation": .string(alias)]
 
-            // Act
             let report = try await kit.callWaitingForItsEnd("join_conversation", arguments, through: client)
             let members = try await kit.joinedMembers(of: room)
             let events = try await kit.memberEvents(of: kit.world.alice.user.userID, in: room)
@@ -34,7 +32,6 @@ struct JoinConversationToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try report.decode(String.self, at: "state") == "succeeded")
             #expect(try report.member("outcome").decode(String.self, at: "conversation") == room.rawValue)
             #expect(try report.member("outcome").decode(String.self, at: "membership") == "joined")
@@ -51,7 +48,6 @@ struct JoinConversationToolTests {
     /// in both.
     @Test func joinByRoomIdThroughViaAndOfAnInvitedRoom() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend, asks: .nothing)
             let alice = kit.world.alice.user.userID
             let open = try await kit.createRoom(by: kit.world.bob, ["preset": "public_chat"])
@@ -63,7 +59,6 @@ struct JoinConversationToolTests {
             let server = kit.rig.tenant.serverName
             let marks = try await kit.listenerMarks()
 
-            // Act
             let viaCall = try await kit.callReadingItsNews(
                 "join_conversation", ["conversation": .string(open.rawValue), "via": [.string(server)]], through: client)
             let viaReport = try await kit.report(of: viaCall, through: client)
@@ -75,7 +70,6 @@ struct JoinConversationToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try viaReport.decode(String.self, at: "state") == "succeeded")
             #expect(try viaReport.member("outcome").decode(String.self, at: "conversation") == open.rawValue)
             #expect(joins.map { $0.query["via"] ?? $0.query["server_name"] } == [server])
@@ -91,7 +85,6 @@ struct JoinConversationToolTests {
     /// news: alice is not in it, so her app has none to read.
     @Test func joinOfAnEncryptedRoomIsHiddenByAGrantThatExcludesThem() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend, encrypted: .excluded, asks: .nothing)
             let room = try await kit.createRoom(
                 by: kit.world.bob,
@@ -100,14 +93,12 @@ struct JoinConversationToolTests {
                     "initial_state": [["type": "m.room.encryption", "state_key": "", "content": ["algorithm": "m.megolm.v1.aes-sha2"]]],
                 ])
 
-            // Act
             let call = try await kit.callReadingItsNews("join_conversation", ["conversation": .string(room.rawValue)], through: client)
             let report = try await kit.report(of: call, through: client)
             let bobSees = try await kit.membership(of: kit.world.alice.user.userID, in: room, as: kit.world.bob)
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try report.decode(String.self, at: "state") == "succeeded")
             #expect(try report.member("outcome").decode(String.self, at: "membership") == "joined")
             #expect(try report.member("outcome").decode(Bool.self, at: "hidden_by_grant"))
@@ -121,12 +112,10 @@ struct JoinConversationToolTests {
     /// in no membership there. Once the user allows it, alice joins exactly once and the operation succeeds.
     @Test func joinWaitsForTheUserWhenAskIsOn() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend, asks: .only(.joining))
             let room = try await kit.createRoom(by: kit.world.bob, ["preset": "public_chat"])
             let mark = try await kit.requestMark()
 
-            // Act
             let call = try await client.callTool("join_conversation", arguments: ["conversation": .string(room.rawValue), "wait_seconds": 0]).member("structured")
             try await kit.settle()
             let beforeAllow = try await kit.stateChangingRequests(since: mark)
@@ -141,7 +130,6 @@ struct JoinConversationToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try call.decode(String.self, at: "state") == "waiting")
             #expect(beforeAllow.isEmpty)
             #expect(!membersBefore.contains(kit.world.alice.user.userID.rawValue))
@@ -157,11 +145,9 @@ struct JoinConversationToolTests {
     /// before any step: no step is posted and nothing is sent.
     @Test func joinOfAJoinedRoomAsksNothingWhenAskIsOn() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend, asks: .only(.joining))
             let mark = try await kit.requestMark()
 
-            // Act
             let report = try await client.callTool(
                 "join_conversation", arguments: ["conversation": .string(kit.world.plainRoom.rawValue), "wait_seconds": 0]
             ).member("structured")
@@ -171,7 +157,6 @@ struct JoinConversationToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try report.decode(Bool.self, at: "already_done"))
             #expect(try report.member("outcome").decode(String.self, at: "conversation") == kit.world.plainRoom.rawValue)
             #expect(steps.isEmpty)
@@ -184,7 +169,6 @@ struct JoinConversationToolTests {
     /// any more), so nothing of the room waits behind it.
     @Test func joinWhileBannedFailsWithForbidden() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend, asks: .nothing)
             let room = try await kit.createRoom(by: kit.world.bob, ["preset": "public_chat"])
             _ = try await kit.rig.tenant.request(
@@ -192,7 +176,6 @@ struct JoinConversationToolTests {
                 as: kit.world.bob
             ).requiring(status: 200..<300, path: "ban")
 
-            // Act
             let call = try await client.callTool("join_conversation", arguments: ["conversation": .string(room.rawValue), "wait_seconds": 0]).member("structured")
             try await kit.settle()
             let report = try await kit.report(of: call, through: client)
@@ -200,7 +183,6 @@ struct JoinConversationToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try report.decode(String.self, at: "state") == "failed")
             #expect(try report.member("failure").decode(String.self, at: "code") == "not_permitted")
             #expect(!intents.contains("sync.membership"))

@@ -18,13 +18,11 @@ struct HarnessSessionsTests {
     @Test func aBurstOfRequestsSharesAFewConnections() async throws {
         try await TuwunelInstance.withInstance(InstanceVariant(suite: "sessions"), using: await HarnessPool(capacity: 1, environment: .current).acquire()) {
             instance in
-            // Arrange
             let trace = ReadPoolTrace()
             let sessions = HarnessSessions(lifetime: .seconds(15), connectionsPerServer: 16, observeConnection: trace.record) { .zero }
             let http = HarnessHTTP(baseURL: instance.baseURL, sessions: sessions)
             let request = RawAdminRequest(method: .get, path: "/_matrix/client/versions")
 
-            // Act
             var statuses: [Int] = []
             for _ in 0..<10 {
                 statuses += try await withThrowingTaskGroup(of: Int.self) { group in
@@ -37,7 +35,6 @@ struct HarnessSessionsTests {
             let connections = trace.census()
             try trace.write()
 
-            // Assert
             #expect(statuses.count == 600 && statuses.allSatisfy { $0 == 200 })
             #expect(sessions.requestsSent == 600)
             #expect(connections.sessions == 1)
@@ -56,13 +53,11 @@ struct HarnessSessionsTests {
     @Test func aSessionTakesRequestsOnlyForItsLifetime() async throws {
         try await TuwunelInstance.withInstance(InstanceVariant(suite: "sessions"), using: await HarnessPool(capacity: 1, environment: .current).acquire()) {
             instance in
-            // Arrange
             let time = SessionTime()
             let sessions = HarnessSessions(lifetime: .seconds(15), connectionsPerServer: 16) { time.now }
             let http = HarnessHTTP(baseURL: instance.baseURL, sessions: sessions)
             let request = RawAdminRequest(method: .get, path: "/_matrix/client/versions")
 
-            // Act
             _ = try await http.send(request)
             let first = try #require(sessions.currentSession(for: instance.baseURL, userAgent: nil, timeout: .seconds(300)))
             time.now = .seconds(14)
@@ -72,7 +67,6 @@ struct HarnessSessionsTests {
             _ = try await http.send(request)
             let after = (session: sessions.currentSession(for: instance.baseURL, userAgent: nil, timeout: .seconds(300)), opened: sessions.connectionsOpened)
 
-            // Assert
             #expect(beforeTheEnd.session === first)
             #expect(after.session !== first && after.opened > beforeTheEnd.opened)
         }
@@ -87,13 +81,11 @@ extension HarnessSessionsTests {
         let next = "/test/next"
         let routes = [held, next].map { CannedRoute(method: .post, path: $0, response: .json([:])) }
         try await ProxyFixture.with(routes: routes) { fixture in
-            // Arrange
             let sessions = HarnessSessions(lifetime: .seconds(15), connectionsPerServer: 16) { .zero }
             let http = HarnessHTTP(baseURL: fixture.proxy.url, sessions: sessions)
             let request = RawAdminRequest(method: .post, path: held, body: [:])
             try await fixture.proxy.addRule(.exactPath(held, method: .post), .hold(name: "writes", until: .release))
 
-            // Act
             let (probeStatus, heldCount, statuses) = try await withThrowingTaskGroup(of: Int.self) { group in
                 for _ in 0..<sessions.connectionsPerServer {
                     group.addTask { try await http.send(request).status }
@@ -107,7 +99,6 @@ extension HarnessSessionsTests {
                 return (probe.status, heldCount, statuses)
             }
 
-            // Assert
             #expect(probeStatus == 200)
             #expect(heldCount == sessions.connectionsPerServer)
             #expect(statuses == Array(repeating: 200, count: sessions.connectionsPerServer))
@@ -122,12 +113,10 @@ extension HarnessSessionsTests {
     @Test func requestsAnsweredWhileTheirSessionsRetireEachOther() async throws {
         try await TuwunelInstance.withInstance(InstanceVariant(suite: "sessions"), using: await HarnessPool(capacity: 1, environment: .current).acquire()) {
             instance in
-            // Arrange
             let sessions = HarnessSessions(lifetime: .zero, connectionsPerServer: 16) { .zero }
             let http = HarnessHTTP(baseURL: instance.baseURL, sessions: sessions)
             let request = RawAdminRequest(method: .get, path: "/_matrix/client/versions")
 
-            // Act
             var statuses: [Int] = []
             for _ in 0..<5 {
                 statuses += try await withThrowingTaskGroup(of: Int.self) { group in
@@ -138,7 +127,6 @@ extension HarnessSessionsTests {
                 }
             }
 
-            // Assert
             #expect(statuses.count == 400 && statuses.allSatisfy { $0 == 200 })
             #expect(sessions.requestsSent == 400)
         }
@@ -150,14 +138,12 @@ extension HarnessSessionsTests {
     @Test func aCancelledRequestEndsAndTheSessionsGoOn() async throws {
         try await TuwunelInstance.withInstance(InstanceVariant(suite: "sessions"), using: await HarnessPool(capacity: 1, environment: .current).acquire()) {
             instance in
-            // Arrange
             let sessions = HarnessSessions(lifetime: .seconds(15), connectionsPerServer: 16) { .zero }
             let http = HarnessHTTP(baseURL: instance.baseURL, sessions: sessions)
             let request = RawAdminRequest(method: .get, path: "/_matrix/client/versions")
             let server = instance.baseURL
             let versions = URLRequest(url: server.appending(path: "_matrix/client/versions"))
 
-            // Act
             let ended = await withTaskGroup(of: String?.self) { group in
                 group.cancelAll()
                 group.addTask {
@@ -172,7 +158,6 @@ extension HarnessSessionsTests {
             }
             let next = try await http.send(request)
 
-            // Assert
             #expect(ended == "URLError \(URLError.Code.cancelled.rawValue)")
             #expect(next.status == 200)
         }
@@ -184,13 +169,11 @@ extension HarnessSessionsTests {
     /// exactly the rooms returned by the burst. Each creation event carries a distinct value because room v12 hashes
     /// that event into the room ID and writes the room name in a later event.
     @Test func roomCreationBurstSharesOneWriteLimit() async throws {
-        // Arrange
         let tenant = try await ServerFarm.shared.tenant(ServerConfiguration(serverName: "room-burst.test"))
         let creator = try await tenant.registerUser(prefix: "creator")
         let sessions = HarnessSessions(lifetime: .seconds(15), connectionsPerServer: 4) { .zero }
         let count = 32
 
-        // Act
         let created = try await withThrowingTaskGroup(of: String.self) { group in
             for index in 0..<count {
                 group.addTask {
@@ -211,7 +194,6 @@ extension HarnessSessionsTests {
         let joined = try await tenant.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/joined_rooms"), as: creator)
             .document().root.decode([String].self, at: "joined_rooms")
 
-        // Assert
         #expect(peak == 4)
         #expect(sessions.requestsSent == count)
         #expect(sessions.connectionsOpened == count)
@@ -225,7 +207,6 @@ extension HarnessSessionsTests {
     @Test func everyRequestButAReadHasAConnectionOfItsOwn() async throws {
         try await TuwunelInstance.withInstance(InstanceVariant(suite: "sessions"), using: await HarnessPool(capacity: 1, environment: .current).acquire()) {
             instance in
-            // Arrange
             let sessions = HarnessSessions(lifetime: .seconds(15), connectionsPerServer: 16) { .zero }
             let http = HarnessHTTP(baseURL: instance.baseURL, sessions: sessions)
             let path = "/_matrix/client/v3/register"
@@ -233,7 +214,6 @@ extension HarnessSessionsTests {
                 [RawAdminRequest(method: .post, path: path, body: [:]), RawAdminRequest(method: .put, path: path, body: [:]), RawAdminRequest(method: .delete, path: path, body: [:])]
             }
 
-            // Act
             for write in writes {
                 _ = try await http.send(write)
             }
@@ -242,7 +222,6 @@ extension HarnessSessionsTests {
                 _ = try await http.send(RawAdminRequest(method: .get, path: "/_matrix/client/versions"))
             }
 
-            // Assert
             #expect(afterTheWrites == 30)
             #expect((1...3).contains(sessions.connectionsOpened - afterTheWrites), "\(sessions.connectionsOpened - afterTheWrites) connections for 10 reads")
             #expect(sessions.requestsSent == 40)
@@ -258,23 +237,18 @@ extension HarnessSessionsTests {
     @Test func writesAskTuwunelToCloseTheirConnections() async throws {
         try await TuwunelInstance.withInstance(InstanceVariant(suite: "sessions"), using: await HarnessPool(capacity: 1, environment: .current).acquire()) {
             instance in
-            // Arrange
             let server = instance.baseURL
 
-            // Act
             let writes = try await Self.fiftyWrites(to: server)
 
-            // Assert
             #expect(writes == ["close"], "\(writes) from \(server)")
         }
     }
 
     /// The same against Synapse, since the capability suites run on both servers: each answer says `Connection: close`.
     @Test func writesAskSynapseToCloseTheirConnections() async throws {
-        // Arrange
         let instance = try await SynapseInstance.start(using: await HarnessPool(capacity: 1, environment: .current).acquire())
 
-        // Act
         let outcome: Result<Set<String>, any Error>
         do {
             outcome = .success(try await Self.fiftyWrites(to: instance.baseURL))
@@ -284,7 +258,6 @@ extension HarnessSessionsTests {
         await instance.stop()
         let writes = try outcome.get()
 
-        // Assert
         #expect(writes == ["close"], "\(writes) from \(instance.baseURL)")
     }
 

@@ -20,12 +20,10 @@ struct RefusedRefreshTokenTests {
     /// saw the refusal itself.
     @Test(arguments: RefusalAnswer.allCases)
     func aRefusedRefreshTokenIsNeverSentAgainByAnyOwner(_ answer: RefusalAnswer) async throws {
-        // Arrange
         let fixture = try await RefresherFixture.make()
         fixture.estimate.observe(.known(RefresherFixture.issuedAt.advanced(by: .seconds(61))))
         try answer.script(on: fixture.sender)
 
-        // Act
         let refused = await fixture.refresher.refreshIfDue()
         let afterTheRefusal = fixture.sender.requests(.refresh).count
         let row = try await fixture.row()
@@ -39,7 +37,6 @@ struct RefusedRefreshTokenTests {
         let rejected = await next.refresher.refresh(after: .initial, reported: .soft)
         let stage = try await fixture.stage()
 
-        // Assert
         #expect(refused == .attempted(.retryLater(answer.failure)))
         #expect(afterTheRefusal == 1)
         #expect(row.refresh == .notIssued)

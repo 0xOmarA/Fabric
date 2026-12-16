@@ -17,7 +17,6 @@ import Testing
 struct GuestUpgradeTests {
     /// Acquisition reads an empty upgrade journal without claiming the guest's queue, even when other work holds it.
     @Test func recoveryWithAnEmptyJournalDoesNotWaitForTheGuestQueue() async throws {
-        // Arrange
         let world = try await GuestWorld.make(role: .app, versions: ["v1.19"])
         let launch = try await world.launch()
         let queue = world.unit.environment.guestUpgrades
@@ -28,7 +27,6 @@ struct GuestUpgradeTests {
         }
         await held.untilHeld(atLeast: 1)
 
-        // Act
         let upgrade = launch.runtime.guestUpgrade(authenticator: NoBrowserAvailable())
         let recovery = world.time.activity.root("test.guestRecovery") {
             let outcome = await upgrade.recover(world.key)
@@ -42,7 +40,6 @@ struct GuestUpgradeTests {
         let outcome = await recovery.value
         await launch.quit()
 
-        // Assert
         #expect(endedWhileHeld)
         #expect(outcome == .nothingToDo)
     }
@@ -53,13 +50,11 @@ struct GuestUpgradeTests {
     /// registry holds the one row, a guest's and active; the owner stays owning (no state after the attempt) and its
     /// next `/sync` waits at the server.
     @Test func registerAnsweredUserInUseBeforeAnyStageIsNotOfferedAndChangesNothing() async throws {
-        // Arrange
         let world = try await GuestWorld.make(role: .app, versions: ["v1.1", "v1.2", "v1.19"], upgrade: .asTuwunel)
         let launch = try await world.launch()
         let statesBefore = launch.recorder.history.count
         let start = world.server.exchanges.count
 
-        // Act
         let outcome = await launch.upgrade(answering: .registrationToken("model-registration-token"))
         let registers = world.server.exchanges.dropFirst(start).filter { $0.request.method == .post && $0.request.path == GuestUpgradeTests.register }
         let reading = try await launch.upgradeReading()
@@ -69,7 +64,6 @@ struct GuestUpgradeTests {
         await launch.quit()
         world.server.shutDown()
 
-        // Assert
         #expect(outcome == .notOffered)
         #expect(registers.map(\.disposition) == [.answered(status: 400, by: .route("model.register"))])
         #expect(reading == GuestUpgradeReading(journal: .none, credentialsAccess: GuestUpgradeTests.guestCode, gateBasis: GuestUpgradeTests.localEvidence))
@@ -88,14 +82,12 @@ struct GuestUpgradeTests {
     /// local evidence, the owner stays owning and its next `/sync` waits at the server.
     @Test(arguments: UnchangedUpgrade.allCases)
     func upgradeAnswersThatChangeNothingEndTypedAndKeepTheGuestOwned(_ answer: UnchangedUpgrade) async throws {
-        // Arrange
         let world = try await GuestWorld.make(role: .app, versions: ["v1.1", "v1.2", "v1.19"], upgrade: answer.serverUpgrade)
         let launch = try await world.launch()
         answer.script(world)
         let statesBefore = launch.recorder.history.count
         let start = world.server.exchanges.count
 
-        // Act
         let outcome = await launch.upgrade(answering: answer.stageAnswer)
         let registers = world.server.exchanges.dropFirst(start).filter { $0.request.method == .post && $0.request.path == GuestUpgradeTests.register }.count
         let reading = try await launch.upgradeReading()
@@ -105,7 +97,6 @@ struct GuestUpgradeTests {
         await launch.quit()
         world.server.shutDown()
 
-        // Assert
         #expect(outcome == answer.expectedOutcome)
         #expect(registers == answer.expectedRegisters)
         #expect(reading == GuestUpgradeReading(journal: .none, credentialsAccess: GuestUpgradeTests.guestCode, gateBasis: GuestUpgradeTests.localEvidence))
@@ -121,13 +112,11 @@ struct GuestUpgradeTests {
     /// lease deleted the journal, holds member credentials, sent exactly one account-data write, the rollback marker, and
     /// confirmed its gate with it.
     @Test func anInPlaceUpgradeRecomposesTheOwnerAsAMemberThatConfirmsItsGateWithTheMarker() async throws {
-        // Arrange
         let world = try await GuestWorld.make(role: .app, versions: ["v1.1", "v1.2", "v1.19"], upgrade: .inPlace(.kept))
         let launch = try await world.launch()
         let statesBefore = launch.recorder.history.count
         let start = world.server.exchanges.count
 
-        // Act
         let outcome = await launch.upgrade(answering: .registrationToken("model-registration-token"))
         let reading = try await launch.upgradeReading()
         let rows = try await world.unit.registry.accounts()
@@ -136,7 +125,6 @@ struct GuestUpgradeTests {
         await launch.quit()
         world.server.shutDown()
 
-        // Assert
         #expect(outcome == .upgraded)
         #expect(rows.map(\.key) == [world.key])
         #expect(rows.map(\.deviceId) == [world.guest.deviceId])
@@ -156,13 +144,11 @@ struct GuestUpgradeTests {
     /// guest. The Try Again that follows, `GET /login` readable again, upgrades.
     @Test
     func aLoginFlowsReadThatFailsForAPassingReasonIsAFailureNotARefusal() async throws {
-        // Arrange
         let world = try await GuestWorld.make(role: .app, versions: ["v1.1", "v1.2", "v1.19"], upgrade: .inPlace(.kept))
         let launch = try await world.launch()
         world.server.enqueue(.response(.json(status: 502, [:])), for: GuestWorld.loginFlows)
         let start = world.server.exchanges.count
 
-        // Act
         let first = await launch.upgrade(answering: .registrationToken("model-registration-token"))
         let registers = world.server.exchanges.dropFirst(start).filter { $0.request.method == .post && $0.request.path == GuestUpgradeTests.register }.count
         let reading = try await launch.upgradeReading()
@@ -171,7 +157,6 @@ struct GuestUpgradeTests {
         await launch.quit()
         world.server.shutDown()
 
-        // Assert
         #expect(first == .failed(.network(.serverUnavailable(status: 502))))
         #expect(registers == 0)
         #expect(reading == GuestUpgradeReading(journal: .none, credentialsAccess: GuestUpgradeTests.guestCode, gateBasis: GuestUpgradeTests.localEvidence))
@@ -186,12 +171,10 @@ struct GuestUpgradeTests {
     /// guest.
     @Test
     func aGatewayErrorOnTheUpgradesRegisterKeepsTheJournalAndTheRecoveryFinishesIt() async throws {
-        // Arrange
         let world = try await GuestWorld.make(role: .app, versions: ["v1.1", "v1.2", "v1.19"], upgrade: .inPlace(.keptAnswerHeld))
         let launch = try await world.launch()
         let register = RequestPattern(.post, GuestUpgradeTests.register)
 
-        // Act
         async let attempt = launch.upgrade(answering: .registrationToken("model-registration-token"))
         let arrival = await world.server.awaitRequest(register, count: 2)
         let lost = world.server.answer(register, with: .json(status: 504, [:]))
@@ -204,7 +187,6 @@ struct GuestUpgradeTests {
         await launch.quit()
         world.server.shutDown()
 
-        // Assert
         guard case .arrived = arrival, lost != nil else {
             Issue.record("the upgrade's stage answer never reached the server, or was not held there: \(arrival)")
             return

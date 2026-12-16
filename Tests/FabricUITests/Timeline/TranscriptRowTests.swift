@@ -26,7 +26,6 @@ struct TranscriptRowTests {
 
     /// The live row uses the selected sender and timestamp sizes and reserves room for both in a narrow column.
     @Test func largeTranscriptHeadersKeepTheirSharedBaselineAndReserveTimeWidth() throws {
-        // Arrange
         let item = try Self.message("$large-header", from: Self.alice, at: 0)
         let scale = TranscriptScale.size30
         let width: CGFloat = 344
@@ -34,7 +33,6 @@ struct TranscriptRowTests {
         let handler = SendingRowHandler()
         let row = TimelineRowView()
 
-        // Act
         let measurement = TimelineRowMetrics.measure(of: item, textHeight: 44, textWidth: textWidth, scale: scale)
         row.configure(
             TimelineRowConfiguration(
@@ -43,7 +41,6 @@ struct TranscriptRowTests {
         row.frame = CGRect(x: 0, y: 0, width: width, height: measurement.height)
         row.layoutSubtreeIfNeeded()
 
-        // Assert
         let name = try #require(row.drawnLines.first { $0.style == .sender })
         let time = try #require(row.drawnLines.first { $0.style == .secondary })
         let bodyTop = row.textView.frame.minY + TimelineRowMetrics.runBottom
@@ -60,12 +57,10 @@ struct TranscriptRowTests {
     /// with no pill of the user stays in its sender's run, and VoiceOver says it mentions you; one with the pill says
     /// nothing more. The open thread root alone keeps its yellow tint.
     @Test func mentionsOfYouDrawNothingAndABareOneIsSpoken() throws {
-        // Arrange
         let pill = try Self.message("$1", from: Self.alice, at: 0, mentions: MentionsOfYou(pills: .naming(Self.me), highlight: .highlighted))
         let bare = try Self.message("$5", from: Self.alice, at: 0, mentions: MentionsOfYou(pills: .none, highlight: .highlighted))
         let earlier = try Self.message("$6", from: Self.alice, at: -30)
 
-        // Act
         let drawings = [pill, bare].map { row in
             TimelineRowLines.drawing(for: row, width: 900, height: 60, context: Self.context(), reveal: .resting)
         }
@@ -73,7 +68,6 @@ struct TranscriptRowTests {
         let runs = TranscriptRuns.placed([earlier, bare]).map(\.placement.run)
         let spoken = [pill, bare].map { TimelineRowDescription(item: $0, context: Self.context()).label }
 
-        // Assert
         #expect(drawings.allSatisfy { $0.marks.compactMap(Self.fill).isEmpty })
         #expect(root.marks.compactMap(Self.fill) == [.threadRootTint])
         #expect(runs == [.first, .continuation])
@@ -84,11 +78,9 @@ struct TranscriptRowTests {
     /// and the month, day and year before it, the day an ordinal as Slack writes it; without a known day it keeps the
     /// full date.
     @Test func dayDividersFollowTheRules() throws {
-        // Arrange
         let today = TranscriptToday.known(try DayStamp(year: 2026, month: 10, day: 28))
         let days = [(2026, 10, 28), (2026, 10, 27), (2026, 10, 26), (2025, 10, 26), (2026, 1, 1)]
 
-        // Act
         let labels = try days.map { year, month, day in
             DayDividerLabel.text(of: DaySeparatorItem(day: try DayStamp(year: year, month: month, day: day), text: "full"), today: today, locale: Self.locale)
         }
@@ -98,7 +90,6 @@ struct TranscriptRowTests {
             of: DaySeparatorItem(day: try DayStamp(year: 2025, month: 12, day: 31), text: "full"), today: .known(try DayStamp(year: 2026, month: 1, day: 1)),
             locale: Self.locale)
 
-        // Assert
         #expect(labels == ["Today", "Yesterday", "Monday, October 26th", "October 26th, 2025", "Thursday, January 1st"])
         #expect(unknown == "Wednesday, October 28, 2026")
         #expect(newYear == "Yesterday")
@@ -109,7 +100,6 @@ struct TranscriptRowTests {
     /// and the year only when the day lies in an earlier year of the user's calendar. Today is November 8, 2026 (Aban 17,
     /// 1405; or January 5, 2026, Dey 15, 1404), and the days are November 7 and 6, March 1, 2026 and December 20, 2025.
     @Test func dayDividersNameDaysInTheUsersCalendar() throws {
-        // Arrange
         let utc = try #require(TimeZone(identifier: "UTC"))
         let instants: [Int64] = [1_794_052_800_000, 1_793_966_400_000, 1_772_366_400_000, 1_766_232_000_000]
         func labels(_ identifier: Calendar.Identifier, _ localeName: String, now: Int64, of days: [Int64]) throws -> [String] {
@@ -124,12 +114,10 @@ struct TranscriptRowTests {
             }
         }
 
-        // Act
         let persian = try labels(.persian, "en_US@calendar=persian", now: 1_794_139_200_000, of: instants)
         let persianNewYear = try labels(.persian, "en_US@calendar=persian", now: 1_767_614_400_000, of: [1_766_232_000_000])
         let buddhist = try labels(.buddhist, "en_US@calendar=buddhist", now: 1_794_139_200_000, of: instants)
 
-        // Assert
         #expect(persian == ["Yesterday", "Friday, Aban 15", "Esfand 10, 1404 AP", "Azar 29, 1404 AP"])
         #expect(persianNewYear == ["Saturday, Azar 29"])
         #expect(buddhist == ["Yesterday", "Friday, November 6", "Sunday, March 1", "December 20, 2568 BE"])
@@ -139,20 +127,17 @@ struct TranscriptRowTests {
     /// draws only its name row and is as tall as the same message from Alice; a message its server accepted that is not
     /// placed yet, and one still sending after its first 2 s, draw only their name row too and are no taller.
     @Test func sentAndReadMessagesShowNothingUnderThem() throws {
-        // Arrange
         let mine = TranscriptRuns.placed([try Self.message("$0", from: Self.alice, at: -10), try Self.message("$1", from: Self.me, at: 0)])[1]
         let theirs = try Self.message("$2", from: Self.alice, at: 0)
         let accepted = try Self.echo("sent", phase: .sent(try EventId("$sent")), at: 0)
         let sending = try Self.echo("sending", phase: .sending, at: 0)
         let rows = [mine, theirs, accepted, sending]
 
-        // Act
         let heights = rows.map { TimelineRowMetrics.height(of: $0, textHeight: 22.5, textWidth: 600) }
         let words = zip(rows, heights).map { row, height in
             TimelineRowLines.drawing(for: row, width: 900, height: height, context: Self.context(), reveal: .resting).lines.map(\.style)
         }
 
-        // Assert
         #expect(heights == [53, 53, 53, 53])
         #expect(words.allSatisfy { $0 == [.sender, .secondary] }, "\(words)")
     }
@@ -160,26 +145,22 @@ struct TranscriptRowTests {
     /// The typing line names one or two people typing, says "Several people are typing…" for three or more, and hides
     /// while nobody types.
     @Test func typingBubbleAppearsWhenAnotherUserTypes() throws {
-        // Arrange
         let line = TypingLineView(frame: NSRect(x: 0, y: 0, width: 300, height: 18))
         let members = try ["Ben Ortiz", "Ava Chen", "Maya Lindqvist"].enumerated().map { index, name in
             TypingMember(user: try UserId("@t\(index):fabric.test"), name: .named(UserText(name)))
         }
 
-        // Act
         let shown = (0...3).map { count -> (String?, Bool) in
             line.show(Array(members.prefix(count)))
             return (line.text.map(Self.withoutIsolates), line.isHidden)
         }
 
-        // Assert
         #expect(shown.map(\.0) == [nil, "Ben Ortiz is typing…", "Ben Ortiz and Ava Chen are typing…", "Several people are typing…"])
         #expect(shown.map(\.1) == [true, false, false, false])
     }
 
     /// Only actionable waits draw a muted status, with a grace for suspension.
     @Test func suspensionAndBlockedQueueWaitsDrawTheirStatus() throws {
-        // Arrange
         let waits: [(OutgoingQueueState, PendingLook)] = [
             (.waiting, .shown),
             (.parked(.accountRestricted), .notYet),
@@ -188,7 +169,6 @@ struct TranscriptRowTests {
         ]
         let width: CGFloat = 320
 
-        // Act
         let drawings = try waits.enumerated().map { index, wait in
             let transaction = try TransactionId("paused\(index)")
             var echo = OutgoingEchoItem(transaction: transaction, kind: .message, body: UserText("I can look tomorrow."), phase: .queued, queue: wait.0)
@@ -198,7 +178,6 @@ struct TranscriptRowTests {
             return TimelineRowLines.drawing(for: row, width: width, height: height, context: Self.context(), reveal: .resting)
         }
 
-        // Assert
         let suspended = L10n.timelineWaitingSuspended()
         let blocked = L10n.timelineWaitingBehindNotSent()
         let statuses = drawings.map { drawing in
@@ -213,7 +192,6 @@ struct TranscriptRowTests {
     /// first 2 s, like a send, so the first message of an encrypted room after a key rotation does not flash "Waiting
     /// for encryption keys" before "Delivered"; after 2 s each shows its words.
     @Test func waitsStayQuietForTheirFirstTwoSeconds() throws {
-        // Arrange
         let waits: [Prerequisite] = try [.keyShares, .encryptionKnown, .completeMembership, .ownJoinObserved, .custodyMirrorWritable, .targetSent(TransactionId("root"))]
         func state(_ wait: Prerequisite, _ look: PendingLook) throws -> SendingState {
             var echo = OutgoingEchoItem(transaction: try TransactionId("w"), kind: .message, body: UserText("Hi"), phase: .waiting(wait), queue: .waiting)
@@ -221,11 +199,9 @@ struct TranscriptRowTests {
             return SendingState(echo)
         }
 
-        // Act
         let early = try waits.map { try state($0, .notYet) }
         let late = try waits.map { try state($0, .shown) }
 
-        // Assert
         #expect(early.allSatisfy { $0 == .quiet })
         #expect(late.allSatisfy { if case .status = $0 { true } else { false } })
     }
@@ -234,7 +210,6 @@ struct TranscriptRowTests {
     /// glyph centred in the avatar column on the line and "Not delivered" in the text column, while the two still sending
     /// show no line under them, Slack's quiet sending look.
     @Test func failureLineUnderEveryFailedMessage() throws {
-        // Arrange
         let rows = TranscriptRuns.placed([
             try Self.echo("t1", phase: .sending, at: 0), try Self.echo("t2", phase: .failed(.noAnswer), at: 10), try Self.echo("t3", phase: .sending, at: 20),
         ])
@@ -243,14 +218,12 @@ struct TranscriptRowTests {
             try Self.echo("t1", phase: .sending, at: 0), try Self.echo("t2", phase: .sending, at: 10), try Self.echo("t3", phase: .sending, at: 20),
         ])[1]
 
-        // Act
         let drawings = zip(rows, heights).map { row, height in
             TimelineRowLines.drawing(for: row, width: 900, height: height, context: Self.context(), reveal: .resting)
         }
         let failure = try #require(drawings[1].lines.first { $0.style == .failure })
         let glyph = try #require(drawings[1].marks.first { if case .symbol(.exclamationmarkCircleFill, _, _, _) = $0.shape { true } else { false } })
 
-        // Assert
         #expect(rows.map(\.placement.run) == [.first, .continuation, .continuation])
         #expect(heights[1] == TimelineRowMetrics.height(of: sending, textHeight: 18, textWidth: 600) + 20)
         #expect(heights[2] == TimelineRowMetrics.height(of: sending, textHeight: 18, textWidth: 600))
@@ -266,7 +239,6 @@ struct TranscriptRowTests {
     /// Delete ending inside the text column (C-113: the reason is never cut short to keep its actions beside it). In a
     /// wide column the whole sentence shows on one line with its actions beside it.
     @Test func longFailureWordsGiveWayToTheirControls() throws {
-        // Arrange
         let transaction = try TransactionId("held")
         var held = OutgoingEchoItem(transaction: transaction, kind: .message, body: UserText("Hi"), phase: .blocked(.trustPolicy), queue: .waiting)
         held.stamp = EchoStamp(instant: ServerInstant(milliseconds: 1_700_000_000_000), time: "9:00 AM")
@@ -283,11 +255,9 @@ struct TranscriptRowTests {
             return (words, delete, fix, TimelineRowMetrics.textLeading + textWidth)
         }
 
-        // Act
         let narrow = try drawn(inTableOf: 360)
         let wide = try drawn(inTableOf: 1_100)
 
-        // Assert
         let sentence = wide.words.map(\.text).joined(separator: " ")
         let full = ceil((sentence as NSString).size(withAttributes: [.font: font]).width) + 1
         let cut = narrow.words.filter { $0.frame.width < ceil(($0.text as NSString).size(withAttributes: [.font: font]).width) + 1 }
@@ -302,7 +272,6 @@ struct TranscriptRowTests {
 
     /// A narrow failure keeps its short status and puts its two commands on the available lines below.
     @Test func narrowColumnKeepsTheFailureStatusAndBothCommands() throws {
-        // Arrange
         let transaction = try TransactionId("held-narrow")
         var held = OutgoingEchoItem(transaction: transaction, kind: .message, body: UserText("Hi"), phase: .blocked(.trustPolicy), queue: .waiting)
         held.stamp = EchoStamp(instant: ServerInstant(milliseconds: 1_700_000_000_000), time: "9:00 AM")
@@ -317,11 +286,9 @@ struct TranscriptRowTests {
         }
         let head = ceil(("Not sent" as NSString).size(withAttributes: [.font: font]).width) + 1
 
-        // Act
         let tight = try drawn(inTableOf: 280)
         let narrowest = try drawn(inTableOf: 150)
 
-        // Assert
         #expect(tight.words.text.hasPrefix("Not sent"))
         #expect(tight.words.frame.width >= min(head, tight.textWidth))
         let fix = try #require(tight.controls.fix)
@@ -337,14 +304,11 @@ struct TranscriptRowTests {
     /// An echo starting a run shows the account's avatar (by its user ID, so the colour does not change when the server
     /// places it), the account's name and the time the timeline first showed it.
     @Test func echoNameRowShowsTheAccountAndItsTime() throws {
-        // Arrange
         var row = try Self.echo("t1", phase: .sending, at: 0)
         row.placement = RowPlacement(run: .first, ownSender: OwnSender(user: Self.me, label: .named(UserText("Noor Haddad"))))
 
-        // Act
         let drawing = TimelineRowLines.drawing(for: row, width: 900, height: 80, context: Self.context(), reveal: .resting)
 
-        // Assert
         #expect(drawing.avatar?.user == Self.me.rawValue)
         #expect(drawing.lines.first { $0.style == .sender }?.text == "Noor Haddad")
         #expect(drawing.lines.first { $0.style == .secondary }?.text == "9:00 AM")
@@ -375,7 +339,6 @@ struct TranscriptRowTests {
     /// begins: the 72 pt portrait, the title under it, "Sam Taylor (@sam:example.org) invited you", the encryption line,
     /// and a row height that holds all of it.
     @Test func invitationIntroSaysWhoInvitedTheAccount() throws {
-        // Arrange
         let room = try RoomId("!invited:fabric.test")
         let sam = try UserId("@sam:example.org")
         let row = TimelineItem(id: .invitationStart, content: .boundary(.roomStart))
@@ -384,11 +347,9 @@ struct TranscriptRowTests {
         let context = TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: Self.locale, intro: .known(shown))
         let height = TimelineRowLines.introHeight(of: .known(shown), textWidth: 800, locale: Self.locale, today: .unknown)
 
-        // Act
         let drawing = TimelineRowLines.drawing(for: row, width: 900, height: height, context: context, reveal: .resting)
         let lowest = (drawing.lines.map(\.frame.maxY) + drawing.marks.map(\.frame.maxY)).max() ?? 0
 
-        // Assert
         #expect(drawing.lines.contains { $0.text == InviterText.invitedYou(InviterName(user: sam, name: UserText("Sam Taylor"))) })
         #expect(!drawing.lines.contains { $0.text == L10n.timelineIntroRoom(room: UserText("Paper exchange")) })
         #expect(drawing.lines.contains { $0.text == L10n.timelineIntroEncrypted() })
@@ -401,20 +362,17 @@ struct TranscriptRowTests {
     /// reactions take more than one line, every pill stays inside the column, and the row's height grows by the extra
     /// lines the pills take.
     @Test func reactionsWrapRatherThanDrop() throws {
-        // Arrange
         let keys = ["👍", "❤️", "🎉", "👀", "😂", "🚀", "✅", "🔥", "💯", "🙏", "👏", "🤔"]
         let reactions = keys.enumerated().map { index, key in ReactionItem(key: key, count: Int64(index + 1), own: .none) }
         let row = try Self.message("$1", from: Self.alice, at: 0, reactions: reactions)
         let narrowText = TimelineRowMetrics.textWidth(inTableOf: 300)
 
-        // Act
         let wide = TimelineRowMetrics.measure(of: row, textHeight: 18, textWidth: 820)
         let tall = TimelineRowMetrics.measure(of: row, textHeight: 18, textWidth: narrowText)
         let wideReactions = try #require(wide.reactions)
         let tallReactions = try #require(tall.reactions)
         let frames = tallReactions.pills.map(\.frame) + [try #require(tallReactions.addSlot)]
 
-        // Assert
         #expect(Set(frames.map(\.minY)).count > 1)
         #expect(frames.count == keys.count + 1)
         #expect(frames.allSatisfy { $0.maxX <= narrowText })
@@ -423,7 +381,6 @@ struct TranscriptRowTests {
 
     /// A bounds change cannot wrap the pills until the table installs the matching row measurement.
     @Test func reactionsUseTheCommittedColumnWhileTheRowsBoundsChange() throws {
-        // Arrange
         let reactions = ["👍", "🎉", "✅", "👀", "🚀"].map { ReactionItem(key: $0, count: 3, own: .none) }
         let item = try Self.message("$1", from: Self.alice, at: 0, reactions: reactions)
         let width: CGFloat = 165
@@ -435,12 +392,10 @@ struct TranscriptRowTests {
             TimelineRowConfiguration(item: item, prepared: nil, textHeight: 18, image: nil, context: Self.context(), handler: handler,
                                      measurement: measurement))
 
-        // Act
         row.frame = CGRect(x: 0, y: 0, width: 800, height: measurement.height + 30)
         row.layoutSubtreeIfNeeded()
         let frames = row.pills.pills.map(\.frame)
 
-        // Assert
         #expect(laidOut.height > 24)
         #expect(row.pills.frame.minY == TimelineRowMetrics.contentTop(of: item) + 18 + RowInteractionsLayout.reactionsAbove)
         #expect(row.pills.frame.width == width)

@@ -14,7 +14,6 @@ struct AgentAccessPagingTests {
     /// to 18 once.
     @Test func pagingCoversEveryItemOnce() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             let sequence: JSONObject = ["from": 10, "count": 9]
             let firstTools = try await client.toolsPage(cursor: nil)
@@ -22,7 +21,6 @@ struct AgentAccessPagingTests {
             try await client.disconnect()
             await client.stop()
 
-            // Act
             try await kit.restartAgentAlone()
             let again = try await kit.connect(as: kit.lastApprovedIdentity)
             var tools = firstTools.tools
@@ -45,7 +43,6 @@ struct AgentAccessPagingTests {
             try await again.disconnect()
             await again.stop()
 
-            // Assert
             #expect(firstTools.nextCursor != nil)
             #expect(tools == listing)
             #expect(numbers == Array(10...18))

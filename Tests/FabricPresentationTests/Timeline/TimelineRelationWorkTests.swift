@@ -11,7 +11,6 @@ import Testing
 @Suite(.scratchDirectory)
 struct TimelineRelationWorkTests {
     @Test func aPageSharesTheRelationChecksWithinOneSnapshotOnly() async throws {
-        // Arrange
         let room = try RoomId("!proofs:example.org")
         let store = try await PresentationStore.make()
         try await store.join(room, name: "Proofs", members: [PresentationStore.alice, PresentationStore.bob])
@@ -24,7 +23,6 @@ struct TimelineRelationWorkTests {
         let definition = TimelineDefinition(own: PresentationStore.own)
         let work = StoreReadWork.of(store.store.paths.store)
 
-        // Act
         let before = work.reading
         let first = try await store.readers.read { snapshot throws(StoreFailure) in
             try definition.read(query, in: snapshot)
@@ -43,7 +41,6 @@ struct TimelineRelationWorkTests {
         }
         await store.release()
 
-        // Assert
         #expect(first.value.rows.count == 100)
         #expect(spent.statements < 300, "A page of 100 messages ran \(spent.statements) statements")
         var events: [String: SourceEvent] = [:]

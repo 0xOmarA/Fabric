@@ -21,14 +21,11 @@ struct AdoptionBackupVersionTests {
     /// recorded as the one uploads go to (`keyMatchesTrustedKey`), the key is held from secret storage, and the restore of
     /// version 7 starts. A store that never read a version before the unlock gets all three.
     @Test func freshLoginUnlockAdoptsTheServersBackupAndRestoresIt() async throws {
-        // Arrange
         let unlock = try await UnlockScene.make()
         let read = VersionRead.version(try unlock.serverVersion("7", openedBy: unlock.backupKey))
 
-        // Act
         let outcome = try await unlock.decide(versionRead: read)
 
-        // Assert
         #expect(outcome.advanced)
         #expect(outcome.state.known?.version == (try BackupVersion("7")))
         #expect(outcome.state.trust == .keyMatchesTrustedKey)
@@ -39,14 +36,11 @@ struct AdoptionBackupVersionTests {
     /// The server's current version is opened by another key than the one in secret storage: the read is recorded, untrusted
     /// (no signature of a key this device trusts, no held key that opens it), and nothing is held or restored.
     @Test func unlockRecordsAVersionItsKeyDoesNotOpenAsUntrusted() async throws {
-        // Arrange
         let unlock = try await UnlockScene.make()
         let read = VersionRead.version(try unlock.serverVersion("8", openedBy: try BackupPrivateKey.generate()))
 
-        // Act
         let outcome = try await unlock.decide(versionRead: read)
 
-        // Assert
         #expect(outcome.advanced)
         #expect(outcome.state.known?.version == (try BackupVersion("8")))
         #expect(outcome.state.trust == .untrusted)
@@ -56,13 +50,10 @@ struct AdoptionBackupVersionTests {
 
     /// The server has no backup: the unlock records that, so no upload or restore waits for a version read.
     @Test func unlockRecordsAServerWithoutBackup() async throws {
-        // Arrange
         let unlock = try await UnlockScene.make()
 
-        // Act
         let outcome = try await unlock.decide(versionRead: VersionRead.none)
 
-        // Assert
         #expect(outcome.advanced)
         #expect(outcome.state.version == .confirmedAbsent)
         #expect(outcome.heldBackupKey == nil)

@@ -16,7 +16,6 @@ struct ForgottenRoomTests {
     /// 50, then 23), then its timeline structure, keeping its state; nothing derived from its messages is left behind,
     /// and the other room is untouched.
     @Test func forgottenRoomIsDeletedInChunks() async throws {
-        // Arrange
         let store = try await CompactionStore.make()
         let forgotten = try RoomId("!gone:example.org")
         let kept = try RoomId("!kept:example.org")
@@ -29,10 +28,8 @@ struct ForgottenRoomTests {
         try await store.forget(forgotten)
         let policy = CompactionStore.policy(budget: 1 << 40)
 
-        // Act
         let outcomes = try await store.drain(store.job(policy: policy))
 
-        // Assert
         #expect(Array(outcomes.prefix(3)) == [.progressed(processed: 47), .progressed(processed: 50), .progressed(processed: 23)])
         #expect(try await store.count(.messages, in: forgotten) == 0)
         #expect(try await store.count(.items, in: forgotten) == 0)
@@ -50,7 +47,6 @@ struct ForgottenRoomTests {
     /// The pending row and its settle row both go with a forgotten message. Neither keeps the
     /// event number alive, and the next room still has its journal entry.
     @Test func forgetReleasesBothJournalRowsAndTheirEvent() async throws {
-        // Arrange
         let store = try await CompactionStore.make()
         let room = try RoomId("!gone:example.org")
         let kept = try RoomId("!kept:example.org")
@@ -80,10 +76,8 @@ struct ForgottenRoomTests {
         }
         let before = try await entries()
 
-        // Act
         try await store.drain(store.job(policy: CompactionStore.policy()))
 
-        // Assert
         #expect(before == [event, other, event])
         #expect(try await entries() == [other])
         #expect(!(try await store.isInterned(event)))
@@ -94,7 +88,6 @@ struct ForgottenRoomTests {
     /// room whose timeline holds the join accepting `tok-kept`: the compaction run drops the forgotten room's accepted
     /// tokens with its history (DC 9.9: a token goes only with its room's forget), and the kept room's stay.
     @Test func forgettingARoomDropsItsAcceptedInviteTokens() async throws {
-        // Arrange
         let store = try await CompactionStore.make()
         let forgotten = try RoomId("!gone:example.org")
         let kept = try RoomId("!kept:example.org")
@@ -108,12 +101,10 @@ struct ForgottenRoomTests {
             budget: .fixed(try StoreBytes(1 << 40)), periodCommits: CompactionPolicy.standard.periodCommits, rowsPerChunk: CompactionPolicy.standard.rowsPerChunk,
             negativeFetchCommits: CompactionPolicy.standard.negativeFetchCommits)
 
-        // Act
         _ = try await store.drain(store.job(policy: policy))
         let after = try await store.read { snapshot throws(StoreFailure) in try RoomThirdPartyInvites.read(of: forgotten, in: snapshot).acceptedTokens }
         let keptAfter = try await store.read { snapshot throws(StoreFailure) in try RoomThirdPartyInvites.read(of: kept, in: snapshot).acceptedTokens }
 
-        // Assert
         #expect(before == ["tok-gone"])
         #expect(after.isEmpty)
         #expect(keptAfter == ["tok-kept"])
@@ -127,7 +118,6 @@ struct ForgottenRoomTests {
     /// no longer audited (PN 1.7.11) and the audit asks for no repair; before the compaction the room's candidates
     /// match its placements.
     @Test func forgottenRoomLeavesTheLedgerAuditClean() async throws {
-        // Arrange
         let store = try await CompactionStore.make()
         let forgotten = try RoomId("!gone:example.org")
         try await store.join(forgotten)
@@ -138,12 +128,10 @@ struct ForgottenRoomTests {
         try await store.forget(forgotten)
         let policy = CompactionStore.policy(budget: 1 << 40)
 
-        // Act
         _ = try await store.drain(store.job(policy: policy))
         let after = try await store.audit([forgotten])
         let sequences = try await store.count(.sequences, in: forgotten)
 
-        // Assert
         #expect(before.isEmpty)
         #expect(sequences == 0)
         #expect(after.isEmpty, "\(after.map(\.projection))")
@@ -157,7 +145,6 @@ struct ForgottenRoomTests {
     /// room's timeline is gone the audit leaves the room alone (PN 1.7.11), so its verdict never depends on how far
     /// the compaction got.
     @Test func forgottenRoomKeepsTheLedgerAuditCleanAfterEveryChunk() async throws {
-        // Arrange
         let store = try await CompactionStore.make()
         let forgotten = try RoomId("!gone:example.org")
         try await store.join(forgotten)
@@ -171,7 +158,6 @@ struct ForgottenRoomTests {
             negativeFetchCommits: CompactionPolicy.standard.negativeFetchCommits)
         let job = store.job(policy: policy)
 
-        // Act
         var steps: [ForgottenAuditStep] = []
         var waiting = true
         while waiting, steps.count < 100 {
@@ -184,7 +170,6 @@ struct ForgottenRoomTests {
             waiting = try await store.read { snapshot throws(StoreFailure) in try ForgottenRoomsProbe.waiting(in: snapshot) }
         }
 
-        // Assert
         #expect(before.isEmpty)
         #expect(!waiting)
         #expect(steps.contains { $0.messages > 0 && $0.messages < 6 })
@@ -201,7 +186,6 @@ struct ForgottenRoomTests {
     /// (counted, not timed; a read of the kept state would add hundreds), while both rooms lose all 24 messages and
     /// keep all their state.
     @Test func forgottenRoomChunkCostDoesNotGrowWithTheStateItKeeps() async throws {
-        // Arrange
         let small = try await CompactionStore.make(named: "small")
         let large = try await CompactionStore.make(named: "large")
         let room = try RoomId("!gone:example.org")
@@ -214,13 +198,11 @@ struct ForgottenRoomTests {
         try await large.forget(room)
         let policy = CompactionStore.policy(budget: 1 << 40, rowsPerChunk: 10)
 
-        // Act
         let smallChunks = try await small.drainMeasuring(small.job(policy: policy)).filter { $0.forgotten == .roomWaiting }
         let largeChunks = try await large.drainMeasuring(large.job(policy: policy)).filter { $0.forgotten == .roomWaiting }
         let smallCostliest = try #require(smallChunks.map(\.steps).max())
         let largeCostliest = try #require(largeChunks.map(\.steps).max())
 
-        // Assert
         #expect(largeCostliest <= smallCostliest, "large \(largeCostliest) steps, small \(smallCostliest) steps")
         #expect(smallChunks.map(\.processedRows).prefix(3).reduce(0, +) == 24)
         #expect(try await small.count(.messages, in: room) == 0)
@@ -238,7 +220,6 @@ struct ForgottenRoomTests {
     /// and deletes those 50 before the timeline goes, so the room ends with no message, no timeline and no waiting
     /// mark, and nothing derived from its messages is left.
     @Test func messagesOfAChunkWhoseCommitFailedAreDeletedBeforeTheTimeline() async throws {
-        // Arrange
         let store = try await CompactionStore.make()
         let room = try RoomId("!gone:example.org")
         try await store.join(room)
@@ -249,10 +230,8 @@ struct ForgottenRoomTests {
         let failed = try await store.failNextChunk(of: job)
         let messagesAfterFailure = try await store.count(.messages, in: room)
 
-        // Act
         try await store.drain(job)
 
-        // Assert
         #expect(failed)
         #expect(messagesAfterFailure == 73)
         #expect(try await store.count(.messages, in: room) == 0)
@@ -273,7 +252,6 @@ struct ForgottenRoomTests {
     /// member event names its integer in `redacted_by`, while the message's redaction, whose target went in the same
     /// run, releases its integer.
     @Test func forgottenRoomKeepsTheEventReferenceOfARedactionItsKeptStateNames() async throws {
-        // Arrange
         let store = try await CompactionStore.make()
         let room = try RoomId("!gone:example.org")
         let member = try EventId("$gone-member1")
@@ -289,10 +267,8 @@ struct ForgottenRoomTests {
         let messageRedactorBefore = try await store.redactor(of: messages[5])
         try await store.forget(room)
 
-        // Act
         try await store.drain(store.job(policy: CompactionStore.policy(budget: 1 << 40)))
 
-        // Assert
         #expect(redactorBefore == memberRedaction.rawValue)
         #expect(messageRedactorBefore == messageRedaction.rawValue)
         #expect(try await store.redactor(of: member) == memberRedaction.rawValue)
@@ -312,7 +288,6 @@ struct ForgottenRoomTests {
     /// which does not hold the greatest integer, loses its own.
     @Test(arguments: KeptNamingRow.keptByAForgottenRoom)
     func forgottenRoomKeepsTheEventReferenceThatOneKeptRowNames(_ row: KeptNamingRow) async throws {
-        // Arrange
         let store = try await CompactionStore.make()
         let room = try RoomId("!gone:example.org")
         try await store.join(room)
@@ -322,11 +297,9 @@ struct ForgottenRoomTests {
         try await store.forget(room)
         try await store.name(messages[5], by: row, alongside: second, in: room)
 
-        // Act
         try await store.drain(store.job(policy: CompactionStore.policy(budget: 1 << 40)))
         let interned = [try await store.isInterned(messages[5]), try await store.isInterned(messages[6])]
 
-        // Assert
         #expect(try await store.count(.messages, in: room) == 0)
         #expect(interned == [true, false], "\(row)")
         await store.release()
@@ -337,7 +310,6 @@ struct ForgottenRoomTests {
     /// the integer the purge kept for it is interning residue that nothing names any more: the same run releases it,
     /// as it releases `$x6`, which nothing named at all.
     @Test func forgottenRoomReleasesTheIntegerOfAThreadUnreadScopeTheRecountDropped() async throws {
-        // Arrange
         let store = try await CompactionStore.make()
         let room = try RoomId("!gone:example.org")
         try await store.join(room)
@@ -347,12 +319,10 @@ struct ForgottenRoomTests {
         try await store.name(messages[5], by: .unreadRoot, alongside: messages[29], in: room)
         let scopesBefore = try await store.unread(of: room).filter { $0.scope == 3 }.count
 
-        // Act
         try await store.drain(store.job(policy: CompactionStore.policy(budget: 1 << 40)))
         let interned = [try await store.isInterned(messages[5]), try await store.isInterned(messages[6])]
         let scopesAfter = try await store.unread(of: room).filter { $0.scope == 3 }.count
 
-        // Assert
         #expect(scopesBefore == 1)
         #expect(scopesAfter == 0)
         #expect(try await store.count(.messages, in: room) == 0)
@@ -365,7 +335,6 @@ struct ForgottenRoomTests {
     /// both are deleted, because the thread's summary goes with its root in the same purge; with the candidates pruned
     /// and neither holding the greatest integer, both lose their `event_ref` row.
     @Test func forgottenRoomReleasesAThreadWhoseOnlyNameIsItsOwnSummary() async throws {
-        // Arrange
         let store = try await CompactionStore.make()
         let room = try RoomId("!gone:example.org")
         try await store.join(room)
@@ -374,11 +343,9 @@ struct ForgottenRoomTests {
         try await store.pruneCandidates()
         try await store.forget(room)
 
-        // Act
         try await store.drain(store.job(policy: CompactionStore.policy(budget: 1 << 40)))
         let interned = [try await store.isInterned(messages[5]), try await store.isInterned(messages[6])]
 
-        // Assert
         #expect(try await store.count(.messages, in: room) == 0)
         #expect(interned == [false, false])
         await store.release()
@@ -392,7 +359,6 @@ struct ForgottenRoomTests {
     /// virtual-machine steps than the costliest chunk of the small one (counted, not timed), and in both the receipt
     /// keeps the named event's `event_ref` row while every message goes.
     @Test func forgottenRoomChunkCostDoesNotGrowWithTheReceiptsOfItsMembers() async throws {
-        // Arrange
         let small = try await CompactionStore.make(named: "small")
         let large = try await CompactionStore.make(named: "large")
         let room = try RoomId("!gone:example.org")
@@ -410,13 +376,11 @@ struct ForgottenRoomTests {
         try await large.forget(room)
         let policy = CompactionStore.policy(budget: 1 << 40, rowsPerChunk: 10)
 
-        // Act
         let smallChunks = try await small.drainMeasuring(small.job(policy: policy)).filter { $0.forgotten == .roomWaiting }
         let largeChunks = try await large.drainMeasuring(large.job(policy: policy)).filter { $0.forgotten == .roomWaiting }
         let smallCostliest = try #require(smallChunks.map(\.steps).max())
         let largeCostliest = try #require(largeChunks.map(\.steps).max())
 
-        // Assert
         #expect(largeCostliest <= smallCostliest, "large \(largeCostliest) steps, small \(smallCostliest) steps")
         #expect(try await small.count(.messages, in: room) == 0)
         #expect(try await large.count(.messages, in: room) == 0)

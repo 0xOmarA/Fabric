@@ -13,7 +13,6 @@ import Testing
     /// Mute is chosen while the capture of an outgoing call is still being created: the capture is muted once it
     /// exists, the invite describes the microphone as muted and the ringing call reads muted.
     @Test func muteWhilePreparingAnOutgoingCallReachesTheCaptureAndTheInvite() async throws {
-        // Arrange
         let harness = SessionHarness()
         harness.engine.holdNextPrepare()
         let room = room
@@ -23,14 +22,12 @@ import Testing
         }
         await harness.engine.parked()
 
-        // Act
         await registry.setMute(.microphone, .muted, in: room)
         harness.engine.releaseParked()
         _ = try await starting.value
         await harness.advance(.milliseconds(200))
         let phase = await harness.phase(in: room)
 
-        // Assert
         let operations = harness.engine.operations
         let prepared = operations.firstIndex(of: .prepare(ConnectedCalls.media))
         let muted = operations.firstIndex(of: .setMute(ConnectedCalls.media, .microphone, .muted))
@@ -50,7 +47,6 @@ import Testing
     /// Mute is chosen while the capture of an answer is still being created: the capture is muted once it exists, the
     /// answer describes the microphone as muted and the connecting call reads muted.
     @Test func muteWhileAnsweringReachesTheCaptureAndTheAnswer() async throws {
-        // Arrange
         let harness = SessionHarness()
         await harness.remote("m.call.invite", CallContent.invite("c1", party: "BOBPARTY"), in: room)
         harness.engine.holdNextPrepare()
@@ -59,14 +55,12 @@ import Testing
         let answering = Task { await registry.answer(in: room, capture: SessionHarness.capture) }
         await harness.engine.parked()
 
-        // Act
         await registry.setMute(.microphone, .muted, in: room)
         harness.engine.releaseParked()
         await answering.value
         await harness.advance(.milliseconds(200))
         let phase = await harness.phase(in: room)
 
-        // Assert
         #expect(harness.engine.operations.contains(.setMute(ConnectedCalls.media, .microphone, .muted)), "\(harness.engine.operations)")
         guard case .answer(_, let streams) = harness.sender.last("m.call.answer").signal.kind else {
             Issue.record("no answer was sent")

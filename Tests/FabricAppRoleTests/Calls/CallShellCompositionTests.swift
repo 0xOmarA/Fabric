@@ -23,7 +23,6 @@ struct CallShellCompositionTests {
     /// The call window's Share My Screen in a connected version 1 call whose peer describes its streams shows the system's
     /// picker: closing it changes nothing, and choosing a window adds it as the call's `m.screenshare` stream.
     @Test func shareMyScreenInTheCallWindowShowsThePickerAndShares() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let calls = open.session.calls
         let room = open.rooms[0]
@@ -34,7 +33,6 @@ struct CallShellCompositionTests {
         let control = try #require(calls.coordinator.window(for: room)?.callViewController.button(for: .screenShare))
         picker.choice = nil
 
-        // Act
         control.performClick(nil)
         await open.scene.settle { picker.shown == 1 }
         let afterCancel = engine.addedVideos
@@ -45,7 +43,6 @@ struct CallShellCompositionTests {
         await calls.registry.hangUp(in: room)
         await open.close()
 
-        // Assert
         #expect(afterCancel.isEmpty)
         #expect(picker.shown == 2)
         #expect(added == [AddedVideo(stream: LocalStream.screenShareID, source: .screen(ScreenShareSelection(contentID: "window-7")))])
@@ -59,7 +56,6 @@ struct CallShellCompositionTests {
     /// the second share the failure is read where the layout then up draws it, the status line in the audio layout and the
     /// title in any other (UNSTABLE-6: which layout is up then varies with timing, and the words must show in either).
     @Test func failedShareSaysCouldntShareYourScreen() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let calls = open.session.calls
         let room = open.rooms[0]
@@ -71,7 +67,6 @@ struct CallShellCompositionTests {
         let alerts = try #require(calls.coordinator.alerts as? RecordedCallAlerts)
         picker.unavailable = true
 
-        // Act
         control.performClick(nil)
         await open.scene.settle { controller.failureText != nil }
         let unavailable = controller.statusText
@@ -90,7 +85,6 @@ struct CallShellCompositionTests {
         await calls.registry.hangUp(in: room)
         await open.close()
 
-        // Assert
         #expect(unavailable == "Couldn't share your screen")
         #expect(firstSpoken == 1 && spoken == 2)
         #expect(afterThree != unavailable && afterThree.contains(":"))
@@ -102,7 +96,6 @@ struct CallShellCompositionTests {
     /// When the system's privacy setting refuses the capture (ScreenCaptureKit's user-declined error), the call window
     /// asks for the System Settings alert once and shows no failure text (3.25.6); the call goes on as it was.
     @Test func refusedScreenCaptureShowsSystemSettingsAlert() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let calls = open.session.calls
         let room = open.rooms[0]
@@ -113,7 +106,6 @@ struct CallShellCompositionTests {
         let alerts = try #require(calls.coordinator.alerts as? RecordedCallAlerts)
         open.scene.callMedia.engine.screenRefusal = .permissionDenied(.screen)
 
-        // Act
         control.performClick(nil)
         await open.scene.settle { alerts.screenAccessRefusals == 1 && controller.shareProgress == nil }
         let failure = controller.failureText
@@ -121,7 +113,6 @@ struct CallShellCompositionTests {
         await calls.registry.hangUp(in: room)
         await open.close()
 
-        // Assert
         #expect(alerts.screenAccessRefusals == 1)
         #expect(failure == nil)
         #expect(live)
@@ -133,7 +124,6 @@ struct CallShellCompositionTests {
     /// closed picker asks nothing. The refused attempt's call record leaves on its own turn after the prompt, so whether
     /// a call stays placed is read once the scene is at rest.
     @Test func shareMyScreenPlacesACallSharingThePickedWindow() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let calls = open.session.calls
         let room = open.rooms[0]
@@ -144,7 +134,6 @@ struct CallShellCompositionTests {
         await open.scene.settle { open.window.canPerform(.shareMyScreen) }
         prompts.confirmation = .cancelled
 
-        // Act
         picker.choice = nil
         open.window.perform(.shareMyScreen)
         await open.scene.settle { picker.shown == 1 }
@@ -165,7 +154,6 @@ struct CallShellCompositionTests {
         await calls.registry.hangUp(in: room)
         await open.close()
 
-        // Assert
         #expect(prompts.informations == ["Couldn't open the screen picker"])
         #expect(prompts.confirmations.map(\.message) == ["Fabric can't share your screen"])
         #expect(prompts.confirmations.map(\.confirmTitle) == ["Open System Settings"])
@@ -178,7 +166,6 @@ struct CallShellCompositionTests {
     /// identifier for the next call (ES 1.6.7). The call window opens once the room's facts are read, which can come
     /// after the call connects, so the test waits for the window itself.
     @Test func callWindowsCameraMenuListsTheWindowsCaptureParts() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let calls = open.session.calls
         let room = open.rooms[0]
@@ -186,7 +173,6 @@ struct CallShellCompositionTests {
         await open.scene.settle { calls.coordinator.window(for: room) != nil }
         let controller = try #require(calls.coordinator.window(for: room)?.callViewController)
 
-        // Act
         let menu = controller.makeMoreMenu()
         let titles = menu.items.map(\.title)
         let first = try #require(menu.items.firstIndex { $0.title == SceneCapture.cameras[0].name })
@@ -196,7 +182,6 @@ struct CallShellCompositionTests {
         await calls.registry.hangUp(in: room)
         await open.close()
 
-        // Assert
         #expect(Array(titles.suffix(3)) == ["System default camera"] + SceneCapture.cameras.map(\.name), "\(titles)")
         #expect(chosen == .pinned(uniqueID: SceneCapture.cameras[0].uniqueID))
         #expect(kept == SceneCapture.cameras[0].uniqueID)
@@ -205,7 +190,6 @@ struct CallShellCompositionTests {
     /// The privacy setting's refusal of a share asks to open System Settings, and Open System Settings goes to the
     /// window's settings opener for Screen & System Audio Recording, recorded here, never to System Settings on the Mac.
     @Test func refusedShareOpensScreenRecordingThroughTheWindowsOpener() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let room = open.rooms[0]
         let picker = open.scene.callMedia.picker
@@ -217,14 +201,12 @@ struct CallShellCompositionTests {
         picker.choice = "window-3"
         engine.prepareRefusal = .permissionDenied(.screen)
 
-        // Act
         open.window.perform(.shareMyScreen)
         await open.scene.settle { prompts.confirmations.count == 1 }
         _ = await open.scene.rest()
         let opened = open.scene.systemSettings.opened
         await open.close()
 
-        // Assert
         #expect(prompts.confirmations.map(\.confirmTitle) == ["Open System Settings"])
         #expect(opened == [.screenRecordingPrivacy])
     }
@@ -233,7 +215,6 @@ struct CallShellCompositionTests {
     /// another account's call (an account switch with each account's call window hidden), its Leave and Show Call Window
     /// go to the presses handed with the new content, never to the account that first showed it.
     @Test func callCapsulePressesFollowTheShownAccount() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let window = open.window
         let room = open.rooms[0]
@@ -243,7 +224,6 @@ struct CallShellCompositionTests {
         let ben = CallCapsuleContent(room: room, name: UserText("Ben Ortiz"), face: .person("@ben:fabric.test"), duration: "0:12")
         window.showCallBar(ava) { first.append($0) }
 
-        // Act
         window.showCallBar(ben) { second.append($0) }
         let bar = window.shell.dockBar as? CallCapsuleView
         bar?.endButton.performClick(nil)
@@ -255,7 +235,6 @@ struct CallShellCompositionTests {
         let after = window.shell.dockBar
         await open.close()
 
-        // Assert
         #expect(second == [.hangUp, .more])
         #expect(first == [.hangUp])
         #expect(title == "Call with \u{2068}Ben Ortiz\u{2069}")
@@ -267,7 +246,6 @@ struct CallShellCompositionTests {
     /// while the duration ticks on the scene's clock, which redraws the call's status each second, the toolbar is never
     /// rebuilt, so no tick walks the window's views or lays the window out. The call's status still follows the clock.
     @Test func toolbarDrawsNothingWhileACallTicks() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let calls = open.session.calls
         let room = open.rooms[0]
@@ -275,7 +253,6 @@ struct CallShellCompositionTests {
         open.session.open(room, origin: .keyboard)
         await open.scene.settle { open.window.header.content?.call == .menu(.enabled) }
 
-        // Act
         await calls.registry.receive(try Self.aliceInvite(), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
         await open.scene.settle { calls.coordinator.inCallItem?.label == .join }
         let ringing = toolbar.currentIdentifiers
@@ -289,7 +266,6 @@ struct CallShellCompositionTests {
         await open.scene.settle { calls.coordinator.inCallItem == nil }
         await open.close()
 
-        // Assert
         #expect(ringing == [MainToolbar.bandItem])
         #expect(connected == [MainToolbar.bandItem])
         #expect(afterTicks.status == "0:05")
@@ -303,7 +279,6 @@ struct CallShellCompositionTests {
     /// brings the window back and takes the bar away; minimising the window shows it again; Window › Call Window brings
     /// the window back; and Leave ends the call. It is absent while the call rings for the user and after the call ends.
     @Test func callCapsuleShowsWhileTheCallWindowIsHidden() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let calls = open.session.calls
         let room = open.rooms[0]
@@ -316,7 +291,6 @@ struct CallShellCompositionTests {
         await open.scene.settle { calls.coordinator.window(for: room) != nil }
         let whileShown = window.shell.dockBar == nil
 
-        // Act
         calls.coordinator.window(for: room)?.close()
         await open.scene.settle { window.shell.dockBar is CallCapsuleView }
         let bar = try #require(window.shell.dockBar as? CallCapsuleView)
@@ -341,7 +315,6 @@ struct CallShellCompositionTests {
         let afterEnd = calls.coordinator.capsule
         await open.close()
 
-        // Assert
         #expect(whileRinging && whileShown)
         #expect(placed.frame == CGRect(x: 0, y: field.height - 56, width: field.width, height: 56))
         #expect(placed.split.maxY <= placed.frame.minY && placed.rail.maxY <= placed.frame.minY)
@@ -360,7 +333,6 @@ struct CallShellCompositionTests {
     /// above the footer's lines. The mirror is placed again on a later turn, once the footer's new lines are laid out,
     /// so the test waits for the place it asserts, not for the lines.
     @Test func ringMirrorSitsAtTheFootOfTheListPane() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let board = try #require(open.composition.process?.environment.board)
         let calls = open.session.calls
@@ -368,7 +340,6 @@ struct CallShellCompositionTests {
         let window = try #require(open.window.window)
         let footer = open.window.windowHealth.footer
 
-        // Act
         await calls.registry.receive(try Self.aliceInvite(), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
         await open.scene.settle { calls.coordinator.ringPanel(for: room) != nil }
         let panel = try #require(calls.coordinator.ringPanel(for: room))
@@ -388,7 +359,6 @@ struct CallShellCompositionTests {
         await calls.registry.hangUp(in: room)
         await open.close()
 
-        // Assert
         #expect(panel.host === window)
         #expect(origin.x == 78)
         #expect(origin.y == top + 8)
@@ -402,7 +372,6 @@ struct CallShellCompositionTests {
     /// footer's new top line, not left over it. The footer's lines are changed here (one row to two, or two to one)
     /// without the health refresh that places the mirror, so only the footer's height reaching the window can move it.
     @Test func ringMirrorFollowsTheFootersHeightWhenItArrivesLater() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let board = try #require(open.composition.process?.environment.board)
         let calls = open.session.calls
@@ -422,7 +391,6 @@ struct CallShellCompositionTests {
         let first = try #require(footer.lines.first)
         let other = footer.lines.count >= 2 ? [first] : [first, first]
 
-        // Act
         footer.show(other)
         open.window.shell.view.layoutSubtreeIfNeeded()
         let changed = footer.convert(footer.bounds, to: nil).maxY
@@ -432,7 +400,6 @@ struct CallShellCompositionTests {
         await calls.registry.hangUp(in: room)
         await open.close()
 
-        // Assert
         #expect(changed != before, "the footer's height changed: \(before) to \(changed)")
         #expect(placed == top + 8)
     }
@@ -442,7 +409,6 @@ struct CallShellCompositionTests {
     /// at the pane's foot. Once the footer is shown, the mirror sits 8 pt above its top line, placed again by the
     /// footer's own report that it was shown.
     @Test func ringMirrorFollowsAFooterShownAfterItsLinesChanged() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let board = try #require(open.composition.process?.environment.board)
         let calls = open.session.calls
@@ -464,7 +430,6 @@ struct CallShellCompositionTests {
         await open.scene.settle { mirrorY() == paneFoot() + 8 }
         let whileHidden = mirrorY()
 
-        // Act
         footer.isHidden = false
         window.layoutIfNeeded()
         await open.scene.settle { mirrorY() == footerTop() + 8 }
@@ -472,7 +437,6 @@ struct CallShellCompositionTests {
         await calls.registry.hangUp(in: room)
         await open.close()
 
-        // Assert
         #expect(whileHidden == after.foot + 8)
         #expect(after.top > after.foot)
         #expect(after.mirror == after.top + 8)
@@ -485,7 +449,6 @@ struct CallShellCompositionTests {
     /// right to left, the application's direction with it, is checked in a process of its own by
     /// `ShellRightToLeftRenders.ringMirrorSitsOverTheListPaneInAWindowLaunchedRightToLeft`.
     @Test func ringMirrorSitsAtTheFootOfTheListPaneRightToLeft() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let calls = open.session.calls
         let room = open.rooms[0]
@@ -495,7 +458,6 @@ struct CallShellCompositionTests {
         window.layoutIfNeeded()
         open.window.shell.view.layoutSubtreeIfNeeded()
 
-        // Act
         await calls.registry.receive(try Self.aliceInvite(), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
         await open.scene.settle { calls.coordinator.ringPanel(for: room) != nil }
         let panel = try #require(calls.coordinator.ringPanel(for: room))
@@ -507,7 +469,6 @@ struct CallShellCompositionTests {
         await calls.registry.hangUp(in: room)
         await open.close()
 
-        // Assert
         #expect(panel.host === window)
         #expect(abs(rail.maxX - content.maxX) < 0.5, "\(rail) \(content)")
         #expect(mirror.maxX == rail.minX - 8, "\(mirror) \(rail)")
@@ -520,7 +481,6 @@ struct CallShellCompositionTests {
     /// comes back it returns to the foot of the list pane, also with the list pane collapsed. Each move comes from the
     /// window's own delegate callbacks.
     @Test func ringMirrorFollowsTheMainWindow() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let calls = open.session.calls
         let room = open.rooms[0]
@@ -533,7 +493,6 @@ struct CallShellCompositionTests {
         let panel = try #require(calls.coordinator.ringPanel(for: room))
         let atFirst = panel.host === window
 
-        // Act
         controller.presence = { MainWindowPresence(minimised: true, shownOnActiveSpace: true) }
         router.windowDidMiniaturize(note(NSWindow.didMiniaturizeNotification))
         let minimised = panel.host
@@ -555,7 +514,6 @@ struct CallShellCompositionTests {
         await calls.registry.hangUp(in: room)
         await open.close()
 
-        // Assert
         #expect(atFirst)
         #expect(minimised == nil)
         #expect(deminiaturised)
@@ -569,14 +527,12 @@ struct CallShellCompositionTests {
     /// returns while the call still rings when Fabric is active again; an invite Fabric does not ring for (one in a
     /// public room) never shows it.
     @Test func ringMirrorShowsOnlyWhileFabricIsActive() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2)
         let calls = open.session.calls
         let room = open.rooms[0]
         let ignored = open.rooms[1]
         let activity = open.scene.activity
 
-        // Act
         await calls.registry.receive(try Self.aliceInvite(), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
         await open.scene.settle { calls.coordinator.ringPanel(for: room) != nil }
         activity.set(.inactive)
@@ -590,7 +546,6 @@ struct CallShellCompositionTests {
         await calls.registry.hangUp(in: room)
         await open.close()
 
-        // Assert
         #expect(inactive == nil)
         #expect(returned)
         #expect(ignoredPanel == nil)
@@ -598,7 +553,6 @@ struct CallShellCompositionTests {
 
     /// Invitations from different accounts share one list-pane anchor, with the shown account's invitation first.
     @Test func ringMirrorOfAnotherAccountSitsAtTheListPanesFoot() async throws {
-        // Arrange
         let open = try await WindowAccountSwitchTests.launch()
         let window = try #require(open.window.window)
         try await WindowAccountSwitchTests.choose(AppScene.secondAccount, in: open)
@@ -608,7 +562,6 @@ struct CallShellCompositionTests {
         let first = open.session.calls
         let ownRoom = try #require(open.rooms.first)
 
-        // Act
         await second.calls.registry.receive(try Self.aliceInvite(), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
         await open.scene.settle { second.calls.coordinator.ringPanel(for: room) != nil }
         let panel = try #require(second.calls.coordinator.ringPanel(for: room))
@@ -623,7 +576,6 @@ struct CallShellCompositionTests {
         await second.calls.registry.hangUp(in: room)
         await open.close()
 
-        // Assert
         #expect(shown == open.account.key)
         #expect(panel.host === window)
         #expect(origin.x == 78)
@@ -638,14 +590,12 @@ struct CallShellCompositionTests {
     /// or no button where the levels refuse the invite too; the toolbar holds its band alone.
     @Test(arguments: [AnswerRefusingRoom.answerOnly, .answerAndInvite])
     func headerJoinFollowsTheAnsweringFact(_ refusing: AnswerRefusingRoom) async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [refusing.levels]])
         let calls = open.session.calls
         let room = open.rooms[0]
         open.session.open(room, origin: .keyboard)
         await open.scene.settle { open.window.shownFacts != nil }
 
-        // Act
         await calls.registry.receive(try Self.aliceInvite(), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
         await open.scene.settle { calls.coordinator.ringPanel(for: room) != nil && open.window.header.content?.call != .menu(.enabled) }
         let header = open.window.header.content?.call
@@ -654,7 +604,6 @@ struct CallShellCompositionTests {
         await calls.registry.hangUp(in: room)
         await open.close()
 
-        // Assert
         #expect(header == refusing.button)
         #expect(rules == refusing.button)
         #expect(toolbar == [MainToolbar.bandItem])

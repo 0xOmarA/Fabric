@@ -12,7 +12,6 @@ struct SearchPublicRoomsToolTests {
     /// joined, with its name and one member.
     @Test func searchPublicRoomsFindsAPublishedRoom() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let name = kit.rig.tenant.name("Directory room")
             let created = try await kit.rig.tenant.request(
                 RawAdminRequest(
@@ -24,12 +23,10 @@ struct SearchPublicRoomsToolTests {
             await kit.rig.tenant.claim(room)
             let client = try await kit.client(.read)
 
-            // Act
             let answer = try await client.callTool("search_public_rooms", arguments: ["query": .string(name)])
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try answer.decode(Bool.self, at: "is_error") == false)
             let rooms = try answer.member("structured").member("rooms").elements()
             let found = try #require(rooms.first { (try? $0.decode(RoomId.self, at: "id")) == room })

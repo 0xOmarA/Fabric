@@ -15,7 +15,6 @@ struct DiskImageTests {
     /// there) and removes the image file. The image lives in a scratch folder of the test, so nothing waits for the
     /// shared pool.
     @Test func clonedImageFillsUpRecoversAndLeavesNothingOnceDetached() async throws {
-        // Arrange
         let size = 16 * 1024 * 1024
         let image = try DiskImage.create(in: try TestScratch.newFolder(named: "disk-image"), size: size)
         defer { image.detach() }
@@ -23,7 +22,6 @@ struct DiskImageTests {
         let payload = Data(repeating: 0xAB, count: 4096)
         try payload.write(to: keep)
 
-        // Act
         let ballast = try image.exhaustSpace()
         let overflow = image.mountPoint.appending(path: "overflow.bin")
         let failure = Result { try Data(repeating: 1, count: 8 * 1024 * 1024).write(to: overflow) }
@@ -34,7 +32,6 @@ struct DiskImageTests {
         let written = try Data(contentsOf: after)
         image.detach()
 
-        // Assert
         #expect(ballast > size / 2 && ballast < size)
         #expect(throws: (any Error).self) { try failure.get() }
         #expect(kept == payload)
@@ -47,7 +44,6 @@ struct DiskImageTests {
     /// publishes it into the cache, a later request (another run's) gets the published image without formatting, and
     /// nothing else is left in the cache's folder.
     @Test func diskTemplateIsFormattedOnceAndReusedFromTheCache() throws {
-        // Arrange
         let cache = try TestScratch.newFolder(named: "cache")
         var formatted: [URL] = []
         let format = { (_: [String], file: URL) throws(HarnessFailure) in
@@ -55,11 +51,9 @@ struct DiskImageTests {
             _ = FileManager.default.createFile(atPath: file.path(percentEncoded: false), contents: Data("image".utf8))
         }
 
-        // Act
         let first = try DiskImageTemplates.published(megabytes: 16, in: cache, format: format)
         let second = try DiskImageTemplates.published(megabytes: 16, in: cache, format: format)
 
-        // Assert
         let folder = cache.appending(path: "disk-images", directoryHint: .isDirectory)
         #expect(formatted.count == 1)
         #expect(formatted.first?.deletingLastPathComponent().path(percentEncoded: false) == folder.path(percentEncoded: false))
@@ -72,20 +66,17 @@ struct DiskImageTests {
     /// When another process publishes the size while this one formats it, the published image is kept and this
     /// process's own image is discarded.
     @Test func diskTemplatePublishedMeanwhileElsewhereIsKeptAndTheOwnImageDiscarded() throws {
-        // Arrange
         let name = try DiskImageTemplates.published(megabytes: 16, in: try TestScratch.newFolder(named: "probe")) { (_: [String], file: URL) throws(HarnessFailure) in
             _ = FileManager.default.createFile(atPath: file.path(percentEncoded: false), contents: Data())
         }.lastPathComponent
         let cache = try TestScratch.newFolder(named: "cache")
 
-        // Act
         let published = try DiskImageTemplates.published(megabytes: 16, in: cache) { (_: [String], file: URL) throws(HarnessFailure) in
             _ = FileManager.default.createFile(atPath: file.path(percentEncoded: false), contents: Data("mine".utf8))
             let theirs = file.deletingLastPathComponent().appending(path: name, directoryHint: .notDirectory)
             _ = FileManager.default.createFile(atPath: theirs.path(percentEncoded: false), contents: Data("theirs".utf8))
         }
 
-        // Assert
         #expect(published.lastPathComponent == name)
         #expect(try Data(contentsOf: published) == Data("theirs".utf8))
         #expect(try FileManager.default.contentsOfDirectory(atPath: published.deletingLastPathComponent().path(percentEncoded: false)) == [name])
@@ -93,11 +84,9 @@ struct DiskImageTests {
 
     /// A format that fails leaves nothing in the cache, so the next request formats again and publishes.
     @Test func failedDiskTemplateFormatLeavesNothingAndTheNextRequestFormatsAgain() throws {
-        // Arrange
         let cache = try TestScratch.newFolder(named: "cache")
         let folder = cache.appending(path: "disk-images", directoryHint: .isDirectory)
 
-        // Act
         let failure = #expect(throws: HarnessFailure.self) {
             try DiskImageTemplates.published(megabytes: 16, in: cache) { (_: [String], file: URL) throws(HarnessFailure) in
                 _ = FileManager.default.createFile(atPath: file.path(percentEncoded: false), contents: Data("half".utf8))
@@ -109,7 +98,6 @@ struct DiskImageTests {
             _ = FileManager.default.createFile(atPath: file.path(percentEncoded: false), contents: Data("image".utf8))
         }
 
-        // Assert
         #expect(failure == .diskImage(command: "diskutil image", reason: "no space"))
         #expect(leftAfterFailure.isEmpty)
         #expect(try Data(contentsOf: published) == Data("image".utf8))

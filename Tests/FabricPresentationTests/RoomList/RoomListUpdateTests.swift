@@ -17,7 +17,6 @@ struct RoomListUpdateTests {
     /// Thirty sync commits that touch twenty rooms arrive before a frame: the frame drains all thirty records and
     /// starts exactly one reader hop, and the one application that follows shows every room's newest message.
     @Test func viewModelUpdateUsesOneReaderTransaction() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.joinAll(Self.rooms, members: [PresentationStore.alice])
         let reader = CountingReader(store.readers)
@@ -29,7 +28,6 @@ struct RoomListUpdateTests {
         let readsBefore = reader.reads
         let drainedBefore = model.statistics.recordsDrained
 
-        // Act
         for commit in 0..<30 {
             let room = Self.rooms[commit % Self.rooms.count]
             try await store.sync([TestMessage("$m\(commit)", in: room, body: "message \(commit)", at: 1_700_000_100_000 + Int64(commit))])
@@ -37,7 +35,6 @@ struct RoomListUpdateTests {
         await frames.run { model.statistics.applications == 2 }
         let previews = Dictionary(uniqueKeysWithValues: model.content.items.map { ($0.id, $0.preview) })
 
-        // Assert
         #expect(reader.reads - readsBefore == 1)
         #expect(model.statistics.readsStarted == 2)
         #expect(model.statistics.recordsDrained - drainedBefore == 30)
@@ -53,7 +50,6 @@ struct RoomListUpdateTests {
     /// first, and when the held read finishes its result is discarded, so the list keeps every room instead of the
     /// empty people list.
     @Test func staleQueryResultIsDiscarded() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         for (index, room) in Self.rooms.prefix(5).enumerated() {
             try await store.join(room, name: "Room \(index)")
@@ -69,14 +65,12 @@ struct RoomListUpdateTests {
         frames.tick()
         await reader.untilHeld()
 
-        // Act
         model.setFilter(.all)
         await frames.run { model.statistics.applications == 2 }
         reader.releaseHeld()
         await frames.run { model.statistics.applications + model.statistics.discardedResults == 3 }
         frames.tick()
 
-        // Assert
         #expect(model.filter == .all)
         #expect(model.statistics.applications == 2)
         #expect(model.statistics.discardedResults == 1)

@@ -21,12 +21,10 @@ struct SearchFileCorpusTests {
     /// would arrive. Fails if an edit leaves its old tokens, a deletion leaves its record or tokens, or a message is
     /// missing or holds other text than the corpus says.
     @Test func editsAndDeletionsAfterTheirMessages() async throws {
-        // Arrange
         let corpus = try CorpusGenerator.make(messageCount: Self.messageCount)
         let plan = CorpusEvents(corpus)
         let harness = try await SearchFileHarness.make(receiveLimit: Self.receiveLimit)
 
-        // Act
         for (room, events) in plan.originalsByRoom {
             try await harness.store.store(events, in: room, perTransaction: 100)
         }
@@ -38,7 +36,6 @@ struct SearchFileCorpusTests {
         }
         try await harness.drain()
 
-        // Assert
         try await Self.expectIndexMatchesCorpus(harness, plan: plan)
         await harness.close()
     }
@@ -47,7 +44,6 @@ struct SearchFileCorpusTests {
     /// deletions applied before the remaining edits, and each original delivered twice; drains between steps. Fails as
     /// the test above, and if the order of arrival changes what is found.
     @Test func editsBeforeOriginalsAndDeletionsBeforeEdits() async throws {
-        // Arrange
         let corpus = try CorpusGenerator.make(messageCount: Self.messageCount)
         let plan = CorpusEvents(corpus)
         let harness = try await SearchFileHarness.make(receiveLimit: Self.receiveLimit)
@@ -55,7 +51,6 @@ struct SearchFileCorpusTests {
         let earlyOriginals = Set(early.map(\.original.id))
         let late = plan.edits.enumerated().filter { $0.offset % 2 == 1 }.map(\.element)
 
-        // Act
         for edit in early {
             try await harness.store.store([edit.edit], in: edit.room)
         }
@@ -80,7 +75,6 @@ struct SearchFileCorpusTests {
         }
         try await harness.drain()
 
-        // Assert
         try await Self.expectIndexMatchesCorpus(harness, plan: plan)
         await harness.close()
     }

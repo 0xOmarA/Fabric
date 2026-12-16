@@ -18,7 +18,6 @@ struct CoverageWordingTests {
     /// state that does not hold). The reference gives the spec's examples word for word, and nothing when the scope is
     /// whole (C5).
     @Test func theNoteSaysWhatTheSpecSays() async throws {
-        // Arrange
         let now = Self.noon(2026, 11, 16)
         let history = (0..<3).map { YardstickCoverage(conversation: ConversationID($0), searchedBackTo: Self.noon(2024, 3, 12 + $0), waitingForKeys: 0, neverReadable: 0) }
         let keys = [
@@ -27,7 +26,6 @@ struct CoverageWordingTests {
         ]
         let never = [YardstickCoverage(conversation: ConversationID(7), searchedBackTo: nil, waitingForKeys: 0, neverReadable: 40)]
 
-        // Act
         let lines = CoverageWording.lines(for: history + keys + never, clock: Self.clock, now: now)
         let thisYear = CoverageWording.lines(for: [history[0]], clock: Self.clock, now: Self.noon(2024, 11, 1))
         let one = CoverageWording.lines(
@@ -37,7 +35,6 @@ struct CoverageWordingTests {
             of: YardstickCoverage(conversation: ConversationID(1), searchedBackTo: Self.noon(2024, 3, 12), waitingForKeys: 12, neverReadable: 0),
             clock: Self.clock)
 
-        // Assert
         #expect(
             lines == [
                 "Searched back to March 2024 in 3 conversations. Older messages are still downloading.",
@@ -53,14 +50,11 @@ struct CoverageWordingTests {
     /// Mistake: an index that keeps what it was built from (edits, deletions and keys never reach it). The freshness
     /// scenario passes for an index that applies every change and names each change a stale index misses.
     @Test func theFreshnessScenarioCatchesAStaleIndex() async throws {
-        // Arrange
         let corpus = try await SharedCorpus.corpus(.small)
 
-        // Act
         let fresh = try await Freshness.violations(of: WordIndexEngine(corpus: corpus), on: corpus)
         let stale = try await Freshness.violations(of: WordIndexEngine(corpus: corpus, stale: true), on: corpus)
 
-        // Assert
         #expect(fresh == [])
         #expect(
             stale == [

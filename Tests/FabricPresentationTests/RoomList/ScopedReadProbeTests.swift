@@ -13,15 +13,12 @@ import Testing
 struct ScopedReadProbeTests {
     /// Mistake: the probe never failing; every later read failing too, so Try Again could not be seen to work.
     @Test func anArmedProbeFailsOneScopedReadAndTheNextPasses() async throws {
-        // Arrange
         let rule = CrashScopeRule(name: RoomListDefinition.scopedReadPoint, match: .occurrence(1), action: .fail)
 
-        // Act
         let outcomes = await CrashPoints.withRules([rule], world: try TestScratch.newFolder(named: "probe")) { _ in
             [Self.readPasses(), Self.readPasses()]
         }
 
-        // Assert
         #expect(outcomes == [false, true])
     }
 

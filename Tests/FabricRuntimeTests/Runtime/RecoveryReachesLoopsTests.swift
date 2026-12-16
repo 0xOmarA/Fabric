@@ -23,7 +23,6 @@ struct RecoveryReachesLoopsTests {
     /// wake, sends nothing.
     @Test(arguments: [RecoveryEvent.wake, .pathReturned, .interfaceChanged, .personActed])
     func aRecoveryEndsTheSyncPauseOfTheBackgroundPart(_ recovery: RecoveryEvent) async throws {
-        // Arrange
         let time = ManualTimeSource()
         let refusing = RefusingHomeserver()
         let events = ScriptedSystemEvents()
@@ -47,7 +46,6 @@ struct RecoveryReachesLoopsTests {
         let inTheEightSecondPause = refusing.syncRequests
         let clockBefore = time.continuous.now.offset
 
-        // Act
         if let event = recovery.event {
             events.send(event)
         } else {
@@ -62,7 +60,6 @@ struct RecoveryReachesLoopsTests {
         await runtime.quit(.terminating)
         await running.value
 
-        // Assert
         #expect(inTheEightSecondPause == 5)
         #expect(afterTheRecovery == 8)
         #expect(afterASecondChange == 8)

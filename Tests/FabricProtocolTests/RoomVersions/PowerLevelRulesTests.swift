@@ -25,15 +25,12 @@ struct PowerLevelRulesTests {
         StringLevelCase(version: .v12, outcome: .refused(.invalidValue(path: [.key("ban")], .wrongType(.string)))),
     ])
     func powerLevelStringIntegersByVersion(_ testCase: StringLevelCase) throws {
-        // Arrange
         let content = try JSONFixture.view(#"{"ban":" 50 ","users":{"@a:fabric.test":"+075"},"events":{"m.room.name":"000100"}}"#)
         let rules = testCase.version.rules
         let creators = try RoomCreators.single(try UserId("@creator:fabric.test"), rules: rules)
 
-        // Act
         let outcome = LevelOutcome.of { () throws(PowerLevelsError) in try rules.powerLevels(from: content, creators: creators) }
 
-        // Assert
         #expect(outcome == testCase.outcome)
     }
 
@@ -47,15 +44,12 @@ struct PowerLevelRulesTests {
         FloatLevelCase(version: .v12, outcome: .refused(.invalidValue(path: [.key("ban")], .notAnInteger("5.114698E4")))),
     ])
     func floatPowerLevelsAreTruncatedOnlyUpToVersionFive(_ testCase: FloatLevelCase) throws {
-        // Arrange
         let content = try JSONFixture.view(#"{"ban":5.114698E4,"users":{"@a:fabric.test":-7.9},"events":{"m.room.name":50.57}}"#)
         let rules = testCase.version.rules
         let creators = try RoomCreators.single(try UserId("@creator:fabric.test"), rules: rules)
 
-        // Act
         let outcome = LevelOutcome.of { () throws(PowerLevelsError) in try rules.powerLevels(from: content, creators: creators) }
 
-        // Assert
         #expect(outcome == testCase.outcome)
     }
 
@@ -71,42 +65,33 @@ struct PowerLevelRulesTests {
         BadStringCase(text: "-99999999999999999999", error: .outOfRange("-99999999999999999999")),
     ])
     func malformedIntegerStringsAreRefused(_ testCase: BadStringCase) throws {
-        // Arrange
         let value = try JSONFixture.view("\"\(testCase.text)\"")
 
-        // Act
         let error = #expect(throws: PowerLevelValueError.self) { try PowerLevelValueRule.integersAndStrings.level(from: value) }
 
-        // Assert
         #expect(error == testCase.error)
     }
 
     /// The largest canonical integers are accepted as strings, with leading zeroes and a sign.
     @Test func boundaryIntegerStringsAreAccepted() throws {
-        // Arrange
         let largest = try JSONFixture.view(#"" 0009007199254740991 ""#)
         let smallest = try JSONFixture.view(#""-9007199254740991""#)
 
-        // Act
         let levels = [
             try PowerLevelValueRule.integersAndStrings.level(from: largest), try PowerLevelValueRule.integersAndStrings.level(from: smallest),
         ]
 
-        // Assert
         #expect(levels == [9_007_199_254_740_991, -9_007_199_254_740_991])
     }
 
     /// Defaults apply to absent fields: ban, kick and redact 50, invite and events 0, state 50, `@room` 50.
     @Test func absentFieldsTakeTheSpecDefaults() throws {
-        // Arrange
         let content = try JSONFixture.view(#"{"users":{"@a:fabric.test":10}}"#)
         let rules = KnownRoomVersion.v11.rules
         let creators = try RoomCreators.single(try UserId("@creator:fabric.test"), rules: rules)
 
-        // Act
         let levels = try rules.powerLevels(from: content, creators: creators)
 
-        // Assert
         #expect([levels.ban, levels.kick, levels.redact, levels.invite, levels.eventsDefault, levels.stateDefault, levels.usersDefault] == [50, 50, 50, 0, 0, 50, 0])
         #expect(levels.roomNotificationLevel == 50)
         #expect(levels.requiredLevel(toSend: try EventType("m.room.topic"), as: .state) == 50)
@@ -115,15 +100,12 @@ struct PowerLevelRulesTests {
 
     /// A `users` key that is not a user ID refuses the whole content.
     @Test func usersKeyThatIsNotAUserIdIsRefused() throws {
-        // Arrange
         let content = try JSONFixture.view(#"{"users":{"bob":50}}"#)
         let rules = KnownRoomVersion.v9.rules
         let creators = try RoomCreators.single(try UserId("@creator:fabric.test"), rules: rules)
 
-        // Act
         let error = #expect(throws: PowerLevelsError.self) { try rules.powerLevels(from: content, creators: creators) }
 
-        // Assert
         #expect(error == .invalidUserId("bob"))
     }
 }

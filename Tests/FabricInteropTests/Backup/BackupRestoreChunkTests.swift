@@ -23,7 +23,6 @@ struct BackupRestoreChunkTests {
     /// session imported, and never fetches the room a second time.
     @Test(arguments: [8, 9])
     func chunkWhoseCommitFailsKeepsItsSessionsForTheNextChunk(sessions: Int) async throws {
-        // Arrange
         let key = try BackupPrivateKey.generate()
         let core = try await CoreDevice.create(sender: ToDeviceServer(), oneTimeKeys: 0)
         let made = try FabricBackedUpSessions.make(sessions, sender: try await core.keys(), key: key)
@@ -41,7 +40,6 @@ struct BackupRestoreChunkTests {
         let drain = JobDrain(writer: core.writer, readers: core.readers, jobs: jobs, role: .app, time: ManualTimeSource().timeSource, jitter: .none)
         let chunks = ManualRestoreChunks(job: job, core: core)
 
-        // Act
         var results: [ManualChunkResult] = []
         results.append(try await chunks.run(.commits))
         results.append(try await chunks.run(.rollsBackAfterTheJobsWrites))
@@ -49,7 +47,6 @@ struct BackupRestoreChunkTests {
         results.append(try await chunks.run(.rollsBackAfterTheJobsWrites))
         _ = try await drain.drainAvailable()
 
-        // Assert
         let held = try await FabricBackedUpSessions.heldFromBackup(made.ids, on: core)
         let summary = try await core.read { txn throws(StoreFailure) in try RestoreProgressStore.summary(version, in: txn) }
         #expect(results == [.committed(.progressed(processed: 0)), .rolledBack, .committed(.progressed(processed: 2)), .rolledBack])

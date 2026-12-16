@@ -12,7 +12,6 @@ struct MediaRepositoryTests {
     /// Opening a tile as a file joins the in-flight request and informs admission.
     @Test func openingAnAutomaticDownloadReusesAndPromotesIt() async throws {
         try await RepositoryHarness.with { harness in
-            // Arrange
             let key = try MediaResourceKey(source: .plain(RepositoryHarness.uri("opened")), variant: .original)
             let path = RepositoryHarness.downloadPath("opened")
             harness.transfers.answer(path, with: .hold)
@@ -23,7 +22,6 @@ struct MediaRepositoryTests {
             await harness.time.settle()
             let visible = harness.transfers.openings
 
-            // Act
             let second = await harness.repository.subscribe(file, for: MediaConsumer())
             await harness.time.settle()
             let opened = harness.transfers.openings
@@ -31,7 +29,6 @@ struct MediaRepositoryTests {
             await harness.repository.release(first)
             await harness.repository.release(second)
 
-            // Assert
             #expect(visible == 0)
             #expect(opened == 1)
             #expect(harness.transfers.openings == 1)
@@ -43,20 +40,17 @@ struct MediaRepositoryTests {
     @Test
     func twoViewsOfOneResourceShareOneDownloadAndOneDecode() async throws {
         try await RepositoryHarness.with { harness in
-            // Arrange
             let uri = try RepositoryHarness.uri("shared")
             harness.transfers.answer(RepositoryHarness.downloadPath("shared"), with: .bytes(ImageFixtures.png(width: 64, height: 48)))
             let request = MediaRequest(
                 key: try MediaResourceKey(source: .plain(uri), variant: .original), role: .content, target: .image(try TargetPixels(64)),
                 priority: .visible, demand: .automatic)
 
-            // Act
             let first = await harness.repository.subscribe(request, for: MediaConsumer())
             let second = await harness.repository.subscribe(request, for: MediaConsumer())
             let firstReady = await firstState(of: first, where: isReady)
             let secondReady = await firstState(of: second, where: isReady)
 
-            // Assert
             #expect(harness.transfers.requests == [RepositoryHarness.downloadPath("shared")])
             #expect(firstReady == secondReady)
             guard case .ready(.still(let image)) = firstReady else {
@@ -72,7 +66,6 @@ struct MediaRepositoryTests {
     @Test
     func scrolledAwayDownloadIsCancelledAfterTwoSecondsUnlessViewReturns() async throws {
         try await RepositoryHarness.with { harness in
-            // Arrange
             let uri = try RepositoryHarness.uri("held")
             harness.transfers.answer(RepositoryHarness.downloadPath("held"), with: .hold)
             let request = MediaRequest(
@@ -89,14 +82,12 @@ struct MediaRepositoryTests {
             await harness.time.advance(by: .seconds(5))
             let cancellationsWhileWanted = harness.transfers.cancellations
 
-            // Act
             await harness.repository.release(returned)
             await harness.time.settle()
             await harness.time.advance(by: .milliseconds(1_999))
             let cancellationsBeforeDelay = harness.transfers.cancellations
             await harness.time.advance(by: .milliseconds(1))
 
-            // Assert
             #expect(requestsWhileHeld == 1)
             #expect(cancellationsWhileWanted == 0)
             #expect(cancellationsBeforeDelay == 0)
@@ -111,7 +102,6 @@ struct MediaRepositoryTests {
     @Test
     func rateLimitedThumbnailWaitsAsToldShownQueuedAndThenLoads() async throws {
         try await RepositoryHarness.with { harness in
-            // Arrange
             let uri = try RepositoryHarness.uri("limited")
             let path = RepositoryHarness.thumbnailPath("limited", .scale320x240)
             harness.transfers.answer(path, with: .failure(.rateLimited(retryAfter: .seconds(12))))
@@ -122,7 +112,6 @@ struct MediaRepositoryTests {
             let states = harness.record(subscription)
             await harness.time.settle()
 
-            // Act
             await harness.time.advance(by: .seconds(12) - .milliseconds(1))
             let beforeTheWaitEnds = harness.transfers.requests.count
             let whileWaiting = states.latest
@@ -130,7 +119,6 @@ struct MediaRepositoryTests {
             await harness.time.advance(by: .milliseconds(1))
             await harness.time.settle()
 
-            // Assert
             #expect(beforeTheWaitEnds == 1)
             #expect(whileWaiting == .queued(.visible))
             #expect(harness.transfers.requests.count == 2)
@@ -147,7 +135,6 @@ struct MediaRepositoryTests {
     @Test
     func thumbnailAnswering500IsRequestedAtMostFiveTimesPerHourAndAgainAfterEpoch() async throws {
         try await RepositoryHarness.with { harness in
-            // Arrange
             let uri = try RepositoryHarness.uri("broken")
             let path = RepositoryHarness.thumbnailPath("broken", .scale320x240)
             harness.transfers.answer(path, with: .failure(.serverUnavailable(status: 500)))
@@ -158,14 +145,12 @@ struct MediaRepositoryTests {
             let states = harness.record(subscription)
             await harness.time.settle()
 
-            // Act
             await harness.time.advance(by: .seconds(59 * 60))
             let withinTheHour = harness.transfers.requests.count
             await harness.repository.networkChanged()
             await harness.time.settle()
             let state = states.latest
 
-            // Assert
             #expect(withinTheHour == 5)
             #expect(harness.transfers.requests.count == 6)
             guard case .failed(.network(.serverUnavailable(status: 500)), .at) = state else {
@@ -180,7 +165,6 @@ struct MediaRepositoryTests {
     @Test
     func corruptedEncryptedDownloadFailsAsHashMismatchWithoutCachingOrPlaintext() async throws {
         try await RepositoryHarness.with { harness in
-            // Arrange
             let fixture = try encryptAttachment(ImageFixtures.png(width: 32, height: 32))
             var corrupted = fixture.ciphertext
             corrupted[corrupted.startIndex + 40] ^= 0x01
@@ -190,12 +174,10 @@ struct MediaRepositoryTests {
             let request = MediaRequest(
                 key: key, role: .content, target: .image(try TargetPixels(32)), priority: .visible, demand: .automatic)
 
-            // Act
             let subscription = await harness.repository.subscribe(request, for: MediaConsumer())
             let state = await firstState(of: subscription, where: isFailed)
             let cached = try await harness.cache.lookup(key.digest)
 
-            // Assert
             #expect(state == .failed(.hashMismatch, .onUserAction))
             #expect(cached == nil)
             #expect(!FileManager.default.fileExists(atPath: harness.cache.file(for: key.digest).path(percentEncoded: false)))
@@ -208,7 +190,6 @@ struct MediaRepositoryTests {
     @Test
     func largeEncryptedOriginalWaitsForUserThenDownloadsOnRequest() async throws {
         try await RepositoryHarness.with { harness in
-            // Arrange
             let plaintext = ImageFixtures.png(width: 40, height: 30)
             let fixture = try encryptAttachment(plaintext)
             let uri = try RepositoryHarness.uri("large")
@@ -222,11 +203,9 @@ struct MediaRepositoryTests {
             let waiting = await firstState(of: subscription, where: isFailed)
             let requestsWhileWaiting = harness.transfers.requests.count
 
-            // Act
             await harness.repository.requestDownload(key)
             let ready = await firstState(of: subscription, where: isReady)
 
-            // Assert
             #expect(waiting == .failed(.awaitingUserAction(declared), .onUserAction))
             #expect(requestsWhileWaiting == 0)
             #expect(harness.transfers.requests == [RepositoryHarness.downloadPath("large")])
@@ -244,7 +223,6 @@ struct MediaRepositoryTests {
     @Test
     func sentImageIsImportedFromStagedCiphertextWithoutDownload() async throws {
         try await RepositoryHarness.with { harness in
-            // Arrange
             let fixture = try encryptAttachment(ImageFixtures.png(width: 20, height: 10))
             let stagedURL = harness.root.appending(path: "staged.bin", directoryHint: .notDirectory)
             try fixture.ciphertext.write(to: stagedURL)
@@ -256,12 +234,10 @@ struct MediaRepositoryTests {
             let request = MediaRequest(
                 key: key, role: .content, target: .image(try TargetPixels(20)), priority: .visible, demand: .automatic)
 
-            // Act
             let subscription = await harness.repository.subscribe(request, for: MediaConsumer())
             let ready = await firstState(of: subscription, where: isReady)
             let cached = try await harness.cache.lookup(key.digest)
 
-            // Assert
             #expect(harness.transfers.requests.isEmpty)
             #expect(harness.outgoing.imported == [uri])
             #expect(cached?.content == .ciphertext)
@@ -280,7 +256,6 @@ struct MediaRepositoryTests {
     @Test(arguments: [OwnUploadForm.ciphertext, .unrecorded])
     func plainReferenceToAnUploadNotSentInClearIsDownloaded(_ sent: OwnUploadForm) async throws {
         try await RepositoryHarness.with { harness in
-            // Arrange
             let fixture = try encryptAttachment(ImageFixtures.png(width: 20, height: 10))
             let stagedURL = harness.root.appending(path: "staged.bin", directoryHint: .notDirectory)
             try fixture.ciphertext.write(to: stagedURL)
@@ -292,11 +267,9 @@ struct MediaRepositoryTests {
             let key = try MediaResourceKey(source: .plain(uri), variant: .original)
             let request = MediaRequest(key: key, role: .content, target: .file, priority: .visible, demand: .automatic)
 
-            // Act
             let settled = await firstState(of: await harness.repository.subscribe(request, for: MediaConsumer()), where: isSettled)
             let cached = try await harness.cache.lookup(key.digest)
 
-            // Assert
             #expect(harness.transfers.requests == [RepositoryHarness.downloadPath("sealed")])
             #expect(harness.outgoing.imported == [])
             #expect(cached.map { (try? Data(contentsOf: $0.url)) == fixture.ciphertext } == true)
@@ -311,7 +284,6 @@ struct MediaRepositoryTests {
     @Test
     func notYetUploadedRetriesAndLoadsOnceUploaded() async throws {
         try await RepositoryHarness.with { harness in
-            // Arrange
             let uri = try RepositoryHarness.uri("pending")
             let path = RepositoryHarness.downloadPath("pending")
             harness.transfers.answer(path, with: .failure(.rejected(.notYetUploaded, status: 504)))
@@ -323,12 +295,10 @@ struct MediaRepositoryTests {
             await harness.time.settle()
             let pending = states.latest
 
-            // Act
             harness.transfers.answer(path, with: .bytes(Data("finished".utf8)))
             await harness.time.advance(by: .seconds(3))
             let ready = states.latest
 
-            // Assert
             guard case .failed(.notYetUploaded, .at) = pending else {
                 Issue.record("expected not yet uploaded with a retry instant, got \(String(describing: pending))")
                 return
@@ -348,7 +318,6 @@ struct MediaRepositoryTests {
     @Test
     func unknownGenerationFallsBackToLegacyOnUnrecognizedAndCaches() async throws {
         try await RepositoryHarness.with(generation: .unknown) { harness in
-            // Arrange
             let uri = try RepositoryHarness.uri("old")
             let later = try RepositoryHarness.uri("later")
             harness.transfers.answer(RepositoryHarness.downloadPath("old"), with: .failure(.rejected(.unrecognized, status: 404)))
@@ -361,7 +330,6 @@ struct MediaRepositoryTests {
                 key: try MediaResourceKey(source: .plain(later), variant: .original), role: .content, target: .file,
                 priority: .visible, demand: .automatic)
 
-            // Act
             let subscription = await harness.repository.subscribe(request, for: MediaConsumer())
             let ready = await firstState(of: subscription, where: isSettled)
             let cached = try await harness.cache.lookup(key.digest)
@@ -369,7 +337,6 @@ struct MediaRepositoryTests {
             let laterReady = await firstState(of: laterSubscription, where: isSettled)
             let generation = await harness.repository.endpointGeneration
 
-            // Assert
             #expect(
                 harness.transfers.requests == [
                     RepositoryHarness.downloadPath("old"), RepositoryHarness.legacyDownloadPath("old"),
@@ -391,20 +358,17 @@ struct MediaRepositoryTests {
     @Test
     func authenticatedGenerationFailsOnUnrecognizedWithoutLegacyFallback() async throws {
         try await RepositoryHarness.with(generation: .authenticated) { harness in
-            // Arrange
             let uri = try RepositoryHarness.uri("strict")
             harness.transfers.answer(RepositoryHarness.downloadPath("strict"), with: .failure(.rejected(.unrecognized, status: 404)))
             harness.transfers.answer(RepositoryHarness.legacyDownloadPath("strict"), with: .bytes(Data("legacy bytes".utf8)))
             let key = try MediaResourceKey(source: .plain(uri), variant: .original)
             let request = MediaRequest(key: key, role: .content, target: .file, priority: .visible, demand: .automatic)
 
-            // Act
             let subscription = await harness.repository.subscribe(request, for: MediaConsumer())
             let state = await firstState(of: subscription, where: isSettled)
             let cached = try await harness.cache.lookup(key.digest)
             let generation = await harness.repository.endpointGeneration
 
-            // Assert
             #expect(state == .failed(.network(.rejected(.unrecognized, status: 404)), .onUserAction))
             #expect(harness.transfers.requests == [RepositoryHarness.downloadPath("strict")])
             #expect(cached == nil)
@@ -418,7 +382,6 @@ struct MediaRepositoryTests {
     @Test
     func authenticatedFactsArrivingLaterStopTheLegacyFallback() async throws {
         try await RepositoryHarness.with(generation: .unknown) { harness in
-            // Arrange
             let uri = try RepositoryHarness.uri("modern")
             harness.transfers.answer(RepositoryHarness.downloadPath("modern"), with: .failure(.rejected(.unrecognized, status: 404)))
             harness.transfers.answer(RepositoryHarness.legacyDownloadPath("modern"), with: .bytes(Data("legacy bytes".utf8)))
@@ -426,13 +389,11 @@ struct MediaRepositoryTests {
                 key: try MediaResourceKey(source: .plain(uri), variant: .original), role: .content, target: .file, priority: .visible,
                 demand: .automatic)
 
-            // Act
             await harness.repository.useEndpointGeneration(.authenticated)
             let subscription = await harness.repository.subscribe(request, for: MediaConsumer())
             let state = await firstState(of: subscription, where: isSettled)
             let generation = await harness.repository.endpointGeneration
 
-            // Assert
             #expect(state == .failed(.network(.rejected(.unrecognized, status: 404)), .onUserAction))
             #expect(harness.transfers.requests == [RepositoryHarness.downloadPath("modern")])
             #expect(generation == .authenticated)
@@ -444,19 +405,16 @@ struct MediaRepositoryTests {
     @Test
     func legacyFactsSendTheFirstDownloadToTheLegacyEndpoint() async throws {
         try await RepositoryHarness.with(generation: .unknown) { harness in
-            // Arrange
             let uri = try RepositoryHarness.uri("vintage")
             harness.transfers.answer(RepositoryHarness.legacyDownloadPath("vintage"), with: .bytes(Data("vintage bytes".utf8)))
             let request = MediaRequest(
                 key: try MediaResourceKey(source: .plain(uri), variant: .original), role: .content, target: .file, priority: .visible,
                 demand: .automatic)
 
-            // Act
             await harness.repository.useEndpointGeneration(.legacy)
             let subscription = await harness.repository.subscribe(request, for: MediaConsumer())
             let state = await firstState(of: subscription, where: isSettled)
 
-            // Assert
             guard case .ready(.file(let media)) = state else {
                 Issue.record("expected a cached file, got \(String(describing: state))")
                 return
@@ -471,7 +429,6 @@ struct MediaRepositoryTests {
     @Test
     func unknownFactsKeepTheLegacyFamilyTheServerTaught() async throws {
         try await RepositoryHarness.with(generation: .unknown) { harness in
-            // Arrange
             let uri = try RepositoryHarness.uri("taught")
             harness.transfers.answer(RepositoryHarness.downloadPath("taught"), with: .failure(.rejected(.unrecognized, status: 404)))
             harness.transfers.answer(RepositoryHarness.legacyDownloadPath("taught"), with: .bytes(Data("taught bytes".utf8)))
@@ -481,11 +438,9 @@ struct MediaRepositoryTests {
             let subscription = await harness.repository.subscribe(request, for: MediaConsumer())
             _ = await firstState(of: subscription, where: isSettled)
 
-            // Act
             await harness.repository.useEndpointGeneration(.unknown)
             let generation = await harness.repository.endpointGeneration
 
-            // Assert
             #expect(generation == .legacy)
         }
     }
@@ -495,20 +450,17 @@ struct MediaRepositoryTests {
     @Test
     func bytesImageIOCannotDecodeFailImageViewButServeFileView() async throws {
         try await RepositoryHarness.with { harness in
-            // Arrange
             let uri = try RepositoryHarness.uri("notes")
             harness.transfers.answer(RepositoryHarness.downloadPath("notes"), with: .bytes(Data("plain text, not pixels".utf8)))
             let key = try MediaResourceKey(source: .plain(uri), variant: .original)
             let image = MediaRequest(key: key, role: .content, target: .image(try TargetPixels(100)), priority: .visible, demand: .automatic)
             let file = MediaRequest(key: key, role: .content, target: .file, priority: .visible, demand: .automatic)
 
-            // Act
             let imageView = await harness.repository.subscribe(image, for: MediaConsumer())
             let fileView = await harness.repository.subscribe(file, for: MediaConsumer())
             let imageState = await firstState(of: imageView, where: isFailed)
             let fileState = await firstState(of: fileView, where: isReady)
 
-            // Assert
             #expect(imageState == .failed(.unsupportedFormat(.unrecognized), .onUserAction))
             guard case .ready(.file(let media)) = fileState else {
                 Issue.record("expected the file, got \(String(describing: fileState))")
@@ -524,7 +476,6 @@ struct MediaRepositoryTests {
     @Test
     func evictionRemovesCachedRepresentationsOfRedactedURIs() async throws {
         try await RepositoryHarness.with { harness in
-            // Arrange
             let uri = try RepositoryHarness.uri("redacted")
             harness.transfers.answer(RepositoryHarness.downloadPath("redacted"), with: .bytes(Data("bytes".utf8)))
             harness.transfers.answer(RepositoryHarness.thumbnailPath("redacted", .crop96), with: .bytes(ImageFixtures.png(width: 96, height: 96)))
@@ -540,12 +491,10 @@ struct MediaRepositoryTests {
             await harness.repository.release(first)
             await harness.repository.release(second)
 
-            // Act
             try await harness.repository.evict([uri])
             let originalAfter = try await harness.cache.lookup(original.digest)
             let avatarAfter = try await harness.cache.lookup(avatar.digest)
 
-            // Assert
             #expect(originalAfter == nil)
             #expect(avatarAfter == nil)
             #expect(try await harness.cache.bytes(in: .originals) == 0)
@@ -560,7 +509,6 @@ struct MediaRepositoryTests {
     @Test(arguments: [IndexAtWipe.closed, .open])
     func noFetchMakesTheCacheDirectoryAgainAfterTheWipeMovedIt(index: IndexAtWipe) async throws {
         try await RepositoryHarness.with { harness in
-            // Arrange
             let cacheDirectory = harness.root.appending(path: "cache", directoryHint: .isDirectory)
             var expectedRequests: [String] = []
             if case .open = index {
@@ -591,11 +539,9 @@ struct MediaRepositoryTests {
                 key: try MediaResourceKey(source: .plain(try RepositoryHarness.uri("plain")), variant: .original), role: .content,
                 target: .file, priority: .visible, demand: .automatic)
 
-            // Act
             let sentState = await firstState(of: await harness.repository.subscribe(sent, for: MediaConsumer()), where: isSettled)
             let plainState = await firstState(of: await harness.repository.subscribe(plain, for: MediaConsumer()), where: isSettled)
 
-            // Assert
             guard case .failed(.storage(.io), _) = sentState, case .failed(.storage(.io), _) = plainState else {
                 Issue.record("expected storage failures, got \(String(describing: sentState)) and \(String(describing: plainState))")
                 return

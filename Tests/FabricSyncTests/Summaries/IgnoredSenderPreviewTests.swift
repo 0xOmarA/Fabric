@@ -24,14 +24,12 @@ struct IgnoredSenderPreviewTests {
     /// The newest message is Spam's: ignoring Spam moves the preview back to Bob's message in the commit that wrote the
     /// list, and lifting the ignore brings Spam's message back, both equal to a rebuild.
     @Test func ignoringTheNewestSenderMovesThePreviewBackAndUnignoringRestoresIt() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make("ignored")
         try await fixture.join(room, state: try RoomEvents.baseRoom(in: room) + [try Self.member(Self.spam, "join", in: room)])
         try await fixture.deliver([.message("b1", "from bob", sender: SummaryFixture.bob), .message("s1", "from spam", sender: Self.spam)], in: room)
         let before = try await fixture.summary(room)
 
-        // Act
         try await Self.setIgnoreList(in: fixture, content: Self.list([Self.spam]))
         let ignored = try await fixture.summary(room)
         let ignoredAudit = try await fixture.audit([room])
@@ -39,7 +37,6 @@ struct IgnoredSenderPreviewTests {
         let restored = try await fixture.summary(room)
         let restoredAudit = try await fixture.audit([room])
 
-        // Assert
         #expect(before?.latest == .event(EventID.make("s1")))
         #expect(ignored?.latest == .event(EventID.make("b1")))
         #expect(ignored?.preview == .text(UserText("from bob")))
@@ -52,7 +49,6 @@ struct IgnoredSenderPreviewTests {
     /// Spam sent the newest message and then left: the preview still shows it, ignoring Spam moves it back to Bob's
     /// message, and lifting the ignore finds Spam's message again although Spam is no longer joined.
     @Test func aSenderWhoLeftIsFoundAgainWhenTheIgnoreIsLifted() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make("left")
         try await fixture.join(room, state: try RoomEvents.baseRoom(in: room) + [try Self.member(Self.spam, "join", in: room)])
@@ -60,14 +56,12 @@ struct IgnoredSenderPreviewTests {
         try await fixture.state(room, [try Self.member(Self.spam, "leave", in: room, id: "$spam-left")])
         let before = try await fixture.summary(room)
 
-        // Act
         try await Self.setIgnoreList(in: fixture, content: Self.list([Self.spam]))
         let ignored = try await fixture.summary(room)
         try await Self.setIgnoreList(in: fixture, content: Self.list([]))
         let restored = try await fixture.summary(room)
         let audit = try await fixture.audit([room])
 
-        // Assert
         #expect(before?.latest == .event(EventID.make("s1")))
         #expect(ignored?.latest == .event(EventID.make("b1")))
         #expect(restored?.latest == .event(EventID.make("s1")))
@@ -78,7 +72,6 @@ struct IgnoredSenderPreviewTests {
     /// and not every server does) is still taken out of the preview it holds: the ignore write marks the room because its
     /// stored preview is that user's event.
     @Test func aSenderWithoutAMemberEventIsTakenOutOfThePreview() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make("ghost")
         let ghost = UserID.make("@ghost:example.org")
@@ -86,12 +79,10 @@ struct IgnoredSenderPreviewTests {
         try await fixture.deliver([.message("b1", "from bob", sender: SummaryFixture.bob), .message("g1", "from ghost", sender: ghost)], in: room)
         let before = try await fixture.summary(room)
 
-        // Act
         try await Self.setIgnoreList(in: fixture, content: Self.list([ghost]))
         let ignored = try await fixture.summary(room)
         let audit = try await fixture.audit([room])
 
-        // Assert
         #expect(before?.latest == .event(EventID.make("g1")))
         #expect(ignored?.latest == .event(EventID.make("b1")))
         #expect(audit.isEmpty, "\(audit)")
@@ -100,7 +91,6 @@ struct IgnoredSenderPreviewTests {
     /// An ignored user's state candidate still qualifies (the specification keeps state events visible): the invite Spam
     /// sends is the room's latest event while a message Spam sends after it is not.
     @Test func anIgnoredUsersInviteStillQualifiesWhileTheirMessageDoesNot() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make("invite")
         try await fixture.join(room, state: try RoomEvents.baseRoom(in: room) + [try Self.member(Self.spam, "join", in: room)])
@@ -108,14 +98,12 @@ struct IgnoredSenderPreviewTests {
         let invite = TestEvent(
             "inv", type: "m.room.member", sender: Self.spam, timestamp: 1_100, stateKey: Self.carol.rawValue, content: ["membership": "invite"])
 
-        // Act
         try await fixture.deliver([.message("b1", "from bob", sender: SummaryFixture.bob), invite], in: room)
         let afterInvite = try await fixture.summary(room)
         try await fixture.deliver([.message("s2", "from spam", sender: Self.spam, timestamp: 1_200)], in: room)
         let afterMessage = try await fixture.summary(room)
         let audit = try await fixture.audit([room])
 
-        // Assert
         #expect(afterInvite?.latest == .event(EventID.make("inv")))
         #expect(afterMessage?.latest == .event(EventID.make("inv")))
         #expect(audit.isEmpty, "\(audit)")
@@ -129,7 +117,6 @@ struct IgnoredSenderPreviewTests {
     /// preview is decided on its own, so the count of rooms changes nothing the test checks, while 100 rooms of 20
     /// messages take over a second in a debug build.
     @Test func aManyRoomCatchUpLeavesEveryRoomAtItsNewestShownMessage() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let rooms = (0..<12).map { RoomID.make("segment\($0)") }
         for room in rooms {
@@ -142,7 +129,6 @@ struct IgnoredSenderPreviewTests {
             return SegmentRoom(room: room, events: catchUp + ignored)
         }
 
-        // Act
         try await fixture.deliver(segment: segment)
         let previews = try await fixture.read { snapshot throws(StoreFailure) in
             var previews: [SummaryPreview?] = []
@@ -157,7 +143,6 @@ struct IgnoredSenderPreviewTests {
         }
         let audit = try await fixture.audit([rooms[1]])
 
-        // Assert
         #expect(previews == Array(repeating: .text(UserText("catch-up 19")), count: 12))
         #expect(audit.isEmpty, "\(audit)")
     }
@@ -165,12 +150,10 @@ struct IgnoredSenderPreviewTests {
     /// The store lists exactly the users of the last synced `m.ignored_user_list`, sorted by user ID, and answers for one
     /// user: a later list without Alice lists only Bob, and a user the store never saw is not ignored.
     @Test func ignoredUsersListReadsTheSyncedAccountData() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let stranger = UserID.make("@stranger:example.org")
         try await Self.setIgnoreList(in: fixture, content: Self.list([SummaryFixture.bob, SummaryFixture.alice]))
 
-        // Act
         let both = try await fixture.read { snapshot throws(StoreFailure) in try IgnoredUsersReading.list(in: snapshot) }
         try await Self.setIgnoreList(in: fixture, content: Self.list([SummaryFixture.bob]))
         let answers = try await fixture.read { snapshot throws(StoreFailure) in
@@ -179,7 +162,6 @@ struct IgnoredSenderPreviewTests {
                 bob: try IgnoredUsersReading.contains(SummaryFixture.bob, in: snapshot), stranger: try IgnoredUsersReading.contains(stranger, in: snapshot))
         }
 
-        // Assert
         #expect(both == [SummaryFixture.alice, SummaryFixture.bob])
         #expect(answers == IgnoreAnswers(list: [SummaryFixture.bob], alice: false, bob: true, stranger: false))
     }

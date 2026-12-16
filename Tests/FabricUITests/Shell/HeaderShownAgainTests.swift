@@ -13,7 +13,6 @@ struct HeaderShownAgainTests {
     /// same facepile view.
     @Test(arguments: [false, true])
     func headerShownAgainWithTheSameContentDrawsTheSame(direct: Bool) throws {
-        // Arrange
         let content =
             direct
             ? ConversationHeaderContent(
@@ -28,14 +27,12 @@ struct HeaderShownAgainTests {
         let before = Self.drawing(of: header)
         let pile = header.facepileBox.contentView?.subviews.map(ObjectIdentifier.init)
 
-        // Act
         header.show(content)
         header.layoutSubtreeIfNeeded()
         let after = Self.drawing(of: header)
         let pileAfter = header.facepileBox.contentView?.subviews.map(ObjectIdentifier.init)
         window.close()
 
-        // Assert
         #expect(!before.bytes.isEmpty)
         #expect(before.bytes == after.bytes)
         #expect(pile == pileAfter)

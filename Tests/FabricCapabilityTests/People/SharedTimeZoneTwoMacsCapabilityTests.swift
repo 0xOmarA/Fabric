@@ -21,7 +21,6 @@ struct SharedTimeZoneTwoMacsCapabilityTests {
         on server: HomeserverKind
     ) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let tokyo = try #require(TimeZone(identifier: "Asia/Tokyo"))
             let berlin = try #require(TimeZone(identifier: "Europe/Berlin"))
             let paris = try #require(TimeZone(identifier: "Europe/Paris"))
@@ -45,7 +44,6 @@ struct SharedTimeZoneTwoMacsCapabilityTests {
             let secondForm = try await second.openAccountInformation()
             try await second.settle("sharing on, as the profile holds, on the Berlin Mac") { secondForm.facts.shareTimeZone == true }
 
-            // Act
             await first.perform(.setName("Alice in Tokyo"), on: firstForm)
             try await second.settle("the Berlin Mac follows the rename made in Tokyo") { secondForm.facts.displayName == "Alice in Tokyo" }
             let afterTokyoRename = try await served.profileField("m.tz", of: alice.userID, as: alice)
@@ -63,7 +61,6 @@ struct SharedTimeZoneTwoMacsCapabilityTests {
             let afterSecondTokyoRename = try await served.profileField("m.tz", of: alice.userID, as: alice)
             let tokyoWrites = try await Self.zoneWrites(first, since: firstMark)
 
-            // Assert
             #expect(afterTokyoRename == tokyo.identifier)
             #expect(afterBerlinRename == tokyo.identifier)
             #expect(berlinWrites == 0)

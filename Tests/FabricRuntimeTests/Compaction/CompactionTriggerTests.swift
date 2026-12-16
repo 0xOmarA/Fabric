@@ -12,7 +12,6 @@ import Testing
 struct CompactionTriggerTests {
     /// Repeated drains while idle must not trigger compaction, even one commit short of the threshold.
     @Test func compactionStartsAtTheCommitThreshold() async throws {
-        // Arrange
         let store = try await CompactionStore.make()
         let room = try RoomId("!idle:example.org")
         try await store.join(room)
@@ -22,7 +21,6 @@ struct CompactionTriggerTests {
         try jobs.register(store.job(policy: policy))
         let drain = JobDrain(writer: store.writer, readers: store.readers, jobs: jobs, role: .agent, time: time.timeSource, jitter: .none)
 
-        // Act
         let idle = try await drain.drainAvailable()
         await time.advance(by: .seconds(365 * 86_400))
         let aYearLater = try await drain.drainAvailable()
@@ -32,7 +30,6 @@ struct CompactionTriggerTests {
         try await store.commitEmpty(1)
         let afterCommits = try await drain.drainAvailable()
 
-        // Assert
         #expect(!idle.chunks.contains(CompactionJob.name))
         #expect(!aYearLater.chunks.contains(CompactionJob.name))
         #expect(committed < policy.periodCommits - 1)

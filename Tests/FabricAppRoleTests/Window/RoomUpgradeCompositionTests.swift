@@ -61,7 +61,6 @@ struct RoomUpgradeCompositionTests {
     /// whatever the machine's speed: the wait reads a state that, once reached, holds.
     @Test(arguments: successorCases)
     func goToNewRoomJoinsThroughTheTombstoneSendersServerAndCarriesTheTags(_ routing: SuccessorCase) async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.tombstone]]) { scene, account in
             scene.transport.answer(.post, Self.successorJoin, status: 200, body: #"{"room_id":"!new:elsewhere.example"}"#)
             try await scene.syncRoomAccountData(Self.old, type: "m.tag", content: #"{"tags":{"m.favourite":{"order":0.5}}}"#, in: account.key)
@@ -72,7 +71,6 @@ struct RoomUpgradeCompositionTests {
         let successorTags = LaneKey.sharedDocument(.roomTags(Self.successor)).encoded
         let readers = open.session.surface.readers
 
-        // Act
         let first = await upgrades.goToSuccessor(from: Self.old, access: .member, mayJoin: true)
         let edits = await open.scene.committed(feed: open.session.surface.feed) { () async -> [String]? in
             let lanes = try? await readers.read { snapshot throws(StoreFailure) in try snapshot.query(IntentLanesOfKind.byKind, "sync.sharedDocumentEdit") }.value
@@ -82,7 +80,6 @@ struct RoomUpgradeCompositionTests {
         let joins = open.scene.transport.requests(.post, Self.successorJoin)
         await open.close()
 
-        // Assert
         #expect(first == .joined(.successor(Self.successor)))
         #expect(edits == [successorTags])
         #expect(second == .open(.successor(Self.successor)))
@@ -92,7 +89,6 @@ struct RoomUpgradeCompositionTests {
     /// Join Earlier Room joins the predecessor the create event names through the create sender's server and lands at
     /// its live end, the store holding none of the old room's state.
     @Test func goToEarlierRoomJoinsThroughTheCreateSendersServer() async throws {
-        // Arrange
         let create = SceneState(type: "m.room.create", content: #"{"room_version":"11","predecessor":{"room_id":"!old:elsewhere.example"}}"#, sender: Self.bob)
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [create]]) { scene, account in
             scene.transport.answer(.post, "/_matrix/client/v3/join/!old:elsewhere.example", status: 200, body: #"{"room_id":"!old:elsewhere.example"}"#)
@@ -100,12 +96,10 @@ struct RoomUpgradeCompositionTests {
         }
         await open.waitUntilOwned()
 
-        // Act
         let outcome = await open.session.surface.upgrades.goToPredecessor(from: Self.old, access: .member, mayJoin: true)
         let joins = open.scene.transport.requests(.post, "/_matrix/client/v3/join/!old:elsewhere.example")
         await open.close()
 
-        // Assert
         #expect(outcome == .joined(.predecessor(try RoomId("!old:elsewhere.example"), at: .liveEnd)))
         #expect(joins.map { JoinRoutingCompositionTests.items($0) } == [[ServerItem(name: "via", value: "elsewhere.example")]])
     }
@@ -113,20 +107,17 @@ struct RoomUpgradeCompositionTests {
     /// From the successor, the old room the user is still joined to opens at its tombstone with no request, though the
     /// room list hides it behind its joined successor.
     @Test func predecessorLinkOpensJoinedOldRoomEvenWhenHiddenFromTheList() async throws {
-        // Arrange
         let moved = SceneState(type: "m.room.tombstone", content: #"{"body":"moved","replacement_room":"!room1:fabric.test"}"#)
         let create = SceneState(type: "m.room.create", content: #"{"room_version":"11","predecessor":{"room_id":"!room0:fabric.test"}}"#)
         let open = try await OpenWindow.launch(rooms: 2, state: [0: [moved], 1: [create]])
         await open.waitUntilOwned()
 
-        // Act
         let outcome = await open.session.surface.upgrades.goToPredecessor(from: try RoomId("!room1:fabric.test"), access: .member, mayJoin: false)
         let joins = open.scene.transport.paths(.post, prefix: "/_matrix/client/v3/join/")
         let listed = try await RoomListPages(reader: RepositoryReader(readers: open.session.surface.readers, area: .roomList, migrations: .empty))
             .firstPage(limit: try PageLimit(500)).value.items.map(\.room)
         await open.close()
 
-        // Assert
         #expect(outcome == .open(.predecessor(Self.old, at: .tombstone(try EventId("$room0-state0")))))
         #expect(joins.isEmpty)
         #expect(listed == [try RoomId("!room1:fabric.test")])
@@ -160,7 +151,6 @@ struct RoomUpgradeCompositionTests {
     /// join conditions on it.
     @Test(arguments: gateCases)
     func goToNewRoomGateReadsTheSuccessorSummary(_ gate: GateCase) async throws {
-        // Arrange
         let summary =
             #"{"room_id":"!new:elsewhere.example","num_joined_members":3,"world_readable":false,"guest_can_join":false,"join_rule":"\#(gate.rule)","room_version":"\#(gate.version)"}"#
         let capabilities = #"{"capabilities":{"m.room_versions":{"default":"11","available":{"10":"stable","11":"stable","12":"stable"}}}}"#
@@ -170,13 +160,11 @@ struct RoomUpgradeCompositionTests {
         }
         await open.waitUntilOwned()
 
-        // Act
         let offer = await open.session.surface.upgrades.offer(for: Self.old, access: .member)
         let reads = open.scene.transport.requests(.get, "/_matrix/client/v1/room_summary/!new:elsewhere.example")
         let joins = open.scene.transport.paths(.post, prefix: "/_matrix/client/v3/join/")
         await open.close()
 
-        // Assert
         #expect(offer == gate.offer)
         #expect(reads.map { $0.query("via") } == ["elsewhere.example"])
         #expect(joins.isEmpty)
@@ -185,7 +173,6 @@ struct RoomUpgradeCompositionTests {
     /// A guest's gate reads the successor's `m.room.guest_access` by a state read, never its summary: a value other than
     /// `can_join` gives the guest caption.
     @Test func guestGateReadsTheSuccessorsGuestAccess() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, access: .guest, state: [0: [Self.tombstone]]) { scene, account in
             scene.transport.answer(
                 .get, pathPrefix: "/_matrix/client/v3/rooms/!new:elsewhere.example/state/m.room.guest_access", status: 200, body: #"{"guest_access":"forbidden"}"#)
@@ -193,12 +180,10 @@ struct RoomUpgradeCompositionTests {
         }
         await open.waitUntilOwned()
 
-        // Act
         let offer = await open.session.surface.upgrades.offer(for: Self.old, access: .guest)
         let summaries = open.scene.transport.paths(.get, prefix: "/_matrix/client/v1/room_summary/")
         await open.close()
 
-        // Assert
         #expect(offer == .caption(.guestsNotAllowed))
         #expect(summaries.isEmpty)
     }
@@ -206,7 +191,6 @@ struct RoomUpgradeCompositionTests {
     /// Room Settings' upgrade of a version 12 room through the window's backend sends the plan's target with the room's
     /// other creators as `additional_creators`, and answers with the replacement the server named.
     @Test func upgradeFromRoomSettingsBackendKeepsCoCreators() async throws {
-        // Arrange
         let create = SceneState(type: "m.room.create", content: #"{"room_version":"12","additional_creators":["@me:fabric.test","@carol:fabric.test"]}"#)
         let capabilities = #"{"capabilities":{"m.room_versions":{"default":"12","available":{"12":"stable","13":"unstable"}}}}"#
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [create]]) { scene, account in
@@ -221,12 +205,10 @@ struct RoomUpgradeCompositionTests {
             return
         }
 
-        // Act
         let outcome = await upgrader.upgrade(plan, to: .version(RoomVersion(try RoomVersionId("13"))), creators: .carried)
         let bodies = open.scene.transport.requests(.post, "/_matrix/client/v3/rooms/!room0:fabric.test/upgrade").map(\.json)
         await open.close()
 
-        // Assert
         #expect(outcome == .upgraded(try RoomId("!next:fabric.test")))
         #expect(bodies == [["new_version": "13", "additional_creators": ["@alice:fabric.test", "@carol:fabric.test"]]])
     }
@@ -234,7 +216,6 @@ struct RoomUpgradeCompositionTests {
     /// An upgrade of a version 11 room by an admin, with no creators to carry, sends only `new_version`, the server's
     /// default, with no `additional_creators` key.
     @Test func upgradeWithoutCreatorsOmitsTheKey() async throws {
-        // Arrange
         let capabilities = #"{"capabilities":{"m.room_versions":{"default":"12","available":{"11":"stable","12":"stable"}}}}"#
         let admin = SceneState(type: "m.room.power_levels", content: #"{"users":{"@alice:fabric.test":100,"@me:fabric.test":100}}"#)
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [admin]]) { scene, account in
@@ -249,12 +230,10 @@ struct RoomUpgradeCompositionTests {
             return
         }
 
-        // Act
         let outcome = await upgrader.upgrade(plan, to: .serverDefault, creators: .carried)
         let bodies = open.scene.transport.requests(.post, "/_matrix/client/v3/rooms/!room0:fabric.test/upgrade").map(\.json)
         await open.close()
 
-        // Assert
         #expect(outcome == .upgraded(try RoomId("!next:fabric.test")))
         #expect(bodies == [["new_version": "12"]])
     }
@@ -271,7 +250,6 @@ struct RoomUpgradeCompositionTests {
 
     /// An upgrade to a version the server does not list is refused by the plan: no intent is queued and nothing is sent.
     @Test func upgradeToAnUnlistedVersionIsRefusedBeforeQueueing() async throws {
-        // Arrange
         let capabilities = #"{"capabilities":{"m.room_versions":{"default":"11","available":{"10":"stable","11":"stable"}}}}"#
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             try await scene.recordFacts(versions: ["v1.16"], capabilities: capabilities, of: account.key)
@@ -284,13 +262,11 @@ struct RoomUpgradeCompositionTests {
             return
         }
 
-        // Act
         let outcome = await upgrader.upgrade(plan, to: .version(.known(.v12)), creators: .carried)
         let kinds = try await open.scene.intentKinds(of: open.account.key)
         let sent = open.scene.transport.paths(.post, prefix: "/_matrix/client/v3/rooms/!room0:fabric.test/upgrade")
         await open.close()
 
-        // Assert
         #expect(outcome == .refused(.versionNotOffered(.known(.v12))))
         #expect(!kinds.contains("sync.roomAdmin"))
         #expect(sent.isEmpty)

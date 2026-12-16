@@ -20,7 +20,6 @@ struct RedactionQueueTests {
     /// out, the message no longer carries a pending redaction, the refusal is kept with its reason for the window's
     /// alert, and nothing lands in the not-sent list.
     @Test func refusedRedactionLeavesTheLaneAndIsKeptAsItsRefusal() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let target = try EventId("$theirs:example.org")
         try await harness.sync([.message(target.rawValue)], edges: try UnreadEdges.first())
@@ -30,7 +29,6 @@ struct RedactionQueueTests {
         let removalIntent = try await harness.submit(removal)
         try await harness.submit(text)
 
-        // Act
         try await harness.runEngine(on: ManualTimeSource().timeSource) { snapshot throws(StoreFailure) in
             let sent = try SendFailureTests.isSent(text.transaction, in: snapshot)
             guard !sent else {
@@ -46,7 +44,6 @@ struct RedactionQueueTests {
         let removalHeader = try await harness.intent(removalIntent)
         let unsent = try await harness.repository.failedItems()
 
-        // Assert
         #expect(harness.server.redactions.map(\.event) == [target])
         #expect(harness.server.puts.map(\.transaction) == [text.transaction])
         #expect(reads.pending.isEmpty)
@@ -60,7 +57,6 @@ struct RedactionQueueTests {
 
     /// Dismissing a refusal (the alert's OK, `CancelOutgoingCommand` on its transaction) deletes it.
     @Test func dismissingARefusedRedactionDeletesIt() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let target = try EventId("$theirs:example.org")
         try await harness.sync([.message(target.rawValue)], edges: try UnreadEdges.first())
@@ -78,14 +74,12 @@ struct RedactionQueueTests {
             try OutgoingRedactions.refusals(in: SendHarness.room, account: SendHarness.me, in: snapshot)
         }
 
-        // Act
         try await harness.submit(CancelOutgoingCommand(room: SendHarness.room, item: removal.transaction), lane: .independent)
         let after = try await harness.read { snapshot throws(StoreFailure) in
             try OutgoingRedactions.refusals(in: SendHarness.room, account: SendHarness.me, in: snapshot)
         }
         let row = try await harness.outgoing(removal.transaction)
 
-        // Assert
         #expect(before.map(\.transaction) == [removal.transaction])
         #expect(after.isEmpty)
         #expect(row == .noRow)
@@ -95,7 +89,6 @@ struct RedactionQueueTests {
     /// flight, read `queued` (the removal with its reason); once the room's lane reaches them and the server answered,
     /// they read `sending` until sync places them.
     @Test func pendingRedactionsReadQueuedBehindTheLaneThenSending() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let own = try EventId("$own:example.org")
         let theirs = try EventId("$theirs:example.org")
@@ -108,7 +101,6 @@ struct RedactionQueueTests {
         try await harness.submit(unsend)
         try await harness.submit(removal)
 
-        // Act
         let behindTheText = try await harness.runEngine(on: ManualTimeSource().timeSource) { snapshot throws(StoreFailure) -> [EventId: PendingRedaction]? in
             guard case .found(let record) = try OutgoingRows.record(of: text.transaction, in: snapshot), record.phase == .sending else {
                 return nil
@@ -124,7 +116,6 @@ struct RedactionQueueTests {
             return pending
         }
 
-        // Assert
         #expect(
             behindTheText == [
                 own: PendingRedaction(transaction: unsend.transaction, progress: .queued, purpose: .unsend, reason: .none),
@@ -140,7 +131,6 @@ struct RedactionQueueTests {
     /// Offline, an unsend stays `queued`: its request cannot go out, so it freezes nothing, while a message of another
     /// room that the engine reached later already ran its first local step (`prepare`), the last a send runs offline.
     @Test func offlineRedactionStaysQueued() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let other = try RoomId("!other:example.org")
         try await harness.join(other)
@@ -151,7 +141,6 @@ struct RedactionQueueTests {
         let later = SendRoomEventCommand(room: other, transaction: .generate(), eventType: try EventType("m.room.message"), content: SendHarness.content("later"))
         try await harness.submit(later)
 
-        // Act
         let pending = try await harness.runEngine(on: ManualTimeSource().timeSource, conditions: Offline()) { snapshot throws(StoreFailure) -> [EventId: PendingRedaction]? in
             guard case .found(let record) = try OutgoingRows.record(of: later.transaction, in: snapshot),
                 case .found(let header) = try IntentRecords.header(of: record.intent, in: snapshot), header.step == SendRoomEventStep.awaitPrerequisites.rawValue
@@ -161,7 +150,6 @@ struct RedactionQueueTests {
             return try OutgoingRedactions.pending(in: SendHarness.room, account: SendHarness.me, in: snapshot)
         }
 
-        // Assert
         #expect(pending == [own: PendingRedaction(transaction: unsend.transaction, progress: .queued, purpose: .unsend, reason: .none)])
         #expect(harness.server.redactions.isEmpty)
     }
@@ -169,7 +157,6 @@ struct RedactionQueueTests {
     /// Taking back a reaction still on its way (a redaction naming its item) cancels it in the import: the target's group
     /// loses the reaction's provisional count, no redaction is queued and nothing reaches the server.
     @Test func withdrawingAQueuedReactionTakesItsCountBack() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let target = try EventId("$target:example.org")
         try await harness.sync([.message(target.rawValue)], edges: try UnreadEdges.first())
@@ -177,12 +164,10 @@ struct RedactionQueueTests {
         try await harness.submit(reaction)
         let before = try await harness.read { snapshot throws(StoreFailure) in try RelationsRead.reactions(on: target, in: snapshot) }
 
-        // Act
         try await harness.submit(RedactCommand(room: SendHarness.room, target: .pending(reaction.transaction), reason: .none, transaction: .generate()))
         let after = try await harness.read { snapshot throws(StoreFailure) in try RelationsRead.reactions(on: target, in: snapshot) }
         let sends = try await harness.intents().filter { $0.hasPrefix("sync.sendRoomEvent:") || $0.hasPrefix("sync.redact:") }
 
-        // Assert
         #expect(before == [ReactionGroup(key: "🎉", groupKey: "🎉", count: 1, own: .outgoing(reaction.transaction))])
         #expect(after.isEmpty)
         #expect(sends.isEmpty)

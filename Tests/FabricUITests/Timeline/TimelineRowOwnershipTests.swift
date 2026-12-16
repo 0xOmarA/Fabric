@@ -26,7 +26,6 @@ struct TimelineRowOwnershipTests {
     /// A row view configured to send to a handler reaches it while something else holds it and does not keep it alive
     /// once nothing else does.
     @Test func configuredRowViewDoesNotKeepItsHandlerAlive() throws {
-        // Arrange
         let row = TimelineRowView()
         var handler: RecordingRowHandler? = RecordingRowHandler()
         let reference = WeakHandler(handler)
@@ -34,10 +33,8 @@ struct TimelineRowOwnershipTests {
         row.perform(.copy)
         let performedWhileHeld = handler?.performed
 
-        // Act
         handler = nil
 
-        // Assert
         #expect(performedWhileHeld == [.copy])
         #expect(reference.handler == nil, "the row view kept its handler alive")
         #expect(row.item?.id == .item(.event(Self.message)))
@@ -46,17 +43,14 @@ struct TimelineRowOwnershipTests {
     /// A timeline controller whose table shows a room of thirty messages, each loaded row view configured to send to the
     /// controller, is freed with its window, and so is the timeline model it shows: nothing but the window held them.
     @Test func timelineControllerShowingRowsIsFreedWithItsWindow() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Owned", members: [ListsStore.alice])
         try await store.sync(
             (0..<30).map { ListsMessage("$o\($0)", in: Self.room, body: "message \($0)", at: 1_700_000_100_000 + Int64($0) * 1_000) })
 
-        // Act
         let shown = await Self.showAndLetGo(store)
         await store.release()
 
-        // Assert
         #expect(shown.rowViews > 0)
         #expect(shown.configuredBeforeRelease)
         #expect(shown.controller.isFreed)

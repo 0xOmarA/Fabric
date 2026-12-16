@@ -9,19 +9,16 @@ import Testing
 struct SearchFileMentionsPagingReportTests {
     /// Measures every page in all three orders and verifies that each order returns the complete ledger.
     @Test func sealedFileMentionsPagingReport() async throws {
-        // Arrange
         let file = try await SearchFileMentionsTests.open()
         try await SearchFileMentionsTests.seedLedger(in: file, stride: 20, firstTime: 20, kept: true)
         try SearchFileMentionsTests.seedSearchFile(file, documents: 100_000)
         let pager = SearchFileMentionsTests.pager(file)
         let expected = (1...5_000).map { SearchFileMentionsTests.fixtureID($0 * 20) }
 
-        // Act
         let newest = try await Self.walk(pager, sort: .newest)
         let oldest = try await Self.walk(pager, sort: .oldest)
         let relevant = try await Self.walk(pager, sort: .relevance)
 
-        // Assert
         #expect(newest.events == Array(expected.reversed()))
         #expect(oldest.events == expected)
         #expect(relevant.events == Array(expected.reversed()))

@@ -8,13 +8,11 @@ struct InlineCodeChipGalleryTests {
     /// Even when code wraps, the stroke stays inside each fragment and leaves the neighbouring caret clear.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func wrappedChipsKeepTheirStrokeInsideTheMeasuredFragments(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let upper = CGRect(x: 8, y: 26, width: 44, height: 14)
         let lower = CGRect(x: 6, y: 5, width: 30, height: 14)
         let size = CGSize(width: 64, height: 44)
         let sample = InlineCodeChipSample(fragments: [(upper, "map("), (lower, "id)")])
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
             let panel = MessageGalleryPictures.panel(CGRect(origin: .zero, size: size))
             panel.contentViewMargins = .zero
@@ -30,7 +28,6 @@ struct InlineCodeChipGalleryTests {
             return data[start..<(start + 4)]
         }
 
-        // Assert
         try GalleryOutput.messages.save(bitmap, as: "inline-code-chips-\(appearance)")
         for fragment in [upper, lower] {
             let y = image.height - Int(fragment.midY * 2)

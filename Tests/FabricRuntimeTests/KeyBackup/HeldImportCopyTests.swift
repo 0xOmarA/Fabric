@@ -21,20 +21,17 @@ struct HeldImportCopyTests {
     /// refused, the session's owner bound to its first message's sender. Without the hold the import counted the session
     /// as without a known sender and dropped it, and bob's message stayed unreadable.
     @Test func aKeyImportedBeforeItsMessageIsHeldAndDecryptsThatMessage() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make()
         let bob = try UnitCreator.of(try UserId("@bob:fabric.test"))
         var session = try Megolm.newOutbound()
         let file = try ImportFile.write([try ImportFile.element(of: session, createdBy: bob, in: unit.room)])
 
-        // Act
         let outcome = try await ImportFile.run(file, on: unit)
         let first = try await unit.events(["$from-bob"], from: bob.user, session: &session)
         _ = try await unit.decrypt(first)
         let forged = try await unit.events(["$as-mallory"], from: try UserId("@mallory:fabric.test"), session: &session)
         _ = try await unit.decrypt(forged)
 
-        // Assert
         var expected = KeyImportCounts()
         expected.held = 1
         #expect(outcome == .imported(expected))
@@ -50,7 +47,6 @@ struct HeldImportCopyTests {
     /// session only from its second message on is then imported: it is already on this Mac too, and the held copy that
     /// starts at the first message stays, so that first message, arriving last, decrypts.
     @Test func importingTheSameFileTwiceOrAnOlderCopyAddsAndReplacesNothing() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make()
         let bob = try UnitCreator.of(try UserId("@bob:fabric.test"))
         var waited = try Megolm.newOutbound()
@@ -62,14 +58,12 @@ struct HeldImportCopyTests {
         let waiting = try await unit.events(["$waiting"], from: bob.user, session: &waited)
         _ = try await unit.decrypt(waiting)
 
-        // Act
         let firstImport = try await ImportFile.run(file, on: unit)
         let secondImport = try await ImportFile.run(file, on: unit)
         let olderImport = try await ImportFile.run(older, on: unit)
         let message = try await unit.events(["$later"], from: bob.user, session: &later)
         _ = try await unit.decrypt(message)
 
-        // Assert
         var first = KeyImportCounts()
         first.imported = 1
         first.held = 1
@@ -90,7 +84,6 @@ struct HeldImportCopyTests {
     /// signing key that is not an Ed25519 key, one of another algorithm and one whose session key does not parse.
     /// Nothing is held or imported, and nothing goes uncounted.
     @Test func everyRefusedSessionIsCountedWithItsReason() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make()
         let bob = try UnitCreator.of(try UserId("@bob:fabric.test"))
         let file = try ImportFile.write([
@@ -100,10 +93,8 @@ struct HeldImportCopyTests {
             try ImportFile.element(of: try Megolm.newOutbound(), createdBy: bob, in: unit.room, sessionKey: "bm90IGEga2V5"),
         ])
 
-        // Act
         let outcome = try await ImportFile.run(file, on: unit)
 
-        // Assert
         var expected = KeyImportCounts()
         expected.refused.noSigningKey = 1
         expected.refused.invalidSigningKey = 1

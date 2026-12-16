@@ -23,7 +23,6 @@ struct BackupImportInteropTests {
     /// admits, each refused session counts as refused without stopping the others, and the shared-history flag
     /// of the backup copy is kept.
     @Test func malformedBackupSessionsImportedOrRejectedLikeVodozemac() async throws {
-        // Arrange
         let key = try BackupPrivateKey.generate()
         let core = try await CoreDevice.create(sender: ToDeviceServer(), oneTimeKeys: 0)
         let keys = try await core.keys()
@@ -41,10 +40,8 @@ struct BackupImportInteropTests {
         try jobs.register(BackupRestoreJob(device: core.own, sender: server, decryption: core.ingest.decryption, creator: IntentCreator(kinds: kinds)))
         let drain = JobDrain(writer: core.writer, readers: core.readers, jobs: jobs, role: .app, time: ManualTimeSource().timeSource, jitter: .none)
 
-        // Act
         _ = try await drain.drainAvailable()
 
-        // Assert
         let held = try await RestoreFixture.held(built.cases, on: core)
         let summary = try await core.read { txn throws(StoreFailure) in try RestoreProgressStore.summary(version, in: txn) }
         let expected = Set(built.expected.filter(\.value).map(\.key))

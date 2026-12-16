@@ -9,7 +9,6 @@ struct ThreadPanelHeaderGalleryTests {
     /// panel too narrow for the title beside them gives the title the row's top and the controls its foot.
     @Test(arguments: [112.0, 330.0, 520.0], ComponentGalleryAppearance.allCases)
     func titleAndCloseShareTheTitleRow(width: Double, appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let heading = NSTextField(labelWithString: "Thread")
         let colours = DetailsGalleryPictures.palette(appearance)
         heading.textColor = colours.ink
@@ -20,7 +19,6 @@ struct ThreadPanelHeaderGalleryTests {
         let size = CGSize(width: width, height: 51)
         let narrow = width == 112
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
             header.frame.size = size
             header.layoutHeader()
@@ -29,7 +27,6 @@ struct ThreadPanelHeaderGalleryTests {
 
         try GalleryOutput.details.save(bitmap, as: "thread-heading-\(Int(width))-\(appearance)")
 
-        // Assert
         #expect(bitmap.pixelsHigh == 102)
         #expect(close.frame == CGRect(x: width - 40, y: narrow ? 22 : 11, width: 28, height: 28))
         #expect(close.frame.minX - more.frame.maxX == 4)

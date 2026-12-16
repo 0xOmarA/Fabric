@@ -15,10 +15,8 @@ struct AppOwnedApprovalTests {
     /// app the client's call reaches the tool (an unknown handle is `operation_not_found`, not a refusal).
     @Test func requestMadeWhileTheAppOwnsTheAccountVerifiesAndItsApprovalHolds() async throws {
         try await MCPScenario.with(owner: .app) { kit in
-            // Arrange
             let requester = try await kit.connect(as: "claude-asker")
 
-            // Act
             let refused = ToolCallAnswer(try await requester.callTool("get_operation", arguments: ["operation": "op_AAAAAAAAAAAAAAAAAAAAAA"]))
             try await requester.disconnect()
             await requester.stop()
@@ -29,7 +27,6 @@ struct AppOwnedApprovalTests {
             try await approved.disconnect()
             await approved.stop()
 
-            // Assert
             let requests = try rows.member("requests").elements()
             #expect(refused == ToolCallAnswer(isError: true, leadingCode: "client_not_approved"))
             #expect(try requests.map { try $0.decode(Bool.self, at: "damaged") } == [false])

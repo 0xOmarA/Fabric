@@ -10,26 +10,20 @@ struct ProactiveRefreshDecisionTests {
     /// pause say.
     @Test(arguments: [TokenPhase.unscheduled, .notYetDue(remaining: .seconds(30)), .due, .expired])
     func asleepTheTimerWaitsForAChangeInEveryPhase(_ phase: TokenPhase) {
-        // Arrange
         let inputs = RefreshTimerInputs(segment: .committed, power: .asleep, path: .noChangeSeen, pause: .none)
 
-        // Act
         let decision = ProactiveRefreshTimer.decide(inputs, now: Self.now, phase: phase)
 
-        // Assert
         #expect(decision == .waitForChange)
     }
 
     /// Awake, every combination of pause, phase, segment and path change gives the decision EI 1.10 names.
     @Test(arguments: DecisionRow.table)
     func awakeTheDecisionFollowsThePausePhaseSegmentAndPath(_ row: DecisionRow) {
-        // Arrange
         let inputs = RefreshTimerInputs(segment: row.segment, power: .awake, path: row.path, pause: row.pause)
 
-        // Act
         let decision = ProactiveRefreshTimer.decide(inputs, now: Self.now, phase: row.phase)
 
-        // Assert
         #expect(decision == row.decision, "\(row.name)")
     }
 

@@ -14,7 +14,6 @@ struct RoomAdminPromptRenders {
     /// Return refuses invalid values and the same field accepts the correction.
     /// The field's frame keeps room for its focus halo; the drawn box is its alignment rectangle.
     @Test(arguments: [false, true]) func invalidRoomAdminInputStaysInItsPrompt(person: Bool) throws {
-        // Arrange
         let question = PromptQuestion(
             title: person ? L10n.roomAdminAddRoleQuestion() : L10n.roomAdminPublishedAddress(),
             detail: person ? L10n.roomAdminAddRoleDetail() : L10n.roomAdminAddressDetail(),
@@ -38,7 +37,6 @@ struct RoomAdminPromptRenders {
         let state = person ? "person" : "address"
         let before = confirm.isEnabled
 
-        // Act
         field.text = invalid
         field.onChange?(field.text)
         field.onReturn?()
@@ -52,7 +50,6 @@ struct RoomAdminPromptRenders {
         let validRenders = try Self.render(window, to: folder, state: "\(state)-valid")
         field.onReturn?()
 
-        // Assert
         #expect(!before && !invalidEnabled && afterReturn.isEmpty)
         #expect(textBeforeCorrection == invalid && field.text == valid)
         let box = field.alignmentRect(forFrame: NSRect(origin: .zero, size: field.fittingSize))

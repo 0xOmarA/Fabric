@@ -100,14 +100,12 @@ struct PollKeyboardTests {
     /// a click's mouse-down or a focus request asks) the answer refuses it; the control is asked rather than the window,
     /// since a refused `makeFirstResponder` would leave the window itself focused.
     @Test func tabWalksTheAnswersThenEndPollAndEscapeReturnsToTheMessage() throws {
-        // Arrange
         let own = try PollCardTests.poll(tally: PollCardTests.tally([1, 2, 0], own: .voted(["wed"])), own: true)
         let transcript = try Self.transcript(own, room: try PollCardTests.room())
         var forward: [String] = []
         var backward: [String] = []
         let answer = try #require(transcript.row.pollOptionButtons.first)
 
-        // Act
         answer.performClick(nil)
         let clickTookFocus = answer.acceptsFirstResponder || answer.becomeFirstResponder()
         let afterClick = transcript.focus
@@ -125,7 +123,6 @@ struct PollKeyboardTests {
         let afterEscape = transcript.focus
         transcript.window.close()
 
-        // Assert
         #expect(!clickTookFocus, "an answer took the focus without the keyboard")
         #expect(afterClick == "message")
         #expect(forward == ["tue", "wed", "thu", "end", "message"])
@@ -139,11 +136,9 @@ struct PollKeyboardTests {
     /// Space on an answer votes for it, Return on the account's own choice takes the vote back, and Space on End Poll…
     /// asks for End Poll… as the menu item does.
     @Test func spaceVotesAndReturnOnTheChoiceTakesTheVoteBack() throws {
-        // Arrange
         let own = try PollCardTests.poll(tally: PollCardTests.tally([1, 2, 0], own: .voted(["wed"])), own: true)
         let transcript = try Self.transcript(own, room: try PollCardTests.room())
 
-        // Act
         try transcript.tab()
         try transcript.space()
         try transcript.tab()
@@ -153,7 +148,6 @@ struct PollKeyboardTests {
         try transcript.space()
         transcript.window.close()
 
-        // Assert
         #expect(transcript.handler.interactions == [.vote(["tue"]), .vote([])])
         #expect(transcript.handler.performed == [.endPoll])
     }
@@ -161,14 +155,12 @@ struct PollKeyboardTests {
     /// A one-choice poll's answers are radio buttons and a several-choice poll's checkboxes, each named by its text, its
     /// value whether it is the account's choice, and its votes and share said only while results show.
     @Test func answersAreRadioButtonsOrCheckboxesWithResultsOnlyWhenShown() throws {
-        // Arrange
         let single = try Self.transcript(try Self.open(), room: try PollCardTests.room())
         let multiple = try Self.transcript(
             try PollCardTests.poll(maxSelections: 2, tally: PollCardTests.tally([1, 1, 0], own: .voted(["tue", "wed"]))), room: try PollCardTests.room())
         let hidden = try Self.transcript(
             try PollCardTests.poll(disclosure: .undisclosed, tally: PollCardTests.tally([1, 2, 0], own: .voted(["wed"]))), room: try PollCardTests.room())
 
-        // Act
         let read = { (transcript: Transcript) in
             transcript.row.pollOptionButtons.map { button in
                 let element = button.cell
@@ -184,7 +176,6 @@ struct PollKeyboardTests {
         let answerGroupLabel = answers?.accessibilityLabel()
         [single, multiple, hidden].forEach { $0.window.close() }
 
-        // Assert
         #expect(
             singleRead == [
                 "AXRadioButton|Tuesday|0|1 vote, \u{2068}33%\u{2069}", "AXRadioButton|Wednesday|1|2 votes, \u{2068}67%\u{2069}",
@@ -198,16 +189,13 @@ struct PollKeyboardTests {
 
     /// An ended poll's answers are not controls, Tab from it moves on as usual, and its label says the winner.
     @Test func anEndedPollHasNoControlsAndSaysItsWinner() throws {
-        // Arrange
         let ended = try PollCardTests.poll(tally: PollCardTests.tally([1, 2, 0], state: .ended(by: try EventId("$end:example.org")), own: .voted(["wed"])))
         let transcript = try Self.transcript(ended, room: try PollCardTests.room())
 
-        // Act
         let entered = transcript.row.enterPollControls(last: false)
         let label = TimelineRowDescription(item: ended, context: PollCardTests.context(try PollCardTests.room())).label
         transcript.window.close()
 
-        // Assert
         #expect(!entered)
         #expect(transcript.row.pollOptionButtons.isEmpty)
         #expect(transcript.row.pollEndControl == nil)
@@ -218,20 +206,17 @@ struct PollKeyboardTests {
     /// messages, and a member below the response's level gets no answer to press, so Tab finds nothing in the message;
     /// a moderator gets End Poll… on another person's poll.
     @Test func noEndPollOrAnswerWhereTheRoomRefuses() throws {
-        // Arrange
         let others = try Self.open()
         let below = try PollCardTests.room(#"{"events":{"org.matrix.msc3381.poll.response":50}}"#)
         let member = try Self.transcript(others, room: try PollCardTests.room())
         let refused = try Self.transcript(others, room: below)
         let moderator = try Self.transcript(others, room: try PollCardTests.room(#"{"users":{"@me:example.org":50}}"#))
 
-        // Act
         let memberControls = member.row.pollControls.count
         let refusedEntered = refused.row.enterPollControls(last: false)
         let moderatorEnd = moderator.row.pollEndControl != nil
         [member, refused, moderator].forEach { $0.window.close() }
 
-        // Assert
         #expect(memberControls == 3)
         #expect(member.row.pollEndControl == nil)
         #expect(!refusedEntered)

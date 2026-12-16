@@ -27,7 +27,6 @@ struct ControlRequestTests {
 
     /// A step answer verifies only under its own account's key; a forged row with a wrong MAC is never returned.
     @Test func stepAnswersVerifyUnderTheirAccountsControlKey() async throws {
-        // Arrange
         let world = try await GrantWorld.make("answers")
         try await world.writer.record(.allowed, to: Self.terms)
         let forged = try ControlRequestID(bytes: Array(repeating: 1, count: 16))
@@ -36,11 +35,9 @@ struct ControlRequestTests {
             try txn.execute(RawControl.mac, .mac(forged.bytes, Array(GrantWorld.bob.rawValue.utf8), Array(repeating: 0, count: 32)))
         }
 
-        // Act
         let alice = try await world.grants.answer(to: Self.terms)
         let bob = try await world.grants.answer(to: Self.shown(on: GrantWorld.bob))
 
-        // Assert
         #expect(alice == .allowed)
         #expect(bob == nil)
         #expect(world.signals.posted == [.agentAccessChanged])
@@ -51,7 +48,6 @@ struct ControlRequestTests {
     /// covers only the step id and the answer, as builds before this one wrote, answers nothing (the breach: the MAC
     /// covered only the step id, so an Allow for one message also sent another message stored under the same id).
     @Test func anAnswerCoversOnlyTheStepRowItWasGivenFor() async throws {
-        // Arrange
         let world = try await GrantWorld.make("answer-terms")
         try await world.writer.record(.allowed, to: Self.terms)
         let unbound = try ControlRequestID(bytes: Array(repeating: 2, count: 16))
@@ -62,14 +58,12 @@ struct ControlRequestTests {
             try txn.execute(RawControl.mac, .mac(unbound.bytes, Array(GrantWorld.bob.rawValue.utf8), unboundMac.bytes))
         }
 
-        // Act
         let same = try await world.grants.answer(to: Self.terms)
         let otherText = try await world.grants.answer(to: Self.shown(on: GrantWorld.alice, arguments: 9))
         let laterRow = try await world.grants.answer(to: Self.shown(on: GrantWorld.alice, expires: 1_800_000_604_800))
         let otherTool = try await world.grants.answer(to: Self.shown(on: GrantWorld.alice, tool: "message_person"))
         let unboundAnswer = try await world.grants.answer(to: Self.shown(on: GrantWorld.bob))
 
-        // Assert
         #expect(same == .allowed)
         #expect(otherText == nil)
         #expect(laterRow == nil)
@@ -79,13 +73,10 @@ struct ControlRequestTests {
 
     /// The terms survive the text the ask card keeps beside the ask it drew, and other text names no terms.
     @Test func termsRoundTripThroughTheirText() {
-        // Arrange
         let text = Self.terms.text
 
-        // Act
         let read = StepAnswerTerms(text: text)
 
-        // Assert
         #expect(read == Self.terms)
         #expect(StepAnswerTerms(text: Self.step.hex) == nil)
         #expect(StepAnswerTerms(text: text + "|1") == nil)
@@ -94,13 +85,11 @@ struct ControlRequestTests {
     /// AA-T28 `controlRequestsNeedTheirMacs`: a forget or clear request verifies only with every covered account's MAC,
     /// names the generation it was written at, and an edited file id, bound or generation no longer verifies.
     @Test func controlRequestsNeedTheirMacs() async throws {
-        // Arrange
         let world = try await GrantWorld.make("controls")
         let file = AgentFileID(bytes: Array(repeating: 6, count: 16))
         try await world.writer.clearActivity(of: file, before: 40, accounts: [GrantWorld.alice, GrantWorld.bob])
         let keys = [GrantWorld.alice, GrantWorld.bob].map { AccessKeyring(account: $0, source: world.sealing) }
 
-        // Act
         let request = try #require(try await world.registry.controlRequests().first)
         let generation = try await world.registry.generation()
         let editedBound = ControlRequest(id: request.id, action: .clearActivity(file: file, beforeSeq: 4_000), generation: request.generation, macs: request.macs)
@@ -110,7 +99,6 @@ struct ControlRequestTests {
         let editedGeneration = ControlRequest(id: request.id, action: request.action, generation: request.generation + 1, macs: request.macs)
         let missingBob = ControlRequest(id: request.id, action: request.action, generation: request.generation, macs: request.macs.filter { $0.key == GrantWorld.alice })
 
-        // Assert
         #expect(request.action == .clearActivity(file: file, beforeSeq: 40))
         #expect(request.generation == generation)
         #expect(request.verifies(for: keys))
@@ -124,18 +112,15 @@ struct ControlRequestTests {
     /// A newer request of one kind replaces the older one, and an approval written after a forget request moves the
     /// generation past the one it names.
     @Test func laterWritesMoveTheGenerationPastAPendingRequest() async throws {
-        // Arrange
         let world = try await GrantWorld.make("generation")
         let file = AgentFileID(bytes: Array(repeating: 6, count: 16))
         try await world.writer.clearActivity(of: file, before: 10, accounts: [GrantWorld.alice])
         try await world.writer.clearActivity(of: file, before: 20, accounts: [GrantWorld.alice])
 
-        // Act
         let requests = try await world.registry.controlRequests()
         try await world.approve(on: [GrantWorld.alice])
         let generation = try await world.registry.generation()
 
-        // Assert
         #expect(requests.map(\.action) == [.clearActivity(file: file, beforeSeq: 20)])
         #expect(try #require(requests.first).generation < generation)
     }

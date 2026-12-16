@@ -19,7 +19,6 @@ struct SenderToDirectChatCapabilityTests {
     /// nothing is created on the server.
     @Test(arguments: HomeserverKind.allCases) func clickOnTheSendersPictureLeadsToTheExistingDirectChat(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
@@ -37,7 +36,6 @@ struct SenderToDirectChatCapabilityTests {
             let host = try #require(window.window)
             host.layoutIfNeeded()
 
-            // Act
             let hit = Self.click(row.senderPictureTarget, in: host)
             try await app.settle("Bob's profile") { window.details.panel?.content.userID == bob.user.rawValue }
             let profile = try #require(window.details.panel)
@@ -46,7 +44,6 @@ struct SenderToDirectChatCapabilityTests {
             await app.act { message.performClick(nil) }
             try await app.settle("the existing chat shown") { session.shownRoom == chat }
 
-            // Assert
             #expect(hit === row.senderPictureTarget, "the press reached \(String(describing: hit))")
             #expect(try await scenario.server.joinedRooms(of: alice).count == joinedBefore.count)
             #expect(try await scenario.server.directChats(of: alice) == directBefore)

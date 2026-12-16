@@ -17,7 +17,6 @@ struct WaitAnswerTests {
     /// A full answer of two messages with nothing more waiting is `events`; with a third message waiting after them, the
     /// same call is `more_available`.
     @Test func moreAvailableOnlyWhenMoreEventsWait() async throws {
-        // Arrange
         let world = CommandWorld()
         let catalog = try AccessCatalog.production()
         let journal = MemoryJournal()
@@ -34,13 +33,11 @@ struct WaitAnswerTests {
         let arguments: JSONValue = ["timeout_seconds": 0, "max_events": 2, "after": start]
         let call = try AccessWorld.call("wait_for_events", String(decoding: arguments.encoded(), as: UTF8.self))
 
-        // Act
         let exact = await server.callTool(call, for: AccessWorld.peer())
         _ = journal.append(AccessWorld.aliceKey, source: .roomEvent, type: "m.room.message", room: AccessWorld.room, event: try EventId("$m3"), sender: AccessWorld.bob)
         let overflowing = await server.callTool(call, for: AccessWorld.peer())
         await world.finish()
 
-        // Assert
         #expect(exact.value(at: "outcome") == "events")
         #expect(Self.count(exact.value(at: "events")) == 2)
         #expect(overflowing.value(at: "outcome") == "more_available")
@@ -50,7 +47,6 @@ struct WaitAnswerTests {
     /// A wait pending when the user removes the client ends at the change of access with `client_not_approved` and the
     /// code of the request step 2 records for it, never with a scope error.
     @Test func revokedWaitEndsAsClientNotApproved() async throws {
-        // Arrange
         let world = CommandWorld()
         let catalog = try AccessCatalog.production()
         let journal = MemoryJournal()
@@ -63,7 +59,6 @@ struct WaitAnswerTests {
         let pending = world.time.activity.root("test.wait") { await server.callTool(call, for: AccessWorld.measuredPeer()) }
         await world.time.settle()
 
-        // Act
         grants.set(.notApproved(AccessWorld.measured().key))
         visibility.uncover(AccessWorld.aliceKey)
         await hub.accessChanged()
@@ -71,7 +66,6 @@ struct WaitAnswerTests {
         let ended = await pending.value
         await world.finish()
 
-        // Assert
         #expect(ended.errorCode == "client_not_approved")
         guard case .string(let code)? = ended.errorMember("request_code") else {
             Issue.record("no request code")

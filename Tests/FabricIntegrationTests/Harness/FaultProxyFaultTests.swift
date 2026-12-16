@@ -15,17 +15,14 @@ import FabricTestHarness
     /// upstream received only the second request.
     @Test func replacedAnswerIsHtmlRateLimitAndTheServerNeverSeesTheRequest() async throws {
         try await ProxyFixture.with { fixture in
-            // Arrange
             let page = ReplacementResponse(
                 status: 429, body: .text("<html>slow down</html>"), contentType: "text/html", headers: ["Retry-After": "7"])
             try await fixture.proxy.addRule(.exactPath(ProxyFixture.versionsPath), .replace(page, forward: .never), times: 1)
 
-            // Act
             let limited = try await fixture.viaProxy.send(ProxyFixture.versions)
             let normal = try await fixture.viaProxy.send(ProxyFixture.versions)
             let log = try await fixture.proxy.log()
 
-            // Assert
             #expect(limited.status == 429)
             #expect(limited.text == "<html>slow down</html>")
             #expect(limited.headers["retry-after"] == "7")
@@ -43,19 +40,16 @@ import FabricTestHarness
         let path = "/_matrix/client/v3/rooms/!dropped:fabric.test/send/m.room.message/txn-dropped"
         let route = CannedRoute(method: .put, path: path, response: .json(["event_id": "$sent"]))
         try await ProxyFixture.with(routes: [route]) { fixture in
-            // Arrange
             let content: JSONValue = ["msgtype": "m.text", "body": "did it arrive"]
             let send = RawAdminRequest(method: .put, path: path, body: content)
             try await fixture.proxy.addRule(ProxyMatch(method: .put, path: "/send/"), .dropAfterForward, times: 1)
 
-            // Act
             let failure = await #expect(throws: HarnessFailure.self) {
                 try await fixture.viaProxy.send(send, bearer: "token-dropped")
             }
             let receivedBeforeRetry = fixture.upstreamRequests(for: path)
             let retried = try await fixture.viaProxy.send(send, bearer: "token-dropped")
 
-            // Assert
             guard case .transport = failure else {
                 Issue.record("expected a transport failure, got \(String(describing: failure))")
                 return
@@ -75,7 +69,6 @@ import FabricTestHarness
         let sync = ProxyFixture.syncBody(
             room: room, timeline: [ProxyFixture.message(id: "$rewrite", body: "rewrite me", timestamp: 1000, age: 1234)], limited: false)
         try await ProxyFixture.with(routes: [ProxyFixture.syncRoute(sync)]) { fixture in
-            // Arrange
             let baseline = try await fixture.direct.send(ProxyFixture.syncRequest())
             try await fixture.proxy.addRule(
                 .exactPath(ProxyFixture.syncPath),
@@ -85,10 +78,8 @@ import FabricTestHarness
                     .add(path: "rooms/join/*/timeline/events/*/origin_server_ts", amount: 5000),
                 ]))
 
-            // Act
             let rewritten = try await fixture.viaProxy.send(ProxyFixture.syncRequest())
 
-            // Assert
             let before = try #require(try SyncInspection(response: baseline).events(of: room, withBody: "rewrite me").first)
             let after = try #require(try SyncInspection(response: rewritten).events(of: room, withBody: "rewrite me").first)
             let timeline = try rewritten.document().root.member("rooms").member("join").member(JSONKey(room)).member("timeline")
@@ -109,15 +100,12 @@ import FabricTestHarness
             "rooms": ["join": [:]],
         ]
         try await ProxyFixture.with(routes: [ProxyFixture.syncRoute(sync)]) { fixture in
-            // Arrange
             let plain = try await fixture.direct.send(ProxyFixture.syncRequest()).document().root.members().map(\.key.rawValue)
             try await fixture.proxy.addRule(.exactPath(ProxyFixture.syncPath), .rewrite([.keysFirst(["rooms", "device_lists"])]), times: 1)
 
-            // Act
             let rewritten = try await fixture.viaProxy.send(ProxyFixture.syncRequest()).document().root.members().map(\.key.rawValue)
             let after = try await fixture.viaProxy.send(ProxyFixture.syncRequest()).document().root.members().map(\.key.rawValue)
 
-            // Assert
             #expect(plain == ["next_batch", "account_data", "to_device", "device_lists", "rooms"])
             #expect(rewritten == ["rooms", "device_lists", "next_batch", "account_data", "to_device"])
             #expect(after == plain)
@@ -132,7 +120,6 @@ import FabricTestHarness
             room: room, state: [ProxyFixture.member("@alice:fabric.test", id: "$member", timestamp: 900)],
             timeline: [ProxyFixture.message(id: "$carried", body: "carried", timestamp: 1000)])
         try await ProxyFixture.with(routes: [ProxyFixture.syncRoute(sync)]) { fixture in
-            // Arrange
             let absent = "!absent:fabric.test"
             let member: JSONValue = ["type": "m.room.member", "state_key": "@made-up:fabric.test", "content": ["membership": "join"]]
             try await fixture.proxy.addRule(
@@ -144,10 +131,8 @@ import FabricTestHarness
                     .appendCreating(path: "rooms/join/\(absent)/state/events", values: [member]),
                 ]))
 
-            // Act
             let rewritten = try await fixture.viaProxy.send(ProxyFixture.syncRequest())
 
-            // Assert
             let joined = try rewritten.document().root.member("rooms").member("join")
             let state = try joined.member(JSONKey(room)).member("state").member("events").elements()
             #expect(state.count == 1)
@@ -161,17 +146,14 @@ import FabricTestHarness
     /// 20 bytes the proxy wrote, and the next request is answered whole.
     @Test func truncatedBodyFailsTheTransferInsteadOfEndingShort() async throws {
         try await ProxyFixture.with { fixture in
-            // Arrange
             try await fixture.proxy.addRule(.exactPath(ProxyFixture.versionsPath), .truncate(atByte: 20), times: 1)
 
-            // Act
             let failure = await #expect(throws: HarnessFailure.self) {
                 try await fixture.viaProxy.send(ProxyFixture.versions)
             }
             let intact = try await fixture.viaProxy.send(ProxyFixture.versions)
             let log = try await fixture.proxy.finishedLog()
 
-            // Assert
             guard case .transport = failure else {
                 Issue.record("expected a transport failure, got \(String(describing: failure))")
                 return
@@ -189,14 +171,12 @@ import FabricTestHarness
         let body = (0..<450).map { UInt8(ascii: "a") + UInt8($0 % 26) }
         let route = CannedRoute(method: .get, path: "/media", response: CannedResponse(status: 200, body: body))
         try await ProxyFixture.with(routes: [route]) { fixture in
-            // Arrange
             try await fixture.proxy.addRule(.exactPath("/media"), .throttle(bytesPerSecond: 1000), times: 1)
             async let slow = fixture.viaProxy.send(RawAdminRequest(method: .get, path: "/media"))
             let started = try await fixture.proxy.awaitParked(.exactly(1))
             var written = [try await fixture.proxy.log().map(\.bytesOut)]
             var progress = [try await fixture.proxy.log().map(\.progress)]
 
-            // Act
             for _ in 0..<4 {
                 try await fixture.proxy.advanceClock(by: .milliseconds(100))
                 _ = try await fixture.proxy.awaitParked(.everyOpenRequest)
@@ -208,7 +188,6 @@ import FabricTestHarness
             let whole = try await slow
             let finished = try await fixture.proxy.finishedLog()
 
-            // Assert
             #expect(started.waitingMilliseconds == [100])
             #expect(written == [[100], [200], [300], [400], [450]])
             #expect(progress == Array(repeating: [.inFlight], count: 5))
@@ -227,15 +206,12 @@ import FabricTestHarness
             ProxyFixture.syncRoute(second),
         ]
         try await ProxyFixture.with(routes: routes) { fixture in
-            // Arrange
             let original = try await fixture.viaProxy.send(ProxyFixture.syncRequest(since: "s1"))
             try await fixture.proxy.addRule(.exactPath(ProxyFixture.syncPath), .duplicate, times: 1)
 
-            // Act
             let repeated = try await fixture.viaProxy.send(ProxyFixture.syncRequest(since: "s2"))
             let fresh = try await fixture.viaProxy.send(ProxyFixture.syncRequest(since: "s2"))
 
-            // Assert
             #expect(original.body == Data(first.encoded()))
             #expect(repeated.body == original.body)
             #expect(fresh.body == Data(second.encoded()))
@@ -247,10 +223,8 @@ import FabricTestHarness
     /// port taken; accepting listens again on that port, which no other listener could take in between.
     @Test func refusedConnectionsFailUntilTheProxyAcceptsAgain() async throws {
         try await ProxyFixture.with { fixture in
-            // Arrange
             try await fixture.proxy.refuse()
 
-            // Act
             let failure = await #expect(throws: HarnessFailure.self) {
                 try await HarnessHTTP(baseURL: fixture.proxy.url).send(ProxyFixture.versions)
             }
@@ -258,7 +232,6 @@ import FabricTestHarness
             let answered = try await HarnessHTTP(baseURL: fixture.proxy.url).send(ProxyFixture.versions)
             let log = try await fixture.proxy.finishedLog()
 
-            // Assert
             guard case .transport(let reason) = failure else {
                 Issue.record("expected a transport failure, got \(String(describing: failure))")
                 return
@@ -274,17 +247,14 @@ import FabricTestHarness
     /// written, so the server sees only the request made before the refusal.
     @Test func refusingClosesTheConnectionAClientKeepsAlive() async throws {
         try await ProxyFixture.with { fixture in
-            // Arrange
             let before = try await fixture.viaProxy.send(ProxyFixture.versions)
             try await fixture.proxy.refuse()
 
-            // Act
             let failure = await #expect(throws: HarnessFailure.self) {
                 try await fixture.viaProxy.send(ProxyFixture.versions)
             }
             try await fixture.proxy.accept()
 
-            // Assert
             guard case .transport = failure else {
                 Issue.record("expected a transport failure, got \(String(describing: failure))")
                 return
@@ -297,17 +267,14 @@ import FabricTestHarness
     /// A rule with `times: 1` affects one request; the log names the faults that applied to each request.
     @Test func requestLogRecordsStatusBytesAndAppliedFaults() async throws {
         try await ProxyFixture.with { fixture in
-            // Arrange
             let page = ReplacementResponse(status: 503, body: .json(["errcode": "M_UNKNOWN"]))
             try await fixture.proxy.addRule(.exactPath(ProxyFixture.versionsPath), .replace(page, forward: .never), times: 1)
 
-            // Act
             let first = try await fixture.viaProxy.send(ProxyFixture.versions)
             let second = try await fixture.viaProxy.send(ProxyFixture.versions)
             let log = try await fixture.proxy.finishedLog()
             let newer = try await fixture.proxy.log(since: 1)
 
-            // Assert
             #expect(first.status == 503)
             #expect(second.status == 200)
             #expect(log.map(\.status) == [503, 200])
@@ -327,15 +294,12 @@ import FabricTestHarness
             CannedRoute(method: .get, path: "/target", response: .json(["valid": false])),
         ]
         try await ProxyFixture.with(routes: routes) { fixture in
-            // Arrange
             try await fixture.proxy.addRule(.exactPath("/relay"), .forward(to: fixture.upstream.url.appending(path: "/target")))
 
-            // Act
             let known = try await fixture.viaProxy.send(RawAdminRequest(method: .get, path: "/relay", query: ["token": "t"]))
             let unknown = try await fixture.viaProxy.send(RawAdminRequest(method: .get, path: "/relay", query: ["token": "not-a-token"]))
             let log = try await fixture.proxy.log()
 
-            // Assert
             #expect(known.status == 200)
             #expect(try known.document().root.decode(Bool.self, at: "valid") == true)
             #expect(try unknown.document().root.decode(Bool.self, at: "valid") == false)
@@ -352,7 +316,6 @@ import FabricTestHarness
     /// is its own.
     @Test func upstreamRedirectPassesThroughUnfollowed() async throws {
         try await ProxyFixture.with { fixture in
-            // Arrange
             let redirecting = try await FaultProxy.start(upstream: try #require(URL(string: "http://127.0.0.1:1")), clock: .virtual)
             let callback = "\(Channel.tests.bundleIdentifier):/sso/callback?loginToken=token-1"
             let answer = ReplacementResponse(
@@ -360,11 +323,9 @@ import FabricTestHarness
             try await redirecting.addRule(.exactPath("/hop"), .replace(answer, forward: .never))
             try await fixture.proxy.addRule(.exactPath("/hop"), .forward(to: redirecting.url.appending(path: "/hop")))
 
-            // Act
             let response = await Self.unfollowed(fixture.proxy.url.appending(path: "/hop"))
             await redirecting.stop()
 
-            // Assert
             #expect(response?.statusCode == 302)
             #expect(response?.value(forHTTPHeaderField: "Location") == callback)
             #expect(response?.value(forHTTPHeaderField: "Set-Cookie") == "grant=1; Path=/")
@@ -381,15 +342,12 @@ import FabricTestHarness
     /// A rule whose path pattern does not compile is refused by the proxy with its own error.
     @Test func proxyRefusesAnInvalidPathPatternWithItsOwnError() async throws {
         try await ProxyFixture.with { fixture in
-            // Arrange
             let match = ProxyMatch(path: "(unclosed")
 
-            // Act
             let failure = await #expect(throws: HarnessFailure.self) {
                 try await fixture.proxy.addRule(match, .blackHole)
             }
 
-            // Assert
             guard case .counterpart(let counterpart) = failure else {
                 Issue.record("expected a counterpart failure, got \(String(describing: failure))")
                 return
@@ -404,14 +362,12 @@ import FabricTestHarness
     /// client's wait is pending for as long as the request is swallowed, and over once closing ended it.
     @Test func blackHoledRequestStaysOpenAndParkedOnTheVirtualClock() async throws {
         try await ProxyFixture.with { fixture in
-            // Arrange
             let url = fixture.proxy.url
             let authority = "127.0.0.1:\(url.port ?? 0)"
             try await fixture.proxy.addRule(.exactPath("/hole"), .blackHole)
             let hole = Task { await StrayRequest.send(path: "/hole", authority: authority, to: url) }
             let swallowed = try await fixture.proxy.awaitPending(.blackHoles, .exactly(1))
 
-            // Act
             try await fixture.proxy.advanceClock(by: .seconds(3600))
             let barrier = try await fixture.viaProxy.send(ProxyFixture.versions)
             let afterAnHour = try await fixture.proxy.awaitParked(.everyOpenRequest)
@@ -421,7 +377,6 @@ import FabricTestHarness
             let outcome = await hole.value
             let waitsAfter = LoopbackWaits.naming(port: url.port ?? 0)
 
-            // Assert
             #expect(swallowed.inFlight == 1)
             #expect(swallowed.parked == 1)
             #expect(swallowed.nextDeadline == nil)
@@ -447,12 +402,10 @@ import FabricTestHarness
     /// its name answers the client with the upstream's answer.
     @Test func heldAnswerIsReleasedOnlyByItsOwnNameAfterTheServerAnswered() async throws {
         try await ProxyFixture.with { fixture in
-            // Arrange
             try await fixture.proxy.addRule(.exactPath(ProxyFixture.versionsPath), .hold(name: "keys", until: .release), times: 1)
             async let response = fixture.viaProxy.send(ProxyFixture.versions)
             let held = try await fixture.proxy.awaitPending(.holdsNamed("keys"), .exactly(1))
 
-            // Act
             let releasedOther = try await fixture.proxy.release(name: "other")
             let stillHeld = try await fixture.proxy.awaitParked(.everyOpenRequest)
             let whileHeld = try await fixture.proxy.log()
@@ -461,7 +414,6 @@ import FabricTestHarness
             let answered = try await response
             let finished = try await fixture.proxy.finishedLog()
 
-            // Assert
             #expect(held.holds == ["keys"])
             #expect(releasedOther == 0)
             #expect(stillHeld.holds == ["keys"])
@@ -482,7 +434,6 @@ import FabricTestHarness
     /// and the client gets its answer.
     @Test func answerHeldUntilTheServerHasTheStateAsksEachIntervalAndAnswersOnceItExists() async throws {
         try await ProxyFixture.with { fixture in
-            // Arrange
             let statePath = "/_matrix/client/v3/rooms/!held:fabric.test/state/m.room.topic"
             try await fixture.proxy.addRule(
                 .exactPath(ProxyFixture.versionsPath), .hold(name: "topic", until: .serverAnswers(path: statePath, token: "token-held")),
@@ -491,7 +442,6 @@ import FabricTestHarness
             _ = try await fixture.proxy.awaitPending(.waiting, .exactly(1))
             var probes = [fixture.upstreamRequests(for: statePath).count]
 
-            // Act
             for _ in 0..<3 {
                 try await fixture.proxy.advanceClock(by: .milliseconds(100))
                 _ = try await fixture.proxy.awaitPending(.waiting, .exactly(1))
@@ -503,7 +453,6 @@ import FabricTestHarness
             let answered = try await response
             let settled = try await fixture.proxy.awaitParked(.everyOpenRequest)
 
-            // Assert
             #expect(probes == [1, 2, 3, 4])
             #expect(beforeTheState.map(\.status) == [nil])
             #expect(beforeTheState.map(\.progress) == [.inFlight])

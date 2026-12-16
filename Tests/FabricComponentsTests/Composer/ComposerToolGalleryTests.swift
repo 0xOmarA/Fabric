@@ -8,7 +8,6 @@ struct ComposerToolGalleryTests {
     /// Paints the toolbar, icon action states, and the ready and idle Send faces.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func toolbarKeepsItsMeasuredTargets(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let host = FlippedContainerView()
         let band = ComposerSurfacePlate(radius: ComposerFieldMetrics.radius) { (.windowBackgroundColor, .separatorColor) }
         band.frame = CGRect(origin: .zero, size: CGSize(width: 160, height: ComposerToolbarMetrics.height))
@@ -44,11 +43,9 @@ struct ComposerToolGalleryTests {
         barAction.frame = CGRect(origin: CGPoint(x: 8, y: 44), size: barAction.intrinsicContentSize)
         host.addSubview(barAction)
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: band.frame.width, height: 80), appearance: appearance) { _ in host })
         try GalleryOutput.composer.save(bitmap, as: "toolbar-\(appearance)")
 
-        // Assert
         #expect(host.isFlipped && band.isFlipped)
         #expect(selected.frame.size == CGSize(width: 28, height: 28))
         #expect(ready.frame.size == CGSize(width: 32, height: 28))

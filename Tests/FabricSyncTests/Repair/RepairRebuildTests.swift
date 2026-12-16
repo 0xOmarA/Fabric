@@ -15,7 +15,6 @@ struct RepairRebuildTests {
     /// A chunked projection that needs three chunks is rebuilt in three transactions, each resuming at the
     /// cursor of the one before; a whole-room projection after it is rebuilt once, in one more transaction.
     @Test func chunkedProjectionRebuildsRoomOneChunkPerTransactionFromItsCursor() async throws {
-        // Arrange
         let room = try ServerRoom(tag: "rc", head: 11)
         let chunked = ChunkProbe(chunks: 3)
         let whole = WholeProbe()
@@ -25,10 +24,8 @@ struct RepairRebuildTests {
         await fixture.server.setState(ScriptedState.room(room, members: 3))
         var driver = RepairDriver(fixture)
 
-        // Act
         try await driver.finish()
 
-        // Assert
         #expect(driver.state == .succeeded)
         #expect(driver.transactions.filter { $0.step == .rebuild }.count == 5)
         #expect(chunked.calls() == [.start, .resume(1), .resume(2)].map { ChunkCall(room: room.room, position: $0) })
@@ -39,7 +36,6 @@ struct RepairRebuildTests {
     /// A repair whose room's epoch moves between two chunks (another repair captured the room) restarts at
     /// `capture`, and its next rebuild starts the chunked projection again from `.start`.
     @Test func epochMovedBetweenChunksRestartsRebuildFromStart() async throws {
-        // Arrange
         let room = try ServerRoom(tag: "re", head: 11)
         let chunked = ChunkProbe(chunks: 2)
         let fixture = try await PaginationFixture.make(room, projections: [chunked])
@@ -49,14 +45,12 @@ struct RepairRebuildTests {
         var driver = RepairDriver(fixture)
         var other = RepairDriver(fixture)
 
-        // Act
         while driver.transactions.filter({ $0.step == .rebuild }).isEmpty {
             try await driver.advance()
         }
         try await other.advance()
         try await driver.finish()
 
-        // Assert
         let steps = driver.transactions.map(\.step)
         #expect(driver.state == .succeeded)
         #expect(steps.filter { $0 == .capture }.count == 2)

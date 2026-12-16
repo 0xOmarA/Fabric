@@ -14,15 +14,12 @@ struct ActivityInboxTests {
     private static let ava = try! UserId("@ava:example.org")
 
     @Test func reasonSetsAndBadgeCountOccurrences() {
-        // Arrange
         var direct = ActivityPost()
         direct.conversation = .direct
         direct.addressed = .personalMention
 
-        // Act
         let directAndMention = direct.reasons
 
-        // Assert
         #expect(directAndMention == [.personalMention, .direct])
 
         var settings = ActivitySources()
@@ -49,7 +46,6 @@ struct ActivityInboxTests {
     /// Joined rooms receive membership hints on ordinary messages. Only an outstanding invitation can
     /// change when the join is reported again.
     @Test func aRepeatedJoinOnlyRefreshesActivityWhileTheInvitationIsPending() async throws {
-        // Arrange
         let owner = try await LedgerFixture.make(projectsActivity: true)
         let inbox = self.inbox(owner)
         try await owner.invite(Self.release, from: Self.ben)
@@ -58,13 +54,11 @@ struct ActivityInboxTests {
             try LedgerFixture.membershipWrite(Self.release, .joined, epoch: 3, in: &txn)
         }
 
-        // Act
         let joined = try await owner.writer.write(.commandImport(.random()), context: context, join).record.changes
         let repeatJoin = try await owner.writer.write(.commandImport(.random()), context: context, join).record.changes
         let page = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
         await owner.release()
 
-        // Assert
         #expect(joined.scopes(of: .activityInbox).contains(.room(Self.release)))
         #expect(repeatJoin.scopes(of: .membership).contains(.room(Self.release)))
         #expect(repeatJoin.scopes(of: .activityInbox).isEmpty)
@@ -73,14 +67,12 @@ struct ActivityInboxTests {
     }
 
     @Test func onlyReceiptsThatMoveInboxAttentionRefreshActivity() async throws {
-        // Arrange
         let owner = try await LedgerFixture.make(projectsActivity: true)
         try await owner.createRoom(Self.release, members: [Self.ben])
         let routine = TestEvent.text("$routine", from: Self.ben, "Meeting at noon")
         let mention = TestEvent.text("$personal", from: Self.ben, "Can you join?", mentions: [LedgerFixture.me])
         try await owner.sync(Self.release, [routine, mention], origin: LedgerOrigins.live())
 
-        // Act
         let earlier = try await owner.receipt(Self.release, at: routine.id)
         let unread = try await owner.read { snapshot throws(StoreFailure) in try ActivityInbox.badge(in: snapshot) }
         let changed = try await owner.receipt(Self.release, at: mention.id)
@@ -88,7 +80,6 @@ struct ActivityInboxTests {
         let replay = try await owner.receipt(Self.release, at: mention.id)
         await owner.release()
 
-        // Assert
         #expect(earlier.scopes(of: .receipts).contains(.room(Self.release)))
         #expect(earlier.scopes(of: .activityInbox).isEmpty)
         #expect(unread == .count(1))
@@ -98,18 +89,15 @@ struct ActivityInboxTests {
     }
 
     @Test func ordinaryRoomTrafficAndReplayDoNotInflateTheInbox() async throws {
-        // Arrange
         let owner = try await LedgerFixture.make(projectsActivity: true)
         let inbox = self.inbox(owner)
         try await owner.createRoom(Self.release, members: [Self.ben, Self.ava])
         let root = TestEvent.text("$release-root", from: LedgerFixture.me, "Plans")
         let ordinary = (0..<400).map { TestEvent.text("$ordinary-\($0)", from: Self.ben, "Routine post \($0)") }
 
-        // Act
         try await owner.sync(Self.release, [root] + ordinary, origin: LedgerOrigins.live())
         let empty = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
 
-        // Assert
         #expect(empty.badge == .none)
         #expect(empty.groups.isEmpty)
 
@@ -141,7 +129,6 @@ struct ActivityInboxTests {
 
     /// A homeserver may deliver more than one valid addition for the same actor, key and target.
     @Test func concurrentReactionAdditionsReadAsOneQuietOccurrence() async throws {
-        // Arrange
         let owner = try await LedgerFixture.make(projectsActivity: true)
         let inbox = self.inbox(owner)
         try await owner.createRoom(Self.release, members: [Self.ben])
@@ -150,7 +137,6 @@ struct ActivityInboxTests {
         let first = TestEvent.event("$first-addition", from: Self.ben, type: "m.reaction", content: relation)
         let duplicate = TestEvent.event("$duplicate-addition", from: Self.ben, type: "m.reaction", content: relation)
 
-        // Act
         try await owner.sync(Self.release, [root, first, duplicate], origin: LedgerOrigins.live())
         try await owner.write(.commandImport(.random())) { txn throws(StoreFailure) in
             try ActivityAttentionHandler.apply(.init(.unread, ids: [first.id.rawValue]), in: &txn)
@@ -161,7 +147,6 @@ struct ActivityInboxTests {
         try await owner.redact(Self.release, first.id)
         let none = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
 
-        // Assert
         #expect(initial.groups.map(\.members) == [[first.id.rawValue]])
         #expect(initial.groups.first?.unread == 0)
         #expect(one.groups.map(\.members) == initial.groups.map(\.members))
@@ -172,7 +157,6 @@ struct ActivityInboxTests {
 
     /// A personal mention at the root or in a reply begins participation without enrolling earlier replies.
     @Test func participationFollowsFutureRepliesAndHonorsExplicitOff() async throws {
-        // Arrange
         let owner = try await LedgerFixture.make(projectsActivity: true)
         let inbox = self.inbox(owner)
         try await owner.createRoom(Self.release, members: [Self.ben, Self.ava])
@@ -183,7 +167,6 @@ struct ActivityInboxTests {
         let answer = TestEvent.text("$root-answer", from: Self.ava, "One answer", thread: addressed.id)
         let later = TestEvent.text("$later-reply", from: Self.ben, "One more update", thread: another.id)
 
-        // Act
         try await owner.sync(Self.release, [addressed, another, early, mention, answer, later], origin: LedgerOrigins.live())
         var threadView = ActivityQuery()
         threadView.types = .thread
@@ -198,7 +181,6 @@ struct ActivityInboxTests {
         let after = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
         let afterThreads = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(threads, in: snapshot) }
 
-        // Assert
         #expect(Set(before.groups.flatMap(\.members)) == [answer.id.rawValue, mention.id.rawValue, later.id.rawValue])
         #expect(Set(afterThreads.groups.flatMap(\.members)) == Set(before.groups.flatMap(\.members)))
         #expect(Set(after.groups.flatMap(\.members)) == [addressed.id.rawValue, answer.id.rawValue, mention.id.rawValue,
@@ -209,7 +191,6 @@ struct ActivityInboxTests {
     /// A deleted root kept for its replies keeps its follow choice, which its menu offers as Slack's does, and an explicit
     /// off still wins over the sender's own thread.
     @Test func deletedRootKeepsItsFollowChoice() async throws {
-        // Arrange
         let owner = try await LedgerFixture.make(projectsActivity: true)
         try await owner.createRoom(Self.release, members: [Self.ben])
         let root = TestEvent.text("$own-root", from: LedgerFixture.me, "Plans")
@@ -217,7 +198,6 @@ struct ActivityInboxTests {
         try await owner.sync(Self.release, [root, reply], origin: LedgerOrigins.live())
         try await owner.redact(Self.release, root.id)
 
-        // Act
         let read = { () async throws -> Bool? in
             try await owner.read { snapshot throws(StoreFailure) in
                 try ActivityPreferences.follows(root.id, in: Self.release, by: LedgerFixture.me, snapshot: snapshot)
@@ -229,7 +209,6 @@ struct ActivityInboxTests {
         }
         let turnedOff = try await read()
 
-        // Assert
         #expect(inherited == true)
         #expect(turnedOff == false)
         await owner.release()
@@ -237,7 +216,6 @@ struct ActivityInboxTests {
 
     /// A sync gap fill uses the same pagination importer as history browsing, but only the former witnessed an arrival.
     @Test func notificationGapFillIsUnreadAndHistoryBrowsingStaysRead() async throws {
-        // Arrange
         let owner = try await LedgerFixture.make(projectsActivity: true)
         let inbox = self.inbox(owner)
         try await owner.createRoom(Self.release, members: [Self.ben])
@@ -250,12 +228,10 @@ struct ActivityInboxTests {
         let fetched = TestEvent.text("$recent-gap", from: Self.ben, "A recent mention", mentions: [LedgerFixture.me])
         let older = TestEvent.text("$history-gap", from: Self.ben, "An older mention", mentions: [LedgerFixture.me])
 
-        // Act
         try await owner.page(Self.release, gap: gap, [fetched], closing: false, origin: .pagination(.random(), .notificationGapFill))
         try await owner.page(Self.release, gap: gap, [older], closing: true, origin: .pagination(.random(), .visibleGap(Self.release)))
         let result = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
 
-        // Assert
         #expect(Set(result.groups.flatMap(\.members)) == [fetched.id.rawValue, older.id.rawValue])
         #expect(result.groups.first { $0.members == [fetched.id.rawValue] }?.unread == 1)
         #expect(result.groups.first { $0.members == [older.id.rawValue] }?.unread == 0)
@@ -265,7 +241,6 @@ struct ActivityInboxTests {
 
     /// A named view's sealed predicate and display preferences survive reopening the account.
     @Test func savedViewsKeepOrderAndRejectStaleResurrection() async throws {
-        // Arrange
         let owner = try await LedgerFixture.make(projectsActivity: true)
         var filter = ActivityQuery()
         filter.senders = .apps
@@ -277,7 +252,6 @@ struct ActivityInboxTests {
         let named = ActivitySavedView(id: "catch-up", title: UserText("Catch up"), query: filter, dense: true)
         let hidden = ActivitySavedView(id: "mentions", title: UserText("Mentions"), query: ActivityQuery(), hidden: true)
 
-        // Act
         try await owner.write(.commandImport(.random())) { txn throws(StoreFailure) in
             try named.save(in: &txn)
             try hidden.save(in: &txn)
@@ -290,7 +264,6 @@ struct ActivityInboxTests {
             try updated.save(in: &txn)
         }
 
-        // Assert
         #expect(try await reopened.read { snapshot throws(StoreFailure) in try ActivitySavedView.read(in: snapshot) } == [updated, hidden])
         try await reopened.write(.commandImport(.random())) { txn throws(StoreFailure) in
             try ActivitySavedView.delete(named.id, in: &txn)
@@ -302,7 +275,6 @@ struct ActivityInboxTests {
 
     /// Queries read their own rows each time. Only tab counts can skip a pass over the same snapshot.
     @Test func changingTheSearchReusesCountsUntilAReceiptOrViewChange() async throws {
-        // Arrange
         let owner = try await LedgerFixture.make(projectsActivity: true)
         let inbox = self.inbox(owner)
         try await owner.createRooms([Self.release], members: [Self.ben])
@@ -314,7 +286,6 @@ struct ActivityInboxTests {
         }
         let miss: ActivitySearchPredicate = { _ in false }
 
-        // Act
         let (filtered, fresh, fast, full, hidden) = try await owner.read { snapshot throws(StoreFailure) in
             let begin = snapshot.statementSteps
             let filtered = try inbox.read(ActivityQuery(), matching: miss, views: [view], reusing: initial.badges, in: snapshot)
@@ -332,7 +303,6 @@ struct ActivityInboxTests {
         }
         await owner.release()
 
-        // Assert
         #expect(initial.page.groups.count == 1 && filtered.page.groups.isEmpty)
         #expect(filtered.page == fresh.page)
         #expect(filtered.badges.saved == [view.id: .count(1)])
@@ -344,7 +314,6 @@ struct ActivityInboxTests {
 
     /// A saved badge counts all eligible members in its own scope and stays independent of the feed search.
     @Test func savedBadgeUsesItsBaselineAndKeepsQuietThreadDots() async throws {
-        // Arrange
         let owner = try await LedgerFixture.make(projectsActivity: true)
         let inbox = self.inbox(owner)
         let other = try RoomId("!other:example.org")
@@ -362,14 +331,12 @@ struct ActivityInboxTests {
         let archived = ActivitySavedView(id: "archived", title: UserText("Archived"), query: definition)
         let saved = [scoped, archived]
 
-        // Act
         let before = try await owner.read { snapshot throws(StoreFailure) in try inbox.badges(for: saved, in: snapshot) }
         try await owner.write(.commandImport(.random())) { txn throws(StoreFailure) in
             try ActivityPreferences.set(.countThreadReplies, to: false, in: &txn)
         }
         let after = try await owner.read { snapshot throws(StoreFailure) in try inbox.badges(for: saved, in: snapshot) }
 
-        // Assert
         #expect(before == [scoped.id: .count(2)])
         #expect(after == [scoped.id: .dot])
         await owner.release()
@@ -377,19 +344,16 @@ struct ActivityInboxTests {
 
     /// An invitation disappears from counts and selections when the account blocks invitations.
     @Test func blockingInvitationsRetractsFeedAndBadgeTogether() async throws {
-        // Arrange
         let owner = try await LedgerFixture.make(projectsActivity: true)
         let inbox = self.inbox(owner)
         try await owner.invite(Self.release, from: Self.ben)
         let before = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
 
-        // Act
         try await owner.setGlobalAccountData("m.invite_permission_config", content: #"{"default_action":"block"}"#)
         let after = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
         let matching = try await owner.read { snapshot throws(StoreFailure) in try inbox.matching(ActivityQuery(), in: snapshot) }
         await owner.release()
 
-        // Assert
         #expect(before.groups.map(\.open) == [.invitation(Self.release)])
         #expect(before.badge == .count(1))
         #expect(after.badge == .none && after.groups.isEmpty && matching.isEmpty)
@@ -398,7 +362,6 @@ struct ActivityInboxTests {
     /// The total covers all matching groups, even after a cursor, or if its final page disappears.
     @Test(arguments: [false, true])
     func pagedCountsIncludeEarlierGroups(oldestFirst: Bool) async throws {
-        // Arrange
         let owner = try await LedgerFixture.make(projectsActivity: true)
         let inbox = self.inbox(owner)
         try await owner.createRoom(Self.release, members: [Self.ben])
@@ -408,7 +371,6 @@ struct ActivityInboxTests {
         query.oldestFirst = oldestFirst
         let initial = query
 
-        // Act
         let first = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(initial, in: snapshot) }
         let boundary: ActivityCursor = try #require(first.more)
         query.after = boundary
@@ -418,7 +380,6 @@ struct ActivityInboxTests {
         try await owner.redact(Self.release, EventId(removed))
         let empty = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(next, in: snapshot) }
 
-        // Assert
         #expect(first.groups.count == 50 && first.matchingGroups == 51)
         #expect(last.groups.count == 1 && last.matchingGroups == 51)
         #expect(empty.groups.isEmpty && empty.matchingGroups == 50)
@@ -427,7 +388,6 @@ struct ActivityInboxTests {
 
     /// A search can reach later pages and an older matching member of a group with a newer nonmatching preview.
     @Test func retainedSearchFiltersMembersBeforeGroupingAndPagesMatchingRows() async throws {
-        // Arrange
         let owner = try await LedgerFixture.make(projectsActivity: true)
         let inbox = self.inbox(owner)
         try await owner.createRoom(Self.release, members: [Self.ben, Self.ava])
@@ -440,7 +400,6 @@ struct ActivityInboxTests {
         let search: ActivitySearchPredicate = { $0.message == .text(needle) }
         try await owner.sync(Self.release, [root, older, newer] + matching, origin: LedgerOrigins.live())
 
-        // Act
         let all = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
         let first = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), matching: search, in: snapshot) }
         var next = ActivityQuery()
@@ -452,7 +411,6 @@ struct ActivityInboxTests {
         try await owner.redact(Self.release, older.id)
         let after = try await owner.read { snapshot throws(StoreFailure) in try inbox.matching(ActivityQuery(), search: search, in: snapshot) }
 
-        // Assert
         let members = Set(matching.map(\.id.rawValue) + [older.id.rawValue])
         #expect(all.groups.first?.preview.message == .text(UserText("An unrelated follow-up")))
         #expect(first.badge == all.badge && first.tabs == all.tabs)
@@ -468,7 +426,6 @@ struct ActivityInboxTests {
     /// Equal timestamps can straddle a search batch. Include a large envelope that must
     /// take the individual read path and verify the order and exact bulk membership.
     @Test func searchingTiedOccurrencesKeepsEveryMatchExactlyOnce() async throws {
-        // Arrange
         let owner = try await LedgerFixture.make(projectsActivity: true)
         let inbox = self.inbox(owner)
         try await owner.createRoom(Self.release, members: [Self.ben])
@@ -483,7 +440,6 @@ struct ActivityInboxTests {
         }
         try await owner.sync(Self.release, events, origin: LedgerOrigins.live())
 
-        // Act
         let page = try await owner.read { snapshot throws(StoreFailure) in
             try inbox.read(ActivityQuery(), matching: matches, keepingAtLeast: 300, in: snapshot)
         }
@@ -492,7 +448,6 @@ struct ActivityInboxTests {
         }
         await owner.release()
 
-        // Assert
         #expect(page.groups.flatMap(\.members) == expected)
         #expect(page.matchingGroups == expected.count)
         #expect(page.more == nil)
@@ -502,7 +457,6 @@ struct ActivityInboxTests {
     /// An Activity row's pills read the people's names in the conversation as Slack's "@Name" pills, and say where they
     /// stand; a person this Mac holds nothing of reads as their user ID.
     @Test func searchingResolvesSenderNamesWithinEachRoomAndSnapshot() async throws {
-        // Arrange
         let owner = try await LedgerFixture.make(projectsActivity: true)
         let inbox = self.inbox(owner)
         let art = try RoomId("!art:example.org")
@@ -519,7 +473,6 @@ struct ActivityInboxTests {
         }
         let filter: ActivitySearchPredicate = { $0.actorLabel == .name(UserText("Benny")) }
 
-        // Act
         let before = try await owner.read { snapshot throws(StoreFailure) in try inbox.matching(ActivityQuery(), search: filter, in: snapshot) }
         try await owner.write(.commandImport(.random())) { txn throws(StoreFailure) in
             let user = try txn.intern(Self.ben)
@@ -527,14 +480,12 @@ struct ActivityInboxTests {
         }
         let after = try await owner.read { snapshot throws(StoreFailure) in try inbox.matching(ActivityQuery(), search: filter, in: snapshot) }
 
-        // Assert
         #expect(Set(before) == ["$canvas", "$frame"])
         #expect(after.isEmpty)
         await owner.release()
     }
 
     @Test func pillsReadThePeoplesNamesInTheConversation() async throws {
-        // Arrange
         let owner = try await LedgerFixture.make(projectsActivity: true)
         let inbox = self.inbox(owner)
         try await owner.createRoom(Self.release, members: [Self.ben, Self.ava])
@@ -554,11 +505,9 @@ struct ActivityInboxTests {
             ])
         try await owner.sync(Self.release, [message], origin: LedgerOrigins.live())
 
-        // Act
         let page = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
         let shown = page.groups.first { $0.members == ["$pills"] }?.preview
 
-        // Assert
         let text: String? = if case .text(let words) = shown?.message { words.revealForDisplay() } else { nil }
         #expect(text == "@Ben Okafor and @zed:example.org, \(me), please look")
         #expect(shown?.pills.map(\.range) == [0..<11, 16..<32, 34..<(34 + me.utf16.count)])

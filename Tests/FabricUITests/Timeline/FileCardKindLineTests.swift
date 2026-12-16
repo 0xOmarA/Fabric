@@ -11,17 +11,14 @@ import Testing
 struct FileCardKindLineTests {
     /// The four lines.
     @Test func kindLineSaysWhatTheFileReallyIs() throws {
-        // Arrange
         let pdf = DeclaredMimeType.hint(try MIMEType("application/pdf"))
         let png = DeclaredMimeType.hint(try MIMEType("image/png"))
 
-        // Act
         let ordinary = TimelineRowLines.fileKindLine(name: "report.pdf", declared: pdf)
         let runs = TimelineRowLines.fileKindLine(name: "Q3 report .terminal", declared: pdf)
         let differs = TimelineRowLines.fileKindLine(name: "report.pdf", declared: png)
         let bare = TimelineRowLines.fileKindLine(name: "README", declared: .absent)
 
-        // Assert
         #expect(ordinary == "PDF")
         #expect(runs.hasSuffix("· Can run on this Mac"), "\(runs)")
         #expect(runs != "TERMINAL")

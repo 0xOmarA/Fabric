@@ -23,7 +23,6 @@ struct SearchNavigationTests {
     /// person stopped on; without the order kept, the first's late write left the earlier conversation. The window
     /// starts with no conversation.
     @Test func anEarlierOpenWhoseDraftWasSlowerDoesNotKeepItsConversation() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         await open.commandsSettled()
         open.session.showNoRoom()
@@ -38,7 +37,6 @@ struct SearchNavigationTests {
         open.session.open(open.rooms[1], origin: .keyboard)
         await open.scene.settle(untilAsync: { await stored() == .room(account, open.rooms[1]) })
 
-        // Act
         held.gate.release()
         await open.scene.settle { held.firstLanded }
         _ = await open.scene.rest()
@@ -46,7 +44,6 @@ struct SearchNavigationTests {
         let shown = open.session.shownRoom
         await open.close()
 
-        // Assert
         #expect(shown == open.rooms[1])
         #expect(kept == .room(account, open.rooms[1]), "the next launch would open on \(String(describing: kept))")
     }
@@ -58,7 +55,6 @@ struct SearchNavigationTests {
     /// the list pane, whose row stays the conversation search started from, nor the selection kept for the next launch;
     /// Return's conversation is all three.
     @Test func returnOnAResultOpensItAndBackReturnsToResults() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 3)
         let controller = open.window
         let window = try #require(controller.window)
@@ -79,7 +75,6 @@ struct SearchNavigationTests {
         await open.scene.settle(untilAsync: { await stored() == open.session.keptSelection.map { .room(account, $0) } })
         let keptAtPreview = await stored()
 
-        // Act
         await open.scene.settled { search.page.commitChosen() }
         await open.scene.settle(untilAsync: { await stored() == open.session.keptSelection.map { .room(account, $0) } })
         let keptAtReturn = await stored()
@@ -105,7 +100,6 @@ struct SearchNavigationTests {
         let forwardAgain = (search.isOpen, open.session.shownRoom, controller.history.entries.map(\.room), controller.history.current?.room)
         await open.close()
 
-        // Assert
         #expect(previewed == [open.rooms[0]])
         #expect(previewRow == open.rooms[0])
         #expect(keptAtPreview == .room(account, open.rooms[0]))
@@ -141,7 +135,6 @@ struct SearchNavigationTests {
     /// Forward shows them again as they were, the query, the kind and the chosen result. Fails if Escape throws the search
     /// away (develop df0911286f: Forward was disabled after Escape and the query, cards and filters were gone).
     @Test func escapeClosesTheResultsAndForwardShowsThemAgain() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 3)
         let controller = open.window
         let window = try #require(controller.window)
@@ -154,7 +147,6 @@ struct SearchNavigationTests {
         let card = try #require(search.page.cards.first { $0.result.record.room == open.rooms.last })
         await open.scene.settled { search.page.choose(card.result.record.event) }
 
-        // Act
         await open.scene.settled { controller.searchField.escape() }
         await open.scene.settle { open.session.shownRoom == open.rooms[0] }
         let escaped = (search.isOpen, controller.toolbar.navigation.forward)
@@ -162,7 +154,6 @@ struct SearchNavigationTests {
         let forward = (search.isOpen, search.page.model.text.text, search.page.model.kind, search.page.chosen)
         await open.close()
 
-        // Assert
         #expect(escaped.0 == false)
         #expect(escaped.1 == .enabled)
         #expect(forward.0)
@@ -175,7 +166,6 @@ struct SearchNavigationTests {
     /// history, the toolbar's Forward is disabled and the command changes nothing beside the results, and Escape then
     /// shows the conversation search started from.
     @Test func forwardWhileResultsAreOpenNeverWalksTheHistoryBehindThem() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 2)
         let controller = open.window
         let window = try #require(controller.window)
@@ -188,7 +178,6 @@ struct SearchNavigationTests {
         await open.scene.settled { search.search(for: "message") }
         await open.scene.settle { search.page.cards.count == 4 }
 
-        // Act
         let offered = (controller.canPerform(.forward), controller.toolbar.navigation.forward)
         await open.scene.settled { controller.perform(.forward) }
         let afterForward = (search.isOpen, open.session.shownRoom, controller.history.current?.room)
@@ -196,7 +185,6 @@ struct SearchNavigationTests {
         let afterEscape = open.session.shownRoom
         await open.close()
 
-        // Assert
         #expect(offered.0 == false)
         #expect(offered.1 == .disabled)
         #expect(afterForward.0)
@@ -209,7 +197,6 @@ struct SearchNavigationTests {
     /// while the room history has nothing behind it (the result is in the only conversation the window showed), and
     /// stays enabled once the results show again (Back then leaves them).
     @Test func toolbarBackIsEnabledWhileItReturnsToTheResultsBelowNineHundredEighty() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 2)
         let controller = open.window
         let window = try #require(controller.window)
@@ -220,7 +207,6 @@ struct SearchNavigationTests {
         await open.scene.settle { search.page.cards.count == 2 }
         let card = try #require(search.page.cards.first)
 
-        // Act
         await open.scene.settled { search.page.choose(card.result.record.event) }
         await open.scene.settle { search.presenter.chosen }
         let replaced = (search.presenter.arrangement, controller.history.canStep(.back), controller.toolbar.navigation.back)
@@ -228,7 +214,6 @@ struct SearchNavigationTests {
         let returned = (search.presenter.arrangement, controller.toolbar.navigation.back)
         await open.close()
 
-        // Assert
         #expect(replaced.0 == .conversationOnly)
         #expect(replaced.1 == false)
         #expect(replaced.2 == .enabled)
@@ -243,7 +228,6 @@ struct SearchNavigationTests {
     /// so once the window's appearance restyles the timeline; choosing another result (in the other conversation) moves
     /// the jump to it.
     @Test func openingAResultFlashesTheEventBesideTheResults() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: time)
         let controller = open.window
@@ -256,7 +240,6 @@ struct SearchNavigationTests {
         await open.scene.settled { search.search(for: "message 20") }
         await open.scene.settle { search.page.cards.map(\.result.record.event).sorted { $0.rawValue < $1.rawValue } == [other, target] }
 
-        // Act
         await open.scene.settled { search.page.choose(target) }
         await open.scene.settle { open.session.shownRoom == open.rooms[1] && Self.rowView(of: target, in: controller.timeline)?.textView.text != nil }
         let view = try #require(Self.rowView(of: target, in: controller.timeline))
@@ -285,7 +268,6 @@ struct SearchNavigationTests {
         let moved = controller.timeline.searchJump?.event
         await open.close()
 
-        // Assert
         #expect(middle == .item(.event(target)))
         #expect(flash.lowerBound.duration(to: flash.upperBound) == .seconds(1))
         #expect(flashing.0 == .flashing)
@@ -327,7 +309,6 @@ struct SearchNavigationTests {
     /// A result chosen beside search is transient. Only committing it leaves the thread.
     @Test(arguments: [false, true])
     func previewFromAReplyKeepsTheThreadForEscapeOnly(commit: Bool) async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch(messagesPerRoom: 1)
         let controller = open.window
         let window = try #require(controller.window)
@@ -345,7 +326,6 @@ struct SearchNavigationTests {
         await open.scene.settle { search.page.cards.count == 2 }
         let other = try #require(search.page.cards.first { $0.result.record.room == open.rooms.last })
 
-        // Act
         await open.scene.settled { search.page.choose(other.result.record.event) }
         await open.scene.settle { open.session.shownRoom == open.rooms[1] && search.presenter.chosen }
         let keyboard = field.focused || window.firstResponder === search.page.document
@@ -363,7 +343,6 @@ struct SearchNavigationTests {
         let room = open.session.shownRoom
         await open.close()
 
-        // Assert
         #expect(concealed && keyboard)
         #expect(expectedCard)
         #expect(room == open.rooms[commit ? 1 : 0])
@@ -377,7 +356,6 @@ struct SearchNavigationTests {
     /// The restored room is already on screen at launch but no editor has the keyboard.
     /// The first letters after Escape should go straight to the conversation.
     @Test func escapingSearchBeforeTheFirstClickInTheRoomAcceptsTypingImmediately() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         let room = try #require(open.rooms.first)
         try await open.showRoomWithRows(room)
@@ -391,7 +369,6 @@ struct SearchNavigationTests {
         let search = try #require(controller.search)
         await open.scene.settle { search.page.cards.count == 2 }
 
-        // Act
         field.escape()
         let composer = controller.pane.composer?.textView
         let focused = window.firstResponder
@@ -400,7 +377,6 @@ struct SearchNavigationTests {
         let query = field.field.stringValue
         await open.close()
 
-        // Assert
         #expect(composer != nil && focused === composer)
         #expect(typed == "r")
         #expect(query.isEmpty)
@@ -410,7 +386,6 @@ struct SearchNavigationTests {
     /// query: Escape gives focus back to the composer, where it was before search opened, not to the list the results
     /// took away.
     @Test func escapeGivesFocusBackAfterTheQueryIsRefinedFromTheResults() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         let room = try #require(open.rooms.first)
         try await open.showRoomWithRows(room)
@@ -427,14 +402,12 @@ struct SearchNavigationTests {
         window.makeFirstResponder(field.field)
         SearchWindowTests.type("message 0", into: field)
 
-        // Act
         await open.scene.settled { field.escape() }
         let focused = window.firstResponder
         let composer = controller.pane.composer?.textView
         let isOpen = search.isOpen
         await open.close()
 
-        // Assert
         #expect(!isOpen)
         #expect(composer != nil && focused === composer)
     }
@@ -443,7 +416,6 @@ struct SearchNavigationTests {
     /// circle shows while a conversation is beside the results, the header's capsules making room for it; it closes
     /// that card and the results card widens to the content area; choosing a result shows the card and its circle again.
     @Test func besideCardsCloseCircleWidensTheResults() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 2)
         let controller = open.window
         let window = try #require(controller.window)
@@ -463,7 +435,6 @@ struct SearchNavigationTests {
             search.presenter.host.view.frame.width
         )
 
-        // Act
         circle.performClick(nil)
         window.layoutIfNeeded()
         let closed = (
@@ -476,7 +447,6 @@ struct SearchNavigationTests {
         let chosenAgain = (search.presenter.arrangement, !circle.isHidden)
         await open.close()
 
-        // Assert
         #expect(beside.0)
         #expect(beside.2 == .beside)
         #expect(closed.0 == .resultsOnly)
@@ -493,7 +463,6 @@ struct SearchNavigationTests {
     /// 3.0, 3.6.5): it sits at the header's left end, 11 pt from it, with More 8 pt to its right in the room the header
     /// keeps for it, clear of the star at the right end, and it stays at the left end when the window widens.
     @Test func besideCardsCloseCircleMirrorsForRightToLeft() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 2)
         let controller = open.window
         let window = try #require(controller.window)
@@ -511,7 +480,6 @@ struct SearchNavigationTests {
             return (header.bounds.width, circle.frame, header.more.frame, header.star.frame)
         }
 
-        // Act
         await open.scene.settled { search.page.choose(card.result.record.event) }
         await open.scene.settle { open.session.shownRoom == open.rooms[1] && search.presenter.chosen }
         let beside = (search.presenter.arrangement, !circle.isHidden, placed())
@@ -519,7 +487,6 @@ struct SearchNavigationTests {
         let widened = (search.presenter.arrangement, placed())
         await open.close()
 
-        // Assert
         let trailing = FabricMetric[.headerTrailing]
         #expect(beside.0 == .beside)
         #expect(beside.1)

@@ -28,7 +28,6 @@ struct RedecryptFocusTests {
     /// decrypted in the chunk ahead of their marks' order, besides the two most urgent marks; the one background mark
     /// of a room nothing shows waits for a later chunk.
     @Test func redecryptionTakesEveryShownTimelinesSessionsFirst() async throws {
-        // Arrange
         let store = StoreLocation(root: FabricPaths(root: try TestScratch.newFolder(named: "store")), account: Self.account)
         let modules = try SchemaModuleSet.accountStore([DataCoreModule.self, BindingStandInModule.self, E2EEModule.self])
         _ = try await StoreTemplates.createAccountStore(store, modules: modules, creator: .app)
@@ -61,7 +60,6 @@ struct RedecryptFocusTests {
         let job = RedecryptJob(
             decryption: DecryptionService(device: device, creator: creator, sources: .detached), limits: RedecryptLimits(eventsPerChunk: 2, sessionsPerChunk: 2))
 
-        // Act
         _ = try await writer.write(.commandImport(TraceID.random()), context: shown) { txn throws(StoreFailure) in
             try job.commit(0, in: &txn)
         }
@@ -70,7 +68,6 @@ struct RedecryptFocusTests {
         }.value
         await writer.release()
 
-        // Assert
         #expect(left == ["background-session"])
     }
 }

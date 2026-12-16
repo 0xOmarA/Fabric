@@ -16,7 +16,6 @@ struct AccountOperationKindTests {
     /// instead of ending it (C67); the right one goes out in the same UIA session with the erase flag, and the
     /// intent succeeds.
     @Test func deactivationRepromptsOnAWrongPasswordThenSendsTheEraseFlagInTheSameSession() async throws {
-        // Arrange
         let fixture = try OperationKindFixture.make()
         let session = try UIASessionID("deactivate-session")
         let flows = [UIAFlow(stages: [.password])]
@@ -27,14 +26,12 @@ struct AccountOperationKindTests {
         let kind = AccountOperationKind<DeactivateAccountOperation>(context: fixture.context)
         let start = AccountOperationPayload(DeactivateAccountOperation(erasure: .eraseContent))
 
-        // Act
         let first = try await fixture.send(start, through: kind)
         let wrong = try fixture.answer(first, with: .password(Passphrase("not the password")))
         let second = try await fixture.send(wrong, through: kind)
         let right = try fixture.answer(second, with: .password(Passphrase("hunter2")))
         let third = try await fixture.sendToEnd(right, through: kind)
 
-        // Assert
         let bodies = try fixture.sender.requests(.deactivateAccount).map { try JSONDocument.parse($0.body ?? []).root }
         #expect(first.authentication == .awaitingUser(UIAChallenge(session: session, flows: flows)))
         #expect(second.authentication == .awaitingUser(UIAChallenge(session: session, flows: flows, stageError: .rejected(.forbidden))))
@@ -50,7 +47,6 @@ struct AccountOperationKindTests {
     /// The four administrative-contact actions send their requests: an add answers the password stage and carries
     /// the validated session, a removal, a binding and an unbinding go out with the account's token alone.
     @Test func administrativeContactActionsSendTheirBodiesThroughTheExchange() async throws {
-        // Arrange
         let fixture = try OperationKindFixture.make()
         let session = try UIASessionID("add-session")
         fixture.sender.script(.add3PID, .failure(.interactiveAuthRequired(UIAChallenge(session: session, flows: [UIAFlow(stages: [.password])]))))
@@ -61,7 +57,6 @@ struct AccountOperationKindTests {
         let kind = AccountOperationKind<AdministrativeContactOperation>(context: fixture.context)
         let contact = ValidatedContact(sid: "abc123987", clientSecret: "d0nt-T3ll")
 
-        // Act
         let challenged = try await fixture.send(AccountOperationPayload(.add(contact)), through: kind)
         let added = try await fixture.sendToEnd(try fixture.answer(challenged, with: .password(Passphrase("hunter2"))), through: kind)
         let removed = try await fixture.sendToEnd(AccountOperationPayload(.remove(medium: .email, address: "alice@example.org")), through: kind)
@@ -69,7 +64,6 @@ struct AccountOperationKindTests {
         let unbound = try await fixture.sendToEnd(
             AccountOperationPayload(.unbind(medium: .email, address: "example@example.org", identityServer: .named("example.org"))), through: kind)
 
-        // Assert
         let adds = try fixture.sender.requests(.add3PID).map { try Add3PIDRequest(json: try JSONDocument.parse($0.body ?? []).root) }
         let removal = try fixture.sender.requests(.delete3pidFromAccount).map {
             try Delete3pidFromAccountRequest(json: try JSONDocument.parse($0.body ?? []).root)
@@ -88,7 +82,6 @@ struct AccountOperationKindTests {
     /// (`administrative_contact.yaml`), and an unbinding without a named identity server leaves `id_server` out so
     /// the homeserver uses the one it remembers.
     @Test func bindAndUnbindSendTheSpecificationExamples() async throws {
-        // Arrange
         let fixture = try OperationKindFixture.make()
         fixture.sender.script(.bind3PID, .value(JSONObject()))
         fixture.sender.script(.unbind3pidFromAccount, .value(Unbind3pidFromAccountResponse(idServerUnbindResult: .success)), times: 2)
@@ -100,14 +93,12 @@ struct AccountOperationKindTests {
         let unbindExample = try Unbind3pidFromAccountRequest(
             json: try JSONDocument.parse(Array(#"{"id_server": "example.org", "medium": "email", "address": "example@example.org"}"#.utf8)).root)
 
-        // Act
         _ = try await fixture.sendToEnd(AccountOperationPayload(.bind(try OperationKindFixture.specBinding)), through: kind)
         _ = try await fixture.sendToEnd(
             AccountOperationPayload(.unbind(medium: .email, address: "example@example.org", identityServer: .named("example.org"))), through: kind)
         _ = try await fixture.sendToEnd(
             AccountOperationPayload(.unbind(medium: .email, address: "example@example.org", identityServer: .remembered)), through: kind)
 
-        // Assert
         let binds = try fixture.sender.requests(.bind3PID).map { try Bind3PIDRequest(json: try JSONDocument.parse($0.body ?? []).root) }
         let unbinds = try fixture.sender.requests(.unbind3pidFromAccount).map {
             try Unbind3pidFromAccountRequest(json: try JSONDocument.parse($0.body ?? []).root)
@@ -119,18 +110,15 @@ struct AccountOperationKindTests {
     /// A homeserver that does not serve binding or unbinding (tuwunel: 404 `M_UNRECOGNIZED`) ends the step with
     /// that code as a rejection the intent records, never a retry or a success.
     @Test func bindAndUnbindRefusedAsUnrecognizedEndWithTheTypedCode() async throws {
-        // Arrange
         let fixture = try OperationKindFixture.make()
         fixture.sender.script(.bind3PID, .failure(.rejected(.unrecognized, status: 404)))
         fixture.sender.script(.unbind3pidFromAccount, .failure(.rejected(.unrecognized, status: 404)))
         let kind = AccountOperationKind<AdministrativeContactOperation>(context: fixture.context)
 
-        // Act
         let bind = await fixture.failure(of: AccountOperationPayload(.bind(try OperationKindFixture.specBinding)), through: kind)
         let unbind = await fixture.failure(
             of: AccountOperationPayload(.unbind(medium: .email, address: "example@example.org", identityServer: .remembered)), through: kind)
 
-        // Assert
         let unrecognized = try ErrorCode("M_UNRECOGNIZED")
         #expect(bind == .rejected(unrecognized))
         #expect(unbind == .rejected(unrecognized))
@@ -142,7 +130,6 @@ struct AccountOperationKindTests {
     /// as a bare class the engine could take for an interactive-auth wait (CR-W0-17); a rejected token keeps its
     /// credential class.
     @Test func restrictedAccountRefusalParksTheOperationAccountRestricted() async throws {
-        // Arrange
         let fixture = try OperationKindFixture.make()
         fixture.sender.script(.deleteDevices, .failure(.authentication(.accountRestricted(.suspended, reason: nil))))
         fixture.sender.script(.deleteDevices, .failure(.authentication(.accountRestricted(.locked, reason: nil))))
@@ -150,12 +137,10 @@ struct AccountOperationKindTests {
         let kind = AccountOperationKind<DeleteDevicesOperation>(context: fixture.context)
         let payload = AccountOperationPayload(DeleteDevicesOperation(devices: [try DeviceId("OLDDEVICE")]))
 
-        // Act
         let suspended = await fixture.failure(of: payload, through: kind)
         let locked = await fixture.failure(of: payload, through: kind)
         let rejectedToken = await fixture.failure(of: payload, through: kind)
 
-        // Assert
         #expect(suspended == .needsUser(.accountRestricted))
         #expect(locked == .needsUser(.accountRestricted))
         #expect(rejectedToken == .classified(.credentialsRejected))
@@ -165,7 +150,6 @@ struct AccountOperationKindTests {
     /// serving a cached list) is sent once and ends `notConfirmed`: it is not sent again for as long as the list lags,
     /// and a list that no longer names the device confirms it.
     @Test func deletionWhoseDeviceStaysListedIsSentOnceAndEndsNotConfirmed() async throws {
-        // Arrange
         let old = try DeviceId("OLDDEVICE")
         let stillListed = GetDevicesResponse(devices: [ClientDevice(deviceId: old), ClientDevice(deviceId: try DeviceId("THISMAC"))])
         let lagging = try OperationKindFixture.make()
@@ -176,11 +160,9 @@ struct AccountOperationKindTests {
         prompt.sender.script(.getDevices, .value(GetDevicesResponse(devices: [ClientDevice(deviceId: try DeviceId("THISMAC"))])))
         let payload = AccountOperationPayload(DeleteDevicesOperation(devices: [old]))
 
-        // Act
         let laggingEnd = try await lagging.sendToEnd(payload, through: AccountOperationKind<DeleteDevicesOperation>(context: lagging.context))
         let promptEnd = try await prompt.sendToEnd(payload, through: AccountOperationKind<DeleteDevicesOperation>(context: prompt.context))
 
-        // Assert
         #expect(laggingEnd == .failed(.notConfirmed))
         #expect(lagging.sender.requests(.deleteDevices).count == 1)
         #expect(lagging.sender.requests(.getDevices).count == 1)
@@ -191,17 +173,14 @@ struct AccountOperationKindTests {
     /// A password change the server's own policy refuses with `M_WEAK_PASSWORD` fails with that code, which the
     /// change's typed failure names as `weakPassword`; every other end keeps the intent's terminal reason.
     @Test func serverWeakPasswordRefusalOfAPasswordChangeIsItsOwnFailure() async throws {
-        // Arrange
         let fixture = try OperationKindFixture.make()
         fixture.sender.script(.changePassword, .failure(.rejected(.weakPassword, status: 400)))
         let kind = AccountOperationKind<ChangePasswordOperation>(context: fixture.context)
         let change = ChangePasswordOperation(newPassword: try StrongPassword("Correct-Horse-9"), otherSessions: .keep)
         let forbidden = TerminalReason.rejected(try ErrorCode("M_FORBIDDEN"))
 
-        // Act
         let failure = await fixture.failure(of: AccountOperationPayload(change), through: kind)
 
-        // Assert
         let weak = try ErrorCode("M_WEAK_PASSWORD")
         #expect(failure == .rejected(weak))
         #expect(kind.interpret(weak, at: .send) == .failure)
@@ -213,15 +192,12 @@ struct AccountOperationKindTests {
     /// "Sign out everywhere" sends one `POST /logout/all` with the account's token and no stage, and succeeds on the
     /// response; it never parks.
     @Test func logoutAllSendsOneRequestAndSucceedsOnTheResponse() async throws {
-        // Arrange
         let fixture = try OperationKindFixture.make()
         fixture.sender.script(.logoutAll, .value(JSONObject()))
         let kind = AccountOperationKind<LogoutAllOperation>(context: fixture.context)
 
-        // Act
         let end = try await fixture.sendToEnd(AccountOperationPayload(LogoutAllOperation()), through: kind)
 
-        // Assert
         #expect(end == .succeeded)
         #expect(fixture.sender.requests(.logoutAll).map(\.scope) == [fixture.context.scope])
         #expect(AccountOperationKind<LogoutAllOperation>.userParking == .never)

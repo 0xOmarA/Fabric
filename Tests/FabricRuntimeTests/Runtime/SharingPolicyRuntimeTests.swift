@@ -26,7 +26,6 @@ struct SharingPolicyRuntimeTests {
     /// The account loosens the policy and the next share gives Bob's phone the key; it then sets `crossSignedOnly`
     /// and the next share withholds the key from the phone with `m.unverified`.
     @Test func setSharingPolicyAppliesCrossSignedOnlyToTheNextSend() async throws {
-        // Arrange
         let unit = try await RuntimeUnit.make()
         let account = try await unit.signIn()
         let launch = try await PolicyLaunch.start(unit, account: account)
@@ -34,12 +33,10 @@ struct SharingPolicyRuntimeTests {
         try await launch.set(.account(.crossSignedOrIdentityless))
         let loose = try await launch.prepare(Self.room)
 
-        // Act
         try await launch.set(.account(.crossSignedOnly))
         let tightened = try await launch.prepare(Self.room)
         await launch.quit()
 
-        // Assert
         #expect(loose == .allDevices)
         #expect(tightened == .withheldFrom([WithheldDevice(user: Self.bob, target: .device(Self.phone), code: .unverified)]))
     }
@@ -48,7 +45,6 @@ struct SharingPolicyRuntimeTests {
     /// quits and launches again: the next share in the room without an override gives the phone the key, and the next
     /// share in the overridden room withholds it.
     @Test func sharingPolicySurvivesRelaunch() async throws {
-        // Arrange
         let unit = try await RuntimeUnit.make()
         let account = try await unit.signIn()
         let first = try await PolicyLaunch.start(unit, account: account)
@@ -57,13 +53,11 @@ struct SharingPolicyRuntimeTests {
         try await first.set(.roomOverride(Self.overridden, .crossSignedOnly))
         await first.quit()
 
-        // Act
         let second = try await PolicyLaunch.start(unit, account: account)
         let followingTheAccount = try await second.prepare(Self.room)
         let followingTheOverride = try await second.prepare(Self.overridden)
         await second.quit()
 
-        // Assert
         #expect(followingTheAccount == .allDevices)
         #expect(followingTheOverride == .withheldFrom([WithheldDevice(user: Self.bob, target: .device(Self.phone), code: .unverified)]))
     }

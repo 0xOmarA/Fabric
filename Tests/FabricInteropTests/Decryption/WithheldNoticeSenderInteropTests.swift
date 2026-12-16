@@ -19,15 +19,12 @@ import Testing
     /// next still waits for its key.
     @Test func aNoticeInClearFromAnotherMemberLabelsNothing() async throws {
         try await Vodozemac.with { oracle in
-            // Arrange
             let world = try await WithheldWorld.make(oracle)
             let notice = world.notice(from: world.mallory, naming: world.bob.device.curve25519)
 
-            // Act
             let summary = try await world.device.applyToDevice([notice])
             let reason = try await world.bobWrites("After the notice")
 
-            // Assert
             #expect(summary.withheldNotices == 1)
             #expect(reason == .keyNotYetReceived)
         }
@@ -36,15 +33,12 @@ import Testing
     /// Bob's own device sends the notice in clear, as every client does: his message that arrives next shows his reason.
     @Test func aNoticeInClearFromTheSenderNamesTheReason() async throws {
         try await Vodozemac.with { oracle in
-            // Arrange
             let world = try await WithheldWorld.make(oracle)
             let notice = world.notice(from: world.bobUser, naming: world.bob.device.curve25519)
 
-            // Act
             let summary = try await world.device.applyToDevice([notice])
             let reason = try await world.bobWrites("After the notice")
 
-            // Assert
             #expect(summary.withheldNotices == 1)
             #expect(reason == .withheld(.unverified))
         }
@@ -54,17 +48,14 @@ import Testing
     /// of Bob's messages, so the notice names nothing.
     @Test func aNoticeOverAnotherDevicesChannelLabelsNothing() async throws {
         try await Vodozemac.with { oracle in
-            // Arrange
             let world = try await WithheldWorld.make(oracle)
             let mallory = try await OlmKeySender.connect(
                 oracle, user: world.mallory, device: try DeviceId("MALLORYDEVICE"), to: world.device, oneTimeKey: 1)
             let content = world.content(naming: world.bob.device.curve25519)
 
-            // Act
             let summary = try await world.device.applyToDevice([try await mallory.event("m.room_key.withheld", content)])
             let reason = try await world.bobWrites("After the notice")
 
-            // Assert
             #expect(summary.decrypted == 1)
             #expect(reason == .keyNotYetReceived)
         }
@@ -74,17 +65,14 @@ import Testing
     /// his code, and so is the one that arrives next.
     @Test func aNoticeOverTheCreatorsChannelLabelsTheCreatorsMessages() async throws {
         try await Vodozemac.with { oracle in
-            // Arrange
             let world = try await WithheldWorld.make(oracle)
             let waiting = try await world.bobWrites("Before the notice")
             let content = world.content(naming: world.bob.device.curve25519)
 
-            // Act
             let summary = try await world.device.applyToDevice([try await world.bob.event("m.room_key.withheld", content)])
             let relabelled = try await world.reason(of: world.sent[0])
             let next = try await world.bobWrites("After the notice")
 
-            // Assert
             #expect(waiting == .keyNotYetReceived)
             #expect(summary.withheldNotices == 1)
             #expect(relabelled == .withheld(.unverified))
@@ -96,15 +84,12 @@ import Testing
     /// is not labelled by it.
     @Test func theCreatorsNoticeLabelsNoOtherSendersMessages() async throws {
         try await Vodozemac.with { oracle in
-            // Arrange
             let world = try await WithheldWorld.make(oracle)
             let content = world.content(naming: world.bob.device.curve25519)
             _ = try await world.device.applyToDevice([try await world.bob.event("m.room_key.withheld", content)])
 
-            // Act
             let carols = try await world.writes("From Carol", as: try UserId("@carol:fabric.test"))
 
-            // Assert
             #expect(carols == .keyNotYetReceived)
         }
     }
@@ -115,18 +100,15 @@ extension WithheldNoticeSenderInteropTests {
     /// shows the Olm channel's code.
     @Test(arguments: [true, false]) func theCreatorsChannelOutweighsTheNoticeInClear(olmFirst: Bool) async throws {
         try await Vodozemac.with { oracle in
-            // Arrange
             let world = try await WithheldWorld.make(oracle)
             _ = try await world.bobWrites("Before the notices")
             let overOlm = try await world.bob.event("m.room_key.withheld", world.content(naming: world.bob.device.curve25519, code: "m.blacklisted"))
             let inClear = world.notice(from: world.bobUser, naming: world.bob.device.curve25519)
 
-            // Act
             _ = try await world.device.applyToDevice([olmFirst ? overOlm : inClear])
             _ = try await world.device.applyToDevice([olmFirst ? inClear : overOlm])
             let shown = try await world.reason(of: world.sent[0])
 
-            // Assert
             #expect(shown == .withheld(.blacklisted))
         }
     }
@@ -135,21 +117,18 @@ extension WithheldNoticeSenderInteropTests {
     /// and show no reason any more.
     @Test func aKeyThatArrivesAfterTheNoticeMakesTheMessagesReadable() async throws {
         try await Vodozemac.with { oracle in
-            // Arrange
             let world = try await WithheldWorld.make(oracle)
             _ = try await world.bobWrites("Before the notice")
             _ = try await world.device.applyToDevice(
                 [try await world.bob.event("m.room_key.withheld", world.content(naming: world.bob.device.curve25519))])
             let labelled = try await world.bobWrites("After the notice")
 
-            // Act
             _ = try await world.device.applyToDevice([try await world.bob.event("m.room_key", world.group.roomKey(room: world.room))])
             var after: [UndecryptableReason?] = []
             for event in world.sent {
                 after.append(try await world.reason(of: event))
             }
 
-            // Assert
             #expect(labelled == .withheld(.unverified))
             #expect(after == [nil, nil])
         }

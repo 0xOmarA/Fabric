@@ -20,11 +20,9 @@ struct IdentityPinRelayTests {
     /// acknowledging it pins the new key.
     @Test func peerIdentityResetIsShownAtTheNextSyncOverTheRelay() async throws {
         try await RelayScenario.with { scenario in
-            // Arrange
             let bob = try await Self.bobPublished(scenario)
             let before = try await Self.identity(of: bob.user, on: scenario.device)
 
-            // Act
             let reset = try await Self.reset(bob, scenario)
             let after = try await Self.identity(of: bob.user, on: scenario.device)
             try await scenario.device.store.write { txn throws(StoreFailure) in try IdentityPins.acknowledge(bob.user, in: &txn) }
@@ -35,7 +33,6 @@ struct IdentityPinRelayTests {
                 return try IdentityPins.pin(of: nid, in: txn)
             }
 
-            // Assert
             #expect(before == .pinned)
             #expect(after == .changedUnacknowledged)
             #expect(acknowledged == .pinned)
@@ -47,18 +44,15 @@ struct IdentityPinRelayTests {
     /// became verified); bob resets it; the next sync shows `verifiedThenChanged`, the stronger warning.
     @Test func verifiedPeerIdentityResetIsShownAsVerifiedThenChangedOverTheRelay() async throws {
         try await RelayScenario.with { scenario in
-            // Arrange
             let first = try TestIdentity(user: try UserId("@bob:fabric.test"))
             let bob = try await Self.bobPublished(scenario, identity: first)
             let user = bob.user
             let master = first.master.publicKey
             let marked = try await scenario.device.store.write { txn throws(StoreFailure) in try IdentityPins.markVerified(user, master: master, in: &txn) }
 
-            // Act
             _ = try await Self.reset(bob, scenario)
             let after = try await Self.identity(of: bob.user, on: scenario.device)
 
-            // Assert
             #expect(marked == .written)
             #expect(after == .verifiedThenChanged)
         }
@@ -70,7 +64,6 @@ struct IdentityPinRelayTests {
     /// goes out (EI 1.18: verifying unparks it).
     @Test func verifyingAChangedPeerBySasReleasesTheSendItBlockedOverTheRelay() async throws {
         try await RelayScenario.with { scenario in
-            // Arrange
             let bob = try await Self.bobPublished(scenario)
             let reset = try await Self.reset(bob, scenario)
             let device = scenario.device
@@ -82,14 +75,12 @@ struct IdentityPinRelayTests {
             let parked = try await Self.park(of: send, in: device.store)
             let master = reset.master.publicKey.base64
 
-            // Act
             let run = try await RelaySas.driverRequests(scenario, with: bob, txn: "release-by-verification")
             try await run.driverSendsMac([
                 MacEntry(id: "ed25519:\(bob.device.rawValue)", value: bob.deviceKey), MacEntry(id: "ed25519:\(master)", value: master),
             ])
             let afterVerification = try await GatedSends.state(of: send, in: device.store)
 
-            // Assert
             #expect(changed == .changedUnacknowledged)
             #expect(parked == GatedPark(state: .parked, reason: .known(.blockedByPolicy)))
             #expect(

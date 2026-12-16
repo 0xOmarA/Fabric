@@ -16,20 +16,17 @@ struct CameraScanViewTests {
     /// The scan view, once laid out, starts one scan of the cameras it was given in its own view; the first code the
     /// camera sees reaches `found`, a failure reaches `failed`.
     @Test func scanViewScansWithTheCamerasItIsGiven() throws {
-        // Arrange
         let cameras = ScriptedCameras()
         let reports = ScanReports()
         let host = NSHostingView(
             rootView: CameraScanView(cameras: cameras, found: { reports.found.append($0) }, failed: { reports.failures.append($0) }))
         host.frame = CGRect(x: 0, y: 0, width: 320, height: 240)
 
-        // Act
         host.layoutSubtreeIfNeeded()
         let scan = try #require(cameras.scans.first)
         scan.found([1, 2, 3])
         scan.failed(.unavailable)
 
-        // Assert
         #expect(cameras.scans.count == 1)
         #expect(scan.view is CameraScanHostView)
         #expect(reports.found == [[1, 2, 3]])
@@ -39,16 +36,13 @@ struct CameraScanViewTests {
     /// The Mac's camera in this test process: the scan is refused with `outsideTheBundledApp` before the camera's
     /// access is read or asked for, and counted.
     @Test func macsCameraIsRefusedInATestProcessBeforeItsAccessIsRead() {
-        // Arrange
         let access = CountedAccess()
         let cameras = SystemQRCodeCameras(access: access)
         let reports = ScanReports()
 
-        // Act
         let scan = cameras.scan(in: NSView(), found: { _ in }, failed: { reports.failures.append($0) })
         scan.stop()
 
-        // Assert
         #expect(cameras.devices == .refused)
         #expect(cameras.refusedScans == 1)
         #expect(reports.failures == [.outsideTheBundledApp])
@@ -57,14 +51,11 @@ struct CameraScanViewTests {
 
     /// A Mac without a camera, a suite bundle's: every scan reports `unavailable` at once.
     @Test func absentCameraReportsUnavailable() {
-        // Arrange
         let cameras = AbsentQRCodeCameras()
         let reports = ScanReports()
 
-        // Act
         _ = cameras.scan(in: NSView(), found: { _ in }, failed: { reports.failures.append($0) })
 
-        // Assert
         #expect(cameras.scans == 1)
         #expect(reports.failures == [.unavailable])
     }

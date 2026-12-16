@@ -33,13 +33,10 @@ struct SuiteDriverFirstClickTests {
     /// A click on the plain view meets it; it does not take the first click, so the mouse-down is not delivered in a
     /// window that is not key; the chain runs up to the content view.
     @Test func aClickOnAViewThatDeclinesTheFirstClickIsNotDelivered() throws {
-        // Arrange
         let (window, _, _) = window()
 
-        // Act
         let lines = SuiteDriverCommands.firstClick(at: NSPoint(x: 20, y: 20), in: window, appActive: false)
 
-        // Assert
         let summary = try #require(lines.first)
         #expect(summary["hit"] as? String == "Plain")
         #expect(summary["takesFirstClick"] as? Bool == false)
@@ -51,7 +48,6 @@ struct SuiteDriverFirstClickTests {
     /// not at the mirrored height (2026-11-13: a click on Save was read as landing on a message's text far below it).
     /// Window coordinates run from the bottom, so y 80 of the 100 pt window is 20 pt from the top, inside the top view.
     @Test func aFlippedContentViewIsHitWhereThePointIs() throws {
-        // Arrange
         final class Flipped: NSView {
             override var isFlipped: Bool { true }
         }
@@ -64,10 +60,8 @@ struct SuiteDriverFirstClickTests {
         content.addSubview(bottom)
         window.contentView = content
 
-        // Act
         let lines = SuiteDriverCommands.firstClick(at: NSPoint(x: 20, y: 80), in: window, appActive: false)
 
-        // Assert
         let summary = try #require(lines.first)
         #expect(summary["hit"] as? String == "Taker")
         #expect(summary["delivered"] as? Bool == true)
@@ -75,13 +69,10 @@ struct SuiteDriverFirstClickTests {
 
     /// A click on a view that takes the first click is delivered; its chain runs up to the content view.
     @Test func aClickOnAViewThatTakesTheFirstClickIsDelivered() throws {
-        // Arrange
         let (window, _, _) = window()
 
-        // Act
         let lines = SuiteDriverCommands.firstClick(at: NSPoint(x: 160, y: 20), in: window, appActive: false)
 
-        // Assert
         let summary = try #require(lines.first)
         #expect(summary["hit"] as? String == "Taker")
         #expect(summary["takesFirstClick"] as? Bool == true)

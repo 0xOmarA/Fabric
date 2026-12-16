@@ -16,7 +16,6 @@ import Testing
     /// `dismiss` removes it; a send of another room, still pending behind nothing, is cancelled by `dismiss` as `cancel`
     /// would.
     @Test func dismissRemovesARestrictedParkWhoseBytesAreFrozen() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         await server.script(.send, [.needUser(.accountRestricted)])
@@ -33,12 +32,10 @@ import Testing
         _ = try await harness.insert(waiting)
         let control = IntentControl(kinds: harness.kinds)
 
-        // Act
         let cancelled = try await harness.owner.write { txn throws(StoreFailure) in try control.cancel(refused.id, in: &txn) }
         let dismissed = try await harness.owner.write { txn throws(StoreFailure) in try control.dismiss(refused.id, in: &txn) }
         let dismissedPending = try await harness.owner.write { txn throws(StoreFailure) in try control.dismiss(waiting.id, in: &txn) }
 
-        // Assert
         #expect(parked == .parked(.accountRestricted))
         #expect(cancelled == .bytesFrozen)
         #expect(dismissed == .cancelled)

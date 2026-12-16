@@ -16,7 +16,6 @@ struct UnknownErrorDeviceDeletionTests {
     /// The server no longer knows the device, so the intent ends as already done
     /// (`DeleteDevicesOperation.notFoundMeaning`) instead of failing: its row is gone after one request.
     @Test func deletingDeviceAnswered404UnknownIsAlreadyDone() async throws {
-        // Arrange
         let account = try AccountKey("0f0e0f0e0f0e0f0e0f0e0f0e0f0e0f0e")
         let wire = try InProcessWire.make(account: account)
         let deletion = RequestPattern(.post, "/_matrix/client/v3/delete_devices")
@@ -40,13 +39,11 @@ struct UnknownErrorDeviceDeletionTests {
             writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), time: wire.time.timeSource,
             jitter: .none)
 
-        // Act
         let quiescence = try await engine.runUntilQuiescent()
         let header = try await store.read { txn throws(StoreFailure) in try IntentRecords.header(of: intent, in: txn) }
         let rowGone = if case .noRow = header { true } else { false }
         await engine.stop()
 
-        // Assert
         #expect(quiescence == .waiting)
         #expect(rowGone)
         #expect(wire.server.count(matching: deletion) == 1)

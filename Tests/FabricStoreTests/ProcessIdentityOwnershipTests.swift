@@ -14,7 +14,6 @@ struct ProcessIdentityOwnershipTests {
     /// A store created as one member names it in the `ownership` row; acquired as another, the row and the lock file's
     /// holder record name the acquiring member's pid and instance, and the role it acquired as.
     @Test func memberCreatingAndAcquiringAStoreIsTheRunItsOwnershipRowAndHolderRecordName() async throws {
-        // Arrange
         let root = FabricPaths(root: try TestScratch.newFolder(named: "member-identity"))
         let store = StoreLocation(root: root, account: try AccountKey("0123456789abcdef0123456789abcdef"))
         let modules = try SchemaModuleSet.accountStore([ProbeModule.self])
@@ -23,7 +22,6 @@ struct ProcessIdentityOwnershipTests {
         _ = try AccountStoreFile.create(store, modules: modules, creator: .app, process: creator)
         let created = try StoreFileFacts(store).ownership
 
-        // Act
         let lease = try await FileLeaseAcquirer(modules: modules, process: owner).acquire(store, as: .host, wait: .immediate)
         let refusal = await #expect(throws: OwnershipFailure.self) {
             _ = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
@@ -31,7 +29,6 @@ struct ProcessIdentityOwnershipTests {
         let acquired = try StoreFileFacts(store).ownership
         let generation = lease.generation
 
-        // Assert
         #expect(created.map(Self.holder) == ["app 90001"])
         #expect(acquired.map(Self.holder) == ["host 90002"])
         #expect(generation == (try OwnershipGeneration(1)))
@@ -47,13 +44,10 @@ struct ProcessIdentityOwnershipTests {
     /// Two members drawn in one process are told apart by their instances as two processes are, and neither is the
     /// process's own instance.
     @Test func drawnMemberInstancesDifferFromEachOtherAndFromTheProcessInstance() {
-        // Arrange
         let first = ProcessInstanceID.drawn()
 
-        // Act
         let second = ProcessInstanceID.drawn()
 
-        // Assert
         #expect(first != second)
         #expect(first != ProcessIdentity.current.instance)
         #expect(ProcessIdentity.current.instance == .current)

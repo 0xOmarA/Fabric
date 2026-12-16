@@ -17,19 +17,16 @@ struct CrossSigningCapabilityTests {
     /// key, as Bob's query reads them too; Settings › Privacy & Security says This Mac is verified.
     @Test(arguments: HomeserverKind.allCases) func crossSigningIdentityIsPublishedAndSignsThisMac(on server: HomeserverKind) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
-            // Arrange
             let bob = try await peers.person(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
 
-            // Act
             _ = try await app.signIn(alice)
             try await app.settle(identity: "This Mac verified by its own identity") { $0 == .verified }
             let mac = try app.device
             let own = try await scenario.server.publishedKeys(of: alice.userID, device: mac, as: alice)
             let seenByBob = try await scenario.server.publishedKeys(of: alice.userID, device: mac, as: bob.account)
 
-            // Assert
             let master = try #require(own.master)
             let selfSigning = try #require(own.selfSigning)
             #expect(master.usage == ["master"])
@@ -49,7 +46,6 @@ struct CrossSigningCapabilityTests {
     /// it had and the one tuwunel now publishes.
     @Test func crossSigningResetOnAnotherDeviceShowsTheIdentityChanged() async throws {
         try await SecurityPeers.run { scenario, peers in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
@@ -58,13 +54,11 @@ struct CrossSigningCapabilityTests {
             let before = try #require(try await scenario.server.publishedKeys(of: alice.userID, device: mac, as: alice).master)
             let other = try await peers.anotherDevice(of: alice)
 
-            // Act
             let reset = try await other.publishIdentity()
             try await app.settle(identity: "the reset read by the app") {
                 if case .identityChanged = $0 { true } else { false }
             }
 
-            // Assert
             let after = try await scenario.server.publishedKeys(of: alice.userID, device: mac, as: alice)
             #expect(after.master?.key == reset.master)
             #expect(after.master?.key != before.key)

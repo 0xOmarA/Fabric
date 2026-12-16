@@ -135,26 +135,20 @@ struct HTMLCorpusTests {
 
     /// Every corpus entry renders to its spec-derived golden (C61, RENDER-07).
     @Test(arguments: corpus) func htmlCorpusRendersPerSpecAllowlist(_ entry: Case) {
-        // Arrange
         let html = entry.html
 
-        // Act
         let document = RichContent.document(html: html)
 
-        // Assert
         #expect(DocumentDump.dump(document) == entry.golden)
     }
 
     /// Elements nested deeper than 100 levels are unwrapped into their text, so the deepest kept element is
     /// the hundredth (spec nesting limit).
     @Test func nestingBeyondOneHundredLevelsIsUnwrappedIntoText() {
-        // Arrange
         let html = String(repeating: "<i>", count: 150) + "deep" + String(repeating: "</i>", count: 150) + " after"
 
-        // Act
         let document = RichContent.document(html: html)
 
-        // Assert
         let expectedInner = (0..<100).reduce(#""deep""#) { inner, _ in "i(\(inner))" }
         #expect(DocumentDump.dump(document) == #"p("# + expectedInner + #" " after")"#)
     }
@@ -162,13 +156,10 @@ struct HTMLCorpusTests {
     /// A formatted body that sanitises to nothing falls back to the plain body, so the message never renders
     /// empty.
     @Test func emptySanitisedHtmlFallsBackToBody() {
-        // Arrange
         let formatted = FormattedBody(format: .customHTML, body: "<script>x</script>")
 
-        // Act
         let document = RichContent.document(body: UserText("the body"), formatted: formatted, reply: .standalone)
 
-        // Assert
         #expect(DocumentDump.dump(document) == #"p("the body")"#)
     }
 }

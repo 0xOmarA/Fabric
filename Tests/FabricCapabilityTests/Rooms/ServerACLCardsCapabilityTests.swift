@@ -20,7 +20,6 @@ struct ServerACLCardsCapabilityTests {
     @Test(arguments: HomeserverKind.allCases)
     func blockingAServerReachesTheServerAndAMemberAndTheOwnServerIsRefused(on homeserver: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: homeserver) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await scenario.server.createRoom(as: alice, CapabilityRoomSetup(name: "Plans", invite: [bob.user], members: [bob.account]))
@@ -32,7 +31,6 @@ struct ServerACLCardsCapabilityTests {
             try await app.settle("Blocked Servers") { Self.button(L10n.roomAdminBlockServer(), in: window) != nil }
             app.prompts.textAnswers = [.confirmed(reason: alice.userID.server.rawValue), .confirmed(reason: "evil.example")]
 
-            // Act
             await app.act { Self.button(L10n.roomAdminBlockServer(), in: window)?.performClick(nil) }
             try await app.settle("the own server refused") { !app.prompts.informations.isEmpty }
             let refused = app.prompts.informations
@@ -45,7 +43,6 @@ struct ServerACLCardsCapabilityTests {
                 (try? await bob.stateHistory(in: room))?.latest("m.room.server_acl")?.strings("deny") == ["evil.example"]
             })
 
-            // Assert
             #expect(refused == [L10n.roomAdminOwnServerShutOut()])
             #expect(aclAfterOwn == nil, "the own server's block reached the server")
             let atBob = try #require(try await bob.stateHistory(in: room).latest("m.room.server_acl"))

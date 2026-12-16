@@ -24,7 +24,6 @@ struct IdentityCapabilityTests {
     /// third-party invitation with the session's token, and its intent succeeds. The test waits for the intent's end,
     /// not for the request: the request comes before the end, so both are read once the intent ended.
     @Test func ownerCompositionLooksUpAnAddressAndInvitesByEmail() async throws {
-        // Arrange
         let identity = IdentityServerDouble(time: ManualTimeSource())
         let owned = try await OwnedAccount.start { gated in IdentityRouting(homeserver: gated, identity: identity) }
         let alice = try ThreePidAddress(email: "alice@example.org")
@@ -39,7 +38,6 @@ struct IdentityCapabilityTests {
         let features = try await Self.features(of: owned)
         let presenter = RecordingTermsPresenter(.accept)
 
-        // Act
         let found = try await features.lookup().lookUp([alice], interaction: .user(presenter), trace: TraceID.random())
         let invited = try await features.invitations().invite([carol], to: room, interaction: .none, trace: TraceID.random())
         guard case .invitingByAddress(let receipt) = invited.first?.outcome else {
@@ -50,7 +48,6 @@ struct IdentityCapabilityTests {
         let ended = try await Self.end(of: IntentID(receipt.id), owned: owned)
         await owned.end()
 
-        // Assert
         let invites = identity.requests.filter { $0.operation == .inviteBy3PID }
         let invite = try #require(invites.first)
         #expect(invites.count == 1)
@@ -75,7 +72,6 @@ struct IdentityCapabilityTests {
     /// operation's row is deleted in the transaction that records its success, so the end is `succeeded` when the row is
     /// gone after the bind reached the double, which only the intent's run sends.
     @Test func ownerCompositionValidatesAndBindsAnEmail() async throws {
-        // Arrange
         let identity = IdentityServerDouble(time: ManualTimeSource())
         let owned = try await OwnedAccount.start { gated in IdentityRouting(homeserver: gated, identity: identity) }
         await owned.server.requests(atLeast: 1, of: .sync)
@@ -85,7 +81,6 @@ struct IdentityCapabilityTests {
         let features = try await Self.features(of: owned)
         let runtime = try #require(await owned.runtime.coordinator.runtime(of: owned.account.key))
 
-        // Act
         let validation = try await features.validation()
         let opened = try await validation.requestEmail("alice@example.org", interaction: .none, trace: TraceID.random())
         let confirmed = try await validation.submit(IdentityServerDouble.validationCode, for: opened, interaction: .none, trace: TraceID.random())
@@ -96,7 +91,6 @@ struct IdentityCapabilityTests {
         }
         await owned.end()
 
-        // Assert
         let binds = identity.requests.filter { $0.operation == .bind3PID }
         let bind = try #require(binds.first)
         #expect(binds.count == 1)

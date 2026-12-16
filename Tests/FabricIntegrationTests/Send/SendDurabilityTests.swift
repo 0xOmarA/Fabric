@@ -25,7 +25,6 @@ struct SendDurabilityTests {
     @Test
     func sendResumesWithSameTransactionId() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let room = try await fixture.createRoom(name: "Resume")
             let setup = SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain"))
             let first = try await SendOwner.acquire(fixture, setup: setup)
@@ -33,7 +32,6 @@ struct SendDurabilityTests {
             let lostResponses = try await fixture.net.proxy.addRule(ProxyMatch(method: .put, path: "/send/m\\.room\\.message/"), .dropAfterForward)
             let send = try SendRoomEventCommand.text("exactly once", in: room)
 
-            // Act
             let dropped = try await first.running(sync: .off) { _ in
                 try await first.submit(send)
                 try await first.untilPuts(atLeast: 1, sending: send.transaction, "the first PUT comes back")
@@ -53,7 +51,6 @@ struct SendDurabilityTests {
             let puts = setup.sender.puts
             await second.release()
 
-            // Assert
             #expect(dropped.count == 1)
             #expect(reachedServer.map(\.body) == ["exactly once"])
             #expect(beforeRestart == .sending)
@@ -71,7 +68,6 @@ struct SendDurabilityTests {
     @Test
     func offlineThreeSendsSurviveNavigationAndKill() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let room = try await fixture.createRoom(name: "Offline")
             let other = try await fixture.createRoom(name: "Elsewhere")
             let setup = SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain"))
@@ -80,7 +76,6 @@ struct SendDurabilityTests {
             let sends = try ["one", "two", "three"].map { try SendRoomEventCommand.text($0, in: room) }
             setup.conditions.set(.unsatisfied)
 
-            // Act
             try await first.running(sync: .off) { _ in
                 for send in sends {
                     try await first.submit(send)
@@ -107,7 +102,6 @@ struct SendDurabilityTests {
             let events = try await fixture.sent("m.room.message", in: room)
             await second.release()
 
-            // Assert
             #expect(events.map(\.body) == ["one", "two", "three"])
             #expect(events.map(\.transaction) == sends.map(\.transaction.rawValue))
         }
@@ -120,7 +114,6 @@ struct SendDurabilityTests {
     @Test
     func firstOfFiveFailsThenSucceedsOrderPreserved() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let room = try await fixture.createRoom(name: "Order")
             let setup = SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain"))
             let owner = try await SendOwner.acquire(fixture, setup: setup)
@@ -129,7 +122,6 @@ struct SendDurabilityTests {
             _ = try await fixture.net.proxy.addRule(ProxyMatch(method: .put, path: "/send/m\\.room\\.message/"), .replace(refusal, forward: .never), times: 1)
             let sends = try (1...5).map { try SendRoomEventCommand.text("message \($0)", in: room) }
 
-            // Act
             let transactions = sends.map(\.transaction)
             let refused = try await owner.running(sync: .off) { _ in
                 for send in sends {
@@ -160,7 +152,6 @@ struct SendDurabilityTests {
             let events = try await fixture.sent("m.room.message", in: room)
             await owner.release()
 
-            // Assert
             #expect(refused.transaction == sends[0].transaction)
             #expect(failedPhase.first?.queue == .failed(.rejected(try ErrorCode("M_FORBIDDEN"))))
             #expect(failedPhase.dropFirst().allSatisfy { $0.phase == .queued })
@@ -176,7 +167,6 @@ struct SendDurabilityTests {
     @Test
     func refusedSendEndsTheSentWaitWhileSyncRuns() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let room = try await fixture.createRoom(name: "Refused")
             let setup = SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain"))
             let owner = try await SendOwner.acquire(fixture, setup: setup)
@@ -185,7 +175,6 @@ struct SendDurabilityTests {
             _ = try await fixture.net.proxy.addRule(ProxyMatch(method: .put, path: "/send/m\\.room\\.message/"), .replace(refusal, forward: .never))
             let send = try SendRoomEventCommand.text("never lands", in: room)
 
-            // Act
             let ended = try await owner.running(sync: .on) { _ in
                 try await owner.submit(send)
                 do {
@@ -197,7 +186,6 @@ struct SendDurabilityTests {
             let events = try await fixture.sent("m.room.message", in: room)
             await owner.release()
 
-            // Assert
             #expect(ended == .failed(.needsUser("the refused send is recorded", item: send.transaction, phase: .failed(.rejected(try ErrorCode("M_FORBIDDEN"))))))
             #expect(events.isEmpty)
         }
@@ -210,7 +198,6 @@ struct SendDurabilityTests {
     @Test
     func unavailableServerEndsTheSentWaitAtTheRetryTimerWhileSyncRuns() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let room = try await fixture.createRoom(name: "Unavailable")
             let setup = SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain"))
             let owner = try await SendOwner.acquire(fixture, setup: setup)
@@ -220,7 +207,6 @@ struct SendDurabilityTests {
             let send = try SendRoomEventCommand.text("backs off", in: room)
             let firstBackoff = RetryPolicy.backoff(profile: SendRoomEventKind.profile, attempt: .first, jitter: .none)
 
-            // Act
             let ended = try await owner.running(sync: .on) { _ in
                 try await owner.submit(send)
                 do {
@@ -233,7 +219,6 @@ struct SendDurabilityTests {
             let puts = setup.sender.puts
             await owner.release()
 
-            // Assert
             #expect(ended == .failed(.retrying("the unavailable send is recorded", after: firstBackoff)))
             #expect(phase == .sending)
             #expect(puts.map(\.transaction) == [send.transaction])
@@ -246,7 +231,6 @@ struct SendDurabilityTests {
     @Test
     func sendQueuedBehindARefusedOneEndsTheSentWaitWhileSyncRuns() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let room = try await fixture.createRoom(name: "Behind")
             let setup = SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain"))
             let owner = try await SendOwner.acquire(fixture, setup: setup)
@@ -256,7 +240,6 @@ struct SendDurabilityTests {
             let refused = try SendRoomEventCommand.text("refused", in: room)
             let behind = try SendRoomEventCommand.text("queued behind", in: room)
 
-            // Act
             let ended = try await owner.running(sync: .on) { _ in
                 try await owner.submit(refused)
                 try await owner.submit(behind)
@@ -269,7 +252,6 @@ struct SendDurabilityTests {
             let behindPhase = try await owner.phase(behind.transaction)
             await owner.release()
 
-            // Assert
             #expect(ended == .failed(.needsUser("the queued send is recorded", item: refused.transaction, phase: .failed(.rejected(try ErrorCode("M_FORBIDDEN"))))))
             #expect(behindPhase == .queued)
         }
@@ -281,7 +263,6 @@ struct SendDurabilityTests {
     @Test
     func refusedSendEndsThePutWaitWhileSyncRuns() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let room = try await fixture.createRoom(name: "No resend")
             let setup = SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain"))
             let owner = try await SendOwner.acquire(fixture, setup: setup)
@@ -290,7 +271,6 @@ struct SendDurabilityTests {
             _ = try await fixture.net.proxy.addRule(ProxyMatch(method: .put, path: "/send/m\\.room\\.message/"), .replace(refusal, forward: .never))
             let send = try SendRoomEventCommand.text("never resent", in: room)
 
-            // Act
             let ended = try await owner.running(sync: .on) { _ in
                 try await owner.submit(send)
                 do {
@@ -302,7 +282,6 @@ struct SendDurabilityTests {
             let puts = setup.sender.puts
             await owner.release()
 
-            // Assert
             #expect(ended == .failed(.needsUser("a second PUT comes back", item: send.transaction, phase: .failed(.rejected(try ErrorCode("M_FORBIDDEN"))))))
             #expect(puts.map(\.transaction) == [send.transaction])
         }

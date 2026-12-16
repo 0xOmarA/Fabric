@@ -25,7 +25,6 @@ struct SearchDecryptionInteropTests {
     /// arrives: in the delivering transaction the 50 decrypt and become searchable, and nothing waits any more.
     @Test func thousandMessagesWithMalformedAndUtdsCoverageThenKeys() async throws {
         try await Vodozemac.with { oracle in
-            // Arrange
             let device = try await SearchDevice.create()
             let groups = try await VodozemacGroup.create(oracle, count: 2)
             let held = groups[0]
@@ -46,13 +45,11 @@ struct SearchDecryptionInteropTests {
             let beforeHits = try await device.search("ledger entry")
             let beforeCoverage = try await device.coverage(of: Self.room)
 
-            // Act
             let delivery = try await device.deliver(missing, room: Self.room, creator: Self.bob)
             let afterHits = try await device.search("ledger entry")
             let afterCoverage = try await device.coverage(of: Self.room)
             let audit = try await device.audit([Self.room])
 
-            // Assert
             #expect(summaries.map(\.decrypted).reduce(0, +) == 449)
             #expect(beforeHits.count == 949)
             #expect(beforeCoverage == SearchCoverage(history: .gapsRemain, waitingForKeys: 50, indexing: 0, unindexable: 1))
@@ -70,7 +67,6 @@ struct SearchDecryptionInteropTests {
     /// index in that transaction, and a query right after the delivery's commit finds every one, without the job.
     @Test func lateKeyMakesEventsSearchable() async throws {
         try await Vodozemac.with { oracle in
-            // Arrange
             let device = try await SearchDevice.create()
             let group = try #require(try await VodozemacGroup.create(oracle, count: 1).first)
             let items = try await Self.encrypt(count: 40, from: 0, group: group, oracle: oracle)
@@ -78,12 +74,10 @@ struct SearchDecryptionInteropTests {
             let before = try await device.search("ledger entry")
             let waiting = try await device.coverage(of: Self.room)
 
-            // Act
             let delivery = try await device.deliver(group, room: Self.room, creator: Self.bob)
             let after = try await device.search("ledger entry")
             let coverage = try await device.coverage(of: Self.room)
 
-            // Assert
             #expect(before.isEmpty)
             #expect(waiting?.waitingForKeys == 40)
             #expect(delivery.lateKeys.decrypted == 40)

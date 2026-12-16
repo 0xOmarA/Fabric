@@ -29,19 +29,16 @@ struct ClosedTimelineReleaseCompositionTests {
     /// room's timeline model and the session's three media sources once the app quit and the composition is gone, and no
     /// tracked task of the app is alive at the end.
     @Test func quittingAWindowThatShowedARoomFreesItsTimelineAndLeavesNoTaskAlive() async throws {
-        // Arrange
         var open: OpenWindow? = try await OpenWindow.launch(
             rooms: 1, messages: 2, extra: Self.otherKinds + Self.pictures, state: [0: [Self.roomAvatar]])
         let scene = try #require(open).scene
         let rooms = try #require(open).rooms
 
-        // Act
         let closed = try await Self.showRoomRestAndQuit(try #require(open))
         open = nil
         let rested = await scene.rest()
         let live = scene.time.activity.snapshot?.live
 
-        // Assert
         #expect(closed.shown.kinds == RowKinds.every)
         #expect(closed.shownRoom == rooms.first)
         #expect(closed.asked == MediaAsked(images: true, inlineImages: true, avatars: true))
@@ -64,11 +61,9 @@ struct ClosedTimelineReleaseCompositionTests {
     /// Breakage (recorded 2026-11-17, the image packs branch before this fix): the field held the source strongly, the
     /// source outlived the quit, and `quittingAWindowThatShowedARoomFreesItsTimelineAndLeavesNoTaskAlive` failed with it.
     @Test func quittingAWindowWhoseComposerHeldACustomEmojiFreesTheInlineImageSource() async throws {
-        // Arrange
         var open: OpenWindow? = try await OpenWindow.launch(rooms: 1, messages: 1)
         let scene = try #require(open).scene
 
-        // Act
         let ended = try await Self.quit(try #require(open)) { open in
             try await open.showRoomWithRows(open.rooms[0])
             let field = try #require(open.window.pane.composer?.textView)
@@ -80,7 +75,6 @@ struct ClosedTimelineReleaseCompositionTests {
         open = nil
         let rested = await scene.rest()
 
-        // Assert
         #expect(ended.shown.asked, "the composer's emoji asked for no picture")
         #expect(rested == .resting)
         #expect(ended.composer.isFreed)
@@ -90,11 +84,9 @@ struct ClosedTimelineReleaseCompositionTests {
     /// The sticker picker reads its pictures through the window's wrapper of the session's source, which holds nothing once
     /// the picker closed, and the session's source is freed when the app quits after it.
     @Test func quittingAfterTheStickerPickerClosedFreesTheInlineImageSource() async throws {
-        // Arrange
         var open: OpenWindow? = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.packState]])
         let scene = try #require(open).scene
 
-        // Act
         let ended = try await Self.quit(try #require(open)) { open in
             await open.waitUntilOwned()
             try await open.showRoomWithRows(open.rooms[0])
@@ -109,7 +101,6 @@ struct ClosedTimelineReleaseCompositionTests {
         open = nil
         _ = await scene.rest()
 
-        // Assert
         #expect(ended.shown.heldOpen > 0, "the picker's pictures did not go through the window")
         #expect(ended.shown.heldClosed == 0)
         #expect(ended.source.isFreed)
@@ -118,13 +109,11 @@ struct ClosedTimelineReleaseCompositionTests {
     /// The packs sheet reads its pack photos through the window's wrapper of the session's source, which holds nothing once
     /// the sheet closed, and the session's source is freed when the app quits after it.
     @Test func quittingAfterThePacksSheetClosedFreesTheInlineImageSource() async throws {
-        // Arrange
         var open: OpenWindow? = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.packState]]) { scene, account in
             try await scene.syncGlobalAccountData(type: "m.image_pack.rooms", content: #"{"rooms":{"!room0:fabric.test":{"party":{}}}}"#, in: account.key)
         }
         let scene = try #require(open).scene
 
-        // Act
         let ended = try await Self.quit(try #require(open)) { open in
             await open.waitUntilOwned()
             try await open.showRoomWithRows(open.rooms[0])
@@ -143,7 +132,6 @@ struct ClosedTimelineReleaseCompositionTests {
         open = nil
         _ = await scene.rest()
 
-        // Assert
         #expect(ended.shown.heldOpen > 0, "the sheet's pack photos did not go through the window")
         #expect(ended.shown.heldClosed == 0)
         #expect(ended.source.isFreed)
@@ -171,7 +159,6 @@ struct ClosedTimelineReleaseCompositionTests {
     /// window rests the app runs exactly as many model tasks as it did with the first room open, so a closed room
     /// leaves no listener behind.
     @Test func openingAnotherRoomFreesTheClosedRoomsTimelineAndItsTasks() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 5)
         let tasks = open.scene.system.census.counter(CensusName("tasks.modelTasks"))
         try await open.showRoomWithRows(open.rooms[0])
@@ -180,7 +167,6 @@ struct ClosedTimelineReleaseCompositionTests {
         let first = WeakObject(open.window.timeline.model)
         let tasksWithFirstOpen = tasks.current
 
-        // Act
         try await open.showRoomWithRows(open.rooms[1])
         let restedOnSecond = await open.scene.rest()
         let tasksWithSecondOpen = tasks.current
@@ -188,7 +174,6 @@ struct ClosedTimelineReleaseCompositionTests {
         let firstFreed = first.isFreed
         await open.close()
 
-        // Assert
         #expect(restedOnFirst == .resting)
         #expect(restedOnSecond == .resting)
         #expect(firstRoom == open.rooms[0])
@@ -204,7 +189,6 @@ struct ClosedTimelineReleaseCompositionTests {
     /// reads ended. A task of the text room that ends meanwhile is no leak: the health banner's delivery hold, which
     /// waits 2 s before it shows new delivery facts, is pending on the text room and ends in the 3 s the test lets pass.
     @Test func closingARoomWithPicturesFreesItsTimelineAndEndsItsMediaReads() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 5, extra: Self.otherKinds + Self.pictures)
         let window = open.window
         let session = open.session
@@ -215,7 +199,6 @@ struct ClosedTimelineReleaseCompositionTests {
         let onPictures = await SceneTasks.read(open, session)
         let pictures = WeakObject(window.timeline.model)
 
-        // Act
         try await open.showRoomWithRows(open.rooms[1])
         let back = await SceneTasks.read(open, session)
         let heldBack = [window.mediaInterest.held, window.inlineImages.held]
@@ -225,7 +208,6 @@ struct ClosedTimelineReleaseCompositionTests {
         let report = open.scene.restReport
         await open.close()
 
-        // Assert
         #expect([onText.rested, onPictures.rested, back.rested, afterLinger.rested] == [.resting, .resting, .resting, .resting])
         #expect(onPictures.sourceTasks >= 3, "the room with pictures read no media")
         #expect(heldBack == [0, 0])
@@ -238,21 +220,17 @@ struct ClosedTimelineReleaseCompositionTests {
     /// The release check compares tasks by name: a task alive after the linger whose name was not alive before is
     /// reported, and so is one more task of a name the baseline had; a task of the baseline that ended is not.
     @Test func aTaskAliveOnlyAfterTheLingerIsReportedByName() {
-        // Arrange
         let baseline = ["model", "model", "health.deliveryHold", "owner.loop"]
         let later = ["model", "owner.loop", "model", "media.read", "owner.loop"]
 
-        // Act
         let outlived = SceneTasks.outlived(later, baseline: baseline)
 
-        // Assert
         #expect(outlived == ["media.read", "owner.loop"])
     }
 
     /// Showing a status in place of the account (a failed start, an unreadable store) hides the room shown: the window
     /// holds no image or inline image interest and the session's image and inline image sources run no task.
     @Test func showingAStatusInPlaceOfTheAccountEndsTheShownRoomsMediaReads() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 2, extra: Self.pictures)
         let window = open.window
         let session = open.session
@@ -260,14 +238,12 @@ struct ClosedTimelineReleaseCompositionTests {
         await open.scene.settle { window.mediaInterest.held > 0 && window.inlineImages.held > 0 }
         let shown = await SceneTasks.read(open, session)
 
-        // Act
         window.showStatus(AppCopy.storeUnavailable)
         let hidden = await SceneTasks.read(open, session)
         let heldHidden = [window.mediaInterest.held, window.inlineImages.held]
         let shownModel = window.timeline.model
         await open.close()
 
-        // Assert
         #expect([shown.rested, hidden.rested] == [.resting, .resting])
         #expect(shown.sourceTasks >= 2, "the room read no media")
         #expect(heldHidden == [0, 0])

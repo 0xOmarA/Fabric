@@ -28,13 +28,11 @@ struct EditPayloadVersionTests {
     /// pinned here, so nobody raises one by accident: version 1 for each kind version 1 knew, 2 for the activity lines, 3
     /// for an image's description.
     @Test func everyEditKindIsWrittenAtItsPinnedVersion() async throws {
-        // Arrange
         let harness = try await DocumentHarness.make()
         let samples = try EditSamples.all()
         let documents = SharedDocumentImport(kinds: harness.kinds)
         let intents = samples.map { _ in IntentID.random() }
 
-        // Act
         let commands = try samples.map { sample in
             let keyed = try KeyedDocumentEdit(sample.edit)
             return (sample.name, try Command(EditSharedDocumentCommand(keyed), lane: keyed.lane, origin: .ui).payloadVersion.value)
@@ -53,7 +51,6 @@ struct EditPayloadVersionTests {
             rows[sample.name] = header.payloadVersion.value
         }
 
-        // Assert
         #expect(Dictionary(uniqueKeysWithValues: commands) == EditSamples.pinned)
         #expect(rows == EditSamples.pinned)
     }
@@ -64,7 +61,6 @@ struct EditPayloadVersionTests {
     /// holds the version 2 and 3 rows as foreign and the pack's lane behind them, and loses nothing: the new build then
     /// reads and runs every one, in the pack lane's order.
     @Test func anOlderBuildRunsTheEditsItReadsAndHoldsTheRest() async throws {
-        // Arrange
         let harness = try await DocumentHarness.make()
         let pack = Self.path(GetRoomStateWithKey(roomId: Self.room, eventType: try EventType("m.room.image_pack"), stateKey: StateKey("cats")))
         let topic = Self.path(GetRoomStateWithKey(roomId: Self.room, eventType: try EventType("m.room.topic"), stateKey: StateKey("")))
@@ -79,7 +75,6 @@ struct EditPayloadVersionTests {
         let retitle = try await Self.submit(.topic(Self.room, .set("Second")), to: harness)
         let choice = try await Self.submit(.activityLines(.set(.joinsAndLeaves, .hide)), to: harness)
 
-        // Act
         let olderImport = try await older.importer.importPending()
         let ignore = try await Self.submit(.ignoredUsers(.add(try UserId("@bob:example.org"))), to: harness)
         let newerImport = try await harness.importer.importPending()
@@ -91,7 +86,6 @@ struct EditPayloadVersionTests {
         let outcome = try await harness.run(describe)
         let left = try await Self.versions(of: [describe, remove, retitle, choice, ignore], in: harness)
 
-        // Assert
         #expect(olderImport.imported.map { IntentID($0) } == [retitle])
         #expect(olderImport.waiting.map { IntentID($0) } == [describe, remove, choice])
         #expect(newerImport.imported.map { IntentID($0) } == [describe, remove, choice, ignore])
@@ -111,18 +105,15 @@ struct EditPayloadVersionTests {
     /// landed but whose answer was lost, waits to retry at version 1 after the merge step rewrote its payload, so an
     /// older build that takes over the store still runs it.
     @Test func aStepTakenByTheNewBuildKeepsTheRowsVersion() async throws {
-        // Arrange
         let harness = try await DocumentHarness.make()
         let path = Self.path(GetAccountData(userId: DocumentHarness.me, type: "m.ignored_user_list"))
         harness.server.loseResponses(ofPutsAt: path, count: 1)
         let intent = try await harness.submit(.ignoredUsers(.add(try UserId("@bob:example.org"))))
 
-        // Act
         let run = try await harness.launch(watching: intent)
         let waiting = try await harness.header(of: intent)
         await run.stop()
 
-        // Assert
         guard case .found(let row) = waiting else {
             Issue.record("the edit's row was gone after its lost write")
             return
@@ -135,14 +126,12 @@ struct EditPayloadVersionTests {
     /// The new build reads its edit payloads at every version from 1 to 3, and a build that declares only version 1
     /// refuses the version 2 and 3 payloads rather than decoding them.
     @Test func theNewBuildReadsEveryVersionAndAnOlderOneRefusesTheNewer() async throws {
-        // Arrange
         let harness = try await DocumentHarness.make()
         let older = try VersionOneBuild(harness: harness)
         let payload = SharedDocumentEditPayload(
             edit: try KeyedDocumentEdit(.imagePack(Self.room, StateKey("cats"), .describeImage("cat", body: "a cat"))), intent: IntentID.random())
         let bytes = payload.jsonValue().encoded()
 
-        // Act
         let byNewer = try [1, 2, 3].map { version in
             harness.kinds.decodeFixture(kind: UserDocuments.kindID, version: try PayloadVersion(version), payload: bytes)
         }
@@ -150,7 +139,6 @@ struct EditPayloadVersionTests {
             older.kinds.decodeFixture(kind: UserDocuments.kindID, version: try PayloadVersion(version), payload: bytes)
         }
 
-        // Assert
         #expect(UserDocuments.payloadVersions == DeclaredPayloadVersions(oldestReadable: 1, current: 3))
         #expect(EditSharedDocumentCommand.payloadVersions == DeclaredPayloadVersions(oldestReadable: 1, current: 3))
         #expect(IdentityDocuments.payloadVersions == .firstOnly)

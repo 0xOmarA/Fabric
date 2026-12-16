@@ -21,10 +21,8 @@ struct MediaCompositionTests {
     /// The image rows of the shown room register their interest with the account's media repository, which asks the
     /// homeserver for the thumbnail.
     @Test func imageRowsOfTheShownRoomAskTheAccountsRepository() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: [Self.image("$beach:fabric.test", media: "beach")])
 
-        // Act
         try await open.showRoomWithRows(open.rooms[0])
         await open.scene.settle { open.window.mediaInterest.statistics.subscribed > 0 }
         await open.scene.transport.waitForRequests(1)
@@ -32,7 +30,6 @@ struct MediaCompositionTests {
         let paths = open.scene.transport.paths
         await open.close()
 
-        // Assert
         #expect(open.window.mediaInterest.statistics.subscribed >= 1)
         #expect(paths.contains { $0.contains("/media/thumbnail/fabric.test/beach") })
     }
@@ -40,13 +37,11 @@ struct MediaCompositionTests {
     /// A room with an avatar asks the account's repository for its crop thumbnail from the room list's standard rows (ES
     /// 1.8.4; compact rows keep a room's glyph, DESIGN.md 3.4.4).
     @Test func roomListAsksTheRepositoryForARoomsAvatar() async throws {
-        // Arrange
         let scene = try AppScene()
         let account = try await scene.signIn()
         try await scene.join([SceneRoom(room: try RoomId("!pictured:fabric.test"), name: "Pictured", avatar: "room-face")], in: account.key)
         let composition = scene.composition()
 
-        // Act
         let run = scene.launch(composition)
         await scene.runUntilFirstFrame()
         await scene.milestones.waitFor("runtimeStarted")
@@ -56,7 +51,6 @@ struct MediaCompositionTests {
         let paths = scene.transport.paths
         _ = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(avatars.statistics.subscribed == 1)
         #expect(paths.contains { $0.contains("/media/thumbnail/fabric.test/room-face") })
     }
@@ -64,14 +58,12 @@ struct MediaCompositionTests {
     /// An opened picture fetches its original through the repository; a download that fails says why in the media viewer
     /// (DESIGN.md C71) instead of doing nothing, and raises no alert of its own.
     @Test func openingAMediaRowFetchesTheOriginalAndExplainsAFailure() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: [Self.image("$beach:fabric.test", media: "beach")])
         open.scene.transport.answer(
             .get, "/_matrix/client/v1/media/download/fabric.test/beach", status: 404, body: #"{"errcode":"M_NOT_FOUND","error":"Not found"}"#)
         try await open.showRoomWithRows(open.rooms[0])
         let row = try #require(open.window.timeline.displayed.first { if case .media = $0.content { true } else { false } })
 
-        // Act
         open.window.pane.openRow(row, in: open.timelineKey)
         await open.scene.settle { open.window.statistics.mediaOpenFailures + open.window.statistics.mediaFilesOpened == 1 }
         let paths = open.scene.transport.paths
@@ -81,7 +73,6 @@ struct MediaCompositionTests {
         viewer?.close()
         await open.close()
 
-        // Assert
         #expect(open.window.statistics.mediaOpens == 1)
         #expect(paths.contains { $0.contains("/media/download/fabric.test/beach") })
         #expect(open.window.statistics.mediaOpenFailures == 1)
@@ -97,7 +88,6 @@ struct MediaCompositionTests {
     /// A document whose download failed is said with Try Again (a picture says it in the media viewer
     /// instead); Try Again asks the server again and opens the file in Quick Look, and one failure was said.
     @Test func tryAgainAfterAFailedDocumentAsksTheServerAgainAndOpens() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: [Self.document("$late:fabric.test", media: "late")])
         let path = "/_matrix/client/v1/media/download/fabric.test/late"
         let refused = #"{"errcode":"M_FORBIDDEN","error":"Refused"}"#
@@ -107,14 +97,12 @@ struct MediaCompositionTests {
         try await open.showRoomWithRows(open.rooms[0])
         let row = try #require(open.window.timeline.displayed.first { if case .media = $0.content { true } else { false } })
 
-        // Act
         open.window.pane.openRow(row, in: open.timelineKey)
         await open.scene.settle { open.window.statistics.mediaFilesOpened == 1 }
         let asked = open.scene.transport.paths.filter { $0.contains("/media/download/fabric.test/late") }.count
         let offers = open.scene.prompts.retryOffers
         await open.close()
 
-        // Assert
         #expect(asked == 2)
         #expect(offers.count == 1)
         #expect(open.window.statistics.mediaOpenFailures == 1)
@@ -124,7 +112,6 @@ struct MediaCompositionTests {
     /// A document the server says is gone (404 `M_NOT_FOUND`) is said as gone, once, with no Try Again, which could
     /// never succeed (N28L-7). Mistake: a gone file offered Try Again with the connection sentence.
     @Test func aGoneDocumentIsSaidWithoutTryAgain() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: [Self.document("$gone:fabric.test", media: "gone")])
         let path = "/_matrix/client/v1/media/download/fabric.test/gone"
         open.scene.transport.answer(.get, pathPrefix: path, status: 404, body: #"{"errcode":"M_NOT_FOUND","error":"Not found"}"#)
@@ -133,7 +120,6 @@ struct MediaCompositionTests {
         let row = try #require(open.window.timeline.displayed.first { if case .media = $0.content { true } else { false } })
         let connection = MediaOpenFailure.unavailable(.network(.serverUnavailable(status: 503))).explanation
 
-        // Act
         open.window.pane.openRow(row, in: open.timelineKey)
         await open.scene.settle { open.window.statistics.mediaOpenFailures == 1 }
         let asked = open.scene.transport.paths.filter { $0.contains("/media/download/fabric.test/gone") }.count
@@ -141,7 +127,6 @@ struct MediaCompositionTests {
         let offers = open.scene.prompts.retryOffers
         await open.close()
 
-        // Assert
         #expect(asked == 1)
         #expect(offers.isEmpty)
         #expect(said.count == 1 && said.first != connection && said.first?.isEmpty == false)
@@ -151,7 +136,6 @@ struct MediaCompositionTests {
     /// A file pasted into the composer is sent with Return: it is staged as ciphertext (never its plaintext) and its
     /// media message is queued as a send.
     @Test func pastedFileIsStagedAsCiphertextAndSentWithReturn() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showRoomWithRows(open.rooms[0])
         let picture = try TestScratch.newFolder(named: "picture").appending(path: "dot.png")
@@ -159,14 +143,12 @@ struct MediaCompositionTests {
         let composer = try #require(open.window.pane.composer)
         composer.composer(composer.textView, didPasteAttachments: [.file(picture)], changeCount: 1)
 
-        // Act
         composer.send()
         let kinds = try await open.intentKinds(holding: "sync.sendRoomEvent", orOnceEnded: { await open.commandsSettled() })
         await open.commandsSettled()
         let staged = try Self.stagedFiles(of: open)
         await open.close()
 
-        // Assert
         #expect(kinds.contains("sync.sendRoomEvent"))
         #expect(open.window.statistics.filesSent == 1)
         #expect(composer.attachments.isEmpty)
@@ -176,18 +158,15 @@ struct MediaCompositionTests {
 
     /// Long pasted text the user chose to send as a file is sent as a text file.
     @Test func longTextChosenAsAFileIsSentAsATextFile() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showRoomWithRows(open.rooms[0])
         let composer = try #require(open.window.pane.composer)
 
-        // Act
         open.window.pane.composer(composer, sendAsFile: String(repeating: "a long line of text\n", count: 4_000))
         let kinds = try await open.intentKinds(holding: "sync.sendRoomEvent", orOnceEnded: { await open.commandsSettled() })
         await open.commandsSettled()
         await open.close()
 
-        // Assert
         #expect(kinds.contains("sync.sendRoomEvent"))
         #expect(open.window.statistics.filesSent == 1)
     }

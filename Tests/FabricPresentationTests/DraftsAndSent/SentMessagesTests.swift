@@ -19,7 +19,6 @@ struct SentMessagesTests {
     /// The account's messages in both rooms are listed newest first with their rooms; alice's are not, and the account's
     /// thread reply carries its root.
     @Test func ownMessagesAcrossRoomsNewestFirstWithThreadRoots() async throws {
-        // Arrange
         let store = try await Self.store()
         try await store.sync([
             TestMessage("$first", in: Self.design, from: PresentationStore.me, body: "first", at: 1_700_000_100_000),
@@ -34,11 +33,9 @@ struct SentMessagesTests {
         let frames = TestFrames()
         let sent = Self.model(over: store, frames: frames)
 
-        // Act
         await frames.run { sent.statistics.applications == 1 }
         let output = try Self.output(of: sent)
 
-        // Assert
         #expect(output.items.map(\.id.rawValue) == ["$reply", "$second", "$first"])
         #expect(output.items.map(\.room) == [Self.ops, Self.ops, Self.design])
         #expect(output.items.map(\.root?.rawValue) == ["$alice", nil, nil])
@@ -49,7 +46,6 @@ struct SentMessagesTests {
     /// Other senders' history must not turn a read of this account's messages into a scan of every event.
     /// Even one extra SQLite step per unrelated message indicates a scan.
     @Test func sentWorkDoesNotGrowWithOtherSendersHistory() async throws {
-        // Arrange
         let store = try await Self.store()
         try await store.sync([TestMessage("$mine", in: Self.design, from: PresentationStore.me, body: "ready", at: 1)])
         func read() async throws -> (events: [EventId], steps: Int64) {
@@ -62,7 +58,6 @@ struct SentMessagesTests {
             }.value
         }
 
-        // Act
         let small = try await read()
         let others = (0..<200).map { index in
             TestMessage("$other\(index)", in: Self.design, from: PresentationStore.alice, body: "hello", at: Int64(index + 2))
@@ -71,7 +66,6 @@ struct SentMessagesTests {
         let large = try await read()
         await store.release()
 
-        // Assert
         #expect(small.events.map(\.rawValue) == ["$mine"])
         #expect(large.events == small.events)
         #expect(large.steps - small.steps < Int64(others.count))
@@ -79,7 +73,6 @@ struct SentMessagesTests {
 
     /// 52 messages: the first read lists the newest 50 and says more follow; the next page lists all 52.
     @Test func pagesOfFifty() async throws {
-        // Arrange
         let store = try await Self.store()
         let messages = (0..<52).map { index in
             TestMessage("$m\(index)", in: Self.design, from: PresentationStore.me, body: "message \(index)", at: 1_700_000_000_000 + Int64(index) * 1_000)
@@ -90,12 +83,10 @@ struct SentMessagesTests {
         await frames.run { sent.statistics.applications == 1 }
         let first = try Self.output(of: sent)
 
-        // Act
         sent.loadMore()
         await frames.run { sent.statistics.applications == 2 }
         let second = try Self.output(of: sent)
 
-        // Assert
         #expect(first.items.count == 50)
         #expect(first.items.first?.id.rawValue == "$m51")
         #expect(first.more == .available)
@@ -106,7 +97,6 @@ struct SentMessagesTests {
     }
 
     @Test func cleanReturnsReuseSentAndNewActivityInvalidatesItBeforeShowingAnyRows() async throws {
-        // Arrange
         let store = try await Self.store()
         try await store.sync([TestMessage("$first", in: Self.design, from: PresentationStore.me, body: "first", at: 1_700_000_000_000)])
         let frames = TestFrames()
@@ -114,7 +104,6 @@ struct SentMessagesTests {
         await frames.run { sent.statistics.applications == 1 }
         let original = sent.statistics.readsStarted
 
-        // Act
         try #require(sent.holdForReopening())
         sent.reopen()
         let clean = try Self.output(of: sent)
@@ -127,7 +116,6 @@ struct SentMessagesTests {
         await frames.run { sent.statistics.applications == 2 }
         let changed = try Self.output(of: sent)
 
-        // Assert
         #expect(reused && hidden)
         #expect(clean.items.map(\.id.rawValue) == ["$first"])
         #expect(invalid)
@@ -138,7 +126,6 @@ struct SentMessagesTests {
 
     /// Messages of the same day share one group, in their order; a new day starts a new group.
     @Test func consecutiveMessagesOfOneDayGroupTogether() throws {
-        // Arrange
         let today = try DayStamp(year: 2026, month: 12, day: 5)
         let yesterday = try DayStamp(year: 2026, month: 12, day: 4)
         let messages = try [("$a", today), ("$b", today), ("$c", yesterday), ("$d", nil)].map { id, day in
@@ -148,10 +135,8 @@ struct SentMessagesTests {
                 event: .notShown)
         }
 
-        // Act
         let days = SentDay.group(messages)
 
-        // Assert
         #expect(days.map(\.day) == [today, yesterday, nil])
         #expect(days.map { $0.messages.map(\.id.rawValue) } == [["$a", "$b"], ["$c"], ["$d"]])
     }

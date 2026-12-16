@@ -28,7 +28,6 @@ struct ReconcilerLoopTests {
     /// the change feed and fails at once if the owner's work goes idle without it (`CommitWait`), and the feed's commits
     /// hold exactly one of `PresentationReconciler.job`. Nothing calls a pass.
     @Test func loopPresentsACommittedDecisionAtTheCommitContinuation() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.reconciler.prepare()
         try await fixture.createRoom(Self.room, members: [Self.bob])
@@ -37,7 +36,6 @@ struct ReconcilerLoopTests {
         await fixture.time.settle()
         let commits = fixture.feed.subscribeToEveryCommit()
 
-        // Act
         try await fixture.sync(Self.room, [.text("$m1", from: Self.bob, "first")])
         await fixture.time.settle()
         let identifier = try await fixture.identifier(of: try EventId("$m1"), in: Self.room)
@@ -54,7 +52,6 @@ struct ReconcilerLoopTests {
         loop.cancel()
         await loop.value
 
-        // Assert
         #expect(whileCoalescing == .pending)
         #expect(delivered.state == .delivered)
         #expect(records == 1)
@@ -68,7 +65,6 @@ struct ReconcilerLoopTests {
     /// again is it settled with its safety pass ahead. PN-S4 once took the end of a pass for that point while a later
     /// signal had already scheduled the next pass, which then added every row before the yield's last pass.
     @Test func wakeDuringAHeldPassKeepsTheLoopWorkingUntilThePassItSchedulesHasEnded() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.reconciler.prepare()
         try await fixture.createRoom(Self.room, members: [Self.bob])
@@ -82,7 +78,6 @@ struct ReconcilerLoopTests {
         await fixture.time.advance(by: PresentationReconciler.coalescing)
         await hold.reached()
 
-        // Act
         reconciler.wake(.wake)
         hold.release()
         await fixture.time.settle()
@@ -92,7 +87,6 @@ struct ReconcilerLoopTests {
         loop.cancel()
         await loop.value
 
-        // Assert
         #expect(parked == .settled(timedPassIn: PresentationReconciler.safetyInterval))
         #expect(afterTheHeldPass == .working)
         #expect(afterTheNextPass == .settled(timedPassIn: PresentationReconciler.safetyInterval))
@@ -105,7 +99,6 @@ struct ReconcilerLoopTests {
     /// working) and after its pass is settled again. PN-S4 reads this moment: a settled answer here lets the test take
     /// its permission back while a pass that adds every row is still to run.
     @Test func wakeWhileTheLoopIsHeldInItsWaitReadsWorkingUntilItsPassHasRun() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.reconciler.prepare()
         let reconciler = fixture.reconciler
@@ -114,7 +107,6 @@ struct ReconcilerLoopTests {
         let parked = await reconciler.settlement()
         fixture.time.suspending.holdWakeups()
 
-        // Act
         reconciler.wake(.wake)
         await fixture.time.settle()
         let heldInItsWait = await reconciler.settlement()
@@ -125,7 +117,6 @@ struct ReconcilerLoopTests {
         loop.cancel()
         await loop.value
 
-        // Assert
         #expect(parked == .settled(timedPassIn: PresentationReconciler.safetyInterval))
         #expect(heldInItsWait == .working)
         #expect(coalescing == .working)
@@ -138,7 +129,6 @@ struct ReconcilerLoopTests {
     /// the loop stays parked, and the commit sits in the feed or has advanced the signal. This is PN-S4's flush commit
     /// arriving while the loop is parked; released, the loop's pass presents it and its record commits.
     @Test func ledgerCommitWhileTheLoopIsHeldInItsWaitReadsWorkingAndIsPresentedOnRelease() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.reconciler.prepare()
         try await fixture.createRoom(Self.room, members: [Self.bob])
@@ -148,7 +138,6 @@ struct ReconcilerLoopTests {
         let parked = await reconciler.settlement()
         fixture.time.suspending.holdWakeups()
 
-        // Act
         try await fixture.sync(Self.room, [.text("$m1", from: Self.bob, "first")])
         await fixture.time.settle()
         let heldInItsWait = await reconciler.settlement()
@@ -162,7 +151,6 @@ struct ReconcilerLoopTests {
         loop.cancel()
         await loop.value
 
-        // Assert
         #expect(parked == .settled(timedPassIn: PresentationReconciler.safetyInterval))
         #expect(heldInItsWait == .working)
         #expect(addsWhileHeld == 0)
@@ -176,7 +164,6 @@ struct ReconcilerLoopTests {
     /// settled answer would let a test change what that pass does after it has begun. Once it has returned, the parked
     /// loop is settled again with its whole safety interval ahead.
     @Test func heldFinalPassWhileTheLoopIsParkedReadsWorkingUntilItReturns() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.reconciler.prepare()
         try await fixture.createRoom(Self.room, members: [Self.bob])
@@ -186,7 +173,6 @@ struct ReconcilerLoopTests {
         let parked = await reconciler.settlement()
         let hold = await fixture.presenter.holdNextListing()
 
-        // Act
         let last = fixture.time.activity.root("test.finalPass") { await reconciler.finalPass() }
         await hold.reached()
         let duringTheLastPass = await reconciler.settlement()
@@ -197,7 +183,6 @@ struct ReconcilerLoopTests {
         loop.cancel()
         await loop.value
 
-        // Assert
         #expect(parked == .settled(timedPassIn: PresentationReconciler.safetyInterval))
         #expect(duringTheLastPass == .working)
         #expect(afterTheLastPass == .settled(timedPassIn: PresentationReconciler.safetyInterval))
@@ -209,7 +194,6 @@ struct ReconcilerLoopTests {
     /// answer is working, never settled with zero time to its pass; a second earlier it is settled with one second left.
     /// Released, the safety pass runs and the next one is a whole interval away.
     @Test func dueSafetyPassHeldOnTheSuspendingClockReadsWorkingBeforeItsTimerWakesTheLoop() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.reconciler.prepare()
         let reconciler = fixture.reconciler
@@ -219,7 +203,6 @@ struct ReconcilerLoopTests {
         await fixture.time.advance(by: PresentationReconciler.safetyInterval - .seconds(1))
         let oneSecondBefore = await reconciler.settlement()
 
-        // Act
         await fixture.time.advance(by: .seconds(1))
         let due = await reconciler.settlement()
         await fixture.time.suspending.releaseWakeups()
@@ -227,7 +210,6 @@ struct ReconcilerLoopTests {
         loop.cancel()
         await loop.value
 
-        // Assert
         #expect(oneSecondBefore == .settled(timedPassIn: .seconds(1)))
         #expect(due == .working)
         #expect(afterTheSafetyPass == .settled(timedPassIn: PresentationReconciler.safetyInterval))
@@ -239,20 +221,17 @@ struct ReconcilerLoopTests {
     /// a settled answer never hides a commit whose pass is still to come. A wakeup the feed buffered for records already
     /// taken then advances nothing, so it costs no pass after a settled answer.
     @Test func deliveredLedgerCommitIsAbsorbedOnceAndKeepsTheSignalFromBeingQuiet() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.bob])
         let signal = ReconcileSignal()
         let subscription = fixture.feed.subscribe([.notificationLedger])
 
-        // Act
         try await fixture.sync(Self.room, [.text("$m1", from: Self.bob, "first")])
         let quietWithTheCommit = signal.isQuiet(since: 0, absorbing: subscription)
         let quietAfterwards = signal.isQuiet(since: 1, absorbing: subscription)
         signal.absorb(subscription)
         let generation = signal.generation
 
-        // Assert
         #expect(!quietWithTheCommit)
         #expect(quietAfterwards)
         #expect(generation == 1)
@@ -262,14 +241,12 @@ struct ReconcilerLoopTests {
     /// A presenter that fails every listing for five minutes of awake time while a row is pending makes the poster
     /// `stalled`, with growing retry delays; the next pass that completes reports it progressing again.
     @Test func presenterFailingForFiveMinutesWithRowsPendingStallsAndRecovers() async throws {
-        // Arrange
         let health = RecordingPosterHealth()
         let fixture = try await PosterFixture.make(health: health)
         try await fixture.createRoom(Self.room, members: [Self.bob])
         try await fixture.sync(Self.room, [.text("$m1", from: Self.bob, "first")])
         await fixture.presenter.failListings(Array(repeating: .unavailable(.timedOut), count: 3))
 
-        // Act
         let first = try await fixture.reconciler.pass()
         await fixture.time.advance(by: .seconds(299))
         let second = try await fixture.reconciler.pass()
@@ -278,7 +255,6 @@ struct ReconcilerLoopTests {
         let recovered = try await fixture.reconciler.pass()
         let reports = await health.reports
 
-        // Assert
         #expect(first.plan == nil)
         #expect(second.plan == nil)
         guard case .retry(let firstDelay) = first.next, case .retry(let secondDelay) = second.next else {
@@ -295,20 +271,17 @@ struct ReconcilerLoopTests {
     /// After the loop is cancelled, the last pass adds the pending row with its sound and records it, and the next
     /// owner's first pass adds nothing.
     @Test func yieldingOwnersFinalPassLeavesNothingPendingForTheNextOwner() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.reconciler.prepare()
         try await fixture.createRoom(Self.room, members: [Self.bob])
         try await fixture.sync(Self.room, [.text("$m1", from: Self.bob, "first")])
         let identifier = try await fixture.identifier(of: try EventId("$m1"), in: Self.room)
 
-        // Act
         await fixture.reconciler.finalPass()
         let next = try await fixture.reopened()
         let inherited = try await next.reconciler.pass()
         let adds = try next.center.state().adds(of: identifier)
 
-        // Assert
         #expect(adds.count == 1)
         #expect(adds.first?.request.sound == .standard)
         #expect(inherited.added.isEmpty)
@@ -321,7 +294,6 @@ struct ReconcilerLoopTests {
     /// for one pass over a backlog, not two (backbone 9.1 handover budget, PN 1.3.2). Before, the cancelled pass went
     /// on to read the live rows and open the payloads of its 64 adds before it noticed.
     @Test func cancelledLoopPassStopsAfterItsListing() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.reconciler.prepare()
         try await fixture.createRoom(Self.room, members: [Self.bob])
@@ -332,7 +304,6 @@ struct ReconcilerLoopTests {
         let loop = Task { try await reconciler.run() }
         await hold.reached()
 
-        // Act
         loop.cancel()
         hold.release()
         _ = await loop.result
@@ -340,7 +311,6 @@ struct ReconcilerLoopTests {
         let state = try fixture.center.state()
         let pending = try await fixture.presented().filter { $0.row.state == .pending }
 
-        // Assert
         #expect(opened == 0)
         #expect(state.adds.isEmpty)
         #expect(pending.count == 100)

@@ -19,7 +19,6 @@ struct InvitationFloodCapabilityTests {
     /// `m.ignored_user_list` and the account's leave in the first room, and the list holds none of the invitations.
     @Test func blockingAnInviterIgnoresThemAtTuwunelAndClearsTheirInvitations() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let me = try await scenario.server.registerUser(prefix: "me")
             let mallory = try await scenario.server.registerUser(prefix: "mallory")
             var rooms: [RoomId] = []
@@ -33,7 +32,6 @@ struct InvitationFloodCapabilityTests {
             }
             let bar = try await app.openInvite(rooms[0])
 
-            // Act
             await app.act { bar.block(nil) }
             try await app.settle("the invitations gone from the list", until: {
                 (try? app.session.listModel.content.items.contains { rooms.contains($0.id) }) == false
@@ -43,7 +41,6 @@ struct InvitationFloodCapabilityTests {
                 return member?.string("membership") == "leave"
             })
 
-            // Assert
             let user = me.userID.rawValue.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? me.userID.rawValue
             let path = "/_matrix/client/v3/user/\(user)/account_data/m.ignored_user_list"
             let response = try await scenario.server.tenant.request(RawAdminRequest(method: .get, path: path), as: me).requiring(status: 200..<300, path: path)

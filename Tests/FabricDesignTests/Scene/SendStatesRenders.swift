@@ -49,10 +49,8 @@ struct SendStatesRenders {
     /// shows only the five actions. The modal's Cancel and Delete are Lato Bold 15.
     /// The failure line carries the server's refusal after its separator in one run (C-401).
     @Test func sendStatesRenderTheConversationTheThreadAndTheMenus() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "send-states")
 
-        // Act
         let run = try await DesignScene.run(seeding: [.designReview(.relations)]) { scene, corpus in
             let session = corpus.session
             let manifest = corpus.manifest
@@ -207,7 +205,6 @@ struct SendStatesRenders {
                 reactions: OfferedReactions(stored: stored, offered: offered, frequentlyUsed: frequentlyUsed))
         }
 
-        // Assert
         #expect(run.value.outputs.count == 8 * RenderSet.a.appearances.count)
         let unseenMenu = run.value.menus.count > 2 ? run.value.menus[2].lastSection : []
         #expect(unseenMenu.last?.title == L10n.actionsMenuNotSeenYet(), "\(unseenMenu.map(\.title))")

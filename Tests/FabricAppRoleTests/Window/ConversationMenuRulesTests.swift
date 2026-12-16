@@ -38,17 +38,14 @@ struct ConversationMenuRulesTests {
     /// Jump to Date… shows where the server advertises v1.6 or later, never on v1.5 (with or without the unstable
     /// feature, which Fabric does not send), never for a guest, and never over a held conversation.
     @Test func jumpToDateFollowsTheServerAndTheAccount() {
-        // Arrange
         let cases: [(String, ConversationMenuRules)] = [
             ("v1.6", Self.rules(versions: ["v1.6"])), ("v1.5", Self.rules(versions: ["v1.5"])),
             ("guest", Self.rules(access: .guest, versions: ["v1.11"])), ("held", Self.rules(conversation: .held)),
             ("none selected on v1.5", Self.rules(versions: ["v1.5"], conversation: .none)),
         ]
 
-        // Act
         let shown = cases.map { name, rules in (name, rules.appearance(of: .action(.jumpToDate)) { _ in .shown }) }
 
-        // Assert
         #expect(shown.map(\.0) == ["v1.6", "v1.5", "guest", "held", "none selected on v1.5"])
         #expect(shown.map(\.1) == [.shown, .absent, .absent, .absent, .absent])
     }
@@ -59,7 +56,6 @@ struct ConversationMenuRulesTests {
     /// under way, where the user may not answer or where the account cannot send, and nothing over an invite or where the
     /// placing fact fails.
     @Test func callItemFollowsTheCallStates() {
-        // Arrange
         let ring = { (answering: Bool, sending: AccountSending, connection: RingConnection) in
             AccountCallActivity.inThisConversation(.ringingForUser(RingResponse(answering: answering, standing: RingStanding(sending: sending, connection: connection))))
         }
@@ -72,10 +68,8 @@ struct ConversationMenuRulesTests {
             Self.rules(conversation: .joined(Self.joined(placing: .refused(.belowSendLevel)))), Self.rules(calls: ring(true, .cannotSend, .online)),
         ]
 
-        // Act
         let items = cases.map(\.callItem)
 
-        // Assert
         #expect(
             items == [
                 .menu(.enabled), .menu(.disabled), .join(JoinItem(purpose: .answer, enablement: .enabled)),
@@ -88,18 +82,15 @@ struct ConversationMenuRulesTests {
     /// The placing items agree with [D26]: drawn where it is the `video` item, enabled exactly when it is enabled, hidden
     /// where it is hidden, and disabled while any call of the account is under way.
     @Test func placingItemsAgreeWithTheToolbar() {
-        // Arrange
         let cases: [ConversationMenuRules] = [
             Self.rules(), Self.rules(connection: .offline), Self.rules(calls: .elsewhere), Self.rules(conversation: .invited),
             Self.rules(conversation: .joined(Self.joined(placing: .refused(.belowSendLevel)))),
         ]
 
-        // Act
         let readings = cases.map { rules in
             (rules.appearance(of: .action(.startVideoCall)) { _ in .shown }, rules.isEnabled(.startVideoCall), rules.callItem)
         }
 
-        // Assert
         #expect(readings.map(\.0) == [.shown, .shown, .shown, .absent, .absent])
         #expect(readings.map(\.1) == [true, false, false, false, false])
         #expect(readings.map(\.2) == [.menu(.enabled), .menu(.disabled), .menu(.disabled), .hidden, .hidden])
@@ -108,17 +99,14 @@ struct ConversationMenuRulesTests {
     /// Pin reads Unpin over a pinned conversation; Move to Low Priority reads Remove from Low Priority over a Low Priority
     /// one; with no joined conversation both read their first title and are disabled.
     @Test func tagItemTitlesFollowTheStoredTags() {
-        // Arrange
         let pinned = Self.rules(conversation: .joined(Self.joined(tags: [.favourite])))
         let low = Self.rules(conversation: .joined(Self.joined(tags: [.lowPriority])))
         let none = Self.rules(conversation: .none)
 
-        // Act
         let titles: [[MenuItemAppearance]] = [pinned, low, none].map { rules in
             [rules.appearance(of: .action(.togglePin)) { _ in .shown }, rules.appearance(of: .action(.toggleLowPriority)) { _ in .shown }]
         }
 
-        // Assert
         #expect(titles[0] == [.titled("Unpin"), .titled("Move to Low Priority")])
         #expect(titles[1] == [.titled("Pin"), .titled("Remove from Low Priority")])
         #expect(titles[2] == [.titled("Pin"), .titled("Move to Low Priority")])

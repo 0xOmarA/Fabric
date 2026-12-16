@@ -29,7 +29,6 @@ struct TransferStreamingTests {
     /// file stays open, and the opened file has the source's size and its marked bytes at their offsets.
     @Test(arguments: [4 << 20, 64 << 20])
     func encryptedTransferHoldsTheSameBoundedBytesWhateverTheFileSize(size: Int) async throws {
-        // Arrange
         let scratch = try TestScratch.newFolder(named: "transfer")
         let source = scratch.appending(path: "archive.bin")
         let offsets = [AttachmentCipher.chunkSize - 7, size / 2, size - Self.marker.count]
@@ -39,7 +38,6 @@ struct TransferStreamingTests {
         let area = TemporaryPlaintextArea(root: scratch.appending(path: "tmp"), processID: 11)
         let census = ResourceCensus.standalone()
 
-        // Act
         let content = try StagingWriter.stage(try FileByteSource(url: source), in: staging, census: census)
         let staged = census.heldBytes(Self.chunks).reading
         census.heldBytes(Self.chunks).resetPeak()
@@ -50,7 +48,6 @@ struct TransferStreamingTests {
         let marked = try offsets.map { try Self.bytes(of: file, at: $0, count: Self.marker.count) }
         opened.close()
 
-        // Assert
         let twoChunks = HeldReading(current: 0, peak: 2 * AttachmentCipher.chunkSize, imbalances: 0)
         #expect(staged == twoChunks)
         #expect(read == twoChunks)
@@ -64,7 +61,6 @@ struct TransferStreamingTests {
     /// finds the sink's file already holding every chunk written before it (0, 1, 2 and 3 MiB), and both files end with
     /// all their bytes: no chunk waits in memory for a later write.
     @Test func everyChunkIsOnDiskBeforeTheNextIsRead() throws {
-        // Arrange
         let scratch = try TestScratch.newFolder(named: "sinks")
         let size = 3 * AttachmentCipher.chunkSize + 17
         let plaintext = Data((0..<(size / 4_096 + 1)).flatMap { [UInt8](repeating: UInt8(truncatingIfNeeded: $0 &* 31 &+ 7), count: 4_096) }.prefix(size))
@@ -73,7 +69,6 @@ struct TransferStreamingTests {
         var stagedSink = try FileAttachmentSink.create(at: ciphertextURL)
         let encryptingSource = WatchingSource(data: plaintext, watching: ciphertextURL)
 
-        // Act
         let encryption = try AttachmentCipher.encrypt(source: encryptingSource, into: &stagedSink)
         try stagedSink.finish()
         let decryptingSource = WatchingSource(data: try Data(contentsOf: ciphertextURL), watching: plaintextURL)
@@ -85,7 +80,6 @@ struct TransferStreamingTests {
         }
         try openedSink.finish()
 
-        // Assert
         let written = [0, 1, 2, 3].map { $0 * AttachmentCipher.chunkSize }
         #expect(encryptingSource.sizesAtReads == written)
         #expect(decryptingSource.sizesAtReads == written)

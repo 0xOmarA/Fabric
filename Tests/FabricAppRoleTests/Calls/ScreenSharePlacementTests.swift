@@ -21,15 +21,12 @@ import Testing
     /// A picked screen places a video call whose capture is the screen with the microphone, and whose invite
     /// describes one `m.screenshare` stream of its own ID with both tracks sending.
     @Test func pickedScreenPlacesACallWithOneScreenShareStream() async throws {
-        // Arrange
         let parts = Parts()
         parts.screens.pick(Self.window)
 
-        // Act
         let outcome = await parts.placement.share(Self.window, with: Self.peer, in: Self.room)
         await parts.registry.deliver(.gatheringComplete, from: MediaSessionID(1))
 
-        // Assert
         guard case .placed(let call) = outcome else {
             Issue.record("the call was not placed: \(outcome)")
             return
@@ -49,14 +46,11 @@ import Testing
     /// A selection the picked content does not hold (a cancelled or stale picker result) is refused as no screen:
     /// nothing is prepared and nothing is sent.
     @Test func unknownSelectionIsRefusedBeforeAnythingIsPreparedOrSent() async {
-        // Arrange
         let parts = Parts()
         parts.screens.pick(ScreenShareSelection(contentID: "another-window"))
 
-        // Act
         let outcome = await parts.placement.share(Self.window, with: Self.peer, in: Self.room)
 
-        // Assert
         #expect(outcome == .captureFailed(.noDevice(.screen)))
         #expect(parts.engine.plans.isEmpty)
         #expect(parts.sender.signals.isEmpty)
@@ -64,14 +58,11 @@ import Testing
 
     /// A room that is not one to one places nothing.
     @Test func roomThatIsNotOneToOnePlacesNothing() async {
-        // Arrange
         let parts = Parts()
         parts.screens.pick(Self.window)
 
-        // Act
         let outcome = await parts.placement.share(Self.window, with: .notOneToOne, in: Self.room)
 
-        // Assert
         #expect(outcome == .notOneToOne)
         #expect(parts.engine.plans.isEmpty)
     }
@@ -80,15 +71,12 @@ import Testing
     /// window shows the System Settings alert for the user-declined error only, and nothing is sent, not even a hangup.
     @Test(arguments: [CallMediaFailure.permissionDenied(.screen), .deviceUnavailable(.screen)])
     func refusedCaptureIsTheOutcomeAndSendsNothing(_ failure: CallMediaFailure) async {
-        // Arrange
         let parts = Parts()
         parts.screens.pick(Self.window)
         parts.engine.failPrepare(failure)
 
-        // Act
         let outcome = await parts.placement.share(Self.window, with: Self.peer, in: Self.room)
 
-        // Assert
         #expect(outcome == .captureFailed(failure))
         #expect(parts.sender.signals.isEmpty)
         #expect(await parts.registry.sessions().isEmpty)
@@ -97,7 +85,6 @@ import Testing
     /// Content picked again in the picker is shared in the call placed by sharing: the engine is asked to share
     /// that selection in the call's media session, with no new call prepared.
     @Test func contentPickedAgainIsSharedInTheCallPlacedBySharing() async {
-        // Arrange
         let parts = Parts()
         parts.screens.pick(Self.window)
         let other = ScreenShareSelection(contentID: "window-43")
@@ -105,10 +92,8 @@ import Testing
         _ = await parts.placement.share(Self.window, with: Self.peer, in: Self.room)
         await parts.registry.deliver(.gatheringComplete, from: MediaSessionID(1))
 
-        // Act
         let outcome = await parts.placement.shareAgain(other, in: Self.room)
 
-        // Assert
         #expect(outcome == .sharing)
         #expect(parts.engine.shares == [ScreenShare(session: MediaSessionID(1), selection: other)])
         #expect(parts.engine.plans.count == 1)
@@ -117,16 +102,13 @@ import Testing
     /// Content no longer picked (a cancelled or stale picker result) is refused as no screen without asking the
     /// engine, so a stopped share is never unmuted onto nothing.
     @Test func contentNoLongerPickedIsRefusedWithoutAskingTheEngine() async {
-        // Arrange
         let parts = Parts()
         parts.screens.pick(Self.window)
         _ = await parts.placement.share(Self.window, with: Self.peer, in: Self.room)
         await parts.registry.deliver(.gatheringComplete, from: MediaSessionID(1))
 
-        // Act
         let outcome = await parts.placement.shareAgain(ScreenShareSelection(contentID: "closed-window"), in: Self.room)
 
-        // Assert
         #expect(outcome == .refused(.noDevice(.screen)))
         #expect(parts.engine.shares.isEmpty)
     }

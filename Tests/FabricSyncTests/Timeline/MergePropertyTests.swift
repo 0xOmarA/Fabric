@@ -57,16 +57,13 @@ struct MergePropertyTests {
     /// contradicts the server's order, and fills to the exact history (C45); together they reach every merge
     /// feature.
     @Test func mergeMatchesReferenceModel() async throws {
-        // Arrange
         let fixture = try await TimelineFixture.make()
         let scenarios = Self.mixedCorpus.map { MergeScenario(mix: .mixed, seed: $0, operations: 50) }
 
-        // Act
         let runs = try await fixture.write { txn throws(StoreFailure) in try scenarios.map { scenario throws(StoreFailure) in try scenario.run(&txn) } }
         let failures = zip(scenarios, runs).flatMap { scenario, run in run.failures.map { "seed \(scenario.seed): \($0)" } }
         let reached = runs.reduce(into: Set<MergeFeature>()) { $0.formUnion($1.features) }
 
-        // Assert
         #expect(failures.isEmpty, "\(failures.prefix(3).joined(separator: "\n\n"))")
         #expect(reached.map(\.description).sorted() == Self.sweepFeatures)
     }
@@ -77,16 +74,13 @@ struct MergePropertyTests {
     /// between main's previous end and the spliced events, and the store matches the model (R2-INTEGRITY-01); the
     /// corpus splices islands at the live end and by pages, and races permalinks.
     @Test func syncBatchEventsAlwaysLandInMain() async throws {
-        // Arrange
         let fixture = try await TimelineFixture.make()
         let scenarios = Self.islandCorpus.map { MergeScenario(mix: .islandHeavy, seed: $0, operations: 30) }
 
-        // Act
         let runs = try await fixture.write { txn throws(StoreFailure) in try scenarios.map { scenario throws(StoreFailure) in try scenario.run(&txn) } }
         let failures = zip(scenarios, runs).flatMap { scenario, run in run.failures.map { "seed \(scenario.seed): \($0)" } }
         let reached = runs.reduce(into: Set<MergeFeature>()) { $0.formUnion($1.features) }
 
-        // Assert
         #expect(failures.isEmpty, "\(failures.prefix(3).joined(separator: "\n\n"))")
         #expect(reached.map(\.description).sorted() == Self.sweepFeatures)
     }
@@ -106,14 +100,12 @@ struct MergeSweepTool {
     /// `0x1A_0000`: no seed fails, and the corpus of each mix is printed.
     @Test(.enabled(if: ProcessInfo.processInfo.environment[MergeSweepTool.variable] == "1"))
     func mergeSweepNamesFailingSeedsAndPrintsACoveringCorpus() async throws {
-        // Arrange
         let fixture = try await TimelineFixture.make()
         let sweeps = [
             (0..<2_000).map { MergeScenario(mix: .mixed, seed: 0xC45_0000 + UInt64($0), operations: 50) },
             (0..<1_000).map { MergeScenario(mix: .islandHeavy, seed: 0x1A_0000 + UInt64($0), operations: 30) },
         ]
 
-        // Act
         var failures: [String] = []
         for sweep in sweeps {
             var reachedBySeed: [UInt64: Set<MergeFeature>] = [:]
@@ -130,7 +122,6 @@ struct MergeSweepTool {
             print("merge sweep \(sweep.first?.mix ?? .mixed): corpus \(Self.greedyCover(reachedBySeed).map { "0x" + String($0, radix: 16, uppercase: true) })")
         }
 
-        // Assert
         #expect(failures.isEmpty, "\(failures.prefix(3).joined(separator: "\n\n"))")
     }
 

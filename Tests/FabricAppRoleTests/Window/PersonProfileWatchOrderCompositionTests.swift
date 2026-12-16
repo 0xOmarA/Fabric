@@ -22,7 +22,6 @@ struct PersonProfileWatchOrderCompositionTests {
     /// herself, and the member change's read shows Tokyo; released, the activation's read shows nothing: Tokyo stays. The
     /// clock first passes the activation spacing in steps under the requests' 30-second deadline.
     @Test func anOlderReadThatEndsLastDoesNotShowItsTimeZone() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
             try await scene.recordFacts(versions: ["v1.16"], capabilities: #"{"capabilities":{}}"#, of: account.key)
             scene.transport.answer(.get, Self.path, status: 200, body: #"{"displayname":"Alice","m.tz":"Europe/Paris"}"#)
@@ -51,7 +50,6 @@ struct PersonProfileWatchOrderCompositionTests {
         await open.scene.settle { gate.waiting == 1 }
         let tokyo = SharedTimeZone(profileValue: "Asia/Tokyo")
 
-        // Act
         open.scene.transport.answer(.get, Self.path, status: 200, body: #"{"displayname":"Alice B","m.tz":"Asia/Tokyo"}"#)
         let renamed = #"{"type":"m.room.member","state_key":"@alice:fabric.test","sender":"@alice:fabric.test","event_id":"$alice2:fabric.test","origin_server_ts":1700000400000,"content":{"membership":"join","displayname":"Alice B"}}"#
         open.scene.transport.answerOnce(
@@ -66,7 +64,6 @@ struct PersonProfileWatchOrderCompositionTests {
         withExtendedLifetime(watch) {}
         await open.close()
 
-        // Assert
         #expect(newer == tokyo)
         #expect(after == tokyo, "the older read showed the time zone it read before the change: \(shown)")
     }

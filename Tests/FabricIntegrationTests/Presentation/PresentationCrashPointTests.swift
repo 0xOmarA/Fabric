@@ -25,7 +25,6 @@ struct PresentationCrashPointTests {
     /// An owner killed at `notify.afterDecisionBeforeAdd` has added nothing of the committed decision; the next owner
     /// adds it exactly once.
     @Test func killAfterTheDecisionBeforeTheAddLeavesOneAddToTheNextOwner() async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "decision-crash")
         let fixture = try await PosterFixture.create(at: root, center: Self.center(in: root))
         try await fixture.createRoom(Self.room, members: [Self.bob])
@@ -35,7 +34,6 @@ struct PresentationCrashPointTests {
         let world = try CrashWorld(root: root)
         let rule = CrashScopeRule(name: "notify.afterDecisionBeforeAdd", match: .every, action: .halt)
 
-        // Act
         let killed = try await world.run(rules: [rule]) { process in
             let owner = try await PosterFixture.adopt(process.incarnation.root, center: Self.center(in: process.incarnation.root))
             process.onEnd { await owner.release() }
@@ -47,7 +45,6 @@ struct PresentationCrashPointTests {
         let state = try Self.center(in: root).state()
         let row = try await next.row(identifier)
 
-        // Assert
         #expect(killed.end.pointName == "notify.afterDecisionBeforeAdd")
         #expect(addsAfterKill == 0)
         #expect(pass.added.map(\.identifier) == [identifier])
@@ -67,7 +64,6 @@ struct PresentationCrashPointTests {
     /// with an alert or without. Each owner prepares its reconciler before it applies anything, as the runtime does.
     @Test(arguments: GapKill.allCases)
     func limitedLiveBatchGapIsPresentedOnceWhereverItsFillIsKilled(kill: GapKill) async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "gap-fill-crash")
         let fixture = try await PosterFixture.create(at: root, center: Self.center(in: root))
         try await fixture.createRoom(Self.room, members: [Self.bob])
@@ -83,7 +79,6 @@ struct PresentationCrashPointTests {
         await fixture.release()
         let world = try CrashWorld(root: root)
 
-        // Act
         let killed = try await world.run(rules: [kill.rule]) { process in
             let owner = try await PosterFixture.adopt(process.incarnation.root, center: Self.center(in: process.incarnation.root))
             process.onEnd { await owner.release() }
@@ -104,7 +99,6 @@ struct PresentationCrashPointTests {
         let adds = try Self.center(in: root).state().adds
         let alerting = adds.filter { $0.request.sound != .none || $0.request.interruption == .active }
 
-        // Assert
         #expect(killed.end.pointName == kill.rule.name)
         #expect(assignment == .assigned(gap: gap, priority: work.priority))
         #expect(candidates.count == 30)
@@ -124,7 +118,6 @@ struct PresentationCrashPointTests {
     /// A journal run killed at `notify.afterNotificationWipeBeforeDelete` has already removed every notification of
     /// the account and kept another account's, so the kill leaves nothing of the account for the deletion to miss.
     @Test func killAfterTheWipeRemovalLeavesNoNotificationOfTheAccount() async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "wipe-crash")
         let wiped = [try Self.identifier(PosterFixture.account, event: 1), try Self.identifier(PosterFixture.account, event: 2)]
         let other = try Self.identifier(PosterFixture.otherAccount, event: 3)
@@ -135,14 +128,12 @@ struct PresentationCrashPointTests {
         let world = try CrashWorld(root: root)
         let rule = CrashScopeRule(name: "notify.afterNotificationWipeBeforeDelete", match: .every, action: .halt)
 
-        // Act
         let killed = try await world.run(rules: [rule]) { process in
             let presenter = RecordingPresenter(center: Self.center(in: process.incarnation.root), build: BuildStamp(bytes: [1]), label: "journal")
             return await NotificationWipe(presenter: presenter).removeDelivered(account: PosterFixture.account)
         }
         let state = try Self.center(in: root).state()
 
-        // Assert
         #expect(killed.end.pointName == "notify.afterNotificationWipeBeforeDelete")
         #expect(Set(state.removals) == Set(wiped))
         #expect(state.delivered.map(\.request.identifier) == [other])

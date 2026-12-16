@@ -31,7 +31,6 @@ struct BootstrapDeviceSignatureTests {
     /// and it ends succeeded with this device's keys on the server signed by the published self-signing key, without ever
     /// waiting for the upload. The own query that follows reads this device back as verified and the item is done.
     @Test func theSilentBootstrapStartsOnlyOnceThisDevicesKeysArePublished() async throws {
-        // Arrange
         let unit = try await SigningUnit.make()
         let commits = unit.feed.subscribeToEveryCommit()
         try await unit.createDevice(requestingUpload: true)
@@ -40,7 +39,6 @@ struct BootstrapDeviceSignatureTests {
         let engine = try unit.engine()
         let loop = try unit.startReadinessLoop()
 
-        // Act
         _ = try await engine.runUntilQuiescent()
         let loopWritesWhileHeld = SigningUnit.readinessWrites(in: commits.drain())
         let bootstrapsWhileHeld = try await unit.liveBootstraps()
@@ -53,7 +51,6 @@ struct BootstrapDeviceSignatureTests {
         let item = try await unit.crossSigningRow()
         let history = try await unit.bootstrapHistory()
 
-        // Assert
         #expect(acquisition == .awaitingUser)
         #expect(loopWritesWhileHeld == 0)
         #expect(bootstrapsWhileHeld == 0)
@@ -76,7 +73,6 @@ struct BootstrapDeviceSignatureTests {
     /// not be signed by, nothing is signed, and no identity operation holds `.serial(.accountSecurity)`; the item stays
     /// pending with no work. Once the server stores keys again, the upload a minute later publishes them.
     @Test func aRefusedKeyUploadStartsNoBootstrapAndIsTriedAgain() async throws {
-        // Arrange
         let unit = try await SigningUnit.make()
         try await unit.createDevice(requestingUpload: true)
         try await unit.ownKeysQueried()
@@ -85,7 +81,6 @@ struct BootstrapDeviceSignatureTests {
         let loop = try unit.startReadinessLoop()
         _ = try await engine.runUntilQuiescent()
 
-        // Act
         unit.server.rejectKeyUploads()
         _ = try await engine.runUntilQuiescent()
         let statesAfterRefusal = try await unit.keyUploadStates()
@@ -102,7 +97,6 @@ struct BootstrapDeviceSignatureTests {
         await unit.stop(loop)
         await engine.stop()
 
-        // Assert
         #expect(statesAfterRefusal == [.pending])
         #expect(deviceKeysAfterRefusal == .found(.uploading))
         #expect(!masterAfterRefusal)
@@ -120,14 +114,12 @@ struct BootstrapDeviceSignatureTests {
     /// signature, which the server accepts, and the bootstrap ends succeeded with this device's keys on the server carrying
     /// a valid signature by the published self-signing key.
     @Test func theDeviceSignatureWaitsForTheKeyUploadThenIsSentOnce() async throws {
-        // Arrange
         let unit = try await SigningUnit.make()
         try await unit.createDevice(requestingUpload: true)
         let bootstrap = try await unit.startBootstrap()
         let engine = try unit.engine()
         let signatureStep = try JournalStepNumber(4)
 
-        // Act
         _ = try await engine.runUntilQuiescent()
         let uploadsWhileHeld = unit.server.signatureUploads
         let statusWhileHeld = try await unit.status(of: bootstrap)
@@ -138,7 +130,6 @@ struct BootstrapDeviceSignatureTests {
         let uploads = unit.server.signatureUploads
         let status = try await unit.status(of: bootstrap)
 
-        // Assert
         #expect(unit.server.publishesMaster)
         #expect(uploadsWhileHeld == [])
         #expect(statusWhileHeld == .running(signatureStep))
@@ -157,7 +148,6 @@ struct BootstrapDeviceSignatureTests {
     /// the server answers the upload, the bootstrap signs again, the server accepts, and it ends succeeded with this device
     /// signed by the published self-signing key.
     @Test func aSignatureRefusedBeforeTheKeysArePublishedWaitsAndSignsOnceTheyLand() async throws {
-        // Arrange
         let unit = try await SigningUnit.make()
         try await unit.createDevice(requestingUpload: true)
         let bootstrap = try await unit.startBootstrap()
@@ -170,7 +160,6 @@ struct BootstrapDeviceSignatureTests {
         let engine = try unit.engine()
         let signatureStep = try JournalStepNumber(4)
 
-        // Act
         _ = try await engine.runUntilQuiescent()
         let uploadsWhileHeld = Array(unit.server.signatureUploads.dropFirst(before))
         let statusWhileHeld = try await unit.status(of: bootstrap)
@@ -181,7 +170,6 @@ struct BootstrapDeviceSignatureTests {
         let uploads = Array(unit.server.signatureUploads.dropFirst(before))
         let status = try await unit.status(of: bootstrap)
 
-        // Assert
         let device = unit.own.device.rawValue
         #expect(uploadsWhileHeld == [DeviceSignatureUpload(device: device, refused: true)])
         #expect(statusWhileHeld == .running(signatureStep))
@@ -198,7 +186,6 @@ struct BootstrapDeviceSignatureTests {
     /// operation keeps waiting and sends no signature for keys the server does not hold. Once the server stores keys
     /// again, the upload a minute later publishes them, and the operation signs this device and ends succeeded.
     @Test func aSignatureWaitOutlivesARefusedKeyUploadAndSignsOnceTheKeysAreStored() async throws {
-        // Arrange
         let unit = try await SigningUnit.make()
         try await unit.createDevice(requestingUpload: true)
         let waiting = try await unit.startBootstrap()
@@ -207,7 +194,6 @@ struct BootstrapDeviceSignatureTests {
         _ = try await engine.runUntilQuiescent()
         let waitingBefore = try await unit.status(of: waiting)
 
-        // Act
         unit.server.rejectKeyUploads()
         _ = try await engine.runUntilQuiescent()
         let statesAfterRefusal = try await unit.keyUploadStates()
@@ -218,7 +204,6 @@ struct BootstrapDeviceSignatureTests {
         _ = try await engine.runUntilQuiescent()
         await engine.stop()
 
-        // Assert
         #expect(waitingBefore == .running(try JournalStepNumber(4)))
         #expect(statesAfterRefusal == [.pending])
         #expect(waitingAfterRefusal == .running(try JournalStepNumber(4)))
@@ -233,19 +218,16 @@ struct BootstrapDeviceSignatureTests {
     /// no wait for the keys, so the bootstrap ends `deviceSignatureNotVisible` after exactly one signature upload, without
     /// waiting on the key upload.
     @Test func aRefusedSignatureOfPublishedKeysEndsTheOperationAfterOneUpload() async throws {
-        // Arrange
         let unit = try await SigningUnit.make(holdingKeyUploads: false, refusingEverySignature: true)
         try await unit.createDevice(requestingUpload: true)
         let engine = try unit.engine()
         _ = try await engine.runUntilQuiescent()
         let keys = try await unit.deviceKeysState()
 
-        // Act
         let bootstrap = try await unit.startBootstrap()
         _ = try await engine.runUntilQuiescent()
         await engine.stop()
 
-        // Assert
         #expect(keys == .found(.published))
         #expect(unit.server.deviceKeys(of: unit.own.device) != nil)
         #expect(unit.server.signatureUploads == [DeviceSignatureUpload(device: unit.own.device.rawValue, refused: true)])

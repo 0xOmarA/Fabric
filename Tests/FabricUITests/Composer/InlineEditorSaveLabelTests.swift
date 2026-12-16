@@ -11,7 +11,6 @@ struct InlineEditorSaveLabelTests {
     /// Mistake: the disabled title drawn from the top of its frame, not centred as AppKit centres the enabled one.
     @Test(arguments: [ComponentGalleryAppearance.light, .dark])
     func aDisabledSavesLabelStandsWhereAnEnabledOnesDoes(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: InlineEditorButton.minimumWidth, height: ComposerTextActionMetrics.height)
         let draw = { (enabled: Bool) in
             ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
@@ -21,13 +20,11 @@ struct InlineEditorSaveLabelTests {
             }
         }
 
-        // Act
         let enabled = try #require(draw(true))
         let disabled = try #require(draw(false))
         let enabledInk = try #require(Self.inkRows(of: enabled))
         let disabledInk = try #require(Self.inkRows(of: disabled))
 
-        // Assert
         let enabledMiddle = Double(enabledInk.lowerBound + enabledInk.upperBound) / 2
         let disabledMiddle = Double(disabledInk.lowerBound + disabledInk.upperBound) / 2
         #expect(abs(enabledMiddle - disabledMiddle) <= 1, "enabled ink rows \(enabledInk), disabled \(disabledInk)")

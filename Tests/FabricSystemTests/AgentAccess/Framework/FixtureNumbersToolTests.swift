@@ -14,11 +14,9 @@ struct FixtureNumbersToolTests {
     /// leading to the next and the last page with none; a tampered cursor is refused.
     @Test func pagesListEveryNumberOnceAndATamperedCursorIsRefused() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.read)
             let sequence: JSONObject = ["from": 10, "count": 9]
 
-            // Act
             var pages: [[Int64]] = []
             var cursors: [String] = []
             var arguments = sequence
@@ -37,7 +35,6 @@ struct FixtureNumbersToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(pages == [[10, 11, 12, 13], [14, 15, 16, 17], [18]])
             #expect(cursors.count == 2)
             #expect(tampered == ToolCallAnswer(isError: true, leadingCode: "cursor_invalid"))
@@ -48,7 +45,6 @@ struct FixtureNumbersToolTests {
     /// not from the process (4.8).
     @Test func cursorSurvivesAnAgentRestart() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.read)
             let sequence: JSONObject = ["from": 10, "count": 9]
             let first = try await client.callTool("fixture_numbers", arguments: sequence).member("structured")
@@ -56,7 +52,6 @@ struct FixtureNumbersToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Act
             try await kit.restartAgentAlone()
             let again = try await kit.connect(as: kit.lastApprovedIdentity)
             var arguments = sequence
@@ -65,7 +60,6 @@ struct FixtureNumbersToolTests {
             try await again.disconnect()
             await again.stop()
 
-            // Assert
             #expect(try second.member("numbers").elements().map { try $0.decode(Int64.self, at: "value") } == [14, 15, 16, 17])
         }
     }
@@ -74,7 +68,6 @@ struct FixtureNumbersToolTests {
     /// arguments: the seal binds the client.
     @Test func anotherClientsCursorIsRefused() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let owner = try await kit.client(.read)
             let sequence: JSONObject = ["from": 10, "count": 9]
             let cursor = try await owner.callTool("fixture_numbers", arguments: sequence).member("structured").decode(String.self, at: "next_cursor")
@@ -84,12 +77,10 @@ struct FixtureNumbersToolTests {
             var arguments = sequence
             arguments["cursor"] = .string(cursor)
 
-            // Act
             let answer = ToolCallAnswer(try await other.callTool("fixture_numbers", arguments: arguments))
             try await other.disconnect()
             await other.stop()
 
-            // Assert
             #expect(answer == ToolCallAnswer(isError: true, leadingCode: "cursor_invalid"))
         }
     }
@@ -99,11 +90,9 @@ struct FixtureNumbersToolTests {
     /// the fifth (7.1).
     @Test func pageTheBudgetStopsEndsAtTheLastNumberThatFits() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.read)
             let wide: JSONObject = ["from": 0, "count": 10, "repeats": 5_000, "limit": 10]
 
-            // Act
             let first = try await client.callTool("fixture_numbers", arguments: wide).member("structured")
             var next = wide
             next["cursor"] = .string(try first.decode(String.self, at: "next_cursor"))
@@ -111,7 +100,6 @@ struct FixtureNumbersToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try first.member("numbers").elements().map { try $0.decode(Int64.self, at: "value") } == [0, 1, 2, 3])
             #expect(try second.member("numbers").elements().map { try $0.decode(Int64.self, at: "value") } == [4, 5, 6, 7])
         }
@@ -121,15 +109,12 @@ struct FixtureNumbersToolTests {
     /// in pages of 8 with a `nextCursor`, the last page holding the rest and none.
     @Test func toolsListItselfPagesAtEight() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
 
-            // Act
             let listing = try await client.listing()
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             let pages = try listing.decode([String].self, at: "raw").map { line in try ListedPage(line: line) }
             let total = try listing.decode([String].self, at: "tools").count
             #expect(total > 8)

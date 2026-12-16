@@ -10,15 +10,12 @@ import Testing
 struct SessionEndSentenceTests {
     /// The sentence of every session end, and the exact wording of the refused renewal.
     @Test func everyEndOfSessionCauseHasItsOwnSentence() {
-        // Arrange
         let ends: [SessionPresentation] = [
             .softLoggedOut(.serverRequested), .softLoggedOut(.refreshTokenExpired), .softLoggedOut(.upgradeInterrupted), .deviceRevoked,
         ]
 
-        // Act
         let sentences = ends.map { BannerCopy.text(of: .session($0)) }
 
-        // Assert
         #expect(Set(sentences).count == ends.count, "\(sentences)")
         #expect(sentences.allSatisfy { !$0.isEmpty })
         #expect(

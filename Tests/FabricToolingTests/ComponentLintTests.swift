@@ -7,13 +7,10 @@ import Testing
 struct ComponentLintTests {
     /// A duplicate legacy width and new literals must each fail.
     @Test func screenLiteralsAreRejected() async throws {
-        // Arrange
         let root = try Tooling.copyToScratch(Tooling.lintFixtures.appending(path: "Components", directoryHint: .isDirectory))
 
-        // Act
         let result = try await Tooling.run(Tooling.script("lint.sh"), arguments: ["--root", root.path(percentEncoded: false), "--rules", "L51"])
 
-        // Assert
         #expect(result.status == 1)
         #expect(result.standardOutput.contains("L51 Sources/FabricUI/Screen.swift:3: visual literal [width:13]"))
         #expect(result.standardOutput.contains("[NSColor.red]"))
@@ -26,7 +23,6 @@ struct ComponentLintTests {
 
     /// Replacing the literal and direct drawing with a token and the component makes the same fixture clean.
     @Test func tokenAndComponentCallPassTogether() async throws {
-        // Arrange
         let root = try Tooling.copyToScratch(Tooling.lintFixtures.appending(path: "Components", directoryHint: .isDirectory))
         let screen = root.appending(path: "Sources/FabricUI/Screen.swift")
         let code = """
@@ -34,11 +30,9 @@ struct ComponentLintTests {
             let icon = PersonPictureView(size: .avatar(size), accessibility: .decorative)
             """
 
-        // Act
         try code.write(to: screen, atomically: true, encoding: .utf8)
         let result = try await Tooling.run(Tooling.script("lint.sh"), arguments: ["--root", root.path(percentEncoded: false), "--rules", "L51"])
 
-        // Assert
         #expect(result.status == 0)
         #expect(result.standardOutput.isEmpty)
     }

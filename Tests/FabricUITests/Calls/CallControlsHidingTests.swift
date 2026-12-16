@@ -97,13 +97,10 @@ struct CallControlsHidingTests {
 
     /// The stage follows the pointer over all of itself, also while another app is active.
     @Test func theStageFollowsThePointerOverAllOfItself() throws {
-        // Arrange
         let fixture = makeWindow()
 
-        // Act
         let area = try fixture.motionArea()
 
-        // Assert
         #expect(area.options.isSuperset(of: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect]))
         #expect(area.owner === fixture.controller.view)
     }
@@ -111,10 +108,8 @@ struct CallControlsHidingTests {
     /// The controls hide 3 s after the pointer last moved, not before; a movement within the 3 s starts them again, and
     /// a movement after they hid brings them back.
     @Test func theControlsHideAfterThreeStillSecondsAndComeBackOnMovement() async throws {
-        // Arrange
         let fixture = makeWindow()
 
-        // Act
         try fixture.movePointer()
         await fixture.time.advance(by: .milliseconds(2000))
         let after2s = fixture.chromeShown
@@ -129,7 +124,6 @@ struct CallControlsHidingTests {
         await fixture.time.advance(by: .milliseconds(3100))
         let hiddenAgain = fixture.chromeShown
 
-        // Assert
         #expect(after2s, "the controls hid 2 s after a movement")
         #expect(after2_9sMore, "a movement did not start the 3 s again")
         #expect(!after3_1sStill, "the controls stayed after 3 s without a movement")
@@ -141,16 +135,13 @@ struct CallControlsHidingTests {
 
     /// An expanded voice call keeps its title, size toggle and controls as long as the small one.
     @Test func anExpandedAudioCallKeepsItsControlsAtIdle() async throws {
-        // Arrange
         let fixture = makeWindow(media: .voice, motion: .standard)
         fixture.controller.toggleSize()
 
-        // Act
         try fixture.movePointer()
         await fixture.time.advance(by: .seconds(4))
         let opacity = try fixture.chromeOpacity()
 
-        // Assert
         #expect(fixture.controller.windowSize == .large)
         #expect(fixture.chromeShown)
         #expect(opacity == 1)
@@ -158,7 +149,6 @@ struct CallControlsHidingTests {
 
     /// More shows its open plate immediately and holds its anchor while the capability read waits.
     @Test func pendingMoreReadKeepsOneOpenAnchor() async throws {
-        // Arrange
         let actions = RecordingActions()
         let request = AsyncStream<Bool>.makeStream()
         let result = AsyncStream<KeypadAvailability>.makeStream()
@@ -173,7 +163,6 @@ struct CallControlsHidingTests {
         var reads = request.stream.makeAsyncIterator()
         try fixture.movePointer()
 
-        // Act
         controller.perform(.more)
         let immediate = more.look(of: .main)
         _ = await reads.next()
@@ -187,7 +176,6 @@ struct CallControlsHidingTests {
         let readCount = actions.keypadReadCount
         fixture.menus.close()
 
-        // Assert
         #expect(immediate == .open && chromeHeld)
         #expect(beforeResponse == 0)
         #expect(readCount == 1 && fixture.menus.shown.count == 1)
@@ -197,7 +185,6 @@ struct CallControlsHidingTests {
     /// While More's menu is open the controls stay and More alone shows its open look; when it closes, the look goes at
     /// once and the controls hide 3 s later. The menu still asks the call whether it can send keypad tones as it opens.
     @Test func moreKeepsTheControlsAndItsOpenLookWhileItsMenuIsOpen() async throws {
-        // Arrange
         let fixture = makeWindow()
         let controller = fixture.controller
         let circles = try [CallControl.microphone, .camera, .screenShare, .more].map { try #require(controller.circle(for: $0)) }
@@ -207,7 +194,6 @@ struct CallControlsHidingTests {
         let rest = looks()
         try fixture.movePointer()
 
-        // Act
         controller.button(for: .more)?.performClick(nil)
         let entries = await fixture.menus.next()
         let open = looks()
@@ -220,7 +206,6 @@ struct CallControlsHidingTests {
         await fixture.time.advance(by: .milliseconds(200))
         let later = fixture.chromeShown
 
-        // Assert
         #expect(entries.map(\.title).contains(CallStrings.holdCall), "\(entries)")
         #expect(open == ["rest", "rest", "rest", "rest", "rest", "rest", "open", "rest"], "\(open)")
         #expect(heldOpen, "the controls hid while More's menu was open")
@@ -233,7 +218,6 @@ struct CallControlsHidingTests {
     /// controls stay meanwhile.
     @Test(arguments: [CallControl.microphone, .camera])
     func aChevronShowsItsOpenLookWhileItsDeviceMenuIsOpen(control: CallControl) async throws {
-        // Arrange
         let fixture = makeWindow()
         let controller = fixture.controller
         let circle = try #require(controller.circle(for: control))
@@ -241,7 +225,6 @@ struct CallControlsHidingTests {
         let more = try #require(controller.circle(for: .more))
         try fixture.movePointer()
 
-        // Act
         circle.chevron?.performClick(nil)
         let shown = fixture.menus.shown.count
         let open = (circle.look(of: .chevron), circle.look(of: .main), other.look(of: .chevron), more.look(of: .main))
@@ -250,7 +233,6 @@ struct CallControlsHidingTests {
         fixture.menus.close()
         let closed = circle.look(of: .chevron)
 
-        // Assert
         #expect(shown == 1)
         #expect(open.0 != .rest, "the chevron does not show its menu open")
         #expect(open.1 == .rest && open.2 == .rest && open.3 == .rest, "another control lit: \(open)")
@@ -260,29 +242,23 @@ struct CallControlsHidingTests {
 
     /// While VoiceOver or Full Keyboard Access runs the controls never hide.
     @Test func theControlsStayWhileVoiceOverOrFullKeyboardAccessRuns() async throws {
-        // Arrange
         let fixture = makeWindow()
         fixture.controller.assistiveTechnologyRuns = { true }
 
-        // Act
         try fixture.movePointer()
         await fixture.time.advance(by: .seconds(10))
 
-        // Assert
         #expect(fixture.chromeShown)
         #expect(fixture.controller.controlsHeld)
     }
 
     /// The small window's controls never hide: Slack's mini window keeps its row.
     @Test func theSmallWindowsControlsNeverHide() async throws {
-        // Arrange
         let fixture = makeWindow(media: .voice)
 
-        // Act
         try fixture.movePointer()
         await fixture.time.advance(by: .seconds(10))
 
-        // Assert
         #expect(fixture.controller.windowSize == .small)
         #expect(fixture.controller.controlsShown)
         #expect(!fixture.controller.drawnRow.isEmpty)
@@ -291,7 +267,6 @@ struct CallControlsHidingTests {
     /// Moving the pointer while the controls show lays nothing out; bringing hidden controls back lays the stage out
     /// once. The counts: 200 movements, no layout; one movement after hiding, one layout.
     @Test func movingThePointerLaysNothingOutWhileTheControlsShow() async throws {
-        // Arrange
         let fixture = makeWindow()
         let stage = try #require(fixture.controller.view as? CallStageView)
         var layouts = 0
@@ -301,7 +276,6 @@ struct CallControlsHidingTests {
             laysOut()
         }
 
-        // Act
         for _ in 0..<200 {
             try fixture.movePointer()
             stage.layoutSubtreeIfNeeded()
@@ -314,25 +288,21 @@ struct CallControlsHidingTests {
         stage.layoutSubtreeIfNeeded()
         let bringingBack = layouts
 
-        // Assert
         #expect(whileShown == 0, "\(whileShown) layouts for 200 movements")
         #expect(bringingBack == 1, "\(bringingBack) layouts to bring the controls back")
     }
 
     /// Opening and closing a menu and hiding the controls leave what VoiceOver reads of a control alone.
     @Test func voiceOverReadsTheSameWhileAMenuIsOpen() async throws {
-        // Arrange
         let fixture = makeWindow()
         let more = try #require(fixture.controller.button(for: .more))
         let before = (more.accessibilityLabel(), more.accessibilityRole(), more.isAccessibilityEnabled())
 
-        // Act
         more.performClick(nil)
         _ = await fixture.menus.next()
         let during = (more.accessibilityLabel(), more.accessibilityRole(), more.isAccessibilityEnabled())
         fixture.menus.close()
 
-        // Assert
         #expect(during.0 == before.0 && during.1 == before.1 && during.2 == before.2)
     }
 
@@ -348,12 +318,10 @@ struct CallControlsHidingTests {
     /// middle (eased out), hidden at the end, when the stage takes the window. From the start of the fade a click on
     /// Leave reaches the stage, not Leave.
     @Test func theControlsFadeOutOverAQuarterSecond() async throws {
-        // Arrange
         let fixture = makeWindow(motion: .standard)
         try fixture.movePointer()
         let clickBefore = try fixture.clickOnLeave()
 
-        // Act
         await fixture.time.advance(by: .seconds(3))
         let start = try fixture.chromeOpacity()
         let clickAtStart = try fixture.clickOnLeave()
@@ -364,7 +332,6 @@ struct CallControlsHidingTests {
         let endShown = fixture.chromeShown
         let endOpacities = try fixture.drawnOpacities()
 
-        // Assert
         #expect(clickBefore === fixture.controller.leave)
         #expect(start == 1)
         #expect(clickAtStart === fixture.controller.view, "a control fading out took a click")
@@ -379,13 +346,11 @@ struct CallControlsHidingTests {
     /// A pointer movement brings hidden controls back at once, clickable at once, fading in over `quick` (0.15 s): from
     /// nothing at the start, past half at the middle, whole at the end.
     @Test func theControlsFadeInOverASixthOfASecondAndTakeClicksAtOnce() async throws {
-        // Arrange
         let fixture = makeWindow(motion: .standard)
         try fixture.movePointer()
         await fixture.time.advance(by: .milliseconds(3300))
         let hidden = !fixture.chromeShown
 
-        // Act
         try fixture.movePointer()
         let shownAtOnce = fixture.chromeShown
         let start = try fixture.chromeOpacity()
@@ -395,7 +360,6 @@ struct CallControlsHidingTests {
         await fixture.time.advance(by: .milliseconds(75))
         let end = try fixture.chromeOpacity()
 
-        // Assert
         #expect(hidden)
         #expect(shownAtOnce)
         #expect(start == 0)
@@ -409,13 +373,11 @@ struct CallControlsHidingTests {
     /// A pointer movement in the middle of a fade-out brings the controls straight back: they never hide, take clicks
     /// at once, and fade in from where the fade-out had got to.
     @Test func aMovementInTheMiddleOfAFadeOutBringsTheControlsStraightBack() async throws {
-        // Arrange
         let fixture = makeWindow(motion: .standard)
         try fixture.movePointer()
         await fixture.time.advance(by: .milliseconds(3125))
         let fadingFrom = try #require(try fixture.chromeOpacity())
 
-        // Act
         try fixture.movePointer()
         let click = try fixture.clickOnLeave()
         let start = try fixture.chromeOpacity()
@@ -423,7 +385,6 @@ struct CallControlsHidingTests {
         let after = try fixture.chromeOpacity()
         let shownAfter = fixture.chromeShown
 
-        // Assert
         #expect(fadingFrom < 1 && fadingFrom > 0)
         #expect(click === fixture.controller.leave)
         #expect(start == fadingFrom, "the fade-in did not start from the fade-out's opacity")
@@ -433,17 +394,14 @@ struct CallControlsHidingTests {
 
     /// With Reduce Motion there is no fade: the controls hide at once when the 3 s are up and come back whole at once.
     @Test func withReduceMotionTheControlsHideAndReturnAtOnce() async throws {
-        // Arrange
         let fixture = makeWindow(motion: .reduced)
         try fixture.movePointer()
 
-        // Act
         await fixture.time.advance(by: .seconds(3))
         let hiddenAtOnce = !fixture.chromeShown
         try fixture.movePointer()
         let back = (fixture.chromeShown, try fixture.chromeOpacity())
 
-        // Assert
         #expect(hiddenAtOnce)
         #expect(back.0 && back.1 == 1)
     }
@@ -452,7 +410,6 @@ struct CallControlsHidingTests {
     /// composites without redrawing them. Counted: a fade-out of 16 frames lays the stage out once, when the controls
     /// hide at its end; a fade-in of 10 frames lays it out once, at its start.
     @Test func theFadeLaysNothingOutFrameByFrame() async throws {
-        // Arrange
         let fixture = makeWindow(motion: .standard)
         let stage = try #require(fixture.controller.view as? CallStageView)
         var layouts = 0
@@ -466,7 +423,6 @@ struct CallControlsHidingTests {
         stage.layoutSubtreeIfNeeded()
         layouts = 0
 
-        // Act
         var duringOut = 0
         for _ in 0..<14 {
             await fixture.time.advance(by: CallViewController.fadeFrame)
@@ -485,7 +441,6 @@ struct CallControlsHidingTests {
         }
         let fadeIn = layouts
 
-        // Assert
         #expect(duringOut == 0, "\(duringOut) layouts during the fade-out's frames")
         #expect(fadeOut == 1, "\(fadeOut) layouts for the whole fade-out")
         #expect(fadeIn == 1, "\(fadeIn) layouts for the whole fade-in")

@@ -15,12 +15,10 @@ struct SettingsPaneNamesTests {
 
     /// Every "Settings › …" in the string catalogue and in the string literals of `Sources/` names a pane by its title.
     @Test func everySentenceNamesAPaneByItsTitle() throws {
-        // Arrange
         let titles = SettingsPaneKind.allCases.map(SettingsCopy.title) + [SettingsCopy.accounts]
         let catalogue = try String(contentsOf: Self.root.appending(path: "Localization/en.strings"), encoding: .utf8)
         let sources = try Self.swiftFiles(under: Self.root.appending(path: "Sources"))
 
-        // Act
         var strings = Self.quoted(in: catalogue).map { ("Localization/en.strings", $0) }
         for file in sources {
             let text = try String(contentsOf: file, encoding: .utf8)
@@ -34,7 +32,6 @@ struct SettingsPaneNamesTests {
             Self.paneNames(in: string).filter { named in !titles.contains { Self.names(named, $0) } }.map { "\(place): “…Settings › \($0.prefix(40))…”" }
         }
 
-        // Assert
         #expect(titles.contains("Privacy & security"))
         #expect(wrong.isEmpty, "sentences that name no pane by its title: \(wrong)")
     }

@@ -13,7 +13,6 @@ struct RepairSpillTests {
     /// cut and continues, the next one finds the cut at its first batch, writes nothing and asks for the snapshot
     /// again, and the repair then succeeds with every key of the snapshot and no spill file left.
     @Test func truncatedSpillFileAppliesWholeRecordsThenRefetchesSnapshot() async throws {
-        // Arrange
         let room = try ServerRoom(tag: "cut", head: 11)
         let fixture = try await PaginationFixture.make(room)
         try await fixture.createRoom()
@@ -27,12 +26,10 @@ struct RepairSpillTests {
         try handle.truncate(atOffset: size * 3 / 5)
         try handle.close()
 
-        // Act
         try await driver.finish()
         let keys = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(StateKeyCount.of, NoBindings()).first ?? 0 }
         let spillLeft = FileManager.default.fileExists(atPath: driver.spillFile.path(percentEncoded: false))
 
-        // Assert
         #expect(Array(driver.transactions.map(\.step).prefix(5)) == [.capture, .fetchState, .applyState, .applyState, .fetchState])
         #expect(driver.state == .succeeded)
         #expect(await fixture.server.requests(.state).count == 2)

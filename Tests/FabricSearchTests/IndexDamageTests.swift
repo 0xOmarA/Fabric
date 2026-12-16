@@ -19,11 +19,9 @@ struct IndexDamageTests {
     /// A new message stored after the damage commits: it waits as `search_pending(retry)`, the coverage counts
     /// it pending, the rebuild is requested, and after the drain every message is found again.
     @Test func newMessageAfterFlippedStructureByteCommitsPendingAndRequestsRebuild() async throws {
-        // Arrange
         let damaged = try await Self.damagedStore(.drained)
         let late = TestEvent.text("late", "november arrives late", at: 2_000_000)
 
-        // Act
         try await damaged.store([late], in: Self.room)
         let rows = try await IndexRows.read(damaged, room: Self.room)
         let requested = try await damaged.read { snapshot throws(StoreFailure) in
@@ -34,7 +32,6 @@ struct IndexDamageTests {
         let common = try await damaged.searchAll("common")
         let after = try await IndexRows.read(damaged, room: Self.room)
 
-        // Assert
         #expect(rows.documents == Int64(Self.messageCount))
         #expect(rows.pending == [3: 1])
         #expect(rows.coverage == CoverageRow(indexed: Int64(Self.messageCount), pending: 1, undecryptable: 0, unindexable: 0, reach: 1))
@@ -50,11 +47,9 @@ struct IndexDamageTests {
     /// A redaction after the damage commits and still removes the redacted message's document inline
     /// (SEARCH-04); the rebuild is requested and, after the drain, the redacted message is never found.
     @Test func redactionAfterFlippedStructureByteRemovesDocumentInline() async throws {
-        // Arrange
         let damaged = try await Self.damagedStore(.drained)
         let target = Self.messages()[7]
 
-        // Act
         try await damaged.redact(target, in: Self.room)
         let rows = try await IndexRows.read(damaged, room: Self.room)
         let requested = try await damaged.read { snapshot throws(StoreFailure) in
@@ -63,7 +58,6 @@ struct IndexDamageTests {
         _ = try await damaged.drain()
         let common = try await damaged.searchAll("common")
 
-        // Assert
         #expect(rows.documents == Int64(Self.messageCount - 1))
         #expect(rows.coverage?.indexed == Int64(Self.messageCount - 1))
         #expect(requested == [.messageIndex])
@@ -75,16 +69,13 @@ struct IndexDamageTests {
     /// Messages left for the `searchIndex` job when the damage happens: the job's failing chunk requests the
     /// rebuild instead of backing off, the job yields to it, and the same drain ends with every message indexed.
     @Test func pendingBackfillAfterFlippedStructureByteRequestsRebuildAndDrainsToFullIndex() async throws {
-        // Arrange
         let damaged = try await Self.damagedStore(.pending)
         let before = try await IndexRows.read(damaged, room: Self.room)
 
-        // Act
         let report = try await damaged.drain()
         let after = try await IndexRows.read(damaged, room: Self.room)
         let common = try await damaged.searchAll("common")
 
-        // Assert
         #expect(before.pending == [1: Int64(Self.messageCount - 64)])
         #expect(report.contains(SearchVerificationJob.name))
         #expect(after.documents == Int64(Self.messageCount))
@@ -97,12 +88,10 @@ struct IndexDamageTests {
     /// events wait as `search_pending(retry)` with matching coverage, so the audit finds no mismatch, the rebuild
     /// is requested, and after the drain every message is found again.
     @Test func roomRebuildAfterFlippedStructureByteCommitsPendingAndRequestsRebuild() async throws {
-        // Arrange
         let damaged = try await Self.damagedStore(.drained)
         let index = SearchIndex(
             ownUser: SearchStore.alice, plaintext: damaged.plaintext, clock: FixedSearchReceiveClock(SearchStore.receiveLimit))
 
-        // Act
         try await damaged.write { txn throws(StoreFailure) in
             try index.rebuild(.room(Self.room), in: &txn)
         }
@@ -115,7 +104,6 @@ struct IndexDamageTests {
         let common = try await damaged.searchAll("common")
         let after = try await IndexRows.read(damaged, room: Self.room)
 
-        // Assert
         #expect(rows.documents == 0)
         #expect(rows.pending == [3: Int64(Self.messageCount)])
         #expect(rows.coverage == CoverageRow(indexed: 0, pending: Int64(Self.messageCount), undecryptable: 0, unindexable: 0, reach: 1))

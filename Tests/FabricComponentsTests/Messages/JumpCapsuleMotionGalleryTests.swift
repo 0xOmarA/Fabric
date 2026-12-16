@@ -9,7 +9,6 @@ struct JumpCapsuleMotionGalleryTests {
     /// B-34 keeps the remaining destination usable and in place during the 150 ms removal.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func aDepartingCapsuleKeepsTheSurvivorInPlaceUntilItsFadeEnds(appearance: ComponentGalleryAppearance) async throws {
-        // Arrange
         let bounds = CGRect(x: 0, y: 0, width: 360, height: 56)
         let host = MessageGalleryPictures.panel(bounds)
         host.contentViewMargins = .zero
@@ -26,7 +25,6 @@ struct JumpCapsuleMotionGalleryTests {
             for (pill, frame) in zip(visible, frames) { pill.frame = frame }
         }
 
-        // Act
         unread.offer(in: host, fade: 0)
         mention.offer(in: host, fade: 0.15)
         place()
@@ -59,7 +57,6 @@ struct JumpCapsuleMotionGalleryTests {
             return panel
         })
 
-        // Assert
         try GalleryOutput.messages.save(bitmap, as: "jump-capsule-fading-\(appearance)")
         #expect(entering.duration == 0.15 && leaving.duration == 0.15)
         #expect((entering.fromValue as? Double) == 0 && (leaving.toValue as? Double) == 0)

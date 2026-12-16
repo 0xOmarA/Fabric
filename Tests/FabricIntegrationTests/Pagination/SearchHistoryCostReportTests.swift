@@ -23,7 +23,6 @@ import Testing
 struct SearchHistoryCostReportTests {
     @Test
     func historyFetchCostReport() async throws {
-        // Arrange
         let account = try await SearchCoverageAccount.prepare(suite: "integration")
         let deep = try #require(account.rooms.first { $0.index == 0 })
         let instance = try await TuwunelInstance.start(account.variant)
@@ -36,7 +35,6 @@ struct SearchHistoryCostReportTests {
             }
             let clock = ContinuousClock()
 
-            // Act
             let syncStart = clock.now
             try await parts.syncer.sync(limit: 20)
             let syncTook = syncStart.duration(to: clock.now)
@@ -99,7 +97,6 @@ struct SearchHistoryCostReportTests {
             } while from != nil && rawRequests < 1_000
             let rawTook = rawStart.duration(to: clock.now)
 
-            // Assert
             #expect(reachedStart, "the channel was paged to its start")
             #expect(indexed == Int64(deep.messages), "every message of the channel is indexed")
 

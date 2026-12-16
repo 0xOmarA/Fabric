@@ -17,19 +17,16 @@ import Testing
 struct InterruptedApprovalLaunchTests {
     /// After launch the account's anchor entry holds the approval's MAC as `current`, with no `next` left.
     @Test func launchFinishesAnApprovalWhosePromotionWasInterrupted() async throws {
-        // Arrange
         var staged: GrantAnchorEntry?
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             staged = try await Self.approveWithoutPromotion(scene, account: account.key)
         }
         let account = open.account.key
 
-        // Act
         await open.scene.settle(untilAsync: { ((try? Self.entry(open.scene, account: account)) ?? nil)?.current != nil })
         let after = try Self.entry(open.scene, account: account)
         await open.close()
 
-        // Assert
         #expect(staged?.current == nil)
         #expect(staged?.next != nil)
         #expect(after == GrantAnchorEntry(current: staged?.next, next: nil))

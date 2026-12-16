@@ -13,10 +13,8 @@ struct DesignTokenTests {
     /// opaque increased-contrast wash and dark's stops at 92 percent, 72 percent muting in light, Slack's 75 in dark and
     /// 80 under Increase Contrast, and the six region rows with the neutral limit.
     @Test func themeFieldWashAndLimitsMatchTheSpec() throws {
-        // Arrange
         let theme = try ThemeFixture.decoded()
 
-        // Act
         let base = theme.field.base.map { gradient in gradient.stops.map { "\($0.colour.text)@\($0.location)" } }
         let lifts = theme.field.lifts.map { $0.map { "\($0.colour.text) \($0.centreX),\($0.centreY) \($0.radiusX)x\($0.radiusY) \($0.stops.map { "\($0.alpha)@\($0.location)" })" } }
         let washes = theme.listWash.map { wash -> [String] in
@@ -26,7 +24,6 @@ struct DesignTokenTests {
             }
         }
 
-        // Assert
         #expect(theme.field.base.all.map(\.angle) == [100, 180, 100, 100])
         #expect(base.light == ["#4A154B@0.0", "#3F0E40@0.7", "#3A0C3B@1.0"])
         #expect(base.dark == ["#28062A@0.0", "#260528@1.0"])
@@ -56,16 +53,13 @@ struct DesignTokenTests {
     /// Seven steps with body sizes 11, 12, 13, 15, 17, 21 and 30 pt, the default the fourth with three on either side,
     /// ⌘+ and ⌘− move one step and stop at the ends, and the top factor is exactly 2.0.
     @Test func transcriptScaleHasSevenStepsWithFifteenInTheMiddle() {
-        // Arrange
         let steps = TranscriptScale.allCases
 
-        // Act
         let sizes = steps.map(\.bodyPointSize)
         let defaultIndex = steps.firstIndex(of: .standard)
         let walkUp = sequence(first: TranscriptScale.size11) { $0.larger }.map(\.bodyPointSize)
         let walkDown = sequence(first: TranscriptScale.size30) { $0.smaller }.map(\.bodyPointSize)
 
-        // Assert
         #expect(sizes == [11, 12, 13, 15, 17, 21, 30])
         #expect(defaultIndex == 3)
         #expect(steps.count - 1 - (defaultIndex ?? 0) == defaultIndex)
@@ -82,10 +76,8 @@ struct DesignTokenTests {
     /// count pills), every other role keeps its size, and the global default's 1, 2 and 3 name small, medium and large
     /// with medium for anything else.
     @Test func listFollowsTheSidebarSize() {
-        // Arrange
         let sizes = ListSize.allCases
 
-        // Act
         let rows = sizes.map { TextRole.listRow.style.pointSize(list: $0) }
         let pitches = sizes.map { FabricMetric.listRowPitch($0) }
         let avatars = sizes.map { FabricMetric.listRowAvatar($0) }
@@ -93,7 +85,6 @@ struct DesignTokenTests {
         let fixedRoles = TextRole.allCases.filter { if case .list = $0.style.scaling { false } else { true } }
         let moved = fixedRoles.filter { role in sizes.contains { role.style.pointSize(list: $0) != role.style.pointSize } }
 
-        // Assert
         #expect(rows == [14, 15, 17])
         #expect(pitches == [24, 28, 32])
         #expect(avatars == [14, 16, 20])
@@ -106,16 +97,13 @@ struct DesignTokenTests {
     /// Every role's font is Lato in the role's own weight (Roboto Mono for code), at the role's size, with italic only
     /// where 2.2 allows it (principle 19): a role that falls back to SF Pro, or to another Lato weight, fails.
     @Test @MainActor func fontsAreLatoOrMonaco() {
-        // Arrange
         let faces: [FontWeight: String] = [
             .regular: "Lato-Regular", .medium: "Lato-Medium", .semibold: "Lato-Semibold", .bold: "Lato-Bold", .heavy: "Lato-Heavy", .black: "Lato-Black",
         ]
         let italics: [FontWeight: String] = [.regular: "Lato-Italic", .bold: "Lato-BoldItalic"]
 
-        // Act
         let fonts = TextRole.allCases.map { (role: $0, font: FabricFont.font($0)) }
 
-        // Assert
         #expect(Typeface.registration.isComplete, "\(Typeface.registration)")
         for entry in fonts {
             let style = entry.role.style
@@ -134,17 +122,14 @@ struct DesignTokenTests {
     /// Every system symbol of 2.8 exists on this Mac, and the four custom symbols load from FabricUI's
     /// `Symbols.xcassets` and are not system symbols.
     @Test @MainActor func everySymbolResolvesAndTheCustomSymbolsLoadFromTheCatalogue() {
-        // Arrange
         let names = SymbolName.allCases
 
-        // Act
         let missing = names.filter { FabricSymbol.image(SymbolUse($0, 17)) == nil }
         let customFromSystem = names.filter(\.isCustom).filter { NSImage(systemSymbolName: $0.rawValue, accessibilityDescription: nil) != nil }
         let customFromCatalogue = names.filter(\.isCustom).filter { name in
             SymbolCatalogue.bundle.flatMap { NSImage(symbolName: name.rawValue, bundle: $0, variableValue: 1) } != nil
         }
 
-        // Assert
         #expect(missing.isEmpty, "\(missing)")
         #expect(customFromSystem.isEmpty, "\(customFromSystem)")
         #expect(customFromCatalogue.map(\.rawValue).sorted() == ["fabric.face.smiling", "fabric.face.smiling.badge.plus", "fabric.shield.dotted", "fabric.slash.square"])
@@ -152,20 +137,17 @@ struct DesignTokenTests {
 
     /// A tab can silence its icon without changing the same symbol in the next window.
     @Test @MainActor func eachUseOwnsItsConfiguredSymbol() throws {
-        // Arrange
         let use = SymbolUse(.arrowLeft, 18, .medium)
         let first = try #require(FabricSymbol.image(use))
         let original = first.accessibilityDescription
         let size = first.size
 
-        // Act
         first.accessibilityDescription = "Previous item"
         first.isTemplate = false
         let second = try #require(FabricSymbol.image(use))
         let larger = try #require(FabricSymbol.image(SymbolUse(.arrowLeft, 32, .medium)))
         let hierarchical = try #require(FabricSymbol.image(SymbolUse(.arrowLeft, 18, .medium, rendering: .hierarchical)))
 
-        // Assert
         #expect(second !== first)
         #expect(second.accessibilityDescription == original)
         #expect(second.isTemplate && !hierarchical.isTemplate)
@@ -176,14 +158,11 @@ struct DesignTokenTests {
     /// A symbol given its colour in the configuration keeps the size and weight its use asks for: an 18 pt arrow in a
     /// colour is as large as the 18 pt arrow, not the system's 13 pt one.
     @Test @MainActor func aColouredSymbolKeepsItsSize() throws {
-        // Arrange
         let use = SymbolUse(.arrowLeft, 18, .medium)
 
-        // Act
         let plain = try #require(FabricSymbol.image(use))
         let coloured = try #require(FabricSymbol.image(use, hierarchicalColour: .white))
 
-        // Assert
         #expect(coloured.size == plain.size)
         #expect(coloured.size.width > 18)
     }

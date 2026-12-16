@@ -12,7 +12,6 @@ struct AttemptRunnerTests {
     /// An operation that does not answer ends `timedOut` exactly at the limit, read as soon as the clock moved there,
     /// and its late value is discarded.
     @Test func silentOperationTimesOutWhenTheClockReachesTheLimit() async {
-        // Arrange
         let time = ManualTimeSource()
         let runner = AttemptRunner<Int>(time: time.timeSource)
         let release = EventLatch()
@@ -25,7 +24,6 @@ struct AttemptRunnerTests {
         }
         await time.clock(of: .continuous).sleepers(atLeast: 1)
 
-        // Act
         await time.advance(by: .seconds(30) - .milliseconds(1))
         let justBefore = ends
         await time.advance(by: .milliseconds(1))
@@ -33,7 +31,6 @@ struct AttemptRunnerTests {
         release.open()
         await runner.operationSettled()
 
-        // Assert
         #expect(justBefore.isEmpty)
         #expect(atTheLimit == [.timedOut])
         #expect(ends == [.timedOut])
@@ -48,7 +45,6 @@ struct AttemptRunnerTests {
     /// The settler is a tracked task, so after `settle()` it has either parked in `operationSettled()` or run to its
     /// end; the operation is not tracked, so the test awaits the settler itself once it lets the operation answer.
     @Test func operationSettledWaitsForTheOperationAlone() async {
-        // Arrange
         let time = ManualTimeSource()
         let activity = time.timeSource.activity
         let runner = AttemptRunner<Int>(time: time.timeSource)
@@ -68,14 +64,12 @@ struct AttemptRunnerTests {
         let settling = activity.root("settler", operation: settler)
         await time.settle()
 
-        // Act
         let whileRunning = settled.isOpen
         release.open()
         await settling.value
         let endsWhenSettled = ends
         await time.settle()
 
-        // Assert
         #expect(whileRunning == false)
         #expect(endsWhenSettled == [.finished(7)])
         #expect(time.sleeperCount == 0)
@@ -84,7 +78,6 @@ struct AttemptRunnerTests {
     /// A cancelled attempt is never delivered: its operation stays counted until it returns, and then its value is
     /// discarded.
     @Test func cancelledAttemptIsCountedUntilItReturnsAndNeverDelivered() async {
-        // Arrange
         let time = ManualTimeSource()
         let runner = AttemptRunner<Int>(time: time.timeSource)
         let release = EventLatch()
@@ -97,14 +90,12 @@ struct AttemptRunnerTests {
         }
         await time.clock(of: .continuous).sleepers(atLeast: 1)
 
-        // Act
         runner.cancel()
         await time.settle()
         let whileUnwinding = runner.runningTasks
         release.open()
         await runner.operationSettled()
 
-        // Assert
         #expect(whileUnwinding == 1)
         #expect(ends.isEmpty)
         #expect(runner.discarded == 1)

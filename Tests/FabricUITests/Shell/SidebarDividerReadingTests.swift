@@ -11,13 +11,11 @@ struct SidebarDividerReadingTests {
     /// Mistake: the stop listed by the window's field beside the split group, or missing from the split group, or naming
     /// the field as its parent.
     @Test func theDividerStopIsTheSplitGroupsChild() throws {
-        // Arrange
         let (shell, window) = FieldCoverTests.shell()
         shell.view.layoutSubtreeIfNeeded()
         let stop = shell.sidebarDivider
         let split = shell.split.splitView
 
-        // Act
         let fieldChildren = (shell.field.accessibilityChildren() ?? []).compactMap { $0 as? NSView }
         let splitChildren = (split.accessibilityChildren() ?? []).compactMap { $0 as? NSView }
         let parent = stop.accessibilityParent() as? NSView
@@ -26,7 +24,6 @@ struct SidebarDividerReadingTests {
         let card = shell.conversationCard.view.convert(shell.conversationCard.view.bounds, to: shell.field)
         window.close()
 
-        // Assert
         #expect(!fieldChildren.contains { $0 === stop }, "the field still lists the divider beside the split group")
         #expect(fieldChildren.contains { $0 === split } || fieldChildren.contains { split.isDescendant(of: $0) })
         #expect(stop.isHidden || splitChildren.contains { $0 === stop })

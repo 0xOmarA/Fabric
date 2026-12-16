@@ -12,13 +12,11 @@ struct FieldTests {
     /// The field and the wash carry no animation and draw 0 times while 200 rows scroll in a card over them, and once
     /// per trigger: a size change, an appearance change, a display-options change and a key-state change.
     @Test func fieldIsStatic() {
-        // Arrange
         let shell = OffscreenShell(options: .fixed(.standard))
         shell.display()
         let start = shell.field.drawCount
         let rows = RowsScroller(rows: 200, in: shell.card.contentView)
 
-        // Act
         rows.scrollThroughEveryRow { shell.display() }
         let afterScroll = shell.field.drawCount - start
         shell.window.setContentSize(NSSize(width: 1300, height: 820))
@@ -36,7 +34,6 @@ struct FieldTests {
         let fieldKeys: [String] = shell.field.layer?.animationKeys() ?? []
         let washKeys: [String] = shell.wash.layer?.animationKeys() ?? []
 
-        // Assert
         #expect(rows.scrolled == 200)
         #expect(afterScroll == 0)
         #expect([afterResize, afterAppearance, afterOptions, afterKey] as [Int] == [1, 2, 3, 4])
@@ -50,11 +47,9 @@ struct FieldTests {
     /// read half a point in from the pane's corner, well outside its 6 pt arc (whose 45 degree point lies 1.76 pt in).
     @Test(arguments: [DesignAppearance.light, .dark])
     func listWashMatchesTheField(in appearance: DesignAppearance) throws {
-        // Arrange
         let shell = OffscreenShell(options: .fixed(.standard))
         shell.field.appearance = appearance.appearance
 
-        // Act
         var worst: Double = 0
         var outside: [Double] = []
         for step in WashStep.allCases {
@@ -71,7 +66,6 @@ struct FieldTests {
             outside.append(Double(grid.colour(atPoint: corner).deltaE(to: painter.colour(at: corner))))
         }
 
-        // Assert
         #expect(worst <= 1, "worst ΔE \(worst)")
         #expect(outside.allSatisfy { $0 <= 1 }, "\(outside)")
     }
@@ -80,19 +74,16 @@ struct FieldTests {
     /// OKLCH hue 327 with no lifts; dark draws its radial lift; Increase Contrast and Reduce Transparency draw the flat
     /// form; the inactive veil lowers lightness and chroma; right to left mirrors the gradient.
     @Test func fieldPainterFollowsTheTheme() {
-        // Arrange
         let size = FieldPainter.referenceSize
         func painter(_ appearance: DesignAppearance, _ transparency: TransparencySetting = .standard, _ key: WindowKeyState = .key, _ direction: FieldDirection = .leftToRight) -> FieldPainter {
             FieldPainter(theme: .aubergine, size: size, conditions: FieldConditions(appearance: appearance, transparency: transparency, keyState: key, direction: direction))
         }
 
-        // Act
         let light = painter(.light)
         let railTop = light.colour(at: CGPoint(x: 36, y: 50)), corner = light.colour(at: CGPoint(x: 1439, y: 899))
         let key = painter(.dark).colour(at: CGPoint(x: 330, y: 10)), notKey = painter(.dark, .standard, .notKey).colour(at: CGPoint(x: 330, y: 10))
         let leftToRight = light.colour(at: CGPoint(x: 100, y: 450)), rightToLeft = painter(.light, .standard, .key, .rightToLeft).colour(at: CGPoint(x: 1340, y: 450))
 
-        // Assert
         #expect(railTop.deltaE(to: SRGBValue(hex: 0x4A154B)) < 2.5, "\(String(railTop.hex, radix: 16))")
         #expect(corner.deltaE(to: SRGBValue(hex: 0x3A0C3B)) < 1, "\(String(corner.hex, radix: 16))")
         #expect(abs(railTop.oklch.hue - 327) < 3 && abs(corner.oklch.hue - 327) < 3)

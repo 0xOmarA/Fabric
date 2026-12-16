@@ -19,7 +19,6 @@ struct EncryptionRemindersTests {
 
     /// The reminder each state calls for.
     @Test func eachStateCallsForItsReminderOrNone() throws {
-        // Arrange
         let options = VerificationOptions(verifiers: [try DeviceId("PHONE")], recovery: .configured)
         let missing = EncryptionSetup(recovery: .loaded(.notConfigured))
         let configured = EncryptionSetup(recovery: .loaded(.configured))
@@ -36,10 +35,8 @@ struct EncryptionRemindersTests {
         ]
 
         for (facts, expected) in cases {
-            // Act
             let lines = HealthBanner.tiers(facts).lines.filter { $0 == .thisMacUnverified || $0 == .recoveryNotSetUp }
 
-            // Assert
             #expect(lines == [expected].compactMap { $0 }, "\(facts.identity) \(String(describing: facts.encryption))")
         }
     }
@@ -47,15 +44,12 @@ struct EncryptionRemindersTests {
     /// A closed reminder stays closed while its fact holds, and each draws as the explained banner with its own words,
     /// a lock and its one fix, naming no secret.
     @Test func aReminderDrawsAsTheExplainedBannerAndStaysClosedOnceClosed() throws {
-        // Arrange
         let facts = Self.facts(.verified, EncryptionSetup(recovery: .loaded(.notConfigured)))
 
-        // Act
         let closed = HealthBanner.tiers(facts, dismissed: [.recoveryNotSetUp]).lines
         let recovery = try #require(NotificationsBannerContent.of(.recoveryNotSetUp))
         let verify = try #require(NotificationsBannerContent.of(.thisMacUnverified))
 
-        // Assert
         #expect(!closed.contains(.recoveryNotSetUp))
         #expect(recovery.fix == .setUpRecovery)
         #expect(recovery.link == "Set Up Recovery…")
@@ -71,7 +65,6 @@ struct EncryptionRemindersTests {
     /// the same with Continue…, Create Identity's action, which follows the waiting setup. When Fabric cannot answer
     /// what the server asks, the row says so with no button, and the foot shows no reminder that would only open it.
     @Test @MainActor func anIdentitySetupWaitingForThePersonSaysSoWithContinueOnlyWhenItCanBeAnswered() throws {
-        // Arrange
         let waiting = EncryptionSetup(recovery: .loaded(.notConfigured), identitySetupWaitsForYou: true)
         let overview = { (answerable: Bool) in
             SecurityOverview(
@@ -79,13 +72,11 @@ struct EncryptionRemindersTests {
                 identityPublishing: .waitingForYou(answerable: answerable))
         }
 
-        // Act
         let tiers = HealthBanner.tiers(Self.facts(.noIdentity, waiting))
         let foot = NotificationsBannerContent.of(.identitySetupNeedsYou)
         let answerable = EncryptionRows.thisMac(overview(true))
         let unanswerable = EncryptionRows.thisMac(overview(false))
 
-        // Assert
         #expect(tiers.lines.first == .identitySetupNeedsYou, "\(tiers.lines)")
         #expect(HealthBanner.tiers(Self.facts(.noIdentity, EncryptionSetup(recovery: .loaded(.notConfigured)))).lines.isEmpty)
         #expect(foot?.fix == .continueIdentitySetup)

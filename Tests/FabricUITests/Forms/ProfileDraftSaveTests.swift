@@ -6,7 +6,6 @@ import Testing
 struct ProfileDraftSaveTests {
     /// Each draft's Save.
     @Test func saveWritesOnlyAnEditAndAsksBeforeRemovingTheName() {
-        // Arrange
         var unchanged = PrefsFieldDraft(stored: "Noor Haddad")
         var edited = PrefsFieldDraft(stored: "Noor Haddad")
         edited.text = "Noor H"
@@ -14,13 +13,11 @@ struct ProfileDraftSaveTests {
         emptied.text = ""
         unchanged.text = "Noor Haddad"
 
-        // Act
         let none = unchanged.saving(asksWhenEmpty: true)
         let save = edited.saving(asksWhenEmpty: true)
         let ask = emptied.saving(asksWhenEmpty: true)
         let clear = emptied.saving(asksWhenEmpty: false)
 
-        // Assert
         #expect(!unchanged.isEdited && edited.isEdited && emptied.isEdited)
         #expect(none == .nothing)
         #expect(save == .save("Noor H"))

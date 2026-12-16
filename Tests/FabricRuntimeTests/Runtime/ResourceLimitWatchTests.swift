@@ -23,7 +23,6 @@ struct ResourceLimitWatchTests {
     /// `/sync` refused for a resource limit is the account's `resourceLimited` problem with the contact and the message,
     /// waiting on the sync engine's retry; the next `/sync` the server answers clears it.
     @Test func resourceLimitedSyncIsAnAccountHealthProblemWithTheContact() async throws {
-        // Arrange
         let rig = try LimitRig()
         let changes = rig.board.changes()
         rig.base.script([.limit(Self.limit), .answer(#"{"next_batch":"s1"}"#)])
@@ -31,12 +30,10 @@ struct ResourceLimitWatchTests {
         _ = try? await rig.read(Self.sync)
         let limited = await Self.next(changes, of: rig.account)
 
-        // Act
         _ = try await rig.read(Self.sync)
         let cleared = await Self.next(changes, of: rig.account)
         reporting.cancel()
 
-        // Assert
         #expect(limited == .degraded(.resourceLimited(Self.limit, retry: .syncRetrying)))
         #expect(cleared == .healthy)
         #expect(rig.watch.current == .clear)
@@ -46,7 +43,6 @@ struct ResourceLimitWatchTests {
     /// by itself; a `/whoami` read the limit never refused leaves it, and a later state-changing request (a send into
     /// another room) that the server answers clears it.
     @Test func refusedSendWaitsForTheUserUntilALaterChangeIsAnswered() async throws {
-        // Arrange
         let rig = try LimitRig()
         let changes = rig.board.changes()
         rig.base.script([.limit(Self.limit), .answer(#"{"user_id":"@me:fabric.test"}"#), .answer(#"{"event_id":"$sent:fabric.test"}"#)])
@@ -56,12 +52,10 @@ struct ResourceLimitWatchTests {
         _ = try await rig.read(GetTokenOwner())
         let afterARead = rig.watch.current
 
-        // Act
         _ = try await rig.send(Self.message(in: "!other:fabric.test"))
         let cleared = await Self.next(changes, of: rig.account)
         reporting.cancel()
 
-        // Assert
         #expect(limited == .degraded(.resourceLimited(Self.limit, retry: .awaitingUser)))
         #expect(afterARead == .problem(.resourceLimited(Self.limit, retry: .awaitingUser)))
         #expect(cleared == .healthy)
@@ -70,31 +64,25 @@ struct ResourceLimitWatchTests {
     /// A `/keys/query` is a `POST` the spec defines as a query, so its answer after a send refused for a resource limit
     /// proves nothing about the limit, which still refuses every send: the account stays limited.
     @Test func answeredKeyQueryPostLeavesTheLimitOfARefusedSend() async throws {
-        // Arrange
         let rig = try LimitRig()
         rig.base.script([.limit(Self.limit), .answer(#"{"device_keys":{}}"#)])
         _ = try? await rig.send(Self.message(in: "!refused:fabric.test"))
         let query = QueryKeys(request: QueryKeysRequest(deviceKeys: JSONMap(["@other:fabric.test": [String]()])))
 
-        // Act
         _ = try await rig.read(query)
 
-        // Assert
         #expect(rig.watch.current == .problem(.resourceLimited(Self.limit, retry: .awaitingUser)))
     }
 
     /// The fact is an account problem ranked next to unreadable responses, with a code of its own for each retry, which
     /// `agent_account.problem` and health notices carry.
     @Test func resourceLimitedIsAnAccountProblemRankedAfterUnreadableResponses() {
-        // Arrange
         let waiting = DeliveryProblem.resourceLimited(Self.limit, retry: .syncRetrying)
         let user = DeliveryProblem.resourceLimited(Self.limit, retry: .awaitingUser)
 
-        // Act
         let codes = [waiting.code, user.code]
         let ranks = [DeliveryProblem.serverResponsesUnreadable.rank, waiting.rank, DeliveryProblem.ownershipUnavailable.rank]
 
-        // Assert
         #expect(codes == ["resourceLimited.syncRetrying", "resourceLimited.awaitingUser"])
         #expect(ranks == [10, 11, 12])
         #expect(waiting.scope == .account)

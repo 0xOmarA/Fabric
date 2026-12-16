@@ -23,12 +23,10 @@ struct HeldSendRowTests {
     /// A held message: the line's words, Send Now inline then Delete, the fix menu's Send Now, Delete Message and Copy
     /// with the reason, the VoiceOver line and custom actions; Send Now and Delete reach the timeline with the row.
     @Test func heldMessageOffersSendNowAndDelete() throws {
-        // Arrange
         let row = try TranscriptSendingTests.echo("held", phase: .queued, queue: .parked(.noConnection))
         let handler = SendingRowHandler()
         let view = TranscriptSendingTests.rowView(showing: row, handler: handler)
 
-        // Act
         let words = view.drawnLines.first { $0.style == .failure }?.text
         view.inlineFixButton?.performClick(nil)
         view.inlineDeleteButton?.performClick(nil)
@@ -36,7 +34,6 @@ struct HeldSendRowTests {
         let custom = view.accessibilityCustomActions()?.map(\.name)
         let line = view.failureLineElement?.accessibilityLabel()
 
-        // Assert
         #expect(words == "Not sent. There was no connection for over an hour.")
         #expect(view.inlineFixButton?.title == "Send Now")
         #expect(view.inlineDeleteButton?.title == "Delete" && view.inlineDeleteButton?.accessibilityLabel() == "Delete Message")
@@ -49,15 +46,12 @@ struct HeldSendRowTests {
     /// A held message an older version of Fabric queued (U-A-1): its line says so, not the hour without a connection, with
     /// the same Send Now and Delete, and VoiceOver hears why it was held.
     @Test func aMessageAnOlderVersionQueuedSaysSo() throws {
-        // Arrange
         let row = try TranscriptSendingTests.echo("older", phase: .queued, queue: .parked(.noConnection), writtenInOlderVersion: true)
         let view = TranscriptSendingTests.rowView(showing: row, handler: SendingRowHandler())
 
-        // Act
         let words = view.drawnLines.first { $0.style == .failure }?.text
         let line = view.failureLineElement?.accessibilityLabel()
 
-        // Assert
         #expect(words == "Not sent: it was written in an older version of Fabric.")
         #expect(view.inlineFixButton?.title == "Send Now")
         #expect(view.inlineDeleteButton?.title == "Delete")
@@ -68,14 +62,11 @@ struct HeldSendRowTests {
 
     /// A held room act an older version queued says so; one it can no longer do says that instead.
     @Test func aRoomActAnOlderVersionQueuedSaysSo() throws {
-        // Arrange
         let older = HeldAct(intent: IntentID.random(), act: .invite(try UserId("@ava:example.org")), standing: .stillPossible, reach: .nothingLeft, writtenInOlderVersion: true)
         let gone = HeldAct(intent: older.intent, act: older.act, standing: .noLongerPossible, reach: .nothingLeft, writtenInOlderVersion: true)
 
-        // Act
         let words = [HeldActWords.line(of: older), HeldActWords.reason(of: older), HeldActWords.line(of: gone)]
 
-        // Assert
         #expect(
             words == [
                 "Not done: it was written in an older version of Fabric.",
@@ -87,14 +78,11 @@ struct HeldSendRowTests {
     /// A held message whose request may have left this Mac offers Send Now and no Delete: the cancel would be refused
     /// (`too_late_to_cancel`), so the row never shows a Delete it cannot honour.
     @Test func heldMessageThatMayHaveLeftOffersNoDelete() throws {
-        // Arrange
         var item = try TranscriptSendingTests.echoItem("left", phase: .queued, queue: .parked(.noConnection))
         item.withdrawal = .tooLate
 
-        // Act
         let fixes = try #require(SendingFixes(item, server: "example.org"))
 
-        // Assert
         #expect(fixes.inline == .sendNow)
         #expect(fixes.actions == [.sendNow, .copy])
     }
@@ -103,7 +91,6 @@ struct HeldSendRowTests {
     /// actions while the cancel would be honoured; not once its request may have left, and a waiting file keeps Cancel
     /// Upload in its place.
     @Test func waitingMessageHasDeleteInItsMenu() throws {
-        // Arrange
         let waiting = try TranscriptSendingTests.echo("waiting", phase: .queued, pendingLook: .shown)
         var mayHaveLeft = try TranscriptSendingTests.echoItem("left", phase: .queued)
         mayHaveLeft.withdrawal = .tooLate
@@ -111,14 +98,12 @@ struct HeldSendRowTests {
         let file = try TranscriptSendingTests.echo("file", phase: .queued, media: .file)
         let context = TranscriptSendingTests.context()
 
-        // Act
         let actions = TimelineRowAction.available(for: waiting, in: context)
         let groups = MessageMenu.groups(of: actions)
         let custom = TranscriptSendingTests.rowView(showing: waiting).accessibilityCustomActions()?.map(\.name)
         let leftActions = TimelineRowAction.available(for: leftRow, in: context)
         let fileActions = TimelineRowAction.available(for: file, in: context)
 
-        // Assert
         #expect(actions == [.copy, .deleteUnsent])
         #expect(groups.last?.map(\.title) == ["Delete message"])
         #expect(groups.last?.first?.destructive == true)
@@ -132,19 +117,16 @@ struct HeldSendRowTests {
     /// on the held act's transaction.
     @Test(arguments: [HeldRelationKind.reaction, .edit, .deletion])
     func messageWithAHeldActShowsTheSameLine(_ kind: HeldRelationKind) throws {
-        // Arrange
         let held = HeldRelation(transaction: try TransactionId("held-act"), kind: kind, withdrawal: .possible)
         let row = try Self.message(held: held)
         let handler = SendingRowHandler()
         let view = TranscriptSendingTests.rowView(showing: row, handler: handler)
 
-        // Act
         let words = view.drawnLines.first { $0.style == .failure }?.text
         view.inlineFixButton?.performClick(nil)
         view.inlineDeleteButton?.performClick(nil)
         let label = view.failureLineElement?.accessibilityLabel()
 
-        // Assert
         let noun = switch kind {
         case .reaction: "Reaction"
         case .edit: "Edit"
@@ -162,15 +144,12 @@ struct HeldSendRowTests {
     /// version wrote it, with Send Now and Delete; VoiceOver hears why it was held.
     @Test(arguments: [HeldRelationKind.reaction, .edit, .deletion])
     func aHeldActAnOlderVersionQueuedOnAMessageSaysSo(_ kind: HeldRelationKind) throws {
-        // Arrange
         let held = HeldRelation(transaction: try TransactionId("older-act"), kind: kind, withdrawal: .possible, writtenInOlderVersion: true)
         let view = TranscriptSendingTests.rowView(showing: try Self.message(held: held), handler: SendingRowHandler())
 
-        // Act
         let words = view.drawnLines.first { $0.style == .failure }?.text
         let label = view.failureLineElement?.accessibilityLabel()
 
-        // Assert
         let noun = switch kind {
         case .reaction: "Reaction"
         case .edit: "Edit"
@@ -186,7 +165,6 @@ struct HeldSendRowTests {
     /// In the real timeline window, a held message's row draws its line with Send Now and Delete inside the text column
     /// and inside the row, below the message, in the table's layout; pressing them hands the window the row.
     @Test func heldMessageRowInTheWindow() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!held:example.org")
         try await store.join(room, name: "Held", members: [ListsStore.alice])
@@ -198,7 +176,6 @@ struct HeldSendRowTests {
         let id = TimelineRowID.item(.outgoing(echoes.transaction))
         await Self.run(window) { window.timeline.displayed.contains { $0.id == id } }
 
-        // Act
         let view = try #require(window.rowViews().first { $0.value.item?.id == id }?.value)
         let words = try #require(view.drawnLines.first { $0.style == .failure })
         let send = try #require(view.inlineFixButton)
@@ -206,7 +183,6 @@ struct HeldSendRowTests {
         send.performClick(nil)
         delete.performClick(nil)
 
-        // Assert
         Self.expectLineInside(view, words: words, send: send, delete: delete)
         #expect(words.text == "Not sent. There was no connection for over an hour.")
         #expect(window.actions.performed == [PerformedAction(action: .sendNow, row: id), PerformedAction(action: .deleteUnsent, row: id)])
@@ -218,7 +194,6 @@ struct HeldSendRowTests {
     /// store as the app reads it) draws "Reaction not sent…" with Send Now and Delete in its row's layout, and the row
     /// hands the window the held reaction's transaction.
     @Test func messageWithAHeldReactionInTheWindow() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!reacted:example.org")
         try await store.join(room, name: "Reacted", members: [ListsStore.alice])
@@ -229,7 +204,6 @@ struct HeldSendRowTests {
         let window = TimelineWindow(store: store)
         let id = TimelineRowID.item(.event(target))
 
-        // Act
         _ = await window.show(room)
         await Self.run(window) { window.timeline.displayed.contains { $0.id == id && SendingFixes.heldWords(of: $0) != nil } }
         let view = try #require(window.rowViews().first { $0.value.item?.id == id }?.value)
@@ -239,7 +213,6 @@ struct HeldSendRowTests {
         send.performClick(nil)
         let item = try #require(view.item)
 
-        // Assert
         Self.expectLineInside(view, words: words, send: send, delete: delete)
         #expect(words.text == "Reaction not sent. There was no connection for over an hour.")
         #expect(window.actions.performed == [PerformedAction(action: .sendNow, row: id)])
@@ -252,7 +225,6 @@ struct HeldSendRowTests {
     /// the row says "Too late to delete: it may already have been sent." in grey under it, its menu and VoiceOver actions
     /// offer no Delete, and VoiceOver hears the sentence; before, it offered Delete.
     @Test func aRefusedDeleteSaysSoAndTheRowOffersNoDelete() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!refused:example.org")
         try await store.join(room, name: "Refused", members: [ListsStore.alice])
@@ -266,7 +238,6 @@ struct HeldSendRowTests {
         let before = try #require(window.timeline.displayed.first { $0.id == id })
         let context = TranscriptSendingTests.context()
 
-        // Act
         model.noteRefusedDelete(echoes.transaction)
         await Self.run(window) {
             guard case .outgoing(let echo)? = window.timeline.displayed.first(where: { $0.id == id })?.content else {
@@ -279,7 +250,6 @@ struct HeldSendRowTests {
         let words = view.drawnLines.first { $0.text == "Too late to delete: it may already have been sent." }
         let label = view.accessibilityLabel()
 
-        // Assert
         #expect(TimelineRowAction.available(for: before, in: context).contains(.deleteUnsent))
         #expect(!TimelineRowAction.available(for: after, in: context).contains(.deleteUnsent))
         #expect(words?.style == .secondary)
@@ -294,7 +264,6 @@ struct HeldSendRowTests {
     /// the row, both handed to the window with the row; VoiceOver hears the line, and the Delete is the plain "Delete". An
     /// act whose time passed (the account left) offers Delete alone.
     @Test func aHeldActShowsItsLineInTheConversation() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!acts:example.org")
         try await store.join(room, name: "Acts", members: [ListsStore.alice])
@@ -307,7 +276,6 @@ struct HeldSendRowTests {
         let id = TimelineRowID.item(.outgoing(act.rowTransaction))
         await Self.run(window) { window.timeline.displayed.contains { $0.id == id } }
 
-        // Act
         let view = try #require(window.rowViews().first { $0.value.item?.id == id }?.value)
         let words = try #require(view.drawnLines.first { $0.style == .failure })
         let send = try #require(view.inlineFixButton)
@@ -321,7 +289,6 @@ struct HeldSendRowTests {
         goneEcho.heldAct = gone
         let goneFixes = try #require(SendingFixes(goneEcho, server: "example.org"))
 
-        // Assert
         Self.expectLineInside(view, words: words, send: send, delete: delete)
         #expect(words.text == "Not done. There was no connection for over an hour.")
         #expect(label.contains("Invite @ava:example.org"))
@@ -340,7 +307,6 @@ struct HeldSendRowTests {
     /// line and no Try Again; its menu and VoiceOver offer Delete, which hands the window the row, and VoiceOver hears
     /// the wait.
     @Test func aRoomActWaitingBehindAFailedMessageSaysSo() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!waiting-act:example.org")
         try await store.join(room, name: "Waiting", members: [ListsStore.alice])
@@ -353,7 +319,6 @@ struct HeldSendRowTests {
         let id = TimelineRowID.item(.outgoing(act.rowTransaction))
         await Self.run(window) { window.timeline.displayed.contains { $0.id == id } }
 
-        // Act
         let view = try #require(window.rowViews().first { $0.value.item?.id == id }?.value)
         let lines = view.drawnLines.map(\.text)
         let failure = view.drawnLines.first { $0.style == .failure }
@@ -361,7 +326,6 @@ struct HeldSendRowTests {
         actions.first { $0.name == "Delete" }.map { _ = $0.handler?() }
         let label = TranscriptSendingTests.withoutIsolates(view.accessibilityLabel() ?? "")
 
-        // Assert
         #expect(lines.contains("Waiting behind a message that was not sent"))
         #expect(failure == nil)
         #expect(view.inlineFixButton == nil)

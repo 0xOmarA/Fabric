@@ -23,12 +23,10 @@ import Testing
     /// `outsideTheBundledApp`, never a device's own failure: it asks the system nothing, creates no factory, and a
     /// ring's prewarm creates none either.
     @Test func engineForTheMacsDevicesRefusesEveryCallInATestProcess() async {
-        // Arrange
         let access = AskedAccess()
         let engine = WebRTCCallEngine(configuration: .app, time: ManualTimeSource().timeSource, access: access)
         let voice = CapturePlan(audio: .microphone, video: .none)
 
-        // Act
         engine.prewarm()
         let afterPrewarm = engine.audioDevices()
         let listening = await #expect(throws: CallMediaFailure.self) {
@@ -38,7 +36,6 @@ import Testing
             try await engine.prepare(MediaSessionRequest(iceServers: [], capture: voice))
         }
 
-        // Assert
         #expect(afterPrewarm == .noFactory)
         #expect(listening == .outsideTheBundledApp)
         #expect(calling == .outsideTheBundledApp)
@@ -51,7 +48,6 @@ import Testing
     /// Mac's devices like a test process, and its calls fail with the gate's own failure and log text, so the refusal
     /// never reads as a microphone, camera or permission fault.
     @Test func unbundledRunFailsAsOutsideTheBundledAppNeverAsADeviceFault() async throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "debug")
         try Data().write(to: folder.appending(path: "Fabric"))
         let unbundled = try #require(Bundle(url: folder))
@@ -60,13 +56,11 @@ import Testing
             [.deviceUnavailable(kind), .noDevice(kind), .permissionDenied(kind)]
         }
 
-        // Act
         let standing = SystemDeviceGate.standing(of: unbundled)
         let failure = await #expect(throws: CallMediaFailure.self) {
             try await engine.prepare(MediaSessionRequest(iceServers: [], capture: CapturePlan(audio: .microphone, video: .none)))
         }
 
-        // Assert
         #expect(standing == .refused)
         #expect(failure == .outsideTheBundledApp)
         #expect(!deviceFaults.contains(.outsideTheBundledApp))
@@ -76,14 +70,11 @@ import Testing
     /// A test engine asks nothing and its screen picker is silent: a pick on it answers `unavailable` at once, shows no
     /// window, and leaves the picker inactive.
     @Test func silentPickerOfATestEngineAnswersEveryPickUnavailable() async throws {
-        // Arrange
         let engine = WebRTCCallEngine(configuration: .automated, time: ManualTimeSource().timeSource)
         let picker = try #require(engine.sharing.picker as? SilentContentSharingPicker)
 
-        // Act
         let pick = await SystemScreenPicker(engine: engine).pick()
 
-        // Assert
         #expect(pick == .unavailable)
         #expect(picker.presents == 1)
         #expect(!picker.isActive)
@@ -94,17 +85,14 @@ import Testing
     /// `SCContentSharingPicker` (a recording stand-in here), is counted as refused and tells the picker's observers it
     /// could not start, which answers a waiting pick `unavailable`; its activity never reaches the system's picker either.
     @Test func systemPickerRefusesEveryPresentInATestProcess() {
-        // Arrange
         let system = RecordingSharingSystem()
         let gated = SystemContentSharingPicker(system: system)
         let observer = StartFailures()
         gated.add(observer)
 
-        // Act
         gated.present()
         gated.isActive = true
 
-        // Assert
         #expect(gated.devices == .refused)
         #expect(gated.refusedPresents == 1)
         #expect(observer.count == 1)
@@ -115,18 +103,15 @@ import Testing
     /// The capture access prompt stands behind the gate: in this test process it answers `denied` without reaching
     /// AVFoundation's prompt (a recording stand-in here).
     @Test func captureAccessPromptIsRefusedInATestProcess() async {
-        // Arrange
         let prompts = Mutex<[String]>([])
         let access = SystemCaptureAccess { type in
             prompts.withLock { $0.append(type.rawValue) }
             return true
         }
 
-        // Act
         let camera = await access.requestAccess(for: .camera)
         let microphone = await access.requestAccess(for: .microphone)
 
-        // Assert
         #expect(access.devices == .refused)
         #expect(camera == .denied)
         #expect(microphone == .denied)
@@ -136,44 +121,35 @@ import Testing
     /// A test engine's factory plays and records through the silent device, which has played and recorded nothing
     /// before any audio flows.
     @Test func automatedEnginePlaysThroughTheSilentDevice() async throws {
-        // Arrange
         let engine = WebRTCCallEngine(configuration: .automated, time: ManualTimeSource().timeSource)
 
-        // Act
         let session = try await engine.prepare(MediaSessionRequest(iceServers: [], capture: Self.listenOnly))
         let devices = engine.audioDevices()
         await engine.end(session)
 
-        // Assert
         #expect(devices == .silent(SilentAudioReading()))
     }
 
     /// Only an application bundle without the suite key may open the Mac's devices: a suite bundle, a folder that is no
     /// application bundle and this test runner's own main bundle are refused.
     @Test func onlyTheShippingAppMayOpenTheMacsDevices() throws {
-        // Arrange
         let shipping = try Self.bundle(named: "Fabric.app", info: ["CFBundleIdentifier": Channel.tests.bundleIdentifier])
         let suite = try Self.bundle(
             named: "Suite.app", info: ["CFBundleIdentifier": Channel.tests.bundleIdentifier, SystemDeviceGate.suiteKey: "gui"])
         let plain = try Self.bundle(named: "Fabric.bundle", info: ["CFBundleIdentifier": Channel.tests.bundleIdentifier])
 
-        // Act
         let standings = [shipping, suite, plain, Bundle.main].map(SystemDeviceGate.standing(of:))
 
-        // Assert
         #expect(standings == [.allowed, .refused, .refused, .refused])
     }
 
     /// The tone the silent device records joins from one tick to the next without a jump, and starts at zero.
     @Test func recordedToneJoinsAcrossTicks() {
-        // Arrange
         let frames = SilentAudioDevice.framesPerTick
 
-        // Act
         let whole = SilentAudioDevice.tone(from: 0, count: 2 * frames)
         let ticks = SilentAudioDevice.tone(from: 0, count: frames) + SilentAudioDevice.tone(from: frames, count: frames)
 
-        // Assert
         #expect(ticks == whole)
         #expect(whole.first == 0)
         #expect(whole.contains { $0 != 0 })

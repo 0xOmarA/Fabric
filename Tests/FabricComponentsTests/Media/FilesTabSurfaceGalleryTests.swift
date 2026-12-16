@@ -8,14 +8,11 @@ import Testing
 struct FilesTabSurfaceGalleryTests {
     /// A column threshold preserves the offset of a tile in the leading visible row; the tiles keep their side across it.
     @Test func reflowKeepsTheLeadingVisibleFile() {
-        // Arrange
         let before = FileGridGeometry(width: 548)
         let after = FileGridGeometry(width: 549)
 
-        // Act
         let offset = after.offset(keeping: 3 * 148 + 6, from: before, itemCount: 30)
 
-        // Assert
         #expect(before.columns == 2 && before.side == 167 && before.height == 140)
         #expect(after.columns == 3 && after.side == 167)
         let expectedRowStart: CGFloat = 2 * 148
@@ -27,13 +24,10 @@ struct FilesTabSurfaceGalleryTests {
     /// when another whole tile fits (B-30: the tiles jumped from 160 to 120 pt for one point of width).
     /// Mistake: tiles stretched to fill the width and shrunk at once when a column was added.
     @Test func aWiderGridNeverShrinksItsTiles() {
-        // Arrange
         let widths = (200...1400).map { CGFloat($0) }
 
-        // Act
         let grids = widths.map { FileGridGeometry(width: $0) }
 
-        // Assert
         let sides = Set(grids.map(\.side))
         #expect(sides == [167], "tile sides seen while widening: \(sides.sorted())")
         #expect(zip(grids, grids.dropFirst()).allSatisfy { $0.columns <= $1.columns })
@@ -42,7 +36,6 @@ struct FilesTabSurfaceGalleryTests {
     /// The same shell measures its header and body around loaded documents, loading, empty and failed content.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func filesShellKeepsItsHeaderWhileContentChanges(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let dark = appearance == .dark || appearance == .increasedDark
         let size = CGSize(width: 600, height: 400)
         let search = NSSearchField()
@@ -77,7 +70,6 @@ struct FilesTabSurfaceGalleryTests {
             grid.addSubview(row)
         }
 
-        // Act
         try Self.record(shell, size: size, appearance: appearance, name: "documents")
         let gridFrame = grid.frame
         let loading = SkeletonPlaceholderView(shapes: loadingFrames.enumerated().map { index, frame in
@@ -104,7 +96,6 @@ struct FilesTabSurfaceGalleryTests {
         shell.showState(failed)
         try Self.record(shell, size: size, appearance: appearance, name: "failed")
 
-        // Assert
         #expect(gridFrame.minY == 122 && gridFrame.maxY == 368)
         #expect(!loading.isDescendant(of: shell) && !empty.isDescendant(of: shell))
         #expect(failed.isDescendant(of: shell) && grid.isHidden)

@@ -23,7 +23,6 @@ struct SidebarListControllerTests {
     /// A slot at the start of Home is a different conversation in DMs. The height,
     /// target of a VoiceOver press and displayed identity must change in the same turn.
     @Test func changingScopeMovesThePressTargetWithTheConversation() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let direct = Self.id("alice"), channel = Self.id("studio")
         try await store.joinAll([ListsRoom(room: channel, name: "Studio"),
@@ -37,7 +36,6 @@ struct SidebarListControllerTests {
         let first = try #require(list.row(of: channel))
         let height = list.table.rect(ofRow: first).height
 
-        // Act
         window.model.setFilter(.people)
         await window.run { list.scope == .directMessages && window.scheduler.state == .paused }
         let index = try #require(list.row(of: direct))
@@ -57,7 +55,6 @@ struct SidebarListControllerTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(dm.0 == direct && dm.1 == .standard && dm.2 > height)
         #expect(person.identifier != room.identifier)
         #expect(opened == direct)
@@ -66,7 +63,6 @@ struct SidebarListControllerTests {
     }
 
     @Test func groupPreviewsNameTheSpeakerWithoutRepeatingOneToOneNames() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let group = Self.id("group"), pair = Self.id("pair")
         try await store.joinAll([
@@ -79,12 +75,10 @@ struct SidebarListControllerTests {
         try await store.sync([ListsMessage("$g1", in: group, body: body), ListsMessage("$p1", in: pair, body: body)])
         let window = RoomListWindow(store: store)
 
-        // Act
         window.model.setFilter(.people)
         await window.run { window.shownRooms.count == 2 && window.scheduler.state == .paused }
         func preview(_ room: RoomId) -> RoomPreview? { window.list.displayed.first { $0.id == room }?.preview }
 
-        // Assert
         #expect(preview(pair) == .text(UserText(body)))
         let first = try #require(preview(group))
         #expect(first == .groupMessage(sender: UserText("Alice"), .text(UserText(body))))
@@ -172,7 +166,6 @@ struct SidebarListControllerTests {
 
     /// An archived private pair and a pair whose peer just left still belong in DMs, including past rejected candidates.
     @Test func unmarkedOneToOneConversationsStayDirectAfterThePeerLeaves() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let archived = Self.id("archived-pair"), active = Self.id("active-pair")
         let publicRoom = Self.id("public-former-pair"), group = Self.id("former-group"), named = Self.id("named-former-pair")
@@ -210,7 +203,6 @@ struct SidebarListControllerTests {
         let archivedSection = Self.index(of: archived, in: .directMessages, list)
         let activeSection = Self.index(of: active, in: .directMessages, list)
 
-        // Act
         try await store.sync([], state: [leave(ListsStore.bob, from: active, id: "$live-leave")])
         await window.run {
             guard case .sentence(.emptyRoom)? = list.displayed.first(where: { $0.id == active })?.title else { return false }
@@ -228,7 +220,6 @@ struct SidebarListControllerTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(archivedSection != nil)
         #expect(activeSection != nil)
         #expect(liveSection != nil)
@@ -244,7 +235,6 @@ struct SidebarListControllerTests {
     /// mode (it took the purple list's Dark Aqua and drew a white title on the light pane), Dark Aqua on the dark one.
     @Test(arguments: [false, true])
     func emptyDirectMessagesButtonFollowsThePanesTone(dark: Bool) async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = Self.id("room")
         try await store.joinAll([ListsRoom(room: room, name: "Room")])
@@ -257,13 +247,11 @@ struct SidebarListControllerTests {
         }
         await window.run { Self.drawn(list).contains(room) && window.scheduler.state == .paused }
 
-        // Act
         list.sidebarPalette = .directMessages(contrast: .standard)
         window.model.setFilter(.people)
         await window.run { state()?.accessibilityLabel()?.hasPrefix("No Direct Messages") == true }
         let button = state()?.buttons.first
 
-        // Assert
         #expect(button?.title == "New Message")
         #expect(button?.appearance?.name == (dark ? .darkAqua : .aqua))
         window.close()
@@ -274,7 +262,6 @@ struct SidebarListControllerTests {
     /// palette dropped the state's record but left its view over the Home rows (V2N-17, the Home list's first rows
     /// overprinted after the switch).
     @Test func homeAfterEmptyDirectMessagesDrawsNoLeftoverEmptyState() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = Self.id("room")
         try await store.joinAll([ListsRoom(room: room, name: "Room")])
@@ -289,7 +276,6 @@ struct SidebarListControllerTests {
         window.model.setFilter(.people)
         await window.run { states().first?.accessibilityLabel()?.hasPrefix("No Direct Messages") == true }
 
-        // Act
         window.model.setFilter(.all)
         await window.run { Self.drawn(list).contains(room) && window.scheduler.state == .paused }
         list.sidebarPalette = .workspace
@@ -298,7 +284,6 @@ struct SidebarListControllerTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(leftover.isEmpty, "\(leftover)")
     }
 
@@ -306,7 +291,6 @@ struct SidebarListControllerTests {
     /// A row chosen by the pointer (a selection no key made) is the open conversation without the keyboard ring, though
     /// the list keeps keyboard focus; the next arrow key draws the ring on the row it moves to (C33, critic A 06:50).
     @Test func aClickedRowDrawsNoKeyboardRingUntilAKeyMoves() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let rooms = (0..<3).map { Self.id("ring\($0)") }
         try await store.joinAll(rooms.enumerated().map { ListsRoom(room: $1, name: "Ring \($0)") })
@@ -321,7 +305,6 @@ struct SidebarListControllerTests {
             charactersIgnoringModifiers: String(UnicodeScalar(NSDownArrowFunctionKey)!), isARepeat: false, keyCode: 125))
         let ringed = { (index: Int) in (list.table.rowView(atRow: index, makeIfNecessary: false) as? RoomListRowView)?.keyboardFocused }
 
-        // Act
         list.table.selectRowIndexes(IndexSet(integer: first), byExtendingSelection: false)
         await window.run { window.scheduler.state == .paused }
         let afterClick = (list.table.hasKeyboardFocus, ringed(first))
@@ -331,13 +314,11 @@ struct SidebarListControllerTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(afterClick == (true, false))
         #expect(afterKey == true)
     }
 
     @Test func emptyFiltersNameTheirScopeAndExposeOnlyAvailableActions() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = Self.id("room"), club = Self.id("club"), unjoined = Self.id("unjoined")
         try await store.joinAll([
@@ -355,11 +336,9 @@ struct SidebarListControllerTests {
         }
         await window.run { Self.drawn(list).contains(room) && window.scheduler.state == .paused }
 
-        // Act
         list.setFilter(.init(unread: true))
         await window.run { state()?.accessibilityLabel() == "No Unread Conversations" }
 
-        // Assert
         #expect(state()?.button == nil)
         list.setFilter(.init(tag: "Work"))
         await window.run { state()?.accessibilityLabel() == "No Conversations Tagged Work" }
@@ -384,7 +363,6 @@ struct SidebarListControllerTests {
     }
 
     @Test func footerKeepsTheSameClearanceAtEveryRowPosition() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = Self.id("room"), direct = Self.id("direct")
         try await store.joinAll([ListsRoom(room: room, name: "Room"), ListsRoom(room: direct, name: "Direct", members: [ListsStore.alice])])
@@ -399,10 +377,8 @@ struct SidebarListControllerTests {
         let following = list.table.rect(ofRow: index + 1)
         let full = list.listFrame.height
 
-        // Act
         list.footerHeight = full - heading.midY - 9
 
-        // Assert
         #expect(list.listFrame.height == heading.midY)
         let edge = try #require(list.view.subviews.compactMap { $0 as? SidebarFooterEdge }.first)
         #expect(edge.frame.minY == list.footerHeight + 8)
@@ -417,7 +393,6 @@ struct SidebarListControllerTests {
 
     /// A growing footer keeps the last channel visible when the list is already at its end.
     @Test func growingFooterKeepsTheLastChannelVisible() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.joinAll((0..<24).map { ListsRoom(room: Self.id("channel-\($0)"), name: "Channel \($0)") })
         let window = RoomListWindow(store: store)
@@ -433,10 +408,8 @@ struct SidebarListControllerTests {
         let before = clip.bounds.maxY - lastRow.maxY
         #expect(list.findField.frame == field && !list.findField.isHidden && !list.topEdge.isHidden)
 
-        // Act
         list.footerHeight = 72
 
-        // Assert
         #expect(list.findField.frame == field && !list.findField.isHidden && !list.topEdge.isHidden)
         #expect(before > 0)
         #expect(abs(clip.bounds.maxY - lastRow.maxY - before) < 1)
@@ -449,7 +422,6 @@ struct SidebarListControllerTests {
     /// client's `com.example.x` are not user tags), a space's kind, a removal's held standing; a space's scope names
     /// it with its topic's first line.
     @Test func rowFactsAreReadFromTheStore() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let open = Self.id("open"), closed = Self.id("closed"), bare = Self.id("bare"), muted = Self.id("muted"), tagged = Self.id("tagged")
         let held = Self.id("held"), space = Self.id("club")
@@ -473,14 +445,12 @@ struct SidebarListControllerTests {
         let items = list.displayed
         let item = { (room: RoomId) in items.first { $0.id == room } }
 
-        // Act
         window.model.setFilter(.space(space))
         await window.run { list.header.title == "Club" && window.scheduler.state == .paused }
         let scope = (list.header.title, list.header.topicText)
         window.close()
         await store.release()
 
-        // Assert
         #expect([open, closed, bare].map { item($0)?.access } == [.open, .closed, .closed])
         #expect([muted, open].map { item($0)?.alerts } == [.hidden, .shown])
         #expect(item(tagged)?.userTags == [RowUserTag(name: TagName(wireValue: "u.work"), displayName: "work", order: 0.25)])
@@ -493,7 +463,6 @@ struct SidebarListControllerTests {
     /// A room in Favourites and Work is two rows: clicking its Work row opens it and keeps that row selected when the
     /// window selects the room it opened and through the next list update; the Favourites copy is not selected.
     @Test func selectingARoomsSecondCopyKeepsThatRow() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let both = Self.id("both"), plain = Self.id("plain")
         try await store.joinAll([ListsRoom(room: both, name: "Both"), ListsRoom(room: plain, name: "Plain")])
@@ -503,7 +472,6 @@ struct SidebarListControllerTests {
         await window.run { Self.index(of: both, in: .userTag("work"), list) != nil && window.scheduler.state == .paused }
         let workRow = try #require(Self.index(of: both, in: .userTag("work"), list))
 
-        // Act
         list.table.selectRowIndexes(IndexSet(integer: workRow), byExtendingSelection: false)
         list.select(both)
         let afterOpen = Self.selectedRow(list)
@@ -521,7 +489,6 @@ struct SidebarListControllerTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(afterOpen == .room(both, .userTag("work")))
         #expect(afterUpdate == .room(both, .userTag("work")))
         #expect(opened == [both])
@@ -543,7 +510,6 @@ struct SidebarListControllerTests {
     /// it out of process: the row, its cell (the row view, which reads nothing itself) and the cell's one element, a
     /// cell element named for the conversation, whose press reports success.
     @Test func pressingARowFromVoiceOverOpensItsConversation() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let first = Self.id("first"), second = Self.id("second")
         try await store.joinAll([ListsRoom(room: first, name: "First"), ListsRoom(room: second, name: "Second")])
@@ -555,7 +521,6 @@ struct SidebarListControllerTests {
         let row = found.element
         let rowView = try #require(list.row(of: second).flatMap { list.table.rowView(atRow: $0, makeIfNecessary: false) })
 
-        // Act
         let pressed = row.accessibilityPerformPress()
         let openedDuringThePress = window.opened.map(\.room)
         await Self.nextMainQueueTurn()
@@ -566,7 +531,6 @@ struct SidebarListControllerTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(pressed && pressedAgain)
         #expect(openedDuringThePress.isEmpty, "the press answers before the list reloads")
         #expect(found.role == .cell)
@@ -578,7 +542,6 @@ struct SidebarListControllerTests {
     /// A room selected from outside the list (⌘K, Go › Next Unread) that sits in a collapsed section shows its row at
     /// once and the read row selected before leaves the collapsed section; under the Unread filter likewise.
     @Test func selectionFromOutsideRelaysTheRowsOut() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let alpha = Self.id("alpha"), beta = Self.id("beta")
         try await store.joinAll([ListsRoom(room: alpha, name: "Alpha"), ListsRoom(room: beta, name: "Beta")])
@@ -586,7 +549,6 @@ struct SidebarListControllerTests {
         let list = window.list
         await window.run { list.displayed.count == 2 && window.scheduler.state == .paused }
 
-        // Act
         list.select(alpha)
         list.toggle(.rooms)
         let collapsedBefore = Self.drawn(list)
@@ -599,7 +561,6 @@ struct SidebarListControllerTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(collapsedBefore == [alpha])
         #expect(collapsedAfter == ([beta], 1))
         #expect(filtered == ([alpha], 1))
@@ -634,7 +595,6 @@ struct SidebarListControllerTests {
     /// The list follows its window's key state: the selected row takes the not-key pill when the window resigns key
     /// and the key pill again when it becomes key.
     @Test func selectedPillFollowsTheWindowsKeyState() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let alpha = Self.id("alpha")
         try await store.join(alpha, name: "Alpha")
@@ -645,7 +605,6 @@ struct SidebarListControllerTests {
         let selected = { (list.table.rowView(atRow: list.table.selectedRow, makeIfNecessary: true) as? RoomListRowView)?.markRow }
         let before = selected()
 
-        // Act
         NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window.window)
         let resigned = selected()
         NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window.window)
@@ -653,7 +612,6 @@ struct SidebarListControllerTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(before == .selected)
         #expect(resigned == .selectedInactive)
         #expect(regained == .selected)
@@ -664,7 +622,6 @@ struct SidebarListControllerTests {
     /// `listTextUnread` and `listMeta` are lighter than the pane and meet 2.6.12 against it, and `listSelectedText`
     /// meets it against `listSelected`.
     @Test func listPaneTextIsLightInBothModes() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.id("alpha"), name: "Alpha")
         let window = RoomListWindow(store: store)
@@ -672,7 +629,6 @@ struct SidebarListControllerTests {
         await window.run { list.displayed.count == 1 && window.scheduler.state == .paused }
         list.setDensity(.compact)
 
-        // Act
         var drawn: [(DesignAppearance, header: UInt32?, name: UInt32?)] = []
         for (name, design) in [(NSAppearance.Name.aqua, DesignAppearance.light), (.darkAqua, .dark)] {
             let appearance = try #require(NSAppearance(named: name))
@@ -686,7 +642,6 @@ struct SidebarListControllerTests {
         window.close()
         await store.release()
 
-        // Assert
         for (design, header, name) in drawn {
             #expect(header == FabricColor.resolved(.listText, in: design).hex, "\(design)")
             #expect(name == FabricColor.resolved(.listText, in: design).hex, "\(design)")
@@ -704,7 +659,6 @@ struct SidebarListControllerTests {
     /// The DMs view lists the server notices room, which `m.direct` does not name, with the direct conversations, and
     /// never a room that is neither.
     @Test func dmsViewListsTheServerNoticesRoom() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let ava = Self.id("ava"), notices = Self.id("notices"), plain = Self.id("plain")
         try await store.joinAll([ListsRoom(room: ava, name: "Ava", members: [ListsStore.alice]), ListsRoom(room: notices, name: "Notices"), ListsRoom(room: plain, name: "Plain")])
@@ -713,14 +667,12 @@ struct SidebarListControllerTests {
         let window = RoomListWindow(store: store)
         let list = window.list
 
-        // Act
         window.model.setFilter(.people)
         await window.run { list.scope == .directMessages && Self.drawn(list).contains(ava) && window.scheduler.state == .paused }
         let shown = Set(Self.drawn(list))
         window.close()
         await store.release()
 
-        // Assert
         #expect(shown == [ava, notices])
     }
 
@@ -731,7 +683,6 @@ struct SidebarListControllerTests {
     /// its room integer is the highest) is read only while the Unread filter is on, which the list passes to its model,
     /// and then without growing the page; the filter lists the unread rooms.
     @Test func sectionsAndFiltersReachRoomsPastTheFirstPage() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let plain = (0...RoomListModel.pageRows).map { Self.id("plain\($0)") }
         let archive = Self.id("archive"), notices = Self.id("notices"), later = Self.id("later"), quiet = Self.id("quiet"), stale = Self.id("stale")
@@ -759,7 +710,6 @@ struct SidebarListControllerTests {
         let section = { list.rows.drop { $0.id != .header(.lowPriority) }.dropFirst().compactMap { $0.item?.id } }
         let collapsed = section()
 
-        // Act
         list.toggle(.lowPriority)
         let expanded = section()
         list.toggle(.lowPriority)
@@ -778,7 +728,6 @@ struct SidebarListControllerTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(firstPage == RoomListModel.pageRows)
         #expect(!staleBefore)
         #expect(archiveRow != nil)
@@ -827,7 +776,6 @@ struct SidebarListControllerTests {
     /// `public` gives `number`, a rule left out gives `number`), and the inviter's display name there names the
     /// preview with their ID ("Bob Stone (@bob:example.org) invited you"), their ID alone without one.
     @Test func invitationRowsReadTheirStrippedState() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let closed = Self.id("closed"), open = Self.id("open"), silent = Self.id("silent")
         let rule = { (rule: String) in #"{"type":"m.room.join_rules","state_key":"","sender":"@bob:example.org","content":{"join_rule":"\#(rule)"}}"# }
@@ -839,12 +787,10 @@ struct SidebarListControllerTests {
         let list = window.list
         await window.run { list.displayed.count == 3 && window.scheduler.state == .paused }
 
-        // Act
         let items = [closed, open, silent].map { room in list.displayed.first { $0.id == room } }
         window.close()
         await store.release()
 
-        // Assert
         #expect(items.map { $0?.access } == [.closed, .open, .open])
         let bobID = try UserId("@bob:example.org")
         #expect(items.first??.preview == .invitation(from: InviterName(user: bobID, name: UserText("Bob Stone"))))
@@ -855,7 +801,6 @@ struct SidebarListControllerTests {
     /// order, holding the subspace's joined rooms and those of its own subspaces; a room two subspaces list shows in
     /// both; Rooms holds the space's own children; the header shows the space menu's chevron.
     @Test func spaceScopeListsSubspaceSectionsFromTheStore() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let club = Self.id("club"), research = Self.id("research"), studio = Self.id("studio"), deep = Self.id("deep")
         let own = Self.id("own"), interviews = Self.id("interviews"), prototypes = Self.id("prototypes"), shared = Self.id("shared")
@@ -871,7 +816,6 @@ struct SidebarListControllerTests {
         await window.run { list.displayed.count == 8 && window.scheduler.state == .paused }
         let homeHasChevron = list.header.chevronShown
 
-        // Act
         window.model.setFilter(.space(club))
         await window.run { list.header.title == "Club" && list.displayed.count == 7 && window.scheduler.state == .paused }
         var sections: [(String, Set<RoomId>)] = []
@@ -886,7 +830,6 @@ struct SidebarListControllerTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(sections.map(\.0) == ["Rooms", "Research", "Studio"])
         #expect(sections.map(\.1) == [[own], [interviews, prototypes, shared], [shared]])
         #expect(homeHasChevron && chevron)
@@ -895,7 +838,6 @@ struct SidebarListControllerTests {
     /// A room the account knocked on is read from the store as a request, not an invitation (3.4.3): its row stands
     /// `knocked` with the "Request sent" preview, after the invitation in Invitations, and not unread.
     @Test func knockedRoomsReadFromTheStoreListAfterInvitations() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let asked = Self.id("asked"), invited = Self.id("invited")
         try await store.knock(asked)
@@ -904,13 +846,11 @@ struct SidebarListControllerTests {
         let list = window.list
         await window.run { list.displayed.count == 2 && window.scheduler.state == .paused }
 
-        // Act
         let item = list.displayed.first { $0.id == asked }
         let drawn = Self.drawn(list)
         window.close()
         await store.release()
 
-        // Assert
         #expect(item?.standing == .knocked && item?.preview == .requestSent)
         #expect(drawn == [invited, asked])
         #expect(item.map(SidebarLayout.isUnread) == false)
@@ -921,7 +861,6 @@ struct SidebarListControllerTests {
     /// read apart), in a space scope any collapsed section (Low Priority starts collapsed). The read then adds them in a
     /// space scope, and in the DMs view (its Unread filter), past the first page, and not without the ask.
     @Test func collapsedSectionsReachUnreadRoomsPastThePage() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let plain = (0...RoomListModel.pageRows).map { Self.id("plain\($0)") }
         let people = (0...RoomListModel.pageRows).map { Self.id("dm\($0)") }
@@ -949,7 +888,6 @@ struct SidebarListControllerTests {
         await window.run { Self.drawn(list).contains(plain[0]) && window.scheduler.state == .paused }
         let home = window.model.unreadRows
 
-        // Act
         list.toggle(.rooms)
         let collapsedHome = window.model.unreadRows
         list.toggle(.rooms)
@@ -962,7 +900,6 @@ struct SidebarListControllerTests {
         let dmReads = (try await read(.people, false).contains(late), try await read(.people, true).contains(late))
         await store.release()
 
-        // Assert
         #expect(!home && collapsedHome && !expandedHome && space)
         #expect(spaceReads == (false, true))
         #expect(dmReads == (false, true))
@@ -971,7 +908,6 @@ struct SidebarListControllerTests {
     /// A space's subspace sections follow its `m.space.child` order (3.5.4, `spaces.md`: by `order`), not their names
     /// or room IDs: Zulu (order "a") before Alpha (order "b").
     @Test func subspaceSectionsFollowTheChildOrder() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let club = Self.id("club"), alpha = Self.id("alpha"), zulu = Self.id("zulu"), inAlpha = Self.id("inalpha"), inZulu = Self.id("inzulu")
         try await store.joinAll([
@@ -983,7 +919,6 @@ struct SidebarListControllerTests {
         let list = window.list
         await window.run { list.displayed.count == 5 && window.scheduler.state == .paused }
 
-        // Act
         window.model.setFilter(.space(club))
         await window.run { list.header.title == "Club" && list.displayed.count == 4 && window.scheduler.state == .paused }
         let headers = list.rows.compactMap { row -> String? in
@@ -992,14 +927,12 @@ struct SidebarListControllerTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(headers == ["Zulu", "Alpha"])
     }
 
     /// Left collapses the selected row's section and Right expands it again (3.4.3, 3.4.10), the row staying
     /// selected; Left on a collapsed section is the table's own key.
     @Test func leftAndRightCollapseAndExpandTheSelectedRowsSection() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let alpha = Self.id("alpha"), beta = Self.id("beta")
         try await store.joinAll([ListsRoom(room: alpha, name: "Alpha"), ListsRoom(room: beta, name: "Beta")])
@@ -1015,7 +948,6 @@ struct SidebarListControllerTests {
                 keyCode: code == NSLeftArrowFunctionKey ? 123 : 124)!
         }
 
-        // Act
         list.table.keyDown(with: key(NSLeftArrowFunctionKey))
         let collapsed = (list.collapsed.contains(.rooms), Self.drawn(list), Self.selectedRow(list))
         let again = list.disclose(.collapse)
@@ -1024,7 +956,6 @@ struct SidebarListControllerTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(collapsed.0 && collapsed.1 == [alpha] && collapsed.2 == .room(alpha, .rooms))
         #expect(!again)
         #expect(!expanded.0 && Set(expanded.1) == [alpha, beta])
@@ -1035,7 +966,6 @@ struct SidebarListControllerTests {
     /// rule), so Up from Zed passes Low Priority's header and Alpha before Rooms' header, which expands Rooms, as Low
     /// Priority, which starts collapsed with no row of its own, is expanded from its header.
     @Test func upAndDownReachSectionHeadersSoAnyCollapsedSectionExpands() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let alpha = Self.id("alpha"), beta = Self.id("beta"), zed = Self.id("zed")
         try await store.joinAll([ListsRoom(room: alpha, name: "Alpha"), ListsRoom(room: beta, name: "Beta"), ListsRoom(room: zed, name: "Zed")])
@@ -1054,7 +984,6 @@ struct SidebarListControllerTests {
         let left = key(NSLeftArrowFunctionKey, 123), right = key(NSRightArrowFunctionKey, 124)
         let down = key(NSDownArrowFunctionKey, 125), up = key(NSUpArrowFunctionKey, 126)
 
-        // Act
         list.table.keyDown(with: left)
         list.table.keyDown(with: down)
         let onLowPriority = (list.focusedHeader, Self.selectedRow(list))
@@ -1070,7 +999,6 @@ struct SidebarListControllerTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(onLowPriority.0 == .lowPriority && onLowPriority.1 == .room(alpha, .rooms))
         #expect(onZed.0 == nil && onZed.1 == .room(zed, .lowPriority) && onZed.2 == [alpha, zed])
         #expect(onRooms == .rooms)
@@ -1087,7 +1015,6 @@ struct SidebarListControllerTests {
     /// A room selected from outside the list (Go › Next Room) takes the keyboard cursor off the section header it was
     /// left on: Down then goes on from the selected row, and Left collapses the selected row's section, not the header's.
     @Test func selectionFromOutsideTakesTheCursorOffAHeader() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let alpha = Self.id("alpha"), beta = Self.id("beta"), gamma = Self.id("gamma"), fav = Self.id("fav")
         try await store.joinAll([alpha, beta, gamma, fav].map { ListsRoom(room: $0, name: Self.name(of: $0)) })
@@ -1099,7 +1026,6 @@ struct SidebarListControllerTests {
         list.table.selectRowIndexes(IndexSet(integer: favRow), byExtendingSelection: false)
         let up = Self.arrow(NSUpArrowFunctionKey, 126), down = Self.arrow(NSDownArrowFunctionKey, 125), left = Self.arrow(NSLeftArrowFunctionKey, 123)
 
-        // Act
         list.table.keyDown(with: up)
         let onHeader = list.focusedHeader
         list.select(beta)
@@ -1111,7 +1037,6 @@ struct SidebarListControllerTests {
         window.close()
         await store.release()
 
-        // Assert
         let rooms = [alpha, beta, gamma].sorted { $0.rawValue < $1.rawValue }
         #expect(onHeader == .favourites)
         #expect(afterSelect == nil)
@@ -1122,7 +1047,6 @@ struct SidebarListControllerTests {
     /// When Up or Down puts the keyboard cursor on a section header, the list tells VoiceOver the header took focus, so
     /// it reads the section's name and state before Left or Right acts on it; the header reports itself focused.
     @Test func headerReachedByTheArrowsTakesVoiceOverFocus() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let alpha = Self.id("alpha"), fav = Self.id("fav")
         try await store.joinAll([alpha, fav].map { ListsRoom(room: $0, name: Self.name(of: $0)) })
@@ -1135,7 +1059,6 @@ struct SidebarListControllerTests {
         list.table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         let before = window.poster.posts.count
 
-        // Act
         list.table.keyDown(with: Self.arrow(NSUpArrowFunctionKey, 126))
         let posted = window.poster.posts.dropFirst(before).filter { $0.notification == .focusedUIElementChanged }
         let views = (0..<list.table.numberOfRows).compactMap { list.table.rowView(atRow: $0, makeIfNecessary: false) as? SidebarSectionHeaderView }
@@ -1144,7 +1067,6 @@ struct SidebarListControllerTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(list.focusedHeader == .rooms)
         #expect(headers == [.rooms], "\(headers)")
         #expect(header?.pressTarget.isAccessibilityFocused() == true)
@@ -1153,7 +1075,6 @@ struct SidebarListControllerTests {
     /// The row holding the list's keyboard cursor draws the focus ring, 2 pt inside its pill (C34, 3.32.5); no other row
     /// does, the ring moves to a header the arrows reach, and it goes when the list loses keyboard focus.
     @Test func keyboardRowDrawsTheFocusRingWhileTheListHasKeyboardFocus() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let alpha = Self.id("alpha"), beta = Self.id("beta"), fav = Self.id("fav")
         try await store.joinAll([alpha, beta, fav].map { ListsRoom(room: $0, name: Self.name(of: $0)) })
@@ -1171,7 +1092,6 @@ struct SidebarListControllerTests {
             }
         }
 
-        // Act
         list.table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         let unfocused = ringed()
         _ = window.window.makeFirstResponder(list.table)
@@ -1187,7 +1107,6 @@ struct SidebarListControllerTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(unfocused.isEmpty)
         #expect(focused == [alpha])
         #expect(ring == pill.insetBy(dx: 3, dy: 3))
@@ -1201,7 +1120,6 @@ struct SidebarListControllerTests {
     /// into view. Down moves the highlight without opening (the owner's rule), so the read conversation stays the open
     /// one and stays listed.
     @Test func downScrollsTheRowItReachedIntoViewWhenTheRowAboveLeaves() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let read = Self.id("aardvark")
         let unread = (0..<20).map { Self.id("room\($0 < 10 ? "0" : "")\($0)") }
@@ -1221,7 +1139,6 @@ struct SidebarListControllerTests {
         window.window.layoutIfNeeded()
         let readListed = Self.index(of: read, in: .rooms, list) != nil
 
-        // Act
         list.table.keyDown(with: Self.arrow(NSDownArrowFunctionKey, 125))
         window.window.layoutIfNeeded()
         let selected = list.table.selectedRow
@@ -1230,7 +1147,6 @@ struct SidebarListControllerTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(readListed)
         #expect(selectedRoom != nil && selectedRoom != read)
         #expect(Self.index(of: read, in: .rooms, list) != nil)
@@ -1240,7 +1156,6 @@ struct SidebarListControllerTests {
     /// The DMs view's Unread switch takes keyboard focus only while Keyboard Navigation is on, as the system switch
     /// does; with it on, the switch draws the focus ring on its capsule and Space flips it, turning the Unread filter on.
     @Test func unreadSwitchTakesKeyboardFocusAndSpaceFlipsIt() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let ava = Self.id("ava")
         try await store.joinAll([ListsRoom(room: ava, name: "Ava", members: [ListsStore.alice])])
@@ -1255,7 +1170,6 @@ struct SidebarListControllerTests {
             with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: " ", charactersIgnoringModifiers: " ",
             isARepeat: false, keyCode: 49)!
 
-        // Act
         toggle.keyboardNavigation = { false }
         let acceptsWithout = toggle.acceptsFirstResponder
         toggle.keyboardNavigation = { true }
@@ -1267,7 +1181,6 @@ struct SidebarListControllerTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(!acceptsWithout && acceptsWith)
         #expect(focused && window.window.firstResponder === toggle)
         #expect(ring == toggle.bounds && toggle.focusRingType != .none)
@@ -1282,7 +1195,6 @@ struct SidebarListControllerTests {
     /// does not hold, and a test window is never ordered in (docs/TESTING.md 2, lint L26). The click is a press and its
     /// release inside, since the switch acts on the release (B-129).
     @Test func clickOnTheUnreadSwitchLeavesKeyboardFocusOnTheList() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let ava = Self.id("ava"), ben = Self.id("ben")
         try await store.joinAll([
@@ -1316,7 +1228,6 @@ struct SidebarListControllerTests {
                 context: nil, characters: String(UnicodeScalar(NSDownArrowFunctionKey)!),
                 charactersIgnoringModifiers: String(UnicodeScalar(NSDownArrowFunctionKey)!), isARepeat: false, keyCode: 125))
 
-        // Act
         let hit = window.window.contentView?.hitTest(down.locationInWindow)
         if let hit, hit.acceptsFirstResponder {
             _ = window.window.makeFirstResponder(hit)
@@ -1333,7 +1244,6 @@ struct SidebarListControllerTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(tableFocused && hit === toggle)
         #expect(state == .on)
         #expect(responder === list.table)
@@ -1343,7 +1253,6 @@ struct SidebarListControllerTests {
     /// A room with no name counts the other members its title lists (the count tile's number, C34): two for a room of
     /// the account, Alice and Bob; a named room counts none.
     @Test func unnamedRoomCountsTheOtherMembersItsTitleLists() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let group = Self.id("group"), named = Self.id("named")
         try await store.joinAll([
@@ -1353,12 +1262,10 @@ struct SidebarListControllerTests {
         let list = window.list
         await window.run { list.displayed.count == 2 && window.scheduler.state == .paused }
 
-        // Act
         let counts = [group, named].map { room in list.displayed.first { $0.id == room }?.otherMembers }
         window.close()
         await store.release()
 
-        // Assert
         #expect(counts == [2, nil])
     }
 
@@ -1366,7 +1273,6 @@ struct SidebarListControllerTests {
     /// once (the header's, a room's and the Rooms section's Add row's), and the rows take C33's and C34's heights, the
     /// Add row a compact row's.
     @Test func heightOfRowIsALookupThroughTheTable() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let rooms = (0..<20).map { Self.id("room\($0)") }
         try await store.joinAll(rooms.enumerated().map { ListsRoom(room: $1, name: "Room \($0)") })
@@ -1374,7 +1280,6 @@ struct SidebarListControllerTests {
         let list = window.list
         await window.run { list.displayed.count == rooms.count && window.scheduler.state == .paused }
 
-        // Act
         list.table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<list.rows.count))
         list.table.reloadData()
         let add = try #require(list.rows.firstIndex { $0.id == .add(.rooms) })
@@ -1384,7 +1289,6 @@ struct SidebarListControllerTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(lookups >= list.rows.count * 2)
         #expect(computed == 3)
         #expect(heights == (28, 68, 28))
@@ -1395,7 +1299,6 @@ struct SidebarListControllerTests {
     /// brings the row back to 74 pt, and its neighbour, which never wrapped, stays 74 pt throughout. The resize typesets
     /// no preview: the lines come from the one-line widths measured before.
     @Test func rowHeightsFollowTheirPreviewsLinesThroughTheTable() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let alpha = Self.id("alpha"), beta = Self.id("beta")
         try await store.joinAll([alpha, beta].map { ListsRoom(room: $0, name: Self.name(of: $0), members: [ListsStore.alice]) })
@@ -1409,7 +1312,6 @@ struct SidebarListControllerTests {
         let short = (height(alpha), height(beta))
         let long = "The quick brown fox jumps over the lazy dog near the riverbank"
 
-        // Act
         try await store.sync([ListsMessage("$a2", in: alpha, body: long, at: 1_700_000_300_000)])
         await window.run { list.displayed.first { $0.id == alpha }.map { RoomListText.preview($0.preview).contains("riverbank") } == true && window.scheduler.state == .paused }
         let wrapped = (height(alpha), height(beta))
@@ -1421,7 +1323,6 @@ struct SidebarListControllerTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(short.0 == 74 && short.1 == 74)
         #expect(wrapped.0 == 96.5 && wrapped.1 == 74)
         #expect(widened.0 == 74 && widened.1 == 74)
@@ -1436,7 +1337,6 @@ struct SidebarListControllerTests {
     /// With the mention in view the capsule stops offering it: it goes, or offers the unread rooms still below (C-421).
     /// The account's own messages: the busy rooms are read, so only the mention calls the capsule (C-421).
     @Test func mentionsCapsuleShowsWhileTheMentionIsOutOfViewAndScrollsToIt() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let rooms = (0..<20).map { Self.id("busy\($0)") }
         let mention = Self.id("mention")
@@ -1464,7 +1364,6 @@ struct SidebarListControllerTests {
         let hostBounds = list.mentionsCapsuleHost.bounds
         let mentionCaption = list.mentionsCapsule.shownCaption
 
-        // Act
         list.mentionsCapsule.button.performClick(nil)
         window.window.layoutIfNeeded()
         let visible = list.table.rows(in: list.table.visibleRect)
@@ -1472,7 +1371,6 @@ struct SidebarListControllerTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(before.0 == false && before.1 == .below)
         #expect(hosted == (true, true))
         #expect(list.mentionsCapsuleHost.identifier?.rawValue == "fabric.design.list-capsule-host")
@@ -1489,7 +1387,6 @@ struct SidebarListControllerTests {
     /// The account's own messages, so these twenty rooms are read and only the waiting one is unread. The capsule lies in
     /// a band below the rows, never on a row in view (the critic's window look at 760 × 480).
     @Test func unreadMessagesBelowTheFoldGetTheCapsuleAndAFootRule() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let rooms = (0..<20).map { Self.id("read\($0)") }
         let waiting = Self.id("waiting")
@@ -1506,7 +1403,6 @@ struct SidebarListControllerTests {
         let rowsFrame = try #require(list.table.enclosingScrollView?.frame)
         let coversRows = list.mentionsCapsuleHost.frame.intersects(rowsFrame)
 
-        // Act
         list.mentionsCapsule.button.performClick(nil)
         window.window.layoutIfNeeded()
         let visible = list.table.rows(in: list.table.visibleRect)
@@ -1514,7 +1410,6 @@ struct SidebarListControllerTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(before.0 == false && before.1 == "Unread messages" && before.2 == .below)
         #expect(before.3 == false && list.footEdge.frame.height == 1)
         #expect(!coversRows, "the capsule lies on rows in view")
@@ -1524,7 +1419,6 @@ struct SidebarListControllerTests {
 
     /// The DMs list leaves space after the final row and puts the jump to an earlier unread at the head.
     @Test func theScrolledDMsListKeepsItsEndInsetAndPointsUpFromTheHead() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let rooms = (0..<20).map { Self.id("direct\($0)") }
         try await store.joinAll(rooms.map { ListsRoom(room: $0, name: Self.name(of: $0), members: [ListsStore.alice]) })
@@ -1542,7 +1436,6 @@ struct SidebarListControllerTests {
         let clip = scroll.contentView
         let dividerAtRest = !list.topEdge.isHidden
 
-        // Act
         list.footerHeight = 36
         let destination = clip.constrainBoundsRect(clip.bounds.offsetBy(dx: 0, dy: list.table.bounds.height))
         clip.scroll(to: destination.origin)
@@ -1560,7 +1453,6 @@ struct SidebarListControllerTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(abs(gap - 10) < 0.5)
         #expect(above && atHead && reached)
         #expect(!dividerAtRest && topRule && !doubleFooterRule)
@@ -1601,7 +1493,6 @@ struct SidebarListControllerTests {
     /// A section header scrolled out of view whose "first" flag changes (Favourites appears above Rooms) is asked for
     /// its new height: Rooms' header grows from 28 to 38 pt though its view was not loaded.
     @Test func scrolledOffHeaderTakesItsNewHeight() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let rooms = (0..<40).map { Self.id("room\($0)") }
         try await store.joinAll(rooms.enumerated().map { ListsRoom(room: $1, name: "Room \($0)") })
@@ -1614,7 +1505,6 @@ struct SidebarListControllerTests {
         let unloaded = list.table.rowView(atRow: try checkedRow(0, of: list.table.numberOfRows, "the sidebar"), makeIfNecessary: false) == nil
         let firstHeight = list.table.rect(ofRow: 0).height
 
-        // Act
         try await store.syncRoomAccountData(rooms[39], type: "m.tag", content: #"{"tags":{"m.favourite":{}}}"#)
         await window.run { list.rows.first?.id == .header(.favourites) && window.scheduler.state == .paused }
         let roomsHeader = try #require(list.rows.firstIndex { $0.id == .header(.rooms) })
@@ -1622,7 +1512,6 @@ struct SidebarListControllerTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(unloaded)
         #expect(firstHeight == 28)
         #expect(grown == 38)
@@ -1631,7 +1520,6 @@ struct SidebarListControllerTests {
     /// Starring the open conversation far down the list moves its row into Favourites at the top; the header and the
     /// selected row come into view together, so the person still sees the room they are in (B-106).
     @Test func starringTheOpenRoomKeepsItsRowInView() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let rooms = (0..<40).map { Self.id("room\($0)") }
         try await store.joinAll(rooms.enumerated().map { ListsRoom(room: $1, name: "Room \($0)") })
@@ -1645,7 +1533,6 @@ struct SidebarListControllerTests {
         window.window.layoutIfNeeded()
         let visibleBefore = list.table.rows(in: list.table.visibleRect).contains(before)
 
-        // Act
         try await store.syncRoomAccountData(chosen, type: "m.tag", content: #"{"tags":{"m.favourite":{}}}"#)
         await window.run { list.rows.first?.id == .header(.favourites) && window.scheduler.state == .paused }
         window.window.layoutIfNeeded()
@@ -1656,7 +1543,6 @@ struct SidebarListControllerTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(visibleBefore && before > 20)
         #expect(after.map { visible.contains($0) } == true && selected == after)
         #expect(header.map { visible.contains($0) } == true)
@@ -1666,7 +1552,6 @@ struct SidebarListControllerTests {
     /// Slack swaps its lists: Home lists Favourites above Rooms (38 pt with the gap above); in the space Rooms is first
     /// and its row view is 28 pt the moment the rows change, the first room's row starting where it ends.
     @Test func headerThatBecomesFirstTakesItsHeightAtOnceWhenTheScopeChanges() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let club = Self.id("club"), own = Self.id("own"), favourite = Self.id("favourite")
         try await store.joinAll([
@@ -1679,7 +1564,6 @@ struct SidebarListControllerTests {
         let homeRooms = try #require(list.rows.firstIndex { $0.id == .header(.rooms) })
         let before = list.table.rect(ofRow: homeRooms).height
 
-        // Act
         window.model.setFilter(.space(club))
         var after: (header: NSRect?, expected: NSRect, room: NSRect?)?
         await window.frames.run {
@@ -1696,7 +1580,6 @@ struct SidebarListControllerTests {
         window.close()
         await store.release()
 
-        // Assert
         let changed = try #require(after)
         #expect(before == 38)
         #expect(changed.expected.height == 28)
@@ -1709,7 +1592,6 @@ struct SidebarListControllerTests {
     /// box (Slack's 4 pt gap and its list's 6 pt lead), the DMs view's 5 pt under it; light and dark alike. The field
     /// reads "Find a conversation…" in Home and "Find a DM…" in the DMs view, and the header draws no rule.
     @Test func listHeaderEndsInSlacksFindField() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.id("alpha"), name: "Alpha")
         let window = RoomListWindow(store: store)
@@ -1718,7 +1600,6 @@ struct SidebarListControllerTests {
         let scroll = try #require(list.table.enclosingScrollView)
         let field = list.findField
 
-        // Act
         var home: [(DesignAppearance, box: NSRect, header: NSRect, list: NSRect, words: String?, variant: SidebarFindField.Variant)] = []
         for (name, design) in [(NSAppearance.Name.aqua, DesignAppearance.light), (.darkAqua, .dark)] {
             window.window.appearance = NSAppearance(named: name)
@@ -1733,7 +1614,6 @@ struct SidebarListControllerTests {
         window.close()
         await store.release()
 
-        // Assert
         for drawn in home {
             #expect(drawn.box == NSRect(x: drawn.header.minX + 8, y: drawn.header.minY - 36, width: drawn.header.width - 16, height: 28), "\(drawn.0)")
             #expect(drawn.list.maxY == drawn.box.minY - 10, "\(drawn.0)")
@@ -1746,7 +1626,6 @@ struct SidebarListControllerTests {
     /// The list header's scope name opens the scope's menu: the account menu in the whole account, as Slack's workspace
     /// name opens its workspace menu; the space's own menu in a space; nothing in the DMs view.
     @Test func scopeNameOpensTheScopesMenu() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let club = Self.id("club"), own = Self.id("own")
         try await store.joinAll([ListsRoom(room: own, name: "Own"), ListsRoom(room: club, name: "Club", kind: .space, children: [own])])
@@ -1761,7 +1640,6 @@ struct SidebarListControllerTests {
         }
         await window.run { list.displayed.count == 2 && window.scheduler.state == .paused }
 
-        // Act
         let home = list.header.scopeButton.scopeMenu()
         window.model.setFilter(.space(club))
         await window.run { list.scope != .account && window.scheduler.state == .paused }
@@ -1772,7 +1650,6 @@ struct SidebarListControllerTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(home === account)
         #expect(space?.title == "space \(club.rawValue)" && asked == [club])
         #expect(dms == nil)

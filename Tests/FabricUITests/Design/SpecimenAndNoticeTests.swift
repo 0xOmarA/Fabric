@@ -18,10 +18,8 @@ struct SpecimenAndNoticeTests {
     /// those fills, as the selected row's text sits on its pill.
     @Test(arguments: DesignAppearance.allCases)
     func typographySpecimensSitOnTheSurfacesTheirRolesAreReadOn(in appearance: DesignAppearance) throws {
-        // Arrange
         let cells = ComponentGallery.cells(of: .typography, appearance: appearance, options: .standard)
 
-        // Act
         var ratios: [String: CGFloat] = [:]
         for cell in cells {
             let label = try #require(TestViews.all(in: cell.view).compactMap { $0 as? NSTextField }.first, "\(cell.state)")
@@ -32,7 +30,6 @@ struct SpecimenAndNoticeTests {
             ratios[cell.state] = ink.over(backdrop).contrast(with: backdrop)
         }
 
-        // Assert
         let illegible = ratios.filter { $0.value < 3 }.mapValues { ($0 * 100).rounded() / 100 }
         #expect(illegible.isEmpty, "\(illegible)")
         #expect(ratios.count == GallerySamples.typographyStates.count)
@@ -42,12 +39,10 @@ struct SpecimenAndNoticeTests {
     /// since the request is the other person's own message; 3.14.6: an identity change keeps "Only visible to you"
     /// after the `eye`. Both labels start the text column, and VoiceOver reads the label before the sentence.
     @Test func verificationRequestBandNamesTheRequestAndNeverClaimsToBePrivate() throws {
-        // Arrange
         let actions = [StateAction(title: "Ignore") {}, StateAction(title: "Verify…") {}]
         let request = LocalNoticeBandView(notice: .verificationRequest(time: "9:41 AM"), sentence: "Ava Chen wants to verify.", detail: nil, actions: actions, appearance: .light)
         let change = LocalNoticeBandView(notice: .identityChange, sentence: "Ava Chen's identity changed", detail: nil, actions: actions, appearance: .light)
 
-        // Act
         for band in [request, change] {
             band.setFrameSize(NSSize(width: 620, height: 120))
             band.layoutSubtreeIfNeeded()
@@ -56,7 +51,6 @@ struct SpecimenAndNoticeTests {
         let requestImages = TestViews.all(in: request).filter { $0 is NSImageView }
         let font = Self.font(of: request.visibility.attributedStringValue)
 
-        // Assert
         #expect(request.eye == nil && requestImages == [request.symbol])
         #expect(StateAndMarkTests.plain(request.visibility.stringValue) == "Verification request · 9:41 AM")
         #expect(request.visibility.frame.minX == eye.frame.minX, "\(request.visibility.frame) against \(eye.frame)")
@@ -71,7 +65,6 @@ struct SpecimenAndNoticeTests {
     /// height and its ink centred in the 20 pt column.
     @Test(arguments: BannerKind.allCases)
     func bannerGlyphDrawsAtFullStrengthAndItsOwnSize(of kind: BannerKind) throws {
-        // Arrange
         let banner = BannerCardView(
             kind: kind, text: BannerText(title: "Your session ended", body: "Your messages and keys stay on this Mac."), actions: [], close: nil, appearance: .light)
         banner.appearance = NSAppearance(named: .aqua)
@@ -80,7 +73,6 @@ struct SpecimenAndNoticeTests {
         let image = try #require(banner.glyph.image)
         let ink = try #require(SymbolInk.bounds(of: image))
 
-        // Act
         let grid = try PixelGrid(GalleryRenderer.bitmap(of: banner))
         let frame = banner.glyph.frame
         let inkTop = frame.minY + image.size.height - ink.maxY
@@ -88,7 +80,6 @@ struct SpecimenAndNoticeTests {
         let body = grid[x: Int(((inkLeft + ink.width * 0.25) * 2).rounded()), y: Int(((inkTop + ink.height * 0.75) * 2).rounded())]
         let capTop = banner.titleLabel.frame.minY + banner.titleLabel.firstBaselineOffsetFromTop - FabricFont.font(.bannerTitle).capHeight
 
-        // Assert
         let card = FabricColor.resolved(.cardBackground, in: .light)
         let fill = FabricColor.resolved(kind.fill(), in: .light).over(card)
         let glyph = FabricColor.resolved(kind.glyph, in: .light)
@@ -103,14 +94,11 @@ struct SpecimenAndNoticeTests {
     /// C29 and 2.10: animating typing dots hold the cycle's value at the leading dot's peak as their model values, so a
     /// still capture shows the wave (full, then each later dot its phase behind) rather than three dots at 35 percent.
     @Test func stillTypingDotsShowTheWaveAtTheLeadingDotsPeak() {
-        // Arrange
         let dots = TypingDotsView(motion: .standard)
 
-        // Act
         let still = dots.dots.map(\.opacity)
         let start = (0..<3).map { TypingDotsView.opacity(ofDot: $0, at: 0) }
 
-        // Assert
         #expect(abs(still[0] - 1) < 0.001)
         #expect(abs(still[1] - (1 - 0.65 / 3)) < 0.001 && abs(still[2] - (1 - 0.65 * 2 / 3)) < 0.001, "\(still)")
         #expect(abs(start[0] - 0.35) < 0.001 && start[1] > start[0] && start[2] > start[1], "\(start)")
@@ -119,16 +107,13 @@ struct SpecimenAndNoticeTests {
 
     /// C67: a label and value row's "Edit" is 13 pt Semibold in `link`, lighter than the row's 13 pt Bold label.
     @Test func editLinkIsThirteenPointSemiboldLink() throws {
-        // Arrange
         let card = ContentCardView(rows: [.labelValue(label: "Display name", value: "Noor Haddad", edit: "Edit")], width: 420, appearance: .light)
 
-        // Act
         let labels = TestViews.all(in: card).compactMap { $0 as? NSTextField }
         let edit = try #require(labels.first { $0.stringValue == "Edit" })
         let font = Self.font(of: edit.attributedStringValue)
         let colour = Self.foreground(of: edit.attributedStringValue)
 
-        // Assert
         #expect(font == FabricFont.font(size: 13, weight: .semibold, design: .standard), "\(String(describing: font))")
         #expect(colour.map { FabricColor.components(of: $0, in: .light) } == FabricColor.resolved(.link, in: .light))
         #expect(edit.accessibilityRole() == .link)
@@ -137,15 +122,12 @@ struct SpecimenAndNoticeTests {
     /// C69: a pop-up row's select is Slack's (`preferences/003`'s "Everything"): an `NSPopUpButton` that draws its own
     /// 36 pt bordered box, at least 240 pt wide and as wide as its widest item with the insets and chevron.
     @Test func popUpRowIsSlacksThirtySixPointSelect() throws {
-        // Arrange
         let host = NSHostingView(rootView: PrefsPopUpRow("Text size", items: ["Small", "Default", "Much larger than default"], selection: .constant(1)))
 
-        // Act
         host.setFrameSize(host.fittingSize)
         host.layoutSubtreeIfNeeded()
         let button = try #require(TestViews.all(in: host).compactMap { $0 as? PrefsSelectButton }.first)
 
-        // Assert
         #expect(!button.isBordered)
         let box = button.alignmentRect(forFrame: button.frame)
         #expect(abs(box.height - PrefsSelectButton.height) < 0.5, "\(box)")
@@ -158,13 +140,10 @@ struct SpecimenAndNoticeTests {
     /// window's corners and an edge-to-edge card's trailing edge show in every appearance.
     @Test(arguments: DesignAppearance.allCases)
     func fieldCellsStandOnADesktopUnlikeTheCardAndTheField(in appearance: DesignAppearance) {
-        // Arrange
         let cells = ComponentGallery.cells(of: .fieldAndCards, appearance: appearance, options: .standard)
 
-        // Act
         let desktops = cells.compactMap { $0.view.layer?.backgroundColor.flatMap(Self.colour(cg:)) }
 
-        // Assert
         let card = FabricColor.resolved(.cardBackground, in: appearance)
         let field = GalleryBackground.field.colour(in: appearance)
         #expect(desktops.count == cells.count)

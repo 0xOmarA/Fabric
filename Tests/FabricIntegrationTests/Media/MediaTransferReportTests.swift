@@ -33,7 +33,6 @@ struct MediaTransferReportTests {
     /// size, and the largest footprint seen at any chunk read over the footprint before the transfer is reported
     /// (target 64 MB) with the time of each half.
     @Test func encryptedFourGigabyteTransferFootprintReport() async throws {
-        // Arrange
         let scratch = try TestScratch.newFolder(named: "transfer-4g")
         let source = scratch.appending(path: "source.bin")
         try Self.writeSparse(size: Self.size, to: source)
@@ -43,7 +42,6 @@ struct MediaTransferReportTests {
         let census = ResourceCensus.standalone()
         let sampler = try FootprintAtReads()
 
-        // Act
         let stageStart = ContinuousClock.now
         let staged = try StagingWriter.stage(SampledSource(try FileByteSource(url: source), sampler: sampler), in: staging, census: census)
         let stageTime = stageStart.duration(to: ContinuousClock.now)
@@ -62,7 +60,6 @@ struct MediaTransferReportTests {
         try FileManager.default.removeItem(at: staged.file.url)
         try FileManager.default.removeItem(at: opened)
 
-        // Assert
         #expect(staged.file.byteCount == UInt64(Self.size))
         #expect(openedSize == Self.size)
         #expect(census.heldBytes(Self.chunks).reading == HeldReading(current: 0, peak: 2 * AttachmentCipher.chunkSize, imbalances: 0))

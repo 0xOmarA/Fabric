@@ -23,7 +23,6 @@ struct GuestUpgradeKeepsRoomsTests {
     /// membership request after the upgrade began, no `m.direct` was written while it was a guest, and the account's
     /// `m.direct` on the server lists the chat under Carol.
     @Test func anInPlaceUpgradeKeepsARoomJoinedWithoutAnInviteAndPublishesTheHeldDirectChat() async throws {
-        // Arrange
         let world = try await GuestUpgradeWorld.start()
         let carol = try world.model.registerUser("carol")
         let open = try await KeptRooms.create(by: carol, body: ["preset": "public_chat", "initial_state": [KeptRooms.canJoin]], on: world)
@@ -37,7 +36,6 @@ struct GuestUpgradeKeepsRoomsTests {
         let directBefore = world.guestMemberships(in: direct)
         let directWritesBefore = KeptRooms.directWrites(in: world, positions: 0..<before)
 
-        // Act
         let outcome = await world.upgrade()
         let membershipRequests = world.membershipRequests(since: before)
         let openAfter = world.guestMemberships(in: open)
@@ -45,7 +43,6 @@ struct GuestUpgradeKeepsRoomsTests {
         let listed = await KeptRooms.directRooms(under: carol.userId, in: world)
         await world.quit()
 
-        // Assert
         #expect(outcome == .upgraded)
         #expect(openBefore.map(\.membership) == ["join"])
         #expect(directBefore.map(\.membership) == ["invite", "join"])

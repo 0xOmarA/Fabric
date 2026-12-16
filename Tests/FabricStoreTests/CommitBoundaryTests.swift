@@ -12,13 +12,11 @@ struct CommitBoundaryTests {
     /// A scope arming `fail` at every `store.beforeCommit` of world A, while 20 unscoped tasks commit to stores B..U
     /// under roots of their own, fails only A's commit: all 20 commit as usual and A records no fault.
     @Test func armedWorldLeavesTwentyUnscopedCommitsToOtherStoresUntouched() async throws {
-        // Arrange
         let worldA = try StoreFixture.fresh()
         let writerA = try await worldA.writer(checkpoints: .manual)
         let others = try await Self.writersOfFreshStores(20)
         let rule = CrashScopeRule(name: "store.beforeCommit", match: .every, action: .fail)
 
-        // Act
         let run = try await CrashPoints.withRules([rule], world: worldA.root.root) { scope in
             let own = await Self.outcome { try await writerA.insertProbe(label: "a") }
             let tasks = others.map { writer in Task.detached { try await writer.insertProbe(label: "other").commitSeq.value } }
@@ -34,7 +32,6 @@ struct CommitBoundaryTests {
             await writer.release()
         }
 
-        // Assert
         #expect(run.own == .failed(.constraint(ConstraintName(kind: .storeInvariant, detail: "injected failure at store.beforeCommit"))))
         #expect(run.sequences == Array(repeating: 1, count: 20))
         #expect(run.faults.isEmpty)
@@ -44,18 +41,15 @@ struct CommitBoundaryTests {
     /// A detached task, which does not inherit the scope, committing to a store under A's root while A is live is one
     /// fault of A naming the store's first boundary; the commit itself is unaffected.
     @Test func unscopedDetachedCommitUnderTheRootIsExactlyOneFault() async throws {
-        // Arrange
         let world = try StoreFixture.fresh()
         let writer = try await world.writer(checkpoints: .manual)
 
-        // Act
         let run = try await CrashPoints.withRules([], world: world.root.root) { scope in
             let sequence = try await Task.detached { try await writer.insertProbe(label: "detached").commitSeq.value }.value
             return (sequence: sequence, faults: scope.faults)
         }
         await writer.release()
 
-        // Assert
         #expect(run.sequence == 1)
         #expect(run.faults == [.unscopedReach(CommitBoundary.store(.beforeCommit, file: world.store.paths.store))])
     }
@@ -63,7 +57,6 @@ struct CommitBoundaryTests {
     /// `fail` before `COMMIT` rolls the transaction back; `fail` after it leaves the commit in the file and keeps it
     /// off the change feed, as a kill at that instant would.
     @Test func failBeforeCommitRollsBackAndFailAfterCommitKeepsItUnpublished() async throws {
-        // Arrange
         let world = try StoreFixture.fresh()
         let feed = ChangeFeed()
         let subscription = feed.subscribe([.timeline])
@@ -73,7 +66,6 @@ struct CommitBoundaryTests {
             CrashScopeRule(name: "store.afterCommit", match: .occurrence(1), action: .fail),
         ]
 
-        // Act
         let outcomes = await CrashPoints.withRules(rules, world: world.root.root) { _ in
             [
                 await Self.outcome { try await writer.insertProbe(label: "rolled back") },
@@ -84,7 +76,6 @@ struct CommitBoundaryTests {
         let published = subscription.drain()
         await writer.release()
 
-        // Assert
         #expect(outcomes == [
             .failed(.constraint(ConstraintName(kind: .storeInvariant, detail: "injected failure at store.beforeCommit"))),
             .failed(.constraint(ConstraintName(kind: .storeInvariant, detail: "injected failure at store.afterCommit"))),
@@ -97,12 +88,10 @@ struct CommitBoundaryTests {
     /// that world, including the schema steps of the open on its own thread, and a `fail` before the write's `COMMIT`
     /// rolls the write back.
     @Test func sharedDatabaseCommitsReachTheirKindsBoundariesInTheScope() async throws {
-        // Arrange
         let root = try StoreFixture.fresh().root
         let url = root.agentStore
         let rule = CrashScopeRule(name: "shared.agentStatus.beforeCommit", match: .occurrence(3), action: .fail)
 
-        // Act
         let run = try await CrashPoints.withRules([rule], world: root.root) { scope in
             let database = try await SharedDatabase.open(url, kind: .agentStatus, modules: try SchemaModuleSet([NoteModule.self]), profile: .agent).database
             let write = await Self.outcome { try await database.write { txn throws(StoreFailure) in try txn.execute(NoteInsert.body, "lost") } }
@@ -110,7 +99,6 @@ struct CommitBoundaryTests {
             return (write: write, notes: notes, listed: scope.boundaries.map(\.text), faults: scope.faults)
         }
 
-        // Assert
         #expect(run.write == .failed(.constraint(ConstraintName(kind: .storeInvariant, detail: "injected failure at shared.agentStatus.beforeCommit"))))
         #expect(run.notes.isEmpty)
         #expect(run.listed == [
@@ -124,19 +112,16 @@ struct CommitBoundaryTests {
     /// `fail` at `lease.afterBump`, reached on the acquirer's own thread, fails the acquisition and releases the lock
     /// with the generation already bumped: the next acquisition gets the generation after it.
     @Test func failAfterTheBumpReleasesTheLockWithTheGenerationBumped() async throws {
-        // Arrange
         let world = try StoreFixture.fresh()
         let acquirer = world.acquirer()
         let rule = CrashScopeRule(name: "lease.afterBump", match: .every, action: .fail)
 
-        // Act
         let failure = await CrashPoints.withRules([rule], world: world.root.root) { _ in
             await Self.acquisitionFailure(acquirer, world.store)
         }
         let lease = try await acquirer.acquire(world.store, as: .app, wait: .immediate)
         let generation = lease.generation.value
 
-        // Assert
         #expect(failure == .store(.constraint(ConstraintName(kind: .storeInvariant, detail: "injected failure at lease.afterBump"))))
         #expect(generation == 2)
     }

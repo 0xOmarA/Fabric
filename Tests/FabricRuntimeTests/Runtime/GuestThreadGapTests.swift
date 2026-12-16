@@ -27,11 +27,9 @@ struct GuestThreadGapTests {
     /// each, and no gap is left. Every `/messages` the guest sent is one the demand counted, none is `/relations` or
     /// `/threads`, and every request is on the spec's guest list for v1.19.
     @Test func anEncryptedThreadGapFillsThroughMessagesAndEveryReplyDecryptsInServerOrder() async throws {
-        // Arrange
         let scene = try await GuestThreadScene.start(room: .encrypted, replies: 30, among: 250, mainFill: .refused)
         let start = scene.world.server.exchanges.count
 
-        // Act
         let result = await scene.controller.paginate(.threadGap(scene.gap, targetReplies: try VisibleItemTarget(500)))
         let order = try await scene.order()
         let bodies = try await scene.bodies(of: scene.replies)
@@ -40,7 +38,6 @@ struct GuestThreadGapTests {
         await scene.end()
         let unlisted = try GuestRequestJudge.unlisted(requests, advertising: SpecVersion(major: 1, minor: 19))
 
-        // Assert
         #expect(GuestThreadScene.stop(of: result) == .gapClosed, "\(result)")
         #expect(GuestThreadScene.requests(of: result) >= 3)
         #expect(order == scene.replies)
@@ -55,12 +52,10 @@ struct GuestThreadGapTests {
     /// requests (`budgetSpent`) with one gap left; the next demand continues from the gap's moved newer side, so no page
     /// is asked from the same `from` twice, and closes it. Every reply is placed once in the server's order.
     @Test func aLongThreadGapStopsAfterTenRequestsAndTheNextDemandContinuesWhereItStopped() async throws {
-        // Arrange
         let scene = try await GuestThreadScene.start(room: .plain, replies: 15, among: 1_500, mainFill: .refused)
         let start = scene.world.server.exchanges.count
         let target = try VisibleItemTarget(500)
 
-        // Act
         let first = await scene.controller.paginate(.threadGap(scene.gap, targetReplies: target))
         let gapsAfterFirst = try await scene.gaps()
         let firstPages = scene.messagePages(in: scene.world.guestRequests(from: start)).count
@@ -71,7 +66,6 @@ struct GuestThreadGapTests {
         let pages = scene.messagePages(in: scene.world.guestRequests(from: start))
         await scene.end()
 
-        // Assert
         #expect(GuestThreadScene.stop(of: first) == .budgetSpent, "\(first)")
         #expect(GuestThreadScene.requests(of: first) == 10)
         #expect(gapsAfterFirst.count == 1)
@@ -86,19 +80,16 @@ struct GuestThreadGapTests {
     /// Bob writes 5 thread replies among 40 main messages, and `main`'s own back-pagination covers the span first. The
     /// thread's demand then closes the gap from the stored rows without a request, with every reply in order.
     @Test func aThreadGapMainAlreadyCoveredClosesFromStoredRowsWithoutARequest() async throws {
-        // Arrange
         let scene = try await GuestThreadScene.start(room: .plain, replies: 5, among: 40, mainFill: .served)
         try await scene.closeMainGaps()
         let start = scene.world.server.exchanges.count
 
-        // Act
         let result = await scene.controller.paginate(.threadGap(scene.gap, targetReplies: try VisibleItemTarget(500)))
         let order = try await scene.order()
         let gapsLeft = try await scene.gaps()
         let requests = scene.world.guestRequests(from: start)
         await scene.end()
 
-        // Assert
         #expect(GuestThreadScene.stop(of: result) == .gapClosed, "\(result)")
         #expect(GuestThreadScene.requests(of: result) == 0)
         #expect(scene.messagePages(in: requests) == [])

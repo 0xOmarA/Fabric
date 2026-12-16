@@ -9,10 +9,8 @@ extension FabricMCPSuite {
     @Suite struct CallFaultTests {
         /// The handler's fault reaches the client as `error` with its code and the request's id, with no `result`.
         @Test func handlerFaultIsAnErrorResponseWithTheRequestsId() async throws {
-            // Arrange
             let handler = FakeHandler { _ in .fault(MCPFault(code: .invalidParams, message: "Unknown tool.")) }
 
-            // Act
             let modernLine = await withServer(RigClient(handler: handler)) { client in
                 client.send(modern("7", "tools/call", #""name":"missing""#))
                 return await client.nextLine()
@@ -24,7 +22,6 @@ extension FabricMCPSuite {
                 return await client.nextLine()
             }
 
-            // Assert
             for (line, id) in [(modernLine, Int64(7)), (legacyLine, Int64(8))] {
                 let json = try #require(line).json
                 #expect(try json["error"]?["code"]?.int64() == -32602)

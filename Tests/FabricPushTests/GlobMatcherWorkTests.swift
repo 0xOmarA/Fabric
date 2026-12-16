@@ -16,15 +16,12 @@ struct GlobMatcherWorkTests {
     /// `*a*a*a*a*a*a*b` matches no run of 25,000 or 100,000 `a`, and `ex*ple?` no word of a 25,000- or
     /// 100,000-character body in word-bounded mode, through the production program.
     @Test func pathologicalPatternsMatchNoLongValue() {
-        // Arrange
         let runs = [25_000, 100_000].map { String(repeating: "a", count: $0) }
         let bodies = [25_000, 100_000].map(Self.body)
 
-        // Act
         let wholeMatches = runs.map { Self.adversarial.matches($0, mode: .wholeValue) }
         let bodyMatches = bodies.map { Self.keyword.matches($0, mode: .wordBounded) }
 
-        // Assert
         #expect(wholeMatches == [false, false])
         #expect(bodyMatches == [false, false])
     }
@@ -33,12 +30,10 @@ struct GlobMatcherWorkTests {
     /// at most 11 operations per character: one step of the automaton per character, never a rescan. The bodies hold
     /// 2,778 and 11,112 words of nine characters (25,002 and 100,008 characters), exactly four times apart.
     @Test func positionSetOperationsGrowLinearlyWithTheValue() {
-        // Arrange
         let short = 25_000
         let long = 100_000
         let bodySizes = [25_002, 100_008]
 
-        // Act
         let whole = [short, long].map { size in
             Self.operations { Self.adversarial.matches(String(repeating: "a", count: size), mode: .wholeValue, positions: CountingBits.self) }
         }
@@ -46,7 +41,6 @@ struct GlobMatcherWorkTests {
             Self.operations { Self.keyword.matches(Self.body(size), mode: .wordBounded, positions: CountingBits.self) }
         }
 
-        // Assert
         #expect(whole[1] <= 4 * whole[0] + 16, "\(whole)")
         #expect(body[1] <= 4 * body[0] + 16, "\(body)")
         #expect(zip([short, long], whole).allSatisfy { size, work in work > 0 && work <= 11 * Int64(size) + 16 }, "\(whole)")

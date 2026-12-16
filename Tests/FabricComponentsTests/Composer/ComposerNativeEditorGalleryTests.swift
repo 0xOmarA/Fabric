@@ -8,14 +8,12 @@ struct ComposerNativeEditorGalleryTests {
     /// TextKit's editor holds its content, width tracking, undo and typing font while the host applies its spelling policy.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func nativeEditorKeepsTextKitInputSettings(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let system = ComposerNativeEditor.textSystem()
         let editor = ComposerNativeEditorView(frame: system.frame, textContainer: system.container)
         let font = NSFont.systemFont(ofSize: 15)
         let size = CGSize(width: 320, height: 60)
         var appliedSpelling = false
 
-        // Act
         ComposerNativeEditor.configure(editor, typingAttributes: [.font: font]) {
             appliedSpelling = true
             editor.isContinuousSpellCheckingEnabled = false
@@ -23,7 +21,6 @@ struct ComposerNativeEditorGalleryTests {
         editor.string = "Native draft"
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in editor })
 
-        // Assert
         #expect(editor.textLayoutManager?.textContentManager === system.storage)
         #expect(system.container.widthTracksTextView && system.container.lineFragmentPadding == 0)
         #expect(appliedSpelling && !editor.isContinuousSpellCheckingEnabled)
@@ -36,7 +33,6 @@ struct ComposerNativeEditorGalleryTests {
     /// Decorations and indivisible mention glyphs have ink inside their measured bounds.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func documentMarksAndMentionKeepTheirMeasuredShape(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let font = NSFont.systemFont(ofSize: 13)
         let label = "Ava Chen"
         let size = CGSize(width: 120, height: 40)
@@ -54,7 +50,6 @@ struct ComposerNativeEditorGalleryTests {
         }
         let glyph = ComposerMentionGlyph.render(label, font: font, ink: .white, fill: .blue)
 
-        // Act
         let image = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in editor })
         try GalleryOutput.design.save(image, as: "native-marks-\(appearance.appearance.rawValue)")
         let quote = try #require(image.colorAt(x: 13, y: 40))
@@ -64,7 +59,6 @@ struct ComposerNativeEditorGalleryTests {
             (10..<70).contains { y in image.colorAt(x: x, y: y)?.alphaComponent ?? 0 > 0 }
         }
 
-        // Assert
         #expect(quote.alphaComponent == 1 && code.alphaComponent == 1 && inline.alphaComponent == 1)
         #expect(markerPixels)
         #expect(glyph.image.size == glyph.bounds.size)

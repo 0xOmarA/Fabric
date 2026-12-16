@@ -19,7 +19,6 @@ struct WithheldNoticeSenderMigrationTests {
     /// sender and channel, the message waits for its key again (reason 1, no detail), and a message undecryptable for
     /// another reason keeps it.
     @Test func versionTenDropsItsNoticesAndTheirLabels() async throws {
-        // Arrange
         let store = try CryptoStore.copyOfFixture(E2EEModule.id, .tenth)
         let file = store.store.paths.store
         try RawFile.execute(
@@ -31,7 +30,6 @@ struct WithheldNoticeSenderMigrationTests {
             VALUES (9001, 1, 'c2Vzc2lvbg', 1, 4, CAST('m.unverified' AS BLOB), 4, 1), (9002, 1, 'b3RoZXI', 1, 2, NULL, 4, 1)
             """, on: file)
 
-        // Act
         let writer = try await store.writer()
         _ = try await writer.runPendingMigrations(store.modules, trace: TraceID.random(), context: CryptoStore.context)
         await writer.release()
@@ -43,7 +41,6 @@ struct WithheldNoticeSenderMigrationTests {
         let relabelled = try RawFile.integer("SELECT count(*) FROM undecryptable WHERE event_nid = 9001 AND reason = 1 AND reason_detail IS NULL", on: file)
         let other = try RawFile.integer("SELECT reason FROM undecryptable WHERE event_nid = 9002", on: file)
 
-        // Assert
         #expect(version == E2EEModule.currentVersion.value)
         #expect(E2EEModule.currentVersion.value >= 11)
         #expect(notices == 0)
@@ -55,12 +52,10 @@ struct WithheldNoticeSenderMigrationTests {
     /// A build whose `e2ee` module knows version 10 meets a store this build took to version 11: its owner refuses the store
     /// (`schemaTooNew(11)`), its readers open the store read-only at version 11, and the file keeps its exact bytes.
     @Test func aBuildThatKnowsVersionTenRefusesTheStoreAndLeavesItUnchanged() async throws {
-        // Arrange
         let store = try CryptoStore.copyOfFixture(E2EEModule.id, .eleventh)
         let older = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [AccountModule.self, VersionTenE2EEModule.self])
         let before = try RawFile.digest(store.store.paths.store)
 
-        // Act
         let acquisition: OwnershipFailure?
         do {
             _ = try await FileLeaseAcquirer(modules: older).acquire(store.store, as: .app, wait: .immediate)
@@ -72,7 +67,6 @@ struct WithheldNoticeSenderMigrationTests {
             try StoreOpening.openReaders(store.store, modules: older, connections: try ReaderCount(1), profile: .host, sealing: store.keys))
         let after = try RawFile.digest(store.store.paths.store)
 
-        // Assert
         #expect(acquisition == .schemaTooNew(.eleventh))
         #expect(opening == .readOnly(.eleventh))
         #expect(after == before)

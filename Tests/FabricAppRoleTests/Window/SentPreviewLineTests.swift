@@ -32,7 +32,6 @@ struct SentPreviewLineTests {
     /// Each kind of message gives its first line: a paragraph followed by a list, a list's first item without its
     /// marker, a quote's first line, a code block's first line, a lone line with no "…", and a line broken by `<br>`.
     @Test func eachMessageGivesItsFirstLine() {
-        // Arrange
         let messages = [
             "<p><strong>Lists</strong> with nesting</p><ul><li>one</li></ul>",
             "<ul><li>first item</li><li>second</li></ul>",
@@ -42,22 +41,18 @@ struct SentPreviewLineTests {
             "Top line<br>second line",
         ]
 
-        // Act
         let lines = messages.map { SentPreviewLine.plain(Self.line($0)) }
 
-        // Assert
         #expect(lines == ["Lists with nesting…", "first item…", "Quoted line…", "let a = 1…", "Just this", "Top line…"])
     }
 
     /// Bold words stay bold and inline code is a chip of its code; pills read as the transcript's, a link as its
     /// words, and a person this Mac does not know as their user ID.
     @Test func inlineStylesStayAndPillsReadAsTheTranscripts() throws {
-        // Arrange
         let html = #"<strong>Release</strong> <code>v1</code> for <a href="https://matrix.to/#/@alice:example.org">Al</a>, "#
             + #"<a href="https://matrix.to/#/@zed:example.org">Z</a> in <a href="https://matrix.to/#/#design:example.org">d</a>: "#
             + #"<a href="https://example.com">the notes</a>"#
 
-        // Act
         let line = Self.line(html)
         let runs = line.displayRuns
         let bold = try #require(runs.first?.font)
@@ -65,7 +60,6 @@ struct SentPreviewLineTests {
             run.attachment == nil ? nil : run.attributes[SentPreviewLine.codeKey] as? String
         }
 
-        // Assert
         #expect(SentPreviewLine.plain(line) == "Release v1 for @Alice, @zed:example.org in #design: the notes")
         #expect(bold.fontDescriptor.symbolicTraits.contains(.bold))
         #expect(chips == ["v1"])

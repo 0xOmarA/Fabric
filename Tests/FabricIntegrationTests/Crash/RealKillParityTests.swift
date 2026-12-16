@@ -26,14 +26,12 @@ struct RealKillParityTests {
     /// then imports the three and delivers each once, in submission order, with the transaction ID the app gave it, and
     /// the inbox is empty.
     @Test func inboxRealKillMatchesTheInProcessHalt() async throws {
-        // Arrange
         let parity = try await ParityRun.prepare(.inbox)
         let child = try ParityChild.start(parity)
         let server = ParityServer()
         let time = ManualTimeSource()
         let sends = try ParityAccount.sends()
 
-        // Act
         let halted = try await parity.haltInProcess()
         let report = await child.report()
         _ = Darwin.kill(child.processIdentifier, SIGKILL)
@@ -44,7 +42,6 @@ struct RealKillParityTests {
         let haltedEntries = try await ParityInbox.entries(parity.haltRoot)
         let succession = try await ParityInbox.importAndDeliver(parity.childRoot, server: server, time: time)
 
-        // Assert
         #expect(report == .halted(parity.boundary))
         #expect(ending == .killed)
         #expect(halted == ParityHalt(killedAt: .killed(parity.boundary), faults: []))
@@ -68,12 +65,10 @@ struct RealKillParityTests {
     /// `active`) is in flight, after it registered account B. The killed registry and the halted one hold the same
     /// rows: A at `creatingStore`, B at `creatingKey`. The next app resumes A's creation from the surviving sequence.
     @Test func registryRealKillMatchesTheInProcessHalt() async throws {
-        // Arrange
         let parity = try await ParityRun.prepare(.registry)
         let child = try ParityChild.start(parity)
         let first = try ParityAccount.key()
 
-        // Act
         let halted = try await parity.haltInProcess()
         let report = await child.report()
         _ = Darwin.kill(child.processIdentifier, SIGKILL)
@@ -86,7 +81,6 @@ struct RealKillParityTests {
         let interrupted = try #require(survivors.first { $0.key == first })
         let resumed = try await registry.transition(first, from: interrupted.sequence, to: .active)
 
-        // Assert
         #expect(report == .halted(parity.boundary))
         #expect(ending == .killed)
         #expect(halted == ParityHalt(killedAt: .killed(parity.boundary), faults: []))
@@ -107,12 +101,10 @@ struct RealKillParityTests {
     /// liveness bump. The next agent opens the file as it was (not recreated), reads two starts and counts the next as
     /// the third.
     @Test func agentStatusRealKillMatchesTheInProcessHalt() async throws {
-        // Arrange
         let parity = try await ParityRun.prepare(.agentStatus)
         let child = try ParityChild.start(parity)
         let account = try ParityAccount.key()
 
-        // Act
         let halted = try await parity.haltInProcess()
         let report = await child.report()
         _ = Darwin.kill(child.processIdentifier, SIGKILL)
@@ -125,7 +117,6 @@ struct RealKillParityTests {
         let nextStart = try await successor.recordOwnershipStart(
             account, position: try ParityAccount.position(), build: ParityAccount.build)
 
-        // Assert
         #expect(report == .halted(parity.boundary))
         #expect(ending == .killed)
         #expect(halted == ParityHalt(killedAt: .killed(parity.boundary), faults: []))

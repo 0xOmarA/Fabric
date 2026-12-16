@@ -23,10 +23,8 @@ import Testing
     /// `sendonly`, which aiortc answers; Resume Call reaches it as `recvonly` and `sendrecv` again, answered as well.
     @Test func fabricHoldAndResumeReachThePeerAsNegotiatedDirections() async throws {
         let outcome = try await NegotiationRig.run { rig in
-            // Arrange
             try await rig.connectedCall(capture: Self.syntheticVideo)
 
-            // Act
             let held = await rig.registry.change(.hold, in: rig.room)
             let peerWhileHeld = try await rig.peerCall()
             let resumed = await rig.registry.change(.resume, in: rig.room)
@@ -35,7 +33,6 @@ import Testing
             return ChangePair(first: held, second: resumed, peerAfterFirst: peerWhileHeld, peerAfterSecond: peerAfter, party: party)
         }
 
-        // Assert
         #expect(outcome.first == .changed)
         #expect(outcome.peerAfterFirst.remoteDirections == ["audio:inactive", "video:sendonly"])
         #expect(outcome.peerAfterFirst.negotiationsAnswered == 1)
@@ -50,17 +47,14 @@ import Testing
     /// answers, and Fabric's call becomes a video call with the camera sent.
     @Test func fabricUpgradeReachesThePeerAsASendingVideoSection() async throws {
         let outcome = try await NegotiationRig.run { rig in
-            // Arrange
             try await rig.connectedCall()
 
-            // Act
             let upgraded = await rig.registry.change(.turnOnCamera(Self.camera), in: rig.room)
             let peer = try await rig.peerCall()
             let party = try await rig.currentParty()
             return (outcome: upgraded, peer: peer, party: party)
         }
 
-        // Assert
         #expect(outcome.outcome == .changed)
         #expect(outcome.peer.remoteDirections == ["audio:recvonly", "video:sendrecv"])
         #expect(outcome.peer.negotiationsAnswered == 1)
@@ -74,10 +68,8 @@ import Testing
     /// counter (`ScreenStandIn`), so nothing asks for screen-recording access.
     @Test func fabricShareReachesThePeerAsASecondStreamAndStopSharingStopsSendingIt() async throws {
         let outcome = try await NegotiationRig.run(screen: .syntheticFrames) { rig in
-            // Arrange
             try await rig.connectedCall(describing: .described)
 
-            // Act
             let shared = await rig.registry.change(.startSharing(ScreenShareSelection(contentID: "display-1")), in: rig.room)
             let peerSharing = try await rig.peerCall()
             let offer = rig.sender.sent.last { $0.type == "m.call.negotiate" }
@@ -90,7 +82,6 @@ import Testing
                 sentTypes: rig.sender.sent.map(\.type))
         }
 
-        // Assert
         let changes = outcome.changes
         #expect(changes.first == .changed)
         #expect(changes.peerAfterFirst.remoteDirections == ["audio:recvonly", "video:sendrecv"])
@@ -107,10 +98,8 @@ import Testing
     /// aiortc; aiortc's later `sendrecv` offer clears the hold and is answered too.
     @Test func peerHoldIsHonouredAndAnswered() async throws {
         let outcome = try await NegotiationRig.run { rig in
-            // Arrange
             try await rig.answeredCall()
 
-            // Act
             _ = try await rig.peer.send("negotiate", ["direction": "sendonly"])
             try await rig.sender.delivered("m.call.negotiate", count: 1)
             let held = try await rig.currentParty()
@@ -124,7 +113,6 @@ import Testing
                 fabricSent: rig.sender.sent.filter { $0.type == "m.call.negotiate" }.map { Self.descriptionType(of: $0.content) })
         }
 
-        // Assert
         #expect(outcome.changed.hold == .remote)
         #expect(outcome.peerAfterFirst.remoteDirections == ["audio:recvonly"])
         #expect(outcome.restored.hold == HoldState.none)
@@ -138,10 +126,8 @@ import Testing
     /// remote video stream.
     @Test func peerUpgradeShowsRemoteVideo() async throws {
         let outcome = try await NegotiationRig.run { rig in
-            // Arrange
             try await rig.answeredCall()
 
-            // Act
             _ = try await rig.peer.send("negotiate", ["add_video": true])
             try await rig.sender.delivered("m.call.negotiate", count: 1)
             let party = try await rig.currentParty()
@@ -155,7 +141,6 @@ import Testing
             return (party: party, phase: snapshot.phase, peer: peer)
         }
 
-        // Assert
         #expect(outcome.party.remoteSends.video == .sent)
         #expect(outcome.party.media == .video)
         #expect(outcome.peer.remoteDirections == ["audio:recvonly", "video:recvonly"])
@@ -170,13 +155,11 @@ import Testing
     /// answers nothing, and once the 90 s lifetime passes on Fabric's call clock the hold is undone and its waiter told.
     @Test func expiredHoldIsIgnoredByThePeerAndUndoneByFabric() async throws {
         let outcome = try await NegotiationRig.run { rig in
-            // Arrange
             try await rig.connectedCall()
             rig.sender.expireNext("m.call.negotiate")
             let holding = await rig.registry.requestChange(.hold, in: rig.room)
             try await rig.sender.delivered("m.call.negotiate", count: 1)
 
-            // Act
             let peer = try await rig.peerCall()
             let beforeLifetime = await holding.settledOutcome()
             await rig.advance(.seconds(90))
@@ -185,7 +168,6 @@ import Testing
             return (peer: peer, beforeLifetime: beforeLifetime, afterLifetime: afterLifetime, party: party)
         }
 
-        // Assert
         #expect(outcome.peer.negotiationsAnswered == 0)
         #expect(outcome.peer.remoteDirections.isEmpty)
         #expect(outcome.beforeLifetime == nil)

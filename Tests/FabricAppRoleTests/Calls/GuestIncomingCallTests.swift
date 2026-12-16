@@ -27,7 +27,6 @@ struct GuestIncomingCallTests {
     /// `callNotOffered` and never reaches the registry.
     @Test(arguments: [StateWriteGateCase.guestOnOne, .guestOnTwo, .memberOnOne])
     func intakePresentsAnInviteOnlyToAnAccountOfferedCalls(_ entry: StateWriteGateCase) async throws {
-        // Arrange
         let scene = try AppScene()
         let account = try await scene.signIn()
         let room = try RoomId("!call:fabric.test")
@@ -44,14 +43,12 @@ struct GuestIncomingCallTests {
             readers: readers, feed: ChangeFeed(), registry: registry, turn: nil, time: scene.time.timeSource, start: start,
             admission: AccountCalls.inviteAdmission(capabilities: capabilities, recording: recording))
 
-        // Act
         let running = scene.start("test.intake") { await intake.run() }
         let arrival = await Self.firstArrival(in: scene, updates: updates, recording: recording)
         running.cancel()
         updates.stop()
         let sessions = await registry.sessions()
 
-        // Assert
         #expect(arrival == (entry.offered ? .presented : .notOffered))
         #expect(sessions.map(\.call.call) == (entry.offered ? [try CallID("rung")] : []))
         #expect(recording.milestones == (entry.offered ? [] : [.callNotOffered(room: room)]))
@@ -61,17 +58,14 @@ struct GuestIncomingCallTests {
     /// invite for a guest on v1.1, reporting `callNotOffered`, and admits one for a guest on v1.2 and a member.
     @Test(arguments: [StateWriteGateCase.guestOnOne, .guestOnTwo, .memberOnOne])
     func composedIntakeAdmitsInvitesOnlyForAnAccountOfferedCalls(_ entry: StateWriteGateCase) async throws {
-        // Arrange
         let open = try await Self.launch(entry, extra: [])
         let room = open.rooms[0]
 
-        // Act
         let intake = open.session.calls.intake
         let availability = await open.scene.settled { await intake.admits(inviteIn: room) }
         let refusals = open.scene.milestones.milestones.filter { $0.kind == "callNotOffered" }
         await open.close()
 
-        // Assert
         #expect(availability == (entry.offered ? .answerable : .notOffered))
         #expect(refusals == (entry.offered ? [] : [.callNotOffered(room: room)]))
     }
@@ -84,13 +78,11 @@ struct GuestIncomingCallTests {
         CallActionCase(account: .guestOnTwo, action: .answer), CallActionCase(account: .guestOnTwo, action: .decline),
     ])
     func notificationCallActionReachesTheCallOnlyWhenTheAccountIsOfferedCalls(_ entry: CallActionCase) async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let call = try CallID("stored-call")
         let open = try await Self.launch(entry.account, extra: [.callInvite("$invite:fabric.test", call: "stored-call", in: room, at: 1_700_000_100_000)])
         let calls = open.session.calls
 
-        // Act
         await open.scene.settled { await calls.handle(entry.action, call: call, in: room) }
         let sessions = await calls.registry.sessions()
         let outcome = await calls.registry.outcome(of: CallKey(room: room, call: call))
@@ -99,7 +91,6 @@ struct GuestIncomingCallTests {
         let kinds = try await open.scene.intentKinds(of: open.account.key)
         await open.close()
 
-        // Assert
         #expect((!sessions.isEmpty || outcome != nil) == entry.account.offered)
         #expect(entry.account.offered || prepared.isEmpty)
         #expect(entry.account.offered || windows.isEmpty)
@@ -111,7 +102,6 @@ struct GuestIncomingCallTests {
     /// whatever call the room had, so Answer on one notification could connect to another call and Decline reject it.
     @Test(arguments: [CallAction.answer, .decline])
     func aNotificationsActionForAnotherCallLeavesThePresentedOneAlone(_ action: CallAction) async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let ringing = try CallID("stored-call")
         let another = try CallID("another-call")
@@ -120,14 +110,12 @@ struct GuestIncomingCallTests {
         await open.scene.settled { await calls.handle(.open, call: ringing, in: room) }
         let presented = await calls.registry.sessions().map(\.call)
 
-        // Act
         await open.scene.settled { await calls.handle(action, call: another, in: room) }
         let sessions = await calls.registry.sessions()
         let outcome = await calls.registry.outcome(of: CallKey(room: room, call: ringing))
         let prepared = open.scene.callMedia.engine.prepared
         await open.close()
 
-        // Assert
         try #require(presented == [CallKey(room: room, call: ringing)], "the stored invite was not presented: \(presented)")
         #expect(sessions.map(\.call) == [CallKey(room: room, call: ringing)])
         #expect(sessions.map { CallPhaseName($0.phase) } == [.incoming])
@@ -140,7 +128,6 @@ struct GuestIncomingCallTests {
     /// conversation with no call and no word while the caller's phone rings on.
     @Test(arguments: [CallAction.answer, .decline])
     func aNotificationsActionWhoseInviteCannotBeReadSaysSo(_ action: CallAction) async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let call = try CallID("stored-call")
         let open = try await Self.launch(.memberOnOne, extra: [.callInvite("$invite:fabric.test", call: "stored-call", in: room, at: 1_700_000_100_000)])
@@ -149,13 +136,11 @@ struct GuestIncomingCallTests {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the invite could not be read"))
         }
 
-        // Act
         let handled = await open.scene.settled { await calls.handle(action, call: call, in: room) }
         let sessions = await calls.registry.sessions()
         let prepared = open.scene.callMedia.engine.prepared
         await open.close()
 
-        // Assert
         #expect(handled == .inviteUnreadable)
         #expect(sessions.isEmpty)
         #expect(prepared.isEmpty)
@@ -166,7 +151,6 @@ struct GuestIncomingCallTests {
     /// is not told the conversation has more than one other person. Before, a failed read was taken for a room that is
     /// not one to one: the button turned disabled and the press said so.
     @Test func aCallWhoseMembersCannotBeReadSaysSoRatherThanNotOneToOne() async throws {
-        // Arrange
         let open = try await Self.launch(.memberOnOne, extra: [])
         let room = open.rooms[0]
         let calls = open.session.calls
@@ -175,12 +159,10 @@ struct GuestIncomingCallTests {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the members could not be read"))
         }
 
-        // Act
         let peer = await calls.peer(in: room)
         let outcome = await calls.start(.voice, in: room)
         await open.close()
 
-        // Assert
         guard case .user = readable else {
             Issue.record("the conversation is not one to one before the read fails: \(readable)")
             return
@@ -193,7 +175,6 @@ struct GuestIncomingCallTests {
     /// could not be read are waited on as a conversation that is not one to one yet is, and read again at the next
     /// commit, which finds Alice. Before, the wait ended at the failed read, and the call that followed placed nothing.
     @Test func aSuiteCallWaitsOutMembersThatCouldNotBeRead() async throws {
-        // Arrange
         let open = try await Self.launch(.memberOnOne, extra: [])
         await open.commandsSettled()
         open.session.showNoRoom()
@@ -210,11 +191,9 @@ struct GuestIncomingCallTests {
             }
         }
 
-        // Act
         let peer = await open.scene.settled { await calls.peerOnceOneToOne(in: room, feed: feed) }
         await open.close()
 
-        // Assert
         #expect(reads.count == 2)
         #expect(peer == AppScene.alice)
     }

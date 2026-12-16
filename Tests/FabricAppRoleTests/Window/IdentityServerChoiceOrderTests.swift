@@ -27,7 +27,6 @@ struct IdentityServerChoiceOrderTests {
     /// Other… with no server in use for finding the account: the sheet for typing a server is on the form in the same
     /// turn as the choice, as the pop-up closes, not a turn or more later when a task of the pane runs.
     @Test func otherOpensItsSheetInTheTurnItIsChosen() async throws {
-        // Arrange
         let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"))
         await open.waitUntilOwned()
         let form = AccountFormModel(facts: try Self.formFacts()) { _ in }
@@ -35,12 +34,10 @@ struct IdentityServerChoiceOrderTests {
             settings: open.session.settings.identityServer, contacts: open.session.settings.contacts, form: { form },
             tasks: ModelTasks(census: open.scene.system.census), redraw: {})
 
-        // Act
         pane.perform(.choose(.other))
         let sheet = form.identityServerSheet
         await open.close()
 
-        // Assert
         #expect(sheet == .entering(problem: nil))
     }
 
@@ -48,7 +45,6 @@ struct IdentityServerChoiceOrderTests {
     /// once the account data holds the choice (the server's echo, as the next sync brings it), with no reopening (V1N-7:
     /// with a server chosen and an email and a phone listed, the card drew no box, even after Settings was opened again).
     @Test func choosingAServerOffersFindMeOnTheListedAddresses() async throws {
-        // Arrange
         let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"), identityServer: #"{"base_url":null}"#)
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -67,7 +63,6 @@ struct IdentityServerChoiceOrderTests {
             settings: open.session.settings.identityServer, contacts: contacts, form: { nil },
             tasks: ModelTasks(census: open.scene.system.census), redraw: {})
 
-        // Act
         pane.perform(.use(Self.checked))
         await open.scene.settle { transport.count(.put, Self.identityServer) >= 1 }
         _ = await open.scene.rest()
@@ -78,7 +73,6 @@ struct IdentityServerChoiceOrderTests {
         let after = contacts.findMe
         await open.close()
 
-        // Assert
         #expect(before == .noIdentityServer, "\(before)")
         #expect(after == .offered(try IdentityServerURL(validating: Self.checked)), "\(after)")
     }
@@ -86,7 +80,6 @@ struct IdentityServerChoiceOrderTests {
     /// The person types a server whose check waits at its `/hash_details`, then chooses None: None is written, and the
     /// earlier check, answered afterwards, writes nothing.
     @Test func anEarlierChoicesCheckWritesNothingAfterNoneWasChosen() async throws {
-        // Arrange
         let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"))
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -102,7 +95,6 @@ struct IdentityServerChoiceOrderTests {
         pane.perform(.use(Self.checked))
         await transport.waitForRequests(1, .get, prefix: Self.hashDetails)
 
-        // Act
         pane.perform(.choose(.none))
         await open.scene.settle { transport.count(.put, Self.identityServer) >= 1 }
         transport.answerOnce(.get, Self.hashDetails, status: 200, body: #"{"algorithms":["sha256"],"lookup_pepper":"pepper"}"#)
@@ -110,7 +102,6 @@ struct IdentityServerChoiceOrderTests {
         let writes = try ContactFindMeCompositionTests.bodies(.put, Self.identityServer, on: transport)
         await open.close()
 
-        // Assert
         #expect(writes.count == 1)
         #expect(writes.compactMap { try? $0.decode(String.self, at: "base_url") } == [])
     }
@@ -118,7 +109,6 @@ struct IdentityServerChoiceOrderTests {
     /// A pending unbind holds the question. A refusal leaves only the uncompleted address for another attempt.
     @Test(arguments: [false, true])
     func leaveDoesNotDismissOrRepeatAnAddressDuringStops(disposed: Bool) async throws {
-        // Arrange
         let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"), identityServer: ContactFindMeCompositionTests.chosen)
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -141,7 +131,6 @@ struct IdentityServerChoiceOrderTests {
         pane.perform(.leave(stopping: question.addresses))
         await transport.waitForRequests(1, .post, prefix: unbind)
 
-        // Act
         pane.perform(.stay)
         pane.perform(.choose(.other))
         pane.perform(.leave(stopping: question.addresses))
@@ -167,7 +156,6 @@ struct IdentityServerChoiceOrderTests {
         let final = form.identityServerLeave
         await open.close()
 
-        // Assert
         #expect(question.addresses == [first, second])
         #expect(held == true)
         #expect(final == nil)

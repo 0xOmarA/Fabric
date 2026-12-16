@@ -19,7 +19,6 @@ struct FirstMessageDeviceListSystemTests {
     func crossSignedInviteeReadsTheFirstMessageSentBeforeHerDeviceListArrived(answer: DeviceQueryAnswer) async throws {
         try await ProcessRig.with { rig in
             try await DirectPeer.with(in: rig, prefix: "carol", extensions: [DirectPeer.trustExtensions]) { carol in
-                // Arrange
                 let app = try await rig.launch(.app)
                 let account = try await rig.signIn("alice", through: app, sharingPolicy: "default")
                 _ = try await app.waitForOwning(account.key)
@@ -30,7 +29,6 @@ struct FirstMessageDeviceListSystemTests {
                 try await answer.arm(at: app.listener)
                 let room = try await rig.openDirectChat(with: carol, account: account, through: app)
 
-                // Act
                 try await app.submitText("first words", to: room, account: account.key)
                 try await rig.settle()
                 try await rig.advance(by: answer.pause)
@@ -41,7 +39,6 @@ struct FirstMessageDeviceListSystemTests {
                 let queries = try await app.listener.log(since: mark).filter { $0.path == DeviceQueryAnswer.path }
                 let sends = try await app.listener.log(since: mark).filter { $0.path.contains("/send/m.room.encrypted/") }
 
-                // Assert
                 #expect(queries.first?.faults == [answer.fault])
                 #expect(sends.count == 1)
                 #expect(received.map { try? $0.data.decode(Bool.self, at: "decrypted") } == [true])
@@ -58,7 +55,6 @@ struct FirstMessageDeviceListSystemTests {
     func theNextOwnerSendsTheKeyOwedToAnInviteeWhoseListArrivesAfterTheHandover(sender: HostRoleArgument) async throws {
         try await ProcessRig.with { rig in
             try await DirectPeer.with(in: rig, prefix: "carol", extensions: [DirectPeer.trustExtensions]) { carol in
-                // Arrange
                 let owner = try await rig.launch(sender)
                 let account = try await rig.signIn("alice", through: owner, sharingPolicy: "default")
                 let first = try await owner.waitForOwning(account.key)
@@ -73,7 +69,6 @@ struct FirstMessageDeviceListSystemTests {
                 try await rig.settle()
                 let sentBefore = try await owner.listener.log().filter { $0.path.contains("/send/m.room.encrypted/") }.count
 
-                // Act
                 let next = try await rig.nextOwner(after: owner, generation: first, account: account)
                 try await rig.settle()
                 try await carol.join(room)
@@ -81,7 +76,6 @@ struct FirstMessageDeviceListSystemTests {
                 let received = carol.peer.events(named: "room_message").filter { (try? $0.data.decode(String.self, at: "body")) == "first words" }
                 let sentAfter = try await next.listener.log().filter { $0.path.contains("/send/m.room.encrypted/") }.count
 
-                // Assert
                 #expect(sentBefore == 1)
                 #expect(sentAfter == 0)
                 #expect(received.map { try? $0.data.decode(Bool.self, at: "decrypted") } == [true])

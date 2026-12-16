@@ -75,17 +75,14 @@ struct CenteredTextTests {
     func signInFieldCentresItsLineAndItsInsertionPoint(secure: Bool, state: FieldState) throws {
         for appearance in ComponentGalleryAppearance.allCases {
             for look in [SetupEditorLook.rest, .focused, .refused] {
-                // Arrange
                 let (box, field) = Self.signInField(secure: secure, state: state, look: look, ink: .labelColor)
                 let (blank, blankField) = Self.signInField(secure: secure, state: state, look: look, ink: .clear)
 
-                // Act
                 let reading = try CenteredTextProbe.read(
                     box, size: CGSize(width: 408, height: 54), appearance: appearance, box: { ($0 as? SetupFieldBoxView)?.controlRect ?? $0.bounds },
                     field: field, focused: state.focused, hidden: blank, hiddenField: blankField,
                     name: "signin-\(secure ? "secure" : "text")-\(state)-\(look)-\(appearance)")
 
-                // Assert
                 Self.expectCentred(
                     reading, cursor: true,
                     "\(appearance) \(look)")
@@ -99,16 +96,13 @@ struct CenteredTextTests {
     @Test(arguments: FieldSpecimen.all, FieldState.allCases)
     func everySearchFieldCentresItsLineAndItsInsertionPoint(specimen: FieldSpecimen, state: FieldState) throws {
         for appearance in ComponentGalleryAppearance.allCases {
-            // Arrange
             let (view, field) = Self.searchField(specimen, state: state, ink: .labelColor)
             let (blank, blankField) = Self.searchField(specimen, state: state, ink: .clear)
 
-            // Act
             let reading = try CenteredTextProbe.read(
                 view, size: specimen.size, appearance: appearance, box: specimen.box, field: field, focused: state.focused, hidden: blank,
                 hiddenField: blankField, name: "\(specimen.name)-\(state)-\(appearance)")
 
-            // Assert
             Self.expectCentred(reading, cursor: true, "\(specimen.name) \(appearance)")
         }
     }
@@ -118,11 +112,9 @@ struct CenteredTextTests {
     @Test(arguments: FieldState.allCases)
     func newMessageRecipientInputCentresItsLineInTheRow(state: FieldState) throws {
         for appearance in ComponentGalleryAppearance.allCases {
-            // Arrange
             let (row, input) = Self.recipientRow(state: state, ink: .labelColor)
             let (blank, blankInput) = Self.recipientRow(state: state, ink: .clear)
 
-            // Act
             let reading = try CenteredTextProbe.read(
                 row, size: row.frame.size, appearance: appearance, field: input, focused: state.focused, hidden: blank, hiddenField: blankInput,
                 name: "recipient-\(state)-\(appearance)")
@@ -131,7 +123,6 @@ struct CenteredTextTests {
             let (unlabelled, _) = Self.recipientRow(state: state, ink: .clear)
             let label = try CenteredTextProbe.read(labelled, size: labelled.frame.size, appearance: appearance, hidden: unlabelled)
 
-            // Assert
             Self.expectCentred(reading, cursor: true, "\(appearance)")
             Self.expectCentred(label, cursor: false, "\(appearance) the To label")
         }
@@ -200,10 +191,8 @@ struct CenteredTextTests {
     /// a point of each other, in light and in dark.
     @Test(arguments: FieldFamily.all, [ComponentGalleryAppearance.light, .dark])
     func everyFieldDrawsPlaceholderTextAndCaretOnOneLine(family: FieldFamily, appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         var middles: [String: CGFloat] = [:]
 
-        // Act
         for state in FieldState.allCases {
             let (view, field) = family.build(state, .labelColor)
             let (blank, blankField) = family.build(state, .clear)
@@ -218,7 +207,6 @@ struct CenteredTextTests {
         }
         let spread = (middles.values.max() ?? .infinity) - (middles.values.min() ?? 0)
 
-        // Assert
         #expect(middles.count >= 6 && spread <= Self.tolerance, "\(family.name) \(appearance): \(middles.sorted { $0.key < $1.key })")
     }
 
@@ -228,7 +216,6 @@ struct CenteredTextTests {
     /// A line wider than its box stays centred on it where the cell centres overflow (Slack's workspace initials, cut
     /// alike at both edges), and starts at the box's leading edge where it does not.
     @Test func anOverflowingLineCentresOnItsBoxOnlyWhenAsked() {
-        // Arrange
         let box = NSRect(x: 0, y: 0, width: 20, height: 20)
         func rect(centring: Bool) -> NSRect {
             let cell = CentredLineCell(textCell: "WWW")
@@ -238,11 +225,9 @@ struct CenteredTextTests {
             return cell.drawingRect(forBounds: box)
         }
 
-        // Act
         let centred = rect(centring: true)
         let plain = rect(centring: false)
 
-        // Assert
         #expect(centred.width > box.width && abs(centred.midX - box.midX) < 0.5)
         #expect(plain.width <= box.width && plain.minX >= box.minX)
     }
@@ -251,7 +236,6 @@ struct CenteredTextTests {
     func swipeActionsCentreTheirWordsInTheirAreas(rtl: Bool, share: Double) throws {
         for appearance in ComponentGalleryAppearance.allCases {
             for index in 0..<3 {
-                // Arrange
                 let actions: [RowSwipeActionsView.Action] = [
                     .init(title: "Hide Alerts", image: NSImage(systemSymbolName: "bell.slash.fill", accessibilityDescription: nil), fill: .systemIndigo, ink: .white) {},
                     .init(title: "Mark as Unread", image: NSImage(systemSymbolName: "message.badge.filled.fill", accessibilityDescription: nil), fill: .systemBlue, ink: .white) {},
@@ -263,14 +247,12 @@ struct CenteredTextTests {
                 strip.frame = CGRect(origin: .zero, size: size)
                 strip.layoutSubtreeIfNeeded()
 
-                // Act
                 let group = try CenteredTextProbe.content(of: strip, size: size, appearance: appearance, in: strip.buttons[index].frame)
                 let reading = try CenteredTextProbe.read(
                     strip, size: size, appearance: appearance, box: { ($0 as? RowSwipeActionsView)?.buttons[index].frame ?? .zero },
                     hide: { ($0 as? RowSwipeActionsView)?.buttons[index].attributedTitle = CenteredTextProbe.clear(($0 as? RowSwipeActionsView)?.buttons[index].attributedTitle ?? NSAttributedString()) },
                     name: "swipe-\(rtl)-\(share)-\(index)-\(appearance)")
 
-                // Assert
                 #expect(abs(reading.textOffset ?? .infinity) <= Self.tolerance, "\(appearance) action \(index): \(reading)")
                 #expect(abs((group.map { ($0.lowerBound + $0.upperBound) / 2 } ?? .infinity) - strip.buttons[index].frame.midX) <= Self.tolerance,
                         "\(appearance) action \(index): icon and title \(String(describing: group)) in \(strip.buttons[index].frame)")

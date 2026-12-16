@@ -20,7 +20,6 @@ struct SearchRecentCrossTests {
     /// cannot see), or a point beyond it removing instead of acting on the row. `hitTest` takes its point in the row's
     /// superview: the row's left edge plus the point's x, on the row's middle, where the cross sits.
     @Test func theCrossRemovesOnlyOnAReleaseInsideTheTargetItShows() throws {
-        // Arrange
         let bench = try PanelBench()
         bench.panel.show(Self.recents, selection: .row(0))
         bench.layout()
@@ -33,7 +32,6 @@ struct SearchRecentCrossTests {
         let beyond = cross.convert(CGPoint(x: cross.bounds.minX - 6, y: cross.bounds.midY), to: nil)
         let away = row.convert(CGPoint(x: 60, y: row.bounds.midY), to: nil)
 
-        // Act
         let shown = (cross.isHidden, cross.frame.size, cross.isTarget(cross.convert(rim, from: nil)))
         let rimHit = row.hitTest(CGPoint(x: row.frame.minX + row.convert(rim, from: nil).x, y: row.frame.midY))
         let beyondHit = row.hitTest(CGPoint(x: row.frame.minX + row.convert(beyond, from: nil).x, y: row.frame.midY))
@@ -48,7 +46,6 @@ struct SearchRecentCrossTests {
         let hover = (cross.hovered, cross.hoverFill.alphaComponent)
         bench.close()
 
-        // Assert
         #expect(!shown.0 && shown.1 == CGSize(width: 22, height: 22) && shown.2, "\(shown)")
         #expect(rimHit === cross, "the rim the fill shows is the cross's: \(String(describing: rimHit))")
         #expect(beyondHit === row, "past the target the row takes the press: \(String(describing: beyondHit))")

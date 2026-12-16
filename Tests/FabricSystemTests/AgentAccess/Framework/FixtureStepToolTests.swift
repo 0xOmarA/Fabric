@@ -18,13 +18,11 @@ struct FixtureStepToolTests {
     /// and no state-changing request leaves while they wait.
     @Test func stepNamesItsRowsAndShowsThePreparedMessageOnlyWhenAsked() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             let room = try kit.scratchRoom()
             let person = kit.world.carol.userID
             let mark = try await kit.requestMark()
 
-            // Act
             var states: [String] = []
             for preview in [true, false] {
                 let answer = try await client.callTool(
@@ -40,7 +38,6 @@ struct FixtureStepToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(states == ["waiting", "waiting"])
             #expect(posted.count == 2)
             #expect(try steps.map { try $0.decode(String.self, at: "step") } == posted)

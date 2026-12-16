@@ -17,7 +17,6 @@ extension PlatformChecks.AgentAccessProbes {
     /// So `disable-library-validation` is needed only if `hardened` fails while `hardenedWithoutLibraryValidation`
     /// passes, and the two controls show the probe can see an inserted library load and library validation refuse.
     @Test func insertedLibrariesAreIgnoredByTheHardenedMainExecutable() throws {
-        // Arrange
         let facts = try FactRecord("AA-P5-main")
         let folder = try Repository.scratchFolder(named: "hardened-main")
         let library = try MainExecutableProbe.insertLibrary(in: folder)
@@ -27,7 +26,6 @@ extension PlatformChecks.AgentAccessProbes {
         }
         defer { variants.forEach { $0.remove() } }
 
-        // Act
         let outcomes = try Processes.runTogether(variants.map { $0.launch(inserting: library) })
         let runs = zip(variants, outcomes).map { variant, outcome in variant.run(from: outcome) }
         for run in runs {
@@ -41,7 +39,6 @@ extension PlatformChecks.AgentAccessProbes {
         try facts.note("libraryValidationMustBeDisabled", !hardened.selfTestPassed && withoutValidation.selfTestPassed)
         try facts.finish()
 
-        // Assert
         #expect(control.selfTestPassed && control.loadedTheLibrary, "the control without the hardened runtime: \(control)")
         #expect(hardened.selfTestPassed && !hardened.loadedTheLibrary, "the hardened executable: \(hardened)")
         #expect(withoutValidation.selfTestPassed && !withoutValidation.loadedTheLibrary, "with library validation off: \(withoutValidation)")

@@ -27,16 +27,13 @@ struct MarkedUnreadSyncTests {
     /// A synced batch carrying an own receipt from another client and, after it, the server's `unread: false` leaves
     /// the flag the account's: opening the room afterwards queues no reset and leaves the room unmarked.
     @Test func syncedBatchWhoseServerDocumentFollowsTheOwnReceiptQueuesNoResetOnOpening() async throws {
-        // Arrange
         let local = try await Self.syncedMarkedRoom(then: Self.response("s2", receipts: [Self.ownReceipt], unread: false))
         let markers = try await MarkerCommandsOverEngine.make(local)
 
-        // Act
         try await markers.submitAndImport(SetMarkedUnreadCommand(room: try RoomId(Self.room), flag: .no))
         let intents = try await markers.markerIntents()
         let requests = local.server.requests.map(\.since?.rawValue)
 
-        // Assert
         #expect(requests == [nil, "s1", "s2"])
         #expect(intents.isEmpty)
     }
@@ -44,16 +41,13 @@ struct MarkedUnreadSyncTests {
     /// A synced batch carrying only an own receipt from another client clears the flag locally while the server may
     /// still say `unread: true`: opening the room afterwards queues exactly one pending reset.
     @Test func syncedBatchWithOnlyTheOwnReceiptQueuesTheResetOnOpening() async throws {
-        // Arrange
         let local = try await Self.syncedMarkedRoom(then: Self.response("s2", receipts: [Self.ownReceipt], unread: nil))
         let markers = try await MarkerCommandsOverEngine.make(local)
 
-        // Act
         try await markers.submitAndImport(SetMarkedUnreadCommand(room: try RoomId(Self.room), flag: .no))
         let intents = try await markers.markerIntents()
         let requests = local.server.requests.map(\.since?.rawValue)
 
-        // Assert
         #expect(requests == [nil, "s1", "s2"])
         #expect(intents == [.pending])
     }
@@ -62,7 +56,6 @@ struct MarkedUnreadSyncTests {
     /// publication): the batch that carries it lands while the command's publishing intent is live, so the local flag
     /// stays the command's `no` (the value that intent's `prepare` freezes) and the intent stays pending.
     @Test func serverDocumentSyncedWhileTheCommandsFlagIsBeingPublishedLeavesTheCommandsFlag() async throws {
-        // Arrange
         let room = try RoomId(Self.room)
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(Self.firstResponse()))
@@ -71,12 +64,10 @@ struct MarkedUnreadSyncTests {
         try await markers.submitAndImport(SetMarkedUnreadCommand(room: room, flag: .no))
         local.server.answer(since: "s1", with: .body(Self.response("s2", receipts: [], unread: true)))
 
-        // Act
         try await local.apply(through: "s2")
         let flag = try await local.read { snapshot throws(StoreFailure) in try Self.flag(of: room, in: snapshot) }
         let intents = try await markers.markerIntents()
 
-        // Assert
         #expect(flag == .no)
         #expect(intents == [.pending])
     }

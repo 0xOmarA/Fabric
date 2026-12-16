@@ -31,7 +31,6 @@ struct RepairIntegrationTests {
     /// ledger evaluates (one placement per event) and the counts that come from the same classification.
     @Test func failingRoomIsQuarantinedAndRepaired() async throws {
         try await HistoryFixture.with { fixture in
-            // Arrange
             let room = try await fixture.sharedRoom(name: "quarantined")
             let other = try await fixture.sharedRoom(name: "unaffected")
             try await fixture.syncer.sync(limit: 50)
@@ -41,7 +40,6 @@ struct RepairIntegrationTests {
             let unaffected = try await fixture.bobSends("still committed", in: other)
             await fixture.syncer.failRooms([room])
 
-            // Act
             let first = try await fixture.syncer.sync(limit: 50)
             let sealed = try await fixture.storedOrder(of: room)
             let otherOrder = try await fixture.storedOrder(of: other)
@@ -72,7 +70,6 @@ struct RepairIntegrationTests {
             let health = try await fixture.health(of: room)
             let server = try await fixture.serverOrder(of: room)
 
-            // Assert
             guard case .quarantined(let outcome) = first.rooms[room], case .repairQueued = outcome.repair else {
                 Issue.record("the room was not quarantined with a repair queued: \(String(describing: first.rooms[room]))")
                 return
@@ -118,7 +115,6 @@ struct RepairIntegrationTests {
     /// equals the server's; a later batch then lands after them.
     @Test func quarantinedBatchBecomesGapFilledInServerOrder() async throws {
         try await HistoryFixture.with { fixture in
-            // Arrange
             let limitedRoom = try await fixture.sharedRoom(name: "limited")
             let shortRoom = try await fixture.sharedRoom(name: "short")
             try await fixture.syncer.sync(limit: 50)
@@ -128,7 +124,6 @@ struct RepairIntegrationTests {
             let quarantinedSync = try await fixture.syncer.sync(limit: 10)
             await fixture.syncer.failRooms([])
 
-            // Act
             var fills: [IntentOutcome] = []
             for room in [limitedRoom, shortRoom] {
                 let gap = try #require(try await fixture.storedOrder(of: room).mainGaps.last.flatMap(GapIDs.parse))
@@ -142,7 +137,6 @@ struct RepairIntegrationTests {
             try await fixture.syncer.sync(limit: 10)
             let limitedLater = try await fixture.storedOrder(of: limitedRoom)
 
-            // Assert
             #expect(quarantinedSync.limited[limitedRoom] == .limited)
             #expect(quarantinedSync.limited[shortRoom].map { $0 != .limited } == true)
             #expect(fills.allSatisfy { $0 == .succeeded || $0 == .removed })
@@ -163,7 +157,6 @@ struct RepairIntegrationTests {
     /// position, agree); a second cycle of the audit finds nothing in any room.
     @Test func corruptedNameEncryptionCountRepairedWithinOneCycle() async throws {
         try await HistoryFixture.with { fixture in
-            // Arrange
             let room = try await fixture.sharedRoom(name: "Lounge")
             try await fixture.syncer.sync(limit: 50)
             let read = try await fixture.bobSends("read", in: room)
@@ -177,7 +170,6 @@ struct RepairIntegrationTests {
             try await fixture.corruptNameEncryptionAndCounts(of: room)
             let corrupted = try await fixture.summary(of: room)
 
-            // Act
             let audit = try await fixture.auditCycle()
             let degraded = try await fixture.health(of: room)
             let repaired = try await fixture.run(try await fixture.liveRepair(of: room))
@@ -188,7 +180,6 @@ struct RepairIntegrationTests {
             let secondAudit = try await fixture.auditCycle()
             let health = try await fixture.health(of: room)
 
-            // Assert
             guard case .summarised(let before) = corrupted, case .summarised(let after) = summary, case .counted(let local) = counts else {
                 Issue.record("summary or counts missing: \(corrupted) \(summary) \(counts)")
                 return

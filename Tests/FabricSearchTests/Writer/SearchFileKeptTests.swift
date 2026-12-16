@@ -19,7 +19,6 @@ struct SearchFileKeptTests {
     /// record goes, in chunks smaller than the conversation. Fails if the reconciliation deletes without asking the file
     /// (the deliberate mistake: the recorded keys ignored), or leaves orphans.
     @Test func rebuildDeletesTheKeptRowsWithoutARecord() async throws {
-        // Arrange
         let harness = try await SearchFileHarness.make()
         let matched = TestEvent.text("kept-matched", "still here", at: 1_700_000_000_000)
         try await harness.receive([matched], in: Self.room)
@@ -37,10 +36,8 @@ struct SearchFileKeptTests {
             }
         }
 
-        // Act
         let deleted = try await harness.reconcileKept(chunk: 2)
 
-        // Assert
         let facts = try await harness.store.read { txn throws(StoreFailure) in
             try ([matched.id] + orphans + lostOnes).map { event throws(StoreFailure) in try SearchKeptRows.fact(of: event, in: txn) }
         }
@@ -56,7 +53,6 @@ struct SearchFileKeptTests {
     /// an edit whose original is gone is ignored (the deliberate mistake), which leaves the replaced text findable and
     /// the row `replaced`.
     @Test func editOfAnEvictedOriginalIsIndexedAndConfirmed() async throws {
-        // Arrange
         let harness = try await SearchFileHarness.make()
         let original = TestEvent.text("evicted-original", "budget is final", at: 1_600_000_000_000)
         let edit = TestEvent.edit("edit-of-evicted", of: original, body: "budget is provisional", at: 1_700_000_000_000)
@@ -67,13 +63,11 @@ struct SearchFileKeptTests {
         }
         let keyBefore = try #require(try await harness.record(original)).key
 
-        // Act
         try await harness.storeEdit(edit, ofEvicted: original, in: Self.room)
         try await harness.drain()
         try await harness.store.store([TestEvent.text("later", "a later commit", at: 1_700_000_001_000)], in: Self.room)
         let fact = try await harness.store.read { txn throws(StoreFailure) in try SearchKeptRows.fact(of: original.id, in: txn) }
 
-        // Assert
         let record = try #require(try await harness.record(original))
         #expect(record.text == "budget is provisional")
         #expect(record.key == keyBefore)

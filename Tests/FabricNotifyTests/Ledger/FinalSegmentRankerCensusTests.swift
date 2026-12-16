@@ -15,15 +15,12 @@ struct FinalSegmentRankerCensusTests {
     /// Fifty rooms of 4 young candidates and fifty rooms of 40 keep the same views, exactly each room's best and one per
     /// individual slot of the standard policy (50 × (1 + 3) = 200), and the meter is back at zero once each ranker is gone.
     @Test func keptViewsDoNotGrowWithTheCandidatesOfARoomAndAreReleasedWithTheRanker() throws {
-        // Arrange
         let few = ResourceCensus.standalone()
         let many = ResourceCensus.standalone()
 
-        // Act
         let fewHeld = try Self.rank(rooms: 50, candidatesPerRoom: 4, census: few)
         let manyHeld = try Self.rank(rooms: 50, candidatesPerRoom: 40, census: many)
 
-        // Assert
         let kept = 50 * (1 + CatchUpPolicy.standard.individualPerRoom)
         #expect(fewHeld == kept)
         #expect(manyHeld == kept)

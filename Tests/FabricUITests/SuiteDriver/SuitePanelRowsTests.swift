@@ -35,7 +35,6 @@ struct SuitePanelRowsTests {
     }
 
     @Test func aRecordingReadsThePanelsShownRowsAtEachTick() throws {
-        // Arrange
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 240, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         defer { window.close() }
@@ -56,7 +55,6 @@ struct SuitePanelRowsTests {
         window.contentView?.addSubview(panel)
         window.contentView?.addSubview(other)
 
-        // Act
         let started = SuiteRows.record("start") { [window] }
         SuiteRows.tick()
         panel.isHidden = true
@@ -66,7 +64,6 @@ struct SuitePanelRowsTests {
         SuiteRows.tick()
         let stopped = SuiteRows.record("stop") { [window] }
 
-        // Assert
         #expect(started.status == 0 && stopped.status == 0)
         let ticks = Self.panels(stopped.out)
         #expect(ticks.map(Self.labels) == [

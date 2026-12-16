@@ -13,14 +13,11 @@ struct RigSettleTests {
     /// checked: the fixpoint takes a second pass, settling each participant twice, and ends with both settled.
     @Test(arguments: ScriptedHandOff.allCases)
     func workHandedToAnEarlierParticipantAfterItsCheckTakesASecondPass(_ handOff: ScriptedHandOff) async throws {
-        // Arrange
         let first = ScriptedParticipant()
         let second = ScriptedParticipant(handing: handOff, to: first)
 
-        // Act
         let passes = try await RigSettle.fixpoint([first, second], what: "scripted")
 
-        // Assert
         #expect(passes == 2)
         #expect(first.settles == 2)
         #expect(second.settles == 2)
@@ -32,14 +29,11 @@ struct RigSettleTests {
     /// in that pass: equal readings do not end the pass while one is active, so the fixpoint takes a second pass, whose
     /// settle clears it, and ends with it settled.
     @Test func aParticipantStillBusyAtBothReadingsOfAPassTakesASecondPass() async throws {
-        // Arrange
         let first = ScriptedParticipant(firstSettle: .leavesItBusy)
         let second = ScriptedParticipant()
 
-        // Act
         let passes = try await RigSettle.fixpoint([first, second], what: "scripted")
 
-        // Assert
         #expect(passes == 2)
         #expect(first.settles == 2)
         #expect(first.reading == RigSettleReading(quiescences: 1, state: .settled))
@@ -47,14 +41,11 @@ struct RigSettleTests {
 
     /// Participants that do nothing while they are settled take exactly one pass, each settled once.
     @Test func quietParticipantsSettleInOnePass() async throws {
-        // Arrange
         let first = ScriptedParticipant()
         let second = ScriptedParticipant()
 
-        // Act
         let passes = try await RigSettle.fixpoint([first, second], what: "scripted")
 
-        // Assert
         #expect(passes == 1)
         #expect(first.settles == 1)
         #expect(second.settles == 1)
@@ -63,11 +54,9 @@ struct RigSettleTests {
     /// A participant whose settle ends because the calling task was cancelled ends the fixpoint with
     /// `HarnessFailure.cancelled` naming what was awaited, and the participants after it are not settled.
     @Test func aCancelledParticipantSettleEndsTheFixpoint() async {
-        // Arrange
         let first = ScriptedParticipant(ending: .cancelled)
         let second = ScriptedParticipant()
 
-        // Act
         let outcome: Result<Int, HarnessFailure>
         do {
             outcome = .success(try await RigSettle.fixpoint([first, second], what: "scripted"))
@@ -75,7 +64,6 @@ struct RigSettleTests {
             outcome = .failure(error)
         }
 
-        // Assert
         #expect(outcome == .failure(.cancelled(what: "scripted")))
         #expect(second.settles == 0)
     }

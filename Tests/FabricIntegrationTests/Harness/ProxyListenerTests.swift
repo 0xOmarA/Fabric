@@ -17,18 +17,15 @@ import FabricTestHarness
     /// reports nothing open and the log shows the forwarded answer, finished.
     @Test func heldRequestIsOpenAndParkedUntilReleasedAndWrittenBack() async throws {
         try await ListenerFixture.with(clock: .virtual) { fixture in
-            // Arrange
             try await fixture.proxy.addRule(.exactPath(ListenerFixture.versionsPath), .hold(name: "held", until: .release))
             async let answer = fixture.client.send(ListenerFixture.versions)
             let held = try await fixture.proxy.awaitPending(.holdsNamed("held"), .atLeast(1))
 
-            // Act
             let released = try await fixture.proxy.release(name: "held")
             let response = try await answer
             let written = try await fixture.proxy.awaitParked(.everyOpenRequest)
             let log = try await fixture.proxy.finishedLog()
 
-            // Assert
             #expect(held.inFlight == 1)
             #expect(held.parked == 1)
             #expect(released == 1)
@@ -46,19 +43,16 @@ import FabricTestHarness
     /// parked.
     @Test func oneAdvanceReleasesEveryThrottleStepThatCameDue() async throws {
         try await ListenerFixture.with(clock: .virtual) { fixture in
-            // Arrange
             let body = Array(repeating: UInt8(ascii: "x"), count: 100)
             fixture.upstream.add(CannedRoute(method: .get, path: "/media", response: CannedResponse(status: 200, body: body)))
             try await fixture.proxy.addRule(.exactPath("/media"), .throttle(bytesPerSecond: 50))
             async let _ = fixture.client.send(RawAdminRequest(method: .get, path: "/media"))
             let throttled = try await fixture.proxy.awaitParked(.exactly(1))
 
-            // Act
             try await fixture.proxy.advanceClock(by: .seconds(2))
             let settled = try await fixture.proxy.awaitParked(.everyOpenRequest)
             let log = try await fixture.proxy.log()
 
-            // Assert
             #expect(throttled.nextDeadline == .milliseconds(100))
             #expect(settled.inFlight == 0)
             #expect(settled.waitingMilliseconds.isEmpty)
@@ -72,7 +66,6 @@ import FabricTestHarness
     /// without an advance it asks no more, and the advance after the server changed makes it ask again and answer.
     @Test func holdUntilTheServerAnswersAsksAgainOnlyWhenTheListenerClockPassesItsInterval() async throws {
         try await ListenerFixture.with(clock: .virtual) { fixture in
-            // Arrange
             try await fixture.proxy.addRule(
                 .exactPath(ListenerFixture.versionsPath), .hold(name: "state", until: .serverAnswers(path: "/state", token: nil)))
             async let _ = fixture.client.send(ListenerFixture.versions)
@@ -80,12 +73,10 @@ import FabricTestHarness
             let asksBeforeAdvance = fixture.upstream.requests.filter { $0.path == "/state" }.count
             fixture.upstream.add(CannedRoute(method: .get, path: "/state", response: .json(["ready": true])))
 
-            // Act
             try await fixture.proxy.advanceClock(by: .milliseconds(100))
             let settled = try await fixture.proxy.awaitParked(.everyOpenRequest)
             let log = try await fixture.proxy.log()
 
-            // Assert
             #expect(waiting.nextDeadline == .milliseconds(100))
             #expect(waiting.parked == 1)
             #expect(asksBeforeAdvance == 1)
@@ -98,7 +89,6 @@ import FabricTestHarness
     /// Stopping a host while one of its listeners black-holes a request cancels that request and closes its
     /// connection: the client fails at once instead of waiting, and the host exits by itself, no kill needed.
     @Test func stoppingAHostWithARequestInFlightCancelsItAndExitsByItself() async throws {
-        // Arrange
         let upstream = try await CannedUpstream.start(routes: [ListenerFixture.versionsRoute])
         let host = try await ProxyHost.launch()
         let proxy = try await host.open(upstream: upstream.url, clock: .virtual)
@@ -106,7 +96,6 @@ import FabricTestHarness
         async let answer = HarnessHTTP(baseURL: proxy.url).send(ListenerFixture.versions)
         let swallowed = try await proxy.awaitPending(.blackHoles, .atLeast(1))
 
-        // Act
         let stop = try await host.stop()
         let outcome: ClientOutcome
         do {
@@ -116,7 +105,6 @@ import FabricTestHarness
         }
         upstream.stop()
 
-        // Assert
         #expect(swallowed.parked == 1)
         #expect(stop.cancelledRequests == 1)
         #expect(stop.exit == .exited(0))
@@ -127,13 +115,11 @@ import FabricTestHarness
     /// Closing one listener cancels its held request and leaves the other listener of the same host serving.
     @Test func closingOneListenerCancelsItsHeldRequestAndLeavesTheOtherServing() async throws {
         try await ListenerFixture.with(clock: .virtual) { fixture in
-            // Arrange
             let other = try await fixture.proxy.host.open(upstream: fixture.upstream.url, clock: .virtual)
             try await fixture.proxy.addRule(.any, .hold(name: "closing", until: .release))
             async let answer = fixture.client.send(ListenerFixture.versions)
             _ = try await fixture.proxy.awaitPending(.holdsNamed("closing"), .atLeast(1))
 
-            // Act
             let cancelled = try await fixture.proxy.close()
             let outcome: ClientOutcome
             do {
@@ -144,7 +130,6 @@ import FabricTestHarness
             let otherResponse = try await HarnessHTTP(baseURL: other.url).send(ListenerFixture.versions)
             await other.stop()
 
-            // Assert
             #expect(cancelled == 1)
             #expect(outcome == .failed)
             #expect(otherResponse.status == 200)
@@ -155,18 +140,15 @@ import FabricTestHarness
     /// answers its request without forwarding it, while the second forwards its own.
     @Test func listenersOfOneHostKeepTheirOwnRulesAndCounters() async throws {
         try await ListenerFixture.with(clock: .virtual) { fixture in
-            // Arrange
             let other = try await fixture.proxy.host.open(upstream: fixture.upstream.url, clock: .virtual)
             try await fixture.proxy.addRule(.any, .replace(ReplacementResponse(status: 503, body: .text("down")), forward: .never))
 
-            // Act
             let replaced = try await fixture.client.send(ListenerFixture.versions)
             let forwarded = try await HarnessHTTP(baseURL: other.url).send(ListenerFixture.versions)
             let firstCounters = try await fixture.proxy.counters()
             let otherCounters = try await other.counters()
             await other.stop()
 
-            // Assert
             #expect(replaced.status == 503)
             #expect(forwarded.status == 200)
             #expect(firstCounters.requests == ["GET \(ListenerFixture.versionsPath)": 1])
@@ -179,20 +161,17 @@ import FabricTestHarness
     /// forwarding it, and forwards the tenant's own token.
     @Test func tenantListenerRefusesAnotherTenantsTokenAndCountsIt() async throws {
         try await ListenerFixture.with(clock: .virtual) { fixture in
-            // Arrange
             let host = fixture.proxy.host
             let mine = try await host.open(
                 upstream: fixture.upstream.url, clock: .virtual, owner: .tenant(tag: "mine-tenant", tokens: ["token-mine"]))
             try await host.claim(tokens: ["token-theirs"], forTenant: "their-tenant")
             let client = HarnessHTTP(baseURL: mine.url)
 
-            // Act
             let foreign = try await client.send(ListenerFixture.versions, bearer: "token-theirs")
             let own = try await client.send(ListenerFixture.versions, bearer: "token-mine")
             let counters = try await mine.counters()
             await mine.stop()
 
-            // Assert
             #expect(foreign.status == 500)
             #expect(own.status == 200)
             #expect(counters.foreignToken == 1)
@@ -208,7 +187,6 @@ import FabricTestHarness
     ])
     func tenantListenerLearnsTheTokenAnIssuingAnswerThroughItCarries(issuingPath: String) async throws {
         try await ListenerFixture.with(clock: .virtual) { fixture in
-            // Arrange
             let issued = "token-issued-at\(issuingPath.replacingOccurrences(of: "/", with: "-"))"
             fixture.upstream.add(
                 CannedRoute(method: .post, path: issuingPath, response: .json(["access_token": .string(issued), "device_id": "D"])))
@@ -219,7 +197,6 @@ import FabricTestHarness
                 upstream: fixture.upstream.url, clock: .virtual, owner: .tenant(tag: "other\(issuingPath)", tokens: []))
             let issuingClient = HarnessHTTP(baseURL: issuing.url)
 
-            // Act
             let issuance = try await issuingClient.send(RawAdminRequest(method: .post, path: issuingPath, body: [:]))
             let refused = try await HarnessHTTP(baseURL: other.url).send(ListenerFixture.versions, bearer: issued)
             let own = try await issuingClient.send(ListenerFixture.versions, bearer: issued)
@@ -228,7 +205,6 @@ import FabricTestHarness
             await issuing.stop()
             await other.stop()
 
-            // Assert
             #expect(issuance.status == 200)
             #expect(refused.status == 500)
             #expect(own.status == 200)
@@ -246,10 +222,8 @@ import FabricTestHarness
     /// arriving meanwhile cannot change its count.
     @Test func listenerAnswersARequestForAnotherAuthorityWithoutCountingLoggingOrForwardingIt() async throws {
         try await ListenerFixture.with(clock: .virtual) { fixture in
-            // Arrange
             let port = try #require(fixture.proxy.url.port)
 
-            // Act
             let stray = await StrayRequest.send(
                 path: ListenerFixture.namedProbePath, authority: "localhost:\(port)", to: fixture.proxy.url)
             let own = try await fixture.client.send(ListenerFixture.versions)
@@ -258,7 +232,6 @@ import FabricTestHarness
             let strays = try await fixture.proxy.strays()
             let log = try await fixture.proxy.log()
 
-            // Assert
             #expect(stray == .answered(status: 421))
             #expect(own.status == 200)
             #expect(settled.inFlight == 0)
@@ -274,11 +247,9 @@ import FabricTestHarness
     /// request, answered. The stray reaches the upstream on whatever port the kernel gave it, also a former peer port
     /// that Network.framework refuses this process (`LoopbackConnection`; RawLoopbackClientTests prove the transport).
     @Test func cannedUpstreamAnswersAStrayForAnotherAuthority421AndListsItOnce() async throws {
-        // Arrange
         let upstream = try await CannedUpstream.start(routes: [ListenerFixture.versionsRoute])
         let port = try #require(upstream.url.port)
 
-        // Act
         let stray = await StrayRequest.send(
             path: ListenerFixture.versionsPath, authority: "localhost:\(port)", to: upstream.url)
         let own = try await HarnessHTTP(baseURL: upstream.url).send(ListenerFixture.versions)
@@ -286,7 +257,6 @@ import FabricTestHarness
         let strays = upstream.strays
         upstream.stop()
 
-        // Assert
         #expect(stray == .answered(status: 421))
         #expect(own.status == 200)
         #expect(logged.map(\.path) == [ListenerFixture.versionsPath])
@@ -297,20 +267,17 @@ import FabricTestHarness
     /// wait is over once the port is bound. The sighting is armed before the start; a wait of the test's own ends it
     /// when the start registered none, so a missing registration fails instead of parking the test.
     @Test func cannedUpstreamStartIsAPendingWaitOfItsTestUntilItListens() async throws {
-        // Arrange
         let own = RunningTest.test(id: String(describing: try #require(Test.current).id))
         let activity = Activity.tracked()
         let sighting = activity.root("pending-wait sighting") { await PendingWaits.shared.sighting { $0.test == own } }
         await activity.quiescent()
 
-        // Act
         let upstream = try await CannedUpstream.start(routes: [ListenerFixture.versionsRoute])
         let after = PendingWaits.shared.pending.filter { $0.test == own }
         await PendingWaits.shared.awaiting("no wait began") {}
         let seen = await sighting.value
         upstream.stop()
 
-        // Assert
         #expect(seen.awaits == "the canned upstream to listen on 127.0.0.1")
         #expect(after.isEmpty)
     }
@@ -321,10 +288,8 @@ import FabricTestHarness
     /// its own, so a real probe of `GET /` arriving meanwhile cannot change its count.
     @Test func listenerAnswersAFetchProbeOfItsOwnAddressWithoutCountingLoggingOrForwardingIt() async throws {
         try await ListenerFixture.with(clock: .virtual) { fixture in
-            // Arrange
             let port = try #require(fixture.proxy.url.port)
 
-            // Act
             let stray = await StrayRequest.send(
                 path: ListenerFixture.probePath, authority: "127.0.0.1:\(port)", headers: StrayRequest.nodeFetch, to: fixture.proxy.url)
             let own = try await fixture.client.send(ListenerFixture.versions)
@@ -333,7 +298,6 @@ import FabricTestHarness
             let strays = try await fixture.proxy.strays()
             let log = try await fixture.proxy.log()
 
-            // Assert
             #expect(stray == .answered(status: 421))
             #expect(own.status == 200)
             #expect(settled.inFlight == 0)
@@ -349,11 +313,9 @@ import FabricTestHarness
     /// upstream on whatever port the kernel gave it, also a former peer port that Network.framework refuses this
     /// process (`LoopbackConnection`; RawLoopbackClientTests prove the transport).
     @Test func cannedUpstreamAnswersAFetchProbeOfItsOwnAddress421AndListsItOnce() async throws {
-        // Arrange
         let upstream = try await CannedUpstream.start(routes: [ListenerFixture.versionsRoute])
         let port = try #require(upstream.url.port)
 
-        // Act
         let stray = await StrayRequest.send(
             path: ListenerFixture.probePath, authority: "127.0.0.1:\(port)", headers: StrayRequest.nodeFetch, to: upstream.url)
         let own = try await HarnessHTTP(baseURL: upstream.url).send(ListenerFixture.versions)
@@ -361,7 +323,6 @@ import FabricTestHarness
         let strays = upstream.strays
         upstream.stop()
 
-        // Assert
         #expect(stray == .answered(status: 421))
         #expect(own.status == 200)
         #expect(logged.map(\.path) == [ListenerFixture.versionsPath])
@@ -372,7 +333,6 @@ import FabricTestHarness
     /// between its steps still sees every stray its listener refused.
     @Test func strayCountSurvivesACounterReset() async throws {
         try await ListenerFixture.with(clock: .virtual) { fixture in
-            // Arrange
             let port = try #require(fixture.proxy.url.port)
             let stray = await StrayRequest.send(
                 path: ListenerFixture.namedProbePath, authority: "localhost:\(port)", to: fixture.proxy.url)
@@ -380,12 +340,10 @@ import FabricTestHarness
             _ = try await fixture.proxy.awaitParked(.everyOpenRequest)
             let before = try await fixture.proxy.strays()
 
-            // Act
             try await fixture.proxy.resetCounters()
             let counters = try await fixture.proxy.counters()
             let after = try await fixture.proxy.strays()
 
-            // Assert
             #expect(stray == .answered(status: 421))
             #expect(before["GET \(ListenerFixture.namedProbePath)"] == 1)
             #expect(counters.requests.isEmpty)
@@ -398,16 +356,13 @@ import FabricTestHarness
     @Test func listenerWhoseCountersAreRefusedStillAnswersItsStrayCount() async throws {
         let reason = "its stray count is answered while its counters are refused, which is under test"
         try await ListenerFixture.with(clock: .virtual, longPoll: .realLongPoll(reason: reason)) { fixture in
-            // Arrange
             let port = try #require(fixture.proxy.url.port)
             let stray = await StrayRequest.send(
                 path: ListenerFixture.namedProbePath, authority: "localhost:\(port)", to: fixture.proxy.url)
 
-            // Act
             let counted = await CountsOutcome.of(fixture.proxy)
             let strays = try await fixture.proxy.strays()
 
-            // Assert
             #expect(stray == .answered(status: 421))
             #expect(counted == .refused(.syncCountsRefused))
             #expect(strays["GET \(ListenerFixture.namedProbePath)"] == 1)
@@ -417,7 +372,6 @@ import FabricTestHarness
     /// Two tenants of one farm server each open their listener before registering a user: each registration is
     /// claimed for its tenant, so the first tenant's listener refuses the second tenant's user and forwards its own.
     @Test func tenantListenerRefusesTheUserAnotherTenantRegisteredAfterItOpened() async throws {
-        // Arrange
         let mine = try await ServerFarm.shared.tenant()
         let theirs = try await ServerFarm.shared.tenant()
         let proxy = try await mine.proxy(clock: .virtual)
@@ -427,14 +381,12 @@ import FabricTestHarness
         let whoami = RawAdminRequest(method: .get, path: "/_matrix/client/v3/account/whoami")
         let client = HarnessHTTP(baseURL: proxy.url)
 
-        // Act
         let foreign = try await client.send(whoami, bearer: bob.accessToken)
         let own = try await client.send(whoami, bearer: alice.accessToken)
         let counters = try await proxy.counters()
         await proxy.stop()
         await theirProxy.stop()
 
-        // Assert
         #expect(foreign.status == 500)
         #expect(own.status == 200)
         #expect(counters.foreignToken == 1)
@@ -445,14 +397,11 @@ import FabricTestHarness
     /// exactly one, which is how a timeline comparing two readings sees a request that came and went between them.
     @Test func requestThatArrivedAndFinishedMovesTheReceivedCountByOneAndLeavesOpenAsItWas() async throws {
         try await ListenerFixture.with(clock: .virtual) { fixture in
-            // Arrange
             let before = try await fixture.proxy.pending()
 
-            // Act
             let response = try await fixture.client.send(ListenerFixture.versions)
             let after = try await fixture.proxy.awaitParked(.everyOpenRequest)
 
-            // Assert
             #expect(response.status == 200)
             #expect(after.received == before.received + 1)
             #expect(after.inFlight == before.inFlight)
@@ -463,12 +412,10 @@ import FabricTestHarness
     /// the listener, which counts it abandoned until the release ends it; then nothing is open or abandoned.
     @Test func heldRequestWhoseClientClosedItsConnectionCountsAbandonedUntilItEnds() async throws {
         try await ListenerFixture.with(clock: .virtual) { fixture in
-            // Arrange
             try await fixture.proxy.addRule(.exactPath(ListenerFixture.versionsPath), .hold(name: "held", until: .release))
             let client = Task { try await fixture.client.send(ListenerFixture.versions) }
             let held = try await fixture.proxy.awaitPending(.holdsNamed("held"), .atLeast(1))
 
-            // Act
             client.cancel()
             let abandoned = try await fixture.proxy.awaitPending(.abandoned, .exactly(1))
             let released = try await fixture.proxy.release(name: "held")
@@ -480,7 +427,6 @@ import FabricTestHarness
                 outcome = .failed
             }
 
-            // Assert
             #expect(held.abandoned == 0)
             #expect(abandoned.inFlight == 1)
             #expect(abandoned.parked == 1)
@@ -496,18 +442,15 @@ import FabricTestHarness
     /// lets it reach the server and be answered.
     @Test func frozenListenerParksArrivingRequestsUntilTheThaw() async throws {
         try await ListenerFixture.with(clock: .virtual) { fixture in
-            // Arrange
             try await fixture.proxy.freeze()
             async let answer = fixture.client.send(ListenerFixture.versions)
             let frozen = try await fixture.proxy.awaitPending(.open, .atLeast(1))
             let reachedWhileFrozen = fixture.upstream.requests.count
 
-            // Act
             try await fixture.proxy.thaw()
             let response = try await answer
             let thawed = try await fixture.proxy.awaitParked(.everyOpenRequest)
 
-            // Assert
             #expect(frozen.parked == 1)
             #expect(frozen.frozen == .frozen)
             #expect(reachedWhileFrozen == 0)
@@ -523,14 +466,12 @@ import FabricTestHarness
     /// did not wait, would answer before the release, with the entry still in flight.
     @Test func finishedLogCalledWhileItsEntryIsHeldAnswersOnlyOnceTheEntryFinished() async throws {
         try await ListenerFixture.with(clock: .virtual) { fixture in
-            // Arrange
             let body = Array(repeating: UInt8(ascii: "x"), count: 64)
             fixture.upstream.add(CannedRoute(method: .get, path: "/media", response: CannedResponse(status: 200, body: body)))
             try await fixture.proxy.addRule(.exactPath("/media"), .hold(name: "held", until: .release))
             async let answer = fixture.client.send(RawAdminRequest(method: .get, path: "/media"))
             _ = try await fixture.proxy.awaitPending(.holdsNamed("held"), .atLeast(1))
 
-            // Act
             let race = try await withThrowingTaskGroup(of: FinishedLogRace.self) { group in
                 group.addTask { .answered(try await fixture.proxy.finishedLog()) }
                 group.addTask {
@@ -550,7 +491,6 @@ import FabricTestHarness
             let response = try await answer
             let settled = try await fixture.proxy.awaitParked(.everyOpenRequest)
 
-            // Assert
             let entries: [ProxyLogEntry]? =
                 if case .answeredAfterTheProxyWaited(.answered(let entries)) = race { entries } else { nil }
             #expect(entries?.map(\.status) == [200])

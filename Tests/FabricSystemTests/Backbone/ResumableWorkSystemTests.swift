@@ -20,7 +20,6 @@ struct ResumableWorkSystemTests {
     @Test
     func bootstrapChunkInterruptedByAcquisitionReRunsFromPending() async throws {
         try await HostRig.with(named: "resumable-bootstrap") { rig in
-            // Arrange
             IdleServer.answer(rig.server)
             let user = try rig.model.registerUser("bootstrap")
             let joiner = try InProcessPeer(connection: rig.server, account: user)
@@ -50,7 +49,6 @@ struct ResumableWorkSystemTests {
             try await rig.time.settle()
             let heldChunks = rig.server.parked.filter { chunk.matches($0.request) && $0.request.queryValue("since") == nil }.count
 
-            // Act
             try await interrupted.abandon()
             let second = try await agent.waitForOwning(account, after: interruptedGeneration)
             rig.server.release(chunk)
@@ -66,7 +64,6 @@ struct ResumableWorkSystemTests {
             }
             let chunksOfTheResume = Self.syncsWithoutSince(in: rig.server.exchanges) - chunksBeforeTheResume
 
-            // Assert
             #expect(pendingUnderTheAgent.count == rooms.count)
             #expect(!pendingUnderTheAgent.contains(3))
             #expect(heldChunks == 1)

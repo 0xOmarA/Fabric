@@ -8,7 +8,6 @@ struct PillActionGalleryTests {
     /// Removing hover or press precedence, or keeping a pressed face disabled, changes the visible plate.
     @Test(arguments: [false, true], ComponentGalleryAppearance.allCases)
     func compoundPillKeepsItsTargetAcrossStates(popover: Bool, appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let words = NSTextField(labelWithString: "Message")
         let button = PillAction(
             placement: popover ? .profilePopover : .details, words: words, height: 28, radius: 4, outlined: true, edge: CALayer(),
@@ -25,7 +24,6 @@ struct PillActionGalleryTests {
         button.showPill(title: "Message", image: glyph, width: 16, menuImage: popover ? nil : glyph)
         let size = CGSize(width: 148, height: 28)
 
-        // Act
         let rest = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in button })
         let restingTitle = words.frame
         let restingFill = button.layer?.backgroundColor
@@ -39,7 +37,6 @@ struct PillActionGalleryTests {
         let disabled = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in button })
         let disabledFill = button.layer?.backgroundColor
 
-        // Assert
         #expect(restingFill == NSColor.gray.cgColor)
         #expect(hoverFill == NSColor.green.cgColor)
         #expect(pressFill == NSColor.blue.cgColor)

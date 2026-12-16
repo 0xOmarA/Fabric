@@ -15,31 +15,25 @@ struct GuestJoinAnswerTests {
 
     /// A guest's join answered 502 is a permanent failure after one request.
     @Test func aGuestsJoinAnswered502EndsAtOnce() async throws {
-        // Arrange
         let server = AdminServer()
         server.script(JoinRoomById.self, always: .failure(.serverUnavailable(status: 502)))
         let kind = MembershipKind(device: try Self.device(), sender: server, kinds: IntentKindRegistry(), route: .guest, versions: AdvertisedVersions.unknown)
 
-        // Act
         let failure = await Self.failure(of: kind)
 
-        // Assert
         #expect(failure == .classified(.permanent))
         #expect(server.count(of: JoinRoomById.self) == 1)
     }
 
     /// A member's join answered 502 keeps the failure class of a server that is unavailable, which the engine retries.
     @Test func aMembersJoinAnswered502IsRetried() async throws {
-        // Arrange
         let server = AdminServer()
         server.script(JoinRoom.self, always: .failure(.serverUnavailable(status: 502)))
         let kind = MembershipKind(device: try Self.device(), sender: server, kinds: IntentKindRegistry(), route: .member, versions: AdvertisedVersions.unknown)
         let unavailable = try #require(NetworkFailure.serverUnavailable(status: 502).failureClass)
 
-        // Act
         let failure = await Self.failure(of: kind)
 
-        // Assert
         #expect(failure == .classified(unavailable))
         #expect(unavailable != .permanent)
     }

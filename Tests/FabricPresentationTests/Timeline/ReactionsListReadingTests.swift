@@ -21,7 +21,6 @@ struct ReactionsListReadingTests {
 
     /// The list of a message reacted to by Bob, the account, Carol, Dan (ignored) and Alice (removed), with two keys.
     @Test func theListHoldsEveryoneCountedInOrder() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Reactions", members: [PresentationStore.alice, PresentationStore.bob])
         try await store.syncGlobalAccountData(type: "m.ignored_user_list", content: #"{"ignored_users":{"@dan:example.org":{}}}"#)
@@ -38,12 +37,10 @@ struct ReactionsListReadingTests {
         ])
         let reading = ReactionsListReading(room: Self.room, account: PresentationStore.me, readers: store.readers)
 
-        // Act
         let list = await reading.reactions(of: try EventId("$message"))
         let missing = await reading.reactions(of: try EventId("$not-stored"))
         await store.release()
 
-        // Assert
         guard case .groups(let groups) = list else {
             Issue.record("the list could not be read: \(list)")
             return

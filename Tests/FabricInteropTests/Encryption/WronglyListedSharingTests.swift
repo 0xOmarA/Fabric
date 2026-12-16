@@ -20,7 +20,6 @@ struct WronglyListedSharingTests {
     /// Two messages go, the second after one more message: the record keeps index 0 for ODD.
     @Test func everyDeviceSendsNothingToAWronglyListedDeviceAndTheMessageNamesIt() async throws {
         try await Vodozemac.with { oracle in
-            // Arrange
             let unit = try await EncryptionUnit.create(room: Self.room, members: [Self.bob], policy: FixedSharingPolicy(.allDevices))
             try await unit.addDeviceWithSession(Self.phone, of: Self.bob)
             try await unit.markListsFresh([Self.bob])
@@ -29,14 +28,12 @@ struct WronglyListedSharingTests {
                     [WrongListing(device: "ODD", refusal: .deviceMismatch)], of: Self.bob, nid: try txn.intern(Self.bob), in: &txn)
             }
 
-            // Act
             let session = try await unit.preparedSession(Self.room, send: IntentID.random())
             _ = try await unit.encrypt(try .text("one"), in: Self.room, with: session)
             let again = try await unit.preparedSession(Self.room, send: IntentID.random())
             let payloads = try await unit.toDevicePayloads()
             let records = try await unit.core.read { txn throws(StoreFailure) in try WithheldShareRecord.devices(of: session.sessionId, in: txn) }
 
-            // Assert
             #expect(again == session)
             #expect(try await unit.shareStates(of: session) == [Self.phone.rawValue: 2])
             #expect(payloads.compactMap(\.message.plaintextTargets).isEmpty)

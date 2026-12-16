@@ -13,15 +13,12 @@ struct PasswordRefusalKeepsContinueTests {
     /// The sign-in page before and after a wrong password draws Continue and Forgot Password? at the same place, and
     /// the refusal is drawn under the password field.
     @Test func aWrongPasswordMovesNothingUnderIt() throws {
-        // Arrange
         let before = SetupPages.page(for: .choosing(SetupPagesTests.everyMethod(), nil), context: SetupPagesTests.named)
         let after = SetupPages.page(for: .choosing(SetupPagesTests.everyMethod(), .wrongCredentials), context: SetupPagesTests.named)
 
-        // Act
         let first = try Self.places(of: before)
         let refused = try Self.places(of: after)
 
-        // Assert
         #expect(!first.refusalShown)
         #expect(refused.refusalShown)
         #expect(refused.primary == first.primary, "Continue moved from \(first.primary) to \(refused.primary)")

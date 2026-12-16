@@ -77,31 +77,25 @@ struct AnalyzerSearchFileTests {
     /// empty token, no U+001D or U+001F. Fails if a word that folds to nothing leaves a gap or a control character
     /// reaches a token.
     @Test func analysedTokensAlwaysBecomeColumnText() {
-        // Arrange
         var generator = SplitMix64(seed: 0xC011)
         let texts = (0..<800).map { _ in AnalysisCorpus.text(using: &generator) }
             + ["a\u{1F}b\u{1D}c", "x \u{301} y", "\u{1F}", "ok\u{0}go"]
 
-        // Act
         let refused = texts.filter { text in
             (try? SearchTextColumns.text(Self.analyzer.document(text))) == nil
         }
 
-        // Assert
         #expect(refused.isEmpty, "\(refused.prefix(3).map(\.debugDescription))")
     }
 
     /// The owner's first report end to end: `search` finds "Search results" (as written, 10) and never "the research is
     /// done", typed whole or while typing. Fails if the index or the plan matched inside a word.
     @Test func searchNeverFindsResearchInTheSearchFile() throws {
-        // Arrange
         let file = try Self.searchFile()
 
-        // Act
         let whole = try Self.found("search", in: file)
         let typing = try Self.found("search", beginning: true, in: file)
 
-        // Assert
         #expect(whole == [2: .accented])
         #expect(typing == [2: .accented])
     }
@@ -110,14 +104,11 @@ struct AnalyzerSearchFileTests {
     /// finds the compound as the phrase of its words, every word as written, at 10. Fails if the part mark did not cap the grade
     /// or the compound were not the phrase of its words.
     @Test func compoundPartsAndWholeCompoundsInTheSearchFile() throws {
-        // Arrange
         let file = try Self.searchFile()
 
-        // Act
         let part = try Self.found("snake", in: file)
         let compound = try Self.found("snake_case", in: file)
 
-        // Assert
         #expect(part == [3: .part, 4: .accented])
         #expect(compound == [3: .accented])
     }
@@ -126,14 +117,11 @@ struct AnalyzerSearchFileTests {
     /// through the message word's form although the forms read `Haus` alone as "Hau". Fails if forms sat at a position
     /// of their own or were compared form against form only.
     @Test func formsMatchEitherSideInTheSearchFile() throws {
-        // Arrange
         let file = try Self.searchFile()
 
-        // Act
         let deploy = try Self.found("deploy", in: file)
         let house = try Self.found("Haus", in: file)
 
-        // Assert
         #expect(deploy == [8: .accented, 9: .form])
         #expect(house == [5: .form])
     }
@@ -143,15 +131,12 @@ struct AnalyzerSearchFileTests {
     /// its pairs. Fails if the accented token or the probe did not meet at the word's position, the probe matched by
     /// itself, or a term of more than two characters were not the phrase of its pairs.
     @Test func accentsAndCharacterPairsInTheSearchFile() throws {
-        // Arrange
         let file = try Self.searchFile()
 
-        // Act
         let spellings = try ["café", "cafe", "école", "ecole"].map { try Self.found($0, in: file) }
         let pair = try Self.found("検索", in: file)
         let phrase = try Self.found("全文検索", in: file)
 
-        // Assert
         #expect(spellings == [
             [6: .accented, 10: .folded], [6: .folded, 10: .accented], [11: .accented], [11: .folded],
         ])

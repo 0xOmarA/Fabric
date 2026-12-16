@@ -20,7 +20,6 @@ struct NothingIsRemovedTests {
     /// item is still there, and search finds a word that only the oldest message holds. Fails if the
     /// job removed anything.
     @Test func aStoreFarPastTheOldLimitKeepsEveryMessageAndSearchFindsTheOldest() async throws {
-        // Arrange
         let store = try await CompactionStore.make(spacing: CompactionStore.spacing(5))
         let plain = try RoomId("!plain:example.org")
         let secret = try RoomId("!secret:example.org")
@@ -38,7 +37,6 @@ struct NothingIsRemovedTests {
             events: try await store.count(.events), search: try await store.count(.searchRows), boundaries: try await store.count(.boundaries),
             plain: try await store.main(of: plain), secret: try await store.main(of: secret))
 
-        // Act
         let outcomes = try await store.drain(store.job(policy: CompactionStore.policy(budget: 1)))
         let after = (
             events: try await store.count(.events), search: try await store.count(.searchRows), boundaries: try await store.count(.boundaries),
@@ -46,7 +44,6 @@ struct NothingIsRemovedTests {
         let session = SearchSession(readers: store.readers, damage: IgnoredSearchDamage())
         let found = try await session.firstPage(SearchQuery(text: UserText("zanzibar"), scope: .account, sequence: 1))
 
-        // Assert
         #expect(!outcomes.isEmpty)
         #expect(after.events == before.events)
         #expect(after.search == before.search)

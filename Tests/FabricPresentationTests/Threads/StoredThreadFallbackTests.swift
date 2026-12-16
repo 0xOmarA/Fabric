@@ -19,7 +19,6 @@ struct StoredThreadFallbackTests {
 
     /// A thread of messages A and B, then a reaction to B, a redacted message and an edit of A: the fallback names B.
     @Test func latestChoiceSkipsReactionsEditsAndRedactedMessages() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Fallback", members: [PresentationStore.alice])
         try await store.sync([
@@ -36,17 +35,14 @@ struct StoredThreadFallbackTests {
         ])
         try await Self.place(["$a", "$b", "$like", "$gone", "$fix"], in: store)
 
-        // Act
         let target = await StoredThreadFallback(readers: store.readers).target(inThreadOf: Self.root, in: Self.room)
         await store.release()
 
-        // Assert
         #expect(target == .latest(try EventId("$b")))
     }
 
     /// A thread whose only event after the root is a reaction falls back to the root, as does a root with no thread.
     @Test func threadWithoutAnotherMessageFallsBackToTheRoot() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Fallback", members: [PresentationStore.alice])
         try await store.sync([
@@ -55,12 +51,10 @@ struct StoredThreadFallbackTests {
         ])
         try await Self.place(["$like"], in: store)
 
-        // Act
         let reactionOnly = await StoredThreadFallback(readers: store.readers).target(inThreadOf: Self.root, in: Self.room)
         let noThread = await StoredThreadFallback(readers: store.readers).target(inThreadOf: try EventId("$nothing"), in: Self.room)
         await store.release()
 
-        // Assert
         #expect(reactionOnly == .root)
         #expect(noThread == .root)
     }

@@ -23,7 +23,6 @@ struct TimelineScrollToTopTests {
     /// the top. No application holds more than 400 messages, each shows a contiguous run of them, and a
     /// further scroll at the top asks for no read.
     @Test func scrollFromTheLiveEdgeReachesTheTopInExactPageLoads() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Long", members: [PresentationStore.alice])
         for batch in 0..<5 {
@@ -38,7 +37,6 @@ struct TimelineScrollToTopTests {
         await frames.run { model.statistics.applications == 1 }
         var windows: [ScrolledWindow] = [ScrolledWindow(messages: Self.messageNumbers(of: model))]
 
-        // Act
         var loads = 0
         while Self.older(of: model) == .stored, loads < 20 {
             loads += 1
@@ -51,7 +49,6 @@ struct TimelineScrollToTopTests {
         model.loadOlder()
         let askedAtTheTop = frames.hasRequests
 
-        // Assert
         #expect(loads == 5)
         #expect(windows.map(\.messages.count) == [100, 200, 300, 400, 400, 300])
         #expect(windows.map { $0.messages.first ?? -1 } == [400, 300, 200, 100, 0, 0])

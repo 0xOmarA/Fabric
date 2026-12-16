@@ -27,14 +27,12 @@ struct SenderProfileClickTests {
     /// A press on the picture, then one on the name, of the run's first row each reach the row's target and open Bob's
     /// profile; the pointer shows the pointing hand over both; the continuation row has neither target.
     @Test func clickOnThePictureOrTheNameOpensTheSendersProfile() async throws {
-        // Arrange
         let scene = try await PreviewScene.make(Self.messages())
         scene.window.layout()
         let first = try #require(Self.row(of: "$b0", in: scene))
         let second = try #require(Self.row(of: "$b1", in: scene))
         let window = scene.window.window
 
-        // Act
         let picture = try Self.click(first.senderPictureTarget, in: window)
         let name = try Self.click(first.senderNameTarget, in: window)
         let shapes = [first.senderPictureTarget, first.senderNameTarget].map { target in
@@ -44,7 +42,6 @@ struct SenderProfileClickTests {
         let continuation = (second.senderPictureTarget.isHidden, second.senderNameTarget.isHidden)
         scene.close()
 
-        // Assert
         #expect(picture === first.senderPictureTarget, "the press on the picture reached \(String(describing: picture))")
         #expect(name === first.senderNameTarget, "the press on the name reached \(String(describing: name))")
         #expect(opened == [.mention(.user(ListsStore.bob)), .mention(.user(ListsStore.bob))])
@@ -56,20 +53,17 @@ struct SenderProfileClickTests {
     /// theirs, a continuation too. The action's work is enqueued on the main actor after its answer, so a task the test
     /// enqueues then runs after it.
     @Test func showProfileActionOpensTheSendersProfile() async throws {
-        // Arrange
         let scene = try await PreviewScene.make(Self.messages())
         scene.window.layout()
         let second = try #require(Self.row(of: "$b1", in: scene))
         let action = try #require(second.accessibilityCustomActions()?.first { $0.name == "Show Profile" })
 
-        // Act
         let answered = action.handler?() ?? false
         let before = scene.window.actions.opened
         await Task { @MainActor in }.value
         let opened = scene.window.actions.opened
         scene.close()
 
-        // Assert
         #expect(answered)
         #expect(before.isEmpty)
         #expect(opened == [.mention(.user(ListsStore.bob))])

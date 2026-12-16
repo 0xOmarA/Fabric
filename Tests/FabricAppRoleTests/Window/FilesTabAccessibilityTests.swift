@@ -21,7 +21,6 @@ struct FilesTabAccessibilityTests {
     /// viewer (DESIGN.md C71), never Quick Look; its menu actions are offered as the loaded tiles' are. The names are read as the walk
     /// finds them: after the press scrolls, the grid reuses the tiles on screen for other files.
     @Test func everyFileIsReachableAndNamedAndTheLastOneOpens() async throws {
-        // Arrange
         let (open, tab) = try await FilesTabPointerTests.filesTab()
         let window = open.window
         let announced = AssistiveClient.announce()
@@ -31,7 +30,6 @@ struct FilesTabAccessibilityTests {
         let last = try #require(shown.last)
         let lastWasLoaded = tab.itemView(of: last.id) != nil
 
-        // Act
         let shell = try #require(window.window)
         let reached = Self.find(in: shell) { $0.object === tab.gridArea }
         let grid = try #require(AccessibilityElement(tab.gridArea))
@@ -50,7 +48,6 @@ struct FilesTabAccessibilityTests {
         }
         await open.close()
 
-        // Assert
         #expect(announced)
         #expect(reached != nil && grid.label == L10n.headerTabFiles(), "the grid is not reached as \(L10n.headerTabFiles()): \(grid.role)")
         #expect(shown.count == 40)
@@ -67,7 +64,6 @@ struct FilesTabAccessibilityTests {
     /// stops at the last row, keeps the selected tile on screen after every press, so a keyboard user never selects a
     /// file they cannot see, and its bar shows.
     @Test func theArrowKeysKeepTheSelectedFileOnScreen() async throws {
-        // Arrange
         let (open, tab) = try await FilesTabPointerTests.filesTab()
         let window = try #require(open.window.window as? ShellWindow)
         let down = try #require(WindowFocusOrderTests.key(.downArrow, in: window))
@@ -77,7 +73,6 @@ struct FilesTabAccessibilityTests {
         var offScreen: [Int] = []
         var last = 0
 
-        // Act
         for _ in 0..<tab.shownEntries.count {
             window.sendEvent(down)
             _ = await open.scene.rest()
@@ -97,7 +92,6 @@ struct FilesTabAccessibilityTests {
         }
         await open.close()
 
-        // Assert
         #expect(last > 20, "the selection stopped at \(last)")
         #expect(offScreen.isEmpty, "selected off screen: \(offScreen)")
     }

@@ -63,7 +63,6 @@ struct ThreadCardWorkTests {
     /// actor and only the first screen of the card the replies fill typeset, before they show, so no reply the card shows
     /// at that refresh lacks its lines; no row measured on the main actor and no read on the main thread.
     @Test func coldThreadOpenMakesTheSameReadsAndLayoutWorkWhateverTheThreadsSize() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let small = try RoomId("!smallthread:example.org")
         let large = try RoomId("!largethread:example.org")
@@ -72,11 +71,9 @@ struct ThreadCardWorkTests {
         let smallRoot = try await Self.conversationRoot(of: small, store: store)
         let largeRoot = try await Self.conversationRoot(of: large, store: store)
 
-        // Act
         let smallRun = await ColdThreadOpen.open(smallRoot, in: small, store: store)
         let largeRun = await ColdThreadOpen.open(largeRoot, in: large, store: store)
 
-        // Assert
         #expect(smallRun.rootShownAlone)
         #expect(smallRun.replies == TimelineRows.page.value)
         #expect(largeRun == smallRun)
@@ -96,7 +93,6 @@ struct ThreadCardWorkTests {
     /// shows its replies at the first refresh, from its warm window and the cached heights and lines, with no read
     /// finished and no Core Text work.
     @Test func warmThreadReopenShowsItsRepliesAtTheFirstRefreshWithNoReadAndNoLayout() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!warmthread:example.org")
         let other = try RoomId("!otherthread:example.org")
@@ -123,7 +119,6 @@ struct ThreadCardWorkTests {
         let before = work.snapshot
         reader.close()
 
-        // Act
         let model = window.model(of: room, thread: .thread(root: try EventId(Self.root(of: room))), warm: warm)
         card.show(try Self.content(of: room), root: roots[room], model: model, history: window.pagination, composer: composer)
         await window.frames.untilRunning()
@@ -132,7 +127,6 @@ struct ThreadCardWorkTests {
         let spent = work.snapshot.since(before)
         reader.open()
 
-        // Assert
         #expect(Self.replies(in: shown) == 40)
         #expect(shown == firstShown[0])
         #expect(shown != firstShown[1])

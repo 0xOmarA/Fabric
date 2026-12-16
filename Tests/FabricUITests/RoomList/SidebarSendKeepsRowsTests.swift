@@ -17,7 +17,6 @@ struct SidebarSendKeepsRowsTests {
     /// view, its configuration and its pixels in every frame until its row shows the message. The probe's rows are one
     /// identity per table row, section headers included, so each rectangle is its own row's.
     @Test func ownMessageMovesItsConversationAndTouchesNoOtherRow() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await RoomListReorderTests.tenRooms(in: store)
         let window = RoomListWindow(store: store)
@@ -29,7 +28,6 @@ struct SidebarSendKeepsRowsTests {
         let start = probe.shot()
         let initial = window.list.displayed.first { $0.id == sent }
 
-        // Act
         try await store.sync([ListsMessage("$sent", in: sent, from: ListsStore.me, body: "after", at: 1_700_000_100_000 + 2_000_000)])
         var before = start
         var findings: [String] = []
@@ -53,7 +51,6 @@ struct SidebarSendKeepsRowsTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(shows())
         #expect(selected == sent)
         #expect(start.shown.count > 5)
@@ -64,7 +61,6 @@ struct SidebarSendKeepsRowsTests {
     /// sixth of ten moves its row to the top, keeping its view and drawing in every frame; the rows it passes move down
     /// by one row and keep their views, configurations and pixels; no row is blank in any frame.
     @Test func ownMessageMovesItsDirectConversationToTheTopAndTouchesNoOtherRow() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let rooms = try (0..<10).map { try RoomId("!dm\($0):example.org") }
         try await store.joinAll(rooms.enumerated().map { ListsRoom(room: $1, name: "Person \($0)", members: [ListsStore.alice]) })
@@ -81,7 +77,6 @@ struct SidebarSendKeepsRowsTests {
         let start = probe.shot()
         let movedView = start.views[AnyHashable(sent)]
 
-        // Act
         try await store.sync([ListsMessage("$sent", in: sent, from: ListsStore.me, body: "after", at: 1_700_000_100_000 + 2_000_000)])
         var before = start
         var findings: [String] = []
@@ -106,7 +101,6 @@ struct SidebarSendKeepsRowsTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(order.first == sent)
         #expect(selected == sent)
         #expect(findings.isEmpty, "\(findings)")

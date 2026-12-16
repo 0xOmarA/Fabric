@@ -29,12 +29,10 @@ struct RoomStateRequestTests {
 
     /// A skeleton room's request queues one refresh, and a second request joins it.
     @Test func partlyLoadedRoomQueuesOneRefresh() async throws {
-        // Arrange
         let harness = try await SettingsStoreHarness.make()
         try await harness.joinSkeleton(Self.partial)
         let creator = try Self.creator(harness)
 
-        // Act
         let first = try await harness.write { txn throws(StoreFailure) in
             try RoomStateRequestHandler.queue(Self.partial, creator: creator, trace: TraceID.random(), in: &txn)
         }
@@ -42,19 +40,16 @@ struct RoomStateRequestTests {
             try RoomStateRequestHandler.queue(Self.partial, creator: creator, trace: TraceID.random(), in: &txn)
         }
 
-        // Assert
         #expect(first != nil)
         #expect(second == first)
     }
 
     /// A room whose state is complete, and a room the store does not hold, need nothing.
     @Test func completeOrUnknownRoomQueuesNothing() async throws {
-        // Arrange
         let harness = try await SettingsStoreHarness.make()
         try await harness.join(Self.complete)
         let creator = try Self.creator(harness)
 
-        // Act
         let complete = try await harness.write { txn throws(StoreFailure) in
             try RoomStateRequestHandler.queue(Self.complete, creator: creator, trace: TraceID.random(), in: &txn)
         }
@@ -62,7 +57,6 @@ struct RoomStateRequestTests {
             try RoomStateRequestHandler.queue(Self.partial, creator: creator, trace: TraceID.random(), in: &txn)
         }
 
-        // Assert
         #expect(complete == nil)
         #expect(unknown == nil)
     }

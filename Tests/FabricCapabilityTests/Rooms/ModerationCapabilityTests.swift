@@ -22,7 +22,6 @@ struct ModerationCapabilityTests {
     /// leave, and the question was the destructive Remove question.
     @Test func removeFromThePersonMenuReachesTuwunelAndNio() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let carol = try await scenario.server.counterpart(prefix: "carol")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -32,14 +31,12 @@ struct ModerationCapabilityTests {
             try await app.open(room)
             app.prompts.reasonAnswer = .confirmed(reason: "Off topic")
 
-            // Act
             let menu = try await app.personMenu(of: bob.user, offering: Self.remove)
             await app.act { Self.choose(Self.remove, in: menu) }
             try await app.settle("Bob removed at tuwunel", untilAsync: {
                 (try? await scenario.server.membership(of: bob.user, in: room, as: alice))?.string("membership") == "leave"
             })
 
-            // Assert
             let member = try #require(try await scenario.server.membership(of: bob.user, in: room, as: alice))
             let atNio = try await carol.memberEvents(of: bob.user, in: room)
             #expect(member.sender == alice.userID)
@@ -54,7 +51,6 @@ struct ModerationCapabilityTests {
     /// tuwunel holds `ban` from her with the reason, then `leave`.
     @Test func banThenUnbanFromThePersonMenuReachTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await scenario.server.createRoom(as: alice, CapabilityRoomSetup(name: "Plans", members: [bob.account]))
@@ -63,7 +59,6 @@ struct ModerationCapabilityTests {
             try await app.open(room)
             app.prompts.reasonAnswer = .confirmed(reason: "Spam")
 
-            // Act
             let menu = try await app.personMenu(of: bob.user, offering: Self.ban)
             await app.act { Self.choose(Self.ban, in: menu) }
             try await app.settle("Bob banned at tuwunel", untilAsync: {
@@ -78,7 +73,6 @@ struct ModerationCapabilityTests {
                 (try? await scenario.server.membership(of: bob.user, in: room, as: alice))?.string("membership") == "leave"
             })
 
-            // Assert
             #expect(banned.sender == alice.userID)
             #expect(banned.string("reason") == "Spam")
             #expect(!offeredWhileBanned.contains(Self.remove))
@@ -91,7 +85,6 @@ struct ModerationCapabilityTests {
     /// In Bob's room Alice has the default level and Bob is its admin: Bob's ⋯ menu offers no Remove, Ban or Unban.
     @Test func personMenuOffersNoModerationBelowThePersonsLevel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let carol = try await scenario.server.counterpart(prefix: "carol")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -100,11 +93,9 @@ struct ModerationCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.open(room)
 
-            // Act
             let bobsMenu = try await app.personMenu(of: bob.user, offering: "Copy user ID")
             let carolsMenu = try await app.personMenu(of: carol.user, offering: "Copy user ID")
 
-            // Assert
             let titles = bobsMenu.items.map(\.title) + carolsMenu.items.map(\.title)
             #expect(!titles.contains(Self.remove))
             #expect(!titles.contains(Self.ban))

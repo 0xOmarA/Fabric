@@ -83,7 +83,6 @@ struct FilesTabPointerTests {
     /// every step the one row drawing a fill (`rowHover`) and showing its bar is the row under the pointer, and once the
     /// pointer has left no row draws one.
     @Test func documentRowsLightOnlyTheRowUnderThePointer() async throws {
-        // Arrange
         let (open, tab) = try await Self.filesTab(of: (0..<30).map { Self.document($0) }, count: 0)
         tab.choose(FilesTabSegment.documents)
         await open.scene.settle { tab.shownEntries.count == 30 }
@@ -93,7 +92,6 @@ struct FilesTabPointerTests {
         let ids = tab.shownEntries.map(\.id)
         var steps: [(String, filled: [EventId], lit: [EventId], under: [EventId])] = []
 
-        // Act
         for id in ids.prefix(5) {
             guard let frame = tab.windowFrame(of: id) else {
                 continue
@@ -118,7 +116,6 @@ struct FilesTabPointerTests {
         let litAfterLeaving = tab.litItems
         await open.close()
 
-        // Assert
         let wrong = steps.filter { $0.filled != $0.under || $0.lit != $0.under }
         #expect(wrong.isEmpty, "steps where the filled or barred rows differ from the row under the pointer: \(wrong)")
         #expect(steps.allSatisfy { $0.under.count == 1 }, "\(steps)")
@@ -129,7 +126,6 @@ struct FilesTabPointerTests {
 
     /// The document's two lines have the same reading measure before, during and after showing actions.
     @Test func documentTextKeepsItsWidthWhenTheActionBarAppears() async throws {
-        // Arrange
         let (open, tab) = try await Self.filesTab(of: [Self.document(1)], count: 0)
         tab.choose(.documents)
         await open.scene.settle { tab.shownEntries.count == 1 }
@@ -141,7 +137,6 @@ struct FilesTabPointerTests {
         let pointer = Pointer(tab)
         let rest = labels.map(\.frame)
 
-        // Act
         pointer.move(to: CGPoint(x: frame.minX + 60, y: frame.midY))
         tab.view.layoutSubtreeIfNeeded()
         let hovered = labels.map(\.frame)
@@ -151,7 +146,6 @@ struct FilesTabPointerTests {
         let released = labels.map(\.frame)
         await open.close()
 
-        // Assert
         #expect(rest.count == 2 && rest.allSatisfy { $0.width > 0 })
         #expect(isHovered)
         #expect(hovered == rest && released == rest)
@@ -159,7 +153,6 @@ struct FilesTabPointerTests {
 
     /// The original can be in use by the media viewer while the Files tab still draws that entry below it.
     @Test func theFilesMenuExplainsWhatIsWaitingForTheOriginal() async throws {
-        // Arrange
         let (open, tab) = try await Self.filesTab(of: [FilesTabCompositionTests.photo(1)], count: 1)
         let entry = try #require(tab.shownEntries.first)
         let endpoint = "/_matrix/client/v1/media/download/fabric.test/pic1"
@@ -167,7 +160,6 @@ struct FilesTabPointerTests {
         let position = try #require(tab.windowFrame(of: entry.id))
         let pointer = Pointer(tab)
 
-        // Act
         pointer.move(to: CGPoint(x: position.midX, y: position.midY))
         let fetch = Task { @MainActor in
             do throws(MediaOpenFailure) {
@@ -189,7 +181,6 @@ struct FilesTabPointerTests {
         pointer.leave()
         await open.close()
 
-        // Assert
         #expect(promiseWhileWaiting != nil)
         #expect(opened)
         #expect(waitingHelp == L10n.mediaViewerAvailableAfterDownload() && saveEnabled == true)
@@ -205,7 +196,6 @@ struct FilesTabPointerTests {
     /// Quick Look (a photo opens in the media viewer, DESIGN.md C71); for a document Open in Quick Look first and no Copy
     /// Image. A document's Open in Quick Look opens the tab's documents from that one.
     @Test func mediaMenuOffersCopyImageOnlyForAnImage() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: FilesTabCompositionTests.media)
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
@@ -216,7 +206,6 @@ struct FilesTabPointerTests {
         let tab = try #require(window.filesTab)
         let photo = try #require(tab.shownEntries.first { $0.kind == .image })
 
-        // Act
         let photoMenu = tab.mediaMenu(for: photo)
         let photoItems = photoMenu.items.map(\.title)
         let photoView = try #require(tab.itemView(of: photo.id))
@@ -233,7 +222,6 @@ struct FilesTabPointerTests {
         let series = window.statistics.quickLookSeries.first
         await open.close()
 
-        // Assert
         let every = [
             L10n.filesTabOpenInQuickLook(), L10n.filesTabSave(), L10n.filesTabCopyImage(), L10n.actionCopyLink(), L10n.actionsMenuForward(),
             L10n.filesTabShowInConversation(),
@@ -251,12 +239,10 @@ struct FilesTabPointerTests {
     /// The selected tile draws a 1.5 pt `accent` edge while the grid holds the keyboard focus and a 1.5 pt `metaText`
     /// edge without it; the others draw no edge, as Slack's tiles.
     @Test func selectedTileDrawsTheFocusEdge() async throws {
-        // Arrange
         let (open, tab) = try await Self.filesTab()
         let ids = tab.shownEntries.map(\.id)
         let nswindow = try #require(open.window.window)
 
-        // Act
         tab.grid.selectionIndexPaths = [IndexPath(item: 1, section: 0)]
         nswindow.makeFirstResponder(tab.grid)
         let focused = tab.tileEdge(of: ids[1])
@@ -265,7 +251,6 @@ struct FilesTabPointerTests {
         let unfocused = tab.tileEdge(of: ids[1])
         await open.close()
 
-        // Assert
         #expect(focused?.colour == FabricColor.color(.accent).cgColor)
         #expect(focused?.width == 1.5)
         #expect(unfocused?.colour == FabricColor.color(.metaText).cgColor)

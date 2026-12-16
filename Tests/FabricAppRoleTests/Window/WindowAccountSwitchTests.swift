@@ -50,7 +50,6 @@ struct WindowAccountSwitchTests {
 
     /// View uses the rail's actual account choices and switches through the same native action.
     @Test func accountSubmenuSwitchesAsTheTileMenuDoes() async throws {
-        // Arrange
         let open = try await Self.launch()
         let window = open.window
         let bar = window.menuBar
@@ -58,7 +57,6 @@ struct WindowAccountSwitchTests {
         let second = AppScene.secondAccount
         let rail = window.accountMenu().items.compactMap { $0.representedObject as? String }
 
-        // Act
         bar.menuNeedsUpdate(view)
         let menu = try #require(view.items.first { $0.identifier == FabricMenuBar.accountsIdentifier }?.submenu)
         let choices = menu.items.compactMap { $0.representedObject as? String }
@@ -70,7 +68,6 @@ struct WindowAccountSwitchTests {
         let checked = updated?.items.first { $0.state == .on }?.representedObject as? String
         await open.close()
 
-        // Assert
         #expect(choices.count == 2 && choices == rail)
         #expect(sent && checked == second.rawValue)
     }
@@ -81,7 +78,6 @@ struct WindowAccountSwitchTests {
     /// Conversation's scope did not follow the switch; back in the second, the conversation Back left it on, with Forward
     /// still offered.
     @Test func switchingAccountsRestoresEachAccountsScopeViewAndConversation() async throws {
-        // Arrange
         let open = try await Self.launch()
         let window = open.window
         let first = open.account.key
@@ -97,7 +93,6 @@ struct WindowAccountSwitchTests {
         let field = window.searchField
         let scopedInFirst = (shown: field.field.stringValue, rooms: SearchFilterText(field.driver.reading.text).values(of: .in))
 
-        // Act
         try await Self.choose(second, in: open)
         let inSecond = (window.session?.surface.key, open.session.shownRoom, field.field.stringValue, window.canPerform(.back))
         try await open.showHeader(of: otherFirst)
@@ -117,7 +112,6 @@ struct WindowAccountSwitchTests {
         let backInSecond = (open.session.shownRoom, window.canPerform(.back), window.canPerform(.forward))
         await open.close()
 
-        // Assert
         #expect(scopedInFirst.shown.hasPrefix("in:"))
         #expect(scopedInFirst.rooms == [originalRoom.rawValue])
         #expect(inSecond.0 == second)
@@ -139,7 +133,6 @@ struct WindowAccountSwitchTests {
     /// delay, the other account showing a conversation whose draft was read meanwhile) is sealed with its own account's
     /// key: back in the first account, its composer shows the draft again.
     @Test func aDraftSavedAfterASwitchComesBackInItsOwnAccount() async throws {
-        // Arrange
         let open = try await Self.launch()
         let window = open.window
         let first = open.account.key
@@ -156,7 +149,6 @@ struct WindowAccountSwitchTests {
         let composer = try #require(window.pane.composer)
         composer.textView.insertText("typed before the switch", replacementRange: NSRange(location: NSNotFound, length: 0))
 
-        // Act
         try await Self.choose(second, in: open)
         _ = await open.scene.rest()
         let beforeTheSave = try await drafts.draft(for: key)
@@ -167,7 +159,6 @@ struct WindowAccountSwitchTests {
         let restored = (window.session?.shownRoom, window.pane.composer?.textView.string)
         await open.close()
 
-        // Assert
         #expect(beforeTheSave == DraftRead.none)
         #expect(restored.0 == open.rooms[0])
         #expect(restored.1 == "typed before the switch")
@@ -179,7 +170,6 @@ struct WindowAccountSwitchTests {
     /// accounts share names the user "Noor Haddad"; the second account, not opened before the switch, has no name known
     /// until it is.
     @Test func accountMenuTitlesEachAccountByItsDisplayName() async throws {
-        // Arrange
         let open = try await Self.launch { scene, _ in
             scene.transport.answer(.get, Self.profilePath, status: 200, body: #"{"displayname":"Noor Haddad"}"#)
         }
@@ -188,7 +178,6 @@ struct WindowAccountSwitchTests {
         let first = open.session
         await open.scene.settle { first.ownName != nil }
 
-        // Act
         let atLaunch = window.accountMenu()
         try await Self.choose(AppScene.secondAccount, in: open)
         let second = open.session
@@ -196,7 +185,6 @@ struct WindowAccountSwitchTests {
         let afterSwitch = window.accountMenu()
         await open.close()
 
-        // Assert
         func describe(_ menu: NSMenu) -> [String] {
             menu.items.map { $0.isSeparatorItem ? "-" : "\($0.title)|\($0.subtitle ?? "")|\($0.state == .on ? "on" : "off")" }
         }
@@ -212,7 +200,6 @@ struct WindowAccountSwitchTests {
     /// left can be pressed meanwhile (C-134: nothing showed until the opener answered); nothing covers them before the
     /// delay, and the cover goes once the account opens.
     @Test func aSlowAccountOpeningCoversThePanesUntilItOpens() async throws {
-        // Arrange
         let open = try await Self.launch()
         let window = open.window
         try await open.showHeader(of: open.rooms[0])
@@ -224,7 +211,6 @@ struct WindowAccountSwitchTests {
                 && window.sidebar.view.subviews.contains { $0 is SkeletonView } && window.pane.view.subviews.contains { $0 is SkeletonView }
         }
 
-        // Act
         _ = NSApplication.shared.sendAction(try #require(item.action), to: item.target, from: item)
         await open.scene.settle { held.gate.waiting == 1 }
         let beforeTheDelay = covered()
@@ -236,7 +222,6 @@ struct WindowAccountSwitchTests {
         let afterOpening = (covered(), window.sidebar.body.isHidden, window.pane.body.isHidden)
         await open.close()
 
-        // Assert
         #expect(!beforeTheDelay)
         #expect(afterTheDelay)
         #expect(!afterOpening.0 && !afterOpening.1 && !afterOpening.2)
@@ -245,25 +230,21 @@ struct WindowAccountSwitchTests {
     /// A destination in another account (a notification's click, a link) switches the window to that account and shows
     /// the conversation it names, with no conversation of the first account left on screen (3.19).
     @Test func destinationInAnotherAccountSwitchesTheWindow() async throws {
-        // Arrange
         let open = try await Self.launch()
         let window = open.window
         try await open.showHeader(of: open.rooms[0])
 
-        // Act
         window.navigate(to: .room(AppScene.secondAccount, .room(Self.others[1]), via: []))
         await open.scene.settle { window.shownFacts?.room == Self.others[1] }
         let shown = (window.session?.surface.key, window.session?.shownRoom)
         await open.close()
 
-        // Assert
         #expect(shown.0 == AppScene.secondAccount)
         #expect(shown.1 == Self.others[1])
     }
 
     /// A failed notification open should only explain itself if it is still the requested destination.
     @Test(arguments: [false, true]) func onlyTheCurrentDestinationCanShowAnOpeningError(movedOn: Bool) async throws {
-        // Arrange
         let open = try await Self.launch()
         let window = open.window
         try await open.showHeader(of: open.rooms[0])
@@ -276,7 +257,6 @@ struct WindowAccountSwitchTests {
         window.navigate(to: .room(AppScene.secondAccount, .room(Self.others[1]), via: []))
         await open.scene.settle { gate.waiting == 1 }
 
-        // Act
         if movedOn { try await open.showHeader(of: open.rooms[1]) }
         gate.release()
         await open.commandsSettled()
@@ -284,7 +264,6 @@ struct WindowAccountSwitchTests {
         let prompts = open.scene.prompts.informations
         await open.close()
 
-        // Assert
         #expect(shown == open.rooms[movedOn ? 1 : 0])
         #expect(prompts == (movedOn ? [] : [AppCopy.accountsUnreadable]))
         #expect(window.statistics.unreadableAccountRefusals == (movedOn ? 0 : 1))
@@ -305,7 +284,6 @@ struct WindowAccountSwitchTests {
     /// once the person chose a conversation in the list meanwhile: the window stays on the person's choice. Without the
     /// order kept, the window switched account a moment later and threw the choice away.
     @Test func aDestinationInAnotherAccountLandingAfterAListChoiceIsDropped() async throws {
-        // Arrange
         let open = try await Self.launch()
         let window = open.window
         let first = open.account.key
@@ -316,14 +294,12 @@ struct WindowAccountSwitchTests {
         await open.scene.settle { held.gate.waiting == 1 }
         try await open.showHeader(of: open.rooms[1])
 
-        // Act
         held.gate.release()
         await open.scene.settle { held.firstLanded }
         _ = await open.scene.rest()
         let shown = (window.session?.surface.key, window.session?.shownRoom, window.header.content?.conversation)
         await open.close()
 
-        // Assert
         #expect(shown.0 == first, "the window switched to \(String(describing: shown.0))")
         #expect(shown.1 == open.rooms[1])
         #expect(shown.2 == open.rooms[1].rawValue)
@@ -333,7 +309,6 @@ struct WindowAccountSwitchTests {
     /// a moment to open; the second a conversation of the shown account, which shows at once. The first lands nowhere,
     /// and the window ends on the second.
     @Test func aMessageDestinationLandingAfterALaterDestinationIsDropped() async throws {
-        // Arrange
         let open = try await Self.launch()
         let window = open.window
         let first = open.account.key
@@ -345,14 +320,12 @@ struct WindowAccountSwitchTests {
         window.navigate(to: .room(first, .room(open.rooms[1]), via: []))
         await open.scene.settle { window.shownFacts?.room == open.rooms[1] }
 
-        // Act
         held.gate.release()
         await open.scene.settle { held.firstLanded }
         _ = await open.scene.rest()
         let shown = (window.session?.surface.key, window.session?.shownRoom)
         await open.close()
 
-        // Assert
         #expect(shown.0 == first, "the window switched to \(String(describing: shown.0))")
         #expect(shown.1 == open.rooms[1])
     }
@@ -360,7 +333,6 @@ struct WindowAccountSwitchTests {
     /// Choosing the second account in the account tile's menu, then the shown one again before the second's session
     /// opened, leaves the window on the shown account: the person chose it last.
     @Test func anAccountSwitchLandingAfterALaterChoiceIsDropped() async throws {
-        // Arrange
         let open = try await Self.launch()
         let window = open.window
         let first = open.account.key
@@ -376,14 +348,12 @@ struct WindowAccountSwitchTests {
         try choose(first)
         _ = await open.scene.rest()
 
-        // Act
         held.gate.release()
         await open.scene.settle { held.firstLanded }
         _ = await open.scene.rest()
         let shown = (window.session?.surface.key, window.session?.shownRoom)
         await open.close()
 
-        // Assert
         #expect(shown.0 == first, "the window switched to \(String(describing: shown.0))")
         #expect(shown.1 == open.rooms[0])
     }
@@ -392,7 +362,6 @@ struct WindowAccountSwitchTests {
     /// or to the sign-in when none is left (3.19): retiring the second account while the window shows it brings back
     /// the first; retiring the first then shows the sign-in.
     @Test func removingTheShownAccountSwitchesToTheNext() async throws {
-        // Arrange
         let open = try await Self.launch()
         let window = open.window
         let composition = open.composition
@@ -403,7 +372,6 @@ struct WindowAccountSwitchTests {
         }
         try await Self.choose(AppScene.secondAccount, in: open)
 
-        // Act
         try await retire(AppScene.secondAccount)
         await open.scene.settle { window.session?.surface.key == open.account.key }
         let afterSecond = (window.session?.surface.key, window.signedInAccounts.map(\.key))
@@ -412,7 +380,6 @@ struct WindowAccountSwitchTests {
         let afterBoth = (window.session == nil, window.signedInAccounts.isEmpty)
         await open.close()
 
-        // Assert
         #expect(afterSecond.0 == open.account.key)
         #expect(afterSecond.1 == [open.account.key])
         #expect(afterBoth.0)
@@ -422,18 +389,15 @@ struct WindowAccountSwitchTests {
     /// The account tile's menu shows each account's Dock badge value as its item's badge (3.19): the second account's
     /// pending invitation gives its item a badge of 1; the first account, with nothing to read, has none.
     @Test func accountMenuListsAccountsWithSubtitlesAndBadges() async throws {
-        // Arrange
         let open = try await Self.launch { scene, second in
             try await scene.invite(to: try RoomId("!invite:fabric.test"), name: "Invite", in: second.key)
         }
         let dock = try #require(open.composition.dock)
 
-        // Act
         await open.scene.settle { dock.accounts.count == 2 && dock.badge == .count(1) }
         let items = open.window.accountMenu().items.filter { $0.representedObject is String }
         await open.close()
 
-        // Assert
         #expect(items.map { $0.representedObject as? String } == [open.account.key.rawValue, AppScene.secondAccount.rawValue])
         #expect(items.first?.badge == nil)
         #expect(items.last?.badge?.itemCount == 1)
@@ -444,7 +408,6 @@ struct WindowAccountSwitchTests {
     /// menu and the own avatar's tooltip say "Noor Haddad". A rename on another device (a commit renaming the user's own
     /// member event) reads the profile again, and its new name replaces the old.
     @Test func ownNameIsTheProfilesAndFollowsARename() async throws {
-        // Arrange
         let open = try await Self.launch { scene, _ in
             scene.transport.answer(.get, Self.profilePath, status: 200, body: #"{"displayname":"Noor Haddad"}"#)
         }
@@ -452,7 +415,6 @@ struct WindowAccountSwitchTests {
         let first = open.session
         await open.scene.settle { first.ownName == UserText("Noor Haddad") }
 
-        // Act
         try await Self.choose(AppScene.secondAccount, in: open)
         let second = open.session
         await open.scene.settle { second.ownName != nil }
@@ -467,7 +429,6 @@ struct WindowAccountSwitchTests {
         let renamed = (first.ownName, window.shell.rail.profileTile.toolTip)
         await open.close()
 
-        // Assert
         #expect(named.0 == UserText("Noor Haddad"))
         #expect(named.1 == "Noor Haddad")
         #expect(named.2 == "Noor Haddad")
@@ -481,19 +442,16 @@ struct WindowAccountSwitchTests {
     /// full user ID. With one account the title is the conversation's name (`windowTitleIsTheConversationName`)
     /// and the placeholder the server's (`findScopeEndsWithItsConversation`).
     @Test func windowTitleAndSearchPlaceholderNameTheAccount() async throws {
-        // Arrange
         let open = try await Self.launch()
         let window = open.window
         let user = AppScene.me.rawValue
 
-        // Act
         try await open.showHeader(of: open.rooms[0])
         let shown = (window.window?.title, window.toolbar.searchField.placeholderString)
         open.session.showNoRoom()
         let none = window.window?.title
         await open.close()
 
-        // Assert
         #expect(shown.0 == "Room 0 – \(user)")
         #expect(shown.1 == "Search \u{2068}\(user)\u{2069}")
         #expect(none == "\(AppCopy.windowTitle) – \(user)")
@@ -504,7 +462,6 @@ struct WindowAccountSwitchTests {
     /// on the same server adds the user ID to the title and makes the placeholder name the full user ID, without a switch;
     /// that account leaving takes both back.
     @Test func windowTitleAndSearchPlaceholderFollowTheSignedInAccounts() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let window = open.window
         let user = AppScene.me.rawValue
@@ -516,7 +473,6 @@ struct WindowAccountSwitchTests {
         }
         let alone = named()
 
-        // Act
         let second = try await open.scene.signInSecondAccount(registry: registry)
         await open.scene.settle { window.signedInAccounts.count == 2 }
         let joined = (named(), window.session?.surface.key)
@@ -526,7 +482,6 @@ struct WindowAccountSwitchTests {
         let left = named()
         await open.close()
 
-        // Assert
         #expect(alone.0 == "Room 0")
         #expect(alone.1 == "Search \u{2068}\(server)\u{2069}")
         #expect(joined.0.0 == "Room 0 – \(user)")
@@ -542,7 +497,6 @@ struct WindowAccountSwitchTests {
     /// names both scene accounts "Noor Haddad"; the second account's session is not open at launch, so its item shows
     /// its user ID until the switch opens it.
     @Test func listHeadersScopeNameOpensTheAccountMenu() async throws {
-        // Arrange
         let open = try await Self.launch { scene, _ in
             scene.transport.answer(.get, Self.profilePath, status: 200, body: #"{"displayname":"Noor Haddad"}"#)
         }
@@ -554,7 +508,6 @@ struct WindowAccountSwitchTests {
         }
         await open.scene.settle { first.ownName == UserText("Noor Haddad") }
 
-        // Act
         let atLaunch = describe(open.session.list.header.scopeButton.scopeMenu())
         let item = try #require(open.session.list.header.scopeButton.scopeMenu()?.items.first { $0.representedObject as? String == AppScene.secondAccount.rawValue })
         let switches = window.statistics.accountSwitches
@@ -566,7 +519,6 @@ struct WindowAccountSwitchTests {
         let tile = describe(window.accountMenu())
         await open.close()
 
-        // Assert
         #expect(atLaunch == ["fabric.test|off", "-", "Preferences|off", "-", "Noor Haddad|on", "\(user)|off", "Add account…|off", "Sign out…|off"])
         #expect(afterSwitch == ["fabric.test|off", "-", "Preferences|off", "-", "Noor Haddad|off", "Noor Haddad|on", "Add account…|off", "Sign out…|off"])
         #expect(afterSwitch == tile)
@@ -583,7 +535,6 @@ struct WindowAccountSwitchTests {
     /// first account's by its own token), so nothing lifts it while the test runs; the
     /// restriction board also holds the lock, as a refused request reports it.
     @Test func lockedAccountWindowStateSwapsListAndTranscript() async throws {
-        // Arrange
         let secondToken = AccessToken("second-account-token")
         let open = try await Self.launch(secondToken: secondToken) { scene, second in
             let agent = try await AccountRegistry.open(scene.paths, writer: .agent, profile: .host, signals: LocalOnlySignals())
@@ -600,7 +551,6 @@ struct WindowAccountSwitchTests {
         process.restrictions.apply(.restricted(AppScene.secondAccount, .locked, reason: UserText("Locked while you were away")))
         try await open.showHeader(of: open.rooms[0])
 
-        // Act
         try await Self.choose(AppScene.secondAccount, in: open)
         let locked = (
             window.lockedSlots.state, window.toolbar.searchField.isEnabled, rail.tabTiles.map { $0.isEnabled }, rail.createTile.isEnabled,
@@ -616,7 +566,6 @@ struct WindowAccountSwitchTests {
         let stillLocked = Self.isLocked(open.composition.process?.restrictions.restriction(of: AppScene.secondAccount))
         await open.close()
 
-        // Assert
         #expect(stillLocked)
         #expect(locked.0 == LockedAccountState.locked)
         #expect(locked.1 == false)
@@ -636,10 +585,8 @@ struct WindowAccountSwitchTests {
     /// lock state is `locked`, never an unlocked list first, and its shell actions are disabled. The server keeps refusing
     /// the account as locked, so nothing lifts the lock while the test reads.
     @Test func firstFrameAfterARelaunchIsAlreadyLocked() async throws {
-        // Arrange
         let clock = ManualTimeSource()
 
-        // Act
         let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none) { scene, account in
             let agent = try await AccountRegistry.open(scene.paths, writer: .agent, profile: .host, signals: LocalOnlySignals())
             try await agent.storeLock(AccountLock(reason: UserText("Locked while you were away")), for: account.key)
@@ -653,7 +600,6 @@ struct WindowAccountSwitchTests {
         let stillLocked = Self.isLocked(open.composition.process?.restrictions.restriction(of: open.account.key))
         await open.close()
 
-        // Assert
         #expect(stillLocked)
         #expect(shown == [LockedAccountState.locked])
         #expect(field == false)
@@ -666,13 +612,11 @@ struct WindowAccountSwitchTests {
     /// server's letter's VoiceOver label is the user ID, with no tooltip (Slack's switcher card stands for it), so another
     /// account can be chosen from it.
     @Test func storeCannotOpenShowsTheFullPage() async throws {
-        // Arrange
         let scene = try AppScene(time: nil, syncJitter: .none)
         let account = try await scene.signIn()
         try Data(repeating: 0x5A, count: 8_192).write(to: StoreLocation(root: scene.paths, account: account.key).paths.store)
         let composition = scene.composition()
 
-        // Act
         let run = scene.launch(composition)
         await scene.runUntilFirstFrame()
         let window = try #require(composition.window)
@@ -685,7 +629,6 @@ struct WindowAccountSwitchTests {
         let tile = (untipped(rail.accountTile), rail.accountTile.accessibilityLabel(), window.storePageAccount)
         _ = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(reading.0)
         #expect(reading.1)
         #expect(reading.2)
@@ -707,7 +650,6 @@ struct WindowAccountSwitchTests {
     /// page; once the lock is let go the window's next try, `storeRetryWaits`' first wait on the scene's clock, shows the
     /// account with no click, its list back.
     @Test func aStoreHeldAtLaunchOpensByItselfOnceLetGo() async throws {
-        // Arrange
         let scene = try AppScene(time: nil, syncJitter: .none)
         let account = try await scene.signIn()
         let store = StoreLocation(root: scene.paths, account: account.key).paths.store
@@ -716,7 +658,6 @@ struct WindowAccountSwitchTests {
         try lock.execute("BEGIN EXCLUSIVE")
         let composition = scene.composition()
 
-        // Act
         let run = scene.launch(composition)
         await scene.runUntilFirstFrame()
         let window = try #require(composition.window)
@@ -729,7 +670,6 @@ struct WindowAccountSwitchTests {
         let opened = (window.session?.surface.key, window.storePage == nil, window.storeWaitAccount, window.split.listItem.isCollapsed)
         _ = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(held.0 && held.1, "\(held)")
         #expect(held.2 == BannerCopy.text(of: .openingAccount))
         #expect(held.3)
@@ -743,7 +683,6 @@ struct WindowAccountSwitchTests {
     /// pane back.
     @Test(arguments: StoreReturn.allCases)
     func aStoreReadableAgainAfterLaunchTakesItsPageDown(by way: StoreReturn) async throws {
-        // Arrange
         let scene = try AppScene(time: nil, syncJitter: .none)
         let account = try await scene.signIn()
         let store = StoreLocation(root: scene.paths, account: account.key).paths.store
@@ -751,7 +690,6 @@ struct WindowAccountSwitchTests {
         try Data(repeating: 0x5A, count: 8_192).write(to: store)
         let composition = scene.composition()
 
-        // Act
         let run = scene.launch(composition)
         await scene.runUntilFirstFrame()
         let window = try #require(composition.window)
@@ -770,7 +708,6 @@ struct WindowAccountSwitchTests {
         let reopened = (window.session?.surface.key, window.storePage == nil, window.storePageAccount, window.split.listItem.isCollapsed)
         _ = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(atLaunch.0 == .storeUnavailable && atLaunch.1)
         #expect(reopened.0 == account.key)
         #expect(reopened.1 && reopened.2 == nil && reopened.3 == false, "\(reopened)")
@@ -781,7 +718,6 @@ struct WindowAccountSwitchTests {
     /// the first account brings back its conversation and takes the page down. A link to that account's conversation
     /// shows its store page too.
     @Test func choosingAnAccountWhoseStoreCannotOpenShowsItsStorePage() async throws {
-        // Arrange
         let open = try await Self.launch { scene, second in
             try Data(repeating: 0x5A, count: 8_192).write(to: StoreLocation(root: scene.paths, account: second.key).paths.store)
         }
@@ -793,7 +729,6 @@ struct WindowAccountSwitchTests {
             window.accountMenu().items.filter { $0.state == .on }.compactMap { $0.representedObject as? String }
         }
 
-        // Act
         try await Self.choose(second, in: open)
         let onPage = (window.session == nil, window.storePage?.kind, window.storePageAccount, checked(), untipped(window.shell.rail.accountTile))
         try await Self.choose(first, in: open)
@@ -804,7 +739,6 @@ struct WindowAccountSwitchTests {
         let linked = (window.session == nil, window.storePageAccount)
         await open.close()
 
-        // Assert
         #expect(onPage.0)
         #expect(onPage.1 == .storeUnavailable)
         #expect(onPage.2 == second)

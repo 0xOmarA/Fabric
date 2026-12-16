@@ -17,7 +17,6 @@ struct TrustGraphStoreTests {
     /// verified key that changes shows the stronger warning; an identity that disappears and comes back with
     /// another key still shows the change.
     @Test func pinsFollowFirstSightChangesAcknowledgementAndReturn() async throws {
-        // Arrange
         let store = try await E2EEStore.create(account: try AccountKey("0123456789abcdef0123456789abcdef"))
         let own = try UserId("@alice:fabric.test")
         let bob = try UserId("@bob:fabric.test")
@@ -28,7 +27,6 @@ struct TrustGraphStoreTests {
             try await store.read { txn throws(StoreFailure) in try TrustGraph.userIdentity(of: bob, in: txn) }
         }
 
-        // Act
         try await KeysResponse.apply(try KeysResponse.result(devices: [:], identities: [first], own: own), to: [bob], in: store)
         let pinned = try await read()
         try await KeysResponse.apply(try KeysResponse.result(devices: [:], identities: [second], own: own), to: [bob], in: store)
@@ -41,7 +39,6 @@ struct TrustGraphStoreTests {
         try await KeysResponse.apply(try KeysResponse.result(devices: [:], identities: [third], own: own), to: [bob], in: store)
         let returned = try await read()
 
-        // Assert
         #expect(pinned == .pinned)
         #expect(changed == .changedUnacknowledged)
         #expect(acknowledged == .pinned)
@@ -54,7 +51,6 @@ struct TrustGraphStoreTests {
     /// unsigned; a legacy user without identity; an unknown device; and every device of an owner whose
     /// identity changed.
     @Test func deviceTrustFollowsCrossSigningAndPins() async throws {
-        // Arrange
         let store = try await E2EEStore.create(account: try AccountKey("0123456789abcdef0123456789abcdef"))
         let own = OwnDevice(user: try UserId("@alice:fabric.test"), device: try DeviceId("ALICEDEV"), account: try AccountKey("0123456789abcdef0123456789abcdef"))
         let bob = try UserId("@bob:fabric.test")
@@ -75,7 +71,6 @@ struct TrustGraphStoreTests {
             try await store.read { txn throws(StoreFailure) in try TrustGraph.deviceTrust(of: user, device: device, own: own, in: txn) }
         }
 
-        // Act
         let pinnedSigned = try await trust(bob, signed)
         let unsignedTrust = try await trust(bob, unsigned)
         let legacyTrust = try await trust(carol, legacy)
@@ -86,7 +81,6 @@ struct TrustGraphStoreTests {
             try KeysResponse.result(devices: devices, identities: [try TestIdentity(user: bob)], own: own.user), to: [bob], in: store)
         let afterReset = try await trust(bob, signed)
 
-        // Assert
         #expect(pinnedSigned == .crossSignedUnverifiedUser)
         #expect(unsignedTrust == .notCrossSigned)
         #expect(legacyTrust == .identitylessDevice)
@@ -99,7 +93,6 @@ struct TrustGraphStoreTests {
     /// lagged, EI 1.28 step 3): the pin moves to it `verified` and the own identity reads no change; a master key the
     /// store does not hold, published next, is a change as before.
     @Test func aPublishedMasterThisMacHoldsIsPinnedVerifiedAndAnyOtherIsAChange() async throws {
-        // Arrange
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let store = try await E2EEStore.create(account: account)
         let own = OwnDevice(user: try UserId("@alice:fabric.test"), device: try DeviceId("ALICEDEV"), account: account)
@@ -124,7 +117,6 @@ struct TrustGraphStoreTests {
             try PrivateKeyStore.store(material, as: .master, publicKey: oursPublic, source: .generatedHere, in: &txn)
         }
 
-        // Act
         try await KeysResponse.apply(try KeysResponse.result(devices: [:], identities: [ours], own: user), to: [user], in: store)
         let afterOurs = try await pin()
         let identity = try await store.read { txn throws(StoreFailure) in
@@ -133,7 +125,6 @@ struct TrustGraphStoreTests {
         try await KeysResponse.apply(try KeysResponse.result(devices: [:], identities: [foreign], own: user), to: [user], in: store)
         let afterForeign = try await pin()
 
-        // Assert
         #expect(afterOurs == StoredPin(masterKey: oursPublic, state: .verified, previousKey: nil))
         if case .identityChanged = identity {
             Issue.record("this Mac's own master key reads as an identity change")
@@ -146,7 +137,6 @@ struct TrustGraphStoreTests {
     /// up; this device signed and holding the self-signing key is still unverified (the published master key could sign
     /// that key without being this account's, C64), and it is verified once this Mac records the master key as verified.
     @Test func ownIdentityLoadsThenOffersVerifiersThenVerifies() async throws {
-        // Arrange
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let store = try await E2EEStore.create(account: account)
         let own = OwnDevice(user: try UserId("@alice:fabric.test"), device: try DeviceId("ALICEDEV"), account: account)
@@ -172,7 +162,6 @@ struct TrustGraphStoreTests {
             ]
         ]
 
-        // Act
         let beforeQuery = try await state(.loaded(.configured))
         try await KeysResponse.apply(try KeysResponse.result(devices: [:], identities: [], own: own.user), to: [own.user], in: store)
         let noIdentity = try await state(.loaded(.configured))
@@ -190,7 +179,6 @@ struct TrustGraphStoreTests {
         try await store.write { txn throws(StoreFailure) in _ = try IdentityPins.markVerified(own.user, master: master, in: &txn) }
         let verified = try await state(.loaded(.configured))
 
-        // Assert
         #expect(beforeQuery == .loading)
         #expect(noIdentity == .noIdentity)
         #expect(storageNotLoaded == .loading)

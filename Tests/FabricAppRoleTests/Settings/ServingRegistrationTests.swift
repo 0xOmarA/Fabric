@@ -11,11 +11,9 @@ struct ServingRegistrationTests {
     /// `serving(.noAccounts)` and `serving(.deliveryOff)` give the facts and the effective state `notWanted` gives.
     @Test(arguments: [BackgroundDeliveryPreference.on, .off])
     func servingRegistrationReadsLikeNotWantedForNotifications(background: BackgroundDeliveryPreference) {
-        // Arrange
         let instance = AgentInstance(pid: 4242, build: BuildStamp(bytes: Array(repeating: 7, count: 16)))
         let states: [RegistrationState] = [.notWanted(.userTurnedOff), .serving(instance, .noAccounts), .serving(instance, .deliveryOff)]
 
-        // Act
         let facts = states.map { state in
             let board = AgentStatusBoard(.reconciling)
             board.record(state)
@@ -27,7 +25,6 @@ struct ServingRegistrationTests {
                     masterRule: .disabled, deviceDelivery: .on, accountHealth: .healthy, background: background, agent: fact.availability))
         }
 
-        // Assert
         #expect(facts.allSatisfy { $0.availability == facts[0].availability })
         #expect(facts.allSatisfy { !$0.registering })
         #expect(facts[1].availability == .unavailable(.agentNotRunning(.noLiveAgent)))

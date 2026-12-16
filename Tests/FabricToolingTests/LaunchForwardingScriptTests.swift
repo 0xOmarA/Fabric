@@ -19,13 +19,10 @@ struct LaunchForwardingScriptTests {
     /// `driver_launch` opens the driver with both settings as `open --env`, in name order, so the driver, which hands
     /// them to every app it opens, and those apps make no signposts in a quiet run.
     @Test func driverLaunchPassesTheSignpostSwitchAndWindowScreenToOpen() async throws {
-        // Arrange
         let stand = try OpenStandIn()
 
-        // Act
         let result = try await stand.launchDriver(environment: Self.quietRun)
 
-        // Assert
         #expect(result.status == 0, "\(result.standardError)")
         #expect(
             try stand.arguments() == [
@@ -36,13 +33,10 @@ struct LaunchForwardingScriptTests {
 
     /// Without either setting `driver_launch` passes no `--env`.
     @Test func driverLaunchPassesNoSettingTheRunDoesNotHave() async throws {
-        // Arrange
         let stand = try OpenStandIn()
 
-        // Act
         let result = try await stand.launchDriver(environment: [:], inheriting: Self.bareBase)
 
-        // Assert
         #expect(result.status == 0, "\(result.standardError)")
         #expect(try stand.arguments() == ["-g", "-n", "/stand-in/Driver.app", "--args", "--channel", "/stand-in/channel"])
     }
@@ -51,14 +45,11 @@ struct LaunchForwardingScriptTests {
     /// it launches. Only a run that does not ask for the built-in display gets this far: one that does is refused before
     /// xcodebuild (`UITestScriptScreenTests`).
     @Test func guiAutomationPassesTheSignpostSwitchToTheRunner() async throws {
-        // Arrange
         let path = try Self.xcodeStandIns()
 
-        // Act
         let result = try await Self.dryRun(environment: ["FABRIC_SIGNPOSTS": "off", "PATH": path], inheriting: Self.bareBase)
         let call = try #require(result.standardOutput.split(separator: "\n").first { $0.contains(" test ") })
 
-        // Assert
         #expect(result.status == 0, "\(result.standardError)")
         #expect(call.contains(" TEST_RUNNER_FABRIC_SIGNPOSTS=off "))
         #expect(!call.contains("TEST_RUNNER_FABRIC_WINDOW_SCREEN"))
@@ -66,14 +57,11 @@ struct LaunchForwardingScriptTests {
 
     /// Without either setting the XCUI runner is given neither.
     @Test func guiAutomationPassesNoSettingTheRunDoesNotHave() async throws {
-        // Arrange
         let path = try Self.xcodeStandIns()
 
-        // Act
         let result = try await Self.dryRun(environment: ["PATH": path], inheriting: Self.bareBase)
         let call = try #require(result.standardOutput.split(separator: "\n").first { $0.contains(" test ") })
 
-        // Assert
         #expect(result.status == 0, "\(result.standardError)")
         #expect(!call.contains("TEST_RUNNER_FABRIC_SIGNPOSTS"))
         #expect(!call.contains("TEST_RUNNER_FABRIC_WINDOW_SCREEN"))

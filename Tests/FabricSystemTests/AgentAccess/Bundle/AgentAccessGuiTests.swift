@@ -27,10 +27,8 @@ struct AgentAccessGuiTests {
     /// on the one connection it opened first and from the one agent process launchd started; and after the quit the
     /// agent's server still answers a call itself, as a refusal of a client nobody approved.
     @Test @MainActor func quittingTheAppKeepsAgentAccessServing() async throws {
-        // Arrange
         let report = try AppReport.make(named: "aa-gui1")
 
-        // Act
         let observed = try await BundledAgentScenario.with(agentAccess: .on) { context in
             let agent = try await context.root.waitForPhase(.running, build: context.bundle.build)
             let client = try await MCPClientPeer.start()
@@ -51,7 +49,6 @@ struct AgentAccessGuiTests {
                 call: call)
         }
 
-        // Assert
         #expect(observed.beforeTheApp.contains("list_accounts"))
         #expect(observed.whileTheAppRuns == observed.beforeTheApp)
         #expect(observed.afterTheQuit == observed.beforeTheApp)

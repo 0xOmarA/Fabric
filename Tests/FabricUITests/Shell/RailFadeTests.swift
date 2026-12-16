@@ -23,12 +23,10 @@ struct RailFadeTests {
     /// Overflowing tiles show the bottom fade at rest, both fades scrolled to the middle and the top fade alone at the
     /// end; a region whose tiles fit shows neither.
     @Test func railFadesItsClippedSpaceEdges() {
-        // Arrange
         let (rail, region) = Self.rail(documentHeight: 1_500)
         let (fitting, _) = Self.rail(documentHeight: 100)
         let halfGap = (FabricMetric[.railSpacePitch] - FabricMetric[.railSpaceTile]) / 2
 
-        // Act
         let atRest = (top: rail.topFade.isHidden, bottom: rail.bottomFade.isHidden)
         let regionFrame = region.frame
         let bottomFrame = rail.bottomFade.frame
@@ -39,7 +37,6 @@ struct RailFadeTests {
         region.contentView.scroll(to: NSPoint(x: 0, y: end))
         let atEnd = (top: rail.topFade.isHidden, bottom: rail.bottomFade.isHidden)
 
-        // Assert
         #expect(atRest == (top: true, bottom: false))
         #expect(middle == (top: false, bottom: false))
         #expect(atEnd == (top: false, bottom: true))
@@ -79,12 +76,10 @@ struct SingleRailColumnTests {
     /// space region is inside the rail, under Mentions' label and the hairline, and above the + circle; nothing in the
     /// field lies left of the rail.
     @Test func spacesFollowMentionsInTheRailAndNothingLiesLeftOfIt() {
-        // Arrange
         let (shell, window, region) = Self.shell(documentHeight: 200)
         shell.view.layoutSubtreeIfNeeded()
         let without = (shell.rail.frame, shell.split.view.frame.minX)
 
-        // Act
         shell.rail.showSpaces(region)
         shell.rail.hasSpaces = true
         shell.view.layoutSubtreeIfNeeded()
@@ -98,7 +93,6 @@ struct SingleRailColumnTests {
         let leading = shell.conversationCard.card.convert(shell.conversationCard.card.bounds, to: nil).minX
         window.close()
 
-        // Assert
         let width = FabricMetric[.railWidth]
         #expect(without.0 == CGRect(x: 0, y: 40, width: width, height: 860) && without.1 == width)
         #expect(with.0 == without.0 && with.1 == width)
@@ -111,7 +105,6 @@ struct SingleRailColumnTests {
 
     /// Scrolling the space region moves its tiles and never the tabs, their labels or the hairline above it.
     @Test func scrollingTheSpacesNeverMovesTheTabs() {
-        // Arrange
         let (shell, window, region) = Self.shell(documentHeight: 1_500)
         shell.rail.showSpaces(region)
         shell.rail.hasSpaces = true
@@ -121,7 +114,6 @@ struct SingleRailColumnTests {
         let before = (rail.tabTiles.map(\.frame), rail.spaceHairline.frame, rail.spaceRegion.frame)
         let document = region.documentView?.convert(region.documentView?.bounds ?? .zero, to: rail).minY
 
-        // Act
         region.contentView.scroll(to: NSPoint(x: 0, y: 300))
         region.reflectScrolledClipView(region.contentView)
         rail.layoutSubtreeIfNeeded()
@@ -129,7 +121,6 @@ struct SingleRailColumnTests {
         let scrolled = region.documentView?.convert(region.documentView?.bounds ?? .zero, to: rail).minY
         window.close()
 
-        // Assert
         #expect(after.0 == before.0)
         #expect(after.1 == before.1)
         #expect(after.2 == before.2)
@@ -139,10 +130,8 @@ struct SingleRailColumnTests {
     /// In a right-to-left language the rail mirrors with the shell (3.3.3): at 1440 pt it runs along the window's right
     /// edge, with its spaces inside it, and the split view fills the rest from x 0.
     @Test func singleRailMirrorsRightToLeft() {
-        // Arrange
         let (shell, window, region) = Self.shell(documentHeight: 200, rightToLeft: true)
 
-        // Act
         shell.rail.showSpaces(region)
         shell.rail.hasSpaces = true
         shell.view.needsLayout = true
@@ -152,7 +141,6 @@ struct SingleRailColumnTests {
         let inside = shell.rail.spaceRegion.isDescendant(of: shell.rail)
         window.close()
 
-        // Assert
         let width = FabricMetric[.railWidth]
         #expect(rail == CGRect(x: 1440 - width, y: 40, width: width, height: 860))
         #expect(split.minX == 0 && split.width == 1440 - width)

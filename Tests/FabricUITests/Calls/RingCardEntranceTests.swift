@@ -12,7 +12,6 @@ import Testing
 struct RingCardEntranceTests {
     /// The card's alpha and height at the start of its entrance, and its place.
     @Test func aNewRingCardStartsTransparentBelowItsPlace() {
-        // Arrange
         let mirror = RingMirrorPanel(
             content: RingMirrorContent(CallFacts.test(.incoming, session: nil)), name: UserText("Alice"), face: .person("@alice:example.org")
         ) { _ in }
@@ -20,12 +19,10 @@ struct RingCardEntranceTests {
         mirror.panel.setFrameOrigin(place)
         let offset = RingInvitationMetrics.entryOffset(reducingMotion: DisplayOptions.reading(.shared).motion == .reduced)
 
-        // Act
         mirror.present(.rehearsed)
         let alpha = mirror.panel.alphaValue
         let start = mirror.panel.frame.origin
 
-        // Assert
         #expect(alpha < 1, "the card starts at alpha \(alpha)")
         #expect(start.y == place.y + offset, "the card starts at \(start), its place \(place), offset \(offset)")
         #expect(!mirror.panel.isVisible)

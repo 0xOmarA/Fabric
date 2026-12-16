@@ -19,12 +19,10 @@ extension FormsRenders {
     /// asking it to try again shortly (429), its retry held again; then the server refusing it for an account limit with
     /// its page, said at the place Join was pressed, with Learn More and no Join, the sidebar and the account beside it.
     @Test func aPreviewJoinRendersThroughARetryToItsRefusal() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "forms")
         let join = RequestPattern(.post, pathPrefix: "/_matrix/client/v3/join/")
         let limitLine = "You've reached a limit on example.org. This limit can be raised."
 
-        // Act
         let run = try await DesignScene.run(seeding: ShellRenders.parts) { scene, corpus in
             let session = corpus.session
             let window = try #require(scene.composition.window)
@@ -110,7 +108,6 @@ extension FormsRenders {
             return (outputs, joins, world.server.exchanges(matching: join).count, joinOffered)
         }
 
-        // Assert
         let (outputs, first, total, joinOffered) = run.value
         #expect(outputs.count == 3 * RenderSet.a.appearances.count)
         #expect(first == 1 && total == 2, "joins sent: \(first), then \(total)")

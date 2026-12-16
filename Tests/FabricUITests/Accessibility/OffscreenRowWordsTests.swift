@@ -24,7 +24,6 @@ struct OffscreenRowWordsTests {
     /// Sixty messages with words of their own, shown at the newest: two of the oldest rows, which have no row view, each
     /// answer their own message's words and list no parts, and the newest row's cell still answers its own.
     @Test func twoRowsThatAreNotLoadedEachAnswerTheirOwnWords() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Offscreen", members: [ListsStore.alice])
         _ = try await store.sync(Self.messages)
@@ -39,7 +38,6 @@ struct OffscreenRowWordsTests {
         let newestCell = try #require(table.view(atColumn: 0, row: newest, makeIfNecessary: false) as? TimelineRowCell)
         let newestWords = newestCell.element.accessibilityLabel() ?? ""
 
-        // Act
         let firstCell = window.timeline.tableView(table, viewFor: column, row: first) as? TimelineRowCell
         let firstWords = firstCell?.element.accessibilityLabel() ?? ""
         let firstParts = firstCell?.element.accessibilityChildren() ?? []
@@ -50,7 +48,6 @@ struct OffscreenRowWordsTests {
         let secondNumber = Self.number(of: window.timeline.displayed[second])
         await store.release()
 
-        // Assert
         #expect(firstWords.contains("message number \(firstNumber ?? -1) only"), "row \(first) answers “\(firstWords)”")
         #expect(secondWords.contains("message number \(secondNumber ?? -1) only"), "row \(second) answers “\(secondWords)”")
         #expect(firstParts.isEmpty, "a row that is not loaded lists parts: \(firstParts)")
@@ -63,7 +60,6 @@ struct OffscreenRowWordsTests {
     /// client gets a parent element that is not equal to the element listing it (row K6: 24 pictures). The newest
     /// row's own element still lists its link and is its parent.
     @Test func aRowReadWhileNotLoadedListsNoDrawnParts() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Offscreen", members: [ListsStore.alice])
         _ = try await store.sync(Self.messages)
@@ -82,7 +78,6 @@ struct OffscreenRowWordsTests {
         let width = try #require(window.timeline.layoutWidth)
         await layout.prepare(layout.unprepared([window.timeline.displayed[unloaded]], in: model.key, width: width), in: model.key)
 
-        // Act
         let read = try #require(window.timeline.tableView(table, rowViewForRow: unloaded) as? TimelineRowView)
         let cell = try #require(window.timeline.tableView(table, viewFor: column, row: unloaded) as? TimelineRowCell)
         read.addSubview(cell)
@@ -102,7 +97,6 @@ struct OffscreenRowWordsTests {
         let number = Self.number(of: window.timeline.displayed[unloaded])
         await store.release()
 
-        // Assert
         #expect(!rowParts.isEmpty && outsideLoaded, "row \(unloaded) has \(rowParts.count) parts; outside what is loaded: \(outsideLoaded)")
         #expect(rowParts.contains { $0 is TextRegionElement } && !listed.contains { $0 is NSAccessibilityElement }, "the element of a row read while not loaded lists \(listed)")
         #expect(listed.count == rowParts.filter { !($0 is NSAccessibilityElement) }.count, "the row's controls: \(listed.count) listed of \(rowParts.count) parts")

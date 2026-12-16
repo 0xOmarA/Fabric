@@ -19,7 +19,6 @@ struct AgentToAppTakeoverTests {
     /// commit signal's window has passed, and the same connection reads his second message as the latest.
     @Test func aConnectedClientReadsOnAcrossTheAppTakingTheAccountOver() async throws {
         try await MCPScenario.with(owner: .agent) { kit in
-            // Arrange
             let world = kit.world
             let plain = JSONValue.string(world.plainRoom.rawValue)
             var sent: [EventId] = []
@@ -30,7 +29,6 @@ struct AgentToAppTakeoverTests {
             let before = try await Self.step("the first read, the agent owning") { try await client.callTool("read_messages", arguments: ["conversation": plain, "limit": 1]).member("structured") }
             let agentOwnedBefore = kit.agent.ownership(of: world.alice.key).last?.state == "owning"
 
-            // Act
             try await Self.step("the app's take-over") { try await kit.takeOverWithApp() }
             try await kit.atServer {
                 sent.append(try await kit.rig.post(kit.rig.tenant.name("After"), to: world.plainRoom, as: world.bob, transaction: "takeover-1"))
@@ -46,7 +44,6 @@ struct AgentToAppTakeoverTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(agentOwnedBefore)
             #expect(try before.member("messages").elements().map { try $0.decode(EventId.self, at: "id") } == [sent[0]])
             #expect(appOwns)
@@ -63,7 +60,6 @@ struct AgentToAppTakeoverTests {
     /// the app's, since the agent no longer owns the account.
     @Test func aPageBackAcrossTheTakeOverIsFilledByTheAppAndAnswers() async throws {
         try await MCPScenario.with(owner: .agent) { kit in
-            // Arrange
             let world = kit.world
             let plain = JSONValue.string(world.plainRoom.rawValue)
             var sent: [EventId] = []
@@ -83,7 +79,6 @@ struct AgentToAppTakeoverTests {
             let mark = try await app.listener.logMark()
             let agentMark = try await kit.agent.listener.logMark()
 
-            // Act
             let back = try await Self.page(before: cursor, in: plain, through: client, on: kit)
             let older = try back.decode(String.self, at: "older")
             let afterFill = older == "loading" ? try await Self.page(before: cursor, in: plain, through: client, on: kit) : back
@@ -103,7 +98,6 @@ struct AgentToAppTakeoverTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(agentFills.isEmpty)
             #expect(fills.allSatisfy { $0.query["dir"] == "b" && $0.status == 200 }, "\(fills.map { "\($0.path) \($0.query) \($0.status ?? 0)" })")
             #expect(previousMessages == [sent[0]])

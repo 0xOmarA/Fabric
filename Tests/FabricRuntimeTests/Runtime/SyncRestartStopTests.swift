@@ -28,13 +28,11 @@ struct SyncRestartStopTests {
     /// end was requested.
     @Test(arguments: LeaseEnd.allCases)
     func aLeaseEndWhileTheSyncLoopWaitsOutItsRestartBackoffEndsTheLeaseAtOnce(_ end: LeaseEnd) async throws {
-        // Arrange
         let rig = try await SignedOutRig.start()
         await rig.rest()
         let shownBefore = await rig.unit.environment.board.report(of: .session, account: rig.account)
         let syncsBefore = rig.server.syncRequests
 
-        // Act
         try await end.request(on: rig)
         await rig.rest()
         let state = await rig.runtime.coordinator.state(of: rig.account)
@@ -42,7 +40,6 @@ struct SyncRestartStopTests {
         let syncsAfter = rig.server.syncRequests
         await rig.quit()
 
-        // Assert
         #expect(shownBefore == .problem(.sessionEnded))
         #expect(syncsBefore >= 1)
         #expect(state == end.endState, "at rest after the \(end) with no clock moved: \(state)")
@@ -54,7 +51,6 @@ struct SyncRestartStopTests {
     /// request failed). The supervisor reports the problem and ends at once, without waiting out the backoff on a clock
     /// that does not move and without a second run.
     @Test func aStopRequestedBeforeARunExitsEndsTheSupervisionWithoutABackoff() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let board = HealthBoard()
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
@@ -63,7 +59,6 @@ struct SyncRestartStopTests {
         let supervisor = LoopSupervisor(account: account, board: board, time: time.timeSource, jitter: .none)
         let ended = EventLatch()
 
-        // Act
         let running = time.activity.root("test.supervision") {
             try? await supervisor.supervise(stop: stop) { _ in StoppingLoop(stop: stop, runs: runs) }
             ended.open()
@@ -76,7 +71,6 @@ struct SyncRestartStopTests {
         await running.value
         let shown = await board.report(of: .session, account: account)
 
-        // Assert
         #expect(endedAtOnce)
         #expect(runs.value == 1)
         #expect(shown == .problem(.sessionEnded))

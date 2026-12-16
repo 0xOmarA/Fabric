@@ -22,7 +22,6 @@ import Testing
 struct SettingsSheetRenders {
     /// The Change Password sheet's three states, in both appearances.
     @Test func changePasswordSheetRendersEachState() throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "settings-sheets")
         let account = SettingsAccount(key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@noor:example.org"), displayName: nil, access: .member)
         let facts = AccountFormFacts(
@@ -35,7 +34,6 @@ struct SettingsSheetRenders {
         ]
         var written: [URL] = []
 
-        // Act
         for (state, sheet) in states {
             for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
                 let model = AccountFormModel(facts: facts) { _ in }
@@ -50,14 +48,12 @@ struct SettingsSheetRenders {
             }
         }
 
-        // Assert
         #expect(written.count == states.count * 2)
         #expect(written.allSatisfy { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) })
     }
 
     /// The report identifies its real target and actual destination at both shipped widths.
     @Test func reportsShowTheirExactTargetAndReceivingServer() throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "report-target")
         let room = try RoomId("!plans:example.org")
         let server = try ServerName("reports.example.org")
@@ -69,7 +65,6 @@ struct SettingsSheetRenders {
         ]
         var outputs: [(String?, Int, [String], String, String, Int)] = []
 
-        // Act
         for (state, target, name, message, title, identifyingWords, width) in cases {
             for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
                 let model = ReportModel(target: target, reporter: QuietReporter(), time: ManualTimeSource().timeSource)
@@ -87,7 +82,6 @@ struct SettingsSheetRenders {
             }
         }
 
-        // Assert
         #expect(outputs.count == cases.count * 2)
         for (controllerTitle, width, words, title, identifyingWords, expectedWidth) in outputs {
             #expect(controllerTitle == title && width == expectedWidth)
@@ -105,7 +99,6 @@ struct SettingsSheetRenders {
     /// bezel or push button: the radios are Slack's marks on `NSButton`s with no title, and every button is a hosted
     /// SwiftUI button in Slack's style.
     @Test func securitySheetsAndReportRenderInSlacksDialog() throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "settings-sheets")
         let account = try AccountKey(String(repeating: "a", count: 32))
         let actions = SecurityActionModel(account: account, gateway: QuietSecurity(), stages: UIAStageModel(time: ManualTimeSource().timeSource), time: ManualTimeSource().timeSource)
@@ -122,7 +115,6 @@ struct SettingsSheetRenders {
         ]
         var outputs: [(RenderOutput, [String], String)] = []
 
-        // Act
         for (state, make, words) in sheets {
             for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
                 let window = FormsRenderFixtures.sheetWindow(make())
@@ -135,7 +127,6 @@ struct SettingsSheetRenders {
             }
         }
 
-        // Assert
         #expect(outputs.count == sheets.count * 2)
         for (output, words, state) in outputs {
             let labels = output.sidecar.views.compactMap { $0.accessibility?.label }
@@ -155,7 +146,6 @@ struct SettingsSheetRenders {
     /// online and the Status field under their rows; the failed block and unblock under the Blocked people card; and the
     /// encryption card whose overview could not be read, with Try Again in place of its rows.
     @Test func failureLinesRenderInBothAppearances() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "settings-failures")
         let account = SettingsAccount(key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@noor:example.org"), displayName: nil, access: .member)
         let failures: [(String, AccountFormFailure)] = [
@@ -171,7 +161,6 @@ struct SettingsSheetRenders {
         ]
         var written: [(RenderOutput, String)] = []
 
-        // Act
         for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
             for (state, failure) in failures {
                 let facts = AccountFormFacts(
@@ -189,7 +178,6 @@ struct SettingsSheetRenders {
             }
         }
 
-        // Assert
         #expect(written.count == (failures.count + privacy.count) * 2)
         for (output, sentence) in written {
             let lines = RenderedText.texts(in: output.sidecar)
@@ -201,7 +189,6 @@ struct SettingsSheetRenders {
     /// your cross-signing identity…" with the progress mark and no Create Identity; past the bound the plain row with
     /// Create Identity; once published, the verified line.
     @Test func thisMacRowRendersWhileItsIdentityIsPublished() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "settings-this-mac")
         let account = SettingsAccount(key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@noor:example.org"), displayName: nil, access: .member)
         let facts = PrivacyFacts(account: account, server: "example.org", allowInvitations: nil, blocked: nil, sharingPolicy: nil)
@@ -212,7 +199,6 @@ struct SettingsSheetRenders {
         ]
         var written: [(RenderOutput, String, Bool)] = []
 
-        // Act
         for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
             for (state, overview, line, offersCreate) in states {
                 let model = PrivacyPaneModel(facts: facts, security: nil, securityActions: nil, encryptionRead: .read(overview)) { _ in }
@@ -221,7 +207,6 @@ struct SettingsSheetRenders {
             }
         }
 
-        // Assert
         #expect(written.count == states.count * 2)
         for (output, line, offersCreate) in written {
             let lines = RenderedText.texts(in: output.sidecar)
@@ -239,12 +224,10 @@ struct SettingsSheetRenders {
     /// the line under it is the risk of the most open choice, every device, and the general help under the others, each
     /// followed by what widening the choice opens: the last week's messages.
     @Test func sendKeysToRendersEachChoiceWithItsLine() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "settings-send-keys")
         let account = SettingsAccount(key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@noor:example.org"), displayName: nil, access: .member)
         var written: [(RenderOutput, SharingPolicy)] = []
 
-        // Act
         for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
             for (policy, _) in PrivacyCopy.sharingPolicies {
                 let facts = PrivacyFacts(account: account, server: "example.org", allowInvitations: nil, blocked: .listed([]), sharingPolicy: policy)
@@ -255,7 +238,6 @@ struct SettingsSheetRenders {
             }
         }
 
-        // Assert
         #expect(written.count == PrivacyCopy.sharingPolicies.count * 2)
         for (output, policy) in written {
             let lines = RenderedText.texts(in: output.sidecar)
@@ -277,7 +259,6 @@ extension SettingsSheetRenders {
     /// green at 4× covers at least eight times its area at 1× (about sixteen in the geometry); a sheet that ignored the
     /// zoom draws it the same.
     @Test func photoCropRendersAtItsZoomBounds() throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "settings-sheets")
         let context = try #require(ViewTreeIsland.bitmapContext(width: 40, height: 40))
         context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
@@ -289,7 +270,6 @@ extension SettingsSheetRenders {
         var zoomed = ProfilePhotoFrame(pixels: CGSize(width: 40, height: 40))
         zoomed.zoom(to: ProfilePhotoFrame.zooms.upperBound)
 
-        // Act
         var green: [String: Int] = [:]
         var outputs: [RenderOutput] = []
         for (state, frame) in [("photo-crop-1x", ProfilePhotoFrame?.none), ("photo-crop-4x", zoomed)] {
@@ -301,7 +281,6 @@ extension SettingsSheetRenders {
             }
         }
 
-        // Assert
         #expect(outputs.count == 4)
         let small = try #require(green["photo-crop-1x"])
         let large = try #require(green["photo-crop-4x"])
@@ -326,7 +305,6 @@ extension SettingsSheetRenders {
     /// (`closePhotoSheet`), and its Save asks the form to send the square behind the circle as the sheet opened it
     /// (`savePhoto`). That Account Information presents the sheet is ProfilePhotoTests' (FabricUITests).
     @Test func photoSheetsCancelAndSaveAsVoiceOverPressesThem() async throws {
-        // Arrange
         DrawnTextReader.enable()
         var performed: [AccountFormAction] = []
         let image = try #require(ViewTreeIsland.bitmapContext(width: 40, height: 20)?.makeImage())
@@ -338,7 +316,6 @@ extension SettingsSheetRenders {
         host.setFrameSize(host.fittingSize)
         host.layoutSubtreeIfNeeded()
 
-        // Act
         let drawn = SwiftUIElements.labels(in: host)
         let cancelled = SwiftUIElements.press(AccountFormCopy.cancel, in: host)
         await SwiftUIElements.turns { performed.count >= 1 }
@@ -347,7 +324,6 @@ extension SettingsSheetRenders {
         await SwiftUIElements.turns { performed.count >= 2 }
         window.close()
 
-        // Assert
         #expect(drawn.contains(AccountFormCopy.photoSheetTitle), "\(drawn)")
         #expect(cancelled && saved)
         #expect(afterCancel == [.closePhotoSheet])
@@ -474,7 +450,6 @@ extension SettingsSheetRenders {
     /// with that passphrase. Both fields are filled through Accessibility, as a password manager or Voice Control fills
     /// them. Import message keys, which enters a passphrase rather than making one, has one field.
     @Test func aPassphraseBeingMadeIsTypedTwiceAndBothFieldsTakeAnAssistantsFill() async throws {
-        // Arrange
         DrawnTextReader.enable()
         let calls = PassphraseSheetCalls()
         let destination = URL(filePath: "/exported/keys.txt")
@@ -489,7 +464,6 @@ extension SettingsSheetRenders {
         let importFields = TestViews.descendants(AccessibleSecureField.self, of: importing.host)
         try #require(fields.count == 2, "the export sheet draws \(fields.count) passphrase fields")
 
-        // Act
         fields[0].setAccessibilityValue("correct horse battery")
         fields[1].setAccessibilityValue("correct horse batery")
         await SwiftUIElements.mainQueueTurn()
@@ -508,7 +482,6 @@ extension SettingsSheetRenders {
         export.window.close()
         importing.window.close()
 
-        // Assert
         #expect(chose)
         #expect(importFields.count == 1)
         #expect(differing.contains(SecurityCopy.repeatPassphraseField), "\(differing)")
@@ -523,7 +496,6 @@ extension SettingsSheetRenders {
     /// Set Up Recovery with a passphrase asks for it twice too: choosing Use a passphrase draws both fields; differing,
     /// Continue starts nothing; matching, it sets recovery up with that passphrase. A random key asks for no passphrase.
     @Test func aRecoveryPassphraseIsTypedTwice() async throws {
-        // Arrange
         DrawnTextReader.enable()
         let calls = PassphraseSheetCalls()
         let actions = SecurityActionModel(
@@ -534,7 +506,6 @@ extension SettingsSheetRenders {
         let passphraseChoice = try #require(
             TestViews.descendants(NSButton.self, of: sheet.host).first { $0.accessibilityLabel() == SecurityCopy.passphraseChoice }, "no Use a passphrase radio")
 
-        // Act
         passphraseChoice.performClick(nil)
         await SwiftUIElements.mainQueueTurn()
         sheet.host.setFrameSize(sheet.host.fittingSize)
@@ -553,7 +524,6 @@ extension SettingsSheetRenders {
         await actions.settled()
         sheet.window.close()
 
-        // Assert
         #expect(randomFields == 0)
         #expect(!differingPress)
         #expect(matchingPress)
@@ -628,7 +598,6 @@ extension SettingsSheetRenders {
     /// account, until the field holds the key's last group, filled through Accessibility as an assistive application
     /// fills it; a wrong group leaves it off. Then it asks to forget exactly the key shown.
     @Test func keptRecoveryKeyIsConfirmedOnlyWithItsLastGroup() async throws {
-        // Arrange
         DrawnTextReader.enable()
         let folder = try DesignRenders.folder(named: "settings-recovery-key")
         let shown = "EsTc LW2K PGiF wKEo 5mQn Abcd Efgh Jkmn Pqrs Tuvw Xyz2 3456"
@@ -654,7 +623,6 @@ extension SettingsSheetRenders {
         host.layoutSubtreeIfNeeded()
         let field = try #require(TestViews.descendants(AccessibleTextField.self, of: host).first, "no fillable field for the last group")
 
-        // Act
         let drawn = RenderedText.texts(in: outputs[0].sidecar) + SwiftUIElements.labels(in: host)
         let emptyPress = SwiftUIElements.press(SecurityCopy.recoveryKeySaved, in: host)
         await SwiftUIElements.mainQueueTurn()
@@ -672,7 +640,6 @@ extension SettingsSheetRenders {
         await actions.settled()
         window.close()
 
-        // Assert
         #expect(outputs.count == 2)
         for words in [PrivacyCopy.recoveryKeyNotSaved, PrivacyCopy.showRecoveryKey, shown, SecurityCopy.later, SecurityCopy.recoveryKeySaved] {
             #expect(RenderedText.contains(words, in: drawn), "\(words) not drawn: \(drawn)")

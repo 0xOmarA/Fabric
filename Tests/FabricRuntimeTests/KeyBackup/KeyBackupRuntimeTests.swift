@@ -20,15 +20,12 @@ struct KeyBackupRuntimeTests {
     /// A member owner asks the server for the current backup version in its first transaction: one live read, and the
     /// server receives `GET /room_keys/version`.
     @Test func acquisitionRequestsBackupVersionRead() async throws {
-        // Arrange
         let launch = try await BackupLaunch.start()
 
-        // Act
         let reading = try await launch.reading()
         let arrived = await launch.server.awaitRequest(BackupLaunch.versionRead)
         await launch.quit()
 
-        // Assert
         #expect(reading.versionReads == 1)
         #expect(arrived != .shutDown)
     }
@@ -36,17 +33,14 @@ struct KeyBackupRuntimeTests {
     /// A guest owner has no backup (EI 1.36): its first transaction asks for no version, its checklist leaves
     /// `backupDecided` pending with no work, and `m.key_backup` through its composed ingest changes nothing.
     @Test func aGuestOwnerComposesNoBackupReadDecisionOrPreference() async throws {
-        // Arrange
         let launch = try await BackupLaunch.start(access: .guest)
         let ingest = await launch.launch.owner.owner.assembly.services.ingest
         let events = try KeyBackupUnit.keyBackupEvents([#"{"enabled":false}"#])
 
-        // Act
         try await launch.launch.write { txn throws(StoreFailure) in try ingest.applyAccountData(events, in: &txn) }
         let reading = try await launch.reading()
         await launch.quit()
 
-        // Assert
         #expect(reading.versionReads == 0)
         #expect(reading.decided == .pending)
         #expect(reading.decidedWork == .none)
@@ -59,7 +53,6 @@ struct KeyBackupRuntimeTests {
     /// uploaded (the upload job has nothing to do), and the decryption sources' backup status and the configuration verdict
     /// agree that backup is off.
     @Test func keyBackupTurnedOffElsewhereStopsUploads() async throws {
-        // Arrange
         let launch = try await BackupLaunch.start()
         let key = try BackupPrivateKey.generate()
         try await launch.seedRooms()
@@ -69,7 +62,6 @@ struct KeyBackupRuntimeTests {
         _ = await launch.server.awaitRequest(BackupLaunch.upload)
         _ = launch.server.answer(BackupLaunch.upload, with: .ok(["etag": "2", "count": .number(JSONNumber(1))]))
 
-        // Act
         try await launch.syncKeyBackup(#"{"enabled":false}"#, batch: "s1")
         let turnedOff = try await launch.follow { $0.keyBackupStored }
         let settled = try await launch.follow { $0.decided != .pending }
@@ -79,7 +71,6 @@ struct KeyBackupRuntimeTests {
         let uploads = launch.server.count(matching: BackupLaunch.upload)
         await launch.quit()
 
-        // Assert
         #expect(turnedOff.state.preference == .disabled)
         #expect(settled.decided == .done)
         #expect(drained)
@@ -95,7 +86,6 @@ struct KeyBackupRuntimeTests {
     /// key's commit never races the batch's (the order the deleted `keyBackupEnabledAtSignInWithAnObtainableKeyIsTurnedOn`
     /// left to the scheduler, where a key that landed first settled the item on its own, its preference unset).
     @Test func aKeyArrivingAfterKeyBackupWasEnabledElsewhereTurnsBackupOnAndUploads() async throws {
-        // Arrange
         let launch = try await BackupLaunch.start()
         let key = try BackupPrivateKey.generate()
         try await launch.seedRooms()
@@ -104,14 +94,12 @@ struct KeyBackupRuntimeTests {
         try await launch.syncKeyBackup(#"{"enabled":true}"#, batch: "s1")
         let enabled = try await launch.follow { $0.keyBackupStored }
 
-        // Act
         try await launch.hold(key)
         let decided = try await launch.follow { $0.decided == .done }
         try await launch.createRoomKey(in: BackupLaunch.rooms[0])
         let upload = await launch.server.awaitRequest(BackupLaunch.upload)
         await launch.quit()
 
-        // Assert
         #expect(enabled.state.preference == .enabled)
         #expect(enabled.decided == .pending)
         #expect(decided.state.preference == .enabled)
@@ -123,15 +111,12 @@ struct KeyBackupRuntimeTests {
     /// `unset` in the same batch; `backupDecided` stays pending.
     @Test(arguments: [#"{"enabled":"yes"}"#, "{}"])
     func malformedKeyBackupPreferenceIsIgnored(_ content: String) async throws {
-        // Arrange
         let launch = try await BackupLaunch.start()
 
-        // Act
         try await launch.syncKeyBackup(content, batch: "s1")
         let stored = try await launch.follow { $0.keyBackupStored }
         await launch.quit()
 
-        // Assert
         #expect(stored.state.preference == .unset)
         #expect(stored.decided == .pending)
     }

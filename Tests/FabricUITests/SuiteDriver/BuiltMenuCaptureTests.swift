@@ -15,7 +15,6 @@ struct BuiltMenuCaptureTests {
     /// While the driver listens: the menu shown below the button is kept, never popped up, found from the button and
     /// picked; the control is told the menu closed.
     @Test func aMenuBuiltInAnActionIsKeptAndPickedWithoutShowingIt() async throws {
-        // Arrange
         let (window, button) = Self.windowWithButton()
         defer { window.close() }
         let picked = Picked()
@@ -27,7 +26,6 @@ struct BuiltMenuCaptureTests {
         BuiltMenus.keeping = true
         let closed = Closed()
 
-        // Act
         presenter.show(menu, below: button) { closed.count += 1 }
         let found = MenuCapture.menu(of: element, in: [window])
         BuiltMenus.keeping = wasKeeping
@@ -36,7 +34,6 @@ struct BuiltMenuCaptureTests {
         await Self.nextMainTurn()
         BuiltMenus.forget()
 
-        // Assert
         #expect(found === menu)
         #expect(found?.items.first?.isEnabled == true)
         #expect(picked.count == 1)
@@ -50,7 +47,6 @@ struct BuiltMenuCaptureTests {
     /// the control is told the menu closed. The offer is the presenter's own (the real press-pick is never armed here: it
     /// would take the menus other suites show in this process). Mistake: the kept menu is never offered.
     @Test func theKeptMenuIsOfferedToThePressPickOnThePopUpsTurn() async throws {
-        // Arrange
         let (window, button) = Self.windowWithButton()
         defer { window.close() }
         let picked = Picked()
@@ -63,14 +59,12 @@ struct BuiltMenuCaptureTests {
         let wasKeeping = BuiltMenus.keeping
         BuiltMenus.keeping = true
 
-        // Act
         presenter.show(menu, below: button) { steps.names.append("closed") }
         let beforeTheTurn = steps.names
         await Self.nextMainTurn()
         BuiltMenus.keeping = wasKeeping
         BuiltMenus.forget()
 
-        // Assert
         #expect(beforeTheTurn.isEmpty)
         #expect(steps.names == ["offered", "closed"])
         #expect(picked.count == 0)
@@ -78,7 +72,6 @@ struct BuiltMenuCaptureTests {
 
     /// Outside a test copy the presenter pops the menu up on the next turn, and nothing is kept for the control.
     @Test func outsideATestCopyTheMenuPopsUpAndNothingIsKept() async throws {
-        // Arrange
         let (window, button) = Self.windowWithButton()
         defer { window.close() }
         let picked = Picked()
@@ -87,12 +80,10 @@ struct BuiltMenuCaptureTests {
         let presenter = PopUpMenuPresenter { _, _ in popped.count += 1 }
         let element = try #require(AccessibilityElement(button))
 
-        // Act
         presenter.show(menu, below: button)
         await Self.nextMainTurn()
         let found = MenuCapture.menu(of: element, in: [window])
 
-        // Assert
         #expect(!BuiltMenus.keeping)
         #expect(popped.count == 1)
         #expect(found == nil)

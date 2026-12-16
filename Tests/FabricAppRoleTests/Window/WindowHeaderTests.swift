@@ -31,7 +31,6 @@ struct WindowHeaderTests {
     /// The kind glyph follows the join rule, never encryption: `public` and `restricted` give `number`; `invite`,
     /// `knock`, `knock_restricted` and a room with no join rule give the padlock, encrypted or not.
     @Test func headerGlyphFollowsTheJoinRuleNotEncryption() async throws {
-        // Arrange
         let rules = ["public", "restricted", "invite", "knock", "knock_restricted"]
         let encryption = SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#)
         var state: [Int: [SceneState]] = [:]
@@ -41,7 +40,6 @@ struct WindowHeaderTests {
         }
         let open = try await OpenWindow.launch(rooms: rules.count * 2 + 1, crowdedIn: Set(0...(rules.count * 2)), state: state)
 
-        // Act
         var kinds: [HeaderKind] = []
         for room in open.rooms {
             try await open.showHeader(of: room)
@@ -49,7 +47,6 @@ struct WindowHeaderTests {
         }
         await open.close()
 
-        // Assert
         let plain: [HeaderKind] = [.publicRoom, .publicRoom, .privateRoom, .privateRoom, .privateRoom]
         #expect(kinds == plain + plain + [.privateRoom])
     }
@@ -57,12 +54,10 @@ struct WindowHeaderTests {
     /// The "Not encrypted" badge shows only where the room has no encryption: an encrypted room shows nothing there,
     /// encrypted or not whatever its join rule.
     @Test func notEncryptedBadgeShowsOnlyWithoutEncryption() async throws {
-        // Arrange
         let encryption = SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#)
         let anyone = SceneState(type: "m.room.join_rules", content: #"{"join_rule":"public"}"#)
         let open = try await OpenWindow.launch(rooms: 4, crowdedIn: [0, 1, 2, 3], state: [1: [encryption], 2: [anyone], 3: [anyone, encryption]])
 
-        // Act
         var badges: [Bool] = []
         for room in open.rooms {
             try await open.showHeader(of: room)
@@ -70,19 +65,16 @@ struct WindowHeaderTests {
         }
         await open.close()
 
-        // Assert
         #expect(badges == [true, false, true, false])
     }
 
     /// The window's title and the header's name are the conversation's name, read from its own summary, so a room the
     /// list does not show (the list shows DMs only) is named, not shown by its ID; with no conversation, "Fabric".
     @Test func windowTitleIsTheConversationName() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2)
         try await open.showHeader(of: open.rooms[0])
         let first = (title: open.window.window?.title, header: open.window.header.content?.name)
 
-        // Act
         open.session.chooseFilter(.people)
         await open.scene.settle { open.session.listModel.filter == .people && !open.session.list.displayed.contains { $0.id == open.rooms[1] } }
         try await open.showHeader(of: open.rooms[1])
@@ -91,7 +83,6 @@ struct WindowHeaderTests {
         let none = open.window.window?.title
         await open.close()
 
-        // Assert
         #expect(first.title == "Room 0")
         #expect(first.header == "Room 0")
         #expect(hidden.title == "Room 1")
@@ -105,11 +96,9 @@ struct WindowHeaderTests {
     /// details), the star's and the bell's places held; the menu's facts are cleared at once, so no item acts on the
     /// room before with its facts; once the facts are read the header shows the star and all four tabs.
     @Test func headerChangesToTheShownConversationAtOnce() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 8)
         try await open.showHeader(of: open.rooms[0])
 
-        // Act
         open.session.open(open.rooms[7], origin: .keyboard)
         let meanwhile = open.window.header.content
         let titleMeanwhile = open.window.window?.title
@@ -119,7 +108,6 @@ struct WindowHeaderTests {
         let after = open.window.header.content
         await open.close()
 
-        // Assert
         #expect(meanwhile?.conversation == open.rooms[7].rawValue)
         #expect(meanwhile?.name == "Room 7")
         #expect(meanwhile?.star == .absent)
@@ -186,7 +174,6 @@ struct WindowHeaderTests {
     /// one place in every frame; while the facts are held only Find and More can be pressed; once they are read the
     /// star, the bell and the title's details button can be.
     @Test func headerPartsArriveWithoutMovingAnything() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 8)
         try await open.showHeader(of: open.rooms[0])
         let window = open.window
@@ -201,7 +188,6 @@ struct WindowHeaderTests {
         }
         let held = try #require(await HeldReaders.hold(open.session.surface.readers, in: open.scene))
 
-        // Act
         open.session.open(room, origin: .keyboard)
         take()
         let whileHeld = frames
@@ -213,7 +199,6 @@ struct WindowHeaderTests {
         take()
         await open.close()
 
-        // Assert
         let arrived = try #require(frames.last)
         #expect(whileHeld.allSatisfy { !$0.factsRead })
         #expect(arrived.factsRead)
@@ -228,7 +213,6 @@ struct WindowHeaderTests {
     /// list's view hides included: with favourites at 0.2 and 0.6 hidden by the DMs view, the owner's `PUT` of the new
     /// tag orders it after 0.6.
     @Test func headerStarAddsTheFavouriteAfterEveryStoredOne() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 3) { scene, account in
             try await scene.tag(try RoomId("!room1:fabric.test"), tags: #"{"m.favourite":{"order":0.2}}"#, in: account.key)
             try await scene.tag(try RoomId("!room2:fabric.test"), tags: #"{"m.favourite":{"order":0.6}}"#, in: account.key)
@@ -240,14 +224,12 @@ struct WindowHeaderTests {
         open.session.chooseFilter(.people)
         try await open.showHeader(of: open.rooms[0])
 
-        // Act
         let enabled = open.window.canPerform(.togglePin)
         open.window.header.star.performClick(nil)
         let write = await open.scene.transport.firstWrite(under: Self.favouritePath)
         let informed = open.scene.prompts.informations
         await open.close()
 
-        // Assert
         let order = try #require(write.flatMap { try? JSONDocument.parse($0.seen.body).root["order"]?.number().double() })
         #expect(enabled)
         #expect(informed.isEmpty)
@@ -264,13 +246,11 @@ struct WindowHeaderTests {
     /// 3.13.1), never the right card's; with the sheet open on another tab it turns it to Members and never closes it.
     /// Its count is the room's joined count and its faces leave the user out once three others are joined.
     @Test func headerFacepileOpensTheMembers() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, crowdedIn: [0])
         try await open.showHeader(of: open.rooms[0])
         let members = open.window.header.content?.members
         let window = open.window
 
-        // Act
         window.header.facepileButton.performClick(nil)
         await open.commandsSettled()
         let first = (form: window.details.form, tab: window.details.sheet?.selectedTab, inspector: window.inspector.content)
@@ -280,7 +260,6 @@ struct WindowHeaderTests {
         let second = (form: window.details.form, tab: window.details.sheet?.selectedTab, room: window.details.room)
         await open.close()
 
-        // Assert
         #expect(members?.count == 3)
         #expect(members?.faces.count == 3)
         #expect(first.form == .sheet)
@@ -296,7 +275,6 @@ struct WindowHeaderTests {
     /// over a joined and a held conversation; it adds exactly Room details and Find in conversation, in sentence case.
     @Test(arguments: [TokenAccess.member, .guest])
     func headerMenuMatchesTheConversationMenu(_ access: TokenAccess) async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, access: access) { scene, account in
             try await scene.leave(try RoomId("!room1:fabric.test"), sender: AppScene.alice, reason: nil, in: account.key)
         }
@@ -310,7 +288,6 @@ struct WindowHeaderTests {
                 .sorted()
         }
 
-        // Act
         var readings: [(header: [String], bar: [String], extras: [String], tags: Bool, barTags: Bool)] = []
         for (room, expecting) in [(open.rooms[0], ShownExpectation.joined), (open.rooms[1], .held)] {
             try await open.show(room, expecting: expecting)
@@ -325,7 +302,6 @@ struct WindowHeaderTests {
         }
         await open.close()
 
-        // Assert
         for reading in readings {
             #expect(reading.header == reading.bar)
             #expect(reading.extras == ["Room details", "Find in conversation"])
@@ -339,7 +315,6 @@ struct WindowHeaderTests {
     /// enablement. A conversation with three members hides it again.
     /// Lay out the header before sampling visibility because the call state can update before AppKit updates the box.
     @Test func callButtonOnlyWhereACallCanBePlaced() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, crowdedIn: [1])
         await open.commandsSettled()
         open.session.showNoRoom()
@@ -348,7 +323,6 @@ struct WindowHeaderTests {
         let room = open.rooms[0]
         let held = try #require(await HeldReaders.hold(open.session.surface.readers, in: open.scene))
 
-        // Act
         open.session.open(room, origin: .keyboard)
         header.layoutSubtreeIfNeeded()
         let pending = header.content
@@ -369,7 +343,6 @@ struct WindowHeaderTests {
         let threeHidden = header.callBox.isHidden
         await open.close()
 
-        // Assert
         #expect(pending?.conversation == room.rawValue)
         #expect(pendingFacts == nil)
         #expect(pending?.call == .hidden)
@@ -385,14 +358,12 @@ struct WindowHeaderTests {
     /// Back and Forward walk the history: the toolbar capsule's items are enabled by where the history can go, its Back
     /// returns to the conversation before and Forward to the one after, and the Conversation menu holds them on ⌘[ and ⌘].
     @Test func backAndForwardWalkTheHistory() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 3)
         for room in open.rooms {
             try await open.showHeader(of: room)
         }
         let atEnd = open.toolbarNavigation()
 
-        // Act
         open.window.router.perform(.goBack, sender: nil)
         try await open.showHeader(of: open.rooms[1])
         let middle = open.toolbarNavigation()
@@ -405,7 +376,6 @@ struct WindowHeaderTests {
             .map(\.keyEquivalent)
         await open.close()
 
-        // Assert
         #expect(atEnd == (back: true, forward: false))
         #expect(middle == (back: true, forward: true))
         #expect(atStart == (back: false, forward: true))
@@ -415,14 +385,12 @@ struct WindowHeaderTests {
 
     /// Both toolbar and conversation-header search controls use the query field and results page.
     @Test func toolbarSearchFieldShowsResults() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showHeader(of: try #require(open.rooms.first))
         let field = open.window.searchField
         let search = try #require(open.window.search)
         let page = search.page
 
-        // Act
         open.window.perform(.search)
         SearchWindowTests.type("message", into: field)
         await open.scene.settled { field.driver.confirm() }
@@ -433,7 +401,6 @@ struct WindowHeaderTests {
         let isOpen = search.isOpen
         await open.close()
 
-        // Assert
         #expect(isOpen)
         #expect(hits == [try EventId("$m0-0:fabric.test")])
         #expect(scoped.hasPrefix("in:") && scoped.contains("Room 0"))
@@ -445,20 +412,17 @@ struct WindowHeaderTests {
     /// member and for a guest.
     @Test(arguments: [TokenAccess.member, .guest])
     func createMenuMirrorsTheFileMenu(_ access: TokenAccess) async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, access: access)
         let file = try #require(open.window.menuBar.menu(.file))
         open.window.menuBar.menuNeedsUpdate(file)
         let actions = [FabricMenuAction.newMessage, .newGroupOrRoom, .createSpace, .browsePublicRooms].map(\.selector)
 
-        // Act
         let create = open.window.createMenu()
         let rows = create.items.filter { $0.action != nil }
         let fileItems = file.items.filter { item in item.action.map(actions.contains) ?? false }
         let router = open.window.router
         await open.close()
 
-        // Assert
         let mirrored = rows.map { item in "\(item.keyEquivalent) \(item.keyEquivalentModifierMask.rawValue) \(item.isHidden)" }
         let filed = fileItems.map { item in "\(item.keyEquivalent) \(item.keyEquivalentModifierMask.rawValue) \(item.isHidden)" }
         #expect(create.items.map { $0.isSeparatorItem ? "-" : $0.title } == ["Create", "Message", "Group or room", "Space", "-", "Browse public rooms"])
@@ -474,12 +438,10 @@ struct WindowHeaderTests {
     /// account… for a guest; Profile shows the user's own profile.
     @Test(arguments: [TokenAccess.member, .guest])
     func profileMenuMirrorsAccountSettings(_ access: TokenAccess) async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, access: access)
         let menu = open.window.profileMenu()
         let titles = menu.items.map { $0.isSeparatorItem ? "-" : $0.title }
 
-        // Act
         let viewProfile = try #require(menu.items.first { $0.title == "Profile" })
         let action = try #require(viewProfile.action)
         await open.scene.settled { _ = NSApplication.shared.sendAction(action, to: viewProfile.target, from: viewProfile) }
@@ -487,7 +449,6 @@ struct WindowHeaderTests {
         let shown = open.window.inspector.content
         await open.close()
 
-        // Assert
         let leave = access == .guest ? "Remove guest account…" : "Sign out…"
         #expect(titles.first == AppScene.me.rawValue)
         #expect(titles.contains("Update your status") == (access != .guest))
@@ -500,14 +461,11 @@ struct WindowHeaderTests {
     /// checked, Add account… and Sign out…; an account no member event names is titled with its user ID and has no
     /// subtitle, so the ID is never shown twice.
     @Test func accountMenuListsTheAccountsWithTheWindowsChecked() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
 
-        // Act
         let menu = open.window.accountMenu()
         await open.close()
 
-        // Assert
         let titles = menu.items.map { $0.isSeparatorItem ? "-" : $0.title }
         #expect(titles == ["fabric.test", "-", "Preferences", "-", AppScene.me.rawValue, "Add account…", "Sign out…"])
         #expect(menu.items.first?.identifier == MenuCard.workspace && menu.items.first?.isEnabled == false)
@@ -520,7 +478,6 @@ struct WindowHeaderTests {
     /// orders spread over the range in their order, the new one last: 0.25 and 0.5 for the two stored, 0.75 for the
     /// shown room.
     @Test func headerStarRenumbersTheFavouritesWhenNoOrderFitsAfterThem() async throws {
-        // Arrange
         let paths = (0..<3).map { "/_matrix/client/v3/user/@me:fabric.test/rooms/!room\($0):fabric.test/tags/m.favourite" }
         let open = try await OpenWindow.launch(rooms: 3) { scene, account in
             try await scene.tag(try RoomId("!room1:fabric.test"), tags: #"{"m.favourite":{"order":0.2}}"#, in: account.key)
@@ -536,7 +493,6 @@ struct WindowHeaderTests {
         await open.waitUntilOwned()
         try await open.showHeader(of: open.rooms[0])
 
-        // Act
         open.window.header.star.performClick(nil)
         var orders: [Double?] = []
         for path in [paths[1], paths[2], paths[0]] {
@@ -547,7 +503,6 @@ struct WindowHeaderTests {
         let recorded = open.window.statistics.pinsRecorded
         await open.close()
 
-        // Assert
         #expect(orders == [0.25, 0.5, 0.75])
         #expect(recorded == 1)
     }
@@ -556,7 +511,6 @@ struct WindowHeaderTests {
     /// enabled the button is ready, and its main segment places a voice call, not a video one; once the call runs, the
     /// button shows the call and the menu bar offers no new call but Call Window.
     @Test func callSplitButtonAndMenuBarNeverDisagree() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let window = open.window
         let bar = try open.conversationMenu()
@@ -566,7 +520,6 @@ struct WindowHeaderTests {
         }
         let ready = (window.header.content?.call, open.items(of: bar).enabled("Start Voice Call"), window.header.callButton.isEnabled)
 
-        // Act
         window.header.callButton.performClick(nil)
         try await open.scene.waitForIntent("sync.sendRoomEvent", of: open.account.key, feed: open.session.surface.feed)
         await open.scene.settle { open.session.calls.live[open.rooms[0]] != nil && window.header.content?.call != .menu(.enabled) }
@@ -574,7 +527,6 @@ struct WindowHeaderTests {
         let running = (window.header.content?.call, open.items(of: bar).enabled("Start Voice Call"), window.canPerform(.showCallWindow))
         await open.close()
 
-        // Assert
         #expect(ready.0 == .menu(.enabled))
         #expect(ready.1)
         #expect(ready.2)
@@ -591,7 +543,6 @@ struct WindowHeaderTests {
     /// An empty `/sync` lets the running stream observe a receipt before the next poll brings the invite. While the
     /// live invite rings, the header's Join button prepares the test microphone and sends the answer.
     @Test func headerJoinAnswersTheRingingCall() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             try await scene.syncGlobalAccountData(type: "org.fabric.test.position", content: "{}", in: account.key)
@@ -611,27 +562,23 @@ struct WindowHeaderTests {
             if case .join(let join) = window.header.content?.call { join.purpose == .answer && join.enablement == .enabled } else { false }
         }
 
-        // Act
         window.header.callButton.performClick(nil)
         await open.scene.settle { !open.scene.callMedia.engine.prepared.isEmpty }
         try await open.scene.waitForIntent("sync.sendRoomEvent", of: open.account.key, feed: open.session.surface.feed)
         let prepared = open.scene.callMedia.engine.prepared.count
         await open.close()
 
-        // Assert
         #expect(prepared == 1)
     }
 
     /// A custom key for a hidden command beeps or explains. The Alerts key explains the guest limit in a
     /// conversation and beeps with none shown. Jump to Date also beeps over a held conversation.
     @Test func keyOfAHiddenItemBeepsOrExplains() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, access: .guest) { scene, account in
             try await scene.leave(try RoomId("!room1:fabric.test"), sender: AppScene.alice, reason: nil, in: account.key)
         }
         try await open.show(open.rooms[0])
 
-        // Act
         let explained = try MenuRulesCompositionTests.answerHiddenCommand(WindowShortcuts.hideAlerts, key: "ꜽ", in: open.window)
         let explanations = open.window.statistics.fullAccountExplanations
         let beepsAfterExplaining = open.scene.sounds.played
@@ -643,7 +590,6 @@ struct WindowHeaderTests {
         let intents = try await open.scene.intentKinds(of: open.account.key)
         await open.close()
 
-        // Assert
         #expect(explained == .handled)
         #expect(explanations == 1)
         #expect(beepsAfterExplaining.isEmpty)
@@ -658,12 +604,10 @@ struct WindowHeaderTests {
     /// A locked account ([S20]) disables the shell: the search field, Back and Forward, the rail's tabs and +, the
     /// space tiles, and New Message, Search and Home; the account tile still opens the account menu.
     @Test func lockedAccountDisablesShellActions() async throws {
-        // Arrange
         let clock = ManualTimeSource()
         let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none)
         await open.waitUntilOwned()
 
-        // Act
         open.scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 401, body: AccountRestrictionCompositionTests.lockedBody)
         AccountRestrictionCompositionTests.refuseTheOwnersStartAsLocked(on: open.scene.transport)
         await open.scene.settle { open.window.lockedSlots.state == LockedAccountState.locked }
@@ -673,7 +617,6 @@ struct WindowHeaderTests {
         let field = open.window.toolbar.searchField.isEnabled
         await open.close()
 
-        // Assert
         #expect(field == false)
         #expect(open.window.toolbar.isLocked)
         #expect(rail.tabTiles.allSatisfy { !$0.isEnabled })
@@ -689,7 +632,6 @@ struct WindowHeaderTests {
     /// count; a held room keeps the facepile, Find and the tabs without star or bell; an invite shows plain text and
     /// Messages alone; a guest has no star.
     @Test func headerContentFollowsTheMembership() throws {
-        // Arrange
         let room = try RoomId("!room:fabric.test")
         let others = try ["@a:fabric.test", "@b:fabric.test", "@c:fabric.test"].map { try UserId($0) }
         let header = StoredHeaderFacts(topic: "t", access: .restricted, joinedMembers: [AppScene.me] + others, joinedCount: 120, encryption: .encrypted)
@@ -701,7 +643,6 @@ struct WindowHeaderTests {
                 call: .hidden)
         }
 
-        // Act
         let member = content(joined)
         let reading = content(.joined(JoinedConversationFacts(
             tags: StoredRoomTags(names: []), placing: .refused(.notTwoMembers), alerts: .loading)))
@@ -709,7 +650,6 @@ struct WindowHeaderTests {
         let invite = content(.invited)
         let guest = content(joined, AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded)))
 
-        // Assert
         #expect(member.star == .off)
         #expect(member.alerts == .alerting)
         #expect(reading.alerts == .loading)
@@ -727,14 +667,12 @@ struct WindowHeaderTests {
     /// default or by its own rule over a mentions-only default, and is plain where only mentions and keywords alert, or
     /// before the level is read.
     @Test func theBellRingsWhileEveryMessageAlerts() throws {
-        // Arrange
         let room = try RoomId("!room:fabric.test")
         let header = StoredHeaderFacts(topic: nil, access: .restricted, joinedMembers: [AppScene.me], joinedCount: 1, encryption: .encrypted)
         func state(_ setting: RoomNotificationSetting, _ level: RoomDefaultLevel) -> RoomNotificationState {
             RoomNotificationState(room: room, setting: setting, defaultLevel: level)
         }
 
-        // Act
         let bells = [state(.defaultSetting, .everyMessage), state(.allMessages, .mentionsAndKeywordsOnly), state(.defaultSetting, .mentionsAndKeywordsOnly)]
             .map(MainWindowController.alertingBell)
         let unread = MainWindowController.alertingBell(nil)
@@ -745,7 +683,6 @@ struct WindowHeaderTests {
             facts: ShownConversationFacts(room: room, menu: .joined(joined), header: header, name: nil, directness: .notDirect), capabilities: .member,
             call: .hidden)
 
-        // Assert
         #expect(bells == [.ringing, .ringing, .alerting])
         #expect(unread == .alerting)
         #expect(content.alerts == .ringing)

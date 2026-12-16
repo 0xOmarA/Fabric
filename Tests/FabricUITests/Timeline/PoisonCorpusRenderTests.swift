@@ -27,7 +27,6 @@ struct PoisonCorpusRenderTests {
     /// unsupported row exactly when its content fails its schema or its type is unknown, and the view asks for older
     /// rows on its own until the window's older edge is no longer a stored row.
     @Test func everyEventOfAThreeHundredEventPoisonCorpusRendersAsOneLabelledRowOfItsKindScrollingToTheStart() async throws {
-        // Arrange
         let corpus = PoisonCorpus.events(count: Self.count)
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Poison", members: [ListsStore.alice])
@@ -41,7 +40,6 @@ struct PoisonCorpusRenderTests {
         let model = await window.show(Self.room)
         await Self.settle(window, model)
 
-        // Act
         var rendered = Self.loadedRows(of: window)
         var repeated = Self.repeatedEvents(in: window)
         var stalled = false
@@ -63,7 +61,6 @@ struct PoisonCorpusRenderTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(!stalled)
         #expect(moves >= 1)
         #expect(older != .stored)

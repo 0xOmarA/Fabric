@@ -137,13 +137,11 @@ struct ConversationTabsKeepTheHeaderCompositionTests {
     /// is on the chosen tab.
     @Test(arguments: Layout.allCases)
     func everyTabKeepsTheHeaderAndItsTabRow(_ layout: Layout) async throws {
-        // Arrange
         let open = try await layout.launch()
         let controller = open.window
         let panels = controller.split.isRightCardShown
         let before = try Self.shown(controller, panels: panels)
 
-        // Act
         var shown: [Shown] = []
         for tab in [HeaderTab.threads, .pins, .files, .messages] {
             let index = try #require(HeaderTab.allCases.firstIndex(of: tab))
@@ -155,7 +153,6 @@ struct ConversationTabsKeepTheHeaderCompositionTests {
         }
         await open.close()
 
-        // Assert
         #expect(before.unobscured && before.sameHeaderShown && before.underTabRowClips, "\(before)")
         for (tab, now) in zip([HeaderTab.threads, .pins, .files, .messages], shown) {
             #expect(now.tab == tab && now.marked == tab, "\(now)")
@@ -171,7 +168,6 @@ struct ConversationTabsKeepTheHeaderCompositionTests {
 
     /// The tab selection follows the click, and Pins stays readable until Threads can show.
     @Test func aTabChosenAfterAnotherKeepsItsContentUntilTheNextIsReady() async throws {
-        // Arrange
         let open = try await Layout.room.launch()
         let controller = open.window
         let pins = try #require(HeaderTab.allCases.firstIndex(of: .pins))
@@ -183,7 +179,6 @@ struct ConversationTabsKeepTheHeaderCompositionTests {
         await open.scene.settle { Self.marked(in: controller.header) == .pins && controller.pane.showsTabContent }
         let pinsView = try #require(controller.pane.tabContent?.view)
 
-        // Act
         controller.header.tabs[threads].performClick(nil)
         let marked = Self.marked(in: controller.header)
         let pinsVisible = controller.pane.children.contains { $0.view === pinsView } && !pinsView.isHiddenOrHasHiddenAncestor
@@ -193,7 +188,6 @@ struct ConversationTabsKeepTheHeaderCompositionTests {
         let transcriptHiddenAfter = controller.timeline.view.isHiddenOrHasHiddenAncestor
         await open.close()
 
-        // Assert
         #expect(messages == .messages && pinsMarked == .pins && messagesVisible)
         #expect(marked == .threads)
         #expect(pinsVisible)
@@ -205,7 +199,6 @@ struct ConversationTabsKeepTheHeaderCompositionTests {
     /// Messages after Threads shows the transcript as it was left: the same scroll offset, the same draft, and the
     /// keyboard in the message box.
     @Test func messagesComesBackAsItWasLeft() async throws {
-        // Arrange
         let open = try await Layout.room.launch()
         let controller = open.window
         let composer = try #require(controller.pane.composer)
@@ -217,7 +210,6 @@ struct ConversationTabsKeepTheHeaderCompositionTests {
         await open.scene.settle { true }
         let offset = clip.bounds.origin
 
-        // Act
         let threads = try #require(HeaderTab.allCases.firstIndex(of: .threads))
         let messages = try #require(HeaderTab.allCases.firstIndex(of: .messages))
         controller.header.tabs[threads].performClick(nil)
@@ -231,7 +223,6 @@ struct ConversationTabsKeepTheHeaderCompositionTests {
         let transcriptShows = !controller.timeline.view.isHiddenOrHasHiddenAncestor
         await open.close()
 
-        // Assert
         #expect(transcriptShows)
         #expect(offsetAfter == offset)
         #expect(draft == "half a thought")
@@ -241,7 +232,6 @@ struct ConversationTabsKeepTheHeaderCompositionTests {
     /// Back after a tab shows Messages of the same conversation, Forward the tab again; Back from Messages leaves for
     /// the conversation the person came from; and Back into that conversation's tab, chosen there before, shows the tab.
     @Test func backAndForwardWalkTheTabsOfTheConversation() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch(laterMessages: 3)
         let controller = open.window
         let first = open.rooms[1]
@@ -263,7 +253,6 @@ struct ConversationTabsKeepTheHeaderCompositionTests {
         }
         note()
 
-        // Act
         for direction in [MenuCommand.back, .forward, .back, .back, .back] {
             controller.perform(direction)
             await open.scene.settle {
@@ -277,7 +266,6 @@ struct ConversationTabsKeepTheHeaderCompositionTests {
         }
         await open.close()
 
-        // Assert
         #expect(walked == ["second threads", "second messages", "second threads", "second messages", "first pins", "first messages"])
     }
 }

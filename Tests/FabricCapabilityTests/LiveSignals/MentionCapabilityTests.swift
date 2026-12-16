@@ -17,7 +17,6 @@ struct MentionCapabilityTests {
     /// for Bob.
     @Test func mentionFromTheComposerReachesNioAndTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -25,7 +24,6 @@ struct MentionCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.open(room)
 
-            // Act
             try await app.type("@bob")
             try await app.acceptSuggestion()
             try await app.type("are you free?")
@@ -38,7 +36,6 @@ struct MentionCapabilityTests {
             let atNio = try await bob.mentions(in: room).filter { $0.event == sent }
             let highlights = try await scenario.server.served(room, as: bob.account).highlights
 
-            // Assert
             #expect(atTuwunel == [bob.user])
             #expect(atNio.map(\.mentioned) == [[bob.user]])
             #expect(highlights == 1)
@@ -49,7 +46,6 @@ struct MentionCapabilityTests {
     /// message as mentioning her, and Activity shows the same event with its preview.
     @Test func mentionFromNioHighlightsTheMessageAndListsItUnderMentions() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -58,14 +54,12 @@ struct MentionCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.open(room)
 
-            // Act
             let sent = try await bob.sendMention(of: alice.userID, named: alicesName, saying: "are you free?", to: room)
             try await app.settle("Bob's mention shown") { (try? app.shownMessage(sent)) != nil }
             let shown = try #require(try app.shownMessage(sent))
             let atTuwunel = try await scenario.server.served(room, as: alice)
             let mention = try await app.mentionLabel(for: sent)
 
-            // Assert
             #expect(atTuwunel.highlights == 1)
             #expect(shown.mentionsOfYou.highlight == .highlighted)
             #expect(shown.mentionsOfYou.pills == .naming(alice.userID))

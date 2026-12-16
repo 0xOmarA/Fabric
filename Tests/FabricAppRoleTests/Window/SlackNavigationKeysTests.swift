@@ -16,7 +16,6 @@ import Testing
 struct SlackNavigationKeysTests {
     /// ⌘, opens Settings from the main window and from the message box, and does nothing under a sheet.
     @Test func commandCommaOpensSettingsOutsideASheet() async throws {
-        // Arrange
         SlackWindowKeysTests.takers = []
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         open.session.open(open.rooms[0], origin: .keyboard)
@@ -24,7 +23,6 @@ struct SlackNavigationKeysTests {
         let key = MenuKeyEquivalent(",", [.command])
         let settingsShown = { open.window.settings != nil }
 
-        // Act
         let underSheet = try await SlackWindowKeysTests.underSheet(of: open) { sheet in try SlackWindowKeysTests.press(key, in: sheet, open: open) }
         let afterSheet = settingsShown()
         let composer = try #require(open.window.pane.composer?.textView)
@@ -33,7 +31,6 @@ struct SlackNavigationKeysTests {
         let afterBox = settingsShown()
         await open.close()
 
-        // Assert
         #expect(!underSheet && !afterSheet, "\(SlackWindowKeysTests.takers)")
         #expect(fromBox && afterBox, "\(SlackWindowKeysTests.takers)")
     }
@@ -41,14 +38,12 @@ struct SlackNavigationKeysTests {
     /// F1 opens Help from the sidebar; under a sheet and with Settings in front it opens nothing. (From the message box it
     /// yields to typing today, as F6 does: a question for the lead, in STATUS.md.)
     @Test func functionOneOpensHelpOnlyFromTheMainWindow() async throws {
-        // Arrange
         SlackWindowKeysTests.takers = []
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         open.session.open(open.rooms[0], origin: .keyboard)
         let main = try #require(open.window.window)
         let key = MenuKeyEquivalent(String(UnicodeScalar(UInt32(NSF1FunctionKey)).map(Character.init) ?? " "), [])
 
-        // Act
         let underSheet = try await SlackWindowKeysTests.underSheet(of: open) { sheet in try SlackWindowKeysTests.press(key, in: sheet, open: open) }
         let inSettings = try SlackWindowKeysTests.inSettings(of: open) { settings in try SlackWindowKeysTests.press(key, in: settings, open: open) }
         let before = open.window.statistics.helpOpened
@@ -57,7 +52,6 @@ struct SlackNavigationKeysTests {
         let after = open.window.statistics.helpOpened
         await open.close()
 
-        // Assert
         #expect(!underSheet && !inSettings && before == 0, "\(SlackWindowKeysTests.takers)")
         #expect(fromList && after == 1, "\(SlackWindowKeysTests.takers)")
     }
@@ -66,7 +60,6 @@ struct SlackNavigationKeysTests {
     /// box; under a sheet and with Settings in front none of them acts.
     @Test(arguments: ["e", "i", "t"])
     func commandShiftViewKeysActOnlyFromTheMainWindow(_ character: String) async throws {
-        // Arrange
         SlackWindowKeysTests.takers = []
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.show(open.rooms[0])
@@ -81,7 +74,6 @@ struct SlackNavigationKeysTests {
             }
         }
 
-        // Act
         let underSheet = try await SlackWindowKeysTests.underSheet(of: open) { sheet in try SlackWindowKeysTests.press(key, in: sheet, open: open) }
         let afterSheet = acted()
         let inSettings = try SlackWindowKeysTests.inSettings(of: open) { settings in try SlackWindowKeysTests.press(key, in: settings, open: open) }
@@ -93,7 +85,6 @@ struct SlackNavigationKeysTests {
         let afterBox = acted()
         await open.close()
 
-        // Assert
         #expect(!underSheet && !afterSheet, "\(character) \(SlackWindowKeysTests.takers)")
         #expect(!inSettings && !afterSettings, "\(character) \(SlackWindowKeysTests.takers)")
         #expect(fromBox && afterBox, "\(character) \(SlackWindowKeysTests.takers)")
@@ -102,7 +93,6 @@ struct SlackNavigationKeysTests {
     /// ⇧⌘L opens the directory of public conversations in the conversation card from the main window (A91); under another
     /// sheet and with Settings in front it opens nothing.
     @Test func commandShiftLBrowsesPublicConversationsOnlyFromTheMainWindow() async throws {
-        // Arrange
         SlackWindowKeysTests.takers = []
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         open.session.open(open.rooms[0], origin: .keyboard)
@@ -111,7 +101,6 @@ struct SlackNavigationKeysTests {
         let key = MenuKeyEquivalent("l", [.command, .shift])
         let directory: () -> Bool = { open.window.directoryPage != nil }
 
-        // Act
         let inSettings = try SlackWindowKeysTests.inSettings(of: open) { settings in try SlackWindowKeysTests.press(key, in: settings, open: open) }
         let afterSettings = directory()
         main.makeFirstResponder(open.session.list.table)
@@ -121,7 +110,6 @@ struct SlackNavigationKeysTests {
         let underSheet = try await SlackWindowKeysTests.underSheet(of: open) { sheet in try SlackWindowKeysTests.press(key, in: sheet, open: open) }
         await open.close()
 
-        // Assert
         #expect(!inSettings && !afterSettings, "\(SlackWindowKeysTests.takers)")
         #expect(fromList && afterList, "\(SlackWindowKeysTests.takers)")
         #expect(!underSheet, "\(SlackWindowKeysTests.takers)")
@@ -130,7 +118,6 @@ struct SlackNavigationKeysTests {
     /// ⇧⌘D hides and shows the sidebar from the main window and the message box; under a sheet and with Settings in front
     /// the sidebar stays.
     @Test func commandShiftDTogglesTheSidebarOnlyFromTheMainWindow() async throws {
-        // Arrange
         SlackWindowKeysTests.takers = []
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         open.session.open(open.rooms[0], origin: .keyboard)
@@ -138,7 +125,6 @@ struct SlackNavigationKeysTests {
         let key = MenuKeyEquivalent("d", [.command, .shift])
         let collapsed = { open.window.split.listItem.isCollapsed }
 
-        // Act
         let underSheet = try await SlackWindowKeysTests.underSheet(of: open) { sheet in try SlackWindowKeysTests.press(key, in: sheet, open: open) }
         let afterSheet = collapsed()
         let inSettings = try SlackWindowKeysTests.inSettings(of: open) { settings in try SlackWindowKeysTests.press(key, in: settings, open: open) }
@@ -151,7 +137,6 @@ struct SlackNavigationKeysTests {
         let shown = !collapsed()
         await open.close()
 
-        // Assert
         #expect(!underSheet && !afterSheet, "\(SlackWindowKeysTests.takers)")
         #expect(!inSettings && !afterSettings, "\(SlackWindowKeysTests.takers)")
         #expect(hid && hidden && showed && shown, "\(SlackWindowKeysTests.takers)")
@@ -160,14 +145,12 @@ struct SlackNavigationKeysTests {
     /// ⌘N opens New Message from the main window and the message box; under a sheet and with Settings in front it opens
     /// nothing.
     @Test func commandNOpensNewMessageOnlyFromTheMainWindow() async throws {
-        // Arrange
         SlackWindowKeysTests.takers = []
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         open.session.open(open.rooms[0], origin: .keyboard)
         let main = try #require(open.window.window)
         let key = MenuKeyEquivalent("n", [.command])
 
-        // Act
         let underSheet = try await SlackWindowKeysTests.underSheet(of: open) { sheet in try SlackWindowKeysTests.press(key, in: sheet, open: open) }
         let afterSheet = open.window.newMessage != nil
         let inSettings = try SlackWindowKeysTests.inSettings(of: open) { settings in try SlackWindowKeysTests.press(key, in: settings, open: open) }
@@ -178,7 +161,6 @@ struct SlackNavigationKeysTests {
         let afterBox = open.window.newMessage != nil
         await open.close()
 
-        // Assert
         #expect(!underSheet && !afterSheet, "\(SlackWindowKeysTests.takers)")
         #expect(!inSettings && !afterSettings, "\(SlackWindowKeysTests.takers)")
         #expect(fromBox && afterBox, "\(SlackWindowKeysTests.takers)")
@@ -187,7 +169,6 @@ struct SlackNavigationKeysTests {
     /// ⇧F6 and ⌃⌘← move the keyboard to the previous region and ⌃⌘→ to the next, from the list; in the message box with
     /// text ⌃⌘← and ⌃⌘→ still move between regions, and with Settings in front the main window's region stays.
     @Test func previousAndNextRegionKeysMoveTheKeyboardOnlyInTheMainWindow() async throws {
-        // Arrange
         SlackWindowKeysTests.takers = []
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.show(open.rooms[0])
@@ -196,7 +177,6 @@ struct SlackNavigationKeysTests {
         let left = MenuKeyEquivalent(MenuKeyEquivalent.leftArrow, [.control, .command])
         let right = MenuKeyEquivalent(MenuKeyEquivalent.rightArrow, [.control, .command])
 
-        // Act
         main.makeFirstResponder(open.session.list.table)
         let inSettings = try SlackWindowKeysTests.inSettings(of: open) { settings in try SlackWindowKeysTests.press(right, in: settings, open: open) }
         let afterSettings = open.window.focusedRegion
@@ -209,7 +189,6 @@ struct SlackNavigationKeysTests {
         let afterShiftF6 = open.window.focusedRegion
         await open.close()
 
-        // Assert
         #expect(!inSettings && afterSettings == .list, "\(SlackWindowKeysTests.takers)")
         #expect(tookRight && afterRight != .list && afterRight != nil, "\(SlackWindowKeysTests.takers)")
         #expect(tookLeft && afterLeft == .list, "\(SlackWindowKeysTests.takers)")
@@ -218,7 +197,6 @@ struct SlackNavigationKeysTests {
 
     /// Ctrl–Page Up and Down step through the rail destinations from the composer and wrap at the ends.
     @Test func controlPageKeysStepTheRailOnlyInTheMainWindow() async throws {
-        // Arrange
         SlackWindowKeysTests.takers = []
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.show(open.rooms[0])
@@ -228,7 +206,6 @@ struct SlackNavigationKeysTests {
         let up = MenuKeyEquivalent(MenuKeyEquivalent.pageUp, [.control])
         let initial = open.window.shell.rail.chosenTab
 
-        // Act
         let inSettings = try SlackWindowKeysTests.inSettings(of: open) { settings in try SlackWindowKeysTests.press(down, in: settings, open: open) }
         let afterSettings = open.window.shell.rail.chosenTab
         let composer = try #require(open.window.pane.composer?.textView)
@@ -243,7 +220,6 @@ struct SlackNavigationKeysTests {
         let afterWrap = open.window.shell.rail.chosenTab
         await open.close()
 
-        // Assert
         #expect(!inSettings && afterSettings == initial, "\(SlackWindowKeysTests.takers)")
         #expect(tookDown && afterDown == .directMessages, "\(SlackWindowKeysTests.takers)")
         #expect(tookUp && afterUp == .home, "\(SlackWindowKeysTests.takers)")
@@ -252,7 +228,6 @@ struct SlackNavigationKeysTests {
 
     /// Option–Down from Activity's Mentions view opens its matching source regardless of a newer direct message.
     @Test func optionTraversalStaysInsideTheCurrentActivityView() async throws {
-        // Arrange
         SlackWindowKeysTests.takers = []
         let mention = "$m0-0:fabric.test"
         let direct = "$m1-0:fabric.test"
@@ -267,7 +242,6 @@ struct SlackNavigationKeysTests {
         let inbox = try #require(open.window.activityInbox)
         await open.scene.settle { inbox.adjacentActivity(.next, unreadOnly: true) == mention }
 
-        // Act
         let key = MenuKeyEquivalent(MenuKeyEquivalent.downArrow, [.option, .shift])
         let took = try SlackWindowKeysTests.press(key, in: main, open: open)
         await open.scene.settle { open.session.shownRoom == open.rooms[0] }
@@ -275,7 +249,6 @@ struct SlackNavigationKeysTests {
         let next = inbox.adjacentActivity(.next, unreadOnly: false)
         await open.close()
 
-        // Assert
         #expect(took && selected == open.rooms[0])
         #expect(next == nil)
     }

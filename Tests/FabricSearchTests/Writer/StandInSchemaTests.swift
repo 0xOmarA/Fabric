@@ -9,13 +9,10 @@ struct StandInSchemaTests {
     /// Every creation statement equals the real one with `tokenize='fabric'` replaced by `tokenize='unicode61'`. Fails
     /// when the real schema changes and the stand-in does not.
     @Test func standInIsTheRealSchemaButTheTokenizer() {
-        // Arrange
         let real = SearchFileModule.creation.map { "\($0)".replacingOccurrences(of: "tokenize='fabric'", with: "tokenize='unicode61'") }
 
-        // Act
         let standIn = StandInSearchFileModule.creation.map { "\($0)" }
 
-        // Assert
         #expect(standIn == real)
         #expect(StandInSearchFileModule.currentVersion == SearchFileModule.currentVersion)
     }

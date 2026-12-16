@@ -9,17 +9,14 @@ struct SyncSectionViewTests {
     /// Head sections come before rooms whatever the byte order, and each decodes into its typed view; unknown
     /// sections and membership groups are kept verbatim.
     @Test func headSectionsPrecedeRoomsAndDecodeTyped() throws {
-        // Arrange
         let reader = try JSONStreamReader(body: .memory(Array(SyncFixture.body.utf8)), layout: SyncFixture.layout)
 
-        // Act
         var items = reader.items()
         var views: [SyncSectionView] = []
         while let item = try items.next() {
             views.append(SyncSectionView(item))
         }
 
-        // Assert
         #expect(views.map(\.label) == ["unknown:org.example.section", "nextBatch", "accountData", "toDevice", "deviceLists", "oneTimeKeyCounts", "room", "room", "unknown:rooms.org.example.!u:fabric.test"])
         #expect(views[1] == .nextBatch(try SyncToken("s2")))
         guard case .deviceLists(let lists) = views[4], case .oneTimeKeyCounts(let counts) = views[5] else {
@@ -34,14 +31,11 @@ struct SyncSectionViewTests {
     /// A joined room decodes its timeline per item, its flags and hints, and marks its oversized state array
     /// as partitioned.
     @Test func joinedRoomDecodesTimelineHintsAndPartitionedState() throws {
-        // Arrange
         let reader = try JSONStreamReader(body: .memory(Array(SyncFixture.body.utf8)), layout: SyncFixture.layout)
         let member = try #require(reader.members.first)
 
-        // Act
         let view = SyncSectionView(.member(member, try reader.view(of: member)))
 
-        // Assert
         guard case .room(let room) = view, case .joined(let joined) = room.body else {
             Issue.record("expected a joined room, got \(view)")
             return
@@ -67,19 +61,16 @@ struct SyncSectionViewTests {
     /// A partitioned state array arrives as parts within the budget, each event decoded with its room's
     /// container rule; an event without `state_key` in a state array is malformed.
     @Test func partitionedStateArrivesInDecodedParts() throws {
-        // Arrange
         let reader = try JSONStreamReader(body: .memory(Array(SyncFixture.body.utf8)), layout: SyncFixture.layout)
         let member = try #require(reader.members.first)
         let array = try #require(member.partitions.first)
 
-        // Act
         var parts = try reader.parts(of: array)
         var views: [RoomStatePartView] = []
         while let part = try parts.next() {
             views.append(try RoomStatePartView(member: member, array: array, part: part))
         }
 
-        // Assert
         #expect(views.map(\.index) == [0, 1])
         #expect(views.allSatisfy { $0.array == .stateAfter && $0.membership == .join })
         guard case .roomState(let first) = views[0].events, case .roomState(let second) = views[1].events else {
@@ -96,14 +87,11 @@ struct SyncSectionViewTests {
 
     /// An invited room carries its stripped state; a room whose timeline is not an object is malformed whole.
     @Test func invitedRoomCarriesStrippedStateAndBrokenRoomIsMalformed() throws {
-        // Arrange
         let body = #"{"rooms":{"invite":{"!i:fabric.test":{"invite_state":{"events":[{"type":"m.room.name","state_key":"","sender":"@b:fabric.test","content":{"name":"x"}}]}}},"join":{"!bad:fabric.test":{"timeline":7}}}}"#
         let reader = try JSONStreamReader(body: .memory(Array(body.utf8)), layout: .syncResponse)
 
-        // Act
         let views = try reader.members.map { SyncSectionView(.member($0, try reader.view(of: $0))) }
 
-        // Assert
         guard case .room(let invited) = views[0], case .invited(.inline(let stripped)) = invited.body else {
             Issue.record("expected an invited room, got \(views[0])")
             return

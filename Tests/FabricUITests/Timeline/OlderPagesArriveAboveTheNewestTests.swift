@@ -53,7 +53,6 @@ struct OlderPagesArriveAboveTheNewestTests {
 
     /// One page of 23 older messages fills the gap after the list settled: the newest messages stay where they were.
     @Test func aPageArrivingAboveLeavesTheNewestWhereTheyWere() async throws {
-        // Arrange
         let store = try await Self.store()
         let window = TimelineWindow(store: store)
         let model = window.model(of: Self.room)
@@ -63,14 +62,12 @@ struct OlderPagesArriveAboveTheNewestTests {
         let before = Self.tops(in: window)
         let rows = window.timeline.displayed.count
 
-        // Act
         let drained = model.statistics.recordsDrained
         try await store.fill(gap, with: Array(Self.messages[..<23]), in: Self.room, end: nil)
         await FoldedNewestStretchTests.untilTheCommitReaches(model, in: window, after: drained)
         let run = await window.settle(model)
         let after = Self.tops(in: window)
 
-        // Assert
         #expect(window.timeline.displayed.count > rows, "the page showed: \(rows) rows, then \(window.timeline.displayed.count)")
         #expect(before.allSatisfy { $0 != nil }, "the newest were on screen: \(before)")
         #expect(zip(before, after).allSatisfy { was, now in was.flatMap { was in now.map { abs($0 - was) < 0.5 } } ?? false }, "before \(before), after \(after)")
@@ -84,7 +81,6 @@ struct OlderPagesArriveAboveTheNewestTests {
     /// unread message, and with it the New line, arrives above them and leaves them where they were; without a scroll it
     /// lands at the first unread (`UnreadOpeningLandsWhenItsPositionArrivesTests`, B46).
     @Test func thePageThatBringsTheFirstUnreadAfterAScrollLeavesTheNewestWhereTheyWere() async throws {
-        // Arrange
         let store = try await Self.store()
         let window = TimelineWindow(store: store)
         let model = window.model(of: Self.room, anchor: .readPosition)
@@ -96,7 +92,6 @@ struct OlderPagesArriveAboveTheNewestTests {
         let before = Self.tops(in: window)
         let lineBefore = window.timeline.displayed.contains { $0.content == .readMarker }
 
-        // Act
         let drained = model.statistics.recordsDrained
         try await store.fill(gap, with: [Self.ownMessage] + Array(Self.messages[..<23]), in: Self.room, end: nil)
         await FoldedNewestStretchTests.untilTheCommitReaches(model, in: window, after: drained)
@@ -104,7 +99,6 @@ struct OlderPagesArriveAboveTheNewestTests {
         let after = Self.tops(in: window)
         let lineAfter = window.timeline.displayed.contains { $0.content == .readMarker }
 
-        // Assert
         #expect(!lineBefore && lineAfter, "the New line came with the page: before \(lineBefore), after \(lineAfter)")
         #expect(before.allSatisfy { $0 != nil }, "the newest were on screen: \(before)")
         #expect(zip(before, after).allSatisfy { was, now in was.flatMap { was in now.map { abs($0 - was) < 0.5 } } ?? false }, "before \(before), after \(after)")
@@ -116,7 +110,6 @@ struct OlderPagesArriveAboveTheNewestTests {
     /// Two pages fill the gap back to back, the second while the list still lays out the first (the history sync asks
     /// for three pages at once): the newest messages stay where they were.
     @Test func pagesArrivingWhileTheListLaysOutLeaveTheNewestWhereTheyWere() async throws {
-        // Arrange
         let store = try await Self.store()
         let window = TimelineWindow(store: store)
         let model = window.model(of: Self.room)
@@ -125,7 +118,6 @@ struct OlderPagesArriveAboveTheNewestTests {
         let gap = try Self.gap(asked: window.pagination)
         let before = Self.tops(in: window)
 
-        // Act
         let drained = model.statistics.recordsDrained
         let asked = window.pagination.demands.count
         try await store.fill(gap, with: Array(Self.messages[12..<23]), in: Self.room, end: "t-before-12")
@@ -140,7 +132,6 @@ struct OlderPagesArriveAboveTheNewestTests {
         let run = await window.settle(model)
         let after = Self.tops(in: window)
 
-        // Assert
         #expect(before.allSatisfy { $0 != nil }, "the newest were on screen: \(before)")
         #expect(zip(before, after).allSatisfy { was, now in was.flatMap { was in now.map { abs($0 - was) < 0.5 } } ?? false }, "before \(before), after \(after)")
         #expect(run.problems.isEmpty, "\(run.problems)")

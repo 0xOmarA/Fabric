@@ -8,17 +8,14 @@ import Testing
 struct WindowMovementLogTests {
     /// AppKit's global coordinates grow upward, even on a display above or to the left of the primary one.
     @Test func offsetFollowsTheTopLeftAcrossDisplays() {
-        // Arrange
         let frame = CGRect(x: -900, y: 120, width: 800, height: 600)
         let pointer = CGPoint(x: -850, y: 702)
         let dx: CGFloat = 1500
         let dy: CGFloat = -190
 
-        // Act
         let first = WindowMovementLog.offset(pointer: pointer, from: frame)
         let second = WindowMovementLog.offset(pointer: CGPoint(x: pointer.x + dx, y: pointer.y + dy), from: frame.offsetBy(dx: dx, dy: dy))
 
-        // Assert
         #expect(first == CGPoint(x: 50, y: 18))
         #expect(second == first)
     }
@@ -26,14 +23,12 @@ struct WindowMovementLogTests {
     #if DEBUG
         /// Frame requests keep their old geometry, argument and move state, then still reach AppKit.
         @Test func frameSettersTraceTheirRequestsDuringAMove() async {
-            // Arrange
             let movement = WindowMovementLog(pointer: { .zero }, now: { .zero }, leftButtonDown: { false })
             let window = Self.window(movement)
             let original = window.frame
             let size = original.size
             let topLeft = CGPoint(x: 30, y: 40 + size.height)
 
-            // Act
             let lines = await LogTap.listen { tap in
                 NotificationCenter.default.post(name: NSWindow.willMoveNotification, object: window)
                 window.setFrame(CGRect(x: 10, y: 20, width: size.width, height: size.height), display: false)
@@ -45,7 +40,6 @@ struct WindowMovementLogTests {
                 return Self.lines(in: tap, for: window)
             }
 
-            // Assert
             let id = window.windowNumber
             let old = "\(Double(original.minX)),\(Double(original.minY)),\(Double(size.width)),\(Double(size.height))"
             let dimensions = "\(Double(size.width)),\(Double(size.height))"
@@ -60,7 +54,6 @@ struct WindowMovementLogTests {
 
         /// A burst of notifications leaves the begin, first, due and final samples, and never writes window text.
         @Test func moveSamplesAndBoundariesUseOnlyFixedWordsAndNumbers() async {
-            // Arrange
             var time: Duration = .zero
             var pressed = true
             let movement = WindowMovementLog(pointer: { CGPoint(x: -500, y: 800) }, now: { time }, leftButtonDown: { pressed })
@@ -68,7 +61,6 @@ struct WindowMovementLogTests {
             window.title = "Private window title"
             let center = NotificationCenter.default
 
-            // Act
             let lines = await LogTap.listen { tap in
                 center.post(name: NSWindow.willMoveNotification, object: window)
                 center.post(name: NSWindow.didMoveNotification, object: window)
@@ -86,7 +78,6 @@ struct WindowMovementLogTests {
                 return Self.lines(in: tap, for: window)
             }
 
-            // Assert
             let kinds = lines.compactMap { $0.split(separator: " ").first }
             #expect(kinds.filter { $0 == "begin" || $0 == "move" || $0 == "end" } == ["begin", "move", "move", "end"])
             #expect(kinds.contains("screen") && kinds.contains("screenTiming") && kinds.contains("backing") && kinds.contains("setFrameOrigin"))

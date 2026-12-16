@@ -9,7 +9,6 @@ struct FormSectionGalleryTests {
     /// Empty sections have no footprint. A two-row section adds the heading gap once even with a description.
     @Test(arguments: ComponentGalleryAppearance.allCases, [200.0, 600.0])
     func sectionDoesNotRepeatTheGapBelowTheHeading(appearance: ComponentGalleryAppearance, available: Double) throws {
-        // Arrange
         let native = try #require(NSAppearance(named: appearance.appearance))
         let width = CGFloat(available)
         let description = Color.primary.frame(width: 100, height: 22)
@@ -34,14 +33,12 @@ struct FormSectionGalleryTests {
             row
         }
 
-        // Act
         let plainFit = Self.size(of: plain, width: width, appearance: native)
         let describedFit = Self.size(of: explained, width: width, appearance: native)
         let emptyFit = Self.size(of: empty, width: width, appearance: native)
         let ruleFit = Self.size(of: FormSectionBreak(ink: .secondary), width: width, appearance: native)
         let gapFit = Self.size(of: FormSectionBreak(), width: width, appearance: native)
 
-        // Assert
         let measuredWidth = min(width, 496)
         #expect(plainFit == CGSize(width: measuredWidth, height: 84))
         #expect(describedFit == CGSize(width: measuredWidth, height: 110))
@@ -53,7 +50,6 @@ struct FormSectionGalleryTests {
     /// An omitted group leaves no rule while two visible sections always have one.
     @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
     func panesSeparateOnlyVisibleSections(appearance: ComponentGalleryAppearance, second: Bool) throws {
-        // Arrange
         let native = try #require(NSAppearance(named: appearance.appearance))
         let width: CGFloat = 496
         let stack = FormSectionStack(ink: .secondary) {
@@ -63,7 +59,6 @@ struct FormSectionGalleryTests {
         let host = NSHostingController(rootView: stack)
         host.view.appearance = native
 
-        // Act
         let size = host.sizeThatFits(in: CGSize(width: width, height: 600))
         let picture = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
             FormGalleryBackdrop.show(behind: host.view, appearance: appearance)
@@ -71,7 +66,6 @@ struct FormSectionGalleryTests {
         })
         try GalleryOutput.frames.save(picture, as: "settings-section-stack-\(appearance)-\(second)")
 
-        // Assert
         #expect(size.height == (second ? 129 : 40))
         #expect(size.width <= width)
     }

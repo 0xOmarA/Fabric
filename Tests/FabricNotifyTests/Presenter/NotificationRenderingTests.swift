@@ -77,17 +77,14 @@ struct NotificationRenderingTests {
     /// imitate, above the preview, and alone when the preview is hidden; a message from an unverified device is the
     /// sentence alone (PN 1.7.10, CR-W7-22).
     @Test func bridgedMessageRendersTheWarningLine() {
-        // Arrange
         let renderer = NotificationTextRenderer(resolver: L10nResolver(translations: [:]))
         let isolated = "\u{2068}@bridge:example.org\u{2069}"
 
-        // Act
         let full = renderer.render(.messageViaOtherUsersDevice(room: Self.lounge, sender: Self.bob, owner: Self.bridge, preview: .text(UserText("hello"))))
         let senderOnly = renderer.render(.messageViaOtherUsersDevice(room: Self.lounge, sender: Self.bob, owner: Self.bridge, preview: .hidden))
         let unverified = renderer.render(.messageFromUnverifiedDevice(room: Self.lounge, sender: Self.bob))
         let plain = renderer.render(.message(room: Self.lounge, sender: Self.bob, preview: .text(UserText("hello"))))
 
-        // Assert
         #expect(full.body == "Unconfirmed sender, via \(isolated)\n\u{2068}hello\u{2069}")
         #expect(senderOnly.body == "Unconfirmed sender, via \(isolated)")
         #expect(unverified.body == "\u{2068}Bob\u{2069} sent a message from an unverified device")
@@ -99,14 +96,11 @@ struct NotificationRenderingTests {
     /// A guest's Accept the server refused because the room does not allow guests says so in the room's notification
     /// (PN 1.3.7, ES 1.4.7); every other reason keeps the reply's sentence.
     @Test func aGuestsRefusedAcceptIsWordedInItsNotSentNotification() {
-        // Arrange
         let renderer = NotificationTextRenderer(resolver: L10nResolver(translations: [:]))
 
-        // Act
         let guest = renderer.render(.responseNotSent(room: Self.lounge, reason: .guestsNotAllowed))
         let reply = renderer.render(.responseNotSent(room: Self.lounge, reason: .failed))
 
-        // Assert
         #expect(guest.body == "This room doesn't allow guests.")
         #expect(guest.title == reply.title)
         #expect(reply.body == "Your reply was not sent. Open Fabric to send it again.")
@@ -117,7 +111,6 @@ struct NotificationRenderingTests {
     /// `hidden`, where it keeps the category (so its placeholder stays "Verification request") and the body is "New
     /// activity"; a request with a supported method keeps the Verify and Ignore category and its own body (DESIGN 3.27.3).
     @Test func requestWithoutSupportedMethodNotifiesWithIgnoreOnly() throws {
-        // Arrange
         let renderer = NotificationTextRenderer(resolver: L10nResolver(translations: [:]))
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "spoiler, hidden", quote: "quote", codeBlock: "code block", listItem: "list item")
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
@@ -129,14 +122,12 @@ struct NotificationRenderingTests {
         let ownUnsupported = NotificationText.verificationRequest(account: Self.me, requester: .ownDevice(try DeviceId("PHONE")), supportedMethod: false)
         let supported = NotificationText.verificationRequest(account: Self.me, requester: .user(ava), supportedMethod: true)
 
-        // Act
         let posted = try builders.map { builder in
             (builder.privacy, try builder.alert(key: .verificationFlow("t1"), generation: 1, roomNid: nil, text: unsupported))
         }
         let own = try builders[0].alert(key: .verificationFlow("t2"), generation: 1, roomNid: nil, text: ownUnsupported)
         let plain = try builders[0].alert(key: .verificationFlow("t3"), generation: 1, roomNid: nil, text: supported)
 
-        // Assert
         for (privacy, request) in posted {
             #expect(request.category == .verificationRequestUnsupported, "\(privacy)")
             let body = renderer.render(request.text).body
@@ -154,17 +145,14 @@ struct NotificationRenderingTests {
     /// Every case renders a non-empty title and body under every table; broken and blank tables render exactly the
     /// base strings, and the translated table is used.
     @Test func everyNotificationTextRendersInEveryLocale() {
-        // Arrange
         let renderers = Self.tables().mapValues { NotificationTextRenderer(resolver: L10nResolver(translations: $0)) }
         let base = NotificationTextRenderer(resolver: L10nResolver(translations: [:]))
 
-        // Act
         let rendered = renderers.mapValues { renderer in
             Self.texts.map(renderer.render) + Self.healthTexts.map(renderer.render)
         }
         let baseline = Self.texts.map(base.render) + Self.healthTexts.map(base.render)
 
-        // Assert
         for (locale, contents) in rendered {
             #expect(contents.allSatisfy { !$0.title.isEmpty && !$0.body.isEmpty }, "\(locale)")
         }
@@ -176,16 +164,13 @@ struct NotificationRenderingTests {
 
     /// The privacy table's titles follow the account's conversation kind and isolate every supplied name.
     @Test func titlesFollowTheConversationKindAndUserTextIsAnArgument() {
-        // Arrange
         let renderer = NotificationTextRenderer(resolver: L10nResolver(translations: [:]))
 
-        // Act
         let group = renderer.render(Self.texts[0])
         let direct = renderer.render(Self.texts[1], accountForSubtitle: nil, isDirect: true)
         let activity = renderer.render(.activity(Self.me))
         let health = renderer.render(.accountPaused(Self.me))
 
-        // Assert
         #expect(group.title == "\u{2068}Lounge\u{2069}")
         #expect(group.subtitle == "\u{2068}Bob\u{2069}")
         #expect(group.body == "\u{2068}hello %1$@ %@ %%\u{2069}")
@@ -201,7 +186,6 @@ struct NotificationRenderingTests {
     /// The system summary keeps the mention subtotal and incomplete history independent, and honours private previews.
     @Test(arguments: NotificationPrivacy.allCases)
     func catchUpShowsMentionsAndUnfilledHistoryAtVisiblePrivacy(_ privacy: NotificationPrivacy) throws {
-        // Arrange
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let roomNid = try RoomNid(7)
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "spoiler, hidden", quote: "quote", codeBlock: "code block", listItem: "list item")
@@ -214,11 +198,9 @@ struct NotificationRenderingTests {
             SummaryCount(messages: 8, mentions: 0, more: .none),
         ]
 
-        // Act
         let requests = try counts.map { try builder.summary(room: Self.lounge, roomNid: roomNid, generation: 1, count: $0) }
         let rendered = requests.map { renderer.render($0.text) }
 
-        // Assert
         #expect(requests.allSatisfy { $0.sound == .none && $0.interruption == .passive })
         switch privacy {
         case .hidden:
@@ -236,13 +218,11 @@ struct NotificationRenderingTests {
     /// Account qualifiers distinguish otherwise identical message subtitles at either visible privacy level.
     @Test(arguments: NotificationPrivacy.allCases)
     func messageSubtitlesIdentifyTheAccountWhileHiddenPreviewsStayGeneric(_ privacy: NotificationPrivacy) throws {
-        // Arrange
         let renderer = NotificationTextRenderer(resolver: L10nResolver(translations: [:]))
         let other = try UserId("@other:example.org")
         let group = NotificationText.message(room: Self.lounge, sender: Self.bob, preview: .text(UserText("A note")))
         let direct = NotificationText.newMessage(room: Self.direct, sender: Self.bob)
 
-        // Act
         let groupText = group.shown(at: privacy, account: Self.me)
         let directText = direct.shown(at: privacy, account: Self.me)
         let first = renderer.render(groupText, accountForSubtitle: Self.me.user)
@@ -250,7 +230,6 @@ struct NotificationRenderingTests {
         let directNotice = renderer.render(directText, accountForSubtitle: Self.me.user, isDirect: true)
         let single = renderer.render(groupText)
 
-        // Assert
         #expect(first.body == single.body && first.title == single.title)
         switch privacy {
         case .hidden:

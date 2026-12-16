@@ -52,17 +52,14 @@ struct LintAccountFolderRuleTests {
     /// The same file in a production target, a test-support target, a test-code executable and a test target: only the
     /// production copy has findings, exactly one for each folder creation, each naming its function.
     @Test func everyFolderCreationInProductionCodeIsAFindingOfItsFunction() async throws {
-        // Arrange
         let root = try LintRoot.make()
         try root.write("Sources/FabricMedia/Staging.swift", Self.folders)
         try root.write("Sources/FabricTestHarness/Scratch.swift", Self.folders)
         try root.write("Sources/FabricHost/Scratch.swift", Self.folders)
         try root.write("Tests/FabricMediaTests/StagingTests.swift", Self.folders)
 
-        // Act
         let result = try await root.lint(["--rules", "L30"])
 
-        // Assert
         #expect(result.status == 1)
         #expect(
             result.standardOutput == """
@@ -77,7 +74,6 @@ struct LintAccountFolderRuleTests {
     /// An allowlist entry lifts the findings of the function it names and no other, and an entry whose function creates
     /// no folder is itself a finding (stale).
     @Test func anAllowlistEntryLiftsOnlyItsOwnFunction() async throws {
-        // Arrange
         let root = try LintRoot.make()
         try root.write("Sources/FabricMedia/Staging.swift", Self.folders)
         try root.write(
@@ -87,10 +83,8 @@ struct LintAccountFolderRuleTests {
                 + "Sources/FabricMedia/Staging.swift:posix  # the temporary folder\n"
                 + "Sources/FabricMedia/Staging.swift:describe  # creates nothing\n")
 
-        // Act
         let result = try await root.lint(["--rules", "L30"])
 
-        // Assert
         #expect(result.status == 1)
         #expect(
             result.standardOutput == """
@@ -144,15 +138,12 @@ struct LintAccountFolderRuleTests {
     /// stored property's initialiser, a `lazy var` or an observer belong to no function (`-`), a `deinit` and a
     /// `subscript` are named as such, and a requirement without a body is never credited with the next function's code.
     @Test func aCreationAfterAnAllowlistedFunctionIsNeverCreditedToIt() async throws {
-        // Arrange
         let root = try LintRoot.make()
         try root.write("Sources/FabricMedia/Cache.swift", Self.afterAllowed)
         try root.write("scripts/allow/L30.txt", "Sources/FabricMedia/Cache.swift:makeDirectory  # the cache folder\n")
 
-        // Act
         let result = try await root.lint(["--rules", "L30"])
 
-        // Assert
         #expect(result.status == 1)
         #expect(
             result.standardOutput == """

@@ -26,15 +26,12 @@ extension FabricMCPSuite {
         /// 120 tools page as 50, 50 and 20 at the agent's size and 8 at a time at the fixture host's, every tool once
         /// and in order, and the last page carries no cursor.
         @Test func listingPagesAtItsSizeAndEndsWithoutACursor() throws {
-            // Arrange
             let tools = Self.names(120)
 
-            // Act
             let standard = try Self.pages(of: tools, viewer: "client-a", size: .standard)
             let fixtures = try Self.pages(of: Self.names(17), viewer: "client-a", size: .fixtureCatalog)
             let short = try ListPaging.page(Self.names(3), identities: Self.names(3), list: .tools, viewer: "client-a", size: .fixtureCatalog, cursor: nil)
 
-            // Assert
             #expect(standard.map(\.count) == [50, 50, 20])
             #expect(standard.flatMap { $0 } == tools)
             #expect(fixtures.map(\.count) == [8, 8, 1])
@@ -46,15 +43,12 @@ extension FabricMCPSuite {
         /// The same listing for the same client gives the same cursors whenever it is read, so a cursor survives an
         /// agent restart, which keeps no state for it.
         @Test func sameListingGivesTheSameCursorAfterARestart() throws {
-            // Arrange
             let tools = Self.names(20)
             let first = try ListPaging.page(tools, identities: tools, list: .tools, viewer: "client-a", size: .fixtureCatalog, cursor: nil)
 
-            // Act
             let again = try ListPaging.page(tools, identities: tools, list: .tools, viewer: "client-a", size: .fixtureCatalog, cursor: nil)
             let second = try ListPaging.page(tools, identities: tools, list: .tools, viewer: "client-a", size: .fixtureCatalog, cursor: first.next)
 
-            // Assert
             #expect(first.next != nil)
             #expect(again.next == first.next)
             #expect(second.entries == Array(tools[8..<16]))
@@ -64,7 +58,6 @@ extension FabricMCPSuite {
         /// its offset or digest changed), another client's, another list's, one into a listing that changed since (an
         /// entry renamed or narrowed) and text Fabric never gave are each `-32602`.
         @Test func cursorOfAnotherClientListOrListingIsInvalidParams() throws {
-            // Arrange
             let tools = Self.names(20)
             let cursor = try #require(
                 try ListPaging.page(tools, identities: tools, list: .tools, viewer: "client-a", size: .fixtureCatalog, cursor: nil).next)
@@ -82,10 +75,8 @@ extension FabricMCPSuite {
                 Attempt(identities: tools, list: .tools, viewer: "client-a", cursor: "c1." + cursor.dropFirst(3)),
             ]
 
-            // Act
             let codes = attempts.map(\.refusal)
 
-            // Assert
             #expect(codes == Array(repeating: RPCErrorCode.invalidParams, count: attempts.count))
         }
     }

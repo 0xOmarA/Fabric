@@ -16,7 +16,6 @@ struct InviteTimeoutIsTrueTests {
     nonisolated static let room = try! RoomId("!room:example.org")
 
     @Test func anInvitationNotAnsweredInTimeIsNotSentAgain() async throws {
-        // Arrange
         let release = Gate()
         let time = ManualTimeSource()
         var script = ScriptedRoomGateways.Script()
@@ -38,7 +37,6 @@ struct InviteTimeoutIsTrueTests {
         await model.awaitHeld(at: release)
         await time.settle()
 
-        // Act
         await time.advance(by: InviteModel.limit)
         release.open()
         await model.settled()
@@ -48,7 +46,6 @@ struct InviteTimeoutIsTrueTests {
         await model.settled()
         window.close()
 
-        // Assert
         let avaRow = try #require(rows.first { $0.words.contains("Ava") })
         let carolRow = try #require(rows.first { $0.words.contains("Carol") })
         #expect(avaRow.words.contains(FormsCopy.inviteStillOnItsWay), "\(avaRow.words)")

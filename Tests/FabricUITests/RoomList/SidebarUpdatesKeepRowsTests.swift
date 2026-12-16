@@ -16,7 +16,6 @@ import Testing
 struct SidebarUpdatesKeepRowsTests {
     /// A visit to the other rail view should not destroy the whole pool of sidebar rows.
     @Test func roundTripToDirectMessagesReusesRoomViews() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await RoomListReorderTests.tenRooms(in: store)
         let rooms = RoomListReorderTests.rooms
@@ -29,11 +28,9 @@ struct SidebarUpdatesKeepRowsTests {
             if let row = view as? RoomListRowView { original.append(row) }
         }
 
-        // Act
         window.model.setFilter(.people)
         await window.run { window.list.scope == .directMessages && window.scheduler.state == .paused }
 
-        // Assert
         #expect(window.shownRooms == Array(rooms.suffix(4).reversed()))
         window.model.setFilter(.all)
         await window.run { window.list.scope == .account && window.scheduler.state == .paused }
@@ -48,7 +45,6 @@ struct SidebarUpdatesKeepRowsTests {
     /// Alice writes in the sixth of ten conversations, not the one shown: its row takes the unread look and every
     /// other row keeps its view, its configuration and its pixels in every frame.
     @Test func aMessageArrivingTouchesNoOtherRow() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await RoomListReorderTests.tenRooms(in: store)
         let window = RoomListWindow(store: store)
@@ -60,7 +56,6 @@ struct SidebarUpdatesKeepRowsTests {
         let start = probe.shot()
         let initial = window.list.displayed.first { $0.id == arrived }
 
-        // Act
         try await store.sync([ListsMessage("$arrived", in: arrived, from: ListsStore.alice, body: "news", at: 1_700_000_100_000 + 2_000_000)])
         var before = start
         var findings: [String] = []
@@ -78,7 +73,6 @@ struct SidebarUpdatesKeepRowsTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(shows())
         #expect(start.shown.count > 5)
         #expect(findings.isEmpty, "\(findings)")
@@ -89,7 +83,6 @@ struct SidebarUpdatesKeepRowsTests {
     /// their views. A kept row may be configured again: its avatar and words stay as they were (`RoomListRowView`
     /// reloads its picture only when the conversation's picture changed), so nothing it draws changes.
     @Test func theUnreadFilterKeepsTheRowsItKeepsAndNeverShowsAnEmptyList() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await RoomListReorderTests.tenRooms(in: store)
         let window = RoomListWindow(store: store)
@@ -105,7 +98,6 @@ struct SidebarUpdatesKeepRowsTests {
         let badges = window.list.displayed.filter { unread.contains($0.id) }.map(\.badge)
         let views = Self.views(of: window)
 
-        // Act
         window.list.setFilter(SidebarFilter(unread: true))
         window.window.layoutIfNeeded()
         var counts = [window.list.table.numberOfRows]
@@ -122,7 +114,6 @@ struct SidebarUpdatesKeepRowsTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(badges.allSatisfy { $0 != .none && $0 != .notCounted }, "\(badges)")
         #expect(Set(shown) == Set(unread), "\(shown)")
         #expect(!counts.contains(0), "rows per frame: \(counts)")

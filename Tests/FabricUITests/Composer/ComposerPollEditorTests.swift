@@ -55,10 +55,8 @@ struct ComposerPollEditorTests {
     /// The choice fields grow one empty field after the last one typed into, up to twenty choices; only a choice after the
     /// second may be removed, never the trailing empty field, and removing keeps three fields at least.
     @Test func choiceFieldsGrowFromTheLastAndOnlyLaterChoicesAreRemovable() {
-        // Arrange
         var draft = ComposerPollDraft()
 
-        // Act
         let initial = draft.choices
         draft.setChoice(0, "Tue")
         draft.setChoice(1, "Wed")
@@ -75,7 +73,6 @@ struct ComposerPollEditorTests {
             full.setChoice(index, "Answer \(index)")
         }
 
-        // Assert
         #expect(initial == ["", "", ""])
         #expect(afterTwo == ["Tue", "Wed", ""])
         #expect(afterThird == ["Tue", "Wed", "Thu", ""])
@@ -90,13 +87,11 @@ struct ComposerPollEditorTests {
     /// fields, hides + and the tools, and puts "Ask a question" in the text area; Send stays untinted until there is a
     /// question and two choices.
     @Test func addMenuPollTurnsTheBoxIntoTheEditor() throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let started = PollStarts()
         let surface = Self.surface(fixture, started: started)
         let bare = ComposerSurfaceTests.surface(ComposerControllerFixture())
 
-        // Act
         let titles = Self.addMenuTitles(surface)
         let bareTitles = Self.addMenuTitles(bare)
         try Self.choosePoll(surface)
@@ -106,7 +101,6 @@ struct ComposerPollEditorTests {
         let oneChoice = surface.sendButton.isTinted
         Self.typeChoice("Wednesday", at: 1, in: surface)
 
-        // Assert
         #expect(titles.last == L10n.composerAddPoll())
         #expect(!bareTitles.contains(L10n.composerAddPoll()))
         #expect(shown.rows == [.pollQuestion, .poll(fields: 3, viewport: ComposerPollChoiceList.contentHeight(fields: 3))])
@@ -126,7 +120,6 @@ struct ComposerPollEditorTests {
     /// reply it was written as is over. A poll the host could not record leaves the editor, its text and its reply as they
     /// were.
     @Test func returnStartsThePollAndTheEditorClosesOnceRecorded() throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let started = PollStarts()
         let surface = Self.surface(fixture, started: started)
@@ -138,7 +131,6 @@ struct ComposerPollEditorTests {
         try Self.chooseOption(L10n.pollEditorUndisclosed(), in: surface)
         try Self.chooseOption(L10n.pollEditorMultipleAnswers(), in: surface)
 
-        // Act
         fixture.pressReturn()
         fixture.pressReturn()
         let whileRecording = (started: started.polls, editor: fixture.controller.pollDraft != nil)
@@ -148,7 +140,6 @@ struct ComposerPollEditorTests {
         fixture.controller.pollStarted()
         ComposerSurfaceTests.lay(surface)
 
-        // Assert
         let expected = try #require(PollStartDraft(question: "Which day?", answers: ["Tuesday", "Wednesday"], disclosure: .undisclosed, allowsMultiple: true))
         #expect(whileRecording.started == [expected])
         #expect(whileRecording.editor)
@@ -165,14 +156,12 @@ struct ComposerPollEditorTests {
     /// Escape removes the reply row first, then closes the poll editor, keeping the question as the box's text; the
     /// editor's ✕ does the same as the second Escape.
     @Test func escapeRemovesTheReplyRowThenClosesTheEditor() throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = Self.surface(fixture, started: PollStarts())
         _ = fixture.controller.beginReply(to: try EventId("$original:example.org"), thread: .main)
         try Self.choosePoll(surface)
         fixture.type("Which day?")
 
-        // Act
         fixture.controller.textView.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
         let afterFirst = (mode: fixture.controller.model.mode, editor: fixture.controller.pollDraft != nil)
         fixture.controller.textView.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
@@ -180,7 +169,6 @@ struct ComposerPollEditorTests {
         try Self.choosePoll(surface)
         surface.pollRow.close.performClick(nil)
 
-        // Assert
         #expect(afterFirst.mode == fixture.controller.model.restingMode)
         #expect(afterFirst.editor)
         #expect(!afterSecond)
@@ -190,14 +178,11 @@ struct ComposerPollEditorTests {
 
     /// An account not offered polls (a guest on a server before v1.2) gets no Poll in the Add menu.
     @Test func aGuestWithoutPollsGetsNoPollItem() {
-        // Arrange
         let guest = ComposerControllerFixture(capabilities: LiveCapabilities(AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded))))
         let surface = Self.surface(guest, started: PollStarts())
 
-        // Act
         let titles = Self.addMenuTitles(surface)
 
-        // Assert
         #expect(!titles.contains(L10n.composerAddPoll()))
     }
 }

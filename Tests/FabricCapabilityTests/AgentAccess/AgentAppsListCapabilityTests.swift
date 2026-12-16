@@ -18,7 +18,6 @@ struct AgentAppsListCapabilityTests {
     /// the first is allowed through its sheet, its row keeps that line, and VoiceOver reads it with the row.
     @Test func twoUnsignedProgramsAreToldApartByTheirOwnNameAndWhereTheyLive() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let (app, agent) = try await scenario.launchAppWithAgent()
             _ = try await app.signIn(alice)
@@ -30,7 +29,6 @@ struct AgentAppsListCapabilityTests {
             try await app.settle("both requests listed") { Set(agents.facts.apps.rows.compactMap(\.request)) == [first, second] }
             let waiting = agents.facts.apps.rows
 
-            // Act
             await app.act { agents.perform(.review(first)) }
             try await app.settle("the approval sheet") { agents.facts.approval?.code == first }
             var choice = try #require(agents.facts.approval).initialChoice
@@ -39,7 +37,6 @@ struct AgentAppsListCapabilityTests {
             try await app.settle("the first program allowed") { agents.facts.apps.rows.contains { $0.request == nil && $0.status == AgentsCopy.canRead } }
             let decided = try #require(agents.facts.apps.rows.first { $0.request == nil })
 
-            // Assert
             #expect(waiting.map(\.name) == ["An unsigned program", "An unsigned program"])
             let origins = waiting.compactMap(\.origin)
             #expect(Set(origins).count == 2, "\(origins)")

@@ -8,7 +8,6 @@ struct SettingsNavigationRailGalleryTests {
     /// The first row keeps its spacing, and a transparent accessibility element leaves the pointer path to that row.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func settingsRailKeepsItsNativeScrollAndRowReading(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let native = try #require(NSAppearance(named: appearance.appearance))
         let dark = native.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         let table = AppKitSettingsNavigationTable(frame: .zero)
@@ -21,7 +20,6 @@ struct SettingsNavigationRailGalleryTests {
         let measure = CGSize(width: width, height: 126)
         let pressed = SettingsNavigationElement(frame: CGRect(x: 0, y: 0, width: width, height: 32))
 
-        // Act
         pressed.row = specimen
         let mounted = try #require(ComponentGallery.bitmap(size: measure, appearance: appearance) { _ in
             let root = NSView(frame: CGRect(origin: .zero, size: measure))
@@ -35,7 +33,6 @@ struct SettingsNavigationRailGalleryTests {
         try GalleryOutput.settings.save(mounted, as: "settings-rail-\(appearance)")
         let accepted = pressed.accessibilityPerformPress()
 
-        // Assert
         #expect(mounted.pixelsWide == Int(width) * 2)
         #expect(scroll.contentInsets.top == 14)
         #expect(scroll.scrollerStyle == .overlay && table.headerView == nil)

@@ -23,13 +23,10 @@ struct StorageFailureSystemTests {
     @Test(arguments: StoreFailureCase.allCases)
     func failedStoreOrKeyLeavesStoreAndKeyUnchanged(failure: StoreFailureCase) async throws {
         try await HostRig.with(named: "store-failure-\(failure.rawValue)") { rig in
-            // Arrange
             let expected = failure.health
 
-            // Act
             let run = try await StoreFailureRun.perform(failure, in: rig)
 
-            // Assert
             #expect(run.reported.contains { report in expected.allSatisfy { report.contains($0) } }, "health reported: \(run.reported)")
             #expect(run.before == run.after, "files changed: \(Set(run.before.keys).union(run.after.keys).filter { run.before[$0] != run.after[$0] })")
             #expect(!run.before.isEmpty)

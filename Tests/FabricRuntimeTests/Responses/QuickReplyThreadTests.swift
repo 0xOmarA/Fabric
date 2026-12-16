@@ -15,16 +15,13 @@ struct QuickReplyThreadTests {
     /// A reply to a notified thread event relates to the root with `rel_type: m.thread`, falls back to the notified
     /// event, and its echo sits in that thread.
     @Test func replyToThreadNotificationRelatesToTheRoot() async throws {
-        // Arrange
         let resolver = try FixedDestinations()
         let destination = NotificationDestination(
             account: resolver.account, target: .event(room: resolver.roomNid, event: resolver.replyNid, threadRoot: resolver.rootNid))
 
-        // Act
         let send = try await QuickReply.send(answering: destination, resolver: resolver)
         let relation = QuickReply.object(send.content["m.relates_to"])
 
-        // Assert
         #expect(send.room == resolver.room)
         #expect(send.thread == .thread(root: resolver.root))
         #expect(send.content["body"] == "answer")
@@ -36,14 +33,11 @@ struct QuickReplyThreadTests {
 
     /// A reply to a notified main-timeline event is a plain message in the main timeline.
     @Test func replyToMainTimelineNotificationCarriesNoRelation() async throws {
-        // Arrange
         let resolver = try FixedDestinations()
         let destination = NotificationDestination(account: resolver.account, target: .event(room: resolver.roomNid, event: resolver.replyNid, threadRoot: nil))
 
-        // Act
         let send = try await QuickReply.send(answering: destination, resolver: resolver)
 
-        // Assert
         #expect(send.thread == .main)
         #expect(send.content["m.relates_to"] == nil)
         #expect(send.content["body"] == "answer")
@@ -52,17 +46,14 @@ struct QuickReplyThreadTests {
     /// A quick reply has no pills, and says so: both a main-timeline and a thread reply carry an empty `m.mentions`, so
     /// receivers never fall back to matching the body (`mentions.md` 51 to 54; R021).
     @Test func quickReplyCarriesEmptyMentions() async throws {
-        // Arrange
         let resolver = try FixedDestinations()
         let main = NotificationDestination(account: resolver.account, target: .event(room: resolver.roomNid, event: resolver.replyNid, threadRoot: nil))
         let thread = NotificationDestination(
             account: resolver.account, target: .event(room: resolver.roomNid, event: resolver.replyNid, threadRoot: resolver.rootNid))
 
-        // Act
         let mainSend = try await QuickReply.send(answering: main, resolver: resolver)
         let threadSend = try await QuickReply.send(answering: thread, resolver: resolver)
 
-        // Assert
         #expect(mainSend.content["m.mentions"] == .object(JSONObject()))
         #expect(threadSend.content["m.mentions"] == .object(JSONObject()))
     }
@@ -70,16 +61,13 @@ struct QuickReplyThreadTests {
     /// A reply to a thread notification whose notified event the store no longer resolves sends nothing without its
     /// fallback: the reply is kept, its text going back into the conversation's message box.
     @Test func replyToThreadNotificationWithUnresolvableEventIsKept() async throws {
-        // Arrange
         let resolver = try FixedDestinations()
         let destination = NotificationDestination(
             account: resolver.account, target: .event(room: resolver.roomNid, event: try EventNid(99), threadRoot: resolver.rootNid))
         let identifier = try NotificationIdentifier("fab1.\(resolver.account.rawValue).e.7")
 
-        // Act
         let effect = await NotificationResponseRouter.effect(of: .reply(destination, UserText("answer")), identifier: identifier, resolver: resolver)
 
-        // Assert
         #expect(effect == .keepReply(UnsentReply(destination: destination, text: UserText("answer"))))
     }
 }

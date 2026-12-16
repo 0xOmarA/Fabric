@@ -21,7 +21,6 @@ struct DropUnderASheetTests {
 
     /// Under a sheet the drag is not taken and nothing shows; without it the files become chips.
     @Test func filesDroppedUnderASheetAreRefused() throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let (card, _) = ConversationDropTests.card(fixture)
         let window = SheetedWindow(contentRect: card.frame, styleMask: [.titled], backing: .buffered, defer: true)
@@ -30,7 +29,6 @@ struct DropUnderASheetTests {
         let drag = ScriptedDrag(files: [try ConversationDropTests.file("a.txt")])
         defer { drag.release() }
 
-        // Act
         let entered = card.draggingEntered(drag)
         let shown = !card.dropHighlight.isHidden
         let taken = card.performDragOperation(drag)
@@ -39,7 +37,6 @@ struct DropUnderASheetTests {
         window.covering = nil
         let takenAfter = card.performDragOperation(drag)
 
-        // Assert
         #expect(entered == [])
         #expect(!shown)
         #expect(!taken)

@@ -14,7 +14,6 @@ import Testing
 struct IdentityAddressCheckRenders {
     /// Only the unreadable state offers a retry, under the unchanged select.
     @Test func addressCheckKeepsTheCurrentServerWithItsRetry() async throws {
-        // Arrange
         DrawnTextReader.enable()
         let account = SettingsAccount(
             key: try AccountKey(String(repeating: "b", count: 32)), userId: try UserId("@noor:example.org"), displayName: nil, access: .member)
@@ -34,7 +33,6 @@ struct IdentityAddressCheckRenders {
         host.setFrameSize(host.fittingSize)
         host.layoutSubtreeIfNeeded()
 
-        // Act
         let outputs = try [RenderSet.a, .c].flatMap { set in
             try set.appearances.map { appearance in
                 let check = try SecurityRender.render(
@@ -48,7 +46,6 @@ struct IdentityAddressCheckRenders {
         await SwiftUIElements.mainQueueTurn()
         window.close()
 
-        // Assert
         #expect(retry && actions == [.identityServer(.retryAddressCheck)])
         for (checking, unreadable) in outputs {
             #expect(RenderedText.contains(server, in: checking) && RenderedText.contains(server, in: unreadable))

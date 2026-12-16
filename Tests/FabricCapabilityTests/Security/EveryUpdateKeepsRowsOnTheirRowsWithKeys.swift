@@ -54,7 +54,6 @@ struct EveryUpdateKeepsRowsOnTheirRowsWithKeys {
     /// stream standing, so it says where the app waited.
     @Test func aLateKeyFarAboveKeepsEveryRowInPlace() async throws {
         try await SecurityPeers.run { scenario, peers in
-            // Arrange
             let bob = try await peers.person(prefix: "bob", keyDelivery: true)
             let carol = try await peers.person(prefix: "carol")
             let dave = try await peers.person(prefix: "dave")
@@ -104,7 +103,6 @@ struct EveryUpdateKeepsRowsOnTheirRowsWithKeys {
             let waitingHeight = timeline.table.rect(ofRow: row).height
             let before = Self.places(timeline)
 
-            // Act
             _ = try await bob.nio.peer.send(
                 "ext_sync_release_held", ["session_ids": [.string(session)], "user_id": .string(alice.userID.rawValue), "device_id": .string(mac.rawValue)])
             try await app.settle("the late message readable") { (try? app.shownMessages().contains { $0.event == late }) == true }
@@ -119,7 +117,6 @@ struct EveryUpdateKeepsRowsOnTheirRowsWithKeys {
             }
             let misplaced = Self.misplaced(in: timeline)
 
-            // Assert
             #expect(farAbove, "the late message lies more than a screen above what shows")
             #expect(readHeight != nil && readHeight != waitingHeight, "the row changed height: \(waitingHeight) to \(String(describing: readHeight))")
             #expect(before.count > 5)

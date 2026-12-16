@@ -13,11 +13,9 @@ struct WindowNavigationTests {
     /// Next from no room lands on the first row and walks down to the last, where no further Next exists; Previous from
     /// no room starts at the bottom, and from the last row returns to the one above it.
     @Test func nextAndPreviousFollowTheDrawnListFromNoRoomAndStopAtTheEnds() throws {
-        // Arrange
         let rows = try Self.rows([.none, .none, .none])
         let rooms = rows.compactMap { $0.item?.id }
 
-        // Act
         let first = RoomTraversal.target(from: nil, in: rows, step: .next, rooms: .any)
         let second = RoomTraversal.target(from: .room(rooms[0], .rooms), in: rows, step: .next, rooms: .any)
         let beyondLast = RoomTraversal.target(from: .room(rooms[2], .rooms), in: rows, step: .next, rooms: .any)
@@ -25,7 +23,6 @@ struct WindowNavigationTests {
         let aboveLast = RoomTraversal.target(from: .room(rooms[2], .rooms), in: rows, step: .previous, rooms: .any)
         let aboveFirst = RoomTraversal.target(from: .room(rooms[0], .rooms), in: rows, step: .previous, rooms: .any)
 
-        // Assert
         #expect(first == .room(rooms[0], .rooms))
         #expect(second == .room(rooms[1], .rooms))
         #expect(beyondLast == TraversalTarget.none)
@@ -37,17 +34,14 @@ struct WindowNavigationTests {
     /// Next Unread skips the rooms whose badge claims nothing (no unread, or not counted yet) and lands on each room that
     /// claims something unread, the user's own "marked unread" included; past the last such room it finds none.
     @Test func nextUnreadSkipsRoomsWhoseBadgeClaimsNothingAndStopsAfterTheLastUnread() throws {
-        // Arrange
         let rows = try Self.rows([.none, .notCounted, .quiet, .none, .markedUnread, .none])
         let rooms = rows.compactMap { $0.item?.id }
 
-        // Act
         let first = RoomTraversal.target(from: nil, in: rows, step: .next, rooms: .unread)
         let second = RoomTraversal.target(from: .room(rooms[2], .rooms), in: rows, step: .next, rooms: .unread)
         let beyond = RoomTraversal.target(from: .room(rooms[4], .rooms), in: rows, step: .next, rooms: .unread)
         let backwards = RoomTraversal.target(from: .room(rooms[4], .rooms), in: rows, step: .previous, rooms: .unread)
 
-        // Assert
         #expect(first == .room(rooms[2], .rooms))
         #expect(second == .room(rooms[4], .rooms))
         #expect(beyond == TraversalTarget.none)
@@ -56,28 +50,23 @@ struct WindowNavigationTests {
 
     /// A shown room the list no longer draws (another filter, a room left) counts as no room: Next starts at the top.
     @Test func aShownRoomTheListNoLongerDrawsCountsAsNoRoom() throws {
-        // Arrange
         let rows = try Self.rows([.none, .none])
         let elsewhere = try RoomId("!elsewhere:fabric.test")
 
-        // Act
         let next = RoomTraversal.target(from: .room(elsewhere, .rooms), in: rows, step: .next, rooms: .any)
 
-        // Assert
         #expect(next == .room(try #require(rows[1].item).id, .rooms))
     }
 
     /// Back and Forward retrace the rooms visited and stop at the ends; a visit after going back drops the rooms ahead,
     /// as a browser does, so Forward is then gone.
     @Test func backAndForwardRetraceVisitsAndAVisitAfterGoingBackDropsTheRoomsAhead() throws {
-        // Arrange
         let entries = try (0..<4).map { try Self.entry($0) }
         var history = NavigationHistory()
         for entry in entries.prefix(3) {
             history.visit(entry)
         }
 
-        // Act
         let forwardAtEnd = history.canStep(.forward)
         let back = history.step(.back)
         let backAgain = history.step(.back)
@@ -87,7 +76,6 @@ struct WindowNavigationTests {
         let forwardAfterVisit = history.canStep(.forward)
         let back3 = history.step(.back)
 
-        // Assert
         #expect(forwardAtEnd == false)
         #expect(back == .moved(entries[1]))
         #expect(backAgain == .moved(entries[0]))
@@ -101,20 +89,17 @@ struct WindowNavigationTests {
     /// Visiting the room already current adds no entry (Back and Forward, which show the room they reach, never grow the
     /// history), and a long session keeps exactly the newest `NavigationHistory.limit` rooms.
     @Test func revisitingTheCurrentRoomAddsNothingAndTheHistoryKeepsTheNewestLimit() throws {
-        // Arrange
         let count = NavigationHistory.limit + 5
         let entries = try (0..<count).map { try Self.entry($0) }
         var repeated = NavigationHistory()
         var long = NavigationHistory()
 
-        // Act
         repeated.visit(entries[0])
         repeated.visit(entries[0])
         for entry in entries {
             long.visit(entry)
         }
 
-        // Assert
         #expect(repeated.entries == [entries[0]])
         #expect(long.entries == Array(entries.suffix(NavigationHistory.limit)))
         #expect(long.current == entries.last)
@@ -123,21 +108,18 @@ struct WindowNavigationTests {
     /// The History card's conversations are the ones the window showed, the one shown last first, each once: a step
     /// back puts the room it reaches first, as a new visit does, and a room visited again moves up rather than repeating.
     @Test func recentConversationsAreTheShownOnesLastFirstEachOnce() throws {
-        // Arrange
         let entries = try (0..<3).map { try Self.entry($0) }
         var history = NavigationHistory()
         for entry in entries {
             history.visit(entry)
         }
 
-        // Act
         let visited = history.recent
         _ = history.step(.back)
         let afterBack = history.recent
         history.visit(entries[0])
         let afterRevisit = history.recent
 
-        // Assert
         #expect(visited == [entries[2].room, entries[1].room, entries[0].room])
         #expect(afterBack == [entries[1].room, entries[2].room, entries[0].room])
         #expect(afterRevisit == [entries[0].room, entries[1].room, entries[2].room])

@@ -21,7 +21,6 @@ struct StoredPolicyFactsTests {
     /// the policy read from the store withholds the password change, manages the avatar, offers no removal, grants the
     /// lock only and keeps deactivation native.
     @Test func policyBuiltFromTheStoredDocumentFollowsItsFacts() async throws {
-        // Arrange
         let store = try await PolicyStore.make()
         let capabilities = ServerCapabilities(
             changePassword: BooleanCapability(enabled: false), profileFields: ProfileFieldsCapability(enabled: true, allowed: ["displayname"]),
@@ -31,11 +30,9 @@ struct StoredPolicyFactsTests {
                 versions: .known(SupportedVersions(versions: ["v1.15"])), capabilities: .known(capabilities), mediaConfig: .unknown(.notYetLoaded),
                 authMetadata: .confirmedAbsent, refreshedAt: try CommitSeq(1)))
 
-        // Act
         let policy = await StoredPolicyFacts(readers: store.readers, access: .member).storedPolicy()
         await store.release()
 
-        // Assert
         #expect(policy.passwordChange == .unavailable(.capability(.changePassword)))
         #expect(policy.profileField("displayname") == .editable(.notOffered))
         #expect(policy.profileField("avatar_url") == .managedByServer(.capability(.profileFields)))
@@ -47,14 +44,11 @@ struct StoredPolicyFactsTests {
 
     /// A store no refresh wrote answers every action unknown, so the operations read the server before sending.
     @Test func storeWithoutFactsAnswersUnknown() async throws {
-        // Arrange
         let store = try await PolicyStore.make()
 
-        // Act
         let policy = await StoredPolicyFacts(readers: store.readers, access: .member).storedPolicy()
         await store.release()
 
-        // Assert
         #expect(policy == .unknown)
         #expect(policy.passwordChange == .unknown)
     }
@@ -63,19 +57,16 @@ struct StoredPolicyFactsTests {
     /// capabilities as absent: on a v1.16 server the guest may set and remove its display name under the specification's
     /// defaults, and the capabilities are not among the facts read from the server before a request.
     @Test func guestStoreAnswersTheCapabilitiesAsAbsent() async throws {
-        // Arrange
         let store = try await PolicyStore.make()
         try await store.record(
             ServerFacts(
                 versions: .known(SupportedVersions(versions: ["v1.16"])), capabilities: .unknown(.notYetLoaded), mediaConfig: .unknown(.notYetLoaded),
                 authMetadata: .confirmedAbsent, refreshedAt: try CommitSeq(1)))
 
-        // Act
         let guest = await StoredPolicyFacts(readers: store.readers, access: .guest).storedPolicy()
         let member = await StoredPolicyFacts(readers: store.readers, access: .member).storedPolicy()
         await store.release()
 
-        // Assert
         #expect(guest.profileField("displayname") == .editable(.offered))
         #expect(guest.unansweredFacts.isEmpty)
         #expect(member.profileField("displayname") == .unknown)

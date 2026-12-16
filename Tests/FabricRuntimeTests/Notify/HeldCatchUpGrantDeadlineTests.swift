@@ -50,12 +50,10 @@ struct HeldCatchUpGrantDeadlineTests {
 
     /// A catch-up grant from a listed unsigned device posts the full text with no device-list hold.
     @Test func catchUpMessageFromAnUnsignedDevicePostsImmediately() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await ComposedAccountUnit.make()
         let timer = HeldPlaceholderUpdateDeadlineTests.start(unit, time: time)
 
-        // Act
         _ = try await Self.placeCatchUpMessage(unit, time: time, listSettled: true)
         let afterResponse = try await HeldPlaceholderUpdateDeadlineTests.kinds(unit)
         await time.advance(by: LedgerDeadlines.contextGrace)
@@ -63,21 +61,18 @@ struct HeldCatchUpGrantDeadlineTests {
         await HeldPlaceholderUpdateDeadlineTests.stop(timer)
         await unit.release()
 
-        // Assert
         #expect(afterResponse == ["message: secret plans"])
         #expect(afterGrace == ["message: secret plans"])
     }
 
     /// When the device-list answer never arrives, the message posts with its full text at the context deadline.
     @Test func catchUpMessagePostsItsTextWhenTheDeviceQueryGraceExpires() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await ComposedAccountUnit.make()
         let timer = HeldPlaceholderUpdateDeadlineTests.start(unit, time: time)
         _ = try await Self.placeCatchUpMessage(unit, time: time)
         let afterResponse = try await HeldPlaceholderUpdateDeadlineTests.kinds(unit)
 
-        // Act
         await time.advance(by: LedgerDeadlines.contextGrace - .seconds(1))
         let shortOfTheGrace = try await HeldPlaceholderUpdateDeadlineTests.kinds(unit)
         await time.advance(by: .seconds(1))
@@ -85,7 +80,6 @@ struct HeldCatchUpGrantDeadlineTests {
         await HeldPlaceholderUpdateDeadlineTests.stop(timer)
         await unit.release()
 
-        // Assert
         #expect(afterResponse == [])
         #expect(shortOfTheGrace == [])
         #expect(kinds == ["message: secret plans"])
@@ -94,14 +88,12 @@ struct HeldCatchUpGrantDeadlineTests {
     /// carol's list arrives before the grace, naming the device and no cross-signing identity: the held message is
     /// posted with its text at once, and the grace's expiry posts nothing more.
     @Test func settledListPostsTheHeldCatchUpMessageWithItsText() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await ComposedAccountUnit.make()
         let timer = HeldPlaceholderUpdateDeadlineTests.start(unit, time: time)
         let secrets = try await Self.placeCatchUpMessage(unit, time: time)
         let beforeList = try await HeldPlaceholderUpdateDeadlineTests.kinds(unit)
 
-        // Act
         try await unit.applyDeviceList(of: Self.carol, devices: [try DeviceId("CAROLPHONE"): secrets])
         await time.settle()
         let afterList = try await HeldPlaceholderUpdateDeadlineTests.kinds(unit)
@@ -110,7 +102,6 @@ struct HeldCatchUpGrantDeadlineTests {
         await HeldPlaceholderUpdateDeadlineTests.stop(timer)
         await unit.release()
 
-        // Assert
         #expect(beforeList.isEmpty)
         #expect(afterList == ["message: secret plans"])
         #expect(kinds == ["message: secret plans"])
@@ -120,7 +111,6 @@ struct HeldCatchUpGrantDeadlineTests {
     /// list is settled, whether her message waits costs exactly the statements of the list read, while her pending
     /// list costs the authenticity's reads besides.
     @Test func settledListCostsOnlyTheListRead() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await ComposedAccountUnit.make()
         let timer = HeldPlaceholderUpdateDeadlineTests.start(unit, time: time)
@@ -129,11 +119,9 @@ struct HeldCatchUpGrantDeadlineTests {
         let pending = try await Self.measure(unit)
         try await unit.applyDeviceList(of: Self.carol, devices: [try DeviceId("CAROLPHONE"): secrets])
 
-        // Act
         let settled = try await Self.measure(unit)
         await unit.release()
 
-        // Assert
         #expect(pending.waits)
         #expect(pending.steps > pending.listSteps)
         #expect(!settled.waits)

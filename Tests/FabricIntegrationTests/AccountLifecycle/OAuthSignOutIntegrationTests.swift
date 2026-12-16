@@ -20,7 +20,6 @@ struct OAuthSignOutIntegrationTests {
     @Test func oauthSignOutRevokesBothTokensAtTheIssuer() async throws {
         let tokens = TokenPolicy.shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .zero, expiredRefresh: .hardLogout)
         try await SessionFixture.with(tokens: tokens, keychain: .writable) { fixture in
-            // Arrange
             guard case .oauth(let session) = fixture.session.api, let endpoint = session.revocationEndpoint,
                 case .issued(let refresh) = fixture.session.tokens.refresh
             else {
@@ -42,7 +41,6 @@ struct OAuthSignOutIntegrationTests {
             let mark = try await fixture.logMark()
             let revocationPath = URLComponents(string: endpoint.text)?.path
 
-            // Act
             let progress = await journal.resume(fixture.account)
             let posts = try await fixture.proxy.log(since: mark).filter { $0.method == "POST" }
             let whoami = try await HarnessHTTP(baseURL: fixture.server.serverURL).send(
@@ -55,7 +53,6 @@ struct OAuthSignOutIntegrationTests {
                 ).value
             }
 
-            // Assert
             #expect(progress == .completed(.sessionEnded))
             #expect(posts.filter { $0.path == revocationPath }.count == 2)
             #expect(posts.filter { $0.path.hasSuffix("/logout") }.isEmpty)

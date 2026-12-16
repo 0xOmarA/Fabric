@@ -32,7 +32,6 @@ struct RigTimeTests {
     ])
     func sleepersWakeInDeadlineOrderAcrossMembersAndTheServer(_ scenario: RigOrderCase) async throws {
         try await HostRig.with(named: "rig-time-order") { rig in
-            // Arrange
             let app = try await rig.launch(.app)
             let agent = try await rig.launch(.agent)
             let clocks = RigClocks(server: rig.serverTime, app: app.time, agent: agent.time)
@@ -53,10 +52,8 @@ struct RigTimeTests {
             }
             try await rig.time.settle()
 
-            // Act
             try await rig.time.advance(by: .seconds(50), order: scenario.order)
 
-            // Assert
             #expect(journal.wakes.map(\.name) == scenario.journal)
             #expect(journal.wakes.map(\.clocks) == ["5s", "10s", "10s", "25s", "40s"].map { "server=\($0) app=\($0) agent=\($0)" })
             #expect(clocks.elapsed == "server=50s app=50s agent=50s")
@@ -73,7 +70,6 @@ struct RigTimeTests {
     /// clean.
     @Test func twoIdleHoursAgainstAnAnsweringServerAreExactlyOneLongPollPerThirtySeconds() async throws {
         try await HostRig.with(named: "rig-time-idle") { rig in
-            // Arrange
             IdleServer.answer(rig.server)
             let agent = try await rig.launch(.agent)
             let account = try await rig.signIn("alice", through: agent)
@@ -82,10 +78,8 @@ struct RigTimeTests {
             let before = rig.server.exchanges(matching: .sync).count
             let parkedBefore = rig.server.parked.map(\.request.path)
 
-            // Act
             try await rig.time.advance(by: .seconds(7_200))
 
-            // Assert
             let polls = rig.server.exchanges(matching: .sync).dropFirst(before)
             let timedOut = rig.server.exchanges(matching: .sync).filter { $0.disposition == .answered(status: 200, by: .longPollTimeout) }
             #expect(parkedBefore == ["/_matrix/client/v3/sync"])
@@ -103,17 +97,14 @@ struct RigTimeTests {
     /// requests on the wire are exactly the server's parked requests, its long poll among them.
     @Test func aSettledRigHoldsEveryExchangeOfItsMemberAtTheServer() async throws {
         try await HostRig.with(named: "rig-time-matched") { rig in
-            // Arrange
             let agent = try await rig.launch(.agent)
             let account = try await rig.signIn("bob", through: agent)
             _ = try await agent.waitForOwning(account.key)
 
-            // Act
             try await rig.time.settle()
             let exchanges = agent.exchanges
             let parked = rig.server.parked
 
-            // Assert
             #expect(exchanges == RigExchanges(member: "agent-1", onTheWire: parked.count, heldByServer: parked.count))
             #expect(parked.map(\.request.path).contains("/_matrix/client/v3/sync"))
             #expect(rig.time.violations.isEmpty)
@@ -127,14 +118,12 @@ struct RigTimeTests {
     @Test func aRequestHeldBetweenAMembersCoordinatorAndTheServerFailsTheRigsRest() async throws {
         let gate = HandOffGate()
         try await HostRig.with(named: "rig-time-hand-off") { rig in
-            // Arrange
             let agent = try await rig.launch(.agent, [], through: { gate.transport(over: $0) })
             let account = try await rig.signIn("bob", through: agent)
             _ = try await agent.waitForOwning(account.key)
             try await rig.time.settle()
             gate.close(holding: "/_matrix/client/v3/sync")
 
-            // Act
             var refusal: RigFailure?
             do {
                 try await rig.time.advance(by: .seconds(30))
@@ -146,7 +135,6 @@ struct RigTimeTests {
             let released = gate.open()
             try await rig.time.settle()
 
-            // Assert
             #expect(refusal == .exchangesUnmatched([RigExchanges(member: "agent-1", onTheWire: parked + 1, heldByServer: parked)]))
             #expect(held == 1)
             #expect(released == 1)
@@ -163,7 +151,6 @@ struct RigTimeTests {
     @Test func aMembersOwnSettleFailsWhileItsRequestIsHeldBetweenItsCoordinatorAndTheServer() async throws {
         let gate = HandOffGate()
         try await HostRig.with(named: "rig-member-hand-off") { rig in
-            // Arrange
             let agent = try await rig.launch(.agent, [], through: { gate.transport(over: $0) })
             let account = try await rig.signIn("bob", through: agent)
             _ = try await agent.waitForOwning(account.key)
@@ -171,7 +158,6 @@ struct RigTimeTests {
             gate.close(holding: "/_matrix/client/v3/sync")
             try await RigStimulus.testAnswer.give(in: rig, to: agent)
 
-            // Act
             var refusal: RigFailure?
             do {
                 try await agent.settle()
@@ -184,7 +170,6 @@ struct RigTimeTests {
             try await agent.settle()
             try await rig.time.settle()
 
-            // Assert
             #expect(refusal == .exchangesUnmatched([atTheRefusal]))
             #expect(atTheRefusal.onTheWire == atTheRefusal.heldByServer + 1)
             #expect(held == 1)
@@ -201,14 +186,12 @@ struct RigTimeTests {
         let breach = RigSettleViolation(participant: "agent-1", breach: .request("GET \(StrayRequest.path)"))
         await #expect(throws: RigFailure.activityAfterSettle([breach])) {
             try await HostRig.with(named: "rig-time-stray") { rig in
-                // Arrange
                 let agent = try await rig.launch(.agent)
                 let account = try await rig.signIn("bob", through: agent)
                 _ = try await agent.waitForOwning(account.key)
                 try await rig.time.settle()
                 let cleanBefore = rig.time.violations.isEmpty
 
-                // Act
                 let stray = try StrayRequest.send(on: rig.wire, as: agent.name)
                 let found = rig.time.violations
                 var refusal: RigFailure?
@@ -219,7 +202,6 @@ struct RigTimeTests {
                 }
                 stray.withdraw()
 
-                // Assert
                 #expect(cleanBefore)
                 #expect(found == [breach])
                 #expect(refusal == .activityAfterSettle([breach]))
@@ -232,7 +214,6 @@ struct RigTimeTests {
     /// advance by exactly that distance wakes both tied sleepers, and the rig's sleeper count falls by exactly two.
     @Test func nextDeadlineIsTheEarliestAcrossTheRigAndATieGoesToTheServer() async throws {
         try await HostRig.with(named: "rig-time-next") { rig in
-            // Arrange
             let agent = try await rig.launch(.agent)
             let journal = RigWakeJournal()
             for (name, source) in [("agent", agent.time), ("server", rig.serverTime)] {
@@ -246,11 +227,9 @@ struct RigTimeTests {
             let sleepersBefore = rig.time.sleeperCount
             let serverAt = rig.serverTime.continuous.now.offset + .milliseconds(1)
 
-            // Act
             let next = try #require(rig.time.nextDeadline)
             try await rig.time.advance(by: next.deadline.after)
 
-            // Assert
             #expect(next == RigDeadline(participant: RigTime.serverName, deadline: ManualDeadline(on: .continuous, at: serverAt, after: .milliseconds(1))))
             #expect(journal.wakes.map(\.name) == ["server", "agent"])
             #expect(rig.time.sleeperCount == sleepersBefore - 2)
@@ -264,7 +243,6 @@ struct RigTimeTests {
     /// and neither the server's clock nor the agent's moves.
     @Test func machineSleepMovesOnlyTheMembersContinuousClocksAndOneMembersAdvanceMovesOnlyItsOwn() async throws {
         try await HostRig.with(named: "rig-time-sleep") { rig in
-            // Arrange
             let app = try await rig.launch(.app)
             let agent = try await rig.launch(.agent)
             let journal = RigWakeJournal()
@@ -283,12 +261,10 @@ struct RigTimeTests {
             }
             try await rig.time.settle()
 
-            // Act
             try await rig.time.sleepMachine(for: .seconds(30))
             let asleep = journal.wakes
             try await rig.time.advance(member: app, by: .seconds(10))
 
-            // Assert
             #expect(asleep.map(\.name) == ["server.continuous", "app.continuous"])
             #expect(journal.wakes.map(\.name) == ["server.continuous", "app.continuous", "app.suspending"])
             #expect(journal.wakes.last?.clocks == "server=30s/30s app=40s/10s agent=30s/0s")
@@ -303,7 +279,6 @@ struct RigTimeTests {
     /// process's timer fires once it is continued.
     @Test func aPausedMembersTimerFiresOnlyOnceItResumes() async throws {
         try await HostRig.with(named: "rig-time-pause") { rig in
-            // Arrange
             let app = try await rig.launch(.app)
             let agent = try await rig.launch(.agent)
             let journal = RigWakeJournal()
@@ -318,13 +293,11 @@ struct RigTimeTests {
             try await rig.time.settle()
             try agent.pause()
 
-            // Act
             try await rig.time.advance(by: .seconds(25))
             let whilePaused = journal.wakes
             try await agent.resume()
             try await rig.time.settle()
 
-            // Assert
             #expect(whilePaused == [RigWake(name: app.name, clocks: "10s")])
             #expect(journal.wakes == [RigWake(name: app.name, clocks: "10s"), RigWake(name: agent.name, clocks: "25s")])
             #expect(agent.time.continuous.now.offset == app.time.continuous.now.offset)
@@ -340,11 +313,9 @@ struct RigTimeTests {
         let expected = work.violation(member: "agent-1")
         await #expect(throws: RigFailure.activityAfterSettle([expected])) {
             try await HostRig.with(named: "rig-time-stray") { rig in
-                // Arrange
                 let agent = try await rig.launch(.agent)
                 try await rig.time.settle()
 
-                // Act
                 await work.run(in: rig, member: agent)
                 var refusal: RigFailure?
                 do {
@@ -353,7 +324,6 @@ struct RigTimeTests {
                     refusal = failure
                 }
 
-                // Assert
                 #expect(refusal == .activityAfterSettle([expected]))
                 #expect(rig.time.violations == [expected])
             }
@@ -367,14 +337,11 @@ struct RigTimeTests {
         let expected = work.violation(member: "agent-1")
         await #expect(throws: RigFailure.activityAfterSettle([expected])) {
             try await HostRig.with(named: "rig-time-teardown") { rig in
-                // Arrange
                 let agent = try await rig.launch(.agent)
                 try await rig.time.settle()
 
-                // Act
                 await work.run(in: rig, member: agent)
 
-                // Assert
                 #expect(rig.time.violations.isEmpty)
             }
         }
@@ -385,16 +352,13 @@ struct RigTimeTests {
     @Test(arguments: StrayWork.allCases)
     func workAfterADeclaredStimulusIsNoViolation(_ work: StrayWork) async throws {
         try await HostRig.with(named: "rig-time-declared") { rig in
-            // Arrange
             let agent = try await rig.launch(.agent)
             try await rig.time.settle()
 
-            // Act
             rig.time.stimulus()
             await work.run(in: rig, member: agent)
             try await rig.time.settle()
 
-            // Assert
             #expect(rig.time.violations.isEmpty)
         }
     }
@@ -406,19 +370,16 @@ struct RigTimeTests {
     @Test(arguments: RigStimulus.allCases)
     func workAfterAStimulusTheRigSeesIsNoViolation(_ stimulus: RigStimulus) async throws {
         try await HostRig.with(named: "rig-time-seen") { rig in
-            // Arrange
             let agent = try await rig.launch(.agent)
             let account = try await rig.signIn("dana", through: agent)
             _ = try await agent.waitForOwning(account.key)
             try await rig.time.settle()
             let parkedPolls = rig.server.parked.filter { RequestPattern.sync.matches($0.request) }.count
 
-            // Act
             try await stimulus.give(in: rig, to: agent)
             await StrayWork.task.run(in: rig, member: agent)
             try await rig.time.settle()
 
-            // Assert
             #expect(parkedPolls == 1)
             #expect(rig.time.violations.isEmpty)
         }
@@ -431,7 +392,6 @@ struct RigTimeTests {
         let expected = StrayWork.task.violation(member: "agent-1")
         await #expect(throws: RigFailure.activityAfterSettle([expected])) {
             try await HostRig.with(named: "rig-time-before") { rig in
-                // Arrange
                 let agent = try await rig.launch(.agent)
                 let account = try await rig.signIn("erin", through: agent)
                 _ = try await agent.waitForOwning(account.key)
@@ -439,10 +399,8 @@ struct RigTimeTests {
                 await StrayWork.task.run(in: rig, member: agent)
                 let before = rig.time.violations
 
-                // Act
                 try await stimulus.give(in: rig, to: agent)
 
-                // Assert
                 #expect(before.isEmpty)
                 #expect(rig.time.violations == [expected])
             }
@@ -454,19 +412,16 @@ struct RigTimeTests {
     @Test(arguments: [RigStimulus.standingAnswer, .serverUpdate, .peerRequest])
     func aRequestOnAMembersWireAfterAServerStimulusIsNoViolation(_ stimulus: RigStimulus) async throws {
         try await HostRig.with(named: "rig-time-after-server") { rig in
-            // Arrange
             let agent = try await rig.launch(.agent)
             let account = try await rig.signIn("frank", through: agent)
             _ = try await agent.waitForOwning(account.key)
             try await rig.time.settle()
 
-            // Act
             try await stimulus.give(in: rig, to: agent)
             let stray = try StrayRequest.send(on: rig.wire, as: agent.name)
             stray.withdraw()
             try await rig.time.settle()
 
-            // Assert
             #expect(stray.completions == ["cancelled"])
             #expect(rig.time.violations.isEmpty)
         }
@@ -477,7 +432,6 @@ struct RigTimeTests {
     /// settle of the whole rig.
     @Test func oneMembersAdvanceSettlesTheWorkItsWakeHandsTheRestOfTheRig() async throws {
         try await HostRig.with(named: "rig-time-member") { rig in
-            // Arrange
             let app = try await rig.launch(.app)
             let agent = try await rig.launch(.agent)
             let journal = RigWakeJournal()
@@ -496,10 +450,8 @@ struct RigTimeTests {
             try await rig.time.settle()
             let settlesBefore = rig.time.settleCount
 
-            // Act
             try await rig.time.advance(member: app, by: .seconds(10))
 
-            // Assert
             #expect(journal.wakes.map(\.name).sorted() == ["agent", "app", "server"])
             #expect(rig.time.settleCount >= settlesBefore + 2)
             #expect(rig.time.violations.isEmpty)
@@ -511,15 +463,12 @@ struct RigTimeTests {
     /// read one machine clock; the first member's epoch is the machine's start.
     @Test func aMemberLaunchedLaterStartsItsClocksAtTheRigMachinesElapsedTime() async throws {
         try await HostRig.with(named: "rig-time-epoch") { rig in
-            // Arrange
             let app = try await rig.launch(.app)
             try await rig.time.advance(by: .milliseconds(30_250))
             try await rig.time.sleepMachine(for: .seconds(15))
 
-            // Act
             let agent = try await rig.launch(.agent)
 
-            // Assert
             let appClock = try #require(MachineReading(app))
             let agentClock = try #require(MachineReading(agent))
             #expect(rig.time.machineElapsed == .milliseconds(45_250))
@@ -533,7 +482,6 @@ struct RigTimeTests {
     /// them, so its timer's task resumes and ends and its run returns with no task left.
     @Test func aMemberSeveredWhilePausedGetsItsHeldWakeupsAsItIsBroughtToItsEnd() async throws {
         try await HostRig.with(named: "rig-time-severed") { rig in
-            // Arrange
             let agent = try await rig.launch(.agent)
             let journal = RigWakeJournal()
             let deadline = ManualClock.Instant(offset: agent.time.continuous.now.offset + .seconds(10))
@@ -546,10 +494,8 @@ struct RigTimeTests {
             try await rig.time.advance(by: .seconds(25))
             let whilePaused = journal.wakes
 
-            // Act
             try await agent.abandon()
 
-            // Assert
             #expect(whilePaused.isEmpty)
             #expect(journal.wakes.map(\.name) == ["agent"])
             #expect(agent.hasRunEnded)

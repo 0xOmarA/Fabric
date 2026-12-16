@@ -27,16 +27,13 @@ struct AccessibilityOddAnswerTests {
 
     /// Each text attribute reads as the text the object has, or as absent; nothing raises.
     @Test func everyTextAttributeOfTheWrongKindIsReadSafely() throws {
-        // Arrange
         let element = try #require(AccessibilityElement(OddElement()))
 
-        // Act
         let read = (
             role: element.role, subrole: element.subrole, title: element.title, label: element.label, value: element.value,
             placeholder: element.placeholder, help: element.help, identifier: element.identifier, labels: element.labels
         )
 
-        // Assert
         #expect(read.role == "3")
         #expect(read.subrole.isEmpty)
         #expect(read.title == "42")
@@ -50,15 +47,12 @@ struct AccessibilityOddAnswerTests {
 
     /// Children, rows, action names and custom actions of the wrong kind read as none.
     @Test func listsOfTheWrongKindReadAsNone() throws {
-        // Arrange
         let element = try #require(AccessibilityElement(OddElement()))
 
-        // Act
         let children = element.children.count
         let declared = element.declaredChildren
         let actions = element.actions
 
-        // Assert
         #expect(children == 0)
         #expect(declared.isEmpty)
         #expect(actions.isEmpty)

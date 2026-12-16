@@ -15,11 +15,9 @@ struct AttachmentReadLimitTests {
     /// The read sends its own limit, and a cut at that limit (or at a smaller one) is `tooLarge` one byte past it.
     @Test(arguments: [AttachmentReads.limit, 1_048_576 + 1_000])
     func cutAnswerIsTooLargeOneBytePastTheCut(cut: Int) async throws {
-        // Arrange
         let sender = CuttingSender(cut: cut)
         let reads = AttachmentReads(sender: sender, scope: .account(try AccountKey("00112233445566778899aabbccddeeff"))) { .authenticated }
 
-        // Act
         let uri = try MxcUri("mxc://example.org/large")
         let refused: Int64?
         do {
@@ -29,7 +27,6 @@ struct AttachmentReadLimitTests {
             if case .tooLarge(let bytes) = error { refused = bytes } else { refused = nil }
         }
 
-        // Assert
         #expect(sender.limits == [.atMost(bytes: AttachmentReads.limit)])
         #expect(refused == Int64(cut) + 1)
     }

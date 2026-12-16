@@ -14,30 +14,24 @@ struct BackupDecidedItemTests {
     /// `m.key_backup.enabled: false` is the user's decision wherever it was made: the item is done at once, whatever the
     /// server's version.
     @Test func aDisabledPreferenceSettlesTheItem() async throws {
-        // Arrange
         let unit = try await KeyBackupUnit.make()
         let driver = BackupDecidedDriver(own: unit.own)
         try await unit.write { txn throws(StoreFailure) in try BackupStateStore.setPreference(.disabled, in: &txn) }
 
-        // Act
         let standing = try await unit.write { txn throws(StoreFailure) in try DeviceBootstrap.evaluate(with: BootstrapDrivers([driver]), in: &txn) }
 
-        // Assert
         #expect(standing[.backupDecided] == .done)
         #expect(try await unit.backupDecided() == .done)
     }
 
     /// A known version whose trust lets this device upload (signed by the master key) is backup on: the item is done.
     @Test func aTrustedVersionSettlesTheItem() async throws {
-        // Arrange
         let unit = try await KeyBackupUnit.make()
         let driver = BackupDecidedDriver(own: unit.own)
         try await unit.read(version: "1", of: try BackupPrivateKey.generate(), trust: .signedByMaster)
 
-        // Act
         let standing = try await unit.write { txn throws(StoreFailure) in try DeviceBootstrap.evaluate(with: BootstrapDrivers([driver]), in: &txn) }
 
-        // Assert
         #expect(standing[.backupDecided] == .done)
     }
 
@@ -45,7 +39,6 @@ struct BackupDecidedItemTests {
     /// read): the first evaluation turns backup on by evaluating the version's trust again with the held key, without
     /// asking; the next evaluation finds backup on and settles the item.
     @Test func anEnabledPreferenceWithTheHeldKeyTurnsBackupOnByItself() async throws {
-        // Arrange
         let unit = try await KeyBackupUnit.make()
         let driver = BackupDecidedDriver(own: unit.own)
         let key = try BackupPrivateKey.generate()
@@ -53,12 +46,10 @@ struct BackupDecidedItemTests {
         try await unit.hold(key, source: .secretShare)
         try await unit.write { txn throws(StoreFailure) in try BackupStateStore.setPreference(.enabled, in: &txn) }
 
-        // Act
         let first = try await unit.write { txn throws(StoreFailure) in try DeviceBootstrap.evaluate(with: BootstrapDrivers([driver]), in: &txn) }
         let trust = try await unit.state().trust
         let second = try await unit.write { txn throws(StoreFailure) in try DeviceBootstrap.evaluate(with: BootstrapDrivers([driver]), in: &txn) }
 
-        // Assert
         #expect(first[.backupDecided] == .awaitingUser)
         #expect(trust == .keyMatchesTrustedKey)
         #expect(second[.backupDecided] == .done)
@@ -68,7 +59,6 @@ struct BackupDecidedItemTests {
     /// and the stored trust stays as it was read.
     @Test(arguments: [UndecidedBackup.enabledWithoutKey, .keyWithoutPreference, .neverRead])
     func withoutKeyOrPreferenceTheItemWaitsForTheUser(_ setup: UndecidedBackup) async throws {
-        // Arrange
         let unit = try await KeyBackupUnit.make()
         let driver = BackupDecidedDriver(own: unit.own)
         let key = try BackupPrivateKey.generate()
@@ -82,11 +72,9 @@ struct BackupDecidedItemTests {
             try await unit.write { txn throws(StoreFailure) in try BackupStateStore.setPreference(.enabled, in: &txn) }
         }
 
-        // Act
         let standing = try await unit.write { txn throws(StoreFailure) in try DeviceBootstrap.evaluate(with: BootstrapDrivers([driver]), in: &txn) }
         let trust = try await unit.state().trust
 
-        // Assert
         #expect(standing[.backupDecided] == .awaitingUser)
         #expect(trust == (setup == .neverRead ? .notApplicable : .untrusted))
         #expect(try await unit.backupDecided() == .pending)
@@ -95,14 +83,11 @@ struct BackupDecidedItemTests {
     /// The loop that evaluates the item again writes only for a decision that moves it: backup on, turned off, or one it
     /// can turn on by itself.
     @Test func theLoopEvaluatesOnlyADecisionThatMovesTheItem() throws {
-        // Arrange
         let version = try KeyBackupUnit.version("1", of: try BackupPrivateKey.generate())
         let decisions: [BackupDecision] = [.declined, .enabled, .keyObtainable(version), .undecided]
 
-        // Act
         let moves = decisions.map(BackupDecisionLoop.moves)
 
-        // Assert
         #expect(moves == [true, true, true, false])
     }
 }

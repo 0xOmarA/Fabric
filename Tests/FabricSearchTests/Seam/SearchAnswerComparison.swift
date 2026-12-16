@@ -76,23 +76,19 @@ enum SearchAnswerComparison {
 struct SearchAnswerComparisonTests {
     /// Two files that answer alike, apart from a message evicted since, have no difference.
     @Test func filesAnsweringAlikeOnHeldMessagesHaveNoDifference() async throws {
-        // Arrange
         let held = (0..<70).map { TestIDs.event("held-\($0)") }
         let evicted = TestIDs.event("evicted")
         let live = ListPager(events: held + [evicted])
         let moved = ListPager(events: held)
 
-        // Act
         let differences = try await SearchAnswerComparison.differences(of: ["pricing", "plan"], live: live, moved: moved, held: Set(held))
 
-        // Assert
         #expect(differences == [])
     }
 
     /// A held message missing from a later page of the moved file's answer, and two messages in another order, are
     /// each named with the question and the sort.
     @Test func aMissingMessageAndAnotherOrderAreNamed() async throws {
-        // Arrange
         let held = (0..<70).map { TestIDs.event("held-\($0)") }
         let live = ListPager(events: held)
         let lacking = ListPager(events: held.filter { $0 != held[65] })
@@ -100,11 +96,9 @@ struct SearchAnswerComparisonTests {
         swapped.swapAt(40, 41)
         let reordered = ListPager(events: swapped)
 
-        // Act
         let missing = try await SearchAnswerComparison.differences(of: ["pricing"], sorts: [.newest], live: live, moved: lacking, held: Set(held))
         let order = try await SearchAnswerComparison.differences(of: ["pricing"], sorts: [.relevance], live: live, moved: reordered, held: Set(held))
 
-        // Assert
         #expect(missing.map(\.description) == ["\"pricing\" newest: moved lacks [\"$held-65\"], moved adds []"])
         #expect(order.map(\.description) == ["\"pricing\" relevance: moved lacks [], moved adds [], order differs"])
     }

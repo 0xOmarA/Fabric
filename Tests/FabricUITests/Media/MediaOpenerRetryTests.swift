@@ -18,12 +18,10 @@ struct MediaOpenerRetryTests {
     /// again) fetches once more and gets the original.
     @Test func anOpenAfterAFailureAsksTheServerAgain() async throws {
         try await GalleryMediaHarness.with { media in
-            // Arrange
             let opener = MediaOpener(files: media.repository, mark: ReceivedFileMark(now: { Date(timeIntervalSince1970: 0) }))
             let entry = GalleryEntry(try Self.picture())
             media.transfers.refuseNext(1)
 
-            // Act
             var first: MediaOpenFailure?
             do throws(MediaOpenFailure) {
                 try await opener.open(entry).close()
@@ -40,7 +38,6 @@ struct MediaOpenerRetryTests {
                 second = error
             }
 
-            // Assert
             #expect(first != nil, "the refused fetch fails the first open")
             #expect(afterFirst == 1, "the first open asks once: \(media.transfers.requests)")
             #expect(opened, "the second open gets the original: \(String(describing: second))")
@@ -53,13 +50,11 @@ struct MediaOpenerRetryTests {
     /// asks nothing, and only an open after a failure asks once more.
     @Test func anOpenAsksAgainOnlyAfterAFailure() async throws {
         try await GalleryMediaHarness.with { media in
-            // Arrange
             let opener = MediaOpener(files: media.repository, mark: ReceivedFileMark(now: { Date(timeIntervalSince1970: 0) }))
             let entry = GalleryEntry(try Self.picture())
             let joined = SecondOpen()
             media.transfers.hold()
 
-            // Act
             let first = Task { @MainActor in
                 do throws(MediaOpenFailure) {
                     try await opener.open(entry).close()
@@ -89,7 +84,6 @@ struct MediaOpenerRetryTests {
             } catch {}
             let afterDone = media.transfers.requests.count
 
-            // Assert
             #expect(opened == (true, true), "both opens get the original")
             #expect(whileUnderWay == 1, "an open while the fetch is under way asks nothing: \(media.transfers.requests)")
             #expect(afterBoth == 1, "\(media.transfers.requests)")

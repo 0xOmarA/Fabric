@@ -19,13 +19,10 @@ struct PostingSystemTests {
     /// were sent, is never posted.
     @Test func appOwnerPostsThePlainEncryptedMentionAndKeywordMessagesOnceAndNothingOfTheMutedRoom() async throws {
         try await HostRig.with(named: "s1-mix") { rig in
-            // Arrange
             let mix = try await RigPostingMix.prepare(in: rig, role: .app)
 
-            // Act
             let run = try await mix.send(tag: "s1")
 
-            // Assert
             #expect(run.mutedDecided)
             #expect(run.posted.count == 4)
             #expect(run.posted.values.allSatisfy { $0.count == 1 })
@@ -42,13 +39,11 @@ struct PostingSystemTests {
     /// only an app: for each message one notification with the same category, relevance and identifier count, posted
     /// by the agent, a highlight sounding, and nothing for the muted room.
     @Test func agentAlonePostsTheSameNotificationsAsTheAppAlone() async throws {
-        // Arrange
         let appShapes = try await HostRig.with(named: "s2-app") { rig in
             let mix = try await RigPostingMix.prepare(in: rig, role: .app)
             return try await mix.send(tag: "s2").shapes
         }
 
-        // Act
         let agentRun = try await HostRig.with(named: "s2-agent") { rig in
             let mix = try await RigPostingMix.prepare(in: rig, role: .agent)
             let run = try await mix.send(tag: "s2")
@@ -58,7 +53,6 @@ struct PostingSystemTests {
                 roles: rig.memberRoles)
         }
 
-        // Assert
         #expect(agentRun.shapes == appShapes)
         #expect(agentRun.shapes.count == 4)
         #expect(agentRun.mutedAdds == 0)
@@ -83,14 +77,12 @@ struct PresentationChainSystemTests {
     /// coalescing again the notification is removed, by the app.
     @Test func messageIsAddedAndItsReceiptRemovesItEachInThePassAfterOneSyncResponse() async throws {
         try await HostRig.with(named: "latency-chain") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .app)
             let room = try await catchUp.pairRooms(1)[0]
             try await catchUp.settlePresented()
             let syncs = RigSyncStall(catchUp: catchUp)
             let answeredBefore = syncs.syncs.filter(\.finished).count
 
-            // Act
             let event = try await catchUp.bob.send(text: "chain-add", in: room)
             try await rig.time.settle()
             let addedBeforeTheCoalescing = try rig.center.eventAdds(containing: "chain-add").count
@@ -105,7 +97,6 @@ struct PresentationChainSystemTests {
             let answeredForTheRemoval = syncs.syncs.filter(\.finished).count - answeredBefore - answeredForTheAdd
             let identifier = try #require(added.first?.request.identifier)
 
-            // Assert
             #expect(addedBeforeTheCoalescing == 0)
             #expect(added.count == 1)
             #expect(answeredForTheAdd == 1)

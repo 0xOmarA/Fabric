@@ -10,7 +10,6 @@ struct ThreadTests {
     /// A reaction, an edit and a reaction to that edit of a thread reply all belong to the reply's thread,
     /// while the root stays in the main timeline (relations mode 6).
     @Test func reactionAndEditToThreadReplyStayOutOfMain() async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         let room = RoomID.make("threads")
         let events: [TestEvent] = [
@@ -21,7 +20,6 @@ struct ThreadTests {
             .reaction("edit-thumb", to: "reply-edit", key: "👍", sender: RelationsFixture.carol),
         ]
 
-        // Act
         try await fixture.store(events, in: room)
         let assignments = try await fixture.read { snapshot throws(StoreFailure) in
             try ["root", "reply", "reply-thumb", "reply-edit", "edit-thumb"].map { name throws(StoreFailure) in
@@ -29,7 +27,6 @@ struct ThreadTests {
             }
         }
 
-        // Assert
         let thread = ThreadAssignmentRead.thread(root: EventID.make("root"))
         #expect(assignments == [.main, thread, thread, thread, thread])
     }
@@ -38,7 +35,6 @@ struct ThreadTests {
     /// the transaction that stores the target; the redaction of a reply inherits the thread the redacted
     /// reply keeps through its slot, and so does the reaction to it.
     @Test func relationToUnknownTargetResolvesWhenTargetArrives() async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         let room = RoomID.make("late")
         try await fixture.store(
@@ -47,7 +43,6 @@ struct ThreadTests {
             try RelationsRead.threadAssignment(of: EventID.make("early-thumb"), in: snapshot)
         }
 
-        // Act
         try await fixture.store([.threadReply("late-reply", root: "root", "here now")], in: room)
         try await fixture.appendLive(
             [ThreadLiveReply(event: EventID.make("late-reply"), root: EventID.make("root"))], room: room, nextBatch: "s1",
@@ -60,7 +55,6 @@ struct ThreadTests {
         }
         let audit = try await fixture.audit([room])
 
-        // Assert
         #expect(waiting == .unresolved(waitsOn: EventID.make("late-reply")))
         #expect(resolved == [.thread(root: EventID.make("root")), .thread(root: EventID.make("root"))])
         #expect(audit.mismatches == [])
@@ -70,7 +64,6 @@ struct ThreadTests {
     /// greatest main-sequence key once replies are placed; the summary exists without the root, and the
     /// user's root makes the user a participant once it arrives.
     @Test func threadSummaryTakesLatestByMainOrderElseByCommit() async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         let room = RoomID.make("summary")
         try await fixture.store([.threadReply("reply-a", root: "root", "a", timestamp: 9_000)], in: room)
@@ -79,7 +72,6 @@ struct ThreadTests {
             try RelationsRead.threadSummary(of: EventID.make("root"), in: snapshot)
         }
 
-        // Act
         try await fixture.place([EventID.make("reply-b"), EventID.make("reply-a")], in: room, from: 10)
         try await fixture.store([.message("root", "topic", sender: RelationsFixture.alice)], in: room)
         let placed = try await fixture.read { snapshot throws(StoreFailure) in
@@ -87,7 +79,6 @@ struct ThreadTests {
         }
         let audit = try await fixture.audit([room])
 
-        // Assert
         #expect(unplaced.latest == EventID.make("reply-b"))
         #expect(unplaced.participation == .no)
         #expect(unplaced.replies == .exact(2))
@@ -101,7 +92,6 @@ struct ThreadTests {
     /// root's room, as the whole-room rebuild does, so the thread has two replies, not three, and the audit finds
     /// nothing.
     @Test func applyIgnoresAStaleThreadReplyRowOfAnotherRoom() async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         let room = RoomID.make("applyStaleReply")
         let elsewhere = RoomID.make("applyStaleReplyElsewhere")
@@ -112,14 +102,12 @@ struct ThreadTests {
             try ChunkedRebuilds.revalidate(EventID.make("apply-stale-reply"), txn: &txn)
         }
 
-        // Act
         try await fixture.store([.threadReply("apply-stale-second", root: "apply-stale-root", "c")], in: room)
         let summary = try await fixture.read { snapshot throws(StoreFailure) in
             try RelationsRead.threadSummary(of: EventID.make("apply-stale-root"), in: snapshot)
         }
         let audit = try await fixture.audit([room])
 
-        // Assert
         #expect(summary.replies == .exact(2))
         #expect(summary.latest == EventID.make("apply-stale-second"))
         #expect(summary.participation == .no)
@@ -129,14 +117,12 @@ struct ThreadTests {
     /// A redacted reply loses its relation with its content but keeps the thread it holds a slot in, so it
     /// never falls into the main timeline; it no longer counts as a reply.
     @Test func redactedReplyKeepsItsThreadSlot() async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         let room = RoomID.make("slot")
         try await fixture.store([.message("root", "topic"), .threadReply("reply", root: "root", "oops")], in: room)
         try await fixture.appendLive(
             [ThreadLiveReply(event: EventID.make("reply"), root: EventID.make("root"))], room: room, nextBatch: "s1", liveGapSequence: 0)
 
-        // Act
         try await fixture.store([.redaction("redact-reply", of: "reply")], in: room)
         let assignment = try await fixture.read { snapshot throws(StoreFailure) in
             try RelationsRead.threadAssignment(of: EventID.make("reply"), in: snapshot)
@@ -146,7 +132,6 @@ struct ThreadTests {
         }
         let audit = try await fixture.audit([room])
 
-        // Assert
         #expect(assignment == .thread(root: EventID.make("root")))
         #expect(summary == .noReplies)
         #expect(audit.mismatches == [])
@@ -156,7 +141,6 @@ struct ThreadTests {
     /// appends contiguously; after a gap at the room's live end the next reply follows a new thread gap from
     /// the batch's `next_batch` to the thread's `continuous_through`; a reply that holds a slot keeps it.
     @Test func liveAppendsAreContiguousOnlyWithoutARoomGap() async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         let room = RoomID.make("order")
         try await fixture.store(
@@ -168,7 +152,6 @@ struct ThreadTests {
             names.map { ThreadLiveReply(event: EventID.make($0), root: EventID.make("root")) }
         }
 
-        // Act
         try await fixture.appendLive(replies(["r1", "r2"]), room: room, nextBatch: "s1", liveGapSequence: 0)
         try await fixture.appendLive(replies(["r3", "r1"]), room: room, nextBatch: "s2", liveGapSequence: 0)
         try await fixture.appendLive(replies(["r4"]), room: room, nextBatch: "s3", liveGapSequence: 1)
@@ -177,7 +160,6 @@ struct ThreadTests {
              try snapshot.query(TestThreadGaps.ofRoot, EventID.make("root").rawValue))
         }
 
-        // Assert
         let reserve = Int64(1) << 32
         #expect(
             rows.0 == [

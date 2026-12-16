@@ -25,13 +25,10 @@ struct NotificationCrashMatrixTests {
     /// of one run instead of killing one run per boundary (CR-W13-65).
     @Test(arguments: PipelinePhase.allCases)
     func notificationMatrixPresentsEachMessageOnceAtEveryBoundary(of phase: PipelinePhase) async throws {
-        // Arrange
         let scenario = PipelineScenario(phase: phase)
 
-        // Act
         let report = try await CrashMatrix.run(scenario: scenario) { _, observation in observation.violations }
 
-        // Assert
         #expect(report.findings.map(\.description) == [])
         #expect(Self.reaches(of: "notify.afterAddBeforeRecord", in: report) == 10)
         #expect(Self.reaches(of: "center.afterAdd", in: report) == 10)

@@ -27,7 +27,6 @@ struct SelfVerificationRelayTests {
     /// self-signing key's signature on Fabric's device and Fabric holding the key from the secret share.
     @Test func selfVerificationWithoutSecretsEndsTypedOverTheRelay() async throws {
         try await RelayScenario.with { scenario in
-            // Arrange
             let run = try await Self.untilCodes(scenario)
             let holder = run.driver
             let fabricCodes = try await scenario.fabricCodes(run.flow)
@@ -39,7 +38,6 @@ struct SelfVerificationRelayTests {
             let firstRequests = try Self.secretRequests(to: holder)
             let awaiting = try await scenario.device.phase(run.flow)
 
-            // Act
             let withoutSecrets = try await scenario.device.withDeadlines {
                 await scenario.time.advance(by: .seconds(660))
                 return try await scenario.device.phase(run.flow)
@@ -52,7 +50,6 @@ struct SelfVerificationRelayTests {
             }
             try await scenario.device.sync()
 
-            // Assert
             #expect(fabricCodes == driverCodes)
             #expect(macAccepted)
             guard case .awaitingSecrets = awaiting else {
@@ -82,7 +79,6 @@ struct SelfVerificationRelayTests {
     /// exactly those two, so the user is offered to retry the transfer (C68).
     @Test func selfVerificationWithOnlyTheSelfSigningKeyEndsWithoutTheOtherTwoOverTheRelay() async throws {
         try await RelayScenario.with { scenario in
-            // Arrange
             let run = try await Self.untilCodes(scenario)
             let holder = run.driver
             _ = try await run.fabricConfirms()
@@ -90,7 +86,6 @@ struct SelfVerificationRelayTests {
             let requests = try Self.secretRequests(to: holder)
             let selfSigning = try #require(requests.first { $0.name == "m.cross_signing.self_signing" })
 
-            // Act
             try await holder.sendSecret(
                 TestIdentity.secret(of: scenario.identity.selfSigning), answering: selfSigning.id, to: scenario.alice, device: scenario.device.own.device)
             try await scenario.device.sync()
@@ -100,7 +95,6 @@ struct SelfVerificationRelayTests {
                 return try await scenario.device.phase(run.flow)
             }
 
-            // Assert
             guard case .awaitingSecrets(let pending) = afterSignature else {
                 Issue.record("the flow ended once the self-signature was read back: \(String(describing: afterSignature))")
                 return
@@ -117,17 +111,14 @@ struct SelfVerificationRelayTests {
     /// (C70).
     @Test func macNamingAKeyOutsideTheStartCancelsWithKeyMismatchOverTheRelay() async throws {
         try await RelayScenario.with { scenario in
-            // Arrange
             let run = try await Self.untilCodes(scenario)
             let holder = run.driver
             _ = try await run.fabricConfirms()
 
-            // Act
             try await run.driverSendsMac([
                 MacEntry(id: "ed25519:\(holder.device.rawValue)", value: holder.deviceKey), MacEntry(id: "ed25519:INJECTEDDEVICE", value: holder.deviceKey),
             ])
 
-            // Assert
             #expect(try await scenario.device.phase(run.flow) == .done(.cancelled(by: .local(.sasMacMismatch), code: .keyMismatch)))
             #expect(try holder.last("m.key.verification.cancel", flow: run.txn).field("code")?.textValue == "m.key_mismatch")
             #expect(holder.received("m.secret.request").isEmpty)
@@ -140,15 +131,12 @@ struct SelfVerificationRelayTests {
     /// self-signing key (C70).
     @Test func macOverAKeyOtherThanThePublishedOneCancelsWithKeyMismatchOverTheRelay() async throws {
         try await RelayScenario.with { scenario in
-            // Arrange
             let run = try await Self.untilCodes(scenario)
             let holder = run.driver
             _ = try await run.fabricConfirms()
 
-            // Act
             try await run.driverSendsMac([MacEntry(id: "ed25519:\(holder.device.rawValue)", value: scenario.identity.selfSigning.publicKey.base64)])
 
-            // Assert
             #expect(try await scenario.device.phase(run.flow) == .done(.cancelled(by: .local(.sasMacMismatch), code: .keyMismatch)))
             #expect(try holder.last("m.key.verification.cancel", flow: run.txn).field("code")?.textValue == "m.key_mismatch")
             #expect(holder.received("m.secret.request").isEmpty)

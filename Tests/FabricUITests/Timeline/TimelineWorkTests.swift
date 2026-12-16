@@ -40,7 +40,6 @@ struct TimelineWorkTests {
     /// ES-B2: two rooms shown once each are warm; switching back to the first with every read held shows its rows at the
     /// first refresh, from its warm window and the cached heights and lines, with no read finished and no Core Text work.
     @Test func warmRoomSwitchShowsItsRowsAtTheFirstRefreshWithNoReadAndNoLayout() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let rooms = try (0..<2).map { try RoomId("!warm\($0):example.org") }
         for room in rooms {
@@ -61,7 +60,6 @@ struct TimelineWorkTests {
         let before = work.snapshot
         reader.close()
 
-        // Act
         window.timeline.show(window.model(of: rooms[0], warm: warm), history: window.pagination)
         await window.frames.untilRunning()
         window.frames.refresh()
@@ -69,7 +67,6 @@ struct TimelineWorkTests {
         let spent = work.snapshot.since(before)
         reader.open()
 
-        // Assert
         #expect(TimelineWorkTests.messages(in: shown) == 40)
         #expect(shown == firstShown[0])
         #expect(shown != firstShown[1])
@@ -86,7 +83,6 @@ struct TimelineWorkTests {
     /// measured once off the main actor, the first screen's rows typeset once, no row measured on the main actor and no
     /// read on the main thread.
     @Test func coldRoomSwitchMakesTheSameTwoReadsAndLayoutWorkWhateverTheRoomsSize() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let small = try RoomId("!small:example.org")
         let large = try RoomId("!large:example.org")
@@ -95,11 +91,9 @@ struct TimelineWorkTests {
         try await Self.fill(small, with: 120, in: store)
         try await Self.fill(large, with: 1_200, in: store)
 
-        // Act
         let smallRun = await ColdSwitch.open(small, in: store)
         let largeRun = await ColdSwitch.open(large, in: store)
 
-        // Assert
         #expect(smallRun.messages == TimelineRows.page.value)
         #expect(largeRun == smallRun)
         #expect(smallRun.readsBeforeRows == 2)
@@ -116,7 +110,6 @@ struct TimelineWorkTests {
     /// in 288 pt steps, measures no row again, reads nothing, and typesets each row at most once; no step configures or
     /// typesets more rows than lie within a screen of the viewport, and the window keeps its two pages throughout.
     @Test func scrollingATwoPageWindowMeasuresNothingAgainAndTypesetsEachRowAtMostOnce() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!scroll:example.org")
         try await store.join(room, name: "Scroll", members: [ListsStore.alice])
@@ -135,7 +128,6 @@ struct TimelineWorkTests {
         let readsBefore = reader.reads
         var steps: [ScrollStep] = []
 
-        // Act
         var y = max(window.timeline.table.bounds.height - clip.bounds.height, 0)
         while y > clip.bounds.height * 2 {
             y -= 288
@@ -154,7 +146,6 @@ struct TimelineWorkTests {
         }
         let spent = work.snapshot.since(before)
 
-        // Assert
         #expect(steps.count > 20)
         #expect(spent.count(of: .rowMeasured) == 0)
         #expect(spent.count(of: .rowMeasuredOnMainActor) == 0)
@@ -172,7 +163,6 @@ struct TimelineWorkTests {
     /// Switch through more rooms than any cache retains. The last frame releases the queries waiting on it.
     /// Only the bounded caches may outlive the transcript, never a model or change-feed subscription (ES-B13).
     @Test func twelveRoomsShownInTurnLeaveEveryCacheAtItsRoomCap() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let rooms = try (0..<12).map { try RoomId("!cap\($0):example.org") }
         let messagesPerRoom = 4
@@ -186,7 +176,6 @@ struct TimelineWorkTests {
         let models = NSHashTable<TimelineModel>.weakObjects()
         let subscriptions = store.feed.subscriberCount
 
-        // Act
         for room in rooms {
             let model = window.model(of: room, warm: warm)
             models.add(model)
@@ -199,7 +188,6 @@ struct TimelineWorkTests {
         window.close()
         window.frames.refresh()
 
-        // Assert
         #expect(visible == messagesPerRoom)
         #expect(spent.count(of: .rowMeasured) == rooms.count * messagesPerRoom)
         #expect(spent.count(of: .rowPrepared) == rooms.count * messagesPerRoom)

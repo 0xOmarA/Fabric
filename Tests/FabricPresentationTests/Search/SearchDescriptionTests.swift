@@ -19,17 +19,14 @@ struct SearchDescriptionTests {
     /// the name, so no address shows; "example" begins only the server part, which never names a conversation, so none
     /// shows either. Mistakes caught: the address shown whatever the name shows, the server part taken as a match.
     @Test func aConversationOfferedByItsAddressShowsTheAddressThatMatched() throws {
-        // Arrange
         let conversation = SearchConversation(
             room: try RoomId("!q3:example.org"), name: "Q3 Planning", mark: .publicRoom, line: .members(4), membership: .joined, encrypted: false,
             addresses: ["#roadmap:example.org", "#q3-plan:example.org"])
 
-        // Act
         let byAddress = conversation.matchedAddress(for: "road")
         let byName = conversation.matchedAddress(for: "plan")
         let byServer = conversation.matchedAddress(for: "example")
 
-        // Assert
         #expect(byAddress == "#roadmap:example.org")
         #expect(byName == nil)
         #expect(byServer == nil)
@@ -41,11 +38,9 @@ struct SearchDescriptionTests {
     /// (spec M9). Mistakes caught: the query split on spaces (a quoted phrase marked as two words with their quotes,
     /// so never), the old marking of every substring.
     @Test func serverHitBoldsItsHighlights() {
-        // Arrange
         let server = Self.hit("$s", "Q3 planning starts", emphasis: .serverHighlights([UserText("planning")]))
         let local = Self.hit("$l", "plans for Q3")
 
-        // Act
         let serverMarks = SearchMessagePreview.marks(of: server, query: "plans")
         let localMarks = SearchMessagePreview.marks(of: local, query: "plans q3")
         let text = "an explanation of plans for Q3"
@@ -54,7 +49,6 @@ struct SearchDescriptionTests {
         let phrase = SearchSuggestionRules.matchedRanges(in: "the plans for q3", query: SearchMessagePreview.marks(of: local, query: "\"plans for\"").joined(separator: " "))
             .count
 
-        // Assert
         #expect(serverMarks == ["planning"])
         #expect(localMarks == ["plans", "q3"])
         #expect(SearchMessagePreview.marks(of: local, query: #"Plans "for Q3" plans"#) == ["Plans", #""for Q3""#])

@@ -12,14 +12,12 @@ struct SettingsConfirmationGalleryTests {
     /// leading as in every question of the app (B-78).
     @Test(arguments: [NSAppearance.Name.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua])
     func destructiveSettingsConfirmationsKeepCancelAsTheDefault(appearance: NSAppearance.Name) throws {
-        // Arrange
         let file = StorageSettingsModelTests.first
         let device = try DeviceId("LAPTOP7")
         let session = DeviceSession(id: device, name: UserText("Travel Laptop"), lastSeen: nil, isCurrent: false)
         let questions = [StorageCopy.removalQuestion(file), SessionsCopy.signOutQuestion([device], in: [session])]
         var replies: [Bool] = []
 
-        // Act
         let prompts = try questions.map { question in
             let host = PromptSheet(question: question)
             host.onEnd = { replies.append($0 == .alertFirstButtonReturn) }
@@ -35,7 +33,6 @@ struct SettingsConfirmationGalleryTests {
             return result
         }
 
-        // Assert
         #expect(prompts.map(\.name) == ["Remove Damaged Interface Data", "Sign Out"])
         #expect(prompts.allSatisfy { $0.style == .destructive && $0.actionKey.isEmpty && $0.cancelKey == "\r" })
         #expect(prompts.allSatisfy { $0.cancelX < $0.actionX })

@@ -13,7 +13,6 @@ struct IdentityBindOperationTests {
     /// accept as `M_TERMS_NOT_SIGNED`, no server chosen and a context without a session as not chosen, none wanted as off;
     /// a request failure of the session keeps its classification.
     @Test func sessionRefusalsEndTheBindWithTheirCodeAndSendNothing() async throws {
-        // Arrange
         let fixture = try OperationKindFixture.make()
         let terms = IdentityTermsRequest(server: try IdentityServerURL(validating: "https://example.org"), policies: [])
         let answers: [IdentityAccessFailure] = [.termsRequired(terms), .unanswered, .disabled, .network(.connectivity(.refused))]
@@ -28,7 +27,6 @@ struct IdentityBindOperationTests {
                 facts: FixedServerFacts.legacyServer))
         let payload = AccountOperationPayload(AdministrativeContactOperation.bind(try OperationKindFixture.specBinding))
 
-        // Act
         var failures: [RemoteFailure?] = []
         for answer in answers {
             session.answer(.failure(answer))
@@ -36,7 +34,6 @@ struct IdentityBindOperationTests {
         }
         let withoutSession = await fixture.failure(of: payload, through: bare)
 
-        // Assert
         #expect(
             failures == [
                 .rejected(try ErrorCode("M_TERMS_NOT_SIGNED")), .rejected(try ErrorCode("app.fabric.identity_server_not_chosen")),
@@ -50,14 +47,11 @@ struct IdentityBindOperationTests {
     /// A bind payload of an earlier build, which named the server by its host and carried a token, reads as a bind at
     /// `https://` that host; the token is dropped, and the payload Fabric writes now holds none.
     @Test func earlierBindPayloadReadsWithoutItsToken() throws {
-        // Arrange
         let earlier = #"{"action":"bind","sid":"s","clientSecret":"c","idServer":"id.example.org","idAccessToken":"leaked"}"#
 
-        // Act
         let operation = try AdministrativeContactOperation(json: try JSONDocument.parse(Array(earlier.utf8)).root)
         let written = String(decoding: operation.jsonValue().encoded(), as: UTF8.self)
 
-        // Assert
         #expect(
             operation
                 == .bind(

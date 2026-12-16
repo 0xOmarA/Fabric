@@ -15,16 +15,13 @@ struct MathsFallbackTests {
     /// The specification's inline example, with a command the typesetter does not know added, draws its fallback, with
     /// the italic `x` in an italic font, and none of the LaTeX source.
     @Test func inlineMathsShowsTheSendersFallback() throws {
-        // Arrange
         let html = """
             This is an equation: <span data-mx-maths="\\sin(x)=\\frac{a}{b}\\label{eq}">sin(<i>x</i>)=<sup><i>a</i></sup>/<sub><i>b</i></sub></span>
             """
         let italic = LayoutResources.font(for: FontKey(family: .text, weight: .regular, slant: .italic, size: StyleMetrics(sheet: .standard).base))
 
-        // Act
         let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html))
 
-        // Assert
         let string = prepared.attributedString.string
         let x = try #require(string.range(of: "sin(x)")).lowerBound.utf16Offset(in: string) + 4
         let font = try #require(LayoutFixtures.runAttribute(kCTFontAttributeName, at: x, in: prepared))
@@ -36,14 +33,11 @@ struct MathsFallbackTests {
 
     /// A maths block draws its fallback blocks in the body font: no code block background and no source.
     @Test func blockMathsShowsItsFallbackBlocks() throws {
-        // Arrange
         let html = "<div data-mx-maths=\"x^2\\tag{1}\">x<sup>2</sup></div>"
         let body = LayoutResources.font(for: FontKey(family: .text, weight: .regular, slant: .upright, size: StyleMetrics(sheet: .standard).base))
 
-        // Act
         let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html))
 
-        // Assert
         let font = try #require(LayoutFixtures.runAttribute(kCTFontAttributeName, at: 0, in: prepared))
         #expect(prepared.attributedString.string.contains("x2"))
         #expect(!prepared.attributedString.string.contains("x^2"))
@@ -54,17 +48,14 @@ struct MathsFallbackTests {
     /// Maths whose fallback is empty, inline or block, draws its source in monospace, so the message is never blank;
     /// the block keeps the code block's size and background.
     @Test func mathsWithAnEmptyFallbackShowsItsSourceInMonospace() throws {
-        // Arrange
         let inlineHTML = "<span data-mx-maths=\"\\hbox{x^2}\"></span>"
         let blockHTML = "<div data-mx-maths=\"\\vbox{y^3}\"> </div>"
         let mono = LayoutResources.font(for: FontKey(family: .monospace, weight: .regular, slant: .upright, size: StyleMetrics(sheet: .standard).base))
         let blockMono = LayoutResources.font(for: FontKey(family: .monospace, weight: .regular, slant: .upright, size: StyleMetrics(sheet: .standard).codeSize))
 
-        // Act
         let inline = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: inlineHTML))
         let block = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: blockHTML))
 
-        // Assert
         let inlineFont = try #require(LayoutFixtures.runAttribute(kCTFontAttributeName, at: 0, in: inline))
         let blockFont = try #require(LayoutFixtures.runAttribute(kCTFontAttributeName, at: 0, in: block))
         #expect(inline.attributedString.string.contains("x^2"))
@@ -77,13 +68,10 @@ struct MathsFallbackTests {
     /// A spoiler inside a maths fallback is drawn, so it is counted: it and the spoiler after the maths get the
     /// ordinals 0 and 1, each a region over its own text.
     @Test func spoilerInsideMathsFallbackIsCountedAndRevealable() throws {
-        // Arrange
         let html = "<span data-mx-maths=\"\\color{red}y\"><span data-mx-spoiler>a</span></span> <span data-mx-spoiler>b</span>"
 
-        // Act
         let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html))
 
-        // Assert
         let regions = prepared.interactiveRegions
         #expect(regions.map(\.target) == [.spoiler(SpoilerID(ordinal: 0)), .spoiler(SpoilerID(ordinal: 1))])
         #expect(regions.map { prepared.text(in: $0.range) } == ["a", "b"])
@@ -97,7 +85,6 @@ struct MathsFallbackTests {
     /// block in a table cell) are counted while the block is closed, so the spoiler after it keeps the ordinal it has
     /// once the block opens.
     @Test func spoilersInMathsFallbacksOfAClosedDetailsBlockKeepLaterOrdinals() throws {
-        // Arrange
         let html = """
             <details><summary>S</summary><div data-mx-maths="\\label{p}"><span data-mx-spoiler>a</span></div>\
             <p><span data-mx-maths="\\label{q}"><span data-mx-spoiler>b</span></span></p>\
@@ -107,11 +94,9 @@ struct MathsFallbackTests {
         let closedRequest = try LayoutFixtures.request(html: html)
         let openRequest = try LayoutFixtures.request(html: html, details: .expanded([DetailsID(ordinal: 0)]))
 
-        // Act
         let closed = TextLayoutEngine.preparedText(for: closedRequest)
         let opened = TextLayoutEngine.preparedText(for: openRequest)
 
-        // Assert
         let closedSpoilers = closed.interactiveRegions.filter { if case .spoiler = $0.target { true } else { false } }
         let openSpoilers = opened.interactiveRegions.filter { if case .spoiler = $0.target { true } else { false } }
         #expect(closedSpoilers.map(\.target) == [.spoiler(SpoilerID(ordinal: 3))])
@@ -123,15 +108,12 @@ struct MathsFallbackTests {
     /// A table cell holding a maths block shows the fallback; a cell whose maths has an empty fallback shows the
     /// source as inline code.
     @Test func mathsInATableCellShowsTheFallback() throws {
-        // Arrange
         let html = """
             <table><tr><td>a</td><td><div data-mx-maths="x^2\\tag{a}">x<sup>2</sup></div></td><td><div data-mx-maths="\\hbox{z_1}"></div></td></tr></table>
             """
 
-        // Act
         let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html))
 
-        // Assert
         let string = prepared.attributedString.string
         let code = try #require(prepared.decorations.first { $0.kind == .inlineCode })
         let source = try #require(string.range(of: "\\hbox{z_1}"))

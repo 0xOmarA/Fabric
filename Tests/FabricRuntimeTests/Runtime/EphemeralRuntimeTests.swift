@@ -20,12 +20,10 @@ struct EphemeralRuntimeTests {
     /// Bob's presence in a `/sync` response reaches the account's relay, waking its observer; once the lease ends the
     /// relay is empty again and wakes.
     @Test func presenceFromSyncReachesTheAppComposition() async throws {
-        // Arrange
         let owned = try await OwnedAccount.start()
         var wakes = owned.relay.changes().makeAsyncIterator()
         await owned.server.requests(atLeast: 1, of: .sync)
 
-        // Act
         owned.server.releaseSync(
             #"{"next_batch":"s1","presence":{"events":[{"type":"m.presence","sender":"\#(Self.bob)","content":{"presence":"unavailable","status_msg":"away"}}]},"rooms":{"join":{}}}"#)
         let woke = await wakes.next() != nil
@@ -33,7 +31,6 @@ struct EphemeralRuntimeTests {
         await owned.end()
         let afterTheLease = owned.relay.snapshot()
 
-        // Assert
         #expect(woke)
         #expect(report?.state == "unavailable")
         #expect(report?.statusMessage == "away")
@@ -43,7 +40,6 @@ struct EphemeralRuntimeTests {
     /// The watchdog restarts a silent sync loop (a new engine run over the lease's parts): the presence an earlier
     /// response reported is still in the relay, since the lease keeps one map for every run.
     @Test func ephemeralStateSurvivesASyncLoopRestart() async throws {
-        // Arrange
         let owned = try await OwnedAccount.start()
         await owned.server.requests(atLeast: 1, of: .sync)
         owned.server.releaseSync(
@@ -52,34 +48,29 @@ struct EphemeralRuntimeTests {
         let watchdog = try #require(await owned.runtime.coordinator.runtime(of: owned.account.key)).watchdog
         let generation = watchdog.restartGeneration
 
-        // Act
         await owned.time.advance(by: .seconds(3_600))
         await watchdog.restartRequested(since: generation)
         await owned.server.requests(atLeast: 3, of: .sync)
         let report = owned.relay.snapshot().presence[try UserId(Self.bob)]
         await owned.end()
 
-        // Assert
         #expect(report?.state == "online")
     }
 
     /// Bob's typing in a joined room reaches the relay, the source of the room's `TypingModel`.
     @Test func typingFromSyncReachesTheAppComposition() async throws {
-        // Arrange
         let owned = try await OwnedAccount.start()
         var wakes = owned.relay.changes().makeAsyncIterator()
         await owned.server.requests(atLeast: 1, of: .sync)
         let room = "!typing:fabric.test"
         let state = #"{"event_id":"$create","type":"m.room.create","state_key":"","sender":"\#(Self.bob)","origin_server_ts":1000,"content":{"room_version":"11"}},{"event_id":"$join","type":"m.room.member","state_key":"@alice:fabric.test","sender":"@alice:fabric.test","origin_server_ts":1000,"content":{"membership":"join"}}"#
 
-        // Act
         owned.server.releaseSync(
             #"{"next_batch":"s1","rooms":{"join":{"\#(room)":{"state_after":{"events":[\#(state)]},"timeline":{"events":[],"limited":false,"prev_batch":"p"},"ephemeral":{"events":[{"type":"m.typing","content":{"user_ids":["\#(Self.bob)"]}}]}}}}}"#)
         let woke = await wakes.next() != nil
         let typing = owned.relay.snapshot().typing[try RoomId(room)]
         await owned.end()
 
-        // Assert
         #expect(woke)
         #expect(typing == [try UserId(Self.bob)])
     }
@@ -87,20 +78,17 @@ struct EphemeralRuntimeTests {
     /// An on-demand presence read through the account's runtime answers from `GET /presence/{userId}/status` and its
     /// answer shows through the relay, last-active time and status message included.
     @Test func presenceReadThroughTheRuntimeReachesTheRelay() async throws {
-        // Arrange
         let owned = try await OwnedAccount.start()
         let reads = AccountPresenceReads(account: owned.account.key, coordinator: owned.runtime.coordinator)
         let bob = try UserId(Self.bob)
         let reading = Task { await reads.refresh(bob) }
         await owned.server.requests(atLeast: 1, of: .presence)
 
-        // Act
         owned.server.answerPresence(#"{"presence":"online","last_active_ago":60000,"status_msg":"in a meeting"}"#)
         let outcome = await reading.value
         let report = owned.relay.snapshot().presence[bob]
         await owned.end()
 
-        // Assert
         #expect(outcome == .read(.merged))
         #expect(report?.state == "online")
         #expect(report?.statusMessage == "in a meeting")

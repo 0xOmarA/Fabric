@@ -16,15 +16,12 @@ import Testing
 struct SearchFileOpeningPowerLossTests {
     /// Every cut of a first open leaves a state the next launch repairs in one open and then keeps.
     @Test func everyCutOfAFirstOpenIsRepairedByTheNextLaunch() async throws {
-        // Arrange
         let scenario = OpeningCutScenario(kind: .firstOpen)
 
-        // Act
         let report = try await PowerCutMatrix.run(scenario: scenario, models: OpeningCutScenario.models) { cutCase, reading in
             OpeningCutScenario.violations(of: cutCase, in: reading, kind: .firstOpen)
         }
 
-        // Assert
         #expect(report.findings == [])
         #expect(report.cuts >= 4)
     }
@@ -33,15 +30,12 @@ struct SearchFileOpeningPowerLossTests {
     /// one created) leaves a state the next launch repairs in one open: never a loop of throw-aways, never a file a
     /// recorded key opens deleted, never `moved` naming a file that is gone.
     @Test func everyCutOfThrowingAFileAwayIsRepairedByTheNextLaunch() async throws {
-        // Arrange
         let scenario = OpeningCutScenario(kind: .throwAway)
 
-        // Act
         let report = try await PowerCutMatrix.run(scenario: scenario, models: OpeningCutScenario.models) { cutCase, reading in
             OpeningCutScenario.violations(of: cutCase, in: reading, kind: .throwAway)
         }
 
-        // Assert
         #expect(report.findings == [])
         #expect(report.cuts >= 4)
     }
@@ -49,15 +43,12 @@ struct SearchFileOpeningPowerLossTests {
     /// Every cut of a key change's promotion (the next file renamed into place, then recorded) leaves the moved mark
     /// on the file that is there, and the next launch opens it without throwing it away.
     @Test func everyCutOfAKeyChangesPromotionKeepsTheMovedFile() async throws {
-        // Arrange
         let scenario = OpeningCutScenario(kind: .promote)
 
-        // Act
         let report = try await PowerCutMatrix.run(scenario: scenario, models: OpeningCutScenario.models) { cutCase, reading in
             OpeningCutScenario.violations(of: cutCase, in: reading, kind: .promote)
         }
 
-        // Assert
         #expect(report.findings == [])
         #expect(report.cuts >= 2)
     }

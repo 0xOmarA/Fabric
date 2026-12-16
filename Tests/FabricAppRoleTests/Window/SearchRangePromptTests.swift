@@ -14,7 +14,6 @@ struct SearchRangePromptTests {
     /// day before From once From moves past it, calendars VoiceOver cannot tell apart, or Search answering other days
     /// than the two shown (or Cancel answering any).
     @Test func fromAndToAskTheDaysAndSearchAnswersThem() throws {
-        // Arrange
         let (window, _) = SlackPromptTests.window()
         let sheets = QueuedSheets()
         let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
@@ -22,7 +21,6 @@ struct SearchRangePromptTests {
         let day = { (day: Int) in calendar.date(from: DateComponents(year: 2026, month: 11, day: day)) ?? .distantPast }
         var answers: [DateRangeAnswer] = []
 
-        // Act
         prompts.chooseDateRange(initial: day(3)...day(9), latest: day(16), calendar: calendar, on: window) { answers.append($0) }
         let sheet = try #require(sheets.attachedSheet?.contentViewController as? PromptSheet)
         _ = sheet.view
@@ -41,7 +39,6 @@ struct SearchRangePromptTests {
         second.cancelButton?.performClick(nil)
         window.close()
 
-        // Assert
         #expect(pickers.count == 2)
         #expect(captions.contains("From") && captions.contains("To"))
         #expect(started == [day(3), day(9)])
@@ -56,7 +53,6 @@ struct SearchRangePromptTests {
     /// stands over its month as a field's label over its field (`FormKit.labelGap`), Jump to Date's month takes Slack's
     /// day cells in a sheet sized to it, and the two range calendars share the column.
     @Test func theCalendarsFillTheSheetAndSitUnderTheirLabels() throws {
-        // Arrange
         let (window, _) = SlackPromptTests.window()
         let sheets = QueuedSheets()
         let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
@@ -64,7 +60,6 @@ struct SearchRangePromptTests {
         let day = { (day: Int) in calendar.date(from: DateComponents(year: 2026, month: 11, day: day)) ?? .distantPast }
         let column = PromptSheet.width - 2 * FabricMetric[.sheetPadding]
 
-        // Act
         prompts.chooseDateRange(initial: day(3)...day(9), latest: day(16), calendar: calendar, on: window) { _ in }
         let range = try #require(sheets.attachedSheet?.contentViewController as? PromptSheet)
         range.view.layoutSubtreeIfNeeded()
@@ -82,7 +77,6 @@ struct SearchRangePromptTests {
         jump.cancelButton?.performClick(nil)
         window.close()
 
-        // Assert
         #expect(calendars.count == 2)
         #expect(gaps.count == 2 && gaps.allSatisfy { $0 >= 0 && $0 <= FormKit.labelGap + 1 }, "label to month title: \(gaps)")
         #expect(abs(month.frame.width - MonthCalendarView.naturalWidth) < 0.5, "Jump to Date's month is \(month.frame.width) pt")

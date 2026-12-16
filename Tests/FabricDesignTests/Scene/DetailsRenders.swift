@@ -33,10 +33,8 @@ struct DetailsRenders {
     /// the space's sheet; Alice's profile panel. Every render is written and the sheet's header and tabs are as 3.13.2
     /// gives them for a room of eight joined members.
     @Test func detailsRenderPerKindAndTab() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "details")
 
-        // Act
         let run = try await DesignScene.run(seeding: Self.parts) { scene, corpus in
             let session = corpus.session
             let manifest = corpus.manifest
@@ -185,7 +183,6 @@ struct DetailsRenders {
             return DetailsRun(outputs: outputs, tabs: tabs)
         }
 
-        // Assert
         #expect(run.value.outputs.count == 33)
         for output in run.value.outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
@@ -274,11 +271,9 @@ extension DetailsRenders {
     /// "Unblocking…" with no Unblock; and a confirmed upgrade waiting for the server, its card saying so with no Upgrade. The
     /// other cards stay drawn.
     @Test func settingsAppendixRendersAFailedReadARetryAndAPendingUnblock() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "details")
         let listing = RequestPattern(.get, pathPrefix: "/_matrix/client/v3/directory/list/room/")
 
-        // Act
         let run = try await DesignScene.run(seeding: Self.parts) { scene, corpus in
             let session = corpus.session
             let window = try #require(scene.composition.window)
@@ -397,7 +392,6 @@ extension DetailsRenders {
             return (outputs, words, unblockOffered, upgradeOffered)
         }
 
-        // Assert
         let (outputs, words, unblockOffered, upgradeOffered) = run.value
         #expect(outputs.count == 4 * RenderSet.a.appearances.count)
         for (state, output) in outputs {

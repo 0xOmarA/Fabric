@@ -14,17 +14,14 @@ struct BundleSignatureTests {
     /// ES-S2: `Fabric --self-test webrtc` in the bundle creates an `RTCPeerConnectionFactory` and a peer connection,
     /// which proves the rpath and the signature of `Contents/Frameworks/WebRTC.framework`.
     @Test func webrtcSelfTestCreatesAPeerConnectionInTheBundle() throws {
-        // Arrange
         let bundle = try AppBundleRig.assemble(suite: "gui")
         defer { AppBundleRig.unregister(bundle) }
         let report = try AppReport.make(named: "selftest")
         let executable = bundle.app.appending(path: "Contents/MacOS/Fabric").path(percentEncoded: false)
 
-        // Act
         let outcome = try ToolRun.run(executable, ["--self-test", "webrtc"], environment: try AppBundleRig.selfTestEnvironment(report: report.file))
         let line = report.lines().first
 
-        // Assert
         #expect(outcome.status == 0)
         #expect((try? line?.decode(String.self, at: "event")) == "selfTest")
         #expect((try? line?.decode(String.self, at: "outcome")) == "passed")
@@ -36,14 +33,12 @@ struct BundleSignatureTests {
     /// `codesign --verify --deep --strict` passes, the designated requirement names the identifier and `anchor apple
     /// generic` and no `cdhash`, and no nested bundle exists.
     @Test func bundleCarriesItsKeysIconAndSignatureAndNoNestedBundle() throws {
-        // Arrange
         let bundle = try AppBundleRig.assemble(suite: "gui")
         defer { AppBundleRig.unregister(bundle) }
         let plist = bundle.app.appending(path: "Contents/Info.plist").path(percentEncoded: false)
         let identifier = try ToolRun.require("/usr/bin/plutil", ["-extract", "CFBundleIdentifier", "raw", "-o", "-", plist]).standardOutput
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
-        // Act
         let keys = try ["CFBundleExecutable", "CFBundleIconFile", "CFBundleIconName", "NSPrincipalClass", "FabricBuildID", "LSMinimumSystemVersion"].map {
             try ToolRun.run("/usr/bin/plutil", ["-extract", $0, "raw", "-o", "-", plist]).status
         }
@@ -60,7 +55,6 @@ struct BundleSignatureTests {
         let catalog = try ToolRun.run("/usr/bin/xcrun", ["assetutil", "--info", bundle.app.appending(path: "Contents/Resources/Assets.car").path(percentEncoded: false)])
         let darkAndLight = ["NSAppearanceNameAqua", "NSAppearanceNameDarkAqua"].allSatisfy { catalog.standardOutput.contains("\"\($0)\"") }
 
-        // Assert
         #expect(keys.allSatisfy { $0 == 0 })
         #expect(logPreferences != 0)
         #expect(claims.allSatisfy { $0 != 0 }, "a test copy claims a URL scheme, a document type or a Service")
@@ -80,7 +74,6 @@ struct BundleSignatureTests {
     /// on the release bundle); `--self-test media` decodes the bundled ring sound and plays it through the offline
     /// render path, which reaches no speaker.
     @Test func bundledAppIsHardenedAndItsMediaLoads() throws {
-        // Arrange
         let bundle = try AppBundleRig.assemble(suite: "gui")
         defer { AppBundleRig.unregister(bundle) }
         let executable = bundle.app.appending(path: "Contents/MacOS/Fabric").path(percentEncoded: false)
@@ -90,7 +83,6 @@ struct BundleSignatureTests {
         let webrtcReport = try AppReport.make(named: "selftest-webrtc")
         let mediaReport = try AppReport.make(named: "selftest-media")
 
-        // Act
         let signature = try ToolRun.require("/usr/bin/codesign", ["-dv", executable])
         let entitlements = try HardeningProbe.entitlements(of: bundle.app)
         let webrtc = try ToolRun.run(
@@ -99,7 +91,6 @@ struct BundleSignatureTests {
         let inserted = FileManager.default.fileExists(atPath: marker.path(percentEncoded: false))
         let media = try ToolRun.run(executable, ["--self-test", "media"], environment: try AppBundleRig.selfTestEnvironment(report: mediaReport.file))
 
-        // Assert
         #expect((signature.standardOutput + signature.standardError).contains("(runtime)"))
         #expect(entitlements == HardeningProbe.expectedEntitlements)
         #expect(webrtc.status == 0)

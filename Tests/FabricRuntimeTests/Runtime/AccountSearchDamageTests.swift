@@ -16,7 +16,6 @@ struct AccountSearchDamageTests {
     /// Directory damage reported while the process owns the account is committed as the directories rebuild alone, and
     /// message index damage reported after it adds the message index rebuild.
     @Test func damageReportedToTheOwnerRequestsTheRebuildOfTheFamilyItHit() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
         let account = try await unit.signIn()
@@ -28,7 +27,6 @@ struct AccountSearchDamageTests {
         let owner = try #require(await runtime.coordinator.runtime(of: account.key))
         let sink = AccountSearchDamage(account: account.key, coordinator: runtime.coordinator)
 
-        // Act
         let directories = await sink.record(.directories)
         let afterDirectories = try await Self.requestedRebuilds(in: owner)
         let messages = await sink.record(.messageIndex)
@@ -36,7 +34,6 @@ struct AccountSearchDamageTests {
         await runtime.quit(.terminating)
         await running.value
 
-        // Assert
         #expect(directories == .requested)
         #expect(afterDirectories == [.directories])
         #expect(messages == .requested)
@@ -45,17 +42,14 @@ struct AccountSearchDamageTests {
 
     /// Damage reported while no runtime of this process owns the account writes nothing and says so.
     @Test func damageReportedWhereNoRuntimeOwnsTheAccountWritesNothing() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
         let account = try await unit.signIn()
         let runtime = try unit.processRuntime()
         let sink = AccountSearchDamage(account: account.key, coordinator: runtime.coordinator)
 
-        // Act
         let recording = await sink.record(.directories)
 
-        // Assert
         #expect(recording == .notOwnedHere)
     }
 

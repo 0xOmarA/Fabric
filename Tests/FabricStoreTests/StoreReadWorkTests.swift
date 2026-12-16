@@ -14,7 +14,6 @@ struct StoreReadWorkTests {
     /// tally: two statements, the steps each snapshot counted, and the rows they returned (three labels, and the one
     /// total recomputed from them). A second store read by no one in between reads nothing.
     @Test func storeTallySumsEveryReaderConnectionOfThatStoreOnly() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let other = try StoreFixture.fresh()
         let writer = try await fixture.writer()
@@ -28,7 +27,6 @@ struct StoreReadWorkTests {
         let before = StoreReadWork.of(fixture.store.paths.store).reading
         let otherBefore = StoreReadWork.of(other.store.paths.store).reading
 
-        // Act
         let labelSteps = try await first.read { snapshot throws(StoreFailure) -> Int64 in
             _ = try snapshot.query(ProbeLabels.all, NoBindings())
             return snapshot.statementSteps
@@ -40,7 +38,6 @@ struct StoreReadWorkTests {
         let read = StoreReadWork.of(fixture.store.paths.store).reading - before
         let otherRead = StoreReadWork.of(other.store.paths.store).reading - otherBefore
 
-        // Assert
         #expect(labelSteps > 0)
         #expect(totalSteps > 0)
         #expect(read == StoreReadReading(statements: 2, statementSteps: labelSteps + totalSteps, rows: 4))
@@ -72,7 +69,6 @@ struct StoreReadWorkTests {
     /// Interning lookups count like queries: a snapshot that looks up one interned user and one the store never
     /// interned adds two statements, every step the snapshot took and the one row found.
     @Test func interningLookupsCountTheirStatementsStepsAndRows() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh(modules: [DataCoreModule.self, ProbeModule.self])
         let writer = try await fixture.writer()
         let known = try UserId("@known:example.org")
@@ -83,7 +79,6 @@ struct StoreReadWorkTests {
         let readers = try fixture.readers(connections: 1)
         let before = StoreReadWork.of(fixture.store.paths.store).reading
 
-        // Act
         let steps = try await readers.read { snapshot throws(StoreFailure) -> Int64 in
             _ = try snapshot.lookup(known)
             _ = try snapshot.lookup(unknown)
@@ -91,7 +86,6 @@ struct StoreReadWorkTests {
         }.value
         let read = StoreReadWork.of(fixture.store.paths.store).reading - before
 
-        // Assert
         #expect(steps > 0)
         #expect(read == StoreReadReading(statements: 2, statementSteps: steps, rows: 1))
     }
@@ -101,7 +95,6 @@ struct StoreReadWorkTests {
     /// identifier is interned or the job runs, none otherwise).
     @Test(arguments: CountedRead.allCases)
     func eachCountedReadAddsOneStatementItsStepsAndItsRows(read: CountedRead) async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh(modules: [DataCoreModule.self, ProbeModule.self])
         let writer = try await fixture.writer()
         let seeded = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) { txn throws(StoreFailure) -> SeededStore in
@@ -114,14 +107,12 @@ struct StoreReadWorkTests {
         let readers = try fixture.readers(connections: 1)
         let before = StoreReadWork.of(fixture.store.paths.store).reading
 
-        // Act
         let steps = try await readers.read { snapshot throws(StoreFailure) -> Int64 in
             try read.run(in: snapshot, seeded: seeded)
             return snapshot.statementSteps
         }.value
         let tallied = StoreReadWork.of(fixture.store.paths.store).reading - before
 
-        // Assert
         #expect(steps > 0)
         #expect(tallied == StoreReadReading(statements: 1, statementSteps: steps, rows: read.rows))
     }

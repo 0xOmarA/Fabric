@@ -28,7 +28,6 @@ struct RollbackDetectionIntegrationTests {
     @Test
     func sameBootDirectoryRestoreIsRetiredBeforeAnyOutboundUse() async throws {
         try await GateScenario.with { scenario in
-            // Arrange
             let nio = try await scenario.nio(try await scenario.register("bob"))
             let room = try await scenario.encryptedRoom(createdBy: nio)
             try await scenario.send("before the copy", to: room)
@@ -51,10 +50,8 @@ struct RollbackDetectionIntegrationTests {
             try scenario.device.restoreStore(copy)
             let mark = try await scenario.logMark()
 
-            // Act
             let acquisition = try await scenario.device.acquireAndRun()
 
-            // Assert
             await nio.stop()
             #expect(liveAfterAcquire.contains(UploadKeysKind.id.rawValue))
             #expect(uploadsOfQueued == 1)
@@ -76,7 +73,6 @@ struct RollbackDetectionIntegrationTests {
     @Test
     func restoredStoreAndKeychainDetectedByServerMarker() async throws {
         try await GateScenario.with { scenario in
-            // Arrange
             let nio = try await scenario.nio(try await scenario.register("bob"))
             let room = try await scenario.encryptedRoom(createdBy: nio)
             try await scenario.send("before the snapshot", to: room)
@@ -98,10 +94,8 @@ struct RollbackDetectionIntegrationTests {
             scenario.device.host.reboot()
             let mark = try await scenario.logMark()
 
-            // Act
             let acquisition = try await scenario.device.acquireAndRun()
 
-            // Assert
             await nio.stop()
             guard case .owned(.bootSessionChanged) = acquisition else {
                 Issue.record("expected the reverted pair to be acquired in a new boot session, got \(acquisition)")
@@ -123,17 +117,14 @@ struct RollbackDetectionIntegrationTests {
     @Test
     func copiedStoreIsRetiredBeforeAnyOlmUse() async throws {
         try await GateScenario.with { scenario in
-            // Arrange
             try await scenario.device.owner.queueKeyUpload()
             await scenario.device.release()
             let digestBefore = try scenario.device.storeDigest()
             scenario.device.host.becomeAnotherMac()
             let mark = try await scenario.logMark()
 
-            // Act
             let acquisition = try await scenario.device.acquireAndRun()
 
-            // Assert
             #expect(acquisition == .refused(.retired(.copiedFromAnotherMac)))
             #expect(try await scenario.device.stage() == .retired(.copiedFromAnotherMac))
             #expect(try scenario.device.storeDigest() == digestBefore)

@@ -20,16 +20,13 @@ struct OwnProfileIntegrationTests {
     /// Alice renames herself in Settings; Bob, with whom she shares a room, reads the new name in her member event.
     @Test func displayNameSetFromSettingsReachesAnotherMember() async throws {
         try await AccountPolicyRun.with { @MainActor run in
-            // Arrange
             let bob = try await run.scenario.instance.registerUser(prefix: "bob")
             let room = try await run.sharedRoom(creator: run.user, member: bob)
             let profile = run.profile(zone: { TimeZone.gmt })
 
-            // Act
             let outcome = await profile.setDisplayName("Settings Alice")
             let member = try await run.memberContent(of: run.user, in: room, readBy: bob)
 
-            // Assert
             #expect(outcome == .done)
             #expect(Self.text("displayname", in: member) == "Settings Alice")
             #expect(profile.profile == .loaded(OwnProfile(displayName: "Settings Alice", avatar: nil, timeZone: .notShared)))
@@ -40,16 +37,13 @@ struct OwnProfileIntegrationTests {
     /// has no display name afterwards.
     @Test func clearingDisplayNameDeletesTheFieldOnV116Servers() async throws {
         try await AccountPolicyRun.with { @MainActor run in
-            // Arrange
             let profile = run.profile(zone: { TimeZone.gmt })
             _ = await profile.setDisplayName("Short Lived")
 
-            // Act
             let outcome = await profile.setDisplayName("")
             let deletes = try await run.profileRequests("DELETE", field: "displayname")
             let stored = try await run.profileText("displayname", of: run.user)
 
-            // Assert
             #expect(outcome == .done)
             #expect(deletes.map(\.status) == [200])
             #expect(stored == nil)
@@ -59,14 +53,11 @@ struct OwnProfileIntegrationTests {
     /// `m.profile_fields` disallowing `displayname`: the rename is refused with the capability and no `PUT` is sent.
     @Test func displayNameManagedByServerSendsNothing() async throws {
         try await AccountPolicyRun.with(capabilities: ["m.profile_fields": ["enabled": true, "disallowed": ["displayname"]]]) { @MainActor run in
-            // Arrange
             let profile = run.profile(zone: { TimeZone.gmt })
 
-            // Act
             let outcome = await profile.setDisplayName("Not Allowed")
             let puts = try await run.profileRequests("PUT", field: "displayname")
 
-            // Assert
             #expect(outcome == .notPermittedByServer(.capability(.profileFields)))
             #expect(profile.editability.displayName == .managedByServer(.capability(.profileFields)))
             #expect(puts.isEmpty)
@@ -77,20 +68,17 @@ struct OwnProfileIntegrationTests {
     /// JPEG, and Alice's member event in a room she shares with Bob carries it.
     @Test func profilePhotoUploadsThenSetsAvatarUrl() async throws {
         try await AccountPolicyRun.with { @MainActor run in
-            // Arrange
             let bob = try await run.scenario.instance.registerUser(prefix: "bob")
             let room = try await run.sharedRoom(creator: run.user, member: bob)
             let picture = try Self.picture()
             let expected = try ProfilePhotoRenderer.render(.file(picture), limit: nil)
             let profile = run.profile(zone: { TimeZone.gmt })
 
-            // Act
             let outcome = await profile.setPhoto(picture)
             let avatar = try #require(try await run.profileText("avatar_url", of: run.user))
             let downloaded = try await run.download(avatar, as: bob)
             let member = try await run.memberContent(of: run.user, in: room, readBy: bob)
 
-            // Assert
             #expect(outcome == .done)
             #expect([UInt8](downloaded) == expected.bytes)
             #expect(Self.text("avatar_url", in: member) == avatar)
@@ -100,16 +88,13 @@ struct OwnProfileIntegrationTests {
     /// Removing the photo deletes `avatar_url`: `DELETE /profile/{user}/avatar_url` goes out and the profile has none.
     @Test func removingPhotoDeletesAvatarUrl() async throws {
         try await AccountPolicyRun.with { @MainActor run in
-            // Arrange
             let profile = run.profile(zone: { TimeZone.gmt })
             _ = await profile.setPhoto(try Self.picture())
 
-            // Act
             let outcome = await profile.removePhoto()
             let deletes = try await run.profileRequests("DELETE", field: "avatar_url")
             let stored = try await run.profileText("avatar_url", of: run.user)
 
-            // Assert
             #expect(outcome == .done)
             #expect(deletes.map(\.status) == [200])
             #expect(stored == nil)
@@ -119,15 +104,12 @@ struct OwnProfileIntegrationTests {
     /// `m.profile_fields` disallowing `avatar_url`: the photo is refused with nothing uploaded and no `PUT`.
     @Test func photoEditOfAServerManagedAvatarSendsNothing() async throws {
         try await AccountPolicyRun.with(capabilities: ["m.profile_fields": ["enabled": true, "disallowed": ["avatar_url"]]]) { @MainActor run in
-            // Arrange
             let profile = run.profile(zone: { TimeZone.gmt })
 
-            // Act
             let outcome = await profile.setPhoto(try Self.picture())
             let media = try await run.requests { $0.path.hasPrefix("/_matrix/media/") }
             let puts = try await run.profileRequests("PUT", field: "avatar_url")
 
-            // Assert
             #expect(outcome == .notPermittedByServer(.capability(.profileFields)))
             #expect(media.isEmpty)
             #expect(puts.isEmpty)
@@ -138,13 +120,11 @@ struct OwnProfileIntegrationTests {
     /// off removes the field.
     @Test func sharingTheTimeZoneWritesFollowsAndRemovesMTz() async throws {
         try await AccountPolicyRun.with { @MainActor run in
-            // Arrange
             let mac = try MacTimeZone("Europe/Berlin")
             let profile = run.profile(zone: { mac.current })
             await profile.refresh()
             let before = profile.timeZoneSharing
 
-            // Act
             let shared = await profile.shareTimeZone(.share)
             let berlin = try await run.profileText("m.tz", of: run.user)
             try mac.move(to: "Asia/Tokyo")
@@ -153,7 +133,6 @@ struct OwnProfileIntegrationTests {
             let stopped = await profile.shareTimeZone(.stopSharing)
             let after = try await run.profileText("m.tz", of: run.user)
 
-            // Assert
             #expect(before == .off)
             #expect([shared, followed, stopped] == [.done, .done, .done])
             #expect(berlin == "Europe/Berlin")
@@ -166,18 +145,15 @@ struct OwnProfileIntegrationTests {
     /// Bob shares `Asia/Tokyo`; Alice's profile read of Bob finds that zone, and Carol, who shares none, finds none.
     @Test func anotherUsersSharedTimeZoneIsReadForTheirDetails() async throws {
         try await AccountPolicyRun.with { @MainActor run in
-            // Arrange
             let bob = try await run.scenario.instance.registerUser(prefix: "bob")
             let carol = try await run.scenario.instance.registerUser(prefix: "carol")
             let path = "/_matrix/client/v3/profile/\(AccountPolicyRun.encoded(bob.userID.rawValue))/m.tz"
             _ = try await run.scenario.instance.request(RawAdminRequest(method: .put, path: path, body: ["m.tz": "Asia/Tokyo"]), as: bob)
                 .requiring(status: 200..<300, path: path)
 
-            // Act
             let bobs = await run.people.sharedTimeZone(of: bob.userID)
             let carols = await run.people.sharedTimeZone(of: carol.userID)
 
-            // Assert
             #expect(bobs == .found(.shared(try #require(TimeZone(identifier: "Asia/Tokyo")))))
             #expect(carols == .found(.notShared))
         }

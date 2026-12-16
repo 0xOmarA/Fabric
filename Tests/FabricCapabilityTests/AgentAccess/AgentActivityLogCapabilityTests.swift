@@ -19,7 +19,6 @@ struct AgentActivityLogCapabilityTests {
     /// Alice's account, her only one, and Plans, the conversation the call named, refused as read only.
     @Test func aRefusalForScopeNamesTheAccountAndConversationTheCallNamed() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -33,12 +32,10 @@ struct AgentActivityLogCapabilityTests {
             let id = try app.chooseApp(named: "capability-agent", in: agents)
             let action = "Send Message"
 
-            // Act
             await app.act { agents.perform(.showActivity(id)) }
             try await app.settle("the refused send listed") { agents.facts.activity?.entries.contains { $0.action == action } == true }
             let entry = try #require(agents.facts.activity?.entries.first { $0.action == action })
 
-            // Assert
             #expect(refused.errorCode == "scope_insufficient", "\(refused.text)")
             #expect(entry.account == alice.userID.rawValue)
             #expect(entry.conversation == "Plans")
@@ -50,7 +47,6 @@ struct AgentActivityLogCapabilityTests {
     /// still listed once, as a failed read of a resource on Alice's account, the account its URI names.
     @Test func aReadOfAResourceThatIsNotThereIsListedOnceAsAFailedRead() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let (app, agent) = try await scenario.launchAppWithAgent()
             _ = try await app.signIn(alice)
@@ -61,12 +57,10 @@ struct AgentActivityLogCapabilityTests {
             let id = try app.chooseApp(named: "capability-agent", in: agents)
             let action = AgentActivityWords.action(tool: "read_resource", outcome: .failed(code: "resource_not_found"), titles: [:])
 
-            // Act
             await app.act { agents.perform(.showActivity(id)) }
             try await app.settle("the failed read listed") { agents.facts.activity?.entries.contains { $0.action == action } == true }
             let entries = try #require(agents.facts.activity?.entries.filter { $0.action == action })
 
-            // Assert
             #expect(missing == nil)
             #expect(entries.count == 1)
             #expect(entries.first?.account == alice.userID.rawValue)
@@ -81,7 +75,6 @@ struct AgentActivityLogCapabilityTests {
     /// phrase), and no entry's action or result shows a program's code, the refused send beside it included.
     @Test func aFailedCallSaysWhatHappenedInWords() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -96,12 +89,10 @@ struct AgentActivityLogCapabilityTests {
             let id = try app.chooseApp(named: "capability-agent", in: agents)
             let action = "Read Messages"
 
-            // Act
             await app.act { agents.perform(.showActivity(id)) }
             try await app.settle("the failed read listed") { agents.facts.activity?.entries.contains { $0.action == action } == true }
             let entries = try #require(agents.facts.activity?.entries)
 
-            // Assert
             #expect(missing.errorCode == "conversation_not_found", "\(missing.text)")
             let result = entries.first { $0.action == action }?.result.filter { !"\u{2068}\u{2069}".contains($0) }
             #expect(result == "Failed: no such conversation")

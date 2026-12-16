@@ -21,14 +21,12 @@ import Testing
     /// Each restart first hands the session the servers the source holds then, before its offer is made: the second
     /// restart of the call gets the credentials issued after the first.
     @Test func everyRestartGetsTheServersHeldNow() async throws {
-        // Arrange
         let source = SettableIceServers(servers: [try Self.relay("192.0.2.1", expiry: 1_000)], time: ManualTimeSource())
         let harness = SessionHarness(source: source)
         await ConnectedCalls.asCallee(harness, in: room)
         let renewed = try Self.relay("192.0.2.1", expiry: 2_000)
         let again = try Self.relay("192.0.2.2", expiry: 3_000)
 
-        // Act
         source.set(servers: [renewed])
         await harness.registry.networkChanged()
         await harness.remote(
@@ -38,7 +36,6 @@ import Testing
         source.set(servers: [again])
         await harness.registry.networkChanged()
 
-        // Assert
         let updates = harness.engine.iceServerUpdates
         #expect(updates.map(\.servers) == [[renewed], [again]])
         #expect(updates.allSatisfy { $0.session == ConnectedCalls.media })
@@ -51,27 +48,23 @@ import Testing
     /// The servers the call started with are due again 300 s later: the registry starts a fetch then, not before, and
     /// while the fetch has not landed looks again 30 s and then 60 s later, never at once.
     @Test func callFetchesNewServersBeforeTheHeldOnesRunOut() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let source = SettableIceServers(servers: [try Self.relay("192.0.2.1", expiry: 1_000)], time: time, dueIn: .seconds(300))
         let harness = SessionHarness(source: source, time: time)
         await ConnectedCalls.asCallee(harness, in: room)
         let prepared = source.prefetches
 
-        // Act
         var seen: [Int] = []
         for step in [299, 1, 29, 1, 59, 1] as [Int64] {
             await harness.advance(.seconds(step))
             seen.append(source.prefetches - prepared)
         }
 
-        // Assert
         #expect(seen == [0, 1, 1, 2, 2, 3])
     }
 
     /// Once the fetch has landed with credentials good for another 600 s, the next fetch waits for half their life.
     @Test func freshServersPutTheNextFetchAtHalfTheirLife() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let source = SettableIceServers(servers: [try Self.relay("192.0.2.1", expiry: 1_000)], time: time, dueIn: .seconds(300))
         let harness = SessionHarness(source: source, time: time)
@@ -79,7 +72,6 @@ import Testing
         await harness.advance(.seconds(300))
         let first = source.prefetches
 
-        // Act
         source.set(dueIn: .seconds(300))
         await harness.advance(.seconds(30))
         await harness.advance(.seconds(269))
@@ -87,7 +79,6 @@ import Testing
         await harness.advance(.seconds(1))
         let atHalf = source.prefetches
 
-        // Assert
         #expect(beforeHalf == first)
         #expect(atHalf == first + 1)
     }
@@ -97,7 +88,6 @@ extension RelayCredentialsTests {
     /// Over the real cache: the call's credentials, issued for 600 s, are fetched again 300 s into the call, by the
     /// registry asking the cache itself (no restart, no other call).
     @Test func registryAsksTheRealCacheForNewCredentialsAtHalfTheirLife() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let sender = ScriptedTurnServer(answers: [.servers(uris: ["turn:192.0.2.1"], ttl: 600), .servers(uris: ["turn:192.0.2.2"], ttl: 600)])
         let cache = TurnCredentialCache(sender: sender, account: TurnFixture.account, time: time.timeSource)
@@ -105,14 +95,12 @@ extension RelayCredentialsTests {
         await ConnectedCalls.asCallee(harness, in: TestIDs.room("relay"))
         let atStart = sender.requests
 
-        // Act
         await harness.advance(.seconds(299))
         let before = sender.requests
         await harness.advance(.seconds(1))
         await time.settle()
         let after = sender.requests
 
-        // Assert
         #expect(atStart == 1)
         #expect(before == 1)
         #expect(after == 2)

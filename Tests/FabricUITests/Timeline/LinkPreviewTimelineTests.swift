@@ -35,7 +35,6 @@ struct LinkPreviewTimelineTests {
     /// the preview loads (the row keeps its height), the row grows by the card once it arrives, and the first visible
     /// row keeps its offset from the viewport's top to the half point.
     @Test func cardArrivingAboveTheViewportKeepsTheReadingPosition() async throws {
-        // Arrange
         let scene = try await PreviewScene.make(Self.messages(40, links: [9]))
         let timeline = scene.window.timeline
         let row = try #require(timeline.index(of: .item(.event(try EventId("$m9")))))
@@ -46,13 +45,11 @@ struct LinkPreviewTimelineTests {
         let whileLoading = timeline.table.rect(ofRow: row).height
         let before = scene.reading()
 
-        // Act
         scene.source.release()
         await scene.previews.untilSettled()
         scene.window.layout()
         let after = scene.reading()
 
-        // Assert
         #expect(scene.source.asked == ["https://example.com/9"])
         #expect(timeline.statistics.previewUpdates == 1)
         #expect(whileLoading == restingHeight)
@@ -66,13 +63,11 @@ struct LinkPreviewTimelineTests {
     /// as one link element named by its title and site, whose press opens the link and whose Hide Preview child removes
     /// the card and shrinks the row back.
     @Test func newestMessagesCardKeepsTheListPinnedAndCanBeOpenedAndHidden() async throws {
-        // Arrange
         let scene = try await PreviewScene.make(Self.messages(30, links: [29]))
         let timeline = scene.window.timeline
         let row = try #require(timeline.index(of: .item(.event(try EventId("$m29")))))
         let restingHeight = timeline.table.rect(ofRow: row).height
 
-        // Act
         await scene.previews.untilSettled()
         scene.window.layout()
         let pinned = timeline.isPinnedToLiveEdge
@@ -85,7 +80,6 @@ struct LinkPreviewTimelineTests {
         await Task.yield()
         scene.window.layout()
 
-        // Assert
         #expect(pinned)
         #expect(role == .link)
         #expect(label == L10n.linkPreviewLabelWithDescription(title: "Page 29", site: "Example", description: "A page about 29."))
@@ -101,18 +95,15 @@ struct LinkPreviewTimelineTests {
     /// A hidden preview stays hidden: a timeline built again over the same hidden store (a relaunch) neither shows the
     /// card nor asks the server for it.
     @Test func hiddenPreviewStaysHiddenAfterARelaunch() async throws {
-        // Arrange
         let store = MemoryHiddenLinkPreviewStore()
         let first = try await PreviewScene.make(Self.messages(10, links: [9]), hidden: store)
         await first.previews.untilSettled()
         first.window.timeline.hidePreview(try PreviewURL("https://example.com/9"), on: try #require(first.window.timeline.displayed.last))
         first.close()
 
-        // Act
         let second = try await PreviewScene.make(Self.messages(10, links: [9]), hidden: store, release: first.store)
         await second.previews.untilSettled()
 
-        // Assert
         #expect(first.window.timeline.statistics.previewUpdates == 2)
         #expect(second.window.timeline.previewsAsked == 1)
         #expect(store.hiddenLinkPreviewKeys.count == 1)
@@ -125,7 +116,6 @@ struct LinkPreviewTimelineTests {
     /// A preview the server cannot give (it has previews turned off, answers nothing useful or fails) shows nothing:
     /// no card, no change of the row's height, no update.
     @Test func previewWithNothingToShowLeavesTheRowAsItWas() async throws {
-        // Arrange
         let scene = try await PreviewScene.make(Self.messages(10, links: [7, 8, 9]), answers: [
             "https://example.com/7": .unavailable(.network(.rejected(.forbidden, status: 403))),
             "https://example.com/8": .unavailable(.empty),
@@ -134,10 +124,8 @@ struct LinkPreviewTimelineTests {
         let timeline = scene.window.timeline
         let heights = (0..<timeline.displayed.count).map { timeline.table.rect(ofRow: $0).height }
 
-        // Act
         await scene.previews.untilSettled()
 
-        // Assert
         #expect(scene.source.asked.count == 3)
         #expect(timeline.statistics.previewUpdates == 0)
         #expect((0..<timeline.displayed.count).map { timeline.table.rect(ofRow: $0).height } == heights)
@@ -149,7 +137,6 @@ struct LinkPreviewTimelineTests {
     /// 3.24.7, fourth audit S-C4): a preview request would hand the server an address out of an encrypted message. (The
     /// same message in an unencrypted room asks: `cardArrivingAboveTheViewportKeepsTheReadingPosition`.)
     @Test func anEncryptedRoomNeverAsksForAPreview() async throws {
-        // Arrange
         let encryption = ListsMessage(
             "$enc", in: Self.room, from: ListsStore.alice, type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#,
             at: 1_700_000_000_000, stateKey: "")
@@ -158,12 +145,10 @@ struct LinkPreviewTimelineTests {
         await encrypted.window.run { encryptedTimeline.rowContext.room.encryption == .encrypted }
         encrypted.settings.settings = LinkPreviewSettings(shown: .on)
 
-        // Act
         encryptedTimeline.linkPreviewSettingsChanged()
         encryptedTimeline.viewportChanged()
         await encrypted.previews.untilSettled()
 
-        // Assert
         #expect(encrypted.source.asked.isEmpty)
         #expect(encrypted.window.rowViews().values.allSatisfy { $0.previewCards.allSatisfy(\.isHidden) })
         encrypted.close()
@@ -175,21 +160,18 @@ struct LinkPreviewTimelineTests {
     /// so the silence is the event's.
     @Test(arguments: [true, false])
     func aRoomThatTurnedPreviewsOffAsksForNone(disabled: Bool) async throws {
-        // Arrange
         let setting = ListsMessage(
             "$previews", in: Self.room, from: ListsStore.alice, type: "org.matrix.room.preview_urls", content: #"{"disable":\#(disabled)}"#,
             at: 1_700_000_000_000, stateKey: "")
         let scene = try await PreviewScene.make(Self.messages(10, links: [9]), state: [setting])
         let timeline = scene.window.timeline
 
-        // Act
         timeline.viewportChanged()
         await scene.previews.untilSettled()
         let asked = scene.source.asked
         let read = timeline.rowContext.room.previewSetting
         scene.close()
 
-        // Assert
         #expect(read == (disabled ? .turnedOff : .allowed))
         #expect(asked == (disabled ? [] : ["https://example.com/9"]))
     }
@@ -197,7 +179,6 @@ struct LinkPreviewTimelineTests {
     /// Revocation is visible in the real table's next frame while an older preview reply is still in flight.
     @Test(arguments: [false, true])
     func removingTheLastLinkOrRevokingRoomPolicyClearsTheCards(revokeWithRoomState: Bool) async throws {
-        // Arrange
         let first = "https://example.com/kept"
         let late = "https://example.com/late"
         let rowID = TimelineRowID.item(.event(try EventId("$m9")))
@@ -223,7 +204,6 @@ struct LinkPreviewTimelineTests {
         scene.scroll(toY: timeline.table.rect(ofRow: index).maxY + 120)
         let before = scene.reading()
 
-        // Act
         if revokeWithRoomState {
             let setting = ListsMessage(
                 "$denied", in: Self.room, from: ListsStore.alice, type: "org.matrix.room.preview_urls", content: #"{"disable":true}"#,
@@ -249,7 +229,6 @@ struct LinkPreviewTimelineTests {
         await scene.previews.untilSettled()
         scene.window.layout()
 
-        // Assert
         #expect(revoked == true && revokedHeight < shownHeight)
         #expect(scene.previews.cards(for: rowID).isEmpty)
         #expect(timeline.table.rect(ofRow: changed).height == revokedHeight)
@@ -267,17 +246,14 @@ struct LinkPreviewTimelineTests {
     /// Messages far from the viewport never ask: in a long room pinned to its newest message, only links within a screen
     /// of what is visible are asked for.
     @Test func messagesFarFromTheViewportNeverAsk() async throws {
-        // Arrange
         let scene = try await PreviewScene.make(Self.messages(120, links: Set(0..<120)), answers: [:])
 
         let timeline = scene.window.timeline
         let viewport = timeline.scrollView.contentView.documentVisibleRect
         let near = timeline.table.rows(in: viewport.insetBy(dx: 0, dy: -viewport.height * TimelineLinkPreviews.nearScreens))
 
-        // Act
         await scene.previews.untilSettled()
 
-        // Assert
         #expect(!scene.source.asked.contains("https://example.com/0"))
         #expect(scene.source.asked.contains("https://example.com/119"))
         #expect(scene.source.asked.count <= near.length)

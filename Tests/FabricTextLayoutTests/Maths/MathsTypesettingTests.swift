@@ -16,15 +16,12 @@ struct MathsTypesettingTests {
     /// flush with it while the narrower part is centred; a nested fraction sets its parts a style smaller, entirely
     /// above the outer bar.
     @Test func fractionsSetNumeratorOverDenominator() throws {
-        // Arrange
         let theta = MathsProbe.ruleThickness
 
-        // Act
         let simple = try MathsProbe.box(#"\frac{a}{b}"#)
         let wide = try MathsProbe.box(#"\frac{abc}{d}"#)
         let nested = try MathsProbe.box(#"\frac{\frac{a}{b}}{c}"#)
 
-        // Assert
         let bar = try #require(MathsProbe.rules(in: simple).first)
         let numerator = MathsProbe.ink(of: try MathsProbe.glyph(MathsProbe.italic("a"), in: simple))
         let denominator = MathsProbe.ink(of: try MathsProbe.glyph(MathsProbe.italic("b"), in: simple))
@@ -53,18 +50,15 @@ struct MathsTypesettingTests {
     /// stacks both at the same x where the x ends, sub2 down and four rule thicknesses apart by rule 18e, and `e^{i\pi}`
     /// sets the whole group as the superscript.
     @Test func subAndSuperscriptsShiftAndShrink() throws {
-        // Arrange
         let scriptSize = MathsProbe.size * 0.7
         let two = "2"
 
-        // Act
         let squared = try MathsProbe.box("x^2", mode: .inline)
         let displaySquared = try MathsProbe.box("x^2", mode: .display)
         let indexed = try MathsProbe.box("x_i", mode: .inline)
         let both = try MathsProbe.box("x_i^2", mode: .inline)
         let euler = try MathsProbe.box(#"e^{i\pi}"#, mode: .inline)
 
-        // Assert
         let base = try MathsProbe.glyph(MathsProbe.italic("x"), in: squared)
         let exponent = try MathsProbe.glyph(two, in: squared)
         #expect(exponent.size == scriptSize)
@@ -95,15 +89,12 @@ struct MathsTypesettingTests {
     /// least a rule thickness of clearance; the sign of `\sqrt{\frac{a}{b}}` is taller; `\sqrt[3]{x}` sets the 3 at
     /// script-script size in the sign's notch: left of the radicand, right of the sign's start, above its foot.
     @Test func rootsDrawTheRadicalOverTheRadicand() throws {
-        // Arrange
         let theta = MathsProbe.ruleThickness
 
-        // Act
         let root = try MathsProbe.box(#"\sqrt{x}"#, mode: .inline)
         let tall = try MathsProbe.box(#"\sqrt{\frac{a}{b}}"#, mode: .inline)
         let cube = try MathsProbe.box(#"\sqrt[3]{x}"#, mode: .inline)
 
-        // Assert
         let radicand = try MathsProbe.glyph(MathsProbe.italic("x"), in: root)
         let radicandInk = MathsProbe.ink(of: radicand)
         let overbar = try #require(MathsProbe.rules(in: root).first)
@@ -135,12 +126,10 @@ struct MathsTypesettingTests {
     /// operation in a script; `\sum` takes its limits above and below in display style and beside in text style,
     /// `\int` beside in both, and `\prod` is larger in display style.
     @Test func operatorsAndRelationsTakeTeXSpacing() throws {
-        // Arrange
         let medium = 4 * MathsProbe.mu()
         let thick = 5 * MathsProbe.mu()
         let thin = 3 * MathsProbe.mu()
 
-        // Act
         let gaps = try [
             (#"a+b"#, "+"), (#"a\times b"#, "\u{00D7}"), (#"a=b"#, "="), (#"a\le b"#, "\u{2264}"), (#"a\neq b"#, "\u{2260}"),
             (#"a\to b"#, "\u{2192}"),
@@ -155,7 +144,6 @@ struct MathsTypesettingTests {
         let displayProduct = try MathsProbe.box(#"\prod"#, mode: .display)
         let textProduct = try MathsProbe.box(#"\prod"#, mode: .inline)
 
-        // Assert
         #expect(gaps.map(\.before) == gaps.map(\.after))
         #expect(gaps.prefix(2).allSatisfy { abs($0.before - medium) < Self.epsilon })
         #expect(gaps.suffix(4).allSatisfy { abs($0.before - thick) < Self.epsilon })
@@ -208,12 +196,10 @@ struct MathsTypesettingTests {
     /// symbol, the same formula with a hundred terms makes none more (the same count at n and 10n), and typesetting it
     /// again makes none.
     @Test func glyphRunsAreMeasuredOncePerThread() throws {
-        // Arrange
         let cache = MathsThreadCache.current
         let ten = Array(repeating: "x+y", count: 10).joined(separator: "+")
         let hundred = Array(repeating: "x+y", count: 100).joined(separator: "+")
 
-        // Act
         let before = cache.runsMade
         let shortBox = try MathsProbe.box(ten)
         let afterTen = cache.runsMade
@@ -222,7 +208,6 @@ struct MathsTypesettingTests {
         _ = try MathsProbe.box(ten)
         let again = cache.runsMade
 
-        // Assert
         #expect(afterTen - before <= 3)
         #expect(afterHundred == afterTen)
         #expect(again == afterTen)

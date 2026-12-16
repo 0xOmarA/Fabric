@@ -50,7 +50,6 @@ struct ImagePackCompositionTests {
     /// pack is offered in an unrelated room as enabled globally. "Stop using everywhere" then sends the document without
     /// the party room's map, keeping the rest, and the unrelated room no longer offers the pack.
     @Test func usingAPackEverywhereOffersItInOtherRoomsAndStoppingRemovesOnlyItsReference() async throws {
-        // Arrange
         let before = #"{"rooms":{"!other:fabric.test":{"k":{"x":1}}},"org.example":true}"#
         let enabled = #"{"rooms":{"!other:fabric.test":{"k":{"x":1}},"!room1:fabric.test":{"":{}}},"org.example":true}"#
         let open = try await OpenWindow.launch(rooms: 2, state: [1: [SceneState(type: "m.room.image_pack", content: Self.partyContent)]]) { scene, _ in
@@ -59,7 +58,6 @@ struct ImagePackCompositionTests {
         await open.waitUntilOwned()
         let surface = open.session.surface
 
-        // Act
         let packs = surface.imagePacks
         let used = await open.scene.settled { await packs.useEverywhere(Self.partyPack) }
         try await Self.untilEditEnds(used == .recorded, reading: Self.roomsPath, after: 0, in: open)
@@ -76,7 +74,6 @@ struct ImagePackCompositionTests {
         let notEverywhere = try await open.scene.settled(throwing: { try await packs.isUsedEverywhere(Self.partyPack) })
         await open.close()
 
-        // Assert
         #expect(used == .recorded)
         #expect(stopped == .recorded)
         #expect(writes.count == 2)
@@ -91,7 +88,6 @@ struct ImagePackCompositionTests {
     /// A reference to a room the account has left is listed as unresolved, and "Stop using everywhere" on it sends the
     /// document without it, although the store does not follow that room any more.
     @Test func stoppingAPackOfALeftRoomRemovesItsUnresolvedReference() async throws {
-        // Arrange
         let before = #"{"rooms":{"!room1:fabric.test":{"":{}},"!other:fabric.test":{"k":{}}}}"#
         let after = #"{"rooms":{"!other:fabric.test":{"k":{}}}}"#
         let open = try await OpenWindow.launch(rooms: 2, state: [1: [SceneState(type: "m.room.image_pack", content: Self.partyContent)]]) { scene, account in
@@ -102,7 +98,6 @@ struct ImagePackCompositionTests {
         let surface = open.session.surface
         let listed = await Self.references(in: open) { !$0.isEmpty }
 
-        // Act
         let packs = surface.imagePacks
         let stopped = await open.scene.settled { await packs.stopUsingEverywhere(Self.partyPack) }
         try await Self.untilEditEnds(stopped == .recorded, reading: Self.roomsPath, after: 0, in: open)
@@ -110,7 +105,6 @@ struct ImagePackCompositionTests {
         let remaining = writes.isEmpty ? nil : await Self.references(in: open) { !$0.contains { $0.id == Self.partyPack } }
         await open.close()
 
-        // Assert
         #expect(listed?.first { $0.id == Self.partyPack }?.resolution == .unresolved(.roomNotJoined))
         #expect(stopped == .recorded)
         #expect(writes.count == 1)
@@ -122,7 +116,6 @@ struct ImagePackCompositionTests {
     /// `PUT`s), then uploads a picked file (`POST /media/v1/create`, `PUT /upload/{server}/{mediaId}`) and adds it under
     /// its shortcode; once sync echoes the event, the room's packs read back the new pack with the uploaded image.
     @Test func creatingAPackAndAddingAnUploadedImageShowsItInTheRoomsPacks() async throws {
-        // Arrange
         let packPath = "/_matrix/client/v3/rooms/!room0:fabric.test/state/m.room.image_pack/party"
         let created = #"{"images":{},"pack":{"display_name":"Party"}}"#
         let filled = #"{"images":{"wave":{"url":"mxc:@fabric.test/upload1","body":"Wave"}},"pack":{"display_name":"Party"}}"#
@@ -138,7 +131,6 @@ struct ImagePackCompositionTests {
         try Data([0x89, 0x50, 0x4E, 0x47]).write(to: file)
         let pack = ImagePackID(room: Self.home, stateKey: "party")
 
-        // Act
         let editor = surface.packEditor
         let creation = await open.scene.settled { await editor.create(in: Self.home, displayName: "Party", avatar: nil, usage: nil) }
         try await Self.untilEditEnds(creation == .recorded(pack, warnings: []), reading: packPath, after: 0, in: open)
@@ -159,7 +151,6 @@ struct ImagePackCompositionTests {
         let uploads = open.scene.transport.requests(.put, "/_matrix/media/v3/upload/fabric.test/upload1")
         await open.close()
 
-        // Assert
         #expect(creation == .recorded(pack, warnings: []))
         #expect(try Self.body(createWrite?.body) == (try Self.value(created)))
         #expect(addition == .recorded(pack, warnings: []))

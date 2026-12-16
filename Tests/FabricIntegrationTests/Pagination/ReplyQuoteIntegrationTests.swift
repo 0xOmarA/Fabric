@@ -18,7 +18,6 @@ struct ReplyQuoteIntegrationTests {
     /// for once and stays out of the timeline's rows.
     @Test func replyToUnstoredMessageFetchesItFromTuwunelAndTheQuoteResolves() async throws {
         try await HistoryFixture.with { fixture in
-            // Arrange
             let room = try await fixture.sharedRoom(name: "reply quote")
             let target = try await fixture.bob.sendText("lunch at noon?", to: room)
             try await fixture.bobSends(5, prefix: "filler", in: room)
@@ -30,11 +29,9 @@ struct ReplyQuoteIntegrationTests {
                 ])
             try await fixture.syncer.sync(limit: 1)
 
-            // Act
             let observed = try await Self.observeQuote(fixture: fixture, room: room)
             let fetches = try await fixture.fabricRequests(startingWith: "/event/\(target.rawValue)")
 
-            // Assert
             #expect(observed.placeholder == .missing(.fetching))
             #expect(observed.quote?.event == target)
             if case .shown(.message(let message))? = observed.quote?.target {

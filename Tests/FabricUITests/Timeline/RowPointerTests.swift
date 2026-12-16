@@ -128,7 +128,6 @@ struct RowPointerTests {
     /// Out of the window the hover bar lingers (`hoverBarLinger`) before the row lets its look go.
     @Test(arguments: PointerPath.Order.allCases)
     func onlyTheRowUnderThePointerIsLitAndAMoveLaysNothingOut(order: PointerPath.Order) async throws {
-        // Arrange
         let scene = try await Self.scene()
         let window = scene.window
         let first = try Self.rowView("$first", in: window)
@@ -142,7 +141,6 @@ struct RowPointerTests {
         let layoutsBefore = Self.layouts(in: window)
         let lookChanges = { window.rowViews().values.reduce(0) { $0 + $1.hoverLookChanges } }
 
-        // Act
         var seen: [String] = ["first: \(Self.lit(in: window)), gutter \(gutter())"]
         var looks: [Int] = []
         for (name, point) in [("more", inMore), ("along more", alongMore), ("outside", NSPoint(x: -40, y: inMore.y))] {
@@ -157,7 +155,6 @@ struct RowPointerTests {
         let laidOut = Self.layouts(in: window) - layoutsBefore
         await Self.close(scene)
 
-        // Assert
         #expect(
             seen == [
                 "first: [\"$first\"], gutter false", "more: [\"$more\"], gutter true", "along more: [\"$more\"], gutter true", "outside: [], gutter false",
@@ -169,7 +166,6 @@ struct RowPointerTests {
     /// Scrolling under a pointer resting on a message: the message now under the pointer is the one lit, and only it.
     @Test(arguments: [LayoutDirection.leftToRight, .rightToLeft])
     func afterAScrollTheRowUnderTheRestingPointerIsTheOneLit(direction: LayoutDirection) async throws {
-        // Arrange
         let scene = try await HoverScene.make(direction: direction, messages: 40)
         let window = scene.window
         let pointer = PointerPath(window: window.window, order: .exitsFirst)
@@ -178,13 +174,11 @@ struct RowPointerTests {
         window.timeline.pointerSource = { resting }
         let before = Self.lit(in: window)
 
-        // Act
         scene.scroll(by: 160)
         let after = Self.lit(in: window)
         let under = scene.rowItem(under: resting)
         await scene.close()
 
-        // Assert
         let underEvent: String? = if case .item(.event(let event))? = under?.id { event.rawValue } else { nil }
         #expect(before.count == 1)
         #expect(underEvent != nil && after == [underEvent!], "lit \(after), under the pointer \(String(describing: underEvent)), before \(before)")
@@ -231,13 +225,11 @@ struct RowPointerTests {
     /// made in the test process's, so the selected row is told the direction under test.
     @Test(arguments: [LayoutDirection.leftToRight, .rightToLeft])
     func aKeyboardSelectionDrawsSlacksRing(direction: LayoutDirection) async throws {
-        // Arrange
         let scene = try await Self.scene(direction: direction)
         let window = scene.window
         let table = window.timeline.table
         let arrow = try #require(TimelineClickSelectionTests.downArrow(in: window.window))
 
-        // Act
         window.window.makeFirstResponder(table)
         table.keyDown(with: arrow)
         let selected = try #require(table.selectedRowIndexes.first.flatMap { table.rowView(atRow: $0, makeIfNecessary: false) as? TimelineRowView })
@@ -253,7 +245,6 @@ struct RowPointerTests {
         let afterFocusLeft = selected.selectionLook
         await Self.close(scene)
 
-        // Assert
         let ring = try #require(look, "no selection look")
         #expect(ring.ring == bounds.insetBy(dx: 4, dy: 4), "ring \(ring.ring) in \(bounds)")
         #expect(ring.ringWidth == 1 && ring.ringRadius == 8)
@@ -266,7 +257,6 @@ struct RowPointerTests {
     /// Over a reply's context and the thread root's replies bar the pointer is the hand; a press with its release over
     /// the part acts once, a press dragged off before its release does nothing, and a press alone does nothing.
     @Test func replyPartsShowTheHandAndActOnReleaseOverThem() async throws {
-        // Arrange
         let scene = try await Self.scene()
         let window = scene.window
         let reply = try Self.rowView("$reply", in: window)
@@ -277,7 +267,6 @@ struct RowPointerTests {
         let bar = Self.middle(of: root.repliesBar.bounds, in: root.repliesBar)
         let away = NSPoint(x: bar.x, y: bar.y + 80)
 
-        // Act
         let shapes = [reply.replyContext.click.shape(at: context), root.repliesBar.click.shape(at: bar)]
         let pressOnly = try Self.mouse(.leftMouseDown, at: context, in: window)
         window.window.contentView?.hitTest(context)?.mouseDown(with: pressOnly)
@@ -291,7 +280,6 @@ struct RowPointerTests {
         let opened = window.actions.interactions.suffix(1).map { "\($0.interaction)" }
         await Self.close(scene)
 
-        // Assert
         #expect(shapes == [.pointingHand, .pointingHand])
         #expect(afterPressOnly == 0, "a press alone acted")
         #expect(originals == 1, "the context acted \(originals) times for one click and one dragged off")
@@ -304,7 +292,6 @@ struct RowPointerTests {
     /// One click on a picture, on its name, or on a file's card opens it, as Slack's do, and the pointer over each is the
     /// hand; a press dragged off opens nothing.
     @Test func oneClickOpensAPictureAndAFileWithTheHand() async throws {
-        // Arrange
         let scene = try await Self.scene()
         let window = scene.window
         let picture = try Self.rowView("$picture", in: window)
@@ -313,7 +300,6 @@ struct RowPointerTests {
         let name = Self.middle(of: try #require(picture.openTargetFrame, "no name target"), in: picture)
         let card = Self.middle(of: try #require(file.openTargetFrame, "no card target"), in: file)
 
-        // Act
         let shapes = [
             picture.mediaBox.click.shape(at: box), picture.openTargetClick.shape(at: name), file.openTargetClick.shape(at: card),
         ]
@@ -325,7 +311,6 @@ struct RowPointerTests {
         let performed = window.actions.performed
         await Self.close(scene)
 
-        // Assert
         #expect(shapes == [.pointingHand, .pointingHand, .pointingHand])
         #expect(afterDraggedOff == 0)
         #expect(
@@ -341,14 +326,12 @@ struct RowPointerTests {
     /// The name row's time and a continuation's gutter time each carry Slack's time tooltip, the time with its seconds,
     /// over where the time is drawn; the gutter time's lies over the gutter while the row is hovered.
     @Test func everyTimeCarriesSlacksTimeTooltip() async throws {
-        // Arrange
         let scene = try await Self.scene()
         let window = scene.window
         let first = try Self.rowView("$first", in: window)
         let more = try Self.rowView("$more", in: window)
         PointerPath(window: window.window).move(to: Self.middle(of: NSRect(x: 300, y: more.bounds.midY, width: 0, height: 0), in: more))
 
-        // Act
         let firstTip = first.timeToolTip
         let moreTip = more.timeToolTip
         let firstHelp = first.timeLink.accessibilityHelp()
@@ -357,7 +340,6 @@ struct RowPointerTests {
         let gutterTime = more.drawnLines.first { $0.style == .gutterTime }?.frame
         await Self.close(scene)
 
-        // Assert
         let calendar = Calendar.autoupdatingCurrent
         let seconds = Date.FormatStyle(locale: Locale(identifier: "en_US"), calendar: calendar, timeZone: calendar.timeZone).hour().minute().second()
         let plain = { (text: String?) in text.map { TranscriptRowTests.withoutIsolates($0).replacingOccurrences(of: "\u{202F}", with: " ") } }
@@ -372,7 +354,6 @@ struct RowPointerTests {
     /// The pointer on a time underlines it at once and finds Slack's tooltip there, which waits about a second; off the
     /// time, in the same row, neither.
     @Test func theTimeUnderlinesAndOffersItsTooltipUnderThePointer() async throws {
-        // Arrange
         let scene = try await Self.scene()
         let window = scene.window
         let first = try Self.rowView("$first", in: window)
@@ -381,7 +362,6 @@ struct RowPointerTests {
         let offTime = Self.middle(of: NSRect(x: time.maxX + 200, y: time.midY, width: 0, height: 0), in: first)
         let path = PointerPath(window: window.window)
 
-        // Act
         path.move(to: onTime)
         let underlinedOn = first.timeUnderlined
         let tipOn = Tooltips.tooltip(at: onTime, in: window.window)
@@ -390,7 +370,6 @@ struct RowPointerTests {
         let tipOff = Tooltips.tooltip(at: offTime, in: window.window)
         await Self.close(scene)
 
-        // Assert
         #expect(underlinedOn)
         #expect(!underlinedOff)
         #expect(tipOn?.1.title == first.timeToolTip?.text && tipOn?.1.delay == MotionToken.timeTooltipDelay.seconds)
@@ -401,7 +380,6 @@ struct RowPointerTests {
     /// The pointer on a picture shows Download and More over its top trailing corner, which save the file and open the
     /// message's menu; off the picture they go.
     @Test func aHoveredPictureOffersDownloadAndMore() async throws {
-        // Arrange
         let scene = try await Self.scene()
         let window = scene.window
         let picture = try Self.rowView("$picture", in: window)
@@ -409,7 +387,6 @@ struct RowPointerTests {
         let path = PointerPath(window: window.window)
         let buttons = picture.pictureButtons
 
-        // Act
         path.move(to: Self.middle(of: box, in: picture))
         let shown = !buttons.isHidden
         let frame = buttons.frame
@@ -422,7 +399,6 @@ struct RowPointerTests {
         let hiddenOff = buttons.isHidden
         await Self.close(scene)
 
-        // Assert
         #expect(shown)
         #expect(frame.maxX == box.maxX - MediaHoverButtons.Metrics.inset && frame.minY == box.minY + MediaHoverButtons.Metrics.inset)
         #expect(frame.size == CGSize(width: 58, height: 28))
@@ -434,17 +410,14 @@ struct RowPointerTests {
     /// A sender's picture and name track the pointer over their own bounds: an unclipped view's visible rect spans its
     /// whole row, which would rest the pointer on the picture, and open the profile card, from anywhere in the row.
     @Test func theSendersTargetsTrackOnlyTheirOwnBounds() async throws {
-        // Arrange
         let scene = try await Self.scene()
         let first = try Self.rowView("$first", in: scene.window)
 
-        // Act
         let targets = first.subviews.compactMap { $0 as? SenderTargetView }.filter { !$0.isHidden }
         for target in targets { target.updateTrackingAreas() }
         let areas = targets.flatMap { target in target.trackingAreas.filter { $0.owner === target }.map { (target.bounds, $0) } }
         await Self.close(scene)
 
-        // Assert
         #expect(targets.count == 2)
         #expect(!areas.isEmpty && areas.allSatisfy { bounds, area in !area.options.contains(.inVisibleRect) && area.rect == bounds })
     }

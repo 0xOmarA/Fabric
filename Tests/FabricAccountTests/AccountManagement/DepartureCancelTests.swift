@@ -17,7 +17,6 @@ struct DepartureCancelTests {
     /// withdrawal removes the intent before the run is cancelled, and the run's answer after the cancellation (a row
     /// that is gone, which reads as succeeded) becomes a cancelled departure that never enters the journal.
     @Test func aRowTheUserCancelRemovedReadsCancelledAndNeverEntersTheJournal() async throws {
-        // Arrange
         let account = try AccountDepartureTests.account
         let runner = WithdrawableRunner(withdrawal: .removed, endOnceCancelled: .ended(.succeeded))
         let journal = RecordingJournal(stage: .loggingOut(.stoppingOwners))
@@ -27,11 +26,9 @@ struct DepartureCancelTests {
         async let outcome = departure.depart(LogoutAllOperation(), consent: consent, responder: CancellingResponder()) { seen.append($0) }
         await runner.queued()
 
-        // Act
         let cancelled = await departure.cancel()
         let ended = await outcome
 
-        // Assert
         #expect(cancelled == .removed)
         #expect(ended == .stayed(.ended(.cancelled)))
         #expect(journal.entries.isEmpty)
@@ -43,7 +40,6 @@ struct DepartureCancelTests {
     /// A cancel that comes too late (the request may already have left) leaves the run's own end: the departure answers
     /// how the run ended after its cancellation, and the user is told the cancel came too late.
     @Test func aCancelTooLateLeavesTheRunsOwnEnd() async throws {
-        // Arrange
         let account = try AccountDepartureTests.account
         let runner = WithdrawableRunner(withdrawal: .tooLate, endOnceCancelled: .interrupted(.mayHaveLeft))
         let journal = RecordingJournal(stage: .loggingOut(.stoppingOwners))
@@ -52,11 +48,9 @@ struct DepartureCancelTests {
         async let outcome = departure.depart(DeactivateAccountOperation(erasure: .keepContent), consent: consent, responder: CancellingResponder())
         await runner.queued()
 
-        // Act
         let cancelled = await departure.cancel()
         let ended = await outcome
 
-        // Assert
         #expect(cancelled == .tooLate)
         #expect(ended == .stayed(.interrupted(.mayHaveLeft)))
         #expect(journal.entries.isEmpty)
@@ -66,19 +60,16 @@ struct DepartureCancelTests {
     /// the outcome sheet's Cancel Request withdraws that same intent afterwards. Before any departure there is nothing
     /// to cancel.
     @Test func cancelRequestAfterARunEndedQueuedWithdrawsItsIntent() async throws {
-        // Arrange
         let account = try AccountDepartureTests.account
         let runner = WithdrawableRunner(withdrawal: .removed, endOnceCancelled: .interrupted(.held(.queued)), endsAtOnce: true)
         let journal = RecordingJournal(stage: .loggingOut(.stoppingOwners))
         let departure = AccountDeparture(account: account, runner: runner, journal: journal, session: StandingSession(), time: ManualTimeSource().timeSource)
         let consent = DestructiveConsent(confirming: .account(account))
 
-        // Act
         let early = await departure.cancel()
         let ended = await departure.depart(LogoutAllOperation(), consent: consent, responder: CancellingResponder())
         let request = await departure.cancel()
 
-        // Assert
         #expect(early == .nothingToCancel)
         #expect(ended == .stayed(.interrupted(.held(.queued))))
         #expect(request == .removed)
@@ -95,7 +86,6 @@ struct DepartureCancelTests {
         RaceCase(hold: .queued, second: .noIntent),
     ])
     func aCancelThatRacedTheInsertWithdrawsTheWrittenIntentAgain(_ race: RaceCase) async throws {
-        // Arrange
         let account = try AccountDepartureTests.account
         let runner = WithdrawableRunner(withdrawals: [.noIntent, race.second], endOnceCancelled: .interrupted(.held(race.hold)))
         let journal = RecordingJournal(stage: .loggingOut(.stoppingOwners))
@@ -104,11 +94,9 @@ struct DepartureCancelTests {
         async let outcome = departure.depart(LogoutAllOperation(), consent: consent, responder: CancellingResponder())
         await runner.queued()
 
-        // Act
         let cancelled = await departure.cancel()
         let ended = await outcome
 
-        // Assert
         #expect(cancelled == .nothingToCancel)
         #expect(ended == .stayed(.ended(.cancelled)))
         #expect(runner.withdrawn.count == 2)
@@ -125,7 +113,6 @@ struct DepartureCancelTests {
         LateCase(second: .failed(.busy), ended: .stayed(.interrupted(.held(.queued)))),
     ])
     func aSecondWithdrawalThatFailsToRemoveTheRacedIntentNeverReadsCancelled(_ late: LateCase) async throws {
-        // Arrange
         let account = try AccountDepartureTests.account
         let runner = WithdrawableRunner(withdrawals: [.noIntent, late.second], endOnceCancelled: .interrupted(.held(.queued)))
         let journal = RecordingJournal(stage: .loggingOut(.stoppingOwners))
@@ -134,11 +121,9 @@ struct DepartureCancelTests {
         async let outcome = departure.depart(DeactivateAccountOperation(erasure: .keepContent), consent: consent, responder: CancellingResponder())
         await runner.queued()
 
-        // Act
         _ = await departure.cancel()
         let ended = await outcome
 
-        // Assert
         #expect(ended == late.ended)
         #expect(runner.withdrawn.count == 2)
         #expect(journal.entries.isEmpty)
@@ -146,11 +131,9 @@ struct DepartureCancelTests {
 
     /// The receipts holder keeps at most `capacity` receipts, dropping the oldest, and a receipt is taken once.
     @Test func operationReceiptsKeepAtMostTheirCapacityAndAreTakenOnce() {
-        // Arrange
         let receipts = OperationReceipts()
         let traces = (0..<(OperationReceipts.capacity + 3)).map { _ in TraceID.random() }
 
-        // Act
         for trace in traces {
             receipts.record(.identityServerUnbind(.noSupport), for: trace)
         }
@@ -159,7 +142,6 @@ struct DepartureCancelTests {
         let newest = receipts.take(for: traces[traces.count - 1])
         let again = receipts.take(for: traces[traces.count - 1])
 
-        // Assert
         #expect(held == OperationReceipts.capacity)
         #expect(oldest == nil)
         #expect(newest == .identityServerUnbind(.noSupport))
@@ -170,18 +152,15 @@ struct DepartureCancelTests {
     /// Erasing is withheld by a server before v1.10 and permitted from it; keeping the content is permitted on both; the
     /// named identity server survives the intent's JSON form, and an older payload without one reads as the remembered.
     @Test func erasingNeedsV110AndTheIdentityServerSurvivesThePayload() throws {
-        // Arrange
         let older = ServerFactsExamples.policy(versions: ["v1.9"])
         let modern = ServerFactsExamples.policy(versions: ["v1.10"])
         let named = DeactivateAccountOperation(erasure: .eraseContent, identityServer: .named("id.example.org"))
         let keeping = DeactivateAccountOperation(erasure: .keepContent)
 
-        // Act
         let permissions = [named.permission(under: older), named.permission(under: modern), keeping.permission(under: older)]
         let decoded = try DeactivateAccountOperation(json: try JSONDocument.parse(named.jsonValue().encoded()).root)
         let legacy = try DeactivateAccountOperation(json: try JSONDocument.parse(Array(#"{"erasure":"keepContent"}"#.utf8)).root)
 
-        // Assert
         #expect(permissions == [.withheld(.specVersion(MatrixVersion(major: 1, minor: 10))), .permitted, .permitted])
         #expect(decoded == named)
         #expect(legacy == keeping)

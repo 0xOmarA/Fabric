@@ -20,7 +20,6 @@ struct ThreadListTests {
     /// A root with two replies: the thread list shows the root's message with two replies and the second reply as the
     /// latest, and the main timeline shows the root (marked as a thread root) but neither reply.
     @Test func threadListShowsRootsAndMainTimelineHidesReplies() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Threads", members: [PresentationStore.alice])
         try await store.sync([
@@ -31,7 +30,6 @@ struct ThreadListTests {
         let frames = TestFrames()
         let context = store.timelineContext(frames: frames)
 
-        // Act
         let threads = ThreadListModel(
             room: Self.room, own: PresentationStore.own, reader: store.readers, feed: store.feed, scheduler: frames, formatter: context.formatter,
             history: ScriptedThreadHistory([.notOwned]), events: RecordingFetches(), clock: ManualClock())
@@ -44,7 +42,6 @@ struct ThreadListTests {
         let mainEvents = main.rows.compactMap { row -> EventId? in if case .item(.event(let event)) = row.id { event } else { nil } }
         let rootRow = main.rows.first { $0.id == .item(.event(try! EventId("$root"))) }
 
-        // Assert
         #expect(list.items.map(\.id) == [try EventId("$root")])
         #expect(list.items.first?.replies == .exact(2))
         #expect(list.items.first?.latest == (try EventId("$reply2")))
@@ -57,7 +54,6 @@ struct ThreadListTests {
     /// A late joiner holds two replies of a thread but not its root (C89): the list shows the thread with a loading
     /// placeholder for the root, fetches the root once by ID, and then shows the fetched root's message.
     @Test func threadWithUnstoredRootShowsPlaceholderThenFetchedRoot() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Threads", members: [PresentationStore.alice])
         try await store.sync([Self.reply("$reply1", body: "tuesday", at: 1_700_000_200_000), Self.reply("$reply2", body: "works for me", at: 1_700_000_300_000)])
@@ -68,7 +64,6 @@ struct ThreadListTests {
         let frames = TestFrames()
         let context = store.timelineContext(frames: frames)
 
-        // Act
         let threads = ThreadListModel(
             room: Self.room, own: PresentationStore.own, reader: store.readers, feed: store.feed, scheduler: frames, formatter: context.formatter,
             history: ScriptedThreadHistory([.notOwned]), events: store.loader(server: server), clock: ManualClock())
@@ -78,7 +73,6 @@ struct ThreadListTests {
         let resolved = Self.items(of: threads).first
         await store.release()
 
-        // Assert
         #expect(placeholder == .missing(.fetching))
         #expect(resolved?.id == root)
         #expect(resolved?.replies == .exact(2))
@@ -94,7 +88,6 @@ struct ThreadListTests {
     /// DC 8.5 "Thread list": opening the list asks the server's thread list from the most recent thread and follows
     /// `next_batch` until it fetched a page of rows (two pages of 50), never asking for the third page.
     @Test func openingTheListFetchesServerPagesUntilAPageOfRows() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Threads", members: [PresentationStore.alice])
         let first = try PaginationToken("threads-1")
@@ -106,13 +99,11 @@ struct ThreadListTests {
         ])
         let frames = TestFrames()
 
-        // Act
         let threads = ThreadListModel(
             room: Self.room, own: PresentationStore.own, reader: store.readers, feed: store.feed, scheduler: frames,
             formatter: store.timelineContext(frames: frames).formatter, history: history, events: RecordingFetches(), clock: ManualClock())
         await untilChanged({ threads.fetch }, from: .fetching)
 
-        // Assert
         #expect(threads.fetch == .complete(pages: 2))
         #expect(history.requests == [nil, first])
         await store.release()
@@ -120,7 +111,6 @@ struct ThreadListTests {
 
     /// The server's last page (no `next_batch`) ends the fetch after one request.
     @Test func serverListEndsAtItsLastPage() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Threads", members: [PresentationStore.alice])
         let history = ScriptedThreadHistory([
@@ -128,13 +118,11 @@ struct ThreadListTests {
         ])
         let frames = TestFrames()
 
-        // Act
         let threads = ThreadListModel(
             room: Self.room, own: PresentationStore.own, reader: store.readers, feed: store.feed, scheduler: frames,
             formatter: store.timelineContext(frames: frames).formatter, history: history, events: RecordingFetches(), clock: ManualClock())
         await untilChanged({ threads.fetch }, from: .fetching)
 
-        // Assert
         #expect(threads.fetch == .complete(pages: 1))
         #expect(history.requests == [nil])
         await store.release()
@@ -143,19 +131,16 @@ struct ThreadListTests {
     /// While another process owns the account the first request answers `notOwned` and the fetch stops there; the
     /// list keeps showing the store's threads.
     @Test func anotherOwnerStopsTheServerFetch() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Threads", members: [PresentationStore.alice])
         let history = ScriptedThreadHistory([.notOwned, .stored(FabricSync.ThreadListPage(roots: try Self.roots(3, from: 0), next: nil))])
         let frames = TestFrames()
 
-        // Act
         let threads = ThreadListModel(
             room: Self.room, own: PresentationStore.own, reader: store.readers, feed: store.feed, scheduler: frames,
             formatter: store.timelineContext(frames: frames).formatter, history: history, events: RecordingFetches(), clock: ManualClock())
         await untilChanged({ threads.fetch }, from: .fetching)
 
-        // Assert
         #expect(threads.fetch == .stopped(.notOwned))
         #expect(history.requests == [nil])
         await store.release()
@@ -170,7 +155,6 @@ struct ThreadListTests {
     /// arrived) asks the pagination controller for a thread-gap demand of that gap, never a room gap demand: thread gaps
     /// have their own rowids, so the same number read as a room gap named an unrelated gap of the room, or none.
     @Test func threadViewAsksForItsThreadGapNotARoomGap() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Threads", members: [PresentationStore.alice])
         try await store.syncLimited([TestMessage("$root", in: Self.room, body: "shall we meet?", at: 1_700_000_100_000)], prevBatch: "t1")
@@ -188,14 +172,12 @@ struct ThreadListTests {
             return
         }
 
-        // Act
         thread.loadOlder()
         let inFlight = thread.backward
         await pagination.untilWaiting()
         pagination.releaseAll(with: .threadFailing(gap, .connectivity))
         await untilChanged({ thread.backward }, from: inFlight)
 
-        // Assert
         #expect(thread.rows.first?.id == .item(.threadGap(gap)))
         #expect(inFlight == .loading(.thread(gap)))
         #expect(pagination.demands == [.threadGap(gap, targetReplies: try VisibleItemTarget(TimelineModel.pageTarget))])
@@ -207,7 +189,6 @@ struct ThreadListTests {
     /// first reply, by their names in the room, and the account apart, as "you". Alice roots; the account replies, then
     /// Bob, then Alice: the card's people are Alice and Bob, with the account.
     @Test func aCardNamesItsPeopleByTheirNamesAndTheAccountAsYou() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Threads", members: [PresentationStore.alice, PresentationStore.bob])
         let relation = #""m.relates_to":{"rel_type":"m.thread","event_id":"$root","is_falling_back":true,"m.in_reply_to":{"event_id":"$root"}}"#
@@ -220,7 +201,6 @@ struct ThreadListTests {
         let frames = TestFrames()
         let context = store.timelineContext(frames: frames)
 
-        // Act
         let threads = ThreadListModel(
             room: Self.room, own: PresentationStore.own, reader: store.readers, feed: store.feed, scheduler: frames, formatter: context.formatter,
             history: ScriptedThreadHistory([.notOwned]), events: RecordingFetches(), clock: ManualClock(), cardReplies: 1)
@@ -231,7 +211,6 @@ struct ThreadListTests {
             return
         }
 
-        // Assert
         #expect(list.cards.map { $0.people.map(\.user) } == [[PresentationStore.alice, PresentationStore.bob]])
         #expect(list.cards.map { $0.people.map { $0.name?.revealForDisplay() } } == [["Alice", "Bob"]])
         #expect(list.cards.map(\.withYou) == [true])
@@ -242,7 +221,6 @@ struct ThreadListTests {
     /// hidden; asked for more, the card shows all five, oldest first, and none hidden, read from the store alone (no
     /// root fetch, no server page). Another thread's card keeps its one reply.
     @Test func showMoreRepliesExpandsOneCardInPlaceFromTheStore() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Threads", members: [PresentationStore.alice])
         let other = #""m.relates_to":{"rel_type":"m.thread","event_id":"$other","is_falling_back":true,"m.in_reply_to":{"event_id":"$other"}}"#
@@ -266,7 +244,6 @@ struct ThreadListTests {
         let root = try EventId("$root")
         let before = Self.card(root, of: threads)
 
-        // Act
         let expanded = threads.showMoreReplies(of: root)
         if expanded {
             await frames.run { threads.statistics.applications == 2 }
@@ -274,7 +251,6 @@ struct ThreadListTests {
         let after = Self.card(root, of: threads)
         let otherCard = Self.card(try EventId("$other"), of: threads)
 
-        // Assert
         #expect(expanded)
         #expect(before.map(Self.replyEvents) == ["$r5"])
         #expect(before?.hidden == 4)

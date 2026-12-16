@@ -19,7 +19,6 @@ extension IdentityOperationTests {
     @Test
     func concurrentResetFromOtherDeviceAbortsBeforeDefaultKeyWrite() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
             let old = try #require(try await scenario.checker.check(keys: [identity.keyBase64]).defaultKey)
             let other = Recorded<DriverReset>()
@@ -28,11 +27,9 @@ extension IdentityOperationTests {
             }
             let mark = scenario.device.sender.requests.count
 
-            // Act
             let run = try await scenario.device.perform(try PreparedIdentityOperation.resetIdentity())
             let outcome = try await scenario.settled(run)
 
-            // Assert
             let reset = try #require(other.first)
             let report = try await scenario.checker.check(keys: [reset.key])
             let newKey = try #require(scenario.fabricDescribedKeyId())
@@ -58,7 +55,6 @@ extension IdentityOperationTests {
     @Test
     func concurrentResetDuringSecretWritesLeavesOtherDevicesSecretsIntact() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             _ = try await scenario.establishIdentity()
             let other = Recorded<DriverReset>()
             let written = Recorded<SecretDocuments>()
@@ -68,11 +64,9 @@ extension IdentityOperationTests {
             }
             let mark = scenario.device.sender.requests.count
 
-            // Act
             let run = try await scenario.device.perform(try PreparedIdentityOperation.resetIdentity())
             let outcome = try await scenario.settled(run)
 
-            // Assert
             let reset = try #require(other.first)
             let theirs = try #require(written.first)
             let final = try await scenario.crossSigningDocuments()
@@ -94,7 +88,6 @@ extension IdentityOperationTests {
     @Test
     func resetNeverEncryptsNewKeysUnderOldRecoveryKey() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
             let opened = Recorded<OpenedEntry>()
             scenario.device.sender.afterEvery { request in
@@ -106,12 +99,10 @@ extension IdentityOperationTests {
                 }
             }
 
-            // Act
             let reset = try PreparedIdentityOperation.resetIdentity()
             let outcome = try await scenario.settled(try await scenario.device.perform(reset))
             scenario.device.sender.stopObserving()
 
-            // Assert
             let report = try await scenario.checker.check(keys: [try IdentityScenario.base64(of: try #require(reset.recoveryKey))])
             let newKeys = Set(report.published.values)
             let afterwards = try await scenario.checker.opened(by: identity.keyBase64)
@@ -134,7 +125,6 @@ extension IdentityOperationTests {
     @Test
     func lostDefaultKeyResponseThenOtherDeviceResetNeverSwitchesToStaleKey() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
             let old = try #require(try await scenario.checker.check(keys: [identity.keyBase64]).defaultKey)
             let other = Recorded<DriverReset>()
@@ -144,11 +134,9 @@ extension IdentityOperationTests {
             let advanced = scenario.device.advances.count
             let mark = scenario.device.sender.requests.count
 
-            // Act
             let run = try await scenario.device.perform(try PreparedIdentityOperation.resetIdentity())
             let outcome = try await scenario.settled(run)
 
-            // Assert
             let reset = try #require(other.first)
             let report = try await scenario.checker.check(keys: [reset.key])
             let pointer = try await scenario.accountData("m.secret_storage.default_key")
@@ -175,7 +163,6 @@ extension IdentityOperationTests {
     @Test
     func lostDefaultKeyResponseThenOtherDevicePublishesSwitchesDefaultBackToOldKey() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
             let old = try #require(try await scenario.checker.check(keys: [identity.keyBase64]).defaultKey)
             let other = Recorded<String>()
@@ -185,11 +172,9 @@ extension IdentityOperationTests {
             let advanced = scenario.device.advances.count
             let mark = scenario.device.sender.requests.count
 
-            // Act
             let run = try await scenario.device.perform(try PreparedIdentityOperation.resetIdentity())
             let outcome = try await scenario.settled(run)
 
-            // Assert
             let master = try #require(other.first)
             let newKey = try #require(scenario.fabricDescribedKeyId())
             let report = try await scenario.checker.check(keys: [identity.keyBase64])
@@ -218,7 +203,6 @@ extension IdentityOperationTests {
     @Test
     func lostSecretWriteResponseThenOtherDevicePublishesRemovesOurEntriesAtStepFive() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
             let old = try #require(try await scenario.checker.check(keys: [identity.keyBase64]).defaultKey)
             let other = Recorded<String>()
@@ -228,11 +212,9 @@ extension IdentityOperationTests {
             let advanced = scenario.device.advances.count
             let mark = scenario.device.sender.requests.count
 
-            // Act
             let run = try await scenario.device.perform(try PreparedIdentityOperation.resetIdentity())
             let outcome = try await scenario.settled(run)
 
-            // Assert
             let master = try #require(other.first)
             let newKey = try #require(scenario.fabricDescribedKeyId())
             let report = try await scenario.checker.check(keys: [identity.keyBase64])
@@ -260,7 +242,6 @@ extension IdentityOperationTests {
     @Test
     func concurrentRecoveryKeyChangeIsDetectedNotClobbered() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
             let before = try await scenario.checker.check(keys: [identity.keyBase64])
             let theirs = Recorded<String>()
@@ -272,11 +253,9 @@ extension IdentityOperationTests {
             }
             let mark = scenario.device.sender.requests.count
 
-            // Act
             let run = try await scenario.device.perform(try PreparedIdentityOperation.changeRecoveryKey(to: .random))
             let outcome = try await scenario.settled(run)
 
-            // Assert
             let otherKey = try #require(theirs.first)
             let newKey = try #require(scenario.fabricDescribedKeyId())
             let after = try await scenario.checker.check(keys: [identity.keyBase64])

@@ -25,15 +25,12 @@ struct ComposerModelTests {
     /// When the inbox reports a full disk, `send` hands the exact document back for the composer to restore, the
     /// composer is editing again, and its reply mode is kept so the user can retry.
     @Test func composerKeepsDocumentWhenInboxReportsDiskFull() async throws {
-        // Arrange
         let sender = RecordingSender(failing: .diskFull)
         let composer = ComposerModel(room: Self.room, mode: .reply(to: Self.target, .main), sender: sender)
         let draft = RichContent.document(plainBody: "hello **there**")
 
-        // Act
         let outcome = await composer.send(draft)
 
-        // Assert
         #expect(outcome == .restored(draft, .diskFull))
         #expect(composer.phase == .editing)
         #expect(composer.mode == .reply(to: Self.target, .main))
@@ -43,15 +40,12 @@ struct ComposerModelTests {
     /// A reply carries `m.in_reply_to` and targets the replied event; after it is recorded the composer returns to a
     /// new message.
     @Test func replySendsInReplyToAndResetsTheMode() async throws {
-        // Arrange
         let sender = RecordingSender(failing: nil)
         let composer = ComposerModel(room: Self.room, mode: .reply(to: Self.target, .main), sender: sender)
 
-        // Act
         let outcome = await composer.send(RichContent.document(plainBody: "agreed"))
         let send = try #require(sender.sent.first)
 
-        // Assert
         #expect(outcome == .sent(send.transaction))
         #expect(send.target == .event(Self.target))
         #expect(send.content["body"] == "agreed")
@@ -63,7 +57,6 @@ struct ComposerModelTests {
     /// `m.new_content` with both users, an outer `m.mentions` of Bob alone (only the newly mentioned user is pinged)
     /// and an `m.replace` relation, as an outgoing edit of the target.
     @Test func editMentionsOnlyTheUsersItAddsAndKeepsTheFullSetInNewContent() async throws {
-        // Arrange
         let sender = RecordingSender(failing: nil)
         let original = DocumentMentions(users: [Self.alice], room: .absent)
         let composer = ComposerModel(room: Self.room, mode: .edit(Self.target, mentions: original), sender: sender)
@@ -71,12 +64,10 @@ struct ComposerModelTests {
             .paragraph([.text("hi "), .mention(.user(Self.alice), [.text("Alice")]), .text(" and "), .mention(.user(Self.bob), [.text("Bob")])])
         ])
 
-        // Act
         _ = await composer.send(draft)
         let send = try #require(sender.sent.first)
         let newContent = send.content["m.new_content"]
 
-        // Assert
         #expect(send.kind == .edit)
         #expect(send.target == .event(Self.target))
         #expect(text(member("body", of: newContent)) != nil)
@@ -90,7 +81,6 @@ struct ComposerModelTests {
     /// An edit that mentions the same users as the edited revision sends an empty outer `m.mentions`, so no one is
     /// pinged again, while `m.new_content` keeps the full set.
     @Test func editWithUnchangedMentionsPingsNoOneAgain() async throws {
-        // Arrange
         let sender = RecordingSender(failing: nil)
         let original = DocumentMentions(users: [Self.alice], room: .present)
         let composer = ComposerModel(room: Self.room, mode: .edit(Self.target, mentions: original), sender: sender)
@@ -98,11 +88,9 @@ struct ComposerModelTests {
             .paragraph([.mention(.user(Self.alice), [.text("Alice")]), .text(" fixed "), .mention(.roomNotification, [.text("@room")])])
         ])
 
-        // Act
         _ = await composer.send(draft)
         let send = try #require(sender.sent.first)
 
-        // Assert
         #expect(send.content["m.mentions"] == [:])
         #expect(member("m.mentions", of: send.content["m.new_content"]) == ["user_ids": ["@alice:example.org"], "room": true])
     }
@@ -110,20 +98,17 @@ struct ComposerModelTests {
     /// An edit adding `@room` to a message that did not mention the room sends `room: true` in the outer
     /// `m.mentions`; a plain edit of a message that mentioned no one sends the fixed text and empty mentions.
     @Test func editAddingRoomMentionNotifiesTheRoom() async throws {
-        // Arrange
         let sender = RecordingSender(failing: nil)
         let none = DocumentMentions(users: [], room: .absent)
         let composer = ComposerModel(room: Self.room, mode: .edit(Self.target, mentions: none), sender: sender)
         let draft = RichDocument(blocks: [.paragraph([.mention(.roomNotification, [.text("@room")]), .text(" meeting now")])])
 
-        // Act
         _ = await composer.send(draft)
         composer.setMode(.edit(Self.target, mentions: none))
         _ = await composer.send(RichContent.document(plainBody: "fixed"))
         let roomEdit = try #require(sender.sent.first)
         let plainEdit = try #require(sender.sent.last)
 
-        // Assert
         #expect(roomEdit.content["m.mentions"] == ["room": true])
         #expect(plainEdit.content["body"] == "* fixed")
         #expect(plainEdit.content["m.new_content"] == ["msgtype": "m.text", "body": "fixed", "m.mentions": [:]])
@@ -133,18 +118,15 @@ struct ComposerModelTests {
     /// `/me` sends an emote of the argument, `//text` sends the text with one slash, an unknown command asks before
     /// sending anything, and `/ban` goes to the menus with its user and reason.
     @Test func slashCommandsAreReadOnlyAtTheMessageStart() async throws {
-        // Arrange
         let sender = RecordingSender(failing: nil)
         let composer = ComposerModel(room: Self.room, sender: sender)
 
-        // Act
         _ = await composer.send(RichContent.document(plainBody: "/me waves"))
         _ = await composer.send(RichContent.document(plainBody: "//etc/hosts"))
         let unknown = await composer.send(RichContent.document(plainBody: "/frobnicate now"))
         let ban = await composer.send(RichContent.document(plainBody: "/ban @spam:example.org flooding the room"))
         let midText = await composer.send(RichContent.document(plainBody: "see /me later"))
 
-        // Assert
         #expect(sender.sent.map { $0.content["msgtype"] } == ["m.emote", "m.text", "m.text"])
         #expect(sender.sent.map { $0.content["body"] } == ["waves", "/etc/hosts", "see /me later"])
         #expect(unknown == .confirmSendAsText("frobnicate"))
@@ -155,18 +137,15 @@ struct ComposerModelTests {
     /// `/join` hands a valid room address or room ID to the window as a typed target and keeps anything else in the
     /// composer as an invalid argument, so a mistyped target is never emptied out of the composer (ES 1.8.6 rule 10).
     @Test func joinCommandReadsItsTargetAndKeepsAnInvalidOne() async throws {
-        // Arrange
         let sender = RecordingSender(failing: nil)
         let composer = ComposerModel(room: Self.room, sender: sender)
 
-        // Act
         let alias = await composer.send(RichContent.document(plainBody: "/join #lounge:example.org"))
         let room = await composer.send(RichContent.document(plainBody: "/join !lounge:example.org now"))
         let word = await composer.send(RichContent.document(plainBody: "/join nowhere"))
         let malformed = await composer.send(RichContent.document(plainBody: "/join #lounge"))
         let missing = await composer.send(RichContent.document(plainBody: "/join"))
 
-        // Assert
         #expect(alias == .action(.join(.alias(try RoomAlias("#lounge:example.org")))))
         #expect(room == .action(.join(.room(try RoomId("!lounge:example.org")))))
         #expect([word, malformed, missing] == Array(repeating: .action(.invalidArgument("join")), count: 3))

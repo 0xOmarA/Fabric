@@ -27,7 +27,6 @@ struct JumpToDateCompositionTests {
     /// that day (UTC) once, lands on the day's first message, and the window shows it, re-anchored around it.
     @Test func jumpToDateOpensTheTranscriptAtThatDay() async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
-            // Arrange
             let room = try await DayRoom.create(in: scenario)
             var sent: [SentMessage] = []
             for index in 0..<3 {
@@ -43,7 +42,6 @@ struct JumpToDateCompositionTests {
             let expected = sent.first { $0.timestamp >= startOfDay }?.event
             let mark = try await scenario.proxy.logMark()
 
-            // Act
             model.focus(at: day, direction: .forward)
             await untilObservedJump { DayRoom.answered(model.dateJump) }
             let appliedAtAnswer = model.statistics.applications
@@ -52,7 +50,6 @@ struct JumpToDateCompositionTests {
             }
             let lookups = try await scenario.proxy.log(since: mark).filter { $0.path.hasSuffix("/timestamp_to_event") }
 
-            // Assert
             #expect(TimelineModel.offersJumpToDate(capabilities.current))
             #expect(expected != nil)
             #expect(model.dateJump == expected.map(DateJump.landed))

@@ -41,13 +41,11 @@ struct MediaReservationTests {
     /// is unusable), asks only for integer thumbnail buckets, and a decode corrects the box at most once, so
     /// the anchored timeline never moves twice for one image.
     @Test func malformedMediaInfoCorpusRendersWithoutCrashAndKeepsAnchor() throws {
-        // Arrange
         let contents = try Self.corpus.map(Self.imageContent(info:))
         let decodedSizes = try [PixelSize(width: 640, height: 480), PixelSize(width: 10, height: 4_000), PixelSize(width: 1, height: 1)]
         let bucketSizes = Set(ThumbnailBucket.allCases.map { "\($0.width)x\($0.height)" })
         let uri = try MxcUri("mxc://example.org/a")
 
-        // Act
         let declared = contents.map { content -> DeclaredSize in
             guard case .image(let message) = content.kind else {
                 return .absent
@@ -69,7 +67,6 @@ struct MediaReservationTests {
             }
         }
 
-        // Assert
         #expect(contents.allSatisfy { if case .image = $0.kind { true } else { false } })
         #expect(boxes.allSatisfy { (48...400).contains($0.width) && (48...320).contains($0.height) })
         #expect(boxes.allSatisfy { $0.pictureWidth <= $0.width && $0.pictureHeight <= $0.height })
@@ -94,17 +91,14 @@ struct MediaReservationTests {
     /// A picture smaller than the box's floor keeps its own size inside a 48 × 48 box (DESIGN C42: never enlarged), and a
     /// picture larger than the floor fills its box.
     @Test func aSmallPictureKeepsItsOwnSizeInsideTheSmallestBox() throws {
-        // Arrange
         let tiny = try PixelSize(width: 20, height: 16)
         let thin = try PixelSize(width: 100, height: 30)
         let photo = try PixelSize(width: 4_000, height: 3_000)
 
-        // Act
         let tinyBox = MediaReservation.box(for: .valid(tiny))
         let thinBox = MediaReservation.box(for: .valid(thin))
         let photoBox = MediaReservation.box(for: .valid(photo))
 
-        // Assert
         #expect(tinyBox == DisplayBox(width: 48, height: 48, pictureWidth: 20, pictureHeight: 16))
         #expect(thinBox == DisplayBox(width: 100, height: 48, pictureWidth: 100, pictureHeight: 30))
         #expect(photoBox == DisplayBox(width: 400, height: 300, pictureWidth: 400, pictureHeight: 300))
@@ -112,16 +106,13 @@ struct MediaReservationTests {
 
     /// A declaration that matches the decoded image keeps the reservation; a panorama reserves only its fitted height and the minimum target.
     @Test func matchingDeclarationKeepsBoxAndPanoramaReservesItsFittedHeight() throws {
-        // Arrange
         let photo = try PixelSize(width: 4_000, height: 3_000)
         let panorama = try PixelSize(width: 12_000, height: 1_000)
 
-        // Act
         let photoBox = MediaReservation.box(for: .valid(photo))
         let panoramaBox = MediaReservation.box(for: .valid(panorama))
         let photoCorrection = MediaReservation.correction(of: photoBox, decoded: try PixelSize(width: 400, height: 300))
 
-        // Assert
         #expect(photoBox.width == 400)
         #expect(photoBox.height == 300)
         #expect(panoramaBox.width == 400)

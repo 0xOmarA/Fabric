@@ -19,14 +19,12 @@ struct SetupSlackPartsTests {
     /// Try Again under a failed sign-in is a 13 pt Lato link in `link`, drawn as Forgot Password?'s own Try Again is and
     /// as Slack's inline "Try again?" (`states/026`): no bezel, no system font.
     @Test func tryAgainIsALinkAsEveryOtherLinkOfThePage() throws {
-        // Arrange
         var retrying = SetupPagesTests.named
         retrying.retry = .signInWithPassword
         let methods = SetupPages.page(for: .choosing(SetupPagesTests.everyMethod(), .connection(.offline)), context: retrying)
         let reset = SetupResetPages.page(
             .askingContact(.connection(.offline)), media: .email, server: SetupServer(name: "example.org"), context: SetupPagesTests.named, mismatch: false)
 
-        // Act
         var looks: [(bordered: Bool, font: NSFont?, ink: Int)] = []
         for page in [methods, reset] {
             let view = SetupPageView(page: page, appIcon: nil, options: .fixed(.standard))
@@ -42,7 +40,6 @@ struct SetupSlackPartsTests {
             window.close()
         }
 
-        // Assert
         #expect(looks.count == 2)
         for look in looks {
             #expect(!look.bordered, "Try Again draws a bezel")
@@ -54,12 +51,10 @@ struct SetupSlackPartsTests {
     /// The skip of an onboarding step is Slack's "Skip this step" (gallery `02-desktop-onboarding/05`): 18 pt Lato Bold in
     /// `metaText`; a sign-in page's Back keeps its 15 pt.
     @Test func onboardingSkipIsSlacksSkipThisStep() throws {
-        // Arrange
         let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: true, hasRecovery: false)
         let steps: [FirstRunStep] = [.verify, .keepSafe, .notify, .loginItems]
         let methods = SetupPages.page(for: .choosing(SetupPagesTests.everyMethod(), nil), context: SetupPagesTests.named)
 
-        // Act
         var skips: [String: NSFont] = [:]
         for step in steps {
             let view = SetupPageView(page: plan.page(step, recoveryKey: Self.recoveryKey), appIcon: nil, options: .fixed(.standard))
@@ -69,7 +64,6 @@ struct SetupSlackPartsTests {
         let back = try #require(SetupPageView(page: methods, appIcon: nil, options: .fixed(.standard)).leadingButton)
         let backFont = back.attributedTitle.displayRuns.first?.font
 
-        // Assert
         #expect(Set(skips.keys) == [SetupCopy.skipForNow, SetupCopy.later, SetupCopy.notNow])
         for (title, font) in skips {
             #expect(font.familyName == "Lato" && font.pointSize == 18, "\(title): \(font)")
@@ -81,14 +75,12 @@ struct SetupSlackPartsTests {
     /// The recovery card uses compact 36 pt file actions, 14 pt bold text and a one-point edge.
     /// The first-run field retains its 8 pt corner, while the sign-in field uses 12 pt.
     @Test func keepSafeStepUsesSlacksStepButtonsAndField() throws {
-        // Arrange
         let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: false, hasRecovery: false)
         let view = SetupPageView(page: plan.page(.keepSafe, recoveryKey: Self.recoveryKey), appIcon: nil, options: .fixed(.standard))
         let window = SetupFlowHarness.window(showing: view)
         let signIn = SetupPageView(page: SetupPages.page(for: .askingServer(nil), context: SetupContext()), appIcon: nil, options: .fixed(.standard))
         let signInWindow = SetupFlowHarness.window(showing: signIn)
 
-        // Act
         view.layoutSubtreeIfNeeded()
         signIn.layoutSubtreeIfNeeded()
         let buttons = view.column.subviews.compactMap { $0 as? SetupMethodButton }.sorted { $0.frame.minX < $1.frame.minX }
@@ -96,7 +88,6 @@ struct SetupSlackPartsTests {
         let stepRadius = view.box(of: .lastGroup)?.plateRadius
         let signInRadius = signIn.box(of: .server)?.plateRadius
 
-        // Assert
         #expect(buttons.map(\.method.title) == [SetupCopy.copyKey, SetupCopy.saveKey], "\(buttons.map(\.method.title))")
         #expect(buttons.allSatisfy { $0.frame.height == 36 && $0.cornerRadius == 8 && $0.edgeLine == 1 }, "\(buttons.map(\.frame))")
         #expect(fonts.allSatisfy { $0?.pointSize == 14 && $0.map { NSFontManager.shared.traits(of: $0).contains(.boldFontMask) } == true }, "\(fonts)")
@@ -111,12 +102,10 @@ struct SetupSlackPartsTests {
     /// Keep Your Messages Safe says what its field is for in a line between the recovery key's buttons and the field,
     /// which stays while the field holds what was typed (V1N-10: typed into, the field was a blank box nothing named).
     @Test func keepSafeSaysWhatItsFieldIsForWhileItHoldsText() throws {
-        // Arrange
         let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: false, hasRecovery: false)
         let view = SetupPageView(page: plan.page(.keepSafe, recoveryKey: Self.recoveryKey, values: [.lastGroup: "zzzz"]), appIcon: nil, options: .fixed(.standard))
         let window = SetupFlowHarness.window(showing: view)
 
-        // Act
         view.apply([.lastGroup: "zzzz"])
         view.layoutSubtreeIfNeeded()
         let line = view.column.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue == SetupCopy.lastGroupLine && !$0.isHidden }
@@ -127,7 +116,6 @@ struct SetupSlackPartsTests {
         let buttonFrame = buttons.first.map { view.column.convert($0.frame, to: nil) }
         window.close()
 
-        // Assert
         #expect(lineFrame != nil, "the page draws the line saying what to type")
         #expect((lineFrame?.minY ?? 0) >= (fieldFrame?.maxY ?? .infinity), "the line \(String(describing: lineFrame)) is over the field \(String(describing: fieldFrame))")
         #expect((lineFrame?.maxY ?? .infinity) <= (buttonFrame?.minY ?? 0), "the line \(String(describing: lineFrame)) is under Copy \(String(describing: buttonFrame))")
@@ -138,7 +126,6 @@ struct SetupSlackPartsTests {
     /// page's first-method rule passes them by. A page whose only controls are methods (Verify This Mac) still starts on
     /// its first method button.
     @Test func keepSafeWithTheLastGroupTypedFocusesTheField() throws {
-        // Arrange
         let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: true, hasRecovery: false)
         let typed = String(Self.recoveryKey.split(separator: " ").last ?? "")
         let keepSafe = SetupPageView(page: plan.page(.keepSafe, recoveryKey: Self.recoveryKey, values: [.lastGroup: typed]), appIcon: nil, options: .fixed(.standard))
@@ -146,7 +133,6 @@ struct SetupSlackPartsTests {
         let keepSafeWindow = SetupFlowHarness.window(showing: keepSafe)
         let verifyWindow = SetupFlowHarness.window(showing: verify)
 
-        // Act
         keepSafe.apply([.lastGroup: typed])
         keepSafe.layoutSubtreeIfNeeded()
         let focus = keepSafe.initialFocus
@@ -155,7 +141,6 @@ struct SetupSlackPartsTests {
         keepSafeWindow.close()
         verifyWindow.close()
 
-        // Assert
         #expect(stepButtons == [SetupCopy.copyKey, SetupCopy.saveKey], "\(stepButtons)")
         #expect(focus != nil && focus === keepSafe.field(.lastGroup), "the focus goes to \(String(describing: focus))")
         #expect(verifyFocus?.method.title == SetupCopy.useAnotherDevice, "\(String(describing: verifyFocus?.method.title))")
@@ -163,14 +148,12 @@ struct SetupSlackPartsTests {
 
     /// The unticked checkbox's edge is Slack's #767676 (`states/030` at 2x), read from the drawn square.
     @Test func untickedCheckboxEdgeIsSlacks() throws {
-        // Arrange
         let box = SetupCheckboxButton(title: SetupCopy.signOutOthers, isOn: false, contrast: .standard)
         let window = SetupFlowHarness.window(showing: NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 40)))
         window.appearance = NSAppearance(named: .aqua)
         box.frame = NSRect(origin: .zero, size: box.intrinsicContentSize)
         window.contentView?.addSubview(box)
 
-        // Act
         let cached = try #require(box.bitmapImageRepForCachingDisplay(in: box.bounds))
         box.cacheDisplay(in: box.bounds, to: cached)
         let bitmap = try #require(cached.converting(to: .sRGB, renderingIntent: .default))
@@ -180,7 +163,6 @@ struct SetupSlackPartsTests {
         let ink = [edge.redComponent, edge.greenComponent, edge.blueComponent].reduce(0) { ($0 << 8) | Int(($1 * 255).rounded()) }
         window.close()
 
-        // Assert
         #expect(SetupPagesTests.near(ink, 0x767676), "\(String(ink, radix: 16))")
     }
 
@@ -188,7 +170,6 @@ struct SetupSlackPartsTests {
     /// read from the glyph's view as the window draws it at 2x (the view as large as its image, so nothing of the image
     /// is cut off the reading), and standing on the sentence's first baseline.
     @Test func refusalTriangleIsSlacksSize() throws {
-        // Arrange
         let options = SignInOptions(AuthFixtures.legacyProfile([LoginFlow(type: .password)]))
         let typed = SetupContext(serverName: "example.org", values: [.server: "example.org", .account: "noor", .password: "secret"])
         let view = SetupPageView(page: SetupPages.page(for: .choosing(options, .wrongCredentials), context: typed), appIcon: nil, options: .fixed(.standard))
@@ -196,7 +177,6 @@ struct SetupSlackPartsTests {
         view.layoutSubtreeIfNeeded()
         let (sentence, glyph) = try SetupPagesTests.warning(in: view.column, sentence: SetupCopy.wrongAccountOrPassword)
 
-        // Act
         let bitmap = try #require(glyph.bitmapImageRepForCachingDisplay(in: glyph.bounds))
         glyph.cacheDisplay(in: glyph.bounds, to: bitmap)
         let scale = CGFloat(bitmap.pixelsWide) / glyph.bounds.width
@@ -211,7 +191,6 @@ struct SetupSlackPartsTests {
         let inkBottom = glyph.frame.minY + CGFloat((rows.max() ?? 0) + 1) / scale
         window.close()
 
-        // Assert
         #expect(sentence.stringValue == SetupCopy.wrongAccountOrPassword)
         #expect(scale == 2, "drawn at \(scale)x")
         #expect(glyph.image?.size == glyph.frame.size, "a \(String(describing: glyph.image?.size)) image in a \(glyph.frame.size) frame")
@@ -223,7 +202,6 @@ struct SetupSlackPartsTests {
     /// A long server name keeps Create Account's user name usable: the suffix takes at most half the box's text room,
     /// cut in its middle, and stays inside the box, so the field keeps the other half for what the user types.
     @Test func longServerNameStaysInsideTheUserNameBox() throws {
-        // Arrange
         let server = "matrix.a-very-long-organisation-name.example.org"
         let page = SetupPages.createAccountPage(
             server: SetupServer(name: server), problem: nil, busy: false, context: SetupContext(serverName: server, values: [.server: server]))
@@ -231,7 +209,6 @@ struct SetupSlackPartsTests {
         let window = SetupFlowHarness.window(showing: view)
         let box = try #require(view.box(of: .userName))
 
-        // Act
         view.apply([.userName: "noor"])
         view.layoutSubtreeIfNeeded()
         box.layoutSubtreeIfNeeded()
@@ -240,7 +217,6 @@ struct SetupSlackPartsTests {
         let fieldWidth = box.field.frame.width
         window.close()
 
-        // Assert
         #expect(suffix.stringValue == ":\(server)")
         #expect(suffix.frame.maxX <= box.boxRect.maxX - SetupFieldBox.textInset + suffix.textInset + 0.5, "the suffix ends at \(suffix.frame.maxX) in \(box.boxRect)")
         #expect(fieldWidth >= room / 2 - 0.5, "the field keeps \(fieldWidth) of \(room)")
@@ -252,7 +228,6 @@ struct SetupSlackPartsTests {
     /// only when it accepts the focus (`acceptsFirstResponder`), and with Keyboard Navigation off neither does. With
     /// Keyboard Navigation on, each accepts it, and Tab still reaches each.
     @Test func checkboxAndRegionPopUpTakeTheFocusOnlyWithKeyboardNavigation() throws {
-        // Arrange
         let session = PasswordResetSession(
             contact: .email("noor@example.org"), validation: ThreePidValidation(sid: "sid", clientSecret: "secret", submitURL: nil), hosts: AuthFixtures.hosts,
             interactiveSession: nil)
@@ -270,7 +245,6 @@ struct SetupSlackPartsTests {
         let password = try #require(reset.field(.verifyPassword))
         resetWindow.makeFirstResponder(password)
 
-        // Act
         reset.keyboardNavigation = { false }
         methods.keyboardNavigation = { false }
         let clicked = (checkbox: checkbox.acceptsFirstResponder, popUp: popUp.acceptsFirstResponder)
@@ -279,7 +253,6 @@ struct SetupSlackPartsTests {
         let navigated = (checkbox: checkbox.acceptsFirstResponder, popUp: popUp.acceptsFirstResponder)
         let tabbed = reset.moveFocus(from: password, forward: true) && resetWindow.firstResponder === checkbox
 
-        // Assert
         #expect(!clicked.checkbox && !clicked.popUp, "a click takes the focus: \(clicked)")
         #expect(navigated.checkbox && navigated.popUp, "\(navigated)")
         #expect(tabbed, "Tab from Verify Password went to \(String(describing: resetWindow.firstResponder))")

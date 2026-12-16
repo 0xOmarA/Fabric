@@ -22,13 +22,11 @@ struct PerEntryEndpointEditTests {
     /// precondition failure without any write.
     @Test func pushRuleEditsLandThroughPerRuleEndpoints() async throws {
         try await DocumentFixture.with { fixture in
-            // Arrange
             let word = PushRuleTarget(kind: .content, rule: SharedDocumentKey.RuleID("fabric.word"))
             let second = PushRuleTarget(kind: .content, rule: SharedDocumentKey.RuleID("fabric.second"))
             let missing = PushRuleTarget(kind: .override, rule: SharedDocumentKey.RuleID("fabric.missing"))
             let notify = PushRuleBody(actions: ["notify"], conditions: nil, pattern: "fabric")
 
-            // Act
             let added = try await fixture.run(try await fixture.submit(.pushRule(word, .add(notify, .unspecified))))
             let placed = try await fixture.run(
                 try await fixture.submit(.pushRule(second, .add(PushRuleBody(actions: [], conditions: nil, pattern: "second"), .before(word.rule)))))
@@ -38,7 +36,6 @@ struct PerEntryEndpointEditTests {
             let refused = try await fixture.run(try await fixture.submit(.pushRule(missing, .setEnabled(.enabled))))
             let rules = try await fixture.userContentRules()
 
-            // Assert
             #expect([added, placed, disabled, deleted] == [.succeeded, .succeeded, .succeeded, .succeeded])
             #expect(orderAfterPlacing.map(\.id) == ["fabric.second", "fabric.word"])
             #expect(rules.map(\.id) == ["fabric.word"])
@@ -55,7 +52,6 @@ struct PerEntryEndpointEditTests {
     /// and each single-rule read of a missing rule is the typed `M_NOT_FOUND`.
     @Test func pushRuleActionsAndSingleRuleReadsMatchTuwunel() async throws {
         try await DocumentFixture.with { fixture in
-            // Arrange
             let word = PushRuleTarget(kind: .content, rule: SharedDocumentKey.RuleID("fabric.word"))
             let missing = PushRuleTarget(kind: .content, rule: SharedDocumentKey.RuleID("fabric.missing"))
             let written: [JSONValue] = ["notify", ["set_tweak": "sound", "value": "default"], ["set_tweak": "highlight"]]
@@ -63,7 +59,6 @@ struct PerEntryEndpointEditTests {
             let added = try await fixture.run(
                 try await fixture.submit(.pushRule(word, .add(PushRuleBody(actions: ["notify"], conditions: nil, pattern: "fabric"), .unspecified))))
 
-            // Act
             let setActions = try await fixture.run(try await fixture.submit(.pushRule(word, .setActions(written))))
             let disabled = try await fixture.run(try await fixture.submit(.pushRule(word, .setEnabled(.disabled))))
             let refused = try await fixture.run(try await fixture.submit(.pushRule(missing, .setActions(written))))
@@ -75,7 +70,6 @@ struct PerEntryEndpointEditTests {
             let missingEnabled = await fixture.readFailure(IsPushRuleEnabled(kind: .content, ruleId: "fabric.missing"))
             let missingActions = await fixture.readFailure(GetPushRuleActions(kind: .content, ruleId: "fabric.missing"))
 
-            // Assert
             #expect([added, setActions, disabled] == [.succeeded, .succeeded, .succeeded])
             #expect(try await fixture.fabricRequests("PUT", to: "/_matrix/client/v3/pushrules/global/content/fabric.word/actions") == 1)
             #expect(listed?.actions == expected)
@@ -99,17 +93,14 @@ struct PerEntryEndpointEditTests {
     /// tag set shows the order and then no tag.
     @Test func roomTagEditsLandThroughPerTagEndpoints() async throws {
         try await DocumentFixture.with { fixture in
-            // Arrange
             let room = try await fixture.createRoom("tags")
             let tags = GetRoomTags(userId: fixture.alice, roomId: room).target
 
-            // Act
             let added = try await fixture.run(try await fixture.submit(.roomTags(room, .add(.favourite, try TagOrder(try JSONNumber("0.25"))))))
             let afterAdd = try await fixture.serverDocument(tags)
             let removed = try await fixture.run(try await fixture.submit(.roomTags(room, .remove(.favourite))))
             let afterRemove = try await fixture.serverDocument(tags)
 
-            // Assert
             #expect(added == .succeeded)
             #expect(afterAdd["tags"] == ["m.favourite": ["order": .number(try JSONNumber("0.25"))]])
             #expect(removed == .succeeded)

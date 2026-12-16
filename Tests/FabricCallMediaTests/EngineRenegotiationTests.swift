@@ -22,11 +22,9 @@ import WebRTC
     /// A held session's next offer has the receive-only audio inactive and the sending video send-only, with no track
     /// on any sender; after resume the next offer is back to `recvonly` and `sendrecv` with the video track sending.
     @Test func holdSetsTransceiversSendOnlyAndResumeRestoresSendRecv() async throws {
-        // Arrange
         let engine = WebRTCCallEngine(configuration: .automated, time: ManualTimeSource().timeSource)
         let pair = try await Self.negotiated(engine, Self.synthetic)
 
-        // Act
         await engine.setHold(pair.own, .hold)
         let held = try await engine.makeOffer(pair.own, .none)
         let tracksWhileHeld = engine.sessions[pair.own]?.peerConnection.senders.compactMap(\.track).count
@@ -37,7 +35,6 @@ import WebRTC
         await engine.end(pair.own)
         await engine.end(pair.other)
 
-        // Assert
         #expect(
             SDPSection.sections(of: held.revealForEngine().sdp) == [
                 SDPSection(kind: "audio", direction: "inactive"), SDPSection(kind: "video", direction: "sendonly"),
@@ -55,13 +52,11 @@ import WebRTC
     /// added, which the resource count no longer sees once it left the session), disables its track and stops
     /// sending the section.
     @Test func addedCameraJoinsTheCallStreamAndItsRemovalStopsIt() async throws {
-        // Arrange
         let engine = WebRTCCallEngine(configuration: .automated, time: ManualTimeSource().timeSource)
         let pair = try await Self.negotiated(engine, Self.listenOnly)
         let stream = LocalStream.userMediaID
         let peersCaptures = engine.resources().runningCaptures
 
-        // Act
         try await engine.addVideo(pair.own, AddedVideo(stream: stream, source: .camera(.synthetic(.frameCounter))))
         let added = engine.sessions[pair.own]?.local.added.map(\.video) ?? []
         let runningWhileAdded = added.map(\.isRunning)
@@ -77,7 +72,6 @@ import WebRTC
         await engine.end(pair.own)
         await engine.end(pair.other)
 
-        // Assert
         let upgraded = upgrade.revealForEngine().sdp
         #expect(SDPSection.sections(of: upgraded) == [SDPSection(kind: "audio", direction: "recvonly"), SDPSection(kind: "video", direction: "sendrecv")])
         #expect(upgraded.split(whereSeparator: \.isNewline).contains { $0.hasPrefix("a=msid:\(stream.rawValue) ") })
@@ -95,7 +89,6 @@ import WebRTC
     /// removed after resume: no sender gets the removed track back and the next offer receives on its section without
     /// sending, as a removal without a hold leaves it, while the call's own audio section returns to `recvonly`.
     @Test func streamRemovedWhileHeldIsNotSentAgainAfterResume() async throws {
-        // Arrange
         let engine = WebRTCCallEngine(configuration: .automated, time: ManualTimeSource().timeSource)
         let pair = try await Self.negotiated(engine, Self.listenOnly)
         let stream = LocalStream.screenShareID
@@ -105,7 +98,6 @@ import WebRTC
         let removed = Set(engine.sessions[pair.own]?.local.added.compactMap(\.video.track?.trackId) ?? [])
         await engine.setHold(pair.own, .hold)
 
-        // Act
         await engine.removeVideo(pair.own, stream)
         await engine.setHold(pair.own, .resume)
         let resumed = try await engine.makeOffer(pair.own, .none)
@@ -113,7 +105,6 @@ import WebRTC
         await engine.end(pair.own)
         await engine.end(pair.other)
 
-        // Assert
         #expect(removed.count == 1)
         #expect(senderTracks.allSatisfy { !removed.contains($0) })
         #expect(
@@ -125,14 +116,12 @@ import WebRTC
     /// Turning the camera off and on in a voice call whose camera was added during the call mutes and unmutes the
     /// added camera's track: the call has no camera of its own, so the added one is the camera the user turns off.
     @Test func cameraMuteReachesTheCameraAddedDuringTheCall() async throws {
-        // Arrange
         let engine = WebRTCCallEngine(configuration: .automated, time: ManualTimeSource().timeSource)
         let pair = try await Self.negotiated(engine, Self.listenOnly)
         try await engine.addVideo(
             pair.own, AddedVideo(stream: LocalStream.userMediaID, source: .camera(.synthetic(.frameCounter))))
         let tracks = engine.sessions[pair.own]?.local.added.compactMap(\.video.track) ?? []
 
-        // Act
         await engine.setMute(pair.own, .camera, .muted)
         let whileMuted = tracks.map(\.isEnabled)
         await engine.setMute(pair.own, .camera, .unmuted)
@@ -140,7 +129,6 @@ import WebRTC
         await engine.end(pair.own)
         await engine.end(pair.other)
 
-        // Assert
         #expect(whileMuted == [false])
         #expect(afterUnmute == [true])
     }
@@ -148,7 +136,6 @@ import WebRTC
     /// Ending a call stops every capture added during it, in either stream, and disables their tracks: watched on the
     /// added captures themselves, which the ended session no longer counts.
     @Test func endingTheCallStopsTheCapturesAddedDuringIt() async throws {
-        // Arrange
         let engine = WebRTCCallEngine(configuration: .automated, time: ManualTimeSource().timeSource)
         let pair = try await Self.negotiated(engine, Self.listenOnly)
         try await engine.addVideo(
@@ -158,13 +145,11 @@ import WebRTC
         let added = engine.sessions[pair.own]?.local.added.map(\.video) ?? []
         let runningBefore = added.map(\.isRunning)
 
-        // Act
         await engine.end(pair.own)
         let runningAfter = added.map(\.isRunning)
         let enabledAfter = added.compactMap(\.track).map(\.isEnabled)
         await engine.end(pair.other)
 
-        // Assert
         #expect(runningBefore == [true, true])
         #expect(runningAfter == [false, false])
         #expect(enabledAfter == [false, false])
@@ -173,12 +158,10 @@ import WebRTC
     /// A screen selection the engine holds no content for adds nothing: `noDevice(.screen)`, no capture, and the next
     /// offer is unchanged.
     @Test func screenWithoutPickedContentAddsNothing() async throws {
-        // Arrange
         let engine = WebRTCCallEngine(configuration: .automated, time: ManualTimeSource().timeSource)
         let pair = try await Self.negotiated(engine, Self.listenOnly)
         let peersCaptures = engine.resources().runningCaptures
 
-        // Act
         let failure = await #expect(throws: CallMediaFailure.self) {
             try await engine.addVideo(pair.own, AddedVideo(stream: LocalStream.screenShareID, source: .screen(ScreenShareSelection(contentID: "gone"))))
         }
@@ -187,7 +170,6 @@ import WebRTC
         await engine.end(pair.own)
         await engine.end(pair.other)
 
-        // Assert
         #expect(failure == .noDevice(.screen))
         #expect(SDPSection.sections(of: offer.revealForEngine().sdp) == [SDPSection(kind: "audio", direction: "recvonly")])
         #expect(resources.runningCaptures == peersCaptures)
@@ -196,13 +178,11 @@ import WebRTC
     /// Rolling back an unanswered offer returns the connection to the stable state of its last negotiation; a rollback
     /// with nothing to roll back changes nothing.
     @Test func rollbackDropsAnUnansweredOffer() async throws {
-        // Arrange
         let engine = WebRTCCallEngine(configuration: .automated, time: ManualTimeSource().timeSource)
         let pair = try await Self.negotiated(engine, Self.listenOnly)
         _ = try await engine.makeOffer(pair.own, .none)
         let offered = engine.sessions[pair.own]?.peerConnection.signalingState
 
-        // Act
         await engine.rollback(pair.own)
         let rolledBack = engine.sessions[pair.own]?.peerConnection.signalingState
         await engine.rollback(pair.own)
@@ -210,7 +190,6 @@ import WebRTC
         await engine.end(pair.own)
         await engine.end(pair.other)
 
-        // Assert
         #expect(offered == .haveLocalOffer)
         #expect(rolledBack == .stable)
         #expect(again == .stable)

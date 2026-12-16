@@ -22,7 +22,6 @@ struct PresenceTests {
     @Test
     func chosenPresenceIsPublishedAndReadBackFromTuwunel() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let bob = try await fixture.keyPeer("bob")
             let room = try await fixture.createRoom(name: "Presence", invite: [bob.account.userID])
             try await bob.join(room)
@@ -33,7 +32,6 @@ struct PresenceTests {
             let alice = fixture.alice
             let reader = PresenceReader(sender: setup.sender, account: fixture.net.account, user: alice)
 
-            // Act
             let observed = try await owner.running(sync: .off) { _ in
                 var reads: [ObservedPresence] = []
                 for choice in [OwnPresence.unavailable, .offline] {
@@ -49,7 +47,6 @@ struct PresenceTests {
             let puts = try await fixture.net.proxy.finishedLog(since: logStart) { $0.method == "PUT" && $0.path.contains("/presence/") }
             await bob.stop()
 
-            // Assert
             #expect(observed.map(\.fabric) == [.unavailable, .offline])
             #expect(observed.map(\.nio) == ["unavailable", "offline"])
             #expect(puts.count == 2)

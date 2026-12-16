@@ -26,7 +26,6 @@ struct SignOutCapabilityTests {
     /// folder under the data root is gone.
     @Test func signOutFromSettingsEndsTheDeviceAtTuwunelAndNio() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -44,7 +43,6 @@ struct SignOutCapabilityTests {
             let form = try await app.openAccountInformation()
             try await app.settle("Sign Out… offered") { form.facts.signOut }
 
-            // Act
             await app.perform(.signOut, on: form)
             let composition = app.composition
             try await app.settle("the sign-in form after signing out") { composition.window?.session == nil && composition.signIn != nil }
@@ -53,7 +51,6 @@ struct SignOutCapabilityTests {
                 Self.items(naming: key, in: keychain).isEmpty && !FileManager.default.fileExists(atPath: folder.path(percentEncoded: false))
             }
 
-            // Assert
             let devicesAfter = try await scenario.server.devices(of: alice)
             let keyedAfter = try await bob.keyedDevices(of: alice.userID)
             var standings: [CapabilityTokenStanding] = []
@@ -85,7 +82,6 @@ struct SignOutCapabilityTests {
         Self.recordConnections(true)
         defer { Self.recordConnections(false) }
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob", extensions: CapabilityServer.mediaExtensions)
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Photos", members: [alice])
@@ -105,7 +101,6 @@ struct SignOutCapabilityTests {
             let cached = app.cachedFiles(holding: MediaCapabilityTests.picture)
             let heldWhileSignedIn = try OpenFiles.named(containing: key.rawValue)
 
-            // Act
             try await Self.signOut(app)
             try await app.settle("the account's folder and cache folder gone from the Mac") {
                 !FileManager.default.fileExists(atPath: paths.directory.path(percentEncoded: false))
@@ -115,7 +110,6 @@ struct SignOutCapabilityTests {
             let windowParts = try app.window.partsHoldingAnotherSession
             let viewerAfter = MediaViewer.showing(in: try app.window.window)
 
-            // Assert
             #expect(!cached.isEmpty)
             #expect(heldWhileSignedIn.contains { $0.hasSuffix("/store.sqlite") }, "held while signed in: \(heldWhileSignedIn)")
             #expect(windowParts.isEmpty, "the window's parts still holding the departed session: \(windowParts)")
@@ -134,7 +128,6 @@ struct SignOutCapabilityTests {
     /// when it logged out (`ProcessAccess.forget(_:)`) therefore never refuses the account that came back.
     @Test func signingInAgainAfterSigningOutRegistersTheAccountUnderANewKey() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             let first = try await app.signIn(alice).surface.account.key
@@ -142,11 +135,9 @@ struct SignOutCapabilityTests {
             try await Self.signOut(app)
             try await app.settle("the first key's folder gone from the Mac") { !FileManager.default.fileExists(atPath: firstFolder.path(percentEncoded: false)) }
 
-            // Act
             let second = try await app.signIn(alice).surface.account.key
             let registered = try await #require(app.composition.process).registry.accounts().map(\.key)
 
-            // Assert
             #expect(second != first)
             #expect(registered == [second])
             #expect(FileManager.default.fileExists(atPath: app.mac.paths.account(second).directory.path(percentEncoded: false)))

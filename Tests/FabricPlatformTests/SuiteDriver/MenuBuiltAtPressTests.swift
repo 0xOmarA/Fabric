@@ -60,16 +60,13 @@ struct MenuBuiltAtPressTests {
 
     /// Unarmed, every menu is declined and so goes to AppKit unchanged; the driver reports that no press-pick was asked.
     @Test func anUnarmedCatchDeclinesEveryMenu() {
-        // Arrange
         MenuBuiltAtPress.reset()
         let picks = Picks()
         let menu = Self.menu(["Add Email Address…"], picks)
 
-        // Act
         let taken = MenuBuiltAtPress.offer(menu)
         let answer = Self.pressedMenu()
 
-        // Assert
         #expect(taken == nil)
         #expect(picks.titles.isEmpty)
         #expect(answer.status == 4)
@@ -79,7 +76,6 @@ struct MenuBuiltAtPressTests {
     /// Armed, the first menu is taken after the app brought it up to date: the wanted item is performed once, the pop-up
     /// answers that an item was chosen, and the driver lists the menu's titles; a second menu goes to AppKit.
     @Test func theFirstMenuAfterThePressIsTakenAndItsItemPerformed() throws {
-        // Arrange
         MenuBuiltAtPress.reset()
         let picks = Picks()
         let fill = LateFill(picks)
@@ -88,12 +84,10 @@ struct MenuBuiltAtPressTests {
         MenuBuiltAtPress.arm(titles: ["Add Email Address…"], control: "AXMenuButton “Add Email or Phone Number”")
         let waiting = Self.pressedMenu()
 
-        // Act
         let taken = MenuBuiltAtPress.offer(menu)
         let second = MenuBuiltAtPress.offer(Self.menu(["Add Email Address…"], picks))
         let answer = Self.pressedMenu()
 
-        // Assert
         #expect(waiting.status == 3)
         #expect(waiting.err == "pressing AXMenuButton “Add Email or Phone Number” has built no menu yet\n")
         #expect(taken == true)
@@ -110,13 +104,11 @@ struct MenuBuiltAtPressTests {
     /// A disabled item and a missing one are not performed; the pop-up answers that nothing was chosen, as when a person
     /// dismisses the menu, and the driver says which, with the titles it found.
     @Test func aDisabledOrMissingItemIsNotPerformed() throws {
-        // Arrange
         MenuBuiltAtPress.reset()
         let picks = Picks()
         let disabled = Self.menu(["Add Email Address…", "Add Phone Number…"], picks)
         try checked(0, of: disabled.items, "the menu's items").isEnabled = false
 
-        // Act
         MenuBuiltAtPress.arm(titles: ["Add Email Address…"], control: "the button")
         let refused = MenuBuiltAtPress.offer(disabled)
         let disabledAnswer = Self.pressedMenu()
@@ -124,7 +116,6 @@ struct MenuBuiltAtPressTests {
         let missing = MenuBuiltAtPress.offer(Self.menu(["Add Email Address…", "Add Phone Number…"], picks))
         let missingAnswer = Self.pressedMenu()
 
-        // Assert
         #expect(refused == false)
         #expect(missing == false)
         #expect(picks.titles.isEmpty)
@@ -136,7 +127,6 @@ struct MenuBuiltAtPressTests {
 
     /// An item of a submenu is reached by its titles in turn, the submenu brought up to date before it is read.
     @Test func aSubmenuItemIsReachedByItsTitles() {
-        // Arrange
         MenuBuiltAtPress.reset()
         let picks = Picks()
         let fill = LateFill(picks)
@@ -148,10 +138,8 @@ struct MenuBuiltAtPressTests {
         menu.addItem(more)
         MenuBuiltAtPress.arm(titles: ["More", "Add Phone Number…"], control: "the button")
 
-        // Act
         let taken = MenuBuiltAtPress.offer(menu)
 
-        // Assert
         #expect(taken == true)
         #expect(picks.titles == ["Add Phone Number…"])
     }
@@ -159,17 +147,14 @@ struct MenuBuiltAtPressTests {
     /// Arming puts the replacements of AppKit's three pop-up calls in place, and a pop-up called while armed returns at
     /// once with the item chosen, without tracking. The pop-up is called only after the replacements are read back.
     @Test func aPopUpWhileArmedReturnsAtOnceWithTheItemChosen() throws {
-        // Arrange
         MenuBuiltAtPress.reset()
         let picks = Picks()
         let menu = Self.menu(["Add Email Address…", "Add Phone Number…"], picks)
         MenuBuiltAtPress.arm(titles: ["Add Phone Number…"], control: "the button")
         try #require(MenuPopUpIsland.inPlace)
 
-        // Act
         let chosen = menu.popUp(positioning: nil, at: .zero, in: nil)
 
-        // Assert
         #expect(chosen == true)
         #expect(picks.titles == ["Add Phone Number…"])
         #expect(Self.pressedMenu().status == 0)

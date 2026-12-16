@@ -42,7 +42,6 @@ struct UploadLimitCompositionTests {
     /// nothing is uploaded. The server would refuse such an upload `413 M_TOO_LARGE`, so a file let through ends failed
     /// instead, and the two files are in different rooms, so one let through never holds the other's lane.
     @Test func fileOverTheServersLimitIsBlockedBeforeUpload() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2) { scene, _ in
             scene.transport.answer(.get, Self.configPath, status: 200, body: #"{"m.upload.size":1000}"#)
             Self.scriptUploads(scene.transport, uploadStatus: 413, uploadBody: #"{"errcode":"M_TOO_LARGE","error":"too large"}"#)
@@ -52,7 +51,6 @@ struct UploadLimitCompositionTests {
         let limit = await Self.recordedLimit(of: surface, in: open.scene)
         let send = try Self.media(try Self.stage(count: 2_000, for: open), in: Self.otherRoom)
 
-        // Act
         let prepared = await MediaSends(media: surface.media, sends: surface.sends)
             .send(.bytes(Data(repeating: 7, count: 2_000), name: "big.bin"), in: Self.room, thread: .main)
         _ = try await surface.sends.submit(send, origin: .ui)
@@ -61,7 +59,6 @@ struct UploadLimitCompositionTests {
         let uploads = open.scene.transport.paths(.put, prefix: Self.uploadPrefix).count + open.scene.transport.paths(.post, prefix: Self.uploadPrefix).count
         await open.close()
 
-        // Assert
         #expect(limit == .bytes(1_000))
         #expect(prepared == .notPrepared(.tooLarge(limit: 1_000)))
         #expect(phase == .blocked(.fileTooLarge(limit: 1_000)))
@@ -71,7 +68,6 @@ struct UploadLimitCompositionTests {
 
     /// A 500-byte file under the stated 1000 bytes is staged, its media ID created and its bytes uploaded.
     @Test func fileUnderTheLimitUploads() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.transport.answer(.get, Self.configPath, status: 200, body: #"{"m.upload.size":1000}"#)
             Self.scriptUploads(scene.transport)
@@ -80,13 +76,11 @@ struct UploadLimitCompositionTests {
         let surface = open.session.surface
         let limit = await Self.recordedLimit(of: surface, in: open.scene)
 
-        // Act
         let prepared = await MediaSends(media: surface.media, sends: surface.sends)
             .send(.bytes(Data(repeating: 7, count: 500), name: "small.bin"), in: Self.room, thread: .main)
         let upload = prepared == .sent ? await open.scene.transport.firstWrite(under: Self.uploadPrefix + "/") : nil
         await open.close()
 
-        // Assert
         #expect(limit == .bytes(1_000))
         #expect(prepared == .sent)
         #expect(upload?.method == .put)
@@ -95,7 +89,6 @@ struct UploadLimitCompositionTests {
     /// A server that does not serve `/media/config` states no limit: a 2000-byte file is staged and uploaded, the
     /// server's own 413 left to decide.
     @Test func unknownConfigUploads() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.transport.answer(.get, Self.configPath, status: 404, body: #"{"errcode":"M_UNRECOGNIZED","error":"no"}"#)
             Self.scriptUploads(scene.transport)
@@ -104,13 +97,11 @@ struct UploadLimitCompositionTests {
         let surface = open.session.surface
         let absent = await Self.mediaConfigAbsent(of: surface, in: open.scene)
 
-        // Act
         let prepared = await MediaSends(media: surface.media, sends: surface.sends)
             .send(.bytes(Data(repeating: 7, count: 2_000), name: "big.bin"), in: Self.room, thread: .main)
         let upload = prepared == .sent ? await open.scene.transport.firstWrite(under: Self.uploadPrefix + "/") : nil
         await open.close()
 
-        // Assert
         #expect(absent == true)
         #expect(prepared == .sent)
         #expect(upload?.method == .put)

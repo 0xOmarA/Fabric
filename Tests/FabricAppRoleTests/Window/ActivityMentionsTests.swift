@@ -15,7 +15,6 @@ struct ActivityMentionsTests {
     /// A failed request leaves the retry in the empty view. Retrying stores the event and makes
     /// its preview available to both keyboard navigation and VoiceOver. Opening it asks for the missing root.
     @Test func retryingOlderMentionsShowsTheRecoveredMessage() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         let path = "/_matrix/client/v3/notifications"
@@ -40,7 +39,6 @@ struct ActivityMentionsTests {
         await open.scene.settle { action(L10n.activityInboxLoadOlderMentions()) != nil }
         let automatic = wire.requests(.get, path).count
 
-        // Act
         action(L10n.activityInboxLoadOlderMentions())?.performClick(nil)
         await open.scene.settle { action(L10n.mentionsOlderRetry()) != nil }
         action(L10n.mentionsOlderRetry())?.performClick(nil)
@@ -61,7 +59,6 @@ struct ActivityMentionsTests {
         let opened = open.window.threadCard.content?.root
         await open.close()
 
-        // Assert
         #expect(automatic == 0)
         #expect(requests.map { $0.query("only") } == ["highlight", "highlight"])
         #expect(label?.contains("Prints are ready") == true)

@@ -53,20 +53,16 @@ struct LinkPreviewDefaultsTests {
     /// Each stored value reads as the setting it stands for.
     @Test(arguments: cases)
     func storedLinkPreviewValuesReadAsTheyWereMade(_ stored: Stored) {
-        // Arrange
         let shown = stored.shown.object
 
-        // Act
         let read = LinkPreviewSettings(storedShown: shown)
 
-        // Assert
         #expect(read == stored.expected)
     }
 
     /// An older build's "Also in encrypted conversations" stored on is ignored and dropped when the preferences open: the
     /// settings read are the defaults and the old value is gone from the domain.
     @Test func anOlderBuildsEncryptedPreviewValueIsIgnoredAndDropped() throws {
-        // Arrange
         let domain = try TestScratch.newDefaultsDomain(named: "link-previews-old")
         let defaults = try #require(UserDefaults(suiteName: domain))
         defaults.set(true, forKey: "FabricLinkPreviewsInEncryptedRooms")
@@ -74,12 +70,10 @@ struct LinkPreviewDefaultsTests {
             .appending(path: "Preferences", directoryHint: .isDirectory)
         let before = try FileManager.default.contentsOfDirectory(atPath: preferences.path(percentEncoded: false))
 
-        // Act
         let read = DefaultsWindowPreferences(defaults: defaults).linkPreviewSettings
         let left = defaults.object(forKey: "FabricLinkPreviewsInEncryptedRooms")
         let after = try FileManager.default.contentsOfDirectory(atPath: preferences.path(percentEncoded: false))
 
-        // Assert
         #expect(read == .standard)
         #expect(left == nil)
         #expect(Set(after).subtracting(before).filter { $0.contains("link-previews") }.isEmpty)
@@ -87,18 +81,15 @@ struct LinkPreviewDefaultsTests {
 
     /// The app's preferences over user defaults that hold nothing read the default: previews on.
     @Test func preferencesWithNothingStoredShowPreviews() throws {
-        // Arrange
         let domain = try TestScratch.newDefaultsDomain(named: "link-previews")
         let defaults = try #require(UserDefaults(suiteName: domain))
         let preferences = try #require(FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first)
             .appending(path: "Preferences", directoryHint: .isDirectory)
         let before = try FileManager.default.contentsOfDirectory(atPath: preferences.path(percentEncoded: false))
 
-        // Act
         let read = DefaultsWindowPreferences(defaults: defaults).linkPreviewSettings
         let after = try FileManager.default.contentsOfDirectory(atPath: preferences.path(percentEncoded: false))
 
-        // Assert
         #expect(read == LinkPreviewSettings(shown: .on))
         #expect(!FileManager.default.fileExists(atPath: domain + ".plist"))
         #expect(Set(after).subtracting(before).filter { $0.contains("link-previews") }.isEmpty)

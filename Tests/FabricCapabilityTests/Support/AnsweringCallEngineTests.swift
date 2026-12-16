@@ -13,12 +13,10 @@ struct AnsweringCallEngineTests {
     /// streams stay open after the second subscription and one after the session ends, so this test fails at once
     /// without reading the earlier stream.
     @Test func answeringEngineEndsTheEarlierStreamWhenASessionsEventsAreAskedAgain() async {
-        // Arrange
         let engine = AnsweringCallEngine()
         let session = MediaSessionID(1)
         let first = engine.events(session)
 
-        // Act
         let second = engine.events(session)
         let openWithBoth = engine.openStreams
         var earlierEnded = false
@@ -32,7 +30,6 @@ struct AnsweringCallEngineTests {
         await engine.end(session)
         let openAfterEnd = withExtendedLifetime((first, second)) { engine.openStreams }
 
-        // Assert
         #expect(openWithBoth == 1)
         #expect(earlierEnded)
         #expect(fed == .connection(.connected))

@@ -23,11 +23,9 @@ import Testing
 struct QuickLookSeriesRenders {
     /// Stepping through two different files never exposes a file under the other one's title.
     @Test func previewAndTitleStayTogetherWhenTheNextDocumentFails() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "quick-look-series")
         let files = try TestScratch.newFolder(named: "quick-look-series-files")
 
-        // Act
         let run = try await DesignScene.run(seeding: [.designReview(.files)]) { scene, corpus in
             let room = try #require(corpus.manifest.rooms[.designReview])
             await scene.show(room, in: corpus.session)
@@ -82,7 +80,6 @@ struct QuickLookSeriesRenders {
             return (contentSize, initial, loading, failed, final, source.requests, remaining, keptNativeItem)
         }
 
-        // Assert
         let (size, first, loading, failed, last, requests, remaining, keptNativeItem) = run.value
         #expect(size == CGSize(width: 720, height: 540))
         #expect(first.windowTitle == "Initial.txt")

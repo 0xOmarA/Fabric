@@ -20,10 +20,8 @@ import Testing
     /// silent audio device, which records that it would have played audible samples and that nothing was recorded.
     @Test func aiortcPeerExchangesVideoBothWaysAndSendsAudio() async throws {
         let outcome = try await CallRig.run { rig in
-            // Arrange
             _ = try await rig.peer.send("configure", ["auto_answer": true, "send_video": true])
 
-            // Act
             let call = try await rig.registry.startCall(
                 in: rig.room, target: .anyMember, media: .video, capture: Self.syntheticVideo)
             let media = try await rig.mediaSession(of: call)
@@ -37,7 +35,6 @@ import Testing
                 audio: audio, phase: phase, devices: devices)
         }
 
-        // Assert
         #expect(outcome.fabricCounters.count == 10)
         #expect(outcome.fabricCounters == outcome.fabricCounters.sorted())
         #expect(Set(outcome.fabricCounters).count == 10)
@@ -64,12 +61,10 @@ import Testing
     /// and received no video packet.
     @Test func videoInviteAnsweredWithoutCameraHasRecvOnlyVideo() async throws {
         let outcome = try await CallRig.run { rig in
-            // Arrange
             _ = try await rig.peer.send(
                 "call", ["room": .string(CallRig.roomText), "video": true, "invitee": .string(CallRig.fabricUser)])
             let invite = try await rig.session { if case .incoming = $0 { true } else { false } }
 
-            // Act
             await rig.registry.answer(in: rig.room, capture: CapturePlan(audio: .receiveOnly, video: .none))
             let media = try await rig.mediaSession(of: invite.call)
             let fabricFrames = try await rig.readableFrames(10, of: media)
@@ -85,7 +80,6 @@ import Testing
                 peerVideoPacketsIn: try peerStats.member("inbound_packets").decode(Int64.self, at: "video"))
         }
 
-        // Assert
         #expect(outcome.answerSections == [SDPSection(kind: "audio", direction: "recvonly"), SDPSection(kind: "video", direction: "recvonly")])
         #expect(outcome.fabricCounters.count == 10)
         #expect(outcome.fabricCounters == outcome.fabricCounters.sorted())
@@ -99,7 +93,6 @@ import Testing
     @Test(arguments: GlareSide.allCases)
     func simultaneousInvitesConvergeOnLesserCallWithTwoWayMedia(peerSide: GlareSide) async throws {
         let outcome = try await CallRig.run { rig in
-            // Arrange
             rig.sender.hold()
             rig.inbound.hold()
             let own = try await rig.registry.startCall(
@@ -109,7 +102,6 @@ import Testing
                 "glare_invite", ["room": .string(CallRig.roomText), "call_id": .string(peerSide.callID), "video": true])
             _ = try await rig.peer.waitForEvent(named: "signal") { (try? $0.decode(String.self, at: "type")) == "m.call.invite" }
 
-            // Act
             rig.inbound.open()
             try await rig.sender.release()
             let survivor = try await rig.session { if case .connected = $0 { true } else { false } }
@@ -126,7 +118,6 @@ import Testing
                 fabricCounters: fabricFrames.count, peerCounters: try peerFrames.decode([Int64].self, at: "counters").count)
         }
 
-        // Assert
         let lesser = Array(outcome.own.utf8).lexicographicallyPrecedes(Array(peerSide.callID.utf8)) ? outcome.own : peerSide.callID
         #expect(lesser == (peerSide == .lesser ? peerSide.callID : outcome.own))
         #expect(outcome.fabricSurvivor == lesser)
@@ -142,7 +133,6 @@ import Testing
     /// gone (V10; checked with `pmset`, not with the engine's own word).
     @Test func endedCallReleasesCaptureAndPowerActivity() async throws {
         let outcome = try await CallRig.run { rig in
-            // Arrange
             let call = try await rig.registry.startCall(
                 in: rig.room, target: .anyMember, media: .video, capture: Self.syntheticVideo)
             let media = try await rig.mediaSession(of: call)
@@ -151,7 +141,6 @@ import Testing
             let during = await rig.engine.resources()
             let assertionsDuring = try PowerAssertions.held(named: rig.powerReason)
 
-            // Act
             let activity = try await rig.hangUpAndSettle(call)
             let peerEnd = try await rig.peerCall(in: "ended", .call(call))
             let after = await rig.engine.resources()
@@ -161,7 +150,6 @@ import Testing
                 assertionsAfter: assertionsAfter, peerEndReason: try peerEnd.decode(String.self, at: "end_reason"))
         }
 
-        // Assert
         #expect(outcome.during == EngineResources(sessions: 1, runningCaptures: 1, powerActivities: 1, retainedRemoteVideoTracks: 1))
         #expect(outcome.assertionsDuring == ["PreventUserIdleDisplaySleep", "PreventUserIdleSystemSleep"])
         #expect(outcome.activity == .quiescent)
@@ -181,10 +169,8 @@ import Testing
     @Test(arguments: TrickleSide.allCases)
     func trickledCandidatesFromThePeerAreAddedAndMediaFlows(fabricSide: TrickleSide) async throws {
         let outcome = try await CallRig.run { rig in
-            // Arrange
             _ = try await rig.peer.send("configure", ["auto_answer": true, "send_video": true, "trickle": true])
 
-            // Act
             let media: MediaSessionID
             switch fabricSide {
             case .callee:
@@ -220,7 +206,6 @@ import Testing
                 peerTrickled: Self.text(of: peerCandidateEvents).contains("candidate:"))
         }
 
-        // Assert
         #expect(outcome.peerDescriptionHasCandidates == false)
         #expect(outcome.peerTrickled)
         #expect(outcome.fabricFrames == 10)

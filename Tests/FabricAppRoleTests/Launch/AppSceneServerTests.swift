@@ -19,12 +19,10 @@ struct AppSceneServerTests {
     /// upload out. A server that kept answering the read-back absent would make the gate merge again round after round
     /// and fail, and no key upload would ever leave.
     @Test func heldWireLaunchConfirmsTheIdentityGateAndUploadsKeysOnce() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         let transport = open.scene.transport
 
-        // Act
         let ended = await open.scene.rest()
         let gate = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) -> IdentityGateState? in
             guard case .bound(let binding) = try IdentityBindingStore.binding(in: snapshot) else {
@@ -37,7 +35,6 @@ struct AppSceneServerTests {
         let keyUploads = transport.count(.post, Self.keyUploadPath)
         await open.close()
 
-        // Assert
         #expect(ended == .resting)
         #expect(gate == .confirmed)
         #expect(markerReads == 2)
@@ -49,7 +46,6 @@ struct AppSceneServerTests {
     /// write is taken with `200 {}`, and a read of its path answers the body the write stored, while another path under
     /// the same prefix is still not found.
     @Test func keptAccountDataReadAnswersTheLastWriteToItsPath() async throws {
-        // Arrange
         let wake = WakeSignal()
         let transport = HeldTransport(wake: wake, waiter: SceneWaiter())
         transport.keepAccountData(.read, pathPrefix: Self.prefix)
@@ -57,11 +53,9 @@ struct AppSceneServerTests {
         let before = await Self.exchange(Self.request(.get, Self.prefix + "A"), on: transport, wake: wake)
         let written = await Self.exchange(Self.request(.put, Self.prefix + "A", body: #"{"v":1}"#), on: transport, wake: wake)
 
-        // Act
         let readBack = await Self.exchange(Self.request(.get, Self.prefix + "A"), on: transport, wake: wake)
         let other = await Self.exchange(Self.request(.get, Self.prefix + "B"), on: transport, wake: wake)
 
-        // Assert
         #expect(before == [Self.notFound])
         #expect(written == ["200 {}"])
         #expect(readBack == [#"200 {"v":1}"#])
@@ -72,7 +66,6 @@ struct AppSceneServerTests {
     /// refusal, and once they are kept again a read answers the write taken before, as a server's data outlives its
     /// outage. A locked account's test refuses the marker and then takes it again this way.
     @Test func keptAccountDataOutlivesARefusalScriptedInBetween() async throws {
-        // Arrange
         let wake = WakeSignal()
         let transport = HeldTransport(wake: wake, waiter: SceneWaiter())
         transport.keepAccountData(.read, pathPrefix: Self.prefix)
@@ -81,11 +74,9 @@ struct AppSceneServerTests {
         transport.answer(.get, pathPrefix: Self.prefix, status: 503, body: SceneAnswer.unavailableBody)
         let refused = await Self.exchange(Self.request(.get, Self.prefix + "A"), on: transport, wake: wake)
 
-        // Act
         transport.keepAccountData(.read, pathPrefix: Self.prefix)
         let readBack = await Self.exchange(Self.request(.get, Self.prefix + "A"), on: transport, wake: wake)
 
-        // Assert
         #expect(refused == ["503 \(SceneAnswer.unavailableBody)"])
         #expect(readBack == [#"200 {"v":2}"#])
     }
@@ -93,7 +84,6 @@ struct AppSceneServerTests {
     /// A write whose answer the test loses never reaches the data the wire keeps: the write ends failed, with no answer,
     /// and a read of its path is still not found.
     @Test func keptAccountDataWriteWhoseAnswerIsLostStoresNothing() async throws {
-        // Arrange
         let wake = WakeSignal()
         let transport = HeldTransport(wake: wake, waiter: SceneWaiter())
         transport.keepAccountData(.read, pathPrefix: Self.prefix)
@@ -101,12 +91,10 @@ struct AppSceneServerTests {
         transport.loseAnswers(.put, Self.prefix + "A", times: 1)
         let lost = RecordedExchange(wake: wake)
 
-        // Act
         _ = transport.start(Self.request(.put, Self.prefix + "A", body: #"{"v":3}"#), observer: lost)
         await lost.untilFinished()
         let readBack = await Self.exchange(Self.request(.get, Self.prefix + "A"), on: transport, wake: wake)
 
-        // Assert
         #expect(lost.completions == ["failed"])
         #expect(lost.answers.isEmpty)
         #expect(readBack == [Self.notFound])

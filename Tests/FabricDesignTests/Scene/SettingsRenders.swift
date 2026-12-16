@@ -25,10 +25,8 @@ struct SettingsRenders {
     /// Mistake: Advanced offering the earlier search (the owner's report 7 of 2026-11-22: "Earlier search should not be
     /// an option to users"): neither button, nor its section, is in the composed window.
     @Test func advancedOffersNoSearchChoice() async throws {
-        // Arrange
         DrawnTextReader.enable()
 
-        // Act
         let run = try await DesignScene.run(cloning: .signedIn) { scene, _ in
             let window = try await Self.open(.advanced, in: scene)
             window.contentView?.layoutSubtreeIfNeeded()
@@ -37,7 +35,6 @@ struct SettingsRenders {
             }
         }
 
-        // Assert
         #expect(run.value == [])
     }
 
@@ -46,10 +43,8 @@ struct SettingsRenders {
     /// the chosen pane's name. `settingsHeaderReadsPreferences`: the modal header reads "Preferences", as Slack's does,
     /// and the pane list reads its panes in sentence case ("Messages & media", "Privacy & security").
     @Test func settingsRendersEveryPaneWithOneAccount() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "settings")
 
-        // Act
         let run = try await DesignScene.run(cloning: .signedIn) { scene, corpus in
             let session = corpus.session
             let key = session.surface.key
@@ -94,7 +89,6 @@ struct SettingsRenders {
             return outputs
         }
 
-        // Assert
         #expect(run.value.count == 36)
         for render in run.value {
             #expect(FileManager.default.fileExists(atPath: render.output.png.path))
@@ -114,11 +108,9 @@ struct SettingsRenders {
     /// need an OAuth account and an earlier sign-in of this Mac, which no design world holds; `SecuritySettingsRenders`
     /// draws them in the same pane view.
     @Test func devicesPaneShowsAnotherDeviceChosenAndAnEmptyList() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "settings")
         let devices = RequestPattern(.get, "/_matrix/client/v3/devices")
 
-        // Act
         let run = try await DesignScene.run(cloning: .signedIn) { scene, corpus in
             let session = corpus.session
             let sessions = session.settings.sessions
@@ -145,7 +137,6 @@ struct SettingsRenders {
             return outputs
         }
 
-        // Assert
         #expect(run.value.count == 4)
         for (state, output) in run.value {
             let words = RenderedText.texts(in: output.sidecar)
@@ -158,10 +149,8 @@ struct SettingsRenders {
     /// once Fabric reads an identity that has not verified this Mac (Noor's first device published it before Fabric
     /// signed in), the row carries the dot; the render shows it, light and dark.
     @Test func privacyDotFollowsTheOpenAccountsVerification() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "settings")
 
-        // Act
         let run = try await DesignScene.run(cloning: .unverifiedMac) { scene, corpus in
             let session = corpus.session
             await Self.answerAccountReads(of: session, in: scene)
@@ -176,7 +165,6 @@ struct SettingsRenders {
             return (model.badges.badge(of: .privacyAndSecurity), outputs)
         }
 
-        // Assert
         #expect(run.value.0 == .dot)
         #expect(run.value.1.count == 2)
     }
@@ -184,10 +172,8 @@ struct SettingsRenders {
     /// Account Information with Show when I'm online turned off (3.24.14's render of the state): the checkbox off, the
     /// Status field disabled and its help line under it, the whole form, light and dark.
     @Test func statusHelpShowsWhileOnlineIsOff() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "settings")
 
-        // Act
         let run = try await DesignScene.run(cloning: .signedIn) { scene, corpus in
             let session = corpus.session
             let key = session.surface.key
@@ -208,7 +194,6 @@ struct SettingsRenders {
             return (outputs, form.facts.showOnline)
         }
 
-        // Assert
         /* The help line is drawn exactly while the checkbox is off (`StatusFieldRow`); the picture is for the eye. Text
            recognition of its 13 pt grey line is not steady enough to assert on (DESIGN.md 5.6's no-flaky rule), and
            SwiftUI's offscreen accessibility tree lists none of the form's words. */
@@ -222,13 +207,11 @@ struct SettingsRenders {
     /// Account…, which draws Slack's focus look round its pill (a 1 pt `prefsNavFocusRing` line in a 3 pt
     /// `prefsNavFocusHalo` halo) while the selection stays on the account; the render shows the look, light and dark.
     @Test func keyboardRestsOnAddAccount() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "settings")
         let down = try #require(NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: "\u{F701}",
             charactersIgnoringModifiers: "\u{F701}", isARepeat: false, keyCode: 125))
 
-        // Act
         let run = try await DesignScene.run { scene in
             let session = try await scene.signIn()
             let key = session.surface.key
@@ -249,7 +232,6 @@ struct SettingsRenders {
             return (rested: list.table.keyboardCommandRow, addAccount: list.rows.firstIndex(of: .addAccount), stayed: settings.model.pane == pane, outputs: outputs)
         }
 
-        // Assert
         #expect(run.value.rested != nil)
         #expect(run.value.rested == run.value.addAccount)
         #expect(run.value.stayed)
@@ -261,7 +243,6 @@ struct SettingsRenders {
     /// and Show More. Each light and dark. The scene never shows the Settings window, so AppKit attaches no sheet to it
     /// (the approval sheet neither): the activity sheet is hosted in a window of its own over the pane's facts.
     @Test func agentsPaneShowsTheChosenAppAndItsActivity() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "settings")
         let approved = Date(timeIntervalSince1970: 1_767_000_000)
         let app = AgentAppRow(
@@ -283,7 +264,6 @@ struct SettingsRenders {
             .reset(id: 0),
         ]
 
-        // Act
         let run = try await DesignScene.run(cloning: .signedIn) { scene, corpus in
             await Self.answerAccountReads(of: corpus.session, in: scene)
             let window = try await Self.open(.agents(request: nil), in: scene)
@@ -317,7 +297,6 @@ struct SettingsRenders {
             return (outputs, sheet.frame.width)
         }
 
-        // Assert
         let (outputs, sheetWidth) = run.value
         #expect(outputs.count == 4)
         #expect(outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path(percentEncoded: false)) })

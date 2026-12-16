@@ -29,7 +29,6 @@ struct RoomAdminEntryRulesTests {
     /// Room Settings refuses a topic one character over the limit without asking the editor, while a topic of exactly
     /// the limit, counted in characters rather than scalars or bytes, is saved.
     @Test func topicOverTheLimitIsRefusedInRoomSettingsAndOneAtTheLimitIsSaved() async {
-        // Arrange
         let gateways = ScriptedRoomGateways()
         let model = RoomSettingsModel(room: Self.room, settings: Self.current, editor: gateways, time: ManualTimeSource().timeSource)
         let over = Self.topic(characters: RoomTopicLimit.maximum + 1)
@@ -38,7 +37,6 @@ struct RoomAdminEntryRulesTests {
             RoomSettings(name: "Plans", topic: topic, joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
         }
 
-        // Act
         model.save(draft(over))
         await model.settled()
         let refused = model.state
@@ -47,7 +45,6 @@ struct RoomAdminEntryRulesTests {
         await model.settled()
         let saved = model.state
 
-        // Assert
         #expect(refused == .saved([RoomSettingResult(change: .topic(over), outcome: .refused(.topicTooLong(maximum: 1_000)))]))
         #expect(saved == .saved([RoomSettingResult(change: .topic(atLimit), outcome: .applied)]))
         #expect(gateways.asked == ["apply \(RoomSettingChange.topic(atLimit))"])
@@ -56,16 +53,13 @@ struct RoomAdminEntryRulesTests {
 
     /// New Room refuses a topic over the limit and keeps one at it.
     @Test func topicOverTheLimitIsRefusedAtCreation() throws {
-        // Arrange
         let fields = { (topic: String) in
             CreateRoomFields(name: "Plans", topic: topic, visibility: .privateRoom, encrypted: true, address: "", invitees: "", isSpace: false)
         }
 
-        // Act
         let over = CreateRoomModel.spec(fields(Self.topic(characters: RoomTopicLimit.maximum + 1)), offer: .plainRoomsOnly)
         let atLimit = CreateRoomModel.spec(fields(Self.topic(characters: RoomTopicLimit.maximum)), offer: .plainRoomsOnly)
 
-        // Assert
         #expect(over == .failure(CreateRoomFailure(problems: [.topicTooLong(maximum: 1_000)])))
         #expect((try? atLimit.get())?.topic == Self.topic(characters: RoomTopicLimit.maximum))
     }
@@ -73,7 +67,6 @@ struct RoomAdminEntryRulesTests {
     /// A space-members room and co-creators are refused when the server does not offer them and kept in the spec when
     /// it does; a co-creator that is not a Matrix ID is named.
     @Test func newRoomOptionsFollowTheServersOffer() throws {
-        // Arrange
         let fields = CreateRoomFields(
             name: "Plans", topic: "", visibility: .privateRoom, encrypted: true, address: "", invitees: "", isSpace: false, joining: .spaceMembers(Self.space),
             place: .inSpace(Self.space), coCreators: "@bob:example.org")
@@ -81,12 +74,10 @@ struct RoomAdminEntryRulesTests {
         let typo = CreateRoomFields(
             name: "Plans", topic: "", visibility: .privateRoom, encrypted: true, address: "", invitees: "", isSpace: false, coCreators: "bob")
 
-        // Act
         let refused = CreateRoomModel.spec(fields, offer: .plainRoomsOnly)
         let accepted = CreateRoomModel.spec(fields, offer: offered)
         let invalid = CreateRoomModel.spec(typo, offer: offered)
 
-        // Assert
         #expect(refused == .failure(CreateRoomFailure(problems: [.restrictionNotOffered, .coCreatorsNotOffered])))
         let spec = try accepted.get()
         #expect(spec.joining == .spaceMembers(Self.space))
@@ -99,21 +90,18 @@ struct RoomAdminEntryRulesTests {
     /// state also knock and both restricted rules with its rooms, a restricted room in a list without restricted rules
     /// shows its rule as it is, and a rule this build does not know is shown as itself.
     @Test func joinRulePickerListsOnlyTheVersionsRules() {
-        // Arrange
         let gateways = ScriptedRoomGateways()
         let time = ManualTimeSource().timeSource
         let versionSix = RoomSettingsModel(room: Self.room, settings: Self.current, joinRules: [.invite, .publicRoom], editor: gateways, time: time)
         let versionTen = RoomSettingsModel(
             room: Self.room, settings: Self.current, joinRules: [.invite, .publicRoom, .knock, .restricted, .knockRestricted], editor: gateways, time: time)
 
-        // Act
         let six = versionSix.pickableJoinRules(current: .invite)
         let tenRestricted = versionTen.pickableJoinRules(current: .restricted([Self.space]))
         let tenInvite = versionTen.pickableJoinRules(current: .invite)
         let sixRestricted = versionSix.pickableJoinRules(current: .restricted([Self.space]))
         let unknown = versionSix.pickableJoinRules(current: .unrecognised("org.example.vouched"))
 
-        // Assert
         #expect(six == [.invite, .publicRoom])
         #expect(tenRestricted == [.invite, .publicRoom, .knock, .restricted([Self.space]), .knockRestricted([Self.space])])
         #expect(tenInvite == [.invite, .publicRoom, .knock])
@@ -124,7 +112,6 @@ struct RoomAdminEntryRulesTests {
     /// A room the server lists on two pages, once as a child and once as a grandchild, is shown once, and Join All
     /// joins it once.
     @Test func repeatedGrandchildIsShownOnceAndJoinedOnce() async throws {
-        // Arrange
         let repeated = try RoomId("!repeated:example.org")
         let other = try RoomId("!other:example.org")
         let child: @Sendable (RoomId) -> SpaceChild = { id in SpaceChild(id: id, name: nil, topic: nil, memberCount: 1, isSpace: false, joined: false) }
@@ -138,7 +125,6 @@ struct RoomAdminEntryRulesTests {
         let gateways = ScriptedRoomGateways(script)
         let model = SpaceExplorerModel(space: Self.space, browser: gateways, time: ManualTimeSource().timeSource)
 
-        // Act
         model.load()
         await model.settled()
         model.loadMore()
@@ -150,7 +136,6 @@ struct RoomAdminEntryRulesTests {
         await model.settled()
         let joined = model.state
 
-        // Assert
         #expect(listed.children.map(\.id) == [repeated, other])
         #expect(joined.notice == .joinedAll(JoinAllReport(joined: 0, queued: 2)))
         #expect(gateways.asked.filter { $0.hasPrefix("join") } == ["join !repeated:example.org", "join !other:example.org"])
@@ -158,7 +143,6 @@ struct RoomAdminEntryRulesTests {
 
     /// Join rules follow the advertised default, while co-creators still use an offered stable version.
     @Test func creationOfferFollowsTheServersRoomVersions() throws {
-        // Arrange
         let versions = { (json: String) throws -> RoomCreationVersions in
             RoomCreationVersions(capabilities: .known(try ServerCapabilities(json: try JSONDocument.parse(Array(json.utf8)).root)))
         }
@@ -166,13 +150,11 @@ struct RoomAdminEntryRulesTests {
         let current = try versions(#"{"capabilities":{"m.room_versions":{"default":"11","available":{"11":"stable","12":"stable"}}}}"#)
         let old = try versions(#"{"capabilities":{"m.room_versions":{"default":"6","available":{"6":"stable"}}}}"#)
 
-        // Act
         let offers = [
             RoomCreationOffer(restricted), RoomCreationOffer(current), RoomCreationOffer(old),
             RoomCreationOffer(RoomCreationVersions(capabilities: .unknown(.notYetLoaded))),
         ]
 
-        // Assert
         #expect(
             offers == [
                 .plainRoomsOnly,
@@ -184,18 +166,15 @@ struct RoomAdminEntryRulesTests {
     /// In a room whose received topic is four times the entry limit, saving a new name asks the editor for the name
     /// alone and saves it: the limit never refuses a topic the user did not touch.
     @Test func unrelatedSaveInARoomWithALongReceivedTopicSendsOnlyThatChange() async {
-        // Arrange
         let gateways = ScriptedRoomGateways()
         let received = String(repeating: "word ", count: 800)
         let settings = RoomSettings(name: "Plans", topic: received, joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
         let model = RoomSettingsModel(room: Self.room, settings: settings, editor: gateways, time: ManualTimeSource().timeSource)
 
-        // Act
         model.save(RoomSettings(name: "Renamed", topic: received, joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed))
         await model.settled()
         let saved = model.state
 
-        // Assert
         #expect(saved == .saved([RoomSettingResult(change: .name("Renamed"), outcome: .applied)]))
         #expect(gateways.asked == ["apply \(RoomSettingChange.name("Renamed"))"])
     }

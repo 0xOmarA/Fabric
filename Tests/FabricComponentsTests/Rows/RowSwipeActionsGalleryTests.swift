@@ -9,7 +9,6 @@ struct RowSwipeActionsGalleryTests {
     /// Leave, which others see, takes no first click from another app.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func swipeCommandsAreSolidFromEdgeToEdge(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         var invoked: [String] = []
         let strip = RowSwipeActionsView(actions: [
             .init(title: "Hide Alerts", image: NSImage(systemSymbolName: "bell.slash.fill", accessibilityDescription: nil), fill: .systemIndigo, ink: .white) {
@@ -19,7 +18,6 @@ struct RowSwipeActionsGalleryTests {
         ], font: CenteredTextProbe.lato(12, .bold))
         let size = CGSize(width: strip.measuredWidth, height: 28)
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in strip })
         let alerts = try #require(strip.buttons.first)
         let leave = try #require(strip.buttons.last)
@@ -28,7 +26,6 @@ struct RowSwipeActionsGalleryTests {
         let firstInk = bitmap.colorAt(x: 1, y: 1)
         let lastInk = bitmap.colorAt(x: bitmap.pixelsWide - 2, y: bitmap.pixelsHigh - 2)
 
-        // Assert
         #expect(alerts.frame.height == size.height && leave.frame.height == size.height)
         #expect(alerts.frame.minX == 0 && alerts.frame.maxX == leave.frame.minX && leave.frame.maxX == size.width)
         #expect(alerts.frame.width == leave.frame.width)
@@ -41,7 +38,6 @@ struct RowSwipeActionsGalleryTests {
     /// The action edge tracks the reveal while the existing glyph and the start of the title stay visible.
     @Test(arguments: ComponentGalleryAppearance.allCases, [200, 260])
     func openSwipeRetainsTheGlyphAndTheStartOfTheTitle(appearance: ComponentGalleryAppearance, rowWidth: Int) throws {
-        // Arrange
         let bounds = CGRect(x: 0, y: 0, width: rowWidth, height: 28)
         let view = NSView(frame: bounds)
         let glyph = NSImageView(image: try #require(NSImage(systemSymbolName: "number", accessibilityDescription: nil)))
@@ -61,7 +57,6 @@ struct RowSwipeActionsGalleryTests {
         view.addSubview(title)
         view.addSubview(strip)
 
-        // Act
         let halfway = RowSwipeActionsView.Reveal(in: bounds, leading: false, width: width, distance: width / 2, travel: 14, gap: 2)
         let opened = RowSwipeActionsView.Reveal(in: bounds, leading: false, width: width, distance: width, travel: 14, gap: 2)
         let fromLeading = RowSwipeActionsView.Reveal(in: bounds, leading: true, width: width, distance: width, travel: 14, gap: 2)
@@ -71,7 +66,6 @@ struct RowSwipeActionsGalleryTests {
         let bitmap = try #require(ComponentGallery.bitmap(size: bounds.size, appearance: appearance) { _ in view })
         try GalleryOutput.rows.save(bitmap, as: "open-swipe-\(rowWidth)-\(appearance)")
 
-        // Assert
         #expect(bitmap.pixelsWide >= rowWidth)
         #expect(halfway.actions.minX == bounds.maxX - width / 2)
         #expect(halfway.frame(for: originalTitle, truncates: true).maxX < halfway.actions.minX)

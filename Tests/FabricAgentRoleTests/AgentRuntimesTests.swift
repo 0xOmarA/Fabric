@@ -25,14 +25,11 @@ struct AgentRuntimesTests {
     /// The episode environment carries the `ProcessInfo`-backed assertions and the lifecycle's feed as its safety-pass
     /// observer, not the do-nothing defaults every other role runs with.
     @Test func episodeEnvironmentHoldsProcessActivitiesAndReportsToTheLifecycleFeed() async throws {
-        // Arrange
         let parts = try await AgentEpisodeFixture.parts(named: "environment", time: ManualTimeSource().timeSource)
         let feed = AgentEventFeed()
 
-        // Act
         let environment = try AgentRuntimes.environment(of: parts, safetyPasses: feed)
 
-        // Assert
         let activity = try #require(environment.activity as? ProcessActivityAssertions)
         let observer = try #require(environment.safetyPasses as? AgentEventFeed)
         #expect(activity.host === ProcessInfo.processInfo)
@@ -44,18 +41,15 @@ struct AgentRuntimesTests {
     /// grant row names records and another does not, so the agent's owner journals a granted account from its
     /// acquisition on.
     @Test func episodeEnvironmentSwitchesTheArrivalJournalFromTheRegistrysGrantRows() async throws {
-        // Arrange
         let parts = try await AgentEpisodeFixture.parts(named: "grant-presence", time: ManualTimeSource().timeSource)
         let granted = try AccountKey("11111111111111111111111111111111")
         let other = try AccountKey("22222222222222222222222222222222")
         try await GrantRows.write(naming: granted, under: parts.paths)
 
-        // Act
         let environment = try AgentRuntimes.environment(of: parts, safetyPasses: AgentEventFeed())
         let grantedJournal = await environment.grantPresence.journal(for: granted)
         let otherJournal = await environment.grantPresence.journal(for: other)
 
-        // Assert
         #expect(grantedJournal == .recording)
         #expect(otherJournal == .off)
     }
@@ -64,17 +58,14 @@ struct AgentRuntimesTests {
     /// programs asks the engine the app's window asks. By default each account has an owner of its search file.
     /// Choosing the blind index skips the file owner.
     @Test func episodeEnvironmentSearchesWithTheEngineTheLaunchRead() async throws {
-        // Arrange
         let chosen = try await AgentEpisodeFixture.parts(named: "search-chosen", time: ManualTimeSource().timeSource, searchEngine: .blindIndex)
         let unchosen = try await AgentEpisodeFixture.parts(named: "search-unchosen", time: ManualTimeSource().timeSource)
         let account = try AccountKey("33333333333333333333333333333333")
         let user = try UserId("@searcher:fabric.test")
 
-        // Act
         let chosenEnvironment = try AgentRuntimes.environment(of: chosen, safetyPasses: AgentEventFeed())
         let unchosenEnvironment = try AgentRuntimes.environment(of: unchosen, safetyPasses: AgentEventFeed())
 
-        // Assert
         #expect(chosenEnvironment.search.choice == .blindIndex)
         #expect(unchosenEnvironment.search.choice == .searchFile)
         #expect(chosenEnvironment.search.owner(account: account, user: user) == nil)
@@ -84,13 +75,10 @@ struct AgentRuntimesTests {
     /// The agent's launchd job is given the app's search switch, so a test copy's agent answers with the engine its app
     /// answers with.
     @Test func agentJobIsGivenTheSearchSwitch() {
-        // Arrange
         let switchVariable = SearchEngineChoice.variable
 
-        // Act
         let forwarded = LaunchdJobRegistration.forwardedVariables
 
-        // Assert
         #expect(LaunchdJobRegistration.searchEngineVariable == switchVariable)
         #expect(forwarded.contains(switchVariable))
     }
@@ -99,7 +87,6 @@ struct AgentRuntimesTests {
     /// minutes of awake time have passed, and the pass reaches the lifecycle's stream as `safetyPassRan`, the wakeup the
     /// disk-build check rides on: nothing a nanosecond before the interval, exactly one event at it.
     @Test func safetyPassOfAStartedEpisodeReachesTheLifecycleFeed() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let parts = try await AgentEpisodeFixture.parts(named: "episode", time: time.timeSource)
         let feed = AgentEventFeed()
@@ -114,7 +101,6 @@ struct AgentRuntimesTests {
         }
         await time.settle()
 
-        // Act
         await time.advance(by: ProcessRuntime.safetyInterval - .nanoseconds(1))
         let beforeInterval = heard.events
         await time.advance(by: .nanoseconds(1))
@@ -124,7 +110,6 @@ struct AgentRuntimesTests {
         reading.cancel()
         await reading.value
 
-        // Assert
         #expect(beforeInterval.isEmpty)
         #expect(atInterval == [.safetyPassRan])
     }
@@ -135,7 +120,6 @@ struct AgentRuntimesTests {
     /// follows each and reads idle after it, and every episode reads the process's one homeserver clock book, so no
     /// episode leaves a book or an estimate behind for agent access to read.
     @Test func episodesStartAndStopWithAgentAccessRelaysRunningAndShareOneClockBook() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let parts = try await AgentEpisodeFixture.parts(named: "handover", time: time.timeSource)
         let runtimes = try AgentRuntimes(parts: parts, safetyPasses: AgentEventFeed())
@@ -143,7 +127,6 @@ struct AgentRuntimesTests {
         let relaying = time.activity.root("test.access.relays") { await relays.run(access: runtimes.accounts, activity: time.activity) { _ in } }
         await time.settle()
 
-        // Act
         var rounds: [EpisodeRound] = []
         for _ in 0..<5 {
             let handle = try await runtimes.start()
@@ -160,7 +143,6 @@ struct AgentRuntimesTests {
         relaying.cancel()
         await relaying.value
 
-        // Assert
         #expect(rounds == Array(repeating: EpisodeRound(running: true, sharedBook: true), count: 5))
     }
 
@@ -171,7 +153,6 @@ struct AgentRuntimesTests {
     /// follows (the send queue, sync, the bootstrap, the job drain). What only a real sleep proves is that macOS posts
     /// the notification to the agent at all; that is the lead's check on the real app.
     @Test func aWakePostedOnTheWorkspaceCenterReachesARunningEpisodesConditions() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let suffix = UUID().uuidString
         let sources = SystemEventSources(
@@ -185,7 +166,6 @@ struct AgentRuntimesTests {
         let running = time.activity.root("test.episode") { await handle.run() }
         await time.settle()
 
-        // Act
         sources.workspace.post(name: NSWorkspace.didWakeNotification, object: nil)
         var heard: WorkConditionEvent?
         for await event in conditions where event == .wake {
@@ -195,18 +175,15 @@ struct AgentRuntimesTests {
         await handle.stop()
         await running.value
 
-        // Assert
         #expect(heard == .wake)
     }
 
     /// Each activity begins with `.userInitiatedAllowingIdleSystemSleep` and the work's reason, and ends exactly once
     /// however often `end` is called.
     @Test func processActivityBeginsUserInitiatedWorkAndEndsOnce() {
-        // Arrange
         let host = RecordingActivityHost()
         let assertions = ProcessActivityAssertions(host: host)
 
-        // Act
         let batch = assertions.begin(.syncBatch)
         let pass = assertions.begin(.reconcilerPass)
         batch.end()
@@ -214,7 +191,6 @@ struct AgentRuntimesTests {
         pass.end()
         pass.end()
 
-        // Assert
         #expect(host.begun == [
             RecordedActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: AssertedWork.syncBatch.reason),
             RecordedActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: AssertedWork.reconcilerPass.reason),

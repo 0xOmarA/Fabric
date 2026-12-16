@@ -18,7 +18,6 @@ struct RedactCapabilityTests {
     /// shows the message removed.
     @Test func redactOwnMessageReachesNioAndTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -31,7 +30,6 @@ struct RedactCapabilityTests {
             }
             let sent = try #require(try app.shownMessages().first { $0.sender == alice.userID }).event
 
-            // Act
             try await app.perform(.delete, on: sent)
             try await app.settle("the message removed in Alice's timeline") {
                 guard case .redacted = try? app.shownItem(sent)?.content else {
@@ -40,7 +38,6 @@ struct RedactCapabilityTests {
                 return true
             }
 
-            // Assert
             let atTuwunel = try await scenario.server.messageEvents(of: room, as: bob.account).filter { $0.sender == alice.userID }
             let atNio = try await bob.messageEvents(in: room).filter { $0.sender == alice.userID }
             let redactions = atTuwunel.filter { $0.type == "m.room.redaction" }
@@ -55,7 +52,6 @@ struct RedactCapabilityTests {
     /// Bob redacts his message from nio: Alice's open room shows it removed, its text gone.
     @Test(arguments: HomeserverKind.allCases) func redactFromNioRemovesTheMessageFromTheOpenTimeline(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -65,7 +61,6 @@ struct RedactCapabilityTests {
             try await app.open(room)
             try await app.settle("Bob's message in Alice's timeline") { (try? app.shownItem(sent)) != nil }
 
-            // Act
             _ = try await bob.redact(sent, in: room)
             try await app.settle("Bob's message removed in Alice's timeline") {
                 guard case .redacted = try? app.shownItem(sent)?.content else {
@@ -74,7 +69,6 @@ struct RedactCapabilityTests {
                 return true
             }
 
-            // Assert
             guard case .redacted(let header) = try app.shownItem(sent)?.content else {
                 Issue.record("Bob's message shows as \(String(describing: try app.shownItem(sent)?.content))")
                 return

@@ -8,7 +8,6 @@ struct SetupEditorGalleryTests {
     /// A keyboard focus or refusal adds the measured exterior halo and never shifts the native field.
     @Test(arguments: ComponentGalleryAppearance.allCases, [SetupEditorLook.rest, .focused, .refused])
     func fieldKeepsItsLineAndMeasuredEdge(_ appearance: ComponentGalleryAppearance, look: SetupEditorLook) throws {
-        // Arrange
         let field = NSTextField(string: "mo")
         let box = SetupFieldBoxView(
             field: field, chrome: chrome(), fallbackFont: .systemFont(ofSize: 18),
@@ -16,12 +15,10 @@ struct SetupEditorGalleryTests {
         box.editorLook = look
         box.suffix = ":a-very-long-homeserver.example.org"
 
-        // Act
         let size = CGSize(width: 328, height: 54)
         let image = ComponentGallery.bitmap(size: size, appearance: appearance) { _ in box }
         let suffix = try #require(box.editorSuffixLabel)
 
-        // Assert
         #expect(image != nil)
         #expect(box.controlRect == CGRect(x: 4, y: 4, width: 320, height: 46))
         #expect(box.faceRadius == 12)
@@ -34,7 +31,6 @@ struct SetupEditorGalleryTests {
     /// A secure step uses its smaller corner and leaves the supplied native secure control unmounted.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func secureStepKeepsTheNativeEditorAndItsStepCorner(_ appearance: ComponentGalleryAppearance) {
-        // Arrange
         let field = NSSecureTextField(frame: .zero)
         field.placeholderString = "Recovery key"
         let box = SetupFieldBoxView(
@@ -42,10 +38,8 @@ struct SetupEditorGalleryTests {
             suffixContents: NSAttributedString.init(string:), labelForSuffix: { Suffix($0) }, colours: palette)
         box.cornerRadius = SetupEditorMetrics.stepRadius
 
-        // Act
         let rendered = ComponentGallery.bitmap(size: CGSize(width: 668, height: 54), appearance: appearance) { _ in box }
 
-        // Assert
         #expect(rendered != nil)
         #expect(box.textField === field && box.editorSuffixLabel == nil)
         #expect(box.faceRadius == 8 && box.controlRect.height == 46)
@@ -55,7 +49,6 @@ struct SetupEditorGalleryTests {
     /// The pop-up keeps its selected region and title geometry while disabled or focused.
     @Test(arguments: ComponentGalleryAppearance.allCases, [true, false])
     func selectKeepsTheChevronAndNativeSelection(_ appearance: ComponentGalleryAppearance, enabled: Bool) {
-        // Arrange
         let menu = NSPopUpButton(frame: .zero, pullsDown: false)
         menu.addItems(withTitles: ["Canada", "Japan"])
         menu.selectItem(withTitle: "Japan")
@@ -64,10 +57,8 @@ struct SetupEditorGalleryTests {
         let box = SetupSelectBoxView(popUp: menu, chrome: chrome(), image: image, imageTint: .labelColor, colours: palette)
         box.editorLook = enabled ? .focused : .rest
 
-        // Act
         let pixels = ComponentGallery.bitmap(size: CGSize(width: 408, height: 54), appearance: appearance) { _ in box }
 
-        // Assert
         #expect(pixels != nil)
         #expect(box.regionMenu === menu && menu.titleOfSelectedItem == "Japan")
         #expect(box.controlFrame == CGRect(x: 4, y: 4, width: 400, height: 46))

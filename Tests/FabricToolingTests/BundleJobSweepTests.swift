@@ -10,7 +10,6 @@ import Testing
 struct BundleJobSweepTests {
     /// Of three scratch jobs and one other job, only the scratch job whose plist lies under the run's folder is removed.
     @Test func sweepRemovesOnlyTheRunsOwnScratchJobs() async throws {
-        // Arrange
         let scratch = try Tooling.makeScratchDirectory()
         let run = scratch.appending(path: "run").path(percentEncoded: false)
         let removed = scratch.appending(path: "removed.log")
@@ -35,13 +34,11 @@ struct BundleJobSweepTests {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: standIn.path(percentEncoded: false))
         let library = Tooling.script("lib/gui-bundle.sh").path(percentEncoded: false)
 
-        // Act
         let result = try await Tooling.run(
             URL(filePath: "/bin/bash"), arguments: ["-c", "source \"$0\" && gui_bundle_jobs_sweep \"$1\"", library, run],
             environment: ["FABRIC_LAUNCHCTL": standIn.path(percentEncoded: false)])
         let lines = (try? String(contentsOf: removed, encoding: .utf8))?.split(separator: "\n").map(String.init) ?? []
 
-        // Assert
         #expect(result.status == 0)
         #expect(lines == ["gui/\(getuid())/app.fabric.mac.tests.guitest.own"])
     }

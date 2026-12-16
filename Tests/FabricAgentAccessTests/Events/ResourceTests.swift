@@ -63,17 +63,14 @@ struct ResourceTests {
     /// AA 4.4 step 2 for reads: an unapproved client's first `resources/read` records its request and answers `-31001`
     /// with the request's code, whatever it names; a read 10 minutes later only refreshes the row.
     @Test func unapprovedFirstReadRecordsTheRequestAndAnswersNotApproved() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = world.server(try Self.catalog(), grants: FixedGrants(standings: [:]), facts: try Self.facts())
         let peer = AccessWorld.measuredPeer()
 
-        // Act
         let first = await server.readResource(Self.read("fabric://account/%40alice%3Aexample.org/conversations"), for: peer)
         let unknown = await server.readResource(Self.read("fabric://nothing"), for: peer)
         let writes = world.requests.recorded
 
-        // Assert
         #expect(Self.fault(first)?.code == .notApproved)
         #expect(Self.fault(unknown)?.code == .notApproved)
         guard case .recorded(let fields) = writes.first else {
@@ -89,21 +86,18 @@ struct ResourceTests {
     /// modern, `-32002` legacy), a gate refusal is `-31006`, an unknown URI is not found, and a read that runs answers
     /// its tool's output as JSON text, uncached for a template-only resource.
     @Test func readFailuresAnswerTheirCodePerEra() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = world.server(
             try Self.catalog(), grants: FixedGrants(standings: ["approved": AccessWorld.approved([Self.aliceGrant])]), facts: try Self.facts())
         let peer = AccessWorld.peer()
         let base = "fabric://account/%40alice%3Aexample.org/conversation/"
 
-        // Act
         let hiddenModern = await server.readResource(Self.read(base + "%21elsewhere%3Aexample.org"), for: peer)
         let hiddenLegacy = await server.readResource(Self.read(base + "%21elsewhere%3Aexample.org", era: .legacy(.legacy)), for: peer)
         let refused = await server.readResource(Self.read(base + "%21strict%3Aexample.org"), for: peer)
         let unknown = await server.readResource(Self.read("fabric://nothing"), for: peer)
         let read = await server.readResource(Self.read(base + "!design:example.org"), for: peer)
 
-        // Assert
         #expect(Self.fault(hiddenModern)?.code == .invalidParams)
         #expect(Self.fault(hiddenLegacy)?.code == .resourceNotFound)
         #expect(Self.fault(refused)?.code == .refused)
@@ -124,17 +118,14 @@ struct ResourceTests {
     /// Only account-level resources are listed, once per granted account and named by the user's own ID; nothing is
     /// listed before approval; every template is listed whatever the standing.
     @Test func listingNamesOnlyAccountLevelResources() async throws {
-        // Arrange
         let world = CommandWorld()
         let grants = FixedGrants(standings: ["approved": AccessWorld.approved([Self.aliceGrant])])
         let server = world.server(try Self.catalog(), grants: grants, facts: try Self.facts())
 
-        // Act
         let approved = try await server.listResources(for: AccessWorld.peer(), page: ListPage(cursor: nil))
         let unapproved = try await server.listResources(for: AccessWorld.measuredPeer(), page: ListPage(cursor: nil))
         let templates = try await server.listResourceTemplates(for: AccessWorld.measuredPeer(), page: ListPage(cursor: nil))
 
-        // Assert
         #expect(approved.resources.map { Self.member($0, "uri") } == [.string("fabric://account/%40alice%3Aexample.org/conversations")])
         #expect(Self.member(approved.resources.first, "title") == .string("Conversations of @alice:example.org"))
         #expect(unapproved.resources.isEmpty)
@@ -145,7 +136,6 @@ struct ResourceTests {
     /// `resources/list` pages (7.1): one account-level resource over nine granted accounts lists nine resources, at
     /// the fixture host's size of 8 a page of eight with a cursor and a page of one without, each account's once.
     @Test func resourceListingPagesOverManyAccounts() async throws {
-        // Arrange
         let world = CommandWorld()
         let grants = try (1...9).map { number in
             AccessWorld.grant(try UserId("@user\(number):example.org"), key: try AccountKey(String(repeating: String(number), count: 32)), scope: .read)
@@ -154,11 +144,9 @@ struct ResourceTests {
         let server = world.server(
             try Self.catalog(), grants: FixedGrants(standings: ["approved": standing]), facts: try Self.facts(), listPageSize: .fixtureCatalog)
 
-        // Act
         let first = try await server.listResources(for: AccessWorld.peer(), page: ListPage(cursor: nil))
         let second = try await server.listResources(for: AccessWorld.peer(), page: ListPage(cursor: first.next))
 
-        // Assert
         #expect(first.resources.count == 8)
         #expect(first.next != nil)
         #expect(second.resources.map { Self.member($0, "uri") } == [.string("fabric://account/%40user9%3Aexample.org/conversations")])
@@ -170,7 +158,6 @@ struct ResourceTests {
     /// touches its URI; once approved it gets `tools/list_changed` and `resources/list_changed` and then the update,
     /// without listening again; a URI the grant does not cover never gets one.
     @Test func subscriptionsBeforeApprovalAreServedFromApprovalOn() async throws {
-        // Arrange
         let world = CommandWorld()
         let catalog = try Self.catalog()
         let journal = MemoryJournal()
@@ -190,7 +177,6 @@ struct ResourceTests {
         await world.time.advance(by: .zero)
         let beforeApproval = received.all
 
-        // Act
         grants.set(AccessWorld.approved([Self.aliceGrant]))
         try await server.accessChanged()
         journal.append(AccessWorld.aliceKey, source: .roomEvent, type: "m.room.message", room: AccessWorld.room, sender: AccessWorld.bob)
@@ -200,7 +186,6 @@ struct ResourceTests {
         consumer.cancel()
         await consumer.value
 
-        // Assert
         #expect(beforeApproval.isEmpty)
         #expect(afterApproval == [.listChanged(.tools), .listChanged(.resources), .resourceUpdated(uri: subscribed)])
         await world.finish()
@@ -210,7 +195,6 @@ struct ResourceTests {
     /// second goes when the second ends, once. Each message changes two URIs (the account's events resource and its
     /// conversation list), and each is coalesced on its own.
     @Test func updatesOfOneURIAreCoalescedPerSecond() async throws {
-        // Arrange
         let world = CommandWorld()
         let catalog = try Self.catalog()
         let journal = MemoryJournal()
@@ -225,7 +209,6 @@ struct ResourceTests {
             }
         }
 
-        // Act
         for _ in 0..<3 {
             journal.append(AccessWorld.aliceKey, source: .roomEvent, type: "m.room.message", room: AccessWorld.room, sender: AccessWorld.bob)
             await server.journalChanged(AccessWorld.aliceKey)
@@ -237,7 +220,6 @@ struct ResourceTests {
         consumer.cancel()
         await consumer.value
 
-        // Assert
         #expect(withinTheSecond == [Self.events: 1, Self.conversations: 1])
         #expect(afterTheSecond == [Self.events: 2, Self.conversations: 2])
         await world.finish()
@@ -260,11 +242,9 @@ struct ResourceTests {
     /// AA-T9's `person_blocked` leg: a person the account ignores is refused before anything is planned, the error's
     /// text starts with its code, and a read that hits it answers `-31006`.
     @Test func ignoredPersonIsPersonBlocked() async throws {
-        // Arrange
         let ignored = MemoryIgnored()
         ignored.set(AccessWorld.aliceKey, [AccessWorld.bob])
 
-        // Act
         let blocked = await EventHubTests.attempt { () throws(ToolError) in
             try await PersonBlocking.check(AccessWorld.bob, on: AccessWorld.aliceKey, ignored: ignored)
         }
@@ -273,7 +253,6 @@ struct ResourceTests {
         }
         let error = try #require(blocked.failure)
 
-        // Assert
         #expect(error.code == "person_blocked")
         #expect(error.retryable == false)
         #expect(error.resultBody.content.first.map { block in
@@ -289,7 +268,6 @@ struct ResourceTests {
     /// and the same reference sealed as another token kind are all `cursor_invalid`. The handle never carries the file's
     /// source or key: its plaintext is the reference alone.
     @Test func mediaHandlesAreBoundToTheirClientAndAccount() async throws {
-        // Arrange
         let keys = try await FixedKeys().keys(for: AccessWorld.aliceKey)
         let mine = AccessTokens(client: AccessWorld.client, account: AccessWorld.aliceKey, keys: keys)
         let otherClient = AccessTokens(client: ClientKey(sha256Digest: Array(repeating: 8, count: 32)), account: AccessWorld.aliceKey, keys: keys)
@@ -305,7 +283,6 @@ struct ResourceTests {
         tampered[middle] = tampered[middle] == "A" ? "B" : "A"
         let asEventCursor = try mine.seal(thumbnail, for: .eventCursor).text
 
-        // Act
         let opened = try MediaHandle.open(handle, tokens: mine)
         let openedMain = try MediaHandle.open(mainHandle, tokens: mine)
         let refusals = [
@@ -316,7 +293,6 @@ struct ResourceTests {
             Self.refusal { () throws(ToolError) in _ = try MediaHandle.open(asEventCursor, tokens: mine) },
         ]
 
-        // Assert
         #expect(handle.hasPrefix("m1."))
         #expect(opened == thumbnail)
         #expect(openedMain == main)
@@ -328,7 +304,6 @@ struct ResourceTests {
     /// it a second before the hour ends; at the hour, under the grant's next generation (approved again, narrowed or
     /// changed) or in another agent start it is `cursor_expired`, so a link outlives neither the approval nor the hour.
     @Test func mediaHandlesEndWithTheirApprovalTheirAgentStartAndTheirHour() async throws {
-        // Arrange
         let world = CommandWorld()
         let keys = try await FixedKeys().keys(for: AccessWorld.aliceKey)
         let tokens = AccessTokens(client: AccessWorld.client, account: AccessWorld.aliceKey, keys: keys)
@@ -341,7 +316,6 @@ struct ResourceTests {
         let event = try EventId("$photo:example.org")
         let handle = try MediaHandle.issue(event, file: .main, grant: grant, tokens: tokens, clock: clock)
 
-        // Act
         await world.time.advance(by: .seconds(3_599))
         let withinTheHour = try MediaHandle.open(handle, tokens: tokens, grant: grant, clock: clock)
         let otherApproval = Self.refusal { () throws(ToolError) in _ = try MediaHandle.open(handle, tokens: tokens, grant: changed, clock: clock) }
@@ -349,7 +323,6 @@ struct ResourceTests {
         await world.time.advance(by: .seconds(1))
         let atTheHour = Self.refusal { () throws(ToolError) in _ = try MediaHandle.open(handle, tokens: tokens, grant: grant, clock: clock) }
 
-        // Assert
         #expect(withinTheHour.event == event)
         #expect(withinTheHour.file == .main)
         #expect(otherApproval == "cursor_expired")
@@ -361,7 +334,6 @@ struct ResourceTests {
     /// A result's `resource_link` blocks (5.10): one per `uri` of a `media` object, in order, named "Attachment" and never
     /// by the file's own name; a media URI anywhere else (in a message's text, or a `uri` outside `media`) is no link.
     @Test func resultsLinkEachMediaURIOnce() {
-        // Arrange
         let structured: JSONValue = [
             "messages": [
                 ["id": "$a:example.org", "text": "see fabric://media/m1.fake", "media": ["uri": "fabric://media/m1.one", "name": "secret plans.pdf"]],
@@ -371,10 +343,8 @@ struct ResourceTests {
             ]
         ]
 
-        // Act
         let links = MediaLinks.of(structured)
 
-        // Assert
         #expect(links == ["fabric://media/m1.one", "fabric://media/m1.two"])
         #expect(MediaLinks.name == "Attachment")
     }

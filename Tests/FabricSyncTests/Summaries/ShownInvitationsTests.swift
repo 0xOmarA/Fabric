@@ -13,7 +13,6 @@ struct ShownInvitationsTests {
     /// Four invitations: one stays an invitation, one is dismissed, one became a request to join, one is from an
     /// ignored user; only the first is listed.
     @Test func onlyListedInvitationsAreDeclinedByDeclineAll() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let rooms = ["listed", "dismissed", "request", "ignored"].map { RoomID.make($0) }
         for (index, room) in rooms.enumerated() {
@@ -29,10 +28,8 @@ struct ShownInvitationsTests {
             try txn.execute(IgnoredRow.ignore, try txn.intern(spam), effect: .bookkeeping)
         }
 
-        // Act
         let listed = try await fixture.read { snapshot throws(StoreFailure) in try ShownInvitations.rooms(in: snapshot) }
 
-        // Assert
         #expect(listed == [rooms[0]])
     }
 }

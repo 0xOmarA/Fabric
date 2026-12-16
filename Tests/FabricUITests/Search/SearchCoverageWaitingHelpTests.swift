@@ -22,13 +22,10 @@ struct SearchCoverageWaitingHelpTests {
     ])
     @MainActor
     func theLineOffersOnlyWhatTheAccountCanDo(remedies: UndecryptableRemedies, line: String) {
-        // Arrange
         let given = remedies
 
-        // Act
         let help = SearchCoverageMenu.waitingHelp(given)
 
-        // Assert
         #expect(help == line)
     }
 
@@ -38,18 +35,15 @@ struct SearchCoverageWaitingHelpTests {
     /// menu is built with one fixed line (the reopen of 2026-11-29: `SearchCoverageMenu.make` given back the old line
     /// left every other test passing).
     @Test @MainActor func thePagesMenuOffersTheLineOfItsRemedies() throws {
-        // Arrange
         let page = try SearchPageStateTests.page()
         let room = try RoomId("!locked:example.org")
         page.model.coverage = SearchCoverageFacts(incomplete: [SearchIncompleteConversation(room: room, name: "Locked plans", limit: .waitingForKeys(messages: 4))])
         let both = "Verify this Mac or enter your recovery key to read them."
 
-        // Act
         let unknown = page.incompleteMenu().items.map(\.title)
         page.undecryptableRemedies = UndecryptableRemedies(thisMac: .unverified, keyStorage: false)
         let verifyOnly = page.incompleteMenu().items.map(\.title)
 
-        // Assert
         #expect(unknown.contains("They'll be searched if their keys reach this Mac."), "\(unknown)")
         #expect(verifyOnly.contains("Verify this Mac with another of your devices to read them."), "\(verifyOnly)")
         #expect(!unknown.contains(both) && !verifyOnly.contains(both), "\(unknown) \(verifyOnly)")

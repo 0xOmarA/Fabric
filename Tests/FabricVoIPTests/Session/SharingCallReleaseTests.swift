@@ -22,13 +22,11 @@ import Testing
     /// by the system, shared again from the picker and hung up: after each hang-up the registry is quiescent and the
     /// engine holds nothing, and the twenty calls sent exactly twenty invites and twenty hangups.
     @Test func everyHungUpSharingCallLeavesTheRegistryQuiescent() async throws {
-        // Arrange
         let harness = SessionHarness()
         var afterEachHangUp: [RegistryActivity] = []
         var liveAfterEachHangUp: [Int] = []
         var shareOutcomes: [ScreenShareOutcome] = []
 
-        // Act
         for index in 1...Self.calls {
             let media = MediaSessionID(UInt64(index))
             let call = try await harness.registry.startCall(in: room, target: .user(SessionHarness.bob), media: .video, capture: Self.share)
@@ -43,7 +41,6 @@ import Testing
             liveAfterEachHangUp.append(harness.engine.live.count)
         }
 
-        // Assert
         #expect(afterEachHangUp == Array(repeating: .quiescent, count: Self.calls))
         #expect(liveAfterEachHangUp == Array(repeating: 0, count: Self.calls))
         #expect(shareOutcomes == Array(repeating: .sharing, count: Self.calls))

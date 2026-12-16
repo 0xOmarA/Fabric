@@ -21,12 +21,10 @@ struct IncrementalRelationsTests {
     /// exactly the rows that were stored.
     @Test(arguments: Array(UInt64(1)...UInt64(16)))
     func incrementalRelationsEqualRebuild(seed: UInt64) async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         var scenario = RelationsScenario(seed: seed)
         var mismatches: [String] = []
 
-        // Act
         for step in 0..<100 {
             try await scenario.step(fixture)
             let report = try await fixture.audit(scenario.rooms)
@@ -36,7 +34,6 @@ struct IncrementalRelationsTests {
         try await scenario.rebuildAll(fixture)
         let after = try await scenario.storedDigests(fixture)
 
-        // Assert
         #expect(mismatches == [])
         #expect(before == after)
         #expect(scenario.storedEvents > 100)

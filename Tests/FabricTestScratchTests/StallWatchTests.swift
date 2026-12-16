@@ -11,13 +11,11 @@ struct StallWatchTests {
     /// Tests running while none ended for the bound make a stall, counted from the last end of a test or of a case, and
     /// each stall is reported once; with nothing running there is none.
     @Test func aStallIsTestsRunningWhileNoneEndedForTheBoundReportedOnce() {
-        // Arrange
         var ledger = StallLedger(bound: .seconds(60))
         ledger.record(Self.event("testStarted", "S/first()"), at: .zero)
         ledger.record(Self.event("testStarted", "S/second()"), at: .zero)
         ledger.record(Self.event("testEnded", "S/first()"), at: .seconds(10))
 
-        // Act
         let beforeTheBound = ledger.stall(at: .seconds(69))
         let atTheBound = ledger.stall(at: .seconds(70))
         let again = ledger.stall(at: .seconds(80))
@@ -28,7 +26,6 @@ struct StallWatchTests {
         ledger.record(Self.event("testEnded", "S/second()"), at: .seconds(152))
         let nothingRunning = ledger.stall(at: .seconds(1_000))
 
-        // Assert
         #expect(beforeTheBound == nil)
         #expect(atTheBound == Stall(quiet: .seconds(60), running: ["S/second()"]))
         #expect(again == nil)
@@ -39,7 +36,6 @@ struct StallWatchTests {
 
     /// The exit check stays quiet for a complete run and names just the tests still running in an unfinished one.
     @Test func anUnfinishedRunNamesTheTestsStillRunning() {
-        // Arrange
         var ledger = StallLedger(bound: .zero)
         let beforeRun = ledger.unfinishedRunMessage
         ledger.record(Self.event("runStarted", ""), at: .zero)
@@ -48,13 +44,11 @@ struct StallWatchTests {
         ledger.record(Self.event("testStarted", "S/active()"), at: .zero)
         ledger.record(Self.event("testEnded", "S/completed()"), at: .zero)
 
-        // Act
         let interrupted = ledger.unfinishedRunMessage
         ledger.record(Self.event("testEnded", "S/active()"), at: .zero)
         let afterLastTest = ledger.unfinishedRunMessage
         ledger.record(Self.event("runEnded", ""), at: .zero)
 
-        // Assert
         #expect(beforeRun == nil)
         #expect(beforeTests?.contains("still running: none") == true)
         #expect(interrupted?.contains("still running: S/active()") == true)
@@ -67,10 +61,8 @@ struct StallWatchTests {
     /// bound `FABRIC_STALL_STACK_SECONDS` names when it is a whole number of seconds, 240 s otherwise, and writes its
     /// verdict where `FABRIC_STALL_VERDICT` names, nowhere when it is empty; a process without a stream is not watched.
     @Test func theWatchReadsItsStreamAndBoundFromTheProcess() {
-        // Arrange
         let helper = ["swiftpm-testing-helper", "--test-bundle-path", "B.xctest", "--event-stream-output-path", "/run/events.jsonl", "B"]
 
-        // Act
         let named = StallWatch.configured(arguments: helper, environment: ["FABRIC_STALL_STACK_SECONDS": "120"])
         let joined = StallWatch.configured(arguments: ["helper", "--event-stream-output-path=/run/e.jsonl"], environment: [:])
         let unreadable = StallWatch.configured(arguments: helper, environment: ["FABRIC_STALL_STACK_SECONDS": "0"])
@@ -78,7 +70,6 @@ struct StallWatchTests {
         let verdict = StallWatch.configured(arguments: helper, environment: ["FABRIC_STALL_VERDICT": "/run/stall-unit.txt"])
         let emptyVerdict = StallWatch.configured(arguments: helper, environment: ["FABRIC_STALL_VERDICT": ""])
 
-        // Assert
         #expect(named == StallWatch(stream: URL(filePath: "/run/events.jsonl"), bound: .seconds(120)))
         #expect(verdict?.verdictFile == URL(filePath: "/run/stall-unit.txt"))
         #expect(emptyVerdict != nil && emptyVerdict?.verdictFile == nil)
@@ -89,7 +80,6 @@ struct StallWatchTests {
 
     /// The stream is read as it grows: each complete line once, a line still without its newline at the next read.
     @Test func theStreamIsReadLineByLineAsItGrows() throws {
-        // Arrange
         let file = try TestScratch.newFolder(named: "stream").appending(path: "events.jsonl")
         try Data("one\ntw".utf8).write(to: file)
         var tail = StreamTail(file: file)
@@ -99,11 +89,9 @@ struct StallWatchTests {
         try output.write(contentsOf: Data("o\nthree\n".utf8))
         try output.close()
 
-        // Act
         let second = tail.newLines()
         let third = tail.newLines()
 
-        // Assert
         #expect(first == ["one"])
         #expect(second == ["two", "three"])
         #expect(third == [])
@@ -114,18 +102,15 @@ struct StallWatchTests {
     /// started and not ended. The thread was started from a worker of the cooperative pool, which blocks the signal;
     /// registering it unblocks it.
     @Test func aReportShowsTheStackTheStalledThreadWritesAndTheTestsStillRunning() throws {
-        // Arrange
         let parked = ParkedThread()
         parked.start()
         defer { parked.release() }
         let file = try TestScratch.newFolder(named: "stall").appending(path: "report.txt")
         let stall = Stall(quiet: .seconds(240), running: ["S/first()", "S/second()"])
 
-        // Act
         try StallWatch.report(stall, thread: parked.place, usage: Self.quiet, to: file)
         let lines = try String(contentsOf: file, encoding: .utf8).split(separator: "\n").map(String.init)
 
-        // Assert
         #expect(parked.place > 0)
         #expect(lines.first == "test process stall: no test ended for 240 s; the stack of thread \(parked.place):")
         #expect(lines.last == "test process stall: 2 tests started and not ended: S/first(), S/second()")
@@ -140,18 +125,15 @@ struct StallWatchTests {
     /// worker of the cooperative pool, whose mask it inherits) is shown waiting in the function it is parked in, the
     /// main thread is marked, and the machine's runnable threads are counted by scheduler priority.
     @Test func aReportListsEveryThreadWithItsStackEvenOneThatBlocksTheSignal() throws {
-        // Arrange
         let parked = ParkedThread(named: "stall test unregistered", registering: false)
         parked.start()
         defer { parked.release() }
         let file = try TestScratch.newFolder(named: "stall").appending(path: "threads.txt")
         let stall = Stall(quiet: .seconds(240), running: ["S/first()"])
 
-        // Act
         try StallWatch.report(stall, thread: 0, usage: Self.quiet, to: file)
         let lines = try String(contentsOf: file, encoding: .utf8).split(separator: "\n").map(String.init)
 
-        // Assert
         let header = try #require(lines.firstIndex { $0.contains("\"stall test unregistered\"") }, "\(lines)")
         let stack = lines[(header + 1)...].prefix { !$0.hasPrefix("thread ") && !$0.hasPrefix("test process stall:") }
         #expect(parked.place == -1)
@@ -164,7 +146,6 @@ struct StallWatchTests {
 
     /// A report reader sees one complete version at a time, even when it opens the file before a replacement.
     @Test func aReportReaderOnlySeesWholeReportsDuringReplacement() async throws {
-        // Arrange
         let file = try TestScratch.newFolder(named: "stall").appending(path: "report.txt")
         let earlier = Stall(quiet: .seconds(120), running: ["S/first()"])
         let later = Stall(quiet: .seconds(240), running: ["S/second()"])
@@ -173,7 +154,6 @@ struct StallWatchTests {
         defer { try? openReader.close() }
         let finished = Mutex(false)
 
-        // Act
         let writer = Task.detached {
             defer { finished.withLock { $0 = true } }
             return try StallWatch.report(later, thread: 0, usage: Self.quiet, to: file).text
@@ -195,7 +175,6 @@ struct StallWatchTests {
         let retained = try openReader.readToEnd()
         let published = try Data(contentsOf: file)
 
-        // Assert
         #expect(retained == original)
         #expect(published == replacement)
         #expect(try observations.get().isSubset(of: [replacement]))
@@ -207,14 +186,11 @@ struct StallWatchTests {
     /// The process's first font requests were made, one at a time, before this test, as before any main-actor test:
     /// the main queue waited for the warm-up and saw it finish before it ran main-actor work.
     @MainActor @Test func theFontWarmUpFinishesBeforeAnyMainActorTest() {
-        // Arrange
         let main = Thread.isMainThread
 
-        // Act
         let finished = FontWarmUp.finished
         let gated = FontWarmUp.gatedTheMainQueue
 
-        // Assert
         #expect(main)
         #expect(finished)
         #expect(gated)
@@ -224,18 +200,15 @@ struct StallWatchTests {
     /// processor or more; else parked when no thread could run, starved when one could on a machine loaded to its
     /// processors, slow when one could on a machine with processors to spare.
     @Test func aStallIsBusyParkedStarvedOrSlowByItsProcessorTimeTheLoadAndItsThreads() {
-        // Arrange
         let working = StallUsage(processorSeconds: 236, seconds: 240, load: 312.4, processors: 16)
         let idle = StallUsage(processorSeconds: 0.2, seconds: 240, load: 312.4, processors: 16)
         let spare = StallUsage(processorSeconds: 0.2, seconds: 240, load: 3.5, processors: 16)
 
-        // Act
         let busy = working.verdict(runningThreads: 3)
         let parked = idle.verdict(runningThreads: 0)
         let starved = idle.verdict(runningThreads: 5)
         let slow = spare.verdict(runningThreads: 2)
 
-        // Assert
         #expect(busy == .busy(working))
         #expect(parked == .parked(idle))
         #expect(starved == .starved(idle, runningThreads: 5))
@@ -247,15 +220,12 @@ struct StallWatchTests {
     /// The verdict file holds, a line each, the verdict's word, the report's verdict line, its line of tests started
     /// and not ended, and those tests' IDs separated by tabs, for the runner to read without parsing the console.
     @Test func theVerdictFileHoldsTheWordTheLinesAndTheTestsNotEnded() {
-        // Arrange
         let stall = Stall(quiet: .seconds(240), running: ["M.ATests/a()/A.swift:3:5", "M.BTests/b(value:)/B.swift:9:5"])
         let starved = StallVerdict.starved(StallUsage(processorSeconds: 32.7, seconds: 240, load: 225.1, processors: 16), runningThreads: 2)
 
-        // Act
         let record = StallWatch.verdictRecord(stall, verdict: starved)
         let parked = StallWatch.verdictRecord(Stall(quiet: .seconds(240), running: ["M.ATests/a()/A.swift:3:5"]), verdict: .parked(Self.quiet))
 
-        // Assert
         #expect(record.split(separator: "\n", omittingEmptySubsequences: false) == [
             "starved",
             "test process stall: starved: 2 threads could run; the process used 32.7 s of processor in 240 s (14% of one processor); "
@@ -270,13 +240,10 @@ struct StallWatchTests {
     /// The report counts the machine's runnable threads by scheduler priority from every process it may read, the
     /// calling thread among them, and says them in one line.
     @Test func theReportCountsTheMachinesRunnableThreadsByPriority() {
-        // Arrange
         let fixed = RunnableThreads(bands: [61, 3, 40, 2, 1], read: 412, processes: 731)
 
-        // Act
         let now = RunnableThreads.now()
 
-        // Assert
         #expect(now.bands.count == 5)
         #expect(now.bands.reduce(0, +) >= 1, "this thread runs: \(now)")
         #expect(now.read >= 1 && now.processes >= now.read, "\(now)")

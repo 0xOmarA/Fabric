@@ -16,7 +16,6 @@ import Testing
     /// An unstated spoiler and one with a reason, sent by Fabric and read by nio.
     @Test func spoilerBodyIsTheFallbackForAnIndependentClient() async throws {
         try await TuwunelInstance.withInstance(InstanceVariant(suite: "spoiler")) { instance in
-            // Arrange
             let alice = try await instance.registerUser(prefix: "alice")
             let bob = try await instance.registerUser(prefix: "bob")
             let nio = try await NioPeer.start(account: bob, homeserver: instance.baseURL)
@@ -29,7 +28,6 @@ import Testing
             ]
             let contents = drafts.map { OutgoingText(draft: $0, names: NoMentionNames()).messageContent(.text).jsonValue() }
 
-            // Act
             var sent: [EventId] = []
             for content in contents {
                 sent.append(try await ComposerTraffic.send(content, to: room, as: alice, on: instance))
@@ -39,7 +37,6 @@ import Testing
             let verdicts = try ComposerTraffic.schemaVerdicts(received.map(\.source))
             await nio.stop()
 
-            // Assert
             let byEvent = Dictionary(received.map { ($0.eventId, $0) }, uniquingKeysWith: { first, _ in first })
             let bodies = sent.map { byEvent[$0.rawValue]?.nioBody }
             #expect(bodies == ["the end: [Spoiler]", "the end: [Spoiler for plot]"])

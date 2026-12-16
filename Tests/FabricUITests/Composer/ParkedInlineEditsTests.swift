@@ -34,24 +34,20 @@ struct ParkedInlineEditsTests {
 
     /// An edit kept for the account's room is not given to the other account's same room, and still comes back to its own.
     @Test func aKeptEditComesBackOnlyToItsOwnAccountsTimeline() throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let parked = ParkedInlineEdits()
         let editor = try Self.typedEdit(in: fixture, at: Self.key)
         parked.park(editor)
 
-        // Act
         let toOther = parked.take(at: Self.otherKey, for: fixture.controller, in: try Self.displayed())
         let toOwn = parked.take(at: Self.key, for: fixture.controller, in: try Self.displayed())
 
-        // Assert
         #expect(toOther == nil)
         #expect(toOwn === editor)
     }
 
     /// An account that leaves takes its kept edits with it; the other account's kept edit stays and comes back.
     @Test func aDepartedAccountsEditsGoAndTheOthersStay() throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let parked = ParkedInlineEdits()
         let leaving = try Self.typedEdit(in: fixture, at: Self.otherKey)
@@ -59,12 +55,10 @@ struct ParkedInlineEditsTests {
         parked.park(leaving)
         parked.park(staying)
 
-        // Act
         parked.drop(account: Self.other)
         let held = (leaving: parked.holds(at: Self.otherKey), staying: parked.holds(at: Self.key))
         let back = parked.take(at: Self.key, for: fixture.controller, in: try Self.displayed())
 
-        // Assert
         #expect(!held.leaving && held.staying)
         #expect(back === staying)
     }
@@ -73,7 +67,6 @@ struct ParkedInlineEditsTests {
     /// the save lands, the edit no longer edits and is dropped when its room shows again, so no empty editor comes back
     /// over the message. Once a save fails instead, the edit comes back with its text, still editing.
     @Test func anEditKeptDuringItsSaveIsDroppedOnceItLandsAndComesBackOnceItFails() async throws {
-        // Arrange
         let landingGate = ComposerGate()
         let failingGate = ComposerGate()
         let landing = ComposerControllerFixture(sendGate: landingGate, openSends: false)
@@ -90,7 +83,6 @@ struct ParkedInlineEditsTests {
         landedPlace.park(landed)
         failedPlace.park(failed)
 
-        // Act
         landingGate.open()
         failingGate.open()
         await landed.composer.sendsSettled()
@@ -98,7 +90,6 @@ struct ParkedInlineEditsTests {
         let afterLanding = landedPlace.take(at: Self.key, for: landing.controller, in: try Self.displayed())
         let afterFailure = failedPlace.take(at: Self.key, for: failing.controller, in: try Self.displayed())
 
-        // Assert
         #expect(keptWhileSaving == (true, true))
         #expect(landing.sender.sent.count == 1 && !landed.isEditing)
         #expect(afterLanding == nil && !landedPlace.holds(at: Self.key))
@@ -113,18 +104,15 @@ struct ParkedInlineEditsTests {
     /// Typed text is never let go silently: a card keeps every edit with typed changes, however many (25 here, past the
     /// 10 an earlier build kept), and each comes back to its own place with its text.
     @Test func everyKeptEditStaysAndComesBackHoweverMany() throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let parked = ParkedInlineEdits()
         let places = try (0..<25).map(Self.place)
         let editors = try places.map { try Self.typedEdit(in: fixture, at: $0) }
 
-        // Act
         editors.forEach(parked.park)
         let held = places.map(parked.holds(at:))
         let back = try places.map { parked.take(at: $0, for: fixture.controller, in: try Self.displayed()) }
 
-        // Assert
         #expect(held == Array(repeating: true, count: places.count))
         #expect(zip(back, editors).allSatisfy { $0 === $1 })
         #expect(back.allSatisfy { $0?.composer.textView.string == "see you at nine sharp" })

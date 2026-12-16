@@ -18,11 +18,9 @@ struct AccountFreshnessTests {
     /// On a satisfied path with a reachable homeserver the board shows what the engine reported, and nothing new before
     /// the engine's first report, so the board keeps the composition's seed from the store.
     @Test func engineReportsShowAsTheyAreOnASatisfiedPathWithAReachableServer() throws {
-        // Arrange
         var facts = FreshnessFacts(path: .satisfied)
         let since = try CommitSeq(7)
 
-        // Act
         let beforeAnyReport = facts.shown
         facts.engineReported(.catchingUp(since: since))
         let catchingUp = facts.shown
@@ -31,7 +29,6 @@ struct AccountFreshnessTests {
         facts.engineReported(.neverLoaded)
         let neverLoaded = facts.shown
 
-        // Assert
         #expect(beforeAnyReport == .nothingNew)
         #expect(catchingUp == .known(.answering(.catchingUp(since: since))))
         #expect(live == .known(.answering(.live)))
@@ -42,14 +39,12 @@ struct AccountFreshnessTests {
     /// coordinator's gate without failing), from a lease that starts on no path as well, and whatever the homeserver's
     /// reach or trouble, an `online` the coordinator still publishes included.
     @Test func unsatisfiedPathShowsNoPathWhateverTheEngineReports() throws {
-        // Arrange
         var facts = FreshnessFacts(path: .satisfied)
         facts.engineReported(.live)
         facts.healthChanged(.serverTrouble)
         facts.connectivityChanged(.serverUnreachable)
         let startedOffline = FreshnessFacts(path: .unsatisfied)
 
-        // Act
         facts.pathChanged(.unsatisfied)
         let afterLoss = facts.shown
         facts.engineReported(.catchingUp(since: try CommitSeq(3)))
@@ -58,7 +53,6 @@ struct AccountFreshnessTests {
         facts.connectivityChanged(.online)
         let answerMeanwhile = facts.shown
 
-        // Assert
         #expect(afterLoss == .known(.noPath))
         #expect(engineMeanwhile == .known(.noPath))
         #expect(answerMeanwhile == .known(.noPath))
@@ -73,7 +67,6 @@ struct AccountFreshnessTests {
     /// is offline until the homeserver answers, even when the coordinator never publishes the `unknown` of a homeserver
     /// it has not heard from yet.
     @Test func coordinatorsLostPathStaysOfflineUntilItHearsAnAnswer() throws {
-        // Arrange
         var facts = FreshnessFacts(path: .satisfied)
         facts.engineReported(.live)
         facts.connectivityChanged(.online)
@@ -83,7 +76,6 @@ struct AccountFreshnessTests {
         unheard.engineReported(.neverLoaded)
         let since = try CommitSeq(11)
 
-        // Act
         facts.connectivityChanged(.pathUnsatisfied)
         let lost = facts.shown
         facts.connectivityChanged(.unknown)
@@ -99,7 +91,6 @@ struct AccountFreshnessTests {
         let unheardLost = unheard.shown
         unheard.connectivityChanged(.online)
 
-        // Assert
         #expect(lost == .known(.noPath))
         #expect(reconnecting == .known(.noPath))
         #expect(engineMeanwhile == .known(.noPath))
@@ -115,13 +106,11 @@ struct AccountFreshnessTests {
     /// never offline. Before CR-W13-169's repair a returned path waited for news from the engine, which error answers
     /// never bring, so the board said "Offline" for the whole outage.
     @Test func eitherFollowerMayRunAheadAndTheAnswerAfterTheReconnectEndsTheOffline() {
-        // Arrange
         var coordinatorAhead = FreshnessFacts(path: .satisfied)
         coordinatorAhead.engineReported(.live)
         coordinatorAhead.connectivityChanged(.online)
         var pathAhead = coordinatorAhead
 
-        // Act
         coordinatorAhead.connectivityChanged(.pathUnsatisfied)
         coordinatorAhead.connectivityChanged(.unknown)
         coordinatorAhead.connectivityChanged(.online)
@@ -138,7 +127,6 @@ struct AccountFreshnessTests {
         coordinatorAhead.healthChanged(.serverTrouble)
         pathAhead.healthChanged(.serverTrouble)
 
-        // Assert
         #expect(coordinatorAheadAnswered == .known(.answering(.live)))
         #expect(pathAheadReconnecting == .known(.noPath))
         #expect(pathAheadAnswered == .known(.answering(.live)))
@@ -151,13 +139,11 @@ struct AccountFreshnessTests {
     /// meanwhile and over its server trouble, until the coordinator hears from it again; then the engine's last report
     /// shows. An `unknown` after it (a path that went and came back) proves nothing either way.
     @Test func homeserverTheCoordinatorCannotReachIsOfflineUntilItAnswersAgain() throws {
-        // Arrange
         var facts = FreshnessFacts(path: .satisfied)
         facts.engineReported(.live)
         var forgotten = facts
         let since = try CommitSeq(5)
 
-        // Act
         facts.connectivityChanged(.serverUnreachable)
         let unreachable = facts.shown
         facts.engineReported(.catchingUp(since: since))
@@ -170,7 +156,6 @@ struct AccountFreshnessTests {
         forgotten.connectivityChanged(.serverUnreachable)
         forgotten.connectivityChanged(.unknown)
 
-        // Assert
         #expect(unreachable == .known(.serverUnreachable))
         #expect(StreamStanding.serverUnreachable.freshness == .offline)
         #expect(engineMeanwhile == .known(.serverUnreachable))
@@ -182,12 +167,10 @@ struct AccountFreshnessTests {
     /// never offline: the board shows the engine's last report with the trouble beside it until the engine is healthy
     /// again. Unreadable responses and a resource limit are the health surfaces' (ES 1.8.11), not trouble.
     @Test func serverTroubleKeepsTheEnginesFreshnessAndIsNeverOffline() throws {
-        // Arrange
         var facts = FreshnessFacts(path: .satisfied)
         facts.engineReported(.live)
         let limit = ResourceLimit(adminContact: nil, message: nil)
 
-        // Act
         facts.healthChanged(.serverTrouble)
         let trouble = facts.shown
         facts.healthChanged(.healthy)
@@ -197,7 +180,6 @@ struct AccountFreshnessTests {
         facts.healthChanged(.resourceLimited(limit))
         let limited = facts.shown
 
-        // Assert
         #expect(trouble == .known(.serverTrouble(.live)))
         #expect(StreamStanding.serverTrouble(.live).freshness == .live)
         #expect(healthy == .known(.answering(.live)))
@@ -211,7 +193,6 @@ struct AccountFreshnessTests {
     /// follows an answer: three refusing ones are server trouble, never offline), a committed unit, or the engine's
     /// own next report. An `online` the coordinator held already says nothing new.
     @Test func enginesOwnOfflineIsAnUnreachableHomeserverUntilAnySignOfAnAnswer() throws {
-        // Arrange
         var spinning = FreshnessFacts(path: .satisfied)
         spinning.engineReported(.live)
         spinning.connectivityChanged(.online)
@@ -223,7 +204,6 @@ struct AccountFreshnessTests {
         var byRepeatedOnline = spinning
         let since = try CommitSeq(9)
 
-        // Act
         byCoordinator.connectivityChanged(.serverUnreachable)
         let unreachable = byCoordinator.shown
         byCoordinator.connectivityChanged(.online)
@@ -232,7 +212,6 @@ struct AccountFreshnessTests {
         byReport.engineReported(.catchingUp(since: since))
         byRepeatedOnline.connectivityChanged(.online)
 
-        // Assert
         #expect(spinning.shown == .known(.serverUnreachable))
         #expect(unreachable == .known(.serverUnreachable))
         #expect(byCoordinator.shown == .known(.answering(.live)))
@@ -245,12 +224,10 @@ struct AccountFreshnessTests {
     /// The reporter reports each change of what the facts show once, for its account, and nothing before the engine's
     /// first report: a repeated report, a second path loss and commits that change nothing stay silent.
     @Test func reporterSendsEachChangeOnceForItsAccount() throws {
-        // Arrange
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let sink = FreshnessRecorder()
         let freshness = AccountFreshness(account: account, reporting: sink, path: .satisfied)
 
-        // Act
         freshness.answerCommitted()
         freshness.engineReported(.live)
         freshness.engineReported(.live)
@@ -260,7 +237,6 @@ struct AccountFreshnessTests {
         freshness.answerCommitted()
         freshness.answerCommitted()
 
-        // Assert
         #expect(sink.reports == [HeardStanding(.answering(.live), account), HeardStanding(.noPath, account), HeardStanding(.answering(.live), account)])
         #expect(freshness.shown == .known(.answering(.live)))
     }
@@ -269,7 +245,6 @@ struct AccountFreshnessTests {
     /// lost before the follow began is `noPath` at once, and its return alone shows the engine's report again (the
     /// reconnect is the coordinator's to show, and this lease follows none).
     @Test func followTakesThePathOfTheProcessConditions() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let sink = FreshnessRecorder()
@@ -278,7 +253,6 @@ struct AccountFreshnessTests {
         freshness.engineReported(.live)
         conditions.record(.path(.unsatisfied))
 
-        // Act
         let following = time.activity.root("test.freshness") { await freshness.follow(conditions) }
         await time.settle()
         let whileLost = freshness.shown
@@ -288,7 +262,6 @@ struct AccountFreshnessTests {
         following.cancel()
         await following.value
 
-        // Assert
         #expect(whileLost == .known(.noPath))
         #expect(returned == .known(.answering(.live)))
         #expect(sink.reports == [HeardStanding(.answering(.live), account), HeardStanding(.noPath, account), HeardStanding(.answering(.live), account)])
@@ -299,7 +272,6 @@ struct AccountFreshnessTests {
     /// as the engine's report again, its `pathUnsatisfied` as no path, the `unknown` of the path's return as no path
     /// still, and its `online` as the engine's report again.
     @Test func followTakesTheConnectivityOfTheHomeserver() async throws {
-        // Arrange
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let homeserver = try HomeserverURL(validating: "https://home.invalid")
         let sink = FreshnessRecorder()
@@ -308,10 +280,8 @@ struct AccountFreshnessTests {
         let source = ScriptedConnectivity(
             of: homeserver, [.online, .serverUnreachable, .serverUnreachable, .unknown, .pathUnsatisfied, .unknown, .online])
 
-        // Act
         await freshness.follow(source, of: homeserver)
 
-        // Assert
         let live = HeardStanding(.answering(.live), account)
         let noPath = HeardStanding(.noPath, account)
         #expect(sink.reports == [live, HeardStanding(.serverUnreachable, account), live, noPath, live])
@@ -322,7 +292,6 @@ struct AccountFreshnessTests {
     /// `live` is reported, server trouble is reported beside it until the engine is healthy again, its own `offline` is
     /// an unreachable homeserver, and a committed segment after it shows it `live` again.
     @Test func syncWatchFeedsTheEnginesFreshnessHealthAndCommitsToTheLease() throws {
-        // Arrange
         let time = ManualTimeSource()
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let sink = FreshnessRecorder()
@@ -330,14 +299,12 @@ struct AccountFreshnessTests {
         let watchdog = DeliveryWatchdog(account: account, board: HealthBoard(), time: time.timeSource)
         let watch = SyncWatch(watchdog: watchdog, liveness: LivenessReporter(loop: LoopName("sync")), freshness: freshness)
 
-        // Act
         watch.freshness(.live)
         watch.health(.serverTrouble)
         watch.health(.healthy)
         watch.freshness(.offline)
         watch.progressed(.segmentCommitted(index: 0, transaction: .milliseconds(5)))
 
-        // Assert
         let live = HeardStanding(.answering(.live), account)
         let unreachable = HeardStanding(.serverUnreachable, account)
         #expect(sink.reports == [live, HeardStanding(.serverTrouble(.live), account), live, unreachable, live])
@@ -348,7 +315,6 @@ struct AccountFreshnessTests {
     /// once its first answer is read (`SyncEngineRunHealthTests`), shows `catchingUp` and then `live` once its answer
     /// is applied, instead of keeping the earlier run's trouble for the rest of the lease.
     @Test func laterRunsHealthyAnswerEndsTheTroubleAnEarlierRunLeft() throws {
-        // Arrange
         let time = ManualTimeSource()
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let since = try CommitSeq(7)
@@ -360,13 +326,11 @@ struct AccountFreshnessTests {
         firstRun.freshness(.catchingUp(since: since))
         firstRun.health(.serverTrouble)
 
-        // Act
         secondRun.freshness(.catchingUp(since: since))
         secondRun.health(.healthy)
         secondRun.progressed(.segmentCommitted(index: 0, transaction: .milliseconds(5)))
         secondRun.freshness(.live)
 
-        // Assert
         let catchingUp = HeardStanding(.answering(.catchingUp(since: since)), account)
         #expect(sink.reports == [catchingUp, HeardStanding(.serverTrouble(.catchingUp(since: since)), account), catchingUp, HeardStanding(.answering(.live), account)])
         #expect(freshness.shown == .known(.answering(.live)))

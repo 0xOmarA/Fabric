@@ -30,11 +30,9 @@ struct AgentBundleGuiTests {
     /// signed `--debuggable` so `heap` reads the agent's writable memory (CR-W12-88). Its footprint and the dirty memory
     /// of the frameworks it maps but never uses are `AgentBundleGuiReportTests/headlessRoleFootprintReport`'s figures.
     @Test func headlessRoleHoldsNoAppOnlyStateIdleAndAfterACatchUp() async throws {
-        // Arrange
         let rooms = 10
         let perRoom = 1_000
 
-        // Act
         let observed = try await BundledAgentScenario.with(signing: .debuggable) { context in
             try await context.waitUntilCaughtUp()
             let idlePid = try await context.root.waitForPhase(.running, build: context.bundle.build)
@@ -52,7 +50,6 @@ struct AgentBundleGuiTests {
             return HeadlessCensuses(idle: idle, afterCatchUp: afterCatchUp)
         }
 
-        // Assert
         #expect(observed.idle == AppOnlyCensus(objects: [], threads: []))
         #expect(observed.afterCatchUp == AppOnlyCensus(objects: [], threads: []))
     }
@@ -66,10 +63,8 @@ struct AgentBundleGuiTests {
     /// nothing of the agent, so an empty answer means the agent holds no such object. The agent's footprint under the same
     /// traffic is `AgentBundleGuiReportTests/agentFootprintUnderTrafficReport`'s.
     @Test func agentRoleOfTheSharedBinaryCreatesNoAppOnlyState() async throws {
-        // Arrange
         let messages = 60
 
-        // Act
         let observed = try await BundledAgentScenario.with(signing: .debuggable) { context in
             let peer = try await context.scenario.peer("traffic")
             let room = try await context.scenario.sharedRoom(context.account, with: peer, encryption: .encrypted)
@@ -84,7 +79,6 @@ struct AgentBundleGuiTests {
                 appOnlyThreads: try AppOnlyState.threadNames(of: pid))
         }
 
-        // Assert
         #expect(observed.stored == messages)
         #expect(observed.appOnlyObjects.isEmpty)
         #expect(observed.appOnlyThreads.isEmpty)

@@ -43,17 +43,14 @@ struct ConfirmationTests {
     /// A request that declared no elicitation gets `confirmation_required` with a token and nothing submitted; the call
     /// again with the token submits once; the same token a second time asks again and submits nothing more.
     @Test func tokenFallbackSubmitsOnceAndAReplayAsksAgain() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
         let first = await server.callTool(try AccessWorld.call("confirm_probe", Self.arguments("a"), line: 1), for: AccessWorld.peer())
         let token = try #require(first.confirmationToken)
 
-        // Act
         let confirmed = await server.callTool(try AccessWorld.call("confirm_probe", Self.arguments("a", token: token), line: 2), for: AccessWorld.peer())
         let replayed = await server.callTool(try AccessWorld.call("confirm_probe", Self.arguments("a", token: token), line: 3), for: AccessWorld.peer())
 
-        // Assert
         #expect(first.errorCode == "confirmation_required")
         #expect(confirmed.state == "queued")
         #expect(replayed.errorCode == "confirmation_required")
@@ -64,18 +61,15 @@ struct ConfirmationTests {
     /// A token used with other arguments, or by another client, opens to nothing that counts: the call asks again and
     /// nothing is submitted.
     @Test func tokenIsBoundToItsArgumentsAndItsClient() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
         let first = await server.callTool(try AccessWorld.call("confirm_probe", Self.arguments("a"), line: 1), for: AccessWorld.peer())
         let token = try #require(first.confirmationToken)
 
-        // Act
         let otherArguments = await server.callTool(try AccessWorld.call("confirm_probe", Self.arguments("b", token: token), line: 2), for: AccessWorld.peer())
         let otherClient = await server.callTool(
             try AccessWorld.call("confirm_probe", Self.arguments("a", token: token), line: 3), for: AccessWorld.peer("other", connection: 2))
 
-        // Assert
         #expect(otherArguments.errorCode == "confirmation_required")
         #expect(otherClient.errorCode == "confirmation_required")
         #expect(world.alice.submitted.isEmpty)
@@ -85,16 +79,13 @@ struct ConfirmationTests {
     /// A token issued by one tool, presented to another tool with the same arguments, confirms nothing: the other tool
     /// asks again and nothing is submitted.
     @Test func tokenIsBoundToItsTool() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
         let first = await server.callTool(try AccessWorld.call("confirm_probe", Self.arguments("a"), line: 1), for: AccessWorld.peer())
         let token = try #require(first.confirmationToken)
 
-        // Act
         let otherTool = await server.callTool(try AccessWorld.call("confirm_probe_twin", Self.arguments("a", token: token), line: 2), for: AccessWorld.peer())
 
-        // Assert
         #expect(otherTool.errorCode == "confirmation_required")
         #expect(otherTool.confirmationToken != token)
         #expect(world.alice.submitted.isEmpty)
@@ -104,7 +95,6 @@ struct ConfirmationTests {
     /// A confirmation's `requestState` issued by one tool, presented with an accepting answer to another tool with the
     /// same arguments, confirms nothing: the other tool asks again with its own state and nothing is submitted.
     @Test func confirmationRequestStateIsBoundToItsTool() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
         let asked = await server.callTool(
@@ -112,13 +102,11 @@ struct ConfirmationTests {
         let state = try #require(asked.requestState)
         let answer = [ConfirmProbe.prompt.key: #"{"action":"accept","content":{"confirm":true}}"#]
 
-        // Act
         let otherTool = await server.callTool(
             try AccessWorld.call(
                 "confirm_probe_twin", Self.arguments("a"), peer: AccessWorld.modernEliciting, line: 2, requestState: state, responses: answer),
             for: AccessWorld.peer())
 
-        // Assert
         #expect(otherTool.inputRequests.map(\.key) == ["go"])
         #expect(otherTool.requestState != state)
         #expect(world.alice.submitted.isEmpty)
@@ -129,7 +117,6 @@ struct ConfirmationTests {
     /// tool with other arguments, confirms nothing: the user's OK for one command never runs another, so the call asks
     /// again with a new state and nothing is submitted.
     @Test func confirmationRequestStateIsBoundToItsArguments() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
         let asked = await server.callTool(
@@ -137,13 +124,11 @@ struct ConfirmationTests {
         let state = try #require(asked.requestState)
         let answer = [ConfirmProbe.prompt.key: #"{"action":"accept","content":{"confirm":true}}"#]
 
-        // Act
         let otherArguments = await server.callTool(
             try AccessWorld.call(
                 "confirm_probe", Self.arguments("b"), peer: AccessWorld.modernEliciting, line: 2, requestState: state, responses: answer),
             for: AccessWorld.peer())
 
-        // Assert
         #expect(otherArguments.inputRequests.map(\.key) == ["go"])
         #expect(otherArguments.requestState != nil)
         #expect(otherArguments.requestState != state)
@@ -154,17 +139,14 @@ struct ConfirmationTests {
     /// A token issued before an agent restart (a new start epoch) is refused: the call asks again and nothing is
     /// submitted.
     @Test func tokenFromBeforeARestartIsRefused() async throws {
-        // Arrange
         let world = CommandWorld()
         let before = try Self.server(world)
         let first = await before.callTool(try AccessWorld.call("confirm_probe", Self.arguments("a"), line: 1), for: AccessWorld.peer())
         let token = try #require(first.confirmationToken)
         let restarted = try Self.server(world, confirmations: ConfirmationLedger(epoch: AgentStartEpoch(time: world.time.timeSource), time: world.time.timeSource))
 
-        // Act
         let outcome = await restarted.callTool(try AccessWorld.call("confirm_probe", Self.arguments("a", token: token), line: 2), for: AccessWorld.peer())
 
-        // Assert
         #expect(outcome.errorCode == "confirmation_required")
         #expect(world.alice.submitted.isEmpty)
         await world.finish()
@@ -172,17 +154,14 @@ struct ConfirmationTests {
 
     /// A token five minutes old on the injected clock has expired: the call asks again and nothing is submitted.
     @Test func tokenExpiresAfterFiveMinutes() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
         let first = await server.callTool(try AccessWorld.call("confirm_probe", Self.arguments("a"), line: 1), for: AccessWorld.peer())
         let token = try #require(first.confirmationToken)
         await world.time.advance(by: .seconds(300))
 
-        // Act
         let outcome = await server.callTool(try AccessWorld.call("confirm_probe", Self.arguments("a", token: token), line: 2), for: AccessWorld.peer())
 
-        // Assert
         #expect(outcome.errorCode == "confirmation_required")
         #expect(world.alice.submitted.isEmpty)
         await world.finish()
@@ -191,7 +170,6 @@ struct ConfirmationTests {
     /// With 1,024 unexpired entries the ledger answers `full` and evicts nothing; once they expire on the clock, a new
     /// confirmation is accepted and the expired entries are gone.
     @Test func fullUsedSetRefusesWithoutEvictingAndExpiredEntriesLeave() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let ledger = ConfirmationLedger(epoch: AgentStartEpoch(time: time.timeSource), time: time.timeSource)
         func state(_ number: Int) async -> ConfirmationState {
@@ -204,14 +182,12 @@ struct ConfirmationTests {
             accepted += 1
         }
 
-        // Act
         let overFull = await ledger.accept(await state(ConfirmationLedger.capacity))
         let heldWhenFull = await ledger.usedCount
         await time.advance(by: .seconds(300))
         let afterExpiry = await ledger.accept(await state(ConfirmationLedger.capacity + 1))
         let heldAfter = await ledger.usedCount
 
-        // Assert
         #expect(accepted == 1_024)
         #expect(overFull == .full)
         #expect(heldWhenFull == 1_024)
@@ -221,7 +197,6 @@ struct ConfirmationTests {
 
     /// A full used set answers the call `busy` and submits nothing.
     @Test func callWithAFullUsedSetIsBusy() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
         let first = await server.callTool(try AccessWorld.call("confirm_probe", Self.arguments("a"), line: 1), for: AccessWorld.peer())
@@ -233,10 +208,8 @@ struct ConfirmationTests {
                     epoch: world.confirmations.epoch.bytes, nonce: Array("fill-\(number)".utf8)))
         }
 
-        // Act
         let outcome = await server.callTool(try AccessWorld.call("confirm_probe", Self.arguments("a", token: token), line: 2), for: AccessWorld.peer())
 
-        // Assert
         #expect(outcome.errorCode == "busy")
         #expect(world.alice.submitted.isEmpty)
         await world.finish()
@@ -245,7 +218,6 @@ struct ConfirmationTests {
     /// A modern request that declared form elicitation gets `input_required` with one form request; the retry with
     /// the state and an accepting answer submits once, and replaying both asks again and submits nothing more.
     @Test func modernFormConfirmationReEntersOnce() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
         let asked = await server.callTool(
@@ -253,7 +225,6 @@ struct ConfirmationTests {
         let state = try #require(asked.requestState)
         let answer = [ConfirmProbe.prompt.key: #"{"action":"accept","content":{"confirm":true}}"#]
 
-        // Act
         let confirmed = await server.callTool(
             try AccessWorld.call("confirm_probe", Self.arguments("a"), peer: AccessWorld.modernEliciting, line: 2, requestState: state, responses: answer),
             for: AccessWorld.peer())
@@ -261,7 +232,6 @@ struct ConfirmationTests {
             try AccessWorld.call("confirm_probe", Self.arguments("a"), peer: AccessWorld.modernEliciting, line: 3, requestState: state, responses: answer),
             for: AccessWorld.peer())
 
-        // Assert
         #expect(asked.inputRequests.map(\.key) == ["go"])
         #expect(confirmed.state == "queued")
         #expect(replayed.requestState != nil)
@@ -300,19 +270,16 @@ struct ConfirmationTests {
     /// on a modern request and on a 2025-11-25 session alike.
     @Test(arguments: RefusingAnswer.allCases, ElicitingPeer.allCases)
     func declinedConfirmationSubmitsNothing(answer: RefusingAnswer, peer: ElicitingPeer) async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
         let asked = await server.callTool(try AccessWorld.call("confirm_probe", Self.arguments("a"), peer: peer.request), for: AccessWorld.peer())
         let state = try #require(asked.requestState)
 
-        // Act
         let declined = await server.callTool(
             try AccessWorld.call(
                 "confirm_probe", Self.arguments("a"), peer: peer.request, line: 2, requestState: state,
                 responses: [ConfirmProbe.prompt.key: answer.rawValue]), for: AccessWorld.peer())
 
-        // Assert
         #expect(asked.inputRequests.map(\.key) == ["go"])
         #expect(declined.errorCode == "confirmation_declined")
         #expect(world.alice.submitted.isEmpty)
@@ -322,11 +289,9 @@ struct ConfirmationTests {
     /// Every form request Fabric sends asks only a boolean: no property is a string, none has a format, and no name
     /// suggests a secret, so form elicitation never asks for one.
     @Test func noFormRequestAsksForASecret() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
 
-        // Act
         let modern = await server.callTool(try AccessWorld.call("confirm_probe", Self.arguments("a"), peer: AccessWorld.modernEliciting), for: AccessWorld.peer())
         let legacy = await server.callTool(try AccessWorld.call("confirm_probe", Self.arguments("b"), peer: AccessWorld.legacyEliciting), for: AccessWorld.peer())
         let schemas = (modern.inputRequests + legacy.inputRequests).compactMap { entry -> JSONValue? in
@@ -336,7 +301,6 @@ struct ConfirmationTests {
             return schema
         }
 
-        // Assert
         #expect(schemas.count == 2)
         for schema in schemas {
             guard case .object(let object) = schema, case .object(let properties)? = object["properties"] else {

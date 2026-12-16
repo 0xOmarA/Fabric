@@ -18,11 +18,9 @@ struct EndpointBehaviourTests {
     /// parallel, and it ends with a legacy profile whose flows offer a password login.
     @Test func discoveryMachineBehavesAgainstTuwunel() async throws {
         try await ScenarioServer.with(.standard) { server, _ in
-            // Arrange
             let executor = try EndpointExecutor(server: server)
             var machine = DiscoveryMachine(input: .url(executor.homeserver))
 
-            // Act
             var step = machine.start()
             var finished: DiscoveryOutcome?
             while finished == nil {
@@ -39,7 +37,6 @@ struct EndpointBehaviourTests {
                 }
             }
 
-            // Assert
             guard case .ready(let profile) = finished, case .legacy(let flows) = profile.auth else {
                 Issue.record("discovery ended with \(String(describing: finished))")
                 return
@@ -55,12 +52,10 @@ struct EndpointBehaviourTests {
     /// redaction and a sync, each answer decoded into its model.
     @Test func roomEndpointsBehaveAgainstTuwunel() async throws {
         try await ScenarioServer.with(.standard) { server, _ in
-            // Arrange
             let alice = try await server.registerUser(prefix: "alice")
             let executor = try EndpointExecutor(server: server)
             let content = JSONObject(members: [JSONObject.Member(key: "msgtype", value: "m.text"), JSONObject.Member(key: "body", value: "hello from fabric")])
 
-            // Act
             let room = try await executor.expect(CreateRoom(request: CreateRoomRequest(name: "Behaviour", preset: .privateChat)), as: alice).roomId
             let transaction = TransactionId.generate()
             let sent = try await executor.expect(
@@ -97,7 +92,6 @@ struct EndpointBehaviourTests {
             let syncDocument = try JSONDocument.parse(try ResponseDecoding.bytes(of: sync.body))
             let state = try await executor.expect(GetRoomState(roomId: room), as: alice)
 
-            // Assert
             #expect(resent.eventId == sent.eventId)
             let eventIds = history.chunk.compactMap { received -> EventId? in
                 guard case .valid(let event, _) = received.event else {
@@ -126,12 +120,10 @@ struct EndpointBehaviourTests {
     /// wrong password is rejected with the stage error, and the right one completes the deletion.
     @Test func loginAndUiaBehaveAgainstTuwunel() async throws {
         try await ScenarioServer.with(.standard) { server, _ in
-            // Arrange
             let alice = try await server.registerUser(prefix: "alice")
             let executor = try EndpointExecutor(server: server)
             let identifier = UserIdentifier.user(alice.userID.rawValue)
 
-            // Act
             let second = try await executor.expect(
                 Login(
                     request: LoginRequest(
@@ -156,7 +148,6 @@ struct EndpointBehaviourTests {
                 as: alice)
             let after = try await executor.expect(GetDevices(), as: alice)
 
-            // Assert
             #expect(second.deviceId != alice.deviceID)
             #expect(Set((before.devices ?? []).map(\.deviceId)) == [alice.deviceID, second.deviceId])
             #expect(attempt.response.status == 401)
@@ -173,7 +164,6 @@ struct EndpointBehaviourTests {
     /// upload limit.
     @Test func mediaEndpointsBehaveAgainstTuwunel() async throws {
         try await ScenarioServer.with(.standard) { server, _ in
-            // Arrange
             let alice = try await server.registerUser(prefix: "alice")
             let executor = try EndpointExecutor(server: server)
             let locator = MediaLocator(generation: .authenticated)
@@ -182,7 +172,6 @@ struct EndpointBehaviourTests {
             try bytes.write(to: file)
             let staged = StagedFile(url: file, byteCount: UInt64(bytes.count), contentType: "application/octet-stream")
 
-            // Act
             let created = try await executor.expect(locator.create(), as: alice).contentUri
             _ = try await executor.expect(locator.upload(created, staged, .named("blob.bin")), as: alice)
             let download = locator.download(created, name: .serverChoice)
@@ -191,7 +180,6 @@ struct EndpointBehaviourTests {
             let direct = try await executor.expect(locator.uploadDirect(staged, .named("direct.bin")), as: alice).contentUri
             let config = try await executor.expect(GetConfigAuthed(), as: alice)
 
-            // Assert
             #expect(download.path.encoded == "/_matrix/client/v1/media/download/\(created.server.rawValue)/\(created.mediaId)")
             guard case .memory(let received) = fetched.response.body else {
                 Issue.record("the download did not arrive in memory")
@@ -210,14 +198,12 @@ struct EndpointBehaviourTests {
     /// `M_FORBIDDEN`.
     @Test func errorAnswersBehaveAgainstTuwunel() async throws {
         try await ScenarioServer.with(.standard) { server, _ in
-            // Arrange
             let alice = try await server.registerUser(prefix: "alice")
             let bob = try await server.registerUser(prefix: "bob")
             let executor = try EndpointExecutor(server: server)
             let bogus = TestAccount(userID: alice.userID, deviceID: alice.deviceID, accessToken: "not-a-token", password: "")
             let bobsRoom = try await executor.expect(CreateRoom(request: CreateRoomRequest(preset: .privateChat)), as: bob).roomId
 
-            // Act
             let missing = try await executor.send(
                 GetRoomIdByAlias(roomAlias: try RoomAlias("#\(server.name("nowhere")):\(server.serverName)")), as: alice)
             let unknownToken = try await executor.send(GetTokenOwner(), as: bogus)
@@ -227,7 +213,6 @@ struct EndpointBehaviourTests {
                     content: JSONObject(members: [JSONObject.Member(key: "body", value: "x"), JSONObject.Member(key: "msgtype", value: "m.text")])),
                 as: alice)
 
-            // Assert
             #expect(missing.response.status == 404)
             #expect(try missing.errorBody().kind == .notFound)
             #expect(unknownToken.response.status == 401)
@@ -245,7 +230,6 @@ struct EndpointBehaviourTests {
     @Test func refreshRotationAndProxyExpiryBehaveAgainstTuwunel() async throws {
         let tokens = TokenPolicy.shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .zero, expiredRefresh: .softLogout)
         try await ScenarioServer.with(ServerConfiguration(tokens: tokens), proxyClock: .virtual) { server, proxy in
-            // Arrange
             let alice = try await server.registerUser(prefix: "alice")
             let executor = try EndpointExecutor(base: proxy.url)
             let login = try await executor.expect(
@@ -256,7 +240,6 @@ struct EndpointBehaviourTests {
                 userID: login.userId, deviceID: login.deviceId, accessToken: login.accessToken.revealForAuthorizationHeader(), password: "")
             let fresh = try await executor.send(GetTokenOwner(), as: session)
 
-            // Act
             try await proxy.expireAccessToken(session.accessToken, logout: .soft)
             let expired = try await executor.send(GetTokenOwner(), as: session)
             let refreshed = try await executor.expect(Refresh(request: RefreshRequest(refreshToken: try #require(login.refreshToken))))
@@ -264,7 +247,6 @@ struct EndpointBehaviourTests {
                 userID: login.userId, deviceID: login.deviceId, accessToken: refreshed.accessToken.revealForAuthorizationHeader(), password: "")
             let after = try await executor.send(GetTokenOwner(), as: rotated)
 
-            // Assert
             #expect(login.expiresInMs.map { $0 > 0 && $0 <= 3_600_000 } == true)
             #expect(login.refreshToken != nil)
             #expect(fresh.response.status == 200)
@@ -284,7 +266,6 @@ struct EndpointBehaviourTests {
     /// is accepted by the authorisation endpoint.
     @Test func oauthEndpointsBehaveAgainstTuwunel() async throws {
         try await ScenarioServer.with(ServerConfiguration(listening: .reserved, oauth: .native)) { server, _ in
-            // Arrange
             let executor = try EndpointExecutor(server: server)
             var machine = DiscoveryMachine(input: .url(executor.homeserver))
             var step = machine.start()
@@ -309,7 +290,6 @@ struct EndpointBehaviourTests {
                 return
             }
 
-            // Act
             let client = try await executor.expect(
                 OAuthRegister(endpoint: registration, metadata: .fabric(channel: .tests)))
             let refresh = try await executor.send(
@@ -332,7 +312,6 @@ struct EndpointBehaviourTests {
                 deviceId: try DeviceId("KLMNOPQRST"), intent: .signIn)
             let authorization = try await EndpointExecutor.status(of: attempt.url)
 
-            // Assert
             #expect(!client.clientId.isEmpty)
             #expect(refresh.response.status == 400)
             #expect(try OAuthErrorBody(json: try JSONDocument.parse(try ResponseDecoding.bytes(of: refresh.response.body)).root).error == .invalidGrant)

@@ -30,7 +30,6 @@ struct RedactedMediaRemovalTests {
     /// part's drain as in the app's. Fails if the thumbnail is not marked, if the job is left to the app, or if the files
     /// stay until a gallery lists the deletion.
     @Test func aDeletedPicturesFilesAndThumbnailsLeaveTheCache() async throws {
-        // Arrange
         let store = try await CompactionStore.make(named: "redacted-media")
         try await store.join(Self.room)
         try await store.syncBatches(
@@ -49,7 +48,6 @@ struct RedactedMediaRemovalTests {
         try await RemovalLeavesTheDiskTests.delete(["$picture"], in: store, room: Self.room)
         let job = RedactedMediaRemovalJob(cacheFolder: cache)
 
-        // Act
         let plan = try await store.read { snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }
         guard case .chunk(let marks) = plan else {
             Issue.record("no marks for the deleted picture")
@@ -62,7 +60,6 @@ struct RedactedMediaRemovalTests {
         let left = Set((try? FileManager.default.contentsOfDirectory(atPath: cache.path(percentEncoded: false))) ?? [])
         await store.release()
 
-        // Assert
         #expect(Set(marks.compactMap(RedactedMedia.uri(of:))) == [Self.picture, Self.thumbnail])
         #expect(outcome == .progressed(processed: 2))
         #expect(left == kept, "left: \(left.subtracting(kept).sorted()), gone: \(kept.subtracting(left).sorted())")
@@ -78,7 +75,6 @@ struct RedactedMediaRemovalTests {
     /// An encrypted picture's URIs are read from its file objects (`file.url`, `info.thumbnail_file.url`) and an edit's
     /// replacement from `m.new_content`, each once.
     @Test func theURIsOfEncryptedFilesAndOfAnEditsReplacementAreRead() throws {
-        // Arrange
         let raw = Array(
             #"""
             {"type":"m.room.message","content":{"msgtype":"m.image","body":"p","file":{"url":"mxc://example.org/enc"},
@@ -86,11 +82,9 @@ struct RedactedMediaRemovalTests {
             "m.new_content":{"msgtype":"m.image","body":"q","url":"mxc://example.org/new","info":{"thumbnail_url":"mxc://example.org/enc"}}}}
             """#.utf8)
 
-        // Act
         let uris = RedactedMedia.uris(ofEvent: raw, type: "m.room.message")
         let none = RedactedMedia.uris(ofEvent: raw, type: "m.reaction")
 
-        // Assert
         #expect(uris.map(\.rawValue) == ["mxc://example.org/enc", "mxc://example.org/encthumb", "mxc://example.org/new"])
         #expect(none.isEmpty)
     }

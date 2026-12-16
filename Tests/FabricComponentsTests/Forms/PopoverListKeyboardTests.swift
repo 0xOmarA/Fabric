@@ -7,7 +7,6 @@ import Testing
 struct PopoverListKeyboardTests {
     /// Escape pressed in the list becomes the system's cancel command and reaches the popover's owner.
     @Test func escapeInTheListReachesItsOwner() throws {
-        // Arrange
         _ = NSApplication.shared
         let font = NSFont.systemFont(ofSize: 13)
         let look = AppKitPopoverListView.Look(fonts: (font, font, font, font), body: .labelColor, metadata: .secondaryLabelColor)
@@ -22,11 +21,9 @@ struct PopoverListKeyboardTests {
             with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
             characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
 
-        // Act
         let tookKeyboard = window.makeFirstResponder(list)
         list.keyDown(with: escape)
 
-        // Assert
         #expect(tookKeyboard)
         #expect(owner.cancels == 1)
     }

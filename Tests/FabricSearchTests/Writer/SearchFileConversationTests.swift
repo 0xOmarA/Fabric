@@ -18,15 +18,12 @@ struct SearchFileConversationTests {
 
     /// A conversation the person left keeps its messages findable. Fails if leaving is taken for forgetting.
     @Test func leftConversationStaysFindable() async throws {
-        // Arrange
         let harness = try await SearchFileHarness.make()
         try await harness.receive([TestEvent.text("left-1", "roadmap draft", at: 1_700_000_000_000)], in: Self.room)
 
-        // Act
         try await harness.store.setRoom(Self.room, own: .left)
         try await harness.drain()
 
-        // Assert
         #expect(try await harness.events(withWord: "roadmap") == [TestIDs.event("left-1").rawValue])
         await harness.close()
     }
@@ -35,7 +32,6 @@ struct SearchFileConversationTests {
     /// conversation's stay. Fails if the forget is not seen (no conversation row) or the drain removes only the
     /// messages the store still holds (the deliberate mistake: the conversation row skipped).
     @Test func forgottenConversationIsGoneInTheSameDrain() async throws {
-        // Arrange
         let harness = try await SearchFileHarness.make()
         let old = TestEvent.text("forgot-old", "evicted secret", at: 1_600_000_000_000)
         let recent = TestEvent.text("forgot-new", "recent secret", at: 1_700_000_000_000)
@@ -46,11 +42,9 @@ struct SearchFileConversationTests {
         try await harness.drain()
         let beforeForget = try await harness.records().count
 
-        // Act
         try await harness.forget(Self.room)
         let counts = try await harness.drain()
 
-        // Assert
         #expect(beforeForget == 3)
         #expect(try await harness.records().map(\.event) == [kept.id.rawValue])
         #expect(try await harness.events(withWord: "secret") == [kept.id.rawValue])
@@ -64,7 +58,6 @@ struct SearchFileConversationTests {
     /// holds is ignored (the deliberate mistake: no removal row without the event's row).
     @Test(arguments: [false, true])
     func evictedThenDeletedIsGone(releasingNumber: Bool) async throws {
-        // Arrange
         let harness = try await SearchFileHarness.make()
         let old = TestEvent.text("evicted-then-deleted", "regretted words", at: 1_600_000_000_000)
         let newer = TestEvent.text("newer", "other words", at: 1_700_000_000_000)
@@ -74,11 +67,9 @@ struct SearchFileConversationTests {
         let foundAfterEviction = try await harness.events(withWord: "regretted")
         let stillInterned = try await harness.interned(old)
 
-        // Act
         try await harness.redactGone(old, in: Self.room)
         try await harness.drain()
 
-        // Assert
         #expect(foundAfterEviction == [old.id.rawValue])
         #expect(stillInterned == !releasingNumber)
         #expect(try await harness.record(old) == nil)
@@ -94,7 +85,6 @@ struct SearchFileConversationTests {
     /// findable.
     @Test(arguments: [false, true])
     func evictedThenRedactedThroughTheSyncPathIsGone(releasingNumber: Bool) async throws {
-        // Arrange
         let harness = try await SearchFileHarness.make()
         let old = TestEvent.text("evicted-then-redacted", "withdrawn statement", at: 1_600_000_000_000)
         let newer = TestEvent.text("newer-message", "ordinary statement", at: 1_700_000_000_000)
@@ -106,11 +96,9 @@ struct SearchFileConversationTests {
             id: TestIDs.event("redaction-of-evicted"), type: "m.room.redaction", sender: SearchStore.bob,
             timestamp: 1_700_000_100_000, content: ["redacts": .string(old.id.rawValue), "reason": "withdrawn"])
 
-        // Act
         try await harness.store.store([redaction], in: Self.room)
         try await harness.drain()
 
-        // Assert
         #expect(foundAfterEviction == [old.id.rawValue])
         #expect(try await harness.record(old) == nil)
         #expect(try await harness.events(withWord: "withdrawn").isEmpty)

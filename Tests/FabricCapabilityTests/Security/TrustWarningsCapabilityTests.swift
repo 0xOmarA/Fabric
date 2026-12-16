@@ -24,7 +24,6 @@ struct TrustWarningsCapabilityTests {
     /// changed", with the sentence for help; Alice's next message is held, and Review Devices… on it opens Bob's profile, where she can verify him.
     @Test func anIdentityChangeWarnsOnHisMessagesAndHoldsHersUntilReviewed() async throws {
         try await SecurityPeers.run { scenario, peers in
-            // Arrange
             let bob = try await peers.person(prefix: "bob")
             try await bob.publishIdentity()
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -42,7 +41,6 @@ struct TrustWarningsCapabilityTests {
             try await app.settle("the peer device list arrived", untilAsync: { await app.lists(bob.device, of: bob.user) })
             try await app.recordVerifiedPeer(bob.user, account: signedIn.surface.account.key)
 
-            // Act
             try await bob.publishIdentity()
             try await app.settle("the verified identity change refuses the message") {
                 guard let item = try? app.shownItem(earlier) else {
@@ -71,7 +69,6 @@ struct TrustWarningsCapabilityTests {
             let window = try app.window
             try await app.settle("Bob's profile open") { window.details.panel?.content.userID == bob.user.rawValue }
 
-            // Assert
             #expect(before == .decrypted(.crossSignedUnverifiedUser))
             #expect(!label.contains("Before my reset"))
             #expect(label.contains("Verified identity changed"))

@@ -11,7 +11,6 @@ struct FakeRequestSenderEndpointTests {
     /// A scripted 200 answer decodes into the endpoint's typed response with the server's date, and the
     /// request the endpoint rendered (method, encoded path, JSON body) is what the sender recorded.
     @Test func scriptedAnswerDecodesIntoTheEndpointResponseAndTheRequestIsRecorded() async throws {
-        // Arrange
         let sender = FakeRequestSender(time: ManualTimeSource().timeSource)
         let endpoint = SendMessage(
             roomId: try RoomId("!r:s"), eventType: try EventType("m.room.message"), txnId: try TransactionId("txn1"),
@@ -21,11 +20,9 @@ struct FakeRequestSenderEndpointTests {
         await sender.enqueue(
             .response(FakeResponse(status: 200, body: Data("{\"event_id\":\"$e:s\"}".utf8), serverDate: date)), for: route)
 
-        // Act
         let received = try await sender.send(endpoint, scope: .account(try AccountKey(String(repeating: "a", count: 32))), options: SendOptions(trace: .random()))
         let recorded = await sender.requests
 
-        // Assert
         #expect(received.value.eventId.rawValue == "$e:s")
         #expect(received.serverDate == date)
         #expect(received.trace.attempt == 1)
@@ -36,7 +33,6 @@ struct FakeRequestSenderEndpointTests {
     /// `soft_logout`, a locked account, a UIA challenge, a 5xx page, an unknown endpoint and a plain
     /// rejection.
     @Test func scriptedErrorAnswersClassifyByStatusThenBody() async throws {
-        // Arrange
         let sender = FakeRequestSender(time: ManualTimeSource().timeSource)
         let endpoint = GetRoomIdByAlias(roomAlias: try RoomAlias("#a:s"))
         let route = FakeRoute(.get, "/_matrix/client/v3/directory/room/%23a%3As")
@@ -51,7 +47,6 @@ struct FakeRequestSenderEndpointTests {
         }
         let scope = RequestScope.account(try AccountKey(String(repeating: "b", count: 32)))
 
-        // Act
         var failures: [NetworkFailure] = []
         for _ in answers {
             do throws(NetworkFailure) {
@@ -61,7 +56,6 @@ struct FakeRequestSenderEndpointTests {
             }
         }
 
-        // Assert
         #expect(
             failures == [
                 .rateLimited(retryAfter: .milliseconds(2500)), .rateLimited(retryAfter: nil),
@@ -75,7 +69,6 @@ struct FakeRequestSenderEndpointTests {
     /// A scripted failure class becomes a failure of that class, an unscripted request is a local fault, and
     /// a 200 whose body the model refuses is a protocol violation.
     @Test func scriptedFailuresAndUndecodableBodiesBecomeNetworkFailures() async throws {
-        // Arrange
         let sender = FakeRequestSender(time: ManualTimeSource().timeSource)
         let alias = GetRoomIdByAlias(roomAlias: try RoomAlias("#a:s"))
         let aliasRoute = FakeRoute(.get, "/_matrix/client/v3/directory/room/%23a%3As")
@@ -86,12 +79,10 @@ struct FakeRequestSenderEndpointTests {
         await sender.enqueue(.response(status: 200, body: Data("{}".utf8)), for: messageRoute)
         let scope = RequestScope.account(try AccountKey(String(repeating: "c", count: 32)))
 
-        // Act
         let connectivity = await Self.failure(of: alias, sender: sender, scope: scope)
         let undecodable = await Self.failure(of: message, sender: sender, scope: scope)
         let unscripted = await Self.failure(of: alias, sender: sender, scope: scope)
 
-        // Assert
         #expect(connectivity == .connectivity(.noPath))
         #expect(undecodable == .protocolViolation(.malformed(JSONDecodingError(path: [.key("event_id")], failure: .missingKey("event_id")))))
         #expect(unscripted == .localFault(.unclassifiedTransportOutcome))

@@ -20,7 +20,6 @@ struct HistorySenderQuoteTests {
     /// Dana's member event came with an older page only; Alice replies to Dana's message: the quote reads "Dana Scully",
     /// as Dana's own row does.
     @Test func aReplyQuotesASenderKnownOnlyFromHistoryByName() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Quotes", members: [PresentationStore.alice])
         try await store.write { txn throws(StoreFailure) in
@@ -37,13 +36,11 @@ struct HistorySenderQuoteTests {
         ])
         let frames = TestFrames()
 
-        // Act
         let timeline = TimelineModel(context: store.timelineContext(frames: frames, events: RecordingFetches()), room: Self.room, thread: .main)
         await frames.run { timeline.statistics.applications == 1 }
         let quote = ReplyQuoteTests.quote(in: timeline)
         await store.release()
 
-        // Assert
         guard case .shown(.message(let quoted))? = quote?.target else {
             Issue.record("the reply quotes no shown message: \(String(describing: quote?.target))")
             return

@@ -22,7 +22,6 @@ struct AliasAndDirectoryTests {
     @Test
     func directoryBehavesAgainstTuwunel() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let owner = try await AdminOwner.acquire(fixture, setup: SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain")))
             let room = try await fixture.createRoom(name: "Plans")
             let other = try await fixture.createRoom(name: "Other")
@@ -30,7 +29,6 @@ struct AliasAndDirectoryTests {
             let reader = DirectoryReader(device: owner.own, sender: fixture.net.coordinator)
             let unknown = try ErrorCode("M_UNKNOWN")
 
-            // Act
             let outcome = try await owner.running(sync: .off) { _ in
                 let published = try await owner.settledOnCommits(try await owner.submit(RoomAdminCommand(.publishAlias(alias, room: room)), lane: .independent))
                 let resolved = try await reader.resolve(alias)
@@ -47,7 +45,6 @@ struct AliasAndDirectoryTests {
             }
             await owner.release()
 
-            // Assert
             #expect(outcome.published == .succeeded)
             #expect(outcome.resolved.room == room)
             #expect(outcome.resolved.servers == [try ServerName(fixture.net.server.serverName)])
@@ -67,7 +64,6 @@ struct AliasAndDirectoryTests {
     @Test
     func listPublicRoomsBehavesAgainstTuwunel() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let owner = try await AdminOwner.acquire(fixture, setup: SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain")))
             let haystack = fixture.net.server.name("Haystack")
             let first = try await fixture.createRoom(name: "Needle \(haystack) One")
@@ -75,7 +71,6 @@ struct AliasAndDirectoryTests {
             let hidden = try await fixture.createRoom(name: fixture.net.server.name("Hidden"))
             let reader = DirectoryReader(device: owner.own, sender: fixture.net.coordinator)
 
-            // Act
             let outcome = try await owner.running(sync: .off) { _ in
                 for room in [first, second] {
                     _ = try await owner.settledOnCommits(try await owner.submit(RoomAdminCommand(.setDirectoryVisibility(room, .listed)), lane: .independent))
@@ -95,7 +90,6 @@ struct AliasAndDirectoryTests {
             }
             await owner.release()
 
-            // Assert
             #expect(outcome.visibility == .listed)
             #expect(outcome.hiddenVisibility == .unlisted)
             #expect(outcome.firstPage.rooms.count == 1)

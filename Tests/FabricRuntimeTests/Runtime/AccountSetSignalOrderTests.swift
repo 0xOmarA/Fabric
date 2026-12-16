@@ -22,7 +22,6 @@ struct AccountSetSignalOrderTests {
     /// (the `signals` helper's subscription): the runtime reads the account set again and owns the account.
     @Test
     func anAccountThisProcessSignsInDuringTheFirstAccountSetReadIsOwnedWithNoClockMoved() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let signals = HeldSubscriptionSignals(ownPosts: .delivered)
         let firstRead = AccountSetFirstRead()
@@ -38,13 +37,11 @@ struct AccountSetSignalOrderTests {
         let recorder = OwnershipRecorder(runtime.coordinator, account: key)
         let startedAt = time.continuous.now
 
-        // Act
         let running = time.activity.root("test.runtime") { await runtime.run() }
         let outcome = await Self.start(firstRead: firstRead, recorder: recorder, time: time)
         await runtime.quit(.terminating)
         await running.value
 
-        // Assert
         #expect(firstRead.failure == nil)
         #expect(outcome.readAgain)
         #expect(outcome.owned)
@@ -56,7 +53,6 @@ struct AccountSetSignalOrderTests {
     /// account set again and owns the account.
     @Test
     func anAccountAnotherProcessSignsInDuringTheFirstAccountSetReadIsOwnedWithNoClockMoved() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let platform = HeldSubscriptionSignals(ownPosts: .dropped)
         let firstRead = AccountSetFirstRead()
@@ -73,13 +69,11 @@ struct AccountSetSignalOrderTests {
         let recorder = OwnershipRecorder(runtime.coordinator, account: key)
         let startedAt = time.continuous.now
 
-        // Act
         let running = time.activity.root("test.runtime") { await runtime.run() }
         let outcome = await Self.start(firstRead: firstRead, recorder: recorder, time: time)
         await runtime.quit(.terminating)
         await running.value
 
-        // Assert
         #expect(firstRead.failure == nil)
         #expect(outcome.readAgain)
         #expect(outcome.owned)

@@ -31,7 +31,6 @@ struct GuestUpgradeInPlaceRuntimeTests {
     /// test's). The store held the room as joined and Bob's message decrypted before the upgrade, still holds both after
     /// it, and decrypts his message from after it.
     @Test func anInPlaceUpgradeKeepsTheGuestsUserIdDeviceRoomsAndHistory() async throws {
-        // Arrange
         let world = try await GuestUpgradeWorld.start()
         let room = try await world.joinBobsRoom()
         let guestEra = try await world.bobSends("guest era", in: room)
@@ -39,7 +38,6 @@ struct GuestUpgradeInPlaceRuntimeTests {
         let requestsBefore = world.server.exchanges.count
         let memberEventsBefore = world.guestMemberships(in: room)
 
-        // Act
         let outcome = await world.upgrade()
         let memberEra = try await world.bobSends("member era", in: room)
         let store = try await world.reading(room: room, events: [guestEra, memberEra])
@@ -51,7 +49,6 @@ struct GuestUpgradeInPlaceRuntimeTests {
         let memberEventsAfter = world.guestMemberships(in: room)
         await world.quit()
 
-        // Assert
         #expect(storeBefore == GuestStoreReading(ownMembership: 1, bodies: ["guest era"]))
         #expect(outcome == .upgraded)
         #expect(rows.map(\.key) == [world.key])
@@ -77,20 +74,17 @@ struct GuestUpgradeInPlaceRuntimeTests {
     /// the server what is true (`whoami` says the account is full) and reports the upgrade, with the account a member on
     /// its own device; it never says the server cannot upgrade guests, and sends no second `/register`.
     @Test func tryAgainAfterALostAnswerReportsTheUpgradeTheServerMade() async throws {
-        // Arrange
         let world = try await GuestUpgradeWorld.start()
         let stop = CrashScopeRule(name: "guestUpgrade.afterAnswer", match: .every, action: .fail)
         let interrupted = await CrashPoints.withRules([stop], world: world.unit.paths.root) { _ in await world.upgrade() }
         let fullBeforeTryAgain = world.model.current(world.guest)?.kind == .full
         let registrations = world.server.count(matching: RequestPattern(.post, "/_matrix/client/v3/register"))
 
-        // Act
         let retried = await world.upgrade()
         let rows = try await world.unit.registry.accounts()
         let registrationsAfter = world.server.count(matching: RequestPattern(.post, "/_matrix/client/v3/register"))
         await world.quit()
 
-        // Assert
         #expect(interrupted == .failed(.network(.localFault(.unclassifiedTransportOutcome))))
         #expect(fullBeforeTryAgain)
         #expect(retried == .upgraded)

@@ -7,7 +7,6 @@ import Testing
 struct LintBoundaryRuleTests {
     /// Without the store kinds L25 cannot count the `store:` entries, so the run is an internal error, never clean.
     @Test func storeEntriesWithoutTheStoreKindsAreAnInternalError() async throws {
-        // Arrange
         let root = try LintRoot.make()
         try root.write(
             "Tests/FabricStoreTests/KillTests.swift",
@@ -16,10 +15,8 @@ struct LintBoundaryRuleTests {
             "scripts/allow/L25.txt",
             "Tests/FabricStoreTests/KillTests.swift:killChild  # store:accountStore: the account store's one real kill\n")
 
-        // Act
         let result = try await root.lint(["--rules", "L25"])
 
-        // Assert
         #expect(result.standardOutput.isEmpty)
         #expect(
             result.standardError.contains(
@@ -29,7 +26,6 @@ struct LintBoundaryRuleTests {
 
     /// One real kill of each of three store kinds is allowed: the count is per kind, not per list.
     @Test func oneRealKillOfEachStoreKindIsClean() async throws {
-        // Arrange
         let root = try LintRoot.make()
         try root.write(
             "Sources/FabricStore/Files/StoreFileKind.swift",
@@ -45,17 +41,14 @@ struct LintBoundaryRuleTests {
                 + "Tests/FabricStoreTests/KillTests.swift:killRegistry  # store:registry: the registry's one real kill\n"
                 + "Tests/FabricStoreTests/KillTests.swift:killAccountStore  # store:accountStore: the account store's one real kill\n")
 
-        // Act
         let result = try await root.lint(["--rules", "L25"])
 
-        // Assert
         #expect(result.standardOutput.isEmpty)
         #expect(result.status == 0)
     }
 
     /// A tag that takes no value refuses one (`harness:x:`), and `store:` refuses to go without its kind.
     @Test func tagsWithAMisplacedOrMissingValueAreUntagged() async throws {
-        // Arrange
         let root = try LintRoot.make()
         try root.write(
             "Sources/FabricStore/Files/StoreFileKind.swift", "/// Kinds.\npackage enum StoreFileKind {\n    case inbox\n}\n")
@@ -68,10 +61,8 @@ struct LintBoundaryRuleTests {
             "Tests/FabricStoreTests/KillTests.swift:first  # harness:inbox: a value where none belongs\n"
                 + "Tests/FabricStoreTests/KillTests.swift:second  # store: no kind\n")
 
-        // Act
         let result = try await root.lint(["--rules", "L25"])
 
-        // Assert
         let tags = "harness:, opt-in:, real-process:, store:<value>:, tooling:"
         #expect(
             result.standardOutput
@@ -83,7 +74,6 @@ struct LintBoundaryRuleTests {
     /// An allowlist entry lifts the kills of its own test only: a SystemHost kill added to another test in the same
     /// file is a finding.
     @Test func killInAnotherTestOfAnAllowlistedFileIsAFinding() async throws {
-        // Arrange
         let root = try LintRoot.make()
         try root.write(
             "Tests/FabricSystemTests/Backbone/KillTests.swift",
@@ -93,10 +83,8 @@ struct LintBoundaryRuleTests {
             "scripts/allow/L25.txt",
             "Tests/FabricSystemTests/Backbone/KillTests.swift:allowed  # harness: the host's own kill self-test\n")
 
-        // Act
         let result = try await root.lint(["--rules", "L25"])
 
-        // Assert
         #expect(
             result.standardOutput
                 == "L25 Tests/FabricSystemTests/Backbone/KillTests.swift:8: kill() in added: kills a process with SIGKILL; halt a crash world in process instead\n")
@@ -106,7 +94,6 @@ struct LintBoundaryRuleTests {
     /// A `--changed` run whose only change renames a case of StoreFileKind judges the `store:` entries, which now
     /// name a kind the enum lacks, though the allowlist itself did not change.
     @Test func changedRunJudgesStoreEntriesWhenTheStoreKindsChange() async throws {
-        // Arrange
         let root = try LintRoot.make()
         try root.write(
             "Sources/FabricStore/Files/StoreFileKind.swift", "/// Kinds.\npackage enum StoreFileKind {\n    case inbox\n}\n")
@@ -123,10 +110,8 @@ struct LintBoundaryRuleTests {
             "Sources/FabricStore/Files/StoreFileKind.swift",
             "/// Kinds.\npackage enum StoreFileKind {\n    case commandInbox\n}\n")
 
-        // Act
         let result = try await root.lint(["--rules", "L25", "--changed", "--base", "develop"])
 
-        // Assert
         #expect(
             result.standardOutput
                 == "L25 scripts/allow/L25.txt:1: allowlist entry Tests/FabricStoreTests/KillTests.swift:killInbox names store kind `inbox`, which is no case of StoreFileKind (commandInbox)\n")
@@ -135,7 +120,6 @@ struct LintBoundaryRuleTests {
 
     /// With `--changed`, the tag checks judge an allowlist only when it changed, as the engine judges stale entries.
     @Test func changedRunJudgesTagsOnlyOfAChangedAllowlist() async throws {
-        // Arrange
         let root = try LintRoot.make()
         try root.write(
             "Tests/FabricCoreTests/Oracle.swift", "import Foundation\n\n/// Runs.\nfunc run() throws {\n    try Process().run()\n}\n")
@@ -145,12 +129,10 @@ struct LintBoundaryRuleTests {
         try await root.git(["commit", "-q", "-m", "base"])
         try root.write("Tests/FabricCoreTests/Other.swift", "/// Nothing spawns here.\nlet other = 1\n")
 
-        // Act
         let unchanged = try await root.lint(["--rules", "L24", "--changed", "--base", "develop"])
         try root.write("scripts/allow/L24.txt", "Tests/FabricCoreTests/Oracle.swift:run  # Python, the counterpart\n")
         let changed = try await root.lint(["--rules", "L24", "--changed", "--base", "develop"])
 
-        // Assert
         #expect(unchanged.standardOutput.isEmpty)
         #expect(unchanged.status == 0)
         #expect(changed.standardOutput.hasPrefix("L24 scripts/allow/L24.txt:1: allowlist entry Tests/FabricCoreTests/Oracle.swift:run carries no tag of L24"))

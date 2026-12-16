@@ -16,7 +16,6 @@ struct ProxyTimerTests {
     /// clock reaches its timeout, empty and with `next_batch` equal to its `since` although B's writes moved the
     /// server's stream.
     @Test func tenantListenerCountsExactlyOneSyncPerVirtualPeriodWhateverAnotherTenantDoes() async throws {
-        // Arrange
         let mine = try await ServerFarm.shared.tenant()
         let theirs = try await ServerFarm.shared.tenant()
         let alice = try await mine.registerUser(prefix: "alice")
@@ -30,7 +29,6 @@ struct ProxyTimerTests {
         var totalsAfterActivity: [Int?] = []
         var parkedAfterActivity: [Int] = []
 
-        // Act
         for period in 1...3 {
             try await proxy.awaitParked(.exactly(1))
             try await activity.write(period: period)
@@ -44,7 +42,6 @@ struct ProxyTimerTests {
         await proxy.stop()
         await loop.end()
 
-        // Assert
         #expect(parkedAfterActivity == [1, 1, 1])
         #expect(totalsAfterActivity == [1, 2, 3])
         #expect(counters.sync(token: alice.accessToken, since: .present)?.total == 4)
@@ -56,18 +53,15 @@ struct ProxyTimerTests {
     /// A tenant's listener that opted out of virtual long polls refuses its counters with `syncCountsRefused`, where a
     /// listener of the same tenant on the default answers them.
     @Test func realLongPollTenantListenerRefusesItsSyncCounts() async throws {
-        // Arrange
         let tenant = try await ServerFarm.shared.tenant()
         let real = try await tenant.proxy(clock: .virtual, longPoll: .realLongPoll(reason: "the refusal itself is under test"))
         let virtual = try await tenant.proxy(clock: .virtual)
 
-        // Act
         let refused = await CountsOutcome.of(real)
         let counted = await CountsOutcome.of(virtual)
         await real.stop()
         await virtual.stop()
 
-        // Assert
         #expect(refused == .refused(.syncCountsRefused))
         #expect(counted == .counted(syncs: 0))
     }
@@ -77,7 +71,6 @@ struct ProxyTimerTests {
     /// since the spec does not authenticate `/refresh`.
     @Test func expiredAccessTokenIsAnsweredSoftLogoutFromItsVirtualInstantAndRefreshStillPasses() async throws {
         try await ListenerFixture.with(clock: .virtual) { fixture in
-            // Arrange
             fixture.upstream.add(CannedRoute(method: .get, path: TimerRoutes.whoamiPath, response: .json(["user_id": "@a:x"])))
             fixture.upstream.add(CannedRoute(method: .post, path: TimerRoutes.refreshPath, response: .json(["access_token": "new"])))
             try await fixture.proxy.expireAccessToken("old", after: .seconds(60), logout: .soft)
@@ -85,12 +78,10 @@ struct ProxyTimerTests {
             try await fixture.proxy.advanceClock(by: .milliseconds(59_999))
             let stillFresh = try await fixture.client.send(TimerRoutes.whoami, bearer: "old")
 
-            // Act
             try await fixture.proxy.advanceClock(by: .milliseconds(1))
             let expired = try await fixture.client.send(TimerRoutes.whoami, bearer: "old")
             let refreshed = try await fixture.client.send(TimerRoutes.refresh(token: "r"), bearer: "old")
 
-            // Assert
             #expect(fresh.status == 200)
             #expect(stillFresh.status == 200)
             #expect(expired.status == 401)
@@ -105,15 +96,12 @@ struct ProxyTimerTests {
     /// the listener, without reaching the server, while a refresh naming another token reaches it.
     @Test func expiredRefreshTokenIsAnsweredHardLogoutWithoutReachingTheServer() async throws {
         try await ListenerFixture.with(clock: .virtual) { fixture in
-            // Arrange
             fixture.upstream.add(CannedRoute(method: .post, path: TimerRoutes.refreshPath, response: .json(["access_token": "new"])))
             try await fixture.proxy.expireRefreshToken("spent", logout: .hard)
 
-            // Act
             let expired = try await fixture.client.send(TimerRoutes.refresh(token: "spent"))
             let other = try await fixture.client.send(TimerRoutes.refresh(token: "kept"))
 
-            // Assert
             #expect(expired.status == 401)
             #expect(try expired.document().root.decode(String.self, at: "errcode") == "M_UNKNOWN_TOKEN")
             #expect(try !expired.document().root.decode(Bool.self, at: "soft_logout"))
@@ -127,19 +115,16 @@ struct ProxyTimerTests {
     /// passed; the refused requests never reach the server.
     @Test func rateLimitAnswers429UntilTheVirtualIntervalPassed() async throws {
         try await ListenerFixture.with(clock: .virtual) { fixture in
-            // Arrange
             fixture.upstream.add(CannedRoute(method: .post, path: TimerRoutes.uploadPath, response: .json(["content_uri": "mxc://x/y"])))
             try await fixture.proxy.addRule(.exactPath(TimerRoutes.uploadPath), .rateLimit(interval: .seconds(10), burst: 1))
             let first = try await fixture.client.send(TimerRoutes.upload)
 
-            // Act
             let limited = try await fixture.client.send(TimerRoutes.upload)
             try await fixture.proxy.advanceClock(by: .seconds(4))
             let stillLimited = try await fixture.client.send(TimerRoutes.upload)
             try await fixture.proxy.advanceClock(by: .seconds(6))
             let admitted = try await fixture.client.send(TimerRoutes.upload)
 
-            // Assert
             #expect(first.status == 200)
             #expect(limited.status == 429)
             #expect(try limited.document().root.decode(String.self, at: "errcode") == "M_LIMIT_EXCEEDED")
@@ -157,19 +142,16 @@ struct ProxyTimerTests {
     /// answers alike, moves by exactly the advance, whatever the upstream's own `Date` says.
     @Test func serverTimeFromTheVirtualClockAgesEventsAndDatesAnswersByTheAdvance() async throws {
         try await ListenerFixture.with(clock: .virtual) { fixture in
-            // Arrange
             let event: JSONValue = ["event_id": "$e", "origin_server_ts": 1, "unsigned": ["age": 5]]
             fixture.upstream.add(CannedRoute(method: .get, path: TimerRoutes.eventPath, response: .json(event)))
             try await fixture.proxy.setServerTime(age: .fromVirtualClock, date: .fromVirtualClock)
             try await fixture.proxy.expireAccessToken("gone", logout: .hard)
             let before = try await fixture.client.send(TimerRoutes.event)
 
-            // Act
             try await fixture.proxy.advanceClock(by: .seconds(90))
             let after = try await fixture.client.send(TimerRoutes.event)
             let madeUp = try await fixture.client.send(TimerRoutes.event, bearer: "gone")
 
-            // Assert
             #expect(try before.document().root.member("unsigned").decode(Int.self, at: "age") == 0)
             #expect(try after.document().root.member("unsigned").decode(Int.self, at: "age") == 90_000)
             let opened = try #require(TimerRoutes.date(of: before))
@@ -187,14 +169,11 @@ struct ProxyTimerTests {
     /// the rewrite against a lowercase name, the way aiohttp's pure-Python parser hands it on.)
     @Test func asServedAnswerCarriesTheServersLowercaseDateAlone() async throws {
         try await ListenerFixture.with(clock: .virtual) { fixture in
-            // Arrange
             fixture.upstream.add(TimerRoutes.datedEventRoute)
             try await fixture.proxy.setServerTime(age: .asServed, date: .asServed)
 
-            // Act
             let answer = try await fixture.client.send(TimerRoutes.event)
 
-            // Assert
             #expect(answer.status == 200)
             #expect(answer.headers["date"] == TimerRoutes.serverDate)
         }
@@ -205,14 +184,11 @@ struct ProxyTimerTests {
     /// not from the listener's clock, and replaces it rather than adding a second header.
     @Test func skewedAgeDateShiftMovesTheServersLowercaseDateAndSendsItAlone() async throws {
         try await ListenerFixture.with(clock: .virtual) { fixture in
-            // Arrange
             fixture.upstream.add(TimerRoutes.datedEventRoute)
             try await fixture.proxy.setProfiles([.skewedAge(age: .zero, timestamp: .zero, date: .seconds(70))])
 
-            // Act
             let answer = try await fixture.client.send(TimerRoutes.event)
 
-            // Assert
             #expect(answer.status == 200)
             #expect(answer.headers["date"] == TimerRoutes.serverDatePlusSeventySeconds)
         }
@@ -221,10 +197,8 @@ struct ProxyTimerTests {
     /// A listener on the real clock refuses server time from a virtual clock it does not have.
     @Test func realClockListenerRefusesServerTimeFromTheVirtualClock() async throws {
         try await ListenerFixture.with(clock: .real) { fixture in
-            // Arrange
             let listener = fixture.proxy
 
-            // Act
             let outcome: CounterpartFailure.Kind?
             do throws(HarnessFailure) {
                 try await listener.setServerTime(age: .fromVirtualClock, date: .asServed)
@@ -233,7 +207,6 @@ struct ProxyTimerTests {
                 outcome = if case .counterpart(let failure) = error { failure.kind } else { nil }
             }
 
-            // Assert
             #expect(outcome == .ruleError)
         }
     }

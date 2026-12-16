@@ -23,7 +23,6 @@ struct RoomUpgradeControlCapabilityTests {
     /// room, Bob's nio client reads it, and the window shows the new room.
     @Test func upgradeFromSettingsReachesTuwunelAndTheWindowFollows() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await Self.olderRoom(by: bob, with: alice, adminLevel: 100, scenario: scenario)
@@ -32,11 +31,9 @@ struct RoomUpgradeControlCapabilityTests {
             try await app.open(room)
             let tab = try await app.openSettings()
 
-            // Act
             try await app.pressAdminAction("Upgrade Conversation…", of: tab)
             try await app.settle("the window on the new room") { session.shownRoom != nil && session.shownRoom != room }
 
-            // Assert
             let successor = try #require(session.shownRoom)
             let tombstone = try await bob.stateHistory(in: room).all("m.room.tombstone").last
             #expect(tombstone?.sender == alice.userID)
@@ -49,7 +46,6 @@ struct RoomUpgradeControlCapabilityTests {
     /// version where she is admin: both show the room version, and neither offers Upgrade Conversation….
     @Test func upgradeIsNotOfferedWhereItCannotWork() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let older = try await Self.olderRoom(by: bob, with: alice, adminLevel: 50, scenario: scenario)
@@ -57,7 +53,6 @@ struct RoomUpgradeControlCapabilityTests {
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
 
-            // Act
             try await app.open(older)
             let olderTab = try await app.openSettings()
             try await app.settle("the older room's version card") { app.adminRowLabels(of: olderTab).contains { $0.hasPrefix("Room version") } }
@@ -67,7 +62,6 @@ struct RoomUpgradeControlCapabilityTests {
             try await app.settle("the current room's version card") { app.adminRowLabels(of: currentTab).contains { $0.hasPrefix("Room version") } }
             let currentButtons = app.adminButtons(of: currentTab).map(\.title)
 
-            // Assert
             #expect(!olderButtons.contains("Upgrade Conversation…"))
             #expect(!currentButtons.contains("Upgrade Conversation…"))
         }

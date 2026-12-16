@@ -35,13 +35,10 @@ struct GraphemeSnappingTests {
     /// The four quarters of the snapping corpus at three widths make more than 1,500 layout requests, so the
     /// sharded snapping test below sees as many texts as the corpus promises.
     @Test func snappingCorpusHasMoreThanFifteenHundredRequests() {
-        // Arrange
         let quarters = 0..<Self.quarters
 
-        // Act
         let inputs = quarters.flatMap { Self.inputs(quarter: $0) }
 
-        // Assert
         #expect(inputs.count * Self.widths.count > 1_500)
         #expect(Set(inputs.map(\.index)).count == inputs.count)
     }
@@ -52,13 +49,11 @@ struct GraphemeSnappingTests {
     /// contains the raw range it came from. Each case lays out one quarter of the corpus at one width; the random
     /// ranges and points of a text come from the seed, the text's index and the width alone.
     @Test(arguments: GraphemeSnappingTests.widths.indices, 0..<GraphemeSnappingTests.quarters) func graphemeSnappedRangesNeverSplitClusters(width: Int, quarter: Int) throws {
-        // Arrange
         let inputs = Self.inputs(quarter: quarter)
         let requests = try inputs.map { input in
             IndexedRequest(index: input.index, request: try LayoutFixtures.request(html: input.html, width: Self.widths[width]))
         }
 
-        // Act
         let findings = requests.flatMap { indexed -> [String] in
             var random = SplitMix64(seed: 0x6EA9_2026, item: indexed.index * Self.widths.count + width)
             let prepared = TextLayoutEngine.preparedText(for: indexed.request)
@@ -93,7 +88,6 @@ struct GraphemeSnappingTests {
             return split + mismatched + uncovered + emptyLines
         }
 
-        // Assert
         #expect(requests.count == inputs.count)
         #expect(findings.isEmpty, "\(findings.count) findings, first: \(findings.prefix(5).joined(separator: "; "))")
     }
@@ -101,18 +95,15 @@ struct GraphemeSnappingTests {
     /// A break suggestion that lands inside a ZWJ family is moved past the whole family, and one that lands
     /// between the halves of `\r\n` keeps the pair together.
     @Test func lineEndMovesSplitSuggestionPastTheCluster() {
-        // Arrange
         let family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}"
         let text = "a" + family + "b\r\nc"
         let boundaries = GraphemeBoundaries(text)
         let familyEnd = 1 + family.utf16.count
 
-        // Act
         let insideFamily = boundaries.lineEnd(start: 0, suggestedCount: 3, limit: boundaries.length)
         let insideCRLF = boundaries.lineEnd(start: familyEnd, suggestedCount: 2, limit: boundaries.length)
         let zeroSuggestion = boundaries.lineEnd(start: 1, suggestedCount: 0, limit: boundaries.length)
 
-        // Assert
         #expect(insideFamily == familyEnd)
         #expect(insideCRLF == familyEnd + 3)
         #expect(zeroSuggestion == familyEnd)
@@ -121,15 +112,12 @@ struct GraphemeSnappingTests {
     /// Snapping widens a range that starts after a base letter and ends inside a flag to whole clusters, and
     /// clamps a range that runs outside the text.
     @Test func snappingWidensToWholeClustersAndClampsToTheText() {
-        // Arrange
         let text = "e\u{301}x\u{1F1E9}\u{1F1EA}"
         let boundaries = GraphemeBoundaries(text)
 
-        // Act
         let widened = boundaries.snap(1..<4).utf16Range
         let clamped = boundaries.snap(-5..<99).utf16Range
 
-        // Assert
         #expect(widened == 0..<7)
         #expect(clamped == 0..<7)
     }

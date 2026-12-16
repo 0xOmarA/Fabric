@@ -18,7 +18,6 @@ struct KeyDeliverySystemTests {
     /// app's; the agent's was withdrawn unanswered) and Bob's device holds one Olm session.
     @Test func handoverDuringHeldClaimSendsDecryptableEvent() async throws {
         try await HostRig.with(named: "held-claim") { rig in
-            // Arrange
             IdleServer.answer(rig.server)
             let agent = try await rig.launch(.agent)
             let alice = try await rig.signIn("alice", through: agent)
@@ -37,7 +36,6 @@ struct KeyDeliverySystemTests {
             try await rig.time.settle()
             let heldByTheAgent = rig.server.exchanges(matching: claim).map(\.disposition)
 
-            // Act
             let app = try await rig.launch(.app)
             let next = try await app.waitForOwning(alice.key, after: first)
             try await rig.time.settle()
@@ -49,7 +47,6 @@ struct KeyDeliverySystemTests {
             let claims = rig.server.exchanges(matching: claim).map(\.disposition)
             let counts = await bob.counts
 
-            // Assert
             #expect(heldByTheAgent == [.parked])
             #expect(next == first + 1)
             #expect(received.map(\.body) == ["sent across the handover"])

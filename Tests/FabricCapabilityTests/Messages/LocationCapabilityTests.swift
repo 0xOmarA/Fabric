@@ -28,7 +28,6 @@ struct LocationCapabilityTests {
     /// body is her description.
     @Test func locationFromTheAddMenuIsShownThenReachesNioWithItsDescription() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Meet", members: [alice])
@@ -37,13 +36,11 @@ struct LocationCapabilityTests {
             try await app.open(room)
             app.prompts.locationDescription = "Meeting point"
 
-            // Act
             try await app.chooseLocation()
             try await app.settle("Bob's nio received the location", untilAsync: {
                 (try? await bob.locations(in: room).isEmpty) == false
             })
 
-            // Assert
             let received = try await bob.locations(in: room)
             #expect(app.prompts.locationPreviews.map(\.coordinates) == ["51.5007, -0.1246"])
             #expect(app.prompts.locationPreviews.map(\.metres) == [35])
@@ -56,7 +53,6 @@ struct LocationCapabilityTests {
     /// locations still says where.
     @Test func locationWithoutADescriptionHasTheCoordinatesAsItsBody() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Meet", members: [alice])
@@ -65,13 +61,11 @@ struct LocationCapabilityTests {
             try await app.open(room)
             app.prompts.locationDescription = ""
 
-            // Act
             try await app.chooseLocation()
             try await app.settle("Bob's nio received the location", untilAsync: {
                 (try? await bob.locations(in: room).isEmpty) == false
             })
 
-            // Assert
             let received = try await bob.locations(in: room)
             #expect(received.map(\.geo) == ["geo:51.5007,-0.1246;u=35"])
             #expect(received.map(\.body) == ["Location (51.5007, -0.1246)"])
@@ -81,7 +75,6 @@ struct LocationCapabilityTests {
     /// Alice closes the sheet without sending: the position was shown, and nothing reaches tuwunel.
     @Test func cancelledLocationSheetSendsNothing() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Meet", members: [alice])
@@ -90,11 +83,9 @@ struct LocationCapabilityTests {
             try await app.open(room)
             app.prompts.locationDescription = nil
 
-            // Act
             try await app.chooseLocation()
             try await app.settle("the Location sheet shown") { app.prompts.locationPreviews.count == 1 }
 
-            // Assert
             let history = try await scenario.server.history(of: room, as: bob.account)
             #expect(!history.contains { $0.type == "m.room.message" && $0.sender == alice.userID })
         }
@@ -104,7 +95,6 @@ struct LocationCapabilityTests {
     /// Privacy & Security › Location Services.
     @Test func refusedLocationSendsNothingAndOpensLocationServices() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Meet", members: [alice])
@@ -113,11 +103,9 @@ struct LocationCapabilityTests {
             try await app.open(room)
             let panes = try #require(app.parts.systemSettings as? RecordedSettingsPanes)
 
-            // Act
             try await app.chooseLocation()
             try await app.settle("Alice told why") { !app.prompts.confirmations.isEmpty }
 
-            // Assert
             let history = try await scenario.server.history(of: room, as: bob.account)
             #expect(app.prompts.confirmations.map(\.message) == ["Fabric can't use your location"])
             #expect(app.prompts.confirmations.map(\.detail) == ["Allow Fabric in System Settings › Privacy & Security › Location Services, then choose Location again."])
@@ -132,7 +120,6 @@ struct LocationCapabilityTests {
     /// them; in a room that takes her messages it does.
     @Test func locationIsOfferedOnlyWhereTheRoomTakesTheMessage() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let open = try await bob.createRoom(named: "Meet", members: [alice])
@@ -142,14 +129,12 @@ struct LocationCapabilityTests {
             _ = try await app.signIn(alice)
             let surface = try app.window.pane.composerSurface
 
-            // Act
             try await app.open(open)
             let inOpen = surface.addMenu().items.map(\.title)
             try await app.open(readOnly)
             try await app.settle("the room's power levels read") { surface.dropAcceptance == .refused(.cannotSend) }
             let inReadOnly = surface.addMenu().items.map(\.title)
 
-            // Assert
             #expect(inOpen.contains("Location"))
             #expect(!inReadOnly.contains("Location"))
         }
@@ -166,7 +151,6 @@ struct LocationCapabilityTests {
     /// in Maps, so the first expectation on the label failed.
     @Test func receivedLocationReadsItsPlaceAndPositionAndOpensMapsOnlyWhenChosen() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Meet", members: [alice])
@@ -182,13 +166,11 @@ struct LocationCapabilityTests {
             let degrees = { (value: Double) in value.formatted(.number.precision(.fractionLength(4)).grouping(.never).locale(locale)) }
             let position = "\(degrees(51.50081))° N, \(degrees(0.12472))° W"
 
-            // Act
             let label = try app.rowView(of: shown, in: .conversation).accessibilityLabel() ?? ""
             let absurdLabel = try app.rowView(of: absurd, in: .conversation).accessibilityLabel() ?? ""
             let openedBefore = app.openedInBrowser
             try await app.perform(.openInMaps, on: shown)
 
-            // Assert
             #expect(label.contains("Location: \u{2068}Meeting point\u{2069}, " + position + ", within 35 m"), "\(label)")
             #expect(app.offeredActions(on: shown).contains("Open in Maps"))
             #expect(openedBefore.isEmpty)

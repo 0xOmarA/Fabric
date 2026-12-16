@@ -35,7 +35,6 @@ struct ThreadRootFetchCompositionTests {
 
     /// The requested thread replaces an open one promptly. A 404 replaces the delayed skeleton with one reason.
     @Test func missingNotificationRootUsesTheRightCard() async throws {
-        // Arrange
         let open = try await Self.launch { $0.hold(.get, Self.rootPath) }
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
@@ -45,7 +44,6 @@ struct ThreadRootFetchCompositionTests {
         await open.scene.settle { card.content?.root == prior }
         let hadPriorThread = card.content?.root == prior
 
-        // Act
         window.navigate(to: .event(open.account.key, open.rooms[0], Self.reply, .thread(root: Self.root)))
         await open.scene.settle { open.scene.transport.count(.get, Self.rootPath) == 1 && card.awaitsRoot }
         await open.scene.time.advance(by: .milliseconds(149))
@@ -62,7 +60,6 @@ struct ThreadRootFetchCompositionTests {
         let conversationContinued = window.timeline.jumpStatus.isHidden
         await open.close()
 
-        // Assert
         #expect(hadPriorThread)
         #expect(usedRequestedCard)
         #expect(hidRootActions)
@@ -76,7 +73,6 @@ struct ThreadRootFetchCompositionTests {
 
     /// A temporary server failure can be retried and the requested root takes the feedback's place.
     @Test func failedNotificationRootCanBeRetried() async throws {
-        // Arrange
         let open = try await Self.launch {
             $0.answer(.get, Self.rootPath, status: 500, body: #"{"errcode":"M_UNKNOWN","error":"busy"}"#)
         }
@@ -88,7 +84,6 @@ struct ThreadRootFetchCompositionTests {
         let failure = Self.feedback(InlineNoticeView.self, in: card.view)
         let sentence = failure?.sentence.stringValue
 
-        // Act
         open.scene.transport.answer(.get, Self.rootPath, status: 200, body: Self.rootJSON)
         failure?.retry?.performClick(nil)
         _ = await open.scene.rest()
@@ -99,7 +94,6 @@ struct ThreadRootFetchCompositionTests {
         let showsActions = !card.header.more.isHidden && card.composer != nil
         await open.close()
 
-        // Assert
         #expect(sentence == "Message can't be loaded right now.")
         #expect(failure?.retry != nil)
         #expect(shownRoot == Self.root)
@@ -116,14 +110,12 @@ struct ThreadRootFetchCompositionTests {
     /// reply: the list shows it while the root's request is still held, the missing root still waiting, and the root
     /// was asked for once.
     @Test func aHeldRootFetchDoesNotHoldBackTheNextThread() async throws {
-        // Arrange
         let open = try await Self.launch { transport in
             transport.hold(.get, Self.rootPath)
         }
         let list = try await Self.showThreadsTab(open)
         await open.scene.settle { open.scene.transport.count(.get, Self.rootPath) == 1 }
 
-        // Act
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.otherThreadSync)
         await open.scene.settle { list.displayed.contains { $0.id == Self.otherRoot && Self.isShown($0.root) } }
         let listed = list.displayed.map(\.id)
@@ -131,7 +123,6 @@ struct ThreadRootFetchCompositionTests {
         let requests = open.scene.transport.count(.get, Self.rootPath)
         await open.close()
 
-        // Assert
         #expect(listed == [Self.otherRoot, Self.root])
         #expect(waiting == .missing(.fetching))
         #expect(requests == 1)
@@ -142,7 +133,6 @@ struct ThreadRootFetchCompositionTests {
     /// after a handful of requests, never a flood. Before the fix the failed fetch's commit brought one more read whose
     /// fetch the loader answered from its retry instant, without a request or a commit, and nothing ever asked again.
     @Test func aFailedRootFetchIsTriedAgainAtTheBackoff() async throws {
-        // Arrange
         let open = try await Self.launch { transport in
             transport.answer(.get, Self.rootPath, status: 503, body: #"{"errcode":"M_UNKNOWN","error":"busy"}"#)
         }
@@ -152,7 +142,6 @@ struct ThreadRootFetchCompositionTests {
         let whileFailing = list.displayed.first?.root
         let failedRequests = open.scene.transport.count(.get, Self.rootPath)
 
-        // Act
         open.scene.transport.answer(.get, Self.rootPath, status: 200, body: Self.rootJSON)
         var advanced = 0
         while !(list.displayed.first.map { Self.isShown($0.root) } ?? false), advanced < 8 {
@@ -165,7 +154,6 @@ struct ThreadRootFetchCompositionTests {
         let requests = open.scene.transport.count(.get, Self.rootPath)
         await open.close()
 
-        // Assert
         #expect(whileFailing == .missing(.unavailable))
         #expect(shown?.id == Self.root)
         #expect(text?.hasPrefix("where should we meet?") == true)

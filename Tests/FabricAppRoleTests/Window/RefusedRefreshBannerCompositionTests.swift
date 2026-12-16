@@ -26,14 +26,12 @@ struct RefusedRefreshBannerCompositionTests {
     /// The refused refresh shows its card in the window's status slot within a second of the refusal; one refresh is
     /// asked, and the card's sentence is what an assistive tool reads in the window.
     @Test func aRefusedRefreshTokenShowsTheStoppedRenewingCardInTheWindowAtOnce() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, refresh: .issued(RefreshToken("scene-refresh-token")))
         let transport = open.scene.transport
         let window = try #require(open.composition.window)
         transport.answer(.post, "/_matrix/client/v3/refresh", status: 401, body: Self.softUnknown)
         transport.answer(.get, "/_matrix/client/v3/sync", status: 401, body: Self.softUnknown)
 
-        // Act
         await open.scene.time.advance(by: .seconds(5))
         await open.scene.settle { !transport.requests(.post, "/_matrix/client/v3/refresh").isEmpty }
         let refusedAt = open.scene.time.continuous.now
@@ -45,7 +43,6 @@ struct RefusedRefreshBannerCompositionTests {
         let refreshes = transport.requests(.post, "/_matrix/client/v3/refresh").count
         await open.close()
 
-        // Assert
         #expect(refreshes == 1)
         #expect(card?.title == Self.title)
         #expect(card.map { $0.title + " " + $0.body } == L10n.bannerSessionRenewalStopped())

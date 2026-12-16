@@ -18,14 +18,12 @@ struct BoundOnOneClockTests {
     /// the hour on the continuous clock it is still waiting, at the hour it is held; the set clock moves neither.
     @Test(arguments: [Duration.seconds(3_600), .seconds(86_400), .seconds(31_536_000), .seconds(-3_600), .seconds(-86_400), .seconds(-31_536_000)])
     func aClockSetWhileWaitingMovesNothing(_ shift: Duration) async throws {
-        // Arrange
         let harness = try await HeldAct.harness()
         let submitted = try await HeldAct.message.submit(to: harness)
         let run = try await PathRun.start(harness)
         await harness.time.advance(by: .seconds(600))
         harness.bound.setWall(by: shift)
 
-        // Act
         await harness.time.advance(by: .seconds(2_999))
         try await run.settle()
         let short = try await harness.intent(submitted.intent)
@@ -34,7 +32,6 @@ struct BoundOnOneClockTests {
         let atTheHour = try await harness.intent(submitted.intent)
         await run.stop()
 
-        // Assert
         #expect(short.state == .pending)
         #expect(atTheHour.isHeld)
     }
@@ -42,38 +39,32 @@ struct BoundOnOneClockTests {
     /// Ten minutes offline, then the network returns and the automatic time correction sets the wall clock two hours
     /// forward at the same moment: the message is sent once, never held.
     @Test func theTimeCorrectionWhenTheNetworkReturnsHoldsNothing() async throws {
-        // Arrange
         let harness = try await HeldAct.harness()
         let submitted = try await HeldAct.message.submit(to: harness)
         let run = try await PathRun.start(harness)
         await harness.time.advance(by: .seconds(600))
         try await run.settle()
 
-        // Act
         harness.bound.setWall(by: .seconds(7_200))
         try await run.online()
         let after = try await harness.intent(submitted.intent)
         await run.stop()
 
-        // Assert
         #expect(!after.isHeld)
         #expect(HeldAct.message.reached(harness, submitted) == 1)
     }
 
     /// An hour asleep is an hour waited: the Mac sleeps an hour with the message waiting offline, and on waking it is held.
     @Test func anHourAsleepHoldsTheMessage() async throws {
-        // Arrange
         let harness = try await HeldAct.harness()
         let submitted = try await HeldAct.message.submit(to: harness)
         let run = try await PathRun.start(harness)
 
-        // Act
         await harness.time.sleepMachine(for: .seconds(3_600))
         try await run.settle()
         let after = try await harness.intent(submitted.intent)
         await run.stop()
 
-        // Assert
         #expect(after.isHeld)
     }
 
@@ -81,7 +72,6 @@ struct BoundOnOneClockTests {
     /// Mac's clock, a homeserver's estimate) and no wait: the upgrade holds nothing; the engine's first look gives it the
     /// wait the wall clock allows, short of the hour by five minutes, and it is held only once those have run.
     @Test func aVersionFourRowIsHeldOnlyAfterTheMarginRuns() async throws {
-        // Arrange
         let harness = try await HeldAct.harness()
         let submitted = try await HeldAct.message.submit(to: harness)
         try RawStore.execute(
@@ -89,7 +79,6 @@ struct BoundOnOneClockTests {
             UPDATE intent_bound SET since_ms = since_ms - 1814400000, waited_ms = NULL, boot = NULL, mono_ms = NULL, read_ms = NULL
             """, on: harness.schema.store)
 
-        // Act
         let run = try await PathRun.start(harness)
         let atFirstLook = try await harness.intent(submitted.intent)
         await harness.time.advance(by: .seconds(299))
@@ -100,7 +89,6 @@ struct BoundOnOneClockTests {
         let atTheMargin = try await harness.intent(submitted.intent)
         await run.stop()
 
-        // Assert
         #expect(atFirstLook.state == .pending)
         #expect(short.state == .pending)
         #expect(atTheMargin.isHeld)
@@ -113,7 +101,6 @@ struct BoundOnOneClockTests {
     /// later, so it is never sent stale.
     @Test(arguments: [RestartCase.dayOff, .clockAYearOn, .clockADayBack])
     func aRestartCarriesTheWait(_ restart: RestartCase) async throws {
-        // Arrange
         let harness = try await HeldAct.harness()
         let submitted = try await HeldAct.message.submit(to: harness)
         let first = try await PathRun.start(harness)
@@ -123,7 +110,6 @@ struct BoundOnOneClockTests {
         let later = ManualTimeSource(macStart: MacClock.reference.advanced(by: .seconds(600) + restart.wallMoved))
         harness.bound.restart(on: later.timeSource, boot: [2], up: .seconds(120))
 
-        // Act
         let second = try await PathRun.start(harness, time: later)
         let atStart = try await harness.intent(submitted.intent)
         await later.advance(by: .seconds(3_600 - 600 - 120 - 1))
@@ -134,7 +120,6 @@ struct BoundOnOneClockTests {
         let atTheHour = try await harness.intent(submitted.intent)
         await second.stop()
 
-        // Assert
         switch restart {
         case .dayOff:
             #expect(atStart.isHeld)

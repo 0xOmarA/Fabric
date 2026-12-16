@@ -24,18 +24,15 @@ struct InProcessPeerRuntimeTests {
     /// member's device key and master key as her `/keys/query` reads them.
     @Test(arguments: [AliceSasRole.starter, .accepter])
     func peerAndFabricVerifyEachOtherBySasWithTheV2Mac(_ alice: AliceSasRole) async throws {
-        // Arrange
         let world = try await PeerMemberWorld.start()
         _ = try await world.encryptedRoom()
         let aliceMaster = try #require(await world.alice.masterKey)
 
-        // Act
         let end = try await world.verify(aliceAs: alice)
         let pin = try await world.pinOfAlice()
         let memberKeys = try await world.memberKeys()
         await world.end()
 
-        // Assert
         #expect(end.fabricCodes?.decimals != nil)
         #expect(end.fabricCodes?.emoji != nil)
         #expect(end.fabricCodes?.decimals == end.peerCodes?.decimals)
@@ -51,7 +48,6 @@ struct InProcessPeerRuntimeTests {
     /// Alice sends two messages whose room key she holds back: the member stores both undecryptable and gets no
     /// `m.room_key`; when Alice shares the held key, one step later, the member decrypts both from it.
     @Test func messagesWhoseRoomKeyAliceHeldBackDecryptInFabricWhenSheSharesIt() async throws {
-        // Arrange
         let world = try await PeerMemberWorld.start()
         let room = try await world.encryptedRoom()
         let first = try await world.alice.send(text: "first", in: room, roomKey: .held)
@@ -59,13 +55,11 @@ struct InProcessPeerRuntimeTests {
         await world.settle()
         let before = [try await world.body(of: first), try await world.body(of: second)]
 
-        // Act
         let shared = try await world.alice.shareHeldRoomKeys(in: room)
         await world.settle()
         let after = [try await world.body(of: first), try await world.body(of: second)]
         await world.end()
 
-        // Assert
         #expect(before == [nil, nil])
         #expect(shared == 1)
         #expect(after == ["first", "second"])
@@ -74,19 +68,16 @@ struct InProcessPeerRuntimeTests {
     /// Alice reacts with 👍 to her message in the encrypted room: the reaction's `m.relates_to` travels in the cleartext,
     /// so the member's store aggregates one group with one reacting user, none of them the member.
     @Test func aPeerReactionInAnEncryptedRoomIsAggregatedByFabric() async throws {
-        // Arrange
         let world = try await PeerMemberWorld.start()
         let room = try await world.encryptedRoom()
         let message = try await world.alice.send(text: "ship it?", in: room)
         let relation: JSONValue = ["rel_type": "m.annotation", "event_id": .string(message.rawValue), "key": "👍"]
 
-        // Act
         try await world.alice.send(["m.relates_to": relation], type: "m.reaction", in: room)
         await world.settle()
         let groups = try await world.reactions(on: message)
         await world.end()
 
-        // Assert
         #expect(groups == [ReactionGroup(key: "👍", groupKey: "👍", count: 1, own: .none)])
     }
 }

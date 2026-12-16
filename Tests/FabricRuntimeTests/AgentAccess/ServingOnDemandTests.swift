@@ -16,7 +16,6 @@ struct ServingOnDemandTests {
     /// Before demand the account waits `outOfScope` with no request sent and nothing posted; the demand's plan owns the
     /// account, composed silent, and only then does the owner reach the server.
     @Test func servingOnDemandAgentOwnsNothingSyncsNothingAndPostsNothingUntilDemand() async throws {
-        // Arrange
         let unit = try await RuntimeUnit.make(role: .agent)
         let account = try await unit.signIn()
         try await unit.writeAsOwner(of: account.key) { txn throws(StoreFailure) in try txn.setLifecycle(.initialized) }
@@ -37,7 +36,6 @@ struct ServingOnDemandTests {
         let requestsBeforeDemand = unit.server.started
         let postedBeforeDemand = await unit.presenter.adds
 
-        // Act
         let demanded = await standing.apply(.demand([account.key]))
         if case .changed(.own(let plan)) = demanded {
             await runtime.apply(plan)
@@ -48,7 +46,6 @@ struct ServingOnDemandTests {
         await runtime.quit(.terminating)
         await running.value
 
-        // Assert
         #expect(reading == .serving(.onDemand))
         #expect(idlePlan == .changed(.idle(.noDemand)))
         #expect(beforeDemand == [.observing(.blocked(.outOfScope))])

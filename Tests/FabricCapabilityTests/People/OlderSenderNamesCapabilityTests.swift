@@ -19,7 +19,6 @@ struct OlderSenderNamesCapabilityTests {
     /// and scrolls back to Bob's message: it carries his name and picture, not his Matrix ID and the generated picture.
     @Test(arguments: HomeserverKind.allCases) func aSenderOfAnOlderPageShowsTheirNameAndPicture(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let carol = try await scenario.server.counterpart(prefix: "carol")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -35,13 +34,11 @@ struct OlderSenderNamesCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.open(room)
 
-            // Act
             try await Self.scrollBack(in: app, until: "Bob's message paged in") {
                 (try? app.shownHeader(of: old)) != nil
             }
             let header = try app.shownHeader(of: old)
 
-            // Assert
             #expect(header?.senderLabel == .named(UserText("Robert Ross")))
             #expect(header?.senderAvatar?.rawValue == photo)
         }

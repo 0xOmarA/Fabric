@@ -24,7 +24,6 @@ struct ReplacedBundleRegistrationTests {
     /// writing, but it then waits out its verification bound, which this test cancels.
     @Test(arguments: ReplacedCase.allCases)
     func aCopyWhoseBundleWasReplacedLeavesTheItemToTheNewBuild(_ replaced: ReplacedCase) async throws {
-        // Arrange
         let rig = try await RegistrationRig.make()
         try await rig.addAccount()
         if case .present(let stamp) = replaced.stamp {
@@ -33,7 +32,6 @@ struct ReplacedBundleRegistrationTests {
         let launchd = rig.launchd(status: replaced.status, agent: .runs)
         let registrar = Self.registrar(rig, launchd, installed: FixedInstalledBuild(build: Self.newerBuild))
 
-        // Act
         let reconciling = await rig.startReconcile(registrar)
         reconciling.cancel()
         let answered: RegistrationState? =
@@ -43,7 +41,6 @@ struct ReplacedBundleRegistrationTests {
             }
         let stamp = try await rig.preferences.stamp()
 
-        // Assert
         #expect(answered == .updating)
         #expect(launchd.calls == [])
         #expect(stamp == replaced.stamp)
@@ -55,10 +52,8 @@ struct ReplacedBundleRegistrationTests {
     /// holds this build. Fails on an unreadable bundle taken for a replaced one (deliberate mistake 2).
     @Test(arguments: HalfReplacedCase.allCases)
     func aHalfReplacedBundleConcludesNothing(_ scenario: HalfReplacedCase) async throws {
-        // Arrange
         var outcomes: [String] = []
 
-        // Act
         for installed in [AnyInstalledBuild.unreadable, .own] {
             let rig = try await RegistrationRig.make()
             try await rig.addAccount()
@@ -76,7 +71,6 @@ struct ReplacedBundleRegistrationTests {
             outcomes.append("\(state) \(launchd.calls) \(stamp)")
         }
 
-        // Assert
         #expect(outcomes.count == 2)
         #expect(outcomes.first == outcomes.last)
         #expect(outcomes.first?.contains("updating") == false)
@@ -89,7 +83,6 @@ struct ReplacedBundleRegistrationTests {
     /// it starts (deliberate mistake 3), which unregisters and registers the item again under the old window.
     @Test(arguments: MidPassChange.allCases)
     func aPassUnderWayYieldsWhenTheBundleIsReplacedOrAnotherCopyRegisters(_ change: MidPassChange) async throws {
-        // Arrange
         let rig = try await RegistrationRig.make()
         try await rig.addAccount()
         try await rig.preferences.writeStamp(RegistrationRig.own)
@@ -98,7 +91,6 @@ struct ReplacedBundleRegistrationTests {
         let reconciling = await rig.startReconcile(Self.registrar(rig, launchd, installed: installed))
         let newStamp = RegistrationStamp(build: Self.newerBuild, path: RegistrationRig.path)
 
-        // Act
         await rig.time.advance(by: RegistrationRig.bound - .milliseconds(1))
         switch change {
         case .bundleReplaced:
@@ -111,7 +103,6 @@ struct ReplacedBundleRegistrationTests {
         let state = try await reconciling.value.get()
         let stamp = try await rig.preferences.stamp()
 
-        // Assert
         #expect(launchd.calls == [])
         #expect(state == .updating)
         #expect(stamp == (change == .bundleReplaced ? .present(RegistrationRig.own) : .present(newStamp)))

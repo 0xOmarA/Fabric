@@ -14,7 +14,6 @@ struct CryptoIngestTests {
     /// Members joining an encrypted or not-yet-known room are tracked and queried; members of a room known to
     /// be unencrypted are not; a re-applied part tracks nobody new (EI 1.14 "oversized rooms").
     @Test func joinsAreTrackedOnlyInRoomsThatMayBeEncrypted() async throws {
-        // Arrange
         let unit = try await CoreUnitStore.make()
         let ingest = unit.ingest
         let bob = try UserId("@bob:fabric.test")
@@ -26,7 +25,6 @@ struct CryptoIngestTests {
         let plain = MembershipChanges(encryption: .unencrypted, transitions: [join(carol)], timeline: .continuous)
         let room = try RoomId("!room:fabric.test")
 
-        // Act
         try await unit.write { txn throws(StoreFailure) in
             try ingest.applyMembershipChanges(encrypted, room: room, in: &txn)
             try ingest.applyMembershipChanges(unknown, room: room, in: &txn)
@@ -34,7 +32,6 @@ struct CryptoIngestTests {
             try ingest.applyMembershipChanges(encrypted, room: room, in: &txn)
         }
 
-        // Assert
         let pending = try await unit.read { txn throws(StoreFailure) in try TrackedUserStore.pendingQueries(limit: 10, in: txn) }
         #expect(Set(pending.map(\.user)) == [bob, dave])
         #expect(pending.allSatisfy { $0.generation.value == 0 })
@@ -45,7 +42,6 @@ struct CryptoIngestTests {
     /// query, `device_lists.changed` naming it (a new own device, PN-S49) keeps it pending, a `left` entry
     /// naming it does not untrack it, and a re-applied batch creates no second query loop.
     @Test func ownListIsFollowedWithoutAnyEncryptedRoom() async throws {
-        // Arrange
         let unit = try await CoreUnitStore.make()
         let ingest = unit.ingest
         let alice = unit.own.user
@@ -57,13 +53,11 @@ struct CryptoIngestTests {
             continuity: .incremental(since: try SyncToken("s1")), nextBatch: try SyncToken("s2"), issuedAtCommit: try CommitSeq(0),
             serverTime: .known(ServerInstant(milliseconds: 1_760_000_000_000)), toDeviceCount: 0)
 
-        // Act
         try await unit.write { txn throws(StoreFailure) in
             try ingest.applyKeyMetadata(metadata, context: context, in: &txn)
             try ingest.applyKeyMetadata(metadata, context: context, in: &txn)
         }
 
-        // Assert
         let record = try await unit.read { txn throws(StoreFailure) -> TrackedUserLookup in
             guard case .interned(let nid) = try txn.lookup(alice) else { return .confirmedAbsent }
             return try TrackedUserStore.user(nid, in: txn)
@@ -82,7 +76,6 @@ struct CryptoIngestTests {
     /// A member leaving retires the room's outbound session (S5); so does a non-join membership in a limited
     /// timeline; a join in a continuous timeline does not.
     @Test func departuresAndLimitedNonJoinsRetireTheOutboundSession() async throws {
-        // Arrange
         let unit = try await CoreUnitStore.make()
         let ingest = unit.ingest
         let bob = try UserId("@bob:fabric.test")
@@ -109,14 +102,12 @@ struct CryptoIngestTests {
             encryption: .encrypted, transitions: [MembershipTransition(user: bob, before: .absent, after: .present(.knock))],
             timeline: .limited)
 
-        // Act
         try await unit.write { txn throws(StoreFailure) in
             try ingest.applyMembershipChanges(joined, room: rooms[0], in: &txn)
             try ingest.applyMembershipChanges(left, room: rooms[1], in: &txn)
             try ingest.applyMembershipChanges(knocked, room: rooms[2], in: &txn)
         }
 
-        // Assert
         let retirements = try await unit.read { txn throws(StoreFailure) in
             try rooms.map { room throws(StoreFailure) -> SessionRetirement? in
                 guard case .interned(let nid) = try txn.lookup(room), case .found(let stored) = try OutboundMegolmStore.session(for: nid, in: txn)
@@ -131,14 +122,12 @@ struct CryptoIngestTests {
     /// one 30 minutes after the first ended is rate limited, one 61 minutes after the first starts another,
     /// and a batch without a homeserver time starts none.
     @Test func channelRepairStartsAtMostOncePerPeerPerHour() async throws {
-        // Arrange
         let unit = try await CoreUnitStore.make()
         let repair = ChannelRepair(creator: unit.creator)
         let peer = try Curve25519PrivateKey.generate().publicKey
         let bob = try UserId("@bob:fabric.test")
         let start = ServerInstant(milliseconds: 1_760_000_000_000)
 
-        // Act
         let decisions = try await unit.write { txn throws(StoreFailure) in
             let first = try repair.trigger(peer: peer, user: bob, at: .known(start), in: &txn)
             let whileRunning = try repair.trigger(peer: peer, user: bob, at: .known(start.advanced(by: .seconds(60))), in: &txn)
@@ -150,7 +139,6 @@ struct CryptoIngestTests {
             return [first, whileRunning, soon, unknown, later]
         }
 
-        // Assert
         guard case .scheduled(let firstID) = decisions[0], case .scheduled(let laterID) = decisions[4] else {
             Issue.record("repairs did not start: \(decisions)")
             return
@@ -166,7 +154,6 @@ struct CryptoIngestTests {
     /// 61 minutes later starts a new repair (C37).
     @Test
     func failedRepairDoesNotBlockTheNextAfterAnHour() async throws {
-        // Arrange
         let unit = try await CoreUnitStore.make(sender: ForbiddingServer())
         let repair = ChannelRepair(creator: unit.creator)
         let tracker = DeviceTracker(creator: unit.creator)
@@ -191,7 +178,6 @@ struct CryptoIngestTests {
             return
         }
 
-        // Act
         let outcome = try await unit.runEngine(until: firstID)
         let decisions = try await unit.write { txn throws(StoreFailure) in
             let soon = try repair.trigger(peer: curve, user: bob, at: .known(start.advanced(by: .seconds(1_800))), in: &txn)
@@ -199,7 +185,6 @@ struct CryptoIngestTests {
             return [soon, later]
         }
 
-        // Assert
         #expect(outcome == .failed(.rejected(try ErrorCode("M_FORBIDDEN"))))
         #expect(decisions.first == .rateLimited)
         guard case .scheduled(let laterID) = decisions.last else {

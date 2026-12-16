@@ -33,14 +33,12 @@ struct RoomAdminCompositionTests {
     /// A restricted room reads as restricted with its space and is offered version 11's five rules; saving
     /// `knock_restricted` queues the whole join rules event with the space kept in `allow`.
     @Test func roomSettingsReadARestrictedRoomAndWriteKnockRestrictedWithItsAllowList() async throws {
-        // Arrange
         let rule = SceneState(type: "m.room.join_rules", content: #"{"join_rule":"restricted","allow":[{"type":"m.room_membership","room_id":"!space:fabric.test"}]}"#)
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [rule]])
         open.scene.transport.answer(.put, pathPrefix: "/_matrix/client/v3/rooms/", status: 200, body: #"{"event_id":"$state:fabric.test"}"#)
         let forms = open.session.surface.forms
         let room = open.rooms[0]
 
-        // Act
         let reading = await forms.currentSettings(of: room)
         let offered = await forms.joinRules(of: room)
         let outcome = await open.scene.settled { await forms.settings.apply(.joinRule(.knockRestricted([Self.space])), in: room) }
@@ -48,7 +46,6 @@ struct RoomAdminCompositionTests {
         let commands = try await open.recordedPayloads(of: SetStateKind.self).map(\.command)
         await open.close()
 
-        // Assert
         guard case .settings(let settings) = reading else {
             Issue.record("the settings were not read")
             return
@@ -64,7 +61,6 @@ struct RoomAdminCompositionTests {
     /// `history_visibility.md`), and each choice is sent as `m.room.history_visibility` under the empty state key with
     /// the spec's word.
     @Test func roomSettingsReadAndSendEachHistoryVisibility() async throws {
-        // Arrange
         let stored = ["invited", "joined", "shared", "world_readable", "org.example.later"].map { word in
             [SceneState(type: "m.room.history_visibility", content: #"{"history_visibility":"\#(word)"}"#)]
         }
@@ -73,7 +69,6 @@ struct RoomAdminCompositionTests {
         let transport = open.scene.transport
         let forms = open.session.surface.forms
 
-        // Act
         var read: [RoomHistory] = []
         for room in open.rooms {
             if case .settings(let settings) = await forms.currentSettings(of: room) {
@@ -99,7 +94,6 @@ struct RoomAdminCompositionTests {
         try await open.untilEveryRecordedCommandIsImported()
         await open.close()
 
-        // Assert
         #expect(read == [.invited, .joined, .shared, .worldReadable, .shared, .shared])
         #expect(outcomes == Array(repeating: .applied, count: 4))
         #expect(commands.map(\.eventType.rawValue) == Array(repeating: "m.room.history_visibility", count: 4))
@@ -114,18 +108,15 @@ struct RoomAdminCompositionTests {
     /// `/topic` with a topic one character over the limit ends refused as too long and records no state write, and the
     /// window's sentence names the limit.
     @Test func slashTopicOverTheLimitIsRefusedWithTooLong() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let surface = open.session.surface
         let slash = RoomSlashCommands(user: surface.account.userId, commands: surface.commands, readers: surface.readers, settings: surface.forms.settings)
         let topic = UserText(String(repeating: "t", count: RoomTopicLimit.maximum + 1))
 
-        // Act
         let outcome = await slash.setTopic(topic, in: open.rooms[0])
         let kinds = try await open.scene.intentKinds(of: open.account.key)
         await open.close()
 
-        // Assert
         #expect(outcome == .refused(.topicTooLong(maximum: 1_000)))
         #expect(!kinds.contains(SetStateKind.id.rawValue))
         #expect(RoomCopy.refusal(.topicTooLong(maximum: 1_000)) == "A topic can have at most 1000 characters.")
@@ -135,7 +126,6 @@ struct RoomAdminCompositionTests {
     /// refuses the topic's state write with `M_FORBIDDEN`, the change ends with that refusal, and the refused write is
     /// taken off the room's lane, so the next change goes out and is taken.
     @Test func aRefusedRoomSettingIsSaidAndTheNextChangeGoesOut() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let topicPath = "/_matrix/client/v3/rooms/!room0:fabric.test/state/m.room.topic/"
         open.scene.transport.answerOnce(.put, topicPath, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"You may not change the topic."}"#)
@@ -143,13 +133,11 @@ struct RoomAdminCompositionTests {
         let forms = open.session.surface.forms
         let room = open.rooms[0]
 
-        // Act
         let refused = await open.scene.settled { await forms.settings.apply(.topic("First"), in: room) }
         let taken = await open.scene.settled { await forms.settings.apply(.topic("Second"), in: room) }
         let puts = open.scene.transport.count(.put, topicPath)
         await open.close()
 
-        // Assert
         #expect(refused == .failed(.connection(.refused(.forbidden))))
         #expect(taken == .applied)
         #expect(puts == 2)
@@ -157,14 +145,12 @@ struct RoomAdminCompositionTests {
 
     /// A failed Turn On answers Room Settings and keeps its independent intent available for recovery.
     @Test func aFailedTurnOnKeepsItsIndependentIntent() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.ownPower]])
         let room = try #require(open.rooms.first)
         let surface = open.session.surface
         let route = "/_matrix/client/v3/rooms/\(room.rawValue)/state/m.room.encryption/"
         open.scene.transport.answer(.put, route, status: 400, body: #"{"errcode":"M_BAD_JSON"}"#)
 
-        // Act
         let outcome = await open.scene.settled { await surface.forms.settings.apply(.enableEncryption, in: room) }
         let lane = try await surface.readers.read { snapshot throws(StoreFailure) -> StoredLane? in
             guard let failed = try FailedEncryptionChange.failure(in: room, in: snapshot),
@@ -176,7 +162,6 @@ struct RoomAdminCompositionTests {
         }.value
         await open.close()
 
-        // Assert
         #expect(outcome == .failed(.connection(.refused(.badJson))))
         #expect(lane == .independent)
     }
@@ -188,7 +173,6 @@ struct RoomAdminCompositionTests {
     /// until its wait passed on the scene's clock: the first is never answered and ends queued, the last is a room the
     /// account is already in and ends joined (C-153).
     @Test func spaceExplorerOrdersByTheSpecListsEachRoomOnceAndJoinsThroughTheEdgesVia() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, space: "Team", spaceChildren: [0])
         let long = String(repeating: "a", count: 51)
         let edge = { (child: String, order: String?, timestamp: Int, via: String) in
@@ -212,7 +196,6 @@ struct RoomAdminCompositionTests {
         await open.waitUntilOwned()
         let spaces = open.session.surface.admin.spaces(access: .member)
 
-        // Act
         let answer = await spaces.children(of: Self.space, after: nil)
         guard case .page(let page) = answer else {
             Issue.record("the explorer's page was not read: \(answer)")
@@ -231,7 +214,6 @@ struct RoomAdminCompositionTests {
         let memberships = try await open.recordedPayloads(of: MembershipKind.self)
         await open.close()
 
-        // Assert
         #expect(
             page.children.map(\.id.rawValue) == [
                 "!first:fabric.test", "!sub:fabric.test", "!grand:fabric.test", "!late:fabric.test", "!long:fabric.test", "!room0:fabric.test",
@@ -244,7 +226,6 @@ struct RoomAdminCompositionTests {
     /// Add to Space queues the space's `m.space.child` for the room and the room's canonical `m.space.parent`, each as a
     /// shared-document edit on its own lane; a room added to itself is refused with nothing queued.
     @Test func addRoomToSpaceQueuesTheChildAndTheParent() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.ownPower]]) { scene, account in
             try await scene.join(
                 [SceneRoom(room: try RoomId("!team:fabric.test"), name: "Team Two", children: [try RoomId("!room0:fabric.test")], state: [Self.ownPower])],
@@ -253,14 +234,12 @@ struct RoomAdminCompositionTests {
         let team = try RoomId("!team:fabric.test")
         let placing = open.session.surface.admin.spacePlacement
 
-        // Act
         let itself = await placing.place(team, in: team)
         let placed = await placing.place(open.rooms[0], in: team)
         try await open.untilEveryRecordedCommandIsImported()
         let edits = try await open.recordedPayloads(of: SharedDocumentEditKind<UserDocuments>.self).map(\.edit.edit)
         await open.close()
 
-        // Assert
         #expect(itself == .refused(.spaceInItself))
         #expect(placed == .queued(.written(.canonical)))
         let server = try ServerName("fabric.test")
@@ -275,7 +254,6 @@ struct RoomAdminCompositionTests {
     /// of the space's `m.space.child` for the room, the room's parent event on the lane of its `m.space.parent` for the
     /// space, so each merges in order with other edits of the same document and never waits behind another.
     @Test func addToSpaceRecordsEachEditOnItsDocumentsLane() async throws {
-        // Arrange
         let team = try RoomId("!team:fabric.test")
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.ownPower]]) { scene, account in
             try await scene.join([SceneRoom(room: team, name: "Team Two", children: [try RoomId("!room0:fabric.test")], state: [Self.ownPower])], in: account.key)
@@ -284,12 +262,10 @@ struct RoomAdminCompositionTests {
         let recorder = RecordingSubmitter(surface.commands)
         let placing = SpacePlacing(user: surface.account.userId, commands: recorder, readers: surface.readers)
 
-        // Act
         let placed = await placing.place(open.rooms[0], in: team)
         let lanes = recorder.commands.map(\.lane)
         await open.close()
 
-        // Assert
         #expect(placed == .queued(.written(.canonical)))
         #expect(
             lanes == [
@@ -301,18 +277,15 @@ struct RoomAdminCompositionTests {
     /// A guest is not offered the directory's bridged networks (`thirdPartyLookup` is not on `guest_access.md`'s list,
     /// ES 1.4.7), while the account's own full-account capabilities are.
     @Test func bridgedNetworksAreOfferedToAFullAccountOnly() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let forms = open.session.surface.forms
         let member = open.session.capabilities.current
         let guest = AccountCapabilities(access: .guest, versions: member.versions)
 
-        // Act
         let offered = forms.bridgedNetworks(for: member)
         let guests = forms.bridgedNetworks(for: guest)
         await open.close()
 
-        // Assert
         guard case .available = offered else {
             Issue.record("the full account was answered \(offered)")
             return
@@ -327,7 +300,6 @@ struct RoomAdminCompositionTests {
     /// the display caps it by lines, ES 1.8.1), and saving another setting of that room records that setting alone, never
     /// refused over the topic it did not touch.
     @Test func receivedLongTopicIsStillShownCapped() async throws {
-        // Arrange
         let long = String(repeating: "word ", count: 800)
         let topic = SceneState(type: "m.room.topic", content: #"{"topic":"\#(long)"}"#)
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.ownPower, topic]])
@@ -335,7 +307,6 @@ struct RoomAdminCompositionTests {
         let forms = open.session.surface.forms
         let room = open.rooms[0]
 
-        // Act
         let reading = await forms.currentSettings(of: room)
         guard case .settings(let settings) = reading else {
             Issue.record("the settings were not read: \(reading)")
@@ -359,7 +330,6 @@ struct RoomAdminCompositionTests {
         let commands = try await open.recordedPayloads(of: SetStateKind.self).map(\.command)
         await open.close()
 
-        // Assert
         #expect(settings.topic == long)
         #expect(settings.topic.count == 4_000)
         #expect(changes == [.name("Renamed")])

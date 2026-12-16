@@ -34,14 +34,11 @@ struct ConnectionCountingTests {
     /// While open, the connection counts one and its two live statements two (the script's are finalised as they ran);
     /// once it and its statements are gone, both counts are zero and nothing was closed twice.
     @Test func aConnectionAndItsStatementsCountUntilTheyAreGone() throws {
-        // Arrange
         let connections = CountingProbe()
         let statements = CountingProbe()
 
-        // Act
         let alive = try Self.useConnection(connections: connections, statements: statements)
 
-        // Assert
         #expect(alive == AliveCounts(connections: 1, statements: 2))
         #expect(connections.count == 0)
         #expect(statements.count == 0)
@@ -51,7 +48,6 @@ struct ConnectionCountingTests {
 
     /// An explicit `close()` ends the connection's count at once, and a second `close()` closes nothing more.
     @Test func closingTwiceCountsOneClose() throws {
-        // Arrange
         let connections = CountingProbe()
         let statements = CountingProbe()
         let connection = try SQLiteConnection(
@@ -59,11 +55,9 @@ struct ConnectionCountingTests {
             counting: .counted(connections: connections, statements: statements))
         _ = try connection.prepared("SELECT 1").step()
 
-        // Act
         connection.close()
         connection.close()
 
-        // Assert
         #expect(connections.count == 0)
         #expect(connections.closes == 1)
         #expect(statements.count == 0)
@@ -72,13 +66,11 @@ struct ConnectionCountingTests {
     /// Two script statements, a cached statement run twice and an uncached one each reach the run log by their SQL, once
     /// per run, and the steps the log was told add up to the connection's virtual-machine steps.
     @Test func everyRunReachesTheRunLogByItsSQLWithItsSteps() throws {
-        // Arrange
         let runs = RecordedRuns()
         let connection = try SQLiteConnection(
             path: Self.databasePath(), mode: .createIfMissing, fileSystem: .processDefault,
             counting: .counted(connections: CountingProbe(), statements: CountingProbe(), runs: .logged(runs)))
 
-        // Act
         try connection.execute("CREATE TABLE probe (value INTEGER); INSERT INTO probe VALUES (1)")
         for _ in 0..<2 {
             let cached = try connection.prepared("SELECT value FROM probe")
@@ -89,7 +81,6 @@ struct ConnectionCountingTests {
         let steps = connection.work.virtualMachineSteps
         connection.close()
 
-        // Assert
         #expect(
             runs.started == [
                 "CREATE TABLE probe (value INTEGER);": 1, " INSERT INTO probe VALUES (1)": 1, "SELECT value FROM probe": 2,
@@ -107,7 +98,6 @@ struct StatementCacheCountingTests {
     /// statement: the cache reports each of the two texts once, when it first caches it, the uncached statement never,
     /// and its close releases both texts, each once.
     @Test func aCacheReportsEachTextItCachesOnceAndReleasesItAtClose() throws {
-        // Arrange
         let cache = CacheProbe()
         let connection = try SQLiteConnection(
             path: try TestScratch.newFolder(named: "cache").appending(path: "probe.sqlite").path(percentEncoded: false), mode: .createIfMissing,
@@ -118,10 +108,8 @@ struct StatementCacheCountingTests {
         _ = try connection.prepareUncached("SELECT 3").step()
         let open = cache.events
 
-        // Act
         connection.close()
 
-        // Assert
         #expect(open == ["cached SELECT 1", "cached SELECT 2"])
         #expect(cache.events.dropFirst(2).sorted() == ["released SELECT 1", "released SELECT 2"])
     }

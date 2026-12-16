@@ -10,7 +10,6 @@ struct ShellPlacementGalleryTests {
     /// view has the room an account with no notice has.
     /// Its `placement` helper gives the placement with the notice's shelf showing `reveal`.
     @Test func aClosingNoticeShelfMovesTheSplitWithIt() throws {
-        // Arrange
         let bounds = CGRect(x: 0, y: 0, width: 760, height: 480)
         func placement(_ height: CGFloat, reveal: CGFloat = 1) -> WindowFieldSurface.ShellPlacement {
             WindowFieldSurface.ShellPlacement(
@@ -18,14 +17,12 @@ struct ShellPlacementGalleryTests {
                 accountNoticeReveal: reveal)
         }
 
-        // Act
         let none = placement(0)
         let rest = placement(48)
         let halfway = placement(48, reveal: 0.5)
         let gone = placement(48, reveal: 0)
         let notice = try #require(halfway.accountNotice)
 
-        // Assert
         #expect(rest.accountNotice?.maxY == bounds.height - 4 && rest.split.maxY == bounds.height - 4 - 4 - 48)
         #expect(notice.height == 48 && notice.minY == bounds.height - 26 && notice.minY - halfway.split.maxY == 4)
         #expect(halfway.split.maxY > rest.split.maxY && halfway.split.maxY < none.split.maxY)
@@ -35,7 +32,6 @@ struct ShellPlacementGalleryTests {
     /// A visible transcript with a sidebar permission remedy keeps its empty space through the window's foot.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func compactPermissionPreservesTheConversationHeight(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 760, height: 480)
         let bounds = CGRect(origin: .zero, size: size)
         let compact = WindowFieldSurface.ShellPlacement(
@@ -75,7 +71,6 @@ struct ShellPlacementGalleryTests {
         split.setPosition(260, ofDividerAt: 0)
         sidebar.addSubview(footer)
 
-        // Act
         status.setHovered(true)
         let rendered = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
             NSAppearance(named: appearance.appearance)?.performAsCurrentDrawingAppearance {
@@ -90,7 +85,6 @@ struct ShellPlacementGalleryTests {
         link.performClick(nil)
         close.performClick(nil)
 
-        // Assert
         #expect(split.dividerThickness == 0 && split.arrangedSubviews.count == 2)
         #expect(compact.accountNotice == nil && compact.split.maxY == bounds.height)
         #expect(compact.split.height - withAccountBand.split.height == 48)

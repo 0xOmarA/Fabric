@@ -14,11 +14,9 @@ struct FixtureConfirmToolTests {
     /// call again with the token submits one run; the same token a third time asks again and submits nothing more.
     @Test func tokenSubmitsOnceAfterTheRerunAndAReplaySubmitsNothingMore() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             let arguments: JSONObject = ["question": "go_ahead", "wait_seconds": 0]
 
-            // Act
             let asked = try await client.callTool("fixture_confirm", arguments: arguments)
             let token = try FixtureConfirmation.token(of: asked)
             try await kit.settle()
@@ -33,7 +31,6 @@ struct FixtureConfirmToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(ToolCallAnswer(asked) == ToolCallAnswer(isError: true, leadingCode: "confirmation_required"))
             #expect(beforeConfirming == [])
             #expect(try confirmed.member("structured").decode(String.self, at: "operation").hasPrefix("op_"))
@@ -47,14 +44,12 @@ struct FixtureConfirmToolTests {
     /// nothing more.
     @Test func requestStateSubmitsOnceAndAReplaySubmitsNothingMore() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let approved = try await kit.client(.readAndSend)
             try await approved.disconnect()
             await approved.stop()
             let client = try await kit.connect(as: kit.lastApprovedIdentity, answeringForms: "accept")
             let arguments: JSONObject = ["question": "go_ahead", "wait_seconds": 0]
 
-            // Act
             let asked = try await client.callRound("fixture_confirm", arguments: arguments)
             guard case .inputRequired(let keys, let state) = asked else {
                 Issue.record("the first round was answered, not asked")
@@ -68,7 +63,6 @@ struct FixtureConfirmToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(keys.count == 1)
             #expect(try FixtureConfirmation.operation(of: confirmed)?.hasPrefix("op_") == true)
             #expect(FixtureConfirmation.asksAgain(replayed))
@@ -81,7 +75,6 @@ struct FixtureConfirmToolTests {
     /// `request_id_conflict`.
     @Test func retryWithTheTokenJoinsTheFirstOperationAndOtherArgumentsConflict() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             let arguments: JSONObject = ["question": "go_ahead", "client_request_id": "confirm-1", "wait_seconds": 0]
             let token = try FixtureConfirmation.token(of: try await client.callTool("fixture_confirm", arguments: arguments))
@@ -90,7 +83,6 @@ struct FixtureConfirmToolTests {
             var other = confirming
             other["question"] = "something_else"
 
-            // Act
             let first = try await client.callTool("fixture_confirm", arguments: confirming)
             try await kit.settle()
             let retried = try await client.callTool("fixture_confirm", arguments: confirming)
@@ -100,7 +92,6 @@ struct FixtureConfirmToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(
                 try retried.member("structured").decode(String.self, at: "operation") == first.member("structured").decode(String.self, at: "operation"))
             #expect(conflicting == ToolCallAnswer(isError: true, leadingCode: "request_id_conflict"))
@@ -111,20 +102,17 @@ struct FixtureConfirmToolTests {
     /// A client whose user declines the form gets `confirmation_declined`, and nothing is submitted.
     @Test func declinedConfirmationSubmitsNothing() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let approved = try await kit.client(.readAndSend)
             try await approved.disconnect()
             await approved.stop()
             let client = try await kit.connect(as: kit.lastApprovedIdentity, answeringForms: "decline")
 
-            // Act
             let answer = ToolCallAnswer(try await client.callTool("fixture_confirm", arguments: ["question": "go_ahead", "wait_seconds": 0]))
             try await kit.settle()
             let live = try await kit.agentOperationTools()
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(answer == ToolCallAnswer(isError: true, leadingCode: "confirmation_declined"))
             #expect(live == [])
         }

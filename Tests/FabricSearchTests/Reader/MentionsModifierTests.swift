@@ -13,7 +13,6 @@ struct MentionsModifierTests {
     /// only holds the word "alice" or mentions Bob. Mistake caught: the modifier refused (unsupported), or matched by
     /// the ID's local part alone.
     @Test func mentionsFindsThePillsOfThePerson() throws {
-        // Arrange
         let fixture = try ReaderFixture()
         let alice = TestIDs.user("@alice:fabric.test")
         try fixture.add("budget review thanks Alice Chen @alice:fabric.test", daysAgo: 1)
@@ -21,11 +20,9 @@ struct MentionsModifierTests {
         try fixture.add("budget @bob:fabric.test reviewed it", daysAgo: 3)
         try fixture.add("lunch with Alice Chen @alice:fabric.test", daysAgo: 4)
 
-        // Act
         let page = try fixture.page(Q.all(Q.require(.term("budget", beginning: false)), Q.require(.mentions(alice))), sort: .newest)
         let alone = try fixture.page(Q.all(Q.require(.mentions(alice))), sort: .newest)
 
-        // Assert
         #expect(page.texts == ["budget review thanks Alice Chen @alice:fabric.test"])
         #expect(alone.texts == ["budget review thanks Alice Chen @alice:fabric.test", "lunch with Alice Chen @alice:fabric.test"])
     }

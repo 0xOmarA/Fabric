@@ -27,13 +27,10 @@ struct AgentAccessLoadReportTests {
     /// AA-B3 `access.waiting`: the CPU share of an agent whose four clients wait for events for ten minutes, in parts per
     /// million, and the waits answered over the window.
     @Test func pendingWaitsReport() async throws {
-        // Arrange
         let window: Duration = .seconds(600)
 
-        // Act
         let waiting = try await AccessLoadReportRun.waiting(clients: 4, window: window)
 
-        // Assert
         #expect(waiting.answers >= 4)
         try ReportRun.record(
             try ReportFigure(
@@ -45,13 +42,10 @@ struct AgentAccessLoadReportTests {
     /// AA-B4 `access.footprint`: the agent's largest footprint sampled during the load, its share over the no-client
     /// baseline, and its distance from that baseline a minute after the clients disconnected, in bytes.
     @Test func footprintUnderLoadReport() async throws {
-        // Arrange
         let clients = 8
 
-        // Act
         let load = try await AccessLoadReportRun.footprint(clients: clients, calls: 1_000)
 
-        // Assert
         #expect(load.mediaBytes == AccessLoadReportRun.mediaSize)
         try ReportRun.record(
             try ReportFigure(scenario: "access.footprint.peak", unit: .bytes, samples: [load.peak], target: FigureTarget(.median, limit: 40 * 1_048_576)))

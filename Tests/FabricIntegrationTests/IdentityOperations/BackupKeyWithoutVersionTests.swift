@@ -19,7 +19,6 @@ extension IdentityOperationTests {
     @Test
     func changingTheRecoveryKeyAfterTheBackupWasDeletedLeavesNoBackupKey() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
             let old = try await scenario.enableBackup(identity)
             try await scenario.driver.send("delete_backup", ["version": .string(old.rawValue)])
@@ -30,14 +29,12 @@ extension IdentityOperationTests {
             let change = try PreparedIdentityOperation.changeRecoveryKey(to: .random)
             let newKey = try IdentityScenario.base64(of: try #require(change.recoveryKey))
 
-            // Act
             let changed = try await scenario.journal(change, on: scenario.device)
             let backupKey = Self.keyIds(of: try await scenario.accountData("m.megolm_backup.v1"))
             let underOld = try await scenario.checker.opened(by: identity.keyBase64)
             let report = try await scenario.checker.check(keys: [newKey])
             let verdict = try await scenario.verdict()
 
-            // Assert
             #expect(seeded == [try #require(before.defaultKey)])
             #expect(before.problems == [])
             #expect(heldBefore != nil)
@@ -58,7 +55,6 @@ extension IdentityOperationTests {
     @Test
     func reencryptingWithNoBackupRemovesABackupKeyUnderAnOlderKey() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
             let older = try await scenario.driverKey()
             try await scenario.driverStore("m.megolm_backup.v1", secret: Self.keyThatOpensNothing, under: older, mode: "replace")
@@ -67,13 +63,11 @@ extension IdentityOperationTests {
             let verdictBefore = try await scenario.verdict()
             let current = try await scenario.unlock(identity.recoveryKey)
 
-            // Act
             let stored = try await scenario.journal(PreparedIdentityOperation.reencryptUnderDefault(current), on: scenario.device)
             let backupKey = Self.keyIds(of: try await scenario.accountData("m.megolm_backup.v1"))
             let report = try await scenario.checker.check(keys: [identity.keyBase64])
             let verdict = try await scenario.verdict()
 
-            // Assert
             #expect(before.problems == ["m.megolm_backup.v1 has copies under other keys ['\(older.id)'] and no backup version exists"])
             #expect(verdictBefore == .secretEncryptedWithNonDefaultKey(.megolmBackupV1, olderId))
             #expect(stored.status == .ended(.succeeded))
@@ -89,7 +83,6 @@ extension IdentityOperationTests {
     @Test
     func settingUpRecoveryWithNoBackupRemovesAStaleBackupKey() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let bootstrap = try await scenario.settled(try await scenario.device.perform(try PreparedIdentityOperation.bootstrapCrossSigning()))
             let stale = try await scenario.driverKey()
             try await scenario.driverStore("m.megolm_backup.v1", secret: Self.keyThatOpensNothing, under: stale, mode: "replace")
@@ -97,13 +90,11 @@ extension IdentityOperationTests {
             let setup = try PreparedIdentityOperation.setupRecovery(.random)
             let newKey = try IdentityScenario.base64(of: try #require(setup.recoveryKey))
 
-            // Act
             let ran = try await scenario.journal(setup, on: scenario.device)
             let backupKey = Self.keyIds(of: try await scenario.accountData("m.megolm_backup.v1"))
             let report = try await scenario.checker.check(keys: [newKey])
             let verdict = try await scenario.verdict()
 
-            // Assert
             #expect(bootstrap == .succeeded)
             #expect(verdictBefore == .noSecretStorage)
             #expect(ran.status == .ended(.succeeded))

@@ -12,7 +12,6 @@ import Testing
 @Suite(.scratchDirectory) struct StartOrderTests {
     /// Six intents created a to f, ranked f to a by their kind, start f to a.
     @Test func rankedKindStartsItsIntentsInItsOrderNotCreationOrder() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let board = RankingBoard()
@@ -25,13 +24,11 @@ import Testing
 
         let running = engine.engine()
 
-        // Act
         _ = try await running.runUntilQuiescent()
         let rooms = await server.rooms
         let rows = try await engine.owner.allIntents()
         await running.stop()
 
-        // Assert
         #expect(rooms == ["f", "e", "d", "c", "b", "a"])
         #expect(rows.isEmpty)
     }
@@ -41,7 +38,6 @@ import Testing
     /// keeps creation order ahead of the ranked ones, and once the ranked kind holds the earliest remaining place
     /// (`ranked-second` was created before `other-2`) its next-ranked intent takes it.
     @Test func rankingNeverMovesAnotherKindAndUnrankedIntentsLead() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let board = RankingBoard()
@@ -55,13 +51,11 @@ import Testing
 
         let running = engine.engine()
 
-        // Act
         _ = try await running.runUntilQuiescent()
         let rooms = await server.rooms
         let rows = try await engine.owner.allIntents()
         await running.stop()
 
-        // Assert
         #expect(rooms == ["other-1", "unranked", "ranked-first", "ranked-second", "other-2"])
         #expect(rows.isEmpty)
     }

@@ -31,14 +31,11 @@ struct LaunchRingBaselineTests {
     /// A response received after the start is applied before the launch rings' task runs: the call still ringing is
     /// presented in the app, without waiting for another response.
     @Test func responseAppliedBeforeTheLaunchRingsRunStillRingsInTheApp() async throws {
-        // Arrange
         let launched = try await Self.launched()
 
-        // Act
         try await Self.storePosition("s2", received: 20_000, launched, feed: launched.feed)
         let sessions = try await Self.run(launched)
 
-        // Assert
         #expect(sessions.map(\.call) == [CallKey(room: Self.room, call: Self.call)])
         #expect(sessions.first.map { if case .incoming = $0.phase { true } else { false } } == true)
     }
@@ -46,27 +43,21 @@ struct LaunchRingBaselineTests {
     /// The only response applied was received before the start: the call is not presented yet, as a hangup or an
     /// answer elsewhere may still be on its way.
     @Test func noResponseSinceTheStartPresentsNothingYet() async throws {
-        // Arrange
         let launched = try await Self.launched()
 
-        // Act
         let sessions = try await Self.run(launched)
 
-        // Assert
         #expect(sessions.isEmpty)
     }
 
     /// A response stamped in another boot session, however late its clock reads, was received before this boot: the
     /// call is not presented on its account.
     @Test func responseOfAnotherBootDoesNotCount() async throws {
-        // Arrange
         let launched = try await Self.launched()
 
-        // Act
         try await Self.storePosition("s2", received: 90_000, boot: [UInt8](repeating: 9, count: 16), launched, feed: launched.feed)
         let sessions = try await Self.run(launched)
 
-        // Assert
         #expect(sessions.isEmpty)
     }
 

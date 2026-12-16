@@ -32,17 +32,14 @@ struct ReplyInThreadAvailabilityTests {
     /// In the main timeline a related event (a thread reply, an edit, a reference, an unknown relation) offers no Reply in
     /// Thread; a plain message or a rich reply does, and starts the thread of its own event.
     @Test func replyInThreadNeverRootsARelatedEvent() throws {
-        // Arrange
         let related = try Self.row(Self.message, rooting: .related)
         let rootable = try Self.row(Self.message, rooting: .mayRoot)
 
-        // Act
         let relatedActions = TimelineRowAction.available(for: related, capabilities: .member, room: .notRead, thread: .main)
         let rootableActions = TimelineRowAction.available(for: rootable, capabilities: .member, room: .notRead, thread: .main)
         let relatedTarget = TimelineRowAction.threadReply(on: related, in: .main)
         let rootableTarget = TimelineRowAction.threadReply(on: rootable, in: .main)
 
-        // Assert
         #expect(!relatedActions.contains(.replyInThread))
         #expect(rootableActions.contains(.replyInThread))
         #expect(relatedTarget == .withheld)
@@ -52,15 +49,12 @@ struct ReplyInThreadAvailabilityTests {
     /// In a thread's view no row offers Reply in Thread (3.8.5: every message there belongs to the thread); the rule
     /// still names the thread's root for a row there, never the row itself.
     @Test func replyInThreadAbsentInsideAThreadsView() throws {
-        // Arrange
         let reply = try Self.row(Self.message, rooting: .related)
         let thread = ThreadSelection.thread(root: Self.root)
 
-        // Act
         let actions = TimelineRowAction.available(for: reply, capabilities: .member, room: .notRead, thread: thread)
         let target = TimelineRowAction.threadReply(on: reply, in: thread)
 
-        // Assert
         #expect(!actions.contains(.replyInThread))
         #expect(actions.contains(.reply))
         #expect(target == .withinThread(root: Self.root, replyingTo: Self.message))

@@ -19,15 +19,12 @@ struct ProfileCardTests {
 
     /// Both actions have outline buttons. Return is reserved for Message.
     @Test func returnChoosesMessageAmongTheOutlinedCardActions() throws {
-        // Arrange
         let card = Self.card()
         _ = card.view
 
-        // Act
         let message = try #require(card.buttons.first { $0.command == .message })
         let profile = try #require(card.buttons.first { $0.command == .viewProfile })
 
-        // Assert
         #expect(!message.isPrimary && !profile.isPrimary)
         #expect(message.keyEquivalent == "\r")
         #expect(profile.keyEquivalent.isEmpty)
@@ -35,20 +32,17 @@ struct ProfileCardTests {
 
     /// A 35.5 pt banner identifies a role above the photo. A member without a role has no banner.
     @Test func theCardSaysThePersonsRoleInTheConversation() throws {
-        // Arrange
         let plain = Self.card()
         let admin = ProfileCardController(content: ProfileCardContent(
             name: "Zoe Maxwell", userID: "@zoe:example.org", avatar: .person("@zoe:example.org"), isVerified: false, presence: .online,
             status: "In a meeting", localTime: "11:23 PM", offersMessage: true, role: "Admin")) { _ in }
 
-        // Act
         for card in [plain, admin] {
             card.view.layoutSubtreeIfNeeded()
         }
         let line = (admin.view as? ProfileCardView)?.roleLine
         let local = admin.view.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue.contains("11:23 PM") }
 
-        // Assert
         let role = try #require(line, "the admin's card has no role line")
         let time = try #require(local)
         #expect(role.stringValue == "Admin" && !role.isHidden && role.font?.pointSize == 13)
@@ -62,10 +56,8 @@ struct ProfileCardTests {
     /// 340 pt wide; the 72 pt photo 16 pt in; the name in 15 pt and the user ID in 12 pt beside it; two 28 pt buttons
     /// 148 pt wide, 18 pt in and 8 pt apart, titled in 13 pt; 16 pt under them.
     @Test func cardTakesSlacksCurrentSizes() throws {
-        // Arrange
         let card = Self.card()
 
-        // Act
         let view = card.view
         view.layoutSubtreeIfNeeded()
         let photo = try #require(view.subviews.compactMap { $0 as? AvatarView }.first)
@@ -74,7 +66,6 @@ struct ProfileCardTests {
         let userID = try #require(fields.first { $0.stringValue == "@zoe:example.org" })
         let titles = card.buttons.flatMap { $0.subviews.compactMap { $0 as? NSTextField } }
 
-        // Assert
         #expect(view.frame.width == 340)
         #expect(photo.frame == CGRect(x: 16, y: 16, width: 72, height: 72))
         #expect(name.font?.pointSize == 15)
@@ -88,7 +79,6 @@ struct ProfileCardTests {
 
     /// The default avatar shows until the person's photo arrives, then the photo.
     @Test func cardShowsThePhotoOnceItArrives() throws {
-        // Arrange
         let card = Self.card()
         _ = card.view
         let png = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="))
@@ -96,29 +86,24 @@ struct ProfileCardTests {
         let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
         let before = card.photo
 
-        // Act
         card.show(photo: image)
 
-        // Assert
         #expect(before == .person("@zoe:example.org"))
         #expect(card.photo == .photo(image))
     }
 
     /// The profile card uses the same visible View Profile title as the conversation intro.
     @Test func profileActionMatchesTheConversationIntro() throws {
-        // Arrange
         let card = ProfileCardController(
             content: ProfileCardContent(
                 name: "Sender", userID: "@sender:example.org", avatar: .person("@sender:example.org"), isVerified: false, presence: nil,
                 status: nil, localTime: nil, offersMessage: true)
         ) { _ in }
 
-        // Act
         card.view.layoutSubtreeIfNeeded()
         let action = try #require(card.buttons.first { $0.command == .viewProfile })
         let title = try #require(action.subviews.compactMap { $0 as? NSTextField }.first)
 
-        // Assert
         #expect(title.stringValue == L10n.timelineIntroViewProfile())
         #expect(action.bounds.contains(title.frame))
     }
@@ -126,7 +111,6 @@ struct ProfileCardTests {
     /// The user's own card reads "Zoe Maxwell (you)" in the name's own type, as Slack's own card does (`people/022`,
     /// `people/024`); another person's card has no "(you)".
     @Test func ownCardSaysYou() throws {
-        // Arrange
         let own = ProfileCardController(
             content: ProfileCardContent(
                 name: "Zoe Maxwell", userID: "@zoe:example.org", avatar: .person("@zoe:example.org"), isVerified: false, presence: nil,
@@ -134,7 +118,6 @@ struct ProfileCardTests {
         ) { _ in }
         let other = Self.card()
 
-        // Act
         let names = [own, other].map { card -> NSTextField? in
             card.view.layoutSubtreeIfNeeded()
             return card.view.subviews.compactMap { $0 as? NSTextField }.first { $0.attributedStringValue.string.hasPrefix("Zoe Maxwell") }
@@ -142,7 +125,6 @@ struct ProfileCardTests {
         let ownName = try #require(names[0])
         let range = (ownName.attributedStringValue.string as NSString).range(of: "(you)")
 
-        // Assert
         #expect(ownName.attributedStringValue.string.hasPrefix("Zoe Maxwell (you)"))
         try #require(range.location != NSNotFound)
         #expect((ownName.attributedStringValue.fontAttributes(in: NSRange(location: range.location, length: 1))[.font] as? NSFont)?.pointSize == 15)
@@ -151,7 +133,6 @@ struct ProfileCardTests {
 
     /// VoiceOver uses the same Active and Away vocabulary as the profile pane.
     @Test func cardReadsItsPresenceToVoiceOver() {
-        // Arrange
         func card(_ presence: PresenceMark?, isYou: Bool = false) -> ProfileCardController {
             ProfileCardController(
                 content: ProfileCardContent(
@@ -160,10 +141,8 @@ struct ProfileCardTests {
             ) { _ in }
         }
 
-        // Act
         let labels = [card(.online), card(.away), card(nil), card(.online, isYou: true)].map { $0.view.accessibilityLabel() }
 
-        // Assert
         #expect(
             labels == [
                 "Profile of \u{2068}Zoe Maxwell\u{2069}, Active", "Profile of \u{2068}Zoe Maxwell\u{2069}, Away", "Profile of \u{2068}Zoe Maxwell\u{2069}",
@@ -181,18 +160,15 @@ struct CardPopoverTests {
     /// shadow's margin, the 8 pt clip and fill, the edge and the shadow; no `NSPopover` and no visual effect view.
     @Test func cardPopoverIsSlacksCardWithNoArrow() throws {
         for appearance in [DesignAppearance.light, .dark] {
-            // Arrange
             let card = ProfileCardTests.card()
             let ask = AskToJoinPopoverController { _ in }
 
-            // Act
             let popover = CardPopover(content: card)
             let askPopover = CardPopover(content: ask)
             popover.frame.appearance = NSAppearance(named: appearance.isDark ? .darkAqua : .aqua)
             popover.frame.layoutSubtreeIfNeeded()
             let surface = popover.frame.card
 
-            // Assert
             let margin = CardPopoverFrame.margin
             #expect(popover.size == CGSize(width: 340 + 2 * margin, height: card.preferredContentSize.height + 2 * margin))
             #expect(surface.frame == popover.frame.bounds.insetBy(dx: margin, dy: margin))
@@ -207,16 +183,13 @@ struct CardPopoverTests {
 
     /// Closing the card, as a click outside it or Escape does, tells its owner once; closing it again tells nothing.
     @Test func closingTellsTheOwnerOnce() {
-        // Arrange
         let popover = CardPopover(content: ProfileCardTests.card())
         var closings = 0
         popover.onClose = { closings += 1 }
 
-        // Act
         popover.close()
         popover.close()
 
-        // Assert
         #expect(closings == 1)
         #expect(popover.isClosed)
         #expect(popover.panel == nil)
@@ -225,14 +198,11 @@ struct CardPopoverTests {
     /// Ask to Join's Send Request is the dialog's 36 pt button with its words in 15 pt Bold, as the same action in the
     /// Ask to Join sheet, not the 28 pt form button.
     @Test func askToJoinSendsWithTheSheetsButton() throws {
-        // Arrange
         let ask = AskToJoinPopoverController { _ in }
 
-        // Act
         ask.view.layoutSubtreeIfNeeded()
         let button = try #require(ask.sendButton)
 
-        // Assert
         #expect(button.frame.height == FormKit.dialogButtonHeight)
         #expect(FormKit.dialogButtonHeight == 36)
         #expect(button.titleFont.pointSize == 15)

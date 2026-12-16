@@ -16,7 +16,6 @@ import Testing
 struct OlderBuildQueueTests {
     /// Build 6's queued join: imported, parked for the person, its mark saying an older version wrote it.
     @Test func aJoinBuildSixQueuedIsHeldAsWrittenInAnOlderVersion() async throws {
-        // Arrange
         let root = try Build6Root.copy("older-queue")
         _ = try await root.world()
         let store = try await AgentStatusStore.open(root.paths, profile: .app)
@@ -27,7 +26,6 @@ struct OlderBuildQueueTests {
             inbox: owner.inbox, writer: owner.writer, handlers: owner.handlers, time: ManualTimeSource().timeSource, agentGate: root.gate(),
             account: GrantWorld.alice, build: [7, 7, 7])
 
-        // Act
         _ = try await importer.importPending()
         let held = try await owner.readers.read { snapshot throws(StoreFailure) -> (IntentState?, ParkReason?, Bool) in
             guard case .found(let header) = try IntentRecords.header(of: IntentID(root.queued), in: snapshot) else {
@@ -37,7 +35,6 @@ struct OlderBuildQueueTests {
             return (header.state, reason, try IntentRecords.writtenInOlderVersion(IntentID(root.queued), in: snapshot))
         }.value
 
-        // Assert
         #expect(entries.count == 1)
         #expect(entries.allSatisfy { if case .readable(let row) = $0 { row.stamp == nil } else { false } })
         #expect(held.0 == .parked)

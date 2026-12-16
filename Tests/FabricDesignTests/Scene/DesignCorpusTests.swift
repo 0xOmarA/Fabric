@@ -71,14 +71,11 @@ struct DesignCorpusTests {
     /// shared part.
     @Test(arguments: DesignCorpusTests.cases)
     func designCorpusSeedsEveryListedState(_ seedCase: CorpusSeedCase) async throws {
-        // Arrange
         let parts = seedCase.parts
         let selection = CorpusSelection(parts)
 
-        // Act
         let run = try await Self.seeded(seedCase)
 
-        // Assert
         switch seedCase {
         case .coverage:
             let rowsWithParts = Set(RowPart.allCases.map(\.row))
@@ -115,16 +112,13 @@ struct DesignCorpusTests {
     /// with its guest access, Sam under his name and his welcome, and the registry holds the account as a guest's.
     @Test
     func designCorpusSeedsTheGuestRowInItsOwnScene() async throws {
-        // Arrange
         let recipe = DesignTemplateRecipe.guest
 
-        // Act
         let run = try await DesignScene.run(cloning: recipe) { scene, corpus in
             let manifest = corpus.manifest
             return (manifest, try await CorpusPresence.settledUnmet(manifest, in: corpus.session, scene: scene), await scene.everyAccountIsAGuest())
         }
 
-        // Assert
         #expect(run.value.0.rows == [.guest])
         #expect(run.value.0.expectations[.guest]?.count == 5)
         #expect(run.value.0.parts == RowPart.made(in: .guest))
@@ -136,15 +130,12 @@ struct DesignCorpusTests {
     /// in through the window's form, so Fabric's own identity state is an identity that has not verified this device.
     @Test
     func designCorpusSeedsTheUnverifiedMacInItsOwnScene() async throws {
-        // Arrange
         let scene = CorpusScene.unverifiedMac
 
-        // Act
         let run = try await DesignScene.run(cloning: .unverifiedMac) { designScene, corpus in
             SeededGroup(manifest: corpus.manifest, unmet: try await CorpusPresence.settledUnmet(corpus.manifest, in: corpus.session, scene: designScene))
         }
 
-        // Assert
         #expect(run.value.manifest.expectations == [.health: [.ownDeviceUnverified]])
         #expect(run.value.unmet.isEmpty, "\(run.value.unmet)")
         #expect(run.value.manifest.parts == RowPart.made(in: scene))
@@ -156,17 +147,14 @@ struct DesignCorpusTests {
     /// and the registry holding it, owned by the runtime.
     @Test(arguments: SignInVariant.allCases)
     func designCorpusSeedsEachSignInVariantInItsOwnScene(_ variant: SignInVariant) async throws {
-        // Arrange
         let scene = CorpusScene.signIn(variant)
 
-        // Act
         let run = try await DesignScene.run { designScene in
             let session = try await designScene.signIn(variant)
             let manifest = try await DesignCorpus(scene: designScene, session: session).seedSignIn(variant)
             return SeededGroup(manifest: manifest, unmet: try await CorpusPresence.unmet(manifest, in: session, scene: designScene))
         }
 
-        // Assert
         #expect(run.value.manifest.rows == [.signInVariants])
         #expect(run.value.manifest.expectations[.signInVariants]?.count == 1)
         #expect(run.value.unmet.isEmpty, "\(run.value.unmet)")
@@ -181,10 +169,8 @@ struct DesignCorpusTests {
     /// soon as the window shows the account: it waits for no live list, which the renders of row 20 wait for.
     @Test
     func designCorpusSeedsTheLargeAccountInItsOwnScene() async throws {
-        // Arrange
         let template = try await DesignCorpusTemplate.template(.largeAccount)
 
-        // Act
         let again = try await DesignCorpusTemplate.template(.largeAccount)
         let run = try await DesignScene.run(cloning: template, launch: .shown) { scene, session in
             var manifest = template.manifest
@@ -192,7 +178,6 @@ struct DesignCorpusTests {
             return SeededGroup(manifest: manifest, unmet: try await CorpusPresence.unmet(manifest, in: session, scene: scene))
         }
 
-        // Assert
         #expect(again.root == template.root)
         #expect(DesignCorpusTemplate.builds[.largeAccount] == 1, "\(DesignCorpusTemplate.builds)")
         #expect(run.value.manifest.rows == [.largeAccount])
@@ -205,16 +190,13 @@ struct DesignCorpusTests {
     /// offers "Request sent", and Fabric's store holds her knock.
     @Test
     func designCorpusSeedsTheKnockInItsOwnScene() async throws {
-        // Arrange
         let parts = [CorpusPart.row(.knock)]
 
-        // Act
         let run = try await DesignScene.run(seeding: parts) { scene, corpus in
             let manifest = try await corpus.seedKnock()
             return SeededGroup(manifest: manifest, unmet: try await CorpusPresence.unmet(manifest, in: corpus.session, scene: scene))
         }
 
-        // Assert
         #expect(run.value.manifest.parts == RowPart.shared(in: CorpusSelection(parts)).union(RowPart.made(in: .knock)), "\(run.value.manifest.parts)")
         #expect(run.value.manifest.expectations[.knock]?.contains { if case .knocked = $0 { true } else { false } } == true)
         #expect(run.value.unmet.isEmpty, "\(run.value.unmet)")
@@ -226,10 +208,8 @@ struct DesignCorpusTests {
     /// once the clone lets it go the sync brings the catch-up, the store holds the last message and the list reads live.
     @Test
     func designCorpusSeedsTheCatchUpInItsOwnScene() async throws {
-        // Arrange
         let scene = CorpusScene.catchUp
 
-        // Act
         let run = try await DesignScene.run(cloning: .catchUp, launch: .shown) { designScene, corpus in
             let list = corpus.session.listModel
             try await designScene.settle("the list catching up") { RenderedFreshness.catchingUp.reads(list.freshness) }
@@ -239,7 +219,6 @@ struct DesignCorpusTests {
             return SeededGroup(manifest: corpus.manifest, unmet: try await CorpusPresence.settledUnmet(corpus.manifest, in: corpus.session, scene: designScene))
         }
 
-        // Assert
         #expect(run.value.manifest.parts.intersection(RowPart.made(in: scene)) == RowPart.made(in: scene), "\(run.value.manifest.parts)")
         #expect(run.value.unmet.isEmpty, "\(run.value.unmet)")
     }

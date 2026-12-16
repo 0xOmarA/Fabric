@@ -18,10 +18,8 @@ struct GuestAccessChangeTests {
     /// once it is let go, `acquiring` and `owning` follow in the same process with an owner composed for `member`, and the
     /// owner never yielded as `requested`.
     @Test func anAccessChangeYieldsWithItsOwnReasonAndTheSameProcessAcquiresAMemberOwner() async throws {
-        // Arrange
         let change = try await AccessChange.start()
 
-        // Act
         let heldWhile = await change.untilTheTeardownListingIsHeld()
         change.world.unit.presenter.listings.open()
         let outcome = await change.upgrading.value
@@ -32,7 +30,6 @@ struct GuestAccessChangeTests {
         change.world.server.shutDown()
         let after = AccessChange.after(.yielding(.accessChanged), in: states)
 
-        // Assert
         #expect(outcome == .upgraded)
         #expect(heldWhile == .yielding(.accessChanged))
         #expect(after.contains(.acquiring), "\(states)")
@@ -44,11 +41,9 @@ struct GuestAccessChangeTests {
     /// The app quits (`terminating`) while the access change's teardown is held: the quit wins, no `acquiring` follows
     /// the yield, nothing is owning after it, and the account is not owned when the runtime's run ends.
     @Test func aQuitWhileTheAccessChangeTeardownIsHeldLeavesTheAccountUnowned() async throws {
-        // Arrange
         let change = try await AccessChange.start()
         let heldWhile = await change.untilTheTeardownListingIsHeld()
 
-        // Act
         await change.launch.runtime.quit(.terminating)
         change.world.unit.presenter.listings.open()
         await change.launch.running.value
@@ -58,7 +53,6 @@ struct GuestAccessChangeTests {
         change.world.server.shutDown()
         let after = AccessChange.after(.yielding(.accessChanged), in: states)
 
-        // Assert
         #expect(outcome == .upgraded)
         #expect(heldWhile == .yielding(.accessChanged))
         #expect(!after.contains(.acquiring), "\(states)")

@@ -27,7 +27,6 @@ struct DirectChatReuseCapabilityTests {
     /// show nothing new before or after (no room, no invitation, `m.direct` as it was), and the pane became the chat.
     @Test func newMessageToSomeoneWithAChatOpensItAndCreatesNothing() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let (app, alice, bob, chat) = try await Self.aliceWithAChat(in: scenario)
             let elsewhere = try await bob.createRoom(named: "Plans", members: [alice])
             try await app.open(elsewhere)
@@ -36,7 +35,6 @@ struct DirectChatReuseCapabilityTests {
             let session = try app.session
             let window = try app.window
 
-            // Act
             let pane = try await app.openNewMessage()
             try await app.choose(bob.user, in: pane)
             try await app.settle("the chat's history under the pane") { session.shownRoom == chat && window.newMessage != nil && window.pane.composer != nil }
@@ -47,7 +45,6 @@ struct DirectChatReuseCapabilityTests {
                 window.newMessage == nil && ((try? app.shownMessages())?.contains { $0.text == "Back again" } ?? false)
             }
 
-            // Assert
             #expect(joinedWhileChosen.count == joinedBefore.count)
             #expect(try await scenario.server.joinedRooms(of: alice).sorted { $0.rawValue < $1.rawValue } == joinedBefore.sorted { $0.rawValue < $1.rawValue })
             #expect(try await scenario.server.directChats(of: alice) == directBefore)
@@ -61,7 +58,6 @@ struct DirectChatReuseCapabilityTests {
     /// nothing is created at tuwunel.
     @Test func messageOnAPersonPageOpensTheChatAndCreatesNothing() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let (app, alice, bob, chat) = try await Self.aliceWithAChat(in: scenario)
             let elsewhere = try await bob.createRoom(named: "Plans", members: [alice])
             try await app.open(elsewhere)
@@ -71,12 +67,10 @@ struct DirectChatReuseCapabilityTests {
             let window = try app.window
             let message = try #require(window.details.panel?.view.descendants(of: NSButton.self).first { $0.accessibilityLabel() == "Message" })
 
-            // Act
             let session = try app.session
             await app.act { _ = message.accessibilityPerformPress() }
             try await app.settle("the existing chat shown") { session.shownRoom == chat }
 
-            // Assert
             #expect(try await scenario.server.joinedRooms(of: alice).count == joinedBefore.count)
             #expect(try await scenario.server.directChats(of: alice) == directBefore)
             #expect(try await bob.invitedRooms().isEmpty)
@@ -88,16 +82,13 @@ struct DirectChatReuseCapabilityTests {
     /// tuwunel: nio's own leave rejects tuwunel's empty answer.
     @Test func newMessageAfterThePersonLeftCreatesANewChat() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let (app, alice, bob, chat) = try await Self.aliceWithAChat(in: scenario)
             try await scenario.server.setState("m.room.member", stateKey: bob.user.rawValue, content: ["membership": "leave"], in: chat, as: bob.account)
             let session = try app.session
             try await app.settle("Bob's leave read", untilAsync: { await session.surface.links.directChat(with: bob.user) == .none })
 
-            // Act
             let created = try await app.startDirectMessage(with: bob.user)
 
-            // Assert
             try await Self.expectNewChat(created, besides: chat, alice: alice, bob: bob, scenario: scenario)
         }
     }
@@ -105,7 +96,6 @@ struct DirectChatReuseCapabilityTests {
     /// Carol joined the chat, so it is a group now: New Message to Bob makes a new direct chat with him alone.
     @Test func newMessageAfterTheChatGrewCreatesANewChat() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let (app, alice, bob, chat) = try await Self.aliceWithAChat(in: scenario)
             let carol = try await scenario.server.registerUser(prefix: "carol")
             try await bob.invite(carol.userID, to: chat)
@@ -113,10 +103,8 @@ struct DirectChatReuseCapabilityTests {
             let session = try app.session
             try await app.settle("Carol's join read", untilAsync: { await session.surface.links.directChat(with: bob.user) == .none })
 
-            // Act
             let created = try await app.startDirectMessage(with: bob.user)
 
-            // Assert
             try await Self.expectNewChat(created, besides: chat, alice: alice, bob: bob, scenario: scenario)
         }
     }
@@ -124,14 +112,11 @@ struct DirectChatReuseCapabilityTests {
     /// Alice left the chat: New Message to Bob makes a new one rather than opening a room she is no longer in.
     @Test func newMessageAfterTheAccountLeftCreatesANewChat() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let (app, alice, bob, chat) = try await Self.aliceWithAChat(in: scenario)
             try await app.leaveShownRoom()
 
-            // Act
             let created = try await app.startDirectMessage(with: bob.user)
 
-            // Assert
             try await Self.expectNewChat(created, besides: chat, alice: alice, bob: bob, scenario: scenario)
         }
     }

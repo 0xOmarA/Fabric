@@ -22,10 +22,8 @@ struct OthersSeeTests {
     /// new tool is checked with no edit here; every tool that acts declares what others see, and no description still
     /// says a tool only opens a chat; the tools that act on others declare what the owner's rule names.
     @Test func everyDescriptionStatesExactlyWhatOthersSee() throws {
-        // Arrange
         let tools = try AccessCatalog.production().tools.map(\.descriptor)
 
-        // Act
         var wrong: [String] = []
         for tool in tools {
             let text = tool.description
@@ -49,7 +47,6 @@ struct OthersSeeTests {
             return false
         }
 
-        // Assert
         #expect(!tools.isEmpty)
         #expect(wrong.isEmpty, "\(wrong)")
         #expect(silentWriters.isEmpty, "\(silentWriters.map(\.name.rawValue))")
@@ -64,15 +61,12 @@ struct OthersSeeTests {
 
     /// No effect's sentence holds another's, so a description's holding one says that effect alone.
     @Test func effectSentencesAreDistinct() {
-        // Arrange
         let sentences = VisibleEffect.allCases.map(\.sentence) + [OthersSee.nothing, OthersSee.asking]
 
-        // Act
         let overlapping = sentences.enumerated().flatMap { index, sentence in
             sentences.enumerated().filter { $0.offset != index && $0.element.contains(sentence) }.map { "\($0.element) holds \(sentence)" }
         }
 
-        // Assert
         #expect(overlapping.isEmpty, "\(overlapping)")
     }
 
@@ -80,12 +74,10 @@ struct OthersSeeTests {
     /// invitation, a leave that answers one declines it, a first message is a message, a new direct chat invites, a name
     /// state event renames, a display-name edit changes the display name, a withdrawal shows nothing.
     @Test func effectsOfEachProductionCommand() throws {
-        // Arrange
         let room = try RoomId("!room:example.org")
         let carol = try UserId("@carol:example.org")
         let first = FirstMessage(content: ["msgtype": "m.text", "body": "hi"], confinement: .anyRoom)
 
-        // Act
         let join = OthersSee.effects(of: MembershipCommand(room: room, action: .join(via: []), answersInvitation: false))
         let accept = OthersSee.effects(of: MembershipCommand(room: room, action: .join(via: []), answersInvitation: true))
         let acceptWithMessage = OthersSee.effects(of: MembershipCommand(room: room, action: .join(via: []), firstMessage: first, answersInvitation: true))
@@ -96,7 +88,6 @@ struct OthersSeeTests {
         let topic = OthersSee.effects(of: SetStateCommand(room: room, eventType: try EventType("m.room.topic"), stateKey: StateKey(""), content: ["topic": "t"]))
         let name = OthersSee.effects(of: AccountOperationCommand(GuestNameEdit.operation(UserText("Ava"))))
 
-        // Assert
         #expect(join == [.joinsConversation])
         #expect(accept == [.acceptsInvitation])
         #expect(acceptWithMessage == [.acceptsInvitation, .sendsMessage])
@@ -111,7 +102,6 @@ struct OthersSeeTests {
     /// A tool that prepares a join while declaring that nobody sees anything is refused `internal_fault` and nothing is
     /// submitted; the same plan from a tool that declares the join is submitted.
     @Test func undeclaredEffectIsRefusedBeforeAnythingIsSubmitted() async throws {
-        // Arrange
         let world = CommandWorld()
         let grant = AccessWorld.grant(AccessWorld.alice, key: AccessWorld.aliceKey, scope: .readAndSend)
         let client = try #require(ApprovedClient(key: AccessWorld.client, grants: [grant], name: "Test Client", stepURLs: .refusesCustomSchemes))
@@ -122,12 +112,10 @@ struct OthersSeeTests {
                     JoinProbe<DeclaredJoin>.self
                 }), standings: ["approved": .approved(client)], facts: FixedFacts(accounts: [:], rooms: [:]))
 
-        // Act
         let silent = await server.callTool(try AccessWorld.call("silent_join", #"{"label":"a","wait_seconds":0}"#), for: AccessWorld.peer())
         let afterSilent = world.alice.submitted.count
         let declared = await server.callTool(try AccessWorld.call("declared_join", #"{"label":"a","wait_seconds":0}"#), for: AccessWorld.peer())
 
-        // Assert
         #expect(silent.errorCode == "internal_fault")
         #expect(afterSilent == 0)
         #expect(declared.errorCode == nil)

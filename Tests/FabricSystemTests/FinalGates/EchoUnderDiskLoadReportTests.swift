@@ -26,12 +26,10 @@ struct EchoUnderDiskLoadReportTests {
     /// Thirty sends in a room of 50 messages, each from Return to the refresh that shows its echo, while three writers
     /// rewrite 256 MiB files in 4 MiB blocks on the scratch volume (target p95 16 ms, as without the load).
     @Test @MainActor func echoStaysFastUnderParallelDiskLoad() async throws {
-        // Arrange
         let bench = try await BenchRun.prepare(SeedPlan(rooms: 1, messagesPerRoom: 50))
         defer { bench.cleanUp() }
         let load = try ParallelDiskLoad.start(in: try TestScratch.newFolder(named: "x2-load"))
 
-        // Act
         let line: JSONView
         do {
             line = try await bench.run("app.sendEcho")
@@ -43,7 +41,6 @@ struct EchoUnderDiskLoadReportTests {
         let echo = try BenchRun.nanoseconds(line, "echoP95")
         let samples = try BenchRun.samples(line, "echoSamples")
 
-        // Assert
         #expect(echo > 0)
         #expect(!samples.isEmpty)
         #expect(passes > 0, "the disk load completed no pass, so the echo was measured without it")

@@ -12,14 +12,11 @@ struct WaitEventSchemaTests {
     /// so a `message`'s `text_preview` is listed with untrusted text's fixed sentence. The common fields include `link`,
     /// the message link beside every `event_id`.
     @Test func eachKindIsAnAlternativeWithItsPayloadsMembers() throws {
-        // Arrange
         let kinds = WaitableKind.allCases.map(\.registration)
         let common: Set<String> = ["kind", "account", "revision", "conversation", "sender", "at", "event_id", "link"]
 
-        // Act
         let alternatives = try #require(Self.object(WaitEvent.schema.value)?["oneOf"].flatMap(Self.array))
 
-        // Assert
         #expect(alternatives.count == kinds.count)
         for (alternative, kind) in zip(alternatives, kinds) {
             let object = try #require(Self.object(alternative), "\(kind.name)")

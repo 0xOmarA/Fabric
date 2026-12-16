@@ -39,10 +39,8 @@ struct TranscriptRenders {
     /// multiple rows.
     @Test(arguments: TranscriptRenders.conversations)
     func transcriptRendersTheConversation(_ conversation: TranscriptConversation) async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "transcript")
 
-        // Act
         let run = try await DesignScene.run(seeding: CorpusRecipe(parts: conversation.parts, senders: conversation.senders)) { scene, corpus in
             let session = corpus.session
             let manifest = corpus.manifest
@@ -61,7 +59,6 @@ struct TranscriptRenders {
             return TranscriptRun(outputs: outputs, avatars: avatars, shields: shields, manifest: manifest, mediaReads: scene.mediaReads())
         }
 
-        // Assert
         #expect(run.value.outputs.count == RenderSet.a.appearances.count)
         #expect(!run.value.avatars.contains(false), "no run shows its avatar")
         #expect(run.value.shields.flatMap { $0 }.allSatisfy { $0 <= 1 }, "more than one shield on a row: \(run.value.shields)")
@@ -84,11 +81,9 @@ struct TranscriptRenders {
     /// above the composer, as Slack's do under a new direct conversation's intro, light and dark. Every render draws the
     /// conversation's rows with nothing the room does not hold.
     @Test func aShortConversationSitsAtTheFoot() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "transcript-short")
         let conversation = TranscriptConversation(parts: [.row(.bobDirect)], room: .bobDirect, anchor: .liveEnd, state: "bob-direct-short")
 
-        // Act
         let run = try await DesignScene.run(seeding: CorpusRecipe(parts: conversation.parts, senders: conversation.senders)) { scene, corpus in
             let manifest = corpus.manifest
             await scene.show(try #require(manifest.rooms[conversation.room]), at: try conversation.anchor.timeline(in: manifest), in: corpus.session)
@@ -101,7 +96,6 @@ struct TranscriptRenders {
             return (outputs, manifest, scene.mediaReads())
         }
 
-        // Assert
         let (outputs, manifest, reads) = run.value
         #expect(outputs.count == RenderSet.a.appearances.count)
         for output in outputs {
@@ -115,7 +109,6 @@ struct TranscriptRenders {
     /// shows whole above the strip, 10 pt clear of the box, as at any other time. The corpus's room has no unverified
     /// device, so its own statement is quiet: the strip is set for each render, after the appearance's frames.
     @Test func conversationFootWithTheUnverifiedDevicesStrip() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "transcript")
         let conversation = Self.conversations[0]
         let trust = try ConversationTrust(
@@ -124,7 +117,6 @@ struct TranscriptRenders {
                 UnsignedDevicesOwner(user: try UserId("@unverified\($0.offset):fabric.test"), name: UserText($0.element), devices: 1)
             })
 
-        // Act
         let run = try await DesignScene.run(seeding: CorpusRecipe(parts: conversation.parts, senders: conversation.senders)) { scene, corpus in
             let manifest = corpus.manifest
             await scene.show(try #require(manifest.rooms[conversation.room]), at: try conversation.anchor.timeline(in: manifest), in: corpus.session)
@@ -151,7 +143,6 @@ struct TranscriptRenders {
         let clearances = run.value.clearances
         let pictures = run.value.outputs.map(\.png.path)
 
-        // Assert
         #expect(stripShown == Array(repeating: true, count: RenderSet.a.appearances.count))
         #expect(pictures.count == RenderSet.a.appearances.count)
         #expect(clearances.allSatisfy { $0 >= 0 }, "the newest row lies above the strip: \(clearances)")

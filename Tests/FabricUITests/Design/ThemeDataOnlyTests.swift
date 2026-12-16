@@ -20,18 +20,15 @@ struct ThemeDataOnlyTests {
     /// or a theme-coloured view changes some pixel, so the test theme reached the drawing.
     @Test(arguments: ThemeSwapCase.all)
     func themeIsDataOnly(of render: ThemeSwapCase) throws {
-        // Arrange
         let test = TestTheme.distinct()
         let aubergine = try GalleryRenderer.draw(render.sheet, appearance: render.appearance, band: render.band)
         let backgrounds = ThemeSwapCase.backgrounds(of: render.sheet, appearance: render.appearance)
 
-        // Act
         let swapped = try FabricTheme.$bound.withValue(test) {
             try GalleryRenderer.draw(render.sheet, appearance: render.appearance, band: render.band)
         }
         let comparison = try ThemeSwapComparison(aubergine: aubergine, swapped: swapped, test: test, backgrounds: backgrounds)
 
-        // Assert
         #expect(comparison.layoutDifferences.isEmpty, "\(comparison.layoutDifferences.prefix(4))")
         #expect(comparison.unattributedColours.isEmpty, "\(comparison.unattributedColours.prefix(4))")
         #expect(comparison.strayPixels.isEmpty, "\(comparison.strayPixels.count) pixels changed outside the theme's places, first \(comparison.strayPixels.prefix(4)) in \(comparison.firstStrayPlace)")
@@ -42,7 +39,6 @@ struct ThemeDataOnlyTests {
     /// the place decides: edges on a pixel's centre and between centres, places partly or wholly outside the grid,
     /// negative and zero sizes, a null and an infinite place.
     @Test func aPlacesPixelSpanHoldsExactlyThePixelsWhoseCentresItHolds() {
-        // Arrange
         let region = CGRect(x: 13.25, y: 7.5, width: 20, height: 15)
         let scale: CGFloat = 2, width = 40, height = 30
         var places = [CGRect.null, .infinite, .zero, CGRect(x: 14, y: 8, width: 0, height: 5), CGRect(x: 13.5, y: 8, width: 0.5, height: 0.5)]
@@ -55,7 +51,6 @@ struct ThemeDataOnlyTests {
             places.append(CGRect(x: quarter(), y: quarter(), width: quarter() - 20, height: quarter() - 15))
         }
 
-        // Act
         let mismatched = places.filter { place in
             let span = ThemeSwapComparison.pixelSpan(of: place, region: region, scale: scale, width: width, height: height)
             let spanned = span.rows.flatMap { y in span.columns.map { y * width + $0 } }
@@ -67,7 +62,6 @@ struct ThemeDataOnlyTests {
             return spanned != looked
         }
 
-        // Assert
         #expect(mismatched.isEmpty, "\(mismatched.prefix(4))")
         #expect(places.count == 405)
     }

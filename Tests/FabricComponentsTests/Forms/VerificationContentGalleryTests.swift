@@ -9,7 +9,6 @@ struct VerificationContentGalleryTests {
     /// A person and an own device reserve the same 36 pt square and keep their identity together.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func subjectKeepsThePictureBesideItsIdentity(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let id = "@lake:example.org"
         let person = VerificationSubjectRow {
             Marker(name: "portrait")
@@ -28,11 +27,9 @@ struct VerificationContentGalleryTests {
             Marker(name: "LAPTOP7").frame(width: 60, height: 16)
         }
 
-        // Act
         let human = Self.layout(person, appearance)
         let ownDevice = Self.layout(device, appearance)
 
-        // Assert
         #expect(human.frames["portrait"] == CGRect(x: 0, y: 0, width: 36, height: 36))
         #expect(human.frames["person-name"] == CGRect(x: 48, y: 0, width: 90, height: 20))
         #expect(human.frames[id] == CGRect(x: 48, y: 20, width: 105, height: 16))

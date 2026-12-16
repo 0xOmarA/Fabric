@@ -10,16 +10,13 @@ struct MessageBodyTypographyGalleryTests {
     /// The action's name and sentence share the italic face and a regular-height line.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func actionTextHasANameAndKeepsItsLineHeight(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let action = StyleSheet.standard.withBody(BodyTypography(pointSize: 15, lineHeight: 22, italic: true))
         let ordinary = try Self.prepare("Thanks for the warm welcome.")
         let emote = try Self.prepare("Tern waves to the room.", style: action)
         let view = Sample(rows: [ordinary, emote])
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 320, height: 64), appearance: appearance) { _ in view })
 
-        // Assert
         try GalleryOutput.messages.save(bitmap, as: "message-emote-\(appearance)")
         #expect(emote.lines.count == 1 && emote.size.height == 22)
         #expect(emote.text(in: emote.fullRange).hasPrefix("Tern "))

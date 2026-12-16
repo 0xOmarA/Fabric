@@ -23,7 +23,6 @@ struct ThreadRepliersTests {
     /// bob (the earliest) dropped by the limit, and alice's last reply's day and time (UTC) as the latest reply, with its
     /// calendar day, from which the bar says "today" or the reply's age as Slack does.
     @Test func repliersBarShowsTheLatestThreeRepliersLatestFirst() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Repliers", members: [PresentationStore.alice, PresentationStore.bob, Self.carol])
         try await store.sync([
@@ -37,11 +36,9 @@ struct ThreadRepliersTests {
         let frames = TestFrames()
         let model = TimelineModel(context: store.timelineContext(frames: frames), room: Self.room, thread: .main)
 
-        // Act
         await frames.run { model.statistics.applications == 1 }
         let replies = Self.replies(of: "$root", in: model)
 
-        // Assert
         #expect(replies?.repliers.map(\.user) == [PresentationStore.alice, PresentationStore.me, Self.carol])
         #expect(replies?.day == "Nov 14")
         #expect(replies?.time == "10:18\u{202F}PM")
@@ -52,7 +49,6 @@ struct ThreadRepliersTests {
     /// Bob and carol reply, carol last; the account blocked carol: the bar names bob alone and bob's reply's time, as the
     /// count leaves carol's reply out.
     @Test func blockedRepliersAreLeftOut() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Repliers", members: [PresentationStore.alice, PresentationStore.bob, Self.carol])
         try await store.sync([
@@ -64,11 +60,9 @@ struct ThreadRepliersTests {
         let frames = TestFrames()
         let model = TimelineModel(context: store.timelineContext(frames: frames), room: Self.room, thread: .main)
 
-        // Act
         await frames.run { model.statistics.applications == 1 }
         let replies = Self.replies(of: "$root", in: model)
 
-        // Assert
         #expect(replies?.repliers.map(\.user) == [PresentationStore.bob])
         #expect(replies?.time == "10:14\u{202F}PM")
         await store.release()
@@ -77,7 +71,6 @@ struct ThreadRepliersTests {
     /// A relation row of another room that names the root and still says valid (that room is not recomputed yet) is no
     /// reply of the root's thread: the bar names bob alone and bob's reply's time, not carol's later stale one.
     @Test func staleReplyRowOfAnotherRoomIsLeftOut() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Repliers", members: [PresentationStore.alice, PresentationStore.bob])
         try await store.join(Self.elsewhere, name: "Elsewhere", members: [Self.carol])
@@ -96,11 +89,9 @@ struct ThreadRepliersTests {
         let frames = TestFrames()
         let model = TimelineModel(context: store.timelineContext(frames: frames), room: Self.room, thread: .main)
 
-        // Act
         await frames.run { model.statistics.applications == 1 }
         let replies = Self.replies(of: "$root", in: model)
 
-        // Assert
         #expect(replies?.repliers.map(\.user) == [PresentationStore.bob])
         #expect(replies?.time == "10:14\u{202F}PM")
         await store.release()

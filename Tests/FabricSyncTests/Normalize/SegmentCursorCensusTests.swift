@@ -12,15 +12,12 @@ struct SegmentCursorCensusTests {
 
     /// Responses of 150 and 1,200 to-device events both peak at one portion of 100 and end with nothing held.
     @Test func toDevicePortionsPeakAtOnePortionAndEndAtZero() throws {
-        // Arrange
         let small = ResourceCensus.standalone()
         let large = ResourceCensus.standalone()
 
-        // Act
         let smallUnits = try Self.readAll(toDevice: 150, census: small)
         let largeUnits = try Self.readAll(toDevice: 1_200, census: large)
 
-        // Assert
         #expect(smallUnits == 2)
         #expect(largeUnits == 12)
         #expect(small.heldBytes(Self.portions).reading == HeldReading(current: 0, peak: 100, imbalances: 0))
@@ -30,13 +27,10 @@ struct SegmentCursorCensusTests {
     /// A cursor dropped after its first unit, as the engine drops one whose transaction failed, gives back the portion it
     /// held.
     @Test func aCursorDroppedHalfwayReleasesItsPortion() throws {
-        // Arrange
         let census = ResourceCensus.standalone()
 
-        // Act
         let held = try Self.readFirst(toDevice: 250, census: census)
 
-        // Assert
         #expect(held == 100)
         #expect(census.heldBytes(Self.portions).current == 0)
         #expect(census.heldBytes(Self.portions).reading.imbalances == 0)

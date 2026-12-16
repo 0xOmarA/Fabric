@@ -8,11 +8,9 @@ struct SpaceBrowserGalleryTests {
     /// The name list is bounded and the keyboard disclosure keeps its full-width target.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func browserFitsItsDisclosureAndQuestion(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 820, height: 640)
         let native = try #require(NSAppearance(named: appearance.appearance))
 
-        // Act
         var measuredList: CGFloat?
         var measuredGroup: CGFloat?
         for state in State.allCases {
@@ -23,7 +21,6 @@ struct SpaceBrowserGalleryTests {
             measuredGroup = sample.group.frame.height
         }
 
-        // Assert
         #expect(measuredList.map { abs($0 - (8 * 22 + 2 * 4 + 2)) < 0.5 } == true)
         #expect(measuredGroup == 28)
     }
@@ -31,7 +28,6 @@ struct SpaceBrowserGalleryTests {
     /// A click paints the held state and acts on release inside; crossing the edge cancels even after re-entry.
     @Test(arguments: [false, true])
     func disclosureWaitsForReleaseAndCancelsADragOutside(dragOut: Bool) throws {
-        // Arrange
         let ink = NSColor(srgbRed: 0.24, green: 0.42, blue: 0.62, alpha: 1)
         let label = NSTextField(labelWithString: "⌄  Design")
         label.translatesAutoresizingMaskIntoConstraints = false
@@ -48,7 +44,6 @@ struct SpaceBrowserGalleryTests {
         let reenter = try Self.pointer(.leftMouseDragged, at: inside)
         let up = try Self.pointer(.leftMouseUp, at: inside)
 
-        // Act
         group.mouseDown(with: down)
         let onDown = toggles
         let held = group.layer?.backgroundColor
@@ -62,7 +57,6 @@ struct SpaceBrowserGalleryTests {
         }
         group.mouseUp(with: up)
 
-        // Assert
         #expect(onDown == 0)
         #expect(held == ink.cgColor)
         #expect(group.layer?.backgroundColor == nil)

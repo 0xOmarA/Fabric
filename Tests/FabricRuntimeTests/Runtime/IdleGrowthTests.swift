@@ -21,18 +21,15 @@ struct IdleGrowthTests {
     /// one-off work done: acquisition, the first sync, the first passes), five more hours change nothing in the census,
     /// the sleepers or the parked requests, while the restarts went on.
     @Test func agentRuntimeHasNoTimeDrivenGrowthOverSimulatedHours() async throws {
-        // Arrange
         let launch = try await IdleLaunch.owning()
         launch.server.setLongPolls(.parkUntilAnswered)
         await launch.time.advance(by: .seconds(3_600))
         let afterOneHour = launch.reading()
 
-        // Act
         await launch.time.advance(by: .seconds(5 * 3_600))
         let afterSixHours = launch.reading()
         await launch.quit()
 
-        // Assert
         #expect(try afterSixHours.census.difference(from: afterOneHour.census).isEmpty)
         #expect(afterSixHours.sleepers == afterOneHour.sleepers)
         #expect(afterSixHours.parked == afterOneHour.parked)
@@ -43,17 +40,14 @@ struct IdleGrowthTests {
     /// again each time (one committed `/sync` response per poll). After ten minutes, the next twenty minutes (forty
     /// answered polls) change nothing in the census, the sleepers or the parked requests.
     @Test func answeredLongPollsOfAnIdleAgentLeaveNothingBehind() async throws {
-        // Arrange
         let launch = try await IdleLaunch.owning()
         await launch.time.advance(by: .seconds(600))
         let afterTenMinutes = launch.reading()
 
-        // Act
         await launch.time.advance(by: .seconds(1_200))
         let afterHalfAnHour = launch.reading()
         await launch.quit()
 
-        // Assert
         #expect(try afterHalfAnHour.census.difference(from: afterTenMinutes.census).isEmpty)
         #expect(afterHalfAnHour.sleepers == afterTenMinutes.sleepers)
         #expect(afterHalfAnHour.parked == afterTenMinutes.parked)

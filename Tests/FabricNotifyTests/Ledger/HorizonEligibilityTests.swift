@@ -36,7 +36,6 @@ struct HorizonEligibilityTests {
     /// and exactly one quarantine alert is live while the room is quarantined, none once its repair verified.
     @Test(arguments: Array(UInt64(1)...UInt64(40)))
     func horizonEligibilityIsPlacementOnce(seed: UInt64) async throws {
-        // Arrange
         var generator = SplitMix64(seed: seed)
         let server = Self.serverTimeline(seed: seed)
         let ids = server.map(\.id)
@@ -50,7 +49,6 @@ struct HorizonEligibilityTests {
         var quarantines = 0
         var violations: [String] = []
 
-        // Act
         for step in 0..<30 {
             var synced: [TestEvent] = []
             var wrote = true
@@ -113,7 +111,6 @@ struct HorizonEligibilityTests {
             violations += Self.violations(view, server: server, synced: synced, quarantined: quarantined, step: step)
         }
 
-        // Assert
         #expect(violations.isEmpty, "\(violations.prefix(5))")
         #expect(tail > 20)
         await fixture.release()

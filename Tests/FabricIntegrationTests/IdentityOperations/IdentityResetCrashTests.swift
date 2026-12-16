@@ -15,17 +15,14 @@ extension IdentityOperationTests {
     /// device's identity and default, with our N entries gone.
     @Test(arguments: [ResetCrashPoint.identityStep(9), .compensationStep(2)])
     func identityResetConvergesOnTuwunelAfterAHaltAtStepNineOrCompensationStepTwo(_ point: ResetCrashPoint) async throws {
-        // Arrange
         let expectedCrashes = 1
 
-        // Act
         let run =
             switch point {
             case .identityStep(let k): try await CrashRun.reset(crashingAfterStep: k)
             case .compensationStep(let k): try await CrashRun.compensation(crashingAfterStep: k)
             }
 
-        // Assert
         #expect(run.crashes == expectedCrashes)
         switch point {
         case .identityStep:

@@ -15,14 +15,12 @@ import Testing
     /// and exports; other Base64 spellings of keys; random Ed25519 encodings; and altered signatures.
     /// Every family contains inputs both implementations accept, so agreement is never vacuous.
     @Test func malformedInputsAcceptRejectAgreeWithVodozemac() async throws {
-        // Arrange
         var generator = SplitMix64(seed: 0xBAD_C65)
         let account = try OlmAccountSecrets.generate(using: &generator)
         let oneTimeKeys = try (0..<2).map { _ in try Curve25519PrivateKey.generate(using: &generator) }
         let randomKeys = (0..<300).map { _ in RandomBytes.bytes(count: 32, using: &generator) }
         let signer = try Ed25519PrivateKey.generate(using: &generator)
 
-        // Act
         let families = try await Vodozemac.with { vodozemac in
             var local = generator
             return [
@@ -34,7 +32,6 @@ import Testing
             ]
         }
 
-        // Assert
         let all = families.values.flatMap { $0 }
         #expect(all.count > 2_500)
         #expect(all.filter { !$0.agrees }.map(\.mismatch) == [])

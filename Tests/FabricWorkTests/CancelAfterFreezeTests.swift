@@ -14,7 +14,6 @@ import Testing
     /// A frozen send whose only attempt met a refused connection is cancelled: the engine leaves it, and once the
     /// path comes back the server never receives it.
     @Test func aSendWhoseOnlyAttemptWasRefusedIsCancelledAndNeverDelivered() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         await server.script(.send, [.refuseConnection])
@@ -28,14 +27,12 @@ import Testing
         _ = try await engine.runUntilQuiescent()
         let frozenStep = try await harness.owner.header(item.id).step
 
-        // Act
         let cancel = try await engine.cancel(item.id)
         conditions.setPath(.satisfied)
         await time.settle()
         let row = try await harness.owner.header(item.id)
         await engine.stop()
 
-        // Assert
         #expect(frozenStep == SendStep.transmit.rawValue)
         #expect(cancel == .cancelled)
         #expect(row == .noRow)
@@ -46,7 +43,6 @@ import Testing
     /// A frozen send whose request was written and whose answer was lost may have been delivered: the cancel is
     /// refused, the send stays, and its retry reaches the server once (the same transaction ID).
     @Test func aSendWrittenThenCutIsNotCancelledAndIsDeliveredOnce() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         await server.script(.send, [.deliverAndDropResponse])
@@ -57,14 +53,12 @@ import Testing
         let engine = harness.engine()
         _ = try await engine.runUntilQuiescent()
 
-        // Act
         let cancel = try await engine.cancel(item.id)
         await time.advance(by: Self.firstRetry)
         await time.settle()
         let row = try await harness.owner.header(item.id)
         await engine.stop()
 
-        // Assert
         #expect(cancel == .bytesFrozen)
         #expect(row == .noRow)
         #expect(await server.timeline == ["kept"])
@@ -74,7 +68,6 @@ import Testing
     /// One attempt that may have left is enough: a send written and cut, then refused on its retry, is not cancelled,
     /// although its latest attempt never left; the send is delivered once.
     @Test func aRefusalAfterAnAttemptThatMayHaveLeftDoesNotMakeTheSendCancellable() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         await server.script(.send, [.deliverAndDropResponse, .refuseConnection])
@@ -90,13 +83,11 @@ import Testing
         await time.settle()
         let requestsBeforeTheCancel = await server.requests(of: .send).count
 
-        // Act
         let cancel = try await engine.cancel(item.id)
         conditions.setPath(.satisfied)
         await time.settle()
         await engine.stop()
 
-        // Assert
         #expect(requestsBeforeTheCancel == 2)
         #expect(cancel == .bytesFrozen)
         #expect(await server.timeline == ["once"])
@@ -105,7 +96,6 @@ import Testing
     /// A send whose path drops between its freeze and its request never sends it: it waits for the path with nothing
     /// of it left, so a cancel removes it and the server never receives it.
     @Test func aSendFrozenWhoseRequestNeverWentOutIsCancelled() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let time = ManualTimeSource()
@@ -119,13 +109,11 @@ import Testing
         _ = try await engine.runUntilQuiescent()
         let frozenStep = try await harness.owner.header(item.id).step
 
-        // Act
         let cancel = try await engine.cancel(item.id)
         conditions.setPath(.satisfied)
         await time.settle()
         await engine.stop()
 
-        // Assert
         #expect(frozenStep == SendStep.transmit.rawValue)
         #expect(cancel == .cancelled)
         #expect(await server.requests(of: .send).isEmpty)
@@ -134,7 +122,6 @@ import Testing
     /// A send whose request is held before it starts (as FabricNet's admission holds one offline) has nothing of it
     /// left: a cancel removes it, its held request never starts, and the server never receives it.
     @Test func aSendHeldBeforeItsRequestStartsIsCancelled() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let time = ManualTimeSource()
@@ -148,14 +135,12 @@ import Testing
         _ = try await engine.runUntilQuiescent()
         let heldAt = admission.waiterCount
 
-        // Act
         let cancel = try await engine.cancel(item.id)
         await time.settle()
         admission.open()
         await time.settle()
         await engine.stop()
 
-        // Assert
         #expect(heldAt == 1)
         #expect(cancel == .cancelled)
         #expect(await server.requests(of: .send).isEmpty)
@@ -164,7 +149,6 @@ import Testing
     /// A cancel that arrives while a request of the send is on the wire, nothing of it having left before, answers
     /// `attemptInFlight` and leaves the send; once that request ended refused, a cancel removes it.
     @Test func aCancelDuringARequestOnTheWireIsAskedAgainAfterItEnds() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let time = ManualTimeSource()
@@ -178,7 +162,6 @@ import Testing
         let engine = harness.engine()
         _ = try await engine.runUntilQuiescent()
 
-        // Act
         let duringTheRequest = try await engine.cancel(item.id)
         wire.open()
         await time.settle()
@@ -187,7 +170,6 @@ import Testing
         await time.settle()
         await engine.stop()
 
-        // Assert
         #expect(duringTheRequest == .attemptInFlight)
         #expect(afterTheRequest == .cancelled)
         #expect(try await harness.owner.header(item.id) == .noRow)

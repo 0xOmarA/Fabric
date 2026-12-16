@@ -43,7 +43,6 @@ struct OwnLevelQuestionCompositionTests {
     /// Moderator asks nothing: `MemberMenuCompositionTests`.) A write is sent again until its echo arrives, which this
     /// scene's sync never brings, so the first write is the one read.
     @Test func memberMenuAsksBeforeGivingTheAccountsOwnLevel() async throws {
-        // Arrange
         let open = try await Self.launch(users: #"{"@me:fabric.test":100,"@alice:fabric.test":0}"#)
         let sheet = try await MemberMenuCompositionTests.openMembers(of: open)
         let window = try #require(open.window.details.sheetWindow)
@@ -52,7 +51,6 @@ struct OwnLevelQuestionCompositionTests {
         let roles = try #require(menu.items.first { $0.title == L10n.detailsRoleMenu() }?.submenu)
         let admin = try #require(roles.items.firstIndex { $0.title == L10n.roomAdminRoleAdmin() })
 
-        // Act
         open.scene.prompts.confirmation = .cancelled
         roles.performActionForItem(at: admin)
         _ = await open.scene.rest()
@@ -65,7 +63,6 @@ struct OwnLevelQuestionCompositionTests {
         let bodies = open.scene.transport.requests(.put, under: Self.levelsPath).map { String(decoding: $0.body, as: UTF8.self) }
         await open.close()
 
-        // Assert
         #expect(asked.count == 1, "\(open.scene.prompts.confirmations.map(\.message))")
         #expect(asked.first?.detail == L10n.roomAdminSameLevelDetail(name: UserText(name)))
         #expect(asked.first?.confirmTitle == L10n.roomAdminSameLevelConfirm(role: L10n.roomAdminRoleAdmin()))
@@ -80,7 +77,6 @@ struct OwnLevelQuestionCompositionTests {
     /// after the cancelled question, so Alice's Change is found again before the second press, which then reaches the
     /// button the card shows (UNSTABLE.txt 02:10: the second press wrote nothing once).
     @Test func rolesCardAsksBeforeGivingTheAccountsOwnLevel() async throws {
-        // Arrange
         let open = try await Self.launch(users: #"{"@me:fabric.test":100,"@alice:fabric.test":50}"#)
         let tab = try await ServerACLCardsCompositionTests.openSettings(of: open, until: L10n.roomAdminRolesTitle())
         let roles = try #require(ServerACLCardsCompositionTests.card(L10n.roomAdminRolesTitle(), in: tab))
@@ -88,7 +84,6 @@ struct OwnLevelQuestionCompositionTests {
         let change = try #require(alices.button)
         open.scene.prompts.optionChoice = L10n.roomAdminRoleAdmin()
 
-        // Act
         open.scene.prompts.confirmation = .cancelled
         change.performClick(nil)
         _ = await open.scene.rest()
@@ -104,7 +99,6 @@ struct OwnLevelQuestionCompositionTests {
         let bodies = open.scene.transport.requests(.put, under: Self.levelsPath).map { String(decoding: $0.body, as: UTF8.self) }
         await open.close()
 
-        // Assert
         #expect(offered.contains(L10n.roomAdminRoleAdmin()), "\(offered)")
         #expect(asked.map(\.message) == [L10n.roomAdminSameLevelQuestion()], "\(open.scene.prompts.confirmations.map(\.message))")
         #expect(asked.first?.confirmTitle == L10n.roomAdminSameLevelConfirm(role: L10n.roomAdminRoleAdmin()))
@@ -115,7 +109,6 @@ struct OwnLevelQuestionCompositionTests {
 
     /// An admin (100) lowering their own row to Moderator sees the warning. Cancel sends nothing.
     @Test func rolesCardAsksBeforeTheAccountLowersItsOwnLevel() async throws {
-        // Arrange
         let open = try await Self.launch(users: #"{"@me:fabric.test":100,"@alice:fabric.test":50}"#)
         let tab = try await ServerACLCardsCompositionTests.openSettings(of: open, until: L10n.roomAdminRolesTitle())
         let roles = try #require(ServerACLCardsCompositionTests.card(L10n.roomAdminRolesTitle(), in: tab))
@@ -124,14 +117,12 @@ struct OwnLevelQuestionCompositionTests {
         open.scene.prompts.optionChoice = L10n.roomAdminRoleModerator()
         open.scene.prompts.confirmation = .cancelled
 
-        // Act
         change.performClick(nil)
         _ = await open.scene.rest()
         let asked = Self.ownLevelQuestions(open)
         let writes = Self.levelWrites(open)
         await open.close()
 
-        // Assert
         #expect(asked.map(\.message) == [L10n.roomAdminLowerOwnQuestion()], "\(open.scene.prompts.confirmations.map(\.message))")
         #expect(asked.first?.detail == L10n.roomAdminLowerOwnDetail(role: L10n.roomAdminRoleModerator()))
         #expect(writes == 0)

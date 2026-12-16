@@ -22,13 +22,10 @@ struct DiskFullEncryptionTests {
     /// encrypted (never unencrypted), unknown also where the room is stored and its encryption is not, and after space
     /// is freed and the engine's backoff has passed it applies the whole response, the room reading encrypted with Megolm.
     @Test func fullDiskAtEveryOrdinalNeverShowsAnEncryptedRoomUnencrypted() async throws {
-        // Arrange
         let plan = try await DiskFullMatrix.dryRun()
 
-        // Act
         let cases = try await DiskFullMatrix.run(fullAt: plan.writes)
 
-        // Assert
         let encrypted = RoomEncryptionFact.encrypted(
             RoomEncryptionParameters(algorithm: .megolmV1, period: .specDefault, messages: .specDefault), downgrade: .none)
         #expect(plan.commits >= 4, "the response committed in \(plan.commits) units")

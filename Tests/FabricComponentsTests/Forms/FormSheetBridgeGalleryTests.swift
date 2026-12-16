@@ -9,7 +9,6 @@ struct FormSheetBridgeGalleryTests {
     /// The host preserves its window and footer across the five log-export presentation states.
     @Test(arguments: ComponentGalleryAppearance.allCases, SampleState.allCases)
     func logExportKeepsItsNativeFooter(appearance: ComponentGalleryAppearance, state: SampleState) throws {
-        // Arrange
         _ = NSApplication.shared
         let anchor = HostWindow()
         let closeSize = SheetShellMetrics.exportCloseSize
@@ -27,7 +26,6 @@ struct FormSheetBridgeGalleryTests {
         defer { window.close() }
         let fitted = controller.sheetFittingSize
 
-        // Act
         window.setContentSize(fitted)
         window.layoutIfNeeded()
         controller.view.layoutSubtreeIfNeeded()
@@ -37,7 +35,6 @@ struct FormSheetBridgeGalleryTests {
 
         let bodyFrame = body.convert(body.bounds, to: controller.view)
 
-        // Assert
         #expect(bodyFrame.minX == 20 && bodyFrame.maxX == 460)
         #expect(fitted.width == 480 && fitted.height >= 260)
         #expect(anchor.window === window)

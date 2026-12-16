@@ -18,7 +18,6 @@ struct SignOutNoticeCompositionTests {
     /// Settings opened while no account is listed draws the "could not end" notice; Dismiss reaches the process, which
     /// then lists none, and the row goes.
     @Test func settingsWithNoAccountShowsTheNoticeAndItsButtonReachesTheProcess() async throws {
-        // Arrange
         let (open, listing, parts) = try await SettingsOpenersCompositionTests.launch(benFirst: false)
         listing.rows = []
         let dana = SignOutNotice(account: try AccountKey(String(repeating: "d", count: 32)), user: try UserId("@dana:example.org"), kind: .gaveUp)
@@ -32,7 +31,6 @@ struct SignOutNoticeCompositionTests {
         }
         open.window.processParts = process
 
-        // Act
         open.window.perform(.settings)
         let model = try #require(open.window.settings?.model)
         await open.scene.settle { model.signOutNotices == [dana] }
@@ -41,7 +39,6 @@ struct SignOutNoticeCompositionTests {
         await open.scene.settle { model.signOutNotices.isEmpty }
         await open.close()
 
-        // Assert
         #expect(accountsShown.isEmpty)
         #expect(pressed.withLock { $0 } == [.gaveUp])
         #expect(model.signOutNotices.isEmpty)

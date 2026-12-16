@@ -37,7 +37,6 @@ struct RegistrationTermsTests {
     /// Two policies: accepting with one ticked sends nothing; once both are ticked the next `/register` carries an
     /// `auth` of exactly the stage type and the session, and the account is created.
     @Test func termsAreSubmittedOnlyOnceEveryPolicyIsTicked() async throws {
-        // Arrange
         let server = RecordingRegistrationServer(
             termsParams:
                 """
@@ -49,7 +48,6 @@ struct RegistrationTermsTests {
         model.register(username: "ada", password: "Correct-Horse-9", confirmation: "Correct-Horse-9")
         await model.awaitAsking(stages)
 
-        // Act
         stages.setAccepted("privacy_policy", true)
         stages.acceptTerms()
         let early = (state: stages.state, requests: server.registerBodies.count)
@@ -58,7 +56,6 @@ struct RegistrationTermsTests {
         await model.settledOrAsking(stages)
         let end = model.state
 
-        // Assert
         guard case .acceptingTerms = early.state else {
             Issue.record("the terms were answered with one policy ticked: \(early.state)")
             return
@@ -80,20 +77,17 @@ struct RegistrationTermsTests {
     /// Terms whose policy has no version end the registration with the terms notice: the sheet never shows the
     /// stage and no `/register` goes out after the challenge.
     @Test func invalidTermsEndTheRegistrationWithTheTermsNotice() async throws {
-        // Arrange
         let server = RecordingRegistrationServer(
             termsParams: "{\"policies\":{\"tos\":{\"en\":{\"name\":\"Terms\",\"url\":\"https://example.org/tos\"}}}}")
         let composed = Self.composed(server)
         let model = composed.model
         let stages = composed.stages
 
-        // Act
         model.register(username: "ada", password: "Correct-Horse-9", confirmation: "Correct-Horse-9")
         await model.settledOrAsking(stages)
         let end = model.state
         let sheet = stages.state
 
-        // Assert
         let notice = SignInNotice.registrationAbandoned(.invalidParameters(.terms(.policy(id: "tos", .versionMissing))))
         #expect(sheet == .idle, "the sheet showed invalid terms: \(sheet)")
         #expect(end == .filling(.failed(notice)))

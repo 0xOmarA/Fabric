@@ -17,7 +17,6 @@ struct StoragePanePressTests {
     /// The unmeasured account shows its sentence and Try Again, whose press asks for that account; the measured one shows
     /// its encrypted share and no checkbox. Fails if Try Again asked nothing or a removal choice were drawn.
     @Test func anUnmeasuredAccountOffersTryAgainAndAMeasuredOneOffersNoRemoval() throws {
-        // Arrange
         DrawnTextReader.enable()
         let unmeasured = StorageAccountFigures(account: Self.ava, store: .unmeasured)
         let measured = StorageAccountFigures(account: Self.ben, store: .measured(StorageRetentionFacts(usedBytes: 2_048, encryptedBytes: 1_024)))
@@ -31,11 +30,9 @@ struct StoragePanePressTests {
         let measuring = window.shows(StorageCopy.measuring)
         let removal = window.labels().contains { $0.contains("Keep all") || $0.contains("remove older messages") }
 
-        // Act
         _ = window.press(AccountFormCopy.tryAgain)
         window.close()
 
-        // Assert
         #expect(sentence, "the window shows \(window.labels())")
         #expect(share)
         #expect(!measuring)

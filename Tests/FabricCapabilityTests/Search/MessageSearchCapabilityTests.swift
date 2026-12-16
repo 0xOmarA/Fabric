@@ -29,7 +29,6 @@ struct MessageSearchCapabilityTests {
     /// time within the same second.
     @Test func messageSearchFindsLocalAndServerHitsTuwunelFinds() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Harbour", members: [alice])
@@ -44,14 +43,12 @@ struct MessageSearchCapabilityTests {
             let session = try await app.signIn(alice)
             try await app.settle("the room in the list, never opened") { session.listModel.content.items.contains { $0.id == room } }
 
-            // Act
             try await app.searchMessages(for: "ferry")
             let local = try app.searchResults()
             let server = try await app.searchOlderMessages(for: "ferry", in: room)
             try await app.searchMessages(for: "ferry")
             let listed = try app.searchResults()
 
-            // Assert
             let atTuwunel = try await scenario.server.searchMessages(for: "ferry", as: alice)
             #expect(atTuwunel == [old, new])
             #expect(local.map(\.record.event) == [new])

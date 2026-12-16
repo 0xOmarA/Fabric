@@ -49,7 +49,6 @@ struct InheritedGraceTests {
     /// missing, waits for the restarted context grace; the grace expiry presents the provisional decision silently,
     /// since the key's re-evaluation gives the candidate no arrival of its own (CR-W7-12).
     @Test func inheritedCandidateWhoseKeyNeedsContextPresentsSilentlyAtTheContextGrace() async throws {
-        // Arrange
         let previous = try await LedgerFixture.make()
         try await Self.heldWithUnknownCount(previous)
         let owner = try await previous.reopened()
@@ -57,12 +56,10 @@ struct InheritedGraceTests {
         let waiting = try await owner.candidate(Self.room, try EventId("$held"))
         let graces = try await Self.pendingGraces(owner)
 
-        // Act
         try await Self.expire(graces, in: owner)
         let candidate = try await owner.candidate(Self.room, try EventId("$held"))
         let present = try await Self.onlyPresent(owner)
 
-        // Assert
         #expect(waiting?.state == .awaitingContext)
         #expect(graces.count == 1)
         #expect(candidate?.state == .shown(.individual))
@@ -74,19 +71,16 @@ struct InheritedGraceTests {
     /// The same inherited candidate whose context arrives before the restarted grace ends: the late decision is
     /// presented silently.
     @Test func inheritedCandidateWhoseKeyNeedsContextPresentsSilentlyWhenTheContextArrives() async throws {
-        // Arrange
         let previous = try await LedgerFixture.make()
         try await Self.heldWithUnknownCount(previous)
         let owner = try await previous.reopened()
         try await owner.decrypt(Self.room, try EventId("$held"), type: "m.room.message", content: Self.hello)
         let waiting = try await owner.candidate(Self.room, try EventId("$held"))
 
-        // Act
         try await owner.partialMembers(Self.room, joined: 2)
         let candidate = try await owner.candidate(Self.room, try EventId("$held"))
         let present = try await Self.onlyPresent(owner)
 
-        // Assert
         #expect(waiting?.state == .awaitingContext)
         #expect(candidate?.state == .shown(.individual))
         #expect(present?.request?.category == .message)
@@ -97,18 +91,15 @@ struct InheritedGraceTests {
     /// A key within the grace (PN 1.7.6): the owner that saw the DM arrive presents the clear message as live, with
     /// `.m.rule.room_one_to_one`'s sound. The DM arrives at t0 and its key at t0 + 2 s.
     @Test func ownerThatSawTheArrivalSoundsForAKeyWithinTheGrace() async throws {
-        // Arrange
         let owner = try await LedgerFixture.make()
         let arrival = owner.instants.now
         try await owner.createRoom(Self.room, members: [Self.alice])
         try await owner.sync(Self.room, [.encrypted("$held", from: Self.alice)], origin: LedgerOrigins.live(), receivedAt: arrival)
 
-        // Act
         try await owner.decrypt(Self.room, try EventId("$held"), type: "m.room.message", content: Self.hello, at: arrival.advanced(by: .seconds(2)))
         let candidate = try await owner.candidate(Self.room, try EventId("$held"))
         let present = try await Self.onlyPresent(owner)
 
-        // Assert
         #expect(candidate?.state == .shown(.individual))
         #expect(present?.request?.category == .message)
         #expect(present?.request?.sound == .standard)
@@ -117,18 +108,15 @@ struct InheritedGraceTests {
 
     /// The same key reaching a new owner that inherited the candidate: the message is presented silently.
     @Test func newOwnerPresentsAnInheritedCandidatesKeySilently() async throws {
-        // Arrange
         let previous = try await LedgerFixture.make()
         try await previous.createRoom(Self.room, members: [Self.alice])
         try await previous.sync(Self.room, [.encrypted("$held", from: Self.alice)], origin: LedgerOrigins.live())
         let owner = try await previous.reopened()
 
-        // Act
         try await owner.decrypt(Self.room, try EventId("$held"), type: "m.room.message", content: Self.hello)
         let candidate = try await owner.candidate(Self.room, try EventId("$held"))
         let present = try await Self.onlyPresent(owner)
 
-        // Assert
         #expect(candidate?.state == .shown(.individual))
         #expect(present?.request?.category == .message)
         #expect(present?.request?.sound == NotificationSound.none)
@@ -139,7 +127,6 @@ struct InheritedGraceTests {
     /// `.m.rule.room_one_to_one`'s sound when the context arrives soon after: the DM at t0, its key at t0 + 2 s, the
     /// context at t0 + 5 s.
     @Test func ownerThatSawTheArrivalSoundsWhenTheContextArrives() async throws {
-        // Arrange
         let owner = try await LedgerFixture.make()
         let arrival = owner.instants.now
         try await Self.heldWithUnknownCount(owner, receivedAt: arrival)
@@ -147,12 +134,10 @@ struct InheritedGraceTests {
         let waiting = try await owner.candidate(Self.room, try EventId("$held"))
         owner.instants.advance(by: .seconds(5))
 
-        // Act
         try await owner.partialMembers(Self.room, joined: 2)
         let candidate = try await owner.candidate(Self.room, try EventId("$held"))
         let present = try await Self.onlyPresent(owner)
 
-        // Assert
         #expect(waiting?.state == .awaitingContext)
         #expect(candidate?.state == .shown(.individual))
         #expect(present?.request?.sound == .standard)
@@ -163,7 +148,6 @@ struct InheritedGraceTests {
     /// t0 + 31 min and whose context then arrives at t0 + 31 min + 1 s, is past the late-sound window and is presented
     /// silently (the key's transaction does not restart the window).
     @Test func keyNeedingContextKeepsTheOriginalArrival() async throws {
-        // Arrange
         let owner = try await LedgerFixture.make()
         let arrival = owner.instants.now
         try await Self.heldWithUnknownCount(owner, receivedAt: arrival)
@@ -171,12 +155,10 @@ struct InheritedGraceTests {
         let waiting = try await owner.candidate(Self.room, try EventId("$held"))
         owner.instants.advance(by: .seconds(31 * 60 + 1))
 
-        // Act
         try await owner.partialMembers(Self.room, joined: 2)
         let candidate = try await owner.candidate(Self.room, try EventId("$held"))
         let present = try await Self.onlyPresent(owner)
 
-        // Assert
         #expect(waiting?.state == .awaitingContext)
         #expect(candidate?.state == .shown(.individual))
         #expect(present?.request?.sound == NotificationSound.none)
@@ -212,18 +194,15 @@ struct InheritedGraceTests {
     /// clear message with `.m.rule.room_one_to_one`'s sound at 29:59 and silently at 30:00.
     @Test(arguments: LateSoundBoundary.allCases)
     func lateKeySoundsOnlyInsideThirtyMinutesOfTheArrival(_ boundary: LateSoundBoundary) async throws {
-        // Arrange
         let owner = try await LedgerFixture.make()
         let arrival = owner.instants.now
         try await owner.createRoom(Self.room, members: [Self.alice])
         try await owner.sync(Self.room, [.encrypted("$held", from: Self.alice)], origin: LedgerOrigins.live(), receivedAt: arrival)
 
-        // Act
         try await owner.decrypt(Self.room, try EventId("$held"), type: "m.room.message", content: Self.hello, at: arrival.advanced(by: boundary.elapsed))
         let candidate = try await owner.candidate(Self.room, try EventId("$held"))
         let present = try await Self.onlyPresent(owner)
 
-        // Assert
         #expect(candidate?.state == .shown(.individual))
         #expect(present?.request?.category == .message)
         #expect(present?.request?.sound == boundary.sound)
@@ -234,19 +213,16 @@ struct InheritedGraceTests {
     /// the late decision sounds at 29:59 and is silent at 30:00.
     @Test(arguments: LateSoundBoundary.allCases)
     func lateContextSoundsOnlyInsideThirtyMinutesOfTheArrival(_ boundary: LateSoundBoundary) async throws {
-        // Arrange
         let owner = try await LedgerFixture.make()
         let arrival = owner.instants.now
         try await Self.heldWithUnknownCount(owner, receivedAt: arrival)
         try await owner.decrypt(Self.room, try EventId("$held"), type: "m.room.message", content: Self.hello, at: arrival.advanced(by: .seconds(2)))
         owner.instants.advance(by: boundary.elapsed)
 
-        // Act
         try await owner.partialMembers(Self.room, joined: 2)
         let candidate = try await owner.candidate(Self.room, try EventId("$held"))
         let present = try await Self.onlyPresent(owner)
 
-        // Assert
         #expect(candidate?.state == .shown(.individual))
         #expect(present?.request?.sound == boundary.sound)
         await owner.release()
@@ -255,19 +231,16 @@ struct InheritedGraceTests {
     /// An undecryptable live DM placed by the previous owner: the new owner's first deadline transaction presents the
     /// placeholder, silently.
     @Test func newOwnerPresentsAnInheritedPlaceholderSilently() async throws {
-        // Arrange
         let previous = try await LedgerFixture.make()
         try await previous.createRoom(Self.room, members: [Self.alice])
         try await previous.sync(Self.room, [.encrypted("$held", from: Self.alice)], origin: LedgerOrigins.live())
         let owner = try await previous.reopened()
         let inherited = try await Self.pendingGraces(owner)
 
-        // Act
         try await Self.expire(inherited, in: owner)
         let candidate = try await owner.candidate(Self.room, try EventId("$held"))
         let presented = try await owner.presented()
 
-        // Assert
         #expect(inherited.count == 1)
         #expect(candidate?.state == .placeholderShown)
         #expect(presented.count == 1)
@@ -279,18 +252,15 @@ struct InheritedGraceTests {
     /// The same DM placed by this owner: its grace expiry presents the placeholder with the envelope's sound
     /// (`.m.rule.encrypted_room_one_to_one`).
     @Test func ownerThatSawTheArrivalPresentsThePlaceholderWithItsSound() async throws {
-        // Arrange
         let owner = try await LedgerFixture.make()
         try await owner.createRoom(Self.room, members: [Self.alice])
         try await owner.sync(Self.room, [.encrypted("$held", from: Self.alice)], origin: LedgerOrigins.live())
         let graces = try await Self.pendingGraces(owner)
 
-        // Act
         try await Self.expire(graces, in: owner)
         let candidate = try await owner.candidate(Self.room, try EventId("$held"))
         let presented = try await owner.presented()
 
-        // Assert
         #expect(graces.count == 1)
         #expect(candidate?.state == .placeholderShown)
         #expect(presented.count == 1)

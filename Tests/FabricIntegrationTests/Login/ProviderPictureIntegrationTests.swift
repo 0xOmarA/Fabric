@@ -62,17 +62,14 @@ struct ProviderPictureIntegrationTests {
     /// provider's button; the provider with a brand and no icon is not fetched and shows its name alone.
     @Test func iconServedThroughTheProxyIsFetchedWithoutATokenAndBrandDrawsNothing() async throws {
         try await LoginEnvironment.with(configuration: Self.configuration) { @MainActor env in
-            // Arrange
             let icon = try await Self.uploadIcon(env)
             let mxc = try MxcUri(icon)
             try await Self.offerProviders(icon: icon, on: env.proxy)
             let mark = try await env.proxy.logMark()
 
-            // Act
             let page = try await Self.openSettled(env)
             let fetches = try await env.proxy.finishedLog(since: mark) { $0.path.contains("/thumbnail/") }
 
-            // Assert
             let forge = SingleSignOnChoice.provider(id: "forge", name: UserText("Forge"))
             let github = SingleSignOnChoice.provider(id: "github", name: UserText("GitHub"))
             #expect(page.picture(of: forge).image != nil)
@@ -88,7 +85,6 @@ struct ProviderPictureIntegrationTests {
     /// Under the `spec-minimum` profile, with the thumbnail answering 404, the button shows the name alone.
     @Test func thumbnailAnswering404UnderSpecMinimumLeavesTheNameAlone() async throws {
         try await LoginEnvironment.with(configuration: Self.configuration) { @MainActor env in
-            // Arrange
             let icon = try await Self.uploadIcon(env)
             try await Self.offerProviders(icon: icon, on: env.proxy)
             try await env.proxy.setProfiles([.specMinimum])
@@ -97,11 +93,9 @@ struct ProviderPictureIntegrationTests {
                 .replace(ReplacementResponse(status: 404, body: .json(["errcode": "M_NOT_FOUND", "error": "Not found"])), forward: .never))
             let mark = try await env.proxy.logMark()
 
-            // Act
             let page = try await Self.openSettled(env)
             let fetches = try await env.proxy.finishedLog(since: mark) { $0.path.contains("/thumbnail/") }
 
-            // Assert
             #expect(page.picture(of: .provider(id: "forge", name: UserText("Forge"))) == .nameAlone)
             #expect(page.singleSignOn.count == 2)
             #expect(page.picturesToFetch.isEmpty)

@@ -81,17 +81,14 @@ struct FinalSegmentWorkTests {
     /// ranker's views and the grant evaluations do not grow with the response while the ranking evaluations do.
     @Test(arguments: [8, 16])
     func finalSegmentEvaluatesEachCandidateOnceAndHoldsOneRoomsViewsAtATime(eventsPerRoom: Int) async throws {
-        // Arrange
         let slots = CatchUpPolicy.standard.individualPerRoom
         let candidates = Self.rooms * eventsPerRoom
         let expected = Outcome(
             work: CatchUpWork(rankingEvaluations: Int64(candidates), grantEvaluations: 20, peakRoomViews: eventsPerRoom), rankerViews: Self.rooms * (1 + slots),
             individual: 20, summaries: Self.rooms, summarised: candidates - 20, pending: 0)
 
-        // Act
         let outcome = try await Self.respond(eventsPerRoom: eventsPerRoom)
 
-        // Assert
         #expect(outcome == expected)
     }
 
@@ -99,13 +96,10 @@ struct FinalSegmentWorkTests {
     /// candidate cannot hold an event's content: 80 bytes leave no room for a body, which takes a string's 16 bytes or an
     /// array's 8 more.
     @Test func rankingViewHoldsNoEventContent() {
-        // Arrange
         let bound = 80
 
-        // Act
         let size = MemoryLayout<CatchUpCandidate>.size
 
-        // Assert
         #expect(size <= bound, "\(size) bytes")
     }
 }

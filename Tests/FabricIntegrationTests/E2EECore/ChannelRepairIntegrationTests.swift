@@ -21,7 +21,6 @@ struct ChannelRepairIntegrationTests {
     @Test
     func deletedOlmSessionTriggersDummyAndReshare() async throws {
         try await E2EEScenario.with { scenario in
-            // Arrange
             try await scenario.device.settle()
             let bob = try await scenario.register("bob")
             let nio = try await scenario.nio(bob)
@@ -40,7 +39,6 @@ struct ChannelRepairIntegrationTests {
             _ = try await nio.peer.send("ext_ei_rotate", ["room": .string(room.rawValue)])
             try await nio.sendText("after the loss", to: room)
 
-            // Act
             let second = try await scenario.device.sync()
             try await scenario.device.settle()
             try await nio.syncOnce()
@@ -48,7 +46,6 @@ struct ChannelRepairIntegrationTests {
                 (try? data.decode(String.self, at: "type")) == "DummyEvent"
             }
 
-            // Assert
             await nio.stop()
             #expect(first.summary.decrypted == 1)
             #expect(second.summary.undecryptable == 1)

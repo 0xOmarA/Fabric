@@ -20,7 +20,6 @@ struct OrderPropertyTests {
     /// ascending, rooms with a tag order before rooms without, tag order ascending, activity commit descending,
     /// clamped timestamp descending, room ascending; keys of distinct rooms are distinct and every key is 34 bytes.
     @Test func sortKeyIsTotal() throws {
-        // Arrange
         let orders: [TagSortOrder] = [
             .unordered, .ordered(-1e300), .ordered(-1), .ordered((-0.5).nextDown), .ordered(-0.5), .ordered(-0.0), .ordered(0), .ordered(0.5),
             .ordered(0.5.nextUp), .ordered(1), .ordered(4.0 / 3), .ordered(1e300),
@@ -42,12 +41,10 @@ struct OrderPropertyTests {
             }
         }
 
-        // Act
         let byBytes = entries.sorted { $0.key < $1.key }.map(\.room)
         let byTuple = entries.sorted(by: SortEntry.referenceOrder).map(\.room)
         let distinct = Set(entries.map(\.key)).count
 
-        // Assert
         #expect(entries.count == 3_000)
         #expect(byBytes == byTuple)
         #expect(distinct == entries.count)
@@ -58,7 +55,6 @@ struct OrderPropertyTests {
     /// sorts first whatever their activity; with equal orders the more recent activity sorts first; a room without
     /// an order sorts after both.
     @Test func orderedKeysCompareByTagOrderInsideTheirSection() throws {
-        // Arrange
         var random = SplitMix64(seed: 0x5EED_0A73)
         let pairs = try (0..<3_000).map { index in
             let section = ListSection.allCases[random.below(ListSection.allCases.count)]
@@ -72,7 +68,6 @@ struct OrderPropertyTests {
             return [first, second, unordered]
         }
 
-        // Act
         let violations = pairs.filter { pair in
             let (first, second, unordered) = (pair[0], pair[1], pair[2])
             guard case .ordered(let a) = first.order, case .ordered(let b) = second.order else {
@@ -82,7 +77,6 @@ struct OrderPropertyTests {
             return (first.key < second.key) != expectFirst || !(first.key < unordered.key) || !(second.key < unordered.key)
         }
 
-        // Assert
         #expect(violations.isEmpty, "\(violations.prefix(3).map { $0.map(\.order) })")
     }
 
@@ -92,7 +86,6 @@ struct OrderPropertyTests {
     /// antisymmetric, transitive and total on the domain. Every ordered child comes before every unordered one, and
     /// order strings compare by bytes.
     @Test func spaceOrderIsTotal() {
-        // Arrange
         let alphabet = ["a", "A", "b", "~", " "]
         let orders: [SpaceOrderString?] = [nil] + (alphabet + alphabet.flatMap { first in alphabet.map { first + $0 } }).map(SpaceOrderString.init)
         let children = orders.flatMap { order in
@@ -101,7 +94,6 @@ struct OrderPropertyTests {
             }
         }
 
-        // Act
         let sorted = children.sorted()
         let misordered = sorted.indices.flatMap { earlier in
             sorted.indices.dropFirst(earlier + 1).compactMap { later -> String? in
@@ -113,7 +105,6 @@ struct OrderPropertyTests {
         let byteOrder = SpaceChildOrder(order: SpaceOrderString("B"), timestamp: 9, room: RoomID.make("z"))
             < SpaceChildOrder(order: SpaceOrderString("a"), timestamp: 1, room: RoomID.make("a"))
 
-        // Assert
         #expect(children.count == 186)
         #expect(Set(children).count == children.count)
         #expect(misordered.isEmpty, "\(misordered.prefix(3))")

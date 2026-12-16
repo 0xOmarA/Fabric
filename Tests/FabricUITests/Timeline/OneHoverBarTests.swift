@@ -69,7 +69,6 @@ struct OneHoverBarTests {
     /// edge, in the frame in which it shows.
     @Test(arguments: [CGFloat(456), CGFloat(800)])
     func everyMessageShowsTheSameBarAtTheSameEdge(width: CGFloat) async throws {
-        // Arrange
         let store = try await Self.seeded()
         let window = TimelineWindow(store: store, manualMotion: true)
         window.timeline.environment.reactions.oneClick = true
@@ -84,7 +83,6 @@ struct OneHoverBarTests {
         let expected = Array(timeline.environment.reactions.list.prefix(3)).map { TimelineHoverBar.Cell.emoji($0) }
             + [.addReaction, .replyInThread, .forward, .reply, .more]
 
-        // Act
         var shown: [(id: TimelineRowID, cells: [TimelineHoverBar.Cell], disabled: Int, hidden: Bool, frame: CGRect)] = []
         for id in events {
             guard let row = window.rowViews().values.first(where: { $0.item?.id == id }) else {
@@ -98,7 +96,6 @@ struct OneHoverBarTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(shown.count == events.count, "every message is on screen: \(shown.map(\.id))")
         for entry in shown {
             #expect(!entry.hidden, "\(entry.id): no bar")
@@ -113,7 +110,6 @@ struct OneHoverBarTests {
     /// Forward, Reply and More, with no separator, while the first, second and third reaction shortcuts still find the
     /// recent emoji. Turned on, the bar draws the three before Add Reaction.
     @Test func oneClickReactionsAreOffUntilTurnedOn() async throws {
-        // Arrange
         let store = try await Self.seeded()
         let window = TimelineWindow(store: store, manualMotion: true)
         _ = await window.show(Self.room)
@@ -130,7 +126,6 @@ struct OneHoverBarTests {
         let item = try #require(row.item)
         let actions: [TimelineHoverBar.Cell] = [.addReaction, .replyInThread, .forward, .reply, .more]
 
-        // Act
         pointer.move(to: CGPoint(x: frame.minX + 80, y: frame.midY))
         let offCells = timeline.hoverBar.cells
         let shortcutEmoji = HoverBarCells.cells(for: item, context: timeline.rowContext, recents: reactions.list).cells.filter { !actions.contains($0) }
@@ -141,7 +136,6 @@ struct OneHoverBarTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(offCells == actions, "\(offCells)")
         #expect(TimelineHoverBar.separatorPositions(of: offCells).isEmpty)
         #expect(shortcutEmoji == Array(reactions.list.prefix(3)).map { .emoji($0) }, "\(shortcutEmoji)")
@@ -153,7 +147,6 @@ struct OneHoverBarTests {
     /// its echo, all get the same cells in the same order; in a thread's view Reply in Thread is left out and nothing
     /// else changes; a picture's echo leaves out Forward…, as the stored picture does. Before, every echo got More alone.
     @Test func everyKindAndStateGetsTheCellsOfItsRights() throws {
-        // Arrange
         let context = MessageActionsTests.context()
         let inThread = MessageActionsTests.context(thread: .thread(root: MessageActionsTests.root))
         let header = { (event: String, authorship: FabricPresentation.Authorship, edit: EditMark, authenticity: AuthenticityMark) throws -> TimelineItem in
@@ -179,7 +172,6 @@ struct OneHoverBarTests {
         let full: [TimelineHoverBar.Cell] = recents.map { .emoji($0) } + [.addReaction, .replyInThread, .forward, .reply, .more]
         let allButMore = Set(full.dropLast())
 
-        // Act
         let main = try [
             ("others", others), ("own", own), ("edited", edited), ("encrypted", encrypted), ("queued echo", echo("t-queued", .queued, .message)),
             ("sending echo", echo("t-sending", .sending, .message)), ("sent echo", echo("t-sent", .sent(sentAs), .message)),
@@ -188,7 +180,6 @@ struct OneHoverBarTests {
         let picture = HoverBarCells.cells(for: try echo("t-picture", .sending, .media), context: context, recents: recents).cells
         let sentEcho = HoverBarCells.cells(for: try echo("t-sent", .sent(sentAs), .message), context: context, recents: recents)
 
-        // Assert
         for (name, cells) in main {
             #expect(cells == full, "\(name): \(cells)")
         }

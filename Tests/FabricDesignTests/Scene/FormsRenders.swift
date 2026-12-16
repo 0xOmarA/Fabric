@@ -29,7 +29,6 @@ struct FormsRenders {
     /// and its address field, step 3 with chips, a refused create, an address the server answers as taken, and space
     /// mode's step 2, light and dark; each render reads its step and its buttons.
     @Test func newGroupSheetRendersEachStep() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "forms")
         let people = [
             PersonToken(user: try UserId("@alice:example.org"), name: "Alice Chen"), PersonToken(user: try UserId("@bob:example.org"), name: "Bob Ito"),
@@ -49,7 +48,6 @@ struct FormsRenders {
         ]
         var outputs: [(RenderOutput, [String])] = []
 
-        // Act
         for entry in cases {
             for appearance in RenderSet.a.appearances {
                 let model = CreateRoomModel(
@@ -75,7 +73,6 @@ struct FormsRenders {
             }
         }
 
-        // Assert
         #expect(outputs.count == cases.count * 2)
         for (output, words) in outputs {
             #expect(output.sidecar.render.size.width == 520, "\(output.sidecar.render)")
@@ -89,7 +86,6 @@ struct FormsRenders {
     /// Add People: suggestions open under the field, two chips with a grey one, and the results after Add, light and
     /// dark; each render reads its title and what the state shows.
     @Test func addPeopleSheetRendersSuggestionsChipsAndResults() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "forms")
         let alice = try UserId("@alice:example.org")
         let ava = try UserId("@ava:example.org")
@@ -98,7 +94,6 @@ struct FormsRenders {
         let title = InviteTitle(name: "design-review", glyph: .lock)
         var outputs: [(RenderOutput, [String])] = []
 
-        // Act
         for appearance in RenderSet.a.appearances {
             for state in ["add-people-suggestions", "add-people-chips", "add-people-results"] {
                 let model = InviteModel(
@@ -126,7 +121,6 @@ struct FormsRenders {
             }
         }
 
-        // Assert
         #expect(outputs.count == 6)
         for (output, words) in outputs {
             let lines = RenderedText.texts(in: output.sidecar)
@@ -144,11 +138,9 @@ struct FormsRenders {
 
     /// A successful empty Add People lookup explains how to continue without enabling Add for a partial name.
     @Test func addPeopleRendersAnEmptyDirectoryResult() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "forms")
         let query = "unmatched"
 
-        // Act
         var outputs: [RenderOutput] = []
         for set in [RenderSet.a, .c] {
             for appearance in set.appearances {
@@ -166,7 +158,6 @@ struct FormsRenders {
             }
         }
 
-        // Assert
         #expect(outputs.count == 4)
         for output in outputs {
             let lines = RenderedText.texts(in: output.sidecar)
@@ -185,7 +176,6 @@ struct FormsRenders {
     /// stacked Name and Photo, Who Can Join and Who Can Read History sheets, light and dark; each render reads its
     /// groups, rows and buttons.
     @Test func roomSettingsTabAndItsSheetsRender() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "forms")
         let room = FormsRenderFixtures.room("!design:example.org")
         let settings = RoomSettings(
@@ -195,7 +185,6 @@ struct FormsRenders {
         let rules: [JoinRuleKind] = [.invite, .knock, .publicRoom]
         var outputs: [(RenderOutput, [String])] = []
 
-        // Act
         for appearance in RenderSet.a.appearances {
             for (state, shown, capabilities) in [("settings-admin", settings, LiveCapabilities(.member)), ("settings-read-only", plain, guest)] {
                 let model = RoomSettingsModel(
@@ -228,7 +217,6 @@ struct FormsRenders {
             }
         }
 
-        // Assert
         #expect(outputs.count == 10)
         for (output, words) in outputs {
             let lines = RenderedText.texts(in: output.sidecar)
@@ -243,7 +231,6 @@ struct FormsRenders {
     /// Join All, an empty space, and a space whose conversations have no names or long linked descriptions (the owner's
     /// report of 2026-11-24: never an ID, one line under every name), light and dark.
     @Test func spaceBrowserRendersInTheConversationCard() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "forms")
         let children = FormsRenderFixtures.spaceChildren()
         let cases: [(state: String, children: [SpaceChild], words: [String])] = [
@@ -259,7 +246,6 @@ struct FormsRenders {
         ]
         let absent: [String: [String]] = ["space-browser-names": ["!", ":example.org"]]
 
-        // Act
         let run = try await DesignScene.run(seeding: ShellRenders.parts) { scene, _ in
             let window = try #require(scene.composition.window)
             var outputs: [(RenderOutput, [String], [String])] = []
@@ -283,7 +269,6 @@ struct FormsRenders {
             return outputs
         }
 
-        // Assert
         #expect(run.value.count == cases.count * 2)
         for (output, words, missing) in run.value {
             #expect(PixelSummary(output.criticPixels).distinctColours > 64, "\(output.png.lastPathComponent)")
@@ -302,10 +287,8 @@ struct FormsRenders {
     /// report once one of the joins failed; light and dark, each drawing its own words. The other page and each join
     /// take the scene's clock, so every state is drawn while it lasts.
     @Test func spaceBrowserJoinAllStatesRender() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "forms")
 
-        // Act
         let run = try await DesignScene.run(seeding: ShellRenders.parts) { scene, _ in
             let window = try #require(scene.composition.window)
             let lab = SpaceChild(
@@ -344,7 +327,6 @@ struct FormsRenders {
             return outputs
         }
 
-        // Assert
         #expect(run.value.count == 8)
         for (output, words) in run.value {
             let lines = RenderedText.texts(in: output.sidecar)
@@ -356,7 +338,6 @@ struct FormsRenders {
 
     /// The same preview question as the window. A room without a name or alias must identify its server.
     @Test func joinSheetQuotesTheRoom() throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "forms")
         func room(_ id: String, _ name: String? = nil, _ address: String? = nil, _ count: Int64 = 0) throws -> RoomPreviewSummary {
             RoomPreviewSummary(
@@ -373,7 +354,6 @@ struct FormsRenders {
         ]
         var outputs: [(RenderOutput, String, [String], [String])] = []
 
-        // Act
         for appearance in RenderSet.a.appearances {
             for (state, summary, asking, words, absent) in cases {
                 let question = AppCopy.previewQuestion(summary, asking: asking, account: asking ? try UserId("@noor:example.org") : nil)
@@ -388,7 +368,6 @@ struct FormsRenders {
             }
         }
 
-        // Assert
         for (output, confirm, words, absent) in outputs {
             #expect(output.sidecar.render.size.width == Int(PromptSheet.width), "\(output.sidecar.render)")
             #expect(!RenderedText.buttons(titled: confirm, in: output.sidecar).isEmpty)
@@ -407,11 +386,9 @@ struct FormsRenders {
     /// with a message typed, light and dark, drawn in its popover card (`CardPopover`: Slack's card with its corners, edge,
     /// fill and shadow, no arrow) in a window of its own, the card's shadow margin round it.
     @Test func askToJoinPopoverRenders() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "forms")
         var outputs: [(RenderOutput, [String])] = []
 
-        // Act
         for appearance in RenderSet.a.appearances {
             for (state, message) in [("ask-popover", ""), ("ask-popover-typed", "Hi, I climb on weekends")] {
                 let ask = AskToJoinPopoverController { _ in }
@@ -425,7 +402,6 @@ struct FormsRenders {
             }
         }
 
-        // Assert
         #expect(outputs.count == 4)
         for (output, words) in outputs {
             #expect(output.sidecar.render.size.width == 300 + 2 * Int(CardPopoverFrame.margin), "\(output.sidecar.render)")

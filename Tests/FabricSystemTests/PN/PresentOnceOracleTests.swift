@@ -12,71 +12,56 @@ struct PresentOnceOracleTests {
     /// The first add labels the sender by user ID and alerts; the resolved name comes as a silent update with new
     /// text: one presentation.
     @Test func senderNameResolvedAfterTheAddIsOnePresentation() throws {
-        // Arrange
         let adds = try OracleJournal.adds([
             OracleJournal.request(sender: "@bob:fabric.test", alerting: true), OracleJournal.request(sender: "bob", alerting: false),
         ])
 
-        // Act
         let once = adds.presentOnceWithSilentUpdates(reaching: .revisions(2))
 
-        // Assert
         #expect(once)
     }
 
     /// The inherited first revision added again quietly after the crash, with the same text: a second post, though
     /// silent (an owner records a listed revision 1 without an add, PN 1.8.3 step 5).
     @Test func inheritedRevisionAddedAgainQuietlyIsASecondPost() throws {
-        // Arrange
         let adds = try OracleJournal.adds([
             OracleJournal.request(sender: "bob", alerting: true), OracleJournal.request(sender: "bob", alerting: false),
         ])
 
-        // Act
         let once = adds.presentOnceWithSilentUpdates(reaching: .revisions(1))
 
-        // Assert
         #expect(!once)
     }
 
     /// A later add that alerts again is a second post even when its text changed.
     @Test func laterAlertingAddIsASecondPost() throws {
-        // Arrange
         let adds = try OracleJournal.adds([
             OracleJournal.request(sender: "@bob:fabric.test", alerting: true), OracleJournal.request(sender: "bob", alerting: true),
         ])
 
-        // Act
         let once = adds.presentOnceWithSilentUpdates(reaching: .revisions(2))
 
-        // Assert
         #expect(!once)
     }
 
     /// One message under two identifiers is two notifications, however quiet the second.
     @Test func secondIdentifierForTheMessageIsASecondPost() throws {
-        // Arrange
         let adds = try OracleJournal.adds([
             OracleJournal.request(sender: "@bob:fabric.test", alerting: true),
             OracleJournal.request(sender: "bob", alerting: false, identifier: OracleJournal.otherIdentifier),
         ])
 
-        // Act
         let once = adds.presentOnceWithSilentUpdates(reaching: .revisions(2))
 
-        // Assert
         #expect(!once)
     }
 
     /// A single alerting add is one presentation.
     @Test func singleAddIsOnePresentation() throws {
-        // Arrange
         let adds = try OracleJournal.adds([OracleJournal.request(sender: "bob", alerting: true)])
 
-        // Act
         let once = adds.presentOnceWithSilentUpdates(reaching: .revisions(1))
 
-        // Assert
         #expect(once)
     }
 
@@ -85,63 +70,51 @@ struct PresentOnceOracleTests {
     /// the next pass finds it listed at a later revision and adds it again quietly, in place, with the same text
     /// (PN 1.8.3 step 5, CR-W7-12): one presentation.
     @Test func unrecordedLaterRevisionAddedAgainQuietlyIsOnePresentation() throws {
-        // Arrange
         let adds = try OracleJournal.adds([
             OracleJournal.request(sender: "bob", alerting: false), OracleJournal.request(sender: "bob", alerting: false),
         ])
 
-        // Act
         let once = adds.presentOnceWithSilentUpdates(reaching: .revisions(2))
 
-        // Assert
         #expect(once)
     }
 
     /// Every pass cut before its record (a crash, a quit's cancel, the last pass's bound) leaves one quiet re-add of
     /// the later revision: still one presentation.
     @Test func laterRevisionAddedAgainByEachCutPassIsOnePresentation() throws {
-        // Arrange
         let adds = try OracleJournal.adds([
             OracleJournal.request(sender: "bob", alerting: false), OracleJournal.request(sender: "bob", alerting: false),
             OracleJournal.request(sender: "bob", alerting: false),
         ])
 
-        // Act
         let once = adds.presentOnceWithSilentUpdates(reaching: .revisions(2))
 
-        // Assert
         #expect(once)
     }
 
     /// The update after an alerting first add went unrecorded and is added again quietly with its text: the re-add of
     /// revision 2 (step 5's update case), one presentation.
     @Test func unrecordedUpdateAddedAgainQuietlyIsOnePresentation() throws {
-        // Arrange
         let adds = try OracleJournal.adds([
             OracleJournal.request(sender: "@bob:fabric.test", alerting: true), OracleJournal.request(sender: "bob", alerting: false),
             OracleJournal.request(sender: "bob", alerting: false),
         ])
 
-        // Act
         let once = adds.presentOnceWithSilentUpdates(reaching: .revisions(2))
 
-        // Assert
         #expect(once)
     }
 
     /// Revision 1 found listed and added again, and only then updated: the repeat is revision 1's, a second post,
     /// though the row reached revision 2.
     @Test func firstRevisionAddedAgainBeforeAnUpdateIsASecondPost() throws {
-        // Arrange
         let adds = try OracleJournal.adds([
             OracleJournal.request(sender: "@bob:fabric.test", alerting: true),
             OracleJournal.request(sender: "@bob:fabric.test", alerting: false), OracleJournal.request(sender: "bob", alerting: false),
         ])
 
-        // Act
         let once = adds.presentOnceWithSilentUpdates(reaching: .revisions(2))
 
-        // Assert
         #expect(!once)
     }
 
@@ -149,61 +122,49 @@ struct PresentOnceOracleTests {
     /// which step 5 never does (its quiet re-add repeats only the latest text), so a second post though the row
     /// reached revision 2 and the repeat is not next to the first add.
     @Test func firstRevisionAddedAgainAfterAnUpdateIsASecondPost() throws {
-        // Arrange
         let adds = try OracleJournal.adds([
             OracleJournal.request(sender: "@bob:fabric.test", alerting: true), OracleJournal.request(sender: "bob", alerting: false),
             OracleJournal.request(sender: "@bob:fabric.test", alerting: false),
         ])
 
-        // Act
         let once = adds.presentOnceWithSilentUpdates(reaching: .revisions(2))
 
-        // Assert
         #expect(!once)
     }
 
     /// A message whose row the store no longer holds is judged strictly: a repeated text is a second post.
     @Test func repeatedTextWithoutAStoreRowIsASecondPost() throws {
-        // Arrange
         let adds = try OracleJournal.adds([
             OracleJournal.request(sender: "bob", alerting: false), OracleJournal.request(sender: "bob", alerting: false),
         ])
 
-        // Act
         let once = adds.presentOnceWithSilentUpdates(reaching: .noRow)
 
-        // Assert
         #expect(!once)
     }
 
     /// The store's revisions are looked up by the message's own identifier: another row at revision 2 does not let
     /// this revision-1 row's repeat pass.
     @Test func revisionIsReadForTheMessagesOwnIdentifier() throws {
-        // Arrange
         let adds = try OracleJournal.adds([
             OracleJournal.request(sender: "bob", alerting: true), OracleJournal.request(sender: "bob", alerting: false),
         ])
         let revisions = PresentedRevisions(byIdentifier: [OracleJournal.identifier: 1, OracleJournal.otherIdentifier: 2])
 
-        // Act
         let once = adds.presentOnceWithSilentUpdates(in: revisions)
 
-        // Assert
         #expect(!once)
     }
 
     /// The same journal is one presentation once the store shows the message's own row at revision 2.
     @Test func laterRevisionInTheStoreAllowsTheQuietReAdd() throws {
-        // Arrange
         let adds = try OracleJournal.adds([
             OracleJournal.request(sender: "bob", alerting: true), OracleJournal.request(sender: "bob", alerting: false),
         ])
         let revisions = PresentedRevisions(byIdentifier: [OracleJournal.identifier: 2, OracleJournal.otherIdentifier: 1])
 
-        // Act
         let once = adds.presentOnceWithSilentUpdates(in: revisions)
 
-        // Assert
         #expect(once)
     }
 }

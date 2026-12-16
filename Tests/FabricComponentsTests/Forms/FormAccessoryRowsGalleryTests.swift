@@ -10,7 +10,6 @@ struct FormAccessoryRowsGalleryTests {
     /// A reason with no fix keeps the whole measure. A fix leaves the checkbox below its own sentence.
     @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
     func warningFixStaysWithItsReason(appearance: ComponentGalleryAppearance, offersFix: Bool) throws {
-        // Arrange
         _ = NSApplication.shared
         let row = NSView()
         let mark = NSImageView(image: NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: nil) ?? NSImage())
@@ -31,12 +30,10 @@ struct FormAccessoryRowsGalleryTests {
             row.topAnchor.constraint(equalTo: panel.topAnchor, constant: 16),
         ])
 
-        // Act
         let size = CGSize(width: 464, height: row.fittingSize.height + 32)
         let picture = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in panel })
         try GalleryOutput.frames.save(picture, as: "quit-reason-\(appearance)-\(offersFix)")
 
-        // Assert
         let text = sentence.alignmentRect(forFrame: sentence.frame)
         let option = checkbox.alignmentRect(forFrame: checkbox.frame)
         #expect(text.minX == 22)
@@ -51,7 +48,6 @@ struct FormAccessoryRowsGalleryTests {
     /// Empty and filled requests keep Return's target below the field in the same compact card.
     @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
     func requestActionKeepsItsInset(appearance: ComponentGalleryAppearance, hasText: Bool) throws {
-        // Arrange
         _ = NSApplication.shared
         let root = NSView()
         FormGalleryBackdrop.show(behind: root, appearance: appearance)
@@ -64,11 +60,9 @@ struct FormAccessoryRowsGalleryTests {
         send.heightAnchor.constraint(equalToConstant: 36).isActive = true
         AppKitFormAccessoryRows.installRequest(in: root, field: field, action: send)
 
-        // Act
         let picture = try #require(ComponentGallery.bitmap(size: root.fittingSize, appearance: appearance) { _ in root })
         try GalleryOutput.frames.save(picture, as: "request-card-\(appearance)-\(hasText)")
 
-        // Assert
         #expect(root.frame.width == 300 && field.frame.width == 268)
         #expect(field.frame.maxX == send.frame.maxX && send.frame.maxX == 284)
         #expect(send.frame.minY == 16 && field.frame.minY - send.frame.maxY == 12)
@@ -78,7 +72,6 @@ struct FormAccessoryRowsGalleryTests {
     /// The same row fits long and short names while respecting the control's intrinsic size.
     @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
     func exceptionNamesKeepTheirControlWhenTheyWrap(appearance: ComponentGalleryAppearance, long: Bool) throws {
-        // Arrange
         _ = NSApplication.shared
         let name = long ? "Planning and support conversations for the community workspace" : "Planning"
         let font = NSFont.systemFont(ofSize: 13)
@@ -99,12 +92,10 @@ struct FormAccessoryRowsGalleryTests {
         .padding(10)
         .background(Color(nsColor: .windowBackgroundColor)))
 
-        // Act
         let size = root.fittingSize
         let picture = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in root })
         try GalleryOutput.frames.save(picture, as: "notification-exception-\(appearance)-\(long)")
 
-        // Assert
         #expect(selection.isDescendant(of: root))
         let face = selection.alignmentRect(forFrame: selection.bounds)
         let menu = root.convert(face, from: selection)

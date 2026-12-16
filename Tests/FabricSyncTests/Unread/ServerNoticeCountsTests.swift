@@ -14,15 +14,12 @@ struct ServerNoticeCountsTests {
     /// A text message and a server notice from Alice in a room without the tag: only the text message counts,
     /// and the stored rows equal a rebuild.
     @Test func serverNoticeOutsideTheNoticeRoomDoesNotCount() async throws {
-        // Arrange
         let fixture = try await UnreadFixture.make()
         try await fixture.join(Self.room)
 
-        // Act
         try await fixture.sync(Self.room, [.message("$m1"), Self.serverNotice("$n1")], edges: try UnreadEdges.first())
         let counts = try await fixture.mainCounts(Self.room)
 
-        // Assert
         #expect(counts.unread == .exact(1))
         #expect(counts.notify == .exact(1))
         #expect(try await fixture.auditMatches(Self.room))
@@ -32,17 +29,14 @@ struct ServerNoticeCountsTests {
     /// a server notice it no longer counts (the decrypted payload is read with the same rule as a clear event), and
     /// the stored rows equal a rebuild.
     @Test func decryptedServerNoticeOutsideTheNoticeRoomDoesNotCount() async throws {
-        // Arrange
         let fixture = try await UnreadFixture.make()
         try await fixture.join(Self.room)
         try await fixture.sync(Self.room, [.message("$m1"), .encrypted("$e1")], edges: try UnreadEdges.first())
         let undecryptable = try await fixture.mainCounts(Self.room)
 
-        // Act
         try await fixture.decrypt(try EventId("$e1"), in: Self.room, type: "m.room.message", content: Self.serverNoticeContent)
         let counts = try await fixture.mainCounts(Self.room)
 
-        // Assert
         #expect(undecryptable.unread.value == 2)
         #expect(counts.unread == .exact(1))
         #expect(counts.notify == .exact(1))
@@ -51,17 +45,14 @@ struct ServerNoticeCountsTests {
 
     /// The same decrypted notice in the room tagged `m.server_notice` counts.
     @Test func decryptedServerNoticeInTheNoticeRoomCounts() async throws {
-        // Arrange
         let fixture = try await UnreadFixture.make()
         try await fixture.join(Self.room)
         try await fixture.setRoomAccountData(Self.room, type: "m.tag", content: #"{"tags":{"m.server_notice":{}}}"#)
         try await fixture.sync(Self.room, [.message("$m1"), .encrypted("$e1")], edges: try UnreadEdges.first())
 
-        // Act
         try await fixture.decrypt(try EventId("$e1"), in: Self.room, type: "m.room.message", content: Self.serverNoticeContent)
         let counts = try await fixture.mainCounts(Self.room)
 
-        // Assert
         #expect(counts.unread == .exact(2))
         #expect(counts.notify == .exact(2))
         #expect(try await fixture.auditMatches(Self.room))
@@ -70,12 +61,10 @@ struct ServerNoticeCountsTests {
     /// Tagging the room `m.server_notice` after the notice arrived counts the notice; removing the tag stops
     /// counting it again; each write leaves rows equal to a rebuild.
     @Test func writingTheTagCountsTheRoomsServerNoticesAgain() async throws {
-        // Arrange
         let fixture = try await UnreadFixture.make()
         try await fixture.join(Self.room)
         try await fixture.sync(Self.room, [.message("$m1"), Self.serverNotice("$n1")], edges: try UnreadEdges.first())
 
-        // Act
         try await fixture.setRoomAccountData(Self.room, type: "m.tag", content: #"{"tags":{"m.server_notice":{}}}"#)
         let tagged = try await fixture.mainCounts(Self.room)
         let taggedAudit = try await fixture.auditMatches(Self.room)
@@ -83,7 +72,6 @@ struct ServerNoticeCountsTests {
         let untagged = try await fixture.mainCounts(Self.room)
         let untaggedAudit = try await fixture.auditMatches(Self.room)
 
-        // Assert
         #expect(tagged.unread == .exact(2))
         #expect(tagged.notify == .exact(2))
         #expect(taggedAudit)

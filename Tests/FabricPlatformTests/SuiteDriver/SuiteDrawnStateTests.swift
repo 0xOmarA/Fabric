@@ -9,7 +9,6 @@ struct SuiteDrawnStateTests {
     /// A layer-backed view with a background and a filled ring larger than the view reads both, and a hidden sublayer
     /// reads hidden.
     @Test func backgroundAndShapesAreReadFromTheLayers() throws {
-        // Arrange
         let view = NSView(frame: NSRect(x: 0, y: 0, width: 36, height: 36))
         view.wantsLayer = true
         view.layer?.backgroundColor = NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1).cgColor
@@ -23,10 +22,8 @@ struct SuiteDrawnStateTests {
         view.layer?.addSublayer(ring)
         view.layer?.addSublayer(hidden)
 
-        // Act
         let line = try #require(SuiteDrawnState.read(view, in: []))
 
-        // Assert
         #expect(line["background"] as? [Double] == [1, 0, 0, 1])
         let shapes = try #require(line["sublayers"] as? [[String: Any]])
         #expect(shapes.count == 2)
@@ -37,7 +34,6 @@ struct SuiteDrawnStateTests {
 
     /// A view without a background reads null, and a button's cell leads to the button.
     @Test func noBackgroundReadsNullAndACellLeadsToItsControl() throws {
-        // Arrange
         let button = NSButton(frame: NSRect(x: 0, y: 0, width: 36, height: 36))
         button.wantsLayer = true
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 100, height: 100), styleMask: [.titled], backing: .buffered, defer: true)
@@ -47,11 +43,9 @@ struct SuiteDrawnStateTests {
         window.contentView = content
         let cell = try #require(button.cell)
 
-        // Act
         let line = try #require(SuiteDrawnState.read(cell, in: [window]))
         let lost = SuiteDrawnState.read(cell, in: [])
 
-        // Assert
         #expect(line["class"] as? String == "NSButton")
         #expect(line["background"] is NSNull)
         #expect(lost == nil)
@@ -60,7 +54,6 @@ struct SuiteDrawnStateTests {
     /// The descendant views are listed with their class, hidden state and layer colours, a hidden one as hidden: row K14
     /// tells a message row's selection bar and ring by them, row C6 a picture's box.
     @Test func descendantViewsAreListed() throws {
-        // Arrange
         let row = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 40))
         let bar = NSView(frame: NSRect(x: 0, y: 0, width: 2, height: 40))
         bar.wantsLayer = true
@@ -72,10 +65,8 @@ struct SuiteDrawnStateTests {
         row.addSubview(bar)
         row.addSubview(ring)
 
-        // Act
         let line = try #require(SuiteDrawnState.read(row, in: []))
 
-        // Assert
         let views = try #require(line["views"] as? [[String: Any]])
         #expect(views.count == 2)
         #expect(views[0]["background"] as? [Double] == [0, 1, 0, 1])
@@ -88,7 +79,6 @@ struct SuiteDrawnStateTests {
     /// reads a chosen message's fill, selection bar and ring there, on the row view around the message's element); an
     /// element in no row answers none.
     @Test func anElementInATableRowAnswersTheRowsLook() throws {
-        // Arrange
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 100), styleMask: [.borderless], backing: .buffered, defer: true)
         let content = try #require(window.contentView)
         let row = NSTableRowView(frame: NSRect(x: 0, y: 0, width: 300, height: 40))
@@ -106,11 +96,9 @@ struct SuiteDrawnStateTests {
         let outside = NSView(frame: NSRect(x: 0, y: 50, width: 300, height: 40))
         content.addSubview(outside)
 
-        // Act
         let inRow = try #require(SuiteDrawnState.read(element, in: [window]))
         let alone = try #require(SuiteDrawnState.read(outside, in: [window]))
 
-        // Assert
         let look = try #require(inRow["row"] as? [String: Any])
         let views = try #require(look["views"] as? [[String: Any]])
         #expect(look["class"] as? String == "NSTableRowView")
@@ -123,7 +111,6 @@ struct SuiteDrawnStateTests {
     /// A text field's runs drawn with a background colour are its marks, with their place and text; a field with none
     /// lists none.
     @Test func markedRunsOfTextFieldsAreRead() throws {
-        // Arrange
         let card = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 40))
         let body = NSTextField(labelWithString: "")
         let text = NSMutableAttributedString(string: "we search daily")
@@ -133,10 +120,8 @@ struct SuiteDrawnStateTests {
         card.addSubview(body)
         card.addSubview(plain)
 
-        // Act
         let fields = try #require(SuiteDrawnState.marks(card, in: []))
 
-        // Assert
         #expect(fields.count == 2)
         #expect(fields[0]["text"] as? String == "we search daily")
         let marked = try #require(fields[0]["marked"] as? [[String: Any]])

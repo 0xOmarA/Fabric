@@ -69,17 +69,14 @@ struct L10nPluralFormsTests {
 
     /// The sidebar's section header as VoiceOver reads it, which the real bundle read as "Invitations, 1 conversations".
     @Test func sectionHeaderOfOneConversationIsSingular() {
-        // Arrange
         let section = "Invitations"
 
-        // Act
         let one = [
             L10n.a11yListSectionExpanded(section: section, count: 1, resolver: base),
             L10n.a11yListSectionCollapsed(section: section, count: 1, resolver: base),
         ]
         let others = [0, 2, 21].map { L10n.a11yListSectionExpanded(section: section, count: $0, resolver: base) }
 
-        // Assert
         let invitations = StringsFixtures.isolated(section)
         #expect(one == ["\(invitations), 1 conversation, expanded", "\(invitations), 1 conversation, collapsed"])
         #expect(
@@ -91,10 +88,8 @@ struct L10nPluralFormsTests {
 
     /// Counts in the timeline and the header that are often one: a reply, a person reacting, a member, a year.
     @Test func countsOfOneReadInTheSingularWhereverTheyAppear() {
-        // Arrange
         let reaction = "👍"
 
-        // Act
         let rendered = [
             L10n.actionsReplies(count: 1, resolver: base),
             L10n.a11yThreadReplies(count: 1, resolver: base),
@@ -106,7 +101,6 @@ struct L10nPluralFormsTests {
             L10n.a11yMentionCount(count: 1, resolver: base),
         ]
 
-        // Assert
         #expect(
             rendered == [
                 "1 reply", "1 reply in thread", "1 person reacted with \(StringsFixtures.isolated(reaction))", "1 member",
@@ -116,14 +110,11 @@ struct L10nPluralFormsTests {
 
     /// The counting argument chooses the form; the other arguments keep their positions in every form.
     @Test func countChoosesTheFormAndTheOtherArgumentsStay() {
-        // Arrange
         let sender = UserText("Ada")
 
-        // Act
         let one = L10n.announceNewMessagesFrom(sender: sender, count: 1, resolver: base)
         let five = L10n.announceNewMessagesFrom(sender: sender, count: 5, resolver: base)
 
-        // Assert
         #expect(one == "1 new message from \(StringsFixtures.isolated("Ada"))")
         #expect(five == "5 new messages from \(StringsFixtures.isolated("Ada"))")
     }
@@ -131,18 +122,15 @@ struct L10nPluralFormsTests {
     /// English's rule (CLDR: `one` for a count of exactly one) and Apple's explicit zero, which applies only when the
     /// string has a zero form; every other count takes the base template, the `other` form.
     @Test func formsFollowTheEnglishRuleAndTheExplicitZero() throws {
-        // Arrange
         let zero = try L10nTemplate(parsing: "no files")
         let one = try L10nTemplate(parsing: "%1$d file")
         let withZero = L10nPluralForms(selector: .p1, zero: zero, one: one)
         let withoutZero = L10nPluralForms(selector: .p1, zero: nil, one: one)
         let counts = [0, 1, -1, 2, 11, 21, 101, Int.max, Int.min]
 
-        // Act
         let chosen = counts.map { withZero.template(for: $0) }
         let chosenWithoutZero = counts.map { withoutZero.template(for: $0) }
 
-        // Assert
         #expect(chosen == [zero, one, one, nil, nil, nil, nil, nil, nil])
         #expect(chosenWithoutZero == [nil, one, one, nil, nil, nil, nil, nil, nil])
     }
@@ -150,14 +138,11 @@ struct L10nPluralFormsTests {
     /// Every base string with a count argument either has its forms or is known to read the same for every count, and
     /// a string's `one` form really differs from its `other` form.
     @Test func everyCountStringHasFormsOrReadsTheSameForEveryCount() {
-        // Arrange
         let counted = L10nKey.allCases.filter { key in key.base.placeholders.contains { $0.kind == .integer } }
 
-        // Act
         let withForms = Set(counted.filter { $0.pluralForms != nil })
         let undecided = Set(counted).subtracting(withForms).subtracting(Self.readTheSameForEveryCount)
 
-        // Assert
         #expect(undecided.map(\.rawValue).sorted() == [])
         #expect(withForms.isDisjoint(with: Self.readTheSameForEveryCount))
         #expect(Self.readTheSameForEveryCount.isSubset(of: Set(counted)))
@@ -166,29 +151,23 @@ struct L10nPluralFormsTests {
 
     /// A key with plural forms renders its `other` form, the base, for any count but one.
     @Test func countsOtherThanOneRenderTheBaseTemplate() {
-        // Arrange
         let keys = L10nKey.allCases.filter { $0.pluralForms != nil }
 
-        // Act
         let mismatched = keys.filter { key in
             let arguments = StringsFixtures.sampleArguments(for: key)
             return base.render(key, arguments: arguments) != L10nFormatter.format(key.base, arguments: arguments)
         }
 
-        // Assert
         #expect(keys.count >= 30)
         #expect(mismatched == [])
     }
 
     /// A translation is the translator's text for every count, so it is used in place of the base forms.
     @Test func translationIsUsedInPlaceOfTheBaseForms() {
-        // Arrange
         let resolver = L10nResolver(translations: ["actionsReplies": "Antworten: %1$d"])
 
-        // Act
         let one = L10n.actionsReplies(count: 1, resolver: resolver)
 
-        // Assert
         #expect(one == "Antworten: 1")
     }
 
@@ -196,7 +175,6 @@ struct L10nPluralFormsTests {
     /// forms; read as a translation, that table would put "1 replies" back, so the base language comes from the
     /// compiled base, forms included.
     @Test func bundleTableOfTheBaseLanguageDoesNotHideTheForms() throws {
-        // Arrange
         let directory = try TestScratch.newFolder(named: "strings")
         let english = StringsFixtures.stringsFileText([
             "actionsReplies": "%1$d replies", "a11yListSectionExpanded": "%1$@, %2$d conversations, expanded",
@@ -204,11 +182,9 @@ struct L10nPluralFormsTests {
         let german = StringsFixtures.stringsFileText(["actionsReplies": "%1$d Antworten"])
         let bundle = try StringsFixtures.bundle(in: directory, tables: ["en": english, "de": german])
 
-        // Act
         let preferringEnglish = L10nResolver(bundle: bundle, preferredLanguages: ["en-GB"])
         let preferringGerman = L10nResolver(bundle: bundle, preferredLanguages: ["de"])
 
-        // Assert
         #expect(L10n.actionsReplies(count: 1, resolver: preferringEnglish) == "1 reply")
         #expect(
             L10n.a11yListSectionExpanded(section: "Invitations", count: 1, resolver: preferringEnglish)

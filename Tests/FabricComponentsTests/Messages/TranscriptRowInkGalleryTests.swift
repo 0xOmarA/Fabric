@@ -44,7 +44,6 @@ struct TranscriptRowInkGalleryTests {
     /// Keyboard selection leaves the words readable and exposes the gutter time.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func keyboardSelectionHighlightsTheRowWithoutAlteredText(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 320, height: 48)
         let row = TranscriptRowChrome(frame: CGRect(origin: .zero, size: size))
         let view = TranscriptInkView<Line, Mark>(frame: row.bounds)
@@ -55,7 +54,6 @@ struct TranscriptRowInkGalleryTests {
         let text = Line(text: "Good morning", frame: CGRect(x: 64, y: 14, width: 136, height: 20), showsOnReveal: false)
         let glyph = Mark(frame: CGRect(x: 206, y: 14, width: 20, height: 20))
 
-        // Act
         view.show([time, text], marks: [glyph])
         let before = view.shownLines
         view.reveal = .revealed
@@ -64,7 +62,6 @@ struct TranscriptRowInkGalleryTests {
         let after = view.shownLines
         view.userInterfaceLayoutDirection = .rightToLeft
 
-        // Assert
         #expect(before == [text] && after == [time, text])
         #expect(view.shownLines[0].frame.minX == 260)
         #expect(view.shownMarks[0].frame.minX == 94)

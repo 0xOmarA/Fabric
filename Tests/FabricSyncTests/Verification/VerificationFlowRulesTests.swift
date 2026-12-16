@@ -19,12 +19,10 @@ struct VerificationFlowRulesTests {
     /// nothing is sent on receipt or on Accept, and the user's decline (the band's or the notification's Ignore) sends
     /// one `m.key.verification.cancel` with `m.user` to Bob's device.
     @Test func requestWithoutSupportedMethodWaitsForTheUsersDecline() async throws {
-        // Arrange
         let bench = try await VerificationBench.make()
         try await bench.receive(.request, VerificationBench.request("t1", methods: ["m.unknown.v1"]))
         let flow = try FlowID("t1")
 
-        // Act
         let requested = try await bench.requestedFlows()
         let sentOnReceipt = try await bench.toDeviceSends()
         let accepted = try await bench.write { service, txn throws(StoreFailure) in try service.perform(.accept, on: flow, in: &txn) }
@@ -32,7 +30,6 @@ struct VerificationFlowRulesTests {
         try await bench.write { service, txn throws(StoreFailure) in try service.perform(.cancel, on: flow, in: &txn) }
         let sentOnDecline = try await bench.toDeviceSends()
 
-        // Assert
         #expect(requested.map(\.support) == [.noSupportedMethod])
         #expect(requested.map(\.methods) == [[.unknown("m.unknown.v1")]])
         #expect(sentOnReceipt.isEmpty)
@@ -47,7 +44,6 @@ struct VerificationFlowRulesTests {
     /// Carol asks Dave in a room this account shares, and Dave's ready, start and key follow: this device keeps no flow,
     /// shows nothing and sends nothing.
     @Test func thirdPartyInRoomVerificationCreatesNoFlowAndSendsNothing() async throws {
-        // Arrange
         let bench = try await VerificationBench.make()
         let carol = try UserId("@carol:example.org")
         let dave = try UserId("@dave:example.org")
@@ -58,7 +54,6 @@ struct VerificationFlowRulesTests {
             try VerificationBench.roomEvent("$dave-key", type: "m.key.verification.key", from: dave, device: "DAVEDEV", relatingTo: "$carol-request", content: ["key": "a2V5"]),
         ]
 
-        // Act
         for event in events {
             try await bench.receive(inRoom: event)
         }
@@ -67,7 +62,6 @@ struct VerificationFlowRulesTests {
         let requested = try await bench.requestedFlows()
         let roomSends = try await bench.roomSends()
 
-        // Assert
         #expect(stored == 0)
         #expect(flows.isEmpty)
         #expect(requested.isEmpty)
@@ -77,7 +71,6 @@ struct VerificationFlowRulesTests {
     /// Another device of the user asks Bob in the room, and Bob's ready answers it: this device keeps no flow and sends
     /// nothing, since the request is not its own.
     @Test func peerReadyToAnotherOwnDeviceRequestIsIgnored() async throws {
-        // Arrange
         let bench = try await VerificationBench.make()
         let events = [
             try VerificationBench.roomRequest("$own-request", from: SendHarness.me, device: "OTHERDEV", to: VerificationBench.bob),
@@ -86,14 +79,12 @@ struct VerificationFlowRulesTests {
                 content: ["methods": ["m.sas.v1"]]),
         ]
 
-        // Act
         for event in events {
             try await bench.receive(inRoom: event)
         }
         let stored = try await bench.storedFlowCount()
         let roomSends = try await bench.roomSends()
 
-        // Assert
         #expect(stored == 0)
         #expect(roomSends.isEmpty)
     }
@@ -102,7 +93,6 @@ struct VerificationFlowRulesTests {
     /// Alice's ready for it waits in a placeholder no reader shows; once the request's event ID is recorded the flow
     /// takes the ready and shows as ready. Before any request is queued a ready of Alice opens nothing.
     @Test func readyBeforeOwnRequestIsRecordedWaitsOnlyWhileTheRequestIsOnItsWay() async throws {
-        // Arrange
         let bench = try await VerificationBench.make()
         let early = try VerificationBench.roomEvent(
             "$alice-early", type: "m.key.verification.ready", from: VerificationBench.alice, device: "ALICEDEV", relatingTo: "$unknown",
@@ -111,7 +101,6 @@ struct VerificationFlowRulesTests {
             "$alice-ready", type: "m.key.verification.ready", from: VerificationBench.alice, device: "ALICEDEV", relatingTo: "$own-request",
             content: ["methods": ["m.sas.v1"]])
 
-        // Act
         try await bench.receive(inRoom: early)
         let beforeQueue = try await bench.storedFlowCount()
         let queued = try await bench.write { service, txn throws(StoreFailure) in try service.start(.user(VerificationBench.alice), in: &txn) }
@@ -131,7 +120,6 @@ struct VerificationFlowRulesTests {
         }
         let adopted = try await bench.flows()
 
-        // Assert
         #expect(beforeQueue == 0)
         #expect(queued == .requestedInRoom)
         #expect(pending == [.unrecorded, .absent])
@@ -147,7 +135,6 @@ struct VerificationFlowRulesTests {
     /// DC's send rows report this device's request to Alice as on its way from the moment it is queued until the
     /// server returns its event ID, which records the flow in the same transaction; then no longer.
     @Test func ownRequestIsUnrecordedOnlyUntilItsSendReturns() async throws {
-        // Arrange
         let bench = try await VerificationBench.make()
         let transport = bench.transport
         let request = InRoomVerificationRequest(fromDevice: bench.own.device, methods: [.sasV1], to: VerificationBench.alice)
@@ -157,13 +144,11 @@ struct VerificationFlowRulesTests {
         }
         let send = try #require(try await bench.roomSendIntents().first)
 
-        // Act
         let outcome = await bench.runUntilDone(send)
         let recorded = try await bench.harness.write { txn throws(StoreFailure) in
             try transport.ownRequest(to: VerificationBench.alice, in: VerificationBench.room, in: txn)
         }
 
-        // Assert
         #expect(queued == .unrecorded)
         #expect(outcome == .succeeded)
         #expect(recorded == .absent)
@@ -172,17 +157,14 @@ struct VerificationFlowRulesTests {
     /// Bob's device sends a second to-device request while the first is open: both flows end cancelled with the cause
     /// `repeatedAttempt`, and each gets its own `m.unexpected_message` cancel.
     @Test func secondRequestFromSameDeviceCancelsBoth() async throws {
-        // Arrange
         let bench = try await VerificationBench.make()
         try await bench.receive(.request, VerificationBench.request("t1"))
 
-        // Act
         try await bench.receive(.request, VerificationBench.request("t2"))
         let first = try await bench.phase("t1")
         let second = try await bench.phase("t2")
         let sends = try await bench.toDeviceSends()
 
-        // Assert
         let repeated = VerificationPhase.done(.cancelled(by: .local(.repeatedAttempt), code: .unexpectedMessage))
         #expect(first == repeated)
         #expect(second == repeated)
@@ -194,18 +176,15 @@ struct VerificationFlowRulesTests {
     /// Bob's device asks in the room and then by to-device message: both attempts are cancelled, the in-room one by a
     /// cancel relating to its request.
     @Test func inRoomAndToDeviceRequestsFromSameDeviceCancelBoth() async throws {
-        // Arrange
         let bench = try await VerificationBench.make()
         try await bench.receive(inRoom: try VerificationBench.roomRequest("$bob-request", from: VerificationBench.bob, device: "BOBDEV", to: SendHarness.me))
 
-        // Act
         try await bench.receive(.request, VerificationBench.request("t1"))
         let inRoom = try await bench.phase("$bob-request")
         let toDevice = try await bench.phase("t1")
         let roomSends = try await bench.roomSends()
         let toDeviceSends = try await bench.toDeviceSends()
 
-        // Assert
         let repeated = VerificationPhase.done(.cancelled(by: .local(.repeatedAttempt), code: .unexpectedMessage))
         #expect(inRoom == repeated)
         #expect(toDevice == repeated)
@@ -220,18 +199,15 @@ struct VerificationFlowRulesTests {
     /// the reader lists the one received last first (the one a single prompt offers), though its old timestamp gives it
     /// the earlier prompt deadline.
     @Test func requestsFromTwoDevicesOfOneUserStayOpen() async throws {
-        // Arrange
         let bench = try await VerificationBench.make()
         let start = VerificationBench.start
         try await bench.receive(.request, VerificationBench.request("t1", device: VerificationBench.bobDevice, timestamp: start))
         bench.clock.set(start.advanced(by: .seconds(30)))
 
-        // Act
         try await bench.receive(.request, VerificationBench.request("t2", device: VerificationBench.bobPhone, timestamp: start.advanced(by: .seconds(-570))))
         let requested = try await bench.requestedFlows()
         let sends = try await bench.toDeviceSends()
 
-        // Assert
         #expect(requested.map(\.id.rawValue) == ["t2", "t1"])
         #expect(requested.map(\.expiresAt) == [start.advanced(by: .seconds(30)), start.advanced(by: .seconds(120))])
         #expect(sends.isEmpty)
@@ -239,17 +215,14 @@ struct VerificationFlowRulesTests {
 
     /// Bob cancels his first request and asks again: the new request is not a repeat and waits for the user.
     @Test func requestAfterEarlierFlowEndedIsAccepted() async throws {
-        // Arrange
         let bench = try await VerificationBench.make()
         try await bench.receive(.request, VerificationBench.request("t1"))
         try await bench.receive(.cancel, VerificationBench.cancel("t1", code: "m.user"))
 
-        // Act
         try await bench.receive(.request, VerificationBench.request("t2"))
         let requested = try await bench.requestedFlows()
         let sends = try await bench.toDeviceSends()
 
-        // Assert
         #expect(requested.map(\.id.rawValue) == ["t2"])
         #expect(sends.isEmpty)
     }
@@ -257,7 +230,6 @@ struct VerificationFlowRulesTests {
     /// Bob's in-room request is answered by another device of the user (its ready in the room): the flow here ends as
     /// answered elsewhere and nothing is sent; to-device, Bob's `m.accepted` cancel ends it the same way.
     @Test func requestAnsweredOnAnotherOwnDeviceEndsWithoutAWord() async throws {
-        // Arrange
         let bench = try await VerificationBench.make()
         try await bench.receive(inRoom: try VerificationBench.roomRequest("$bob-request", from: VerificationBench.bob, device: "BOBDEV", to: SendHarness.me))
         try await bench.receive(.request, VerificationBench.request("t1", device: VerificationBench.bobPhone))
@@ -265,7 +237,6 @@ struct VerificationFlowRulesTests {
             "$own-ready", type: "m.key.verification.ready", from: SendHarness.me, device: "OTHERDEV", relatingTo: "$bob-request",
             content: ["methods": ["m.sas.v1"]])
 
-        // Act
         try await bench.receive(inRoom: otherDeviceReady)
         try await bench.receive(.cancel, VerificationBench.cancel("t1", code: "m.accepted"))
         let inRoom = try await bench.phase("$bob-request")
@@ -273,7 +244,6 @@ struct VerificationFlowRulesTests {
         let roomSends = try await bench.roomSends()
         let toDeviceSends = try await bench.toDeviceSends()
 
-        // Assert
         #expect(inRoom == .done(.cancelled(by: .peer, code: .accepted)))
         #expect(toDevice == .done(.cancelled(by: .peer, code: .accepted)))
         #expect(roomSends.isEmpty)

@@ -21,7 +21,6 @@ struct HoverBarReachTests {
     /// a few pixels before it must not move the target to the preceding message.
     @Test(arguments: PointerPath.Order.allCases, [LayoutDirection.leftToRight, .rightToLeft])
     func aimingAcrossTheRowLineReachesTheIntendedMessage(order: PointerPath.Order, direction: LayoutDirection) async throws {
-        // Arrange
         let scene = try await HoverScene.make(direction: direction)
         let pointer = PointerPath(window: scene.window.window, order: order)
         pointer.move(to: scene.inLowerRowAwayFromBar)
@@ -29,7 +28,6 @@ struct HoverBarReachTests {
         let edge = direction == .leftToRight ? bar.minX : bar.maxX
         let sign: CGFloat = direction == .leftToRight ? 1 : -1
 
-        // Act
         pointer.move(to: CGPoint(x: edge - sign * 75, y: scene.line - 3))
         pointer.move(to: CGPoint(x: edge - sign * 41, y: scene.line + 1))
         let crossing = scene.state()
@@ -43,7 +41,6 @@ struct HoverBarReachTests {
         let action = scene.window.actions.performed.last
         await scene.close()
 
-        // Assert
         #expect(crossing == scene.hoveredLower)
         #expect(destination == scene.hoveredLower)
         #expect(action == PerformedAction(action: .reply, row: scene.lower.id))
@@ -51,13 +48,11 @@ struct HoverBarReachTests {
 
     @Test(arguments: ["stop", "reverse", "vertical"])
     func theBarDoesNotTrapThePointerWhenMovingToAnotherMessage(_ path: String) async throws {
-        // Arrange
         let scene = try await HoverScene.make(direction: .leftToRight)
         let pointer = PointerPath(window: scene.window.window)
         pointer.move(to: scene.inLowerRowAwayFromBar)
         let x = scene.barFrame().minX - 60
 
-        // Act
         pointer.move(to: CGPoint(x: x, y: scene.line - 3))
         if path == "vertical" {
             pointer.move(to: CGPoint(x: x, y: scene.line + 2))
@@ -73,12 +68,10 @@ struct HoverBarReachTests {
         let state = scene.state()
         await scene.close()
 
-        // Assert
         #expect(state == scene.hoveredUpper)
     }
 
     @Test func unrelatedTrackingAreaChangesCannotTakeTheHover() async throws {
-        // Arrange
         let scene = try await HoverScene.make(direction: .leftToRight)
         let pointer = PointerPath(window: scene.window.window)
         pointer.move(to: scene.inLowerRowAwayFromBar)
@@ -86,13 +79,11 @@ struct HoverBarReachTests {
         let timeline = scene.window.timeline
         let above = CGPoint(x: bar.minX - 42, y: scene.line + 4)
 
-        // Act
         let entry = timeline.pointerPlace(at: above, crossing: .enteredBar)
         let staleRow = timeline.pointerPlace(at: above, crossing: .entered(try #require(scene.row(scene.lower))))
         let exit = timeline.pointerPlace(at: CGPoint(x: bar.midX, y: scene.line + 4), crossing: .leftBar)
         await scene.close()
 
-        // Assert
         #expect(entry == .row(scene.upper.id))
         #expect(staleRow == .row(scene.upper.id))
         #expect(exit == .bar)
@@ -103,7 +94,6 @@ struct HoverBarReachTests {
     /// message); before, it shrank to More alone and moved aside to clear the text.
     @Test(arguments: [LayoutDirection.leftToRight, .rightToLeft])
     func aNarrowTranscriptKeepsTheWholeBarAtTheTrailingEdge(direction: LayoutDirection) async throws {
-        // Arrange
         let content = #"{"msgtype":"m.text","body":"The preceding message is still fully legible."}"#
         let scene = try await HoverScene.make(direction: direction, contents: [0: content], width: 456)
         let upper = try #require(scene.row(scene.upper))
@@ -117,7 +107,6 @@ struct HoverBarReachTests {
         let x = direction == .rightToLeft ? viewport.minX + inset : viewport.maxX - inset - width
         let preferred = CGRect(x: x, y: scene.line + FabricMetric[.hoverBarRise] - TimelineHoverBar.height, width: width, height: TimelineHoverBar.height)
 
-        // Act
         let pointer = PointerPath(window: scene.window.window)
         pointer.move(to: scene.inLowerRowAwayFromBar)
         let frame = scene.barFrame()
@@ -125,7 +114,6 @@ struct HoverBarReachTests {
         let cells = timeline.hoverBar.cells
         await scene.close()
 
-        // Assert
         #expect(ink.contains { preferred.intersects($0) }, "preferred \(preferred), message ink \(ink)")
         #expect(!isHidden)
         #expect(frame == preferred, "placed \(frame), wanted \(preferred)")
@@ -138,7 +126,6 @@ struct HoverBarReachTests {
     /// at its top acts on the bar's message.
     @Test(arguments: PointerPath.Order.allCases, [LayoutDirection.leftToRight, .rightToLeft])
     func barStaysAcrossTheRowLineAndItsTopHalfActsOnItsMessage(order: PointerPath.Order, direction: LayoutDirection) async throws {
-        // Arrange
         let scene = try await HoverScene.make(direction: direction)
         let pointer = PointerPath(window: scene.window.window, order: order)
         pointer.move(to: scene.inLowerRowAwayFromBar)
@@ -147,7 +134,6 @@ struct HoverBarReachTests {
         let x = cell.midX
         let line = scene.line
 
-        // Act
         var seen: [String] = []
         for (name, y) in [("below the bar", bar.minY - 3), ("bar's lower half", line - 4), ("bar's upper half", line + 4), ("cell's top", cell.maxY - 1)] {
             pointer.move(to: CGPoint(x: x, y: y))
@@ -165,7 +151,6 @@ struct HoverBarReachTests {
         let performed = scene.window.actions.performed
         await scene.close()
 
-        // Assert
         let expected = scene.hoveredLower
         #expect(seen.allSatisfy { $0.hasSuffix(expected) }, "\(seen)")
         #expect(barAfter == bar, "bar moved from \(bar) to \(barAfter)")
@@ -179,7 +164,6 @@ struct HoverBarReachTests {
     /// Leaving the bar upward, over the row before, hands that row the hover at once and the bar moves above it.
     @Test(arguments: PointerPath.Order.allCases, [LayoutDirection.leftToRight, .rightToLeft])
     func leavingTheBarUpwardHoversTheRowAbove(order: PointerPath.Order, direction: LayoutDirection) async throws {
-        // Arrange
         let scene = try await HoverScene.make(direction: direction)
         let pointer = PointerPath(window: scene.window.window, order: order)
         pointer.move(to: scene.inLowerRowAwayFromBar)
@@ -189,14 +173,12 @@ struct HoverBarReachTests {
         pointer.move(to: CGPoint(x: x, y: bar.maxY - 2))
         let held = (state: scene.state(), bar: scene.barFrame())
 
-        // Act
         pointer.move(to: CGPoint(x: x, y: bar.maxY + 2))
         let state = scene.state()
         let moved = scene.barFrame()
         let upperTop = scene.upperRowFrame().maxY
         await scene.close()
 
-        // Assert
         #expect(held.state == scene.hoveredLower && held.bar == bar, "before leaving: \(held)")
         #expect(state == scene.hoveredUpper, "\(state)")
         #expect(abs(moved.maxY - (upperTop + FabricMetric[.hoverBarRise])) < 0.5 || abs(moved.maxY - (upperTop - 8)) < 0.5, "\(moved), row top \(upperTop)")
@@ -207,7 +189,6 @@ struct HoverBarReachTests {
     /// pointer leaves past the bar's end nearest the card's edge: its trailing end, the left in a right-to-left language.
     @Test(arguments: PointerPath.Order.allCases, [LayoutDirection.leftToRight, .rightToLeft])
     func leavingTheBarSidewaysFollowsWhatIsUnderThePointer(order: PointerPath.Order, direction: LayoutDirection) async throws {
-        // Arrange
         let scene = try await HoverScene.make(direction: direction)
         let pointer = PointerPath(window: scene.window.window, order: order)
         pointer.move(to: scene.inLowerRowAwayFromBar)
@@ -216,7 +197,6 @@ struct HoverBarReachTests {
         let outside = direction == .leftToRight ? bar.maxX + 4 : bar.minX - 4
         let beyondWindow = direction == .leftToRight ? scene.window.window.frame.width + 20 : -20
 
-        // Act
         pointer.move(to: CGPoint(x: inside, y: scene.line - 4))
         pointer.move(to: CGPoint(x: outside, y: scene.line - 4))
         let besideOwnRow = (scene.state(), scene.barFrame())
@@ -233,7 +213,6 @@ struct HoverBarReachTests {
         let gone = (scene.state(), scene.window.timeline.hoverBar.isHidden)
         await scene.close()
 
-        // Assert
         #expect(besideOwnRow.0 == scene.hoveredLower && besideOwnRow.1 == bar, "\(besideOwnRow)")
         #expect(overRowAbove.0 == scene.hoveredLower && overRowAbove.1 == bar, "in the bar over the row above: \(overRowAbove)")
         #expect(besideRowAbove == scene.hoveredUpper, "\(besideRowAbove)")
@@ -247,7 +226,6 @@ struct HoverBarReachTests {
     /// row now under it takes the hover and the bar at once, none sticking to the message that scrolled away.
     @Test(arguments: [LayoutDirection.leftToRight, .rightToLeft])
     func scrollingUnderARestingPointerHoversWhatIsUnderIt(direction: LayoutDirection) async throws {
-        // Arrange
         let scene = try await HoverScene.make(direction: direction, messages: 40)
         let pointer = PointerPath(window: scene.window.window, order: .exitsFirst)
         pointer.move(to: scene.inLowerRowAwayFromBar)
@@ -258,7 +236,6 @@ struct HoverBarReachTests {
         scene.window.timeline.pointerSource = { resting }
         let before = (state: scene.state(), lower: scene.lowerRowFrame())
 
-        // Act
         scene.scroll(by: 6)
         let small = (state: scene.state(), bar: scene.barFrame(), lower: scene.lowerRowFrame())
         scene.scroll(by: 160)
@@ -266,7 +243,6 @@ struct HoverBarReachTests {
         let underFrame = long.under.map(scene.frame(of:)) ?? .null
         await scene.close()
 
-        // Assert
         #expect(before.state == scene.hoveredLower, "\(before.state)")
         #expect(small.state == scene.hoveredLower, "\(small.state)")
         #expect(small.lower.minY != before.lower.minY, "the small scroll moved the rows")
@@ -283,12 +259,10 @@ struct HoverBarReachTests {
     /// each and only the reacted message's 👀 draws pressed (C51).
     @Test(arguments: [LayoutDirection.leftToRight, .rightToLeft])
     func barDrawsPressedTheReactionsOfItsOwnMessage(direction: LayoutDirection) async throws {
-        // Arrange
         let scene = try await HoverScene.make(direction: direction, ownReaction: "👀")
         let pointer = PointerPath(window: scene.window.window, order: .exitsFirst)
         let upper = scene.upperRowFrame()
 
-        // Act
         var seen: [String] = []
         for (name, point) in [
             ("lower", scene.inLowerRowAwayFromBar), ("upper", CGPoint(x: upper.midX, y: upper.maxY - 4)), ("lower again", scene.inLowerRowAwayFromBar),
@@ -299,7 +273,6 @@ struct HoverBarReachTests {
         }
         await scene.close()
 
-        // Assert
         #expect(
             seen == [
                 "lower: \(scene.hoveredLower), pressed []", "upper: \(scene.hoveredUpper), pressed [\"👀\"]",

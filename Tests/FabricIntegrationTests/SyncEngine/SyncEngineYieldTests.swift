@@ -23,7 +23,6 @@ struct SyncEngineYieldTests {
     @Test
     func yieldBeforeFirstByteCancelsAtOnce() async throws {
         try await EngineFixture.with(proxyClock: .virtual) { fixture in
-            // Arrange
             _ = try await fixture.createRoom(name: "Yield")
             let owner = try await fixture.acquire()
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.streaming(snapshot) }
@@ -35,13 +34,11 @@ struct SyncEngineYieldTests {
             try await fixture.net.proxy.reached(.blackHoles, 1)
             let clockBefore = fixture.net.clocks.continuous.now
 
-            // Act
             stop.request(.requested)
             let reason = try await task.value.get()
             let clockAfter = fixture.net.clocks.continuous.now
             let after = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.token(snapshot) }
 
-            // Assert
             #expect(reason == .requested)
             #expect(clockAfter == clockBefore)
             #expect(after == position)
@@ -61,7 +58,6 @@ struct SyncEngineYieldTests {
     @Test
     func yieldBeforeFirstByteIgnoresPreviousEngineLongPollArrivingLate() async throws {
         try await EngineFixture.with(proxyClock: .virtual) { fixture in
-            // Arrange
             let room = try await fixture.createRoom(name: "Late")
             let owner = try await fixture.acquire()
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.streaming(snapshot) }
@@ -84,7 +80,6 @@ struct SyncEngineYieldTests {
                 entry.path == Self.syncPath && entry.index != earlier.index && entry.index != tagged.index
             }
 
-            // Act
             stop.request(.requested)
             let reason = try await task.value.get()
             let after = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.token(snapshot) }
@@ -96,7 +91,6 @@ struct SyncEngineYieldTests {
             _ = await late.result
             _ = await untagged.result
 
-            // Assert
             #expect(earlier.query[Self.lateLongPollMarkerName] == nil && earlier.query["timeout"] == "30000", "the untagged late long poll: \(earlier)")
             #expect(released >= 2)
             #expect(Self.ruleFaults(of: engines) == ["black_hole"], "the engine's first request took the black hole: \(engines)")
@@ -115,7 +109,6 @@ struct SyncEngineYieldTests {
     @Test
     func yieldWhileTheResponseFlowsFinishesItsLastUnitWithoutAnotherRequest() async throws {
         try await EngineFixture.with(proxyClock: .virtual) { fixture in
-            // Arrange
             let room = try await fixture.createRoom(name: "Flowing")
             let owner = try await fixture.acquire()
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.streaming(snapshot) }
@@ -133,13 +126,11 @@ struct SyncEngineYieldTests {
             let task = owner.startTracked(owner.parts(sender: recorder, observer: observer), stop: stop)
             await observer.untilByteReports(atLeast: 1)
 
-            // Act
             stop.request(.requested)
             try await fixture.net.proxy.advanceClock(by: .seconds(120))
             let reason = try await task.value.get()
             let placed = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.placed(last, in: room, snapshot) }
 
-            // Assert
             #expect(reason == .requested)
             #expect(placed)
             #expect(recorder.syncs == [Self.freshEngineRequest(from: position)])

@@ -16,7 +16,6 @@ struct InboundSessionMergeRuleTests {
     /// ratchet is refused: the held copy keeps index 5, Bob's next message still decrypts, and the earlier messages stay
     /// closed rather than turning into undecryptable garbage.
     @Test func aLowerCopyWhoseRatchetDoesNotLeadToTheHeldOneIsRefused() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make()
         let bob = try UserId("@bob:fabric.test")
         let creator = try UnitCreator.of(bob)
@@ -28,13 +27,11 @@ struct InboundSessionMergeRuleTests {
         let parts = (0..<MegolmRatchet.length).map { _ in UInt8.random(in: 0...255) }
         let forged = MegolmOutboundState(ratchet: try MegolmRatchet(parts: SecretBytes(parts), index: MessageIndex(0)), signingKey: real.signingKey)
 
-        // Act
         let delivery = try await unit.deliver(forged, at: 0, creator: creator, provenance: .backup(try BackupVersion("1")))
         let next = try await unit.events(["$m7:fabric.test"], from: bob, session: &session)
         _ = try await unit.decrypt(early + next)
         let reads = try await Self.reads(early + next, in: unit)
 
-        // Assert
         #expect(delivery.rejected == 1)
         #expect(delivery.improved == 0)
         #expect(reads.prefix(5).allSatisfy { $0 == .closed }, "\(reads)")
@@ -44,7 +41,6 @@ struct InboundSessionMergeRuleTests {
     /// Bob's session is held from index 5. The real ratchet from index 0, delivered as Mallory's (another sender), is
     /// refused: a copy may only extend a session its own sender created, so Bob's earlier messages stay closed.
     @Test func aLowerCopyFromAnotherSenderIsRefused() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make()
         let bob = try UserId("@bob:fabric.test")
         let real = try Megolm.newOutbound()
@@ -53,13 +49,11 @@ struct InboundSessionMergeRuleTests {
         _ = try await unit.deliver(real, at: 5, creator: try UnitCreator.of(bob), provenance: .backup(try BackupVersion("1")))
         _ = try await unit.decrypt(early)
 
-        // Act
         let delivery = try await unit.deliver(
             real, at: 0, creator: try UnitCreator.of(try UserId("@mallory:fabric.test")), provenance: .backup(try BackupVersion("1")))
         _ = try await unit.decrypt(early)
         let reads = try await Self.reads(early, in: unit)
 
-        // Assert
         #expect(delivery.rejected == 1)
         #expect(reads.prefix(5).allSatisfy { $0 == .closed }, "\(reads)")
         #expect(reads.suffix(2).allSatisfy { $0 == .open }, "\(reads)")

@@ -19,7 +19,6 @@ struct ServerTimeIntegrationTests {
     @Test
     func serverInstantNeverDerivesFromEventTimestamps() async throws {
         try await E2EEScenario.with(proxyClock: .virtual) { scenario in
-            // Arrange
             let tenYears = Duration.seconds(10 * 365 * 86_400)
             try await scenario.proxy.setServerTime(age: .asServed, date: .fromVirtualClock)
             try await scenario.proxy.setProfiles([.skewedAge(age: .seconds(7_200), timestamp: tenYears, date: nil)])
@@ -31,7 +30,6 @@ struct ServerTimeIntegrationTests {
             let keys = KeyMaintenance(creator: scenario.device.creator)
             let tracker = DeviceTracker(creator: scenario.device.creator)
 
-            // Act
             let application = try await scenario.device.sync()
             try await scenario.device.store.write { txn throws(StoreFailure) in
                 _ = try keys.requestUpload(.replenish(.rotate), in: &txn)
@@ -39,7 +37,6 @@ struct ServerTimeIntegrationTests {
             }
             try await scenario.device.settle()
 
-            // Assert
             guard case .known(let served) = application.serverTime else {
                 Issue.record("the sync carried no Date: \(application.serverTime)")
                 return

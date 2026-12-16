@@ -8,16 +8,13 @@ struct ProgrammaticViewTests {
     /// With a failable designated initializer in the superclass, Swift tries to destroy the
     /// uninitialized existential in each subclass when decoding fails, crashing instead of returning nil.
     @Test func decodingFailsBeforeTouchingSubclassStorage() {
-        // Arrange
         let view: NSView.Type = type(of: Content(content: "label"))
         let controller: NSViewController.Type = type(of: Controller(content: "account"))
         let coder = NSCoder()
 
-        // Act
         let decodedView = view.init(coder: coder)
         let decodedController = controller.init(coder: coder)
 
-        // Assert
         #expect(decodedView == nil)
         #expect(decodedController == nil)
     }

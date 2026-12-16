@@ -22,7 +22,6 @@ struct ReplyKindQuoteTests {
 
     /// Bob answers Alice's question with an image: the image row quotes her text.
     @Test func imageReplyCarriesItsQuote() async throws {
-        // Arrange
         let store = try await Self.storeWithTarget()
         try await store.sync([
             TestMessage(
@@ -31,19 +30,16 @@ struct ReplyKindQuoteTests {
                 at: 1_700_000_200_000)
         ])
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let reply = timeline.content(of: "$reply")?.reply
         await store.release()
 
-        // Assert
         #expect(Self.quotedText(reply) == "lunch at noon?")
         #expect(timeline.content(of: "$reply")?.mediaItem?.kind == .image)
     }
 
     /// Bob answers with a sticker (`m.sticker` carries relations like a message): the sticker row quotes her text.
     @Test func stickerReplyCarriesItsQuote() async throws {
-        // Arrange
         let store = try await Self.storeWithTarget()
         try await store.sync([
             TestMessage(
@@ -52,19 +48,16 @@ struct ReplyKindQuoteTests {
                 at: 1_700_000_200_000)
         ])
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let reply = timeline.content(of: "$reply")?.reply
         await store.release()
 
-        // Assert
         #expect(Self.quotedText(reply) == "lunch at noon?")
         #expect(timeline.content(of: "$reply")?.mediaItem?.kind == .sticker)
     }
 
     /// Bob answers with a location: the location row quotes her text.
     @Test func locationReplyCarriesItsQuote() async throws {
-        // Arrange
         let store = try await Self.storeWithTarget()
         try await store.sync([
             TestMessage(
@@ -73,12 +66,10 @@ struct ReplyKindQuoteTests {
                 at: 1_700_000_200_000)
         ])
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let content = timeline.content(of: "$reply")
         await store.release()
 
-        // Assert
         #expect(Self.quotedText(content?.reply) == "lunch at noon?")
         guard case .location(let location)? = content else {
             Issue.record("the reply is not a location row: \(String(describing: content))")
@@ -89,7 +80,6 @@ struct ReplyKindQuoteTests {
 
     /// Bob answers with a poll: the poll row quotes her text.
     @Test func pollReplyCarriesItsQuote() async throws {
-        // Arrange
         let store = try await Self.storeWithTarget()
         try await store.sync([
             TestMessage(
@@ -98,12 +88,10 @@ struct ReplyKindQuoteTests {
                 at: 1_700_000_200_000)
         ])
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let content = timeline.content(of: "$reply")
         await store.release()
 
-        // Assert
         #expect(Self.quotedText(content?.reply) == "lunch at noon?")
         guard case .poll(let poll)? = content else {
             Issue.record("the reply is not a poll row: \(String(describing: content))")
@@ -115,7 +103,6 @@ struct ReplyKindQuoteTests {
     /// Only Bob's image reply is stored: its quote is a loading placeholder, the model fetches the target once by ID, and
     /// the quote then resolves to Alice's text.
     @Test func mediaReplyToUnstoredEventFetchesTheTargetOnce() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Kinds", members: [PresentationStore.alice, PresentationStore.bob])
         try await store.sync([
@@ -129,14 +116,12 @@ struct ReplyKindQuoteTests {
                 #"{"event_id":"$target","room_id":"!kinds:example.org","type":"m.room.message","sender":"@alice:example.org","origin_server_ts":1700000100000,"content":{"msgtype":"m.text","body":"lunch at noon?"}}"#
         ])
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room, events: store.loader(server: server))
         let placeholder = timeline.content(of: "$reply")?.reply
         await timeline.frames.run { Self.quoted(timeline.content(of: "$reply")?.reply)?.target != .missing(.fetching) }
         let resolved = timeline.content(of: "$reply")?.reply
         await store.release()
 
-        // Assert
         #expect(Self.quoted(placeholder)?.event == Self.target)
         #expect(Self.quoted(placeholder)?.target == .missing(.fetching))
         #expect(Self.quotedText(resolved) == "lunch at noon?")
@@ -148,16 +133,13 @@ struct ReplyKindQuoteTests {
     /// fallback reply (`threadFallbackReplyQuotesNothing`) quotes nothing, so the two together fail when the flag check
     /// or the thread check is dropped.
     @Test func inThreadReplyWithoutFallbackFlagQuotesItsTarget() async throws {
-        // Arrange
         let store = try await Self.storeWithThread(
             reply: #"{"msgtype":"m.text","body":"yes, that one","m.relates_to":{"rel_type":"m.thread","event_id":"$root","m.in_reply_to":{"event_id":"$q"}}}"#)
 
-        // Act
         let thread = await TimelineProbe.open(store, room: Self.room, thread: .thread(root: try EventId("$root")))
         let reply = thread.content(of: "$inthread")?.reply
         await store.release()
 
-        // Assert
         #expect(Self.quotedText(reply) == "the blue one?")
         if case .to(let quote)? = reply {
             #expect(quote.event == (try EventId("$q")))
@@ -166,16 +148,13 @@ struct ReplyKindQuoteTests {
 
     /// The same reply with `is_falling_back: false` quotes the thread message too.
     @Test func inThreadReplyWithFallbackFalseQuotesItsTarget() async throws {
-        // Arrange
         let store = try await Self.storeWithThread(
             reply: #"{"msgtype":"m.text","body":"yes, that one","m.relates_to":{"rel_type":"m.thread","event_id":"$root","is_falling_back":false,"m.in_reply_to":{"event_id":"$q"}}}"#)
 
-        // Act
         let thread = await TimelineProbe.open(store, room: Self.room, thread: .thread(root: try EventId("$root")))
         let reply = thread.content(of: "$inthread")?.reply
         await store.release()
 
-        // Assert
         #expect(Self.quotedText(reply) == "the blue one?")
         if case .to(let quote)? = reply {
             #expect(quote.event == (try EventId("$q")))

@@ -23,14 +23,11 @@ struct AgentAccessGuiReportTests {
     /// AA-B1's bundled-agent leg (`access.bundled.idle`): the CPU share in parts per million and the footprint after the
     /// window, with the preference on and off, and their difference against the 0.35 MB target.
     @Test func bundledAgentIdleWithAndWithoutAccessReport() async throws {
-        // Arrange
         let window: Duration = .seconds(600)
 
-        // Act
         let off = try await BundledIdleRun.measure(.off, window: window)
         let on = try await BundledIdleRun.measure(.on, window: window)
 
-        // Assert
         #expect(on.pid > 0 && off.pid > 0)
         try ReportRun.record(try ReportFigure(scenario: "access.bundled.idle.cpuOff", unit: .partsPerMillion, samples: [off.cpuPartsPerMillion]))
         try ReportRun.record(
@@ -48,10 +45,8 @@ struct AgentAccessGuiReportTests {
     /// answered, the bridge's footprint after each (against 6 MB) and the time from stdin's end to its exit (against
     /// 100 ms).
     @Test func bundledBridgeFootprintRoundTripAndExitReport() async throws {
-        // Arrange
         let megabyte: Int64 = 1_024 * 1_024
 
-        // Act
         let measured = try await BundledAgentScenario.with(agentAccess: .on) { context in
             _ = try await context.root.waitForPhase(.running, build: context.bundle.build)
             let bridge = try BundledBridge(context.bundle.bridge)
@@ -76,7 +71,6 @@ struct AgentAccessGuiReportTests {
                 footprints: [afterTrips, afterUpload], exit: exit)
         }
 
-        // Assert
         #expect(measured.answeredOwnID == 200)
         #expect(measured.uploadAnswered)
         try ReportRun.record(

@@ -12,7 +12,6 @@ struct ExchangeEffectsTests {
     /// homeserver online. The backoff is probed by reads of the same key that skip the breaker, so a
     /// breaker opened by miscounting fails the breaker assertion instead of holding the probe reads.
     @Test func joinedReadsOfOneFailedExchangeRecordOneFailure() async throws {
-        // Arrange
         let held = HeldRequest(held: 1, otherwise: .respond(status: 200, headers: [:], body: Array(#"{"displayname":"U"}"#.utf8)))
         let fixture = try CoordinatorFixture(responder: held.responder)
         let remote = try ServerName("remote.test")
@@ -30,7 +29,6 @@ struct ExchangeEffectsTests {
         let requestsWhileShared = fixture.transport.requests.count
         let joined = fixture.coordinator.callersInFlight
 
-        // Act
         exchange.respond(status: 503, headers: ["Content-Type": "text/html"], body: "<html>busy</html>")
         var failures: [NetworkFailure?] = []
         for caller in callers {
@@ -44,7 +42,6 @@ struct ExchangeEffectsTests {
         await fixture.advance(by: .nanoseconds(1))
         let afterBackoff = await read(.homeserverOnly)
 
-        // Assert
         #expect(requestsWhileShared == 1)
         #expect(joined == 3)
         #expect(failures == Array(repeating: .serverUnavailable(status: 503), count: 3))
@@ -59,7 +56,6 @@ struct ExchangeEffectsTests {
     /// Three identical homeserver reads join one exchange that cannot connect: connectivity counts one
     /// failure, so the homeserver stays online (two consecutive failures would make it unreachable).
     @Test func joinedReadsOfOneRefusedExchangeCountOneConnectivityFailure() async throws {
-        // Arrange
         let held = HeldRequest(held: 2, otherwise: .respond(status: 200, headers: [:], body: Array(#"{"capabilities":{}}"#.utf8)))
         let fixture = try CoordinatorFixture(responder: held.responder)
         let user = try UserId("@u:fabric.test")
@@ -79,7 +75,6 @@ struct ExchangeEffectsTests {
         let requestsWhileShared = fixture.transport.requests.count
         let joined = fixture.coordinator.callersInFlight
 
-        // Act
         exchange.fail(.cannotConnectToHost, start: .notStarted)
         var failures: [NetworkFailure?] = []
         for caller in callers {
@@ -87,7 +82,6 @@ struct ExchangeEffectsTests {
         }
         let connectivity = await fixture.coordinator.connectivity(of: fixture.homeserver)
 
-        // Assert
         #expect(online.failure == nil)
         #expect(requestsWhileShared == 2)
         #expect(joined == 3)
@@ -98,7 +92,6 @@ struct ExchangeEffectsTests {
     /// Six requests to a dead server, all admitted while its breaker was closed, fail one after another: the
     /// first three open the breaker at level 0 for 30 s, and the three late failures leave it there.
     @Test func concurrentFailuresAdmittedWhileClosedOpenTheBreakerAtLevelZero() async throws {
-        // Arrange
         let fixture = try CoordinatorFixture()
         let dead = try ServerName("dead.test")
         let users = try (0..<6).map { try UserId("@u\($0):dead.test") }
@@ -113,7 +106,6 @@ struct ExchangeEffectsTests {
         }
         let exchanges = await fixture.transport.next(6)
 
-        // Act
         exchanges.forEach { $0.respond(status: 502, body: "") }
         var results: [NetworkFailure?] = []
         for caller in callers {
@@ -121,7 +113,6 @@ struct ExchangeEffectsTests {
         }
         let state = fixture.coordinator.breakers.state(of: dead)
 
-        // Assert
         #expect(results == Array(repeating: .serverUnavailable(status: 502), count: 6))
         #expect(state == .open(until: ClockReading(sinceOrigin: .seconds(30)), level: 0))
     }
@@ -129,7 +120,6 @@ struct ExchangeEffectsTests {
     /// In a half-open breaker a late failure of a regular request changes nothing, the probe's deadline
     /// included; the probe's own failure reopens it one level higher for 60 s.
     @Test func onlyTheProbeFailureReopensAHalfOpenBreakerOneLevelHigher() async throws {
-        // Arrange
         let fixture = try CoordinatorFixture()
         let breakers = fixture.coordinator.breakers
         let dead = try ServerName("dead.test")
@@ -139,13 +129,11 @@ struct ExchangeEffectsTests {
         await fixture.advance(by: .seconds(30))
         let probe = breakers.admission(for: dead)
 
-        // Act
         breakers.record(RemoteServerOutcome(server: dead, result: .failed, pass: .regular))
         let afterLateFailure = breakers.state(of: dead)
         let admissionAfterLateFailure = breakers.admission(for: dead)
         breakers.record(RemoteServerOutcome(server: dead, result: .failed, pass: .probe))
 
-        // Assert
         #expect(probe == .probe)
         #expect(afterLateFailure == .halfOpen(level: 0))
         #expect(admissionAfterLateFailure == .blocked(until: ClockReading(sinceOrigin: .seconds(60))))
@@ -156,7 +144,6 @@ struct ExchangeEffectsTests {
     /// completed the cancelled exchange, gets an exchange of its own and succeeds instead of inheriting the
     /// cancellation (a thumbnail scrolled away and asked for again by another cell).
     @Test func readArrivingAfterLastCallerLeftStartsItsOwnExchange() async throws {
-        // Arrange
         let held = HeldRequest(held: 1, otherwise: .respond(status: 200, headers: [:], body: Array(#"{"capabilities":{}}"#.utf8)))
         let fixture = try CoordinatorFixture(cancellation: .whenTestFinishes, responder: held.responder)
         let read = { @Sendable () async -> NetworkFailure? in
@@ -169,14 +156,12 @@ struct ExchangeEffectsTests {
         leaving.cancel()
         let left = await leaving.value
 
-        // Act
         let again = fixture.start("test.again") { await read() }
         await fixture.settle()
         let requestsBeforeCompletion = fixture.transport.requests.count
         cancelled.finishCancellation()
         let answer = await again.value
 
-        // Assert
         #expect(left == .cancelled)
         #expect(cancelled.ending == .cancelled)
         #expect(requestsBeforeCompletion == 2)

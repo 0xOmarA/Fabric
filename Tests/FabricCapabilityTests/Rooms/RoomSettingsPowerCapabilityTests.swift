@@ -41,7 +41,6 @@ struct RoomSettingsPowerCapabilityTests {
     @Test(arguments: settings)
     func settingsOfferOnlyTheControlsTheRoomAllows(_ setting: Setting) async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -50,14 +49,12 @@ struct RoomSettingsPowerCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.open(room)
 
-            // Act
             let tab = try await app.openSettings()
             try await app.settle("\(setting.card)'s control offered") { Self.offering(tab).contains(setting.card) }
             let offeredOpen = Self.offering(tab)
             try await Self.setLevel(of: setting.type, to: 50, in: room, by: bob)
             try await app.settle("\(setting.card)'s control gone") { !Self.offering(tab).contains(setting.card) }
 
-            // Assert
             #expect(offeredOpen == [setting.card], "\(offeredOpen)")
             #expect(Self.offering(tab).isEmpty, "\(Self.offering(tab))")
         }
@@ -74,7 +71,6 @@ struct RoomSettingsPowerCapabilityTests {
     /// outside the block asked for that read, so the Edit link stayed for good after the room took the right away.
     @Test func aPowerLevelChangeTheServersStateAfterLacksStillTakesTheControlAway() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -88,14 +84,12 @@ struct RoomSettingsPowerCapabilityTests {
             let tab = try await app.openSettings()
             try await app.settle("Name's control offered") { Self.offering(tab).contains("Name") }
 
-            // Act
             try await Self.setLevel(of: "m.room.name", to: 50, in: room, by: bob)
             try await app.settle("Name's control gone") { !Self.offering(tab).contains("Name") }
             try await app.listener.removeRule(record)
             try await app.listener.removeRule(tear)
             let answers = try await app.listener.recordedResponses().filter { $0.path.hasSuffix("/sync") }.map(\.body)
 
-            // Assert
             let torn = answers.filter { Self.carriesPowerLevelsInTimelineAlone($0, room: room) }
             #expect(!torn.isEmpty, "no answer carried the change in its timeline alone: \(answers.count) answers")
             #expect(Self.offering(tab).isEmpty, "\(Self.offering(tab))")

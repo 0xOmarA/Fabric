@@ -10,26 +10,20 @@ struct DecryptedPayloadSearchSourceTests {
     /// The two reasons no key fixes are never readable.
     @Test(arguments: [UndecryptableReason.duplicateIndex, .invalid(.badMac), .invalid(.malformedCiphertext), .invalid(.senderMismatch)])
     func aDamagedMessageIsNeverReadable(reason: UndecryptableReason) {
-        // Arrange
         let read = DecryptedRead.undecryptable(reason)
 
-        // Act
         let plaintext = DecryptedPayloadSearchSource.plaintext(of: read)
 
-        // Assert
         #expect(plaintext == .neverReadable)
     }
 
     /// A message whose key may still come waits, as does an event with no record yet.
     @Test(arguments: [DecryptedRead.undecryptable(.keyNotYetReceived), .undecryptable(.sentBeforeThisDevice), .undecryptable(.awaitingBackup), .noRecord])
     func aMessageWhoseKeyMayComeWaits(read: DecryptedRead) {
-        // Arrange
         let given = read
 
-        // Act
         let plaintext = DecryptedPayloadSearchSource.plaintext(of: given)
 
-        // Assert
         #expect(plaintext == .waiting)
     }
 }

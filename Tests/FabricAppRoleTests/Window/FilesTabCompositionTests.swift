@@ -20,7 +20,6 @@ import Testing
 struct FilesTabCompositionTests {
     /// A round trip to Messages keeps an unchanged file listing ready for the very next paint.
     @Test func returningToFilesDoesNotScanTheSameHistoryAgain() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: [Self.photo(1)])
         try await open.showRoomWithRows(open.rooms[0])
         await open.scene.settle { open.window.shownFacts?.room == open.rooms[0] }
@@ -31,7 +30,6 @@ struct FilesTabCompositionTests {
         let model = tab.model
         let before = model.statistics.readsStarted
 
-        // Act
         try PinsTabCompositionTests.press(L10n.headerTabMessages(), in: open.window)
         try PinsTabCompositionTests.press(L10n.headerTabFiles(), in: open.window)
         let reopened = try #require(open.window.filesTab)
@@ -40,7 +38,6 @@ struct FilesTabCompositionTests {
         let after = reopened.model.statistics.readsStarted
         await open.close()
 
-        // Assert
         #expect(reopened.model === model)
         #expect(immediate == 1)
         #expect(before == after)
@@ -49,7 +46,6 @@ struct FilesTabCompositionTests {
     /// An edit can add a link to an otherwise uninteresting plain message. A link need not be literal
     /// in the original body. Code in the formatted version remains private to that version.
     @Test func galleryFindsEditsAndFormattedOrEscapedLinksWhileSkippingPlainRows() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let original = try EventId("$agenda:fabric.test")
         let agenda = SceneMessage.ownText(original.rawValue, in: room, body: "Agenda", at: 1_700_000_420_000)
@@ -58,7 +54,6 @@ struct FilesTabCompositionTests {
         await open.scene.settle { open.window.shownFacts?.room == room }
         let button = try #require(open.window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabFiles() })
 
-        // Act
         _ = button.accessibilityPerformPress()
         await open.scene.settle { open.window.filesTab?.model.content.links.count == 2 }
         let tab = try #require(open.window.filesTab)
@@ -70,7 +65,6 @@ struct FilesTabCompositionTests {
         let files = tab.shownEntries.count
         await open.close()
 
-        // Assert
         #expect(before == ["https://example.org/team", "https://example.org/notes"])
         #expect(after.map(\.url.rawValue) == before + ["https://example.org/agenda"])
         #expect(after.last?.event == original)
@@ -79,7 +73,6 @@ struct FilesTabCompositionTests {
 
     /// A link that appears in the room's transcript also appears in All and in the Links filter.
     @Test func filesTabListsSharedLinksInAllAndLinks() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let url = "https://example.org/releases/fabric"
         let message = SceneMessage.text("$release-link:fabric.test", in: room, body: "Release notes are at \(url).", at: 1_700_000_150_000)
@@ -88,7 +81,6 @@ struct FilesTabCompositionTests {
         await open.scene.settle { open.window.shownFacts?.room == room }
         let button = try #require(open.window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabFiles() })
 
-        // Act
         _ = button.accessibilityPerformPress()
         await open.scene.settle { open.window.filesTab?.model.content.links.count == 1 }
         let tab = try #require(open.window.filesTab)
@@ -108,7 +100,6 @@ struct FilesTabCompositionTests {
         let filteredReads = tab.model.statistics.readsStarted
         await open.close()
 
-        // Assert
         #expect(all == [url] && filtered == [url])
         #expect(fileCount == 4)
         #expect(immediate && documents == 1 && media == 3 && restored == 4)
@@ -117,7 +108,6 @@ struct FilesTabCompositionTests {
 
     /// Changed assignments reach the Files tab and each segment or media filter in its own window.
     @Test func liveAssignmentsOpenTheFilesTabAndApplyItsFilters() async throws {
-        // Arrange
         let bindings = ShortcutBindings()
         let open = try await OpenWindow.launch(rooms: 1, extra: Self.media) { scene, _ in
             scene.parts.shortcutBindings = bindings
@@ -134,7 +124,6 @@ struct FilesTabCompositionTests {
         let expectedCounts = [4, 2, 1, 3, 1, 3]
         var outcomes: [(id: String, assigned: Bool, taken: Bool, cleared: Bool, reset: Bool, count: Int)] = []
 
-        // Act
         for (command, count) in zip(commands, expectedCounts) {
             let assigned = bindings.set([key], for: command) == .available
             let taken = window.performKeyEquivalent(with: event)
@@ -148,7 +137,6 @@ struct FilesTabCompositionTests {
         }
         await open.close()
 
-        // Assert
         #expect(outcomes.map(\.count) == expectedCounts)
         for outcome in outcomes {
             #expect(outcome.assigned, "\(outcome.id)")
@@ -162,14 +150,12 @@ struct FilesTabCompositionTests {
     /// (DESIGN.md C71), paging through the room's photos and videos oldest first, and never Quick Look; opening the PDF
     /// hands Quick Look the documents.
     @Test func filesTabListsPhotosVideosAndDocumentsAndOpensThem() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: Self.media)
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
         await open.scene.settle { window.shownFacts?.room == open.rooms[0] }
         let filesTab = try #require(window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabFiles() })
 
-        // Act
         _ = filesTab.accessibilityPerformPress()
         await open.scene.settle { window.filesTab?.shownEntries.count == 4 }
         let tab = try #require(window.filesTab)
@@ -196,7 +182,6 @@ struct FilesTabCompositionTests {
         let series = window.statistics.quickLookSeries.first
         await open.close()
 
-        // Assert
         #expect(all == ["$clip:fabric.test", "$dune:fabric.test", "$beach:fabric.test", "$report:fabric.test"])
         #expect(media == ["$clip:fabric.test", "$dune:fabric.test", "$beach:fabric.test"])
         #expect(inCard)
@@ -230,14 +215,12 @@ struct FilesTabCompositionTests {
 
     /// A room with no media shows All's empty state ("No Files") once its history is read, and each pill's own.
     @Test func filesTabOfARoomWithoutMediaShowsItsEmptyStates() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 2)
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
         await open.scene.settle { window.shownFacts?.room == open.rooms[0] }
         let filesTab = try #require(window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabFiles() })
 
-        // Act
         _ = filesTab.accessibilityPerformPress()
         await open.scene.settle { (window.filesTab?.stateView as? TextStateView) != nil }
         let tab = try #require(window.filesTab)
@@ -250,7 +233,6 @@ struct FilesTabCompositionTests {
         let documentsTitle = (tab.stateView as? TextStateView)?.titleLabel?.stringValue
         await open.close()
 
-        // Assert
         #expect(allTitle == L10n.filesTabNoFiles())
         #expect(photosTitle == L10n.filesTabNoPhotosOrVideos())
         #expect(documentsTitle == L10n.filesTabNoDocuments())
@@ -259,14 +241,12 @@ struct FilesTabCompositionTests {
     /// A room whose only file is a document opens Files on All with that document, never on an empty view (C-404); the
     /// person's own choice of pill is kept afterwards.
     @Test func filesTabOfARoomWithOnlyADocumentShowsItOnAll() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: Self.media.filter { $0.id == "$report:fabric.test" })
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
         await open.scene.settle { window.shownFacts?.room == open.rooms[0] }
         let filesTab = try #require(window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabFiles() })
 
-        // Act
         _ = filesTab.accessibilityPerformPress()
         await open.scene.settle { window.filesTab?.shownEntries.count == 1 }
         let tab = try #require(window.filesTab)
@@ -278,7 +258,6 @@ struct FilesTabCompositionTests {
         let chosen = (tab.segment, (tab.stateView as? TextStateView)?.titleLabel?.stringValue)
         await open.close()
 
-        // Assert
         #expect(opened.0 == .all && opened.1 == [true, false, false, false] && opened.2 == ["$report:fabric.test"] && opened.3)
         #expect(chosen.0 == .photosAndVideos && chosen.1 == L10n.filesTabNoPhotosOrVideos())
     }
@@ -286,7 +265,6 @@ struct FilesTabCompositionTests {
     /// Opening the Files tab of a room of 40 photos asks the media repository only for the tiles the grid has on screen,
     /// never for all 40, and sends no read receipt: the tab reads, it does not tell anyone.
     @Test func filesTabAsksOnlyForTheTilesOnScreenAndSendsNoReceipt() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: (0..<40).map(Self.photo))
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
@@ -295,7 +273,6 @@ struct FilesTabCompositionTests {
         let receiptsBefore = Self.receipts(in: open)
         let filesTab = try #require(window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabFiles() })
 
-        // Act
         _ = filesTab.accessibilityPerformPress()
         await open.scene.settle { window.filesTab != nil }
         let tab = try #require(window.filesTab)
@@ -312,7 +289,6 @@ struct FilesTabCompositionTests {
         let receiptsAfter = Self.receipts(in: open)
         await open.close()
 
-        // Assert
         #expect(onScreen > 0)
         #expect(onScreen < 40)
         #expect(subscribing == onScreen)

@@ -22,17 +22,14 @@ struct IdentityOperationSystemTests {
     @Test(arguments: BootstrapOwner.allCases)
     func freshAccountBootstrapsCrossSigningWithoutTheUser(owner: BootstrapOwner) async throws {
         try await ProcessRig.with { rig in
-            // Arrange
             let host = try await rig.launch(owner.role)
             let account = try await rig.signIn("silent", through: host)
             _ = try await host.waitForOwning(account.key)
 
-            // Act
             try await rig.settle()
             let after = try await PublishedIdentity.of(account, on: rig.tenant)
             let item = try await host.checklistState(of: "crossSigningReady", account: account.key)
 
-            // Assert
             #expect(after.master != nil)
             #expect(after.deviceSigned)
             #expect(item == "done")
@@ -44,7 +41,6 @@ struct IdentityOperationSystemTests {
     /// winner's version instead of failing after deleting its own) and each store holds that one version.
     @Test func simultaneousBackupEnableYieldsOneVersion() async throws {
         try await ProcessRig.with { rig in
-            // Arrange
             let app = try await rig.launch(.app)
             let first = try await rig.signIn("twodevices", through: app)
             _ = try await app.waitForOwning(first.key)
@@ -53,7 +49,6 @@ struct IdentityOperationSystemTests {
             _ = try await app.waitForOwning(second.key)
             try await rig.settle()
 
-            // Act
             async let enableFirst = app.identity("enableBackup", account: first)
             async let enableSecond = app.identity("enableBackup", account: second)
             let answers = [try await enableFirst, try await enableSecond]
@@ -63,7 +58,6 @@ struct IdentityOperationSystemTests {
             let stored = answers.map { try? $0.decode(String.self, at: "version") }
             let reasons = answers.map { (try? $0.decode(String.self, at: "reason")) ?? "none" }
 
-            // Assert
             #expect(versions.count == 1)
             #expect(outcomes == ["succeeded", "succeeded"], "reasons \(reasons)")
             #expect(stored == [versions.first, versions.first])
@@ -77,7 +71,6 @@ struct IdentityOperationSystemTests {
     @Test func resetWithServerOnlyKeysRestoresFirstOrNamesCount() async throws {
         try await ProcessRig.with { rig in
             try await HandoverCryptoPeer.with(in: rig) { bob in
-                // Arrange
                 let app = try await rig.launch(.app)
                 let account = try await rig.signIn("serveronly", through: app)
                 _ = try await app.waitForOwning(account.key)
@@ -92,7 +85,6 @@ struct IdentityOperationSystemTests {
                 let oldVersion = try await BackupVersions.current(of: account.user, on: rig.tenant)
                 let before = try await BackupVersions.keyCount(of: account.user, on: rig.tenant)
 
-                // Act
                 let answer = try await app.identity("resetBackup", account: account)
                 try await rig.settle()
                 let outcome = try answer.decode(String.self, at: "outcome")
@@ -103,7 +95,6 @@ struct IdentityOperationSystemTests {
                 let restoredFirst = outcome == "succeeded" && newVersion != oldVersion && serverOnly.isSubset(of: backed) && after >= before
                 let namedCount = outcome == "consentRequired" && named == before && newVersion == oldVersion && after == before
 
-                // Assert
                 #expect(serverOnly.count == 5)
                 #expect(local.isDisjoint(with: serverOnly))
                 #expect(before >= 5)
@@ -123,7 +114,6 @@ struct IdentityOperationSystemTests {
     @Test func allSessionsReachBackupIncludingAgentOnly() async throws {
         try await ProcessRig.with { rig in
             try await HandoverCryptoPeer.with(in: rig) { bob in
-                // Arrange
                 let agent = try await rig.launch(.agent)
                 try await rig.settle()
                 let app = try await rig.launch(.app)
@@ -134,7 +124,6 @@ struct IdentityOperationSystemTests {
                 try await rig.settle()
                 let room = try await rig.sharedRoom(account, with: bob)
 
-                // Act
                 try await BackupRig.send(4, from: bob, to: room, startingAt: 0, account: account, through: app, in: rig)
                 try await rig.settle()
                 let heldByTheApp = try await BackupRig.localSessions(of: account, through: app)
@@ -145,7 +134,6 @@ struct IdentityOperationSystemTests {
                 let local = try await BackupRig.localSessions(of: account, through: agent)
                 let backed = try await BackupVersions.sessions(of: account.user, in: room, on: rig.tenant)
 
-                // Assert
                 #expect(heldByTheApp.count == 2)
                 #expect(local.count == 4)
                 #expect(heldByTheApp.isSubset(of: local))
@@ -164,7 +152,6 @@ struct IdentityOperationSystemTests {
     @Test func backupResetKeepsTheOldKeyUntilTheNewVersionHoldsEveryKeyInRig() async throws {
         try await ProcessRig.with { rig in
             try await HandoverCryptoPeer.with(in: rig) { bob in
-                // Arrange
                 let app = try await rig.launch(.app)
                 let account = try await rig.signIn("rebackup", through: app)
                 _ = try await app.waitForOwning(account.key)
@@ -178,7 +165,6 @@ struct IdentityOperationSystemTests {
                 let oldSessions = try await BackupVersions.sessions(of: account.user, in: room, on: rig.tenant)
                 let held = try await app.listener.addRule(ProxyMatch(method: .put, path: "^/_matrix/client/v3/room_keys/keys"), .hold(name: "c71", until: .release))
 
-                // Act
                 async let reset = app.identity("resetBackup", account: account)
                 _ = try await app.listener.awaitPending(.holdsNamed("c71"), .atLeast(1))
                 let during = try await IdentityChecker.with(account.user, on: rig.tenant) { checker in try await checker.opened(with: recovery) }
@@ -192,7 +178,6 @@ struct IdentityOperationSystemTests {
                     AfterReset(opened: try await checker.opened(with: recovery), verdict: try await checker.check(keys: [recovery]))
                 }
 
-                // Assert
                 #expect(oldSessions.count == 5)
                 #expect(resetOutcome == "succeeded")
                 #expect(during["m.megolm_backup.v1"] == oldPublic)

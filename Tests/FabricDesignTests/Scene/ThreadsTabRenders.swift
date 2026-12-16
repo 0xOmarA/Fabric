@@ -31,10 +31,8 @@ struct ThreadsTabRenders {
     /// replies, then the two newest replies, all drawn by `TimelineRowView`. The audits'
     /// findings are written beside the renders.
     @Test func threadsTabRendersOneCardPerThreadInLightAndDark() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "threads-tab")
 
-        // Act
         let run = try await DesignScene.run(seeding: Self.recipe) { scene, corpus in
             let session = corpus.session
             let room = try #require(corpus.manifest.rooms[.designReview])
@@ -59,7 +57,6 @@ struct ThreadsTabRenders {
         let outputs = run.value
         _ = try DesignAudits.write(outputs, surface: "threads-tab", context: .other, into: folder)
 
-        // Assert
         #expect(outputs.count == RenderSet.a.appearances.count)
         for output in outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path) && FileManager.default.fileExists(atPath: output.sidecarURL.path))
@@ -79,10 +76,8 @@ struct ThreadsTabRenders {
     /// rest. Its box keeps the resting box's top and sides, which stand on the card's content inset, where the avatars
     /// stand (Slack's Threads view, the reference Slack, 2026-12-05).
     @Test func threadsTabRendersTheCardsReplyBoxLive() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "threads-tab")
 
-        // Act
         let run = try await DesignScene.run(seeding: Self.recipe) { scene, corpus in
             let room = try #require(corpus.manifest.rooms[.designReview])
             await scene.show(room, in: corpus.session)
@@ -105,7 +100,6 @@ struct ThreadsTabRenders {
         }
         _ = try DesignAudits.write(run.value.outputs, surface: "threads-tab-replying", context: .other, into: folder)
 
-        // Assert
         #expect(run.value.outputs.count == RenderSet.a.appearances.count)
         let rest = run.value.rest, live = run.value.live
         #expect(abs(rest.minX - ActivityCardGeometry.threadContentInset) <= 0.5, "resting field \(rest)")
@@ -132,10 +126,8 @@ struct ThreadsTabRenders {
     /// Glass Experiments has no thread: each appearance of set A renders the tab's empty state as Slack's (C38's emoji
     /// state), 🧵 above the line, both centred in the tab, and the audits of DESIGN.md 5.5 run over the renders.
     @Test func threadsTabEmptyStateRendersAsSlacksInLightAndDark() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "threads-tab-empty")
 
-        // Act
         let run = try await DesignScene.run(seeding: ThreadsTabTemplate.emptyRecipe) { scene, corpus in
             let room = try #require(corpus.manifest.rooms[.glassExperiments])
             await scene.show(room, in: corpus.session)
@@ -153,7 +145,6 @@ struct ThreadsTabRenders {
         let outputs = run.value
         _ = try DesignAudits.write(outputs, surface: "threads-tab-empty", context: .other, into: folder)
 
-        // Assert
         #expect(outputs.count == RenderSet.a.appearances.count)
         for output in outputs {
             let views = output.sidecar.views.filter { $0.visibility == .shown }

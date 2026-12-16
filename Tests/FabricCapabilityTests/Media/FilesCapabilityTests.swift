@@ -27,7 +27,6 @@ struct FilesCapabilityTests {
     /// own timeline shows the file row under that event.
     @Test func filesSendFromTheAddMenuReachesNioByteForByte() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob", extensions: CapabilityServer.mediaExtensions)
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Files", members: [alice])
@@ -36,14 +35,12 @@ struct FilesCapabilityTests {
             try await app.open(room)
             let file = try MediaCapabilityTests.write(Self.notes, named: "notes.txt")
 
-            // Act
             try await app.attach([file], photos: false)
             try await app.pressReturn()
             try await app.settle("Alice's file placed in her timeline") {
                 (try? app.shownMedia().contains { $0.sender == alice.userID }) == true
             }
 
-            // Assert
             let files = try await scenario.server.contentHistory(of: room, as: bob.account).filter { $0.type == "m.room.message" }
             let received = try await bob.roomEvents(in: room).filter { $0.type == "m.room.message" }
             let shown = try app.shownMedia().filter { $0.sender == alice.userID }
@@ -65,7 +62,6 @@ struct FilesCapabilityTests {
     /// authenticated media endpoint, byte for byte what Bob uploaded.
     @Test func filesOpenOfNiosFileDownloadsItAndShowsItInQuickLook() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob", extensions: CapabilityServer.mediaExtensions)
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Files", members: [alice])
@@ -74,7 +70,6 @@ struct FilesCapabilityTests {
             try await app.open(room)
             let url = try await bob.uploadMedia(at: try MediaCapabilityTests.write(Self.notes, named: "report.txt"), contentType: "text/plain")
 
-            // Act
             let sent = try await bob.sendMedia(
                 CapabilityMediaMessage(messageType: "m.file", name: "report.txt", url: url, mimeType: "text/plain", size: Int64(Self.notes.count)), to: room)
             try await app.settle("Bob's file in Alice's timeline") { (try? app.shownMedia().contains { $0.event == sent }) == true }
@@ -82,7 +77,6 @@ struct FilesCapabilityTests {
             let viewing = try app.session.viewing
             try await app.settle("the file open in Quick Look") { viewing.quickLookWindows == 1 }
 
-            // Assert
             let shown = try app.shownMedia().filter { $0.sender == bob.user }
             let media = try #require(url.split(separator: "/").last.map(String.init))
             let downloads = try await app.listener.finishedLog { $0.method == "GET" && $0.path.contains("/media/download/") && $0.path.hasSuffix(media) }

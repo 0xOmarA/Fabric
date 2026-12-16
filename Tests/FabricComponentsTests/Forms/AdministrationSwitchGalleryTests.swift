@@ -29,7 +29,6 @@ struct AdministrationSwitchGalleryTests {
     /// The placeholder leaves the control slot intact and exposes no actionable false value.
     @Test(arguments: ComponentGalleryAppearance.allCases, Variant.allCases)
     func pendingAndConfirmedSwitchesShareAPlacement(appearance: ComponentGalleryAppearance, variant: Variant) throws {
-        // Arrange
         let label = NSTextField(labelWithString: "Suspend Account")
         label.font = .systemFont(ofSize: 15, weight: .semibold)
         let help = NSTextField(wrappingLabelWithString: "A suspended account can read but cannot send.")
@@ -53,13 +52,11 @@ struct AdministrationSwitchGalleryTests {
             row.centerYAnchor.constraint(equalTo: surface.centerYAnchor),
         ])
 
-        // Act
         AppKitChoiceRows.installSwitch(in: row, symbol: nil, title: label, help: help, toggle: accessory)
         let width = ServerAdministrationLayout.width(in: variant.width)
         let picture = try #require(ComponentGallery.bitmap(size: CGSize(width: width, height: 88), appearance: appearance) { _ in surface })
         try GalleryOutput.frames.save(picture, as: "administration-switch-\(appearance)-\(variant)")
 
-        // Assert
         #expect(accessory.frame.size == FormSwitchControl.size)
         #expect(accessory.frame.maxX == width - 2 * inset)
         let description = help.convert(help.alignmentRect(forFrame: help.bounds), to: row)

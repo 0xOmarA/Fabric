@@ -20,7 +20,6 @@ struct SendReceiveCapabilityTests {
     /// that body, nio delivers it to Bob, and her own timeline shows it as the placed event, not an echo.
     @Test(arguments: HomeserverKind.allCases) func sendFromTheComposerReachesNioAndTuwunel(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -28,13 +27,11 @@ struct SendReceiveCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.open(room)
 
-            // Act
             try await app.send("Lunch at noon?")
             try await app.settle("the sent message placed in Alice's timeline") {
                 (try? app.shownMessages().contains { $0.sender == alice.userID && $0.text == "Lunch at noon?" }) == true
             }
 
-            // Assert
             let atTuwunel = try await scenario.server.history(of: room, as: bob.account).filter { $0.type == "m.room.message" }
             let atNio = try await bob.messages(in: room).filter { $0.sender == alice.userID }
             let shown = try app.shownMessages().filter { $0.sender == alice.userID }
@@ -50,7 +47,6 @@ struct SendReceiveCapabilityTests {
     /// under the event tuwunel gave it.
     @Test func receiveFromNioShowsInTheOpenTimeline() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -58,13 +54,11 @@ struct SendReceiveCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.open(room)
 
-            // Act
             let sent = try await bob.sendText("See you there", to: room)
             try await app.settle("Bob's message in Alice's timeline") {
                 (try? app.shownMessages().contains { $0.event == sent }) == true
             }
 
-            // Assert
             let shown = try app.shownMessages().filter { $0.sender == bob.user }
             #expect(shown == [ShownMessage(event: sent, sender: bob.user, text: "See you there")])
         }

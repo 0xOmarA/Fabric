@@ -20,13 +20,10 @@ import Testing
     /// carries none either.
     @Test(arguments: LocationCase.all)
     func pictureIsNeverStagedWithItsLocation(_ sample: LocationCase) async throws {
-        // Arrange
         let run = try LocationRun(sample)
 
-        // Act
         let outcomes = await run.prepareBothWays()
 
-        // Assert
         #expect(!LocationReader.traces(in: run.fixture).isEmpty, "the fixture must carry the planted location")
         #expect(run.size != nil, "ImageIO must read the fixture as a picture")
         for (source, outcome) in outcomes {
@@ -50,13 +47,10 @@ import Testing
     /// their location removed, the same picture.
     @Test(arguments: LocationCase.still)
     func stillPictureIsSentWithoutItsLocation(_ sample: LocationCase) async throws {
-        // Arrange
         let run = try LocationRun(sample)
 
-        // Act
         let outcomes = await run.prepareBothWays()
 
-        // Assert
         for (source, outcome) in outcomes {
             guard case .success(let prepared) = outcome else {
                 Issue.record("\(sample.name) from the \(source) was not sent: \(outcome)")
@@ -72,14 +66,11 @@ import Testing
     /// The check after the write, on its own: a first way that leaves the location in on purpose (the picture's own
     /// bytes) is caught by reading the staged file back, deleted, and the next way's clean result is what is staged.
     @Test func checkAfterTheWriteCatchesALocationTheWriteLeftIn() async throws {
-        // Arrange
         let run = try LocationRun(LocationCase.evidence, writes: PictureWrites(still: [.original, .reencoded], frames: [.original]))
 
-        // Act
         let outcomes = await run.prepareBothWays()
         let left = try run.stagedNames()
 
-        // Assert
         for (source, outcome) in outcomes {
             guard case .success(let prepared) = outcome else {
                 Issue.record("the \(source)'s picture was not sent: \(outcome)")
@@ -103,14 +94,11 @@ import Testing
     /// composer's message says the picture was not sent because its location could not be removed, and staging holds
     /// nothing of it (the agent's staged source stays for its owner).
     @Test func pictureIsRefusedWhenNoWayRemovesItsLocation() async throws {
-        // Arrange
         let run = try LocationRun(LocationCase.evidence, writes: PictureWrites(still: [.original], frames: [.original]))
 
-        // Act
         let outcomes = await run.prepareBothWays()
         let left = try run.stagedNames()
 
-        // Assert
         for (source, outcome) in outcomes {
             guard case .failure(.failed(.locationNotRemovable)) = outcome else {
                 Issue.record("the \(source)'s picture was not refused: \(outcome)")
@@ -128,13 +116,10 @@ import Testing
         PictureRefusalCase(sample: LocationCase.others[0], writes: PictureWrites(still: [.lossless], frames: [.lossless]), refusal: .locationNotCheckable),
     ])
     func refusalSaysWhetherALocationWasFound(_ refusal: PictureRefusalCase) async throws {
-        // Arrange
         let run = try LocationRun(refusal.sample, writes: refusal.writes)
 
-        // Act
         let outcomes = await run.prepareBothWays()
 
-        // Assert
         for (source, outcome) in outcomes {
             guard case .failure(.failed(let failure)) = outcome else {
                 Issue.record("\(refusal.sample.name) from the \(source) was not refused: \(outcome)")
@@ -149,13 +134,10 @@ import Testing
     /// WebP (which ImageIO cannot write) are rewritten by hand the same way.
     @Test(arguments: LocationCase.others)
     func animationStaysAnAnimationWithoutItsLocation(_ sample: LocationCase) async throws {
-        // Arrange
         let run = try LocationRun(sample)
 
-        // Act
         let outcomes = await run.prepareBothWays()
 
-        // Assert
         for (source, outcome) in outcomes {
             guard case .success(let prepared) = outcome else {
                 Issue.record("\(sample.name) from the \(source) was not sent: \(outcome)")
@@ -195,13 +177,10 @@ import Testing
     /// HEIC's pixels are unchanged and the HEIC keeps its orientation, while the location goes.
     @Test(arguments: [LosslessCase.jpeg, .png, .heic])
     func locationGoesAndThePictureStays(_ sample: LosslessCase) async throws {
-        // Arrange
         let run = try LocationRun(sample.location)
 
-        // Act
         let outcomes = await run.prepareBothWays()
 
-        // Assert
         for (source, outcome) in outcomes {
             guard case .success(let prepared) = outcome else {
                 Issue.record("\(sample) from the \(source) was not sent: \(outcome)")
@@ -221,29 +200,23 @@ import Testing
     /// The app's check finds every planted location the tests' reader finds, and none in pictures that carry none.
     @Test(arguments: LocationCase.all)
     func checkFindsThePlantedLocation(_ sample: LocationCase) {
-        // Arrange
         let fixture = sample.make()
 
-        // Act
         let traces = LocationCheck.traces(in: fixture)
 
-        // Assert
         #expect(!traces.isEmpty)
     }
 
     /// No false alarm: a camera-like JPEG, PNG and HEIC without a location, as ImageIO writes them, pass the check.
     @Test func checkPassesPicturesWithoutALocation() {
-        // Arrange
         let clean = [
             PhotoFixtures.jpeg(width: 640, height: 480, orientation: 6, comment: "a comment"), PhotoFixtures.png(width: 320, height: 240),
             PhotoFixtures.heic(width: 640, height: 480), LocationFixtures.jpeg(exif: LocationFixtures.exif(location: false)),
             LocationFixtures.png(chunks: [.exif(LocationFixtures.exif(location: false))]),
         ]
 
-        // Act
         let traces = clean.map { LocationCheck.traces(in: $0) }
 
-        // Assert
         #expect(traces == Array(repeating: [], count: clean.count))
     }
 

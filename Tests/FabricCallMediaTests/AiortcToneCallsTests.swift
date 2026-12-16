@@ -21,7 +21,6 @@ import Testing
     /// has the invite, and the test opens the keypad after hearing audio, using the same fresh read as the More menu.
     @Test func keypadTonesReachAiortcInTheOrderPressed() async throws {
         let outcome = try await CallRig.run(captureAccess: .syntheticMicrophone) { rig in
-            // Arrange
             let call = try await Self.answerAndHearAudio(in: rig, acceptTones: true)
             _ = try await rig.session("the connected call") { if case .connected = $0 { true } else { false } }
             try #require(await rig.registry.recheckKeypad(in: rig.room) == .available)
@@ -32,7 +31,6 @@ import Testing
                 return media.keypad == .available
             }
 
-            // Act
             for tone in [DialTone.one, .pound, .five, .star, .zero] {
                 await rig.registry.sendTone(tone, in: rig.room)
             }
@@ -40,7 +38,6 @@ import Testing
             return try heard.decode(String.self, at: "tones")
         }
 
-        // Assert
         #expect(outcome == "1#5*0")
     }
 
@@ -49,17 +46,14 @@ import Testing
     /// window never offers a keypad that cannot work.
     @Test func aiortcWithoutTelephoneEventIsNeverOfferedTheKeypad() async throws {
         let outcome = try await CallRig.run(captureAccess: .syntheticMicrophone) { rig in
-            // Arrange
             let call = try await Self.answerAndHearAudio(in: rig, acceptTones: false)
             let media = try await rig.mediaSession(of: call)
 
-            // Act
             let engine = await rig.engine.sessions[media]?.keypad
             let snapshot = try await rig.session("the connected call without telephone events") { if case .connected = $0 { true } else { false } }
             return (engine: engine, phase: snapshot.phase)
         }
 
-        // Assert
         #expect(outcome.engine == .unavailable)
         guard case .connected(_, let media) = outcome.phase else {
             Issue.record("expected a connected call, got \(outcome.phase)")

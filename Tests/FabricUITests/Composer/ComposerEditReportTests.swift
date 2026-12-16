@@ -70,34 +70,28 @@ struct ComposerEditReportTests {
     /// Each edit changes the document and the controller hears of it exactly once.
     @Test(arguments: UserEdit.allCases)
     func userEditChangesTheDocumentAndIsReportedOnce(_ edit: UserEdit) throws {
-        // Arrange
         let harness = ComposerHarness()
         harness.type("hi")
         harness.view.setSelectedRange(NSRange(location: 0, length: 2))
         let before = harness.view.document
         let commitsBefore = harness.actions.commits
 
-        // Act
         try edit.apply(to: harness.view)
 
-        // Assert
         #expect(harness.view.document != before)
         #expect(harness.actions.commits - commitsBefore == 1)
     }
 
     /// A paste into an empty composer is reported, and so is its Undo, which empties the composer again.
     @Test func pasteAndItsUndoAreEachReported() {
-        // Arrange
         let harness = ComposerHarness()
 
-        // Act
         harness.view.paste(.plain("pasted words"), changeCount: 1)
         let afterPaste = harness.actions.commits
         let pasted = harness.text
         harness.endEvent()
         harness.undo.undo()
 
-        // Assert
         #expect(pasted == "pasted words")
         #expect(afterPaste == 1)
         #expect(harness.text.isEmpty)
@@ -106,30 +100,24 @@ struct ComposerEditReportTests {
 
     /// A keystroke completing a shortcut is reported once, its shortcut's own edits adding no report.
     @Test func shortcutKeystrokeIsReportedOnce() {
-        // Arrange
         let harness = ComposerHarness()
 
-        // Act
         harness.type("**b**")
 
-        // Assert
         #expect(harness.view.document == RichDocument(blocks: [.paragraph([.styled(.bold, [.text("b")])])]))
         #expect(harness.actions.commits == 5)
     }
 
     /// The third backtick of a fence turns the line into a code block at once, as Slack does, and is reported once.
     @Test func fenceBacktickIsReportedOnce() {
-        // Arrange
         let harness = ComposerHarness()
         harness.type("``")
         let commitsBefore = harness.actions.commits
 
-        // Act
         harness.type("`")
         let commits = harness.actions.commits - commitsBefore
         harness.type("x")
 
-        // Assert
         #expect(commits == 1)
         #expect(harness.view.document == RichDocument(blocks: [.codeBlock(.unspecified, UserText("x"))]))
     }

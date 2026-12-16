@@ -9,7 +9,6 @@ struct TimelineViewportGalleryTests {
     /// The room transcript can stay pinned against the bottom or display a full scrollback.
     @Test(arguments: [true, false], ComponentGalleryAppearance.allCases)
     func tableKeepsLoadedRowsInTheirRectangles(shortTranscript: Bool, appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: shortTranscript ? 360 : 540, height: 180)
         let bounds = CGRect(origin: .zero, size: size)
         let host = TimelineResizeHost(frame: bounds)
@@ -32,7 +31,6 @@ struct TimelineViewportGalleryTests {
         table.onPlacementRepair = { repaired += $0 }
         host.onEndLiveResize = { completedResize += 1 }
 
-        // Act
         table.reloadData()
         table.layoutSubtreeIfNeeded()
         let firstRow = try checkedRow(0, of: table.numberOfRows, "timeline viewport")
@@ -56,7 +54,6 @@ struct TimelineViewportGalleryTests {
         })
         try GalleryOutput.frames.save(bitmap, as: "transcript-viewport-\(shortTranscript ? "short" : "long")-\(appearance)")
 
-        // Assert
         #expect(table.selectionHighlightStyle == .none)
         #expect(positioned == expected && repaired > 0)
         #expect(tracked && !host.liveResizing && completedResize == 1)

@@ -10,7 +10,6 @@ import Testing
 struct CommandListSectionsTests {
     /// Twelve commands in three sections, chosen one after another from the first to the last.
     @Test func sectionsAreLabelledAndTheChosenCommandStaysInView() throws {
-        // Arrange
         let popup = AutocompletePopup(presentation: .offscreen(SurfaceRecorder()))
         let kinds = [("Message", ["me", "shrug", "plain", "spoiler"]), ("Conversation", ["myroomnick", "topic", "invite", "join", "leave"]), ("Moderation", ["ban", "unban", "kick"])]
         let commands = kinds.flatMap { kind in
@@ -20,7 +19,6 @@ struct CommandListSectionsTests {
             caret: nil, composer: CGRect(x: 0, y: 0, width: 600, height: 80), rows: commands.count, sections: AutocompletePopup.sectionCount(in: commands), commands: true)
         let clip = try #require(popup.table.enclosingScrollView?.contentView)
 
-        // Act
         popup.show(commands, typed: "", selected: 0, at: placement)
         let heading = try #require(popup.table.view(atColumn: 0, row: try checkedRow(0, of: popup.table.numberOfRows, "the command list"), makeIfNecessary: true) as? ComposerCompletionSectionHeader)
         heading.layoutSubtreeIfNeeded()
@@ -39,7 +37,6 @@ struct CommandListSectionsTests {
             }
         }
 
-        // Assert
         #expect(popup.sectionTitles == ["Message", "Conversation", "Moderation"])
         #expect(popup.lines.prefix(2) == [.section("Message"), .suggestion(0)])
         #expect(popup.row(ofSuggestion: 4).map { popup.lines[$0 - 1] } == .section("Conversation"))
@@ -52,15 +49,12 @@ struct CommandListSectionsTests {
 
     /// A list that fits runs on no further, and an unsectioned list (people, emoji) has no labels.
     @Test func aListThatFitsEndsAndPeopleHaveNoLabels() {
-        // Arrange
         let popup = AutocompletePopup(presentation: .offscreen(SurfaceRecorder()))
         let people = ["Ava", "Ben", "Cleo"].map { AutocompleteSuggestion(title: $0, insertion: .text($0), leading: .person(userID: "@\($0.lowercased()):example.org")) }
         let placement = SuggestionPlacement(caret: nil, composer: CGRect(x: 0, y: 0, width: 600, height: 80), rows: people.count, commands: false)
 
-        // Act
         popup.show(people, typed: "", selected: 0, at: placement)
 
-        // Assert
         #expect(popup.sectionTitles.isEmpty && popup.lines == [.suggestion(0), .suggestion(1), .suggestion(2)])
         #expect(!popup.listsMoreBelow)
         #expect(AutocompletePopup.sectionCount(in: people) == 0)

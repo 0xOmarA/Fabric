@@ -15,7 +15,6 @@ import Testing
     /// imports the version 1 commands, leaves the gated one in the inbox with the command behind it on its lane, and
     /// imports the other room's; the newer importer then imports the two it left, in the lane's order.
     @Test func aCommandIsWrittenAtTheLowestVersionThatExpressesIt() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let roomR = try TestRooms.r()
         let roomS = try TestRooms.s()
@@ -38,13 +37,11 @@ import Testing
         let older = CommandImporter(inbox: inbox, writer: owner.writer, handlers: olderHandlers, time: ManualTimeSource().timeSource)
         let newer = CommandImporter(inbox: inbox, writer: owner.writer, handlers: newerHandlers, time: ManualTimeSource().timeSource)
 
-        // Act
         let olderReport = try await older.importPending()
         let leftByOlder = try await readableRows(inbox).map(\.id)
         let newerReport = try await newer.importPending()
         let laneR = try await owner.allIntents().filter { $0.id != IntentID(other.id) }.sorted { $0.lane.position < $1.lane.position }
 
-        // Assert
         #expect([plain, gated, behind, other].map(\.payloadVersion.value) == [1, 2, 1, 1])
         #expect(olderReport.imported == [plain.id, other.id])
         #expect(olderReport.waiting == [gated.id, behind.id])
@@ -57,7 +54,6 @@ import Testing
     /// the other room's send, and holds the version 3 row and the send behind it on its lane, unchanged. The newer build
     /// then reads the version 3 row and sends it before what waited for it.
     @Test func anIntentIsWrittenAtTheLowestVersionThatExpressesItAndAnOlderBuildRunsIt() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let time = ManualTimeSource()
@@ -80,7 +76,6 @@ import Testing
         }
         let written = [try await older.owner.header(plain.id).payloadVersion, try await older.owner.header(gated.id).payloadVersion]
 
-        // Act
         let olderEngine = older.engine()
         _ = try await olderEngine.runUntilQuiescent()
         await olderEngine.stop()
@@ -95,7 +90,6 @@ import Testing
         let rowsAfterNewer = try await newer.owner.allIntents()
         await newerEngine.stop()
 
-        // Assert
         #expect(written == [2, 3])
         #expect(Set(timelineAfterOlder) == ["plain sent by version 2", "other room"])
         #expect(gatedAfterOlder.payloadVersion == 3)
@@ -109,7 +103,6 @@ import Testing
     /// reads version 1, and the command behind it on its lane waits with it, while another lane's command is imported:
     /// nothing is dropped, and nothing behind it runs ahead of it.
     @Test func aVersionOneCommandThatDoesNotDecodeStaysInTheInboxAndHoldsItsLane() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let roomR = try TestRooms.r()
         let roomS = try TestRooms.s()
@@ -128,12 +121,10 @@ import Testing
         try handlers.register(VersionOneCommandHandler(creator: IntentCreator(kinds: kinds)))
         let importer = CommandImporter(inbox: inbox, writer: owner.writer, handlers: handlers, time: ManualTimeSource().timeSource)
 
-        // Act
         let first = try await importer.importPending()
         let second = try await importer.importPending()
         let left = try await readableRows(inbox).map(\.id)
 
-        // Assert
         #expect(miswritten.payloadVersion.value == 1)
         #expect(first.imported == [other.id])
         #expect(first.waiting == [miswritten.id, behind.id])
@@ -146,7 +137,6 @@ import Testing
     /// version 1. The engine records a local fault and holds that room's lane until the failed intent is dismissed.
     /// The other room's send goes through while the first room waits.
     @Test func aVersionOneIntentThatDoesNotDecodeFailsAsALocalFault() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let time = ManualTimeSource()
@@ -164,7 +154,6 @@ import Testing
             _ = try await older.insert(send)
         }
 
-        // Act
         let engine = older.engine()
         _ = try await engine.runUntilQuiescent()
         let row = try await older.owner.header(miswritten.id)
@@ -174,7 +163,6 @@ import Testing
         _ = try await engine.runUntilQuiescent()
         await engine.stop()
 
-        // Assert
         #expect(row.payloadVersion == 1)
         #expect(row.state == .failed)
         #expect(row.terminalReason == .known(.localFault))

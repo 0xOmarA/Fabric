@@ -73,19 +73,16 @@ struct ProviderPictureTests {
     /// never fetched and keeps the name alone (no logo is drawn from `brand`); an icon whose fetch fails or answers
     /// bytes that are no image leaves the name alone too.
     @Test func eachProviderShowsItsFetchedPictureOrTheNameAlone() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let image = Self.picture()
         let fetched = Self.sheet(time: time) { icon in icon == Self.gitlabIcon ? .fetched(image) : .unavailable }
         let garbled = Self.sheet(time: time) { _ in .fetched(Array("not an image".utf8)) }
 
-        // Act
         fetched.model.submitServer("example.org")
         garbled.model.submitServer("example.org")
         await fetched.model.settled()
         await garbled.model.settled()
 
-        // Assert
         let page = try #require(Self.options(of: fetched.model.state))
         let garbledPage = try #require(Self.options(of: garbled.model.state))
         let picture = try #require(page.picture(of: Self.gitlab).image)
@@ -102,7 +99,6 @@ struct ProviderPictureTests {
     /// started counts as failed and leaves the name alone. The fetches are tracked tasks of the clock's activity, so the
     /// page is read as soon as the advance that passes the limit returns.
     @Test func pictureWithoutAnAnswerWithinFiveSecondsLeavesTheNameAlone() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let never = EventLatch()
         let harness = Self.sheet(time: time) { _ in
@@ -115,12 +111,10 @@ struct ProviderPictureTests {
         let waiting = Self.options(of: harness.model.state)
         let limits = time.continuous.sleepers.map { $0.deadline - time.continuous.now.offset }
 
-        // Act
         await time.advance(by: .seconds(5) - .milliseconds(1))
         let beforeTheLimit = Self.options(of: harness.model.state)
         await time.advance(by: .milliseconds(1))
 
-        // Assert
         let page = try #require(Self.options(of: harness.model.state))
         #expect(waiting?.picture(of: Self.gitlab) == .fetching)
         #expect(limits == [.seconds(5), .seconds(5)])
@@ -133,7 +127,6 @@ struct ProviderPictureTests {
     /// The pictures are kept for the server while the sheet is open: going back and continuing fetches nothing again
     /// and shows the same pictures.
     @Test func picturesAreFetchedOncePerServerWhileTheSheetIsOpen() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let image = Self.picture()
         let harness = Self.sheet(time: time) { _ in .fetched(image) }
@@ -141,12 +134,10 @@ struct ProviderPictureTests {
         await harness.model.settled()
         let first = harness.model.state
 
-        // Act
         harness.model.chooseAnotherServer()
         harness.model.submitServer("example.org")
         await harness.model.settled()
 
-        // Assert
         #expect(harness.model.state == first)
         #expect(Self.options(of: first)?.picture(of: Self.forge).image != nil)
         #expect(harness.backend.iconFetches.count == 2)
@@ -156,7 +147,6 @@ struct ProviderPictureTests {
     /// server fetches that icon again, and a picture it now answers leads the button; a fetched picture is not
     /// fetched again.
     @Test func aPictureThatFailedIsFetchedAgainAtTheNextLookUp() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let image = Self.picture()
         let gitlabTries = Mutex(0)
@@ -174,12 +164,10 @@ struct ProviderPictureTests {
         await harness.model.settled()
         let failed = try #require(Self.options(of: harness.model.state))
 
-        // Act
         harness.model.chooseAnotherServer()
         harness.model.submitServer("example.org")
         await harness.model.settled()
 
-        // Assert
         let page = try #require(Self.options(of: harness.model.state))
         #expect(failed.picture(of: Self.gitlab) == .nameAlone)
         #expect(failed.picture(of: Self.forge).image != nil)

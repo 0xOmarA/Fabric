@@ -18,7 +18,6 @@ struct UnloggableTests {
     /// No rendering of an account, an Olm session, a Megolm session or key, or a private key contains the
     /// Base64 or hexadecimal form of any secret byte string it holds.
     @Test func secretTypesRenderOnlyTheirTypeNames() throws {
-        // Arrange
         var generator = SplitMix64(seed: 99)
         let pair = try OlmPair.established(using: &generator)
         let outbound = try Megolm.newOutbound(using: &generator)
@@ -32,10 +31,8 @@ struct UnloggableTests {
             Megolm.inbound(fromOutbound: outbound), pair.aliceAccount.identityKey, pair.aliceAccount.signingKey,
         ]
 
-        // Act
         let rendered = values.flatMap(renderings).joined(separator: "\n")
 
-        // Assert
         #expect(!rendered.isEmpty)
         #expect(secrets.allSatisfy { !rendered.contains(Base64.encode($0)) && !rendered.contains(Hex.string($0)) })
         #expect(secrets.allSatisfy { secret in !rendered.contains(secret.prefix(4).map(String.init).joined(separator: ", ")) })

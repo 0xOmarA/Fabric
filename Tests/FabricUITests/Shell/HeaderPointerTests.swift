@@ -45,19 +45,16 @@ struct HeaderPointerTests {
     /// An unselected tab draws its symbol and label in the selected tab's ink while hovered, and in its own when the
     /// pointer leaves; the selected tab's ink does not change.
     @Test func anUnselectedTabDrawsTheSelectedInkWhileHovered() throws {
-        // Arrange
         let header = Self.header()
         let threads = try Self.tab(.threads, of: header)
         let ink = try #require(threads.hoverInk)
 
-        // Act
         let rest = try Self.pixels(of: threads, near: ink)
         threads.pointerHoverChanged(true)
         let hovered = try Self.pixels(of: threads, near: ink)
         threads.pointerHoverChanged(false)
         let left = try Self.pixels(of: threads, near: ink)
 
-        // Assert
         #expect(rest == 0)
         #expect(hovered > 20, "\(hovered) pixels in the hover ink")
         #expect(left == 0)
@@ -67,7 +64,6 @@ struct HeaderPointerTests {
     /// The tabs are one key stop: with Keyboard Navigation on, only the selected tab can take the focus from Tab; → moves the focus to the next tab
     /// on screen and ← back, none past either end; Return chooses the focused tab, which becomes the stop.
     @Test func theTabsAreOneStopThatTheArrowsMoveAlongAndReturnChooses() throws {
-        // Arrange
         let header = Self.header()
         let window = ShellWindow(size: header.frame.size)
         window.isReleasedWhenClosed = false
@@ -79,7 +75,6 @@ struct HeaderPointerTests {
         var chosen: [HeaderTab] = []
         header.onTab = { chosen.append($0) }
 
-        // Act
         let stops = header.tabs.map(\.canBecomeKeyView)
         try #require(window.makeFirstResponder(messages))
         messages.keyDown(with: try Self.key(NSRightArrowFunctionKey, code: 124))
@@ -94,7 +89,6 @@ struct HeaderPointerTests {
         let stopsAfter = header.tabs.map(\.canBecomeKeyView)
         window.close()
 
-        // Assert
         #expect(stops == [true, false, false, false])
         #expect(afterRight)
         #expect(afterLeft)
@@ -118,14 +112,11 @@ struct HeaderPointerTests {
     /// box, the rounded rectangle of its bounds, filled at the middle and clear at the corners, as the title button rings
     /// its 6 pt hover.
     @Test func theTransparentButtonsRingTheShapeTheyDraw() throws {
-        // Arrange
         let header = Self.header(call: .menu(.enabled))
         let buttons: [NSButton] = [header.facepileButton, header.callButton, header.titleButton]
 
-        // Act
         let masks = try buttons.map { button in (button.focusRingMaskBounds, try Self.mask(of: button)) }
 
-        // Assert
         for (button, (bounds, mask)) in zip(buttons, masks) {
             #expect(bounds == button.bounds, "\(button)")
             #expect(mask.middle, "\(button) rings nothing at its middle")
@@ -149,17 +140,14 @@ struct HeaderPointerTests {
     /// box's own hover.
     @Test(arguments: [JoinItem(purpose: .answer, enablement: .enabled), JoinItem(purpose: .showCall, enablement: .enabled)])
     func theJoinPillAndInCallButtonShowTheHoverOverTheirFill(_ join: JoinItem) {
-        // Arrange
         let header = Self.header(call: .join(join))
 
-        // Act
         let rest = header.callFillHoverShown
         header.callBox.pointerHoverChanged(true)
         let hovered = header.callFillHoverShown
         header.callBox.pointerHoverChanged(false)
         let left = header.callFillHoverShown
 
-        // Assert
         #expect(!rest)
         #expect(hovered)
         #expect(!left)

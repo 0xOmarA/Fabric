@@ -17,7 +17,6 @@ struct PersonPageFollowsCapabilityTests {
     /// the name and asks for the photo the server's profile now names, without being opened again.
     @Test(arguments: HomeserverKind.allCases) func openPersonPageFollowsANameAndPhotoSetOnTheirDevice(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             try await bob.setDisplayName("Robert")
@@ -29,7 +28,6 @@ struct PersonPageFollowsCapabilityTests {
             let window = try app.window
             let photo = try await scenario.server.upload(CapabilityPictures.png, contentType: "image/png", as: bob.account)
 
-            // Act
             try await bob.setDisplayName("Robert Ross")
             try await bob.setAvatar(photo)
             try await app.settle("the open page names Bob anew and asks for his new photo") {
@@ -37,7 +35,6 @@ struct PersonPageFollowsCapabilityTests {
             }
             let reads = window.details.personWatch?.reads
 
-            // Assert
             let served = try await scenario.server.profile(of: bob.user, as: alice)
             #expect(opened.name == "Robert")
             #expect(window.details.panel?.content.name == served.displayName)
@@ -50,7 +47,6 @@ struct PersonPageFollowsCapabilityTests {
     /// activation and, too soon after that read, sends no request.
     @Test(arguments: HomeserverKind.allCases) func activationRightAfterThePageReadSendsNothing(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             try await bob.setDisplayName("Robert")
@@ -64,14 +60,12 @@ struct PersonPageFollowsCapabilityTests {
             let watch = try #require(window.details.personWatch)
             let mark = try await app.listener.logMark()
 
-            // Act
             await app.activate()
             try await app.settle("the activation too soon after the page's read") { watch.reads.activationsTooSoon == 1 }
             let sent = try await app.listener.log(since: mark).filter { entry in
                 entry.method == "GET" && entry.path.hasPrefix("/_matrix/client/v3/profile/") && entry.path.contains("bob")
             }.count
 
-            // Assert
             #expect(sent == 0)
             #expect(watch.reads.activations == 0)
         }

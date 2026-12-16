@@ -19,7 +19,6 @@ struct ThreadRootingTests {
     /// The main timeline's rows: the plain message and the rich reply may root a thread, the reference and the unknown
     /// relation may not; in the thread's view the thread reply may not either.
     @Test func headerRootingFollowsTheEventsRelationType() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Rooting", members: [PresentationStore.alice])
         try await store.sync([
@@ -44,7 +43,6 @@ struct ThreadRootingTests {
         try await store.write { txn throws(StoreFailure) in try ThreadOrder.appendLive(replies, batch: batch, in: &txn) }
         let frames = TestFrames()
 
-        // Act
         let main = TimelineModel(context: store.timelineContext(frames: frames), room: Self.room, thread: .main)
         let thread = TimelineModel(context: store.timelineContext(frames: frames), room: Self.room, thread: .thread(root: try EventId("$plain")))
         await frames.run { main.statistics.applications == 1 && thread.statistics.applications == 1 }
@@ -52,7 +50,6 @@ struct ThreadRootingTests {
         let threadRooting = Self.rooting(of: thread)
         await store.release()
 
-        // Assert
         #expect(mainRooting["$plain"] == .mayRoot)
         #expect(mainRooting["$reply"] == .mayRoot)
         #expect(mainRooting["$reference"] == .related)

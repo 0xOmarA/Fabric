@@ -49,13 +49,10 @@ struct RoomUpgradePlanTests {
 
     /// Without a chosen version the upgrade targets the capability's default, which the plan proposes.
     @Test func upgradeDefaultsToTheCapabilityDefault() throws {
-        // Arrange
         let plan = try Self.plan(current: .known(.v9), creators: [Self.alice], default: "11", available: ["9", "10", "11"])
 
-        // Act
         let command = try plan.command(to: .serverDefault, creators: .carried)
 
-        // Assert
         #expect(plan.proposedTarget == .known(.v11))
         #expect(command == Self.upgrade(to: "11", creators: []))
     }
@@ -63,14 +60,11 @@ struct RoomUpgradePlanTests {
     /// A version 12 room's creators other than the upgrader go to a target that has `additional_creators`, a version this
     /// build does not know included; the caller may change them, and the upgrader is never listed.
     @Test func upgradePlanCarriesExistingAdditionalCreatorsByDefault() throws {
-        // Arrange
         let plan = try Self.plan(current: .known(.v12), creators: [Self.alice, Self.me, Self.carol], default: "13", available: ["12", "13"])
 
-        // Act
         let carried = try plan.command(to: .serverDefault, creators: .carried)
         let chosen = try plan.command(to: .version(RoomVersion(try RoomVersionId("13"))), creators: .chosen([Self.carol, Self.me, Self.carol]))
 
-        // Assert
         #expect(carried == Self.upgrade(to: "13", creators: [Self.alice, Self.carol]))
         #expect(chosen == Self.upgrade(to: "13", creators: [Self.carol]))
     }
@@ -78,29 +72,23 @@ struct RoomUpgradePlanTests {
     /// A room before version 12 carries no creators (its create sender holds an ordinary level), and a known target
     /// without `additional_creators` sends none even when the caller chose some.
     @Test func upgradePlanIgnoresCreatorsForAVersionWithoutThem() throws {
-        // Arrange
         let older = try Self.plan(current: .known(.v11), creators: [Self.alice], default: "12", available: ["11", "12"])
         let toEleven = try Self.plan(current: .known(.v10), creators: [Self.alice], default: "11", available: ["10", "11"])
 
-        // Act
         let carried = try older.command(to: .serverDefault, creators: .carried)
         let chosen = try toEleven.command(to: .serverDefault, creators: .chosen([Self.carol]))
 
-        // Assert
         #expect(carried == Self.upgrade(to: "12", creators: []))
         #expect(chosen == Self.upgrade(to: "11", creators: []))
     }
 
     /// The plan proposes the server's default even when the user might pick another listed version.
     @Test func upgradePlanProposesTheServerDefault() throws {
-        // Arrange
         let plan = try Self.plan(current: .known(.v10), creators: [Self.alice], default: "12", available: ["10", "11", "12"])
 
-        // Act
         let proposed = plan.proposedTarget
         let chosen = try plan.command(to: .version(.known(.v11)), creators: .carried)
 
-        // Assert
         #expect(proposed == .known(.v12))
         #expect(chosen == Self.upgrade(to: "11", creators: []))
     }
@@ -108,20 +96,17 @@ struct RoomUpgradePlanTests {
     /// A version the server does not list, the room's own version, an older one and a user below the tombstone's level
     /// are each refused with their own reason; a right that is not known yet leaves the answer to the server.
     @Test func upgradeToAnUnlistedVersionIsRefusedBeforeQueueing() throws {
-        // Arrange
         let below = CapabilityDenial.belowLevel(RequiredLevel(source: .send(wireType: "m.room.tombstone"), level: 100))
         let plan = try Self.plan(current: .known(.v10), creators: [Self.alice], default: "11", available: ["9", "10", "11"])
         let denied = try Self.plan(current: .known(.v10), creators: [Self.alice], default: "11", available: ["10", "11"], tombstone: .denied(below))
         let unknown = try Self.plan(current: .known(.v10), creators: [Self.alice], default: "11", available: ["10", "11"], tombstone: .unknown(.power(.notYetLoaded)))
 
-        // Act
         let unlisted = Self.refusal { () throws(UpgradeRefusal) -> RoomAdminCommand in try plan.command(to: .version(.known(.v12)), creators: .carried) }
         let same = Self.refusal { () throws(UpgradeRefusal) -> RoomAdminCommand in try plan.command(to: .version(.known(.v10)), creators: .carried) }
         let older = Self.refusal { () throws(UpgradeRefusal) -> RoomAdminCommand in try plan.command(to: .version(.known(.v9)), creators: .carried) }
         let belowLevel = Self.refusal { () throws(UpgradeRefusal) -> RoomAdminCommand in try denied.command(to: .serverDefault, creators: .carried) }
         let unknownRight = try unknown.command(to: .serverDefault, creators: .carried)
 
-        // Assert
         #expect(unlisted == .versionNotOffered(.known(.v12)))
         #expect(same == .notNewer(current: .known(.v10), target: .known(.v10)))
         #expect(older == .notNewer(current: .known(.v10), target: .known(.v9)))
@@ -133,13 +118,11 @@ struct RoomUpgradePlanTests {
     /// tombstone from its power levels, and the server's versions from the stored capabilities; capabilities never read
     /// leave it unknown.
     @Test func planReadsTheRoomsVersionCreatorsAndTombstoneRight() async throws {
-        // Arrange
         let harness = try await AdminHarness.make()
         let create = #"{"room_version":"12","additional_creators":["@me:example.org","@carol:example.org"]}"#
         try await UpgradeRooms.join(Self.room, create: create, creator: Self.alice.rawValue, in: harness)
         let capabilities = try ServerCapabilities(json: try JSONDocument.parse(Array(#"{"capabilities":{"m.room_versions":{"default":"12","available":{"12":"stable","13":"unstable"}}}}"#.utf8)).root)
 
-        // Act
         let read = try await harness.read { snapshot throws(StoreFailure) in
             try RoomUpgradePlan.read(Self.room, account: Self.me, capabilities: .known(capabilities), in: snapshot)
         }
@@ -147,7 +130,6 @@ struct RoomUpgradePlanTests {
             try RoomUpgradePlan.read(Self.room, account: Self.me, capabilities: .unknown(.notYetLoaded), in: snapshot)
         }
 
-        // Assert
         guard case .plan(let plan) = read else {
             Issue.record("no plan: \(read)")
             return

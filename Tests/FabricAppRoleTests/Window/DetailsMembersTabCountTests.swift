@@ -11,7 +11,6 @@ import Testing
 struct DetailsMembersTabCountTests {
     /// One joined member and one request: the tab counts one member and one request.
     @Test func theTabCountsTheJoinedMembers() throws {
-        // Arrange
         let alice = DetailsMember(id: try UserId("@alice:fabric.test"), name: "alice", avatar: .person("@alice:fabric.test"))
         let carol = DetailsMember(id: try UserId("@carol:fabric.test"), name: "carol", avatar: .person("@carol:fabric.test"))
         let members = DetailsMembersContent(
@@ -19,12 +18,10 @@ struct DetailsMembersTabCountTests {
             groups: [DetailsMemberGroup(kind: .joined, members: [alice]), DetailsMemberGroup(kind: .askedToJoin, members: [carol])])
         let facts = try DetailsPlanTests.facts(power: 100)
 
-        // Act
         let sheet = DetailsPlan.sheet(
             name: "Design Review", room: DetailsPlanTests.room, facts: facts, access: .restricted, account: DetailsPlanTests.account(),
             isGroup: false, members: members)
 
-        // Assert
         #expect(sheet.members == DetailsMembersTab(count: 1, requests: 1))
     }
 }

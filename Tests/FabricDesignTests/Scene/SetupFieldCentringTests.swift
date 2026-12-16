@@ -250,13 +250,10 @@ struct SetupFieldCentringTests {
     /// Every field's placeholder, text, bullets and insertion point are centred in its box within 0.5 pt in every
     /// state, a click moves none of them, and a suffix sits on the text's line.
     @Test func everySetupFieldCentresItsLineInEveryState() throws {
-        // Arrange
         let pages = try Self.pages()
 
-        // Act
         let readings = try Self.readings(pages) + Self.prefsReadings()
 
-        // Assert
         #expect(pages.count > 40)
         #expect(Set(readings.map(\.field)).count >= 10)
         for reading in readings {

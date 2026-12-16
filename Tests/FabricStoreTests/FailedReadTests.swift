@@ -11,7 +11,6 @@ struct FailedReadTests {
     /// same one-connection pool sees that commit. Before the fix the failed statement stayed between two rows, which kept
     /// the connection's snapshot open past the transaction's rollback, so this read still saw the store of the failure.
     @Test func aReadAfterARowThatDidNotDecodeSeesLaterCommits() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let writer = try await fixture.writer()
         try await writer.insertProbe(label: "one")
@@ -20,10 +19,8 @@ struct FailedReadTests {
         let failed = await Self.failure(of: readers)
         try await writer.insertProbe(label: "three")
 
-        // Act
         let labels = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(ProbeLabels.all, NoBindings()) }.value
 
-        // Assert
         #expect(failed == RefusedLabels.failure)
         #expect(labels == ["one", RefusedLabels.refused, "three"])
     }

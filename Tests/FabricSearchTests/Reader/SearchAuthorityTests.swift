@@ -22,7 +22,6 @@ struct SearchAuthorityTests {
     /// conversation and one per hit in a readable one. Mistake caught: a check that reads only the conversation, or
     /// only whether the event exists, or hides left or banned conversations.
     @Test func theStoreJudgesEachHitByItsOwnRows() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let joined = TestIDs.room("joined")
         let left = TestIDs.room("left")
@@ -63,10 +62,8 @@ struct SearchAuthorityTests {
             Self.record(inLeft, in: left), Self.record(inBanned, in: banned), Self.record(inForgotten, in: forgotten), Self.record(kept, in: left),
         ]
 
-        // Act
         let answer = try await store.read { snapshot throws(StoreFailure) in try StoreSearchAuthority.standing(of: records, in: snapshot) }
 
-        // Assert
         #expect(
             answer.standings == [
                 .current, .withheld(.otherVersion), .withheld(.deleted), .evicted, .withheld(.notKept), .withheld(.notKept), .withheld(.notKept),
@@ -82,7 +79,6 @@ struct SearchAuthorityTests {
     /// a record page and a posting page from different files. Mistake caught: the conversation taken from the
     /// record alone.
     @Test func aRecordNamingAnotherConversationIsRefused() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let first = TestIDs.room("first")
         let second = TestIDs.room("second")
@@ -92,10 +88,8 @@ struct SearchAuthorityTests {
         try await store.store([event], in: first)
         let records = [Self.record(event, in: second)]
 
-        // Act
         let answer = try await store.read { snapshot throws(StoreFailure) in try StoreSearchAuthority.standing(of: records, in: snapshot) }
 
-        // Assert
         #expect(answer.standings == [.withheld(.otherConversation)])
         await store.close()
     }
@@ -106,7 +100,6 @@ struct SearchAuthorityTests {
     /// refused, even after the person joins again; a message stored after the rejoin is vouched for by its event row.
     /// Mistake caught: an evicted hit shown while the mark stands, or after it, when the store keeps nothing for it.
     @Test func aForgottenConversationShowsNothingWhileAndAfterItIsDeleted() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let room = TestIDs.room("forgotten")
         try await store.setRoom(room, own: .joined)
@@ -133,10 +126,8 @@ struct SearchAuthorityTests {
         try await store.store([new], in: room)
         let rejoined = records + [Self.record(new, in: room)]
 
-        // Act
         let afterRejoin = try await store.read { snapshot throws(StoreFailure) in try StoreSearchAuthority.standing(of: rejoined, in: snapshot) }
 
-        // Assert
         #expect(whileDeleting.standings == [.withheld(.forgotten), .withheld(.forgotten)])
         #expect(afterDeletion.standings == [.withheld(.notKept), .withheld(.notKept)])
         #expect(afterRejoin.standings == [.withheld(.notKept), .withheld(.notKept), .current])
@@ -147,7 +138,6 @@ struct SearchAuthorityTests {
     /// and counts the store's reads in the page's work. Mistake caught: a page that shows a refused hit, or one left
     /// short instead of filled again.
     @Test func refusedHitsAreDroppedCountedAndReplaced() throws {
-        // Arrange
         let fixture = try ReaderFixture()
         var events: [EventId] = []
         for index in 0..<10 {
@@ -156,11 +146,9 @@ struct SearchAuthorityTests {
         }
         let authority = StoreRefuses([events[1]: .deleted, events[3]: .notReadable])
 
-        // Act
         let newest = try fixture.page(Q.words("budget"), sort: .newest, pageSize: 5, authority: authority)
         let relevant = try fixture.page(Q.words("budget"), pageSize: 5, authority: authority)
 
-        // Assert
         #expect(newest.texts == ["budget 0", "budget 2", "budget 4", "budget 5", "budget 6"])
         #expect(newest.withheld == [.deleted: 1, .notReadable: 1])
         #expect(Set(newest.refused.compactMap(\.event)) == [events[1], events[3]])
@@ -173,7 +161,6 @@ struct SearchAuthorityTests {
     /// an evicted one says its card comes from the record. Mistake caught: the standing dropped between the store's
     /// answer and the page.
     @Test func shownHitsCarryTheStoresStanding() throws {
-        // Arrange
         let fixture = try ReaderFixture()
         let leftKey = try fixture.add("budget left", daysAgo: 1)
         let evictedKey = try fixture.add("budget evicted", daysAgo: 2)
@@ -183,10 +170,8 @@ struct SearchAuthorityTests {
         let evictedStanding = MessageHitStanding(conversation: .joined, event: .evicted)
         let authority = StoreRefuses([:], shown: [left: leftStanding, evicted: evictedStanding])
 
-        // Act
         let page = try fixture.page(Q.words("budget"), sort: .newest, authority: authority)
 
-        // Assert
         #expect(page.hits.map(\.standing) == [leftStanding, evictedStanding])
         #expect(page.withheld.isEmpty)
     }
@@ -194,7 +179,6 @@ struct SearchAuthorityTests {
     /// The keys refused on one Most Relevant page travel in its cursor: later pages neither show them nor ask the
     /// store about them again. Mistake caught: a refused hit shown on the next page.
     @Test func refusedKeysStayOutOfLaterPages() throws {
-        // Arrange
         let fixture = try ReaderFixture()
         var events: [EventId] = []
         for index in 0..<12 {
@@ -203,11 +187,9 @@ struct SearchAuthorityTests {
         }
         let authority = StoreRefuses([events[2]: .otherVersion])
 
-        // Act
         let first = try fixture.page(Q.words("budget"), pageSize: 4, authority: authority)
         let second = try fixture.page(Q.words("budget"), cursor: first.next, pageSize: 4, authority: authority)
 
-        // Assert
         #expect(first.texts == ["budget 0", "budget 1", "budget 3", "budget 4"])
         #expect(second.texts == ["budget 5", "budget 6", "budget 7", "budget 8"])
         #expect(authority.asked.filter { $0 == events[2] }.count == 1)
@@ -217,16 +199,13 @@ struct SearchAuthorityTests {
     /// times) is withheld as `noRecord`. Mistake caught: a missing record passed over silently, so nothing marks the
     /// file for a rebuild.
     @Test func aMatchWithoutItsRecordIsWithheld() throws {
-        // Arrange
         let fixture = try ReaderFixture()
         let orphan = try fixture.add("budget orphan", daysAgo: 1)
         try fixture.add("budget kept", daysAgo: 2)
         try fixture.file.run("DELETE FROM search_record WHERE doc_id = ?", [.integer(orphan.rawValue)])
 
-        // Act
         let page = try fixture.page(Q.words("budget"), sort: .newest)
 
-        // Assert
         #expect(page.texts == ["budget kept"])
         #expect(page.withheld == [.noRecord: 1])
     }

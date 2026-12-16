@@ -31,13 +31,10 @@ struct QuitPathGuiTests {
     /// What each case must show.
     @Test(.enabled(if: QuitPathGuiTests.optedIn), arguments: QuitPathGuiTests.scenarios)
     func quitAlwaysAnswers(scenario: QuitScenario) async throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "quit-path-\(scenario.rawValue)")
 
-        // Act
         let result = try await QuitChild.run(scenario, folder: folder)
 
-        // Assert
         #expect(result == scenario.expected, "\(scenario): \(result)")
     }
 }

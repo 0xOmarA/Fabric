@@ -31,7 +31,6 @@ struct OtherServerReachTests {
     /// address is on `hostile.test` answers `other_server_not_allowed` with no download asked, since the homeserver
     /// would fetch it from that server (agent access 9).
     @Test func readOnlyProgramMakesNoRequestThatNamesAnotherServer() async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "reach-read-only")
         let serving = try await world.serve()
         let connection = try await world.approvedConnection(on: serving, scope: "read").client
@@ -50,7 +49,6 @@ struct OtherServerReachTests {
         }
         let before = world.host.server.exchanges.count
 
-        // Act
         var answers: [String: JSONValue] = [:]
         for (offset, call) in calls.enumerated() {
             let text = String(decoding: JSONValue.object(call.arguments.object).encoded(), as: UTF8.self)
@@ -62,7 +60,6 @@ struct OtherServerReachTests {
         let requests = world.host.server.exchanges.dropFirst(before).map(\.request)
         await world.stop(serving)
 
-        // Assert
         #expect(!calls.isEmpty)
         #expect(gaps.isEmpty, "fields whose hostile value the test cannot read from the schema: \(gaps)")
         #expect(hostileFile != nil, "\(page)")
@@ -91,7 +88,6 @@ struct OtherServerReachTests {
     /// shares a joined conversation with the user is found by their full ID; the user's own server's directory is
     /// searched; and a file held on the user's own server is read through the media resource.
     @Test func readOnlyLookupsOfWhatTheAccountHasAreUnchanged() async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "reach-known")
         let serving = try await world.serve()
         let connection = try await world.approvedConnection(on: serving, scope: "read").client
@@ -100,7 +96,6 @@ struct OtherServerReachTests {
         try await world.settle()
         let before = world.host.server.exchanges.count
 
-        // Act
         let known = await connection.call(5, "get_conversation", ##"{"conversation":"#known:elsewhere.test"}"##)[member: "result"]
         let afterKnown = world.host.server.exchanges.count
         let claimedTwice = await connection.call(9, "read_messages", ##"{"conversation":"#twice:elsewhere.test"}"##)[member: "result"]
@@ -113,7 +108,6 @@ struct OtherServerReachTests {
         let requests = world.host.server.exchanges.dropFirst(before).map(\.request)
         await world.stop(serving)
 
-        // Assert
         #expect(known[member: "isError"] != true)
         #expect(known[member: "structuredContent"][member: "id"] == "!known:fabric.test")
         #expect(afterKnown == before)
@@ -131,19 +125,16 @@ struct OtherServerReachTests {
 
     /// Read and Send keeps every lookup (owner decision 17): another server's directory is asked as before.
     @Test func readAndSendProgramStillSearchesAnotherServersDirectory() async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "reach-read-send")
         let serving = try await world.serve()
         let connection = try await world.approvedConnection(on: serving, scope: "readAndSend").client
         Self.answerLookups(world.host.server)
         let before = world.host.server.exchanges.count
 
-        // Act
         let answer = await connection.call(5, "search_public_rooms", ##"{"query":"plans","server":"elsewhere.test"}"##)[member: "result"]
         let requests = world.host.server.exchanges.dropFirst(before).map(\.request)
         await world.stop(serving)
 
-        // Assert
         #expect(answer[member: "isError"] != true)
         #expect(requests.contains { $0.path == "/_matrix/client/v3/publicRooms" && $0.query.contains(QueryItem(name: "server", value: "elsewhere.test")) })
     }

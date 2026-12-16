@@ -41,7 +41,6 @@ struct EventHubTests {
     /// also as a `message`; a plain message is a `message`; waiting for `message` returns both, each once, and the gap
     /// as `messages_missing`; waiting for `mention` returns the mention alone with the gap.
     @Test func eventKindsClaimEachArrivalOnce() async throws {
-        // Arrange
         let world = CommandWorld()
         let journal = MemoryJournal()
         let hub = world.hub(try Self.catalog(), journal: journal)
@@ -50,11 +49,9 @@ struct EventHubTests {
         journal.append(AccessWorld.aliceKey, source: .roomEvent, type: "m.room.message", room: Self.room, sender: Self.bob, flags: [.mentionsMe])
         journal.append(AccessWorld.aliceKey, source: .gap, type: "", room: Self.room)
 
-        // Act
         let messages = try await hub.wait(Self.wait(["message"], after: start.cursor))
         let mentions = try await hub.wait(Self.wait(["mention"], after: start.cursor))
 
-        // Assert
         #expect(messages.events.map(\.kind) == ["message", "mention", "messages_missing"])
         #expect(messages.events.map(\.seq) == [1, 2, 3])
         #expect(mentions.events.map(\.kind) == ["mention", "messages_missing"])
@@ -67,7 +64,6 @@ struct EventHubTests {
     /// `membership_changed` moves no arrival away from that kind's waiters (only the claimed changes' kind changes), and
     /// adding a disjoint kind leaves every existing kind's results unchanged while its own arrivals reach its own waiters.
     @Test func eventKindsClaimEachArrivalOnceOverRandomArrivals() async throws {
-        // Arrange
         let world = CommandWorld()
         let journal = MemoryJournal()
         let base = try AccessCatalog {
@@ -128,14 +124,12 @@ struct EventHubTests {
             }
         }
 
-        // Act
         var results: [[AccessEvent]] = []
         for (hub, start) in zip(hubs, starts) {
             results.append(try await Self.drain(hub, kinds: ["message", "membership_changed"], after: start))
         }
         let devices = try await Self.drain(hubs[2], kinds: ["device_message"], after: starts[2])
 
-        // Assert
         let claimed = expected.keys.sorted()
         #expect(results[0].map(\.seq) == claimed)
         #expect(results[0].map(\.kind) == claimed.compactMap { expected[$0] })
@@ -151,7 +145,6 @@ struct EventHubTests {
     /// whose facts satisfy it and refuses one whose facts do not or are unknown, and `.any` matches both. A new case
     /// needs a form, and this switch then needs its witness, so a case added without an evaluator fails here.
     @Test func everyArrivalDiscriminatorCaseHasAnEvaluator() throws {
-        // Arrange
         let witnesses = ArrivalDiscriminatorForm.allCases.map { form in
             switch form {
             case .any:
@@ -175,7 +168,6 @@ struct EventHubTests {
                 flags: ArrivalFlags([]), facts: facts)
         }
 
-        // Act
         let judged = witnesses.map { witness in
             let filter = ArrivalFilter(sources: [.roomEvent], types: [], discriminator: witness.discriminator)
             return (
@@ -183,7 +175,6 @@ struct EventHubTests {
                 failing: witness.failing.map { filter.matches(arrival($0)) }, unknown: filter.matches(arrival(.unknown)))
         }
 
-        // Assert
         #expect(judged.map(\.form) == ArrivalDiscriminatorForm.allCases)
         for result in judged {
             #expect(result.holding, "\(result.form) refuses facts that satisfy it")
@@ -196,7 +187,6 @@ struct EventHubTests {
     /// result is one event, in the place of the first, whose `conversations_affected` counts the conversations the grant
     /// can see; a rename to another name and another person's rename to the same name stay their own events.
     @Test func aRenameAcrossConversationsFoldsIntoOneEventCountingVisibleOnes() async throws {
-        // Arrange
         let world = CommandWorld()
         let journal = MemoryJournal()
         let visibility = MemoryVisibility()
@@ -227,10 +217,8 @@ struct EventHubTests {
                 ).seq)
         }
 
-        // Act
         let result = try await hub.wait(Self.wait(["display_name_changed"], after: start.cursor))
 
-        // Assert
         #expect(result.events.map(\.seq) == [seqs[0], seqs[2], seqs[4]])
         #expect(result.events.map(\.sender) == [Self.bob, carol, Self.bob])
         #expect(
@@ -244,7 +232,6 @@ struct EventHubTests {
     /// The ignore list is read at every pass (4.10): a sender's messages yield nothing while the account ignores them,
     /// and once they are removed from the list their next message is an event again.
     @Test func aSenderRemovedFromTheIgnoreListYieldsEventsAgain() async throws {
-        // Arrange
         let world = CommandWorld()
         let journal = MemoryJournal()
         let ignored = MemoryIgnored()
@@ -257,10 +244,8 @@ struct EventHubTests {
         ignored.set(AccessWorld.aliceKey, [])
         let after = journal.append(AccessWorld.aliceKey, source: .roomEvent, type: "m.room.message", room: Self.room, sender: carol)
 
-        // Act
         let unignored = try await hub.wait(Self.wait(["message"], after: whileIgnored.cursor))
 
-        // Assert
         #expect(whileIgnored.events.isEmpty)
         #expect(unignored.events.map(\.seq) == [after.seq])
         #expect(unignored.events.map(\.sender) == [carol])
@@ -270,7 +255,6 @@ struct EventHubTests {
     /// their order; disjoint discriminators, or a declared refinement, are accepted; a refinement of an unknown kind is
     /// refused.
     @Test func overlappingKindsNeedARefinement() throws {
-        // Arrange
         let overlapping = { () throws(CatalogFailure) in
             _ = try AccessCatalog {
                 ProbeMessage.self
@@ -287,7 +271,6 @@ struct EventHubTests {
             _ = try AccessCatalog { ProbeMention.self }
         }
 
-        // Act
         let refined = try AccessCatalog {
             ProbeMessage.self
             ProbeRefinedEdit.self
@@ -297,7 +280,6 @@ struct EventHubTests {
             ProbeEdit.self
         }
 
-        // Assert
         #expect(throws: CatalogFailure.eventKindsOverlap("message", "message_edited")) { try overlapping() }
         #expect(throws: CatalogFailure.eventKindsOverlap("message", "message_edited")) { try reversed() }
         #expect(throws: CatalogFailure.unknownEventKind("message")) { try unknownRefined() }
@@ -309,7 +291,6 @@ struct EventHubTests {
     /// and one in a room the grant hides never reach a kind, and the cursor moves past them. The account is new to each
     /// run, so the process-wide derivation log holds only this run's derivations for it.
     @Test func ignoredArrivalsAndHiddenRoomsNeverReachAKind() async throws {
-        // Arrange
         let world = CommandWorld()
         let journal = MemoryJournal()
         let ignored = MemoryIgnored()
@@ -326,10 +307,8 @@ struct EventHubTests {
         journal.append(account, source: .roomEvent, type: "m.room.message", room: hidden, sender: Self.bob)
         let shown = journal.append(account, source: .roomEvent, type: "m.room.message", room: Self.room, sender: Self.bob)
 
-        // Act
         let result = try await hub.wait(Self.wait(["message"], after: start.cursor, account: grant))
 
-        // Assert
         #expect(result.events.map(\.seq) == [shown.seq])
         #expect(DerivationLog.shared.derived(on: account) == [shown.seq])
     }
@@ -337,7 +316,6 @@ struct EventHubTests {
     /// The push routes read the ignore list too (8.6, 4.10): a push pass after an ignored sender's message and another
     /// person's message in another room reports only the other person's change.
     @Test func ignoredSendersNeverReachAPushPass() async throws {
-        // Arrange
         let world = CommandWorld()
         let journal = MemoryJournal()
         let ignored = MemoryIgnored()
@@ -349,10 +327,8 @@ struct EventHubTests {
         journal.append(AccessWorld.aliceKey, source: .roomEvent, type: "m.room.message", room: elsewhere, sender: carol)
         journal.append(AccessWorld.aliceKey, source: .roomEvent, type: "m.room.message", room: Self.room, sender: Self.bob)
 
-        // Act
         let changes = await hub.pushPass(AccessWorld.aliceKey, user: AccessWorld.alice)
 
-        // Assert
         #expect(changes.map(\.room) == [Self.room])
     }
 
@@ -360,7 +336,6 @@ struct EventHubTests {
     /// pass names the account's events URI first for bob's message and for a gap, whose kind touches nothing, and not
     /// for alice's own message, which that read leaves out.
     @Test func pushPassNamesTheEventsResourceForEveryEventButTheUsersOwn() async throws {
-        // Arrange
         let world = CommandWorld()
         let journal = MemoryJournal()
         let hub = world.hub(try Self.catalog(), journal: journal)
@@ -370,10 +345,8 @@ struct EventHubTests {
         journal.append(AccessWorld.aliceKey, source: .roomEvent, type: "m.room.message", room: Self.room, sender: AccessWorld.alice, flags: [.fromMe])
         let events = ResourceURI(canonical: "fabric://account/\(URITemplate.percentEncode(AccessWorld.alice.rawValue))/events")
 
-        // Act
         let changes = await hub.pushPass(AccessWorld.aliceKey, user: AccessWorld.alice)
 
-        // Assert
         #expect(changes.count == 3)
         #expect(changes.map { $0.touches.first == events } == [true, true, false])
         #expect(changes.map { $0.touches.filter { $0 == events }.count } == [1, 1, 0])
@@ -384,7 +357,6 @@ struct EventHubTests {
     /// of the connection and every later pass answered nothing.
     @Test
     func aPushPositionNotTakenAtTheStartIsTakenAtTheNextPass() async throws {
-        // Arrange
         let world = CommandWorld()
         let journal = MemoryJournal()
         let hub = world.hub(try Self.catalog(), journal: journal)
@@ -393,12 +365,10 @@ struct EventHubTests {
         await hub.startPushing([AccessWorld.aliceKey])
         journal.append(AccessWorld.aliceKey, source: .roomEvent, type: "m.room.message", room: Self.room, sender: Self.bob)
 
-        // Act
         let first = await hub.pushPass(AccessWorld.aliceKey, user: AccessWorld.alice)
         let pushed = journal.append(AccessWorld.aliceKey, source: .roomEvent, type: "m.room.message", room: Self.room, sender: Self.bob)
         let second = await hub.pushPass(AccessWorld.aliceKey, user: AccessWorld.alice)
 
-        // Assert
         #expect(first.isEmpty)
         #expect(second.map(\.position.seq) == [pushed.seq])
     }
@@ -407,7 +377,6 @@ struct EventHubTests {
     /// before its journal was written: the push position takes the journal's epoch once it is, so a wait after the
     /// cursor of the second message returns that message alone, not the journal from its first row.
     @Test func aPushCursorTakenBeforeTheJournalWasWrittenResumesAtThePushedEvent() async throws {
-        // Arrange
         let world = CommandWorld()
         let journal = MemoryJournal()
         let hub = world.hub(try Self.catalog(), journal: journal)
@@ -415,13 +384,11 @@ struct EventHubTests {
         journal.append(AccessWorld.aliceKey, source: .roomEvent, type: "m.room.message", room: Self.room, sender: Self.bob)
         journal.append(AccessWorld.aliceKey, source: .roomEvent, type: "m.room.message", room: Self.room, sender: Self.bob)
 
-        // Act
         let changes = await hub.pushPass(AccessWorld.aliceKey, user: AccessWorld.alice)
         let second = try #require(changes.last)
         let cursor = try #require(await hub.pushCursor(for: AccessWorld.client, account: AccessWorld.aliceKey, before: second.position))
         let resumed = try await hub.wait(Self.wait(["message"], after: cursor))
 
-        // Assert
         #expect(changes.count == 2)
         #expect(second.position.epoch != nil)
         #expect(resumed.events.map(\.seq) == [2])
@@ -430,7 +397,6 @@ struct EventHubTests {
 
     /// The user's own events are left out unless the filter asks for them, so an agent that replies does not wake itself.
     @Test func ownEventsNeedIncludeMyOwn() async throws {
-        // Arrange
         let world = CommandWorld()
         let journal = MemoryJournal()
         let hub = world.hub(try Self.catalog(), journal: journal)
@@ -438,12 +404,10 @@ struct EventHubTests {
         journal.append(AccessWorld.aliceKey, source: .roomEvent, type: "m.room.message", room: Self.room, sender: AccessWorld.alice, flags: [.fromMe])
         let grant = AccessWorld.grant(AccessWorld.alice, key: AccessWorld.aliceKey, scope: .read)
 
-        // Act
         let without = try await hub.wait(Self.wait(["message"], after: start.cursor))
         let with = try await hub.wait(
             EventWaitRequest(client: AccessWorld.client, connection: 1, accounts: [grant], kinds: ["message"], includeMyOwn: true, after: start.cursor, timeout: .zero))
 
-        // Assert
         #expect(without.events.isEmpty)
         #expect(with.events.map(\.kind) == ["message"])
     }
@@ -452,7 +416,6 @@ struct EventHubTests {
     /// the 50 ms coalescing and 150 ms gather windows pass, with the burst that came in between together; a quiet filter
     /// answers empty when the clock reaches the deadline, never before.
     @Test func waitAnswersAtOnceAtAnArrivalOrAtItsDeadline() async throws {
-        // Arrange
         let world = CommandWorld()
         let journal = MemoryJournal()
         let hub = world.hub(try Self.catalog(), journal: journal)
@@ -460,7 +423,6 @@ struct EventHubTests {
         journal.append(AccessWorld.aliceKey, source: .roomEvent, type: "m.room.message", room: Self.room, sender: Self.bob)
         let atOnce = try await hub.wait(Self.wait(["message"], after: start.cursor, timeout: .seconds(50)))
 
-        // Act
         let arrival = world.time.activity.root("test.wait") {
             await Self.attempt { () throws(ToolError) in try await hub.wait(Self.wait(["message"], after: atOnce.cursor, timeout: .seconds(50))) }
         }
@@ -482,7 +444,6 @@ struct EventHubTests {
         await world.time.advance(by: .milliseconds(1))
         let deadline = try await quiet.value.get()
 
-        // Assert
         #expect(atOnce.events.count == 1)
         #expect(burst.events.map(\.seq) == [2, 3])
         #expect(pendingBeforeDeadline == 1)
@@ -494,7 +455,6 @@ struct EventHubTests {
     /// rows once the journal is written, and the cursor it answers resumes after them in that journal: a wait after it
     /// returns nothing, never the same message again (8.5).
     @Test func aWaitParkedBeforeTheJournalWasWrittenResumesAfterWhatItReturned() async throws {
-        // Arrange
         let world = CommandWorld()
         let journal = MemoryJournal()
         let hub = world.hub(try Self.catalog(), journal: journal)
@@ -505,7 +465,6 @@ struct EventHubTests {
         await world.time.advance(by: .zero)
         let pendingBeforeTheJournal = await hub.pendingCount
 
-        // Act
         journal.append(AccessWorld.aliceKey, source: .roomEvent, type: "m.room.message", room: Self.room, sender: Self.bob)
         await hub.journalChanged(AccessWorld.aliceKey)
         await world.time.advance(by: .zero)
@@ -514,7 +473,6 @@ struct EventHubTests {
         let woken = try await parked.value.get()
         let again = try await hub.wait(Self.wait(["message"], after: woken.cursor))
 
-        // Assert
         #expect(pendingBeforeTheJournal == 1)
         #expect(woken.events.map(\.seq) == [1])
         #expect(again.events.isEmpty)
@@ -525,7 +483,6 @@ struct EventHubTests {
     /// reports the skipped events; a journal restarted in a new epoch makes it `cursor_expired`; another client's or a
     /// tampered cursor is `cursor_invalid`.
     @Test func cursorsAreBoundToTheJournalEpoch() async throws {
-        // Arrange
         let world = CommandWorld()
         let journal = MemoryJournal()
         let hub = world.hub(try Self.catalog(), journal: journal)
@@ -536,14 +493,12 @@ struct EventHubTests {
         journal.prune(AccessWorld.aliceKey, below: 4)
         let other = try ClientKey(bytes: Array(repeating: 9, count: 16))
 
-        // Act
         let skipped = try await hub.wait(Self.wait(["message"], after: start.cursor))
         let otherClient = await Self.failure { () throws(ToolError) in _ = try await hub.wait(Self.wait(["message"], after: skipped.cursor, client: other)) }
         let tampered = await Self.failure { () throws(ToolError) in _ = try await hub.wait(Self.wait(["message"], after: skipped.cursor + "A")) }
         journal.restart(AccessWorld.aliceKey, epoch: 2)
         let expired = await Self.failure { () throws(ToolError) in _ = try await hub.wait(Self.wait(["message"], after: skipped.cursor)) }
 
-        // Assert
         #expect(skipped.events.map(\.seq) == [4, 5])
         #expect(skipped.skippedEvents == 3)
         #expect(otherClient?.code == "cursor_invalid")

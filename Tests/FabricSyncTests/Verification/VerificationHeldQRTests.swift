@@ -24,13 +24,11 @@ struct VerificationHeldQRTests {
     /// code's keys match the stored ones, one `m.key.verification.start` with `m.reciprocate.v1` and the code's secret goes
     /// to the laptop, then `m.key.verification.done`, and Bob's master key is verified.
     @Test func aScanBeforeTheShowingDevicesKeysAreListedIsHeldAndReciprocatedOnceTheQueryListsIt() async throws {
-        // Arrange
         let (bench, masters) = try await Self.readyWithBobsLaptop()
         let secret = Array(UInt8(1)...UInt8(16))
         let code = Self.code(mode: 0x00, flowId: "t1", first: masters.bobs, second: masters.mine, secret: secret)
         let flow = try FlowID("t1")
 
-        // Act
         let scanned = try await bench.write { service, txn throws(StoreFailure) in try service.perform(.scanQR(code), on: flow, in: &txn) }
         let held = try await bench.phase("t1")
         let sentWhileHeld = try await bench.toDeviceSends()
@@ -39,7 +37,6 @@ struct VerificationHeldQRTests {
         let sent = try await bench.toDeviceSends()
         let identity = try await Self.identity(of: VerificationBench.bob, on: bench)
 
-        // Assert
         #expect(scanned == .applied)
         #expect(Self.heldScan(held) == code)
         #expect(sentWhileHeld.map(\.type) == ["m.key.verification.ready"])
@@ -57,7 +54,6 @@ struct VerificationHeldQRTests {
     /// has gone out; once the answer listing the laptop is recorded the user is asked to confirm the scan, and confirming
     /// it sends `m.key.verification.done` to the laptop and verifies Bob's master key.
     @Test func aReciprocateBeforeTheScanningDevicesKeysAreListedIsHeldAndConfirmedOnceTheQueryListsIt() async throws {
-        // Arrange
         let (bench, masters) = try await Self.readyWithBobsLaptop()
         let flow = try FlowID("t1")
         guard case .ready(let ready)? = try await bench.phase("t1"), let shown = ready.shownCode else {
@@ -69,7 +65,6 @@ struct VerificationHeldQRTests {
             "transaction_id": "t1",
         ]
 
-        // Act
         try await bench.receive(.start, reciprocate)
         let held = try await bench.phase("t1")
         let sentWhileHeld = try await bench.toDeviceSends()
@@ -80,7 +75,6 @@ struct VerificationHeldQRTests {
         let sent = try await bench.toDeviceSends()
         let identity = try await Self.identity(of: VerificationBench.bob, on: bench)
 
-        // Assert
         #expect(shown.mode == .verifyingAnotherUser)
         #expect(shown.firstKey.bytes == masters.mine.bytes)
         #expect(shown.secondKey.bytes == masters.bobs.bytes)
@@ -100,7 +94,6 @@ struct VerificationHeldQRTests {
     /// user's master key, then Bob's as answered) and sends nothing; the laptop's reciprocate for it asks the user to
     /// confirm, and confirming verifies Bob's master key.
     @Test func aCodeWaitingForTheKeysOfADueQueryIsShownOnceItsAnswerIsRecorded() async throws {
-        // Arrange
         let bench = try await VerificationBench.make()
         let masters = Masters(mine: try Ed25519PrivateKey.generate().publicKey, bobs: try Ed25519PrivateKey.generate().publicKey)
         let me = bench.own.user
@@ -112,7 +105,6 @@ struct VerificationHeldQRTests {
         let flow = try FlowID("t1")
         try await bench.write { service, txn throws(StoreFailure) in try service.perform(.accept, on: flow, in: &txn) }
 
-        // Act
         let accepted = try await bench.phase("t1")
         let due = try await bench.listState(of: VerificationBench.bob)
         try await Self.recordBobsAnswer(on: bench, listing: [VerificationBench.bobDevice], master: masters.bobs)
@@ -125,7 +117,6 @@ struct VerificationHeldQRTests {
         let phase = try await bench.phase("t1")
         let identity = try await Self.identity(of: VerificationBench.bob, on: bench)
 
-        // Assert
         guard case .ready(let ready)? = accepted else {
             Issue.record("the accepted request must be ready, not \(String(describing: accepted))")
             return
@@ -146,12 +137,10 @@ struct VerificationHeldQRTests {
     /// millisecond earlier ends nothing, and at the deadline it times out with `m.timeout` to the laptop.
     @Test func aHeldQRStepEndsTenMinutesAfterTheFlowBegan() async throws {
         for step in HeldStep.allCases {
-            // Arrange
             let (bench, masters) = try await Self.readyWithBobsLaptop()
             let start = VerificationBench.start
             bench.clock.set(start.advanced(by: .seconds(360)))
 
-            // Act
             try await Self.hold(step, on: bench, masters: masters)
             let held = try await bench.flows().first
             let early = try await bench.write { service, txn throws(StoreFailure) in try service.expireDue(now: start.advanced(by: .milliseconds(599_999)), in: &txn) }
@@ -159,7 +148,6 @@ struct VerificationHeldQRTests {
             let phase = try await bench.phase("t1")
             let cancels = try await bench.toDeviceSends().filter { $0.type == "m.key.verification.cancel" }
 
-            // Assert
             #expect(Self.isHeld(held?.phase, as: step), "\(step)")
             #expect(held?.startedAt == start, "\(step)")
             #expect(held?.expiresAt == start.advanced(by: .seconds(600)), "\(step)")
@@ -175,18 +163,15 @@ struct VerificationHeldQRTests {
     /// flow and the new one with the cause `repeatedAttempt`, each with its own `m.unexpected_message` to the laptop.
     @Test func theSameDeviceAskingAgainCancelsAHeldQRStep() async throws {
         for step in HeldStep.allCases {
-            // Arrange
             let (bench, masters) = try await Self.readyWithBobsLaptop()
             try await Self.hold(step, on: bench, masters: masters)
             let held = try await bench.phase("t1")
 
-            // Act
             try await bench.receive(.request, VerificationBench.request("t2", methods: Self.methods))
             let first = try await bench.phase("t1")
             let second = try await bench.phase("t2")
             let cancels = try await bench.toDeviceSends().filter { $0.type == "m.key.verification.cancel" }
 
-            // Assert
             let repeated = VerificationPhase.done(.cancelled(by: .local(.repeatedAttempt), code: .unexpectedMessage))
             #expect(Self.isHeld(held, as: step), "\(step)")
             #expect(first == repeated, "\(step)")

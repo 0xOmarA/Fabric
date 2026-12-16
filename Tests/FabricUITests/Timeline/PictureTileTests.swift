@@ -41,14 +41,11 @@ struct PictureTileTests {
     /// Before anything arrives, a picture row shows its file's name on the tile, and one whose message carries a blurred
     /// preview shows that preview; neither is ever an empty box.
     @Test func aPictureRowShowsItsNameOrItsBlurredPreviewAtOnce() async throws {
-        // Arrange
         let (window, store, _) = try await Self.window(named: "first-paint")
 
-        // Act
         let plain = try #require(Self.row("$plain-tile", in: window))
         let blurred = try #require(Self.row("$blur-tile", in: window))
 
-        // Assert
         #expect(plain.mediaBox.shown == .placeholder)
         #expect(plain.mediaBox.words == "harbour.jpg")
         guard case .preview(let preview) = blurred.mediaBox.shown else {
@@ -64,14 +61,12 @@ struct PictureTileTests {
     /// A tile whose picture could not be had says why in the row, with Try Again that reaches the source; one waiting for
     /// Load names the size and offers Load; and the row keeps its height through every state.
     @Test func aFailedOrWaitingTileSaysSoInTheRowAndKeepsItsHeight() async throws {
-        // Arrange
         let (window, store, media) = try await Self.window(named: "failure")
         let row = TimelineRowID.item(.event(try EventId("$plain-tile")))
         let index = try #require(window.timeline.displayed.firstIndex { $0.id == row })
         let height = window.timeline.table.rect(ofRow: index).height
         let deliver = try #require(media.deliveries[row])
 
-        // Act
         deliver(.failed(.connection))
         let failedRow = try #require(Self.row("$plain-tile", in: window))
         let failedWords = failedRow.mediaBox.words
@@ -84,7 +79,6 @@ struct PictureTileTests {
         deliver(.failed(.damaged))
         let damagedButton = !failedRow.mediaBox.action.isHidden
 
-        // Assert
         #expect(failedWords == MediaTileFailure.connection.words)
         #expect(tryAgainShown)
         #expect(label.hasSuffix(MediaTileFailure.connection.words), "the row is read as \(label)")

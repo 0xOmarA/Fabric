@@ -18,7 +18,6 @@ struct ReusedDeviceIdIntegrationTests {
     @Test
     func aDeviceIdSignedInAgainWithNewKeysGetsTheNextMessage() async throws {
         try await EncryptionScenario.with(policy: StoredSharingPolicy()) { scenario in
-            // Arrange
             let bob = try await scenario.register("bob")
             let laptop = try await scenario.nio(bob)
             try await laptop.syncOnce()
@@ -44,7 +43,6 @@ struct ReusedDeviceIdIntegrationTests {
             let secondPhone = try await scenario.nio(secondLogin)
             try await secondPhone.syncOnce()
 
-            // Act
             try await device.sync()
             try await device.settle()
             _ = try await device.withEngine { engine in
@@ -60,7 +58,6 @@ struct ReusedDeviceIdIntegrationTests {
             try await secondPhone.syncOnce()
             let read = try await secondPhone.waitForMessage(body: "to the phone signed in again")
 
-            // Assert
             await secondPhone.stop()
             await laptop.stop()
             #expect(try read.data.decode(Bool.self, at: "decrypted"))

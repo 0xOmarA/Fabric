@@ -30,7 +30,6 @@ struct UnreadDeletionInAPageTests {
     /// replies in the thread; a page fills the gap with the account's deletion of its own reply. The counts equal a
     /// recount.
     @Test func ownReplyDeletedInAPage() async throws {
-        // Arrange
         let fixture = try await UnreadFixture.make()
         try await fixture.join(Self.room)
         var audits: [Bool] = []
@@ -49,12 +48,10 @@ struct UnreadDeletionInAPageTests {
             edges: try UnreadEdges.next(since: 7, limit: 20))
         audits.append(try await fixture.auditMatches(Self.room))
 
-        // Act
         try await fixture.settledPage(Self.room, with: [Self.event("$w4", me, type: "m.room.redaction", #"{"redacts":"$w1"}"#)])
         let audited = try await fixture.auditMatches(Self.room)
         let report = try await Self.rows(fixture)
 
-        // Assert
         #expect(audits.allSatisfy { $0 }, "audits after each write: \(audits)")
         #expect(audited, "\(report)")
     }
@@ -63,7 +60,6 @@ struct UnreadDeletionInAPageTests {
     /// account's receipt names `$w16`, in the gap; a page brings `$w16` and Alice's deletion of it. The counts equal a
     /// recount.
     @Test func aPageBringingAMessageAndItsDeletion() async throws {
-        // Arrange
         let fixture = try await UnreadFixture.make()
         try await fixture.join(Self.room)
         var audits: [Bool] = []
@@ -83,7 +79,6 @@ struct UnreadDeletionInAPageTests {
         try await fixture.receipt(Self.room, from: UnreadFixture.me, at: try EventId("$w16"))
         audits.append(try await fixture.auditMatches(Self.room))
 
-        // Act
         try await fixture.settledPage(
             Self.room,
             with: [
@@ -92,7 +87,6 @@ struct UnreadDeletionInAPageTests {
         let audited = try await fixture.auditMatches(Self.room)
         let report = try await Self.rows(fixture)
 
-        // Assert
         #expect(audits.allSatisfy { $0 }, "audits after each write: \(audits)")
         #expect(audited, "\(report)")
     }

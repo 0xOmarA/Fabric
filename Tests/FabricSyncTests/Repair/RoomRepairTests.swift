@@ -21,13 +21,10 @@ struct RoomRepairTests {
     /// own two stores.
     @Test(arguments: Array(UInt64(1)...12))
     func repairNeverMergesTimelineAtLiveEnd(seed: UInt64) async throws {
-        // Arrange
         let run = { () async throws -> RepairPropertyOutcome in try await RepairProperty.run(seed: seed) }
 
-        // Act
         let outcome = try await run()
 
-        // Assert
         #expect(outcome.repairStepsThatChangedTimeline == 0)
         #expect(outcome.withRepair == outcome.withoutRepair)
         #expect(outcome.repairsCompleted >= 1)
@@ -38,7 +35,6 @@ struct RoomRepairTests {
     /// empties `staging/spill/`) makes the repair fetch the snapshot again; the repair succeeds, its state is the
     /// snapshot's, and no spill file is left.
     @Test func missingSpillFileRefetchesSnapshotAndSucceededRepairLeavesNoSpillFile() async throws {
-        // Arrange
         let room = try ServerRoom(tag: "sp", head: 11)
         let fixture = try await PaginationFixture.make(room)
         try await fixture.createRoom()
@@ -46,7 +42,6 @@ struct RoomRepairTests {
         await fixture.server.setState(ScriptedState.room(room, members: 30, name: "Spilled"))
         var driver = RepairDriver(fixture)
 
-        // Act
         try await driver.advance()
         try await driver.advance()
         let spilledAfterFetch = FileManager.default.fileExists(atPath: driver.spillFile.path(percentEncoded: false))
@@ -57,7 +52,6 @@ struct RoomRepairTests {
         let spillLeft = FileManager.default.fileExists(atPath: driver.spillFile.path(percentEncoded: false))
         let keys = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(StateKeyCount.of, NoBindings()).first ?? 0 }
 
-        // Assert
         #expect(spilledAfterFetch)
         #expect(stepAfterMissing == .fetchState)
         #expect(driver.state == .succeeded)
@@ -70,7 +64,6 @@ struct RoomRepairTests {
     /// hold, rebuilds, finds no anomaly, deletes the room's quarantine rows and leaves the room healthy, without
     /// a single timeline write.
     @Test func repairRestoresStateAndClearsQuarantine() async throws {
-        // Arrange
         let room = try ServerRoom(tag: "rq", head: 11)
         let fixture = try await PaginationFixture.make(room)
         try await fixture.createRoom()
@@ -88,7 +81,6 @@ struct RoomRepairTests {
         let before = try await TimelineRows.read(fixture)
         var driver = RepairDriver(fixture, reason: .quarantined)
 
-        // Act
         try await driver.finish()
         let after = try await TimelineRows.read(fixture)
         let roomID = room.room
@@ -96,7 +88,6 @@ struct RoomRepairTests {
         let quarantined = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.quarantine(of: .room(roomID)) }
         let name = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(StateEventQuery.ofType, "m.room.name").first }
 
-        // Assert
         #expect(driver.state == .succeeded)
         #expect(before == after)
         #expect(health == .healthy)
@@ -110,7 +101,6 @@ struct RoomRepairTests {
     /// report queues a new repair under the same key, which reads the snapshot, succeeds and leaves the room healthy
     /// with the snapshot's state. The server is asked for the state twice in all.
     @Test func refusedSnapshotFailsTheRepairAndTheNextReportQueuesOneThatRestoresTheState() async throws {
-        // Arrange
         let room = try ServerRoom(tag: "rf", head: 11)
         let fixture = try await PaginationFixture.make(room)
         try await fixture.createRoom()
@@ -120,7 +110,6 @@ struct RoomRepairTests {
         let anomalies = fixture.anomalies
         let roomID = room.room
 
-        // Act
         let firstReport = try await fixture.write { txn throws(StoreFailure) in
             try anomalies.report(.userRequested, room: roomID, trace: .random(), in: &txn)
         }
@@ -142,7 +131,6 @@ struct RoomRepairTests {
         let name = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(StateEventQuery.ofType, "m.room.name").first }
         let snapshotReads = await fixture.server.requests(.state).count
 
-        // Assert
         #expect(first == .failed(.rejected(try ErrorCode("M_FORBIDDEN"))))
         guard case .degraded(let record) = degraded else {
             Issue.record("the failed repair left the room \(degraded)")
@@ -161,7 +149,6 @@ struct RoomRepairTests {
     /// ends after the second, after which the anomaly no longer queues an automatic repair, while the user's
     /// "Repair room" still does.
     @Test func secondUnsuccessfulRepairStopsAutomaticRepair() async throws {
-        // Arrange
         let room = try ServerRoom(tag: "sl", head: 11)
         let fixture = try await PaginationFixture.make(room)
         try await fixture.createRoom()
@@ -173,7 +160,6 @@ struct RoomRepairTests {
         }
         let anomalies = fixture.anomalies
 
-        // Act
         var outcomes: [AnomalyOutcome] = []
         var repairs: [Int64] = []
         for _ in 0..<2 {
@@ -194,7 +180,6 @@ struct RoomRepairTests {
             try anomalies.report(.userRequested, room: roomID, trace: .random(), in: &txn)
         }
 
-        // Assert
         #expect(repairs == [2, 2])
         #expect(snapshotReads == 2)
         #expect(outcomes.first.map { if case .repairQueued = $0 { true } else { false } } == true)
@@ -210,7 +195,6 @@ struct RoomRepairTests {
     /// the same intent from `capture`, whose `replay` restores the new item; the room ends healthy with its
     /// quarantine rows deleted.
     @Test func quarantineDuringRepairIsRepairedAgainAndItsItemsReplayed() async throws {
-        // Arrange
         let room = try ServerRoom(tag: "qa", head: 11)
         let fixture = try await PaginationFixture.make(room)
         try await fixture.createRoom()
@@ -230,7 +214,6 @@ struct RoomRepairTests {
         }
         var driver = RepairDriver(fixture, reason: .quarantined)
 
-        // Act
         try await driver.advance()
         try await driver.advance()
         let during = try await fixture.write { txn throws(StoreFailure) in
@@ -250,7 +233,6 @@ struct RoomRepairTests {
             try snapshot.query(RoomAccountDataQuery.content, "org.fabric.test.note")
         }
 
-        // Assert
         let pass: [RepairStep] = [.capture, .fetchState, .applyState, .replay, .rebuild, .verify]
         #expect(during == .repairRunning)
         #expect(driver.state == .succeeded)

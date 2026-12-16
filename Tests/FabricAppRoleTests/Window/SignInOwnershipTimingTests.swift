@@ -26,7 +26,6 @@ struct SignInOwnershipTimingTests {
     /// in the app, where a person types for seconds: everything the launch started has run or parked before the account
     /// exists.
     @Test func newAccountIsOwnedAndSyncsWithinASecondWhileThePlaintextSweepRuns() async throws {
-        // Arrange
         let release = WakeSignal()
         let scene = try AppScene(plaintextSweep: .after(release))
         SignInCompositionTests.scriptHomeserver(on: scene.transport, flows: #"[{"type":"m.login.password"}]"#)
@@ -44,7 +43,6 @@ struct SignInOwnershipTimingTests {
         let coordinator = try #require(composition.process?.runtime.coordinator)
         let signedIn = scene.time.continuous.now
 
-        // Act
         await scene.settle(untilAsync: {
             await coordinator.runtime(of: account) != nil && scene.transport.paths.contains(Self.sync)
         })
@@ -54,7 +52,6 @@ struct SignInOwnershipTimingTests {
         release.notify()
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(restedBeforeSignIn == .resting)
         #expect(scene.milestones.index(of: "signedIn") != nil)
         #expect(owned, "this process does not own the new account")

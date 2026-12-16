@@ -14,7 +14,6 @@ struct PresenceStatusMigrationTests {
     /// and every later one): the state and revisions are kept and the new `status` is absent, so the next publish sends
     /// no `status_msg` and leaves the server's message alone.
     @Test func choiceStoredBeforeVersionFourKeepsItsStateWithNoStatus() async throws {
-        // Arrange
         let target = try SchemaFixture(
             rootURL: try TestScratch.newFolder(named: "sync"), modules: try AccountSchema.dataCoreModuleSet(), creation: .useExisting)
         try FileManager.default.createDirectory(at: target.store.paths.spill, withIntermediateDirectories: true)
@@ -22,14 +21,12 @@ struct PresenceStatusMigrationTests {
         try RawStore.execute(
             "INSERT INTO presence_outbox (id, desired, revision, sent_revision) VALUES (1, 2, 3, 2)", on: target.store)
 
-        // Act
         let writer = try await target.writer()
         _ = try await target.migrator().runPendingSteps(writer: writer, context: SchemaFixture.context, trace: TraceID.random())
         await writer.release()
         let readers = try target.readers()
         let chosen = try await readers.read { snapshot throws(StoreFailure) in try PresenceOutbox.chosen(in: snapshot) }
 
-        // Assert
         #expect(try RawStore.integer("SELECT version FROM schema_module WHERE module = 'sync'", on: target.store) == SyncModule.currentVersion.value)
         #expect(
             try RawStore.integer(

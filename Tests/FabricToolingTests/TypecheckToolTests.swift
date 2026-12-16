@@ -42,17 +42,14 @@ struct TypecheckToolTests {
     /// The broken copy names both breaks, and only them, at the planted lines; the unchanged copy passes; the run fails;
     /// the tool says whose flags it took.
     @Test func bothPlantedBreaksAreNamedAndAnUnchangedTargetPasses() async throws {
-        // Arrange
         let scratchPath = try Self.buildFolder()
         let broken = try Self.copy(target: "FabricCoreTests")
         let clean = try Self.copy(target: "FabricJSONTests")
         let breaks = try Self.plant(in: broken)
 
-        // Act
         let output = try await Self.typecheck(
             scratchPath, ["--sources", "FabricCoreTests=\(broken.path(percentEncoded: false))", "--sources", "FabricJSONTests=\(clean.path(percentEncoded: false))"])
 
-        // Assert
         let lines = output.text.split(separator: "\n")
         #expect(output.status == 1, "\(output.text)")
         #expect(lines.contains { $0.hasPrefix("typecheck-tests: compiler flags from ") }, "\(output.text)")
@@ -66,13 +63,11 @@ struct TypecheckToolTests {
     /// compiler read the file lists in it. (2026-11-23: the per-user temporary folder held 1,192 `typecheck-tests-*`
     /// folders older than three hours, about 5 GB, one per run.)
     @Test func aRunLeavesNoWorkFolderBehind() async throws {
-        // Arrange
         let scratchPath = try Self.buildFolder()
         let broken = try Self.copy(target: "FabricCoreTests")
         _ = try Self.plant(in: broken)
         let temporary = try Tooling.makeScratchDirectory()
 
-        // Act
         let result = try await Tooling.run(
             URL(filePath: "/bin/bash"),
             arguments: [
@@ -82,7 +77,6 @@ struct TypecheckToolTests {
             environment: ["TMPDIR": temporary.path(percentEncoded: false)])
         let left = try FileManager.default.contentsOfDirectory(atPath: temporary.path(percentEncoded: false))
 
-        // Assert
         let output = result.output
         #expect(result.status == 1, "\(output)")
         #expect(output.contains("typecheck-tests: FabricCoreTests: ") && output.contains(", failed"), "\(output)")
@@ -95,7 +89,6 @@ struct TypecheckToolTests {
     /// `signal.pause()`: a SIGTERM landing between its print and the pause would be handled after the pause began, and
     /// the child would wait forever (the hang of the merge check of 2026-11-27 09:08).
     @Test func aStoppedRunRemovesItsFolderAndAStartSweepsOnlyLeftoversWhoseOwnerIsGone() async throws {
-        // Arrange
         let parent = try Tooling.makeScratchDirectory()
         let child = #"""
             import importlib.util, sys, time
@@ -133,13 +126,11 @@ struct TypecheckToolTests {
             print(json.dumps({"live": live, "existed": existed, "status": stopped.returncode, "left": sorted(os.listdir(parent))}))
             """
 
-        // Act
         let result = try await Tooling.run(
             URL(filePath: "/usr/bin/python3"),
             arguments: ["-I", "-c", program, Tooling.script("lib/typecheck-tests.py").path(percentEncoded: false), parent.path(percentEncoded: false), child])
         let report = try JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8)) as? [String: Any]
 
-        // Assert
         let live = try #require(report?["live"] as? String, "\(result.standardOutput)\(result.standardError)")
         #expect(report?["existed"] as? Bool == true, "\(result.standardOutput)")
         #expect(report?["status"] as? Int == 143, "\(result.standardOutput)\(result.standardError)")
@@ -149,19 +140,16 @@ struct TypecheckToolTests {
     /// A target the caller compiled in full in the same round, named with `--except`, is left out with that reason
     /// though its copy holds both planted breaks; the other target is checked and passes, so the run passes.
     @Test func aTargetTheCallerCompiledIsLeftOutAndNamed() async throws {
-        // Arrange
         let scratchPath = try Self.buildFolder()
         let broken = try Self.copy(target: "FabricCoreTests")
         let clean = try Self.copy(target: "FabricJSONTests")
         _ = try Self.plant(in: broken)
 
-        // Act
         let output = try await Self.typecheck(
             scratchPath,
             ["--sources", "FabricCoreTests=\(broken.path(percentEncoded: false))", "--sources", "FabricJSONTests=\(clean.path(percentEncoded: false))",
              "--except", "FabricCoreTests"])
 
-        // Assert
         let lines = output.text.split(separator: "\n")
         #expect(output.status == 0, "\(output.text)")
         #expect(lines.contains("typecheck-tests: FabricCoreTests: not checked here: the caller compiled it in full in this round (--except)"), "\(output.text)")
@@ -173,15 +161,12 @@ struct TypecheckToolTests {
     /// With a library's compile flags taken on purpose, a broken copy of FabricJSONTests names both breaks and nothing
     /// else, so the rest of the real target type-checks clean with them.
     @Test func aLibrarysFlagsNameBothBreaksAndNothingElse() async throws {
-        // Arrange
         let scratchPath = try Self.buildFolder()
         let broken = try Self.copy(target: "FabricJSONTests")
         let breaks = try Self.plant(in: broken)
 
-        // Act
         let output = try await Self.typecheck(scratchPath, ["--flags-from-library", "--sources", "FabricJSONTests=\(broken.path(percentEncoded: false))"])
 
-        // Assert
         #expect(output.status == 1, "\(output.text)")
         #expect(output.text.contains("(--flags-from-library)"), "\(output.text)")
         #expect(Self.errors(in: output.text) == breaks, "\(output.text)")
@@ -192,7 +177,6 @@ struct TypecheckToolTests {
     /// those settings. (2026-11-13: FabricUI's flags made a Swift Testing macro expansion in FabricJSONTests main-actor
     /// isolated, and the check failed a clean target.)
     @Test func aLibrarysFlagsNeverCarryMainActorIsolationOrImplicitImports() async throws {
-        // Arrange
         let main = #"["swiftc", "-module-name", "FabricUI", "-default-isolation", "MainActor", "-Xfrontend", "-import-module", "-Xfrontend", "AppKit", "-g", "-Onone"]"#
         let plain = #"["swiftc", "-module-name", "FabricCore", "-g"]"#
         let program = """
@@ -203,11 +187,9 @@ struct TypecheckToolTests {
             print(json.dumps([tool.library_flags({"FabricUI": \(main), "FabricCore": \(plain)}), tool.library_flags({"FabricUI": \(main)})]))
             """
 
-        // Act
         let result = try await Tooling.run(
             URL(filePath: "/usr/bin/python3"), arguments: ["-I", "-c", program, Tooling.script("lib/typecheck-tests.py").path(percentEncoded: false)])
 
-        // Assert
         #expect(result.status == 0, "\(result.standardError)")
         #expect(
             result.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -219,7 +201,6 @@ struct TypecheckToolTests {
     /// (2026-11-23: FabricSearchTests imports FabricSearchEngine implicitly; checked with another target's flags, its
     /// files naming IndexToken or SearchTextColumns without their own import failed while the real build passed.)
     @Test func aTestTargetIsCheckedWithItsOwnImplicitImportsOnly() async throws {
-        // Arrange
         let program = """
             import importlib.util, json, sys
             spec = importlib.util.spec_from_file_location("tool", sys.argv[1])
@@ -232,13 +213,11 @@ struct TypecheckToolTests {
                                               imports.get("FabricSearchTests", ()))))
             """
 
-        // Act
         let result = try await Tooling.run(
             URL(filePath: "/usr/bin/python3"),
             arguments: ["-I", "-c", program, Tooling.script("lib/typecheck-tests.py").path(percentEncoded: false),
                         Tooling.repositoryRoot.path(percentEncoded: false)])
 
-        // Assert
         #expect(result.status == 0, "\(result.standardError)")
         #expect(
             result.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -311,7 +290,6 @@ struct TypecheckToolTests {
         (["Sources/MiddleExtra/Other.swift"], "BaseTests,LoneTests,MiddleTests,SideTests"),
     ])
     func changedFilesSelectTheTestTargetsThatCanBreak(changed: [String], expected: String) async throws {
-        // Arrange
         let folder = try Tooling.makeScratchDirectory()
         let description = folder.appending(path: "package.json")
         let list = folder.appending(path: "changed.txt")
@@ -319,7 +297,6 @@ struct TypecheckToolTests {
         try Self.package.write(to: description, atomically: true, encoding: .utf8)
         try (changed.joined(separator: "\n") + "\n").write(to: list, atomically: true, encoding: .utf8)
 
-        // Act
         let result = try await Tooling.run(
             URL(filePath: "/usr/bin/python3"),
             arguments: [
@@ -328,7 +305,6 @@ struct TypecheckToolTests {
                 "--select-to", selected.path(percentEncoded: false),
             ])
 
-        // Assert
         #expect(result.status == 0, "\(result.standardOutput)\(result.standardError)")
         #expect(try String(contentsOf: selected, encoding: .utf8) == expected, "\(result.standardOutput)")
     }

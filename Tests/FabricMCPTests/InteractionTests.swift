@@ -33,12 +33,10 @@ extension FabricMCPSuite {
         /// The same call in the modern era (MRTR) and on a 2025-11-25 session (two `elicitation/create` requests)
         /// reaches the handler twice with the same inputs: first none, then both answers by key and the echoed state.
         @Test func mrtrAndLegacyElicitationDriveTheSameHandlerCall() async throws {
-            // Arrange
             let modernHandler = Self.asking([.form, .url])
             let legacyHandler = Self.asking([.form, .url])
             let both = #"{"elicitation":{"form":{},"url":{}}}"#
 
-            // Act
             let modernLines = await withServer(RigClient(handler: modernHandler)) { client in
                 client.send(modern("1", "tools/call", #""name":"alpha""#, capabilities: both))
                 let first = await client.nextLine()
@@ -59,7 +57,6 @@ extension FabricMCPSuite {
                 return [form, url, await client.nextLine()]
             }
 
-            // Assert
             let required = try modernLines[0]?.json["result"]
             #expect(try required?["resultType"]?.string() == "input_required")
             #expect(keys(required?["inputRequests"]) == ["confirm", "open"])
@@ -80,13 +77,11 @@ extension FabricMCPSuite {
         /// `schema.ts` (all required ones, nothing undeclared): a 2025-06-18 form has no `mode`, a 2025-11-25 form and
         /// URL request have theirs. A 2025-06-18 session is never sent URL mode: the call answers `-32021`.
         @Test func legacyElicitationsHaveExactlyTheirRevisionsMembers() async throws {
-            // Arrange
             let novemberForm = try SchemaTS.members(of: "ElicitRequestFormParams", revision: "2025-11-25")
             let novemberURL = try SchemaTS.members(of: "ElicitRequestURLParams", revision: "2025-11-25")
             let juneForm = try SchemaTS.inlineMembers(of: "ElicitRequest", member: "params", revision: "2025-06-18")
             let both = #"{"elicitation":{"form":{},"url":{}}}"#
 
-            // Act
             let november = await withServer(RigClient(handler: Self.asking([.form, .url]))) { client in
                 client.send(initialize("1", revision: "2025-11-25", capabilities: both))
                 _ = await client.nextLine()
@@ -113,7 +108,6 @@ extension FabricMCPSuite {
                 return await client.nextLine()
             }
 
-            // Assert
             let novemberFormKeys = Set(keys(try november[0]?.json["params"]))
             let novemberURLKeys = Set(keys(try november[1]?.json["params"]))
             let juneFormKeys = Set(keys(try june[0]?.json["params"]))
@@ -130,10 +124,8 @@ extension FabricMCPSuite {
         /// elicitation gets MRTR, the next declaring none gets `-32021` (the handler's token fallback is W12.7c's), and
         /// a third declaring it again gets MRTR.
         @Test func interactionFollowsEachRequestsOwnCapabilities() async throws {
-            // Arrange
             let handler = Self.asking([.form])
 
-            // Act
             let lines = await withServer(RigClient(handler: handler)) { client in
                 client.send(modern("1", "tools/call", #""name":"alpha""#, capabilities: #"{"elicitation":{"form":{}}}"#))
                 let first = await client.nextLine()
@@ -143,7 +135,6 @@ extension FabricMCPSuite {
                 return [first, second, await client.nextLine()]
             }
 
-            // Assert
             #expect(try lines[0]?.json["result"]?["resultType"]?.string() == "input_required")
             #expect(try lines[1]?.json["error"]?["code"]?.int64() == -32021)
             #expect(try lines[2]?.json["result"]?["resultType"]?.string() == "input_required")

@@ -13,7 +13,6 @@ struct AgentActivitySheetTests {
     /// A row reads Time, App, Action, Account, Conversation and Result with their headings; a row recorded without a
     /// time says so; the reset row reads its sentence alone.
     @Test func voiceOverReadsEachRowWithItsHeadings() throws {
-        // Arrange
         let locale = Locale(identifier: "en_US")
         let send = AgentActivityEntry(
             id: 9, at: nil, app: "Claude Code", account: "@ava:example.org", action: "Send a message", conversation: "Plans", result: "Done")
@@ -21,13 +20,11 @@ struct AgentActivitySheetTests {
             id: 8, at: Date(timeIntervalSince1970: 1_767_000_000), app: "Claude Code", account: "@ava:example.org", action: "Read messages",
             conversation: "Plans", result: "Done 3 times")
 
-        // Act
         let spokenSend = AgentActivityCopy.spoken(send, locale: locale)
         let spokenTimed = AgentActivityCopy.spoken(timed, locale: locale)
         let spokenReset = AgentActivityCopy.spoken(.reset(id: 1), locale: locale)
         let at = try #require(timed.at)
 
-        // Assert
         #expect(spokenSend == "Time: Time not known, App: Claude Code, Action: Send a message, Account: @ava:example.org, Conversation: Plans, Result: Done")
         #expect(spokenTimed.hasPrefix("Time: \(AgentsCopy.time(at, locale: locale)), App: Claude Code, Action: Read messages"))
         #expect(spokenTimed.hasSuffix("Result: Done 3 times"))
@@ -39,7 +36,6 @@ struct AgentActivitySheetTests {
     /// "program", every row two lines).
     @MainActor
     @Test func aLongAccountOrAppKeepsItsRowOneLineHigh() async throws {
-        // Arrange
         let short = AgentActivityEntry(id: 2, at: nil, app: "Claude", account: "@ava:x.org", action: "Read", conversation: "Plans", result: "Done")
         let long = AgentActivityEntry(
             id: 1, at: nil, app: "An unsigned program", account: "@visitor:example.org", action: "Read", conversation: "Plans", result: "Done")
@@ -65,7 +61,6 @@ struct AgentActivitySheetTests {
         }
         _ = await VerificationStepsAccessibilityTests.treesBuilt(in: window)
 
-        // Act
         var heights: [String: CGFloat] = [:]
         if let root = AccessibilityElement(window) {
             SuiteDriverCommands.walk([root], depth: 40) { node in
@@ -76,7 +71,6 @@ struct AgentActivitySheetTests {
             }
         }
 
-        // Assert
         let shortHeight = try #require(heights[short.app], "\(heights)")
         let longHeight = try #require(heights[long.app], "\(heights)")
         #expect(abs(longHeight - shortHeight) < 1, "the long row is \(longHeight) pt high, the short one \(shortHeight) pt")
@@ -88,7 +82,6 @@ struct AgentActivitySheetTests {
     /// than one account.
     @MainActor
     @Test func theTablesColumnsHoldTheirWords() {
-        // Arrange
         let locale = Locale(identifier: "en_US")
         let font = FabricFont.font(AgentActivityCopy.valueRole)
         let width = SheetShellSize.wideTable.width - 2 * SheetShellMetrics.padding
@@ -100,11 +93,9 @@ struct AgentActivitySheetTests {
         let columns = FormActivityTableLayout.columns
         let measured = { (text: String) in ceil((text as NSString).size(withAttributes: [.font: font]).width) }
 
-        // Act
         let time = AgentActivityCopy.cellTime(Date(timeIntervalSince1970: 1_767_000_000), locale: locale)
         let result = FormActivityTableLayout.resultWidth(in: width, showingAccount: AgentActivityCopy.showsAccount(oneAccount))
 
-        // Assert
         #expect(time.contains("2025") && time.contains(":"), "\(time)")
         #expect(measured(time) <= columns[0], "'\(time)' needs \(measured(time)) pt of \(columns[0])")
         #expect(measured(AgentActivityCopy.noTime) <= columns[0])
@@ -118,7 +109,6 @@ struct AgentActivitySheetTests {
     /// open draws it as the words beside it (C-279: 'Agent Room' read like Action and Result, nothing showed it opens).
     @MainActor
     @Test func anOpenableConversationIsDrawnAsALink() async throws {
-        // Arrange
         let openable = AgentActivityEntry(id: 2, at: nil, app: "Claude", account: "@ava:x.org", action: "Read", conversation: "Agent Room", result: "Done")
         let plain = AgentActivityEntry(id: 1, at: nil, app: "Claude", account: "@ava:x.org", action: "Read", conversation: "No Room", result: "Done")
         var kinds: [String: FormActivityCell] = [:]
@@ -140,10 +130,8 @@ struct AgentActivitySheetTests {
         window.contentView = host
         defer { window.close() }
 
-        // Act
         host.layoutSubtreeIfNeeded()
 
-        // Assert
         #expect(kinds["Agent Room"] == .link, "\(kinds)")
         #expect(kinds["No Room"] == .value, "\(kinds)")
         #expect(kinds["Conversation"] == .heading, "\(kinds)")

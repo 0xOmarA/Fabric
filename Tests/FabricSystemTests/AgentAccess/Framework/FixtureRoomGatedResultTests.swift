@@ -63,11 +63,9 @@ import Testing
     /// back as the value it was; the schema has one closed branch per kind whose required members are exactly what that
     /// kind encodes, so a value of either kind matches its own branch and not the other.
     @Test func eachKindEncodesToItsOwnBranchAndReadsBack() throws {
-        // Arrange
         let held = FixtureRoomGate.allCases.map(FixtureRoomGatedResult.held)
         let set = FixtureRoomGatedResult.stateSet(try Self.event())
 
-        // Act
         let heldEncoded = held.map { $0.schemaJSON() }
         let setEncoded = set.schemaJSON()
         let readBack = try (heldEncoded + [setEncoded]).map { try FixtureRoomGatedResult(schemaJSON: try JSONDocument.parse($0.encoded()).root) }
@@ -76,7 +74,6 @@ import Testing
             return
         }
 
-        // Assert
         #expect(heldEncoded.allSatisfy { Self.keys($0) == ["gate"] })
         #expect(heldEncoded.map { Self.member($0, "gate") } == FixtureRoomGate.allCases.map { .string($0.rawValue) })
         #expect(setEncoded == ["gate": "send_state", "event_id": "$fixture-state:fixture.test"])
@@ -92,10 +89,8 @@ import Testing
     /// an event the call did not set; `send_state` without one is a gate that held, a value without a gate is missing
     /// it, and a member neither branch declares is refused.
     @Test func eventBesideAGateThatSetsNothingIsRefused() throws {
-        // Arrange
         let event = #""$fixture-state:fixture.test""#
 
-        // Act
         let beside = try FixtureRoomGate.allCases.filter { $0 != .sendState }.map {
             try Self.fault(decoding: #"{"gate":"\#($0.rawValue)","event_id":\#(event)}"#)
         }
@@ -104,7 +99,6 @@ import Testing
         let noGate = try Self.fault(decoding: #"{"event_id":\#(event)}"#)
         let extra = try Self.fault(decoding: #"{"gate":"send_state","event_id":\#(event),"note":1}"#)
 
-        // Assert
         #expect(beside == Array(repeating: SchemaFault.unknown(JSONPointer.root.appending(.member("event_id"))), count: FixtureRoomGate.allCases.count - 1))
         #expect(heldState == .held(.sendState))
         #expect(setState == .stateSet(try Self.event()))

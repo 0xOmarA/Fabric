@@ -27,14 +27,12 @@ import Testing
 struct SettingsWindowCompositionTests {
     /// Preferences fits its parent, gives way to the next dialog, and restores focus on dismissal.
     @Test func settingsFitsTheMainWindowAndRestoresFocus() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showRoomWithRows(open.rooms[0])
         let main = try #require(open.window.window as? ShellWindow)
         let composer = try #require(open.window.pane.composer?.textView)
         _ = main.makeFirstResponder(composer)
 
-        // Act
         open.window.openSettings(.appearance)
         let settings = try #require(open.window.settings?.window as? SheetWindow)
         let attached = main.presentedSheet === settings
@@ -57,7 +55,6 @@ struct SettingsWindowCompositionTests {
         let focused = main.firstResponder === composer
         await open.close()
 
-        // Assert
         #expect(attached && centered && dimmed && fits && compact)
         #expect(held && returned && removed && focused)
     }
@@ -66,7 +63,6 @@ struct SettingsWindowCompositionTests {
     /// app-wide row, and once View › Bigger changes the size with Settings kept (24 pt), the slider shows that size's
     /// nearest step.
     @Test func anotherRowsChangeKeepsTheWindowsTextSize() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         open.window.perform(.bigger)
         open.window.perform(.bigger)
@@ -74,7 +70,6 @@ struct SettingsWindowCompositionTests {
         let local = try #require(open.window.settings?.panes.local)
         let shownAtOpen = local.values.textScale
 
-        // Act
         local.change { $0.downloadLimit = 20_971_520 }
         let afterOtherRow = open.window.textLayout.style.textSize.points
         for _ in 0..<3 {
@@ -85,7 +80,6 @@ struct SettingsWindowCompositionTests {
         let afterSecondRow = open.window.textLayout.style.textSize.points
         await open.close()
 
-        // Assert
         #expect(shownAtOpen == .size17)
         #expect(afterOtherRow == 18)
         #expect(followed == .size21)
@@ -97,7 +91,6 @@ struct SettingsWindowCompositionTests {
     /// left it goes. The registry's listing is scripted after the launch, so the second account's row is not retired by
     /// the runtime for its missing store while the test reads it.
     @Test func paneListFollowsTheRegistry() async throws {
-        // Arrange
         let ben = try AccountKey("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
         let listing = ScriptedAccounts()
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
@@ -120,14 +113,12 @@ struct SettingsWindowCompositionTests {
         let benName = model.accounts.last?.displayName
         let popUp = model.showsAccountPopUp
 
-        // Act
         listing.rows = [try checked(0, of: listing.rows, "the listing's rows")]
         process.signals.post(.accountsChanged)
         await open.scene.settle { model.accounts.count == 1 }
         let remaining = model.accounts.map(\.key)
         await open.close()
 
-        // Assert
         #expect(listed == [open.account.key, ben])
         #expect(benName == nil)
         #expect(popUp)
@@ -139,7 +130,6 @@ struct SettingsWindowCompositionTests {
     /// card, whose list is read again (the test moves only the registry row, so the account still holds a guest's token
     /// and the read ends refused rather than listed).
     @Test func aGuestsUpgradeDrawsAMembersSettings() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, access: .guest)
         open.scene.transport.answer(.get, "/_matrix/client/v1/auth_metadata", status: 404, body: #"{"errcode":"M_UNRECOGNIZED","error":"Unrecognized request"}"#)
         let key = open.account.key
@@ -158,7 +148,6 @@ struct SettingsWindowCompositionTests {
             return
         }
 
-        // Act
         _ = try await registry.transitionAccess(key, from: row.sequence, to: .member)
         await open.scene.settle {
             !models.privacy.facts.account.isGuest && controller.model.accounts.first?.isGuest == false && models.form.facts.contacts != .loading
@@ -166,7 +155,6 @@ struct SettingsWindowCompositionTests {
         let contactsAfter = models.form.facts.contacts
         await open.close()
 
-        // Assert
         #expect(guestBefore)
         #expect(rowBefore == true)
         #expect(contactsBefore == nil)
@@ -176,11 +164,9 @@ struct SettingsWindowCompositionTests {
 
     /// The chosen row is kept in the window's preferences, so the Settings model a relaunch builds over them opens on it.
     @Test func chosenRowIsKeptInTheWindowsPreferences() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         open.window.openSettings(.calls)
 
-        // Act
         open.window.settingsModel.select(SettingsPaneRow.pane(.storage))
         let relaunched = SettingsModel(memory: open.scene.preferences.settingsMemory)
         await open.close()
@@ -192,7 +178,6 @@ struct SettingsWindowCompositionTests {
         let row = read.lastRow
         let tab = read.tab(of: open.account.key)
 
-        // Assert
         #expect(relaunched.pane == .storage)
         #expect(row == .account(open.account.key))
         #expect(tab == .devices)
@@ -201,7 +186,6 @@ struct SettingsWindowCompositionTests {
     /// The camera Settings pins is kept in the window's preferences and applies to every account's session, also one
     /// opened after it was pinned; System Default unpins it everywhere.
     @Test func pinnedCameraIsKeptAndAppliesToEverySession() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.preferences.pinnedCamera = "CAM-STUDIO"
         }
@@ -210,13 +194,11 @@ struct SettingsWindowCompositionTests {
         let local = try #require(open.window.settings?.panes.local)
         let shown = local.values.camera
 
-        // Act
         local.change { $0.camera = nil }
         let kept = open.scene.preferences.pinnedCamera
         let applied = open.session.calls.devices.camera
         await open.close()
 
-        // Assert
         #expect(atLaunch == .pinned(uniqueID: "CAM-STUDIO"))
         #expect(shown == "CAM-STUDIO")
         #expect(kept == nil)
@@ -226,17 +208,14 @@ struct SettingsWindowCompositionTests {
     /// Settings › Calls lists the cameras and shows the capture permissions of the window's capture parts (the scene's
     /// fixed Mac), never the Mac the test runs on, and reads the permissions without asking for either.
     @Test func callsPaneReadsTheWindowsCapturePartsNeverTheMac() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
 
-        // Act
         open.window.openSettings(.calls)
         let local = try #require(open.window.settings?.panes.local)
         let facts = local.facts
         let asked = open.scene.capture.access.asked
         await open.close()
 
-        // Assert
         #expect(facts.cameras == SceneCapture.cameras)
         #expect(facts.camera == .allowed)
         #expect(facts.microphone == .notAsked)
@@ -246,7 +225,6 @@ struct SettingsWindowCompositionTests {
     /// Agents shows the stored agent-access preference and keeps a change; Copy Setup puts the set-up with this bundle's
     /// helper on the pasteboard.
     @Test func agentsPaneReadsAndKeepsAgentAccessAndCopiesTheSetup() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let preferences = try #require(open.composition.process?.preferences)
         _ = try await open.scene.settled(throwing: { try await preferences.setAgentAccess(.off) })
@@ -257,7 +235,6 @@ struct SettingsWindowCompositionTests {
         await open.scene.settle { agents.facts.access != .reading && agents.facts.apps != .reading }
         let read = agents.facts
 
-        // Act
         agents.perform(.enable(true))
         await open.scene.settle(untilAsync: { (try? await preferences.agentAccess()) == .known(.on) })
         let stored = try await open.scene.settled(throwing: { try await preferences.agentAccess() })
@@ -266,7 +243,6 @@ struct SettingsWindowCompositionTests {
         let copied = pasteboard.string(forType: .string)
         await open.close()
 
-        // Assert
         #expect(read.access == .known(false))
         #expect(read.apps == .listed([]))
         #expect(stored == .known(.on))
@@ -278,7 +254,6 @@ struct SettingsWindowCompositionTests {
     /// An agent's pending request is listed by its measured name, counted on the Agents row and, when its notice opened
     /// Settings, selected.
     @Test func pendingAgentRequestIsListedCountedAndSelected() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let process = try #require(open.composition.process)
         let fields = AccessRequestFields(
@@ -289,7 +264,6 @@ struct SettingsWindowCompositionTests {
         let keys = [AccessKeyring(account: open.account.key, source: CustodianAccessSealing(custodian: process.environment.custodian))]
         _ = try await open.scene.settled(throwing: { try await process.agentStore.recordAccessRequest(fields, macs: fields.macs(under: keys)) })
 
-        // Act
         open.window.openSettings(.agents(request: RequestCode("K7Q-42F")))
         let controller = try #require(open.window.settings)
         let agents = controller.panes.agents
@@ -297,7 +271,6 @@ struct SettingsWindowCompositionTests {
         let facts = agents.facts
         await open.close()
 
-        // Assert
         #expect(facts.apps == .listed([AgentAppRow(id: "K7Q-42F", name: "Claude Code", status: AgentsCopy.waiting, request: "K7Q-42F")]))
         #expect(facts.selectedRequest == "K7Q-42F")
     }
@@ -306,7 +279,6 @@ struct SettingsWindowCompositionTests {
     /// with nothing chosen and so no Review…; choosing its row makes it the chosen one, whose Review… opens its
     /// approval sheet.
     @Test func choosingAWaitingRowOffersItsReviewWithoutTheNotice() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let process = try #require(open.composition.process)
         _ = try await open.scene.settled(throwing: { try await AgentRequestFixture.record(in: process, for: open.account.key, publishing: true) })
@@ -315,7 +287,6 @@ struct SettingsWindowCompositionTests {
         await open.scene.settle { agents.facts.pendingRequests == 1 }
         let opened = agents.facts
 
-        // Act
         agents.perform(.choose(AgentRequestFixture.code))
         await open.scene.settle { agents.facts.selectedRequest == AgentRequestFixture.code }
         let chosen = agents.facts.selectedRequest
@@ -332,7 +303,6 @@ struct SettingsWindowCompositionTests {
         let sheet = agents.facts.approval
         await open.close()
 
-        // Assert
         #expect(opened.selectedRequest == nil)
         #expect(review == .review(AgentRequestFixture.code))
         #expect(sheet?.code == AgentRequestFixture.code)
@@ -342,7 +312,6 @@ struct SettingsWindowCompositionTests {
     /// program's, the one the person asked for last, and the first read landing after it changes nothing. Before, the
     /// first read's sheet replaced the second's, naming a program the person had moved away from.
     @Test func aReviewReadThatEndsLastNeverReplacesALaterReviewsSheet() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let process = try #require(open.composition.process)
         _ = try await open.scene.settled(throwing: { try await AgentRequestFixture.record(in: process, for: open.account.key, publishing: true) })
@@ -360,14 +329,12 @@ struct SettingsWindowCompositionTests {
         await open.scene.settle { agents.facts.approval != nil }
         let later = agents.facts.approval?.code
 
-        // Act
         held.gate.release()
         await open.scene.settle { held.firstLanded }
         _ = await open.scene.rest()
         let shown = agents.facts.approval?.code
         await open.close()
 
-        // Assert
         #expect(later == AgentRequestFixture.secondCode)
         #expect(shown == AgentRequestFixture.secondCode)
     }
@@ -375,7 +342,6 @@ struct SettingsWindowCompositionTests {
     /// Show in Conversation on an activity row closes the activity sheet and opens the row's conversation in the main
     /// window (C-279).
     @Test func showInConversationOpensTheRowsConversation() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2)
         let target = open.rooms[1]
         open.window.openSettings(.agents(request: nil))
@@ -391,19 +357,16 @@ struct SettingsWindowCompositionTests {
         agents.perform(.showActivity(nil))
         await open.scene.settle { agents.facts.activity?.entries.first?.place == place }
 
-        // Act
         agents.perform(.showInConversation(place))
         await open.scene.settle { open.session.shownRoom == target }
         let sheet = agents.facts.activity
         await open.close()
 
-        // Assert
         #expect(sheet == nil)
     }
 
     /// Choosing an app clears the old page and its cursor immediately, so Show More cannot overtake the new first page.
     @Test func activityPagingWaitsForTheSelectedAppsFirstPage() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         open.window.openSettings(.agents(request: nil))
         let panes = try #require(open.window.settings?.panes)
@@ -424,7 +387,6 @@ struct SettingsWindowCompositionTests {
         agents.perform(.showActivity("first"))
         await open.scene.settle { agents.facts.activity?.entries.map(\.id) == [42] }
 
-        // Act
         agents.perform(.filterActivity("second"))
         await open.scene.settle { held.gate.waiting == 1 }
         agents.perform(.moreActivity)
@@ -437,7 +399,6 @@ struct SettingsWindowCompositionTests {
         let afterPaging = agents.facts.activity
         await open.close()
 
-        // Assert
         #expect(whileHeld?.filter == "second" && whileHeld?.rows == .reading)
         #expect(whileHeld?.cursorForMore == nil)
         #expect(requestedWhileHeld == [.init(filter: "first", before: .max), .init(filter: "second", before: .max)])
@@ -449,7 +410,6 @@ struct SettingsWindowCompositionTests {
     /// Show More, which reads the same older page again and adds it under the rows (C-186: one failed page replaced the
     /// rows with the sheet's read error, and Try Again started again from the newest page).
     @Test func aFailedOlderPageKeepsTheRowsShownAndShowMoreReadsItAgain() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         open.window.openSettings(.agents(request: nil))
         let panes = try #require(open.window.settings?.panes)
@@ -468,7 +428,6 @@ struct SettingsWindowCompositionTests {
         agents.perform(.showActivity("first"))
         await open.scene.settle { agents.facts.activity?.entries.map(\.id) == [25] }
 
-        // Act
         agents.perform(.moreActivity)
         await open.scene.settle { agents.facts.activity?.failedMore == true }
         let afterTheFailure = agents.facts.activity
@@ -477,7 +436,6 @@ struct SettingsWindowCompositionTests {
         let afterShowMore = agents.facts.activity
         await open.close()
 
-        // Assert
         #expect(afterTheFailure?.entries.map(\.id) == [25])
         #expect(afterTheFailure?.cursorForMore == 25)
         #expect(reads.map(\.before) == [.max, 25, 25])
@@ -488,7 +446,6 @@ struct SettingsWindowCompositionTests {
     /// does, the sheet reads older pages by itself, so a conversation used once long ago is found without paging by
     /// hand; clearing the words shows every row again (C-278: an app pop-up and no search).
     @Test func aSearchReadsOlderActivityUntilARowHoldsItsWords() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         open.window.openSettings(.agents(request: nil))
         let panes = try #require(open.window.settings?.panes)
@@ -505,7 +462,6 @@ struct SettingsWindowCompositionTests {
         agents.perform(.showActivity(nil))
         await open.scene.settle { agents.facts.activity?.entries.map(\.id) == [25] }
 
-        // Act
         agents.perform(.searchActivity("budget"))
         await open.scene.settle { agents.facts.activity?.shown.map(\.id) == [9] && agents.facts.activity?.loadingMore == false }
         let found = agents.facts.activity
@@ -513,7 +469,6 @@ struct SettingsWindowCompositionTests {
         let cleared = agents.facts.activity?.shown.map(\.id)
         await open.close()
 
-        // Assert
         #expect(reads.map(\.before) == [.max, 25])
         #expect(found?.shown.map(\.conversation) == ["Budget review"])
         #expect(found?.searchedPages == 1)
@@ -524,7 +479,6 @@ struct SettingsWindowCompositionTests {
     /// an empty search even after an earlier search (F5: the sheet's search field taking the keyboard inside an assistive
     /// press made AppKit answer it as failed).
     @Test func showActivityOpensTheSheetAfterThePressIsAnswered() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         open.window.openSettings(.agents(request: nil))
         let panes = try #require(open.window.settings?.panes)
@@ -535,14 +489,12 @@ struct SettingsWindowCompositionTests {
         agents.perform(.searchActivity("budget"))
         agents.perform(.closeActivity)
 
-        // Act
         agents.perform(.showActivity(nil))
         let duringThePress = agents.facts.activity
         await open.scene.settle { agents.facts.activity != nil }
         let afterATurn = agents.facts.activity
         await open.close()
 
-        // Assert
         #expect(duringThePress == nil)
         #expect(afterATurn?.search == "")
     }
@@ -551,7 +503,6 @@ struct SettingsWindowCompositionTests {
     /// shows when it comes (C-277: every kept write moved the activity read on, and the sheet stayed on "Reading…" for
     /// good, with nothing to try again).
     @Test func aSettingsWriteWhileTheActivityIsReadKeepsItsFirstPage() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         open.window.openSettings(.agents(request: nil))
         let panes = try #require(open.window.settings?.panes)
@@ -575,7 +526,6 @@ struct SettingsWindowCompositionTests {
         agents.perform(.showActivity(nil))
         await open.scene.settle { held.gate.waiting == 1 }
 
-        // Act
         agents.perform(.setScope("first-app", .readOnly))
         await open.scene.settle { written == 1 && !agents.facts.changeFailed }
         held.gate.release()
@@ -583,21 +533,17 @@ struct SettingsWindowCompositionTests {
         let shown = agents.facts.activity
         await open.close()
 
-        // Assert
         #expect(written == 1)
         #expect(shown?.entries.map(\.id) == [42], "the sheet stayed on \(String(describing: shown?.rows))")
     }
 
     /// A cache measurement already in progress stops being current as soon as a new measurement starts.
     @Test func mediaMeasurementRejectsEarlierOutstandingReads() {
-        // Arrange
         var reads = ReadOrder()
 
-        // Act
         let old = reads.begin()
         let new = reads.begin()
 
-        // Assert
         #expect(!reads.isLatest(old))
         #expect(reads.isLatest(new))
     }
@@ -605,7 +551,6 @@ struct SettingsWindowCompositionTests {
     /// Escape during an in-flight Allow: Don't Allow given while Allow is being written is ignored, so the client is
     /// approved with its grant and the card says it can read, never "Not allowed".
     @Test func escapeDuringAllowNeverTurnsTheApprovalIntoARefusal() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let process = try #require(open.composition.process)
         _ = try await open.scene.settled(throwing: { try await AgentRequestFixture.record(in: process, for: open.account.key, publishing: true) })
@@ -617,7 +562,6 @@ struct SettingsWindowCompositionTests {
         var choice = try #require(agents.facts.approval?.initialChoice)
         choice.understood = true
 
-        // Act
         agents.perform(.allow(AgentRequestFixture.code, choice))
         let pending = agents.facts
         agents.perform(.deny(AgentRequestFixture.code))
@@ -627,7 +571,6 @@ struct SettingsWindowCompositionTests {
         let settled = agents.facts
         await open.close()
 
-        // Assert
         #expect(pending.approvalSaving && pending.submittedApproval == choice)
         #expect(!settled.approvalSaving && settled.submittedApproval == nil)
         #expect(snapshot.clients.map(\.decision) == [.approved])
@@ -638,7 +581,6 @@ struct SettingsWindowCompositionTests {
     /// Review… while no agent has published its catalog says "Fabric's agent hasn't started yet."; once the agent has
     /// published it, the next read of the apps takes the line away without another Review….
     @Test func agentNotStartedGoesOnceTheAgentPublishesItsCatalog() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let process = try #require(open.composition.process)
         _ = try await open.scene.settled(throwing: { try await AgentRequestFixture.record(in: process, for: open.account.key, publishing: false) })
@@ -649,14 +591,12 @@ struct SettingsWindowCompositionTests {
         await open.scene.settle { agents.facts.agentNotStarted }
         let beforePublishing = agents.facts.agentNotStarted
 
-        // Act
         _ = try await open.scene.settled(throwing: { try await AgentRequestFixture.publish(in: process) })
         agents.perform(.reread)
         await open.scene.settle { !agents.facts.agentNotStarted }
         let afterPublishing = agents.facts
         await open.close()
 
-        // Assert
         #expect(beforePublishing)
         #expect(afterPublishing.agentNotStarted == false)
         #expect(afterPublishing.approval == nil)
@@ -669,7 +609,6 @@ struct SettingsWindowCompositionTests {
     /// asks for a review; Allow on the next review extends the grant's consent to joining, so the row reads "Can read
     /// and send" again.
     @Test func newAbilitiesAreReviewedFromTheAgentsPane() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let process = try #require(open.composition.process)
         _ = try await open.scene.settled(throwing: { try await AgentRequestFixture.record(in: process, for: open.account.key, publishing: true) })
@@ -690,7 +629,6 @@ struct SettingsWindowCompositionTests {
         await open.scene.settle { agents.facts.apps.withoutDetails == .listed([widenedRow]) }
         let beforeReview = try await open.scene.settled(throwing: { try await AgentAccessRegistry.open(process.system.paths, profile: .app).snapshot() })
 
-        // Act
         agents.perform(.choose(client))
         await open.scene.settle { agents.facts.selectedRequest == client }
         let review = widenedRow.review
@@ -711,7 +649,6 @@ struct SettingsWindowCompositionTests {
         let consented = try await open.scene.settled(throwing: { try await Self.consentedClasses(in: process, of: AgentRequestFixture.identity.key) })
         await open.close()
 
-        // Assert
         #expect(review == .reviewAbilities(client))
         #expect(reviewSheet?.subject == .newAbilities)
         #expect(reviewSheet?.code == client)
@@ -740,11 +677,9 @@ struct SettingsWindowCompositionTests {
     /// Account Information says the email and phone list could not be read when `GET /account/3pid` fails, instead of
     /// telling the account it has none.
     @Test func failedAddressReadIsNotShownAsNoAddresses() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         open.scene.transport.answer(.get, "/_matrix/client/v3/account/3pid", status: 500, body: #"{"errcode":"M_UNKNOWN","error":"down"}"#)
 
-        // Act
         open.window.openSettings(.account(open.account.key, tab: .accountInformation))
         let controller = try #require(open.window.settings)
         _ = controller.panes.content(for: .account(open.account.key, tab: .accountInformation))
@@ -753,7 +688,6 @@ struct SettingsWindowCompositionTests {
         let contacts = models.form.facts.contacts
         await open.close()
 
-        // Assert
         #expect(contacts == .failed)
     }
 }

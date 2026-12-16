@@ -27,7 +27,6 @@ struct KeywordRulesIntegrationTests {
     @Test
     func keywordDotNetAndSlashAreAcceptedAndNotify() async throws {
         try await LedgerEngine.with { fixture in
-            // Arrange
             let bob = try await fixture.peer("bob")
             let owner = try await LedgerEngine.acquire(fixture)
             let room = try await bob.createRoom(name: "dev", encryption: .plain, invite: [fixture.alice])
@@ -38,7 +37,6 @@ struct KeywordRulesIntegrationTests {
             let editor = SharedDocumentEditor(account: alice, accountKey: fixture.net.account, sender: fixture.net.coordinator)
             let keywords = [".net", "c/c++"]
 
-            // Act
             for keyword in keywords {
                 let edits = try await owner.read { snapshot throws(StoreFailure) in
                     try NotificationRulesReading.edits(for: .addKeyword(keyword), of: alice, in: snapshot)
@@ -65,7 +63,6 @@ struct KeywordRulesIntegrationTests {
             let notified = try await LedgerEngine.notified(fixture)
             await bob.stop()
 
-            // Assert
             #expect(Set(listed) == Set(keywords))
             #expect(server.count == 2)
             #expect(server.allSatisfy { SharedDocumentKey.RuleID.isUserDefinable($0) }, "\(server)")

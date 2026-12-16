@@ -26,15 +26,12 @@ struct SyncBatchCrashMatrixTests {
     /// batch's `since`, a kill after it at its `next_batch`.
     @Test(arguments: SyncBatchStretch.all)
     func syncBatchMatrixHoldsAtEveryBoundaryAndDoubleKill(of stretch: SyncBatchStretch) async throws {
-        // Arrange
         let scenario = SyncBatchScenario()
 
-        // Act
         let report = try await CrashMatrix.run(scenario: scenario, killing: .positions(stretch.positions)) { step, observation in
             SyncBatchOracle.violations(of: observation, after: step)
         }
 
-        // Assert
         let killedOnce = report.cases.compactMap { step -> String? in
             guard case .killed(let boundary) = step else {
                 return nil

@@ -19,7 +19,6 @@ import Testing
     /// tuwunel accepts exactly the predicted ones (a 2xx answer) and refuses the others (403).
     @Test func roomCapabilitiesMatchTuwunelForEveryRoomVersion() async throws {
         try await TuwunelInstance.withInstance(InstanceVariant(suite: "room-capabilities")) { instance in
-            // Arrange
             let alice = try await instance.registerUser(prefix: "alice")
             let bob = try await instance.registerUser(prefix: "bob")
             let carol = try await instance.registerUser(prefix: "carol")
@@ -32,7 +31,6 @@ import Testing
             var predicted: [String: [CapabilityAction: Prediction]] = [:]
             var answered: [String: [CapabilityAction: Prediction]] = [:]
 
-            // Act
             for version in versions {
                 let room = try await Self.room(version: version, nio: nio, instance: instance, alice: alice, bob: bob, carol: carol)
                 let capabilities = try await Self.capabilities(of: alice, in: room, instance: instance, bob: bob)
@@ -41,7 +39,6 @@ import Testing
             }
             await nio.stop()
 
-            // Assert
             for version in versions {
                 #expect(predicted[version] == answered[version], "room version \(version)")
                 #expect(predicted[version]?.count == CapabilityAction.allCases.count, "room version \(version)")

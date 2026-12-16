@@ -60,30 +60,24 @@ private final class ChangeCounter {
 struct StateModelTests {
     /// Moving to a different state is visible to observers and changes the value read back.
     @Test func movingToADifferentStateNotifiesObserversOnce() {
-        // Arrange
         let model = Switch(false)
         let counter = ChangeCounter()
         counter.watch(model)
 
-        // Act
         model.move(to: true)
 
-        // Assert
         #expect(model.state == true)
         #expect(counter.count == 1)
     }
 
     /// Moving to the state the model already has reports nothing.
     @Test func movingToTheSameStateNotifiesNobody() {
-        // Arrange
         let model = Switch(true)
         let counter = ChangeCounter()
         counter.watch(model)
 
-        // Act
         model.move(to: true)
 
-        // Assert
         #expect(model.state == true)
         #expect(counter.count == 0)
     }
@@ -94,7 +88,6 @@ struct StateModelTests {
     /// The settler is a tracked task, so after `settle()` it has either parked in `settled()` or run to its end; the
     /// operation is not tracked, so the test awaits the settler itself once it lets the operation answer.
     @Test func settledWaitsForTheRegisteredRunner() async {
-        // Arrange
         let time = ManualTimeSource()
         let model = Attempting(time: time.timeSource)
         let release = EventLatch()
@@ -109,12 +102,10 @@ struct StateModelTests {
         let settling = time.timeSource.activity.root("settler", operation: settler)
         await time.settle()
 
-        // Act
         let whileRunning = settled.isOpen
         release.open()
         let stateWhenSettled = await settling.value
 
-        // Assert
         #expect(idleBefore)
         #expect(whileRunning == false)
         #expect(stateWhenSettled == 5)
@@ -123,7 +114,6 @@ struct StateModelTests {
 
     /// `change(from:)` returns at the model's next move, not before, and at once when the model already moved.
     @Test func changeFromSeenReturnsAtTheNextMove() async {
-        // Arrange
         let time = ManualTimeSource()
         let model = Switch(false)
         let changed = EventLatch()
@@ -134,13 +124,11 @@ struct StateModelTests {
         time.timeSource.activity.root("watcher", operation: watcher)
         await time.settle()
 
-        // Act
         let beforeMove = changed.isOpen
         model.move(to: true)
         await time.settle()
         await model.change(from: false)
 
-        // Assert
         #expect(beforeMove == false)
         #expect(changed.isOpen)
     }

@@ -37,7 +37,6 @@ struct SignInCodeIntegrationTests {
     /// sign-in code's notice.
     @Test func signInCodeFromTheRecordedCapabilitySignsInAnotherDeviceOnce() async throws {
         try await GuestScenario.with(InstanceVariant(suite: "signin-codes")) { @MainActor scenario in
-            // Arrange
             let alice = try await scenario.instance.registerUser(prefix: "codes")
             let configuredLifetime = try Self.loginTokenLifetime(of: scenario.instance)
             _ = try await scenario.proxy.addRule(
@@ -72,7 +71,6 @@ struct SignInCodeIntegrationTests {
                 return
             }
 
-            // Act
             first.signIn(code: " \(token.revealForDisplay())\n")
             let signedIn = await untilState(of: first) { if case .working = $0 { false } else { true } }
             second.signIn(code: token.revealForDisplay())
@@ -85,7 +83,6 @@ struct SignInCodeIntegrationTests {
             await runtime.quit(.terminating)
             await running.value
 
-            // Assert
             #expect(recorded.getLoginToken?.enabled == true)
             #expect(gate == .available)
             #expect(asked == [.collectPassword(.user(alice.userID.rawValue))])

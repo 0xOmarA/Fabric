@@ -25,7 +25,6 @@ struct PasswordResetTests {
     /// keeps the validation session (the same `sid`) and the earlier email stays good, and keeps the interactive session
     /// an earlier attempt learned.
     @Test func resendSendsTheSameSecretWithTheNextAttemptAndKeepsTheSession() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(.requestTokenToResetPasswordEmail, .value(RequestTokenResponse(sid: "sid-1")), times: 2)
         sender.script(.changePassword, .failure(Self.challenge([.emailIdentity])), times: 2)
@@ -40,10 +39,8 @@ struct PasswordResetTests {
             return
         }
 
-        // Act
         let resent = try await reset.resend(waiting)
 
-        // Assert
         let bodies = try sender.requests(.requestTokenToResetPasswordEmail).map { try JSONDocument.parse(try #require($0.body)).root }
         guard case .sent(let again) = resent else {
             Issue.record("the resend was not sent")
@@ -61,7 +58,6 @@ struct PasswordResetTests {
     /// validation's `sid` and client secret in that session; both requests are anonymous, sign the other sessions
     /// out by default, and nothing signs in.
     @Test func resetAsksForTheSessionThenAnswersTheEmailStageAnonymously() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(.requestTokenToResetPasswordEmail, .value(RequestTokenResponse(sid: "sid-1")))
         sender.script(.changePassword, .failure(Self.challenge([.emailIdentity])))
@@ -72,10 +68,8 @@ struct PasswordResetTests {
             return
         }
 
-        // Act
         let outcome = try await reset.reset(session, to: try StrongPassword("New-secret-1"), otherSessions: .signOut)
 
-        // Assert
         let changes = sender.requests(.changePassword)
         let first = try JSONDocument.parse(try #require(changes.first?.body)).root
         let second = try JSONDocument.parse(try #require(changes.last?.body)).root
@@ -97,7 +91,6 @@ struct PasswordResetTests {
     /// asks to follow the link and keeps the validation and the interactive session, and the next attempt with it
     /// sends only the stage answer, with no new token request.
     @Test func resetBeforeTheLinkIsFollowedKeepsTheSessionForTheNextAttempt() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(.requestTokenToResetPasswordEmail, .value(RequestTokenResponse(sid: "sid-1")))
         sender.script(.changePassword, .failure(Self.challenge([.emailIdentity])))
@@ -109,7 +102,6 @@ struct PasswordResetTests {
             return
         }
 
-        // Act
         let early = try await reset.reset(session, to: try StrongPassword("New-secret-1"), otherSessions: .keep)
         guard case .awaitingValidation(let kept) = early else {
             Issue.record("expected to wait for the link, got \(early)")
@@ -117,7 +109,6 @@ struct PasswordResetTests {
         }
         let later = try await reset.reset(kept, to: try StrongPassword("New-secret-1"), otherSessions: .keep)
 
-        // Assert
         let changes = sender.requests(.changePassword)
         let last = try JSONDecodingTestSupport.root(of: changes.last)
         #expect(kept.validation == session.validation)
@@ -132,7 +123,6 @@ struct PasswordResetTests {
     /// A phone reset whose answer names a `submit_url` asks for the code, and its reset answers `m.login.msisdn`,
     /// the stage the general UIA engine does not complete.
     @Test func phoneResetAnswersTheMsisdnStage() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(
             .requestTokenToResetPasswordMSISDN,
@@ -146,10 +136,8 @@ struct PasswordResetTests {
             return
         }
 
-        // Act
         let outcome = try await reset.reset(session, to: try StrongPassword("New-secret-1"), otherSessions: .signOut)
 
-        // Assert
         let last = try JSONDecodingTestSupport.root(of: sender.requests(.changePassword).last)
         #expect(session.proof == .enterCode)
         #expect(outcome == .changed)
@@ -160,7 +148,6 @@ struct PasswordResetTests {
     /// A server whose flows have no flow of the medium's stage alone does not offer the reset, and no stage answer
     /// is sent; a server that wants an access token does not either.
     @Test func serverWithoutTheMediumsStageDoesNotOfferTheReset() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(.changePassword, .failure(Self.challenge([.password])))
         sender.script(.changePassword, .failure(Self.challenge([.emailIdentity, .password])))
@@ -170,13 +157,11 @@ struct PasswordResetTests {
             contact: .email("alice@example.org"), validation: ThreePidValidation(sid: "sid-1", clientSecret: "secret", submitURL: nil),
             hosts: Self.hosts, interactiveSession: nil)
 
-        // Act
         var outcomes: [PasswordResetOutcome] = []
         for _ in 0..<3 {
             outcomes.append(try await reset.reset(session, to: try StrongPassword("New-secret-1"), otherSessions: .signOut))
         }
 
-        // Assert
         #expect(outcomes == [.notOffered, .notOffered, .notOffered])
         #expect(sender.requests(.changePassword).count == 3)
         #expect(sender.requests(.changePassword).allSatisfy { !$0.text.contains("threepid_creds") })
@@ -185,7 +170,6 @@ struct PasswordResetTests {
     /// The server's refusals are typed: a weak password, a contact no longer on the account; a refused token request
     /// for an unknown or refused contact or an unserved medium is an outcome too, and a connection failure is thrown.
     @Test func refusalsAreTypedOutcomes() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(.changePassword, .failure(.rejected(.weakPassword, status: 400)))
         sender.script(.changePassword, .failure(.rejected(.threepidNotFound, status: 400)))
@@ -198,7 +182,6 @@ struct PasswordResetTests {
             contact: .email("alice@example.org"), validation: ThreePidValidation(sid: "sid-1", clientSecret: "secret", submitURL: nil),
             hosts: Self.hosts, interactiveSession: Self.interactive)
 
-        // Act
         let weak = try await reset.reset(session, to: try StrongPassword("Server-says-weak-1"), otherSessions: .signOut)
         let gone = try await reset.reset(session, to: try StrongPassword("Long-enough-2"), otherSessions: .signOut)
         let unknown = try await reset.request(.email("nobody@example.org"), hosts: Self.hosts)
@@ -212,7 +195,6 @@ struct PasswordResetTests {
             offline = error
         }
 
-        // Assert
         #expect(weak == .weakPassword)
         #expect(gone == .contactNotFound)
         #expect(unknown == .contactNotFound)

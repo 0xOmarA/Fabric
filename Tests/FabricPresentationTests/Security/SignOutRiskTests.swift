@@ -16,7 +16,6 @@ struct SignOutRiskTests {
     /// is current the key stays at risk until it is uploaded to it; uploaded, nothing is at risk. A version this Mac
     /// does not trust holds nothing it can vouch for, so every key is at risk again, uploaded or not.
     @Test func keysAtRiskAreTheStoredKeysNoTrustedBackupHolds() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let secrets = try OlmAccountSecrets.generate()
         try await store.deliver(
@@ -26,7 +25,6 @@ struct SignOutRiskTests {
             version: try BackupVersion("1"),
             rawAuthData: JSONValue.object(JSONObject(members: [JSONObject.Member(key: "public_key", value: .string(String(repeating: "A", count: 43)))])).encoded())
 
-        // Act
         let noBackup = await SignOutRisk.read(from: store.readers)
         try await store.write { txn throws(StoreFailure) in
             try BackupStateStore.recordRead(.known(version), trust: .signedByMaster, in: &txn)
@@ -44,7 +42,6 @@ struct SignOutRiskTests {
         }
         let untrusted = await SignOutRisk.read(from: store.readers)
 
-        // Assert
         #expect(noBackup == SignOutRisk(keysAtRisk: 1, trustedBackup: false, recoverySetUp: false))
         #expect(waiting == SignOutRisk(keysAtRisk: 1, trustedBackup: true, recoverySetUp: false))
         #expect(uploaded == SignOutRisk(keysAtRisk: 0, trustedBackup: true, recoverySetUp: false))
@@ -56,7 +53,6 @@ struct SignOutRiskTests {
     /// at risk and no usable backup exists; and the recovery key can unlock the backup only once secret storage has a
     /// default key with its description.
     @Test func turnedOffBackupAndMissingRecoveryAreRead() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let secrets = try OlmAccountSecrets.generate()
         try await store.deliver(
@@ -74,7 +70,6 @@ struct SignOutRiskTests {
         }
         let uploaded = await SignOutRisk.read(from: store.readers)
 
-        // Act
         try await store.write { txn throws(StoreFailure) in
             try txn.execute(
                 SecurityAccountDataWrite.global, Parameters("m.key_backup", Array(#"{"enabled":false}"#.utf8)), effect: .changes([.accountData: [.account]]))
@@ -90,7 +85,6 @@ struct SignOutRiskTests {
         }
         let withRecovery = await SignOutRisk.read(from: store.readers)
 
-        // Assert
         #expect(uploaded == SignOutRisk(keysAtRisk: 0, trustedBackup: true, recoverySetUp: false))
         #expect(turnedOff == SignOutRisk(keysAtRisk: 1, trustedBackup: false, recoverySetUp: false))
         #expect(withRecovery == SignOutRisk(keysAtRisk: 1, trustedBackup: false, recoverySetUp: true))

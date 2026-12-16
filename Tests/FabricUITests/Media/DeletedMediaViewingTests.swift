@@ -17,7 +17,6 @@ struct DeletedMediaViewingTests {
     /// Fails if a deleted message's window stayed open.
     @Test func aDeletedMessagesWindowClosesAndTheOthersStay() async throws {
         try await GalleryMediaHarness.with { media in
-            // Arrange
             let opener = MediaOpener(files: media.repository, mark: ReceivedFileMark(now: { Date(timeIntervalSince1970: 0) }))
             let viewing = MediaViewing(opener: opener, presentation: .offscreen(SurfaceRecorder()))
             let deleted = GalleryEntry(try Self.picture("$deleted:example.org", uri: "mxc://example.org/deleted"))
@@ -26,10 +25,8 @@ struct DeletedMediaViewingTests {
             _ = await viewing.open(kept)
             try #require(viewing.quickLookWindows == 2, "both pictures show")
 
-            // Act
             let closed = viewing.close(showing: [deleted.id])
 
-            // Assert
             #expect(closed == 1)
             #expect(viewing.quickLookWindows == 1)
             #expect(viewing.shownEvents == [kept.id])

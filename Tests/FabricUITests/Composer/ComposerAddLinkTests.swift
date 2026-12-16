@@ -19,7 +19,6 @@ struct ComposerAddLinkTests {
     /// The selected words are offered as the link's text; answered unchanged, they become the link, the caret goes after
     /// it and the next word typed is not part of it.
     @Test func selectedWordsBecomeTheLink() throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture)
         fixture.type("see site")
@@ -28,11 +27,9 @@ struct ComposerAddLinkTests {
         fixture.prompts.link = .link(try LinkURL(Self.address), text: "site")
         let cell = try #require(ComposerFormattingRow.items.firstIndex(of: .link))
 
-        // Act
         surface.formattingRow.cells[cell].performClick(nil)
         fixture.type(" now")
 
-        // Assert
         #expect(fixture.prompts.asked == ["link:site"])
         #expect(view.string == "see site now")
         #expect(Self.html(of: view) == "see <a href=\"https://example.org/x\">site</a> now")
@@ -40,17 +37,14 @@ struct ComposerAddLinkTests {
 
     /// Other words typed in the prompt replace the selection, linked.
     @Test func wordsTypedInThePromptReplaceTheSelection() throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         fixture.type("see site")
         let view = fixture.controller.textView
         view.setSelectedRange(NSRange(location: 4, length: 4))
         fixture.prompts.link = .link(try LinkURL(Self.address), text: "the site")
 
-        // Act
         view.insertComposerLink(nil)
 
-        // Assert
         #expect(view.string == "see the site")
         #expect(Self.html(of: view) == "see <a href=\"https://example.org/x\">the site</a>")
         #expect(view.selectedRange() == NSRange(location: 12, length: 0))
@@ -59,16 +53,13 @@ struct ComposerAddLinkTests {
     /// With nothing selected the prompt starts empty and the link goes in at the caret; with no words typed it shows its
     /// address.
     @Test func linkWithoutSelectionGoesInAtTheCaret() throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         fixture.type("go ")
         let view = fixture.controller.textView
         fixture.prompts.link = .link(try LinkURL(Self.address), text: "")
 
-        // Act
         view.insertComposerLink(nil)
 
-        // Assert
         #expect(fixture.prompts.asked == ["link:"])
         #expect(view.string == "go https://example.org/x")
         #expect(Self.html(of: view) == "go <a href=\"https://example.org/x\">https://example.org/x</a>")
@@ -76,22 +67,18 @@ struct ComposerAddLinkTests {
 
     /// A cancelled prompt changes nothing.
     @Test func cancelledPromptChangesNothing() {
-        // Arrange
         let fixture = ComposerControllerFixture()
         fixture.type("see site")
         let view = fixture.controller.textView
         view.setSelectedRange(NSRange(location: 4, length: 4))
 
-        // Act
         view.insertComposerLink(nil)
 
-        // Assert
         #expect(view.string == "see site")
         #expect(Self.html(of: view) == "see site")
     }
 
     @Test func linkingMixedParagraphsKeepsTheirStructureAndRedoCaret() throws {
-        // Arrange
         let keyboard = ComposerKeyboard()
         defer { keyboard.close() }
         let view = keyboard.view
@@ -100,7 +87,6 @@ struct ComposerAddLinkTests {
         keyboard.select(range)
         let original = keyboard.document
 
-        // Act
         view.insertLink(try LinkURL(Self.address), text: view.string, replacing: range)
         let linked = Self.html(of: view)
         view.undoManager?.undo()
@@ -110,7 +96,6 @@ struct ComposerAddLinkTests {
         let after = view.selectedRange()
         keyboard.type("!")
 
-        // Assert
         #expect(linked.contains("<blockquote><a "))
         #expect(linked.contains("<ul><li><a "))
         #expect(restored == original)
@@ -120,24 +105,20 @@ struct ComposerAddLinkTests {
     }
 
     @Test func codeDoesNotOfferFormattingThatWouldDisappearOnSend() {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let view = fixture.controller.textView
         view.paste(.plain("```js\nx = 5;\n```"), changeCount: 1)
         view.setSelectedRange(NSRange(location: 0, length: view.string.utf16.count))
 
-        // Act
         view.toggleComposerUnderline(nil)
         view.toggleComposerInlineCode(nil)
         view.insertComposerLink(nil)
 
-        // Assert
         #expect(fixture.prompts.asked.isEmpty)
         #expect(view.formatsCoveringSelection() == [.codeBlock])
     }
 
     @Test func typingInsideAndAfterALinkTemporarilyDisplayedAsCode() {
-        // Arrange
         let keyboard = ComposerKeyboard()
         defer { keyboard.close() }
         let view = keyboard.view
@@ -145,7 +126,6 @@ struct ComposerAddLinkTests {
         keyboard.select(NSRange(location: 0, length: 4))
         view.toggleComposerCodeBlock(nil)
 
-        // Act
         keyboard.select(NSRange(location: 1, length: 0))
         keyboard.type("u")
         keyboard.caretToEnd()
@@ -154,7 +134,6 @@ struct ComposerAddLinkTests {
         keyboard.select(NSRange(location: 0, length: 6))
         view.toggleComposerCodeBlock(nil)
 
-        // Assert
         #expect(code == "<pre><code>suite!</code></pre>")
         #expect(Self.html(of: view) == "<a href=\"\(Self.address)\">suite</a>!")
     }

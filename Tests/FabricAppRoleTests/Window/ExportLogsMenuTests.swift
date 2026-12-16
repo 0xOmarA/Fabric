@@ -15,13 +15,11 @@ struct ExportLogsMenuTests {
     /// The Help menu's Export Logs… item carries the `exportLogs` command, is enabled through the window's responder,
     /// and performing it presents the sheet; exporting from the sheet writes the chosen file; closing it dismisses it.
     @Test func exportLogsMenuItemPresentsTheSheetAndWritesTheChosenFile() async throws {
-        // Arrange
         let scene = try AppScene()
         let window = MainWindowController(parts: scene.parts)
         window.present()
         let item = try #require(window.menuBar.helpMenu?.items.first { $0.action == FabricMenuAction.exportLogs.selector })
 
-        // Act
         let enabled = window.router.validateMenuItem(item)
         window.router.perform(.exportLogs, sender: item)
         let sheet = try #require(window.exportSheet)
@@ -30,7 +28,6 @@ struct ExportLogsMenuTests {
         let written = try String(contentsOf: scene.exportFile, encoding: .utf8)
         sheet.closeSheet(nil)
 
-        // Assert
         #expect(enabled)
         #expect(window.router.responds(to: item.action))
         #expect(written == "exported\n")
@@ -42,13 +39,11 @@ struct ExportLogsMenuTests {
     /// Report a Problem keeps the saved report in its sheet with what to do next (C-137): nothing opens by itself; Email
     /// Report… attaches exactly the saved file to a new email and Show in Finder selects it; Export Logs offers neither.
     @Test func reportAProblemKeepsTheSavedReportWithWaysToSendIt() async throws {
-        // Arrange
         let scene = try AppScene()
         let window = MainWindowController(parts: scene.parts)
         let report = try #require(window.menuBar.helpMenu?.items.first { $0.action == FabricMenuAction.reportProblem.selector })
         let unanswered = Self.items(of: window.menuBar.menu).filter { $0.action == FabricMenuAction.toggleShowTimes.selector }
 
-        // Act
         let delivered = window.router.perform(.toggleShowTimes, sender: nil)
         let presentedByUnanswered = window.statistics.exportSheetsPresented
         window.router.perform(.reportProblem, sender: report)
@@ -61,7 +56,6 @@ struct ExportLogsMenuTests {
         sheet.showReportInFinder()
         sheet.closeSheet(nil)
 
-        // Assert
         #expect(unanswered.isEmpty)
         #expect(delivered == .noResponder)
         #expect(presentedByUnanswered == 0)
@@ -77,21 +71,18 @@ struct ExportLogsMenuTests {
 
     /// Export Logs' sheet has no report actions: a saved export offers neither email nor Finder.
     @Test func exportLogsOffersNoReportActions() async throws {
-        // Arrange
         let scene = try AppScene()
         let window = MainWindowController(parts: scene.parts)
         let item = try #require(window.menuBar.helpMenu?.items.first { $0.action == FabricMenuAction.exportLogs.selector })
         window.router.perform(.exportLogs, sender: item)
         let sheet = try #require(window.exportSheet)
 
-        // Act
         sheet.model.begin(chooser: scene.parts.chooser, on: nil)
         await scene.settled { await sheet.model.settled() }
         let saved = sheet.savedReport
         sheet.emailReport()
         sheet.closeSheet(nil)
 
-        // Assert
         #expect(saved == nil)
         #expect(scene.links.emailed.isEmpty && scene.links.revealed.isEmpty)
     }

@@ -109,19 +109,16 @@ struct LocaleCoverageTests {
     /// formats with its translation, has matching placeholders, and gives what plain substitution gives for the same
     /// text, with no rejected translation anywhere.
     @Test func everyLocaleFormatsEveryKeyWithMatchingPlaceholders() throws {
-        // Arrange
         let directory = try TestScratch.newFolder(named: "strings")
         let pseudo = Self.pseudoLocale()
         let bundle = try StringsFixtures.bundle(
             in: directory, tables: [pseudo.code: StringsFixtures.stringsFileText(pseudo.table)])
         let shipped = try Self.shippedLocales()
 
-        // Act
         let outcomes =
             shipped.map { Self.outcome(of: $0, through: L10nResolver(translations: $0.table)) }
             + [Self.outcome(of: pseudo, through: L10nResolver(bundle: bundle, preferredLanguages: [pseudo.code]))]
 
-        // Assert
         #expect(outcomes.map(\.locale.code) == shipped.map(\.code) + [pseudo.code])
         for outcome in outcomes {
             #expect(outcome.rendered == outcome.expected)
@@ -133,26 +130,20 @@ struct LocaleCoverageTests {
     /// The pseudo-locale really differs from the base, so the test above is not comparing the base with
     /// itself.
     @Test func pseudoLocaleReordersAndAccentsTheBaseStrings() {
-        // Arrange
         let resolver = L10nResolver(translations: Self.pseudoLocale().table)
 
-        // Act
         let text = L10n.roomSummary(room: UserText("Ops"), count: 4, resolver: resolver)
 
-        // Assert
         #expect(text == "4: \(StringsFixtures.isolated("Ops"))Néw mésságés ín ")
     }
 
     /// The Apple parser, the Ruby generator and the Swift template parser agree on the base file: the same
     /// keys, and for each key the template parsed from the file's text is the generated base template.
     @Test func baseStringsFileAgreesWithTheGeneratedKeys() throws {
-        // Arrange
         let table = try L10nTable.contents(of: StringsFixtures.baseStrings)
 
-        // Act
         let parsed = try table.mapValues { try L10nTemplate(parsing: $0) }
 
-        // Assert
         #expect(Set(table.keys) == Set(L10nKey.allCases.map(\.rawValue)))
         #expect(L10nKey.allCases.allSatisfy { parsed[$0.rawValue] == $0.base })
     }

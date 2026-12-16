@@ -9,10 +9,8 @@ import Testing
 struct DetailsRowPressTests {
     /// Report conversation…'s row answers the press, has sent nothing yet, and sends its command once on the next turn.
     @Test func aPressIsAnsweredBeforeTheRowsCommandIsSent() async {
-        // Arrange
         let shown = DetailsControlsClickTests.shown(.action(title: "Report conversation…", symbol: nil, isDestructive: false, command: .reportConversation))
 
-        // Act
         let answer = shown.row.accessibilityPerformPress()
         let duringThePress = shown.sent()
         await withCheckedContinuation { continuation in
@@ -20,7 +18,6 @@ struct DetailsRowPressTests {
         }
         let afterATurn = shown.sent()
 
-        // Assert
         #expect(answer)
         #expect(duringThePress.isEmpty)
         #expect(afterATurn == [.reportConversation])

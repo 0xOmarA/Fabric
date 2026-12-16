@@ -12,7 +12,6 @@ import Testing
     /// A join whose effect never appears in the store is decided by the read-back at its deadline: until then it
     /// awaits observation; at 30 s one read-back reports the user joined, and the intent succeeds.
     @Test func observationDeadlineFallsBackToReadBack() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let time = ManualTimeSource()
@@ -25,13 +24,11 @@ import Testing
         let deadline = time.nextDeadline?.after
         let sleepersBeforeDeadline = time.sleeperCount
 
-        // Act
         await time.advance(by: JoinKind.deadline)
         let row = try await harness.owner.header(join.id)
         let sleepers = time.sleeperCount
         await engine.stop()
 
-        // Assert
         #expect(beforeDeadline == .awaitingObservation)
         #expect(deadline == JoinKind.deadline)
         #expect(sleepersBeforeDeadline == 1)
@@ -45,7 +42,6 @@ import Testing
     /// user not joined, so the intent goes back to pending and sends the join again, which awaits observation
     /// with a new deadline (backbone 4.4 `readBack`).
     @Test func observationDeadlineWithAbsentEffectSendsTheJoinAgain() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         await server.script(.join, [.acknowledgeWithoutEffect])
@@ -59,14 +55,12 @@ import Testing
         let sleepersBeforeDeadline = time.sleeperCount
         let joinedBeforeDeadline = await server.joined
 
-        // Act
         await time.advance(by: JoinKind.deadline)
         let stateAfterDeadline = try await harness.owner.header(join.id).state
         let nextDeadline = time.nextDeadline?.after
         let sleepers = time.sleeperCount
         await engine.stop()
 
-        // Assert
         #expect(stateBeforeDeadline == .awaitingObservation)
         #expect(sleepersBeforeDeadline == 1)
         #expect(joinedBeforeDeadline.isEmpty)
@@ -81,7 +75,6 @@ import Testing
     /// (read-after-write, C50): it is still open once the engine is quiescent with the intent awaiting observation,
     /// and the commit that marks the room's membership with the effect resolves it `succeeded` and removes the row.
     @Test func registeredWatchResolvesAtTheEffectCommit() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let time = ManualTimeSource()
@@ -95,7 +88,6 @@ import Testing
         let stateBeforeEffect = try await harness.owner.header(join.id).state
         let beforeEffect = watch.settled
 
-        // Act
         try await harness.owner.write { txn throws(StoreFailure) in
             try TestEffects.record(TestEffects.joined(room), room: room, in: &txn)
         }
@@ -104,7 +96,6 @@ import Testing
         let row = try await harness.owner.header(join.id)
         await engine.stop()
 
-        // Assert
         #expect(stateBeforeEffect == .awaitingObservation)
         #expect(beforeEffect == nil)
         #expect(atTheCommit == .succeeded)
@@ -121,7 +112,6 @@ import Testing
     /// hold itself (`ObservationGate`), so the test only runs the engine; an engine that never reads the store after
     /// the commit ends the hold as `engineIdle` and fails the test at once.
     @Test func effectCommittedDuringACheckIsCheckedAgain() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let time = ManualTimeSource()
@@ -137,7 +127,6 @@ import Testing
         _ = try await harness.insert(join)
         let engine = harness.engine()
 
-        // Act
         _ = try await engine.runUntilQuiescent()
         let row = try await harness.owner.header(join.id)
         let hold = gate.holdEnd
@@ -145,7 +134,6 @@ import Testing
         let owed = await engine.statistics.checksOwed
         await engine.stop()
 
-        // Assert
         #expect(hold == .snapshot(showingChange: true))
         #expect(owed == 1)
         #expect(row == .noRow)
@@ -159,7 +147,6 @@ import Testing
     /// owed check never runs, and the engine keeps nothing of it; an engine that kept it would hold one intent ID per
     /// such join for the rest of its life on a long-running owner.
     @Test func checkOwedToASettledIntentIsDropped() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let time = ManualTimeSource()
@@ -178,7 +165,6 @@ import Testing
         _ = try await harness.insert(join)
         let engine = harness.engine()
 
-        // Act
         _ = try await engine.runUntilQuiescent()
         let row = try await harness.owner.header(join.id)
         let hold = gate.holdEnd
@@ -187,7 +173,6 @@ import Testing
         let stillOwed = await engine.recheckOwed
         await engine.stop()
 
-        // Assert
         #expect(hold == .snapshot(showingChange: true))
         #expect(owed == 1)
         #expect(checks == 1)
@@ -201,7 +186,6 @@ import Testing
     /// join succeeds at 2 s with no read-back. An engine that drops the failed check like a `notYet` leaves the join
     /// awaiting observation until the deadline's read-back, or for good on a clock that never reaches it.
     @Test func checkThatHitsStorageTroubleIsCheckedAgainAfterItsBackoff() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let time = ManualTimeSource()
@@ -223,13 +207,11 @@ import Testing
         let sleepers = time.sleepers.map(\.label)
         let nextDeadline = time.nextDeadline?.after
 
-        // Act
         await time.advance(by: .seconds(2))
         let row = try await harness.owner.header(join.id)
         let owed = await engine.statistics.checksOwed
         await engine.stop()
 
-        // Assert
         #expect(stateAfterTrouble == .awaitingObservation)
         #expect(faultsLeft.isEmpty)
         #expect(sleepers == ["work.intent.checkRetryTimer.deadline", "work.intent.observationDeadline"])
@@ -242,7 +224,6 @@ import Testing
     /// A definitive rejection that the kind interprets as "already done" records success without waiting for
     /// observation (backbone 4.6 `permanent`).
     @Test func rejectionInterpretedAsAlreadyDoneSucceeds() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         await server.script(.join, [.reject("M_ALREADY_JOINED")])
@@ -253,13 +234,11 @@ import Testing
         let engine = harness.engine()
         let watch = await engine.watch(join.id)
 
-        // Act
         _ = try await engine.runUntilQuiescent()
         let outcome = watch.settled
         let sleepers = time.sleeperCount
         await engine.stop()
 
-        // Assert
         #expect(outcome == .succeeded)
         #expect(sleepers == 0)
         #expect(try await harness.owner.header(join.id) == .noRow)

@@ -31,7 +31,6 @@ struct StateEchoesTests {
     /// unblock's effect, but a commit before the bound stored it, so it is no echo of the unblock: nothing is, and the
     /// unblock's follow cannot end on it while the edit is still queued.
     @Test func olderLiveSyncEventIsNoEchoOfAnEditRecordedAfterANewerSnapshotEvent() async throws {
-        // Arrange
         let harness = try await Self.joinedRoom()
         try await harness.apply(try RoomEvents.join(RoomEvents.after([Self.acl(Self.open, id: "$acl-open")])), from: Self.liveSync)
         try await harness.apply(
@@ -40,10 +39,8 @@ struct StateEchoesTests {
         let unblock = try KeyedDocumentEdit(.serverACL(RoomEvents.room, .remove(.deny, try ACLPattern("evil.example")), ServerACLGuard(keeping: Self.ownServer)))
         let stored = try await Self.stored(["$acl-open", "$acl-block"], in: harness)
 
-        // Act
         let echo = try await Self.echo("m.room.server_acl", syncedAfter: bound, in: harness)
 
-        // Assert
         #expect(stored.map(\.arrival) == [Arrival.liveSync.rawValue, Arrival.snapshot.rawValue])
         #expect(SharedDocumentMerge.isEffectPresent(unblock, in: .present(try Self.object(Self.open))))
         #expect(!SharedDocumentMerge.isEffectPresent(unblock, in: .present(try Self.object(Self.blocked))))
@@ -53,16 +50,13 @@ struct StateEchoesTests {
     /// An event that sync delivered in the commit the bound was read at was stored before the write was recorded, so it
     /// is no echo of the write: the bound excludes its own commit.
     @Test func eventTheBoundsOwnCommitStoredIsNoEcho() async throws {
-        // Arrange
         let harness = try await Self.joinedRoom()
         try await harness.apply(try RoomEvents.join(RoomEvents.after([Self.acl(Self.open, id: "$acl-open")])), from: Self.liveSync)
         let bound = try await harness.commit()
         let stored = try await Self.stored(["$acl-open"], in: harness)
 
-        // Act
         let echo = try await Self.echo("m.room.server_acl", syncedAfter: bound, in: harness)
 
-        // Assert
         #expect(stored.map(\.commit) == [bound.value])
         #expect(echo == nil)
     }
@@ -70,17 +64,14 @@ struct StateEchoesTests {
     /// An event of the key that a re-skeleton stored after the bound shows the room's state, not the write's echo: only
     /// the two sync arrivals count.
     @Test func eventASkeletonStoredAfterTheBoundIsNoEcho() async throws {
-        // Arrange
         let harness = try await Self.joinedRoom()
         try await harness.apply(try RoomEvents.join(RoomEvents.after([Self.acl(Self.blocked, id: "$acl-block")])), from: Self.liveSync)
         let bound = try await harness.commit()
         try await harness.apply(
             try RoomEvents.join(RoomEvents.fullSnapshot(try RoomEvents.baseRoom() + [Self.acl(Self.open, id: "$acl-open")])), from: Self.reSkeleton)
 
-        // Act
         let echo = try await Self.echo("m.room.server_acl", syncedAfter: bound, in: harness)
 
-        // Assert
         #expect(echo == nil)
     }
 
@@ -88,7 +79,6 @@ struct StateEchoesTests {
     /// NID) before the first sync's, as a reference to it can make it. The echo is the event the latest commit stored,
     /// whatever its NID: a later sync shows a newer state of the room.
     @Test func echoIsTheEventOfTheLatestCommitThoughItsNIDIsOlder() async throws {
-        // Arrange
         let harness = try await Self.joinedRoom()
         let bound = try await harness.commit()
         try await harness.write { txn throws(StoreFailure) in
@@ -98,10 +88,8 @@ struct StateEchoesTests {
         try await harness.apply(try RoomEvents.join(RoomEvents.after([Self.acl(Self.open, id: "$acl-second")])), from: Self.catchUpSync)
         let stored = try await Self.stored(["$acl-first", "$acl-second"], in: harness)
 
-        // Act
         let echo = try await Self.echo("m.room.server_acl", syncedAfter: bound, in: harness)
 
-        // Assert
         #expect(stored.map(\.arrival) == [Arrival.liveSync.rawValue, Arrival.catchUpSync.rawValue])
         #expect(stored.count == 2 && stored[0].commit < stored[1].commit)
         #expect(stored.count == 2 && stored[0].nid > stored[1].nid)
@@ -112,17 +100,14 @@ struct StateEchoesTests {
     /// timeline, so the timeline's state events are replayed in order): both are stored by one commit, and the echo is
     /// the one stored last, the newer state.
     @Test func withinOneCommitTheEventStoredLastIsTheEcho() async throws {
-        // Arrange
         let harness = try await Self.joinedRoom()
         let bound = try await harness.commit()
         let timeline = [try Self.acl(Self.blocked, id: "$acl-first"), try Self.acl(Self.open, id: "$acl-second")]
         try await harness.apply(try RoomEvents.join(RoomEvents.legacy([]), timeline: timeline), from: Self.liveSync)
         let stored = try await Self.stored(["$acl-first", "$acl-second"], in: harness)
 
-        // Act
         let echo = try await Self.echo("m.room.server_acl", syncedAfter: bound, in: harness)
 
-        // Assert
         #expect(stored.map(\.arrival) == [Arrival.liveSync.rawValue, Arrival.liveSync.rawValue])
         #expect(stored.count == 2 && stored[0].commit == stored[1].commit)
         #expect(stored.count == 2 && stored[0].nid < stored[1].nid)

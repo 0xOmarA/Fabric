@@ -17,7 +17,6 @@ import Testing
 struct RoomListAvatarTests {
     /// A room with `m.room.avatar` shows its image in its row; a room without keeps the initial.
     @Test func rowOfARoomWithAnAvatarShowsTheDecodedImage() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let sky = try RoomId("!sky:example.org")
         let plain = try RoomId("!plain:example.org")
@@ -28,12 +27,10 @@ struct RoomListAvatarTests {
 
         try #require(window.list.shownRooms.count == 2, "both rows must be in the table before a row view is read")
 
-        // Act
         window.avatars.deliverToAll(try Self.image())
         let skyRow = Self.row(of: sky, in: window)
         let plainRow = Self.row(of: plain, in: window)
 
-        // Assert
         #expect(window.avatars.asked == [try MxcUri("mxc://example.org/sky-picture")])
         #expect(skyRow?.showsAvatarImage == true)
         #expect(plainRow?.showsAvatarImage == false)
@@ -45,21 +42,18 @@ struct RoomListAvatarTests {
     /// messages, in compact and standard rows; a direct conversation whose person is not known yet falls back to the
     /// room ID, and a room keeps its monogram (C28).
     @Test func directRowShowsItsPersonsDefaultAvatar() throws {
-        // Arrange
         let ava = try UserId("@ava:example.org")
         let direct = try Self.item("!dm-ava:example.org", direct: true, peer: ava)
         let unknown = try Self.item("!dm-new:example.org", direct: true, peer: nil)
         let room = try Self.item("!design:example.org", direct: false, peer: nil)
         let avatars = RecordingRoomAvatars()
 
-        // Act
         let shown = [(direct, RoomListDensity.compact), (direct, .standard), (unknown, .compact), (room, .standard)].map { item, density in
             let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 320, height: 52))
             row.configure(item, density: density, locale: Locale(identifier: "en_US_POSIX"), avatars: avatars)
             return row.avatarContent
         }
 
-        // Assert
         #expect(shown[0] == .defaultAvatar(userID: ava))
         #expect(shown[1] == .defaultAvatar(userID: ava))
         #expect(shown[2] == .person("!dm-new:example.org"))

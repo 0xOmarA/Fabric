@@ -12,7 +12,6 @@ import Testing
 struct AccessibilityPaneSectionTests {
     /// The pane's first line is the choice's name, said once among its lines.
     @Test func theOneChoiceIsTheSectionTitle() async {
-        // Arrange
         let model = SettingsLocalModel(values: .standard, actions: SettingsLocalActions(write: { _, _ in }, clearMediaCache: {}, openPrivacySettings: { _ in }))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 480), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
@@ -25,10 +24,8 @@ struct AccessibilityPaneSectionTests {
             SuiteDriverCommands.prepare(NSApplication.shared) { done.resume(returning: $0) }
         }
 
-        // Act
         let lines = Self.staticTexts(in: window)
 
-        // Assert
         #expect(!lines.isEmpty, "the pane's lines were not read")
         #expect(lines.first == title, "\(lines)")
         #expect(lines.filter { $0 == title }.count == 1, "\(lines)")

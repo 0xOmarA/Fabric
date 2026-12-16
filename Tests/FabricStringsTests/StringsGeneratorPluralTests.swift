@@ -103,13 +103,10 @@ struct StringsGeneratorPluralTests {
     /// file is written.
     @Test(arguments: malformed)
     func generatorRefusesMalformedPlurals(input malformed: MalformedPlurals) throws {
-        // Arrange
         let files = try Self.inputs(plurals: malformed.contents)
 
-        // Act
         let result = try StringsFixtures.runGenerator(input: files.input, output: files.output)
 
-        // Assert
         #expect(result.status == 1)
         #expect(result.output.contains("gen-strings: \(files.plurals.path()): "))
         #expect(result.output.contains(malformed.reason), "\(result.output)")
@@ -119,14 +116,11 @@ struct StringsGeneratorPluralTests {
     /// The plural file beside the strings file gives the key its forms: the counting position, the zero form it lacks
     /// as nil and the one form as a template, which may leave out the count.
     @Test func generatorEmitsTheFormsOfTheSiblingPluralFile() throws {
-        // Arrange
         let files = try Self.inputs(plurals: Self.plurals(forms: Self.sound.merging(["one": "%1$@ has a reply"]) { $1 }))
 
-        // Act
         let result = try StringsFixtures.runGenerator(input: files.input, output: files.output)
         let swift = try String(contentsOf: files.output, encoding: .utf8)
 
-        // Assert
         #expect(result.status == 0, "\(result.output)")
         #expect(swift.contains("    package var pluralForms: L10nPluralForms? {\n        switch self {\n        case .tally:"))
         #expect(swift.contains("                selector: .p2,\n                zero: nil,\n                one:\n"))
@@ -136,18 +130,15 @@ struct StringsGeneratorPluralTests {
 
     /// Without a plural file no key has forms, and `--plurals` names a file other than the sibling.
     @Test func pluralFileIsOptionalAndCanBeNamed() throws {
-        // Arrange
         let files = try Self.inputs(plurals: Self.plurals(forms: Self.sound))
         let elsewhere = try TestScratch.newFolder(named: "plurals").appending(path: "forms.stringsdict")
         try FileManager.default.moveItem(at: files.plurals, to: elsewhere)
         let named = files.output.deletingLastPathComponent().appending(path: "Named.swift")
 
-        // Act
         let without = try StringsFixtures.runGenerator(input: files.input, output: files.output)
         let withNamed = try StringsFixtures.runGenerator(
             input: files.input, output: named, options: ["--plurals", elsewhere.path()])
 
-        // Assert
         #expect(without.status == 0)
         #expect(try String(contentsOf: files.output, encoding: .utf8).contains("    package var pluralForms: L10nPluralForms? {\n        nil\n    }"))
         #expect(withNamed.status == 0)

@@ -19,7 +19,6 @@ struct EncryptionChangeNotBehindSendsTests {
     /// The press lands while a message's file is on its way up, unencrypted, in a room still unencrypted. The change runs
     /// at once; once its echo arrives, the message is planned encrypted and its file goes up again as ciphertext.
     @Test func aFileOnItsWayAtThePressDoesNotKeepTheChangeWaiting() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         try await harness.createOlmAccount()
         let plaintext = Data("uploaded while the room was unencrypted".utf8)
@@ -29,7 +28,6 @@ struct EncryptionChangeNotBehindSendsTests {
         let run = try await harness.launch()
         let uploading = await harness.server.awaitHeld(1, settling: harness.time)
 
-        // Act
         try await harness.submit(try EncryptionTurnedOnHereTests.turnOn(), lane: .independent)
         harness.server.release()
         try await run.settle()
@@ -38,7 +36,6 @@ struct EncryptionChangeNotBehindSendsTests {
         try await run.settle()
         await run.stop()
 
-        // Assert
         #expect(uploading == .reached)
         #expect(changesWritten == ["m.room.encryption"], "the change ran while the message waited")
         #expect(harness.server.puts.isEmpty, "nothing was sent in clear")
@@ -50,17 +47,14 @@ struct EncryptionChangeNotBehindSendsTests {
     /// The server refuses the change for want of the right: the hold ends, and a message queued after the press goes as it
     /// would have in the unencrypted room.
     @Test func aChangeRefusedForWantOfTheRightEndsTheHold() async throws {
-        // Arrange
         let harness = try await Self.refusing(.forbidden, status: 403)
         let message = try SendHarness.text("after a refused turn on")
 
-        // Act
         try await harness.submit(try EncryptionTurnedOnHereTests.turnOn(), lane: .independent)
         try await harness.submit(message)
         try await harness.settle()
         let held = try await Self.isHeld(harness)
 
-        // Assert
         #expect(!held)
         #expect(harness.server.puts.map(\.transaction) == [message.transaction])
         #expect(harness.server.puts.map(\.eventType) == ["m.room.message"])
@@ -68,17 +62,14 @@ struct EncryptionChangeNotBehindSendsTests {
 
     /// A change refused for another reason leaves the room held: nothing goes in clear.
     @Test func aChangeRefusedForAnotherReasonKeepsTheHold() async throws {
-        // Arrange
         let harness = try await Self.refusing(.badJson, status: 400)
         let message = try SendHarness.text("after a failed turn on")
 
-        // Act
         try await harness.submit(try EncryptionTurnedOnHereTests.turnOn(), lane: .independent)
         try await harness.submit(message)
         try await harness.settle()
         let held = try await Self.isHeld(harness)
 
-        // Assert
         #expect(held)
         #expect(harness.server.puts.isEmpty)
     }

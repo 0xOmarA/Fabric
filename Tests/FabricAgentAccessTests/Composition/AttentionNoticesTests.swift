@@ -20,7 +20,6 @@ struct AttentionNoticesTests {
 
     /// One notice per operation and reason: a second change with the same reason posts nothing, a new reason posts again.
     @Test func operationWaitingForTheUserIsNoticedOncePerReason() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let operations = WaitingOperations()
         let notices = RecordedNotices()
@@ -29,7 +28,6 @@ struct AttentionNoticesTests {
         await attention.follow([Self.account])
         await time.settle()
 
-        // Act
         operations.set([WaitingForUser(command: Self.command, client: Self.client, reason: "for_you_in_fabric")], on: Self.account)
         await time.settle()
         operations.set([WaitingForUser(command: Self.command, client: Self.client, reason: "for_you_in_fabric")], on: Self.account)
@@ -39,7 +37,6 @@ struct AttentionNoticesTests {
         await attention.stop()
         await time.settle()
 
-        // Assert
         #expect(
             notices.posted == [
                 .attention(AccessAttentionNotice(account: Self.account, command: Self.command, reason: "for_you_in_fabric", client: "Claude Code")),
@@ -50,7 +47,6 @@ struct AttentionNoticesTests {
     /// An operation that waits for one reason, then another, then runs, then waits for the first reason again posts one
     /// notice per reason: the first reason is remembered while the operation lives, not only while it waits for it.
     @Test func operationWaitingAgainForAnEarlierReasonIsNotNoticedTwice() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let operations = WaitingOperations()
         let notices = RecordedNotices()
@@ -61,7 +57,6 @@ struct AttentionNoticesTests {
         await attention.follow([Self.account])
         await time.settle()
 
-        // Act
         operations.set([first], on: Self.account)
         await time.settle()
         operations.set([second], on: Self.account)
@@ -75,7 +70,6 @@ struct AttentionNoticesTests {
         await attention.stop()
         await time.settle()
 
-        // Assert
         #expect(
             notices.posted == [
                 .attention(AccessAttentionNotice(account: Self.account, command: Self.command, reason: "for_you_in_fabric", client: "Claude Code")),
@@ -85,7 +79,6 @@ struct AttentionNoticesTests {
 
     /// A grant withdrawn and given again within the agent start does not notice an operation's reason a second time.
     @Test func accountGrantedAgainDoesNotNoticeTheSameReasonTwice() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let operations = WaitingOperations()
         let notices = RecordedNotices()
@@ -95,7 +88,6 @@ struct AttentionNoticesTests {
         await attention.follow([Self.account])
         await time.settle()
 
-        // Act
         operations.set([waiting], on: Self.account)
         await time.settle()
         await attention.follow([])
@@ -107,7 +99,6 @@ struct AttentionNoticesTests {
         await attention.stop()
         await time.settle()
 
-        // Assert
         #expect(
             notices.posted == [
                 .attention(AccessAttentionNotice(account: Self.account, command: Self.command, reason: "for_you_in_fabric", client: "Claude Code"))
@@ -116,7 +107,6 @@ struct AttentionNoticesTests {
 
     /// An account that is no longer granted and a client no verified record names post nothing.
     @Test func ungrantedAccountsAndUnnamedClientsAreNotNoticed() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let operations = WaitingOperations()
         let notices = RecordedNotices()
@@ -126,7 +116,6 @@ struct AttentionNoticesTests {
         await attention.follow([Self.account])
         await time.settle()
 
-        // Act
         operations.set([WaitingForUser(command: Self.command, client: stranger, reason: "for_you_in_fabric")], on: Self.account)
         await time.settle()
         await attention.follow([])
@@ -136,7 +125,6 @@ struct AttentionNoticesTests {
         await attention.stop()
         await time.settle()
 
-        // Assert
         #expect(notices.posted.isEmpty)
     }
 }
@@ -145,7 +133,6 @@ extension AttentionNoticesTests {
     /// The grant withdrawn while an operation's notice is prepared (its client's name is read): nothing is posted.
     /// Before, the read went on and posted for an account no longer granted.
     @Test func aGrantWithdrawnWhileANoticeIsPreparedPostsNothing() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let operations = WaitingOperations()
         let notices = RecordedNotices()
@@ -155,20 +142,17 @@ extension AttentionNoticesTests {
         await attention.follow([Self.account])
         await time.settle()
 
-        // Act
         operations.set([WaitingForUser(command: Self.command, client: Self.client, reason: "for_you_in_fabric")], on: Self.account)
         await time.settle()
         await attention.stop()
         await time.settle()
 
-        // Assert
         #expect(notices.posted.isEmpty)
     }
 
     /// The grant withdrawn and given again while an operation's notice is prepared: the notice is posted once, never
     /// lost between the stopped watch and the new one.
     @Test func aGrantToggledWhileANoticeIsPreparedPostsItOnce() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let operations = WaitingOperations()
         let notices = RecordedNotices()
@@ -181,13 +165,11 @@ extension AttentionNoticesTests {
         await attention.follow([Self.account])
         await time.settle()
 
-        // Act
         operations.set([WaitingForUser(command: Self.command, client: Self.client, reason: "for_you_in_fabric")], on: Self.account)
         await time.settle()
         await attention.stop()
         await time.settle()
 
-        // Assert
         #expect(
             notices.posted == [
                 .attention(AccessAttentionNotice(account: Self.account, command: Self.command, reason: "for_you_in_fabric", client: "Claude Code"))

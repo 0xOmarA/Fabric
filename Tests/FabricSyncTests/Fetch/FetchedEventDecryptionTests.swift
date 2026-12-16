@@ -20,7 +20,6 @@ struct FetchedEventDecryptionTests {
     /// handed to decryption in the page's commit, with the container room; the plain message is not encrypted and the
     /// redacted one never is decrypted.
     @Test func encryptedEventsOfAPageReachDecryptionExceptRedacted() async throws {
-        // Arrange
         let payloads = RecordingPayloads()
         let fixture = try await PaginationFixture.make(try ServerRoom(tag: "fd", head: 31), payloads: payloads)
         try await fixture.createRoom()
@@ -37,10 +36,8 @@ struct FetchedEventDecryptionTests {
         ]
         await fixture.server.script(.messages, .body(page))
 
-        // Act
         let result = await fixture.controller.paginate(.visibleGap(gap, targetVisibleItems: try VisibleItemTarget(1)))
 
-        // Assert
         guard case .paged(let report) = result else {
             Issue.record("unexpected result \(result)")
             return
@@ -52,7 +49,6 @@ struct FetchedEventDecryptionTests {
     /// An encrypted event fetched by ID (a reply's quoted original, a thread root) is stored unplaced and handed to
     /// decryption in the same transaction.
     @Test func encryptedEventFetchedByIdReachesDecryption() async throws {
-        // Arrange
         let payloads = RecordingPayloads()
         let fixture = try await PaginationFixture.make(try ServerRoom(tag: "fi", head: 21), payloads: payloads)
         try await fixture.createRoom()
@@ -63,10 +59,8 @@ struct FetchedEventDecryptionTests {
             sender: fixture.server, account: fixture.schema.store.account, readers: fixture.readers, writer: fixture.writer,
             settlement: FetchedEventSettlement(account: PaginationFixture.me, payloads: payloads), time: fixture.time)
 
-        // Act
         let load = await loader.load(quoted, in: room, trace: .random())
 
-        // Assert
         guard case .stored(let loaded) = load else {
             Issue.record("not stored: \(load)")
             return

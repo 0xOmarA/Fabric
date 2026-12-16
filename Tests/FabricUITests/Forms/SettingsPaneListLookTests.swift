@@ -37,11 +37,9 @@ struct SettingsPaneListLookTests {
     /// text is the surface's colour from top to bottom, so no divider, border or shadow is drawn.
     @Test(arguments: [DesignAppearance.light, .dark])
     func paneListSitsFlatOnTheContentsSurface(in appearance: DesignAppearance) throws {
-        // Arrange
         let hosted = Hosted(model: Self.model(accounts: [ava], choosing: .notifications), appearance: appearance)
         defer { hosted.window.close() }
 
-        // Act
         let views = TestViews.descendants(of: hosted.root)
         let listViews = TestViews.descendants(of: hosted.columns.list.view) + [hosted.columns.list.view]
         let image = try hosted.snapshot()
@@ -50,7 +48,6 @@ struct SettingsPaneListLookTests {
         let band = stride(from: 222.0, through: 250.0, by: 1).flatMap { x in stride(from: 4.0, to: height - 4, by: 8).map { CGPoint(x: x, y: $0) } }
         let lowerList = image.colour(at: CGPoint(x: 100, y: height - 20))
 
-        // Assert
         #expect(!views.contains { $0 is NSVisualEffectView })
         #expect(!views.contains { $0 is NSSplitView })
         #expect(listViews.filter(\.allowsVibrancy).map { "\(type(of: $0))" } == [])
@@ -61,7 +58,6 @@ struct SettingsPaneListLookTests {
     /// Hovering a different row must not replace the selection or leave a fill on quiet rows.
     @Test(arguments: [DesignAppearance.light, .dark])
     func hoverKeepsTheChosenRowDistinct(in appearance: DesignAppearance) throws {
-        // Arrange
         let hosted = Hosted(model: Self.model(accounts: [ava], choosing: .notifications), appearance: appearance)
         defer { hosted.window.close() }
         let hovered = try hosted.row(.pane(.appearance))
@@ -73,13 +69,11 @@ struct SettingsPaneListLookTests {
             return image.colour(at: CGPoint(x: 200, y: top + 16))
         }
 
-        // Act
         row.mouseEntered(with: entered)
         let during = try hosted.snapshot()
         row.mouseExited(with: entered)
         let after = try hosted.snapshot()
 
-        // Assert
         let card = FabricColor.resolved(.cardBackground, in: appearance).hex
         let blue = FabricColor.resolved(.prefsNavChosen, in: appearance).hex
         let grey = FabricColor.resolved(.prefsNavHover, in: appearance).hex
@@ -93,7 +87,6 @@ struct SettingsPaneListLookTests {
     /// Offscreen no window reports Increase Contrast, so the rail resolves its inks in the appearance the window has.
     @Test(arguments: DesignAppearance.allCases)
     func selectedPrivacyGlyphFollowsItsTitleOnTheInactivePlate(in appearance: DesignAppearance) throws {
-        // Arrange
         let hosted = Hosted(model: Self.model(accounts: [ava], choosing: .privacyAndSecurity), appearance: appearance)
         defer { hosted.window.close() }
         let list = hosted.columns.list
@@ -102,7 +95,6 @@ struct SettingsPaneListLookTests {
         let activeInk = FabricColor.resolved(.prefsNavSelectedText, in: shown)
         let inactiveInk = FabricColor.resolved(.nameText, in: shown)
 
-        // Act
         let samples = try [WindowKeyState.key, .notKey, .key].map { state in
             list.keyState = state
             let image = try hosted.snapshot()
@@ -115,7 +107,6 @@ struct SettingsPaneListLookTests {
             return (state: state, fill: fill, glyph: glyph)
         }
 
-        // Assert
         #expect(samples.count == 3)
         for sample in samples {
             let ink = sample.state == .key ? activeInk : inactiveInk
@@ -134,7 +125,6 @@ struct SettingsPaneListLookTests {
     /// the chosen pill, which a list not moved by the keyboard and a window that is not key never draw.
     @Test(arguments: [DesignAppearance.light, .dark])
     func upAndDownStopOnAddAccountAndMoveTheSelectionWithAFocusRing(in appearance: DesignAppearance) throws {
-        // Arrange
         let model = Self.model(accounts: [ava], choosing: .account(ava.key, tab: .accountInformation))
         let hosted = Hosted(model: model, appearance: appearance)
         defer { hosted.window.close() }
@@ -150,7 +140,6 @@ struct SettingsPaneListLookTests {
         let card = FabricColor.resolved(.cardBackground, in: appearance)
         let before = try hosted.snapshot().colour(at: ringPoint(0))
 
-        // Act
         table.keyDown(with: try Self.arrow(.downArrow))
         let onAddAccount = (pane: model.pane.row, rested: table.keyboardCommandRow)
         let addAccountImage = try hosted.snapshot()
@@ -173,7 +162,6 @@ struct SettingsPaneListLookTests {
         hosted.columns.list.keyState = .notKey
         let notKey = try hosted.snapshot().colour(at: ringPoint(table.selectedRow))
 
-        // Assert
         #expect(onAddAccount.pane == .account(ava.key))
         #expect(onAddAccount.rested == addAccount)
         #expect(Self.near(commandRing, focusBlue, within: 24), "\(String(commandRing, radix: 16))")
@@ -195,7 +183,6 @@ struct SettingsPaneListLookTests {
     /// Add Account… opens sign-in from the keyboard (Return or Space once the arrows rest on it) and from VoiceOver's
     /// press. Return on an ordinary row opens the selected pane (DESIGN.md 3.24, "Add Account…").
     @Test func addAccountRowOpensSignIn() throws {
-        // Arrange
         let model = Self.model(accounts: [ava], choosing: .calls)
         var added = 0
         let hosted = Hosted(model: model, appearance: .light) { added += 1 }
@@ -204,7 +191,6 @@ struct SettingsPaneListLookTests {
         let addAccount = try hosted.row(.addAccount)
         let calls = try hosted.row(.pane(.calls))
 
-        // Act
         let returnBeforeResting = try Self.key("\r", code: 36)
         var opened: [SettingsPaneRow] = []
         table.pressChoice = { opened.append(model.pane.row) }
@@ -228,7 +214,6 @@ struct SettingsPaneListLookTests {
         let beforeAnswer = added
         answered.forEach { $0() }
 
-        // Assert
         #expect(beforeResting == 0)
         #expect(opened == [.pane(.calls)] && returnBeeps.isEmpty)
         #expect(rested == addAccount)
@@ -247,7 +232,6 @@ struct SettingsPaneListLookTests {
     /// The moved ring stands at least 3:1 off the card in light and dark.
     @Test(arguments: [DesignAppearance.light, .dark])
     func keyboardOnAddAccountFollowsItWhenAccountsChange(in appearance: DesignAppearance) throws {
-        // Arrange
         let model = Self.model(accounts: [ava], choosing: .account(ava.key, tab: .accountInformation))
         var added = 0
         let hosted = Hosted(model: model, appearance: appearance) { added += 1 }
@@ -259,7 +243,6 @@ struct SettingsPaneListLookTests {
         table.keyDown(with: try Self.arrow(.downArrow))
         let restedAlone = table.keyboardCommandRow
 
-        // Act
         model.showAccounts([ava, ben])
         hosted.columns.list.refresh()
         let afterSignIn = (rested: table.keyboardCommandRow, addAccount: try hosted.row(.addAccount))
@@ -280,7 +263,6 @@ struct SettingsPaneListLookTests {
         hosted.columns.list.refresh()
         let afterSignOut = (rested: table.keyboardCommandRow, addAccount: try hosted.row(.addAccount))
 
-        // Assert
         #expect(restedAlone == 1)
         #expect(afterSignIn.addAccount == 2)
         #expect(afterSignIn.rested == afterSignIn.addAccount)
@@ -297,7 +279,6 @@ struct SettingsPaneListLookTests {
 
     /// Show an address to distinguish namesakes, a guest label for guests, and give an unambiguous name the full row.
     @Test func accountRowsDisambiguateOnlyWhereNeeded() throws {
-        // Arrange
         let noor = SettingsAccount(
             key: try AccountKey("11112222333344445555666677778888"), userId: try UserId("@noor:example.org"), displayName: UserText("Noor Haddad"),
             access: .member)
@@ -308,7 +289,6 @@ struct SettingsPaneListLookTests {
         defer { hosted.window.close() }
         let table = hosted.columns.list.table
 
-        // Act
         let cells = (0..<4).map { table.view(atColumn: 0, row: $0, makeIfNecessary: true) ?? NSView() }
         let texts = cells.map { cell in
             TestViews.descendants(of: cell).compactMap { $0 as? NSTextField }.filter { !$0.isHidden && $0.frame.width > 0 }
@@ -316,7 +296,6 @@ struct SettingsPaneListLookTests {
         }
         let labels = hosted.elements.compactMap { $0.accessibilityLabel() }
 
-        // Assert
         #expect(texts[0].map(\.0) == ["Noor Haddad"])
         #expect(texts[0].allSatisfy { $0.1 })
         #expect(texts[1].map(\.0) == ["Visitor", "Guest"])
@@ -331,13 +310,11 @@ struct SettingsPaneListLookTests {
     /// light and dark.
     @Test(arguments: [DesignAppearance.light, .dark])
     func settingsBadgesAreSlacksBlue(in appearance: DesignAppearance) throws {
-        // Arrange
         let model = Self.model(accounts: [ava], choosing: .calls)
         model.showBadges(SettingsBadges(pendingAgentRequests: 1, macUnverified: true))
         let hosted = Hosted(model: model, appearance: appearance)
         defer { hosted.window.close() }
 
-        // Act
         let badges = TestViews.descendants(of: hosted.columns.list.table).compactMap { $0 as? SettingsCountBadgeView }.filter { !$0.isHidden }
         let dot = try #require(badges.first { $0.frame.width == 8 })
         let capsule = try #require(badges.first { $0.frame.width > 8 })
@@ -351,7 +328,6 @@ struct SettingsPaneListLookTests {
         }
         let capsuleBlue = FabricColor.resolved(.prefsNavSelected, in: appearance).hex
 
-        // Assert
         #expect(Self.near(dotCentre, FabricColor.resolved(.securityMark, in: appearance).hex, within: 3), "\(String(dotCentre, radix: 16))")
         #expect(capsuleInk.contains { Self.near($0, capsuleBlue, within: 3) }, "\(Set(capsuleInk).map { String($0, radix: 16) })")
     }
@@ -360,7 +336,6 @@ struct SettingsPaneListLookTests {
     /// view and its hover with it. When only the Agents count changes, the Agents row alone is drawn again with the new
     /// count, and every other row, the accounts' and Privacy & security's dot included, keeps the view it had.
     @Test func aBadgeChangeRedrawsOnlyTheRowWhoseBadgeChanged() throws {
-        // Arrange
         let model = Self.model(accounts: [ava], choosing: .calls)
         model.showBadges(SettingsBadges(pendingAgentRequests: 1, macUnverified: true))
         let hosted = Hosted(model: model, appearance: .light)
@@ -369,14 +344,12 @@ struct SettingsPaneListLookTests {
         let agents = try hosted.row(.pane(.agents))
         let before = (0..<list.table.numberOfRows).map { list.table.view(atColumn: 0, row: $0, makeIfNecessary: false) }
 
-        // Act
         model.showBadges(SettingsBadges(pendingAgentRequests: 2, macUnverified: true))
         list.refresh()
         hosted.root.layoutSubtreeIfNeeded()
         let after = (0..<list.table.numberOfRows).map { list.table.view(atColumn: 0, row: $0, makeIfNecessary: false) }
         let count = TestViews.descendants(of: try #require(after[agents])).compactMap { $0 as? SettingsCountBadgeView }.first { !$0.isHidden }
 
-        // Assert
         #expect(before.count == after.count && before.allSatisfy { $0 != nil })
         let kept = before.indices.filter { $0 != agents && before[$0] === after[$0] }
         #expect(kept.count == before.count - 1, "rows drawn again: \(before.indices.filter { before[$0] !== after[$0] })")
@@ -418,7 +391,6 @@ struct SettingsPaneListLookTests {
     /// Only the chosen row in a key window inverts its count. An absent count leaves the label and badge hidden.
     @Test(arguments: [DesignAppearance.light, .dark])
     func selectedCountKeepsItsFullValueAndFollowsTheWindowKeyState(appearance: DesignAppearance) throws {
-        // Arrange
         let model = Self.model(accounts: [ava], choosing: .agents(request: nil))
         model.showBadges(SettingsBadges(pendingAgentRequests: 1234, macUnverified: false))
         let hosted = Hosted(model: model, appearance: appearance)
@@ -426,7 +398,6 @@ struct SettingsPaneListLookTests {
         let list = hosted.columns.list
         let point = CGPoint(x: 3, y: 9)
 
-        // Act
         let selected = try #require(TestViews.descendants(of: list.table).compactMap { $0 as? SettingsCountBadgeView }.first { !$0.isHidden })
         let selectedFrame = selected.frame
         let selectedFill = try PixelGrid(GalleryRenderer.bitmap(of: selected)).colour(atPoint: point)
@@ -441,7 +412,6 @@ struct SettingsPaneListLookTests {
         let hasBadgeAfterClearing = TestViews.descendants(of: list.table).contains { $0 is SettingsCountBadgeView && !$0.isHidden }
         let spokenAfterClearing = hosted.elements.compactMap { $0.accessibilityLabel() }.first { $0.hasPrefix("Agents") }
 
-        // Assert
         #expect(selectedFrame.height == 18 && selectedFrame.width > 18)
         #expect(selectedText == "1234")
         #expect(spoken?.contains("1234") == true)
@@ -454,7 +424,6 @@ struct SettingsPaneListLookTests {
     /// A scheduled press follows the account or pane when the list's indices shift and ignores a removed account.
     @Test(arguments: DesignAppearance.allCases)
     func accessiblePressKeepsItsIdentityAcrossASettingsListReload(appearance: DesignAppearance) throws {
-        // Arrange
         let model = Self.model(accounts: [ava, ben, otherAva], choosing: .appearance)
         let hosted = Hosted(model: model, appearance: appearance)
         defer { hosted.window.close() }
@@ -462,7 +431,6 @@ struct SettingsPaneListLookTests {
         var answered: [@MainActor () -> Void] = []
         list.table.afterAnswering = { answered.append($0) }
 
-        // Act
         let benRow = try hosted.row(.account(ben.key))
         let benElement = try #require(list.table.element(ofRow: benRow))
         let acceptedBen = benElement.accessibilityPerformPress()
@@ -490,7 +458,6 @@ struct SettingsPaneListLookTests {
         answered.removeFirst()
         let afterCallsMoved = model.pane.row
 
-        // Assert
         #expect(acceptedBen && afterShift == .account(ben.key))
         #expect(afterRemoval == .pane(.appearance))
         #expect(acceptedCalls && afterCallsMoved == .pane(.calls))
@@ -501,7 +468,6 @@ struct SettingsPaneListLookTests {
     /// order; exactly the chosen row reads as selected, and pressing Add Account… opens sign-in
     /// and keeps the selection.
     @Test func voiceOverReadsEveryAccountAndPaneInTheList() throws {
-        // Arrange
         let model = Self.model(accounts: [ava, ben], choosing: .agents(request: nil))
         model.showBadges(SettingsBadges(pendingAgentRequests: 1, macUnverified: true))
         var added = 0
@@ -511,7 +477,6 @@ struct SettingsPaneListLookTests {
         var answered: [@MainActor () -> Void] = []
         table.afterAnswering = { answered.append($0) }
 
-        // Act
         let rows = hosted.elements
         let labels = rows.map { $0.accessibilityLabel() ?? "" }
         let roles = rows.map { $0.accessibilityRole() }
@@ -524,7 +489,6 @@ struct SettingsPaneListLookTests {
         answered.forEach { $0() }
         let selectedAfter = rows.filter { $0.isAccessibilitySelected() }.map { $0.accessibilityLabel() ?? "" }
 
-        // Assert
         #expect(table.numberOfRows == labels.count)
         #expect(table.accessibilityLabel() == "Settings sections")
         #expect(table.accessibilityRole() == .list)
@@ -557,7 +521,6 @@ struct SettingsPaneListLookTests {
     /// pressed). The press's own answer is not read: AppKit answers false for a button it pressed.
     @Test(arguments: SignOutNoticeKind.allCases)
     func aSignOutNoticeIsDrawnWholeWithItsButton(_ kind: SignOutNoticeKind) throws {
-        // Arrange
         let model = Self.model(accounts: [ava], choosing: .account(ava.key, tab: .accountInformation))
         let carol = SignOutNotice(account: try AccountKey(String(repeating: "c", count: 32)), user: try UserId("@carol:example.org"), kind: kind)
         model.showSignOutNotices([carol])
@@ -568,7 +531,6 @@ struct SettingsPaneListLookTests {
         let table = hosted.columns.list.table
         let notice = "@carol:example.org\n" + SettingsCopy.signOutNotice(kind)
 
-        // Act
         let rows = hosted.columns.list.rows
         let index = try hosted.row(.signOutNotice(carol))
         let row = try #require(hosted.elements.first { $0.accessibilityLabel() == notice })
@@ -590,7 +552,6 @@ struct SettingsPaneListLookTests {
         hosted.columns.list.refresh()
         let after = hosted.columns.list.rows
 
-        // Assert
         #expect(Array(rows.prefix(3)) == [.account(ava.key), .signOutNotice(carol), .addAccount])
         #expect(labels.prefix(3) == ["Ava Chen, @ava:example.org, account", notice, "Add Account…"])
         #expect(!chosen)

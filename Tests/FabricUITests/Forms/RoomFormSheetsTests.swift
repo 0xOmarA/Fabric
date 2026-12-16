@@ -27,16 +27,13 @@ struct RoomFormSheetsTests {
     /// scope only Anyone and Only Invited People; with a space whose members the server can admit, People in Design Team
     /// after them and chosen at once; without restricted joins, no space rule and Only Invited People chosen.
     @Test func newGroupJoinRulesFollowTheOfferAndTheScope() {
-        // Arrange
         let offered = RoomCreationOffer(spaceMembers: .offered, coCreators: .notOffered)
         let inSpace = NewRoomContext(space: Self.space)
 
-        // Act
         let alone = CreateRoomSheetController.rules(context: NewRoomContext(), offer: offered)
         let scoped = CreateRoomSheetController.rules(context: inSpace, offer: offered)
         let withoutRestricted = CreateRoomSheetController.rules(context: inSpace, offer: .plainRoomsOnly)
 
-        // Assert
         #expect(alone == [.public, .invite])
         #expect(scoped == [.public, .invite, .restricted])
         #expect(CreateRoomSheetController.preselectedRule(context: inSpace, offer: offered) == .restricted)
@@ -46,7 +43,6 @@ struct RoomFormSheetsTests {
 
     /// The advertised default controls the visible rules and the native menu selects a joined space by identity.
     @Test func creationShowsAdvertisedJoinRulesAndUsesTheChosenSpace() throws {
-        // Arrange
         let west = ScopeSpace(id: try RoomId("!west:example.org"), name: Self.space.name)
         let context = NewRoomContext(joinedSpaces: [Self.space, west])
         let facts = { (version: String) throws -> RoomCreationVersions in
@@ -67,7 +63,6 @@ struct RoomFormSheetsTests {
         var menu: NSMenu?
         sheet.showSpaceMenu = { offered, _ in menu = offered }
 
-        // Act
         sheet.next()
         let list = try #require(TestViews.all(FormChoiceList.self, in: sheet.view).first)
         let rows = list.rows
@@ -84,7 +79,6 @@ struct RoomFormSheetsTests {
         sheet.next()
         let fields = CreateRoomSheetController.fields(of: sheet.draft, context: sheet.context)
 
-        // Assert
         #expect(CreateRoomSheetController.rules(context: context, offer: modern) == [.public, .invite, .restricted, .knock, .knockRestricted])
         let limitedRules = [old, custom, unspecified].map { CreateRoomSheetController.rules(context: context, offer: $0) }
         #expect(limitedRules == Array(repeating: [.public, .invite], count: 3))
@@ -103,7 +97,6 @@ struct RoomFormSheetsTests {
     /// space whose `m.space.child` level the account is below; people chips are invited and a grey chip's text goes
     /// along for the model to refuse; a space never asks for encryption.
     @Test func newGroupFieldsCarryTheDraft() throws {
-        // Arrange
         var draft = NewRoomDraft()
         draft.name = "Design Review: Q3 & Q4"
         draft.rule = .public
@@ -112,14 +105,12 @@ struct RoomFormSheetsTests {
         restricted.rule = .restricted
         restricted.addToSpace = true
 
-        // Act
         let open = CreateRoomSheetController.fields(of: draft, context: NewRoomContext())
         let scoped = CreateRoomSheetController.fields(of: restricted, context: NewRoomContext(space: Self.space))
         let space = CreateRoomSheetController.fields(of: draft, context: NewRoomContext(isSpace: true))
         let belowChildLevel = CreateRoomSheetController.fields(
             of: restricted, context: NewRoomContext(space: ScopeSpace(id: Self.space.id, name: Self.space.name, mayAddRooms: false)))
 
-        // Assert
         #expect(open.visibility == .publicRoom)
         #expect(open.address == "design-review-q3-q4")
         #expect(open.invitees == "@ava:example.org, bob")
@@ -139,7 +130,6 @@ struct RoomFormSheetsTests {
     /// `newGroupSheetStepsFieldsAndFooters`: the three steps read Step 1 to 3 with Next, Back and Next, Back and Create;
     /// Back keeps what was typed; space mode's step 2 has no encryption row.
     @Test func newGroupSheetStepsFieldsAndFooters() throws {
-        // Arrange
         let model = CreateRoomModel(creator: ScriptedRoomGateways(), offer: .plainRoomsOnly, time: ManualTimeSource().timeSource)
         let sheet = CreateRoomSheetController(model: model)
         let space = CreateRoomSheetController(model: model, context: NewRoomContext(isSpace: true))
@@ -147,7 +137,6 @@ struct RoomFormSheetsTests {
         _ = NSWindow(contentViewController: space)
         let name = try #require(TestViews.all(FormTextBox.self, in: sheet.view).first)
 
-        // Act
         name.text = "Plans"
         var steps: [[String]] = [TestViews.visibleWords(in: sheet.view)]
         sheet.next()
@@ -159,7 +148,6 @@ struct RoomFormSheetsTests {
         space.showStep(2)
         let spaceWords = TestViews.visibleWords(in: space.view)
 
-        // Assert
         #expect(steps[0].contains("Step 1 of 3") && steps[0].contains("Next") && !steps[0].contains("Back"))
         #expect(steps[1].contains("Step 2 of 3") && steps[1].contains("Back") && steps[1].contains("Visibility") && steps[1].contains("End-to-end encryption"))
         #expect(steps[2].contains("Step 3 of 3") && steps[2].contains("Create") && steps[2].contains("People"))
@@ -172,7 +160,6 @@ struct RoomFormSheetsTests {
     /// `dialogHint` 18 pt apart, its frame 3 pt under the name field's edge (the box's frame reaches past it for the
     /// focus halo), and above the Topic label; space mode words it for spaces. The name field's hash is a glyph, never a word.
     @Test func newGroupStepOneHasSlacksHelpLineUnderTheName() throws {
-        // Arrange
         let model = CreateRoomModel(creator: ScriptedRoomGateways(), offer: .plainRoomsOnly, time: ManualTimeSource().timeSource)
         let sheet = CreateRoomSheetController(model: model)
         let space = CreateRoomSheetController(model: model, context: NewRoomContext(isSpace: true))
@@ -180,7 +167,6 @@ struct RoomFormSheetsTests {
         _ = NSWindow(contentViewController: space)
         sheet.view.layoutSubtreeIfNeeded()
 
-        // Act
         let name = try #require(sheet.nameBox)
         let help = try #require(TestViews.all(NSTextField.self, in: sheet.view).first { $0.stringValue == FormsCopy.nameHelp })
         let topic = try #require(TestViews.all(NSTextField.self, in: sheet.view).first { $0.stringValue == FormsCopy.topicLabel })
@@ -193,7 +179,6 @@ struct RoomFormSheetsTests {
         let helpAboveTopic = root.isFlipped ? helpFrame.maxY <= topicFrame.minY : helpFrame.minY >= topicFrame.maxY
         let spaceWords = TestViews.visibleWords(in: space.view)
 
-        // Assert
         #expect(abs(gap - 3) < 0.5, "\(gap)")
         #expect(helpAboveTopic)
         #expect(help.font?.pointSize == 13)
@@ -207,14 +192,12 @@ struct RoomFormSheetsTests {
     /// Add People (3.17.3): Add is disabled while no person is chosen and a grey chip alone does not enable it; Add
     /// invites each chosen person by Matrix ID once the grey chip is removed.
     @Test func addPeopleInvitesTheChosenPeople() async throws {
-        // Arrange
         let gateways = ScriptedRoomGateways()
         let model = InviteModel(room: Self.room, inviter: gateways, people: gateways, time: ManualTimeSource().timeSource)
         let sheet = InviteSheetController(model: model, title: InviteTitle(name: "lobby", glyph: .number)) {}
         _ = NSWindow(contentViewController: sheet)
         let add = { TestViews.all(FormButton.self, in: sheet.view).first { $0.title == FormsCopy.add } }
 
-        // Act
         let emptyEnabled = add()?.isEnabled
         sheet.prefill([PersonToken(unknown: "bob")])
         let greyEnabled = add()?.isEnabled
@@ -225,7 +208,6 @@ struct RoomFormSheetsTests {
         sheet.add()
         await model.settled()
 
-        // Assert
         #expect(emptyEnabled == false)
         #expect(greyEnabled == false && mixedEnabled == false)
         #expect(chosenEnabled == true)
@@ -236,7 +218,6 @@ struct RoomFormSheetsTests {
     /// 3.17.3; C-84: Add stood alone, the title's × the only way out by pointer); Cancel closes the sheet and invites
     /// nobody. Fails if Cancel is missing, comes after Add, is not outlined, or invites someone or leaves the sheet open.
     @Test func addPeopleOffersCancelBesideAdd() async throws {
-        // Arrange
         let gateways = ScriptedRoomGateways()
         let model = InviteModel(room: Self.room, inviter: gateways, people: gateways, time: ManualTimeSource().timeSource)
         var closed = 0
@@ -250,11 +231,9 @@ struct RoomFormSheetsTests {
         let cancelX = cancel.convert(cancel.bounds, to: sheet.view).minX
         let addX = add.convert(add.bounds, to: sheet.view).minX
 
-        // Act
         cancel.performClick(nil)
         await model.settled()
 
-        // Assert
         #expect(cancelX < addX, "Cancel at \(cancelX), Add at \(addX)")
         #expect(cancel.style == .outlined && add.style == .green)
         #expect(closed == 1)
@@ -265,7 +244,6 @@ struct RoomFormSheetsTests {
     /// the account's server, with no Try Again, which would be refused again (DESIGN 3.21.3; C-303); any other failure
     /// keeps its Try Again. Fails if the limit's row offers Try Again, says the general refusal or says "your server".
     @Test func anInvitationRefusedForAnAccountLimitNamesTheServerAndOffersNoTryAgain() async throws {
-        // Arrange
         let limit = RoomAdminFailure.connection(.refused(.unrecognizedCode(try ErrorCode("M_USER_LIMIT_EXCEEDED"))))
         var script = ScriptedRoomGateways.Script()
         script.invite = { _ in .failed(limit) }
@@ -274,7 +252,6 @@ struct RoomFormSheetsTests {
         let sheet = InviteSheetController(model: model, title: InviteTitle(name: "lobby", glyph: .number), server: "example.org") {}
         _ = NSWindow(contentViewController: sheet)
 
-        // Act
         sheet.prefill([PersonToken(user: try UserId("@ava:example.org"), name: "Ava")])
         sheet.add()
         await model.settled()
@@ -282,7 +259,6 @@ struct RoomFormSheetsTests {
         let titles = TestViews.all(FormButton.self, in: sheet.view).map(\.title)
         let words = TestViews.visibleWords(in: sheet.view)
 
-        // Assert
         #expect(!titles.contains(FormsCopy.tryAgain), "\(titles)")
         #expect(words.contains("You've reached a limit on example.org."), "the account's server is named: \(words)")
     }
@@ -291,7 +267,6 @@ struct RoomFormSheetsTests {
     /// raised." in the person's row and offers Learn More, which opens that page and nothing else (DESIGN 3.21.3; C-303).
     /// Fails if the second sentence or Learn More is missing or opens another page.
     @Test func anInvitationRefusedForARaisableLimitOffersLearnMore() async throws {
-        // Arrange
         let page = try #require(URL(string: "https://example.org/plans"))
         let limit = RoomAdminFailure.connection(.refused(.userLimitExceeded(UserLimit(info: .page(page), upgrade: .raisable))))
         var script = ScriptedRoomGateways.Script()
@@ -303,7 +278,6 @@ struct RoomFormSheetsTests {
         sheet.openPage = { opened.append($0) }
         _ = NSWindow(contentViewController: sheet)
 
-        // Act
         sheet.prefill([PersonToken(user: try UserId("@ava:example.org"), name: "Ava")])
         sheet.add()
         await model.settled()
@@ -312,7 +286,6 @@ struct RoomFormSheetsTests {
         let learnMore = TestViews.all(FormButton.self, in: sheet.view).first { $0.title == FormsCopy.learnMore }
         learnMore?.performClick(nil)
 
-        // Assert
         #expect(words.contains("You've reached a limit on example.org. This limit can be raised."), "\(words)")
         #expect(learnMore != nil && opened == [page], "\(opened)")
     }
@@ -320,33 +293,27 @@ struct RoomFormSheetsTests {
     /// Suggestions show the user ID only for people whose name another suggestion shares, and for people with no name
     /// (3.17.1).
     @Test func suggestionsShowTheUserIDOnlyWhereNamesCollide() throws {
-        // Arrange
         let people: [(UserId, String?)] = [
             (try UserId("@ava:example.org"), "Ava Stone"), (try UserId("@ava:matrix.org"), "ava stone"), (try UserId("@bo:example.org"), "Bo"),
             (try UserId("@x:example.org"), nil),
         ]
 
-        // Act
         let list = PersonSuggestion.list(people)
 
-        // Assert
         #expect(list.map(\.showsUserID) == [true, true, false, true])
     }
 
     /// A guest's directory page has no search field and a 44 pt header; a full account's has both rows (3.16.1).
     @Test func guestDirectoryPageHasNoSearchField() {
-        // Arrange
         let guest = LiveCapabilities(AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded)))
         let member = DirectoryPageController(model: DirectoryModel(directory: ScriptedRoomGateways(), time: ManualTimeSource().timeSource), server: "example.org")
         let guestPage = DirectoryPageController(
             model: DirectoryModel(directory: ScriptedRoomGateways(), capabilities: guest, time: ManualTimeSource().timeSource), server: "example.org",
             placement: .window(CGSize(width: 820, height: 640)))
 
-        // Act
         _ = member.view
         _ = guestPage.view
 
-        // Assert
         #expect(member.searchBox != nil)
         #expect(guestPage.searchBox == nil)
         #expect(TestViews.visibleWords(in: guestPage.view).contains("on example.org"))
@@ -355,7 +322,6 @@ struct RoomFormSheetsTests {
     /// Browse Public Rooms searches from an Accessibility confirm on its search box as from Return (VoiceOver, Voice
     /// Control, any Accessibility client): the box's field sends its action, and the directory is asked for the words.
     @Test func confirmingTheDirectorySearchBoxSearches() throws {
-        // Arrange
         let model = DirectoryModel(directory: ScriptedRoomGateways(), time: ManualTimeSource().timeSource)
         let page = DirectoryPageController(model: model, server: "example.org")
         _ = page.view
@@ -363,10 +329,8 @@ struct RoomFormSheetsTests {
         let action = try #require(box.field.action)
         box.text = "design"
 
-        // Act
         let sent = box.field.sendAction(action, to: box.field.target)
 
-        // Assert
         #expect(sent)
         #expect(model.state.query?.text == "design")
     }
@@ -374,14 +338,11 @@ struct RoomFormSheetsTests {
     /// The history footer per option (3.18.5): shared and world-readable histories warn in an encrypted room, joined and
     /// invited say what new members miss, and an unencrypted room distinguishes the two earlier-history audiences.
     @Test func historyFooterNamesSharedEncryptedHistory() {
-        // Arrange
         let options: [RoomHistory] = [.invited, .joined, .shared, .worldReadable]
 
-        // Act
         let encrypted = options.map { SettingsWords.historyFooter($0, encrypted: true) }
         let plain = options.map { SettingsWords.historyFooter($0, encrypted: false) }
 
-        // Assert
         let shared = "Encrypted messages sent with this setting may be shared with people invited later."
         #expect(encrypted[2] == shared && encrypted[3] == shared)
         #expect(encrypted[1] == "New members can't read messages sent before they joined.")
@@ -394,7 +355,6 @@ struct RoomFormSheetsTests {
     /// nothing has no Edit and each card they cannot change ends with the read-only line; an admin's has Edit and no such
     /// line (3.18.1).
     @Test func roomSettingsSectionsAndReadOnlyRows() {
-        // Arrange
         let settings = RoomSettings(name: "Plans", topic: "", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
         let guest = LiveCapabilities(AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded)))
         let admin = RoomSettingsTabController(
@@ -402,11 +362,9 @@ struct RoomFormSheetsTests {
         let member = RoomSettingsTabController(
             model: RoomSettingsModel(room: Self.room, settings: settings, editor: ScriptedRoomGateways(), capabilities: guest, time: ManualTimeSource().timeSource))
 
-        // Act
         let adminWords = TestViews.visibleWords(in: admin.view)
         let memberWords = TestViews.visibleWords(in: member.view)
 
-        // Assert
         let captions = ["General", "Access", "History", "Advanced"]
         let labels = [L10n.detailsName(), FormsCopy.topicLabel, FormsCopy.whoCanJoin, FormsCopy.allowGuests, FormsCopy.newMembersCanRead, FormsCopy.encryption]
         #expect(Self.cardLabels(in: admin.view) == labels + [FormsCopy.internalID])
@@ -421,7 +379,6 @@ struct RoomFormSheetsTests {
     /// A conversation's name, topic and picture are state events, never encrypted (DC 9.4's fourth named exception): in an
     /// encrypted conversation the Settings tab says so once, under the Name row; in an unencrypted one it does not.
     @Test func anEncryptedConversationsSettingsSayItsNameTopicAndPictureAreNotEncrypted() {
-        // Arrange
         let encrypted = RoomSettings(name: "Plans", topic: "Weekly", joinRule: .invite, history: .shared, encrypted: true, guests: .notAllowed)
         let plain = RoomSettings(name: "Plans", topic: "Weekly", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
         let tab = { (settings: RoomSettings) in
@@ -429,11 +386,9 @@ struct RoomFormSheetsTests {
                 model: RoomSettingsModel(room: Self.room, settings: settings, editor: ScriptedRoomGateways(), time: ManualTimeSource().timeSource))
         }
 
-        // Act
         let encryptedWords = TestViews.visibleWords(in: tab(encrypted).view)
         let plainWords = TestViews.visibleWords(in: tab(plain).view)
 
-        // Assert
         let line = "A conversation's name, topic and picture are not encrypted."
         #expect(encryptedWords.filter { $0 == line }.count == 1)
         #expect(encryptedWords.firstIndex(of: line).map { index in encryptedWords[..<index].contains("Plans") } == true, "the line follows the Name row")
@@ -442,13 +397,10 @@ struct RoomFormSheetsTests {
 
     /// The glyph follows the join rule (2.8): `number` for public and for a chunk without a rule, `lock` otherwise.
     @Test func directoryGlyphFollowsTheJoinRule() {
-        // Arrange
         let rules: [JoinRule?] = [nil, .public, .knock, .invite, .restricted, .knockRestricted]
 
-        // Act
         let glyphs = rules.map(JoinRuleGlyph.of)
 
-        // Assert
         #expect(glyphs == [.number, .number, .lock, .lock, .lock, .lock])
     }
 

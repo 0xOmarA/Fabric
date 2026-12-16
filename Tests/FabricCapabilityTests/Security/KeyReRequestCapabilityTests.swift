@@ -24,7 +24,6 @@ struct KeyReRequestCapabilityTests {
     /// key ("Waiting for this message…", never a word of asking devices), the phone answers, and they become readable without any new event arriving.
     @Test func verifyingTheMacAsksTheOtherDeviceAndOpensTheHistory() async throws {
         try await SecurityPeers.run { scenario, peers in
-            // Arrange
             let bob = try await peers.person(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let phone = try await peers.anotherDevice(of: alice, keyDelivery: true)
@@ -49,7 +48,6 @@ struct KeyReRequestCapabilityTests {
             let unverifiedRequests = await app.keyRequests()
             let unverifiedLabel = try app.rowView(of: sent[0], in: .conversation).accessibilityLabel() ?? ""
 
-            // Act
             let mac = try app.device
             try await Self.verifyTheMac(mac, with: phone, identity: identity, alice: alice, app: app, scenario: scenario)
             try await app.settle("the Mac asks after its verification", untilAsync: { await app.keyRequests().count == 1 })
@@ -68,7 +66,6 @@ struct KeyReRequestCapabilityTests {
                 return sent.allSatisfy { event in shown.contains { $0.event == event } }
             }
 
-            // Assert
             #expect(unverifiedRequests.isEmpty, "the unverified Mac asks nothing")
             #expect(unverifiedLabel.contains("Unable to decrypt · Sent before this Mac"))
             #expect(!unverifiedLabel.contains("Waiting for this message"))
@@ -86,7 +83,6 @@ struct KeyReRequestCapabilityTests {
     /// is still taken.
     @Test func theMessagesSayTheKeyIsAskedForUntilTheRequestGoesUnanswered() async throws {
         try await SecurityPeers.run { scenario, peers in
-            // Arrange
             let bob = try await peers.person(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let phone = try await peers.anotherDevice(of: alice, keyDelivery: true)
@@ -104,7 +100,6 @@ struct KeyReRequestCapabilityTests {
             let mac = try app.device
             try await Self.verifyTheMac(mac, with: phone, identity: identity, alice: alice, app: app, scenario: scenario)
 
-            // Act
             try await app.settle("the message says its key is being asked for while the request waits to go out") {
                 if case .undecryptable(_, .askingOtherDevices(.sentBeforeThisDevice)) = (try? app.shownItem(event))?.content { true } else { false }
             }
@@ -119,7 +114,6 @@ struct KeyReRequestCapabilityTests {
             let unansweredLabel = try app.rowView(of: event, in: .conversation).accessibilityLabel() ?? ""
             let requests = await app.keyRequests()
 
-            // Assert
             #expect(waitingLabel.contains("Waiting for this message"))
             #expect(!waitingLabel.contains("Before the Mac"))
             guard case .undecryptable(_, .askingOtherDevices(.sentBeforeThisDevice)) = sentContent else {

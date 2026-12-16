@@ -12,13 +12,10 @@ import Testing
 struct BlockingWaitTests {
     /// A step that signals before its bound gives up yields its own value.
     @Test func launchStepThatFinishesWithinItsBoundGivesItsValue() {
-        // Arrange
         let bound = UntilSignalledBound()
 
-        // Act
         let value = BlockingWait.value(within: .seconds(5), on: bound, orElse: -1) { 7 }
 
-        // Assert
         #expect(value == 7)
         #expect(bound.limits == [.seconds(5)])
     }
@@ -26,13 +23,10 @@ struct BlockingWaitTests {
     /// A bound that gives up decides the outcome even when the step's value arrived before its verdict: the wait ends
     /// with the fallback, never with a value the bound did not accept.
     @Test func launchStepWhoseBoundGaveUpGivesTheFallbackEvenWithItsValueIn() {
-        // Arrange
         let bound = GivenUpBound()
 
-        // Act
         let value = BlockingWait.value(within: .seconds(5), on: bound, orElse: -1) { 7 }
 
-        // Assert
         #expect(value == -1)
     }
 }

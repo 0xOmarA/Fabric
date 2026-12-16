@@ -22,7 +22,6 @@ struct ActivitySettlerTests {
     /// A call answered with each report state and approval is recorded as the matching outcome: waiting for approval is
     /// asked, queued is in progress, a refusal and a lapse say so, a plain cancel is cancelled.
     @Test func callOutcomesFollowTheirReports() {
-        // Arrange
         let reports: [(JSONObject, ActivityOutcome)] = [
             (["state": "waiting", "approval": ["state": "waiting_for_approval"]], .asked),
             (["state": "queued"], .inProgress),
@@ -34,10 +33,8 @@ struct ActivitySettlerTests {
             (["state": "failed", "failure": ["code": "server_refused"]], .failed(code: "server_refused")),
         ]
 
-        // Act
         let read = reports.map { ActivityOutcomes.reported($0.0) }
 
-        // Assert
         #expect(read == reports.map { $0.1 })
     }
 
@@ -45,14 +42,12 @@ struct ActivitySettlerTests {
     /// "Allowed by you" entry naming the same tool and conversation, and once sent reads Done; a further pass adds
     /// nothing.
     @Test func allowedAskIsRecordedOnceAndItsRowEndsDone() async throws {
-        // Arrange
         let world = try await SettlerWorld.make("allowed")
         try await world.append(.asked)
         world.operations.set(.found(Self.record(.waiting(.forYouInFabric), approval: .waiting(until: ServerInstant(milliseconds: 9)))))
         await world.settler.load()
         let waiting = try await world.outcomes()
 
-        // Act
         world.operations.set(.found(Self.record(.queued, approval: nil)))
         await world.settler.settleAll()
         let allowed = try await world.outcomes()
@@ -63,7 +58,6 @@ struct ActivitySettlerTests {
         let answer = try #require(rows.last)
         let detail = try world.keys.unseal(try #require(answer.detail), column: .activityDetail, rowKey: Array(String(answer.seq).utf8))
 
-        // Assert
         #expect(waiting == [.asked])
         #expect(allowed == [.inProgress, .answer(allowed: true)])
         #expect(rows.map(\.outcome) == [.succeeded, .answer(allowed: true)])
@@ -78,37 +72,31 @@ struct ActivitySettlerTests {
     /// reads "Not done: not answered in time" with no answer entry.
     @Test(arguments: [true, false])
     func refusedOrLapsedAskIsNotDone(refused: Bool) async throws {
-        // Arrange
         let world = try await SettlerWorld.make(refused ? "refused" : "lapsed")
         try await world.append(.asked)
         world.operations.set(
             .found(Self.record(.cancelled, approval: refused ? .refused : .timedOut(at: ServerInstant(milliseconds: 9)))))
 
-        // Act
         await world.settler.load()
         await world.settler.settleAll()
         let outcomes = try await world.outcomes()
 
-        // Assert
         #expect(outcomes == (refused ? [.notDone(.refused), .answer(allowed: false)] : [.notDone(.timedOut)]))
         await world.finish()
     }
 
     /// A send queued while the server cannot be reached is "In progress", never Done, until the operation succeeds.
     @Test func queuedSendIsInProgressUntilSent() async throws {
-        // Arrange
         let world = try await SettlerWorld.make("queued")
         try await world.append(.inProgress)
         world.operations.set(.found(Self.record(.queued, approval: nil)))
         await world.settler.load()
         let queued = try await world.outcomes()
 
-        // Act
         world.operations.set(.found(Self.record(.succeeded(RegisteredSuccess(kind: Self.kind, success: ProbeSuccess(label: "probe"))), approval: nil)))
         await world.settler.settleAll()
         let sent = try await world.outcomes()
 
-        // Assert
         #expect(queued == [.inProgress])
         #expect(sent == [.succeeded])
         await world.finish()

@@ -12,12 +12,10 @@ struct PopoverFormRenders {
     /// The card preserves its inside edge, clipped content and appearance-dependent shadow. Offscreen the window's
     /// appearance never reports Increase Contrast, so set C gives the card the display options' contrast, as a host does.
     @Test func cardRetainsItsSurfaceInEveryAppearance() throws {
-        // Arrange
         DrawnTextReader.enable()
         let folder = try DesignRenders.folder(named: "forms")
         var renders: [(RenderOutput, CGSize, Bool)] = []
 
-        // Act
         for set in [RenderSet.a, .c] {
             for appearance in set.appearances {
                 let content = AskToJoinPopoverController { _ in }
@@ -30,7 +28,6 @@ struct PopoverFormRenders {
             }
         }
 
-        // Assert
         #expect(renders.count == 4)
         for (output, content, hasShadow) in renders {
             #expect(content.width == 300)
@@ -43,7 +40,6 @@ struct PopoverFormRenders {
 
     /// Groups with no people, timed and untimed entries, and overflow keep the title and row pitch.
     @Test func listKeepsItsTitleAboveLongGroups() throws {
-        // Arrange
         DrawnTextReader.enable()
         let folder = try DesignRenders.folder(named: "forms")
         let short = [
@@ -53,7 +49,6 @@ struct PopoverFormRenders {
         let long = short + (1...26).map { PopoverListRow(user: "@p\($0):example.org", name: "Person \($0)") }
         var renders: [(RenderOutput, AppKitPopoverListView, Int)] = []
 
-        // Act
         for appearance in RenderSet.a.appearances {
             for (state, rows) in [("list-empty", []), ("list-short", short), ("list-scroll", long)] {
                 let groups = [PopoverListGroup(title: "Tuesday", count: rows.count, rows: rows),
@@ -73,7 +68,6 @@ struct PopoverFormRenders {
             }
         }
 
-        // Assert
         #expect(renders.count == 6)
         for (output, list, people) in renders {
             let lines = RenderedText.texts(in: output.sidecar)
@@ -95,7 +89,6 @@ struct PopoverFormRenders {
 
     /// Receipt growth in the 1280 by 800 window keeps the whole selected Edit action below Search.
     @Test func actionCardGrowsBelowTheToolbar() throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "forms")
         let size = CGSize(width: 1280, height: 800)
         let window = ShellWindow(size: size, movementLog: nil)
@@ -122,7 +115,6 @@ struct PopoverFormRenders {
         let destructive = menu.addItem(withTitle: "Delete message", action: nil, keyEquivalent: "")
         destructive.identifier = MenuCard.destructive
 
-        // Act
         let card = try #require(MenuCard.show(menu, from: anchor, placement: .besideLeading))
         defer { card.close(.cancelled) }
         card.view.highlight(0, opening: false)
@@ -137,7 +129,6 @@ struct PopoverFormRenders {
         let selected = card.view.drawnFrame(ofItem: menu.index(of: edit))
         let after = try render(window, state: "menu-after-growth", appearance: .light, size: size, into: folder)
 
-        // Assert
         #expect(first.sidecar.render.size == after.sidecar.render.size)
         #expect(grown.height > opened.height)
         #expect(grown.maxY <= toolbar.frame.minY - MenuCardViewport.margin)

@@ -28,7 +28,6 @@ struct GuestTombstoneTests {
     /// rules), and the successor is held direct under Bob as the predecessor is. After an in-place upgrade the account's
     /// `m.direct` on the server lists both rooms under Bob.
     @Test func aGuestFollowsATombstoneByRoomIdAndKeepsTheChatDirectThroughItsUpgrade() async throws {
-        // Arrange
         let world = try await GuestWorld.make(role: .app, versions: ["v1.1", "v1.2", "v1.19"], upgrade: .inPlace(.kept))
         let launch = try await world.launch()
         let bob = try world.model.registerUser("bob")
@@ -48,7 +47,6 @@ struct GuestTombstoneTests {
         let commands = SuccessorJoinCommands(predecessor: old, successor: new, tombstoneSender: bob.userId)
         let start = world.server.exchanges.count
 
-        // Act
         try await launch.submit(commands.join, lane: .serial(.room(new)))
         try await launch.submit(commands.migration, lane: .independent)
         let held = try await GuestTombstoneSteps.heldInviter(of: new, in: launch)
@@ -61,7 +59,6 @@ struct GuestTombstoneTests {
         let unlisted = try GuestRequestJudge.unlisted(requests, advertising: SpecVersion(major: 1, minor: 19))
         let joins = requests.filter { $0.method == .post && $0.path.contains("/join") }
 
-        // Assert
         #expect(heldOldBefore == bob.userId.rawValue)
         #expect(invitedDirect == nil)
         #expect(held == bob.userId.rawValue)

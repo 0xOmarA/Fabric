@@ -10,12 +10,10 @@ struct StoreSyncsReachTests {
 
     /// Every Swift file under `Sources/` that names `skippedByTheTestHost` lies in an allowed module, and both name it.
     @Test func onlyTheStoreAndTheTestHostKitNameTheSkippingSyncs() throws {
-        // Arrange
         let sources = Tooling.repositoryRoot.appending(path: "Sources")
         let files = try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
             .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
 
-        // Act
         var naming: Set<String> = []
         for file in files where try String(contentsOf: file, encoding: .utf8).contains("skippedByTheTestHost") {
             let module = file.path(percentEncoded: false).dropFirst(sources.path(percentEncoded: false).count)
@@ -23,7 +21,6 @@ struct StoreSyncsReachTests {
             naming.insert(module)
         }
 
-        // Assert
         #expect(naming.subtracting(Self.allowed).isEmpty, "named outside the store and the test host: \(naming.subtracting(Self.allowed).sorted())")
         #expect(naming == Self.allowed)
     }

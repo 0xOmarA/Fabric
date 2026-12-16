@@ -12,18 +12,15 @@ struct EchoPlacementTests {
     /// Every placement `MessageRelation` writes reads back as itself; a reply to a thread's root is that thread's plain
     /// message, as it was sent.
     @Test func placementReadsBackFromTheRelationItWasSentWith() throws {
-        // Arrange
         let root = try EventId("$root:fabric.test")
         let target = try EventId("$target:fabric.test")
         let latest = try EventId("$latest:fabric.test")
         let placements: [MessagePlacement] = [.main, .thread(root: root), .reply(to: target, .thread(root: root)), .reply(to: target, .main)]
         let base: JSONObject = ["msgtype": "m.text", "body": "hello"]
 
-        // Act
         let read = placements.map { MessagePlacement.of(outgoing: $0.relation(fallback: .latest(latest)).applied(to: base)) }
         let rootReply = MessagePlacement.of(outgoing: MessagePlacement.reply(to: root, .thread(root: root)).relation(fallback: .latest(latest)).applied(to: base))
 
-        // Assert
         #expect(read == placements)
         #expect(rootReply == .thread(root: root))
     }

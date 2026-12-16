@@ -67,7 +67,6 @@ struct TimelineClickSelectionTests {
     /// arrows chose before is no longer selected; outside a press, the same proposal (the arrows', an assistive
     /// application's) is taken.
     @Test func aPressOnAMessageSelectsNothing() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Clicks", members: [ListsStore.alice])
         try await store.sync(Self.events())
@@ -80,7 +79,6 @@ struct TimelineClickSelectionTests {
         let answer = { (proposal: IndexSet) in table.delegate?.tableView?(table, selectionIndexesForProposedSelection: proposal) ?? proposal }
         table.selectRowIndexes(IndexSet(integer: first), byExtendingSelection: false)
 
-        // Act
         var duringPress = IndexSet()
         table.press {
             duringPress = answer(IndexSet(integer: pressed))
@@ -91,7 +89,6 @@ struct TimelineClickSelectionTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(duringPress.isEmpty)
         #expect(afterPress.isEmpty)
         #expect(outsidePress == IndexSet(integer: pressed))
@@ -101,7 +98,6 @@ struct TimelineClickSelectionTests {
     /// ring) while the table holds keyboard focus; once focus is elsewhere the same selected row draws nothing; the next
     /// arrow moves the selection on with its focus ring. In the main window's flipped content view.
     @Test func aSelectedMessageDrawsItsLookOnlyWhileTheTableHasFocus() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Clicks", members: [ListsStore.alice])
         try await store.sync(Self.events())
@@ -113,7 +109,6 @@ struct TimelineClickSelectionTests {
         let arrow = try #require(Self.downArrow(in: window.window))
         let drawn = { window.rowViews().filter { $0.value.drawsHighlight }.keys.sorted() }
 
-        // Act
         window.window.makeFirstResponder(table)
         table.keyDown(with: arrow)
         let focusedSelection = Array(table.selectedRowIndexes)
@@ -130,7 +125,6 @@ struct TimelineClickSelectionTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(field.isFlipped)
         #expect(focusedSelection.count == 1 && focusedDrawn == focusedSelection, "\(focusedSelection) drawn \(focusedDrawn)")
         #expect(unfocusedSelection == focusedSelection && unfocusedDrawn.isEmpty, "\(unfocusedSelection) drawn \(unfocusedDrawn)")
@@ -143,7 +137,6 @@ struct TimelineClickSelectionTests {
     /// closing) draws nothing new (N28F-5: after F6 the list held the keyboard and nothing on screen showed it).
     /// Mistake: no ring after F6; the ring kept beside a chosen message or after the keyboard left; a ring on any focus.
     @Test func theKeyboardArrivingInTheListShowsARingAroundIt() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Clicks", members: [ListsStore.alice])
         try await store.sync(Self.events())
@@ -155,7 +148,6 @@ struct TimelineClickSelectionTests {
         let ring = timeline.keyboardArrivalRing
         let up = try #require(Self.upArrow(in: window.window))
 
-        // Act
         window.window.makeFirstResponder(table)
         let plainFocus = ring.isHidden
         timeline.showKeyboardArrival()
@@ -169,7 +161,6 @@ struct TimelineClickSelectionTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(plainFocus)
         #expect(arrived.shown && arrived.frame == arrived.list, "\(arrived)")
         #expect(chosen.ringHidden && chosen.selected >= 0, "\(chosen)")
@@ -179,7 +170,6 @@ struct TimelineClickSelectionTests {
     /// The mounted transcript shows its C40 tint after an arrow key, with readable body and sender ink.
     @Test(arguments: [DesignAppearance.light, .dark])
     func aKeyboardSelectedMessageUsesOnlyItsReadableRowFace(_ appearance: DesignAppearance) async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Clicks", members: [ListsStore.alice])
         try await store.sync(Self.events())
@@ -196,7 +186,6 @@ struct TimelineClickSelectionTests {
         host.addSubview(transcript)
         window.layout()
 
-        // Act
         let table = window.timeline.table
         let message = try #require(Self.index(of: "$m0", in: window))
         let arrow = try #require(Self.downArrow(in: window.window))
@@ -221,7 +210,6 @@ struct TimelineClickSelectionTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(mode == .none)
         #expect(look?.ringWidth == 1 && look?.ring == ringFrame)
         #expect(background.deltaE(to: FabricColor.resolved(.rowHover, in: appearance).over(card)) < 1)
@@ -235,7 +223,6 @@ struct TimelineClickSelectionTests {
     /// press handling of its own (the row's drawn text, the avatar's picture, the row itself: none overrides
     /// `mouseDown`), so that press goes up to the table's (`press`).
     @Test func aClickOnAMessageReachesTheViewThatDecides() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Clicks", members: [ListsStore.alice])
         try await store.sync(Self.events())
@@ -251,14 +238,12 @@ struct TimelineClickSelectionTests {
         let hit = { (rect: NSRect) in content.hitTest(row.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)) }
         let passesPressUp = { (view: NSView) -> Bool in view is AvatarView || view is RowTextView || view === row }
 
-        // Act
         let onText = hit(text)
         let onAvatar = hit(avatar)
         let onTime = hit(time)
         window.close()
         await store.release()
 
-        // Assert
         #expect(onText === row.textView)
         #expect(onAvatar is SenderTargetView, "avatar: \(String(describing: onAvatar.map { type(of: $0) }))")
         let timeView = try #require(onTime, "time: nothing")
@@ -305,7 +290,6 @@ struct TimelineClickSelectionTests {
     /// selection (it offers the selection to Services, which it does only while it has one), and no row is selected or
     /// drawn highlighted.
     @Test func draggingAcrossAMessageSelectsItsTextAndNoRow() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Clicks", members: [ListsStore.alice])
         try await store.sync(Self.events())
@@ -325,7 +309,6 @@ struct TimelineClickSelectionTests {
         }
         let hit = try #require(window.window.contentView?.hitTest(start))
 
-        // Act
         if let down = mouse(.leftMouseDown, start), let drag = mouse(.leftMouseDragged, end), let up = mouse(.leftMouseUp, end) {
             hit.mouseDown(with: down)
             hit.mouseDragged(with: drag)
@@ -336,7 +319,6 @@ struct TimelineClickSelectionTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(hit === row.textView)
         #expect(selects)
         #expect(rows.0.isEmpty && rows.1.isEmpty, "\(rows)")

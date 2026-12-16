@@ -86,13 +86,10 @@ struct ActivityLineKindTests {
     /// kind does not.
     @Test(arguments: lines)
     func eachLineHasItsKind(_ line: Line) {
-        // Arrange
         let others = ActivityLineVisibility(hidden: Set(ActivityLineKind.allCases).subtracting([line.kind]))
 
-        // Act
         let kind = ActivityLines.kind(of: line.content, account: Self.me)
 
-        // Assert
         #expect(kind == line.kind)
         #expect(ActivityLines.hides(line.content, account: Self.me, under: ActivityLineVisibility(hidden: [line.kind])))
         #expect(!ActivityLines.hides(line.content, account: Self.me, under: others))
@@ -100,13 +97,10 @@ struct ActivityLineKindTests {
 
     /// Every kind has at least one line in the table: a kind no line has would be a choice that hides nothing.
     @Test func everyKindHasALine() {
-        // Arrange
         let kinds = Set(Self.lines.map(\.kind))
 
-        // Act
         let missing = Set(ActivityLineKind.allCases).subtracting(kinds)
 
-        // Assert
         #expect(missing.isEmpty, "kinds with no line: \(missing)")
     }
 
@@ -137,14 +131,11 @@ struct ActivityLineKindTests {
     /// Each line 3.8.8.2 lists shows with every kind hidden: it has no kind.
     @Test(arguments: kept)
     func neverHiddenWhateverIsChosen(_ line: Kept) {
-        // Arrange
         let everythingHidden = ActivityLineVisibility(hidden: Set(ActivityLineKind.allCases))
 
-        // Act
         let kind = ActivityLines.kind(of: line.content, account: Self.me)
         let hidden = ActivityLines.hides(line.content, account: Self.me, under: everythingHidden)
 
-        // Assert
         #expect(kind == nil, "\(line.says) has the kind \(String(describing: kind))")
         #expect(!hidden)
     }
@@ -152,14 +143,11 @@ struct ActivityLineKindTests {
     /// Settings and a conversation's overrides decide the hidden kinds: an override wins in both directions, and a kind
     /// with none follows Settings (3.8.8.3).
     @Test func visibilityFollowsTheEffectiveChoice() {
-        // Arrange
         let settings = ActivityLineSettings(hidden: [.joinsAndLeaves, .pins], origin: .readable)
         let conversation = ConversationActivityLines(overrides: [.joinsAndLeaves: .alwaysShow, .unsupported: .alwaysHide], origin: .readable)
 
-        // Act
         let visibility = ActivityLineVisibility(settings: settings, conversation: conversation)
 
-        // Assert
         #expect(visibility.hidden == [.pins, .unsupported])
         #expect(ActivityLineVisibility(settings: settings, conversation: .sameAsSettings).hidden == [.joinsAndLeaves, .pins])
     }

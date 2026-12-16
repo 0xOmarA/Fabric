@@ -18,7 +18,6 @@ struct GuestRegistryTests {
     /// not be read) stays `active` when the new device's row later becomes `active`, alone; a guest that is still a guest
     /// is retired `replacedAtUpgrade` in the same compare-and-set. No plain transition can write `replacedAtUpgrade`.
     @Test func replacementRetiresTheReplacedRowOnlyWhileItIsStillAGuest() async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "account"))
         let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordedSignals())
         let upgradedInPlace = try await Self.activeGuest(1, in: registry)
@@ -31,7 +30,6 @@ struct GuestRegistryTests {
             throw FixtureError.registrySetup
         }
 
-        // Act
         let first = try await registry.finishReplacement(firstDevice)
         let second = try await registry.finishReplacement(secondDevice)
         let plain = await captured { () async throws(RegistryFailure) in
@@ -42,7 +40,6 @@ struct GuestRegistryTests {
         }
         let rows = try await registry.accounts()
 
-        // Assert
         #expect(Self.guestOutcome(first) == .leftAsItWas)
         #expect(Self.guestOutcome(second) == .retired)
         #expect(rows.first { $0.key == upgradedInPlace }?.stage == .active)
@@ -58,13 +55,11 @@ struct GuestRegistryTests {
     /// which the release before this one decodes as unknown (its `StoredStage` table, copied here as the oracle: payloads
     /// 1 to 4 only), and this build decodes both code sets to the same step; a member's steps keep 1 to 4.
     @Test func guestLogoutStepsAreStoredUnderCodesAnOlderBuildCannotDecode() async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "account"))
         let app = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordedSignals())
         let guest = try await Self.activeGuest(1, in: app)
         let member = try await Self.activeMember(2, in: app)
 
-        // Act
         var guestDetails: [[UInt8]] = []
         var memberDetails: [[UInt8]] = []
         var decoded: [AccountStage] = []
@@ -90,7 +85,6 @@ struct GuestRegistryTests {
             memberDetails.append(try Self.rawStage(of: member, in: paths.registry).detail)
         }
 
-        // Assert
         #expect(guestDetails == [[5], [6], [7], [8]])
         #expect(memberDetails == [[1], [2], [3], [4]])
         #expect(guestDetails.allSatisfy { Self.olderBuildLogoutStep($0) == nil })
@@ -101,19 +95,16 @@ struct GuestRegistryTests {
     /// An existing registry of version 1 migrates to the current version with every row a member's that replaces nothing, and the
     /// registry's `min_writer_build` keeps its declared value after the first guest row.
     @Test func accessMigrationKeepsEveryExistingRegistryRowAMember() async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "account"))
         let current = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordedSignals())
         let member = try await Self.activeMember(1, in: current)
         try Self.downgradeToVersionOne(paths.registry)
 
-        // Act
         let reopened = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordedSignals())
         let migrated = try await reopened.account(member)
         let guest = try await Self.activeGuest(2, in: reopened)
         let catalog = try Self.registryCatalog(paths.registry)
 
-        // Assert
         guard case .found(let row) = migrated else {
             Issue.record("the member row is gone")
             return
@@ -129,13 +120,11 @@ struct GuestRegistryTests {
     /// upgrade's access change records the password it registered with; a registry of version 2 migrates with every
     /// existing row's method not recorded, so Change Password still asks those accounts for their current password.
     @Test func signInMethodIsKeptRecordedByTheUpgradeAndNotRecordedAfterMigration() async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "account"))
         let current = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordedSignals())
         let existing = try await Self.activeMember(1, in: current)
         try Self.downgradeToVersionTwo(paths.registry)
 
-        // Act
         let reopened = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordedSignals())
         let member = try await Self.activeMember(2, in: reopened)
         let guest = try await Self.activeGuest(3, in: reopened)
@@ -146,7 +135,6 @@ struct GuestRegistryTests {
         let rows = try await reopened.accounts()
         let catalog = try Self.registryCatalog(paths.registry)
 
-        // Assert
         #expect(rows.first { $0.key == existing }?.signIn == .notRecorded)
         #expect(rows.first { $0.key == member }?.signIn == .password)
         #expect(asGuest.signIn == .withoutPassword)
@@ -158,7 +146,6 @@ struct GuestRegistryTests {
     /// change: its sequence stays and `accountsChanged` is posted. A row that records a method keeps it, since only a
     /// sign-in on the row changes a recorded method, and `notRecorded` writes nothing.
     @Test func recordSignInFillsOnlyARowThatRecordsNone() async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "account"))
         let current = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordedSignals())
         let legacy = try await Self.activeMember(1, in: current)
@@ -169,14 +156,12 @@ struct GuestRegistryTests {
         let before = try await reopened.accounts()
         let posted = signals.posted.count
 
-        // Act
         let unchanged = try await reopened.recordSignIn(legacy, .notRecorded)
         let filled = try await reopened.recordSignIn(legacy, .withoutPassword)
         let again = try await reopened.recordSignIn(legacy, .password)
         let kept = try await reopened.recordSignIn(recorded, .withoutPassword)
         let after = try await reopened.accounts()
 
-        // Assert
         #expect(before.first { $0.key == legacy }?.signIn == .notRecorded)
         #expect([unchanged, filled, again, kept] == [false, true, false, false])
         #expect(after.first { $0.key == legacy }?.signIn == .withoutPassword)
@@ -188,29 +173,23 @@ struct GuestRegistryTests {
     /// What a server's sign-in methods tell of a row that records none: only a server that offers no password says the
     /// account has none (DESIGN 3.24.2).
     @Test func serversWithoutAPasswordFlowLeaveTheirAccountsWithoutOne() throws {
-        // Arrange
         let flows: [[LoginFlowType]] = [[.sso, .token], [.password], [.password, .sso], [], [.token]]
 
-        // Act
         let learnt = flows.map { types in SignInMethod(learntFrom: LoginFlows(flows: types.map { LoginFlow(type: $0) })) }
 
-        // Assert
         #expect(learnt == [.withoutPassword, .notRecorded, .notRecorded, .withoutPassword, .withoutPassword])
     }
 
     /// A row whose step this build cannot decode (a payload a newer build wrote) is not advanced by the journal: nothing
     /// is sent and the row keeps its stage and sequence.
     @Test func journalLeavesARowWhoseStepItCannotDecodeAlone() async throws {
-        // Arrange
         let fixture = try await JournalFixture.make()
         let before = try await fixture.custody.registryRow(fixture.registry)
         try Self.setRawStage(of: fixture.account, code: 5, detail: [9], in: fixture.custody.paths.registry)
 
-        // Act
         let progress = await fixture.journal().pass()
         let after = try await fixture.custody.registryRow(fixture.registry)
 
-        // Assert
         #expect(fixture.sender.requests.isEmpty)
         #expect(after.stage == .unknown(UnrecognizedStage(code: 5, detail: [9])))
         #expect(after.sequence == before.sequence)

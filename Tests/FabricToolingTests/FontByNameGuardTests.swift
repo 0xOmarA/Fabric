@@ -46,7 +46,6 @@ struct FontByNameGuardTests {
     /// A font made by name in each of the interfaces' forms is reported by file and line; the same names in a comment,
     /// and the font table's own creation by name, are not.
     @Test func plantedFontsMadeByNameAreReportedByFileAndLine() async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "fonts")
         let planted = root.appending(path: "Sources/FabricUI/Planted", directoryHint: .isDirectory)
         let table = root.appending(path: Self.fontTableFile)
@@ -75,10 +74,8 @@ struct FontByNameGuardTests {
         }
         try "let monaco = CTFontCreateWithName(\"Monaco\" as CFString, 13, nil)\n".write(to: table, atomically: true, encoding: .utf8)
 
-        // Act
         let found = try await Self.fontsMadeByName(under: root).map { $0.components(separatedBy: " makes").first ?? $0 }
 
-        // Assert
         #expect(
             found.sorted() == [
                 "Sources/FabricUI/Planted/AppKitNames.swift:1: NSFont(name:",

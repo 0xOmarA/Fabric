@@ -39,7 +39,6 @@ struct PhoneSignInIntegrationTests {
     /// "12345" sends `m.id.phone` and its refusal carries the user-name hint, while "@12345:example.org" sends `m.id.user`.
     @Test func eachEntryOfThePasswordPageSendsItsIdentifierAndTheDigitsOnlyRefusalCarriesTheHint() async throws {
         try await LoginEnvironment.with { @MainActor env in
-            // Arrange
             let model = SignInModel(
                 backend: env.flows, accounts: NoSessionCompletion(), deviceName: nil, time: ManualTimeSource().timeSource,
                 region: PhoneRegion(code: "US"))
@@ -48,14 +47,12 @@ struct PhoneSignInIntegrationTests {
             let serverName = try #require(env.homeserver.url.host()).appending(env.homeserver.url.port.map { ":\($0)" } ?? "")
             var notices: [SignInNotice?] = []
 
-            // Act
             for entry in ["alice@example.org", "07700 900123", "+44 7700 900123", "12345", "@12345:example.org"] {
                 notices.append(try await Self.refusedSignIn(model, user: entry, password: "wrong", proxy: env.proxy))
             }
             model.phoneRegion = PhoneRegion(code: "FR")
             notices.append(try await Self.refusedSignIn(model, user: "07700 900123", password: "wrong", proxy: env.proxy))
 
-            // Assert
             let bodies = try env.sent.bodies(.post, path: Self.login).map { try JSONDocument.parse($0).root }
             let identifiers = try bodies.map { try $0.decode(UserIdentifier.self, at: "identifier") }
             let wire = try bodies.map { try $0.member("identifier").decode(String.self, at: "type") }

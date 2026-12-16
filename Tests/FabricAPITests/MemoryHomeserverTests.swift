@@ -17,7 +17,6 @@ struct MemoryHomeserverTests {
     /// Twenty poll periods of server time answer exactly twenty long polls empty, each when its 30 s timeout passes, and
     /// the poller's twenty-first poll is the one parked: one poll in flight at a time, one arrival every 30 s.
     @Test func twentyPollPeriodsAnswerExactlyTwentyLongPollsEmpty() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: time)
         let poll = Sync(
@@ -37,10 +36,8 @@ struct MemoryHomeserverTests {
         _ = await server.awaitRequest(.sync)
         await time.settle()
 
-        // Act
         await time.advance(by: .seconds(30 * 20))
 
-        // Assert
         let polls = server.exchanges(matching: .sync)
         #expect(polls.filter { $0.disposition == .answered(status: 200, by: .longPollTimeout) }.count == 20)
         #expect(polls.count == 21)
@@ -54,7 +51,6 @@ struct MemoryHomeserverTests {
     /// A request nothing answers stays parked however far the server clock moves, and so does an initial `/sync`
     /// (no `since`) whatever its timeout: their tasks are parked at a tracked wait, and only the test's answer ends them.
     @Test func requestNobodyAnswersStaysParkedThroughAnHourOfServerTime() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: time)
         let versions = Self.versions
@@ -65,7 +61,6 @@ struct MemoryHomeserverTests {
         _ = await server.awaitRequest(.sync)
         await time.settle()
 
-        // Act
         await time.advance(by: .seconds(3600))
         let parkedAfterAnHour = server.parked.map(\.request)
         let parkedTasks = time.activity.snapshot?.parked.sorted()
@@ -74,7 +69,6 @@ struct MemoryHomeserverTests {
         let read = await reader.value
         let synced = await syncer.value
 
-        // Assert
         #expect(parkedAfterAnHour == [versions, initial])
         #expect(parkedTasks == ["reader", "syncer"])
         #expect(Self.text(of: read) == #"{"versions":["v1.11"]}"#)
@@ -86,7 +80,6 @@ struct MemoryHomeserverTests {
     /// A long poll with `since` is answered empty, `next_batch` kept at `since`, exactly when the server clock reaches
     /// its timeout: one millisecond earlier it is still parked.
     @Test func longPollIsAnsweredEmptyExactlyWhenTheServerClockReachesItsTimeout() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: time)
         let poll = Self.longPoll(since: "s7", timeoutMilliseconds: 30_000)
@@ -94,13 +87,11 @@ struct MemoryHomeserverTests {
         _ = await server.awaitRequest(.sync)
         await time.settle()
 
-        // Act
         await time.advance(by: .seconds(30) - .milliseconds(1))
         let parkedBefore = server.parked.count
         await time.advance(by: .milliseconds(1))
         let reply = await client.value
 
-        // Assert
         #expect(parkedBefore == 1)
         #expect(Self.text(of: reply) == #"{"next_batch":"s7"}"#)
         #expect(server.exchanges.map(\.disposition) == [.answered(status: 200, by: .longPollTimeout)])
@@ -110,13 +101,11 @@ struct MemoryHomeserverTests {
     /// A long poll with a timeout of 0 is answered empty on arrival, and under `parkUntilAnswered` a long poll stays
     /// parked past its timeout until the test answers it.
     @Test func zeroTimeoutAnswersAtOnceAndParkUntilAnsweredIgnoresTheTimeout() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: time)
         let immediate = Self.longPoll(since: "s2", timeoutMilliseconds: 0)
         let held = Self.longPoll(since: "s3", timeoutMilliseconds: 30_000)
 
-        // Act
         let first = await server.exchange(immediate)
         server.setLongPolls(.parkUntilAnswered)
         let client = time.activity.root("client") { await server.exchange(held) }
@@ -127,7 +116,6 @@ struct MemoryHomeserverTests {
         server.answer(.sync, with: .ok(["next_batch": "s4"]))
         let second = await client.value
 
-        // Assert
         #expect(Self.text(of: first) == #"{"next_batch":"s2"}"#)
         #expect(parkedAfterAnHour == [held])
         #expect(Self.text(of: second) == #"{"next_batch":"s4"}"#)
@@ -140,13 +128,11 @@ struct MemoryHomeserverTests {
     /// A call from a crash-world incarnation that a halt killed is dropped: not logged, not served, counted; the same
     /// incarnation's calls before its death were served.
     @Test func requestFromADeadCrashWorldIsDroppedUnlogged() async throws {
-        // Arrange
         let server = MemoryHomeserver(time: ManualTimeSource())
         server.answerAlways(Self.versionsMatch, with: .response(.ok(["versions": ["v1.11"]])))
         let world = try TestScratch.newFolder(named: "world")
         let death = CrashScopeRule(name: "test.die", match: .every, action: .halt)
 
-        // Act
         let replies = await CrashPoints.withRules([death], world: world) { _ in
             let alive = await server.exchange(Self.versions)
             _ = CrashPoint("test.die").reach()
@@ -154,7 +140,6 @@ struct MemoryHomeserverTests {
             return [alive, dead]
         }
 
-        // Assert
         #expect(Self.text(of: replies[0]) == #"{"versions":["v1.11"]}"#)
         #expect(replies[1] == .refused(.callerDead))
         #expect(server.exchanges.count == 1)
@@ -164,13 +149,11 @@ struct MemoryHomeserverTests {
     /// An answer to a request whose incarnation died while it was parked is never delivered: the log records it as
     /// undeliverable and the doomed task gets a refusal, not the answer.
     @Test func answerAfterTheCallerDiedIsNeverDelivered() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: time)
         let world = try TestScratch.newFolder(named: "world")
         let death = CrashScopeRule(name: "test.die", match: .every, action: .halt)
 
-        // Act
         let reply = await CrashPoints.withRules([death], world: world) { _ in
             let client = time.activity.root("client") { await server.exchange(Self.versions) }
             _ = await server.awaitRequest(Self.versionsMatch)
@@ -179,7 +162,6 @@ struct MemoryHomeserverTests {
             return await client.value
         }
 
-        // Assert
         #expect(reply == .refused(.callerDead))
         #expect(server.exchanges.map(\.disposition) == [.undeliverable])
         #expect(server.droppedCalls == 0)
@@ -188,14 +170,12 @@ struct MemoryHomeserverTests {
     /// A queued outcome answers the next matching request ahead of a standing answer, which answers every later one,
     /// the requests already parked included, until it is stopped; then requests park again.
     @Test func queuedAnswersComeBeforeStandingOnesWhichAlsoAnswerParkedRequests() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: time)
         let parkedEarlier = time.activity.root("earlier") { await server.exchange(Self.versions) }
         _ = await server.awaitRequest(Self.versionsMatch)
         server.enqueue(.response(.ok(["versions": ["queued"]])), for: Self.versionsMatch)
 
-        // Act
         server.answerAlways(Self.versionsMatch, with: .response(.ok(["versions": ["standing"]])))
         let earlier = await parkedEarlier.value
         let queued = await server.exchange(Self.versions)
@@ -207,7 +187,6 @@ struct MemoryHomeserverTests {
         server.fail(Self.versionsMatch, with: .timedOut)
         let failed = await later.value
 
-        // Assert
         #expect(Self.text(of: earlier) == #"{"versions":["standing"]}"#)
         #expect(Self.text(of: queued) == #"{"versions":["queued"]}"#)
         #expect(Self.text(of: standing) == #"{"versions":["standing"]}"#)
@@ -222,7 +201,6 @@ struct MemoryHomeserverTests {
 
     /// Parked long polls are answered first in, first out: `answer` takes the oldest, `fail` the next.
     @Test func parkedSyncsAreAnsweredOldestFirst() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: time)
         server.setLongPolls(.parkUntilAnswered)
@@ -231,13 +209,11 @@ struct MemoryHomeserverTests {
         let second = time.activity.root("second") { await server.exchange(Self.longPoll(since: "b")) }
         _ = await server.awaitRequest(.sync, count: 2)
 
-        // Act
         let answered = server.answer(.sync, with: .ok(["next_batch": "a2"]))
         let failed = server.fail(.sync, with: .connectionLost)
         let firstReply = await first.value
         let secondReply = await second.value
 
-        // Assert
         #expect(answered?.request.queryValue("since") == "a")
         #expect(failed?.request.queryValue("since") == "b")
         #expect(Self.text(of: firstReply) == #"{"next_batch":"a2"}"#)
@@ -248,7 +224,6 @@ struct MemoryHomeserverTests {
     /// changed, before anything else could (the server shuts down right after); a route that passes leaves the request
     /// to the next one.
     @Test func routeAnswersOnArrivalAndAnswersAParkedSyncInTheSameStep() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: time)
         server.setLongPolls(.parkUntilAnswered)
@@ -267,12 +242,10 @@ struct MemoryHomeserverTests {
         let send = ServerRequest(
             .put, "/_matrix/client/v3/rooms/%21r%3Ax/send/m.room.message/t1", body: .bytes(Array("{}".utf8)))
 
-        // Act
         let sent = await server.exchange(send)
         server.shutDown()
         let synced = await syncer.value
 
-        // Assert
         #expect(Self.text(of: sent) == #"{"event_id":"$1"}"#)
         #expect(
             Self.text(of: synced) == #"{"next_batch":"s2","sent":"/_matrix/client/v3/rooms/%21r%3Ax/send/m.room.message/t1"}"#)
@@ -285,14 +258,12 @@ struct MemoryHomeserverTests {
     /// A stimulus from outside the request flow answers parked requests through `update`, before anything else could
     /// (the server shuts down right after).
     @Test func stimulusAnswersParkedRequestsThroughUpdate() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: time)
         let syncer = time.activity.root("syncer") { await server.exchange(Self.longPoll(since: "s1")) }
         _ = await server.awaitRequest(.sync)
         await time.settle()
 
-        // Act
         server.update { context in
             for parked in context.parked(matching: .sync) {
                 context.answer(parked.exchange, with: .response(.ok(["next_batch": "s9"])))
@@ -301,7 +272,6 @@ struct MemoryHomeserverTests {
         server.shutDown()
         let synced = await syncer.value
 
-        // Assert
         #expect(Self.text(of: synced) == #"{"next_batch":"s9"}"#)
         #expect(server.exchanges.map(\.disposition) == [.answered(status: 200, by: .stimulus)])
         #expect(time.sleeperCount == 0)
@@ -311,7 +281,6 @@ struct MemoryHomeserverTests {
     /// failed long poll are still parked when it hears them), and an in-process peer's request; a request through
     /// `receive` (a member's wire) and what the server does on its own are not stimuli.
     @Test func stimulusObserverHearsEachTestStimulusBeforeItActsAndNoWireRequest() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: time)
         let journal = StimulusJournal()
@@ -323,7 +292,6 @@ struct MemoryHomeserverTests {
         await time.settle()
         let afterWire = journal.parkedCounts
 
-        // Act
         server.answer(.sync, with: .ok(["next_batch": "s2"]))
         server.receive(Self.longPoll(since: "s2"), ticket: server.issueTicket()) { _ in }
         server.fail(.sync, with: .connectionLost)
@@ -332,7 +300,6 @@ struct MemoryHomeserverTests {
         _ = await server.exchange(ServerRequest(.get, "/_matrix/client/versions"))
         server.shutDown()
 
-        // Assert
         #expect(afterWire.isEmpty)
         #expect(journal.parkedCounts == [1, 1, 0, 0, 0, 0])
     }
@@ -340,7 +307,6 @@ struct MemoryHomeserverTests {
     /// Cancelling the task of a parked long poll withdraws it: the caller gets a refusal, the log says withdrawn and the
     /// poll's timer is gone from the server clock.
     @Test func cancelledCallerWithdrawsItsParkedRequestAndItsTimer() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: time)
         let client = time.activity.root("client") { await server.exchange(Self.longPoll(since: "s1")) }
@@ -348,12 +314,10 @@ struct MemoryHomeserverTests {
         await time.settle()
         let sleepersBefore = time.sleeperCount
 
-        // Act
         client.cancel()
         let reply = await client.value
         await time.settle()
 
-        // Assert
         #expect(sleepersBefore == 1)
         #expect(reply == .refused(.cancelled))
         #expect(server.exchanges.map(\.disposition) == [.withdrawn])
@@ -367,7 +331,6 @@ struct MemoryHomeserverTests {
     /// later (an answer, which goes undelivered, or the task's withdrawal) leaves the log as it is.
     @Test(arguments: LaterEnd.allCases)
     func parkedRequestOfADeadWorldIsClosedAtOnceAndItsLaterEndLeavesTheLog(later: LaterEnd) async throws {
-        // Arrange
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: time)
         let scope = CrashScope(world: try TestScratch.newFolder(named: "world"))
@@ -377,7 +340,6 @@ struct MemoryHomeserverTests {
         _ = await server.awaitRequest(.sync)
         await time.settle()
 
-        // Act
         scope.abandon()
         server.closeConnections(of: scope)
         await time.settle()
@@ -395,7 +357,6 @@ struct MemoryHomeserverTests {
         successor.cancel()
         _ = await successor.value
 
-        // Assert
         #expect(atTheClose == [.callerDied])
         #expect(parkedTasks == ["dead", "memoryHomeserver.longPoll"])
         #expect(peak == 1)
@@ -412,7 +373,6 @@ struct MemoryHomeserverTests {
     /// replaces `pacedBodyFlowsAChunkPerServerSecondAfterItsFirstByteAndAWithdrawalCutsIt`, which advanced before the
     /// cut's arrival settled and was deleted under TESTING.md rule 1 (scripts/test-verdicts.txt).
     @Test func pacedAnswerFlowsAChunkPerServerSecondFromItsHeadAndAWithdrawalAfterItsFirstChunkCutsIt() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: time)
         let match = RequestPattern(.get, "/_matrix/client/v3/paced")
@@ -423,7 +383,6 @@ struct MemoryHomeserverTests {
         server.answerAlways(RequestPattern(.get, "/_matrix/client/v3/cut"), with: .response(ServerResponse(status: 200, body: .bytes(body, contentType: "text/plain"))))
         let parts = PacedParts()
 
-        // Act
         server.receive(
             ServerRequest(.get, "/_matrix/client/v3/paced"), ticket: server.issueTicket(),
             progress: { parts.record("\($0) at \(time.continuous.now.offset)") }, reply: { parts.record(Self.reply($0, at: time)) })
@@ -442,7 +401,6 @@ struct MemoryHomeserverTests {
         await time.settle()
         await time.advance(by: .seconds(10))
 
-        // Assert
         #expect(
             parts.lines == [
                 "head at 90.0 seconds", "bytes(4096) at 91.0 seconds", "bytes(4096) at 92.0 seconds", "bytes(1808) at 93.0 seconds",
@@ -469,7 +427,6 @@ struct MemoryHomeserverTests {
     /// Waiting for the n-th matching request resumes on that arrival with its exchange, and at once when it already
     /// arrived.
     @Test func awaitRequestResumesOnTheNthMatchingArrival() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: time)
         server.answerAlways(Self.versionsMatch, with: .response(.ok(["versions": []])))
@@ -480,13 +437,11 @@ struct MemoryHomeserverTests {
         _ = await server.exchange(Self.versions)
         await time.settle()
 
-        // Act
         let pendingAfterOne = time.activity.snapshot?.parked
         _ = await server.exchange(Self.versions)
         let second = await waiter.value
         let already = await server.awaitRequest(Self.versionsMatch, count: 1)
 
-        // Assert
         #expect(pendingAfterOne?.contains("waiter") == true)
         #expect(second == .arrived(server.exchanges[2]))
         #expect(already == .arrived(server.exchanges[1]))
@@ -495,7 +450,6 @@ struct MemoryHomeserverTests {
     /// `unsigned.age` from the server clock is the server's now at delivery minus the event's stamp; a per-event age
     /// replaces only the listed event's; a removed age leaves the rest of `unsigned` and adds none where there was none.
     @Test func ageFromTheServerClockIsTheServersNowMinusTheEventsStamp() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: time)
         let stamp = MemoryHomeserver.defaultEpoch.milliseconds + 30_000
@@ -514,11 +468,9 @@ struct MemoryHomeserverTests {
         server.enqueue(.response(.ok(body)), for: messages)
         server.enqueue(.response(.ok(body)), for: context)
 
-        // Act
         let aged = await server.exchange(ServerRequest(.get, "/_matrix/client/v3/rooms/r/messages"))
         let unaged = await server.exchange(ServerRequest(.get, "/_matrix/client/v3/rooms/r/context/e"))
 
-        // Assert
         let ts = "\(stamp)"
         #expect(
             Self.text(of: aged)
@@ -533,7 +485,6 @@ struct MemoryHomeserverTests {
     /// Removing a path drops what it reaches in every room, and lazy members keep only the memberships of the
     /// timeline's senders in each joined room's state.
     @Test func removingAPathAndLazyMembersTrimTheSyncBody() async throws {
-        // Arrange
         let server = MemoryHomeserver(time: ManualTimeSource())
         let member = { (user: String) -> JSONValue in ["type": "m.room.member", "state_key": .string(user)] }
         let body: JSONValue = [
@@ -552,10 +503,8 @@ struct MemoryHomeserverTests {
         server.shape(.sync, .lazyMembers)
         server.enqueue(.response(.ok(body)), for: .sync)
 
-        // Act
         let reply = await server.exchange(Self.longPoll(since: "s1", timeoutMilliseconds: 0))
 
-        // Assert
         #expect(
             Self.text(of: reply)
                 == #"{"next_batch":"s2","rooms":{"join":{"!r":{"state":{"events":[{"type":"m.room.member","state_key":"@a"},"#
@@ -565,7 +514,6 @@ struct MemoryHomeserverTests {
     /// `stopShaping` ends the shaping rules of its match only: the answer after it is whole, while a rule of another
     /// match still shapes its answers.
     @Test func stopShapingEndsOnlyTheRulesOfItsMatch() async throws {
-        // Arrange
         let server = MemoryHomeserver(time: ManualTimeSource())
         let other = RequestPattern(.get, "/_matrix/client/v3/other")
         server.answerAlways(.sync, with: .response(.ok(["next_batch": "s2", "extra": 1])))
@@ -574,12 +522,10 @@ struct MemoryHomeserverTests {
         server.shape(other, .removing(JSONPath(.key("extra"))))
         let shaped = await server.exchange(Self.longPoll(since: "s1", timeoutMilliseconds: 0))
 
-        // Act
         server.stopShaping(.sync)
         let whole = await server.exchange(Self.longPoll(since: "s1", timeoutMilliseconds: 0))
         let stillShaped = await server.exchange(ServerRequest(.get, "/_matrix/client/v3/other"))
 
-        // Assert
         #expect(Self.text(of: shaped) == #"{"next_batch":"s2"}"#)
         #expect(Self.text(of: whole) == #"{"next_batch":"s2","extra":1}"#)
         #expect(Self.text(of: stillShaped) == #"{"kept":2}"#)
@@ -587,7 +533,6 @@ struct MemoryHomeserverTests {
 
     /// Answers carry the server clock's `Date`, as header text and as the server instant, unless shaped without one.
     @Test func answersCarryTheServerClocksDateUnlessShapedWithout() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: time)
         let bare = RequestPattern(.get, "/_matrix/client/v3/bare")
@@ -596,11 +541,9 @@ struct MemoryHomeserverTests {
         server.shape(bare, .withoutDate)
         await time.advance(by: .seconds(61))
 
-        // Act
         let dated = await server.exchange(Self.versions)
         let undated = await server.exchange(ServerRequest(.get, "/_matrix/client/v3/bare"))
 
-        // Assert
         let expected = MemoryHomeserver.defaultEpoch.advanced(by: .seconds(61))
         #expect(Self.response(of: dated)?.serverDate == .known(expected))
         let dateField = ResponseHeaders.Field(name: "Date", value: "Mon, 26 Oct 2026 09:01:01 GMT")
@@ -613,7 +556,6 @@ struct MemoryHomeserverTests {
     /// shifts of two matching rules adding up, while other answers and the server clock stay unshifted and an answer
     /// also shaped without a `Date` carries none.
     @Test func shiftedDateRunsAheadOfTheServerClockOnlyInTheShapedAnswers() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: time)
         let shifted = RequestPattern(.get, "/_matrix/client/v3/shifted")
@@ -627,12 +569,10 @@ struct MemoryHomeserverTests {
         server.shape(bare, .withoutDate)
         await time.advance(by: .seconds(1))
 
-        // Act
         let moved = await server.exchange(ServerRequest(.get, "/_matrix/client/v3/shifted"))
         let plain = await server.exchange(Self.versions)
         let undated = await server.exchange(ServerRequest(.get, "/_matrix/client/v3/bare"))
 
-        // Assert
         let start = MemoryHomeserver.defaultEpoch.advanced(by: .seconds(1))
         #expect(Self.response(of: moved)?.serverDate == .known(start.advanced(by: .seconds(660))))
         #expect(Self.response(of: moved)?.headers.fields.contains(ResponseHeaders.Field(name: "Date", value: "Mon, 26 Oct 2026 09:11:01 GMT")) == true)
@@ -644,13 +584,10 @@ struct MemoryHomeserverTests {
 
     /// The `Date` text is IMF-fixdate for instants across centuries, leap days and the epoch's own day.
     @Test func dateTextIsIMFFixdate() {
-        // Arrange
         let instants: [Int64] = [784_111_777_000, 951_868_799_999, -2_203_891_200_000, 0]
 
-        // Act
         let texts = instants.map { HTTPDateText.format(ServerInstant(milliseconds: $0)) }
 
-        // Assert
         #expect(
             texts == [
                 "Sun, 06 Nov 1994 08:49:37 GMT", "Tue, 29 Feb 2000 23:59:59 GMT", "Thu, 01 Mar 1900 00:00:00 GMT",
@@ -661,7 +598,6 @@ struct MemoryHomeserverTests {
     /// Through its `RequestSender` the server's answers decode, stamped with the server's date, its error answers
     /// become the failures their status and body stand for, and a lost connection is a lost read but an unknown write.
     @Test func senderDecodesAnswersAndClassifiesErrorsAndFaults() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: time)
         let sender = server.sender(time: time.timeSource)
@@ -676,7 +612,6 @@ struct MemoryHomeserverTests {
         server.enqueue(.fault(.connectionLost), for: Self.versionsMatch)
         server.enqueue(.fault(.connectionLost), for: logout)
 
-        // Act
         let decoded = try await sender.read(GetVersions(), scope: scope, options: ReadOptions(base: options))
         let limited = await Self.failure { () async throws(NetworkFailure) in
             _ = try await sender.send(GetVersions(), scope: scope, options: options)
@@ -688,7 +623,6 @@ struct MemoryHomeserverTests {
             _ = try await sender.send(Logout(), scope: scope, options: options)
         }
 
-        // Assert
         #expect(decoded.value.versions == ["v1.11"])
         #expect(decoded.serverDate == .known(MemoryHomeserver.defaultEpoch))
         #expect(limited == .rateLimited(retryAfter: .seconds(2)))
@@ -700,7 +634,6 @@ struct MemoryHomeserverTests {
     /// Shutting the server down fails its parked requests as lost connections, ends every request wait, and later
     /// requests fail as not connected without being logged.
     @Test func shutDownFailsParkedRequestsEndsWaitsAndRefusesLaterOnes() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: time)
         let client = time.activity.root("client") { await server.exchange(Self.longPoll(since: "s1")) }
@@ -708,14 +641,12 @@ struct MemoryHomeserverTests {
         let waiter = time.activity.root("waiter") { await server.awaitRequest(Self.versionsMatch) }
         await time.settle()
 
-        // Act
         server.shutDown()
         let parkedReply = await client.value
         let wait = await waiter.value
         let later = await server.exchange(Self.versions)
         await time.settle()
 
-        // Assert
         #expect(parkedReply == .failed(.connectionLost))
         #expect(wait == .shutDown)
         #expect(later == .failed(.notConnected))
@@ -726,19 +657,16 @@ struct MemoryHomeserverTests {
     /// Cancelling the task that waits in `awaitRequest` ends its wait as cancelled, not as a shutdown: the server still
     /// runs, and a later arrival is served and resumes nothing.
     @Test func awaitRequestCancelledWhileWaitingEndsCancelled() async {
-        // Arrange
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: time)
         server.answerAlways(Self.versionsMatch, with: .response(.ok(["versions": []])))
         let waiter = time.activity.root("waiter") { await server.awaitRequest(Self.versionsMatch) }
         await time.settle()
 
-        // Act
         waiter.cancel()
         let wait = await waiter.value
         let later = await server.exchange(Self.versions)
 
-        // Assert
         #expect(wait == .cancelled)
         #expect(Self.text(of: later) == #"{"versions":[]}"#)
         #expect(server.exchanges.map(\.disposition) == [.answered(status: 200, by: .standing)])
@@ -747,7 +675,6 @@ struct MemoryHomeserverTests {
     /// A task already cancelled when it calls `awaitRequest` gets `.cancelled` at once, though the server runs and
     /// nothing has arrived: its withdrawn request is the only exchange.
     @Test func awaitRequestFromAnAlreadyCancelledTaskEndsCancelled() async {
-        // Arrange
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: time)
         let waiter = time.activity.root("waiter") { () -> RequestWait in
@@ -757,11 +684,9 @@ struct MemoryHomeserverTests {
         _ = await server.awaitRequest(Self.versionsMatch)
         await time.settle()
 
-        // Act
         waiter.cancel()
         let wait = await waiter.value
 
-        // Assert
         #expect(wait == .cancelled)
         #expect(server.exchanges.map(\.disposition) == [.withdrawn])
     }
@@ -769,7 +694,6 @@ struct MemoryHomeserverTests {
     /// A `/sync` with `since` that a route parks is the route's to answer: the long-poll rule does not apply, so it
     /// stays parked an hour past its timeout with no timer on the server clock, until a stimulus answers it.
     @Test func syncThatARouteParksStaysParkedPastItsTimeout() async {
-        // Arrange
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: time)
         server.addRoute(MemoryRoute("holder", serving: .sync) { _, _ in .park })
@@ -777,7 +701,6 @@ struct MemoryHomeserverTests {
         _ = await server.awaitRequest(.sync)
         await time.settle()
 
-        // Act
         await time.advance(by: .seconds(3600))
         let parkedAfterAnHour = server.parked.count
         let sleepersAfterAnHour = time.sleeperCount
@@ -788,7 +711,6 @@ struct MemoryHomeserverTests {
         }
         let reply = await client.value
 
-        // Assert
         #expect(parkedAfterAnHour == 1)
         #expect(sleepersAfterAnHour == 0)
         #expect(Self.text(of: reply) == #"{"next_batch":"s2"}"#)
@@ -802,7 +724,6 @@ struct MemoryHomeserverTests {
     /// hold with a predicate holds only what it accepts: with `/sync`s without `since` held, `answer` takes the long poll
     /// that arrived after the since-less one, and the since-less one only after its release.
     @Test func heldRequestStaysParkedUntilItsReleaseThenGoesOnAsIfItArrivedThen() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: time)
         server.hold(Self.versionsMatch)
@@ -813,7 +734,6 @@ struct MemoryHomeserverTests {
         _ = await server.awaitRequest(.sync)
         await time.settle()
 
-        // Act
         await time.advance(by: .seconds(3600))
         server.answerAlways(Self.versionsMatch, with: .response(.ok(["versions": ["standing"]])))
         server.update { context in
@@ -843,7 +763,6 @@ struct MemoryHomeserverTests {
         let answeredAfterRelease = server.answer(.sync, with: .ok(["next_batch": "i1"]))
         _ = await initial.value
 
-        // Assert
         #expect(answered == nil)
         #expect(parkedWhileHeld == [Self.versionsPath, Self.syncPath])
         #expect(sleepersWhileHeld == 0)
@@ -865,7 +784,6 @@ struct MemoryHomeserverTests {
     /// A fixed age sets the scripted `unsigned.age` on every event, replacing the age one had and adding it where there
     /// was none.
     @Test func fixedAgeSetsTheScriptedAgeOnEveryEvent() async {
-        // Arrange
         let server = MemoryHomeserver(time: ManualTimeSource())
         let path = "/_matrix/client/v3/rooms/r/messages"
         let body: JSONValue = [
@@ -877,10 +795,8 @@ struct MemoryHomeserverTests {
         server.shape(RequestPattern(.get, path), .unsignedAge(.fixed(.milliseconds(4321))))
         server.enqueue(.response(.ok(body)), for: RequestPattern(.get, path))
 
-        // Act
         let reply = await server.exchange(ServerRequest(.get, path))
 
-        // Assert
         #expect(
             Self.text(of: reply)
                 == #"{"chunk":[{"event_id":"$a","origin_server_ts":1,"unsigned":{"age":4321}},"#
@@ -890,7 +806,6 @@ struct MemoryHomeserverTests {
     /// A path ending in `each` removes every member of the object and every element of the array it reaches, keeping
     /// the emptied container and its siblings.
     @Test func pathEndingInEachEmptiesTheObjectOrArrayItReaches() async {
-        // Arrange
         let server = MemoryHomeserver(time: ManualTimeSource())
         let path = "/_matrix/client/v3/thing"
         let body: JSONValue = ["map": ["x": 1, "y": 2], "list": [1, 2, 3], "kept": "k"]
@@ -898,17 +813,14 @@ struct MemoryHomeserverTests {
         server.shape(RequestPattern(.get, path), .removing(JSONPath(.key("list"), .each)))
         server.enqueue(.response(.ok(body)), for: RequestPattern(.get, path))
 
-        // Act
         let reply = await server.exchange(ServerRequest(.get, path))
 
-        // Assert
         #expect(Self.text(of: reply) == #"{"map":{},"list":[],"kept":"k"}"#)
     }
 
     /// Setting a path adds its last key to every joined room that lacks it and replaces it in a room that has it, and
     /// leaves a body the path does not reach as it was.
     @Test func settingAPathAddsOrReplacesWhatItReachesInEveryRoom() async {
-        // Arrange
         let server = MemoryHomeserver(time: ManualTimeSource())
         let counts: JSONValue = ["notification_count": 99, "highlight_count": 42]
         let body: JSONValue = [
@@ -919,11 +831,9 @@ struct MemoryHomeserverTests {
         server.enqueue(.response(.ok(body)), for: .sync)
         server.enqueue(.response(.ok(["next_batch": "s3"])), for: .sync)
 
-        // Act
         let rooms = await server.exchange(Self.longPoll(since: "s1", timeoutMilliseconds: 0))
         let none = await server.exchange(Self.longPoll(since: "s2", timeoutMilliseconds: 0))
 
-        // Assert
         #expect(
             Self.text(of: rooms)
                 == #"{"next_batch":"s2","rooms":{"join":{"!a":{"unread_notifications":{"notification_count":99,"highlight_count":42}},"#
@@ -934,7 +844,6 @@ struct MemoryHomeserverTests {
     /// The sender stamps `receivedAt` on the caller's clock, not the server's: a component on its own source finds its
     /// receipt exactly where its clock stands, while the server clock dates the answer.
     @Test func senderStampsReceiptsOnTheCallersClock() async throws {
-        // Arrange
         let serverTime = ManualTimeSource()
         let client = ManualTimeSource()
         let server = MemoryHomeserver(time: serverTime)
@@ -945,10 +854,8 @@ struct MemoryHomeserverTests {
         await serverTime.advance(by: .seconds(61))
         await client.advance(by: .seconds(5))
 
-        // Act
         let received = try await sender.send(GetVersions(), scope: scope, options: SendOptions(trace: .random()))
 
-        // Assert
         #expect(received.receivedAt == start.advanced(by: .seconds(5)))
         #expect(received.serverDate == .known(MemoryHomeserver.defaultEpoch.advanced(by: .seconds(61))))
     }

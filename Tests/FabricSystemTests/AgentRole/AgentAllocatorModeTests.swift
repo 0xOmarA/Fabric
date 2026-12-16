@@ -14,14 +14,11 @@ struct AgentAllocatorModeTests {
     /// measures the agent's allocator mode; a host in the app role keeps the default mode, as the app does.
     @Test
     func hostsInTheAgentRoleStartInTheAgentsAllocatorMode() throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "host-environment")
 
-        // Act
         let agent = try SystemHost.environment(role: .agent, folder: folder)
         let app = try SystemHost.environment(role: .app, folder: folder)
 
-        // Assert
         #expect(agent == ["MallocSpaceEfficient": "1", "TMPDIR": folder.path(percentEncoded: false)])
         #expect(app == ["TMPDIR": folder.path(percentEncoded: false)])
     }

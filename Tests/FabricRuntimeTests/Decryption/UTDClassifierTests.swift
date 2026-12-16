@@ -49,13 +49,10 @@ struct UTDClassifierTests {
     /// Each fact decides the reason in its turn of the precedence; with membership or the device's age unknown
     /// the reason is `unknown`, not `keyNotYetReceived`.
     @Test(arguments: cases) func classifierPicksTheReasonItsPrecedenceNames(_ classification: Case) {
-        // Arrange
         let facts = classification.facts
 
-        // Act
         let reason = UTDClassifier.classify(facts)
 
-        // Assert
         #expect(reason == classification.reason)
     }
 }

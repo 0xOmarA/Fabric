@@ -53,14 +53,12 @@ struct PageTests {
     /// Ten numbers in pages of the default four list every number once, in order, each page but the last with a
     /// cursor, and the last with none.
     @Test func pagesListEveryNumberOnceAcrossPages() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
         var arguments = #"{"from":0,"count":10}"#
         var pages: [[Int64]] = []
         var cursors: [String?] = []
 
-        // Act
         for _ in 0..<3 {
             let page = await server.callTool(try AccessWorld.call("number_pages", arguments), for: AccessWorld.peer())
             pages.append(Self.numbers(page))
@@ -68,7 +66,6 @@ struct PageTests {
             arguments = #"{"from":0,"count":10,"cursor":"\#(Self.cursor(page) ?? "")"}"#
         }
 
-        // Assert
         #expect(pages == [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9]])
         #expect(cursors.map { $0 != nil } == [true, true, false])
         await world.finish()
@@ -78,7 +75,6 @@ struct PageTests {
     /// `cursor_invalid`, never another page. The changed character is the ninth, inside the ciphertext: the last
     /// character of base64url may carry spare bits a decoder drops, so changing it may change nothing.
     @Test func cursorOfAnotherClientOrFiltersOrChangedCiphertextIsInvalid() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
         let first = await server.callTool(try AccessWorld.call("number_pages", #"{"from":0,"count":10}"#), for: AccessWorld.peer())
@@ -86,7 +82,6 @@ struct PageTests {
         let position = cursor.index(cursor.startIndex, offsetBy: 8)
         let tampered = String(cursor[..<position]) + (cursor[position] == "A" ? "B" : "A") + String(cursor[cursor.index(after: position)...])
 
-        // Act
         let codes = [
             await server.callTool(
                 try AccessWorld.call("number_pages", #"{"from":0,"count":10,"cursor":"\#(cursor)"}"#), for: AccessWorld.peer("other", connection: 2)
@@ -95,7 +90,6 @@ struct PageTests {
             await server.callTool(try AccessWorld.call("number_pages", #"{"from":0,"count":10,"cursor":"\#(tampered)"}"#), for: AccessWorld.peer()).errorCode,
         ]
 
-        // Assert
         #expect(codes == ["cursor_invalid", "cursor_invalid", "cursor_invalid"])
         await world.finish()
     }
@@ -103,18 +97,15 @@ struct PageTests {
     /// A page whose items would pass the 48,000-character budget stops at the last item that fits, at least one, and
     /// its cursor starts the next page at the first item left out.
     @Test func pageStopsAtTheResultLimitWithTheCursorOfTheLastItemKept() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
         let wide = #"{"from":0,"count":5,"width":15000,"limit":5}"#
 
-        // Act
         let first = await server.callTool(try AccessWorld.call("number_pages", wide), for: AccessWorld.peer())
         let next = await server.callTool(
             try AccessWorld.call("number_pages", #"{"from":0,"count":5,"width":15000,"limit":5,"cursor":"\#(Self.cursor(first) ?? "")"}"#),
             for: AccessWorld.peer())
 
-        // Assert
         #expect(Self.numbers(first) == [0, 1, 2])
         #expect(Self.numbers(next) == [3, 4])
         #expect(Self.cursor(next) == nil)
@@ -124,16 +115,13 @@ struct PageTests {
     /// `limit` above the tool's maximum is `invalid_argument` at `/limit`, and the listed schema states the tool's own
     /// bounds and default for it beside `cursor`.
     @Test func limitFollowsTheToolsPageSize() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
         let catalog = try AccessCatalog { NumberPages.self }
 
-        // Act
         let tooMany = await server.callTool(try AccessWorld.call("number_pages", #"{"from":0,"count":10,"limit":11}"#), for: AccessWorld.peer())
         let schema = try #require(catalog.tool(named: "number_pages")?.descriptor.inputSchema)
 
-        // Assert
         #expect(tooMany.errorCode == "invalid_argument")
         #expect(tooMany.errorMember("path") == "/limit")
         guard case .object(let root) = schema, case .object(let properties)? = root["properties"], case .object(let limit)? = properties["limit"] else {
@@ -150,14 +138,12 @@ struct PageTests {
     /// A token opens only for the client, account and use it was sealed for: another client's key, another account's
     /// keys or another tool's use is `cursor_invalid`.
     @Test func tokenIsBoundToClientAccountAndTool() async throws {
-        // Arrange
         let keys = try await FixedKeys().keys(for: AccessWorld.aliceKey)
         let tokens = AccessTokens(client: AccessWorld.client, account: AccessWorld.aliceKey, keys: keys)
         let sealed = try tokens.seal(NumberPosition(next: 3), for: .pageCursor("number_pages")).text
         let otherClient = AccessTokens(client: ClientKey(sha256Digest: Array(repeating: 9, count: 32)), account: AccessWorld.aliceKey, keys: keys)
         let otherAccount = AccessTokens(client: AccessWorld.client, account: AccessWorld.bobKey, keys: try await FixedKeys().keys(for: AccessWorld.bobKey))
 
-        // Act
         let opened = try tokens.open(sealed, as: NumberPosition.self, for: .pageCursor("number_pages"))
         let refusals = [
             Result { () throws(ToolError) in try otherClient.open(sealed, as: NumberPosition.self, for: .pageCursor("number_pages")) },
@@ -165,7 +151,6 @@ struct PageTests {
             Result { () throws(ToolError) in try tokens.open(sealed, as: NumberPosition.self, for: .pageCursor("other_pages")) },
         ]
 
-        // Assert
         let errors: [ToolError] = refusals.compactMap { result -> ToolError? in
             guard case .failure(let error) = result else {
                 return nil

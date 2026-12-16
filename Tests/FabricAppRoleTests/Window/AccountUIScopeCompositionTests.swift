@@ -33,7 +33,6 @@ struct AccountUIScopeCompositionTests {
     /// the window shows it: every one of A's goes (the late read and the late re-authentication show nothing, Settings
     /// drops A's panes), the window moves on to B, and none of B's closes.
     @Test func everyKindOfAccountUIOfALeavingAccountGoesAndTheOtherAccountsStays() async throws {
-        // Arrange
         let others = WindowAccountSwitchTests.others
         let kept = SignedOutAccountCompositionTests.file("$kept:fabric.test", media: "kept", in: try RoomId("!room0:fabric.test"))
         let open = try await OpenWindow.launch(rooms: 2, messages: 1, extra: [kept]) { scene, _ in
@@ -110,7 +109,6 @@ struct AccountUIScopeCompositionTests {
             window.statistics.sourcesShown, second.ui.inFlight
         )
 
-        // Act
         try await SignedOutAccountCompositionTests.retireTheSecondAccount(in: open)
         await open.scene.settle { window.session?.surface.key == open.account.key }
         sourceGate.release()
@@ -133,7 +131,6 @@ struct AccountUIScopeCompositionTests {
         )
         await open.close()
 
-        // Assert
         #expect(
             Set(before.0) == [
                 .mediaViewers, .callSurfaces, .composerSuggestions, .sourceWindow, .verification, .question, .form, .detailsSheet, .profileCard,
@@ -176,7 +173,6 @@ struct AccountUIScopeCompositionTests {
     /// shows the first account under a new identity, so nothing typed for the second account reaches the first's model,
     /// whose own pane has no sheet; the rows stay without the second account once the registry cannot be read.
     @Test func settingsDropsADepartedAccountsPanesAndSheetsAtOnce() async throws {
-        // Arrange
         let open = try await WindowAccountSwitchTests.launch()
         let window = open.window
         let model = window.settingsModel
@@ -189,7 +185,6 @@ struct AccountUIScopeCompositionTests {
         second.form.showPasswordSheet(.editing(newPassword: nil, other: nil))
         let before = (model.chosenAccount?.key, SettingsColumnIdentity(row: model.pane.row, account: model.chosenAccount?.key))
 
-        // Act
         try await SignedOutAccountCompositionTests.retireTheSecondAccount(in: open)
         let after = (
             second.privacy.sheet, second.form.passwordSheet, panes.accountModels(AppScene.secondAccount) == nil, model.accounts.map(\.key),
@@ -202,7 +197,6 @@ struct AccountUIScopeCompositionTests {
         try UnreadableRegistry.restore(under: open.scene.paths)
         await open.close()
 
-        // Assert
         #expect(before.0 == AppScene.secondAccount)
         #expect(after.0 == nil)
         #expect(after.1 == nil)
@@ -219,7 +213,6 @@ struct AccountUIScopeCompositionTests {
     /// late navigation or a leave's late confirmation of the second account leaves the first account's room and composer
     /// in place, and the window refuses to show the departed session itself (its room list stays out of the sidebar).
     @Test func aHiddenOrDepartedSessionDrawsNothingIntoTheWindow() async throws {
-        // Arrange
         let open = try await WindowAccountSwitchTests.launch()
         let window = open.window
         let others = WindowAccountSwitchTests.others
@@ -231,7 +224,6 @@ struct AccountUIScopeCompositionTests {
         await open.scene.settle { window.session === first && window.timeline.model?.room == open.rooms[0] }
         let composer = window.pane.composer
 
-        // Act
         second.show(others[1], anchor: .liveEnd, thread: .main)
         let hiddenShow = (window.timeline.model?.room, window.pane.composer === composer, second.shownRoom)
         second.showNoRoom()
@@ -245,7 +237,6 @@ struct AccountUIScopeCompositionTests {
         let refused = (shownAgain, window.sidebar.shown === first.sidebar, window.statistics.departedSessionsRefused)
         await open.close()
 
-        // Assert
         #expect(hiddenShow.0 == open.rooms[0])
         #expect(hiddenShow.1)
         #expect(hiddenShow.2 == others[0])
@@ -263,7 +254,6 @@ struct AccountUIScopeCompositionTests {
     /// second account leaving while it shows
     /// takes it down, and it is asked again naming only the first, whose answer decides.
     @Test func theQuitAlertIsAskedAgainWhenAnAccountItNamesLeaves() async throws {
-        // Arrange
         let open = try await WindowAccountSwitchTests.launch()
         let window = open.window
         try #require(open.composition.agentStatus).record(.needsApproval)
@@ -272,7 +262,6 @@ struct AccountUIScopeCompositionTests {
         let first = try #require(window.quitSheet)
         let named = Self.named(by: first)
 
-        // Act
         try await SignedOutAccountCompositionTests.retireTheSecondAccount(in: open)
         await open.scene.settle { window.statistics.quitSheets == 2 && window.quitSheet != nil }
         let again = window.quitSheet.map(Self.named(by:))
@@ -281,7 +270,6 @@ struct AccountUIScopeCompositionTests {
         let decision = await open.scene.result(of: asking)
         await open.close()
 
-        // Assert
         #expect(Set(named) == [open.account.key, AppScene.secondAccount])
         #expect(again == [open.account.key])
         #expect(withdrawn == .decided(.cancel))
@@ -292,7 +280,6 @@ struct AccountUIScopeCompositionTests {
     /// before the alert shows: its scope is dead, so the alert naming it is refused before it shows, and the alert that
     /// shows names only the first account, whose answer decides.
     @Test func theQuitAlertNamesNoAccountThatLeftWhileItWasPrepared() async throws {
-        // Arrange
         let open = try await WindowAccountSwitchTests.launch()
         let window = open.window
         try #require(open.composition.agentStatus).record(.needsApproval)
@@ -304,7 +291,6 @@ struct AccountUIScopeCompositionTests {
         let asking = open.scene.begin("test.confirmQuit") { await open.composition.confirmQuit() }
         await open.scene.settle { gate.waiting == 1 }
 
-        // Act
         try await SignedOutAccountCompositionTests.retireTheSecondAccount(in: open)
         gate.release()
         await open.scene.settle { window.quitSheet != nil }
@@ -313,7 +299,6 @@ struct AccountUIScopeCompositionTests {
         let decision = await open.scene.result(of: asking)
         await open.close()
 
-        // Assert
         #expect(shown.0 == [open.account.key])
         #expect(shown.1 == 2)
         #expect(shown.2 == [open.account.key])
@@ -325,7 +310,6 @@ struct AccountUIScopeCompositionTests {
     /// field is empty, names no account and reads nothing of the removed account's store, and the rail names no one: the
     /// account tile has no letter, tooltip or VoiceOver label, and the own avatar no name and no presence.
     @Test func theShownAccountsSearchGoesTheMomentItLeaves() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1) { scene, _ in
             let second = try await scene.signInSecondAccount()
             try await scene.join(
@@ -350,7 +334,6 @@ struct AccountUIScopeCompositionTests {
         await open.scene.settle { rail.profileTile.presence != nil }
         let before = (search.isOpen, field.field.stringValue, field.driver.feeds.directory != nil, Self.railNames(rail))
 
-        // Act
         _ = try await registry.transition(open.account.key, from: row.sequence, to: .retired(.sealingKeyLost))
         await open.scene.settle { gate.waiting == 1 && window.signedInAccounts.map(\.key) == [AppScene.secondAccount] }
         let held = (
@@ -362,7 +345,6 @@ struct AccountUIScopeCompositionTests {
         await open.scene.settle { window.session?.surface.key == AppScene.secondAccount }
         await open.close()
 
-        // Assert
         #expect(before.0)
         #expect(before.1 == "message")
         #expect(before.2)
@@ -406,7 +388,6 @@ struct AccountUIScopeCompositionTests {
     /// account, which shows its own copy of it (the same room ID), closes the second account's details sheet, since it
     /// shows that account's notification level, star and settings, never the first's.
     @Test func anotherAccountsDetailsOfTheSameRoomCloseWhenTheWindowSwitches() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let open = try await OpenWindow.launch(rooms: 2, messages: 1) { scene, _ in
             let second = try await scene.signInSecondAccount()
@@ -421,14 +402,12 @@ struct AccountUIScopeCompositionTests {
         await open.scene.settle { window.details.form == .sheet }
         let opened = (window.details.account, window.details.room)
 
-        // Act
         try await WindowAccountSwitchTests.choose(open.account.key, in: open)
         await open.scene.settle { window.session?.surface.key == open.account.key && window.session?.shownRoom == room }
         await open.commandsSettled()
         let after = (window.details.form, window.details.account)
         await open.close()
 
-        // Assert
         #expect(opened.0 == AppScene.secondAccount)
         #expect(opened.1 == room)
         #expect(after.0 == DetailsForm.none)
@@ -439,7 +418,6 @@ struct AccountUIScopeCompositionTests {
     /// the first one's session kept and closes its own surface, so the account has one surface, one session and one set
     /// of helpers, and both navigations show that session.
     @Test func twoConcurrentOpensOfOneAccountKeepOneSurface() async throws {
-        // Arrange
         let open = try await WindowAccountSwitchTests.launch()
         let window = open.window
         let census = try #require(open.composition.process?.environment.resources)
@@ -458,7 +436,6 @@ struct AccountUIScopeCompositionTests {
             }
         }
 
-        // Act
         window.navigate(to: .room(AppScene.secondAccount, .room(WindowAccountSwitchTests.others[0]), via: []))
         await open.scene.settle { gate.waiting == 1 }
         window.navigate(to: .room(AppScene.secondAccount, .room(WindowAccountSwitchTests.others[1]), via: []))
@@ -473,7 +450,6 @@ struct AccountUIScopeCompositionTests {
         )
         await open.close()
 
-        // Assert
         #expect(after.0 == 2)
         #expect(after.1 == 2)
         #expect(after.2 == 0)
@@ -484,7 +460,6 @@ struct AccountUIScopeCompositionTests {
     /// The registry cannot be read once the second account's surface opened: the open is not confirmed, so its surface
     /// closes, no session is kept or shown, and the navigation says the accounts cannot be read; the first account stays.
     @Test func anOpenTheRegistryCannotConfirmAgainKeepsNoSurface() async throws {
-        // Arrange
         let open = try await WindowAccountSwitchTests.launch()
         let window = open.window
         let census = try #require(open.composition.process?.environment.resources)
@@ -495,7 +470,6 @@ struct AccountUIScopeCompositionTests {
             }
         }
 
-        // Act
         window.navigate(to: .room(AppScene.secondAccount, .room(WindowAccountSwitchTests.others[0]), via: []))
         await open.scene.settle { window.statistics.unreadableAccountRefusals == 1 }
         await open.commandsSettled()
@@ -506,7 +480,6 @@ struct AccountUIScopeCompositionTests {
         try UnreadableRegistry.restore(under: paths)
         await open.close()
 
-        // Assert
         #expect(after.0 == [open.account.key])
         #expect(after.1 == 1)
         #expect(after.2 == 1)
@@ -520,7 +493,6 @@ struct AccountUIScopeCompositionTests {
     /// and says nothing; nothing of the account is shown, and the window shows the first account, with one surface and
     /// one set of helpers.
     @Test func anOpenThatLostHandsBackNoSessionDroppedWhileItsSurfaceClosed() async throws {
-        // Arrange
         let open = try await WindowAccountSwitchTests.launch()
         let window = open.window
         let census = try #require(open.composition.process?.environment.resources)
@@ -551,7 +523,6 @@ struct AccountUIScopeCompositionTests {
         opening.release()
         await open.scene.settle { closing.waiting == 1 }
 
-        // Act
         try await SignedOutAccountCompositionTests.retireTheSecondAccount(in: open)
         await open.scene.settle { window.session?.surface.key == open.account.key }
         closing.release()
@@ -564,7 +535,6 @@ struct AccountUIScopeCompositionTests {
         )
         await open.close()
 
-        // Assert
         #expect(after.0 == open.account.key)
         #expect(after.1 == 0)
         #expect(after.2 == [open.account.key])

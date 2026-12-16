@@ -24,7 +24,6 @@ struct ServerSearchIntegrationTests {
     /// caught: a merge that re-sorts the local hits or puts a server-only hit among them.
     @Test func mergedLocalAndServerResultsLabelledAndDeduped() async throws {
         try await ScenarioServer.with(.standard) { server, _ in
-            // Arrange
             let alice = try await server.registerUser(prefix: "alice")
             let executor = try EndpointExecutor(server: server)
             let room = try await executor.expect(CreateRoom(request: CreateRoomRequest(name: "Budgets", preset: .privateChat)), as: alice).roomId
@@ -57,7 +56,6 @@ struct ServerSearchIntegrationTests {
             let session = SearchSession(readers: local.readers, damage: IgnoredDamage())
             let source = TuwunelServerSearch(executor: executor, account: alice, local: local)
 
-            // Act
             guard case .page(let page) = try await session.firstPage(SearchQuery(text: UserText("budget review"), scope: .account, sequence: 1)) else {
                 throw SearchIntegrationError.superseded
             }
@@ -82,7 +80,6 @@ struct ServerSearchIntegrationTests {
             let labels = SearchMerge.labels(of: serverHits, against: page.hits)
             await local.close()
 
-            // Assert
             #expect(Set(page.hits.map(\.event)) == Set(sent.suffix(6) + [sticker]))
             #expect(eligible == [room])
             #expect(Set(serverResults.map(\.event)) == Set(sent))

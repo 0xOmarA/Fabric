@@ -10,7 +10,6 @@ struct ReceiptReaderGalleryTests {
     /// Twenty-five readers remain reachable before and after the receipt status adds Reload.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func theReaderListMakesRoomForItsActions(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let parentHeight: CGFloat = 480
         let native = try #require(NSAppearance(named: appearance.appearance))
         let rows = Readers()
@@ -44,7 +43,6 @@ struct ReceiptReaderGalleryTests {
             subtitle: nil, close: close, body: body, titleGap: 20, notice: nil, leading: nil, actions: [done])
         table.reloadData()
 
-        // Act
         list.fit(in: root, parentHeight: parentHeight)
         let restHeight = root.fittingSize.height
         let restViewport = list.visibleHeight
@@ -76,7 +74,6 @@ struct ReceiptReaderGalleryTests {
             try GalleryOutput.settings.save(picture, as: "seen-by-\(state)-\(appearance)")
         }
 
-        // Assert
         #expect(restHeight <= parentHeight && arrivalSize.height <= parentHeight)
         #expect(arrivalViewport > 0 && arrivalViewport < restViewport)
         #expect(arrivalSize.width == ReceiptReaderList.sheetWidth)

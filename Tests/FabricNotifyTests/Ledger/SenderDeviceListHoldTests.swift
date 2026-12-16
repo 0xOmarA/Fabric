@@ -57,7 +57,6 @@ struct SenderDeviceListHoldTests {
     /// once her list settles with a device of no cross-signing identity, the change of her trust inputs posts it with its
     /// text, as its only notification.
     @Test func catchUpMessageWaitsForTheSenderDeviceList() async throws {
-        // Arrange
         let fixture = try await Self.prepared()
         fixture.authenticity.setListAwaitingQuery(of: Self.carol, true)
         let event = try await fixture.decryptedEvent("$c1", in: Self.room, from: Self.carol, authenticity: .notCrossSigned, content: Self.secret)
@@ -67,12 +66,10 @@ struct SenderDeviceListHoldTests {
         fixture.authenticity.set(try #require(try await fixture.eventNid(event.id)), .identitylessDevice)
         fixture.authenticity.setListAwaitingQuery(of: Self.carol, false)
 
-        // Act
         try await fixture.trustChanged(of: Self.carol, touching: event.id)
         let shown = try await fixture.shownText()
         let present = try await fixture.presentedNotification(of: event.id)
 
-        // Assert
         #expect(held?.arrival == .catchUp)
         #expect(held?.state == .awaitingContext)
         #expect(whileHeld == nil)
@@ -86,7 +83,6 @@ struct SenderDeviceListHoldTests {
     /// The held catch-up mention has a context grace even though carol's list never settles; its expiry posts the
     /// sentence, with the episode's sound the ranking gave it.
     @Test func heldCatchUpMessageTakesTheSentenceWhenTheGraceExpires() async throws {
-        // Arrange
         let fixture = try await Self.prepared()
         fixture.authenticity.setListAwaitingQuery(of: Self.carol, true)
         let event = try await fixture.decryptedEvent("$c1", in: Self.room, from: Self.carol, authenticity: .notCrossSigned, content: Self.mention)
@@ -95,11 +91,9 @@ struct SenderDeviceListHoldTests {
         let stillHeld = try await fixture.candidate(Self.room, event.id)?.state
         let graces = try await Self.ownerDeadlines(fixture)
 
-        // Act
         try await Self.expire(graces, in: fixture)
         let shown = try await fixture.shownText()
 
-        // Assert
         #expect(stillHeld == .awaitingContext)
         #expect(graces.count == 1)
         guard case .contextGrace? = graces.first else {
@@ -116,13 +110,11 @@ struct SenderDeviceListHoldTests {
     /// ranking is the one it would be without the wait: carol's mention, the newest and so the best of the room, takes
     /// the episode's sound, so dave's is silent and carol's sounds when her settled list posts it.
     @Test func catchUpBatchIsNotHeldBackByOneSendersList() async throws {
-        // Arrange
         let fixture = try await Self.prepared()
         fixture.authenticity.setListAwaitingQuery(of: Self.carol, true)
         let early = try await fixture.decryptedEvent("$d1", in: Self.room, from: Self.dave, authenticity: .identitylessDevice, content: Self.mention)
         let late = try await fixture.decryptedEvent("$c1", in: Self.room, from: Self.carol, authenticity: .notCrossSigned, content: Self.mention)
 
-        // Act
         try await fixture.sync(Self.room, [early, late], origin: LedgerOrigins.catchUp())
         let daves = try await fixture.presentedNotification(of: early.id)
         let carolsWhileHeld = try await fixture.presentedNotification(of: late.id)
@@ -132,7 +124,6 @@ struct SenderDeviceListHoldTests {
         try await fixture.trustChanged(of: Self.carol, touching: late.id)
         let carols = try await fixture.presentedNotification(of: late.id)
 
-        // Assert
         #expect(try await fixture.candidate(Self.room, early.id)?.state == .shown(.individual))
         #expect(carolsState == .awaitingContext)
         #expect(carolsWhileHeld == nil)
@@ -152,7 +143,6 @@ struct SenderDeviceListHoldTests {
     /// carol's held mention took the episode's sound, but the transaction that settles her list also posts dave's live
     /// mention, which sounds: carol's is posted silently beside it, so the transaction sounds once.
     @Test func heldGrantYieldsItsSoundToALivePresentOfItsTransaction() async throws {
-        // Arrange
         let fixture = try await Self.prepared()
         fixture.authenticity.setListAwaitingQuery(of: Self.carol, true)
         let held = try await fixture.decryptedEvent("$c1", in: Self.room, from: Self.carol, authenticity: .notCrossSigned, content: Self.mention)
@@ -162,14 +152,12 @@ struct SenderDeviceListHoldTests {
         fixture.authenticity.setListAwaitingQuery(of: Self.carol, false)
         let live = TestEvent.text("$d2", from: Self.dave, "hello", mentions: [LedgerFixture.me])
 
-        // Act
         try await fixture.sync(Self.room, [live], origin: LedgerOrigins.live(since: "s2")) { txn throws(StoreFailure) in
             try txn.execute(TestEventWrite.touch, carolsNid, effect: .changes([.trust: [.user(Self.carol)]]))
         }
         let carols = try await fixture.presentedNotification(of: held.id)
         let daves = try await fixture.presentedNotification(of: live.id)
 
-        // Assert
         #expect(try await fixture.candidate(Self.room, held.id)?.state == .shown(.individual))
         #expect(daves?.request?.sound == .standard)
         #expect(carols?.request?.sound == NotificationSound.none)
@@ -180,7 +168,6 @@ struct SenderDeviceListHoldTests {
     /// room, takes the episode's sound and is posted at once: carol's held grant was not given the sound, so it is
     /// posted silently when her list settles, and the catch-up sounds once.
     @Test func heldGrantThatWasNotGivenTheSoundIsPostedSilently() async throws {
-        // Arrange
         let fixture = try await Self.prepared()
         fixture.authenticity.setListAwaitingQuery(of: Self.carol, true)
         let early = try await fixture.decryptedEvent("$c1", in: Self.room, from: Self.carol, authenticity: .notCrossSigned, content: Self.mention)
@@ -191,11 +178,9 @@ struct SenderDeviceListHoldTests {
         fixture.authenticity.set(try #require(try await fixture.eventNid(early.id)), .identitylessDevice)
         fixture.authenticity.setListAwaitingQuery(of: Self.carol, false)
 
-        // Act
         try await fixture.trustChanged(of: Self.carol, touching: early.id)
         let carols = try await fixture.presentedNotification(of: early.id)
 
-        // Assert
         #expect(carolsState == .awaitingContext)
         #expect(daves?.request?.sound == .standard)
         #expect(try await fixture.candidate(Self.room, early.id)?.state == .shown(.individual))
@@ -209,7 +194,6 @@ struct SenderDeviceListHoldTests {
     /// so her mention takes a late-highlight slot without the spent sound and is held. Released by her settled list, it
     /// is posted silently.
     @Test func heldLateHighlightWithoutTheSoundIsPostedSilently() async throws {
-        // Arrange
         let fixture = try await Self.prepared()
         try await Self.mentionsOnlyEncrypted(fixture)
         fixture.authenticity.setListAwaitingQuery(of: Self.carol, true)
@@ -225,11 +209,9 @@ struct SenderDeviceListHoldTests {
         fixture.authenticity.set(try #require(try await fixture.eventNid(event)), .identitylessDevice)
         fixture.authenticity.setListAwaitingQuery(of: Self.carol, false)
 
-        // Act
         try await fixture.trustChanged(of: Self.carol, touching: event)
         let carols = try await fixture.presentedNotification(of: event)
 
-        // Assert
         #expect(davesPresent?.request?.sound == .standard)
         #expect(held == .awaitingContext)
         #expect(episodes.map(\.individualUsed) == [2])
@@ -242,7 +224,6 @@ struct SenderDeviceListHoldTests {
     /// Two catch-up episodes each hold one mention of carol's with its episode's sound; one settled list releases both
     /// in one transaction, which sounds once: one of them sounds and the other is posted silently.
     @Test func heldGrantsReleasedTogetherSoundOnce() async throws {
-        // Arrange
         let fixture = try await Self.prepared()
         fixture.authenticity.setListAwaitingQuery(of: Self.carol, true)
         let first = try await fixture.decryptedEvent("$c1", in: Self.room, from: Self.carol, authenticity: .notCrossSigned, content: Self.mention)
@@ -255,11 +236,9 @@ struct SenderDeviceListHoldTests {
         }
         fixture.authenticity.setListAwaitingQuery(of: Self.carol, false)
 
-        // Act
         try await fixture.trustChanged(of: Self.carol, touching: first.id)
         let presents = [try await fixture.presentedNotification(of: first.id), try await fixture.presentedNotification(of: second.id)]
 
-        // Assert
         #expect(held == [.awaitingContext, .awaitingContext])
         #expect(presents.compactMap(\.self).count == 2)
         #expect(presents.filter { $0?.request?.sound == .standard }.count == 1)
@@ -271,7 +250,6 @@ struct SenderDeviceListHoldTests {
     /// a new catch-up episode, whose sound goes to dave's mention: carol's is posted silently beside it, so the
     /// transaction sounds once.
     @Test func heldGrantYieldsItsSoundToACatchUpPresentOfItsTransaction() async throws {
-        // Arrange
         let fixture = try await Self.prepared()
         fixture.authenticity.setListAwaitingQuery(of: Self.carol, true)
         let held = try await fixture.decryptedEvent("$c1", in: Self.room, from: Self.carol, authenticity: .notCrossSigned, content: Self.mention)
@@ -281,14 +259,12 @@ struct SenderDeviceListHoldTests {
         fixture.authenticity.setListAwaitingQuery(of: Self.carol, false)
         let daves = try await fixture.decryptedEvent("$d2", in: Self.room, from: Self.dave, authenticity: .identitylessDevice, content: Self.mention)
 
-        // Act
         try await fixture.sync(Self.room, [daves], origin: LedgerOrigins.catchUp(since: "s2")) { txn throws(StoreFailure) in
             try txn.execute(TestEventWrite.touch, carolsNid, effect: .changes([.trust: [.user(Self.carol)]]))
         }
         let carols = try await fixture.presentedNotification(of: held.id)
         let davesPresent = try await fixture.presentedNotification(of: daves.id)
 
-        // Assert
         #expect(try await fixture.candidate(Self.room, held.id)?.state == .shown(.individual))
         #expect(try await fixture.candidate(Self.room, daves.id)?.state == .shown(.individual))
         #expect(davesPresent?.request?.sound == .standard)
@@ -301,7 +277,6 @@ struct SenderDeviceListHoldTests {
     /// eight catch-up messages, three take the room's individual slots and five join its summary, and her list is read
     /// three times.
     @Test func rankingReadsTheSenderListOnlyForIndividualGrants() async throws {
-        // Arrange
         let fixture = try await Self.prepared()
         var events: [TestEvent] = []
         for index in 0..<8 {
@@ -309,11 +284,9 @@ struct SenderDeviceListHoldTests {
         }
         let before = fixture.authenticity.listReads
 
-        // Act
         try await fixture.sync(Self.room, events, origin: LedgerOrigins.catchUp())
         let reads = fixture.authenticity.listReads - before
 
-        // Assert
         let states = try await fixture.candidates(Self.room).map(\.state)
         #expect(states.filter { $0 == .shown(.individual) }.count == 3)
         #expect(states.filter { $0 == .summarised }.count == 5)
@@ -325,7 +298,6 @@ struct SenderDeviceListHoldTests {
     /// (PN 1.7.5): dave's mention, whose key arrives while the episode is still open, joins the room's summary instead of
     /// taking a fourth, and once carol's list settles the room has exactly 3 individual presents.
     @Test func heldCatchUpGrantsCountAgainstTheRoomAllowance() async throws {
-        // Arrange
         let fixture = try await Self.prepared()
         try await Self.mentionsOnlyEncrypted(fixture)
         fixture.authenticity.setListAwaitingQuery(of: Self.carol, true)
@@ -337,7 +309,6 @@ struct SenderDeviceListHoldTests {
         try await fixture.sync(Self.room, events, limited: true, origin: LedgerOrigins.catchUp())
         let held = try await fixture.candidates(Self.room).filter { $0.state == .awaitingContext }.count
 
-        // Act
         try await fixture.decrypt(Self.room, try EventId("$d1"), type: "m.room.message", content: Self.mention)
         let daves = try await fixture.candidate(Self.room, try EventId("$d1"))
         for index in 0..<3 {
@@ -347,7 +318,6 @@ struct SenderDeviceListHoldTests {
         try await fixture.trustChanged(of: Self.carol, touching: try EventId("$c0"))
         let individual = try await fixture.candidates(Self.room).filter { $0.state == .shown(.individual) }.count
 
-        // Assert
         #expect(held == 3)
         #expect(daves?.state == .summarised)
         #expect(try await fixture.presentedNotification(of: try EventId("$d1")) == nil)
@@ -358,7 +328,6 @@ struct SenderDeviceListHoldTests {
     /// A new owner posts a previous owner's held mention when its restarted grace expires, silently: no owner remembers
     /// the ranking that gave it the episode's sound (CR-W7-12).
     @Test func newOwnerPostsAPreviousOwnersHeldGrantSilently() async throws {
-        // Arrange
         let previous = try await Self.prepared()
         previous.authenticity.setListAwaitingQuery(of: Self.carol, true)
         let event = try await previous.decryptedEvent("$c1", in: Self.room, from: Self.carol, authenticity: .notCrossSigned, content: Self.mention)
@@ -366,11 +335,9 @@ struct SenderDeviceListHoldTests {
         let owner = try await previous.reopened()
         let graces = try await Self.ownerDeadlines(owner)
 
-        // Act
         try await Self.expire(graces, in: owner)
         let present = try await owner.presentedNotification(of: event.id)
 
-        // Assert
         #expect(graces.count == 1)
         #expect(try await owner.candidate(Self.room, event.id)?.state == .shown(.individual))
         #expect(present != nil)
@@ -397,7 +364,6 @@ struct SenderDeviceListHoldTests {
     /// (the late-highlight rule), but its present waits for carol's list; once her list settles with a device of no
     /// cross-signing identity, it is posted with its text and the episode's sound the slot gave it.
     @Test func lateHighlightWaitsForTheSenderDeviceList() async throws {
-        // Arrange
         let fixture = try await Self.prepared()
         let event = try await Self.heldLateHighlight(fixture)
         let held = try await fixture.candidate(Self.room, event)?.state
@@ -406,12 +372,10 @@ struct SenderDeviceListHoldTests {
         fixture.authenticity.set(try #require(try await fixture.eventNid(event)), .identitylessDevice)
         fixture.authenticity.setListAwaitingQuery(of: Self.carol, false)
 
-        // Act
         try await fixture.trustChanged(of: Self.carol, touching: event)
         let shown = try await fixture.shownText()
         let present = try await fixture.presentedNotification(of: event)
 
-        // Assert
         #expect(held == .awaitingContext)
         #expect(whileHeld == nil)
         #expect(episodes.map(\.individualUsed) == [1])
@@ -425,18 +389,15 @@ struct SenderDeviceListHoldTests {
 
     /// The held late highlight has a context grace though carol's list never settles; its expiry posts the sentence.
     @Test func heldLateHighlightTakesTheSentenceWhenTheGraceExpires() async throws {
-        // Arrange
         let fixture = try await Self.prepared()
         let event = try await Self.heldLateHighlight(fixture)
         try await fixture.trustChanged(of: Self.carol, touching: event)
         let stillHeld = try await fixture.candidate(Self.room, event)?.state
         let graces = try await Self.ownerDeadlines(fixture)
 
-        // Act
         try await Self.expire(graces, in: fixture)
         let shown = try await fixture.shownText()
 
-        // Assert
         #expect(stillHeld == .awaitingContext)
         #expect(graces == [.contextGrace(room: try #require(try await fixture.roomNid(Self.room)), event: try #require(try await fixture.eventNid(event)))])
         #expect(try await fixture.candidate(Self.room, event)?.state == .shown(.individual))
@@ -449,16 +410,13 @@ struct SenderDeviceListHoldTests {
     /// re-evaluates every candidate waiting for context, carol's held message among them: while her list still waits,
     /// it stays held and nothing is posted.
     @Test func heldCatchUpMessageStaysHeldThroughAMembershipChange() async throws {
-        // Arrange
         let fixture = try await Self.prepared()
         fixture.authenticity.setListAwaitingQuery(of: Self.carol, true)
         let event = try await fixture.decryptedEvent("$c1", in: Self.room, from: Self.carol, authenticity: .notCrossSigned, content: Self.secret)
         try await fixture.sync(Self.room, [event], origin: LedgerOrigins.catchUp())
 
-        // Act
         try await fixture.resolveLookup(Self.room, of: Self.carol, name: "Carol")
 
-        // Assert
         #expect(try await fixture.candidate(Self.room, event.id)?.state == .awaitingContext)
         #expect(try await fixture.presentedNotification(of: event.id) == nil)
         #expect(try await Self.ownerDeadlines(fixture).count == 1)
@@ -467,19 +425,16 @@ struct SenderDeviceListHoldTests {
 
     /// A change of the room's state re-evaluates carol's held message as a membership change does: it stays held.
     @Test func heldCatchUpMessageStaysHeldThroughARoomStateChange() async throws {
-        // Arrange
         let fixture = try await Self.prepared()
         fixture.authenticity.setListAwaitingQuery(of: Self.carol, true)
         let event = try await fixture.decryptedEvent("$c1", in: Self.room, from: Self.carol, authenticity: .notCrossSigned, content: Self.secret)
         try await fixture.sync(Self.room, [event], origin: LedgerOrigins.catchUp())
         let nid = try #require(try await fixture.eventNid(event.id))
 
-        // Act
         try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in
             try txn.execute(TestEventWrite.touch, nid, effect: .changes([.roomState: [.room(Self.room)]]))
         }
 
-        // Assert
         #expect(try await fixture.candidate(Self.room, event.id)?.state == .awaitingContext)
         #expect(try await fixture.presentedNotification(of: event.id) == nil)
         await fixture.release()
@@ -488,7 +443,6 @@ struct SenderDeviceListHoldTests {
     /// Decryption marks in the room while carol's list waits leave her held message held: another event's decryption,
     /// and her own message's (a better session for it, say), which re-evaluates it.
     @Test func heldCatchUpMessageStaysHeldThroughDecryptionMarks() async throws {
-        // Arrange
         let fixture = try await Self.prepared()
         fixture.authenticity.setListAwaitingQuery(of: Self.carol, true)
         let event = try await fixture.decryptedEvent("$c1", in: Self.room, from: Self.carol, authenticity: .notCrossSigned, content: Self.secret)
@@ -496,12 +450,10 @@ struct SenderDeviceListHoldTests {
         try await fixture.sync(Self.room, [.encrypted("$d1", from: Self.dave)], origin: LedgerOrigins.live(since: "s2"))
         fixture.authenticity.set(try #require(try await fixture.eventNid(try EventId("$d1"))), .identitylessDevice)
 
-        // Act
         try await fixture.decrypt(Self.room, try EventId("$d1"), type: "m.room.message", content: Self.secret)
         let afterOther = try await fixture.candidate(Self.room, event.id)?.state
         try await fixture.decrypt(Self.room, event.id, type: "m.room.message", content: Self.secret)
 
-        // Assert
         #expect(afterOther == .awaitingContext)
         #expect(try await fixture.candidate(Self.room, event.id)?.state == .awaitingContext)
         #expect(try await fixture.presentedNotification(of: event.id) == nil)
@@ -511,7 +463,6 @@ struct SenderDeviceListHoldTests {
     /// "Notifications on this Mac" switched off while carol's message is held: once her list settles, the held grant
     /// is suppressed rather than posted.
     @Test func heldCatchUpMessageIsSuppressedWhenDeliveryWasSwitchedOff() async throws {
-        // Arrange
         let fixture = try await Self.prepared()
         fixture.authenticity.setListAwaitingQuery(of: Self.carol, true)
         let event = try await fixture.decryptedEvent("$c1", in: Self.room, from: Self.carol, authenticity: .notCrossSigned, content: Self.secret)
@@ -522,10 +473,8 @@ struct SenderDeviceListHoldTests {
         fixture.authenticity.set(try #require(try await fixture.eventNid(event.id)), .identitylessDevice)
         fixture.authenticity.setListAwaitingQuery(of: Self.carol, false)
 
-        // Act
         try await fixture.trustChanged(of: Self.carol, touching: event.id)
 
-        // Assert
         #expect(try await fixture.candidate(Self.room, event.id)?.state == .suppressed(.deviceDeliveryOff))
         #expect(try await fixture.presentedNotification(of: event.id) == nil)
         await fixture.release()
@@ -534,15 +483,12 @@ struct SenderDeviceListHoldTests {
     /// A catch-up message from carol whose list is settled is posted in the response's own transaction, with the
     /// sentence its `notCrossSigned` reading gives.
     @Test func catchUpMessageFromASettledListIsNotDelayed() async throws {
-        // Arrange
         let fixture = try await Self.prepared()
         let event = try await fixture.decryptedEvent("$c1", in: Self.room, from: Self.carol, authenticity: .notCrossSigned, content: Self.secret)
 
-        // Act
         try await fixture.sync(Self.room, [event], origin: LedgerOrigins.catchUp())
         let shown = try await fixture.shownText()
 
-        // Assert
         #expect(try await fixture.candidate(Self.room, event.id)?.state == .shown(.individual))
         #expect(shown == "message: secret plans")
         #expect(try await Self.ownerDeadlines(fixture).isEmpty)
@@ -553,7 +499,6 @@ struct SenderDeviceListHoldTests {
     /// trust change while the list still waits nor a resolved sender name posts its content; once her list settles with
     /// a device of no cross-signing identity, the update carries the text.
     @Test func placeholderUpdateWaitsForTheSenderDeviceList() async throws {
-        // Arrange
         let fixture = try await Self.prepared()
         let event = try await fixture.shownPlaceholder("$p1", in: Self.room, from: Self.carol)
         fixture.authenticity.setListAwaitingQuery(of: Self.carol, true)
@@ -568,11 +513,9 @@ struct SenderDeviceListHoldTests {
         fixture.authenticity.set(try #require(try await fixture.eventNid(event)), .identitylessDevice)
         fixture.authenticity.setListAwaitingQuery(of: Self.carol, false)
 
-        // Act
         try await fixture.trustChanged(of: Self.carol, touching: event)
         let shown = try await fixture.shownText()
 
-        // Assert
         #expect(held == .placeholderShown)
         #expect(afterKey == "new message")
         #expect(whileHeld == "new message")
@@ -590,7 +533,6 @@ struct SenderDeviceListHoldTests {
     /// The held update's grace expires while carol's list still waits: the update carries the sentence, and the grace
     /// is gone.
     @Test func heldPlaceholderUpdateTakesTheSentenceWhenTheGraceExpires() async throws {
-        // Arrange
         let fixture = try await Self.prepared()
         let event = try await fixture.shownPlaceholder("$p1", in: Self.room, from: Self.carol)
         fixture.authenticity.setListAwaitingQuery(of: Self.carol, true)
@@ -598,11 +540,9 @@ struct SenderDeviceListHoldTests {
         try await fixture.decrypt(Self.room, event, type: "m.room.message", content: Self.secret)
         let graces = try await Self.ownerDeadlines(fixture)
 
-        // Act
         try await Self.expire(graces, in: fixture)
         let shown = try await fixture.shownText()
 
-        // Assert
         #expect(graces.count == 1)
         #expect(try await fixture.candidate(Self.room, event)?.state == .shown(.individual))
         #expect(shown == "message: secret plans")
@@ -613,16 +553,13 @@ struct SenderDeviceListHoldTests {
     /// A placeholder whose key arrives while carol's list is settled is updated in the key's transaction, with the
     /// sentence, and no grace is held for it.
     @Test func placeholderUpdateFromASettledListIsNotDelayed() async throws {
-        // Arrange
         let fixture = try await Self.prepared()
         let event = try await fixture.shownPlaceholder("$p1", in: Self.room, from: Self.carol)
         fixture.authenticity.set(try #require(try await fixture.eventNid(event)), .notCrossSigned)
 
-        // Act
         try await fixture.decrypt(Self.room, event, type: "m.room.message", content: Self.secret)
         let shown = try await fixture.shownText()
 
-        // Assert
         #expect(try await fixture.candidate(Self.room, event)?.state == .shown(.individual))
         #expect(shown == "message: secret plans")
         #expect(try await Self.ownerDeadlines(fixture).isEmpty)
@@ -632,7 +569,6 @@ struct SenderDeviceListHoldTests {
     /// A new owner takes over the update a previous owner held: it finds the decrypted placeholder in the store (and not
     /// the placeholder whose key never came), restarts its grace, and the grace's expiry posts the update.
     @Test func newOwnerTakesOverAHeldPlaceholderUpdate() async throws {
-        // Arrange
         let previous = try await Self.prepared()
         let event = try await previous.shownPlaceholder("$p1", in: Self.room, from: Self.carol)
         _ = try await previous.shownPlaceholder("$p2", in: Self.room, from: Self.dave)
@@ -642,14 +578,12 @@ struct SenderDeviceListHoldTests {
         let owner = try await previous.reopened()
         let before = try await Self.ownerDeadlines(owner)
 
-        // Act
         let ledger = owner.ledger
         try await owner.read { snapshot throws(StoreFailure) in try ledger.adoptHeldUpdates(in: snapshot) }
         let adopted = try await Self.ownerDeadlines(owner)
         try await Self.expire(adopted, in: owner)
         let texts = try await owner.presented().compactMap(\.request?.text)
 
-        // Assert
         #expect(before.isEmpty)
         #expect(adopted == [.updateGrace(room: try #require(try await owner.roomNid(Self.room)), event: try #require(try await owner.eventNid(event)))])
         #expect(try await owner.candidate(Self.room, event)?.state == .shown(.individual))

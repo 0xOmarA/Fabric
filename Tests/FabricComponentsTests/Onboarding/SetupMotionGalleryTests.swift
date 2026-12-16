@@ -9,16 +9,13 @@ import Testing
 struct SetupMotionGalleryTests {
     /// AppKit receives three six-point oscillations in the measured refusal interval.
     @Test func refusalShakesAroundTheRestingFrame() throws {
-        // Arrange
         let host = ProbePage()
         host.wantsLayer = true
 
-        // Act
         SetupPageTransition.shake(host)
         let shake = try #require(host.transitions.animations[SetupPageTransition.shakeKey] as? CAKeyframeAnimation)
         let points = shake.values?.compactMap { ($0 as? NSValue)?.pointValue }.map(\.x)
 
-        // Assert
         #expect(shake.keyPath == "position" && shake.isAdditive)
         #expect(shake.duration == 0.3)
         #expect(points == [0, -6, 6, -6, 6, -6, 6, 0])

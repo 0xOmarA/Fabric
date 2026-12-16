@@ -10,7 +10,6 @@ struct LocaleWireBytesTests {
     /// the `en_US_POSIX` baseline gives, whatever locale the process runs under: the `locale` suite runs
     /// this test under `tr_TR`, `ar_EG` and `fa_IR` (BB-A18, C105).
     @Test func requestsAreLocaleIndependent() throws {
-        // Arrange
         let messages = GetRoomEvents(roomId: try RoomId("!r:s"), dir: .b, limit: 1_234_567)
         let sync = Sync(
             since: try SyncToken("s72594_4483_1934"), fullState: true, serverTimeout: .seconds(30), useStateAfter: false,
@@ -18,10 +17,8 @@ struct LocaleWireBytesTests {
         let notifications = GetNotifications(from: "٣٢", limit: -5)
         let upload = GetContentAuthed(serverName: try ServerName("example.org"), mediaId: "abc", serverTimeout: .milliseconds(1_500_000))
 
-        // Act
         let targets = [messages.target, sync.target, notifications.target, upload.target]
 
-        // Assert
         #expect(
             targets == [
                 "/_matrix/client/v3/rooms/%21r%3As/messages?dir=b&limit=1234567",

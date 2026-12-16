@@ -18,12 +18,10 @@ struct ThreadTimeLabelTests {
     /// and an ordinal day, with the year before this one. Without a known day, or for a day after today, the time stands
     /// alone; another language takes its own month and day.
     @Test func timesCarryTheirDayAsSlacksThreadPaneWritesThem() throws {
-        // Arrange
         let days = [(2026, 12, 5), (2026, 12, 4), (2026, 12, 2), (2026, 11, 29), (2026, 11, 28), (2026, 1, 1), (2025, 10, 31)]
         let english = Locale(identifier: "en_US")
         let yesterday = try DayStamp(year: 2026, month: 12, day: 4)
 
-        // Act
         let labels = try days.map { year, month, day in
             ThreadTimeLabel.text(time: "3:28 PM", day: try DayStamp(year: year, month: month, day: day), today: Self.today, locale: english)
         }
@@ -33,7 +31,6 @@ struct ThreadTimeLabelTests {
         let german = ThreadTimeLabel.text(
             time: "15:28", day: try DayStamp(year: 2026, month: 11, day: 27), today: Self.today, locale: Locale(identifier: "de_DE"))
 
-        // Assert
         #expect(
             labels.map(TranscriptRowTests.withoutIsolates) == [
                 "Today at 3:28 PM", "Yesterday at 3:28 PM", "Wednesday at 3:28 PM", "Sunday at 3:28 PM", "Nov 28th at 3:28 PM", "Jan 1st at 3:28 PM",
@@ -46,7 +43,6 @@ struct ThreadTimeLabelTests {
     /// The tooltip over a message's time is Slack's: today, yesterday, else the short month and an ordinal day (never the
     /// weekday), with the year before this one, at the time with its seconds; without a known day, the time alone.
     @Test func theTimesTooltipNamesItsDayAndSeconds() throws {
-        // Arrange
         let english = Locale(identifier: "en_US")
         let calendar = Calendar.autoupdatingCurrent
         let instant = { (year: Int, month: Int, day: Int) throws -> ServerInstant in
@@ -55,13 +51,11 @@ struct ThreadTimeLabelTests {
         }
         let days = [(2026, 12, 5), (2026, 12, 4), (2026, 12, 2), (2025, 10, 31)]
 
-        // Act
         let tips = try days.map { year, month, day in
             ThreadTimeLabel.tooltip(of: try instant(year, month, day), day: try DayStamp(year: year, month: month, day: day), today: Self.today, locale: english)
         }
         let unknown = ThreadTimeLabel.tooltip(of: try instant(2026, 12, 4), day: nil, today: Self.today, locale: english)
 
-        // Assert
         let plain = { (text: String) in TranscriptRowTests.withoutIsolates(text).replacingOccurrences(of: "\u{202F}", with: " ") }
         #expect(
             tips.map(plain) == ["Today at 4:14:13 PM", "Yesterday at 4:14:13 PM", "Dec 2nd at 4:14:13 PM", "Oct 31st, 2025 at 4:14:13 PM"], "\(tips)")
@@ -72,12 +66,10 @@ struct ThreadTimeLabelTests {
     /// clock minute (and a stamp a little ahead of the clock), then "1 minute ago" and "23 minutes ago"; an hour on, or
     /// without the clock's minute, it names its day again.
     @Test func thePastHourCountsBackInMinutes() {
-        // Arrange
         let english = Locale(identifier: "en_US")
         let now = ServerInstant(milliseconds: 1_800_000_000_000)
         let ages: [Int64] = [0, 59_000, 60_000, 22 * 60_000 + 30_000, 59 * 60_000, 60 * 60_000, -30_000]
 
-        // Act
         let labels = ages.map { age in
             ThreadTimeLabel.text(
                 time: "3:28 PM", day: try? DayStamp(year: 2026, month: 12, day: 5), today: Self.today, locale: english,
@@ -86,7 +78,6 @@ struct ThreadTimeLabelTests {
         let unknown = ThreadTimeLabel.text(
             time: "3:28 PM", day: try? DayStamp(year: 2026, month: 12, day: 5), today: Self.today, locale: english, instant: now, now: nil)
 
-        // Assert
         #expect(
             labels.map(TranscriptRowTests.withoutIsolates) == [
                 "Just now", "1 minute ago", "1 minute ago", "23 minutes ago", "59 minutes ago", "Today at 3:28 PM", "Just now",
@@ -97,7 +88,6 @@ struct ThreadTimeLabelTests {
     /// A message in the thread card names its day beside its sender, on screen and to VoiceOver, as does the account's own
     /// message while it sends; the same message in the conversation shows the time alone, under its day divider.
     @Test func theThreadCardsRowsNameTheirDay() throws {
-        // Arrange
         let message = try TranscriptRowTests.message("$0", from: TranscriptRowTests.alice, at: 0).withHeader {
             $0.day = try? DayStamp(year: 2026, month: 12, day: 4)
         }
@@ -114,14 +104,12 @@ struct ThreadTimeLabelTests {
             TimelineRowLines.drawing(for: item, width: 400, height: 60, context: context, reveal: .resting).time.map { TranscriptRowTests.withoutIsolates($0.text) }
         }
 
-        // Act
         let inThread = time(of: message, in: thread)
         let inConversation = time(of: message, in: main)
         let sending = time(of: echo, in: thread)
         let spoken = TranscriptRowTests.withoutIsolates(TimelineRowDescription(item: message, context: thread).label)
         let spokenInConversation = TranscriptRowTests.withoutIsolates(TimelineRowDescription(item: message, context: main).label)
 
-        // Assert
         #expect(inThread == "Yesterday at 9:00 AM")
         #expect(inConversation == "9:00 AM")
         #expect(sending == "Today at 9:00 AM")

@@ -19,15 +19,12 @@ struct CommandNamingTests {
     /// Each moment the import can run relative to the two reads, and what the lookup must find.
     @Test(arguments: ImportMoment.allCases)
     func commandIsNamedWheneverTheImportRuns(moment: ImportMoment) async throws {
-        // Arrange
         let account = ImportingAccount(command: Self.command, moment: moment)
 
-        // Act
         let named = try await CommandNaming.direct.named(
             inbox: { () async throws(StoreFailure) -> NamedCommand? in account.readInbox() },
             store: { () async throws(StoreFailure) -> NamedCommand? in account.readStore() })
 
-        // Assert
         #expect(named == moment.expected(Self.command))
     }
 }

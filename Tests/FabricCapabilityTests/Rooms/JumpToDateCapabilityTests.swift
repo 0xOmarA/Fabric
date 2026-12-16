@@ -23,7 +23,6 @@ struct JumpToDateCapabilityTests {
     /// Bob's first message and shows it, the jump landing on it.
     @Test func jumpToDateOpensTheTranscriptAtTheFirstMessageOfTheChosenDay() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "History", members: [alice])
@@ -42,7 +41,6 @@ struct JumpToDateCapabilityTests {
             let item = try #require(Self.menuItem(.jumpToDate, in: window.menuBar.menu))
             app.prompts.date = .chosen(day)
 
-            // Act
             let enabled = window.router.validateMenuItem(item)
             await app.act { window.router.jumpToDate(item) }
             try await app.settle("the transcript at Bob's first message") {
@@ -52,7 +50,6 @@ struct JumpToDateCapabilityTests {
                 return (try? app.shownMessages().contains { $0.event == first }) == true
             }
 
-            // Assert
             let calendar = try #require(app.prompts.dateCalendars.first)
             let dayStart = Int64(calendar.startOfDay(for: day).timeIntervalSince1970 * 1_000)
             let asked = try await app.listener.log(since: mark).filter { $0.path.hasSuffix("/timestamp_to_event") }

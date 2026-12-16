@@ -11,7 +11,6 @@ struct BackupVersionChangeTests {
     /// transaction changes exactly one row (`backup_state`), the generation becomes 2, every session is
     /// eligible, and the `backed_up_gen` column is exactly as before.
     @Test func newVersionMakesEverySessionEligibleWithoutWritingSessionRows() async throws {
-        // Arrange
         let store = try await BackupUnitStore.with(sessions: 10_000, uploadedTo: 1)
         let first = try BackupUnitStore.version("1", publicKey: "first")
         let second = try BackupUnitStore.version("2", publicKey: "second")
@@ -19,7 +18,6 @@ struct BackupVersionChangeTests {
             try BackupStateStore.recordRead(.known(first), trust: .keyMatchesTrustedKey, in: &txn)
         }
 
-        // Act
         let observed = try await CryptoStore.write(store.bound.writer) { txn throws(StoreFailure) in
             let sumBefore = try BackupUnitStore.generationSum(in: txn)
             let changesBefore = try BackupUnitStore.totalChanges(in: txn)
@@ -31,7 +29,6 @@ struct BackupVersionChangeTests {
                 eligible: try BackupEligibility.count(generation: try BackupStateStore.current(in: txn).generation, in: txn))
         }.value
 
-        // Assert
         #expect(observed.change == .newVersion)
         #expect(observed.changedRows == 1)
         #expect(observed.sumAfter == observed.sumBefore)
@@ -42,14 +39,12 @@ struct BackupVersionChangeTests {
 
     /// Reading the same version again keeps the generation, so nothing becomes eligible again.
     @Test func sameVersionReadKeepsGenerationAndEligibility() async throws {
-        // Arrange
         let store = try await BackupUnitStore.with(sessions: 100, uploadedTo: 1)
         let first = try BackupUnitStore.version("1", publicKey: "first")
         try await CryptoStore.write(store.bound.writer) { txn throws(StoreFailure) in
             try BackupStateStore.recordRead(.known(first), trust: .keyMatchesTrustedKey, in: &txn)
         }
 
-        // Act
         let observed = try await CryptoStore.write(store.bound.writer) { txn throws(StoreFailure) in
             let change = try BackupStateStore.recordRead(.known(first), trust: .keyMatchesTrustedKey, in: &txn)
             let state = try BackupStateStore.current(in: txn)
@@ -57,7 +52,6 @@ struct BackupVersionChangeTests {
                 change: change, generation: state.generation.value, eligible: try BackupEligibility.count(generation: state.generation, in: txn))
         }.value
 
-        // Assert
         #expect(observed == SameVersionObservation(change: .sameVersion, generation: 1, eligible: 0))
     }
 }

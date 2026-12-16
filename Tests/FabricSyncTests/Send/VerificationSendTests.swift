@@ -18,7 +18,6 @@ struct VerificationSendTests {
     /// room still goes out, with its content as EI built it, from an intent on the room's verification lane and an
     /// `outgoing` row of kind `verification`; once released the message is not sent again and nothing is left queued.
     @Test func readyGoesOutOnTheVerificationLaneWhileARoomMessageIsHeld() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let message = try SendHarness.text("ahead")
         harness.server.hold(message.transaction)
@@ -32,7 +31,6 @@ struct VerificationSendTests {
         }
         let queued = try await harness.read { snapshot throws(StoreFailure) in try snapshot.query(VerificationSendProbe.rows, NoBindings()) }
 
-        // Act
         let run = try await harness.launch(watching: [messageIntent])
         try #require(await harness.server.awaitHeld(1, settling: harness.time) == .reached)
         let readyWent = await harness.server.awaitPuts(2, settling: harness.time)
@@ -45,7 +43,6 @@ struct VerificationSendTests {
         let verification = putsWhileHeld.first { $0.eventType == "m.key.verification.ready" }
         let intents = try await harness.intents()
 
-        // Assert
         #expect(queuedOutcome == .queued)
         #expect(queued == [VerificationSendRow(kind: OutgoingKind.verification.rawValue, lane: LaneKey.verification(room).encoded)])
         #expect(readyWent == .reached)
@@ -60,7 +57,6 @@ struct VerificationSendTests {
     /// A request sent on the verification lane is handed to EI when the server answers: the flow exists under the
     /// event ID the server returned, as this device's in-room request to bob in the room, waiting for bob.
     @Test func sentRequestIsRecordedAsTheFlowNamedByItsEventId() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let bob = try UserId("@bob:example.org")
         let request = try Self.request(to: bob)
@@ -68,11 +64,9 @@ struct VerificationSendTests {
         let reader = try Self.reader(harness)
         let event = try EventId("$\(request.transaction.rawValue)")
 
-        // Act
         let outcome = try await harness.settle(intent)
         let flow = try await harness.read { snapshot throws(StoreFailure) in try reader.flow(FlowID(event: event), in: snapshot) }
 
-        // Assert
         #expect(outcome == .succeeded)
         #expect(harness.server.puts.map(\.eventType) == ["m.room.message"])
         #expect(flow?.role == .initiator)
@@ -86,7 +80,6 @@ struct VerificationSendTests {
     /// another flow's event behind them goes out, and no failed intent or row is left for a user who could neither see
     /// nor retry it: the only rows left are the request's and that event's, sent and awaiting their placed events.
     @Test func refusedFlowEventEndsItsFlowAndAnotherFlowsEventStillGoesOut() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         try await harness.createOlmAccount()
         let bob = try UserId("@bob:example.org")
@@ -106,13 +99,11 @@ struct VerificationSendTests {
         harness.server.refuse(1, with: .forbidden, status: 403)
         let failed = VerificationPhase.done(.failed(.notSent(.rejected(try ErrorCode("M_FORBIDDEN")))))
 
-        // Act
         try await harness.settle()
         let phase = try await harness.read { snapshot throws(StoreFailure) in try reader.flow(flow, in: snapshot) }?.phase
         let phases = try await harness.read { snapshot throws(StoreFailure) in try snapshot.query(VerificationPhaseProbe.rows, NoBindings()) }
         let intents = try await harness.intents()
 
-        // Assert
         #expect(requested == .succeeded)
         #expect(harness.server.puts.map(\.eventType) == ["m.room.message", "m.key.verification.start", "m.key.verification.cancel"])
         #expect(phase == failed)
@@ -124,7 +115,6 @@ struct VerificationSendTests {
     /// why nothing happened, and it leaves the verification lane: after a rejoin the next request goes out, and it is the
     /// only request the server ever received.
     @Test func requestIntoALeftChatIsAFailedFlowAndARequestAfterRejoiningGoesOut() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let bob = try UserId("@bob:example.org")
         let reader = try Self.reader(harness)
@@ -138,7 +128,6 @@ struct VerificationSendTests {
         let second = try Self.request(to: bob)
         let secondFlow = FlowID(event: try EventId("$\(second.transaction.rawValue)"))
 
-        // Act
         let secondOutcome = try await harness.settle(try await harness.submit(second))
         let flows = try await harness.read { snapshot throws(StoreFailure) in try reader.flows(in: snapshot) }
         let unsent = flows.first { $0.id != secondFlow }
@@ -146,7 +135,6 @@ struct VerificationSendTests {
         let intents = try await harness.intents()
         let failed = VerificationPhase.done(.failed(.notSent(.rejected(try ErrorCode("M_FORBIDDEN")))))
 
-        // Assert
         #expect(firstOutcome == .failed(.rejected(try ErrorCode("M_FORBIDDEN"))))
         #expect(flowsWhileLeft.count == 1)
         #expect(secondOutcome == .succeeded)
@@ -164,7 +152,6 @@ struct VerificationSendTests {
     /// failed `sync.openDM` is handed to EI, which records a failed flow with bob naming the chat that could not be
     /// created, nothing is sent, and no failed intent is left for a user who could neither see nor retry it.
     @Test func requestWhoseChatCreationIsRefusedIsAFailedFlowWithNothingSent() async throws {
-        // Arrange
         let harness = try await SendHarness.make(projections: .relationsAndSummaries)
         let bob = try UserId("@bob:example.org")
         let reader = try Self.reader(harness)
@@ -175,12 +162,10 @@ struct VerificationSendTests {
         let queued = try await harness.intents()
         let failed = VerificationPhase.done(.failed(.chatNotCreated(.rejected(try ErrorCode("M_FORBIDDEN")))))
 
-        // Act
         try await harness.settle()
         let flows = try await harness.read { snapshot throws(StoreFailure) in try reader.flows(in: snapshot) }
         let intents = try await harness.intents()
 
-        // Assert
         #expect(queued == ["sync.openDM:1"])
         #expect(harness.server.roomCreations == 1)
         #expect(harness.server.puts.isEmpty)
@@ -195,7 +180,6 @@ struct VerificationSendTests {
     /// (EI 1.24): though it is bob's direct chat for opening, the request creates a new one through `sync.openDM`
     /// and nothing is queued in the invite.
     @Test func requestToAUserWhoseOnlyDirectChatIsAnUnansweredInviteOpensANewOne() async throws {
-        // Arrange
         let harness = try await SendHarness.make(projections: .relationsAndSummaries)
         let bob = try UserId("@bob:example.org")
         let invited = try RoomId("!invited:example.org")
@@ -212,12 +196,10 @@ struct VerificationSendTests {
             try DirectRooms.existing(with: bob, account: SendHarness.me, presence: .joinedOrInvited, in: snapshot)
         }
 
-        // Act
         let outcome = try await harness.write { txn throws(StoreFailure) in try transport.request(request, to: bob, in: &txn) }
         let intents = try await harness.intents()
         let rows = try await harness.read { snapshot throws(StoreFailure) in try snapshot.query(VerificationSendProbe.rows, NoBindings()) }
 
-        // Assert
         #expect(opening == .existing(invited))
         #expect(outcome == .queued)
         #expect(intents == ["sync.openDM:1"])
@@ -226,19 +208,16 @@ struct VerificationSendTests {
 
     /// A request to a user whose direct chat the user has joined is queued in that chat, on its verification lane.
     @Test func requestToAUserWithAJoinedDirectChatIsQueuedInIt() async throws {
-        // Arrange
         let harness = try await SendHarness.make(projections: .relationsAndSummaries)
         let alice = try UserId("@alice:example.org")
         try await harness.setDirect(SendHarness.room, user: alice)
         let transport = VerificationRoomSends(account: SendHarness.me, creator: IntentCreator(kinds: harness.kinds))
         let request = InRoomVerificationRequest(fromDevice: try DeviceId("SENDDEVICE"), methods: [.sasV1], to: alice)
 
-        // Act
         let outcome = try await harness.write { txn throws(StoreFailure) in try transport.request(request, to: alice, in: &txn) }
         let intents = try await harness.intents()
         let rows = try await harness.read { snapshot throws(StoreFailure) in try snapshot.query(VerificationSendProbe.rows, NoBindings()) }
 
-        // Assert
         #expect(outcome == .queued)
         #expect(intents == ["sync.sendRoomEvent:1"])
         #expect(rows == [VerificationSendRow(kind: OutgoingKind.verification.rawValue, lane: LaneKey.verification(SendHarness.room).encoded)])

@@ -52,18 +52,15 @@ struct ThreadComposerCompositionTests {
     /// Shown in the thread through `AccountSession.show`, the composer sends plain text as a thread message of the root,
     /// into the thread, whose fallback names the thread's newest message.
     @Test func threadViewComposerSendsIntoTheThread() async throws {
-        // Arrange
         let open = try await Self.launch()
         let room = open.rooms[0]
         let session = open.session
         await open.scene.settled { session.show(room, anchor: .liveEnd, thread: .thread(root: Self.root)) }
 
-        // Act
         await open.sendInComposer("see you there")
         let sent = await Self.outgoing(in: open, room: room) { $0.content["body"] == "see you there" }
         await open.close()
 
-        // Assert
         #expect(sent?.thread == .thread(root: Self.root))
         #expect(Self.relation(of: sent)?["rel_type"] == "m.thread")
         #expect(Self.relation(of: sent)?["event_id"] == .string(Self.root.rawValue))
@@ -74,12 +71,10 @@ struct ThreadComposerCompositionTests {
     /// A thread notification's click opens the thread card beside the conversation, which keeps its main timeline; the
     /// card's composer sends into the thread (DESIGN.md 3.9).
     @Test func threadNotificationActivationComposerSendsIntoTheThread() async throws {
-        // Arrange
         let open = try await Self.launch()
         let room = open.rooms[0]
         let url = try await Self.threadActivation(of: Self.reply, root: Self.root, in: room, open: open)
 
-        // Act
         let queue = open.composition.queue
         let window = open.window
         await open.scene.settled { await queue.open(urls: [url.text]) }
@@ -90,7 +85,6 @@ struct ThreadComposerCompositionTests {
         let sent = await Self.outgoing(in: open, room: room) { $0.content["body"] == "on my way" }
         await open.close()
 
-        // Assert
         #expect(conversationThread == .main)
         #expect(sent?.thread == .thread(root: Self.root))
         #expect(Self.relation(of: sent)?["rel_type"] == "m.thread")

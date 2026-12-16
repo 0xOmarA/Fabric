@@ -10,14 +10,11 @@ struct RunnerReportTests {
     /// Tests that share a name across suites of one module and across modules (`SharedNameTests/same()` in both
     /// recorder modules, `OtherSuiteTests/same()`) are three tests: a failure of one is reported for it alone.
     @Test func sameNamesInOtherSuitesAndModulesStaySeparateTests() async throws {
-        // Arrange
         let stream = try EventStream.recorded("recorded-parallel").recordingFailure(of: "RecorderBetaTests.SharedNameTests/same()")
 
-        // Act
         let judged = try await ReportRun.judge(mode: .run, streams: [.init(label: "unit", status: 0, stream: stream)])
         let same = judged.report.tests.filter { $0.id.hasSuffix("/same()") }
 
-        // Assert
         #expect(judged.status == 1)
         #expect(same.map(\.id).sorted() == [
             "RecorderAlphaTests.OtherSuiteTests/same()", "RecorderAlphaTests.SharedNameTests/same()",
@@ -31,14 +28,11 @@ struct RunnerReportTests {
     /// The cases of a parameterized test run in parallel and interleave; the report pairs them by case ID and
     /// fails the test for the one failing case (value 2), with the other two passed.
     @Test func parameterizedCasesArePairedByCaseIDAndTheFailingCaseFailsTheTest() async throws {
-        // Arrange
         let stream = try EventStream.recorded("recorded-parallel")
 
-        // Act
         let judged = try await ReportRun.judge(mode: .run, streams: [.init(label: "unit", status: 1, stream: stream)])
         let cases = judged.report.tests.first { $0.id == "RecorderAlphaTests.OutcomeTests/cases(value:)" }
 
-        // Assert
         #expect(judged.status == 1)
         #expect(cases?.outcome == "failed")
         #expect(cases?.cases.map(\.case) == ["1", "2", "3"])
@@ -51,14 +45,11 @@ struct RunnerReportTests {
     /// parameterized test whose case failed.
     @Test(arguments: ["recorded-parallel", "recorded-stable"])
     func outcomesOfTheRecordedRunFollowTheirEvents(fixture: String) async throws {
-        // Arrange
         let stream = try EventStream.recorded(fixture)
 
-        // Act
         let judged = try await ReportRun.judge(mode: .run, streams: [.init(label: "unit", status: 1, stream: stream)])
         let outcomes = Dictionary(uniqueKeysWithValues: judged.report.tests.map { ($0.id, $0.outcome) })
 
-        // Assert
         #expect(outcomes == [
             "RecorderAlphaTests.OutcomeTests/cases(value:)": "failed", "RecorderAlphaTests.OutcomeTests/fails()": "failed",
             "RecorderAlphaTests.OutcomeTests/skipped()": "skipped", "RecorderAlphaTests.OutcomeTests/knownIssue()": "passed",
@@ -71,16 +62,13 @@ struct RunnerReportTests {
     /// passed: one the list names carries the list's reason and fails nothing, one the list does not name fails the run
     /// by its name. The recorded run fails anyway (its `fails()`), so the failures are read, not the status.
     @Test func skippedTestIsNotRunAndFailsTheRunUnlessTheListNamesIt() async throws {
-        // Arrange
         let stream = try EventStream.recorded("recorded-stable")
         let skipped = "RecorderAlphaTests.OutcomeTests/skipped()"
         let call = ReportRun.Call(label: "unit", status: 1, stream: stream)
 
-        // Act
         let allowed = try await ReportRun.judge(mode: .run, streams: [call], expectedSkips: "# why each test does not run\n\(skipped)\tit needs the owner\n")
         let unlisted = try await ReportRun.judge(mode: .run, streams: [call], expectedSkips: "RecorderAlphaTests.OutcomeTests/other()\tanother reason\n")
 
-        // Assert
         let named = allowed.report.tests.first { $0.id == skipped }
         #expect(named?.outcome == "not run")
         #expect(named?.notRunBecause == "it needs the owner")
@@ -96,15 +84,12 @@ struct RunnerReportTests {
     /// allows a skip without saying why.
     @Test(arguments: ["RecorderAlphaTests.OutcomeTests/skipped()\n", "A/a()\tone\nA/a()\ttwo\n"])
     func allowListWithoutAReasonOrWithATestTwiceIsRefused(list: String) async throws {
-        // Arrange
         let call = ReportRun.Call(label: "unit", status: 1, stream: try EventStream.recorded("recorded-stable"))
 
-        // Act
         let refused = await #expect(throws: ToolingError.self) {
             try await ReportRun.judge(mode: .run, streams: [call], expectedSkips: list)
         }
 
-        // Assert
         #expect(refused != nil)
     }
 
@@ -112,15 +97,12 @@ struct RunnerReportTests {
     /// whose started tests never end: they are unfinished work items and the run fails, while the bundle that ended
     /// before keeps its outcomes.
     @Test func crashMidRunLeavesItsStartedTestsUnfinishedAndFailsTheRun() async throws {
-        // Arrange
         let stream = try EventStream.recorded("recorded-parallel")
             .cutAfter(kind: "testStarted", of: "RecorderAlphaTests.OutcomeTests/crashes()")
 
-        // Act
         let judged = try await ReportRun.judge(mode: .run, streams: [.init(label: "unit", status: 134, stream: stream)])
         let outcomes = Dictionary(uniqueKeysWithValues: judged.report.tests.map { ($0.id, $0.outcome) })
 
-        // Assert
         #expect(judged.status == 1)
         #expect(outcomes["RecorderAlphaTests.OutcomeTests/crashes()"] == "unfinished")
         #expect(outcomes["RecorderBetaTests.SharedNameTests/same()"] == "passed")
@@ -136,26 +118,20 @@ struct RunnerReportTests {
     /// without a stream fails the run, whatever its exit status.
     @Test(arguments: [Int32(0), Int32(1)])
     func callWithoutAStreamFailsTheRun(status: Int32) async throws {
-        // Arrange
         let missing = try Tooling.makeScratchDirectory().appending(path: "never-written.jsonl")
 
-        // Act
         let judged = try await ReportRun.judge(mode: .run, streams: [.init(label: "unit", status: status, file: missing)])
 
-        // Assert
         #expect(judged.status == 1)
         #expect(judged.report.failures.contains { $0.hasPrefix("unit: no event stream: swift test exited \(status) without writing") })
     }
 
     /// An empty stream from a call that exited 0 is a hollow pass: nothing vouches for its tests, so it fails.
     @Test func emptyStreamWithExitZeroFails() async throws {
-        // Arrange
         let stream = EventStream(lines: [])
 
-        // Act
         let judged = try await ReportRun.judge(mode: .run, streams: [.init(label: "unit", status: 0, stream: stream)])
 
-        // Assert
         #expect(judged.status == 1)
         #expect(judged.report.failures == [
             "unit: the event stream holds no run although swift test exited 0: nothing vouches for its tests"
@@ -165,13 +141,10 @@ struct RunnerReportTests {
     /// A filtered call that matched no test still writes its runs (one per bundle), each ended: it passes, so the
     /// empty-stream rule never fails a narrow `--filter` run.
     @Test func streamOfACallThatMatchedNothingPasses() async throws {
-        // Arrange
         let stream = try EventStream.recorded("recorded-no-match")
 
-        // Act
         let judged = try await ReportRun.judge(mode: .run, streams: [.init(label: "unit", status: 0, stream: stream)])
 
-        // Assert
         #expect(judged.status == 0, "\(judged.report.failures)")
         #expect(judged.report.tests.isEmpty)
     }
@@ -179,16 +152,13 @@ struct RunnerReportTests {
     /// In a parallel run a test's duration includes the time it waited for the others, so a test that took two
     /// minutes there is reported as queue-inclusive and fails nothing.
     @Test func slowTestInAParallelStreamDoesNotFail() async throws {
-        // Arrange
         let stream = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
             .delayingEnd(of: "RecorderBetaTests.SharedNameTests/same()", bySeconds: 120)
 
-        // Act
         let judged = try await ReportRun.judge(
             mode: .run, streams: [.init(label: "unit", status: 0, stream: stream)], classes: ReportRun.recorderClasses)
         let same = judged.report.tests.first { $0.id == "RecorderBetaTests.SharedNameTests/same()" }
 
-        // Assert
         #expect(judged.status == 0, "\(judged.report.failures)")
         #expect((same?.seconds ?? 0) >= 120)
         #expect(same?.secondsAre == "queue-inclusive")
@@ -199,15 +169,12 @@ struct RunnerReportTests {
     /// In a cost run each test's duration is its own: two minutes is over the unit ceiling of 10 s, so the cost run
     /// fails and lists a slow work item.
     @Test func slowTestInACostStreamFailsAndBecomesASlowWorkItem() async throws {
-        // Arrange
         let stream = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
             .delayingEnd(of: "RecorderBetaTests.SharedNameTests/same()", bySeconds: 120)
 
-        // Act
         let judged = try await ReportRun.judge(
             mode: .cost, streams: [.init(label: "cost-unit", status: 0, stream: stream)], classes: ReportRun.recorderClasses)
 
-        // Assert
         #expect(judged.status == 1)
         #expect(judged.report.failures.contains { $0.hasPrefix("CEILING RecorderBetaTests.SharedNameTests/same() (cost-unit): 120.") })
         #expect(judged.workItems.map(\.kind) == ["slow"])
@@ -217,15 +184,12 @@ struct RunnerReportTests {
 
     /// A cost run's test over its class target but under its ceiling is a slow work item and fails nothing.
     @Test func costTestOverTargetUnderCeilingIsASlowWorkItemOnly() async throws {
-        // Arrange
         let stream = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
             .delayingEnd(of: "RecorderBetaTests.SharedNameTests/same()", bySeconds: 4)
 
-        // Act
         let judged = try await ReportRun.judge(
             mode: .cost, streams: [.init(label: "cost-unit", status: 0, stream: stream)], classes: ReportRun.recorderClasses)
 
-        // Assert
         #expect(judged.status == 0, "\(judged.report.failures)")
         #expect(judged.workItems.map(\.kind) == ["slow"])
         #expect(judged.workItems.first?.breach == "target")
@@ -235,14 +199,11 @@ struct RunnerReportTests {
     /// never started: each is unfinished and an unfinished work item, never passed, while the bundle that ended
     /// before keeps its outcome.
     @Test func discoveredTestThatNeverStartedIsUnfinished() async throws {
-        // Arrange
         let stream = try EventStream.recorded("recorded-parallel").cutAfterRunStarted(ofBundle: "RecorderAlphaTests")
 
-        // Act
         let judged = try await ReportRun.judge(mode: .run, streams: [.init(label: "unit", status: 137, stream: stream)])
         let outcomes = Dictionary(uniqueKeysWithValues: judged.report.tests.map { ($0.id, $0.outcome) })
 
-        // Assert
         let alpha = [
             "RecorderAlphaTests.OutcomeTests/cases(value:)", "RecorderAlphaTests.OutcomeTests/fails()",
             "RecorderAlphaTests.OutcomeTests/skipped()", "RecorderAlphaTests.OutcomeTests/knownIssue()",
@@ -259,14 +220,11 @@ struct RunnerReportTests {
     /// A suite whose started event no ended event answers (the process died between its last test and the suite's
     /// end) fails the run although every test of it passed and the run itself ended.
     @Test func suiteThatStartedAndNeverEndedFailsTheRun() async throws {
-        // Arrange
         let stream = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
             .droppingEnd(of: "RecorderBetaTests.SharedNameTests")
 
-        // Act
         let judged = try await ReportRun.judge(mode: .run, streams: [.init(label: "unit", status: 0, stream: stream)])
 
-        // Assert
         #expect(judged.status == 1)
         #expect(judged.report.failures == ["unit: the suite RecorderBetaTests.SharedNameTests started and never ended"])
         #expect(judged.report.tests.map(\.outcome) == ["passed"])
@@ -276,13 +234,10 @@ struct RunnerReportTests {
     /// payload) means the stream cannot vouch for the call: the run fails naming the line, and the rest is still read.
     @Test(arguments: ["{\"kind\":\"event\",\"payload\":{\"instant\":", "{\"kind\":\"event\",\"version\":\"6.4.0\"}"])
     func unreadableStreamLineFailsTheRun(line: String) async throws {
-        // Arrange
         let stream = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests").inserting(line, at: 2)
 
-        // Act
         let judged = try await ReportRun.judge(mode: .run, streams: [.init(label: "unit", status: 0, stream: stream)])
 
-        // Assert
         #expect(judged.status == 1)
         #expect(judged.report.failures == ["unit: line 3 of the event stream is not an event-stream record"])
         #expect(judged.report.tests.map(\.outcome) == ["passed"])
@@ -291,7 +246,6 @@ struct RunnerReportTests {
     /// An xUnit report that names more failed tests than the call's stream shows the stream lost events: the run
     /// fails although every test in the stream passed and `swift test` exited 0.
     @Test func xUnitReportNamingMoreFailuresThanTheStreamFailsTheRun() async throws {
-        // Arrange
         let stream = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
         let xunit = """
             <?xml version="1.0" encoding="UTF-8"?>
@@ -301,10 +255,8 @@ struct RunnerReportTests {
 
             """
 
-        // Act
         let judged = try await ReportRun.judge(mode: .run, streams: [.init(label: "unit", status: 0, stream: stream, xunit: xunit)])
 
-        // Assert
         #expect(judged.status == 1)
         #expect(judged.report.failures == ["unit: the xUnit report names 1 failed tests, the event stream 0"])
     }
@@ -312,15 +264,12 @@ struct RunnerReportTests {
     /// A cost run measuring a test of a module that no row of the class file covers fails, naming the test: a
     /// target added without its class row can never pass `cost` unjudged.
     @Test func costTestThatNoClassRowCoversFailsTheRun() async throws {
-        // Arrange
         let stream = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
 
-        // Act
         let judged = try await ReportRun.judge(
             mode: .cost, streams: [.init(label: "cost-unit", status: 0, stream: stream)],
             classes: "class unit 1 10\nRecorderAlphaTests unit\n")
 
-        // Assert
         #expect(judged.status == 1)
         #expect(judged.report.failures == [
             "UNCLASSIFIED RecorderBetaTests.SharedNameTests/same() (cost-unit): no row of scripts/test-classes.txt covers it"
@@ -330,13 +279,10 @@ struct RunnerReportTests {
     /// A call that exited non-zero fails the run although every test its stream holds passed: the stream may
     /// miss what made the process fail, so the exit status is a failure rule of its own.
     @Test func callThatExitedNonZeroWithEveryTestPassedFailsTheRun() async throws {
-        // Arrange
         let stream = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
 
-        // Act
         let judged = try await ReportRun.judge(mode: .run, streams: [.init(label: "unit", status: 1, stream: stream)])
 
-        // Assert
         #expect(judged.status == 1)
         #expect(judged.report.failures == ["unit: swift test exited 1"])
         #expect(judged.report.tests.map(\.outcome) == ["passed"])
@@ -346,14 +292,11 @@ struct RunnerReportTests {
     /// fails the run although every test passed and the call exited 0.
     @Test(arguments: [LooseIssue.withoutATestID, .againstASuite])
     func issueRecordedOutsideAnyTestFailsTheRun(issue: LooseIssue) async throws {
-        // Arrange
         let stream = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
             .recordingIssue(afterStartOf: "RecorderBetaTests.SharedNameTests", testID: issue.testID)
 
-        // Act
         let judged = try await ReportRun.judge(mode: .run, streams: [.init(label: "unit", status: 0, stream: stream)])
 
-        // Assert
         #expect(judged.status == 1)
         #expect(judged.report.failures == ["unit: an issue outside any test: \(issue.reported)"])
         #expect(judged.report.tests.map(\.outcome) == ["passed"])
@@ -364,15 +307,12 @@ struct RunnerReportTests {
     /// Both row orders run, so neither a first-match nor a last-match rule passes.
     @Test(arguments: ClassRowOrder.allCases)
     func costTestIsJudgedByItsLongestClassPrefix(order: ClassRowOrder) async throws {
-        // Arrange
         let stream = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
             .delayingEnd(of: "RecorderBetaTests.SharedNameTests/same()", bySeconds: 20)
 
-        // Act
         let judged = try await ReportRun.judge(
             mode: .cost, streams: [.init(label: "cost-unit", status: 0, stream: stream)], classes: order.classes)
 
-        // Assert
         #expect(judged.status == 0, "\(judged.report.failures)")
         #expect(judged.report.tests.map(\.class) == ["calls"])
         #expect(judged.workItems.isEmpty)
@@ -381,16 +321,13 @@ struct RunnerReportTests {
     /// A cost run measures each case of a parameterized test on its own: case 3 of `cases(value:)` taking 20 s is
     /// over the unit ceiling and is named as the slow unit, while its quick cases 1 and 2 are no work items.
     @Test func costMeasuresEachCaseOfAParameterizedTestOnItsOwn() async throws {
-        // Arrange
         let stream = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderAlphaTests")
             .delayingCaseEnd(of: "RecorderAlphaTests.OutcomeTests/cases(value:)", caseNamed: "3", bySeconds: 20)
 
-        // Act
         let judged = try await ReportRun.judge(
             mode: .cost, streams: [.init(label: "cost-unit", status: 0, stream: stream)], classes: ReportRun.recorderClasses)
         let slow = judged.workItems.filter { $0.kind == "slow" }
 
-        // Assert
         #expect(judged.status == 1)
         #expect(slow.map(\.testID) == ["RecorderAlphaTests.OutcomeTests/cases(value:)"])
         #expect(slow.map(\.unit) == ["case 3"])
@@ -401,19 +338,16 @@ struct RunnerReportTests {
     /// Every test target of Package.swift has a module row in scripts/test-classes.txt, so `cost` classifies every
     /// test, and every module row names a test target that exists.
     @Test func everyTestTargetHasAClassAndEveryClassRowATarget() throws {
-        // Arrange
         let manifest = try String(contentsOf: Tooling.repositoryRoot.appending(path: "Package.swift"), encoding: .utf8)
         let folders = try FileManager.default.contentsOfDirectory(atPath: Tooling.repositoryRoot.appending(path: "Tests").path())
         let classes = try String(contentsOf: Tooling.script("test-classes.txt"), encoding: .utf8)
 
-        // Act
         let named = manifest.matches(of: /testTarget\(\s*"([A-Za-z]+)"/).map { String($0.output.1) }
         let targets = Set(named + folders.filter { $0.hasPrefix("Fabric") && $0.hasSuffix("Tests") })
         let rows: [[Substring]] = classes.split(separator: "\n").filter { !$0.hasPrefix("#") }.map { $0.split(separator: " ") }
         let prefixes: [Substring] = rows.filter { $0.count == 2 && $0[0] != "class" }.map { $0[0] }
         let modules = Set(prefixes.map { String($0.split(separator: ".").first ?? "") })
 
-        // Assert
         #expect(targets.contains("FabricPlatformChecks") && targets.contains("FabricToolingTests"))
         #expect(targets.subtracting(modules).sorted() == [])
         #expect(modules.subtracting(targets).sorted() == [])
@@ -427,7 +361,6 @@ struct RunnerEventStreamTests {
     /// Each `swift test` call of a run (the locale suite makes three) gets a stream and an xUnit report of its own in
     /// the run folder, and the run writes its own reports even when an enclosing run has a report destination.
     @Test func everySwiftTestCallGetsItsOwnStreamAndXUnitReport() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let enclosing = try Tooling.makeScratchDirectory()
         let enclosingReport = enclosing.appending(path: "test-report.md")
@@ -436,13 +369,11 @@ struct RunnerEventStreamTests {
         var inherited = ProcessInfo.processInfo.environment
         inherited["FABRIC_TEST_REPORT_DIR"] = enclosing.path(percentEncoded: false)
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["locale"], environment: repository.environment, inheriting: inherited)
         let calls = try repository.lines(of: repository.swiftLog).filter { $0.hasPrefix("test ") }
         let streams = calls.compactMap { $0.word(after: "--event-stream-output-path") }
         let reports = calls.compactMap { $0.word(after: "--xunit-output") }
 
-        // Assert
         #expect(result.status == 0, "\(result.standardError)")
         #expect(calls.count == 3)
         #expect(Set(streams).count == 3 && streams.allSatisfy { $0.hasSuffix(".jsonl") })
@@ -458,15 +389,12 @@ struct RunnerEventStreamTests {
     /// run in parallel could not be paired and `cost` could not measure each case.
     @Test(arguments: [["locale"], ["cost", "unit"]])
     func everySwiftTestCallEnablesTheCaseFieldsOfTheStream(arguments: [String]) async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: arguments, environment: repository.environment)
         let calls = try repository.lines(of: repository.swiftLog).filter { $0.hasPrefix("test ") }
         let fields = try repository.lines(of: repository.eventFieldsLog)
 
-        // Assert
         #expect(result.status == 0, "\(result.standardError)")
         #expect(!calls.isEmpty)
         #expect(fields == Array(repeating: "1", count: calls.count))
@@ -474,15 +402,12 @@ struct RunnerEventStreamTests {
 
     /// `cost` without a suite measures every suite of `all` but lint, each serially and labelled as a cost call.
     @Test func costWithoutASuiteMeasuresEverySuiteOfAll() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["cost"], environment: repository.environment)
         let calls = try repository.lines(of: repository.swiftLog).filter { $0.hasPrefix("test ") }
         let streams = calls.compactMap { $0.word(after: "--event-stream-output-path") }.map { URL(filePath: $0).lastPathComponent }
 
-        // Assert
         #expect(result.status == 0, "\(result.standardError)")
         #expect(streams == [
             "events-cost-unit.jsonl", "events-cost-integration.jsonl", "events-cost-interop.jsonl",
@@ -496,15 +421,12 @@ struct RunnerEventStreamTests {
     /// stream fails it too: the console and the exit status alone never pass a run.
     @Test(arguments: [StreamCase.failedTest, .noStream, .emptyStream])
     func runFailsOnTheStreamEvenWhenSwiftExitedZero(stream: StreamCase) async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let events = try stream.events(in: repository.scratch)
 
-        // Act
         let result = try await Tooling.run(
             repository.runner, arguments: ["unit"], environment: repository.environment.merging(["FAKE_SWIFT_EVENTS": events]) { _, new in new })
 
-        // Assert
         #expect(result.status == 1)
         #expect(result.standardError.contains("test-report: \(stream.reason)"))
     }
@@ -512,7 +434,6 @@ struct RunnerEventStreamTests {
     /// `cost` runs the suite serially and fails on a test over its ceiling, writing the slow work item; the same
     /// stream from an ordinary `unit` run, which runs in parallel, passes.
     @Test func costRunsSeriallyAndFailsOnACeilingThatAParallelRunIgnores() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         try repository.classify("RecorderBetaTests", as: "unit")
         let slow = repository.scratch.appending(path: "slow.jsonl")
@@ -520,7 +441,6 @@ struct RunnerEventStreamTests {
             .delayingEnd(of: "RecorderBetaTests.SharedNameTests/same()", bySeconds: 120).write(to: slow)
         let environment = repository.environment.merging(["FAKE_SWIFT_EVENTS": slow.path(percentEncoded: false)]) { _, new in new }
 
-        // Act
         let parallel = try await Tooling.run(repository.runner, arguments: ["unit"], environment: environment)
         let parallelCalls = try repository.lines(of: repository.swiftLog).filter { $0.hasPrefix("test ") }
         let cost = try await Tooling.run(repository.runner, arguments: ["cost", "unit"], environment: environment)
@@ -528,7 +448,6 @@ struct RunnerEventStreamTests {
         let items = try JSONDecoder().decode(
             [WorkItem].self, from: Data(contentsOf: repository.repositoryRoot.appending(path: "build/test-work-items.json")))
 
-        // Assert
         #expect(parallel.status == 0, "\(parallel.standardError)")
         #expect(parallelCalls.allSatisfy { !$0.contains("--no-parallel") })
         #expect(cost.status == 1)

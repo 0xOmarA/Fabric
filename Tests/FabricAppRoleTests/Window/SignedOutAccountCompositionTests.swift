@@ -28,7 +28,6 @@ struct SignedOutAccountCompositionTests {
     /// the window stays on the first account's room, says the account is no longer signed in, and the second account's
     /// session, opened while it was signed in, was already dropped when it left.
     @Test func notificationForASignedOutAccountIsRefusedAndShowsNothing() async throws {
-        // Arrange
         let open = try await Self.launchWithSecretMessage()
         let window = open.window
         let url = try await open.scene.activationURL(of: Self.secret, in: WindowAccountSwitchTests.others[1], account: AppScene.secondAccount)
@@ -36,14 +35,12 @@ struct SignedOutAccountCompositionTests {
         try await Self.retireTheSecondAccount(in: open)
         let sessionsAfterLeaving = window.openedSessions().map(\.surface.key)
 
-        // Act
         await open.composition.queue.open(urls: [url.text])
         await open.scene.settle { window.statistics.signedOutRefusals == 1 }
         await open.commandsSettled()
         let shown = (window.session?.surface.key, window.session?.shownRoom, window.timeline.model?.room)
         await open.close()
 
-        // Assert
         #expect(sessionsAfterLeaving == [open.account.key])
         #expect(shown.0 == open.account.key)
         #expect(shown.1 == open.rooms[0])
@@ -56,14 +53,12 @@ struct SignedOutAccountCompositionTests {
     /// `matrix:` URI take) are refused the same way: each is said, nothing of the account opens, and the inspector shows
     /// no profile.
     @Test func linksForASignedOutAccountAreRefusedAndShowNothing() async throws {
-        // Arrange
         let open = try await Self.launchWithSecretMessage()
         let window = open.window
         try await Self.openAndLeaveTheSecondAccount(in: open)
         try await Self.retireTheSecondAccount(in: open)
         let link = RoomLink(room: .room(WindowAccountSwitchTests.others[0]), event: nil, via: [], intent: .open)
 
-        // Act
         window.navigate(to: .link(AppScene.secondAccount, link))
         window.navigate(to: .user(AppScene.secondAccount, AppScene.alice))
         await open.scene.settle { window.statistics.signedOutRefusals == 2 }
@@ -71,7 +66,6 @@ struct SignedOutAccountCompositionTests {
         let shown = (window.session?.surface.key, window.session?.shownRoom, window.inspector.content)
         await open.close()
 
-        // Assert
         #expect(shown.0 == open.account.key)
         #expect(shown.1 == open.rooms[0])
         #expect(shown.2 != .profile(AppScene.alice))
@@ -82,14 +76,12 @@ struct SignedOutAccountCompositionTests {
     /// window's accounts as they were, and a link to the second account is refused with the plain reason, the accounts
     /// cannot be read, never "no longer signed in". The window stays on the first account, and no sign-in shows.
     @Test func anUnreadableRegistryDropsNoSessionAndSaysSo() async throws {
-        // Arrange
         let open = try await Self.launchWithSecretMessage()
         let window = open.window
         let composition = open.composition
         let process = try #require(composition.process)
         try await Self.openAndLeaveTheSecondAccount(in: open)
 
-        // Act
         await process.registry.close()
         process.signals.post(.accountsChanged)
         await open.scene.settle { composition.unreadableRegistryReads == 1 }
@@ -101,7 +93,6 @@ struct SignedOutAccountCompositionTests {
         let shown = (window.session?.surface.key, window.session?.shownRoom, composition.signIn == nil)
         await open.close()
 
-        // Assert
         #expect(sessions == [open.account.key, AppScene.secondAccount])
         #expect(listed == [open.account.key, AppScene.secondAccount])
         #expect(shown.0 == open.account.key)
@@ -115,7 +106,6 @@ struct SignedOutAccountCompositionTests {
     /// account's session started run until it is dropped, and then only the first account's run, so opening the second
     /// account again could never run two of each beside each other.
     @Test func aRemovedAccountsHelpersStopAndItsSurfaceCloses() async throws {
-        // Arrange
         let open = try await Self.launchWithSecretMessage()
         let census = try #require(open.composition.process?.environment.resources)
         let helpers = census.counter(AppComposition.liveHelpers)
@@ -124,13 +114,11 @@ struct SignedOutAccountCompositionTests {
         await open.scene.settle { helpers.current == 2 }
         let opened = (helpers.current, surfaces.current)
 
-        // Act
         try await Self.retireTheSecondAccount(in: open)
         await open.scene.settle { helpers.current == 1 && surfaces.current == 1 }
         let left = (helpers.current, surfaces.current, helpers.imbalances + surfaces.imbalances)
         await open.close()
 
-        // Assert
         #expect(opened.0 == 2)
         #expect(opened.1 == 2)
         #expect(left.0 == 1)
@@ -142,7 +130,6 @@ struct SignedOutAccountCompositionTests {
     /// session: the open is refused as not signed in, and the surface it opened is closed, so only the first account's
     /// surface and helpers remain.
     @Test func anAccountThatLeavesWhileItsSessionOpensKeepsNoSurface() async throws {
-        // Arrange
         let open = try await Self.launchWithSecretMessage()
         let window = open.window
         let census = try #require(open.composition.process?.environment.resources)
@@ -154,7 +141,6 @@ struct SignedOutAccountCompositionTests {
             _ = try? await registry.transition(account, from: row.sequence, to: .retired(.sealingKeyLost))
         }
 
-        // Act
         window.navigate(to: .room(AppScene.secondAccount, .room(WindowAccountSwitchTests.others[0]), via: []))
         await open.scene.settle { window.statistics.signedOutRefusals == 1 && window.signedInAccounts.map(\.key) == [open.account.key] }
         await open.commandsSettled()
@@ -162,7 +148,6 @@ struct SignedOutAccountCompositionTests {
         let live = (census.counter(AccountSurface.liveSurfaces).current, census.counter(AppComposition.liveHelpers).current)
         await open.close()
 
-        // Assert
         #expect(sessions == [open.account.key])
         #expect(live.0 == 1)
         #expect(live.1 == 1)
@@ -173,7 +158,6 @@ struct SignedOutAccountCompositionTests {
     /// A removed account's View Source windows close (they can show its decrypted events) and its Back and Forward
     /// history goes; the first account's source window and history stay.
     @Test func aRemovedAccountsSourceWindowsCloseAndItsHistoryGoes() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1) { scene, _ in
             let second = try await scene.signInSecondAccount()
             try await scene.join(WindowAccountSwitchTests.others.enumerated().map { SceneRoom(room: $0.element, name: "Other \($0.offset)") }, in: second.key)
@@ -189,13 +173,11 @@ struct SignedOutAccountCompositionTests {
         await open.scene.settle { window.session?.surface.key == open.account.key && window.shownFacts?.room == open.rooms[0] }
         let before = (window.sources.map(\.account), window.histories[AppScene.secondAccount]?.entries.count ?? 0)
 
-        // Act
         try await Self.retireTheSecondAccount(in: open)
         await open.scene.settle { window.sources.count == 1 }
         let after = (window.sources.map(\.account), window.histories[AppScene.secondAccount] == nil, window.histories[open.account.key]?.entries.isEmpty)
         await open.close()
 
-        // Assert
         #expect(before.0 == [open.account.key, AppScene.secondAccount])
         #expect(before.1 > 0)
         #expect(after.0 == [open.account.key])
@@ -208,7 +190,6 @@ struct SignedOutAccountCompositionTests {
     /// window close, and the sign-in shows with an empty inspector, not the profile it showed. Its helpers stop and its
     /// surface closes.
     @Test func theLastAccountLeavingEndsItsCallAndLeavesNothingOfItOnScreen() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1, crowdedIn: [1]) { scene, account in
             try await VerificationCompositionTests.placeRequest(in: scene, account: account)
         }
@@ -235,7 +216,6 @@ struct SignedOutAccountCompositionTests {
         let registry = try #require(open.composition.process?.registry)
         let row = try #require(try await registry.accounts().first { $0.key == open.account.key })
 
-        // Act
         _ = try await registry.transition(open.account.key, from: row.sequence, to: .retired(.sealingKeyLost))
         await open.scene.settle { open.composition.signIn != nil }
         await open.scene.settle(untilAsync: { await calls.registry.sessions().isEmpty })
@@ -245,7 +225,6 @@ struct SignedOutAccountCompositionTests {
         let sheets = (window.form == nil, window.verificationSheet.model == nil)
         await open.close()
 
-        // Assert
         #expect(surfaces.0.isEmpty)
         #expect(surfaces.1.isEmpty)
         #expect(surfaces.2)
@@ -258,7 +237,6 @@ struct SignedOutAccountCompositionTests {
 
     /// An old Not Delivered item and an account switcher opened before removal must both refuse the departed account.
     @Test func theDockAndAStaleAccountMenuRefuseARemovedAccount() async throws {
-        // Arrange
         let open = try await Self.launchWithSecretMessage()
         let window = open.window
         let rows = window.signedInAccounts
@@ -266,7 +244,6 @@ struct SignedOutAccountCompositionTests {
         let switches = window.statistics.accountSwitches
         let tab = window.shell.rail.chosenTab
 
-        // Act
         window.showUndelivered(WindowAccountSwitchTests.others[0], of: AppScene.secondAccount, message: nil, navigation: window.startNavigation())
         await open.scene.settle { window.statistics.signedOutRefusals == 1 }
         window.signedInAccounts = rows
@@ -277,7 +254,6 @@ struct SignedOutAccountCompositionTests {
         let shown = (window.session?.surface.key, window.shell.rail.chosenTab, window.statistics.accountSwitches)
         await open.close()
 
-        // Assert
         #expect(shown.0 == open.account.key)
         #expect(shown.1 == tab)
         #expect(shown.2 == switches)
@@ -287,7 +263,6 @@ struct SignedOutAccountCompositionTests {
     /// A room, profile or undelivered event cannot open on an account the window still shows after its removal.
     /// Wait for the profile refusal before opening the Dock item, which supersedes any lookup still in flight.
     @Test func theShownAccountIsRefusedOnceTheWindowHeardItLeave() async throws {
-        // Arrange
         let open = try await Self.launchWithSecretMessage()
         let window = open.window
         let second = AppScene.secondAccount
@@ -296,7 +271,6 @@ struct SignedOutAccountCompositionTests {
         await open.scene.settle { window.session?.surface.key == second && window.shownFacts?.room == WindowAccountSwitchTests.others[0] }
         let tab = window.shell.rail.chosenTab
 
-        // Act
         window.signedInAccounts = [first]
         window.navigate(to: .room(second, .room(WindowAccountSwitchTests.others[1]), via: []))
         window.navigate(to: .user(second, AppScene.alice))
@@ -308,7 +282,6 @@ struct SignedOutAccountCompositionTests {
         let shown = (window.session?.surface.key, window.session?.shownRoom, window.inspector.content, window.shell.rail.chosenTab)
         await open.close()
 
-        // Assert
         #expect(shown.0 == second)
         #expect(shown.1 == WindowAccountSwitchTests.others[0])
         #expect(shown.2 != .profile(AppScene.alice))
@@ -320,7 +293,6 @@ struct SignedOutAccountCompositionTests {
     /// file whose download finishes after it left opens no window and says nothing; the first account's Quick Look window
     /// stays open.
     @Test func aRemovedAccountsViewersCloseAndItsLateFileOpensNone() async throws {
-        // Arrange
         let others = WindowAccountSwitchTests.others
         let kept = Self.file("$kept:fabric.test", media: "kept", in: try RoomId("!room0:fabric.test"))
         let open = try await OpenWindow.launch(rooms: 2, extra: [kept]) { scene, _ in
@@ -350,7 +322,6 @@ struct SignedOutAccountCompositionTests {
         await open.scene.settle { window.session?.surface.key == open.account.key && window.shownFacts?.room == open.rooms[0] }
         let before = (first.viewing.quickLookWindows, second.viewing.quickLookWindows)
 
-        // Act
         try await Self.retireTheSecondAccount(in: open)
         await open.scene.settle { second.viewing.quickLookWindows == 0 }
         Self.answerDownloads(of: "late", on: open.scene.transport)
@@ -358,7 +329,6 @@ struct SignedOutAccountCompositionTests {
         let after = (first.viewing.quickLookWindows, second.viewing.quickLookWindows, second.viewing.playerWindows, window.statistics.mediaFilesOpened)
         await open.close()
 
-        // Assert
         #expect(before.0 == 1)
         #expect(before.1 == 1)
         #expect(after.0 == 1)
@@ -372,7 +342,6 @@ struct SignedOutAccountCompositionTests {
     /// in": no sign-in shows. Once it can be read again (here at the app's next activation), the window shows the
     /// signed-in account.
     @Test func anUnreadableRegistryAtLaunchShowsNoSignInAndTheAccountOnceItReads() async throws {
-        // Arrange
         let scene = try AppScene()
         let account = try await scene.signIn()
         try await scene.join([SceneRoom(room: try RoomId("!room0:fabric.test"), name: "Room 0")], in: account.key)
@@ -384,14 +353,12 @@ struct SignedOutAccountCompositionTests {
         let window = try #require(composition.window)
         let waiting = (window.pane.content.statusText, composition.signIn == nil, window.session == nil, window.signedInAccounts.isEmpty)
 
-        // Act
         try UnreadableRegistry.restore(under: scene.paths)
         await composition.activated()
         await scene.settle { window.session != nil }
         let shown = (window.session?.surface.key, window.signedInAccounts.map(\.key), composition.signIn == nil)
         _ = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(waiting.0 == AppCopy.accountsListUnreadable)
         #expect(waiting.1)
         #expect(waiting.2)
@@ -405,7 +372,6 @@ struct SignedOutAccountCompositionTests {
     /// A registry that cannot be read right after a sign-in is said in place of the new account (not as a store that
     /// cannot be read); once the registry changes and reads again, the window shows the new account.
     @Test func aRegistryUnreadableAfterASignInShowsTheNewAccountOnceItReads() async throws {
-        // Arrange
         let scene = try AppScene()
         SignInCompositionTests.scriptHomeserver(on: scene.transport, flows: #"[{"type":"m.login.password"}]"#)
         let composition = scene.composition()
@@ -422,7 +388,6 @@ struct SignedOutAccountCompositionTests {
         signIn.model.submitServer(SignInCompositionTests.server)
         await scene.settle { if case .discovering = signIn.model.state { false } else { true } }
 
-        // Act
         signIn.model.signIn(user: "me", password: "secret")
         await scene.settle { window.pane.content.statusText == AppCopy.accountsListUnreadable || SignInCompositionTests.hasStopped(signIn.model.state) }
         let waiting = (window.pane.content.statusText, window.session == nil, composition.signIn == nil, scene.milestones.index(of: "signedIn") == nil)
@@ -432,7 +397,6 @@ struct SignedOutAccountCompositionTests {
         let shown = window.session?.surface.account
         _ = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(waiting.0 == AppCopy.accountsListUnreadable)
         #expect(waiting.1)
         #expect(waiting.2)
@@ -444,13 +408,11 @@ struct SignedOutAccountCompositionTests {
     /// Settings opening the panes of an account the window does not show gets that account's open session while the
     /// registry cannot be read, and nothing is dropped: an unreadable registry never takes a session away.
     @Test func settingsKeepsAnOpenSessionWhileTheRegistryCannotBeRead() async throws {
-        // Arrange
         let open = try await Self.launchWithSecretMessage()
         let window = open.window
         try await Self.openAndLeaveTheSecondAccount(in: open)
         let parts = try #require(window.processParts)
 
-        // Act
         try UnreadableRegistry.make(under: open.scene.paths)
         let opened = await parts.openSession(AppScene.secondAccount)
         let sessions = Set(window.openedSessions().map(\.surface.key))
@@ -458,7 +420,6 @@ struct SignedOutAccountCompositionTests {
         try UnreadableRegistry.restore(under: open.scene.paths)
         await open.close()
 
-        // Assert
         #expect(opened?.surface.key == AppScene.secondAccount)
         #expect(sessions == [open.account.key, AppScene.secondAccount])
         #expect(reads == 1)
@@ -468,7 +429,6 @@ struct SignedOutAccountCompositionTests {
     /// account rows, the second account's pane stays chosen, and a line under the rows says the list can't be read;
     /// once the registry reads again the line goes.
     @Test func settingsKeepsItsAccountRowsWhileTheRegistryCannotBeRead() async throws {
-        // Arrange
         let open = try await Self.launchWithSecretMessage()
         let window = open.window
         try await Self.openAndLeaveTheSecondAccount(in: open)
@@ -478,7 +438,6 @@ struct SignedOutAccountCompositionTests {
         await open.scene.settle { model.accounts.count == 2 }
         await open.commandsSettled()
 
-        // Act
         try UnreadableRegistry.make(under: open.scene.paths)
         window.settings?.showAccounts()
         await open.scene.settle { !model.accountsReadable }
@@ -491,7 +450,6 @@ struct SignedOutAccountCompositionTests {
         let readable = (model.accounts.map(\.key), list.rows.contains(.accountsUnreadable))
         await open.close()
 
-        // Assert
         #expect(unreadable.0 == [open.account.key, AppScene.secondAccount])
         #expect(unreadable.1 == .account(AppScene.secondAccount, tab: .accountInformation))
         #expect(unreadable.2)
@@ -502,7 +460,6 @@ struct SignedOutAccountCompositionTests {
     /// The Dock reads an unreadable registry as unreadable (3.28): its badge keeps the second account's invite, the menu
     /// keeps both accounts and its first line says the list can't be read.
     @Test func theDockKeepsItsAccountsAndBadgeWhileTheRegistryCannotBeRead() async throws {
-        // Arrange
         let invited = try RoomId("!invited:fabric.test")
         let open = try await WindowAccountSwitchTests.launch { scene, second in
             try await scene.invite(to: invited, name: "Invited", in: second.key)
@@ -512,7 +469,6 @@ struct SignedOutAccountCompositionTests {
         await open.commandsSettled()
         let reads = dock.reads
 
-        // Act
         try UnreadableRegistry.make(under: open.scene.paths)
         dock.refresh()
         await open.scene.settle { dock.reads > reads && !dock.accountsReadable }
@@ -520,7 +476,6 @@ struct SignedOutAccountCompositionTests {
         try UnreadableRegistry.restore(under: open.scene.paths)
         await open.close()
 
-        // Assert
         #expect(unreadable.0 == [open.account.key, AppScene.secondAccount])
         #expect(unreadable.1 == .count(1))
         #expect(unreadable.2 == AppCopy.dockAccountsUnreadable)
@@ -530,12 +485,10 @@ struct SignedOutAccountCompositionTests {
     /// The quit sheet reads an unreadable registry as unreadable (PN 1.10.4): it still asks about the account whose
     /// notifications would stop, which the window read last, and says the list can't be read.
     @Test func theQuitSheetAsksAboutTheLastAccountsReadWhileTheRegistryCannotBeRead() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         try #require(open.composition.agentStatus).record(.needsApproval)
         try UnreadableRegistry.make(under: open.scene.paths)
 
-        // Act
         let asking = open.scene.begin("test.confirmQuit") { await open.composition.confirmQuit() }
         await open.scene.settle { open.window.quitSheet != nil }
         let content: QuitSheetContent? = if case .asking(let content) = open.window.quitSheet?.state { content } else { nil }
@@ -545,7 +498,6 @@ struct SignedOutAccountCompositionTests {
         try UnreadableRegistry.restore(under: open.scene.paths)
         await open.close()
 
-        // Assert
         #expect(content?.reasons.flatMap(\.accounts).map(\.account) == [open.account.key])
         #expect(content?.accountsUnreadable == true)
         #expect(informative?.hasSuffix(BannerCopy.quitAccountsUnreadable) == true)

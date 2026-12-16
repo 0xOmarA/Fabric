@@ -25,7 +25,6 @@ struct ReplyQuoteRetryTests {
     /// The first fetch of the target fails with a 503; nothing else happens in the room. Once the 2 s backoff has
     /// passed on the manual clock the timeline asks again, the server answers, and the quote shows the target.
     @Test func aFailedFetchOfAQuotedMessageIsAskedAgainWhileTheConversationIsQuiet() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(ReplyQuoteTests.room, name: "Replies", members: [PresentationStore.alice, PresentationStore.bob])
         try await store.sync([ReplyQuoteTests.reply(at: 1_700_000_200_000)])
@@ -46,14 +45,12 @@ struct ReplyQuoteRetryTests {
         await time.continuous.sleepers(atLeast: 1)
         let whileFailing = ReplyQuoteTests.quote(in: timeline)?.target
 
-        // Act
         await time.continuous.advance(by: .seconds(2))
         await frames.run { if case .shown = ReplyQuoteTests.quote(in: timeline)?.target { true } else { false } }
         let resolved = ReplyQuoteTests.quote(in: timeline)
         let requests = server.requestTimes.count
         await store.release()
 
-        // Assert
         #expect(whileFailing == .missing(.unavailable))
         #expect(ReplyQuoteTests.document(of: resolved) != nil)
         #expect(requests == 2)
@@ -65,7 +62,6 @@ struct ReplyQuoteRetryTests {
     /// the loader's own backoff had grown the requests drifted apart to about 17 minutes. Each round waits for the failed
     /// fetch to wait out its backoff, then wants the event again as the read its failure's commit brings does.
     @Test func aMissingEventThatKeepsFailingIsAskedAtTheGrowingPaceAcrossReads() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(ReplyQuoteTests.room, name: "Replies", members: [PresentationStore.alice, PresentationStore.bob])
         let time = ManualTimeSource()
@@ -73,7 +69,6 @@ struct ReplyQuoteRetryTests {
         let fetches = MissingEventFetches(events: store.loader(server: server, time: time), clock: time.timeSource.continuous, census: store.feed.census)
         let wanted: Set = [PinnedEventReference(room: ReplyQuoteTests.room, event: ReplyQuoteTests.target)]
 
-        // Act
         fetches.want(wanted)
         for round in 1...12 {
             await time.continuous.sleepers(atLeast: 1)
@@ -92,7 +87,6 @@ struct ReplyQuoteRetryTests {
         fetches.stop()
         await store.release()
 
-        // Assert
         let expected: [Duration] = [2, 4, 8, 16, 32, 64, 128, 256, 512, 600, 600, 600].map { .seconds($0) }
         #expect(gaps == expected)
     }

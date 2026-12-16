@@ -24,13 +24,11 @@ struct VerificationDeadlinesTests {
     /// timer parks until the second; 10 more minutes end the second, and the timer then waits for a flow change with no
     /// sleeper left on the clock.
     @Test func requestsTimeOutAtTheirDeadlinesOnTheManualClock() async throws {
-        // Arrange
         let unit = try await DeadlineUnit.make()
         unit.clock.observe(Self.start)
         try await unit.storeRequest("first", expiresAt: Self.start.advanced(by: .seconds(600)))
         try await unit.storeRequest("second", expiresAt: Self.start.advanced(by: .seconds(1_200)))
 
-        // Act
         let steps = try await unit.withDeadlines {
             let firstPark = unit.parks.all
             await unit.time.advance(by: .milliseconds(599_999))
@@ -42,7 +40,6 @@ struct VerificationDeadlinesTests {
             return DeadlineSteps(firstPark: firstPark, early: early, first: first, second: second, sleepers: unit.time.sleeperCount)
         }
 
-        // Assert
         #expect(steps.firstPark == [.until(Self.start.advanced(by: .seconds(600)))])
         #expect(steps.early.map(Self.isRequested) == true)
         #expect(steps.first == .done(.timedOut))
@@ -58,11 +55,9 @@ struct VerificationDeadlinesTests {
     /// The timer is already parked with no flow at all when a request due in 5 minutes is stored: the request's write
     /// wakes it for exactly one pass, which re-arms it until that deadline, and the request ends there.
     @Test func flowStoredWhileTheTimerIsParkedRearmsIt() async throws {
-        // Arrange
         let unit = try await DeadlineUnit.make()
         unit.clock.observe(Self.start)
 
-        // Act
         let parks = try await unit.withDeadlines {
             let beforeTheRequest = unit.parks.all
             try await unit.storeRequest("late", expiresAt: Self.start.advanced(by: .seconds(300)))
@@ -72,7 +67,6 @@ struct VerificationDeadlinesTests {
             return [beforeTheRequest, afterTheRequest]
         }
 
-        // Assert
         #expect(parks == [[.noDeadline], [.noDeadline, .until(Self.start.advanced(by: .seconds(300)))]])
         #expect(try await unit.phase("late") == .done(.timedOut))
         #expect(Self.distinct(unit.parks.all) == [.noDeadline, .until(Self.start.advanced(by: .seconds(300))), .noDeadline])
@@ -82,12 +76,10 @@ struct VerificationDeadlinesTests {
     /// request whose deadline already passed: it parks waiting for the time and ends nothing. Once a response's `Date`
     /// is observed and the first segment commits, the request ends timed out at once, without the clock moving.
     @Test func newOwnerParkedOnUnknownTimeCommitsAPassedDeadlineOnItsFirstResponse() async throws {
-        // Arrange
         let unit = try await DeadlineUnit.make()
         let firstResponse = Self.start
         try await unit.storeRequest("expired", expiresAt: firstResponse.advanced(by: .seconds(-30)))
 
-        // Act
         let beforeTheResponse = try await unit.withDeadlines {
             let parked = unit.parks.all
             let phase = try await unit.phase("expired")
@@ -97,7 +89,6 @@ struct VerificationDeadlinesTests {
             return (parks: parked, phase: phase)
         }
 
-        // Assert
         #expect(beforeTheResponse.parks == [.homeserverTimeUnknown])
         #expect(beforeTheResponse.phase.map(Self.isRequested) == true)
         #expect(try await unit.phase("expired") == .done(.timedOut))
@@ -108,19 +99,16 @@ struct VerificationDeadlinesTests {
     /// A request due an hour from now times out when the process clock moves the hour, in a timer commit that begins
     /// at the moved instant (backbone 3.7, CR-W6-4), never at the system clock behind the injected one.
     @Test func timeoutCommitBeginsAtTheInjectedClocksInstant() async throws {
-        // Arrange
         let probe = TrustCommitProbe()
         let unit = try await DeadlineUnit.make(projections: [probe])
         unit.clock.observe(Self.start)
         try await unit.storeRequest("hour", expiresAt: Self.start.advanced(by: .seconds(3_600)))
         let begin = unit.time.continuous.continuousInstant
 
-        // Act
         try await unit.withDeadlines {
             await unit.time.advance(by: .seconds(3_600))
         }
 
-        // Assert
         #expect(try await unit.phase("hour") == .done(.timedOut))
         #expect(probe.beginnings(of: VerificationDeadlines.job).map { begin.duration(to: $0) } == [.seconds(3_600)])
     }
@@ -129,14 +117,12 @@ struct VerificationDeadlinesTests {
     /// the master and user-signing keys never come: at the deadline the flow ends `verifiedWithoutSecrets` naming
     /// exactly those two, so the user is offered to retry the transfer (C68).
     @Test func selfVerificationMissingSecretsEndsWithoutSecretsAtItsDeadline() async throws {
-        // Arrange
         let unit = try await DeadlineUnit.make()
         unit.clock.observe(Self.start)
         try await unit.storeAwaitingSecrets(
             "self", verifier: try DeviceId("OTHERDEV"), requested: [.crossSigningMaster, .crossSigningSelfSigning, .crossSigningUserSigning],
             received: [.crossSigningSelfSigning], selfSignature: .confirmed, expiresAt: Self.start.advanced(by: .seconds(600)))
 
-        // Act
         let early = try await unit.withDeadlines {
             await unit.time.advance(by: .milliseconds(599_999))
             let early = try await unit.phase("self")
@@ -144,7 +130,6 @@ struct VerificationDeadlinesTests {
             return early
         }
 
-        // Assert
         guard case .awaitingSecrets = early else {
             Issue.record("the self-verification ended before its deadline: \(String(describing: early))")
             return

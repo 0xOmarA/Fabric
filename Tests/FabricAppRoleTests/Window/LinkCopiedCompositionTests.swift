@@ -14,7 +14,6 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct LinkCopiedCompositionTests {
     @Test func linkCopiedLeavesWhenItsTimeIsUpOnTheScenesClock() async throws {
-        // Arrange
         let alias = SceneState(type: "m.room.canonical_alias", content: ##"{"alias":"#design:fabric.test"}"##)
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [alias]])
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("details-\(UUID().uuidString)"))
@@ -26,7 +25,6 @@ struct LinkCopiedCompositionTests {
         let row = try #require(sheet.aboutCards.flatMap(\.rowViews).first { $0.link?.title == "Copy link" || $0.link?.accessibilityLabel() == "Copy link" })
         let link = try #require(row.link)
 
-        // Act
         link.performClick(nil)
         let shown = row.copiedBubble != nil
         sheet.show(sheet.content)
@@ -39,7 +37,6 @@ struct LinkCopiedCompositionTests {
         pasteboard.releaseGlobally()
         await open.close()
 
-        // Assert
         #expect(shown)
         #expect(settled.bubble && settled.same, "the refresh after the copy kept the row and its confirmation: \(settled)")
         #expect(beforeTime)

@@ -20,11 +20,9 @@ struct SearchPageStateTests {
     /// Mistake: skeletons held back or fewer than Slack's five, the title, the row or "Searching…" held back while the
     /// page loads, or skeletons left beside the results.
     @Test func loadingShowsSearchingAndSlacksSkeletonsAtOnce() async throws {
-        // Arrange
         let gate = AnswerGate()
         let page = try Self.page { _ throws(SearchPageFailure) in await gate.pass() }
 
-        // Act
         page.model.search("pricing")
         page.refresh()
         let atOnce = (Self.plain(page.titleLabel.stringValue), page.chips.count, page.countLine.stringValue, page.skeletons.count)
@@ -32,7 +30,6 @@ struct SearchPageStateTests {
         await Self.until { if case .shown = page.model.state { true } else { false } }
         page.refresh()
 
-        // Assert
         #expect(atOnce.0 == "Results for: pricing")
         #expect(atOnce.1 > 5)
         #expect(atOnce.2 == "Searching…")
@@ -76,7 +73,6 @@ struct SearchPageStateTests {
 
     /// Applying a filter keeps the visible results during the read and offers Retry beside them on failure.
     @Test func aFilterRefreshDoesNotClearAnExistingResultsPage() async throws {
-        // Arrange
         let gate = AnswerGate()
         let failed = Mutex(false)
         let page = try Self.page { request throws(SearchPageFailure) in
@@ -94,7 +90,6 @@ struct SearchPageStateTests {
         page.refresh()
         let previous = page.cards.map(ObjectIdentifier.init)
 
-        // Act
         page.model.search("pricing has:link")
         page.refresh()
         let during = page.cards.map(ObjectIdentifier.init)
@@ -112,7 +107,6 @@ struct SearchPageStateTests {
         }
         page.refresh()
 
-        // Assert
         #expect(!previous.isEmpty && during == previous && afterFailure == previous)
         #expect(skeletons == 0 && label == "Searching…")
         #expect(retryVisible && page.note.isHidden)
@@ -123,11 +117,9 @@ struct SearchPageStateTests {
     /// downloads (C5, C10) or while search still prepares this Mac's messages (C-399), or no way to clear filters that
     /// found nothing.
     @Test func nothingFoundSaysTheTablesWordsForEachCase() async throws {
-        // Arrange
         let calendar = Self.calendar
         let march = try #require(calendar.date(from: DateComponents(year: 2024, month: 3, day: 12)))
 
-        // Act
         let complete = try await Self.empty("zzqqxx")
         let downloading = try await Self.empty("zzqqxx", coverage: SearchCoverageFacts(downloading: SearchShortHistory(oldest: march, conversations: 3)))
         let preparing = try await Self.empty("zzqqxx", coverage: SearchCoverageFacts(indexingPercent: 89))
@@ -138,7 +130,6 @@ struct SearchPageStateTests {
         filtered.emptyButton.performClick(nil)
         await Self.until { if case .shown(let shown) = filtered.model.state { shown.request.text == "zzqqxx" } else { false } }
 
-        // Assert
         #expect(complete.emptyTitle.stringValue == "Nothing turned up")
         #expect(complete.emptyHint.stringValue == "You may want to try using different keywords, checking for typos, or adjusting filters.")
         #expect(complete.emptyTitle.font?.pointSize == 17)
@@ -160,7 +151,6 @@ struct SearchPageStateTests {
     /// Mistake: a failure shown in red, as a toast, without its triangle, or with no way to try again; Try Again searching
     /// nothing.
     @Test func aFailureSaysSoAndTryAgainSearchesAgain() async throws {
-        // Arrange
         let attempts = Atomic<Int>(0)
         let page = try Self.page { _ throws(SearchPageFailure) in
             if attempts.add(1, ordering: .relaxed).newValue == 1 {
@@ -173,12 +163,10 @@ struct SearchPageStateTests {
         page.view.layoutSubtreeIfNeeded()
         let failed = (page.emptyTitle.stringValue, page.emptyTitle.font?.pointSize, page.emptyGlyph.isHidden, page.emptyButton.title, page.cards.count)
 
-        // Act
         page.emptyButton.performClick(nil)
         await Self.until { if case .shown = page.model.state { true } else { false } }
         page.refresh()
 
-        // Assert
         #expect(failed.0 == L10n.searchPageQueryUnavailable(query: UserText("pricing")))
         #expect(failed.1 == 13)
         #expect(failed.2 == false)
@@ -190,7 +178,6 @@ struct SearchPageStateTests {
 
     /// The warning and its words fit in one group and the action clears a wrapped heading.
     @Test func anUnavailableSearchFitsTheEntireWarningInsideTheColumn() async throws {
-        // Arrange
         let page = try Self.page { _ throws(SearchPageFailure) in throw .unavailable }
         page.model.search("pricing")
         await Self.until { if case .failed = page.model.state { true } else { false } }
@@ -200,7 +187,6 @@ struct SearchPageStateTests {
         let wide = page.emptyTitle.frame
         let englishWidth = page.emptyTitle.unwrappedWidth
 
-        // Act
         page.view.frame.size.width = 196
         page.refresh()
         page.view.layoutSubtreeIfNeeded()
@@ -208,7 +194,6 @@ struct SearchPageStateTests {
         let mark = page.emptyGlyph.frame
         let action = page.emptyButton.frame
 
-        // Assert
         #expect(wide.width >= englishWidth + 2 * page.emptyTitle.inkInset)
         #expect(heading.height > wide.height)
         #expect(mark.minX >= WorkspaceCollectionMetrics.inset)
@@ -219,7 +204,6 @@ struct SearchPageStateTests {
     /// Mistake: a filter that names nobody shown as a bold title, with no way to the person meant, or the chosen match
     /// written somewhere else than the filter's own place in the text (S7).
     @Test func aFilterNamingNobodySaysSoAndOffersItsClosestMatches() async throws {
-        // Arrange
         let page = try Self.page()
         page.model.search("from:@sar pricing")
         await Self.until { if case .shown = page.model.state { true } else { false } }
@@ -227,11 +211,9 @@ struct SearchPageStateTests {
         page.view.layoutSubtreeIfNeeded()
         let sentence = (Self.plain(page.emptyTitle.stringValue), page.emptyTitle.font?.pointSize, page.candidates.isHidden, page.candidates.shown.string)
 
-        // Act
         page.candidates.follow(SearchResultsPageController.candidateLink(0))
         await Self.until { if case .shown(let shown) = page.model.state { shown.page.unresolved.isEmpty } else { false } }
 
-        // Assert
         #expect(sentence.0 == "No person named “@sar”")
         #expect(sentence.1 == 15)
         #expect(sentence.2 == false)
@@ -242,7 +224,6 @@ struct SearchPageStateTests {
     /// A page with exact mentions stays quiet. An older match on a later page adds the notice beneath the filters,
     /// and a new exact-only search removes it.
     @Test func theOlderMentionNoteFollowsTheShownPages() async throws {
-        // Arrange
         let calendar = Self.calendar
         let today = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16)))
         let corpus = try SearchStandInCorpus.company(today: today, calendar: calendar)
@@ -252,7 +233,6 @@ struct SearchPageStateTests {
         page.locale = Locale(identifier: "en_US")
         page.view.frame = CGRect(x: 0, y: 0, width: 900, height: 700)
 
-        // Act
         page.model.search("mentions:me")
         await page.model.settled()
         page.refresh()
@@ -270,7 +250,6 @@ struct SearchPageStateTests {
         await page.model.settled()
         page.refresh()
 
-        // Assert
         #expect(exactIsQuiet)
         #expect(visible)
         #expect(text == "Older results are matched by your name.")

@@ -9,7 +9,6 @@ import Testing
 @Suite(.scratchDirectory)
 struct ActivityBulkTriageTests {
     @Test func restoringOneClearedReplyLeavesOtherMembersReadAndANewReplyUnread() async throws {
-        // Arrange
         let owner = try await LedgerFixture.make(projectsActivity: true)
         let room = try RoomId("!activity-thread:example.org")
         let member = try UserId("@writer:example.org")
@@ -29,7 +28,6 @@ struct ActivityBulkTriageTests {
         history.cleared = true
         let archived = history
 
-        // Act
         try await owner.write(.commandImport(.random())) { txn throws(StoreFailure) in
             try ActivityAttentionHandler.apply(.init(.clear, ids: captured), in: &txn)
         }
@@ -40,7 +38,6 @@ struct ActivityBulkTriageTests {
         let active = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
         let cleared = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(archived, in: snapshot) }
 
-        // Assert
         #expect(captured == [first.id.rawValue, second.id.rawValue])
         #expect(active.groups.map(\.id) == [group.id])
         #expect(active.groups.flatMap(\.members) == [late.id.rawValue, first.id.rawValue])
@@ -53,7 +50,6 @@ struct ActivityBulkTriageTests {
     }
 
     @Test func a4567RowClearPreservesTheNewMentionAcrossReopen() async throws {
-        // Arrange
         let owner = try await LedgerFixture.make(projectsActivity: true)
         let room = try RoomId("!activity-all:example.org")
         let member = try UserId("@writer:example.org")
@@ -71,7 +67,6 @@ struct ActivityBulkTriageTests {
         let page = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(selectedView, in: snapshot) }
         let late = TestEvent.text("$late-arrival", from: member, "Review this new request", mentions: [LedgerFixture.me])
 
-        // Act
         try await owner.sync(room, [late], origin: LedgerOrigins.live(since: "late"))
         let frozen = try await owner.read { snapshot throws(StoreFailure) in
             try inbox.freeze(selectedView, through: page.commit, in: snapshot)
@@ -89,7 +84,6 @@ struct ActivityBulkTriageTests {
         let archiveQuery = cleared()
         let archive = try await reopened.read { snapshot throws(StoreFailure) in try inbox.read(archiveQuery, in: snapshot) }
 
-        // Assert
         #expect(page.groups.count == 50)
         #expect(page.matchingGroups == 4567)
         #expect(page.more != nil)

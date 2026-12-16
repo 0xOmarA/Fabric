@@ -17,9 +17,6 @@ struct FixtureNumbersToolTestsSchemasGenericTests {
     /// `SchemasGeneric.schemasAreValidAndHonoured` over each case and era.
     @Test(arguments: FixtureNumbersToolTests.toolCases, [MCPClientEra.modern, .legacy])
     func schemasAreValidAndHonoured(toolCase: ToolCase, era: MCPClientEra) async throws {
-        // Arrange
-        // Act
-        // Assert
         try await SchemasGeneric.schemasAreValidAndHonoured(toolCase: toolCase, era: era)
     }
 }

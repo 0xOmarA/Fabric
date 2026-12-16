@@ -15,16 +15,13 @@ import Testing
 struct ShareSettlementBoundTests {
     /// Mistake: pending shares waited for without end.
     @Test func pendingSharesGiveUpAtTheServerBound() {
-        // Arrange
         let bound = ShareBounds.answerBound
 
-        // Act
         let early = ShareSettlement.step(.pending, waited: bound - .seconds(1), bound: bound)
         let late = ShareSettlement.step(.pending, waited: bound, bound: bound)
         let settled = ShareSettlement.step(.settled, waited: bound * 2, bound: bound)
         let failed = ShareSettlement.step(.failed, waited: .zero, bound: bound)
 
-        // Assert
         #expect(early == .wait)
         #expect(late == .giveUp)
         #expect(settled == .proceed)
@@ -35,7 +32,6 @@ struct ShareSettlementBoundTests {
     /// a share released in time lets it leave that wait; a share still held at the bound ends it not sent, because the
     /// server did not answer.
     @Test func aHeldShareEndsTheSendNotSentAtTheBoundAndAReleasedOneLetsItLeave() async throws {
-        // Arrange
         let harness = try await EncryptedCreationOrderTests.harness()
         let room = try RoomId("!held:example.org")
         try await harness.join(room, state: try EncryptedCreationOrderTests.created(of: room))
@@ -45,7 +41,6 @@ struct ShareSettlementBoundTests {
         let releasedSend = Send(intent: try await harness.submit(released), transaction: released.transaction, share: try await Self.share(harness))
         let bound = harness.context.encryption.serverWaitBound
 
-        // Act
         let heldFirst = try await Self.encrypt(heldSend, harness)
         let releasedFirst = try await Self.encrypt(releasedSend, harness)
         let waitingPhase = try await Self.phase(of: heldSend, harness)
@@ -57,7 +52,6 @@ struct ShareSettlementBoundTests {
         let heldAtBound = try await Self.encrypt(heldSend, harness)
         let endedPhase = try await Self.phase(of: heldSend, harness)
 
-        // Assert
         #expect(Self.waits(heldFirst) && Self.waits(releasedFirst) && Self.waits(heldBefore))
         #expect(waitingPhase == .waiting(.keyShares))
         #expect(release == .cancelled)

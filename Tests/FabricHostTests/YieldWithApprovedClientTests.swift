@@ -31,7 +31,6 @@ struct YieldWithApprovedClientTests {
     static let manualAgent = ["--host-role", "agent", "--clock", "manual", "--signals", "relay", "--boot-session", "0123456789abcdef0123456789abcdef"]
 
     @Test func agentServingAnApprovedClientWritesNothingToTheStoreOnceItYielded() async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "yield-descriptors", arguments: Self.manualAgent)
         let serving = try await world.serve()
         let connection = try await world.connectionApprovedByTheApp(on: serving, scope: .readAndSend)
@@ -45,7 +44,6 @@ struct YieldWithApprovedClientTests {
         let appLock = try #require(await RoleLock.acquireApp(world.host.environment.options.paths, retryFor: .zero, time: world.manual.timeSource).heldLock)
         let operations = ProcessOperationsSource(access: world.access, kinds: try AgentAccessKinds.table(), relays: AccountChangeRelays())
 
-        // Act
         let yielded = await world.send("yield", ["account": .string(world.account.rawValue)])
         try await world.settle()
         let stateAfterYield = await world.runtime.coordinator.state(of: world.account)
@@ -68,7 +66,6 @@ struct YieldWithApprovedClientTests {
         await connection.connection.close(.clientExited)
         await world.stop(serving)
 
-        // Assert
         #expect(logWhileOwning.writable == 1, "while it owns, the agent's writer connection: \(logWhileOwning)")
         #expect(yielded[member: "ok"] == true)
         #expect(stateAfterYield == .observing(.lowerPriority))
@@ -88,7 +85,6 @@ struct YieldWithApprovedClientTests {
     /// folder, this process holds no descriptor on any file of it (the store, its log and index, under the account's
     /// folder or the tombstone the wipe renamed it to), so nothing of the wiped store stays readable or keeps its blocks.
     @Test func wipedAccountLeavesNoDescriptorOnItsFilesWhileAClientIsApproved() async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "wipe-descriptors", arguments: Self.manualAgent)
         let serving = try await world.serve()
         let connection = try await world.connectionApprovedByTheApp(on: serving, scope: .read)
@@ -99,7 +95,6 @@ struct YieldWithApprovedClientTests {
         let folder = StoreLocation(root: world.host.environment.options.paths, account: world.account).paths.directory
         let heldBefore = try OpenFiles.named(containing: world.account.rawValue)
 
-        // Act
         let loggedOut = await world.send("logout", ["account": .string(world.account.rawValue)])
         try await world.settle()
         await world.manual.advance(by: .seconds(5))
@@ -110,7 +105,6 @@ struct YieldWithApprovedClientTests {
         await connection.connection.close(.clientExited)
         await world.stop(serving)
 
-        // Assert
         #expect(Self.conversations(listed) == ["!room:fabric.test"])
         #expect(loggedOut[member: "ok"] == true, "the logout: \(loggedOut)")
         #expect(!heldBefore.isEmpty)

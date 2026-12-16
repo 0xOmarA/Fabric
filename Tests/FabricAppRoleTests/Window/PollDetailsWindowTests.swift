@@ -18,7 +18,6 @@ struct PollDetailsWindowTests {
     /// "No Votes" with the account's user, the room's other member. The account's scope holds the popover while it shows,
     /// so the account's departure would dismiss it, and lets go of it once it closes.
     @Test func pollDetailsFromTheMenuListsTheRoomsVoters() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let start = #"{"m.poll":{"kind":"m.disclosed","max_selections":1,"question":{"m.text":[{"body":"Which day?"}]},"answers":[{"m.id":"tue","m.text":[{"body":"Tuesday"}]},{"m.id":"wed","m.text":[{"body":"Wednesday"}]}]}}"#
         let vote = #"{"m.relates_to":{"rel_type":"m.reference","event_id":"$poll:fabric.test"},"m.selections":["wed"]}"#
@@ -44,7 +43,6 @@ struct PollDetailsWindowTests {
         await open.scene.settle { open.window.timeline.displayed.contains { $0.id == .item(.event(poll)) } }
         let row = try #require(open.window.timeline.displayed.first { $0.id == .item(.event(poll)) })
 
-        // Act
         open.window.timeline.perform(.pollDetails, on: row)
         let showedShellImmediately = surfaces.pollDetails?.content.groups.isEmpty == true
         await open.scene.settle { surfaces.pollDetails?.content.groups.isEmpty == false }
@@ -57,7 +55,6 @@ struct PollDetailsWindowTests {
         let heldAfterClosing = open.session.ui.presented.contains(.pollDetails)
         await open.close()
 
-        // Assert
         #expect(showedShellImmediately)
         #expect(groups?.map(\.title) == ["Wednesday", "Tuesday", "No Votes"])
         #expect(groups?.first?.rows.map(\.user) == ["@alice:fabric.test"])

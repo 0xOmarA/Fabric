@@ -60,16 +60,13 @@ struct PhoneSignInTests {
     /// pop-up's country (the Mac's region until the user picks France), digits alone too, an email address as the
     /// canonical third-party identifier, and a Matrix ID, even of digits, as `m.id.user`.
     @Test func eachEntrySendsTheIdentifierItReadsAs() async throws {
-        // Arrange
         let harness = await Self.sheet(region: Self.unitedStates)
         let entries = [" 07700 900123 ", "+44 7700 900123", "(555) 010.9999", "12345", "Ada@Example.org", "@12345:example.org", "ada"]
 
-        // Act
         let asTheMac = await Self.identifiers(sentFor: entries, by: harness)
         harness.model.phoneRegion = PhoneRegion(code: "fr")
         let asFrance = await Self.identifiers(sentFor: ["07700 900123"], by: harness)
 
-        // Assert
         #expect(
             asTheMac == [
                 Self.phone("US", "07700 900123"), Self.phone("US", "+44 7700 900123"), Self.phone("US", "(555) 010.9999"),
@@ -83,15 +80,12 @@ struct PhoneSignInTests {
     /// parentheses, with or without a leading `+`; never for a name, a Matrix ID, an email address, a lone `+` or
     /// separators without a digit.
     @Test func regionPopUpShowsOnlyWhileTheFieldReadsAsANumber() {
-        // Arrange
         let numbers = ["12345", "+44 7700 900123", " (555) 010-9999 ", "07700.900.123", "+1"]
         let others = ["", "ada", "+ada", "@12345:example.org", "ada@example.org", "+", "()-. ", "12345a", "1_2"]
 
-        // Act
         let numberReadings = numbers.map(SignInIdentifier.readsAsNumber)
         let otherReadings = others.map(SignInIdentifier.readsAsNumber)
 
-        // Assert
         #expect(numberReadings.allSatisfy { $0 })
         #expect(otherReadings.allSatisfy { !$0 })
     }
@@ -99,11 +93,9 @@ struct PhoneSignInTests {
     /// A refused entry of digits alone carries the hint with the server's name, so the page can add "If 12345 is your
     /// user name, enter @12345:example.org instead."; a refused `+` number, name or Matrix ID gets the plain sentence.
     @Test func refusedDigitsOnlyEntryCarriesTheUserNameHint() async throws {
-        // Arrange
         let harness = await Self.sheet(region: Self.unitedStates)
         var notices: [SignInNotice?] = []
 
-        // Act
         for entry in [" 12345 ", "+12345", "@12345:example.org", "ada"] {
             harness.model.signIn(user: entry, password: "wrong")
             await harness.model.settled()
@@ -112,7 +104,6 @@ struct PhoneSignInTests {
             }
         }
 
-        // Assert
         let hint = UserNameHint(entry: "12345", serverName: "example.org")
         #expect(notices == [.wrongCredentialsForNumber(hint), .wrongCredentials, .wrongCredentials, .wrongCredentials])
         #expect(hint.matrixID == "@12345:example.org")
@@ -123,17 +114,14 @@ struct PhoneSignInTests {
 
     /// The hint names the server the user typed: the server of a typed Matrix ID, or the host and port of a typed address.
     @Test func userNameHintNamesTheServerAsTyped() async throws {
-        // Arrange
         let byAddress = await Self.sheet(region: Self.unitedStates, server: "https://matrix.example.org:8448")
         let byMatrixID = await Self.sheet(region: Self.unitedStates, server: "@ada:example.com")
 
-        // Act
         byAddress.model.signIn(user: "12345", password: "wrong")
         byMatrixID.model.signIn(user: "12345", password: "wrong")
         await byAddress.model.settled()
         await byMatrixID.model.settled()
 
-        // Assert
         guard case .choosing(_, let addressNotice) = byAddress.model.state, case .choosing(_, let idNotice) = byMatrixID.model.state else {
             Issue.record("a sheet left the methods page")
             return
@@ -145,10 +133,8 @@ struct PhoneSignInTests {
     /// On a Mac that names no region a number is not sent until the pop-up has one: the page asks for the country, and
     /// once it is chosen the number goes out with it. Names and email addresses never need it.
     @Test func numberWithNoRegionChosenAsksForOneAndSendsNothing() async throws {
-        // Arrange
         let harness = await Self.sheet(region: nil)
 
-        // Act
         harness.model.signIn(user: "07700 900123", password: "secret")
         let asked = harness.model.state
         let callsWhileAsking = harness.backend.calls.count
@@ -156,7 +142,6 @@ struct PhoneSignInTests {
         harness.model.phoneRegion = PhoneRegion(code: "GB")
         let chosen = await Self.identifiers(sentFor: ["07700 900123"], by: harness)
 
-        // Assert
         guard case .choosing(_, let notice) = asked else {
             Issue.record("the methods page was not shown: \(asked)")
             return

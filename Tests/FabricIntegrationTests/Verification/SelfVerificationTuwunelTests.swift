@@ -23,7 +23,6 @@ struct SelfVerificationTuwunelTests {
     @Test
     func selfSigningKeyFromNioIsUsedAndTuwunelListsFabricsSelfSignature() async throws {
         try await VerificationScenario.with { scenario in
-            // Arrange
             let alice = scenario.alice
             let device = scenario.device
             let driver = try await scenario.driver(try await scenario.anotherDevice(of: alice))
@@ -73,7 +72,6 @@ struct SelfVerificationTuwunelTests {
             }
             let selfSigning = try #require(requests.first { $0.name == "m.cross_signing.self_signing" })
 
-            // Act
             try await driver.secretSend(selfSigning.name, answering: selfSigning.id, to: alice.userID, device: alice.deviceID)
             let phase = try await device.syncExpecting(flow, "self-signature read back") { phase in
                 if case .awaitingSecrets(let pending) = phase { pending.selfSignature == .confirmed } else { false }
@@ -81,7 +79,6 @@ struct SelfVerificationTuwunelTests {
             let signatures = try await scenario.serverSignatures(of: alice.userID, device: alice.deviceID)
             let held = try await device.store.read { txn throws(StoreFailure) in try PrivateKeyStore.key(.selfSigning, in: txn) }
 
-            // Assert
             await driver.nio.stop()
             #expect(requests.map(\.name).sorted() == ["m.cross_signing.master", "m.cross_signing.self_signing", "m.cross_signing.user_signing"])
             guard case .awaitingSecrets(let pending) = phase else {

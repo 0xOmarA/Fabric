@@ -20,7 +20,6 @@ struct StorageAndCallsRenders {
     /// account whose report could not be read says so with Try Again beside one that was read; a damaged file this Mac
     /// keeps is listed by its name (`storage-two-accounts`, `storage-unmeasured`, `storage-damaged-file`).
     @Test func storageRendersTwoAccountsAFailedMeasureAndADamagedFile() async throws {
-        // Arrange
         DrawnTextReader.enable()
         let folder = try DesignRenders.folder(named: "settings")
         let ava = StoragePanePressTests.ava
@@ -34,7 +33,6 @@ struct StorageAndCallsRenders {
             ("storage-damaged-file", [measuredAva], [damaged], damaged.name),
         ]
 
-        // Act
         var drawn: [String: [String]] = [:]
         var outputs: [RenderOutput] = []
         for (state, accounts, files, _) in states {
@@ -49,7 +47,6 @@ struct StorageAndCallsRenders {
             window.close()
         }
 
-        // Assert
         #expect(outputs.count == states.count * RenderSet.a.appearances.count)
         for (state, _, _, phrase) in states {
             let words = try #require(drawn[state])
@@ -63,12 +60,10 @@ struct StorageAndCallsRenders {
     /// shows; before Fabric first needs them, each says Fabric asks when a call first needs it (`calls-allowed`,
     /// `calls-not-asked`). Nothing here asks macOS for either; the facts are given.
     @Test func callsRendersAllowedAndNotYetAskedPermissions() throws {
-        // Arrange
         DrawnTextReader.enable()
         let folder = try DesignRenders.folder(named: "settings")
         let states: [(String, CapturePermissionState)] = [("calls-allowed", .allowed), ("calls-not-asked", .notAsked)]
 
-        // Act
         var drawn: [String: [String]] = [:]
         var outputs: [RenderOutput] = []
         for (state, permission) in states {
@@ -82,7 +77,6 @@ struct StorageAndCallsRenders {
             window.close()
         }
 
-        // Assert
         #expect(outputs.count == states.count * RenderSet.a.appearances.count)
         for (state, permission) in states {
             let words = try #require(drawn[state])

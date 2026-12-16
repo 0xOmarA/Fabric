@@ -25,7 +25,6 @@ struct AccountStoreSwapSystemTests {
     @Test
     func swappedAccountStoreRefused() async throws {
         try await HostRig.with(named: "store-swap") { rig in
-            // Arrange
             IdleServer.answer(rig.server)
             let agent = try await rig.launch(.agent)
             let first = try await rig.signIn("swapfirst", through: agent)
@@ -44,7 +43,6 @@ struct AccountStoreSwapSystemTests {
             let center = CenterRecords(file: rig.root.appending(path: "notification-center.jsonl", directoryHint: .notDirectory))
             let mark = rig.server.exchanges.count
 
-            // Act
             let relaunched = try await rig.launch(.agent)
             try await rig.time.settle()
             try await rig.time.advance(by: PresentationReconciler.coalescing)
@@ -76,7 +74,6 @@ struct AccountStoreSwapSystemTests {
             let storesAfter = try swap.storeDigests()
             let keychainAfter = try RootFiles.digests(of: [StoreSwap.keychainFile], in: rig.root)
 
-            // Assert
             #expect(published == [true, true])
             #expect(notices == [1, 1])
             #expect(blocked == [[true, true], [true, true]])

@@ -20,11 +20,9 @@ struct SettingsPointerTests {
     /// button back and the hand goes. Both orders of AppKit's exits and enters, light and dark.
     @Test(arguments: PointerPath.Order.allCases, [NSAppearance.Name.aqua, .darkAqua])
     func onlyTheButtonUnderThePointerLights(order: PointerPath.Order, appearance: NSAppearance.Name) throws {
-        // Arrange
         let bench = SettingsBench(ButtonColumn(), size: CGSize(width: 320, height: 300), appearance: appearance, order: order)
         let rest = try Self.kinds.indices.map { try bench.pixel(at: ButtonColumn.fillPoint(of: $0)) }
 
-        // Act
         bench.move(to: ButtonColumn.pointerPoint(of: 0))
         let overFirst = try Self.kinds.indices.map { try bench.pixel(at: ButtonColumn.fillPoint(of: $0)) }
         let handOverFirst = bench.cursor.shown
@@ -38,7 +36,6 @@ struct SettingsPointerTests {
         let shapes = bench.shapes
         bench.close()
 
-        // Assert
         for (index, button) in Self.kinds.enumerated() where button.enabled {
             let colour = PrefsButtonStyle.fill(of: button.kind, in: .rest, enabled: true, contrast: .standard)
             let drawn = try bench.drawn([colour])
@@ -59,7 +56,6 @@ struct SettingsPointerTests {
     /// bordered one fills `rowHover` while hovered (C67); pressed wins over hovered, which wins over rest.
     @Test(arguments: [PrefsButtonKind.standard, .primary, .destructive])
     func eachKindDrawsItsThreeStates(kind: PrefsButtonKind) throws {
-        // Arrange
         let states = ContentButtonState.allCases
         let benches = states.map { state in
             SettingsBench(
@@ -68,13 +64,11 @@ struct SettingsPointerTests {
                 size: CGSize(width: 200, height: 80))
         }
 
-        // Act
         let pixels = try benches.map { try $0.pixel(at: CGPoint(x: 26, y: 38)) }
         let expected = try zip(benches, states).map { bench, state in try bench.face(of: kind, in: state) }
         let rowHover = try benches[0].drawn([FabricColor.color(.fixed(.cardBackground)), FabricColor.color(.fixed(.rowHover))])
         benches.forEach { $0.close() }
 
-        // Assert
         for index in states.indices {
             #expect(SettingsBench.near(pixels[index], expected[index]), "\(states[index]): \(pixels[index]) against \(expected[index])")
         }
@@ -90,7 +84,6 @@ struct SettingsPointerTests {
     /// A sheet's close × shows a `rowHover` plate while the pointer is over it and the pointing hand, and the plate goes
     /// when the pointer leaves; the plain style's pressed plate is darker than its hovered one.
     @Test func sheetCloseShowsAPlateWhileHovered() throws {
-        // Arrange
         let sheet = FormSheet("Change Password", close: {}) { Text("Body") } footer: { EmptyView() }
         let width = SheetShellSize.standard.width
         let size = NSHostingController(rootView: sheet).sizeThatFits(in: CGSize(width: width, height: 900))
@@ -98,7 +91,6 @@ struct SettingsPointerTests {
         let close = CGPoint(x: width - SheetShellMetrics.closeInset - SheetShellMetrics.closeTarget / 2, y: 38)
         let plate = CGPoint(x: close.x - 11, y: close.y)
 
-        // Act
         let rest = try bench.pixel(at: plate)
         bench.move(to: close)
         let hovered = try bench.pixel(at: plate)
@@ -110,7 +102,6 @@ struct SettingsPointerTests {
         let pressed = try bench.drawn([card, try #require(PrefsButtonLook.iconPlate(in: .pressed, contrast: .standard))])
         bench.close()
 
-        // Assert
         #expect(SettingsBench.near(hovered, rowHover), "\(hovered) against \(rowHover)")
         #expect(rest != hovered)
         #expect(after == rest)
@@ -121,7 +112,6 @@ struct SettingsPointerTests {
     /// A pull-down drawn as a Settings button (Add Email or Phone Number, `AddContactMenu`) lights under the pointer as
     /// the buttons do, shows the hand, and goes back when the pointer leaves.
     @Test func pullDownLightsAsAButton() throws {
-        // Arrange
         let menu = Menu {
             Button("Add Email Address…") {}
         } label: {
@@ -132,7 +122,6 @@ struct SettingsPointerTests {
         let bench = SettingsBench(menu, size: CGSize(width: 320, height: 80))
         let fill = ButtonColumn.fillPoint(of: 0)
 
-        // Act
         let rest = try bench.pixel(at: fill)
         bench.move(to: ButtonColumn.pointerPoint(of: 0))
         let hovered = try bench.pixel(at: fill)
@@ -142,7 +131,6 @@ struct SettingsPointerTests {
         let expected = try bench.face(of: .standard, in: .hovered)
         bench.close()
 
-        // Assert
         #expect(SettingsBench.near(hovered, expected), "\(rest) \(hovered) against \(expected)")
         #expect(hand == .pointingHand)
         #expect(after == rest)
@@ -151,7 +139,6 @@ struct SettingsPointerTests {
     /// A quiet link is the window's shared link: underlined only while the pointer is over it, the pointing hand there,
     /// acting on the first click and on a press; disabled, it takes no underline; VoiceOver reads a link by its title.
     @Test func quietLinkUnderlinesWhileHoveredAndTakesTheFirstClick() throws {
-        // Arrange
         let counter = ActionCounter()
         let column = VStack(alignment: .leading, spacing: 20) {
             PrefsQuietLink("Reset Identity…") { counter.count += 1 }.fixedSize()
@@ -166,7 +153,6 @@ struct SettingsPointerTests {
         disabled.pointerHand.cursor.show = { _ in }
         let middle = bench.windowPoint(of: link)
 
-        // Act
         let rest = link.isUnderlined
         bench.pointer.move(to: middle)
         let hovered = link.isUnderlined
@@ -182,7 +168,6 @@ struct SettingsPointerTests {
         let reading = (link.accessibilityRole(), link.accessibilityLabel(), link.isAccessibilityEnabled(), disabled.isAccessibilityEnabled())
         bench.close()
 
-        // Assert
         #expect(!rest && hovered && !left)
         #expect(hand == .pointingHand)
         #expect(!disabledHovered)
@@ -197,7 +182,6 @@ struct SettingsPointerTests {
     /// a checkbox named by its title. The mark refuses the first click from another app.
     @Test(arguments: [PrefsChoiceKind.checkbox, .radio])
     func choiceMarkShowsTheHandAndAFocusRing(kind: PrefsChoiceKind) throws {
-        // Arrange
         let line = PrefsChoiceLine(
             kind: kind, title: "Show when I'm online", help: nil, isOn: false, titleColour: .fixed(.bodyText), helpColour: .fixed(.metaText), press: {}
         )
@@ -208,7 +192,6 @@ struct SettingsPointerTests {
         let centre = bench.windowPoint(of: mark)
         let title = CGPoint(x: centre.x + PrefsChoiceMark.titleIndent + 20, y: centre.y)
 
-        // Act
         mark.pointerHand.cursorUpdate(with: try SettingsBench.event(.mouseMoved, at: centre, in: bench.window))
         let handOnMark = mark.pointerHand.cursor.shown
         mark.pointerHand.mouseExited(with: try SettingsBench.event(.mouseMoved, at: centre, in: bench.window))
@@ -223,7 +206,6 @@ struct SettingsPointerTests {
         let firstClick = mark.acceptsFirstMouse(for: nil)
         bench.close()
 
-        // Assert
         #expect(handOnMark == .pointingHand)
         #expect(disabledShape == .arrow)
         #expect(handOnTitle == .pointingHand)
@@ -238,7 +220,6 @@ struct SettingsPointerTests {
 
     /// The select shows the pointing hand while enabled and the arrow while disabled.
     @Test func selectShowsTheHand() throws {
-        // Arrange
         let select = PrefsSelectButton()
         select.pointerHand.cursor.show = { _ in }
         select.addItems(withTitles: ["Everything", "Nothing"])
@@ -247,7 +228,6 @@ struct SettingsPointerTests {
         let middle = select.convert(CGPoint(x: select.bounds.midX, y: select.bounds.midY), to: nil)
         let event = try SettingsBench.event(.mouseMoved, at: middle, in: window)
 
-        // Act
         select.pointerHand.cursorUpdate(with: event)
         let enabled = select.pointerHand.cursor.shown
         select.pointerHand.mouseExited(with: event)
@@ -256,14 +236,12 @@ struct SettingsPointerTests {
         let disabled = select.pointerHand.cursor.shown
         window.close()
 
-        // Assert
         #expect(enabled == .pointingHand)
         #expect(disabled == .arrow)
     }
 
     /// The account tabs and the window's close × show the pointing hand; the close × shows its plate.
     @Test func tabsAndTheWindowCloseShowTheHand() throws {
-        // Arrange
         let tabs = SettingsTabRow(chosen: .accountInformation) { _ in }.padding(20).frame(width: 400, height: 60, alignment: .topLeading)
         let tabBench = SettingsBench(tabs, size: CGSize(width: 400, height: 60))
         let header = SettingsModalHeader {}.frame(width: 600)
@@ -271,7 +249,6 @@ struct SettingsPointerTests {
         let close = CGPoint(x: 600 - SettingsWindowMetrics.closeCentre, y: SettingsWindowMetrics.modalHeader / 2)
         let plate = CGPoint(x: close.x - SettingsWindowMetrics.closeTarget / 2 + 3, y: close.y)
 
-        // Act
         tabBench.move(to: CGPoint(x: 30, y: 28))
         let overTab = tabBench.cursor.shown
         tabBench.move(to: CGPoint(x: 390, y: 55))
@@ -284,7 +261,6 @@ struct SettingsPointerTests {
         tabBench.close()
         headerBench.close()
 
-        // Assert
         #expect(overTab == .pointingHand)
         #expect(offTab == nil)
         #expect(overClose == .pointingHand)
@@ -294,12 +270,10 @@ struct SettingsPointerTests {
     /// The pane list shows the hand over a row a click acts on (an account, Add Account…, a pane) and the arrow over the
     /// line saying the accounts cannot be read, which also draws no hover fill.
     @Test func paneListShowsTheHandOnlyWhereAClickActs() throws {
-        // Arrange
         let rows: [(SettingsListRow, Bool)] = [(.pane(.notifications), true), (.addAccount, true), (.accountsUnreadable, false)]
         var shapes: [PointerShape?] = []
         var hoverFilled: [Bool] = []
 
-        // Act
         for (row, _) in rows {
             let view = SettingsPaneRowView()
             view.cursor.show = { _ in }
@@ -318,7 +292,6 @@ struct SettingsPointerTests {
             window.close()
         }
 
-        // Assert
         #expect(shapes == rows.map { $0.1 ? .pointingHand : .arrow })
         #expect(hoverFilled == rows.map(\.1))
     }
@@ -332,7 +305,6 @@ struct SettingsPointerTests {
     /// attached) was shifted 8 pt, and the fixed points read the label's text (2026-11-17).
     @Test(arguments: [CGFloat(300), 285])
     func scrollingUnderARestingPointerLightsTheButtonNowUnderIt(clip: CGFloat) throws {
-        // Arrange
         let pane = ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 ForEach(0..<8, id: \.self) { index in
@@ -349,7 +321,6 @@ struct SettingsPointerTests {
         let hovered = try bench.face(of: .standard, in: .hovered)
         let rest = try bench.face(of: .standard, in: .rest)
 
-        // Act
         bench.move(to: resting)
         let before = try bench.pixel(at: ButtonColumn.fillPoint(of: 1))
         scroll.contentView.scroll(to: CGPoint(x: 0, y: ButtonColumn.pitch))
@@ -360,7 +331,6 @@ struct SettingsPointerTests {
         let scrolledAway = try bench.pixel(at: ButtonColumn.fillPoint(of: 0))
         bench.close()
 
-        // Assert
         #expect(SettingsBench.near(before, hovered), "\(before) against \(hovered)")
         #expect(SettingsBench.near(underPointer, hovered), "\(underPointer)")
         #expect(SettingsBench.near(scrolledAway, rest), "\(scrolledAway)")
@@ -370,7 +340,6 @@ struct SettingsPointerTests {
     /// window out no more than moves over empty space do; moving from one button to the next is two hover changes, one
     /// out and one in. The counts are printed for the hand-in.
     @Test func movingThePointerChangesOnlyWhatItLeavesAndEnters() throws {
-        // Arrange
         var changes: [Bool] = []
         let column = VStack(alignment: .leading, spacing: 20) {
             Text("Try Again").frame(width: 120, height: 36).prefsPointer { changes.append($0) }
@@ -380,7 +349,6 @@ struct SettingsPointerTests {
         let bench = SettingsBench(column, size: CGSize(width: 320, height: 200), counting: true)
         let within = (0..<10).map { CGPoint(x: 30 + CGFloat($0) * 9, y: 38) }
 
-        // Act
         bench.move(to: within[0])
         let layoutsBefore = bench.layouts
         let changesBefore = changes.count
@@ -393,7 +361,6 @@ struct SettingsPointerTests {
         bench.close()
         print("settings-pointer-cost: \(within.count - 1) moves within one control: \(changesWithin) hover changes, \(layoutsWithin) layouts; one move to the next control: \(crossing.count) hover changes")
 
-        // Assert
         #expect(changesWithin == 0)
         #expect(layoutsWithin == 0)
         #expect(crossing == [false, true] || crossing == [true, false])

@@ -13,14 +13,12 @@ extension FabricMCPSuite {
         /// and `cacheScope: private`; the icon appears only in discover; tools keep the handler's order; two listings
         /// are byte-identical; legacy results carry none of the modern members.
         @Test func everyResultCarriesResultTypeServerInfoAndCacheFields() async throws {
-            // Arrange
             let requests: [(String, String, Bool)] = [
                 ("server/discover", "", true), ("tools/list", "", true), ("resources/list", "", true),
                 ("resources/templates/list", "", true), ("resources/read", Self.accountsURI, true),
                 ("prompts/list", "", true), ("tools/call", #""name":"alpha""#, false),
             ]
 
-            // Act
             let (modernLines, repeated) = try await withServer(RigClient()) { client in
                 for (index, request) in requests.enumerated() {
                     client.send(modern(String(index + 1), request.0, request.1))
@@ -46,7 +44,6 @@ extension FabricMCPSuite {
                 return [initialized, listed, await client.nextLine()]
             }
 
-            // Assert
             #expect(modernLines.count == requests.count)
             for (line, request) in zip(modernLines, requests) {
                 let result = try line.json["result"]
@@ -71,11 +68,9 @@ extension FabricMCPSuite {
 
         /// The tool listing changes nothing per connection: two connections get identical bytes.
         @Test func listingBytesAreTheSameOnEveryConnection() async throws {
-            // Arrange
             let first = RigClient()
             let second = RigClient()
 
-            // Act
             let a = await withServer(first) { client in
                 client.send(modern("1", "tools/list"))
                 return await client.nextLine()
@@ -85,7 +80,6 @@ extension FabricMCPSuite {
                 return await client.nextLine()
             }
 
-            // Assert
             #expect(a?.bytes == b?.bytes)
             #expect(a != nil)
         }

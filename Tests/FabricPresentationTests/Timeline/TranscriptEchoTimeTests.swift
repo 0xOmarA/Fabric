@@ -27,7 +27,6 @@ struct TranscriptEchoTimeTests {
     /// without another read; sent, it no longer shows it. An echo first found failed at t0 + 5 s takes that time, so its
     /// name row shows one (C40's `nameRowTimeIsAlwaysShown`).
     @Test func echoKeepsItsFirstStampAndTakesThePendingLookAfterTwoSeconds() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Echo time", members: [PresentationStore.alice])
         try await store.sync([TestMessage("$mine", in: Self.room, from: PresentationStore.me, body: "before", at: Self.mine)])
@@ -38,7 +37,6 @@ struct TranscriptEchoTimeTests {
         let frames = TestFrames()
         let model = TimelineModel(context: store.timelineContext(frames: frames, echoes: echoes, clock: clock), room: Self.room, thread: .main)
 
-        // Act
         await Self.until(model) { Self.echo("first", in: $0)?.stamp != nil }
         let found = Self.echo("first", in: model.echoes)
         clock.advance(to: start.advanced(by: .milliseconds(1_999)))
@@ -52,7 +50,6 @@ struct TranscriptEchoTimeTests {
         let sent = Self.echo("first", in: model.echoes)
         let failed = Self.echo("failed", in: model.echoes)
 
-        // Assert
         #expect(found?.stamp?.instant == start)
         #expect(found?.pendingLook == .notYet)
         #expect(before?.pendingLook == .notYet)
@@ -66,7 +63,6 @@ struct TranscriptEchoTimeTests {
     /// it first showed them, as echoes on their way are, so each starts its run with a time in its name row (C40's
     /// `nameRowTimeIsAlwaysShown`).
     @Test func echoFirstFoundSentBlockedOrFailedIsStamped() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Echo time", members: [PresentationStore.alice])
         try await store.sync([TestMessage("$mine", in: Self.room, from: PresentationStore.me, body: "before", at: Self.mine)])
@@ -79,11 +75,9 @@ struct TranscriptEchoTimeTests {
         let frames = TestFrames()
         let model = TimelineModel(context: store.timelineContext(frames: frames, echoes: echoes, clock: FixedEchoClock(start)), room: Self.room, thread: .main)
 
-        // Act
         await Self.until(model) { $0.count == 3 }
         let stamps = ["sent", "blocked", "failed"].map { Self.echo($0, in: model.echoes)?.stamp }
 
-        // Assert
         #expect(stamps.map { $0?.instant } == [start, start, start])
         #expect(stamps.allSatisfy { $0?.time.isEmpty == false })
         await store.release()
@@ -94,7 +88,6 @@ struct TranscriptEchoTimeTests {
     /// time have passed, not an hour later. The wait ends when the model shows the look or goes back to sleep for a
     /// later one, so a model that would wait the hour fails here rather than parking the test.
     @Test func echoStampAndPendingLookFollowTheClockBeingSet() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Echo time", members: [PresentationStore.alice])
         try await store.sync([TestMessage("$mine", in: Self.room, from: PresentationStore.me, body: "before", at: Self.mine)])
@@ -108,7 +101,6 @@ struct TranscriptEchoTimeTests {
 
         await Self.untilSleeping(clock, count: 1)
 
-        // Act
         let sleeps = clock.sleeps
         clock.pass(.milliseconds(500))
         clock.set(by: .seconds(-3_600))
@@ -116,7 +108,6 @@ struct TranscriptEchoTimeTests {
         await Self.until(model, orNextSleepOf: clock, after: sleeps) { Self.echo("first", in: $0)?.pendingLook == .shown }
         let shown = Self.echo("first", in: model.echoes)
 
-        // Assert
         #expect(shown?.pendingLook == .shown)
         #expect(shown?.stamp?.instant == start.advanced(by: .seconds(-3_600)))
         await store.release()
@@ -125,7 +116,6 @@ struct TranscriptEchoTimeTests {
     /// A group whose last message is from yesterday, then two joins today (one collapsed run under today's divider): an
     /// echo sent now runs under that divider and gets no second "Today" divider of its own.
     @Test func echoAfterACollapsedRunOfTodayTakesNoSecondDivider() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Echo time", members: [PresentationStore.alice])
         let today = Self.mine + 86_400_000
@@ -139,13 +129,11 @@ struct TranscriptEchoTimeTests {
         let frames = TestFrames()
         let context = store.timelineContext(frames: frames, echoes: echoes, clock: FixedEchoClock(ServerInstant(milliseconds: today + 60_000)))
 
-        // Act
         let model = TimelineModel(context: context, room: Self.room, thread: .main)
         await frames.run { !model.echoes.isEmpty && model.statistics.applications >= 1 }
         let rows = model.rows
         let dividers = rows.compactMap { row -> DayStamp? in if case .daySeparator(let separator) = row.content { separator.day } else { nil } }
 
-        // Assert
         #expect(rows.contains { if case .collapsedRun = $0.content { true } else { false } })
         #expect(dividers == [try DayStamp(year: 2023, month: 11, day: 14), try DayStamp(year: 2023, month: 11, day: 15)])
         #expect(rows.last?.id == .item(.outgoing(try TransactionId("today"))))
@@ -157,7 +145,6 @@ struct TranscriptEchoTimeTests {
     /// read; the thread's root, a main-timeline event, counts Bob's `main` receipt and not Alice's of the thread. A
     /// message the store does not hold cannot say.
     @Test func threadViewReadsTheThreadsReceiptsAndTheRootTheMainOnes() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Echo time", members: [PresentationStore.alice, PresentationStore.bob])
         try await store.sync([
@@ -170,12 +157,10 @@ struct TranscriptEchoTimeTests {
         try await store.receipt(Self.room, from: PresentationStore.bob, at: "$theirs", thread: "main")
         let thread = TimelineModel(context: store.timelineContext(frames: TestFrames()), room: Self.room, thread: .thread(root: try EventId("$root")))
 
-        // Act
         let reply = await thread.readers(of: try EventId("$own"))
         let root = await thread.readers(of: try EventId("$root"))
         let missing = await thread.readers(of: try EventId("$nowhere"))
 
-        // Assert
         #expect(Self.users(reply) == [PresentationStore.alice])
         #expect(Self.users(root) == [PresentationStore.bob])
         #expect(missing == .unknown)
@@ -185,7 +170,6 @@ struct TranscriptEchoTimeTests {
     /// A thread's view, always the thread's newest replies, shows the account's reply on its way after them, as the
     /// conversation shows a message on its way at its live end; the conversation leaves the thread's reply out.
     @Test func threadViewShowsItsReplyOnItsWay() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Echo time", members: [PresentationStore.alice])
         try await store.sync([
@@ -199,11 +183,9 @@ struct TranscriptEchoTimeTests {
             context: store.timelineContext(frames: frames, echoes: echoes), room: Self.room, thread: .thread(root: try EventId("$root")))
         let main = TimelineModel(context: store.timelineContext(frames: frames, echoes: echoes), room: Self.room, thread: .main)
 
-        // Act
         await frames.run { thread.statistics.applications >= 1 && main.statistics.applications >= 1 && !thread.echoes.isEmpty }
         let reply = TimelineRowID.item(.outgoing(echoes.transaction))
 
-        // Assert
         #expect(!thread.reachesLiveEnd)
         #expect(thread.rows.last?.id == reply)
         #expect(!main.rows.contains { $0.id == reply })
@@ -213,7 +195,6 @@ struct TranscriptEchoTimeTests {
     /// A thread's view shows the echoes of its own replies after its rows, as the main timeline's live end does: one
     /// on its way and one that failed (so its failure line and fixes have a row), while the main timeline shows neither.
     @Test func threadViewShowsItsRepliesEchoes() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Echo time", members: [PresentationStore.alice])
         let root = try EventId("$root")
@@ -229,14 +210,12 @@ struct TranscriptEchoTimeTests {
         let frames = TestFrames()
         let clock = FixedEchoClock(ServerInstant(milliseconds: Self.mine + 60_000))
 
-        // Act
         let thread = TimelineModel(context: store.timelineContext(frames: frames, echoes: echoes, clock: clock), room: Self.room, thread: .thread(root: root))
         let main = TimelineModel(context: store.timelineContext(frames: frames, echoes: echoes, clock: clock), room: Self.room, thread: .main)
         await frames.run { thread.echoes.count == 2 && thread.statistics.applications >= 1 && main.statistics.applications >= 1 }
         let threadEchoes = thread.rows.compactMap { row -> String? in if case .outgoing(let echo) = row.content { echo.transaction.rawValue } else { nil } }
         let mainEchoes = main.rows.filter { if case .outgoing = $0.content { true } else { false } }
 
-        // Assert
         #expect(!thread.reachesLiveEnd)
         #expect(threadEchoes == ["going", "failed"])
         #expect(mainEchoes.isEmpty)
@@ -246,7 +225,6 @@ struct TranscriptEchoTimeTests {
     /// While the thread's read fails and its view keeps the last rows it read, its reply that failed to send keeps its
     /// row after them, so its failure line and fixes stay.
     @Test func failedReplyStaysWhileTheThreadsReadFails() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Echo time", members: [PresentationStore.alice])
         let root = try EventId("$root")
@@ -265,7 +243,6 @@ struct TranscriptEchoTimeTests {
         await frames.run { thread.echoes.count == 1 && thread.statistics.applications >= 1 }
         let before = Self.transactions(in: thread.rows)
 
-        // Act
         reader.failing(true)
         store.feed.publish(CommitRecord(commitSeq: try CommitSeq(900), generation: try OwnershipGeneration(1), origin: .otherProcess, changes: .everything))
         await frames.run { thread.statistics.failedReads >= 1 }
@@ -273,7 +250,6 @@ struct TranscriptEchoTimeTests {
         let during = Self.transactions(in: thread.rows)
         let kept = thread.rows.contains { $0.id == .item(.event(try! EventId("$theirs"))) }
 
-        // Assert
         #expect(before == ["failed"])
         if case .failedKeeping = failing {} else {
             Issue.record("the thread's view does not keep its rows while its read fails")

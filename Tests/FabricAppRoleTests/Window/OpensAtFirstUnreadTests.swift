@@ -50,11 +50,9 @@ struct OpensAtFirstUnreadTests {
     }
 
     @Test func selectingAnUnreadConversationClearsItEvenWhenImmediatelyLeaving() async throws {
-        // Arrange
         let open = try await Self.launchWithThreePagesUnread()
         await open.waitUntilOwned()
 
-        // Act
         open.session.openFromConversationList(Self.room, origin: .pointer)
         let immediate = open.session.listModel.presentedItems.first { $0.id == Self.room }?.badge
         open.session.open(Self.other, origin: .keyboard)
@@ -64,7 +62,6 @@ struct OpensAtFirstUnreadTests {
         let stayedInOtherRoom = open.session.shownRoom == Self.other
         await open.close()
 
-        // Assert
         #expect(immediate == RoomBadge.none)
         #expect(committed == .held)
         #expect(stayedInOtherRoom)
@@ -75,12 +72,10 @@ struct OpensAtFirstUnreadTests {
     /// the top, the first unread message on screen under it at the same place, and the newest message off screen; the
     /// opening moves no read position (the list still counts the conversation unread).
     @Test func aConversationWithThreePagesOfUnreadOpensAtTheFirstUnreadUnderTheNewLine() async throws {
-        // Arrange
         let open = try await Self.launchWithThreePagesUnread()
         let recorder = Recorder(open: open, room: Self.room)
         open.window.timeline.onApplied = { recorder.record() }
 
-        // Act
         open.session.open(Self.room, origin: .keyboard)
         await open.scene.settle { recorder.updates.last?.lineAtTop == true }
         _ = await open.scene.rest()
@@ -88,7 +83,6 @@ struct OpensAtFirstUnreadTests {
         let stillUnread = Self.counted(open, Self.room)
         await open.close()
 
-        // Assert
         #expect(!updates.isEmpty)
         #expect(updates.allSatisfy { $0.lineAtTop }, "\(updates)")
         #expect(updates.allSatisfy { $0.firstOffset != nil }, "\(updates)")
@@ -100,7 +94,6 @@ struct OpensAtFirstUnreadTests {
     /// The store can have unread messages while the sidebar still shows its previous page.
     @Test(arguments: [false, true])
     func openingReadsTheUnreadAnchorBeforeTheSidebarRefreshes(previouslyShown: Bool) async throws {
-        // Arrange
         let read = SceneMessage.ownText("$read:fabric.test", in: Self.room, body: "where I stopped", at: 1_700_000_100_000)
         let open = try await OpenWindow.launch(rooms: 2, messages: 3, extra: [read])
         await open.waitUntilOwned()
@@ -117,14 +110,12 @@ struct OpensAtFirstUnreadTests {
         try await Self.commitUnread(in: open)
         let sidebarHasPreviousPage = open.session.listModel.content.items.first { $0.id == Self.room }?.badge == RoomBadge.none
 
-        // Act
         open.session.open(Self.room, origin: .keyboard)
         await open.scene.settle { !recorder.updates.isEmpty }
         _ = await open.scene.rest()
         let updates = recorder.updates
         await open.close()
 
-        // Assert
         #expect(sidebarHasPreviousPage)
         #expect(!updates.isEmpty)
         #expect(updates.allSatisfy { $0.lineAtTop && $0.firstOffset != nil && !$0.newestShown }, "\(updates)")
@@ -132,7 +123,6 @@ struct OpensAtFirstUnreadTests {
 
     /// The first page draws before sync delivers the unread events and their marker.
     @Test func aColdOpeningLandsWhenUnreadArrivesAfterItsFirstDraw() async throws {
-        // Arrange
         let read = SceneMessage.ownText("$read:fabric.test", in: Self.room, body: "where I stopped", at: 1_700_000_100_000)
         let open = try await OpenWindow.launch(rooms: 2, messages: 3, extra: [read])
         await open.waitUntilOwned()
@@ -150,7 +140,6 @@ struct OpensAtFirstUnreadTests {
         let firstAnchor = opening.anchor
         let drawsWithoutUnread = recorder.updates
 
-        // Act
         try await Self.commitUnread(in: open)
         await open.scene.settle { timeline.displayed.contains { $0.content == .readMarker || $0.id == Self.newest } }
         _ = await open.scene.rest()
@@ -158,7 +147,6 @@ struct OpensAtFirstUnreadTests {
         let arrivedAnchor = opening.anchor
         await open.close()
 
-        // Assert
         #expect(firstAnchor == .liveEnd)
         #expect(!drawsWithoutUnread.isEmpty && drawsWithoutUnread.allSatisfy { !$0.lineAtTop && $0.firstOffset == nil })
         #expect(arrivedAnchor == .readPosition)
@@ -168,7 +156,6 @@ struct OpensAtFirstUnreadTests {
 
     /// Unread messages sent after the first draw are live arrivals for the open conversation.
     @Test func liveArrivalsKeepTheEstablishedEndOfAColdConversation() async throws {
-        // Arrange
         let read = SceneMessage.ownText("$read:fabric.test", in: Self.room, body: "where I stopped", at: 1_700_000_100_000)
         let open = try await OpenWindow.launch(rooms: 2, messages: 3, extra: [read])
         await open.waitUntilOwned()
@@ -188,7 +175,6 @@ struct OpensAtFirstUnreadTests {
         let first = TimelineRowID.item(.event(try EventId("$live0:fabric.test")))
         let newest = TimelineRowID.item(.event(try EventId("$live59:fabric.test")))
 
-        // Act
         try await Self.commitUnread(in: open, messages: arrivals)
         await open.scene.settle {
             timeline.displayed.contains { $0.id == newest } && timeline.displayed.contains { $0.content == .readMarker }
@@ -199,7 +185,6 @@ struct OpensAtFirstUnreadTests {
         let newestShown = timeline.showsTop(of: newest)
         await open.close()
 
-        // Assert
         #expect(before == .liveEnd && after == .liveEnd)
         #expect(newestShown && !firstShown)
     }
@@ -207,7 +192,6 @@ struct OpensAtFirstUnreadTests {
     /// Scrolling or typing takes the reading position before the late unread page arrives.
     @Test(arguments: [OpeningActivity.scroll, .type])
     func lateUnreadDoesNotTakeOverAfterTheReaderActs(_ activity: OpeningActivity) async throws {
-        // Arrange
         let read = (0..<40).map { index in
             SceneMessage.ownText("$already\(index):fabric.test", in: Self.room, body: "already read \(index)", at: 1_700_000_100_000 + Int64(index))
         }
@@ -225,7 +209,6 @@ struct OpensAtFirstUnreadTests {
         let opening = try #require(timeline.model)
         let oldestWasOffscreen = !timeline.showsTop(of: oldest)
 
-        // Act
         let acted: Bool
         switch activity {
         case .scroll:
@@ -242,7 +225,6 @@ struct OpensAtFirstUnreadTests {
         let movedToUnread = timeline.showsTop(of: Self.first)
         await open.close()
 
-        // Assert
         #expect(oldestWasOffscreen)
         #expect(acted)
         #expect(arrivedAnchor == .liveEnd)
@@ -259,7 +241,6 @@ struct OpensAtFirstUnreadTests {
 
     /// A page can contain the live end while the viewport is still at the first unread message.
     @Test func anUnreadOpeningFollowsTheLiveEndOnceTheReaderReachesIt() async throws {
-        // Arrange
         let read = SceneMessage.ownText("$read:fabric.test", in: Self.room, body: "where I stopped", at: 1_700_000_100_000)
         let unread = 50
         let newest = TimelineRowID.item(.event(try EventId("$u\(unread - 1):fabric.test")))
@@ -269,7 +250,6 @@ struct OpensAtFirstUnreadTests {
         await open.scene.settle { open.session.shownRoom == Self.other }
         _ = await open.scene.rest()
 
-        // Act
         open.session.open(Self.room, origin: .keyboard)
         let timeline = open.window.timeline
         await open.scene.settle { timeline.displayed.contains { $0.id == newest } }
@@ -282,7 +262,6 @@ struct OpensAtFirstUnreadTests {
         let afterScroll = model.anchor
         await open.close()
 
-        // Assert
         #expect(reachedByThePage)
         #expect(openingAnchor == .readPosition)
         #expect(firstWasShown && !newestWasShown)
@@ -294,7 +273,6 @@ struct OpensAtFirstUnreadTests {
     /// the first update that shows it, it is the one own message of the list, its last message, on screen, in every
     /// update, and no row kept from one update to the next is given a new view.
     @Test func aReplySentAfterLandingShowsOnceAtTheNewestEnd() async throws {
-        // Arrange
         let open = try await Self.launchWithThreePagesUnread()
         open.session.open(Self.room, origin: .keyboard)
         await open.scene.settle { open.window.timeline.displayed.contains { $0.content == .readMarker } }
@@ -303,7 +281,6 @@ struct OpensAtFirstUnreadTests {
         let recorder = Recorder(open: open, room: Self.room)
         open.window.timeline.onApplied = { recorder.record() }
 
-        // Act
         composer.textView.setDocument(RichDocument(blocks: [.paragraph([.text(UserText("my reply"))])]))
         composer.send()
         await open.scene.settled { await composer.sendsSettled() }
@@ -313,7 +290,6 @@ struct OpensAtFirstUnreadTests {
         let showing = updates.drop { $0.ownRows == 0 }
         await open.close()
 
-        // Assert
         #expect(!showing.isEmpty, "\(updates)")
         #expect(showing.allSatisfy { $0.ownRows == 1 && $0.ownIsLast && $0.ownShown }, "\(updates)")
         #expect(showing.allSatisfy { $0.newestDrawn }, "The message just above the reply must already have its text. \(updates)")
@@ -328,7 +304,6 @@ struct OpensAtFirstUnreadTests {
     /// no banner and no program to drive).
     @Test(arguments: [OutsideSend.bannerReply, .programMessage])
     func aMessageSentFromOutsideTheBoxLeavesTheReaderWhereTheyAre(_ origin: OutsideSend) async throws {
-        // Arrange
         let open = try await Self.launchWithThreePagesUnread()
         open.session.open(Self.room, origin: .keyboard)
         await open.scene.settle { open.window.timeline.displayed.contains { $0.content == .readMarker } }
@@ -342,14 +317,12 @@ struct OpensAtFirstUnreadTests {
                 JSONObject.Member(key: "msgtype", value: "m.text"), JSONObject.Member(key: "body", value: .string(origin.body)),
             ]))
 
-        // Act
         _ = try await open.session.surface.sends.submit(send, origin: origin.commandOrigin)
         _ = await open.scene.rest()
         let after = open.window.timeline.topOffset(of: Self.first)
         let updates = recorder.updates
         await open.close()
 
-        // Assert
         #expect(landed != nil)
         #expect(after == landed, "the first unread message moved from \(String(describing: landed)) to \(String(describing: after))")
         #expect(updates.allSatisfy { $0.lineAtTop && !$0.newestShown && $0.firstOffset == landed }, "\(updates)")
@@ -390,7 +363,6 @@ struct OpensAtFirstUnreadTests {
     /// Before Home's local page arrives, the old DM can still be on screen. Another trip through DMs
     /// must remember the destination of Home's pending read, even when several clicks share one frame.
     @Test func rapidRailSwitchesKeepThePendingHomeRoom() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 10) { scene, account in
             try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room1:fabric.test"]}"#, in: account.key)
         }
@@ -401,7 +373,6 @@ struct OpensAtFirstUnreadTests {
         _ = await open.scene.rest()
         try await Self.commitUnread(in: open)
 
-        // Act
         open.session.chooseView(.home)
         open.session.chooseView(.directMessages)
         open.session.chooseView(.home)
@@ -411,7 +382,6 @@ struct OpensAtFirstUnreadTests {
         let composer = open.window.pane.composer?.model.room
         await open.close()
 
-        // Assert
         #expect(restored == Self.room)
         #expect(shown == Self.room)
         #expect(composer == Self.room)
@@ -419,7 +389,6 @@ struct OpensAtFirstUnreadTests {
 
     @Test(arguments: [false, true])
     func aDetourThroughDMsKeepsTheHomeReadingPosition(hasDM: Bool) async throws {
-        // Arrange
         let read = SceneMessage.ownText("$read:fabric.test", in: Self.room, body: "all caught up", at: 1_700_000_190_000)
         let open = try await OpenWindow.launch(rooms: 2, messages: 50, extra: [read]) { scene, account in
             if hasDM {
@@ -435,12 +404,10 @@ struct OpensAtFirstUnreadTests {
         _ = await open.scene.rest()
         let anchor = try #require(timeline.readingPlace()?.anchors.first)
 
-        // Act
         open.window.perform(.directMessages)
         await open.scene.settle { open.session.shownRoom == (hasDM ? Self.other : nil) }
         _ = await open.scene.rest()
 
-        // Assert
         #expect(open.session.shownRoom == (hasDM ? Self.other : nil))
         open.window.perform(.home)
         await open.scene.settle { open.session.shownRoom == Self.room && !timeline.displayed.isEmpty }
@@ -453,7 +420,6 @@ struct OpensAtFirstUnreadTests {
 
     @Test(arguments: [false, true])
     func aRoomDetourResumesTheScrolledRowUnlessThereIsNewUnread(incoming: Bool) async throws {
-        // Arrange
         let read = SceneMessage.ownText("$read:fabric.test", in: Self.room, body: "all caught up", at: 1_700_000_190_000)
         let open = try await OpenWindow.launch(rooms: 2, messages: 66, extra: [read])
         await open.waitUntilOwned()
@@ -467,7 +433,6 @@ struct OpensAtFirstUnreadTests {
         let anchor = try #require(place.anchors.first)
         #expect(!place.pinned)
 
-        // Act
         try await open.showRoomWithRows(Self.other)
         if incoming {
             try await Self.commitUnread(in: open)
@@ -486,7 +451,6 @@ struct OpensAtFirstUnreadTests {
         let firstVisible = timeline.showsTop(of: Self.first)
         await open.close()
 
-        // Assert
         #expect(!offsets.isEmpty)
         if incoming {
             #expect(firstVisible)
@@ -498,7 +462,6 @@ struct OpensAtFirstUnreadTests {
 
     /// A conversation with nothing unread opens at its newest message, as before (no New line).
     @Test func aConversationWithNothingUnreadOpensAtItsNewestMessage() async throws {
-        // Arrange
         let others = (0..<40).map { index in
             SceneMessage.text("$m\(index):fabric.test", in: Self.room, body: "message \(index)", at: 1_700_000_200_000 + Int64(index) * 1_000)
         }
@@ -509,14 +472,12 @@ struct OpensAtFirstUnreadTests {
         _ = await open.scene.rest()
         let mine = TimelineRowID.item(.event(try EventId("$mine:fabric.test")))
 
-        // Act
         open.session.open(Self.room, origin: .keyboard)
         await open.scene.settle { open.session.shownRoom == Self.room && open.window.timeline.displayed.contains { $0.id == mine } }
         let newestShown = open.window.timeline.showsTop(of: mine)
         let line = open.window.timeline.displayed.contains { $0.content == .readMarker }
         await open.close()
 
-        // Assert
         #expect(newestShown)
         #expect(!line)
     }

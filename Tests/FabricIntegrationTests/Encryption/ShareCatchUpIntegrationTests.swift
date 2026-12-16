@@ -19,19 +19,16 @@ struct ShareCatchUpIntegrationTests {
     @Test
     func withEveryDeviceTheUnsignedPhoneReadsTheMessageAndGetsNoNotice() async throws {
         try await EncryptionScenario.with(policy: StoredSharingPolicy()) { scenario in
-            // Arrange
             let people = try await Self.people(in: scenario)
             try await Self.choose(.allDevices, in: scenario)
             let device = scenario.device
 
-            // Act
             let sent = try await device.withEngine { engine in
                 try await SendDriver(device: device, engine: engine).send(try .text("for every device"), to: people.room).sent()
             }
             let read = try await Self.read([sent], at: people.phone, in: people.room)
             let notices = Self.notices(at: people.phone)
 
-            // Assert
             await people.stop()
             #expect(sent.outcome == .allDevices)
             #expect(read == [Read(decrypted: true, body: "for every device")])
@@ -45,7 +42,6 @@ struct ShareCatchUpIntegrationTests {
     @Test
     func wideningTheChoiceAfterThreeMessagesMakesAllThreeReadable() async throws {
         try await EncryptionScenario.with(policy: StoredSharingPolicy()) { scenario in
-            // Arrange
             try await Self.choose(.crossSignedOnly, in: scenario)
             let people = try await Self.people(in: scenario)
             let device = scenario.device
@@ -54,7 +50,6 @@ struct ShareCatchUpIntegrationTests {
                 let sent = try await Self.sendThree(in: people.room, scenario: scenario, engine: engine)
                 let before = try await Self.read(sent, at: people.phone, in: people.room)
 
-                // Act
                 try await Self.choose(.allDevices, in: scenario)
                 try await Self.catchUp(scenario)
                 return CatchUpOutcome(
@@ -62,7 +57,6 @@ struct ShareCatchUpIntegrationTests {
                     keys: Self.roomKeys(at: people.phone))
             }
 
-            // Assert
             await people.stop()
             #expect(outcome.sent.allSatisfy { $0.outcome == .withheldFrom([WithheldDevice(user: people.bob, target: .device(people.phoneDevice), code: .unverified)]) })
             #expect(outcome.before.allSatisfy { !$0.decrypted })
@@ -77,7 +71,6 @@ struct ShareCatchUpIntegrationTests {
     @Test
     func signingThePhoneAfterThreeMessagesMakesAllThreeReadable() async throws {
         try await EncryptionScenario.with(policy: StoredSharingPolicy()) { scenario in
-            // Arrange
             try await Self.choose(.crossSignedOnly, in: scenario)
             let people = try await Self.people(in: scenario)
             let device = scenario.device
@@ -86,7 +79,6 @@ struct ShareCatchUpIntegrationTests {
                 let sent = try await Self.sendThree(in: people.room, scenario: scenario, engine: engine)
                 let before = try await Self.read(sent, at: people.phone, in: people.room)
 
-                // Act
                 _ = try await people.laptop.peer.send("ext_ei_xsign_sign_device", ["device_id": .string(people.phoneDevice.rawValue)])
                 try await Self.catchUp(scenario)
                 return CatchUpOutcome(
@@ -94,7 +86,6 @@ struct ShareCatchUpIntegrationTests {
                     keys: Self.roomKeys(at: people.phone))
             }
 
-            // Assert
             await people.stop()
             #expect(outcome.before.allSatisfy { !$0.decrypted })
             #expect(outcome.after == Self.three.map { Read(decrypted: true, body: $0) })
@@ -108,7 +99,6 @@ struct ShareCatchUpIntegrationTests {
     @Test
     func aDeviceWhoseOwnerLeftTheRoomGetsNothing() async throws {
         try await EncryptionScenario.with(policy: StoredSharingPolicy()) { scenario in
-            // Arrange
             try await Self.choose(.crossSignedOnly, in: scenario)
             let people = try await Self.people(in: scenario)
             let device = scenario.device
@@ -119,7 +109,6 @@ struct ShareCatchUpIntegrationTests {
                 try await device.sync()
                 try await scenario.settle()
 
-                // Act
                 try await Self.choose(.allDevices, in: scenario)
                 try await Self.catchUp(scenario)
                 try await people.phone.syncOnce()
@@ -131,7 +120,6 @@ struct ShareCatchUpIntegrationTests {
                 return (sent: sent, keys: Self.roomKeys(at: people.phone), shares: shares)
             }
 
-            // Assert
             await people.stop()
             #expect(outcome.sent.count == 3)
             #expect(outcome.keys.isEmpty)
@@ -145,7 +133,6 @@ struct ShareCatchUpIntegrationTests {
     @Test
     func aMemberWhoLeftAndRejoinedIsCaughtUpOnWhatTheyWereRefusedWhileInAndNothingSentWhileOut() async throws {
         try await EncryptionScenario.with(policy: StoredSharingPolicy()) { scenario in
-            // Arrange
             try await Self.choose(.crossSignedOnly, in: scenario)
             let people = try await Self.people(in: scenario)
             let device = scenario.device
@@ -167,13 +154,11 @@ struct ShareCatchUpIntegrationTests {
                 try await device.sync()
                 try await scenario.settle()
 
-                // Act
                 try await Self.choose(.allDevices, in: scenario)
                 try await Self.catchUp(scenario)
                 return try await Self.read([whileIn, whileOut], at: people.phone, in: people.room)
             }
 
-            // Assert
             await people.stop()
             #expect(reads == [Read(decrypted: true, body: "while bob is in"), Read(decrypted: false, body: nil)])
         }
@@ -189,7 +174,6 @@ struct ShareCatchUpIntegrationTests {
     @Test
     func aDeviceThatQualifiesWhileTheKeyIsMarkedForReplacementIsCaughtUpOnceItIsReplaced() async throws {
         try await EncryptionScenario.with(policy: StoredSharingPolicy()) { scenario in
-            // Arrange
             try await Self.choose(.crossSignedOnly, in: scenario)
             let people = try await Self.people(in: scenario)
             let carol = try await scenario.register("carol")
@@ -213,7 +197,6 @@ struct ShareCatchUpIntegrationTests {
                 try await device.sync()
                 try await scenario.settle()
 
-                // Act
                 try await Self.choose(.allDevices, in: scenario)
                 try await Self.catchUp(scenario)
                 let after = try await driver.send(try .text("three"), to: people.room).sent()
@@ -228,7 +211,6 @@ struct ShareCatchUpIntegrationTests {
                     keys: carolsShares)
             }
 
-            // Assert
             await people.stop()
             await carolsNio.stop()
             #expect(outcome.sent[1].encrypted.session == outcome.sent[0].encrypted.session)

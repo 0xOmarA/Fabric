@@ -22,7 +22,6 @@ struct HeaderTabsCompositionTests {
     /// Switching away from the focused composer keeps Search closed through delayed tab loading.
     @Test(arguments: [HeaderTab.threads, .pins, .files], [false, true])
     func aTabReplacesTheFocusedComposerWithoutOpeningSearch(tab: HeaderTab, keyboardNavigation: Bool) async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch()
         let room = try #require(open.rooms.first)
         try await open.showRoomWithRows(room)
@@ -45,7 +44,6 @@ struct HeaderTabsCompositionTests {
             MainActor.assumeIsolated { record(change.newValue ?? nil) }
         }
 
-        // Act
         button.performClick(nil)
         await open.scene.settle { controller.pane.composerSurface.isHidden }
         let content = try #require(controller.pane.tabContent)
@@ -58,7 +56,6 @@ struct HeaderTabsCompositionTests {
         observation.invalidate()
         await open.close()
 
-        // Assert
         #expect(selected == tab)
         #expect(composerHidden)
         #expect(focused)
@@ -83,7 +80,6 @@ struct HeaderTabsCompositionTests {
 
     /// The first frame's Threads control keeps its identity and tree position as the room facts and first message arrive.
     @Test func threadsTabStaysAtItsFirstAccessibilityPath() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         await open.commandsSettled()
@@ -96,7 +92,6 @@ struct HeaderTabsCompositionTests {
             AccessibilityElement(shell)?.children.first { $0.role == "AXSplitGroup" }?.children.map { "\($0.role) \($0.label)" } ?? []
         }
 
-        // Act
         open.session.open(room, origin: .keyboard)
         shell.layoutIfNeeded()
         shell.contentView?.layoutSubtreeIfNeeded()
@@ -122,7 +117,6 @@ struct HeaderTabsCompositionTests {
         let selected = window.shownTab
         await open.close()
 
-        // Assert
         #expect(firstFacts == nil)
         let initial = try #require(first)
         let loaded = try #require(withFacts)
@@ -138,7 +132,6 @@ struct HeaderTabsCompositionTests {
     /// of the transcript and the composer, the right card staying closed; the covered transcript reports no row to the
     /// attention publisher. Pressing Messages brings back the same transcript, its rows and the draft typed before.
     @Test func threadsTabReplacesTheMessagesAndMessagesBringsThemBack() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch()
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
@@ -149,7 +142,6 @@ struct HeaderTabsCompositionTests {
         let threadsTab = try #require(window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabThreads() })
         let messagesTab = try #require(window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabMessages() })
 
-        // Act
         _ = threadsTab.accessibilityPerformPress()
         await open.scene.settle { window.threadsTab?.displayed.contains { $0.id == ThreadCardCompositionTests.root } == true }
         let list = window.threadsTab
@@ -167,7 +159,6 @@ struct HeaderTabsCompositionTests {
         let tabAfter = window.shownTab
         await open.close()
 
-        // Assert
         #expect(listInCard)
         #expect(list?.model?.room == open.rooms[0])
         #expect(transcriptHidden)
@@ -183,7 +174,6 @@ struct HeaderTabsCompositionTests {
     /// View › Threads is in the window's View menu, enabled with a joined room shown, reaches the window's menu router
     /// from the transcript, and chooses the header's Threads tab: the header selects it and the list shows.
     @Test func viewThreadsMenuItemChoosesTheThreadsTab() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch()
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
@@ -193,7 +183,6 @@ struct HeaderTabsCompositionTests {
         let sweep = MenuSweep(window: window)
         let entry = sweep.entries(from: nswindow.firstResponder).first { $0.path == "\(L10n.menuView()) › \(L10n.menuThreads())" }
 
-        // Act
         var sent = false
         if let entry, let action = entry.item.action {
             sent = NSApplication.shared.sendAction(action, to: entry.target, from: entry.item)
@@ -202,7 +191,6 @@ struct HeaderTabsCompositionTests {
         let selected = window.header.selectedTab
         await open.close()
 
-        // Assert
         #expect(entry?.hidden == false)
         #expect(entry?.enabled == true)
         #expect(sent)
@@ -212,7 +200,6 @@ struct HeaderTabsCompositionTests {
     /// With the Threads tab of the first room chosen, opening the second room shows its Messages tab: the list goes with
     /// the room it listed, and the header selects Messages.
     @Test func anotherConversationShowsItsMessagesTab() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch()
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
@@ -221,7 +208,6 @@ struct HeaderTabsCompositionTests {
         await open.scene.settle { window.threadsTab != nil }
         let listed = window.threadsTab != nil
 
-        // Act
         await open.openRoom(open.rooms[1])
         await open.scene.settle { window.shownFacts?.room == open.rooms[1] }
         let tab = window.shownTab
@@ -229,7 +215,6 @@ struct HeaderTabsCompositionTests {
         let transcriptShown = !window.timeline.view.isHiddenOrHasHiddenAncestor
         await open.close()
 
-        // Assert
         #expect(listed)
         #expect(tab == .messages)
         #expect(content == nil)
@@ -239,7 +224,6 @@ struct HeaderTabsCompositionTests {
     /// Choosing a row of the Threads tab opens its thread in the thread card beside the list, which stays in the
     /// conversation card (Slack's channel threads with a thread open).
     @Test func threadsTabRowOpensTheThreadCardBesideTheList() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch()
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
@@ -249,7 +233,6 @@ struct HeaderTabsCompositionTests {
         let list = window.threadsTab
         let index = list?.displayed.firstIndex { $0.id == ThreadCardCompositionTests.root }
 
-        // Act
         if let list, let index {
             await open.scene.settled { list.openThread(list.displayed[index].id) }
             await open.scene.settle { window.threadCard.timeline.displayed.count >= 2 }
@@ -258,7 +241,6 @@ struct HeaderTabsCompositionTests {
         let listStays = list != nil && window.threadsTab === list && window.shownTab == .threads
         await open.close()
 
-        // Assert
         #expect(index != nil)
         #expect(opened)
         #expect(listStays)
@@ -268,14 +250,12 @@ struct HeaderTabsCompositionTests {
     /// visible and in the header's Accessibility tab group, in that order; no tab button is hidden, so none is pressed
     /// without showing.
     @Test func headerOffersOnlyTheTabsTheWindowServes() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch()
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
         await open.scene.settle { window.shownFacts?.room == open.rooms[0] }
         window.header.layoutSubtreeIfNeeded()
 
-        // Act
         let drawn = window.header.tabs.filter { !$0.isHiddenOrHasHiddenAncestor }.map { $0.accessibilityLabel() ?? "" }
         let group = window.header.accessibilityChildren()?.compactMap { $0 as? NSAccessibilityElement }
             .first { $0.accessibilityRole() == .tabGroup }
@@ -286,7 +266,6 @@ struct HeaderTabsCompositionTests {
         let afterHiddenPresses = window.shownTab
         await open.close()
 
-        // Assert
         #expect(drawn == [L10n.headerTabMessages(), L10n.headerTabThreads(), L10n.headerTabPins(), L10n.headerTabFiles()])
         #expect(exposed == [L10n.headerTabMessages(), L10n.headerTabThreads(), L10n.headerTabPins(), L10n.headerTabFiles()])
         #expect(afterHiddenPresses == .messages)

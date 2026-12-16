@@ -37,27 +37,21 @@ struct SafeFileNameTests {
         Case(untrusted: "\u{E0041}x\u{034F}.png", sniffed: .unknown, expected: "x.png"),
     ])
     func untrustedNameBecomesSafeLeafName(_ testCase: Case) {
-        // Arrange
         let untrusted = testCase.untrusted
 
-        // Act
         let name = SafeFileName(untrusted: untrusted, sniffedExtension: testCase.sniffed)
 
-        // Assert
         #expect(name.value == testCase.expected)
     }
 
     /// A name above 200 bytes is cut on a grapheme boundary to at most 200 bytes and keeps its extension, even
     /// when the stem is made of multi-byte emoji with modifiers.
     @Test func longNameIsCutOnGraphemeBoundaryKeepingExtension() {
-        // Arrange
         let stem = String(repeating: "👍🏽", count: 40)
         let untrusted = stem + ".jpeg"
 
-        // Act
         let name = SafeFileName(untrusted: untrusted, sniffedExtension: .known("jpeg"))
 
-        // Assert
         #expect(name.value.utf8.count <= SafeFileName.maximumBytes)
         #expect(name.value.hasSuffix(".jpeg"))
         #expect(name.value.dropLast(5).allSatisfy { $0 == "👍🏽" })
@@ -67,13 +61,10 @@ struct SafeFileNameTests {
     /// A stem whose first grapheme cluster alone is above the byte budget keeps nothing, so the name becomes
     /// `file` before the untrusted extension rather than a hidden name made of the extension alone.
     @Test func oversizedFirstGraphemeBeforeExtensionBecomesFileWithExtension() {
-        // Arrange
         let untrusted = "a" + String(repeating: "\u{0301}", count: 120) + ".png"
 
-        // Act
         let name = SafeFileName(untrusted: untrusted, sniffedExtension: .unknown)
 
-        // Assert
         #expect(name.value == "file.png")
     }
 }

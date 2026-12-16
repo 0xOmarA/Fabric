@@ -61,7 +61,6 @@ struct StickerPickerTests {
     /// The Add menu holds Stickers between Photos… and Files… once the host sends stickers, and choosing it hands the host
     /// the composer and the + circle; without the host's sender, Stickers is left out.
     @Test func addMenuOffersStickersBetweenPhotosAndFiles() throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture)
         let bare = ComposerSurfaceTests.surface(ComposerControllerFixture())
@@ -69,14 +68,12 @@ struct StickerPickerTests {
         surface.chooseSticker = { _, anchor in anchors.append(anchor) }
         surface.shareLocation = { _ in }
 
-        // Act
         let menu = try #require(surface.plusButton.menu)
         menu.delegate?.menuNeedsUpdate?(menu)
         let titles = menu.items.map(\.title)
         menu.performActionForItem(at: 1)
         let bareTitles = bare.addMenu().items.map(\.title)
 
-        // Assert
         #expect(titles == [L10n.composerAddPhotos(), L10n.composerAddStickers(), L10n.composerAddFromComputer(), L10n.composerAddLocation()])
         #expect(anchors.count == 1)
         #expect(anchors.first === surface.plusButton)
@@ -86,7 +83,6 @@ struct StickerPickerTests {
     /// A guest on a server before v1.2 may send no `m.sticker` (`guest_access.md`), so its Add menu has no Stickers; on
     /// v1.2 it has.
     @Test func guestSeesStickersOnlyFromVersionOnePointTwo() {
-        // Arrange
         func titles(_ versions: [String]) -> [String] {
             let fixture = ComposerControllerFixture(
                 capabilities: LiveCapabilities(AccountCapabilities(access: .guest, versions: .known(SupportedVersions(versions: versions)))))
@@ -95,11 +91,9 @@ struct StickerPickerTests {
             return surface.addMenu().items.map(\.title)
         }
 
-        // Act
         let old = titles(["v1.1"])
         let new = titles(["v1.2"])
 
-        // Assert
         #expect(!old.contains(L10n.composerAddStickers()))
         #expect(new.contains(L10n.composerAddStickers()))
     }
@@ -107,18 +101,15 @@ struct StickerPickerTests {
     /// Recents and each pack are tabs named for VoiceOver; the grid of a pack is named by the pack, each sticker by its
     /// body, else its shortcode, and the header names the pack's room and counts its images by usage.
     @Test func tabsStickersAndHeaderAreNamed() {
-        // Arrange
         let (picker, images) = Self.picker()
         let view = picker.pickerView
 
-        // Act
         view.show(.pack(0))
         let party = view.grid.cells.map { $0.accessibilityLabel() ?? "" }
         let partyHeader = (view.headerName.stringValue, view.headerSource.stringValue, view.headerSource.toolTip)
         view.show(.pack(1))
         let plainHeader = (view.headerName.stringValue, view.headerSource.stringValue)
 
-        // Assert
         #expect(view.tabs.map { $0.accessibilityLabel() ?? "" } == ["Recents", "Party", "Design Review"])
         #expect(party == ["Waving hand", "cat_dance"])
         #expect(view.grid.cells.map(\.toolTip) == ["Thumbs up"])
@@ -133,7 +124,6 @@ struct StickerPickerTests {
     /// A click on a sticker closes the picker and hands the sticker on, once; hovering shows its body in the footer and
     /// chooses nothing; the click that only brings Fabric forward is refused.
     @Test func clickChoosesAndHoverOnlyPreviews() throws {
-        // Arrange
         let recorder = SurfaceRecorder()
         let (picker, _) = Self.picker(recorder: recorder)
         var chosen: [String] = []
@@ -149,14 +139,12 @@ struct StickerPickerTests {
         grid.hover.pointerSource = { centre }
         grid.updateTrackingAreas()
 
-        // Act
         grid.hover.recompute(.move)
         let footer = picker.pickerView.footerBody.stringValue
         let afterHover = chosen
         let shownBeforeClick = recorder.isVisible(.stickerPicker)
         cell.performClick(nil)
 
-        // Assert
         #expect(footer == "Waving hand")
         #expect(afterHover.isEmpty)
         #expect(shownBeforeClick)
@@ -169,7 +157,6 @@ struct StickerPickerTests {
     /// Stationary hover scrolls to the right face without stealing the keyboard's preview; a real pointer move then makes
     /// the sticker under it the choice, so the footer, the outline and Return agree (ledger B-45).
     @Test func keyboardScrollKeepsStickerPreviewUntilPointerMoves() throws {
-        // Arrange
         let pack = ImagePackID(room: Self.design, stateKey: "sticker-grid")
         let stickers = try (0..<40).map { index in
             StickerChoice(pack: pack, image: ImagePackImage(shortcode: "sticker-\(index)", url: try MxcUri("mxc://example.org/sticker-\(index)")))
@@ -186,7 +173,6 @@ struct StickerPickerTests {
         grid.hover.pointerSource = { point }
         grid.updateTrackingAreas()
 
-        // Act
         grid.hover.recompute(.move)
         grid.moveSelection(by: 0)
         grid.moveSelection(by: 20)
@@ -203,7 +189,6 @@ struct StickerPickerTests {
         point.x += 1
         grid.hover.recompute(.move)
 
-        // Assert
         #expect(index != previous && underPointer != keyboard && footerWhileStill == keyboard.label)
         #expect(grid.selectedSticker == underPointer && view.footerBody.stringValue == underPointer.label)
         #expect(grid.cells.indices.filter { grid.cells[$0].isSelected } == [index], "the outline is not on the sticker the footer names")
@@ -212,7 +197,6 @@ struct StickerPickerTests {
     /// The keyboard: arrows move the selection and send nothing; Return chooses the selected sticker; Escape closes and
     /// chooses nothing.
     @Test func arrowsSelectAndReturnChooses() throws {
-        // Arrange
         let (picker, _) = Self.picker()
         var chosen: [String] = []
         picker.onChoose = { chosen.append($0.image.shortcode) }
@@ -225,14 +209,12 @@ struct StickerPickerTests {
                     isARepeat: false, keyCode: code))
         }
 
-        // Act
         grid.keyDown(with: try key(124))
         grid.keyDown(with: try key(124))
         let afterArrows = chosen
         let selected = grid.selectedSticker?.image.shortcode
         grid.keyDown(with: try key(36))
 
-        // Assert
         #expect(afterArrows.isEmpty)
         #expect(selected == "cat_dance")
         #expect(chosen == ["cat_dance"])
@@ -240,7 +222,6 @@ struct StickerPickerTests {
 
     /// Escape on the grid closes the picker without choosing.
     @Test func escapeClosesWithoutChoosing() throws {
-        // Arrange
         let recorder = SurfaceRecorder()
         let (picker, images) = Self.picker(recorder: recorder)
         var chosen = 0
@@ -253,11 +234,9 @@ struct StickerPickerTests {
                 with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: "\u{1b}",
                 charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
 
-        // Act
         picker.pickerView.grid.moveSelection(by: 0)
         picker.pickerView.grid.keyDown(with: escape)
 
-        // Assert
         #expect(chosen == 0)
         #expect(closed == 1)
         #expect(!recorder.isVisible(.stickerPicker))
@@ -269,7 +248,6 @@ struct StickerPickerTests {
     /// window's content view inside the pane, holds the keyboard with its stickers named for VoiceOver, and closing it takes
     /// it out of the window and gives the keyboard back to what had it, choosing nothing.
     @Test func onScreenThePickerIsACardInsideTheWindow() throws {
-        // Arrange
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 700), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         let content = try #require(window.contentView)
@@ -290,7 +268,6 @@ struct StickerPickerTests {
         picker.onChoose = { _ in chosen += 1 }
         picker.onClose = { closed += 1 }
 
-        // Act
         picker.show(from: anchor, within: pane)
         let inWindow = content.subviews.contains { $0 === picker.pickerView }
         let frame = picker.pickerView.frame
@@ -300,7 +277,6 @@ struct StickerPickerTests {
         let inWindowAfter = content.subviews.contains { $0 === picker.pickerView }
         let keyboardAfter = window.firstResponder
 
-        // Assert
         #expect(inWindow)
         #expect(pane.frame.contains(frame), "the card at \(frame) is outside the pane at \(pane.frame)")
         #expect(keyboard === picker.pickerView.grid)
@@ -316,20 +292,17 @@ struct StickerPickerTests {
     /// Searching shows every pack's stickers whose body or shortcode holds the text, and chooses nothing; clearing it
     /// shows the tab again.
     @Test func searchFiltersEveryPackAndSendsNothing() {
-        // Arrange
         let (picker, _) = Self.picker()
         var chosen = 0
         picker.onChoose = { _ in chosen += 1 }
         let view = picker.pickerView
 
-        // Act
         view.filter("thumbs")
         let found = view.grid.cells.map { $0.accessibilityLabel() ?? "" }
         let header = view.headerName.stringValue
         view.filter("zebra")
         let none = (view.grid.cells.count, view.emptyTitle.stringValue, view.emptyTitle.isHidden)
 
-        // Assert
         #expect(found == ["Thumbs up"])
         #expect(header == "Search Results")
         #expect(none.0 == 0)
@@ -340,15 +313,12 @@ struct StickerPickerTests {
 
     /// Recents opens first when it holds a sticker; with none, the first pack opens.
     @Test func recentsOpensFirstWhenItHoldsAStickerElseTheFirstPack() {
-        // Arrange
         let packs = Self.packs()
         let recent = StickerShelf(available: packs).stickers(of: packs[1])
 
-        // Act
         let withRecents = Self.picker(recents: recent).0.pickerView
         let without = Self.picker().0.pickerView
 
-        // Assert
         #expect(withRecents.activeTab == .recents)
         #expect(withRecents.grid.cells.map { $0.accessibilityLabel() ?? "" } == ["Thumbs up"])
         #expect(without.activeTab == .pack(0))
@@ -356,15 +326,12 @@ struct StickerPickerTests {
 
     /// With no pack offering stickers, the grid's place says so and where packs come from.
     @Test func noPacksSaysWherePacksComeFrom() {
-        // Arrange
         let emojiOnly = ImagePack(
             id: ImagePackID(room: Self.design, stateKey: "e"), source: .thisRoom, name: .declared(UserText("Emoji")), attribution: nil, avatar: nil,
             usage: [.emoticon], images: [ImagePackImage(shortcode: "smile", url: try! MxcUri("mxc://fabric.test/smile"))])
 
-        // Act
         let view = Self.picker(packs: [emojiOnly]).0.pickerView
 
-        // Assert
         #expect(view.tabs.count == 1)
         #expect(view.emptyTitle.stringValue == "No Sticker Packs")
         #expect(view.emptyDetail.stringValue == "Packs from this conversation, its space, or that you use in all conversations appear here.")
@@ -375,17 +342,14 @@ struct StickerPickerTests {
     /// Only an encrypted conversation shows the line saying pack images are not encrypted; it is a disclosure,
     /// "collapsed" until pressed, then "expanded" with the text under it, and the picker grows to hold it.
     @Test func encryptedConversationShowsTheDisclosureLine() {
-        // Arrange
         let encrypted = Self.picker(encrypted: true).0.pickerView
         let clear = Self.picker(encrypted: false).0.pickerView
         let closedHeight = encrypted.preferredSize.height
 
-        // Act
         let collapsed = encrypted.encryptionLine.accessibilityValue() as? String
         encrypted.encryptionLine.performClick(nil)
         let expanded = encrypted.encryptionLine.accessibilityValue() as? String
 
-        // Assert
         #expect(encrypted.subviews.contains(encrypted.encryptionLine))
         #expect(!clear.subviews.contains(clear.encryptionLine))
         #expect(encrypted.encryptionLine.accessibilityLabel() == "Stickers aren't encrypted, so your server can see them.")
@@ -400,7 +364,6 @@ struct StickerPickerTests {
     /// While a room whose packs are offered here is not loaded completely, an empty shelf reads "Loading packs…", never
     /// "No Sticker Packs"; when the packs land, the picker shows them in place.
     @Test func partlyLoadedRoomSaysLoadingUntilItsPacksLand() {
-        // Arrange
         let images = RecordingInlineImages(delivering: nil)
         let empty = StickerPickerContent(shelf: StickerShelf(available: []), recents: [], encrypted: false, locale: Locale(identifier: "en_US"), loading: true)
         let picker = StickerPickerController(content: empty, images: images, presentation: .offscreen(SurfaceRecorder()))
@@ -408,10 +371,8 @@ struct StickerPickerTests {
         let view = picker.pickerView
         let loading = (view.emptyTitle.stringValue, view.emptyTitle.isHidden)
 
-        // Act
         picker.update(StickerPickerContent(shelf: StickerShelf(available: Self.packs()), recents: [], encrypted: false, locale: Locale(identifier: "en_US")))
 
-        // Assert
         #expect(loading.0 == "Loading packs…")
         #expect(!loading.1)
         #expect(view.emptyTitle.isHidden)
@@ -425,7 +386,6 @@ struct StickerPickerTests {
     /// the checkmark follows at once, also in the menu the tab carries after the picker refreshes (before the server's
     /// echo reaches the store). A guest's tabs carry no menu.
     @Test func tabMenusOfferUseEverywhereAndManagePacks() throws {
-        // Arrange
         var everywhere = Self.packs()
         everywhere[1] = ImagePack(
             id: everywhere[1].id, source: .enabledGlobally, name: everywhere[1].name, attribution: nil, avatar: nil, usage: everywhere[1].usage,
@@ -444,7 +404,6 @@ struct StickerPickerTests {
         let party = try #require(tabs[1].menu)
         let room = try #require(tabs[2].menu)
 
-        // Act
         let titles = tabs.map { $0.menu?.items.map(\.title) ?? [] }
         let states = try [checked(0, of: party.items, "the party tab's menu").state, checked(0, of: room.items, "the room tab's menu").state]
         party.performActionForItem(at: 0)
@@ -452,7 +411,6 @@ struct StickerPickerTests {
         let afterChoosing = picker.pickerView.tabs[1].menu?.items.first?.state
         room.performActionForItem(at: 2)
 
-        // Assert
         #expect(titles[0] == ["Manage Packs…"])
         #expect(titles[1] == ["Use in All Conversations", "", "Manage Packs…"])
         #expect(states == [.off, .on])
@@ -467,7 +425,6 @@ struct StickerPickerTests {
     /// "Unavailable Pack" with its room ID; Remove takes the row away at once and hands on the reference, asking nothing;
     /// with no reference the sheet says so; Done closes.
     @Test func packsSheetListsReferencesAndRemovesWithoutAsking() throws {
-        // Arrange
         let party = ImagePackID(room: Self.design, stateKey: "party")
         let gone = ImagePackID(room: try RoomId("!left:fabric.test"), stateKey: "")
         let sheet = ManagePacksViewController(
@@ -484,12 +441,10 @@ struct StickerPickerTests {
         let rows = sheet.rows.map { ($0.name.stringValue, $0.room.stringValue) }
         let emptyBefore = sheet.empty.isHidden
 
-        // Act
         try checked(0, of: sheet.rows, "the packs sheet's rows").remove.performClick(nil)
         try checked(0, of: sheet.rows, "the packs sheet's rows after one removal").remove.performClick(nil)
         sheet.done.performClick(nil)
 
-        // Assert
         #expect(sheet.title == "Stickers and emoji")
         #expect(rows.map(\.0) == ["Party", "Unavailable Pack"])
         #expect(rows.map(\.1) == ["Design Review", "!left:fabric.test"])
@@ -505,13 +460,11 @@ struct StickerPickerTests {
     /// at its top or foot.
     @Test(arguments: [CGFloat(480), 800])
     func packsSheetOpensAtItsFirstPackWithWholeRows(availableHeight: CGFloat) throws {
-        // Arrange
         let packs = (0..<12).map { index in
             ManagedPack(id: ImagePackID(room: Self.design, stateKey: "pack\(index)"), state: .available(name: "Pack \(index)", room: "Design Review", avatar: nil))
         }
         let controller = ManagePacksViewController(packs: packs, images: RecordingInlineImages(delivering: nil), availableHeight: availableHeight)
 
-        // Act
         let sheet = try #require(controller.view as? FormSheetView)
         sheet.setFrameSize(sheet.fittingSize)
         sheet.layoutSubtreeIfNeeded()
@@ -521,7 +474,6 @@ struct StickerPickerTests {
         let firstRow = try #require(controller.rows.first)
         let firstFrame = firstRow.convert(firstRow.bounds, to: document)
 
-        // Assert
         #expect(visible.contains(firstFrame), "the first pack \(firstFrame) is not whole in \(visible)")
         let rows = visible.height / ManagePacksViewController.rowHeight
         #expect(abs(rows - rows.rounded()) < 0.01, "the list shows \(rows) rows")
@@ -529,18 +481,15 @@ struct StickerPickerTests {
 
     /// The empty modal retains the common width, heading, dismiss control and primary action.
     @Test func emptyPackSheetUsesTheSharedModalControls() throws {
-        // Arrange
         let controller = ManagePacksViewController(packs: [], images: RecordingInlineImages(delivering: nil))
         var dismissals = 0
         controller.onDone = { dismissals += 1 }
 
-        // Act
         let sheet = try #require(controller.view as? FormSheetView)
         sheet.setFrameSize(sheet.fittingSize)
         sheet.layoutSubtreeIfNeeded()
         sheet.close.performClick(nil)
 
-        // Assert
         #expect(sheet.bounds.width == 420)
         #expect(sheet.titleLabel.font?.pointSize == 22 && sheet.close.bounds.size == CGSize(width: 28, height: 28))
         #expect(controller.done.style == .green && controller.done.keyEquivalent == "\r")
@@ -550,7 +499,6 @@ struct StickerPickerTests {
 
     /// A refused write leaves the unavailable pack visible and Retry can record the same removal.
     @Test func refusedPackRemovalRetainsTheRowUntilRetryRecords() throws {
-        // Arrange
         let id = ImagePackID(room: Self.design, stateKey: "party")
         let sheet = ManagePacksViewController(packs: [ManagedPack(id: id, state: .unavailable)], images: RecordingInlineImages(delivering: nil))
         var answer: (@MainActor (Bool) -> Void)?
@@ -562,7 +510,6 @@ struct StickerPickerTests {
         sheet.loadView()
         let row = try #require(sheet.rows.first)
 
-        // Act
         row.remove.performClick(nil)
         let pending = sheet.rows.count == 1 && !row.remove.isEnabled && sheet.empty.isHidden
         answer?(false)
@@ -571,7 +518,6 @@ struct StickerPickerTests {
         row.remove.performClick(nil)
         answer?(true)
 
-        // Assert
         #expect(pending && refused)
         #expect(error == L10n.managePacksRemoveFailed())
         #expect(writes == [id, id] && sheet.rows.isEmpty && !sheet.empty.isHidden)
@@ -579,17 +525,14 @@ struct StickerPickerTests {
 
     /// Twelve packs scroll while a short sheet keeps Done in view.
     @Test func packSheetKeepsDoneOutsideItsBoundedViewport() {
-        // Arrange
         let packs = (0..<12).map { ManagedPack(id: ImagePackID(room: Self.design, stateKey: "pack-\($0)"), state: .unavailable) }
         let sheet = ManagePacksViewController(packs: packs, images: RecordingInlineImages(delivering: nil), availableHeight: 480)
 
-        // Act
         let view = sheet.view
         view.setFrameSize(view.fittingSize)
         view.layoutSubtreeIfNeeded()
         let done = view.convert(sheet.done.bounds, from: sheet.done)
 
-        // Assert
         #expect(sheet.rows.count == 12 && sheet.list.rows.frame.height == 528)
         #expect(sheet.list.hasVerticalScroller && sheet.list.bounds.height < sheet.list.rows.frame.height)
         #expect(view.bounds.height <= 480 && view.bounds.contains(done) && !sheet.done.isHidden)
@@ -597,7 +540,6 @@ struct StickerPickerTests {
 
     /// An unreadable catalogue stays unavailable through a query and offers Retry.
     @Test func searchingAnUnreadableCatalogueOffersRetryInsteadOfNoMatch() {
-        // Arrange
         let unavailable = StickerPickerContent(shelf: StickerShelf(available: []), recents: [], encrypted: false, locale: .current, unavailable: true)
         let imageSource = RecordingInlineImages(delivering: nil)
         let controller = StickerPickerController(content: unavailable, images: imageSource, presentation: .offscreen(SurfaceRecorder()))
@@ -605,12 +547,10 @@ struct StickerPickerTests {
         var retries = 0
         picker.onRetryCatalogue = { retries += 1 }
 
-        // Act
         picker.filter("plane")
         let shown = !picker.retryCatalogue.isHidden
         _ = picker.retryCatalogue.accessibilityPerformPress()
 
-        // Assert
         #expect(shown && retries == 1)
         #expect(picker.emptyTitle.stringValue == L10n.stickerPickerCatalogueFailed())
     }
@@ -618,7 +558,6 @@ struct StickerPickerTests {
     /// A pack landing while the person is in Recents leaves them in Recents, with its stickers as they were, and adds
     /// the pack's tab; nothing is chosen.
     @Test func packLandingWhileInRecentsKeepsRecents() {
-        // Arrange
         let first = Array(Self.packs().prefix(1))
         let shelf = StickerShelf(available: first)
         let recent = Array(shelf.stickers(of: first[0]).prefix(1))
@@ -628,10 +567,8 @@ struct StickerPickerTests {
         let view = picker.pickerView
         let before = (view.activeTab, view.tabs.count)
 
-        // Act
         picker.update(StickerPickerContent(shelf: StickerShelf(available: Self.packs()), recents: recent, encrypted: false, locale: Locale(identifier: "en_US")))
 
-        // Assert
         #expect(before.0 == .recents)
         #expect(before.1 == 2)
         #expect(view.activeTab == .recents)
@@ -643,16 +580,13 @@ struct StickerPickerTests {
     /// The picker is centred on its button when the pane leaves room, and where it would cross the pane's leading or
     /// trailing edge it is clamped there with the 16 pt inset, so it extends to the other side of the button.
     @Test func placementStaysInsideThePane() {
-        // Arrange
         let size = CGSize(width: 344, height: 420)
         let pane = CGRect(x: 300, y: 0, width: 900, height: 900)
 
-        // Act
         let centred = StickerPickerPlacement.frame(size: size, anchor: CGRect(x: 700, y: 40, width: 24, height: 24), pane: pane)
         let leading = StickerPickerPlacement.frame(size: size, anchor: CGRect(x: 320, y: 40, width: 24, height: 24), pane: pane)
         let trailing = StickerPickerPlacement.frame(size: size, anchor: CGRect(x: 1_170, y: 40, width: 24, height: 24), pane: pane)
 
-        // Assert
         #expect(centred.midX == 712)
         #expect(leading.minX == 316)
         #expect(trailing.maxX == 1_184)
@@ -662,16 +596,13 @@ struct StickerPickerTests {
     /// The picker's line saying stickers are not encrypted is one 28 pt line where its words fit, and grows where they
     /// do not, never cut; the picker grows with it.
     @Test func encryptionLineGrowsWhereItsWordsDoNotFit() {
-        // Arrange
         let short = "Stickers aren't encrypted, so your server can see them."
         let long = String(repeating: "Stickers aren't encrypted, so your server can see them. ", count: 3)
 
-        // Act
         let fits = StickerPickerView.encryptionLineHeight(of: short, width: StickerPickerView.width)
         let wraps = StickerPickerView.encryptionLineHeight(of: long, width: StickerPickerView.width)
         let encrypted = Self.picker(encrypted: true).0.pickerView
 
-        // Assert
         #expect(fits == StickerPickerView.encryptionLineHeight)
         #expect(wraps > fits)
         #expect(encrypted.preferredSize.height == StickerPickerView.maximumHeight + encrypted.lineHeight - StickerPickerView.encryptionLineHeight)

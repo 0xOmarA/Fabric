@@ -16,11 +16,9 @@ struct PermissionRequestOptionTests {
     /// Every line of the work tree that names an option lies in the driver or in prose, or is one of the exact lines
     /// allowed; and every allowed line still exists, so the list never names a line that is gone.
     @Test func onlyTheDriverProseAndTheListedLinesNameAPermissionRequestOption() async throws {
-        // Arrange
         let root = Tooling.repositoryRoot
         let files = try await RepositoryFiles.tracked()
 
-        // Act
         var naming: [String: [String]] = [:]
         for path in files {
             guard let text = try? String(contentsOf: root.appending(path: path), encoding: .utf8) else {
@@ -35,7 +33,6 @@ struct PermissionRequestOptionTests {
         let refused = naming.flatMap { path, lines in lines.filter { !PermissionRequestOption.mayName(path, line: $0) }.map { "\(path): \($0)" } }
         let stale = PermissionRequestOption.lines.flatMap { path, lines in lines.subtracting(naming[path] ?? []).map { "\(path): \($0)" } }
 
-        // Assert
         #expect(refused.sorted() == [])
         #expect(stale.sorted() == [])
         #expect(naming["Sources/FabricTestDriver/Launch/DriverProcess.swift"] != nil)

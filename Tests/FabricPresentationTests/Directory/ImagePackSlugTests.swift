@@ -10,15 +10,12 @@ struct ImagePackSlugTests {
     /// Two packs without display names in rooms named "Party Room" and "Cat Café" disambiguate a shared shortcode by
     /// their rooms' names; a pack of a room known only by its ID falls back to its state key.
     @Test func slugFallsBackToRoomName() throws {
-        // Arrange
         let party = try Self.pack("p", name: .room(.named(UserText("Party Room"))))
         let cats = try Self.pack("c", name: .room(.named(UserText("Cat Café"))))
         let bare = try Self.pack("bare_key", name: .room(.roomId(try RoomId("!r:example.org"))))
 
-        // Act
         let found = ImagePackSuggestions.matching("wave", in: [party, cats, bare], as: .emoticon)
 
-        // Assert
         #expect(found.map(\.displayText) == ["wave/party_room", "wave/cat_caf", "wave/bare_key"])
     }
 

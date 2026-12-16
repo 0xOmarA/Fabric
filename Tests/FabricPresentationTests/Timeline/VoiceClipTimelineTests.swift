@@ -10,13 +10,10 @@ struct VoiceClipTimelineTests {
     /// A recorded note carries its waveform; an uploaded .m4a does not count as one.
     @Test(arguments: [(VoiceClipFixtures.voiceNote, true), (VoiceClipFixtures.audioFile, false)])
     func aVoiceNoteCarriesItsWaveformAndAnAudioFileDoesNot(_ content: String, _ isVoice: Bool) async throws {
-        // Arrange
         let store = try await MediaCaptionTests.store(content)
 
-        // Act
         let media = await MediaCaptionTests.media(in: store)
 
-        // Assert
         #expect(media?.kind == .audio)
         #expect((media?.voice != nil) == isVoice)
         if isVoice {

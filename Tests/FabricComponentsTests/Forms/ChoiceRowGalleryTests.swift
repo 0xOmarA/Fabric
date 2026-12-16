@@ -9,7 +9,6 @@ struct ChoiceRowGalleryTests {
     /// The mark stays on the first line, help shares the label's leading edge, and only an enabled parent allows changes.
     @Test(arguments: ChoiceRowPlacement.allCases, ComponentGalleryAppearance.allCases)
     func choiceRowKeepsItsFirstLineAndAvailability(placement: ChoiceRowPlacement, appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let parentOff = placement == .dependent(parent: .off)
         let nested = parentOff || placement == .dependent(parent: .on)
         let indent: CGFloat = nested ? 24 : 0
@@ -18,11 +17,9 @@ struct ChoiceRowGalleryTests {
         let short = Sample(placement: placement, hasHelp: false, wraps: false, checked: false, enabled: false)
         let native = try #require(NSAppearance(named: appearance.appearance))
 
-        // Act
         let expanded = Self.layout(row, appearance: native)
         let disabled = Self.layout(short, appearance: native)
 
-        // Assert
         #expect(expanded.size.height == 62 + gap)
         #expect(disabled.size.height == 22 + gap)
         #expect(expanded.mark == CGRect(x: indent, y: 5, width: 13, height: 13))
@@ -36,7 +33,6 @@ struct ChoiceRowGalleryTests {
 
     /// Adjacent C69 choices pitch at 26 points, including the gap supplied by the row.
     @Test func checkboxRowsStayTwentySixPointsApart() {
-        // Arrange
         let one = Sample(placement: .topLevel, hasHelp: false, wraps: false, checked: true, enabled: true)
         let two = Sample(placement: .topLevel, hasHelp: false, wraps: false, checked: false, enabled: true)
         let host = NSHostingController(rootView: VStack(alignment: .leading, spacing: 0) {
@@ -44,14 +40,12 @@ struct ChoiceRowGalleryTests {
             two
         })
 
-        // Act
         let size = host.sizeThatFits(in: CGSize(width: 280, height: 400))
         host.view.frame.size = size
         host.view.layoutSubtreeIfNeeded()
         let first = Self.frame(of: one.mark, in: host.view)
         let second = Self.frame(of: two.mark, in: host.view)
 
-        // Assert
         #expect(size.height == 52)
         #expect(first.minY == 5 && second.minY - first.minY == 26)
     }

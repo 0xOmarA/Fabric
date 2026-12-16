@@ -19,7 +19,6 @@ struct RailClickCompositionTests {
     /// With a room row focused, Activity covers the list. AppKit's next keyboard
     /// stop can be Search, and the query panel must stay closed in both directions.
     @Test func activityFromTheRoomListGivesFocusDirectlyToTheFeed() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         try await open.showRoomWithRows(open.rooms[0])
         let window = try #require(open.window.window)
@@ -29,14 +28,12 @@ struct RailClickCompositionTests {
         KeyViewLoop.link([list, open.window.searchField.field], replacing: [])
         let observation = Self.watchForSearch(in: window, controller: open.window)
 
-        // Act
         await open.scene.settled { open.window.chooseRailTab(.mentions) }
         observation.invalidate()
         let feed = try #require(open.window.activityInbox)
         let focused = (window.firstResponder as? NSView)?.isDescendant(of: feed.view)
         await open.close()
 
-        // Assert
         #expect(focused == true)
     }
 
@@ -56,7 +53,6 @@ struct RailClickCompositionTests {
     /// The toolbar is next in AppKit's key loop. Passing through it when dismissing the
     /// full-width feed creates the entire search panel and immediately throws it away.
     @Test func homeFromActivitySkipsSearchAndRefocusesTheComposer() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 2)
         try await open.showRoomWithRows(open.rooms[0])
         let window = try #require(open.window.window)
@@ -68,14 +64,12 @@ struct RailClickCompositionTests {
         KeyViewLoop.link([first, open.window.searchField.field], replacing: [])
         let observation = Self.watchForSearch(in: window, controller: open.window)
 
-        // Act
         await open.scene.settled { open.window.chooseRailTab(.home) }
         observation.invalidate()
         let composer = try #require(open.window.pane.composer)
         let returned = window.firstResponder === composer.textView
         await open.close()
 
-        // Assert
         #expect(focused == true)
         #expect(returned)
     }
@@ -84,7 +78,6 @@ struct RailClickCompositionTests {
     /// on every visit. Take the baseline after the first trip has absorbed any
     /// commits from initial sync. Only one alternate is kept, and none survives lock.
     @Test func preparedTabsReuseOneOtherRoomAndClearOnLock() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 3, messages: 3)
         let (first, second, third) = (open.rooms[0], open.rooms[1], open.rooms[2])
         try await open.showRoomWithRows(first)
@@ -97,7 +90,6 @@ struct RailClickCompositionTests {
         await open.commandsSettled()
         let before = files.statistics.readsStarted
 
-        // Act
         for _ in 0..<3 {
             try await open.showRoomWithRows(second)
             try await open.showRoomWithRows(first)
@@ -115,7 +107,6 @@ struct RailClickCompositionTests {
         let unlocked = open.window.preparedTabs?.files
         await open.close()
 
-        // Assert
         #expect(cameBack?.files === files)
         #expect(cameBack?.threads === threads)
         #expect(before > 0)
@@ -127,7 +118,6 @@ struct RailClickCompositionTests {
     /// An edit in the other room invalidates its prepared listing even when the
     /// room's title and unread count stay the same.
     @Test func theLastRoomsFilesPickUpAnEditWhileAway() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let original = try EventId("$proof:fabric.test")
         let proof = SceneMessage.ownText(original.rawValue, in: room, body: "Proof", at: 1_700_000_420_000)
@@ -139,7 +129,6 @@ struct RailClickCompositionTests {
         let url = "https://example.org/summer"
         let edit = EditLifetimeCompositionTests.editResponse(of: original, in: room, body: url)
 
-        // Act
         open.scene.transport.answerOnce(.get, TimelineActionsTests.syncPath, status: 200, body: edit)
         await open.scene.settle {
             open.scene.transport.requests(.get, TimelineActionsTests.syncPath).contains { $0.query("since") == "s2" }
@@ -151,7 +140,6 @@ struct RailClickCompositionTests {
         let links = files.content.links.map(\.url.rawValue)
         await open.close()
 
-        // Assert
         #expect(tasks == 0)
         #expect(whileAway.recordsDrained == before.recordsDrained)
         #expect(whileAway.readsStarted == before.readsStarted)
@@ -163,14 +151,12 @@ struct RailClickCompositionTests {
     /// Mentions alike (on develop df0911286f a click on the Home and Mentions words, and on any word's left end, did
     /// nothing, and the word gave no hover).
     @Test func everyTabsWordGapAndEndsAreItsTilesTarget() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         let rail = open.window.shell.rail
         let window = try #require(open.window.window)
         window.contentView?.layoutSubtreeIfNeeded()
         let labels = rail.subviews.compactMap { $0 as? NSTextField }
 
-        // Act
         var misses: [String] = []
         for (tab, tile) in zip(RailTab.allCases, rail.tabTiles) {
             let label = try #require(labels.first { $0.stringValue == tab.label })
@@ -192,7 +178,6 @@ struct RailClickCompositionTests {
         }
         await open.close()
 
-        // Assert
         #expect(misses.isEmpty, "\(misses)")
     }
 

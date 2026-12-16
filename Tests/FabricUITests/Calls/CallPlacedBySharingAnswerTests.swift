@@ -21,7 +21,6 @@ import Testing
         AnswerCase(purposes: [.userMedia, .screenShare], plan: CapturePlan(audio: .microphone, video: .camera(pinned))),
     ])
     func ringingInviteIsAnsweredByHowItWasPlaced(_ answer: AnswerCase) async throws {
-        // Arrange
         let engine = ScriptedEngine()
         let registry = CallSessionRegistry(
             ownUser: CallIDs.user("me"), engine: engine, sender: SilentSender(), iceServers: NoIceServers(),
@@ -32,10 +31,8 @@ import Testing
             Self.invite(describing: answer.purposes), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero,
             joinRule: .notPublic)
 
-        // Act
         await RegistryCallActions(registry: registry, devices: devices).answer(in: room)
 
-        // Assert
         #expect(engine.plans == [answer.plan])
         await registry.hangUp(in: room)
     }

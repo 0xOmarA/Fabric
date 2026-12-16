@@ -20,13 +20,11 @@ struct SealedPageLayerTests {
     /// closed, no `-wal` and no `-shm` is left (finding 3). Fails on any page, frame, journal or temporary file written in
     /// the clear (deliberate mistake 4: an unsealed page inside a larger WAL write), or a log kept after a clean close.
     @Test func noFileSQLiteMadeHoldsAnIndexedWordOrRecordText() throws {
-        // Arrange
         let files = try SealedSearchFolder.make("plaintext")
         let key = SealedKeys.key()
         let writer = try files.open(key: key)
         try SealedSearchFolder.createSchema(on: writer)
 
-        // Act
         for chunk in 0 ..< 6 {
             try SealedSearchFolder.insert(chunk * 200 ..< chunk * 200 + 200, on: writer)
         }
@@ -46,7 +44,6 @@ struct SealedPageLayerTests {
         writer.close()
         let left = try files.files().keys.sorted()
 
-        // Assert
         #expect(rows.count == 1400 - 400)
         #expect(!matched.isEmpty)
         #expect(found.isEmpty, "in clear: \(found.prefix(5))")
@@ -62,14 +59,12 @@ struct SealedPageLayerTests {
     /// not open: the attach fails and the layer counts the page that did not authenticate; the right key reads every
     /// row. Fails on a key or generation not bound into the seal.
     @Test func aWrongKeyOrGenerationDoesNotOpenTheFile() throws {
-        // Arrange
         let files = try SealedSearchFolder.make("wrong-key")
         let writer = try files.open(key: SealedKeys.key())
         try SealedSearchFolder.createSchema(on: writer)
         try SealedSearchFolder.insert(0 ..< 50, on: writer)
         writer.close()
 
-        // Act
         var outcomes: [String] = []
         for (name, other) in [("account", SealedKeys.key(account: 2)), ("generation", SealedKeys.key(generation: 2))] {
             do {
@@ -84,7 +79,6 @@ struct SealedPageLayerTests {
         let right = try files.open(key: SealedKeys.key(), access: .write(.existingFile))
         let rows = try SealedSearchFolder.records(on: right)
 
-        // Assert
         #expect(outcomes == ["account: refused, counted", "generation: refused, counted"])
         #expect(rows.count == 50)
         right.close()
@@ -94,12 +88,10 @@ struct SealedPageLayerTests {
     /// or fails its integrity check, and none returns rows as if nothing were missing. Fails on a short read taken
     /// for an empty page.
     @Test func everyTruncationFailsLoudly() throws {
-        // Arrange
         let files = try Self.closedFile("truncate", rows: 0 ..< 300)
         let pages = try files.pageCount()
         let cuts = (1 ..< pages).map { $0 * 4096 } + (0 ..< pages).map { $0 * 4096 + 1000 }
 
-        // Act
         var opened: [Int] = []
         for (index, cut) in cuts.enumerated() {
             let copy = try files.copy("truncate-\(index)")
@@ -111,7 +103,6 @@ struct SealedPageLayerTests {
             }
         }
 
-        // Assert
         #expect(pages > 8)
         #expect(opened.isEmpty, "truncations that read cleanly: \(opened)")
     }
@@ -119,11 +110,9 @@ struct SealedPageLayerTests {
     /// DC 2.8.7. One bit flipped in each page of the search file, in turn, in its body, its nonce or its tag: every
     /// copy fails, and the layer counts the page that did not authenticate. Fails on an unauthenticated cipher.
     @Test func aBitFlippedInAnyPageFailsLoudly() throws {
-        // Arrange
         let files = try Self.closedFile("flip", rows: 0 ..< 300)
         let pages = try files.pageCount()
 
-        // Act
         var silent: [Int] = []
         for page in 1 ... pages {
             let copy = try files.copy("flip-\(page)")
@@ -138,7 +127,6 @@ struct SealedPageLayerTests {
             }
         }
 
-        // Assert
         #expect(silent.isEmpty, "pages whose flipped bit was not caught by the layer: \(silent)")
     }
 
@@ -147,7 +135,6 @@ struct SealedPageLayerTests {
     /// file: each is refused by the layer as a page that does not authenticate, not left for SQLite to find corrupt.
     /// Fails on associated data without the page number (deliberate mistake 2), the generation or the role.
     @Test func aPageOutOfPlaceDoesNotAuthenticate() throws {
-        // Arrange
         let files = try Self.closedFile("swap", rows: 0 ..< 300)
         let otherAccount = try Self.closedFile("swap-account", rows: 0 ..< 300, key: SealedKeys.key(account: 2))
         let nextGeneration = try Self.closedFile("swap-generation", rows: 0 ..< 300, key: SealedKeys.key(generation: 2))
@@ -159,7 +146,6 @@ struct SealedPageLayerTests {
         let log = try Data(contentsOf: logged.folder.appending(path: "search.sqlite-wal"))
         let frameOfPage3 = try #require(Self.frames(log).first { $0.page == 3 })
 
-        // Act
         var accepted: [String] = []
         let swaps: [(String, (SealedSearchFolder) throws -> Void)] = [
             ("page 3 at 4", { copy in
@@ -181,14 +167,12 @@ struct SealedPageLayerTests {
             }
         }
 
-        // Assert
         #expect(accepted.isEmpty, "not refused by the layer: \(accepted)")
     }
 
     /// DC 2.8.4. Every page of the database file and every WAL frame after heavy writing and a checkpoint carries a
     /// nonce of its own. Fails on a fixed or repeating nonce (deliberate mistake 1).
     @Test func everySealedPageCarriesANonceOfItsOwn() throws {
-        // Arrange
         let files = try SealedSearchFolder.make("nonces")
         let writer = try files.open(key: SealedKeys.key(), keepLogOnClose: true)
         try SealedSearchFolder.createSchema(on: writer)
@@ -199,14 +183,12 @@ struct SealedPageLayerTests {
         try SealedSearchFolder.insert(400 ..< 500, on: writer)
         writer.close()
 
-        // Act
         let database = try Data(contentsOf: files.search)
         let log = try Data(contentsOf: files.folder.appending(path: "search.sqlite-wal"))
         let pageNonces = stride(from: 0, to: database.count, by: 4096).map { Array(database[$0 + 4068 ..< $0 + 4080]) }
         let frameNonces = Self.frames(log).map { Array($0.bytes[4068 ..< 4080]) }
         let all = pageNonces + frameNonces
 
-        // Assert
         #expect(pageNonces.count > 8)
         #expect(frameNonces.count > 8)
         #expect(Set(all).count == all.count)
@@ -217,7 +199,6 @@ struct SealedPageLayerTests {
     /// words, and equals them XOR `HMAC-SHA256(HKDF(page key, "fabric.search-pages.checksum-mask.v1"), nonce)[0..<8]`.
     /// Fails on a checksum left in the clear (deliberate mistake 6) or a mask built any other way.
     @Test func everyFrameChecksumIsMaskedExactlyAsDocumented() throws {
-        // Arrange
         let files = try SealedSearchFolder.make("mask")
         let writer = try files.open(key: SealedKeys.key(), keepLogOnClose: true)
         try SealedSearchFolder.createSchema(on: writer)
@@ -230,7 +211,6 @@ struct SealedPageLayerTests {
         let maskKey = HKDF<SHA256>.deriveKey(
             inputKeyMaterial: key, info: Array("fabric.search-pages.checksum-mask.v1".utf8), outputByteCount: 32)
 
-        // Act
         func word(_ bytes: [UInt8], _ at: Int) -> UInt32 { bytes[at ..< at + 4].reduce(UInt32(0)) { $0 << 8 | UInt32($1) } }
         func little(_ bytes: [UInt8], _ at: Int) -> UInt32 {
             bytes[at ..< at + 4].reversed().reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
@@ -267,7 +247,6 @@ struct SealedPageLayerTests {
             }
         }
 
-        // Assert
         #expect(frames.count > 5)
         #expect(masked == frames.count)
         #expect(exact == frames.count)
@@ -278,7 +257,6 @@ struct SealedPageLayerTests {
     /// index, a fresh connection's read of that page alone fails with `SQLITE_IOERR_DATA` and a checkpoint refuses to
     /// copy it. Fails on zeros returned for a page read alone (deliberate mistake 5), which the checkpoint would copy.
     @Test func aDamagedFrameEndsTheLogInRecoveryAndFailsALoneRead() throws {
-        // Arrange
         let files = try SealedSearchFolder.make("wal-flip")
         let writer = try files.open(key: SealedKeys.key(), keepLogOnClose: true)
         try SealedSearchFolder.createSchema(on: writer)
@@ -292,7 +270,6 @@ struct SealedPageLayerTests {
         let damaged = try files.copy("wal-flip-recovery")
         try Self.flip(frame: ends[2] + 1, in: damaged.folder.appending(path: "search.sqlite-wal"))
 
-        // Act
         let recovered = try damaged.open(key: SealedKeys.key(), access: .write(.existingFile))
         let recoveredRows = try SealedSearchFolder.records(on: recovered).count
         let recoveredIntact = try SealedSearchFolder.integrityHolds(on: recovered)
@@ -320,7 +297,6 @@ struct SealedPageLayerTests {
             checkpointRefused = true
         }
 
-        // Assert
         #expect(ends.count == 5)
         #expect(recoveredRows == 60)
         #expect(recoveredIntact)
@@ -334,14 +310,12 @@ struct SealedPageLayerTests {
     /// WAL for a rollback journal (which needs page 1 saved in a journal file) is refused. Fails on a journal of the
     /// search file reaching the disk.
     @Test func aJournalOfTheSearchFileNeverHoldsAPage() throws {
-        // Arrange
         let files = try SealedSearchFolder.make("journal")
         let world = try TestStorage.world(at: files.folder)
         let writer = try files.open(key: SealedKeys.key())
         try SealedSearchFolder.createSchema(on: writer)
         try SealedSearchFolder.insert(0 ..< 50, on: writer)
 
-        // Act
         var switched = false
         do {
             switched = try SealedSearchFolder.scalar("PRAGMA search.journal_mode = DELETE", on: writer) == .text("delete")
@@ -352,7 +326,6 @@ struct SealedPageLayerTests {
         let rows = try SealedSearchFolder.records(on: writer)
         let autoVacuum = try SealedSearchFolder.scalar("PRAGMA search.auto_vacuum", on: writer)
 
-        // Assert
         #expect(!switched)
         #expect(journalCalls.isEmpty)
         #expect(autoVacuum == .integer(2))
@@ -365,13 +338,11 @@ struct SealedPageLayerTests {
     /// refuses, as it refuses `VACUUM INTO` another file; and the attach refuses a connection without `MEMORY`. Fails on
     /// a temporary file reaching the disk from a connection that holds search data.
     @Test func temporaryFilesStayInMemoryAndAreRefusedOtherwise() throws {
-        // Arrange
         let files = try SealedSearchFolder.make("temporary")
         let writer = try files.open(key: SealedKeys.key())
         try SealedSearchFolder.createSchema(on: writer)
         try SealedSearchFolder.insert(0 ..< 2000, on: writer)
 
-        // Act
         let sorted = try SealedSearchFolder.scalar(
             "SELECT count(*) FROM (SELECT text FROM search.records ORDER BY text DESC, id)", on: writer)
         try writer.execute("CREATE TEMP TABLE copied AS SELECT * FROM search.records")
@@ -409,7 +380,6 @@ struct SealedPageLayerTests {
             attachRefused = true
         }
 
-        // Assert
         #expect(sorted == .integer(2000))
         #expect(inMemory == .integer(30000))
         #expect(refusals == ["sort of 6 MB", "VACUUM INTO"])
@@ -423,18 +393,15 @@ struct SealedPageLayerTests {
     /// DC 2.8.6. With the app's 256 MB `mmap_size`, the search file is still read through the layer (its pages are
     /// never mapped): every row reads back. Fails on memory-mapped reads of sealed bytes.
     @Test func memoryMappedReadsNeverReachTheSealedFile() throws {
-        // Arrange
         let files = try Self.closedFile("mmap", rows: 0 ..< 500)
         let reader = try files.open(key: SealedKeys.key(), access: .write(.existingFile))
         try reader.execute("PRAGMA mmap_size = 268435456; PRAGMA search.mmap_size = 268435456")
         let before = SealedPageVFS.work(file: files.search)?.pagesOpened ?? 0
 
-        // Act
         let rows = try SealedSearchFolder.records(on: reader)
         let intact = try SealedSearchFolder.integrityHolds(on: reader)
         let opened = (SealedPageVFS.work(file: files.search)?.pagesOpened ?? 0) - before
 
-        // Assert
         #expect(rows.count == 500)
         #expect(rows[7, default: ""] == SealedCorpus.text(7))
         #expect(intact)
@@ -447,7 +414,6 @@ struct SealedPageLayerTests {
     /// next key whose count begins again; and on a file past 160 every write is refused, the checkpoint's too, while
     /// every record still reads. Fails on a layer that passes the limit or never says a key change is due.
     @Test func theInjectedWriteLimitStartsAKeyChangeAndIsNeverPassed() throws {
-        // Arrange
         let budget = SealedWriteBudget(keyChangeAt: 100, refusedAt: 160)
         let files = try SealedSearchFolder.make("budget")
         let writer = try files.open(key: SealedKeys.key(), budget: budget)
@@ -460,7 +426,6 @@ struct SealedPageLayerTests {
         }
         states.append(SealedPageVFS.writeState(file: files.search) ?? .withinBudget)
 
-        // Act
         let next = files.folder.appending(path: "search.sqlite.next")
         let nextKey = SealedKeys.key(account: 3, generation: 2)
         try SearchFileKeyChange.build(from: writer, next: next, key: nextKey)
@@ -486,7 +451,6 @@ struct SealedPageLayerTests {
         states.append(SealedPageVFS.writeState(file: files.search) ?? .withinBudget)
         spent.close()
 
-        // Assert
         #expect(SealedWriteBudget.standard.state(after: (1 << 31) - 1) == .withinBudget)
         #expect(SealedWriteBudget.standard.state(after: 1 << 31) == .keyChangeDue)
         #expect(SealedWriteBudget.standard.state(after: 3 << 30) == .exhausted)
@@ -504,7 +468,6 @@ struct SealedPageLayerTests {
     /// process's: an unrelated refused open in the middle (another test of the process) leaves them at 0, where a
     /// process-wide count would move (the fault of 2026-11-18, job 1118-045656-3745).
     @Test func compactionIsIncrementalAndBoundedPerChunk() throws {
-        // Arrange
         let files = try SealedSearchFolder.make("compact")
         let world = try TestStorage.world(at: files.folder)
         let writer = try files.open(key: SealedKeys.key())
@@ -515,7 +478,6 @@ struct SealedPageLayerTests {
         try writer.execute("DELETE FROM search.records WHERE id % 2 = 0")
         try writer.execute("PRAGMA search.wal_checkpoint(TRUNCATE)")
 
-        // Act
         var sealedPerChunk: [Int64] = []
         while case .integer(let free) = try SealedSearchFolder.scalar("PRAGMA search.freelist_count", on: writer), free > 0,
             sealedPerChunk.count < 100
@@ -534,7 +496,6 @@ struct SealedPageLayerTests {
         let rows = try SealedSearchFolder.records(on: writer).count
         writer.close()
 
-        // Assert
         #expect(!sealedPerChunk.isEmpty)
         #expect(sealedPerChunk.allSatisfy { $0 <= 40 }, "\(sealedPerChunk)")
         #expect(pagesAfter < pagesBefore)
@@ -551,7 +512,6 @@ struct SealedPageLayerTests {
     /// pressure, so this test does not count them: that count differed between runs of the same code.
     /// Fails on a later change that reads or seals more per page.
     @Test func eachPageCostsOneSealOrOneOpen() throws {
-        // Arrange
         let files = try SealedSearchFolder.make("cost")
         let world = try TestStorage.world(at: files.folder)
         let writer = try files.open(key: SealedKeys.key(), keepLogOnClose: true)
@@ -565,7 +525,6 @@ struct SealedPageLayerTests {
             return (sizes.count, sizes.reduce(0, +))
         }
 
-        // Act
         let beforeCommit = (work(), world.ledger)
         try SealedSearchFolder.insert(200 ..< 400, on: writer)
         let commit = (work(), writes("search.sqlite-wal", since: beforeCommit.1))
@@ -579,7 +538,6 @@ struct SealedPageLayerTests {
         _ = try SealedSearchFolder.records(on: reader)
         let warm = work()
 
-        // Assert
         let framesWritten = Int64(commit.1.bytes / 4120)
         #expect(commit.1.bytes % 4120 == 32 || commit.1.bytes % 4120 == 0)
         #expect(commit.0.pagesSealed - beforeCommit.0.pagesSealed == framesWritten)
@@ -601,7 +559,6 @@ struct SealedPageLayerTests {
     /// attached and written in the same transactions, the store file's calls are still the same. Fails on a
     /// pass-through that changes, adds or reorders anything of the store's.
     @Test func thePassThroughLeavesTheStoresFilesAndWorkUnchanged() throws {
-        // Arrange
         let direct = try SealedSearchFolder.make("direct")
         let layered = try SealedSearchFolder.make("layered")
         let attached = try SealedSearchFolder.make("attached")
@@ -611,7 +568,6 @@ struct SealedPageLayerTests {
         )
         try SealedPageVFS.registerClear(file: layered.store)
 
-        // Act
         let plain = try Self.storeWorkload(
             SQLiteConnection(path: direct.store.path(percentEncoded: false), mode: .createIfMissing, fileSystem: .processDefault))
         let through = try Self.storeWorkload(
@@ -623,7 +579,6 @@ struct SealedPageLayerTests {
             world.ledger.events.filter { $0.file.hasPrefix("store-like.sqlite") }.map { "\($0.file) \($0.operation)" }
         }
 
-        // Assert
         #expect(storeCalls(worlds.1) == storeCalls(worlds.0))
         #expect(storeCalls(worlds.2) == storeCalls(worlds.0))
         #expect(through.digest == plain.digest)

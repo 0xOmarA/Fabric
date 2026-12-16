@@ -13,7 +13,6 @@ struct TimelineWindowTests {
     /// keeps every earlier row's identity and order and the gap's ID while it lasts, never shows events on both
     /// sides of a hole as adjacent, and ends with E0..E150 contiguous at a continuous live edge.
     @Test func windowIdentitiesStableAcrossInsertions() async throws {
-        // Arrange
         let fixture = try await TimelineFixture.make()
         var server = try ServerRoom(tag: "c44", head: 51)
         let initial = try server.sync(since: nil, limit: 60, epoch: 1)
@@ -29,7 +28,6 @@ struct TimelineWindowTests {
         let windows = TimelineWindows(reader: RepositoryReader(readers: try fixture.schema.readers(), area: .timeline, migrations: .empty))
         let rows = try WindowRows(TimelineWindow.maximumRows)
 
-        // Act
         var snapshots = [try await Self.latest(windows, scripted.room, rows)]
         for page in pages {
             _ = try await fixture.write { txn throws(StoreFailure) in
@@ -41,7 +39,6 @@ struct TimelineWindowTests {
             snapshots.append(try await Self.latest(windows, scripted.room, rows))
         }
 
-        // Assert
         let first = snapshots[0]
         let gapRows = first.items.filter { if case .gap = $0.content { true } else { false } }
         #expect(Self.events(first) == Array(0...50) + Array(141...150))
@@ -60,7 +57,6 @@ struct TimelineWindowTests {
     /// row continues without overlap; a focus that is not placed reports `focusNotPlaced`, and a window that
     /// ends at a live-end gap reports it.
     @Test func windowsAroundAndBeforeACursorJoinWithoutOverlap() async throws {
-        // Arrange
         let fixture = try await TimelineFixture.make()
         var server = try ServerRoom(tag: "nav", head: 30)
         let initial = try server.sync(since: nil, limit: 40, epoch: 1)
@@ -77,7 +73,6 @@ struct TimelineWindowTests {
         }
         let windows = TimelineWindows(reader: RepositoryReader(readers: try fixture.schema.readers(), area: .timeline, migrations: .empty))
 
-        // Act
         let around = try await windows.window(room: scripted.room, .around(try scripted.eventID(15), try WindowRows(6))).value
         let aroundRows = Self.window(around)
         let before = try await windows.window(
@@ -85,7 +80,6 @@ struct TimelineWindowTests {
         let missing = try await windows.window(room: scripted.room, .around(try scripted.eventID(35), try WindowRows(6))).value
         let latest = try await windows.window(room: scripted.room, .latest(try WindowRows(2))).value
 
-        // Assert
         #expect(aroundRows.map(Self.events) == [12, 13, 14, 15, 16, 17])
         #expect(aroundRows?.liveEdge == .notAtLiveEnd)
         #expect(Self.window(before).map(Self.events) == [8, 9, 10, 11])
@@ -104,7 +98,6 @@ struct TimelineWindowTests {
     /// Breakage (2026-11-17): both rows read as `boundary(main, visibilityLimit)`, and the transcript's guard against
     /// repeated rows dropped the second line (`PinsTabCompositionTests` failed on it under that guard).
     @Test func twoHistoryHiddenLinesOfOneSequenceAreTwoRows() async throws {
-        // Arrange
         let fixture = try await TimelineFixture.make()
         var server = try ServerRoom(tag: "twolimits", head: 20)
         let first = try Self.breakWithoutPrevBatch(server, from: 10, epoch: 1)
@@ -118,10 +111,8 @@ struct TimelineWindowTests {
         }
         let windows = TimelineWindows(reader: RepositoryReader(readers: try fixture.schema.readers(), area: .timeline, migrations: .empty))
 
-        // Act
         let latest = try await Self.latest(windows, scripted.room, try WindowRows(TimelineWindow.maximumRows))
 
-        // Assert
         let shape = latest.items.map { row -> String in
             switch row.content {
             case .boundary(let boundary): "\(boundary)"
@@ -151,7 +142,6 @@ struct TimelineWindowTests {
     /// stays at the continuous live end although the newest stored event is the ignored sender's, and the window
     /// before a cursor skips the hidden events.
     @Test func ignoredSenderEventsLeaveWindowsAndReturnWhenUnignored() async throws {
-        // Arrange
         let fixture = try await TimelineFixture.make()
         var server = try ServerRoom(tag: "ign", head: 10)
         server.otherSender = [3, 6, 9]
@@ -164,7 +154,6 @@ struct TimelineWindowTests {
         let windows = TimelineWindows(reader: RepositoryReader(readers: try fixture.schema.readers(), area: .timeline, migrations: .empty))
         let all = try WindowRows(TimelineWindow.maximumRows)
 
-        // Act
         try await IgnoredUserRows.ignore(ServerRoom.other, writer: fixture.writer)
         let hidden = try await Self.latest(windows, scripted.room, all)
         let newestThree = try await Self.latest(windows, scripted.room, try WindowRows(3))
@@ -173,7 +162,6 @@ struct TimelineWindowTests {
         try await IgnoredUserRows.unignore(ServerRoom.other, writer: fixture.writer)
         let restored = try await Self.latest(windows, scripted.room, all)
 
-        // Assert
         #expect(Self.events(hidden) == [0, 1, 2, 4, 5, 7, 8])
         #expect(hidden.liveEdge == .continuous)
         #expect(Self.events(newestThree) == [5, 7, 8])
@@ -188,7 +176,6 @@ struct TimelineWindowTests {
     /// (scrolling toward newer rows) skips them, each still holding the requested number of the other rows; once the
     /// sender is unignored the same requests show those events again.
     @Test func ignoredSenderEventsLeaveAroundAndAfterWindowsAndReturnWhenUnignored() async throws {
-        // Arrange
         let fixture = try await TimelineFixture.make()
         var server = try ServerRoom(tag: "ifa", head: 10)
         server.otherSender = [3, 6]
@@ -204,7 +191,6 @@ struct TimelineWindowTests {
         let around = WindowRequest.around(try scripted.eventID(5), try WindowRows(4))
         let after = WindowRequest.after(start, try WindowRows(3))
 
-        // Act
         try await IgnoredUserRows.ignore(ServerRoom.other, writer: fixture.writer)
         let hiddenAround = Self.window(try await windows.window(room: scripted.room, around).value)
         let hiddenAfter = Self.window(try await windows.window(room: scripted.room, after).value)
@@ -212,7 +198,6 @@ struct TimelineWindowTests {
         let restoredAround = Self.window(try await windows.window(room: scripted.room, around).value)
         let restoredAfter = Self.window(try await windows.window(room: scripted.room, after).value)
 
-        // Assert
         #expect(hiddenAround.map(Self.events) == [2, 4, 5, 7])
         #expect(hiddenAfter.map(Self.events) == [2, 4, 5])
         #expect(restoredAround.map(Self.events) == [3, 4, 5, 6])

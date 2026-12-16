@@ -21,7 +21,6 @@ struct YieldDuringStartTests {
     /// The yield is kept and applied once the runtime exists: it tears down, hands its held lock to the waiting wipe, and
     /// the wipe gets the lease without a second open.
     @Test func aYieldThatLandsWhileTheRuntimeStartsTearsItDownAndTheWipeGetsTheLock() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let gate = GrantGate()
         let unit = try await RuntimeUnit.make(time: time.timeSource, grantPresence: gate)
@@ -48,7 +47,6 @@ struct YieldDuringStartTests {
         await time.settle()
         let stillStarting = await coordinator.state(of: account.key)
 
-        // Act
         gate.open()
         await wipe.value
         let origin = leased.withLock { $0 }
@@ -56,7 +54,6 @@ struct YieldDuringStartTests {
         await coordinator.yieldAll(.terminating)
         await running.value
 
-        // Assert
         #expect(stillStarting == .acquiring)
         #expect(heldAtStart == 1, "\(heldAtStart) grant reads were held when the account entered loggingOut; history \(recorder.history)")
         #expect(origin == .ownLockHandedOver, "the wipe did not get the lock: \(String(describing: origin)), refused \(String(describing: refusal)); history \(recorder.history)")
@@ -65,13 +62,11 @@ struct YieldDuringStartTests {
     /// The same yield with no wipe asking: once the runtime exists it is torn down for the logout at once, never left
     /// owning (and syncing) an account that is signing out.
     @Test func aYieldThatLandsWhileTheRuntimeStartsIsAppliedWithoutAWipe() async throws {
-        // Arrange
         let (time, gate, unit, account, coordinator, running) = try await Self.heldAtStart()
         let recorder = OwnershipRecorder(coordinator, account: account.key)
         try await unit.beginLogout(account.key)
         await coordinator.yield(account.key, reason: .loggingOut)
 
-        // Act
         gate.open()
         await recorder.waitForOwning()
         await time.settle()
@@ -79,19 +74,16 @@ struct YieldDuringStartTests {
         await coordinator.yieldAll(.terminating)
         await running.value
 
-        // Assert
         #expect(!state.isOwning, "the runtime started and kept owning a signing-out account: \(state)")
     }
 
     /// The process's ownership plan leaves the account out while its runtime starts (agent access's scope): once the
     /// runtime exists it yields for the plan, as an owned account the new plan leaves out does.
     @Test func aPlanThatLeavesTheAccountOutWhileItsRuntimeStartsEndsTheLease() async throws {
-        // Arrange
         let (time, gate, _, account, coordinator, running) = try await Self.heldAtStart()
         let recorder = OwnershipRecorder(coordinator, account: account.key)
         await coordinator.apply(OwnershipPlan(scope: .only([]), posting: .standard))
 
-        // Act
         gate.open()
         await recorder.waitForOwning()
         await time.settle()
@@ -99,7 +91,6 @@ struct YieldDuringStartTests {
         await coordinator.yieldAll(.terminating)
         await running.value
 
-        // Assert
         #expect(!state.isOwning, "the runtime started and kept owning an account the plan leaves out: \(state)")
     }
 

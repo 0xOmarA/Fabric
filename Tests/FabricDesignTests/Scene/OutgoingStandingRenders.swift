@@ -28,11 +28,9 @@ struct OutgoingStandingRenders {
     ///
     /// Mistake: the waiting message reads as failed, or as sent.
     @Test func aMessageTheServerRefusesAsSuspendedWaitsInItsTranscript() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "outgoing")
         let recipe = CorpusRecipe(parts: HealthRenders.parts, entering: false, skipping: [.catchUp])
 
-        // Act
         let run = try await DesignScene.run(seeding: recipe) { scene, corpus in
             let session = corpus.session
             let room = try #require(corpus.manifest.rooms[.designReview])
@@ -64,7 +62,6 @@ struct OutgoingStandingRenders {
             return outputs
         }
 
-        // Assert
         #expect(run.value.count == 2)
         for output in run.value {
             let texts = RenderedText.texts(in: output.sidecar)
@@ -79,11 +76,9 @@ struct OutgoingStandingRenders {
     /// The transcript once the server refused the removal of a sent message (403 M_FORBIDDEN, as after the power levels
     /// changed), light and dark: the message keeps its row and its words.
     @Test func aRemovalTheServerRefusesKeepsTheMessage() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "outgoing")
         let recipe = CorpusRecipe(parts: HealthRenders.parts, entering: false, skipping: [.catchUp])
 
-        // Act
         let run = try await DesignScene.run(seeding: recipe) { scene, corpus in
             let session = corpus.session
             let room = try #require(corpus.manifest.rooms[.designReview])
@@ -111,7 +106,6 @@ struct OutgoingStandingRenders {
             return outputs
         }
 
-        // Assert
         #expect(run.value.count == 2)
         for output in run.value {
             let texts = RenderedText.texts(in: output.sidecar)
@@ -125,11 +119,9 @@ struct OutgoingStandingRenders {
     /// A conversation holding a draft, light and dark: its list row while another conversation shows, then the draft put
     /// back into its composer once it opens again (the scene settles until the composer holds it).
     @Test func aDraftShowsInTheListAndComesBackWhenTheConversationOpens() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "outgoing")
         let recipe = CorpusRecipe(parts: HealthRenders.parts, entering: false, skipping: [.catchUp])
 
-        // Act
         let run = try await DesignScene.run(seeding: recipe) { scene, corpus in
             let session = corpus.session
             let room = try #require(corpus.manifest.rooms[.designReview])
@@ -167,7 +159,6 @@ struct OutgoingStandingRenders {
             return outputs
         }
 
-        // Assert
         #expect(run.value.count == 4)
         #expect(run.value.filter { $0.1 }.count == 2)
         for (output, _) in run.value {

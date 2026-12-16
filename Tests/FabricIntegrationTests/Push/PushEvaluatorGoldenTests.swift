@@ -26,10 +26,8 @@ struct PushEvaluatorGoldenTests {
     /// observer, tombstones, calls, encrypted-typed events in a group and a two-member room, tuwunel's poll rules), and the
     /// recording holds both kinds of decision: at least 18 that notify, 10 silent and one that highlights.
     @Test func evaluatorMatchesTuwunelsRecordedDecisionsOnTwinRooms() throws {
-        // Arrange
         let golden = try PushTwinGolden.load()
 
-        // Act
         var comparisons: [TwinComparison] = []
         for subject in golden.subjects {
             let decision = PushEvaluator().evaluate(
@@ -37,7 +35,6 @@ struct PushEvaluatorGoldenTests {
             comparisons.append(TwinComparison(label: subject.label, fabric: TwinEffect(decision), tuwunel: subject.tuwunel))
         }
 
-        // Assert
         #expect(comparisons.count == 37)
         #expect(comparisons.filter { $0.tuwunel.notifies }.count >= 18)
         #expect(comparisons.filter { !$0.tuwunel.notifies }.count >= 10)

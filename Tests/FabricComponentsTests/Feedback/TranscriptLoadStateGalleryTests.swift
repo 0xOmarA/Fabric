@@ -11,7 +11,6 @@ struct TranscriptLoadStateGalleryTests {
     /// the state, placed in its host, for the view under a point of the host, as AppKit asks it.
     @Test(arguments: [300.0, 720.0], ComponentGalleryAppearance.allCases)
     func waitingAndFailureSayWhatHappensInTheMiddle(width: Double, appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: width, height: 240)
         let colours = DetailsGalleryPictures.palette(appearance)
         let state = TranscriptLoadStateView(font: .systemFont(ofSize: 13), ink: colours.ink, arcInk: { _ in colours.ink })
@@ -33,7 +32,6 @@ struct TranscriptLoadStateGalleryTests {
             return state.hitTest(state.convert(point, to: host))
         }
 
-        // Act
         state.showWaiting("Loading messages…")
         let waiting = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
             DetailsGalleryPictures.card(state, size: size, appearance: appearance)
@@ -53,7 +51,6 @@ struct TranscriptLoadStateGalleryTests {
         let outsideHit = hit(CGPoint(x: 2, y: 2))
         state.hide()
 
-        // Assert
         #expect(hiddenAtFirst && state.isHidden && state.state == .hidden && state.notice == nil)
         #expect(arc.size == CGSize(width: 16, height: 16) && sentence.minX - arc.maxX == TranscriptLoadStateView.arcGap)
         #expect(abs((arc.minX + sentence.maxX) / 2 - size.width / 2) <= 1 && abs(arc.midY - size.height / 2) <= 1)
@@ -70,20 +67,17 @@ struct TranscriptLoadStateGalleryTests {
     /// The Mentions list's first read in the sidebar's column: the arc and "Loading mentions…" fit inside it, centred.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func theMentionsListSaysItIsLoading(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 260, height: 300)
         let colours = DetailsGalleryPictures.palette(appearance)
         let state = TranscriptLoadStateView(font: .systemFont(ofSize: 13), ink: colours.ink, arcInk: { _ in colours.ink })
         state.frame.size = size
 
-        // Act
         state.showWaiting("Loading mentions…")
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
             DetailsGalleryPictures.card(state, size: size, appearance: appearance)
         })
         try GalleryOutput.details.save(bitmap, as: "mentions-loading-\(appearance)")
 
-        // Assert
         #expect(state.state == .waiting && state.sentence.stringValue == "Loading mentions…")
         #expect(state.arc.frame.minX >= 16 && state.sentence.frame.maxX <= size.width - 16)
         #expect(abs((state.arc.frame.minX + state.sentence.frame.maxX) / 2 - size.width / 2) <= 1)

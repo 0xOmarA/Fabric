@@ -52,18 +52,15 @@ struct MessageActionsTests {
     /// link, so its row offers no Copy Link, in the menu or to VoiceOver; the same message with well-formed IDs offers
     /// it (the owner's rule of 2026-11-17: a link is never made from bytes Fabric would not accept as an identifier).
     @Test func copyLinkIsOfferedOnlyForMessagesWithALink() throws {
-        // Arrange
         let plain = Self.row(try Self.header())
         let malformed = Self.row(try Self.header(try EventId("$line\nbreak")))
         let room = try RoomId("!room:example.org")
         let malformedRoom = try RoomId("!line\nbreak:example.org")
 
-        // Act
         let offered = TimelineRowAction.available(for: plain, capabilities: .member, room: .notRead, linkedRoom: room)
         let badEvent = TimelineRowAction.available(for: malformed, capabilities: .member, room: .notRead, linkedRoom: room)
         let badRoom = TimelineRowAction.available(for: plain, capabilities: .member, room: .notRead, linkedRoom: malformedRoom)
 
-        // Assert
         #expect(offered.contains(.copyLink))
         #expect(!badEvent.contains(.copyLink))
         #expect(!badRoom.contains(.copyLink))
@@ -75,20 +72,17 @@ struct MessageActionsTests {
     /// disabled while they are not read, Forward is not; in the thread card Reply in Thread is absent; a removed message,
     /// a related event's Reply in Thread and the New line have no such cells.
     @Test func hoverBarOffersExactlyTheRowsActionsAndOmitsTheRest() throws {
-        // Arrange
         let plain = Self.row(try Self.header())
         let related = Self.row(try Self.header(rooting: .related))
         let removed = TimelineItem(id: .item(.event(Self.message)), content: .redacted(try Self.header()))
         let marker = TimelineItem(id: .readMarker, content: .readMarker)
 
-        // Act
         let main = HoverBarCells.cells(for: plain, context: Self.context())
         let inCard = HoverBarCells.cells(for: plain, context: Self.context(thread: .thread(root: Self.root)))
         let relatedCells = HoverBarCells.cells(for: related, context: Self.context())
         let removedCells = HoverBarCells.cells(for: removed, context: Self.context())
         let markerCells = HoverBarCells.cells(for: marker, context: Self.context())
 
-        // Assert
         #expect(main.cells == [.addReaction, .replyInThread, .forward, .reply, .more])
         #expect(main.disabled == [.addReaction, .reply, .replyInThread])
         #expect(!inCard.cells.contains(.replyInThread))
@@ -101,17 +95,14 @@ struct MessageActionsTests {
     /// A deleted thread root offers Slack's bar in the conversation, Reply to thread then More (Add to-do left out), and
     /// none in its thread card; its menu holds Mark unread alone, the window adding the thread's notification choice.
     @Test func deletedRootOffersItsThreadAndMarkUnread() throws {
-        // Arrange
         var header = try Self.header(Self.root)
         header.thread = .root(replies: .exact(1), participation: .no)
         let root = TimelineItem(id: .item(.event(Self.root)), content: .redacted(header))
 
-        // Act
         let main = HoverBarCells.cells(for: root, context: Self.context())
         let inCard = HoverBarCells.cells(for: root, context: Self.context(thread: .thread(root: Self.root)))
         let actions = TimelineRowAction.available(for: root, capabilities: .member, room: .notRead)
 
-        // Assert
         #expect(main.cells == [.replyToThread, .more])
         #expect(main.disabled.isEmpty)
         #expect(inCard.cells.isEmpty)
@@ -121,18 +112,15 @@ struct MessageActionsTests {
     /// In a thread's view its root offers Mark unread, which marks the conversation, and a reply does not; a deleted
     /// root there, which a Threads card shows with no thread mark, offers Mark unread alone, as Slack's deleted root.
     @Test func aThreadsRootOffersMarkUnreadAndItsRepliesDoNot() throws {
-        // Arrange
         let thread = ThreadSelection.thread(root: Self.root)
         let root = Self.row(try Self.header(Self.root))
         let reply = Self.row(try Self.header())
         let deleted = TimelineItem(id: .item(.event(Self.root)), content: .redacted(try Self.header(Self.root)))
 
-        // Act
         let rootActions = TimelineRowAction.available(for: root, capabilities: .member, room: .notRead, thread: thread)
         let replyActions = TimelineRowAction.available(for: reply, capabilities: .member, room: .notRead, thread: thread)
         let deletedActions = TimelineRowAction.available(for: deleted, capabilities: .member, room: .notRead, thread: thread)
 
-        // Assert
         #expect(rootActions.contains(.markUnreadFromHere))
         #expect(!replyActions.contains(.markUnreadFromHere))
         #expect(deletedActions == [.markUnreadFromHere])
@@ -141,17 +129,14 @@ struct MessageActionsTests {
     /// A message waiting for its keys and an undecryptable one offer no React in their menu, so their bar holds no emoji
     /// and no Add Reaction, only More; every cell the bar shows is an action the row's menu offers.
     @Test func hoverBarOffersNoReactionWhereTheMenuOffersNone() throws {
-        // Arrange
         let waiting = TimelineItem(id: .item(.event(Self.message)), content: .awaitingDecryption(try Self.header()))
         let undecryptable = TimelineItem(id: .item(.event(Self.message)), content: .undecryptable(try Self.header(), .keyNotYetReceived))
         let context = Self.context()
 
-        // Act
         let waitingCells = HoverBarCells.cells(for: waiting, context: context, recents: ["🎉"])
         let undecryptableCells = HoverBarCells.cells(for: undecryptable, context: context, recents: ["🎉"])
         let menu = TimelineRowAction.available(for: undecryptable, capabilities: context.capabilities, room: context.room, thread: context.thread)
 
-        // Assert
         #expect(!menu.contains(.react))
         #expect(waitingCells.cells == [.more])
         #expect(undecryptableCells.cells == [.more])
@@ -160,19 +145,16 @@ struct MessageActionsTests {
     /// Forward is in the hover bar, the menu and the row's actions while a conversation qualifies or that is not read yet,
     /// enabled on a sent message, and absent from all three once none qualifies (DESIGN.md 3.8.5, D20).
     @Test func forwardIsAbsentWhenNoConversationQualifies() throws {
-        // Arrange
         let plain = Self.row(try Self.header())
         let reachable = Self.context(forwarding: .reachable)
         let unreachable = Self.context(forwarding: .unreachable)
 
-        // Act
         let offered = HoverBarCells.cells(for: plain, context: reachable)
         let unknown = HoverBarCells.cells(for: plain, context: Self.context())
         let withheld = HoverBarCells.cells(for: plain, context: unreachable)
         let menu = TimelineRowAction.available(for: plain, in: unreachable)
         let spoken = TimelineRowDescription(item: plain, context: unreachable).actions
 
-        // Assert
         #expect(offered.cells.contains(.forward))
         #expect(!offered.disabled.contains(.forward))
         #expect(unknown.cells.contains(.forward))
@@ -188,18 +170,15 @@ struct MessageActionsTests {
     /// the account has not used; shortcodes, `mxc://` URIs, empty and multi-emoji values, a modifier or a regional
     /// indicator alone, "1" and a text-presentation sequence are skipped without taking a place; the list holds 16.
     @Test func recentReactionsAreTheAccountsEmojiThenSlacksDefaults() {
-        // Arrange
         let stored = [
             "👍", "❤", ":tada:", "mxc://example.org/party", "❤️", "", "😂😂", "🏽", "🇫", "1", "❤\u{FE0E}", "#\u{20E3}", "❤\u{200D}🔥", "🇫🇷", "✅",
         ]
         let many = (0x1F600...0x1F613).compactMap(Unicode.Scalar.init).map { String($0) }
 
-        // Act
         let none = RecentReactions.list(of: [])
         let mixed = RecentReactions.list(of: stored)
         let full = RecentReactions.list(of: many)
 
-        // Assert
         #expect(none == ["✅", "👀", "🙌"].map(ReactionKey.outgoing))
         #expect(
             mixed == [
@@ -214,17 +193,14 @@ struct MessageActionsTests {
     /// each matched as the relations index groups keys: the account's "❤" leaves out the recents' "❤️", and its "👍" on
     /// its way draws the recents' qualified thumbs up pressed.
     @Test func hoverBarMatchesTheAccountsReactionsAsTheIndexGroupsKeys() throws {
-        // Arrange
         let heart = ReactionItem(key: "❤", count: 1, own: .reacted(try EventId("$heart:example.org")))
         let thumbs = ReactionItem(key: "👍", count: 1, own: .sending(try TransactionId("txn-thumbs")))
         let item = Self.row(try Self.header(reactions: [heart, thumbs]))
         let recents = RecentReactions.list(of: ["❤️", "👍", "😂", "👀"])
 
-        // Act
         let shown = HoverBarCells.cells(for: item, context: Self.context(), recents: recents)
         let pressed = HoverBarCells.given(shown.cells, on: item)
 
-        // Assert
         let thumbsKey = ReactionKey.outgoing("👍")
         #expect(Array(shown.cells.prefix(4)) == [.emoji(thumbsKey), .emoji(ReactionKey.outgoing("😂")), .emoji(ReactionKey.outgoing("👀")), .addReaction])
         #expect(pressed == [thumbsKey])
@@ -233,10 +209,8 @@ struct MessageActionsTests {
     /// The delete modal's Cancel and Delete are titled in Lato Bold 15 (`message-actions/036`): the font and every run
     /// of the attributed title AppKit and the render's sidecar read, not only what the buttons draw.
     @Test func deleteModalButtonsAreTitledInLatoBold() throws {
-        // Arrange
         let card = DeleteMessageCardView(preview: MessagePreview(sender: "Noor", senderID: "@noor:example.org", time: "10:00 AM", text: "hello"))
 
-        // Act
         let buttons = [card.cancelButton, card.deleteButton]
         let fonts = buttons.map { button in
             let runs = button.attributedTitle.displayRuns.map { run in
@@ -245,7 +219,6 @@ struct MessageActionsTests {
             return (title: button.title, font: button.font.map { "\($0.fontName) \($0.pointSize)" }, runs: runs)
         }
 
-        // Assert
         #expect(fonts.map(\.title) == ["Cancel", "Delete"])
         #expect(fonts.allSatisfy { $0.font == "Lato-Bold 15.0" }, "\(fonts)")
         #expect(fonts.allSatisfy { $0.runs == ["Lato-Bold 15.0"] }, "\(fonts)")
@@ -254,16 +227,13 @@ struct MessageActionsTests {
     /// Pills follow each other 4 pt apart and wrap when the next does not fit; the Add Reaction slot is reserved at the
     /// end, so the row's height never changes when the pointer brings the pill.
     @Test func reactionPillsWrapInsideTheTextColumnWithTheAddSlotReserved() throws {
-        // Arrange
         let reactions = ["🔥", "👀", "🎉", "✅"].map { ReactionItem(key: $0, count: 3, own: .none) }
 
-        // Act
         let wide = try #require(RowInteractionsLayout.reactions(reactions, textWidth: 1000))
         let first = try #require(wide.pills.first?.frame)
         let following = try #require(wide.pills.dropFirst().first?.frame)
         let narrow = try #require(RowInteractionsLayout.reactions(reactions, textWidth: first.width * 2 + 4))
 
-        // Assert
         #expect(wide.pills.count == 4)
         #expect(wide.pills.allSatisfy { $0.frame.minY == 0 })
         #expect(following.minX == first.maxX + 4)
@@ -277,18 +247,15 @@ struct MessageActionsTests {
     /// Others' pills are buttons only while adding is allowed; the account's confirmed pill only while taking back is
     /// allowed; a pill still sending can always be cancelled.
     @Test func pillsAreButtonsOnlyWhereTheReactionFactsAllow() throws {
-        // Arrange
         let others = ReactionItem(key: "🔥", count: 2, own: .none)
         let own = ReactionItem(key: "👍", count: 1, own: .reacted(try EventId("$annotation:example.org")))
         let sending = ReactionItem(key: "🎉", count: 1, own: .sending(try TransactionId("txn")))
         let addingOnly = ReactionGating(adding: .allowed, takingBack: .denied)
         let unknown = ReactionGating(adding: .unknown, takingBack: .unknown)
 
-        // Act
         let addingOnlyButtons = [others, own, sending].map(addingOnly.pillIsButton)
         let unknownButtons = [others, own, sending].map(unknown.pillIsButton)
 
-        // Assert
         #expect(addingOnlyButtons == [true, false, true])
         #expect(unknownButtons == [false, false, true])
     }
@@ -298,15 +265,12 @@ struct MessageActionsTests {
     /// Copy link before Copy message, Pin, and "Delete message…" alone at the bottom, destructive (red on the card); its
     /// words are Slack's sentence case and its keys Slack's single keys; every item but Delete has its symbol.
     @Test func messageMenuOrderAndSymbols() throws {
-        // Arrange
         let actions: [TimelineRowAction] = [.delete, .unpin, .copyLink, .viewSource, .forward, .copy, .edit, .replyInThread, .reply, .react]
 
-        // Act
         let groups = MessageMenu.groups(of: actions)
         let menu = try #require(MessageMenu.menu(of: actions) { _ in })
         let items = menu.items.filter { !$0.isSeparatorItem }
 
-        // Assert
         #expect(groups.map { $0.map(\.action) } == [[.react, .replyInThread, .forward, .reply], [.edit], [.copyLink, .copy], [.unpin], [.viewSource], [.delete]])
         #expect(
             items.map { MenuCardLayout.words(of: $0).title } == [
@@ -322,31 +286,25 @@ struct MessageActionsTests {
 
     /// One reply reads "1 reply"; more read the count; a count the server knows more of reads "12+ replies".
     @Test func repliesBarCountWords() {
-        // Arrange
         let counts = [ThreadReplyCount.exact(1), .exact(4), .approximate(atLeast: 12)]
 
-        // Act
         let words = counts.map(RowInteractionsLayout.repliesText)
 
-        // Assert
         #expect(words == ["1 reply", "4 replies", "12+ replies"])
     }
 
     /// The quote of a removed original says so with the trash symbol; of an original not loaded, that it is not loaded;
     /// of a message, its first line, and the context names its sender.
     @Test func quoteFollowsTheOriginalsState() throws {
-        // Arrange
         let removed = ReplyQuote(event: Self.root, target: .shown(.redacted(try Self.header(Self.root))))
         let missing = ReplyQuote(event: Self.root, target: .missing(.fetching))
         let original = Self.row(try Self.header(Self.root))
         let shown = ReplyQuote(event: Self.root, target: .shown(original.content))
 
-        // Act
         let removedWords = ReplyQuoteText.of(removed, context: Self.context())
         let missingWords = ReplyQuoteText.of(missing, context: Self.context())
         let shownWords = ReplyQuoteText.of(shown, context: Self.context())
 
-        // Assert
         #expect(removedWords.line == "Message removed")
         #expect(removedWords.symbol == .trash)
         #expect(removedWords.style == .state)
@@ -360,15 +318,12 @@ struct MessageActionsTests {
     /// A quote of someone the account blocked names no one, says only that its sender is blocked and leads nowhere; a
     /// quote of anyone else leads to its original.
     @Test func quoteOfABlockedSenderNamesNoOneAndLeadsNowhere() throws {
-        // Arrange
         let blocked = ReplyQuote(event: Self.root, target: .blocked)
         let shown = ReplyQuote(event: Self.root, target: .shown(Self.row(try Self.header(Self.root)).content))
 
-        // Act
         let blockedWords = ReplyQuoteText.of(blocked, context: Self.context())
         let shownWords = ReplyQuoteText.of(shown, context: Self.context())
 
-        // Assert
         #expect(blockedWords.name == nil)
         #expect(blockedWords.context == "replied to a message")
         #expect(blockedWords.line == "Message from someone you blocked")
@@ -380,16 +335,13 @@ struct MessageActionsTests {
     /// Before the thread window's first read the card shows the root it was opened from; once read, the window's own
     /// root, which follows the store, or none when the store does not hold it.
     @Test func threadCardShowsTheWindowsRootOnceRead() throws {
-        // Arrange
         let opening = Self.row(try Self.header(Self.root))
         let live = Self.row(try Self.header(Self.root, reactions: [ReactionItem(key: "👍", count: 1, own: .none)]))
 
-        // Act
         let beforeRead = ThreadCardRows.root(.notRead, opening: opening)
         let afterRead = ThreadCardRows.root(.read(live), opening: opening)
         let notHeld = ThreadCardRows.root(.read(nil), opening: opening)
 
-        // Assert
         #expect(beforeRead == opening)
         #expect(afterRead == live)
         #expect(notHeld == nil)
@@ -397,15 +349,12 @@ struct MessageActionsTests {
 
     /// The thread card shows the root it was opened from first while the thread's rows do not hold it, and never twice.
     @Test func threadCardShowsItsRootFirstAndOnce() throws {
-        // Arrange
         let root = Self.row(try Self.header(Self.root))
         let reply = Self.row(try Self.header())
 
-        // Act
         let withoutRoot = ThreadCardRows.rows([reply], root: root)
         let withRoot = ThreadCardRows.rows([root, reply], root: root)
 
-        // Assert
         #expect(withoutRoot.map(\.id) == [root.id, reply.id])
         #expect(withRoot.map(\.id) == [root.id, reply.id])
     }
@@ -420,7 +369,6 @@ struct MessageActionsTimelineTests {
     /// account has none, the account's own once its `m.recent_emoji` is read, in its order and skipping what does not
     /// draw as one emoji; the next hover follows a change of the recents.
     @Test func hoverBarShowsTheWindowsRecentReactionsFirst() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!recents:example.org")
         try await store.join(room, name: "Recents", members: [ListsStore.alice, ListsStore.bob])
@@ -431,7 +379,6 @@ struct MessageActionsTimelineTests {
         let reactions = window.timeline.environment.reactions
         reactions.oneClick = true
 
-        // Act
         row.setHovering(true)
         let defaults = window.timeline.hoverBar.cells
         row.setHovering(false)
@@ -443,7 +390,6 @@ struct MessageActionsTimelineTests {
         window.close()
         await store.release()
 
-        // Assert
         let emoji = { (keys: [String]) in keys.map { TimelineHoverBar.Cell.emoji(ReactionKey.outgoing($0)) } }
         #expect(Array(defaults.prefix(4)) == emoji(RecentReactions.defaults) + [.addReaction], "\(defaults)")
         #expect(Array(recents.prefix(4)) == emoji(["🎉", "👍", "😂"]) + [.addReaction], "\(recents)")
@@ -456,7 +402,6 @@ struct MessageActionsTimelineTests {
     /// the right edge in a right-to-left language; the jump flash's bar takes its place while it flashes, and closing the
     /// thread takes it away.
     @Test func openThreadRootDrawsItsBarAtTheLeadingEdge() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!thread:example.org")
         let root = try EventId("$root1")
@@ -466,7 +411,6 @@ struct MessageActionsTimelineTests {
         _ = await window.show(room)
         let row = try #require(window.rowViews().values.first { $0.item?.id == .item(.event(root)) })
 
-        // Act
         let closedBefore = row.threadRootBar
         window.timeline.openThreadRoot = root
         var bars: [DesignAppearance: (colour: CGColor, frame: CGRect)] = [:]
@@ -492,7 +436,6 @@ struct MessageActionsTimelineTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(closedBefore == nil)
         for appearance in [DesignAppearance.light, .dark] {
             let bar = try #require(bars[appearance], "\(appearance)")

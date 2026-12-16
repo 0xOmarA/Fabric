@@ -18,13 +18,10 @@ struct PendingThirdPartyInvitesTests {
     /// Alice invited "c…@e…" by email: the list's pending invitations hold it by that name, with Alice as the inviter and
     /// the invitation's token.
     @Test func pendingThirdPartyInviteIsListedByDisplayName() async throws {
-        // Arrange
         let store = try await Self.room(with: [Self.invitation("tok-1", name: "c…@e…")])
 
-        // Act
         let pending = try await Self.pending(in: store)
 
-        // Assert
         #expect(pending == [PendingThirdPartyInvite(token: "tok-1", displayName: UserText("c…@e…"), inviter: PresentationStore.alice)])
         await store.release()
     }
@@ -32,31 +29,25 @@ struct PendingThirdPartyInvitesTests {
     /// Carol's join carries the invitation's token `tok-1`: the invitation is consumed and no longer listed, while the
     /// unrelated `tok-2` still is.
     @Test func consumedThirdPartyInviteIsNotListed() async throws {
-        // Arrange
         let store = try await Self.room(with: [
             Self.invitation("tok-1", name: "c…@e…"), Self.invitation("tok-2", name: "d…@e…"),
             #"{"event_id":"$carol","type":"m.room.member","state_key":"@carol:example.org","sender":"@carol:example.org","origin_server_ts":1700000000001,"content":{"membership":"join","third_party_invite":{"display_name":"c…@e…","signed":{"mxid":"@carol:example.org","token":"tok-1","signatures":{}}}}}"#,
         ])
 
-        // Act
         let pending = try await Self.pending(in: store)
 
-        // Assert
         #expect(pending.map(\.token) == ["tok-2"])
         await store.release()
     }
 
     /// Alice revoked the invitation by sending it again with empty content: it is not listed.
     @Test func revokedThirdPartyInviteWithEmptyContentIsNotListed() async throws {
-        // Arrange
         let store = try await Self.room(with: [
             #"{"event_id":"$revoked","type":"m.room.third_party_invite","state_key":"tok-1","sender":"@alice:example.org","origin_server_ts":1700000000001,"content":{}}"#
         ])
 
-        // Act
         let pending = try await Self.pending(in: store)
 
-        // Assert
         #expect(pending.isEmpty)
         await store.release()
     }

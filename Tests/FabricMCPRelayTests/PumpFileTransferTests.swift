@@ -11,7 +11,6 @@ extension FabricMCPRelaySuite {
         /// While a stat blocks in the file system, the agent's line still reaches stdout; once the stat returns its
         /// answer reaches the agent.
         @Test func linesFlowWhileAFileCallBlocks() async throws {
-            // Arrange
             let files = BlockingFiles()
             let session = FakeSession()
             let terminal = FakeTerminal()
@@ -19,7 +18,6 @@ extension FabricMCPRelaySuite {
             var sent = session.sent.makeAsyncIterator()
             var written = terminal.events.makeAsyncIterator()
 
-            // Act
             async let exit = pump.run()
             session.push(.statFile(transfer: TransferID(7), path: "/blocked/path"))
             await files.entered.passed()
@@ -35,7 +33,6 @@ extension FabricMCPRelaySuite {
             terminal.endInput()
             let status = await exit
 
-            // Assert
             #expect(outputWhileBlocked == bytes("while-blocked\n"))
             #expect(answer == .fileRefused(transfer: TransferID(7), reason: .notFound))
             #expect(status == .finished)
@@ -44,7 +41,6 @@ extension FabricMCPRelaySuite {
         /// Each file chunk after the first is sent only after the session drained the one before it, the chunks carry
         /// the file's bytes in order and the read ends with its size.
         @Test func eachChunkWaitsForThePreviousToLeaveTheProcess() async throws {
-            // Arrange
             let content = Data((0..<10).map { UInt8($0) })
             let files = ChunkedFiles(content: content, chunk: 3)
             let session = FakeSession()
@@ -53,14 +49,12 @@ extension FabricMCPRelaySuite {
             var sent = session.sent.makeAsyncIterator()
             let stat = FileStat(resolvedPath: "/f", device: 1, inode: 2, size: 10, modifiedSeconds: 0, modifiedNanoseconds: 0)
 
-            // Act
             async let exit = pump.run()
             session.push(.readFile(transfer: TransferID(9), path: "/f", expected: stat, maxBytes: 100))
             _ = await sentUntil(&sent) { if case .fileEnd = $0 { true } else { false } }
             terminal.endInput()
             let status = await exit
 
-            // Assert
             let chunks = session.drainedSends.compactMap { send -> (Data, Int)? in
                 if case .fileChunk(_, let bytes) = send.frame { (bytes, send.drainsBefore) } else { nil }
             }

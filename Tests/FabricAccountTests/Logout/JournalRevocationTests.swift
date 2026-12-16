@@ -15,7 +15,6 @@ struct JournalRevocationTests {
     /// step completes once, and no `POST /logout` is ever sent. The double answers a legacy logout the same way, so a
     /// journal that ended the session with one would complete too and fail on the requests sent.
     @Test func anOAuthRevocationThatFailedTransientlyIsRetriedByTheJournal() async throws {
-        // Arrange
         let fixture = try await JournalFixture.make(credentials: .oauth)
         let sender = ScriptedSender()
         sender.script(.oauthRevoke, .failure(.serverUnavailable(status: 503)))
@@ -29,13 +28,11 @@ struct JournalRevocationTests {
         let homeserver = try HomeserverURL(validating: "https://example.org")
         let endpoint = try #require(JournalFixture.oauthSession.revocationEndpoint)
 
-        // Act
         let owedWhileWaiting = try await fixture.logouts.lookup(fixture.account)
         let sentWhileWaiting = sender.sessionEndings
         await fixture.time.advance(by: .seconds(2))
         let progress = await resuming.value
 
-        // Assert
         let access = RequestShape.revocation(of: JournalFixture.token, hint: "access_token", clientId: "client-1", at: endpoint, for: homeserver)
         let refresh = RequestShape.revocation(
             of: JournalFixture.oauthRefresh, hint: "refresh_token", clientId: "client-1", at: endpoint, for: homeserver)

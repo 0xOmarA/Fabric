@@ -84,7 +84,6 @@ struct LoginTokenModelTests {
     /// The capability decides: absent, `enabled: false` and `enabled: true` give not advertised, disabled and available;
     /// only the last offers the action, and generating where it is not offered sends nothing.
     @Test func loginTokenIsOfferedOnlyWhenTheCapabilityIsEnabled() async throws {
-        // Arrange
         let capabilities: [Knowledge<ServerCapabilities>] = [
             .known(ServerCapabilities()),
             .known(ServerCapabilities(getLoginToken: BooleanCapability(enabled: false))),
@@ -98,14 +97,12 @@ struct LoginTokenModelTests {
             models.append(await Self.model(issuer))
         }
 
-        // Act
         for model in models {
             model.generate()
         }
         let issued = try #require(models.last)
         await issued.settled()
 
-        // Assert
         #expect(models.map(\.state.availability) == [.unavailable(.notAdvertised), .unavailable(.disabled), .available])
         #expect(models.map(\.offered) == [false, false, true])
         #expect(issuers.map(\.requestCount) == [0, 0, 1])
@@ -115,29 +112,23 @@ struct LoginTokenModelTests {
 
     /// Facts that were never read, cannot be read, or say the server has no `/capabilities` offer nothing.
     @Test func unknownOrAbsentCapabilitiesOfferNothing() {
-        // Arrange
         let facts: [Knowledge<ServerCapabilities>] = [.unknown(.notYetLoaded), .unavailable(.denied), .confirmedAbsent]
 
-        // Act
         let availabilities = facts.map { LoginTokenAvailability(api: .legacy, access: .member, capabilities: $0) }
 
-        // Assert
         #expect(availabilities == [.unavailable(.notYetKnown), .unavailable(.notYetKnown), .unavailable(.notAdvertised)])
     }
 
     /// An account signed in through the OAuth 2.0 API is never offered a token, whatever the capability says, since the
     /// endpoint's UIA belongs to the legacy API; the same capabilities offer it to a legacy account.
     @Test func loginTokenIsNeverOfferedToAnAccountSignedInThroughOAuth() {
-        // Arrange
         let capabilities: [Knowledge<ServerCapabilities>] = [
             .known(ServerCapabilities(getLoginToken: BooleanCapability(enabled: true))), .known(ServerCapabilities()), .unknown(.notYetLoaded),
         ]
 
-        // Act
         let oauth = capabilities.map { LoginTokenAvailability(api: .oauth, access: .member, capabilities: $0) }
         let legacy = capabilities.map { LoginTokenAvailability(api: .legacy, access: .member, capabilities: $0) }
 
-        // Assert
         #expect(oauth == Array(repeating: .unavailable(.signedInThroughOAuth), count: 3))
         #expect(legacy == [.available, .unavailable(.notAdvertised), .unavailable(.notYetKnown)])
     }
@@ -146,17 +137,14 @@ struct LoginTokenModelTests {
     /// guest's operations (`guest_access.md`) do not include `POST /login/get_token`; the same capabilities offer it to a
     /// member signed in through the legacy API.
     @Test func loginTokenIsNeverOfferedToAGuest() {
-        // Arrange
         let capabilities: [Knowledge<ServerCapabilities>] = [
             .known(ServerCapabilities(getLoginToken: BooleanCapability(enabled: true))), .known(ServerCapabilities()), .unknown(.notYetLoaded),
         ]
 
-        // Act
         let legacyGuest = capabilities.map { LoginTokenAvailability(api: .legacy, access: .guest, capabilities: $0) }
         let oauthGuest = capabilities.map { LoginTokenAvailability(api: .oauth, access: .guest, capabilities: $0) }
         let member = capabilities.map { LoginTokenAvailability(api: .legacy, access: .member, capabilities: $0) }
 
-        // Assert
         #expect(legacyGuest == Array(repeating: .unavailable(.guestAccount), count: 3))
         #expect(oauthGuest == Array(repeating: .unavailable(.guestAccount), count: 3))
         #expect(member == [.available, .unavailable(.notAdvertised), .unavailable(.notYetKnown)])
@@ -165,7 +153,6 @@ struct LoginTokenModelTests {
     /// A rate-limit answer holds the account in a wait counted down from the server's delay: asking again or closing the
     /// sheet does nothing while it runs, and once it has passed a new request is sent.
     @Test func rateLimitedRequestWaitsBeforeAnotherCodeMayBeRequested() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let answers = Mutex<[LoginTokenIssue]>([.rateLimited(retryAfter: .seconds(30)), .issued(Self.token, lifetime: .seconds(120))])
         let issuer = ScriptedLoginTokenIssuer(initial: .available) { _ in answers.withLock { $0.removeFirst() } }
@@ -175,7 +162,6 @@ struct LoginTokenModelTests {
         let limited = model.state
         await time.settle()
 
-        // Act
         model.generate()
         model.dismiss()
         let whileWaiting = model.state.activity
@@ -188,7 +174,6 @@ struct LoginTokenModelTests {
         await model.settled()
         let shown = model.state
 
-        // Assert
         #expect(limited.activity == .rateLimited(remaining: .seconds(30)))
         #expect(whileWaiting == .rateLimited(remaining: .seconds(30)))
         #expect(requestsWhileWaiting == 1)
@@ -200,7 +185,6 @@ struct LoginTokenModelTests {
 
     /// A token valid for 120 000 ms counts down on the clock and is cleared exactly when the lifetime has passed.
     @Test func loginTokenExpiresAndIsCleared() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let issuer = ScriptedLoginTokenIssuer(initial: .available) { _ in .issued(Self.token, lifetime: .milliseconds(120_000)) }
         let model = await Self.model(issuer, time: time)
@@ -209,14 +193,12 @@ struct LoginTokenModelTests {
         let shown = model.state
         await time.settle()
 
-        // Act
         await time.advance(by: .seconds(119))
         let lastSecond = model.state
         await time.advance(by: .seconds(1))
         let ended = model.state
         let running = model.runningTasks
 
-        // Assert
         #expect(shown.activity == .showing(Self.token, remaining: .seconds(120)))
         #expect(lastSecond.activity == .showing(Self.token, remaining: .seconds(1)))
         #expect(ended == LoginTokenState(availability: .available, activity: .expired))
@@ -227,7 +209,6 @@ struct LoginTokenModelTests {
     /// The server's password stage is asked through the shared authentication sheet; the password the user enters
     /// answers it, and the token the server then issues is shown.
     @Test func generatingAsksForThePasswordThroughTheSheetAndShowsTheToken() async throws {
-        // Arrange
         let stage = UIAStageRequest(session: nil, step: .collectPassword(.user("@ada:example.org")), previousAttempt: .none)
         let answers = Mutex<[UIAAnswer]>([])
         let issuer = ScriptedLoginTokenIssuer(initial: .available) { responder in
@@ -240,12 +221,10 @@ struct LoginTokenModelTests {
         await model.awaitAsking(model.stages)
         let asked = model.stages.state
 
-        // Act
         model.stages.submitPassword("correct horse")
         await model.settled()
         let shown = model.state
 
-        // Assert
         #expect(asked == .asking(stage))
         #expect(answers.withLock { $0 } == [.password(Passphrase("correct horse"))])
         #expect(shown.activity == .showing(Self.token, remaining: .seconds(120)))
@@ -255,7 +234,6 @@ struct LoginTokenModelTests {
     /// Cancelling the authentication returns to idle without a notice; a refusal and a lost connection are shown as
     /// their typed failures; a server whose facts turned the capability off by the time of the request hides the action.
     @Test func everyEndOfARequestIsTyped() async throws {
-        // Arrange
         let ends: [LoginTokenIssue] = [
             .cancelled, .failed(.refused(.forbidden)), .failed(.connection(.offline)), .unavailable(.disabled),
         ]
@@ -264,7 +242,6 @@ struct LoginTokenModelTests {
             models.append(await Self.model(ScriptedLoginTokenIssuer(initial: .available) { _ in end }))
         }
 
-        // Act
         var states: [LoginTokenState] = []
         for model in models {
             model.generate()
@@ -272,7 +249,6 @@ struct LoginTokenModelTests {
             states.append(model.state)
         }
 
-        // Assert
         #expect(
             states == [
                 LoginTokenState(availability: .available, activity: .idle),
@@ -287,17 +263,14 @@ struct LoginTokenModelTests {
     /// without an answer, an exchange Fabric cannot complete, and a rate limit with its stated wait or the minute
     /// `login_token.yaml` suggests when it states none.
     @Test func authenticationFailuresMapToTypedOutcomes() {
-        // Arrange
         let failures: [UIAFailure] = [
             .abandoned(.cancelledByUser), .abandoned(.failed(.rejected(.forbidden, status: 403))), .abandoned(.failed(.connectivity(.noPath))),
             .abandoned(.unsupported([])), .abandoned(.failed(.rateLimited(retryAfter: .seconds(12)))),
             .abandoned(.failed(.rateLimited(retryAfter: nil))),
         ]
 
-        // Act
         let outcomes = failures.map(AccountLoginTokens.issue(of:))
 
-        // Assert
         #expect(
             outcomes == [
                 .cancelled, .failed(.refused(.forbidden)), .failed(.connection(.offline)), .failed(.authenticationAbandoned(.unsupported([]))),
@@ -307,7 +280,6 @@ struct LoginTokenModelTests {
 
     /// Dismissing a shown token clears it and stops its countdown; a later change of the facts still reaches the model.
     @Test func dismissingClearsTheTokenAndTheFactsKeepFollowing() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let issuer = ScriptedLoginTokenIssuer(initial: .available) { _ in .issued(Self.token, lifetime: .seconds(120)) }
         let model = await Self.model(issuer, time: time)
@@ -315,7 +287,6 @@ struct LoginTokenModelTests {
         await model.settled()
         await time.settle()
 
-        // Act
         model.dismiss()
         await time.settle()
         let running = model.runningTasks
@@ -323,7 +294,6 @@ struct LoginTokenModelTests {
         await issuer.untilDelivered(2)
         let followed = model.state
 
-        // Assert
         #expect(followed == LoginTokenState(availability: .unavailable(.disabled), activity: .idle))
         #expect(running == 1)
         #expect(time.sleeperCount == 0)

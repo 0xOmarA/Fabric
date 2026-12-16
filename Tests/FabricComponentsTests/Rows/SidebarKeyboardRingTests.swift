@@ -8,7 +8,6 @@ struct SidebarKeyboardRingTests {
     /// Focus given without a pointer press shows the ring; a pointer press hides it while the list keeps focus; the next
     /// key the list takes shows it again; focus leaving hides it.
     @Test func aClickFocusesTheListWithoutItsRing() throws {
-        // Arrange
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 260, height: 200), styleMask: [.borderless], backing: .buffered, defer: true)
         let table = SidebarListTable(identifier: "conversations")
         table.frame = NSRect(x: 0, y: 0, width: 260, height: 200)
@@ -19,7 +18,6 @@ struct SidebarKeyboardRingTests {
             context: nil, characters: String(UnicodeScalar(NSDownArrowFunctionKey)!),
             charactersIgnoringModifiers: String(UnicodeScalar(NSDownArrowFunctionKey)!), isARepeat: false, keyCode: 125))
 
-        // Act
         let focused = window.makeFirstResponder(table)
         let byKeyboard = table.showsKeyboardRing
         table.notePointerPress()
@@ -29,7 +27,6 @@ struct SidebarKeyboardRingTests {
         _ = window.makeFirstResponder(nil)
         let afterLeaving = table.showsKeyboardRing
 
-        // Assert
         #expect(focused && byKeyboard)
         #expect(afterClick == (true, false))
         #expect(afterKey && !afterLeaving)

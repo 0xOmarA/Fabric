@@ -12,13 +12,10 @@ struct WorldRootPathTests {
     /// Mistake: the world's root resolved by `resolvingSymlinksInPath`, `/private/etc` read back as `/etc`.
     @Test(arguments: ["/etc", "/private/etc"])
     func aWorldUnderAPrivateFolderClaimsTheFilesSQLiteNames(spelling: String) {
-        // Arrange
         let root = URL(filePath: spelling, directoryHint: .isDirectory)
 
-        // Act
         let world = SQLiteTestWorld(root: root, tracking: .off)
 
-        // Assert
         #expect(world.relativePath(of: "/private/etc/app-root/ui.sqlite-wal") == "app-root/ui.sqlite-wal", "\(world.rootPrefix)")
     }
 }

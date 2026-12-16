@@ -24,7 +24,6 @@ struct HistoryFetchIntegrationTests {
     /// The omitted-reply fixture keeps the reply on the server and leaves the root's bundle unchanged.
     @Test(arguments: [(false, false), (true, false), (true, true)])
     func upgradeRepairsThreadHistoryAndSearchAfterMainHistory(scenario: (omittedReply: Bool, mainBackingOff: Bool)) async throws {
-        // Arrange
         let (omittedReply, mainBackingOff) = scenario
         try await HistoryFixture.with(projecting: { user in
             HistoryFixture.projections(for: user) + [
@@ -70,10 +69,8 @@ struct HistoryFetchIntegrationTests {
                 return await fixture.controller.paginate(demand)
             })
 
-            // Act
             let stop = try await Self.drainToEnd(fetch, fixture)
 
-            // Assert
             if mainBackingOff {
                 guard case .retry = stop else { Issue.record("the failed main page must still be retried"); return }
             } else {
@@ -111,7 +108,6 @@ struct HistoryFetchIntegrationTests {
     @Test(arguments: [true, false])
     func automaticHistoryLeavesTheExactGapToItsNotificationFill(explicit: Bool) async throws {
         try await HistoryFixture.with { fixture in
-            // Arrange
             let busy = try await fixture.sharedRoom(name: "Checking notifications")
             let free = try await fixture.sharedRoom(name: "Other room")
             try await fixture.bobSends(15, prefix: "busy", in: busy)
@@ -125,7 +121,6 @@ struct HistoryFetchIntegrationTests {
                 readers: fixture.readers, paging: { await controller.paginate($0) }, power: MainsPower(), disk: FixedDisk(free: nil),
                 time: fixture.time, board: board, notificationPages: { _ in active.withLock { $0 } ? [gap] : [] }))
 
-            // Act
             let first = try await Self.drainToEnd(fetch, fixture)
             let busyRequests = try await Self.messagesRequests(of: busy, fixture)
             let freeRequests = try await Self.messagesRequests(of: free, fixture)
@@ -133,7 +128,6 @@ struct HistoryFetchIntegrationTests {
             let second = try await Self.drainToEnd(fetch, fixture)
             let coverage = try await Self.searched([busy, free], fixture)
 
-            // Assert
             #expect(first == .waitingForNotifications)
             #expect(busyRequests == 0)
             #expect(freeRequests > 0)
@@ -149,7 +143,6 @@ struct HistoryFetchIntegrationTests {
     /// downloaded".
     @Test func fetchPagesEveryJoinedRoomToItsStartThenAsksNoMore() async throws {
         try await HistoryFixture.with { fixture in
-            // Arrange
             let big = try await fixture.sharedRoom(name: "Big")
             let small = try await fixture.sharedRoom(name: "Small")
             try await fixture.bobSends(300, prefix: "big", in: big)
@@ -158,7 +151,6 @@ struct HistoryFetchIntegrationTests {
             let before = try await Self.searched([big, small], fixture)
             let fetch = HistoryFetch(parts: Self.parts(fixture))
 
-            // Act
             let stop = try await Self.drainToEnd(fetch, fixture)
             let after = try await Self.searched([big, small], fixture)
             let requests = try await fixture.fabricRequests(startingWith: "/messages")
@@ -167,7 +159,6 @@ struct HistoryFetchIntegrationTests {
             let bigOrder = try await fixture.storedOrder(of: big)
             let smallOrder = try await fixture.storedOrder(of: small)
 
-            // Assert
             #expect(before.values.allSatisfy { if case .notDownloaded = $0 { true } else { false } })
             #expect(stop == .finished)
             #expect(after == [big: .all(.roomStart), small: .all(.roomStart)])
@@ -186,7 +177,6 @@ struct HistoryFetchIntegrationTests {
     /// stop left a hole.
     @Test func resumesWhereItStoppedWithNoPageTwiceAndNoHole() async throws {
         try await HistoryFixture.with { fixture in
-            // Arrange
             let stopped = try await fixture.sharedRoom(name: "Stopped")
             let straight = try await fixture.sharedRoom(name: "Straight")
             try await fixture.bobSends(700, prefix: "s", in: stopped)
@@ -205,13 +195,11 @@ struct HistoryFetchIntegrationTests {
                     return await fixture.controller.paginate(demand)
                 })
 
-            // Act
             let interrupted = try await Self.drainToEnd(first, fixture)
             let resumed = try await Self.drainToEnd(HistoryFetch(parts: Self.parts(fixture)), fixture)
             let stoppedRequests = try await Self.messagesRequests(of: stopped, fixture)
             let straightRequests = try await Self.messagesRequests(of: straight, fixture)
 
-            // Assert
             #expect(interrupted == .cancelled)
             #expect(resumed == .finished)
             #expect(stoppedRequests == straightRequests)
@@ -227,7 +215,6 @@ struct HistoryFetchIntegrationTests {
     /// before (it asked nothing while the read was held).
     @Test func theSyncDoesNotWaitForTheAppsOtherRequests() async throws {
         try await HistoryFixture.with { fixture in
-            // Arrange
             let room = try await fixture.sharedRoom(name: "Waiting")
             try await fixture.bobSends(30, prefix: "w", in: room)
             try await fixture.syncer.sync(limit: 5)
@@ -247,7 +234,6 @@ struct HistoryFetchIntegrationTests {
                 })
             let done = Shared<HistoryFetchStop?>(nil)
 
-            // Act
             let run = fixture.time.activity.root("test.fetch") {
                 let stop = await fetch.drain()
                 done.withLock { $0 = stop }
@@ -258,7 +244,6 @@ struct HistoryFetchIntegrationTests {
             _ = await held.value
             let stop = try await Self.finish(run, done, fixture)
 
-            // Assert
             #expect(counted == 1)
             #expect(asksWhileHeld >= 1)
             #expect(stop == .finished)
@@ -269,19 +254,16 @@ struct HistoryFetchIntegrationTests {
     /// onto a nearly full disk or the page could not tell the person.
     @Test func belowTheDiskFloorTheSyncPauses() async throws {
         try await HistoryFixture.with { fixture in
-            // Arrange
             let room = try await fixture.sharedRoom(name: "Full")
             try await fixture.bobSends(30, prefix: "d", in: room)
             try await fixture.syncer.sync(limit: 5)
             let board = HistorySyncBoard(readers: fixture.readers, running: true)
             let fetch = HistoryFetch(parts: Self.parts(fixture, board: board, disk: FixedDisk(free: HistoryFetch.diskFloor - 1)))
 
-            // Act
             let stop = try await Self.drainToEnd(fetch, fixture)
             let requests = try await fixture.fabricRequests(startingWith: "/messages")
             let progress = try await board.progress()
 
-            // Assert
             #expect(stop == .paused(.diskAlmostFull))
             #expect(requests == 0)
             #expect(progress.state == .paused(.diskAlmostFull))
@@ -293,7 +275,6 @@ struct HistoryFetchIntegrationTests {
     /// ended, or the loop never came back to the room.
     @Test func aRateLimitIsObeyedForItsWholeWait() async throws {
         try await HistoryFixture.with { fixture in
-            // Arrange
             let room = try await fixture.sharedRoom(name: "Limited")
             try await fixture.bobSends(300, prefix: "l", in: room)
             try await fixture.syncer.sync(limit: 5)
@@ -304,7 +285,6 @@ struct HistoryFetchIntegrationTests {
             let wakeups = TrackedFanOut<Void>(buffering: .bufferingNewest(1))
             let loop = HistoryFetchLoop(fetch: HistoryFetch(parts: Self.parts(fixture)), wakeups: wakeups, time: fixture.time)
 
-            // Act
             let run = fixture.time.activity.root("historyFetch.test") {
                 try? await loop.run(liveness: LivenessReporter(loop: HistoryFetchLoop.name))
             }
@@ -321,7 +301,6 @@ struct HistoryFetchIntegrationTests {
             run.cancel()
             await run.value
 
-            // Assert
             #expect(afterRefusal == 1)
             #expect(after29 == 1)
             #expect(reach[room] == .all(.roomStart))
@@ -332,7 +311,6 @@ struct HistoryFetchIntegrationTests {
     /// were stored, and fetching them would only feed the next eviction. Fails if the fetch paged an eviction gap.
     @Test func anEvictionGapIsNotFetchedAgain() async throws {
         try await HistoryFixture.with { fixture in
-            // Arrange
             let room = try await fixture.sharedRoom(name: "Evicted")
             try await fixture.bobSends(60, prefix: "e", in: room)
             try await fixture.syncer.sync(limit: 5)
@@ -344,11 +322,9 @@ struct HistoryFetchIntegrationTests {
             }
             let fetch = HistoryFetch(parts: Self.parts(fixture))
 
-            // Act
             let stop = try await Self.drainToEnd(fetch, fixture)
             let requests = try await fixture.fabricRequests(startingWith: "/messages")
 
-            // Assert
             #expect(stop == .finished)
             #expect(requests == 0)
         }
@@ -358,19 +334,16 @@ struct HistoryFetchIntegrationTests {
     /// presence. Fails if a page's placement sent any of them.
     @Test func fetchingHistoryMarksNothingRead() async throws {
         try await HistoryFixture.with { fixture in
-            // Arrange
             let room = try await fixture.sharedRoom(name: "Quiet")
             try await fixture.bobSends(300, prefix: "q", in: room)
             try await fixture.syncer.sync(limit: 5)
             let fetch = HistoryFetch(parts: Self.parts(fixture))
 
-            // Act
             let stop = try await Self.drainToEnd(fetch, fixture)
             let visible = try await fixture.net.proxy.counters().operations.filter { entry in
                 ["/receipt", "/read_markers", "/typing", "/presence", "/sendToDevice"].contains { entry.key.contains($0) }
             }
 
-            // Assert
             #expect(stop == .finished)
             #expect(visible.isEmpty)
         }
@@ -380,7 +353,6 @@ struct HistoryFetchIntegrationTests {
     /// fetch ignored the person's use or paged a room from its start.
     @Test func theRoomOpenedMostRecentlyGoesFirst() async throws {
         try await HistoryFixture.with { fixture in
-            // Arrange
             let older = try await fixture.sharedRoom(name: "Opened long ago")
             let recent = try await fixture.sharedRoom(name: "Opened just now")
             try await fixture.bobSends(300, prefix: "o", in: older)
@@ -398,10 +370,8 @@ struct HistoryFetchIntegrationTests {
                     return nil
                 })
 
-            // Act
             let stop = try await Self.drainToEnd(fetch, fixture)
 
-            // Assert
             #expect(stop == .cancelled)
             #expect(firstRoom.withLock { $0 } == recent)
         }
@@ -411,7 +381,6 @@ struct HistoryFetchIntegrationTests {
     /// asks nothing. Fails if the finished fetch kept a timer (a poll) or asked again.
     @Test func aFinishedFetchHoldsNoTimerAndAsksNothing() async throws {
         try await HistoryFixture.with { fixture in
-            // Arrange
             let room = try await fixture.sharedRoom(name: "Finished")
             try await fixture.bobSends(60, prefix: "f", in: room)
             try await fixture.syncer.sync(limit: 5)
@@ -426,7 +395,6 @@ struct HistoryFetchIntegrationTests {
             }
             let requests = try await fixture.fabricRequests(startingWith: "/messages")
 
-            // Act
             _ = await fixture.time.activity.idle()
             let timers = fixture.net.clocks.sleepers.filter { $0.label?.hasPrefix("historyFetch") == true }
             wakeups.publish(())
@@ -436,7 +404,6 @@ struct HistoryFetchIntegrationTests {
             run.cancel()
             await run.value
 
-            // Assert
             #expect(try await Self.searched([room], fixture)[room] == .all(.roomStart))
             #expect(timers.isEmpty)
             #expect(timersAfterWake.isEmpty)
@@ -449,7 +416,6 @@ struct HistoryFetchIntegrationTests {
     /// without a timer the clock can see.
     @Test func aFailingRoomBacksOffAndStopsAfterSixFailures() async throws {
         try await HistoryFixture.with { fixture in
-            // Arrange
             let room = try await fixture.sharedRoom(name: "Failing")
             try await fixture.bobSends(30, prefix: "x", in: room)
             try await fixture.syncer.sync(limit: 5)
@@ -466,7 +432,6 @@ struct HistoryFetchIntegrationTests {
             }
             _ = await fixture.time.activity.idle()
 
-            // Act
             let first = attempts.withLock { $0 }
             let firstTimers = fixture.net.clocks.sleepers.filter { $0.label == "historyFetch.retry" }.count
             await fixture.net.advance(by: .seconds(29), step: .seconds(1))
@@ -479,7 +444,6 @@ struct HistoryFetchIntegrationTests {
             run.cancel()
             await run.value
 
-            // Assert
             #expect(first == 1)
             #expect(firstTimers == 1)
             #expect(before30 == 1)
@@ -494,7 +458,6 @@ struct HistoryFetchIntegrationTests {
     /// at a time (as it did before), more than three, or two of one conversation at once.
     @Test func threePagesOfThreeConversationsAreInFlightAtOnce() async throws {
         try await HistoryFixture.with { fixture in
-            // Arrange
             var rooms: [RoomId] = []
             for name in ["One", "Two", "Three", "Four"] {
                 let room = try await fixture.sharedRoom(name: name)
@@ -518,7 +481,6 @@ struct HistoryFetchIntegrationTests {
                     return await controller.paginate(demand)
                 })
 
-            // Act
             let run = fixture.time.activity.root("test.fetch") {
                 let stop = await fetch.drain()
                 done.withLock { $0 = stop }
@@ -534,7 +496,6 @@ struct HistoryFetchIntegrationTests {
             let reach = try await Self.searched(rooms, fixture)
             let atEnd = flights.withLock { $0 }
 
-            // Assert
             #expect(whileHeld.now.count == 3)
             #expect(whileHeld.started == 3)
             #expect(atEnd.most == 3)
@@ -549,7 +510,6 @@ struct HistoryFetchIntegrationTests {
     /// not tell started from not started, or never reported the end.
     @Test func theProgressBoardFollowsTheSync() async throws {
         try await HistoryFixture.with { fixture in
-            // Arrange
             let big = try await fixture.sharedRoom(name: "Big")
             let small = try await fixture.sharedRoom(name: "Small")
             try await fixture.bobSends(300, prefix: "big", in: big)
@@ -559,11 +519,9 @@ struct HistoryFetchIntegrationTests {
             let fetch = HistoryFetch(parts: Self.parts(fixture, board: board))
             let before = try await board.progress()
 
-            // Act
             let stop = try await Self.drainToEnd(fetch, fixture)
             let after = try await board.progress()
 
-            // Assert
             #expect(before.state == .running)
             #expect(Set(before.conversations.map(\.room)) == [big, small])
             #expect(before.conversations.allSatisfy { $0.status == .notStarted })
@@ -579,7 +537,6 @@ struct HistoryFetchIntegrationTests {
     /// launch.
     @Test func aFailedConversationIsShownAndRetryPagesItAgain() async throws {
         try await HistoryFixture.with { fixture in
-            // Arrange
             let room = try await fixture.sharedRoom(name: "Failing")
             try await fixture.bobSends(30, prefix: "x", in: room)
             try await fixture.syncer.sync(limit: 5)
@@ -599,14 +556,12 @@ struct HistoryFetchIntegrationTests {
             let failed = try await board.progress()
             let failedAttempts = attempts.withLock { $0 }
 
-            // Act
             board.retry(room)
             _ = await fixture.time.activity.idle()
             let retried = attempts.withLock { $0 }
             run.cancel()
             await run.value
 
-            // Assert
             #expect(failedAttempts == HistoryFetch.failureLimit)
             #expect(failed.conversations.first?.status == .failed(.storage))
             #expect(failed.state == .complete)
@@ -619,7 +574,6 @@ struct HistoryFetchIntegrationTests {
     /// history page took the writer while live work waited for it.
     @Test func aHistoryPageCommitWaitsWhileLiveWorkIsAnnounced() async throws {
         try await HistoryFixture.with { fixture in
-            // Arrange
             let room = try await fixture.sharedRoom(name: "Live first")
             try await fixture.bobSends(30, prefix: "l", in: room)
             try await fixture.syncer.sync(limit: 5)
@@ -627,7 +581,6 @@ struct HistoryFetchIntegrationTests {
             let fetch = HistoryFetch(parts: Self.parts(fixture))
             let done = Shared<HistoryFetchStop?>(nil)
 
-            // Act
             let run = fixture.time.activity.root("test.fetch") {
                 let stop = await fetch.drain()
                 done.withLock { $0 = stop }
@@ -643,7 +596,6 @@ struct HistoryFetchIntegrationTests {
             let stop = try await Self.finish(run, done, fixture)
             let reach = try await Self.searched([room], fixture)[room]
 
-            // Assert
             #expect(requestsWhileHeld == 1, "\(requestsWhileHeld)")
             #expect(reachWhileHeld.map { if case .notDownloaded = $0 { true } else { false } } == true)
             #expect(stop == .finished)
@@ -658,7 +610,6 @@ struct HistoryFetchIntegrationTests {
     /// more than two at once, or a room twice.
     @Test func memberListsFollowTheRecentPagesTwoAtATime() async throws {
         try await HistoryFixture.with { fixture in
-            // Arrange
             var rooms: [RoomId] = []
             for name in ["People One", "People Two", "People Three", "People Four", "People Five"] {
                 let room = try await fixture.sharedRoom(name: name)
@@ -688,7 +639,6 @@ struct HistoryFetchIntegrationTests {
                     },
                     loadMembers: { room in log.withLock { $0.append("members \(room.rawValue)") } }))
 
-            // Act
             _ = try await Self.drainToEnd(fetch, fixture)
             let first = log.withLock { $0 }
             await fixture.net.advance(by: .seconds(6), step: .seconds(1))
@@ -699,7 +649,6 @@ struct HistoryFetchIntegrationTests {
             let firstAsk = first.firstIndex { $0.hasPrefix("members ") } ?? -1
             let allMembers = second.filter { $0.hasPrefix("members ") }
 
-            // Assert
             #expect(Set(partial) == Set(rooms))
             #expect(firstMembers.count == 2, "\(first)")
             #expect(firstAsk > lastPage, "\(first)")
@@ -711,7 +660,6 @@ struct HistoryFetchIntegrationTests {
     /// a page went out during the call, or the sync never resumed after it.
     @Test func noPageStartsDuringACall() async throws {
         try await HistoryFixture.with { fixture in
-            // Arrange
             let room = try await fixture.sharedRoom(name: "Call")
             try await fixture.bobSends(30, prefix: "c", in: room)
             try await fixture.syncer.sync(limit: 5)
@@ -720,7 +668,6 @@ struct HistoryFetchIntegrationTests {
             let fetch = HistoryFetch(parts: Self.parts(fixture, board: board))
             let done = Shared<HistoryFetchStop?>(nil)
 
-            // Act
             let run = fixture.time.activity.root("test.fetch") {
                 let stop = await fetch.drain()
                 done.withLock { $0 = stop }
@@ -735,7 +682,6 @@ struct HistoryFetchIntegrationTests {
             let stop = try await Self.finish(run, done, fixture)
             let reach = try await Self.searched([room], fixture)[room]
 
-            // Assert
             #expect(requestsDuringCall == 0)
             #expect(stop == .finished)
             #expect(reach == .all(.roomStart))
@@ -748,7 +694,6 @@ struct HistoryFetchIntegrationTests {
     /// recent pages did not come.
     @Test func onALimitedConnectionOnlyRecentPagesComeOneAtATime() async throws {
         try await HistoryFixture.with { fixture in
-            // Arrange
             var rooms: [RoomId] = []
             for name in ["Metered One", "Metered Two", "Metered Three"] {
                 let room = try await fixture.sharedRoom(name: name)
@@ -772,7 +717,6 @@ struct HistoryFetchIntegrationTests {
                         return result
                     }))
 
-            // Act
             let stop = try await Self.drainToEnd(fetch, fixture)
             let paused = try await board.progress()
             let afterRecent = flights.withLock { $0 }
@@ -781,7 +725,6 @@ struct HistoryFetchIntegrationTests {
             let askedStop = try await Self.drainToEnd(fetch, fixture)
             let asked = try await Self.searched([rooms[0]], fixture)[rooms[0]]
 
-            // Assert
             #expect(stop == .paused(.limitedConnection))
             #expect(paused.state == .paused(.limitedConnection))
             #expect(afterRecent.started == 3 && afterRecent.most == 1, "\(afterRecent)")

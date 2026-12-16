@@ -23,12 +23,10 @@ struct ProcessSettleTests {
     /// account's ownership, sync and reconciler loops parked.
     @Test(arguments: [RuntimeRole.app, .agent])
     func processRuntimeSettlesAfterAcquisitionASyncBatchAndItsReconcilerPass(role: RuntimeRole) async throws {
-        // Arrange
         let launch = try await SettleLaunch.prepared(role: role)
         let running = await launch.startOwning()
         let acquired = try await launch.reading()
 
-        // Act
         await launch.answerSync(
             #"{"next_batch":"s1","to_device":{"events":[{"type":"m.dummy","sender":"@bob:fabric.test","content":{}},{"type":"m.dummy","sender":"@bob:fabric.test","content":{}}]},"rooms":{"join":{}}}"#)
         let synced = try await launch.reading()
@@ -38,7 +36,6 @@ struct ProcessSettleTests {
         let timedPass = try await launch.reading()
         await launch.quit(running)
 
-        // Assert
         let readings = [acquired, synced, signalledPass, timedPass]
         for reading in readings {
             #expect(reading.activity?.running == [])

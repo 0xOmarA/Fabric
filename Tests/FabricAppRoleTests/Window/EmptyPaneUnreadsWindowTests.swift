@@ -26,7 +26,6 @@ struct EmptyPaneUnreadsWindowTests {
     /// Fails if the empty pane offers no way to the unread messages, counts them wrongly, or if showing them opens a
     /// conversation or sends a receipt or read marker.
     @Test func theEmptyPaneCountsTheUnreadConversationsAndViewUnreadsOpensNone() async throws {
-        // Arrange
         let open = try await Self.launch()
         let window = try #require(open.composition.window)
         let session = try #require(window.session)
@@ -39,7 +38,6 @@ struct EmptyPaneUnreadsWindowTests {
         let body = card.bodyLabel?.stringValue.replacingOccurrences(of: "\u{00A0}", with: " ")
         let buttons = card.buttons.map(\.title)
 
-        // Act
         card.buttons.first?.performClick(nil)
         await open.scene.settle { session.listView.showsUnreads }
         await open.scene.time.advance(by: AttentionFacts.seenDwell * 3)
@@ -51,7 +49,6 @@ struct EmptyPaneUnreadsWindowTests {
         }.map(\.path)
         await open.quit()
 
-        // Assert
         #expect(body == L10n.emptyPaneUnreadMany(count: 2))
         #expect(buttons == [L10n.emptyPaneViewUnreads()])
         #expect(showsUnreads)

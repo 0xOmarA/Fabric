@@ -19,7 +19,6 @@ import Testing
     /// a vodozemac session built from Fabric's outbound state produces the same ciphertext and MAC, and
     /// vodozemac's export of Fabric's session decrypts in Fabric.
     @Test func megolmExportImportAgreeWithVodozemac() async throws {
-        // Arrange
         var generator = SplitMix64(seed: 0x3E_601)
         let boundaryStarts: [UInt32] = [65_530, 16_777_210]
         let fabricSessions = try boundaryStarts.map { start in
@@ -29,14 +28,12 @@ import Testing
                 signingKey: try Ed25519PrivateKey.generate(using: &generator))
         }
 
-        // Act
         let outcome = try await Vodozemac.with { vodozemac in
             (
                 fromVodozemac: try await Self.vodozemacToFabric(vodozemac),
                 fromFabric: try await fabricSessions.asyncMap { try await Self.fabricToVodozemac($0, vodozemac) })
         }
 
-        // Assert
         #expect(outcome.fromVodozemac.decrypted == [0, 1, 255, 256, 257, 299].map { Decision.accepted(Self.event($0)) })
         #expect(outcome.fromVodozemac.exportsIdentical == [true, true, true, true, true])
         #expect(outcome.fromVodozemac.firstKnownIndices == [0, 1, 255, 256, 299])

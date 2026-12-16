@@ -19,20 +19,17 @@ struct OwnMembershipVerificationTests {
     /// the user. The engine reads the user's member event before the batch's transaction: the batch itself joins the
     /// room, in the commit that places its messages, and no verification intent is queued.
     @Test func joinSectionAfterInviteWithoutOwnEventIsReadBackBeforeTheBatchCommits() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(Self.invite(nextBatch: "s1")))
         local.server.answer(since: "s1", with: .body(Self.lazyJoin(nextBatch: "s2")))
         local.server.answerMemberState(#"{"membership":"join"}"#)
         let room = Self.room
 
-        // Act
         try await local.apply(through: "s2")
         let afterBatch = try await local.read { snapshot throws(StoreFailure) in try Self.meta(of: room, in: snapshot) }
         let queued = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(VerificationIntentsQuery.live, NoBindings()).first }
         let commits = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(JoinCommitQuery.ofMessage, Parameters("$lazy-0", room)).first }
 
-        // Assert
         #expect(afterBatch?.own == OwnMembership.joined.rawValue)
         #expect(queued == 0)
         #expect(local.server.memberStateRequests == 1)
@@ -42,7 +39,6 @@ struct OwnMembershipVerificationTests {
     /// The same batch while the read fails (the server cannot answer it): the room stays invited and the mismatch
     /// queues the verification, whose read then joins it.
     @Test func failedReadBackLeavesTheMismatchToTheVerification() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(Self.invite(nextBatch: "s1")))
         local.server.answer(since: "s1", with: .body(Self.lazyJoin(nextBatch: "s2")))
@@ -52,11 +48,9 @@ struct OwnMembershipVerificationTests {
         let queued = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(VerificationIntentsQuery.live, NoBindings()).first }
         local.server.answerMemberState(#"{"membership":"join"}"#)
 
-        // Act
         try await Self.runIntents(local)
         let afterRead = try await local.read { snapshot throws(StoreFailure) in try Self.meta(of: room, in: snapshot) }
 
-        // Assert
         #expect(beforeRead?.own == OwnMembership.invited.rawValue)
         #expect(queued == 1)
         #expect(afterRead?.own == OwnMembership.joined.rawValue)
@@ -67,7 +61,6 @@ struct OwnMembershipVerificationTests {
     /// The room is joined; a batch lists it under `leave` without the user's leave event. The read before the batch's
     /// transaction answers 404 (no member state the user may read): the batch leaves the room, and nothing is queued.
     @Test func leaveSectionWithoutOwnEventReadAsNotFoundLeaves() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         let state = SyntheticSync.baseState(room: Self.room, creator: Self.bob, encrypted: false) + [SyntheticSync.ownJoin(of: Self.room, user: Self.me)]
         local.server.answer(
@@ -76,12 +69,10 @@ struct OwnMembershipVerificationTests {
         local.server.answerMemberState(nil)
         let room = Self.room
 
-        // Act
         try await local.apply(through: "s2")
         let afterBatch = try await local.read { snapshot throws(StoreFailure) in try Self.meta(of: room, in: snapshot) }
         let queued = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(VerificationIntentsQuery.live, NoBindings()).first }
 
-        // Assert
         #expect(afterBatch?.own == OwnMembership.left.rawValue)
         #expect(queued == 0)
         #expect(local.server.memberStateRequests == 1)
@@ -92,7 +83,6 @@ struct OwnMembershipVerificationTests {
     /// with an older `join`, changes nothing: the stream's own member event decided, and the read applies only while the
     /// room still holds what the mismatch saw.
     @Test func readNeverOverwritesAMembershipTheStreamChangedMeanwhile() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(Self.invite(nextBatch: "s1")))
         local.server.answer(since: "s1", with: .body(Self.lazyJoin(nextBatch: "s2")))
@@ -101,12 +91,10 @@ struct OwnMembershipVerificationTests {
         try await local.apply(through: "s3")
         local.server.answerMemberState(#"{"membership":"join"}"#)
 
-        // Act
         try await Self.runIntents(local)
         let afterRead = try await local.read { snapshot throws(StoreFailure) in try Self.meta(of: room, in: snapshot) }
         let live = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(VerificationIntentsQuery.live, NoBindings()).first }
 
-        // Assert
         #expect(local.server.memberStateRequests == 2)
         #expect(afterRead?.own == OwnMembership.left.rawValue)
         #expect(live == 0)

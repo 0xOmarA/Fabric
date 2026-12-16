@@ -46,19 +46,16 @@ struct MismatchedLinkCompositionTests {
     /// Each way of pressing the link asks first, and Cancel, the answer Return gives, opens nothing.
     @Test(arguments: Press.allCases)
     func aPressOnALinkShowingAnotherAddressAsksAndCancelOpensNothing(_ press: Press) async throws {
-        // Arrange
         let shown = try await Self.show(Self.mismatched)
         shown.open.scene.prompts.confirmation = .cancelled
         let openedBefore = shown.open.window.statistics.externalLinksOpened
 
-        // Act
         try Self.press(press, on: shown)
         await shown.open.commandsSettled()
         let asked = shown.open.scene.prompts.confirmations
         let opened = shown.open.window.statistics.externalLinksOpened - openedBefore
         await shown.open.close()
 
-        // Assert
         #expect(asked == [AppCopy.mismatchedLink(shown: "yourbank.com", real: "evil.example")])
         #expect(asked.first?.message == "This link goes to evil.example.")
         #expect(asked.first?.detail == "The text shows yourbank.com.")
@@ -70,71 +67,59 @@ struct MismatchedLinkCompositionTests {
     /// Open Link in the question opens the real address once, through the window's opener.
     @Test(arguments: Press.allCases)
     func openLinkInTheQuestionOpensTheRealAddress(_ press: Press) async throws {
-        // Arrange
         let shown = try await Self.show(Self.mismatched)
         shown.open.scene.prompts.confirmation = .confirmed
         let openedBefore = shown.open.window.statistics.externalLinksOpened
 
-        // Act
         try Self.press(press, on: shown)
         await shown.open.commandsSettled()
         let asked = shown.open.scene.prompts.confirmations.count
         let opened = shown.open.window.statistics.externalLinksOpened - openedBefore
         await shown.open.close()
 
-        // Assert
         #expect(asked == 1)
         #expect(opened == 1)
     }
 
     /// A link whose text names its own host (`www.` aside) opens on the press, with no question.
     @Test func aLinkShowingItsOwnHostOpensWithoutAsking() async throws {
-        // Arrange
         let shown = try await Self.show(Self.truthful)
         let openedBefore = shown.open.window.statistics.externalLinksOpened
 
-        // Act
         try Self.press(.click, on: shown)
         await shown.open.commandsSettled()
         let asked = shown.open.scene.prompts.confirmations
         let opened = shown.open.window.statistics.externalLinksOpened - openedBefore
         await shown.open.close()
 
-        // Assert
         #expect(asked.isEmpty)
         #expect(opened == 1)
     }
 
     /// Hovering the link shows the address it goes to, and Copy Link Address copies that address, not the shown one.
     @Test func theTooltipAndCopyLinkAddressGiveTheRealAddress() async throws {
-        // Arrange
         let shown = try await Self.show(Self.mismatched)
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("fabric-test-\(UUID().uuidString)"))
         shown.row.linkPasteboard = pasteboard
         let menu = try #require(shown.row.contextMenu(for: try Self.rightClick(on: shown)))
         let copy = try #require(menu.items.first { $0.title == L10n.actionCopyLinkAddress() })
 
-        // Act
         let tip = shown.text.toolTip(at: shown.text.convert(shown.onLink, from: nil))
         Self.invoke(copy)
         let copied = pasteboard.string(forType: .string)
         pasteboard.releaseGlobally()
         await shown.open.close()
 
-        // Assert
         #expect(tip == "https://evil.example/login")
         #expect(copied == "https://evil.example/login")
     }
 
     /// A stray Return cancels, and a click that only brings Fabric forward cannot open the link.
     @Test func theQuestionsSheetMakesCancelTheDefault() {
-        // Arrange
         let question = AppCopy.mismatchedLink(shown: "yourbank.com", real: "evil.example")
 
-        // Act
         let sheet = SheetPrompts.sheet(asking: question)
 
-        // Assert
         #expect(sheet.buttons.map(\.title) == ["Cancel", "Open Link"])
         #expect(sheet.cancelButton?.keyEquivalent == "\r")
         #expect(sheet.confirmButton?.keyEquivalent.isEmpty == true)

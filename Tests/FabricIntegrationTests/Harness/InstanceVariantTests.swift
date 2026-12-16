@@ -15,14 +15,11 @@ struct InstanceVariantTests {
     /// as a server that refuses its configuration.
     @Test(arguments: OptionalField.allCases)
     func serverStartsUnderEveryOptionalVariantField(_ field: OptionalField) async throws {
-        // Arrange
         let configuration = field.configuration
         let versions = RawAdminRequest(method: .get, path: "/_matrix/client/versions")
 
-        // Act
         let status = try await Self.status(of: versions, under: configuration)
 
-        // Assert
         #expect(status == 200)
     }
 
@@ -51,7 +48,6 @@ struct InstanceVariantTests {
     /// Short-lived tokens reach the server: the login response advertises the access token's lifetime and a refresh
     /// token.
     @Test func shortLivedTokenVariantMakesLoginReturnAnExpiry() async throws {
-        // Arrange
         let tenant = try await ServerFarm.shared.tenant(OptionalField.shortLivedTokens.configuration)
         let account = try await tenant.registerUser(prefix: "tokens")
         let login = RawAdminRequest(
@@ -61,10 +57,8 @@ struct InstanceVariantTests {
                 "password": .string(account.password), "refresh_token": true,
             ])
 
-        // Act
         let response = try await tenant.request(login, as: nil)
 
-        // Assert
         let root = try response.document().root
         #expect(response.status == 200)
         #expect(try root.decode(Int64.self, at: "expires_in_ms") <= 30_000)
@@ -76,20 +70,17 @@ struct InstanceVariantTests {
     /// the server answers once it has read the limit and closes the connection on the rest: the status line arrives
     /// whether or not the last byte could still be written.
     @Test func uploadLimitVariantAdvertisesItsLimitAndRefusesABodyOneByteOver() async throws {
-        // Arrange
         let limit = 10 * 1024 * 1024
         let tenant = try await ServerFarm.shared.tenant(OptionalField.uploadLimit.configuration)
         let account = try await tenant.registerUser(prefix: "upload")
         let small = RawAdminRequest(
             method: .post, path: "/_matrix/media/v3/upload", upload: .init(data: Data(count: 1024), contentType: "application/octet-stream"))
 
-        // Act
         let config = try await tenant.request(RawAdminRequest(method: .get, path: "/_matrix/client/v1/media/config"), as: account)
         let accepted = try await tenant.request(small, as: account)
         let refused = await RawUpload.send(
             path: "/_matrix/media/v3/upload", bodyBytes: limit + 1, token: account.accessToken, to: tenant.serverURL)
 
-        // Assert
         #expect(try config.document().root.decode(Int.self, at: "m.upload.size") == limit)
         #expect(accepted.status == 200)
         #expect(refused == .answered(status: 413))
@@ -98,14 +89,11 @@ struct InstanceVariantTests {
     /// A legacy SSO server starts with a native OAuth server as its identity provider and answers the login flows with
     /// an SSO flow. Both are farm servers, so the test never holds one slot while it waits for another.
     @Test func ssoVariantStartsAgainstAnUpstreamNativeOAuthInstance() async throws {
-        // Arrange
         let upstream = try await ServerFarm.shared.tenant(OptionalField.nativeOAuth.configuration)
         let downstream = try await ServerFarm.shared.tenant(ServerConfiguration(sso: .upstream(issuer: upstream.serverURL)))
 
-        // Act
         let flows = try await downstream.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/login"), as: nil)
 
-        // Assert
         #expect(flows.status == 200)
         #expect(flows.text.contains("m.login.sso"))
     }
@@ -113,18 +101,15 @@ struct InstanceVariantTests {
     /// A request limit below tuwunel's minimum is refused with its reason before the start takes a slot or does
     /// anything else: the start reports no step to its observer and the pool lends no slot.
     @Test func uploadLimitBelowTenMebibytesIsRefusedBeforeStart() async {
-        // Arrange
         let variant = InstanceVariant(suite: "variants", configuration: .init(media: .uploadLimit(bytes: 64 * 1024)))
         let pool = HarnessPool(environment: .current)
         let steps = StepLog()
 
-        // Act
         let failure = await #expect(throws: HarnessFailure.self) {
             try await TuwunelInstance.start(variant, using: nil, pool: pool, environment: .current, phases: steps.observer)
         }
         let heldSlots = await pool.heldSlots
 
-        // Assert
         #expect(failure == .invalidVariant(reason: "tuwunel needs max_request_size of at least 10485760 bytes, got 65536"))
         #expect(steps.count == 0)
         #expect(heldSlots == 0)
@@ -132,17 +117,14 @@ struct InstanceVariantTests {
 
     /// The template key distinguishes the two things a fresh database depends on.
     @Test func templateKeyDependsOnServerNameAndAdminRoomOnly() {
-        // Arrange
         let plain = ServerConfiguration()
         let sameDatabase = ServerConfiguration(
             listening: .reserved, tokens: .shortLived(access: .seconds(5), refresh: .seconds(5), grace: .seconds(1), expiredRefresh: .hardLogout))
         let otherServer = ServerConfiguration(serverName: "other.test:8448")
         let noAdmin = ServerConfiguration(adminRoom: .absent)
 
-        // Act
         let keys = [plain, sameDatabase, otherServer, noAdmin].map(\.templateKey)
 
-        // Assert
         #expect(keys == ["fabric.test-admin", "fabric.test-admin", "other.test_8448-admin", "fabric.test-noadmin"])
     }
 }

@@ -29,7 +29,6 @@ struct EncryptedCreationOrderTests {
     /// A brand-new chat has no possible lost response to reconcile, even on an account with other rooms.
     @Test(arguments: [false, true])
     func aFreshCreationDoesNotInspectEveryJoinedRoom(direct: Bool) async throws {
-        // Arrange
         let harness = try await Self.harness()
         let joined = "GET " + ScriptedSendServer.path(of: GetJoinedRooms())
         harness.server.script(joined, first: [.json(#"{"joined_rooms":["!other:example.org"]}"#)])
@@ -39,11 +38,9 @@ struct EncryptedCreationOrderTests {
             _ = try await harness.submit(CreateRoomCommand(request: CreateRoomRequest(name: "Notes")), lane: .independent)
         }
 
-        // Act
         _ = try await harness.importer.importPending()
         try await harness.settle()
 
-        // Assert
         #expect(!harness.server.requests.contains(joined))
         #expect(!harness.server.requests.contains { $0.contains("/state/m.room.create") })
         #expect(harness.server.roomCreations == 1)
@@ -53,14 +50,12 @@ struct EncryptedCreationOrderTests {
     /// the first message: sync shows the chat mid-creation, and nothing goes out; the rest of the creation arrives, and
     /// the message is planned encrypted.
     @Test func directChatFirstMessageWaitsForTheWholeCreationThenIsPlannedEncrypted() async throws {
-        // Arrange
         let harness = try await Self.harness()
         let first = try Self.message()
         _ = try await harness.submit(OpenDMCommand(user: Self.carol, firstMessage: first), lane: .independent)
         _ = try await harness.importer.importPending()
         try await harness.settle()
 
-        // Act
         try await harness.join(Self.chat, state: try Self.midCreation())
         try await harness.settle()
         let midway = try await harness.outgoing(first.transaction)
@@ -69,7 +64,6 @@ struct EncryptedCreationOrderTests {
         try await harness.join(Self.chat, state: try Self.created())
         try await harness.settle()
 
-        // Assert
         #expect(putsMidway.isEmpty, "nothing leaves while the creation is in progress")
         guard case .found(let row) = midway else {
             Issue.record("the first message is not queued")
@@ -83,7 +77,6 @@ struct EncryptedCreationOrderTests {
 
     /// New Group or Room with a first message (`CreateRoomCommand`): the same order, the same result.
     @Test func newRoomFirstMessageWaitsForTheWholeCreationThenIsPlannedEncrypted() async throws {
-        // Arrange
         let harness = try await Self.harness()
         let first = try Self.message()
         let request = CreateRoomRequest(
@@ -96,14 +89,12 @@ struct EncryptedCreationOrderTests {
         _ = try await harness.importer.importPending()
         try await harness.settle()
 
-        // Act
         try await harness.join(Self.chat, state: try Self.midCreation())
         try await harness.settle()
         let putsMidway = harness.server.puts
         try await harness.join(Self.chat, state: try Self.created())
         try await harness.settle()
 
-        // Assert
         #expect(putsMidway.isEmpty)
         #expect(harness.server.puts.isEmpty)
         #expect(try await Self.isPlannedEncrypted(harness))
@@ -112,7 +103,6 @@ struct EncryptedCreationOrderTests {
     /// The in-room verification request into a direct chat created for it (EI 1.24): the same order, and the request
     /// is planned only encrypted.
     @Test func verificationRequestIntoANewChatWaitsForTheWholeCreationThenIsPlannedEncrypted() async throws {
-        // Arrange
         let harness = try await Self.harness()
         let creator = IntentCreator(kinds: harness.kinds)
         let content = JSONObject(members: [
@@ -131,14 +121,12 @@ struct EncryptedCreationOrderTests {
         }
         try await harness.settle()
 
-        // Act
         try await harness.join(Self.chat, state: try Self.midCreation())
         try await harness.settle()
         let putsMidway = harness.server.puts
         try await harness.join(Self.chat, state: try Self.created())
         try await harness.settle()
 
-        // Assert
         #expect(putsMidway.isEmpty)
         #expect(harness.server.puts.isEmpty)
         #expect(try await Self.isPlannedEncrypted(harness), "the request is planned encrypted once the creation is complete")
@@ -147,7 +135,6 @@ struct EncryptedCreationOrderTests {
     /// The app quits after the creation was recorded and before any sync: the record is in the store, so the engine of
     /// the next launch, meeting the mid-creation sync first, still waits, and the message is planned encrypted.
     @Test func aQuitBetweenTheCreationAndTheFirstSyncKeepsTheMessageWaitingAndEncrypted() async throws {
-        // Arrange
         let harness = try await Self.harness()
         let first = try Self.message()
         _ = try await harness.submit(OpenDMCommand(user: Self.carol, firstMessage: first), lane: .independent)
@@ -155,7 +142,6 @@ struct EncryptedCreationOrderTests {
         let beforeQuit = try await harness.launch()
         await beforeQuit.stop()
 
-        // Act
         try await harness.join(Self.chat, state: try Self.midCreation())
         let relaunched = try await harness.launch()
         let putsMidway = harness.server.puts
@@ -163,7 +149,6 @@ struct EncryptedCreationOrderTests {
         try await relaunched.settle()
         await relaunched.stop()
 
-        // Assert
         #expect(putsMidway.isEmpty)
         #expect(harness.server.puts.isEmpty)
         #expect(try await Self.isPlannedEncrypted(harness))
@@ -173,7 +158,6 @@ struct EncryptedCreationOrderTests {
     /// lacks the encryption event and the state endpoint answers 404 (a server that left it out), and the answer waits
     /// instead of leaving in clear.
     @Test func anInvitationSeenEncryptedIsAnsweredOnlyEncrypted() async throws {
-        // Arrange
         let harness = try await Self.harness()
         let room = try RoomId("!invited:example.org")
         try await harness.invite(
@@ -188,11 +172,9 @@ struct EncryptedCreationOrderTests {
         let send = try Self.text("on my way", in: room)
         try await harness.submit(send)
 
-        // Act
         try await harness.settle()
         let waiting = try await harness.outgoing(send.transaction)
 
-        // Assert
         #expect(harness.server.puts.isEmpty)
         guard case .found(let row) = waiting else {
             Issue.record("the answer is not queued")
@@ -204,18 +186,15 @@ struct EncryptedCreationOrderTests {
     /// A room seen encrypted, then a complete snapshot from a server that left the encryption event out: the room stays
     /// encrypted here (the downgrade is recorded, never applied) and a message into it is encrypted.
     @Test func aSnapshotWithoutTheEncryptionEventAfterItWasSeenNeverMakesTheRoomPlaintext() async throws {
-        // Arrange
         let harness = try await Self.harness()
         let room = try RoomId("!seen:example.org")
         try await harness.join(room, state: try Self.created(of: room))
         try await harness.join(room, state: try Self.midCreation(of: room) + [try Self.invitee(of: room)])
         let encryption = try await harness.read { snapshot throws(StoreFailure) in try RoomFacts(account: SendHarness.me).encryption(of: room, in: snapshot) }
 
-        // Act
         try await harness.submit(try Self.text("still private", in: room))
         try await harness.settle()
 
-        // Assert
         guard case .encrypted(_, let downgrade) = encryption else {
             Issue.record("the room is no longer encrypted: \(encryption)")
             return
@@ -228,7 +207,6 @@ struct EncryptedCreationOrderTests {
     /// The state never comes: the first message waits as long as an encrypted send waits for its server, in time
     /// online, then shows not sent because the server did not answer; nothing ever leaves in clear.
     @Test func aCreationThatNeverCompletesEndsNotSentAndNeverInClear() async throws {
-        // Arrange
         let harness = try await Self.harness()
         let first = try Self.message()
         _ = try await harness.submit(OpenDMCommand(user: Self.carol, firstMessage: first), lane: .independent)
@@ -237,7 +215,6 @@ struct EncryptedCreationOrderTests {
         try await harness.join(Self.chat, state: try Self.midCreation())
         let run = try await harness.launch()
 
-        // Act
         var waited = Duration.zero
         while waited <= ShareBounds.answerBound + SendReadiness.prerequisiteBound {
             await harness.time.advance(by: SendReadiness.prerequisiteBound)
@@ -247,7 +224,6 @@ struct EncryptedCreationOrderTests {
         await run.stop()
         let ended = try await harness.outgoing(first.transaction)
 
-        // Assert
         #expect(harness.server.puts.isEmpty)
         guard case .found(let row) = ended else {
             Issue.record("the first message is gone")

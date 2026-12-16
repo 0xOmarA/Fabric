@@ -17,10 +17,8 @@ struct FixtureUploadToolTests {
     /// agent restarted.
     @Test func base64FileStagedWithoutSendToAnswersTheStageKindsSuccessAlsoAfterAnAgentRestart() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
 
-            // Act
             let started = try await client.callTool("fixture_upload", arguments: ["file": FixtureUploadFile.dot, "wait_seconds": 0])
             let operation = try started.member("structured").decode(String.self, at: "operation")
             try await kit.settle()
@@ -34,7 +32,6 @@ struct FixtureUploadToolTests {
             try await again.disconnect()
             await again.stop()
 
-            // Assert
             #expect(try staged.decode(String.self, at: "state") == "succeeded")
             let outcome = try staged.member("outcome")
             #expect(try outcome.decode(String.self, at: "digest").count == 43)
@@ -51,11 +48,9 @@ struct FixtureUploadToolTests {
     /// image named after the file.
     @Test func sendToDeliversTheAttachmentEventToThePlainRoomAtTheServer() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             let room = kit.world.plainRoom
 
-            // Act
             let started = try await client.callTool(
                 "fixture_upload", arguments: ["file": FixtureUploadFile.dot, "send_to": .string(room.rawValue), "wait_seconds": 0])
             let operation = try started.member("structured").decode(String.self, at: "operation")
@@ -65,7 +60,6 @@ struct FixtureUploadToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try sent.decode(String.self, at: "state") == "succeeded")
             #expect(try sent.member("outcome").decode(String.self, at: "conversation") == room.rawValue)
             #expect(try [sent.member("outcome").decode(String.self, at: "event_id")] == images)
@@ -77,10 +71,8 @@ struct FixtureUploadToolTests {
     /// and the same video without it is staged.
     @Test func videoWithALocationIsRefusedAndOneWithoutIsStaged() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
 
-            // Act
             let located = ToolCallAnswer(
                 try await client.callTool("fixture_upload", arguments: ["file": FixtureUploadFile.movie(location: true), "wait_seconds": 0]))
             let clean = try await client.callTool("fixture_upload", arguments: ["file": FixtureUploadFile.movie(location: false), "wait_seconds": 0])
@@ -90,7 +82,6 @@ struct FixtureUploadToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(located == ToolCallAnswer(isError: true, leadingCode: "file_not_prepared"))
             #expect(try staged.decode(String.self, at: "state") == "succeeded")
         }

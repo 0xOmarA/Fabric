@@ -31,7 +31,6 @@ struct RoomSettingsFollowCompositionTests {
     /// A power-level edit cancelled before its request left (the scene's wire answers nothing, so it waits at its first
     /// read) ends withdrawn, though no read of the follower ever found its row: its echo stays in the store.
     @Test func cancelledPowerLevelEditEndsWithdrawnByItsEcho() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, crowdedIn: [0], state: [0: [Self.ownPower]])
         await open.waitUntilOwned()
         let surface = open.session.surface
@@ -46,12 +45,10 @@ struct RoomSettingsFollowCompositionTests {
         let runtime = try #require(await surface.owner.runtime())
         let control = IntentControl(kinds: runtime.kinds)
 
-        // Act
         let cancelled = try await surface.owner.write { txn throws(StoreFailure) in try control.cancel(change.intent, in: &txn) }
         let end = await settings.follow(change)
         await open.close()
 
-        // Assert
         #expect(cancelled == .cancelled)
         #expect(end == .withdrawn)
     }
@@ -62,7 +59,6 @@ struct RoomSettingsFollowCompositionTests {
     /// follow starts once the edit settled (its row and echo row gone), so no read finds its row and no event is its
     /// echo: the tombstone alone shows that it was imported, and the follow ends accepted by it.
     @Test func editSettledBeforeItsFollowEndsAcceptedByItsTombstoneAlone() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let probe = try Command(RoomAdminCommand(.setDirectoryVisibility(room, .listed)), lane: .independent, origin: .ui)
         let open = try await OpenWindow.launch(rooms: 1, crowdedIn: [0], state: [0: [Self.ownPower]]) { scene, account in
@@ -87,11 +83,9 @@ struct RoomSettingsFollowCompositionTests {
         let tombstones = try await Self.tombstones(of: change.intent, in: open)
         let echoes = try await Self.arrivals(of: Self.writtenLevels, in: open)
 
-        // Act
         let end = await Self.endNow(of: change, by: settings)
         await open.close()
 
-        // Assert
         #expect(tombstones == 1)
         #expect(echoes.isEmpty)
         #expect(end == .accepted)
@@ -105,7 +99,6 @@ struct RoomSettingsFollowCompositionTests {
     /// finds the edit's row and nothing shows its import, so the echo alone, an event sync delivered after the edit was
     /// recorded, ends the follow accepted.
     @Test func editWhoseTombstoneALaterImportPrunedEndsAcceptedBySyncsEchoAlone() async throws {
-        // Arrange
         let clock = ManualTimeSource()
         let open = try await OpenWindow.launch(rooms: 1, crowdedIn: [0], state: [0: [Self.ownPower]], time: clock, syncJitter: .none) { scene, _ in
             Self.script(scene.transport, echo: .inEveryLaterSync)
@@ -137,11 +130,9 @@ struct RoomSettingsFollowCompositionTests {
         let echoes = try await Self.arrivals(of: Self.writtenLevels, in: open)
         let secondSync = transport.requests(.get, Self.syncPath).dropFirst().first?.query("since")
 
-        // Act
         let end = await Self.endNow(of: change, by: settings)
         await open.close()
 
-        // Assert
         #expect(pollsWhileAsleep == 4)
         #expect(secondSync == "s-levels")
         #expect(tombstones == 0)
@@ -155,7 +146,6 @@ struct RoomSettingsFollowCompositionTests {
     /// older event whose NID is newer than every event stored when the unblock was recorded. It arrived by pagination,
     /// not by sync, so it is not the unblock's echo: the follow does not end on it.
     @Test func olderACLEventPagedInAfterAnUnblockNeverEndsItsFollow() async throws {
-        // Arrange
         let blocked = SceneState(type: "m.room.server_acl", content: #"{"allow":["*"],"deny":["evil.example"]}"#)
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.ownPower, blocked]]) { scene, account in
             let live = SceneMessage.text("$acl-live:fabric.test", in: try RoomId("!room0:fabric.test"), body: "live", at: 1_700_000_300_000)
@@ -177,11 +167,9 @@ struct RoomSettingsFollowCompositionTests {
         _ = await open.session.surface.pagination.paginate(.visibleGap(gap, targetVisibleItems: try VisibleItemTarget(1)))
         let paged = try await Self.arrivals(of: Self.aclBeforeTheBlock, in: open)
 
-        // Act
         let end = await Self.endNow(of: change, by: settings)
         await open.close()
 
-        // Assert
         #expect(paged == [Arrival.pagination.rawValue])
         #expect(end == .stoppedWaiting)
     }
@@ -193,7 +181,6 @@ struct RoomSettingsFollowCompositionTests {
     /// then finds the empty content and the kind deletes its succeeded row. The follow starts after that, so no read finds
     /// its row and no event is its echo: the tombstone alone shows that it was imported, and the follow ends accepted by it.
     @Test func policyServerRemovalSettledBeforeItsFollowEndsAcceptedByItsTombstoneAlone() async throws {
-        // Arrange
         let clock = ManualTimeSource()
         let room = try RoomId("!room0:fabric.test")
         let probe = try Command(RoomAdminCommand(.setDirectoryVisibility(room, .listed)), lane: .independent, origin: .ui)
@@ -225,11 +212,9 @@ struct RoomSettingsFollowCompositionTests {
         let echoes = try await Self.arrivals(of: Self.writtenPolicy, in: open)
         let readBacks = open.scene.transport.requests(.get, Self.policyPath(of: room)).count
 
-        // Act
         let end = await Self.endNow(of: change, by: settings)
         await open.close()
 
-        // Assert
         #expect(tombstones == 1)
         #expect(echoes.isEmpty)
         #expect(readBacks == 1)
@@ -245,7 +230,6 @@ struct RoomSettingsFollowCompositionTests {
     /// the write's row and nothing shows its import, so the echo alone, an event sync delivered after the write was
     /// recorded, ends the follow accepted.
     @Test func policyServerNamedWhoseTombstoneALaterImportPrunedEndsAcceptedBySyncsEchoAlone() async throws {
-        // Arrange
         let clock = ManualTimeSource()
         let guarded = try RoomId("!guarded:fabric.test")
         let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none) { scene, account in
@@ -280,11 +264,9 @@ struct RoomSettingsFollowCompositionTests {
         let echoes = try await Self.arrivals(of: Self.writtenPolicy, in: open)
         let readBacks = transport.requests(.get, Self.policyPath(of: guarded)).count
 
-        // Act
         let end = await Self.endNow(of: change, by: settings)
         await open.close()
 
-        // Assert
         #expect(pollsWhileAsleep == 4)
         #expect(tombstones == 0)
         #expect(echoes.count == 1)

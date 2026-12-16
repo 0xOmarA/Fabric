@@ -43,11 +43,9 @@ struct MenuCardSectionsTests {
     /// The heading is a 24 pt row under the card's 12 pt top, the options Slack's 28 pt rows under it; ↓ lands on the
     /// first option, never the heading, and pressing the heading neither chooses it nor closes the card.
     @Test func aHeadingIsAShortRowThatIsNeverHighlightedOrChosen() throws {
-        // Arrange
         let (window, anchor) = Self.window(anchor: CGRect(x: 200, y: 520, width: 28, height: 28))
         let menu = Self.section()
 
-        // Act
         let rows = MenuCardLayout.rows(of: menu).map(\.frame)
         let card = try #require(MenuCard.show(menu, from: anchor, placement: .belowGlyph))
         let down = try #require(NSEvent.keyEvent(
@@ -60,7 +58,6 @@ struct MenuCardSectionsTests {
         card.close(.cancelled)
         window.close()
 
-        // Assert
         #expect(rows.map(\.minY) == [12, 36, 64] && rows.map(\.height) == [24, 28, 28], "\(rows)")
         #expect(handled && highlighted == 1 && stillShown)
     }
@@ -69,7 +66,6 @@ struct MenuCardSectionsTests {
     /// for each recent conversation; a card opened from the title bar keeps its top-leading corner where it was asked,
     /// above the content's layout.
     @Test func recentRowsAreSlacksHistoryRowsAndTheCardHangsFromTheTitleBar() throws {
-        // Arrange
         let (window, anchor) = Self.window(anchor: CGRect(x: 200, y: 520, width: 28, height: 28))
         let menu = NSMenu()
         menu.addItem(MenuCard.headingItem("Recent"))
@@ -79,14 +75,12 @@ struct MenuCardSectionsTests {
             menu.addItem(item)
         }
 
-        // Act
         let rows = MenuCardLayout.rows(of: menu).map(\.frame)
         let card = try #require(MenuCard.show(menu, from: anchor, placement: .fromTitleBar(NSPoint(x: 300, y: 590)), least: 360))
         let frame = card.view.frame
         card.close(.cancelled)
         window.close()
 
-        // Assert
         #expect(rows.map(\.minY) == [12, 36, 68] && rows.map(\.height) == [24, 32, 32], "\(rows)")
         #expect(frame.minX == 300 && frame.maxY == 590 && frame.width == 360, "\(frame)")
     }
@@ -94,7 +88,6 @@ struct MenuCardSectionsTests {
     /// The chosen option has no trailing check mark, where any other chosen item keeps it; in dark it draws Slack's check
     /// in `link` ink in the 16 pt box 4 pt in, and the unchosen option leaves that box empty.
     @Test func theChosenOptionDrawsSlacksCheckBeforeItsTitle() throws {
-        // Arrange
         let menu = Self.section()
         let account = NSMenuItem(title: "Alice", action: Self.choose, keyEquivalent: "")
         account.state = .on
@@ -103,7 +96,6 @@ struct MenuCardSectionsTests {
         view.appearance = NSAppearance(named: .darkAqua)
         let link = FabricColor.resolved(.link, in: .dark).color.usingColorSpace(.sRGB)
 
-        // Act
         let option = try checked(1, of: menu.items, "second menu option")
         let trailing = (MenuCardLayout.trailing(of: option), MenuCardLayout.trailing(of: account))
         let grid = try PixelGrid(GalleryRenderer.bitmap(of: view))
@@ -121,7 +113,6 @@ struct MenuCardSectionsTests {
         let unchosen = try checked(2, of: rows, "unchecked option")
         let fill = grid.colour(atPoint: CGPoint(x: 12, y: unchosen.midY - 10))
 
-        // Assert
         #expect(trailing.0 == nil && trailing.1 == "✓", "\(trailing)")
         #expect(inBox(chosen).contains(where: isLink), "no link ink in the chosen option's check box")
         #expect(inBox(unchosen).allSatisfy { $0 == fill }, "the unchosen option drew in its check box")
@@ -131,7 +122,6 @@ struct MenuCardSectionsTests {
     /// `menuCardHeading` ink, and its hint ends where the square starts: the hint's ink stops within 2 pt before it and
     /// the arrow's 4 x 7 pt ink sits in its middle.
     @Test func aSubmenuRowDrawsSlacksArrowRightAfterItsHint() throws {
-        // Arrange
         let menu = NSMenu()
         let row = NSMenuItem(title: "Filter and sort\tAll", action: nil, keyEquivalent: "")
         row.submenu = Self.section()
@@ -141,7 +131,6 @@ struct MenuCardSectionsTests {
         view.appearance = NSAppearance(named: .darkAqua)
         let heading = try #require(FabricColor.resolved(.menuCardHeading, in: .dark).color.usingColorSpace(.sRGB))
 
-        // Act
         let grid = try PixelGrid(GalleryRenderer.bitmap(of: view))
         let frame = try #require(view.rows.first).frame
         let fill = grid.colour(atPoint: CGPoint(x: 12, y: frame.minY + 2))
@@ -155,7 +144,6 @@ struct MenuCardSectionsTests {
             abs($0.red - heading.redComponent) < 0.06 && abs($0.green - heading.greenComponent) < 0.06 && abs($0.blue - heading.blueComponent) < 0.06
         }
 
-        // Assert
         let hintEnd = try #require(hint.last)
         #expect(hintEnd < slot.minX && hintEnd >= slot.minX - 2, "the hint's ink ends at \(hintEnd), the arrow's square starts at \(slot.minX)")
         #expect((arrow.first ?? 0) >= slot.minX + 4.5 && (arrow.last ?? .infinity) <= slot.maxX - 4.5, "the arrow's ink spans \(arrow)")
@@ -165,28 +153,23 @@ struct MenuCardSectionsTests {
     /// A submenu's card is its least 220 pt unless its menu asks for more, as Slack's Filter and sort submenu keeps
     /// Slack's 300.
     @Test func aSubmenuIsAsWideAsItsMenuAsks() {
-        // Arrange
         let plain = Self.section()
         let wide = Self.section()
         wide.minimumWidth = 300
 
-        // Act
         let widths = (MenuCardLayout.width(of: plain, least: 220), MenuCardLayout.width(of: wide, least: 220))
 
-        // Assert
         #expect(widths == (220, 300), "\(widths)")
     }
 
     /// A glyph button opens its card 10 pt under itself, the first title 4 pt inside the button's leading edge: the
     /// card 20 pt before the button for plain titles, 48 pt before it where titles follow symbols.
     @Test func aGlyphButtonOpensItsCardUnderItWithTheTitlesAtItsInk() throws {
-        // Arrange
         let (window, anchor) = Self.window(anchor: CGRect(x: 200, y: 520, width: 28, height: 28))
         let symbols = Self.section()
         let second = try checked(1, of: symbols.items, "menu item with a glyph")
         second.image = NSImage(size: NSSize(width: 20, height: 20))
 
-        // Act
         let plainCard = try #require(MenuCard.show(Self.section(), from: anchor, placement: .belowGlyph))
         let plain = plainCard.view.frame
         plainCard.close(.cancelled)
@@ -195,7 +178,6 @@ struct MenuCardSectionsTests {
         symbolCard.close(.cancelled)
         window.close()
 
-        // Assert
         #expect(plain.minX == 180 && plain.maxY == 510, "\(plain)")
         #expect(withSymbols.minX == 152 && withSymbols.maxY == 510, "\(withSymbols)")
     }

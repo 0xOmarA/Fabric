@@ -9,13 +9,10 @@ struct AnalyzerContractTests {
     /// An analyser without its own `analyzedDocument(_:)` reports a whole message: its tokens, and no cut. Fails if the
     /// default invented a cut, so the writer would record a whole message as searchable only in part, or lost tokens.
     @Test func analyserWithoutCutsReportsWholeMessages() {
-        // Arrange
         let analyzer = TokensOnlyAnalyzer()
 
-        // Act
         let document = analyzer.analyzedDocument(UserText("two words"))
 
-        // Assert
         #expect(document == AnalyzedDocument(tokens: analyzer.document(UserText("two words")), cut: []))
         #expect(document.tokens.count == 2)
     }
@@ -23,13 +20,10 @@ struct AnalyzerContractTests {
     /// An analyser that stops early reports its cut through the contract, not only through its own type. Fails if the
     /// contract's default hid an implementation's cut.
     @Test func analyserThatStopsEarlyReportsItsCut() {
-        // Arrange
         let analyzer: any SearchAnalyzing = CuttingAnalyzer()
 
-        // Act
         let document = analyzer.analyzedDocument(UserText("long"))
 
-        // Assert
         #expect(document.cut == [.textTooLong])
     }
 }

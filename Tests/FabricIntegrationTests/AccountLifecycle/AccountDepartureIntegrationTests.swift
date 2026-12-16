@@ -22,7 +22,6 @@ struct AccountDepartureIntegrationTests {
     @Test
     func deactivationThroughUiaEntersTheLogoutJournal() async throws {
         try await LogoutScenario.with { scenario in
-            // Arrange
             let device = try await scenario.signIn("leaver")
             let sender = try scenario.sender(for: device)
             let runner = try await EngineOperationRunner.make(
@@ -33,13 +32,11 @@ struct AccountDepartureIntegrationTests {
             let acceptedBefore = try await scenario.tokenAccepted(device)
             let unbind = DepartureReceipt.identityServerUnbind(.noSupport)
 
-            // Act
             let outcome = await departure.depart(
                 DeactivateAccountOperation(erasure: .eraseContent), consent: scenario.consent(device), responder: PasswordSheet(password: device.user.password))
             let stage = try await scenario.registry.account(device.account)
             let progress = await scenario.journal().resume(device.account)
 
-            // Assert
             let bodies = try sender.requests(.deactivateAccount).map { try JSONDocument.parse($0.body).root }
             let proxied = try await scenario.proxy.log().filter { $0.method == "POST" && $0.path == "/_matrix/client/v3/account/deactivate" }
             guard case .found(let row) = stage else {
@@ -64,7 +61,6 @@ struct AccountDepartureIntegrationTests {
     @Test
     func signOutEverywhereRefusesEveryTokenAndEntersTheLogoutJournal() async throws {
         try await LogoutScenario.with { scenario in
-            // Arrange
             let device = try await scenario.signIn("everywhere")
             let other = try await scenario.secondDevice(of: device)
             let sender = try scenario.sender(for: device)
@@ -75,12 +71,10 @@ struct AccountDepartureIntegrationTests {
                 time: scenario.time.timeSource)
             let acceptedBefore = [try await scenario.tokenAccepted(device), try await scenario.tokenAccepted(other)]
 
-            // Act
             let outcome = await departure.depart(LogoutAllOperation(), consent: scenario.consent(device), responder: PasswordSheet(password: device.user.password))
             let acceptedAfter = [try await scenario.tokenAccepted(device), try await scenario.tokenAccepted(other)]
             let progress = await scenario.journal().resume(device.account)
 
-            // Assert
             #expect(acceptedBefore == [true, true])
             #expect(outcome == .journalEntered(.loggingOut(.stoppingOwners), .notReported))
             #expect(sender.requests(.logoutAll).count == 1)

@@ -66,15 +66,12 @@ struct PhoneRegionCompositionTests {
     /// with country "DE" and "GB": the pop-up of each composed window starts at the region of the locale the app was
     /// given.
     @Test func nationalNumberGoesOutWithTheRegionOfTheInjectedLocale() async throws {
-        // Arrange
         let germany = Locale(identifier: "de_DE")
         let unitedKingdom = Locale(identifier: "en_GB")
 
-        // Act
         let german = try await Self.typeNationalNumber(onAMacIn: germany)
         let british = try await Self.typeNationalNumber(onAMacIn: unitedKingdom)
 
-        // Assert
         #expect(german.selected == PhoneRegion(code: "DE"))
         #expect(british.selected == PhoneRegion(code: "GB"))
         #expect(german.countries == ["DE"])
@@ -84,13 +81,10 @@ struct PhoneRegionCompositionTests {
     /// On a Mac whose locale names the world rather than a country (`en_001`), the pop-up starts empty: the number is
     /// not sent and the page asks for the country it is dialled from.
     @Test func numberOnAMacWhoseLocaleNamesNoCountryAsksForTheCountry() async throws {
-        // Arrange
         let world = Locale(identifier: "en_001")
 
-        // Act
         let typed = try await Self.typeNationalNumber(onAMacIn: world)
 
-        // Assert
         #expect(typed.selected == nil)
         #expect(typed.countries.isEmpty)
         guard case .choosing(_, .phoneRegionNeeded) = typed.state else {

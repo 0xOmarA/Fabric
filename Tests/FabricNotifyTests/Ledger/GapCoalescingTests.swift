@@ -25,7 +25,6 @@ struct GapCoalescingTests {
     /// assignment names the survivor on its next page; a page that was in flight against the deleted gap finds its
     /// site gone, and the next page into the survivor places events that become candidates.
     @Test func gapWorkFollowsItsIntentThroughCoalescing() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         let survivor = try await Self.roomWithWork(fixture)
         try await fixture.runWorkJob()
@@ -38,7 +37,6 @@ struct GapCoalescingTests {
         try await fixture.runWorkJob()
         let beforeAssignment = try await fixture.assignment(work.intent)
 
-        // Act
         try await fixture.coalesce(Self.room, survivor: survivor, deleted: deleted)
         let stale = try await fixture.write(LedgerOrigins.gapFill) { txn throws(StoreFailure) in
             let batch = try! ServerOrderedBatch(room: Self.room, events: [TestEvent.text("$late", from: Self.alice, "late").batch], arrival: .pagination, edges: .page)
@@ -49,7 +47,6 @@ struct GapCoalescingTests {
         let rows = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.gapWork(in: snapshot) }
         let filled = try await fixture.candidate(Self.room, try EventId("$filled"))
 
-        // Assert
         #expect(survivorWork.count == 1)
         #expect(beforeAssignment == .assigned(gap: deleted, priority: work.priority))
         #expect(stale == .siteGone(deleted))
@@ -66,7 +63,6 @@ struct GapCoalescingTests {
     /// intent remains.
     @Test(arguments: [UInt64(1), 2, 3, 4, 5, 6])
     func bothRowsMergeIntoOneThatKeepsItsIntent(seed: UInt64) async throws {
-        // Arrange
         var generator = SplitMix64(seed: seed)
         let fixture = try await LedgerFixture.make()
         let survivor = try await Self.roomWithWork(fixture)
@@ -85,13 +81,11 @@ struct GapCoalescingTests {
         let expectedKept = newer.priority < older.priority ? newer : older
         let expectedDropped = expectedKept == older ? newer : older
 
-        // Act
         try await fixture.coalesce(Self.room, survivor: survivor, deleted: deleted)
         let after = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.gapWork(in: snapshot) }
         let keptAssignment = try await fixture.assignment(expectedKept.intent)
         let droppedAssignment = try await fixture.assignment(expectedDropped.intent)
 
-        // Assert
         #expect(after.count == 1)
         #expect(after.first?.intent == expectedKept.intent)
         #expect(after.first?.priority == expectedKept.priority)
@@ -103,17 +97,14 @@ struct GapCoalescingTests {
 
     /// A gap DC closes deletes its work in the same transaction, so its intent ends.
     @Test func closedGapEndsItsWork() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         let gap = try await Self.roomWithWork(fixture)
         let work = try #require(try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.gapWork(in: snapshot) }.first)
 
-        // Act
         try await fixture.page(Self.room, gap: gap, [.text("$all", from: Self.alice, "all", age: 60_000)], closing: true, origin: LedgerOrigins.gapFill)
         let assignment = try await fixture.assignment(work.intent)
         let rows = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.gapWork(in: snapshot) }
 
-        // Assert
         #expect(assignment == .ended)
         #expect(rows.isEmpty)
         await fixture.release()

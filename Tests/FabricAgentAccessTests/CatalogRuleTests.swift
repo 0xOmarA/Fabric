@@ -24,7 +24,6 @@ struct CatalogRuleTests {
     /// members, objects nested four levels below the root or a property name outside the grammar is refused, each
     /// naming its rule; objects nested three levels below the root build.
     @Test func inputSchemasBreakingTheSchemaRulesAreRefused() throws {
-        // Arrange
         let entries: [[AccessCatalogEntry]] = [
             [.tool(SchemaProbe<CombinatorSchema>.self)], [.tool(SchemaProbe<ItemsCombinatorSchema>.self)],
             [.tool(SchemaProbe<ReferenceSchema>.self)], [.tool(SchemaProbe<OpenObjectSchema>.self)],
@@ -32,10 +31,8 @@ struct CatalogRuleTests {
             [.tool(SchemaProbe<ThreeLevelsSchema>.self)],
         ]
 
-        // Act
         let failures = entries.map(Self.failure(building:))
 
-        // Assert
         #expect(
             failures == [
                 .inputSchema("combinator_schema", .combinator), .inputSchema("items_combinator_schema", .combinator),
@@ -49,17 +46,14 @@ struct CatalogRuleTests {
     /// title, a command effect on a query tool and a query tool above Read Only are each refused with their own
     /// failure; a description of exactly 1,200 characters builds.
     @Test func declarationsBreakingTheDescriptorRulesAreRefused() throws {
-        // Arrange
         let entries: [[AccessCatalogEntry]] = [
             [.tool(UnknownArgumentRaise.self)], [.tool(TwoAccountFields.self)], [.tool(RaiseBelowBase.self)], [.tool(BadFieldName.self)],
             [.tool(UndocumentedField.self)], [.tool(DuplicateField.self)], [.tool(EmptyDescription.self)], [.tool(LongDescription.self)],
             [.tool(UntitledTool.self)], [.tool(CommandingQuery.self)], [.tool(SendingQuery.self)], [.tool(FullDescription.self)],
         ]
 
-        // Act
         let failures = entries.map(Self.failure(building:))
 
-        // Assert
         #expect(
             failures == [
                 .unknownArgument("unknown_argument_raise"), .accountFields("two_account_fields"), .raiseBelowBase("raise_below_base", "flag"),
@@ -73,16 +67,13 @@ struct CatalogRuleTests {
     /// type is refused naming the second tool and the code, even when that type's registration is identical, and so is
     /// one type giving the code to two of its cases (5.8, AA-T8).
     @Test func domainCodesAreSharedOnlyThroughOneFailureType() throws {
-        // Arrange
         let entries: [[AccessCatalogEntry]] = [
             [.tool(PinningTool.self), .tool(OtherPinningTool.self)], [.tool(PinningTool.self), .tool(ClashingPinningTool.self)],
             [.tool(DoublePinningTool.self)],
         ]
 
-        // Act
         let failures = entries.map(Self.failure(building:))
 
-        // Assert
         #expect(
             failures == [
                 nil, .domainCodeConflict("clashing_pinning_tool", "already_pinned"), .domainCodeConflict("double_pinning_tool", "already_pinned"),

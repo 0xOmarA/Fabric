@@ -24,7 +24,6 @@ struct SyncEngineEvictionTests {
     @Test
     func aStoreFarPastItsBudgetKeepsEveryEncryptedMessage() async throws {
         try await EngineFixture.with(schema: .production) { fixture in
-            // Arrange
             let bob = try await fixture.peer("bob")
             let owner = try await fixture.acquire()
             try await owner.publishDeviceKeys()
@@ -51,7 +50,6 @@ struct SyncEngineEvictionTests {
                     budget: .fixed(try FabricSync.StoreBytes(1)), periodCommits: 1, rowsPerChunk: CompactionPolicy.standard.rowsPerChunk,
                     negativeFetchCommits: CompactionPolicy.standard.negativeFetchCommits))
 
-            // Act
             try await EvictionPages.drain(job, owner: owner)
             let placed = try await Self.placed(sent, in: room, owner: owner)
             let bodies = try await Self.bodies(of: sent, owner: owner)
@@ -62,7 +60,6 @@ struct SyncEngineEvictionTests {
             let keyRequestsAfter = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(EvictionTestCount.keyRequests, NoBindings()).first ?? 0 }
             await bob.stop()
 
-            // Assert
             #expect(placed == Self.messages)
             #expect(bodies == (0..<Self.messages).map { "evict \($0)" })
             #expect(decryptedAfter == decryptedBefore)

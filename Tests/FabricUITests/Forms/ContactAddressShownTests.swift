@@ -8,17 +8,14 @@ import Testing
 @MainActor
 struct ContactAddressShownTests {
     @Test func aPhoneNumberShowsGroupedAfterItsCountryCodeAndAnEmailStaysAsItIs() {
-        // Arrange
         let email = "ada@example.org"
 
-        // Act
         let shown = (
             AccountFormCopy.shown("447700900123", kind: .phone), AccountFormCopy.shown("+447700900123", kind: .phone),
             AccountFormCopy.shown("12025550123", kind: .phone), AccountFormCopy.shown("4915123456789", kind: .phone),
             AccountFormCopy.shown(email, kind: .email), AccountFormCopy.shown("447700900123", kind: nil)
         )
 
-        // Assert
         #expect(shown.0 == "+44 7700 900 123")
         #expect(shown.1 == "+44 7700 900 123")
         #expect(shown.2 == "+1 202 555 0123")

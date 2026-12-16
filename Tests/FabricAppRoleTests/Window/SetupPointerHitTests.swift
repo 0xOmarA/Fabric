@@ -12,7 +12,6 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct SetupPointerHitTests {
     @Test func signInControlsAreWhatAClickAtTheirMiddleReachesInTheRealWindow() async throws {
-        // Arrange
         let scene = try AppScene()
         let composition = scene.composition()
         let run = scene.launch(composition)
@@ -26,7 +25,6 @@ struct SetupPointerHitTests {
         let primary = try #require(views.compactMap { $0 as? SetupPrimaryButton }.first)
         let box = try #require(views.compactMap { $0 as? SetupFieldBox }.first)
 
-        // Act
         let primaryMiddle = primary.convert(CGPoint(x: primary.bounds.midX, y: primary.bounds.midY), to: nil)
         let boxMiddle = box.convert(CGPoint(x: box.bounds.midX, y: box.bounds.midY), to: nil)
         let primaryHit: Bool = if case .view(let hit) = primary.windowHit(at: primaryMiddle) { hit.isDescendant(of: primary) } else { false }
@@ -36,7 +34,6 @@ struct SetupPointerHitTests {
         let flipped = window.contentView?.isFlipped
         _ = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(flipped == true, "the real window's content view is flipped")
         #expect(primaryHit, "a click at Continue's middle reaches Continue")
         #expect(boxHit, "a click at the server field's middle reaches its box")

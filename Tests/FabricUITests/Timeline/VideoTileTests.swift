@@ -24,7 +24,6 @@ struct VideoTileTests {
     /// When the thumbnail is absent or corrupt, the tile draws a poster with the MOV's rotation and clears the scratch files.
     @Test(arguments: VideoCase.allCases)
     func theVideoAlwaysShowsPlayAndUsesTheBestAvailablePicture(_ fixture: VideoCase) async throws {
-        // Arrange
         let rig = try ImageLoadingRig(named: "video-tile")
         let event = "$video:example.org"
         let room = try RoomId("!videos:example.org")
@@ -36,14 +35,12 @@ struct VideoTileTests {
         try await store.sync([ListsMessage(event, in: room, from: peer, type: "m.room.message", content: message, at: 1_700_000_100_000)])
         let window = TimelineWindow(store: store, time: rig.time, media: posterSource)
 
-        // Act
         _ = await window.show(room)
         await rig.time.settle()
         let row = try #require(PictureTileTests.row(event, in: window))
         row.layoutSubtreeIfNeeded()
         let box = row.mediaBox
 
-        // Assert
         #expect(rig.transfers.requests == requests)
         #expect(box.showsPlay)
         #expect(box.videoDurationText == "0:01")

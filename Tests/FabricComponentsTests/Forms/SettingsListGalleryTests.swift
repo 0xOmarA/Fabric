@@ -9,7 +9,6 @@ struct SettingsListGalleryTests {
     /// Shows a separator and a native remove target when there are rows, and the measured well otherwise.
     @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
     func listAndEmptyWellFitTheSameColumn(appearance: ComponentGalleryAppearance, empty: Bool) throws {
-        // Arrange
         let font = NSFont.systemFont(ofSize: 15)
         let ink = Color(nsColor: .labelColor)
         let fill = Color(nsColor: .controlBackgroundColor)
@@ -43,12 +42,10 @@ struct SettingsListGalleryTests {
         let width: CGFloat = 390
         host.view.appearance = NSAppearance(named: appearance.appearance)
 
-        // Act
         let size = host.sizeThatFits(in: CGSize(width: width, height: 220))
         let pixels = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host.view })
         try GalleryOutput.composer.save(pixels, as: "settings-list-\(appearance)-\(empty ? "empty" : "populated")")
 
-        // Assert
         #expect(size.width == width)
         #expect(size.height >= (empty ? 48 : 73) + 24)
         #expect(pixels.pixelsWide == Int(width * 2))

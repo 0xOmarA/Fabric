@@ -26,7 +26,6 @@ struct MediaViewerWindowTests {
     /// When the server answers, the original replaces it. No Quick Look or separate window opens.
     @Test(arguments: [false, true])
     func aClickOnAPictureOpensTheViewerWithThePreviewBeforeTheOriginal(earlyClick: Bool) async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: [Self.media("$beach:fabric.test", name: "beach", type: "m.image")])
         let thumbnail = "/_matrix/client/v1/media/thumbnail/fabric.test/beach"
         if !earlyClick { open.scene.transport.answer(.get, pathPrefix: thumbnail, status: 200, bytes: Self.png) }
@@ -35,7 +34,6 @@ struct MediaViewerWindowTests {
         let index = try #require(Self.row("$beach:fabric.test", in: open.window))
         if !earlyClick { await open.scene.settle { Self.drawsPicture(at: index, in: open.window) } }
 
-        // Act
         try await open.scene.settled(throwing: {
             _ = try Self.click(at: index, in: open.window)
         })
@@ -54,7 +52,6 @@ struct MediaViewerWindowTests {
         viewer.close()
         await open.close()
 
-        // Assert
         #expect(beforeOriginal == (true, false, "beach.png"))
         #expect(afterOriginal == .shown)
         #expect(quickLooks == 0)
@@ -64,7 +61,6 @@ struct MediaViewerWindowTests {
     /// `0600` in a `0700` folder of the account's private temporary area; the copy stays while Fabric runs, since Preview reads it, and is deleted
     /// when the account's media close at quit. No app of this Mac starts: the window's opener is the scene's stand-in.
     @Test func openInPreviewHandsPreviewAMarkedCopyThatGoesAtQuit() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: [Self.media("$beach:fabric.test", name: "beach", type: "m.image")])
         open.scene.transport.answer(.get, pathPrefix: "/_matrix/client/v1/media/thumbnail/fabric.test/beach", status: 200, bytes: Self.png)
         open.scene.transport.answer(.get, pathPrefix: "/_matrix/client/v1/media/download/fabric.test/beach", status: 200, bytes: Self.png)
@@ -78,7 +74,6 @@ struct MediaViewerWindowTests {
         await open.scene.settle { MediaViewer.showing(in: window)?.view.showsOriginal == true }
         let viewer = try #require(MediaViewer.showing(in: window))
 
-        // Act
         let menu = viewer.moreMenu()
         let item = try #require(menu.items.firstIndex { $0.title == L10n.mediaViewerOpenInPreview() }, "More offers Open in Preview: \(menu.items.map(\.title))")
         let enabled = menu.items[item].isEnabled
@@ -96,7 +91,6 @@ struct MediaViewerWindowTests {
         await open.close()
         let keptAfterQuit = FileManager.default.fileExists(atPath: file.path(percentEncoded: false))
 
-        // Assert
         #expect(enabled)
         #expect(handed.map(\.application) == [ViewerApplication.preview])
         #expect(file.lastPathComponent == "beach.png")
@@ -113,7 +107,6 @@ struct MediaViewerWindowTests {
     /// moves (here a viewport with no row in range, which gives every other picture back); once the viewer closes, the
     /// row's picture is given back as any row out of range is.
     @Test func theViewerKeepsTheRowsPictureWhileItShowsIt() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: [Self.media("$beach:fabric.test", name: "beach", type: "m.image")])
         open.scene.transport.answer(.get, pathPrefix: "/_matrix/client/v1/media/thumbnail/fabric.test/beach", status: 200, bytes: Self.png)
         try await open.showRoomWithRows(open.rooms[0])
@@ -124,7 +117,6 @@ struct MediaViewerWindowTests {
         let row = TimelineRowID.item(.event(try EventId("$beach:fabric.test")))
         let farAway = NSRect(x: 0, y: 1_000_000, width: 600, height: 400)
 
-        // Act
         try await open.scene.settled(throwing: {
             _ = try Self.click(at: index, in: open.window)
         })
@@ -135,7 +127,6 @@ struct MediaViewerWindowTests {
         let afterClose = media.image(for: row) != nil
         await open.close()
 
-        // Assert
         #expect(keptWhileShown, "the row's picture is kept while the viewer shows it")
         #expect(!afterClose, "closing lets it go: the row is out of range")
     }
@@ -143,7 +134,6 @@ struct MediaViewerWindowTests {
     /// Return and Space on a selected picture open the viewer; closing it with Escape gives the keyboard back to the
     /// transcript, the arrows' selection kept.
     @Test func returnAndSpaceOpenTheViewerAndEscapeGivesTheTranscriptBack() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: [Self.media("$beach:fabric.test", name: "beach", type: "m.image")])
         try await open.showRoomWithRows(open.rooms[0])
         let window = try #require(open.window.window)
@@ -152,7 +142,6 @@ struct MediaViewerWindowTests {
         var opened: [Bool] = []
         var gaveBack: [Bool] = []
 
-        // Act
         for key in [TranscriptKey.return, .space] {
             window.makeFirstResponder(table)
             table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
@@ -166,7 +155,6 @@ struct MediaViewerWindowTests {
         }
         await open.close()
 
-        // Assert
         #expect(opened == [true, true])
         #expect(gaveBack == [true, true])
     }
@@ -174,7 +162,6 @@ struct MediaViewerWindowTests {
     /// A room or search command receives the main window after the viewer closes.
     @Test(arguments: [MenuCommand.search, .newRoom, .joinRoom, .jumpToDate])
     func aRoomDestinationTakesTheWindowFromTheViewer(_ command: MenuCommand) async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: [Self.media("$beach:fabric.test", name: "beach", type: "m.image")]) { scene, account in
             try await scene.recordFacts(versions: ["v1.12"], capabilities: nil, of: account.key)
         }
@@ -186,7 +173,6 @@ struct MediaViewerWindowTests {
         let viewer = try #require(MediaViewer.showing(in: window))
         let available = open.window.canPerform(command)
 
-        // Act
         open.window.perform(.bigger)
         let afterZoom = MediaViewer.showing(in: window) === viewer
         open.window.perform(command)
@@ -194,7 +180,6 @@ struct MediaViewerWindowTests {
         let viewerDetached = window.contentView.map { !viewer.view.isDescendant(of: $0) } == true
         await open.close()
 
-        // Assert
         #expect(available && afterZoom)
         #expect(afterCommand == nil && viewerDetached)
     }
@@ -204,7 +189,6 @@ struct MediaViewerWindowTests {
     /// once the viewer closes. Fails if the search field still takes a click while the picture shows (the 11-28 look:
     /// a click on the field closed the viewer) or if the toolbar stays resting after the viewer closed.
     @Test func theToolbarRestsWhileTheViewerShows() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: [Self.media("$beach:fabric.test", name: "beach", type: "m.image")])
         try await open.showRoomWithRows(open.rooms[0])
         let window = try #require(open.window.window)
@@ -212,7 +196,6 @@ struct MediaViewerWindowTests {
         let toolbar = open.window.toolbar
         let before = (toolbar.searchField.isEnabled, toolbar.band.help.isEnabled)
 
-        // Act
         _ = try Self.click(at: index, in: open.window)
         _ = try #require(MediaViewer.showing(in: window))
         let resting = (toolbar.searchField.isEnabled, toolbar.band.back.isEnabled, toolbar.band.forward.isEnabled, toolbar.band.help.isEnabled)
@@ -221,7 +204,6 @@ struct MediaViewerWindowTests {
         let after = (toolbar.searchField.isEnabled, toolbar.band.help.isEnabled, MediaViewer.showing(in: window) == nil)
         await open.close()
 
-        // Assert
         #expect(before.0 && before.1)
         #expect(!resting.0 && !resting.1 && !resting.2 && !resting.3)
         #expect(after.0 && after.1 && after.2)
@@ -229,13 +211,11 @@ struct MediaViewerWindowTests {
 
     /// While the viewer shows, VoiceOver reaches only the viewer in the window's field, never the conversation behind it.
     @Test func voiceOverReachesOnlyTheViewer() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: [Self.media("$beach:fabric.test", name: "beach", type: "m.image")])
         try await open.showRoomWithRows(open.rooms[0])
         let window = try #require(open.window.window)
         let index = try #require(Self.row("$beach:fabric.test", in: open.window))
 
-        // Act
         try Self.click(at: index, in: open.window)
         let viewer = try #require(MediaViewer.showing(in: window))
         let reached = window.contentView?.accessibilityChildren() ?? []
@@ -243,48 +223,41 @@ struct MediaViewerWindowTests {
         let afterwards = window.contentView?.accessibilityChildren() ?? []
         await open.close()
 
-        // Assert
         #expect(reached.count == 1 && (reached.first as? NSView) === viewer.view)
         #expect(!afterwards.contains { ($0 as? NSView) === viewer.view })
     }
 
     /// A sticker never opens the viewer or Quick Look: a click on it and Space on it open nothing.
     @Test func aStickerOpensNothing() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: [Self.media("$cat:fabric.test", name: "cat", type: "m.sticker")])
         try await open.showRoomWithRows(open.rooms[0])
         let window = try #require(open.window.window)
         let index = try #require(Self.row("$cat:fabric.test", in: open.window))
         let row = open.window.timeline.displayed[index]
 
-        // Act
         _ = try? Self.click(at: index, in: open.window)
         open.window.pane.openRow(row, in: open.timelineKey)
         await open.commandsSettled()
         let viewers = (MediaViewer.showing(in: window), open.session.viewing.quickLookWindows, open.window.statistics.mediaOpens)
         await open.close()
 
-        // Assert
         #expect(viewers.0 == nil)
         #expect(viewers.1 == 0 && viewers.2 == 0)
     }
 
     /// A file that is not an image or a video still opens Quick Look, never the viewer.
     @Test func aFileStillOpensQuickLook() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: [Self.media("$notes:fabric.test", name: "notes", type: "m.file")])
         open.scene.transport.answer(.get, pathPrefix: "/_matrix/client/v1/media/download/fabric.test/notes", status: 200, bytes: Array("notes".utf8))
         try await open.showRoomWithRows(open.rooms[0])
         let window = try #require(open.window.window)
         let index = try #require(Self.row("$notes:fabric.test", in: open.window))
 
-        // Act
         open.window.pane.openRow(open.window.timeline.displayed[index], in: open.timelineKey)
         await open.scene.settle { open.window.statistics.mediaFilesOpened + open.window.statistics.mediaOpenFailures == 1 }
         let shown = (MediaViewer.showing(in: window), open.window.statistics.mediaFilesOpened, open.session.viewing.quickLookWindows)
         await open.close()
 
-        // Assert
         #expect(shown.0 == nil)
         #expect(shown.1 == 1 && shown.2 == 1)
     }
@@ -294,7 +267,6 @@ struct MediaViewerWindowTests {
     /// it; the next click, pressed and released on the box, opens the picture in the viewer on its release. The content
     /// view fills the window, so the window's coordinates are the ones its `hitTest` takes.
     @Test func theFirstClickOnAPictureOpensNothingAndTheNextOpensIt() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: [Self.media("$beach:fabric.test", name: "beach", type: "m.image")])
         try await open.showRoomWithRows(open.rooms[0])
         let window = try #require(open.window.window)
@@ -303,7 +275,6 @@ struct MediaViewerWindowTests {
         let hit = window.contentView?.hitTest(point)
         let first = try #require(Self.press(at: point, in: window, number: 1))
 
-        // Act
         let takes = hit?.acceptsFirstMouse(for: first)
         let afterFirst = MediaViewer.showing(in: window)
         let pressed = try Self.click(at: index, in: open.window, releasing: false)
@@ -313,7 +284,6 @@ struct MediaViewerWindowTests {
         onRelease?.close()
         await open.close()
 
-        // Assert
         #expect(hit is MediaBoxView, "\(String(describing: hit))")
         #expect(takes == false)
         #expect(afterFirst == nil)
@@ -324,7 +294,6 @@ struct MediaViewerWindowTests {
     /// A picture opened from a search result starts alone and then pages through its conversation's pictures as the
     /// room's gallery reads them, oldest first, still showing the one opened.
     @Test func aPictureFromSearchPagesThroughItsConversationsPictures() async throws {
-        // Arrange
         let ids = ["$one:fabric.test", "$two:fabric.test", "$three:fabric.test"]
         let open = try await OpenWindow.launch(
             rooms: 1, extra: ids.enumerated().map { Self.media($0.element, name: "p\($0.offset)", type: "m.image", at: Int64($0.offset)) })
@@ -335,7 +304,6 @@ struct MediaViewerWindowTests {
             throw MediaViewerWindowFixtureError.notMedia
         }
 
-        // Act
         let opened = open.window.openSearchResult(item, room: open.rooms[0], account: open.account.key)
         let viewer = try #require(MediaViewer.showing(in: window))
         let first = viewer.sequence.items.count
@@ -344,7 +312,6 @@ struct MediaViewerWindowTests {
         viewer.close()
         await open.close()
 
-        // Assert
         #expect(opened && first == 1)
         #expect(paged.0 == ids)
         #expect(paged.1 == "$two:fabric.test")
@@ -356,7 +323,6 @@ struct MediaViewerWindowTests {
     /// are the text size items. File › Close Viewer (the window's delegate asked to close) closes the viewer, not the
     /// window. The More menu holds the window's Share.
     @Test func viewerMenusOnlyWhileOpen() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(
             rooms: 1, extra: [Self.media("$beach:fabric.test", name: "beach", type: "m.image"), Self.media("$clip:fabric.test", name: "clip", type: "m.video", at: 5)])
         try await open.showRoomWithRows(open.rooms[0])
@@ -366,7 +332,6 @@ struct MediaViewerWindowTests {
         let textSize = controller.textLayout.style.textSize
         let before = controller.appearance(of: bigger)
 
-        // Act
         try Self.click(at: try #require(Self.row("$beach:fabric.test", in: controller)), in: controller)
         let viewer = try #require(MediaViewer.showing(in: window))
         let onImage = (controller.appearance(of: bigger), controller.appearance(of: .action(.makeTextSmaller)), controller.appearance(of: .action(.makeTextActualSize)))
@@ -382,7 +347,6 @@ struct MediaViewerWindowTests {
         let after = controller.appearance(of: bigger)
         await open.close()
 
-        // Assert
         #expect(before == after && before != .titled(L10n.mediaViewerZoomIn()))
         #expect(onImage.0 == .titled(L10n.mediaViewerZoomIn()))
         #expect(onImage.1 == .titled(L10n.mediaViewerZoomOut()))
@@ -397,7 +361,6 @@ struct MediaViewerWindowTests {
     /// A link preview's picture opens alone in the viewer, named by the page's title, with no arrows and no gallery behind
     /// it, though the conversation holds a picture of its own; the rest of the conversation's pictures never join it.
     @Test func aLinksPictureOpensAlone() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, extra: [Self.media("$beach:fabric.test", name: "beach", type: "m.image")])
         try await open.showRoomWithRows(open.rooms[0])
         let window = try #require(open.window.window)
@@ -407,7 +370,6 @@ struct MediaViewerWindowTests {
         }
         let picture = MediaItem.linkPicture(of: message.header, uri: try Self.pageImage(), size: .absent, title: "A page")
 
-        // Act
         open.window.pane.interact(.openLinkPicture(picture), on: text, in: open.timelineKey, anchor: nil)
         let viewer = try #require(MediaViewer.showing(in: window))
         _ = await open.scene.rest()
@@ -415,7 +377,6 @@ struct MediaViewerWindowTests {
         viewer.close()
         await open.close()
 
-        // Assert
         #expect(shown.0 == 1)
         #expect(shown.1 == "A page")
         #expect(shown.2 && shown.3)
@@ -423,7 +384,6 @@ struct MediaViewerWindowTests {
 
     /// Return on a thread picture opens at that reply and pages through the room's pictures.
     @Test func returnOnAThreadsPictureOpensAmongTheRoomsPictures() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let root = ThreadCardCompositionTests.root
         let reply = try EventId("$pictureReply:fabric.test")
@@ -445,7 +405,6 @@ struct MediaViewerWindowTests {
         window.makeFirstResponder(card.table)
         card.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
 
-        // Act
         let handled = card.table.onSelectionKey(.return)
         let viewer = try #require(MediaViewer.showing(in: window))
         let placed = viewer.sequence.hasPrevious
@@ -459,7 +418,6 @@ struct MediaViewerWindowTests {
         let gaveBack = window.firstResponder === card.table
         await open.close()
 
-        // Assert
         #expect(handled && placed)
         #expect(shown.0 == reply && shown.1 == "map.png")
         #expect(older == "beach.png" && returned == reply)

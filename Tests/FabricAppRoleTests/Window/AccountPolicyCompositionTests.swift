@@ -22,16 +22,13 @@ struct AccountPolicyCompositionTests {
     /// its page, which does not list `org.matrix.profile`, while deactivation, which it does not list either, and signing
     /// out everywhere are withheld (CR-W14-25); a legacy server's answer would have made them native.
     @Test func settingsPolicyOfAnOAuthAccountLinksItsPageAndWithholdsWhatItDoesNotList() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         open.scene.transport.answer(.get, SettingsCompositionTests.authMetadataPath, status: 200, body: SettingsCompositionTests.managedMetadata)
         let permissions = open.session.settings.serverPermissions
 
-        // Act
         let policy = await open.scene.settled { await permissions.policy(trace: TraceID.random()) }
         await open.close()
 
-        // Assert
         #expect(policy.signOutEverywhere == .unavailable(.accountManagementPage))
         #expect(policy.deactivation == .unavailable(.accountManagementPage))
         #expect(policy.passwordChange == .accountManagement(try #require(URL(string: "https://offline.invalid/manage"))))
@@ -41,19 +38,16 @@ struct AccountPolicyCompositionTests {
     /// `m.profile_fields` disallowing `displayname` and `m.change_password` disabled in the stored facts, the member is
     /// offered neither the name nor the password, while the photo stays offered.
     @Test func windowCapabilitiesFollowTheStoredAccountPolicy() async throws {
-        // Arrange
         let capabilities = ServerCapabilities(
             changePassword: BooleanCapability(enabled: false), profileFields: ProfileFieldsCapability(enabled: true, disallowed: ["displayname"]))
         let facts = ServerFacts(
             versions: .known(SupportedVersions(versions: ["v1.16"])), capabilities: .known(capabilities), mediaConfig: .unknown(.notYetLoaded),
             authMetadata: .confirmedAbsent, refreshedAt: try CommitSeq(1))
 
-        // Act
         let open = try await OpenWindow.launch(rooms: 1, serverFacts: facts)
         let current = open.session.capabilities.current
         await open.close()
 
-        // Assert
         #expect(current.availability(of: .setDisplayName) == .notOfferedByServer(.capability(.profileFields)))
         #expect(current.availability(of: .changePassword) == .notOfferedByServer(.capability(.changePassword)))
         #expect(current.availability(of: .setProfilePhoto) == .offered)
@@ -62,7 +56,6 @@ struct AccountPolicyCompositionTests {
     /// Settings' profile renames the user through the account's owner (`PUT /profile/{user}/displayname`) and reads
     /// the profile back from the server afterwards.
     @Test func settingsProfileRenamesThroughTheOwnerAndReadsTheProfileBack() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -71,13 +64,11 @@ struct AccountPolicyCompositionTests {
         transport.answer(.get, Self.profilePath, status: 200, body: #"{"displayname":"Renamed"}"#)
         let profile = open.session.settings.profile
 
-        // Act
         let outcome = await profile.setDisplayName("Renamed")
         let shown = profile.profile
         let puts = transport.count(.put, Self.profilePath + "/displayname")
         await open.close()
 
-        // Assert
         #expect(outcome == .done)
         #expect(puts == 1)
         #expect(shown == .loaded(OwnProfile(displayName: "Renamed", avatar: nil, timeZone: .notShared)))
@@ -86,7 +77,6 @@ struct AccountPolicyCompositionTests {
     /// Settings' moderation offers nothing on a server whose capabilities grant no account moderation, and a lock asked
     /// anyway sends no `PUT /admin/lock/{userId}`.
     @Test func settingsModerationWithoutTheCapabilityOffersAndSendsNothing() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -94,13 +84,11 @@ struct AccountPolicyCompositionTests {
         transport.answer(.put, Self.carolLockPath, status: 200, body: #"{"locked":true}"#)
         let moderation = open.session.settings.moderation
 
-        // Act
         let offer = await moderation.availability(for: Self.carol)
         let outcome = await moderation.setLocked(.on, for: Self.carol)
         let puts = transport.count(.put, Self.carolLockPath)
         await open.close()
 
-        // Assert
         #expect(offer == .notOffered(.notGranted))
         #expect(outcome == .notPermittedByServer)
         #expect(puts == 0)
@@ -110,7 +98,6 @@ struct AccountPolicyCompositionTests {
     /// of the account's server, and the lock goes out through the owner; a user of another server is offered nothing
     /// and a lock of them sends nothing.
     @Test func settingsModerationWithTheCapabilityLocksThroughTheOwner() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -120,7 +107,6 @@ struct AccountPolicyCompositionTests {
 
         let remote = try UserId("@dave:remote.test")
 
-        // Act
         let offer = await moderation.availability(for: Self.carol)
         let outcome = await moderation.setLocked(.on, for: Self.carol)
         let puts = transport.count(.put, Self.carolLockPath)
@@ -129,7 +115,6 @@ struct AccountPolicyCompositionTests {
         let remotePuts = transport.paths(.put, prefix: "/_matrix/client/v1/admin/lock/@dave")
         await open.close()
 
-        // Assert
         #expect(offer == .offered([.lock]))
         #expect(outcome == .done)
         #expect(puts == 1)
@@ -141,14 +126,12 @@ struct AccountPolicyCompositionTests {
     /// A guest's Settings profile offers neither the photo nor "Share my time zone" (`guest_access.md` lists only the
     /// display name), and asking for them anyway sends nothing.
     @Test func guestProfileOffersNoPhotoOrTimeZoneAndSendsNothing() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, access: .guest)
         await open.waitUntilOwned()
         let transport = open.scene.transport
         let profile = open.session.settings.profile
         let picked = try TestScratch.newFolder(named: "picked").appending(path: "picked.png")
 
-        // Act
         let photo = await profile.setPhoto(picked)
         let removal = await profile.removePhoto()
         let timeZone = await profile.shareTimeZone(.share)
@@ -156,7 +139,6 @@ struct AccountPolicyCompositionTests {
         let writes = transport.paths(.put, prefix: Self.profilePath) + transport.paths(.post, prefix: "/_matrix/media/")
         await open.close()
 
-        // Assert
         #expect([photo, removal, timeZone] == [.needsFullAccount, .needsFullAccount, .needsFullAccount])
         #expect(sharing == .needsFullAccount)
         #expect(writes.isEmpty)
@@ -165,7 +147,6 @@ struct AccountPolicyCompositionTests {
     /// A profile that shares Berlin, written by another device, while this Mac is in Tokyo: neither the first showing
     /// nor a refresh writes Tokyo, so the zone the person last changed to or shared elsewhere stays; sharing stays on.
     @Test func neitherShowingNorRefreshingWritesTheMacsZoneOverAnotherDevicesZone() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         let process = try #require(open.composition.process)
@@ -180,7 +161,6 @@ struct AccountPolicyCompositionTests {
             access: .member, user: surface.account.userId, homeserver: surface.account.homeserver,
             staging: process.environment.paths.account(surface.key).stagingFolder, zone: { tokyo }, opener: RecordedPages())
 
-        // Act
         profile.startFollowing()
         await open.scene.settle { profile.profile != .notLoaded }
         await profile.refresh()
@@ -188,7 +168,6 @@ struct AccountPolicyCompositionTests {
         let puts = transport.requests(.put, Self.profilePath + "/m.tz").map { String(decoding: $0.body, as: UTF8.self) }
         await open.close()
 
-        // Assert
         #expect(sharing == .on(try #require(TimeZone(identifier: "Europe/Berlin"))))
         #expect(puts.isEmpty)
     }
@@ -199,7 +178,6 @@ struct AccountPolicyCompositionTests {
     /// account's reads, so the wire carries one read per occasion: one at launch, which Settings shows without asking
     /// again, and one at the rename, after which both show the new name.
     @Test func settingsProfileIsReadAgainWhenACommitRenamesTheOwnMemberEvent() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.transport.answer(.get, Self.profilePath, status: 200, body: #"{"displayname":"Before"}"#)
         }
@@ -212,14 +190,12 @@ struct AccountPolicyCompositionTests {
         let readsBefore = transport.count(.get, Self.profilePath)
         transport.answer(.get, Self.profilePath, status: 200, body: #"{"displayname":"Renamed elsewhere"}"#)
 
-        // Act
         try await Self.renameOwnMemberEvent(of: open, to: "Renamed elsewhere")
         await open.scene.settle { profile.statistics.renamesFollowed == 1 }
         let readsAfter = transport.count(.get, Self.profilePath)
         let shown = (profile.profile, open.session.ownName)
         await open.close()
 
-        // Assert
         #expect(before.0 == Self.named("Before"))
         #expect(before.1 == UserText("Before"))
         #expect(readsBefore == 1)
@@ -233,7 +209,6 @@ struct AccountPolicyCompositionTests {
     /// whether the event commits after the read-back ended or while it is still on the wire (the reads wait for it, then
     /// compare). The account's own name and Settings' profile both show the new name.
     @Test func settingsRenameReadsTheProfileOnceThoughItsMemberEventFollows() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.transport.answerOnce(.get, Self.profilePath, status: 200, body: #"{"displayname":"Before"}"#)
         }
@@ -246,7 +221,6 @@ struct AccountPolicyCompositionTests {
         await open.scene.settle { profile.profile == Self.named("Before") && open.session.ownName != nil }
         let readsBefore = transport.count(.get, Self.profilePath)
 
-        // Act
         transport.answerOnce(.get, Self.profilePath, status: 200, body: #"{"displayname":"First"}"#)
         let first = await open.scene.settled { await profile.setDisplayName("First") }
         try await Self.renameOwnMemberEvent(of: open, to: "First", event: "$own-first")
@@ -264,7 +238,6 @@ struct AccountPolicyCompositionTests {
         let shown = (profile.profile, open.session.ownName)
         await open.close()
 
-        // Assert
         #expect(first == .done)
         #expect(second == .done)
         #expect(readsBefore == 1)
@@ -279,7 +252,6 @@ struct AccountPolicyCompositionTests {
     /// from Berlin, the zone the profile shares, to Tokyo reaches the composed profile from the window's time zone
     /// parts, which writes `m.tz` once; the profile's first read, with the Mac still in the shared zone, wrote nothing.
     @Test func macTimeZoneChangeWritesTheSharedTimeZoneThroughTheComposedSettings() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -292,13 +264,11 @@ struct AccountPolicyCompositionTests {
         let writesBefore = transport.count(.put, Self.profilePath + "/m.tz")
         let tokyo = try #require(TimeZone(identifier: "Asia/Tokyo"))
 
-        // Act
         open.scene.macZone.move(to: tokyo)
         await open.scene.settle { settings.statistics.timeZoneChanges == 1 }
         let puts = transport.requests(.put, Self.profilePath + "/m.tz").map { String(decoding: $0.body, as: UTF8.self) }
         await open.close()
 
-        // Assert
         #expect(writesBefore == 0)
         #expect(puts == [#"{"m.tz":"Asia/Tokyo"}"#])
     }
@@ -306,33 +276,27 @@ struct AccountPolicyCompositionTests {
     /// A person's shared time zone is read for their details on a server that advertises v1.16, the version that defines
     /// `m.tz`.
     @Test func sharedTimeZoneIsReadOnAVersionOneSixteenServer() async throws {
-        // Arrange
         let facts = try Self.facts(versions: ["v1.16"])
         let open = try await OpenWindow.launch(rooms: 1, serverFacts: facts)
         open.scene.transport.answer(.get, "/_matrix/client/v3/profile/@alice:fabric.test", status: 200, body: #"{"m.tz":"Asia/Tokyo"}"#)
 
-        // Act
         let lookup = await open.session.sharedTimeZone(of: try UserId("@alice:fabric.test"))
         await open.close()
 
-        // Assert
         #expect(lookup == .found(.shared(try #require(TimeZone(identifier: "Asia/Tokyo")))))
     }
 
     /// Before v1.16 no version defines `m.tz`: the person's time zone is not read and no profile request goes out.
     @Test func sharedTimeZoneIsNotReadBeforeVersionOneSixteen() async throws {
-        // Arrange
         let facts = try Self.facts(versions: ["v1.15"])
         let open = try await OpenWindow.launch(rooms: 1, serverFacts: facts)
         let path = "/_matrix/client/v3/profile/@alice:fabric.test"
         open.scene.transport.answer(.get, path, status: 200, body: #"{"m.tz":"Asia/Tokyo"}"#)
 
-        // Act
         let lookup = await open.session.sharedTimeZone(of: try UserId("@alice:fabric.test"))
         let reads = open.scene.transport.count(.get, path)
         await open.close()
 
-        // Assert
         #expect(lookup == .beforeProfileFields)
         #expect(reads == 0)
     }

@@ -27,7 +27,6 @@ struct IdleResidueSystemTests {
     /// the two hours does a member have two `/sync` requests on the wire, take-overs included (row I5, 2026-11-17).
     @Test func idleHoursLeaveNoResidue() async throws {
         try await HostRig.with(named: "idle-hours") { rig in
-            // Arrange
             IdleServer.answer(rig.server)
             let requests = MemberRequests()
             let agent = try await rig.launch(.agent, [], through: { requests.transport(over: $0) })
@@ -40,13 +39,11 @@ struct IdleResidueSystemTests {
             let agentMark = requests.sent(by: agent.name).count
             let appMark = rig.members.count
 
-            // Act
             for index in 0..<IdleSchedule.cyclesPerHour {
                 generation = try await IdleSchedule.cycle(index, agent: agent, account: account, rig: rig, requests: requests, after: generation)
             }
             let hourTwo = try await MemberResidue.read(agent, account: account.key, rig: rig)
 
-            // Assert
             let agentRequests = IdleSchedule.tally(requests.sent(by: agent.name).dropFirst(agentMark))
             let appRequests = IdleSchedule.tally(rig.members.dropFirst(appMark).flatMap { requests.sent(by: $0.name) })
             #expect(hourTwo.changes(since: hourOne) == [])

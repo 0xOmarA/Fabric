@@ -19,7 +19,6 @@ struct BreakerIntegrationTests {
     @Test
     func deadRemoteServerYieldsAtMostTwoKeyQueriesPerTenMinutes() async throws {
         try await NetFixture.with { fixture in
-            // Arrange
             let dead = try ServerName("dead.test")
             let deadUser = "@bob:dead.test"
             let failing = try await fixture.proxy.addRule(
@@ -27,13 +26,11 @@ struct BreakerIntegrationTests {
                 .rewrite([.set(path: "failures", value: ["dead.test": .object(JSONObject())])]))
             let tracker = KeyTracker(fixture: fixture, dead: dead, deadUser: deadUser)
 
-            // Act
             let failingPhase = try await tracker.run(ticks: 120)
             try await fixture.proxy.removeRule(failing)
             try await fixture.proxy.addRule(ProxyMatch(method: .post, path: "^/_matrix/client/v3/keys/query$"), .rewrite([.delete(path: "failures")]))
             let recoveryPhase = try await tracker.run(ticks: 130)
 
-            // Assert
             let firstWindow = failingPhase.filter { $0.minute < 10 && $0.includedDead }.count
             let laterWindows = (1..<6).map { window in
                 failingPhase.filter { $0.minute >= window * 10 && $0.minute < (window + 1) * 10 && $0.includedDead }.count
@@ -56,7 +53,6 @@ struct BreakerIntegrationTests {
     @Test
     func thumbnailAnswering500IsRequestedAtMostFiveTimesPerHour() async throws {
         try await NetFixture.with { fixture in
-            // Arrange
             let uri = try await fixture.upload(Data(Self.onePixelPNG))
             let failing = try await fixture.proxy.addRule(
                 ProxyMatch(path: "^/_matrix/client/v1/media/thumbnail/"),
@@ -66,7 +62,6 @@ struct BreakerIntegrationTests {
                 base: fixture.options(.visible), negativeCaching: .key(.media(MediaCacheKey(uri: uri, variant: .thumbnail(.crop96, .still)))))
             var requestMinutes: [Int] = []
 
-            // Act
             for tick in 0..<(3 * 360) {
                 let before = try await Self.thumbnailRequests(fixture)
                 _ = await netOutcome { () throws(NetworkFailure) in
@@ -84,7 +79,6 @@ struct BreakerIntegrationTests {
                 try await fixture.coordinator.read(endpoint, scope: fixture.scope, options: options)
             }
 
-            // Assert
             let perHour = (0..<3).map { hour in requestMinutes.filter { $0 >= hour * 60 + 1 && $0 <= (hour + 1) * 60 }.count }
             #expect(requestMinutes.first == 0)
             #expect(perHour.allSatisfy { $0 <= 5 }, "requests per hour after the first failure: \(perHour)")

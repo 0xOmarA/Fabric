@@ -18,7 +18,6 @@ import Testing
 struct IdentityServerLeaveRenders {
     /// The sheet renders in Slack's dialog and its presses ask for exactly what the boxes say.
     @Test func leaveQuestionNamesEachAddressAndStopsTheCheckedOnes() async throws {
-        // Arrange
         DrawnTextReader.enable()
         let folder = try DesignRenders.folder(named: "identity-server-leave")
         var asked: [AccountFormAction] = []
@@ -40,7 +39,6 @@ struct IdentityServerLeaveRenders {
         host.setFrameSize(host.fittingSize)
         host.layoutSubtreeIfNeeded()
 
-        // Act
         let drawn = RenderedText.texts(in: outputs[0].sidecar) + SwiftUIElements.labels(in: host)
         let continued = SwiftUIElements.press(AccountFormCopy.continueTitle, in: host)
         await SwiftUIElements.mainQueueTurn()
@@ -53,7 +51,6 @@ struct IdentityServerLeaveRenders {
         await SwiftUIElements.mainQueueTurn()
         window.close()
 
-        // Assert
         for words in [L10n.identityServerLeaveTitle(), L10n.identityServerLeaveBody(server: "id.example.org"),
                       L10n.identityServerLeaveStop(address: "noor@example.org"), L10n.identityServerLeaveStop(address: "447700900123")] {
             #expect(RenderedText.contains(words, in: drawn), "\(words) not drawn: \(drawn)")
@@ -69,7 +66,6 @@ struct IdentityServerLeaveRenders {
 
     /// A running stop blocks all dismissal paths and a refused stop only retries the still-findable address.
     @Test func continuingALeaveNeverRepeatsACompletedAddress() async throws {
-        // Arrange
         DrawnTextReader.enable()
         let folder = try DesignRenders.folder(named: "identity-server-leave")
         let account = SettingsAccount(key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@noor:example.org"), displayName: nil, access: .member)
@@ -88,7 +84,6 @@ struct IdentityServerLeaveRenders {
         let after = IdentityServerLeaveSheet(model: form, state: partial)
         var sampled: [([String], [String])] = []
 
-        // Act
         for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
             let pendingRender = try SecurityRender.render(busy, surface: "s24-sheets", state: "leaving-pending", appearance: appearance, into: folder)
             let partialRender = try SecurityRender.render(after, surface: "s24-sheets", state: "leaving-partial", appearance: appearance, into: folder)
@@ -111,7 +106,6 @@ struct IdentityServerLeaveRenders {
             window.close()
         }
 
-        // Assert
         let retry = AccountFormAction.identityServer(.leave(stopping: [second]))
         #expect(actions == [retry, retry])
         for (busyWords, partialWords) in sampled {

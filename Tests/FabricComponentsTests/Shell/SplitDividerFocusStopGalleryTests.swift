@@ -10,7 +10,6 @@ struct SplitDividerFocusStopGalleryTests {
     /// lets a handled key reach the responder chain.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func theStopIsAKeyboardOnlySplitterInItsGutter(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         _ = NSApplication.shared
         let stop = SplitDividerFocusStop(label: "Sidebar divider")
         stop.frame = NSRect(x: 40, y: 0, width: 8, height: 120)
@@ -23,7 +22,6 @@ struct SplitDividerFocusStopGalleryTests {
             with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: "\t",
             charactersIgnoringModifiers: "\t", isARepeat: false, keyCode: 48))
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 88, height: 120), appearance: appearance) { _ in
             let pane = NSView()
             pane.addSubview(stop)
@@ -36,7 +34,6 @@ struct SplitDividerFocusStopGalleryTests {
         stop.isHidden = false
         stop.keyDown(with: tab)
 
-        // Assert
         #expect(stop.accessibilityRole() == .splitter)
         #expect(stop.accessibilityLabel() == "Sidebar divider")
         #expect(stop.hitTest(NSPoint(x: 44, y: 60)) == nil)

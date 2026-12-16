@@ -9,13 +9,11 @@ struct FormFileChoiceGalleryTests {
     /// A 150-character name is cut in the middle inside the body; the label above it does not move.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func aLongFilenameStaysInsideTheSheet(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let filename = "Fabric-message-keys-\(String(repeating: "planning-notes-", count: 8))export.txt"
         let states: [(name: String, filename: String?)] = [("choose", nil), ("short", "keys.txt"), ("long", filename)]
         var placements: [String: [Part: CGRect]] = [:]
         var sizes: [CGSize] = []
 
-        // Act
         for state in states {
             let frames = Frames()
             let host = NSHostingView(rootView: Sample(filename: state.filename, frames: frames))
@@ -26,7 +24,6 @@ struct FormFileChoiceGalleryTests {
             sizes.append(size)
         }
 
-        // Assert
         let label = try #require(placements["choose"]?[.label])
         let long = try #require(placements["long"])
         let longButton = try #require(long[.button])

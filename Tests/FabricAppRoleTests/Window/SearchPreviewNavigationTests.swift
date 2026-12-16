@@ -26,14 +26,12 @@ struct SearchPreviewNavigationTests {
 
     /// A matching commit should reach a settled search without a debounce, keeping the chosen message.
     @Test func anIncomingHitAppearsWithoutWaitingForTypingOrMovingThePreview() async throws {
-        // Arrange
         let (open, search) = try await Self.searching()
         await open.waitUntilOwned()
         let chosen = try #require(search.page.cards.first?.result.record.event)
         await open.scene.settled { search.page.choose(chosen) }
         await open.scene.settle { open.window.timeline.searchJump?.event == chosen }
 
-        // Act
         let started = open.scene.time.continuous.now.offset
         let message = SceneMessage.text("$matching:fabric.test", in: open.rooms[0], body: "A matching message", at: 1_700_000_200_000)
         try await OpensAtFirstUnreadTests.commitUnread(in: open, messages: [message])
@@ -43,7 +41,6 @@ struct SearchPreviewNavigationTests {
         let selectedEvent = open.window.timeline.searchJump?.event
         await open.close()
 
-        // Assert
         #expect(elapsed < .milliseconds(100))
         #expect(selected == [chosen])
         #expect(selectedEvent == chosen)
@@ -53,13 +50,11 @@ struct SearchPreviewNavigationTests {
     /// card even if a different page is parked for history.
     @Test(arguments: [false, true])
     func aFreshSearchNeverReattachesTheOldHitsOrStepsIntoThem(commit: Bool) async throws {
-        // Arrange
         let (open, search) = try await Self.searching()
         let field = open.window.searchField
         field.onEscape()
         #expect(!search.isOpen)
 
-        // Act
         search.search(for: "message 1")
         let previous = search.page.cards.count
         let moved = field.onDownToResults()
@@ -73,7 +68,6 @@ struct SearchPreviewNavigationTests {
         let selected = cards.filter(\.chosen).map(\.result.record.event)
         await open.close()
 
-        // Assert
         #expect(previous == 0)
         #expect(moved && premature == nil)
         #expect(opened == commit)
@@ -82,11 +76,9 @@ struct SearchPreviewNavigationTests {
     }
 
     @Test func leavingBeforeAnAnswerArrivesCancelsTheQueuedPreview() async throws {
-        // Arrange
         let (open, search) = try await Self.searching()
         let field = open.window.searchField
 
-        // Act
         search.search(for: "message 1")
         let moved = field.onDownToResults()
         field.onEscape()
@@ -96,14 +88,12 @@ struct SearchPreviewNavigationTests {
         let closed = !search.isOpen
         await open.close()
 
-        // Assert
         #expect(moved && closed)
         #expect(!selected)
     }
 
     /// An adjacent hit in an existing preview moves the highlight without another read receipt.
     @Test func nearbyPreviewFollowsTheHighlightWithoutReplacingTheTranscriptOrDraft() async throws {
-        // Arrange
         let (open, search) = try await Self.searching()
         let hits = search.page.cards.filter { $0.result.record.room == open.rooms[1] }
         let first = try #require(hits.first?.result.record.event)
@@ -115,7 +105,6 @@ struct SearchPreviewNavigationTests {
         let composer = try #require(open.window.pane.composer)
         let reads = FilesTabCompositionTests.receipts(in: open)
 
-        // Act
         await open.scene.settled { search.page.choose(next) }
         let expected = LaunchMilestone.eventShown(room: open.rooms[1], event: next)
         await open.scene.settle { open.window.timeline.searchJump?.event == next && open.scene.milestones.milestones.contains(expected) }
@@ -126,7 +115,6 @@ struct SearchPreviewNavigationTests {
         let after = FilesTabCompositionTests.receipts(in: open)
         await open.close()
 
-        // Assert
         #expect(samePage)
         #expect(sameComposer)
         #expect(reported)
@@ -136,11 +124,9 @@ struct SearchPreviewNavigationTests {
 
     /// The preview opens beside the results with the selected message on screen.
     @Test func aChosenResultOpensWithItsMessage() async throws {
-        // Arrange
         let (open, search) = try await Self.searching()
         let card = try #require(search.page.cards.first { $0.result.record.room == open.rooms[1] })
 
-        // Act
         await open.scene.settled { search.page.choose(card.result.record.event) }
         await open.scene.settle { search.presenter.arrangement == .beside }
         let opening = (open.session.shownRoom, open.window.timeline.displayed.contains { $0.shownEvent == card.result.record.event })
@@ -148,7 +134,6 @@ struct SearchPreviewNavigationTests {
         let shown = (open.window.paneCurtainShows, search.presenter.arrangement, open.window.timeline.displayed.isEmpty, open.window.pane.composer?.draftRestored)
         await open.close()
 
-        // Assert
         #expect(opening.0 == open.rooms[1])
         #expect(opening.1)
         #expect(!shown.0)
@@ -159,12 +144,10 @@ struct SearchPreviewNavigationTests {
 
     /// Two rapid choices leave only the second timeline's rows in the pane.
     @Test func anotherChoiceSupersedesAnOpeningResult() async throws {
-        // Arrange
         let (open, search) = try await Self.searching()
         let first = try #require(search.page.cards.first { $0.result.record.room == open.rooms[1] })
         let second = try #require(search.page.cards.first { $0.result.record.room == open.rooms[0] })
 
-        // Act
         await open.scene.settled {
             search.page.choose(first.result.record.event)
             search.page.choose(second.result.record.event)
@@ -173,7 +156,6 @@ struct SearchPreviewNavigationTests {
         let shown = (open.session.shownRoom, open.window.timeline.model?.room, open.window.paneCurtainShows)
         await open.close()
 
-        // Assert
         #expect(shown.0 == open.rooms[0])
         #expect(shown.1 == open.rooms[0])
         #expect(!shown.2)
@@ -181,11 +163,9 @@ struct SearchPreviewNavigationTests {
 
     /// Escape during an open closes the preview and restores the starting conversation.
     @Test func escapeDropsAnOpeningResult() async throws {
-        // Arrange
         let (open, search) = try await Self.searching()
         let card = try #require(search.page.cards.first { $0.result.record.room == open.rooms[1] })
 
-        // Act
         await open.scene.settled {
             search.page.choose(card.result.record.event)
             search.page.document.cancelOperation(nil)
@@ -195,7 +175,6 @@ struct SearchPreviewNavigationTests {
         let after = (search.isOpen, search.presenter.chosen, open.session.shownRoom)
         await open.close()
 
-        // Assert
         #expect(!dropped.0)
         #expect(!dropped.1)
         #expect(!after.0)
@@ -205,14 +184,12 @@ struct SearchPreviewNavigationTests {
 
     /// Replacing a preview opens on the new message.
     @Test func replacingAPreviewShowsTheNewDestination() async throws {
-        // Arrange
         let (open, search) = try await Self.searching()
         let first = try #require(search.page.cards.first { $0.result.record.room == open.rooms[1] })
         let second = try #require(search.page.cards.first { $0.result.record.room == open.rooms[0] })
         await open.scene.settled { search.page.choose(first.result.record.event) }
         await open.scene.settle { search.presenter.chosen && !open.window.paneCurtainShows }
 
-        // Act
         await open.scene.settled { search.page.choose(second.result.record.event) }
         await open.scene.settle { open.window.timeline.displayed.contains { $0.shownEvent == second.result.record.event } }
         let pictured = (open.window.paneCurtainShows, search.presenter.arrangement, open.session.shownRoom)
@@ -220,7 +197,6 @@ struct SearchPreviewNavigationTests {
         let lifted = (open.window.timeline.model?.room, open.window.timeline.displayed.isEmpty, open.window.pane.composer?.draftRestored)
         await open.close()
 
-        // Assert
         #expect(!pictured.0)
         #expect(pictured.1 == .beside)
         #expect(pictured.2 == open.rooms[0])

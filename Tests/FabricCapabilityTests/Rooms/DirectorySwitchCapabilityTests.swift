@@ -19,7 +19,6 @@ struct DirectorySwitchCapabilityTests {
     @Test(arguments: HomeserverKind.allCases)
     func theSwitchUnlistsAndListsTheRoomForAnotherPerson(on homeserver: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: homeserver) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let name = scenario.server.ownName("Listed Plans")
@@ -33,7 +32,6 @@ struct DirectorySwitchCapabilityTests {
             let shownFirst = Self.box(of: window)?.isOn
             let foundFirst = try await scenario.server.publicRooms(matching: name, as: bob.account).map(\.room)
 
-            // Act
             await app.act { Self.box(of: window)?.performClick(nil) }
             try await app.settle("the switch off after the server's answer") {
                 Self.box(of: window)?.isOn == false && window.details.directory.pending == nil
@@ -45,7 +43,6 @@ struct DirectorySwitchCapabilityTests {
             }
             let foundOn = try await scenario.server.publicRooms(matching: name, as: bob.account).map(\.room)
 
-            // Assert
             #expect(shownFirst == true)
             #expect(foundFirst == [room])
             #expect(foundOff.isEmpty, "Bob still finds the room: \(foundOff)")

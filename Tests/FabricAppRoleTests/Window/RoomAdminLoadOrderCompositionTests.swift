@@ -18,7 +18,6 @@ struct RoomAdminLoadOrderCompositionTests {
     /// A load that read the room's Blocked Servers before a server was added, held until a newer load drew the added
     /// server, ends without drawing: the card still shows the added server.
     @Test func anOlderLoadThatEndsLastDoesNotDrawOverANewerOne() async throws {
-        // Arrange
         let acl = SceneState(type: "m.room.server_acl", content: #"{"allow":["*"],"deny":["old.example"]}"#)
         let open = try await OpenWindow.launch(
             rooms: 1, messages: 1, state: [0: [.roomAdmin, acl]])
@@ -41,7 +40,6 @@ struct RoomAdminLoadOrderCompositionTests {
             ServerACLCardsCompositionTests.card(L10n.roomAdminBlockedServersTitle(), in: tab).map(ServerACLCardsCompositionTests.words(in:)) ?? []
         }
 
-        // Act
         let change = #"{"type":"m.room.server_acl","state_key":"","sender":"@me:fabric.test","event_id":"$acl2:fabric.test","origin_server_ts":1700000400000,"content":{"allow":["*"],"deny":["old.example","new.example"]}}"#
         open.scene.transport.answerOnce(
             .get, "/_matrix/client/v3/sync", status: 200,
@@ -54,7 +52,6 @@ struct RoomAdminLoadOrderCompositionTests {
         let after = blocked()
         await open.close()
 
-        // Assert
         #expect(newer.contains("new.example"), "\(newer)")
         #expect(after.contains("new.example"), "the older load drew over the newer one: \(after)")
     }

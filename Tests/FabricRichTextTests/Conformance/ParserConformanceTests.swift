@@ -21,30 +21,24 @@ struct ParserConformanceTests {
     /// Every corpus file is the one its `SOURCE.md` pins, so the corpus cannot change unnoticed.
     @Test(arguments: [ConformanceCorpus.tokenizerFolder, ConformanceCorpus.treeFolder])
     func corpusFilesAreThePinnedOnes(folder: URL) throws {
-        // Arrange
         let pinned = try ConformanceCorpus.pinnedDigests(in: folder)
         let files = try ConformanceCorpus.files(in: folder, suffix: folder == ConformanceCorpus.treeFolder ? ".dat" : ".test")
 
-        // Act
         let digests = try Dictionary(
             uniqueKeysWithValues: files.map { file in
                 (file.lastPathComponent, SHA256.hash(data: try Data(contentsOf: file)).map { byte in String(byte >> 4, radix: 16) + String(byte & 0x0F, radix: 16) }.joined())
             })
 
-        // Assert
         #expect(!digests.isEmpty)
         #expect(digests == pinned)
     }
 
     /// The tokenizer corpus: every applicable case is exact or has its recorded outcome.
     @Test func tokenizerCasesMatchTheirRecordedOutcome() throws {
-        // Arrange
         let recorded = try ConformanceRun.recorded()
 
-        // Act
         let run = try ConformanceRun.tokenizer()
 
-        // Assert
         ConformanceRun.writeReport(run, named: "tokenizer")
         let changed = ConformanceRun.changes(in: run, against: recorded, prefix: ".test#")
         #expect(run.results.count > 6_000)
@@ -53,13 +47,10 @@ struct ParserConformanceTests {
 
     /// The tree construction corpus: every applicable case is exact or has its recorded outcome.
     @Test func treeConstructionCasesMatchTheirRecordedOutcome() throws {
-        // Arrange
         let recorded = try ConformanceRun.recorded()
 
-        // Act
         let run = try ConformanceRun.tree()
 
-        // Assert
         ConformanceRun.writeReport(run, named: "tree")
         let changed = ConformanceRun.changes(in: run, against: recorded, prefix: ".dat#")
         #expect(run.results.count > 1_000)

@@ -39,21 +39,18 @@ struct LinkAccountCompositionTests {
     }
 
     @Test func aLinkToAConversationOnlyTheOtherAccountIsInOpensThereWithoutAQuestion() async throws {
-        // Arrange
         let open = try await Self.launch()
         let window = open.window
         let second = AppScene.secondAccount
         let other = WindowAccountSwitchTests.others[1]
         let before = open.scene.transport.paths.count
 
-        // Act
         window.pane.navigate(DestinationParser.resolve("matrix:roomid/other1:fabric.test", in: open.account.key))
         await open.scene.settle { window.session?.surface.key == second && window.session?.shownRoom == other }
         let shown = (window.session?.surface.key, window.session?.shownRoom)
         let paths = open.scene.transport.paths.dropFirst(before)
         await open.close()
 
-        // Assert
         #expect(shown.0 == second)
         #expect(shown.1 == other)
         #expect(open.scene.prompts.confirmations.isEmpty)
@@ -63,21 +60,18 @@ struct LinkAccountCompositionTests {
     }
 
     @Test func aLinkFromOutsideToAConversationBothAccountsAreInAsksWhichAndOpensInTheOnePicked() async throws {
-        // Arrange
         let open = try await Self.launch()
         let window = open.window
         let users = Self.users(open)
         open.scene.prompts.optionChoice = users.last
         let before = open.scene.transport.paths.count
 
-        // Act
         await LinkAskFirstCompositionTests.fromOutside(["matrix:r/shared:watcher.example"], in: open)
         await open.scene.settle { window.session?.surface.key == AppScene.secondAccount && window.session?.shownRoom == Self.shared }
         let asked = open.scene.prompts.optionQuestions
         let paths = open.scene.transport.paths.dropFirst(before)
         await open.close()
 
-        // Assert
         #expect(users.count == 2)
         #expect(asked.map(\.question.message) == ["Open this link in which account?"])
         #expect(asked.first?.options == users)
@@ -86,13 +80,11 @@ struct LinkAccountCompositionTests {
     }
 
     @Test func aLinkFromOutsideThatNoAccountHasAsksWhichAccountLooksItUpAndCancelAsksNobody() async throws {
-        // Arrange
         let open = try await Self.launch()
         let users = Self.users(open)
         open.scene.prompts.optionChoice = nil
         let before = open.scene.transport.paths.count
 
-        // Act
         await LinkAskFirstCompositionTests.fromOutside(["matrix:r/nowhere:watcher.example"], in: open)
         await open.scene.settle { open.window.statistics.linkLookUpsCancelled == 1 }
         _ = await open.scene.rest()
@@ -100,7 +92,6 @@ struct LinkAccountCompositionTests {
         let paths = open.scene.transport.paths.dropFirst(before)
         await open.close()
 
-        // Assert
         #expect(asked.map(\.question.message) == [LinkAskFirstCompositionTests.question])
         #expect(asked.first?.options == users)
         #expect(asked.first?.question.defaultButton == .cancel)

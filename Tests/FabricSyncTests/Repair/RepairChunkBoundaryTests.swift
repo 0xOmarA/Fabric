@@ -16,16 +16,13 @@ struct RepairChunkBoundaryTests {
     /// transactions, and two repairs of identical stores take the same steps and leave the same key counts after each
     /// chunk, never more than 10 keys apart.
     @Test func snapshotChunksEndAtTheSameKeysInEveryRun() async throws {
-        // Arrange
         let limits = try SnapshotChunkLimits(events: 10, bytes: 1_024 * 1_024, batch: 3)
         let first = try await SnapshotRepairRun.prepare(tag: "sa", limits: limits)
         let second = try await SnapshotRepairRun.prepare(tag: "sa", limits: limits)
 
-        // Act
         let firstRun = try await first.run()
         let secondRun = try await second.run()
 
-        // Assert
         let expectedSteps: [RepairStep] = [.capture, .fetchState, .applyState, .applyState, .applyState, .applyState, .replay, .rebuild, .verify]
         #expect(firstRun.steps == expectedSteps)
         #expect(secondRun == firstRun)
@@ -38,17 +35,14 @@ struct RepairChunkBoundaryTests {
     /// events, and finishes with the last 163 and the tail; rebuilding the room again from the start cuts it at the
     /// same cursors.
     @Test func relationsRebuildChunksEndAtTheSameEventsInEveryRun() async throws {
-        // Arrange
         let room = try await SnapshotChunkRoom.make(members: 300)
         _ = try await room.projectionSteps(applying: SnapshotChunkRoom.chunk(room.room))
         let index = try #require(room.projections.compactMap { $0 as? RelationsIndex }.first)
         let budget = try RoomRebuildBudget(keys: 200)
 
-        // Act
         let first = try await RebuildChunks.all(index, room: room.room.room, within: budget, writer: room.fixture.writer)
         let second = try await RebuildChunks.all(index, room: room.room.room, within: budget, writer: room.fixture.writer)
 
-        // Assert
         #expect(first.map(RebuildChunks.phase) == ["rows", "effective", "finished"])
         #expect(second == first)
     }
@@ -57,18 +51,15 @@ struct RepairChunkBoundaryTests {
     /// first chunk (the count of keys walked carries across batches, so the chunk stops only once 500 reach the
     /// budget) and the remaining 61 in its second, on every run, and leaves the names a whole-room rebuild writes.
     @Test func summaryRebuildChunksEndAtTheSameMembersInEveryRun() async throws {
-        // Arrange
         let room = try await SnapshotChunkRoom.make(members: 510)
         _ = try await room.projectionSteps(applying: SnapshotChunkRoom.chunk(room.room))
         let summary = try #require(room.projections.compactMap { $0 as? RoomSummary }.first)
         let budget = try RoomRebuildBudget(keys: 400)
 
-        // Act
         let first = try await RebuildChunks.all(summary, room: room.room.room, within: budget, writer: room.fixture.writer)
         let second = try await RebuildChunks.all(summary, room: room.room.room, within: budget, writer: room.fixture.writer)
         let audit = try await room.summaryAudit()
 
-        // Assert
         #expect(first.count == 2)
         #expect(first.last == .finished)
         #expect(second == first)

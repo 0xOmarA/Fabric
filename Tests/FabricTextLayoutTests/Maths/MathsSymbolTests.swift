@@ -13,7 +13,6 @@ struct MathsSymbolTests {
     /// `\varepsilon` the ordinary one, the reverse of Unicode's naming, and so for `\phi`), and the `amsmath` `\var`
     /// capitals are italic. The typeset glyph shows the same code point.
     @Test func greekLettersMapToTheirCodePoints() throws {
-        // Arrange
         let lower = [
             "alpha", "beta", "gamma", "delta", "zeta", "eta", "theta", "iota", "kappa", "lambda", "mu", "nu", "xi", "pi",
             "rho", "sigma", "tau", "upsilon", "chi", "psi", "omega",
@@ -38,11 +37,9 @@ struct MathsSymbolTests {
         expected["varsigma"] = "MATHEMATICAL ITALIC SMALL FINAL SIGMA"
         expected["varkappa"] = "MATHEMATICAL ITALIC KAPPA SYMBOL"
 
-        // Act
         let parsed = try expected.keys.sorted().map { name in (name, try Self.symbolText("\\" + name)) }
         let typeset = try MathsProbe.box(#"\alpha\Omega\varphi"#, mode: .inline)
 
-        // Assert
         #expect(parsed.count == 21 + 11 * 2 + 9)
         for (name, text) in parsed {
             #expect(text.unicodeScalars.map { $0.properties.name ?? "?" } == [expected[name] ?? ""], "\\\(name)")

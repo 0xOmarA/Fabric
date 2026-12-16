@@ -49,32 +49,26 @@ struct NotificationSettingsModelTests {
 
     /// An applied change clears its wait and leaves no notice; the pane still shows the snapshot read back.
     @Test func appliedChangeClearsItsWaitAndLeavesTheSnapshotToTheReadBack() async {
-        // Arrange
         let controller = ScriptedNotificationController { .applied }
         let model = Self.model(controller)
 
-        // Act
         model.apply(.backgroundDelivery(.off))
         await model.settled()
         let state = model.state
 
-        // Assert
         #expect(controller.changes == [.backgroundDelivery(.off)])
         #expect(state == NotificationSettingsState(snapshot: Self.snapshot, pending: nil, notice: nil))
     }
 
     /// A refused change names the change and the reason, and the controls come back.
     @Test func refusedChangeNamesTheChangeAndTheReason() async {
-        // Arrange
         let controller = ScriptedNotificationController { .failed(.registration(.failed(code: 1))) }
         let model = Self.model(controller)
 
-        // Act
         model.apply(.backgroundDelivery(.on))
         await model.settled()
         let state = model.state
 
-        // Assert
         #expect(state.notice == .failed(.backgroundDelivery(.on), .registration(.failed(code: 1))))
         #expect(state.pending == nil)
     }
@@ -82,7 +76,6 @@ struct NotificationSettingsModelTests {
     /// Each change's notice is said at its own row, and only a change the pane draws no row of, or an action the account
     /// is not offered, under the pane (third audit NO2).
     @Test func eachChangesNoticeIsSaidAtItsOwnRow() throws {
-        // Arrange
         let room = try RoomId("!plans:example.org")
         let changes: [NotificationSettingsChange] = [
             .backgroundDelivery(.on), .deviceDelivery(.off), .privacy(.hidden), .receipts(.privateReceipt), .rule(.room(room, .mute)),
@@ -90,12 +83,10 @@ struct NotificationSettingsModelTests {
             .rule(.removeKeyword("deploy")), .rule(.disableEverythingOff),
         ]
 
-        // Act
         let places = changes.map { NotificationSettingsNotice.failed($0, .storage).place }
         let timedOut = NotificationSettingsNotice.timedOut(.rule(.calls(.off))).place
         let guest = NotificationSettingsNotice.needsFullAccount(.pushRules).place
 
-        // Assert
         #expect(
             places == [
                 .backgroundDelivery, .deviceDelivery, .privacy, .pane, .room(room), .groupRooms, .directChats, .calls, .invites, .keywords, .keywords,
@@ -108,7 +99,6 @@ struct NotificationSettingsModelTests {
     /// Try Again applies the failed change again and clears the notice once it is taken; a notice about an action the
     /// account is not offered has nothing to try again.
     @Test func tryAgainAppliesTheFailedChangeAgain() async {
-        // Arrange
         let answers = AnswerQueue([false, true])
         let controller = ScriptedNotificationController {
             await answers.next() ? .applied : .failed(.connection(.refused(.forbidden)))
@@ -118,11 +108,9 @@ struct NotificationSettingsModelTests {
         await model.settled()
         let failed = model.state.notice
 
-        // Act
         model.tryAgain()
         await model.settled()
 
-        // Assert
         #expect(failed == .failed(.rule(.directChats(.off)), .connection(.refused(.forbidden))))
         #expect(controller.changes == [.rule(.directChats(.off)), .rule(.directChats(.off))])
         #expect(model.state.notice == nil)
@@ -131,7 +119,6 @@ struct NotificationSettingsModelTests {
 
     /// A change nobody answers ends as timed out at the limit, and its late answer changes nothing.
     @Test func silentChangeTimesOutAndItsLateAnswerIsDiscarded() async {
-        // Arrange
         let release = Gate()
         let time = ManualTimeSource()
         let controller = ScriptedNotificationController {
@@ -143,7 +130,6 @@ struct NotificationSettingsModelTests {
         await model.awaitHeld(at: release)
         await time.settle()
 
-        // Act
         await time.advance(by: NotificationSettingsModel.limit - .seconds(1))
         let beforeLimit = model.state
         await time.advance(by: .seconds(1))
@@ -151,7 +137,6 @@ struct NotificationSettingsModelTests {
         release.open()
         await model.settled()
 
-        // Assert
         #expect(beforeLimit.notice == nil)
         #expect(beforeLimit.pending == .rule(.calls(.off)))
         #expect(timedOut.notice == .timedOut(.rule(.calls(.off))))
@@ -162,7 +147,6 @@ struct NotificationSettingsModelTests {
 
     /// A second change while one is in flight waits its turn and is applied once the first ends (C-74: it was dropped).
     @Test func secondChangeWhileOneIsInFlightWaitsItsTurn() async {
-        // Arrange
         let release = Gate()
         let controller = ScriptedNotificationController {
             await release.wait()
@@ -172,19 +156,16 @@ struct NotificationSettingsModelTests {
         model.apply(.deviceDelivery(.off))
         await model.awaitHeld(at: release)
 
-        // Act
         model.apply(.privacy(.hidden))
         release.open()
         await model.settled()
 
-        // Assert
         #expect(controller.changes == [.deviceDelivery(.off), .privacy(.hidden)])
         #expect(model.state.pending == nil && model.state.waiting.isEmpty)
     }
 
     /// A newer snapshot replaces what the pane shows without touching the change in flight.
     @Test func newerSnapshotReplacesWhatIsShown() async {
-        // Arrange
         let release = Gate()
         let controller = ScriptedNotificationController {
             await release.wait()
@@ -197,23 +178,19 @@ struct NotificationSettingsModelTests {
             effective: .off(.deviceDeliveryOff), deviceDelivery: .off, privacy: .full, receipts: .publicReceipt, background: .on, agent: .running,
             groupRooms: .everyMessage, directChats: .on, calls: .on, invites: .on, keywords: ["fabric"], everythingOff: false)
 
-        // Act
         model.update(changed)
         let whileInFlight = model.state
         release.open()
         await model.settled()
 
-        // Assert
         #expect(whileInFlight == NotificationSettingsState(snapshot: changed, pending: .deviceDelivery(.off), notice: nil))
         #expect(model.state == NotificationSettingsState(snapshot: changed, pending: nil, notice: nil))
     }
 
     /// The status line follows the preference first, then the registrar's progress, then the agent's availability.
     @Test func statusLineFollowsPreferenceThenProgressThenAvailability() {
-        // Arrange
         let problem = DeliveryProblem.loginItemNeedsApproval
 
-        // Act
         let lines = [
             AgentStatusLine(preference: .off, registering: true, availability: .available),
             AgentStatusLine(preference: .on, registering: true, availability: .unavailable(problem)),
@@ -221,13 +198,11 @@ struct NotificationSettingsModelTests {
             AgentStatusLine(preference: .on, registering: false, availability: .unavailable(problem)),
         ]
 
-        // Assert
         #expect(lines == [.off, .waitingForHelper, .running, .unavailable(problem)])
     }
 
     /// Every state of the account's notifications has its own sentence, and a failed login-items fix is named.
     @Test func everyEffectiveStateAndFailureHasItsOwnSentence() {
-        // Arrange
         let states: [EffectiveNotificationState] = [
             .on, .onlyWhileOpen(.agentNotRunning(.noLiveAgent)), .off(.masterRule), .off(.deviceDeliveryOff), .off(.backgroundDeliveryOff),
             .degraded(.sessionEnded),
@@ -237,11 +212,9 @@ struct NotificationSettingsModelTests {
             .failed(.backgroundDelivery(.on), .registration(.failed(code: 1))), .failed(.deviceDelivery(.on), .registration(.failed(code: 1))),
         ]
 
-        // Act
         let stateSentences = states.map { NotificationCopy.state($0) }
         let noticeSentences = notices.map { NotificationCopy.notice($0) }
 
-        // Assert
         #expect(Set(stateSentences).count == states.count)
         #expect(Set(noticeSentences).count == notices.count)
         #expect(noticeSentences[3].contains("Login Items"))

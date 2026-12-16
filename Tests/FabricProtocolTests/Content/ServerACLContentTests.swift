@@ -8,14 +8,11 @@ struct ServerACLContentTests {
     /// `{"allow":["good.org",5],"deny":"x","allow_ip_literals":"false"}` decodes to allow `["good.org"]` with deny and the
     /// flag absent, and encodes to the same object, each key once.
     @Test func mixedListKeepsItsStringsAndRoundTripsVerbatim() throws {
-        // Arrange
         let text = #"{"allow":["good.org",5],"deny":"x","allow_ip_literals":"false"}"#
 
-        // Act
         let content = try ServerACLContent(json: try JSONDocument.parse(Array(text.utf8)).root)
         let encoded = content.jsonValue()
 
-        // Assert
         #expect(content.allow == ["good.org"])
         #expect(content.deny == nil)
         #expect(content.allowIPLiterals == nil)
@@ -24,13 +21,10 @@ struct ServerACLContentTests {
 
     /// Well-typed members encode as typed members, with unknown keys after them.
     @Test func wellTypedContentEncodesItsMembers() throws {
-        // Arrange
         let text = #"{"deny":["evil.org"],"x":1,"allow":["*"],"allow_ip_literals":false}"#
 
-        // Act
         let content = try ServerACLContent(json: try JSONDocument.parse(Array(text.utf8)).root)
 
-        // Assert
         #expect(content.allow == ["*"])
         #expect(content.deny == ["evil.org"])
         #expect(content.allowIPLiterals == false)

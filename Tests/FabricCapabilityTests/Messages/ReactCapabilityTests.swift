@@ -19,7 +19,6 @@ struct ReactCapabilityTests {
     /// reaction.
     @Test func reactFromTheRowReachesNioAndTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -31,13 +30,11 @@ struct ReactCapabilityTests {
             let key = try #require(RecentReactions.list(of: []).first)
             app.prompts.reaction = key
 
-            // Act
             try await app.perform(.react, on: message)
             try await app.settle("Alice's reaction placed on Bob's message") {
                 Self.reactions(on: message, in: app).contains { $0.key == key && Self.isPlaced($0.own) }
             }
 
-            // Assert
             let atTuwunel = try await scenario.server.messageEvents(of: room, as: bob.account).filter { $0.type == "m.reaction" }
             let atNio = try await bob.messageEvents(in: room).filter { $0.type == "m.reaction" }
             #expect(app.prompts.reactionChoices == [RecentReactions.list(of: [])])
@@ -53,7 +50,6 @@ struct ReactCapabilityTests {
     /// Bob reacts to Alice's message from nio: her open room shows the key's pill on her message, counting one, not hers.
     @Test func reactFromNioShowsThePillInTheOpenTimeline() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -66,11 +62,9 @@ struct ReactCapabilityTests {
             }
             let message = try #require(try app.shownMessages().first { $0.sender == alice.userID }).event
 
-            // Act
             _ = try await bob.react(to: message, with: "🎉", in: room)
             try await app.settle("Bob's reaction on Alice's message") { !Self.reactions(on: message, in: app).isEmpty }
 
-            // Assert
             #expect(Self.reactions(on: message, in: app) == [ShownReaction(key: "🎉", count: 1, own: .none)])
         }
     }

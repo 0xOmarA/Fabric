@@ -86,7 +86,6 @@ struct FocusSurvivalTests {
     /// accessibility focus at the same offset from the viewport's top, and only the replaced view got focus re-posted,
     /// once.
     @Test func focusedRowSurvivesReorderAndWindowShift() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Focus", members: [ListsStore.alice])
         try await store.sync((0..<500).map(Self.message))
@@ -113,7 +112,6 @@ struct FocusSurvivalTests {
         let offset = (table.rect(ofRow: focusedIndex).minY - clip.documentVisibleRect.minY).rounded()
         let firstRowBefore = window.timeline.displayed.first?.id
 
-        // Act
         let shift = try await Self.outcome(of: focusedRow, in: window, before: focusedView) {
             try await store.sync((500..<530).map(Self.message))
         } until: {
@@ -130,7 +128,6 @@ struct FocusSurvivalTests {
             window.timeline.displayed.first?.id != redaction.firstRow
         }
 
-        // Assert
         #expect(shift.state == FocusState(focused: true, offset: offset, viewReplaced: false, reposts: 0))
         #expect(shift.firstRow != firstRowBefore)
         #expect(redaction.state == FocusState(focused: true, offset: offset, viewReplaced: true, reposts: 1))
@@ -145,14 +142,11 @@ struct FocusSurvivalTests {
     /// In the room list, a keyboard-focused row keeps its place while a reorder is frozen, and after the user's "Update
     /// list" the selection follows the room to its new row and the list keeps keyboard focus.
     @Test func keyboardFocusedRoomRowHoldsItsPlaceUntilTheListIsUpdated() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let rooms = try await RoomListReorderFixture.make(in: store)
 
-        // Act
         let listOutcome = await rooms.reorderWhileFocused()
 
-        // Assert
         #expect(listOutcome.frozenRow == listOutcome.focusedRowBefore)
         #expect(listOutcome.selectedRoomAfterUpdate == listOutcome.focusedRoom)
         #expect(listOutcome.orderAfterUpdate == listOutcome.modelOrder)

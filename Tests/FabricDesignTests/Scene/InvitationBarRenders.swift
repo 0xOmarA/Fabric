@@ -45,11 +45,9 @@ struct InvitationBarRenders {
     /// The session puts the room's own invitation back on a later turn whenever what it observes changes, so each
     /// caption is shown and rendered in one turn after the scene rests.
     @Test func invitationBarNamesItsSender() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "invitation-bar")
         let states = try Self.states()
 
-        // Act
         let run = try await DesignScene.run(seeding: [.row(.invites)]) { scene, corpus in
             let window = try #require(scene.composition.window)
             await scene.show(try #require(corpus.manifest.rooms[.bookClub]), in: corpus.session)
@@ -68,7 +66,6 @@ struct InvitationBarRenders {
             return outputs
         }
 
-        // Assert
         #expect(run.value.count == 6)
         for (output, words, height) in run.value {
             let lines = RenderedText.texts(in: output.sidecar)
@@ -84,12 +81,10 @@ struct InvitationBarRenders {
 
     /// The actual invitation host fits a translated recovery instruction above its response at the window minimum.
     @Test func aLongInvitationInstructionKeepsDeclineInView() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "invitation-bar")
         let instruction = "Für diese Unterhaltung ist eine Einladung erforderlich. Bitten Sie ein Mitglied, Ihnen vor dem Beitritt eine neue Einladung zu senden."
         let size = DesignSize(width: 470, height: 480)
 
-        // Act
         let run = try await DesignScene.run(seeding: [.row(.invites)]) { scene, corpus in
             let window = try #require(scene.composition.window)
             let native = try #require(window.window)
@@ -112,7 +107,6 @@ struct InvitationBarRenders {
             return (outputs, placedBelow)
         }
 
-        // Assert
         #expect(run.value.0.count == 2)
         #expect(run.value.1)
         for output in run.value.0 {
@@ -124,11 +118,9 @@ struct InvitationBarRenders {
     /// Club's real invitation bar after Join is pressed with the server holding the join, "Joining…" in the bar's line
     /// in place of the inviter's caption and Accept disabled; the join request held at the server.
     @Test func anInvitationBeingJoinedSaysSo() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "invitation-bar")
         let join = RequestPattern(.post, pathPrefix: "/_matrix/client/v3/")
 
-        // Act
         let run = try await DesignScene.run(seeding: [.row(.invites)]) { scene, corpus in
             let window = try #require(scene.composition.window)
             let world = scene.worlds.org
@@ -151,7 +143,6 @@ struct InvitationBarRenders {
             return (outputs, acceptEnabled)
         }
 
-        // Assert
         let (outputs, acceptEnabled) = run.value
         #expect(outputs.count == RenderSet.a.appearances.count)
         #expect(!acceptEnabled, "Join still enabled while the join waits")
@@ -165,7 +156,6 @@ struct InvitationBarRenders {
     /// light and dark: its removal with the remover, the reason and Rejoin, and its replacement with Go to New Room, each
     /// bar as tall as its line and its words drawn.
     @Test func aHeldRoomsBarsSayWhyAndOfferTheWayBack() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "invitation-bar")
         let removedBy = try UserId("@sam:example.org")
         let successor = try RoomId("!new-book-club:example.org")
@@ -183,7 +173,6 @@ struct InvitationBarRenders {
              ["The new room is unavailable."]),
         ]
 
-        // Act
         let run = try await DesignScene.run(seeding: [.row(.heldRooms)]) { scene, corpus in
             let window = try #require(scene.composition.window)
             await scene.show(try #require(corpus.manifest.rooms[.oldOffice]), in: corpus.session)
@@ -202,7 +191,6 @@ struct InvitationBarRenders {
             return outputs
         }
 
-        // Assert
         #expect(run.value.count == held.count * RenderSet.a.appearances.count)
         for (output, words, height) in run.value {
             let lines = RenderedText.texts(in: output.sidecar)

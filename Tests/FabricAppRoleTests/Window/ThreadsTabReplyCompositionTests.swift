@@ -25,7 +25,6 @@ struct ThreadsTabReplyCompositionTests {
 
     /// Sending from the card records one reply and reads the thread up to its newest shown message.
     @Test func aCardsReplyBoxSendsOnceAndThenReadsTheThread() async throws {
-        // Arrange
         let open = try await ThreadsTabCardsCompositionTests.launch()
         open.scene.transport.answer(.put, pathPrefix: Self.sendPrefix, status: 200, body: #"{"event_id":"$sent:fabric.test"}"#)
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
@@ -35,7 +34,6 @@ struct ThreadsTabReplyCompositionTests {
         }?.item?.id)
         let before = ThreadsTabMenuCompositionTests.seenByOthers(in: open)
 
-        // Act
         list.reply(in: older)
         let composer = try #require(list.replyComposer)
         _ = await open.scene.rest()
@@ -74,7 +72,6 @@ struct ThreadsTabReplyCompositionTests {
         let shownInCard = list.rows.contains { $0.id.root == older && $0.item.map(Self.says("on my way")) == true }
         await open.close()
 
-        // Assert
         #expect(list.replyingIn == older)
         #expect(afterGoingLive == before, "going live sent \(afterGoingLive.count - before.count) request(s)")
         #expect(sends == 1)
@@ -92,7 +89,6 @@ struct ThreadsTabReplyCompositionTests {
     }
 
     @Test func anExpandedCardKeepsItsOlderRepliesWhileSending() async throws {
-        // Arrange
         let open = try await ThreadsTabActsTests.launch(laterReplies: [EventId("$later:fabric.test")])
         open.scene.transport.answer(.put, pathPrefix: Self.sendPrefix, status: 200, body: #"{"event_id":"$sent:fabric.test"}"#)
         let list = try await ThreadsTabActsTests.showThreadsTab(open)
@@ -109,11 +105,9 @@ struct ThreadsTabReplyCompositionTests {
             if !list.rows.contains(where: { $0.item?.shownEvent == first }) { droppedReply = true }
         }
 
-        // Act
         await ThreadCardCompositionTests.send("on my way", in: composer, open: open)
         _ = await open.scene.rest()
 
-        // Assert
         #expect(list.rows.contains { $0.item.map(Self.says("on my way")) == true })
         #expect(!droppedReply)
         #expect(list.rows.contains { $0.item?.shownEvent == first })
@@ -123,7 +117,6 @@ struct ThreadsTabReplyCompositionTests {
     /// What is typed in a card's box stays there, in the same live composer, while a reply in the other thread moves
     /// that thread's card to the top.
     @Test func aDraftInACardsBoxStaysWhileTheCardsMove() async throws {
-        // Arrange
         let open = try await ThreadsTabCardsCompositionTests.launch()
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
         let newer = ThreadsTabCardsCompositionTests.newer
@@ -131,7 +124,6 @@ struct ThreadsTabReplyCompositionTests {
         let composer = try #require(list.replyComposer)
         composer.textView.insertText("keep me", replacementRange: NSRange(location: NSNotFound, length: 0))
 
-        // Act
         open.scene.transport.answer(.get, ThreadsTabCardsCompositionTests.syncPath, status: 200, body: ThreadsTabCardsCompositionTests.newReplySync)
         await open.scene.settle { list.rows.first?.id.root == ThreadsTabCardsCompositionTests.older }
         _ = await open.scene.rest()
@@ -140,7 +132,6 @@ struct ThreadsTabReplyCompositionTests {
         let hosted = composer.textView.isDescendant(of: list.table)
         await open.close()
 
-        // Assert
         #expect(stillLive)
         #expect(typed == "keep me")
         #expect(hosted)
@@ -149,7 +140,6 @@ struct ThreadsTabReplyCompositionTests {
     /// A draft typed in a card's box is in the thread panel's composer when the panel opens that thread; typed in the
     /// panel and the panel closed, it is in the card's box when the box goes live again.
     @Test func aDraftPassesBetweenTheCardAndThePanel() async throws {
-        // Arrange
         let open = try await ThreadsTabCardsCompositionTests.launch()
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
         let older = ThreadsTabCardsCompositionTests.older
@@ -158,7 +148,6 @@ struct ThreadsTabReplyCompositionTests {
         let cardComposer = try #require(list.replyComposer)
         cardComposer.textView.insertText("from the card", replacementRange: NSRange(location: NSNotFound, length: 0))
 
-        // Act
         list.openThread(older)
         await open.scene.settle { window.threadCard.composer?.textView.string == "from the card" }
         let inPanel = window.threadCard.composer?.textView.string
@@ -174,7 +163,6 @@ struct ThreadsTabReplyCompositionTests {
         let continued = editor.string
         await open.close()
 
-        // Assert
         #expect(inPanel == "from the card")
         #expect(cardLetGo)
         #expect(inCard == "from the panel")

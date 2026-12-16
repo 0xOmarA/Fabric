@@ -18,7 +18,6 @@ struct HealthDetailsFocusTests {
     /// Details… pressed from the keyboard gives the card the keyboard; Escape closes the card and Details… has the
     /// keyboard again.
     @Test func escapeInTheDetailsCardGivesTheKeyboardBackToDetails() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let board = try #require(open.composition.process?.environment.board)
         let window = try #require(open.window.window as? ShellWindow)
@@ -32,7 +31,6 @@ struct HealthDetailsFocusTests {
         let details = try #require(footer.rows.first { $0.button?.title == "Details…" }?.button)
         let escape = try #require(WindowFocusOrderTests.escape(in: window))
 
-        // Act
         let took = window.makeFirstResponder(details)
         details.performClick(nil)
         let card = try #require(footer.detail)
@@ -42,7 +40,6 @@ struct HealthDetailsFocusTests {
         let closed = footer.detail == nil && card.isClosed
         await open.close()
 
-        // Assert
         #expect(took)
         #expect(whileOpen === card)
         #expect(closed)

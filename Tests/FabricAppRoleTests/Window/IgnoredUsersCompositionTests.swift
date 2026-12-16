@@ -28,14 +28,12 @@ struct IgnoredUsersCompositionTests {
     /// message stays; a later list without her brings her message back and leaves a `sync.refreshRoomState` intent
     /// for the room they share.
     @Test func ignoringAliceHidesHerMessageInTheOpenTimelineAndUnignoringRefreshesTheRoom() async throws {
-        // Arrange
         let own = SceneMessage.ownText("$own:fabric.test", in: Self.room, body: "mine", at: 1_700_000_200_000)
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, extra: [own]) { scene, _ in
             scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.response("s1", ignoring: [AppScene.alice]))
         }
         try await open.showRoomWithRows(Self.room)
 
-        // Act
         await open.scene.settle { Self.messages(open) == ["$own:fabric.test"] }
         let ignored = Self.messages(open)
         let refreshesWhileIgnored = try await open.scene.intentKinds(of: open.account.key).filter { $0 == "sync.refreshRoomState" }
@@ -46,7 +44,6 @@ struct IgnoredUsersCompositionTests {
         let refreshes = try await open.scene.intentKinds(of: open.account.key).filter { $0 == "sync.refreshRoomState" }
         await open.close()
 
-        // Assert
         #expect(ignored == ["$own:fabric.test"])
         #expect(refreshesWhileIgnored.isEmpty)
         #expect(restored == ["$m0-0:fabric.test", "$own:fabric.test"])
@@ -58,14 +55,12 @@ struct IgnoredUsersCompositionTests {
     /// Nothing else in those commits touches a listed room, so the list reads again only because the ignore write marks
     /// the invite's room and `RoomListOrder` rewrites its entry in the same commit (DC 4.2, 9.2).
     @Test func ignoringAnInviterHidesTheirInviteInTheRoomListAndUnignoringShowsItAgain() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.response("s1", inviteFrom: Self.mallory))
         }
         await open.scene.settle { Self.listed(open).contains(Self.invited) }
         let shown = Self.listed(open)
 
-        // Act
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.response("s2", ignoring: [Self.mallory]))
         await open.scene.settle { !Self.listed(open).contains(Self.invited) }
         let hidden = Self.listed(open)
@@ -74,7 +69,6 @@ struct IgnoredUsersCompositionTests {
         let restored = Self.listed(open)
         await open.close()
 
-        // Assert
         #expect(Set(shown) == [Self.invited, Self.room])
         #expect(hidden == [Self.room])
         #expect(Set(restored) == [Self.invited, Self.room])

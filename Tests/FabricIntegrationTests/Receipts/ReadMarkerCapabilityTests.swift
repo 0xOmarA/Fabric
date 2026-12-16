@@ -34,7 +34,6 @@ struct ReadMarkerCapabilityTests {
     /// and never end.)
     @Test func fullyReadBehindAnotherDevicesMarkerIsNeverDesired() async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
-            // Arrange
             let surface = scenario.surface
             let bob = ServerSide(try await scenario.server.registerUser(prefix: "bob"), at: scenario.server.serverURL)
             let otherDevice = ServerSide(scenario.user, at: scenario.server.serverURL)
@@ -54,7 +53,6 @@ struct ReadMarkerCapabilityTests {
                     evidence: ReadEvidence(userAction: .notificationAction)),
                 lane: .independent, origin: .ui)
 
-            // Act
             _ = try await surface.commands.submit(behind)
             _ = try await surface.commands.submit(later)
             try await Self.untilStored(surface, "the later receipt's outbox row") { snapshot throws(StoreFailure) in
@@ -68,7 +66,6 @@ struct ReadMarkerCapabilityTests {
             }.value
             let served = try await otherDevice.fullyRead(in: room)
 
-            // Assert
             #expect(desired == 0)
             #expect(stored == third.rawValue)
             #expect(served == third)
@@ -88,7 +85,6 @@ struct ReadMarkerCapabilityTests {
     @Test(arguments: [Self.notificationActionReceipt, ReceiptKindRule.kind(conversation: .on, account: nil)])
     func ownMarkersReachTheServerWithTheirFieldsAndThreads(_ receipt: OwnReceiptKind) async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
-            // Arrange
             let surface = scenario.surface
             let bob = ServerSide(try await scenario.server.registerUser(prefix: "bob"), at: scenario.server.serverURL)
             let otherDevice = ServerSide(scenario.user, at: scenario.server.serverURL)
@@ -113,7 +109,6 @@ struct ReadMarkerCapabilityTests {
                     lane: .independent, origin: .ui),
             ]
 
-            // Act
             for command in commands {
                 _ = try await surface.commands.submit(command)
             }
@@ -129,7 +124,6 @@ struct ReadMarkerCapabilityTests {
             let receipts = try await otherDevice.ownReadReceipts(in: room, type: receipt == .read ? "m.read" : "m.read.private")
                 .filter { [main, reply].contains($0.key) }
 
-            // Assert
             #expect(acknowledged == 3)
             #expect(fullyRead == main)
             #expect(receipts == [main: .named("main"), reply: .named(root.rawValue)])
@@ -143,7 +137,6 @@ struct ReadMarkerCapabilityTests {
     /// read of a timeline built over the production surface lists Bob, and listed nobody before the receipt.
     @Test func seenByListsOtherUsersReceiptOnTheOwnMessage() async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
-            // Arrange
             let surface = scenario.surface
             let bob = ServerSide(try await scenario.server.registerUser(prefix: "bob"), at: scenario.server.serverURL)
             let otherDevice = ServerSide(scenario.user, at: scenario.server.serverURL)
@@ -155,14 +148,12 @@ struct ReadMarkerCapabilityTests {
             }
             let before = await Self.seenByOfNewTimeline(over: surface, room: room, event: own)
 
-            // Act
             try await bob.postReadReceipt(own, in: room)
             try await Self.untilStored(surface, "Bob's receipt") { snapshot throws(StoreFailure) in
                 try snapshot.query(PlacedReadReceiptProbe.ofUser, bob.account.userID.rawValue).first == own.rawValue ? true : nil
             }
             let after = await Self.seenByOfNewTimeline(over: surface, room: room, event: own)
 
-            // Assert
             #expect(before == [])
             #expect(after == [bob.account.userID])
         }

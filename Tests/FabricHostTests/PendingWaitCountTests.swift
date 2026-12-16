@@ -20,7 +20,6 @@ struct PendingWaitCountTests {
     /// call deadline or keep-alive is left. The other sleepers belong to the account's sync and move with its phase, so
     /// only the ones the waits added are compared.
     @Test func pendingWaitsWakeOnlyForTheirDeadlinesAndKeepAlives() async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "pending-waits")
         let serving = try await world.serve()
         let first = try await world.approvedConnection(on: serving, scope: "read").client
@@ -33,7 +32,6 @@ struct PendingWaitCountTests {
         try await world.settle()
         let before = Self.sleepers(world)
 
-        // Act
         for (number, client) in clients.enumerated() {
             client.send(Self.wait(id: 100 + number))
         }
@@ -56,7 +54,6 @@ struct PendingWaitCountTests {
         let after = Self.sleepers(world)
         await world.stop(serving)
 
-        // Assert
         let added = Self.difference(waiting, minus: before)
         #expect(
             added
@@ -75,14 +72,12 @@ struct PendingWaitCountTests {
     /// A wait whose request carries no progress token gets no keep-alive (8.5): its call adds its deadline and its
     /// call's outer deadline and no timer of 25 seconds, and it answers at its deadline with no progress notification.
     @Test func waitWithoutAProgressTokenKeepsNoTimer() async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "untokened-wait")
         let serving = try await world.serve()
         let client = try await world.approvedConnection(on: serving, scope: "read").client
         try await world.settle()
         let before = Self.sleepers(world)
 
-        // Act
         client.send(Self.wait(id: 100, token: false))
         try await world.settle()
         let waiting = Self.sleepers(world)
@@ -99,7 +94,6 @@ struct PendingWaitCountTests {
         }
         await world.stop(serving)
 
-        // Assert
         let added = Self.difference(waiting, minus: before)
         #expect(added.filter { $0.hasSuffix(" in \(Duration.seconds(25))") || $0.hasPrefix("access.wait") } == [], "\(added)")
         #expect(added.contains("access.call.body.deadline on continuous in \(Duration.seconds(50))"), "\(added)")

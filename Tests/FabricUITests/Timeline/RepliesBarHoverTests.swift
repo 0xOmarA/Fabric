@@ -77,7 +77,6 @@ struct RepliesBarHoverTests {
     /// column's end, 600 pt at most, in either direction; nothing outside the box changes.
     @Test(arguments: [NSUserInterfaceLayoutDirection.leftToRight, .rightToLeft])
     func theHoverOutlineIsTheBarsBoxAndMovesNothing(_ direction: NSUserInterfaceLayoutDirection) async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Hover", members: [ListsStore.alice])
         let root = try EventId("$root")
@@ -102,7 +101,6 @@ struct RepliesBarHoverTests {
         let unhovered = Self.picture(of: content)
         let barInRoot = bar.convert(bar.bounds, to: content)
 
-        // Act
         bar.setHovered(true)
         window.layout()
         let hovered = Self.picture(of: content)
@@ -113,7 +111,6 @@ struct RepliesBarHoverTests {
         let after = Self.picture(of: content)
         await store.release()
 
-        // Assert
         let leading = direction == .rightToLeft
             ? CGRect(x: barInRoot.maxX, y: barInRoot.minY, width: Self.margin, height: barInRoot.height)
             : CGRect(x: barInRoot.minX - Self.margin, y: barInRoot.minY, width: Self.margin, height: barInRoot.height)
@@ -139,13 +136,10 @@ struct RepliesBarHoverTests {
     }
 
     @Test func onlyTheActionableBarTakesTheFirstClick() {
-        // Arrange
         let bar = RepliesBarView()
 
-        // Act
         bar.show(replies: .exact(2), summary: nil)
 
-        // Assert
         #expect(bar.acceptsFirstMouse(for: nil))
         #expect(!bar.mouseDownCanMoveWindow)
         bar.show(replies: .exact(2), summary: nil, style: .divider)
@@ -156,7 +150,6 @@ struct RepliesBarHoverTests {
     /// As Slack's bar: at rest the count stands alone, no last reply after it; hovered, the last reply follows the count
     /// and the bar's trailing end holds the › alone, no words before it, with only the hover fill between them.
     @Test func theLastReplyShowsOnlyWhileTheBarIsHovered() throws {
-        // Arrange
         let host = NSView(frame: CGRect(x: 0, y: 0, width: 440, height: 40))
         host.appearance = NSAppearance(named: .darkAqua)
         let bar = RepliesBarView()
@@ -166,12 +159,10 @@ struct RepliesBarHoverTests {
         bar.layoutSubtreeIfNeeded()
         let empty = CGPoint(x: bar.frame.minX + 320, y: bar.frame.midY)
 
-        // Act
         let rest = Self.inked(try PixelGrid(GalleryRenderer.bitmap(of: host)), across: bar.frame, empty: empty)
         bar.setHovered(true)
         let hovered = Self.inked(try PixelGrid(GalleryRenderer.bitmap(of: host)), across: bar.frame, empty: empty)
 
-        // Assert
         let countEnd = try #require(rest.last)
         let words = hovered.filter { $0 > countEnd + 4 && $0 < bar.frame.maxX - 30 }
         let arrow = hovered.filter { $0 >= bar.frame.maxX - 30 }
@@ -183,7 +174,6 @@ struct RepliesBarHoverTests {
     /// Hovered in dark, the bar takes Slack's ink: a 1 pt edge of #797C81 at 30% over the bar's own fill, the last reply
     /// in #B9BABD, and the › in #818385 with its ink centred 14 pt from the box's trailing edge.
     @Test func theHoveredBarTakesSlacksInkInDark() throws {
-        // Arrange
         let host = NSView(frame: CGRect(x: 0, y: 0, width: 440, height: 40))
         host.appearance = NSAppearance(named: .darkAqua)
         let bar = RepliesBarView()
@@ -193,10 +183,8 @@ struct RepliesBarHoverTests {
         bar.layoutSubtreeIfNeeded()
         bar.setHovered(true)
 
-        // Act
         let grid = try PixelGrid(GalleryRenderer.bitmap(of: host))
 
-        // Assert
         let box = bar.frame
         let fill = grid.colour(atPoint: CGPoint(x: box.minX + 320, y: box.midY))
         let edge = SRGBValue(red: 0.3 * 121 / 255 + 0.7 * fill.red, green: 0.3 * 124 / 255 + 0.7 * fill.green, blue: 0.3 * 129 / 255 + 0.7 * fill.blue)

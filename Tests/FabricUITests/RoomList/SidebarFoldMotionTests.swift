@@ -17,7 +17,6 @@ struct SidebarFoldMotionTests {
     /// unfold turns back from part-way, where the caret is; the clock is waited on only while a turn runs, so a caret that
     /// snaps fails at once. With the Mac's Reduce Motion on, the caret takes its place at once instead.
     @Test func aPersonsFoldChangesTheRowsAtOnceAndTurnsTheCaret() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let alpha = SidebarListControllerTests.id("alpha"), beta = SidebarListControllerTests.id("beta")
         try await store.joinAll([ListsRoom(room: alpha, name: "Alpha"), ListsRoom(room: beta, name: "Beta")])
@@ -34,7 +33,6 @@ struct SidebarFoldMotionTests {
 
         let rowsBefore = list.table.numberOfRows
 
-        // Act
         list.toggle(.rooms)
         let folded = (list.table.numberOfRows, header.caret.isTurning, header.caretPointsAhead)
         let seconds = SectionCaretView.turnSeconds
@@ -50,7 +48,6 @@ struct SidebarFoldMotionTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(folded.0 < rowsBefore && unfolded.0 == rowsBefore, "the rows fold and unfold in the toggle's turn")
         if reduced {
             #expect(!folded.1 && !unfolded.1)

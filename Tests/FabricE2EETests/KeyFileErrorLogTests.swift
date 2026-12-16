@@ -10,12 +10,10 @@ struct KeyFileErrorLogTests {
     /// Export and import failures over a file the person named, made by the real writer and reader on a path that
     /// cannot be created or opened, render through the log facade's `\(cases:)` without the name, in full and in public.
     @Test func fileFailuresLogTheirCasesAndNeverTheFilesName() throws {
-        // Arrange
         let name = "Alice's keys 2026.txt"
         let missing = URL(filePath: "/nonexistent-\(UUID().uuidString)/\(name)")
         var failures: [any Error] = []
 
-        // Act
         do {
             _ = try KeyFileWriter(creating: missing)
         } catch {
@@ -29,7 +27,6 @@ struct KeyFileErrorLogTests {
         let full = failures.map { LogCases.fullText(of: $0) }
         let shown = failures.map { LogCases.publicText(of: $0) }
 
-        // Assert
         #expect(failures.count == 2)
         #expect(full == ["file(unwritable)", "file(unreadable)"])
         #expect(shown == full)

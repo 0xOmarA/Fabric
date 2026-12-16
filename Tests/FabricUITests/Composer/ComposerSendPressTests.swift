@@ -29,7 +29,6 @@ struct ComposerSendPressTests {
     /// the press is answered, so the element the assistive client reads again still says enabled (row B30: the send
     /// emptied the box inside the press and VoiceOver was answered AXError -25205 although the message went out).
     @Test func aPressThatTurnsSendOffAnswersThatItActed() async {
-        // Arrange
         let button = ComposerSendButton()
         let target = TurnsOff()
         target.button = button
@@ -37,12 +36,10 @@ struct ComposerSendPressTests {
         button.action = #selector(TurnsOff.pressed(_:))
         button.isTinted = true
 
-        // Act
         let answered = button.accessibilityPerformPress()
         let duringAnswer = (presses: target.presses, enabled: button.isAccessibilityEnabled())
         await Task.yield()
 
-        // Assert
         #expect(answered)
         #expect(duringAnswer.presses == 0 && duringAnswer.enabled)
         #expect(target.presses == 1)
@@ -51,16 +48,13 @@ struct ComposerSendPressTests {
 
     /// A Send that cannot send answers no and runs nothing.
     @Test func aSendThatCannotSendRefusesThePress() {
-        // Arrange
         let button = ComposerSendButton()
         let target = TurnsOff()
         button.target = target
         button.action = #selector(TurnsOff.pressed(_:))
 
-        // Act
         let answered = button.accessibilityPerformPress()
 
-        // Assert
         #expect(!answered)
         #expect(target.presses == 0)
     }
@@ -69,7 +63,6 @@ struct ComposerSendPressTests {
     /// VoiceOver set it), Send's accessibility press sends that text and answers that it acted.
     @Test(arguments: [false, true])
     func theBoxsSendAnswersAPress(setAsValue: Bool) async {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture)
         let view = fixture.controller.textView
@@ -80,12 +73,10 @@ struct ComposerSendPressTests {
         }
         let couldSend = surface.sendButton.isAccessibilityEnabled()
 
-        // Act
         let answered = surface.sendButton.accessibilityPerformPress()
         await Task.yield()
         await fixture.controller.sendsSettled()
 
-        // Assert
         #expect(couldSend)
         #expect(answered)
         #expect(ComposerSendQueueTests.bodies(fixture) == ["set from outside"])

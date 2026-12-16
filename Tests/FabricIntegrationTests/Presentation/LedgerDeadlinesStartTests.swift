@@ -23,7 +23,6 @@ struct LedgerDeadlinesStartTests {
     /// final segment, up to one long poll later.
     @Test
     func aRingInTheFirstSegmentCommittedBeforeTheTimerRanStillReAlertsAndEndsOnTime() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.reconciler.prepare()
         fixture.homeserver.set(RingMatrixTests.start)
@@ -43,10 +42,8 @@ struct LedgerDeadlinesStartTests {
         let identifier = try await fixture.ringIdentifier()
         let end = try #require(try await rig.ring()?.endsAt)
 
-        // Act
         try await rig.advance(by: RingMatrixTests.start.duration(to: end))
 
-        // Assert
         let state = try fixture.center.state()
         #expect(RingMatrixTests.start.duration(to: end) == .seconds(29))
         #expect(state.adds(of: identifier).count == 2)
@@ -63,7 +60,6 @@ struct LedgerDeadlinesStartTests {
     /// the latch alone would never resume rings, and the ring would ring on with no deadline.
     @Test
     func aRunAfterOneThatFailedBeforeTheFirstSegmentResumesRingsAtALaterFinalSegment() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.reconciler.prepare()
         fixture.homeserver.set(RingMatrixTests.start)
@@ -96,10 +92,8 @@ struct LedgerDeadlinesStartTests {
         let identifier = try await fixture.ringIdentifier()
         let end = try #require(try await rig.ring()?.endsAt)
 
-        // Act
         try await rig.advance(by: RingMatrixTests.start.duration(to: end))
 
-        // Assert
         let state = try fixture.center.state()
         #expect(firstRun.failed)
         #expect(firstRun.commits == 1)
@@ -117,7 +111,6 @@ struct LedgerDeadlinesStartTests {
     /// that did not read the latch it found set, would never resume rings, and the ring would ring on with no deadline.
     @Test
     func aRunAfterOneThatFailedResumesRingsAtAFinalSegmentCommittedBetweenTheRuns() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.reconciler.prepare()
         fixture.homeserver.set(RingMatrixTests.start)
@@ -153,10 +146,8 @@ struct LedgerDeadlinesStartTests {
         let identifier = try await fixture.ringIdentifier()
         let end = try #require(try await rig.ring()?.endsAt)
 
-        // Act
         try await rig.advance(by: RingMatrixTests.start.duration(to: end))
 
-        // Assert
         let state = try fixture.center.state()
         #expect(firstRun.failed)
         #expect(firstRun.commits == 1)

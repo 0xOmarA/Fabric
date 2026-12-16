@@ -31,7 +31,6 @@ extension PlatformChecks {
         /// that is active is the owner's: the driver never switches it, so the Do Not Disturb trials are left out and
         /// that is recorded (`focusAtStart`, `doNotDisturb`), while the controls and quiet delivery still run.
         @Test(.opensSystemSettingsOrControlCenter, .showsSystemNotificationUI, .registersABackgroundItem, .takesFocus) func focusAndQuietDeliveryAreRecordedForBothRoles() async throws {
-            // Arrange
             let facts = try FactRecord("PN-M6")
             _ = try await bundle.startBothRoles()
             let focusAtStart = try facts.note("focusAtStart", driver.readFocus())
@@ -43,7 +42,6 @@ extension PlatformChecks {
                         driver: driver))
             }
 
-            // Act
             let doNotDisturb = try await facts.note("doNotDisturb", doNotDisturbTrials(from: focusAtStart))
             let styleNone = try driver.change(.setNotificationSetting(app: bundle.appReference, setting: .alertStyle(.none)))
             let soundOff = try driver.change(.setNotificationSetting(app: bundle.appReference, setting: .playSound(.off)))
@@ -57,7 +55,6 @@ extension PlatformChecks {
             let restored = try facts.note("restore", driver.restoreAll())
             try facts.finish()
 
-            // Assert
             #expect(controls.allSatisfy { $0.banner != .notSeen })
             #expect(doNotDisturb.isConsistent(with: focusAtStart))
             #expect(styleNone.current == .notification(app: bundle.appReference, setting: .alertStyle(.none)))
@@ -89,7 +86,6 @@ extension PlatformChecks {
         /// records whether `deliveredNotifications()` still lists it afterwards (either answer is designed). The banner
         /// must be seen, or its disappearance would prove nothing.
         @Test(.opensSystemSettingsOrControlCenter, .showsSystemNotificationUI, .registersABackgroundItem, .takesFocus) func deliveredListAfterTheBannerWithNotificationCenterOffIsRecorded() async throws {
-            // Arrange
             let facts = try FactRecord("W0-10")
             _ = try await bundle.startBothRoles()
             let off = try facts.note(
@@ -97,7 +93,6 @@ extension PlatformChecks {
                 driver.change(.setNotificationSetting(app: bundle.appReference, setting: .showInNotificationCenter(.off))))
             let identifier = bundle.notification("pn-m7")
 
-            // Act
             let post = try await bundle.perform("post", on: .agent, argument: identifier)
             let banner = try facts.note("banner", driver.sighting(bundle.match(identifier), scope: .banner, timeout: .seconds(10)))
             let disappearance = try facts.note(
@@ -107,7 +102,6 @@ extension PlatformChecks {
             let restored = try facts.note("restore", driver.restoreAll())
             try facts.finish()
 
-            // Assert
             #expect(off.current == .notification(app: bundle.appReference, setting: .showInNotificationCenter(.off)))
             #expect(try post.value("outcome") == "posted")
             #expect(banner != .notSeen)

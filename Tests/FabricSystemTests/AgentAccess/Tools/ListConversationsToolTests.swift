@@ -15,7 +15,6 @@ struct ListConversationsToolTests {
     /// `filter: direct` none of them; `query` with the separated room's name finds that room alone.
     @Test func listConversationsPutsInvitesFirstAndPreviewsTheLatestMessage() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let world = kit.world
             let body = kit.rig.tenant.name("Latest words")
             var created: RoomId?
@@ -35,7 +34,6 @@ struct ListConversationsToolTests {
             }
             let client = try await kit.client(.read)
 
-            // Act
             let all = try await client.callTool("list_conversations", arguments: [:]).member("structured").member("conversations").elements()
             let invites = try await client.callTool("list_conversations", arguments: ["filter": "invites"]).member("structured").member("conversations")
                 .elements()
@@ -48,7 +46,6 @@ struct ListConversationsToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             let ids = try all.map { try $0.decode(RoomId.self, at: "id") }
             #expect(ids.first == invitation)
             #expect(Set(ids.dropFirst()) == Set([world.plainRoom, world.separatedRoom] + world.scratchRooms))

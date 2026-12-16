@@ -27,7 +27,6 @@ struct ModerationIntegrationTests {
     /// list is empty, and Bob's own join is accepted, so the server reads him as joined again.
     @Test func banThenUnbanThroughTheBackendLetsTheUserRejoin() async throws {
         try await GuestScenario.with(InstanceVariant(suite: "moderation")) { @MainActor scenario in
-            // Arrange
             let alice = try await scenario.instance.registerUser(prefix: "alice")
             let bob = try await scenario.instance.registerUser(prefix: "bob")
             let room = try await Self.publicRoom(by: alice, in: scenario)
@@ -40,7 +39,6 @@ struct ModerationIntegrationTests {
             let moderation = RoomModeration(user: alice.userID, commands: owner.submitter, readers: owner.readers)
             let facts = RoomFacts(account: alice.userID)
 
-            // Act
             try await moderation.moderate(bob.userID, .ban, reason: .stated("spam"), in: room)
             _ = try await Self.membership(of: bob.userID, in: room, is: .ban, readBy: alice.userID, in: owner)
             let banned = try await owner.readers.read { snapshot throws(StoreFailure) in
@@ -56,7 +54,6 @@ struct ModerationIntegrationTests {
             await runtime.quit(.terminating)
             await running.value
 
-            // Assert
             #expect(banned.members.map(\.user) == [bob.userID])
             #expect(banned.members.map(\.reason) == [.stated("spam")])
             #expect(banned.members.map(\.bannedBy) == [alice.userID])

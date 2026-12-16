@@ -31,7 +31,6 @@ struct LaggingDepartureSessionTests {
     /// member index and the room's session is retiring; a member read planned before the delta and answered after it with
     /// Alice joined leaves it retiring.
     @Test func aLeaveOnlyTheTimelineCarriesRetiresTheRoomsSession() async throws {
-        // Arrange
         let local = try await Self.joined()
         try await Self.storeSession(local)
         let early = try await Self.plannedMemberRead(local)
@@ -39,14 +38,12 @@ struct LaggingDepartureSessionTests {
         local.server.answer(
             since: "s2", with: .body(SyntheticSync.response(nextBatch: "s3", joined: [SyntheticSync.room(Self.room, state: [], timeline: [leave])])))
 
-        // Act
         try await local.apply(through: "s3")
         let retirement = try await Self.retirement(local)
         let joined = try await Self.joinedMembers(local)
         try await Self.answer(early, local)
         let afterTheRead = try await Self.retirement(local)
 
-        // Assert
         #expect(retirement == .retiring)
         #expect(joined == 2)
         #expect(afterTheRead == .retiring)
@@ -55,7 +52,6 @@ struct LaggingDepartureSessionTests {
     /// The delta to `s3` carries a guest's join in its timeline and a `state_after` without it: a join takes nobody out of
     /// the room's key recipients, so the session stays active (the share waits for the room's refresh instead, DC 6.10).
     @Test func aJoinOnlyTheTimelineCarriesKeepsTheRoomsSession() async throws {
-        // Arrange
         let local = try await Self.joined()
         try await Self.storeSession(local)
         let guest = "@guest:example.org"
@@ -63,12 +59,10 @@ struct LaggingDepartureSessionTests {
         local.server.answer(
             since: "s2", with: .body(SyntheticSync.response(nextBatch: "s3", joined: [SyntheticSync.room(Self.room, state: [], timeline: [join])])))
 
-        // Act
         try await local.apply(through: "s3")
         let retirement = try await Self.retirement(local)
         let coverage = try await Self.coverage(local)
 
-        // Assert
         #expect(retirement == .active)
         #expect(coverage == "1|3")
     }

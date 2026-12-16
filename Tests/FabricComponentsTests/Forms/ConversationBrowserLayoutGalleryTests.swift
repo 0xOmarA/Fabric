@@ -10,7 +10,6 @@ struct ConversationBrowserLayoutGalleryTests {
     func theHeaderAndActionStayVisibleAboveAndBelowTheScrollableBody(
         appearance: ComponentGalleryAppearance, compact: Bool
     ) throws {
-        // Arrange
         let surface = AppKitFormSurface(radius: 0) { _ in (.windowBackgroundColor, nil, nil) }
         let heading = NSTextField(labelWithString: compact ? "Browse Public Rooms" : "Release planning")
         heading.font = .boldSystemFont(ofSize: 17)
@@ -39,7 +38,6 @@ struct ConversationBrowserLayoutGalleryTests {
             surface.heightAnchor.constraint(equalToConstant: size.height),
         ])
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in surface })
         try GalleryOutput.frames.save(bitmap, as: "fabric-conversation-browser-\(compact)-\(appearance)")
         let headerFrame = header.frame
@@ -47,7 +45,6 @@ struct ConversationBrowserLayoutGalleryTests {
         let last = try #require(lines.last)
         _ = last.scrollToVisible(last.bounds)
 
-        // Assert
         #expect(headerFrame.maxY == scroll.frame.minY)
         #expect(bandFrame.minY == scroll.frame.maxY)
         #expect(bandFrame.maxY == size.height)

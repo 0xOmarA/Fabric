@@ -22,7 +22,6 @@ struct KitCoverageTests {
     /// one a registered kind declares its readings return, has a destination and an answer `answerNeedsUser` carries out,
     /// over samples that read back as every `ParkCase` and, for a document that needs attention, every `DocumentCase`.
     @Test func kitCoversEveryGateCaseEventKindAndLeaf() throws {
-        // Arrange
         let catalog = try AccessCatalog(entries: AccessCatalog.productionEntries + FixtureCatalog.entries)
         let fixtures = try AccessCatalog(entries: FixtureCatalog.entries)
         let table = try AgentAccessKinds.table()
@@ -32,7 +31,6 @@ struct KitCoverageTests {
             if case .documentNeedsAttention(let key) = reason { DocumentCase(key) } else { nil }
         }
 
-        // Act
         var gaps = KitCoverage.gateCasesWithoutAFixture(declaredByFixtures: Set(fixtures.descriptors.flatMap(GateCase.declared(by:))))
         for tool in catalog.descriptors {
             gaps += KitCoverage.gatesWithoutAWitness(of: tool.name.rawValue) { try GateWitness.witnesses(of: tool) }
@@ -43,7 +41,6 @@ struct KitCoverageTests {
         gaps += KitCoverage.sourcesWithoutAKind(catalog.eventKinds.map(\.arrivals.sources))
         gaps += KitCoverage.reasonsWithoutARoute(try KitCoverage.parkedStatuses() + KitCoverage.declaredStatuses(table.needsUserReasons), kinds: kinds)
 
-        // Assert
         #expect(Set(gaps).subtracting(KitCoverage.owed).map(\.description).sorted() == [])
         #expect(!catalog.eventKinds.isEmpty)
         #expect(try KitCoverage.parkedStatuses().contains { if case .needsUser = $0.status { true } else { false } })
@@ -59,7 +56,6 @@ struct KitCoverageTests {
     /// the test host resolves, so only the answer is a hole, and a record answered by a registered kind has none), and a kind declaring its own park's reason answered through
     /// the sheet of a park that does not wait for the user.
     @Test func eachCoverageCheckFindsItsHole() throws {
-        // Arrange
         let declared = Set(GateCase.allCases).subtracting([.pendingInvite])
         let unreachable: () throws -> [GateWitness] = { [.power("ban"), .membership([])] }
         let schema = try Self.view(["type": "object", "properties": ["shape": ["type": "array"], "text": ["type": "string"]], "required": ["shape", "text"]])
@@ -70,7 +66,6 @@ struct KitCoverageTests {
         let confirmed = RecordNeedsUser(wait: .forYouInFabric, sentence: "Kit record.", sheet: RecordSheetName("verification"), answer: CommandKindID("kit.confirm"))
         let ownPark = OwnParkNeedsUser(wait: WaitReasonName("kit_own_park"), sentence: "Kit park.", answer: .signedOut)
 
-        // Act
         let gates = KitCoverage.gateCasesWithoutAFixture(declaredByFixtures: declared)
         let witnesses = KitCoverage.gatesWithoutAWitness(of: "kit_tool", unreachable)
         let actions = try KitCoverage.misclassifiedActions { _ in .universal }
@@ -83,7 +78,6 @@ struct KitCoverageTests {
             try KitCoverage.declaredStatuses([CommandKindID("kit.kind"): [.record(confirmed)]]), kinds: [confirmed.answer])
         let ownParks = KitCoverage.reasonsWithoutARoute(try KitCoverage.declaredStatuses([CommandKindID("kit.kind"): [.ownPark(ownPark)]]), kinds: [])
 
-        // Assert
         #expect(gates == [.gateCaseWithoutFixture(.pendingInvite)])
         #expect(witnesses == [.gateWithoutWitness(tool: "kit_tool", gate: "membership()")])
         #expect(actions.contains(.actionMisclassified("searchUsers as universal")))

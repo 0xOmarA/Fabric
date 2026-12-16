@@ -20,16 +20,13 @@ struct AccountPolicyRuntimeTests {
     /// `m.3pid_changes: false`: adding and removing a contact end without `POST /account/3pid/add` or `/delete`.
     @Test func threePidAddIsRefusedWithoutARequestWhenTheServerDisallowsIt() async throws {
         try await AccountPolicyRun.with(capabilities: ["m.3pid_changes": ["enabled": false]]) { run in
-            // Arrange
             let add = AdministrativeContactOperation.add(ValidatedContact(sid: "no-such-session", clientSecret: "secret123"))
             let remove = AdministrativeContactOperation.remove(medium: .email, address: "alice@example.org")
 
-            // Act
             let added = await run.operations.run(add, responder: CancellingSheet())
             let removed = await run.operations.run(remove, responder: CancellingSheet())
             let requests = try await run.requests { $0.path.hasPrefix("/_matrix/client/v3/account/3pid") }
 
-            // Assert
             #expect(added == .ended(.failed(.notPermittedByServer)))
             #expect(removed == .ended(.failed(.notPermittedByServer)))
             #expect(requests.isEmpty)
@@ -40,18 +37,15 @@ struct AccountPolicyRuntimeTests {
     /// display name edit reaches tuwunel and is stored there.
     @Test func profileEditOfAServerManagedFieldSendsNothing() async throws {
         try await AccountPolicyRun.with(capabilities: ["m.profile_fields": ["enabled": true, "disallowed": ["avatar_url"]]]) { run in
-            // Arrange
             let avatar = ProfileEditOperation.set(field: "avatar_url", value: "mxc://example.org/managed")
             let name = ProfileEditOperation.set(field: "displayname", value: "Policy Alice")
 
-            // Act
             let avatarEnd = await run.operations.run(avatar, responder: CancellingSheet())
             let nameEnd = await run.operations.run(name, responder: CancellingSheet())
             let avatarPuts = try await run.profileRequests("PUT", field: "avatar_url")
             let namePuts = try await run.profileRequests("PUT", field: "displayname")
             let stored = try await run.profileText("displayname", of: run.user)
 
-            // Assert
             #expect(avatarEnd == .ended(.failed(.notPermittedByServer)))
             #expect(nameEnd == .ended(.succeeded))
             #expect(avatarPuts.isEmpty)
@@ -63,14 +57,11 @@ struct AccountPolicyRuntimeTests {
     /// Without `m.account_moderation` the administrator's lock of bob is withheld: no `PUT /admin/lock/{userId}`.
     @Test func adminLockIsWithheldWithoutModerationCapability() async throws {
         try await AccountPolicyRun.with(capabilities: [:], signedIn: .administrator) { run in
-            // Arrange
             let bob = try await run.scenario.instance.registerUser(prefix: "bob")
 
-            // Act
             let end = await run.operations.run(AdminModerationOperation(user: bob.userID, action: .lock(.on)), responder: CancellingSheet())
             let locks = try await run.requests { $0.path.contains("/admin/lock/") }
 
-            // Assert
             #expect(end == .ended(.failed(.notPermittedByServer)))
             #expect(locks.isEmpty)
         }
@@ -79,15 +70,12 @@ struct AccountPolicyRuntimeTests {
     /// With `m.account_moderation: {lock: true}` the same lock reaches tuwunel, which then reports bob locked.
     @Test func adminLockSucceedsWhenTheCapabilityGrantsIt() async throws {
         try await AccountPolicyRun.with(capabilities: ["m.account_moderation": ["lock": true]], signedIn: .administrator) { run in
-            // Arrange
             let bob = try await run.scenario.instance.registerUser(prefix: "bob")
 
-            // Act
             let end = await run.operations.run(AdminModerationOperation(user: bob.userID, action: .lock(.on)), responder: CancellingSheet())
             let locks = try await run.requests { $0.method == "PUT" && $0.path.contains("/admin/lock/") }
             let locked = try await Self.locked(bob, readBy: run.user, in: run)
 
-            // Assert
             #expect(end == .ended(.succeeded))
             #expect(locks.map(\.status) == [200])
             #expect(locked == true)
@@ -99,15 +87,12 @@ struct AccountPolicyRuntimeTests {
     /// `POST /account/password`, which the capability does not govern.
     @Test func changePasswordWithheldWhenCapabilityDisabled() async throws {
         try await AccountPolicyRun.with(capabilities: ["m.change_password": ["enabled": false]]) { run in
-            // Arrange
             let change = ChangePasswordOperation(newPassword: try StrongPassword("A-new-password-for-alice-1"), otherSessions: .keep)
             let sheet = CancellingSheet()
 
-            // Act
             let end = await run.operations.run(change, responder: sheet)
             let changes = try await run.requests { $0.path == "/_matrix/client/v3/account/password" && $0.accessToken != nil }
 
-            // Assert
             #expect(end == .ended(.failed(.notPermittedByServer)))
             #expect(changes.isEmpty)
             #expect(sheet.asked == false)

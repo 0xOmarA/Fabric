@@ -13,7 +13,6 @@ struct OperationIndexTrimTests {
     /// With the index full, one more record leaves exactly 4,096 rows: the oldest is gone, the next oldest and the new
     /// one are kept.
     @Test func recordPastTheBoundDropsTheOldestRow() async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "agent-trim"))
         let file = try await SharedDatabase.open(paths.agentStore, kind: .agentStatus, modules: try SchemaModuleSet.agentStatus, profile: .host)
             .database
@@ -25,14 +24,12 @@ struct OperationIndexTrimTests {
             command: try CommandID(bytes: Array(repeating: 0xEE, count: 16)), account: try AccountKey("11111111111111111111111111111111"),
             tool: try CommandTag("send_message"))
 
-        // Act
         try await store.recordAccessOperation(newest)
         let count = try await file.read { txn throws(StoreFailure) in try txn.query(IndexRowCount.all, NoBindings()).first }
         let oldest = try await store.accessOperation(try FillIndex.command(1))
         let nextOldest = try await store.accessOperation(try FillIndex.command(2))
         let recorded = try await store.accessOperation(newest.command)
 
-        // Assert
         #expect(count == Int64(AgentStatusStore.retainedAccessOperations))
         #expect(oldest == nil)
         #expect(nextOldest?.tool.rawValue == "filled")

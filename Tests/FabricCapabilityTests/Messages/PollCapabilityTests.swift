@@ -48,7 +48,6 @@ struct PollCapabilityTests {
     @Test(arguments: HomeserverKind.allCases)
     func threePeopleVoteOneChangesAndTheEndIsFinalForEveryone(_ homeserver: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: homeserver) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob", extensions: CapabilityServer.mediaExtensions)
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let carol = try await scenario.server.registerUser(prefix: "carol")
@@ -64,7 +63,6 @@ struct PollCapabilityTests {
                 try await app.settle("the card shows the answers") { app.pollAnswers(poll).count == 3 }
             }
 
-            // Act
             try await aliceApp.vote("wed", in: poll)
             try await carolApp.vote("tue", in: poll)
             _ = try await bob.sendRoomEvent(type: "org.matrix.msc3381.poll.response", content: Self.response(to: poll, ["wed"]), to: room)
@@ -86,7 +84,6 @@ struct PollCapabilityTests {
             }
             let history = try await scenario.server.contentHistory(of: room, as: bob.account)
 
-            // Assert
             let responses = history.filter { $0.type == "org.matrix.msc3381.poll.response" }
             let ends = history.filter { $0.type == "org.matrix.msc3381.poll.end" }
             #expect(aliceApp.pollVotes(poll) == [0, 2, 1])
@@ -111,7 +108,6 @@ struct PollCapabilityTests {
     /// and shows the poll ended.
     @Test func voteAndEndInAnEncryptedRoomLeaveOnlyEncrypted() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(
                 prefix: "bob", extensions: CapabilityServer.crossSigningExtensions + CapabilityServer.mediaExtensions)
             try await bob.crossSignOwnDevice()
@@ -125,13 +121,11 @@ struct PollCapabilityTests {
             let poll = try await bob.sendRoomEvent(type: "org.matrix.msc3381.poll.start", content: Self.start, to: room)
             try await app.settle("the card shows the answers") { app.pollAnswers(poll).count == 3 }
 
-            // Act
             try await app.vote("wed", in: poll)
             try await app.settle("Alice's vote counted") { app.pollTally(poll)?.ownVote == .voted(["wed"]) }
             try await app.perform(.endPoll, on: poll)
             try await app.settle("the poll ended") { app.pollTally(poll)?.state != .open }
 
-            // Assert
             let atServer = try await scenario.server.contentHistory(of: room, as: bob.account).filter { $0.sender == alice.userID }
             let sealed = atServer.filter { $0.type == "m.room.encrypted" && $0.content["m.relates_to.event_id"] == poll.rawValue }
             let atNio = try await bob.roomEvents(in: room).filter { $0.sender == alice.userID && $0.type.hasPrefix("org.matrix.msc3381.poll.") }
@@ -149,7 +143,6 @@ struct PollCapabilityTests {
     /// the root), and no poll event of hers in the clear; nio decrypts both into her unstable poll starts.
     @Test func pollStartsAsAReplyAndInAThreadLeaveOnlyEncryptedWithTheirRelationInTheClear() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob", extensions: CapabilityServer.crossSigningExtensions)
             try await bob.crossSignOwnDevice()
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -163,7 +156,6 @@ struct PollCapabilityTests {
             let surface = try app.window.pane.composerSurface
             let composer = try #require(surface.composer)
 
-            // Act
             await app.act { _ = composer.beginReply(to: message, thread: .main) }
             try await app.choosePoll(in: surface)
             await app.type("Which place?", into: composer)
@@ -180,7 +172,6 @@ struct PollCapabilityTests {
                 ((try? await bob.roomEvents(in: room))?.filter { $0.sender == alice.userID && $0.type == "org.matrix.msc3381.poll.start" }.count ?? 0) == 2
             }
 
-            // Assert
             let atServer = try await scenario.server.contentHistory(of: room, as: bob.account).filter { $0.sender == alice.userID }
             let sealed = atServer.filter { $0.type == "m.room.encrypted" }
             let atNio = try await bob.roomEvents(in: room).filter { $0.sender == alice.userID && $0.type == "org.matrix.msc3381.poll.start" }
@@ -199,7 +190,6 @@ struct PollCapabilityTests {
     @Test(arguments: HomeserverKind.allCases)
     func pollFromTheAddMenuReachesTheServerAndIsVotedOn(_ homeserver: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: homeserver) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let carol = try await scenario.server.registerUser(prefix: "carol")
@@ -213,7 +203,6 @@ struct PollCapabilityTests {
             let surface = try aliceApp.window.pane.composerSurface
             let composer = try #require(surface.composer)
 
-            // Act
             try await aliceApp.choosePoll(in: surface)
             await aliceApp.type("Which day?", into: composer)
             await aliceApp.writeChoices(["Tuesday", "Wednesday"], in: surface)
@@ -227,7 +216,6 @@ struct PollCapabilityTests {
             try await carolApp.vote("answer-2", in: poll)
             try await aliceApp.settle("Carol's vote counted in Alice's card") { aliceApp.pollVotes(poll) == [0, 1] }
 
-            // Assert
             #expect(started.map(\.sender) == [alice.userID])
             #expect(started.first?.content["org.matrix.msc3381.poll.start.question.org.matrix.msc1767.text"] == "Which day?")
             #expect(started.first?.content["org.matrix.msc3381.poll.start.kind"] == "org.matrix.msc3381.poll.disclosed")
@@ -242,7 +230,6 @@ struct PollCapabilityTests {
     /// a room that takes it, it does.
     @Test func pollIsOfferedOnlyWhereTheRoomTakesThePollStart() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let open = try await bob.createRoom(named: "Crit", members: [alice])
@@ -252,13 +239,11 @@ struct PollCapabilityTests {
             _ = try await app.signIn(alice)
             let surface = try app.window.pane.composerSurface
 
-            // Act
             try await app.open(open)
             let inOpen = surface.addMenu().items.map(\.title)
             try await app.open(closed)
             try await app.settle("the room's power levels read") { !surface.addMenu().items.map(\.title).contains("Poll") }
 
-            // Assert
             #expect(inOpen.contains("Poll"))
             #expect(!surface.addMenu().items.map(\.title).contains("Poll"))
         }

@@ -10,18 +10,15 @@ import Testing
 struct RefusalLimitStorageTests {
     /// The limit comes back with the words, and alone when the server said none; the refusal still decodes.
     @Test func aRefusalKeepsItsLimitBesideItsWords() throws {
-        // Arrange
         let code = try ErrorCode("M_USER_LIMIT_EXCEEDED")
         let raisable = RefusalLimit(raisable: true, info: "https://example.org/plans")
         let hard = RefusalLimit(raisable: false, info: nil)
 
-        // Act
         let both = StoredReasonText.text(TerminalReason.rejected(code).jsonValue(saying: UserText("Too many rooms"), limit: raisable))
         let limitOnly = StoredReasonText.text(TerminalReason.rejected(code).jsonValue(saying: nil, limit: hard))
         let wordsOnly = StoredReasonText.text(TerminalReason.rejected(code).jsonValue(saying: UserText("Too many rooms")))
         let decoded = try TerminalReason(json: JSONDocument.parse(Array(both.utf8)).root)
 
-        // Assert
         #expect(TerminalReason.refusalLimit(stored: both) == raisable)
         #expect(TerminalReason.serverWords(stored: both) == UserText("Too many rooms"))
         #expect(TerminalReason.refusalLimit(stored: limitOnly) == hard)

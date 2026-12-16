@@ -23,7 +23,6 @@ struct ComposerPasteboardTests {
     /// A pill copied out of the composer is its display name in plain text (what Services and other apps receive) and
     /// a mention in Fabric's private type, which pastes back as the same pill.
     @Test func pillSurvivesServicesAndPasteboardRoundTrip() throws {
-        // Arrange
         let pasteboard = TestPasteboard()
         let source = ComposerHarness()
         source.type("ask ")
@@ -31,7 +30,6 @@ struct ComposerPasteboardTests {
         source.view.setSelectedRange(NSRange(location: 0, length: 5))
         let target = ComposerHarness()
 
-        // Act
         pasteboard.board.clearContents()
         _ = source.view.writeSelection(to: pasteboard.board, types: source.view.writablePasteboardTypes)
         let plain = pasteboard.board.string(forType: .string)
@@ -40,44 +38,37 @@ struct ComposerPasteboardTests {
         let html = try #require(target.actions.htmlToParse.first)
         target.view.insert(RichContent.document(html: html))
 
-        // Assert
         #expect(plain == "ask Alice")
         #expect(target.view.document == RichDocument(blocks: [.paragraph([.text("ask "), .mention(.user(ComposerFixture.alice), [.text("Alice")])])]))
     }
 
     /// A pill archives and unarchives with secure coding, target and display text intact.
     @Test func pillArchivesWithSecureCoding() throws {
-        // Arrange
         let room = try RoomId("!room:example.org")
         let target = MentionTarget.event(.id(room), try EventId("$e"), via: [try ServerName("example.org")])
         let document = RichDocument(blocks: [.paragraph([.mention(target, [.text("that")])])])
         let pill = ComposerSerializer.attributedString(from: document, typography: .standard)
         let classes: [AnyClass] = [NSAttributedString.self, NSTextAttachment.self, NSFont.self, NSColor.self, NSParagraphStyle.self]
 
-        // Act
         let data = try NSKeyedArchiver.archivedData(withRootObject: pill, requiringSecureCoding: true)
         let restored = try #require(try NSKeyedUnarchiver.unarchivedObject(ofClasses: classes, from: data) as? NSAttributedString)
 
-        // Assert
         #expect(ComposerSerializer.document(from: restored) == document)
     }
 
     /// Plain text is read as Markdown, as Slack reads a paste, inside a code span stays as typed, and text above 64 KiB is
     /// offered as a file instead.
     @Test func plainTextIsReadAsMarkdownAndLongTextIsOfferedAsAFile() {
-        // Arrange
         let harness = ComposerHarness()
         let coded = ComposerHarness()
         let long = String(repeating: "x", count: ComposerLimits.pasteAsFileThreshold + 1)
         coded.view.insert(RichDocument(blocks: [.paragraph([.styled(.code, [.text(UserText("a"))])])]))
         coded.view.setSelectedRange(NSRange(location: 0, length: 1))
 
-        // Act
         harness.view.paste(.plain("**bold** - no list"), changeCount: 1)
         harness.view.paste(.plain(long), changeCount: 2)
         coded.view.paste(.plain("**kept**"), changeCount: 3)
 
-        // Assert
         #expect(harness.text == "bold - no list")
         #expect(harness.actions.offeredFiles == [long])
         #expect(coded.text == "**kept**")
@@ -97,7 +88,6 @@ struct ComposerPasteboardTests {
 
     /// Command-V links selected text to a plain URL on a private pasteboard.
     @Test func pastingURLLinksSelectedText() {
-        // Arrange
         let pasteboard = TestPasteboard()
         pasteboard.board.clearContents()
         pasteboard.board.setString("https://example.org", forType: .string)
@@ -107,10 +97,8 @@ struct ComposerPasteboardTests {
         keyboard.type("read this")
         keyboard.select(NSRange(location: 5, length: 4))
 
-        // Act
         let handled = keyboard.shortcut("v", keyCode: 9, [.command])
 
-        // Assert
         #expect(handled)
         #expect(keyboard.view.string == "read this")
         #expect(keyboard.view.formatsCoveringSelection().contains(.link))
@@ -119,7 +107,6 @@ struct ComposerPasteboardTests {
 
     /// Slack's Paste and Match Style chord reads the plain text even when the private board contains HTML.
     @Test func pasteAndMatchStyleUsesSlackKeys() {
-        // Arrange
         let pasteboard = TestPasteboard()
         pasteboard.board.clearContents()
         pasteboard.board.setString("<strong>plain words</strong>", forType: .html)
@@ -128,10 +115,8 @@ struct ComposerPasteboardTests {
         defer { keyboard.close() }
         keyboard.view.pasteboardForReading = { pasteboard.board }
 
-        // Act
         let handled = keyboard.shortcut("v", keyCode: 9, [.command, .shift])
 
-        // Assert
         #expect(handled)
         #expect(keyboard.document == RichDocument(blocks: [.paragraph([.text("plain words")])]))
         #expect(keyboard.actions.htmlToParse.isEmpty)
@@ -139,22 +124,18 @@ struct ComposerPasteboardTests {
 
     /// RTF is mapped onto the composer's subset: bold stays bold, fonts and colours go.
     @Test func rtfIsMappedOntoTheSubset() throws {
-        // Arrange
         let harness = ComposerHarness()
         let rich = NSMutableAttributedString(string: "plain ", attributes: [.font: NSFont(name: "Helvetica", size: 30) ?? NSFont.systemFont(ofSize: 30), .foregroundColor: NSColor.red])
         rich.append(NSAttributedString(string: "strong", attributes: [.font: NSFont.boldSystemFont(ofSize: 9)]))
         let rtf = try #require(rich.rtf(from: NSRange(location: 0, length: rich.length)))
 
-        // Act
         harness.view.paste(.rtf(rtf), changeCount: 1)
 
-        // Assert
         #expect(harness.view.document == RichDocument(blocks: [.paragraph([.text("plain "), .styled(.bold, [.text("strong")])])]))
     }
 
     /// Files pasted become attachments, reported with the pasteboard's change count; HTML is handed over for parsing.
     @Test func filesBecomeAttachmentsAndHTMLIsParsedOffMain() {
-        // Arrange
         let pasteboard = TestPasteboard()
         let harness = ComposerHarness()
         let file = URL(filePath: "/Users/Shared/report.pdf")
@@ -166,11 +147,9 @@ struct ComposerPasteboardTests {
         pasteboard.board.setString("hi", forType: .string)
         let html = ComposerPasteboard.content(of: pasteboard.board)
 
-        // Act
         harness.view.paste(files, changeCount: 7)
         harness.view.paste(html, changeCount: 8)
 
-        // Assert
         #expect(harness.actions.attachmentPastes == [AttachmentPaste(attachments: [.file(file)], changeCount: 7)])
         #expect(harness.actions.htmlToParse == ["<b>hi</b>"])
         #expect(harness.text.isEmpty)
@@ -178,14 +157,12 @@ struct ComposerPasteboardTests {
 
     @Test(arguments: ["x", "longer replacement", "**yes**"])
     func redoOfPasteLeavesACaretAfterTheReplacement(_ replacement: String) {
-        // Arrange
         let keyboard = ComposerKeyboard()
         defer { keyboard.close() }
         keyboard.type("The original date")
         let selection = NSRange(location: 4, length: 8)
         keyboard.select(selection)
 
-        // Act
         keyboard.view.paste(.plain(replacement), changeCount: 1)
         let after = keyboard.view.selectedRange()
         let text = keyboard.view.string
@@ -195,7 +172,6 @@ struct ComposerPasteboardTests {
         let redone = keyboard.view.selectedRange()
         keyboard.type("!")
 
-        // Assert
         #expect(restored == selection)
         #expect(redone == after)
         #expect(keyboard.view.string == text.replacingOccurrences(of: " date", with: "! date"))
@@ -203,7 +179,6 @@ struct ComposerPasteboardTests {
 
     @Test(arguments: [ComposerFormat.bold, .italic, .strikethrough, .underline, .inlineCode])
     func inlineTogglesAreReversibleAcrossParagraphs(_ format: ComposerFormat) {
-        // Arrange
         let keyboard = ComposerKeyboard()
         defer { keyboard.close() }
         keyboard.view.paste(.plain("First\r\nSecond\r\n\r\nThird"), changeCount: 1)
@@ -211,12 +186,10 @@ struct ComposerPasteboardTests {
         keyboard.select(all)
         let original = keyboard.document
 
-        // Act
         keyboard.view.applyFormat(format, sender: nil)
         let active = keyboard.view.formatsCoveringSelection()
         keyboard.view.applyFormat(format, sender: nil)
 
-        // Assert
         #expect(active.contains(format))
         #expect(!keyboard.view.formatsCoveringSelection().contains(format))
         #expect(keyboard.view.selectedRange() == all)
@@ -225,7 +198,6 @@ struct ComposerPasteboardTests {
 
     @Test(arguments: ["- one\n- two", "> one\n> two", "```swift\nlet x = 5\n```"])
     func pastedBlocksKeepBothNeighboursOutsideTheBlock(_ input: String) throws {
-        // Arrange
         let keyboard = ComposerKeyboard()
         defer { keyboard.close() }
         keyboard.type("BeforeXafter")
@@ -233,7 +205,6 @@ struct ComposerPasteboardTests {
         keyboard.select(selected)
         let block = try #require(MarkdownShortcuts.document(pasting: input, settings: .standard))
 
-        // Act
         keyboard.view.paste(.plain(input), changeCount: 1)
         let pasted = keyboard.document
         keyboard.view.undoManager?.undo()
@@ -241,7 +212,6 @@ struct ComposerPasteboardTests {
         keyboard.view.undoManager?.redo()
         keyboard.type("!")
 
-        // Assert
         #expect(pasted.blocks == [.paragraph([.text("Before")])] + block.blocks + [.paragraph([.text("after")])])
         #expect(restored == selected)
         #expect(keyboard.document.blocks.last == .paragraph([.text("!after")]))
@@ -249,7 +219,6 @@ struct ComposerPasteboardTests {
 
     @Test(arguments: ["> old", "1. old\n2. item", "```js\nold\n```"])
     func replacingAnEntireMixedDraftDoesNotInheritTheFirstBlock(_ prefix: String) throws {
-        // Arrange
         let keyboard = ComposerKeyboard()
         defer { keyboard.close() }
         keyboard.view.paste(.plain(prefix + "\n\nFooter"), changeCount: 1)
@@ -258,7 +227,6 @@ struct ComposerPasteboardTests {
         keyboard.select(selection)
         let list = "- Fresh\n- List"
 
-        // Act
         keyboard.view.paste(.plain(list), changeCount: 2)
         let pasted = keyboard.document
         keyboard.view.undoManager?.undo()
@@ -266,7 +234,6 @@ struct ComposerPasteboardTests {
         let selected = keyboard.view.selectedRange()
         keyboard.type("New message")
 
-        // Assert
         #expect(pasted == MarkdownShortcuts.document(pasting: list, settings: .standard))
         #expect(restored == original)
         #expect(selected == selection)

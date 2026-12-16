@@ -10,16 +10,13 @@ struct QueryValueTests {
     /// Q10, each form: `me` (without case), a user ID, `@local`, a quoted or bare display name; quotes make a
     /// name of anything. Fails if `from:"me"` reads as the account's user or `@alice` as a name.
     @Test func peopleValuesReadEveryForm() throws {
-        // Arrange
         let texts = [
             "from:me", "from:ME", #"from:"me""#, "from:@alice:example.org", "from:@alice", #"from:"Ava Chen""#,
             "from:Ava", "with:@bob", "mentions:me", "from:@", "from:@:x", #"from:"@alice""#,
         ]
 
-        // Act
         let filters = try texts.map { Clause.onlyFilter(of: try LanguageFixture.parse($0)) }
 
-        // Assert
         #expect(filters == [
             .from(.me), .from(.me), .from(.name("me")), .from(.userID("@alice:example.org")), .from(.localpart("alice")),
             .from(.name("Ava Chen")), .from(.name("Ava")), .with(.localpart("bob")), .mentions(.me), .from(.name("@")),
@@ -30,16 +27,13 @@ struct QueryValueTests {
     /// Q11, each form: `#alias`, `#alias:server`, a room ID with or without a server, `@person`, a quoted or bare
     /// name. Fails if `in:@bob` is read as a conversation named "@bob" or `#a:server` loses its server.
     @Test func conversationValuesReadEveryForm() throws {
-        // Arrange
         let texts = [
             "in:#design-review", "in:#design-review:example.org", "in:!abc:example.org", "in:!abc", "in:@bob",
             "in:@bob:example.org", #"in:"Design Review""#, "in:general", "in:#", ##"in:"#general""##,
         ]
 
-        // Act
         let filters = try texts.map { Clause.onlyFilter(of: try LanguageFixture.parse($0)) }
 
-        // Assert
         #expect(filters == [
             .inConversation(.alias("#design-review")), .inConversation(.alias("#design-review:example.org")),
             .inConversation(.roomID("!abc:example.org")), .inConversation(.roomID("!abc")),
@@ -53,16 +47,13 @@ struct QueryValueTests {
     /// engine to fold); anything else unreadable, with its diagnostic. Fails if a value is missing or an unknown
     /// value is dropped instead of unresolved (Q6).
     @Test func hasValuesReadTheTable() throws {
-        // Arrange
         let texts = [
             "has:link", "has:FILE", "has:image", "has:video", "has:audio", "has:poll", "has:location", "has:pin",
             "has:reaction", "has::eyes:", "has:👍", "has:👍🏽", "has:sparkles", "has:::",
         ]
 
-        // Act
         let queries = try texts.map(LanguageFixture.parse)
 
-        // Assert
         #expect(queries.map(Clause.onlyFilter) == [
             .has(.link), .has(.file), .has(.image), .has(.video), .has(.audio), .has(.poll), .has(.location), .has(.pin),
             .has(.reaction), .has(.emoji(.shortcode("eyes"))), .has(.emoji(.character("👍"))),
@@ -76,16 +67,13 @@ struct QueryValueTests {
     /// Fails if `type:pdf,key` keeps one entry, `type:.PDF` keeps its dot or capitals, or `is:` drops an unknown
     /// value.
     @Test func hasmyIsAndTypeValues() throws {
-        // Arrange
         let texts = [
             "hasmy::eyes:", "hasmy:link", "is:thread", "is:DM", "is:open", "type:pdfs", "type:pdf,key", "type:.PDF",
             "type:images,pdf,", "type:@@", "type:,",
         ]
 
-        // Act
         let filters = try texts.map { Clause.onlyFilter(of: try LanguageFixture.parse($0)) }
 
-        // Assert
         #expect(filters == [
             .hasMine(.emoji(.shortcode("eyes"))), .hasMine(.unreadable("link")), .state(.thread), .state(.dm),
             .state(.unreadable("open")), .fileType([.kind(.pdfs)]),
@@ -97,13 +85,10 @@ struct QueryValueTests {
     /// Q13: `to:`, `creator:`, `is:saved` and `has:star` are text, each with its hint for the panel, excluded or
     /// not. Fails if one becomes a filter (Fabric has no counterpart) or is dropped.
     @Test func modifiersFabricDoesNotHaveAreTextWithAHint() throws {
-        // Arrange
         let text = "to:@bob creator:@ann is:saved has:STAR -to:me"
 
-        // Act
         let query = try LanguageFixture.parse(text)
 
-        // Assert
         #expect(query.meaning == [
             [Clause.word("to:@bob")], [Clause.word("creator:@ann")], [Clause.word("is:saved")], [Clause.word("has:STAR")],
             [Clause.word("to:me", excluded: true)],
@@ -119,15 +104,12 @@ struct QueryValueTests {
     /// conversations. Fails if an unknown person's filter is dropped (the search would then return everyone's
     /// messages) or an ambiguous name picks one of its people.
     @Test func resolverMarksUnresolvedFilters() async throws {
-        // Arrange
         let directory = try StandInSearchDirectory.sample()
         let query = try LanguageFixture.parse(
             #"from:@ann from:"Avva" from:"Ava Chen" in:Engineering in:Standup before:someday -from:@nobody in:@ann x OR with:me"#)
 
-        // Act
         let resolved = await query.resolved(by: directory)
 
-        // Assert
         let at = { (group: Int) in SearchClauseIndex(group: group, position: 0) }
         let person = StandInSearchDirectory.person
         let conversation = StandInSearchDirectory.conversation
@@ -146,15 +128,12 @@ struct QueryValueTests {
     /// repeated people joined (Q5), and dates as milliseconds with O2's bounds. Fails if a resolved value is lost,
     /// a star is lost, an exclusion moves, or a date bound includes its day.
     @Test func resolvedQueryBecomesTheReadersQuery() async throws {
-        // Arrange
         let directory = try StandInSearchDirectory.sample()
         let query = try LanguageFixture.parse(
             #"Deploy* -"marketing report" budget OR finance from:@ann from:me -in:Engineering before:2026-11-16 has::eyes: hasmy:👍 is:thread type:pdf,images"#)
 
-        // Act
         let structured = await query.resolved(by: directory).structured
 
-        // Assert
         let ann = try UserId("@ann:example.org")
         let me = try UserId("@me:example.org")
         let rooms: Set<RoomId> = [try RoomId("!api:example.org"), try RoomId("!web:example.org")]

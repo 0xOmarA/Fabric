@@ -22,28 +22,22 @@ struct SettingsCardRowPointerTests {
     /// only the row under it lights, both orders of AppKit's exits and enters, light and dark.
     @Test(arguments: PointerPath.Order.allCases, [NSAppearance.Name.aqua, .darkAqua])
     func onlyTheDeviceUnderThePointerLights(order: PointerPath.Order, appearance: NSAppearance.Name) async throws {
-        // Arrange
         let window = try await CardRowWindow(pane: .devices(count: 3), appearance: appearance, order: order)
 
-        // Act
         let pass = try window.passOverRows(stops: [1, 2, 0])
         window.close()
 
-        // Assert
         try Self.expectOnlyThePointedRowLit(pass, rows: 3)
     }
 
     /// Agents: the same pass over the apps card, whose first app is the request a notice named (the chosen row).
     @Test(arguments: PointerPath.Order.allCases, [NSAppearance.Name.aqua, .darkAqua])
     func onlyTheAppUnderThePointerLights(order: PointerPath.Order, appearance: NSAppearance.Name) async throws {
-        // Arrange
         let window = try await CardRowWindow(pane: .apps(count: 3), appearance: appearance, order: order)
 
-        // Act
         let pass = try window.passOverRows(stops: [1, 2, 0])
         window.close()
 
-        // Assert
         try Self.expectOnlyThePointedRowLit(pass, rows: 3)
     }
 
@@ -51,12 +45,10 @@ struct SettingsCardRowPointerTests {
     /// the row now under the pointer once AppKit sends the move it sends after a scroll, and puts out the one that
     /// scrolled away.
     @Test func scrollingUnderARestingPointerLightsTheDeviceNowUnderIt() async throws {
-        // Arrange
         let window = try await CardRowWindow(pane: .devices(count: 16), appearance: .aqua, order: .exitsFirst)
         let geometry = try window.geometry()
         let resting = geometry.pointer(of: 3)
 
-        // Act
         window.move(to: resting)
         let before = try window.read([geometry.probe(of: 3), geometry.probe(of: 4)])
         try window.scroll(by: geometry.pitch)
@@ -66,7 +58,6 @@ struct SettingsCardRowPointerTests {
         let rest = try window.drawn([.cardBackground], over: .clear)
         window.close()
 
-        // Assert
         #expect(CardRowWindow.near(before[0], hovered) && CardRowWindow.near(before[1], rest), "before the scroll: \(before)")
         #expect(CardRowWindow.near(after[0], hovered), "the row scrolled under the pointer: \(after[0]) against \(hovered)")
         #expect(CardRowWindow.near(after[1], rest), "the row scrolled away from the pointer: \(after[1]) against \(rest)")
@@ -76,13 +67,11 @@ struct SettingsCardRowPointerTests {
     /// Moving the pointer within one row changes nothing the pointer shows; moving to the next row is one change, from
     /// the hand to the hand. The counts are printed for the hand-in.
     @Test func movingWithinARowChangesNothing() async throws {
-        // Arrange
         let window = try await CardRowWindow(pane: .devices(count: 3), appearance: .aqua, order: .exitsFirst)
         let geometry = try window.geometry()
         window.move(to: geometry.pointer(of: 1))
         let start = window.shapes.count
 
-        // Act
         for step in 1...10 {
             window.move(to: CGPoint(x: geometry.pointer(of: 1).x + CGFloat(step) * 20, y: geometry.pointer(of: 1).y + CGFloat(step % 3) - 1))
         }
@@ -92,7 +81,6 @@ struct SettingsCardRowPointerTests {
         window.close()
         print("settings-card-row-cost: 10 moves within one row: \(within) pointer changes; one move to the next row: \(crossing)")
 
-        // Assert
         #expect(within == 0)
         #expect(crossing <= 2)
     }

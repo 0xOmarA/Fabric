@@ -30,14 +30,12 @@ struct UnreadSinceBarTests {
     /// saying 20 and the first unread message's time; the New line rests just under the bar in every update, the bar
     /// never covers it, and the unread-above pill, which would say the same, is not shown.
     @Test func theBarSaysHowManyAreNewAndSinceWhenWithTheNewLineUnderIt() async throws {
-        // Arrange
         let store = try await Self.storeReadUpTo("$m10")
         let window = TimelineWindow(store: store)
         let recorder = BarRecorder(window.timeline)
         window.timeline.onApplied = { recorder.record() }
         let model = window.model(of: Self.room, anchor: .readPosition)
 
-        // Act
         window.timeline.show(model, history: window.pagination)
         _ = await window.settle(model)
         let updates = recorder.updates
@@ -45,7 +43,6 @@ struct UnreadSinceBarTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(!updates.isEmpty)
         #expect(updates.allSatisfy { $0.words == expected }, "\(updates)")
         #expect(updates.allSatisfy { $0.lineOffset.map { abs($0 - Double(recorder.rest)) < 1 } == true }, "\(updates)")
@@ -59,7 +56,6 @@ struct UnreadSinceBarTests {
     /// conversation is short, all of it in one window as B46's, so its end asks for no newer rows; the choice arrives not
     /// yet placed before the list stands at its end, as in the failing run.
     @Test func aLateUnreadChoiceOnUnchangedRowsPlacesTheNewLine() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Bar", members: [ListsStore.alice])
         _ = try await store.sync(Array(Self.messages.prefix(80)))
@@ -78,7 +74,6 @@ struct UnreadSinceBarTests {
         let pending = model.needsOpeningUnreadPlacement
         let atEndState = model.openingStateForTests
 
-        // Act
         timeline.requestFrame()
         _ = await window.settle(model)
         let offset = timeline.table.rect(ofRow: marker).minY - timeline.scrollView.contentView.bounds.minY
@@ -88,7 +83,6 @@ struct UnreadSinceBarTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(pending, "the opening's unread choice waits to be placed: staged \(stagedState); at the end \(atEndState)")
         #expect(sameRows, "the rows are unchanged")
         #expect(atEnd < -100, "the list stood at its end with the New line above: \(atEnd)")
@@ -141,7 +135,6 @@ struct UnreadSinceBarTests {
     /// A41 covers a preceding wrapped message as a unit and releases it as soon as the reader scrolls; after the scroll only
     /// the band from the list's top to the bar's foot stays covered (N28F-4), and none while VoiceOver focuses a row.
     @Test func theNarrowUnreadLandingKeepsPrecedingWordsClearOfTheBar() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Bar", members: [ListsStore.alice])
         let words = String(repeating: "An earlier message wraps in the narrow pane. ", count: 8)
@@ -155,7 +148,6 @@ struct UnreadSinceBarTests {
         let model = window.model(of: Self.room, anchor: .readPosition)
         let lastRead = TimelineRowID.item(.event(try EventId("$m10")))
 
-        // Act
         timeline.show(model, history: window.pagination)
         _ = await window.settle(model)
         timeline.view.layoutSubtreeIfNeeded()
@@ -184,7 +176,6 @@ struct UnreadSinceBarTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(ink.contains { $0.intersects(cover) })
         #expect(shown && landing.previous && !landing.marker)
         #expect(landing.mask.height == frame.maxY - viewport.minY)
@@ -198,14 +189,12 @@ struct UnreadSinceBarTests {
 
     /// B-56 covers the read words even when a short unread tail makes the New line land further down.
     @Test func theUnreadBannerClearsItsBandWhenTheLiveEndLimitsTheLanding() async throws {
-        // Arrange
         let store = try await Self.storeReadUpTo("$m298")
         let window = TimelineWindow(store: store)
         window.window.setContentSize(CGSize(width: 456, height: 330))
         let timeline = window.timeline
         let model = window.model(of: Self.room, anchor: .readPosition)
 
-        // Act
         timeline.show(model, history: window.pagination)
         _ = await window.settle(model)
         window.layout()
@@ -225,7 +214,6 @@ struct UnreadSinceBarTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(atLiveEnd && bannerShown && markerOffset > 64)
         #expect(!markerCovered && coversGlass)
         #expect(!covered.isEmpty && drawn.isEmpty)
@@ -235,7 +223,6 @@ struct UnreadSinceBarTests {
     /// landing the live end limits stays drawn: only rows that end within a line or two under the band are covered, so the
     /// cover never paints over a whole card and leaves an empty band down to the New line.
     @Test func aTallRowAboveTheNewLineAtTheLiveEndStaysDrawn() async throws {
-        // Arrange
         let long = (1...14).map { "line \($0) of the long message above the New line" }.joined(separator: "\n")
         let messages = Self.messages.map { $0.id == "$m298" ? ListsMessage("$m298", in: Self.room, body: long, at: 1_700_000_100_000 + 298 * 1_000) : $0 }
         let store = try await ListsStore.make()
@@ -247,7 +234,6 @@ struct UnreadSinceBarTests {
         let timeline = window.timeline
         let model = window.model(of: Self.room, anchor: .readPosition)
 
-        // Act
         timeline.show(model, history: window.pagination)
         _ = await window.settle(model)
         window.layout()
@@ -264,7 +250,6 @@ struct UnreadSinceBarTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(atLiveEnd && bannerShown && marker == tall + 1, "at the live end \(atLiveEnd), banner \(bannerShown), New line at \(marker), tall row at \(tall)")
         #expect(reachesBand, "the tall row \(tallRow) runs from the band past its reach (visible \(visible))")
         #expect(!tallCovered, "the tall row is left drawn, not covered")
@@ -277,14 +262,12 @@ struct UnreadSinceBarTests {
     /// band from the list's top to the bar's foot stays covered, so no cut sliver of a row shows in the gap above the bar
     /// or through it (N28F-4). Mistake: the cover released on scroll, leaving half a sender's name above the bar.
     @Test func aConversationOpenedAtASearchResultKeepsLinesOutOfTheBar() async throws {
-        // Arrange
         let store = try await Self.storeReadUpTo("$m10")
         let window = TimelineWindow(store: store)
         window.window.setContentSize(CGSize(width: 456, height: 330))
         let timeline = window.timeline
         let model = window.model(of: Self.room, anchor: .around(try EventId("$m290")))
 
-        // Act
         timeline.show(model, history: window.pagination)
         _ = await window.settle(model)
         window.layout()
@@ -306,7 +289,6 @@ struct UnreadSinceBarTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(barShown && !lineOnScreen, "bar shown \(barShown), New line on screen \(lineOnScreen)")
         #expect(!under.isEmpty && drawn.isEmpty, "rows under the bar \(under.keys.sorted()), drawn through it \(drawn.sorted())")
         #expect(coversGlass)
@@ -320,7 +302,6 @@ struct UnreadSinceBarTests {
     /// stay while the channel is open; Mark as Read then takes both away without marking anything again, and the
     /// conversation opened again shows neither.
     @Test func theLineAndTheBarStayWhileTheConversationIsReadAndGoWhenItIsLeft() async throws {
-        // Arrange
         let store = try await Self.storeReadUpTo("$m10")
         let window = TimelineWindow(store: store)
         window.publisher.windowChanged(.keyAndVisible)
@@ -333,7 +314,6 @@ struct UnreadSinceBarTests {
         let first = TimelineRowID.item(.event(try EventId("$m11")))
         let firstBefore = window.timeline.topOffset(of: first)
 
-        // Act
         let readsBefore = model.windowReads
         try await store.receipt(Self.room, from: StartCase.me, at: "$m20")
         var counted = try await Self.mainCount(store)
@@ -367,7 +347,6 @@ struct UnreadSinceBarTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(partlyCounted == 280 && counted == 0)
         #expect(readAfterReceipts)
         #expect(updates.allSatisfy { $0.words == words && $0.lineOffset != nil }, "\(updates)")
@@ -383,7 +362,6 @@ struct UnreadSinceBarTests {
     /// bar and the New line go in the next update, before any receipt reaches the store; the first unread message keeps
     /// its place on screen, but for the New line's own height, which it takes.
     @Test func markAsReadTakesTheBarAndTheLineAwayAtOnce() async throws {
-        // Arrange
         let store = try await Self.storeReadUpTo("$m10")
         let window = TimelineWindow(store: store)
         window.publisher.windowChanged(.keyAndVisible)
@@ -395,7 +373,6 @@ struct UnreadSinceBarTests {
         let recorder = BarRecorder(window.timeline)
         window.timeline.onApplied = { recorder.record() }
 
-        // Act
         window.timeline.unreadBar.markRead.performClick(nil)
         _ = await window.settle(model)
         let after = window.timeline.topOffset(of: first)
@@ -404,7 +381,6 @@ struct UnreadSinceBarTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(marked == [model.key])
         #expect(updates.count == 1, "\(updates)")
         #expect(updates.allSatisfy { $0.words == nil && $0.lineOffset == nil }, "\(updates)")
@@ -415,13 +391,11 @@ struct UnreadSinceBarTests {
     /// Mark as Read does; with a message chosen it lets go of the message and marks nothing; with nothing unread it marks
     /// nothing.
     @Test func escapeMarksTheConversationReadOnlyWhenSomethingIsUnreadAndNoMessageIsChosen() async throws {
-        // Arrange
         let unread = try await Self.storeReadUpTo("$m10")
         let read = try await Self.storeReadUpTo("$m300")
         var marked: [String: Int] = [:]
         var beeped: [String: Int] = [:]
 
-        // Act
         for (name, store, chosen) in [("unread", unread, false), ("chosen", unread, true), ("read", read, false)] {
             let window = TimelineWindow(store: store)
             let model = window.model(of: Self.room, anchor: .readPosition)
@@ -442,7 +416,6 @@ struct UnreadSinceBarTests {
         await unread.release()
         await read.release()
 
-        // Assert
         #expect(marked == ["unread": 1, "chosen": 0, "read": 0])
         #expect(beeped["unread"] == 0 && beeped["chosen"] == 0, "\(beeped)")
     }
@@ -450,13 +423,10 @@ struct UnreadSinceBarTests {
     /// Mark as Read sends a receipt other people may see: the click that only brings an inactive window forward does
     /// not press it (`FirstClick.swift`).
     @Test func markAsReadRefusesTheClickThatBringsTheWindowForward() {
-        // Arrange
         let bar = UnreadSinceBar()
 
-        // Act
         let takes = bar.markRead.acceptsFirstMouse(for: nil)
 
-        // Assert
         #expect(!takes)
     }
 
@@ -469,16 +439,13 @@ struct UnreadSinceBarTests {
         WordsCase(count: 1_000, atLeast: true, sentToday: true, expected: { "1000+ new messages since \(isolated($0.time(of: $1)))" }),
     ])
     func theBarsWordsSayTheCountAndTheTime(_ input: WordsCase) throws {
-        // Arrange
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
         let formatter = TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX"))
         let today = input.sentToday ? try formatter.dayStamp(of: Self.firstSent) : nil
 
-        // Act
         let words = UnreadSinceBar.words(UnreadSince(count: input.count, atLeast: input.atLeast, firstSent: Self.firstSent), formatter: formatter, today: today)
 
-        // Assert
         #expect(words == input.expected(formatter, Self.firstSent))
     }
 
@@ -486,14 +453,12 @@ struct UnreadSinceBarTests {
     /// is unread; Mark as Read shows nothing until the store counts nothing, and a window holding nothing is then caught
     /// up, showing nothing for what arrives after.
     @Test func theHoldKeepsTheFirstAnswerWhileThePersonReads() {
-        // Arrange
         let early = UnreadSince(count: 20, atLeast: false, firstSent: ServerInstant(milliseconds: 1))
         let late = UnreadSince(count: 5, atLeast: false, firstSent: ServerInstant(milliseconds: 2))
         let first = UnreadStartPosition.event(OrderKey(major: 10), early)
         let moved = UnreadStartPosition.event(OrderKey(major: 25), late)
         let held = UnreadHold.held(OrderKey(major: 10), early)
 
-        // Act
         let starts = [
             UnreadHold.live.start(live: moved), held.start(live: moved), held.start(live: .nothingUnread), UnreadHold.dismissed.start(live: moved),
             UnreadHold.caughtUp.start(live: moved),
@@ -505,7 +470,6 @@ struct UnreadSinceBarTests {
             UnreadHold.caughtUp.next(shown: .nothingUnread, anythingUnread: true),
         ]
 
-        // Assert
         #expect(starts == [moved, first, first, .nothingUnread, .nothingUnread])
         #expect(nexts == [held, nil, nil, nil, .caughtUp, .caughtUp, nil])
     }
@@ -514,7 +478,6 @@ struct UnreadSinceBarTests {
     /// under the line; the first read once the person may read the window again does too, and from then on the hold keeps
     /// that answer while more is read. A window the person kept reading keeps its first answer throughout.
     @Test func theHoldFollowsTheStoreWhileTheWindowIsAway() {
-        // Arrange
         let early = UnreadSince(count: 20, atLeast: false, firstSent: ServerInstant(milliseconds: 1))
         let late = UnreadSince(count: 5, atLeast: false, firstSent: ServerInstant(milliseconds: 2))
         let later = UnreadSince(count: 2, atLeast: false, firstSent: ServerInstant(milliseconds: 3))
@@ -524,7 +487,6 @@ struct UnreadSinceBarTests {
         let away = UnreadHoldBox()
         let reading = UnreadHoldBox()
 
-        // Act
         let beforeAway = away.take(live: first, opensAtReadPosition: false).shown
         away.away()
         let shownAway = [beforeAway, away.take(live: moved, opensAtReadPosition: false).shown]
@@ -532,7 +494,6 @@ struct UnreadSinceBarTests {
         let shownBack = [away.take(live: movedAgain, opensAtReadPosition: false).shown, away.take(live: first, opensAtReadPosition: false).shown]
         let shownReading = [first, moved, movedAgain].map { reading.take(live: $0, opensAtReadPosition: false).shown }
 
-        // Assert
         #expect(shownAway == [first, moved])
         #expect(askedOnReturn == [true, false])
         #expect(shownBack == [movedAgain, movedAgain])
@@ -543,12 +504,10 @@ struct UnreadSinceBarTests {
     /// open channel takes it in, so the line never comes and goes with the window's own receipt; once the window was away,
     /// what arrived shows on return.
     @Test func aMessageArrivingInACaughtUpWindowGetsNoLine() {
-        // Arrange
         let since = UnreadSince(count: 1, atLeast: false, firstSent: ServerInstant(milliseconds: 1))
         let arrived = UnreadStartPosition.event(OrderKey(major: 30), since)
         let box = UnreadHoldBox()
 
-        // Act
         let opened = box.take(live: .nothingUnread, opensAtReadPosition: false).shown
         let whileReading = box.take(live: arrived, opensAtReadPosition: false).shown
         let afterReceipt = box.take(live: .nothingUnread, opensAtReadPosition: false).shown
@@ -557,7 +516,6 @@ struct UnreadSinceBarTests {
         let asked = box.returned()
         let back = box.take(live: arrived, opensAtReadPosition: false).shown
 
-        // Assert
         #expect([opened, whileReading, afterReceipt] == [.nothingUnread, .nothingUnread, .nothingUnread])
         #expect(whileAway == arrived && asked && back == arrived)
     }

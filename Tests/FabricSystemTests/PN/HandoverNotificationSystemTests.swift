@@ -22,12 +22,10 @@ struct HandoverNotificationSystemTests {
     @Test(arguments: DeliveryPoint.allCases, HandoverKind.allCases)
     func handoverAtEveryPipelinePointLosesAndDuplicatesNothing(point: DeliveryPoint, kind: HandoverKind) async throws {
         try await HostPair.with(named: "pipeline-\(point.rawValue)-\(kind.rawValue)") { pair in
-            // Arrange
             let owner = try await pair.owner(for: kind)
             let before = try await pair.deliver("before")
             try await pair.settle()
 
-            // Act
             let cut = try await pair.cut(owner, at: point.rawValue, by: kind) {
                 let delivery = try await pair.deliver("cut")
                 if point.isInAPresentationPass {
@@ -42,7 +40,6 @@ struct HandoverNotificationSystemTests {
             let states = try await successor.eventStates(deliveries.flatMap(\.events), account: pair.alice.key)
             let adds = try deliveries.flatMap(\.texts).map { try pair.adds(containing: $0, through: successor) }
 
-            // Assert
             #expect(cut.boundary.point.name == point.rawValue)
             #expect(cut.successor.generation == owner.generation + 1)
             #expect(states.map(\.placements) == Array(repeating: 1, count: 6))
@@ -63,12 +60,10 @@ struct HandoverNotificationSystemTests {
     @Test(arguments: LastPassHandover.allCases)
     func ownerDyingInItsLastPassLeavesOneNotificationPerMessage(handover: LastPassHandover) async throws {
         try await HostPair.with(named: "last-pass-\(handover.rawValue)") { pair in
-            // Arrange
             let owner = try await pair.owner(for: handover.ownerKind)
             let before = try await pair.deliver("before")
             try await pair.settle()
 
-            // Act
             let cut = try await pair.dieInTheLastPass(owner, by: handover) { try await pair.deliver("cut") }
             let after = try await pair.deliver("after")
             try await pair.settle()
@@ -77,7 +72,6 @@ struct HandoverNotificationSystemTests {
             let states = try await successor.eventStates(deliveries.flatMap(\.events), account: pair.alice.key)
             let adds = try deliveries.flatMap(\.texts).map { try pair.adds(containing: $0, through: successor) }
 
-            // Assert
             #expect(cut.boundary.point.name == LastPassHandover.point)
             #expect(cut.successor.generation == owner.generation + 1)
             #expect(states.map(\.placements) == Array(repeating: 1, count: 6))
@@ -97,18 +91,15 @@ struct HandoverNotificationSystemTests {
     @Test(arguments: LastPassHandover.allCases)
     func everyPointAHandoverReachesHasHandoverCases(handover: LastPassHandover) async throws {
         try await HostPair.with(named: "handover-points-\(handover.rawValue)") { pair in
-            // Arrange
             let owner = try await pair.owner(for: handover.ownerKind)
             _ = try await pair.deliver("recorded")
             try await pair.rig.time.settle()
             let reachedBefore = owner.host.scope.boundaries.count
 
-            // Act
             _ = try await pair.handOver(owner, by: handover)
             let reached = owner.host.scope.boundaries.dropFirst(reachedBefore).map(\.point.name)
             let own = Set(reached.filter(PipelinePoints.isPipelinePoint)).subtracting(DeliveryPoint.allCases.map(\.rawValue))
 
-            // Assert
             #expect(own == [LastPassHandover.point])
         }
     }
@@ -119,15 +110,12 @@ struct HandoverNotificationSystemTests {
     /// cases.
     @Test func everyPointADeliveryReachesHasHandoverCases() async throws {
         try await HostPair.with(named: "pipeline-points") { pair in
-            // Arrange
             let reachedBefore = pair.agent.scope.boundaries.count
 
-            // Act
             _ = try await pair.deliver("recorded")
             try await pair.settle()
             let reached = pair.agent.scope.boundaries.dropFirst(reachedBefore).map(\.point.name)
 
-            // Assert
             #expect(Set(reached.filter(PipelinePoints.isPipelinePoint)) == Set(DeliveryPoint.allCases.map(\.rawValue)))
         }
     }

@@ -25,7 +25,6 @@ struct IdentityGateIntegrationTests {
     @Test
     func bootChangeJumpsKeyCounterPastAnyDiscardedId() async throws {
         try await GateScenario.with { scenario in
-            // Arrange
             let carol = try await scenario.register("carol")
             await scenario.device.release()
             let storeSnapshot = try scenario.device.snapshotStore(named: "volume-snapshot")
@@ -44,11 +43,9 @@ struct IdentityGateIntegrationTests {
             let restoredPublished = Set(try await scenario.device.owner.preKeyIds(.oneTime, .published))
             try await scenario.claimAliceKeys(30, as: carol)
 
-            // Act
             try await scenario.sync()
             try await scenario.device.owner.settle()
 
-            // Assert
             guard case .owned(.bootSessionChanged(let change)) = acquisition else {
                 Issue.record("expected a boot-session change, got \(acquisition)")
                 return
@@ -78,7 +75,6 @@ struct IdentityGateIntegrationTests {
     @Test(arguments: MarkerMeanwhile.allCases)
     func lostMarkerResponseRebasesAndRechecks(_ meanwhile: MarkerMeanwhile) async throws {
         try await GateScenario.with { scenario in
-            // Arrange
             await scenario.device.release()
             scenario.device.host.reboot()
             guard case .owned(.bootSessionChanged(let change)) = try await scenario.device.acquire() else {
@@ -93,10 +89,8 @@ struct IdentityGateIntegrationTests {
             let mark = try await scenario.logMark()
             let advanced = scenario.device.driver.advances.count
 
-            // Act
             let outcome = try await scenario.device.owner.outcome(of: try #require(change.confirmation.intent))
 
-            // Assert
             let markerRequests = try await scenario.markerRequests(since: mark)
             #expect(scenario.sender.requests(.setAccountData).count == writesBefore + 1)
             #expect(markerRequests.map(\.method) == ["GET"])
@@ -121,7 +115,6 @@ struct IdentityGateIntegrationTests {
     @Test
     func relaunchDoesNotRotateOrGate() async throws {
         try await GateScenario.with { scenario in
-            // Arrange
             let nio = try await scenario.nio(try await scenario.register("bob"))
             let room = try await scenario.encryptedRoom(createdBy: nio)
             let first = try await scenario.send("before the relaunch", to: room)
@@ -130,11 +123,9 @@ struct IdentityGateIntegrationTests {
             await scenario.device.release()
             let mark = try await scenario.logMark()
 
-            // Act
             let acquisition = try await scenario.device.acquireAndRun()
             let second = try await scenario.send("after the relaunch", to: room)
 
-            // Assert
             try await nio.syncOnce()
             let received = try await nio.waitForMessage(body: "after the relaunch")
             await nio.stop()
@@ -155,7 +146,6 @@ struct IdentityGateIntegrationTests {
     @Test
     func parkedAccountSecurityHeadNeverBlocksOutboundCrypto() async throws {
         try await GateScenario.with { scenario in
-            // Arrange
             let nio = try await scenario.nio(try await scenario.register("bob"))
             let room = try await scenario.encryptedRoom(createdBy: nio)
             let before = try await scenario.send("before the reboot", to: room)
@@ -167,11 +157,9 @@ struct IdentityGateIntegrationTests {
                 return
             }
 
-            // Act
             let confirmation = try await scenario.device.owner.outcome(of: try #require(change.confirmation.intent))
             let after = try await scenario.send("behind a parked account operation", to: room)
 
-            // Assert
             try await nio.syncOnce()
             let received = try await nio.waitForMessage(body: "behind a parked account operation")
             await nio.stop()

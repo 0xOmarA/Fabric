@@ -14,13 +14,11 @@ struct FixtureHTTPTests {
     /// while the requests the bridge tests read hold only the request with the registration's token. The probes ask
     /// for paths of their own, so a real probe of `GET /` cannot change them.
     @Test func strayProbesAreAnsweredWithoutBeingReportedAsForwardedRequests() async throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "appservice")
         try Data("{}".utf8).write(to: folder.appending(path: "own.json", directoryHint: .notDirectory))
         let server = try await FixtureHTTP.serve(folder)
         let url = try server.baseURL
 
-        // Act
         let fetched = await StrayRequest.send(
             path: "/fetch-probe", authority: "127.0.0.1:\(server.port)", headers: StrayRequest.nodeFetch, to: url)
         let named = await StrayRequest.send(path: "/named-probe", authority: "localhost:\(server.port)", to: url)
@@ -30,7 +28,6 @@ struct FixtureHTTPTests {
         let strays = server.strays()
         await server.stop()
 
-        // Assert
         #expect(fetched == .answered(status: 421))
         #expect(named == .answered(status: 421))
         #expect(own.status == 200)

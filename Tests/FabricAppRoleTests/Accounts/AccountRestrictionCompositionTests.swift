@@ -54,7 +54,6 @@ struct AccountRestrictionCompositionTests {
     /// goes out while it waits (the spec lets a suspended user redact), the refused send is not retried, and the account's
     /// restriction reads suspended.
     @Test func suspendedSendParksAccountRestrictedAndOtherLanesContinue() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -69,7 +68,6 @@ struct AccountRestrictionCompositionTests {
         _ = await Self.queue(of: send.transaction, in: Self.refusedRoom, surface: surface, scene: open.scene) { $0 == .parked(.accountRestricted) }
         let redaction = RedactCommand(room: Self.otherRoom, target: .event(target), reason: .none, transaction: .generate())
 
-        // Act
         let command = try Command(redaction, lane: .serial(.room(Self.otherRoom)), origin: .ui)
         _ = try await open.scene.settled(throwing: { try await surface.commands.submit(command) })
         let redacted = await Self.queue(of: redaction.transaction, in: Self.otherRoom, surface: surface, scene: open.scene) { $0 == .finished }
@@ -79,7 +77,6 @@ struct AccountRestrictionCompositionTests {
         let redactions = transport.paths(.put, prefix: redactPrefix)
         await open.close()
 
-        // Assert
         #expect(redacted == .finished)
         #expect(redactions == [redactPrefix + redaction.transaction.rawValue])
         #expect(parked == .parked(.accountRestricted))
@@ -92,7 +89,6 @@ struct AccountRestrictionCompositionTests {
     /// refused kind proves the suspension lifted: the account reads unrestricted at once, an hour before the owner's
     /// next probe (CR-W0-18).
     @Test func suspensionLiftsWhenTheUserRetriesTheParkedSend() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -107,7 +103,6 @@ struct AccountRestrictionCompositionTests {
         transport.answer(.put, pathPrefix: sendPrefix, status: 200, body: #"{"event_id":"$sent:fabric.test"}"#)
         let control = IntentControl(kinds: runtime.kinds)
 
-        // Act
         let reopened = try await open.scene.settled(throwing: {
             try await surface.owner.write { txn throws(StoreFailure) in try control.reopen(IntentID(receipt.id), in: &txn) }
         })
@@ -115,7 +110,6 @@ struct AccountRestrictionCompositionTests {
         let afterwards = runtime.restrictions.current
         await open.close()
 
-        // Assert
         #expect(parked == .parked(.accountRestricted))
         #expect(whileSuspended == .restricted(.suspended))
         #expect(reopened == .reopened)
@@ -128,7 +122,6 @@ struct AccountRestrictionCompositionTests {
     /// reopened at once and sent with its original transaction ID, without waiting for the owner's hourly probe
     /// (CR-W0-18).
     @Test func suspensionLiftedByTheUsersRetryReleasesTheOtherParkedSend() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2)
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -148,7 +141,6 @@ struct AccountRestrictionCompositionTests {
         transport.answer(.put, pathPrefix: waitingPrefix, status: 200, body: #"{"event_id":"$waited:fabric.test"}"#)
         let control = IntentControl(kinds: runtime.kinds)
 
-        // Act
         _ = try await open.scene.settled(throwing: {
             try await surface.owner.write { txn throws(StoreFailure) in try control.reopen(IntentID(receipt.id), in: &txn) }
         })
@@ -157,7 +149,6 @@ struct AccountRestrictionCompositionTests {
         let afterwards = runtime.restrictions.current
         await open.close()
 
-        // Assert
         #expect(released == .finished)
         #expect(waitingSends == Array(repeating: waitingPrefix + waiting.transaction.rawValue, count: 2))
         #expect(afterwards == .unrestricted)
@@ -169,7 +160,6 @@ struct AccountRestrictionCompositionTests {
     /// answer of the refused upload proves the lift, so the other room's parked send is released at once and sent with
     /// its original transaction ID, without the owner's hourly probe (CR-W0-18).
     @Test func suspendedUploadMarksTheAccountRestrictedAndItsRetryReleasesTheOtherParkedSend() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2)
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -196,7 +186,6 @@ struct AccountRestrictionCompositionTests {
         transport.answer(.put, pathPrefix: waitingPrefix, status: 200, body: #"{"event_id":"$waited:fabric.test"}"#)
         let retry = RetryOutgoingCommand(room: Self.refusedRoom, item: attachment.transaction)
 
-        // Act
         let command = try Command(retry, lane: .serial(.room(Self.refusedRoom)), origin: .ui)
         _ = try await open.scene.settled(throwing: { try await surface.commands.submit(command) })
         let attachmentSent = await Self.queue(of: attachment.transaction, in: Self.refusedRoom, surface: surface, scene: open.scene) { $0 == .finished }
@@ -207,7 +196,6 @@ struct AccountRestrictionCompositionTests {
         let waitingSends = transport.paths(.put, prefix: waitingPrefix)
         await open.close()
 
-        // Assert
         #expect(prepared == .sent)
         #expect(restrictedByTheUpload == .restricted(.suspended))
         #expect(attachmentSent == .finished)
@@ -226,7 +214,6 @@ struct AccountRestrictionCompositionTests {
     /// interval's probe goes through: the watch signals the lift, the younger send is released without the user
     /// retrying, and each send went out over its own transaction ID only.
     @Test func suspendedSendsAreProbedAtTheLeaseStartThenHourlyUntilTheServerAnswers() async throws {
-        // Arrange
         let clock = ManualTimeSource()
         let open = try await OpenWindow.launch(rooms: 2, time: clock, syncJitter: .none)
         await open.waitUntilOwned()
@@ -267,7 +254,6 @@ struct AccountRestrictionCompositionTests {
         transport.answer(.put, pathPrefix: olderPrefix, status: 200, body: #"{"event_id":"$older:fabric.test"}"#)
         transport.answer(.put, pathPrefix: youngerPrefix, status: 200, body: #"{"event_id":"$younger:fabric.test"}"#)
 
-        // Act
         await clock.advance(by: Self.probeInterval)
         let lifted = await Self.first(of: signals, in: open.scene) { [key = open.account.key] in $0 == .lifted(key) }
         let olderSent = await Self.queue(of: older.transaction, in: Self.refusedRoom, surface: surface, scene: open.scene) { $0 == .finished }
@@ -277,7 +263,6 @@ struct AccountRestrictionCompositionTests {
         let afterwards = runtime.restrictions.current
         await relaunched.close()
 
-        // Assert
         let olderPath = olderPrefix + older.transaction.rawValue
         let youngerPath = youngerPrefix + younger.transaction.rawValue
         #expect(firstLaunchSends == [olderPath, youngerPath])
@@ -302,7 +287,6 @@ struct AccountRestrictionCompositionTests {
     /// lock is proven lifted: the watch signals it and the parked send is reopened at once and sent with its original
     /// transaction ID, two requests to one path in all, without the user retrying.
     @Test func lockedSendResumesWhenSyncSucceedsAgain() async throws {
-        // Arrange
         let clock = ManualTimeSource()
         let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none) { scene, _ in
             scene.transport.answer(.get, Self.syncPath, status: 401, body: Self.lockedBody)
@@ -322,7 +306,6 @@ struct AccountRestrictionCompositionTests {
         await open.scene.waitForSleeper(ahead: Self.lockedBackoff)
         let lockedSyncs = transport.count(.get, Self.syncPath)
 
-        // Act
         transport.answer(.put, pathPrefix: sendPrefix, status: 200, body: #"{"event_id":"$sent:fabric.test"}"#)
         transport.answer(.get, Self.syncPath, status: 200, body: #"{"next_batch":"lifted"}"#)
         Self.acceptTheOwnersStart(on: transport)
@@ -333,7 +316,6 @@ struct AccountRestrictionCompositionTests {
         let afterwards = runtime.restrictions.current
         await open.close()
 
-        // Assert
         #expect(parked == .parked(.accountRestricted))
         #expect(whileLocked == .restricted(.locked))
         #expect(lockedSyncs == 1)
@@ -348,7 +330,6 @@ struct AccountRestrictionCompositionTests {
     /// request carries the same access token, and sync resumes from the server's answer once the lock lifts and the
     /// refused `/sync`'s backoff passes on the scene's clock.
     @Test func lockedAccountKeepsItsSessionAndKeys() async throws {
-        // Arrange
         let clock = ManualTimeSource()
         let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none) { scene, _ in
             scene.transport.answer(.get, Self.syncPath, status: 401, body: Self.lockedBody)
@@ -367,7 +348,6 @@ struct AccountRestrictionCompositionTests {
         let lockedSyncs = transport.count(.get, Self.syncPath)
         let process = try #require(open.composition.process)
 
-        // Act
         transport.answer(.get, Self.syncPath, status: 200, body: #"{"next_batch":"after-the-lock"}"#)
         Self.acceptTheOwnersStart(on: transport)
         await clock.advance(by: Self.lockedBackoff)
@@ -385,7 +365,6 @@ struct AccountRestrictionCompositionTests {
         let syncs = transport.requests(.get, Self.syncPath)
         await open.close()
 
-        // Assert
         guard case .found(let row) = stage else {
             Issue.record("the account's registry row is gone")
             return
@@ -402,7 +381,6 @@ struct AccountRestrictionCompositionTests {
     /// the settings sheet's run with the restriction, never leaving it running for a password prompt that no
     /// restriction ever shows (A10).
     @Test func suspendedAccountOperationEndsParkedNotRunning() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         open.scene.transport.answer(.post, "/_matrix/client/v3/delete_devices", status: 403, body: Self.suspendedBody)
@@ -410,13 +388,11 @@ struct AccountRestrictionCompositionTests {
         let parts = try DepartureParts(open)
         let sheet = LateSheet()
 
-        // Act
         let operation = DeleteDevicesOperation(devices: [try DeviceId("OLDLAPTOP")])
         let ended = await open.scene.settled { await parts.operations.run(operation, responder: sheet) }
         let requests = open.scene.transport.count(.post, "/_matrix/client/v3/delete_devices")
         await open.close()
 
-        // Assert
         #expect(ended == .ended(.parked(.accountRestricted)))
         #expect(requests == 1)
     }

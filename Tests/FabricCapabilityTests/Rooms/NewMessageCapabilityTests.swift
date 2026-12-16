@@ -30,7 +30,6 @@ struct NewMessageCapabilityTests {
     /// becomes that chat.
     @Test func typingANameAndSendingTheFirstMessageMakesTheChat() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let pat = scenario.server.tenant.name("Pat")
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let carol = try await scenario.server.counterpart(prefix: "carol")
@@ -47,7 +46,6 @@ struct NewMessageCapabilityTests {
             let window = try app.window
             let pane = try await app.openNewMessage()
 
-            // Act
             try await app.typeTo(pat, in: pane)
             try await app.settle("the suggestions for \(pat)") {
                 pane.view.layoutSubtreeIfNeeded()
@@ -67,7 +65,6 @@ struct NewMessageCapabilityTests {
             }
             let room = try #require(session.shownRoom)
 
-            // Assert
             let state = try await scenario.server.state(of: room, as: alice)
             #expect(suggested.prefix(2).map(\.user) == [bob.user, carol.user])
             #expect(suggested.prefix(2).allSatisfy { $0.showsUserID })
@@ -88,7 +85,6 @@ struct NewMessageCapabilityTests {
     /// her message in it.
     @Test func severalPeopleStartAGroupWithTheFirstMessage() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let carol = try await scenario.server.counterpart(prefix: "carol")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -99,7 +95,6 @@ struct NewMessageCapabilityTests {
             let window = try app.window
             let pane = try await app.openNewMessage()
 
-            // Act
             try await app.choose(bob.user, in: pane)
             try await app.choose(carol.user, in: pane)
             try await app.settle("the composer for both") { window.pane.newConversationComposer != nil && pane.people == [bob.user, carol.user] }
@@ -113,7 +108,6 @@ struct NewMessageCapabilityTests {
             }
             let room = try #require(session.shownRoom)
 
-            // Assert
             let state = try await scenario.server.state(of: room, as: alice)
             #expect(joinedBeforeSend.count == joinedBefore.count)
             #expect(invitedBeforeSend.0.isEmpty && invitedBeforeSend.1.isEmpty)
@@ -133,7 +127,6 @@ struct NewMessageCapabilityTests {
     /// no invitation, and the conversation shown before shows again.
     @Test func choosingSomeoneAndLeavingCreatesNothing() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let team = try await bob.createRoom(named: "Team", members: [alice])
@@ -145,13 +138,11 @@ struct NewMessageCapabilityTests {
             let window = try app.window
             let pane = try await app.openNewMessage()
 
-            // Act
             try await app.choose(bob.user, in: pane)
             _ = try await app.composerUnderNewMessage()
             await app.pressInTo(#selector(NSResponder.cancelOperation(_:)), in: pane)
             try await app.settle("the room shown before") { window.newMessage == nil && session.shownRoom == team }
 
-            // Assert
             #expect(try await scenario.server.joinedRooms(of: alice).count == joinedBefore.count)
             #expect(try await scenario.server.directChats(of: alice).isEmpty)
             #expect(try await bob.invitedRooms().isEmpty)
@@ -162,7 +153,6 @@ struct NewMessageCapabilityTests {
     /// is back in the composer with the reason, and nothing exists at tuwunel or in Bob's sync.
     @Test func refusedFirstSendKeepsThePaneAndTheText() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
@@ -176,11 +166,9 @@ struct NewMessageCapabilityTests {
             _ = try await app.listener.addRule(
                 .exactPath("/_matrix/client/v3/createRoom", method: .post), .replace(ReplacementResponse(status: 403, body: .json(refusal)), forward: .never), times: 5)
 
-            // Act
             await app.send("Hello Bob", from: composer)
             try await app.settle("the text back with the reason") { composer.notice != nil && !composer.textView.string.isEmpty }
 
-            // Assert
             #expect(composer.textView.string == "Hello Bob")
             #expect(composer.notice == .conversationNotStarted("You are not allowed to do that here."))
             #expect(window.newMessage != nil)
@@ -196,7 +184,6 @@ struct NewMessageCapabilityTests {
     /// cross-signed devices), and the upload waits at the proxy until he joined, so the picture is encrypted for him.
     @Test func firstSendsPictureGoesThroughTheLocationCheck() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(
                 prefix: "bob", extensions: CapabilityServer.mediaExtensions + CapabilityServer.crossSigningExtensions)
             try await bob.crossSignOwnDevice()
@@ -212,7 +199,6 @@ struct NewMessageCapabilityTests {
             await app.act { composer.attach([.file(picture)]) }
             _ = try await app.listener.addRule(.exactPath("/_matrix/media/v3/upload", method: .post), .hold(name: "upload", until: .release), times: 1)
 
-            // Act
             await app.send("The harbour", from: composer)
             try await app.settle("the new chat shown") { window.newMessage == nil && session.shownRoom != nil }
             let room = try #require(session.shownRoom)
@@ -230,7 +216,6 @@ struct NewMessageCapabilityTests {
             let image = try #require(events.lazy.filter { $0.sender == alice.userID }.compactMap { CapabilityEncryptedFile($0.content) }.first)
             let received = try await bob.fetchMedia(image)
 
-            // Assert
             #expect(Self.location(in: try Data(contentsOf: picture)) != nil)
             #expect(Self.location(in: received) == nil)
         }
@@ -241,7 +226,6 @@ struct NewMessageCapabilityTests {
     /// goes as that room's own upload, which Cancel Upload stops as any other (`cancel-upload`'s tests).
     @Test func noUploadRunsWhileTheConversationIsBeingCreated() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
@@ -255,7 +239,6 @@ struct NewMessageCapabilityTests {
             let mark = try await app.listener.logMark()
             _ = try await app.listener.addRule(.exactPath("/_matrix/client/v3/createRoom", method: .post), .hold(name: "create", until: .release), times: 1)
 
-            // Act
             await app.send("Plan attached", from: composer)
             try await app.settle("the creation held at the proxy", untilAsync: {
                 ((try? await app.listener.log(since: mark)) ?? []).contains { $0.path == "/_matrix/client/v3/createRoom" }
@@ -268,7 +251,6 @@ struct NewMessageCapabilityTests {
             }
             let afterCreation = try await app.listener.log(since: mark).map(\.path)
 
-            // Assert
             #expect(!whileCreating.contains { $0.contains("/upload") })
             #expect(chipsWhileCreating.isEmpty)
             #expect(afterCreation.contains { $0.contains("/upload") })
@@ -280,7 +262,6 @@ struct NewMessageCapabilityTests {
     /// that chat under the pane with its read-only line in place of the message box, and creates nothing.
     @Test func readOnlyChatShowsItsLineAndNoMessageBox() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let chat = try await bob.createRoom(named: "Bob and Alice", members: [alice])
@@ -294,14 +275,12 @@ struct NewMessageCapabilityTests {
             })
             let joinedBefore = try await scenario.server.joinedRooms(of: alice)
 
-            // Act
             let pane = try await app.openNewMessage()
             try await app.choose(bob.user, in: pane)
             try await app.settle("the chat's read-only line under the pane") {
                 session.shownRoom == chat && RoomPostingCapabilityTests.line(of: window) == "You can't send messages in this conversation."
             }
 
-            // Assert
             #expect(window.newMessage != nil)
             #expect(window.pane.newConversationComposer == nil)
             #expect(try await scenario.server.joinedRooms(of: alice).count == joinedBefore.count)
@@ -337,7 +316,6 @@ struct NewMessageCapabilityTests {
     /// the emptied field says why it does not move on.
     @Test func aNameThatFindsNoOneSaysSoAndShowsNoComposer() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
@@ -345,7 +323,6 @@ struct NewMessageCapabilityTests {
             let pane = try await app.openNewMessage()
             let nobody = scenario.server.tenant.name("Nobody")
 
-            // Act
             try await app.typeTo(nobody, in: pane)
             try await app.settle("the search for \(nobody)") {
                 pane.view.layoutSubtreeIfNeeded()
@@ -355,7 +332,6 @@ struct NewMessageCapabilityTests {
             await app.pressInTo(#selector(NSResponder.insertNewline(_:)), in: pane)
             await app.pressInTo(#selector(NSResponder.insertNewline(_:)), in: pane)
 
-            // Assert
             #expect(notice == "No one found. Type their full Matrix ID, such as @name:\(scenario.server.serverName).")
             #expect(pane.field.tokens.map(\.isUnknown) == [true])
             #expect(pane.notice.stringValue == "Remove the marked recipient or enter their full Matrix ID, such as @alex:example.org.")

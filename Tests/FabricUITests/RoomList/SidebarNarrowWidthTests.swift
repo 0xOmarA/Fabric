@@ -28,41 +28,33 @@ import Testing
     /// At every Home width, each compact row's parts neither overlap nor leave the row, and each name keeps room for at
     /// least its first letters and the ellipsis.
     @Test func homeRowsKeepTheirPartsApartAtEveryWidth() throws {
-        // Arrange
         let samples = try SidebarSamples.home()
 
-        // Act
         let faults = Self.homeWidths.flatMap { width in
             samples.flatMap { sample in Self.faults(of: Self.laidOut(sample, density: .compact, width: width), width: width) }
         }
 
-        // Assert
         #expect(faults == [])
     }
 
     /// At every DMs width, each standard row's parts neither overlap nor leave the row, and each name keeps room for at
     /// least its first letters and the ellipsis.
     @Test func directMessagesRowsKeepTheirPartsApartAtEveryWidth() throws {
-        // Arrange
         let samples = try SidebarSamples.directMessages()
 
-        // Act
         let faults = Self.directMessagesWidths.flatMap { width in
             samples.flatMap { sample in Self.faults(of: Self.laidOut(sample, density: .standard, width: width), width: width) }
         }
 
-        // Assert
         #expect(faults == [])
     }
 
     /// Draws each pane at each width at 2x (light), into `FABRIC_SIDEBAR_RENDERS` when it names a folder.
     @Test func panesRenderAtEveryWidth() throws {
-        // Arrange
         let folder = ProcessInfo.processInfo.environment["FABRIC_SIDEBAR_RENDERS"].flatMap { $0.isEmpty ? nil : URL(filePath: $0, directoryHint: .isDirectory) }
         let home = try SidebarSamples.home()
         let directMessages = try SidebarSamples.directMessages()
 
-        // Act
         let pictures = try Self.homeWidths.map { width in
             ("home-\(Int(width)).png", try Self.render(home, density: .compact, width: width, header: ListHeaderContent(title: "example.org", topic: nil, filter: nil)))
         } + Self.directMessagesWidths.map { width in
@@ -80,7 +72,6 @@ import Testing
             }
         }
 
-        // Assert
         #expect(pictures.allSatisfy { !$0.1.isEmpty })
     }
 

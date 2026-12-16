@@ -16,7 +16,6 @@ struct TranscriptScrollerTests {
     /// Forty messages open at their newest, the app scrolls to the live edge and to a row: the scroller is not drawn; a
     /// person's wheel scroll over the transcript draws it.
     @Test func onlyThePersonsScrollDrawsTheScroller() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!scroller:example.org")
         try await store.join(room, name: "Scroller", members: [ListsStore.alice])
@@ -28,7 +27,6 @@ struct TranscriptScrollerTests {
         wheel.location = CGPoint(x: 200, y: 200)
         let event = try #require(NSEvent(cgEvent: wheel))
 
-        // Act
         let opened = (timeline.scroller.showsForPerson, timeline.scroller.alphaValue, timeline.scrollView.verticalScroller === timeline.scroller)
         // Even when the system prefers a permanent scrollbar, it mustn't take width from the transcript.
         let width = timeline.scrollView.contentView.bounds.width
@@ -44,7 +42,6 @@ struct TranscriptScrollerTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(opened.0 == false && opened.1 == 0 && opened.2, "\(opened)")
         #expect(style.0 && style.1 == .overlay, "\(style)")
         #expect(width > 0 && width == tiledWidth)

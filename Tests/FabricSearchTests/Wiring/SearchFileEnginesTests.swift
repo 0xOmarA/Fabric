@@ -15,7 +15,6 @@ import Testing
 struct SearchFileEnginesTests {
     /// The shipped seam reads its account's sealed spelling vocabulary and suppresses it for a conversation grant.
     @Test func spellingUsesTheSealedFilesWrittenWords() async throws {
-        // Arrange
         let file = try await OpenedSearchFile.make()
         let room = TestIDs.room("observing")
         try await file.store.setRoom(room, own: .joined)
@@ -34,13 +33,11 @@ struct SearchFileEnginesTests {
         try #require(try await move.step(first: [room]) == .finished)
         let search = MessageSearchEngines(choice: .shipped, searchFile: SearchFileEngines(now: { 1_735_689_600_000 })).account(file.parts)
 
-        // Act
         let found = try await search.corrections(of: UserText("obsevatory"), visible: .everything)
         let restricted = try await search.corrections(of: UserText("obsevatory"), visible: .only([room]))
         await connection.close()
         await file.close()
 
-        // Assert
         #expect(found == [SearchSuggestedWord(word: UserText("observatory"), messages: 1, distance: 1)])
         #expect(restricted.isEmpty)
     }
@@ -48,14 +45,12 @@ struct SearchFileEnginesTests {
     /// The gate covers nothing before the move's first transaction, a conversation only once its row is done, and the
     /// whole account only once every row is done; with no file in this process it covers nothing.
     @Test func theGateFollowsTheFilesMoveRows() async throws {
-        // Arrange
         let file = try await OpenedSearchFile.make()
         let done = TestIDs.room("done")
         let walking = TestIDs.room("walking")
         let search = SearchFileEngines(now: { 1_735_689_600_000 }).account(file.parts)
         let noFile = SearchFileEngines(now: { 1_735_689_600_000 }).account(file.parts(withFile: false))
 
-        // Act
         let beforeMove = await search.covers(.account, visible: .everything)
         try file.execute(
             "INSERT INTO search.move_conversation (room_id, below_event, to_move, moved, done) VALUES ('\(done.rawValue)', NULL, 4, 4, 7), ('\(walking.rawValue)', 90, 9, 2, 0)")
@@ -66,7 +61,6 @@ struct SearchFileEnginesTests {
         let withoutFile = await noFile.covers(.rooms(SearchRooms(single: done)), visible: .everything)
         await file.close()
 
-        // Assert
         #expect([beforeMove, doneOne, walkingOne, account, seenDoneOnly, withoutFile] == [false, true, false, false, true, false])
     }
 
@@ -75,7 +69,6 @@ struct SearchFileEnginesTests {
     /// begun (1,000 to move, none moved) and the live path has written 300 messages: the page says 300 of 1,300. Fails
     /// if the share counts only the walk's own events (0 of 1,000 on develop 898f831fb6, "0%" over a page of results).
     @Test func thePreparingShareCountsEveryMessageTheFileHolds() async throws {
-        // Arrange
         let file = try await OpenedSearchFile.make()
         let walking = TestIDs.room("walking")
         let pager = SearchFileEngines(now: { 1_735_689_600_000 }).account(file.parts).pager()
@@ -87,11 +80,9 @@ struct SearchFileEnginesTests {
             "INSERT INTO search.search_record (doc_id, event_id, room_id, sender_id, thread_root_id, kinds, content_version, text, analysis) VALUES "
                 + records.joined(separator: ", "))
 
-        // Act
         let outcome = try await pager.page(Self.request("pricing", sort: .newest))
         await file.close()
 
-        // Assert
         guard case .page(let answer) = outcome else {
             Issue.record("the page was superseded")
             return
@@ -102,14 +93,12 @@ struct SearchFileEnginesTests {
     /// A page of an empty file is the file's answer, in the order asked, with no hits and no next page; a page asked
     /// with no file in this process is a failure to answer, and a next page of another file's cursor is expired.
     @Test func aPageIsTheFilesAnswerAndAForeignCursorExpires() async throws {
-        // Arrange
         let file = try await OpenedSearchFile.make()
         let engines = SearchFileEngines(now: { 1_735_689_600_000 })
         let pager = engines.account(file.parts).pager()
         let noFile = engines.account(file.parts(withFile: false)).pager()
         let other = MessagePageCursor(engine: .searchFile, snapshot: MessagePageMoment(file: [1, 2, 3], mark: 0), token: [0] + Array(repeating: 0, count: 16))
 
-        // Act
         let outcome = try await pager.page(Self.request("pricing", sort: .oldest))
         let withoutFile = await Self.failure { () async throws(SearchFailure) -> MessagePageOutcome in
             try await noFile.page(Self.request("pricing", sort: .relevance))
@@ -119,7 +108,6 @@ struct SearchFileEnginesTests {
         }
         await file.close()
 
-        // Assert
         guard case .page(let answer) = outcome else {
             Issue.record("the file's first page was superseded")
             return
@@ -142,7 +130,6 @@ struct SearchFileEnginesTests {
     /// conversation is recorded as the state writer records it: the store vouches for a hit only in a conversation the
     /// account is in or has left, so without it every hit is withheld.
     @Test func aConversationMovedIntoTheFileIsSearchedThroughTheSeam() async throws {
-        // Arrange
         let file = try await OpenedSearchFile.make()
         let room = TestIDs.room("moved")
         let events = (0..<40).map { TestEvent.text("moved-\($0)", $0 % 2 == 0 ? "pricing plan \($0)" : "lunch at noon \($0)", at: Int64(1_000 + $0)) }
@@ -158,7 +145,6 @@ struct SearchFileEnginesTests {
             me: SearchStore.alice)
         let search = MessageSearchEngines(choice: .searchFile, searchFile: SearchFileEngines(now: { 1_735_689_600_000 })).account(file.parts)
 
-        // Act
         let before = await search.answering(.rooms(SearchRooms(single: room)), visible: .everything)
         try #require(try await move.step(first: [room]) == .begun(conversations: 1))
         _ = try await move.step(first: [room])
@@ -167,7 +153,6 @@ struct SearchFileEnginesTests {
         let outcome = try await search.pager().page(Self.request("pricing", sort: .newest))
         await file.close()
 
-        // Assert
         #expect(before == .blindIndex)
         #expect(after == .searchFile)
         guard case .page(let answer) = outcome else {
@@ -182,15 +167,12 @@ struct SearchFileEnginesTests {
 
     /// The reader's continuation survives the cursor's bytes both ways, and bytes the wiring did not write are no cursor.
     @Test func theReadersCursorSurvivesItsBytes() {
-        // Arrange
         let token = WiredCursor.encode(.afterKey(KeyCursor(after: SearchDocKey(rawValue: 123_456_789), asOf: -5)))
         let ranked = WiredCursor.encode(.ranked(RankedCursor(rankedAt: 77, shown: [SearchDocKey(rawValue: 3), SearchDocKey(rawValue: Int64.max)])))
 
-        // Act
         let back = [WiredCursor.decode(token), WiredCursor.decode(ranked)]
         let junk = [WiredCursor.decode([]), WiredCursor.decode([9] + token.dropFirst()), WiredCursor.decode(Array(token.dropLast()))]
 
-        // Assert
         #expect(back == [.afterKey(KeyCursor(after: SearchDocKey(rawValue: 123_456_789), asOf: -5)),
             .ranked(RankedCursor(rankedAt: 77, shown: [SearchDocKey(rawValue: 3), SearchDocKey(rawValue: Int64.max)]))])
         #expect(junk.allSatisfy { $0 == nil })
@@ -201,7 +183,6 @@ struct SearchFileEnginesTests {
     /// file had written it, and the open page never showed it). The real owner runs with its drain held back (it hears
     /// of no store commit), a message is stored, and a search through the seam finds it at once.
     @Test func aSearchWaitsForTheWritesTheStoreAlreadyHolds() async throws {
-        // Arrange
         let engines = SearchFileEngines(now: { 1_735_689_600_000 })
         let owner = WiredFileOwner(user: SearchStore.alice, engines: engines)
         let file = try await OpenedSearchFile.make(stages: [owner.stage])
@@ -216,13 +197,11 @@ struct SearchFileEnginesTests {
         try await file.store.store([TestEvent.text("arrived", "the lapwing nests by the pond", at: 2_000)], in: room)
         let pending = try await file.store.read { txn throws(StoreFailure) in try txn.query(OutboxProbe.rows, NoBindings()) }
 
-        // Act
         let outcome = try await engines.account(file.parts).pager().page(Self.request("lapwing", sort: .newest))
         running.cancel()
         await running.value
         await file.close()
 
-        // Assert
         #expect(pending == [TestIDs.event("arrived").rawValue])
         guard case .page(let answer) = outcome else {
             Issue.record("the page was superseded")

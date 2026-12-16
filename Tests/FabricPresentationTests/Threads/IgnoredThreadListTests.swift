@@ -19,7 +19,6 @@ struct IgnoredThreadListTests {
     /// Bob's thread leaves the open list once he is ignored (only the ignore list changes) and comes back once he is
     /// not; alice's thread stays.
     @Test func threadListHidesRootsOfIgnoredUsersUntilUnignored() async throws {
-        // Arrange
         let store = try await Self.store()
         try await store.sync([
             TestMessage("$alice-root", in: Self.room, body: "alice asks", at: 1_700_000_100_000),
@@ -32,7 +31,6 @@ struct IgnoredThreadListTests {
         await frames.run { threads.statistics.applications == 1 }
         let before = Self.roots(of: threads)
 
-        // Act
         try await Self.setIgnored(.insert, in: store)
         await frames.run { threads.statistics.applications == 2 }
         let ignored = Self.roots(of: threads)
@@ -40,7 +38,6 @@ struct IgnoredThreadListTests {
         await frames.run { threads.statistics.applications == 3 }
         let restored = Self.roots(of: threads)
 
-        // Assert
         #expect(before == ["$bob-root", "$alice-root"])
         #expect(ignored == ["$alice-root"])
         #expect(restored == ["$bob-root", "$alice-root"])
@@ -50,7 +47,6 @@ struct IgnoredThreadListTests {
     /// Thread A's newest reply is bob's and the newest of all, thread B's newest reply is newer than A's newest shown one:
     /// while bob is ignored B comes first, and A shows its shown reply as the latest.
     @Test func hiddenReplyDoesNotMoveThreadUp() async throws {
-        // Arrange
         let store = try await Self.store()
         try await store.sync([
             TestMessage("$a", in: Self.room, body: "thread a", at: 1_700_000_100_000),
@@ -64,12 +60,10 @@ struct IgnoredThreadListTests {
         await frames.run { threads.statistics.applications == 1 }
         let before = Self.items(of: threads)
 
-        // Act
         try await Self.setIgnored(.insert, in: store)
         await frames.run { threads.statistics.applications == 2 }
         let ignored = Self.items(of: threads)
 
-        // Assert
         #expect(before.map(\.id.rawValue) == ["$a", "$b"])
         #expect(ignored.map(\.id.rawValue) == ["$b", "$a"])
         #expect(ignored.map(\.latest.rawValue) == ["$b-alice", "$a-alice"])
@@ -80,7 +74,6 @@ struct IgnoredThreadListTests {
     /// With a page of two threads, the three newest of which one bob rooted, the page holds the two newest threads that
     /// show once bob is ignored, not one: the limit counts shown threads.
     @Test func limitCountsShownRoots() async throws {
-        // Arrange
         let store = try await Self.store()
         try await store.sync([
             TestMessage("$one", in: Self.room, body: "one", at: 1_700_000_100_000),
@@ -95,10 +88,8 @@ struct IgnoredThreadListTests {
         let parameters = ThreadListParameters(
             room: Self.room, rows: PageRows(clamping: 2), formatter: store.timelineContext(frames: TestFrames()).formatter)
 
-        // Act
         let page = try await store.readers.read { snapshot throws(StoreFailure) in try definition.read(parameters, in: snapshot) }.value
 
-        // Assert
         #expect(page.roots.map(\.id.rawValue) == ["$two", "$one"])
         await store.release()
     }

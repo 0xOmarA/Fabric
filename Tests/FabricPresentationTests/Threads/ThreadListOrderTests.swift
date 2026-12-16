@@ -14,7 +14,6 @@ struct ThreadListOrderTests {
     /// older page commits after the newer one): the list shows them by their newest reply's time, newest first, and the
     /// thread with the newest root but the oldest reply comes last.
     @Test func threadsListNewestReplyFirstWhateverTheCommitOrder() async throws {
-        // Arrange
         let store = try await IgnoredThreadListTests.store()
         try await store.sync([
             TestMessage("$a", in: IgnoredThreadListTests.room, body: "thread a", at: 1_700_000_100_000),
@@ -28,10 +27,8 @@ struct ThreadListOrderTests {
         let parameters = ThreadListParameters(
             room: IgnoredThreadListTests.room, rows: PageRows(clamping: 10), formatter: store.timelineContext(frames: TestFrames()).formatter)
 
-        // Act
         let page = try await store.readers.read { snapshot throws(StoreFailure) in try definition.read(parameters, in: snapshot) }.value
 
-        // Assert
         #expect(page.roots.map(\.id.rawValue) == ["$a", "$b", "$c"])
         await store.release()
     }

@@ -27,13 +27,11 @@ struct GuestEncryptionTests {
     /// and every one is on the spec's guest list for v1.19.
     @Test(arguments: [RuntimeRole.app, .agent])
     func aGuestAndAMemberDecryptEachOthersMessagesWithoutIdentityOrBackupRequests(_ role: RuntimeRole) async throws {
-        // Arrange
         let session = try await GuestChat.start(role: role, rooms: [.encrypted])
         let room = session.rooms[0]
         try await GuestEncryptionSteps.shareWithIdentitylessUsers(in: session)
         let start = session.world.server.exchanges.count
 
-        // Act
         let incoming = try await session.bob.send(text: "from Bob", in: room)
         await session.world.settle()
         let decryptedIncoming = try await GuestSessionRequestsTests.body(of: incoming, in: session.launch)
@@ -45,7 +43,6 @@ struct GuestEncryptionTests {
         let unlisted = try GuestRequestJudge.unlisted(requests, advertising: SpecVersion(major: 1, minor: 19))
         let identityOrBackup = requests.filter(GuestEncryptionSteps.isIdentityOrBackupRequest).map(\.path)
 
-        // Assert
         #expect(decryptedIncoming == "from Bob")
         #expect(atBob == ["from the guest"])
         #expect(counts.oneTimeKeysClaimed == 1)
@@ -63,7 +60,6 @@ struct GuestEncryptionTests {
     /// of the server's clock), which the classification needs to call the key not yet received.
     @Test(arguments: [RuntimeRole.app, .agent])
     func aRoomKeyHeldBackLeavesTheEventUndecryptableWithNoKeyRequestUntilItArrives(_ role: RuntimeRole) async throws {
-        // Arrange
         let session = try await GuestChat.start(role: role, rooms: [.encrypted]) { world in
             try await world.unit.writeAsOwner(of: world.key) { txn throws(StoreFailure) in
                 try txn.execute(UnitDeviceSince.set, MemoryHomeserver.defaultEpoch.milliseconds, effect: .bookkeeping)
@@ -73,7 +69,6 @@ struct GuestEncryptionTests {
         let start = session.world.server.exchanges.count
         session.world.server.enqueue(.response(.ok([:])), for: GuestEncryptionSteps.toDevice)
 
-        // Act
         let withheld = try await session.bob.send(text: "kept back", in: room)
         await session.world.settle()
         await session.world.advance(by: .seconds(11))
@@ -90,7 +85,6 @@ struct GuestEncryptionTests {
         let keyRequestSends = session.world.guestRequests(from: start).filter { $0.path.contains("/sendToDevice/m.room_key_request/") }.count
         await session.end()
 
-        // Assert
         #expect(held.count == 1)
         #expect(before == nil)
         #expect(reasons == [GuestEncryptionSteps.keyNotYetReceived])

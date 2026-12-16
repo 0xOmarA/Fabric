@@ -22,17 +22,14 @@ struct AppCensusCompositionTests {
     /// coordinator's counters, the lease census and the surface's reader connections show; no lease is held before the
     /// runtime runs.
     @Test func processAndSurfaceCountInTheSystemCensus() async throws {
-        // Arrange
         let scene = try AppScene()
         let account = try await scene.signIn()
         let process = try await AppProcess.open(scene.system)
         let row = try #require(await process.listedAccounts().accounts?.first { $0.key == account.key })
 
-        // Act
         let opening = await AccountSurface.open(row, process: process)
         let snapshot = scene.system.census.snapshot()
 
-        // Assert
         guard case .opened(let surface) = opening else {
             Issue.record("the surface did not open: \(opening)")
             return
@@ -48,15 +45,12 @@ struct AppCensusCompositionTests {
     /// (`cache.media.entries`) and the process's decoded images (`cache.decodedImages.entries` and `.bytes`), each at
     /// zero before anything is shown. A cache built over another census leaves its measure out of this one.
     @Test func openedSurfaceCountsItsMediaCachesInTheSystemCensus() async throws {
-        // Arrange
         let scene = try AppScene()
         let account = try await scene.signIn()
 
-        // Act
         let opened = try await OpenedSurface.open(account, in: scene)
         let snapshot = scene.system.census.snapshot()
 
-        // Assert
         #expect(snapshot.counts[.live(CensusName("cache.media.entries"))] == 0)
         #expect(snapshot.counts[.live(CensusName("cache.decodedImages.entries"))] == 0)
         #expect(snapshot.counts[.heldBytes(CensusName("cache.decodedImages.bytes"))] == 0)
@@ -67,18 +61,15 @@ struct AppCensusCompositionTests {
     /// and its ciphertext peak at 2,000 bytes there, and once the plan is returned no chunk is held and the staging file is
     /// closed.
     @Test func surfacePreparerStagesAFileInTheSystemCensus() async throws {
-        // Arrange
         let scene = try AppScene()
         let opened = try await OpenedSurface.open(try await scene.signIn(), in: scene)
         let file = try Self.document(bytes: Self.fileBytes)
         let preparer = await opened.surface.media.preparers().attachments
         let before = scene.system.census.snapshot()
 
-        // Act
         _ = try await preparer.prepareFile(.file(file), name: "notes.txt")
         let after = scene.system.census.snapshot()
 
-        // Assert
         #expect(after.peak(of: Self.chunks) == 2 * Self.fileBytes)
         #expect(after[.heldBytes(Self.chunks)] == 0)
         #expect(after[Self.openFiles] == before[Self.openFiles])
@@ -88,18 +79,15 @@ struct AppCensusCompositionTests {
     /// census: the ciphertext chunk and its plaintext peak at 2,000 bytes there, and once the plaintext is closed no chunk
     /// is held and the decryption's file is closed.
     @Test func surfaceRepositoryDecryptsAnAttachmentInTheSystemCensus() async throws {
-        // Arrange
         let scene = try AppScene()
         let opened = try await OpenedSurface.open(try await scene.signIn(), in: scene)
         let cached = try await Self.cachedAttachment(of: try Self.document(bytes: Self.fileBytes))
         let before = scene.system.census.snapshot()
 
-        // Act
         let plaintext = try await opened.surface.media.repository.open(cached)
         plaintext.close()
         let after = scene.system.census.snapshot()
 
-        // Assert
         #expect(after.peak(of: Self.chunks) == 2 * Self.fileBytes)
         #expect(after[.heldBytes(Self.chunks)] == 0)
         #expect(after[Self.openFiles] == before[Self.openFiles])

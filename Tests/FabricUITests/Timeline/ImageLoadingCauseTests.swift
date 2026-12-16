@@ -24,7 +24,6 @@ struct ImageLoadingCauseTests {
     /// A plain picture whose server answers its thumbnail with 404 shows from its original at once: the original is
     /// asked in the same settle, with no time passing.
     @Test func aThumbnailTheServerDoesNotHaveFallsBackToTheOriginalAtOnce() async throws {
-        // Arrange
         let rig = try ImageLoadingRig(named: "thumbnail-404")
         let picture = ImageLoadingRig.png(width: 64, height: 48)
         rig.transfers.answer(ImageLoadingRig.downloadPath("photo"), .bytes(picture))
@@ -32,11 +31,9 @@ struct ImageLoadingCauseTests {
             MediaMessage(url: ImageLoadingRig.uri("photo"), info: MediaInfo(size: ImageLoadingRig.size(64, 48), byteCount: .valid(ByteCount(Int64(picture.count))))))
         let source = await rig.timelineSource()
 
-        // Act
         let shown = rig.show(media, in: source)
         await rig.time.settle()
 
-        // Assert
         #expect(rig.transfers.requests == [ImageLoadingRig.thumbnailPath("photo"), ImageLoadingRig.downloadPath("photo")])
         #expect(shown.images.map { [$0.width, $0.height] } == [[64, 48]], "the row was handed no picture after its thumbnail's 404")
         try await rig.end()
@@ -47,7 +44,6 @@ struct ImageLoadingCauseTests {
     /// automatic limit, both show at once from a few kilobytes.
     @Test(arguments: [Int64(200_000), 5 << 20])
     func anEncryptedPictureShowsItsSendersThumbnailWithoutItsOriginal(declared: Int64) async throws {
-        // Arrange
         let rig = try ImageLoadingRig(named: "sender-thumbnail")
         let thumbnail = try ImageLoadingRig.encrypted(ImageLoadingRig.png(width: 80, height: 60), at: ImageLoadingRig.uri("thumb"))
         let original = try ImageLoadingRig.encrypted(ImageLoadingRig.png(width: 8, height: 6), at: ImageLoadingRig.uri("original"))
@@ -56,11 +52,9 @@ struct ImageLoadingCauseTests {
         let media = try Self.encryptedPhoto(original, declared: declared, thumbnail: thumbnail)
         let source = await rig.timelineSource()
 
-        // Act
         let shown = rig.show(media, in: source)
         await rig.time.settle()
 
-        // Assert
         #expect(rig.transfers.requests == [ImageLoadingRig.downloadPath("thumb")])
         #expect(shown.images.map { [$0.width, $0.height] } == [[80, 60]], "the row was not handed the sender's thumbnail")
         try await rig.end()
@@ -69,7 +63,6 @@ struct ImageLoadingCauseTests {
     /// An encrypted thumbnail whose ciphertext does not match the hash its event names is never decrypted or drawn: the
     /// row falls back to the original at once, and the thumbnail's pixels never reach it.
     @Test func anEncryptedThumbnailWithAWrongHashIsNeverDrawn() async throws {
-        // Arrange
         let rig = try ImageLoadingRig(named: "thumbnail-wrong-hash")
         let thumbnail = try ImageLoadingRig.encrypted(ImageLoadingRig.png(width: 80, height: 60), at: ImageLoadingRig.uri("thumb"))
         let other = try ImageLoadingRig.encrypted(ImageLoadingRig.png(width: 81, height: 61), at: ImageLoadingRig.uri("thumb"))
@@ -81,11 +74,9 @@ struct ImageLoadingCauseTests {
         let media = try Self.encryptedPhoto(original, declared: Int64(original.ciphertext.count), thumbnailFile: forged)
         let source = await rig.timelineSource()
 
-        // Act
         let shown = rig.show(media, in: source)
         await rig.time.settle()
 
-        // Assert
         #expect(rig.transfers.requests == [ImageLoadingRig.downloadPath("thumb"), ImageLoadingRig.downloadPath("original")])
         #expect(shown.images.map { [$0.width, $0.height] } == [[8, 6]], "a thumbnail whose hash differs was drawn")
         try await rig.end()
@@ -93,7 +84,6 @@ struct ImageLoadingCauseTests {
 
     /// An encrypted thumbnail the server no longer has falls back to the original at once.
     @Test func anEncryptedThumbnailAnswered404FallsBackToTheOriginalAtOnce() async throws {
-        // Arrange
         let rig = try ImageLoadingRig(named: "encrypted-thumbnail-404")
         let thumbnail = try ImageLoadingRig.encrypted(ImageLoadingRig.png(width: 80, height: 60), at: ImageLoadingRig.uri("thumb"))
         let original = try ImageLoadingRig.encrypted(ImageLoadingRig.png(width: 8, height: 6), at: ImageLoadingRig.uri("original"))
@@ -101,11 +91,9 @@ struct ImageLoadingCauseTests {
         let media = try Self.encryptedPhoto(original, declared: Int64(original.ciphertext.count), thumbnail: thumbnail)
         let source = await rig.timelineSource()
 
-        // Act
         let shown = rig.show(media, in: source)
         await rig.time.settle()
 
-        // Assert
         #expect(rig.transfers.requests == [ImageLoadingRig.downloadPath("thumb"), ImageLoadingRig.downloadPath("original")])
         #expect(shown.images.map { [$0.width, $0.height] } == [[8, 6]])
         try await rig.end()
@@ -114,7 +102,6 @@ struct ImageLoadingCauseTests {
     /// An encrypted picture above the automatic download limit (6 MB, over the 5 MB default) whose message carries no
     /// thumbnail is not fetched by itself, and its tile offers Load with its size; Load fetches it and the picture is drawn.
     @Test func aLargeEncryptedPictureWithoutAThumbnailOffersLoadAndLoadsOnPress() async throws {
-        // Arrange
         let rig = try ImageLoadingRig(named: "needs-load")
         let original = try ImageLoadingRig.encrypted(ImageLoadingRig.png(width: 8, height: 6), at: ImageLoadingRig.uri("original"))
         rig.transfers.answer(ImageLoadingRig.downloadPath("original"), .bytes(original.ciphertext))
@@ -125,11 +112,9 @@ struct ImageLoadingCauseTests {
         await rig.time.settle()
         let requestsBeforeLoad = rig.transfers.requests
 
-        // Act
         source.retry(try #require(shown.token))
         await rig.time.settle()
 
-        // Assert
         #expect(requestsBeforeLoad.isEmpty)
         #expect(shown.tiles.contains(.needsLoad(.valid(declared))), "the tile never offered Load: \(shown.tiles)")
         #expect(rig.transfers.requests == [ImageLoadingRig.downloadPath("original")])
@@ -140,7 +125,6 @@ struct ImageLoadingCauseTests {
     /// A picture none of whose sources can be had says why in its tile, with Try Again; Try Again asks again, and the
     /// picture is drawn once the server has it.
     @Test func aPictureThatCannotBeHadSaysWhyAndTryAgainAsksAgain() async throws {
-        // Arrange
         let rig = try ImageLoadingRig(named: "unavailable")
         let picture = ImageLoadingRig.png(width: 64, height: 48)
         let media = try ImageLoadingRig.item(
@@ -150,12 +134,10 @@ struct ImageLoadingCauseTests {
         await rig.time.settle()
         let failed = shown.last
 
-        // Act
         rig.transfers.answer(ImageLoadingRig.downloadPath("photo"), .bytes(picture))
         source.retry(try #require(shown.token))
         await rig.time.settle()
 
-        // Assert
         #expect(failed == .failed(.unavailable), "the tile ended as \(String(describing: failed))")
         #expect(MediaTileFailure.unavailable.canRetry)
         #expect(rig.transfers.requests.filter { $0 == ImageLoadingRig.downloadPath("photo") }.count == 2)
@@ -165,7 +147,6 @@ struct ImageLoadingCauseTests {
 
     /// A picture whose bytes do not match what was sent says so, without Try Again: asking again cannot help.
     @Test func aDamagedPictureSaysSoWithoutTryAgain() async throws {
-        // Arrange
         let rig = try ImageLoadingRig(named: "damaged")
         let original = try ImageLoadingRig.encrypted(ImageLoadingRig.png(width: 8, height: 6), at: ImageLoadingRig.uri("original"))
         var damaged = original.ciphertext
@@ -174,11 +155,9 @@ struct ImageLoadingCauseTests {
         let media = try Self.encryptedPhoto(original, declared: Int64(original.ciphertext.count))
         let source = await rig.timelineSource()
 
-        // Act
         let shown = rig.show(media, in: source)
         await rig.time.settle()
 
-        // Assert
         #expect(shown.last == .failed(.damaged), "the tile ended as \(String(describing: shown.last))")
         #expect(!MediaTileFailure.damaged.canRetry)
         #expect(shown.images.isEmpty)
@@ -188,18 +167,15 @@ struct ImageLoadingCauseTests {
     /// An encrypted picture whose message declares 1,000 bytes while its server serves 200,000 says in its tile that it is
     /// larger than its message said, without Try Again (hostile-input audit B4): the download is cut, nothing is drawn.
     @Test func aPictureFarOverItsDeclaredSizeSaysSoWithoutTryAgain() async throws {
-        // Arrange
         let rig = try ImageLoadingRig(named: "larger-than-declared")
         let original = try ImageLoadingRig.encrypted(Data(count: 200_000), at: ImageLoadingRig.uri("original"))
         rig.transfers.answer(ImageLoadingRig.downloadPath("original"), .bytes(original.ciphertext))
         let media = try Self.encryptedPhoto(original, declared: 1_000)
         let source = await rig.timelineSource()
 
-        // Act
         let shown = rig.show(media, in: source)
         await rig.time.settle()
 
-        // Assert
         #expect(shown.last == .failed(.largerThanDeclared), "the tile ended as \(String(describing: shown.last))")
         #expect(!MediaTileFailure.largerThanDeclared.canRetry)
         #expect(MediaTileFailure.largerThanDeclared.words == "This picture is larger than its message said, so Fabric stopped downloading it.")
@@ -212,7 +188,6 @@ struct ImageLoadingCauseTests {
     /// audit B4). A cut thumbnail is never the last source of a picture, so the tile's sentence for it,
     /// `largerThanFetchedAutomatically`, is checked by itself: no Try Again, and its words.
     @Test func aThumbnailFarOverEightMebibytesHandsOverToTheOriginal() async throws {
-        // Arrange
         let rig = try ImageLoadingRig(named: "thumbnail-over-bound")
         let picture = ImageLoadingRig.png(width: 64, height: 48)
         rig.transfers.answer(ImageLoadingRig.thumbnailPath("photo"), .bytes(Data(count: 9 << 20)))
@@ -221,12 +196,10 @@ struct ImageLoadingCauseTests {
             MediaMessage(url: ImageLoadingRig.uri("photo"), info: MediaInfo(size: ImageLoadingRig.size(64, 48), byteCount: .valid(ByteCount(Int64(picture.count))))))
         let source = await rig.timelineSource()
 
-        // Act
         let shown = rig.show(media, in: source)
         await rig.time.settle()
         let failure = MediaTileFailure(.largerThanAllowed(.undeclared(allowed: 8 << 20)))
 
-        // Assert
         #expect(rig.transfers.requests == [ImageLoadingRig.thumbnailPath("photo"), ImageLoadingRig.downloadPath("photo")])
         #expect(shown.images.map { [$0.width, $0.height] } == [[64, 48]], "the row was handed no picture after its thumbnail's cut")
         #expect(failure == .largerThanFetchedAutomatically && !failure.canRetry)
@@ -241,7 +214,6 @@ struct ImageLoadingCauseTests {
     /// which the system takes for unknown data: the question-mark document the owner saw.
     @Test(arguments: RoomKind.allCases, OpenedName.allCases)
     func anOpenedFileIsTheWholeFileNamedWithItsType(room: RoomKind, name: OpenedName) async throws {
-        // Arrange
         let rig = try ImageLoadingRig(named: "opened-\(room)-\(name)")
         let bytes: Data =
             switch name {
@@ -262,7 +234,6 @@ struct ImageLoadingCauseTests {
         let entry = GalleryEntry(try ImageLoadingRig.item(media, name: name.sent))
         let opener = MediaOpener(files: rig.repository, mark: ReceivedFileMark(now: { Date(timeIntervalSince1970: 1_700_000_000) }))
 
-        // Act
         let opening = Task { try await opener.open(entry) }
         await rig.time.settle()
         let file = try await opening.value
@@ -271,7 +242,6 @@ struct ImageLoadingCauseTests {
         let title = file.title
         file.close()
 
-        // Assert
         #expect(url.lastPathComponent == name.opened, "handed a file named \(url.lastPathComponent)")
         #expect(title == name.opened, "the window showing it is titled \(title)")
         #expect(contents == bytes)
@@ -330,17 +300,14 @@ struct ImageLoadingCauseTests {
     /// is not asked for and its tile offers Load with its size.
     @Test(arguments: [Int64(0), 1 << 20, 5 << 20, 20 << 20], RoomKind.allCases)
     func theAutomaticLimitGovernsOriginalsInEveryRoom(limit: Int64, room: RoomKind) async throws {
-        // Arrange
         let rig = try ImageLoadingRig(named: "limit-\(limit)-\(room)")
         let declared = try ByteCount(3 << 20)
         let media = try Self.photoWithoutThumbnail(in: room, declared: declared, rig: rig)
         let source = await rig.timelineSource(limit: AutomaticDownloadLimit(bytes: limit))
 
-        // Act
         let shown = rig.show(media, in: source)
         await rig.time.settle()
 
-        // Assert
         let fetched = rig.transfers.requests.contains(ImageLoadingRig.downloadPath("original"))
         #expect(fetched == (limit >= declared.value), "under \(limit) bytes the original was \(fetched ? "" : "not ")fetched")
         if limit >= declared.value {
@@ -355,7 +322,6 @@ struct ImageLoadingCauseTests {
     /// unencrypted room, still show.
     @Test(arguments: RoomKind.allCases)
     func aThumbnailShowsUnderNever(room: RoomKind) async throws {
-        // Arrange
         let rig = try ImageLoadingRig(named: "never-\(room)")
         let thumbnailBytes = ImageLoadingRig.png(width: 80, height: 60)
         let media: MediaItem
@@ -372,11 +338,9 @@ struct ImageLoadingCauseTests {
         }
         let source = await rig.timelineSource(limit: AutomaticDownloadLimit(bytes: 0))
 
-        // Act
         let shown = rig.show(media, in: source)
         await rig.time.settle()
 
-        // Assert
         #expect(shown.images.map { [$0.width, $0.height] } == [[80, 60]])
         #expect(!rig.transfers.requests.contains(ImageLoadingRig.downloadPath("original")))
         try await rig.end()
@@ -384,13 +348,10 @@ struct ImageLoadingCauseTests {
 
     /// The setting's default is "Up to 5 MB", in the setting and in Settings' own values.
     @Test func theAutomaticLimitIsFiveMegabytesByDefault() {
-        // Arrange
         let limit = AutomaticDownloadLimit()
 
-        // Act
         let shown = SettingsPreferenceValues.standard.downloadLimit
 
-        // Assert
         #expect(limit.bytes == 5 << 20)
         #expect(shown == 5 << 20)
     }
@@ -400,7 +361,6 @@ struct ImageLoadingCauseTests {
     /// 3 MB original under the 5 MB limit is fetched once and drawn, never left on Load.
     @Test(arguments: RoomKind.allCases)
     func aWaitingOriginalStartsWhenARowThatMayFetchItArrives(room: RoomKind) async throws {
-        // Arrange
         let rig = try ImageLoadingRig(named: "waiting-then-allowed-\(room)")
         let declared = try ByteCount(3 << 20)
         let media = try Self.photoWithoutThumbnail(in: room, declared: declared, rig: rig)
@@ -411,11 +371,9 @@ struct ImageLoadingCauseTests {
         let requestsWhileWaiting = rig.transfers.requests.filter { $0 == ImageLoadingRig.downloadPath("original") }.count
         let source = await rig.timelineSource(limit: AutomaticDownloadLimit(bytes: 5 << 20))
 
-        // Act
         let shown = rig.show(media, in: source)
         await rig.time.settle()
 
-        // Assert
         #expect(requestsWhileWaiting == 0)
         #expect(rig.transfers.requests.filter { $0 == ImageLoadingRig.downloadPath("original") }.count == 1)
         #expect(shown.images.map { [$0.width, $0.height] } == [[8, 6]], "the row ended as \(String(describing: shown.last))")
@@ -426,7 +384,6 @@ struct ImageLoadingCauseTests {
     /// A picture showing Load because it is above the limit loads by itself when the limit is raised above its size.
     @Test(arguments: RoomKind.allCases)
     func raisingTheLimitLoadsAPictureWaitingForLoad(room: RoomKind) async throws {
-        // Arrange
         let rig = try ImageLoadingRig(named: "limit-raised-\(room)")
         let declared = try ByteCount(3 << 20)
         let media = try Self.photoWithoutThumbnail(in: room, declared: declared, rig: rig)
@@ -436,11 +393,9 @@ struct ImageLoadingCauseTests {
         await rig.time.settle()
         let before = shown.last
 
-        // Act
         limit.bytes = 20 << 20
         await rig.time.settle()
 
-        // Assert
         #expect(before == .needsLoad(.valid(declared)))
         #expect(rig.transfers.requests.filter { $0 == ImageLoadingRig.downloadPath("original") }.count == 1)
         #expect(shown.images.map { [$0.width, $0.height] } == [[8, 6]], "the row ended as \(String(describing: shown.last))")
@@ -451,7 +406,6 @@ struct ImageLoadingCauseTests {
     /// offers Load instead.
     @Test(arguments: [Int64(0), 1 << 20], RoomKind.allCases)
     func loweringTheLimitBeforeTheFetchStartsFetchesNothing(lowered: Int64, room: RoomKind) async throws {
-        // Arrange
         let rig = try ImageLoadingRig(named: "limit-lowered-\(lowered)-\(room)")
         let declared = try ByteCount(3 << 20)
         let media = try Self.photoWithoutThumbnail(in: room, declared: declared, rig: rig)
@@ -459,11 +413,9 @@ struct ImageLoadingCauseTests {
         let source = await rig.timelineSource(limit: limit)
         let shown = rig.show(media, in: source)
 
-        // Act
         limit.bytes = lowered
         await rig.time.settle()
 
-        // Assert
         #expect(!rig.transfers.requests.contains(ImageLoadingRig.downloadPath("original")))
         #expect(shown.last == .needsLoad(.valid(declared)), "the row ended as \(String(describing: shown.last))")
         try await rig.end()
@@ -476,7 +428,6 @@ struct ImageLoadingCauseTests {
     /// unencrypted room, where the stale follow's first source is the server's thumbnail.
     @Test(arguments: RoomKind.allCases)
     func aFollowTheLimitReplacedIsTurnedAwayWhenItsSubscriptionComesBack(room: RoomKind) async throws {
-        // Arrange
         let rig = try ImageLoadingRig(named: "stale-follow-\(room)")
         let declared = try ByteCount(3 << 20)
         let media = try Self.photoWithoutThumbnail(in: room, declared: declared, rig: rig)
@@ -489,7 +440,6 @@ struct ImageLoadingCauseTests {
         await rig.time.settle()
         let heldBeforeLetThrough = gate.calls
 
-        // Act
         gate.letThrough(1)
         await rig.time.settle()
         for number in 2...10 {
@@ -497,7 +447,6 @@ struct ImageLoadingCauseTests {
             await rig.time.settle()
         }
 
-        // Assert
         #expect(heldBeforeLetThrough == 2, "the old and the new follow each asked once before either came back")
         #expect(!rig.transfers.requests.contains(ImageLoadingRig.downloadPath("original")))
         #expect(shown.last == .needsLoad(.valid(declared)), "the row ended as \(String(describing: shown.last))")
@@ -510,7 +459,6 @@ struct ImageLoadingCauseTests {
     /// it is then, and nothing is fetched; the row offers Load. An encrypted room, where the original is the follow's
     /// first source.
     @Test func aStaleFollowsFetchReadsTheLimitAsItIsWhenTheRequestWouldGo() async throws {
-        // Arrange
         let rig = try ImageLoadingRig(named: "stale-follow-forced")
         let declared = try ByteCount(3 << 20)
         let media = try Self.photoWithoutThumbnail(in: .encrypted, declared: declared, rig: rig)
@@ -522,7 +470,6 @@ struct ImageLoadingCauseTests {
         limit.bytes = 0
         await rig.time.settle()
 
-        // Act
         gate.letThrough(1)
         await rig.time.settle()
         let releasesHeldWhileTheFetchRan = gate.releasesWaiting
@@ -533,7 +480,6 @@ struct ImageLoadingCauseTests {
         gate.letReleasesGo()
         await rig.time.settle()
 
-        // Assert
         #expect(releasesHeldWhileTheFetchRan == 1, "the old follow's release was not held while the fetch ran")
         #expect(!requestsBeforeTheRelease.contains(ImageLoadingRig.downloadPath("original")), "the original was fetched under the old limit")
         #expect(!rig.transfers.requests.contains(ImageLoadingRig.downloadPath("original")))
@@ -546,7 +492,6 @@ struct ImageLoadingCauseTests {
     /// so the repository's fetch reaches its last look before the request while the gone row still holds the original.
     /// Nothing is fetched: a subscription whose row went before it arrived counts for nothing (`SubscriptionStanding`).
     @Test func aRowGoneBeforeItsSubscriptionArrivesFetchesNothing() async throws {
-        // Arrange
         let rig = try ImageLoadingRig(named: "gone-row-forced")
         let declared = try ByteCount(3 << 20)
         let media = try Self.photoWithoutThumbnail(in: .encrypted, declared: declared, rig: rig)
@@ -557,7 +502,6 @@ struct ImageLoadingCauseTests {
         await rig.time.settle()
         let token = try #require(shown.token)
 
-        // Act
         source.release(token)
         gate.letThrough(1)
         await rig.time.settle()
@@ -565,7 +509,6 @@ struct ImageLoadingCauseTests {
         gate.letReleasesGo()
         await rig.time.settle()
 
-        // Assert
         #expect(gate.calls == 1)
         #expect(!requestsWhileTheReleaseWasHeld.contains(ImageLoadingRig.downloadPath("original")), "a row that went fetched its original")
         #expect(!rig.transfers.requests.contains(ImageLoadingRig.downloadPath("original")))

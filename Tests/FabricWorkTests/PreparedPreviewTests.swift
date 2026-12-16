@@ -9,30 +9,24 @@ import Testing
 @Suite struct PreparedPreviewTests {
     /// A prepared test send's preview is the payload's own: its conversation and its message.
     @Test func preparedPreviewIsThePayloadsOwnPreview() throws {
-        // Arrange
         let registered = try RegisteredKinds([KindRegistration(SendCommand.self, intentKinds: [SendKind.id])])
         let send = SendCommand(room: try TestRooms.s(), body: "hello", txnId: .generate())
         let payload = try JSONDocument.parse(send.jsonValue().encoded())
 
-        // Act
         let preview = registered.preview(ofPrepared: SendCommand.kind, payload: payload.root)
 
-        // Assert
         #expect(preview == .preview(send.preview))
     }
 
     /// A kind the composition did not register, and a payload that does not decode as the kind's, read `unavailable`.
     @Test func preparedPreviewOfAnUnknownKindOrAForeignPayloadIsUnavailable() throws {
-        // Arrange
         let registered = try RegisteredKinds([KindRegistration(SendCommand.self, intentKinds: [SendKind.id])])
         let send = try JSONDocument.parse(SendCommand(room: try TestRooms.s(), body: "hello", txnId: .generate()).jsonValue().encoded())
         let foreign = try JSONDocument.parse(JSONValue.object(["unrelated": true]).encoded())
 
-        // Act
         let unknown = registered.preview(ofPrepared: CommandKindID("test.unregistered"), payload: send.root)
         let undecodable = registered.preview(ofPrepared: SendCommand.kind, payload: foreign.root)
 
-        // Assert
         #expect([unknown, undecodable] == [.unavailable, .unavailable])
     }
 }

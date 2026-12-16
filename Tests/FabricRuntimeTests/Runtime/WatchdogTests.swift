@@ -12,7 +12,6 @@ import Testing
 struct WatchdogTests {
     /// Each scenario's verdicts at the readings it names, against the outcome the rule states.
     @Test func watchdogRestartsOnlyASilentRequest() {
-        // Arrange
         let longPoll = TimeoutProfile.longPoll(serverTimeout: .seconds(30), attempt: 0)
         let scenarios: [(String, [Duration], (inout SyncLivenessModel) -> Void)] = [
             ("silent long poll", [.seconds(89), .seconds(90)], { $0.requestStarted(longPoll, at: .zero) }),
@@ -46,7 +45,6 @@ struct WatchdogTests {
             }),
         ]
 
-        // Act
         let outcomes = scenarios.map { name, readings, events -> String in
             var model = SyncLivenessModel(at: .zero)
             events(&model)
@@ -54,7 +52,6 @@ struct WatchdogTests {
             return "\(name): " + verdicts.joined(separator: ", ")
         }
 
-        // Assert
         #expect(
             outcomes == [
                 "silent long poll: keep progressing, restart progressing",
@@ -72,7 +69,6 @@ struct WatchdogTests {
     /// liveness clock and the account stayed healthy.
     @Test
     func fullDiskShowsStorageUnavailableUntilASegmentCommits() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let board = HealthBoard()
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
@@ -85,13 +81,11 @@ struct WatchdogTests {
         let watching = time.activity.root("test.watchdog") { await watchdog.watch() }
         defer { watching.cancel() }
 
-        // Act
         watch.activity(.blocked(.storage(.full)))
         let blocked = await WatchdogTests.next(storageHealth: true, in: changesWhileBlocked)
         watch.progressed(.segmentCommitted(index: 0, transaction: .milliseconds(5)))
         let committed = await WatchdogTests.next(storageHealth: false, in: changesAfterCommit)
 
-        // Assert
         #expect(blocked == .degraded(.storageUnavailable(.full)))
         #expect(committed == .healthy)
         #expect(await board.accountProblem(of: account) == nil)

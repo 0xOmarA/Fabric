@@ -19,11 +19,9 @@ struct LifecycleMacRestTests {
     /// A signed-in app that settled has its long poll on the wire, and the server holds exactly the requests the app's
     /// coordinator has on the wire: the rest rule's two counts agree at a real rest, and neither is zero.
     @Test func settledAppHasEveryExchangeOnTheWireHeldByTheServer() async throws {
-        // Arrange
         let mac = try LifecycleMac(upgrade: .asTuwunel)
         let session = try LifecycleMac.memberSession(of: try mac.model.registerUser("alice"))
 
-        // Act
         let run = try await mac.incarnation { life -> SettledWire in
             let account = try await Self.create(session, in: life)
             let app = try await life.launch(.app)
@@ -32,7 +30,6 @@ struct LifecycleMacRestTests {
         }
         let settled = try run.outcome.get()
 
-        // Assert
         #expect(settled.exchanges == LifecycleExchanges(role: .app, onTheWire: settled.parked.count, heldByServer: settled.parked.count))
         #expect(settled.parked.contains(Self.syncPath))
         #expect(mac.ledger.violations == [])
@@ -44,12 +41,10 @@ struct LifecycleMacRestTests {
     /// one exchange on the wire more than the server holds, instead of returning; once the gate hands the request on, the
     /// app settles.
     @Test func requestHeldBetweenTheAppsCoordinatorAndTheServerFailsTheSettle() async throws {
-        // Arrange
         let mac = try LifecycleMac(upgrade: .asTuwunel)
         let session = try LifecycleMac.memberSession(of: try mac.model.registerUser("alice"))
         let gate = HandOffGate()
 
-        // Act
         let run = try await mac.incarnation { life -> GatedSettle in
             let account = try await Self.create(session, in: life)
             let app = try await life.launch(.app, through: { gate.transport(over: $0) })
@@ -64,7 +59,6 @@ struct LifecycleMacRestTests {
         }
         let settle = try run.outcome.get()
 
-        // Assert
         #expect(settle.refused == .unmatched(LifecycleExchanges(role: .app, onTheWire: settle.parked + 1, heldByServer: settle.parked)))
         #expect(settle.held == 1)
         #expect(settle.released == 1)
@@ -79,13 +73,11 @@ struct LifecycleMacRestTests {
     /// counts (one exchange on his wire more than the server holds of it) while Alice's own counts agree; once the gate
     /// hands the request on, Alice's app settles.
     @Test func requestHeldBetweenAnotherProcessOfTheIncarnationAndTheServerFailsTheSettle() async throws {
-        // Arrange
         let mac = try LifecycleMac(upgrade: .asTuwunel)
         let session = try LifecycleMac.memberSession(of: try mac.model.registerUser("alice"))
         let bob = try await MemberSeed.signIn("bob", sharingServerOf: mac)
         let gate = HandOffGate()
 
-        // Act
         let run = try await mac.incarnation { life -> NeighbourSettle in
             let account = try await Self.create(session, in: life)
             let app = try await life.launch(.app)
@@ -102,7 +94,6 @@ struct LifecycleMacRestTests {
         }
         let settle = try run.outcome.get()
 
-        // Assert
         #expect(settle.refused == .unmatched(settle.bobs))
         #expect(settle.bobs.onTheWire == settle.bobs.heldByServer + 1)
         #expect(settle.own.isMatched)
@@ -119,12 +110,10 @@ struct LifecycleMacRestTests {
     /// ends with nothing on the wire. The settle before the quit runs the clock until the gate holds the next `/sync`
     /// and is refused at that rest, as the test above checks.
     @Test func quitWithARequestHeldBetweenTheAppsCoordinatorAndTheServerFailsItsRest() async throws {
-        // Arrange
         let mac = try LifecycleMac(upgrade: .asTuwunel)
         let session = try LifecycleMac.memberSession(of: try mac.model.registerUser("alice"))
         let gate = HandOffGate()
 
-        // Act
         let run = try await mac.incarnation { life -> GatedQuit in
             let account = try await Self.create(session, in: life)
             let app = try await life.launch(.app, through: { gate.transport(over: $0) })
@@ -140,7 +129,6 @@ struct LifecycleMacRestTests {
         }
         let quit = try run.outcome.get()
 
-        // Assert
         #expect(quit.held == 1)
         #expect(quit.refused == .unmatched(quit.atTheRefusal))
         #expect(quit.atTheRefusal.onTheWire == quit.atTheRefusal.heldByServer + 1)
@@ -154,12 +142,10 @@ struct LifecycleMacRestTests {
     /// label, busy in the Mac's activity while it runs, so a settle does not read the Mac at rest during it (CR-W13-168:
     /// the rest rule found such a call untracked, mid-hand-off, at a settle).
     @Test func windowCallTheMacDrivesIsBusyInTheMacsActivityWhileItRuns() async throws {
-        // Arrange
         let mac = try LifecycleMac(upgrade: .asTuwunel)
         let session = try LifecycleMac.memberSession(of: try mac.model.registerUser("alice"))
         let activity = mac.time.activity
 
-        // Act
         let run = try await mac.incarnation { life -> DrivenCall in
             let account = try await Self.create(session, in: life)
             let app = try await life.launch(.app)
@@ -170,7 +156,6 @@ struct LifecycleMacRestTests {
         }
         let call = try run.outcome.get()
 
-        // Assert
         #expect(call == DrivenCall(label: Self.callLabel, busyInTheMac: true))
     }
 

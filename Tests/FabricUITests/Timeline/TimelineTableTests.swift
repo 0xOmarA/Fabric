@@ -28,20 +28,17 @@ struct TimelineTableTests {
     /// A cold room shows every row of its window at once, pinned to the live edge, every text row measured before it
     /// was inserted and the visible rows' lines prepared.
     @Test func coldRoomShowsEveryRowPinnedToTheLiveEdgeWithMeasuredHeights() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Table", members: [ListsStore.alice])
         try await store.sync(Self.messages(30))
         let window = TimelineWindow(store: store)
 
-        // Act
         let model = await window.show(Self.room)
         let table = window.timeline.table
         let visible = window.timeline.view.subviews.compactMap { $0 as? NSScrollView }.first?.contentView.documentVisibleRect ?? .zero
         let lastRect = table.rect(ofRow: table.numberOfRows - 1)
         let lastView = window.rowViews()[table.numberOfRows - 1]
 
-        // Assert
         #expect(table.numberOfRows == model.rows.count)
         #expect(window.timeline.displayed.map(\.id) == model.rows.map(\.id))
         #expect(window.timeline.statistics.unmeasuredInserts == 0)
@@ -57,7 +54,6 @@ struct TimelineTableTests {
     /// the later divider's row shows its own pill again. A jump pill replaces the sticky date. A clipped inline
     /// date stays hidden until its whole pill fits in the list.
     @Test func stickyDatePillShowsTheTopmostDayAndGivesTheDividerItsPillBack() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Table", members: [ListsStore.alice])
         let nextDay = (20..<50).map { index in
@@ -85,7 +81,6 @@ struct TimelineTableTests {
             return DayDividerLabel.text(of: day, today: .unknown, locale: Locale(identifier: "en_US_POSIX"))
         }
 
-        // Act
         NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: scroll)
         let stuck = scrolled(to: timeline.table.rect(ofRow: second).minY + 5)
         let earlier = scrolled(to: timeline.table.rect(ofRow: second).minY - 40)
@@ -100,7 +95,6 @@ struct TimelineTableTests {
         let partlyCovered = scrolled(to: timeline.table.rect(ofRow: second).minY - 18)
         let fullyVisible = scrolled(to: timeline.table.rect(ofRow: second).minY - 68)
 
-        // Assert
         #expect(stuck.label != nil && stuck.label == label(second))
         #expect(stuck.pillHidden == true)
         #expect(earlier.label != nil && earlier.label == label(first))
@@ -117,7 +111,6 @@ struct TimelineTableTests {
     /// A change of appearance shows the timeline again from nothing; it opens where the user was reading, not at its
     /// anchor again, so the light and the dark window of one conversation show the same rows in the same places.
     @Test func restyledTimelineOpensWhereTheUserWasReading() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Table", members: [ListsStore.alice])
         try await store.sync(Self.messages(40))
@@ -134,14 +127,12 @@ struct TimelineTableTests {
         }
         let before = reading()
 
-        // Act
         timeline.keepReadingPlace(of: model)
         timeline.hide()
         timeline.show(model, history: window.pagination)
         await window.run { !timeline.displayed.isEmpty }
         let after = reading()
 
-        // Assert
         #expect(before.row != nil && after.row == before.row)
         #expect(abs(after.offset - before.offset) < 0.5)
         window.close()
@@ -150,7 +141,6 @@ struct TimelineTableTests {
 
     /// Repeated scrolls may share a measured date until the calendar, language or geometry changes.
     @Test func pinnedDayFollowsMidnightLocaleAndWidth() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Table", members: [ListsStore.alice])
         try await store.sync(Self.messages(64))
@@ -173,7 +163,6 @@ struct TimelineTableTests {
             return timeline.stickyDate.label
         }
 
-        // Act
         day.current = .known(try DayStamp(year: 2023, month: 11, day: 15))
         window.frames.refresh()
         window.layout()
@@ -185,7 +174,6 @@ struct TimelineTableTests {
         timeline.placeStickyDate()
         let resized = try #require(timeline.stickyDate.presentation.pill)
 
-        // Assert
         #expect(initial.label == "Today")
         #expect(afterMidnight == "Yesterday")
         #expect(first?.contains("November") == true)
@@ -200,7 +188,6 @@ struct TimelineTableTests {
     /// The same date stays pinned through a touch, a nudge, a longer scroll and the return to rest.
     /// Moving a line beneath the pill must not cause a blink or change its day.
     @Test func stickyDateStaysPinnedAcrossScrollingAndRest() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Table", members: [ListsStore.alice])
         let words = String(repeating: "Spacing between the header capsules and the tabs needs one more point everywhere. ", count: 4)
@@ -230,7 +217,6 @@ struct TimelineTableTests {
             return timeline.stickyDate.isHidden ? nil : timeline.stickyDate.label
         }
 
-        // Act
         timeline.scrollView.contentView.scroll(to: NSPoint(x: 0, y: timeline.table.rect(ofRow: target).minY + line.midY - pillMiddle))
         timeline.scrollView.reflectScrolledClipView(timeline.scrollView.contentView)
         window.layout()
@@ -251,7 +237,6 @@ struct TimelineTableTests {
         await timeline.tasks.untilRunning(atMost: 0)
         let ended = shown()
 
-        // Assert
         #expect(line.width > TimelineWindow.size.width / 2)
         #expect(atRest != nil)
         #expect([touched, nudged, browsing, paused, ended].allSatisfy { $0 == atRest })
@@ -264,7 +249,6 @@ struct TimelineTableTests {
     /// conversation, which nobody shows again) lays the shown rows out again on its own: the timeline asks for a frame,
     /// takes the new style, and every visible row gets lines typeset in it, none left without text.
     @Test func restyleLaysTheShownRowsOutAgain() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Table", members: [ListsStore.alice])
         try await store.sync(Self.messages(30))
@@ -273,14 +257,12 @@ struct TimelineTableTests {
         let before = window.rowViews().mapValues { $0.textView.text }
         let dark = StyleSheet(textSize: .standard, appearance: .dark)
 
-        // Act
         window.textLayout.restyle(dark)
         let asked = window.frames.running
         try #require(asked)
         await window.run { window.timeline.shownStyle == dark.revision }
         let after = window.rowViews()
 
-        // Assert
         #expect(!before.isEmpty)
         #expect(!after.isEmpty)
         for (index, row) in after {
@@ -297,7 +279,6 @@ struct TimelineTableTests {
     /// by a reply row (86 pt) and shrinks back: the last row stays at the viewport's bottom, and a message that arrives
     /// while the composer is tall is followed into view.
     @Test func pinnedListKeepsTheNewestMessageInViewWhenItsHeightChanges() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Table", members: [ListsStore.alice])
         try await store.sync(Self.messages(30))
@@ -306,7 +287,6 @@ struct TimelineTableTests {
         let table = window.timeline.table
         let scroll = try #require(window.timeline.view.subviews.compactMap { $0 as? NSScrollView }.first)
 
-        // Act
         window.window.setContentSize(NSSize(width: TimelineWindow.size.width, height: TimelineWindow.size.height - 86))
         window.layout()
         let grown = (visible: scroll.contentView.documentVisibleRect, document: table.bounds.height)
@@ -319,7 +299,6 @@ struct TimelineTableTests {
         window.layout()
         let shrunk = (visible: scroll.contentView.documentVisibleRect, document: table.bounds.height)
 
-        // Assert
         #expect(grown.visible.height == TimelineWindow.size.height - 86)
         #expect(grown.document > TimelineWindow.size.height)
         #expect(abs(grown.visible.maxY - grown.document) <= 1)
@@ -335,7 +314,6 @@ struct TimelineTableTests {
     /// The count part of ES-B11: once an open room is shown, traffic in another room costs its timeline no update,
     /// the window's display link stays paused, and no row layer carries a Core Animation animation.
     @Test func trafficElsewhereLeavesTheOpenTimelineIdle() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let other = try RoomId("!other:example.org")
         try await store.join(Self.room, name: "Open", members: [ListsStore.alice])
@@ -348,7 +326,6 @@ struct TimelineTableTests {
         let drained = model.statistics.recordsDrained
         let feed = store.feed.subscribeToEveryCommit()
 
-        // Act
         for index in 0..<20 {
             try await store.sync([ListsMessage("$busy\(index)", in: other, body: "busy \(index)", at: 1_700_000_500_000 + Int64(index))])
         }
@@ -356,7 +333,6 @@ struct TimelineTableTests {
         let commits = feed.drain().count
         let animated = window.rowViews().values.filter { !($0.layer?.animationKeys() ?? []).isEmpty }.count
 
-        // Assert
         #expect(commits == 20)
         #expect(model.statistics.recordsDrained == drained + 20)
         #expect(window.timeline.statistics.applications == applications)

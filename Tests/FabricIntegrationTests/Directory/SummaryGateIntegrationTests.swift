@@ -17,7 +17,6 @@ struct SummaryGateIntegrationTests {
     @Test
     func unstableSummaryUsesTheUnstablePath() async throws {
         try await DirectoryScenario.with { scenario in
-            // Arrange
             let proxy = scenario.proxy
             let room = try await scenario.createPublicRoom(name: "Gate Room")
             let device = OwnDevice(user: scenario.bob.userID, device: scenario.bob.deviceID, account: try AccountKey("00112233445566778899aabbccddeeff"))
@@ -27,7 +26,6 @@ struct SummaryGateIntegrationTests {
                 .rewrite([.set(path: "versions", value: ["v1.14"]), .set(path: "unstable_features", value: ["im.nheko.summary": true])]))
             let unstableMark = try await proxy.logMark()
 
-            // Act
             let unstable = try await reader.summary(of: .room(room), via: [])
             let unstablePaths = try await proxy.log(since: unstableMark).map(\.path)
             try await proxy.clearRules()
@@ -36,7 +34,6 @@ struct SummaryGateIntegrationTests {
             let stable = try await reader.summary(of: .room(room), via: [])
             let stablePaths = try await proxy.log(since: stableMark).map(\.path)
 
-            // Assert
             #expect(unstable.id == room)
             #expect(unstable.name == UserText("Gate Room"))
             #expect(unstablePaths.filter { $0.contains("/unstable/im.nheko.summary/summary/") }.count == 1)

@@ -11,13 +11,10 @@ struct LargerCorpusTests {
     /// their planted messages are those of the 10,000 corpus.
     @Test(arguments: SharedCorpus.requestedLargeSizes)
     func theTruthIsTheSameAtTheLargerSize(_ size: CorpusSize) async throws {
-        // Arrange
         let small = try await SharedCorpus.corpus(.small)
 
-        // Act
         let large = try await SharedCorpus.corpus(size)
 
-        // Assert
         #expect(large.messages.count == size.messages)
         #expect(large.queries.map(\.text) == small.queries.map(\.text))
         #expect(large.queries.map(\.grades) == small.queries.map(\.grades))
@@ -28,13 +25,11 @@ struct LargerCorpusTests {
     /// it examines at 10,000: work that grows with the corpus is a first page that misses the budget at a million.
     @Test(arguments: SharedCorpus.requestedLargeSizes)
     func todaysFirstPageWorkDoesNotGrowWithTheCorpus(_ size: CorpusSize) async throws {
-        // Arrange
         let small = try await SharedCorpus.corpus(.small)
         let large = try await SharedCorpus.corpus(size)
         let smallEngine = try await TodaysSearch.make(small)
         let largeEngine = try await TodaysSearch.make(large)
 
-        // Act
         var grown: [String] = []
         for query in small.queries {
             let before = try await smallEngine.page(YardstickRequest(query: query.text)).work
@@ -44,7 +39,6 @@ struct LargerCorpusTests {
             }
         }
 
-        // Assert
         TodaysSearchTests.judgeWork(grown)
     }
 }

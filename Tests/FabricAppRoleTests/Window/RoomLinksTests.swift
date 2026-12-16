@@ -32,14 +32,11 @@ struct RoomLinksTests {
 
     /// An alias of a room the account is joined to leads straight to that room after one server query, asking nothing.
     @Test func anAliasOfAJoinedRoomLeadsToTheRoomAfterOneServerQuery() async throws {
-        // Arrange
         let plans = try RoomAlias("#plans:fabric.test")
         let rig = try await LinksRig.make(answers: [plans: #"{"room_id":"!room1:fabric.test","servers":["fabric.test"]}"#])
 
-        // Act
         let state = await rig.state(of: RoomLink(room: .alias(plans), event: nil, via: [], intent: .open))
 
-        // Assert
         #expect(state == .joined(Self.joined))
         #expect(rig.server.asked == [plans])
         #expect(rig.submitter.commands.isEmpty)
@@ -48,15 +45,12 @@ struct RoomLinksTests {
     /// An event link naming its room by alias leads to the joined room the alias resolves to, where the window opens
     /// the event.
     @Test func anEventLinkByAliasLeadsToTheResolvedJoinedRoom() async throws {
-        // Arrange
         let team = try RoomAlias("#team:fabric.test")
         let rig = try await LinksRig.make(answers: [team: #"{"room_id":"!room1:fabric.test","servers":["fabric.test"]}"#])
         let link = RoomLink(room: .alias(team), event: try EventId("$m1-1:fabric.test"), via: [], intent: .open)
 
-        // Act
         let state = await rig.state(of: link)
 
-        // Assert
         #expect(state == .joined(Self.joined))
         #expect(rig.server.asked == [team])
     }
@@ -65,16 +59,13 @@ struct RoomLinksTests {
     /// by the ones the server named that the link did not; joining it records exactly one `sync.membership` join of
     /// that room through those servers on the room's lane, and returns once the store records the join.
     @Test func anAliasOfARoomNotJoinedIsJoinedThroughOneMembershipCommandWithTheMergedServers() async throws {
-        // Arrange
         let alias = try RoomAlias("#elsewhere:fabric.test")
         let rig = try await LinksRig.make(answers: [alias: #"{"room_id":"!elsewhere:fabric.test","servers":["fabric.test","other.test"]}"#])
         let state = await rig.state(of: RoomLink(room: .alias(alias), event: nil, via: [Self.other], intent: .open))
         let via = [Self.other, Self.home]
 
-        // Act
         let joined = await rig.join(Self.elsewhere, via: via)
 
-        // Assert
         #expect(state == .notJoined(Self.elsewhere, via: via))
         #expect(joined == .joined)
         #expect(try rig.submitter.memberships() == [MembershipCommand(room: Self.elsewhere, action: .join(via: via))])
@@ -83,14 +74,11 @@ struct RoomLinksTests {
 
     /// An alias the server does not know leads nowhere, and nothing is read or joined.
     @Test func anAliasTheServerDoesNotKnowIsUnresolved() async throws {
-        // Arrange
         let gone = try RoomAlias("#gone:fabric.test")
         let rig = try await LinksRig.make(answers: [:])
 
-        // Act
         let state = await rig.state(of: RoomLink(room: .alias(gone), event: nil, via: [], intent: .open))
 
-        // Assert
         #expect(state == .unresolved)
         #expect(rig.server.asked == [gone])
         #expect(rig.submitter.commands.isEmpty)

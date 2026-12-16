@@ -23,7 +23,6 @@ struct GuestNotificationAcceptTests {
     /// notification sends one join, which the server refuses 403 and the engine does not retry; the guest stays invited,
     /// and the ledger presents one `responseNotSent` alert for the room whose reason is `guestsNotAllowed`.
     @Test func aRefusedNotificationAcceptOfARoomWithoutGuestAccessIsAlertedAsNotAllowingGuests() async throws {
-        // Arrange
         let world = try await GuestWorld.make(role: .app, versions: ["v1.1", "v1.2", "v1.19"])
         let launch = try await world.launch()
         let bob = try world.model.registerUser("bob")
@@ -31,7 +30,6 @@ struct GuestNotificationAcceptTests {
         await world.settle()
         let start = world.server.exchanges.count
 
-        // Act
         let notification = try await GuestNotificationAccept.notification(for: room, in: launch)
         let outcome = try await GuestNotificationAccept.respond(.accept, to: notification, in: launch)
         let joins = world.guestRequests(from: start).filter { $0.method == .post && $0.path.hasSuffix("/join") }.count
@@ -40,7 +38,6 @@ struct GuestNotificationAcceptTests {
         await launch.quit()
         world.server.shutDown()
 
-        // Assert
         #expect(outcome == .submittedThenActivated(MembershipCommand.kind, notification.target))
         #expect(joins == 1)
         #expect(world.model.membership(of: world.guest.userId, in: room) == "invite")
@@ -49,7 +46,6 @@ struct GuestNotificationAcceptTests {
     }
 
     @Test func acceptingOpensTheJoinedRoomAndAnOldDeclineCannotLeaveIt() async throws {
-        // Arrange
         let world = try await GuestWorld.make(role: .app, versions: ["v1.1", "v1.2", "v1.19"])
         let launch = try await world.launch()
         let bob = try world.model.registerUser("bob")
@@ -58,7 +54,6 @@ struct GuestNotificationAcceptTests {
         await world.settle()
         let notification = try await GuestNotificationAccept.notification(for: room, in: launch)
 
-        // Act
         let outcome = try await GuestNotificationAccept.respond(.accept, to: notification, in: launch)
         let joined = world.model.membership(of: world.guest.userId, in: room)
         let stale = try await GuestNotificationAccept.respond(.decline, to: notification, in: launch)
@@ -66,7 +61,6 @@ struct GuestNotificationAcceptTests {
         await launch.quit()
         world.server.shutDown()
 
-        // Assert
         #expect(outcome == .submittedThenActivated(MembershipCommand.kind, notification.target))
         #expect(joined == "join")
         #expect(stale == .activated(notification.target))

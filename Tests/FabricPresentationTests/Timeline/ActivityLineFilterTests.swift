@@ -74,15 +74,12 @@ struct ActivityLineFilterTests {
     /// Name and picture changes hidden: the joins around Bob's rename stay one run, which counts the two joins only and
     /// no hidden event; with every kind shown the run counts all three.
     @Test func aHiddenLineNeitherCountsInNorSplitsARun() async throws {
-        // Arrange
         let store = try await Self.store()
 
-        // Act
         let shown = await Self.rows(.everything, in: store)
         let hidden = await Self.rows(ActivityLineVisibility(hidden: [.profileChanges]), in: store)
         await store.release()
 
-        // Assert
         #expect(Self.run(in: shown)?.changes.count == 3)
         #expect(Self.run(in: hidden)?.changes.count == 2)
         #expect(Self.run(in: hidden)?.hiddenEvents == 0)
@@ -91,15 +88,12 @@ struct ActivityLineFilterTests {
 
     /// Conversation changes hidden: the second day held only the topic change, so it has no day separator and no row.
     @Test func aDayOfOnlyHiddenLinesHasNoSeparator() async throws {
-        // Arrange
         let store = try await Self.store()
 
-        // Act
         let shown = await Self.rows(.everything, in: store)
         let hidden = await Self.rows(ActivityLineVisibility(hidden: [.conversationChanges]), in: store)
         await store.release()
 
-        // Assert
         #expect(Self.days(in: shown) == 3)
         #expect(Self.days(in: hidden) == 2)
         #expect(!hidden.contains { $0.id == .item(.event(try! EventId("$topic"))) })
@@ -107,7 +101,6 @@ struct ActivityLineFilterTests {
 
     /// The account's join, leave and profile change each follow their own kind's choice.
     @Test func ownLinesFollowTheirActivityChoices() async throws {
-        // Arrange
         let store = try await Self.store()
         let me = PresentationStore.me.rawValue
         let after = Self.start + 2 * Self.day
@@ -120,12 +113,10 @@ struct ActivityLineFilterTests {
         let leave = TimelineRowID.item(.event(try EventId("$own-leave")))
         let profile = TimelineRowID.item(.event(try EventId("$own")))
 
-        // Act
         let joinsHidden = await Self.rows(ActivityLineVisibility(hidden: [.joinsAndLeaves]), in: store).map(\.id)
         let profilesHidden = await Self.rows(ActivityLineVisibility(hidden: [.profileChanges]), in: store).map(\.id)
         await store.release()
 
-        // Assert
         #expect(!joinsHidden.contains(join))
         #expect(!joinsHidden.contains(leave))
         #expect(joinsHidden.contains(profile))
@@ -138,16 +129,13 @@ struct ActivityLineFilterTests {
     /// left out every folding membership line and so is `.joinsAndLeavesOff`: no run and no join or rename row, the
     /// messages and the topic stay.
     @Test func theOldSwitchHidesWhatItsKindsHide() async throws {
-        // Arrange
         let store = try await Self.store()
         let membershipLines = ["$j1", "$p1", "$j2"].map { TimelineRowID.item(.event(try! EventId($0))) }
 
-        // Act
         let on = await Self.rows(.everything, in: store)
         let off = await Self.rows(.joinsAndLeavesOff, in: store)
         await store.release()
 
-        // Assert
         #expect(Self.run(in: on)?.changes.count == 3)
         #expect(Self.run(in: off) == nil)
         #expect(!off.contains { membershipLines.contains($0.id) })
@@ -158,12 +146,10 @@ struct ActivityLineFilterTests {
     /// A changed choice is one new read of the window: `showActivity` with a new visibility applies once and the rows
     /// follow; the same visibility again reads nothing.
     @Test func aChangedChoiceIsOneNewRead() async throws {
-        // Arrange
         let store = try await Self.store()
         let probe = await TimelineProbe.open(store, room: Self.room)
         let applied = probe.model.statistics.applications
 
-        // Act
         probe.model.showActivity(ActivityLineVisibility(hidden: [.joinsAndLeaves, .profileChanges]))
         await probe.nextWindow()
         let afterChange = probe.model.statistics.applications
@@ -172,7 +158,6 @@ struct ActivityLineFilterTests {
         let afterSame = probe.model.statistics.applications
         await store.release()
 
-        // Assert
         #expect(afterChange == applied + 1)
         #expect(afterSame == afterChange)
         #expect(Self.run(in: rows) == nil)
@@ -220,18 +205,15 @@ struct ActivityLineFilterTests {
     /// and nothing is left out; with a message from Alice after the hidden joins, the New line shows above it, which
     /// proves the read position reaches the list.
     @Test func linesLeftOutAfterTheLastRowHoldNoNewLineAndAreNamedForTheRead() async throws {
-        // Arrange
         let store = try await Self.leftOutStore()
         let answered = try await Self.leftOutStore(laterMessage: true)
 
-        // Act
         let hidden = await Self.output(ActivityLineVisibility(hidden: [.joinsAndLeaves]), in: store)
         let shown = await Self.output(.everything, in: store)
         let hiddenThenAnswered = await Self.output(ActivityLineVisibility(hidden: [.joinsAndLeaves]), in: answered)
         await store.release()
         await answered.release()
 
-        // Assert
         let hiddenRows = try #require(hidden).items
         #expect(!hiddenRows.contains { $0.id == .readMarker }, "\(hiddenRows.map(\.id))")
         #expect(hiddenRows.last?.id == .item(.event(try EventId("$m2"))))
@@ -247,14 +229,11 @@ struct ActivityLineFilterTests {
     /// The account's own reaction after the hidden joins is left out too (the classifier hides reactions), but the
     /// account has read its own events: the newest left out from someone else is still Carol's join.
     @Test func theAccountsOwnLeftOutEventIsNotTheOneNamed() async throws {
-        // Arrange
         let store = try await Self.leftOutStore(ownReaction: true)
 
-        // Act
         let hidden = await Self.output(ActivityLineVisibility(hidden: [.joinsAndLeaves]), in: store)
         await store.release()
 
-        // Assert
         #expect(hidden?.newestLeftOutEvent == (try EventId("$j2")))
     }
 }

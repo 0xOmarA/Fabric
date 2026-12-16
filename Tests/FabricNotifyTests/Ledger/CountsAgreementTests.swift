@@ -88,7 +88,6 @@ struct CountsAgreementTests {
     /// summary.
     @Test(arguments: Array(UInt64(1)...UInt64(15)))
     func countsAndLedgerShareOneDecisionPerEvent(seed: UInt64) async throws {
-        // Arrange
         var generator = SplitMix64(seed: seed)
         let fixture = try await LedgerFixture.make()
         let cases = Self.cases(seed: seed, generator: &generator)
@@ -98,7 +97,6 @@ struct CountsAgreementTests {
         }
         try await fixture.createRooms(cases.map { RoomMembers(room: $0.room, members: $0.direct ? [Self.alice] : [Self.alice, Self.bob]) })
 
-        // Act
         for item in cases {
             let origin = item.live ? LedgerOrigins.live(since: item.room.rawValue) : LedgerOrigins.catchUp(since: item.room.rawValue)
             try await fixture.sync(item.room, [item.event], origin: origin)
@@ -138,7 +136,6 @@ struct CountsAgreementTests {
             }
         }
 
-        // Assert
         #expect(disagreements.isEmpty, "\(disagreements)")
         await fixture.release()
     }

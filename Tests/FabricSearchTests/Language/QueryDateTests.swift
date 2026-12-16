@@ -20,11 +20,9 @@ struct QueryDateTests {
     /// `after:2026-08-31 before:2026-09-16` is 1 to 15 September (in daylight time there); `on:D` is D itself.
     /// Deliberate mistake it catches: `before:` including its day.
     @Test func beforeAndAfterLeaveOutTheDateTyped() throws {
-        // Arrange
         let context = try LanguageFixture.context()
         let instant = LanguageFixture.instant
 
-        // Act
         let on = Self.bounds("on:2026-11-16", context)
         let before = Self.bounds("before:2026-11-16", context)
         let after = Self.bounds("after:2026-11-16", context)
@@ -36,7 +34,6 @@ struct QueryDateTests {
                 return index.group == 0 ? bounds.notBefore : bounds.before
             }
 
-        // Assert
         #expect(on == [try instant("2026-11-16T00:00:00-08:00"), try instant("2026-11-17T00:00:00-08:00")])
         #expect(before == [nil, try instant("2026-11-16T00:00:00-08:00")])
         #expect(after == [try instant("2026-11-17T00:00:00-08:00"), nil])
@@ -46,14 +43,11 @@ struct QueryDateTests {
     /// Q12: today, yesterday and weekday names (English, abbreviated, any case) are the most recent such day,
     /// today included. Fails if a weekday counts forward, skips today, or `yesterday` is today.
     @Test func relativeDaysCountBackFromToday() throws {
-        // Arrange
         let context = try LanguageFixture.context()
         let texts = ["on:today", "on:yesterday", "on:monday", "on:sunday", "on:tuesday", "on:THU", "on:Sat"]
 
-        // Act
         let starts = texts.map { Self.bounds($0, context).first ?? nil }
 
-        // Assert
         let days = ["16", "15", "16", "15", "10", "12", "14"]
         #expect(starts == (try days.map { try LanguageFixture.instant("2026-11-\($0)T00:00:00-08:00") }))
     }
@@ -62,18 +56,15 @@ struct QueryDateTests {
     /// and a year by number; local midnight to local midnight across the daylight change of 1 November. Fails if
     /// `december` in November means next month, or months are cut in UTC.
     @Test func monthsAndYearsByNameAndNumber() throws {
-        // Arrange
         let context = try LanguageFixture.context()
         let instant = LanguageFixture.instant
 
-        // Act
         let november = Self.bounds("during:november", context)
         let nov = Self.bounds("during:Nov", context)
         let numbered = Self.bounds("during:2026-11", context)
         let december = Self.bounds("during:december", context)
         let year = Self.bounds("during:2026", context)
 
-        // Assert
         let thisNovember = [try instant("2026-11-01T00:00:00-07:00"), try instant("2026-12-01T00:00:00-08:00")]
         #expect(november == thisNovember)
         #expect(nov == thisNovember)
@@ -85,13 +76,10 @@ struct QueryDateTests {
     /// Q12: a day is local midnight to local midnight, so the day daylight time starts lasts 23 hours. Fails if a
     /// day is taken as 24 hours from midnight.
     @Test func aDayRunsMidnightToMidnightAcrossADaylightChange() throws {
-        // Arrange
         let context = try LanguageFixture.context()
 
-        // Act
         let bounds = Self.bounds("on:2026-03-08", context)
 
-        // Assert
         #expect(bounds == [
             try LanguageFixture.instant("2026-03-08T00:00:00-08:00"), try LanguageFixture.instant("2026-03-09T00:00:00-07:00"),
         ])
@@ -101,16 +89,13 @@ struct QueryDateTests {
     /// different instants, so whatever this Mac's own zone is, at least one of them differs from it. Deliberate
     /// mistake it catches: the time zone taken from the system.
     @Test func timeZoneIsThePersonsNotTheSystems() throws {
-        // Arrange
         let now = "2026-11-16T23:30:00Z"
         let kiritimati = try LanguageFixture.context(now: now, zone: "Pacific/Kiritimati")
         let pagoPago = try LanguageFixture.context(now: now, zone: "Pacific/Pago_Pago")
 
-        // Act
         let day = [Self.bounds("on:2026-11-16", kiritimati).first ?? nil, Self.bounds("on:2026-11-16", pagoPago).first ?? nil]
         let today = [Self.bounds("on:today", kiritimati).first ?? nil, Self.bounds("on:today", pagoPago).first ?? nil]
 
-        // Assert
         #expect(day == [try LanguageFixture.instant("2026-11-15T10:00:00Z"), try LanguageFixture.instant("2026-11-16T11:00:00Z")])
         #expect(today == [try LanguageFixture.instant("2026-11-16T10:00:00Z"), try LanguageFixture.instant("2026-11-16T11:00:00Z")])
     }
@@ -118,17 +103,14 @@ struct QueryDateTests {
     /// Q12: month and weekday names of the person's language are read beside English, accents folded. Fails if
     /// `during:noviembre` is unreadable or `sabado` does not find `sábado`.
     @Test func namesInThePersonsLanguage() throws {
-        // Arrange
         let context = try LanguageFixture.context(
             months: ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"],
             weekdays: ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"])
 
-        // Act
         let values = ["during:noviembre", "on:sabado", "on:Miércoles", "during:november"].map { text in
             Clause.onlyFilter(of: SearchQueryParser.parse(text, dates: context))
         }
 
-        // Assert
         let november = DateInterval(
             start: try LanguageFixture.instant("2026-11-01T00:00:00-07:00"), end: try LanguageFixture.instant("2026-12-01T00:00:00-08:00"))
         #expect(values == [
@@ -143,17 +125,14 @@ struct QueryDateTests {
     /// separators and words are unreadable, with their diagnostic, and the filter stays (unresolved, S7). Fails
     /// if `before:someday` is dropped or `2026-02-30` rolls into March.
     @Test func formsAndUnreadableDates() throws {
-        // Arrange
         let context = try LanguageFixture.context()
         let texts = [
             "on:2026-9-1", "on:2026-11", "on:2026", "before:someday", "on:2026-02-30", "on:2026-13", "during:0000",
             "on:2026/11/16", "on:26-11-16", "on:2026-011-16",
         ]
 
-        // Act
         let queries = texts.map { SearchQueryParser.parse($0, dates: context) }
 
-        // Assert
         let dates = queries.map { query -> SearchDate? in
             guard case .date(_, let date) = Clause.onlyFilter(of: query) else {
                 return nil

@@ -13,11 +13,9 @@ struct AgentRoleProcessTests {
     /// The bare executable started with the agent argument exits with `EX_CONFIG`, shows no window, and leaves the home
     /// folder it was given (`CFFIXED_USER_HOME`, where Foundation finds Application Support) empty.
     @Test func agentRoleOutsideAnAssembledBundleExitsBeforeTouchingAnyDataRoot() throws {
-        // Arrange
         let home = try TestScratch.newFolder(named: "home")
         let executable = try BuiltFabric.url()
 
-        // Act
         let process = Process()
         process.executableURL = executable
         process.arguments = [LaunchRole.agentArgument]
@@ -28,7 +26,6 @@ struct AgentRoleProcessTests {
         process.waitUntilExit()
         let created = try FileManager.default.contentsOfDirectory(atPath: home.path(percentEncoded: false))
 
-        // Assert
         #expect(process.terminationReason == .exit)
         #expect(process.terminationStatus == EX_CONFIG)
         #expect(created.isEmpty)

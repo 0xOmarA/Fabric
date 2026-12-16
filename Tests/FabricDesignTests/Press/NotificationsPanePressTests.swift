@@ -20,7 +20,6 @@ struct NotificationsPanePressTests {
     /// Direct chats unchecked while the server refuses it: the refusal's sentence shows between the Direct chats row
     /// and the Calls row; Try Again sends the same change, which is taken, and the sentence goes.
     @Test func aRefusedChangeIsSaidUnderItsRowAndTryAgainAppliesItAgain() async throws {
-        // Arrange
         DrawnTextReader.enable()
         let controller = AnsweringNotificationController([.failed(.connection(.refused(.forbidden))), .applied])
         let model = NotificationSettingsModel(snapshot: Self.snapshot, controller: controller, time: ManualTimeSource().timeSource)
@@ -29,7 +28,6 @@ struct NotificationsPanePressTests {
         let directChats = try #require(window.window.contentView.flatMap { Self.checkbox(NotificationCopy.directChats, in: $0) })
         let sentence = NotificationCopy.notice(.failed(.rule(.directChats(.off)), .connection(.refused(.forbidden))))
 
-        // Act
         _ = directChats.accessibilityPerformPress()
         await model.settled()
         let refused = Self.window(for: model)
@@ -47,7 +45,6 @@ struct NotificationsPanePressTests {
         defer { applied.close() }
         let shownAfter = applied.shows(sentence)
 
-        // Assert
         #expect(controller.changes == [.rule(.directChats(.off)), .rule(.directChats(.off))])
         let lineTop = try #require(line, "the window shows \(texts.map(\.text))").y
         #expect(lineTop > (try #require(directChatsTop)))
@@ -58,19 +55,16 @@ struct NotificationsPanePressTests {
 
     /// The previews heading belongs to its radio choices, with a longer gap from delivery.
     @Test func notificationPreviewChoicesHaveTheirOwnGroup() throws {
-        // Arrange
         DrawnTextReader.enable()
         let model = NotificationSettingsModel(snapshot: Self.snapshot, controller: AnsweringNotificationController([]), time: ManualTimeSource().timeSource)
         let window = Self.window(for: model)
         defer { window.close() }
 
-        // Act
         let text = DrawnTextReader.texts(of: window.window)
         let leading = Self.checkboxTop(NotificationCopy.onThisMac, in: window.window)
         let label = text.first { $0.text == NotificationCopy.privacy }?.frame
         let choice = Self.markTop(NotificationCopy.privacy(.full), role: .radioButton, in: window.window)
 
-        // Assert
         let checkTop = try #require(leading)
         let heading = try #require(label)
         let first = try #require(choice)
@@ -80,7 +74,6 @@ struct NotificationsPanePressTests {
 
     /// A held write marks exactly the changed row while System Settings can still be opened.
     @Test func pendingWriteKeepsTheSystemActionReachable() async throws {
-        // Arrange
         DrawnTextReader.enable()
         let release = ClockFreeLatch()
         let controller = DelayedNotificationController(release: release)
@@ -96,7 +89,6 @@ struct NotificationsPanePressTests {
             window.close()
         }
 
-        // Act
         model.apply(.rule(.directChats(.off)))
         window.layout()
         let lines = DrawnTextReader.texts(of: window.window).filter { $0.text == NotificationCopy.saving }
@@ -107,7 +99,6 @@ struct NotificationsPanePressTests {
         release.open()
         await model.settled()
 
-        // Assert
         #expect(lines.count == 1)
         let top = try #require(lines.first?.frame.y)
         let directTop = try #require(direct)
@@ -121,7 +112,6 @@ struct NotificationsPanePressTests {
     /// it, and every other row stays usable; Invitations unchecked meanwhile waits its turn instead of being dropped, and
     /// both changes reach the account in the order they were made (C-74: every checkbox went grey, Calls stayed checked).
     @Test func aHeldWriteShowsItsNewValueAndLeavesTheOtherRowsUsable() async throws {
-        // Arrange
         let release = ClockFreeLatch()
         let controller = HeldNotificationController(release: release)
         let model = NotificationSettingsModel(snapshot: Self.snapshot, controller: controller, time: ManualTimeSource().timeSource)
@@ -131,7 +121,6 @@ struct NotificationsPanePressTests {
             window.close()
         }
 
-        // Act
         model.apply(.rule(.calls(.off)))
         window.layout()
         let root = try #require(window.window.contentView)
@@ -147,7 +136,6 @@ struct NotificationsPanePressTests {
         await SwiftUIElements.turns(until: { controller.changes.count == 2 })
         await model.settled()
 
-        // Assert
         #expect(callsWhileHeld == (.off, false))
         #expect(others == [true, true, true, true])
         #expect(invitesWhileWaiting == .off)
@@ -158,7 +146,6 @@ struct NotificationsPanePressTests {
     /// Notifications… beside it, which asks (A144: the sentence stood over a ticked "Notifications on this Mac" with no
     /// way to allow them).
     @Test func notificationsNotYetAllowedOfferToAllowThemBesideTheLine() {
-        // Arrange
         DrawnTextReader.enable()
         let actions = RecordedNotificationActions()
         let snapshot = NotificationSettingsSnapshot(
@@ -172,10 +159,8 @@ struct NotificationsPanePressTests {
         window.layout()
         defer { window.close() }
 
-        // Act
         let pressed = window.press(BannerCopy.label(of: .requestNotificationPermission))
 
-        // Assert
         #expect(pressed)
         #expect(actions.presses == [.requestNotificationPermission])
     }

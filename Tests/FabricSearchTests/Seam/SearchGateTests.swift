@@ -15,18 +15,15 @@ struct SearchGateTests {
     /// to its end, page after page, after its scope turned to the search file, with every hit once; the next search
     /// asks the file.
     @Test func oneListNeverMixesTheEngines() async throws {
-        // Arrange
         let store = try await SearchSeamTests.storeOfSeventyHits()
         let maker = StandInFileEngine(covering: false)
         let search = MessageSearchEngines(choice: .searchFile, searchFile: maker).account(SearchSeamTests.parts(of: store))
         let pager = search.pager()
 
-        // Act
         let pages = try await SeamRequests.everyPage("pricing", of: pager) { maker.search.turn(covering: true) }
         let afterTurn = try await pager.page(SeamRequests.first("pricing", sequence: 2))
         await store.close()
 
-        // Assert
         let events = pages.flatMap(\.events)
         #expect(pages.map(\.engine) == [.blindIndex, .blindIndex, .blindIndex])
         #expect(events.count == 70)
@@ -43,7 +40,6 @@ struct SearchGateTests {
     /// same list shows when nothing turns, the turn alone asks the search file for nothing, and only the next search
     /// does.
     @Test func anOpenListDoesNotChangeWhenItsScopeTurns() async throws {
-        // Arrange
         let store = try await SearchSeamTests.storeOfSeventyHits()
         let turning = StandInFileEngine(covering: false)
         let still = StandInFileEngine(covering: false)
@@ -51,14 +47,12 @@ struct SearchGateTests {
         let turned = MessageSearchEngines(choice: .searchFile, searchFile: turning).account(parts).pager()
         let control = MessageSearchEngines(choice: .searchFile, searchFile: still).account(parts).pager()
 
-        // Act
         let withTurn = try await SeamRequests.everyPage("pricing", of: turned) { turning.search.turn(covering: true) }
         let pagesAskedOfTheFile = turning.search.pagesAnswered
         let withoutTurn = try await SeamRequests.everyPage("pricing", of: control)
         let nextSearch = try await turned.page(SeamRequests.first("pricing", sequence: 2))
         await store.close()
 
-        // Assert
         #expect(withTurn.map(\.events) == withoutTurn.map(\.events))
         #expect(pagesAskedOfTheFile == 0)
         #expect(turning.search.pagesAnswered == 1)
@@ -72,21 +66,18 @@ struct SearchGateTests {
     /// Each answer carries the coverage of the engine that answered it, so the note above it is true of that engine:
     /// today's engine's answer has today's coverage and never "still preparing"; the file's answer has the file's.
     @Test func eachAnswerCarriesTheCoverageOfTheEngineThatAnsweredIt() async throws {
-        // Arrange
         let store = try await SearchSeamTests.storeOfSeventyHits()
         let maker = StandInFileEngine(covering: false)
         let parts = SearchSeamTests.parts(of: store)
         let gate = MessageSearchEngines(choice: .searchFile, searchFile: maker).account(parts).pager()
         let todayAlone = MessageSearchEngines(choice: .blindIndex).account(parts).pager()
 
-        // Act
         let before = try await gate.page(SeamRequests.first("pricing", sequence: 1))
         let todays = try await todayAlone.page(SeamRequests.first("pricing", sequence: 1))
         maker.search.turn(covering: true)
         let after = try await gate.page(SeamRequests.first("pricing", sequence: 2))
         await store.close()
 
-        // Assert
         guard case .page(let fromToday) = before, case .page(let fromTodayAlone) = todays, case .page(let fromFile) = after else {
             Issue.record("a page was superseded")
             return
@@ -103,18 +94,15 @@ struct SearchGateTests {
     /// The gate asks the file about the scope and the visibility of the query itself: a search inside one
     /// conversation, seen by a program that may see two, asks about that conversation as that program sees it.
     @Test func theGateAsksAboutTheQuerysOwnScopeAndVisibility() async throws {
-        // Arrange
         let store = try await SearchSeamTests.storeOfSeventyHits()
         let maker = StandInFileEngine(covering: true)
         let room = TestIDs.room("seam-a")
         let visible = SearchVisibility.only([room, TestIDs.room("seam-b")])
         let pager = MessageSearchEngines(choice: .searchFile, searchFile: maker).account(SearchSeamTests.parts(of: store)).pager()
 
-        // Act
         _ = try await pager.page(SeamRequests.first("pricing", scope: .rooms(SearchRooms(single: room)), visible: visible))
         await store.close()
 
-        // Assert
         let questions = maker.search.questions
         #expect(questions.count == 1)
         #expect(questions.first?.0 == .rooms(SearchRooms(single: room)))
@@ -124,18 +112,15 @@ struct SearchGateTests {
     /// A newer query of a view supersedes an older one whichever engine answers each: the older query's answer from
     /// today's engine is withheld once the view's newer query started, although the file answered the newer one.
     @Test func aNewerQuerySupersedesAnOlderOneAcrossTheEngines() async throws {
-        // Arrange
         let store = try await SearchSeamTests.storeOfSeventyHits()
         let maker = StandInFileEngine(covering: true)
         let pager = MessageSearchEngines(choice: .searchFile, searchFile: maker).account(SearchSeamTests.parts(of: store)).pager()
 
-        // Act
         let newer = try await pager.page(SeamRequests.first("pricing", sequence: 5))
         maker.search.turn(covering: false)
         let older = try await pager.page(SeamRequests.first("pricing", sequence: 4))
         await store.close()
 
-        // Assert
         guard case .page = newer, case .superseded = older else {
             Issue.record("an older query of the view was answered after a newer one started")
             return
@@ -145,12 +130,10 @@ struct SearchGateTests {
     /// A query of a view still running in one engine when a newer query of the same view starts in the other is
     /// withheld when it answers: the newer query's answer is the view's, whichever engine finished last.
     @Test func anOlderQueryStillRunningIsWithheldWhenANewerOneStarts() async throws {
-        // Arrange
         let store = try await SearchSeamTests.storeOfSeventyHits()
         let held = HeldFileSearch()
         let pager = MessageSearchEngines(choice: .searchFile, searchFile: HeldFileEngine(search: held)).account(SearchSeamTests.parts(of: store)).pager()
 
-        // Act
         let older = Task { try await pager.page(SeamRequests.first("pricing", sequence: 4)) }
         await held.entered()
         held.turn(covering: false)
@@ -159,7 +142,6 @@ struct SearchGateTests {
         let olderOutcome = try await older.value
         await store.close()
 
-        // Assert
         guard case .page(let answer) = newer, case .superseded = olderOutcome else {
             Issue.record("the older query's answer reached the view after a newer query started")
             return
@@ -171,13 +153,11 @@ struct SearchGateTests {
     /// engine, every sort, filter, count and correction once the file covers the scope; counts come from the engine a
     /// first page would come from, and corrections only once the file covers the whole account the asker may see.
     @Test func abilitiesCountsAndCorrectionsFollowTheAnsweringEngine() async throws {
-        // Arrange
         let store = try await SearchSeamTests.storeOfSeventyHits()
         let maker = StandInFileEngine(covering: false)
         let search = MessageSearchEngines(choice: .searchFile, searchFile: maker).account(SearchSeamTests.parts(of: store))
         let request = SeamRequests.first("pricing")
 
-        // Act
         let todaysAbilities = await search.abilities(.account, visible: .everything)
         let todaysCounts = try await search.pager().counts(request)
         let todaysCorrections = try await search.corrections(of: UserText("pricng"), visible: .everything)
@@ -187,7 +167,6 @@ struct SearchGateTests {
         let fileCorrections = try await search.corrections(of: UserText("pricng"), visible: .everything)
         await store.close()
 
-        // Assert
         #expect(todaysAbilities == .todaysIndex)
         #expect(!todaysAbilities.contains(.relevance) && !todaysAbilities.contains(.from) && !todaysAbilities.contains(.counts))
         #expect(todaysCounts == nil)
@@ -203,7 +182,6 @@ struct SearchGateTests {
     /// an order or a filter today's engine cannot honour goes to the file, with the file's coverage and counts; a plain
     /// newest-first page stays with today's engine until the file covers the scope.
     @Test func whatTodaysEngineCannotHonourGoesToTheFileOnceItAnswers() async throws {
-        // Arrange
         let store = try await SearchSeamTests.storeOfSeventyHits()
         let maker = StandInFileEngine(covering: false, answering: true)
         let search = MessageSearchEngines(choice: .searchFile, searchFile: maker).account(SearchSeamTests.parts(of: store))
@@ -216,7 +194,6 @@ struct SearchGateTests {
             typed: UserText("pricing from:\(SearchStore.alice.rawValue)"), query: filtered, sort: .newest, scope: .account, visible: .everything, after: nil,
             sequence: 3)
 
-        // Act
         let abilities = await search.abilities(.account, visible: .everything)
         let plainPage = try await pager.page(newest)
         let relevantPage = try await pager.page(relevant)
@@ -225,7 +202,6 @@ struct SearchGateTests {
         let plainCounts = try await pager.counts(newest)
         await store.close()
 
-        // Assert
         #expect(abilities == .searchFile)
         guard case .page(let fromToday) = plainPage, case .page(let byRelevance) = relevantPage, case .page(let bySender) = filteredPage else {
             Issue.record("a page was superseded")
@@ -242,7 +218,6 @@ struct SearchGateTests {
     /// Mistake: a request routed to an engine that ignores part of it. Today's engine honours words, phrases and newest
     /// first only; the search file honours every order, filter, exclusion, beginning and `OR`.
     @Test func anEngineHonoursARequestOnlyWhenItHonoursEveryPartOfIt() throws {
-        // Arrange
         let word = QueryCondition(excluded: false, test: .term("pricing", beginning: false))
         let request = { (sort: SearchSort, conditions: [[QueryCondition]]) in
             MessagePageRequest(
@@ -262,12 +237,10 @@ struct SearchGateTests {
             request(.newest, [[word], [QueryCondition(excluded: false, test: .mentions(SearchStore.alice))]]),
         ]
 
-        // Act
         let todaysPlain = SearchAbilities.todaysIndex.honours(plain)
         let todaysAsked = asked.map { SearchAbilities.todaysIndex.honours($0) }
         let filesAsked = asked.map { SearchAbilities.searchFile.honours($0) }
 
-        // Assert
         #expect(todaysPlain)
         #expect(todaysAsked == Array(repeating: false, count: asked.count))
         #expect(filesAsked == Array(repeating: true, count: asked.count))
@@ -277,7 +250,6 @@ struct SearchGateTests {
     /// conversations the asker may see, a scope with none of them lists nothing, and a cursor of the search file is
     /// refused rather than continued by today's engine, even one whose token today's engine could read.
     @Test func todaysPagesKeepTheVisibilityAndRefuseTheFilesCursor() async throws {
-        // Arrange
         let store = try await SearchSeamTests.storeOfSeventyHits()
         let pager = MessageSearchEngines(choice: .blindIndex).account(SearchSeamTests.parts(of: store)).pager()
         let seen = TestIDs.room("seam-b")
@@ -287,7 +259,6 @@ struct SearchGateTests {
         }
         let fileCursor = MessagePageCursor(engine: .searchFile, snapshot: todays.snapshot, token: todays.token)
 
-        // Act
         let visibleOnly = try await SeamRequests.everyPage("pricing", of: SeamPager(pager, visible: .only([seen])))
         let nothingVisible = try await pager.page(
             SeamRequests.first("pricing", scope: .rooms(SearchRooms(single: TestIDs.room("seam-a"))), visible: .only([seen]), sequence: 2))
@@ -300,7 +271,6 @@ struct SearchGateTests {
         }
         await store.close()
 
-        // Assert
         #expect(visibleOnly.flatMap(\.events).count == 35)
         #expect(visibleOnly.flatMap(\.events).allSatisfy { $0.rawValue.contains("s1m") })
         guard case .page(let empty) = nothingVisible, case .cursorExpired? = foreign else {

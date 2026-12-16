@@ -30,7 +30,6 @@ struct LaunchFramesCompositionTests {
     /// Ten conversations in the store: from the launch until the list settles, it shows no rows, then all of them,
     /// never some first and never none again.
     @Test func theListShowsEveryConversationAtOnceAfterALaunch() async throws {
-        // Arrange
         let scene = try AppScene()
         let account = try await scene.signIn()
         let rooms = try (0..<10).map { try RoomId("!room\($0):fabric.test") }
@@ -47,7 +46,6 @@ struct LaunchFramesCompositionTests {
             }
         }
 
-        // Act
         let run = scene.launch(composition)
         record()
         await scene.settle {
@@ -59,7 +57,6 @@ struct LaunchFramesCompositionTests {
         let open = OpenWindow(scene: scene, composition: composition, run: run, account: account, rooms: rooms)
         await open.close()
 
-        // Assert
         let counts = frames.compactMap { frame in frame.split(separator: " ").dropFirst(2).first.flatMap { Int($0) } }
         let firstShown = counts.firstIndex { $0 > 0 }
         #expect(firstShown.map { counts[$0] } == counts.last, "the list's rows, frame by frame: \(frames)")

@@ -29,19 +29,16 @@ struct AccessStepStoreTests {
 
     /// A second insert of one step id keeps the first row and answers it; the row reads back by id and by command.
     @Test func repeatedInsertKeepsTheFirstRow() async throws {
-        // Arrange
         let store = try await Self.store()
         let first = Self.row(1)
         let second = AccessStepRow(
             id: first.id, client: first.client, account: first.account, kind: first.kind, tool: first.tool, arguments: first.arguments,
             command: first.command, state: .pending, body: SealedStepBody(bytes: [9, 9]), expiresAt: first.expiresAt)
 
-        // Act
         let stored = try await store.insertAccessStep(first)
         let again = try await store.insertAccessStep(second)
         let byCommand = try await store.accessStep(command: first.command)
 
-        // Assert
         #expect(stored == first)
         #expect(again == first)
         #expect(byCommand == first)
@@ -49,17 +46,14 @@ struct AccessStepStoreTests {
 
     /// A move happens only from one of the given states, so an Allow, a withdrawal and a submission that race leave one.
     @Test func movesAreCompareAndSet() async throws {
-        // Arrange
         let store = try await Self.store()
         let step = try await store.insertAccessStep(Self.row(1))
 
-        // Act
         let allowed = try await store.moveAccessStep(step.id, from: [.pending], to: .allowed)
         let refusedLate = try await store.moveAccessStep(step.id, from: [.pending], to: .refused)
         let done = try await store.moveAccessStep(step.id, from: [.allowed], to: .done)
         let withdrawnLate = try await store.moveAccessStep(step.id, from: [.pending, .allowed], to: .withdrawn)
 
-        // Assert
         #expect([allowed, refusedLate, done, withdrawnLate] == [true, false, true, false])
         #expect(try await store.accessStep(step.id)?.state == .done)
     }
@@ -67,17 +61,14 @@ struct AccessStepStoreTests {
     /// The open lookup finds a pending or allowed step of the same client, account, tool and digest, and not a closed
     /// one or one of other arguments.
     @Test func openLookupSeesOnlyOpenStepsOfTheCall() async throws {
-        // Arrange
         let store = try await Self.store()
         let closed = try await store.insertAccessStep(Self.row(1, state: .done))
         let open = try await store.insertAccessStep(Self.row(2, state: .allowed))
         _ = try await store.insertAccessStep(Self.row(3, arguments: 4))
 
-        // Act
         let found = try await store.openAccessStep(client: open.client, account: open.account, tool: open.tool, arguments: open.arguments)
         let all = try await store.openAccessSteps()
 
-        // Assert
         #expect(found == open)
         #expect(all.map(\.id) == [open.id, Self.row(3).id])
         #expect(!all.contains(closed))
@@ -85,7 +76,6 @@ struct AccessStepStoreTests {
 
     /// Closed rows past the newest 1,024 are trimmed when a step is inserted; an open row is never trimmed.
     @Test func closedRowsPastTheNewestAreTrimmedAndOpenOnesKept() async throws {
-        // Arrange
         let store = try await Self.store()
         let open = try await store.insertAccessStep(Self.row(0))
         let oldest = try await store.insertAccessStep(Self.row(1, state: .refused))
@@ -97,11 +87,9 @@ struct AccessStepStoreTests {
                     command: try CommandID(bytes: Array(id.reversed())), state: .done, body: SealedStepBody(bytes: []), expiresAt: open.expiresAt))
         }
 
-        // Act
         let oldestAfter = try await store.accessStep(oldest.id)
         let openAfter = try await store.accessStep(open.id)
 
-        // Assert
         #expect(oldestAfter == nil)
         #expect(openAfter == open)
     }
@@ -109,7 +97,6 @@ struct AccessStepStoreTests {
     /// A version 2 file (with the operation index and no step table) opens at version 3, keeps its index rows and
     /// stores steps.
     @Test func versionTwoFileGainsTheStepTable() async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "agent-v2"))
         let old = try await SharedDatabase.open(
             paths.agentStore, kind: .agentStatus, modules: try SchemaModuleSet([AgentModuleVersionTwo.self]), profile: .host
@@ -121,12 +108,10 @@ struct AccessStepStoreTests {
             try txn.execute(VersionTwoIndexRow.insert, Parameters(entry.command.bytes, Array(entry.account.rawValue.utf8), entry.tool.rawValue))
         }
 
-        // Act
         let store = try await AgentStatusStore.open(paths, profile: .host)
         let stored = try await store.insertAccessStep(Self.row(1))
         let index = try await store.accessOperation(entry.command)
 
-        // Assert
         #expect(stored == Self.row(1))
         #expect(index == entry)
     }
@@ -135,15 +120,12 @@ struct AccessStepStoreTests {
     /// once and again in recovery, the file opens and the recovery, which inserts both again and moves the first,
     /// leaves the first `allowed` and the second `pending`, each once.
     @Test func stepWritesHoldAtEveryBoundaryKilledOnceAndTwice() async throws {
-        // Arrange
         let scenario = StepWrites()
 
-        // Act
         let report = try await CrashMatrix.run(scenario: scenario) { _, states in
             states == [.allowed, .pending] ? [] : ["the steps read \(states)"]
         }
 
-        // Assert
         #expect(report.findings.map(\.description) == [])
         #expect(report.boundaries.contains { $0.text.hasPrefix("step.afterWrite") })
     }

@@ -51,14 +51,12 @@ struct BenchTemporaryFolderTests {
     /// The `swift build` of `bench.sh --report` sees a `TMPDIR` inside the run's folder under `.build/bench-tmp`,
     /// never the caller's, and that folder, with what SwiftPM left in it, is gone once the run ended.
     @Test func benchGivesSwiftATemporaryFolderOfItsRunInsideTheRepositoryAndDeletesIt() async throws {
-        // Arrange
         let copy = try makeBenchCopy()
         let callerTemporaryFolder = try Tooling.makeScratchDirectory()
         let log = try Tooling.makeScratchDirectory().appending(path: "swift-tmpdir.log")
         let standIns = try makeSwiftStandIn(log: log)
         let path = "\(standIns.path(percentEncoded: false)):\(ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin")"
 
-        // Act
         let result = try await Tooling.run(
             copy.script, arguments: ["--report", "--scenario", "store.fence", "--runs", "1"],
             environment: [
@@ -69,7 +67,6 @@ struct BenchTemporaryFolderTests {
         let leftWithCaller = try FileManager.default.contentsOfDirectory(atPath: callerTemporaryFolder.path(percentEncoded: false))
         let leftInBenchTmp = try FileManager.default.contentsOfDirectory(atPath: copy.benchTmp.path(percentEncoded: false))
 
-        // Assert
         #expect(result.status == 70)
         #expect(result.standardError.contains("swift build of FabricBench failed"))
         #expect(seen.count == 1)
@@ -85,7 +82,6 @@ struct BenchTemporaryFolderTests {
     /// folder without a lock, but keeps a folder whose run lock a live process holds (a FabricBench run the killed
     /// script started) until that process is gone.
     @Test func benchDeletesTheFolderOfAKilledRunAndKeepsOneWhoseLockIsHeld() async throws {
-        // Arrange
         let copy = try makeBenchCopy()
         let reports = try Tooling.makeScratchDirectory()
         let report = """
@@ -105,14 +101,12 @@ struct BenchTemporaryFolderTests {
         let holder = try await FlockHolder.start(holding: live.appending(path: "run.lock"))
         let arguments = ["--report", "--measurements", reports.path(percentEncoded: false)]
 
-        // Act
         let whileAlive = try await Tooling.run(copy.script, arguments: arguments, environment: ["FABRIC_BENCH_TMP_ROOT": ""])
         let leftWhileAlive = try FileManager.default.contentsOfDirectory(atPath: copy.benchTmp.path(percentEncoded: false)).sorted()
         try await holder.finish()
         let afterwards = try await Tooling.run(copy.script, arguments: arguments, environment: ["FABRIC_BENCH_TMP_ROOT": ""])
         let leftAfterwards = try FileManager.default.contentsOfDirectory(atPath: copy.benchTmp.path(percentEncoded: false)).sorted()
 
-        // Assert
         #expect(whileAlive.status == 0)
         #expect(whileAlive.standardOutput.contains("store.fence\tmedian 1000 ns\tprevious none\tn/a%\tno target"))
         #expect(leftWhileAlive == [".runs.lock", "run-live"])
@@ -123,7 +117,6 @@ struct BenchTemporaryFolderTests {
     /// `FABRIC_BENCH_TMP_ROOT` moves the run folders out of `.build/bench-tmp`: the run sweeps a killed run's folder
     /// there, makes and deletes its own there, and never creates the default folder.
     @Test func benchKeepsItsRunFoldersInTheFolderTheEnvironmentNames() async throws {
-        // Arrange
         let copy = try makeBenchCopy()
         let reports = try Tooling.makeScratchDirectory()
         let report = """
@@ -136,13 +129,11 @@ struct BenchTemporaryFolderTests {
         try FileManager.default.createDirectory(at: killed, withIntermediateDirectories: true)
         try Data().write(to: killed.appending(path: "run.lock"))
 
-        // Act
         let result = try await Tooling.run(
             copy.script, arguments: ["--report", "--measurements", reports.path(percentEncoded: false)],
             environment: ["FABRIC_BENCH_TMP_ROOT": named.path(percentEncoded: false)])
         let left = try FileManager.default.contentsOfDirectory(atPath: named.path(percentEncoded: false)).sorted()
 
-        // Assert
         #expect(result.status == 0, "\(result.standardError)")
         #expect(left == [".runs.lock"])
         #expect(!FileManager.default.fileExists(atPath: copy.benchTmp.path(percentEncoded: false)))

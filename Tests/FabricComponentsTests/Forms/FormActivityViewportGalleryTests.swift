@@ -9,12 +9,10 @@ struct FormActivityViewportGalleryTests {
     /// A held read, a refusal line and fifty records need one sheet height, so the attached sheet never crops.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func loadingTheFirstPageKeepsTheSheetHeight(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let native = try #require(NSAppearance(named: appearance.appearance))
         let states: [(name: String, count: Int?)] = [("reading", nil), ("one", 1), ("fifty", 50)]
         var sizes: [CGSize] = []
 
-        // Act
         for state in states {
             let controller = NSHostingController(rootView: Sample(count: state.count))
             controller.view.appearance = native
@@ -24,7 +22,6 @@ struct FormActivityViewportGalleryTests {
             sizes.append(size)
         }
 
-        // Assert
         let first = try #require(sizes.first)
         #expect(sizes.allSatisfy { $0 == first })
         #expect(first.width == SheetShellSize.wideTable.width)

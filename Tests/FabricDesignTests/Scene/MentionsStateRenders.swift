@@ -12,7 +12,6 @@ import Testing
 struct MentionsStateRenders {
     @Test(arguments: [FabricTestHarness.DesignAppearance.light, .dark])
     func mentionsListRendersItsStatesInLightAndDark(appearance: FabricTestHarness.DesignAppearance) throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "mentions-states")
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 540, height: 560), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
@@ -44,14 +43,12 @@ struct MentionsStateRenders {
         ]
         var outputs: [(String, RenderOutput, [String])] = []
 
-        // Act
         for (name, state, expected) in states {
             feed.show(state)
             let key = try RenderKey(surface: "mentions", state: name, appearance: appearance, size: DesignSize(width: 540, height: 560))
             outputs.append((name, try WindowRenderer.render(window, RenderRequest(key: key), into: folder), expected))
         }
 
-        // Assert
         for (name, output, expected) in outputs {
             let text = RenderedText.texts(in: output.sidecar) + output.sidecar.views.compactMap { $0.accessibility?.label }
             for word in expected {

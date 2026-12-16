@@ -8,7 +8,6 @@ struct DesignGalleryLayoutTests {
     /// Swatches and filled type specimens fit below their captions on the same sheet.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func laysOutSwatchesAndTypeSpecimens(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 300, height: 132)
         let sheet = GallerySheetLayoutView(frame: CGRect(origin: .zero, size: size), padding: 12, captionHeight: 16) { _ in
             .windowBackgroundColor
@@ -29,7 +28,6 @@ struct DesignGalleryLayoutTests {
         let backdrop = Self.background()
         let otherBackdrop = Self.background()
 
-        // Act
         sheet.add(swatch, caption: "Accent", font: .systemFont(ofSize: 12), ink: .labelColor,
                   background: backdrop, in: CGRect(x: 12, y: 12, width: 132, height: 92))
         sheet.add(specimen, caption: "Semibold", font: .systemFont(ofSize: 12), ink: .labelColor,
@@ -37,7 +35,6 @@ struct DesignGalleryLayoutTests {
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in sheet })
         try GalleryOutput.messages.save(bitmap, as: "gallery-cells-\(appearance)")
 
-        // Assert
         #expect(sheet.isFlipped && sheet.subviews.count == 6)
         #expect(swatch.frame == CGRect(x: 46, y: 40, width: 64, height: 28))
         #expect(specimen.frame == CGRect(x: 180, y: 40, width: 84, height: 28))

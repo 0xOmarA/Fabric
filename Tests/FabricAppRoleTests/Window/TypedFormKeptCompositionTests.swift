@@ -35,7 +35,6 @@ struct TypedFormKeptCompositionTests {
     /// once the form closes, the password sheet shows and Settings stops saying it waits.
     @Test(arguments: Kind.allCases)
     func aFormWithTypedTextStaysAndThePasswordSheetWaitsForIt(kind: Kind) async throws {
-        // Arrange
         let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"))
         await open.waitUntilOwned()
         let window = open.window
@@ -55,7 +54,6 @@ struct TypedFormKeptCompositionTests {
             end.set(await security.changePassword(current: nil, new: "N3w-Passw0rd!", otherSessions: .keep))
         }
 
-        // Act
         await open.scene.settle { window.heldStage != nil }
         let keptSheet = window.form?.window === shown.window
         let keptText = field.stringValue
@@ -73,7 +71,6 @@ struct TypedFormKeptCompositionTests {
         change.cancel()
         await open.close()
 
-        // Assert
         #expect(keptSheet, "\(kind) was closed")
         #expect(keptText == Self.typed)
         #expect(waits)

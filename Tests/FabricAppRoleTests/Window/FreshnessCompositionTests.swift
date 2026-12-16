@@ -34,7 +34,6 @@ struct FreshnessCompositionTests {
     /// no path (`noPath`), neither while the path is gone nor while its return waits for an answer, leaving it to the
     /// path's own line after its 3 s grace (C36, 3.20.2).
     @Test func accountGoesFromLoadingToLiveNoPathReconnectingAndServerTroubleAndBack() async throws {
-        // Arrange
         let events = ScriptedSystemEvents()
         let scene = try AppScene(wire: .homeserver, systemEvents: events)
         let account = try await scene.signIn()
@@ -47,7 +46,6 @@ struct FreshnessCompositionTests {
         let key = account.key
         let atFirstFrame = board.standing(of: key)
 
-        // Act
         await scene.settle { scene.syncParked(from: nil) }
         let firstSyncPending = board.standing(of: key)
         #expect(scene.answerSync(from: nil, with: try AppScene.syncResponse(next: "s1", room: Self.room, messages: ["hello"], joining: true)))
@@ -79,7 +77,6 @@ struct FreshnessCompositionTests {
         let answeredAgain = board.standing(of: key)
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(atFirstFrame == .answering(.neverLoaded))
         #expect(firstSyncPending == .answering(.neverLoaded))
         #expect(applied == .answering(.live))
@@ -105,7 +102,6 @@ struct FreshnessCompositionTests {
     /// Fabric will reconnect"; its next answer makes the stream `live` again. Before CR-W13-169 the board stayed `live`
     /// for the whole outage.
     @Test func connectionFailuresWithThePathUpShowTheServerUnreachableUntilItAnswersAgain() async throws {
-        // Arrange
         let scene = try AppScene(wire: .homeserver)
         scene.server.setLongPolls(.parkUntilAnswered)
         let account = try await scene.signIn()
@@ -120,7 +116,6 @@ struct FreshnessCompositionTests {
         #expect(scene.answerSync(from: nil, with: try AppScene.syncResponse(next: "s1", room: Self.room, messages: ["hello"], joining: true)))
         await scene.settle { scene.syncParked(from: "s1") && model.freshness == .live }
 
-        // Act
         await scene.time.advance(by: Self.slowFailure)
         #expect(scene.failSync(from: "s1", with: .connectionLost))
         await scene.settle { scene.syncRequests(from: "s1") == 2 && scene.syncParked(from: "s1") }
@@ -137,7 +132,6 @@ struct FreshnessCompositionTests {
         let answered = board.standing(of: key)
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(afterFirstFailure == .answering(.live))
         #expect(unreachable == .serverUnreachable)
         #expect(unreachableList == ListReading(freshness: .offline, status: Self.unreachableLine(of: account.userId)))
@@ -152,7 +146,6 @@ struct FreshnessCompositionTests {
     /// Before CR-W13-169's repair the returned path waited for news from the engine, which error answers never bring, so
     /// the account read "Offline · Fabric will reconnect" for the whole outage.
     @Test func errorAnswersAfterTheNetworkReturnsAreServerTroubleNeverOffline() async throws {
-        // Arrange
         let events = ScriptedSystemEvents()
         let scene = try AppScene(wire: .homeserver, systemEvents: events)
         scene.server.setLongPolls(.parkUntilAnswered)
@@ -174,7 +167,6 @@ struct FreshnessCompositionTests {
         await scene.settle { scene.syncRequests(from: "s1") == 2 && scene.syncParked(from: "s1") }
         let reconnecting = board.standing(of: key)
 
-        // Act
         let afterFirstRefusal = await Self.refuseSync(on: scene, board: board, account: key, thenAdvance: .seconds(2))
         let afterSecondRefusal = await Self.refuseSync(on: scene, board: board, account: key, thenAdvance: .seconds(4))
         let afterThirdRefusal = await Self.refuseSync(on: scene, board: board, account: key, thenAdvance: .seconds(8))
@@ -184,7 +176,6 @@ struct FreshnessCompositionTests {
         let answered = board.standing(of: key)
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(reconnecting == .noPath)
         #expect(afterFirstRefusal == .answering(.live))
         #expect(afterSecondRefusal == .answering(.live))
@@ -203,7 +194,6 @@ struct FreshnessCompositionTests {
     /// lasted until it applied a response, so the account read "Can't reach example.org" for as long as the server
     /// answered with errors.
     @Test func errorAnswersAfterFastConnectionFailuresAreServerTroubleNeverOffline() async throws {
-        // Arrange
         let scene = try AppScene(wire: .homeserver)
         scene.server.setLongPolls(.parkUntilAnswered)
         let account = try await scene.signIn()
@@ -228,7 +218,6 @@ struct FreshnessCompositionTests {
         await scene.time.advance(by: Self.spinBackoff)
         await scene.settle { scene.syncRequests(from: "s1") == 4 && scene.syncParked(from: "s1") }
 
-        // Act
         let afterFirstRefusal = await Self.refuseSync(on: scene, board: board, account: key, thenAdvance: .seconds(2))
         let afterSecondRefusal = await Self.refuseSync(on: scene, board: board, account: key, thenAdvance: .seconds(4))
         let afterThirdRefusal = await Self.refuseSync(on: scene, board: board, account: key, thenAdvance: .seconds(8))
@@ -238,7 +227,6 @@ struct FreshnessCompositionTests {
         let answered = board.standing(of: key)
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(restBackingOff == .resting)
         #expect(backingOff == .serverUnreachable)
         #expect(backingOffList == ListReading(freshness: .offline, status: Self.unreachableLine(of: account.userId)))
@@ -257,7 +245,6 @@ struct FreshnessCompositionTests {
     /// the engine said `healthy` only at a committed unit and attached the server's health to the storage backoff, so the
     /// account read offline for as long as the disk stayed full.
     @Test func fullDiskAfterServerTroubleLeavesTheStreamAnsweringUntilItCommits() async throws {
-        // Arrange
         let scene = try AppScene(wire: .homeserver)
         let account = try await scene.signIn()
         let world = try TestStorage.world(at: StoreLocation(root: scene.paths, account: account.key).paths.directory)
@@ -273,7 +260,6 @@ struct FreshnessCompositionTests {
         _ = await Self.refuseSync(on: scene, board: board, account: key, thenAdvance: .seconds(4))
         let troubled = await Self.refuseSync(on: scene, board: board, account: key, thenAdvance: .seconds(8))
 
-        // Act
         let problems = try #require(composition.process?.environment.board)
         world.fillDisk()
         #expect(scene.answerSync(from: "s1", with: try AppScene.syncResponse(next: "s2", room: Self.room, messages: ["during"], joining: false)))
@@ -291,7 +277,6 @@ struct FreshnessCompositionTests {
         let committed = board.standing(of: key)
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(troubled == .serverTrouble(.live))
         #expect(whileFull == .answering(.live))
         #expect(beforeRetry == .answering(.live))
@@ -305,7 +290,6 @@ struct FreshnessCompositionTests {
     /// tests take theirs, and read only once the relaunch's own `/sync` is parked: the runtime starts right after the
     /// first frame, so a count read when the wait for the milestone returns may already hold that request.
     @Test func relaunchedAccountIsCatchingUpFromItsStoreUntilItsFirstAnswerIsApplied() async throws {
-        // Arrange
         let scene = try AppScene(wire: .homeserver)
         let account = try await scene.signIn()
         let first = scene.composition()
@@ -330,7 +314,6 @@ struct FreshnessCompositionTests {
         let key = account.key
         let requestsBefore = scene.syncRequests(from: "s1")
 
-        // Act
         let second = scene.composition(recording: milestones)
         let run = scene.launch(second)
         await scene.settle { milestones.index(of: "firstFrame") != nil }
@@ -345,7 +328,6 @@ struct FreshnessCompositionTests {
         let end = await scene.quit(second, run: run)
         second.window?.close()
 
-        // Assert
         #expect(Self.isCatchingUp(atFirstFrame))
         #expect(requestsAtFirstFrame.withLock { $0 } == requestsBefore)
         #expect(Self.isCatchingUp(whileFirstSyncParked))

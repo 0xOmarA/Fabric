@@ -13,7 +13,6 @@ struct SegmentPreviewTests {
     /// After a first message in every room, a 12-room segment of 20 messages per room leaves the last room's preview at
     /// "catch-up 19", its newest message, and the first room's too.
     @Test func manyRoomSegmentLeavesEachRoomPreviewingItsNewestMessage() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let ids = (0..<12).map { RoomID.make("segment\($0)") }
         for room in ids {
@@ -24,12 +23,10 @@ struct SegmentPreviewTests {
             SegmentRoom(room: room, events: (0..<20).map { .message("m\($0)r\(index)", "catch-up \($0)", timestamp: 3_000 + Int64($0)) })
         }
 
-        // Act
         try await fixture.deliver(segment: segment)
         let last = try await fixture.summary(ids[11])
         let first = try await fixture.summary(ids[0])
 
-        // Assert
         #expect(last?.preview == .text(UserText("catch-up 19")))
         #expect(first?.preview == .text(UserText("catch-up 19")))
     }

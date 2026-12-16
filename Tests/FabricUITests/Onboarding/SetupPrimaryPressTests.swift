@@ -22,7 +22,6 @@ struct SetupPrimaryPressTests {
     /// Continue answers the press, has not clicked yet, and clicks once on the next turn; a disabled Continue takes no
     /// press.
     @Test func aPressIsAnsweredBeforeContinueClicks() async {
-        // Arrange
         let counter = Counter()
         let enabled = SetupPrimaryButton(title: "Continue", contrast: .standard)
         let disabled = SetupPrimaryButton(title: "Continue", contrast: .standard)
@@ -32,7 +31,6 @@ struct SetupPrimaryPressTests {
         }
         disabled.isEnabled = false
 
-        // Act
         let answers = [enabled.accessibilityPerformPress(), disabled.accessibilityPerformPress()]
         let duringThePress = counter.count
         await withCheckedContinuation { continuation in
@@ -40,7 +38,6 @@ struct SetupPrimaryPressTests {
         }
         let afterATurn = counter.count
 
-        // Assert
         #expect(answers == [true, false])
         #expect(duringThePress == 0)
         #expect(afterATurn == 1)

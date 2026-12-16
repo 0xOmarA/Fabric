@@ -12,14 +12,12 @@ import Testing
     /// late; it fails 10 s after that first attempt, a later attempt does not move the deadline, and the call's
     /// pending signalling is cancelled and its media released.
     @Test func signallingDeadlineStartsAtFirstTransmit() async throws {
-        // Arrange
         let harness = SessionHarness()
         let call = try await harness.registry.startCall(
             in: room, target: .user(SessionHarness.bob), media: .voice, capture: SessionHarness.capture)
         await harness.advance(.milliseconds(200))
         let invite = harness.sender.last("m.call.invite")
 
-        // Act
         await harness.advance(.seconds(30))
         let afterWaiting = await harness.phase(in: room)
         await invite.reporter.report(.transmitAttempted)
@@ -30,7 +28,6 @@ import Testing
         await harness.advance(.milliseconds(100))
         let outcome = await harness.registry.outcome(of: call)
 
-        // Assert
         #expect(afterWaiting.isInviting)
         #expect(justBefore.isInviting)
         #expect(outcome == .signallingFailed)
@@ -42,7 +39,6 @@ import Testing
     /// A delivered invite is no longer tracked: the call keeps inviting until its lifetime ends and then hangs
     /// up with `invite_timeout`, after cancelling whatever of the call was still waiting to be sent.
     @Test func deliveredInviteTimesOutAfterItsLifetime() async throws {
-        // Arrange
         let harness = SessionHarness()
         let call = try await harness.registry.startCall(
             in: room, target: .user(SessionHarness.bob), media: .voice, capture: SessionHarness.capture)
@@ -51,13 +47,11 @@ import Testing
         await invite.reporter.report(.transmitAttempted)
         await invite.reporter.report(.delivered(TestIDs.event("invite")))
 
-        // Act
         await harness.advance(.seconds(89))
         let before = await harness.phase(in: room)
         await harness.advance(.seconds(1))
         let outcome = await harness.registry.outcome(of: call)
 
-        // Assert
         #expect(before.isInviting)
         #expect(outcome == .inviteTimeout)
         #expect(harness.sender.last("m.call.hangup").signal.kind == .hangup(.inviteTimeout))
@@ -70,7 +64,6 @@ import Testing
     /// "could not reach the server" and the peer rang out its 90 s for nobody.
     @Test
     func aSignallingFailureAfterTheInviteWasSentCancelsAndThenHangsUp() async throws {
-        // Arrange
         let harness = SessionHarness()
         let call = try await harness.registry.startCall(
             in: room, target: .user(SessionHarness.bob), media: .voice, capture: SessionHarness.capture)
@@ -79,12 +72,10 @@ import Testing
         await invite.reporter.report(.transmitAttempted)
         let submittedBefore = harness.sender.submissions.count
 
-        // Act
         await harness.advance(.seconds(10))
         let outcome = await harness.registry.outcome(of: call)
         let after = Array(harness.sender.submissions.dropFirst(submittedBefore))
 
-        // Assert
         #expect(outcome == .signallingFailed)
         #expect(harness.sender.cancelled == [call])
         #expect(harness.sender.cancelledAfter == [submittedBefore])
@@ -95,19 +86,16 @@ import Testing
 
     /// An invite never transmitted is still unsent when its lifetime ends: the call fails its signalling.
     @Test func inviteStillUnsentWhenItsLifetimeEndsFailsSignalling() async throws {
-        // Arrange
         let harness = SessionHarness()
         let call = try await harness.registry.startCall(
             in: room, target: .user(SessionHarness.bob), media: .voice, capture: SessionHarness.capture)
         await harness.advance(.milliseconds(200))
 
-        // Act
         await harness.advance(.milliseconds(89_900))
         let before = await harness.phase(in: room)
         await harness.advance(.milliseconds(100))
         let outcome = await harness.registry.outcome(of: call)
 
-        // Assert
         #expect(before.isInviting)
         #expect(outcome == .signallingFailed)
         #expect(harness.sender.cancelled == [call])

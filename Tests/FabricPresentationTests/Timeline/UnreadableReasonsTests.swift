@@ -9,16 +9,13 @@ struct UnreadableReasonsTests {
     /// both reasons; with every device in force it names only the missing channel, since the refused devices are owed
     /// the key from the message they were refused; a person whose only refusals were unverified is not named at all.
     @Test func everyDeviceSilencesTheUnverifiedReasonsAndKeepsTheOthers() {
-        // Arrange
         let refusals: [KeyRefusalReason] = [.deviceNotVerified, .noChannelYet, .deviceNotVerified]
         let onlyUnverified: [KeyRefusalReason] = [.ownerNotVerified, .ownerHasNoIdentity, .recordedBeforeReasons]
 
-        // Act
         let otherwise = UnreadableDevicesRead.reasons(refusals, everyDevice: false)
         let everyDevice = UnreadableDevicesRead.reasons(refusals, everyDevice: true)
         let silenced = UnreadableDevicesRead.reasons(onlyUnverified, everyDevice: true)
 
-        // Assert
         #expect(otherwise == [.unsignedDevices(2), .unreachable(1)])
         #expect(everyDevice == [.unreachable(1)])
         #expect(silenced.isEmpty)
@@ -27,14 +24,11 @@ struct UnreadableReasonsTests {
     /// A device its server listed wrongly is named with that reason after the others, and every device in force does not
     /// silence it: it gets no key under any choice.
     @Test func aWronglyListedDeviceIsNamedUnderEveryChoice() {
-        // Arrange
         let refusals: [KeyRefusalReason] = [.listedWrongly, .deviceNotVerified, .listedWrongly]
 
-        // Act
         let otherwise = UnreadableDevicesRead.reasons(refusals, everyDevice: false)
         let everyDevice = UnreadableDevicesRead.reasons(refusals, everyDevice: true)
 
-        // Assert
         #expect(otherwise == [.unsignedDevices(1), .listedWrongly(2)])
         #expect(everyDevice == [.listedWrongly(2)])
     }

@@ -14,12 +14,10 @@ struct LimitRefusalTests {
     /// `M_RESOURCE_LIMIT_EXCEEDED` arrives with its `admin_contact` and message; a `/whoami` refused with the spec's
     /// lock arrives as the lock with the server's reason.
     @Test func refusalsReachTheCallerWithTheirMembers() async throws {
-        // Arrange
         let fixture = try CoordinatorFixture(responder: Self.refusals)
         let options = fixture.options()
         let page = try #require(URL(string: "https://example.org/limits"))
 
-        // Act
         let userLimit = await Self.failure { () async throws(NetworkFailure) in
             _ = try await fixture.coordinator.send(CreateContent(), scope: fixture.scope, options: options)
         }
@@ -32,7 +30,6 @@ struct LimitRefusalTests {
             _ = try await fixture.coordinator.read(GetTokenOwner(), scope: fixture.scope, options: ReadOptions(base: options))
         }
 
-        // Assert
         #expect(userLimit == .rejected(.userLimitExceeded(UserLimit(info: .page(page), upgrade: .raisable)), status: 403))
         #expect(
             resourceLimit

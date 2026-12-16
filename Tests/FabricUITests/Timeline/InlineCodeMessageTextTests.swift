@@ -17,7 +17,6 @@ struct InlineCodeMessageTextTests {
     /// Both code fragments carry the code role's exact font and ink, and the words before and after carry the body role's.
     @Test(arguments: [DesignAppearance.light, .dark], [false, true])
     func inlineCodeUsesItsDesignRoles(_ appearance: DesignAppearance, wraps: Bool) throws {
-        // Arrange
         let text = try Self.prepared(wraps ? Self.wrappedHTML : Self.html, appearance: appearance, width: wraps ? 160 : 600)
         let expectedCode = FontSignature(FabricFont.font(.inlineCode))
         let expectedBody = FontSignature(FabricFont.font(.messageBody))
@@ -27,12 +26,10 @@ struct InlineCodeMessageTextTests {
             Dictionary(uniqueKeysWithValues: line.range.utf16Range.map { ($0, code.contains($0) ? expectedCode : expectedBody) })
         }
 
-        // Act
         let fonts = text.lines.map(Self.visibleFonts(in:))
         let inks = text.lines.map { $0.inkSegments.map { $0.colour.map(Self.channels(of:)) } }
         let words = text.lines.map { text.text(in: $0.range) }
 
-        // Assert
         #expect(words.first?.hasPrefix("before code") == true)
         #expect(words.last?.hasSuffix("code after") == true)
         #expect(fonts == expectedFonts)
@@ -50,7 +47,6 @@ struct InlineCodeMessageTextTests {
         "before <code>alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu</code> after",
     ])
     func draggingAfterCodeSelectsTheSourceWord(_ html: String) throws {
-        // Arrange
         let text = try Self.prepared(html, appearance: .light, width: 160)
         let suffix = (text.attributedString.string as NSString).range(of: "after")
         let word = text.snapped(suffix.location..<NSMaxRange(suffix))
@@ -58,13 +54,11 @@ struct InlineCodeMessageTextTests {
         let view = MessageTextView(frame: CGRect(origin: .zero, size: CGSize(width: text.size.width, height: text.size.height)))
         view.show(text)
 
-        // Act
         let y = rect.y + rect.height / 2
         let hit = text.characterIndex(at: LayoutPoint(x: rect.x + rect.width / 2, y: y))
         let drag = text.range(from: LayoutPoint(x: rect.x + 0.1, y: y), to: LayoutPoint(x: rect.maxX - 0.1, y: y))
         view.select(drag)
 
-        // Assert
         #expect(word.utf16Range.contains(hit.utf16Offset))
         #expect(drag == word)
         #expect(view.lookUpTextOfSelection?.string == "after")

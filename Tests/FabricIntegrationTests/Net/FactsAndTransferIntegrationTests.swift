@@ -19,16 +19,13 @@ struct FactsAndTransferIntegrationTests {
     @Test
     func versionsBehavesAgainstTuwunel() async throws {
         try await NetFixture.with { fixture in
-            // Arrange
             let raw = try await fixture.server.request(RawAdminRequest(method: .get, path: "/_matrix/client/versions"), as: nil)
                 .requiring(status: 200..<300, path: "versions")
             let expected = try raw.document().root.decode([String].self, at: "versions")
 
-            // Act
             let update = await ServerFactsJob(sender: fixture.coordinator).refresh(account: fixture.account, previous: .neverFetched, trace: .random())
             let versions = try await fixture.proxy.finishedLog { $0.path == "/_matrix/client/versions" }
 
-            // Assert
             #expect(versions.map(\.accessToken) == [fixture.alice.accessToken])
             #expect(versions.map(\.status) == [200])
             #expect(update.values.versions.map(\.versions) == .known(expected))
@@ -42,17 +39,14 @@ struct FactsAndTransferIntegrationTests {
     @Test
     func capabilitiesBehavesAgainstTuwunel() async throws {
         try await NetFixture.with { fixture in
-            // Arrange
             let raw = try await fixture.server.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/capabilities"), as: fixture.alice)
                 .requiring(status: 200..<300, path: "capabilities")
             let versions = try raw.document().root.member("capabilities").member("m.room_versions")
             let expectedDefault = try versions.decode(String.self, at: "default")
             let expectedStability = try versions.member("available").decode(String.self, at: JSONKey(expectedDefault))
 
-            // Act
             let update = await ServerFactsJob(sender: fixture.coordinator).refresh(account: fixture.account, previous: .neverFetched, trace: .random())
 
-            // Assert
             guard case .known(let capabilities) = update.values.capabilities, let roomVersions = capabilities.roomVersions else {
                 Issue.record("capabilities are \(update.values.capabilities)")
                 return
@@ -67,13 +61,10 @@ struct FactsAndTransferIntegrationTests {
     @Test
     func authedContentRepoConfigBehavesAgainstTuwunel() async throws {
         try await NetFixture.with(configuration: ServerConfiguration(media: .uploadLimit(bytes: 20 * 1_024 * 1_024))) { fixture in
-            // Arrange
             let rawMetadata = try await fixture.server.request(RawAdminRequest(method: .get, path: "/_matrix/client/v1/auth_metadata"), as: nil)
 
-            // Act
             let update = await ServerFactsJob(sender: fixture.coordinator).refresh(account: fixture.account, previous: .neverFetched, trace: .random())
 
-            // Assert
             #expect(update.values.mediaConfig.map(\.uploadSize) == .known(20 * 1_024 * 1_024))
             #expect(rawMetadata.status == 404)
             #expect(update.values.authMetadata == .confirmedAbsent)
@@ -86,7 +77,6 @@ struct FactsAndTransferIntegrationTests {
     @Test
     func uploadedMediaIsServedBackByteExactWithProgress() async throws {
         try await NetFixture.with { fixture in
-            // Arrange
             let bytes = Data((0..<300_000).map { UInt8(($0 * 7) % 256) })
             let staged = try RateLimitIntegrationTests.stagedFile(bytes: 0)
             try bytes.write(to: staged.url)
@@ -98,7 +88,6 @@ struct FactsAndTransferIntegrationTests {
             let downloadProgress = fixture.coordinator.progress.progress(of: downloadID)
             let destination = try TestScratch.newFolder(named: "transfer").appending(path: "download.bin", directoryHint: .notDirectory)
 
-            // Act
             let receipt = try await fixture.coordinator.upload(
                 UploadRequest(scope: fixture.scope, operation: .toCreated(UploadContentToMXC(serverName: created.server, mediaId: created.mediaId, file: file)), options: fixture.options()),
                 progress: uploadID)
@@ -110,7 +99,6 @@ struct FactsAndTransferIntegrationTests {
             let uploadFinal = await Self.last(of: uploadProgress, reaching: Int64(bytes.count))
             let downloadFinal = await Self.last(of: downloadProgress, reaching: Int64(bytes.count))
 
-            // Assert
             #expect(receipt.uri == created)
             #expect(raw.body == bytes)
             #expect(downloaded.byteCount == UInt64(bytes.count))
@@ -127,7 +115,6 @@ struct FactsAndTransferIntegrationTests {
     @Test
     func authedContentRepoDownloadWithOverrideNameBehavesAgainstTuwunel() async throws {
         try await NetFixture.with { fixture in
-            // Arrange
             let bytes = Data((0..<20_000).map { UInt8(($0 * 11) % 256) })
             let staged = try RateLimitIntegrationTests.stagedFile(bytes: 0)
             try bytes.write(to: staged.url)
@@ -141,7 +128,6 @@ struct FactsAndTransferIntegrationTests {
             let namedPath = "/_matrix/client/v1/media/download/\(created.server.rawValue)/\(created.mediaId)/report final.pdf"
             let destination = try TestScratch.newFolder(named: "named").appending(path: "download.bin", directoryHint: .notDirectory)
 
-            // Act
             let downloaded = try await fixture.coordinator.download(
                 DownloadRequest(scope: fixture.scope, download: download, options: fixture.options(.visible)),
                 into: DownloadTarget(destination: destination), progress: TransferID(owner: "named-test", part: .thumbnail))
@@ -151,7 +137,6 @@ struct FactsAndTransferIntegrationTests {
                 .requiring(status: 200..<300, path: "named download")
             let disposition = raw.headers["content-disposition"] ?? ""
 
-            // Assert
             #expect(download.operation == GetContentOverrideNameAuthed.operation)
             #expect(downloaded.byteCount == UInt64(bytes.count))
             #expect((try? Data(contentsOf: destination)) == bytes)
@@ -168,7 +153,6 @@ struct FactsAndTransferIntegrationTests {
     @Test
     func downloadOntoExistingFileReplacesItAndLeavesNoTemporaryFile() async throws {
         try await NetFixture.with { fixture in
-            // Arrange
             let bytes = Data((0..<50_000).map { UInt8(($0 * 13) % 256) })
             let staged = try RateLimitIntegrationTests.stagedFile(bytes: 0)
             try bytes.write(to: staged.url)
@@ -181,13 +165,11 @@ struct FactsAndTransferIntegrationTests {
             let destination = directory.appending(path: "media.bin")
             try Data("stale earlier content".utf8).write(to: destination)
 
-            // Act
             let downloaded = try await fixture.coordinator.download(
                 DownloadRequest(scope: fixture.scope, download: MediaLocator(generation: .authenticated).download(created, name: .serverChoice), options: fixture.options(.visible)),
                 into: DownloadTarget(destination: destination), progress: TransferID(owner: "replace-test", part: .thumbnail))
             let contents = try FileManager.default.contentsOfDirectory(atPath: directory.path(percentEncoded: false))
 
-            // Assert
             #expect(downloaded.byteCount == UInt64(bytes.count))
             #expect((try? Data(contentsOf: destination)) == bytes)
             #expect(contents == ["media.bin"])
@@ -201,7 +183,6 @@ struct FactsAndTransferIntegrationTests {
     func largeSyncBodySpillsToTheAccountSpillFile() async throws {
         let root = try TestScratch.newFolder(named: "spill")
         try await NetFixture.with(spill: .accounts(FabricPaths(root: root))) { fixture in
-            // Arrange
             let padding = String(repeating: "y", count: 5 * 1_024 * 1_024)
             let small = await netOutcome { () throws(NetworkFailure) in
                 try await fixture.coordinator.send(Sync(serverTimeout: .zero, profile: .computed(attempt: 0)), scope: fixture.scope, options: fixture.options())
@@ -212,12 +193,10 @@ struct FactsAndTransferIntegrationTests {
                 times: 1)
             let files = FabricPaths(root: root).account(fixture.account)
 
-            // Act
             let large = await netOutcome { () throws(NetworkFailure) in
                 try await fixture.coordinator.send(Sync(serverTimeout: .zero, profile: .computed(attempt: 0)), scope: fixture.scope, options: fixture.options())
             }
 
-            // Assert
             guard case .success(let smallAnswer) = small, case .success(let largeAnswer) = large else {
                 Issue.record("a sync failed: \(String(describing: small.networkFailure)) \(String(describing: large.networkFailure))")
                 return

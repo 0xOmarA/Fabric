@@ -27,7 +27,6 @@ struct JumpToDateStatusCompositionTests {
     /// (`jumpLoadingGrace`); refused, it says the jump failed with Try Again, and Try Again asks the server for the same
     /// day once more.
     @Test func aDayBeingLookedUpShowsInTheTranscriptAndItsFailureOffersTryAgain() async throws {
-        // Arrange
         let facts = try ReportConversationCompositionTests.facts(ReportConversationCompositionTests.tuwunel)
         let open = try await OpenWindow.launch(rooms: 1, messages: 3, serverFacts: facts)
         await open.scene.settle { open.session.capabilities.current.versions == facts.versions }
@@ -38,7 +37,6 @@ struct JumpToDateStatusCompositionTests {
         open.scene.transport.hold(.get, under: Self.lookUp)
         let day = Date(timeIntervalSince1970: 1_700_000_000)
 
-        // Act
         model.focus(at: day, direction: .forward)
         await open.scene.transport.waitForRequests(1, .get, prefix: Self.lookUp)
         await open.scene.settle { status.status == TimelineJumpStatus.loading }
@@ -57,7 +55,6 @@ struct JumpToDateStatusCompositionTests {
         let said = open.scene.prompts.informations
         await open.close()
 
-        // Assert
         #expect(hiddenWithinGrace)
         #expect(waiting.shown && !waiting.retry && !waiting.words.isEmpty, "\(waiting)")
         #expect(failed.shown && failed.retry && !failed.words.isEmpty, "\(failed)")
@@ -68,7 +65,6 @@ struct JumpToDateStatusCompositionTests {
     /// A jump that lands on a message the transcript already holds, far above the newest one, scrolls it to the middle
     /// of the pane, as Slack's Jump to menu does.
     @Test func aJumpToALoadedMessageScrollsItIntoView() async throws {
-        // Arrange
         let facts = try ReportConversationCompositionTests.facts(ReportConversationCompositionTests.tuwunel)
         let open = try await OpenWindow.launch(rooms: 1, messages: 40, serverFacts: facts)
         await open.scene.settle { open.session.capabilities.current.versions == facts.versions }
@@ -82,14 +78,12 @@ struct JumpToDateStatusCompositionTests {
         open.scene.transport.answer(
             .get, pathPrefix: Self.lookUp, status: 200, body: #"{"event_id":"$m0-0:fabric.test","origin_server_ts":1700000100000}"#)
 
-        // Act
         model.focus(at: Date(timeIntervalSince1970: 1_700_000_000), direction: .forward)
         await open.scene.settle { model.dateLanding != nil && visible().intersects(shown()) }
         let after = visible().intersects(shown())
         let landing = model.dateLanding
         await open.close()
 
-        // Assert
         #expect(!before)
         #expect(landing?.event == (try EventId("$m0-0:fabric.test")))
         #expect(after)

@@ -22,19 +22,16 @@ struct InlineCodeAttributesTests {
     /// Compare the prepared runs with a plain typesetter over the same source attributes, including wrapped code.
     @Test(arguments: InlineCodeAttributesTests.examples)
     func paddingPreservesTheFontAndForegroundOfEverySourceCharacter(_ example: Example) throws {
-        // Arrange
         let base = StyleSheet.standard
         let inks = TextInks(link: base.inks.link, mention: base.inks.mention, inlineCode: base.inks.mention)
         let sheet = StyleSheet(textSize: base.textSize, appearance: base.appearance, inks: inks)
         let request = try LayoutFixtures.request(html: example.html, width: example.width, style: sheet)
 
-        // Act
         let padded = TextLayoutEngine.preparedText(for: request)
         let unpadded = Self.unpaddedLines(for: request, attributed: padded.attributedString)
         let actual = Self.attributes(in: padded.lines)
         let expected = Self.attributes(in: unpadded)
 
-        // Assert
         #expect(actual == expected)
         #expect(actual.count == padded.attributedString.length)
         #expect(Self.runs(in: padded.lines).allSatisfy { (CTRunGetAttributes($0) as NSDictionary)[kCTForegroundColorFromContextAttributeName] as? Bool == true })

@@ -21,7 +21,6 @@ struct LedgerQuarantineIntegrationTests {
     @Test
     func quarantineGapFillBeforeNextBatchPlacesEveryEvent() async throws {
         try await LedgerHistoryFixture.with { fixture in
-            // Arrange
             let limitedRoom = try await fixture.sharedRoom(name: "limited")
             let shortRoom = try await fixture.sharedRoom(name: "short")
             try await fixture.syncer.sync(limit: 50)
@@ -35,7 +34,6 @@ struct LedgerQuarantineIntegrationTests {
             await fixture.syncer.failRooms([])
             let work = try await fixture.gapWork()
 
-            // Act
             try await fixture.settleGapFills()
             var stored: [RoomId: [String]] = [:]
             var server: [RoomId: [String]] = [:]
@@ -49,7 +47,6 @@ struct LedgerQuarantineIntegrationTests {
             }
             let leftover = try await fixture.gapWork()
 
-            // Assert
             #expect(quarantined.limited[limitedRoom] == .limited)
             #expect(quarantined.limited[shortRoom].map { $0 != .limited } == true)
             #expect(work.count == 2)
@@ -75,7 +72,6 @@ struct LedgerQuarantineIntegrationTests {
     @Test
     func readElsewhereInsideQuarantinedDeltaNotNotified() async throws {
         try await LedgerHistoryFixture.with { fixture in
-            // Arrange
             let room = try await fixture.sharedRoom(name: "read elsewhere")
             try await fixture.syncer.sync(limit: 50)
             let messages = try await fixture.bobSends(4, prefix: "read elsewhere", in: room)
@@ -85,14 +81,12 @@ struct LedgerQuarantineIntegrationTests {
             try await fixture.syncer.sync(limit: 50)
             await fixture.syncer.failRooms([])
 
-            // Act
             try await fixture.settleGapFills()
             let stored = try await fixture.storedOrder(of: room).mainEvents
             let candidates = try await fixture.candidates(of: room)
             let presented = try await fixture.presentedEvents(of: room)
             let counts = try await fixture.counts(of: room)
 
-            // Assert
             #expect(Array(stored.suffix(5)) == (messages + [mention]).map(\.rawValue))
             #expect(presented.isEmpty)
             #expect(candidates.values.flatMap(\.self).allSatisfy { !$0.isVisible }, "\(candidates)")
@@ -106,7 +100,6 @@ struct LedgerQuarantineIntegrationTests {
     @Test
     func coalescingWhileGapFillQueuedOrInFlightKeepsOneFill() async throws {
         try await LedgerHistoryFixture.with { fixture in
-            // Arrange
             let queued = try await fixture.sharedRoom(name: "queued")
             let inFlight = try await fixture.sharedRoom(name: "in flight")
             try await fixture.syncer.sync(limit: 50)
@@ -121,7 +114,6 @@ struct LedgerQuarantineIntegrationTests {
             let queuedGap = try #require(try await fixture.storedOrder(of: queued).mainGaps.last.flatMap(GapIDs.parse))
             let inFlightGap = try #require(try await fixture.storedOrder(of: inFlight).mainGaps.last.flatMap(GapIDs.parse))
 
-            // Act
             try await fixture.bobSends(20, prefix: "later", in: queued)
             try await fixture.syncer.sync(limit: 5)
             let queuedCoalesced = try await fixture.storedOrder(of: queued)
@@ -146,7 +138,6 @@ struct LedgerQuarantineIntegrationTests {
             let leftover = try await fixture.gapWork()
             let liveFills = try await fixture.liveGapFills()
 
-            // Assert
             #expect(queuedWork.map(\.gap) == [queuedGap])
             #expect(inFlightWork.map(\.gap) == [inFlightGap])
             #expect(queuedCoalesced.mainGaps.compactMap(GapIDs.parse).suffix(1) == [queuedGap])

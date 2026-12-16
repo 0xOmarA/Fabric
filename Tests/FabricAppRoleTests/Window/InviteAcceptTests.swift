@@ -29,10 +29,8 @@ struct InviteAcceptTests {
         CommandSubmitFailure.diskFull, .sealingKeyUnavailable(.locked), .storage(.busy), .storage(.diskFull),
     ])
     func aRefusedWriteIsSaidOnceAndARecordedOneNot(failure: CommandSubmitFailure) async {
-        // Arrange
         var said: [String] = []
 
-        // Act
         let refused: Int? = await PressRecording.record(.acceptInvite, inform: { said.append($0) }) { () throws(CommandSubmitFailure) -> Int in
             throw failure
         }
@@ -40,7 +38,6 @@ struct InviteAcceptTests {
         said = []
         let recorded: Int? = await PressRecording.record(.acceptInvite, inform: { said.append($0) }) { () throws(CommandSubmitFailure) -> Int in 7 }
 
-        // Assert
         #expect(refused == nil)
         #expect(saidForRefusal == ["Fabric could not save this on your Mac."])
         #expect(PressRecording.refusal == RoomAdminCopy.failure(.storage))
@@ -52,11 +49,9 @@ struct InviteAcceptTests {
     /// either way the waiting ends exactly once, after the follow when there is one; a refused join says nothing more
     /// (the bar shows it from the standing).
     @Test func acceptanceSaysARefusedWriteFollowsARecordedJoinAndEndsOnce() async {
-        // Arrange
         let intent = IntentID.random()
         var log: [String] = []
 
-        // Act
         await InviteAcceptance.run(
             submit: { () throws(CommandSubmitFailure) -> IntentID in throw .storage(.busy) }, follow: { _ in log.append("followed"); return .joined },
             inform: { log.append("said: \($0)") }, ended: { log.append("ended") })
@@ -70,7 +65,6 @@ struct InviteAcceptTests {
             }, inform: { log.append("said: \($0)") }, ended: { log.append("ended") })
         let refusedJoin = log
 
-        // Assert
         #expect(refusedWrite == ["said: Fabric could not save this on your Mac.", "ended"])
         #expect(refusedJoin == ["followed", "ended"])
     }
@@ -79,7 +73,6 @@ struct InviteAcceptTests {
     /// naming the room and Alice as the inviter, with no "Older messages" or "Newer messages" row, where the pane was
     /// empty but for a Show Newer Messages pill.
     @Test func aSelectedInvitationShowsItsIntroInsteadOfAnEmptyPane() async throws {
-        // Arrange
         let invited = try RoomId("!paper:fabric.test")
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             try await scene.invite(to: invited, name: "Paper exchange", in: account.key)
@@ -87,14 +80,12 @@ struct InviteAcceptTests {
         await open.waitUntilOwned()
         let timeline = open.window.timeline
 
-        // Act
         open.session.show(invited, anchor: .liveEnd, thread: .main)
         await open.scene.settle { timeline.displayed.contains { $0.id == .invitationStart } }
         let rows = timeline.displayed
         let intro = timeline.model?.intro?.state
         await open.close()
 
-        // Assert
         #expect(rows.first?.id == .invitationStart && rows.first?.content == .boundary(.roomStart))
         #expect(!rows.contains { if case .windowEdge = $0.content { true } else { false } })
         guard case .known(let facts)? = intro else {
@@ -109,7 +100,6 @@ struct InviteAcceptTests {
     /// however often it is pressed; the standing shown again while the join runs keeps "Joining…"; a standing that no
     /// longer offers Accept, or the action's end, shows the standing's own line again.
     @Test func barSaysJoiningFromThePressUntilTheJoinEnds() {
-        // Arrange
         var presses = 0
         var end: (@MainActor () -> Void)?
         var declined = 0
@@ -118,7 +108,6 @@ struct InviteAcceptTests {
         let invited = StandingBarContent(line: AppCopy.invitedLine, buttons: [.accept, .decline, .block])
         bar.show(invited)
 
-        // Act
         bar.accept(nil)
         bar.accept(nil)
         bar.decline(nil)
@@ -134,7 +123,6 @@ struct InviteAcceptTests {
         bar.show(StandingBarContent(line: "This room doesn't allow guests.", buttons: [.decline]))
         let refused = (line: bar.line.stringValue, accepting: bar.isAccepting)
 
-        // Assert
         #expect(presses == 2)
         #expect(pressed.line == L10n.timelineWaitingJoin())
         #expect(!pressed.accept && !pressed.decline && !pressed.block)
@@ -149,7 +137,6 @@ struct InviteAcceptTests {
     /// the join waits; once the server refuses it, the bar shows the refusal's sentence with Decline only, and the
     /// waiting has ended.
     @Test func heldThenRefusedJoinShowsJoiningThenTheRefusal() async throws {
-        // Arrange
         let invited = try RoomId("!inv:fabric.test")
         let joins = ["/_matrix/client/v3/rooms/!inv:fabric.test/join", "/_matrix/client/v3/join/!inv:fabric.test"]
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
@@ -162,7 +149,6 @@ struct InviteAcceptTests {
         open.session.show(invited, anchor: .liveEnd, thread: .main)
         await open.scene.settle { open.window.pane.standingBar?.shown.buttons.isSuperset(of: [.accept, .decline]) == true }
 
-        // Act
         open.window.pane.standingBar?.accept(nil)
         await open.scene.settle { joins.contains { open.scene.transport.count(.post, $0) == 1 } }
         let join = joins.first { open.scene.transport.count(.post, $0) == 1 } ?? joins[0]
@@ -174,7 +160,6 @@ struct InviteAcceptTests {
         let refused = open.window.pane.standingBar.map { (line: $0.line.stringValue, shown: $0.shown.line, accepting: $0.isAccepting) }
         await open.close()
 
-        // Assert
         #expect(posts.contains(join), "\(posts)")
         #expect(waiting?.line == L10n.timelineWaitingJoin())
         #expect(waiting?.accept == false && waiting?.accepting == true)
@@ -186,7 +171,6 @@ struct InviteAcceptTests {
     /// A successful join can precede the next /sync by several seconds. During that time
     /// the person can already send, and their first message must appear in the conversation.
     @Test func aMessageSentAfterJoiningShowsBeforeTheNextSync() async throws {
-        // Arrange
         let room = try RoomId("!paper:fabric.test")
         let photo = try MxcUri("mxc://fabric.test/press")
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
@@ -203,7 +187,6 @@ struct InviteAcceptTests {
             open.window.pane.standingBar?.shown.buttons.contains(.accept) == true && timeline.displayed.first?.id == .invitationStart
         }
 
-        // Act
         let bar = try #require(open.window.pane.standingBar)
         bar.accept(nil)
         await open.scene.settle { joins.contains { transport.count(.post, $0) == 1 } }
@@ -224,7 +207,6 @@ struct InviteAcceptTests {
         let loadingAfterSend = timeline.drawsLoading
         await open.close()
 
-        // Assert
         #expect(sender?.label == .named(UserText("Noor")))
         #expect(sender?.avatar == photo)
         #expect(!loadingAfterSend)
@@ -236,7 +218,6 @@ struct InviteAcceptTests {
     /// The join arrives as the server reports it: the app owns the store now, so the scene cannot write it directly.
     /// A click on the invitation's row gives the list the keyboard before the row opens, as the table takes a click.
     @Test func selectingAndAcceptingAnInvitationKeepsFocusInTheConversation() async throws {
-        // Arrange
         let invited = try RoomId("!sidebar-invite:example.org")
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             try await scene.invite(to: invited, name: "Members only", in: account.key)
@@ -252,7 +233,6 @@ struct InviteAcceptTests {
         let oldComposer = try #require(open.window.pane.composer?.textView)
         try #require(window.makeFirstResponder(oldComposer))
 
-        // Act
         window.makeFirstResponder(open.session.list.table)
         open.session.open(invited, origin: .pointer)
         await open.scene.settle { open.window.pane.standingBar?.shown.buttons.contains(.accept) == true }
@@ -281,7 +261,6 @@ struct InviteAcceptTests {
         let acceptedSearch = open.window.searchField.focused || !open.window.searchField.driver.panel.isHidden
         await open.close()
 
-        // Assert
         #expect(pendingFocus && waitingFocus, "the keyboard was in \(pendingResponder)")
         #expect(acceptedFocus, "after the join the keyboard was in \(acceptedResponder)")
         #expect(!pendingSearch && !acceptedSearch)
@@ -323,7 +302,6 @@ struct InviteAcceptTests {
 
     /// The notification's Accept opens its room from a different space and keeps it selected beyond the first page.
     @Test func notificationAcceptOpensAndListsTheJoinedChannel() async throws {
-        // Arrange
         let invited = try RoomId("!late-invitation:fabric.test")
         let space = try RoomId("!space:fabric.test")
         let open = try await OpenWindow.launch(rooms: 65, space: "Project", spaceChildren: [0]) { scene, account in
@@ -351,7 +329,6 @@ struct InviteAcceptTests {
         await open.scene.settle { open.session.list.scope.matches(.space(space)) && open.session.list.row(of: invited) != nil }
         let wasListedInSpace = open.session.list.row(of: invited) != nil
 
-        // Act
         let outcome = await NotificationResponseDelegate(router: open.composition.router).respond(to: fields)
         await open.scene.settle {
             open.session.shownRoom == invited && open.session.list.filter.tag == nil
@@ -364,7 +341,6 @@ struct InviteAcceptTests {
         let sends = open.scene.transport.count(.post, join) + open.scene.transport.count(.post, joinByID)
         await open.close()
 
-        // Assert
         #expect(wasListedInSpace)
         #expect(outcome == .submittedThenActivated(MembershipCommand.kind, .url(ActivationURL(.invitation(key, nid)))))
         #expect(selected == invited && scope == .all && sends == 1)

@@ -16,21 +16,18 @@ struct SegmentCursorReadBoundTests {
     /// in its own step (the step reads every byte of its portion's events) and no step reads more of the section than
     /// its own portion plus the part tokenizer's two 64 KiB chunks, less than half the section; every room is applied.
     @Test func toDeviceReadsNeverExceedOnePartPerCursorStep() throws {
-        // Arrange
         let body = CursorBody()
         let budget = try SegmentBudget(toDeviceEvents: 25, rooms: 100, events: 100, bytes: 128 * 1_024, partEvents: 500, partBytes: 512 * 1_024, receiptGroup: 500)
         let source = RangeRecordingSource(bytes: body.bytes)
         let reader = try JSONStreamReader(body: .source(source), layout: budget.streamLayout)
         _ = source.takeReads()
 
-        // Act
         var cursor = try SegmentCursor(reader: reader, frame: try SyncBodies.incremental(budget: budget), head: .apply(.source(source)))
         var steps = [CursorStep(portion: [], rooms: 0, reads: source.takeReads())]
         while let unit = try cursor.next() {
             steps.append(CursorStep(unit: unit, reads: source.takeReads()))
         }
 
-        // Assert
         let heads = steps.dropFirst().filter { !$0.portion.isEmpty }
         #expect(heads.map(\.portion.count) == Array(repeating: 25, count: 10))
         #expect(heads.flatMap(\.portion) == Array(CursorBody.firstNumber..<(CursorBody.firstNumber + CursorBody.toDeviceEvents)))

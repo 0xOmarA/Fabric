@@ -25,7 +25,6 @@ struct FirstRunAccessibilityTests {
     /// reads its title as a heading with the kicker after it and no kicker on its own, and each new title and notice is
     /// announced once, at medium priority, in order.
     @Test func everyPageIsReadAndAnnouncedAsItComes() async throws {
-        // Arrange
         let withRecovery = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: true, hasRecovery: true)
         let withoutRecovery = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: true, hasRecovery: false)
         var findings: [String] = []
@@ -33,7 +32,6 @@ struct FirstRunAccessibilityTests {
         var announced: [String] = []
         var priorities: Set<VoiceOverPriority> = []
 
-        // Act
         AssistiveClient.announce()
         defer { AssistiveClient.withdraw() }
         let first = Self.host(withRecovery)
@@ -81,7 +79,6 @@ struct FirstRunAccessibilityTests {
         priorities.formUnion(third.poster.priorities)
         third.window.close()
 
-        // Assert
         #expect(findings.isEmpty, "\(findings.joined(separator: "\n"))")
         let verify = "\(SetupCopy.verifyTitle), Step 1 of 3"
         let recovery = "\(L10n.firstRunRecoveryTitle()), Step 1 of 3"
@@ -100,18 +97,15 @@ struct FirstRunAccessibilityTests {
 
     /// The walk's own check finds a planted mistake: a page whose only button reads nothing.
     @Test func theWalkFindsAnUnnamedButton() {
-        // Arrange
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         let button = NSButton(image: NSImage(size: NSSize(width: 12, height: 12)), target: nil, action: nil)
         button.frame = NSRect(x: 20, y: 20, width: 40, height: 40)
         window.contentView?.addSubview(button)
 
-        // Act
         let found = Self.unread(in: window)
         window.close()
 
-        // Assert
         #expect(found.count == 1, "\(found)")
     }
 

@@ -27,7 +27,6 @@ struct ArrivalJournalLedgerTests {
     /// journal holds the live batch's and the fill's events once each, every type and both senders, and one gap row, and
     /// nothing of the skeleton, the old history or the repair.
     @Test func arrivalJournalRecordsFirstPlacementsAfterTheHorizonOnly() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make(arrivals: Self.journal(.recording))
         try await fixture.createRoom(Self.room, members: [Self.alice], origin: LedgerOrigins.initialSkeleton(.partial(index: 0)))
         try await fixture.sync(Self.room, [.text("$old", from: Self.alice, "old")], limited: true, origin: LedgerOrigins.initialSkeleton())
@@ -38,7 +37,6 @@ struct ArrivalJournalLedgerTests {
             .member("$bob-join", user: Self.bob, "join"),
         ]
 
-        // Act
         try await fixture.sync(Self.room, live, limited: true, origin: LedgerOrigins.live(since: "s2"))
         let after = try await fixture.gaps(Self.room).filter { $0 != before }
         for gap in after {
@@ -48,7 +46,6 @@ struct ArrivalJournalLedgerTests {
         try await fixture.sync(Self.room, [.text("$repaired", from: Self.alice, "repaired")], origin: .intent(IntentID.random(), .random()))
         let rows = try await Self.rows(fixture)
 
-        // Assert
         #expect(after.count == 1)
         #expect(rows.filter { $0.source == .roomEvent }.map(\.event) == ["$hello", "$mine", "$like", "$bob-join", "$filled"].map { try? EventId($0) })
         #expect(rows.filter { $0.source == .roomEvent }.map(\.type) == ["m.room.message", "m.room.message", "m.reaction", "m.room.member", "m.room.message"])
@@ -62,20 +59,17 @@ struct ArrivalJournalLedgerTests {
     /// With no grant nothing is written; the first commit after the account's first grant starts an epoch; the first
     /// commit after its last grant went deletes every row and the epoch; a grant again starts a new epoch.
     @Test func arrivalJournalIsWrittenOnlyForAccountsWithAGrant() async throws {
-        // Arrange
         let journal = Self.journal(.off)
         let fixture = try await LedgerFixture.make(arrivals: journal)
         try await fixture.createRoom(Self.room, members: [Self.alice], origin: LedgerOrigins.initialSkeleton())
         var states: [JournalSnapshot] = []
 
-        // Act
         for (index, recording) in [ArrivalRecordingState.off, .recording, .off, .recording].enumerated() {
             journal.recording.set(recording)
             try await fixture.sync(Self.room, [.text("$m\(index)", from: Self.alice, "m\(index)")], origin: LedgerOrigins.live(since: "t\(index)"))
             states.append(try await Self.snapshot(fixture))
         }
 
-        // Assert
         #expect(states.map(\.events) == [[], [try EventId("$m1")], [], [try EventId("$m3")]])
         #expect(states.map { $0.epoch == nil } == [true, false, true, false])
         #expect(states[1].epoch != states[3].epoch)
@@ -86,7 +80,6 @@ struct ArrivalJournalLedgerTests {
     /// gap fill); without one there is neither.
     @Test(arguments: [ArrivalRecordingState.recording, .off])
     func mutedRoomGapGetsTheJournalsOwnGapWork(_ recording: ArrivalRecordingState) async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make(arrivals: Self.journal(recording))
         try await fixture.createRoom(Self.room, members: [Self.alice], origin: LedgerOrigins.initialSkeleton())
         let mute: JSONValue = [
@@ -103,12 +96,10 @@ struct ArrivalJournalLedgerTests {
             try txn.execute(TestRulesWrite.global, mute.encoded(), effect: .changes([.pushRules: [.account]]))
         }
 
-        // Act
         try await fixture.sync(Self.room, [.text("$after", from: Self.alice, "after")], limited: true, origin: LedgerOrigins.live(since: "s2"))
         let rows = try await Self.rows(fixture)
         let work = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(JournalGapWorkCount.all, NoBindings()).first ?? 0 }
 
-        // Assert
         switch recording {
         case .recording:
             #expect(rows.filter { $0.source == .gap }.count == 1)
@@ -122,19 +113,16 @@ struct ArrivalJournalLedgerTests {
     /// An encrypted message arrives with `decryption_pending`; the transaction that persists its plaintext appends one
     /// settle row pointing at it, with the decrypted message's mention known; a second decryption mark adds none.
     @Test func lateDecryptionAppendsOneSettleRow() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make(arrivals: Self.journal(.recording))
         try await fixture.createRoom(Self.room, members: [Self.alice, Self.bob], origin: LedgerOrigins.initialSkeleton())
         try await fixture.sync(Self.room, [.encrypted("$secret", from: Self.alice)], origin: LedgerOrigins.live(since: "s2"))
         let pending = try await Self.rows(fixture)
         let content: JSONValue = ["msgtype": "m.text", "body": "hi", "m.mentions": ["user_ids": [.string(LedgerFixture.me.rawValue)]]]
 
-        // Act
         try await fixture.decrypt(Self.room, try EventId("$secret"), type: "m.room.message", content: content)
         try await fixture.decrypt(Self.room, try EventId("$secret"), type: "m.room.message", content: content)
         let rows = try await Self.rows(fixture)
 
-        // Assert
         #expect(pending.map { $0.flags.contains(.decryptionPending) } == [true])
         #expect(rows.count == 2)
         #expect(rows.last?.source == .settle)
@@ -148,7 +136,6 @@ struct ArrivalJournalLedgerTests {
     /// settled watermark just before its row while a later row (undecided too) is written; when the ledger's context
     /// graces end it decides, the rows' flags clear in place and the watermark reaches the newest row.
     @Test func undecidedHighlightHoldsTheWatermark() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make(arrivals: Self.journal(.recording))
         try await fixture.createRoom(Self.room, members: [Self.alice], origin: LedgerOrigins.initialSkeleton())
         try await fixture.sync(Self.room, [.text("$first", from: Self.alice, "first")], origin: LedgerOrigins.live(since: "s2"))
@@ -158,14 +145,12 @@ struct ArrivalJournalLedgerTests {
         let held = try await Self.watermark(fixture)
         let graces = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.pendingDeadlines(in: snapshot) }
 
-        // Act
         try await fixture.write(.job(NotificationLedger.deadlinesJob, .random())) { txn throws(StoreFailure) in
             try fixture.ledger.deadlinesDue(graces, in: &txn)
         }
         let released = try await Self.watermark(fixture)
         let rows = try await Self.rows(fixture)
 
-        // Assert
         #expect(rows.map(\.event) == ["$first", "$undecided", "$later"].map { try? EventId($0) })
         #expect(held == rows[0].seq)
         #expect(released == rows[2].seq)

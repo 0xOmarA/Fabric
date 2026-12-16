@@ -34,7 +34,6 @@ struct GuestRemovalDuringCompletionTests {
     /// row `active` replacing the guest and the guest `retired(.replacedAtUpgrade)`.
     @Test
     func aGuestCannotBeRemovedWhileItsReplacingSignInIsHeldAfterItsBinding() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(time: time.timeSource)
         let creation = AccountCreation(stores: AppStoreCreation(environment: unit.environment), recovery: unit.environment.creationRecovery)
@@ -52,14 +51,12 @@ struct GuestRemovalDuringCompletionTests {
         }
         await unit.keychain.waitForHeldRead()
 
-        // Act
         let offered = await removal.confirmation(of: guest)
         let removed = await removal.remove(guest, consent: DestructiveConsent(confirming: .account(guest)), leaveConversations: true)
         unit.keychain.openReads()
         let created = try await signIn.value.get()
         let rows = try await unit.registry.accounts()
 
-        // Assert
         #expect(offered == .unavailable)
         #expect(removed == .unavailable)
         #expect(rows.first { $0.key == created }?.stage == .active)
@@ -72,7 +69,6 @@ struct GuestRemovalDuringCompletionTests {
     /// "no replacing creation" and the guest's logout began, though a creation replacing it might have been there.
     @Test
     func aGuestRemovalThatCannotReadTheRegistryForAReplacingCreationStops() async throws {
-        // Arrange
         let unit = try await RuntimeUnit.make(time: ManualTimeSource().timeSource)
         let creation = AccountCreation(stores: AppStoreCreation(environment: unit.environment), recovery: unit.environment.creationRecovery)
         let guest = try await creation.create(for: .guest(try Self.guestSession(), .serverDefault))
@@ -84,12 +80,10 @@ struct GuestRemovalDuringCompletionTests {
         let removal = try unit.processRuntime().guestRemoval()
         let failure = RegistryFailure.store(.constraint(ConstraintName(kind: .storeInvariant, detail: "the registry could not be read")))
 
-        // Act
         await unit.registry.failReads([nil, failure])
         let removed = await removal.remove(guest, consent: DestructiveConsent(confirming: .account(guest)), leaveConversations: false)
         let stage = try await unit.registry.accounts().first { $0.key == guest }?.stage
 
-        // Assert
         #expect(removed == .failed(.registry(failure)))
         #expect(stage == .softLoggedOut(.upgradeInterrupted))
     }
@@ -99,7 +93,6 @@ struct GuestRemovalDuringCompletionTests {
     /// then enters the journal. Before, the removal went on beside the upgrade, which met a guest already logging out.
     @Test
     func anUpgradeBegunAfterTheRemovalsCheckEndsBeforeTheRemovalActs() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(time: time.timeSource)
         let creation = AccountCreation(stores: AppStoreCreation(environment: unit.environment), recovery: unit.environment.creationRecovery)
@@ -127,7 +120,6 @@ struct GuestRemovalDuringCompletionTests {
             }
         }
 
-        // Act
         let removing = time.activity.root("test.remove") {
             await removal.remove(guest, consent: DestructiveConsent(confirming: .account(guest)), leaveConversations: false)
         }
@@ -136,7 +128,6 @@ struct GuestRemovalDuringCompletionTests {
         let removed = await removing.value
         await time.settle()
 
-        // Assert
         #expect(seen.stage == .active)
         guard case .removalStarted = removed else {
             Issue.record("the removal did not start: \(removed)")

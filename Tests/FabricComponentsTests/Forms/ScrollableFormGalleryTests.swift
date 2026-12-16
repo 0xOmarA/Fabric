@@ -8,13 +8,11 @@ struct ScrollableFormGalleryTests {
     /// Moving among different body sizes leaves the title and trailing action in place.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func roomCreationKeepsItsTitleAndAction(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let frame = CGSize(width: 520, height: AppKitFormViewport.steppedSheetHeight)
         let steps = [3, 9, 1].enumerated().map { offset, rows in
             Self.sheet(rows: rows, parentHeight: 480, step: offset + 1, stableHeight: frame.height)
         }
 
-        // Act
         let positions = try steps.enumerated().map { offset, step in
             _ = try Self.picture(step.surface, size: frame, appearance: appearance, name: "step-\(offset + 1)")
             return (
@@ -24,7 +22,6 @@ struct ScrollableFormGalleryTests {
             )
         }
 
-        // Assert
         let first = try #require(positions.first)
         #expect(first.title == 24)
         #expect(first.action == frame.height - 24)
@@ -35,16 +32,13 @@ struct ScrollableFormGalleryTests {
     /// A long Add People editor scrolls to its final recipient with Add still visible above the parent window's edge.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func invitationEditorScrollsWithItsActionsPinned(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let form = Self.sheet(rows: 14, parentHeight: 480, step: nil, stableHeight: nil)
         let size = CGSize(width: 520, height: form.surface.fittingSize.height)
 
-        // Act
         _ = try Self.picture(form.surface, size: size, appearance: appearance, name: "invitation")
         let last = try #require(form.viewport.rows.last)
         _ = last.scrollToVisible(last.bounds)
 
-        // Assert
         #expect(size.height <= 384)
         #expect(form.viewport.contentView.bounds.minY > 0)
         #expect(form.viewport.contentView.bounds.contains(last.convert(last.bounds, to: form.viewport.contentView)))
@@ -54,18 +48,15 @@ struct ScrollableFormGalleryTests {
     /// The directory's focus outline is decorative and stays inside its measured row.
     @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
     func directoryOutlineLeavesTheRowHitTargetAlone(appearance: ComponentGalleryAppearance, focused: Bool) throws {
-        // Arrange
         let row = AppKitFormSurface(radius: 6) { _ in (.windowBackgroundColor, nil, nil) }
         let ring = FormFocusOutlineView(radius: 6) { _ in .keyboardFocusIndicatorColor }
         row.addSubview(ring)
         let size = CGSize(width: 260, height: 48)
         ring.frame = CGRect(origin: .zero, size: size).insetBy(dx: 2, dy: 2)
 
-        // Act
         ring.isHidden = !focused
         _ = try Self.picture(row, size: size, appearance: appearance, name: "focus-\(focused)")
 
-        // Assert
         #expect(ring.hitTest(CGPoint(x: 12, y: 12)) == nil)
         #expect(!ring.isAccessibilityElement())
         #expect(ring.layer?.borderWidth == 2)
@@ -75,7 +66,6 @@ struct ScrollableFormGalleryTests {
     /// A directory refusal stays on its own row, with readable, noninteractive history beneath the preview.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func directoryRefusalAndReadonlyPreviewKeepReadableInk(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let surface = AppKitFormSurface(radius: 0) { _ in (.windowBackgroundColor, nil, nil) }
         let row = AppKitFormSurface(radius: 6) { _ in (.controlBackgroundColor, .separatorColor, nil) }
         let portrait = AppKitFormSurface(radius: 8) { _ in (.systemTeal, nil, nil) }
@@ -102,11 +92,9 @@ struct ScrollableFormGalleryTests {
             row.widthAnchor.constraint(equalTo: column.widthAnchor),
         ])
 
-        // Act
         _ = try Self.picture(surface, size: CGSize(width: 440, height: 156), appearance: appearance, name: "directory-preview")
         let message = try #require(preview.arrangedSubviews.first as? NSTextField)
 
-        // Assert
         #expect(row.bounds.height == 82)
         #expect(line.isDescendant(of: row))
         #expect(!message.isSelectable && message.alphaValue == 1)

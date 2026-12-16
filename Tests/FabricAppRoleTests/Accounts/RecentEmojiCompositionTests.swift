@@ -28,7 +28,6 @@ struct RecentEmojiCompositionTests {
     /// A 👍 reaction sent from the window writes `m.recent_emoji` with 👍 first at a total of 1, followed by 🎉 at
     /// `19.0` and another client's unknown entry, both with their exact number text (JSON numbers compare by text).
     @Test func aReactionWritesTheEmojiFirstKeepingAnotherClientsEntriesExactly() async throws {
-        // Arrange
         let before = #"{"recent_emoji":[{"emoji":"🎉","total":19.0},{"emoji":"org.example.parrot","total":3,"org.example.note":"kept"}]}"#
         let after = #"{"recent_emoji":[{"emoji":"👍","total":1},{"emoji":"🎉","total":19.0},{"emoji":"org.example.parrot","total":3,"org.example.note":"kept"}]}"#
         let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, _ in
@@ -45,13 +44,11 @@ struct RecentEmojiCompositionTests {
             room: Self.room, transaction: .generate(), eventType: try EventType("m.reaction"),
             content: JSONObject(members: [JSONObject.Member(key: "m.relates_to", value: relation)]), kind: .reaction, target: .event(target))
 
-        // Act
         _ = try await open.session.surface.sends.submit(reaction, origin: .ui)
         let write = await open.scene.transport.firstWrite(under: Self.emojiPath)
         let written: JSONValue? = try write.map { try JSONDocument.parse($0.seen.body).root.value() }
         await open.close()
 
-        // Assert
         #expect(write?.method == .put)
         #expect(written == (try JSONDocument.parse(Array(after.utf8)).root.value()))
     }

@@ -10,15 +10,12 @@ import Testing
 struct FormTextBoxLineTests {
     /// The ban question's Reason box has the line cell; a three-line topic box does not.
     @Test func aOneLineBoxDrawsOnTheEditorsLine() {
-        // Arrange
         let reason = FormTextBox(placeholder: "Reason (optional)")
         let topic = FormTextBox(placeholder: "Topic", lines: 3)
 
-        // Act
         let reasonCell = reason.field.cell
         let topicCell = topic.field.cell
 
-        // Assert
         #expect(reasonCell is SetupLineTextCell, "\(String(describing: reasonCell))")
         #expect(!(topicCell is SetupLineTextCell), "\(String(describing: topicCell))")
     }

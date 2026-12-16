@@ -14,14 +14,12 @@ struct QuarantineMembershipTests {
     /// state instead of failing as `notJoined`), its encryption reads `unknown`, never unencrypted, and the live end
     /// is sealed behind one quarantine gap. Before the fix the row took the unseen default `left`.
     @Test func quarantinedFirstJoinRecordsTheJoinItsSectionStates() async throws {
-        // Arrange
         let room = try ServerRoom(tag: "qm", head: 3)
         let fixture = try await PaginationFixture.make(room)
         let roomID = room.room
         let quarantine = QuarantineWrite(account: PaginationFixture.me, anomalies: fixture.anomalies)
         let delta = try Self.quarantined(try QuarantineFixture.joinedDelta(roomID))
 
-        // Act
         _ = try await fixture.write { txn throws(StoreFailure) in try quarantine.write(delta, trace: .random(), in: &txn) }
         let membership = try await fixture.read { snapshot throws(StoreFailure) in
             try RoomFacts(account: PaginationFixture.me).ownMembership(of: roomID, in: snapshot)
@@ -32,7 +30,6 @@ struct QuarantineMembershipTests {
         let quarantined = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.quarantine(of: .room(roomID)) }
         let shape = try await fixture.shape()
 
-        // Assert
         #expect(membership == .known(.joined))
         #expect(encryption == .unknown)
         guard case .quarantined(let record) = quarantined else {
@@ -46,7 +43,6 @@ struct QuarantineMembershipTests {
     /// A room the user left whose next `join` delta is quarantined stays `left` until one of its deltas applies: the
     /// failed delta's section alone never moves a known room's membership.
     @Test func quarantineOfAKnownRoomKeepsItsStoredMembership() async throws {
-        // Arrange
         let room = try ServerRoom(tag: "qk", head: 3)
         let fixture = try await PaginationFixture.make(room)
         let roomID = room.room
@@ -56,13 +52,11 @@ struct QuarantineMembershipTests {
         let quarantine = QuarantineWrite(account: PaginationFixture.me, anomalies: fixture.anomalies)
         let delta = try Self.quarantined(try QuarantineFixture.joinedDelta(roomID))
 
-        // Act
         _ = try await fixture.write { txn throws(StoreFailure) in try quarantine.write(delta, trace: .random(), in: &txn) }
         let membership = try await fixture.read { snapshot throws(StoreFailure) in
             try RoomFacts(account: PaginationFixture.me).ownMembership(of: roomID, in: snapshot)
         }
 
-        // Assert
         #expect(membership == .known(.left))
     }
 

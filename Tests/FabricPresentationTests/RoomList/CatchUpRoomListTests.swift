@@ -22,7 +22,6 @@ struct CatchUpRoomListTests {
     /// A list open before a catch-up: the catch-up's one commit carries a missed message in each of six rooms, and the
     /// list's next application shows all six rooms in display order, each with its missed message as its preview.
     @Test func catchUpShowsEveryRoomWithItsMissedMessageAsItsPreview() async throws {
-        // Arrange
         let store = try await PresentationStore.composed()
         let rooms = Self.rooms(6)
         try await store.joinAll(rooms, members: [PresentationStore.alice])
@@ -33,12 +32,10 @@ struct CatchUpRoomListTests {
         await frames.run { model.statistics.applications == 1 }
         let missed = rooms.enumerated().map { TestMessage("$missed\($0.offset)", in: $0.element, body: "missed \($0.offset)", at: 1_700_000_100_000 + Int64($0.offset)) }
 
-        // Act
         try await store.sync(missed)
         await frames.run { model.statistics.applications == 2 }
         let previews = Dictionary(uniqueKeysWithValues: model.content.items.map { ($0.id, $0.preview) })
 
-        // Assert
         #expect(model.content.items.map(\.id) == rooms)
         #expect(previews == Dictionary(uniqueKeysWithValues: rooms.enumerated().map { ($0.element, RoomPreview.text(UserText("missed \($0.offset)"))) }))
         await store.release()
@@ -83,7 +80,6 @@ struct CatchUpRoomListTests {
 
     /// A visit to DMs should be enough time to ready Home, even on the second visit and after a membership change.
     @Test func preparingPreviousScopeRefreshesItsSnapshotBeforeSelection() async throws {
-        // Arrange
         let store = try await PresentationStore.composed()
         let rooms = Self.rooms(RoomListModel.pageRows + 4)
         try await store.joinAll(rooms)
@@ -99,7 +95,6 @@ struct CatchUpRoomListTests {
         let joined = try RoomId("!another:example.org")
         try await store.join(joined, name: "Another channel")
 
-        // Act
         let page = await model.prepareFilter(.all)
         let expected = Set(rooms + [joined])
         let before = model.filter
@@ -108,7 +103,6 @@ struct CatchUpRoomListTests {
         let duringHandoff = try RoomId("!during-handoff:example.org")
         try await store.join(duringHandoff, name: "Between frames")
 
-        // Assert
         #expect(Set(page?.items.map(\.id) ?? []) == expected)
         #expect(before == .people)
         #expect(displayed && current)
@@ -125,7 +119,6 @@ struct CatchUpRoomListTests {
     /// applications, every commit's record is drained once, no read starts on the main thread, and the grown list shows
     /// every room with its missed message as its preview.
     @Test func catchUpAppliesAtMostOnceToTheUIPerFrame() async throws {
-        // Arrange
         let store = try await PresentationStore.composed()
         let rooms = Self.rooms(2 * RoomListModel.pageRows + 10)
         try await store.joinAll(rooms, members: [PresentationStore.alice])
@@ -146,7 +139,6 @@ struct CatchUpRoomListTests {
         let before = model.statistics
         var perFrame = FrameApplications(model: model)
 
-        // Act
         reader.holdNextRead()
         try await store.sync(segments[0])
         try await store.sync(segments[1])
@@ -163,7 +155,6 @@ struct CatchUpRoomListTests {
         let after = model.statistics
         let previews = Dictionary(uniqueKeysWithValues: model.content.items.map { ($0.id, $0.preview) })
 
-        // Assert
         #expect(perFrame.applied.allSatisfy { $0 <= 1 })
         #expect(perFrame.applied.reduce(0, +) == 3)
         #expect(perFrame.betweenFrames == 0)
@@ -179,20 +170,17 @@ struct CatchUpRoomListTests {
     /// With three rooms more than a page cached, the list's first application shows exactly `pageRows` rooms, read in
     /// one reader transaction; the model holds no request sender, so nothing is requested before it.
     @Test func firstFrameShowsExactlyOnePageOfRoomsFromOneRead() async throws {
-        // Arrange
         let store = try await PresentationStore.composed()
         let rooms = Self.rooms(RoomListModel.pageRows + 3)
         try await store.joinAll(rooms)
         let reader = CountingReader(store.readers)
         let frames = TestFrames()
 
-        // Act
         let model = RoomListModel(
             own: PresentationStore.own, reader: reader, feed: store.feed, scheduler: frames, freshness: FreshnessBoard(),
             locale: Locale(identifier: "en_US_POSIX"))
         await frames.run { model.statistics.applications == 1 }
 
-        // Assert
         #expect(model.content.items.count == RoomListModel.pageRows)
         #expect(reader.reads == 1)
         #expect(model.statistics.readsStarted == 1)

@@ -39,14 +39,11 @@ struct RingMatrixTests {
     /// dismissed, and its hangup still gives the missed call.
     @Test(arguments: RingEnding.allCases)
     func ringEndsExactlyOnAnswerCancelOrLifetime(_ ending: RingEnding) async throws {
-        // Arrange
         let rig = try await RingRig.make()
         try await ending.prepare(rig)
 
-        // Act
         let observed = try await ending.play(on: rig)
 
-        // Assert
         #expect(observed == ending.expected)
         await rig.end()
     }
@@ -57,17 +54,14 @@ struct RingMatrixTests {
     /// over the next two minutes.
     @Test(arguments: EndedInvite.allCases)
     func endedOrExpiredInvitesAddNoRing(_ invite: EndedInvite) async throws {
-        // Arrange
         let rig = try await RingRig.make()
 
-        // Act
         try await rig.sync(Self.room, invite.events, kind: invite.kind)
         let ring = try await rig.ring()
         let placed = try rig.fixture.center.state().adds
         try await rig.advance(by: .seconds(120))
         let later = try rig.fixture.center.state().adds
 
-        // Assert
         #expect(ring == nil)
         #expect(placed.map(\.request.category) == invite.expectedCategories)
         #expect(placed.allSatisfy { $0.request.sound == NotificationSound.none })

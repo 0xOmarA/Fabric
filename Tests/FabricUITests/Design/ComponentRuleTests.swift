@@ -17,7 +17,6 @@ struct ComponentRuleTests {
     /// 99), a room with notifications shows the count alone, and a room that is quietly unread, marked unread, read or
     /// not yet counted shows no pill.
     @Test func countPillShowsHighlightsWithAt() {
-        // Arrange
         let cases: [(badge: RoomBadge, hidden: Bool, at: Bool, digits: String)] = [
             (.highlight(.exact(2)), false, true, "2"), (.highlight(.exact(150)), false, true, "99+"), (.notify(.exact(5)), false, false, "5"),
             (.notify(.atLeast(3)), false, false, "3"), (.quiet, true, false, ""), (.markedUnread, true, false, ""), (.none, true, false, ""),
@@ -26,13 +25,11 @@ struct ComponentRuleTests {
         let pill = CountPillView(style: .list(.unselected), count: 0)
         pill.locale = Locale(identifier: "en_US")
 
-        // Act
         let shown = cases.map { sample in
             pill.show(CountMark(sample.badge))
             return (hidden: pill.isHidden, at: !pill.at.isHidden && pill.at.image != nil, digits: pill.label.stringValue)
         }
 
-        // Assert
         for (sample, result) in zip(cases, shown) {
             #expect(result.hidden == sample.hidden, "\(sample.badge)")
             #expect(result.at == sample.at, "\(sample.badge)")
@@ -44,7 +41,6 @@ struct ComponentRuleTests {
     /// later spec adds draw nothing; the account's own avatar draws its presence only while Show When I'm Online is on;
     /// a guest sees none. Nothing drawn cuts no hole in the avatar.
     @Test func presenceMarkFollowsPresence() {
-        // Arrange
         let cases: [(source: PresenceSource, mark: PresenceMark?)] = [
             (.person(.online), .online), (.person(.unavailable), .away), (.person(.offline), nil), (.person(nil), nil),
             (.person(.unknown("busy")), nil), (.ownAccount(.online, .shown), .online), (.ownAccount(.unavailable, .shown), .away),
@@ -52,14 +48,12 @@ struct ComponentRuleTests {
         ]
         let avatar = AvatarView(side: 36, surface: .card)
 
-        // Act
         let marks = cases.map { PresenceMark($0.source) }
         let holes = marks.map { mark in
             avatar.mark = mark.map(AvatarMark.presence) ?? .none
             return avatar.cutOut != nil
         }
 
-        // Assert
         #expect(marks == cases.map(\.mark))
         #expect(holes == cases.map { $0.mark != nil })
     }
@@ -67,7 +61,6 @@ struct ComponentRuleTests {
     /// A presence change for one person redraws only the mark: the row holding the avatar is laid out no more, the
     /// avatar needs no layout, and its tile keeps the image it had (the monogram is not drawn again).
     @Test func presenceChangeRedrawsOnlyItsMark() {
-        // Arrange
         let row = LayoutCountingRow(frame: CGRect(x: 0, y: 0, width: 260, height: 28))
         let avatar = AvatarView(side: 20, surface: .listPane)
         avatar.show(.person("@ava:example.org"))
@@ -80,14 +73,12 @@ struct ComponentRuleTests {
         row.layouts = 0
         let tileImage = avatar.pictureIdentity
 
-        // Act
         for mark in [AvatarMark.presence(.online), .presence(.away), .none, .presence(.online)] {
             avatar.mark = mark
         }
         row.layoutSubtreeIfNeeded()
         window.close()
 
-        // Assert
         #expect(settled)
         #expect(row.layouts == 0)
         #expect(!row.needsLayout && !avatar.needsLayout)
@@ -98,7 +89,6 @@ struct ComponentRuleTests {
     /// invitation dot draw three different shapes, online and away presence cut different shapes into the avatar,
     /// and a mention pill draws "@" where a count pill draws digits alone.
     @Test func differentiateWithoutColorHasShapes() throws {
-        // Arrange
         let dots = [ListDot.unread, .hollow, .invitation].map { UnreadDotView(kind: .list($0, on: .unselected)) }
         let presences = [PresenceMark.online, .away].map { state -> AvatarView in
             let avatar = AvatarView(side: 36, surface: .card)
@@ -108,11 +98,9 @@ struct ComponentRuleTests {
         }
         let count = CountPillView(style: .list(.unselected), count: 2), mention = CountPillView(style: .list(.unselected), count: 2, isMention: true)
 
-        // Act
         let dotShapes = try dots.map { try ShapeMask(of: $0) }
         let presenceShapes = try presences.map { try ShapeMask(of: $0) }
 
-        // Assert
         #expect(Set(dotShapes).count == 3)
         #expect(presenceShapes[0] != presenceShapes[1])
         #expect(!mention.at.isHidden && mention.at.image != nil && !mention.label.stringValue.isEmpty)
@@ -125,16 +113,13 @@ struct ComponentRuleTests {
     /// the system's push bezel: 28 pt tall, radius 6, a 1 pt edge, the title in 13 pt Lato Bold, 8 pt apart, trailing,
     /// with no key equivalent; the close button a 20 pt cell centred on the action row.
     @Test func bannerGeometryMatchesSpec() throws {
-        // Arrange
         let text = BannerText(title: "Your Session Ended", body: "Sign in again to keep receiving messages on this Mac.")
         let actions = [StateAction(title: "Not Now") {}, StateAction(title: "Sign In Again") {}]
         let plain = BannerCardView(kind: .warning, text: text, actions: actions, close: nil, appearance: .light)
         let closable = BannerCardView(kind: .info, text: text, actions: actions, close: StateAction(title: "Close") {}, appearance: .light)
 
-        // Act
         let heights = [plain, closable].map { $0.height(forWidth: 640) }
 
-        // Assert
         for (banner, height) in zip([plain, closable], heights) {
             let trailing: CGFloat = banner.closeButton == nil ? 12 : 36
             #expect(banner.layer?.cornerRadius == 12 && banner.layer?.cornerCurve == .continuous)
@@ -164,14 +149,12 @@ struct ComponentRuleTests {
     /// The conversation card's banner announces its title once at high priority when first shown, and never again
     /// for that card: not when it lays out, not when the appearance changes, not when it is moved to another window.
     @Test func bannerIsAnnouncedOnce() {
-        // Arrange
         let poster = RecordingPoster()
         let text = BannerText(title: "Your Session Ended", body: "Sign in again to keep receiving messages on this Mac.")
         let spoken = BannerCardView(kind: .warning, text: text, actions: [], close: nil, appearance: .light, announcement: .onceWhenShown(poster))
         let windows = [offscreenWindow(), offscreenWindow()]
         let before = poster.announcements
 
-        // Act
         windows[0].contentView?.addSubview(spoken)
         _ = spoken.height(forWidth: 640)
         windows[0].appearance = NSAppearance(named: .darkAqua)
@@ -179,7 +162,6 @@ struct ComponentRuleTests {
         windows[1].contentView?.addSubview(spoken)
         windows.forEach { $0.close() }
 
-        // Assert
         #expect(before.isEmpty)
         #expect(poster.announcements == ["Your Session Ended"])
     }
@@ -188,17 +170,14 @@ struct ComponentRuleTests {
     /// locked list and the locked pages show `person.crop.circle.badge.exclamationmark` (W14.17's `SymbolAudit` runs
     /// the rule over every render of the matrix).
     @Test func encryptionNeverUsesThePadlockInTheStateGallery() {
-        // Arrange
         let appearances: [DesignAppearance] = [.light, .dark]
 
-        // Act
         let symbols = appearances.map { appearance in
             ComponentGallery.cells(of: .states, appearance: appearance, options: GalleryRenderer.options(for: appearance)).map { cell in
                 (state: cell.state, symbols: StateSymbols.of(cell.view))
             }
         }
 
-        // Assert
         for cells in symbols {
             let all = cells.flatMap(\.symbols)
             #expect(!all.isEmpty)
@@ -215,7 +194,6 @@ struct ComponentRuleTests {
     /// one Return's default and the destructive one never the default; the content card at radius 12 with rows of at
     /// least 44 pt and hairlines inset 16 pt; and the three sheet widths.
     @Test func sheetAnatomyMatchesSpec() {
-        // Arrange
         let header = SheetHeaderView(title: "Create a Room", body: "Rooms people can find in the directory.", closeLabel: "Close", appearance: .light)
         header.setFrameSize(NSSize(width: 520, height: 160))
         let buttons = [ContentButtonStyle.outlined, .smallOutlined, .green, .destructive].map { ContentButton(title: "Try Again", style: $0) }
@@ -223,11 +201,9 @@ struct ComponentRuleTests {
             rows: [.labelValue(label: "Topic", value: "Weekly design review", edit: "Edit"), .staticValue(title: "Local time", value: "4:12 PM"), .action(title: "Leave", isDestructive: true)],
             width: 420, appearance: .light)
 
-        // Act
         header.layout()
         card.layout()
 
-        // Assert
         #expect(header.titleLabel.frame.origin == CGPoint(x: 24, y: 24), "\(header.titleLabel.frame)")
         #expect(firstFont(of: header.titleLabel)?.pointSize == 22 && firstFont(of: header.titleLabel)?.fontDescriptor.symbolicTraits.contains(.bold) == true)
         #expect(header.close.frame.maxX == 520 - 24 && header.close.frame.size == CGSize(width: 20, height: 20) && header.close.frame.minY >= 24)
@@ -247,15 +223,12 @@ struct ComponentRuleTests {
 
     /// Every C70 toast has the right words and symbol, takes no focus and carries no button.
     @Test func toastsOnlyForTheListedActions() {
-        // Arrange
         let toasts: [Toast] = [.linkCopied, .codeCopied, .forwarded(destination: "design-review"), .joinRequestWithdrawn, .invitationDeclined]
 
-        // Act
         let views = toasts.flatMap { toast in
             TransparencySetting.allCases.map { ToastView(toast, text: toast.text, transparency: $0, appearance: .light) }
         }
 
-        // Assert
         for view in views {
             let toast = view.toast
             let expected: (text: String, symbol: SymbolName) = switch toast {

@@ -17,7 +17,6 @@ struct DisplayOptionsTests {
     /// field and the list wash exactly once, an unchanged one redraws nothing, Increase Contrast gives the card its
     /// `cardEdge`, and Reduce Motion turns a move into an opacity fade over `quick` (2.9.9).
     @Test func displayOptionsAndKeyStateRedrawOnce() async throws {
-        // Arrange
         let workspace = SettableWorkspace()
         let source = DisplayOptionsSource.system(workspace: workspace)
         let before = source.options
@@ -27,7 +26,6 @@ struct DisplayOptionsTests {
         window.display()
         let fieldBefore = window.field.drawCount, washBefore = window.wash.drawCount
 
-        // Act
         workspace.contrast = true
         workspace.motion = true
         workspace.notificationCenter.post(name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: workspace)
@@ -52,7 +50,6 @@ struct DisplayOptionsTests {
         let fixed = DisplayOptionsSource.fixed(.standard)
         fixed.set(DisplayOptions(transparency: .reduced))
 
-        // Assert
         #expect(before == .standard)
         #expect(after == DisplayOptions(contrast: .increased, motion: .reduced))
         #expect(observed.value)
@@ -70,7 +67,6 @@ struct DisplayOptionsTests {
 
     /// The notification re-reads autoplay while following the Mac. A local override wins until Use System Setting returns.
     @Test func autoplayFollowsSystemChangesWithoutReloading() {
-        // Arrange
         let workspace = SettableWorkspace()
         let center = NotificationCenter()
         var systemAllows = true
@@ -79,7 +75,6 @@ struct DisplayOptionsTests {
         var observed: [AutoplaySetting] = []
         let registration = source.observe { observed.append($0.autoplay) }
 
-        // Act
         systemAllows = false
         center.post(name: AccessibilityNotificationIsland.animatedImagesEnabledDidChangeNotification, object: nil)
         source.animatedImagePreference = .on
@@ -90,7 +85,6 @@ struct DisplayOptionsTests {
         let explicitOn = source.options.autoplay
         source.animatedImagePreference = .system
 
-        // Assert
         #expect(initial == .on)
         #expect(explicitOn == .on)
         #expect(source.options.autoplay == .off)
@@ -100,10 +94,8 @@ struct DisplayOptionsTests {
 
     /// `DisplayOptions.reading` maps each workspace setting to its own field.
     @Test func eachWorkspaceSettingMapsToItsOwnOption() {
-        // Arrange
         let workspace = SettableWorkspace()
 
-        // Act
         var readings: [DisplayOptions] = []
         workspace.transparency = true
         readings.append(.reading(workspace))
@@ -117,7 +109,6 @@ struct DisplayOptionsTests {
         workspace.differentiation = true
         readings.append(.reading(workspace))
 
-        // Assert
         #expect(readings == [
             DisplayOptions(transparency: .reduced), DisplayOptions(contrast: .increased), DisplayOptions(motion: .reduced),
             DisplayOptions(differentiation: .withoutColour),

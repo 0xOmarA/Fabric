@@ -13,7 +13,6 @@ import Testing
     /// With a page of two rows, three commands are read in two pages, the second starting after the first page's last
     /// row, and all three are imported by the one call.
     @Test func importerReadsTheInboxInPagesOfTheInjectedSize() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let inbox = try await fixture.inbox()
         let submitter = InboxCommandSubmitter(
@@ -31,10 +30,8 @@ import Testing
             handlers: try TestRegistry.handlers(kinds: try TestRegistry.kinds(server: FakeServer())), time: ManualTimeSource().timeSource,
             pageSize: try ImportPageSize(2))
 
-        // Act
         let report = try await importer.importPending()
 
-        // Assert
         #expect(recording.pages == [PageRead(from: .oldest, limit: 2), PageRead(from: .after(InboxSequence(value: 2)), limit: 2)])
         #expect(report.imported == commands.map(\.id))
         #expect(try await owner.allIntents().count == 3)
@@ -43,13 +40,10 @@ import Testing
 
     /// A page holds at least one row, and production pages hold 256.
     @Test func pageOfNoRowsIsRefusedAndTheStandardPageHolds256() {
-        // Arrange
         let standard = ImportPageSize.standard
 
-        // Act
         let refusal = Result { () throws(ImportPageSizeError) -> ImportPageSize in try ImportPageSize(0) }
 
-        // Assert
         #expect(standard.rows == 256)
         #expect(refusal == .failure(.notPositive(0)))
     }
@@ -57,7 +51,6 @@ import Testing
     /// Commands submitted in this process wake the running importer through its trigger: once the work is quiescent
     /// every one is an intent and the inbox is empty, with only the five-minute safety net armed.
     @Test func submissionsWakeTheRunningImporterThroughItsTrigger() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let time = ManualTimeSource()
         let inbox = try await fixture.inbox()
@@ -75,7 +68,6 @@ import Testing
             try Command(CreateRoomCommand(key: "woken-\(index)"), lane: .independent, origin: .ui)
         }
 
-        // Act
         for command in commands {
             _ = try await submitter.submit(command)
         }
@@ -86,7 +78,6 @@ import Testing
         running.cancel()
         _ = await running.result
 
-        // Assert
         #expect(intentsBefore == 0)
         #expect(intentsAfter == 3)
         #expect(left.isEmpty)

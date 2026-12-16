@@ -29,7 +29,6 @@ struct AddPeopleOutcomeShowsTests {
     /// The outcome's line (and Try Again after a failure) lies inside the visible part of the sheet's body.
     @Test(arguments: Answer.allCases)
     func theSearchOutcomeShowsWhole(_ answer: Answer) async throws {
-        // Arrange
         var script = ScriptedRoomGateways.Script()
         script.people = { _ in PeopleSearchResult(people: [], serverFailure: answer == .failed ? .failed(.serverTransient) : nil) }
         let gateways = ScriptedRoomGateways(script)
@@ -43,7 +42,6 @@ struct AddPeopleOutcomeShowsTests {
         let box = try #require(TestViews.all(PeopleFieldBox.self, in: controller.view).first)
         let viewport = try #require(controller.sheet?.body.arrangedSubviews.first as? AppKitFormViewport)
 
-        // Act
         box.tokens.text = "nobodyhere"
         box.tokens.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: box.tokens.input))
         await model.suggestions.settled()
@@ -53,7 +51,6 @@ struct AddPeopleOutcomeShowsTests {
         let retry = TestViews.all(NSButton.self, in: viewport).first { $0.title == L10n.designTryAgain() }
         let visible = viewport.contentView.bounds.insetBy(dx: -0.5, dy: -0.5)
 
-        // Assert
         let shown = try #require(line, "the panel holds no line saying \(expected)")
         let lineFrame = shown.convert(shown.bounds, to: viewport.contentView)
         #expect(visible.contains(lineFrame), "the line \(lineFrame) is cut by the body's visible part \(visible)")

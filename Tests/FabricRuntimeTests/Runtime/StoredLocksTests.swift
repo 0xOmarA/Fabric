@@ -21,11 +21,9 @@ struct StoredLocksTests {
     /// A lock signal stores the lock with its reason, a suspension of the same account removes it and stores nothing,
     /// a lock again stores it, and a lift removes it.
     @Test func locksAreStoredWithTheirReasonAndRemovedBySuspensionOrLift() async throws {
-        // Arrange
         let rig = try await LockRig.make()
         let locks = StoredLocks(registry: rig.registry)
 
-        // Act
         await locks.record(.restricted(rig.account, .locked, reason: Self.reason))
         let locked = try await rig.registry.lock(of: rig.account)
         await locks.record(.restricted(rig.account, .suspended, reason: UserText("Suspended")))
@@ -35,7 +33,6 @@ struct StoredLocksTests {
         await locks.record(.lifted(rig.account))
         let lifted = try await rig.registry.lock(of: rig.account)
 
-        // Assert
         #expect(locked == .locked(AccountLock(reason: Self.reason)))
         #expect(suspended == .unlocked)
         #expect(lockedAgain == .locked(AccountLock(reason: nil)))
@@ -46,7 +43,6 @@ struct StoredLocksTests {
     /// new; the first request begun afterwards that the server answers proves the lock lifted and signals it to the
     /// process's reports, which is what clears the stored lock.
     @Test func watchStartingFromAStoredLockLiftsAtTheFirstAnsweredRequest() async throws {
-        // Arrange
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let reports = RestrictionReports()
         let signals = reports.signals()
@@ -55,11 +51,9 @@ struct StoredLocksTests {
         watch.refused(.locked, reason: Self.reason, kind: AccountRequestKind(of: GetTokenOwner()))
         let order = watch.begin()
 
-        // Act
         watch.answered(AccountRequestKind(of: GetTokenOwner()), began: order)
         let first = await signals.first { _ in true }
 
-        // Assert
         #expect(atLaunch == .restricted(.locked))
         #expect(watch.current == .unrestricted)
         #expect(first == .lifted(account))

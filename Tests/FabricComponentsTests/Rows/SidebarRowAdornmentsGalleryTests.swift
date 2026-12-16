@@ -8,7 +8,6 @@ struct SidebarRowAdornmentsGalleryTests {
     /// The count's entire field is opaque over a strongly coloured person picture.
     @Test(arguments: [20.0, 36.0], ComponentGalleryAppearance.allCases)
     func theChipStaysAboveThePortrait(side points: Double, appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let side = CGFloat(points)
         let pictureSide = GroupCountGlyph.portraitSide(in: side)
         let size = CGSize(width: 200, height: side + 12)
@@ -25,7 +24,6 @@ struct SidebarRowAdornmentsGalleryTests {
         name.font = .systemFont(ofSize: 13, weight: .medium)
         name.textColor = dark ? .white : .black
 
-        // Act
         glyph.frame.origin = CGPoint(x: 16, y: 6)
         glyph.setPalette(chip: fieldInk, digits: numberInk)
         glyph.setCountText("3")
@@ -39,7 +37,6 @@ struct SidebarRowAdornmentsGalleryTests {
         let overlap = try #require(bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
         let expected = try #require(fieldInk.usingColorSpace(.sRGB))
 
-        // Assert
         #expect(pictureSide == (side == 20 ? 14 : 25))
         #expect(glyph.chipFrame.size == CGSize(width: side == 20 ? 13 : 23, height: side == 20 ? 13 : 23))
         #expect(abs(overlap.redComponent - expected.redComponent) < 0.05)
@@ -51,7 +48,6 @@ struct SidebarRowAdornmentsGalleryTests {
     /// Section disclosure points toward the name, and drag feedback does not intercept native input.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func disclosureAndDropFeedbackStayOutsideTheHitPath(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 200, height: 88)
         let dark = appearance == .dark || appearance == .increasedDark
         let root = ActivityCardField(fill: dark ? NSColor(white: 0.15, alpha: 1) : NSColor(white: 0.95, alpha: 1))
@@ -64,7 +60,6 @@ struct SidebarRowAdornmentsGalleryTests {
         let closed = SectionCaretView()
         let mirrored = SectionCaretView()
 
-        // Act
         drop.frame = CGRect(x: 8, y: 0, width: 184, height: 28)
         rule.frame = SidebarDropLayerView.insertionFrame(in: CGRect(origin: .zero, size: size), at: 1, inset: 8)
         root.addSubview(drop)
@@ -87,7 +82,6 @@ struct SidebarRowAdornmentsGalleryTests {
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in root })
         try GalleryOutput.rows.save(bitmap, as: "sidebar-caret-and-drop-feedback-\(appearance)")
 
-        // Assert
         #expect(rule.frame == CGRect(x: 8, y: 0, width: 184, height: 2))
         #expect(open.bounds.size == CGSize(width: 10, height: 10))
         #expect(!open.pointsAhead && closed.pointsAhead && mirrored.pointsAhead)
@@ -113,14 +107,12 @@ struct SidebarRowAdornmentsGalleryTests {
     /// with no time to turn, as under Reduce Motion, it swaps at once.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func theCaretTurnsThroughAQuarter(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 120, height: 28)
         let dark = appearance == .dark || appearance == .increasedDark
         let root = ActivityCardField(fill: dark ? NSColor(white: 0.15, alpha: 1) : NSColor(white: 0.95, alpha: 1))
         let carets = (0..<4).map { _ in SectionCaretView() }
         let swapped = SectionCaretView()
 
-        // Act
         for (index, caret) in carets.enumerated() {
             caret.colour = dark ? .white : .black
             caret.frame.origin = CGPoint(x: 12 + CGFloat(index) * 28, y: 9)
@@ -135,7 +127,6 @@ struct SidebarRowAdornmentsGalleryTests {
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in root })
         try GalleryOutput.rows.save(bitmap, as: "sidebar-caret-turn-\(appearance)")
 
-        // Assert
         #expect(carets.map(\.turn) == [0, 0.5, 1, 1])
         #expect(swappedTurn == 1 && swapped.pointsAhead)
     }

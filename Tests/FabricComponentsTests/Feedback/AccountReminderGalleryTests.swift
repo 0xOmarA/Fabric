@@ -32,12 +32,10 @@ struct AccountReminderGalleryTests {
     /// Catches missing or overlapping click targets, unreadable copy, and an incorrect band fill.
     @Test(arguments: reminders, ComponentGalleryAppearance.allCases)
     func galleryKeepsEveryRemedyReachable(_ reminder: Reminder, _ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let style = Self.look(appearance)
         let banner = Self.banner(reminder, look: { _ in style })
         let widths: [CGFloat] = [400, 696, 1_368]
 
-        // Act
         let frames = try widths.map { width in
             let bitmap = try #require(ComponentGallery.bitmap(size: NSSize(width: width, height: 48), appearance: appearance) { _ in banner })
             try GalleryOutput.frames.save(bitmap, as: "account-reminder-\(reminder)-\(Int(width))-\(appearance)")
@@ -50,7 +48,6 @@ struct AccountReminderGalleryTests {
                     red: Int(bytes[sample]), green: Int(bytes[sample + 1]), blue: Int(bytes[sample + 2]))
         }
 
-        // Assert
         #expect(banner.accessibilityRole() == .group && banner.accessibilityLabel() == reminder.sentence)
         #expect(banner.bell.stringValue == reminder.glyph)
         #expect(!banner.bell.isAccessibilityElement() && !banner.sentenceLabel.isAccessibilityElement())
@@ -73,20 +70,17 @@ struct AccountReminderGalleryTests {
 
     /// A resize keeps complete words, full accessible copy, and one call for each action.
     @Test func narrowBandAbbreviatesOnlyTheVisibleSentence() throws {
-        // Arrange
         let reminder = Reminder(
             sentence: "Set up recovery to be able to read your encrypted messages on a new device.",
             action: "Set Up Recovery…", glyph: "\u{1F512}")
         var actions: [String] = []
         let banner = Self.banner(reminder, look: { _ in Self.look(.light) }, link: { actions.append("remedy") }, close: { actions.append("close") })
 
-        // Act
         _ = try #require(ComponentGallery.bitmap(size: CGSize(width: 400, height: 48), appearance: .light) { _ in banner })
         let shown = banner.sentenceLabel.stringValue
         banner.actionButton.performClick(nil)
         banner.dismissButton.performClick(nil)
 
-        // Assert
         #expect(shown.hasSuffix("…") && shown.count > 1)
         #expect(reminder.sentence.hasPrefix(String(shown.dropLast()) + " "))
         #expect(banner.sentenceLabel.toolTip == reminder.sentence && banner.accessibilityLabel() == reminder.sentence)
@@ -96,13 +90,11 @@ struct AccountReminderGalleryTests {
     /// Restoring a whole word through a one-point resize keeps the remedy anchored to the 28 pt dismiss target.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func remedyKeepsItsDismissClearanceAtWordBreaks(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let reminder = Reminder(
             sentence: "Set up recovery to be able to read your encrypted messages on a new device.",
             action: "Set Up Recovery…", glyph: "\u{1F512}")
         let banner = Self.banner(reminder, look: { _ in Self.look(appearance) })
 
-        // Act
         let observations = (340...650).map { width in
             banner.setFrameSize(CGSize(width: width, height: 48))
             banner.layout()
@@ -115,7 +107,6 @@ struct AccountReminderGalleryTests {
             _ = try #require(ComponentGallery.bitmap(size: CGSize(width: width, height: 48), appearance: appearance) { _ in banner })
         }
 
-        // Assert
         #expect(wide.width - narrow.width == 1 && wide.shown.count > narrow.shown.count)
         #expect(abs(wide.gap - narrow.gap) <= 0.5)
         #expect(observations.allSatisfy { abs($0.gap - 6) <= 0.5 && $0.clearance >= 8 })

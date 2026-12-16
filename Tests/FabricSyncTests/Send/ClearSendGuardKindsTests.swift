@@ -28,10 +28,8 @@ struct ClearSendGuardKindsTests {
     /// Every outgoing kind is carried by at least one case here, or says why the send path never carries it; and every case
     /// is of the kind it lists.
     @Test func everyOutgoingKindIsListed() {
-        // Arrange
         let kinds = OutgoingKind.allCases
 
-        // Act
         let unlisted = kinds.filter { kind in
             switch Carried.listed(kind) {
             case .carried(let cases): cases.isEmpty || cases.contains { $0.kind != kind }
@@ -40,7 +38,6 @@ struct ClearSendGuardKindsTests {
         }
         let listedTwice = Carried.allCases.filter { carried in kinds.filter { Self.cases(of: $0).contains(carried) }.count != 1 }
 
-        // Assert
         #expect(unlisted.isEmpty, "kinds no case carries: \(unlisted)")
         #expect(listedTwice.isEmpty, "cases not listed under exactly one kind: \(listedTwice)")
     }
@@ -50,13 +47,10 @@ struct ClearSendGuardKindsTests {
     /// encrypted, and the last check lets it pass. A reaction with anything more is refused like a message
     /// (`reactionWithMore` in `frozenBytesInClearNeverLeave`).
     @Test func aReactionIsTheOneKindSentInClearInAnEncryptedRoom() async throws {
-        // Arrange
         let point = try await Self.stepped(.reaction, to: .transmit, .encryptionSeen)
 
-        // Act
         let attempt = try await point.attempt(.encryptionSeen)
 
-        // Assert
         #expect(point.harness.server.puts.dropFirst(point.puts).map(\.eventType) == ["m.reaction"])
         guard case .sent = attempt.response else {
             Issue.record("the reaction was not sent: \(attempt.response)")
@@ -68,13 +62,10 @@ struct ClearSendGuardKindsTests {
     /// expected encrypted, or while its store cannot be read; the send is planned again.
     @Test(arguments: Carried.refusedInClear, Refusal.allCases)
     func frozenBytesInClearNeverLeave(_ carried: Carried, _ refusal: Refusal) async throws {
-        // Arrange
         let point = try await Self.stepped(carried, to: .transmit, refusal)
 
-        // Act
         let attempt = try await point.attempt(refusal)
 
-        // Assert
         Self.check(attempt, of: point, "\(carried) at transmit when \(refusal)")
     }
 
@@ -82,13 +73,10 @@ struct ClearSendGuardKindsTests {
     /// or while its store cannot be read; the send is planned again.
     @Test(arguments: Carried.allCases.flatMap { carried in carried.uploads.map { Upload(carried: carried, part: $0) } }, Refusal.allCases)
     func plaintextUploadsNeverLeave(_ upload: Upload, _ refusal: Refusal) async throws {
-        // Arrange
         let point = try await Self.stepped(upload.carried, to: upload.part.step, refusal)
 
-        // Act
         let attempt = try await point.attempt(refusal)
 
-        // Assert
         Self.check(attempt, of: point, "\(upload.testDescription) when \(refusal)")
     }
 
@@ -96,7 +84,6 @@ struct ClearSendGuardKindsTests {
     /// refused plaintext is never retried as it was.
     @Test(arguments: Carried.allCases.flatMap { carried in carried.uploads.map { Upload(carried: carried, part: $0) } })
     func aRefusedUploadIsPlannedAgainInCiphertext(_ upload: Upload) async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         try await harness.createOlmAccount()
         let staged = try upload.carried.staged(into: harness.staging)
@@ -107,7 +94,6 @@ struct ClearSendGuardKindsTests {
         let plaintextUploads = harness.server.uploads.count
         try await Refusal.encryptionSeen.apply(to: harness)
 
-        // Act
         let refused = try await stepper.step(upload.part.step, before)
         guard case .next(let next, let replanned) = refused else {
             Issue.record("the refused upload was not planned again: \(refused)")
@@ -116,7 +102,6 @@ struct ClearSendGuardKindsTests {
         let ready = try await stepper.run(from: next, replanned, until: .prepareShares)
         let later = harness.server.uploads.dropFirst(plaintextUploads)
 
-        // Assert
         guard case .files(let uploads) = ready.media else {
             Issue.record("the send lost its files: \(ready.media)")
             return
@@ -131,7 +116,6 @@ struct ClearSendGuardKindsTests {
     /// Send Now never sends what it froze in clear, and no file goes up in plaintext; it is planned encrypted.
     @Test(arguments: [Carried.text, .reply, .file])
     func aHeldSendIsNeverSentInClearAfterItsRoomTurnsEncrypted(_ carried: Carried) async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         try await harness.createOlmAccount()
         let staged = try carried.staged(into: harness.staging)
@@ -144,14 +128,12 @@ struct ClearSendGuardKindsTests {
         try await Refusal.encryptionSeen.apply(to: harness)
         try await run.online()
 
-        // Act
         try await harness.submit(RetryOutgoingCommand(room: SendHarness.room, item: send.transaction))
         try await run.settle()
         await harness.time.advance(by: .seconds(60))
         try await run.settle()
         await run.stop()
 
-        // Assert
         #expect(held.isHeld, "the send was held before Send Now")
         #expect(harness.server.puts.allSatisfy { $0.eventType == "m.room.encrypted" }, "sent in clear: \(harness.server.puts.map(\.eventType))")
         #expect(!harness.server.uploads.contains { staged.plaintexts.contains($0.bytes) }, "a file went up in plaintext")

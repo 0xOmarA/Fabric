@@ -37,7 +37,6 @@ struct RoomFormsCompositionTests {
     /// deletes its succeeded row, so the one request the server got is what shows the invitation was sent. The launch
     /// rests before the invitation, so the invitation runs alone from a defined state.
     @Test func inviteFormQueuesTheInvitationAndKnowsMembers() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let invitePath = "/_matrix/client/v3/rooms/!room0:fabric.test/invite"
         open.scene.transport.answer(.post, invitePath, status: 200, body: "{}")
@@ -49,14 +48,12 @@ struct RoomFormsCompositionTests {
         }
         let sheet = open.window.form?.window.contentViewController as? InviteSheetController
 
-        // Act
         model.invite("@bob:fabric.test, @alice:fabric.test")
         await open.scene.settled { await model.settled() }
         let state = model.state
         let invitations = open.scene.transport.requests(.post, invitePath).map(\.json)
         await open.close()
 
-        // Assert
         #expect(rested == .resting)
         #expect(sheet?.roomTitle == InviteTitle(name: "Room 0", glyph: .lock))
         #expect(sheet?.server == "fabric.test")
@@ -74,7 +71,6 @@ struct RoomFormsCompositionTests {
     /// such, instead of "invited"; the refused invitation no longer holds the room's lane. The launch rests before the
     /// invitation, so the invitation runs alone from a defined state.
     @Test func inviteBlockedIsReportedNotInvited() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let transport = open.scene.transport
         transport.answer(
@@ -89,7 +85,6 @@ struct RoomFormsCompositionTests {
             return
         }
 
-        // Act
         model.invite("@bob:fabric.test")
         await open.scene.settled { await model.settled() }
         let state = model.state
@@ -97,7 +92,6 @@ struct RoomFormsCompositionTests {
         let memberships = try await open.scene.intentStates("sync.membership", of: open.account.key)
         await open.close()
 
-        // Assert
         #expect(rested == .resting)
         guard case .finished(let results) = state else {
             Issue.record("the invitation did not finish")
@@ -115,7 +109,6 @@ struct RoomFormsCompositionTests {
     /// carries it only when the user gave one. Each report runs as a scene operation (`settled(_:)`), so a report whose
     /// follow never sees its intent end (a succeeded row deleted instead of kept) fails the test once the scene rests.
     @Test func reportEachTargetSendsItsBody() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         let transport = open.scene.transport
         let event = try EventId("$m0-0:fabric.test")
@@ -128,7 +121,6 @@ struct RoomFormsCompositionTests {
         let reporter = open.session.surface.admin.reporter
         let reports: [ReportTarget] = [.room(open.rooms[0]), .event(open.rooms[0], event), .user(AppScene.alice)]
 
-        // Act
         var outcomes: [ReportOutcome] = []
         for target in reports {
             for reason in ["", "Spam"] {
@@ -140,7 +132,6 @@ struct RoomFormsCompositionTests {
         let users = transport.requests(.post, userPath).map(\.json)
         await open.close()
 
-        // Assert
         #expect(outcomes == Array(repeating: .sent, count: 6))
         #expect(rooms == [["reason": ""], ["reason": "Spam"]])
         #expect(events == [[:], ["reason": "Spam"]])
@@ -151,7 +142,6 @@ struct RoomFormsCompositionTests {
     /// the app owns the account, lists the space's children from exactly one `/hierarchy` request and marks the ones the
     /// account joined.
     @Test func spaceExplorerOfAnOwnedAccountListsTheChildrenFromOneHierarchyRequest() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, space: "Work", spaceChildren: [0])
         await open.waitUntilOwned()
         let space = try RoomId("!space:fabric.test")
@@ -161,7 +151,6 @@ struct RoomFormsCompositionTests {
             body: #"{"rooms":[{"room_id":"!space:fabric.test","num_joined_members":2,"world_readable":false,"guest_can_join":false,"children_state":[],"room_type":"m.space"},{"room_id":"!room0:fabric.test","name":"Room 0","num_joined_members":2,"world_readable":false,"guest_can_join":false,"children_state":[]},{"room_id":"!other:fabric.test","name":"Other","num_joined_members":5,"world_readable":true,"guest_can_join":false,"children_state":[]}]}"#)
         let details = try await open.spaceDetails(space)
 
-        // Act
         await open.scene.settled { details.handle(.browseConversations) }
         guard let page = open.window.spaceBrowserPage else {
             Issue.record("the space explorer is not shown")
@@ -177,7 +166,6 @@ struct RoomFormsCompositionTests {
         let inCard = page.view.isDescendant(of: open.window.conversationCard.view) && open.window.form == nil
         await open.close()
 
-        // Assert
         #expect(details.aboutCards.flatMap(\.rowViews).contains { $0.rowCommand == .browseConversations })
         #expect(inCard)
         #expect(spaceName == "Work")
@@ -191,7 +179,6 @@ struct RoomFormsCompositionTests {
     /// Browse Conversations opens in the conversation card, not a sheet (A101), and Escape returns the card to the
     /// conversation it showed before, with nothing joined.
     @Test func spaceBrowserOpensInTheCardAndEscapeReturnsToTheConversation() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, space: "Work", spaceChildren: [0])
         await open.waitUntilOwned()
         let space = try RoomId("!space:fabric.test")
@@ -202,7 +189,6 @@ struct RoomFormsCompositionTests {
         let window = try #require(open.window.window)
         let details = try await open.spaceDetails(space)
 
-        // Act
         await open.scene.settled { details.handle(.browseConversations) }
         let page = try #require(open.window.spaceBrowserPage)
         await open.scene.settle { page.model.state.activity == .idle && !page.model.state.children.isEmpty }
@@ -217,7 +203,6 @@ struct RoomFormsCompositionTests {
         let joins = open.scene.transport.count(.post, "/_matrix/client/v3/join/!other:fabric.test")
         await open.close()
 
-        // Assert
         #expect(inCard)
         #expect(noSheet)
         #expect(closed)
@@ -228,7 +213,6 @@ struct RoomFormsCompositionTests {
     /// Browse Conversations from the rail's Space menu, while another conversation is shown, names the space's topic in
     /// the browser's second header row, as the list's header does (A102).
     @Test func spaceBrowserFromTheRailShowsTheSpacesTopic() async throws {
-        // Arrange
         let space = try RoomId("!space:fabric.test")
         let topic = "Compare the first print corrections"
         let open = try await OpenWindow.launch(rooms: 1, space: "Work", spaceChildren: [0]) { scene, account in
@@ -246,14 +230,12 @@ struct RoomFormsCompositionTests {
         let menu = open.window.spaceMenu(of: space)
         let browse = try #require(menu.items.firstIndex { $0.title == L10n.cardBrowseConversations() })
 
-        // Act
         await open.scene.settled { menu.performActionForItem(at: browse) }
         let page = try #require(open.window.spaceBrowserPage)
         page.view.layoutSubtreeIfNeeded()
         let texts = TestViews.all(NSTextField.self, in: page.view).map(\.stringValue)
         await open.close()
 
-        // Assert
         #expect(page.topic == topic)
         #expect(texts.contains(topic))
     }
@@ -263,7 +245,6 @@ struct RoomFormsCompositionTests {
     /// `canonical_alias` is the header's second row when it has no topic, and Ask to Join sends `POST /knock` for the
     /// child with the person's message as its reason.
     @Test func spaceBrowserReadsJoinRulesAllowedRoomsAndAddressAndKnocksOverTheWire() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, space: "Work", spaceChildren: [0])
         await open.waitUntilOwned()
         let space = try RoomId("!space:fabric.test")
@@ -284,7 +265,6 @@ struct RoomFormsCompositionTests {
         let children = model.state.children
         let address = model.spaceAddress
 
-        // Act
         let child = try #require(children.first { $0.id == asking })
         await open.scene.settled { model.knock(child, message: "I work on this") }
         await open.scene.settle { open.scene.transport.count(.post, knockPath) == 1 }
@@ -292,7 +272,6 @@ struct RoomFormsCompositionTests {
         let reason: JSONValue? = if case .object(let body)? = knocks.first?.json { body["reason"] } else { nil }
         await open.close()
 
-        // Assert
         #expect(children.map(\.id) == [try RoomId("!members:fabric.test"), asking])
         #expect(children.map(\.joinRule) == [.restricted, .knock])
         #expect(children.map(\.inAllowedRoom) == [true, false])
@@ -303,7 +282,6 @@ struct RoomFormsCompositionTests {
 
     /// A room address typed in Directories' Rooms field opens on Return through the window's link path (DESIGN.md 3.16.1).
     @Test func directoryOpenClosesItAndShowsTheRoomItNames() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2)
         await open.waitUntilOwned()
         await open.openRoom(open.rooms[1])
@@ -311,7 +289,6 @@ struct RoomFormsCompositionTests {
         await open.scene.settled { open.window.perform(.joinRoom) }
         let page = try #require(open.window.directoryPage)
 
-        // Act
         await open.scene.settled {
             page.roomsField.text = open.rooms[0].rawValue
             page.roomsField.onReturn?()
@@ -321,7 +298,6 @@ struct RoomFormsCompositionTests {
         let shown = open.window.timeline.model?.room
         await open.close()
 
-        // Assert
         #expect(form == nil)
         #expect(shown == open.rooms[0])
     }
@@ -332,7 +308,6 @@ struct RoomFormsCompositionTests {
     /// knock the account withdrew itself reads as available to ask again. Both open the preview. The store, the account's directory backend and the
     /// page's rows are the production ones; only the server's list is scripted.
     @Test func directoryRowOfARefusedRequestShowsItsStanding() async throws {
-        // Arrange
         let refused = try RoomId("!refused:fabric.test")
         let withdrawn = try RoomId("!withdrawn:fabric.test")
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
@@ -350,7 +325,6 @@ struct RoomFormsCompositionTests {
         open.scene.transport.answer(.post, "/_matrix/client/v3/publicRooms", status: 200, body: list)
         await open.waitUntilOwned()
 
-        // Act
         await open.scene.settled { open.window.perform(.joinRoom) }
         guard let model = open.window.directoryPage?.model else {
             Issue.record("the directory is not shown")
@@ -367,7 +341,6 @@ struct RoomFormsCompositionTests {
         let standing = model.state.standing
         await open.close()
 
-        // Assert
         #expect(rooms.map(\.id) == [refused, withdrawn])
         #expect(standing[refused] == .requestRefused)
         #expect(standing[withdrawn] == nil)
@@ -381,7 +354,6 @@ struct RoomFormsCompositionTests {
     /// The withdrawal arrives as the server reports it in a sync: the app owns the store then, so the scene cannot
     /// write it directly.
     @Test func withdrawingARequestReturnsToThePreviousConversation() async throws {
-        // Arrange
         let pending = try RoomId("!requested:example.org")
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             try await scene.knock(on: pending, in: account.key)
@@ -401,7 +373,6 @@ struct RoomFormsCompositionTests {
                 && open.session.listModel.content.items.contains { $0.id == pending } && !window.paneCurtainShows
         }
 
-        // Act
         window.pane.standingBar?.cancelRequestButton.performClick(nil)
         await open.scene.settle { open.scene.transport.count(.post, path) == 1 }
         let stayedWhileWaiting = open.session.shownRoom == pending && window.toasts.showing == nil
@@ -422,7 +393,6 @@ struct RoomFormsCompositionTests {
         let rowGone = !open.session.listModel.content.items.contains { $0.id == pending }
         await open.close()
 
-        // Assert
         #expect(stayedWhileWaiting)
         #expect(room == active && name == "Room 0" && rowGone)
         #expect(confirmation == "Join request withdrawn")
@@ -433,7 +403,6 @@ struct RoomFormsCompositionTests {
     /// conversation shown before, the invitation's visit leaves the history and a toast confirms it, so the room is
     /// never left on screen under its ID (A79).
     @Test func decliningAnInvitationReturnsToThePreviousConversation() async throws {
-        // Arrange
         let invited = try RoomId("!declined:example.org")
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             try await scene.invite(to: invited, name: "Paper exchange", in: account.key)
@@ -452,7 +421,6 @@ struct RoomFormsCompositionTests {
                 && window.pane.standingBar?.shown.buttons.contains(.decline) == true
         }
 
-        // Act
         window.pane.standingBar?.decline(nil)
         await open.scene.settle { open.scene.transport.count(.post, path) == 1 }
         let stayedWhileWaiting = open.session.shownRoom == invited && window.toasts.showing == nil
@@ -464,7 +432,6 @@ struct RoomFormsCompositionTests {
         let history = window.history
         await open.close()
 
-        // Assert
         #expect(stayedWhileWaiting)
         #expect(room == active && name == "Room 0")
         #expect(confirmation == "Invitation declined")
@@ -478,7 +445,6 @@ struct RoomFormsCompositionTests {
     /// refuser's server with the typed message. A request the account withdrew itself, opened from the list, reads as
     /// leaving.
     @Test func refusedRequestShowsInTheBarWithAskAgain() async throws {
-        // Arrange
         let refused = try RoomId("!refused:fabric.test")
         let inviteOnly = try RoomId("!inviteonly:fabric.test")
         let withdrawn = try RoomId("!withdrawn:fabric.test")
@@ -501,7 +467,6 @@ struct RoomFormsCompositionTests {
         var anchors: [NSView] = []
         open.session.showAsk = { _, anchor in anchors.append(anchor) }
 
-        // Act
         var bars: [StandingBarContent?] = []
         for room in [refused, inviteOnly] {
             await open.scene.settled { window.navigate(to: .link(key, RoomLink(room: .room(room), event: nil, via: [], intent: .open))) }
@@ -524,7 +489,6 @@ struct RoomFormsCompositionTests {
         let knocks = open.scene.transport.requests(.post, "/_matrix/client/v3/knock/!refused:fabric.test")
         await open.close()
 
-        // Assert
         #expect(bars[0] == StandingBarContent(line: "Your request to join wasn't accepted", buttons: [.askAgain]))
         #expect(bars[1] == StandingBarContent(line: "Your request to join wasn't accepted", buttons: []))
         #expect(bars[2] == StandingBarContent(line: "You left this conversation.", buttons: []))
@@ -540,18 +504,15 @@ struct RoomFormsCompositionTests {
     /// File › New Group or Room opens the stepped sheet with the people search behind its People step and the account's
     /// server named (DESIGN.md 3.17.2): suggestions come from DC 14.6's search, not only typed Matrix IDs.
     @Test func newGroupSheetSuggestsPeopleFromTheAccountsSearch() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
 
-        // Act
         _ = await Self.form(in: open, pressing: { $0.perform(.newRoom) })
         let sheet = open.window.form?.window.contentViewController as? CreateRoomSheetController
         let suggests = sheet?.suggestsPeople
         let server = sheet?.context.server
         await open.close()
 
-        // Assert
         #expect(suggests == true)
         #expect(server == open.account.userId.server.rawValue)
     }
@@ -559,14 +520,12 @@ struct RoomFormsCompositionTests {
     /// File › New Group or Room's step 3, as the window shows it, holds one People field: the field Create reads. A sheet
     /// that kept earlier step 3s in its tree had an assistive application fill a field Create never read.
     @Test func newGroupStepThreeHoldsOnePeopleField() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         _ = await Self.form(in: open, pressing: { $0.perform(.newRoom) })
         let sheet = try #require(open.window.form?.window.contentViewController as? CreateRoomSheetController)
         let window = open.window.form?.window
 
-        // Act
         sheet.next()
         _ = await open.scene.rest()
         sheet.next()
@@ -576,7 +535,6 @@ struct RoomFormsCompositionTests {
         let live = sheet.picker?.field.input
         await open.close()
 
-        // Assert
         #expect(sheet.stepShown == 3)
         #expect(fields.count == 1, "\(fields.map(\.path))")
         #expect(fields.first.map { ($0.element as AnyObject) === live || ($0.element as AnyObject) === live?.cell } == true)
@@ -585,7 +543,6 @@ struct RoomFormsCompositionTests {
     /// Report Conversation whose first answer is lost: the report intent sends it again, and the form reads sent once
     /// the second request is answered.
     @Test func reportWithALostResponseIsSentAgainThroughTheApp() async throws {
-        // Arrange
         let facts = try MediaEndpointCompositionTests.facts(versions: ["v1.13"])
         let open = try await OpenWindow.launch(rooms: 1, serverFacts: facts)
         let transport = open.scene.transport
@@ -598,7 +555,6 @@ struct RoomFormsCompositionTests {
             return
         }
 
-        // Act
         model.send(reason: "Spam")
         await open.scene.run(until: { transport.count(.post, path) == 2 }, passingAtMost: Self.deadlinesBeforeTheRetry)
         await open.scene.settle { model.state != .sending }
@@ -606,7 +562,6 @@ struct RoomFormsCompositionTests {
         let bodies = transport.requests(.post, path).map(\.json)
         await open.close()
 
-        // Assert
         #expect(state == .sent)
         #expect(bodies == [["reason": "Spam"], ["reason": "Spam"]])
     }
@@ -619,7 +574,6 @@ struct RoomFormsCompositionTests {
     /// the next launch sends it again once the server answers, and its intent ends succeeded. The first launch's report runs
     /// as a scene operation, so the scene rests at its held request; the user then leaves the report's wait.
     @Test func aReportMadeOfflineIsSentAfterRelaunch() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let transport = open.scene.transport
         let path = "/_matrix/client/v3/users/@alice:fabric.test/report"
@@ -634,7 +588,6 @@ struct RoomFormsCompositionTests {
         let milestones = RecordedMilestones()
         let relaunched = open.scene.composition(recording: milestones)
 
-        // Act
         let run = open.scene.launch(relaunched)
         await open.scene.settle { milestones.index(of: "firstFrame") != nil }
         await milestones.waitFor("runtimeStarted")
@@ -646,7 +599,6 @@ struct RoomFormsCompositionTests {
         let body = transport.requests(.post, path).last?.json
         _ = await open.scene.quit(relaunched, run: run)
 
-        // Assert
         #expect(waited == .failed(.connection(.cancelled)))
         #expect(states == [IntentState.succeeded.rawValue])
         #expect(sent == 2)
@@ -657,7 +609,6 @@ struct RoomFormsCompositionTests {
     /// room with is looked up with `GET /profile/{userId}` after the user directory found nobody, and is suggested with
     /// the display name the server gave.
     @Test func inviteFormSuggestsAPastedUserIdThroughTheProfileLookup() async throws {
-        // Arrange
         let stranger = try UserId("@stranger:remote.test")
         let open = try await OpenWindow.launch(rooms: 1)
         open.scene.transport.answer(.post, "/_matrix/client/v3/user_directory/search", status: 200, body: #"{"limited":false,"results":[]}"#)
@@ -668,14 +619,12 @@ struct RoomFormsCompositionTests {
             return
         }
 
-        // Act
         model.suggestions.search(InviteModel.lastEntry(in: "@bob:fabric.test @stranger:remote.test"))
         await open.scene.settled { await model.suggestions.settled() }
         let state = model.suggestions.state
         let paths = open.scene.transport.paths
         await open.close()
 
-        // Assert
         #expect(state == .found(people: [PersonResult(user: stranger, displayName: UserText("Stranger"), source: .profile)], serverFailure: nil))
         #expect(paths.contains("/_matrix/client/v3/user_directory/search"))
         #expect(paths.contains("/_matrix/client/v3/profile/@stranger:remote.test"))
@@ -684,11 +633,9 @@ struct RoomFormsCompositionTests {
     /// A user link's person page in the profile panel opens with the user's ID and then names the user by the display name
     /// the profile lookup found, the ID under it.
     @Test func profileNamesTheUserByTheLookedUpDisplayName() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         open.scene.transport.answer(.get, "/_matrix/client/v3/profile/@alice:fabric.test", status: 200, body: #"{"displayname":"Alice Liddell"}"#)
 
-        // Act
         open.window.navigate(to: .user(open.account.key, AppScene.alice))
         await open.commandsSettled()
         let page = PersonPanelProbe.content(in: open.window)
@@ -696,7 +643,6 @@ struct RoomFormsCompositionTests {
         let id = page?.userID
         await open.close()
 
-        // Assert
         #expect(name == "Alice Liddell")
         #expect(id == AppScene.alice.rawValue)
     }
@@ -704,7 +650,6 @@ struct RoomFormsCompositionTests {
     /// A person page's Report… (on a server known to reach v1.14, which defines reporting a user) sends the server's
     /// report request for that user and ends `sent` when the server takes it.
     @Test func reportUserSendsTheReportRequest() async throws {
-        // Arrange
         let facts = try MediaEndpointCompositionTests.facts(versions: ["v1.14"])
         let open = try await OpenWindow.launch(rooms: 1, serverFacts: facts)
         await open.scene.settle { open.session.capabilities.current.versions == facts.versions }
@@ -717,12 +662,10 @@ struct RoomFormsCompositionTests {
             return
         }
 
-        // Act
         model.send(reason: "Spam")
         await open.scene.settle { model.state != .sending }
         await open.close()
 
-        // Assert
         #expect(model.state == .sent)
         #expect(open.scene.transport.paths.contains("/_matrix/client/v3/users/@alice:fabric.test/report"))
     }
@@ -730,7 +673,6 @@ struct RoomFormsCompositionTests {
     /// Once a person report is sent, the sheet offers Block beside Done; pressing it closes the report and asks the
     /// details' Block question, and a Cancel there blocks no one (C-162).
     @Test func aSentPersonReportOffersBlock() async throws {
-        // Arrange
         let facts = try MediaEndpointCompositionTests.facts(versions: ["v1.14"])
         let open = try await OpenWindow.launch(rooms: 1, serverFacts: facts)
         await open.scene.settle { open.session.capabilities.current.versions == facts.versions }
@@ -751,7 +693,6 @@ struct RoomFormsCompositionTests {
         let asked = open.scene.prompts.confirmations.count
         let block = await Self.button(titledFrom: "Block ", in: sheet)
 
-        // Act
         let pressed = block?.perform("AXPress") == true
         await open.commandsSettled()
         let question = open.scene.prompts.confirmations.dropFirst(asked).first
@@ -759,7 +700,6 @@ struct RoomFormsCompositionTests {
         let blockedPaths = open.scene.transport.paths.filter { $0.contains("account_data/m.ignored_user_list") }
         await open.close()
 
-        // Assert
         #expect(model.state == .sent)
         #expect(block != nil && pressed, "the sent report offers no Block")
         #expect(closed)
@@ -793,7 +733,6 @@ struct RoomFormsCompositionTests {
     /// account turn Add off and say why, without anyone pressing Add, and Add invites no one; levels that lower it again
     /// put the form back as it was.
     @Test func addPeopleFollowsTheRoomsInviteRule() async throws {
-        // Arrange
         let mine = #"{"users":{"@me:fabric.test":50},"invite":0}"#
         let power = SceneState(type: "m.room.power_levels", content: mine)
         let sync = TimelineActionsTests.syncPath
@@ -808,7 +747,6 @@ struct RoomFormsCompositionTests {
         await open.scene.settle { open.scene.transport.requests(.get, sync).contains { $0.query("since") == "s1" } }
         let before = (model.mayInvite, model.state)
 
-        // Act
         open.scene.transport.answer(
             .get, sync, status: 200, body: TimelineActionsTests.powerLevelsResponse(#"{"users":{"@me:fabric.test":50},"invite":100}"#, in: open.rooms[0]))
         await open.scene.settle { !model.mayInvite }
@@ -817,7 +755,6 @@ struct RoomFormsCompositionTests {
         let afterPress = model.state
         await open.close()
 
-        // Assert
         #expect(before.0 && before.1 == .editing([]))
         #expect(!refused.0 && refused.1 == .editing([.notAllowed]), "\(refused)")
         #expect(afterPress == .editing([.notAllowed]))
@@ -827,7 +764,6 @@ struct RoomFormsCompositionTests {
     /// Room settings read guest access from the room's `m.room.guest_access` (only `can_join` lets guests in), and
     /// saving the guest-access switch queues the `m.room.guest_access` state event on the room's lane (`guest_access.md`).
     @Test func roomSettingsReadGuestAccessAndQueueItsChange() async throws {
-        // Arrange
         let guestRoom = try RoomId("!guests:fabric.test")
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             try await scene.join(
@@ -837,7 +773,6 @@ struct RoomFormsCompositionTests {
         open.scene.transport.answer(.put, pathPrefix: "/_matrix/client/v3/rooms/", status: 200, body: #"{"event_id":"$state:fabric.test"}"#)
         let forms = open.session.surface.forms
 
-        // Act
         let allowingRoom = await forms.currentSettings(of: guestRoom)
         let closedRoom = await forms.currentSettings(of: open.rooms[0])
         let outcome = await open.scene.settled { await forms.settings.apply(.guests(.notAllowed), in: guestRoom) }
@@ -853,7 +788,6 @@ struct RoomFormsCompositionTests {
         }
         await open.close()
 
-        // Assert
         guard case .settings(let allowing) = allowingRoom, case .settings(let refusing) = closedRoom else {
             Issue.record("the settings were not read")
             return

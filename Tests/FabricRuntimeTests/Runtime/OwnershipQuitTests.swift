@@ -16,7 +16,6 @@ struct OwnershipQuitTests {
     /// the account's loop returns while the other process still holds the lock, and nothing was owned.
     @Test
     func aQuitEndsTheAppsWaitForAYieldWhileTheHolderKeepsTheLock() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(time: time.timeSource)
         let account = try await unit.signIn()
@@ -26,14 +25,12 @@ struct OwnershipQuitTests {
         let running = time.activity.root("test.coordinator") { await coordinator.run(account) }
         await recorder.waitFor { $0 == .observing(.waitingForYield) }
 
-        // Act
         await coordinator.yieldAll(.terminating)
         await running.value
         let heldAfterQuit = try await !unit.lockIsFree(account.key)
         let stateAfterQuit = await coordinator.state(of: account.key)
         holder.release()
 
-        // Assert
         #expect(heldAfterQuit)
         #expect(recorder.history.filter(\.isOwning).isEmpty)
         #expect(stateAfterQuit == .observing(.lowerPriority))
@@ -43,7 +40,6 @@ struct OwnershipQuitTests {
     /// other process still holds the lock, and nothing was owned.
     @Test
     func aQuitEndsTheAgentsBlockingAcquisitionWhileTheHolderKeepsTheLock() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
         let account = try await unit.signIn()
@@ -53,14 +49,12 @@ struct OwnershipQuitTests {
         let running = time.activity.root("test.coordinator") { await coordinator.run(account) }
         await recorder.waitFor { $0 == .acquiring }
 
-        // Act
         await coordinator.yieldAll(.terminating)
         await running.value
         let heldAfterQuit = try await !unit.lockIsFree(account.key)
         let stateAfterQuit = await coordinator.state(of: account.key)
         holder.release()
 
-        // Assert
         #expect(heldAfterQuit)
         #expect(recorder.history.filter(\.isOwning).isEmpty)
         #expect(stateAfterQuit == .observing(.lowerPriority))
@@ -71,7 +65,6 @@ struct OwnershipQuitTests {
     /// app's quit can end (its `flock` thread awaited by the race) would keep the agent's quit waiting for the app.
     @Test
     func aQuitEndsTheAgentsWaitForTheAppWhileTheAppKeepsRunning() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
         let account = try await unit.signIn()
@@ -86,7 +79,6 @@ struct OwnershipQuitTests {
         await time.settle()
         let waitingForTheApp = time.activity.snapshot?.external ?? []
 
-        // Act
         await coordinator.yieldAll(.terminating)
         await time.settle()
         let returnedWhileTheAppRuns = returned.isOpen
@@ -94,7 +86,6 @@ struct OwnershipQuitTests {
         appLock.release()
         await running.value
 
-        // Assert
         #expect(waitingForTheApp.contains(RoleLock.appStandbyWaitSource))
         #expect(returnedWhileTheAppRuns)
         #expect(appStillRunning)
@@ -106,7 +97,6 @@ struct OwnershipQuitTests {
     /// quit only from a signal it subscribed to after the read would miss it and wait for the app to quit.
     @Test
     func aQuitDuringTheAgentsStageCheckEndsItsWaitForTheAppWhileTheAppKeepsRunning() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let rowRead = AccountRowReadAction()
         let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource, accountSet: .rowRead(rowRead))
@@ -117,7 +107,6 @@ struct OwnershipQuitTests {
         rowRead.during { await coordinator.yieldAll(.terminating) }
         let returned = EventLatch()
 
-        // Act
         let running = time.activity.root("test.coordinator") {
             await coordinator.run(account)
             returned.open()
@@ -128,7 +117,6 @@ struct OwnershipQuitTests {
         appLock.release()
         await running.value
 
-        // Assert
         #expect(rowRead.actionEnded)
         #expect(rowRead.rowReads == 1)
         #expect(returnedWhileTheAppRuns)
@@ -150,7 +138,6 @@ struct OwnershipQuitTests {
     /// it publishes no state, and the lock stays free.
     @Test
     func anAccountLoopStartedAfterTheQuitReturnsWithoutAcquiring() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(time: time.timeSource)
         let account = try await unit.signIn()
@@ -158,7 +145,6 @@ struct OwnershipQuitTests {
         let recorder = OwnershipRecorder(coordinator, account: account.key)
         await coordinator.yieldAll(.terminating)
 
-        // Act
         let returned = EventLatch()
         let running = time.activity.root("test.coordinator") {
             await coordinator.run(account)
@@ -170,7 +156,6 @@ struct OwnershipQuitTests {
         await running.value
         let lockFree = try await unit.lockIsFree(account.key)
 
-        // Assert
         #expect(returnedOnItsOwn)
         #expect(recorder.history.isEmpty)
         #expect(lockFree)

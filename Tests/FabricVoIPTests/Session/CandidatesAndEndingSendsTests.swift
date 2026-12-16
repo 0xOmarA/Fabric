@@ -35,7 +35,6 @@ import Testing
     /// Bob restarts ICE long after the call's own gathering finished: the host candidate this side gathers while the
     /// engine makes the answer is embedded in the answer, not dropped.
     @Test func candidateGatheredWhileAnsweringThePeersRestartIsSent() async {
-        // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room)
         await harness.registry.deliver(.gatheringComplete, from: ConnectedCalls.media)
@@ -44,13 +43,11 @@ import Testing
         let delivering = Task { await harness.remote("m.call.negotiate", Self.bobOffer, in: room) }
         await harness.engine.parked()
 
-        // Act
         await harness.registry.deliver(.localCandidate(Self.candidate(7)), from: ConnectedCalls.media)
         harness.engine.releaseParked()
         await delivering.value
         await harness.advance(.milliseconds(600))
 
-        // Assert
         #expect(Self.sentCandidates(harness).contains { $0.hasPrefix("candidate:7 ") })
     }
 
@@ -60,7 +57,6 @@ import Testing
     /// a task it could lose to the finished offer, which then went out with the candidate (an offer sent before Bob's
     /// arrived, rightly carrying it) and failed the check.
     @Test func ownRestartsCandidateIsNotEmbeddedInTheAnswerToThePeer() async {
-        // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room)
         await harness.registry.deliver(.gatheringComplete, from: ConnectedCalls.media)
@@ -70,7 +66,6 @@ import Testing
         await harness.engine.parked()
         await harness.registry.deliver(.localCandidate(Self.candidate(8)), from: ConnectedCalls.media)
 
-        // Act
         let room = room
         await harness.remote("m.call.negotiate", Self.bobOffer, in: room)
         harness.engine.releaseParked()
@@ -78,7 +73,6 @@ import Testing
         await harness.registry.deliver(.gatheringComplete, from: ConnectedCalls.media)
         await harness.advance(.milliseconds(600))
 
-        // Assert
         #expect(NegotiationContent.descriptionType(of: harness.sender.last("m.call.negotiate")) == .answer)
         #expect(!Self.sentCandidates(harness).contains { $0.hasPrefix("candidate:8 ") }, "\(Self.sentCandidates(harness))")
     }
@@ -86,7 +80,6 @@ import Testing
     /// A restart begun while the connection held gets no answer and is rolled back after 15 s: candidates its gathering
     /// still reports afterwards belong to no description and are not sent, with or without the end marker.
     @Test func candidatesOfARolledBackOfferAreNotSent() async {
-        // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room)
         await harness.registry.deliver(.gatheringComplete, from: ConnectedCalls.media)
@@ -94,57 +87,46 @@ import Testing
         await harness.advance(.seconds(15))
         let before = harness.sender.submissions.count
 
-        // Act
         await harness.registry.deliver(.localCandidate(Self.candidate(9)), from: ConnectedCalls.media)
         await harness.registry.deliver(.gatheringComplete, from: ConnectedCalls.media)
         await harness.advance(.seconds(1))
 
-        // Assert
         #expect(harness.engine.operations.contains(.rollback(ConnectedCalls.media)))
         #expect(!harness.sender.submissions.dropFirst(before).contains { $0.signal.eventType == "m.call.candidates" })
     }
 
     /// The restart's negotiate is still waiting to be sent when Bob hangs up: it is cancelled, and nothing is sent after.
     @Test func sendsWaitingWhenThePeerHangsUpAreCancelled() async throws {
-        // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room)
         await harness.registry.networkChanged()
         let sent = harness.sender.log.count
 
-        // Act
         await harness.remote("m.call.hangup", CallContent.hangup("c1", party: "BOBPARTY"), in: room)
 
-        // Assert
         #expect(Array(harness.sender.log.dropFirst(sent)) == ["cancel"])
         #expect(harness.sender.cancelled == [CallKey(room: room, call: TestIDs.call("c1"))])
     }
 
     /// The call fails 30 s into an outage: what was waiting is cancelled first, then the hangup goes out.
     @Test func failedCallCancelsWhatWaitsBeforeItsHangup() async {
-        // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room)
         await harness.registry.deliver(.connection(.disconnected), from: ConnectedCalls.media)
         await harness.advance(.seconds(5))
 
-        // Act
         await harness.advance(.seconds(25))
 
-        // Assert
         #expect(harness.sender.log.suffix(2) == ["cancel", "m.call.hangup"])
     }
 
     /// Declining sends the reject after the cancel of what waited, so the reject itself is never cancelled.
     @Test func declineSendsItsRejectAfterTheCancel() async {
-        // Arrange
         let harness = SessionHarness()
         await harness.remote("m.call.invite", CallContent.invite("c1", party: "BOBPARTY"), in: room)
 
-        // Act
         await harness.registry.decline(in: room)
 
-        // Assert
         #expect(harness.sender.log == ["cancel", "m.call.reject"])
     }
 }

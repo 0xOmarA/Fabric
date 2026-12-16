@@ -25,20 +25,17 @@ struct KeyImportJobTests {
     /// five. A job that called the batch read at the file's end the last would report four and drop the one it carried.
     @Test
     func lastPieceOverflowingTheBatchCarriesItsSessionsToAFinalBatch() async throws {
-        // Arrange
         let harness = try await ImportHarness.create()
         let written = try harness.writeExport(sessions: 5)
         let limits = KeyImportLimits(sessionsPerChunk: 4, pieceBytes: Int(written.bytes * 6 / 10))
         try #require(written.bytes > UInt64(limits.pieceBytes) && written.bytes < 2 * UInt64(limits.pieceBytes))
         let jobs = try harness.jobs(limits: limits)
 
-        // Act
         let ticket = harness.submit()
         try await harness.drain(jobs)
         let outcome = harness.outcome(of: ticket)
         let held = try await ImportFixture.heldCount(in: harness.store)
 
-        // Assert
         #expect(outcome.map(ImportResult.init) == .imported(sessions: 5, refused: 0))
         #expect(held == 5)
         #expect(harness.merges.all == [4, 1])
@@ -52,20 +49,17 @@ struct KeyImportJobTests {
     /// or one more than the batch, fails the batch shape; `BatchLimitTests` pins the production batch of 500.
     @Test(arguments: [ImportBatchShape(sessions: 8, merges: [4, 4]), ImportBatchShape(sessions: 9, merges: [4, 4, 1])])
     func importMergesInTransactionsOfExactlyTheInjectedChunk(shape: ImportBatchShape) async throws {
-        // Arrange
         let harness = try await ImportHarness.create()
         let written = try harness.writeExport(sessions: shape.sessions)
         let limits = KeyImportLimits(sessionsPerChunk: 4, pieceBytes: Int(written.bytes) * 3 / written.sessions)
         let jobs = try harness.jobs(limits: limits)
 
-        // Act
         let ticket = harness.submit()
         try await harness.drain(jobs)
         let outcome = harness.outcome(of: ticket)
         let held = try await ImportFixture.heldCount(in: harness.store)
         let fromKeyExport = try await ImportFixture.keyExportCopies(in: harness.store)
 
-        // Assert
         #expect(outcome.map(ImportResult.init) == .imported(sessions: shape.sessions, refused: 0))
         #expect(held == Int64(shape.sessions))
         #expect(fromKeyExport == shape.sessions)
@@ -77,18 +71,15 @@ struct KeyImportJobTests {
     /// session, and no transaction of the job added one (the abandoned chunk commits an empty one).
     @Test
     func wrongPassphraseEndsTheImportBeforeAnySessionIsMerged() async throws {
-        // Arrange
         let harness = try await ImportHarness.create()
         let written = try harness.writeExport(sessions: 5)
         let jobs = try harness.jobs(limits: ImportHarness.smallLimits(for: written))
 
-        // Act
         let ticket = harness.submit(passphrase: "not the passphrase")
         try await harness.drain(jobs)
         let outcome = harness.outcome(of: ticket)
         let held = try await ImportFixture.heldCount(in: harness.store)
 
-        // Assert
         #expect(outcome.map(ImportResult.init) == .failed(.notAnIntactExport(.badMac), merged: 0))
         #expect(held == 0)
         #expect(harness.merges.all.reduce(0, +) == 0)
@@ -101,7 +92,6 @@ struct KeyImportJobTests {
     /// end with `fileChanged`.
     @Test
     func alteredFileEndsTheImportBeforeAnySessionIsMerged() async throws {
-        // Arrange
         let harness = try await ImportHarness.create()
         let written = try harness.writeExport(sessions: 6)
         let limits = ImportHarness.smallLimits(for: written)
@@ -109,13 +99,11 @@ struct KeyImportJobTests {
         try ImportFixture.alterCharacter(of: harness.file, at: try ImportFixture.ciphertextOffset(of: harness.file))
         let jobs = try harness.jobs(limits: limits)
 
-        // Act
         let ticket = harness.submit()
         try await harness.drain(jobs)
         let outcome = harness.outcome(of: ticket)
         let held = try await ImportFixture.heldCount(in: harness.store)
 
-        // Assert
         #expect(outcome.map(ImportResult.init) == .failed(.notAnIntactExport(.badMac), merged: 0))
         #expect(held == 0)
         #expect(harness.merges.all.reduce(0, +) == 0)
@@ -128,7 +116,6 @@ struct KeyImportJobTests {
     /// whole file).
     @Test
     func fileChangedBetweenThePassesEndsWithFileChangedAndTheCountsMergedSoFar() async throws {
-        // Arrange
         let harness = try await ImportHarness.create()
         let written = try harness.writeExport(sessions: 8)
         let limits = ImportHarness.smallLimits(for: written)
@@ -140,13 +127,11 @@ struct KeyImportJobTests {
             interference: ImportInterference(afterFirstCommit: { alteration.record { try ImportFixture.alterCharacter(of: file, at: trailer) } }),
             limits: limits)
 
-        // Act
         let ticket = harness.submit()
         try await harness.drain(jobs)
         let outcome = harness.outcome(of: ticket)
         let held = try await ImportFixture.heldCount(in: harness.store)
 
-        // Assert
         let merged = harness.merges.all.reduce(0, +)
         #expect(alteration.succeeded)
         #expect(outcome.map(ImportResult.init) == .failed(.fileChanged, merged: Int(merged)))
@@ -161,14 +146,12 @@ struct KeyImportJobTests {
     /// the store held none.
     @Test
     func lastBatchWhoseTransactionFailsAfterTheCommitBodyIsOfferedAgainAndOnlyThenReported() async throws {
-        // Arrange
         let harness = try await ImportHarness.create()
         let written = try harness.writeExport(sessions: 3)
         let jobs = try harness.jobs(
             interference: ImportInterference(failing: [0]),
             limits: KeyImportLimits(sessionsPerChunk: 4, pieceBytes: ImportHarness.smallLimits(for: written).pieceBytes))
 
-        // Act
         let ticket = harness.submit()
         try await harness.drain(jobs)
         let afterFailure = harness.outcome(of: ticket)
@@ -177,7 +160,6 @@ struct KeyImportJobTests {
         let outcome = harness.outcome(of: ticket)
         let held = try await ImportFixture.heldCount(in: harness.store)
 
-        // Assert
         #expect(afterFailure == nil)
         #expect(heldAfterFailure == 0)
         #expect(outcome.map(ImportResult.init) == .imported(sessions: 3, refused: 0))
@@ -191,21 +173,18 @@ struct KeyImportJobTests {
     /// hold only two and still report five.
     @Test
     func earlierBatchWhoseTransactionFailsAfterTheCommitBodyIsOfferedAgain() async throws {
-        // Arrange
         let harness = try await ImportHarness.create()
         let written = try harness.writeExport(sessions: 5)
         let jobs = try harness.jobs(
             interference: ImportInterference(failing: [0]),
             limits: KeyImportLimits(sessionsPerChunk: 3, pieceBytes: ImportHarness.smallLimits(for: written).pieceBytes))
 
-        // Act
         let ticket = harness.submit()
         try await harness.drain(jobs)
         try await harness.drain(jobs)
         let outcome = harness.outcome(of: ticket)
         let held = try await ImportFixture.heldCount(in: harness.store)
 
-        // Assert
         #expect(outcome.map(ImportResult.init) == .imported(sessions: 5, refused: 0))
         #expect(held == 5)
         #expect(harness.merges.all == [3, 2])

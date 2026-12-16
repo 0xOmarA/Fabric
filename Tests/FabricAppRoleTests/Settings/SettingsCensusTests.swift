@@ -24,7 +24,6 @@ struct SettingsCensusTests {
     /// reads' follower of the account's own member events. A profile whose root counted elsewhere would leave the
     /// census at zero.
     @Test func ownProfileCountsItsMemberFollowerInItsFeedCensus() async throws {
-        // Arrange
         let clock = ManualTimeSource()
         let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none)
         let process = try #require(open.composition.process)
@@ -36,12 +35,10 @@ struct SettingsCensusTests {
             account: surface.key, access: .member, user: surface.account.userId, homeserver: surface.account.homeserver,
             staging: process.environment.paths.account(surface.key).stagingFolder, zone: { TimeZone.gmt }, opener: RecordedPages())
 
-        // Act
         profile.startFollowing()
         let following = tasks.current
         await open.close()
 
-        // Assert
         #expect(following == 1)
         withExtendedLifetime(profile) {}
     }
@@ -49,7 +46,6 @@ struct SettingsCensusTests {
     /// Starting to follow "Show when I'm online" counts one task in its feed's census: the follower that reads the stored
     /// choice at every commit. A setting whose root counted elsewhere would leave the census at zero.
     @Test func presenceSettingCountsItsFollowerInItsFeedCensus() async throws {
-        // Arrange
         let clock = ManualTimeSource()
         let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none)
         let surface = open.session.surface
@@ -57,12 +53,10 @@ struct SettingsCensusTests {
         let tasks = census.counter(CensusName("tasks.modelTasks"))
         let presence = PresenceSetting(readers: surface.readers, feed: ChangeFeed(census: census), commands: surface.commands)
 
-        // Act
         presence.startFollowing()
         let following = tasks.current
         await open.close()
 
-        // Assert
         #expect(following == 1)
         withExtendedLifetime(presence) {}
     }

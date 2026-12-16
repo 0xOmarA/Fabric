@@ -16,11 +16,9 @@ struct DirectoryValueResolverTests {
     /// beginning ("Ben" taken as "Ben Ortiz"), a local part matched on one server only, a malformed user ID taken as
     /// found.
     @Test func peopleResolveByMeUserIdLocalPartAndExactName() async throws {
-        // Arrange
         let fixture = try await Fixture.make()
         let resolver = fixture.resolver()
 
-        // Act
         let me = await resolver.resolve(person: .me)
         let ben = await resolver.resolve(person: .userID("@ben:fabric.test"))
         let stranger = await resolver.resolve(person: .userID("@zed:far.test"))
@@ -32,7 +30,6 @@ struct DirectoryValueResolverTests {
         let benOnly = await resolver.resolve(person: .name("Ben"))
         await fixture.store.close()
 
-        // Assert
         #expect(me == .person(ResolvedPerson(userID: SearchStore.alice, displayName: "Alice")))
         #expect(ben == .person(Fixture.benPerson))
         #expect(stranger == .person(ResolvedPerson(userID: TestIDs.user("@zed:far.test"), displayName: "zed")))
@@ -49,11 +46,9 @@ struct DirectoryValueResolverTests {
     /// name exactly, two "General"s ambiguous; a space's name its joined conversations. Mistakes caught: an address
     /// matched by its beginning (`#design` taken as `#design-review`), a space answered as itself, a left room lost.
     @Test func conversationsResolveByAddressRoomIdPersonNameAndSpace() async throws {
-        // Arrange
         let fixture = try await Fixture.make()
         let resolver = fixture.resolver()
 
-        // Act
         let review = await resolver.resolve(conversation: .alias("#design-review:fabric.test"))
         let design = await resolver.resolve(conversation: .alias("#design"))
         let generals = await resolver.resolve(conversation: .alias("#general"))
@@ -65,7 +60,6 @@ struct DirectoryValueResolverTests {
         let space = await resolver.resolve(conversation: .name("Engineering"))
         await fixture.store.close()
 
-        // Assert
         #expect(review == .conversations([ResolvedConversation(roomID: Fixture.review, name: "Design Review")]))
         #expect(design == .conversations([ResolvedConversation(roomID: Fixture.design, name: "Design")]))
         #expect(generals == .ambiguous(Fixture.bothGenerals))
@@ -83,11 +77,9 @@ struct DirectoryValueResolverTests {
     /// candidates and the third is not. Mistake caught: visibility applied to answers but not to candidates or lists
     /// (the hidden "General" listed as a candidate).
     @Test func aCallerNeverSeesAConversationOutsideItsAccess() async throws {
-        // Arrange
         let fixture = try await Fixture.make()
         let resolver = fixture.resolver(visibility: .only([Fixture.generalHere, Fixture.direct]))
 
-        // Act
         let general = await resolver.resolve(conversation: .name("General"))
         let design = await resolver.resolve(conversation: .alias("#design"))
         let space = await resolver.resolve(conversation: .name("Engineering"))
@@ -98,7 +90,6 @@ struct DirectoryValueResolverTests {
         let generals = await crowded.resolver(visibility: .only([Fixture.generalHere, Fixture.generalThere])).resolve(conversation: .name("General"))
         await crowded.store.close()
 
-        // Assert
         #expect(general == .conversations([Fixture.general]))
         #expect(design == .notFound)
         #expect(space == .notFound)
@@ -114,16 +105,13 @@ struct DirectoryValueResolverTests {
     /// Mistakes caught: a hidden conversation offered as a candidate, candidates out of R12's order, an address taken
     /// as a name.
     @Test func programsGetStableReasonsAndOnlyVisibleCandidates() async throws {
-        // Arrange
         let fixture = try await Fixture.make()
         let resolver = fixture.resolver(visibility: .only([Fixture.review, Fixture.generalHere, Fixture.direct]))
         let query = try LanguageFixture.parse("deploy in:#design-review:fabric.test from:@ava in:#design before:someday in:General")
 
-        // Act
         let echo = await query.resolved(by: resolver).echo
         await fixture.store.close()
 
-        // Assert
         #expect(echo.filters.map(\.modifier) == ["in", "in"])
         #expect(echo.filters.map { $0.resolvedTo.map(\.id) } == [[Fixture.review.rawValue], [Fixture.generalHere.rawValue]])
         #expect(echo.unresolved.map(\.reason) == ["ambiguous", "not_found", "unreadable"])
@@ -137,7 +125,6 @@ struct DirectoryValueResolverTests {
     /// rebuilt, and the echo for programs gives the reason `lookup_failed`. Mistake caught: a failed read answered as
     /// `notFound` (a program telling the person there is no such conversation when it could not look).
     @Test func aFailedLookupIsNeverToldAsNotFound() async throws {
-        // Arrange
         let fixture = try await Fixture.make()
         let root = fixture.store.root
         await fixture.store.close()
@@ -150,13 +137,11 @@ struct DirectoryValueResolverTests {
             now: { Fixture.now })
         let query = try LanguageFixture.parse(#"deploy from:"Ava Chen" in:General"#)
 
-        // Act
         let person = await resolver.resolve(person: .name("Ava Chen"))
         let conversation = await resolver.resolve(conversation: .name("General"))
         let echo = await query.resolved(by: resolver).echo
         await store.close()
 
-        // Assert
         #expect(person == .lookupFailed)
         #expect(conversation == .lookupFailed)
         #expect(echo.unresolved.map(\.reason) == ["lookup_failed", "lookup_failed"])
@@ -171,12 +156,10 @@ struct DirectoryValueResolverTests {
     /// through a hidden room), a hidden person's display name given for a typed ID, the hidden direct conversation
     /// answered through `@person`.
     @Test func peopleUnderAnAccessAreOnlyThoseInConversationsItSees() async throws {
-        // Arrange
         let fixture = try await Fixture.make()
         let resolver = fixture.resolver(visibility: .only([Fixture.generalHere]))
         let ben = TestIDs.user("@ben:fabric.test")
 
-        // Act
         let byName = await resolver.resolve(person: .name("Ben Ortiz"))
         let byLocal = await resolver.resolve(person: .localpart("ben"))
         let byID = await resolver.resolve(person: .userID(ben.rawValue))
@@ -187,7 +170,6 @@ struct DirectoryValueResolverTests {
         let open = await fixture.resolver().resolve(person: .name("Ben Ortiz"))
         await fixture.store.close()
 
-        // Assert
         #expect(byName == .notFound)
         #expect(byLocal == .notFound)
         #expect(byID == .person(ResolvedPerson(userID: ben, displayName: "ben")))
@@ -205,21 +187,18 @@ struct DirectoryValueResolverTests {
     /// first, then the rest alphabetically.
     /// Mistakes caught: use ranked above the beginning of the name, alphabetical order alone, the popover ignoring use.
     @Test func listsFollowNameBeginningThenUseThenAlphabet() async throws {
-        // Arrange
         let fixture = try await Fixture.make()
         let hourAgo = Fixture.now.addingTimeInterval(-3_600)
         let plain = fixture.resolver()
         let used = fixture.resolver(
             use: FixedUse(people: [TestIDs.user("@ava:two.test"): [hourAgo]], rooms: [Fixture.review: [hourAgo]], mostUsedRooms: [Fixture.generalThere]))
 
-        // Act
         let people = try await plain.people(beginning: "av", limit: 10).map(\.userID)
         let peopleUsed = try await used.people(beginning: "av", limit: 10).map(\.userID)
         let rooms = try await used.conversations(beginning: "re", limit: 10).map(\.roomID)
         let popover = try await used.conversations(beginning: "", limit: 3).map(\.roomID)
         await fixture.store.close()
 
-        // Assert
         let avaOne = TestIDs.user("@ava:one.test")
         let avaTwo = TestIDs.user("@ava:two.test")
         let bea = TestIDs.user("@bea:fabric.test")
@@ -233,17 +212,14 @@ struct DirectoryValueResolverTests {
     /// ninety days, 0 older; only the ten newest openings count. Mistake caught: a weight band off by one step, every
     /// opening counted.
     @Test func frecencyWeighsTheLastTenOpeningsByAge() {
-        // Arrange
         let now = Fixture.now
         let hour: TimeInterval = 3_600
         let ages: [TimeInterval] = [1, 5 * hour, 25 * hour, 4 * 24 * hour, 8 * 24 * hour, 31 * 24 * hour, 91 * 24 * hour]
         let eleven = Array(repeating: now, count: 11)
 
-        // Act
         let weights = ages.map { SearchFrecency.score(of: [now.addingTimeInterval(-$0)], now: now) }
         let capped = SearchFrecency.score(of: eleven, now: now)
 
-        // Assert
         #expect(weights == [100, 80, 60, 40, 20, 10, 0])
         #expect(capped == 1_000)
     }

@@ -12,33 +12,27 @@ import Testing
 struct ForgedEncryptionNoticeTests {
     /// A message event of the encryption type leaves the room unencrypted.
     @Test func aMessageEventOfTheEncryptionTypeLeavesTheRoomUnencrypted() async throws {
-        // Arrange
         let harness = try await RoomStateHarness.make()
         _ = try await harness.apply(try RoomEvents.join(RoomEvents.fullSnapshot(try RoomEvents.baseRoom())))
         let forged = try RoomEvents.decode(
             #"{"event_id":"$forged","type":"m.room.encryption","sender":"@mallory:example.org","origin_server_ts":1700000000000,"content":{"algorithm":"m.megolm.v1.aes-sha2"}}"#
         )
 
-        // Act
         _ = try await harness.apply(try RoomEvents.join(RoomEvents.legacy([]), timeline: [forged]))
         let encryption = try await Self.encryption(in: harness)
 
-        // Assert
         #expect(encryption == "unencrypted", "\(encryption)")
     }
 
     /// The same content as a state event in the timeline turns encryption on.
     @Test func theEncryptionStateEventInTheTimelineTurnsEncryptionOn() async throws {
-        // Arrange
         let harness = try await RoomStateHarness.make()
         _ = try await harness.apply(try RoomEvents.join(RoomEvents.fullSnapshot(try RoomEvents.baseRoom())))
         let real = try RoomEvents.state("m.room.encryption", "", #"{"algorithm":"m.megolm.v1.aes-sha2"}"#, id: "$real")
 
-        // Act
         _ = try await harness.apply(try RoomEvents.join(RoomEvents.legacy([]), timeline: [real]))
         let encryption = try await Self.encryption(in: harness)
 
-        // Assert
         #expect(encryption == "encrypted", "\(encryption)")
     }
 

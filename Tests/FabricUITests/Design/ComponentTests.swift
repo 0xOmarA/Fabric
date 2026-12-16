@@ -15,15 +15,12 @@ struct ComponentTests {
     /// rounded square, never a circle; the presence dot follows its table, Slack's 5.5 on the sidebar's 16 pt avatars and
     /// none below.
     @Test func avatarRadiusFollowsTheTable() {
-        // Arrange
         let sides: [CGFloat] = [14, 16, 18, 20, 24, 28, 32, 36, 40, 72, 96, 29, 56]
 
-        // Act
         let radii = sides.map(FabricMetric.avatarRadius(side:))
         let dots = [14, 16, 18, 20, 24, 28, 32, 36, 40, 72, 96].map { FabricMetric.presenceDot(side: CGFloat($0)) }
         let view = AvatarView(side: 36, surface: .card)
 
-        // Assert
         #expect(radii == [3.5, 4, 4.5, 5, 6, 7, 7.5, 8, 9, 12, 14, 7, 10.5])
         #expect(dots == [nil, 5.5, 7, 8, 9, 10, 11, 12, 13, 18, 22])
         #expect(view.cornerRadius == 8 && view.cornerRadius < view.side / 2)
@@ -34,7 +31,6 @@ struct ComponentTests {
     /// and an avatar with no mark has no hole.
     @Test(arguments: GalleryBackground.allCases)
     func cutOutsShowTheSurfaceBehind(on background: GalleryBackground) throws {
-        // Arrange
         let surfaceColour = background.colour(in: .dark)
         let host = SurfaceHost(colour: surfaceColour, size: CGSize(width: 60, height: 60))
         let avatar = AvatarView(side: 36, surface: background.avatarSurface)
@@ -44,7 +40,6 @@ struct ComponentTests {
         host.addSubview(avatar)
         host.appearance = NSAppearance(named: .darkAqua)
 
-        // Act
         let grid = try PixelGrid(GalleryRenderer.bitmap(of: host))
         let dot = try #require(avatar.presenceFrame)
         let cut = FabricMetric.cutOutWidth(side: 36)
@@ -54,22 +49,18 @@ struct ComponentTests {
         let gap = CGPoint(x: centre.x + toward.x * distance, y: centre.y + toward.y * distance)
         let plain = AvatarView(side: 36, surface: background.avatarSurface)
 
-        // Assert
         #expect(Double(grid.colour(atPoint: gap).deltaE(to: surfaceColour)) <= 1, "\(String(grid.colour(atPoint: gap).hex, radix: 16))")
         #expect(plain.cutOut == nil)
     }
 
     /// C29: 1 to 99 in the locale's digits and "99+" above, nothing at 0 (en_US, de_DE, ar_EG).
     @Test func countFormatCapsAt99() {
-        // Arrange
         let counts = [0, 1, 9, 10, 99, 100, 5_000]
 
-        // Act
         let english = counts.map { CountFormat.badge($0, locale: Locale(identifier: "en_US")) }
         let german = counts.map { CountFormat.badge($0, locale: Locale(identifier: "de_DE")) }
         let arabic = counts.map { CountFormat.badge($0, locale: Locale(identifier: "ar_EG")) }
 
-        // Assert
         #expect(english == [nil, "1", "9", "10", "99", "99+", "99+"])
         #expect(german == [nil, "1", "9", "10", "99", "99+", "99+"])
         #expect(arabic == [nil, "١", "٩", "١٠", "٩٩", "٩٩+", "٩٩+"])
@@ -79,10 +70,8 @@ struct ComponentTests {
     /// two and three characters and "99+"), at small and large sizes the same 1.4 to 1; a rail badge 16 pt, each dot its
     /// size, and the presence dot's centre 0.3 of its diameter inside the corner.
     @Test func markGeometryMatchesSpec() {
-        // Arrange
         let pills = [1, 12, 140].map { CountPillView(style: .list(.unselected), count: $0) }
 
-        // Act
         let heights = pills.map(\.frame.height)
         let widths = pills.map(\.frame.width)
         let sized = [ListSize.small, .large].map { CountPillView(style: .list(.unselected), count: 1, listSize: $0).frame.size }
@@ -91,7 +80,6 @@ struct ComponentTests {
         let avatar = AvatarView(side: 36, surface: .card)
         let presence = avatar.presenceFrame ?? .zero
 
-        // Assert
         #expect(heights == [18, 18, 18])
         #expect(widths[0] == 25 && widths[1] > 25 && widths[2] > widths[1], "\(widths)")
         #expect(sized == [NSSize(width: 22, height: 16), NSSize(width: 28, height: 20)], "\(sized)")
@@ -104,16 +92,13 @@ struct ComponentTests {
     /// `@` mark as well; every list dot takes `listSelectedText` (the receded pair while the window is not key) and
     /// keeps its own shape and size, so the hollow dot stays a ring; the not-delivered glyph's dark value matches.
     @Test func selectedRowMarksTakeTheSelectedPair() {
-        // Arrange
         let pills = [CountPillStyle.list(.selected), .iconOnly(.selected), .list(.selectedInactive), .iconOnly(.selectedInactive)]
 
-        // Act
         let roles = pills.map { CountPillView(style: $0, count: 4, isMention: true).roles }
         let selected = ListDot.allCases.map { DotKind.list($0, on: .selected) }
         let receded = ListDot.allCases.map { DotKind.list($0, on: .selectedInactive) }
         let plain = ListDot.allCases.map { DotKind.list($0, on: .unselected) }
 
-        // Assert
         #expect(roles.map(\.fill) == [.listSelectedText, .listSelectedText, .listSelectedInactiveText, .listSelectedInactiveText])
         #expect(roles.map(\.ink) == [.listSelected, .listSelected, .listWashOpaque, .listWashOpaque])
         #expect(selected.allSatisfy { $0.role == .theme(.listSelectedText) })
@@ -126,12 +111,10 @@ struct ComponentTests {
     /// A banner's buttons sit beside the text from 560 pt and under it below, and none takes Return: a banner never
     /// takes Return from the composer.
     @Test func bannerButtonsMoveUnderTheTextWhenNarrowAndNeverTakeReturn() {
-        // Arrange
         let banner = BannerCardView(
             kind: .warning, text: BannerText(title: "Your session ended", body: "Your messages and keys stay on this Mac."),
             actions: [StateAction(title: "Sign In Again") {}], close: nil, appearance: .light)
 
-        // Act
         banner.setFrameSize(NSSize(width: 560, height: 80))
         banner.layoutSubtreeIfNeeded()
         let wide = banner.buttonsUnderText
@@ -139,20 +122,16 @@ struct ComponentTests {
         banner.layoutSubtreeIfNeeded()
         let narrow = banner.buttonsUnderText
 
-        // Assert
         #expect(!wide && narrow)
         #expect(banner.buttons.allSatisfy { $0.keyEquivalent.isEmpty })
     }
 
     /// A local notice's buttons have no key equivalent, so an inline notice never takes Return from the composer.
     @Test func localNoticeNeverTakesReturn() {
-        // Arrange
         let actions = [StateAction(title: "Not Now") {}, StateAction(title: "Verify Ava Chen…") {}]
 
-        // Act
         let band = LocalNoticeBandView(notice: .identityChange, sentence: "Ava Chen's identity changed", detail: nil, actions: actions, appearance: .light)
 
-        // Assert
         #expect(band.buttons.count == 2)
         #expect(band.buttons.allSatisfy { $0.keyEquivalent.isEmpty })
     }
@@ -160,15 +139,12 @@ struct ComponentTests {
     /// C38: a card text state holds no image view; the full page exists only for a locked account and a store that
     /// cannot open; skeletons carry no animation and expose one "Loading" element.
     @Test func cardStatesAreTextOnlyAndSkeletonsNeverAnimate() {
-        // Arrange
         let state = TextStateView(title: "No Results", body: "Check the spelling or try a new search.", appearance: .light)
         let skeleton = SkeletonView(shapes: SkeletonView.rows(count: 3, block: 36, width: 300), surface: .card, label: "Loading", frame: CGRect(x: 0, y: 0, width: 300, height: 170))
 
-        // Act
         let images = TestViews.all(in: state).filter { $0 is NSImageView }
         let keys = skeleton.shapeLayers.flatMap { $0.animationKeys() ?? [] }
 
-        // Assert
         #expect(images.isEmpty)
         #expect(FullPageKind.allCases == [.lockedAccount, .storeUnavailable])
         #expect(keys.isEmpty)
@@ -179,16 +155,13 @@ struct ComponentTests {
     /// C67: the green button is the default (Return) and the sheet header's close cell cancels as Escape does; a
     /// static value row is one static-text element outside the key-view loop.
     @Test func returnTriggersThePrimaryEscapeCancelsAndStaticRowsAreOneElement() {
-        // Arrange
         let green = ContentButton(title: "Create", style: .green)
         let outlined = ContentButton(title: "Cancel", style: .outlined)
         let header = SheetHeaderView(title: "Create a Room", body: nil, closeLabel: "Close", appearance: .light)
 
-        // Act
         let card = ContentCardView(rows: [.staticValue(title: "Local time", value: "4:12 PM")], width: 420, appearance: .light)
         let row = card.rowViews[0]
 
-        // Assert
         #expect(green.keyEquivalent == "\r" && outlined.keyEquivalent.isEmpty)
         #expect(header.close.action == #selector(NSResponder.cancelOperation(_:)) && header.close.keyEquivalent == "\u{1b}")
         #expect(row.isAccessibilityElement() && row.accessibilityRole() == .staticText && row.accessibilityLabel() == "Local time, 4:12 PM")
@@ -198,7 +171,6 @@ struct ComponentTests {
     /// C70: a new toast replaces the one showing, each is announced once with its words, it carries no button and is
     /// not focusable, and it leaves when the injected clock's departure fires.
     @Test func toastReplacesThePreviousOneAndIsAnnounced() {
-        // Arrange
         let host = NSView(frame: CGRect(x: 0, y: 0, width: 600, height: 400))
         var announced: [String] = []
         var departures: [() -> Void] = []
@@ -213,7 +185,6 @@ struct ComponentTests {
                 }
             }, schedule: { _, fire in departures.append(fire); return ToastDeparture {} }, announce: { announced.append($0) })
 
-        // Act
         presenter.show(.linkCopied, bottomInset: 60, options: .standard)
         let first = presenter.showing
         presenter.show(.codeCopied, bottomInset: 60, options: .standard)
@@ -222,7 +193,6 @@ struct ComponentTests {
         departures.last?()
         let afterDeparture = presenter.showing
 
-        // Assert
         #expect(first?.isDescendant(of: host) == false)
         #expect(toasts.count == 1 && toasts.first?.toast == .codeCopied)
         #expect(announced == ["Link copied", "Code copied"])
@@ -234,11 +204,9 @@ struct ComponentTests {
     /// The inline error line is never red: its triangle and sentence are `metaText`; Try Again sits beside the sentence
     /// when both fit and under it otherwise.
     @Test func inlineErrorLineIsNeverRed() {
-        // Arrange
         let line = makeInlineRetryNotice(sentence: "Fabric couldn't load the members.", retry: StateAction(title: "Try Again") {}, appearance: .light)
         let meta = FabricColor.resolved(.metaText, in: .light)
 
-        // Act
         line.setFrameSize(NSSize(width: 420, height: 40))
         line.layoutSubtreeIfNeeded()
         let wide = line.retryBesideSentence
@@ -248,7 +216,6 @@ struct ComponentTests {
         let ink = Self.foreground(of: line.sentence.attributedStringValue)
         let glyph = line.glyph.contentTintColor
 
-        // Assert
         #expect(wide && !narrow)
         #expect(ink.map { FabricColor.components(of: $0, in: .light) } == meta)
         #expect(glyph.map { FabricColor.components(of: $0, in: .light) } == meta)
@@ -256,11 +223,9 @@ struct ComponentTests {
 
     /// The inline retry's title shares the message baseline and the entire button stays inside the line.
     @Test func inlineRetryAlignsWithTheSentenceBaseline() throws {
-        // Arrange
         let line = makeInlineRetryNotice(sentence: "The list could not load.", retry: StateAction(title: "Try Again") {}, appearance: .light)
         line.setFrameSize(NSSize(width: 420, height: 40))
 
-        // Act
         line.layout()
         let button = try #require(line.retry)
         let title = try #require(button.cell).titleRect(forBounds: button.bounds)
@@ -268,7 +233,6 @@ struct ComponentTests {
         let actionBaseline = button.frame.minY + titleTop + button.firstBaselineOffsetFromTop
         let sentenceBaseline = line.sentence.frame.minY + line.sentence.firstBaselineOffsetFromTop
 
-        // Assert
         #expect(line.retryBesideSentence)
         #expect(abs(sentenceBaseline - actionBaseline) <= 0.5)
         #expect(abs(line.glyph.frame.maxY - sentenceBaseline) <= 0.5)
@@ -278,31 +242,25 @@ struct ComponentTests {
     /// The inline error line and a Settings field's entry error draw Slack's 12 × 10 pt field error triangle, the sign-in
     /// pages' own (`RefusalTriangle`), standing on the sentence's baseline, never the taller SF Symbol at 13 pt (C69).
     @Test func inlineErrorLinesDrawSlacksTriangle() {
-        // Arrange
         let line = makeInlineRetryNotice(sentence: "Fabric couldn't load the members.", retry: nil, appearance: .light)
 
-        // Act
         line.setFrameSize(NSSize(width: 420, height: 40))
         line.layoutSubtreeIfNeeded()
         let glyph = line.glyph.frame
         let baseline = line.sentence.frame.minY + line.sentence.firstBaselineOffsetFromTop
 
-        // Assert
         #expect(line.glyph.image?.size == RefusalTriangle.size)
         #expect(glyph.size == RefusalTriangle.size && abs(glyph.maxY - baseline) <= 0.5, "\(glyph) on \(baseline)")
     }
 
     /// The jump shows and speaks the count. Its tooltip names the destination, even as the count changes.
     @Test func floatingJumpsNameTheirTargetsAndTheCapsuleGrowsWithItsCount() {
-        // Arrange
         let capsule = NewMessagesCapsule(count: 1)
         let one = JumpReading(capsule)
 
-        // Act
         capsule.update(count: 12)
         let twelve = JumpReading(capsule)
 
-        // Assert
         #expect(one == JumpReading(label: "1 New Message", title: "1 New Message", toolTip: "Jump to Latest", width: one.width))
         #expect(twelve == JumpReading(label: "12 New Messages", title: "12 New Messages", toolTip: "Jump to Latest", width: twelve.width))
         #expect(NewMessagesCapsule(count: 2, kind: .unreadAbove).button.toolTip == "Jump to First Unread")
@@ -318,16 +276,13 @@ struct ComponentTests {
     /// The new-messages capsule holds its words and arrow inside the glass with the same padding on both sides, for one
     /// and for twelve messages and right to left: nothing reaches the rim.
     @Test func newMessagesCapsuleKeepsItsContentInsideEvenPadding() {
-        // Arrange
         let capsules = [NewMessagesCapsule(count: 1), NewMessagesCapsule(count: 12), NewMessagesCapsule(count: 12)]
         capsules[2].contentView?.userInterfaceLayoutDirection = .rightToLeft
 
-        // Act
         for capsule in capsules {
             capsule.layoutSubtreeIfNeeded()
         }
 
-        // Assert
         for (index, capsule) in capsules.enumerated() {
             let ink = capsule.title.frame.insetBy(dx: TextFieldPadding.horizontal, dy: 0).union(capsule.arrow.frame)
             let leading = ink.minX - capsule.bounds.minX, trailing = capsule.bounds.maxX - ink.maxX
@@ -344,15 +299,12 @@ struct ComponentTests {
     /// The capsule's arrow is 2.8's 12 pt semibold `arrow.down` beside the 13 pt semibold `jumpPill` label (C62), drawn
     /// at its image size and tinted as the words.
     @Test func newMessagesArrowMatchesItsWords() throws {
-        // Arrange
         let capsule = NewMessagesCapsule(count: 12)
 
-        // Act
         capsule.layoutSubtreeIfNeeded()
         let image = try #require(capsule.arrow.image)
         let font = try #require(capsule.title.font)
 
-        // Assert
         #expect(font.pointSize == 13 && font == FabricFont.font(.jumpPill))
         #expect(NewMessagesCapsule.arrowSymbol == SymbolUse(.arrowDown, 12, .semibold))
         #expect(capsule.arrow.frame.size == image.size)
@@ -362,14 +314,11 @@ struct ComponentTests {
     /// The process's shared source is the system source over `NSWorkspace.shared`: it reads the Mac's settings and
     /// refuses injected values, which only a fixed source takes.
     @Test func sharedDisplayOptionsFollowTheSystem() {
-        // Arrange
         let shared = DisplayOptionsSource.shared
 
-        // Act
         let reading = shared.options
         shared.set(DisplayOptions(transparency: .reduced, contrast: .increased, motion: .reduced, differentiation: .withoutColour))
 
-        // Assert
         #expect(reading == DisplayOptions.reading(NSWorkspace.shared))
         #expect(shared.options == reading)
     }
@@ -377,7 +326,6 @@ struct ComponentTests {
     /// Renders draw label roles on glass at full opacity (DESIGN.md 5.4): the new-messages capsule's words, in
     /// `glassLabel` (#DCDCDC at the role's alpha offscreen), draw white in dark, while the live label keeps the role.
     @Test func glassLabelsDrawOpaqueInRenders() throws {
-        // Arrange
         let backdrop = SurfaceHost(colour: SRGBValue(hex: 0x000000), size: CGSize(width: 200, height: 60))
         let capsule = NewMessagesCapsule(count: 12)
         capsule.frame.origin = CGPoint(x: 10, y: 16)
@@ -390,7 +338,6 @@ struct ComponentTests {
         backdrop.layoutSubtreeIfNeeded()
         let liveColour = capsule.title.textColor
 
-        // Act
         let grid = try PixelGrid(GalleryRenderer.bitmap(of: backdrop))
         let title = capsule.convert(capsule.title.frame, to: backdrop)
         var brightest = SRGBValue(red: 0, green: 0, blue: 0)
@@ -405,7 +352,6 @@ struct ComponentTests {
         window.contentView = nil
         window.close()
 
-        // Assert
         #expect(liveColour == FabricColor.color(.glassLabel))
         #expect(min(brightest.red, brightest.green, brightest.blue) >= 0.98, "\(String(brightest.hex, radix: 16))")
     }

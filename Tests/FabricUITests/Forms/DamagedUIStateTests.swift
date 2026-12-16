@@ -85,7 +85,6 @@ struct DamagedUIStateTests {
     /// starts with an empty one, the preference and the registry are untouched, the drafts are recovered from the kept
     /// file, and removing the kept file takes only that file (R1-IC-15).
     @Test func damagedUiDatabaseKeepsBackgroundDeliveryOffAndDrafts() async throws {
-        // Arrange
         let paths = try Self.root()
         try await UIStateFiles.createRegistry(at: paths.registry, backgroundDelivery: .off)
         try await UIStateFiles.createUIState(at: paths.uiStore, drafts: Self.seeded)
@@ -95,7 +94,6 @@ struct DamagedUIStateTests {
         let restorer = ScriptedDraftRestorer()
         let model = StorageSettingsModel(access: FileDamagedUIStateAccess(root: paths.root), drafts: restorer, time: ManualTimeSource().timeSource)
 
-        // Act
         let opening = try await Self.openUIState(paths)
         let asideDigest = try await Self.asideDigest(opening)
         model.load()
@@ -111,7 +109,6 @@ struct DamagedUIStateTests {
         await model.settled()
         let removed = model.state
 
-        // Assert
         guard case .recreated(_, let aside) = opening else {
             Issue.record("the damaged ui.sqlite was not renamed aside")
             return
@@ -139,7 +136,6 @@ struct DamagedUIStateTests {
 
     /// Recovery reads the kept file without changing it, so it can be repeated, and a refused removal keeps it.
     @Test func recoveryLeavesTheKeptFileUnchangedAndDecliningRemovalKeepsIt() async throws {
-        // Arrange
         let paths = try Self.root()
         let kept = paths.root.appending(path: "ui.sqlite.corrupt-1", directoryHint: .notDirectory)
         try await UIStateFiles.createUIState(at: kept, drafts: Self.seeded)
@@ -149,7 +145,6 @@ struct DamagedUIStateTests {
         await model.settled()
         let file = try #require(model.state.files.first)
 
-        // Act
         model.recoverDrafts(from: file)
         await model.settled()
         model.recoverDrafts(from: file)
@@ -158,7 +153,6 @@ struct DamagedUIStateTests {
         model.requestRemoval(of: file)
         model.cancelRemoval()
 
-        // Assert
         #expect(try await UIStateFiles.digest(of: kept) == before)
         #expect(model.state.files == [file])
         #expect(model.state.activity == .idle)
@@ -171,7 +165,6 @@ struct DamagedUIStateTests {
 
     /// Each draft's outcome is counted: restored, not unsealable, not storable.
     @Test func recoveryReportCountsEachDraftsOutcome() async throws {
-        // Arrange
         let paths = try Self.root()
         try await UIStateFiles.createUIState(at: paths.root.appending(path: "ui.sqlite.corrupt-2", directoryHint: .notDirectory), drafts: Self.seeded)
         let restorer = ScriptedDraftRestorer(answers: [.restored, .couldNotUnseal, .couldNotStore])
@@ -180,12 +173,10 @@ struct DamagedUIStateTests {
         await model.settled()
         let file = try #require(model.state.files.first)
 
-        // Act
         model.recoverDrafts(from: file)
         await model.settled()
         let state = model.state
 
-        // Assert
         #expect(
             state.notice
                 == .recovered(
@@ -196,7 +187,6 @@ struct DamagedUIStateTests {
     /// Damage that stops the read keeps every draft before it and says the end was not reached: the read walks the
     /// table in key order, so the drafts kept are exactly the first ones in key order, up to the damaged last leaf.
     @Test @concurrent func damageInTheLastPageKeepsEarlierDraftsAndReportsTheStop() async throws {
-        // Arrange
         let paths = try Self.root()
         let kept = paths.root.appending(path: "ui.sqlite.corrupt-1", directoryHint: .notDirectory)
         let many = (0..<120).map { Self.row(Self.first, room: "!room\($0):example.org", thread: "main", document: Array(repeating: UInt8($0), count: 200)) }
@@ -205,10 +195,8 @@ struct DamagedUIStateTests {
         let access = FileDamagedUIStateAccess(root: paths.root)
         let file = try #require(try await access.damagedFiles().first)
 
-        // Act
         let salvage = try await access.salvageDrafts(from: file)
 
-        // Assert
         let keyOrder = many.map(\.room).sorted()
         #expect(!salvage.readToTheEnd)
         #expect(salvage.drafts.count == Self.draftsBeforeTheDamagedLeaf)
@@ -219,7 +207,6 @@ struct DamagedUIStateTests {
 
     /// Rows that are not drafts Fabric understands are skipped and counted; both encodings of an account key are read.
     @Test @concurrent func foreignRowsAreSkippedAndBothAccountEncodingsAreRead() async throws {
-        // Arrange
         let paths = try Self.root()
         let kept = paths.root.appending(path: "ui.sqlite.corrupt-1", directoryHint: .notDirectory)
         let raw = (0..<16).map { UInt8($0) }
@@ -233,10 +220,8 @@ struct DamagedUIStateTests {
         let access = FileDamagedUIStateAccess(root: paths.root)
         let file = try #require(try await access.damagedFiles().first)
 
-        // Act
         let salvage = try await access.salvageDrafts(from: file)
 
-        // Assert
         #expect(salvage.skippedRows == 2)
         #expect(salvage.readToTheEnd)
         #expect(salvage.drafts.map(\.sealedDocument).sorted { $0[0] < $1[0] } == [[1], [4]])
@@ -245,25 +230,21 @@ struct DamagedUIStateTests {
 
     /// A file that is not a database fails with a typed reason instead of reading garbage.
     @Test @concurrent func fileThatIsNotADatabaseFailsTyped() async throws {
-        // Arrange
         let paths = try Self.root()
         let kept = paths.root.appending(path: "ui.sqlite.corrupt-1", directoryHint: .notDirectory)
         try Data(repeating: 0x41, count: 8192).write(to: kept)
         let access = FileDamagedUIStateAccess(root: paths.root)
         let file = try #require(try await access.damagedFiles().first)
 
-        // Act
         let failure = await #expect(throws: DamagedStateFailure.self) {
             _ = try await access.salvageDrafts(from: file)
         }
 
-        // Assert
         #expect(failure == .notADatabase)
     }
 
     /// Removal needs the consent for exactly this subject and a file of this name in the data root.
     @Test @concurrent func removalRefusesAWrongConsentAndAForeignFile() async throws {
-        // Arrange
         let paths = try Self.root()
         let kept = paths.root.appending(path: "ui.sqlite.corrupt-1", directoryHint: .notDirectory)
         try Data([1]).write(to: kept)
@@ -272,7 +253,6 @@ struct DamagedUIStateTests {
         let access = FileDamagedUIStateAccess(root: paths.root)
         let file = try #require(try await access.damagedFiles().first)
 
-        // Act
         let wrongConsent = await #expect(throws: DamagedStateFailure.self) {
             try await access.remove(file, consent: DestructiveConsent(confirming: .mediaCache))
         }
@@ -281,7 +261,6 @@ struct DamagedUIStateTests {
                 DamagedUIFile(url: foreign, name: "registry.sqlite", byteCount: 1), consent: DestructiveConsent(confirming: .damagedInterfaceState))
         }
 
-        // Assert
         #expect(wrongConsent == .cannotRemove)
         #expect(foreignFile == .cannotRemove)
         #expect(FileManager.default.fileExists(atPath: kept.path(percentEncoded: false)))
@@ -290,16 +269,13 @@ struct DamagedUIStateTests {
 
     /// Only the kept ui files are listed: the live file, the other databases and their companions are not.
     @Test @concurrent func onlyKeptDamagedUIFilesAreListed() async throws {
-        // Arrange
         let paths = try Self.root()
         for name in ["ui.sqlite", "registry.sqlite", "ui.sqlite.corrupt-2", "ui.sqlite.corrupt-1", "ui.sqlite.corrupt-1-wal", "ui.sqlite.corrupt-1-shm", "agent.sqlite.corrupt-1"] {
             try Data([1, 2, 3]).write(to: paths.root.appending(path: name, directoryHint: .notDirectory))
         }
 
-        // Act
         let files = try await FileDamagedUIStateAccess(root: paths.root).damagedFiles()
 
-        // Assert
         #expect(files.map(\.name) == ["ui.sqlite.corrupt-1", "ui.sqlite.corrupt-2"])
         #expect(files.map(\.byteCount) == [3, 3])
     }

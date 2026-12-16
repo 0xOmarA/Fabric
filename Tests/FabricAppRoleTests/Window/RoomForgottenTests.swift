@@ -21,7 +21,6 @@ struct RoomForgottenTests {
     /// ended, though the room shows no hold; it took effect once the settlement's mark for the room's history is stored,
     /// or once it was seen imported and is gone with the room not held.
     @Test func aForgetStillInTheInboxHasNotEndedForARoomWithNoHold() async throws {
-        // Arrange
         let scene = try AppScene()
         let account = try await scene.signIn().key
         let room = try RoomId("!room0:fabric.test")
@@ -33,13 +32,11 @@ struct RoomForgottenTests {
             (holds: try effect.holds(in: snapshot), rowless: try effect.endWithoutRow(.notYetImported, in: snapshot), imported: try effect.endWithoutRow(.imported, in: snapshot))
         }
 
-        // Act
         try await scene.writeAsOwner(of: account, projections: true) { txn throws(StoreFailure) in
             try ForgottenRooms.schedule(room, in: &txn)
         }
         let settled = try await scene.read(account) { snapshot throws(StoreFailure) in try effect.holds(in: snapshot) }
 
-        // Assert
         #expect(start == .notHeld)
         #expect(waiting.holds == false)
         #expect(waiting.rowless == .notEnded)
@@ -51,7 +48,6 @@ struct RoomForgottenTests {
     /// follower reads (no row, no tombstone); while the room is still held an imported forget gone from the store was
     /// withdrawn, and one not yet imported has not ended.
     @Test func aForgetOfAHeldRoomEndsByTheRoomsHold() async throws {
-        // Arrange
         let scene = try AppScene()
         let account = try await scene.signIn().key
         let room = try RoomId("!room0:fabric.test")
@@ -63,13 +59,11 @@ struct RoomForgottenTests {
             (holds: try effect.holds(in: snapshot), ends: [try effect.endWithoutRow(.imported, in: snapshot), try effect.endWithoutRow(.notYetImported, in: snapshot)])
         }
 
-        // Act
         try await scene.writeAsOwner(of: account, projections: true) { txn throws(StoreFailure) in
             try HeldRooms.release(room, in: &txn)
         }
         let afterRelease = try await scene.read(account) { snapshot throws(StoreFailure) in try effect.holds(in: snapshot) }
 
-        // Assert
         #expect(start == .held)
         #expect(whileHeld.holds == false)
         #expect(whileHeld.ends == [.withdrawn, .notEnded])
@@ -80,7 +74,6 @@ struct RoomForgottenTests {
     /// as taken when the room's hold ends otherwise (the user joined it again from another device): the row's state
     /// decides, so the server's later refusal is shown and the conversation stays shown.
     @Test func aForgetInFlightIsNotTakenWhenTheHoldEndsOtherwise() async throws {
-        // Arrange
         let path = "/_matrix/client/v3/rooms/!room1:fabric.test/forget"
         let room = try RoomId("!room1:fabric.test")
         let open = try await OpenWindow.launch(rooms: 2) { scene, account in
@@ -93,7 +86,6 @@ struct RoomForgottenTests {
         let join =
             #"{"next_batch":"s9","rooms":{"join":{"!room1:fabric.test":{"timeline":{"events":[{"event_id":"$back:fabric.test","type":"m.room.member","state_key":"@me:fabric.test","sender":"@me:fabric.test","origin_server_ts":1700000500000,"content":{"membership":"join"}}],"limited":false}}}}}"#
 
-        // Act
         open.window.perform(.forgetConversation)
         await open.scene.transport.waitForRequests(1, .post, prefix: path)
         open.scene.transport.answerOnce(.get, AppSceneRestTests.syncPath, status: 200, body: join)
@@ -109,7 +101,6 @@ struct RoomForgottenTests {
         let told = open.scene.prompts.informations
         await open.close()
 
-        // Assert
         #expect(shownWhileInFlight == room)
         #expect(told.count == 1)
     }
@@ -118,7 +109,6 @@ struct RoomForgottenTests {
     /// refuses is followed through its real intent row: the window says why and keeps showing the conversation, rather
     /// than reading the forget as taken before the server answered.
     @Test func aRefusedForgetOfARoomWithNoHoldSaysWhy() async throws {
-        // Arrange
         let path = "/_matrix/client/v3/rooms/!room1:fabric.test/forget"
         let room = try RoomId("!room1:fabric.test")
         let open = try await OpenWindow.launch(rooms: 2) { scene, account in
@@ -131,7 +121,6 @@ struct RoomForgottenTests {
         }
         open.scene.prompts.confirmation = .confirmed
 
-        // Act
         open.window.perform(.forgetConversation)
         await open.scene.settle { open.scene.transport.count(.post, path) == 1 && !open.scene.prompts.informations.isEmpty }
         await open.commandsSettled()
@@ -139,7 +128,6 @@ struct RoomForgottenTests {
         let shown = open.session.shownRoom
         await open.close()
 
-        // Assert
         #expect(hold)
         #expect(told.count == 1)
         #expect(shown == room)

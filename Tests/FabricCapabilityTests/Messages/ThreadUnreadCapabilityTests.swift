@@ -24,7 +24,6 @@ import Testing
 struct ThreadUnreadCapabilityTests {
     @Test func sidebarCountsOnlyHighlightsInTheThreadsBadge() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let plans = try await bob.createRoom(named: "Highlight plans", members: [alice])
@@ -39,7 +38,6 @@ struct ThreadUnreadCapabilityTests {
                 session.list.displayed.first(where: { $0.id == plans })?.badge
             }
 
-            // Act
             _ = try await bob.replyInThread(of: root, latest: root, with: "A routine reply", in: plans)
             _ = try await scenario.server.sendEvent(
                 type: "m.room.message", content: ["msgtype": "m.text", "body": "A routine message"], to: plans, as: bob.account)
@@ -60,7 +58,6 @@ struct ThreadUnreadCapabilityTests {
                 badge() == .highlight(.exact(2)) && session.list.threadHighlightCount == 1
             }
 
-            // Assert
             #expect(ordinaryThreads == 0)
             #expect(channelOnlyThreads == 0)
             #expect(badge() == .highlight(.exact(2)))
@@ -72,7 +69,6 @@ struct ThreadUnreadCapabilityTests {
     /// for the thread to tuwunel and clears both.
     @Test func threadReplyFromNioShowsUnreadUntilReadInTheCard() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -85,7 +81,6 @@ struct ThreadUnreadCapabilityTests {
             try await app.settle("Bob's message in Alice's timeline") { (try? app.shownItem(root)) != nil }
             let window = try app.window
 
-            // Act
             let reply = try await bob.replyInThread(of: root, latest: root, with: "Room booked", in: room)
             try await app.settle("the root's replies bar unread") { Self.barMark(of: root, in: app) == .unread(1) }
             let bar = try #require(try Self.repliesBar(of: root, in: app))
@@ -110,7 +105,6 @@ struct ThreadUnreadCapabilityTests {
             await app.act { Self.pressTab(L10n.headerTabMessages(), in: window) }
             try await app.settle("the root's replies bar read") { Self.barMark(of: root, in: app) == .read }
 
-            // Assert
             let receipts = try await scenario.server.served(room, as: bob.account).receipts.filter { $0.user == alice.userID && $0.thread == root.rawValue }
             #expect(receipts == [CapabilityReceipt(user: alice.userID, event: reply, thread: root.rawValue)])
             #expect(barWords.hasPrefix("1 new reply"), "\(barWords)")

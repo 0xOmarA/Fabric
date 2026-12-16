@@ -51,42 +51,33 @@ struct SendKeepsRowsTests {
     /// the message in every frame, the same view from queued to sent, its text drawn in every frame, and no other row
     /// remade, configured again or drawn differently.
     @Test func sendAnsweredFirstKeepsOneRowAndTouchesNoOtherRow() async throws {
-        // Arrange
         let rig = try await SendRig.make()
 
-        // Act
         let moments = try await rig.send(order: .answerFirst)
         await rig.close()
 
-        // Assert
         Self.expectNothingElseTouched(moments, rig: rig)
     }
 
     /// The event comes back through sync, linked to the send's transaction, while the send queue's last read still has
     /// the message on its way: never the message twice, never the rows above moving up and back (owner 2026-11-17).
     @Test func sendWhoseEventReturnsFirstKeepsOneRowAndTouchesNoOtherRow() async throws {
-        // Arrange
         let rig = try await SendRig.make()
 
-        // Act
         let moments = try await rig.send(order: .eventFirst)
         await rig.close()
 
-        // Assert
         Self.expectNothingElseTouched(moments, rig: rig)
     }
 
     /// The server's answer to the send is lost: the send fails once, Try Again sends it again under the same
     /// transaction, and only the event through sync tells the queue it went. One row, one view, throughout.
     @Test func sendWhoseAnswerIsLostAndIsTriedAgainKeepsOneRow() async throws {
-        // Arrange
         let rig = try await SendRig.make()
 
-        // Act
         let moments = try await rig.send(order: .answerLostThenTriedAgain)
         await rig.close()
 
-        // Assert
         Self.expectNothingElseTouched(moments, rig: rig)
     }
 
@@ -94,14 +85,11 @@ struct SendKeepsRowsTests {
     /// arrives unlinked while the send is on its way, and the store links them only when the answer arrives. The send's
     /// row stands for the event until then: never the message twice, never its row made again.
     @Test func sendOnAServerWithoutTheTransactionHintKeepsOneRow() async throws {
-        // Arrange
         let rig = try await SendRig.make()
 
-        // Act
         let moments = try await rig.send(order: .serverWithoutTheTransactionHint)
         await rig.close()
 
-        // Assert
         Self.expectNothingElseTouched(moments, rig: rig)
     }
 
@@ -109,14 +97,11 @@ struct SendKeepsRowsTests {
     /// gone while the window's read of that commit is still running. The row stays, as sent, until the window shows the
     /// event under the same name; it never leaves the list for a frame.
     @Test func sendWhoseQueueReadLandsBeforeTheWindowsKeepsOneRow() async throws {
-        // Arrange
         let rig = try await SendRig.make()
 
-        // Act
         let moments = try await rig.send(order: .queueReadFirst)
         await rig.close()
 
-        // Assert
         Self.expectNothingElseTouched(moments, rig: rig)
     }
 
@@ -124,15 +109,12 @@ struct SendKeepsRowsTests {
     /// event first: the same list controller, the same rules (one row from queued to sent, the other replies untouched).
     @Test(arguments: [SendRig.Order.answerFirst, .eventFirst, .answerLostThenTriedAgain])
     func replyInTheThreadCardUpdatesTheDividerAndTouchesNoOtherReply(_ order: SendRig.Order) async throws {
-        // Arrange
         let rig = try await SendRig.make(thread: true)
 
-        // Act
         let moments = try await rig.send(order: order)
         let counts = rig.threadCounts
         await rig.close()
 
-        // Assert
         Self.expectNothingElseTouched(moments, rig: rig)
         let sent = RowInteractionsLayout.repliesText(.exact(31))
         let failed = RowInteractionsLayout.repliesText(.exact(30))

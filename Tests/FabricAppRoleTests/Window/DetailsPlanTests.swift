@@ -32,7 +32,6 @@ struct DetailsPlanTests {
     /// Shared Conversations says the list is empty only when the completed read can establish it.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func sharedConversationsDistinguishWaitingPartialAndEmpty(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 400, height: 300)
         let waiting = DetailsPlan.sharedCards([], server: .loading(total: nil), caption: .thisMacOnly)
         let partial = DetailsPlan.sharedCards([], server: .notServed, caption: .thisMacOnly)
@@ -43,7 +42,6 @@ struct DetailsPlanTests {
         let page = try #require(details.cards)
         page.frame.size = size
 
-        // Act
         let blankBeforeDelay = page.loadingRow == nil
         page.showLoadingRow(true)
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in page })
@@ -55,7 +53,6 @@ struct DetailsPlanTests {
         page.show(failed)
         let remoteFailed = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in page })
 
-        // Assert
         #expect(blankBeforeDelay && waiting.isEmpty)
         #expect(bitmap.pixelsHigh == 600)
         #expect(localOnly.pixelsHigh == 600 && remoteFailed.pixelsHigh == 600)
@@ -71,21 +68,18 @@ struct DetailsPlanTests {
     /// The user's own page offers Set a status where a status can be kept and edits only the fields the server lets
     /// them change; another person's page offers Message and neither.
     @Test func ownPageOffersStatusAndTheEditsTheServerAllows() {
-        // Arrange
         let advertised = Knowledge<SupportedVersions>.known(SupportedVersions(versions: ["v1.1", "v1.16"]))
         let managed = ServerCapabilities(profileFields: ProfileFieldsCapability(enabled: true, allowed: ["avatar_url"]))
         let nameManaged = AccountCapabilities(
             access: .member, versions: advertised,
             policy: AccountManagementPolicy(versions: advertised, capabilities: .known(managed), authMetadata: .confirmedAbsent))
 
-        // Act
         let own = DetailsPlan.personPage(of: Self.me, name: "Me", own: Self.me, account: Self.account())
         let noStatus = DetailsPlan.personPage(of: Self.me, name: "Me", own: Self.me, account: Self.account(), statusOffered: false)
         let guest = DetailsPlan.personPage(of: Self.me, name: "Me", own: Self.me, account: Self.account(.guest))
         let photoOnly = DetailsPlan.personPage(of: Self.me, name: "Me", own: Self.me, account: nameManaged)
         let other = DetailsPlan.personPage(of: Self.alice, name: "Alice", own: Self.me, account: Self.account())
 
-        // Assert
         #expect(own.buttons == [.setStatus, .overflow] && own.edits == [.name, .photo])
         #expect(noStatus.buttons == [.overflow])
         #expect(!guest.buttons.contains(.setStatus))
@@ -139,7 +133,6 @@ struct DetailsPlanTests {
     /// size (DESIGN 3.11.8: above ten people the composer says nothing of them), and the row lists them in the Members tab;
     /// with nobody to count, and in a room the account is not joined to, there is no such row.
     @Test func encryptionPageCountsThePeopleWithUnverifiedDevices() throws {
-        // Arrange
         let base = try Self.facts(power: 0)
         let encrypted = { (membership: DetailsMembership) in
             DetailsRoomFacts(
@@ -147,13 +140,11 @@ struct DetailsPlanTests {
                 joinedCount: 40, keySharing: DetailsKeySharingState(account: .unverifiedPeople, room: nil))
         }
 
-        // Act
         let twelve = DetailsPlan.encryptionCards(facts: encrypted(.joined), account: Self.account(), unverifiedPeople: 12)
         let one = DetailsPlan.encryptionCards(facts: encrypted(.joined), account: Self.account(), unverifiedPeople: 1)
         let none = DetailsPlan.encryptionCards(facts: encrypted(.joined), account: Self.account(), unverifiedPeople: 0)
         let held = DetailsPlan.encryptionCards(facts: encrypted(.held), account: Self.account(), unverifiedPeople: 12)
 
-        // Assert
         guard case .disclosure(let row) = twelve.last?.rows.last else {
             Issue.record("the page's last row is not the count: \(String(describing: twelve.last?.rows))")
             return
@@ -170,7 +161,6 @@ struct DetailsPlanTests {
     /// override chosen and its effect under it, then what widening the choice opens (the last week's messages); a held
     /// room's page leaves the key sharing card out, and an unencrypted room has no page.
     @Test func encryptionPageOffersKeySharingWhileJoined() throws {
-        // Arrange
         let base = try Self.facts(power: 0)
         let encrypted = { (membership: DetailsMembership) in
             DetailsRoomFacts(
@@ -178,7 +168,6 @@ struct DetailsPlanTests {
                 joinedCount: 2, keySharing: DetailsKeySharingState(account: .unverifiedPeople, room: .verifiedPeople))
         }
 
-        // Act
         let joined = DetailsPlan.encryptionCards(facts: encrypted(.joined), account: Self.account())
         let held = DetailsPlan.encryptionCards(facts: encrypted(.held), account: Self.account())
         let plain = DetailsPlan.encryptionCards(facts: base, account: Self.account())
@@ -186,7 +175,6 @@ struct DetailsPlanTests {
             if case .choice(let choice) = row { choice } else { nil }
         }.first
 
-        // Assert
         #expect(
             Self.titles(joined) == [
                 L10n.detailsEncrypted(), "\(L10n.detailsEncryptedExplanation()) \(L10n.detailsSharedHistoryExplanation())", L10n.detailsSendKeysTo(),
@@ -210,11 +198,9 @@ struct DetailsPlanTests {
     /// The fourth choice (EI 1.18): the stored `allDevices` reads as Everyone, which the menu lists first and whose line
     /// under it says its risk, and choosing Everyone writes `allDevices`; every other choice keeps its own policy both ways.
     @Test func everyoneIsEveryDeviceAndSaysItsRisk() throws {
-        // Arrange
         let base = try Self.facts(power: 0)
         let stored = SharingPolicySettings(account: .notChosen, room: .overrides(.allDevices))
 
-        // Act
         let state = DetailsKeySharingState(stored)
         let facts = DetailsRoomFacts(
             topic: "", alias: nil, encryption: .encrypted(historyShared: false), capabilities: base.capabilities, isSpace: false, membership: .joined,
@@ -224,7 +210,6 @@ struct DetailsPlanTests {
             DetailsKeySharingState.policy(DetailsKeySharingState(SharingPolicySettings(account: .chosen(policy), room: .inheritsAccount)).account)
         }
 
-        // Assert
         #expect(state == DetailsKeySharingState(account: .everyone, room: .everyone))
         #expect(DetailsKeySharing.allCases.first == .everyone)
         #expect(DetailsKeySharingState.policy(.everyone) == .allDevices)
@@ -235,10 +220,8 @@ struct DetailsPlanTests {
     /// A person whose server lists some of their devices wrongly (EI 1.14): their page says how many, as a row with
     /// nothing to press, beside Verify; one device reads in the singular, and a person with none has no such row.
     @Test func aPersonsPageCountsTheDevicesTheirServerListsWronglyWithNothingToPress() {
-        // Arrange
         let account = Self.account()
 
-        // Act
         let two = DetailsPlan.personCards(name: "Bob", account: account, trust: PersonTrust(standing: .unverified, wronglyListed: 2))
         let one = DetailsPlan.personCards(name: "Bob", account: account, trust: PersonTrust(standing: .verified, wronglyListed: 1))
         let none = DetailsPlan.personCards(name: "Bob", account: account, trust: PersonTrust(standing: .unverified))
@@ -246,7 +229,6 @@ struct DetailsPlanTests {
             if case .staticValue(_, let title, _) = row { title == L10n.detailsWronglyListedMany(count: 2) } else { false }
         }
 
-        // Assert
         #expect(Self.titles(two).contains(L10n.detailsWronglyListedMany(count: 2)))
         #expect(rows.count == 1)
         #expect(Self.titles(one).contains(L10n.detailsWronglyListedOne()))
@@ -257,11 +239,9 @@ struct DetailsPlanTests {
     /// so above Verify…, with the warning shield and nothing to press; a person whose identity never changed has no such row
     /// (the composer and the timeline say it too; the page said nothing, so a broken verification read as never verified).
     @Test func aPersonsPageSaysTheirIdentityChanged() {
-        // Arrange
         let account = Self.account()
         let changed = L10n.detailsIdentityChanged(name: UserText("Bob"))
 
-        // Act
         let broken = DetailsPlan.personCards(name: "Bob", account: account, trust: PersonTrust(standing: .verificationBroken))
         let unacknowledged = DetailsPlan.personCards(name: "Bob", account: account, trust: PersonTrust(standing: .changed))
         let unverified = DetailsPlan.personCards(name: "Bob", account: account, trust: PersonTrust(standing: .unverified))
@@ -270,7 +250,6 @@ struct DetailsPlanTests {
             if case .staticValue(.exclamationmarkShield, let title, nil) = row { title == changed } else { false }
         }
 
-        // Assert
         #expect(rows.count == 1)
         #expect(Array(Self.titles(broken).prefix(2)) == [changed, L10n.detailsVerifyPerson(name: UserText("Bob"))])
         #expect(Self.titles(unacknowledged).first == changed)
@@ -281,11 +260,9 @@ struct DetailsPlanTests {
     /// switches say so; Show Joins and Leaves is no row of the details any more (the Activity row took its place, DESIGN
     /// 3.8.8.5).
     @Test func switchRowsShowTheConversationsValues() throws {
-        // Arrange
         let facts = try Self.facts(power: 0)
         let off = DetailsSwitches(readReceipts: false, joinsAndLeaves: false)
 
-        // Act
         let sheet = DetailsPlan.sheet(name: "Design Review", room: Self.room, facts: facts, access: .restricted, account: Self.account(), isGroup: false, members: nil, switches: off)
         let panel = DetailsPlan.profile(of: Self.alice, name: "Alice", facts: facts, account: Self.account(), switches: off)
         let values = { (cards: [DetailsCard]) in
@@ -294,7 +271,6 @@ struct DetailsPlanTests {
             }
         }
 
-        // Assert
         #expect(values(sheet.about) == [false])
         #expect(values(panel.cards) == [false])
     }
@@ -302,17 +278,14 @@ struct DetailsPlanTests {
     /// Ledger A116: Leave conversation, the About tab's one destructive action, closes the tab in a card of its own after
     /// Report, with a topic or without one, never under the name and topic nearest the tabs.
     @Test func leaveClosesAboutInACardOfItsOwn() throws {
-        // Arrange
         let bare = try Self.facts(power: 0)
         let withTopic = DetailsRoomFacts(
             topic: "Launch planning", alias: nil, encryption: .unencrypted, capabilities: bare.capabilities, isSpace: false, membership: .joined,
             joinedCount: 2, favourite: false, notifications: nil)
         let leave = L10n.detailsLeave()
 
-        // Act
         let layouts = [Self.sheet(bare).about, Self.sheet(withTopic).about].map { cards in cards.map { Self.titles([$0]) } }
 
-        // Assert
         for cards in layouts {
             #expect(cards.count > 2 && cards.last == [leave], "\(cards)")
             #expect(!cards.dropLast().joined().contains(leave), "\(cards)")
@@ -323,11 +296,9 @@ struct DetailsPlanTests {
     /// The Name row's Edit link shows only where the user may change the name or the photo (`m.room.name` at 50 here):
     /// absent at power 0, present at 50, and absent again for a guest on a server older than v1.2 (3.13.6).
     @Test func changeNameHiddenWhenNameStateDenied() throws {
-        // Arrange
         let below = try Self.facts(power: 0)
         let reaching = try Self.facts(power: 50)
 
-        // Act
         let link = { (content: DetailsSheetContent) -> DetailsCommand? in
             guard case .label(let name) = content.about.first?.rows.first else {
                 return nil
@@ -338,7 +309,6 @@ struct DetailsPlanTests {
         let allowed = link(Self.sheet(reaching))
         let oldGuest = link(Self.sheet(reaching, account: Self.account(.guest, version: "v1.1")))
 
-        // Assert
         #expect(denied == nil)
         #expect(allowed == .editName)
         #expect(oldGuest == nil)
@@ -347,7 +317,6 @@ struct DetailsPlanTests {
     /// Add People (the Members tab's first row) needs the room's `invite` level: absent at power 0 with `invite` at 50,
     /// present at 50; a guest on v1.1 never gets it.
     @Test func addCellNeedsTheInviteLevel() throws {
-        // Arrange
         let below = try Self.facts(power: 0)
         let reaching = try Self.facts(power: 50)
         let rows = { (canInvite: Bool) in
@@ -355,12 +324,10 @@ struct DetailsPlanTests {
                 of: .loading, facts: DetailsMemberFacts(own: Self.me, canInvite: canInvite, capabilities: reaching.capabilities))
         }
 
-        // Act
         let denied = DetailsPlan.canInvite(facts: below, account: Self.account())
         let allowed = DetailsPlan.canInvite(facts: reaching, account: Self.account())
         let oldGuest = DetailsPlan.canInvite(facts: reaching, account: Self.account(.guest, version: "v1.1"))
 
-        // Assert
         #expect(!denied)
         #expect(allowed)
         #expect(!oldGuest)
@@ -370,15 +337,12 @@ struct DetailsPlanTests {
 
     /// A space's Invite People… shows where the user's power reaches its `invite` level and not below.
     @Test func spaceInvitePeopleNeedsTheInviteLevel() throws {
-        // Arrange
         let below = try Self.facts(power: 0, isSpace: true)
         let reaching = try Self.facts(power: 50, isSpace: true)
 
-        // Act
         let denied = Self.titles(Self.sheet(below).about)
         let allowed = Self.titles(Self.sheet(reaching).about)
 
-        // Assert
         #expect(!denied.contains(L10n.detailsInvitePeople()))
         #expect(allowed.contains(L10n.detailsInvitePeople()))
     }
@@ -386,14 +350,11 @@ struct DetailsPlanTests {
     /// A space's Browse Conversations is a full account's (the space hierarchy, ES 1.4.7): absent for a guest, present
     /// for a member.
     @Test func browseConversationsAbsentForGuests() throws {
-        // Arrange
         let space = try Self.facts(power: 0, isSpace: true)
 
-        // Act
         let guest = Self.titles(Self.sheet(space, account: Self.account(.guest)).about)
         let member = Self.titles(Self.sheet(space).about)
 
-        // Assert
         #expect(!guest.contains(L10n.detailsBrowseConversations()))
         #expect(member.contains(L10n.detailsBrowseConversations()))
     }
@@ -401,15 +362,12 @@ struct DetailsPlanTests {
     /// A space's Add Conversations… shows where the user may send `m.space.child` (100 here): to an admin, not to a
     /// moderator.
     @Test func spaceInfoOffersAddConversationsToAdmins() throws {
-        // Arrange
         let moderator = try Self.facts(power: 50, isSpace: true)
         let admin = try Self.facts(power: 100, isSpace: true)
 
-        // Act
         let moderatorRows = Self.titles(Self.sheet(moderator).about)
         let adminRows = Self.titles(Self.sheet(admin).about)
 
-        // Assert
         #expect(!moderatorRows.contains(L10n.detailsAddConversations()))
         #expect(adminRows.contains(L10n.detailsAddConversations()))
     }
@@ -417,17 +375,14 @@ struct DetailsPlanTests {
     /// For a guest the sheet's notification pill, the Person kind's Notifications row and Send Read Receipts are absent
     /// (per-room notification levels and receipts need a full account, ES 1.4.7); a member has all three.
     @Test func notificationLevelAndReceiptsAbsentForGuests() throws {
-        // Arrange
         let room = try Self.facts(power: 0)
         let guest = Self.account(.guest)
 
-        // Act
         let guestSheet = Self.sheet(room, account: guest)
         let memberSheet = Self.sheet(room)
         let guestPanel = DetailsPlan.profile(of: Self.alice, name: "Alice", facts: room, account: guest)
         let memberPanel = DetailsPlan.profile(of: Self.alice, name: "Alice", facts: room, account: Self.account())
 
-        // Assert
         #expect(guestSheet.notifications == nil)
         #expect(!Self.titles(guestSheet.about).contains(L10n.detailsSendReadReceipts()))
         #expect(!Self.titles(guestPanel.cards).contains(L10n.detailsNotifications()))
@@ -445,7 +400,6 @@ struct DetailsPlanTests {
     /// rule still reads Hide Alerts with mentions notifying; a notifying room rule over a mentions-only default reads
     /// Notify for Every Message, which only that default offers.
     @Test func notificationLevelFollowsTheRoomsRules() throws {
-        // Arrange
         let state = { (setting: RoomNotificationSetting, base: RoomDefaultLevel) in
             DetailsPlan.notifications(RoomNotificationState(room: Self.room, setting: setting, defaultLevel: base))
         }
@@ -454,7 +408,6 @@ struct DetailsPlanTests {
             return menu.items.first { $0.title == L10n.detailsHideAlerts() }?.subtitle
         }
 
-        // Act
         let plain = state(.defaultSetting, .everyMessage)
         let roomRule = state(.mentionsAndKeywords, .everyMessage)
         let quietRule = state(.mentionsAndKeywords, .mentionsAndKeywordsOnly)
@@ -463,7 +416,6 @@ struct DetailsPlanTests {
         let lifted = state(.allMessages, .mentionsAndKeywordsOnly)
         let sheet = Self.sheet(try Self.facts(power: 0, notifications: RoomNotificationState(room: Self.room, setting: .mute, defaultLevel: .everyMessage)))
 
-        // Assert
         #expect(plain.level == .defaultLevel(.everyMessage))
         #expect(subtitle(plain) == L10n.detailsHideAlertsNothingSubtitle())
         #expect(roomRule.level.title == L10n.detailsLevelMentions(), "\(roomRule.level)")
@@ -487,16 +439,13 @@ struct DetailsPlanTests {
     /// The favourite pill reads the room's tag: the filled star on a favourite, the outlined one otherwise, none over a
     /// conversation the user left or for a guest.
     @Test func favouritePillFollowsTheTag() throws {
-        // Arrange
         let account = Self.account()
 
-        // Act
         let on = Self.sheet(try Self.facts(power: 0, favourite: true), account: account).star
         let off = Self.sheet(try Self.facts(power: 0, favourite: false), account: account).star
         let held = Self.sheet(try Self.facts(power: 0, membership: .held, favourite: true), account: account).star
         let guest = Self.sheet(try Self.facts(power: 0, favourite: true), account: Self.account(.guest)).star
 
-        // Assert
         #expect(on == .on)
         #expect(off == .off)
         #expect(held == .absent)
@@ -507,14 +456,12 @@ struct DetailsPlanTests {
     /// space join without an invitation), the padlock for every other rule, alike in the title, the About tab's Name and
     /// the Settings tab's Name.
     @Test func oneJoinRuleGlyphInTheTitleAboutAndSettings() throws {
-        // Arrange
         let facts = try Self.facts(power: 100)
         let rules: [(wire: String, rule: RoomJoinRule)] = [
             ("public", .publicRoom), ("restricted", .restricted([Self.room])), ("invite", .invite), ("knock", .knock),
             ("knock_restricted", .knockRestricted([Self.room])), ("private", .unrecognised("private")),
         ]
 
-        // Act
         let shown = rules.map { wire, rule in
             let sheet = DetailsPlan.sheet(
                 name: "Design Review", room: Self.room, facts: facts, access: StoredRoomAccess(joinRule: wire), account: Self.account(), isGroup: false,
@@ -530,7 +477,6 @@ struct DetailsPlanTests {
             return (wire, title, about, DetailsValueGlyph(joinRule: rule))
         }
 
-        // Assert
         for (wire, title, about, settings) in shown {
             #expect(title == settings, "\(wire): the title's glyph")
             #expect(about == settings, "\(wire): the About tab's Name glyph")
@@ -541,15 +487,12 @@ struct DetailsPlanTests {
     /// The profile panel and the person page show the presence line and status message they are given under the name,
     /// as Slack's profile shows them; without a report they show neither.
     @Test func profilesShowPresenceAndStatus() throws {
-        // Arrange
         let room = try Self.facts(power: 0)
 
-        // Act
         let panel = DetailsPlan.profile(of: Self.alice, name: "Alice", facts: room, account: Self.account(), presence: .online, status: "In a meeting")
         let page = DetailsPlan.personPage(of: Self.alice, name: "Alice", own: Self.me, account: Self.account(), presence: .away, status: "Lunch")
         let quiet = DetailsPlan.personPage(of: Self.alice, name: "Alice", own: Self.me, account: Self.account())
 
-        // Assert
         #expect(panel.presence == .online)
         #expect(panel.status == "In a meeting")
         #expect(page.presence == .away)
@@ -560,11 +503,9 @@ struct DetailsPlanTests {
     /// A delivered photo takes the monogram's place: the profile panel's and the person page's photo, and the Name row's
     /// and a group's title avatar; without one each keeps its monogram.
     @Test func photosReplaceTheMonograms() throws {
-        // Arrange
         let photo = try #require(DetailsPlanTests.image())
         let room = try Self.facts(power: 0)
 
-        // Act
         let panel = DetailsPlan.profile(of: Self.alice, name: "Alice", facts: room, account: Self.account(), photo: photo).photo
         let bare = DetailsPlan.profile(of: Self.alice, name: "Alice", facts: room, account: Self.account()).photo
         let page = DetailsPlan.personPage(of: Self.alice, name: "Alice", own: Self.me, account: Self.account(), photo: photo).photo
@@ -577,7 +518,6 @@ struct DetailsPlanTests {
             nameRow = nil
         }
 
-        // Assert
         #expect(panel == .photo(photo))
         #expect(bare == .defaultAvatar(userID: Self.alice))
         #expect(page == .photo(photo))
@@ -589,7 +529,6 @@ struct DetailsPlanTests {
     /// where the header's is, Join while a call rings for the user; a conversation the user left has none whatever the
     /// state.
     @Test func profileCallTakesTheHeadersCallState() throws {
-        // Arrange
         let joined = try Self.facts(power: 0)
         let held = try Self.facts(power: 0, membership: .held)
         let ringing = CallToolbarItem.join(JoinItem(purpose: .answer, enablement: .enabled))
@@ -597,14 +536,12 @@ struct DetailsPlanTests {
             DetailsPlan.profile(of: Self.alice, name: "Alice", facts: facts, account: Self.account(), call: call).buttons
         }
 
-        // Act
         let none = buttons(joined, .hidden)
         let ready = buttons(joined, .menu(.enabled))
         let refused = buttons(joined, .menu(.disabled))
         let answer = buttons(joined, ringing)
         let left = buttons(held, .menu(.enabled))
 
-        // Assert
         #expect(none == [.overflow])
         #expect(ready == [.call(.menu(.enabled)), .overflow])
         #expect(refused == [.call(.menu(.disabled)), .overflow])
@@ -629,7 +566,6 @@ struct DetailsTopicTextTests {
     /// "Launch Oct 14 <strong>on track</strong> <em>runbook</em>" shows its words with "on track" bold and "runbook"
     /// italic; a topic with no HTML rendering shows its plain text with no runs.
     @Test func topicKeepsItsHTMLRenderingsBoldAndItalicRuns() throws {
-        // Arrange
         let rich = RoomTopicContent(
             topic: "Launch Oct 14 on track runbook",
             richTopic: TopicBlock(text: [
@@ -638,11 +574,9 @@ struct DetailsTopicTextTests {
             ]))
         let plain = RoomTopicContent(topic: "Launch Oct 14 on track runbook")
 
-        // Act
         let shown = DetailsTopicText.text(of: rich)
         let bare = DetailsTopicText.text(of: plain)
 
-        // Assert
         let words = shown.text as NSString
         #expect(shown.text == "Launch Oct 14 on track runbook")
         #expect(shown.emphasis == [
@@ -656,17 +590,14 @@ struct DetailsTopicTextTests {
     /// A spoiler in the topic's HTML rendering stays hidden: the About card shows the previews' word for it, never its
     /// words, and the runs around it keep their places.
     @Test func topicSpoilerStaysHidden() {
-        // Arrange
         let rich = RoomTopicContent(
             topic: "Ending [Spoiler] soon",
             richTopic: TopicBlock(text: [
                 TextContentBlock(mimeType: "text/html", body: "Ending <span data-mx-spoiler>the butler did it</span> <b>soon</b>"),
             ]))
 
-        // Act
         let shown = DetailsTopicText.text(of: rich)
 
-        // Assert
         #expect(!shown.text.contains("butler"), "\(shown.text)")
         #expect(shown.text == "Ending \(L10n.a11ySpoiler()) soon")
         let words = shown.text as NSString
@@ -678,14 +609,11 @@ struct DetailsTopicTextTests {
     /// "y" italic. (HTML's own leading spaces never reach the topic: the content pipeline drops them; a no-break space and
     /// a line break are the whitespace it keeps.)
     @Test func topicStartingWithWhitespaceKeepsItsRuns() {
-        // Arrange
         let bodies = ["&nbsp;<b>x</b> and <i>y</i>", "<br><b>x</b> and <i>y</i>", " <b>x</b> and <i>y</i>"]
         let topics = bodies.map { RoomTopicContent(topic: "x and y", richTopic: TopicBlock(text: [TextContentBlock(mimeType: "text/html", body: $0)])) }
 
-        // Act
         let shown = topics.map(DetailsTopicText.text(of:))
 
-        // Assert
         let runs = [DetailsEmphasis(location: 0, length: 1, bold: true, italic: false), DetailsEmphasis(location: 6, length: 1, bold: false, italic: true)]
         for (body, topic) in zip(bodies, shown) {
             #expect(topic.text == "x and y", "\(body)")

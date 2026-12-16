@@ -15,11 +15,9 @@ extension FormsRenders {
     /// dark in the conversation card: the title, "on example.org" and the address band, with skeleton rows where the
     /// list will be and nothing else; the model is searching and has listed nothing.
     @Test func directoryFirstReadRendersItsLoadingRows() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "forms")
         let held = HeldReportCalls()
 
-        // Act
         let run = try await DesignScene.run(seeding: ShellRenders.parts) { scene, _ in
             let window = try #require(scene.composition.window)
             let access = AccountCapabilities(access: .member, versions: .unknown(.notYetLoaded))
@@ -44,7 +42,6 @@ extension FormsRenders {
             return (outputs, state)
         }
 
-        // Assert
         let (outputs, state) = run.value
         #expect(outputs.count == RenderSet.a.appearances.count)
         #expect(state.activity == .searching && state.rooms.isEmpty, "\(state.activity)")

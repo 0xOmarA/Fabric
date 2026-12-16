@@ -28,19 +28,16 @@ struct ReauthenticationOnSSOCapabilityTests {
     /// the phone at tuwunel (its token is refused) and from the card.
     @Test func signingOutAnotherDeviceConfirmsThroughSingleSignOn() async throws {
         try await Self.run { scenario, app, ada, _ in
-            // Arrange
             let phone = try await SingleSignOnAccount.signInElsewhere(ada, on: scenario)
             let pane = try await app.devicesPane()
             try await app.settle("Ada's phone in the card") { app.listedDevices(pane).contains { $0.id == phone.deviceID } }
 
-            // Act
             await app.act { pane.requestSignOut(of: [phone.deviceID]) }
             await app.act { pane.confirmSignOut() }
             let confirmed = try await app.confirmThroughSingleSignOn(as: ada)
             try await app.settle("the phone gone from the card") { !app.listedDevices(pane).contains { $0.id == phone.deviceID } }
             let token = try await scenario.server.whoami(token: phone.accessToken)
 
-            // Assert
             Self.expectSingleSignOnAsked(confirmed)
             #expect(token == .refused(status: 401, errcode: "M_UNKNOWN_TOKEN"))
         }
@@ -51,14 +48,11 @@ struct ReauthenticationOnSSOCapabilityTests {
     /// rather than a control the server cannot honour.
     @Test func changingThePasswordIsNotOfferedWhereThePasswordLoginIsOff() async throws {
         try await Self.run { _, app, _, _ in
-            // Arrange
             let form = try await app.openAccountInformation()
 
-            // Act
             try await app.settle("the password row known") { form.facts.password != .unknown }
             let offer = form.facts.password
 
-            // Assert
             #expect(offer != .change, "\(String(describing: offer))")
         }
     }
@@ -67,21 +61,18 @@ struct ReauthenticationOnSSOCapabilityTests {
     /// token is refused) and the window goes back to signing in.
     @Test func deactivatingConfirmsThroughSingleSignOn() async throws {
         try await Self.run { scenario, app, ada, _ in
-            // Arrange
             let phone = try await SingleSignOnAccount.signInElsewhere(ada, on: scenario)
             let form = try await app.openAccountInformation()
             try await app.settle("Deactivate Account… offered") { form.facts.deactivate }
             await app.perform(.deactivate, on: form)
             try await app.settle("the consent") { if case .asking = form.departureSheet { true } else { false } }
 
-            // Act
             await app.perform(.confirmDeparture(.deactivate, erase: false), on: form)
             let confirmed = try await app.confirmThroughSingleSignOn(as: ada)
             let composition = app.composition
             try await app.settle("the sign-in after the deactivation") { composition.window?.session == nil && composition.signIn != nil }
             let token = try await scenario.server.whoami(token: phone.accessToken)
 
-            // Assert
             Self.expectSingleSignOnAsked(confirmed)
             #expect(token == .refused(status: 401, errcode: "M_UNKNOWN_TOKEN"))
         }
@@ -91,14 +82,12 @@ struct ReauthenticationOnSSOCapabilityTests {
     /// Done a new master key is published and this Mac is verified by it.
     @Test func resettingTheIdentityConfirmsThroughSingleSignOn() async throws {
         try await Self.run { scenario, app, ada, _ in
-            // Arrange
             let reader = try await SingleSignOnAccount.signInElsewhere(ada, on: scenario)
             try await app.settle(identity: "This Mac verified by its own identity") { $0 == .verified }
             let mac = try app.device
             let before = try #require(try await scenario.server.publishedKeys(of: reader.userID, device: mac, as: reader).master)
             let actions = try app.session.settings.securityActions
 
-            // Act
             await app.act { actions.begin(.resetIdentity) }
             if case .confirming = actions.state {
                 await app.act { actions.confirm() }
@@ -108,7 +97,6 @@ struct ReauthenticationOnSSOCapabilityTests {
             try await app.settle(identity: "This Mac verified by the new identity") { $0 == .verified }
             let after = try await scenario.server.publishedKeys(of: reader.userID, device: mac, as: reader)
 
-            // Assert
             Self.expectSingleSignOnAsked(confirmed)
             #expect(after.master?.key != before.key)
             #expect(after.deviceSignedBySelfSigning)
@@ -119,13 +107,11 @@ struct ReauthenticationOnSSOCapabilityTests {
     /// shows the code.
     @Test func aSignInCodeConfirmsThroughSingleSignOn() async throws {
         try await Self.run { _, app, ada, _ in
-            // Arrange
             let tokens = try app.session.settings.loginTokens
             try await app.settle("Sign in another device offered") { tokens.offered }
 
             let stages = try app.session.settings.stages
 
-            // Act
             await app.act { tokens.generate() }
             try await app.settle("the sheet asks or the request ended") {
                 if case .asking = stages.state { return true }
@@ -138,7 +124,6 @@ struct ReauthenticationOnSSOCapabilityTests {
             let confirmed = try await app.confirmThroughSingleSignOn(as: ada)
             try await app.settle("the code shown") { if case .showing = tokens.state.activity { true } else { false } }
 
-            // Assert
             Self.expectSingleSignOnAsked(confirmed)
         }
     }
@@ -152,7 +137,6 @@ extension ReauthenticationOnSSOCapabilityTests {
     /// none), and Google, finished in the sheet as Ada, resumes the same device.
     @Test func aSessionTheServerEndedSignsInAgainThroughGoogleNotAPassword() async throws {
         try await Self.run { _, app, ada, sheet in
-            // Arrange
             let key = try app.session.surface.account.key
             let device = try app.device
             let registry = try #require(app.composition.process?.registry)
@@ -174,7 +158,6 @@ extension ReauthenticationOnSSOCapabilityTests {
             let google = try #require(model.options.singleSignOn.first)
             let opened = sheet.opened.count
 
-            // Act
             await app.act { model.reauthenticate(singleSignOn: google) }
             try await app.settle("the browser sheet for signing in again") { sheet.isOpen && sheet.opened.count > opened }
             let callback = try await StandInBrowser().run(try sheet.openAddress(), choosing: .account(ada)).callback()
@@ -182,7 +165,6 @@ extension ReauthenticationOnSSOCapabilityTests {
             try await app.settle("the session resumed") { model.state == .resumed }
             let row = try await registry.account(key)
 
-            // Assert
             #expect(!model.options.password)
             #expect(model.options.singleSignOn.count == 1)
             guard case .found(let resumed) = row else {

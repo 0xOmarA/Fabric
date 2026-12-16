@@ -36,7 +36,6 @@ struct ShellAccessibilityNamesTests {
     /// field and Help are the toolbar's own elements under their names. The toolbar hidden and shown again builds the
     /// item and its viewer anew, and the new viewer is out of the tree too.
     @Test func toolbarBandControlsAreTheToolbarsOwnElements() throws {
-        // Arrange
         let window = ShellWindow(size: NSSize(width: 1_440, height: 900))
         window.isReleasedWhenClosed = false
         let toolbar = MainToolbar()
@@ -55,7 +54,6 @@ struct ShellAccessibilityNamesTests {
             TestViews.all(in: frame).filter { NSStringFromClass(type(of: $0)) == "NSToolbarView" }.flatMap { Self.elements(under: $0) }
         }
 
-        // Act
         settle()
         let first = viewers()
         let report = AccessibilityAudit.audit(frame)
@@ -67,7 +65,6 @@ struct ShellAccessibilityNamesTests {
         let rebuilt = viewers()
         let rebuiltFindings = AccessibilityAudit.audit(frame).findings.filter { finding in finding.path.contains { $0.hasPrefix("NSToolbar") } }
 
-        // Assert
         #expect(window.isVisible == false)
         #expect(first.count == 1 && rebuilt.count == 1)
         #expect(first.allSatisfy { !$0.isAccessibilityElement() })
@@ -83,7 +80,6 @@ struct ShellAccessibilityNamesTests {
     /// heading named for the conversation (no second heading in the plain name's place), and a header that shows the
     /// invite after the room reads it as the invite's.
     @Test func plainHeaderTitleIsTheConversationsHeading() throws {
-        // Arrange
         let invite = ConversationHeaderContent(
             name: "Free Crypto", kind: .publicRoom, star: .absent, notEncrypted: true, members: nil, alerts: .alerting,
             tabs: .messagesOnly, conversation: "!invite", details: .none, find: false)
@@ -101,7 +97,6 @@ struct ShellAccessibilityNamesTests {
         let joined = header(showing: room)
         let switched = header(showing: room)
 
-        // Act
         switched.show(invite)
         switched.layoutSubtreeIfNeeded()
         let headings = { (header: ConversationHeaderView) in
@@ -115,7 +110,6 @@ struct ShellAccessibilityNamesTests {
             }
         }
 
-        // Assert
         #expect(headings(invited) == ["Free Crypto"])
         #expect(roleless(invited).isEmpty, "\(roleless(invited))")
         #expect(headings(joined) == ["design-review"])

@@ -17,7 +17,6 @@ struct SecurityModelTests {
     /// once the stream streams and the account data names a described default key, the same model shows recovery
     /// configured without being rebuilt.
     @Test func recoveryIsNotClaimedBeforeAccountDataLoadsAndReadsConfiguredAfter() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let frames = TestFrames()
         let own = OwnDevice(user: PresentationStore.me, device: try DeviceId("SECURITY"), account: PresentationStore.account)
@@ -25,7 +24,6 @@ struct SecurityModelTests {
         await frames.run { security.statistics.applications == 1 }
         let before = security.overview
 
-        // Act
         try await store.write { txn throws(StoreFailure) in
             try txn.execute(SecurityPositionWrite.streaming, NoBindings(), effect: .bookkeeping)
             try txn.execute(
@@ -37,7 +35,6 @@ struct SecurityModelTests {
         }
         await frames.run { security.statistics.applications == 2 }
 
-        // Assert
         #expect(before?.identity == .loading)
         #expect(before?.recovery == .notLoaded)
         #expect(before?.flows == [])
@@ -50,7 +47,6 @@ struct SecurityModelTests {
     /// a room key stored as a key-sharing channel stores it (an ordinary session write, nothing else in the commit) wakes
     /// the overview, which then reads one key left; the choice turned `disabled` reads not backing up.
     @Test func overviewReadsTheStoredBackupChoiceAndTheKeysLeft() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let frames = TestFrames()
         let own = OwnDevice(user: PresentationStore.me, device: try DeviceId("SECURITY"), account: PresentationStore.account)
@@ -68,7 +64,6 @@ struct SecurityModelTests {
         let interest = store.feed.subscribe(SecurityDefinition(device: own).interest)
         let secrets = try OlmAccountSecrets.generate()
 
-        // Act
         try await store.deliver(
             try Megolm.newOutbound(), in: try RoomId("!backup:example.org"), creator: PresentationStore.alice,
             evidence: .pendingDevice(curve25519: secrets.identityKey.publicKey, claimedEd25519: secrets.signingKey.publicKey), secrets: secrets)
@@ -79,7 +74,6 @@ struct SecurityModelTests {
         await frames.run { security.statistics.applications == 4 }
         let turnedOff = security.overview?.backup
 
-        // Assert
         #expect(upToDate == KeyBackupFacts(choice: .enabled, activity: .upToDate))
         #expect(backingUp == KeyBackupFacts(choice: .enabled, activity: .backingUp(remaining: 1)))
         #expect(turnedOff == KeyBackupFacts(choice: .disabled(.thisMac), activity: .notBackingUp))
@@ -91,7 +85,6 @@ struct SecurityModelTests {
     /// false` with another device's mark, or with none (a client that writes no mark), another device. Turning backup on
     /// removes the mark.
     @Test func overviewTellsWhoTurnedBackupOff() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let frames = TestFrames()
         let own = OwnDevice(user: PresentationStore.me, device: try DeviceId("SECURITY"), account: PresentationStore.account)
@@ -101,7 +94,6 @@ struct SecurityModelTests {
         let theirs = KeyBackupWriterMark.marking(["enabled": .bool(false)], .disabled, by: try DeviceId("PHONE"))
         let enabledAgain = KeyBackupWriterMark.marking(mine, .enabled, by: own.device)
 
-        // Act
         try await store.write { txn throws(StoreFailure) in
             try BackupStateStore.setPreference(.disabled, in: &txn)
             try txn.execute(SecurityAccountDataWrite.global, Parameters("m.key_backup", Array(#"{"enabled":true}"#.utf8)), effect: .changes([.accountData: [.account]]))
@@ -124,7 +116,6 @@ struct SecurityModelTests {
         await frames.run { security.statistics.applications == 5 }
         let byAnotherClient = security.overview?.backup.choice
 
-        // Assert
         #expect(beforeEcho == .disabled(.thisMac))
         #expect(echoed == .disabled(.thisMac))
         #expect(byPhone == .disabled(.anotherDevice))

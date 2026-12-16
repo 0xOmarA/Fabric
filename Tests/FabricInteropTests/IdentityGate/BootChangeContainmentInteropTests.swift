@@ -17,7 +17,6 @@ struct BootChangeContainmentInteropTests {
     @Test
     func bootChangeRetiresSessionOfSendPreparedBeforeSnapshot() async throws {
         try await Vodozemac.with { oracle in
-            // Arrange
             let room = try RoomId("!snapshot:fabric.test")
             let bob = try UserId("@bob:fabric.test")
             let unit = try await EncryptionUnit.create(room: room, members: [bob])
@@ -37,12 +36,10 @@ struct BootChangeContainmentInteropTests {
             let acquisition = try await restoredOwner.acquire(in: try BootSessionID(bytes: Array(repeating: 0x0B, count: 16)))
             try await restored.core.settle()
 
-            // Act
             let refused = try await restored.encrypt(content, in: room, with: prepared)
             let reprepared = try await restored.preparedSession(room, send: held)
             let retried = try await restored.encrypt(content, in: room, with: reprepared)
 
-            // Assert
             guard case .bootSessionChanged = acquisition else {
                 Issue.record("expected a boot-session change, got \(acquisition)")
                 return

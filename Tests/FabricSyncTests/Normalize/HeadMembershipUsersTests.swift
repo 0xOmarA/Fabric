@@ -12,7 +12,6 @@ struct HeadMembershipUsersTests {
     /// A response naming Bob, with his rename in one joined room's timeline: the head says the response carries a
     /// membership event of Bob's. The same rooms in a response that names no one are not read for it.
     @Test func aResponseNamingSomeoneReadsTheMembershipEventsOfItsJoinedRooms() throws {
-        // Arrange
         let bob = "@bob:example.org"
         let bobId = try UserId(bob)
         let rooms = [
@@ -25,11 +24,9 @@ struct HeadMembershipUsersTests {
         let naming = SyncBodies.response(rooms: rooms, roomsFirst: true, headSections: [lists])
         let silent = SyncBodies.response(rooms: rooms, roomsFirst: true)
 
-        // Act
         let named = try Self.head(of: naming)
         let unnamed = try Self.head(of: silent)
 
-        // Assert
         #expect(named.keyMetadata.membershipEventUsers == [bobId])
         #expect(unnamed.keyMetadata.membershipEventUsers.isEmpty)
     }

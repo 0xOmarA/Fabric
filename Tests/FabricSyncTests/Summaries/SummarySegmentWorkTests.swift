@@ -27,11 +27,9 @@ struct SummarySegmentWorkTests {
     /// Segments of 6 and 60 joined rooms, 4 messages each, cost projection steps and bookkeeping visits at most
     /// linear in the rooms, and after the larger one the last and the first room each preview their newest message.
     @Test func roomsOfASegmentCostWorkLinearInTheRooms() async throws {
-        // Arrange
         let fixtures = [6: try await Self.joined(rooms: 6), 60: try await Self.joined(rooms: 60)]
         var costs: [Int: SegmentCost] = [:]
 
-        // Act
         let steps = try await WorkScaling.expectAtMostLinear(sizes: [6, 60], tolerance: 60) { rooms in
             let fixture = try #require(fixtures[rooms])
             let cost = try await fixture.deliverIsolated(segment: Self.segment(Self.rooms(rooms)))
@@ -45,7 +43,6 @@ struct SummarySegmentWorkTests {
         let last = try await large.summary(Self.rooms(60)[59])
         let first = try await large.summary(Self.rooms(60)[0])
 
-        // Assert
         #expect(steps.violations == [], "\(steps.samples)")
         #expect(visits.violations == [], "\(visits.samples)")
         #expect(last?.preview == .text(UserText("catch-up \(Self.messagesPerRoom - 1)")))
@@ -56,12 +53,10 @@ struct SummarySegmentWorkTests {
     /// its projections run there, costs projection steps and bookkeeping visits at most linear in the parts, and the
     /// room previews the newest message of its last part.
     @Test func partsOfOneRoomCostWorkLinearInTheParts() async throws {
-        // Arrange
         let fixtures = [10: try await Self.joined(rooms: 1), 100: try await Self.joined(rooms: 1)]
         let room = Self.rooms(1)[0]
         var costs: [Int: SegmentCost] = [:]
 
-        // Act
         let steps = try await WorkScaling.expectAtMostLinear(sizes: [10, 100], tolerance: 100) { parts in
             let fixture = try #require(fixtures[parts])
             let cost = try await fixture.deliverIsolated(segment: Self.parts(parts, of: room))
@@ -74,7 +69,6 @@ struct SummarySegmentWorkTests {
         let large = try #require(fixtures[100])
         let summary = try await large.summary(room)
 
-        // Assert
         #expect(steps.violations == [], "\(steps.samples)")
         #expect(visits.violations == [], "\(visits.samples)")
         #expect(summary?.preview == .text(UserText("part 99 message 1")))

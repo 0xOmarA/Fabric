@@ -23,7 +23,6 @@ struct ThreadFillIntegrationTests {
     @Test
     func threadGapIsFilledWithEveryReplyNioSentInOrder() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let bob = try await fixture.peer("bob")
             let owner = try await fixture.acquire()
             let room = try await fixture.sharedRoom(with: bob, encrypted: false)
@@ -41,7 +40,6 @@ struct ThreadFillIntegrationTests {
             let pages = ThreadPages(fixture: fixture, owner: owner)
             try await fixture.net.proxy.resetCounters()
 
-            // Act
             let result = await pages.controller.paginate(.threadGap(gap, targetReplies: try VisibleItemTarget(500)))
             let order = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.threadOrder(of: root, snapshot) }
             let remaining = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(ThreadGapsProbe.ofRoot, root.rawValue) }
@@ -49,7 +47,6 @@ struct ThreadFillIntegrationTests {
                 .filter { ($0.key.removingPercentEncoding ?? $0.key).contains("/relations/\(root.rawValue)") }.values.reduce(0, +)
             await bob.stop()
 
-            // Assert
             #expect(gaps.count == 1)
             #expect(before.count < 70)
             #expect(before == replies.suffix(before.count).map(\.rawValue))

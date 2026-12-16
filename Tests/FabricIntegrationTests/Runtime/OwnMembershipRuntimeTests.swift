@@ -19,7 +19,6 @@ struct OwnMembershipRuntimeTests {
     @Test
     func joinMadeElsewhereBehindALazyServerIsReadBackAndJoined() async throws {
         try await RuntimeScenario.with(proxyClock: .virtual) { scenario in
-            // Arrange
             let device = try await scenario.signIn("lazyjoin")
             let bob = try await scenario.server.registerUser(prefix: "bob")
             try await scenario.proxy.setProfiles([.lazyEverywhere])
@@ -40,7 +39,6 @@ struct OwnMembershipRuntimeTests {
             }
             let mark = try await scenario.proxy.logMark()
 
-            // Act
             try await scenario.proxy.removeRule(gate)
             try await scenario.proxy.advanceClock(by: Self.hold)
             try await Self.waitForOwnMembership(.joined, of: room, in: owner)
@@ -48,7 +46,6 @@ struct OwnMembershipRuntimeTests {
             await runtime.quit(.terminating)
             await running.value
 
-            // Assert
             #expect(reads.count == 1, "own member reads: \(reads.map(\.path))")
             #expect(reads.allSatisfy { $0.status == 200 })
         }

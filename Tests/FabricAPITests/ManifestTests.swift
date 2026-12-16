@@ -12,7 +12,6 @@ struct ManifestTests {
     /// every type equals the checked-in manifest. `OperationID` also holds the 23 Identity Service API operations
     /// (`IdentityManifestTests`).
     @Test func manifestMatchesSpecOperations() throws {
-        // Arrange
         let manifest = try SpecFixtures.manifest()
         let output = try SpecFixtures.runPython(Self.operationLister, arguments: [try SpecFixtures.specDirectory().path(percentEncoded: false)])
         #expect(output.status == 0, "\(output.standardError)")
@@ -22,7 +21,6 @@ struct ManifestTests {
                 path: try entry.decode(String.self, at: "path"))
         }
 
-        // Act
         let generated = EndpointCatalog.specEndpoints.map { endpoint in
             SpecOperationLine(
                 operationId: endpoint.operation.rawValue, method: endpoint.method.rawValue,
@@ -35,7 +33,6 @@ struct ManifestTests {
                 auth: endpoint.auth.rawValue, specOperation: true)
         }
 
-        // Assert
         #expect(specOperations.count == 166)
         #expect(generated.sorted { $0.operationId < $1.operationId } == specOperations.sorted { $0.operationId < $1.operationId })
         #expect(OperationID.allCases.count == 194)
@@ -53,10 +50,8 @@ struct ManifestTests {
     /// the manifest records with `specOperation` false, and `OperationID` flags them the same way; the submission
     /// sends the Identity Service API's JSON body.
     @Test func oauthEndpointsAreListedAsNonSpecOperations() throws {
-        // Arrange
         let manifest = try SpecFixtures.manifest().filter { !$0.specOperation }
 
-        // Act
         let swift: [(OperationID, HTTPMethod, EffectClass, RateClass, AuthRequirement)] = [
             (OAuthRegister.operation, OAuthRegister.method, OAuthRegister.effect, OAuthRegister.rateClass, OAuthRegister.auth),
             (OAuthToken.operation, OAuthToken.method, OAuthToken.effect, OAuthToken.rateClass, OAuthToken.auth),
@@ -71,7 +66,6 @@ struct ManifestTests {
             ),
         ]
 
-        // Assert
         #expect(manifest.count == 5)
         for (operation, method, effect, rate, auth) in swift {
             let entry = try #require(manifest.first { $0.operationId == operation.rawValue })
@@ -89,13 +83,10 @@ struct ManifestTests {
     /// ask ("clients should include authentication in the request to get all the features available for the
     /// logged-in user"), while discovery's anonymous scope still sends none; the manifest records the same.
     @Test func versionsSendsTheTokenWhenTheScopeHasOne() throws {
-        // Arrange
         let manifest = try SpecFixtures.manifest()
 
-        // Act
         let entry = try #require(manifest.first { $0.operationId == OperationID.getVersions.rawValue })
 
-        // Assert
         #expect(GetVersions.auth == .optionalToken)
         #expect(entry.auth == AuthRequirement.optionalToken.rawValue)
     }
@@ -104,18 +95,15 @@ struct ManifestTests {
     /// generator prints for the specification checkout, so a spec update shows up here as a failure and
     /// never as silent drift.
     @Test func checkedInFixturesAreCurrentWithTheSpecification() throws {
-        // Arrange
         let spec = try SpecFixtures.specDirectory().path(percentEncoded: false)
         let script = SpecFixtures.repositoryRoot.appending(path: "scripts/gen-endpoints.rb").path(percentEncoded: false)
         let ruby = URL(filePath: "/usr/bin/ruby")
 
-        // Act
         let printed = try ["--manifest", "--error-codes", "--examples"].map { flag in
             try SpecFixtures.run(ruby, arguments: [script, "--spec", spec, flag])
         }
         let stored = try ["manifest.json", "error-codes.json", "examples.json"].map { try SpecFixtures.fixture($0) }
 
-        // Assert
         for (output, bytes) in zip(printed, stored) {
             #expect(output.status == 0, "\(output.standardError)")
             #expect(Array(output.standardOutput) == bytes)

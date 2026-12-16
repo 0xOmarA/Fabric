@@ -20,7 +20,6 @@ struct EphemeralTypingTests {
     /// without her arrives), an empty list clears it, a response without `m.typing` for the room changes nothing, and
     /// another room's list is untouched. The change count moves once per response that carried typing.
     @Test func typingListOfEachResponseReplacesTheRoomsWholeList() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         let server = GatedSyncServer()
         let time = ManualTimeSource().timeSource
@@ -35,7 +34,6 @@ struct EphemeralTypingTests {
         let carol = try UserId("@carol:example.org")
         let running = Task { try await engine.run() }
 
-        // Act
         server.release(Self.first(typingA: ["@alice:example.org", "@bob:example.org"], typingB: ["@carol:example.org"]), receivedAt: at)
         await server.requests(atLeast: 2)
         let afterFirst = ephemeral.snapshot()
@@ -51,7 +49,6 @@ struct EphemeralTypingTests {
         stop.request(.terminating)
         _ = await running.result
 
-        // Assert
         #expect(afterFirst.typing == [a: [alice, bob], b: [carol]])
         #expect(afterSecond.typing == [a: [bob], b: [carol]])
         #expect(afterThird.typing == [a: [], b: [carol]])
@@ -64,7 +61,6 @@ struct EphemeralTypingTests {
     /// buffered). Each stream is read once the engine has asked for the next response, so the response is recorded, and
     /// the read ends the stream: a buffered wakeup is delivered, a missing one reads as the stream's end.
     @Test func typingFanOutBuffersAWakeupForEveryObserver() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         let server = GatedSyncServer()
         let time = ManualTimeSource().timeSource
@@ -75,7 +71,6 @@ struct EphemeralTypingTests {
         let second = ephemeral.changes()
         let running = Task { try await engine.run() }
 
-        // Act
         server.release(Self.first(typingA: ["@alice:example.org"], typingB: []), receivedAt: time.continuousNow)
         await server.requests(atLeast: 2)
         stop.request(.terminating)
@@ -84,7 +79,6 @@ struct EphemeralTypingTests {
         let secondWoke = await Self.bufferedWakeup(in: second)
         let typing = ephemeral.snapshot().typing[try RoomId(Self.roomA)]
 
-        // Assert
         #expect(firstWoke)
         #expect(secondWoke)
         #expect(typing == [try UserId("@alice:example.org")])
@@ -106,7 +100,6 @@ struct EphemeralTypingTests {
     /// and a report keeps every field `presence.md` defines: the last-active instant (arrival minus `last_active_ago`),
     /// the status message, the name and the avatar.
     @Test func presenceReportKeepsEveryFieldWithTheNewestReportWinning() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         let server = GatedSyncServer()
         let time = ManualTimeSource().timeSource
@@ -129,7 +122,6 @@ struct EphemeralTypingTests {
         let carol = try UserId("@carol:example.org")
         let running = Task { try await engine.run() }
 
-        // Act
         server.release(SyntheticSync.response(nextBatch: "s1", presence: first), receivedAt: arrival)
         await server.requests(atLeast: 2)
         let afterFirst = ephemeral.snapshot().presence
@@ -139,7 +131,6 @@ struct EphemeralTypingTests {
         stop.request(.terminating)
         _ = await running.result
 
-        // Assert
         #expect(afterFirst[alice]?.lastActive == .at(arrival.advanced(by: .seconds(-120))))
         #expect(afterFirst[alice]?.statusMessage == "in a meeting")
         #expect(afterFirst[alice]?.displayName == "Alice")

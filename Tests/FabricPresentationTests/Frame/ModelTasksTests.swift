@@ -14,7 +14,6 @@ struct ModelTasksTests {
     /// returns. The operation waits inside an inner task, which is not cancelled with the outer one, so it goes on
     /// until the latch opens.
     @Test func cancelledTaskStaysCountedUntilItsOperationReturns() async {
-        // Arrange
         let tasks = ModelTasks()
         let started = EventLatch()
         let release = EventLatch()
@@ -24,13 +23,11 @@ struct ModelTasksTests {
         }
         await started.wait()
 
-        // Act
         tasks.cancelAll()
         let whileUnwinding = tasks.count
         release.open()
         let end = await tasks.settled()
 
-        // Assert
         #expect(whileUnwinding == 1)
         #expect(end == .reached)
         #expect(tasks.count == 0)
@@ -39,7 +36,6 @@ struct ModelTasksTests {
     /// `settled()` waits for a task that a running task starts while the wait is pending, and returns once the last one
     /// has returned.
     @Test func settledWaitsForATaskStartedWhileItWaits() async {
-        // Arrange
         let time = ManualTimeSource()
         let activity = time.timeSource.activity
         let tasks = ModelTasks()
@@ -59,7 +55,6 @@ struct ModelTasksTests {
         activity.root("settler", operation: settler)
         await time.settle()
 
-        // Act
         first.open()
         await time.settle()
         let afterFirst = settled.isOpen
@@ -67,7 +62,6 @@ struct ModelTasksTests {
         second.open()
         await time.settle()
 
-        // Assert
         #expect(afterFirst == false)
         #expect(runningAfterFirst == 1)
         #expect(settled.isOpen)
@@ -76,7 +70,6 @@ struct ModelTasksTests {
 
     /// `untilRunning(atMost:)` returns when the count falls to the limit, not before, while the rest still run.
     @Test func untilRunningReturnsWhenTheCountFallsToTheLimit() async {
-        // Arrange
         let time = ManualTimeSource()
         let activity = time.timeSource.activity
         let tasks = ModelTasks()
@@ -94,7 +87,6 @@ struct ModelTasksTests {
         await time.settle()
         let beforeAny = reached.isOpen
 
-        // Act
         first.open()
         await time.settle()
         let afterFirst = reached.isOpen
@@ -102,7 +94,6 @@ struct ModelTasksTests {
         second.open()
         await tasks.settled()
 
-        // Assert
         #expect(beforeAny == false)
         #expect(afterFirst)
         #expect(runningAfterFirst == 1)
@@ -111,21 +102,18 @@ struct ModelTasksTests {
     /// A wait already satisfied returns at once, and a pending wait ends `cancelled` when its task is cancelled while the
     /// work still runs.
     @Test func satisfiedWaitReturnsAtOnceAndCancelledWaitEndsCancelled() async {
-        // Arrange
         let tasks = ModelTasks()
         let release = EventLatch()
         let idle = await tasks.untilRunning(atMost: 0)
         tasks.spawn { await release.wait() }
         let waiter = Task { await tasks.settled() }
 
-        // Act
         waiter.cancel()
         let end = await waiter.value
         let runningAfterCancel = tasks.count
         release.open()
         await tasks.settled()
 
-        // Assert
         #expect(idle == .reached)
         #expect(end == .cancelled)
         #expect(runningAfterCancel == 1)
@@ -134,7 +122,6 @@ struct ModelTasksTests {
     /// Waits cancelled behind a task that never returns leave no entry behind: three waits park, and once all three are
     /// cancelled the root holds no parked wait while the task still runs.
     @Test func cancelledWaitsLeaveNoEntryBehindARunningTask() async {
-        // Arrange
         let time = ManualTimeSource()
         let activity = time.timeSource.activity
         let tasks = ModelTasks()
@@ -148,7 +135,6 @@ struct ModelTasksTests {
         await time.settle()
         let parkedBefore = tasks.waitCount
 
-        // Act
         var ends: [TasksWaitEnd] = []
         for waiter in waiters {
             waiter.cancel()
@@ -158,7 +144,6 @@ struct ModelTasksTests {
         release.open()
         await tasks.settled()
 
-        // Assert
         #expect(parkedBefore == 3)
         #expect(ends == [.cancelled, .cancelled, .cancelled])
         #expect(parked == 0)
@@ -169,12 +154,10 @@ struct ModelTasksTests {
     /// the task is counted from its spawn, parks at the tracked wait it reaches, and leaves the activity when it returns,
     /// so a composed window's model work is part of what the clock's `settle()` waits for (backbone 3.7).
     @Test func spawnOnACensusOverAManualClockIsATrackedTaskOfItsActivity() async {
-        // Arrange
         let time = ManualTimeSource()
         let tasks = ModelTasks(census: ResourceCensus(activity: time.timeSource.activity))
         let release = EventLatch()
 
-        // Act
         tasks.spawn { await release.wait() }
         await time.settle()
         let whileWaiting = time.timeSource.activity.snapshot
@@ -183,7 +166,6 @@ struct ModelTasksTests {
         await time.settle()
         let afterReturn = time.timeSource.activity.snapshot
 
-        // Assert
         #expect(whileWaiting?.live == 1)
         #expect(whileWaiting?.parked == ["model"])
         #expect(whileWaiting?.busy == 0)
@@ -195,7 +177,6 @@ struct ModelTasksTests {
     /// a gate never parks the spawner's slot, so the spawner, running again once the task is held, reads itself busy
     /// (backbone 3.7). A task that inherited the mark would have parked the spawner's slot while the spawner ran.
     @Test func plainTaskOfAnUntrackedRootNeverParksTheTrackedTaskThatSpawnedIt() async {
-        // Arrange
         let time = ManualTimeSource()
         let activity = time.timeSource.activity
         let tasks = ModelTasks()
@@ -206,12 +187,10 @@ struct ModelTasksTests {
             return activity.snapshot
         }
 
-        // Act
         let seen = await activity.root("spawner", operation: spawner).value
         gate.open()
         await tasks.settled()
 
-        // Assert
         #expect(seen?.running == ["spawner"])
         #expect(seen?.busy == 1)
         #expect(seen?.parked == [])

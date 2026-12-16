@@ -34,11 +34,9 @@ struct ReactionHoverCardTests {
     /// Resting on others' pill lights it and, once the delay has passed, shows the card: the emoji, the sentence with the
     /// names set apart, no note; centred above the pill.
     @Test func restingOnAPillShowsWhoReactedOnTheCard() throws {
-        // Arrange
         let scene = try Scene(Self.reactions())
         defer { scene.close() }
 
-        // Act
         scene.rest(onPill: 0)
         let beforeDelay = HoverCard.shared.isShown
         HoverCard.shared.showPending()
@@ -46,7 +44,6 @@ struct ReactionHoverCardTests {
         let frame = HoverCard.shared.frame
         let anchor = scene.screenFrame(ofPill: 0)
 
-        // Assert
         #expect(scene.pills[0].isHovered)
         #expect(!beforeDelay, "the card showed before the delay")
         #expect(content == .reaction(emoji: "🎉", sentence: "Ava Chen and Ben Ortiz reacted with :tada:", names: "Ava Chen and Ben Ortiz", note: nil))
@@ -55,16 +52,13 @@ struct ReactionHoverCardTests {
 
     /// The account's pill says "You" first, set apart with the others, with how to take it back right after it.
     @Test func theOwnPillsCardSaysYouAndHowToTakeItBack() throws {
-        // Arrange
         let scene = try Scene(Self.reactions())
         defer { scene.close() }
 
-        // Act
         scene.rest(onPill: 1)
         HoverCard.shared.showPending()
         let content = HoverCard.shared.content.map(Self.withoutIsolates)
 
-        // Assert
         #expect(
             content
                 == .reaction(
@@ -75,13 +69,11 @@ struct ReactionHoverCardTests {
     /// The pointer leaving the pill dims it and takes the card away; leaving before the delay ends means the card never
     /// shows.
     @Test func leavingThePillTakesTheCardAway() throws {
-        // Arrange
         let scene = try Scene(Self.reactions())
         defer { scene.close() }
         scene.rest(onPill: 0)
         HoverCard.shared.showPending()
 
-        // Act
         scene.pills[0].pointerIsAt(nil)
         let afterLeaving = (HoverCard.shared.isShown, HoverCard.shared.content)
         scene.rest(onPill: 0)
@@ -89,7 +81,6 @@ struct ReactionHoverCardTests {
         HoverCard.shared.showPending()
         let afterEarlyLeave = HoverCard.shared.isShown
 
-        // Assert
         #expect(!scene.pills[0].isHovered)
         #expect(afterLeaving.0 == false && afterLeaving.1 == nil)
         #expect(!afterEarlyLeave, "a card showed after the pointer left before the delay ended")
@@ -97,18 +88,15 @@ struct ReactionHoverCardTests {
 
     /// Moving from one pill to the next lights only the second, and the card is the second's.
     @Test func theCardFollowsThePillUnderThePointer() throws {
-        // Arrange
         let scene = try Scene(Self.reactions())
         defer { scene.close() }
         scene.rest(onPill: 0)
         HoverCard.shared.showPending()
 
-        // Act
         scene.pills[0].pointerIsAt(scene.middle(ofPill: 1))
         scene.rest(onPill: 1)
         HoverCard.shared.showPending()
 
-        // Assert
         #expect(scene.pills.map(\.isHovered) == [false, true])
         #expect(HoverCard.shared.owner === scene.pills[1])
         #expect(HoverCard.shared.content.map(Self.withoutIsolates).map { if case .reaction(let emoji, _, _, _) = $0 { emoji } else { "" } } == "🔥")
@@ -159,7 +147,6 @@ struct ReactionHoverCardTests {
 
     /// A local selection keeps the same native control and follows the injected motion setting after placement.
     @Test func aNewLocalReactionPreservesBothCapsuleIdentities() throws {
-        // Arrange
         let reactions = try Self.reactions()
         let scene = try Scene(reactions)
         defer { scene.close() }
@@ -171,10 +158,8 @@ struct ReactionHoverCardTests {
             reactors: first.reaction.reactors)
         let changed = [updated] + reactions.dropFirst()
 
-        // Act
         scene.show(changed, motion: .reduced)
 
-        // Assert
         #expect(initialKeys.isEmpty)
         #expect(scene.pills.first === first)
         #expect(scene.pills.last === last)
@@ -185,19 +170,16 @@ struct ReactionHoverCardTests {
 
     /// The pill's hover look: others' pill gains Slack's grey edge, drawn where the pill had none.
     @Test func aHoveredPillShowsSlacksEdge() throws {
-        // Arrange
         let scene = try Scene(Self.reactions())
         defer { scene.close() }
         let pill = scene.pills[0]
         let before = try Self.edgePixel(of: pill)
 
-        // Act
         scene.rest(onPill: 0)
         let hovered = try Self.edgePixel(of: pill)
         pill.pointerIsAt(nil)
         let after = try Self.edgePixel(of: pill)
 
-        // Assert
         #expect(before != hovered, "the hovered pill's edge looks as at rest")
         #expect(after == before)
     }
@@ -205,19 +187,16 @@ struct ReactionHoverCardTests {
     /// The Add Reaction pill darkens and shows the tip "Add reaction…"; while adding is not decided it is disabled and
     /// shows neither.
     @Test func theAddReactionPillShowsSlacksTip() throws {
-        // Arrange
         let scene = try Scene(Self.reactions())
         defer { scene.close() }
         let add = try #require(scene.row.pills.addReactionPill as? AddReactionPill)
         let before = try Self.centrePixel(of: add)
 
-        // Act
         add.pointerIsAt(scene.middle(of: add))
         HoverCard.shared.showPending()
         let tip = HoverCard.shared.content
         let hovered = try Self.centrePixel(of: add)
 
-        // Assert
         #expect(add.isHovered)
         #expect(tip == .tip("Add reaction…"))
         #expect(before != hovered, "the hovered Add Reaction pill looks as at rest")
@@ -228,7 +207,6 @@ struct ReactionHoverCardTests {
     /// no press until then. Drawn dimmed meanwhile, it brightened a few frames after a conversation's rows showed (a
     /// search result's conversation, 2026-12-05).
     @Test func theAddReactionPillKeepsItsLookWhileTheRoomsRulesAreRead() throws {
-        // Arrange
         let allowed = try Scene(Self.reactions())
         defer { allowed.close() }
         let reading = try Scene(Self.reactions(), room: .notRead)
@@ -236,11 +214,9 @@ struct ReactionHoverCardTests {
         let offered = try #require(allowed.row.pills.addReactionPill as? AddReactionPill)
         let waiting = try #require(reading.row.pills.addReactionPill as? AddReactionPill)
 
-        // Act
         let offeredLook = try Self.picture(of: offered)
         let waitingLook = try Self.picture(of: waiting)
 
-        // Assert
         #expect(offered.isEnabled)
         #expect(!waiting.isEnabled && !waiting.isHidden)
         #expect(waitingLook == offeredLook, "the pill waiting for the room's rules draws dimmed")
@@ -249,12 +225,10 @@ struct ReactionHoverCardTests {
     /// A hover never acts: resting on every pill and the Add Reaction pill, and leaving, sends no toggle and opens no
     /// picker.
     @Test func aHoverNeverActs() throws {
-        // Arrange
         let scene = try Scene(Self.reactions())
         defer { scene.close() }
         let add = try #require(scene.row.pills.addReactionPill as? AddReactionPill)
 
-        // Act
         for index in scene.pills.indices {
             scene.rest(onPill: index)
             HoverCard.shared.showPending()
@@ -263,22 +237,18 @@ struct ReactionHoverCardTests {
         HoverCard.shared.showPending()
         add.pointerIsAt(nil)
 
-        // Assert
         #expect(scene.handler.performed.isEmpty, "\(scene.handler.performed)")
     }
 
     /// The card's placement: above the pill, centred; under it when the screen has no room above; kept inside the screen.
     @Test func theCardStaysOnTheScreen() {
-        // Arrange
         let screen = CGRect(x: 0, y: 0, width: 1000, height: 800)
         let size = CGSize(width: 200, height: 120)
 
-        // Act
         let above = HoverCard.frame(of: size, over: CGRect(x: 400, y: 300, width: 40, height: 24), within: screen)
         let under = HoverCard.frame(of: size, over: CGRect(x: 400, y: 760, width: 40, height: 24), within: screen)
         let edge = HoverCard.frame(of: size, over: CGRect(x: 2, y: 300, width: 40, height: 24), within: screen)
 
-        // Assert
         #expect(above == CGRect(x: 320, y: 324 + HoverCard.gap, width: 200, height: 120))
         #expect(under == CGRect(x: 320, y: 640 - HoverCard.gap, width: 200, height: 120))
         #expect(edge.minX == 0)

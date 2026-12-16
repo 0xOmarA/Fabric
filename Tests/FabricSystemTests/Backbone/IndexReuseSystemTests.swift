@@ -18,11 +18,9 @@ struct IndexReuseSystemTests {
     @Test(arguments: SendPoint.allCases, HandoverKind.allCases)
     func handoverAtEverySendPointNeverReusesAnIndexOrChain(point: SendPoint, kind: HandoverKind) async throws {
         try await HostPair.with(named: "send-\(point.rawValue)-\(kind.rawValue)") { pair in
-            // Arrange
             let owner = try await pair.owner(for: kind)
             let texts = ["cut send", "first after", "second after"]
 
-            // Act
             let cut = try await pair.cut(owner, at: point.rawValue, by: kind) {
                 try await owner.host.submitText(texts[0], to: pair.direct, account: pair.alice.key)
             }
@@ -35,7 +33,6 @@ struct IndexReuseSystemTests {
             let positions = CipherPositions(of: .bearer(pair.alice.user.accessToken), in: pair.rig.server.exchanges)
             let counts = await pair.bob.counts
 
-            // Assert
             #expect(cut.boundary.point.name == point.rawValue)
             #expect(received.map(\.body) == texts)
             #expect(received.map(\.isDecrypted) == [true, true, true])
@@ -57,16 +54,13 @@ struct IndexReuseSystemTests {
     /// point added to the send pipeline fails here until it has its cases.
     @Test func everyPointASendReachesHasHandoverCases() async throws {
         try await HostPair.with(named: "send-points") { pair in
-            // Arrange
             let reachedBefore = pair.agent.scope.boundaries.count
 
-            // Act
             try await pair.agent.submitText("recorded", to: pair.direct, account: pair.alice.key)
             try await pair.settle()
             let reached = pair.agent.scope.boundaries.dropFirst(reachedBefore).map(\.point.name)
             let own = Set(reached.filter(PipelinePoints.isPipelinePoint)).subtracting(DeliveryPoint.allCases.map(\.rawValue))
 
-            // Assert
             #expect(own == Set(SendPoint.allCases.map(\.rawValue)))
         }
     }

@@ -34,7 +34,6 @@ struct HoverFollowsScrollTests {
 
     @Test(arguments: Events.allCases)
     func onlyTheNameUnderAStillPointerIsUnderlinedAfterEachScroll(_ events: Events) async throws {
-        // Arrange
         let scene = try await LinkScene.make(messages: 80, contents: [:])
         let window = scene.window
         let clip = window.timeline.scrollView.contentView
@@ -48,7 +47,6 @@ struct HoverFollowsScrollTests {
         window.timeline.pointerSource = { resting }
         let before = Self.underlined(in: window)
 
-        // Act
         var steps: [(drawn: [ObjectIdentifier], under: [ObjectIdentifier])] = []
         for _ in 0..<70 {
             scene.scroll(by: 13)
@@ -61,7 +59,6 @@ struct HoverFollowsScrollTests {
         }
         await scene.close()
 
-        // Assert
         #expect(before.map(ObjectIdentifier.init) == [ObjectIdentifier(target)])
         #expect(steps.contains { $0.under.isEmpty }, "some step leaves the pointer over no name")
         #expect(Set(steps.compactMap(\.under.first)).count > 3, "the scroll brings several names under the pointer")
@@ -72,7 +69,6 @@ struct HoverFollowsScrollTests {
     /// The emoji picker's grid scrolled under a pointer resting on it, 13 pt at a time: after each step the hovered emoji
     /// is the one under the pointer now, and none while the pointer lies over a section's title.
     @Test func theHoveredEmojiIsTheOneUnderAStillPointerAfterEachScroll() throws {
-        // Arrange
         let picker = EmojiPickerController(preferences: ComposerFormattingPreference(), presentation: .offscreen(SurfaceRecorder()), frequentlyUsed: ["👍", "🎉"]).pickerView
         let window = NSWindow(contentRect: CGRect(origin: .zero, size: EmojiPickerController.size), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
@@ -88,7 +84,6 @@ struct HoverFollowsScrollTests {
         pointer.move(to: resting)
         let first = grid.hovered
 
-        // Act
         var steps: [(hovered: String?, under: String?)] = []
         for _ in 0..<150 {
             clip.scroll(to: CGPoint(x: 0, y: clip.bounds.minY + 13))
@@ -98,7 +93,6 @@ struct HoverFollowsScrollTests {
         }
         window.close()
 
-        // Assert
         #expect(first != nil)
         #expect(steps.contains { $0.under == nil }, "some step leaves the pointer over a title")
         #expect(Set(steps.compactMap(\.under)).count > 5, "the scroll brings other emoji under the pointer")
@@ -108,7 +102,6 @@ struct HoverFollowsScrollTests {
     /// Two names in one window, the pointer's exit from the first never sent (an area replaced while the pointer was in
     /// it): lighting the second drops the first's underline, so the window never shows two.
     @Test func lightingANameDropsTheUnderlineOfTheOneLitBefore() throws {
-        // Arrange
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 300, height: 100), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         let host = NSView(frame: CGRect(x: 0, y: 0, width: 300, height: 100))
@@ -123,14 +116,12 @@ struct HoverFollowsScrollTests {
         }
         let middle = { (view: NSView) in view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil) }
 
-        // Act
         names[0].pointerIsAt(middle(names[0]))
         let first = names.map(Self.draws)
         names[1].pointerIsAt(middle(names[1]))
         let second = names.map(Self.draws)
         window.close()
 
-        // Assert
         #expect(first == [true, false])
         #expect(second == [false, true])
     }

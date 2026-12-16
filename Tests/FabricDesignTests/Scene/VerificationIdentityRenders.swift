@@ -16,7 +16,6 @@ import Testing
 struct VerificationIdentityRenders {
     /// Both kinds of peer are named in each appearance and retain the full identifying value after the title.
     @Test func namedVerificationShowsBothKindsOfPeer() throws {
-        // Arrange
         DrawnTextReader.enable()
         let user = try UserId("@mira:example.org")
         let device = try DeviceId("TRAVEL7")
@@ -28,7 +27,6 @@ struct VerificationIdentityRenders {
         ]
         let folder = try DesignRenders.folder(named: "verification-identity")
 
-        // Act
         let renders = try subjects.flatMap { entry in
             let model = VerificationSheetModel(
                 flow: flow, gateway: NoVerificationWrites(), languages: ["en"], time: ManualTimeSource().timeSource, subject: entry.subject)
@@ -43,7 +41,6 @@ struct VerificationIdentityRenders {
             }
         }
 
-        // Assert
         #expect(renders.count == 8)
         #expect(renders.allSatisfy { sample in
             let headings = RenderedText.frames(of: sample.title, in: sample.sidecar)

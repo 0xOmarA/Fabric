@@ -17,7 +17,6 @@ struct SyncEngineHostileRepeatTests {
     /// message it would sit below the room's newest event, which the room list's preview and the notification
     /// horizon read.
     @Test func newMessageBetweenRepeatedEventsReachesTheLiveEnd() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         let state = SyntheticSync.baseState(room: Self.room, creator: Self.me, encrypted: false) + [SyntheticSync.ownJoin(of: Self.room, user: Self.me)]
         let first = [SyntheticSync.message("$first", sender: Self.me, body: "first")] + Self.spliced
@@ -28,29 +27,24 @@ struct SyncEngineHostileRepeatTests {
         local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s2", joined: [SyntheticSync.room(Self.room, state: [], timeline: second)])))
         let room = Self.room
 
-        // Act
         try await local.apply(through: "s2")
         let main = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(MainEventsQuery.ofRoom, room) }
 
-        // Assert
         #expect(main.suffix(3) == ["$first", "$inert", "$new"])
     }
 
     /// A batch holds one message from another user and the items `hostile` splices after it: the room's notification
     /// count is one, since an event whose content is not an object, and one whose sender is no user ID, never count.
     @Test func splicedMalformedEventsNeverCount() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         let state = SyntheticSync.baseState(room: Self.room, creator: Self.me, encrypted: false) + [SyntheticSync.ownJoin(of: Self.room, user: Self.me)]
         let timeline = [SyntheticSync.message("$from-bob", sender: "@bob:example.org", body: "hello")] + Self.spliced
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [SyntheticSync.room(Self.room, state: state, timeline: timeline)])))
         let room = try RoomId(Self.room)
 
-        // Act
         try await local.apply(through: "s1")
         let counts = try await local.read { snapshot throws(StoreFailure) in try UnreadRead.counts(of: room, account: LocalEngine.me, in: snapshot) }
 
-        // Assert
         guard case .counted(let counted) = counts else {
             Issue.record("the room has no counts: \(counts)")
             return

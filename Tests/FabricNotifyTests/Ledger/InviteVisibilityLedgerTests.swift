@@ -17,15 +17,12 @@ struct InviteVisibilityLedgerTests {
 
     /// Control: with nothing blocking, an invite committed by a live sync segment is shown and presented once.
     @Test func inviteFromAVisibleInviterIsShown() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
 
-        // Act
         try await fixture.invite(Self.room, from: Self.bob)
         let candidates = try await fixture.candidates(Self.room)
         let presented = try await fixture.presented()
 
-        // Assert
         #expect(candidates.map(\.state) == [.shown(.individual)])
         #expect(candidates.map(\.inviteEpoch) == [2])
         #expect(presented.map(\.row.state) == [.pending])
@@ -33,16 +30,13 @@ struct InviteVisibilityLedgerTests {
 
     /// While invitations are blocked, the invite gets its candidate row but is suppressed: nothing is presented.
     @Test func blockedInvitationsProduceNoInviteNotification() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.setGlobalAccountData("m.invite_permission_config", content: #"{"default_action":"block"}"#)
 
-        // Act
         try await fixture.invite(Self.room, from: Self.bob)
         let candidates = try await fixture.candidates(Self.room)
         let presented = try await fixture.presented()
 
-        // Assert
         #expect(candidates.map(\.state) == [.suppressed(.notApplicable)])
         #expect(presented.isEmpty)
     }
@@ -50,18 +44,15 @@ struct InviteVisibilityLedgerTests {
     /// Blocking invitations after an invite was shown withdraws its notification; lifting the block brings nothing
     /// back, since a withdrawn notification is never shown again.
     @Test func blockingInvitationsWithdrawsTheShownInvite() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.invite(Self.room, from: Self.bob)
 
-        // Act
         try await fixture.setGlobalAccountData("m.invite_permission_config", content: #"{"default_action":"block"}"#)
         let blocked = try await fixture.candidates(Self.room)
         let presented = try await fixture.presented()
         try await fixture.setGlobalAccountData("m.invite_permission_config", content: #"{}"#)
         let allowed = try await fixture.candidates(Self.room)
 
-        // Assert
         #expect(blocked.map(\.state) == [.withdrawn(.inviteHidden)])
         #expect(presented.map(\.row.state) == [.withdrawn])
         #expect(allowed.map(\.state) == [.withdrawn(.inviteHidden)])

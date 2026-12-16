@@ -8,17 +8,14 @@ struct SetupNoticeGalleryTests {
     /// A status line centres the spinner and sentence together, or the completed sentence alone.
     @Test(arguments: ComponentGalleryAppearance.allCases, [true, false])
     func statusUsesTheMeasuredSpinnerClearance(_ appearance: ComponentGalleryAppearance, waiting: Bool) throws {
-        // Arrange
         let label = self.label("Looking up example.org…")
         let spinner = waiting ? ProgressArcView(side: 12, variant: .tracked, animates: false, ink: { _ in .secondaryLabelColor }) : nil
         let row = SetupNoticeLayout.status(label, spinner: spinner, side: 12, lineHeight: 22, width: 400, centred: true)
 
-        // Act
         let pixels = try #require(render(row, appearance: appearance))
         try GalleryOutput.signIn.save(pixels, as: "setup-waiting-\(waiting)-\(appearance)")
         let left = spinner?.frame.minX ?? label.frame.minX
 
-        // Assert
         #expect(row.kind == .notice && row.views.count == (waiting ? 2 : 1))
         #expect(abs((left + label.frame.maxX) / 2 - 200) <= 0.5)
         if let spinner {
@@ -30,7 +27,6 @@ struct SetupNoticeGalleryTests {
     /// The triangle and wrapped sentence share a baseline, and the first remedy starts under the same text.
     @Test(arguments: ComponentGalleryAppearance.allCases, [true, false])
     func weatherAndRefusalKeepTheirInkAlignment(_ appearance: ComponentGalleryAppearance, weather: Bool) throws {
-        // Arrange
         let label = self.label("The server refused that answer.")
         let retry = NSButton(title: "Try Again", target: nil, action: nil)
         retry.sizeToFit()
@@ -39,12 +35,10 @@ struct SetupNoticeGalleryTests {
             label, ink: weather ? .secondaryLabelColor : .systemPink, lineHeight: 18, font: .systemFont(ofSize: 13),
             width: 400, actions: weather ? [retry] : [])
 
-        // Act
         let pixels = try #require(render(row, appearance: appearance))
         try GalleryOutput.signIn.save(pixels, as: "setup-weather-\(weather)-\(appearance)")
         let triangle = try #require(row.views.first as? NSImageView)
 
-        // Assert
         #expect(row.kind == .fieldLine && row.views.count == (weather ? 3 : 2))
         #expect(triangle.frame.minX == 1.5)
         #expect(triangle.frame.size == CGSize(width: 12, height: 10))
@@ -58,7 +52,6 @@ struct SetupNoticeGalleryTests {
     /// The plain sentence and actions sit below the field pointer inside one measured callout.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func calloutKeepsItsPointerAndReadingOrder(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let dark = appearance == .dark || appearance == .increasedDark
         let ink = dark ? NSColor(white: 0.95, alpha: 1) : NSColor(white: 0.12, alpha: 1)
         let label = SetupFormLabel(text: NSAttributedString(
@@ -73,12 +66,10 @@ struct SetupNoticeGalleryTests {
                 : NSColor(srgbRed: 0.99, green: 0.95, blue: 0.80, alpha: 1)
         }
 
-        // Act
         let pixels = try #require(render(row, appearance: appearance))
         try GalleryOutput.signIn.save(pixels, as: "setup-callout-\(appearance)")
         let plate = try #require(row.views.first as? SetupCalloutPlate)
 
-        // Assert
         #expect(plate.pointerTip == CGPoint(x: 36, y: 0))
         #expect(plate.plateRect.minY == 10)
         #expect(label.frame.minY - plate.plateRect.minY == 7)

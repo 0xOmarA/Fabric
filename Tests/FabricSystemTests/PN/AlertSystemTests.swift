@@ -32,14 +32,11 @@ struct AlertSystemTests {
     @Test(arguments: VerificationCase.allCases)
     func verificationRequestWhileTheAppIsClosedIsNotifiedOnTheRig(request: VerificationCase) async throws {
         try await HostRig.with(named: "s49-\(request.rawValue)") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
             let room = try await catchUp.pairRooms(1)[0]
 
-            // Act
             let outcome = try await request.run(catchUp, room: room)
 
-            // Assert
             #expect(outcome.alerts == request.expectedAlerts)
             #expect(outcome.withdrawn == request.expectsWithdrawal)
             #expect(outcome.eventNotifications == 0)
@@ -54,7 +51,6 @@ struct AlertSystemTests {
     /// bob decrypts it, and the alert is withdrawn.
     @Test func blockedNotificationReplyRaisesOneNotSentAlertUntilTheChangeIsAcknowledged() async throws {
         try await HostRig.with(named: "s50-blocked") { rig in
-            // Arrange
             let keys = try await RigKeys.make(in: rig, role: .agent)
             let catchUp = keys.catchUp
             let bob = catchUp.bob
@@ -79,7 +75,6 @@ struct AlertSystemTests {
             try await bob.publishCrossSigning()
             try await catchUp.settlePresented()
 
-            // Act
             try await catchUp.owner.respond(to: notification, action: "reply", text: "reply-s50")
             try await catchUp.settlePresented()
             let alerts = try rig.center.adds(of: .notSentAlert)
@@ -101,7 +96,6 @@ struct AlertSystemTests {
             let read = await RigAlerts.bodies(from: catchUp.account.user.userId, in: keys.room, of: bob)
             let alert = try #require(alerts.first)
 
-            // Assert
             #expect(alerts.identifiers.count == 1)
             #expect(alert.presenter == "agent")
             #expect(!readBeforeAcknowledging.contains("reply-s50"))
@@ -117,7 +111,6 @@ struct AlertSystemTests {
     /// decrypted body, the sent reply in the room's timeline, and the verification alert's row.
     @Test func agentOnlyKeyVerificationAndReplyAreVisibleInAHeldAppMember() async throws {
         try await HostRig.with(named: "ei13-visible") { rig in
-            // Arrange
             let keys = try await RigKeys.make(in: rig, role: .agent)
             let catchUp = keys.catchUp
             let secret = try await catchUp.bob.send(text: "secret-ei13", in: keys.room)
@@ -134,14 +127,12 @@ struct AlertSystemTests {
             _ = try await catchUp.owner.quit()
             let mark = rig.server.exchanges.count
 
-            // Act
             let app = try await rig.launch(.app, ["--runtime", "held"])
             try await rig.time.settle()
             let decrypted = try await app.eventStates([secret], account: catchUp.account.key)
             let timeline = try await app.timeline(of: keys.room, account: catchUp.account.key)
             let alerts = try catchUp.store.alerts()
 
-            // Assert
             #expect(verificationAlerts == 1)
             #expect(bobRead.filter { $0 == "reply-ei13" }.count == 1)
             #expect(decrypted.first?.body == "secret-ei13")

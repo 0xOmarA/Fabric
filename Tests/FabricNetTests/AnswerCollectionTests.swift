@@ -19,7 +19,6 @@ struct AnswerCollectionTests {
     /// bytes ever held in memory are those up to the delivery that passed the threshold (two deliveries of 64 KiB);
     /// once it finished nothing is held and no file is open.
     @Test func answerAboveTheThresholdSpillsInDeliveriesOfAtMost64KiB() throws {
-        // Arrange
         let census = ResourceCensus.standalone()
         let collection = AnswerCollection(census: census)
         let observer = RecordingObserver()
@@ -28,10 +27,8 @@ struct AnswerCollectionTests {
         let body = (0..<204_800).map { UInt8(truncatingIfNeeded: $0) }
         let url = try #require(URL(string: "https://example.org/_matrix/client/v3/sync"))
 
-        // Act
         collection.report(status: 200, headers: ResponseHeaders(fields: []), body: body, url: url, destination: .spill(plan), to: observer)
 
-        // Assert
         guard case .response(let response)? = observer.completion, case .source(_) = response.body else {
             Issue.record("the answer did not finish in its spill file: \(String(describing: observer.completion))")
             return
@@ -45,19 +42,16 @@ struct AnswerCollectionTests {
 
     /// An answer below the threshold finishes in memory with its bytes and its headers.
     @Test func answerBelowTheThresholdFinishesInMemoryWithItsHeaders() throws {
-        // Arrange
         let census = ResourceCensus.standalone()
         let observer = RecordingObserver()
         let folder = AccountFolder(["staging", "spill"], in: try TestScratch.newFolder(named: "account"))
         let headers = ResponseHeaders(fields: [ResponseHeaders.Field(name: "Retry-After", value: "3")])
         let url = try #require(URL(string: "https://example.org/_matrix/client/v3/sync"))
 
-        // Act
         AnswerCollection(census: census).report(
             status: 429, headers: headers, body: Array("{}".utf8), url: url, destination: .spill(SpillPlan(threshold: 1_024, folder: folder, name: .sync)),
             to: observer)
 
-        // Assert
         guard case .response(let response)? = observer.completion, case .memory(let bytes) = response.body else {
             Issue.record("the answer did not finish in memory: \(String(describing: observer.completion))")
             return

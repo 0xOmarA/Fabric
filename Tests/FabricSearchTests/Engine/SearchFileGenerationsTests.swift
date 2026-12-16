@@ -43,15 +43,12 @@ struct SearchFileGenerationsTests {
     /// the key change, the moved file, the cursor and the applied commit are cleared, so it is moved again. Fails if
     /// a damaged file's replacement kept the old salt (it would open under the old key) or the moved mark.
     @Test func aNewFileGetsAGenerationPastEveryRecordedOneAndIsMovedAgain() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let (first, next) = try await Self.movedFileWithAKeyChange(store)
 
-        // Act
         let fresh = try await store.write { txn throws(StoreFailure) in try SearchFileGenerations.startNew(in: &txn) }
         let state = try await Self.state(store)
 
-        // Assert
         #expect(first.generation == 1)
         #expect(next.generation == 2)
         #expect(fresh.generation == 3)
@@ -64,18 +61,15 @@ struct SearchFileGenerationsTests {
     /// the old file by its salt, now names the copy, and the move's cursor and the applied commit stay. Fails if the
     /// moved mark stayed on the old salt (a finished move would run again after every key change).
     @Test func aKeyChangeCarriesTheMovedFileAndTheMovesPositionOver() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let (first, next) = try await Self.movedFileWithAKeyChange(store)
 
-        // Act
         let (current, previous, pending) = try await store.write { txn throws(StoreFailure) in
             try SearchFileGenerations.promote(in: &txn)
             return (try SearchFileGenerations.current(in: txn), try SearchFileGenerations.previous(in: txn), try SearchFileGenerations.pending(in: txn))
         }
         let state = try await Self.state(store)
 
-        // Assert
         #expect(current == next)
         #expect(previous == first)
         #expect(pending == nil)
@@ -87,17 +81,14 @@ struct SearchFileGenerationsTests {
 
     /// Fails if replacing the index leaves the old key recorded after promotion made it the previous key.
     @Test func aReplacementForgetsThePreviousGenerationAfterPromotion() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let (original, promoted) = try await Self.movedFileWithAKeyChange(store)
         try await store.write { txn throws(StoreFailure) in try SearchFileGenerations.promote(in: &txn) }
         let previous = try await store.write { txn throws(StoreFailure) in try SearchFileGenerations.previous(in: txn) }
 
-        // Act
         let replacement = try await store.write { txn throws(StoreFailure) in try SearchFileGenerations.startNew(in: &txn) }
         let state = try await Self.state(store)
 
-        // Assert
         #expect(previous == original)
         #expect(promoted.generation == 2)
         #expect(replacement.generation == 3)
@@ -108,7 +99,6 @@ struct SearchFileGenerationsTests {
     /// A move that had not finished stays unfinished across a key change: the moved mark named another file and is
     /// not given to the copy. Fails if promotion marked the copy moved whatever the mark said.
     @Test func anUnfinishedMoveStaysUnfinishedAcrossAKeyChange() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let other: [UInt8] = Array(repeating: 9, count: 16)
         _ = try await Self.movedFileWithAKeyChange(store)
@@ -116,11 +106,9 @@ struct SearchFileGenerationsTests {
             try txn.execute(GenerationsBlobWrite.value, Parameters(SearchStateKey.moved.rawValue, other), effect: .bookkeeping)
         }
 
-        // Act
         try await store.write { txn throws(StoreFailure) in try SearchFileGenerations.promote(in: &txn) }
         let state = try await Self.state(store)
 
-        // Assert
         #expect(state[SearchStateKey.moved.rawValue] == Self.hex(other))
         await store.close()
     }

@@ -10,12 +10,10 @@ struct SettingsFocusTests {
     /// without the focus, and the request is gone, so the next account's Status field does not take it; an enabled field
     /// takes it, and a row the request does not name leaves it.
     @Test func statusFieldEndsTheRequestItCannotTake() throws {
-        // Arrange
         let account = try AccountKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
         let model = SettingsModel()
         model.open(.account(account, tab: .accountInformation), focus: .statusField, account: account)
 
-        // Act
         let disabled = model.claimFocus(.statusField, available: false)
         let afterDisabled = model.focus
         let later = model.claimFocus(.statusField, available: true)
@@ -23,7 +21,6 @@ struct SettingsFocusTests {
         let enabled = model.claimFocus(.statusField, available: true)
         let afterEnabled = model.focus
 
-        // Assert
         #expect(disabled == false)
         #expect(afterDisabled == nil)
         #expect(later == false)

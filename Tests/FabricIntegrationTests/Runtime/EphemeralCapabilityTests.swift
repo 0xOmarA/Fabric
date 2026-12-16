@@ -25,7 +25,6 @@ struct EphemeralCapabilityTests {
     /// stops: a model built afterwards lists nobody.
     @Test func otherUsersTypingReachesTheRoomsTypingModel() async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
-            // Arrange
             let surface = scenario.surface
             let bob = ServerSide(try await scenario.server.registerUser(prefix: "bob"), at: scenario.server.serverURL)
             let room = try await bob.createRoom(inviting: [scenario.user.userID])
@@ -33,7 +32,6 @@ struct EphemeralCapabilityTests {
             try await Self.barrier(bob, in: room, surface: surface)
             let before = await Self.typingOfNewModel(over: surface, room: room)
 
-            // Act
             try await bob.setTyping(true, in: room)
             try await Self.barrier(bob, in: room, surface: surface)
             let typing = await Self.typingOfNewModel(over: surface, room: room)
@@ -41,7 +39,6 @@ struct EphemeralCapabilityTests {
             try await Self.barrier(bob, in: room, surface: surface)
             let stopped = await Self.typingOfNewModel(over: surface, room: room)
 
-            // Assert
             #expect(before == [])
             #expect(typing == [bob.account.userID])
             #expect(stopped == [])
@@ -53,7 +50,6 @@ struct EphemeralCapabilityTests {
     /// the account's map then holds both.
     @Test func otherUsersPresenceAndStatusReachTheAppOnDemand() async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
-            // Arrange
             let surface = scenario.surface
             _ = try await scenario.proxy.addRule(
                 ProxyMatch(path: "^" + NSRegularExpression.escapedPattern(for: "/_matrix/client/v3/sync") + "$"), .rewrite([.delete(path: "presence")]))
@@ -65,12 +61,10 @@ struct EphemeralCapabilityTests {
             let synced = surface.ephemeral.snapshot().presence[bob.account.userID]
             let mark = try await scenario.proxy.logMark()
 
-            // Act
             let outcome = await surface.presence.refresh(bob.account.userID)
             let report = surface.ephemeral.snapshot().presence[bob.account.userID]
             let reads = try await scenario.proxy.log(since: mark).filter { $0.path.contains("/presence/") && $0.path.hasSuffix("/status") }
 
-            // Assert
             #expect(synced?.statusMessage == nil)
             #expect(outcome == .read(.merged))
             #expect(report?.state == "unavailable")

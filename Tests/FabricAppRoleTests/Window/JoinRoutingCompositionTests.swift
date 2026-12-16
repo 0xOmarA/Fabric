@@ -56,14 +56,11 @@ struct JoinRoutingCompositionTests {
     /// The window's join of a room by ID with two servers sends both under the one name the server reads.
     @Test(arguments: joinCases)
     func joinByRoomIdSendsItsServersUnderTheAdvertisedName(_ routing: RoutingCase) async throws {
-        // Arrange
         let open = try await Self.launch(routing, answering: "/_matrix/client/v3/join/!far:far.example")
 
-        // Act
         let write = try await Self.submit(.join(via: Self.servers), in: open, under: "/_matrix/client/v3/join/")
         await open.close()
 
-        // Assert
         #expect(write?.path == "/_matrix/client/v3/join/!far:far.example")
         #expect(write.map { Self.items($0.seen) } == Self.servers.map { ServerItem(name: routing.parameter, value: $0.rawValue) })
     }
@@ -71,14 +68,11 @@ struct JoinRoutingCompositionTests {
     /// The window's knock on a room by ID with two servers sends both under the one name the server reads.
     @Test(arguments: knockCases)
     func knockSendsItsServersUnderTheAdvertisedName(_ routing: RoutingCase) async throws {
-        // Arrange
         let open = try await Self.launch(routing, answering: "/_matrix/client/v3/knock/!far:far.example")
 
-        // Act
         let write = try await Self.submit(.knock(via: Self.servers), in: open, under: "/_matrix/client/v3/knock/")
         await open.close()
 
-        // Assert
         #expect(write?.path == "/_matrix/client/v3/knock/!far:far.example")
         #expect(write.map { Self.items($0.seen) } == Self.servers.map { ServerItem(name: routing.parameter, value: $0.rawValue) })
     }

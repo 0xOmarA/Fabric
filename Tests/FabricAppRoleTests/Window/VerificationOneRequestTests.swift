@@ -25,7 +25,6 @@ struct VerificationOneRequestTests {
     /// so no second request reaches the other devices; its sheet can ask again once it ended (Try Again), one of another
     /// person's cannot.
     @Test func askingWhileThisDevicesRequestIsOpenShowsItAndSendsNothing() async throws {
-        // Arrange
         let rig = try OneRequestRig()
         let open = try Self.ownRequest("own-open", startedAt: 1_000)
         let other = try Self.incoming("bob-request", from: try UserId("@bob:example.org"), startedAt: 500)
@@ -36,10 +35,8 @@ struct VerificationOneRequestTests {
         rig.commands.onStart = { [source = rig.source] in source.set([open, other, second]) }
         let shownBefore = rig.verifications.shown?.flowID
 
-        // Act
         let outcome = await rig.verifications.request(.ownDevices)
 
-        // Assert
         #expect(shownBefore == open.id)
         #expect(outcome == .started(open.id))
         #expect(try rig.commands.recorded().isEmpty)
@@ -51,17 +48,14 @@ struct VerificationOneRequestTests {
     /// The first read after the app started finds this device's own request still open from an earlier run, whose sheet is
     /// gone: it is cancelled at the other side (`m.user`) and never shown; another person's open request is shown.
     @Test func aRequestLeftOpenByAnEarlierRunIsCancelledAtTheFirstRead() async throws {
-        // Arrange
         let rig = try OneRequestRig()
         let leftover = try Self.ownRequest("left-open", startedAt: 1_000)
         let incoming = try Self.incoming("bob-request", from: try UserId("@bob:example.org"), startedAt: 2_000)
 
-        // Act
         rig.verifications.take([leftover, incoming])
         await rig.verifications.settled()
         let commands = try rig.commands.recorded()
 
-        // Assert
         #expect(commands == [.act(leftover.id, .cancel)])
         #expect(rig.presented.map(\.flowID) == [incoming.id])
     }
@@ -69,20 +63,17 @@ struct VerificationOneRequestTests {
     /// The user closes the sheet of a flow that is still open: the flow is cancelled at the other side, so nothing waits
     /// there for a sheet nobody sees, and the sheet is not shown again.
     @Test func closingTheSheetOfAnOpenFlowCancelsIt() async throws {
-        // Arrange
         let rig = try OneRequestRig()
         let open = try Self.ownRequest("own-open", startedAt: 1_000)
         rig.verifications.take([])
         rig.verifications.take([open])
         let sheet = try #require(rig.verifications.shown)
 
-        // Act
         rig.verifications.closed(sheet)
         rig.verifications.take([open])
         await rig.verifications.settled()
         let commands = try rig.commands.recorded()
 
-        // Assert
         #expect(commands == [.act(open.id, .cancel)])
         #expect(rig.verifications.shown == nil)
         #expect(rig.presented.count == 1)
@@ -91,19 +82,16 @@ struct VerificationOneRequestTests {
     /// This device's request waits unanswered when the other device asks this one itself (Element's "verify this new
     /// login"): that request is shown at once in place of the waiting one, which is withdrawn at the other side.
     @Test func theOtherDevicesRequestReplacesThisDevicesUnansweredOne() async throws {
-        // Arrange
         let rig = try OneRequestRig()
         let waiting = try Self.ownRequest("own-waiting", startedAt: 1_000)
         let fromPhone = try Self.incoming("phone-request", from: OneRequestRig.me, startedAt: 2_000)
         rig.verifications.take([])
         rig.verifications.take([waiting])
 
-        // Act
         rig.verifications.take([waiting, fromPhone])
         await rig.verifications.settled()
         let commands = try rig.commands.recorded()
 
-        // Assert
         #expect(rig.presented.map(\.flowID) == [waiting.id, fromPhone.id])
         #expect(rig.dismissed.map(\.flowID) == [waiting.id])
         #expect(rig.verifications.shown?.flowID == fromPhone.id)
@@ -115,7 +103,6 @@ struct VerificationOneRequestTests {
     /// and the new request is the only start recorded. Before, the new flow waited behind the old sheet and the press
     /// seemed to do nothing ("the UI updates for one frame and then it's just gone").
     @Test func aSheetLeftFromAnEarlierFlowNeverHoldsBackTheRequestJustAskedFor() async throws {
-        // Arrange
         let rig = try OneRequestRig()
         let stale = try Self.incoming("bob-request", from: try UserId("@bob:example.org"), startedAt: 1_000)
         rig.verifications.take([])
@@ -124,12 +111,10 @@ struct VerificationOneRequestTests {
         let fresh = try Self.ownRequest("own-fresh", startedAt: 5_000)
         rig.commands.onStart = { [source = rig.source] in source.set([stale, fresh]) }
 
-        // Act
         let outcome = await rig.verifications.request(.ownDevices)
         await rig.verifications.settled()
         let commands = try rig.commands.recorded()
 
-        // Assert
         #expect(outcome == .started(fresh.id))
         #expect(rig.verifications.shown?.flowID == fresh.id)
         #expect(rig.presented.map(\.flowID) == [stale.id, fresh.id])
@@ -141,19 +126,16 @@ struct VerificationOneRequestTests {
     /// The user skipped Verify This Mac while its request was being sent: once the request exists, it is withdrawn at
     /// the other devices and its sheet, shown meanwhile, is taken away and never comes back.
     @Test func aRequestSkippedWhileItWasSentIsWithdrawn() async throws {
-        // Arrange
         let rig = try OneRequestRig()
         let asked = try Self.ownRequest("own-skipped", startedAt: 1_000)
         rig.verifications.take([])
         rig.verifications.take([asked])
 
-        // Act
         rig.verifications.withdraw(asked.id)
         rig.verifications.take([asked])
         await rig.verifications.settled()
         let commands = try rig.commands.recorded()
 
-        // Assert
         #expect(commands == [.act(asked.id, .cancel)])
         #expect(rig.dismissed.map(\.flowID) == [asked.id])
         #expect(rig.verifications.shown == nil)

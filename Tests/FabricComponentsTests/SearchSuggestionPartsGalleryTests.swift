@@ -9,7 +9,6 @@ struct SearchSuggestionPartsGalleryTests {
     /// Covers resting and selected chips, disclosure, notices, a recent search, a message preview and key hints.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func suggestionsInTheirSurface(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let font = NSFont.systemFont(ofSize: 13)
         let palette: @MainActor () -> SearchSuggestionPalette = {
             SearchSuggestionPalette(
@@ -65,14 +64,12 @@ struct SearchSuggestionPartsGalleryTests {
         }
         surface.hasFooter = true
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(
             size: CGSize(width: width, height: surface.fittedHeight(rowsHeight: document.frame.height, typing: true)),
             appearance: appearance
         ) { _ in surface })
         try GalleryOutput.search.save(bitmap, as: "search-parts-\(appearance)")
 
-        // Assert
         #expect(!recent.remove.isHidden)
         #expect(heading.clearLink?.frame.width ?? 0 > 0)
         #expect(footer.hints == ["↑ ↓ Select"])

@@ -36,12 +36,10 @@ struct BridgedNetworksTests {
     /// The networks list the protocol with its instance, and browsing that instance posts its `instance_id` as
     /// `third_party_instance_id`; the next page keeps the network with the page's token.
     @Test func networkScopedQueryPostsThirdPartyInstanceIdAndTheNextPageKeepsIt() async throws {
-        // Arrange
         let (model, server) = Self.model([
             "/_matrix/client/v3/thirdparty/protocols": .body(Self.protocols), "/_matrix/client/v3/publicRooms": .body(Self.page),
         ])
 
-        // Act
         let networks = try await model.networks()
         let instance = try #require(networks.first?.instances.first)
         let first = try await model.rooms(of: instance, search: nil, since: nil)
@@ -49,7 +47,6 @@ struct BridgedNetworksTests {
         let next = try #require(query.next(after: first))
         _ = try await DirectoryReader(device: Self.device, sender: server).publicRooms(next)
 
-        // Assert
         #expect(networks.map(\.id) == ["irc"])
         #expect(instance == BridgedInstance(id: "irc-libera", network: "libera", description: "Libera", icon: "mxc://example.org/libera"))
         #expect(first.rooms.map(\.id) == [try RoomId("!bridged:example.org")])
@@ -63,15 +60,12 @@ struct BridgedNetworksTests {
 
     /// Every network posts `include_all_networks`, and Matrix rooms alone keep the plain `GET`.
     @Test func allNetworksPostIncludeAllNetworksAndMatrixOnlyKeepsTheGet() async throws {
-        // Arrange
         let (_, server) = Self.model(["/_matrix/client/v3/publicRooms": .body(Self.page)])
         let reader = DirectoryReader(device: Self.device, sender: server)
 
-        // Act
         _ = try await reader.publicRooms(PublicRoomsQuery(search: nil, server: nil, limit: 30, since: nil, network: .allNetworks))
         _ = try await reader.publicRooms(PublicRoomsQuery(search: nil, server: nil, limit: 30, since: nil))
 
-        // Assert
         #expect(
             server.requests == [
                 #"POST /_matrix/client/v3/publicRooms {"limit":30,"include_all_networks":true}"#, "GET /_matrix/client/v3/publicRooms?limit=30",
@@ -80,18 +74,15 @@ struct BridgedNetworksTests {
 
     /// A lookup the server answers 404 is an empty answer, while another refusal stays a failure.
     @Test func lookupNotFoundIsEmptyNotAFailure() async throws {
-        // Arrange
         let (model, _) = Self.model([
             "/_matrix/client/v3/thirdparty/protocols": .body(Self.protocols), "/_matrix/client/v3/thirdparty/location/irc": .status(404),
             "/_matrix/client/v3/thirdparty/user/irc": .status(403),
         ])
         let network = try #require(try await model.networks().first)
 
-        // Act
         let locations = await model.locations(in: network, matching: ["network": "libera.chat", "channel": "#swift"])
         let users = await model.users(in: network, matching: ["nickname": "bob"])
 
-        // Assert
         #expect(locations == .found([]))
         #expect(users == .failed(.rejected(.forbidden, status: 403)))
     }
@@ -99,19 +90,16 @@ struct BridgedNetworksTests {
     /// A field outside the lookup's own fields, or a value not matching its whole expression, is refused before any
     /// request; a valid one is sent.
     @Test func fieldsFailingTheProtocolRegexpAreRefusedLocally() async throws {
-        // Arrange
         let (model, server) = Self.model([
             "/_matrix/client/v3/thirdparty/protocols": .body(Self.protocols), "/_matrix/client/v3/thirdparty/location/irc": .body("[]"),
         ])
         let network = try #require(try await model.networks().first)
 
-        // Act
         let unknown = await model.locations(in: network, matching: ["nickname": "bob"])
         let invalid = await model.locations(in: network, matching: ["channel": "swift"])
         let partial = await model.locations(in: network, matching: ["channel": "#swift now"])
         let valid = await model.locations(in: network, matching: ["channel": "#swift"])
 
-        // Assert
         #expect(unknown == .refused(.unknownField("nickname")))
         #expect(invalid == .refused(.invalidField("channel")))
         #expect(partial == .refused(.invalidField("channel")))

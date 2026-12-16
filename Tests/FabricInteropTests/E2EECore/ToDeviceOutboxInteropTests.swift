@@ -17,7 +17,6 @@ import Testing
     /// message on the session decrypts in vodozemac too: the ratchet advanced exactly once per message.
     @Test func killAfterOlmAdvanceResendsIdenticalCiphertext() async throws {
         try await Vodozemac.with { oracle in
-            // Arrange
             let server = ToDeviceServer()
             let device = try await CoreDevice.create(sender: server, oneTimeKeys: 1)
             let bob = try await VodozemacDevice.create(oracle, user: try UserId("@bob:fabric.test"), device: try DeviceId("BOBDEVICE"), oneTimeKeys: 1)
@@ -37,7 +36,6 @@ import Testing
             }
             server.holdNextPut()
 
-            // Act
             try await device.run(untilSignalled: server.held)
             try await device.settle()
             try await device.write { txn throws(StoreFailure) in
@@ -55,7 +53,6 @@ import Testing
             let next = try Self.message(in: try #require(puts.last), for: bob)
             let nextDecision = try await oracle.decrypt(try created.handle(), type: next.type, body: next.bytes, isolation: .inPlace)
 
-            // Assert
             #expect(puts.count == 3)
             #expect(puts[0] == puts[1])
             #expect(puts[2].target != puts[0].target)

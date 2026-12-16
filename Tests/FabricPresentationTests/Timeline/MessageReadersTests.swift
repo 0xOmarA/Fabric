@@ -18,7 +18,6 @@ struct MessageReadersTests {
     /// On Alice's message, Bob's receipt at the message and Carol's at a later one both count, the newer receipt first,
     /// each with their name and receipt time; Alice's own receipt at an earlier message does not reach it.
     @Test func receiptsAtOrAfterTheMessageCountNewestFirst() async throws {
-        // Arrange
         let store = try await Self.group(messages: [
             TestMessage("$first", in: Self.group, body: "first", at: 1_700_000_100_000),
             TestMessage("$theirs", in: Self.group, body: "theirs", at: 1_700_000_101_000),
@@ -28,10 +27,8 @@ struct MessageReadersTests {
         try await store.receipt(Self.group, from: Self.carol, at: "$later", readAt: 1_700_000_300_000)
         try await store.receipt(Self.group, from: PresentationStore.alice, at: "$first", readAt: 1_700_000_400_000)
 
-        // Act
         let seen = await Self.readers(of: "$theirs", in: store)
 
-        // Assert
         #expect(seen.users == [Self.carol, PresentationStore.bob])
         #expect(seen.readers?.map(\.name) == [.named(UserText("Carol")), .named(UserText("Bob"))])
         #expect(seen.readers?.map(\.reader.readAt) == [ServerInstant(milliseconds: 1_700_000_300_000), ServerInstant(milliseconds: 1_700_000_200_000)])
@@ -41,7 +38,6 @@ struct MessageReadersTests {
     /// The account's own receipt and an ignored user's never count, nor does Alice's private receipt (only the account's
     /// own is ever shared, so no other user's counts); Carol's public one does. A message nobody has read lists nobody.
     @Test func ownIgnoredAndPrivateReceiptsNeverCount() async throws {
-        // Arrange
         let store = try await Self.group(messages: [
             TestMessage("$own", in: Self.group, from: PresentationStore.me, body: "mine", at: 1_700_000_101_000),
             TestMessage("$unread", in: Self.group, from: PresentationStore.me, body: "unread", at: 1_700_000_102_000),
@@ -52,11 +48,9 @@ struct MessageReadersTests {
         try await store.receipt(Self.group, from: Self.carol, at: "$own")
         try await store.ignore([PresentationStore.bob])
 
-        // Act
         let own = await Self.readers(of: "$own", in: store)
         let unread = await Self.readers(of: "$unread", in: store)
 
-        // Assert
         #expect(own.users == [Self.carol])
         #expect(unread == .readers([]))
         await store.release()
@@ -64,14 +58,11 @@ struct MessageReadersTests {
 
     /// A message the room's live sequence does not hold cannot say who read it, so its Seen by row is left out.
     @Test func messageNotInTheLiveSequenceCannotSay() async throws {
-        // Arrange
         let store = try await Self.group(messages: [TestMessage("$m1", in: Self.group, body: "first", at: 1_700_000_100_000)])
         try await store.receipt(Self.group, from: PresentationStore.alice, at: "$m1")
 
-        // Act
         let missing = await Self.readers(of: "$elsewhere", in: store)
 
-        // Assert
         #expect(missing == .unknown)
         await store.release()
     }
@@ -81,7 +72,6 @@ struct MessageReadersTests {
     /// for the first, newest first, and only Bob's for the later one; Alice's `main` receipt never marks a thread reply
     /// read. The main timeline, which does not hold the replies, still cannot say.
     @Test func threadOnlyReplyIsPlacedByTheThreadsOrder() async throws {
-        // Arrange
         let store = try await Self.group(messages: [TestMessage("$root", in: Self.group, body: "shall we meet?", at: 1_700_000_100_000)])
         try await store.island(
             [Self.threadReply("$r1", at: 1_700_000_101_000), Self.threadReply("$r2", at: 1_700_000_102_000)], in: Self.group, focus: "$r1", start: "t0",
@@ -92,12 +82,10 @@ struct MessageReadersTests {
         try await store.receipt(Self.group, from: PresentationStore.alice, at: "$r2", thread: "main", readAt: 1_700_000_400_000)
         let reading = MessageReadersReading(room: Self.group, thread: .thread(root: try EventId("$root")), account: PresentationStore.me, readers: store.readers)
 
-        // Act
         let first = await reading.readers(of: try EventId("$r1"))
         let later = await reading.readers(of: try EventId("$r2"))
         let main = await Self.readers(of: "$r1", in: store)
 
-        // Assert
         #expect(first.users == [PresentationStore.bob, Self.carol])
         #expect(later.users == [PresentationStore.bob])
         #expect(main == .unknown)
@@ -109,7 +97,6 @@ struct MessageReadersTests {
     /// compared by when its event was sent: Carol's on a main message sent after the reply counts, Bob's on one sent
     /// before it does not, and Alice's `main` receipt on the later message never marks a thread reply read.
     @Test func unthreadedReceiptOnALaterMainMessageCountsForAThreadOnlyReply() async throws {
-        // Arrange
         let store = try await Self.group(messages: [
             TestMessage("$root", in: Self.group, body: "shall we meet?", at: 1_700_000_100_000),
             TestMessage("$before", in: Self.group, from: Self.carol, body: "before", at: 1_700_000_100_500),
@@ -122,10 +109,8 @@ struct MessageReadersTests {
         try await store.receipt(Self.group, from: PresentationStore.alice, at: "$m9", thread: "main", readAt: 1_700_000_400_000)
         let reading = MessageReadersReading(room: Self.group, thread: .thread(root: try EventId("$root")), account: PresentationStore.me, readers: store.readers)
 
-        // Act
         let reply = await reading.readers(of: try EventId("$r1"))
 
-        // Assert
         #expect(reply.users == [Self.carol])
         await store.release()
     }

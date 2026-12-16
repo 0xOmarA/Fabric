@@ -9,10 +9,8 @@ struct VerificationGalleryTests {
     /// All four display appearances retain the measured shell width and readable comparison or scan.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func verificationFitsItsMeasuredContent(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let native = try #require(NSAppearance(named: appearance.appearance))
 
-        // Act
         var heights: [Phase: CGFloat] = [:]
         for phase in Phase.allCases {
             let host = NSHostingController(rootView: Sample(phase: phase))
@@ -24,7 +22,6 @@ struct VerificationGalleryTests {
             #expect(size.width == 560)
         }
 
-        // Assert
         let cameraHeight = try #require(heights[.camera])
         let qrHeight = try #require(heights[.qr])
         #expect(cameraHeight - qrHeight == 8)
@@ -34,7 +31,6 @@ struct VerificationGalleryTests {
     /// The longest French SAS labels use the large type setting at compact form width.
     @Test(arguments: [ComponentGalleryAppearance.light, .dark])
     func largeComparisonNames(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let names = [("👍", "Pouce en l’air"), ("🔧", "Clé à molette"), ("🎧", "Casque audio"),
                      ("🍄", "Champignon"), ("🎅", "Père Noël"), ("☂️", "Parapluie"), ("☎️", "Téléphone")]
         let caption = NSFont.systemFont(ofSize: 30)
@@ -43,9 +39,9 @@ struct VerificationGalleryTests {
             method: .constant(.emoji), fill: Color(nsColor: .controlBackgroundColor), edge: Color(nsColor: .separatorColor),
             meta: .secondary, caption: Font(caption), columnWidth: ceil(widest) + 2, digits: .body)
         let host = NSHostingController(rootView: card.frame(width: 424))
-        // Act
+
         let size = host.sizeThatFits(in: CGSize(width: 424, height: 1200))
-        // Assert
+
         #expect(size.width == 424)
         #expect(size.height > 3 * 64)
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host.view })

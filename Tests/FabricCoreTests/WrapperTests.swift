@@ -23,17 +23,14 @@ struct WrapperTests {
     /// Weaker oracle: Swift's own printing paths (`String(describing:)`, interpolation, `dump`, reflection)
     /// are the counterpart; a marker secret must appear in none of them (C63).
     @Test func wrappersPrintNothing() throws {
-        // Arrange
         let marker = "s3cr3t-marker-7f2c"
         let values: [Any] = [
             AccessToken(marker), RefreshToken(marker), OAuthClientSecret(marker), Passphrase(marker), RecoveryKeyText(marker),
             UserText(marker), SecretBytes(Array(marker.utf8)), Carrier.credential(AccessToken(marker)), Carrier.text(UserText(marker)),
         ]
 
-        // Act
         let rendered = values.flatMap(renderings)
 
-        // Assert
         #expect(rendered.count == 45)
         #expect(rendered.allSatisfy { !$0.contains(marker) })
         #expect(rendered.allSatisfy { !$0.contains(Array(marker.utf8).map(String.init).joined(separator: ", ")) })
@@ -43,16 +40,13 @@ struct WrapperTests {
     /// The allowlisted reveal accessors (lint L5) return exactly the wrapped value, so code that legitimately
     /// needs the secret gets it unchanged.
     @Test func revealAccessorsReturnTheWrappedValueOnly() throws {
-        // Arrange
         let bytes: [UInt8] = [1, 2, 3, 250]
         let secret = SecretBytes(bytes)
 
-        // Act
         let revealed = secret.withSecretBytes { $0 }
         let text = UserText("hello").revealForDisplay()
         let header = AccessToken("token").revealForAuthorizationHeader()
 
-        // Assert
         #expect(revealed == bytes)
         #expect(secret.count == 4)
         #expect(text == "hello")

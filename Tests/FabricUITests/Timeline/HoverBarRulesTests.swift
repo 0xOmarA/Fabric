@@ -25,7 +25,6 @@ struct HoverBarRulesTests {
     }
 
     @Test func barDropsReactionsTheRulesNoLongerAllowAndTakesThemBack() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Rules", members: [ListsStore.alice, ListsStore.bob])
         try await store.sync(
@@ -44,7 +43,6 @@ struct HoverBarRulesTests {
         pointer.move(to: CGPoint(x: frame.midX, y: frame.minY + 4))
         let before = Self.reactionCells(timeline)
 
-        // Act
         try await store.sync([], state: [Self.powerLevels("$closed", reactionLevel: 50)])
         await window.run { Self.offersReactions(timeline, id) == false }
         let closed = (cells: Self.reactionCells(timeline), shows: !timeline.hoverBar.isHidden, over: timeline.hoveredItem)
@@ -54,7 +52,6 @@ struct HoverBarRulesTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(before == [.addReaction], "no recent emoji yet, so Add Reaction alone: \(before)")
         #expect(closed.shows && closed.over == id, "the bar stays over the message: \(closed)")
         #expect(closed.cells.isEmpty, "no reaction offered once the rules forbid it: \(closed.cells)")

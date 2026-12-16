@@ -22,29 +22,23 @@ struct TermsParametersTests {
     /// Every invalid parameter the schema rules out stops registration with its own problem: the stage is never
     /// offered for acceptance, and a valid policy beside an invalid one does not hide the invalid one.
     @Test(arguments: InvalidTermsCase.all) func invalidTermsParametersStopRegistration(_ scenario: InvalidTermsCase) throws {
-        // Arrange
         let challenge = try Self.termsChallenge(scenario.params)
 
-        // Act
         let step = UIAPlanner.next(for: challenge, supported: .fabric, context: try Self.context())
 
-        // Assert
         #expect(step == .invalidParameters(.terms(scenario.problem)))
     }
 
     /// A valid policy whose translations use `http` and `https` is offered with both translations, in the server's
     /// order.
     @Test func validPolicyKeepsEveryHTTPAndHTTPSTranslation() throws {
-        // Arrange
         let challenge = try Self.termsChallenge(
             """
             {"policies":{"privacy":{"version":"2","en":{"name":"Privacy","url":"http://example.org/privacy-en"},"de":{"name":"Datenschutz","url":"https://example.org/privacy-de"}}}}
             """)
 
-        // Act
         let step = UIAPlanner.next(for: challenge, supported: .fabric, context: try Self.context())
 
-        // Assert
         guard case .acceptTerms(let policies) = step else {
             Issue.record("expected the terms stage, got \(step)")
             return
@@ -59,14 +53,11 @@ struct TermsParametersTests {
     /// An empty `policies` object is valid (the schema requires only the object): it reads as no policies, and the
     /// stage is submitted without asking, so no terms page is shown.
     @Test func emptyPoliciesAreValidAndSubmitTheStageWithoutAsking() throws {
-        // Arrange
         let challenge = try Self.termsChallenge("{\"policies\":{}}")
 
-        // Act
         let policies = Result { () throws(TermsParametersProblem) -> [TermsPolicy] in try challenge.params.termsPolicies() }
         let step = UIAPlanner.next(for: challenge, supported: .fabric, context: try Self.context())
 
-        // Assert
         #expect(try policies.get().isEmpty)
         #expect(step == .submitTerms)
     }
@@ -74,31 +65,25 @@ struct TermsParametersTests {
     /// When the terms stage comes after another stage of the chosen flow, invalid terms stop the exchange before
     /// the user is asked for that earlier stage, and no other flow is chosen instead.
     @Test func invalidTermsStopBeforeAnEarlierStageIsAsked() throws {
-        // Arrange
         let text = """
             {"session":"s1","flows":[{"stages":["m.login.registration_token","m.login.terms"]},{"stages":["m.login.dummy"]}],
              "params":{"m.login.terms":{"policies":{"tos":{"en":{"name":"Terms","url":"https://example.org/tos"}}}}}}
             """
         let challenge = try UIAChallenge(json: try JSONDocument.parse(Array(text.utf8)).root)
 
-        // Act
         let step = UIAPlanner.next(for: challenge, supported: .fabric, context: try Self.context())
 
-        // Assert
         #expect(step == .invalidParameters(.terms(.policy(id: "tos", .versionMissing))))
     }
 
     /// Terms the server already completed are not read again, so a later challenge without their parameters goes
     /// on to the next stage.
     @Test func completedTermsAreNotValidatedAgain() throws {
-        // Arrange
         let text = "{\"session\":\"s1\",\"completed\":[\"m.login.terms\"],\"flows\":[{\"stages\":[\"m.login.terms\",\"m.login.dummy\"]}]}"
         let challenge = try UIAChallenge(json: try JSONDocument.parse(Array(text.utf8)).root)
 
-        // Act
         let step = UIAPlanner.next(for: challenge, supported: .fabric, context: try Self.context())
 
-        // Assert
         #expect(step == .submitDummy)
     }
 
@@ -106,7 +91,6 @@ struct TermsParametersTests {
     /// (`de-CH` reads `de`), then another tag of the same language (`en-GB` reads `en_US`), then English, then the
     /// first code in sorted order, whatever order the server sent them in.
     @Test func termsTranslationFollowsPreferredLanguages() throws {
-        // Arrange
         let english = try TermsTranslation(language: "en", name: "Terms", url: "https://example.org/en")
         let american = try TermsTranslation(language: "en_US", name: "Terms (US)", url: "https://example.org/en-us")
         let australian = try TermsTranslation(language: "en-AU", name: "Terms (AU)", url: "https://example.org/en-au")
@@ -122,7 +106,6 @@ struct TermsParametersTests {
         let americanAndEnglish = try TermsPolicy(id: "tos", version: "1", translations: [american, english])
         let twoRegions = try TermsPolicy(id: "tos", version: "1", translations: [american, australian, german])
 
-        // Act
         let swissReader = germanAndEnglish.translation(preferring: ["de-CH"])
         let exactSwiss = withSwiss.translation(preferring: ["de_ch", "de"])
         let frenchReader = germanAndEnglish.translation(preferring: ["fr"])
@@ -134,7 +117,6 @@ struct TermsParametersTests {
         let britishAmongRegions = twoRegions.translation(preferring: ["en-GB"])
         let japaneseAmongRegions = twoRegions.translation(preferring: ["ja"])
 
-        // Assert
         #expect(swissReader == german)
         #expect(exactSwiss == swiss)
         #expect(frenchReader == english)
@@ -149,16 +131,13 @@ struct TermsParametersTests {
 
     /// A policy cannot be built without a translation, nor a translation with an address the spec does not allow.
     @Test func policyAndTranslationRefuseWhatCannotBeShown() {
-        // Arrange
         let addresses = ["javascript:alert(1)", "ftp://x", "terms.html", "http:no-host", "https://example.org/tos"]
 
-        // Act
         let policy = Result { () throws(TermsPolicyProblem) -> TermsPolicy in try TermsPolicy(id: "tos", version: "1", translations: []) }
         let translations = addresses.map { address in
             Result { () throws(TermsTranslationProblem) -> TermsTranslation in try TermsTranslation(language: "en", name: "Terms", url: address) }
         }
 
-        // Assert
         #expect(throws: TermsPolicyProblem.noTranslation) { try policy.get() }
         #expect(translations.map { (try? $0.get()) == nil } == [true, true, true, true, false])
     }

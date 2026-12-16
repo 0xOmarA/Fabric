@@ -7,12 +7,10 @@ import Testing
 struct RowHeightChangeGalleryTests {
     /// The native table geometry commit suppresses animation only for the changed rows.
     @Test func rowHeightAndTextCommitTogetherWithinAnAnimatedResize() throws {
-        // Arrange
         let top = NSView(frame: CGRect(x: 0, y: 0, width: 400, height: 42))
         let bottom = NSView(frame: CGRect(x: 0, y: 42, width: 400, height: 30))
         var changes = 0
 
-        // Act
         NSAnimationContext.runAnimationGroup { enclosing in
             enclosing.duration = 0.25
             enclosing.allowsImplicitAnimation = true
@@ -38,7 +36,6 @@ struct RowHeightChangeGalleryTests {
         })
         try GalleryOutput.frames.save(bitmap, as: "transcript-width-row-bands")
 
-        // Assert
         #expect(changes == 1)
         #expect(top.frame.width == bottom.frame.width)
         #expect(top.frame.maxY == bottom.frame.minY)

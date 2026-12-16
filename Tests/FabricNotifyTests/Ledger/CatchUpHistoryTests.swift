@@ -27,7 +27,6 @@ struct CatchUpHistoryTests {
     /// them pending without a decision; the final segment's ranking decides them by their provisional highlight, and
     /// records the fresh one and the one too old to notify, beside the final segment's plain message.
     @Test func mentionsDecidedByTheResponseRankingAreRecordedTooOldOnesToo() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.lounge, members: [Self.alice, Self.bob])
         try await fixture.sync(
@@ -36,13 +35,11 @@ struct CatchUpHistoryTests {
         let pending = try await fixture.historyRows()
         let waiting = try await fixture.candidate(Self.lounge, try EventId("$fresh"))
 
-        // Act
         try await fixture.sync(
             Self.lounge, [.text("$after", from: Self.bob, "later", age: Self.twoHours)], origin: LedgerOrigins.catchUp(.final(index: 1), since: "r1"))
         let stored = try await fixture.historyRows()
         let stale = try await fixture.candidate(Self.lounge, try EventId("$stale"))
 
-        // Assert
         #expect(pending.isEmpty)
         #expect(waiting?.state == .pendingCatchUp)
         #expect(stored == ["$stale highlight", "$fresh highlight", "$after notify"])
@@ -53,7 +50,6 @@ struct CatchUpHistoryTests {
     /// With the encrypted-message rule off, the envelopes of a catch-up response are silent and wait for their keys;
     /// once decrypted, the mentions are recorded, the one too old to notify as well.
     @Test func mentionsDecryptedAfterTheirResponseAreRecordedTooOldOnesToo() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in
             try txn.execute(TestRulesWrite.global, Self.encryptedRuleOff.encoded(), effect: .changes([.pushRules: [.account]]))
@@ -64,13 +60,11 @@ struct CatchUpHistoryTests {
             origin: LedgerOrigins.catchUp())
         let waiting = try await fixture.candidate(Self.lounge, try EventId("$fresh"))
 
-        // Act
         try await fixture.decrypt(Self.lounge, try EventId("$stale"), type: "m.room.message", content: Self.mention)
         try await fixture.decrypt(Self.lounge, try EventId("$fresh"), type: "m.room.message", content: Self.mention)
         let stored = try await fixture.historyRows()
         let stale = try await fixture.candidate(Self.lounge, try EventId("$stale"))
 
-        // Assert
         #expect(waiting?.state == .awaitingDecryption)
         #expect(stored == ["$stale highlight", "$fresh highlight"])
         #expect(stale?.state == .suppressed(.tooOld))
@@ -81,7 +75,6 @@ struct CatchUpHistoryTests {
     /// read by the user's later message. Each is recorded once it decrypts to a mention, though only the shown one's
     /// candidate is still open.
     @Test func undecryptableCatchUpMentionsAreRecordedOnceDecrypted() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.lounge, members: [Self.alice, Self.bob])
         try await fixture.sync(
@@ -96,13 +89,11 @@ struct CatchUpHistoryTests {
             try await fixture.candidate(Self.lounge, try EventId("$shown"))?.state,
         ]
 
-        // Act
         for event in ["$stale", "$read", "$shown"] {
             try await fixture.decrypt(Self.lounge, try EventId(event), type: "m.room.message", content: Self.mention)
         }
         let stored = try await fixture.historyRows()
 
-        // Assert
         #expect(before.isEmpty)
         #expect(states == [.suppressed(.tooOld), .suppressed(.readBeforeShown), .placeholderShown])
         #expect(stored == ["$stale highlight", "$read highlight", "$shown highlight"])
@@ -112,7 +103,6 @@ struct CatchUpHistoryTests {
     /// A catch-up response of five envelopes in one room presents three placeholders (the room's allowance) and
     /// summarises the rest; every one is recorded once it decrypts to a mention, the summarised ones included.
     @Test func mentionsSummarisedWhileUndecryptableAreRecordedOnceDecrypted() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.lounge, members: [Self.alice, Self.bob])
         let ids = (0..<5).map { "$s\($0)" }
@@ -124,13 +114,11 @@ struct CatchUpHistoryTests {
             states.append(try await fixture.candidate(Self.lounge, try EventId(id))?.state)
         }
 
-        // Act
         for id in ids {
             try await fixture.decrypt(Self.lounge, try EventId(id), type: "m.room.message", content: Self.mention)
         }
         let stored = try await fixture.historyRows()
 
-        // Assert
         #expect(states.filter { $0 == .placeholderShown }.count == 3)
         #expect(states.filter { $0 == .summarised }.count == 2)
         #expect(stored == ids.map { "\($0) highlight" })

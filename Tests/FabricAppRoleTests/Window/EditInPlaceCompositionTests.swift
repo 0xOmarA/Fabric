@@ -27,7 +27,6 @@ struct EditInPlaceCompositionTests {
     /// `inlineSaveWait` the editor goes, the row takes its message back as it is, at its own height, and focus returns to
     /// the box, whose draft is still there.
     @Test func editInPlaceKeepsTheDraftAndRecordsOneReplacement() async throws {
-        // Arrange
         let bench = try await WindowBench.launch(rooms: 1, extra: [TimelineActionsTests.own("$own:fabric.test", body: "see you at nine")])
         try await bench.open.showRoomWithRows(bench.open.rooms[0])
         let window = bench.window
@@ -40,7 +39,6 @@ struct EditInPlaceCompositionTests {
         let restingHeight = table.rect(ofRow: index).height
         let before = try await bench.commandKinds().filter { $0 != SetTypingCommand.kind.rawValue }
 
-        // Act
         pane.perform(.edit, on: row, in: bench.open.timelineKey)
         let editor = try #require(pane.inlineEditor)
         let editorView = try #require(window.timeline.inlineEditor)
@@ -75,7 +73,6 @@ struct EditInPlaceCompositionTests {
         let sends = try await bench.commands(of: SendRoomEventCommand.self)
         await bench.close()
 
-        // Assert
         #expect(editing.text == "see you at nine" && editing.focused)
         #expect(editing.selection == NSRange(location: editing.text.utf16.count, length: 0))
         #expect(retained)
@@ -95,7 +92,6 @@ struct EditInPlaceCompositionTests {
     /// Escape in the editor leaves the message as it was: nothing is recorded, the editor goes, and the box still holds
     /// its draft.
     @Test func escapeInTheEditorRecordsNothingAndKeepsTheDraft() async throws {
-        // Arrange
         let bench = try await WindowBench.launch(rooms: 1, extra: [TimelineActionsTests.own("$own:fabric.test", body: "see you at nine")])
         try await bench.open.showRoomWithRows(bench.open.rooms[0])
         let pane = bench.window.pane
@@ -104,7 +100,6 @@ struct EditInPlaceCompositionTests {
         let row = try #require(bench.window.timeline.displayed.first { TimelineActionsTests.isOwnMessage($0) })
         let before = try await bench.commandKinds().filter { $0 != SetTypingCommand.kind.rawValue }
 
-        // Act
         pane.perform(.edit, on: row, in: bench.open.timelineKey)
         let editor = try #require(pane.inlineEditor)
         editor.composer.textView.insertText(" maybe", replacementRange: NSRange(location: 0, length: 0))
@@ -113,7 +108,6 @@ struct EditInPlaceCompositionTests {
         let kinds = try await bench.commandKinds().filter { $0 != SetTypingCommand.kind.rawValue }
         await bench.close()
 
-        // Assert
         #expect(pane.inlineEditor == nil && bench.window.timeline.inlineEditor == nil)
         #expect(composer.textView.string == "half a thought")
         #expect(rest == .resting)
@@ -126,7 +120,6 @@ struct EditInPlaceCompositionTests {
     /// messages are unread, so the conversation opens at the first of them, right under the own message (R10): the test
     /// goes to the newest messages first, where the own message lies above the viewport.
     @Test func upBringsAnOwnMessageAboveTheViewportIntoView() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let later = (0..<30).map { SceneMessage.text("$later-\($0):fabric.test", in: room, body: "later \($0)", at: 1_700_000_200_000 + Int64($0) * 1_000) }
         let bench = try await WindowBench.launch(rooms: 1, extra: [TimelineActionsTests.own("$own:fabric.test", body: "see you at nine")] + later)
@@ -144,7 +137,6 @@ struct EditInPlaceCompositionTests {
         let hidden = !table.visibleRect.intersects(table.rect(ofRow: index))
         let geometry = "row \(table.rect(ofRow: index)) of \(table.bounds) in \(table.visibleRect), \(timeline.displayed.count) rows, index \(index)"
 
-        // Act
         composer.textView.doCommand(by: #selector(NSResponder.moveUp(_:)))
         let editorView = try #require(timeline.inlineEditor)
         table.layoutSubtreeIfNeeded()
@@ -154,7 +146,6 @@ struct EditInPlaceCompositionTests {
         )
         await bench.close()
 
-        // Assert
         #expect(hidden, "\(geometry)")
         #expect(shown.focused)
         #expect(shown.visible.insetBy(dx: -0.5, dy: -0.5).contains(shown.editor), "editor \(shown.editor) outside \(shown.visible)")
@@ -164,7 +155,6 @@ struct EditInPlaceCompositionTests {
     /// box, and the list keeps following it, so the box's Cancel and Save stay in view; when the edit takes
     /// a second line the row grows again and still ends inside the viewport, with the list still at its end.
     @Test func upAtTheLiveEdgeKeepsTheGrowingRowInView() async throws {
-        // Arrange
         let bench = try await WindowBench.launch(
             rooms: 1, messages: 30, extra: [TimelineActionsTests.own("$own:fabric.test", body: "see you at nine", at: 1_700_000_200_000)])
         try await bench.open.showRoomWithRows(bench.open.rooms[0])
@@ -177,7 +167,6 @@ struct EditInPlaceCompositionTests {
         let resting = table.rect(ofRow: index).height
         let scrolls = table.bounds.height > table.visibleRect.height
 
-        // Act
         composer.textView.doCommand(by: #selector(NSResponder.moveUp(_:)))
         let editor = try #require(window.pane.inlineEditor)
         table.layoutSubtreeIfNeeded()
@@ -187,7 +176,6 @@ struct EditInPlaceCompositionTests {
         let grown = (row: table.rect(ofRow: index), visible: table.visibleRect, end: table.bounds.height)
         await bench.close()
 
-        // Assert
         #expect(scrolls)
         #expect(opened.row.height > resting && grown.row.height > opened.row.height)
         #expect(opened.row.maxY <= opened.visible.maxY + 0.5 && opened.visible.maxY >= opened.end - 2, "\(opened)")
@@ -198,7 +186,6 @@ struct EditInPlaceCompositionTests {
     /// and measured again at the new width, the edited row leaves the list for a moment and comes back, and the editor
     /// takes the keyboard focus back with it, so typing still goes into the edit.
     @Test func resizingTheWindowKeepsTheFocusInTheEditor() async throws {
-        // Arrange
         let bench = try await WindowBench.launch(rooms: 1, extra: [TimelineActionsTests.own("$own:fabric.test", body: "see you at nine")])
         try await bench.open.showRoomWithRows(bench.open.rooms[0])
         let window = bench.window
@@ -210,7 +197,6 @@ struct EditInPlaceCompositionTests {
         _ = await bench.scene.rest()
         let opened = shell.firstResponder === editor.composer.textView
 
-        // Act
         shell.appearance = NSAppearance(named: .aqua)
         shell.setFrame(NSRect(origin: shell.frame.origin, size: NSSize(width: shell.frame.width + 160, height: shell.frame.height + 100)), display: false)
         shell.layoutIfNeeded()
@@ -218,7 +204,6 @@ struct EditInPlaceCompositionTests {
         let after = (focused: shell.firstResponder === editor.composer.textView, shown: !editor.view.isHiddenOrHasHiddenAncestor, drawn: editor.view.textFocused)
         await bench.close()
 
-        // Assert
         #expect(opened)
         #expect(after.shown && after.focused && after.drawn, "\(after)")
     }

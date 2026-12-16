@@ -14,22 +14,18 @@ import Testing
 @Suite(.scratchDirectory)
 struct RankedWalkTests {
     @Test func theCodeIsRanksAnAdjacentOccurrenceAboveScatteredWords() throws {
-        // Arrange
         let fixture = try ReaderFixture()
         let adjacent = try fixture.add("when the code is coding what we do is that we do the thing in the code", daysAgo: 1)
         let scattered = try fixture.add("the plan we need to review before changing any code today in this workspace is available", daysAgo: 0)
 
-        // Act
         let words = try fixture.page(Q.words("the", "code", "is"))
         let phrase = try fixture.page(Q.all(Q.require(.phrase("the code is"))))
 
-        // Assert
         #expect(words.keys == [adjacent, scattered])
         #expect(phrase.keys == [adjacent])
     }
 
     @Test func repeatedPhrasePositionsKeepTheSameClosenessAsTheExhaustiveWalk() {
-        // Arrange
         var random = SplitMix64(seed: 93)
         let mixed = (0..<100).map { _ in
             (0..<3).map { _ in
@@ -41,7 +37,6 @@ struct RankedWalkTests {
         }
         let dense = (0..<3).map { term in (0..<4_000).map { WordSpan(start: 3 * $0 + term, end: 3 * $0 + term) } }
 
-        // Act
         let measured = mixed.map { groups in
             (WordSpan.chain(groups, adjacent: true), WordSpan.chain(groups, adjacent: false), WordSpan.narrowestWindow(groups))
         }
@@ -52,7 +47,6 @@ struct RankedWalkTests {
         let ranked = WordSpan.chain(dense, adjacent: true)
         let optimizedTime = ContinuousClock.now - optimizedStart
 
-        // Assert
         for (groups, answer) in zip(mixed, measured) {
             #expect(answer.0 == Self.exhaustiveChain(groups, adjacent: true))
             #expect(answer.1 == Self.exhaustiveChain(groups, adjacent: false))
@@ -95,7 +89,6 @@ struct RankedWalkTests {
     }
 
     @Test func filteredRelevanceKeepsAnOlderWinnerAndEveryLaterHit() throws {
-        // Arrange
         let fixture = try ReaderFixture()
         let winner = try fixture.add("budget pinned", daysAgo: 0.4, kinds: [.pin])
         try fixture.file.transaction {
@@ -116,10 +109,8 @@ struct RankedWalkTests {
         let expected = every.map { (score: ranking.score($0), whole: ranking.isWhole($0), key: $0.key) }
             .sorted(by: ReaderFixture.ranksBefore).map(\.key)
 
-        // Act
         let pages = try fixture.allPages(query, pageSize: 19)
 
-        // Assert
         #expect(pages.first?.keys.first == winner)
         #expect(pages.flatMap(\.keys) == expected)
         #expect(expected.count == 281)
@@ -132,7 +123,6 @@ struct RankedWalkTests {
     /// first only if the walk reaches it behind all thousand. Mistake caught: ranking only the newest matches, or a
     /// walk that ends with its batches before the oldest match.
     @Test func aPerfectOldMatchBeatsAThousandNewerWeakOnes() throws {
-        // Arrange
         let fixture = try ReaderFixture()
         try fixture.add("release notes", daysAgo: 1_100, room: ReaderFixture.daily, sender: ReaderFixture.me, kinds: [.pin])
         try fixture.file.transaction {
@@ -142,10 +132,8 @@ struct RankedWalkTests {
         }
         try fixture.add("released notes", daysAgo: 1_100.5)
 
-        // Act
         let page = try fixture.page(Q.words("release", "notes"), use: ReaderFixture.someUse)
 
-        // Assert
         #expect(page.texts.first == "release notes")
         #expect(page.hits.count == 30)
         #expect(page.work.matchesScored == 1_002)
@@ -156,7 +144,6 @@ struct RankedWalkTests {
     /// the oldest match. Mistake caught: a bound that stops while an older match could still win (a ceiling one
     /// point low), or one that never stops.
     @Test func theBoundStopsEarlyAndLosesNothing() throws {
-        // Arrange
         let fixture = try ReaderFixture()
         var generator = SplitMix64(seed: 1116)
         let rooms = [ReaderFixture.daily, ReaderFixture.quiet, ReaderFixture.other]
@@ -177,10 +164,8 @@ struct RankedWalkTests {
             MatchProbe(plan: plan, lowest: SearchDocKey(rawValue: 0), highest: SearchDocKey(rawValue: .max), newestFirst: true, limit: 10_000)).rows
         let best = every.map { (score: ranking.score($0), whole: ranking.isWhole($0), key: $0.key) }.sorted(by: ReaderFixture.ranksBefore)
 
-        // Act
         let page = try fixture.page(Q.words("budget", "plan"), use: ReaderFixture.someUse)
 
-        // Assert
         #expect(every.count == 3_000)
         #expect(page.keys == best.prefix(30).map(\.key))
         #expect(page.work.matchesScored < every.count)
@@ -191,15 +176,12 @@ struct RankedWalkTests {
     /// 7, so the walk must go on and find it. Mistake caught: a ceiling one point low (a mark left out), which stops
     /// the walk at 6.54 and returns the weaker message.
     @Test func theBoundGoesOnWhileAnOlderMatchCanStillWin() throws {
-        // Arrange
         let fixture = try ReaderFixture()
         try fixture.add("budget kept", daysAgo: 10, sender: ReaderFixture.me, kinds: [.pin])
         try fixture.add("budgeting today", daysAgo: 0)
 
-        // Act
         let page = try fixture.page(Q.words("budget"), pageSize: 1)
 
-        // Assert
         #expect(page.texts == ["budget kept"])
         #expect(page.hits.map(\.score) == [11 - log2(11)])
     }
@@ -208,20 +190,17 @@ struct RankedWalkTests {
     /// twice gives the same list, page by page. Mistake caught: a sort that changes the set, or an order that is not
     /// total (two runs disagree on ties).
     @Test func everyOrderListsTheSameMessagesAndRepeats() throws {
-        // Arrange
         let fixture = try ReaderFixture()
         for index in 0..<95 {
             try fixture.add(index % 3 == 0 ? "budget review \(index)" : "budgeting \(index)", daysAgo: Double(index % 40))
             try fixture.add("unrelated \(index)", daysAgo: Double(index % 40))
         }
 
-        // Act
         let relevant = try fixture.allPages(Q.words("budget"), sort: .relevance, pageSize: 10, use: ReaderFixture.someUse)
         let again = try fixture.allPages(Q.words("budget"), sort: .relevance, pageSize: 10, use: ReaderFixture.someUse)
         let newest = try fixture.allPages(Q.words("budget"), sort: .newest, pageSize: 10)
         let oldest = try fixture.allPages(Q.words("budget"), sort: .oldest, pageSize: 10)
 
-        // Assert
         let relevantKeys = relevant.flatMap(\.keys)
         #expect(relevantKeys.count == 95)
         #expect(Set(relevantKeys).count == 95)
@@ -235,7 +214,6 @@ struct RankedWalkTests {
     /// scores only theirs even when a thousand newer matches from others come first. Mistake caught: a filter
     /// applied after the walk, which scores the thousand and fills the page short.
     @Test func filtersIntersectInsideTheIndex() throws {
-        // Arrange
         let fixture = try ReaderFixture()
         try fixture.file.transaction {
             for index in 0..<1_000 {
@@ -246,10 +224,8 @@ struct RankedWalkTests {
             try fixture.add("budget from ann \(index)", daysAgo: 20 + Double(index), sender: ReaderFixture.ann)
         }
 
-        // Act
         let page = try fixture.page(Q.all(Q.require(.term("budget", beginning: false)), Q.require(.sender(ReaderFixture.ann))))
 
-        // Assert
         #expect(page.hits.count == 30)
         #expect(page.hits.allSatisfy { $0.record.sender == ReaderFixture.ann })
         #expect(page.work.matchesScored <= 40)
@@ -259,7 +235,6 @@ struct RankedWalkTests {
     /// conversation or a thread the person wrote in), dates, `-word`, `-from:`, and a phrase. Mistake caught: a
     /// filter dropped or inverted.
     @Test func eachFilterAloneAndCombined() throws {
-        // Arrange
         let root = TestIDs.event("root")
         let direct = TestIDs.room("direct")
         let fixture = try ReaderFixture(with: FixedWith(direct: [ReaderFixture.cat: [direct]], threads: [ReaderFixture.cat: [root]]))
@@ -274,7 +249,6 @@ struct RankedWalkTests {
             Set(try fixture.page(StructuredQuery(requirements: [plan] + requirements), sort: .newest).texts)
         }
 
-        // Act
         let inTwo = try page([Q.require(.conversation([ReaderFixture.daily, ReaderFixture.quiet]))])
         let links = try page([Q.require(.has(.link))])
         let threads = try page([Q.require(.inThread)])
@@ -288,7 +262,6 @@ struct RankedWalkTests {
         ])
         let phrase = try fixture.page(Q.all(Q.require(.phrase("plan review"))), sort: .newest).texts
 
-        // Assert
         #expect(inTwo == ["plan a", "plan b link", "plan e", "the plan review"])
         #expect(links == ["plan b link"])
         #expect(threads == ["plan c"])
@@ -305,7 +278,6 @@ struct RankedWalkTests {
     /// and every message that matched throughout is shown. Mistake caught: a cursor by position in score order,
     /// which skips the message edited upward and repeats the one edited downward.
     @Test func rankedPagesNeverRepeatOrSkipAcrossChanges() throws {
-        // Arrange
         let fixture = try ReaderFixture()
         var keys: [SearchDocKey] = []
         for index in 0..<40 {
@@ -323,10 +295,8 @@ struct RankedWalkTests {
             try fixture.file.remove(keys[37])
         }
 
-        // Act
         let shown = pages.flatMap(\.keys)
 
-        // Assert
         #expect(shown.count == Set(shown).count)
         #expect(Set(keys).subtracting([keys[37]]).isSubset(of: Set(shown)))
         #expect(!shown.contains(keys[37]))
@@ -336,7 +306,6 @@ struct RankedWalkTests {
     /// repeated, everything older than the cursor that still matches is listed. Mistake caught: a cursor that
     /// counts hits (an offset), which repeats on an insert.
     @Test func keyPagesNeverRepeatOrSkipAcrossChanges() throws {
-        // Arrange
         let fixture = try ReaderFixture()
         var keys: [SearchDocKey] = []
         for index in 0..<20 {
@@ -352,10 +321,8 @@ struct RankedWalkTests {
             try fixture.file.remove(keys[15])
         }
 
-        // Act
         let shown = pages.flatMap(\.keys)
 
-        // Assert
         #expect(shown.count == Set(shown).count)
         #expect(shown == shown.sorted(by: >))
         #expect(shown == keys.filter { $0 != keys[15] } + [try #require(older)])
@@ -365,7 +332,6 @@ struct RankedWalkTests {
     /// after the first page is not added to the last one, and under Most Relevant a strong newer one is not added
     /// either (a new search finds both). Mistake caught: later pages reading the index as it is now.
     @Test func laterPagesLeaveOutWhatArrivedAfterTheFirst() throws {
-        // Arrange
         let fixture = try ReaderFixture()
         for index in 0..<12 {
             try fixture.add("budget \(index)", daysAgo: 1 + Double(index))
@@ -375,7 +341,6 @@ struct RankedWalkTests {
         let relevantFirst = try fixture.page(Q.words("budget"), pageSize: 5, now: firstMoment)
         let arrived = try fixture.add("budget arrived later", daysAgo: 0)
 
-        // Act
         var oldest = oldestFirst.keys
         var cursor = oldestFirst.next
         while let next = cursor {
@@ -385,7 +350,6 @@ struct RankedWalkTests {
         }
         let relevantSecond = try fixture.page(Q.words("budget"), cursor: relevantFirst.next, pageSize: 5)
 
-        // Assert
         #expect(oldest.count == 12)
         #expect(!oldest.contains(arrived))
         #expect(!relevantSecond.keys.contains(arrived))

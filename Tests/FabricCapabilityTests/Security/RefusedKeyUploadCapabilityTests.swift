@@ -21,7 +21,6 @@ struct RefusedKeyUploadCapabilityTests {
     /// the Mac as he wrote it.
     @Test(arguments: HomeserverKind.allCases) func aMacWhoseFirstKeyUploadWasRefusedStillReadsWhatItIsSent(on server: HomeserverKind) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
-            // Arrange
             let bob = try await peers.person(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
@@ -35,7 +34,6 @@ struct RefusedKeyUploadCapabilityTests {
             })
             let knownAfterRefusal = try await bob.track(alice.userID)
 
-            // Act
             try await app.advanceToDeadlines("the Mac's keys stored", limit: .seconds(120), until: {
                 ((try? await app.listener.finishedLog(since: mark) { $0.path.contains("/keys/upload") }) ?? []).contains { $0.status == 200 }
             })
@@ -45,7 +43,6 @@ struct RefusedKeyUploadCapabilityTests {
             try await app.open(room)
             try await app.settle("Bob's message readable on the Mac") { (try? app.shownMessages().contains { $0.event == sent }) == true }
 
-            // Assert
             #expect(!knownAfterRefusal.contains(mac))
             #expect(knownAfterRetry.contains(mac))
             #expect(try app.shownMessages().first { $0.event == sent }?.text == "Can you read this?")

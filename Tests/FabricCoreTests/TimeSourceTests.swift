@@ -8,13 +8,10 @@ import Testing
 struct TimeSourceTests {
     /// The system clocks read exactly the system's continuous instant, so production behaviour is unchanged.
     @Test func systemSourceReadsTheSystemContinuousInstant() {
-        // Arrange
         let before = ContinuousClock.now
 
-        // Act
         let reading = TimeSource.system.continuousNow
 
-        // Assert
         let after = ContinuousClock.now
         #expect(before <= reading)
         #expect(reading <= after)
@@ -24,16 +21,13 @@ struct TimeSourceTests {
     /// timeline, and the readings move exactly as the clock moves (an hour on the clock is an hour between readings,
     /// whatever the real time).
     @Test func copiesOfASourceShareOneTimelineThatMovesWithItsClock() {
-        // Arrange
         let clock = SteppedClock()
         let source = TimeSource(continuous: clock, suspending: clock, activity: .untracked)
         let copy = source
         let first = source.continuousNow
 
-        // Act
         clock.advance(by: .seconds(3_600))
 
-        // Assert
         #expect(first.duration(to: source.continuousNow) == .seconds(3_600))
         #expect(source.continuousNow == copy.continuousNow)
     }
@@ -41,15 +35,12 @@ struct TimeSourceTests {
     /// A clock that states its readings gives every source made over it the same instants, even sources made after the
     /// clock moved, so components that each wrap the process's clock compare their instants directly.
     @Test func statingClockGivesSourcesMadeAtDifferentTimesTheSameInstants() async {
-        // Arrange
         let clock = ManualClock()
         let early = TimeSource(continuous: clock, suspending: clock, activity: .untracked)
         await clock.advance(by: .seconds(130))
 
-        // Act
         let late = TimeSource(continuous: clock, suspending: clock, activity: .untracked)
 
-        // Assert
         #expect(early.continuousNow == late.continuousNow)
         #expect(late.continuousNow == clock.continuousInstant)
     }

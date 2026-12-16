@@ -22,7 +22,6 @@ struct DetailsSheetTests {
     }
 
     @Test func updatingTheTopCardKeepsTheSpokenOrderAndDistinctEditActions() throws {
-        // Arrange
         func about(_ name: String) -> DetailsSheetContent {
             let cards = [
                 DetailsCard(rows: [.label(DetailsLabelRow(label: "Room name", value: name, link: DetailsLink(title: "Edit", command: .editName)))]),
@@ -37,12 +36,10 @@ struct DetailsSheetTests {
         let document = try #require(sheet.aboutScroll.documentView)
         let topic = try #require(sheet.aboutCards.last)
 
-        // Act
         sheet.show(about("Design"))
         let links = sheet.aboutCards.flatMap(\.rowViews).compactMap(\.link)
         let views = document.subviews
 
-        // Assert
         #expect(views.dropLast().elementsEqual(sheet.aboutCards, by: { $0 === $1 }))
         #expect(views.last?.subviews.contains(sheet.copyRoomID) == true)
         #expect(sheet.aboutCards.last === topic)
@@ -53,19 +50,16 @@ struct DetailsSheetTests {
     /// Shared conversation placeholders and resolved names take one compact slot and only real targets can open.
     @Test(arguments: [DetailsConversationRow.Style.pending, .shared, .unavailable], ComponentGalleryAppearance.allCases)
     func sharedConversationRowsKeepTheCompactPitch(style: DetailsConversationRow.Style, appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let room = try RoomId("!room:fabric.test")
         let title = style == .pending ? "" : style == .shared ? "Design Review" : L10n.detailsSharedRoomUnavailable()
         let row = DetailsRowView(row: .conversation(.init(
             name: title, avatar: .roomMonogram(roomID: room.rawValue, name: title), command: .openConversation(room), style: style))) { _ in }
         let size = CGSize(width: 300, height: row.height(forWidth: 300))
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in row })
         let skeleton = row.subviews.compactMap { $0 as? SkeletonView }.first
         let picture = row.subviews.compactMap { $0 as? AvatarView }.first
 
-        // Assert
         #expect(bitmap.pixelsHigh == 56)
         #expect((skeleton != nil) == (style == .pending))
         #expect((picture?.frame.size == CGSize(width: 20, height: 20)) == (style == .shared))
@@ -77,13 +71,10 @@ struct DetailsSheetTests {
     /// The star and the room ID's copy button show Slack's tooltips over them (B1-26, B1-31), the star keeping its
     /// favourite's name for VoiceOver.
     @Test func theStarAndCopyShowSlacksTooltipsAbove() {
-        // Arrange
         let sheet = DetailsSheetController(content: Self.roomContent(), settings: nil) { _ in }
 
-        // Act
         _ = sheet.view
 
-        // Assert
         #expect(sheet.header.favourite.slackTooltip == SlackTooltip(L10n.tooltipStarRoom(), placement: .above))
         #expect(sheet.header.favourite.accessibilityLabel() == L10n.detailsFavouriteAdd())
         #expect(sheet.copyRoomID.slackTooltip == SlackTooltip(L10n.detailsCopyRoomID(), placement: .above))
@@ -93,34 +84,28 @@ struct DetailsSheetTests {
     /// from VoiceOver's press: the AppKit pop-up it used showed nothing in a window that is not the active app's
     /// (2026-11-27).
     @Test func theNotificationsPillOpensItsLevelsAsACard() throws {
-        // Arrange
         let sheet = DetailsSheetController(content: Self.roomContent(), settings: nil) { _ in }
         let window = sheet.makeWindow(windowHeight: 900)
         window.layoutIfNeeded()
 
-        // Act
         let pressed = sheet.header.notifications.accessibilityPerformPress()
         let card = MenuCard.showing(in: window)
         let shown = card?.isShown
         card?.close(.cancelled)
         window.close()
 
-        // Assert
         #expect(pressed)
         #expect(shown == true, "no menu card in the sheet after the press")
     }
 
     /// The centered details sheet reserves 41 points above and 28 below, up to 820 points tall.
     @Test func detailsSheetIsWindowModalAndFiveHundredEightyWide() {
-        // Arrange
         let sheet = DetailsSheetController(content: Self.roomContent(), settings: nil) { _ in }
 
-        // Act
         let tall = sheet.makeWindow(windowHeight: 900)
         let middle = DetailsSheetController(content: Self.roomContent(), settings: nil) { _ in }.makeWindow(windowHeight: 600)
         let short = DetailsSheetController(content: Self.roomContent(), settings: nil) { _ in }.makeWindow(windowHeight: 300)
 
-        // Assert
         #expect(tall.frame.size == CGSize(width: 580, height: 820))
         #expect(tall.contentView?.frame.size == CGSize(width: 580, height: 820))
         #expect(middle.frame.size == CGSize(width: 580, height: 531))
@@ -132,7 +117,6 @@ struct DetailsSheetTests {
 
     /// Present the details sheet in its real centered host and resize it in both directions.
     @Test func theSheetFollowsItsWindowsHeight() {
-        // Arrange
         let parent = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 760, height: 760), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
         parent.isReleasedWhenClosed = false
         let sheet = DetailsSheetController(content: Self.roomContent(), settings: nil) { _ in }
@@ -142,7 +126,6 @@ struct DetailsSheetTests {
         let openingHeight = parent.frame.height
         let opened = window.contentView?.frame.height
 
-        // Act
         parent.setFrame(CGRect(x: 0, y: 0, width: 760, height: 480), display: false)
         let shrunk = window.contentView?.frame.height
         parent.setFrame(CGRect(x: 0, y: 0, width: 760, height: 900), display: false)
@@ -151,7 +134,6 @@ struct DetailsSheetTests {
         window.close()
         parent.close()
 
-        // Assert
         #expect(opened == openingHeight - 69)
         #expect(shrunk == 411, "\(String(describing: shrunk))")
         #expect(grown == 820, "\(String(describing: grown))")
@@ -160,19 +142,16 @@ struct DetailsSheetTests {
     /// The header holds Slack's 59.5 pt title row, its 28 pt buttons and its 40.25 pt tab row; the About body starts under it,
     /// its first card 16 pt down and 28 pt in, and scrolls under the header, which does not move.
     @Test func detailsHeaderStaysWhileTheBodyScrolls() {
-        // Arrange
         let sheet = DetailsSheetController(content: Self.roomContent(), settings: nil) { _ in }
         let window = sheet.makeWindow(windowHeight: 900)
         window.layoutIfNeeded()
         sheet.view.layoutSubtreeIfNeeded()
         let before = sheet.header.frame
 
-        // Act
         sheet.aboutScroll.contentView.scroll(to: CGPoint(x: 0, y: 200))
         sheet.aboutScroll.reflectScrolledClipView(sheet.aboutScroll.contentView)
         sheet.view.layoutSubtreeIfNeeded()
 
-        // Assert
         #expect(before == CGRect(x: 0, y: 0, width: 580, height: 127.75))
         #expect(sheet.header.frame == before)
         #expect(sheet.aboutScroll.frame.minY == 127.75)
@@ -184,7 +163,6 @@ struct DetailsSheetTests {
     /// The card has a one-point edge and rule. Allow for the label's two-point text inset and
     /// measure the 22.5-point lines as well as the actual controls inside each row.
     @Test func detailsCardRowFormsFollowTheGeometry() throws {
-        // Arrange
         let card = DetailsCard(rows: [
             .label(
                 DetailsLabelRow(
@@ -200,13 +178,11 @@ struct DetailsSheetTests {
         ])
         let view = DetailsCardView(card: card) { _ in }
 
-        // Act
         view.frame = CGRect(x: 0, y: 0, width: 512, height: view.height(forWidth: 512))
         view.layoutSubtreeIfNeeded()
         view.rowViews.forEach { $0.layoutSubtreeIfNeeded() }
         let rows = view.rowViews
 
-        // Assert
         let sentence = try #require(rows[2].detail)
         #expect(rows.map(\.frame.height) == [81, 78, rows[2].frame.height, 54, 72, 54, 54, 106.5])
         #expect(abs(rows[2].frame.height - (sentence.frame.maxY + 20)) <= 3)
@@ -233,21 +209,18 @@ struct DetailsSheetTests {
 
     /// The box starts at the heading's text edge and centres on the first line even when the sentence wraps.
     @Test(arguments: [false, true]) func detailsCheckboxAlignsWithTheFirstLine(wraps: Bool) throws {
-        // Arrange
         let width = wraps ? Self.checkboxWidths.wrapped : Self.checkboxWidths.singleLine
         let tolerance = Self.checkboxTolerance
         let row = DetailsRowView(row: .toggle(title: "Send read receipts", isOn: true, toggle: .readReceipts)) { _ in }
         let checkbox = try #require(row.checkbox)
         let sentence = try #require(row.detail)
 
-        // Act
         row.frame = CGRect(x: 0, y: 0, width: width, height: row.height(forWidth: width))
         row.layoutSubtreeIfNeeded()
         let headingInk = try #require(Self.inkLines(of: row.title).first)
         let boxInk = try #require(Self.inkLines(of: checkbox).first)
         let lines = try Self.inkLines(of: sentence)
 
-        // Assert
         try #require(lines.count == (wraps ? 2 : 1))
         let capHeight = try #require(sentence.font).capHeight
         let firstLineCentre = lines[0].minY + capHeight / 2
@@ -291,7 +264,6 @@ struct DetailsSheetTests {
     /// (asked to join, joined, invited), read through the production feed's rows, its groups in 3.13.5's order (Asked
     /// to Join, Joined, Invited), and while requests wait VoiceOver reads them; a space's sheet has no Members tab.
     @Test func membersTabIsSecondAndCountsEveryone() throws {
-        // Arrange
         let facts = DetailsMemberFacts(own: DetailsMembersFeedTests.me, canInvite: true, capabilities: try DetailsMembersFeedTests.capabilities(users: [:]))
         let list = DetailsMembersFeedTests.output(
             [try DetailsMembersFeedTests.item("Ava", .join), try DetailsMembersFeedTests.item("Ben", .join), try DetailsMembersFeedTests.item("Ivy", .invite)],
@@ -301,13 +273,11 @@ struct DetailsSheetTests {
             content: Self.roomContent(members: DetailsMembersTab(count: members.count, requests: members.requests)), settings: nil) { _ in }
         let space = DetailsSheetController(content: Self.roomContent(kind: .space(.roomMonogram(roomID: "!s:example.org", name: "S")), members: nil), settings: nil) { _ in }
 
-        // Act
         _ = room.view
         _ = space.view
         let tabs = room.header.tabButtons.map(\.tab)
         let membersLabel = room.header.tabButtons.first { $0.tab == .members }?.accessibilityLabel()
 
-        // Assert
         #expect(tabs == [.about, .members, .settings])
         #expect(members.count == 4)
         #expect(members.requests == 1)
@@ -326,17 +296,14 @@ struct DetailsSheetTests {
     /// A group's pills row holds the favourite and the notifications pills and nothing else: the Group kind has no call
     /// (`voip_events.md` one-to-one calls only).
     @Test func groupsShowNoCallButton() {
-        // Arrange
         let sheet = DetailsSheetController(
             content: Self.roomContent(kind: .group(.roomMonogram(roomID: "!g:example.org", name: "Trail Planning"))), settings: nil) { _ in }
         let window = sheet.makeWindow(windowHeight: 900)
 
-        // Act
         window.layoutIfNeeded()
         sheet.view.layoutSubtreeIfNeeded()
         let pills = sheet.header.subviews.compactMap { $0 as? DetailsPillButton }.filter { !$0.isHidden }
 
-        // Assert
         #expect(pills.map(\.symbol) == [.star, .bell])
         #expect(pills.allSatisfy { $0.frame.minY == 59.5 && $0.frame.height == 28 })
         #expect(pills.first?.frame.width == 40)
@@ -347,7 +314,6 @@ struct DetailsSheetTests {
     /// name, presence and the action buttons show without scrolling (A137: the 240 pt portrait pushed every action below
     /// the fold); a tall profile keeps the 240 pt portrait.
     @Test func aShortProfileKeepsItsActionsInSight() throws {
-        // Arrange
         let bitmap = try #require(ComponentGallery.blankBitmap(pixelsWide: 8, pixelsHigh: 8))
         let graphics = try #require(NSGraphicsContext(bitmapImageRep: bitmap)).cgContext
         graphics.setFillColor(CGColor(srgbRed: 0, green: 0.4, blue: 0.4, alpha: 1))
@@ -361,7 +327,6 @@ struct DetailsSheetTests {
         let short = ProfilePanelController(content: content) { _ in }
         let tall = ProfilePanelController(content: content) { _ in }
 
-        // Act
         short.view.frame = CGRect(x: 0, y: 0, width: 400, height: 480)
         short.view.layoutSubtreeIfNeeded()
         short.body.layoutSubtreeIfNeeded()
@@ -373,7 +338,6 @@ struct DetailsSheetTests {
         let visible = short.scrollView.contentView.documentVisibleRect
         let buttons = short.body.subviews.compactMap { $0 as? NSButton }.filter { !$0.isHidden }
 
-        // Assert
         #expect(shortPhoto == ProfileDocumentMetrics.shortPanePortrait, "\(String(describing: shortPhoto))")
         #expect(tallPhoto == PersonPictureTokens.profileMaximum, "\(String(describing: tallPhoto))")
         #expect(!buttons.isEmpty && buttons.allSatisfy { visible.contains($0.frame) }, "visible \(visible), buttons \(buttons.map(\.frame))")
@@ -381,7 +345,6 @@ struct DetailsSheetTests {
 
     /// The portrait is centered under the profile heading. The name follows the pane inset.
     @Test func detailsGeometryMatchesSpec() throws {
-        // Arrange
         let bitmap = try #require(ComponentGallery.blankBitmap(pixelsWide: 8, pixelsHigh: 8))
         let picture = try #require(bitmap.cgImage)
         let content = ProfileContent(
@@ -390,7 +353,6 @@ struct DetailsSheetTests {
         let wide = ProfilePanelController(content: content) { _ in }
         let narrow = ProfileBodyView(content: content, inset: 20) { _ in }
 
-        // Act
         wide.view.frame = CGRect(x: 0, y: 0, width: 400, height: 800)
         wide.view.layoutSubtreeIfNeeded()
         wide.body.layoutSubtreeIfNeeded()
@@ -399,7 +361,6 @@ struct DetailsSheetTests {
         let photo = wide.body.subviews.first { $0.frame.width == $0.frame.height && $0.frame.width >= 150 }
         let narrowPhoto = narrow.subviews.first { $0.frame.width == $0.frame.height && $0.frame.width >= 150 }
 
-        // Assert
         #expect(wide.scrollView.frame.minY == 49)
         #expect(abs(wide.titleLabel.frame.midY - 24.5) <= 1)
         #expect(photo?.frame.size == CGSize(width: 256, height: 256))
@@ -414,7 +375,6 @@ struct DetailsSheetTests {
     /// The panel and member page use the same clock and align it with the presence text (A6).
     @Test(arguments: [14.0, 20.0], ComponentGalleryAppearance.allCases)
     func profilePresenceAndLocalTimeAlign(inset: Double, appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let profile = ProfileBodyView(
             content: ProfileContent(
                 photo: .person("@mara:example.org"), name: "Mara", userID: "@mara:example.org",
@@ -422,11 +382,9 @@ struct DetailsSheetTests {
             inset: CGFloat(inset)) { _ in }
         let size = CGSize(width: 370, height: profile.height(forWidth: 370))
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in profile })
         let clock = profile.clock
 
-        // Assert
         #expect(bitmap.pixelsWide == 740)
         #expect(!profile.presence.isHidden && !profile.localTime.isHidden)
         let expectedX = CGFloat(inset) + 26
@@ -440,7 +398,6 @@ struct DetailsSheetTests {
     /// The narrow body fits long names, IDs and status text across a presence and time update.
     @Test(arguments: [false, true], ComponentGalleryAppearance.allCases)
     func narrowProfileKeepsItsActionsDuringAnIdentityUpdate(offersMessage: Bool, appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let width: CGFloat = 320
         let name = "Marina Alexandra Marina Alexandra Marina Alexandra"
         let user = "@marina.profile.with.a.long.user.id:example.org"
@@ -452,7 +409,6 @@ struct DetailsSheetTests {
         let profile = ProfileBodyView(content: content, inset: 14) { _ in }
         let size = CGSize(width: width, height: profile.height(forWidth: width))
 
-        // Act
         let before = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in profile })
         let actions = profile.buttons.map(ObjectIdentifier.init)
         let card = profile.cardViews.first
@@ -460,7 +416,6 @@ struct DetailsSheetTests {
         profile.show(next)
         let after = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in profile })
 
-        // Assert
         #expect(before.pixelsWide == 640 && after.pixelsWide == 640)
         #expect(profile.buttons.count == (offersMessage ? 2 : 1))
         #expect(profile.buttons.map(ObjectIdentifier.init) == actions && profile.cardViews.first === card)
@@ -473,7 +428,6 @@ struct DetailsSheetTests {
     /// panel laying out again, a change of scroller style or a narrower scroll view, so its cards keep equal side insets
     /// and its photo keeps the same leading alignment as the cards.
     @Test func profilePanelBodyFollowsItsClipView() {
-        // Arrange
         let content = ProfileContent(
             photo: .person("@alice:example.org"), name: "Alice Chen",
             userID: "@alice:example.org", isVerified: false, presence: nil, status: nil, localTime: nil, buttons: [.overflow], cards: [])
@@ -481,13 +435,11 @@ struct DetailsSheetTests {
         panel.view.frame = CGRect(x: 0, y: 0, width: 400, height: 800)
         panel.view.layoutSubtreeIfNeeded()
 
-        // Act
         panel.scrollView.scrollerStyle = .legacy
         let legacy = (clip: panel.scrollView.contentView.bounds.width, body: panel.body.frame.width)
         panel.scrollView.setFrameSize(CGSize(width: 320, height: panel.scrollView.frame.height))
         let narrow = (clip: panel.scrollView.contentView.bounds.width, body: panel.body.frame.width)
 
-        // Assert
         #expect(legacy.body == legacy.clip)
         #expect(narrow.clip <= 320)
         #expect(narrow.body == narrow.clip)
@@ -499,7 +451,6 @@ struct DetailsSheetTests {
     /// Ready and ringing alike, the call segment draws Slack's outlined headphones, 16 pt wide, as every call surface
     /// does, never SF's phone.
     @Test func profileCallSplitButtonActsBySegment() throws {
-        // Arrange
         var commands: [DetailsCommand] = []
         var menus = 0
         let content = { (call: CallToolbarItem) in
@@ -514,7 +465,6 @@ struct DetailsSheetTests {
         split.onMenu = { _ in menus += 1 }
         let headphones = SlackGlyph.headphones.size(width: DetailsCallSplitButton.glyphWidth)
 
-        // Act
         let ready = (symbol: split.call.symbol, glyph: split.call.drawnGlyph?.size)
         split.chevron.performClick(nil)
         let afterChevron = (commands: commands, menus: menus)
@@ -526,7 +476,6 @@ struct DetailsSheetTests {
         body.show(content(.join(JoinItem(purpose: .answer, enablement: .enabled))))
         let ringing = body.callSplit.map { (title: $0.call.label, chevronHidden: $0.chevron.isHidden, symbol: $0.call.symbol, glyph: $0.call.drawnGlyph?.size) }
 
-        // Assert
         #expect(afterChevron.commands.isEmpty)
         #expect(afterChevron.menus == 1)
         #expect(afterCall == [.call])
@@ -545,7 +494,6 @@ struct DetailsSheetTests {
     /// posts" for the level that notifies for everything, "Leave conversation" (Slack's "Leave channel"), "Add people",
     /// and every other row, pill, page and choice in sentence case, a name, "ID" or the Settings window's name aside.
     @Test func detailsPanesSpeakSlacksSentenceCase() {
-        // Arrange
         let words: [String] = [
             L10n.detailsLevelEveryMessage(), L10n.detailsLeave(), L10n.detailsAddPeople(), L10n.detailsSendReadReceipts(),
             L10n.detailsActivity(), L10n.detailsActivitySameAsSettings(), L10n.detailsActivitySetHere(), L10n.detailsBrowseConversations(), L10n.detailsInvitePeople(), L10n.detailsLeaveSpace(),
@@ -555,7 +503,6 @@ struct DetailsSheetTests {
             FormsCopy.turnOnEncryption, SettingsWords.history(.invited),
         ]
 
-        // Act
         let titleCased = words.filter { text in
             text.split(separator: " ").dropFirst().contains { word in
                 guard let first = word.first, first.isUppercase else {
@@ -565,7 +512,6 @@ struct DetailsSheetTests {
             }
         }
 
-        // Assert
         #expect(titleCased.isEmpty, "\(titleCased)")
         #expect(L10n.detailsLevelEveryMessage() == "All new posts")
         #expect(L10n.detailsLeave() == "Leave conversation")
@@ -576,7 +522,6 @@ struct DetailsSheetTests {
     /// behind", one hour in the singular, a half hour as a fraction, nothing when the zones agree; VoiceOver reads "Local
     /// time, 4:12 PM, 9 hours ahead"; the profile draws the line and that reading.
     @Test func localTimeLineSaysHowFarAheadOrBehind() {
-        // Arrange
         let english = Locale(identifier: "en_US")
         let lines: [(Int, String)] = [
             (540, "4:12 PM local time, 9 hours ahead"), (-180, "4:12 PM local time, 3 hours behind"), (60, "4:12 PM local time, 1 hour ahead"),
@@ -586,12 +531,10 @@ struct DetailsSheetTests {
             photo: .person("@alice:example.org"), name: "Alice Chen", userID: "@alice:example.org", isVerified: false,
             presence: nil, status: nil, localTime: ProfileLocalTime(time: "4:12 PM", minutesAhead: 540), buttons: [], cards: [])
 
-        // Act
         let shown = lines.map { Self.plain(ProfileLocalTime(time: "4:12 PM", minutesAhead: $0.0).line(locale: english)) }
         let spoken = Self.plain(ProfileLocalTime(time: "4:12 PM", minutesAhead: 540).spoken(locale: english))
         let body = ProfileBodyView(content: content, inset: 14) { _ in }
 
-        // Assert
         #expect(shown == lines.map(\.1))
         #expect(spoken == "Local time, 4:12 PM, 9 hours ahead")
         #expect(Self.plain(body.localTime.stringValue).hasPrefix("4:12 PM local time, 9"))

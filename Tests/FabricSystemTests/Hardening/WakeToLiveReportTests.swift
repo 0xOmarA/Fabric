@@ -33,16 +33,13 @@ struct WakeToLiveReportTests {
     /// notified within 10 minutes of rig time, and the invite is presented as a ring or as a missed call.
     @Test
     func wakeToLiveLargeAccountReport() async throws {
-        // Arrange
         let large = try await LargeAccount.prepare(suite: "system")
 
-        // Act
         let run = try await OwnedServerProcessRig.with(variant: large.variant) { rig in
             try await WakeToLive.run(large.manifest, on: rig)
         }
         try WakeToLiveReport.record(run)
 
-        // Assert
         #expect(run.latencies.count == WakeToLive.measuredMessages, "notified: \(run.latencies.count) of \(WakeToLive.measuredMessages)")
         #expect(run.call != .neverPresented, "the call invite was neither rung nor reported missed: \(run.otherAdds), candidate \(run.inviteCandidateStates)")
     }

@@ -25,7 +25,6 @@ struct LateMentionNameTests {
     /// once; her member event then lands and, frame by frame, the pill comes to read "@Erin Brockovich" while every row
     /// on screen keeps its height and its place and every other row keeps its view, configuration and pixels.
     @Test func aMentionNamedLateReadsTheNameInPlace() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Late mention", members: [ListsStore.alice])
         try await store.sync(
@@ -42,7 +41,6 @@ struct LateMentionNameTests {
         let mentionRow: Set<TimelineRowID> = Set(window.timeline.displayed.filter { $0.shownEvent?.rawValue == "$mention" }.map(\.id))
         let probe = RowRedrawProbe(timeline: window.timeline, root: window.window.contentView ?? window.timeline.view)
 
-        // Act
         let reads = model.statistics.readsStarted
         try await store.seeMember(#"{"membership":"join","displayname":"Erin Brockovich"}"#, of: Self.erin, in: Self.room, at: 1_700_000_150_000)
         var findings: [String] = []
@@ -76,7 +74,6 @@ struct LateMentionNameTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(before == ["@erin:example.org"])
         #expect(fetches.asked == [[Self.erin]])
         #expect(after == ["@Erin Brockovich"])

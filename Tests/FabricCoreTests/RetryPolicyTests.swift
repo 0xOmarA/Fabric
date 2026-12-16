@@ -45,7 +45,6 @@ struct RetryPolicyTests {
     /// Weaker oracle: the backbone 4.6 table transcribed independently of the implementation, checked for
     /// every failure class, profile, idempotency and a spread of attempts.
     @Test func retryPolicyTableHolds() throws {
-        // Arrange
         let attempts = [1, 2, 3, 7, 8, 9, 12, 40]
         let cases = Self.classes.flatMap { failure in
             RetryProfile.allCases.flatMap { profile in
@@ -57,12 +56,10 @@ struct RetryPolicyTests {
             }
         }
 
-        // Act
         let decided = try cases.map { failure, profile, attempt, idempotency in
             RetryPolicy.decide(failure, profile: profile, attempt: try RetryAttempt(attempt), idempotency: idempotency, jitter: .none)
         }
 
-        // Assert
         let wanted = cases.map { failure, profile, attempt, idempotency in
             expected(failure, profile: profile, attempt: attempt, idempotency: idempotency)
         }
@@ -75,17 +72,14 @@ struct RetryPolicyTests {
     /// jitter scales the delay, the cap bounds it, random jitter stays within (0, 1] of the bound, and
     /// invalid inputs are typed errors.
     @Test func jitterScalesTheBackoffAndCapsBoundIt() throws {
-        // Arrange
         let half = try Jitter(0.5)
         let fourth = try RetryAttempt(4)
 
-        // Act
         let first = RetryPolicy.backoff(profile: .userVisible, attempt: .first, jitter: .none)
         let early = RetryPolicy.backoff(profile: .userVisible, attempt: try RetryAttempt(3), jitter: half)
         let capped = RetryPolicy.backoff(profile: .userVisible, attempt: try RetryAttempt(20), jitter: half)
         let random = (0..<200).map { _ in RetryPolicy.backoff(profile: .maintenance, attempt: fourth, jitter: .random()) }
 
-        // Assert
         #expect(first == .seconds(2))
         #expect(early == .seconds(4))
         #expect(capped == .seconds(30))
@@ -97,14 +91,11 @@ struct RetryPolicyTests {
     /// Each retry profile states its backoff cap and when it gives up, as the backbone 4.6 profile table states: only
     /// typing-like work and room sends stop retrying transient failures.
     @Test func profilesStateTheirCapAndWhenTheyGiveUp() {
-        // Arrange
         let profiles = RetryProfile.allCases
 
-        // Act
         let caps = profiles.map(\.cap)
         let giveUps = profiles.map(\.giveUp)
 
-        // Assert
         #expect(profiles == [.mustSucceed, .userVisible, .roomSend, .bestEffort, .maintenance])
         #expect(caps == [.seconds(300), .seconds(60), .seconds(60), .seconds(600), .seconds(3_600)])
         #expect(giveUps == [.never, .never, .afterAttempts(8), .afterAttempts(8), .never])
@@ -115,12 +106,10 @@ struct RetryPolicyTests {
     /// is marked unsent within the spec's recommended 5 minutes (`instant_messaging.md` 143 to 147); being offline and
     /// being rate limited never count toward it.
     @Test func roomSendGivesUpOnTransientFailuresWithinFiveMinutes() throws {
-        // Arrange
         let transient: [FailureClass] = [.serverTransient, .outcomeUnknown, .protocolViolation]
         let attempts = try (1...8).map { try RetryAttempt($0) }
         let fortieth = try RetryAttempt(40)
 
-        // Act
         let decisions = transient.map { failure in
             attempts.map { RetryPolicy.decide(failure, profile: .roomSend, attempt: $0, idempotency: .idempotent, jitter: .none) }
         }
@@ -130,7 +119,6 @@ struct RetryPolicyTests {
         let limited = RetryPolicy.decide(
             .rateLimited(retryAfter: .seconds(9)), profile: .roomSend, attempt: fortieth, idempotency: .idempotent, jitter: .none)
 
-        // Assert
         for decided in decisions {
             #expect(decided.dropLast().allSatisfy { if case .retry = $0 { true } else { false } })
             #expect(decided.last == .giveUp)
@@ -144,26 +132,20 @@ struct RetryPolicyTests {
     /// Joins, uploads and settings keep the `userVisible` profile, which never gives up on a transient failure however
     /// many attempts failed.
     @Test func userVisibleStillNeverGivesUp() throws {
-        // Arrange
         let attempts = try [1, 8, 9, 100].map { try RetryAttempt($0) }
 
-        // Act
         let decided = attempts.map { RetryPolicy.decide(.serverTransient, profile: .userVisible, attempt: $0, idempotency: .idempotent, jitter: .none) }
 
-        // Assert
         #expect(decided == [.retry(after: .seconds(2)), .retry(after: .seconds(60)), .retry(after: .seconds(60)), .retry(after: .seconds(60))])
     }
 
     /// Failure class names are written to the store, so every class has its own stable spelling and the
     /// spellings cover `FailureClassName` exactly.
     @Test func failureClassNamesArePersistedSpellings() {
-        // Arrange
         let classes = Self.classes
 
-        // Act
         let names = Set(classes.map(\.name.rawValue))
 
-        // Assert
         #expect(names.count == FailureClassName.allCases.count)
         #expect(FailureClass.rateLimited(retryAfter: .seconds(1)).name.rawValue == "rateLimited")
     }

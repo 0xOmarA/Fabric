@@ -11,35 +11,28 @@ import Testing
     /// A kind that may park on the user cannot be registered with an automatic lane (the identity gate), so
     /// nothing every outbound operation waits for can sit behind a dismissed prompt (R1-IC-02 part, lint L13).
     @Test func mayParkKindOnAutomaticLaneFailsRegistration() throws {
-        // Arrange
         var kinds = IntentKindRegistry()
 
-        // Act
         let refusal = #expect(throws: IntentRegistrationError.self) {
             try kinds.register(ParkingIdentityGateKind())
         }
 
-        // Assert
         #expect(refusal == .mayParkKindOnAutomaticLane(ParkingIdentityGateKind.id, .identityGate))
         #expect(kinds.registeredKinds.isEmpty)
     }
 
     /// A parking kind confined to user-interactive lanes registers: the check refuses only automatic lanes.
     @Test func mayParkKindOnUserInteractiveLaneRegisters() throws {
-        // Arrange
         var kinds = IntentKindRegistry()
 
-        // Act
         try kinds.register(PolicyKind())
 
-        // Assert
         #expect(kinds.registeredKinds == [PolicyKind.id])
     }
 
     /// A parked head blocks its own room's lane only: the send queued behind it in room R never starts, while
     /// the send in room S goes out (C54).
     @Test func parkedHeadBlocksOnlyItsLane() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let harness = try EngineHarness(
@@ -55,11 +48,9 @@ import Testing
 
         let engine = harness.engine()
 
-        // Act
         let state = try await engine.runUntilQuiescent()
         await engine.stop()
 
-        // Assert
         #expect(state == .waiting)
         let policyRow = try await harness.owner.header(policy.id)
         #expect(policyRow.state == .parked)
@@ -75,7 +66,6 @@ import Testing
     /// the owner is told of the server's refusal, the failed intent and the queued one it discarded are gone, and
     /// the lane's next send goes out instead of waiting behind a failure nobody can retry (C54).
     @Test func failureHandledByItsOwnerLeavesTheLaneMoving() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         await server.script(.send, [.reject("M_FORBIDDEN")])
@@ -93,12 +83,10 @@ import Testing
         _ = try await harness.insert(next)
         let engine = harness.engine()
 
-        // Act
         _ = try await engine.runUntilQuiescent()
         let rows = try await harness.owner.allIntents()
         await engine.stop()
 
-        // Assert
         #expect(rows.isEmpty)
         #expect(await server.timeline == ["next"])
         #expect(owner.reports == [FailureReport(body: "head", reason: .rejected(try ErrorCode("M_FORBIDDEN")))])
@@ -111,7 +99,6 @@ import Testing
     /// duplicate was refused, and after it failed a successor with the same key is created and succeeds
     /// (`intent_live_key`, attack R3-INTEGRITY-06).
     @Test func failedIntentDoesNotBlockSuccessorWithSameKey() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         await server.script(.createRoom, [.reject("M_FORBIDDEN")])
@@ -126,13 +113,11 @@ import Testing
         _ = try await engine.runUntilQuiescent()
         let firstState = try await harness.owner.header(first.id).state
 
-        // Act
         let successorInsertion = try await harness.insert(successor)
         await time.settle()
         let successorRow = try await harness.owner.header(successor.id)
         await engine.stop()
 
-        // Assert
         #expect(firstState == .failed)
         #expect(successorRow == .noRow)
         #expect(duplicateInsertion == .alreadyLive(first.id))
@@ -146,7 +131,6 @@ import Testing
     /// Lane positions start at 1, and a lane whose tail already holds the largest position refuses the next
     /// intent as a corrupt row instead of wrapping or trapping, while other lanes still accept intents.
     @Test func laneAtTheLargestPositionRefusesTheNextIntentAsCorrupt() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let harness = try EngineHarness(
             owner: try await fixture.owner(), server: FakeServer(), time: ManualTimeSource().timeSource)
@@ -160,11 +144,9 @@ import Testing
                 IntentCounterOverwrite.lanePosition, Parameters(Int64.max, head.id.bytes), effect: .bookkeeping)
         }
 
-        // Act
         let refusal = await #expect(throws: StoreFailure.self) { try await harness.insert(behind) }
         let otherInsertion = try await harness.insert(other)
 
-        // Assert
         #expect(headPosition == 1)
         #expect(refusal == .corruptRow(RowLocation(module: WorkModule.id, column: "lane_seq", defect: .outOfRange)))
         #expect(try await harness.owner.header(behind.id) == .noRow)
@@ -177,7 +159,6 @@ import Testing
     /// from one that may have been). The heads are parked by a statement, as the engine parks them
     /// (`parkedHeadBlocksOnlyItsLane`): the place is read from the stored rows alone.
     @Test func rowBehindAParkedHeadReadsQueuedAndHeadsReadHead() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let harness = try EngineHarness(
             owner: try await fixture.owner(), server: FakeServer(), time: ManualTimeSource().timeSource)
@@ -196,11 +177,9 @@ import Testing
         }
         let heads = [try await harness.owner.header(head.id), try await harness.owner.header(other.id)]
 
-        // Act
         let places = [try await harness.owner.lanePlace(head.id), try await harness.owner.lanePlace(behind.id)]
         let otherLane = try await harness.owner.lanePlace(other.id)
 
-        // Assert
         #expect(heads.map(\.state) == [.parked, .parked])
         #expect(heads.map(\.parkReason) == [.known(.blockedByPolicy), .known(.blockedByPolicy)])
         #expect(places == [.head, .queued])
@@ -210,7 +189,6 @@ import Testing
     /// Once the row ahead is cancelled, the row behind it heads its lane: the place is read from the live rows, not
     /// from the position alone.
     @Test func rowBehindACancelledHeadReadsHead() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let harness = try EngineHarness(
             owner: try await fixture.owner(), server: FakeServer(), time: ManualTimeSource().timeSource)
@@ -221,11 +199,9 @@ import Testing
         let before = try await harness.owner.lanePlace(behind.id)
         let control = IntentControl(kinds: harness.kinds)
 
-        // Act
         let cancelled = try await harness.owner.write { txn throws(StoreFailure) in try control.cancel(head.id, in: &txn) }
         let after = try await harness.owner.lanePlace(behind.id)
 
-        // Assert
         #expect(before == .queued)
         #expect(cancelled == .cancelled)
         #expect(after == .head)
@@ -235,7 +211,6 @@ import Testing
     /// holds the key, nobody once it is cancelled, and nobody for a key no intent was created with (EI 1.12's device
     /// signature reads `e2ee.uploadKeys` this way).
     @Test func snapshotNamesTheLiveHolderOfAKey() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let harness = try EngineHarness(
             owner: try await fixture.owner(), server: FakeServer(), time: ManualTimeSource().timeSource)
@@ -244,13 +219,11 @@ import Testing
         _ = try await harness.insert(held)
         let control = IntentControl(kinds: harness.kinds)
 
-        // Act
         let whileLive = try await harness.owner.holders(of: held.key)
         let nobody = try await harness.owner.holders(of: unused)
         _ = try await harness.owner.write { txn throws(StoreFailure) in try control.cancel(held.id, in: &txn) }
         let afterCancel = try await harness.owner.holders(of: held.key)
 
-        // Assert
         #expect(whileLive == KeyHolders(snapshot: held.id, transaction: held.id))
         #expect(nobody == KeyHolders(snapshot: nil, transaction: nil))
         #expect(afterCancel == KeyHolders(snapshot: nil, transaction: nil))

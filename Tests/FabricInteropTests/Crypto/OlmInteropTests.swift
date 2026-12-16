@@ -26,12 +26,10 @@ import Testing
     /// decrypts everything Fabric sends as expected, and Fabric's decision on everything it receives equals
     /// the decision of a vodozemac twin holding Fabric's state, with equal successor states.
     @Test func olmInteropBothDirectionsWithVodozemac() async throws {
-        // Arrange
         var generator = SplitMix64(seed: 0x01_3A)
         let fabricAccount = try OlmAccountSecrets.generate(using: &generator)
         let fabricOneTimeKey = try Curve25519PrivateKey.generate(using: &generator)
 
-        // Act
         let outcome = try await Vodozemac.with { vodozemac in
             let twin = OlmTwin(vodozemac: vodozemac)
             var local = generator
@@ -44,7 +42,6 @@ import Testing
                 disagreements: twin.disagreements)
         }
 
-        // Assert
         #expect(outcome.disagreements == [])
         #expect(
             outcome.vodozemacReceived == [

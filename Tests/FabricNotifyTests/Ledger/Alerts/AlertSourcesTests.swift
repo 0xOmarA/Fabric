@@ -29,11 +29,9 @@ struct AlertSourcesTests {
     /// UI send, retries, a cancel, flows leaving `requested`, an expiry on the homeserver clock), and the audit finds
     /// the incremental store equal to its rebuild after every commit.
     @Test func alertsAreDerivedFromCommittedRowsOnly() async throws {
-        // Arrange
         let incremental = try await AlertFixture.make(.registered)
         let rebuilt = try await AlertFixture.make(.notRegistered)
 
-        // Act
         let keys = try await Self.play(incremental)
         let rebuiltKeys = try await Self.play(rebuilt)
         try await rebuilt.rebuildAlerts()
@@ -51,7 +49,6 @@ struct AlertSourcesTests {
         await incremental.release()
         await rebuilt.release()
 
-        // Assert
         #expect(Array(keys.audits.joined()) == [])
         #expect(finalAudit.isEmpty)
         #expect(shownIncrementally == shownAfterRebuild)
@@ -69,21 +66,18 @@ struct AlertSourcesTests {
     /// A reply whose alert the user dismissed is not announced again while it waits, neither by another send's
     /// commit nor by parking again after a retry.
     @Test func dismissedReplyAlertStaysDismissedWhileTheReplyWaits() async throws {
-        // Arrange
         let fixture = try await AlertFixture.make()
         try await fixture.intern(Self.rooms)
         let reply = try await fixture.reply(in: Self.rooms[0], from: .notificationResponse(Self.notification), .park(.blockedByPolicy))
         let first = try #require(try await fixture.presented(.intent(reply)).first)
         try await fixture.dismiss(first)
 
-        // Act
         try await fixture.reply(in: Self.rooms[1], from: .ui, .park(.blockedByPolicy))
         try await fixture.retry(reply, .park(.blockedByPolicy))
         let view = try await fixture.view(.intent(reply))
         let rows = try await fixture.presented(.intent(reply))
         await fixture.release()
 
-        // Assert
         #expect(view == AlertView(state: .dismissed, live: []))
         #expect(rows.map(\.state) == [.dismissed])
     }
@@ -91,13 +85,11 @@ struct AlertSourcesTests {
     /// A request already past its `expiresAt` on the homeserver clock is never presented; a request whose alert the
     /// expiry deadline withdrew, before EI committed the flow's timeout, is not presented again by a later commit.
     @Test func expiredRequestsAreNotPresentedAgain() async throws {
-        // Arrange
         let fixture = try await AlertFixture.make()
         fixture.homeserver.set(Self.start.advanced(by: .seconds(120)))
         let stale = TestFlow.request("stale", from: Self.bob, device: Self.bobDevice, expiresAt: Self.start.advanced(by: .seconds(60)))
         let fresh = TestFlow.request("fresh", from: Self.bob, device: Self.bobDevice, expiresAt: Self.start.advanced(by: .seconds(600)))
 
-        // Act
         try await fixture.flow(stale)
         try await fixture.flow(fresh)
         let ledger = fixture.ledger
@@ -110,7 +102,6 @@ struct AlertSourcesTests {
         let freshView = try await fixture.view(.verificationFlow("fresh"))
         await fixture.release()
 
-        // Assert
         #expect(staleRows.isEmpty)
         #expect(freshRows.map(\.state) == [.withdrawn])
         #expect(freshView == AlertView(state: .withdrawn, live: []))

@@ -19,17 +19,14 @@ struct SyncEngineLoopTests {
     /// The script answers five requests: the skeleton and four immediate empty polls, the third and fourth of which
     /// back off 1 s and 2 s, so the sixth request parks after exactly 3 s of the manual clock.
     @Test func immediateEmptyLongPollsBackOffFromTheThird() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1")))
         local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s1")))
         local.server.endScript(afterRequests: 5)
         let observer = LoopObserver()
 
-        // Act
         let outcome = await local.start(observer: observer).stopWhenScriptEnds(sleeps: .wake)
 
-        // Assert
         let backoffs = observer.recordedActivities.compactMap { activity -> Int? in
             guard case .backingOff(.nonAdvancing(let consecutive)) = activity else {
                 return nil
@@ -46,16 +43,13 @@ struct SyncEngineLoopTests {
     /// six unreadable answers back off 2 s doubling at the maintenance profile (126 s of the manual clock), the health
     /// is reported once, with the fifth backoff (after four), and the seventh request parks.
     @Test func fiveUnreadableResponsesReportHealthAndKeepRetrying() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(Array("{\"next_batch\": \"s1\", \"rooms\": {".utf8)))
         local.server.endScript(afterRequests: 6)
         let observer = LoopObserver()
 
-        // Act
         let outcome = await local.start(observer: observer).stopWhenScriptEnds(sleeps: .wake)
 
-        // Assert
         let unreadable = observer.recordedActivities.compactMap { activity -> Int? in
             guard case .backingOff(.unreadable(let consecutive)) = activity else {
                 return nil
@@ -73,12 +67,10 @@ struct SyncEngineLoopTests {
     /// A stored position written under another live filter (its delivery digest differs) is a continuity loss: the
     /// next request is a skeleton in the next epoch, and the stored data stays (DC 6.2, 6.8).
     @Test func changedLiveFilterDigestStartsANewStream() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         try await local.storePosition(token: "old", epoch: 4, digest: Array(repeating: 7, count: 32))
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "fresh")))
 
-        // Act
         let reason = try await local.apply(through: "fresh")
         let epoch = try await local.read { snapshot throws(StoreFailure) -> Int64? in
             guard case .stored(let record) = try snapshot.streamPosition() else {
@@ -88,7 +80,6 @@ struct SyncEngineLoopTests {
         }
         let token = try await local.read { snapshot throws(StoreFailure) in try EngineStore.position(snapshot) }
 
-        // Assert
         #expect(local.server.requests.map(\.since?.rawValue) == [nil, "fresh"])
         #expect(epoch == 5)
         #expect(token == "fresh")
@@ -99,7 +90,6 @@ struct SyncEngineLoopTests {
     /// a response whose `since` came from a response this instance received has a continuous window spanning the
     /// time between the two receipts (backbone 2.3): 4 s of the manual clock between the two responses.
     @Test func observationWindowIsContinuousOnlyForThisInstancesOwnPositions() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         let me = LocalEngine.me.rawValue
         let room = "!w:example.org"
@@ -109,7 +99,6 @@ struct SyncEngineLoopTests {
         local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s2", joined: [SyntheticSync.room(room, state: [], timeline: [SyntheticSync.message("$a", sender: me, body: "a")])])))
         let subscription = local.feed.subscribeToEveryCommit()
 
-        // Act
         let run = local.start()
         await local.server.parked(since: "s2")
         await local.time.advance(by: .seconds(4))
@@ -117,7 +106,6 @@ struct SyncEngineLoopTests {
         let reason = try await run.stop(whenParkedFrom: "s3")
         let windows = MachineReceiptScript.windows(subscription.drain())
 
-        // Assert
         #expect(windows == [.unobserved, .continuous(span: .seconds(4))])
         #expect(local.server.requests.map(\.since?.rawValue) == [nil, "s1", "s1", "s2", "s3"])
         #expect(reason == .terminating)
@@ -129,16 +117,13 @@ struct SyncEngineLoopTests {
     /// 1,024 s (2,046 s in all, where `userVisible` would cap at 60 s and `mustSucceed` at 300 s), the loop never ends
     /// with the session, and the answer after the lift commits its batch.
     @Test func lockedAccountKeepsPollingAtTheMaintenanceRateUntilTheLockLifts() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         let locked = ScriptedSyncAnswer.failure(.authentication(.accountRestricted(.locked, reason: nil)))
         local.server.enqueue(Array(repeating: locked, count: 10) + [.body(SyntheticSync.response(nextBatch: "s1"))])
         let observer = FirstApplyObserver(clock: local.time.continuous)
 
-        // Act
         let stop = try await local.apply(through: "s1", observer: observer, sleeps: .wake)
 
-        // Assert
         let blocked = observer.recorded.recordedActivities.filter { $0 == .blocked(.credentials(.userActionRequired)) }
         #expect(blocked.count == 10)
         #expect(local.server.requests.count == 12)
@@ -149,7 +134,6 @@ struct SyncEngineLoopTests {
     /// `M_RESOURCE_LIMIT_EXCEEDED` blocks the engine with the resource-limit health, which carries the contact and the
     /// message the server sent (DC 6.3; CR-W6-16), and retries; a session that ended ends the loop with its typed exit.
     @Test func resourceLimitBlocksAndEndedSessionExits() async throws {
-        // Arrange
         let limit = ResourceLimit(adminContact: UserText("mailto:admin@example.org"), message: UserText("This server has exceeded its monthly user limit"))
         let limited = try await LocalEngine.make()
         limited.server.answer(since: nil, with: .failure(.rejected(.resourceLimitExceeded(limit), status: 403)))
@@ -159,11 +143,9 @@ struct SyncEngineLoopTests {
         let limitedObserver = LoopObserver()
         let endedObserver = LoopObserver()
 
-        // Act
         let limitedOutcome = await limited.start(observer: limitedObserver).stopWhenScriptEnds(sleeps: .wake)
         let endedOutcome = await ended.start(observer: endedObserver).stopWhenScriptEnds()
 
-        // Assert
         #expect(limitedObserver.recordedActivities.filter { $0 == .blocked(.resourceLimit) }.count == 3)
         #expect(limitedObserver.recordedHealth == [.resourceLimited(limit)])
         #expect(limited.server.requests.count == 4)

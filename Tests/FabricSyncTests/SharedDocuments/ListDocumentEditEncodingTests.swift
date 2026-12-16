@@ -11,7 +11,6 @@ struct ListDocumentEditEncodingTests {
     /// `.ignoredUsers(.add)`, `.ignoredUsers(.remove)`, `.imagePackRooms(.enable)`, `.imagePackRooms(.disable)` and
     /// `.pinnedEvents(room, .move(e, .before(t)))` encode as their tagged arrays and decode back to the same keyed edit.
     @Test func listEditsRoundTripThroughTheirTaggedJSON() throws {
-        // Arrange
         let room = try RoomId("!r:x")
         let edits: [SharedDocumentEdit] = [
             .ignoredUsers(.add(try UserId("@b:x"))), .ignoredUsers(.remove(try UserId("@b:x"))),
@@ -20,11 +19,9 @@ struct ListDocumentEditEncodingTests {
         ]
         let keyed = try edits.map { try KeyedDocumentEdit($0) }
 
-        // Act
         let texts = keyed.map { String(decoding: $0.jsonValue().encoded(), as: UTF8.self) }
         let decoded = try texts.map { try KeyedDocumentEdit(json: JSONDocument.parse(Array($0.utf8)).root) }
 
-        // Assert
         #expect(
             texts == [
                 #"["ignoredUsers",["add","@b:x"]]"#, #"["ignoredUsers",["remove","@b:x"]]"#, #"["imagePackRooms",["enable","!r:x","p"]]"#,

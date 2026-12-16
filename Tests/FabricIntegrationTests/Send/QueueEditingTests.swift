@@ -23,7 +23,6 @@ struct QueueEditingTests {
     @Test
     func editAfterFrozenBytesBecomesReplacement() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let bob = try await fixture.peer("bob")
             let room = try await fixture.sharedRoom(with: bob, encrypted: false)
             let setup = SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain"))
@@ -34,7 +33,6 @@ struct QueueEditingTests {
             let offline = try SendRoomEventCommand.text("typed offline", in: room)
             let lane = Lane.serial(.room(room))
 
-            // Act
             let dropped = try await first.running(sync: .off) { _ in
                 try await first.submit(frozen)
                 try await first.untilPuts(atLeast: 1, sending: frozen.transaction, "the frozen send's PUT comes back")
@@ -66,7 +64,6 @@ struct QueueEditingTests {
             let edits = try await Self.edits(seenBy: bob, in: room)
             await bob.stop()
 
-            // Assert
             #expect(dropped.count == 1)
             #expect(reachedServer.map(\.body) == ["original"])
             #expect(originalAtEdit?.step == SendRoomEventStep.transmit.rawValue)
@@ -89,7 +86,6 @@ struct QueueEditingTests {
     @Test
     func redactionOfSentMessageRedactsItOnTheServer() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let bob = try await fixture.peer("bob")
             let room = try await fixture.sharedRoom(with: bob, encrypted: false)
             await bob.stop()
@@ -100,7 +96,6 @@ struct QueueEditingTests {
             let redaction = TransactionId.generate()
             try await fixture.net.proxy.resetCounters()
 
-            // Act
             try await owner.running(sync: .off) { run in
                 try await owner.submit(send)
                 try await owner.waitForSent(send.transaction, "the message is recorded")
@@ -114,7 +109,6 @@ struct QueueEditingTests {
             let history = try await fixture.history(of: room)
             let redactions = try await fixture.net.proxy.log().filter { $0.method == "PUT" && $0.path.contains("/redact/") }
 
-            // Assert
             let messages = history.filter { $0.type == "m.room.message" && $0.sender == fixture.alice }
             #expect(messages.count == 1)
             let original = try #require(messages.first)

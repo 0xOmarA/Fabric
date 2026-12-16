@@ -12,14 +12,11 @@ struct HolderEscalationTests {
     /// exactly when the role may be the headless one.
     @Test(arguments: [EscalatedHolder.agent, .host, .app])
     func escalationLeavesOnlyAgentAndHostHoldersToTheProbe(holder: EscalatedHolder) async throws {
-        // Arrange
         let probe = ConfirmingProbe()
         let record = HolderRecord.recorded(HolderIdentity(pid: 4_242, role: holder.role, build: try BuildNumber(1), instance: .current))
 
-        // Act
         await OwnershipCoordinator.terminate(record, probe: probe)
 
-        // Assert
         #expect(probe.identified == holder.expectedCalls)
         #expect(probe.terminated == holder.expectedCalls)
     }

@@ -22,20 +22,17 @@ struct OldApprovalLaunchTests {
 
     /// After launch the grant holds `asks`, every ask on, under a body that still verifies.
     @Test func launchRewritesAnApprovalOfTheFirstForm() async throws {
-        // Arrange
         var stored: [UInt8] = []
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             stored = try await Self.approveInFirstForm(scene, account: account.key)
         }
         let sealing = CustodianAccessSealing(custodian: open.scene.custodian)
 
-        // Act
         await open.scene.settle(untilAsync: { (try? await Self.options(open.scene, account: open.account.key, sealing: sealing)).map(\.hasAsks) == true })
         let after = try await Self.options(open.scene, account: open.account.key, sealing: sealing)
         let verified = try await Self.verifiedOptions(open.scene, sealing: sealing)
         await open.close()
 
-        // Assert
         #expect(!stored.isEmpty)
         #expect(after.hasAsks)
         #expect(!after.hasNewPeople)

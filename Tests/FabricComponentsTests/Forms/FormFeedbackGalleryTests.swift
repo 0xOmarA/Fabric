@@ -9,7 +9,6 @@ struct FormFeedbackGalleryTests {
     /// A pending line has one compact sign with room for its spoken words.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func progressKeepsTheMarkBesideTheSentence(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let mark = NSView()
         let sentence = NSView()
         let native = try #require(NSAppearance(named: appearance.appearance))
@@ -22,7 +21,6 @@ struct FormFeedbackGalleryTests {
         }
         let controller = NSHostingController(rootView: row)
 
-        // Act
         let root = controller.view
         root.appearance = native
         root.frame = CGRect(origin: .zero, size: controller.sizeThatFits(in: CGSize(width: 496, height: 40)))
@@ -30,7 +28,6 @@ struct FormFeedbackGalleryTests {
         let markFrame = mark.convert(mark.bounds, to: root)
         let sentenceFrame = sentence.convert(sentence.bounds, to: root)
 
-        // Assert
         #expect(markFrame.size == CGSize(width: 14, height: 14))
         #expect(sentenceFrame.minX - markFrame.maxX == 8)
         #expect(root.fittingSize.height == 19)
@@ -39,7 +36,6 @@ struct FormFeedbackGalleryTests {
     /// Verification and Settings keep refusal explanations readable with and without a native retry.
     @Test(arguments: ComponentGalleryAppearance.allCases, [140, 300])
     func refusalKeepsTheExplanationReadable(appearance: ComponentGalleryAppearance, width: Int) throws {
-        // Arrange
         let line = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil) ?? NSImage()
         let arrow = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: nil) ?? NSImage()
         let row = VStack(alignment: .leading, spacing: 12) {
@@ -54,11 +50,9 @@ struct FormFeedbackGalleryTests {
         controller.view.appearance = native
         let size = controller.sizeThatFits(in: CGSize(width: CGFloat(width), height: 120))
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in controller.view })
         try GalleryOutput.settings.save(bitmap, as: "verification-refusal-\(appearance)-\(width)")
 
-        // Assert
         #expect(bitmap.pixelsWide == width * 2)
         #expect(bitmap.pixelsHigh > (width == 140 ? 40 : 20))
     }

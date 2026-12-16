@@ -16,7 +16,6 @@ struct WrongListingMigrationTests {
     /// migrated by the owner: the share stays as it was, the wrongly listed devices' table exists empty and takes a row,
     /// and a withheld share with the new reason is stored.
     @Test func versionThirteenGainsTheWrongListingsAndKeepsItsShares() async throws {
-        // Arrange
         let store = try CryptoStore.copyOfFixture(E2EEModule.id, .thirteenth)
         let file = store.store.paths.store
         try RawFile.execute(
@@ -25,7 +24,6 @@ struct WrongListingMigrationTests {
             VALUES ('c2Vzc2lvbg', 7, 'PHONE', 'm.unverified', 3, 1)
             """, on: file)
 
-        // Act
         let writer = try await store.writer()
         _ = try await writer.runPendingMigrations(store.modules, trace: TraceID.random(), context: CryptoStore.context)
         await writer.release()
@@ -41,7 +39,6 @@ struct WrongListingMigrationTests {
         let listed = try RawFile.integer("SELECT count(*) FROM wrong_listing WHERE user_nid = 7 AND device_id = 'ODD' AND reason = 2", on: file)
         let recorded = try RawFile.integer("SELECT count(*) FROM withheld_share WHERE device_id = 'ODD' AND reason = 7", on: file)
 
-        // Assert
         #expect(version == E2EEModule.currentVersion.value)
         #expect(E2EEModule.currentVersion.value >= 14)
         #expect(listings == 0)
@@ -53,12 +50,10 @@ struct WrongListingMigrationTests {
     /// A build whose `e2ee` module knows version 13 meets a store this build took to version 14: its owner refuses the store
     /// (`schemaTooNew(14)`), its readers open the store read-only at version 14, and the file keeps its exact bytes.
     @Test func aBuildThatKnowsVersionThirteenRefusesTheStoreAndLeavesItUnchanged() async throws {
-        // Arrange
         let store = try CryptoStore.copyOfFixture(E2EEModule.id, .fourteenth)
         let older = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [AccountModule.self, VersionThirteenE2EEModule.self])
         let before = try RawFile.digest(store.store.paths.store)
 
-        // Act
         let acquisition: OwnershipFailure?
         do {
             _ = try await FileLeaseAcquirer(modules: older).acquire(store.store, as: .app, wait: .immediate)
@@ -70,7 +65,6 @@ struct WrongListingMigrationTests {
             try StoreOpening.openReaders(store.store, modules: older, connections: try ReaderCount(1), profile: .host, sealing: store.keys))
         let after = try RawFile.digest(store.store.paths.store)
 
-        // Assert
         #expect(acquisition == .schemaTooNew(.fourteenth))
         #expect(opening == .readOnly(.fourteenth))
         #expect(after == before)

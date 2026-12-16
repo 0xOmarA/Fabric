@@ -23,7 +23,6 @@ struct NarrowWindowRightCardTests {
     /// The narrower transcript forms its rows again for the new width before the root can be selected.
     @Test(arguments: [false, true])
     func openingAndClosingThreadKeepsTheMinimumWindow(dark: Bool) async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch()
         try await open.showRoomWithRows(try #require(open.rooms.first))
         let controller = open.window
@@ -39,7 +38,6 @@ struct NarrowWindowRightCardTests {
             resizes.append(window.frame)
         }
 
-        // Act
         let root = try #require(
             controller.timeline.displayed.firstIndex { $0.id == .item(.event(Self.root)) },
             "\(controller.timeline.displayed.map(\.id)) in \(String(describing: controller.timeline.model?.room)), shown \(String(describing: open.session.shownRoom))")
@@ -64,7 +62,6 @@ struct NarrowWindowRightCardTests {
         withExtendedLifetime(observation) {}
         await open.close()
 
-        // Assert
         #expect(before.size == CGSize(width: 470, height: 480))
         #expect(during == before && after == before)
         #expect(contentDuring == before.width, "content view \(contentDuring) pt wide in a \(before.width) pt window")
@@ -75,7 +72,6 @@ struct NarrowWindowRightCardTests {
     /// Leaving a stacked profile for an invite keeps the same window and shows the invitation inside it.
     @Test(arguments: [false, true])
     func selectingAnInvitationAfterAProfileKeepsTheWindow(dark: Bool) async throws {
-        // Arrange
         let invite = try RoomId("!invited:example.org")
         let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
             try await scene.invite(to: invite, name: "Invitation", in: account.key)
@@ -99,7 +95,6 @@ struct NarrowWindowRightCardTests {
             resizes.append(window.frame)
         }
 
-        // Act
         await open.scene.settled { open.session.open(invite, origin: .pointer) }
         await open.scene.settle { controller.header.content?.conversation == invite.rawValue && !controller.split.isRightCardShown }
         window.layoutIfNeeded()
@@ -109,7 +104,6 @@ struct NarrowWindowRightCardTests {
         withExtendedLifetime(observation) {}
         await open.close()
 
-        // Assert
         #expect(before.size == CGSize(width: 760, height: 480) && startedStacked)
         #expect(after == before)
         #expect(reported.allSatisfy { $0 == before }, "resize notifications: \(reported)")
@@ -118,12 +112,10 @@ struct NarrowWindowRightCardTests {
 
     /// Reply in Thread on the selected root shows the thread at every width.
     @Test func replyInThreadShowsTheThreadAtEveryWidth() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch()
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
 
-        // Act
         let faults = try await Self.everyWidth(open, what: "the thread", shown: { ThreadCardCompositionTests.cardIsOpen(open) }) {
             let row = try #require(window.timeline.displayed.firstIndex { $0.id == .item(.event(Self.root)) })
             window.timeline.table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
@@ -131,13 +123,11 @@ struct NarrowWindowRightCardTests {
         }
         await open.close()
 
-        // Assert
         #expect(faults == [])
     }
 
     /// A thread chosen in the Threads tab shows at every width.
     @Test func threadsTabThreadShowsAtEveryWidth() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch()
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
@@ -146,7 +136,6 @@ struct NarrowWindowRightCardTests {
         let list = try #require(window.threadsTab)
         await open.scene.settle { list.displayed.contains { $0.id == Self.root } }
 
-        // Act
         let faults = try await Self.everyWidth(open, what: "the thread", shown: { ThreadCardCompositionTests.cardIsOpen(open) }) {
             let index = try #require(list.displayed.firstIndex { $0.id == Self.root })
             list.table.deselectAll(nil)
@@ -154,19 +143,16 @@ struct NarrowWindowRightCardTests {
         }
         await open.close()
 
-        // Assert
         #expect(faults == [])
     }
 
     /// View Profile on Alice's profile card shows her person page at every width.
     @Test func viewProfileShowsThePersonAtEveryWidth() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
         let shown = { window.details.panel?.content.userID == AppScene.alice.rawValue && window.split.isRightCardShown }
 
-        // Act
         let faults = try await Self.everyWidth(open, what: "Alice's profile", shown: shown) {
             window.showProfileCard(of: AppScene.alice, in: open.session, at: CGPoint(x: 200, y: 300))
             await open.commandsSettled()
@@ -175,19 +161,16 @@ struct NarrowWindowRightCardTests {
         }
         await open.close()
 
-        // Assert
         #expect(faults == [])
     }
 
     /// A click on Alice's name opens her profile card at every width.
     @Test func aPersonsNameOpensTheProfileCardAtEveryWidth() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
         let nsWindow = try #require(window.window)
 
-        // Act
         var faults: [String] = []
         for width in Self.widths(of: nsWindow) {
             Self.resize(nsWindow, to: width)
@@ -201,7 +184,6 @@ struct NarrowWindowRightCardTests {
         }
         await open.close()
 
-        // Assert
         #expect(faults == [])
     }
 

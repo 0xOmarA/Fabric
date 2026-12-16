@@ -18,12 +18,10 @@ struct ResponseBoundsTests {
     /// Every row of the table, as `ResponseBounds` documents it: each total is the kind's first-byte deadline plus its
     /// largest answer, and an upload's body, at the 20 KiB/s of the slowest link (C82).
     @Test func eachKindOfRequestHasItsBound() {
-        // Arrange
         let mebibyte = 1 << 20
         let longPoll = TimeoutProfile.longPoll(serverTimeout: .seconds(30), attempt: 0)
         let plan = FileBodyPlan(url: URL(filePath: "/dev/null"), start: .wholeBody, head: ResponseHeadRecord())
 
-        // Act
         let bounds = [
             ResponseBounds.bound(profile: longPoll, destination: .spillSync, download: nil),
             ResponseBounds.bound(profile: .computed(attempt: 0), destination: .memory, download: nil),
@@ -35,7 +33,6 @@ struct ResponseBoundsTests {
             ResponseBounds.bound(profile: .transfer, destination: .file(plan), download: .unadvertised),
         ]
 
-        // Assert
         #expect(bounds == [
             ResponseBound(bytes: 256 * mebibyte, total: .seconds(45 + 13_108)),
             ResponseBound(bytes: 256 * mebibyte, total: .seconds(120 + 13_108)),
@@ -54,7 +51,6 @@ struct ResponseBoundsTests {
     /// A read's body of exactly 64 MiB keeps going; one byte more ends it as an unreadable answer, which the sync engine
     /// and every reader take through their growing pause.
     @Test func standardReadPastItsBoundFailsAsTooLarge() async throws {
-        // Arrange
         let fixture = try CoordinatorFixture()
         let read = fixture.call { () throws(NetworkFailure) in
             try await fixture.coordinator.read(GetCapabilities(), scope: fixture.scope, options: ReadOptions(base: fixture.options()))
@@ -62,7 +58,6 @@ struct ResponseBoundsTests {
         let exchange = await fixture.transport.next()
         exchange.head()
 
-        // Act
         for _ in 0..<64 {
             exchange.bytes(1 << 20)
         }
@@ -71,7 +66,6 @@ struct ResponseBoundsTests {
         exchange.fail(.networkConnectionLost, start: .started)
         let failure = await read.value.failure
 
-        // Assert
         #expect(endingAtTheBound == .running)
         #expect(exchange.ending == .cancelled)
         #expect(failure == .protocolViolation(.tooLarge(limit: 64 << 20)))
@@ -79,7 +73,6 @@ struct ResponseBoundsTests {
 
     /// A `/sync` body is bounded at 256 MiB: just at it the exchange runs, past it the answer is dropped.
     @Test func syncPastItsBoundFailsAsTooLarge() async throws {
-        // Arrange
         let fixture = try CoordinatorFixture()
         let sync = fixture.call { () throws(NetworkFailure) in
             try await fixture.coordinator.send(Sync(serverTimeout: .zero, profile: .computed(attempt: 0)), scope: fixture.scope, options: fixture.options())
@@ -87,7 +80,6 @@ struct ResponseBoundsTests {
         let exchange = await fixture.transport.next()
         exchange.head()
 
-        // Act
         for _ in 0..<256 {
             exchange.bytes(1 << 20)
         }
@@ -96,14 +88,12 @@ struct ResponseBoundsTests {
         exchange.fail(.networkConnectionLost, start: .started)
         let failure = await sync.value.failure
 
-        // Assert
         #expect(endingAtTheBound == .running)
         #expect(failure == .protocolViolation(.tooLarge(limit: 256 << 20)))
     }
 
     /// A download is bounded by the server's advertised upload limit and a mebibyte of slack.
     @Test func downloadPastTheAdvertisedLimitFailsAsTooLarge() async throws {
-        // Arrange
         let fixture = try CoordinatorFixture()
         let destination = try TestScratch.newFolder(named: "bound").appending(path: "large.bin")
         let uri = try MxcUri("mxc://fabric.test/large")
@@ -119,14 +109,12 @@ struct ResponseBoundsTests {
         let exchange = await fixture.transport.next()
         exchange.head()
 
-        // Act
         exchange.bytes(limit)
         let endingAtTheBound = exchange.ending
         exchange.bytes(1)
         exchange.fail(.networkConnectionLost, start: .started)
         let failure = await download.value.failure
 
-        // Assert
         #expect(endingAtTheBound == .running)
         #expect(failure == .protocolViolation(.tooLarge(limit: limit)))
     }
@@ -136,7 +124,6 @@ struct ResponseBoundsTests {
     /// it; with its caller's 4 MiB it is cut one byte past that.
     @Test(arguments: [(AnswerLimit.kindBound, 4_096 << 20), (AnswerLimit.atMost(bytes: 4 << 20), 4 << 20)])
     func mediaReadIntoMemoryIsADownload(caller: AnswerLimit, limit: Int) async throws {
-        // Arrange
         let fixture = try CoordinatorFixture()
         let server = try ServerName("fabric.test")
         let read = fixture.call { () throws(NetworkFailure) in
@@ -147,14 +134,12 @@ struct ResponseBoundsTests {
         let exchange = await fixture.transport.next()
         exchange.head()
 
-        // Act
         exchange.bytes(limit)
         let endingAtTheBound = exchange.ending
         exchange.bytes(1)
         exchange.fail(.networkConnectionLost, start: .started)
         let failure = await read.value.failure
 
-        // Assert
         #expect(endingAtTheBound == .running)
         #expect(failure == .protocolViolation(.tooLarge(limit: limit)))
     }
@@ -163,7 +148,6 @@ struct ResponseBoundsTests {
     /// mebibyte of slack alone.
     @Test(arguments: [DownloadLimit.unadvertised, .advertised(bytes: 0), .advertised(bytes: -5)])
     func downloadWithoutAUsableLimitRunsToTheFallback(limit: DownloadLimit) async throws {
-        // Arrange
         let fixture = try CoordinatorFixture()
         let destination = try TestScratch.newFolder(named: "fallback").appending(path: "large.bin")
         let uri = try MxcUri("mxc://fabric.test/large")
@@ -177,14 +161,12 @@ struct ResponseBoundsTests {
         let exchange = await fixture.transport.next()
         exchange.head()
 
-        // Act
         exchange.bytes(4_096 << 20)
         let endingAtTheBound = exchange.ending
         exchange.bytes(1)
         exchange.fail(.networkConnectionLost, start: .started)
         let failure = await download.value.failure
 
-        // Assert
         #expect(endingAtTheBound == .running)
         #expect(failure == .protocolViolation(.tooLarge(limit: 4_096 << 20)))
     }
@@ -192,7 +174,6 @@ struct ResponseBoundsTests {
     /// A read that trickles a byte every 29 s never meets its 30 s idle deadline, and still ends at its total bound
     /// (30 s + 64 MiB at 20 KiB/s, 3,307 s) from its start, as a lost read; just before, it runs.
     @Test func trickledReadEndsAtItsTotalBound() async throws {
-        // Arrange
         let fixture = try CoordinatorFixture()
         let read = fixture.call { () throws(NetworkFailure) in
             try await fixture.coordinator.read(GetCapabilities(), scope: fixture.scope, options: ReadOptions(base: fixture.options()))
@@ -200,7 +181,6 @@ struct ResponseBoundsTests {
         let exchange = await fixture.transport.next()
         exchange.head()
 
-        // Act
         for _ in 0..<114 {
             await fixture.advance(by: .seconds(29))
             exchange.bytes(1)
@@ -211,7 +191,6 @@ struct ResponseBoundsTests {
         exchange.fail(.networkConnectionLost, start: .started)
         let failure = await read.value.failure
 
-        // Assert
         #expect(endingBeforeTheBound == .running)
         #expect(exchange.ending == .cancelled)
         #expect(failure == .connectivity(.lostAfterSend))
@@ -220,7 +199,6 @@ struct ResponseBoundsTests {
     /// A long poll keeps its long first-byte deadline (45 s for a 30 s server timeout) and its 60 s idle deadline, and
     /// a body trickled inside both still ends at its total bound: that deadline plus 256 MiB at 20 KiB/s (13,153 s).
     @Test func trickledLongPollEndsAtItsTotalBound() async throws {
-        // Arrange
         let fixture = try CoordinatorFixture()
         let since = try SyncToken("s0")
         let poll = fixture.call { () throws(NetworkFailure) in
@@ -230,7 +208,6 @@ struct ResponseBoundsTests {
         }
         let exchange = await fixture.transport.next()
 
-        // Act
         await fixture.advance(by: .seconds(44))
         exchange.head()
         for _ in 0..<222 {
@@ -244,7 +221,6 @@ struct ResponseBoundsTests {
         exchange.fail(.networkConnectionLost, start: .started)
         let failure = await poll.value.failure
 
-        // Assert
         #expect(endingBeforeTheBound == .running)
         #expect(endingAtTheBound == .cancelled)
         #expect(failure == .connectivity(.lostAfterSend))

@@ -36,14 +36,11 @@ struct QuoteSendContentTests {
 
     /// Each place sends the quote as a quote: the message itself, or for an edit its `m.new_content` and its fallback.
     @Test(arguments: modes) func quoteLeavesAsAQuoteFromEveryPlace(_ mode: ComposerContent.Mode) throws {
-        // Arrange
         let names = NoMentionNames()
 
-        // Act
         let command = try ComposerContent.command(
             room: Self.room, own: Self.me, document: Self.document, msgtype: .text, mode: mode, fallback: .root, names: names)
 
-        // Assert
         let content = command.content
         switch mode {
         case .placed:

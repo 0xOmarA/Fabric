@@ -18,19 +18,16 @@ extension IdentityOperationTests {
     @Test
     func aPressAfterTheSilentSetUpSucceededKeepsItsIdentity() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let silent = try await scenario.device.perform(try PreparedIdentityOperation.bootstrapCrossSigning())
             let made = try await scenario.checker.check(keys: []).master
             let uploadsBefore = scenario.device.sender.requests.filter { $0.operation == .uploadCrossSigningKeys }.count
 
-            // Act
             let press = try await scenario.device.perform(try PreparedIdentityOperation.bootstrapCrossSigning())
             let challenge = try await scenario.device.challenge(of: press.id)
             let published = try await scenario.checker.check(keys: []).master
             let held = try await Self.heldMaster(scenario)
             let uploadsAfter = scenario.device.sender.requests.filter { $0.operation == .uploadCrossSigningKeys }.count
 
-            // Assert
             #expect(silent.outcome == .succeeded)
             #expect(uploadsAfter == uploadsBefore, "the press uploaded an identity over the one there")
             #expect(challenge == nil)
@@ -45,17 +42,14 @@ extension IdentityOperationTests {
     @Test
     func theSilentSetUpsRetryAfterAPressKeepsThePressesIdentity() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let press = try await scenario.device.perform(try PreparedIdentityOperation.bootstrapCrossSigning())
             let made = try await scenario.checker.check(keys: []).master
             let uploadsBefore = scenario.device.sender.requests.filter { $0.operation == .uploadCrossSigningKeys }.count
 
-            // Act
             let retry = try await scenario.device.perform(try PreparedIdentityOperation.bootstrapCrossSigning())
             let published = try await scenario.checker.check(keys: []).master
             let uploadsAfter = scenario.device.sender.requests.filter { $0.operation == .uploadCrossSigningKeys }.count
 
-            // Assert
             #expect(press.outcome == .succeeded)
             #expect(try await scenario.device.status(retry.id) == .ended(.succeeded))
             #expect(uploadsAfter == uploadsBefore, "the retry uploaded an identity over the one there")
@@ -70,21 +64,18 @@ extension IdentityOperationTests {
     @Test
     func aPressFindingAnotherDevicesIdentityNeverReplacesIt() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let sender = scenario.device.sender
             let other = Recorded<DriverReset>()
             sender.before(RequestMatch(.uploadCrossSigningKeys)) {
                 other.record(try DriverReset(try await scenario.driver.send("full_reset", ["mode": "merge"])))
             }
 
-            // Act
             let press = try await scenario.device.perform(try PreparedIdentityOperation.bootstrapCrossSigning())
             if try await scenario.device.challenge(of: press.id) != nil {
                 _ = try await scenario.device.answer(press.id, password: scenario.alice.password)
             }
             let published = try await scenario.checker.check(keys: []).master
 
-            // Assert
             let reset = try #require(other.first)
             #expect(try await scenario.device.status(press.id) == .ended(.concurrentReset))
             #expect(published == reset.master)

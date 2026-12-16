@@ -17,7 +17,6 @@ struct SurfaceMessageSearchTests {
     /// With the search file chosen and its engine linked, the opened surface's message search is that engine's, built
     /// for the surface's account. The scene fixture starts with the blind index.
     @Test func surfaceAsksTheEnginesTheLaunchChose() async throws {
-        // Arrange
         let scene = try AppScene()
         let account = try await scene.signIn()
         let maker = RecordingFileEngine()
@@ -26,10 +25,8 @@ struct SurfaceMessageSearchTests {
         let process = try await AppProcess.open(chosen)
         let row = try #require(await process.listedAccounts().accounts?.first { $0.key == account.key })
 
-        // Act
         let opening = await AccountSurface.open(row, process: process)
 
-        // Assert
         guard case .opened(let surface) = opening else {
             Issue.record("the surface did not open: \(opening)")
             return

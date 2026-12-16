@@ -21,7 +21,6 @@ struct VerificationFirstClickTests {
     /// For each step, the buttons whose press reaches the other side: the first click on each only brings the window
     /// forward and the gateway records no action; the second click acts. Done takes the first click.
     @Test func buttonsThatAnswerTheOtherSideRefuseTheFirstClick() async throws {
-        // Arrange
         let steps: [(String, VerificationPhase, [String])] = [
             ("request", Self.requested, [VerificationCopy.accept, VerificationCopy.decline]),
             ("choosing", Self.ready, [VerificationCopy.compare, VerificationCopy.cancel]),
@@ -31,7 +30,6 @@ struct VerificationFirstClickTests {
         var firsts: [String: (refused: Bool, actions: Int)] = [:]
         var seconds: [String: Int] = [:]
 
-        // Act
         for (step, phase, titles) in steps {
             for title in titles {
                 let name = "\(step): \(title)"
@@ -53,7 +51,6 @@ struct VerificationFirstClickTests {
         let done = InactiveWindowClick.first("Done", on: try #require(doneButtons.first { $0.title == VerificationCopy.done }))
         doneWindow.close()
 
-        // Assert
         #expect(firsts.count == 8)
         for (name, first) in firsts {
             #expect(first.refused && first.actions == 0, "\(name): \(first)")

@@ -15,18 +15,15 @@ struct FixtureWhoamiToolTests {
     /// grant on, is `account_not_found`.
     @Test func accountFieldResolvesToTheGrantedAccountOnly() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.read)
             let alice = kit.world.alice.user.userID.rawValue
 
-            // Act
             let implicit = try await client.callTool("fixture_whoami", arguments: [:]).member("structured")
             let named = try await client.callTool("fixture_whoami", arguments: ["account": .string(alice)]).member("structured")
             let other = ToolCallAnswer(try await client.callTool("fixture_whoami", arguments: ["account": .string(kit.world.bob.userID.rawValue)]))
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try implicit.decode(String.self, at: "account") == alice)
             #expect(try named.decode(String.self, at: "account") == alice)
             #expect(other == ToolCallAnswer(isError: true, leadingCode: "account_not_found"))
@@ -40,18 +37,15 @@ struct FixtureWhoamiToolTests {
     @Test(arguments: MCPOwner.allCases)
     func fromServerReadsTheDisplayNameTheServerHolds(owner: MCPOwner) async throws {
         try await MCPScenario.with(owner: owner, catalog: .withFixtures) { kit in
-            // Arrange
             let name = kit.rig.tenant.name("Whoami Server Name")
             try await kit.giveAlice(displayName: name)
             let client = try await kit.client(.read)
 
-            // Act
             let fromServer = try await client.callTool("fixture_whoami", arguments: ["from_server": true])
             let local = try await client.callTool("fixture_whoami", arguments: [:]).member("structured")
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try fromServer.decode(Bool.self, at: "is_error") == false)
             #expect(try fromServer.member("structured").decode(String.self, at: "display_name") == name)
             #expect(try fromServer.member("structured").decode(String.self, at: "account") == kit.world.alice.user.userID.rawValue)

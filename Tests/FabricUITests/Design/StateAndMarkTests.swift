@@ -12,18 +12,15 @@ struct StateAndMarkTests {
     /// C29: a mention pill holds `at` (its ink), 1.5 pt, then the count, with Slack's 7 pt side padding, so "@ 3" is
     /// about 33 pt wide; the icon-only mark is a 14 pt pill holding `at` alone, centred.
     @Test func mentionPillsHoldAtThenTheCount() throws {
-        // Arrange
         let mention = CountPillView(style: .list(.unselected), count: 3, isMention: true)
         let iconOnly = CountPillView(style: .iconOnly(.unselected), count: 1, isMention: true)
 
-        // Act
         mention.layoutSubtreeIfNeeded()
         iconOnly.layoutSubtreeIfNeeded()
         let at = try #require(mention.atGlyphFrame)
         let digits = try #require(mention.digitsFrame)
         let alone = try #require(iconOnly.atGlyphFrame)
 
-        // Assert
         #expect(abs(digits.minX - at.maxX - 1.5) < 0.01, "gap \(digits.minX - at.maxX)")
         #expect(abs(at.minX - 7) <= 0.5 && abs(mention.frame.width - digits.maxX - 7) <= 0.5, "\(at) \(digits) in \(mention.frame.width)")
         #expect(mention.frame.width < 37, "\(mention.frame.width)")
@@ -37,14 +34,11 @@ struct StateAndMarkTests {
     /// pill's darker green would give about 1.2:1 on it in light).
     @Test(arguments: DesignAppearance.allCases)
     func inactivePillMarksStayLegible(in appearance: DesignAppearance) {
-        // Arrange
         let pill = GalleryBackground.listSelectedInactive.colour(in: appearance)
 
-        // Act
         let presence = FabricColor.resolved(AvatarSurface.listSelectedInactive.presenceRole, in: appearance).over(pill)
         let dot = FabricColor.resolved(DotKind.list(.unread, on: .selectedInactive).role, in: appearance).over(pill)
 
-        // Assert
         #expect(GalleryBackground.listSelectedInactive.avatarSurface == .listSelectedInactive)
         #expect(presence.contrast(with: pill) >= 3, "presence \(presence.contrast(with: pill)):1")
         #expect(dot.contrast(with: pill) >= 3, "dot \(dot.contrast(with: pill)):1")
@@ -56,15 +50,12 @@ struct StateAndMarkTests {
     /// view keeps the window's appearance.
     @Test(arguments: DesignAppearance.allCases)
     func listStateButtonsTakeThePanesTone(in appearance: DesignAppearance) {
-        // Arrange
         let state = ListStateView(
             symbol: .bubbleLeftAndBubbleRight, title: "No Conversations", body: "Start one, or find a room to join.",
             actions: [StateAction(title: "New Message") {}, StateAction(title: "Browse Public Rooms") {}], appearance: appearance)
 
-        // Act
         let tones = state.buttons.map { DesignAppearance(bestMatch: $0.appearance?.bestMatch(from: DesignAppearance.matchOrder)).isDark }
 
-        // Assert
         #expect(PaneTone.listPane(in: appearance) == .dark)
         #expect(tones == [true, true])
         #expect(state.appearance == nil)
@@ -75,16 +66,13 @@ struct StateAndMarkTests {
     /// server offers support; never Sign In Again. 3.31.1: the store page says "Fabric Can't Read This Account" and
     /// tints its first action `primaryGreen`.
     @Test func fullPagesSayTheirWordsAndOfferOnlyTheirActions() {
-        // Arrange
         let unknown = FullPageStateView.lockedAccount(server: "example.org", userID: "@noor:example.org", reason: nil, contactSupport: nil, appearance: .light)
         let offered = FullPageStateView.lockedAccount(server: "example.org", userID: "@noor:example.org", reason: "Too many failed sign-ins.", contactSupport: {}, appearance: .light)
 
-        // Act
         let store = FullPageStateView.storeCannotOpen(
             sentence: "Fabric found damage in this account's storage.", actions: .primaryAndSecondary(StateAction(title: "Show Storage") {}, StateAction(title: "Quit") {}),
             appearance: .light)
 
-        // Assert
         #expect(unknown.headlineLabel.stringValue == "Your Account Is Locked")
         #expect(unknown.sentenceLabels.map { Self.plain($0.stringValue) } == ["example.org has locked @noor:example.org. Your conversations and keys stay on this Mac and return when the lock is lifted."])
         #expect(unknown.buttons.isEmpty)
@@ -103,13 +91,11 @@ struct StateAndMarkTests {
     /// after another card; edge to edge nothing separates a card from the list pane, a card after another card draws
     /// the hairline, and Increase Contrast keeps `cardEdge` everywhere.
     @Test func edgeToEdgeCardsSeparateOnlyAtTheThreadSeam() {
-        // Arrange
         let placements = [
             CardPlacement(layout: .floating), CardPlacement(layout: .fullScreen), CardPlacement(layout: .edgeToEdge, isTrailingPane: false),
             CardPlacement(layout: .edgeToEdge, isTrailingPane: true, follows: .card),
         ]
 
-        // Act
         let standard = placements.map { $0.separation(in: .dark) }
         let light = placements.map { $0.separation(in: .light) }
         let thread = CardPlacement(layout: .floating, isTrailingPane: true, follows: .card).separation(in: .light)
@@ -123,7 +109,6 @@ struct StateAndMarkTests {
         card.placement = CardPlacement(layout: .edgeToEdge, isTrailingPane: false)
         card.layoutSubtreeIfNeeded()
 
-        // Assert
         #expect(standard == [.rimAfterNeighbour, .rimAfterNeighbour, .none, .leadingHairline])
         #expect(light == [.none, .none, .none, .leadingHairline])
         #expect(thread == .leadingHairline)
@@ -156,7 +141,6 @@ struct StateAndMarkTests {
     /// 1 pt (2 px), in the thread card's first column: the conversation card draws no rim along its trailing edge and
     /// the thread card none along its leading edge, while both keep their rims along the top.
     @Test func darkCardsMeetOverSlacksPaneDivider() throws {
-        // Arrange
         let red = SRGBValue(hex: 0xFF0000)
         let backdrop = SRGBValue(hex: 0x000000)
         let host = SurfaceHost(colour: backdrop, size: CGSize(width: 240, height: 80))
@@ -172,11 +156,9 @@ struct StateAndMarkTests {
             card.layoutSubtreeIfNeeded()
         }
 
-        // Act
         let grid = try PixelGrid(GalleryRenderer.bitmap(of: host))
         let divider = (236..<244).map { grid[x: $0, y: 80] }
 
-        // Assert
         let rim = FabricColor.resolved(.containerRim, in: .dark).over(backdrop)
         let grey = FabricColor.resolved(.paneDivider, in: .dark).over(red)
         let isGrey = divider.map { $0.deltaE(to: grey) < 1.5 }
@@ -191,7 +173,6 @@ struct StateAndMarkTests {
     /// Increase Contrast card's `cardEdge` and an edge-to-edge thread card's leading hairline both show over content
     /// that fills the card.
     @Test func cardEdgesDrawAboveTheContent() throws {
-        // Arrange
         let red = SRGBValue(hex: 0xFF0000)
         func card(_ placement: CardPlacement, contrast: ContrastSetting) -> SurfaceHost {
             let host = SurfaceHost(colour: SRGBValue(hex: 0x000000), size: CGSize(width: 120, height: 80))
@@ -205,11 +186,9 @@ struct StateAndMarkTests {
             return host
         }
 
-        // Act
         let edged = try PixelGrid(GalleryRenderer.bitmap(of: card(CardPlacement(layout: .floating), contrast: .increased)))
         let seamed = try PixelGrid(GalleryRenderer.bitmap(of: card(CardPlacement(layout: .edgeToEdge, isTrailingPane: true, follows: .card), contrast: .standard)))
 
-        // Assert
         let edge = FabricColor.resolved(.cardEdge, in: .highContrastLight).over(red)
         let hairline = FabricColor.resolved(.hairline, in: .light).over(red)
         #expect(edged[x: 0, y: 80].deltaE(to: edge) < 1.5 && edged[x: 1, y: 80].deltaE(to: edge) < 1.5, "\(String(edged[x: 0, y: 80].hex, radix: 16))")
@@ -222,7 +201,6 @@ struct StateAndMarkTests {
     /// `cardEdge` covers 2 pixels across its leading side and 2 pixels measured across its corner arc, so the corner is
     /// neither flared nor pinched where it meets the sides.
     @Test func edgesAreOnePointAlongTheSidesAsAtTheCorners() throws {
-        // Arrange
         let white = FabricColor.resolved(.cardBackground, in: .highContrastLight)
         let edge = FabricColor.resolved(.cardEdge, in: .highContrastLight)
         let host = SurfaceHost(colour: white, size: CGSize(width: 140, height: 100))
@@ -232,7 +210,6 @@ struct StateAndMarkTests {
         host.addSubview(card)
         card.layoutSubtreeIfNeeded()
 
-        // Act
         let grid = try PixelGrid(GalleryRenderer.bitmap(of: host))
         func coverage(_ x: Int, _ y: Int) -> CGFloat {
             let span = white.relativeLuminance - edge.relativeLuminance
@@ -241,7 +218,6 @@ struct StateAndMarkTests {
         let side = (14..<34).map { coverage($0, 100) }.reduce(0, +)
         let corner = (0..<24).map { coverage(20 + $0, 20 + $0) }.reduce(0, +) * 2.squareRoot()
 
-        // Assert
         #expect(abs(side - 2) <= 0.3, "side \(side) px")
         #expect(abs(corner - 2) <= 0.5, "corner \(corner) px")
     }
@@ -250,15 +226,12 @@ struct StateAndMarkTests {
     /// the Threads dot draws #1264A3 in light and #1D9BD1 in dark; outside a render the accent is the system's.
     @Test(arguments: [DesignAppearance.light, .dark])
     func rendersPinTheAccentToFabricsAsset(in appearance: DesignAppearance) throws {
-        // Arrange
         let expected = AccentSource.multicolorValues.value(in: appearance)
 
-        // Act
         let sidecar = try GalleryRenderer.sidecar(of: .marks, appearance: appearance)
         let dot = try #require(sidecar.cells.first { $0.state == "dot-tab" })
         let pinned = FabricColor.$accentSource.withValue(.multicolor) { FabricColor.resolved(.accent, in: appearance) }
 
-        // Assert
         #expect(dot.views.flatMap(\.colours).contains("fill " + ComponentGalleryTests.hex(expected)), "\(dot.views.flatMap(\.colours))")
         #expect(pinned == expected)
         #expect(FabricColor.accentSource == .system)
@@ -267,16 +240,13 @@ struct StateAndMarkTests {
     /// Rubric G8: the sidecar records each text run's own font, size and weight from the attributed string, not the
     /// field's default 13 pt font, and the full page's tinted button records its bezel role.
     @Test func sidecarRecordsEachRunsFontAndTheBezelRole() throws {
-        // Arrange
         let sheet = GallerySheet.states
 
-        // Act
         let sidecar = try GalleryRenderer.sidecar(of: sheet, appearance: .light)
         let page = try #require(sidecar.cells.first { $0.state == "full-locked" })
         let headline = try #require(page.views.flatMap(\.text).first { $0.string == "Your Account Is Locked" })
         let store = try #require(sidecar.cells.first { $0.state == "full-store" })
 
-        // Assert
         #expect(headline.size == 22 && headline.weight >= 0.3, "\(headline)")
         #expect(store.views.compactMap(\.bezel).first?.hasPrefix("primaryGreen ") == true, "\(store.views.compactMap(\.bezel))")
     }
@@ -288,11 +258,9 @@ struct StateAndMarkTests {
     /// shoulders than low on the sides, and narrowing to a point, where an oval of dots is as wide a quarter from the
     /// top as a quarter from the bottom and still half its width near the bottom.
     @Test func customSymbolsKeepTheirSourcesShapes() throws {
-        // Arrange
         let faces = try [SymbolName.fabricFaceSmiling, .fabricFaceSmilingBadgePlus].map { try #require(FabricSymbol.image(SymbolUse($0, 48))) }
         let dotted = try #require(FabricSymbol.image(SymbolUse(.fabricShieldDotted, 48)))
 
-        // Act
         let light = try faces.map { try Self.grid(of: $0, in: .aqua) }
         let dark = try faces.map { try Self.grid(of: $0, in: .darkAqua) }
         let middles = (light + dark).map(Self.middleRowInkFraction)
@@ -300,7 +268,6 @@ struct StateAndMarkTests {
         let dottedWidths = [0.25, 0.75, 0.93].map { Self.extent(of: dottedInk, from: $0 - 0.04, to: $0 + 0.04) }
         let widest = Double(dottedInk.map { $0.upperBound - $0.lowerBound }.max() ?? 1)
 
-        // Assert
         #expect(middles.allSatisfy { $0 < 0.35 }, "face middle rows inked: \(middles)")
         #expect(light.map(Self.inkMask) == dark.map(Self.inkMask), "a face draws another shape in dark")
         #expect(Double(dottedWidths[0]) >= 1.1 * Double(dottedWidths[1]), "dotted \(dottedWidths)")

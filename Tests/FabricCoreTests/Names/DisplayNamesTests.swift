@@ -32,14 +32,11 @@ struct DisplayNamesTests {
     /// Each look-alike has the key of the name it imitates.
     @Test(arguments: lookAlikes.indices)
     func aLookAlikeHasTheKeyOfTheNameItImitates(_ index: Int) {
-        // Arrange
         let row = Self.lookAlikes[index]
 
-        // Act
         let keys = (DisplayNames.key(row.name), DisplayNames.key(row.imitates))
         let alike = DisplayNames.lookAlike(row.name, row.imitates)
 
-        // Assert
         #expect(keys.0 == keys.1, "\(row.trick)")
         #expect(alike, "\(row.trick)")
     }
@@ -47,13 +44,10 @@ struct DisplayNamesTests {
     /// Names that only resemble each other keep different keys.
     @Test(arguments: distinct.indices)
     func namesThatOnlyResembleEachOtherDiffer(_ index: Int) {
-        // Arrange
         let (a, b) = Self.distinct[index]
 
-        // Act
         let keys = (DisplayNames.key(a), DisplayNames.key(b))
 
-        // Assert
         #expect(keys.0 != keys.1, "\(a) / \(b)")
     }
 
@@ -61,7 +55,6 @@ struct DisplayNamesTests {
     /// bidirectional controls, line and paragraph separators and controls; an emoji sequence keeps its joiners and
     /// selectors; a name with nothing visible in it has an empty key.
     @Test func invisibleAndDirectionalCharactersAreNeverDrawn() {
-        // Arrange
         let cases: [(String, String)] = [
             ("invoice\u{202E}fdp.terminal", "invoicefdp.terminal"),
             ("Al\u{200B}i\u{200C}c\u{200D}e\u{2060}\u{FEFF}", "Alice"),
@@ -73,11 +66,9 @@ struct DisplayNamesTests {
             ("\u{05E9}\u{05DC}\u{05D5}\u{05DD}", "\u{05E9}\u{05DC}\u{05D5}\u{05DD}"),
         ]
 
-        // Act
         let drawn = cases.map { DisplayNames.visible($0.0) }
         let emptyKey = DisplayNames.key("\u{200B}\u{2060} \u{202E}")
 
-        // Assert
         #expect(drawn == cases.map(\.1))
         #expect(emptyKey.isEmpty)
     }
@@ -86,17 +77,14 @@ struct DisplayNamesTests {
     /// are still cleaned and compared by the visible name in NFKC with case folded: an invisible character, another
     /// width or another case still collide; a letter of another script no longer does, the fallback's stated limit.
     @Test func withoutTheSystemSkeletonNamesStillCompareCleaned() {
-        // Arrange
         let missing = ConfusableSource.symbol("uspoof_getSkeletonUTF8_missing")
 
-        // Act
         let invisible = (DisplayNames.key("Alice\u{200B}", confusables: missing), DisplayNames.key("Alice", confusables: missing))
         let width = (DisplayNames.key("\u{FF21}lice", confusables: missing), DisplayNames.key("Alice", confusables: missing))
         let letterCase = (DisplayNames.key("ALICE", confusables: missing), DisplayNames.key("alice", confusables: missing))
         let script = (DisplayNames.key("\u{0410}lice", confusables: missing), DisplayNames.key("Alice", confusables: missing))
         let system = (DisplayNames.key("\u{0410}lice"), DisplayNames.key("Alice"))
 
-        // Assert
         #expect(invisible.0 == invisible.1)
         #expect(width.0 == width.1)
         #expect(letterCase.0 == letterCase.1)

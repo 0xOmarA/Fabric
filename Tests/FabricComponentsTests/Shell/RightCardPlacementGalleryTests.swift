@@ -7,11 +7,9 @@ import Testing
 struct RightCardPlacementGalleryTests {
     /// A 472 or 760 pt window stacks; the two cards share only when their minima and inset fit.
     @Test func itSwitchesToSideBySideOnlyWhenTheTwoPanesFit() {
-        // Arrange
         let narrow = RightCardPlacement(conversationMinimum: 400, cardMinimum: 320, gutter: 0)
         let floating = RightCardPlacement(conversationMinimum: 400, cardMinimum: 320, gutter: 4)
 
-        // Act
         let minimumWindow = narrow.fitsBesideConversation(in: 400, preceding: 0)
         let invitationWindow = narrow.fitsBesideConversation(in: 688, preceding: 0)
         let narrowerThanBoth = floating.fitsBesideConversation(in: 723, preceding: 0)
@@ -19,23 +17,19 @@ struct RightCardPlacementGalleryTests {
         let withSidebar = floating.fitsBesideConversation(in: 924, preceding: 200)
         let sidebarNeedsItsOwnSpace = floating.fitsBesideConversation(in: 923, preceding: 200)
 
-        // Assert
         #expect(!minimumWindow && !invitationWindow && !narrowerThanBoth)
         #expect(bothFits && withSidebar && !sidebarNeedsItsOwnSpace)
     }
 
     /// Draws the two narrow splits and the first one where their cards fit side by side.
     @Test func theCardFitsTheExistingWindow() throws {
-        // Arrange
         let widths: [CGFloat] = [400, 688, 724]
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 410, height: 180), appearance: .light) { _ in
             RightCardPlacementSample(widths: widths)
         })
         try GalleryOutput.frames.save(bitmap, as: "right-card-placement")
 
-        // Assert
         #expect(bitmap.colorAt(x: 32, y: 40)?.alphaComponent == 1)
         #expect(bitmap.colorAt(x: 800, y: 40)?.alphaComponent == 0)
     }

@@ -68,17 +68,14 @@ struct RunnerEndedTests {
     /// silent one fails at the bound (whether its process had written its test's start by then depends on the Mac's load, so
     /// only the stop is asserted for it; the exit cases and the parked one are named).
     @Test func aProcessThatEndsBeforeItsRunFailsTheRunByName() async throws {
-        // Arrange
         let package = try PlantedPackage([("PlantedTests", Self.tests)])
 
-        // Act
         var results: [String: ProcessResult] = [:]
         for test in ["endsTheProcessInItsMiddle", "runsTheEventLoopUntilTerminated", "passes", "reportsParked", "reportsStarved", "waitsSilently"] {
             let bound = ["FABRIC_TARGET_STALL_SECONDS": test == "waitsSilently" ? "5" : "300"]
             results[test] = try await package.run("\(test)()", environment: bound)
         }
 
-        // Assert
         for test in ["endsTheProcessInItsMiddle", "runsTheEventLoopUntilTerminated"] {
             let result = try #require(results[test])
             let output = result.output

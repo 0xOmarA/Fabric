@@ -19,7 +19,6 @@ struct SyncEngineIslandTests {
     @Test
     func heldSyncPermalinkIslandIsSplicedIntoMain() async throws {
         try await EngineFixture.with(proxyClock: .virtual) { fixture in
-            // Arrange
             let bob = try await fixture.peer("bob")
             let owner = try await fixture.acquire()
             let room = try await fixture.sharedRoom(with: bob, encrypted: false)
@@ -40,7 +39,6 @@ struct SyncEngineIslandTests {
             _ = await loader.focus(on: newest, in: room, trace: .random())
             let island = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(StoredItemsQuery.ofRoom, room.rawValue) }
 
-            // Act
             try await fixture.net.proxy.release(name: "held")
             _ = try await owner.untilCommitted("the held response is applied") { snapshot throws(StoreFailure) -> Bool? in
                 let order = StoredOrder(rows: try snapshot.query(StoredItemsQuery.ofRoom, room.rawValue))
@@ -52,7 +50,6 @@ struct SyncEngineIslandTests {
             let server = try await fixture.serverOrder(of: room)
             await bob.stop()
 
-            // Assert
             let islandEvents = StoredOrder(rows: island).islands.flatMap { $0.filter { $0.hasPrefix("$") } }
             #expect(islandEvents.count > 10)
             #expect(order.islands.isEmpty)

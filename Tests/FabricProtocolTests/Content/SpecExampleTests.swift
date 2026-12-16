@@ -23,10 +23,8 @@ extension FabricProtocolSuite {
         /// Every example event of the specification decodes into its typed content and encodes back to the
         /// same members, so no member of any spec example is lost or invented.
         @Test func everySpecExampleDecodesAndReencodesEqual() throws {
-            // Arrange
             let examples = try SpecExample.all()
 
-            // Act
             let results = try examples.map { example -> ExampleResult in
                 switch try decoded(example) {
                 case .valid(let content, _):
@@ -40,7 +38,6 @@ extension FabricProtocolSuite {
                 }
             }
 
-            // Assert
             #expect(examples.count >= 80, "only \(examples.count) examples were found")
             let failures = results.filter { $0.outcome != .equal }
             #expect(failures.isEmpty, "\(failures.map { "\($0.name): \($0.outcome)" })")
@@ -51,7 +48,6 @@ extension FabricProtocolSuite {
         /// `jsonschema` counterpart; the same counterpart refuses events with a required member removed or
         /// a member of the wrong type, so a passing run shows it can fail.
         @Test func contentValidatesAgainstSpecSchema() throws {
-            // Arrange
             let examples = try SpecExample.all()
             let encoded = try examples.map { example -> SchemaCase in
                 guard case .valid(let content, _) = try decoded(example) else {
@@ -63,10 +59,8 @@ extension FabricProtocolSuite {
             }
             let controls = try Self.negativeControls(from: examples)
 
-            // Act
             let verdicts = try SchemaOracle.verdicts(for: encoded + controls)
 
-            // Assert
             let wrong = verdicts.filter { !$0.agreesWithExpectation }
             #expect(wrong.isEmpty, "\(wrong.map { "\($0.name): \($0.errors.joined(separator: "; "))" })")
             #expect(verdicts.count == encoded.count + controls.count)
@@ -76,7 +70,6 @@ extension FabricProtocolSuite {
         /// Fabric-built contents, not derived from any example, validate against the specification's
         /// schemas too.
         @Test func builtContentValidatesAgainstSpecSchema() throws {
-            // Arrange
             let userId = try UserId("@alice:example.org")
             let eventId = try EventId("$root:example.org")
             let roomId = try RoomId("!room:example.org")
@@ -112,10 +105,8 @@ extension FabricProtocolSuite {
                 SchemaCase(builder: tombstone.jsonValue(), type: "m.room.tombstone", schema: "m.room.tombstone.yaml", stateKey: ""),
             ]
 
-            // Act
             let verdicts = try SchemaOracle.verdicts(for: cases)
 
-            // Assert
             #expect(verdicts.count == 7)
             let wrong = verdicts.filter { !$0.agreesWithExpectation }
             #expect(wrong.isEmpty, "\(wrong.map { "\($0.name): \($0.errors.joined(separator: "; "))" })")

@@ -11,17 +11,14 @@ struct CallMediaFailureLogTests {
     /// call sites write it (`a call change was undone: \(cases: failure)`): the public text holds neither the address nor
     /// the candidate.
     @Test func negotiationFailureLogsItsCaseAndNoSessionDescription() async {
-        // Arrange
         let message = "Failed to set remote answer sdp: a=candidate:1 1 udp 2130706431 203.0.113.77 54400 typ host planted-sdp-3V"
         let failure = CallMediaFailure.negotiationFailed(EngineMessage(message))
 
-        // Act
         let lines = await LogTap.listen { tap in
             Log.voip.notice("a call change was undone: \(cases: failure)")
             return tap.records.filter { $0.category == .voip && $0.text.hasPrefix("a call change was undone: negotiationFailed") }
         }
 
-        // Assert
         #expect(lines.map(\.publicText) == ["a call change was undone: negotiationFailed(EngineMessage)"])
     }
 }

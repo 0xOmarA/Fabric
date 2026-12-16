@@ -12,15 +12,12 @@ struct ReadMessagesPageFitTests {
     /// messages trimmed; a page after a cursor keeps the oldest three, the ones right after the cursor, and reports
     /// newer messages trimmed.
     @Test func aPageShrinksFromTheEndAwayFromItsAnchor() throws {
-        // Arrange
         let messages = try (1...5).map(Self.message)
         let fits: (ArraySlice<ConversationMessage>, Bool, Bool) -> Bool = { kept, _, _ in kept.count <= 3 }
 
-        // Act
         let backward = ReadMessages.fitted(messages, trimming: .oldest, fits: fits)
         let forward = ReadMessages.fitted(messages, trimming: .newest, fits: fits)
 
-        // Assert
         #expect(backward.messages.map(\.id) == Array(messages[2...4].map(\.id)))
         #expect(backward.olderTrimmed && !backward.newerTrimmed)
         #expect(forward.messages.map(\.id) == Array(messages[0...2].map(\.id)))
@@ -30,15 +27,12 @@ struct ReadMessagesPageFitTests {
     /// Around the second of five messages, three that fit are the first to the third and one that fits is the second
     /// itself: the end farther from the event is trimmed first, and the event is never trimmed.
     @Test func aPageAroundAnEventKeepsTheEvent() throws {
-        // Arrange
         let messages = try (1...5).map(Self.message)
         let focus = messages[1].id
 
-        // Act
         let three = ReadMessages.fitted(messages, trimming: .farthestFrom(focus)) { kept, _, _ in kept.count <= 3 }
         let one = ReadMessages.fitted(messages, trimming: .farthestFrom(focus)) { kept, _, _ in kept.count <= 1 }
 
-        // Assert
         #expect(three.messages.map(\.id) == Array(messages[0...2].map(\.id)))
         #expect(three.newerTrimmed && !three.olderTrimmed)
         #expect(one.messages.map(\.id) == [focus])
@@ -48,16 +42,13 @@ struct ReadMessagesPageFitTests {
     /// A message that arrived in clear in an encrypted conversation reads `not_encrypted: true`; any other leaves the field
     /// out.
     @Test func aClearMessageInAnEncryptedConversationSaysSo() throws {
-        // Arrange
         var marked = try Self.message(1)
         marked.clear = .notEncrypted
         let plain = try Self.message(2)
 
-        // Act
         let markedField = ReadMessages.notEncrypted(of: marked)
         let plainField = ReadMessages.notEncrypted(of: plain)
 
-        // Assert
         #expect(markedField == true)
         #expect(plainField == nil)
     }

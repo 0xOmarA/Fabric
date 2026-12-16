@@ -13,14 +13,12 @@ struct TimelineMergeTests {
     /// stored order is A..F, every event once, A, B and C are the only new placements, and the gap stays older
     /// than A with the page's `end`.
     @Test func overlappingPaginationProducesAtoF() async throws {
-        // Arrange
         let fixture = try await TimelineFixture.make()
         let server = try ServerRoom(tag: "c45", head: 7)
         let first = try server.sync(since: nil, limit: 3, epoch: 1)
         let empty = try server.sync(since: 7, limit: 3, epoch: 1)
         let page = try server.backwardPage(from: 4, to: nil, size: 3, overlap: 3)
 
-        // Act
         let result = try await fixture.write { txn throws(StoreFailure) in
             try TimelineFixture.createRoom(server.room, &txn)
             _ = try TimelineFixture.applySync(first, &txn)
@@ -34,7 +32,6 @@ struct TimelineMergeTests {
                 reports: [quiet, filled], before: before.shape, after: try ShapeReader.read(server.room, tag: server.tag, txn).shape)
         }
 
-        // Assert
         #expect(page.indexes == [1, 2, 3, 4, 5, 6])
         #expect(result.before.main == [.gap(ShapeGap(backward: 4, forward: nil, cause: .limitedSync)), .event(4), .event(5), .event(6)])
         #expect(result.reports[0].gapsPlaced.isEmpty)
@@ -50,13 +47,11 @@ struct TimelineMergeTests {
     /// so a reader at the start reads "start of conversation", never "loading" (the page back across the app's
     /// take-over, 2026-11-15).
     @Test func backwardPageHoldingTheRoomsCreationEndsHistoryDespiteItsEndToken() async throws {
-        // Arrange
         let fixture = try await TimelineFixture.make()
         let server = try ServerRoom(tag: "creation-end", head: 5)
         let first = try server.sync(since: nil, limit: 2, epoch: 1)
         let page = try server.backwardPage(from: 3, to: nil, size: 10, endWithCreation: true)
 
-        // Act
         let result = try await fixture.write { txn throws(StoreFailure) in
             try TimelineFixture.createRoom(server.room, &txn)
             _ = try TimelineFixture.applySync(first, &txn)
@@ -68,7 +63,6 @@ struct TimelineMergeTests {
             return CaseResult(reports: [filled], before: before.shape, after: try ShapeReader.read(server.room, tag: server.tag, txn).shape)
         }
 
-        // Assert
         #expect(page.indexes == [0, 1, 2])
         #expect(result.before.main == [.gap(ShapeGap(backward: 3, forward: nil, cause: .limitedSync)), .event(3), .event(4)])
         #expect(result.after.main == [.boundary(.roomStart)] + (0...4).map(ShapeItem.event))
@@ -79,19 +73,16 @@ struct TimelineMergeTests {
     /// starts at the room's start, with no gap before the creation for a reader at the start to fetch an empty page
     /// through (the page back across the app's take-over answered `loading` at that gap, 2026-11-15).
     @Test func firstSyncFromTheRoomsCreationStartsAtTheRoomStartDespiteItsPrevBatch() async throws {
-        // Arrange
         let fixture = try await TimelineFixture.make()
         let server = try ServerRoom(tag: "creation-sync", head: 4)
         let first = try server.sync(since: nil, limit: 10, epoch: 1)
 
-        // Act
         let shape = try await fixture.write { txn throws(StoreFailure) in
             try TimelineFixture.createRoom(server.room, &txn)
             _ = try TimelineFixture.applySync(first, &txn)
             return try ShapeReader.read(server.room, tag: server.tag, txn).shape
         }
 
-        // Assert
         #expect(first.edges.prevBatch != nil)
         #expect(shape.main == [.boundary(.roomStart)] + (0...3).map(ShapeItem.event))
         #expect(shape.islands.isEmpty)
@@ -133,7 +124,6 @@ struct TimelineMergeTests {
         for bounded in [true, false] {
             for endWithCreation in [true, false] {
                 for size in [7, 50] {
-                    // Arrange
                     let fixture = try await TimelineFixture.make()
                     var server = try ServerRoom(tag: "catch-up-\(bounded)-\(endWithCreation)-\(size)", head: 12)
                     let first = try server.sync(since: nil, limit: 50, epoch: 1)
@@ -141,7 +131,6 @@ struct TimelineMergeTests {
                     let catchUp = try server.sync(since: 12, limit: 50, epoch: 1)
                     let scripted = server
 
-                    // Act
                     let result = try await fixture.write { txn throws(StoreFailure) in
                         try TimelineFixture.createRoom(scripted.room, &txn)
                         _ = try TimelineFixture.applySync(first, &txn)
@@ -159,7 +148,6 @@ struct TimelineMergeTests {
                         return CaseResult(reports: [], before: before.shape, after: try ShapeReader.read(scripted.room, tag: scripted.tag, txn).shape)
                     }
 
-                    // Assert
                     #expect(result.before.main.first == .boundary(.roomStart))
                     #expect(result.before.main.filter { if case .gap = $0 { true } else { false } }.count == 1)
                     #expect(result.after.main == [.boundary(.roomStart)] + (0..<512).map(ShapeItem.event), "bounded \(bounded), end \(endWithCreation), size \(size)")
@@ -173,7 +161,6 @@ struct TimelineMergeTests {
     /// 10 events delivered); the batch proves nothing, a `suspectedSkip` gap is recorded after the old live end,
     /// and two `to`-bounded pages recover exactly the 30 skipped events, closing the gap.
     @Test func limitedRewrittenFalseStillRecordsGapAndRecovers30() async throws {
-        // Arrange
         let fixture = try await TimelineFixture.make()
         var server = try ServerRoom(tag: "c21", head: 51)
         let initial = try server.sync(since: nil, limit: 60, epoch: 1)
@@ -183,7 +170,6 @@ struct TimelineMergeTests {
         let older = try server.backwardPage(from: 61, to: 51, size: 20)
         let scripted = server
 
-        // Act
         let result = try await fixture.write { txn throws(StoreFailure) in
             try TimelineFixture.createRoom(scripted.room, &txn)
             _ = try TimelineFixture.applySync(initial, &txn)
@@ -199,7 +185,6 @@ struct TimelineMergeTests {
                 after: try ShapeReader.read(scripted.room, tag: scripted.tag, txn).shape, gaps: [gap.id])
         }
 
-        // Assert
         #expect(rewritten.edges.limited == .notLimited)
         #expect(rewritten.indexes == Array(81...90))
         #expect(result.reports[0].liveEnd == .broken(.continuous(epoch: 1)))
@@ -214,7 +199,6 @@ struct TimelineMergeTests {
     /// is no overlap: the gap after the old live end is recorded and kept, and the own event is placed in main
     /// once, after it.
     @Test func ownEventAfterGapDoesNotCloseGap() async throws {
-        // Arrange
         let fixture = try await TimelineFixture.make()
         var server = try ServerRoom(tag: "own", head: 6)
         let initial = try server.sync(since: nil, limit: 10, epoch: 1)
@@ -223,7 +207,6 @@ struct TimelineMergeTests {
         let own = try server.event(25)
         let scripted = server
 
-        // Act
         let result = try await fixture.write { txn throws(StoreFailure) in
             try TimelineFixture.createRoom(scripted.room, &txn)
             _ = try TimelineFixture.applySync(initial, &txn)
@@ -232,7 +215,6 @@ struct TimelineMergeTests {
             return CaseResult(reports: [report], before: TimelineShape(sequences: []), after: try ShapeReader.read(scripted.room, tag: scripted.tag, txn).shape)
         }
 
-        // Assert
         #expect(ownOnly.indexes == [25])
         #expect(result.after.main.suffix(3) == [.event(5), .gap(ShapeGap(backward: 25, forward: 6, cause: .limitedSync)), .event(25)])
         #expect(result.reports[0].placedInMain.count == 1)
@@ -244,7 +226,6 @@ struct TimelineMergeTests {
     /// it is reported in `placedInMain` exactly once over the store's life; island placements and re-deliveries
     /// report nothing for main.
     @Test func placementIsReportedOncePerEvent() async throws {
-        // Arrange
         let fixture = try await TimelineFixture.make()
         let server = try ServerRoom(tag: "once", head: 20)
         let sync = try server.sync(since: nil, limit: 5, epoch: 1)
@@ -255,7 +236,6 @@ struct TimelineMergeTests {
         ]
         let redelivery = try server.context(around: 7, before: 1, after: 2)
 
-        // Act
         let reports = try await fixture.write { txn throws(StoreFailure) in
             try TimelineFixture.createRoom(server.room, &txn)
             var reports = [try TimelineFixture.applySync(sync, &txn), try TimelineFixture.applyContext(island, &txn)]
@@ -270,7 +250,6 @@ struct TimelineMergeTests {
             return reports
         }
 
-        // Assert
         let placed = reports.flatMap(\.placedInMain)
         #expect(Set(placed.map(\.event)).count == placed.count)
         #expect(placed.count == 14)
@@ -288,7 +267,6 @@ struct TimelineMergeTests {
     /// older gap the request's `since`; every event from D1 to L is a first placement in main, and the next
     /// batch [M] is appended after L.
     @Test func syncSplicesIslandOpenedWhileItWasComputed() async throws {
-        // Arrange
         let fixture = try await TimelineFixture.make()
         var server = try ServerRoom(tag: "r2", head: 10)
         let initial = try server.sync(since: nil, limit: 20, epoch: 1)
@@ -299,7 +277,6 @@ struct TimelineMergeTests {
         let next = try server.sync(since: 29, limit: 17, epoch: 1)
         let scripted = server
 
-        // Act
         let result = try await fixture.write { txn throws(StoreFailure) in
             try TimelineFixture.createRoom(scripted.room, &txn)
             _ = try TimelineFixture.applySync(initial, &txn)
@@ -310,7 +287,6 @@ struct TimelineMergeTests {
             return CaseResult(reports: [spliced, appended], before: before, after: try ShapeReader.read(scripted.room, tag: scripted.tag, txn).shape)
         }
 
-        // Assert
         #expect(permalink.indexes == Array(17...27))
         #expect(limited.indexes == Array(12...28))
         #expect(result.before.islands.isEmpty)
@@ -327,7 +303,6 @@ struct TimelineMergeTests {
     /// newest event once the response splices it; the next unproven batch's live-end gap would sit beside that
     /// gap, so it is never created: the existing row keeps its ID and takes the new `prev_batch`.
     @Test func gapBesideAnExistingGapIsNeverCreated() async throws {
-        // Arrange
         let fixture = try await TimelineFixture.make()
         var server = try ServerRoom(tag: "beside", head: 5)
         let initial = try server.sync(since: nil, limit: 10, epoch: 1)
@@ -339,7 +314,6 @@ struct TimelineMergeTests {
         let later = try server.sync(since: 20, limit: 3, epoch: 1)
         let scripted = server
 
-        // Act
         let result = try await fixture.write { txn throws(StoreFailure) in
             try TimelineFixture.createRoom(scripted.room, &txn)
             _ = try TimelineFixture.applySync(initial, &txn)
@@ -353,7 +327,6 @@ struct TimelineMergeTests {
                 gaps: [before.gaps.last?.id, after.gaps.last?.id].compactMap { $0 })
         }
 
-        // Assert
         #expect(result.before.main.suffix(4) == [.event(17), .event(18), .event(19), .gap(ShapeGap(backward: nil, forward: 20, cause: .islandEdge))])
         #expect(result.reports[0].gapsPlaced.isEmpty)
         #expect(result.after.main.suffix(5) == [.event(19), .gap(ShapeGap(backward: 27, forward: 20, cause: .limitedSync)), .event(27), .event(28), .event(29)])
@@ -370,7 +343,6 @@ extension TimelineMergeTests {
     /// are placed after main's last item, in server order, each once, and 5 keeps its slot. Placed before 5 they would
     /// sit below every horizon set after it and never notify.
     @Test func repeatedEventAtTheEndOfALiveBatchLeavesNewEventsAtTheLiveEnd() async throws {
-        // Arrange
         let fixture = try await TimelineFixture.make()
         var server = try ServerRoom(tag: "repeat", head: 6)
         let initial = try server.sync(since: nil, limit: 10, epoch: 1)
@@ -381,7 +353,6 @@ extension TimelineMergeTests {
         let hostile = SyncResponse(batch: repeated, edges: next.edges, indexes: next.indexes + [5], nextBatch: next.nextBatch)
         let scripted = server
 
-        // Act
         let result = try await fixture.write { txn throws(StoreFailure) in
             try TimelineFixture.createRoom(scripted.room, &txn)
             _ = try TimelineFixture.applySync(initial, &txn)
@@ -389,7 +360,6 @@ extension TimelineMergeTests {
             return CaseResult(reports: [report], before: TimelineShape(sequences: []), after: try ShapeReader.read(scripted.room, tag: scripted.tag, txn).shape)
         }
 
-        // Assert
         #expect(hostile.indexes == [6, 7, 8, 5])
         #expect(result.after.main.compactMap(\.event) == Array(0...8))
         #expect(result.reports[0].placedInMain.map(\.route) == [.inserted, .inserted, .inserted])
@@ -402,7 +372,6 @@ extension TimelineMergeTests {
     /// 5, which the batch repeats after the run, so the run goes after 5, at the live end: placed right after 4 it
     /// would sit below 5, the room's latest event, and the room would never preview or notify it.
     @Test func newEventsBetweenAKnownEventAndARepeatedLaterOneGoAfterTheRepeat() async throws {
-        // Arrange
         let fixture = try await TimelineFixture.make()
         var server = try ServerRoom(tag: "repeat-after", head: 6)
         let initial = try server.sync(since: nil, limit: 10, epoch: 1)
@@ -414,7 +383,6 @@ extension TimelineMergeTests {
         let hostile = SyncResponse(batch: repeated, edges: next.edges, indexes: [3, 4] + next.indexes + [5], nextBatch: next.nextBatch)
         let scripted = server
 
-        // Act
         let result = try await fixture.write { txn throws(StoreFailure) in
             try TimelineFixture.createRoom(scripted.room, &txn)
             _ = try TimelineFixture.applySync(initial, &txn)
@@ -423,7 +391,6 @@ extension TimelineMergeTests {
             return CaseResult(reports: [report], before: before, after: try ShapeReader.read(scripted.room, tag: scripted.tag, txn).shape)
         }
 
-        // Assert
         #expect(hostile.indexes == [3, 4, 6, 7, 5])
         #expect(result.after.main.compactMap(\.event) == Array(0...7))
         #expect(result.reports[0].placedInMain.map(\.route) == [.inserted, .inserted])
@@ -435,7 +402,6 @@ extension TimelineMergeTests {
     /// batch's run has no older known neighbour, so the repeat is left out, the batch records its gap after 5, and
     /// 17..19 follow that gap. Counted as the batch's overlap, the repeat would hide the 11 events the server skipped.
     @Test func limitedBatchThatOnlyRepeatsAnOldEventKeepsItsGap() async throws {
-        // Arrange
         let fixture = try await TimelineFixture.make()
         var server = try ServerRoom(tag: "repeat-limited", head: 6)
         let initial = try server.sync(since: nil, limit: 10, epoch: 1)
@@ -446,7 +412,6 @@ extension TimelineMergeTests {
         let hostile = SyncResponse(batch: repeated, edges: limited.edges, indexes: limited.indexes + [5], nextBatch: limited.nextBatch)
         let scripted = server
 
-        // Act
         let result = try await fixture.write { txn throws(StoreFailure) in
             try TimelineFixture.createRoom(scripted.room, &txn)
             _ = try TimelineFixture.applySync(initial, &txn)
@@ -456,7 +421,6 @@ extension TimelineMergeTests {
         }
         let afterFive = result.after.main.drop { $0.event != 5 }.dropFirst()
 
-        // Assert
         #expect(hostile.indexes == [17, 18, 19, 5])
         #expect(result.after.main.compactMap(\.event) == Array(0...5) + [17, 18, 19])
         #expect(afterFive.first?.gap != nil)
@@ -467,7 +431,6 @@ extension TimelineMergeTests {
     /// [15..20] puts 15 and 16 before 17, which a gap precedes in main, so they fill it there and the gap closes,
     /// while 20 goes after 19.
     @Test func unknownRunBeforeAKnownEventFillsTheGapBeforeIt() async throws {
-        // Arrange
         let fixture = try await TimelineFixture.make()
         var server = try ServerRoom(tag: "fill", head: 6)
         let initial = try server.sync(since: nil, limit: 10, epoch: 1)
@@ -477,7 +440,6 @@ extension TimelineMergeTests {
         let overlapping = try server.sync(since: 6, limit: 6, epoch: 1)
         let scripted = server
 
-        // Act
         let result = try await fixture.write { txn throws(StoreFailure) in
             try TimelineFixture.createRoom(scripted.room, &txn)
             _ = try TimelineFixture.applySync(initial, &txn)
@@ -487,7 +449,6 @@ extension TimelineMergeTests {
             return CaseResult(reports: [report], before: before, after: try ShapeReader.read(scripted.room, tag: scripted.tag, txn).shape)
         }
 
-        // Assert
         #expect(overlapping.indexes == Array(15...20))
         #expect(result.before.main.compactMap(\.event) == Array(0...5) + [17, 18, 19])
         #expect(result.before.main.contains { $0.gap != nil })
@@ -515,7 +476,6 @@ extension TimelineMergeTests {
     /// each once; the stream's events keep their slots. Otherwise the repeat rule stands: the stream delivered 6, 8 and
     /// 9 after 4 with nothing between, so the unknown 5 and 7 go after 9, at the live end.
     @Test(arguments: OtherSenderRecord.allCases) func snapshotAfterAnUnblockPlacesWithheldMessagesInServerOrder(record: OtherSenderRecord) async throws {
-        // Arrange
         let fixture = try await TimelineFixture.make()
         var server = try ServerRoom(tag: "unignored-\(record.rawValue)", head: 10)
         server.otherSender = [5, 7]
@@ -533,7 +493,6 @@ extension TimelineMergeTests {
             }
         let scripted = server
 
-        // Act
         let result = try await fixture.write { txn throws(StoreFailure) in
             try TimelineFixture.createRoom(scripted.room, &txn)
             _ = try TimelineFixture.applySync(streamed, &txn)
@@ -545,7 +504,6 @@ extension TimelineMergeTests {
             return CaseResult(reports: [report], before: before, after: try ShapeReader.read(scripted.room, tag: scripted.tag, txn).shape)
         }
 
-        // Assert
         #expect(streamed.indexes == [0, 1, 2, 3, 4, 6, 8, 9])
         #expect(result.before.main.compactMap(\.event) == [0, 1, 2, 3, 4, 6, 8, 9])
         switch record {

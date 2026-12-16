@@ -18,12 +18,10 @@ struct UpgradeIntegrationTests {
     @Test
     func roomUpgradesBehaveAgainstTuwunel() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let owner = try await AdminOwner.acquire(fixture, setup: SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain")))
             let old = try await fixture.createRoom(name: "Plans")
             try await owner.awaitJoin(old)
 
-            // Act
             let outcome = try await owner.running { _ in
                 let upgrade = try await owner.submit(RoomAdminCommand(.upgradeRoom(old, version: "11", additionalCreators: [])), lane: .independent)
                 let settled = try await owner.settledOnCommits(upgrade)
@@ -38,7 +36,6 @@ struct UpgradeIntegrationTests {
             let tombstone = try await fixture.stateContent("m.room.tombstone", of: old)
             let joined = try await fixture.joinedRooms()
 
-            // Assert
             #expect(outcome.settled == .succeeded)
             #expect(replacement != old)
             #expect(tombstoneNames(tombstone, replacement))
@@ -54,7 +51,6 @@ struct UpgradeIntegrationTests {
     @Test
     func upgradeShowsOneEntryCarriesTagsAndRules() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let owner = try await AdminOwner.acquire(fixture, setup: SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain")))
             let old = try await fixture.createRoom(name: "Old Plans")
             try await fixture.tag(old, "m.favourite", order: "0.5")
@@ -62,7 +58,6 @@ struct UpgradeIntegrationTests {
             try await fixture.putPushRule("override", old.rawValue, ["actions": [], "conditions": condition])
             try await fixture.putPushRule("room", old.rawValue, ["actions": ["notify"]])
 
-            // Act
             let outcome = try await owner.running { _ in
                 _ = try await owner.untilCommitted("the store holds the old room with its tag and push-rule documents") { snapshot throws(StoreFailure) -> Bool? in
                     let joined = try EngineProbes.ownMembership(of: old, snapshot) == 1
@@ -92,7 +87,6 @@ struct UpgradeIntegrationTests {
             let overrideRules = try await fixture.pushRules("override")
             let carriedTagReads = Self.requests(try await fixture.net.proxy.counters().requests, "GET", ofTagsOf: outcome.replacement)
 
-            // Assert
             #expect(outcome.settled == .succeeded)
             #expect(outcome.listed.contains(outcome.replacement))
             #expect(!outcome.listed.contains(old))
@@ -115,7 +109,6 @@ struct UpgradeIntegrationTests {
     @Test
     func tombstoneLoopKeepsSyncing() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let owner = try await AdminOwner.acquire(fixture, setup: SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain")))
             let first = try await fixture.createRoom(name: "Loop One")
             let second = try await fixture.createRoom(name: "Loop Two")
@@ -123,7 +116,6 @@ struct UpgradeIntegrationTests {
             try await fixture.sendState("m.room.tombstone", content: ["body": "moved back", "replacement_room": .string(first.rawValue)], to: second)
             let highest = max(first, second)
 
-            // Act
             let outcome = try await owner.running { _ in
                 _ = try await owner.untilCommitted("the store holds both rooms") { snapshot throws(StoreFailure) -> Bool? in
                     let firstJoined = try EngineProbes.ownMembership(of: first, snapshot) == 1
@@ -141,7 +133,6 @@ struct UpgradeIntegrationTests {
             }
             await owner.release()
 
-            // Assert
             #expect(outcome.contains(highest))
         }
     }

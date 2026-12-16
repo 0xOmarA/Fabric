@@ -49,15 +49,12 @@ struct CallsEndOnLeavingCompositionTests {
     /// the call's `m.call.hangup` from this process before the quit ends, so the other side's call ends instead of
     /// ringing on until its invite expires.
     @Test func quitHangsUpTheCallInProgress() async throws {
-        // Arrange
         let open = try await Self.callingAlice(answering: [Self.callSends + "invite/", Self.hangUps])
         let before = open.scene.transport.requests(.put, under: Self.hangUps).count
 
-        // Act
         await open.close()
         let hangUps = open.scene.transport.requests(.put, under: Self.hangUps)
 
-        // Assert
         #expect(before == 0)
         #expect(hangUps.count == 1, "\(open.scene.transport.paths.filter { $0.contains("/send/") })")
     }
@@ -66,16 +63,13 @@ struct CallsEndOnLeavingCompositionTests {
     /// long on the app's clock with the hang-up on the wire, then hands the account over as any quit does (its own
     /// teardown adds at most the final pass's bound), and the hang-up stays in the account's outbox for the next owner.
     @Test func anUnansweredHangUpHoldsQuitAtMostItsBound() async throws {
-        // Arrange
         let open = try await Self.callingAlice(answering: [Self.callSends + "invite/", Self.callSends + "candidates/"])
         let started = open.scene.time.continuous.now.offset
 
-        // Act
         await open.close()
         let took = open.scene.time.continuous.now.offset - started
         let hangUps = open.scene.transport.requests(.put, under: Self.hangUps).count
 
-        // Assert
         #expect(hangUps == 1)
         #expect(took >= AccountCalls.quitHangUpBound, "\(took)")
         #expect(took <= AccountCalls.quitHangUpBound + .seconds(1), "\(took)")
@@ -84,13 +78,11 @@ struct CallsEndOnLeavingCompositionTests {
     /// Sign Out… during a call hangs the call up and sees the hang-up sent before the sign-out begins: the server receives
     /// the `m.call.hangup` before the account's `POST /logout`, while the account still sends.
     @Test func signOutHangsUpTheCallBeforeTheAccountStops() async throws {
-        // Arrange
         let open = try await Self.callingAlice(answering: [Self.callSends + "invite/", Self.hangUps])
         open.scene.transport.answer(.post, "/_matrix/client/v3/logout", status: 200, body: "{}")
         let leave = try #require(open.window.processParts?.leaveAccount)
         let account = open.account.key
 
-        // Act
         let left = await open.scene.settled { await leave(account, .signOut) }
         await open.scene.settle { open.composition.signIn != nil }
         let paths = open.scene.transport.paths
@@ -105,7 +97,6 @@ struct CallsEndOnLeavingCompositionTests {
             case (.none, _): false
             }
 
-        // Assert
         #expect(left)
         #expect(hangUpFirst, "\(paths)")
     }
@@ -128,18 +119,15 @@ struct CallsEndOnLeavingCompositionTests {
     /// Sign Out of All Devices… during a call: its request needs no authentication, so once the person confirmed, the
     /// call is hung up and the hang-up reaches the server before `POST /logout/all`, which ends this device's session.
     @Test func signOutOfAllDevicesHangsUpBeforeItsRequest() async throws {
-        // Arrange
         let open = try await Self.callingAlice(answering: [Self.callSends + "invite/", Self.hangUps])
         open.scene.transport.answer(.post, Self.logoutAll, status: 200, body: "{}")
         let security = open.session.settings.accountSecurity
         let consent = DestructiveConsent(confirming: .account(open.account.key))
 
-        // Act
         _ = await open.scene.settled { await security.signOutEverywhere(consent: consent) }
         let paths = open.scene.transport.paths
         await open.close()
 
-        // Assert
         #expect(Self.hangUp(in: paths, before: Self.logoutAll), "\(paths)")
     }
 
@@ -147,7 +135,6 @@ struct CallsEndOnLeavingCompositionTests {
     /// once the person answered, the call is hung up and the hang-up reaches the server before the authenticated
     /// `/account/deactivate`, the one that acts.
     @Test func deactivateHangsUpOnceThePasswordIsAnsweredAndNotBefore() async throws {
-        // Arrange
         let open = try await Self.callingAlice(answering: [Self.callSends + "invite/", Self.hangUps])
         let transport = open.scene.transport
         transport.answerOnce(.post, Self.deactivate, status: 401, body: SettingsCompositionTests.passwordChallenge)
@@ -160,13 +147,11 @@ struct CallsEndOnLeavingCompositionTests {
         let whileAsked = transport.requests(.put, under: Self.hangUps).count
         let first = transport.paths.count
 
-        // Act
         settings.stages.submitPassword("correct horse")
         _ = await open.scene.result(of: departure)
         let paths = transport.paths
         await open.close()
 
-        // Assert
         #expect(whileAsked == 0)
         #expect(Self.hangUp(in: paths, before: Self.deactivate, from: first), "\(paths)")
     }
@@ -176,7 +161,6 @@ struct CallsEndOnLeavingCompositionTests {
     /// person can still close the sheet; once they finished there and clicked Done, the call is hung up and the hang-up
     /// reaches the server before the `/account/deactivate` that acts.
     @Test func deactivateThroughSingleSignOnHangsUpAtDoneAndNotAtContinueInBrowser() async throws {
-        // Arrange
         let open = try await Self.callingAlice(answering: [Self.callSends + "invite/", Self.hangUps])
         let transport = open.scene.transport
         transport.answerOnce(.post, Self.deactivate, status: 401, body: Self.singleSignOnChallenge)
@@ -187,7 +171,6 @@ struct CallsEndOnLeavingCompositionTests {
         let departure = open.scene.begin("test.deactivate") { await security.deactivate(erasure: .keepContent, consent: consent) }
         await open.scene.settle { if case .asking = settings.stages.state { true } else { false } }
 
-        // Act
         settings.stages.openBrowserPage()
         await open.scene.settle { if case .asking(let request) = settings.stages.state, case .opened = request.browser { true } else { false } }
         let afterContinue = transport.requests(.put, under: Self.hangUps).count
@@ -198,7 +181,6 @@ struct CallsEndOnLeavingCompositionTests {
         let paths = transport.paths
         await open.close()
 
-        // Assert
         #expect(afterContinue == 0)
         #expect(live)
         #expect(Self.hangUp(in: paths, before: Self.deactivate, from: first), "\(paths)")
@@ -209,7 +191,6 @@ struct CallsEndOnLeavingCompositionTests {
 
     /// Deactivate… cancelled at the password stage ends nothing: no hang-up is sent and the call goes on.
     @Test func deactivateCancelledAtThePasswordLeavesTheCall() async throws {
-        // Arrange
         let open = try await Self.callingAlice(answering: [Self.callSends + "invite/", Self.hangUps])
         let transport = open.scene.transport
         transport.answer(.post, Self.deactivate, status: 401, body: SettingsCompositionTests.passwordChallenge)
@@ -221,14 +202,12 @@ struct CallsEndOnLeavingCompositionTests {
         let departure = open.scene.begin("test.deactivate") { await security.deactivate(erasure: .keepContent, consent: consent) }
         await open.scene.settle { if case .asking = settings.stages.state { true } else { false } }
 
-        // Act
         settings.stages.cancel()
         _ = await open.scene.result(of: departure)
         let hangUps = transport.requests(.put, under: Self.hangUps).count
         let live = calls.live[room] != nil
         await open.close()
 
-        // Assert
         #expect(hangUps == 0)
         #expect(live)
     }

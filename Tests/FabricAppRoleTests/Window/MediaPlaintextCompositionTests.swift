@@ -26,19 +26,16 @@ struct MediaPlaintextCompositionTests {
 
     /// Closing the viewer window that shows the decrypted file deletes it.
     @Test func closingTheViewerDeletesItsDecryptedCopy() async throws {
-        // Arrange
         let opened = try await Self.openEncryptedFile()
         let open = opened.open
         let copies = Self.copies(in: opened.area)
         let viewer = try #require(open.session.viewing.quickLookShown.first)
 
-        // Act
         viewer.window?.close()
         await open.scene.settle { Self.copies(in: opened.area).isEmpty }
         let after = Self.copies(in: opened.area)
         await open.close()
 
-        // Assert
         #expect(copies.count == 1)
         #expect(after.isEmpty)
     }
@@ -47,19 +44,16 @@ struct MediaPlaintextCompositionTests {
     /// opening the file to the end of the Quit, nothing lists the temporary folder itself (the user's, shared with every
     /// app and tens of thousands of entries large), only Fabric's own folders.
     @Test func quittingDeletesEveryDecryptedCopy() async throws {
-        // Arrange
         let opened = try await Self.openEncryptedFile()
         let open = opened.open
         let copies = Self.copies(in: opened.area)
         let rootListingsAtOpen = open.scene.listings.count(of: open.scene.temporary.url)
 
-        // Act
         let end = await open.scene.quit(open.composition, run: open.run)
         let after = Self.copies(in: opened.area)
         let followed = open.session.surface.media.temporary.openFiles
         let rootListingsAtEnd = open.scene.listings.count(of: open.scene.temporary.url)
 
-        // Assert
         #expect(copies.count == 1)
         #expect(opened.area.directory.deletingLastPathComponent().lastPathComponent == "Fabric")
         #expect(end == .quit)
@@ -72,14 +66,12 @@ struct MediaPlaintextCompositionTests {
     /// a second decrypted copy no window holds (a consumer that never closed it): once its surface closed, neither copy is
     /// left, and the account's media follow none.
     @Test func signingOutDeletesEveryDecryptedCopyOfTheAccount() async throws {
-        // Arrange
         let opened = try await Self.openEncryptedFile()
         let open = opened.open
         let held = try opened.area.create()
         try Self.original.write(to: held.url)
         let copies = Self.copies(in: opened.area)
 
-        // Act
         let registry = try #require(open.composition.process?.registry)
         let row = try #require(try await registry.accounts().first { $0.key == open.account.key })
         _ = try await registry.transition(open.account.key, from: row.sequence, to: .retired(.sealingKeyLost))
@@ -88,7 +80,6 @@ struct MediaPlaintextCompositionTests {
         let followed = opened.area.openFiles
         await open.close()
 
-        // Assert
         #expect(copies.count == 2)
         #expect(after.isEmpty)
         #expect(followed.isEmpty)
@@ -97,14 +88,12 @@ struct MediaPlaintextCompositionTests {
     /// The account signs out while the encrypted original it is opening is still downloading, and the download is answered
     /// only afterwards: no decrypted copy is left in the account's temporary area, it follows none, and no viewer opens.
     @Test func signingOutWhileTheFileDownloadsLeavesNoCopyAndNoViewer() async throws {
-        // Arrange
         let started = try await Self.startOpeningEncryptedFile(download: .held)
         let open = started.open
         let viewing = open.session.viewing
         let registry = try #require(open.composition.process?.registry)
         let row = try #require(try await registry.accounts().first { $0.key == open.account.key })
 
-        // Act
         _ = try await registry.transition(open.account.key, from: row.sequence, to: .retired(.sealingKeyLost))
         let signedOut = await open.scene.rest()
         for path in Self.downloadPaths {
@@ -116,7 +105,6 @@ struct MediaPlaintextCompositionTests {
         let shown = viewing.quickLookShown.count
         await open.close()
 
-        // Assert
         #expect(signedOut == .resting)
         #expect(answered == .resting)
         #expect(after.isEmpty)
@@ -126,10 +114,8 @@ struct MediaPlaintextCompositionTests {
 
     /// A process killed with a decrypted copy left its folder: the next launch deletes it once its runtime starts.
     @Test func theNextLaunchDeletesWhatAKillLeft() async throws {
-        // Arrange
         let ended = Mutex<(area: TemporaryPlaintextArea, existed: Bool)?>(nil)
 
-        // Act
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             let area = TemporaryPlaintextArea(root: scene.temporary.url, processID: .max - 1)
             let left = try area.create()
@@ -143,7 +129,6 @@ struct MediaPlaintextCompositionTests {
         let after = FileManager.default.fileExists(atPath: killed.area.directory.path(percentEncoded: false))
         await open.close()
 
-        // Assert
         #expect(before)
         #expect(!after)
     }
@@ -153,10 +138,8 @@ struct MediaPlaintextCompositionTests {
     /// disk) are gone, and the sweep listed only the account's cache folder (and its `tmp/`) and Fabric's own temporary folder; the user's
     /// temporary folder is listed by nothing but the one pass for older builds' folders.
     @Test func theLaunchSweepRemovesOrphansAndExcessPartialsListingOnlyItsOwnFolders() async throws {
-        // Arrange
         let planted = Mutex<(cache: URL, orphan: URL, partial: URL)?>(nil)
 
-        // Act
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             let cache = scene.paths.account(account.key).mediaCache
             try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
@@ -182,7 +165,6 @@ struct MediaPlaintextCompositionTests {
         let rootListings = open.scene.listings.count(of: open.scene.temporary.url)
         await open.close()
 
-        // Assert
         #expect(!orphanLeft)
         #expect(!partialLeft)
         #expect(listed.contains(files.cache.standardizedFileURL))

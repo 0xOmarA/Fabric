@@ -64,7 +64,6 @@ struct RecoveryKeyDeadlineCapabilityTests {
     @Test(arguments: MadeKey.allCases, Arrival.allCases)
     func aKeyMadeAroundTheDeadlineIsKeptUntilConfirmed(made: MadeKey, arrival: Arrival) async throws {
         try await SecurityPeers.run { scenario, _ in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
@@ -81,7 +80,6 @@ struct RecoveryKeyDeadlineCapabilityTests {
             let mark = try await app.listener.logMark()
             let write = try await app.listener.addRule(RecoveryKeyLaterCapabilityTests.defaultKeyWrite, .hold(name: "default", until: .release))
 
-            // Act
             await app.act { actions.begin(made.action) }
             if case .confirming = actions.state {
                 await app.act { actions.confirm() }
@@ -136,7 +134,6 @@ struct RecoveryKeyDeadlineCapabilityTests {
             let (kept, opens) = try await RecoveryKeyLaterCapabilityTests.keptKeyOpensStorage(app, alice, scenario)
             let row = EncryptionRows.recovery(try app.securityOverview())
 
-            // Assert
             switch arrival {
             case .justBefore:
                 #expect(awaited >= 1, "no held request was still awaited when the answer was let through: \(pending)")

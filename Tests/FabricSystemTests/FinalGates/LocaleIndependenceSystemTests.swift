@@ -38,15 +38,12 @@ struct LocaleIndependenceSystemTests {
     /// in the baseline), every request it sent was kept, and every request carries `Accept-Language: *`.
     @Test func requestsAreLocaleIndependent() async throws {
         try await ProcessRig.with { rig in
-            // Arrange
             var runs: [LocaleRun] = []
 
-            // Act
             for locale in LocaleWire.locales {
                 runs.append(try await LocaleWire.run(locale, on: rig))
             }
 
-            // Assert
             let baseline = try #require(runs.first)
             #expect(baseline.requests.count >= LocaleWire.leastRequests, "\(baseline.requests.map(\.target))")
             for run in runs {

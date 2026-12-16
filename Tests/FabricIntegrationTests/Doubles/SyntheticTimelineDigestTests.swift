@@ -27,16 +27,13 @@ struct SyntheticTimelineDigestTests {
     /// A room that differs in its index alone, its ID, its name, its last activity, or in having none, digests to
     /// another room hash; the event hash stays the empty one, since no event was added.
     @Test func roomDigestChangesWithEveryFieldOfTheRoom() {
-        // Arrange
         let base = Self.room()
 
-        // Act
         let changed = [
             Self.room(index: 4), Self.room(roomId: "!r4:example.org"), Self.room(name: "Room 4"),
             Self.room(lastActivity: 1_700_000_000_001), Self.room(lastActivity: nil),
         ]
 
-        // Assert
         #expect(Self.room() == base)
         for other in changed {
             #expect(other.rooms != base.rooms, "\(other) against \(base)")
@@ -48,16 +45,13 @@ struct SyntheticTimelineDigestTests {
     /// An event that differs in its room, its position, its ID, its sender, its timestamp or its body digests to
     /// another event hash and leaves the room hash alone.
     @Test func eventDigestChangesWithEveryFieldOfTheEvent() {
-        // Arrange
         let base = Self.event()
 
-        // Act
         let changed = [
             Self.event(roomIndex: 4), Self.event(position: 8), Self.event(eventId: "$e8"), Self.event(sender: "@ben:example.org"),
             Self.event(timestamp: 1_700_000_000_008), Self.event(body: "hello!"),
         ]
 
-        // Assert
         #expect(Self.event() == base)
         for other in changed {
             #expect(other.events != base.events, "\(other) against \(base)")

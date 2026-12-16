@@ -9,10 +9,8 @@ struct SettingsSheetPartsGalleryTests {
     /// Loaded and reset rows keep their headings when the body grows.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func activityAndWarningFitTheWideSheet(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let native = try #require(NSAppearance(named: appearance.appearance))
 
-        // Act
         var heights: [CGFloat] = []
         for count in [3, 40] {
             let controller = NSHostingController(rootView: Sample(count: count))
@@ -24,7 +22,6 @@ struct SettingsSheetPartsGalleryTests {
             #expect(measure.width == 720)
         }
 
-        // Assert
         #expect(heights[0] <= heights[1])
         #expect(heights[1] < heights[0] + 340)
     }

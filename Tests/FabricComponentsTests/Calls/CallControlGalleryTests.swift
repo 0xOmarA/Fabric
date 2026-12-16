@@ -24,7 +24,6 @@ struct CallControlGalleryTests {
     /// The larger and mini control widths preserve the device segment and pressing one part does not darken the other.
     @Test(arguments: State.allCases, ComponentGalleryAppearance.allCases)
     func callControlKeepsItsGeometryAndState(_ state: State, _ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let main = ActionButtonView()
         let chevron = ActionButtonView()
         let chevronSymbol = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)
@@ -33,7 +32,6 @@ struct CallControlGalleryTests {
                              offInk: .white, disabledInk: .gray, pressed: .black.withAlphaComponent(0.24))
         }
 
-        // Act
         plate.setPressed(state == .pressed, .main)
         plate.setPressed(state == .menuPressed, .chevron)
         plate.setOpen(state == .menu || state == .menuPressed, .chevron)
@@ -50,7 +48,6 @@ struct CallControlGalleryTests {
             return (shape, size, main.frame, chevron.frame)
         }
 
-        // Assert
         #expect(!main.isEnabled == (state == .disabled))
         #expect(plate.look(of: .main) == (state == .pressed ? .pressed : .rest))
         let expected: CallSplitControl.SegmentLook = state == .menuPressed ? .openPressed : state == .menu ? .open : .rest

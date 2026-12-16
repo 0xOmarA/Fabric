@@ -10,7 +10,6 @@ struct FormQuestionFocusTests {
     /// Mistake: the page keeping only the question, or no parts at all, once the question ended; a row drawn while the
     /// question showed left out.
     @Test func endingTheQuestionGivesThePageItsOwnPartsBack() throws {
-        // Arrange
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 320), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         let content = try #require(window.contentView)
@@ -26,7 +25,6 @@ struct FormQuestionFocusTests {
         let focus = FormQuestionFocus(page: page, window: window, previous: nil, questionKey: { _ in nil }) {}
         let parts = { (page.accessibilityChildren() ?? []).map { $0 as AnyObject } }
 
-        // Act
         focus.present(question, cancel: cancel, confirm: nil)
         let during = parts()
         question.removeFromSuperview()
@@ -36,7 +34,6 @@ struct FormQuestionFocusTests {
         let after = parts()
         window.close()
 
-        // Assert
         #expect(during.count == 1 && during.first === question, "\(during)")
         let lists = { (button: NSButton) in after.contains { $0 === button || $0 === button.cell } }
         #expect(lists(first) && lists(drawnMeanwhile), "\(after)")

@@ -21,11 +21,9 @@ struct UnreadWideHistoryTests {
     /// One history: every step keeps the counts equal to a recount, and reading everything clears them.
     @Test(arguments: seeds)
     func countsEqualARecountAndReadingClearsThem(seed: UInt64) async throws {
-        // Arrange
         var script = try await WideUnreadScript.start(seed: seed)
         var findings: [String] = []
 
-        // Act
         for step in 0..<Self.steps where findings.isEmpty {
             let readEverything = try await script.step()
             guard script.joined else {
@@ -42,7 +40,6 @@ struct UnreadWideHistoryTests {
             }
         }
 
-        // Assert
         #expect(findings.isEmpty, "seed \(seed): \(findings.first ?? "") after \(script.trace.joined(separator: " | "))")
     }
 }

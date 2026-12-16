@@ -27,7 +27,6 @@ struct HostedFormRenderTests {
     /// run in 16 this way), and the size expectations fail. The words check fails when the form draws no notice.
     @Test
     func hostedFormRendersWhatItsModelHoldsRightAfterItChanged() async throws {
-        // Arrange
         let folder = RenderRunFolder(url: try TestScratch.newFolder(named: "hosted-form"))
         let guest = LiveCapabilities(AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded)))
         let model = DirectoryModel(directory: UnusedDirectory(), capabilities: guest, time: ManualTimeSource().timeSource)
@@ -40,11 +39,9 @@ struct HostedFormRenderTests {
         let formSize = DesignSize(width: Int(fitted.width.rounded()), height: Int(fitted.height.rounded()))
         let before = try WindowRenderer.render(window, RenderRequest(key: try RenderKey(surface: "fixture", state: "form-before", appearance: .light)), into: folder)
 
-        // Act
         model.search(text: "ridge", server: nil)
         let after = try WindowRenderer.render(window, RenderRequest(key: try RenderKey(surface: "fixture", state: "form-after", appearance: .light)), into: folder)
 
-        // Assert
         #expect(model.state.notice == .needsFullAccount(.searchDirectory))
         #expect(formSize != DesignSize.standard)
         #expect(before.sidecar.render.size == formSize, "\(before.sidecar.render.size) against the form's \(formSize)")

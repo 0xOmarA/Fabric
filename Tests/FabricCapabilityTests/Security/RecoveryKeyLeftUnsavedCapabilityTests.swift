@@ -21,7 +21,6 @@ struct RecoveryKeyLeftUnsavedCapabilityTests {
     /// the same key; closing the window drops it again, and still nothing counts it saved.
     @Test func leavingWhileTheKeyShowsDropsItsTextAndShowRecoveryKeyBringsItBack() async throws {
         try await SecurityPeers.run { scenario, _ in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
@@ -37,7 +36,6 @@ struct RecoveryKeyLeftUnsavedCapabilityTests {
                 return
             }
 
-            // Act
             await app.act { settings.model.select(.notifications) }
             let paneAfterLeaving = settings.model.pane
             let stateAfterLeaving = actions.state
@@ -52,7 +50,6 @@ struct RecoveryKeyLeftUnsavedCapabilityTests {
             let notSavedAfterClose = try app.securityOverview()?.recoveryKeyNotSaved
             let asked = app.prompts.confirmations
 
-            // Assert
             #expect(paneAfterLeaving == .notifications)
             #expect(stateAfterLeaving == .idle)
             guard case .finished(.showKeptRecoveryKey, .completed(.keptRecoveryKey(let kept))) = shownAgain else {

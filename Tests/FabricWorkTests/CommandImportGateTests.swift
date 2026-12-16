@@ -18,7 +18,6 @@ struct CommandImportGateTests {
     /// gate is asked about the three program commands alone. Once the gate admits the unjudged one, it and the send
     /// behind it are imported in order.
     @Test func refusedIsDroppedUnjudgedWaitsAndAdmittedIsImported() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let inbox = try await fixture.inbox()
         let submitter = InboxCommandSubmitter(inbox: inbox, account: fixture.account, role: .agent, signals: LocalOnlySignals(), localImports: ImportTrigger())
@@ -40,7 +39,6 @@ struct CommandImportGateTests {
             inbox: inbox, writer: owner.writer, handlers: try TestRegistry.handlers(kinds: kinds), time: ManualTimeSource().timeSource, agentGate: gate,
             account: fixture.account)
 
-        // Act
         let first = try await importer.importPending()
         let left = try await readableRows(inbox).map(\.id)
         let intents = try await owner.allIntents().map(\.id)
@@ -51,7 +49,6 @@ struct CommandImportGateTests {
         let second = try await importer.importPending()
         let laneS = try await owner.allIntents().filter { [IntentID(unjudged.id), IntentID(behind.id)].contains($0.id) }.sorted { $0.lane.position < $1.lane.position }
 
-        // Assert
         #expect(first.imported == [admitted.id])
         #expect(left == [unjudged.id, behind.id])
         #expect(intents == [IntentID(admitted.id)])

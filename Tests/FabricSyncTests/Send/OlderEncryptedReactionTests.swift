@@ -13,7 +13,6 @@ struct OlderEncryptedReactionTests {
     /// The account's own encrypted annotation of a message, its relation in clear as the specification keeps it, taken
     /// back: one redaction of it, no reason, no event sent.
     @Test func takingBackAReactionSentEncryptedBeforeTheUpdateRedactsThatEventAndNothingElse() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let target = try EventId("$theirs:example.org")
         let old = try EventId("$old-reaction:example.org")
@@ -23,10 +22,8 @@ struct OlderEncryptedReactionTests {
         try await harness.sync([.message(target.rawValue), encrypted], edges: try UnreadEdges.first())
         let removal = RedactCommand(room: SendHarness.room, target: .event(old), reason: .none, transaction: .generate())
 
-        // Act
         let outcome = try await harness.settle(try await harness.submit(removal))
 
-        // Assert
         #expect(outcome == .succeeded)
         #expect(harness.server.redactions == [ServedRedaction(event: old, transaction: removal.transaction, reason: nil)])
         #expect(harness.server.puts.isEmpty)

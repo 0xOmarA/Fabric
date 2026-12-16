@@ -23,7 +23,6 @@ struct PeopleSearchCapabilityTests {
     /// while nio's next sync offers Carol the invitation.
     @Test func peopleSearchSuggestsWhomTuwunelsDirectoryListsAndInvitesThePick() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let pat = scenario.server.tenant.name("Pat")
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let carol = try await scenario.server.counterpart(prefix: "carol")
@@ -42,7 +41,6 @@ struct PeopleSearchCapabilityTests {
                 sheet.next()
             }
 
-            // Act
             try await app.typePeople(pat, in: sheet)
             try await app.settle("the suggestions for \(pat)") {
                 try? app.drawForm()
@@ -64,7 +62,6 @@ struct PeopleSearchCapabilityTests {
                 throw CapabilityFailure.rested("the created room", report: "\(model.state)")
             }
 
-            // Assert
             let directory = try await scenario.server.directory(matching: pat, as: alice)
             let invited = try await scenario.server.member(carol.user, in: room, as: alice)
             let offered = try await carol.invitations()

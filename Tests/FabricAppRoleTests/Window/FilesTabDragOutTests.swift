@@ -49,12 +49,10 @@ struct FilesTabDragOutTests {
     /// exists; when it asks, the file it named holds the decrypted original, the server was asked for the ciphertext
     /// once, and the account's temporary area holds no decrypted copy afterwards.
     @Test func dragOutWritesTheDecryptedFile() async throws {
-        // Arrange
         let (open, tab) = try await Self.showEncryptedPlan()
         let area = open.session.surface.media.temporary
         let folder = try TestScratch.newFolder(named: "drop")
 
-        // Act
         let promise = try #require(tab.dragPromise(at: 0))
         let name = promise.filePromiseProvider(promise, fileNameForType: promise.fileType)
         _ = await open.scene.rest()
@@ -70,7 +68,6 @@ struct FilesTabDragOutTests {
         let count = open.window.statistics.mediaDraggedOut
         await open.close()
 
-        // Assert
         #expect(name == "plan.txt")
         #expect(promise.fileType == UTType.plainText.identifier)
         #expect(downloadsBeforeTheDrop == 0)
@@ -86,11 +83,9 @@ struct FilesTabDragOutTests {
     /// A drag that starts and ends without a drop (cancelled, or dropped where nothing takes a file): the grid gave its
     /// promise, nobody asked for the file, and once everything came to rest nothing was downloaded or decrypted.
     @Test func aCancelledDragDownloadsAndDecryptsNothing() async throws {
-        // Arrange
         let (open, tab) = try await Self.showEncryptedPlan()
         let area = open.session.surface.media.temporary
 
-        // Act
         var promise = tab.dragPromise(at: 0)
         let started = promise != nil
         promise = nil
@@ -100,7 +95,6 @@ struct FilesTabDragOutTests {
         let count = open.window.statistics.mediaDraggedOut
         await open.close()
 
-        // Assert
         #expect(started)
         #expect(promise == nil)
         #expect(downloads == 0)
@@ -116,7 +110,6 @@ struct FilesTabDragOutTests {
     /// A file whose name is hostile (a path, a direction override) is promised under its safe name, so the drop target
     /// writes it inside the folder it chose and under the name it shows; the plain file is copied there whole.
     @Test func aHostileNameIsPromisedSafe() async throws {
-        // Arrange
         let bytes = Array("plain bytes \(UUID().uuidString)".utf8)
         let message = FilesTabCompositionTests.message("$hostile:fabric.test", Self.hostile(size: bytes.count), at: 300)
         let open = try await OpenWindow.launch(rooms: 1, extra: [message]) { scene, _ in
@@ -128,7 +121,6 @@ struct FilesTabDragOutTests {
         await open.scene.settle { tab.shownEntries.count == 1 }
         let folder = try TestScratch.newFolder(named: "drop")
 
-        // Act
         let promise = try #require(tab.dragPromise(at: 0))
         let name = promise.filePromiseProvider(promise, fileNameForType: promise.fileType)
         let destination = folder.appending(path: name, directoryHint: .notDirectory)
@@ -137,7 +129,6 @@ struct FilesTabDragOutTests {
         let listed = try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))
         await open.close()
 
-        // Assert
         #expect(name == "txt.exe")
         #expect(written)
         #expect(dropped == Data(bytes))

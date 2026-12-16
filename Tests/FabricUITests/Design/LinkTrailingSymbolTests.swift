@@ -10,7 +10,6 @@ struct LinkTrailingSymbolTests {
     /// after the refreshes the window makes, the title holds one chevron, the drawn link shows ink in the 12 pt after its
     /// words, and the link is no wider than its words, the gap and the chevron.
     @Test func theChevronFollowsTheWords() throws {
-        // Arrange
         let font = NSFont.systemFont(ofSize: 15)
         let symbol = SymbolUse(.chevronDown, 9, .semibold)
         let button = ContentLinkButton(title: "Other Sign-In Options", font: font, trailingSymbol: symbol)
@@ -23,7 +22,6 @@ struct LinkTrailingSymbolTests {
         button.setFrameOrigin(CGPoint(x: 20, y: 20))
         defer { window.close() }
 
-        // Act
         button.contrast = .increased
         button.contrast = .standard
         button.pointerHoverChanged(true)
@@ -40,7 +38,6 @@ struct LinkTrailingSymbolTests {
             (0..<rep.pixelsHigh).contains { y in (rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.3 }
         }
 
-        // Assert
         #expect(chevrons == 1, "\(button.attributedTitle.string.debugDescription)")
         #expect(inked, "no ink between \(words + 2) and \(words + 12) pt of a \(size.width) pt link")
         #expect(size.width <= words + 6 + 12, "\(size.width) pt for \(words) pt of words")

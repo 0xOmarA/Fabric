@@ -37,7 +37,6 @@ struct PictureLimitCapabilityTests {
     @Test(arguments: RoomKind.allCases)
     func aTwoMegabytePictureLoadsByItselfOnAFreshAccount(room kind: RoomKind) async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(
                 prefix: "bob", extensions: CapabilityServer.mediaExtensions + CapabilityServer.crossSigningExtensions)
             try await bob.crossSignOwnDevice()
@@ -56,7 +55,6 @@ struct PictureLimitCapabilityTests {
             let file = try MediaCapabilityTests.write(picture, named: "harbour.png")
             let limit = try app.window.downloadLimit.bytes
 
-            // Act
             let sent: EventId
             switch kind {
             case .unencrypted:
@@ -79,7 +77,6 @@ struct PictureLimitCapabilityTests {
                 }
             }
 
-            // Assert
             let shown = Self.tile(of: sent, in: app)
             let downloads = try await app.listener.finishedLog { $0.method == "GET" && $0.path.contains("/media/download/") }
             #expect(limit == 5 << 20, "a fresh account's limit is \(limit) bytes")
@@ -97,7 +94,6 @@ struct PictureLimitCapabilityTests {
     /// key reached Alice's device. The row draws the picture, and every label its row carries on the way is recorded.
     @Test func anEncryptedPictureFromADeviceNobodyCrossSignedDrawsAndItsLabelsAreRecorded() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob", extensions: CapabilityServer.mediaExtensions)
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Sealed pictures", encryption: .encrypted, members: [alice])
@@ -109,7 +105,6 @@ struct PictureLimitCapabilityTests {
             let file = try MediaCapabilityTests.write(picture, named: "sealed.png")
             var labels: [String] = []
 
-            // Act
             let attachment = try await bob.uploadEncryptedMedia(at: file)
             let sent = try await bob.sendMedia(
                 CapabilityMediaMessage(messageType: "m.image", name: "sealed.png", file: attachment, mimeType: "image/png", size: Int64(picture.count)),
@@ -127,7 +122,6 @@ struct PictureLimitCapabilityTests {
                 labels.append(label)
             }
 
-            // Assert
             print("C7 LABELS: \(labels)")
             guard case .picture = Self.tile(of: sent, in: app) else {
                 Issue.record("the row shows \(String(describing: Self.tile(of: sent, in: app))); its labels were \(labels)")

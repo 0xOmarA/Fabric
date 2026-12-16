@@ -25,16 +25,13 @@ struct SuiteDropOnConversationTests {
 
     /// A drop of two files at the transcript's middle reaches the card and becomes its two chips, in order.
     @Test func dropStepOnTheTranscriptMakesChips() throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let (card, _) = ConversationDropTests.card(fixture)
         let window = Self.window(card)
         let files = [try ConversationDropTests.file("a.txt"), try ConversationDropTests.file("b.txt")]
 
-        // Act
         let line = SuiteDrop.drop(files: files, at: NSPoint(x: 450, y: 500), in: window, sequence: 41)
 
-        // Assert
         #expect(line["destination"] as? String == "ConversationDropView")
         #expect(line["performed"] as? Bool == true)
         #expect(fixture.controller.attachments == files.map(ComposerAttachment.file))

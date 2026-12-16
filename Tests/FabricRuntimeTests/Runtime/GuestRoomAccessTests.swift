@@ -21,7 +21,6 @@ struct GuestRoomAccessTests {
     /// leave of this device waiting in the room's lane: the facts the room's departure line reads as the room stopping
     /// guests (`RoomDepartures`, worded by `GuestWindowCompositionTests`).
     @Test func guestSendsNoMembershipWriteWhenTheRoomStopsAllowingGuests() async throws {
-        // Arrange
         let world = try await GuestWorld.make(role: .app, versions: ["v1.1", "v1.2", "v1.19"])
         let launch = try await world.launch()
         let bobAccount = try world.model.registerUser("bob")
@@ -32,7 +31,6 @@ struct GuestRoomAccessTests {
         let start = world.server.exchanges.count
         let segment = GuestWorld.segment(room)
 
-        // Act
         await world.act(as: bobAccount, .put, "/_matrix/client/v3/rooms/\(segment)/state/m.room.guest_access", body: ["guest_access": "forbidden"])
         let forbidden = try await Self.reading(of: room, own: world.guest.userId, in: launch)
         let serverMembership = world.model.membership(of: world.guest.userId, in: room)
@@ -42,7 +40,6 @@ struct GuestRoomAccessTests {
         await launch.quit()
         world.server.shutDown()
 
-        // Assert
         #expect(forbidden == GuestRoomReading(ownMembership: OwnMembership.joined.rawValue, guestAccess: "forbidden", leaveSender: nil, waitingLeaves: 0))
         #expect(serverMembership == "join")
         #expect(membershipWrites == [])

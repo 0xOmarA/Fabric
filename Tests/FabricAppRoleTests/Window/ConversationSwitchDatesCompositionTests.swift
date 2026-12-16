@@ -102,18 +102,15 @@ struct ConversationSwitchDatesCompositionTests {
     /// the next half second show the same markers; no two markers share a line in any frame. Then back to Room 0, the
     /// same.
     @Test func theSelectionAndTheDatesChangeTogetherAndStay() async throws {
-        // Arrange
         let earlier = Self.earlierDays(in: try RoomId("!room0:fabric.test"))
         let open = try await OpenWindow.launch(rooms: 2, messages: 20, extra: earlier)
         await open.waitUntilOwned()
         try await open.showRoomWithRows(open.rooms[0])
 
-        // Act
         let there = await Self.switchFrames(open, to: open.rooms[1], named: "Room 1")
         let back = await Self.switchFrames(open, to: open.rooms[0], named: "Room 0")
         await open.close()
 
-        // Assert
         for (name, frames) in [("to Room 1", there), ("back to Room 0", back)] {
             let faults = Self.faults(of: frames)
             #expect(faults.isEmpty, "\(name): \(faults); frames \(frames)")

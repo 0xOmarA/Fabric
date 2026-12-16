@@ -15,7 +15,6 @@ struct AgentAccessActivationResolverTests {
     /// Each of the three agent-access URLs resolves to Settings > Agents without reading the store; the request's URL
     /// carries its request code.
     @Test func agentAccessUrlsOpenTheAgentAccessPane() async throws {
-        // Arrange
         let resolver = StoreActivationResolver(lookups: NoDestinations())
         let token = try #require(ActivationBytes(bytes: Array(repeating: 0x5A, count: 16)))
         let urls = [
@@ -24,13 +23,11 @@ struct AgentAccessActivationResolverTests {
             ActivationURL(.agentAccess(.operation(account: try AccountKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), command: CommandID.random()))),
         ]
 
-        // Act
         var resolved: [ResolvedActivation] = []
         for url in urls {
             resolved.append(await resolver.destination(of: url))
         }
 
-        // Assert
         #expect(resolved == [
             .destination(.settings(.agents(request: RequestCode("K7Q-42F")))), .destination(.settings(.agents(request: nil))),
             .destination(.settings(.agents(request: nil))),
@@ -40,15 +37,12 @@ struct AgentAccessActivationResolverTests {
     /// A verification notice of one account opens Privacy & Security for that account, not for whichever account
     /// Settings chose last (DESIGN.md 3.24, "Rows that belong to one account").
     @Test func verificationNoticeOpensPrivacyForItsAccount() async throws {
-        // Arrange
         let resolver = StoreActivationResolver(lookups: NoDestinations())
         let ben = try AccountKey("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
         let url = ActivationURL(.notification(NotificationDestination(account: ben, target: .verification(AlertKeyDigest(of: .verificationFlow("flow"))))))
 
-        // Act
         let resolved = await resolver.destination(of: url)
 
-        // Assert
         #expect(resolved == .destination(.settings(.privacyAndSecurity, account: ben)))
     }
 }

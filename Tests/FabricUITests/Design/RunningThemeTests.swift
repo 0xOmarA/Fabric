@@ -26,17 +26,14 @@ struct RunningThemeTests {
     /// leaves out keep Aubergine's four values; its field is flat from `field` to `fieldEnd` without Aubergine's glows,
     /// its list pane one opaque fill; the content role it sets is named as not applied; and it passes its own checks.
     @Test func aBroughtInThemeAppliesInLightAndDarkAndLeavesIncreaseContrastFabricsOwn() throws {
-        // Arrange
         let harbour = try Self.harbour
         let aubergine = FabricTheme.aubergine
 
-        // Act
         let applied = harbour.applied
         let theme = applied.theme
         let selected = theme.colour(.listSelected)
         let lightField = theme.field.base.light
 
-        // Assert
         #expect(selected.light == ThemeColourText.colour("#E5F3FF") && selected.dark == ThemeColourText.colour("#005790"))
         #expect(selected.lightIncreasedContrast == aubergine.colour(.listSelected).lightIncreasedContrast)
         #expect(selected.darkIncreasedContrast == aubergine.colour(.listSelected).darkIncreasedContrast)
@@ -59,11 +56,9 @@ struct RunningThemeTests {
     /// gone and the theme's colours come back, from the same running theme, with no relaunch. Aubergine chosen has no
     /// line in either.
     @Test func increaseContrastSaysFabricShowsItsOwnColoursAndTheThemeComesBack() throws {
-        // Arrange
         let listing = ThemeListing(id: 1, theme: try Self.harbour)
         let theme = listing.applied.theme
 
-        // Act
         let on = ThemePaneCopy.lines(under: listing, contrast: .increased)
         let off = ThemePaneCopy.lines(under: listing, contrast: .standard)
         let builtIn = [ThemePaneCopy.lines(under: nil, contrast: .increased), ThemePaneCopy.lines(under: nil, contrast: .standard)]
@@ -72,7 +67,6 @@ struct RunningThemeTests {
         }
         let high = DesignAppearance.allCases.filter(\.isHighContrast), standard = DesignAppearance.allCases.filter { !$0.isHighContrast }
 
-        // Assert
         #expect(on == ["Increase Contrast is on, so Fabric is showing its own high-contrast colours.", "Fabric doesn't apply 1 colour of this theme yet: “link”."])
         #expect(off == ["Fabric doesn't apply 1 colour of this theme yet: “link”."])
         #expect(builtIn == [[], []])
@@ -86,7 +80,6 @@ struct RunningThemeTests {
     /// where the theme leaves it out; a role the table draws nothing for in light draws once the theme gives it one; and
     /// the contrast rules read the theme they are given.
     @Test func everyContentRoleAThemeSetsReachesTheDrawing() throws {
-        // Arrange
         let harbour = try Self.harbour.applied.theme
         let settable = ThemeRoleCatalog.settable.compactMap { role -> ColourRole? in
             if case .content(let content) = role { content } else { nil }
@@ -99,7 +92,6 @@ struct RunningThemeTests {
         record["content"] = every
         let test = try JSONDecoder().decode(FabricTheme.self, from: JSONSerialization.data(withJSONObject: record))
 
-        // Act
         let light = FabricTheme.$bound.withValue(test) { settable.map { FabricColor.resolved($0, in: .light) } }
         let dark = FabricTheme.$bound.withValue(test) { settable.map { FabricColor.resolved($0, in: .dark) } }
         let high = FabricTheme.$bound.withValue(test) { settable.map { FabricColor.resolved($0, in: .highContrastDark) } }
@@ -109,7 +101,6 @@ struct RunningThemeTests {
         let drawsBefore = painted.map { FabricColor.draws($0, in: .light) }
         let drawsAfter = FabricTheme.$bound.withValue(test) { painted.map { FabricColor.draws($0, in: .light) } }
 
-        // Assert
         #expect(settable.count > 100)
         #expect(light == settable.indices.map { SRGBValue(hex: UInt32(0x102030 + $0 * 0x0103)) })
         #expect(dark == settable.indices.map { SRGBValue(hex: UInt32(0x203040 + $0 * 0x0103)) })
@@ -122,16 +113,13 @@ struct RunningThemeTests {
     /// The second made-up example theme, Meadow, passes every pair of its own check and sets the card and its text, which
     /// the window then draws in its colours.
     @Test func meadowPassesItsChecksAndSetsTheCardsColours() throws {
-        // Arrange
         let url = UITestRepository.root.appending(path: "Tests/FabricDesignTests/Fixtures/meadow.json")
         let reading = ThemeFile.read([UInt8](try Data(contentsOf: url)))
         let meadow = try #require(reading.theme, "\(reading.problems)")
 
-        // Act
         let failures = ThemeContrast.failures(of: meadow, lines: reading.lines)
         let theme = meadow.applied.theme
 
-        // Assert
         #expect(failures == [], "\(failures)")
         #expect(meadow.applied.notApplied == ["link"])
         #expect(theme.contentColour(.cardBackground, in: .light) == SRGBValue(hex: 0xFFFEF9))
@@ -142,7 +130,6 @@ struct RunningThemeTests {
     /// A running theme starts at Aubergine, counts a change only when the theme differs, and tells an observer of the
     /// theme (a SwiftUI body that resolved a colour) of each change; a theme bound for a drawing wins inside it.
     @Test func aRunningThemeTellsItsObserversOfEachChange() throws {
-        // Arrange
         let running = RunningTheme()
         let harbour = try Self.harbour.applied.theme
         let meadowFile = try Data(contentsOf: UITestRepository.root.appending(path: "Tests/FabricDesignTests/Fixtures/meadow.json"))
@@ -154,7 +141,6 @@ struct RunningThemeTests {
             told.mark()
         }
 
-        // Act
         let unchanged = running.replace(with: .aubergine)
         let changed = running.replace(with: harbour)
         let again = running.replace(with: harbour)
@@ -163,7 +149,6 @@ struct RunningThemeTests {
         running.replace(with: meadow)
         let card = [running.content(.cardBackground, in: .light), running.content(.cardBackground, in: .highContrastLight), running.content(.bodyText, in: .dark)]
 
-        // Assert
         #expect(!unchanged && changed && !again)
         #expect(afterHarbour.changes == 1 && afterHarbour.theme == harbour && afterHarbour.card == nil)
         #expect(told.count == 1)
@@ -176,21 +161,18 @@ struct RunningThemeTests {
     /// at each draw, so a field made before a change draws the new theme.
     @MainActor
     @Test func switchingRedrawsEveryViewOfEveryWindowOnceAndInPlace() throws {
-        // Arrange
         let harbour = try Self.harbour.applied.theme
         let running = RunningTheme()
         let windows = (0..<2).map { _ in CountingWindow() }
         let frames = windows.map(\.frames)
         let state = FieldState(options: .fixed(.standard))
 
-        // Act
         let switched = running.switchTo(harbour, windows: windows.map(\.window))
         let counts = windows.map(\.counts)
         let again = running.switchTo(harbour, windows: windows.map(\.window))
         let countsAgain = windows.map(\.counts)
         let fieldTheme = FabricTheme.$bound.withValue(harbour) { state.theme }
 
-        // Assert
         #expect(switched && !again)
         #expect(counts.allSatisfy { $0 == [1, 1, 1] }, "\(counts)")
         #expect(countsAgain == counts)
@@ -205,7 +187,6 @@ struct RunningThemeTests {
     /// writes nothing and says nothing.
     @MainActor
     @Test func schemaButtonsGiveThePublishedSchema() throws {
-        // Arrange
         let published = ThemeSchema.document()
         let folder = try TestScratch.newFolder(named: "theme-schema")
         let saved = folder.appending(path: "fabric-theme-1.schema.json")
@@ -213,7 +194,6 @@ struct RunningThemeTests {
         let actions = RecordedThemeActions()
         let model = ThemeSettingsModel(actions: actions.actions)
 
-        // Act
         model.copySchema()
         actions.schemaDestination = nil
         model.saveSchema()
@@ -225,7 +205,6 @@ struct RunningThemeTests {
         model.saveSchema()
         let written = try String(contentsOf: saved, encoding: .utf8)
 
-        // Assert
         #expect(actions.copied == [published])
         #expect(afterCancel.files.isEmpty && afterCancel.notice == nil)
         #expect(afterBlocked == "Fabric couldn't write the schema file there.")
@@ -241,13 +220,11 @@ struct RunningThemeTests {
     /// the nearest colour of each, keeps the adjusted theme with each moved role recorded.
     @MainActor
     @Test func aThemeIsKeptOnlyOnceItPassesAndARefusedFileIsNamedByLine() throws {
-        // Arrange
         let actions = RecordedThemeActions()
         let model = ThemeSettingsModel(actions: actions.actions)
         let refused = Array(##"{"$schema": "fabric-theme-1", "version": 1, "name": "Two", "dark": {"bodyTextt": "#EEEEEE", "listFailure": "#FF0000"}}"##.utf8)
         let lowTide = Array(##"{"$schema": "fabric-theme-1", "version": 1, "name": "Low Tide", "light": {"listPane": "#8A8A8A"}}"##.utf8)
 
-        // Act
         model.review(refused, file: "two.json")
         let refusal = model.review
         model.closeReview()
@@ -269,7 +246,6 @@ struct RunningThemeTests {
         }
         model.addReviewed()
 
-        // Assert
         guard case .refused(let file, let problems) = refusal else {
             Issue.record("the refused file opens no refusal: \(String(describing: refusal))")
             return
@@ -290,20 +266,17 @@ struct RunningThemeTests {
     /// the pop-up's first item chooses Aubergine.
     @MainActor
     @Test func exportWritesTheSameFileAndRemoveAndAubergineAreOneClickAway() throws {
-        // Arrange
         let harbour = try Self.harbour
         let destination = try TestScratch.newFolder(named: "theme-export").appending(path: "Harbour.json")
         let actions = RecordedThemeActions(destination: destination)
         let model = ThemeSettingsModel(actions: actions.actions)
         model.show([ThemeListing(id: 7, theme: harbour)], chosen: 7)
 
-        // Act
         model.exportChosen()
         let written = try String(contentsOf: destination, encoding: .utf8)
         model.removeChosen()
         model.choose(index: 0)
 
-        // Assert
         #expect(actions.offeredNames == ["Harbour.json"])
         #expect(written == harbour.json())
         #expect(ThemeFile.read(Array(written.utf8)).theme == harbour)

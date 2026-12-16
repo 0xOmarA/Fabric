@@ -17,7 +17,6 @@ struct DirectoryPresentationTests {
     /// then complete them, every row shown keeping its place (a store room the server lists stays where it is, CR-W14-21)
     /// and the server's new rooms following; a next page extends the list.
     @Test func sharedRoomsShowLocalFirstThenMergeServerPages() async throws {
-        // Arrange
         let local = try RoomId("!local:example.org")
         let both = try RoomId("!both:example.org")
         let remoteOne = try RoomId("!remote1:example.org")
@@ -27,7 +26,6 @@ struct DirectoryPresentationTests {
             pages: [nil: MutualRoomsPage(rooms: [both, remoteOne], total: 4, next: "p2"), "p2": MutualRoomsPage(rooms: [remoteTwo], total: 4, next: nil)])
         let model = MutualRoomsModel(user: try UserId("@alice:example.org"), source: source)
 
-        // Act
         model.load()
         await untilChanged({ model.state.label }, from: "idle")
         await untilChanged({ model.state.label }, from: "loading")
@@ -36,7 +34,6 @@ struct DirectoryPresentationTests {
         await untilChanged({ model.state.label }, from: firstPage)
         await untilChanged({ model.state.label }, from: "loadingMore")
 
-        // Assert
         #expect(firstPage == "more:!local:example.org,!both:example.org,!remote1:example.org")
         #expect(model.state.label == "complete:!local:example.org,!both:example.org,!remote1:example.org,!remote2:example.org")
     }
@@ -44,17 +41,14 @@ struct DirectoryPresentationTests {
     /// A server that cannot answer leaves the local list in place and says so, so the profile never shows less than
     /// the store knows.
     @Test func unreachableServerKeepsTheLocalSharedRooms() async throws {
-        // Arrange
         let local = try RoomId("!local:example.org")
         let source = ScriptedMutualRooms(local: [local], pages: [:])
         let model = MutualRoomsModel(user: try UserId("@alice:example.org"), source: source)
 
-        // Act
         model.load()
         await untilChanged({ model.state.label }, from: "idle")
         await untilChanged({ model.state.label }, from: "loading")
 
-        // Assert
         #expect(model.state.label == "unavailable(notFound):!local:example.org")
     }
 }

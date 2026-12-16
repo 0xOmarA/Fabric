@@ -26,17 +26,14 @@ struct GuestDirectChatVerificationTests {
     /// the spec's guest list for v1.19, and the server refused none.
     @Test(arguments: [DirectChatInitiator.member, .guest])
     func aVerificationBetweenAGuestAndAMemberWithADirectChatGoesIntoTheChatAndTheGuestOffersOnlySas(_ initiator: DirectChatInitiator) async throws {
-        // Arrange
         let mac = try LifecycleMac(upgrade: .asTuwunel)
         mac.advertise(DirectChatRound.versions)
         mac.model.setGuestGate(.strict(try GuestTokenRequests.oracle.get(), advertising: DirectChatRound.advertised))
         let guest = try await GuestSeed.signIn(on: mac)
         let member = try await MemberSeed.signIn("member", sharingServerOf: mac)
 
-        // Act
         let round = try await DirectChatRound.run(initiator, guest: guest, member: member, on: mac)
 
-        // Assert
         #expect(round.end.transports == [.inRoom(round.direct), .inRoom(round.direct)])
         #expect(round.guestMethods == [.sasV1])
         #expect(round.end.decimals.count == 2)

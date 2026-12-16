@@ -23,7 +23,6 @@ struct UndatedKeyAnswersTests {
     /// An undated upload that publishes a new fallback key supersedes the published one at the stand-in's time, and a
     /// sync batch without a `Date` an hour and a second later removes it.
     @Test func undatedFallbackUploadSupersedesTheOldKeyWhichThenExpires() async throws {
-        // Arrange
         let time = ManualTimeSource(macStart: Self.macStart)
         let clock = ObservedHomeserverClock(time: time.timeSource)
         clock.observeUndated()
@@ -32,7 +31,6 @@ struct UndatedKeyAnswersTests {
         let next = IntentID.random()
         let old = try await Self.publishedFallback(in: unit, then: next)
 
-        // Act
         try await unit.write { txn throws(StoreFailure) in
             _ = try kind.record(
                 .upload, .stored(UploadKeysOutcome(signedCount: 50, serverDate: .unknown(.notReportedByServer))),
@@ -46,7 +44,6 @@ struct UndatedKeyAnswersTests {
         }
         let afterGrace = try await Self.phase(of: old, in: unit)
 
-        // Assert
         #expect(superseded == .superseded(at: Self.macStart))
         #expect(afterGrace == nil)
     }
@@ -54,7 +51,6 @@ struct UndatedKeyAnswersTests {
     /// A device list from an undated `/keys/query` answer is validated at the stand-in's time, so seven days later it is
     /// due for revalidation.
     @Test func listFromAnUndatedQueryIsStampedAndDueAfterSevenDays() async throws {
-        // Arrange
         let time = ManualTimeSource(macStart: Self.macStart)
         let clock = ObservedHomeserverClock(time: time.timeSource)
         clock.observeUndated()
@@ -67,7 +63,6 @@ struct UndatedKeyAnswersTests {
         let kind = QueryKeysKind(device: unit.own, sender: UndatedKeysServer(time: time.timeSource), changes: .serverChanges, answers: UnheardListAnswers(), clock: clock)
         let payload = QueryKeysPayload(phase: .querying(batch))
 
-        // Act
         let response = try await kind.runRemote(.query, payload, trace: TraceID.random())
         try await unit.write { txn throws(StoreFailure) in _ = try kind.record(.query, response, payload, in: &txn) }
         let record = try await unit.read { txn throws(StoreFailure) -> TrackedUserLookup in
@@ -75,7 +70,6 @@ struct UndatedKeyAnswersTests {
             return try TrackedUserStore.user(nid, in: txn)
         }
 
-        // Assert
         guard case .found(let tracked) = record else {
             Issue.record("Bob is not tracked: \(record)")
             return

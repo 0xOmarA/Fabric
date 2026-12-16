@@ -24,7 +24,6 @@ struct YieldOrderTests {
     /// once and the test fails on the count instead of waiting for thousands of chunks at teardown.
     @Test
     func yieldStopsTheJobDrainBeforeTheLastPassOnManualTime() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let gate = ChunkGate()
         let unit = try await RuntimeUnit.make(time: time.timeSource, migrations: try DataMigrationSet([GatedMigration(gate: gate)]))
@@ -38,7 +37,6 @@ struct YieldOrderTests {
         await gate.waitUntilHeld()
         await unit.presenter.listings.waitForReads(2)
 
-        // Act
         let quitting = time.activity.root("test.quit") { await runtime.quit(.terminating) }
         await unit.presenter.listings.waitForReads(3)
         await gate.open()
@@ -46,7 +44,6 @@ struct YieldOrderTests {
         await quitting.value
         await running.value
 
-        // Assert
         #expect(gate.firstChunk == .cancelledWhenOpened)
         #expect(gate.chunks == 1)
     }

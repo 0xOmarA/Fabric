@@ -21,14 +21,12 @@ struct ArrivalJournalSettlingTests {
     /// decision and a final read.
     @Test(arguments: Array(UInt64(1)...UInt64(10)))
     func journalSettlesBeforeCursorsPass(seed: UInt64) async throws {
-        // Arrange
         var generator = SplitMix64(seed: seed)
         let journal = ArrivalJournal(recording: ArrivalRecording(.recording), clock: KnownServerClock())
         let fixture = try await LedgerFixture.make()
         var reader = SettlingReader()
         var placed: [EventNid] = []
 
-        // Act
         for step in 0..<60 {
             switch Int.random(in: 0..<10, using: &generator) {
             case 0...3:
@@ -53,7 +51,6 @@ struct ArrivalJournalSettlingTests {
         try await reader.read(fixture)
         let all = try await fixture.read { snapshot throws(StoreFailure) in try ArrivalJournalRead.rows(after: 0, upTo: Int64.max, limit: 10_000, in: snapshot) }
 
-        // Assert
         #expect(reader.undecidedReads == 0)
         #expect(reader.delivered == all.map(\.seq))
         let settles = all.filter { $0.source == .settle }.compactMap(\.event)

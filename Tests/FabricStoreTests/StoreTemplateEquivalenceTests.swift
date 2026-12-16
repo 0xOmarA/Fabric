@@ -16,7 +16,6 @@ struct StoreTemplateEquivalenceTests {
     /// the module catalog, the meta and ownership rows, the rows of every table and the account directory's entries) is
     /// the same in a clone, and each carries the identity it was given.
     @Test func clonedStoreMatchesACreatedOneInEverythingButItsIdentity() async throws {
-        // Arrange
         let modules = try SchemaModuleSet.accountStore([ProbeModule.self])
         let created = try Self.location(named: "created")
         let cloned = try Self.location(named: "cloned")
@@ -24,10 +23,8 @@ struct StoreTemplateEquivalenceTests {
         let clonedID = try StoreID(bytes: Array(17...32))
         try AccountStoreFile.create(created, identity: createdID, modules: modules, creator: .app)
 
-        // Act
         try await StoreTemplates.createAccountStore(cloned, identity: clonedID, modules: modules, creator: .app)
 
-        // Assert
         let createdFacts = try StoreFileFacts(created)
         let clonedFacts = try StoreFileFacts(cloned)
         #expect(clonedFacts.schema == createdFacts.schema)
@@ -45,16 +42,13 @@ struct StoreTemplateEquivalenceTests {
     /// Two stores cloned from one template each get a new random identity, and each file holds the identity it was
     /// returned with.
     @Test func storesClonedFromOneTemplateGetDistinctIdentities() async throws {
-        // Arrange
         let modules = try SchemaModuleSet.accountStore([ProbeModule.self])
         let first = try Self.location(named: "first")
         let second = try Self.location(named: "second")
 
-        // Act
         let firstID = try await StoreTemplates.createAccountStore(first, modules: modules, creator: .app)
         let secondID = try await StoreTemplates.createAccountStore(second, modules: modules, creator: .app)
 
-        // Assert
         #expect(firstID != secondID)
         #expect(try StoreFileFacts(first).storeID == firstID.bytes)
         #expect(try StoreFileFacts(second).storeID == secondID.bytes)
@@ -63,15 +57,12 @@ struct StoreTemplateEquivalenceTests {
     /// The lease acquires a clone at generation 1 and its writer commits to it. The test does nothing else, so its
     /// duration in the serial cost report (`scripts/test.sh cost`) is the clone plus lease cost of a fixture.
     @Test func clonedStoreIsAcquiredAtGenerationOneAndWritten() async throws {
-        // Arrange
         let fixture = try StoreFixture(rootURL: TestScratch.newFolder(named: "root"), creation: .useExisting)
         _ = try await StoreTemplates.createAccountStore(fixture.store, modules: fixture.modules, creator: .app)
 
-        // Act
         let writer = try await fixture.writer()
         try await writer.insertProbe(label: "first")
 
-        // Assert
         #expect(try await fixture.labels() == ["first"])
         let generation = try await fixture.readers().read { snapshot throws(StoreFailure) in try snapshot.storeMeta() }
         #expect(generation.version.generation == (try OwnershipGeneration(1)))
@@ -82,7 +73,6 @@ struct StoreTemplateEquivalenceTests {
     /// under the same module ID gets a template of its own, so a clone always has the schema of the modules it was
     /// asked for (`ProbeModule` and `ProbeModuleV2` are both `probe`).
     @Test func templatesAreSharedPerModuleTypesAndBuild() async throws {
-        // Arrange
         let version1 = try SchemaModuleSet.accountStore([ProbeModule.self])
         let version2 = try SchemaModuleSet.accountStore([ProbeModuleV2.self])
         let build = try BuildNumber(7_100_001)
@@ -91,7 +81,6 @@ struct StoreTemplateEquivalenceTests {
         let older = try Self.location(named: "older")
         let newer = try Self.location(named: "newer")
 
-        // Act
         let first = try await StoreTemplates.template(modules: version1, build: build)
         let again = try await StoreTemplates.template(modules: version1, build: build)
         let rebuilt = try await StoreTemplates.template(modules: version1, build: otherBuild)
@@ -99,7 +88,6 @@ struct StoreTemplateEquivalenceTests {
         _ = try await StoreTemplates.createAccountStore(older, modules: version1, creator: .app, build: build)
         _ = try await StoreTemplates.createAccountStore(newer, modules: version2, creator: .app, build: build)
 
-        // Assert
         #expect(first == again)
         #expect(Set([first, rebuilt, upgraded]).count == 3)
         #expect(try StoreFileFacts(older).catalog.filter { $0.hasPrefix("probe ") }.map { $0.prefix(7) } == ["probe 1"])
@@ -109,20 +97,17 @@ struct StoreTemplateEquivalenceTests {
     /// A file that is not a newly created store (here one that was owned) is refused as a template, so a clone never
     /// carries another store's rows under a new identity, and nothing is put in place.
     @Test func ownedStoreIsRefusedAsATemplate() async throws {
-        // Arrange
         let owned = try StoreFixture.fresh()
         _ = try await owned.writer()
         let target = try Self.location(named: "target")
         let identity = try StoreID(bytes: Array(1...16))
 
-        // Act
         let failure = #expect(throws: StoreFailure.self) {
             try AccountStoreFile.adopt(
                 template: owned.store.paths.store, as: target, identity: identity, creator: .app,
                 build: BuildIdentity.buildNumber)
         }
 
-        // Assert
         #expect(
             failure == .constraint(ConstraintName(kind: .storeInvariant, detail: "the template is not a newly created store")))
         #expect(FileManager.default.fileExists(atPath: target.paths.store.path(percentEncoded: false)) == false)

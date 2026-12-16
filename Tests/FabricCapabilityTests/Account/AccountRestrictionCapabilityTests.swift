@@ -22,14 +22,12 @@ struct AccountRestrictionCapabilityTests {
     /// which offers the page as a choice in the sheet. The page opens only after that choice.
     @Test func lockedAccountAlertOffersTheServersSupportPage() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let page = "https://help.capability.test/support"
             let (app, _) = try await scenario.launchAppWithIdentityServer(for: alice, supportPage: page)
             _ = try await app.signIn(alice)
             app.prompts.alertAnswer = .contactServerSupport
 
-            // Act
             try await scenario.lock(alice)
             try await app.settle("the restriction alert") { !app.prompts.alerts.isEmpty }
             try await app.settle("the support sheet has the offered page") {
@@ -45,7 +43,6 @@ struct AccountRestrictionCapabilityTests {
             }
             let alerts = app.prompts.alerts
 
-            // Assert
             #expect(alerts.map(\.title) == ["Account Locked"])
             #expect(alerts.first?.buttons == [.contactServerSupport, .ok])
             #expect(alerts.first?.message.contains(alice.userID.rawValue) == true)
@@ -58,17 +55,14 @@ struct AccountRestrictionCapabilityTests {
     /// would lead nowhere.
     @Test func lockedAccountAlertHasOKAloneWithoutASupportDocument() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let (app, _) = try await scenario.launchAppWithIdentityServer(for: alice, suggested: true)
             _ = try await app.signIn(alice)
 
-            // Act
             try await scenario.lock(alice)
             try await app.settle("the restriction alert") { !app.prompts.alerts.isEmpty }
             let alerts = app.prompts.alerts
 
-            // Assert
             #expect(alerts.map(\.title) == ["Account Locked"])
             #expect(alerts.first?.buttons == [.ok])
             #expect(app.openedInBrowser.isEmpty)

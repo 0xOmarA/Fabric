@@ -11,14 +11,12 @@ import Testing
     /// A small encrypted image is decrypted into memory for decoding, a file opened by another framework into
     /// a `0600` temporary file that closing deletes.
     @Test func encryptedAttachmentDecryptsToMemoryForDecodeAndToPrivateFileForOpening() async throws {
-        // Arrange
         let scratch = try TestScratch.newFolder(named: "media")
         let plaintext = Data((0..<3_000).map { UInt8(truncatingIfNeeded: $0 * 13) })
         let fixture = try encryptAttachment(plaintext)
         let media = try cached(fixture.ciphertext, encryption: fixture.encryption, in: scratch)
         let area = TemporaryPlaintextArea(root: scratch.appending(path: "tmp"), processID: 7)
 
-        // Act
         let forDecode = try await AttachmentReader.plaintext(of: media, use: .decodeImage, area: area)
         let forOpening = try await AttachmentReader.plaintext(of: media, use: .openFile, area: area)
         guard case .temporary(let file) = forOpening else {
@@ -29,7 +27,6 @@ import Testing
         let opened = try Data(contentsOf: file.url)
         forOpening.close()
 
-        // Assert
         #expect(forDecode == .memory(plaintext))
         #expect(opened == plaintext)
         #expect(permissions == 0o600)
@@ -39,7 +36,6 @@ import Testing
     /// Ciphertext altered after the event's hash was taken never yields plaintext: both uses fail with a hash
     /// mismatch and no temporary file remains.
     @Test func alteredCiphertextNeverYieldsPlaintext() async throws {
-        // Arrange
         let scratch = try TestScratch.newFolder(named: "media")
         let fixture = try encryptAttachment(Data(repeating: 0x41, count: 4_096))
         var altered = fixture.ciphertext
@@ -47,13 +43,11 @@ import Testing
         let media = try cached(altered, encryption: fixture.encryption, in: scratch)
         let area = TemporaryPlaintextArea(root: scratch.appending(path: "tmp"), processID: 7)
 
-        // Act
         let decode = await Result { () async throws(MediaFailure) in try await AttachmentReader.plaintext(of: media, use: .decodeImage, area: area) }
         let open = await Result { () async throws(MediaFailure) in try await AttachmentReader.plaintext(of: media, use: .openFile, area: area) }
         let check = try await AttachmentReader.check(ciphertext: media.file.url, against: fixture.encryption)
         let leftovers = (try? FileManager.default.contentsOfDirectory(atPath: area.directory.path(percentEncoded: false))) ?? []
 
-        // Assert
         #expect(throws: MediaFailure.hashMismatch) { try decode.get() }
         #expect(throws: MediaFailure.hashMismatch) { try open.get() }
         #expect(check == .mismatch)
@@ -62,7 +56,6 @@ import Testing
 
     /// The launch sweep deletes the temporary folders of processes that no longer run and keeps this one's.
     @Test func launchSweepDeletesTemporaryFoldersOfEndedProcesses() throws {
-        // Arrange
         let scratch = try TestScratch.newFolder(named: "media")
         let root = scratch.appending(path: "tmp")
         let mine = TemporaryPlaintextArea(root: root, processID: ProcessInfo.processInfo.processIdentifier)
@@ -70,10 +63,8 @@ import Testing
         let kept = try mine.create()
         _ = try ended.create()
 
-        // Act
         let removed = mine.sweepStale()
 
-        // Assert
         #expect(removed == 1)
         #expect(FileManager.default.fileExists(atPath: kept.url.path(percentEncoded: false)))
         #expect(!FileManager.default.fileExists(atPath: ended.directory.path(percentEncoded: false)))

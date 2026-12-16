@@ -20,18 +20,15 @@ struct WallEchoClockTests {
     /// The wall clock moves five minutes while the continuous clock does not: the echo clock reads the new wall time,
     /// and a wait for 2 s past it runs 2 s on the continuous clock.
     @Test func echoClockReadsTheWallClockEachTime() async throws {
-        // Arrange
         let wall = SettableWall(ServerInstant(milliseconds: 1_794_139_200_000))
         let continuous = StillInstantClock()
         let clock = WallEchoClock(clock: continuous, wall: wall)
 
-        // Act
         let before = clock.now()
         wall.set(ServerInstant(milliseconds: 1_794_139_500_000))
         let after = clock.now()
         try await clock.sleep(until: ServerInstant(milliseconds: 1_794_139_502_000))
 
-        // Assert
         #expect(before == ServerInstant(milliseconds: 1_794_139_200_000))
         #expect(after == ServerInstant(milliseconds: 1_794_139_500_000))
         #expect(continuous.deadlines == [continuous.start.advanced(by: .seconds(2))])
@@ -40,18 +37,15 @@ struct WallEchoClockTests {
     /// The Mac's clock is set back an hour 2 s after a reading was taken: the reading is told on the clock as it is set
     /// now (an hour earlier than it read, 2 s before the new now), so an echo stamped before the change follows it.
     @Test func readingFollowsTheClockBeingSet() {
-        // Arrange
         let wall = SettableWall(ServerInstant(milliseconds: 1_794_139_200_000))
         let continuous = MovingInstantClock()
         let clock = WallEchoClock(clock: continuous, wall: wall)
         let reading = clock.reading()
 
-        // Act
         continuous.advance(by: .seconds(2))
         wall.set(ServerInstant(milliseconds: 1_794_139_200_000 - 3_600_000 + 2_000))
         let told = clock.wallTime(of: reading)
 
-        // Assert
         #expect(reading.wall == ServerInstant(milliseconds: 1_794_139_200_000))
         #expect(told == ServerInstant(milliseconds: 1_794_139_200_000 - 3_600_000))
     }
@@ -61,7 +55,6 @@ struct WallEchoClockTests {
     /// user sets the clock back, the clock change brings the old day back and tells observers, so the dividers' "Today"
     /// moves with it.
     @Test func dayReaderFollowsTheWallClockAtDayAndClockChanges() throws {
-        // Arrange
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
         let wall = SettableWall(ServerInstant(milliseconds: 1_794_182_370_000))
@@ -70,7 +63,6 @@ struct WallEchoClockTests {
         let evening = reader.today()
         let told = Mutex(false)
 
-        // Act
         wall.set(ServerInstant(milliseconds: 1_794_182_430_000))
         center.post(name: .NSCalendarDayChanged, object: nil)
         let nextDay = withObservationTracking {
@@ -83,7 +75,6 @@ struct WallEchoClockTests {
         let toldAtTheClockChange = told.withLock { $0 }
         let setBack = reader.today()
 
-        // Assert
         #expect(evening == .known(try DayStamp(year: 2026, month: 11, day: 8)))
         #expect(nextDay == .known(try DayStamp(year: 2026, month: 11, day: 9)))
         #expect(toldAtTheClockChange)
@@ -99,14 +90,11 @@ struct WallEchoClockTests {
 struct EchoClockCompositionTests {
     /// The running app's parts give the timelines and the day reader the wall clock, never the projecting test clock.
     @Test func productionPartsCarryTheWallClock() throws {
-        // Arrange
         let time = ManualTimeSource().timeSource
 
-        // Act
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "echo-paths"))
         let parts = InterfaceParts.production(recording: LoggedLaunchRecording(), frames: DisplayLinkFrames(), time: time, devices: .silent, paths: paths)
 
-        // Assert
         #expect(parts.echoClock is WallEchoClock)
     }
 
@@ -114,7 +102,6 @@ struct EchoClockCompositionTests {
     /// names that day as the transcript's today, whatever the Mac's own clock reads; the thread card's day is read from
     /// the same clock, never a projection of the Mac's date at launch.
     @Test func windowStampsEchoesAndReadsTheDayOnThePartsClock() async throws {
-        // Arrange
         let scene = try AppScene()
         let wall = ServerInstant(milliseconds: 1_899_892_800_000)
         let base = scene.parts
@@ -127,7 +114,6 @@ struct EchoClockCompositionTests {
         let state = try await UIStateFile.open(FabricPaths(root: try TestScratch.newFolder(named: "echo-clock")))
         let controller = MainWindowController(parts: parts)
 
-        // Act
         let services = controller.services(
             drafts: DraftStore(database: state.database, keys: DraftSealingKeys { _ in FixedSealing() }), selection: SelectionStore(database: state.database),
             freshness: FreshnessBoard())
@@ -135,7 +121,6 @@ struct EchoClockCompositionTests {
         let today = controller.timeline.environment.today.today()
         let cardToday = controller.threadCard.timeline.environment.today.today()
 
-        // Assert
         let day = try TimeFormatter(calendar: .autoupdatingCurrent, locale: .current).dayStamp(of: wall)
         #expect(stamped == wall)
         #expect(today == .known(day))

@@ -12,11 +12,9 @@ import Testing
 struct RegistrationRunsTests {
     /// Two requests while closed start nothing; opening starts one pass, which runs.
     @Test func requestsWhileClosedRunOnePassOnceOpened() async throws {
-        // Arrange
         let passes = PassLog()
         let runs = RegistrationRuns(activity: ManualTimeSource().timeSource.activity, open: false) { passes.ran() }
 
-        // Act
         runs.request()
         runs.request()
         let whileClosed = runs.running
@@ -24,7 +22,6 @@ struct RegistrationRunsTests {
         runs.open()
         await passes.waitForFirst()
 
-        // Assert
         #expect(whileClosed == 0)
         #expect(ranWhileClosed == 0)
         #expect(passes.count == 1)
@@ -32,33 +29,27 @@ struct RegistrationRunsTests {
 
     /// Opening with nothing asked starts nothing, and a later request runs at once.
     @Test func openingWithNothingAskedStartsNothing() async throws {
-        // Arrange
         let passes = PassLog()
         let runs = RegistrationRuns(activity: ManualTimeSource().timeSource.activity, open: false) { passes.ran() }
 
-        // Act
         runs.open()
         let afterOpen = runs.running
         runs.request()
         await passes.waitForFirst()
 
-        // Assert
         #expect(afterOpen == 0)
         #expect(passes.count == 1)
     }
 
     /// A quit while closed (`stopAll`) forgets the request: opening afterwards starts nothing.
     @Test func quitBeforeTheRewriteEndedRunsNothing() async throws {
-        // Arrange
         let passes = PassLog()
         let runs = RegistrationRuns(activity: ManualTimeSource().timeSource.activity, open: false) { passes.ran() }
 
-        // Act
         runs.request()
         runs.stopAll()
         runs.open()
 
-        // Assert
         #expect(runs.running == 0)
         #expect(passes.count == 0)
     }

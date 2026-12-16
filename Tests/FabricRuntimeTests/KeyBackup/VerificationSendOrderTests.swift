@@ -18,10 +18,8 @@ struct VerificationSendOrderTests {
     /// `done` waits for `reciprocate` and for the flow's earlier `request`, which has not left in this test either, and
     /// every secret request waits for `done`.
     @Test func aStepsMessagesWaitForTheOneBefore() async throws {
-        // Arrange
         let device = try await SelfVerifyingDevice.make()
 
-        // Act
         _ = try await device.verifyByScanningTheTrustedDevicesCode()
         let queued = try await device.core.read { snapshot throws(StoreFailure) -> [QueuedMessage] in
             try snapshot.query(SendIntents.all, SendToDeviceKind.id.rawValue).map { row throws(StoreFailure) in
@@ -35,7 +33,6 @@ struct VerificationSendOrderTests {
             }
         }
 
-        // Assert
         let request = try #require(queued.first { $0.type == "m.key.verification.request" })
         let reciprocate = try #require(queued.first { $0.type == "m.key.verification.start" })
         let done = try #require(queued.first { $0.type == "m.key.verification.done" })
@@ -53,7 +50,6 @@ extension VerificationSendOrderTests {
     /// verification in a later step. The `start` waits for the attempt of the `request`, which a later step never knew of
     /// before.
     @Test func aLaterStepsMessageWaitsForAnEarlierStepsMessageStillToLeave() async throws {
-        // Arrange
         let device = try await SelfVerifyingDevice.make()
         let id = try FlowID("orderacrosssteps")
         let service = device.service
@@ -62,7 +58,6 @@ extension VerificationSendOrderTests {
             "from_device": .string(SelfVerifyingDevice.trustedDevice.rawValue), "methods": ["m.sas.v1"], "transaction_id": .string(id.rawValue),
         ]
 
-        // Act
         _ = try await device.core.write { txn throws(StoreFailure) in try service.start(.ownDevice(SelfVerifyingDevice.trustedDevice), id: id, in: &txn) }
         try await device.core.write { txn throws(StoreFailure) in try service.receive(toDevice: .ready, sender: own.user, content: ready, in: &txn) }
         _ = try await device.core.write { txn throws(StoreFailure) in try service.perform(.startSas, on: id, in: &txn) }
@@ -78,7 +73,6 @@ extension VerificationSendOrderTests {
             }
         }
 
-        // Assert
         let request = try #require(queued.first { $0.type == "m.key.verification.request" })
         let start = try #require(queued.first { $0.type == "m.key.verification.start" })
         #expect(start.after == [request.id])

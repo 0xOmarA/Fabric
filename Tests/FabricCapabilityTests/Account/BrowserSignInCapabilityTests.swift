@@ -33,7 +33,6 @@ struct BrowserSignInCapabilityTests {
     /// Bob's invitation, sent after the sign-in, appears in her list. The provider answered each step once, in order.
     @Test func googleIsTheOnlyMethodOfAServerWithoutPasswordsAndSignsInThroughTheSheet() async throws {
         try await Self.withProvider(providers: [.google], password: .notOffered) { google, scenario in
-            // Arrange
             let ada = StandInAccount.named("ada-\(scenario.server.tenant.naming.tag)")
             try await google.addAccount(ada, to: .google)
             let bob = try await scenario.server.counterpart(prefix: "bob")
@@ -44,7 +43,6 @@ struct BrowserSignInCapabilityTests {
             let mark = try await app.listener.logMark()
             let providerMark = try await google.log().next
 
-            // Act
             try await app.press("Google", on: flow, sheet: sheet)
             let address = try sheet.openAddress()
             let callback = try await StandInBrowser().run(address, choosing: .account(ada)).callback()
@@ -56,7 +54,6 @@ struct BrowserSignInCapabilityTests {
             let logins = try await app.listener.log(since: mark).filter { $0.method == "POST" && $0.path == Self.loginPath }
             let provider = try await google.log(since: providerMark).entries.filter { $0.endpoint != "discovery" }
 
-            // Assert
             #expect(Self.methods(of: page) == ["Google"])
             #expect(!Self.hasFields(page))
             #expect(address.path() == "/_matrix/client/v3/login/sso/redirect/\(StandInProvider.google.clientID)")
@@ -79,7 +76,6 @@ struct BrowserSignInCapabilityTests {
         let google = try await StandInIdentityProvider.shared()
         let configuration = try await google.configuration(providers: [.google], password: .notOffered)
         try await CapabilityScenario.run(configuration: configuration) { scenario in
-            // Arrange
             let ada = StandInAccount.named("ada-\(scenario.server.tenant.naming.tag)")
             try await google.addAccount(ada, to: .google)
             let sheet = TestSheet()
@@ -87,7 +83,6 @@ struct BrowserSignInCapabilityTests {
             let flow = try await app.continueToMethods()
             let mark = try await app.listener.logMark()
 
-            // Act
             try await app.press("Google", on: flow, sheet: sheet)
             await app.act { sheet.close() }
             try await app.settle("the methods page again") { app.methodsShown(by: flow) != nil }
@@ -98,7 +93,6 @@ struct BrowserSignInCapabilityTests {
             await app.act { sheet.returnCallback(callback) }
             let session = try await app.signedInSession()
 
-            // Assert
             #expect(afterClosing == MethodsShown(notice: nil))
             #expect(loginsAfterClosing == 0)
             #expect(sheet.opened.count == 2)
@@ -113,7 +107,6 @@ struct BrowserSignInCapabilityTests {
         let google = try await StandInIdentityProvider.shared()
         let configuration = try await google.configuration(providers: [.google], password: .notOffered)
         try await CapabilityScenario.run(configuration: configuration) { scenario in
-            // Arrange
             let ada = StandInAccount.named("ada-\(scenario.server.tenant.naming.tag)")
             try await google.addAccount(ada, to: .google)
             let sheet = TestSheet()
@@ -122,7 +115,6 @@ struct BrowserSignInCapabilityTests {
             try await app.press("Google", on: flow, sheet: sheet)
             let busy = await app.drawnPage(of: flow)
 
-            // Act
             let cancel = try #require(busy.footer.leading)
             await app.act { flow.perform(cancel.action) }
             try await app.settle("the methods page after Cancel") { app.methodsShown(by: flow) != nil }
@@ -133,7 +125,6 @@ struct BrowserSignInCapabilityTests {
             await app.act { sheet.returnCallback(callback) }
             let session = try await app.signedInSession()
 
-            // Assert
             #expect(cancel.action == .cancel)
             #expect(sheet.closedByApp == 1)
             #expect(!stillOpen)
@@ -148,7 +139,6 @@ struct BrowserSignInCapabilityTests {
     /// then shows the methods page with no notice; no token was asked of the provider and nothing reached `POST /login`.
     @Test func cancellingOnTheProvidersPageSignsNothingIn() async throws {
         try await Self.withProvider(providers: [.google], password: .notOffered) { google, scenario in
-            // Arrange
             let ada = StandInAccount.named("ada-\(scenario.server.tenant.naming.tag)")
             try await google.addAccount(ada, to: .google)
             let sheet = TestSheet()
@@ -157,7 +147,6 @@ struct BrowserSignInCapabilityTests {
             let mark = try await app.listener.logMark()
             let providerMark = try await google.log().next
 
-            // Act
             try await app.press("Google", on: flow, sheet: sheet)
             let landing = try await StandInBrowser().run(try sheet.openAddress(), choosing: .cancel)
             await app.act { sheet.close() }
@@ -165,7 +154,6 @@ struct BrowserSignInCapabilityTests {
             let provider = try await google.log(since: providerMark).entries.filter { $0.endpoint != "discovery" }
             let logins = try await app.listener.log(since: mark).filter { $0.path == Self.loginPath }
 
-            // Assert
             guard case .page(let status, _, _) = landing else {
                 Issue.record("the refusal reached the app: \(landing)")
                 return
@@ -184,7 +172,6 @@ struct BrowserSignInCapabilityTests {
     /// and its own page, and the person's account there signs in; Google's page is never shown.
     @Test func eachListedProviderIsOfferedByNameAndTheChosenOneSignsIn() async throws {
         try await Self.withProvider(providers: [.google, .workDirectory], password: .offered) { stand, scenario in
-            // Arrange
             let grace = StandInAccount.named("grace-\(scenario.server.tenant.naming.tag)", givenName: "Grace", familyName: "Hopper")
             try await stand.addAccount(grace, to: .workDirectory)
             let sheet = TestSheet()
@@ -193,7 +180,6 @@ struct BrowserSignInCapabilityTests {
             let page = await app.drawnPage(of: flow)
             let providerMark = try await stand.log().next
 
-            // Act
             try await app.press("Work Directory", on: flow, sheet: sheet)
             let address = try sheet.openAddress()
             let callback = try await StandInBrowser().run(address, choosing: .account(grace)).callback()
@@ -201,7 +187,6 @@ struct BrowserSignInCapabilityTests {
             let session = try await app.signedInSession()
             let issuers = try await stand.log(since: providerMark).entries.filter { $0.endpoint == "authorize" }.map(\.issuer)
 
-            // Assert
             #expect(Self.methods(of: page) == ["Google", "Work Directory"])
             #expect(Self.hasFields(page))
             #expect(address.path() == "/_matrix/client/v3/login/sso/redirect/\(StandInProvider.workDirectory.clientID)")
@@ -237,7 +222,6 @@ struct BrowserSignInCapabilityTests {
         let google = try await StandInIdentityProvider.shared()
         let configuration = try await google.configuration(providers: [.google], password: .notOffered)
         try await CapabilityScenario.run(configuration: configuration) { scenario in
-            // Arrange
             let tag = scenario.server.tenant.naming.tag
             let ada = StandInAccount.named("ada-\(tag)")
             let eve = StandInAccount.named("eve-\(tag)", givenName: "Eve", familyName: "Example")
@@ -259,7 +243,6 @@ struct BrowserSignInCapabilityTests {
             let unsolicitedToken = try await StandInBrowser().run(firstAddress, choosing: .account(eve)).callback()
             let mark = try await app.listener.logMark()
 
-            // Act
             await app.act { sheet.returnCallback(spent) }
             try await app.settle("the sheet open again after the replay") { sheet.isOpen && sheet.opened.count == 2 }
             await app.open(urls: [unsolicitedToken])
@@ -269,7 +252,6 @@ struct BrowserSignInCapabilityTests {
             await app.act { sheet.returnCallback(callback) }
             let session = try await app.signedInSession()
 
-            // Assert
             #expect(Self.attempt(in: unsolicitedToken.absoluteString) != waiting)
             #expect(afterBoth == 0)
             #expect(sheet.opened.count == 2)
@@ -287,7 +269,6 @@ struct BrowserSignInCapabilityTests {
         let google = try await StandInIdentityProvider.shared()
         let configuration = try await google.configuration(providers: [.google], password: .notOffered)
         try await CapabilityScenario.run(configuration: configuration) { scenario in
-            // Arrange
             let ada = StandInAccount.named("ada-\(scenario.server.tenant.naming.tag)")
             try await google.addAccount(ada, to: .google)
             let mac = try CapabilityMac()
@@ -297,7 +278,6 @@ struct BrowserSignInCapabilityTests {
             try await first.press("Google", on: firstFlow, sheet: firstSheet)
             let orphan = try await StandInBrowser().run(try firstSheet.openAddress(), choosing: .account(ada)).callback()
 
-            // Act
             try await first.quit()
             let closedAtQuit = firstSheet.closedByApp
             let sheet = TestSheet()
@@ -313,7 +293,6 @@ struct BrowserSignInCapabilityTests {
             await app.act { sheet.returnCallback(callback) }
             let session = try await app.signedInSession()
 
-            // Assert
             #expect(closedAtQuit == 1)
             #expect(rested == MethodsShown(notice: nil))
             #expect(orphanLogins == 0)
@@ -334,7 +313,6 @@ struct BrowserSignInCapabilityTests {
         let google = try await StandInIdentityProvider.shared()
         let configuration = try await google.configuration(providers: [.google], password: .offered, oauth: .brokered)
         try await CapabilityScenario.run(configuration: configuration) { scenario in
-            // Arrange
             let ada = StandInAccount.named("ada-\(scenario.server.tenant.naming.tag)")
             try await google.addAccount(ada, to: .google)
             let sheet = TestSheet()
@@ -342,7 +320,6 @@ struct BrowserSignInCapabilityTests {
             let flow = try await app.continueToMethods()
             let page = await app.drawnPage(of: flow)
 
-            // Act
             try await app.pressOAuth(on: flow, sheet: sheet)
             let address = try sheet.openAddress()
             let callback = try await StandInBrowser().run(address, choosing: .account(ada)).callback()
@@ -351,7 +328,6 @@ struct BrowserSignInCapabilityTests {
             let token = try #require(try await scenario.server.tokensSeen(through: app.listener).last)
             let owner = try await Self.whoami(token, at: scenario.server.tenant.serverURL)
 
-            // Assert
             let scope = try #require(Self.query("scope", of: address))
             let device = try #require(scope.split(separator: " ").first { $0.hasPrefix("urn:matrix:client:device:") }?.split(separator: ":").last)
             #expect(Self.methods(of: page).dropFirst() == ["Google", "Sign In with Another Device…"])
@@ -377,7 +353,6 @@ struct BrowserSignInCapabilityTests {
         let google = try await StandInIdentityProvider.shared()
         let configuration = try await google.configuration(providers: [.google], password: .offered, oauth: .brokered)
         try await CapabilityScenario.run(configuration: configuration) { scenario in
-            // Arrange
             let ada = StandInAccount.named("ada-\(scenario.server.tenant.naming.tag)")
             try await google.addAccount(ada, to: .google)
             let sheet = TestSheet()
@@ -385,7 +360,6 @@ struct BrowserSignInCapabilityTests {
             let flow = try await app.continueToMethods()
             let mark = try await app.listener.logMark()
 
-            // Act
             try await app.pressOAuth(on: flow, sheet: sheet)
             await app.act { sheet.close() }
             try await app.settle("the methods page after closing") { app.methodsShown(by: flow) != nil }
@@ -404,7 +378,6 @@ struct BrowserSignInCapabilityTests {
             let afterRefusal = app.methodsShown(by: flow)
             let confirmations = try await app.listener.log(since: mark).filter { $0.path == "/_matrix/client/v3/account/whoami" }
 
-            // Assert
             guard case .page(let status, _, let body) = denied else {
                 Issue.record("denying reached the app: \(denied)")
                 return
@@ -426,7 +399,6 @@ struct BrowserSignInCapabilityTests {
         let google = try await StandInIdentityProvider.shared()
         let configuration = try await google.configuration(providers: [.google], password: .offered, oauth: .brokered)
         try await CapabilityScenario.run(configuration: configuration) { scenario in
-            // Arrange
             let ada = StandInAccount.named("ada-\(scenario.server.tenant.naming.tag)")
             try await google.addAccount(ada, to: .google)
             let sheet = TestSheet()
@@ -438,7 +410,6 @@ struct BrowserSignInCapabilityTests {
                 URL(string: "\(BuildIdentity.channel.bundleIdentifier):/oauth/callback?code=made-up-code&state=another-attempts-state"))
             let mark = try await app.listener.logMark()
 
-            // Act
             await app.act { sheet.returnCallback(forged) }
             try await app.settle("the sheet open again") { sheet.isOpen && sheet.opened.count == 2 }
             let reopened = try sheet.openAddress()
@@ -447,7 +418,6 @@ struct BrowserSignInCapabilityTests {
             await app.act { sheet.returnCallback(callback) }
             let session = try await app.signedInSession()
 
-            // Assert
             #expect(reopened == address)
             #expect(confirmationsAfterForged == 0)
             #expect(session.surface.account.userId == (try ada.matrixUser(on: scenario.server.tenant.serverName)))
@@ -463,7 +433,6 @@ struct BrowserSignInCapabilityTests {
         let google = try await StandInIdentityProvider.shared()
         let configuration = try await google.configuration(providers: [.google], password: .offered, oauth: .brokered)
         try await CapabilityScenario.run(configuration: configuration) { scenario in
-            // Arrange
             let ada = StandInAccount.named("ada-\(scenario.server.tenant.naming.tag)")
             try await google.addAccount(ada, to: .google)
             let bob = try await scenario.server.counterpart(prefix: "bob")
@@ -479,7 +448,6 @@ struct BrowserSignInCapabilityTests {
             let expired = try #require(try await scenario.server.tokensSeen(through: app.listener).last)
             let mark = try await app.listener.logMark()
 
-            // Act
             try await app.listener.expireAccessToken(expired, logout: .soft)
             let first = try await scenario.server.createRoom(as: bob.account, CapabilityRoomSetup(name: "Wakes the sync", invite: [user]))
             let listener = app.listener
@@ -496,7 +464,6 @@ struct BrowserSignInCapabilityTests {
             let renewed = try #require(after.last(where: { $0.accessToken != nil && $0.accessToken != expired && $0.status == 200 })?.accessToken)
             let owner = try await Self.whoami(renewed, at: scenario.server.tenant.serverURL)
 
-            // Assert
             #expect(after[refusedAt...].contains { $0.accessToken == renewed && $0.status == 200 })
             #expect(!after[after.index(after: refusedAt)...].contains { $0.accessToken == expired && $0.status == 200 })
             #expect(owner == Owner(user: user.rawValue, device: session.surface.account.deviceId.rawValue))

@@ -29,10 +29,8 @@ struct BundledAgentTests {
     /// tile running and receives no Finder, Dock or quit request; the production probe still confirms it as the headless
     /// role from the kernel. PN-P7's censuses are `headlessRoleHoldsNoAppOnlyStateIdleAndAfterACatchUp`.
     @Test func headlessRoleOwnsNoWindowAndIsNoApplication() async throws {
-        // Arrange
         let expected = ProbedProcess.headlessRole
 
-        // Act
         let observed = try await BundledAgentScenario.with { context in
             try await context.waitUntilCaughtUp()
             let pid = try await context.root.waitForPhase(.running, build: context.bundle.build)
@@ -41,7 +39,6 @@ struct BundledAgentTests {
                 probed: await BundleProbe(app: context.bundle.app).identify(pid: pid))
         }
 
-        // Assert
         #expect(!observed.application)
         #expect(observed.windows == 0)
         #expect(observed.probed == expected)
@@ -51,15 +48,12 @@ struct BundledAgentTests {
     /// root and keychain run of its own (without them every test copy refuses to start before it reads its role,
     /// `SuiteIsolation`, with `EX_CONFIG`), exits with `EX_USAGE`, logs one fault and shows no window.
     @Test func bundledExecutableRefusesMalformedRoleArguments() async throws {
-        // Arrange
         let bundle = try GuiAgentBundle.assemble()
         defer { AppBundleRig.unregister(bundle) }
         let malformed = ["--role agent", "--fabric-role agent", "--fabric-role=Agent"]
 
-        // Act
         let refusals = try malformed.map { try RoleRefusal.run(bundle.app, argument: $0) }
 
-        // Assert
         #expect(refusals.map(\.status) == [EX_USAGE, EX_USAGE, EX_USAGE])
         #expect(refusals.map(\.faults) == [1, 1, 1])
         #expect(refusals.map(\.windows) == [0, 0, 0])
@@ -68,16 +62,13 @@ struct BundledAgentTests {
     /// An unisolated test bundle exits before parsing even an invalid role. The same arguments reach
     /// role parsing once both a scratch data directory and a scratch keychain namespace are present.
     @Test func suiteIsolationPrecedesRoleSelection() throws {
-        // Arrange
         let bundle = try GuiAgentBundle.assemble()
         defer { AppBundleRig.unregister(bundle) }
         let malformed = "--fabric-role=invalid"
 
-        // Act
         let unisolated = try RoleRefusal.run(bundle.app, argument: malformed, keychainRun: "")
         let isolated = try RoleRefusal.run(bundle.app, argument: malformed)
 
-        // Assert
         #expect(unisolated.status == EX_CONFIG)
         #expect(isolated.status == EX_USAGE)
         #expect(unisolated.windows == 0 && isolated.windows == 0)
@@ -89,10 +80,8 @@ struct BundledAgentTests {
     /// `AgentBundleGuiReportTests/agentRestartOnUpdateReport`'s figure. Weaker oracle: whether the old agent posted a
     /// notice is not observable from the test process, which cannot list the bundle's notifications.
     @Test func agentNoticesAnUpdateOnDisk() async throws {
-        // Arrange
         let exitStatus: Int32 = 0
 
-        // Act
         let observed = try await BundledAgentScenario.with(keepAlive: true) { context in
             let oldPid = try await context.root.waitForPhase(.running, build: context.bundle.build)
             let update = try context.bundle.installUpdateInPlace()
@@ -101,7 +90,6 @@ struct BundledAgentTests {
             return UpdateRun(oldPid: oldPid, newPid: newPid, oldAlive: kill(oldPid, 0) == 0, lastExit: try LaunchdJobs.lastExitCode(context.job))
         }
 
-        // Assert
         #expect(observed.newPid != observed.oldPid)
         #expect(!observed.oldAlive)
         #expect(observed.lastExit == exitStatus)
@@ -113,10 +101,8 @@ struct BundledAgentTests {
     /// account. Weaker oracle: no migration exists between two assemblies of one source, so "migration runs once" and
     /// "an old build that acquires fails before writing" are covered by the stores' schema tests, not here.
     @Test func oldAgentIsReplacedBeforeMigration() async throws {
-        // Arrange
         let newer = try GuiAgentBundle.assemble()
 
-        // Act
         let observed = try await BundledAgentScenario.with(keepAlive: true) { context in
             let oldPid = try await context.root.waitForPhase(.running, build: context.bundle.build)
             let paths = FabricPaths(root: context.root.root)
@@ -138,7 +124,6 @@ struct BundledAgentTests {
             return ReplacementRun(state: state, calls: launchd.calls, oldAlive: oldAliveAfterReplacement, ownerBuild: try await context.root.status())
         }
 
-        // Assert
         guard case .running(let instance) = observed.state, case .reported(let row) = observed.ownerBuild else {
             Issue.record(Comment(rawValue: "the new agent was not verified: " + String(describing: observed.state)))
             return
@@ -159,17 +144,14 @@ struct BundledAgentTests {
     /// job is a fixture that reads each chunk's events and writes only its cursor, the shape of a released transform's
     /// reads.
     @Test func agentRunsDataJobInChunksToItsEnd() async throws {
-        // Arrange
         let oneChunk: Int64 = 200
 
-        // Act
         let observed = try await BundledAgentScenario.with(environment: ["FABRIC_DATA_JOB": "footprint"]) { context in
             let start = try await DataJobProbe.prepare(context)
             try await context.waitUntilDataJobEnds()
             return DataJobRun(total: start.total, finished: try !DataJobProbe.isRunning(start.store))
         }
 
-        // Assert
         #expect(observed.total > oneChunk, "the store held \(observed.total) events")
         #expect(observed.finished)
     }

@@ -22,7 +22,6 @@ struct JoinRequestCapabilityTests {
     /// Alice approves Bob's request: tuwunel holds Bob's invite from her, and nio's Bob is invited.
     @Test func approveOnAnAskedToJoinRowInvitesThePerson() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await scenario.server.createRoom(as: alice, CapabilityRoomSetup(name: "Plans", joinRule: .knock))
@@ -31,14 +30,12 @@ struct JoinRequestCapabilityTests {
             try await app.open(room)
             try await scenario.server.knock(bob.account, on: room, reason: "I'm on the team")
 
-            // Act
             let buttons = try await app.requestButtons(of: bob.user, offering: .approve)
             await app.act { CapabilityApp.press(buttons.approve) }
             try await app.settle("Bob invited at tuwunel", untilAsync: {
                 (try? await scenario.server.membership(of: bob.user, in: room, as: alice))?.string("membership") == "invite"
             })
 
-            // Assert
             let member = try #require(try await scenario.server.membership(of: bob.user, in: room, as: alice))
             #expect(member.sender == alice.userID)
             #expect(try await bob.invitedRooms().contains(room.rawValue))
@@ -49,7 +46,6 @@ struct JoinRequestCapabilityTests {
     /// `leave` from her with the reason, and Carol's nio client sees it.
     @Test func declineOnAnAskedToJoinRowRemovesTheRequest() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let carol = try await scenario.server.counterpart(prefix: "carol")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -60,14 +56,12 @@ struct JoinRequestCapabilityTests {
             try await scenario.server.knock(bob.account, on: room, reason: "Let me in")
             app.prompts.reasonAnswer = .confirmed(reason: "Team only")
 
-            // Act
             let buttons = try await app.requestButtons(of: bob.user, offering: .decline)
             await app.act { CapabilityApp.press(buttons.decline) }
             try await app.settle("Bob's request removed at tuwunel", untilAsync: {
                 (try? await scenario.server.membership(of: bob.user, in: room, as: alice))?.string("membership") == "leave"
             })
 
-            // Assert
             let member = try #require(try await scenario.server.membership(of: bob.user, in: room, as: alice))
             let atNio = try await carol.memberEvents(of: bob.user, in: room)
             #expect(member.sender == alice.userID)
@@ -81,7 +75,6 @@ struct JoinRequestCapabilityTests {
     /// removing needs `kick` 50, so Dave's request under Asked to Join offers Approve and no Decline.
     @Test func askedToJoinRowsOfferOnlyWhatTheLevelsAllow() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let dave = try await scenario.server.registerUser(prefix: "dave")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -91,7 +84,6 @@ struct JoinRequestCapabilityTests {
             try await app.open(room)
             try await scenario.server.knock(dave, on: room, reason: "Hello")
 
-            // Act
             let window = try app.window
             await app.act { window.openConversationDetails(tab: .members) }
             try await app.settle("Dave listed under Asked to Join") {
@@ -103,7 +95,6 @@ struct JoinRequestCapabilityTests {
                 if case .member(let member) = row, member.id == dave.userID { member } else { nil }
             }.first
 
-            // Assert
             #expect(row?.answers.approve == true)
             #expect(row?.answers.decline == false)
         }

@@ -21,13 +21,11 @@ struct SendAsFileCompositionTests {
     /// A refused reply to alice's message sent as a file: the file is recorded answering the same message, and then the
     /// message goes.
     @Test func sendAsFileKeepsTheReplyAndDropsTheMessageOnceTheFileIsRecorded() async throws {
-        // Arrange
         let open = try await SendQueueCompositionTests.launch { transport in
             transport.answer(.put, pathPrefix: SendQueueCompositionTests.sendPrefix, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"No"}"#)
         }
         let (send, row) = try await Self.refusedReply(in: open)
 
-        // Act
         open.window.pane.perform(.sendAsFile, on: row, in: TimelineKey(account: open.account.key, room: SendQueueCompositionTests.room, thread: .main))
         let gone = await SendQueueCompositionTests.settledItem(send.transaction, in: open) { _ in false }
         let file = await SendQueueCompositionTests.firstRead(of: open) { () async -> OutgoingItem? in
@@ -36,7 +34,6 @@ struct SendAsFileCompositionTests {
         await open.commandsSettled()
         await open.close()
 
-        // Assert
         #expect(gone == .gone)
         #expect(ThreadComposerCompositionTests.relation(of: file) == ["m.in_reply_to": ["event_id": .string(SendQueueCompositionTests.received.rawValue)]])
         #expect(open.window.statistics.filesSent == 1)
@@ -46,7 +43,6 @@ struct SendAsFileCompositionTests {
     /// A server whose upload limit is 10 bytes refuses the file before it is staged: the user is told why, and the
     /// refused message stays, still failed, so its text is not lost.
     @Test func fileThatCannotBeSentKeepsTheMessage() async throws {
-        // Arrange
         let open = try await SendQueueCompositionTests.launch { transport in
             transport.answer(.get, UploadLimitCompositionTests.configPath, status: 200, body: #"{"m.upload.size":10}"#)
             transport.answer(.put, pathPrefix: SendQueueCompositionTests.sendPrefix, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"No"}"#)
@@ -54,14 +50,12 @@ struct SendAsFileCompositionTests {
         let limit = await UploadLimitCompositionTests.recordedLimit(of: open.session.surface, in: open.scene)
         let (send, row) = try await Self.refusedReply(in: open)
 
-        // Act
         open.window.pane.perform(.sendAsFile, on: row, in: TimelineKey(account: open.account.key, room: SendQueueCompositionTests.room, thread: .main))
         await open.scene.settle { !open.scene.prompts.informations.isEmpty }
         await open.commandsSettled()
         let items = try await open.session.surface.echoes.echoes(in: SendQueueCompositionTests.room)
         await open.close()
 
-        // Assert
         #expect(limit == .bytes(10))
         #expect(items.map(\.transaction) == [send.transaction])
         #expect(items.first?.phase == .failed(.rejected(try ErrorCode("M_FORBIDDEN"))))
@@ -72,14 +66,12 @@ struct SendAsFileCompositionTests {
     /// Send as File happens once per message: clicked again before the first file was recorded (the inline fix, then
     /// the fix menu's item), the second click is ignored, so one file is sent and the message goes once.
     @Test func sendAsFileClickedTwiceSendsOneFile() async throws {
-        // Arrange
         let open = try await SendQueueCompositionTests.launch { transport in
             transport.answer(.put, pathPrefix: SendQueueCompositionTests.sendPrefix, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"No"}"#)
         }
         let (send, row) = try await Self.refusedReply(in: open)
         let key = TimelineKey(account: open.account.key, room: SendQueueCompositionTests.room, thread: .main)
 
-        // Act
         open.window.pane.perform(.sendAsFile, on: row, in: key)
         open.window.pane.perform(.sendAsFile, on: row, in: key)
         let gone = await SendQueueCompositionTests.settledItem(send.transaction, in: open) { _ in false }
@@ -87,7 +79,6 @@ struct SendAsFileCompositionTests {
         let items = try await open.session.surface.echoes.echoes(in: SendQueueCompositionTests.room)
         await open.close()
 
-        // Assert
         #expect(gone == .gone)
         #expect(items.filter { $0.transaction != send.transaction }.count == 1)
         #expect(open.window.statistics.filesSent == 1)
@@ -99,7 +90,6 @@ struct SendAsFileCompositionTests {
     /// would) is said, so the user knows why the room shows both; the message stays with its fixes, and Send as File on
     /// it again sends no second file: it only tries to remove the message again, which is said again.
     @Test func fileSentButMessageNotDroppedIsSaidAndNotSentAgain() async throws {
-        // Arrange
         let open = try await SendQueueCompositionTests.launch { transport in
             transport.answer(.put, pathPrefix: SendQueueCompositionTests.sendPrefix, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"No"}"#)
         }
@@ -107,7 +97,6 @@ struct SendAsFileCompositionTests {
         let key = TimelineKey(account: open.account.key, room: SendQueueCompositionTests.room, thread: .main)
         open.window.dropReplacedMessage = { _, _, _ in throw CommandSubmitFailure.diskFull }
 
-        // Act
         open.window.pane.perform(.sendAsFile, on: row, in: key)
         await open.commandsSettled()
         let told = open.scene.prompts.informations
@@ -116,7 +105,6 @@ struct SendAsFileCompositionTests {
         let items = try await open.session.surface.echoes.echoes(in: SendQueueCompositionTests.room)
         await open.close()
 
-        // Assert
         #expect(told == [AppCopy.replacedMessageNotDropped])
         #expect(items.contains { $0.transaction == send.transaction })
         #expect(items.filter { $0.transaction != send.transaction }.count == 1)
@@ -130,7 +118,6 @@ struct SendAsFileCompositionTests {
     /// sends no second file, since the file's send is in the stored state under the transaction ID made from the
     /// message's, and only removes the message.
     @Test func sendAsFileAfterARelaunchSendsNoSecondFileAndRemovesTheMessage() async throws {
-        // Arrange
         let open = try await SendQueueCompositionTests.launch { transport in
             transport.answer(.put, pathPrefix: SendQueueCompositionTests.sendPrefix, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"No"}"#)
         }
@@ -160,14 +147,12 @@ struct SendAsFileCompositionTests {
             return leftover != nil
         }
 
-        // Act
         again.window.pane.perform(.sendAsFile, on: try #require(leftover), in: TimelineKey(account: open.account.key, room: room, thread: .main))
         let gone = await SendQueueCompositionTests.settledItem(send.transaction, in: again) { _ in false }
         await again.commandsSettled()
         let items = try await again.session.surface.echoes.echoes(in: room)
         await again.close()
 
-        // Assert
         #expect(stored != nil)
         #expect(told == [AppCopy.replacedMessageNotDropped])
         #expect(gone == .gone)
@@ -182,7 +167,6 @@ struct SendAsFileCompositionTests {
     /// under the file's transaction ID, while the message it replaces stayed (its removal failed). After the relaunch, Send
     /// as File on the leftover message uploads and sends nothing and only removes the message.
     @Test func placedFileIsNotSentAgainAfterARelaunch() async throws {
-        // Arrange
         let room = SendQueueCompositionTests.room
         let open = try await SendQueueCompositionTests.launch { transport in
             transport.answer(.put, pathPrefix: SendQueueCompositionTests.sendPrefix, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"No"}"#)
@@ -214,7 +198,6 @@ struct SendAsFileCompositionTests {
             return leftover != nil
         }
 
-        // Act
         again.window.pane.perform(.sendAsFile, on: try #require(leftover), in: TimelineKey(account: open.account.key, room: room, thread: .main))
         let gone = await SendQueueCompositionTests.settledItem(send.transaction, in: again) { _ in false }
         await again.commandsSettled()
@@ -223,7 +206,6 @@ struct SendAsFileCompositionTests {
         let requests = (transport.count(.put, SendQueueCompositionTests.sendPrefix + file.rawValue), transport.count(.post, UploadLimitCompositionTests.createPath))
         await again.close()
 
-        // Assert
         #expect(recorded != nil)
         #expect(placed == .gone)
         #expect(told == [AppCopy.replacedMessageNotDropped])
@@ -245,21 +227,18 @@ struct SendAsFileCompositionTests {
     /// Send as File on a message of an account the window no longer shows (the window switched accounts while the row
     /// was open) sends nothing and says why, rather than doing nothing; the message stays with its fixes.
     @Test func sendAsFileForAnAccountNotShownIsRefusedAndSaid() async throws {
-        // Arrange
         let open = try await SendQueueCompositionTests.launch { transport in
             transport.answer(.put, pathPrefix: SendQueueCompositionTests.sendPrefix, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"No"}"#)
         }
         let (send, row) = try await Self.refusedReply(in: open)
         let elsewhere = TimelineKey(account: try AccountKey("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"), room: SendQueueCompositionTests.room, thread: .main)
 
-        // Act
         open.window.pane.perform(.sendAsFile, on: row, in: elsewhere)
         await open.commandsSettled()
         let told = open.scene.prompts.informations
         let items = try await open.session.surface.echoes.echoes(in: SendQueueCompositionTests.room)
         await open.close()
 
-        // Assert
         #expect(told == [AppCopy.sendAsFileAccountNotShown])
         #expect(items.map(\.transaction) == [send.transaction])
         #expect(open.window.statistics.filesSent == 0)

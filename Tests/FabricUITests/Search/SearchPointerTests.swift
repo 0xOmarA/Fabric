@@ -35,13 +35,11 @@ struct SearchPointerTests {
     /// next one; leaving keeps the keyboard's selection and takes the hand away; rows rebuilt under a resting pointer
     /// (typing) keep the keyboard's selection; a scroll under a resting pointer selects the row now under it.
     @Test func thePointerSelectsTheRowUnderIt() throws {
-        // Arrange
         let bench = try PanelBench()
         bench.panel.show(try Self.typed(), selection: .row(0))
         bench.layout()
         let rows = bench.rows
 
-        // Act
         bench.point(at: try checked(3, of: rows, "the suggestion rows"))
         let overFourth = (bench.panel.selection, bench.panel.pointerCursor.shown)
         bench.point(at: try checked(1, of: rows, "the suggestion rows"))
@@ -62,7 +60,6 @@ struct SearchPointerTests {
         let underPointer = bench.rows.firstIndex { $0.convert($0.bounds, to: nil).contains(resting) }
         bench.close()
 
-        // Assert
         #expect(overFourth.0 == .row(3) && overFourth.1 == .pointingHand, "\(overFourth)")
         #expect(overSecond.0 == .row(1) && overSecond.1 == [1], "only the row under the pointer is selected: \(overSecond)")
         #expect(after.0 == .row(1) && after.1 == nil, "\(after)")

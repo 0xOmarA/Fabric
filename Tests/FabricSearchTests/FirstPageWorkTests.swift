@@ -21,20 +21,17 @@ struct FirstPageWorkTests {
     /// steps over 100,000 documents as over 10,000, and on fresh readers as on warm ones. The quiet room's page holds
     /// only its own messages, which the room token inside the MATCH guarantees.
     @Test func firstPageStepsAreEqualAtTenAndHundredThousandDocuments() async throws {
-        // Arrange
         var index = try await SeededIndex.make()
         let plan = try Self.candidatePlan(of: index.store)
         let atTenThousand = try await Self.firstPages(on: index.store.readers)
         let rowsAtTenThousand = try await Self.indexRows(of: index.store)
         try await index.grow(to: 100_000)
 
-        // Act
         let atHundredThousand = try await Self.firstPages(on: index.store.readers)
         let rowsAtHundredThousand = try await Self.indexRows(of: index.store)
         let fresh = try ReaderPool(store: index.store.location, connections: ReaderCount(1), profile: .host, sealing: FixedKeys())
         let onFreshReaders = try await Self.firstPages(on: fresh)
 
-        // Assert
         #expect(plan.contains { $0.hasPrefix("SCAN search_fts VIRTUAL TABLE") })
         #expect(!plan.contains { $0.contains("TEMP B-TREE") })
         #expect(rowsAtTenThousand == 10_000)

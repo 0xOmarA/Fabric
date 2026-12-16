@@ -21,7 +21,6 @@ import Testing
     /// winning edit is the replacement tuwunel bundles, and the redaction reverts both to the previous edit.
     @Test func editSelectionMatchesTuwunelBundledReplacement() async throws {
         try await TuwunelInstance.withInstance(try RelationsInteropScenario.variant()) { instance in
-            // Arrange
             let scenario = try await RelationsInteropScenario.start(instance: instance)
             let store = try await RelationsInteropStore.make(ownUser: scenario.alice.userID)
             var feed = ServedEventFeed()
@@ -37,7 +36,6 @@ import Testing
             _ = try await scenario.send("m.room.message", edit("not mine"), as: scenario.bob)
             var phases: [EditComparison] = []
 
-            // Act
             try await feed.deliver(try await scenario.timeline(), to: store, room: scenario.room)
             phases.append(try await EditComparison.take(original, scenario: scenario, store: store))
             let latest = try await scenario.send("m.room.message", edit("three"), as: scenario.alice)
@@ -49,7 +47,6 @@ import Testing
             let audit = try await store.audit(scenario.room)
             await scenario.nio.stop()
 
-            // Assert
             #expect(try await scenario.servedStampsOfSentEvents() == scenario.stamps.all)
             #expect(phases.count == 3)
             #expect(phases.allSatisfy { $0.tuwunel != nil })
@@ -66,7 +63,6 @@ import Testing
     /// stored redacted and never counts.
     @Test func reactionCountsMatchTuwunelRelations() async throws {
         try await TuwunelInstance.withInstance(try RelationsInteropScenario.variant()) { instance in
-            // Arrange
             let scenario = try await RelationsInteropScenario.start(instance: instance)
             let store = try await RelationsInteropStore.make(ownUser: scenario.alice.userID)
             var feed = ServedEventFeed()
@@ -89,7 +85,6 @@ import Testing
                 try early.root.member("chunk").elements().filter { (try? $0.decode(EventId.self, at: "event_id")) != rocket }, to: store,
                 room: scenario.room)
 
-            // Act
             _ = try await scenario.redact(party, as: scenario.carol)
             let rocketRedaction = try await scenario.redact(rocket, as: scenario.bob)
             let served = try await scenario.timeline()
@@ -111,7 +106,6 @@ import Testing
             let audit = try await store.audit(scenario.room)
             await scenario.nio.stop()
 
-            // Assert
             #expect(try await scenario.servedStampsOfSentEvents() == scenario.stamps.all)
             #expect(annotations.count == 6)
             #expect(Dictionary(uniqueKeysWithValues: fabric.map { ($0.groupKey, $0.count) }) == expected.mapValues { Int64($0.count) })
@@ -128,7 +122,6 @@ import Testing
     /// aggregation tuwunel bundles in the root.
     @Test func threadMembershipMatchesTuwunelRelations() async throws {
         try await TuwunelInstance.withInstance(try RelationsInteropScenario.variant()) { instance in
-            // Arrange
             let scenario = try await RelationsInteropScenario.start(instance: instance)
             let store = try await RelationsInteropStore.make(ownUser: scenario.alice.userID)
             var feed = ServedEventFeed()
@@ -152,7 +145,6 @@ import Testing
                 ], as: scenario.bob)
             let served = try await scenario.timeline()
 
-            // Act
             for view in try served.root.member("chunk").elements() {
                 try await feed.deliver([view], to: store, room: scenario.room)
             }
@@ -166,7 +158,6 @@ import Testing
             let audit = try await store.audit(scenario.room)
             await scenario.nio.stop()
 
-            // Assert
             #expect(try await scenario.servedStampsOfSentEvents() == scenario.stamps.all)
             let inThread = Set(fabric.filter { $0.assignment == .thread(root: root) }.map(\.id))
             #expect(threadSet.count == 3)

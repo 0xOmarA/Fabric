@@ -32,10 +32,8 @@ struct DesignCorpusScriptInteropTests {
     /// non-empty and hold what the checks name, while a member no list holds and a marker no file has fail the read,
     /// so a spec file that moves or renames its list can never leave a check comparing with nothing.
     @Test func specSchemaReadsFailWhenTheirListIsMissing() throws {
-        // Arrange
         let spec = SpecSchemas()
 
-        // Act
         let flow = try spec.required(in: "definitions/sso_login_flow.yaml", containing: "type")
         let provider = try spec.required(in: "definitions/sso_login_flow.yaml", containing: "id")
         let properties = try spec.properties(in: "definitions/sso_login_flow.yaml", after: "title: IdP")
@@ -43,7 +41,6 @@ struct DesignCorpusScriptInteropTests {
         let missingMember = #expect(throws: SpecSchemaFailure.self) { try spec.required(in: "definitions/sso_login_flow.yaml", containing: "no-such-member") }
         let missingMarker = #expect(throws: SpecSchemaFailure.self) { try spec.properties(in: "definitions/sso_login_flow.yaml", after: "title: NoSuchSchema") }
 
-        // Assert
         #expect(flow.contains("type") && provider.contains("id") && provider.contains("name"), "\(flow) \(provider)")
         #expect(properties.isSuperset(of: ["id", "name", "icon", "brand"]), "\(properties)")
         #expect(metadata.contains("issuer") && metadata.count > 1, "\(metadata)")
@@ -54,7 +51,6 @@ struct DesignCorpusScriptInteropTests {
     /// Discovery, the login flows, a password login, a signed-out password reset and the background reads of a
     /// signed-in client answer with tuwunel's shapes.
     @Test func designCorpusScriptsMatchTuwunel() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
         let real = try await tuwunel.user("design")
         let world = DesignScriptWorld()
@@ -76,7 +72,6 @@ struct DesignCorpusScriptInteropTests {
                 room: try RoomId("!climbing:fabric.test"), name: "Climbing Club \(term)", topic: "Saturdays at the crag", alias: "#\(term):fabric.test",
                 joinedMembers: 1, joinRule: "public", worldReadable: false, guestCanJoin: false))
 
-        // Act
         let fromTuwunel = try await Self.shapes(user: real.userId, password: real.password, directoryTerm: term, room: publishedRoom) { request in
             let answer = try await tuwunel.tenant.request(
                 RawAdminRequest(method: TuwunelRuleServer.harnessMethod(request.method), path: request.path, query: request.query, body: request.body),
@@ -120,7 +115,6 @@ struct DesignCorpusScriptInteropTests {
 
         let signInProblems = try await Self.signInSpecProblems(of: DesignScriptWorld(), icon: world.routes.media.hostIcon(image, contentType: "image/png", fileName: "github.png"))
 
-        // Assert
         #expect(signInProblems.isEmpty, "\(signInProblems)")
         #expect(fromWorld == fromTuwunel)
         #expect(fromTuwunel.count == Self.requestCount)

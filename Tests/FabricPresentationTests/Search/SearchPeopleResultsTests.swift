@@ -13,7 +13,6 @@ struct SearchPeopleResultsTests {
     /// person listed twice (once by the engine and once by the directory), the directory's people placed before the
     /// engine's, or the directory asked for a count (every search counts, and an unanswered directory held every page).
     @Test func peopleFoundBeyondTheEngineFollowItsOwnOncePerPerson() async throws {
-        // Arrange
         let priya = try UserId("@priya:example.org")
         let noor = try UserId("@noor:example.org")
         let nadia = try UserId("@nadia:elsewhere.org")
@@ -22,11 +21,9 @@ struct SearchPeopleResultsTests {
             directory: [SearchPerson(user: noor, name: "Noor Haddad"), SearchPerson(user: nadia, name: "Nadia Shah")])
         let source = SearchPeopleResults(inner: try Self.standIn(), people: people)
 
-        // Act
         let page = try await source.page(SearchPageRequest(text: "shah", kind: .people, sort: .relevance))
         let counts = try await source.counts(SearchPageRequest(text: "shah", kind: .messages, sort: .relevance))
 
-        // Assert
         #expect(Self.users(page) == [priya, noor, nadia])
         #expect(counts[.people] == .exact(2), "the engine's Priya and the known Noor; the directory is not asked for a count")
         #expect(people.asked == 1, "only the People page asks the homeserver")
@@ -37,17 +34,14 @@ struct SearchPeopleResultsTests {
     /// Mistake: people added to a filtered search (People lists none), to a later page, or to another kind; or a guest's
     /// unanswered directory dropping the known people.
     @Test func onlyPeoplesFirstUnfilteredPageTakesThem() async throws {
-        // Arrange
         let noor = try UserId("@noor:example.org")
         let people = FixedPeople(known: [SearchPerson(user: noor, name: "Noor Haddad")], directory: nil)
         let source = SearchPeopleResults(inner: try Self.standIn(), people: people)
 
-        // Act
         let unfiltered = try await source.page(SearchPageRequest(text: "noor", kind: .people, sort: .relevance))
         let filtered = try await source.page(SearchPageRequest(text: "noor from:@ava:example.org", kind: .people, sort: .relevance))
         let messages = try await source.page(SearchPageRequest(text: "noor", kind: .messages, sort: .relevance))
 
-        // Assert
         #expect(Self.users(unfiltered) == [noor])
         #expect(filtered.items.isEmpty)
         #expect(Self.users(messages).isEmpty)

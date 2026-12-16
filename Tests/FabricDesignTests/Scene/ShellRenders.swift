@@ -24,11 +24,9 @@ struct ShellRenders {
 
     /// A freshly synced account with no rooms has both first-conversation actions in each empty region (C-15).
     @Test func theNewAccountRendersBothFirstConversationStates() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "shell")
         let actions = [L10n.menuNewMessage(), L10n.menuBrowsePublicRooms()]
 
-        // Act
         let run = try await DesignScene.run { scene in
             let session = try await scene.signIn()
             let window = try #require(scene.composition.window)
@@ -44,7 +42,6 @@ struct ShellRenders {
             return outputs
         }
 
-        // Assert
         #expect(run.value.map(\.sidecar.render.appearance) == RenderSet.a.appearances)
         for output in run.value {
             let views = output.sidecar.views
@@ -67,10 +64,8 @@ struct ShellRenders {
     /// header; the rail and the list pane show. With no saved selection the launch opens no conversation (the lead's
     /// decision of 2026-11-23).
     @Test func shellRendersWithNothingSelected() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "shell")
 
-        // Act
         let run = try await DesignScene.run(seeding: Self.parts) { scene, _ in
             var outputs: [RenderOutput] = []
             for size in [DesignSize.standard, .small] {
@@ -84,7 +79,6 @@ struct ShellRenders {
             return outputs
         }
 
-        // Assert
         #expect(run.value.count == 4)
         for output in run.value {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
@@ -100,10 +94,8 @@ struct ShellRenders {
     /// `cardsCarryTheirSeparation`), which a render that only names the high-contrast appearance never draws offscreen.
     /// In every render the header and the rail draw at the render's contrast (`expectShellFollowsTheContrast`).
     @Test func shellRendersTheConversationAcrossTheMatrix() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "shell")
 
-        // Act
         let run = try await DesignScene.run(seeding: Self.parts) { scene, corpus in
             let session = corpus.session
             let manifest = corpus.manifest
@@ -150,7 +142,6 @@ struct ShellRenders {
             return outputs
         }
 
-        // Assert
         let outputs = run.value
         #expect(outputs.count == DesignSize.setB.count * 2 + 2 + 4 + 2)
         for output in outputs {

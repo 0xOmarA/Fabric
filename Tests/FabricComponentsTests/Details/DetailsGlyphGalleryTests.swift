@@ -8,7 +8,6 @@ struct DetailsGlyphGalleryTests {
     /// Changing an intrinsic icon side would change the button or text attachment that measures it.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func detailsArtworkKeepsItsIntrinsicSize(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let artwork: [(NSImage, CGSize)] = [
             (DetailsGlyphs.filledLock(height: 18), CGSize(width: 15, height: 18)),
             (DetailsGlyphs.filledLock(height: DetailsGlyphMetrics.valueLock), CGSize(width: 10, height: 12)),
@@ -18,7 +17,6 @@ struct DetailsGlyphGalleryTests {
             (DetailsGlyphs.clock(side: ProfileIdentityLines.clockSide), CGSize(width: 12, height: 12)),
         ]
 
-        // Act
         let rendered = try artwork.map { icon, size in
             try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
                 let view = NSImageView(image: icon)
@@ -27,7 +25,6 @@ struct DetailsGlyphGalleryTests {
             })
         }
 
-        // Assert
         for ((icon, size), bitmap) in zip(artwork, rendered) {
             #expect(icon.isTemplate && icon.size == size)
             #expect(bitmap.pixelsHigh == Int(size.height * 2))

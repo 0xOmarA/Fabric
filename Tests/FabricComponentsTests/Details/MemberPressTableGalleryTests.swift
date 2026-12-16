@@ -8,7 +8,6 @@ struct MemberPressTableGalleryTests {
     /// Pointer-down holds the row, a drag cancels it, and only an in-row release opens it.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func aMemberOpensOnlyOnTheHeldRowsRelease(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let colours = DetailsGalleryPictures.palette(appearance)
         let size = CGSize(width: 380, height: DetailsMemberRowMetrics.height)
         let table = MemberPressTable(frame: CGRect(origin: .zero, size: size))
@@ -55,7 +54,6 @@ struct MemberPressTableGalleryTests {
         let drag = try Self.event(.leftMouseDragged, at: outside)
         let up = try Self.event(.leftMouseUp, at: inside)
 
-        // Act
         let hover = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
             DetailsGalleryPictures.card(plate, size: size, appearance: appearance)
         })
@@ -80,7 +78,6 @@ struct MemberPressTableGalleryTests {
         table.mouseDown(with: down)
         table.mouseUp(with: up)
 
-        // Assert
         #expect(onDown == 0 && actionsOnDown.isEmpty && selectionOnDown == -1)
         #expect(onDrag == nil && drags == [outside] && actionsAfterDrag.isEmpty && actionsAfterReuse.isEmpty)
         #expect(opened == [0] && held == nil && table.selectedRow == 0)

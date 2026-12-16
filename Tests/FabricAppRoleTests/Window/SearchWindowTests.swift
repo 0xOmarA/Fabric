@@ -19,12 +19,10 @@ struct SearchWindowTests {
     /// ⌘F makes the toolbar's field first responder inside the shortcut handler, so twenty keys posted in the same
     /// main-actor turn, with no wait, all reach the field in order.
     @Test func twentyFastKeysAfterCommandFAllReachTheSearchField() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         let window = try #require(open.window.window)
         let keys = Array("abcdefghijklmnopqrst").map(String.init)
 
-        // Act
         open.window.perform(.search)
         for key in keys {
             let event = try #require(
@@ -36,14 +34,12 @@ struct SearchWindowTests {
         let typed = open.window.searchField.field.stringValue
         await open.close()
 
-        // Assert
         #expect(typed == keys.joined())
     }
 
     /// A row's Room details › Search in room scopes the field to that room as ⌘F scopes it to the shown one, leaving the
     /// shown room in place; its Copy › Copy name puts the row's name on the window's pasteboard.
     @Test func aRowsSearchInRoomScopesTheFieldToItAndCopyNameCopiesItsName() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("fabric-test-\(UUID().uuidString)"))
@@ -55,7 +51,6 @@ struct SearchWindowTests {
         let details = try #require(menu.items.first { $0.title == "Room details" }?.submenu)
         let copy = try #require(menu.items.first { $0.title == "Copy" }?.submenu)
 
-        // Act
         let search = try #require(details.items.firstIndex { $0.title == "Search in room" })
         details.performActionForItem(at: search)
         let scoped = open.window.searchField.field.stringValue
@@ -68,7 +63,6 @@ struct SearchWindowTests {
         let byKey = open.window.searchField.field.stringValue
         await open.close()
 
-        // Assert
         #expect(details.items.map(\.title) == ["View room details", "Search in room"])
         #expect(copy.items.map(\.title) == ["Copy name", "Copy link"])
         #expect(scoped.hasPrefix("in:") && scoped == byKey, "\(scoped) \(byKey)")
@@ -80,7 +74,6 @@ struct SearchWindowTests {
     /// account's session shows none of the old account's search. No conversation is shown again, so Back gains no
     /// entry; the field is empty, unscoped and names the account again; the old results are closed.
     @Test func switchingAccountsWithResultsOpenLeavesTheNewAccountAlone() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
         let search = try #require(open.window.search)
@@ -93,7 +86,6 @@ struct SearchWindowTests {
         let visits = open.window.history.entries.count
         let field = open.window.searchField
 
-        // Act
         await open.scene.settled { open.window.show(session: open.session) }
         let entries = open.window.history.entries.count
         let state = (field.field.stringValue, field.field.placeholderString)
@@ -101,7 +93,6 @@ struct SearchWindowTests {
         let isOpen = search.isOpen
         await open.close()
 
-        // Assert
         #expect(entries == visits)
         #expect(state.0 == "")
         #expect(state.1 == "Search \u{2068}fabric.test\u{2069}")
@@ -111,7 +102,6 @@ struct SearchWindowTests {
 
     /// A filter chosen in results searches its named room even while a different room is shown beside it.
     @Test func theRoomFilterNamesTheConversationSearched() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         let firstRoom = try #require(open.rooms.first)
         let otherRoom = try #require(open.rooms.last)
@@ -124,7 +114,6 @@ struct SearchWindowTests {
         await open.scene.settled { page.choose(other.result.record.event) }
         await open.scene.settle { open.session.shownRoom == otherRoom }
 
-        // Act
         await open.scene.settled { page.model.set(.in, to: firstRoom.rawValue) }
         await open.scene.settle { page.cards.map(\.result.record.room) == [firstRoom] }
         let visibleQuery = open.window.searchField.field.stringValue
@@ -133,7 +122,6 @@ struct SearchWindowTests {
         let beside = open.session.shownRoom
         await open.close()
 
-        // Assert
         #expect(visibleQuery.contains("Room 0"))
         #expect(rawScope == [firstRoom.rawValue])
         #expect(results == [firstRoom])
@@ -145,7 +133,6 @@ struct SearchWindowTests {
     /// main timeline with the thread card on the thread (3.8); `ThreadCardNavigationCompositionTests` pins the card's
     /// selection of the reply on that path.
     @Test func threadReplyResultOpensInItsThread() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let root = try EventId("$root:fabric.test")
         let reply = SceneMessage(
@@ -159,7 +146,6 @@ struct SearchWindowTests {
         await open.scene.settle { search.page.cards.count == 1 }
         let card = try #require(search.page.cards.first)
 
-        // Act
         await open.scene.settled { search.page.choose(card.result.record.event) }
         await open.scene.settle { open.session.shownRoom == room }
         let chosen = open.session.shownThread
@@ -170,7 +156,6 @@ struct SearchWindowTests {
         let isOpen = search.isOpen
         await open.close()
 
-        // Assert
         #expect(card.result.record.threadRoot == root)
         #expect(chosen == .thread(root: root))
         #expect(committed.0 == .main)
@@ -186,7 +171,6 @@ struct SearchWindowTests {
     /// 200 pt and the results card and the conversation card cannot both keep 400 beside it, so the chosen conversation
     /// takes the results' place, as below 980 pt, and no pane is squeezed.
     @Test func resultsCardFollowsTheContentAreasWidth() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         let controller = open.window
         let window = try #require(controller.window)
@@ -201,7 +185,6 @@ struct SearchWindowTests {
         Self.resize(window, to: NSSize(width: 1100, height: 900))
         let standard = (search.presenter.host.view.frame.width, Self.expectedWidth(of: controller))
 
-        // Act
         Self.resize(window, to: NSSize(width: 1280, height: 900))
         let wide = (search.presenter.host.view.frame.width, Self.expectedWidth(of: controller))
         Self.resize(window, to: NSSize(width: 1000, height: 800))
@@ -216,7 +199,6 @@ struct SearchWindowTests {
         let listShown = !controller.split.listItem.isCollapsed
         await open.close()
 
-        // Assert
         #expect(abs(standard.0 - standard.1) < 0.5, "\(standard)")
         #expect(abs(wide.0 - wide.1) < 0.5, "\(wide)")
         #expect(wide.1 > standard.1)
@@ -234,7 +216,6 @@ struct SearchWindowTests {
     /// open the list pane is hidden and the results card starts at the rail's edge, the toolbar's field staying where it
     /// was; Escape brings the list pane back at its width. A list pane the person hid before searching stays hidden.
     @Test func resultsTakeTheListPanesPlaceAndGiveItBack() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         let controller = open.window
         let window = try #require(controller.window)
@@ -244,7 +225,6 @@ struct SearchWindowTests {
         let field = controller.toolbar.band.searchField
         let before = (list: controller.split.listItem.viewController.view.frame.width, field: field.convert(field.bounds, to: nil).minX)
 
-        // Act
         await open.scene.settled { search.search(for: "message") }
         await open.scene.settle { !search.page.cards.isEmpty }
         Self.resize(window, to: NSSize(width: 1440, height: 900))
@@ -263,7 +243,6 @@ struct SearchWindowTests {
         let hiddenByPerson = controller.split.listItem.isCollapsed
         await open.close()
 
-        // Assert
         #expect(abs(before.list - MainSplitViewController.listWidth(forWindowWidth: window.frame.width)) < 1, "\(before)")
         #expect(during.hidden)
         #expect(during.cardLeading == FabricMetric[.railWidth], "\(during)")
@@ -276,14 +255,12 @@ struct SearchWindowTests {
     /// The placeholder names the user once another signed-in account is on the same server, read from the registry's
     /// signed-in accounts (not the sessions opened so far), and again whenever the registry changes.
     @Test func searchPlaceholderNamesTheUserWhenAnotherSignedInAccountSharesTheServer() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.commandsSettled()
         let field = open.window.searchField.field
         let alone = field.placeholderString
         let registry = await open.window.signedInUsers()
 
-        // Act
         open.window.signedInUsers = { [AppScene.me, try! UserId("@noor:fabric.test")] }
         open.window.accountsChanged()
         await open.commandsSettled()
@@ -294,7 +271,6 @@ struct SearchWindowTests {
         let elsewhere = field.placeholderString
         await open.close()
 
-        // Assert
         #expect(registry == [AppScene.me])
         #expect(alone == "Search \u{2068}fabric.test\u{2069}")
         #expect(shared == "Search \u{2068}@me:fabric.test\u{2069}")
@@ -304,7 +280,6 @@ struct SearchWindowTests {
     /// A guest is offered "Message @user:server" only for a person it has a direct conversation with: none for Bob,
     /// with whom it has none, and the row for Carol, whose direct conversation the account holds.
     @Test func messageRowIsOfferedToAGuestOnlyWithADirectConversation() async throws {
-        // Arrange
         let carol = try UserId("@carol:fabric.test")
         let direct = try RoomId("!carol-direct:fabric.test")
         let open = try await OpenWindow.launch(rooms: 1, access: .guest) { scene, account in
@@ -313,7 +288,6 @@ struct SearchWindowTests {
         await open.scene.settle { open.session.listModel.content.items.contains { $0.id == direct && $0.directness == .direct } }
         let field = open.window.searchField
 
-        // Act
         Self.type("@bob:fabric.test", into: field)
         await field.settled()
         let bob = Self.messageRow(in: field.driver.panel.content)
@@ -322,7 +296,6 @@ struct SearchWindowTests {
         let withCarol = Self.messageRow(in: field.driver.panel.content)
         await open.close()
 
-        // Assert
         #expect(bob == nil)
         #expect(withCarol == carol)
     }
@@ -385,7 +358,6 @@ struct SearchWindowTests {
 
     /// The window's Find in Conversation command submits an in: query to the results page.
     @Test func findInConversationSearchesTheShownConversationOnly() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         let room = try #require(open.rooms.first)
         await open.scene.settled { open.session.show(room, anchor: .liveEnd, thread: .main) }
@@ -393,7 +365,6 @@ struct SearchWindowTests {
         let field = open.window.searchField
         let page = try #require(open.window.search?.page)
 
-        // Act
         await open.scene.settled {
             open.window.findInConversation()
             Self.type(field.field.stringValue + "message", into: field)
@@ -403,7 +374,6 @@ struct SearchWindowTests {
         let rooms = Set(page.cards.map(\.result.record.room))
         await open.close()
 
-        // Assert
         #expect(rooms == [room])
     }
 }

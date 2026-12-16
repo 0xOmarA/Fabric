@@ -12,7 +12,6 @@ import Testing
 struct ServerSupportSheetTests {
     /// The read holds C38's skeleton until 150 ms and keeps two contacts with the page.
     @Test func loadedDirectoryOffersEveryUsableContactAndDoesNotOpenItsPageAutomatically() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let admin = try UserId("@admin:example.org")
         let contacts = [
@@ -24,7 +23,6 @@ struct ServerSupportSheetTests {
         let fixture = Fixture(time: time, responses: [.success(document)])
         let sheet = fixture.model(restriction: .suspended)
 
-        // Act
         sheet.refresh()
         await time.advance(by: .milliseconds(149))
         let before = sheet.phase
@@ -37,7 +35,6 @@ struct ServerSupportSheetTests {
         sheet.email("outside@example.org")
         sheet.contact(admin)
 
-        // Assert
         #expect(before == .waiting && due == .loading && sheet.phase == .results)
         #expect(sheet.listing?.contacts == contacts)
         #expect(sheet.listing?.pageURL?.absoluteString == page)
@@ -48,7 +45,6 @@ struct ServerSupportSheetTests {
 
     /// Offline uses the last usable document until a 404 clears it, and another failure remains retryable.
     @Test func retriesUseTheCachedContactsOnlyForOfflineAndDropThemOn404() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let admin = try UserId("@admin:example.org")
         let cached = ServerSupportListing(ServerSupport(
@@ -60,7 +56,6 @@ struct ServerSupportSheetTests {
         ])
         let sheet = fixture.model(restriction: .locked, cached: cached)
 
-        // Act
         var states: [SupportDirectoryPhase] = []
         var listings: [ServerSupportListing?] = []
         for _ in 0..<4 {
@@ -72,7 +67,6 @@ struct ServerSupportSheetTests {
             sheet.openPage()
         }
 
-        // Assert
         #expect(states == [.offlineCached, .empty, .offlineEmpty, .failed])
         #expect(listings == [cached, nil, nil, nil])
         #expect(fixture.reports == [.unknown, .absent, .unknown, .unknown])
@@ -81,18 +75,15 @@ struct ServerSupportSheetTests {
 
     /// A non-HTTPS value remains visible as text and never becomes an account offer or opens a browser.
     @Test func unsupportedPageIsOnlyAnAddressToRead() async {
-        // Arrange
         let time = ManualTimeSource()
         let page = "http://support.example.org/help"
         let fixture = Fixture(time: time, responses: [.success(ServerSupport(contacts: [], page: page))])
         let sheet = fixture.model(restriction: .locked)
 
-        // Act
         sheet.refresh()
         await time.advance(by: .seconds(1))
         sheet.openPage()
 
-        // Assert
         #expect(sheet.phase == .results && sheet.listing?.page == page && sheet.listing?.pageURL == nil)
         #expect(fixture.reports == [.absent] && fixture.opened.isEmpty)
     }

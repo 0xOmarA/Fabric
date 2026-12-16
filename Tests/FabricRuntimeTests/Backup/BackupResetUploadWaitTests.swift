@@ -29,7 +29,6 @@ struct BackupResetUploadWaitTests {
     /// `backupDisabled` before it creates one: the server keeps only the old version, current, with its key in secret
     /// storage as it was, and the action behind it runs to its end in the same round.
     @Test func resetStartedWithBackupTurnedOffEndsBeforeCreatingAVersionAndFreesTheSecurityLane() async throws {
-        // Arrange
         let unit = try await IdentityResetUnit.make()
         let recoveryKey = try await unit.establishIdentity()
         try await unit.enableBackup(recoveryKey)
@@ -44,13 +43,11 @@ struct BackupResetUploadWaitTests {
         let resetWatch = await engine.watch(reset)
         let disableWatch = await engine.watch(disable)
 
-        // Act
         _ = try await engine.runUntilQuiescent()
         let resetEnd = resetWatch.settled
         let disableEnd = disableWatch.settled
         await engine.stop()
 
-        // Assert
         #expect(resetEnd == .failed(.preconditionFailed))
         #expect(try await unit.status(reset) == .ended(.backupDisabled))
         #expect(disableEnd == .succeeded)
@@ -70,7 +67,6 @@ struct BackupResetUploadWaitTests {
     /// is the server's current one again, its key in secret storage is as it was, and the action behind the reset runs to
     /// its end in the same round.
     @Test func resetWaitingForUploadsEndsOnceAnotherDeviceTurnsBackupOff() async throws {
-        // Arrange
         let unit = try await IdentityResetUnit.make()
         let recoveryKey = try await unit.establishIdentity()
         try await unit.enableBackup(recoveryKey)
@@ -88,14 +84,12 @@ struct BackupResetUploadWaitTests {
         _ = try await engine.runUntilQuiescent()
         let disableBehindTheReset = disableWatch.settled
 
-        // Act
         try await unit.applyKeyBackupPreference(enabled: false)
         _ = try await engine.runUntilQuiescent()
         let resetEnd = resetWatch.settled
         let disableEnd = disableWatch.settled
         await engine.stop()
 
-        // Assert
         #expect(waiting.runningStep == 8)
         #expect(versionsWhileWaiting.count == 2)
         #expect(disableBehindTheReset == nil)
@@ -121,7 +115,6 @@ struct BackupResetUploadWaitTests {
     /// which one happens is a race the test does not control (counting the uploads failed about once in 30 runs), so it
     /// asserts where every upload went, and that a drain once everything settled uploads nothing more.
     @Test func resetWaitingForUploadsEndsOnceTheUploadFindsTheNewVersionDeleted() async throws {
-        // Arrange
         let unit = try await IdentityResetUnit.make()
         let recoveryKey = try await unit.establishIdentity()
         try await unit.enableBackup(recoveryKey)
@@ -139,7 +132,6 @@ struct BackupResetUploadWaitTests {
         let disableBehindTheReset = disableWatch.settled
         let deleted = try unit.server.deleteBackupAsOtherDevice()
 
-        // Act
         try await unit.drainUploads()
         _ = try await engine.runUntilQuiescent()
         let resetEnd = resetWatch.settled
@@ -149,7 +141,6 @@ struct BackupResetUploadWaitTests {
         _ = try await engine.runUntilQuiescent()
         await engine.stop()
 
-        // Assert
         let oldID = try BackupVersionID(old)
         let recorded = try await unit.read { snapshot throws(StoreFailure) in try BackupProgressRows.isCurrent(oldID, in: snapshot) }
         let deletes = unit.server.home.count(matching: RequestPattern(.delete, pathPrefix: "/_matrix/client/v3/room_keys/version/"))
@@ -176,7 +167,6 @@ struct BackupResetUploadWaitTests {
     /// that: nothing uploads to the reset's version any more, so the reset ends `backupVersionChanged` without storing its
     /// key, and the action behind it runs to its end in the same round.
     @Test func resetWaitingForUploadsEndsOnceAnotherDeviceReplacesTheNewVersion() async throws {
-        // Arrange
         let unit = try await IdentityResetUnit.make()
         let recoveryKey = try await unit.establishIdentity()
         try await unit.enableBackup(recoveryKey)
@@ -192,7 +182,6 @@ struct BackupResetUploadWaitTests {
         _ = try await engine.runUntilQuiescent()
         let disableBehindTheReset = disableWatch.settled
 
-        // Act
         let replacement = try unit.server.replaceBackupAsOtherDevice()
         try await unit.requestBackupVersionRead()
         _ = try await engine.runUntilQuiescent()
@@ -200,7 +189,6 @@ struct BackupResetUploadWaitTests {
         let disableEnd = disableWatch.settled
         await engine.stop()
 
-        // Assert
         let replacementID = try BackupVersionID(replacement)
         let recorded = try await unit.read { snapshot throws(StoreFailure) in try BackupProgressRows.isCurrent(replacementID, in: snapshot) }
         #expect(waiting.runningStep == 8)
@@ -220,7 +208,6 @@ struct BackupResetUploadWaitTests {
     /// check before the key step reads the server's version, finds the other device's, and ends the reset
     /// `backupVersionChanged`: the key in `m.megolm_backup.v1` stays as it was and no version is deleted.
     @Test func resetEndsBeforeItsKeyStepWhenTheServerHoldsAnotherVersionOnceTheUploadsDrained() async throws {
-        // Arrange
         let unit = try await IdentityResetUnit.make()
         let recoveryKey = try await unit.establishIdentity()
         try await unit.enableBackup(recoveryKey)
@@ -232,14 +219,12 @@ struct BackupResetUploadWaitTests {
         _ = try await engine.runUntilQuiescent()
         let waiting = try await unit.status(reset)
 
-        // Act
         let replacement = try unit.server.replaceBackupAsOtherDevice()
         try await unit.recordPlantedSessionsUploaded(2)
         _ = try await engine.runUntilQuiescent()
         let resetEnd = resetWatch.settled
         await engine.stop()
 
-        // Assert
         let deletes = unit.server.home.count(matching: RequestPattern(.delete, pathPrefix: "/_matrix/client/v3/room_keys/version/"))
         #expect(waiting.runningStep == 8)
         #expect(resetEnd == .failed(.preconditionFailed))

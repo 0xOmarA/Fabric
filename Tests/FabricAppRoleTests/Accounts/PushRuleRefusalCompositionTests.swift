@@ -28,7 +28,6 @@ struct PushRuleRefusalCompositionTests {
     /// The refusal is the change's answer, the room keeps its setting, and the same change made again goes out and is
     /// taken, leaving no failed edit behind.
     @Test func aRefusedRuleChangeIsSaidAndTheNextChangeOfTheRuleGoesOut() async throws {
-        // Arrange
         let room = RoomNotificationsCompositionTests.room
         let rules = RoomNotificationsCompositionTests.rulesPath
         let override = RoomNotificationsCompositionTests.overridePath
@@ -44,7 +43,6 @@ struct PushRuleRefusalCompositionTests {
         await open.waitUntilOwned()
         let notifications = open.session.surface.notifications
 
-        // Act
         let refused = await open.scene.settled { await notifications.apply(.mute, to: room) }
         let afterRefusal = try await notifications.state(of: room)
         open.scene.transport.answer(.get, rules, status: 200, body: after, onceStarted: .put, override)
@@ -59,7 +57,6 @@ struct PushRuleRefusalCompositionTests {
         let footerRefusals = open.session.health.tiers.lines.filter { if case .changeNotSaved = $0 { true } else { false } }
         await open.close()
 
-        // Assert
         #expect(refused == .failed(.connection(.refused(.forbidden))))
         #expect(afterRefusal.setting == .defaultSetting)
         #expect(again == .applied)

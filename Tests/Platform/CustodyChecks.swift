@@ -34,13 +34,11 @@ extension PlatformChecks {
         /// 0, as `CustodyMirror` writes the watermark), before and after a rebuild, and the UI role still reads it
         /// afterwards.
         @Test(.mayShowAKeychainDialog, .registersABackgroundItem, .takesFocus) func headlessRoleUpdatesAppKeychainItemSilently() async throws {
-            // Arrange
             let facts = try FactRecord("EI-K12-update")
             let earlier = try facts.note("dialogsAlreadyShown", driver.systemDialogs())
             let roles = try await bundle.startBothRoles()
             let created = try await bundle.perform("keychain", on: .app, argument: "create")
 
-            // Act
             let before = try await bundle.perform("keychain", on: .agent, argument: "update")
             try facts.note("before", before.values["status"])
             let restarted = try await bundle.rebuildAndRestart(after: roles)
@@ -51,7 +49,6 @@ extension PlatformChecks {
             let dialogs = try facts.note("dialogs", driver.systemDialogs().appeared(since: earlier))
             try facts.finish()
 
-            // Assert
             #expect(try created.value("status") == "0")
             #expect(before.pid == roles.agent.pid)
             #expect(after.pid == restarted.agent.pid)
@@ -67,7 +64,6 @@ extension PlatformChecks {
         /// LaunchServices whatever it shows. No Keychain dialog may stay on screen once a blocked write was terminated,
         /// because nobody is there to answer it.
         @Test(.mayShowAKeychainDialog, .takesFocus) func shellLaunchedProcessReadsButTestsWriteThroughLaunchServices() async throws {
-            // Arrange
             let facts = try FactRecord("EI-K13")
             let earlier = try facts.note("dialogsAlreadyShown", driver.systemDialogs())
             try bundle.openInterface()
@@ -76,7 +72,6 @@ extension PlatformChecks {
             _ = try await bundle.perform("quit", on: .app)
             let shell = String(getpid())
 
-            // Act
             let shellRead = try bundle.runFromShell("keychain-read")
             let readRecord = try await Self.oneShot(bundle, "keychain-read", parent: shell)
             try facts.note("shellRead", readRecord.values["status"])
@@ -92,7 +87,6 @@ extension PlatformChecks {
             try facts.note("launchServicesWrite", servicesWrite.values["status"])
             try facts.finish()
 
-            // Assert
             #expect(interface.role == .app)
             #expect(try created.value("status") == "0")
             #expect(shellRead.status == 0)
@@ -107,19 +101,16 @@ extension PlatformChecks {
         /// that draws Keychain alerts such as a missing keychain) is listed by the driver's dialog census as a window
         /// that was not there before, with the notice's text, and is gone from it once cancelled.
         @Test(.showsSystemNotificationUI, .takesFocus) func dialogCensusListsANoticeUserNotificationCenterShows() throws {
-            // Arrange
             let facts = try FactRecord("EI-dialog-census")
             let header = "Fabric platform check \(UUID().uuidString.prefix(8))"
             let earlier = try driver.systemDialogs()
 
-            // Act
             let notice = try SystemNotice(header: header)
             let shown = try facts.note("shown", Self.dialogs(driver, since: earlier) { !$0.isEmpty })
             notice.cancel()
             let afterCancel = try facts.note("afterCancel", Self.dialogs(driver, since: earlier) { $0.isEmpty })
             try facts.finish()
 
-            // Assert
             #expect(shown.contains { $0.ownerName == "UserNotificationCenter" && $0.texts.contains(header) })
             #expect(afterCancel.isEmpty)
         }

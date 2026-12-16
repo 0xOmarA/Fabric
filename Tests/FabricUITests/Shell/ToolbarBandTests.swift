@@ -27,21 +27,18 @@ struct ToolbarBandTests {
     /// Search uses two thirds of the space after reserving the trailing controls and stops growing at 1,000 pt.
     /// The filter button is the field's sibling so it can track the live editor when it expands.
     @Test func bandPlacesItsControlsAsSlacksTitleBar() {
-        // Arrange
         let (wide, wideWindow) = Self.band(windowWidth: 1_440, contentLeading: 332)
         let (collapsed, collapsedWindow) = Self.band(windowWidth: 1_440, contentLeading: 72)
         let (narrow, narrowWindow) = Self.band(windowWidth: 760, contentLeading: 332)
         let (widest, widestWindow) = Self.band(windowWidth: 1_800, contentLeading: 332)
         let (capped, cappedWindow) = Self.band(windowWidth: 2_400, contentLeading: 332)
 
-        // Act
         let field = wide.searchField.frame
         let forwardCentre = wide.forward.frame.midX
         let backCentre = wide.back.frame.midX
         let collapsedField = collapsed.searchField.frame
         let collapsedBack = collapsed.back.frame
 
-        // Assert
         #expect(field == CGRect(x: 332, y: 0, width: 687, height: 28))
         #expect(wide.historyMenu.frame == CGRect(x: 297, y: 1, width: 26, height: 26))
         #expect(forwardCentre == 278)
@@ -61,14 +58,11 @@ struct ToolbarBandTests {
 
     /// The field follows the conversation's leading edge as the list pane is dragged, and Back and Forward follow it.
     @Test func searchFieldFollowsTheListPane() {
-        // Arrange
         let (band, window) = Self.band(windowWidth: 1_440, contentLeading: 332)
 
-        // Act
         band.contentLeading = 420
         band.layoutSubtreeIfNeeded()
 
-        // Assert
         #expect(band.searchField.frame.minX == 420)
         #expect(band.forward.frame.midX == 366)
         #expect(band.historyMenu.frame.midX == 398)
@@ -80,7 +74,6 @@ struct ToolbarBandTests {
     /// keeps 98 pt, ending 8 pt before Help from the floor of the arrows and History, and Back, Forward and History stay
     /// before it, inside the band.
     @Test func narrowBandKeepsTheSearchField() {
-        // Arrange
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1_440, height: 200), styleMask: [.borderless], backing: .buffered, defer: true)
         let band = ToolbarBandView()
         band.frame = CGRect(x: 78, y: 0, width: 240, height: 28)
@@ -88,10 +81,8 @@ struct ToolbarBandTests {
         band.contentLeading = 332
         band.windowWidth = 1_440
 
-        // Act
         band.layoutSubtreeIfNeeded()
 
-        // Assert
         let field = band.searchField.frame
         #expect(abs(field.width - 98) < 0.01, "\(field)")
         #expect(abs(field.maxX - 204) < 0.01, "\(field)")
@@ -105,7 +96,6 @@ struct ToolbarBandTests {
     /// edge, after the magnifier, one line high and centred on the field's 28 pt, ending before the clear button; never
     /// over the whole field, where the query would cover the magnifier at the field's top corner.
     @Test func typedQueryStartsWhereThePlaceholderDoes() throws {
-        // Arrange
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1_440, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         let band = ToolbarBandView()
@@ -118,14 +108,12 @@ struct ToolbarBandTests {
         field.placeholderString = "Search example.org"
         let placeholder = try #require((field.cell as? NSSearchFieldCell)?.searchTextRect(forBounds: field.bounds))
 
-        // Act
         window.makeFirstResponder(field)
         field.stringValue = "glass"
         let editor = try #require(field.currentEditor())
         let frame = editor.convert(editor.bounds, to: field)
         window.close()
 
-        // Assert
         #expect(frame.minX == placeholder.minX, "\(frame) against \(placeholder)")
         #expect(placeholder.minX == BandSearchField.textInset)
         #expect(abs(frame.midY - field.bounds.midY) <= 0.5, "\(frame)")
@@ -140,14 +128,12 @@ struct ToolbarBandTests {
     /// field must also be measured over the window colour at the button.
     @Test func clearCrossIsLightOnTheBandField() throws {
         for appearance in [DesignAppearance.light, .dark] {
-            // Arrange
             let (band, window) = Self.band(windowWidth: 1_440, contentLeading: 332)
             band.appearance = NSAppearance(named: appearance.name)
             let painter = FieldPainter(theme: .current, size: FieldPainter.referenceSize, conditions: FieldConditions(appearance: appearance))
             let point = CGPoint(x: band.searchField.frame.maxX - 14, y: band.searchField.frame.midY)
             let field = FabricColor.resolved(.bandSearchFill, in: appearance).over(painter.colour(at: point))
 
-            // Act
             band.searchField.stringValue = "glass"
             let cross = try #require((band.searchField.cell as? NSSearchFieldCell)?.cancelButtonCell?.image)
             let onBlack = try #require(Self.drawn(cross, over: SRGBValue(red: 0, green: 0, blue: 0)))
@@ -155,7 +141,6 @@ struct ToolbarBandTests {
             let onField = try #require(Self.drawn(cross, over: field))
             withExtendedLifetime(window) {}
 
-            // Assert
             let fullest = try #require(Self.lightestPoint(in: onBlack))
             let black = try #require(Self.colour(in: onBlack, at: fullest))
             let white = try #require(Self.colour(in: onWhite, at: fullest))
@@ -225,16 +210,13 @@ struct ToolbarBandTests {
     /// centres sit 22, 54 and 86 pt after it, and Back's arrow points right, to where the person came from: its tallest column of ink,
     /// the arrowhead, is in its right half, where a left-to-right band's is in its left half.
     @Test func bandMirrorsForRightToLeft() throws {
-        // Arrange
         let (mirrored, window) = Self.band(windowWidth: 1_440, contentLeading: 332, direction: .rightToLeft)
         let (plain, plainWindow) = Self.band(windowWidth: 1_440, contentLeading: 332)
 
-        // Act
         let field = mirrored.searchField.frame
         let mirroredHead = try Self.arrowheadSide(of: mirrored.back)
         let plainHead = try Self.arrowheadSide(of: plain.back)
 
-        // Assert
         #expect(field == CGRect(x: 421, y: 0, width: 687, height: 28))
         #expect(mirrored.historyMenu.frame.midX == 1_130)
         #expect(mirrored.forward.frame.midX == 1_162)
@@ -250,13 +232,11 @@ struct ToolbarBandTests {
     /// the clear button 6 pt from the left edge; left to right the same places from the other side. A field that kept the
     /// magnifier at its left end while the text aligned right left about 450 pt of empty field between the two.
     @Test func searchFieldMirrorsForRightToLeft() throws {
-        // Arrange
         let (mirrored, window) = Self.band(windowWidth: 1_440, contentLeading: 332, direction: .rightToLeft)
         let (plain, plainWindow) = Self.band(windowWidth: 1_440, contentLeading: 332)
         mirrored.searchField.placeholderString = "Search example.org"
         let glyph = try #require(FabricSymbol.image(BandSearchField.glyph)).size
 
-        // Act
         let field = mirrored.searchField
         let width = field.bounds.width
         let cell = try #require(field.cell as? NSSearchFieldCell)
@@ -269,7 +249,6 @@ struct ToolbarBandTests {
         let placeholder = try #require(field.placeholderAttributedString)
         let paragraph = ViewTreeIsland.paragraphStyle(of: placeholder)
 
-        // Assert
         #expect(width == plain.searchField.bounds.width && width == 687)
         #expect(magnifier.maxX == width - BandSearchField.glyphInset && magnifier.width == glyph.width, "\(magnifier)")
         #expect(text.maxX == width - BandSearchField.textInset && text.minX == 26, "\(text)")
@@ -306,13 +285,10 @@ struct ToolbarBandTests {
     /// Nothing in the band is glass or bezelled: the arrows and Help are plain glyph buttons, a disabled arrow draws at
     /// 42 percent, and the field draws Slack's flat fill with no bezel.
     @Test func bandControlsArePlain() {
-        // Arrange
         let (band, window) = Self.band(windowWidth: 1_440, contentLeading: 332)
 
-        // Act
         band.forward.isEnabled = false
 
-        // Assert
         #expect([band.back, band.forward, band.help].allSatisfy { !$0.isBordered })
         #expect(band.forward.alphaValue == 0.42)
         #expect(band.back.alphaValue == 1)
@@ -327,7 +303,6 @@ struct ToolbarBandTests {
     /// edge (owner/02: x 1096 to 1113 of 1126), and the search field filled with `bandSearchFill`, its magnifier's ink
     /// 9 pt and its placeholder's 31.5 pt from its leading edge.
     @Test func bandInkMatchesSlacksTitleBar() throws {
-        // Arrange
         let field = SRGBValue(hex: 0x4A154B)
         let host = SurfaceHost(colour: field, size: CGSize(width: 1_440, height: 28))
         host.appearance = NSAppearance(named: .aqua)
@@ -339,7 +314,6 @@ struct ToolbarBandTests {
         band.searchField.placeholderString = "Search example.org"
         band.layoutSubtreeIfNeeded()
 
-        // Act
         let grid = try PixelGrid(GalleryRenderer.bitmap(of: host))
         let fill = FabricColor.resolved(.bandSearchFill, in: .light)
         func runs(over background: SRGBValue, from start: CGFloat, to end: CGFloat) -> [ClosedRange<CGFloat>] {
@@ -359,7 +333,6 @@ struct ToolbarBandTests {
         let search = band.searchField.frame
         let inField = runs(over: fill, from: search.minX + 1, to: search.minX + 120)
 
-        // Assert
         #expect(grid[x: Int(search.midX * 2), y: 4].deltaE(to: fill) < 1.5, "\(String(grid[x: Int(search.midX * 2), y: 4].hex, radix: 16))")
         #expect(help.count == 1 && abs((help[0].upperBound - help[0].lowerBound) - 18) <= 0.5, "\(help)")
         #expect(help.count == 1 && abs((help[0].lowerBound + help[0].upperBound) / 2 - (1_440 - 21)) <= 0.5, "\(help)")

@@ -17,13 +17,10 @@ import Testing
 struct SetupFlowControllerTests {
     /// An accountless first page has no dismissal and leaves the empty sign-in available on Escape.
     @Test func accountlessEntryHasNoEscapeAction() {
-        // Arrange
         let flow = SetupFlowHarness(ScriptedSignInBackend.Script())
 
-        // Act
         flow.controller.cancelOperation(nil)
 
-        // Assert
         #expect(flow.controller.model.state == .askingServer(nil))
         #expect(flow.controller.pageView.page.footer.leading == nil)
         #expect(flow.backend.calls.isEmpty)
@@ -47,14 +44,12 @@ struct SetupFlowControllerTests {
     /// Typing into step 1 changes the page on the first character, and every later character still reaches the same field, which stays in the window being edited; the method page's account field keeps its
     /// editing too when the text starts reading as a number and the region pop-up appears under it.
     @Test func typingKeepsTheFieldBeingEdited() async throws {
-        // Arrange
         var script = ScriptedSignInBackend.Script()
         script.discovery = { _ in .ready(Self.passwordServer) }
         let flow = SetupFlowHarness(script)
         let server = try #require(flow.controller.pageView.field(.server))
         let continuesBefore = flow.controller.pageView.page.footer.trailing?.isEnabled
 
-        // Act
         try flow.type("example.org", into: .server)
         let serverEditor = server.currentEditor()
         let serverFocused = flow.window.firstResponder === serverEditor
@@ -63,7 +58,6 @@ struct SetupFlowControllerTests {
         try flow.type("0770", into: .account)
         let account = try #require(flow.controller.pageView.field(.account))
 
-        // Assert
         #expect(continuesBefore == true)
         #expect(server.stringValue == "example.org")
         #expect(serverEditor != nil)
@@ -77,7 +71,6 @@ struct SetupFlowControllerTests {
     /// With no region on the Mac the pop-up offers every country under "Choose a Country or Region", and a number is not
     /// sent; choosing France sends the number as dialled from France.
     @Test func regionPopUpChoosesWhereANumberIsDialledFrom() async throws {
-        // Arrange
         var script = ScriptedSignInBackend.Script()
         script.discovery = { _ in .ready(Self.passwordServer) }
         let flow = SetupFlowHarness(script, region: nil)
@@ -90,13 +83,11 @@ struct SetupFlowControllerTests {
         let refused = flow.model.state
         let france = try #require(popUp.itemArray.first { $0.representedObject as? String == "FR" })
 
-        // Act
         popUp.select(france)
         popUp.sendAction(popUp.action, to: popUp.target)
         flow.controller.perform(.signInWithPassword)
         await flow.settle()
 
-        // Assert
         #expect(unchosen == SetupCopy.chooseRegion)
         #expect(popUp.numberOfItems > 200)
         guard case .choosing(_, .phoneRegionNeeded) = refused else {
@@ -112,7 +103,6 @@ struct SetupFlowControllerTests {
     /// Try Again repeats the attempt that failed: the password sign-in whose request found the server down, and the
     /// device grant whose code expired.
     @Test func tryAgainRepeatsTheAttemptThatFailed() async throws {
-        // Arrange
         let profile = try AuthFixtures.oauthProfile(createsAccounts: false, deviceGrant: true, legacy: [LoginFlow(type: .password)])
         var script = ScriptedSignInBackend.Script()
         script.discovery = { _ in .ready(profile) }
@@ -126,7 +116,6 @@ struct SetupFlowControllerTests {
         await flow.settle()
         let passwordNotice = flow.controller.pageView.page.notice
 
-        // Act
         flow.controller.perform(.tryAgain)
         await flow.settle()
         flow.controller.perform(.signInWithAnotherDevice)
@@ -135,7 +124,6 @@ struct SetupFlowControllerTests {
         flow.controller.perform(.tryAgain)
         await flow.settle()
 
-        // Assert
         let tryAgain = [SetupLink(SetupCopy.tryAgain, action: .tryAgain)]
         #expect(passwordNotice == .weather(AuthCopy.notice(.connection(.serverUnavailable)), tryAgain))
         #expect(grantNotice == .weather(AuthCopy.notice(.codeExpired), tryAgain))
@@ -148,7 +136,6 @@ struct SetupFlowControllerTests {
     /// the caret where it was, and to the password after "The account or password is incorrect.", its text selected so
     /// what is typed next replaces it (3.22.13).
     @Test func focusComesBackWhenARequestFails() async throws {
-        // Arrange
         let typo = try ServerName("exmaple.org")
         let unshared = try ServerName("example.net")
         var script = ScriptedSignInBackend.Script()
@@ -169,7 +156,6 @@ struct SetupFlowControllerTests {
         try wrong.type("noor", into: .account)
         try wrong.type("secret", into: .password)
 
-        // Act
         missing.controller.perform(.submitServer)
         callout.controller.perform(.submitServer)
         wrong.controller.perform(.signInWithPassword)
@@ -185,7 +171,6 @@ struct SetupFlowControllerTests {
         let selected = password.currentEditor()?.selectedRange
         try SetupFlowHarness.type("t", into: password, laying: wrong.controller.view)
 
-        // Assert
         #expect(busy == [true, true, true])
         #expect(busyEditors.allSatisfy { $0 == nil }, "a busy page left a field being edited")
         #expect(missing.controller.pageView.page.notice == .weather(SetupCopy.noServer("exmaple.org"), []))
@@ -204,7 +189,6 @@ struct SetupFlowControllerTests {
     /// window, never recalculates its key-view loop and whose method page made both fields after the window existed, so
     /// neither is in the window's loop.
     @Test func tabMovesBetweenTheFieldsTheWindowNeverLooped() async throws {
-        // Arrange
         var script = ScriptedSignInBackend.Script()
         script.discovery = { _ in .ready(Self.passwordServer) }
         let flow = SetupFlowHarness(script)
@@ -213,7 +197,6 @@ struct SetupFlowControllerTests {
         let account = try #require(flow.controller.pageView.field(.account))
         let password = try #require(flow.controller.pageView.field(.password))
 
-        // Act
         let looping = flow.window.autorecalculatesKeyViewLoop
         try #require(account.currentEditor() as? NSTextView).doCommand(by: #selector(NSResponder.insertTab(_:)))
         let afterTab = flow.window.firstResponder
@@ -221,7 +204,6 @@ struct SetupFlowControllerTests {
         try #require(passwordEditor as? NSTextView).doCommand(by: #selector(NSResponder.insertBacktab(_:)))
         let afterBacktab = flow.window.firstResponder
 
-        // Assert
         #expect(!looping)
         #expect(passwordEditor != nil && afterTab === passwordEditor, "Tab left the focus on \(String(describing: afterTab))")
         #expect(account.currentEditor() != nil && afterBacktab === account.currentEditor(), "Shift-Tab left the focus on \(String(describing: afterBacktab))")
@@ -231,7 +213,6 @@ struct SetupFlowControllerTests {
     /// Step 1's Continue stays pressable over the empty field, as Slack's sign-in button does (`states/001`, `states/002`):
     /// pressing it looks nothing up and says what to enter, with the field still being edited.
     @Test func continueOverTheEmptyServerFieldSaysWhatToEnter() async throws {
-        // Arrange
         var script = ScriptedSignInBackend.Script()
         script.discovery = { _ in .ready(Self.passwordServer) }
         let flow = SetupFlowHarness(script)
@@ -239,11 +220,9 @@ struct SetupFlowControllerTests {
         flow.window.makeFirstResponder(server)
         let pressable = flow.controller.pageView.trailingButton?.isEnabled
 
-        // Act
         flow.controller.pageView.trailingButton?.performClick(nil)
         await flow.settle()
 
-        // Assert
         #expect(pressable == true)
         #expect(flow.controller.pageView.page.notice == .weather(AuthCopy.serverProblem(.entry(.empty)), []))
         #expect(flow.backend.calls.isEmpty, "\(flow.backend.calls)")
@@ -254,7 +233,6 @@ struct SetupFlowControllerTests {
     /// empty password it sends nothing and refuses the field with "Enter your password.", which goes when the user types
     /// into it; the account field, when the page has one, is asked for first.
     @Test func continueOverAnEmptyPasswordAsksForIt() async throws {
-        // Arrange
         var script = ScriptedSignInBackend.Script()
         script.discovery = { _ in .ready(Self.passwordServer) }
         let flow = SetupFlowHarness(script)
@@ -262,7 +240,6 @@ struct SetupFlowControllerTests {
         let pressable = flow.controller.pageView.trailingButton?.isEnabled
         let callsBefore = flow.backend.calls
 
-        // Act
         flow.controller.perform(.signInWithPassword)
         let noAccount = flow.controller.pageView.page
         try flow.type("noor", into: .account)
@@ -271,7 +248,6 @@ struct SetupFlowControllerTests {
         try flow.type("s", into: .password)
         let typing = flow.controller.pageView.page
 
-        // Assert
         #expect(pressable == true)
         #expect(noAccount.notice == .refusal(SetupCopy.enterAccount) && noAccount.refusedField == .account, "\(String(describing: noAccount.notice))")
         #expect(noPassword.notice == .refusal(SetupCopy.enterPassword) && noPassword.refusedField == .password, "\(String(describing: noPassword.notice))")
@@ -282,7 +258,6 @@ struct SetupFlowControllerTests {
     /// Use a Sign-In Code…'s Continue stays pressable over the empty field (Slack's sign-in button, `states/003`): pressed
     /// there it sends nothing and refuses the field with "Enter the sign-in code.", which goes when the user types.
     @Test func signInCodeContinueOverAnEmptyFieldAsksForIt() async throws {
-        // Arrange
         var script = ScriptedSignInBackend.Script()
         script.discovery = { _ in .ready(AuthFixtures.legacyProfile([LoginFlow(type: .password), LoginFlow(type: .token, getLoginToken: true)])) }
         let flow = SetupFlowHarness(script)
@@ -291,13 +266,11 @@ struct SetupFlowControllerTests {
         let pressable = flow.controller.pageView.trailingButton?.isEnabled
         let callsBefore = flow.backend.calls
 
-        // Act
         flow.controller.perform(.submitSignInCode)
         let refused = flow.controller.pageView.page
         try flow.type("4", into: .signInCode)
         let typing = flow.controller.pageView.page
 
-        // Assert
         #expect(pressable == true)
         #expect(refused.notice == .refusal(SetupCopy.enterSignInCode) && refused.refusedField == .signInCode, "\(String(describing: refused.notice))")
         #expect(typing.notice == nil, "\(String(describing: typing.notice))")
@@ -308,7 +281,6 @@ struct SetupFlowControllerTests {
     /// nothing and refuses the address field; over an empty new password it changes nothing and refuses the new
     /// password's field, under that field rather than at the page's foot.
     @Test func resetContinueOverEmptyFieldsAsksForThem() async throws {
-        // Arrange
         let link = ThreePidValidation(sid: "sid-1", clientSecret: "secret", submitURL: nil)
         var script = ScriptedSignInBackend.Script()
         script.discovery = { _ in .ready(Self.passwordServer) }
@@ -318,7 +290,6 @@ struct SetupFlowControllerTests {
         flow.controller.perform(.forgotPassword)
         let contactPressable = flow.controller.pageView.trailingButton?.isEnabled
 
-        // Act
         flow.controller.perform(.requestReset)
         let noAddress = flow.controller.pageView.page
         let requestsAfterEmpty = flow.backend.calls.filter { if case .resetRequest = $0 { true } else { false } }.count
@@ -333,7 +304,6 @@ struct SetupFlowControllerTests {
         await flow.settle()
         let noPassword = flow.controller.pageView.page
 
-        // Assert
         #expect(contactPressable == true)
         #expect(noAddress.notice == .refusal(SetupCopy.enterEmail) && noAddress.refusedField == .resetContact, "\(String(describing: noAddress.notice))")
         #expect(requestsAfterEmpty == 0)
@@ -346,7 +316,6 @@ struct SetupFlowControllerTests {
     /// The texted code's Continue stays pressable over the empty field: pressed there it sends no code and refuses the
     /// field with "Enter the code.".
     @Test func resetCodeContinueOverAnEmptyFieldAsksForIt() async throws {
-        // Arrange
         let texted = ThreePidValidation(sid: "sid-2", clientSecret: "secret", submitURL: try EndpointURL("https://example.org/submit"))
         var script = ScriptedSignInBackend.Script()
         script.discovery = { _ in .ready(Self.passwordServer) }
@@ -359,12 +328,10 @@ struct SetupFlowControllerTests {
         await flow.settle()
         let pressable = flow.controller.pageView.trailingButton?.isEnabled
 
-        // Act
         flow.controller.perform(.submitResetCode)
         await flow.settle()
         let refused = flow.controller.pageView.page
 
-        // Assert
         #expect(refused.title == SetupCopy.enterTheCode)
         #expect(pressable == true)
         #expect(refused.notice == .refusal(AuthCopy.validationCodeProblem(.empty)) && refused.refusedField == .code, "\(String(describing: refused.notice))")
@@ -380,7 +347,6 @@ struct SetupFlowControllerTests {
     /// window that never recalculates its key-view loop; with Keyboard Navigation off, Tab stops only at the fields, so
     /// from the password it goes round to the account, past Forgot Password?, Continue and the links under it.
     @Test func tabFromAPageButtonMovesOnAndKeyboardNavigationDecidesTheButtons() async throws {
-        // Arrange
         var script = ScriptedSignInBackend.Script()
         script.discovery = { _ in .ready(Self.passwordServer) }
         let flow = SetupFlowHarness(script)
@@ -396,7 +362,6 @@ struct SetupFlowControllerTests {
         let first = order[after]
         let next = order[after + 1]
 
-        // Act
         view.keyboardNavigation = { false }
         try #require(password.currentEditor() as? NSTextView).doCommand(by: #selector(NSResponder.insertTab(_:)))
         let fieldsOnly = flow.window.firstResponder
@@ -410,7 +375,6 @@ struct SetupFlowControllerTests {
         flow.window.sendEvent(try Self.tab(in: flow.window, shift: true))
         let backFromButton = flow.window.firstResponder
 
-        // Assert
         #expect((first as? NSButton)?.title == SetupCopy.forgotPassword, "\(order)")
         #expect(next === view.trailingButton, "\(order)")
         #expect(fieldsOnlyIsAccount, "Tab went to \(String(describing: fieldsOnly)) of \(order)")
@@ -422,7 +386,6 @@ struct SetupFlowControllerTests {
     /// With Keyboard Navigation on, Tab from an account field that reads as a number moves to the region select's
     /// pop-up, though it is borderless as Slack's select is, and the select's box draws its focus.
     @Test func tabReachesTheRegionSelect() async throws {
-        // Arrange
         var script = ScriptedSignInBackend.Script()
         script.discovery = { _ in .ready(Self.passwordServer) }
         let flow = SetupFlowHarness(script)
@@ -433,11 +396,9 @@ struct SetupFlowControllerTests {
         let select = try #require(view.column.subviews.lazy.compactMap { $0 as? SetupSelectBox }.first)
         view.keyboardNavigation = { true }
 
-        // Act
         try #require(account.currentEditor() as? NSTextView).doCommand(by: #selector(NSResponder.insertTab(_:)))
         view.layoutSubtreeIfNeeded()
 
-        // Assert
         #expect(flow.window.firstResponder === select.popUp, "Tab went to \(String(describing: flow.window.firstResponder))")
         #expect(select.look == .focused)
     }
@@ -449,7 +410,6 @@ struct SetupFlowControllerTests {
     /// field being edited, with its text and caret. The menu's own tracking is not run: a test puts no menu on screen
     /// (docs/TESTING.md 2, lint L26).
     @Test func clickOnTheRegionPopUpKeepsTheAccountFieldEditing() async throws {
-        // Arrange
         var script = ScriptedSignInBackend.Script()
         script.discovery = { _ in .ready(Self.passwordServer) }
         let flow = SetupFlowHarness(script)
@@ -463,7 +423,6 @@ struct SetupFlowControllerTests {
         let centre = popUp.convert(NSPoint(x: popUp.bounds.midX, y: popUp.bounds.midY), to: nil)
         let france = try #require(popUp.itemArray.first { $0.representedObject as? String == "FR" })
 
-        // Act
         let hit = flow.window.contentView?.hitTest(centre)
         let takesFocus = hit?.acceptsFirstResponder == true
         if let hit, takesFocus {
@@ -474,7 +433,6 @@ struct SetupFlowControllerTests {
         flow.controller.view.layoutSubtreeIfNeeded()
         let editor = account.currentEditor()
 
-        // Assert
         #expect(caret != nil)
         #expect(hit.map { $0 === popUp || $0.isDescendant(of: popUp) } == true, "the click lands on \(String(describing: hit))")
         #expect(!takesFocus, "the click takes the focus")
@@ -496,7 +454,6 @@ struct SetupFlowControllerTests {
     /// A refused texted or emailed code (3.22.12, 3.22.13) shakes its field's box as a wrong password does: Forgot
     /// Password?'s code page turning into "That code isn't right." adds the shake to the code's box.
     @Test func wrongResetCodeShakesItsField() throws {
-        // Arrange
         let server = SetupServer(name: "example.org")
         let hosts = ValidationHosts(homeserver: try HomeserverURL(validating: "https://example.org"), identityServer: nil, issuer: nil)
         let session = PasswordResetSession(
@@ -509,12 +466,10 @@ struct SetupFlowControllerTests {
         let view = SetupPageView(page: entering, appIcon: nil, options: .fixed(.standard))
         let window = SetupFlowHarness.window(showing: view)
 
-        // Act
         view.show(refused)
         view.layoutSubtreeIfNeeded()
         let shakes = view.box(of: .code)?.layer?.animation(forKey: SetupPageView.shakeKey) != nil
 
-        // Assert
         #expect(refused.refusedField == .code)
         #expect(shakes, "the refused code's box did not shake")
         window.close()
@@ -525,7 +480,6 @@ struct SetupFlowControllerTests {
     /// window outside the page, and "Couldn't find a Matrix server…" leaves the editing there instead of pulling it back
     /// to step 1's field.
     @Test func focusOutsideThePageStaysWhenALookupFails() async throws {
-        // Arrange
         var script = ScriptedSignInBackend.Script()
         script.discovery = { _ in .failed(.versionsUnreachable(.serverUnavailable(status: 502))) }
         let flow = SetupFlowHarness(script)
@@ -538,7 +492,6 @@ struct SetupFlowControllerTests {
         container.addSubview(outside)
         try flow.type("exmaple.org", into: .server)
 
-        // Act
         flow.controller.perform(.submitServer)
         flow.draw()
         let busy = flow.controller.pageView.page.isBusy
@@ -546,7 +499,6 @@ struct SetupFlowControllerTests {
         await flow.settle()
         let responder = flow.window.firstResponder
 
-        // Assert
         #expect(busy)
         #expect(flow.controller.pageView.page.notice == .weather(SetupCopy.noServer("exmaple.org"), []))
         #expect(outside.currentEditor() != nil && responder === outside.currentEditor(), "the focus went to \(String(describing: responder))")
@@ -556,7 +508,6 @@ struct SetupFlowControllerTests {
     /// so does Continue on the same text, so the callout never comes back; Change clears it and selects the field's
     /// text, which stays selected when the page is drawn again.
     @Test func calloutsUseAnywayContinueAndChangeEachMoveOn() async throws {
-        // Arrange
         var script = ScriptedSignInBackend.Script()
         script.discovery = { input in
             if case .url = input { .ready(Self.passwordServer) } else { .prompt(.wellKnownUnavailable(.serverUnavailable(status: 503))) }
@@ -569,7 +520,6 @@ struct SetupFlowControllerTests {
         }
         let callout = anyway.controller.pageView.page.notice
 
-        // Act
         anyway.controller.perform(.useServerAnyway)
         again.controller.perform(.submitServer)
         change.controller.perform(.changeServer)
@@ -578,7 +528,6 @@ struct SetupFlowControllerTests {
         }
         let server = try #require(change.controller.pageView.field(.server))
 
-        // Assert
         #expect(callout == SetupPages.callout(.wellKnownUnavailable(.serverUnavailable(status: 503)), context: anyway.controller.context))
         let address = try HomeserverURL(validating: "https://example.org")
         for flow in [anyway, again] {
@@ -594,7 +543,6 @@ struct SetupFlowControllerTests {
     /// 3.22.13): Use Anyway, and Continue on the same text, go on with the delegated homeserver, not the server name's
     /// own address, and with no identity server.
     @Test func useAnywayGoesOnWithTheDelegatedHomeserverWhenOnlyTheIdentityServerLacksItsAddress() async throws {
-        // Arrange
         let delegated = try HomeserverURL(validating: "https://matrix-client.example.org")
         var script = ScriptedSignInBackend.Script()
         script.discovery = { input in
@@ -607,14 +555,12 @@ struct SetupFlowControllerTests {
         }
         let callout = anyway.controller.pageView.page.notice
 
-        // Act
         anyway.controller.perform(.useServerAnyway)
         again.controller.perform(.submitServer)
         for flow in [anyway, again] {
             await flow.settle()
         }
 
-        // Assert
         let change = SetupLink(SetupCopy.change, action: .changeServer)
         #expect(callout == .callout(SetupCopy.settingsUnavailable("example.org"), [SetupLink(SetupCopy.useAnyway, action: .useServerAnyway), change]))
         for flow in [anyway, again] {
@@ -626,7 +572,6 @@ struct SetupFlowControllerTests {
     /// A Matrix ID on step 1 gives a method page without the account field, and Continue signs that Matrix ID in with
     /// the password typed.
     @Test func passwordSignInUsesTheMatrixIdStepOneGave() async throws {
-        // Arrange
         let session = try AuthFixtures.session(user: "@noor:example.org")
         var script = ScriptedSignInBackend.Script()
         script.discovery = { _ in .ready(Self.passwordServer) }
@@ -635,13 +580,11 @@ struct SetupFlowControllerTests {
         await Self.signedInTo("@noor:example.org", flow: flow)
         let fields = flow.controller.pageView.page.fields.map(\.id)
 
-        // Act
         flow.controller.edit(.password, text: "secret")
         let continues = flow.controller.pageView.page.footer.trailing?.isEnabled
         flow.controller.perform(.signInWithPassword)
         await flow.settle()
 
-        // Assert
         #expect(fields == [.password])
         #expect(continues == true)
         #expect(flow.backend.calls.contains(.password(.user("@noor:example.org"))))
@@ -651,7 +594,6 @@ struct SetupFlowControllerTests {
     /// Create Account… on a v1.18 server that lists only `m.login.sso` opens the server's own page with the sign-up
     /// intent.
     @Test func createAccountTakesTheSingleSignOnRoute() async throws {
-        // Arrange
         var script = ScriptedSignInBackend.Script()
         let profile = HomeserverProfile(
             baseURL: AuthFixtures.homeserver, identityServer: .none, versions: SupportedVersions(versions: ["v1.18"]),
@@ -660,11 +602,9 @@ struct SetupFlowControllerTests {
         let flow = SetupFlowHarness(script)
         await Self.signedInTo("example.org", flow: flow)
 
-        // Act
         flow.controller.perform(.createAccount)
         await flow.settle()
 
-        // Assert
         #expect(flow.backend.calls.last == .singleSignOn(.homeserverChoice, .signUp))
     }
 
@@ -672,7 +612,6 @@ struct SetupFlowControllerTests {
     /// the link in the email first." when the server has not seen the link opened, "Your password was changed.", and
     /// Sign In back on the method page with the address in the account field and the password field empty.
     @Test func forgotPasswordByEmailShowsEveryStep() async throws {
-        // Arrange
         let link = ThreePidValidation(sid: "sid-1", clientSecret: "secret", submitURL: nil)
         let kept = PasswordResetSession(
             contact: .email("noor@example.org"), validation: link, hosts: ValidationHosts(Self.passwordServer), interactiveSession: try UIASessionID("uia-1"))
@@ -685,7 +624,6 @@ struct SetupFlowControllerTests {
         flow.controller.edit(.password, text: "old")
         var titles: [String] = []
 
-        // Act
         flow.controller.perform(.forgotPassword)
         titles.append(flow.controller.pageView.page.title)
         flow.controller.edit(.resetContact, text: "noor@example.org")
@@ -706,7 +644,6 @@ struct SetupFlowControllerTests {
         flow.controller.perform(.signInAfterReset)
         await flow.settle()
 
-        // Assert
         #expect(checkEmail.title == SetupCopy.checkEmail)
         #expect(checkEmail.body?.words == SetupCopy.sentLink("example.org", to: "noor@example.org"))
         #expect(titles == [SetupCopy.resetTitle, SetupCopy.newPasswordTitle, SetupCopy.passwordChanged])
@@ -719,7 +656,6 @@ struct SetupFlowControllerTests {
 
     /// A final reset refusal displays one Back action and removes the withdrawn offer from that server's method page.
     @Test func withdrawnResetLeavesOnlyBackAndDoesNotOfferItAgain() async throws {
-        // Arrange
         let validation = ThreePidValidation(sid: "sid", clientSecret: "secret", submitURL: nil)
         var script = ScriptedSignInBackend.Script()
         script.discovery = { _ in .ready(Self.passwordServer) }
@@ -730,7 +666,6 @@ struct SetupFlowControllerTests {
         let flow = SetupFlowHarness(script)
         await Self.signedInTo("example.org", flow: flow)
 
-        // Act
         flow.controller.perform(.forgotPassword)
         flow.controller.edit(.resetContact, text: "noor@example.org")
         flow.controller.perform(.requestReset)
@@ -745,7 +680,6 @@ struct SetupFlowControllerTests {
         await flow.settle()
         let methods = flow.controller.pageView.page
 
-        // Assert
         #expect(fallback.notice == .weather(SetupCopy.resetNotOffered("example.org"), []))
         #expect(fallback.fields.isEmpty)
         #expect(fallback.footer.leading?.action == .back && fallback.footer.trailing == nil)
@@ -762,7 +696,6 @@ struct SetupFlowControllerTests {
     /// The Create Account page keeps the user name field being edited, registers what was typed, and Back leaves
     /// registration; Continue is pressable before anything is typed, as Slack's sign-up button is.
     @Test func createAccountPageRegistersWhatWasTypedAndBackLeaves() async throws {
-        // Arrange
         let backend = ScriptedSignInBackend(ScriptedSignInBackend.Script())
         let model = RegistrationModel(
             backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), hosts: AuthFixtures.hosts, stages: UIAStageModel(time: ManualTimeSource().timeSource),
@@ -776,7 +709,6 @@ struct SetupFlowControllerTests {
         let continuesBefore = controller.pageView.page.footer.trailing?.isEnabled
         window.makeFirstResponder(name)
 
-        // Act
         try SetupFlowHarness.type("noor", into: name, laying: controller.view)
         let editing = name.currentEditor() != nil
         let continues = controller.pageView.page.footer.trailing?.isEnabled
@@ -784,7 +716,6 @@ struct SetupFlowControllerTests {
         await model.settled()
         controller.perform(.back)
 
-        // Assert
         #expect(continuesBefore == true)
         #expect(editing)
         #expect(continues == true)
@@ -799,7 +730,6 @@ extension SetupFlowControllerTests {
     /// user name it registers nothing and refuses the user name's field; with a name but no password it refuses the new
     /// password's field; each refusal sits under the field it concerns.
     @Test func createAccountContinueOverEmptyFieldsAsksForThem() async throws {
-        // Arrange
         let backend = ScriptedSignInBackend(ScriptedSignInBackend.Script())
         let model = RegistrationModel(
             backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), hosts: AuthFixtures.hosts, stages: UIAStageModel(time: ManualTimeSource().timeSource),
@@ -808,7 +738,6 @@ extension SetupFlowControllerTests {
         let window = SetupFlowHarness.window(showing: controller.view)
         let pressable = controller.pageView.trailingButton?.isEnabled
 
-        // Act
         controller.perform(.register)
         await model.settled()
         controller.view.layoutSubtreeIfNeeded()
@@ -819,7 +748,6 @@ extension SetupFlowControllerTests {
         controller.view.layoutSubtreeIfNeeded()
         let noPassword = controller.pageView.page
 
-        // Assert
         #expect(pressable == true)
         #expect(noName.notice == .refusal(AuthCopy.registrationProblem(.nameEmpty)) && noName.refusedField == .userName, "\(Self.kinds(noName))")
         #expect(noPassword.notice == .refusal(AuthCopy.registrationProblem(.passwordEmpty)) && noPassword.refusedField == .newPassword, "\(Self.kinds(noPassword))")

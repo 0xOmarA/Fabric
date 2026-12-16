@@ -24,14 +24,11 @@ struct EveryDeviceSharingTests {
     /// the send's outcome names nobody, one `m.room_key` goes out, and vodozemac accepts it from index 0.
     @Test func withEveryDeviceAnUnsignedDeviceGetsTheKeyAndNoNotice() async throws {
         try await Vodozemac.with { oracle in
-            // Arrange
             let unit = try await Self.unit(policy: FixedSharingPolicy(.allDevices))
 
-            // Act
             let preparation = try await unit.prepare(Self.room, send: IntentID.random())
             let payloads = try await unit.toDevicePayloads()
 
-            // Assert
             guard case .ready(let session, _, let outcome) = preparation else {
                 Issue.record("the preparation was not ready: \(preparation)")
                 return
@@ -52,7 +49,6 @@ struct EveryDeviceSharingTests {
     @Test(arguments: [false, true])
     func everyEligibleDeviceCanDecryptUnderTheDefault(publishesIdentity: Bool) async throws {
         try await Vodozemac.with { oracle in
-            // Arrange
             let unit = try await EncryptionUnit.create(room: Self.room, members: [Self.bob], policy: OwnerAssembly.sharingPolicy)
             if publishesIdentity {
                 try await unit.publishIdentity(of: Self.bob)
@@ -60,7 +56,6 @@ struct EveryDeviceSharingTests {
             try await unit.addDeviceWithSession(Self.phone, of: Self.bob)
             try await unit.markListsFresh([Self.bob])
 
-            // Act
             let session = try await unit.preparedSession(Self.room, send: IntentID.random())
             let payloads = try await unit.toDevicePayloads()
             let key = try #require(payloads.compactMap(\.message.roomKey).first)
@@ -73,7 +68,7 @@ struct EveryDeviceSharingTests {
 
             let opened = try #require(try await opening.open(ciphertext))
             let plaintext = try JSONDocument.parse(opened.payload.encoded()).root
-            // Assert
+
             #expect(try plaintext.member("content").decode(String.self, at: "body") == "read on the phone")
             #expect(payloads.compactMap(\.message.plaintextTargets).isEmpty)
         }
@@ -82,12 +77,11 @@ struct EveryDeviceSharingTests {
     /// A list that was stale at the send may already have one device. The late device still gets the sent index.
     @Test func aDeviceMissingFromAStaleListCanReadTheFirstMessage() async throws {
         try await Vodozemac.with { oracle in
-            // Arrange
             let unit = try await Self.unit(policy: OwnerAssembly.sharingPolicy)
             try await unit.core.write { txn throws(StoreFailure) in
                 _ = try TrackedUserStore.markDirty(Self.bob, nid: try txn.intern(Self.bob), in: &txn)
             }
-            // Act
+
             let session = try await unit.preparedSession(Self.room, send: IntentID.random())
             guard case .encrypted(let ciphertext) = try await unit.encrypt(try .text("sent while the list was stale"), in: Self.room, with: session) else {
                 Issue.record("the room event did not encrypt")
@@ -100,7 +94,6 @@ struct EveryDeviceSharingTests {
             _ = try await unit.prepare(Self.room, send: IntentID.random())
             let after = try await unit.toDevicePayloads().compactMap(\.message.roomKey)
 
-            // Assert
             #expect(before.count == 1)
             try #require(after.count == 2)
             for key in after {
@@ -116,7 +109,6 @@ struct EveryDeviceSharingTests {
     /// the three messages become readable on the phone.
     @Test func wideningAfterThreeMessagesSharesFromTheFirstIndexRefused() async throws {
         try await Vodozemac.with { oracle in
-            // Arrange
             let unit = try await Self.unit(policy: OwnerAssembly.sharingPolicy)
         try await unit.core.write { txn throws(StoreFailure) in try SharingPolicyStore.setAccount(.crossSignedOnly, in: &txn) }
             let session = try await unit.preparedSession(Self.room, send: IntentID.random())
@@ -125,12 +117,10 @@ struct EveryDeviceSharingTests {
             }
             let refused = try await unit.shareStates(of: session)
 
-            // Act
             try await unit.core.write { txn throws(StoreFailure) in try SharingPolicyStore.setAccount(.allDevices, in: &txn) }
             let preparation = try await unit.prepare(Self.room, send: IntentID.random())
             let keys = try await unit.toDevicePayloads().compactMap(\.message.roomKey)
 
-            // Assert
             guard case .ready(let same, _, .allDevices) = preparation else {
                 Issue.record("the preparation did not share with every device: \(preparation)")
                 return
@@ -149,7 +139,6 @@ struct EveryDeviceSharingTests {
     /// no mark queues nothing, so a device that never qualifies is not asked about in a loop; a new mark (something that
     /// may have let the phone in) looks at every session again, twenty and then one.
     @Test func aPassQueuesAtMostTwentySessionsAndEachOnce() async throws {
-        // Arrange
         let unit = try await Self.unit(policy: OwnerAssembly.sharingPolicy)
         try await unit.core.write { txn throws(StoreFailure) in try SharingPolicyStore.setAccount(.crossSignedOnly, in: &txn) }
         var rooms = [Self.room]
@@ -167,7 +156,6 @@ struct EveryDeviceSharingTests {
         let catchUp = ShareCatchUp()
         try await unit.core.write { txn throws(StoreFailure) in try SharingPolicyStore.setAccount(.allDevices, in: &txn) }
 
-        // Act
         let first = try await unit.core.write { txn throws(StoreFailure) in try catchUp.pass(creator: creator, in: &txn) }
         let markedAfterFirst = try await Self.marks(in: unit)
         let second = try await unit.core.write { txn throws(StoreFailure) in try catchUp.pass(creator: creator, in: &txn) }
@@ -180,7 +168,6 @@ struct EveryDeviceSharingTests {
         let fourth = try await unit.core.write { txn throws(StoreFailure) in try catchUp.pass(creator: creator, in: &txn) }
         let completions = try await unit.core.read { txn throws(StoreFailure) in try txn.query(CatchUpCompletions.count, NoBindings()).first ?? 0 }
 
-        // Assert
         #expect(first == ShareCatchUp.sessionsPerPass)
         #expect(markedAfterFirst == 1)
         #expect(second == 1)
@@ -194,13 +181,11 @@ struct EveryDeviceSharingTests {
     /// The phone was refused under the default; alice then verifies bob's identity: the same transaction marks bob for
     /// the catch-up, so the next pass looks again at the sessions his devices were refused.
     @Test func verifyingAPersonMarksThemForTheCatchUp() async throws {
-        // Arrange
         let unit = try await Self.unit(policy: OwnerAssembly.sharingPolicy)
         try await unit.core.write { txn throws(StoreFailure) in try SharingPolicyStore.setAccount(.crossSignedOnly, in: &txn) }
         _ = try await unit.preparedSession(Self.room, send: IntentID.random())
         let before = try await Self.marks(in: unit)
 
-        // Act
         let update = try await unit.core.write { txn throws(StoreFailure) -> PinUpdate in
             guard case .found(let stored) = try CrossSigningKeys.key(.master, of: try txn.intern(Self.bob), in: txn),
                 let master = try? Ed25519PublicKey(validating: stored.publicKey)
@@ -211,7 +196,6 @@ struct EveryDeviceSharingTests {
         }
         let after = try await Self.marks(in: unit)
 
-        // Assert
         #expect(before == 0)
         #expect(update == .written)
         #expect(after == 1)

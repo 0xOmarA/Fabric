@@ -14,7 +14,6 @@ struct CrashPauseListingTests {
     /// the snapshot lists the task under `test.cut`, a waiter accepting `test.cut` is reached and one accepting nothing
     /// external is not; once released, the reach returns `.proceed` and the task ends.
     @Test func listedPauseCountsItsParkedTaskAsParkedAtItsExternalWait() async throws {
-        // Arrange
         let scope = CrashScope(world: try TestScratch.newFolder(named: "listed"))
         let pause = CrashPause(listedAs: "test.cut")
         scope.arm(CrashScopeRule(name: "core.listed", match: .every, action: .pause(pause)))
@@ -24,14 +23,12 @@ struct CrashPauseListingTests {
         }
         _ = await pause.arrival()
 
-        // Act
         let parked = activity.snapshot
         let onTheCut = await ActivityExternalSourceTests.probe(activity, ["test.cut"])
         let onNothing = await ActivityExternalSourceTests.probe(activity, [])
         pause.release()
         let outcome = await reaching.value
 
-        // Assert
         #expect(parked?.busy == 0)
         #expect(parked?.external == ["test.cut"])
         #expect(onTheCut == .reached)
@@ -44,7 +41,6 @@ struct CrashPauseListingTests {
     /// A reach parked at a pause made with `init()` keeps its task busy: its activity settles on no set of external
     /// waits until the release, and the snapshot lists the task as running.
     @Test func unlistedPauseKeepsItsParkedTaskBusy() async throws {
-        // Arrange
         let scope = CrashScope(world: try TestScratch.newFolder(named: "unlisted"))
         let pause = CrashPause()
         scope.arm(CrashScopeRule(name: "core.unlisted", match: .every, action: .pause(pause)))
@@ -54,13 +50,11 @@ struct CrashPauseListingTests {
         }
         _ = await pause.arrival()
 
-        // Act
         let parked = activity.snapshot
         let onTheCut = await ActivityExternalSourceTests.probe(activity, ["test.cut"])
         pause.release()
         let outcome = await reaching.value
 
-        // Assert
         #expect(parked?.running == ["test.reacher"])
         #expect(onTheCut == .cancelled)
         #expect(outcome == .proceed)

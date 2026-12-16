@@ -16,7 +16,6 @@ struct ReceiptCapabilityTests {
     /// applies the same receipt.
     @Test(arguments: HomeserverKind.allCases) func readReceiptFromTheOpenTimelineReachesNioAndTuwunel(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -25,7 +24,6 @@ struct ReceiptCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.open(room)
 
-            // Act
             try await app.attend()
             try await app.settle("the window brought forward with Bob's message on screen") { true }
             try await scenario.server.timeline.advance(by: AttentionFacts.seenDwell)
@@ -35,7 +33,6 @@ struct ReceiptCapabilityTests {
             let atTuwunel = try await scenario.server.served(room, as: bob.account).receipts.filter { $0.user == alice.userID }
             let atNio = try await bob.signals(in: room).receipts.filter { $0.user == alice.userID }
 
-            // Assert
             #expect(atTuwunel == [CapabilityReceipt(user: alice.userID, event: sent, thread: "main")])
             #expect(atNio == [CapabilityReceipt(user: alice.userID, event: sent, thread: "main")])
         }
@@ -45,7 +42,6 @@ struct ReceiptCapabilityTests {
     /// his receipt), and the menu opened again lists Bob under Seen by.
     @Test func seenByInTheMessageMenuListsANioReader() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -59,13 +55,11 @@ struct ReceiptCapabilityTests {
             let message = try #require(try app.shownMessages().first { $0.sender == alice.userID }).event
             let unseen = try await app.seenBy(message)
 
-            // Act
             try await bob.markRead(message, in: room)
             try await app.settle("Bob's receipt consumed") { true }
             let seen = try await app.seenBy(message)
             let atTuwunel = try await scenario.server.served(room, as: alice).receipts.filter { $0.user == bob.user }
 
-            // Assert
             #expect(unseen == [])
             #expect(atTuwunel.map(\.event) == [message])
             #expect(seen == [bob.user])

@@ -9,17 +9,14 @@ import Testing
 struct CallBackOutcomeMappingTests {
     /// The outcome of each call start, in the ended window's terms.
     @Test func everyRefusalOfACallStartIsSaid() throws {
-        // Arrange
         let key = CallKey(room: try RoomId("!back:fabric.test"), call: try CallID("c1"))
         let starts: [CallStartOutcome] = [
             .placed(key), .notOneToOne, .peerUnreadable, .needsFullAccount, .belowInviteLevel, .refused(.anotherCallActive), .refused(.sessionInRoom),
             .refused(.identifierUnavailable), .captureFailed(.noDevice(.microphone)), .accountLeft,
         ]
 
-        // Act
         let read = starts.map { AccountCalls.callBackOutcome(of: $0) }
 
-        // Assert
         #expect(
             read == [
                 .placed, .refused(.notOneToOne), .refused(.peerUnreadable), .refused(.needsFullAccount), .refused(.belowInviteLevel),

@@ -14,7 +14,6 @@ struct HomeserverClockBookTests {
     /// server's `Date`; five seconds later the next reading, and the plain reading the owner's parts make, answer five
     /// seconds on from it without asking again.
     @Test func readingAsksOnceAndFeedsTheRegisteredEstimate() async throws {
-        // Arrange
         let clock = ManualTimeSource()
         let book = HomeserverClockBook()
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
@@ -26,13 +25,11 @@ struct HomeserverClockBookTests {
             return .dated(date)
         }
 
-        // Act
         let first = await book.now(on: account, time: clock.timeSource, asking: ask)
         await clock.advance(by: .seconds(5))
         let later = await book.now(on: account, time: clock.timeSource, asking: ask)
         let plain = book.now(on: account)
 
-        // Assert
         #expect(first == .known(date))
         #expect(later == .known(date.advanced(by: .seconds(5))))
         #expect(plain == later)
@@ -43,7 +40,6 @@ struct HomeserverClockBookTests {
     /// just before `askRetry` has passed is unknown without asking, and the first one at `askRetry` asks again and
     /// answers the `Date` it got.
     @Test func readingWithoutADateStaysUnknownForTheRetryThenAsksAgain() async throws {
-        // Arrange
         let clock = ManualTimeSource()
         let book = HomeserverClockBook()
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
@@ -55,7 +51,6 @@ struct HomeserverClockBookTests {
             return answers.withLock { $0.removeFirst() }
         }
 
-        // Act
         let first = await book.now(on: account, time: clock.timeSource, asking: ask)
         await clock.advance(by: HomeserverClockBook.askRetry - .milliseconds(1))
         let withinRetry = await book.now(on: account, time: clock.timeSource, asking: ask)
@@ -63,7 +58,6 @@ struct HomeserverClockBookTests {
         await clock.advance(by: .milliseconds(1))
         let afterRetry = await book.now(on: account, time: clock.timeSource, asking: ask)
 
-        // Assert
         #expect(first == .unknown(.notYetLoaded))
         #expect(withinRetry == .unknown(.notYetLoaded))
         #expect(askedWithinRetry == 1)
@@ -74,7 +68,6 @@ struct HomeserverClockBookTests {
     /// A homeserver that answers without a readable `Date` (a proxy dropped or garbled it): the Mac's clock stands in at
     /// once and moves on, no further ask goes out, and a `Date` the account's owner sees later replaces it.
     @Test func undatedAnswerMakesTheMacsClockStandInWithoutAskingAgain() async throws {
-        // Arrange
         let mac = ServerInstant(milliseconds: 1_793_005_200_000)
         let clock = ManualTimeSource(macStart: mac)
         let book = HomeserverClockBook()
@@ -88,7 +81,6 @@ struct HomeserverClockBookTests {
         }
         let server = ServerInstant(milliseconds: 1_760_000_000_000)
 
-        // Act
         let first = await book.now(on: account, time: clock.timeSource, asking: ask)
         await clock.advance(by: .seconds(10))
         let later = await book.now(on: account, time: clock.timeSource, asking: ask)
@@ -96,7 +88,6 @@ struct HomeserverClockBookTests {
         estimate.observe(.known(server))
         let replaced = await book.now(on: account, time: clock.timeSource, asking: ask)
 
-        // Assert
         #expect(first == .known(mac))
         #expect(later == .known(mac.advanced(by: .seconds(10))))
         #expect(plain == later)
@@ -108,7 +99,6 @@ struct HomeserverClockBookTests {
     /// apart), so eight go out in the first 179 seconds instead of one a second; after three minutes of asks without an
     /// answer the Mac's clock stands in, and the next ask the server answers replaces it with the server's `Date`.
     @Test func unansweredAsksBackOffThenTheMacsClockStandsInUntilTheServerAnswers() async throws {
-        // Arrange
         let mac = ServerInstant(milliseconds: 1_793_005_200_000)
         let clock = ManualTimeSource(macStart: mac)
         let book = HomeserverClockBook()
@@ -122,7 +112,6 @@ struct HomeserverClockBookTests {
         }
         var readings: [Duration: Knowledge<ServerInstant>] = [:]
 
-        // Act
         for second in 0...183 {
             readings[.seconds(second)] = await book.now(on: account, time: clock.timeSource, asking: ask)
             await clock.advance(by: .seconds(1))
@@ -138,7 +127,6 @@ struct HomeserverClockBookTests {
             await clock.advance(by: .seconds(1))
         }
 
-        // Assert
         #expect(asksIn179 == 8)
         #expect(readings[.seconds(179)] == .unknown(.notYetLoaded))
         #expect(readings[.seconds(183)] == .known(mac.advanced(by: .seconds(183))))
@@ -150,16 +138,13 @@ struct HomeserverClockBookTests {
     /// an answer without a readable `Date`, so the Mac's clock stands in; one it never answered (no path, a timeout, a
     /// cancel) counts as no answer, so the asks back off.
     @Test func errorAnswersCountAsAnswersWithoutADate() {
-        // Arrange
         let failures: [NetworkFailure] = [
             .rejected(.forbidden, status: 403), .serverUnavailable(status: 502), .rateLimited(retryAfter: nil),
             .connectivity(.noPath), .outcomeUnknown(.timedOutAfterSend), .cancelled,
         ]
 
-        // Act
         let answers = failures.map(ProcessAccess.timeAnswer(after:))
 
-        // Assert
         #expect(answers == [.undated, .undated, .undated, .noAnswer, .noAnswer, .noAnswer])
     }
 }

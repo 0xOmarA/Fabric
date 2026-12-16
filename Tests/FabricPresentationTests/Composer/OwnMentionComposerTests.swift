@@ -53,15 +53,12 @@ struct OwnMentionComposerTests {
 
     /// A draft pilling the account's user and Bob sends `user_ids` Bob alone; the pill of the user stays in the HTML.
     @Test func selfPillIsNotInOutgoingMentions() async throws {
-        // Arrange
         let sender = RecordingSender(failing: nil)
         let composer = Self.composer(.main, mode: .new, sender: sender)
 
-        // Act
         _ = await composer.send(Self.draft(pilling: [Self.me, Self.bob]))
         let send = try #require(sender.sent.first)
 
-        // Assert
         #expect(Self.userIds(send.content, ["m.mentions"]) == ["@bob:example.org"])
         guard case .string(let html)? = send.content["formatted_body"] else {
             Issue.record("no formatted body")
@@ -72,47 +69,38 @@ struct OwnMentionComposerTests {
 
     /// A draft pilling only the account's user sends no `user_ids` at all.
     @Test func selfOnlyPillSendsNoUserIds() async throws {
-        // Arrange
         let sender = RecordingSender(failing: nil)
         let composer = Self.composer(.main, mode: .new, sender: sender)
 
-        // Act
         _ = await composer.send(Self.draft(pilling: [Self.me]))
         let send = try #require(sender.sent.first)
 
-        // Assert
         #expect(send.content["m.mentions"] == .object(JSONObject()))
     }
 
     /// An edit of a message that mentioned the user and now also mentions Bob leaves the user out of `m.new_content`'s
     /// mentions and of the outer ones.
     @Test func editOfMessageMentioningSelfOmitsSelfInNewContentAndOuterMentions() async throws {
-        // Arrange
         let sender = RecordingSender(failing: nil)
         let composer = Self.composer(.main, mode: .edit(Self.target, mentions: DocumentMentions(users: [], room: .absent)), sender: sender)
 
-        // Act
         _ = await composer.send(Self.draft(pilling: [Self.me, Self.bob]))
         let send = try #require(sender.sent.first)
 
-        // Assert
         #expect(Self.userIds(send.content, ["m.new_content", "m.mentions"]) == ["@bob:example.org"])
         #expect(Self.userIds(send.content, ["m.mentions"]) == ["@bob:example.org"])
     }
 
     /// A reply and a reply within a thread leave the user out too.
     @Test func replyAndThreadReplyOmitSelf() async throws {
-        // Arrange
         let sender = RecordingSender(failing: nil)
         let reply = Self.composer(.main, mode: .reply(to: Self.target, .main), sender: sender)
         let threadReply = Self.composer(.thread(root: Self.root), mode: .reply(to: Self.target, .thread(root: Self.root)), sender: sender)
 
-        // Act
         _ = await reply.send(Self.draft(pilling: [Self.me, Self.bob]))
         _ = await threadReply.send(Self.draft(pilling: [Self.bob, Self.me]))
         let sends = sender.sent
 
-        // Assert
         #expect(sends.count == 2)
         #expect(sends.map { Self.userIds($0.content, ["m.mentions"]) } == [["@bob:example.org"], ["@bob:example.org"]])
     }

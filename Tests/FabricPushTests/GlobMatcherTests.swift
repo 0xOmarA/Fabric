@@ -7,18 +7,15 @@ struct GlobMatcherTests {
     /// whole-value matching agrees with Swift's regex engine on the translated pattern (weaker oracle: an
     /// independent engine, not a Matrix implementation).
     @Test func wholeValueMatchingAgreesWithARegexTranslation() throws {
-        // Arrange
         let patterns = GlobCorpus.strings(over: ["a", "b", "*", "?"], upTo: 5)
         let values = GlobCorpus.strings(over: ["a", "b"], upTo: 6)
 
-        // Act
         let disagreements = try patterns.flatMap { pattern in
             let regex = try Regex(GlobCorpus.wholeRegex(pattern))
             let glob = GlobPattern(pattern)
             return values.filter { value in glob.matches(value, mode: .wholeValue) != (value.wholeMatch(of: regex) != nil) }.map { value in "\(pattern) \(value)" }
         }
 
-        // Assert
         #expect(patterns.count == 1_365)
         #expect(disagreements.isEmpty, "\(disagreements.prefix(5))")
     }
@@ -28,13 +25,10 @@ struct GlobMatcherTests {
 
     /// The word-bounded corpus holds all 84 patterns, so the per-pattern cases below cover every one.
     @Test func wordBoundedCorpusHoldsEightyFourPatterns() {
-        // Arrange
         let alphabet = ["a", "*", "?", "-"]
 
-        // Act
         let patterns = Self.wordPatterns
 
-        // Assert
         #expect(patterns.count == 84)
         #expect(Set(patterns).count == 84)
         #expect(patterns.allSatisfy { pattern in (1...3).contains(pattern.count) && pattern.allSatisfy { alphabet.contains(String($0)) } })
@@ -44,16 +38,13 @@ struct GlobMatcherTests {
     /// word characters, for each pattern over `a`, `*`, `?`, `-` (one case per pattern) and every value over `a`,
     /// `_`, `-` and space up to length 5.
     @Test(arguments: GlobMatcherTests.wordPatterns) func wordBoundedMatchingAgreesWithRumasConstruction(pattern: String) throws {
-        // Arrange
         let values = GlobCorpus.strings(over: ["a", "_", "-", " "], upTo: 5)
         let regex = try Regex(GlobCorpus.wordRegex(pattern)).wordBoundaryKind(.simple).asciiOnlyWordCharacters()
         let glob = GlobPattern(pattern)
 
-        // Act
         let disagreements = values.filter { value in glob.matches(value, mode: .wordBounded) != (value.firstMatch(of: regex) != nil) }
             .map { value in "\(pattern) [\(value)]" }
 
-        // Assert
         #expect(values.count == 1_365)
         #expect(disagreements.isEmpty, "\(disagreements.prefix(5))")
     }
@@ -62,7 +53,6 @@ struct GlobMatcherTests {
     /// rules say, across the word seams (the regex oracle of the short corpus backtracks without end on
     /// these patterns, so the expected outcomes are written out).
     @Test func patternsBeyondOneWordMatchAcrossWordSeams() {
-        // Arrange
         let patterns = [
             String(repeating: "ab*", count: 30), String(repeating: "?", count: 63) + "b", String(repeating: "a", count: 64) + "*",
             "*" + String(repeating: "ba", count: 40),
@@ -73,12 +63,10 @@ struct GlobMatcherTests {
             "x" + String(repeating: "ba", count: 40), String(repeating: "ba", count: 39),
         ]
 
-        // Act
         let matches = patterns.map { pattern in
             values.map { GlobPattern(pattern).matches($0, mode: .wholeValue) }
         }
 
-        // Assert
         #expect(matches[0] == [true, true, false, false, false, false, false, false])
         #expect(matches[1] == [false, false, true, false, false, false, false, false])
         #expect(matches[2] == [false, false, false, true, true, false, false, false])
@@ -88,13 +76,10 @@ struct GlobMatcherTests {
     /// Case-insensitivity uses `lowercased()` on both sides: Greek capitals match their lowercase,
     /// and `?` consumes one `Character`, a whole grapheme cluster.
     @Test func caseFoldingAndCharactersFollowSwiftLowercasing() {
-        // Arrange
         let cases: [(pattern: String, value: String)] = [("ΣΟΦΙΑ", "σοφια"), ("caf?", "cafe\u{301}"), ("caf?", "cafe\u{301}x"), ("A?C", "abc")]
 
-        // Act
         let results = cases.map { GlobPattern($0.pattern).matches($0.value, mode: .wholeValue) }
 
-        // Assert
         #expect(results == [true, true, false, true])
     }
 }

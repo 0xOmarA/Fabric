@@ -17,9 +17,6 @@ struct FixtureRoomGatedToolTestsAnnotationsGenericTests {
     /// `AnnotationsGeneric.annotationsTellTheTruth` over each case and era.
     @Test(arguments: FixtureRoomGatedToolTests.toolCases, [MCPClientEra.modern, .legacy])
     func annotationsTellTheTruth(toolCase: ToolCase, era: MCPClientEra) async throws {
-        // Arrange
-        // Act
-        // Assert
         try await AnnotationsGeneric.annotationsTellTheTruth(toolCase: toolCase, era: era)
     }
 }

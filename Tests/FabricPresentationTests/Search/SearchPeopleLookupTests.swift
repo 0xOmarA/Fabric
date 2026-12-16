@@ -143,12 +143,10 @@ struct SearchPeopleLookupTests {
     /// Three letters typed one after another ask the homeserver once, for the text that rests, though every pause ends.
     /// Fails if the directory is asked for each letter (a pause that ends asks for its own text), or not at all.
     @Test func theDirectoryIsAskedOnceTypingRests() async {
-        // Arrange
         let source = HeldPeople(known: [:], atOnce: true)
         let pauses = HeldPauses()
         let lookup = Self.lookup(source, pauses)
 
-        // Act
         for text in ["a", "av", "ava"] {
             lookup.ask(text)
         }
@@ -157,7 +155,6 @@ struct SearchPeopleLookupTests {
         await lookup.settled()
         let asked = await source.asked
 
-        // Assert
         #expect(asked == ["ava"])
         #expect(lookup.directoryAsks == ["ava"])
     }
@@ -166,13 +163,11 @@ struct SearchPeopleLookupTests {
     /// once, a known person taking the directory's picture. Fails if the directory's people come first, a person is
     /// listed twice, or a known person stays without the picture the directory gave.
     @Test func knownPeopleFirstThenTheHomeserversOthers() async {
-        // Arrange
         let ava = Self.person("ava", "Ava Chen")
         let source = HeldPeople(known: ["ava": [ava]])
         let pauses = HeldPauses()
         let lookup = Self.lookup(source, pauses)
 
-        // Act
         lookup.ask("ava")
         await Self.held(1, pauses)
         await Self.listed(lookup)
@@ -183,7 +178,6 @@ struct SearchPeopleLookupTests {
         await lookup.settled()
         let after = lookup.people
 
-        // Assert
         #expect(beforeThePause == [ava])
         #expect(after == [Self.person("ava", "Ava Chen", photo: "ava"), Self.person("avery", "Avery Park", photo: "avery")])
     }
@@ -191,7 +185,6 @@ struct SearchPeopleLookupTests {
     /// The homeserver's answer for a text the field no longer holds is never listed, even when it comes last. Fails if a
     /// late answer for "av", coming after "ava"'s, shows under "ava".
     @Test func anAnswerForAnOlderTextIsNeverListed() async {
-        // Arrange
         let source = HeldPeople(known: [:])
         let pauses = HeldPauses()
         let lookup = Self.lookup(source, pauses)
@@ -200,7 +193,6 @@ struct SearchPeopleLookupTests {
         await pauses.release()
         await Self.asked(1, source)
 
-        // Act
         lookup.ask("ava")
         await Self.held(1, pauses)
         await pauses.release()
@@ -210,20 +202,17 @@ struct SearchPeopleLookupTests {
         await lookup.settled()
         let listed = lookup.people
 
-        // Assert
         #expect(listed == [Self.person("ava", "Ava Chen")])
     }
 
     /// A homeserver that cannot be asked (a guest, a failed request) leaves the known people listed. Fails if the
     /// failure empties the list.
     @Test func aDirectoryThatCannotAnswerLeavesTheKnownPeople() async {
-        // Arrange
         let ava = Self.person("ava", "Ava Chen")
         let source = HeldPeople(known: ["ava": [ava]])
         let pauses = HeldPauses()
         let lookup = Self.lookup(source, pauses)
 
-        // Act
         lookup.ask("ava")
         await Self.held(1, pauses)
         await pauses.release()
@@ -231,7 +220,6 @@ struct SearchPeopleLookupTests {
         await source.answer("ava", with: nil)
         await lookup.settled()
 
-        // Assert
         #expect(lookup.people == [ava])
     }
 }

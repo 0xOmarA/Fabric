@@ -20,13 +20,10 @@ struct LinkPreviewCardIntegrationTests {
     /// `preview_url` request; the page and its image are fetched by tuwunel alone (FixtureHTTP sees each once, without a token), and
     /// every request of the app goes to the authenticated media endpoints.
     @Test func cardComesFromTheHomeserverWithItsImage() async throws {
-        // Arrange
         let configuration = ServerConfiguration(previews: .localFixtures)
 
-        // Act
         let seen = try await MediaFixture.with(configuration: configuration) { media in try await Self.cardFromTheHomeserver(media) }
 
-        // Assert
         #expect(seen.sameAnswerTwice)
         #expect(seen.title == "Fixture page")
         #expect(seen.summary == "A page served on this Mac.")
@@ -71,16 +68,13 @@ struct LinkPreviewCardIntegrationTests {
     /// A homeserver that does not allow previews of the page's address answers with a refusal, and a page with nothing
     /// to preview gives an answer with nothing to show: neither gives a card.
     @Test func refusedOrEmptyPreviewGivesNoCard() async throws {
-        // Arrange
         let allowing = ServerConfiguration(previews: .localFixtures)
 
-        // Act
         let refused = try await MediaFixture.with { media in try await Self.plainPagePreview(media) }
         let empty = try await MediaFixture.with(configuration: allowing) { media in
             try await Self.plainPagePreview(media)
         }
 
-        // Assert
         guard case .unavailable(.network) = refused else {
             Issue.record("a server without allowed preview domains gave something other than a refusal: \(refused)")
             return

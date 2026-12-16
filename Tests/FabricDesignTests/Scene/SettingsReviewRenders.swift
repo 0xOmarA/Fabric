@@ -13,7 +13,6 @@ import Testing
 struct SettingsReviewRenders {
     /// Thirty diagnostics remain in an internal scroll view, below the title and above Done.
     @Test func longThemeDiagnosticsKeepTheDoneActionOutsideTheViewport() throws {
-        // Arrange
         DrawnTextReader.enable()
         let addedKeys = (1...30).map { number in "\"misspelled-role-\(number)\": \"#585858\"" }.joined(separator: ",\n")
         let source = """
@@ -26,7 +25,6 @@ struct SettingsReviewRenders {
         let host = NSHostingView(rootView: view)
         let window = Self.window(host)
 
-        // Act
         let size = host.fittingSize
         let scroll = try #require(TestViews.descendants(of: host).compactMap { $0 as? NSScrollView }.first)
         let outputs = try Self.render(view, state: "theme-diagnostics", in: folder)
@@ -36,7 +34,6 @@ struct SettingsReviewRenders {
         let visibleHeight = scroll.contentView.bounds.height
         window.close()
 
-        // Assert
         #expect(allDiagnostics >= 30)
         #expect(size.width == 520 && size.height < 640 && documentHeight > visibleHeight)
         #expect(labels.contains(ThemePaneCopy.done))
@@ -45,7 +42,6 @@ struct SettingsReviewRenders {
 
     /// Refusal leaves the adjusted theme and distinct retry action in the real review across all appearances.
     @Test func reviewedThemeKeepsItsAdjustedDraftUntilTheWriteSucceeds() throws {
-        // Arrange
         DrawnTextReader.enable()
         let source = ##"{"$schema":"fabric-theme-1","version":1,"name":"Low Tide","light":{"listPane":"#8A8A8A"}}"##
         var completions: [@MainActor (Bool) -> Void] = []
@@ -60,7 +56,6 @@ struct SettingsReviewRenders {
         let view = ThemeReviewSheet(model: model)
         let folder = try DesignRenders.folder(named: "settings-review")
 
-        // Act
         let unresolved = try Self.render(view, state: "theme-review-unresolved", in: folder)
         for _ in 0..<50 {
             guard case .contrast(let review) = model.review, let failure = review.remaining.first(where: { $0.nearest != nil }) else { break }
@@ -85,7 +80,6 @@ struct SettingsReviewRenders {
         let lastWrite = try #require(completions.last)
         lastWrite(true)
 
-        // Assert
         #expect(!draft.taken.isEmpty && draft.remaining.isEmpty)
         #expect(unresolved.allSatisfy { !RenderedText.contains(ThemePaneCopy.allPass, in: RenderedText.texts(in: $0.sidecar)) })
         #expect(ready.allSatisfy { RenderedText.contains(ThemePaneCopy.allPass, in: RenderedText.texts(in: $0.sidecar)) })
@@ -101,7 +95,6 @@ struct SettingsReviewRenders {
 
     /// Pending and refused choices stay under the menu, and Remove's outcomes stay with the theme actions.
     @Test func themeChoiceAndRemovalEachShowTheirOwnOutcome() throws {
-        // Arrange
         DrawnTextReader.enable()
         let source = ##"{"$schema":"fabric-theme-1","version":1,"name":"Harbour","light":{"listSelected":"#E5F3FF"}}"##
         let theme = try #require(ThemeFile.read(Array(source.utf8)).theme)
@@ -118,7 +111,6 @@ struct SettingsReviewRenders {
         let view = ThemeRows(model: model)
         let folder = try DesignRenders.folder(named: "settings-review")
 
-        // Act
         model.choose(index: 0)
         model.removeChosen()
         let choosing = try Self.render(view, state: "theme-choice-saving", in: folder)
@@ -130,7 +122,6 @@ struct SettingsReviewRenders {
         let removeRefused = try Self.render(view, state: "theme-removal-refused", in: folder)
         model.retryWrite()
 
-        // Assert
         #expect(changes == [.choose(nil), .remove(listing.id), .remove(listing.id)])
         #expect(model.chosen == listing.id && model.listings == [listing])
         #expect(choosing.allSatisfy { RenderedText.contains("Changing the appearance…", in: RenderedText.texts(in: $0.sidecar)) })
@@ -141,7 +132,6 @@ struct SettingsReviewRenders {
 
     /// The twelve-account sheet pins its decisions and shows the submitted scope while its controls are disabled.
     @Test func longApprovalRetainsItsSubmittedChoiceAndPinnedActions() async throws {
-        // Arrange
         DrawnTextReader.enable()
         let accounts = (1...12).map { AgentApprovalAccount(id: "account-\($0)", name: "@member\($0):example.org") }
         let approval = AgentApproval(
@@ -161,7 +151,6 @@ struct SettingsReviewRenders {
         let host = NSHostingView(rootView: sending)
         let window = Self.window(host)
 
-        // Act
         let scroll = try #require(TestViews.descendants(of: host).compactMap { $0 as? NSScrollView }.first)
         let size = host.fittingSize
         let outputs = try Self.render(sending, state: "approval-writing", in: folder)
@@ -181,7 +170,6 @@ struct SettingsReviewRenders {
         await SwiftUIElements.mainQueueTurn()
         window.close()
 
-        // Assert
         #expect(size.width == 520 && size.height < 640)
         #expect(during.isEmpty && actions == [.allow(approval.code, choice)])
         #expect(!enabled && expected.allSatisfy { marked.contains($0) })

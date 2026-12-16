@@ -8,7 +8,6 @@ struct MessageMediaTileGalleryTests {
     /// Full and compact tiles fit the controls appropriate to each media state.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func contentsFitTheReservedTile(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 466, height: 166)
         let host = NSView(frame: CGRect(origin: .zero, size: size))
         let waiting = Tile(frame: CGRect(x: 12, y: 12, width: 140, height: 142))
@@ -40,7 +39,6 @@ struct MessageMediaTileGalleryTests {
         video.action.isHidden = true
         still.action.isHidden = true
 
-        // Act
         MessageMediaTile.placePlaceholder(in: waiting.view.bounds, glyph: waiting.glyph, title: waiting.title, detail: waiting.detail, action: waiting.action)
         MessageMediaTile.placePlaceholder(in: failed.view.bounds, glyph: failed.glyph, title: failed.title, detail: failed.detail, action: failed.action)
         MessageMediaTile.placeVideo(in: video.view.bounds, play: mark, duration: video.duration, size: video.fileSize, rightToLeft: false)
@@ -57,7 +55,6 @@ struct MessageMediaTileGalleryTests {
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host })
         try GalleryOutput.messages.save(bitmap, as: "message-media-tile-\(appearance)")
 
-        // Assert
         #expect(!waiting.title.isHidden && !waiting.detail.isHidden && !waiting.glyph.isHidden)
         #expect(waiting.view.bounds.contains(waiting.action.frame) && waiting.action.imagePosition == .imageLeading)
         #expect(failed.title.isHidden && failed.glyph.isHidden && failed.action.imagePosition == .imageOnly)
@@ -72,7 +69,6 @@ struct MessageMediaTileGalleryTests {
     /// and goes back to rest when the pointer leaves (B-94: in dark nothing of the 24 pt circle changed until a press).
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func thePlayCircleShowsThePointerOnIt(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let side = MessagePicturePlayButton.side
         let host = NSView(frame: CGRect(x: 0, y: 0, width: side, height: side))
         host.wantsLayer = true
@@ -85,13 +81,11 @@ struct MessageMediaTileGalleryTests {
         let exited = try #require(Self.crossing())
         let rest = try #require(ComponentGallery.bitmap(size: host.frame.size, appearance: appearance) { _ in host })
 
-        // Act
         play.mouseEntered(with: entered)
         let hovered = try #require(ComponentGallery.bitmap(size: host.frame.size, appearance: appearance) { _ in host })
         play.mouseExited(with: exited)
         let left = try #require(ComponentGallery.bitmap(size: host.frame.size, appearance: appearance) { _ in host })
 
-        // Assert
         #expect(Self.changed(from: rest, to: hovered) > rest.pixelsWide * rest.pixelsHigh / 4)
         #expect(Self.changed(from: rest, to: left) == 0)
     }

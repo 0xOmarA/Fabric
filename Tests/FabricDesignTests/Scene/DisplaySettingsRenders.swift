@@ -21,10 +21,8 @@ struct DisplaySettingsRenders {
 
     /// Six renders, each setting in light and dark, each with the shell's regions drawn and its own flag on alone.
     @Test func theWindowRendersUnderEachDisplaySetting() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "display-settings")
 
-        // Act
         let run = try await DesignScene.run(seeding: ShellRenders.parts) { scene, corpus in
             await scene.show(try #require(corpus.manifest.rooms[.designReview]), in: corpus.session)
             var outputs: [(name: String, output: RenderOutput)] = []
@@ -38,7 +36,6 @@ struct DisplaySettingsRenders {
             return outputs
         }
 
-        // Assert
         let outputs = run.value
         #expect(outputs.count == Self.settings.count * RenderSet.a.appearances.count)
         for (name, output) in outputs {

@@ -21,7 +21,6 @@ struct RecordingPresenterCrashTests {
     /// request leave the center's journal as the kill left it and answer a failure, and an add made outside every
     /// world afterwards lands.
     @Test func callsOfAnIncarnationAfterItsKillNeverReachTheCenterAndACallOutsideEveryWorldLands() async throws {
-        // Arrange
         let center = SharedNotificationCenter()
         let presenter = RecordingPresenter(center: center, build: Self.build, label: "app")
         let world = try CrashWorld(root: try TestScratch.newFolder(named: "presenter-world"))
@@ -30,7 +29,6 @@ struct RecordingPresenterCrashTests {
         let second = try Self.identifier(2)
         let outside = try Self.identifier(3)
 
-        // Act
         let killed = try await world.run(rules: [halt]) { _ in
             let killingAdd = await Self.answer { () async throws(PresenterFailure) in try await presenter.add(Self.request(first)) }
             let journalAtTheKill = try center.journal()
@@ -46,7 +44,6 @@ struct RecordingPresenterCrashTests {
         try await presenter.add(Self.request(outside))
         let state = try center.state()
 
-        // Assert
         let calls = try killed.outcome.get()
         #expect(killed.end == .killed(CrashBoundary(point: RecordingPresenter.afterAdd, occurrence: 1)))
         #expect(calls.killingAdd == .failed(.unavailable(.centerError)))
@@ -64,20 +61,17 @@ struct RecordingPresenterCrashTests {
     /// A `fail` rule at `center.afterAdd` makes the add throw `unavailable(.centerError)` although the center
     /// recorded it, and the incarnation lives on.
     @Test func aFailRuleAfterTheCenterRecordedAnAddMakesTheAddReportUnavailable() async throws {
-        // Arrange
         let center = SharedNotificationCenter()
         let presenter = RecordingPresenter(center: center, build: Self.build, label: "agent")
         let world = try CrashWorld(root: try TestScratch.newFolder(named: "presenter-world"))
         let fail = CrashScopeRule(name: RecordingPresenter.afterAdd.name, match: .every, action: .fail)
         let identifier = try Self.identifier(1)
 
-        // Act
         let run = try await world.run(rules: [fail]) { _ in
             await Self.answer { () async throws(PresenterFailure) in try await presenter.add(Self.request(identifier)) }
         }
         let state = try center.state()
 
-        // Assert
         #expect(run.end == .survived)
         #expect(run.outcome.get() == .failed(.unavailable(.centerError)))
         #expect(state.adds.map(\.request.identifier) == [identifier])

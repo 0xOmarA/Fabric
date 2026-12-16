@@ -26,13 +26,11 @@ struct VerificationHeldAcceptTests {
     /// flow waits for Bob's key. Bob's key is answered with Fabric's, the accept's commitment is the hash of that key and
     /// Bob's start as he sent it, and both sides' codes can be compared.
     @Test func anAcceptBeforeTheStartersKeysAreListedIsHeldAndSentOnceTheQueryListsThem() async throws {
-        // Arrange
         let bench = try await VerificationBench.make()
         let start = VerificationBench.legacyStart("t1")
         try await bench.receive(.start, start)
         let flow = try FlowID("t1")
 
-        // Act
         let accepted = try await bench.write { service, txn throws(StoreFailure) in try service.perform(.accept, on: flow, in: &txn) }
         let held = try await bench.phase("t1")
         let sentWhileHeld = try await bench.toDeviceSends()
@@ -43,7 +41,6 @@ struct VerificationHeldAcceptTests {
         let comparing = try await bench.phase("t1")
         let sent = try await bench.toDeviceSends()
 
-        // Assert
         #expect(accepted == .applied)
         #expect(Self.isHeld(held))
         #expect(sentWhileHeld.isEmpty)
@@ -65,14 +62,12 @@ struct VerificationHeldAcceptTests {
     /// listing the laptop is recorded, one accept for the start goes to it, and its commitment is the hash of the key
     /// Fabric sends after Bob's and Bob's start as he sent it.
     @Test func aStartInAReadyFlowBeforeTheRequestersKeysAreListedIsAcceptedOnceTheQueryListsThem() async throws {
-        // Arrange
         let bench = try await VerificationBench.make()
         try await bench.receive(.request, VerificationBench.request("t1"))
         let flow = try FlowID("t1")
         try await bench.write { service, txn throws(StoreFailure) in try service.perform(.accept, on: flow, in: &txn) }
         let start = VerificationBench.legacyStart("t1")
 
-        // Act
         try await bench.receive(.start, start)
         let held = try await bench.phase("t1")
         let sentWhileHeld = try await bench.toDeviceSends()
@@ -82,7 +77,6 @@ struct VerificationHeldAcceptTests {
         let comparing = try await bench.phase("t1")
         let sent = try await bench.toDeviceSends()
 
-        // Assert
         #expect(Self.isHeld(held))
         #expect(sentWhileHeld.map(\.type) == ["m.key.verification.ready"])
         #expect(Self.isAcceptSent(answered))
@@ -98,13 +92,11 @@ struct VerificationHeldAcceptTests {
     /// laptop, sends this device's `m.key.verification.start` to it with Fabric's offer, and the flow waits for the
     /// accept.
     @Test func aSasStartBeforeThePeersKeysAreListedIsHeldAndSentOnceTheQueryListsThem() async throws {
-        // Arrange
         let bench = try await VerificationBench.make()
         try await bench.receive(.request, VerificationBench.request("t1"))
         let flow = try FlowID("t1")
         try await bench.write { service, txn throws(StoreFailure) in try service.perform(.accept, on: flow, in: &txn) }
 
-        // Act
         let started = try await bench.write { service, txn throws(StoreFailure) in try service.perform(.startSas, on: flow, in: &txn) }
         let held = try await bench.phase("t1")
         let inFlight = try await bench.write { _, txn throws(StoreFailure) in
@@ -120,7 +112,6 @@ struct VerificationHeldAcceptTests {
         let answered = try await bench.phase("t1")
         let sent = try await bench.toDeviceSends()
 
-        // Assert
         #expect(started == .applied)
         #expect(held == .sasNegotiating(.startHeld))
         #expect(inFlight.map(\.user) == [VerificationBench.bob])
@@ -139,7 +130,6 @@ struct VerificationHeldAcceptTests {
     /// the flow's start, held for the same answer; once the answer lists the laptop, one accept for Bob's start goes to
     /// it, committing to the key Fabric sends after Bob's and Bob's start, and no start of Fabric's ever goes out.
     @Test func thePeersStartWhileTheUsersStartIsHeldIsAcceptedOnceTheQueryListsTheDevice() async throws {
-        // Arrange
         let bench = try await VerificationBench.make()
         try await bench.receive(.request, VerificationBench.request("t1"))
         let flow = try FlowID("t1")
@@ -147,7 +137,6 @@ struct VerificationHeldAcceptTests {
         try await bench.write { service, txn throws(StoreFailure) in try service.perform(.startSas, on: flow, in: &txn) }
         let start = VerificationBench.legacyStart("t1")
 
-        // Act
         try await bench.receive(.start, start)
         let held = try await bench.phase("t1")
         try await Self.recordAnswer(on: bench, listing: [VerificationBench.bobDevice])
@@ -155,7 +144,6 @@ struct VerificationHeldAcceptTests {
         let fabricKey = try await Self.exchangeKeys(on: bench, flow: "t1")
         let sent = try await bench.toDeviceSends()
 
-        // Assert
         #expect(Self.isHeld(held))
         #expect(Self.isAcceptSent(answered))
         #expect(sent.map(\.type) == ["m.key.verification.ready", "m.key.verification.accept", "m.key.verification.key"])
@@ -165,18 +153,15 @@ struct VerificationHeldAcceptTests {
     /// A held accept whose answer lists another of Bob's devices but not the one that started: the flow fails as an
     /// unknown device and one `m.key.verification.cancel` with `m.key_mismatch` goes to the starting device.
     @Test func aHeldAcceptFailsWhenTheAnswerDoesNotListTheStartingDevice() async throws {
-        // Arrange
         let bench = try await VerificationBench.make()
         try await bench.receive(.start, VerificationBench.legacyStart("t1"))
         let flow = try FlowID("t1")
         try await bench.write { service, txn throws(StoreFailure) in try service.perform(.accept, on: flow, in: &txn) }
 
-        // Act
         try await Self.recordAnswer(on: bench, listing: [VerificationBench.bobPhone])
         let phase = try await bench.phase("t1")
         let sent = try await bench.toDeviceSends()
 
-        // Assert
         #expect(phase == .done(.failed(.peerDeviceUnknown)))
         #expect(sent.map(\.type) == ["m.key.verification.cancel"])
         #expect(sent.map(\.code) == ["m.key_mismatch"])
@@ -188,7 +173,6 @@ struct VerificationHeldAcceptTests {
     /// the starting device: the list stays due for the next query, so the accept stays held and nothing is sent; the
     /// next answer lists the device and the accept goes out.
     @Test func aHeldAcceptWaitsForTheNextAnswerWhenTheListChangedWhileTheQueryWasInFlight() async throws {
-        // Arrange
         let bench = try await VerificationBench.make()
         try await bench.receive(.start, VerificationBench.legacyStart("t1"))
         let flow = try FlowID("t1")
@@ -200,7 +184,6 @@ struct VerificationHeldAcceptTests {
             _ = try TrackedUserStore.markDirty(VerificationBench.bob, nid: try txn.intern(VerificationBench.bob), in: &txn)
         }
 
-        // Act
         try await Self.recordAnswer(on: bench, listing: [], to: inFlight)
         let afterTheOvertakenAnswer = try await bench.phase("t1")
         let sentAfterTheOvertakenAnswer = try await bench.toDeviceSends()
@@ -208,7 +191,6 @@ struct VerificationHeldAcceptTests {
         let afterTheNextAnswer = try await bench.phase("t1")
         let sent = try await bench.toDeviceSends()
 
-        // Assert
         #expect(inFlight.map(\.user) == [VerificationBench.bob])
         #expect(Self.isHeld(afterTheOvertakenAnswer))
         #expect(sentAfterTheOvertakenAnswer.isEmpty)
@@ -220,7 +202,6 @@ struct VerificationHeldAcceptTests {
     /// Bob's laptop is listed before it starts, as a member of a room this account shares is: its start marks Bob's list
     /// due for a query again, yet the keys it needs are stored, so the user's accept goes out at once.
     @Test func anAcceptOfAStartFromAListedDeviceGoesOutAtOnceThoughTheStartAskedForItsListAgain() async throws {
-        // Arrange
         let bench = try await VerificationBench.make()
         try await bench.track([VerificationBench.bob])
         try await Self.recordAnswer(on: bench, listing: [VerificationBench.bobDevice])
@@ -230,12 +211,10 @@ struct VerificationHeldAcceptTests {
         }
         let flow = try FlowID("t1")
 
-        // Act
         let accepted = try await bench.write { service, txn throws(StoreFailure) in try service.perform(.accept, on: flow, in: &txn) }
         let phase = try await bench.phase("t1")
         let sent = try await bench.toDeviceSends()
 
-        // Assert
         #expect(due.map(\.user) == [VerificationBench.bob])
         #expect(accepted == .applied)
         #expect(Self.isAcceptSent(phase))
@@ -247,18 +226,15 @@ struct VerificationHeldAcceptTests {
     /// Bob's list is answered without the starting device before the user accepts: there is nothing to wait for, so the
     /// accept fails the flow at once as an unknown device and tells the starting device `m.key_mismatch`.
     @Test func anAcceptAfterAnAnswerWithoutTheStartingDeviceFailsAtOnce() async throws {
-        // Arrange
         let bench = try await VerificationBench.make()
         try await bench.receive(.start, VerificationBench.legacyStart("t1"))
         try await Self.recordAnswer(on: bench, listing: [VerificationBench.bobPhone])
         let flow = try FlowID("t1")
 
-        // Act
         try await bench.write { service, txn throws(StoreFailure) in try service.perform(.accept, on: flow, in: &txn) }
         let phase = try await bench.phase("t1")
         let sent = try await bench.toDeviceSends()
 
-        // Assert
         #expect(phase == .done(.failed(.peerDeviceUnknown)))
         #expect(sent.map(\.type) == ["m.key.verification.cancel"])
         #expect(sent.map(\.code) == ["m.key_mismatch"])
@@ -270,7 +246,6 @@ struct VerificationHeldAcceptTests {
     /// nothing is sent; once the answer listing the laptop is recorded, one accept goes to the laptop, committing to the
     /// key Fabric sends after Bob's and Bob's start as he sent it.
     @Test func anAcceptOfANewDevicesStartWaitsForTheQueryItsChangedListIsDueFor() async throws {
-        // Arrange
         let bench = try await VerificationBench.make()
         try await bench.track([VerificationBench.bob])
         try await Self.recordAnswer(on: bench, listing: [VerificationBench.bobPhone])
@@ -279,7 +254,6 @@ struct VerificationHeldAcceptTests {
         try await bench.receive(.start, start)
         let flow = try FlowID("t1")
 
-        // Act
         let changed = try await bench.listState(of: VerificationBench.bob)
         try await bench.write { service, txn throws(StoreFailure) in try service.perform(.accept, on: flow, in: &txn) }
         let held = try await bench.phase("t1")
@@ -289,7 +263,6 @@ struct VerificationHeldAcceptTests {
         let fabricKey = try await Self.exchangeKeys(on: bench, flow: "t1")
         let sent = try await bench.toDeviceSends()
 
-        // Assert
         guard case .fresh? = answeredBefore else {
             Issue.record("Bob's list must be answered before his laptop starts, not \(String(describing: answeredBefore))")
             return
@@ -308,20 +281,17 @@ struct VerificationHeldAcceptTests {
     /// held accept fails at once as an unknown device, telling the starting device `m.key_mismatch`, instead of waiting
     /// for the flow's deadline.
     @Test func aHeldAcceptFailsAtOnceWhenTheStartersServerCannotAnswer() async throws {
-        // Arrange
         let bench = try await VerificationBench.make()
         try await bench.receive(.start, VerificationBench.legacyStart("t1"))
         let flow = try FlowID("t1")
         try await bench.write { service, txn throws(StoreFailure) in try service.perform(.accept, on: flow, in: &txn) }
         let held = try await bench.phase("t1")
 
-        // Act
         try await bench.recordQueryAnswer(["failures": ["example.org": ["errcode": "M_UNKNOWN", "error": "unreachable"]]])
         let list = try await bench.listState(of: VerificationBench.bob)
         let phase = try await bench.phase("t1")
         let sent = try await bench.toDeviceSends()
 
-        // Assert
         #expect(Self.isHeld(held))
         #expect(list == .failing(consecutiveFailures: 1))
         #expect(phase == .done(.failed(.peerDeviceUnknown)))
@@ -336,7 +306,6 @@ struct VerificationHeldAcceptTests {
     /// but the request goes into the room; once the answer listing the laptop is recorded, this device's
     /// `m.key.verification.start` goes into the room relating to the request, and the flow waits for the accept.
     @Test func anInRoomReadyFromAnUnlistedDeviceMakesTheUsersStartWaitForTheAnswerListingIt() async throws {
-        // Arrange
         let bench = try await VerificationBench.make()
         let alice = VerificationBench.alice
         let phone = try DeviceId("ALICEPHONE")
@@ -354,7 +323,6 @@ struct VerificationHeldAcceptTests {
             content: ["methods": ["m.sas.v1"]])
         let flow = FlowID(event: request)
 
-        // Act
         try await bench.receive(inRoom: ready)
         let changed = try await bench.listState(of: alice)
         let started = try await bench.write { service, txn throws(StoreFailure) in try service.perform(.startSas, on: flow, in: &txn) }
@@ -364,7 +332,6 @@ struct VerificationHeldAcceptTests {
         let answered = try await bench.phase(request.rawValue)
         let sent = try await bench.roomSends()
 
-        // Assert
         guard case .fresh? = answeredBefore else {
             Issue.record("Alice's list must be answered before her laptop takes the request, not \(String(describing: answeredBefore))")
             return

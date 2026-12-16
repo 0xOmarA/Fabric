@@ -37,7 +37,6 @@ struct ProfilePhotoTests {
     /// Account Information draws the photo control, and its Choose Photo… and Remove Photo reach the form as
     /// `.choosePhoto(file)` (the file the open panel gave) and `.removePhoto`: the form's own wiring, not a stand-in.
     @Test func accountInformationDrawsThePhotoWiredToTheForm() throws {
-        // Arrange
         var performed: [AccountFormAction] = []
         let file = URL(filePath: "garden.png")
         let model = AccountFormModel(facts: try Self.facts(hasPhoto: true), chooser: FixedFileChooser(destination: nil, source: nil, picture: file)) {
@@ -50,14 +49,12 @@ struct ProfilePhotoTests {
         host.setFrameSize(CGSize(width: 640, height: 900))
         host.layoutSubtreeIfNeeded()
 
-        // Act
         let photo = try #require(TestViews.descendants(of: host).compactMap { $0 as? ProfilePhotoButton }.first)
         let menu = photo.photoMenu()
         menu.performActionForItem(at: 0)
         menu.performActionForItem(at: 1)
         window.close()
 
-        // Assert
         #expect(menu.items.map(\.title) == [AccountFormCopy.choosePhoto, AccountFormCopy.removePhoto])
         #expect(performed == [.choosePhoto(file), .removePhoto])
     }
@@ -66,7 +63,6 @@ struct ProfilePhotoTests {
     /// with the actions Choose Photo, and Remove Photo while a photo is set, each doing what its menu item does; a
     /// photo the server does not let change is a picture with no menu and no actions.
     @Test func photoMenuAndVoiceOverActionsFollowThePhoto() throws {
-        // Arrange
         let photo = ProfilePhotoButton()
         var chosen = 0
         var removed = 0
@@ -74,7 +70,6 @@ struct ProfilePhotoTests {
         photo.onRemove = { removed += 1 }
         let user = try UserId("@noor:example.org")
 
-        // Act
         photo.show(ProfilePhotoLook(user: user, picture: nil, editable: true, hasPhoto: false, uploading: false))
         let without = (photo.photoMenu().items.map(\.title), (photo.accessibilityCustomActions() ?? []).map(\.name))
         photo.show(ProfilePhotoLook(user: user, picture: nil, editable: true, hasPhoto: true, uploading: false))
@@ -85,7 +80,6 @@ struct ProfilePhotoTests {
         photo.show(ProfilePhotoLook(user: user, picture: nil, editable: false, hasPhoto: true, uploading: false))
         let managed = (photo.photoMenu().items.count, photo.accessibilityCustomActions() ?? [], photo.accessibilityRole(), photo.acceptsFirstResponder)
 
-        // Assert
         #expect(without.0 == [AccountFormCopy.choosePhoto])
         #expect(without.1 == ["Choose Photo"])
         #expect(with.0 == [AccountFormCopy.choosePhoto, AccountFormCopy.removePhoto])
@@ -100,7 +94,6 @@ struct ProfilePhotoTests {
     /// end, and never shows on a photo that cannot be changed or while one uploads, which draws the photo at 50 percent
     /// under a spinner and offers no menu.
     @Test func editBandShowsOnHoverAndFocus() throws {
-        // Arrange
         let photo = ProfilePhotoButton()
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 200), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
@@ -109,7 +102,6 @@ struct ProfilePhotoTests {
         photo.show(ProfilePhotoLook(user: user, picture: nil, editable: true, hasPhoto: true, uploading: false))
         photo.layoutSubtreeIfNeeded()
 
-        // Act
         let resting = photo.showsEditBand
         photo.pointerMoved(inside: true)
         let hovered = (photo.showsEditBand, photo.band.frame)
@@ -124,7 +116,6 @@ struct ProfilePhotoTests {
         let uploading = (photo.showsEditBand, photo.subviews.first?.alphaValue, photo.photoMenu().items.count, photo.spinner.isDescendant(of: photo))
         window.close()
 
-        // Assert
         #expect(!resting)
         #expect(hovered.0)
         #expect(hovered.1 == CGRect(x: 0, y: 0, width: 64, height: 21))
@@ -140,17 +131,14 @@ struct ProfilePhotoTests {
     /// The photo draws the picture of the account's photo once it arrived, and the monogram while there is none or the
     /// picture is of another photo (`ProfilePhotoLook(facts:picture:)`).
     @Test func photoDrawsThePictureOfTheAccountsPhoto() throws {
-        // Arrange
         let photo = try MxcUri("mxc://example.org/new")
         let older = try MxcUri("mxc://example.org/old")
         let image = try Self.picture()
 
-        // Act
         let shown = ProfilePhotoLook(facts: try Self.facts(hasPhoto: true, photo: photo), picture: ProfilePhotoPicture(photo: photo, image: image))
         let stale = ProfilePhotoLook(facts: try Self.facts(hasPhoto: true, photo: photo), picture: ProfilePhotoPicture(photo: older, image: image))
         let none = ProfilePhotoLook(facts: try Self.facts(), picture: nil)
 
-        // Assert
         #expect(shown.picture === image)
         #expect(stale.picture == nil)
         #expect(none.picture == nil)
@@ -164,7 +152,6 @@ struct ProfilePhotoTests {
     /// window server (`SheetHoldingWindow`): nothing shows and no modal session starts. SwiftUI may ask for the sheet it
     /// shows more than once; it is one sheet.
     @Test func accountInformationPresentsThePhotoSheet() async throws {
-        // Arrange
         var performed: [AccountFormAction] = []
         let model = AccountFormModel(facts: try Self.facts()) { performed.append($0) }
         let draft = ProfilePhotoDraft(file: URL(filePath: "/picked/photo.png"), image: try Self.widePicture())
@@ -179,7 +166,6 @@ struct ProfilePhotoTests {
         host.setFrameSize(CGSize(width: 640, height: 900))
         host.layoutSubtreeIfNeeded()
 
-        // Act
         window.showing = true
         model.showPhotoSheet(draft)
         host.layoutSubtreeIfNeeded()
@@ -199,7 +185,6 @@ struct ProfilePhotoTests {
         await Self.mainQueueTurn()
         await Self.mainQueueTurn()
 
-        // Assert
         #expect(sheets.count == 1, "\(window.held)")
         #expect(escaped && returned)
         #expect(afterEscape == [.closePhotoSheet])
@@ -254,13 +239,10 @@ struct ProfilePhotoTests {
     /// the production chooser configures its panel from. No panel is made: making an `NSOpenPanel` in the test process
     /// reaches the system's panel service on the main thread and can stall the whole bundle.
     @Test func picturePanelOffersImagesOnly() {
-        // Arrange
         let kind = FilePanelKind.openPicture
 
-        // Act
         let offer = (picturesOnly: kind.offersPicturesOnly, several: kind.allowsMultipleSelection)
 
-        // Assert
         #expect(offer.picturesOnly && PictureTypes.chooserTypes == [.image])
         #expect(!offer.several)
         #expect(!FilePanelKind.openFile.offersPicturesOnly)
@@ -269,10 +251,8 @@ struct ProfilePhotoTests {
     /// The Photo sheet's square: a 400 by 200 picture fills the 200 pt circle with its middle 200 by 200 at zoom 1; at
     /// zoom 2 a quarter of its height, moved right as far as the circle stays covered, ends at the picture's left edge.
     @Test func photoFrameCropsTheSquareBehindTheCircle() {
-        // Arrange
         var frame = ProfilePhotoFrame(pixels: CGSize(width: 400, height: 200))
 
-        // Act
         let centred = frame.crop
         frame.zoom(to: 2)
         frame.move(by: CGSize(width: 10_000, height: 0))
@@ -280,7 +260,6 @@ struct ProfilePhotoTests {
         frame.zoom(to: 9)
         let zoom = frame.zoom
 
-        // Assert
         #expect(centred == ProfilePhotoCrop(x: 0.25, y: 0, width: 0.5, height: 1))
         #expect(moved == ProfilePhotoCrop(x: 0, y: 0.25, width: 0.25, height: 0.5))
         #expect(zoom == 4)

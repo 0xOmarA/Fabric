@@ -32,17 +32,14 @@ struct LegacyRenewalIntegrationTests {
     @Test(arguments: LegacySignIn.allCases)
     func legacySignInRenewsThroughTheRefresher(_ signIn: LegacySignIn) async throws {
         try await SessionFixture.with(tokens: Self.tokens, signIn: signIn.session, serverTime: .virtual) { fixture in
-            // Arrange
             guard case .issued(let refresh) = fixture.session.tokens.refresh else {
                 Issue.record("tuwunel issued no refresh token to the \(signIn) sign-in")
                 return
             }
 
-            // Act
             let renewal = try await LegacyRenewal.run(fixture)
             let owner = await fixture.whoami()
 
-            // Assert
             #expect(signIn == .registration || fixture.session.userId == fixture.alice.userID)
             #expect(fixture.session.deviceId != fixture.alice.deviceID)
             #expect(fixture.session.api == .legacy)
@@ -63,7 +60,6 @@ struct LegacyRenewalIntegrationTests {
     /// `POST /refresh`, so the resumed session no longer ends at its next expiry.
     @Test func sameDeviceReloginRenewsThroughTheRefresher() async throws {
         try await SessionFixture.with(tokens: Self.tokens, signIn: .password, serverTime: .virtual) { fixture in
-            // Arrange
             let keys = DeviceIdentityKeys(ed25519: "a118EdKey", curve25519: "a118CurveKey")
             _ = try await fixture.coordinator.send(
                 UploadKeys(request: UploadKeysRequest(deviceKeys: try LegacyRenewal.deviceKeys(fixture.session, keys))), scope: fixture.scope,
@@ -84,11 +80,9 @@ struct LegacyRenewalIntegrationTests {
                 return
             }
 
-            // Act
             let renewal = try await LegacyRenewal.run(fixture)
             let owner = await fixture.whoami()
 
-            // Assert
             #expect(outcome == .resumed(try CredentialGeneration(1)))
             #expect(adopted.access != fixture.session.tokens.access)
             #expect(renewal.refreshPosts == 1)

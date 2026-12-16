@@ -28,10 +28,8 @@ struct CredentialRefreshIntegrationTests {
     @Test func concurrent401sProduceExactlyOneRefresh() async throws {
         try await SessionFixture.with(tokens: .shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .zero, expiredRefresh: .softLogout)) {
             fixture in
-            // Arrange
             let mark = try await fixture.logMark()
 
-            // Act
             var cycles: [[Result<GetTokenOwnerResponse, NetworkFailure>]] = []
             for _ in 0..<3 {
                 try await fixture.expire(try await fixture.row().access)
@@ -47,7 +45,6 @@ struct CredentialRefreshIntegrationTests {
             let row = try await fixture.row()
             let stage = try await fixture.stage()
 
-            // Assert
             #expect(refreshes.count == 3)
             #expect(refreshes.allSatisfy { $0.status == 200 })
             #expect(row.generation == (try CredentialGeneration(3)))
@@ -68,7 +65,6 @@ struct CredentialRefreshIntegrationTests {
     @Test func readWithTheNewTokenNeverTakesTheOldTokensRejection() async throws {
         try await SessionFixture.with(tokens: .shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .zero, expiredRefresh: .softLogout)) {
             fixture in
-            // Arrange
             let old = try await fixture.row().access.revealForAuthorizationHeader()
             let whoami = ProxyMatch(method: .get, path: "^/_matrix/client/v3/account/whoami$", token: old)
             let rejected = ReplacementResponse(
@@ -79,7 +75,6 @@ struct CredentialRefreshIntegrationTests {
             let mark = try await fixture.logMark()
             let refresher = try fixture.owner.refresher
 
-            // Act
             let refresh = Task { await refresher.refresh(after: .initial, reported: .soft) }
             try await fixture.proxy.awaitPending(.holdsNamed("refresh"), .exactly(1))
             let first = fixture.clocks.activity.root("test.oldRead") { await fixture.whoami() }
@@ -95,7 +90,6 @@ struct CredentialRefreshIntegrationTests {
             let refreshes = try await fixture.refreshes(since: mark)
             let row = try await fixture.row()
 
-            // Assert
             #expect(refreshed == .refreshed(try CredentialGeneration(1)))
             #expect(refreshes.map(\.status) == [200])
             #expect(row.generation == (try CredentialGeneration(1)))
@@ -111,7 +105,6 @@ struct CredentialRefreshIntegrationTests {
     @Test func killBetweenTokenResponseAndCommitWithinGraceContinues() async throws {
         try await SessionFixture.with(tokens: .shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .seconds(86_400), expiredRefresh: .softLogout)) {
             fixture in
-            // Arrange
             let mark = try await fixture.logMark()
             let refresher = try fixture.owner.refresher
             let rule = CrashScopeRule(name: "account.afterTokenResponseBeforeCommit", match: .every, action: .fail)
@@ -123,13 +116,11 @@ struct CredentialRefreshIntegrationTests {
             }
             let afterKill = try await fixture.row()
 
-            // Act
             let next = try await fixture.changeOwner()
             let replay = await next.refresher.prepareForRequests()
             let owner = await fixture.whoami()
             let row = try await fixture.row()
 
-            // Assert
             #expect(killed == .retryLater(.cancelled))
             #expect(faults.isEmpty)
             #expect(afterKill.refreshState == .inFlight)
@@ -149,12 +140,10 @@ struct CredentialRefreshIntegrationTests {
     @Test func yieldDuringRefreshReplaysWithinGrace() async throws {
         try await SessionFixture.with(tokens: .shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .seconds(86_400), expiredRefresh: .softLogout)) {
             fixture in
-            // Arrange
             let before = try await fixture.proxy.counters().requests["POST /_tuwunel/oidc/token"] ?? 0
             _ = try await fixture.proxy.addRule(.exactPath("/_tuwunel/oidc/token", method: .post), .hold(name: "refresh", until: .release), times: 1)
             let refresher = try fixture.owner.refresher
 
-            // Act
             let finish = try await withThrowingTaskGroup(of: InFlightFinish?.self) { group -> InFlightFinish? in
                 group.addTask {
                     _ = await refresher.refresh(after: .initial)
@@ -171,7 +160,6 @@ struct CredentialRefreshIntegrationTests {
             let replay = await next.refresher.prepareForRequests()
             let owner = await fixture.whoami()
 
-            // Assert
             #expect(finish == .abandoned)
             #expect(afterYield.refreshState == .inFlight)
             #expect(replay == .attempted(.refreshed(try CredentialGeneration(1))))
@@ -188,7 +176,6 @@ struct CredentialRefreshIntegrationTests {
     @Test func wakeWithExpiredTokenWaitsForStablePath() async throws {
         try await SessionFixture.with(tokens: .shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .seconds(86_400), expiredRefresh: .softLogout)) {
             fixture in
-            // Arrange
             try await fixture.expire(try await fixture.row().access)
             let mark = try await fixture.logMark()
             await fixture.observe(.wake)
@@ -197,7 +184,6 @@ struct CredentialRefreshIntegrationTests {
             await fixture.observe(.pathUnsatisfied)
             await fixture.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
 
-            // Act
             let observed = try await withThrowingTaskGroup(of: Result<GetTokenOwnerResponse, NetworkFailure>?.self) { group -> WakeRun in
                 group.addTask { await fixture.whoami() }
                 await fixture.untilRejected(atLeast: 1)
@@ -209,7 +195,6 @@ struct CredentialRefreshIntegrationTests {
             }
             let refreshes = try await fixture.refreshes(since: mark)
 
-            // Assert
             #expect(observed.step == .heldForStablePath)
             #expect(observed.refreshesBeforeHold == 0)
             #expect(try observed.owner?.get().deviceId == fixture.session.deviceId)
@@ -223,7 +208,6 @@ struct CredentialRefreshIntegrationTests {
     @Test func tokenKnownExpiredAtWakeRefreshesFirstAfterStablePath() async throws {
         try await SessionFixture.with(tokens: .shortLived(access: .seconds(120), refresh: .seconds(3_600), grace: .seconds(86_400), expiredRefresh: .softLogout)) {
             fixture in
-            // Arrange
             let owner = try fixture.owner
             owner.estimate.observe(fixture.session.tokens.issuedAt)
             await fixture.ownerClocks.sleepMachine(for: .seconds(200))
@@ -232,7 +216,6 @@ struct CredentialRefreshIntegrationTests {
             await fixture.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
             let mark = try await fixture.logMark()
 
-            // Act
             let observed = try await withThrowingTaskGroup(of: RefreshPreparation?.self) { group -> WakePreparation in
                 group.addTask { await owner.refresher.prepareForRequests() }
                 await fixture.advanceCoordinator(by: .milliseconds(4_800), step: .milliseconds(200))
@@ -244,7 +227,6 @@ struct CredentialRefreshIntegrationTests {
             let whoami = await fixture.whoami()
             let log = try await fixture.proxy.finishedLog(since: mark)
 
-            // Assert
             #expect(observed.requestsBeforeHold == 0)
             #expect(observed.preparation == .attempted(.refreshed(try CredentialGeneration(1))))
             #expect(log.first?.path.hasPrefix("/_tuwunel/oidc/token") == true)
@@ -259,7 +241,6 @@ struct CredentialRefreshIntegrationTests {
     @Test func proactiveRefreshScheduleSurvivesOwnerChange() async throws {
         try await SessionFixture.with(tokens: .shortLived(access: .seconds(120), refresh: .seconds(3_600), grace: .seconds(86_400), expiredRefresh: .softLogout)) {
             fixture in
-            // Arrange
             let owner = try await fixture.changeOwner()
             let seen = try await fixture.coordinator.read(
                 GetVersions(), scope: fixture.scope, options: ReadOptions(base: SendOptions(trace: .random())))
@@ -270,7 +251,6 @@ struct CredentialRefreshIntegrationTests {
             let feed = moments.continuation
             var schedules = owner.refresher.scheduleChanges().makeAsyncIterator()
 
-            // Act
             let schedule = await withTaskGroup(of: Void.self) { group -> TokenSchedule? in
                 group.addTask { await timer.run(moments.stream) }
                 feed.yield(.firstSegmentCommitted)
@@ -285,7 +265,6 @@ struct CredentialRefreshIntegrationTests {
             let log = try await fixture.proxy.finishedLog(since: mark)
             let row = try await fixture.row()
 
-            // Assert
             #expect(log.filter { $0.path.hasPrefix("/_tuwunel/oidc/token") }.map(\.status) == [200])
             #expect(log.allSatisfy { $0.status != 401 })
             #expect(row.generation == (try CredentialGeneration(1)))
@@ -301,13 +280,11 @@ struct CredentialRefreshIntegrationTests {
     @Test func tokenEndpointTransientFailuresNeverEndSession() async throws {
         try await SessionFixture.with(tokens: .shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .seconds(86_400), expiredRefresh: .softLogout)) {
             fixture in
-            // Arrange
             let token = ProxyMatch.exactPath("/_tuwunel/oidc/token", method: .post)
             _ = try await fixture.proxy.addRule(
                 token, .replace(ReplacementResponse(status: 503, body: .json(["error": "temporarily_unavailable"])), forward: .never), times: 1)
             let refresher = try fixture.owner.refresher
 
-            // Act
             let unavailable = await refresher.refresh(after: .initial)
             let stageAfter503 = try await fixture.stage()
             await fixture.ownerClocks.advance(by: .seconds(2))
@@ -321,7 +298,6 @@ struct CredentialRefreshIntegrationTests {
             let dropped = await refresher.refresh(after: .initial)
             let owner = await fixture.whoami()
 
-            // Assert
             #expect(unavailable.failureClass == .serverTransient)
             #expect(badGateway.failureClass == .serverTransient)
             #expect(stageAfter503 == .active)
@@ -339,13 +315,11 @@ struct CredentialRefreshIntegrationTests {
     @Test func offlineLaunchPastTtlKeepsSession() async throws {
         try await SessionFixture.with(tokens: .shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .seconds(86_400), expiredRefresh: .softLogout)) {
             fixture in
-            // Arrange
             try await fixture.expire(try await fixture.row().access)
             await fixture.observe(.pathUnsatisfied)
             let launched = try await fixture.changeOwner()
             let mark = try await fixture.logMark()
 
-            // Act
             let preparation = await launched.refresher.prepareForRequests()
             let run = try await withThrowingTaskGroup(of: Result<GetTokenOwnerResponse, NetworkFailure>?.self) { group -> OfflineRun in
                 group.addTask { await fixture.whoami() }
@@ -358,7 +332,6 @@ struct CredentialRefreshIntegrationTests {
             }
             let refreshes = try await fixture.refreshes(since: mark)
 
-            // Assert
             #expect(preparation == .unchanged)
             #expect(run.sentOffline == 0)
             #expect(try run.owner?.get().deviceId == fixture.session.deviceId)
@@ -375,7 +348,6 @@ struct CredentialRefreshIntegrationTests {
     @Test func softLogoutTrueKeepsEverything() async throws {
         try await SessionFixture.with(tokens: .shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .seconds(86_400), expiredRefresh: .softLogout)) {
             fixture in
-            // Arrange
             let keys = DeviceIdentityKeys(ed25519: "w43EdKey", curve25519: "w43CurveKey")
             _ = try await fixture.coordinator.send(
                 UploadKeys(request: UploadKeysRequest(deviceKeys: try Self.deviceKeys(fixture.session, keys))), scope: fixture.scope,
@@ -384,7 +356,6 @@ struct CredentialRefreshIntegrationTests {
             try await fixture.expire(before.access)
             try await fixture.expireRefreshGrant()
 
-            // Act
             let ended = await fixture.whoami()
             let stageAfterEnd = try await fixture.stage()
             let kept = try await fixture.row()
@@ -397,7 +368,6 @@ struct CredentialRefreshIntegrationTests {
                 registry: fixture.registry)
             let resumed = await fixture.whoami()
 
-            // Assert
             #expect(ended.networkFailure == .authentication(.notSignedIn))
             #expect(stageAfterEnd == .softLoggedOut(.refreshTokenExpired))
             #expect(kept.access == before.access)
@@ -416,7 +386,6 @@ struct CredentialRefreshIntegrationTests {
     @Test func signInAgainWhoseDeviceCheckFailsOnceKeepsTheDeviceAndItsKeys() async throws {
         try await SessionFixture.with(tokens: .shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .seconds(86_400), expiredRefresh: .softLogout)) {
             fixture in
-            // Arrange
             let keys = DeviceIdentityKeys(ed25519: "a4EdKey", curve25519: "a4CurveKey")
             _ = try await fixture.coordinator.send(
                 UploadKeys(request: UploadKeysRequest(deviceKeys: try Self.deviceKeys(fixture.session, keys))), scope: fixture.scope,
@@ -439,7 +408,6 @@ struct CredentialRefreshIntegrationTests {
                 .exactPath("/_matrix/client/v3/keys/query", method: .post),
                 .replace(ReplacementResponse(status: 502, body: .text("<html>Bad Gateway</html>"), contentType: "text/html"), forward: .never), times: 1)
 
-            // Act
             let work = Task { () async -> Result<ReauthOutcome, ReauthFailure> in
                 do throws(ReauthFailure) {
                     return .success(
@@ -470,7 +438,6 @@ struct CredentialRefreshIntegrationTests {
             let device = fixture.session.deviceId.rawValue
             let deviceKeys = try listed.member("device_keys").member(JSONKey(fixture.session.userId.rawValue)).member(JSONKey(device)).member("keys")
 
-            // Assert
             #expect(outcome == .success(.resumed(try before.generation.next())))
             #expect(pause == .seconds(2))
             #expect(log.filter { $0.method == "POST" && $0.path == "/_matrix/client/v3/keys/query" }.map(\.status) == [502, 200])
@@ -489,13 +456,11 @@ struct CredentialRefreshIntegrationTests {
     func tokenExpiryDuringSyncResumesWithoutLossOrDuplicate() async throws {
         try await SessionFixture.with(tokens: .shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .seconds(86_400), expiredRefresh: .softLogout)) {
             fixture in
-            // Arrange
             let bob = try await fixture.server.registerUser(prefix: "bob")
             let room = try await Self.sharedRoom(fixture, with: bob)
             var since = try await Self.position(fixture)
             let mark = try await fixture.logMark()
 
-            // Act
             var sent: [String] = []
             var received: [String] = []
             for index in 0..<6 {
@@ -509,7 +474,6 @@ struct CredentialRefreshIntegrationTests {
             }
             let refreshes = try await fixture.refreshes(since: mark)
 
-            // Assert
             #expect(received == sent)
             #expect(Set(received).count == received.count)
             #expect(refreshes.count >= 1)

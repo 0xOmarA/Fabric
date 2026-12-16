@@ -25,7 +25,6 @@ struct ArrivalEncryptionTurnTests {
     /// reads as turning encryption on (the breach: "no `prev_content`" read as "the first", so the re-sent event ended
     /// a hidden room's subscriptions with an update a legacy session passes on).
     @Test func aResentEncryptionStoredWithoutItsPreviousContentTurnsNothingOn() async throws {
-        // Arrange
         let harness = try await SendHarness.make(projections: .relationsAndSummaries, binding: .bound)
         let room = SendHarness.room
         let settings = #"{"algorithm":"m.megolm.v1.aes-sha2","rotation_period_ms":3600000}"#
@@ -41,12 +40,10 @@ struct ArrivalEncryptionTurnTests {
         try await Self.fillOldestGap(room, with: [placed], in: harness)
         let account = harness.schema.store.account
 
-        // Act
         let parts = try await harness.read { snapshot throws(StoreFailure) in
             try [Self.first.id, stripped.id].map { id throws(StoreFailure) in try ArrivalEventReading.event(id, account: account, in: snapshot) }
         }
 
-        // Assert
         #expect(parts.map { $0?.type } == ["m.room.encryption", "m.room.encryption"])
         #expect(parts.last??.previousContent == nil)
         #expect(parts.map { $0?.turnsEncryptionOn } == [true, false])

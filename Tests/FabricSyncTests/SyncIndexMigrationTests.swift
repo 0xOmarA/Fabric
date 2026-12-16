@@ -16,7 +16,6 @@ struct SyncIndexMigrationTests {
     /// Even when a call listener has no matching events for a long time, the next read should only visit
     /// live candidates. Include catch-up traffic and exclude paginated history, ordinary text and lookalike types.
     @Test func upgradingIndexesOnlyLiveCallCandidates() async throws {
-        // Arrange
         let target = try Self.copy(of: .nineteenth)
         let read = """
             SELECT event_nid FROM event
@@ -36,14 +35,12 @@ struct SyncIndexMigrationTests {
         let values = "SELECT CAST(event_nid AS TEXT) FROM (\(read))"
         let before = try RawStore.texts(values, on: target.store)
 
-        // Act
         let writer = try await target.writer()
         _ = try await target.migrator().runPendingSteps(writer: writer, context: SchemaFixture.context, trace: TraceID.random())
         await writer.release()
         let after = try RawStore.texts(values, on: target.store)
         let plan = try RawStore.texts("EXPLAIN QUERY PLAN " + read, on: target.store, column: 3)
 
-        // Assert
         #expect(before == ["10002", "10003", "10005"])
         #expect(after == before)
         #expect(plan.contains { $0.contains("INDEX event_live_call") })
@@ -59,7 +56,6 @@ struct SyncIndexMigrationTests {
     /// from 6 the own member index alone, so the one unit of the upgrade that reads every event (DC 17) carries nothing
     /// else and nothing else carries it. The version-6 fixture holds the first two and not the third.
     @Test func versionFiveStoreGainsTheSuccessorGapAndOwnMemberIndexes() async throws {
-        // Arrange
         let target = try Self.copy(of: .fifth)
         let stepwise = try Self.copy(of: .fifth)
         let indexes = """
@@ -73,7 +69,6 @@ struct SyncIndexMigrationTests {
         let versionSix = try SchemaObjects.read(sixCopy)
         let built = Set(["room_summary_successor", "timeline_gap_sequence", "event_member_key"])
 
-        // Act
         let writer = try await target.writer()
         let report = try await target.migrator().runPendingSteps(writer: writer, context: SchemaFixture.context, trace: TraceID.random())
         await writer.release()
@@ -82,7 +77,6 @@ struct SyncIndexMigrationTests {
         let fromFive = try Self.indexes(afterApplying: .fifth, to: stepwise).intersection(built)
         let fromSix = try Self.indexes(afterApplying: .sixth, to: stepwise).intersection(built).subtracting(fromFive)
 
-        // Assert
         #expect(before == 0)
         #expect(Self.stepsPerModule(report) == Self.chains(from: recorded, to: reached))
         #expect(

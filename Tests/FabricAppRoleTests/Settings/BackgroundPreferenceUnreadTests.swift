@@ -12,15 +12,12 @@ struct BackgroundPreferenceUnreadTests {
     /// The pane: a read preference is shown as read, a newer build's code as off, and an unreadable one as its default
     /// with the "could not read" mark.
     @Test func theSettingsPaneShowsTheDefaultAndSaysItCouldNotRead() {
-        // Arrange
         let failure = StoreFailure.constraint(ConstraintName(kind: .storeInvariant, detail: "the registry could not be read"))
 
-        // Act
         let off = NotificationFacts.background(.success(.known(.off)))
         let newer = NotificationFacts.background(.success(.unrecognized(9)))
         let unread = NotificationFacts.background(.failure(failure))
 
-        // Assert
         #expect(off.0 == .off && !off.unread)
         #expect(newer.0 == .off && !newer.unread)
         #expect(unread.0 == .on && unread.unread)
@@ -28,16 +25,13 @@ struct BackgroundPreferenceUnreadTests {
 
     /// The banner: an unreadable preference is judged as on, a read one as read, a newer build's code as off.
     @Test func theBannerJudgesAnUnreadablePreferenceAsTheDefault() {
-        // Arrange
         let knownOff = PreferenceReading.known(.off)
         let unrecognized = PreferenceReading.unrecognized(9)
 
-        // Act
         let unread = AccountHealthBanner.backgroundPreference(nil)
         let off = AccountHealthBanner.backgroundPreference(knownOff)
         let newer = AccountHealthBanner.backgroundPreference(unrecognized)
 
-        // Assert
         #expect(unread == .on)
         #expect(off == .off)
         #expect(newer == .off)

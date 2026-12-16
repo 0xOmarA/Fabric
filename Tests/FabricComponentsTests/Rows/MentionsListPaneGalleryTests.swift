@@ -10,7 +10,6 @@ struct MentionsListPaneGalleryTests {
     /// The empty state keeps the header, at sign and C38 spacing in the same viewport as the list.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func emptyMentionsShowsTheAtSignAndTheTwoTextRoles(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 200, height: 235)
         let dark = appearance == .dark || appearance == .increasedDark
         let ink: NSColor = dark ? .white : .black
@@ -26,7 +25,6 @@ struct MentionsListPaneGalleryTests {
         let details = ContentStateView.makeLabel(body, lines: 0, alignment: .center)
         let state = ContentStateView(placement: .sidebar, spokenText: title.string + ", " + body.string, illustration: mark, heading: heading, details: [details])
 
-        // Act
         let initial = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pane })
         try GalleryOutput.rows.save(initial, as: "mentions-local-loading-\(appearance)")
         pane.show(state)
@@ -35,7 +33,6 @@ struct MentionsListPaneGalleryTests {
         let tableHidden = pane.scrollView.isHidden
         pane.show(nil)
 
-        // Assert
         #expect(tableHidden && !pane.scrollView.isHidden)
         #expect(pane.scrollView.documentView === table)
         #expect(table.numberOfRows == 0)
@@ -48,7 +45,6 @@ struct MentionsListPaneGalleryTests {
     /// A denied local read keeps Mentions visible with one retry and no older-history control.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func localReadFailureOffersOneRetryBelowTheHeading(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 200, height: 235)
         let dark = appearance == .dark || appearance == .increasedDark
         let ink: NSColor = dark ? .white : .black
@@ -64,13 +60,11 @@ struct MentionsListPaneGalleryTests {
         var retries = 0
         let notice = InlineNoticeView(sentence: sentence, tint: ink, placement: .retry, actions: [retry]) { retries += 1 }
 
-        // Act
         pane.showInitialFailure(notice)
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pane })
         try GalleryOutput.rows.save(bitmap, as: "mentions-local-read-failed-\(appearance)")
         retry.performClick(nil)
 
-        // Assert
         #expect(pane.heading.stringValue == "Mentions")
         #expect(notice.frame.minX == pane.heading.frame.minX)
         #expect(notice.convert(notice.bounds, to: pane).maxY < pane.heading.frame.minY)
@@ -81,7 +75,6 @@ struct MentionsListPaneGalleryTests {
     /// A failed refresh puts the same retry above its retained table and scroll document.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func localRefreshFailureRetainsTheSelectedCard(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 200, height: 235)
         let dark = appearance == .dark || appearance == .increasedDark
         let ink: NSColor = dark ? .white : .black
@@ -115,7 +108,6 @@ struct MentionsListPaneGalleryTests {
         var retries = 0
         let notice = InlineNoticeView(sentence: sentence, tint: ink, placement: .retry, actions: [retry]) { retries += 1 }
 
-        // Act
         pane.frame = CGRect(origin: .zero, size: size)
         pane.layoutSubtreeIfNeeded()
         let firstMention = try checkedRow(0, of: table.numberOfRows, "mentions before refreshing")
@@ -131,7 +123,6 @@ struct MentionsListPaneGalleryTests {
         let retainedCard = table.view(atColumn: 0, row: retainedMention, makeIfNecessary: false)
         pane.showNotice(nil)
 
-        // Assert
         #expect(retries == 1 && notice.actionControls.count == 1)
         #expect(visible && pane.scrollView.documentView === table && table.selectedRow == 0)
         #expect(retainedCard === card)
@@ -143,7 +134,6 @@ struct MentionsListPaneGalleryTests {
     /// card's far edge.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func aShortRoomKeepsItsTimeBesideIt(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 380, height: 120)
         let dark = appearance == .dark || appearance == .increasedDark
         let ink: NSColor = dark ? .white : .black
@@ -159,7 +149,6 @@ struct MentionsListPaneGalleryTests {
             event: try EventId("$short:example.org"), address: nil, context: room + " " + time, sender: "Gull", excerpt: "Can you look at the second draft?",
             picture: .generated(try UserId("@gull:example.org")), contextParts: .init(room: room, time: time, glyph: nil))
 
-        // Act
         card.show(content) { true }
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
         try GalleryOutput.rows.save(bitmap, as: "mention-short-room-\(appearance)")
@@ -167,7 +156,6 @@ struct MentionsListPaneGalleryTests {
         let name = try #require(labels.first { $0.stringValue == room })
         let timestamp = try #require(labels.first { $0.stringValue == time })
 
-        // Assert
         #expect(timestamp.frame.minX == name.frame.maxX)
         #expect(name.frame.width <= ceil(name.attributedStringValue.size().width) + 4)
         #expect(timestamp.frame.maxX < card.bounds.maxX - 100)
@@ -193,7 +181,6 @@ struct MentionsListPaneGalleryTests {
     /// A narrow card preserves its conversation glyph and time above a wrapping excerpt with one named pill.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func narrowCardKeepsTheTimeAndShowsTheMarkedName(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 200, height: ActivityCardGeometry.mentionHeight)
         let dark = appearance == .dark || appearance == .increasedDark
         let ink: NSColor = dark ? .white : .black
@@ -214,7 +201,6 @@ struct MentionsListPaneGalleryTests {
             picture: .generated(try UserId("@gull:example.org")), contextParts: .init(room: context, time: time, glyph: symbol),
             ownMentions: [start..<(start + 4)])
 
-        // Act
         card.show(content) { true }
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
         try GalleryOutput.rows.save(bitmap, as: "mention-with-time-and-pill-\(appearance)")
@@ -224,7 +210,6 @@ struct MentionsListPaneGalleryTests {
         let excerpt = try #require(labels.first { $0.stringValue.hasPrefix(prefix) })
         let glyph = try #require(card.subviews.compactMap { $0 as? NSImageView }.first)
 
-        // Assert
         #expect(glyph.frame.width == 12 && glyph.frame.maxX < name.frame.minX)
         #expect(timestamp.frame.minX == name.frame.maxX)
         #expect(timestamp.frame.width >= ceil(timestamp.attributedStringValue.size().width))

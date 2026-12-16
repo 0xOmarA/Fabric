@@ -27,7 +27,6 @@ struct RoomFormBehaviourTests {
     /// meets, step 2 ends with the Add to the space switch, on; below that level the switch is absent and off, while
     /// People in the space is still preselected.
     @Test func addToSpaceSwitchAbsentWithoutSpaceChildPower() throws {
-        // Arrange
         let space = try RoomId("!design:example.org")
         let offer = RoomCreationOffer(spaceMembers: .offered, coCreators: .notOffered)
         let model = CreateRoomModel(creator: ScriptedRoomGateways(), offer: offer, time: ManualTimeSource().timeSource)
@@ -36,13 +35,11 @@ struct RoomFormBehaviourTests {
         _ = NSWindow(contentViewController: allowed)
         _ = NSWindow(contentViewController: below)
 
-        // Act
         allowed.showStep(2)
         below.showStep(2)
         let allowedWords = TestViews.visibleWords(in: allowed.view)
         let belowWords = TestViews.visibleWords(in: below.view)
 
-        // Assert
         #expect(allowedWords.contains("Add to Design Team") && allowed.draft.addToSpace)
         #expect(!belowWords.contains("Add to Design Team") && !below.draft.addToSpace)
         #expect(allowed.draft.rule == .restricted && below.draft.rule == .restricted)
@@ -52,7 +49,6 @@ struct RoomFormBehaviourTests {
     /// comma commits the typed ID; Tab commits a pasted list as one chip per entry; Return commits typed text that is no
     /// Matrix ID as a grey chip without pressing the form's default, and with nothing typed presses it.
     @Test func tokenFieldKeysSelectRemoveAndCommit() {
-        // Arrange
         let field = PeopleTokenField(placeholder: "Name")
         let picker = PeoplePicker(field: field, people: nil, server: "example.org")
         let editor = NSTextView()
@@ -61,7 +57,6 @@ struct RoomFormBehaviourTests {
         field.setTokens([PersonToken(user: Self.ava, name: "Ava"), PersonToken(user: Self.bob, name: "Bob")])
         let key = { (selector: Selector) in field.control(field.input, textView: editor, doCommandBy: selector) }
 
-        // Act
         _ = key(#selector(NSResponder.deleteBackward(_:)))
         let afterFirst = field.tokens.map(\.name)
         let selectedEdge = field.chips.last?.selectionInk
@@ -77,7 +72,6 @@ struct RoomFormBehaviourTests {
         let returnsWithText = returns
         _ = key(#selector(NSResponder.insertNewline(_:)))
 
-        // Assert
         #expect(afterFirst == ["Ava", "Bob"])
         #expect(selectedEdge == FabricColor.color(.link))
         #expect(afterSecond == ["Ava"])
@@ -95,14 +89,12 @@ struct RoomFormBehaviourTests {
     /// it, and keeps its plain `controlEdge` with no halo while the suggestions panel is open, as Slack's field does under
     /// its autocomplete (3.17.1, `channel-management/015`).
     @Test func peopleBoxKeepsItsPlainEdgeWhileSuggestionsShow() {
-        // Arrange
         let box = PeopleFieldBox(placeholder: "Name")
         let picker = PeoplePicker(box: box, people: nil, server: "example.org")
         box.showEditingLook(true)
         let editingEdge = box.edge
         let editingHalo = box.showsHalo
 
-        // Act
         picker.show(PersonSuggestion.list([(Self.ava, "Ava"), (Self.bob, "Bob")]))
         let opened = !picker.panel.isHidden
         let openEdge = box.edge
@@ -111,7 +103,6 @@ struct RoomFormBehaviourTests {
         let closedEdge = box.edge
         let closedHalo = box.showsHalo
 
-        // Assert
         #expect(editingEdge == .link && editingHalo)
         #expect(opened)
         #expect(openEdge == .controlEdge && !openHalo)
@@ -121,14 +112,12 @@ struct RoomFormBehaviourTests {
     /// ↑ and ↓ move the suggestion highlight and Return adds the highlighted person, once however often they are chosen
     /// (3.17.1).
     @Test func suggestionHighlightMovesAndReturnAddsIt() {
-        // Arrange
         let field = PeopleTokenField(placeholder: "Name")
         let picker = PeoplePicker(field: field, people: nil, server: "example.org")
         let editor = NSTextView()
         let suggestions = PersonSuggestion.list([(Self.ava, "Ava"), (Self.bob, "Bob"), (Self.carol, "Carol")])
         let key = { (selector: Selector) in field.control(field.input, textView: editor, doCommandBy: selector) }
 
-        // Act
         picker.show(suggestions)
         _ = key(#selector(NSResponder.moveDown(_:)))
         _ = key(#selector(NSResponder.moveDown(_:)))
@@ -138,7 +127,6 @@ struct RoomFormBehaviourTests {
         picker.show(suggestions, highlighted: 1)
         _ = key(#selector(NSResponder.insertTab(_:)))
 
-        // Assert
         #expect(highlighted == 1)
         #expect(field.tokens.compactMap(\.user) == [Self.bob])
         #expect(picker.panel.isHidden)
@@ -147,7 +135,6 @@ struct RoomFormBehaviourTests {
     /// A chip's menu (3.17.1, 3.17.2): Remove and Copy User ID, and the checkable Co-creator where the version offers it;
     /// a grey chip offers Remove alone and carries the help "No one with this ID".
     @Test func chipMenuRemovesCopiesAndTicksACoCreator() throws {
-        // Arrange
         let field = PeopleTokenField(placeholder: "Name")
         field.pasteboard = NSPasteboard(name: NSPasteboard.Name("fabric.forms.\(UUID().uuidString)"))
         field.offersCoCreator = true
@@ -158,7 +145,6 @@ struct RoomFormBehaviourTests {
             }
         }
 
-        // Act
         let person = field.menu(forChipAt: 0)
         let grey = field.menu(forChipAt: 1)
         choose(person.items.first { $0.title == FormsCopy.copyUserID })
@@ -167,7 +153,6 @@ struct RoomFormBehaviourTests {
         let tickedMenu = field.menu(forChipAt: 0)
         choose(grey.items.first { $0.title == FormsCopy.removeChip })
 
-        // Assert
         #expect(person.items.filter { !$0.isSeparatorItem }.map(\.title) == [FormsCopy.removeChip, FormsCopy.copyUserID, FormsCopy.coCreator])
         #expect(grey.items.map(\.title) == [FormsCopy.removeChip])
         #expect(field.pasteboard.string(forType: .string) == Self.ava.rawValue)
@@ -181,7 +166,6 @@ struct RoomFormBehaviourTests {
     /// Add People's rows (3.17.3) name the people being invited, in order, each once, while the invitation runs and once
     /// it ends; Try Again invites only the failed person and keeps everyone else's row.
     @Test func addPeopleRowsNameThePeopleInvitedAndKeepThemAfterTryAgain() async throws {
-        // Arrange
         let release = Gate()
         let carolTries = Captured<UserId>()
         var script = ScriptedRoomGateways.Script()
@@ -202,7 +186,6 @@ struct RoomFormBehaviourTests {
         _ = NSWindow(contentViewController: sheet)
         let rows = { sheet.resultRows.map { $0.accessibilityLabel() ?? "" } }
 
-        // Act
         sheet.prefill([PersonToken(user: Self.ava, name: "Ava"), PersonToken(user: Self.carol, name: "Carol"), PersonToken(user: Self.ava, name: "Ava")])
         sheet.add()
         await model.awaitHeld(at: release)
@@ -218,7 +201,6 @@ struct RoomFormBehaviourTests {
         Self.apply(sheet)
         let afterRetry = rows()
 
-        // Assert
         #expect(whileInviting == ["Ava", "Carol"])
         #expect(failed == ["Ava", "Carol"])
         #expect(failedWords.contains(FormsCopy.tryAgain))
@@ -230,7 +212,6 @@ struct RoomFormBehaviourTests {
     /// Two invitations fail; the Try Again on Carol's row invites Carol alone: Bob's row still says it failed and keeps
     /// its own Try Again, and the rows keep the order the people were typed in (C-83).
     @Test func tryAgainOnOneRowInvitesOnlyThatPerson() async throws {
-        // Arrange
         let tries = Captured<UserId>()
         var script = ScriptedRoomGateways.Script()
         script.invite = { user in
@@ -251,7 +232,6 @@ struct RoomFormBehaviourTests {
         let carolRow = try #require(sheet.resultRows.first { $0.accessibilityLabel()?.hasPrefix("Carol") == true })
         let carolRetry = try #require(TestViews.descendants(NSButton.self, of: carolRow).first { $0.title == FormsCopy.tryAgain })
 
-        // Act
         carolRetry.performClick(nil)
         await model.settled()
         Self.apply(sheet)
@@ -259,7 +239,6 @@ struct RoomFormBehaviourTests {
         let bobRow = sheet.resultRows.first { $0.accessibilityLabel()?.hasPrefix("Bob") == true }
         let bobRetries = bobRow.map { TestViews.descendants(NSButton.self, of: $0).filter { $0.title == FormsCopy.tryAgain }.count } ?? 0
 
-        // Assert
         #expect(gateways.asked == ["invite @ava:example.org", "invite @bob:example.org", "invite @carol:example.org", "invite @carol:example.org"])
         #expect(order == ["Ava", "Bob", "Carol"], "\(order)")
         #expect(bobRetries == 1, "Bob's failed row lost its Try Again")
@@ -272,7 +251,6 @@ struct RoomFormBehaviourTests {
     /// An edit sheet of the Settings tab (3.18.1, 3.18.2): Save Changes is disabled until something changed, saving sends
     /// only that section's change, the tab then shows the saved value, and the next Edit starts from it.
     @Test func editSheetSavesItsSectionAndTheTabShowsTheResult() async throws {
-        // Arrange
         let settings = RoomSettings(name: "Plans", topic: "Weekly", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
         let gateways = ScriptedRoomGateways()
         let model = RoomSettingsModel(room: Self.room, settings: settings, editor: gateways, time: ManualTimeSource().timeSource)
@@ -283,7 +261,6 @@ struct RoomFormBehaviourTests {
         let save = { TestViews.all(FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges } }
         let box = try #require(TestViews.all(FormTextBox.self, in: sheet.view).first)
 
-        // Act
         let enabledAtFirst = save()?.isEnabled
         box.text = "Ideas"
         box.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
@@ -293,7 +270,6 @@ struct RoomFormBehaviourTests {
         let tabWords = TestViews.visibleWords(in: tab.view)
         let nextEdit = SettingsEditSheet(model: model, kind: .name).draft
 
-        // Assert
         #expect(enabledAtFirst == false)
         #expect(enabledAfterTyping == true)
         #expect(gateways.asked == ["apply \(RoomSettingChange.name("Ideas"))"])
@@ -305,7 +281,6 @@ struct RoomFormBehaviourTests {
     /// The Settings tab's Allow Guests checkbox, clicked, saves guests allowed and shows itself checked; a room members of
     /// a space may join (`restricted`) is named with `#` there, as in its title and its About tab, not with the padlock.
     @Test func allowGuestsClickSavesAndARestrictedRoomKeepsItsNumber() async throws {
-        // Arrange
         let space = try RoomId("!design:example.org")
         let settings = RoomSettings(name: "Plans", topic: "Weekly", joinRule: .restricted([space]), history: .shared, encrypted: false, guests: .notAllowed)
         let gateways = ScriptedRoomGateways()
@@ -315,13 +290,11 @@ struct RoomFormBehaviourTests {
         let checkbox = try #require(TestViews.all(DetailsCheckbox.self, in: tab.view).first)
         let named = TestViews.visibleWords(in: tab.view)
 
-        // Act
         let before = checkbox.isOn
         checkbox.performClick(nil)
         await model.settled()
         let after = TestViews.all(DetailsCheckbox.self, in: tab.view).first?.isOn
 
-        // Assert
         #expect(!before)
         #expect(gateways.asked == ["apply \(RoomSettingChange.guests(.allowed))"])
         #expect(after == true)
@@ -331,7 +304,6 @@ struct RoomFormBehaviourTests {
     /// Who Can Join (3.18.4) lists the same rows whichever is chosen: in a room restricted to a space, choosing Only
     /// Invited People keeps the space row, and choosing it again returns to the room's rule with Save disabled.
     @Test func whoCanJoinKeepsItsRowsWhileChoosing() throws {
-        // Arrange
         let space = try RoomId("!design:example.org")
         let settings = RoomSettings(name: "Plans", topic: "", joinRule: .restricted([space]), history: .shared, encrypted: true, guests: .notAllowed)
         let model = RoomSettingsModel(
@@ -346,7 +318,6 @@ struct RoomFormBehaviourTests {
         }
         let save = { TestViews.all(FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges }?.isEnabled }
 
-        // Act
         let before = titles()
         try choose(.invite)
         let afterInvite = titles()
@@ -355,7 +326,6 @@ struct RoomFormBehaviourTests {
         try choose(.restricted([space]))
         let afterReturning = titles()
 
-        // Assert
         #expect(before.contains("People in a space") && before.contains("Only invited people"))
         #expect(afterInvite == before)
         #expect(draftAfterInvite == .invite)
@@ -369,12 +339,10 @@ struct RoomFormBehaviourTests {
     /// destructive; Stop Allowing Guests offers Cancel, the default, then the destructive Stop Allowing Guests without
     /// Return. Both are the app's own prompts, whose confirming button refuses the first click from another app.
     @Test func alertButtonsFollowTheHIGOrder() throws {
-        // Arrange
         let encryption = RoomSettingsTabController.encryptionPrompt(name: "Plans")
         let guests = RoomSettingsTabController.guestsOffPrompt()
         _ = encryption.view
 
-        // Act
         let turnOn = try #require(encryption.confirmButton)
         let encryptionCancel = try #require(encryption.cancelButton)
         let stop = try #require(guests.confirmButton)
@@ -382,7 +350,6 @@ struct RoomFormBehaviourTests {
         let confirmsTakeFirstClick = ([turnOn, stop] as [NSView]).map { $0.acceptsFirstMouse(for: nil) }
         let cancelsTakeFirstClick = ([encryptionCancel, guestsCancel] as [NSView]).map { $0.acceptsFirstMouse(for: nil) }
 
-        // Assert
         #expect(encryption.title == "Turn On Encryption for \u{201C}Plans\u{201D}?")
         #expect([encryptionCancel.title, turnOn.title] == [FormsCopy.cancel, "Turn On"])
         #expect(turnOn.keyEquivalent == "\r" && turnOn.style != .destructive)
@@ -397,7 +364,6 @@ struct RoomFormBehaviourTests {
     /// first, joining nothing, and asks; its Join then joins the children past the first page too, each child not
     /// joined yet once.
     @Test func spaceBrowserLoadsMoreAndJoinAllJoinsEveryPage() async throws {
-        // Arrange
         var script = ScriptedRoomGateways.Script()
         script.children = { after in
             after == nil
@@ -413,7 +379,6 @@ struct RoomFormBehaviourTests {
         await joining.settled()
         await loading.settled()
 
-        // Act
         let firstWords = TestViews.visibleWords(in: loadPage.view)
         Self.press(TestViews.all(FormButton.self, in: loadPage.view).first { $0.title == FormsCopy.loadMore })
         await loading.settled()
@@ -425,7 +390,6 @@ struct RoomFormBehaviourTests {
         Self.press(joinPage.question?.joinButton)
         await joining.settled()
 
-        // Assert
         #expect(firstWords.contains(FormsCopy.loadMore) && !firstWords.contains("gamma"))
         #expect(loadedWords.contains("gamma") && !loadedWords.contains(FormsCopy.loadMore))
         #expect(paging.asked == ["children after -", "children after p2"])
@@ -436,7 +400,6 @@ struct RoomFormBehaviourTests {
 
     /// The space browser's group collapses and expands from its header (3.16.3), and a row's Join joins that child.
     @Test func spaceBrowserGroupCollapsesAndARowJoins() async throws {
-        // Arrange
         var script = ScriptedRoomGateways.Script()
         script.children = { _ in .page(SpaceChildrenPage(children: [Self.child("alpha", joined: false), Self.child("beta", joined: true)], nextBatch: nil)) }
         let gateways = ScriptedRoomGateways(script)
@@ -445,7 +408,6 @@ struct RoomFormBehaviourTests {
         await model.settled()
         let header = { TestViews.all(NSView.self, in: page.view).first { $0.accessibilityRole() == .disclosureTriangle } }
 
-        // Act
         Self.apply(page)
         _ = try #require(header()).accessibilityPerformPress()
         let collapsed = TestViews.visibleWords(in: page.view)
@@ -454,7 +416,6 @@ struct RoomFormBehaviourTests {
         Self.press(TestViews.all(FormButton.self, in: page.view).first { $0.title == FormsCopy.join })
         await model.settled()
 
-        // Assert
         #expect(!collapsed.contains("alpha") && collapsed.contains("Fabric"))
         #expect(expanded.contains("alpha") && expanded.contains("beta"))
         #expect(gateways.asked == ["children after -", "join !alpha:example.org"])
@@ -464,7 +425,6 @@ struct RoomFormBehaviourTests {
     /// join, and Ask to Join first opens its popover, sending nothing until Send Request carries the typed message as the
     /// knock's reason (3.16.2).
     @Test func directoryListsAsItOpensAndRowsJoinAndAsk() async throws {
-        // Arrange
         let open = PublicRoomSummary(
             id: try RoomId("!open:example.org"), name: UserText("Open"), topic: nil, alias: nil, memberCount: 3, worldReadable: false, joinRule: .public)
         let knock = PublicRoomSummary(
@@ -483,7 +443,6 @@ struct RoomFormBehaviourTests {
         await model.settled()
         let button = { (title: String) in TestViews.all(FormButton.self, in: page.view).first { $0.title == title } }
 
-        // Act
         let listed = TestViews.visibleWords(in: page.view)
         Self.press(button(FormsCopy.join))
         await model.settled()
@@ -496,7 +455,6 @@ struct RoomFormBehaviourTests {
         ask.sendRequest()
         await model.settled()
 
-        // Assert
         #expect(listed.contains("Open") && listed.contains("Knock"))
         #expect(askedBeforeSending == ["search  since -", "join !open:example.org"])
         #expect(asks.count == 1)
@@ -506,7 +464,6 @@ struct RoomFormBehaviourTests {
 
     /// The close button and Escape call the page's close, on the directory and on the space browser (3.16.1, 3.16.3).
     @Test func pagesCloseFromTheirButtonAndEscape() {
-        // Arrange
         var closed: [String] = []
         let model = DirectoryModel(directory: ScriptedRoomGateways(), time: ManualTimeSource().timeSource)
         let directory = DirectoryPageController(model: model, server: "example.org")
@@ -516,13 +473,11 @@ struct RoomFormBehaviourTests {
         _ = NSWindow(contentViewController: directory)
         _ = NSWindow(contentViewController: space)
 
-        // Act
         for page in [directory as NSViewController, space] {
             Self.press(TestViews.all(FormButton.self, in: page.view).first { $0.accessibilityLabel() == FormsCopy.close })
             page.cancelOperation(nil)
         }
 
-        // Assert
         #expect(closed == ["directory", "directory", "space", "space"])
     }
 

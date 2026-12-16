@@ -19,12 +19,10 @@ struct FilesCaptionTests {
     /// A file and a picture on their way, queued, uploading, sending or sent and not yet placed, carry the caption at the
     /// top of their content, and the row grows by its line; a picture's row leaves out its name, whatever its text.
     @Test func filesOnTheirWayCarryTheCaption() throws {
-        // Arrange
         let phases: [OutgoingPhase] = [.queued, .uploading(done: 10, total: 100), .sending, .sent(try EventId("$sent:example.org"))]
         let files = try phases.map { try Self.echo(.file, phase: $0) }
         let picture = try Self.echo(.visual(DeclaredSize.valid(try PixelSize(width: 1600, height: 1200))), phase: .sending)
 
-        // Act
         let captions = files.map { row in
             Self.drawing(of: row).lines.filter { $0.style == .fileName && $0.text == L10n.timelineSending() }.map(\.frame)
         }
@@ -41,7 +39,6 @@ struct FilesCaptionTests {
             }
         }
 
-        // Assert
         #expect(captions.allSatisfy { $0.count == 1 && $0[0].minX == TimelineRowMetrics.textLeading && $0[0].minY == top }, "\(captions)")
         #expect(captions[0].first?.height == TimelineRowMetrics.fileNameHeight)
         let slots = TimelineRowMetrics.fileNameAbove + TimelineRowMetrics.fileNameHeight + TimelineRowMetrics.mediaAbove + TimelineRowMetrics.fileCardHeight
@@ -51,18 +48,15 @@ struct FilesCaptionTests {
 
     /// A failed upload, a message without files and a cancelled upload's notice carry no caption.
     @Test func failedOrTextlessSendsCarryNone() throws {
-        // Arrange
         let failed = try Self.echo(.file, phase: .failed(.noAnswer))
         var text = OutgoingEchoItem(transaction: try TransactionId("text"), kind: .message, body: UserText("hello"), phase: .sending, queue: .waiting)
         text.stamp = EchoStamp(instant: ServerInstant(milliseconds: 1_700_000_000_000), time: "9:00 AM")
 
-        // Act
         let captions = [failed.content, .outgoing(text)].map { content -> String? in
             guard case .outgoing(let echo) = content else { return nil }
             return SendingState.filesCaption(of: echo)
         }
 
-        // Assert
         #expect(captions == [nil, nil])
         #expect(!Self.drawing(of: failed).lines.contains { $0.text == L10n.timelineSending() })
     }

@@ -18,13 +18,11 @@ struct SearchSuggestionLetterTests {
     /// so "f" offered every room on the server (as the owner's company server name would) and "a" every room Alice
     /// is in.
     @Test func oneLetterOffersOnlyConversationsWhoseNameBeginsWithIt() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 3, crowdedIn: [1])
         let field = open.window.searchField
         let secondRoom = try #require(open.rooms.dropFirst().first)
         await open.scene.settle { open.session.listModel.content.items.count >= 3 }
 
-        // Act
         var offered: [String: Set<RoomId>] = [:]
         for letter in ["r", "1", "a", "c", "f"] {
             SearchWindowTests.type(letter, into: field)
@@ -33,7 +31,6 @@ struct SearchSuggestionLetterTests {
         }
         await open.close()
 
-        // Assert
         #expect(offered["r"] == Set(open.rooms))
         #expect(offered["1"] == [secondRoom])
         #expect(offered["a"] == [])

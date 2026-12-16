@@ -20,10 +20,8 @@ struct AttendancePresenceTests {
     /// and nothing is sent; at ten
     /// minutes they are away and one `unavailable` goes out; another hour without input sends nothing more.
     @Test func tenMinutesWithoutInputGoesAwayOnce() async throws {
-        // Arrange
         let rig = try await AttendanceRig.make()
 
-        // Act
         await rig.time.advance(by: .seconds(599))
         let readAtNineFiftyNine = rig.attendance.now()
         await rig.time.settle()
@@ -32,7 +30,6 @@ struct AttendancePresenceTests {
         let atTen = (rig.attendance.current, rig.server.presence)
         await rig.time.advance(by: .seconds(3_600))
 
-        // Assert
         #expect(atNineFiftyNine.0 == .present)
         #expect(atNineFiftyNine.1 == [])
         #expect(atTen.0 == .away)
@@ -44,12 +41,10 @@ struct AttendancePresenceTests {
     /// Away after ten minutes, the person touches the Mac: within the next reading of the idle time they are online
     /// again, with one `online`, and nothing more while they keep using it.
     @Test func inputBringsThePersonOnlineOnce() async throws {
-        // Arrange
         let rig = try await AttendanceRig.make()
         await rig.time.advance(by: .seconds(600))
         let away = rig.server.presence
 
-        // Act
         await rig.time.advance(by: .seconds(2))
         rig.input.touch()
         await rig.time.advance(by: PresenceAttendance.recheckWhileIdle)
@@ -59,7 +54,6 @@ struct AttendancePresenceTests {
             rig.input.touch()
         }
 
-        // Assert
         #expect(away == ["unavailable"])
         #expect(back.0 == .present)
         #expect(back.1 == ["unavailable", "online"])
@@ -73,11 +67,9 @@ struct AttendancePresenceTests {
         (AttendanceSessionChange.sessionInactive, AttendanceSessionChange.sessionActive), (.willSleep, .didWake),
     ])
     func lockGoesAwayAtOnce(_ leave: AttendanceSessionChange, _ back: AttendanceSessionChange) async throws {
-        // Arrange
         let rig = try await AttendanceRig.make()
         await rig.time.advance(by: .seconds(60))
 
-        // Act
         rig.attendance.sessionChanged(leave)
         await rig.time.settle()
         let atLock = (rig.attendance.current, rig.server.presence)
@@ -87,7 +79,6 @@ struct AttendancePresenceTests {
         rig.attendance.sessionChanged(back)
         await rig.time.settle()
 
-        // Assert
         #expect(atLock.0 == .away)
         #expect(atLock.1 == ["unavailable"])
         #expect(locked == ["unavailable"])
@@ -100,13 +91,10 @@ struct AttendancePresenceTests {
     /// the input after it, a lock and an unlock, while the attendance itself changes each time.
     @Test(arguments: [OwnPresence.offline, .unavailable])
     func presenceOffSendsNothing(_ chosen: OwnPresence) async throws {
-        // Arrange
         let rig = try await AttendanceRig.make(chosen: chosen)
 
-        // Act
         let changes = await rig.walkThroughEveryChange()
 
-        // Assert
         #expect(changes == [.away, .present, .away, .present])
         #expect(rig.server.presence == [])
         rig.stop()
@@ -116,13 +104,10 @@ struct AttendancePresenceTests {
     /// presence, or reports everyone offline) gets no presence request through the same changes.
     @Test(arguments: [ServerReports.none, .everyoneOffline])
     func serverWithoutPresenceGetsNoRequest(_ reports: ServerReports) async throws {
-        // Arrange
         let rig = try await AttendanceRig.make(reports: reports)
 
-        // Act
         let changes = await rig.walkThroughEveryChange()
 
-        // Assert
         #expect(changes == [.away, .present, .away, .present])
         #expect(rig.server.presence == [])
         rig.stop()
@@ -131,13 +116,10 @@ struct AttendancePresenceTests {
     /// The same changes for a person who shows when they are online, on a server that keeps presence, send exactly one
     /// request each, in order: the walk the two tests above run sends nothing only because of what they set.
     @Test func everyChangeSendsOneRequest() async throws {
-        // Arrange
         let rig = try await AttendanceRig.make()
 
-        // Act
         let changes = await rig.walkThroughEveryChange()
 
-        // Assert
         #expect(changes == [.away, .present, .away, .present])
         #expect(rig.server.presence == ["unavailable", "online", "unavailable", "online"])
         rig.stop()
@@ -145,13 +127,10 @@ struct AttendancePresenceTests {
 
     /// The request keeps the status message the server holds for the person, which a request without one would clear.
     @Test func theRequestKeepsTheStatusMessage() async throws {
-        // Arrange
         let rig = try await AttendanceRig.make(status: "In a meeting")
 
-        // Act
         await rig.time.advance(by: .seconds(600))
 
-        // Assert
         #expect(rig.server.presence == ["unavailable"])
         #expect(rig.server.presenceBodies.first?.contains("\"status_msg\":\"In a meeting\"") == true)
         rig.stop()
@@ -160,17 +139,14 @@ struct AttendancePresenceTests {
     /// The background part's attendance is away from the start and stays so whatever the session does, and its loop
     /// ends at once: nothing it runs judges or sends.
     @Test func theBackgroundPartAloneIsAway() async {
-        // Arrange
         let attendance = PresenceAttendance.fixed(.away)
         let time = ManualTimeSource()
         let generation = attendance.changes.generation
 
-        // Act
         await attendance.run(clock: .continuous(of: time.timeSource))
         attendance.sessionChanged(.sessionActive)
         attendance.sessionChanged(.didWake)
 
-        // Assert
         #expect(attendance.current == .away)
         #expect(attendance.changes.generation == generation)
         #expect(time.sleeperCount == 0)
@@ -184,10 +160,8 @@ struct AttendancePresenceTests {
         (.none, .none, false), (.none, .everyoneOffline, false),
     ])
     func theTimerRunsOnlyWhileAChangeCanBeTold(_ chosen: OwnPresence?, _ reports: ServerReports, _ timed: Bool) async throws {
-        // Arrange
         let rig = try await AttendanceRig.make(chosen: chosen, reports: reports)
 
-        // Act
         let present = (rig.time.sleeperCount, rig.time.nextDeadline?.after)
         await rig.time.advance(by: PresenceAttendance.idleAfter)
         let away = rig.attendance.now()
@@ -197,7 +171,6 @@ struct AttendancePresenceTests {
         await rig.time.settle()
         let locked = rig.time.sleeperCount
 
-        // Assert
         #expect(away == .away)
         #expect(present.0 == (timed ? 1 : 0))
         #expect(present.1 == (timed ? PresenceAttendance.idleAfter : nil))
@@ -211,11 +184,9 @@ struct AttendancePresenceTests {
     /// An account whose server had reported no presence arms no timer; the first report of someone online starts the
     /// timer, as it shows the server keeps presence.
     @Test func aReportOfSomeoneOnlineStartsTheTimer() async throws {
-        // Arrange
         let rig = try await AttendanceRig.make(reports: .none)
         let before = rig.time.sleeperCount
 
-        // Act
         _ = rig.ephemeral.merge(
             fetched: PresenceReport(
                 state: "online", currentlyActive: true, lastActive: .notReported, statusMessage: nil, displayName: nil, avatarURL: nil,
@@ -223,7 +194,6 @@ struct AttendancePresenceTests {
             for: UnreadFixture.bob)
         await rig.time.settle()
 
-        // Assert
         #expect(before == 0)
         #expect(rig.time.sleeperCount == 1)
         rig.stop()
@@ -232,15 +202,12 @@ struct AttendancePresenceTests {
     /// A test copy whose stand-in person decides ignores the Mac's own lock and sleep: the person stays present, and
     /// nothing is sent.
     @Test func aStandInIgnoresTheMacsOwnLockAndSleep() async throws {
-        // Arrange
         let rig = try await AttendanceRig.make(session: .standIn)
 
-        // Act
         rig.attendance.sessionChanged(.sessionInactive)
         rig.attendance.sessionChanged(.willSleep)
         await rig.time.settle()
 
-        // Assert
         #expect(rig.attendance.now() == .present)
         #expect(rig.server.presence == [])
         rig.stop()

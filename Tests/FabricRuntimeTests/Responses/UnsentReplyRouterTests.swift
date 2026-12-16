@@ -35,14 +35,11 @@ struct UnsentReplyRouterTests {
 
     /// The inbox refuses the send (a full disk): the reply goes to the UI with its text, and nothing else opens.
     @Test func aReplyTheInboxRefusesIsKept() async throws {
-        // Arrange
         let handler = KeptReplies()
         let router = NotificationResponseRouter(routing: .ui(handler), resolver: OneRoom(), submitters: Inboxes(.refusing(.diskFull)))
 
-        // Act
         let outcome = await router.handle(try Self.delivered())
 
-        // Assert
         #expect(outcome == .replyKept(Self.reply.target))
         #expect(handler.kept == [Self.reply])
         #expect(handler.navigated.isEmpty)
@@ -50,29 +47,23 @@ struct UnsentReplyRouterTests {
 
     /// The account has no inbox in this process: the reply is kept.
     @Test func aReplyWithNoInboxIsKept() async throws {
-        // Arrange
         let handler = KeptReplies()
         let router = NotificationResponseRouter(routing: .ui(handler), resolver: OneRoom(), submitters: Inboxes(.none))
 
-        // Act
         let outcome = await router.handle(try Self.delivered())
 
-        // Assert
         #expect(outcome == .replyKept(Self.reply.target))
         #expect(handler.kept == [Self.reply])
     }
 
     /// The store cannot name the conversation (locked or unreadable): the reply is kept and no inbox is asked.
     @Test func aReplyWhoseConversationTheStoreCannotNameIsKept() async throws {
-        // Arrange
         let handler = KeptReplies()
         let inboxes = Inboxes(.taking)
         let router = NotificationResponseRouter(routing: .ui(handler), resolver: NoRoom(), submitters: inboxes)
 
-        // Act
         let outcome = await router.handle(try Self.delivered())
 
-        // Assert
         #expect(outcome == .replyKept(Self.reply.target))
         #expect(handler.kept == [Self.reply])
         #expect(inboxes.recorded == 0)
@@ -80,15 +71,12 @@ struct UnsentReplyRouterTests {
 
     /// A reply the inbox takes is recorded and kept nowhere.
     @Test func aRecordedReplyIsNotKept() async throws {
-        // Arrange
         let handler = KeptReplies()
         let inboxes = Inboxes(.taking)
         let router = NotificationResponseRouter(routing: .ui(handler), resolver: OneRoom(), submitters: inboxes)
 
-        // Act
         let outcome = await router.handle(try Self.delivered())
 
-        // Assert
         guard case .submitted = outcome else {
             Issue.record("the reply was not recorded: \(outcome)")
             return
@@ -100,18 +88,15 @@ struct UnsentReplyRouterTests {
     /// In the background part, a reply whose conversation the store cannot name now is kept in the account's inbox as a
     /// `NotificationReplyCommand` with its conversation's store numbers and the text typed, and nothing opens.
     @Test func theBackgroundPartKeepsAReplyItCannotSendInTheInbox() async throws {
-        // Arrange
         let background = try await BackgroundPart.make()
         let inboxes = Inboxes(.taking)
         let router = NotificationResponseRouter(routing: .headless(background.relay), resolver: NoRoom(), submitters: inboxes)
 
-        // Act
         let outcome = await router.handle(try Self.delivered())
         let kept = try inboxes.commands.map { command in
             try NotificationReplyCommand(json: try JSONDocument.parse(command.payload.encoded()).root)
         }
 
-        // Assert
         #expect(outcome == .submitted(NotificationReplyCommand.kind))
         #expect(kept.map(\.room) == [try RoomNid(3)])
         #expect(kept.map(\.event) == [try EventNid(12)])
@@ -123,15 +108,12 @@ struct UnsentReplyRouterTests {
     /// In the background part with the inbox unavailable as well (the account's key locked away), nothing can hold the
     /// text sealed: the conversation opens, as before, and nothing is recorded.
     @Test func theBackgroundPartOpensTheConversationWhenNothingCanKeepTheReply() async throws {
-        // Arrange
         let background = try await BackgroundPart.make()
         let locked = Inboxes(.refusing(.sealingKeyUnavailable(.locked)))
         let router = NotificationResponseRouter(routing: .headless(background.relay), resolver: NoRoom(), submitters: locked)
 
-        // Act
         let outcome = await router.handle(try Self.delivered())
 
-        // Assert
         #expect(outcome == .activated(Self.reply.target))
         #expect(locked.commands.isEmpty)
         #expect(background.launches.launches.count == 1)

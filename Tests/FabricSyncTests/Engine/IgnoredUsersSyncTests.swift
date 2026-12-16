@@ -34,7 +34,6 @@ struct IgnoredUsersSyncTests {
     /// only dave shares, the room bob left, or the invite. The room bob left is marked too, so its room-list preview is
     /// found again (a message bob sent before leaving may be its newest, DC 10.3), while the room only dave shares is not.
     @Test func unignoringRefreshesOnlySharedRoomsAndIgnoringHidesInviteAndTimeline() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(Self.response("s1", ignored: [], withRooms: true)))
         try await local.apply(through: "s1")
@@ -42,7 +41,6 @@ struct IgnoredUsersSyncTests {
         let windows = TimelineWindows(reader: RepositoryReader(readers: local.readers, area: .timeline, migrations: .empty))
         let room = try RoomId(Self.shared)
 
-        // Act
         local.server.answer(since: "s1", with: .body(Self.response("s2", ignored: [Self.bob, Self.carol], withRooms: false)))
         try await local.apply(through: "s2")
         let hiddenList = try await Self.listedRooms(local)
@@ -56,7 +54,6 @@ struct IgnoredUsersSyncTests {
         let restoredSenders = try await Self.senders(windows, room)
         let refreshes = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(RefreshKeyQuery.all, NoBindings()) }
 
-        // Assert
         #expect(listed.contains(try RoomId(Self.invited)))
         #expect(!hiddenList.contains(try RoomId(Self.invited)))
         #expect(hiddenList.contains(room))

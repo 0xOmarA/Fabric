@@ -12,7 +12,6 @@ extension PlatformChecks {
         /// re-measured), and the UI role's `unregister()` stops it.
         @Test(.registersABackgroundItem, arguments: ProbeBackend.allCases)
         func registeredHeadlessRoleLaunchesRestartsAndUnregisters(backend: ProbeBackend) async throws {
-            // Arrange
             let bundle = try ScratchBundle.assemble(backend: backend)
             defer { bundle.tearDown() }
             let facts = try FactRecord(backend.factName("PN-P1"))
@@ -20,7 +19,6 @@ extension PlatformChecks {
             try facts.note("agentPpid", roles.agent.values["ppid"])
             try facts.note("agentPolicy", roles.agent.values["policy"])
 
-            // Act
             let agentSeenByApp = try await bundle.perform("resolveApplication", on: .app, argument: String(roles.agent.pid))
             try facts.note("agentSeenByApp", agentSeenByApp.values)
             let killedAt = ContinuousClock.now
@@ -37,7 +35,6 @@ extension PlatformChecks {
             let stopped = try facts.note("agentStoppedByUnregister", await Processes.awaitExit(of: afterQuit.pid, within: .seconds(10)))
             try facts.finish()
 
-            // Assert
             #expect(try roles.agent.value("backend") == backend.rawValue)
             #expect(try roles.interface.value("backend") == backend.rawValue)
             #expect(try roles.agent.value("ppid") == "1")
@@ -57,7 +54,6 @@ extension PlatformChecks {
         /// unregister-register pair then always yields an agent of the new build (PN-D2).
         @Test(.registersABackgroundItem, arguments: ProbeBackend.allCases)
         func rebuiltExecutableIsStartedOrRefusedAndReRegistrationRecovers(backend: ProbeBackend) async throws {
-            // Arrange
             let bundle = try ScratchBundle.assemble(backend: backend)
             defer { bundle.tearDown() }
             let facts = try FactRecord(backend.factName("W0-7"))
@@ -67,7 +63,6 @@ extension PlatformChecks {
             try bundle.rebuild()
             let secondBuild = try facts.note("secondBuild", bundle.buildID())
 
-            // Act
             kill(roles.agent.pid, SIGKILL)
             try await facts.note(
                 "keepAliveStartedNewBuildWithoutReRegistration",
@@ -83,7 +78,6 @@ extension PlatformChecks {
             try facts.note("recoveredBuild", recovered.values["buildID"])
             try facts.finish()
 
-            // Assert
             #expect(firstBuild != secondBuild)
             #expect(try interface.value("backend") == backend.rawValue)
             #expect(try interface.value("buildID") == secondBuild)

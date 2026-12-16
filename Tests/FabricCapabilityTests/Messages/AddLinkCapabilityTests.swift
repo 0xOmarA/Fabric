@@ -19,7 +19,6 @@ struct AddLinkCapabilityTests {
     /// the prompt was asked with the selected word.
     @Test func addLinkFromTheMessageBoxReachesTuwunelAsAFormattedLink() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Links", members: [alice])
@@ -34,7 +33,6 @@ struct AddLinkCapabilityTests {
             await app.act { composer.textView.setSelectedRange(NSRange(location: 4, length: 4)) }
             let cell = try #require(surface.formattingRow.cells.first { $0.accessibilityLabel() == VoiceOverText.withoutKeys(ComposerFormat.link.label) })
 
-            // Act
             await app.act { _ = cell.accessibilityPerformPress() }
             try await app.pressReturn()
             let server = scenario.server
@@ -43,7 +41,6 @@ struct AddLinkCapabilityTests {
             })
             let sent = try await server.contentHistory(of: room, as: bob.account).filter { $0.type == "m.room.message" && $0.sender == alice.userID }
 
-            // Assert
             #expect(app.prompts.linkTexts == ["site"])
             #expect(sent.map(\.content["msgtype"]) == ["m.text"])
             #expect(sent.map(\.content["format"]) == ["org.matrix.custom.html"])

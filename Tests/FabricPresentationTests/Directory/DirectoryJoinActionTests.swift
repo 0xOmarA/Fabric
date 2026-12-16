@@ -18,14 +18,11 @@ struct DirectoryJoinActionTests {
     /// allowed rooms, `knock_restricted` offers both, and `invite`, `private` and a rule Fabric does not know need an
     /// invitation.
     @Test func everyJoinRuleGivesItsAction() {
-        // Arrange
         let allowed = [Self.space]
         let rules: [JoinRule?] = [nil, .public, .knock, .restricted, .knockRestricted, .invite, .private, .unknown("org.example.future")]
 
-        // Act
         let actions = rules.map { DirectoryJoinAction(joinRule: $0, allowedRooms: allowed) }
 
-        // Assert
         #expect(
             actions == [
                 .join, .join, .knock, .joinRestricted(allowedRooms: allowed), .joinRestrictedOrKnock(allowedRooms: allowed), .needsInvitation,
@@ -36,16 +33,13 @@ struct DirectoryJoinActionTests {
     /// The preview pane's action for a user without a deciding membership is the rule's action for every join rule,
     /// allowed rooms included, so the directory and the preview cannot drift apart.
     @Test func previewAgreesWithTheRuleForEveryJoinRule() {
-        // Arrange
         let allowed = [Self.space]
         let rules: [JoinRule?] = [nil, .public, .knock, .restricted, .knockRestricted, .invite, .private, .unknown("org.example.future")]
 
-        // Act
         let previews = rules.map { rule in
             UnjoinedRoomPreview(summary: PreviewSamples.summary(Self.room, worldReadable: false, joinRule: rule, allowed: allowed), content: .notPeekable).action
         }
 
-        // Assert
         #expect(previews == rules.map { RoomPreviewAction(DirectoryJoinAction(joinRule: $0, allowedRooms: allowed)) })
         #expect(
             previews == [

@@ -24,10 +24,8 @@ struct BackupRoundTripCapabilityTests {
         async throws
     {
         try await SecurityPeers.run(on: server) { scenario, peers in
-            // Arrange
             let trip = try await BackupTrip.start(scenario, peers)
 
-            // Act
             let first = try await trip.send("Before the rotation")
             let second = try await trip.send("After the rotation")
             let answer = try await trip.bobSends("Bob's answer")
@@ -43,7 +41,6 @@ struct BackupRoundTripCapabilityTests {
             }
             let shown = try newMac.shownMessages()
 
-            // Assert
             #expect(backedUp >= 3)
             #expect(opened.opened, "\(opened.reason ?? "")")
             #expect(opened.body(of: first) == "Before the rotation")
@@ -61,13 +58,11 @@ struct BackupRoundTripCapabilityTests {
     /// next message's, the tool restores the new version with the recovery key, and a new Mac reads both.
     @Test(arguments: HomeserverKind.allCases) func aBackupThisMacMovedToANewVersionStillOpens(on server: HomeserverKind) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
-            // Arrange
             let trip = try await BackupTrip.start(scenario, peers)
             let before = try await trip.send("Kept in the first version")
             _ = try await trip.backedUp(atLeast: 1)
             let oldVersion = try #require(try await scenario.server.backupVersion(as: trip.alice)).version
 
-            // Act
             let reset = try await trip.app.perform(.resetBackup(.recoveryKey(trip.recoveryKey)))
             let after = try await trip.send("Sent after the reset")
             let backedUp = try await trip.backedUp(atLeast: 2)
@@ -81,7 +76,6 @@ struct BackupRoundTripCapabilityTests {
                 Set((try? newMac.shownMessages().map(\.event)) ?? []).isSuperset(of: [before, after])
             }
 
-            // Assert
             #expect(reset.succeeded, "\(reset)")
             #expect(newVersion != oldVersion)
             #expect(backedUp >= 2)
@@ -98,7 +92,6 @@ struct BackupRoundTripCapabilityTests {
     /// same key too, and opens the backup with the right one, which names the session the Mac must not hold.
     @Test(arguments: HomeserverKind.allCases) func aWrongRecoveryKeyImportsNothing(on server: HomeserverKind) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
-            // Arrange
             let trip = try await BackupTrip.start(scenario, peers)
             let sent = try await trip.send("Only the right key opens this")
             _ = try await trip.backedUp(atLeast: 1)
@@ -107,7 +100,6 @@ struct BackupRoundTripCapabilityTests {
             let wrong = RecoveryKeyText(RecoveryKeyBytes.text(of: wrongBytes))
             let newMac = try await trip.newMac()
 
-            // Act
             let entered = try await newMac.perform(.enterRecovery(.recoveryKey(wrong)))
             try await newMac.open(trip.room)
             try await newMac.settle("the message shown unreadable") { (try? newMac.shownUndecryptable().contains(sent)) == true }
@@ -116,7 +108,6 @@ struct BackupRoundTripCapabilityTests {
             let session = try #require(opened.session(of: sent))
             let stored = try await newMac.storedInboundSessions()
 
-            // Assert
             #expect(entered == .refused(.recoveryInputWrong))
             #expect(try newMac.ownIdentity() != .verified)
             #expect(try !newMac.shownMessages().contains { $0.event == sent })

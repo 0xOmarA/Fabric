@@ -19,12 +19,10 @@ struct HeadingsCompositionTests {
     /// card's title; with search's results shown, their title is one too; with a person's profile in the right card,
     /// the panel's title; and File › New Room's sheet reads its title as one.
     @Test func cardTitlesAreHeadings() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: 2)
         try await ThreadCardCompositionTests.openFromRepliesBar(open, rows: 3)
         let window = open.window
 
-        // Act
         window.window?.layoutIfNeeded()
         let conversationAndThread = HeadingCheck.headings(in: window.window)
         window.closeThread()
@@ -44,7 +42,6 @@ struct HeadingsCompositionTests {
         let sheetHeadings = HeadingCheck.headings(in: sheet)
         await open.close()
 
-        // Assert
         #expect(conversationAndThread.contains("Room 0"), "\(conversationAndThread)")
         #expect(conversationAndThread.contains(L10n.threadCardTitle()), "\(conversationAndThread)")
         #expect(profile.contains(L10n.detailsProfile()), "\(profile)")
@@ -56,20 +53,17 @@ struct HeadingsCompositionTests {
     /// The check fails when a title is not a heading: the thread card's title read as static text drops out of the
     /// headings it finds, and the conversation's name stays.
     @Test func headingCheckFailsOnATitleThatIsNotAHeading() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: 2)
         try await ThreadCardCompositionTests.openFromRepliesBar(open, rows: 3)
         let window = open.window
         window.window?.layoutIfNeeded()
         let before = HeadingCheck.headings(in: window.window)
 
-        // Act
         window.threadCard.header.title.setVoiceOverRole(.staticText)
         let after = HeadingCheck.headings(in: window.window)
         window.threadCard.header.title.setVoiceOverHeading()
         await open.close()
 
-        // Assert
         #expect(before.contains(L10n.threadCardTitle()), "\(before)")
         #expect(!after.contains(L10n.threadCardTitle()), "\(after)")
         #expect(after.contains("Room 0"), "\(after)")

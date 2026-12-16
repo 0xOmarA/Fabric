@@ -8,15 +8,12 @@ import Testing
 struct SharedTimeZoneTests {
     /// `Asia/Tokyo` is shared, and 00:00 UTC is 09:00 there.
     @Test func ianaNameIsTheSharedTimeZoneAndGivesTheLocalTime() throws {
-        // Arrange
         let instant = Date(timeIntervalSince1970: 1_700_006_400)
         let calendar = Calendar(identifier: .gregorian)
 
-        // Act
         let shared = SharedTimeZone(profileValue: "Asia/Tokyo")
         let local = shared.localTime(at: instant, calendar: calendar)
 
-        // Assert
         #expect(shared == .shared(try #require(TimeZone(identifier: "Asia/Tokyo"))))
         #expect(local?.hour == 9)
         #expect(local?.minute == 0)
@@ -24,14 +21,11 @@ struct SharedTimeZoneTests {
 
     /// No `m.tz`, an empty one and one that is no time zone name share no time zone and give no local time.
     @Test func missingEmptyAndUnknownValuesShareNothing() {
-        // Arrange
         let values: [String?] = [nil, "", "Mars/Olympus_Mons"]
 
-        // Act
         let shared = values.map(SharedTimeZone.init(profileValue:))
         let local = shared.map { $0.localTime(at: Date(timeIntervalSince1970: 0), calendar: Calendar(identifier: .gregorian)) }
 
-        // Assert
         #expect(shared == [.notShared, .notShared, .unrecognized("Mars/Olympus_Mons")])
         #expect(local.allSatisfy { $0 == nil })
     }

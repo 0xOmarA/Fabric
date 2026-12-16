@@ -27,7 +27,6 @@ struct SyncEngineDeadlineTests {
     @Test
     func blackHoledLongPollIsRepeatedFromItsPositionWithTheNextAttemptsDeadline() async throws {
         try await EngineFixture.with(proxyClock: .virtual) { fixture in
-            // Arrange
             let room = try await fixture.createRoom(name: "Deadline")
             let owner = try await fixture.acquire()
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.streaming(snapshot) }
@@ -38,7 +37,6 @@ struct SyncEngineDeadlineTests {
             let task = owner.startTracked(owner.parts(sender: recorder), stop: stop)
             try await fixture.net.proxy.reached(.blackHoles, 1)
 
-            // Act
             await fixture.net.advance(by: .seconds(46), step: .seconds(1))
             try await recorder.untilSyncs(atLeast: 3, failingAtIdle: fixture.net.clocks.activity)
             let event = try await fixture.send("after the timeout", to: room)
@@ -48,7 +46,6 @@ struct SyncEngineDeadlineTests {
             stop.request(.terminating)
             _ = try await task.value.get()
 
-            // Assert
             let profiles = recorder.syncs.prefix(3).map(\.profile)
             #expect(profiles == [.computed(attempt: 0), .longPoll(serverTimeout: .seconds(30), attempt: 0), .longPoll(serverTimeout: .seconds(30), attempt: 1)])
             #expect(recorder.syncs[1].since == recorder.syncs[2].since)
@@ -66,7 +63,6 @@ struct SyncEngineDeadlineTests {
     @Test
     func blackHoledLongPollThenInterfaceChangeReissuesWithinTwoSeconds() async throws {
         try await EngineFixture.with(proxyClock: .virtual) { fixture in
-            // Arrange
             _ = try await fixture.createRoom(name: "Interface")
             let owner = try await fixture.acquire()
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.streaming(snapshot) }
@@ -80,7 +76,6 @@ struct SyncEngineDeadlineTests {
             let mark = try await fixture.net.proxy.logMark()
             let swallowed = recorder.syncs
 
-            // Act
             await fixture.net.observe(.pathSatisfied(PrimaryInterface(name: "en7")))
             await fixture.net.advance(by: .seconds(2), step: .milliseconds(100))
             let epochAt = fixture.net.clocks.continuous.now
@@ -92,7 +87,6 @@ struct SyncEngineDeadlineTests {
             stop.request(.terminating)
             _ = try await task.value.get()
 
-            // Assert
             #expect(swallowed.count == 2)
             #expect(reissuedAt == epochAt)
             #expect(built.count == 3)
@@ -111,7 +105,6 @@ struct SyncEngineDeadlineTests {
     @Test
     func threeRejectedPositionsBackOffTwoThenFourSecondsThenRestartTheStreamKeepingData() async throws {
         try await EngineFixture.with(proxyClock: .virtual) { fixture in
-            // Arrange
             let room = try await fixture.createRoom(name: "Reset")
             let owner = try await fixture.acquire()
             let event = try await fixture.send("kept", to: room)
@@ -122,7 +115,6 @@ struct SyncEngineDeadlineTests {
             let stop = SyncStopSwitch()
             let task = owner.startTracked(owner.parts(observer: observer), stop: stop)
 
-            // Act
             var delays: [Duration] = []
             for rejected in 1...2 {
                 await observer.untilBackoffs(atLeast: rejected)
@@ -142,7 +134,6 @@ struct SyncEngineDeadlineTests {
             let plan = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.planStates(snapshot) }
             let skeletons = try await fixture.initialRequests()
 
-            // Assert
             #expect(delays == [.seconds(2), .seconds(4)])
             #expect(observer.backoffCauses == [.failure(.permanent), .failure(.permanent)])
             #expect(kept)
@@ -165,7 +156,6 @@ struct SyncEngineDeadlineTests {
     @Test
     func computedFirstByteAfterNinetySecondsIsNotCutBySyncEngine() async throws {
         try await EngineFixture.with(proxyClock: .virtual) { fixture in
-            // Arrange
             let room = try await fixture.createRoom(name: "Computed")
             let owner = try await fixture.acquire()
             try await owner.syncUntilCommitted { snapshot throws(StoreFailure) in try EngineProbes.streaming(snapshot) }
@@ -180,7 +170,6 @@ struct SyncEngineDeadlineTests {
             let task = owner.startTracked(owner.parts(sender: recorder, observer: observer), stop: stop)
             try await fixture.net.proxy.reached(.holdsNamed("computed"), 1)
 
-            // Act
             await fixture.net.advance(by: .seconds(90), step: .seconds(1))
             let released = try await fixture.net.proxy.release(name: "computed")
             _ = try await owner.untilCommitted("the computed answer's position is committed") { snapshot throws(StoreFailure) in
@@ -190,7 +179,6 @@ struct SyncEngineDeadlineTests {
             stop.request(.terminating)
             _ = try await task.value.get()
 
-            // Assert
             #expect(released == 1)
             #expect(placed)
             #expect(recorder.syncs.first?.profile == .computed(attempt: 0))
@@ -207,7 +195,6 @@ struct SyncEngineDeadlineTests {
     @Test
     func slowFirstByteSkeletonCompletes() async throws {
         try await EngineFixture.with(proxyClock: .virtual) { fixture in
-            // Arrange
             _ = try await fixture.createRoom(name: "Slow skeleton")
             let owner = try await fixture.acquire()
             try await fixture.net.proxy.addRule(ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .absent), .delay(.seconds(90), at: .firstByte), times: 1)
@@ -215,7 +202,6 @@ struct SyncEngineDeadlineTests {
             let task = owner.startTracked(owner.parts(), stop: stop)
             try await fixture.net.proxy.reached(.waiting, 1)
 
-            // Act
             for _ in 0..<18 {
                 try await fixture.net.proxy.advanceClock(by: .seconds(5))
                 await fixture.net.advance(by: .seconds(5), step: .seconds(1))
@@ -227,7 +213,6 @@ struct SyncEngineDeadlineTests {
             _ = try await task.value.get()
             let skeletons = try await fixture.initialRequests()
 
-            // Assert
             #expect(skeletons == 1)
             await owner.release()
         }

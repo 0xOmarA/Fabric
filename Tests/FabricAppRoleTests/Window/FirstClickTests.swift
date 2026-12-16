@@ -57,7 +57,6 @@ struct FirstClickTests {
     }
 
     @Test func theConversationHeaderAndTheListHeaderTakeTheFirstClick() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 2, crowdedIn: [0])
         try await open.showRoomWithRows(open.rooms[0])
         let window = try #require(open.window.window)
@@ -71,12 +70,10 @@ struct FirstClickTests {
         ] + header.tabs.enumerated().map { ("tab \($0.offset)", $0.element) }
         let visible = shown.filter { !$0.1.isHiddenOrHasHiddenAncestor && $0.1.bounds.width > 0 }
 
-        // Act
         let answers = visible.map { Self.answer($0.0, $0.1) }
         let flipped = window.contentView?.isFlipped
         await open.close()
 
-        // Assert
         #expect(flipped == true, "the real window's content view is flipped")
         #expect(answers.count >= 9, "\(visible.map(\.0))")
         #expect(answers.filter { !$0.holds }.isEmpty, "\(answers)")
@@ -97,7 +94,6 @@ struct FirstClickTests {
         #"{"msgtype":"m.text","body":"plain words first, then a link","format":"org.matrix.custom.html","formatted_body":"plain words first, then <a href='https://example.org/first-click'>a link</a>"}"#
 
     @Test func aLinkInMessageTextTakesTheFirstClickAndTheWordsBesideItDoNot() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let link = SceneMessage(room: room, id: "$link:fabric.test", type: "m.room.message", content: Self.linkContent, timestamp: 1_700_000_200_000)
         let open = try await OpenWindow.launch(rooms: 1, extra: [link])
@@ -112,18 +108,15 @@ struct FirstClickTests {
         let textFrame = text.convert(text.bounds, to: nil)
         let onWords = CGPoint(x: textFrame.minX + 6, y: linkRect.midY)
 
-        // Act
         let linkAnswer = Self.answer("link", text, at: onLink)
         let wordsAnswer = Self.answer("words", text, at: onWords)
         await open.close()
 
-        // Assert
         #expect(linkAnswer.holds, "\(linkAnswer)")
         #expect(wordsAnswer.hitIsTheControl && !wordsAnswer.takesFirstClick, "\(wordsAnswer)")
     }
 
     @Test func theProfilePanelsBackAndCloseTakeTheFirstClick() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showRoomWithRows(open.rooms[0])
         open.window.showProfile(AppScene.alice, of: open.account.key, click: nil)
@@ -133,18 +126,15 @@ struct FirstClickTests {
         let panel = try #require(TestViews.all(ProfilePanelHeaderView.self, in: window.contentView).first)
         let buttons = [("close", panel.close as NSView), ("back", panel.back as NSView)].filter { !$0.1.isHiddenOrHasHiddenAncestor }
 
-        // Act
         let answers = buttons.map { Self.answer($0.0, $0.1) }
         let takes = [panel.close, panel.back].map { $0.acceptsFirstMouse(for: nil) }
         await open.close()
 
-        // Assert
         #expect(!answers.isEmpty && answers.filter { !$0.holds }.isEmpty, "\(answers)")
         #expect(takes == [true, true])
     }
 
     @Test func theThreadCardsMoreAndCloseTakeTheFirstClick() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch()
         try await ThreadCardCompositionTests.openFromRepliesBar(open)
         let window = try #require(open.window.window)
@@ -152,16 +142,13 @@ struct FirstClickTests {
         let card = try #require(TestViews.all(ThreadCardHeader.self, in: window.contentView).first)
         let buttons: [(String, NSView)] = [("⋮", card.more), ("close", card.close)]
 
-        // Act
         let answers = buttons.filter { !$0.1.isHiddenOrHasHiddenAncestor }.map { Self.answer($0.0, $0.1) }
         await open.close()
 
-        // Assert
         #expect(answers.count == 2 && answers.filter { !$0.holds }.isEmpty, "\(answers)")
     }
 
     @Test func theSettingsPaneListsRowsTakeTheFirstClick() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         open.window.openSettings(.notifications)
         await open.scene.settle { TestViews.all(SettingsPaneTable.self, in: open.window.settings?.window?.contentView).first?.numberOfRows ?? 0 > 2 }
@@ -175,11 +162,9 @@ struct FirstClickTests {
             }
         }
 
-        // Act
         let answers = rows.enumerated().map { Self.answer("pane row \($0.offset)", $0.element) }
         await open.close()
 
-        // Assert
         #expect(answers.count >= 3 && answers.filter { !$0.holds }.isEmpty, "\(answers)")
     }
 
@@ -191,7 +176,6 @@ struct FirstClickTests {
     static let elsewhere = "https://matrix.to/#/!elsewhere:a.example?via=b.example"
 
     @Test func theRoomPreviewsJoinDoesNotTakeTheFirstClickAndItsCloseDoes() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, time: ManualTimeSource(), syncJitter: .none) { scene, account in
             scene.transport.answer(.get, "/_matrix/client/v1/room_summary/!elsewhere:a.example", status: 200, body: Self.summary)
             try await scene.recordFacts(versions: ["v1.15"], of: account.key)
@@ -204,18 +188,15 @@ struct FirstClickTests {
         window.layoutIfNeeded()
         let close = try #require(TestViews.all(FormButton.self, in: preview.view).first { $0.accessibilityLabel() == FormsCopy.close })
 
-        // Act
         let join = Self.answer("Join (\(preview.actionButton.title))", preview.actionButton)
         let closeAnswer = Self.answer("close", close)
         await open.close()
 
-        // Assert
         #expect(join.hitIsTheControl && !join.takesFirstClick, "\(join)")
         #expect(closeAnswer.holds, "\(closeAnswer)")
     }
 
     @Test func sendInTheMessageBoxAndTheThreadsReplyBoxDoesNotTakeTheFirstClickAndTheirOtherButtonsDo() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch()
         try await ThreadCardCompositionTests.openFromRepliesBar(open)
         let window = try #require(open.window.window)
@@ -234,12 +215,10 @@ struct FirstClickTests {
             !$0.isHiddenOrHasHiddenAncestor && $0.bounds.width > 0 && ($0.shape == .composer || $0.shape.isCircle)
         }
 
-        // Act
         let sendAnswers = sends.enumerated().map { Self.answer("Send \($0.offset)", $0.element) }
         let otherAnswers = others.enumerated().map { Self.answer("composer button \($0.offset) (\($0.element.toolTip ?? ""))", $0.element) }
         await open.close()
 
-        // Assert
         #expect(unavailable.count == 2 && unavailable.allSatisfy { $0.hitIsTheControl && !$0.takesFirstClick })
         #expect(available == 2)
         #expect(sendAnswers.count == 2 && sendAnswers.filter { !($0.hitIsTheControl && !$0.takesFirstClick) }.isEmpty, "\(sendAnswers)")
@@ -247,7 +226,6 @@ struct FirstClickTests {
     }
 
     @Test func saveInAnEditedMessagesEditorDoesNotTakeTheFirstClickAndItsCancelDoes() async throws {
-        // Arrange
         let bench = try await WindowBench.launch(rooms: 1, extra: [TimelineActionsTests.own("$own:fabric.test", body: "see you at nine")])
         try await bench.open.showRoomWithRows(bench.open.rooms[0])
         let pane = bench.window.pane
@@ -258,18 +236,15 @@ struct FirstClickTests {
         bench.window.timeline.table.layoutSubtreeIfNeeded()
         window.layoutIfNeeded()
 
-        // Act
         let save = Self.answer("Save", editor.saveButton)
         let cancel = Self.answer("Cancel", editor.cancelButton)
         await bench.close()
 
-        // Assert
         #expect(save.hitIsTheControl && !save.takesFirstClick, "\(save)")
         #expect(cancel.holds, "\(cancel)")
     }
 
     @Test func theInvitationBarsButtonsDoNotTakeTheFirstClickButGoToNewRoomDoes() throws {
-        // Arrange
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 868, height: 64), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         let bar = RoomStandingBar(actions: RoomStandingActions(accept: { _ in }, decline: {}))
@@ -280,7 +255,6 @@ struct FirstClickTests {
             bar.layoutSubtreeIfNeeded()
         }
 
-        // Act
         place([.accept, .decline, .block])
         let invitation = [Self.answer("Accept", bar.acceptButton), Self.answer("Decline", bar.declineButton), Self.answer("Block…", bar.blockButton)]
         place([.askAgain])
@@ -291,7 +265,6 @@ struct FirstClickTests {
         let goTo = Self.answer("Go To New Room", bar.goToNewRoomButton)
         window.close()
 
-        // Assert
         let refusing = invitation + [askAgain, joinNew]
         #expect(refusing.filter { !($0.hitIsTheControl && !$0.takesFirstClick) }.isEmpty, "\(refusing)")
         #expect(goTo.holds, "\(goTo)")

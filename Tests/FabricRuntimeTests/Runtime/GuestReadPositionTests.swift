@@ -23,7 +23,6 @@ struct GuestReadPositionTests {
     /// in-place upgrade the member owner publishes exactly one `m.read` receipt per room, at the newest event, which
     /// the server accepts, and nothing is left unsent.
     @Test func aGuestsReadPositionsStayOnTheMacAndArePublishedOnceItIsAMember() async throws {
-        // Arrange
         let world = try await GuestWorld.make(role: .app, versions: ["v1.1", "v1.2", "v1.19"], upgrade: .inPlace(.kept))
         let first = try await world.launch()
         let bob = try InProcessPeer(connection: world.server, account: try world.model.registerUser("bob"))
@@ -41,7 +40,6 @@ struct GuestReadPositionTests {
         await world.settle()
         let start = world.server.exchanges.count
 
-        // Act
         for room in rooms {
             let event = try #require(newest[room])
             try await first.submit(
@@ -61,7 +59,6 @@ struct GuestReadPositionTests {
         await relaunched.quit()
         world.server.shutDown()
 
-        // Assert
         #expect(held.outbox == rooms.compactMap { room in newest[room].map { "\(room.rawValue) \($0.rawValue)" } }.sorted())
         #expect(held.publishing == 0)
         #expect(guestRequests.filter(GuestReadPositions.isMarkerRequest).map(\.path) == [])

@@ -19,7 +19,6 @@ struct AccountRegistryTests {
     /// transitions (`active → softLoggedOut`, `active → retired`, the journal steps after `stoppingOwners`, the
     /// final removal) apply and post `accountsChanged`.
     @Test func registryRejectsAgentOnlyForbiddenTransitions() async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "account"))
         let signals = RecordedSignals()
         let app = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: signals)
@@ -30,7 +29,6 @@ struct AccountRegistryTests {
             homeserver: try HomeserverURL(validating: "https://example.org/"))
         let walk = RegistryWalk(app: app, agent: agent, key: key)
 
-        // Act
         let agentCreate = await captured { () async throws(RegistryFailure) in try await agent.create(registration) }
         _ = try await app.create(registration)
         try await walk.refused(.creating(.creatingStore))
@@ -51,7 +49,6 @@ struct AccountRegistryTests {
         let removal = try await agent.remove(key, expected: try await walk.current().sequence)
         let afterRemoval = try await app.account(key)
 
-        // Assert
         #expect(throws: RegistryFailure.creationForbidden(.agent)) { try agentCreate.get() }
         let refusals = await walk.refusals
         let applied = await walk.applied
@@ -70,7 +67,6 @@ struct AccountRegistryTests {
     /// A transition naming a sequence another process already moved past loses the race: it writes nothing and
     /// returns the row's current state for the caller to re-decide (EI 1.8).
     @Test func staleSequenceLosesTheRaceAndWritesNothing() async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "account"))
         let app = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordedSignals())
         let key = try AccountKey("ffeeddccbbaa99887766554433221100")
@@ -80,11 +76,9 @@ struct AccountRegistryTests {
                 homeserver: try HomeserverURL(validating: "https://example.org")))
         _ = try await app.transition(key, from: created.sequence, to: .creating(.creatingStore))
 
-        // Act
         let outcome = try await app.transition(key, from: created.sequence, to: .creating(.creatingStore))
         let row = try await app.account(key)
 
-        // Assert
         guard case .lostRace(let current) = outcome, case .found(let stored) = row else {
             Issue.record("expected a lost race, got \(outcome)")
             return
@@ -98,7 +92,6 @@ struct AccountRegistryTests {
     /// bytes, never as corruption, the other rows stay readable, and no writer may move the account (backbone
     /// 3.8: "not loadable by this build").
     @Test func stageWrittenByANewerBuildReadsAsUnknown() async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "account"))
         let app = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordedSignals())
         let newer = try AccountKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
@@ -107,13 +100,11 @@ struct AccountRegistryTests {
         try RawRegistry.insert(newerReason, stage: 4, detail: [42], into: paths.registry)
         let initial = try StageSequence(0)
 
-        // Act
         let rows = try await app.accounts()
         let move = await captured { () async throws(RegistryFailure) in
             try await app.transition(newer, from: initial, to: .active)
         }
 
-        // Assert
         #expect(rows.map(\.stage) == [
             .unknown(UnrecognizedStage(code: 9, detail: [7, 7])), .unknown(UnrecognizedStage(code: 4, detail: [42])),
         ])
@@ -126,7 +117,6 @@ struct AccountRegistryTests {
     /// Every stage this build writes, with every retirement reason and revocation evidence, reads back as the
     /// same case after a round trip through the registry file.
     @Test func everyStageRoundTripsThroughTheRegistry() async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "account"))
         let stages: [AccountStage] = [
             .creating(.creatingKey), .creating(.creatingStore), .active, .softLoggedOut(.serverRequested),
@@ -145,10 +135,8 @@ struct AccountRegistryTests {
             try RawRegistry.insert(key, stage: RawRegistry.code(of: stage), detail: RawRegistry.detail(of: stage), into: paths.registry)
         }
 
-        // Act
         let rows = try await app.accounts()
 
-        // Assert
         #expect(rows.map(\.stage) == stages)
     }
 
@@ -156,7 +144,6 @@ struct AccountRegistryTests {
     /// were opened with; closing both, as the end of a simulated process does (CR-W13-112), leaves none open while both
     /// are still referenced, and a later read of either fails.
     @Test func closingTheRegistryAndThePendingLogoutsLeavesNoRegistryConnectionOpen() async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "account"))
         let census = ResourceCensus.standalone()
         let connections = CensusMeasure.live(CensusName("sqlite.connections"))
@@ -165,14 +152,12 @@ struct AccountRegistryTests {
         let key = try AccountKey("00112233445566778899aabbccddeeff")
         let opened = census.snapshot()[connections]
 
-        // Act
         await registry.close()
         await logouts.close()
         let closed = census.snapshot()[connections]
         let rows = await captured { () async throws(RegistryFailure) in try await registry.accounts() }
         let owed = await captured { () async throws(StoreFailure) in try await logouts.lookup(key) }
 
-        // Assert
         #expect(opened == 2)
         #expect(closed == 0)
         #expect((try? rows.get()) == nil)

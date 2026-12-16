@@ -25,7 +25,6 @@ struct ConversationMenuTests {
     /// the favourite's removal and then the low-priority tag; over a conversation whose tags hold `m.lowpriority` the
     /// item reads Remove from Low Priority and records one removal. The title follows the stored tags.
     @Test func lowPriorityItemFollowsTheTagAndTheAccount() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2) { scene, account in
             try await scene.tag(try RoomId("!room0:fabric.test"), ["m.favourite"], in: account.key)
             try await scene.tag(try RoomId("!room1:fabric.test"), ["m.lowpriority"], in: account.key)
@@ -35,7 +34,6 @@ struct ConversationMenuTests {
         try await open.show(open.rooms[0])
         let pinned = open.items(of: menu)
 
-        // Act
         open.window.router.perform(.toggleLowPriority, sender: pinned.lowPriority)
         let edits = try await RoomActionsCompositionTests.waitForTagEdits(2, open, open.rooms[0])
         try await open.show(open.rooms[1])
@@ -44,7 +42,6 @@ struct ConversationMenuTests {
         let removal = try await RoomActionsCompositionTests.waitForTagEdits(1, open, open.rooms[1])
         await open.close()
 
-        // Assert
         #expect(pinned.titles.firstIndex(of: "Move to Low Priority") == pinned.titles.firstIndex(of: "Unpin").map { $0 + 1 })
         #expect(pinned.lowPriorityKey.isEmpty)
         #expect(pinned.lowPriorityTitle == "Move to Low Priority")
@@ -57,7 +54,6 @@ struct ConversationMenuTests {
 
     /// The tagged copy of a room uses the same special-tag action as its Favourites or Low Priority copy.
     @Test func sidebarCopiesHaveOneSpecialTagAction() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2) { scene, account in
             try await scene.tag(try RoomId("!room0:fabric.test"), ["m.favourite", "u.Reading"], in: account.key)
             try await scene.tag(try RoomId("!room1:fabric.test"), ["m.lowpriority", "u.Reading"], in: account.key)
@@ -68,7 +64,6 @@ struct ConversationMenuTests {
         await open.scene.settle { list.displayed.contains { $0.id == open.rooms[1] && $0.section == .lowPriority } }
         list.toggle(.lowPriority)
 
-        // Act
         let favourite = try #require(list.rows.first { $0.id == .room(open.rooms[0], .favourites) })
         let taggedFavourite = try #require(list.rows.first { $0.id == .room(open.rooms[0], .userTag("Reading")) })
         let lowPriority = try #require(list.rows.first { $0.id == .room(open.rooms[1], .lowPriority) })
@@ -82,7 +77,6 @@ struct ConversationMenuTests {
         let recorded = try await RoomActionsCompositionTests.waitForTagEdits(1, open, open.rooms[0])
         await open.close()
 
-        // Assert
         #expect(favouriteTitles[0] == favouriteTitles[1] && favouriteTitles[0]?.contains("Unstar room") == true)
         #expect(lowTitles[0] == lowTitles[1] && lowTitles[0]?.contains("Remove from low priority") == true)
         #expect(recorded == [.roomTags(open.rooms[0], .remove(.favourite))])
@@ -91,7 +85,6 @@ struct ConversationMenuTests {
     /// The shown conversation's Tags menus keep the account's choices and its own checks after the sidebar moves to a
     /// space that holds neither the room nor either tag (C-268).
     @Test func tagChoicesAndChecksSurviveLeavingTheRoomsScope() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 3, space: "Walking", spaceChildren: [2]) { scene, account in
             try await scene.tag(try RoomId("!room0:fabric.test"), ["u.Reading"], in: account.key)
             try await scene.tag(try RoomId("!room1:fabric.test"), ["u.Reference"], in: account.key)
@@ -102,7 +95,6 @@ struct ConversationMenuTests {
         await open.scene.settle { list.displayed.contains { $0.id == open.rooms[1] } }
         let space = try RoomId("!space:fabric.test")
 
-        // Act
         open.session.listModel.setFilter(.space(space))
         await open.scene.settle {
             if case .space(let shown, _, _) = list.scope { return shown == space }
@@ -117,7 +109,6 @@ struct ConversationMenuTests {
         }
         await open.close()
 
-        // Assert
         #expect(!visible.contains(open.rooms[0]) && !visible.contains(open.rooms[1]))
         #expect(states == [[.on, .off], [.on, .off]])
     }
@@ -125,7 +116,6 @@ struct ConversationMenuTests {
     /// A shown tag name stands for every key behind it: one item, checked where the room has either key, cleared of both
     /// in one press, and added with the account's `u.` key (C-267).
     @Test func oneTagsItemCoversEveryKeyOfItsName() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2) { scene, account in
             try await scene.tag(try RoomId("!room0:fabric.test"), ["work", "u.work"], in: account.key)
         }
@@ -137,7 +127,6 @@ struct ConversationMenuTests {
         let tagged = try #require(list.rows.first { $0.id == .room(open.rooms[0], .userTag("work")) })
         let plain = try #require(list.rows.first { $0.id == .room(open.rooms[1], .rooms) })
 
-        // Act
         let taggedMenu = try #require(list.rowMenu(tagged)?.items.first { $0.title == "Tags" }?.submenu)
         let plainMenu = try #require(list.rowMenu(plain)?.items.first { $0.title == "Tags" }?.submenu)
         let taggedStates = taggedMenu.items.filter { $0.title == "work" }.map(\.state)
@@ -148,7 +137,6 @@ struct ConversationMenuTests {
         let removed = try await RoomActionsCompositionTests.waitForTagEdits(2, open, open.rooms[0])
         await open.close()
 
-        // Assert
         #expect(taggedStates == [.on] && plainStates == [.off])
         #expect(added == [.roomTags(open.rooms[1], .add(.unknown("u.work"), nil))])
         #expect(removed.count == 2)
@@ -160,7 +148,6 @@ struct ConversationMenuTests {
     /// Mark as Unread (the conversation is read) and Copy Link to Conversation stay. Assigning ⌥⌘M still explains
     /// why a guest cannot change alerts and records nothing. With no conversation shown it only beeps.
     @Test func pinAndAlertItemsFollowTheAccount() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, access: .guest)
         try await open.show(open.rooms[0])
         let menu = try open.conversationMenu()
@@ -173,7 +160,6 @@ struct ConversationMenuTests {
         let chord = MenuKeyEquivalent("m", [.command, .option])
         let key = try #require(Self.key(chord.key, chord.modifiers.mask, in: window))
 
-        // Act
         let assigned = bindings.set([chord], for: command)
         let answered = open.window.answerHiddenKey(key)
         let explained = open.window.statistics.fullAccountExplanations
@@ -184,7 +170,6 @@ struct ConversationMenuTests {
         let intents = try await open.scene.intentKinds(of: open.account.key)
         await open.close()
 
-        // Assert
         #expect(shown.hidden(["Pin", "Unpin", "Hide Alerts", "Move to Low Priority", "Tags"]))
         #expect(shown.visible(["Mark as Unread", "Copy Link to Conversation"]))
         #expect(assigned == .available && answered == .handled)
@@ -199,7 +184,6 @@ struct ConversationMenuTests {
     /// and Mark as Read are drawn and disabled, Move to Low Priority reading so; the call items are hidden over the
     /// invite.
     @Test func tagItemsAreDisabledWithoutAJoinedConversation() async throws {
-        // Arrange
         let invite = try RoomId("!invite:fabric.test")
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             try await scene.invite(to: invite, name: "Invited", in: account.key)
@@ -208,13 +192,11 @@ struct ConversationMenuTests {
         open.session.showNoRoom()
         let menu = try open.conversationMenu()
 
-        // Act
         let none = open.items(of: menu)
         try await open.show(invite, expecting: .invited)
         let invited = open.items(of: menu)
         await open.close()
 
-        // Assert
         for reading in [none, invited] {
             #expect(reading.visible(["Pin", "Hide Alerts", "Move to Low Priority", "Tags"]))
             #expect(reading.enabledLowPriority == false)
@@ -229,18 +211,15 @@ struct ConversationMenuTests {
     /// Over a held conversation (the account left it) every joined-room item of the menu is hidden, Leave Conversation…
     /// included, and Copy Link to Conversation stays.
     @Test func conversationMenuFollowsHeldConversations() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2) { scene, account in
             try await scene.leave(try RoomId("!room1:fabric.test"), sender: AppScene.alice, reason: nil, in: account.key)
         }
         let menu = try open.conversationMenu()
 
-        // Act
         try await open.show(open.rooms[1], expecting: .held)
         let held = open.items(of: menu)
         await open.close()
 
-        // Assert
         #expect(
             held.hidden([
                 "Pin", "Unpin", "Mark as Read", "Mark as Unread", "Hide Alerts", "Move to Low Priority", "Tags", "Start Video Call", "Start Voice Call",
@@ -255,11 +234,9 @@ struct ConversationMenuTests {
     /// them are hidden. Each reading waits for the room's call facts (`showWithCallFacts`), which the session reads after
     /// the menu's facts.
     @Test func callItemsAreOfferedOnlyWhereACallCanBePlaced() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, crowdedIn: [1])
         let menu = try open.conversationMenu()
 
-        // Act
         try await open.showWithCallFacts(open.rooms[0])
         let pair = open.items(of: menu)
         let pairButton = open.window.menuRules.callItem
@@ -269,7 +246,6 @@ struct ConversationMenuTests {
         let threeButton = open.window.menuRules.callItem
         await open.close()
 
-        // Assert
         let calls = pair.titles.filter { ["Start Video Call", "Start Voice Call", "Share My Screen…"].contains($0) }
         #expect(calls == ["Start Video Call", "Start Voice Call", "Share My Screen…"])
         #expect(pairButton == .menu(.enabled))

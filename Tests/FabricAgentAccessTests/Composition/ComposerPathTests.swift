@@ -8,7 +8,6 @@ struct ComposerPathTests {
     /// No source file of agent access or of the interface's composer builds a `SendRoomEventCommand` itself (decoding one
     /// is no building); the composer, `send_message` and `message_person` each go through `ComposerContent`.
     @Test func uiAndAgentAccessShareOneComposerPath() throws {
-        // Arrange
         let folders = ["Sources/FabricAgentAccess", "Sources/FabricPresentation/Composer"]
         let callers = [
             "Sources/FabricPresentation/Composer/ComposerModel.swift": "ComposerContent.command(",
@@ -16,7 +15,6 @@ struct ComposerPathTests {
             "Sources/FabricAgentAccess/Tools/MessagePerson.swift": "ComposerContent.messageContent(",
         ]
 
-        // Act
         var builders: [String] = []
         for folder in folders {
             for file in try Self.swiftFiles(in: Self.root.appending(path: folder, directoryHint: .isDirectory)) {
@@ -28,7 +26,6 @@ struct ComposerPathTests {
         }
         let routed = try callers.filter { path, call in try Self.code(of: Self.root.appending(path: path)).contains(call) }.map(\.key).sorted()
 
-        // Assert
         #expect(builders.isEmpty)
         #expect(routed == callers.keys.sorted())
     }

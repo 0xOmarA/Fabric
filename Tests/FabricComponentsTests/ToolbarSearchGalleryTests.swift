@@ -8,7 +8,6 @@ struct ToolbarSearchGalleryTests {
     /// A long idle token becomes a summary and leaves the clear control visible.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func fieldStatesAndCard(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let font = NSFont.systemFont(ofSize: ToolbarSearchMetrics.font)
         let token = Self.referenceToken(appearance)
         let style = ToolbarSearchStyle(
@@ -50,7 +49,6 @@ struct ToolbarSearchGalleryTests {
         card.showsHeader = true
         let cardSize = CGSize(width: 320, height: 112)
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: sample.frame.size, appearance: appearance) { _ in
             Self.useBackdrop(sample, appearance: appearance)
             return sample
@@ -63,7 +61,7 @@ struct ToolbarSearchGalleryTests {
         })
         try GalleryOutput.search.save(bitmap, as: "toolbar-search-\(appearance)")
         try GalleryOutput.search.save(cardBitmap, as: "conversation-card-\(appearance)")
-        // Assert
+
         let pixels = try GalleryPixels(bitmap)
         let scale = CGFloat(pixels.width) / sample.bounds.width
         let fillBlue = token.fill.blueComponent - token.fill.redComponent

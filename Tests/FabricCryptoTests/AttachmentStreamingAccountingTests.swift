@@ -12,17 +12,14 @@ struct AttachmentStreamingAccountingTests {
     /// Encrypting and then decrypting 3 MiB + 17 bytes reads 1 MiB, 1 MiB, 1 MiB and 17 bytes in order, each range
     /// starting where the last ended, and writes the same four sizes; the decrypted bytes hash as the source.
     @Test func encryptionAndDecryptionReadContiguousChunksAndWriteEachOnce() throws {
-        // Arrange
         let size = 3 * AttachmentCipher.chunkSize + 17
         let plaintext = RecordingSource(byteCount: size)
         var ciphertext = CountingSink()
 
-        // Act
         let encryption = try AttachmentCipher.encrypt(source: plaintext, into: &ciphertext)
         let stored = RecordingSource(bytes: ciphertext.bytes)
         let verdict = try AttachmentCipher.decrypt(source: stored, encryption: encryption, into: CountingSink())
 
-        // Assert
         let chunk = AttachmentCipher.chunkSize
         let expectedRanges = [0..<chunk, chunk..<(2 * chunk), (2 * chunk)..<(3 * chunk), (3 * chunk)..<size]
         guard case .hashMatches(let decrypted) = verdict else {

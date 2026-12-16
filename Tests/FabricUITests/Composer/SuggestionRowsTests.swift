@@ -32,14 +32,12 @@ struct SuggestionRowsTests {
     /// after it, and the person's row shows Slack's default avatar and the user ID in grey. Moving the choice moves the
     /// bar and the colours with it.
     @Test func rowsAreSlacksWithTheChosenRowFullBleed() throws {
-        // Arrange
         let popup = AutocompletePopup(presentation: .offscreen(SurfaceRecorder()))
         popup.panel.setFrame(CGRect(x: 0, y: 0, width: 320, height: 3 * 32), display: false)
         let circles = try ["red_circle", "white_circle"].map { try #require(EmojiTable.entry(named: $0)) }
         let rows = circles.map { AutocompleteSuggestion(title: $0.shortcode, insertion: .text($0.emoji), leading: .emoji($0.emoji)) }
         let alice = AutocompleteSuggestion(title: "Alice", insertion: .text("Alice"), leading: .person(userID: "@alice:example.org"), detail: "@alice:example.org")
 
-        // Act
         popup.show(rows + [alice], typed: "circle", selected: 0, at: SuggestionPlacement(caret: nil, composer: nil, rows: 3, commands: false), engaged: true)
         let cells = (0..<3).compactMap { popup.table.view(atColumn: 0, row: $0, makeIfNecessary: true) as? SuggestionCell }
         let bars = (0..<3).compactMap { popup.table.rowView(atRow: $0, makeIfNecessary: true) as? AutocompleteRowView }
@@ -48,7 +46,6 @@ struct SuggestionRowsTests {
         popup.select(1)
         let moved = (bars: bars.map(\.chosen), ink: cells.map(\.titleInk), words: cells.map { $0.attributedTitle() })
 
-        // Assert
         #expect(popup.table.rowHeight == 32 && popup.table.selectionHighlightStyle == .none)
         #expect(cells.count == 3 && bars.count == 3)
         #expect(opened.bars == [true, false, false])
@@ -81,13 +78,10 @@ struct SuggestionRowsTests {
     /// starting with it, then those holding it, the shortest name first in each (audit G64); a second short name counts
     /// as the first does.
     @Test func emojiSearchPutsTheExactNameFirst() {
-        // Arrange
         let texts = ["smile", "thumbsup", "circle", "wa"]
 
-        // Act
         let found = texts.map { EmojiTable.search($0, limit: 5, byName: false).map { $0.shortNames[0] } }
 
-        // Assert
         #expect(found[0] == ["smile", "smiley", "smile_cat", "smiley_cat", "sweat_smile"], "\(found[0])")
         #expect(Array(found[3].prefix(3)) == ["wave", "watch", "waffle"], "\(found[3])")
         #expect(found[1].first == "+1")
@@ -98,12 +92,10 @@ struct SuggestionRowsTests {
     /// The `:` list names each emoji by the short name it was found by, and after the names holding the text it adds those
     /// holding its letters in order, the tightest spread first, as Slack's list adds `:beach_with_umbrella:` for "thu".
     @Test func emojiSuggestionsAddScatteredMatchesByTheirMatchedName() {
-        // Act
         let found = EmojiTable.suggestions(for: "thu", limit: 200)
         let names = found.map(\.name)
         let direct = EmojiTable.search("thu", limit: 200, byName: false)
 
-        // Assert
         #expect(found.first?.shortcode == ":thumbsup:", "\(names.prefix(3))")
         #expect(found.prefix(direct.count).map(\.entry) == direct)
         #expect(found.dropFirst(direct.count).allSatisfy { !$0.name.contains("thu") })
@@ -115,12 +107,10 @@ struct SuggestionRowsTests {
     /// A row marks the typed text where it stands whole; an emoji row found by scattered letters marks each run of them,
     /// and other rows mark nothing.
     @Test func scatteredMatchesAreMarkedRunByRun() {
-        // Act
         let whole = SuggestionCell.matches(of: "thu", in: ":thumbsup:", scattered: true)
         let runs = SuggestionCell.matches(of: "thu", in: ":beach_with_umbrella:", scattered: true)
         let person = SuggestionCell.matches(of: "thu", in: ":beach_with_umbrella:", scattered: false)
 
-        // Assert
         #expect(whole == [NSRange(location: 1, length: 3)])
         #expect(runs == [NSRange(location: 9, length: 2), NSRange(location: 12, length: 1)])
         #expect(person.isEmpty)
@@ -129,11 +119,9 @@ struct SuggestionRowsTests {
     /// The account's recently used emoji lead their own kind of match, the most recent first, and never jump a kind: a
     /// recent emoji found by scattered letters still follows every name that starts with the text.
     @Test func recentEmojiLeadTheirKindOfMatch() {
-        // Act
         let plain = EmojiTable.suggestions(for: "thu", limit: 200).map(\.name)
         let used = EmojiTable.suggestions(for: "thu", limit: 200, recent: ["🛁", "👎", "⛈️"]).map(\.name)
 
-        // Assert
         #expect(plain.prefix(3) == ["thumbsup", "thumbsdown", "thunder_cloud_and_rain"], "\(plain.prefix(3))")
         #expect(used.prefix(3) == ["thumbsdown", "thunder_cloud_and_rain", "thumbsup"], "\(used.prefix(3))")
         #expect(used.firstIndex(of: "bathtub") ?? .max > used.firstIndex(of: "hand_with_index_finger_and_thumb_crossed") ?? .max)

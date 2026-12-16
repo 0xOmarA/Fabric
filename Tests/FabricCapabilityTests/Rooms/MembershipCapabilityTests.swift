@@ -30,7 +30,6 @@ struct MembershipCapabilityTests {
     /// window shows the room.
     @Test(arguments: HomeserverKind.allCases) func joinByAddressFromJoinRoomReachesNioAndTuwunel(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let address = scenario.server.ownName("lounge")
@@ -40,13 +39,11 @@ struct MembershipCapabilityTests {
             _ = try await app.signIn(alice)
             let page = try await app.openDirectory()
 
-            // Act
             await app.openAddress(alias, in: page)
             let preview = try await app.shownPreview(showing: "Join to see messages")
             await app.act { CapabilityApp.press(preview.actionButton) }
             try await app.settle("the joined room shown") { (try? app.session.shownRoom) == room }
 
-            // Assert
             let member = try await scenario.server.membership(of: alice.userID, in: room, as: bob.account)
             let history = try await bob.stateHistory(in: room).all("m.room.member", stateKey: alice.userID.rawValue)
             #expect(member?.string("membership") == "join")
@@ -62,7 +59,6 @@ struct MembershipCapabilityTests {
     /// her join in the room's history, and the window stops showing and listing the room.
     @Test func leaveFromTheRoomMenuReachesNioAndTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -70,13 +66,11 @@ struct MembershipCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.open(room)
 
-            // Act
             try await app.leaveShownRoom()
             try await app.settle("the left room gone from the list") {
                 (try? app.session.listModel.content.items.contains { $0.id == room }) == false
             }
 
-            // Assert
             let member = try await scenario.server.membership(of: alice.userID, in: room, as: bob.account)
             let history = try await bob.stateHistory(in: room).all("m.room.member", stateKey: alice.userID.rawValue)
             #expect(member?.string("membership") == "leave")
@@ -92,7 +86,6 @@ struct MembershipCapabilityTests {
     /// Carol's nio is invited, Bob's nio reads the invite in the room's history, and the sheet says Carol was invited.
     @Test(arguments: HomeserverKind.allCases) func inviteFromAddPeopleReachesNioAndTuwunel(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let carol = try await scenario.server.counterpart(prefix: "carol")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -101,10 +94,8 @@ struct MembershipCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.open(room)
 
-            // Act
             let sheet = try await app.invite([carol.user])
 
-            // Assert
             let member = try await scenario.server.membership(of: carol.user, in: room, as: bob.account)
             let invited = try await carol.invitedRooms()
             let history = try await bob.stateHistory(in: room).all("m.room.member", stateKey: carol.user.rawValue)
@@ -126,7 +117,6 @@ struct MembershipCapabilityTests {
     /// place; Accept joins her at tuwunel, Bob's nio reads her join after his invite, and the composer comes back.
     @Test(arguments: HomeserverKind.allCases) func inviteFromNioAcceptedFromTheStandingBarJoinsAtTuwunel(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await scenario.server.createRoom(as: bob.account, CapabilityRoomSetup(name: "Plans", invite: [alice.userID]))
@@ -134,11 +124,9 @@ struct MembershipCapabilityTests {
             _ = try await app.signIn(alice)
             let bar = try await app.openInvite(room)
 
-            // Act
             await app.act { bar.accept(nil) }
             try await app.settle("the composer in the bar's place") { (try? app.window.pane.standing) == .composer }
 
-            // Assert
             let member = try await scenario.server.membership(of: alice.userID, in: room, as: bob.account)
             let history = try await bob.stateHistory(in: room).all("m.room.member", stateKey: alice.userID.rawValue)
             #expect(member?.string("membership") == "join")
@@ -153,7 +141,6 @@ struct MembershipCapabilityTests {
     /// it after his invite, and the window no longer lists the invite.
     @Test func inviteFromNioDeclinedFromTheStandingBarLeavesAtTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await scenario.server.createRoom(as: bob.account, CapabilityRoomSetup(name: "Plans", invite: [alice.userID]))
@@ -161,13 +148,11 @@ struct MembershipCapabilityTests {
             _ = try await app.signIn(alice)
             let bar = try await app.openInvite(room)
 
-            // Act
             await app.act { bar.decline(nil) }
             try await app.settle("the declined invite gone from the list") {
                 (try? app.session.listModel.content.items.contains { $0.id == room }) == false
             }
 
-            // Assert
             let member = try await scenario.server.membership(of: alice.userID, in: room, as: bob.account)
             let history = try await bob.stateHistory(in: room).all("m.room.member", stateKey: alice.userID.rawValue)
             #expect(member?.string("membership") == "leave")
@@ -182,7 +167,6 @@ struct MembershipCapabilityTests {
     /// was sent.
     @Test func knockFromTheDirectoryReachesNioAndTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let name = scenario.server.ownName("Book club")
@@ -192,7 +176,6 @@ struct MembershipCapabilityTests {
             let page = try await app.openDirectory()
             try await app.search(name, in: page)
 
-            // Act
             let preview = try await app.preview(ofRoomNamed: name, in: page)
             let offered = preview.actionButton.title
             await app.act { CapabilityApp.press(preview.actionButton) }
@@ -209,7 +192,6 @@ struct MembershipCapabilityTests {
                 preview.requestSent || page.model.state.rooms.first { $0.id == room }.map { page.model.offer(for: $0) } == .requestSent
             }
 
-            // Assert
             let member = try await scenario.server.membership(of: alice.userID, in: room, as: bob.account)
             let history = try await bob.stateHistory(in: room).all("m.room.member", stateKey: alice.userID.rawValue)
             #expect(offered == FormsCopy.askToJoin)
@@ -227,7 +209,6 @@ struct MembershipCapabilityTests {
     /// Alice, the room's admin, sees him under Asked to Join in the details' Members tab, with his name and no presence.
     @Test func knockFromNioShowsUnderAskedToJoinInTheMembersTab() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await scenario.server.createRoom(as: alice, CapabilityRoomSetup(name: "Book club", joinRule: .knock))
@@ -238,13 +219,11 @@ struct MembershipCapabilityTests {
             await app.act { window.openConversationDetails(tab: .members) }
             try await app.settle("the details' Members tab") { window.details.feed?.shown != nil }
 
-            // Act
             try await bob.knock(on: room, reason: "I'd like to join")
             try await app.settle("Bob under Asked to Join") {
                 Self.askedToJoin(in: window).map(\.id) == [bob.user]
             }
 
-            // Assert
             let member = try await scenario.server.membership(of: bob.user, in: room, as: alice)
             let asked = Self.askedToJoin(in: window)
             let joined = window.details.feed?.shown?.groups.first { $0.kind == .joined }?.members.map(\.id) ?? []
@@ -265,7 +244,6 @@ struct MembershipCapabilityTests {
     /// composer's place, offers Forget Conversation, and keeps the room listed as one she was removed from.
     @Test func removalFromNioShowsTheDepartureLineAndKeepsTheRoomListed() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -273,13 +251,11 @@ struct MembershipCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.open(room)
 
-            // Act
             try await bob.remove(alice.userID, from: room, reason: "Off topic")
             try await app.settle("the departure line in the composer's place") {
                 if case .bar = (try? app.window.pane.standing) { true } else { false }
             }
 
-            // Assert
             let standing = try app.window.pane.standing
             let listed = try app.session.listModel.content.items.filter { $0.id == room }.map(\.standing)
             guard case .bar(let content) = standing else {
@@ -297,7 +273,6 @@ struct MembershipCapabilityTests {
     /// offers Accept and Decline; Accept joins her at tuwunel and Bob's nio reads her knock, his invite and her join.
     @Test func knockAnsweredWithAnInviteFromNioOffersAcceptAndJoins() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await scenario.server.createRoom(as: bob.account, CapabilityRoomSetup(name: "Book club", joinRule: .knock))
@@ -308,13 +283,11 @@ struct MembershipCapabilityTests {
                 (try? app.session.listModel.content.items.filter { $0.id == room }.map(\.standing)) == [.knocked]
             }
 
-            // Act
             try await bob.invite(alice.userID, to: room)
             let bar = try await app.openInvite(room)
             await app.act { bar.accept(nil) }
             try await app.settle("the composer in the bar's place") { (try? app.window.pane.standing) == .composer }
 
-            // Assert
             let member = try await scenario.server.membership(of: alice.userID, in: room, as: bob.account)
             let history = try await bob.stateHistory(in: room).all("m.room.member", stateKey: alice.userID.rawValue)
             #expect(member?.string("membership") == "join")

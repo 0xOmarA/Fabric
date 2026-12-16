@@ -42,17 +42,14 @@ struct IdentifierAndActivationTests {
     /// A ring's Answer and a missed call's Call Back carry what the button does in their URL, apart from the clicks on the
     /// same notifications, which only open: each has its own text.
     @Test func callButtonsHaveTheirOwnUrls() {
-        // Arrange
         let ring = NotificationDestination(account: Self.accounts[0], target: .call(room: Self.room, invite: Self.event))
         let missed = NotificationDestination(account: Self.accounts[0], target: .callBack(room: Self.room))
 
-        // Act
         let texts = [
             ActivationURL(.notification(ring)), ActivationURL(.callAction(ring, .answer)), ActivationURL(.notification(missed)),
             ActivationURL(.callAction(missed, .callBack)),
         ].map(\.text)
 
-        // Assert
         #expect(
             texts == [
                 "x-fabric-open://n?v=1&k=call&a=0123456789abcdef0123456789abcdef&r=7&e=42",
@@ -66,7 +63,6 @@ struct IdentifierAndActivationTests {
     /// account's subject, no text carries a Matrix sigil or server name, and each account's prefix selects exactly
     /// its own identifiers in both store tags.
     @Test func identifiersAndActivationUrlsRoundTrip() throws {
-        // Arrange
         var identifiers: [NotificationIdentifier] = []
         for account in Self.accounts {
             for tag in Self.tags {
@@ -75,14 +71,12 @@ struct IdentifierAndActivationTests {
         }
         let health = [try NotificationIdentifier.health(.agent), try NotificationIdentifier.health(.account(Self.accounts[0]))]
 
-        // Act
         let parsed = try identifiers.map { identifier throws in try identifier.parts }
         let scopes = try health.map { identifier throws in try identifier.healthScope }
         let urls = Self.destinations.map { ActivationURL($0).text }
         let decoded = try urls.map { text throws in try ActivationURL(parsing: text).destination }
         let selected = Self.accounts.map { account in identifiers.filter { $0.rawValue.hasPrefix(NotificationIdentifier.accountPrefix(account)) } }
 
-        // Assert
         #expect(parsed.map(\.subject) == Array(repeating: Self.subjects, count: 4).flatMap { $0 })
         #expect(parsed.map(\.storeTag) == [Self.tags[0], Self.tags[1], Self.tags[0], Self.tags[1]].flatMap { Array(repeating: $0, count: Self.subjects.count) })
         #expect(Set(identifiers).count == identifiers.count)
@@ -119,30 +113,24 @@ struct IdentifierAndActivationTests {
         ("x-fabric-open://n?v=1&k=callBack&a=0123456789abcdef0123456789abcdef&x=1&r=7", .malformed),
     ])
     func malformedActivationUrlIsRefused(text: String, expected: ActivationURLError) {
-        // Arrange
         let input = text
 
-        // Act
         let error = #expect(throws: ActivationURLError.self) { try ActivationURL(parsing: input) }
 
-        // Assert
         #expect(error == expected)
     }
 
     /// Health tags and problem codes round-trip verbatim, including a problem code this build does not know, and
     /// malformed tags are refused.
     @Test func healthTagsRoundTripVerbatim() throws {
-        // Arrange
         let tags = [
             HealthNoticeTag(scope: .agent, problem: try HealthProblemCode("agentOutdated")),
             HealthNoticeTag(scope: .account(Self.accounts[0]), problem: try HealthProblemCode("someFuture.problem-v2_x")),
         ]
 
-        // Act
         let decoded = try tags.map { tag throws in try HealthNoticeTag(encoded: tag.encoded) }
         let refused = ["agent", "agent|", "nobody|syncStalled", "agent|sync stalled", "agent|a|b"].map { (try? HealthNoticeTag(encoded: $0)) == nil }
 
-        // Assert
         #expect(decoded == tags)
         #expect(refused == [true, true, true, true, true])
     }

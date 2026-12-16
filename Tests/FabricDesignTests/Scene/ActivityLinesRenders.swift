@@ -19,7 +19,6 @@ import Testing
 struct ActivityLinesRenders {
     /// The section's states, the pane drawn whole at its fitting height.
     @Test func messagesAndMediaDrawsTheActivitySection() throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "activity-lines")
         let states: [(String, ActivityLinesSectionFacts, [String])] = [
             ("settings-activity-default", .rows(.standard, refused: nil), [L10n.settingsActivityTitle(), L10n.settingsActivityDescription()] + Self.settingsTitles),
@@ -32,7 +31,6 @@ struct ActivityLinesRenders {
         ]
         var outputs: [(RenderOutput, [String], String)] = []
 
-        // Act
         for (state, facts, words) in states {
             for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
                 let section = ActivityLinesSettingsModel(facts: facts) { _ in }
@@ -44,7 +42,6 @@ struct ActivityLinesRenders {
             }
         }
 
-        // Assert
         #expect(outputs.count == states.count * 2)
         for (output, words, state) in outputs {
             let texts = RenderedText.texts(in: output.sidecar) + output.sidecar.views.compactMap { $0.accessibility?.label }
@@ -56,7 +53,6 @@ struct ActivityLinesRenders {
 
     /// Both appearances keep the chosen account reachable while its activity settings open or fail.
     @Test func messagesAndMediaKeepsTheAccountDuringAnUnavailableRead() throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "activity-lines")
         let selected = try AccountKey(String(repeating: "a", count: 32))
         let next = try AccountKey(String(repeating: "b", count: 32))
@@ -75,7 +71,6 @@ struct ActivityLinesRenders {
         ]
         var samples: [([String], String?, Bool)] = []
 
-        // Act
         for (state, choice, message, hasPicker) in states {
             for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
                 let body = MessagesAndMediaPane(model: local, activity: choice, accountPicker: .whenNeeded(for: settings))
@@ -87,7 +82,6 @@ struct ActivityLinesRenders {
             }
         }
 
-        // Assert
         #expect(samples.count == states.count * 2)
         let statuses = [SettingsCopy.signInFirst, SettingsCopy.accountLoading, SettingsCopy.accountUnavailable]
         for (words, message, hasPicker) in samples {
@@ -98,7 +92,6 @@ struct ActivityLinesRenders {
 
     /// The sheet's states.
     @Test func activitySheetDrawsEachState() throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "activity-lines")
         let hiding: [ActivityLineKind: ActivityLineSetting] = [.joinsAndLeaves: .hide, .profileChanges: .hide]
         let mixed = ConversationChoicesShown(settings: hiding, overrides: [.joinsAndLeaves: .alwaysShow, .pins: .alwaysHide], origin: .readable)
@@ -110,7 +103,6 @@ struct ActivityLinesRenders {
         ]
         var outputs: [(RenderOutput, [String], String, [TextFitFinding])] = []
 
-        // Act
         for (state, choices, failed, words) in states {
             for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
                 let model = ConversationActivityModel(choices: choices) { _ in }
@@ -127,7 +119,6 @@ struct ActivityLinesRenders {
             }
         }
 
-        // Assert
         for (output, words, state, findings) in outputs {
             let texts = RenderedText.texts(in: output.sidecar) + output.sidecar.views.compactMap { $0.accessibility?.label }
             for word in words {

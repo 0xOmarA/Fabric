@@ -17,7 +17,6 @@ struct ScrollRunTests {
     /// A 50 ms run over refreshes dated 10 ms apart lasts six refreshes (the first dates its start, each later one
     /// moves the clip view by 10 ms of travel) and moves the clip view 50 points towards older rows at 1,000 pt/s.
     @Test func aRunOverRefreshesDatedAPeriodApartLastsAFixedNumberOfRefreshes() async throws {
-        // Arrange
         let frames = HandFrames()
         let meter = FrameMeter(base: frames, pace: .fixed(try RefreshPeriod(milliseconds: 10)))
         let scrollView = ScrollRunTests.scrollView(at: 5_000)
@@ -33,13 +32,11 @@ struct ScrollRunTests {
             ended.reached = true
         }
 
-        // Act
         activity.root("test.scrollRun", operation: scrolling)
         await activity.quiescent()
         Self.refreshWhileAsked(source)
         await activity.quiescent()
 
-        // Assert
         #expect(ended.reached)
         #expect(!source.running)
         #expect(source.refreshes == 6)
@@ -48,7 +45,6 @@ struct ScrollRunTests {
 
     /// A meter of a fixed pace dates each refresh one period after the previous one, whatever time passed between them.
     @Test func aFixedPaceDatesEachRefreshOnePeriodAfterThePrevious() async throws {
-        // Arrange
         let frames = HandFrames()
         let meter = FrameMeter(base: frames, pace: .fixed(try RefreshPeriod(milliseconds: 16)))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 10, height: 10), styleMask: [.borderless], backing: .buffered, defer: true)
@@ -57,11 +53,9 @@ struct ScrollRunTests {
         let dates = RefreshDates(meter: meter, scheduler: scheduler, count: 3)
         let source = try #require(frames.sources.last)
 
-        // Act
         dates.start()
         Self.refreshWhileAsked(source)
 
-        // Assert
         #expect(!source.running)
         #expect(source.refreshes == 3)
         #expect(zip(dates.seen.dropFirst(), dates.seen).map { $0.nanoseconds &- $1.nanoseconds } == [16_000_000, 16_000_000])
@@ -69,13 +63,10 @@ struct ScrollRunTests {
 
     /// A refresh period of no time is refused: its dates would never advance and a run would never end.
     @Test nonisolated func aPeriodOfNoTimeIsRefused() {
-        // Arrange
         let milliseconds: UInt16 = 0
 
-        // Act
         let made = Result { () throws(RefreshPeriodError) in try RefreshPeriod(milliseconds: milliseconds) }
 
-        // Assert
         #expect(throws: RefreshPeriodError.zero) { try made.get() }
     }
 

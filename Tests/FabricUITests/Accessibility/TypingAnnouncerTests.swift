@@ -17,16 +17,15 @@ struct TypingAnnouncerTests {
     static let both = "Ava and Ben are typing…"
 
     @Test func aNewSessionAfterSilenceAnnouncesTheSamePersonOnce() async {
-        // Arrange
         let fixture = TypingFixture()
-        // Act
+
         fixture.announcer.typingChanged(Self.ava, from: fixture.source)
         fixture.announcer.typingChanged(nil, from: fixture.source)
         await fixture.time.advance(by: .seconds(60))
         fixture.announcer.typingChanged(nil, from: fixture.source)
         fixture.announcer.typingChanged(Self.ava, from: fixture.source)
         fixture.announcer.typingChanged(Self.ava, from: fixture.source)
-        // Assert
+
         #expect(fixture.poster.announcements == [Self.ava, Self.ava])
     }
 
@@ -34,11 +33,9 @@ struct TypingAnnouncerTests {
     /// at 1 s waits for the interval; nothing is announced when the line goes, and a line read as the last one was is not
     /// said again.
     @Test func typingAnnouncementIsLimited() async throws {
-        // Arrange
         let fixture = TypingFixture()
         let start = fixture.clock.now()
 
-        // Act
         fixture.announcer.typingChanged(Self.ava, from: fixture.source)
         await fixture.time.advance(by: .seconds(1))
         fixture.announcer.typingChanged(Self.both, from: fixture.source)
@@ -50,7 +47,6 @@ struct TypingAnnouncerTests {
         await fixture.time.advance(by: .seconds(10))
         fixture.announcer.typingChanged(nil, from: fixture.source)
 
-        // Assert
         #expect(atOneSecond == 1)
         #expect(fixture.poster.announcements == [Self.ava, Self.both])
         #expect(fixture.poster.announcedAt.map { $0 - start } == [.zero, .seconds(5)])
@@ -60,38 +56,32 @@ struct TypingAnnouncerTests {
     /// A line that changes within the interval and goes before it ends is never announced: nobody types when the
     /// deferred announcement's time comes.
     @Test func lineThatGoesWithinTheIntervalIsNotAnnounced() async throws {
-        // Arrange
         let fixture = TypingFixture()
         fixture.announcer.typingChanged(Self.ava, from: fixture.source)
         await fixture.time.advance(by: .seconds(1))
 
-        // Act
         fixture.announcer.typingChanged(Self.both, from: fixture.source)
         await fixture.time.advance(by: .seconds(1))
         fixture.announcer.typingChanged(nil, from: fixture.source)
         await fixture.time.advance(by: .seconds(3))
         await fixture.announcer.settled()
 
-        // Assert
         #expect(fixture.poster.announcements == [Self.ava])
     }
 
     /// Without VoiceOver, or while focus is outside the conversation (in the list, the rail), nothing is announced; once
     /// the conversation has focus again the line is announced at its next change.
     @Test func typingIsAnnouncedOnlyWithVoiceOverAndFocusInTheConversation() async throws {
-        // Arrange
         let silent = TypingFixture(voiceOver: false)
         let unfocused = TypingFixture()
         unfocused.focus.inConversation = false
 
-        // Act
         silent.announcer.typingChanged(Self.ava, from: silent.source)
         unfocused.announcer.typingChanged(Self.ava, from: unfocused.source)
         let whileUnfocused = unfocused.poster.announcements
         unfocused.focus.inConversation = true
         unfocused.announcer.typingChanged(Self.both, from: unfocused.source)
 
-        // Assert
         #expect(silent.poster.announcements.isEmpty)
         #expect(whileUnfocused.isEmpty)
         #expect(unfocused.poster.announcements == [Self.both])

@@ -20,7 +20,6 @@ struct RowActionsTests {
     /// keeps it from the row. While its menu holds the bar it stays when the pointer leaves, and goes with the menu. A
     /// compact row never shows it.
     @Test func hoveredStandardRowShowsSlacksMoreActions() throws {
-        // Arrange
         let item = try SidebarListTests.item("Alex Rivera", direct: true, preview: .text(UserText("See you there")))
         let host = NSView(frame: NSRect(x: 0, y: 0, width: 317, height: StandardRowGeometry.height(previewLines: 1)))
         let row = RoomListRowView(frame: host.bounds)
@@ -39,7 +38,6 @@ struct RowActionsTests {
                 with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0,
                 clickCount: 1, pressure: 1))
 
-        // Act
         let atRest = (actions: row.shownActions, time: row.shownParts.contains { $0.part == "time" })
         row.showHover(true)
         row.layoutSubtreeIfNeeded()
@@ -61,7 +59,6 @@ struct RowActionsTests {
         compact.showHover(true)
         compact.layoutSubtreeIfNeeded()
 
-        // Assert
         #expect(atRest.actions == nil && atRest.time)
         #expect(hovered?.box == NSRect(x: 265, y: 8, width: 40, height: 40))
         #expect(hovered?.buttons.count == 1 && button == NSRect(x: 269, y: 12, width: 32, height: 32), "\(button)")
@@ -106,7 +103,6 @@ struct RowActionsTests {
     }
 
     @Test func quickReadKeepsTheBreakAndIgnoresAnObsoleteButton() throws {
-        // Arrange
         let text = "The first chapter is out. Could you take a look at the closing paragraph and see if it lands?"
         let item = try SidebarListTests.item("June Lane", direct: true, preview: .text(UserText(text)))
         let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 486, height: StandardRowGeometry.height(previewLines: 2)))
@@ -117,11 +113,9 @@ struct RowActionsTests {
         row.layoutSubtreeIfNeeded()
         let resting = row.previewLineFrames.map(\.text)
 
-        // Act
         row.showHover(true)
         row.layoutSubtreeIfNeeded()
 
-        // Assert
         #expect(row.previewLineFrames.map(\.text) == resting && resting.count == 2)
         let bar = try #require(row.shownActions)
         #expect(bar.buttons.count == 2 && bar.box.width == 72)
@@ -147,7 +141,6 @@ struct RowActionsTests {
     /// The window is wide enough for the 300 pt card to open leftward from the button without the window's margin moving
     /// it.
     @Test func moreActionsOpensTheRowsMenuUnderTheBar() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let design = try RoomId("!design:example.org")
         try await store.joinAll([ListsRoom(room: design, name: "design-reference")])
@@ -168,7 +161,6 @@ struct RowActionsTests {
         var pointer: CGPoint? = onRow
         list.hover.pointerSource = { pointer }
 
-        // Act
         list.hover.recompute(.move)
         row.layoutSubtreeIfNeeded()
         let more = try #require(row.shownActions?.buttons.first)
@@ -192,7 +184,6 @@ struct RowActionsTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(asked.first == .room(design, .rooms))
         #expect(card.view.cardMenu.items.map(\.title) == ["Copy Link to Conversation"])
         #expect(cardFrame.maxX == button.maxX, "\(cardFrame) \(button)")
@@ -204,7 +195,6 @@ struct RowActionsTests {
 
     /// A sidebar card survives a two-finger click's scroll phases and dismisses on a real scroll.
     @Test func rightClickAndShowMenuOpenTheRowsCard() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let design = try RoomId("!design:example.org")
         try await store.joinAll([ListsRoom(room: design, name: "design-reference")])
@@ -225,7 +215,6 @@ struct RowActionsTests {
                 with: .rightMouseDown, location: click, modifierFlags: [], timestamp: 0, windowNumber: window.window.windowNumber,
                 context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
 
-        // Act
         let system = list.table.menu(for: event)
         let clicked = MenuCard.showing(in: window.window)
         let clickedFrame = clicked.map { $0.view.convert($0.view.bounds, to: nil) }
@@ -250,7 +239,6 @@ struct RowActionsTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(system == nil)
         #expect(clickedTitles == ["Room details"])
         #expect(clickedFrame.map { $0.minX == click.x && $0.maxY == click.y } == true, "\(String(describing: clickedFrame)) \(click)")

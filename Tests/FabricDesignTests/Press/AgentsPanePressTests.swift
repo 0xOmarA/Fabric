@@ -25,7 +25,6 @@ struct AgentsPanePressTests {
     /// In the pane alone: pressing a waiting request's row chooses it and pressing an approved app's row chooses that;
     /// with nothing chosen there is no Review…, and the chosen request's Review… opens its approval sheet.
     @Test func pressingARowChoosesItAndItsReviewOpensTheSheet() throws {
-        // Arrange
         DrawnTextReader.enable()
         let waiting = AgentAppRow(id: Self.code, name: "Claude Code", status: AgentsCopy.waiting, request: Self.code)
         let approved = AgentAppRow(id: "ab12", name: "Claude Desktop", status: AgentsCopy.canRead)
@@ -39,7 +38,6 @@ struct AgentsPanePressTests {
         host.layoutSubtreeIfNeeded()
         let reviewBefore = Self.element(labelled: AgentsCopy.review, in: window)
 
-        // Act
         let pressedWaiting = Self.press(Self.element(labelled: AgentsCopy.rowLabel(waiting), in: window))
         let pressedApproved = Self.press(Self.element(labelled: AgentsCopy.rowLabel(approved), in: window))
         let chosen = performed.actions
@@ -52,7 +50,6 @@ struct AgentsPanePressTests {
         let reviewed = performed.actions
         window.close()
 
-        // Assert
         #expect(reviewBefore == nil)
         #expect(pressedWaiting && pressedApproved)
         #expect(chosen == [.choose(Self.code), .choose(approved.id)])
@@ -64,10 +61,8 @@ struct AgentsPanePressTests {
     /// listed with no Review…; pressing its row chooses it through the composition, Review… appears, and pressing it
     /// opens the request's approval sheet.
     @Test func composedSettingsChoosesTheWaitingRowByItsPress() async throws {
-        // Arrange
         DrawnTextReader.enable()
 
-        // Act
         let run = try await DesignScene.run(cloning: .signedIn) { scene, corpus in
             let process = try #require(scene.composition.process)
             try await Self.record(in: process, for: corpus.session.surface.key)
@@ -86,7 +81,6 @@ struct AgentsPanePressTests {
             return PressOutcome(reviewBefore: reviewBefore, selected: agents.facts.selectedRequest, sheet: agents.facts.approval?.code)
         }
 
-        // Assert
         #expect(run.value.reviewBefore == false)
         #expect(run.value.selected == Self.code)
         #expect(run.value.sheet == Self.code)

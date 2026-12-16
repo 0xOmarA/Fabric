@@ -12,7 +12,6 @@ struct SearchMoveRunTests {
     /// A run held by a search, then paced by typing and the battery, steps only when the pace allows, waits exactly the
     /// pace's durations on the world's clock, and moves every event of the account by its end.
     @Test func aRunStepsOnlyAtThePacesMomentsAndMovesEverything() async throws {
-        // Arrange
         let store = try await Self.storeOfTwoConversations()
         let writer = RecordingMoveWriter()
         let world = ScriptedMoveWorld(script: [
@@ -22,11 +21,9 @@ struct SearchMoveRunTests {
         ])
         let run = SearchMoveRun(move: SearchMove(readers: store.readers, writer: writer, me: SearchStore.alice), world: world)
 
-        // Act
         let end = try await run.run()
         await store.close()
 
-        // Assert
         #expect(end == .finished)
         #expect(world.waitsForChange == 1)
         #expect(world.sleeps.first == .milliseconds(1_500))
@@ -37,35 +34,29 @@ struct SearchMoveRunTests {
 
     /// The conversation the person has open is walked before any other.
     @Test func theOpenConversationIsWalkedFirst() async throws {
-        // Arrange
         let store = try await Self.storeOfTwoConversations()
         let writer = RecordingMoveWriter()
         let open = TestIDs.room("run-b")
         let world = ScriptedMoveWorld(script: [SearchMoveConditions(power: .mains, sinceInput: nil, searching: false)], open: [open])
         let run = SearchMoveRun(move: SearchMove(readers: store.readers, writer: writer, me: SearchStore.alice), world: world)
 
-        // Act
         _ = try await run.run()
         await store.close()
 
-        // Assert
         #expect(writer.batches.first?.conversation == open)
         #expect(writer.batches.prefix { $0.conversation == open }.last?.done == true)
     }
 
     /// A page of the file that fails its seal ends the run with `damaged`, after which nothing more is written.
     @Test func aDamagedPageEndsTheRunForANewFile() async throws {
-        // Arrange
         let store = try await Self.storeOfTwoConversations()
         let writer = RecordingMoveWriter(failingBatch: 1)
         let world = ScriptedMoveWorld(script: [SearchMoveConditions(power: .mains, sinceInput: nil, searching: false)])
         let run = SearchMoveRun(move: SearchMove(readers: store.readers, writer: writer, me: SearchStore.alice), world: world)
 
-        // Act
         let end = try await run.run()
         await store.close()
 
-        // Assert
         #expect(end == .damaged)
         #expect(writer.batches.count == 1)
     }
@@ -73,14 +64,12 @@ struct SearchMoveRunTests {
     /// A cancelled run (a quit, the lease's end) stops between steps, and a new run continues where the file says,
     /// writing every event once over both.
     @Test func aCancelledRunIsContinuedByTheNextOne() async throws {
-        // Arrange
         let store = try await Self.storeOfTwoConversations()
         let writer = RecordingMoveWriter()
         let mains = SearchMoveConditions(power: .mains, sinceInput: nil, searching: false)
         let move = SearchMove(readers: store.readers, writer: writer, me: SearchStore.alice)
         let cancelling = ScriptedMoveWorld(script: [mains], cancelAfterSteps: 2)
 
-        // Act
         let task = Task { try await SearchMoveRun(move: move, world: cancelling).run() }
         cancelling.hold(task)
         let first = try await task.value
@@ -88,7 +77,6 @@ struct SearchMoveRunTests {
         let second = try await SearchMoveRun(move: move, world: ScriptedMoveWorld(script: [mains])).run()
         await store.close()
 
-        // Assert
         #expect(first == .cancelled)
         #expect(afterFirst == 1)
         #expect(second == .finished)

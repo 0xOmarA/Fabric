@@ -32,7 +32,6 @@ struct AgentMediaReadCapabilityTests {
     /// "Read “photo.png” (300 KB)"; Bob's conversation holds no message of Alice's.
     @Test(arguments: HomeserverKind.allCases) func aProgramReadsAnEncryptedPictureAndAnotherProgramCannotUseItsLink(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(
                 prefix: "bob", extensions: CapabilityServer.mediaExtensions + CapabilityServer.crossSigningExtensions)
             try await bob.crossSignOwnDevice()
@@ -53,7 +52,6 @@ struct AgentMediaReadCapabilityTests {
             let second = try await scenario.connectClient(to: agent, as: "capability-other")
             try await app.approve(second, readAndSend: false)
 
-            // Act
             let page = try await first.peer.callTool("read_messages", arguments: ["conversation": .string(room.rawValue)])
             let message = try #require(try page.member("structured").member("messages").elements().first { try $0.decode(EventId.self, at: "id") == sent })
             let media = try message.member("media")
@@ -75,7 +73,6 @@ struct AgentMediaReadCapabilityTests {
             let entry = try #require(agents.facts.activity?.entries.first { $0.action.contains("photo.png") })
             let fromAlice = try await scenario.server.history(of: room, as: bob.account).filter { $0.sender == alice.userID }
 
-            // Assert
             #expect(uri.hasPrefix("fabric://media/m1."))
             #expect(try media.decode(String.self, at: "mime_type") == "image/png")
             #expect(try media.decode(Int64.self, at: "size_bytes") == Int64(picture.count))
@@ -102,7 +99,6 @@ struct AgentMediaReadCapabilityTests {
     /// refused as too large, the error saying the file's size and the 4 MiB limit, with nothing read.
     @Test(arguments: HomeserverKind.allCases) func aFileOverFourMebibytesIsRefusedWithItsSize(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob", extensions: CapabilityServer.mediaExtensions)
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Files", members: [alice])
@@ -120,10 +116,8 @@ struct AgentMediaReadCapabilityTests {
             let page = try await client.call("read_messages", ["conversation": .string(room.rawValue)]).content
             let media = try #require(try page.member("messages").elements().first { try $0.decode(EventId.self, at: "id") == sent }).member("media")
 
-            // Act
             let answer = try await client.peer.readResourceAnswer(try media.decode(String.self, at: "uri"))
 
-            // Assert
             let error = try answer.member("error")
             #expect(try media.decode(Int64.self, at: "size_bytes") == Int64(size))
             #expect(try error.member("data").decode(String.self, at: "code") == "too_large")

@@ -14,7 +14,6 @@ struct AgentAsksPressTests {
     /// The card reads the sentence, each labelled row and the lapse line; Allow answers the ask allowed and Don't Allow
     /// refused.
     @Test func askCardReadsTheAskAndItsButtonsAnswerIt() throws {
-        // Arrange
         DrawnTextReader.enable()
         let performed = PerformedActions()
         let lapses = Date(timeIntervalSince1970: 1_800_000_000)
@@ -24,12 +23,10 @@ struct AgentAsksPressTests {
         let window = Self.window(AgentStepsSection(steps: [step], failed: false) { performed.actions.append($0) })
         let labels = Self.labels(in: window)
 
-        // Act
         let allowed = AgentsPanePressTests.press(AgentsPanePressTests.element(labelled: AgentStepsCopy.allow, in: window))
         let refused = AgentsPanePressTests.press(AgentsPanePressTests.element(labelled: AgentStepsCopy.dontAllow, in: window))
         window.close()
 
-        // Assert
         #expect(labels.contains { $0.contains("Claude Code wants to rename a conversation.") })
         #expect(labels.contains { $0.contains("Q4 plans") })
         #expect(labels.contains { $0.contains("If you don't answer by") }, "\(labels)")
@@ -39,7 +36,6 @@ struct AgentAsksPressTests {
 
     /// With 40 rows, more than the table shows at once, the sheet gives assistive tools all 40.
     @Test func activitySheetGivesEveryRowToAssistiveTools() {
-        // Arrange
         DrawnTextReader.enable()
         let entries = (1...40).map { index in
             AgentActivityEntry(
@@ -50,11 +46,9 @@ struct AgentAsksPressTests {
         facts.activity = AgentActivityFacts(filter: nil, apps: [], rows: .listed(entries, more: false))
         let window = Self.window(AgentActivitySheet(model: AgentsPaneModel(facts: facts) { _ in }))
 
-        // Act
         let rows = Self.labels(in: window).filter { $0.hasPrefix("Time:") }
         window.close()
 
-        // Assert
         #expect(rows.count == 40)
         #expect(rows.contains { $0.contains("Room 40,") })
         #expect(rows.contains { $0.contains("Room 1,") })
@@ -63,7 +57,6 @@ struct AgentAsksPressTests {
     /// Selecting a fresh filter replaces the old page and its Show More button with one waiting line.
     @Test(arguments: DesignAppearance.allCases)
     func changingAppShowsOnlyTheWaitingState(appearance: DesignAppearance) {
-        // Arrange
         DrawnTextReader.enable()
         let entry = AgentActivityEntry(
             id: 14, at: nil, app: "First App", account: "Test Account", action: "Read Messages",
@@ -75,7 +68,6 @@ struct AgentAsksPressTests {
         let oldPage = Self.window(AgentActivitySheet(model: AgentsPaneModel(facts: facts) { _ in }))
         oldPage.appearance = appearance.appearance
 
-        // Act
         facts.activity = AgentActivityFacts(filter: "second", apps: Array(apps.prefix(1)), rows: .reading)
         let waiting = Self.window(AgentActivitySheet(model: AgentsPaneModel(facts: facts) { _ in }))
         waiting.appearance = appearance.appearance
@@ -84,7 +76,6 @@ struct AgentAsksPressTests {
         oldPage.close()
         waiting.close()
 
-        // Assert
         #expect(oldLabels.contains { $0.contains("Previously visible room") })
         #expect(oldLabels.contains(AgentActivityCopy.showMore))
         #expect(waitingLabels.contains(AgentActivityCopy.reading), "\(waitingLabels)")

@@ -34,7 +34,6 @@ struct IdentitySetupWaitsForYouCapabilityTests {
     /// verified by it, no browser page was opened, and the reminder goes.
     @Test func theWaitingSetupSaysSoAndContinueAsksForThePasswordAndFinishesIt() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             _ = try await app.listener.addRule(.exactPath(Self.upload, method: .post), .replace(Self.passwordChallenge, forward: .never), times: 1)
@@ -49,7 +48,6 @@ struct IdentitySetupWaitsForYouCapabilityTests {
             let sentence = banner.content.sentence
             let actions = try app.session.settings.securityActions
 
-            // Act
             await app.act { banner.link.performClick(nil) }
             try await app.answerPasswordStage(with: alice.password)
             try await app.settle("Continue… ending") { if case .finished = actions.state { true } else { false } }
@@ -58,7 +56,6 @@ struct IdentitySetupWaitsForYouCapabilityTests {
             let uploads = try await app.listener.log(since: mark).filter { $0.method == "POST" && $0.path == Self.upload }
             let published = try await scenario.server.publishedKeys(of: alice.userID, device: try app.device, as: alice).master
 
-            // Assert
             #expect(row.line == PrivacyCopy.identitySetupNeedsYou, "\(row)")
             #expect(row.button == .action(PrivacyCopy.continueIdentitySetup, .bootstrapCrossSigning), "\(row)")
             #expect(sentence == L10n.bannerIdentitySetupNeedsYou())
@@ -74,7 +71,6 @@ struct IdentitySetupWaitsForYouCapabilityTests {
     /// identity: one identity, two uploads (the challenged one and the answered one), no second setup.
     @Test func createIdentityAnswersTheWaitingSetupInsteadOfWaiting() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             _ = try await app.listener.addRule(.exactPath(Self.upload, method: .post), .replace(Self.passwordChallenge, forward: .never), times: 1)
@@ -85,14 +81,12 @@ struct IdentitySetupWaitsForYouCapabilityTests {
             }
             let actions = try app.session.settings.securityActions
 
-            // Act
             await app.act { actions.begin(.bootstrapCrossSigning) }
             try await app.answerPasswordStage(with: alice.password)
             try await app.settle("Create Identity ending") { if case .finished = actions.state { true } else { false } }
             try await app.settle(identity: "this Mac verified by the identity it published") { $0 == .verified }
             let uploads = try await app.listener.log(since: mark).filter { $0.method == "POST" && $0.path == Self.upload }
 
-            // Assert
             #expect(actions.state == .finished(.bootstrapCrossSigning, .completed(.done)), "\(actions.state)")
             #expect(uploads.count == 2, "\(uploads.map(\.path))")
             #expect(try await scenario.server.publishedKeys(of: alice.userID, device: try app.device, as: alice).master != nil)

@@ -20,7 +20,6 @@ struct SyncEngineBootstrapTests {
     @Test
     func bootstrapChunksNeverConsumeToDevice() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let bob = try await fixture.peer("bob")
             let owner = try await fixture.acquire()
             try await owner.publishDeviceKeys()
@@ -33,7 +32,6 @@ struct SyncEngineBootstrapTests {
             let event = try await bob.sendText("after the skeleton", to: room)
             let continuationsBefore = try await fixture.continuations()
 
-            // Act
             let report = try await BootstrapJob(parts: owner.parts(), stop: SyncStopSwitch()).drain()
             let continuationsAfter = try await fixture.continuations()
             let decryptedByChunks = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.decryptedBody(event, snapshot) }
@@ -42,7 +40,6 @@ struct SyncEngineBootstrapTests {
             let decrypted = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.decryptedBody(event, snapshot) }
             await bob.stop()
 
-            // Assert
             #expect(report.rooms >= 4)
             #expect(continuationsAfter == continuationsBefore)
             #expect(decryptedByChunks == nil)
@@ -66,7 +63,6 @@ struct SyncEngineBootstrapTests {
     @Test
     func bootstrapKilledAt20PointsResumesAndEqualsReference() async throws {
         try await EngineFixture.with(proxyClock: .virtual) { fixture in
-            // Arrange
             var rooms: [RoomId] = []
             for index in 0..<BootstrapBulk.rooms {
                 let room = try await fixture.createRoom(name: "Kill \(index)")
@@ -82,7 +78,6 @@ struct SyncEngineBootstrapTests {
             let crypto = owner.crypto
             let tuning = BootstrapTuning(budget: try BootstrapBulk.budget(), spill: try BootstrapBulk.spill())
 
-            // Act
             var interruptions: [Interruption] = []
             for round in 0..<4 {
                 if round > 0 {
@@ -108,7 +103,6 @@ struct SyncEngineBootstrapTests {
                 }
             }
 
-            // Assert
             #expect(interruptions == Array(repeating: BootstrapInterruption.Point.allCases.map(\.expected), count: 4).flatMap { $0 })
             #expect(report.rooms > 0)
             #expect(report.failedChunks == 0)
@@ -135,7 +129,6 @@ struct SyncEngineBootstrapTests {
     @Test
     func virtualThrottleInitialSyncCompletesWithNoAbortedRequest() async throws {
         try await EngineFixture.with(proxyClock: .virtual) { fixture in
-            // Arrange
             var rooms: [RoomId] = []
             for index in 0..<3 {
                 let room = try await fixture.createRoom(name: "Throttle \(index)")
@@ -160,7 +153,6 @@ struct SyncEngineBootstrapTests {
             let throttle = ThrottledBootstrap(fixture: fixture, observer: observer, traces: traces, gap: .seconds(20))
             try BootstrapBulk.removeSpillFolder(fixture)
 
-            // Act
             let drained = try await throttle.drain(job)
             let flowed = startedAt.duration(to: fixture.net.clocks.continuous.now)
             let spilledAfter = BootstrapBulk.spillFolderExists(fixture)
@@ -179,7 +171,6 @@ struct SyncEngineBootstrapTests {
                 return coverages
             }
 
-            // Assert
             let deadlines = TimeoutProfile.computed(attempt: 0)
             #expect(drained.report.rooms >= 4)
             #expect(drained.report.failedChunks == 0)
@@ -207,7 +198,6 @@ struct SyncEngineBootstrapTests {
     @Test
     func unencryptedLazySkeletonRoomNamesSendersOnDemand() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let bob = try await fixture.peer("bob")
             let carol = try await fixture.peer("carol")
             _ = try await fixture.net.server.request(
@@ -228,7 +218,6 @@ struct SyncEngineBootstrapTests {
             }
             let membersRequestsBefore = try await fixture.membersRequests(in: room)
 
-            // Act
             try await owner.settleIntents(prefix: "sync.resolveSenders")
             let name = try await owner.read { snapshot throws(StoreFailure) in try RoomSummaryRead.memberName(of: carol.account.userID, in: room, snapshot: snapshot) }
             let coverage = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.coverage(of: room, snapshot) }
@@ -236,7 +225,6 @@ struct SyncEngineBootstrapTests {
             await bob.stop()
             await carol.stop()
 
-            // Assert
             #expect(unnamed == .notNamed)
             #expect(name == .named(UserText("Carol Example")))
             #expect(coverage?.hasPrefix("2|") == true)

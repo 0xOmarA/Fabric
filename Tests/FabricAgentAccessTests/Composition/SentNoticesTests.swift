@@ -33,7 +33,6 @@ struct SentNoticesTests {
     /// Two sends in Design within 10 minutes post one notice, a send in Ops posts its own, and a send in Design 10
     /// minutes after the first posts again.
     @Test func sentMessagesAreNoticedOncePerClientAndConversationPerTenMinutes() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let sends = SendStatuses()
         let notices = RecordedNotices()
@@ -45,7 +44,6 @@ struct SentNoticesTests {
         await sent.follow([Self.account])
         await time.settle()
 
-        // Act
         await sent.registered(first, client: Self.client, on: Self.account)
         sends.set(first, .sent(Self.designRoom), on: Self.account)
         await time.settle()
@@ -63,7 +61,6 @@ struct SentNoticesTests {
         await sent.stop()
         await time.settle()
 
-        // Assert
         #expect(
             notices.posted == [
                 .sent(AccessSentNotice(account: Self.account, client: Self.client, clientName: "Claude Code", room: try RoomNid(4), roomName: UserText("Design"))),
@@ -75,7 +72,6 @@ struct SentNoticesTests {
 
     /// A send still running posts nothing until a later change reads it sent; a failed send is dropped without a notice.
     @Test func runningSendWaitsForTheNextChangeAndAFailedOneIsDropped() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let sends = SendStatuses()
         let notices = RecordedNotices()
@@ -85,7 +81,6 @@ struct SentNoticesTests {
         await sent.follow([Self.account])
         await time.settle()
 
-        // Act
         await sent.registered(running, client: Self.client, on: Self.account)
         await sent.registered(failing, client: Self.client, on: Self.account)
         sends.set(running, .pending, on: Self.account)
@@ -99,7 +94,6 @@ struct SentNoticesTests {
         await sent.stop()
         await time.settle()
 
-        // Assert
         #expect(whileRunning.isEmpty)
         #expect(pendingWhileRunning == 1)
         #expect(
@@ -112,7 +106,6 @@ struct SentNoticesTests {
     /// A send the watch reads before its inbox row exists (nothing names it) stays pending, and posts once it was
     /// submitted and the server accepted it; a send nothing names after its submission returned is dropped.
     @Test func sendNamedNowhereStaysWhileItIsSubmittedAndIsDroppedOnceItWas() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let sends = SendStatuses()
         let notices = RecordedNotices()
@@ -122,7 +115,6 @@ struct SentNoticesTests {
         await sent.follow([Self.account])
         await time.settle()
 
-        // Act
         await sent.registered(early, client: Self.client, on: Self.account)
         sends.set(early, .unknown, on: Self.account)
         await time.settle()
@@ -138,7 +130,6 @@ struct SentNoticesTests {
         await sent.stop()
         await time.settle()
 
-        // Assert
         #expect(pendingBeforeTheInbox == 1)
         #expect(
             notices.posted == [
@@ -151,7 +142,6 @@ struct SentNoticesTests {
     /// returns, keeps the send: it decides with the phase the send had before the read began, so the next change reads it
     /// sent and posts its notice.
     @Test func submissionReturningDuringAReadThatFoundTheSendNowhereKeepsIt() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let reads = ClockFreeLatch()
         let sends = SendStatuses(gate: reads)
@@ -161,7 +151,6 @@ struct SentNoticesTests {
         await sent.follow([Self.account])
         await time.settle()
 
-        // Act
         await sent.registered(command, client: Self.client, on: Self.account)
         sends.set(command, .unknown, on: Self.account)
         await reads.untilHeld(atLeast: 1)
@@ -175,7 +164,6 @@ struct SentNoticesTests {
         await sent.stop()
         await time.settle()
 
-        // Assert
         #expect(reads.arrivalCount == 2)
         #expect(pendingAfterTheRead == 1)
         #expect(
@@ -188,7 +176,6 @@ struct SentNoticesTests {
     /// A grant with "Notify me when it sends" off posts nothing for a send that succeeded, and an account that is no
     /// longer granted drops its pending sends.
     @Test func silentGrantsAndUngrantedAccountsPostNothing() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let sends = SendStatuses()
         let notices = RecordedNotices()
@@ -198,7 +185,6 @@ struct SentNoticesTests {
         await sent.follow([Self.account])
         await time.settle()
 
-        // Act
         await sent.registered(quiet, client: Self.client, on: Self.account)
         sends.set(quiet, .sent(Self.designRoom), on: Self.account)
         await time.settle()
@@ -208,7 +194,6 @@ struct SentNoticesTests {
         await sent.stop()
         await time.settle()
 
-        // Assert
         #expect(notices.posted.isEmpty)
         #expect(pendingAfterUngrant == 0)
     }
@@ -218,7 +203,6 @@ struct SentNoticesTests {
     /// and a join that carries one (`message_person` accepting the person's invitation); a reaction, a user's message, a
     /// direct chat opened with no message, a membership change with none and another kind are not registered.
     @Test func noticingOperationsRegisterOnlyAgentMessageSends() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let sends = SendStatuses()
         let sent = SentNotices(time: time.timeSource, sends: sends, choices: FixedChoices(choice: .notify("Claude Code")), notices: RecordedNotices())
@@ -242,7 +226,6 @@ struct SentNoticesTests {
             MembershipCommand(room: Self.design, action: .join(via: []), firstMessage: FirstMessage(content: ["msgtype": "m.text", "body": "Hello bob"])),
             lane: .serial(.room(Self.design)), origin: origin)
 
-        // Act
         let account = try await source.operations(for: Self.account)
         for command in [message, reaction, users, membership, opened] {
             _ = try await account.submit(command)
@@ -256,7 +239,6 @@ struct SentNoticesTests {
         _ = try? await failingAccount.submit(refused)
         let registeredOnFailure = await sent.pendingCount(on: other)
 
-        // Assert
         #expect(registeredBeforeTheCreation == 1)
         #expect(registered == 2)
         #expect(registeredWithTheJoin == 3)
@@ -267,7 +249,6 @@ struct SentNoticesTests {
     /// The gateway's command side marks a message send submitted once its submission returned: a later reading that
     /// finds it nowhere drops it.
     @Test func noticingOperationsMarkASendSubmittedOnceItsSubmissionReturned() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let sends = SendStatuses()
         let sent = SentNotices(time: time.timeSource, sends: sends, choices: FixedChoices(choice: .notify("Claude Code")), notices: RecordedNotices())
@@ -278,7 +259,6 @@ struct SentNoticesTests {
         await sent.follow([Self.account])
         await time.settle()
 
-        // Act
         _ = try await source.operations(for: Self.account).submit(message)
         let registered = await sent.pendingCount(on: Self.account)
         sends.set(message.id, .unknown, on: Self.account)
@@ -287,7 +267,6 @@ struct SentNoticesTests {
         await sent.stop()
         await time.settle()
 
-        // Assert
         #expect(registered == 1)
         #expect(afterGone == 0)
     }

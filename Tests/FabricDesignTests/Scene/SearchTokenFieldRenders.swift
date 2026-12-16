@@ -43,7 +43,6 @@ struct SearchTokenFieldRenders {
     /// The native field draws its tokens, plain query and placeholder in the supported appearances.
     /// An offscreen editor can be the first responder while its window remains inactive.
     @Test func tokenFieldRendersEveryState() throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "search-token-field")
         let three = "budget from:@ava in:#design before:2026-11-01"
         let appearances: [(FabricTestHarness.DesignAppearance, DesignContrast, NSAppearance.Name)] = [
@@ -65,7 +64,6 @@ struct SearchTokenFieldRenders {
         ]
         var outputs: [(name: String, render: RenderOutput, tokens: [CGRect], acceptsEditing: Bool, editing: Bool)] = []
 
-        // Act
         for state in states {
             for (appearance, contrast, nativeAppearance) in appearances {
                 let toolbar = MainToolbar()
@@ -88,7 +86,6 @@ struct SearchTokenFieldRenders {
             }
         }
 
-        // Assert
         #expect(outputs.count == states.count * appearances.count)
         let expectedShapes: [String: Int] = [
             "token-field-idle": 0, "token-field-locked": 0, "plain-token-field-idle": 0, "plain-token-field-editing": 0,

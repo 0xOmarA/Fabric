@@ -15,15 +15,12 @@ struct ModerationReasonLineTests {
     /// and the field's VoiceOver help says the same.
     @Test(arguments: ["/kick @ava:example.org spamming the channel", "/ban @ava:example.org spam", "/unban @ava:example.org sorted out"])
     func aReasonTypedInAnEncryptedConversationSaysItIsNotEncrypted(_ typed: String) {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture)
 
-        // Act
         fixture.controller.textView.insertText(typed, replacementRange: NSRange(location: 0, length: 0))
         ComposerSurfaceTests.lay(surface)
 
-        // Assert
         #expect(surface.returnHint.stringValue == L10n.moderationReasonNotEncrypted())
         #expect(!surface.returnHint.isHidden)
         #expect(fixture.controller.textView.accessibilityHelp() == L10n.moderationReasonNotEncrypted())
@@ -32,13 +29,11 @@ struct ModerationReasonLineTests {
     /// Without a reason, in a conversation that is not encrypted, or for another command, the strip keeps the Return
     /// hint; deleting the reason brings the hint back.
     @Test func noReasonOrAnUnencryptedConversationKeepsTheReturnHint() {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture)
         let returnHint = ReturnHint(setting: fixture.controller.textView.returnSetting).text
         let field = fixture.controller.textView
 
-        // Act
         field.insertText("/kick @ava:example.org", replacementRange: NSRange(location: 0, length: 0))
         ComposerSurfaceTests.lay(surface)
         let withoutReason = surface.returnHint.stringValue
@@ -54,7 +49,6 @@ struct ModerationReasonLineTests {
         ComposerSurfaceTests.lay(surface)
         let otherCommand = surface.returnHint.stringValue
 
-        // Assert
         #expect(withoutReason == returnHint)
         #expect(withReason == L10n.moderationReasonNotEncrypted())
         #expect(unencrypted == returnHint)
@@ -64,17 +58,14 @@ struct ModerationReasonLineTests {
     /// The reason's line never gives way to the typing line, which is cut instead: at 320 pt with three people typing,
     /// where the Return hint hides, the reason's line does not.
     @Test func theReasonLineStaysWhenPeopleType() throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture, width: 320)
         fixture.controller.textView.insertText("/ban @ava:example.org spam", replacementRange: NSRange(location: 0, length: 0))
         ComposerSurfaceTests.lay(surface)
 
-        // Act
         surface.showTyping(try TypingLineTests.members(3))
         ComposerSurfaceTests.lay(surface)
 
-        // Assert
         #expect(!surface.returnHint.isHidden)
         #expect(surface.returnHint.stringValue == L10n.moderationReasonNotEncrypted())
         #expect(!surface.typingLine.isHidden)

@@ -28,7 +28,6 @@ struct SearchFileRealFileTests {
     /// differ from what the reader's expression matches (the deliberate mistake: no field tokens written, so `in:` finds
     /// nothing), or if the writer writes an edit's or a redaction's old words.
     @Test func whatTheWriterIndexesIsWhatTheReadersPlanFinds() async throws {
-        // Arrange
         let file = try await RealSearchFile.make()
         let searching = TestEvent.text("real-searching", "searching the archive", at: 1_700_000_000_000)
         let research = TestEvent.text("real-research", "research notes", at: 1_700_000_001_000)
@@ -41,7 +40,6 @@ struct SearchFileRealFileTests {
         try await file.store.edit(edited, with: edit, in: Self.room)
         try await file.store.redact(redacted, in: Self.room)
 
-        // Act
         _ = try await file.live.drain()
         let search = try file.matching(Q.words("search"))
         let archive = try file.matching(Q.words("archive"))
@@ -50,7 +48,6 @@ struct SearchFileRealFileTests {
         let withdrawn = try file.matching(Q.words("withdrawn"))
         let archiveHere = try file.matching(Q.all(Q.require(.term("archive", beginning: false)), Q.require(.conversation([Self.room]))))
 
-        // Assert
         #expect(search == [searching.id.rawValue])
         #expect(archive == [searching.id.rawValue, elsewhere.id.rawValue])
         #expect(final == [edited.id.rawValue])
@@ -67,7 +64,6 @@ struct SearchFileRealFileTests {
     /// mistake: no `learnCheckpoint()` at the end of a drain), which keeps the last batch's rows, and the eviction that
     /// waits on them, until more messages arrive.
     @Test func theOutboxFollowsTheSealedFilesCheckpoints() async throws {
-        // Arrange
         let file = try await RealSearchFile.make()
         let first = TestEvent.text("real-first", "first message", at: 1_700_000_000_000)
         let second = TestEvent.text("real-second", "second message", at: 1_700_000_001_000)
@@ -75,7 +71,6 @@ struct SearchFileRealFileTests {
         _ = try await file.live.drain()
         _ = await file.connection.checkpointer.settled()
 
-        // Act
         try await file.store.store([second], in: Self.room)
         _ = try await file.live.drain()
         _ = await file.connection.checkpointer.settled()
@@ -89,7 +84,6 @@ struct SearchFileRealFileTests {
             try txn.query(SearchMetaIntegerQuery.value, SearchMetaKey.checkpointedCommit.rawValue).first
         }
 
-        // Assert
         #expect(!outbox.contains(first.id.rawValue))
         #expect(!outbox.contains(second.id.rawValue))
         #expect(checkpointed != nil)
@@ -100,7 +94,6 @@ struct SearchFileRealFileTests {
     /// With automatic checkpoints off, the last batch is committed before the checkpoint and the stamp. Resume the
     /// move from those rows with no new messages. One step must checkpoint the real file and commit the stamp.
     @Test func theMoveFinishesOnTheRealFile() async throws {
-        // Arrange
         let file = try await RealSearchFile.make(policy: .manual)
         let messages = (0..<40).map { TestEvent.text("real-move-\($0)", "moved message \($0)", at: 1_700_000_000_000 + Int64($0)) }
         try await file.store.store(messages, in: Self.room)
@@ -115,13 +108,11 @@ struct SearchFileRealFileTests {
         let before = try await writer.moveState()
         let beforeCheckpoint = await file.connection.checkpointer.settled()
 
-        // Act
         let resumed = SearchMove(readers: file.store.readers, writer: writer, me: SearchStore.alice)
         let finish = try await resumed.step(first: [])
         let after = try await writer.moveState()
         let afterCheckpoint = await file.connection.checkpointer.settled()
 
-        // Assert
         #expect(before.conversations[Self.room]?.moved == 40)
         #expect(!before.moved)
         #expect(beforeCheckpoint.searchCheckpointedMoveBatch == nil)

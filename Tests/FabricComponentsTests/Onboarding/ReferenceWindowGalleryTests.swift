@@ -8,7 +8,6 @@ struct ReferenceWindowGalleryTests {
     /// The About identity stays fitted when copyright is absent or needs a further line.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func aboutKeepsTheIconAndEachAvailableLineInsideTheWindow(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let icon = try #require(NSImage(systemSymbolName: "app.fill", accessibilityDescription: nil))
         let name = "Example Desk"
         let version = "Version 2.1 (7)"
@@ -17,7 +16,6 @@ struct ReferenceWindowGalleryTests {
         let nameFont = NSFont.systemFont(ofSize: 13, weight: .bold)
         let detailFont = NSFont.systemFont(ofSize: 11)
 
-        // Act
         for (state, rights) in [("version", ""), ("copyright", copyright)] {
             let identity = AboutIdentityView(
                 icon: icon, name: name, version: version, copyright: rights, nameFont: nameFont, detailFont: detailFont,
@@ -30,7 +28,6 @@ struct ReferenceWindowGalleryTests {
             let labels = identity.subviews.compactMap { $0 as? NSTextField }
             let artwork = try #require(identity.subviews.first as? NSImageView)
 
-            // Assert
             #expect(size.width == 284 && size.height > 120)
             #expect(artwork.frame.size == CGSize(width: 64, height: 64))
             #expect(labels.map(\.stringValue) == ([name, version] + (rights.isEmpty ? [] : [rights])))
@@ -42,7 +39,6 @@ struct ReferenceWindowGalleryTests {
     /// zero-width break marks that let it wrap between tokens (N28M-12), and a copy of it all is the stored text.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func sourceKeepsItsOriginalText(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 320, height: 292)
         let original = """
         {
@@ -54,12 +50,10 @@ struct ReferenceWindowGalleryTests {
         let view = ReferenceTextView(
             text: original, title: "Event source", font: .monospacedSystemFont(ofSize: 12, weight: .regular), size: size)
 
-        // Act
         let shown = try #require(view.documentView as? NSTextView)
         let image = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in view })
         try GalleryOutput.signIn.save(image, as: "reference-source-\(appearance)")
 
-        // Assert
         #expect(shown.string.replacingOccurrences(of: "\u{200B}", with: "") == original && shown.isSelectable && !shown.isEditable)
         #expect(view.copied(NSRange(location: 0, length: (shown.string as NSString).length)) == original)
         #expect(shown.accessibilityLabel() == "Event source")
@@ -68,7 +62,6 @@ struct ReferenceWindowGalleryTests {
     /// The utility viewer distinguishes a pending read, a missing event and a retryable failure.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func sourceShowsOnlyItsAvailableRemedy(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let font = NSFont.systemFont(ofSize: 13)
         let size = CGSize(width: 320, height: 148)
         let dark = appearance == .dark || appearance == .increasedDark
@@ -79,7 +72,6 @@ struct ReferenceWindowGalleryTests {
             text: "Couldn’t read the event source.", font: font, waiting: false,
             retry: (NSButton(title: "Try Again", target: nil, action: nil), { didRetry = true }))
 
-        // Act
         for (state, view) in [("loading", pending), ("missing", absent), ("failed", failed)] {
             let paper = FlippedContainerView(frame: CGRect(origin: .zero, size: size))
             paper.wantsLayer = true
@@ -92,7 +84,6 @@ struct ReferenceWindowGalleryTests {
         let retry = try #require(failed.subviews.compactMap { $0 as? InlineNoticeView }.first?.retry)
         retry.performClick(nil)
 
-        // Assert
         #expect(pending.subviews.contains { $0 is ProgressArcView })
         #expect(absent.subviews.compactMap { $0 as? InlineNoticeView }.first?.retry == nil)
         #expect(didRetry)

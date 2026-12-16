@@ -17,7 +17,6 @@ struct StoredStateIntegrityTests {
     /// Redacting an `m.room.encryption` that declared `rotation_period_msgs: 50` through `RedactionCascade`
     /// keeps the declared limit and only records the downgrade, so a redaction cannot weaken Megolm rotation.
     @Test func redactedEncryptionEventKeepsDeclaredRotationAndRecordsDowngrade() async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         let room = RoomID.make("rotation")
         let encryption = try RoomEvents.state(
@@ -33,12 +32,10 @@ struct StoredStateIntegrityTests {
         }
         let before = try await fixture.read { snapshot throws(StoreFailure) in try facts.encryption(of: room, in: snapshot) }
 
-        // Act
         try await fixture.store([.redaction("redact-encryption", of: "encryption")], in: room)
         let after = try await fixture.read { snapshot throws(StoreFailure) in try facts.encryption(of: room, in: snapshot) }
         let encryptionNid = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.lookup(EventID.make("encryption")) }
 
-        // Assert
         guard case .interned(let reference) = encryptionNid else {
             Issue.record("expected the encryption event interned")
             return
@@ -52,7 +49,6 @@ struct StoredStateIntegrityTests {
     /// A stored `m.room.history_visibility` whose bytes no longer parse makes the fact read fail with
     /// `corruptRow` at `event.raw`, instead of falling back to the `shared` default.
     @Test func unparseableStoredStateEventFailsFactReadAsCorruptRow() async throws {
-        // Arrange
         let harness = try await RoomStateHarness.make()
         try await harness.apply(try RoomEvents.join(RoomEvents.fullSnapshot(try RoomEvents.baseRoom())))
         let facts = harness.facts
@@ -62,7 +58,6 @@ struct StoredStateIntegrityTests {
             try txn.execute(StoredRawCorruption.byEventID, "$visibility", effect: .changes([.roomState: [.room(room)]]))
         }
 
-        // Act
         let failure = try await harness.read { txn throws(StoreFailure) -> StoreFailure? in
             do throws(StoreFailure) {
                 _ = try facts.historyVisibility(of: room, in: txn)
@@ -72,7 +67,6 @@ struct StoredStateIntegrityTests {
             }
         }
 
-        // Assert
         #expect(intact == .known(.shared))
         #expect(failure == .corruptRow(RowLocation(module: .sync, column: "event.raw", defect: .undecodableJSON)))
     }
@@ -80,7 +74,6 @@ struct StoredStateIntegrityTests {
     /// A stored `m.room.create` whose bytes no longer parse makes the next state delta fail with `corruptRow`
     /// while resolving the room's validation rules, instead of validating with version 1's fallback.
     @Test func unparseableStoredCreateEventFailsStateApplicationAsCorruptRow() async throws {
-        // Arrange
         let harness = try await RoomStateHarness.make()
         try await harness.apply(try RoomEvents.join(RoomEvents.fullSnapshot(try RoomEvents.baseRoom())))
         let room = RoomEvents.room
@@ -91,7 +84,6 @@ struct StoredStateIntegrityTests {
             try txn.execute(StoredRawCorruption.byEventID, "$create", effect: .changes([.roomState: [.room(room)]]))
         }
 
-        // Act
         let failure = try await harness.write { txn throws(StoreFailure) -> StoreFailure? in
             do throws(StoreFailure) {
                 _ = try ingest.apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
@@ -101,7 +93,6 @@ struct StoredStateIntegrityTests {
             }
         }
 
-        // Assert
         #expect(failure == .corruptRow(RowLocation(module: .sync, column: "event.raw", defect: .undecodableJSON)))
     }
 }

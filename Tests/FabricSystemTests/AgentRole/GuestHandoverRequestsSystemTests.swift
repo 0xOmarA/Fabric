@@ -35,13 +35,10 @@ struct GuestHandoverRequestsSystemTests {
     /// owns the guest.
     @Test func aGuestHandedToTheAgentAndBackSendsOnlyGuestListedRequestsAndItsResponsesReachTheServer() async throws {
         try await HostRig.with(named: "guest-handover") { rig in
-            // Arrange
             let handover = try await GuestHandover.start(in: rig)
 
-            // Act
             let round = try await handover.run()
 
-            // Assert
             #expect(round.serverRefusals == 0)
             #expect(round.coordinatorRefusals == [:], "\(round.coordinatorRefusals)")
             #expect(round.keyTraffic == [])

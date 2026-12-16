@@ -17,7 +17,6 @@ struct GetMessageToolTests {
     /// on the agent's manual clock, which nothing moves here).
     @Test func linkFromReadMessagesReadsBackAsTheMessage() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let world = kit.world
             let body = kit.rig.tenant.name("Linked message")
             var posted: EventId?
@@ -33,7 +32,6 @@ struct GetMessageToolTests {
                 .member("structured")
             let link = try #require(try page.member("messages").elements().first).decode(String.self, at: "link")
 
-            // Act
             let read = try await client.callTool("get_message", arguments: ["link": .string(link)]).member("structured")
             let word = ToolCallAnswer(try await client.callTool("get_message", arguments: ["link": "hello"]))
             let roomOnly = ToolCallAnswer(
@@ -43,7 +41,6 @@ struct GetMessageToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try read.member("message").decode(EventId.self, at: "id") == event)
             #expect(try read.member("message").decode(String.self, at: "text") == body)
             #expect(try read.member("message").decode(String.self, at: "link") == link)

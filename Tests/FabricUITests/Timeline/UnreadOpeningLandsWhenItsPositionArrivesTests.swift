@@ -22,7 +22,6 @@ struct UnreadOpeningLandsWhenItsPositionArrivesTests {
 
     /// Mistake: the conversation stays at its newest messages when its read position arrives later from history.
     @Test func anOpeningBeforeItsPositionIsStoredLandsAtTheFirstUnread() async throws {
-        // Arrange
         let store = try await OlderPagesArriveAboveTheNewestTests.store()
         let window = TimelineWindow(store: store)
         let model = window.model(of: OlderPagesArriveAboveTheNewestTests.room, anchor: .readPosition)
@@ -31,7 +30,6 @@ struct UnreadOpeningLandsWhenItsPositionArrivesTests {
         let gap = try OlderPagesArriveAboveTheNewestTests.gap(asked: window.pagination)
         let newestBefore = OlderPagesArriveAboveTheNewestTests.tops(in: window)
 
-        // Act
         let drained = model.statistics.recordsDrained
         let page = [OlderPagesArriveAboveTheNewestTests.ownMessage] + Array(OlderPagesArriveAboveTheNewestTests.messages[..<23])
         try await store.fill(gap, with: page, in: OlderPagesArriveAboveTheNewestTests.room, end: nil)
@@ -40,7 +38,6 @@ struct UnreadOpeningLandsWhenItsPositionArrivesTests {
         let shown = window.visibleOffsets()
         let line = window.timeline.displayed.first { $0.content == .readMarker }?.id
 
-        // Assert
         #expect(newestBefore.allSatisfy { $0 != nil }, "the opening drew its newest messages first: \(newestBefore)")
         #expect(shown[Self.firstUnread] != nil, "the first unread message is not on screen: \(shown.keys.count) rows")
         #expect(line.map { shown[$0] != nil } ?? false, "the New line is not on screen")

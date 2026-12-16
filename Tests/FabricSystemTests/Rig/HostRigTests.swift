@@ -25,10 +25,8 @@ struct HostRigTests {
     @Test(arguments: [HostRole.app, HostRole.agent])
     func secondMemberOfARoleIsRefusedItsRoleLockUntilTheFirstQuits(role: HostRole) async throws {
         try await HostRig.with(named: "rig-exclusion-\(role.name)") { rig in
-            // Arrange
             let first = try await rig.launch(role)
 
-            // Act
             let refusal = await #expect(throws: RigFailure.self) {
                 _ = try await rig.launch(role)
             }
@@ -36,7 +34,6 @@ struct HostRigTests {
             let third = try await rig.launch(role)
             let thirdEnd = try await third.quit()
 
-            // Assert
             #expect(refusal == RigFailure.launchFailed(role: role.name, reason: "roleLockHeld"))
             #expect(firstEnd == .quit)
             #expect(third.events(named: "ready").count == 1)
@@ -50,18 +47,15 @@ struct HostRigTests {
     /// of it under way would refuse it.
     @Test func appMemberTakesTheAgentsAccountWithTheNextGeneration() async throws {
         try await HostRig.with(named: "rig-yield") { rig in
-            // Arrange
             let agent = try await rig.launch(.agent)
             let account = try await rig.signIn("alice", through: agent)
             let first = try await agent.waitForOwning(account.key)
             try await agent.settle()
 
-            // Act
             let app = try await rig.launch(.app)
             let next = try await app.waitForOwning(account.key, after: first)
             let ended = try await agent.waitForLeaseEnd(account.key, generation: first)
 
-            // Assert
             #expect(next == first + 1)
             #expect(ended.account == account.key)
             #expect(agent.ownership(of: account.key).compactMap(\.generation) == [first])
@@ -73,7 +67,6 @@ struct HostRigTests {
     /// and the next app member owns the account with the next generation.
     @Test func abandonedMemberReleasesItsLocksAtOnceAndLeavesNoTask() async throws {
         try await HostRig.with(named: "rig-abandon") { rig in
-            // Arrange
             let app = try await rig.launch(.app)
             let account = try await rig.signIn("bob", through: app)
             let first = try await app.waitForOwning(account.key)
@@ -82,7 +75,6 @@ struct HostRigTests {
             let store = StoreLocation(root: paths, account: account.key)
             let heldBefore = app.files.heldLocks
 
-            // Act
             app.sever()
             let heldAfter = app.files.heldLocks
             let ownerLock = RoleLock.probeOwnerLock(of: store)
@@ -91,7 +83,6 @@ struct HostRigTests {
             let successor = try await rig.launch(.app)
             let next = try await successor.waitForOwning(account.key, after: first)
 
-            // Assert
             #expect(heldBefore == 2)
             #expect(heldAfter == 0)
             #expect(ownerLock == .free)
@@ -112,7 +103,6 @@ struct HostRigTests {
     /// own task, apart from the acquisition that reaches the point, so nothing else orders that line before the severance.
     @Test func memberAbandonedWhileParkedAtAPointNeverOwnsAndTheNextOneDoes() async throws {
         try await HostRig.with(named: "rig-paused-abandon") { rig in
-            // Arrange
             let first = try await rig.launch(.agent)
             let account = try await rig.signIn("dave", through: first)
             let owned = try await first.waitForOwning(account.key)
@@ -126,7 +116,6 @@ struct HostRigTests {
             let injected = ConstraintName(kind: .storeInvariant, detail: "injected failure at lease.afterBump")
             let refused = ObservingReason.blocked(.acquisition(.store(.constraint(injected))))
 
-            // Act
             parked.sever()
             try await parked.settle()
             let attempted = parked.lines.droppedEvents(named: "ownership").compactMap { OwnershipEvent($0) }
@@ -134,7 +123,6 @@ struct HostRigTests {
             let app = try await rig.launch(.app)
             let next = try await app.waitForOwning(account.key, after: owned)
 
-            // Assert
             #expect(boundary.text == "lease.afterBump#1")
             #expect(parked.ownership(of: account.key).allSatisfy { $0.state != "owning" })
             #expect(attempted.map(\.account) == [account.key])
@@ -150,17 +138,14 @@ struct HostRigTests {
     /// an account in and owns it sent requests, every one of them reached the server's log, and none named another host.
     @Test func membersSendEveryRequestToTheInProcessHomeserver() async throws {
         try await HostRig.with(named: "rig-wire") { rig in
-            // Arrange
             let app = try await rig.launch(.app)
 
-            // Act
             let account = try await rig.signIn("carol", through: app)
             _ = try await app.waitForOwning(account.key)
             try await app.settle()
             let counts = rig.wire.counts
             let logged = rig.server.exchanges.count
 
-            // Assert
             #expect(counts.routed > 0)
             #expect(counts.routed == logged)
             #expect(counts.unrouted == 0)
@@ -175,7 +160,6 @@ struct HostRigTests {
     /// response applied twice one time in forty.
     @Test func memberRetriesAFailedSyncAfterExactlyThePolicysFirstDelay() async throws {
         try await HostRig.with(named: "rig-sync-backoff") { rig in
-            // Arrange
             IdleServer.answer(rig.server)
             let agent = try await rig.launch(.agent)
             let account = try await rig.signIn("alice", through: agent)
@@ -189,13 +173,11 @@ struct HostRigTests {
             try await rig.time.settle()
             let failedApplies = agent.scope.occurrences(of: "sync.afterParse") - parses
 
-            // Act
             try await rig.time.advance(by: .seconds(2) - .milliseconds(1))
             let shortOfTheDelay = rig.server.exchanges(matching: .sync).dropFirst(parked.count)
             try await rig.time.advance(by: .milliseconds(1))
             let atTheDelay = rig.server.exchanges(matching: .sync).dropFirst(parked.count)
 
-            // Assert
             #expect(failedApplies == 1)
             #expect(shortOfTheDelay.isEmpty)
             #expect(atTheDelay.map { $0.request.queryValue("since") } == [parked.last?.request.queryValue("since")])
@@ -208,14 +190,12 @@ struct HostRigTests {
     /// finds it gone.
     @Test func appProbeFindsAPausedAgentStoppedAndItsSigtermEndsTheAgent() async throws {
         try await HostRig.with(named: "rig-probe") { rig in
-            // Arrange
             let agent = try await rig.launch(.agent)
             try await agent.settle()
             let app = try await rig.launch(.app)
             try await agent.settle()
             let probe = RigHolderProbe(directory: rig.directory, output: HostOutput(sink: MemberLines(name: "probe")))
 
-            // Act
             let running = await probe.identify(pid: agent.identity.pid)
             try agent.pause()
             let paused = await probe.identify(pid: agent.identity.pid)
@@ -226,7 +206,6 @@ struct HostRigTests {
             let end = await agent.runEnd()
             let gone = await probe.identify(pid: agent.identity.pid)
 
-            // Assert
             #expect(running == .headlessRole)
             #expect(paused == .unconfirmed)
             #expect(interface == .uiRole)
@@ -243,7 +222,6 @@ struct HostRigTests {
     /// returning. Once the read is answered, the member settles with no external wait but outside ones.
     @Test func memberWithAKeychainReadUnderWaySettlesOnlyOnceTheLaneEnds() async throws {
         try await HostRig.with(named: "rig-settle-lane") { rig in
-            // Arrange
             let first = try await rig.launch(.app)
             let account = try await rig.signIn("erin", through: first)
             _ = try await first.waitForOwning(account.key)
@@ -255,7 +233,6 @@ struct HostRigTests {
             await app.time.activity.quiescent()
             let pending = app.time.activity.snapshot?.external ?? []
 
-            // Act
             let attempt = Task { try await app.settle() }
             attempt.cancel()
             let held = await attempt.result
@@ -263,7 +240,6 @@ struct HostRigTests {
             try await app.settle()
             let settled = app.time.activity.snapshot
 
-            // Assert
             #expect(pending.contains("keychain.lane"))
             #expect(throws: HarnessFailure.cancelled(what: "\(app.name) to settle")) { try held.get() }
             #expect(settled?.busy == 0)
@@ -276,7 +252,6 @@ struct HostRigTests {
     /// own left.
     @Test func memberAbandonedWhileAKeychainReadWaitsForTheUserEndsThatRead() async throws {
         try await HostRig.with(named: "rig-dead-dialog") { rig in
-            // Arrange
             let first = try await rig.launch(.app)
             let account = try await rig.signIn("frank", through: first)
             _ = try await first.waitForOwning(account.key)
@@ -286,11 +261,9 @@ struct HostRigTests {
             try await app.command("start")
             _ = try await app.next(event: "keychain") { _ in true }
 
-            // Act
             try await app.abandon()
             let left = app.time.activity.snapshot
 
-            // Assert
             #expect(left?.busy == 0)
             #expect(left?.external.contains("keychain.lane") == false)
             #expect(left?.external.allSatisfy(HostQuiescence.outsideWaits.contains) == true)
@@ -303,7 +276,6 @@ struct HostRigTests {
     /// and what it writes after never lands.
     @Test func abandonedMembersKeychainAndNotificationCenterCallsAreRefused() async throws {
         try await HostRig.with(named: "rig-dead-writes") { rig in
-            // Arrange
             let app = try await rig.launch(.app)
             let agent = try await rig.launch(.agent)
             let alive = KeychainItemName(service: "app.fabric.test.rig", account: try AccountKey("00112233445566778899aabbccddeeff"))
@@ -313,7 +285,6 @@ struct HostRigTests {
             let liveWrite = app.member.environment.keychain.add(alive, value: SecretBytes([1]))
             try app.member.environment.center.append(.remove([aliveNotice], presenter: app.name))
 
-            // Act
             app.sever()
             let deadWrite = app.member.environment.keychain.add(dead, value: SecretBytes([2]))
             let deadAppend = Result { () throws(CenterJournalError) in try app.member.environment.center.append(.remove([deadNotice], presenter: app.name)) }
@@ -322,7 +293,6 @@ struct HostRigTests {
             let readDead = agent.member.environment.keychain.read(dead)
             let removals = try agent.member.environment.center.state().removals
 
-            // Assert
             #expect(liveWrite == .success)
             #expect(deadWrite == .notAvailable)
             #expect(throws: CenterJournalError.writerDead) { try deadAppend.get() }

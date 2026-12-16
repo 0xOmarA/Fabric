@@ -20,12 +20,10 @@ struct WaitingSendBoundTests {
     /// Offline for 59 minutes 59 seconds after the act: still waiting, not held, and sent once when the path returns.
     @Test(arguments: HeldAct.allCases)
     func anActOneSecondShortOfTheHourGoesWhenTheNetworkReturns(_ act: HeldAct) async throws {
-        // Arrange
         let harness = try await HeldAct.harness()
         let submitted = try await act.submit(to: harness)
         let run = try await PathRun.start(harness)
 
-        // Act
         await harness.time.advance(by: .seconds(3_599))
         try await run.settle()
         let waiting = try await harness.intent(submitted.intent)
@@ -33,7 +31,6 @@ struct WaitingSendBoundTests {
         let reached = act.reached(harness, submitted)
         await run.stop()
 
-        // Assert
         #expect(waiting.state == .pending)
         #expect(reached == 1)
     }
@@ -41,12 +38,10 @@ struct WaitingSendBoundTests {
     /// Offline for one hour after the act: held (`noConnection`), and nothing reaches the server when the path returns.
     @Test(arguments: HeldAct.allCases)
     func anActThatWaitedAnHourIsHeldAndNotSentWhenTheNetworkReturns(_ act: HeldAct) async throws {
-        // Arrange
         let harness = try await HeldAct.harness()
         let submitted = try await act.submit(to: harness)
         let run = try await PathRun.start(harness)
 
-        // Act
         await harness.time.advance(by: .seconds(3_600))
         try await run.settle()
         let held = try await harness.intent(submitted.intent)
@@ -57,7 +52,6 @@ struct WaitingSendBoundTests {
         let after = try await harness.intent(submitted.intent)
         await run.stop()
 
-        // Assert
         #expect(held.isHeld)
         #expect(reached == 0)
         #expect(after.isHeld)
@@ -68,7 +62,6 @@ struct WaitingSendBoundTests {
     /// act the store marked, through the time the app was closed, not from the relaunch.
     @Test(arguments: HeldAct.allCases)
     func aQuitAndRelaunchKeepTheHour(_ act: HeldAct) async throws {
-        // Arrange
         let harness = try await HeldAct.harness()
         let submitted = try await act.submit(to: harness)
         let first = try await PathRun.start(harness)
@@ -77,7 +70,6 @@ struct WaitingSendBoundTests {
         await first.stop()
         await harness.time.advance(by: .seconds(1_799))
 
-        // Act
         let second = try await PathRun.start(harness)
         let afterRelaunch = try await harness.intent(submitted.intent)
         await harness.time.advance(by: .seconds(1))
@@ -85,7 +77,6 @@ struct WaitingSendBoundTests {
         let atTheHour = try await harness.intent(submitted.intent)
         await second.stop()
 
-        // Assert
         #expect(afterRelaunch.state == .pending)
         #expect(atTheHour.isHeld)
         #expect(act.reached(harness, submitted) == 0)
@@ -94,7 +85,6 @@ struct WaitingSendBoundTests {
     /// Send Now on a held act, online: it reaches the server once, and nothing sends it again afterwards.
     @Test(arguments: HeldAct.allCases)
     func sendNowSendsTheHeldActOnce(_ act: HeldAct) async throws {
-        // Arrange
         let harness = try await HeldAct.harness()
         let submitted = try await act.submit(to: harness)
         let run = try await PathRun.start(harness)
@@ -103,7 +93,6 @@ struct WaitingSendBoundTests {
         try await run.online()
         let beforeSendNow = act.reached(harness, submitted)
 
-        // Act
         try await harness.submit(RetryOutgoingCommand(room: SendHarness.room, item: submitted.transaction))
         try await run.settle()
         await harness.time.advance(by: .seconds(3_600))
@@ -111,7 +100,6 @@ struct WaitingSendBoundTests {
         let reached = act.reached(harness, submitted)
         await run.stop()
 
-        // Assert
         #expect(beforeSendNow == 0)
         #expect(reached == 1)
     }
@@ -119,14 +107,12 @@ struct WaitingSendBoundTests {
     /// Send Now on a held act while still offline gives it a new hour from the Send Now: it waits again, is not held
     /// 59 minutes 59 seconds later, and is held again at the hour.
     @Test func sendNowOfflineStartsANewHour() async throws {
-        // Arrange
         let harness = try await HeldAct.harness()
         let submitted = try await HeldAct.message.submit(to: harness)
         let run = try await PathRun.start(harness)
         await harness.time.advance(by: .seconds(3_600))
         try await run.settle()
 
-        // Act
         try await harness.submit(RetryOutgoingCommand(room: SendHarness.room, item: submitted.transaction))
         try await run.settle()
         await harness.time.advance(by: .seconds(3_599))
@@ -137,7 +123,6 @@ struct WaitingSendBoundTests {
         let atTheHour = try await harness.intent(submitted.intent)
         await run.stop()
 
-        // Assert
         #expect(shortOfTheHour.state == .pending)
         #expect(atTheHour.isHeld)
         #expect(HeldAct.message.reached(harness, submitted) == 0)
@@ -146,14 +131,12 @@ struct WaitingSendBoundTests {
     /// Delete on a held act removes it: its outgoing row goes, and nothing reaches the server when the path returns.
     @Test(arguments: HeldAct.allCases)
     func deleteOfAHeldActSendsNothing(_ act: HeldAct) async throws {
-        // Arrange
         let harness = try await HeldAct.harness()
         let submitted = try await act.submit(to: harness)
         let run = try await PathRun.start(harness)
         await harness.time.advance(by: .seconds(3_600))
         try await run.settle()
 
-        // Act
         try await harness.submit(CancelOutgoingCommand(room: SendHarness.room, item: submitted.transaction))
         try await run.settle()
         try await run.online()
@@ -161,7 +144,6 @@ struct WaitingSendBoundTests {
         let intent = try await harness.intent(submitted.intent)
         await run.stop()
 
-        // Assert
         #expect(row == .noRow)
         #expect(intent.isGone)
         #expect(act.reached(harness, submitted) == 0)
@@ -169,7 +151,6 @@ struct WaitingSendBoundTests {
 
     /// Delete on a message still waiting offline, long before the hour: it goes, and nothing reaches the server.
     @Test func deleteOfAWaitingMessageSendsNothing() async throws {
-        // Arrange
         let harness = try await HeldAct.harness()
         let submitted = try await HeldAct.message.submit(to: harness)
         let run = try await PathRun.start(harness)
@@ -182,14 +163,12 @@ struct WaitingSendBoundTests {
             return try OutgoingWithdrawal.of(header, in: snapshot)
         }
 
-        // Act
         try await harness.submit(CancelOutgoingCommand(room: SendHarness.room, item: submitted.transaction))
         try await run.settle()
         try await run.online()
         let row = try await harness.outgoing(submitted.transaction)
         await run.stop()
 
-        // Assert
         #expect(withdrawal == .possible)
         #expect(row == .noRow)
         #expect(HeldAct.message.reached(harness, submitted) == 0)
@@ -198,7 +177,6 @@ struct WaitingSendBoundTests {
     /// A message held in an encrypted room: Send Now never puts it on the wire in clear. Whatever reaches the server for
     /// it is `m.room.encrypted`.
     @Test func sendNowInAnEncryptedRoomNeverSendsInClear() async throws {
-        // Arrange
         let harness = try await HeldAct.harness()
         let room = try RoomId("!secret:example.org")
         try await harness.join(room, state: try HeldAct.encryptedState(of: room))
@@ -211,7 +189,6 @@ struct WaitingSendBoundTests {
         let held = try await harness.intent(intent)
         try await run.online()
 
-        // Act
         try await harness.submit(RetryOutgoingCommand(room: room, item: send.transaction), lane: .serial(.room(room)))
         try await run.settle()
         await harness.time.advance(by: .seconds(600))
@@ -219,7 +196,6 @@ struct WaitingSendBoundTests {
         let puts = harness.server.puts.filter { $0.transaction == send.transaction }
         await run.stop()
 
-        // Assert
         #expect(held.isHeld)
         #expect(puts.allSatisfy { $0.eventType == "m.room.encrypted" })
     }
@@ -228,7 +204,6 @@ struct WaitingSendBoundTests {
     /// Fabric (`needsUser` with the wait `held`, the park's own sentence and answer), and the program's cancel removes
     /// it: the status then reads `cancelled`, and nothing reaches the server when the path returns.
     @Test func aProgramsHeldSendReadsHeldAndItsCancelRemovesIt() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         let agent = try await AgentSide.open(harness)
         let send = try SendHarness.text("from a program")
@@ -238,7 +213,6 @@ struct WaitingSendBoundTests {
         await harness.time.advance(by: .seconds(3_600))
         try await run.settle()
 
-        // Act
         let held = try await agent.status(of: id, SendRoomEventCommand.kind)
         _ = try await agent.submit(CancelOutgoingCommand(room: SendHarness.room, item: send.transaction), lane: .serial(.room(SendHarness.room)), through: harness)
         _ = try await harness.importer.importPending()
@@ -247,7 +221,6 @@ struct WaitingSendBoundTests {
         let after = try await agent.status(of: id, SendRoomEventCommand.kind)
         await run.stop()
 
-        // Assert
         #expect(
             held
                 == .found(
@@ -264,7 +237,6 @@ struct WaitingSendBoundTests {
     /// in the room's order, its row saying so (`behindHeld`), even past its own hour, and goes once the held one is
     /// deleted.
     @Test func aMessageMadeOnlineBehindAHeldOneGoesWhenTheHeldOneIsDeleted() async throws {
-        // Arrange
         let harness = try await HeldAct.harness()
         let held = try await HeldAct.message.submit(to: harness)
         let run = try await PathRun.start(harness)
@@ -279,14 +251,12 @@ struct WaitingSendBoundTests {
         try await run.settle()
         let beforeDelete = HeldAct.message.reached(harness, later)
 
-        // Act
         try await harness.submit(CancelOutgoingCommand(room: SendHarness.room, item: held.transaction))
         try await run.settle()
         let reached = HeldAct.message.reached(harness, later)
         let after = try await harness.intent(later.intent)
         await run.stop()
 
-        // Assert
         #expect(waiting == .behindHeld(.message))
         #expect(beforeDelete == 0)
         #expect(reached == 1)
@@ -297,7 +267,6 @@ struct WaitingSendBoundTests {
     /// A message written offline ten minutes after one that is held, the Mac still offline when its own hour passed:
     /// when the held one is deleted after the path returns, this one is held too (it waited an hour without a connection).
     @Test func aMessageThatWaitedAnHourOfflineBehindAHeldOneIsHeldToo() async throws {
-        // Arrange
         let harness = try await HeldAct.harness()
         let held = try await HeldAct.message.submit(to: harness)
         let run = try await PathRun.start(harness)
@@ -307,13 +276,11 @@ struct WaitingSendBoundTests {
         try await run.settle()
         try await run.online()
 
-        // Act
         try await harness.submit(CancelOutgoingCommand(room: SendHarness.room, item: held.transaction))
         try await run.settle()
         let after = try await harness.intent(later.intent)
         await run.stop()
 
-        // Assert
         #expect(after.isHeld)
         #expect(HeldAct.message.reached(harness, later) == 0)
     }
@@ -321,7 +288,6 @@ struct WaitingSendBoundTests {
     /// A message written offline ten minutes after one that is held, the path back fifty-five minutes later (before its
     /// own hour): it waited less than an hour without a connection, so it goes once the held one is deleted, hours later.
     @Test func aMessageThatWaitedUnderAnHourOfflineBehindAHeldOneGoes() async throws {
-        // Arrange
         let harness = try await HeldAct.harness()
         let held = try await HeldAct.message.submit(to: harness)
         let run = try await PathRun.start(harness)
@@ -333,12 +299,10 @@ struct WaitingSendBoundTests {
         await harness.time.advance(by: .seconds(7_200))
         try await run.settle()
 
-        // Act
         try await harness.submit(CancelOutgoingCommand(room: SendHarness.room, item: held.transaction))
         try await run.settle()
         await run.stop()
 
-        // Assert
         #expect(HeldAct.message.reached(harness, later) == 1)
     }
 
@@ -346,7 +310,6 @@ struct WaitingSendBoundTests {
     /// is held, Send Now sends it, and the reaction, now at the front, is held (it waited two hours without the app
     /// connected); its line is carried by the event the message became.
     @Test func aHeldReactionToAMessageThatWasUnsentShowsOnTheMessageItBecame() async throws {
-        // Arrange
         let harness = try await HeldAct.harness()
         let message = try await HeldAct.message.submit(to: harness)
         let reaction = SendRoomEventCommand(
@@ -356,7 +319,6 @@ struct WaitingSendBoundTests {
         await harness.time.advance(by: .seconds(7_200))
         let run = try await PathRun.start(harness, path: .satisfied)
 
-        // Act
         try await harness.submit(RetryOutgoingCommand(room: SendHarness.room, item: message.transaction))
         try await run.settle()
         let reactionState = try await harness.intent(reactionIntent)
@@ -369,7 +331,6 @@ struct WaitingSendBoundTests {
         let marks = try await harness.read { snapshot throws(StoreFailure) in try OutgoingHeld.relations(in: SendHarness.room, in: snapshot) }
         await run.stop()
 
-        // Assert
         let sent = try #require(event)
         #expect(reactionState.isHeld)
         #expect(marks[sent]?.transaction == reaction.transaction)
@@ -379,7 +340,6 @@ struct WaitingSendBoundTests {
 
     /// An edit made offline echoes its content on its message's row while it waits, and none once held after the hour.
     @Test func anEditEchoesWhileItWaitsAndNotOnceHeld() async throws {
-        // Arrange
         let harness = try await HeldAct.harness()
         let submitted = try await HeldAct.edit.submit(to: harness)
         let run = try await PathRun.start(harness)
@@ -388,7 +348,6 @@ struct WaitingSendBoundTests {
             return try bytes.map { try JSONDocument.parse($0).root.member("m.new_content").member("body").string() }
         }
 
-        // Act
         await harness.time.advance(by: .seconds(3_599))
         try await run.settle()
         let waiting = try await echo()
@@ -397,7 +356,6 @@ struct WaitingSendBoundTests {
         let held = try await echo()
         await run.stop()
 
-        // Assert
         #expect(waiting == "edited")
         #expect(held == nil)
     }
@@ -406,13 +364,11 @@ struct WaitingSendBoundTests {
     /// red mark, the Dock's Not Delivered); before the hold it read `pending`, and after Delete `empty`.
     @Test(arguments: HeldAct.allCases)
     func aHeldActMakesTheRoomsSendQueueFailed(_ act: HeldAct) async throws {
-        // Arrange
         let harness = try await HeldAct.harness(projections: .relationsAndSummaries)
         let submitted = try await act.submit(to: harness)
         let run = try await PathRun.start(harness)
         let waiting = try await Self.sendQueue(harness)
 
-        // Act
         await harness.time.advance(by: .seconds(3_600))
         try await run.settle()
         let held = try await Self.sendQueue(harness)
@@ -421,7 +377,6 @@ struct WaitingSendBoundTests {
         let deleted = try await Self.sendQueue(harness)
         await run.stop()
 
-        // Assert
         #expect(waiting == .pending)
         #expect(held == .failed)
         #expect(deleted == .empty)
@@ -444,13 +399,11 @@ struct WaitingSendBoundTests {
     /// message's wait when the connection came up, never a wall instant. One that stays offline for 61 minutes is held.
     @Test(arguments: [ConnectionCase.upAt59ClockADayOn, .upAt59ClockADayBack, .offlineTo61])
     func theConnectionBeforeTheHourIsJudgedOnTheActsOwnWait(_ connection: ConnectionCase) async throws {
-        // Arrange
         let harness = try await HeldAct.harness()
         let submitted = try await HeldAct.message.submit(to: harness)
         let run = try await PathRun.start(harness)
         harness.server.failTransiently(1)
 
-        // Act
         switch connection {
         case .upAt59ClockADayOn, .upAt59ClockADayBack:
             await harness.time.advance(by: .seconds(3_598))
@@ -466,7 +419,6 @@ struct WaitingSendBoundTests {
         let after = try await harness.intent(submitted.intent)
         await run.stop()
 
-        // Assert
         switch connection {
         case .upAt59ClockADayOn, .upAt59ClockADayBack:
             #expect(!after.isHeld)
@@ -479,17 +431,14 @@ struct WaitingSendBoundTests {
 
     /// The store keeps the instant of the act (`intent_bound`), on the Mac's clock as the import read it.
     @Test func theActsInstantIsKept() async throws {
-        // Arrange
         let harness = try await HeldAct.harness()
         await harness.time.advance(by: .seconds(42))
 
-        // Act
         let submitted = try await HeldAct.message.submit(to: harness)
         let kept = try await harness.read { snapshot throws(StoreFailure) in
             try snapshot.query(BoundSinceProbe.byID, submitted.intent.bytes).first
         }
 
-        // Assert
         #expect(kept == MacClock.reference.advanced(by: .seconds(42)).milliseconds)
     }
 }

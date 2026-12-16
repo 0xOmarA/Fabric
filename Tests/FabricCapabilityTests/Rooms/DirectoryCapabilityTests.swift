@@ -24,7 +24,6 @@ struct DirectoryCapabilityTests {
     /// Joined and the window lists the room.
     @Test(arguments: HomeserverKind.allCases) func directorySearchListsTheServersRoomAndJoinsIt(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let name = scenario.server.ownName("Lounge")
@@ -34,7 +33,6 @@ struct DirectoryCapabilityTests {
             _ = try await app.signIn(alice)
             let page = try await app.openDirectory()
 
-            // Act
             try await app.search(name, in: page)
             let listed = page.model.state.rooms.filter { $0.id == room }
             let preview = try await app.preview(ofRoomNamed: name, in: page)
@@ -44,7 +42,6 @@ struct DirectoryCapabilityTests {
                 (try? app.session.listModel.content.items.contains { $0.id == room }) == true
             }
 
-            // Assert
             let entry = try await scenario.server.publicRooms(matching: name, as: bob.account).filter { $0.room == room }
             let member = try await scenario.server.membership(of: alice.userID, in: room, as: bob.account)
             let history = try await bob.stateHistory(in: room).all("m.room.member", stateKey: alice.userID.rawValue)

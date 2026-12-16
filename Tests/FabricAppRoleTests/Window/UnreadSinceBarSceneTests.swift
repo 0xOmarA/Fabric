@@ -18,7 +18,6 @@ struct UnreadSinceBarSceneTests {
     /// Chosen in the list, every update that shows the conversation's rows shows the bar with 330 and the time Alice's
     /// first unread message was sent; after it settles the list still counts the conversation unread.
     @Test func theBarShowsFromTheFirstUpdateAndOpeningMarksNothingRead() async throws {
-        // Arrange
         let open = try await OpensAtFirstUnreadTests.launchWithThreePagesUnread()
         let timeline = open.window.timeline
         let words = BarWords()
@@ -29,7 +28,6 @@ struct UnreadSinceBarSceneTests {
             words.shown.append(timeline.unreadBar.isHidden ? nil : timeline.unreadBar.words.stringValue)
         }
 
-        // Act
         open.session.open(OpensAtFirstUnreadTests.room, origin: .keyboard)
         await open.scene.settle { words.shown.last != nil }
         _ = await open.scene.rest()
@@ -38,7 +36,6 @@ struct UnreadSinceBarSceneTests {
         let shown = words.shown
         await open.close()
 
-        // Assert
         #expect(!shown.isEmpty)
         #expect(shown.allSatisfy { $0?.hasPrefix("330 new messages since ") == true }, "\(shown)")
         #expect(since == UnreadSince(count: 330, atLeast: false, firstSent: ServerInstant(milliseconds: 1_700_000_200_000)))
@@ -49,14 +46,12 @@ struct UnreadSinceBarSceneTests {
     /// and the bar and the New line are gone.
     @Test(arguments: [MarkReadPress.barButton, .escape])
     func markingReadFromTheBarOrEscapeClearsTheCountTheBarAndTheLine(_ press: MarkReadPress) async throws {
-        // Arrange
         let open = try await OpensAtFirstUnreadTests.launchWithThreePagesUnread()
         let timeline = open.window.timeline
         open.session.open(OpensAtFirstUnreadTests.room, origin: .keyboard)
         await open.scene.settle { !timeline.unreadBar.isHidden }
         _ = await open.scene.rest()
 
-        // Act
         switch press {
         case .barButton: timeline.unreadBar.markRead.performClick(nil)
         case .escape: timeline.table.cancelOperation(nil)
@@ -67,7 +62,6 @@ struct UnreadSinceBarSceneTests {
         let line = timeline.displayed.contains { $0.content == .readMarker }
         await open.close()
 
-        // Assert
         #expect(cleared == .held)
         #expect(!barShown)
         #expect(!line)

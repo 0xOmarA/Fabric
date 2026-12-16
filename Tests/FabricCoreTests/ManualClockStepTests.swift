@@ -15,7 +15,6 @@ struct ManualClockStepTests {
     /// parked behind the clock, and the next advance by zero counted their negative distances as time left to move and
     /// moved the clock 15.45 s (7.75 s + 7.70 s late).
     @Test func sleepersParkedBetweenTwoStepsWakeAtTheirDeadlinesAndTheAdvanceMovesExactlyItsDuration() async {
-        // Arrange
         let time = ManualTimeSource()
         let readings = TimeRecorder([Duration]())
         let probe = ProbeOnce {
@@ -29,12 +28,10 @@ struct ManualClockStepTests {
         }
         time.steps.probe { await probe.run() }
 
-        // Act
         await time.advance(by: .milliseconds(7_800))
         let afterTheAdvance = time.continuous.now.offset
         await time.advance(by: .zero)
 
-        // Assert
         #expect(readings.value == [.milliseconds(50), .milliseconds(100)])
         #expect(afterTheAdvance == .milliseconds(7_800))
         #expect(time.continuous.now.offset == .milliseconds(7_800))
@@ -48,15 +45,12 @@ struct ManualClockStepTests {
     /// the clocks reached 7.8 s before it ran, and its sleep parked 50 ms after that, past the advance.
     @MainActor
     @Test func anAdvanceMovesTheClocksOnlyOnceTheWorkStartedBeforeItReachedItsWaits() async {
-        // Arrange
         let time = ManualTimeSource()
         let readings = TimeRecorder([Duration]())
         time.activity.root("still to run") { await Self.sleepFiftyMilliseconds(on: time, into: readings) }
 
-        // Act
         await time.advance(by: .milliseconds(7_800))
 
-        // Assert
         #expect(readings.value == [.milliseconds(50)])
         #expect(time.continuous.now.offset == .milliseconds(7_800))
         #expect(time.sleeperCount == 0)
@@ -73,7 +67,6 @@ struct ManualClockStepTests {
     /// The same two late sleepers parked on one member of a timeline between two of its steps wake at their deadlines,
     /// and the timeline's advance moves the server and the member by exactly its duration.
     @Test func aTimelineWakesSleepersParkedBetweenTwoStepsAtTheirDeadlinesAndMovesExactlyItsDuration() async {
-        // Arrange
         let server = ManualTimeSource()
         let member = ManualTimeSource()
         let readings = TimeRecorder([Duration]())
@@ -93,11 +86,9 @@ struct ManualClockStepTests {
             await member.settle()
         }
 
-        // Act
         await ManualTimeline.advance(moves, by: .milliseconds(7_800), order: .registration, settle: settle)
         await ManualTimeline.advance(moves, by: .zero, order: .registration, settle: settle)
 
-        // Assert
         #expect(readings.value == [.milliseconds(50), .milliseconds(100)])
         #expect(member.continuous.now.offset == .milliseconds(7_800))
         #expect(server.continuous.now.offset == .milliseconds(7_800))

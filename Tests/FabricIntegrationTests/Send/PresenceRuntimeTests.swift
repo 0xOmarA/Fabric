@@ -37,7 +37,6 @@ struct PresenceRuntimeTests {
     @Test
     func chosenPresenceSubmittedToTheRuntimeIsPutToTuwunel() async throws {
         try await RuntimeScenario.with { scenario in
-            // Arrange
             let device = try await scenario.signIn("presence")
             try await scenario.swallowContinuations()
             let runtime = try scenario.processRuntime()
@@ -45,7 +44,6 @@ struct PresenceRuntimeTests {
             let owner = try await scenario.owner(of: device, in: runtime)
             try await scenario.syncSettled(owner)
 
-            // Act
             let choice = try Command(SetPresenceCommand(presence: .unavailable), lane: .independent, origin: .ui)
             _ = try await owner.submitter.submit(choice)
             let settled = try await scenario.presenceIntentSettled(IntentID(choice.id), choosing: .unavailable, owner)
@@ -56,7 +54,6 @@ struct PresenceRuntimeTests {
             await runtime.quit(.terminating)
             await running.value
 
-            // Assert
             #expect(settled == .gone)
             #expect(answered.map(\.status) == [200])
             #expect(puts.count == 1)

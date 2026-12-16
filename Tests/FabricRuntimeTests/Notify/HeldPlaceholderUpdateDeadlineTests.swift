@@ -70,14 +70,12 @@ struct HeldPlaceholderUpdateDeadlineTests {
 
     /// The held update posts its full preview after 30 seconds of awake time.
     @Test func heldUpdateIsPostedWhenItsGraceExpires() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await ComposedAccountUnit.make()
         let timer = Self.start(unit, time: time)
         _ = try await Self.holdPlaceholderUpdate(unit, time: time)
         let afterKey = try await Self.kinds(unit)
 
-        // Act
         await time.advance(by: LedgerDeadlines.contextGrace - .seconds(1))
         let shortOfTheGrace = try await Self.kinds(unit)
         await time.advance(by: .seconds(1))
@@ -85,7 +83,6 @@ struct HeldPlaceholderUpdateDeadlineTests {
         await Self.stop(timer)
         await unit.release()
 
-        // Assert
         #expect(afterKey == ["new message"])
         #expect(shortOfTheGrace == ["new message"])
         #expect(kinds == ["message: secret plans"])
@@ -94,7 +91,6 @@ struct HeldPlaceholderUpdateDeadlineTests {
     /// A new owner takes over the previous owner's held update when its lease begins: its timer restarts the 30 s grace,
     /// whose expiry posts the update.
     @Test func newOwnerPostsAHeldUpdateWhenItsRestartedGraceExpires() async throws {
-        // Arrange
         let earlier = ManualTimeSource()
         let previous = try await ComposedAccountUnit.make()
         let previousTimer = Self.start(previous, time: earlier)
@@ -103,7 +99,6 @@ struct HeldPlaceholderUpdateDeadlineTests {
         let owner = try await previous.reopened()
         let time = ManualTimeSource()
 
-        // Act
         let timer = Self.start(owner, time: time)
         await time.settle()
         let atTakeOver = try await Self.kinds(owner)
@@ -114,7 +109,6 @@ struct HeldPlaceholderUpdateDeadlineTests {
         await Self.stop(timer)
         await owner.release()
 
-        // Assert
         #expect(atTakeOver == ["new message"])
         #expect(shortOfTheGrace == ["new message"])
         #expect(kinds == ["message: secret plans"])
@@ -123,13 +117,11 @@ struct HeldPlaceholderUpdateDeadlineTests {
     /// carol's list arrives before the grace, naming the device and no cross-signing identity: the update is posted
     /// with its text at once, and the grace's expiry posts nothing more.
     @Test func settledListPostsTheHeldUpdateWithItsText() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await ComposedAccountUnit.make()
         let timer = Self.start(unit, time: time)
         let secrets = try await Self.holdPlaceholderUpdate(unit, time: time)
 
-        // Act
         try await unit.applyDeviceList(of: Self.carol, devices: [try DeviceId("CAROLPHONE"): secrets])
         await time.settle()
         let afterList = try await Self.kinds(unit)
@@ -138,7 +130,6 @@ struct HeldPlaceholderUpdateDeadlineTests {
         await Self.stop(timer)
         await unit.release()
 
-        // Assert
         #expect(afterList == ["message: secret plans"])
         #expect(kinds == ["message: secret plans"])
     }

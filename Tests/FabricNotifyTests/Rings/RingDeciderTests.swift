@@ -20,7 +20,6 @@ struct RingDeciderTests {
     /// expired invite, unknown age live and catch-up, a catch-up invite, and a busy account each give the stated
     /// decision; a ringable invite rings for its remaining lifetime.
     @Test func ringDeciderTable() {
-        // Arrange
         let rows: [(RingInputs, RingDecision)] = [
             (Self.ringable(), .ring(remaining: .seconds(58))),
             (Self.ringable(direction: .outgoing), .noRing(.ownCall)),
@@ -37,22 +36,17 @@ struct RingDeciderTests {
             (Self.ringable(lifetime: .seconds(600)), .ring(remaining: .seconds(118))),
         ]
 
-        // Act
         let decisions = rows.map { RingDecider.decide($0.0) }
 
-        // Assert
         #expect(decisions == rows.map(\.1))
     }
 
     /// A ring's end leaves a missed call only when nobody took the call: the caller ended it or it expired.
     @Test func onlyUnansweredEndsLeaveAMissedCall() {
-        // Arrange
         let outcomes = RingOutcome.allCases
 
-        // Act
         let missed = outcomes.filter(\.leavesMissedCall)
 
-        // Assert
         #expect(missed == [.callerEnded, .expired])
     }
 
@@ -60,33 +54,27 @@ struct RingDeciderTests {
     /// counts at most 10 s), 60 s with a negative age (clamped to zero), 60 s with an unknown age; a catch-up invite
     /// never rings.
     @Test func ringDurationIgnoresImplausibleAgeInTheDecider() {
-        // Arrange
         let implausible = Self.ringable(ageMilliseconds: 70_000)
         let negative = Self.ringable(ageMilliseconds: -300_000)
         let unknown = Self.ringable(ageMilliseconds: nil)
         let catchUp = Self.ringable(arrival: .catchUp, ageMilliseconds: 70_000)
 
-        // Act
         let decisions = [implausible, negative, unknown, catchUp].map(RingDecider.decide)
 
-        // Assert
         #expect(decisions == [.ring(remaining: .seconds(50)), .ring(remaining: .seconds(60)), .ring(remaining: .seconds(60)), .noRing(.catchUpArrival)])
     }
 
     /// A catch-up invite inside its lifetime is shown as "Call from"; an older one, or one without an age, as a
     /// missed call.
     @Test func catchUpInviteInsideItsLifetimeIsACallFrom() {
-        // Arrange
         let lifetime = Duration.seconds(60)
 
-        // Act
         let inside = RingDecider.catchUpStillWithinLifetime(
             lifetime: lifetime, age: EventAge.atReceipt(reportedMilliseconds: 20_000, window: .unobserved), sinceReceipt: .seconds(5))
         let after = RingDecider.catchUpStillWithinLifetime(
             lifetime: lifetime, age: EventAge.atReceipt(reportedMilliseconds: 50_000, window: .unobserved), sinceReceipt: .seconds(15))
         let unknown = RingDecider.catchUpStillWithinLifetime(lifetime: lifetime, age: .unknown(.notReportedByServer), sinceReceipt: .zero)
 
-        // Assert
         #expect(inside)
         #expect(!after)
         #expect(!unknown)

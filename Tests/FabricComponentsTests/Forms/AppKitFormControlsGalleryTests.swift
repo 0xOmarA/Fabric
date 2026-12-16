@@ -8,7 +8,6 @@ struct AppKitFormControlsGalleryTests {
     /// The native controls keep their measurements and treatment while focused, held or disabled.
     @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
     func controlsKeepTheirMeasuredFaces(appearance: ComponentGalleryAppearance, enabled: Bool) throws {
-        // Arrange
         let button = ContentButtonView(
             .title("Try Again", .systemFont(ofSize: 13, weight: .semibold)),
             metrics: ContentButtonMetrics(height: 24, radius: 6, padding: 12, outlineWidth: 1)
@@ -28,7 +27,6 @@ struct AppKitFormControlsGalleryTests {
         FormFeedbackStyle.refusal.install(in: feedback, mark: mark, words: words, action: button)
         let column = AppKitFormLayout.column([toggle, feedback], spacing: 12)
 
-        // Act
         button.isEnabled = enabled
         button.setHovered(true)
         button.highlight(true)
@@ -38,7 +36,6 @@ struct AppKitFormControlsGalleryTests {
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 350, height: 80), appearance: appearance) { _ in column })
         try GalleryOutput.frames.save(bitmap, as: "fabric-forms-2-controls-\(appearance)-\(enabled)")
 
-        // Assert
         #expect(toggle.intrinsicContentSize == CGSize(width: 54, height: 30))
         #expect(button.intrinsicContentSize.height == 24)
         #expect(button.faceState == (enabled ? .pressed : .rest))

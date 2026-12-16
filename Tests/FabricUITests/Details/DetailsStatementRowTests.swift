@@ -23,19 +23,16 @@ struct DetailsStatementRowTests {
     /// The identity-changed sentence of a long name takes two lines in a taller row and its field holds all of it; the
     /// one-line Verified statement keeps the 54 pt row.
     @Test func aLongStatementWrapsAndAShortOneKeepsItsLine() {
-        // Arrange
         let long = DetailsRow.staticValue(
             symbol: .exclamationmarkShield, title: L10n.detailsIdentityChanged(name: UserText("Mara Avery-Lindqvist")), value: nil)
         let short = DetailsRow.staticValue(symbol: .checkmarkSealFill, title: L10n.detailsVerified(), value: nil)
 
-        // Act
         let wrapped = Self.laidOut(long, width: 320)
         let single = Self.laidOut(short, width: 320)
         let field = wrapped.view.title
         let needed = field.sizeThatFits(CGSize(width: field.frame.width, height: .greatestFiniteMagnitude))
         let oneLine = single.view.title.frame.height
 
-        // Assert
         #expect(wrapped.view.frame.height > DetailsRowMetrics.row, "the statement row grows by its lines")
         #expect(field.frame.height >= needed.height.rounded(.up) && field.frame.height > oneLine * 1.5, "the field holds every line")
         #expect(field.frame.maxX <= wrapped.view.bounds.width - DetailsRowMetrics.rowInset, "the sentence stays inside the card's inset")

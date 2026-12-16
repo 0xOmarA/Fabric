@@ -26,7 +26,6 @@ struct NotificationPaneStateRenders {
     /// Each state, light and dark: the reading and unreadable panes, the held change with one waiting, and notifications
     /// not yet allowed.
     @Test func everyStateBeforeThePaneSettlesRenders() async throws {
-        // Arrange
         DrawnTextReader.enable()
         let folder = try DesignRenders.folder(named: "settings-notifications")
         let release = ClockFreeLatch()
@@ -46,7 +45,6 @@ struct NotificationPaneStateRenders {
             ("notifications-not-allowed", SettingsRenders.size, { SettingsPaneBody.notifications(notAllowed, actions: NoActions(), settings: $0) }),
         ]
 
-        // Act
         var outputs: [RenderOutput] = []
         var savingLines = 0
         for state in states {
@@ -63,7 +61,6 @@ struct NotificationPaneStateRenders {
             window.close()
         }
 
-        // Assert
         #expect(savingLines == 2)
         #expect(outputs.count == states.count * RenderSet.a.appearances.count)
         #expect(outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path(percentEncoded: false)) })

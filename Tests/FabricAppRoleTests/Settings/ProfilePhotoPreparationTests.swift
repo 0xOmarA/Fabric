@@ -19,19 +19,16 @@ struct ProfilePhotoPreparationTests {
     /// Asked from the main actor, the picture is rendered and staged away from the main thread, and the staged file holds
     /// a JPEG.
     @Test func photoIsPreparedAwayFromTheMainActor() async throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "photo")
         let picture = folder.appending(path: "picked.png")
         try Self.png.write(to: picture)
         let staging = ProfilePhotoStaging(staging: AccountFolder(["staging"], in: folder))
         let threads = Mutex<[Bool]>([])
 
-        // Act
         let prepared = await ProfileSettings.prepare(picture, crop: .whole, limit: nil, staging: staging, name: "intent") {
             threads.withLock { $0.append(Thread.isMainThread) }
         }
 
-        // Assert
         guard case .staged(let photo) = prepared else {
             Issue.record("the photo was not staged: \(prepared)")
             return

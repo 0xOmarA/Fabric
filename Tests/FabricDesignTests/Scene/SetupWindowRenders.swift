@@ -29,15 +29,12 @@ struct SetupWindowRenders {
     /// Every sign-in page renders light and dark at the window's size, with the column inside the space between the
     /// title bar and the footer, no glass in the window, and `inputError` drawn only on the pages that refuse input.
     @Test func everySignInStateRenders() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "setup")
         let pages = try SetupRenderPages.signIn()
 
-        // Act
         let outputs = try Self.render(pages, surface: "s22", values: SetupRenderPages.typed, into: folder)
         _ = try DesignAudits.write(outputs.map(\.output), surface: "s22-setup", context: .other, into: folder)
 
-        // Assert
         #expect(outputs.count == pages.count * 2)
         for (state, page, output) in outputs.map({ ($0.state, $0.page, $0.output) }) {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
@@ -59,16 +56,13 @@ struct SetupWindowRenders {
     /// and stage sheets (3.22.10) in their sheet windows at the sizes their pages ask for. No glass anywhere, and
     /// `inputError` only on the pages that refuse what was typed.
     @Test func stagePagesAndSheetsRender() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "setup")
         let pages = try SetupRenderPages.stages()
 
-        // Act
         let outputs = try Self.render(pages, surface: "s22", values: SetupRenderPages.typed, into: folder)
         let sheets = try await SetupSheetRenders.render(into: folder)
         _ = try DesignAudits.write(outputs.map(\.output) + sheets.map(\.output), surface: "s22-stages", context: .other, into: folder)
 
-        // Assert
         #expect(outputs.count == pages.count * 2)
         for (state, page, output) in outputs.map({ ($0.state, $0.page, $0.output) }) {
             #expect(GlassAudit.findings(in: output.sidecar).isEmpty, "\(state)")
@@ -85,15 +79,12 @@ struct SetupWindowRenders {
     /// The method pages and step 1 in the main window at its least size, 760 × 480 pt: the 400 pt column keeps its
     /// width, the page scrolls under the title bar, and nothing in it is glass.
     @Test func smallestWindowPagesRender() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "setup")
         let pages = try SetupRenderPages.smallestWindow()
         let size = DesignSize(width: 760, height: 480)
 
-        // Act
         let rendered = try Self.render(pages, surface: "s22", values: SetupRenderPages.typed, size: size, into: folder)
 
-        // Assert
         #expect(rendered.count == pages.count * 2)
         for output in rendered.map(\.output) {
             #expect(output.sidecar.render.size == size)
@@ -103,7 +94,6 @@ struct SetupWindowRenders {
 
     /// A rejected legacy code restores the original native button title in the minimum-size window.
     @Test func refusedLegacyCodeRestoresThePaintedContinueLabel() throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "setup")
         let size = DesignSize(width: 760, height: 480)
         let options = SetupRenderPages.legacy([LoginFlow(type: .token, getLoginToken: true)])
@@ -113,7 +103,6 @@ struct SetupWindowRenders {
         let submitting = SetupPages.page(for: .working(options, .signInCode), context: context)
         let refused = SetupPages.page(for: .choosing(options, .signInCodeRejected), context: context)
 
-        // Act
         var outputs: [(ready: RenderOutput, retried: RenderOutput)] = []
         for appearance in RenderSet.a.appearances {
             let controller = SetupWindowController(page: entered, appIcon: nil, options: .fixed(.standard))
@@ -129,7 +118,6 @@ struct SetupWindowRenders {
             outputs.append((ready, try WindowRenderer.render(window, RenderRequest(key: key), into: folder)))
         }
 
-        // Assert
         #expect(outputs.count == 2)
         for (ready, retried) in outputs {
             let initial = try #require(RenderedText.buttons(titled: SetupCopy.continueButton, in: ready.sidecar).first)
@@ -143,13 +131,11 @@ struct SetupWindowRenders {
 
     /// The actual first-run host stays mounted during the simulated system question and reveals the account on Done.
     @Test func firstRunNotificationAndWindowHandoffRender() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "setup")
         let presenter = HeldFirstRunPermission()
         let keyResult = HeldFirstRunRecovery()
         let size = DesignSize(width: 760, height: 480)
 
-        // Act
         let run = try await DesignScene.run(presenter: .held(presenter)) { scene in
             let session = try await scene.signIn(keepingFirstRun: true)
             let window = try #require(scene.composition.window)
@@ -219,7 +205,6 @@ struct SetupWindowRenders {
             return (securityError, keyPending, keyError, waiting, answer, final, sameWindow)
         }
 
-        // Assert
         let (securityError, keyPending, keyError, waiting, answer, final, sameWindow) = run.value
         #expect(sameWindow)
         #expect(RenderedText.contains("Security setup", in: securityError.sidecar))
@@ -240,18 +225,15 @@ struct SetupWindowRenders {
 
     /// Every first-run page renders light and dark as Slack's onboarding step: the kicker over the numbered pages.
     @Test func everyFirstRunPageRenders() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "setup")
         let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: true, hasRecovery: false)
         let pages = plan.steps.map { step in
             (Self.name(of: step), plan.page(step, recoveryKey: "EsTj 3yST y93F SLpB jJsz eAXc 2XzA ygD3 w69H fGaN TKBj jXEd"))
         }
 
-        // Act
         let outputs = try Self.render(pages, surface: "s23", into: folder)
         _ = try DesignAudits.write(outputs.map(\.output), surface: "s23-first-run", context: .other, into: folder)
 
-        // Assert
         #expect(outputs.count == plan.steps.count * 2)
         for output in outputs.map(\.output) {
             #expect(GlassAudit.findings(in: output.sidecar).isEmpty)
@@ -261,7 +243,6 @@ struct SetupWindowRenders {
 
     /// The two system handoffs in the last numbered step draw distinct primary labels.
     @Test func permissionActionsSayWhatMacOSWillAsk() throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "setup")
         let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: false, hasRecovery: false)
         let pages = [
@@ -269,10 +250,8 @@ struct SetupWindowRenders {
             ("first-run-login-items", plan.page(.loginItems)),
         ]
 
-        // Act
         let outputs = try Self.render(pages, surface: "s23", into: folder)
 
-        // Assert
         #expect(outputs.count == 4)
         for render in outputs {
             let background = render.state == "first-run-login-items"
@@ -289,13 +268,11 @@ struct SetupWindowRenders {
 
     /// The live first-run controller's skip, recovery offer, wait and retry states in both review appearances.
     @Test func firstRunTransitionsRender() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "setup")
         let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: true, hasRecovery: false)
         let skip = FirstRunController(plan: plan, appIcon: nil, options: .fixed(.standard))
         let recovery = FirstRunController(plan: plan, appIcon: nil, options: .fixed(.standard))
 
-        // Act
         skip.perform(.skipStep)
         recovery.thisMacVerified()
         let offer = recovery.page
@@ -311,7 +288,6 @@ struct SetupWindowRenders {
         ]
         let outputs = try Self.render(pages, surface: "s23", into: folder)
 
-        // Assert
         #expect(outputs.count == 10)
         for (state, page) in pages {
             let renders = outputs.filter { $0.state == state }.map(\.output)
@@ -331,14 +307,12 @@ struct SetupWindowRenders {
     /// Motion the page gains no motion at all, which `MotionAudit` passes. A second refusal of the same sentence (the page
     /// drawn again unchanged) does not shake again.
     @Test func wrongPasswordShakesOnlyWithoutReduceMotion() throws {
-        // Arrange
         let options = SetupRenderPages.legacy([LoginFlow(type: .password)])
         let typed = SetupContext(serverName: "example.org", values: [.server: "example.org", .account: "noor", .password: "secret"])
         let before = SetupPages.page(for: .choosing(options, nil), context: typed)
         let refused = SetupPages.page(for: .choosing(options, .wrongCredentials), context: typed)
         let key = try RenderKey(surface: "s22", state: "methods-wrong-password", appearance: .light, size: Self.size)
 
-        // Act
         var logs: [MotionSetting: (log: MotionLog, again: MotionStep, passwordShakes: Bool)] = [:]
         for motion in [MotionSetting.standard, .reduced] {
             let window = FixtureWindows.make(size: Self.size)
@@ -358,7 +332,6 @@ struct SetupWindowRenders {
             window.close()
         }
 
-        // Assert
         let moving = try #require(logs[.standard])
         let reduced = try #require(logs[.reduced])
         #expect(moving.passwordShakes)
@@ -374,14 +347,12 @@ struct SetupWindowRenders {
     /// A sign-in step that gives way to the next (the server page to the method page) shows the new page in one frame,
     /// every part final: no fade, no slide, with or without Reduce Motion (DECISIONS.md, Motion 1-3).
     @Test func aPageChangeHasNoMotion() throws {
-        // Arrange
         let options = SetupRenderPages.legacy([LoginFlow(type: .password)])
         let typed = SetupContext(serverName: "example.org", values: [.server: "example.org", .account: "noor"])
         let server = SetupPages.page(for: .askingServer(nil), context: typed)
         let methods = SetupPages.page(for: .choosing(options, nil), context: typed)
         var steps: [MotionStep] = []
 
-        // Act
         for motion in [MotionSetting.standard, .reduced] {
             let window = FixtureWindows.make(size: Self.size)
             let page = SetupPageView(page: server, appIcon: nil, options: .fixed(DisplayOptions(motion: motion)))
@@ -394,7 +365,6 @@ struct SetupWindowRenders {
             window.close()
         }
 
-        // Assert
         #expect(server.title != methods.title)
         #expect(steps.allSatisfy { $0.animations.isEmpty }, "\(steps.map(\.animations))")
     }

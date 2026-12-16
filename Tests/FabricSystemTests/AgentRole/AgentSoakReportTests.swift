@@ -19,14 +19,11 @@ struct AgentSoakReportTests {
     @Test
     func agentFootprintAndIdleCpuOverTenThousandEventsReport() async throws {
         let run = try await SystemScenario.with { scenario in
-            // Arrange
             let plan = SoakPlan.system(idle: .seconds(600))
 
-            // Act
             return try await AgentSoakReportRun.run(plan, scenario: scenario)
         }
 
-        // Assert
         #expect(run.footprints.count == SoakPlan.system(idle: .seconds(600)).handovers)
         try ReportRun.record(
             try ReportFigure(scenario: "agent.soakFootprint", unit: .bytes, samples: run.footprints, target: FigureTarget(.p99, limit: 40 * 1_024 * 1_024)))

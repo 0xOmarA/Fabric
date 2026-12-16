@@ -28,11 +28,9 @@ struct MentionCandidatesTests {
 
     /// The ASCII path and the Unicode path agree about word starts, delimiters and full-name prefixes.
     @Test func wordMatchingKeepsTheUnicodePrefixAndWordRules() {
-        // Arrange
         let names = ["Anna Lee", "Joe.Zed-42", "St.John Smith-Jones", "@jane_doe", "  Ana", "Łukasz Żak", "Zoë Ålund", "فاطمة حسن", "上海 • 设计"]
         let queries = ["", "a", "JOE.z", "ze", "Lee", "mith", "smith-j", "42", "@j", "doe", "ALU", "ZAK", "حس", "设计"]
 
-        // Act
         let mismatches = names.flatMap { name in
             let folded = name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             return queries.filter { query in
@@ -42,20 +40,17 @@ struct MentionCandidatesTests {
             }
         }
 
-        // Assert
         #expect(mismatches.isEmpty)
     }
 
     /// Reading the writer's own name for the first row should not decode everyone else a second time.
     @Test func readingTheWriterDoesNotScanTheRoom() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let small = try RoomId("!few:example.org")
         let members = try (0..<240).map { try UserId("@guest\($0):example.org") }
         try await store.join(small, name: "Small", members: [PresentationStore.alice])
         try await store.join(Self.room, name: "Crowd", members: members)
 
-        // Act
         let result = try await store.readers.read { snapshot throws(StoreFailure) in
             let start = snapshot.statementSteps
             let first = try MentionCandidates.ownMember(of: small, matching: "me", own: PresentationStore.me, in: snapshot)
@@ -65,7 +60,6 @@ struct MentionCandidatesTests {
         }.value
         await store.release()
 
-        // Assert
         #expect(result.0?.user == PresentationStore.me)
         #expect(result.0 == result.1)
         #expect(result.3 <= result.2 + 10)
@@ -75,21 +69,18 @@ struct MentionCandidatesTests {
     /// alpha.org; "ALU" finds Zoë Ålund alone, without case or diacritics; "kim:al" finds Kim by her user ID; "me" finds
     /// nobody, since the account's own user is never offered.
     @Test func membersMatchByNameOrUserIdWithoutCaseOrDiacriticsButNeverByServerOrSelf() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(
             Self.room, name: "Mentions",
             members: [PresentationStore.alice, try UserId("@alfred:example.org"), try UserId("@zed.ali:example.org"), PresentationStore.bob],
             state: [Self.member("@zoe:example.org", named: "Zoë Ålund"), Self.member("@kim:alpha.org", named: "Kim")])
 
-        // Act
         let al = await Self.names(matching: "al", in: store)
         let alu = await Self.names(matching: "ALU", in: store)
         let kim = await Self.names(matching: "kim:al", in: store)
         let me = await Self.names(matching: "me", in: store)
         await store.release()
 
-        // Assert
         #expect(al == ["Alfred", "Alice", "Zed.Ali", "Zoë Ålund"])
         #expect(alu == ["Zoë Ålund"])
         #expect(kim == ["Kim"])
@@ -98,25 +89,21 @@ struct MentionCandidatesTests {
 
     /// An invitation can be mentioned before the person accepts. A departed member is no longer a room suggestion.
     @Test func invitationsAreImmediatelyEligibleForRoomCompletion() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Review", state: [
             Self.member("@pending:example.org", named: "Reviewer Pending", membership: "invite"),
             Self.member("@former:example.org", named: "Reviewer Former", membership: "leave"),
         ])
 
-        // Act
         let matching = await Self.names(matching: "reviewer", in: store)
         await store.release()
 
-        // Assert
         #expect(matching == ["Reviewer Pending"])
     }
 
     /// Of sixty members, the two who spoke come first, the newest speaker before the older, then the rest by name,
     /// and the completion stops at the limit.
     @Test func recentSpeakersComeFirstThenNamesUpToTheLimit() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let members = try (0..<60).map { try UserId("@m\($0 < 10 ? "0" : "")\($0):example.org") }
         try await store.join(Self.room, name: "Crowd", members: members)
@@ -125,11 +112,9 @@ struct MentionCandidatesTests {
             TestMessage("$newer", in: Self.room, from: members[7], body: "hello", at: Self.start + 1),
         ])
 
-        // Act
         let names = await Self.names(matching: "m", in: store)
         await store.release()
 
-        // Assert
         #expect(names.count == MentionCandidates.limit)
         #expect(Array(names.prefix(4)) == ["M07", "M42", "M00", "M01"])
     }
@@ -137,28 +122,23 @@ struct MentionCandidatesTests {
     /// Two members who share a display name are both offered, each under the name alone, which the pill shows
     /// (`PersonName`, lead 2026-11-23); the candidate's user ID says which one it mentions.
     @Test func membersSharingADisplayNameAreOfferedUnderTheNameAlone() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Twins", members: [PresentationStore.alice, try UserId("@alice:other.org")])
 
-        // Act
         let names = await Self.names(matching: "ali", in: store)
         await store.release()
 
-        // Assert
         #expect(names == ["Alice", "Alice"])
     }
 
     /// The results limit applies before reading access rules and choosing servers from each room's members.
     @Test func roomLinksOnlyReadRoutingForTheVisibleResults() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let first = try RoomId("!first:example.org")
         let members = try (0..<180).map { try UserId("@guest\($0):example.org") }
         try await store.join(first, name: "Art", members: [PresentationStore.alice])
         try await store.join(Self.room, name: "Zine", members: members)
 
-        // Act
         let result = try await store.readers.read { snapshot throws(StoreFailure) in
             let start = snapshot.statementSteps
             let narrow = try MentionCandidates.rooms(matching: "ar", limit: 1, own: PresentationStore.me, in: snapshot)
@@ -168,7 +148,6 @@ struct MentionCandidatesTests {
         }.value
         await store.release()
 
-        // Assert
         #expect(result.0.first?.room == first)
         #expect(result.1 == result.0)
         #expect(result.3 <= result.2 + 10)
@@ -178,7 +157,6 @@ struct MentionCandidatesTests {
     /// finds Planning, which has no alias and links by its ID through its servers, and Plaza by its alias, which it links
     /// by; the direct room named Plato and the space named Plans are left out.
     @Test func roomsWithoutAnAliasAreOfferedByNameAndDirectRoomsAndSpacesAreNot() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let planning = try RoomId("!planning:example.org")
         let plaza = try RoomId("!plaza:example.org")
@@ -197,11 +175,9 @@ struct MentionCandidatesTests {
         ])
         try await store.syncGlobalAccountData(type: "m.direct", content: #"{"@bob:example.org":["!plato:example.org"]}"#)
 
-        // Act
         let rooms = await MentionCandidates(readers: store.readers, own: PresentationStore.me).rooms(matching: "pl", limit: 10)
         await store.release()
 
-        // Assert
         #expect(rooms.map(\.name) == ["Planning", "Plaza"])
         #expect(rooms.first?.alias == nil)
         #expect(rooms.first?.access == .closed)
@@ -213,35 +189,29 @@ struct MentionCandidatesTests {
 
     /// A typed `#name` finds only the rooms named exactly that, each linked by its canonical alias when it has one.
     @Test func roomsNamedExactlyAreFoundForTypedNames() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(try RoomId("!plaza:example.org"), name: "plaza", state: [
             ##"{"event_id":"$plaza-alias","type":"m.room.canonical_alias","state_key":"","sender":"@alice:example.org","origin_server_ts":1700000000000,"content":{"alias":"#plaza:example.org"}}"##,
         ])
         try await store.join(try RoomId("!plaza-two:example.org"), name: "plaza-two")
 
-        // Act
         let rooms = await MentionCandidates(readers: store.readers, own: PresentationStore.me).rooms(named: ["plaza", "plaz", "Plaza"])
         await store.release()
 
-        // Assert
         #expect(rooms.map(\.name) == ["plaza"])
         #expect(rooms.first?.alias == (try RoomAlias("#plaza:example.org")))
     }
 
     /// The account's own member is found by its name for the list's first row, though `members` never offers it.
     @Test func theOwnMemberIsFoundByName() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Own", members: [PresentationStore.alice])
         let candidates = MentionCandidates(readers: store.readers, own: PresentationStore.me)
 
-        // Act
         let me = await candidates.ownMember(of: Self.room, matching: "m")
         let none = await candidates.ownMember(of: Self.room, matching: "ali")
         await store.release()
 
-        // Assert
         #expect(me?.user == PresentationStore.me)
         #expect(me?.name == "Me")
         #expect(none == nil)

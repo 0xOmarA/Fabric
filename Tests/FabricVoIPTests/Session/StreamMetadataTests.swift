@@ -20,18 +20,15 @@ import Testing
     /// A camera call's invite lists its one `m.usermedia` stream with both tracks sending, and the answer to a voice
     /// invite lists its stream with the audio sending and `video_muted`, on the wire as on the signal.
     @Test func outgoingInviteAndAnswerDescribeTheirStreams() async throws {
-        // Arrange
         let caller = SessionHarness()
         let callee = SessionHarness()
         await callee.remote("m.call.invite", CallContent.invite("voice-call", party: "BOBPARTY"), in: room)
 
-        // Act
         _ = try await caller.registry.startCall(in: room, target: .user(SessionHarness.bob), media: .video, capture: Self.camera)
         await caller.advance(.milliseconds(200))
         await callee.registry.answer(in: room, capture: Self.voice)
         await callee.advance(.milliseconds(200))
 
-        // Assert
         let invite = caller.sender.last("m.call.invite")
         let answer = callee.sender.last("m.call.answer")
         #expect(Self.streams(of: invite) == [Self.userMedia(audio: .unmuted, video: .unmuted)])
@@ -47,14 +44,11 @@ import Testing
     /// A call placed by sharing prepares the screen with the microphone and describes exactly one stream, its own
     /// `fabric-screenshare` with purpose `m.screenshare`, holding both tracks.
     @Test func callPlacedBySharingDescribesOneScreenShareStream() async throws {
-        // Arrange
         let harness = SessionHarness()
 
-        // Act
         _ = try await harness.registry.startCall(in: room, target: .user(SessionHarness.bob), media: .video, capture: Self.share)
         await harness.advance(.milliseconds(200))
 
-        // Assert
         let invite = harness.sender.last("m.call.invite")
         #expect(harness.engine.requests[MediaSessionID(1)]?.capture == Self.share)
         #expect(
@@ -66,19 +60,16 @@ import Testing
     /// muted, or the screen of a call that shares none, sends nothing; the ICE restart's negotiation describes the
     /// mute state at that time.
     @Test func mutesAreSentOnceAndNegotiationsDescribeThem() async throws {
-        // Arrange
         let harness = SessionHarness()
         _ = try await self.connectedCall(harness, capture: Self.camera)
         let before = harness.sender.types
 
-        // Act
         await harness.registry.setMute(.camera, .muted, in: room)
         await harness.registry.setMute(.camera, .muted, in: room)
         await harness.registry.setMute(.screen, .muted, in: room)
         await harness.registry.networkChanged()
         await harness.advance(.milliseconds(200))
 
-        // Assert
         #expect(harness.sender.types == before + ["m.call.sdp_stream_metadata_changed", "m.call.negotiate"])
         let changed = harness.sender.last("m.call.sdp_stream_metadata_changed")
         let negotiate = harness.sender.last("m.call.negotiate")
@@ -93,17 +84,14 @@ import Testing
     /// `m.call.sdp_stream_metadata_changed` right after the answer is selected, because the invite described the
     /// screen as sending.
     @Test func muteWhileRingingIsSentAgainOnceTheAnswerIsSelected() async throws {
-        // Arrange
         let harness = SessionHarness()
         let call = try await harness.registry.startCall(in: room, target: .user(SessionHarness.bob), media: .video, capture: Self.share)
         await harness.advance(.milliseconds(200))
 
-        // Act
         await harness.registry.setMute(.screen, .muted, in: room)
         let ringing = harness.sender.types
         await harness.remote("m.call.answer", Self.answer(call.call.rawValue, party: "BOBONE", metadata: nil), in: room)
 
-        // Assert
         #expect(harness.engine.operations.contains(.setMute(MediaSessionID(1), .screen, .muted)))
         #expect(ringing == ["m.call.invite"])
         #expect(harness.sender.types == ["m.call.invite", "m.call.select_answer", "m.call.sdp_stream_metadata_changed"])
@@ -114,34 +102,28 @@ import Testing
 
     /// A mute undone before the answer leaves the invite's description true, so nothing is sent again.
     @Test func muteUndoneWhileRingingIsNotSentAgain() async throws {
-        // Arrange
         let harness = SessionHarness()
         let call = try await harness.registry.startCall(in: room, target: .user(SessionHarness.bob), media: .voice, capture: Self.voice)
         await harness.advance(.milliseconds(200))
 
-        // Act
         await harness.registry.setMute(.microphone, .muted, in: room)
         await harness.registry.setMute(.microphone, .unmuted, in: room)
         await harness.remote("m.call.answer", Self.answer(call.call.rawValue, party: "BOBONE", metadata: nil), in: room)
 
-        // Assert
         #expect(harness.sender.types == ["m.call.invite", "m.call.select_answer"])
     }
 
     /// A refused metadata change is not a signalling failure: the mute stays and the call stays connected.
     @Test func refusedMetadataChangeLeavesTheMuteAndTheCall() async throws {
-        // Arrange
         let harness = SessionHarness()
         _ = try await self.connectedCall(harness, capture: Self.camera)
         await harness.registry.setMute(.microphone, .muted, in: room)
         let change = harness.sender.last("m.call.sdp_stream_metadata_changed")
 
-        // Act
         await change.reporter.report(.transmitAttempted)
         await change.reporter.report(.failed(.refused))
         let phase = await harness.phase(in: room)
 
-        // Assert
         guard case .connected(let party, _) = phase else {
             Issue.record("expected a connected call, got \(String(describing: phase))")
             return
@@ -152,7 +134,6 @@ import Testing
     /// The peer's stream metadata is decoded on the answer, the negotiation and the metadata change, keeping an
     /// unknown purpose, and an invite without it is not described.
     @Test func answerNegotiateAndMetadataChangeCarryTheStreams() throws {
-        // Arrange
         let metadata: JSONValue = [
             "cam": ["purpose": "m.usermedia", "video_muted": true],
             "odd": ["purpose": "org.example.hologram"],
@@ -162,13 +143,11 @@ import Testing
             DescribedStream(id: MediaStreamID("odd"), purpose: .unknown("org.example.hologram"), audio: .unmuted, video: .unmuted),
         ])
 
-        // Act
         let answer = Signals.decode("m.call.answer", Self.answer("c1", party: "BOBONE", metadata: metadata), from: SessionHarness.bob)
         let negotiate = Signals.decode("m.call.negotiate", Self.negotiate("c1", party: "BOBONE", type: "offer", metadata: metadata), from: SessionHarness.bob)
         let changed = Signals.decode("m.call.sdp_stream_metadata_changed", Self.changed("c1", party: "BOBONE", metadata: metadata), from: SessionHarness.bob)
         let invite = Signals.decode("m.call.invite", CallContent.invite("c1", party: "BOBONE"), from: SessionHarness.bob)
 
-        // Assert
         guard case .answer(let answered) = answer.kind, case .negotiate(let negotiated) = negotiate.kind,
             case .streamMetadataChanged(let streams) = changed.kind, case .invite(let invited) = invite.kind
         else {
@@ -184,7 +163,6 @@ import Testing
     /// The callee hands the invite's description to the engine before the offer is applied, and a metadata change of
     /// the caller's party redescribes the streams; one from another party or this device's own echo changes nothing.
     @Test func calleeFollowsOnlyTheCallersDescription() async throws {
-        // Arrange
         let harness = SessionHarness()
         let first: JSONValue = ["s1": ["purpose": "m.screenshare"]]
         let second: JSONValue = ["s1": ["purpose": "m.screenshare", "video_muted": true]]
@@ -193,14 +171,12 @@ import Testing
         await harness.advance(.milliseconds(200))
         let ownParty = try #require(await harness.registry.sessions().first?.party)
 
-        // Act
         await harness.remote("m.call.sdp_stream_metadata_changed", Self.changed("c1", party: "BOBOTHER", metadata: [:]), in: room)
         await harness.remote(
             "m.call.sdp_stream_metadata_changed", Self.changed("c1", party: ownParty.rawValue, metadata: [:]), from: SessionHarness.alice,
             in: room)
         await harness.remote("m.call.sdp_stream_metadata_changed", Self.changed("c1", party: "BOBPARTY", metadata: second), in: room)
 
-        // Assert
         let media = MediaSessionID(1)
         let described = harness.engine.operations.compactMap { operation -> RemoteStreamDescription? in
             guard case .describeRemote(media, let description) = operation else {
@@ -227,19 +203,16 @@ import Testing
     /// An answer without metadata fixes the single-stream rule for the whole call: the engine is told so before the
     /// answer is applied, and a later negotiation or metadata change that carries metadata does not lift it.
     @Test func answerWithoutMetadataFixesNotDescribedForTheCall() async throws {
-        // Arrange
         let harness = SessionHarness()
         let call = try await harness.registry.startCall(in: room, target: .user(SessionHarness.bob), media: .video, capture: Self.camera)
         await harness.advance(.milliseconds(200))
         let described: JSONValue = ["s1": ["purpose": "m.usermedia"]]
 
-        // Act
         await harness.remote("m.call.answer", Self.answer(call.call.rawValue, party: "BOBONE", metadata: nil), in: room)
         await harness.remote(
             "m.call.negotiate", Self.negotiate(call.call.rawValue, party: "BOBONE", type: "offer", metadata: described), in: room)
         await harness.remote("m.call.sdp_stream_metadata_changed", Self.changed(call.call.rawValue, party: "BOBONE", metadata: described), in: room)
 
-        // Assert
         let media = MediaSessionID(1)
         let tail = harness.engine.operations.drop(while: { $0 != .describeRemote(media, .notDescribed) })
         #expect(Array(tail.prefix(2)) == [.describeRemote(media, .notDescribed), .accept(media)])
@@ -250,15 +223,12 @@ import Testing
     /// A capture that fails before the invite is sent ends the call as a media failure and sends nothing at all, not
     /// even a hangup, because no event of the call exists yet.
     @Test func captureFailureBeforeTheInviteSendsNothing() async throws {
-        // Arrange
         let harness = SessionHarness()
         harness.engine.failNext(.permissionDenied(.screen))
 
-        // Act
         let call = try await harness.registry.startCall(in: room, target: .user(SessionHarness.bob), media: .video, capture: Self.share)
         let outcome = await harness.registry.outcome(of: call)
 
-        // Assert
         #expect(outcome == .mediaFailed(.permissionDenied(.screen)))
         #expect(harness.sender.submissions.isEmpty)
     }

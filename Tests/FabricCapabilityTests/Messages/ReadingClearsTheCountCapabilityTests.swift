@@ -20,7 +20,6 @@ struct ReadingClearsTheCountCapabilityTests {
     @Test(arguments: HomeserverKind.allCases)
     func readingAConversationWhoseNewestEventsAreActivityLinesClearsItsCount(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let carol = try await scenario.server.counterpart(prefix: "carol")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -40,7 +39,6 @@ struct ReadingClearsTheCountCapabilityTests {
             }
             let before = Self.badge(of: room, in: app)
 
-            // Act
             try await app.open(room)
             try await app.attend()
             try await app.settle("Bob's message shown in Plans") { (try? app.shownItem(message)) != nil }
@@ -49,7 +47,6 @@ struct ReadingClearsTheCountCapabilityTests {
                 (try? await scenario.server.served(room, as: bob.account).receipts.contains { $0.user == alice.userID }) == true
             })
 
-            // Assert
             #expect(before.map { $0 != .none } == true, "\(String(describing: before))")
             #expect(Self.badge(of: room, in: app) == RoomBadge.none)
         }
@@ -63,7 +60,6 @@ struct ReadingClearsTheCountCapabilityTests {
     @Test(arguments: HomeserverKind.allCases)
     func aReplyInAThreadAliceDoesNotFollowLeavesTheConversationReadOnceItsMainTimelineIsRead(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let carol = try await scenario.server.counterpart(prefix: "carol")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -82,14 +78,12 @@ struct ReadingClearsTheCountCapabilityTests {
             try await app.settle("Plans counted unread") { Self.badge(of: room, in: app).map { $0 != .none && $0 != .notCounted } == true }
             let before = Self.badge(of: room, in: app)
 
-            // Act
             try await app.open(room)
             try await app.attend()
             try await app.settle("Bob's message shown with its replies bar") { ThreadUnreadCapabilityTests.barMark(of: message, in: app) != nil }
             try await app.settle("Plans read in the sidebar") { Self.badge(of: room, in: app) == RoomBadge.none }
             let bar = try ThreadUnreadCapabilityTests.repliesBar(of: message, in: app)
 
-            // Assert
             #expect(before.map { $0 != .none } == true, "\(String(describing: before))")
             #expect(Self.badge(of: room, in: app) == RoomBadge.none)
             #expect(bar?.unread == .read && bar?.countText == "1 reply", "\(String(describing: bar?.countText)) for \(reply)")
@@ -101,7 +95,6 @@ struct ReadingClearsTheCountCapabilityTests {
     @Test(arguments: HomeserverKind.allCases)
     func aReplyInAThreadAliceFollowsShowsOnItsBarAndNotInTheCount(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let carol = try await scenario.server.counterpart(prefix: "carol")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -119,7 +112,6 @@ struct ReadingClearsTheCountCapabilityTests {
             let lunch = try await bob.sendText("Lunch at noon", to: room)
             try await app.settle("Plans counted unread") { Self.badge(of: room, in: app).map { $0 != .none && $0 != .notCounted } == true }
 
-            // Act
             try await app.open(room)
             try await app.attend()
             try await app.settle("the replies bar saying the reply is new") { ThreadUnreadCapabilityTests.barMark(of: root, in: app) == .unread(1) }
@@ -134,7 +126,6 @@ struct ReadingClearsTheCountCapabilityTests {
             try await app.settle("Carol's reply in the thread card") { (try? app.shownThreadItem(reply)) != nil }
             try await app.settle("the replies bar read") { ThreadUnreadCapabilityTests.barMark(of: root, in: app) == .read }
 
-            // Assert
             #expect(afterMain == RoomBadge.none, "\(String(describing: afterMain))")
             #expect(barWords == "1 new reply")
             #expect(Self.badge(of: room, in: app) == RoomBadge.none)
@@ -148,7 +139,6 @@ struct ReadingClearsTheCountCapabilityTests {
     @Test(arguments: HomeserverKind.allCases)
     func aReactionThisMacCannotDecryptDoesNotKeepTheCount(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let lobby = try await bob.createRoom(named: "Lobby", members: [alice])
@@ -168,14 +158,12 @@ struct ReadingClearsTheCountCapabilityTests {
             try await app.settle("Plans counted unread") { Self.badge(of: room, in: app).map { $0 != .none && $0 != .notCounted } == true }
             let before = Self.badge(of: room, in: app)
 
-            // Act
             try await app.open(room)
             try await app.attend()
             try await app.settle("Bob's message shown in Plans") { (try? app.shownItem(message)) != nil }
             try await app.settle("Plans read in the sidebar") { Self.badge(of: room, in: app) == RoomBadge.none }
             let reactionRow = try? app.shownItem(reaction)
 
-            // Assert
             #expect(before.map { $0 != .none } == true, "\(String(describing: before))")
             #expect(Self.badge(of: room, in: app) == RoomBadge.none)
             #expect(reactionRow == nil, "the reaction this Mac cannot decrypt is shown: \(String(describing: reactionRow))")

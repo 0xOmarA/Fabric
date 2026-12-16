@@ -17,11 +17,9 @@ struct DeviceBootstrapTests {
     /// live intent instead of starting another; once the condition holds the item is done and stays done; items
     /// without a driver stay pending as reported elsewhere.
     @Test func evaluationStartsOnceKeepsLiveWorkAndMarksDone() async throws {
-        // Arrange
         let fixture = try await BootstrapFixture.make()
         let driver = fixture.driver(.retiredSessionsOffered)
 
-        // Act
         let first = try await fixture.evaluate([driver])
         let second = try await fixture.evaluate([driver])
         driver.meet()
@@ -29,7 +27,6 @@ struct DeviceBootstrapTests {
         driver.unmeet()
         let fourth = try await fixture.evaluate([driver])
 
-        // Assert
         guard case .inProgress(let started) = first[.retiredSessionsOffered] else {
             Issue.record("no work was started: \(first[.retiredSessionsOffered])")
             return
@@ -44,7 +41,6 @@ struct DeviceBootstrapTests {
 
     /// An item whose recorded intent failed (or was cancelled) is started again, with the new intent recorded.
     @Test func failedWorkIsStartedAgain() async throws {
-        // Arrange
         let fixture = try await BootstrapFixture.make()
         let driver = fixture.driver(.retiredSessionsOffered)
         guard case .inProgress(let first) = try await fixture.evaluate([driver])[.retiredSessionsOffered] else {
@@ -53,10 +49,8 @@ struct DeviceBootstrapTests {
         }
         try await fixture.fail(first)
 
-        // Act
         let again = try await fixture.evaluate([driver])
 
-        // Assert
         guard case .inProgress(let second) = again[.retiredSessionsOffered] else {
             Issue.record("the failed work was not started again: \(again[.retiredSessionsOffered])")
             return
@@ -67,18 +61,15 @@ struct DeviceBootstrapTests {
 
     /// A declined item is never evaluated again, and an item waiting for the user records no intent.
     @Test func declinedItemsStayDeclinedAndPromptsRecordNoIntent() async throws {
-        // Arrange
         let fixture = try await BootstrapFixture.make()
         let declined = fixture.driver(.backupDecided)
         let prompt = RetiredSessionsDriver(offering: [try DeviceId("OLDDEVICE")])
         _ = try await fixture.evaluate([declined, prompt])
         try await fixture.store { txn throws(StoreFailure) in try DeviceBootstrap.record(.backupDecided, as: .declined, in: &txn) }
 
-        // Act
         let checklist = try await fixture.evaluate([declined, prompt])
         let rows = try await fixture.rows()
 
-        // Assert
         #expect(checklist[.backupDecided] == .declined)
         #expect(checklist[.retiredSessionsOffered] == .awaitingUser)
         #expect(declined.starts == 1)
@@ -88,13 +79,10 @@ struct DeviceBootstrapTests {
 
     /// With no retired device to offer, the retired-sessions item is done at once.
     @Test func noRetiredDeviceToOfferIsDoneAtOnce() async throws {
-        // Arrange
         let fixture = try await BootstrapFixture.make()
 
-        // Act
         let checklist = try await fixture.evaluate([RetiredSessionsDriver(offering: [])])
 
-        // Assert
         #expect(checklist[.retiredSessionsOffered] == .done)
     }
 }

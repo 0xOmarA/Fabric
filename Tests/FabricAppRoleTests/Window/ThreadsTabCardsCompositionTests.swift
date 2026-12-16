@@ -36,10 +36,8 @@ struct ThreadsTabCardsCompositionTests {
     /// first rows, no row is repeated, and every message row draws its message's words. The New lines of the replies
     /// nobody read yet are `theNewLineStandsAboveTheUnreadReplyUntilTheThreadIsRead`'s, so this leaves them out.
     @Test func cardsShowTheRootAndTwoRecentRepliesAsTheConversationsRows() async throws {
-        // Arrange
         let open = try await Self.launch()
 
-        // Act
         let list = try await Self.showThreadsTab(open)
         let parts = list.rows.map(Self.describe).filter { $0 != "new" }
         let views = list.rows.indices.compactMap { index -> String? in
@@ -59,7 +57,6 @@ struct ThreadsTabCardsCompositionTests {
         let statistics = list.statistics
         await open.close()
 
-        // Assert
         #expect(
             parts == [
                 "head newer", "top newer", "row $newer:fabric.test", "row $newer-1:fabric.test", "reply newer", "bottom newer", "gap newer",
@@ -75,11 +72,9 @@ struct ThreadsTabCardsCompositionTests {
     /// the thread's people, said to VoiceOver as one static text through the row's press target (the row view itself no
     /// element); and its root comes without the replies bar, the card being the thread.
     @Test func eachCardHasItsHeadAndItsRootHasNoRepliesBar() async throws {
-        // Arrange
         let open = try await Self.launch()
         let list = try await Self.showThreadsTab(open)
 
-        // Act
         let head = try #require(list.rows.firstIndex { $0.id.root == Self.older && $0.id.place == .head })
         let headView = list.table.rowView(atRow: head, makeIfNecessary: true)
         let target = headView?.subviews.compactMap { $0 as? RowPressTarget }.first { !$0.isHidden }
@@ -92,7 +87,6 @@ struct ThreadsTabCardsCompositionTests {
         let title = open.window.header.content?.name ?? ""
         await open.close()
 
-        // Assert
         guard case .head(let people, let withYou, _) = part else {
             Issue.record("the row above the older card's top is \(part), not its head")
             return
@@ -112,14 +106,12 @@ struct ThreadsTabCardsCompositionTests {
     /// sent this moment says "Just now", and two minutes later "2 minutes ago" with no new read (the minute tick). The row's
     /// tooltip keeps the full date and time from the event's timestamp.
     @Test func aCardsTimesSayHowLongAgoAndMoveWithTheClock() async throws {
-        // Arrange
         let open = try await Self.launch()
         let list = try await Self.showThreadsTab(open)
         let rootTime = Self.time(of: Self.older, in: list)
         let reply = try EventId("$older-3:fabric.test")
         let now = open.scene.time.mac.now().milliseconds
 
-        // Act
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.replySync(at: now))
         await open.scene.settle { Self.time(of: reply, in: list) != nil }
         let fresh = Self.time(of: reply, in: list)
@@ -131,7 +123,6 @@ struct ThreadsTabCardsCompositionTests {
         let later = Self.time(of: reply, in: list)
         await open.close()
 
-        // Assert
         #expect(rootTime?.contains("2023") == true && rootTime?.contains(" at ") == true, "\(String(describing: rootTime))")
         #expect(fresh == L10n.threadCardTimeJustNow(), "\(String(describing: fresh))")
         #expect(later == "2 minutes ago", "\(String(describing: later))")
@@ -140,11 +131,9 @@ struct ThreadsTabCardsCompositionTests {
     /// A thread whose root was deleted keeps its card, the root drawn as Slack's (`threads/030`): the conversation's
     /// tombstone row [C40], its trash tile where the avatar goes and "This message was deleted.", the replies under it.
     @Test func aDeletedRootShowsAsSlacksTombstoneInItsCard() async throws {
-        // Arrange
         let open = try await Self.launch()
         let list = try await Self.showThreadsTab(open)
 
-        // Act
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.redactionSync)
         await open.scene.settle {
             list.rows.contains { row in row.item.map { if case .redacted = $0.content { true } else { false } } ?? false }
@@ -157,7 +146,6 @@ struct ThreadsTabCardsCompositionTests {
         let parts = list.rows.filter { $0.id.root == Self.older }.map(Self.describe)
         await open.close()
 
-        // Assert
         #expect(words.contains(L10n.timelineRedacted()), "\(words)")
         #expect(trash)
         #expect(parts.contains("row $older-2:fabric.test"), "\(parts)")
@@ -168,7 +156,6 @@ struct ThreadsTabCardsCompositionTests {
     /// and stayed at its place on the screen (within a hundredth of a point: under any screen's pixel, over the
     /// floating-point remainder of a scroll origin); the table was never reloaded.
     @Test func aReplyArrivingKeepsEveryOtherRowStillUpdateByUpdate() async throws {
-        // Arrange
         let open = try await Self.launch()
         let list = try await Self.showThreadsTab(open)
         let before = Self.shot(of: list)
@@ -176,14 +163,12 @@ struct ThreadsTabCardsCompositionTests {
         list.didApply = { shots.append(Self.shot(of: list)) }
         let reloads = list.statistics.reloads
 
-        // Act
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.newReplySync)
         await open.scene.settle { list.rows.contains { $0.item?.id == .item(.event(try! EventId("$older-3:fabric.test"))) } }
         let after = list.rows.map(Self.describe)
         let reloadsAfter = list.statistics.reloads
         await open.close()
 
-        // Assert
         #expect(after.first == "head older", "\(after)")
         #expect(after.contains("row $older-2:fabric.test"))
         #expect(after.contains("row $older-3:fabric.test"))
@@ -207,7 +192,6 @@ struct ThreadsTabCardsCompositionTests {
 
     /// The arrow keys (row selection) move over the rows and open no thread; "Show 1 more reply" opens the thread card.
     @Test func arrowKeysOpenNoThreadAndShowMoreRepliesOpensIt() async throws {
-        // Arrange
         let open = try await Self.launch()
         let list = try await Self.showThreadsTab(open)
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.newReplySync)
@@ -216,7 +200,6 @@ struct ThreadsTabCardsCompositionTests {
         let replyRow = try #require(list.rows.firstIndex { $0.item?.id == .item(.event(try! EventId("$newer-1:fabric.test"))) })
         let moreRow = try #require(list.rows.firstIndex { if case .more = $0.part { true } else { false } })
 
-        // Act
         await open.scene.settled { list.table.selectRowIndexes(IndexSet(integer: rootRow), byExtendingSelection: false) }
         await open.scene.settled { list.table.selectRowIndexes(IndexSet(integer: replyRow), byExtendingSelection: false) }
         _ = await open.scene.rest()
@@ -226,7 +209,6 @@ struct ThreadsTabCardsCompositionTests {
         let opened = Self.cardIsOpen(open, root: Self.older)
         await open.close()
 
-        // Assert
         #expect(!openedBySelection)
         #expect(opened)
     }
@@ -236,14 +218,12 @@ struct ThreadsTabCardsCompositionTests {
     /// thread (the user's receipt for it) takes the line away; looking at the tab marks nothing read.
     /// Under the New line the unread replies carry Slack's pale blue tint (`threads/031`), which goes with the line.
     @Test func theNewLineStandsAboveTheUnreadReplyUntilTheThreadIsRead() async throws {
-        // Arrange
         let open = try await Self.launch()
         let list = try await Self.showThreadsTab(open)
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.receiptSync(batch: "s-read", at: "$older-2", thread: Self.older, and: ("$newer-1", Self.newer)))
         await open.scene.settle { !list.rows.contains(where: Self.isNewLine) }
         let readBefore = list.rows.map(Self.describe)
 
-        // Act
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.newReplySync)
         await open.scene.settle { list.rows.contains(where: Self.isNewLine) }
         _ = await open.scene.rest()
@@ -255,7 +235,6 @@ struct ThreadsTabCardsCompositionTests {
         let tintedAfterReading = list.unreadSpans
         await open.close()
 
-        // Assert
         #expect(!readBefore.contains("new"), "\(readBefore)")
         #expect(
             unread == [
@@ -270,12 +249,10 @@ struct ThreadsTabCardsCompositionTests {
     /// While the first read is under way the tab draws nothing for 150 ms, then skeleton cards (C38), which go when the
     /// read lands; a first read that lands sooner never shows them, so the cards never follow a flash of skeletons.
     @Test func skeletonCardsShowOnlyAfter150MillisecondsOfLoading() async throws {
-        // Arrange
         let open = try await Self.launch()
         let list = try await Self.showThreadsTab(open)
         let skeletonsOfTheFirstRead = list.statistics.skeletons
 
-        // Act
         list.showLoading(true)
         await open.scene.time.advance(by: .milliseconds(149))
         let at149 = list.skeleton != nil
@@ -287,7 +264,6 @@ struct ThreadsTabCardsCompositionTests {
         let afterLoading = list.skeleton != nil
         await open.close()
 
-        // Assert
         #expect(skeletonsOfTheFirstRead == 0)
         #expect(!at149)
         #expect(at150)

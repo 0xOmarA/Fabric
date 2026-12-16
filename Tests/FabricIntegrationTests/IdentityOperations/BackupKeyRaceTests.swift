@@ -21,7 +21,6 @@ extension IdentityOperationTests {
     @Test
     func aRepairNeverWritesItsBackupKeyOverOneWrittenSinceItsDecision() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
             _ = try await scenario.enableBackup(identity)
             let keyId = try #require(try await scenario.checker.check(keys: [identity.keyBase64]).defaultKey)
@@ -37,11 +36,9 @@ extension IdentityOperationTests {
                     ["name": "m.megolm_backup.v1", "key_id": .string(keyId), "key": .string(identity.keyBase64), "secret": .string(created.privateKey)])
             }
 
-            // Act
             let stored = try await scenario.journal(PreparedIdentityOperation.reencryptUnderDefault(unlocked), on: device)
             let report = try await scenario.checker.check(keys: [identity.keyBase64])
 
-            // Assert
             let created = try #require(other.first)
             #expect(stored.status == .ended(.succeeded))
             #expect(report.problems == [])
@@ -57,7 +54,6 @@ extension IdentityOperationTests {
     @Test
     func aRecoveryKeyChangeNeverRemovesABackupKeyWrittenSinceItsDecision() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
             _ = try await scenario.enableBackup(identity)
             let oldKeyId = try #require(try await scenario.checker.check(keys: [identity.keyBase64]).defaultKey)
@@ -73,12 +69,10 @@ extension IdentityOperationTests {
                     ["name": "m.megolm_backup.v1", "key_id": .string(oldKeyId), "key": .string(identity.keyBase64), "secret": .string(created.privateKey)])
             }
 
-            // Act
             let changed = try await scenario.journal(change, on: device)
             let report = try await scenario.checker.check(keys: [newKey])
             let underOld = try await scenario.checker.opened(by: identity.keyBase64)
 
-            // Assert
             let created = try #require(other.first)
             #expect(changed.status == .ended(.succeeded))
             #expect(report.keyIds["m.megolm_backup.v1"] == [oldKeyId])
@@ -96,7 +90,6 @@ extension IdentityOperationTests {
     @Test
     func aRecoveryKeyChangeThatFindsANewBackupKeyLateRemovesItsOwnCopy() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
             _ = try await scenario.enableBackup(identity)
             let oldKeyId = try #require(try await scenario.checker.check(keys: [identity.keyBase64]).defaultKey)
@@ -112,12 +105,10 @@ extension IdentityOperationTests {
                     ["name": "m.megolm_backup.v1", "key_id": .string(oldKeyId), "key": .string(identity.keyBase64), "secret": .string(created.privateKey)])
             }
 
-            // Act
             let changed = try await scenario.journal(change, on: device)
             let report = try await scenario.checker.check(keys: [newKey])
             let underOld = try await scenario.checker.opened(by: identity.keyBase64)
 
-            // Assert
             #expect(device.sender.hookFailures == [])
             #expect(changed.status == .ended(.succeeded))
             let created = try #require(other.first)

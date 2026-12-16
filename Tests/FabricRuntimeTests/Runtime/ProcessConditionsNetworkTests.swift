@@ -14,7 +14,6 @@ struct ProcessConditionsNetworkTests {
     /// change, the same one again is nothing; a loss and a return are path changes, the return not a network change
     /// though its interface differs; a wake is a wake.
     @Test func aNewPrimaryInterfaceWhileSatisfiedIsANetworkChange() async {
-        // Arrange
         let time = ManualTimeSource()
         let conditions = ProcessConditions()
         let heard = Heard()
@@ -23,7 +22,6 @@ struct ProcessConditionsNetworkTests {
         let en0 = PrimaryInterface(name: "en0")
         let utun3 = PrimaryInterface(name: "utun3")
 
-        // Act
         for event: SystemEvent in [.path(.satisfied(en0)), .path(.satisfied(utun3)), .path(.satisfied(utun3)), .path(.unsatisfied), .path(.satisfied(en0)), .didWake] {
             conditions.record(event)
         }
@@ -31,7 +29,6 @@ struct ProcessConditionsNetworkTests {
         listening.cancel()
         await listening.value
 
-        // Assert
         #expect(heard.all == [.networkChanged, .path(.unsatisfied), .path(.satisfied), .wake])
     }
 }

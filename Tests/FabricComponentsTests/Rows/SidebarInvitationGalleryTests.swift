@@ -8,7 +8,6 @@ struct SidebarInvitationGalleryTests {
     /// The narrow row and the default row both put the name before a long address.
     @Test(arguments: ComponentGalleryAppearance.allCases, [200, 260])
     func longInviterLeavesRoomForTheRoomName(appearance: ComponentGalleryAppearance, rowWidth: Int) throws {
-        // Arrange
         let room = NSTextField(labelWithString: "Invitation to the table")
         let inviter = NSTextField(labelWithString: "@very-long-inviter-identity:community.example.org")
         room.font = .systemFont(ofSize: 14, weight: .semibold)
@@ -26,7 +25,6 @@ struct SidebarInvitationGalleryTests {
         let gap: CGFloat = 6
         let available = size.width - textStart - trailingWidth
 
-        // Act
         let widths = SidebarInvitationText(name: naturalTitle, inviter: naturalAddress, gap: gap, available: available)
         let view = NSView(frame: CGRect(origin: .zero, size: size))
         room.frame = CGRect(x: textStart, y: 6, width: widths.nameWidth, height: room.frame.height)
@@ -36,7 +34,6 @@ struct SidebarInvitationGalleryTests {
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in view })
         try GalleryOutput.rows.save(bitmap, as: "invitation-\(rowWidth)-\(appearance)")
 
-        // Assert
         #expect(bitmap.pixelsWide >= rowWidth)
         #expect(room.frame.width >= min(naturalTitle, rowWidth == 260 ? 140 : 92))
         #expect(inviter.frame.width > 0 && inviter.frame.width < naturalAddress)
@@ -48,7 +45,6 @@ struct SidebarInvitationGalleryTests {
     /// address, and the invitation dot keeps clear of the address at the narrowest and the default width (C-140).
     @Test(arguments: ComponentGalleryAppearance.allCases, [200, 260])
     func twoInvitationsFromOneInviterShowTheirRoomNames(appearance: ComponentGalleryAppearance, rowWidth: Int) throws {
-        // Arrange
         let titles = ["Reading circle notes", "Reading group archive"]
         let address = "@alexandra.konstantinopoulou:community.example.org"
         let rowHeight: CGFloat = 28
@@ -63,7 +59,6 @@ struct SidebarInvitationGalleryTests {
         let view = ActivityCardField(fill: dark ? NSColor(white: 0.13, alpha: 1) : NSColor(white: 0.98, alpha: 1))
         view.frame = CGRect(origin: .zero, size: size)
 
-        // Act
         var rows: [(room: NSTextField, inviter: NSTextField, dot: NSView, natural: CGFloat)] = []
         for (index, title) in titles.enumerated() {
             let room = NSTextField(labelWithString: title)
@@ -92,7 +87,6 @@ struct SidebarInvitationGalleryTests {
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in view })
         try GalleryOutput.rows.save(bitmap, as: "invitations-one-inviter-\(rowWidth)-\(appearance)")
 
-        // Assert
         let floor: CGFloat = rowWidth == 260 ? 140 : 92
         #expect(rows.allSatisfy { $0.room.frame.width >= min($0.natural, floor) })
         #expect(rows.allSatisfy { $0.inviter.frame.width > 0 && $0.inviter.frame.maxX <= $0.dot.frame.minX - gap })
@@ -100,26 +94,20 @@ struct SidebarInvitationGalleryTests {
 
     /// A nearly fitting title may use a few more points when there is room for the shortened address.
     @Test func nearbyTitleKeepsItsLastWord() {
-        // Arrange
         let available: CGFloat = 176
 
-        // Act
         let parts = SidebarInvitationText(name: 151, inviter: 220, gap: 6, available: available)
 
-        // Assert
         #expect(parts.nameWidth == 151 && parts.inviterWidth == 19)
         #expect(parts.isTruncated)
     }
 
     /// Short strings keep their measured widths when both can fit.
     @Test func shortInvitationKeepsItsNaturalWidths() {
-        // Arrange
         let width: CGFloat = 200
 
-        // Act
         let parts = SidebarInvitationText(name: 74, inviter: 81, gap: 6, available: width)
 
-        // Assert
         #expect(parts.nameWidth == 74 && parts.inviterWidth == 81)
         #expect(!parts.isTruncated)
     }

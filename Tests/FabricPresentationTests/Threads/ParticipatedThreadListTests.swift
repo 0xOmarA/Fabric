@@ -21,7 +21,6 @@ struct ParticipatedThreadListTests {
     /// and alice's thread in Design, which only bob answered: the page lists the account's two, newest reply first, each
     /// with its room and that room's name.
     @Test func threadsTheAccountTookPartInListAcrossRoomsNewestFirst() async throws {
-        // Arrange
         let store = try await Self.store()
         try await store.sync([
             TestMessage("$mine", in: Self.design, from: PresentationStore.me, body: "my question", at: 1_700_000_100_000),
@@ -34,11 +33,9 @@ struct ParticipatedThreadListTests {
         let frames = TestFrames()
         let threads = Self.model(over: store, frames: frames)
 
-        // Act
         await frames.run { threads.statistics.applications == 1 }
         let items = IgnoredThreadListTests.items(of: threads)
 
-        // Assert
         #expect(items.map(\.id.rawValue) == ["$theirs", "$mine"])
         #expect(items.map(\.room) == [Self.ops, Self.design])
         #expect(items.map { Self.name(of: $0) } == ["Ops", "Design"])
@@ -49,7 +46,6 @@ struct ParticipatedThreadListTests {
     /// The account answers its older thread in the other room: the list, which follows every room, re-reads and shows
     /// that thread first.
     @Test func aReplyInAnyRoomMovesItsThreadToTheTop() async throws {
-        // Arrange
         let store = try await Self.store()
         try await store.sync([
             TestMessage("$first", in: Self.design, from: PresentationStore.me, body: "first", at: 1_700_000_100_000),
@@ -62,12 +58,10 @@ struct ParticipatedThreadListTests {
         await frames.run { threads.statistics.applications == 1 }
         let before = IgnoredThreadListTests.items(of: threads).map(\.id.rawValue)
 
-        // Act
         try await store.sync([Self.reply("$first-me", to: "$first", in: Self.design, from: PresentationStore.me, at: 1_700_000_400_000)])
         await frames.run { threads.statistics.applications == 2 }
         let after = IgnoredThreadListTests.items(of: threads)
 
-        // Assert
         #expect(before == ["$second", "$first"])
         #expect(after.map(\.id.rawValue) == ["$first", "$second"])
         #expect(after.first?.latest.rawValue == "$first-me")

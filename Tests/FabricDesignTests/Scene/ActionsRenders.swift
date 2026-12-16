@@ -33,14 +33,12 @@ struct ActionsRenders {
     /// on the card's own fill, as the popover draws it.
     /// Mistake: an empty sentence, or the two causes worded alike.
     @Test func whyPopoverRendersEachFix() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "actions-why")
         let cases: [(String, UndecryptableReason, UndecryptableRemedies)] = [
             ("why-restore", .sentBeforeThisDevice, UndecryptableRemedies(thisMac: .verified, keyStorage: true)),
             ("why-not-received", .keyNotYetReceived, UndecryptableRemedies(thisMac: .unverified, keyStorage: false, noKeyStorage: true)),
         ]
 
-        // Act
         let run = try await DesignScene.run { scene in
             var outputs: [RenderOutput] = []
             var sentences: [String] = []
@@ -71,7 +69,6 @@ struct ActionsRenders {
             return (outputs, sentences)
         }
 
-        // Assert
         let (outputs, sentences) = run.value
         #expect(outputs.count == 4)
         #expect(sentences.allSatisfy { !$0.isEmpty } && Set(sentences).count == 2, "\(sentences)")
@@ -84,10 +81,8 @@ struct ActionsRenders {
     /// Reply in Thread, Forward, Reply and More on a solid floating bar. The
     /// thread card's sidecar shows the open root's 3 pt bar at its row's leading edge in `threadRootBar`.
     @Test func actionsRenderReactionsRepliesHoverBarAndThreadCard() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "actions")
 
-        // Act
         let run = try await DesignScene.run(seeding: Self.parts) { scene, corpus in
             let session = corpus.session
             let manifest = corpus.manifest
@@ -203,7 +198,6 @@ struct ActionsRenders {
             return ActionsRun(outputs: outputs, threadRows: threadRows, storedRecentEmoji: stored)
         }
 
-        // Assert
         #expect(run.value.outputs.count == 16)
         #expect(run.value.threadRows >= 5)
         let stored = run.value.storedRecentEmoji

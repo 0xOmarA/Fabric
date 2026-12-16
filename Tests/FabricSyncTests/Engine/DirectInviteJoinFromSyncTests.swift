@@ -22,7 +22,6 @@ struct DirectInviteJoinFromSyncTests {
     /// The invite, then the join another client made: the join's commit queues exactly one `m.direct` addition of the
     /// room under Bob, and the user is joined.
     @Test func streamDeliveredJoinOfDirectInviteQueuesOneDirectListing() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(Self.invite(nextBatch: "s1")))
         local.server.answer(since: "s1", with: .body(Self.join(nextBatch: "s2")))
@@ -35,7 +34,6 @@ struct DirectInviteJoinFromSyncTests {
         let document = SharedDocumentKey.globalAccountData(try EventType("m.direct"))
         let facts = RoomFacts(account: LocalEngine.me)
 
-        // Act
         let run = time.activity.throwingRoot("sync.engine") { try await engine.run() }
         await time.settle()
         stop.request(.terminating)
@@ -44,7 +42,6 @@ struct DirectInviteJoinFromSyncTests {
         let membership = try await local.read { snapshot throws(StoreFailure) in try facts.ownMembership(of: room, in: snapshot) }
         let sinces = local.server.requests.map { $0.since?.rawValue }
 
-        // Assert
         #expect(edits == [.direct(.add(bob, room))])
         #expect(membership == .known(.joined))
         #expect(Array(sinces.prefix(3)) == [nil, "s1", "s2"] as [String?])
@@ -58,7 +55,6 @@ struct DirectInviteJoinFromSyncTests {
     /// synced `m.direct` lists the room under Bob, and the lookup half of `openDM(bob)` finds the room instead of
     /// creating a second chat. Every step is a scripted answer or a commit, so nothing waits on a clock.
     @Test func directInviteAcceptedElsewhereIsWrittenToTheServerAndFoundByTheDirectLookup() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(Self.invite(nextBatch: "s1")))
         local.server.answer(since: "s1", with: .body(Self.join(nextBatch: "s2")))
@@ -74,7 +70,6 @@ struct DirectInviteJoinFromSyncTests {
             writer: local.writer, readers: local.readers, feed: local.feed, kinds: local.kinds, conditions: AlwaysOnline(), time: time.timeSource,
             jitter: .none)
 
-        // Act
         let run = time.activity.throwingRoot("sync.engine") { try await engine.run() }
         await time.settle()
         let queued = try await local.read { snapshot throws(StoreFailure) in try SharedDocumentPending.edits(for: document, in: snapshot) }
@@ -90,7 +85,6 @@ struct DirectInviteJoinFromSyncTests {
         let editsLeft = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(DirectEditIntents.live, NoBindings()) }
         let found = try await local.read { snapshot throws(StoreFailure) in try DirectRooms.existing(with: bob, account: me, presence: .joined, in: snapshot) }
 
-        // Assert
         #expect(queued == [.direct(.add(bob, room))])
         #expect(written == JSONObject(members: [JSONObject.Member(key: JSONKey(Self.bob), value: [.string(Self.room)])]))
         #expect(local.server.accountDataRequests == ["GET \(path)", "PUT \(path)", "GET \(path)"])

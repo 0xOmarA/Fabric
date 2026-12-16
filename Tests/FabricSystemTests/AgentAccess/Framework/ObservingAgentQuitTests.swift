@@ -21,7 +21,6 @@ struct ObservingAgentQuitTests {
     @Test(arguments: AgentHostServing.allCases)
     func agentHostObservingTheAppsAccountExitsOnQuit(_ serving: AgentHostServing) async throws {
         try await ProcessRig.with { rig in
-            // Arrange
             let preferences = try await DevicePreferences.open(FabricPaths(root: rig.root), profile: .host, signals: LocalOnlySignals())
             try await preferences.setAgentAccess(.on)
             let app = try await rig.launch(.app)
@@ -32,12 +31,10 @@ struct ObservingAgentQuitTests {
             try await rig.settle()
             let plan = try await agent.command("probe", ["probe": "servingPlan"]).decode(String.self, at: "plan")
 
-            // Act
             try await agent.quit()
             let exited = try await agent.next(event: "exited") { _ in true }
             try await rig.settle()
 
-            // Assert
             #expect(plan == "own")
             #expect((try? exited.data.decode(Bool.self, at: "bounded")) == nil)
             #expect(!agent.ownership(of: alice.key).map(\.state).contains("owning"))

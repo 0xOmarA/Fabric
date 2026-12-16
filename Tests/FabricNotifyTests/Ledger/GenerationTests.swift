@@ -47,7 +47,6 @@ struct GenerationTests {
     /// own count; a shown summary is updated in place, never presented again; a withdrawn one (every candidate read)
     /// starts a new generation too.
     @Test func recurringSubjectsStartANewGenerationAfterDismissal() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.alice, try UserId("@bob:example.org")])
         try await Self.catchUp(fixture, prefix: "a", count: 3, since: "night1")
@@ -55,7 +54,6 @@ struct GenerationTests {
         let first = try await fixture.summary(Self.room)
         try await fixture.dismiss(Self.summaryRows(try await fixture.presented(), generation: 1).map(\.row.identifier))
 
-        // Act
         try await Self.catchUp(fixture, prefix: "b", count: 2, since: "night2")
         let second = try await fixture.summary(Self.room)
         try await fixture.recordAllAdded()
@@ -68,7 +66,6 @@ struct GenerationTests {
         let third = try await fixture.summary(Self.room)
         let rows = try await fixture.presented()
 
-        // Assert
         #expect(first?.generation == 1)
         #expect(first?.counted == 3)
         #expect(second?.generation == 2)
@@ -89,7 +86,6 @@ struct GenerationTests {
     /// homeserver clock presents generation + 1; withdrawn by a verified repair, the next quarantine presents at
     /// once.
     @Test func quarantineAlertGenerationsFollowTheHourlyRule() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         fixture.homeserver.set(Self.start)
         try await fixture.createRoom(Self.room, members: [Self.alice])
@@ -97,7 +93,6 @@ struct GenerationTests {
         try await fixture.recordAllAdded()
         try await fixture.dismiss(Self.alertRows(try await fixture.presented(), generation: 1).map(\.row.identifier))
 
-        // Act
         fixture.homeserver.set(Self.start.advanced(by: .seconds(10 * 60)))
         try await fixture.quarantine(Self.room)
         let withinHour = Self.alertRows(try await fixture.presented(), generation: 2)
@@ -109,7 +104,6 @@ struct GenerationTests {
         try await fixture.quarantine(Self.room)
         let alert = try await fixture.quarantineAlert(Self.room)
 
-        // Assert
         #expect(withinHour.isEmpty)
         #expect(afterHour.map(\.row.state) == [.pending])
         #expect(afterRepair?.state == .withdrawn)
@@ -121,7 +115,6 @@ struct GenerationTests {
     /// After `notify.prune` removed every terminal presented row of the room, the next summary and quarantine alert
     /// still take an unused generation and are presented: their counters live in rows that are never pruned.
     @Test func generationsAreNeverReusedAfterPruning() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         fixture.homeserver.set(Self.start)
         try await fixture.createRoom(Self.room, members: [Self.alice, try UserId("@bob:example.org")])
@@ -131,7 +124,6 @@ struct GenerationTests {
         try await fixture.dismiss(try await fixture.presented().map(\.row.identifier))
         let beforePrune = try await fixture.presented().count
 
-        // Act
         try await fixture.prune(retainedDecisions: 0, retainedCommits: 0)
         let afterPrune = try await fixture.presented().count
         fixture.homeserver.set(Self.start.advanced(by: .seconds(2 * 60 * 60)))
@@ -139,7 +131,6 @@ struct GenerationTests {
         try await fixture.quarantine(Self.room)
         let rows = try await fixture.presented()
 
-        // Assert
         #expect(beforePrune == 2)
         #expect(afterPrune == 0)
         #expect(Self.summaryRows(rows, generation: 2).map(\.row.state) == [.pending])
@@ -152,7 +143,6 @@ struct GenerationTests {
     /// recorded dismissal moves exactly the candidates decided after the OS was last given the summary to generation
     /// + 1, which is presented.
     @Test func dismissalLearnedLateMovesTheNewerCandidatesToTheNextGeneration() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.alice, try UserId("@bob:example.org")])
         try await Self.catchUp(fixture, prefix: "a", count: 3, since: "night1")
@@ -160,13 +150,11 @@ struct GenerationTests {
         let identifier = try #require(Self.summaryRows(try await fixture.presented(), generation: 1).first?.row.identifier)
         try await Self.catchUp(fixture, prefix: "b", count: 2, since: "night2")
 
-        // Act
         try await fixture.dismiss([identifier])
         let summary = try await fixture.summary(Self.room)
         let candidates = try await fixture.candidates(Self.room)
         let rows = try await fixture.presented()
 
-        // Assert
         #expect(summary?.generation == 2)
         #expect(summary?.counted == 2)
         #expect(candidates.filter { $0.summaryGeneration == 1 }.count == 3)

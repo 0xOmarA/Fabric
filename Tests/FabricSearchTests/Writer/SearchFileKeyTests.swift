@@ -15,20 +15,17 @@ struct SearchFileKeyTests {
     /// the reverse order one transaction each, get the same key each. Fails if the tie depends on arrival (the
     /// deliberate mistake: the lowest free tie of the millisecond).
     @Test func keysDoNotDependOnArrivalOrder() async throws {
-        // Arrange
         let sameMillisecond = (0..<8).map { TestEvent.text("same-ms-\($0)", "message \($0)", at: 1_700_000_000_000) }
         let others = [TestEvent.text("earlier", "earlier", at: 1_699_999_999_999), TestEvent.text("later", "later", at: 1_700_000_000_001)]
         let events = sameMillisecond + others
         let live = try await SearchFileHarness.make(named: "keys-live")
         let moved = try await SearchFileHarness.make(named: "keys-moved")
 
-        // Act
         try await live.receive(events, in: Self.room)
         for event in events.reversed() {
             try await moved.receive([event], in: Self.room)
         }
 
-        // Assert
         let liveKeys = Dictionary(uniqueKeysWithValues: try await live.records().map { ($0.event, $0.key) })
         let movedKeys = Dictionary(uniqueKeysWithValues: try await moved.records().map { ($0.event, $0.key) })
         #expect(liveKeys.count == 10)

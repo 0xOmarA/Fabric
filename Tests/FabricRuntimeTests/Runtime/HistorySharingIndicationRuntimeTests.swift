@@ -32,7 +32,6 @@ struct HistorySharingIndicationRuntimeTests {
     /// `sharedWithNewMembers`: `shared` and `world_readable` share, `joined` and `invited` do not. A synced change of the
     /// shared room to `joined` makes the fact `notShared` and the next send's session (the rotated one) not shared.
     @Test func indicationAgreesWithTheOutboundSessionFlag() async throws {
-        // Arrange
         let unit = try await RuntimeUnit.make()
         let account = try await unit.signIn()
         let launch = try await PolicyLaunch.start(unit, account: account)
@@ -42,7 +41,6 @@ struct HistorySharingIndicationRuntimeTests {
             try await Self.join(room.room, visibility: room.visibility, on: launch)
         }
 
-        // Act
         var readings: [IndicationReading] = []
         for room in Self.rooms {
             _ = try await launch.prepare(room.room)
@@ -54,7 +52,6 @@ struct HistorySharingIndicationRuntimeTests {
         let afterTheChange = try await Self.reading(of: first.room, on: launch)
         await launch.quit()
 
-        // Assert
         #expect(
             readings == [
                 IndicationReading(session: .shared, fact: .sharedWithNewMembers), IndicationReading(session: .shared, fact: .sharedWithNewMembers),

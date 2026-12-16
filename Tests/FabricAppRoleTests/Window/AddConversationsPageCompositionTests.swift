@@ -15,7 +15,6 @@ struct AddConversationsPageCompositionTests {
     /// A page left and opened again reads again: the first page's read, which read Room 1 as addable before Room 1 was
     /// placed from the newer page, lands last and shows nothing; the newer page still lists nothing to add.
     @Test func anOlderPagesReadDoesNotListAPlacedConversationAgain() async throws {
-        // Arrange
         let open = try await DetailsActionsCompositionTests.editableSpace()
         let window = open.window
         let sheet = try await open.spaceDetails(DetailsActionsCompositionTests.space)
@@ -36,7 +35,6 @@ struct AddConversationsPageCompositionTests {
         await open.scene.settle { gate.waiting == 1 }
         sheet.pop()
 
-        // Act
         sheet.handle(.addConversations)
         await open.scene.settle { !rows().isEmpty }
         let offered = rows()
@@ -48,21 +46,17 @@ struct AddConversationsPageCompositionTests {
         let after = rows()
         await open.close()
 
-        // Assert
         #expect(offered == [.addConversation(open.rooms[1])])
         #expect(after.isEmpty, "the older page's read listed a placed conversation again: \(after)")
     }
 
     /// Conversations that could not be read are said to be unreadable, never that every one is already in the space.
     @Test func anUnreadableListSaysSoAndNotThatAllAreInTheSpace() {
-        // Arrange
         let unreadable: [DetailsConversationEntry]? = nil
 
-        // Act
         let cards = DetailsPlan.addConversationsCards(unreadable)
         let none = DetailsPlan.addConversationsCards([])
 
-        // Assert
         #expect(cards == [DetailsCard(rows: [.note(L10n.detailsAddConversationsUnreadable())])])
         #expect(none == [DetailsCard(rows: [.note(L10n.detailsAddConversationsNone())])])
     }

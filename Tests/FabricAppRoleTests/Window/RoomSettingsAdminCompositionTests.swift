@@ -59,19 +59,16 @@ struct RoomSettingsAdminCompositionTests {
     /// refused with nothing queued. The store is read once the promotion's intent is in it, so a promotion that a
     /// regression refuses fails the test at once.
     @Test func promoteMemberToModeratorQueuesThePowerLevelEditAndAGrantAboveOwnIsRefused() async throws {
-        // Arrange
         let moderator = SceneState(type: "m.room.power_levels", content: #"{"users":{"@alice:fabric.test":100,"@me:fabric.test":50}}"#)
         let open = try await OpenWindow.launch(rooms: 1, crowdedIn: [0], state: [0: [moderator]])
         let settings = open.session.surface.admin.roomSettings
         let room = open.rooms[0]
 
-        // Act
         let above = await settings.setLevel(.user(Self.carol), to: try PowerLevel(51), in: room)
         let promoted = await settings.setLevel(.user(Self.carol), to: try PowerLevel(50), in: room)
         let edits = try await Self.edits(importedThrough: [above, promoted], in: open)
         await open.close()
 
-        // Assert
         #expect(above == .refused(.permissions(.aboveGrantCeiling(50))))
         guard case .queued = promoted else {
             Issue.record("the promotion was \(promoted)")
@@ -88,19 +85,16 @@ struct RoomSettingsAdminCompositionTests {
     /// once the removal's intent is in the store every command recorded before it is too: the store is read once then,
     /// and a command that was never recorded fails at once instead of being waited for.
     @Test func publishAndRemoveAliasQueueTheDirectoryRequestsAndClearTheMainAddress() async throws {
-        // Arrange
         let canonical = SceneState(type: "m.room.canonical_alias", content: ##"{"alias":"#plans:fabric.test"}"##)
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.ownPower, canonical]])
         let settings = open.session.surface.admin.roomSettings
         let room = open.rooms[0]
 
-        // Act
         let published = await settings.publish(Self.alias, in: room)
         let removed = await settings.removeAlias(Self.alias, from: room)
         let recorded = try await Self.addressWork(importedThrough: removed, in: open)
         await open.close()
 
-        // Assert
         guard case .queued = published, case .queued = removed else {
             Issue.record("publishing was \(published), removing \(removed)")
             return
@@ -115,7 +109,6 @@ struct RoomSettingsAdminCompositionTests {
     /// and adding the alternative answers with that refusal, which the window words "That address is already taken.",
     /// never "Fabric could not save this on your Mac".
     @Test func aTakenAddressIsSaidAsTaken() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.ownPower]])
         open.scene.transport.answer(
             .put, "/_matrix/client/v3/directory/room/#plans:fabric.test", status: 409, body: #"{"errcode":"M_ROOM_IN_USE","error":"Room alias already taken"}"#)
@@ -125,11 +118,9 @@ struct RoomSettingsAdminCompositionTests {
         let admin = open.session.surface.admin.roomSettings
         let room = open.rooms[0]
 
-        // Act
         let outcome = await open.scene.settled { await MainWindowController.publishThenSet(Self.alias, main: false, known: false, in: room, admin: admin) }
         await open.close()
 
-        // Assert
         #expect(outcome == .failed(.connection(.refused(.roomInUse))))
         #expect(RoomAdminCopy.failure(.connection(.refused(.roomInUse))) == "That address is already taken.")
     }
@@ -138,7 +129,6 @@ struct RoomSettingsAdminCompositionTests {
     /// shared-document edit as a full disk would): the removal is recorded only once the clearing is, so the room is
     /// never left naming an address that Fabric removed without the clearing it owed.
     @Test func mainAddressRemovalRecordsNothingWhenItsClearingCannotBeRecorded() async throws {
-        // Arrange
         let canonical = SceneState(type: "m.room.canonical_alias", content: ##"{"alias":"#plans:fabric.test"}"##)
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.ownPower, canonical]])
         let settings = open.session.surface.admin.roomSettings
@@ -147,12 +137,10 @@ struct RoomSettingsAdminCompositionTests {
             user: settings.user, commands: commands, readers: settings.readers, follower: settings.follower, directory: settings.directory,
             sender: settings.sender)
 
-        // Act
         let removed = await refusing.removeAlias(Self.alias, from: open.rooms[0])
         let passed = commands.passed
         await open.close()
 
-        // Assert
         #expect(removed == .failed(.storage))
         #expect(passed.isEmpty)
     }
@@ -161,7 +149,6 @@ struct RoomSettingsAdminCompositionTests {
     /// whether the alias is its main address is not known) records nothing and answers that the store could not be
     /// read: recording the removal alone could leave the room naming an address Fabric removed without its clearing.
     @Test func aliasRemovalRecordsNothingWhileTheRoomsAddressesCannotBeRead() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.ownPower]])
         let settings = open.session.surface.admin.roomSettings
         let recorder = RecordingSubmitter(settings.commands)
@@ -171,12 +158,10 @@ struct RoomSettingsAdminCompositionTests {
         let unseen = try RoomId("!unseen:fabric.test")
         let reading = await settings.addresses(of: unseen)
 
-        // Act
         let removed = await recording.removeAlias(Self.alias, from: unseen)
         let recorded = recorder.commands
         await open.close()
 
-        // Assert
         guard case .read(.unknown) = reading else {
             Issue.record("the unseen room's addresses read as \(reading)")
             return
@@ -224,7 +209,6 @@ struct RoomSettingsAdminCompositionTests {
     /// Making an address that points at another room the main address is refused before queueing, an address that
     /// points here is queued, and the directory listing is read and set through the server's directory endpoints.
     @Test func aliasNotPointingAtTheRoomIsRefusedAndTheDirectoryListingIsSet() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.ownPower]])
         let transport = open.scene.transport
         transport.answer(.get, "/_matrix/client/v3/directory/room/#elsewhere:fabric.test", status: 200, body: #"{"room_id":"!other:fabric.test","servers":["fabric.test"]}"#)
@@ -233,7 +217,6 @@ struct RoomSettingsAdminCompositionTests {
         let settings = open.session.surface.admin.roomSettings
         let room = open.rooms[0]
 
-        // Act
         let elsewhere = await settings.editAddresses(.setMain(try RoomAlias("#elsewhere:fabric.test")), in: room)
         let here = await settings.editAddresses(.setMain(Self.alias), in: room)
         let visibility = await settings.directoryVisibility(of: room)
@@ -242,7 +225,6 @@ struct RoomSettingsAdminCompositionTests {
         let admins = try await open.recordedPayloads(of: RoomAdminKind.self).map(\.command.action)
         await open.close()
 
-        // Assert
         #expect(elsewhere == .refused(.addresses(.notThisRoom(try RoomAlias("#elsewhere:fabric.test")))))
         #expect(edits == [.canonicalAlias(room, .setMain(Self.alias))])
         #expect(visibility == .success(.unlisted))
@@ -256,19 +238,16 @@ struct RoomSettingsAdminCompositionTests {
     /// Blocking a server queues the guarded ACL edit; blocking the account's own server is refused with nothing queued,
     /// and a member below the ACL's level is refused.
     @Test func blockServerQueuesTheGuardedEditAndOwnServerIsNeverBlocked() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, state: [0: [Self.ownPower]])
         let settings = open.session.surface.admin.roomSettings
         let evil = try ACLPattern("evil.example")
 
-        // Act
         let own = await settings.editServerACL(.add(.deny, try ACLPattern("fabric.test")), in: open.rooms[0])
         let member = await settings.editServerACL(.add(.deny, evil), in: open.rooms[1])
         let blocked = await settings.editServerACL(.add(.deny, evil), in: open.rooms[0])
         let edits = try await Self.edits(importedThrough: [own, member, blocked], in: open)
         await open.close()
 
-        // Assert
         #expect(own == .refused(.serverACL(.wouldShutOutOwnServer(try ServerName("fabric.test")))))
         guard case .refused(.serverACL(.denied)) = member, case .queued = blocked else {
             Issue.record("the member's edit was \(member), the admin's \(blocked)")
@@ -280,7 +259,6 @@ struct RoomSettingsAdminCompositionTests {
     /// The policy server row is absent before v1.18, read-only for a member and changeable for an admin; naming a server
     /// none of whose users has joined is refused, and Remove writes `m.room.policy` with empty content at once.
     @Test func policyServerFollowsTheServerVersionAndPowerAndRemovesAtOnce() async throws {
-        // Arrange
         let facts = try MediaEndpointCompositionTests.facts(versions: ["v1.18"])
         let open = try await OpenWindow.launch(rooms: 2, state: [0: [Self.ownPower]], serverFacts: facts)
         let settings = open.session.surface.admin.roomSettings
@@ -288,7 +266,6 @@ struct RoomSettingsAdminCompositionTests {
         let current = AccountCapabilities(access: .member, versions: facts.versions)
         let offer = PolicyServerOffer(server: try ServerName("policy.example"), ed25519Key: "KEY")
 
-        // Act
         let unsupported = await settings.policyServer(of: open.rooms[0], capabilities: older)
         let admin = await settings.policyServer(of: open.rooms[0], capabilities: current)
         let member = await settings.policyServer(of: open.rooms[1], capabilities: current)
@@ -297,7 +274,6 @@ struct RoomSettingsAdminCompositionTests {
         let commands = try await Self.payloads(of: SetStateKind.self, importedThrough: [absentServer, removed], in: open).map(\.command)
         await open.close()
 
-        // Assert
         #expect(unsupported == .notSupported)
         #expect(admin == .supported(PolicyServerState(current: .none, change: .changeable)))
         #expect(member == .supported(PolicyServerState(current: .none, change: .readOnly)))
@@ -313,7 +289,6 @@ struct RoomSettingsAdminCompositionTests {
     /// Naming a policy server one of whose users has joined the room queues `m.room.policy` on the room's lane with the
     /// server as `via` and the key it published as `public_keys.ed25519` (`m.room.policy.yaml`, owner decision 2).
     @Test func setPolicyServerWithAJoinedUserQueuesThePolicyEventWithItsViaAndKey() async throws {
-        // Arrange
         let guarded = try RoomId("!guarded:fabric.test")
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             try await scene.join(
@@ -321,7 +296,6 @@ struct RoomSettingsAdminCompositionTests {
         }
         let offer = PolicyServerOffer(server: try ServerName("policy.example"), ed25519Key: "KEY")
 
-        // Act
         let set = await open.session.surface.admin.roomSettings.setPolicyServer(offer, in: guarded)
         guard case .queued = set else {
             Issue.record("naming the policy server was \(set)")
@@ -331,7 +305,6 @@ struct RoomSettingsAdminCompositionTests {
         let commands = try await Self.payloads(of: SetStateKind.self, importedThrough: [set], in: open).map(\.command)
         await open.close()
 
-        // Assert
         #expect(commands.map(\.room) == [guarded])
         #expect(commands.map(\.eventType.rawValue) == ["m.room.policy"])
         #expect(commands.map(\.stateKey.rawValue) == [""])
@@ -341,18 +314,15 @@ struct RoomSettingsAdminCompositionTests {
     /// A member below the `m.room.canonical_alias` level is refused a main address before anything is resolved or
     /// queued, though the address points at the room.
     @Test func mainAddressBelowTheCanonicalAliasLevelIsRefusedBeforeQueueing() async throws {
-        // Arrange
         let member = SceneState(type: "m.room.power_levels", content: #"{"users":{"@alice:fabric.test":100}}"#)
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [member]])
         open.scene.transport.answer(.get, "/_matrix/client/v3/directory/room/#plans:fabric.test", status: 200, body: #"{"room_id":"!room0:fabric.test","servers":["fabric.test"]}"#)
         let settings = open.session.surface.admin.roomSettings
 
-        // Act
         let outcome = await settings.editAddresses(.setMain(Self.alias), in: open.rooms[0])
         let kinds = try await open.scene.intentKinds(of: open.account.key)
         await open.close()
 
-        // Assert
         guard case .refused(.addresses(.denied(.belowLevel(let required)))) = outcome else {
             Issue.record("the member's address edit was \(outcome)")
             return

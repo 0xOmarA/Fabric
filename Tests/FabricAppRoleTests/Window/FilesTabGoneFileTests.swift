@@ -17,7 +17,6 @@ import Testing
 struct FilesTabGoneFileTests {
     /// Mistake: after the server said the file is gone, the tab still offers Save… and Share as if it could fetch it.
     @Test func aFileTheServerNoLongerHasOffersNoSaveOrShare() async throws {
-        // Arrange
         let message = Self.goneFile()
         let notFound = [UInt8](#"{"errcode":"M_NOT_FOUND","error":"Not found"}"#.utf8)
         let open = try await OpenWindow.launch(rooms: 1, extra: [message]) { scene, _ in
@@ -36,7 +35,6 @@ struct FilesTabGoneFileTests {
         tab.hover.recompute(.move)
         let offeredBefore = Self.saveItem(in: tab.mediaMenu(for: entry))?.isEnabled
 
-        // Act
         let save = try #require(tab.barButton(.save, on: id))
         save.performClick(nil)
         await open.scene.settle { Self.saveItem(in: tab.mediaMenu(for: entry))?.subtitle == L10n.mediaOpenGone() }
@@ -47,7 +45,6 @@ struct FilesTabGoneFileTests {
         let downloads = open.scene.transport.paths.filter { $0.contains("/download/fabric.test/gone") }
         await open.close()
 
-        // Assert
         #expect(offeredBefore == true, "before any fetch the tab cannot know the file is gone")
         #expect(saveItem?.isEnabled == false && saveItem?.subtitle == L10n.mediaOpenGone())
         #expect(share?.isEnabled == false && share?.subtitle == L10n.mediaOpenGone())

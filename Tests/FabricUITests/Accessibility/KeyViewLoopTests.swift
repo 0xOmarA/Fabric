@@ -47,7 +47,6 @@ struct KeyViewLoopTests {
     /// Stops read row by row from the top, each row from the left; right to left, each row from the right. The order
     /// the views were added in does not matter.
     @Test func stopsReadRowByRowFromTheLeadingEdge() {
-        // Arrange
         let (window, content) = Self.window()
         let (mirrored, mirroredContent) = Self.window(rightToLeft: true)
         for parent in [content, mirroredContent] {
@@ -56,13 +55,11 @@ struct KeyViewLoopTests {
             Self.button("a", CGRect(x: 10, y: 12, width: 60, height: 20), in: parent)
         }
 
-        // Act
         let leftToRight = KeyViewLoop.stops(toolbar: [], regions: [], rest: content)
         let rightToLeft = KeyViewLoop.stops(toolbar: [], regions: [], rest: mirroredContent)
         window.close()
         mirrored.close()
 
-        // Assert
         #expect(Self.titles(leftToRight) == ["a", "b", "c"])
         #expect(Self.titles(rightToLeft) == ["b", "a", "c"])
     }
@@ -71,7 +68,6 @@ struct KeyViewLoopTests {
     /// whose tops differ by a point); a pill over the bottom of a tall transcript is no part of the transcript's row and
     /// reads after it, though it sits further left.
     @Test func aRowHoldsViewsWhoseMiddlesLieWithinEachOther() {
-        // Arrange
         let (window, content) = Self.window(height: 900)
         Self.button("title", CGRect(x: 40, y: 10, width: 150, height: 30), in: content)
         Self.button("star", CGRect(x: 10, y: 11, width: 28, height: 28), in: content)
@@ -79,11 +75,9 @@ struct KeyViewLoopTests {
         Self.button("transcript", CGRect(x: 100, y: 60, width: 400, height: 700), in: content)
         Self.button("pill", CGRect(x: 20, y: 700, width: 60, height: 24), in: content)
 
-        // Act
         let stops = KeyViewLoop.stops(toolbar: [], regions: [], rest: content)
         window.close()
 
-        // Assert
         #expect(Self.titles(stops) == ["star", "title", "glyph", "transcript", "pill"])
     }
 
@@ -91,7 +85,6 @@ struct KeyViewLoopTests {
     /// part nested in the composer's box, comes before the box's buttons though the formatting row sits above it, and
     /// the box's buttons after the card's own; a region named first comes first though it sits lower in the window.
     @Test func partsComeInTheirOrderAndANestedPartTakesItsStops() {
-        // Arrange
         let (window, content) = Self.window()
         let card = Self.container(CGRect(x: 200, y: 0, width: 400, height: 400), in: content)
         Self.button("header", CGRect(x: 10, y: 10, width: 60, height: 24), in: card)
@@ -103,11 +96,9 @@ struct KeyViewLoopTests {
         let rail = Self.container(CGRect(x: 0, y: 100, width: 60, height: 300), in: content)
         Self.button("tile", CGRect(x: 10, y: 10, width: 36, height: 36), in: rail)
 
-        // Act
         let stops = KeyViewLoop.stops(toolbar: [], regions: [[rail], [card, text, box]], rest: content)
         window.close()
 
-        // Assert
         #expect(Self.titles(stops) == ["tile", "header", "text", "bold", "send"])
     }
 
@@ -115,7 +106,6 @@ struct KeyViewLoopTests {
     /// table's rows) are no stops; a selectable text field, a disabled control and a view that takes focus without
     /// being a control are, since Tab passes over the ones that cannot take focus now.
     @Test func hiddenViewsLabelsAndTheInsidesOfControlsAreNoStops() throws {
-        // Arrange
         let (window, content) = Self.window()
         let hidden = Self.container(CGRect(x: 0, y: 0, width: 200, height: 40), in: content)
         Self.button("under hidden", CGRect(x: 0, y: 0, width: 60, height: 24), in: hidden)
@@ -135,18 +125,15 @@ struct KeyViewLoopTests {
         content.addSubview(focusable)
         Self.button("inside", CGRect(x: 0, y: 0, width: 40, height: 20), in: focusable)
 
-        // Act
         let stops = KeyViewLoop.stops(toolbar: [], regions: [], rest: content)
         window.close()
 
-        // Assert
         #expect(try stops.map(ObjectIdentifier.init) == [selectable, search, disabled, focusable, checked(0, of: focusable.subviews, "the focusable view's subviews")].map(ObjectIdentifier.init), "\(Self.titles(stops))")
     }
 
     /// The toolbar's views come first, then the regions, then every stop of the content view no part claims (a banner
     /// along the window's foot), so no control is left out of the loop.
     @Test func theToolbarComesFirstAndUnclaimedStopsLast() {
-        // Arrange
         let (window, content) = Self.window()
         let band = Self.container(CGRect(x: 0, y: 0, width: 300, height: 40), in: NSView())
         Self.button("back", CGRect(x: 0, y: 0, width: 28, height: 28), in: band)
@@ -154,31 +141,26 @@ struct KeyViewLoopTests {
         let list = Self.container(CGRect(x: 0, y: 60, width: 300, height: 300), in: content)
         Self.button("row", CGRect(x: 0, y: 0, width: 200, height: 24), in: list)
 
-        // Act
         let stops = KeyViewLoop.stops(toolbar: [band], regions: [[list]], rest: content)
         window.close()
 
-        // Assert
         #expect(Self.titles(stops) == ["back", "row", "banner"])
     }
 
     /// Linking closes the loop, the last stop leading back to the first; linking again without a stop clears that
     /// view's link, so it no longer leads into the loop, and the loop closes over the stops that remain.
     @Test func linkingClosesTheLoopAndLetsGoOfViewsThatLeftIt() {
-        // Arrange
         let (window, content) = Self.window()
         let a = Self.button("a", CGRect(x: 0, y: 0, width: 40, height: 20), in: content)
         let b = Self.button("b", CGRect(x: 50, y: 0, width: 40, height: 20), in: content)
         let c = Self.button("c", CGRect(x: 100, y: 0, width: 40, height: 20), in: content)
 
-        // Act
         KeyViewLoop.link([a, b, c], replacing: [])
         let first = [a, b, c].map { KeyViewLoop.next(after: $0) }
         KeyViewLoop.link([a, c], replacing: [a, b, c])
         let second = [a, b, c].map { KeyViewLoop.next(after: $0) }
         window.close()
 
-        // Assert
         #expect(first.map { $0.map(ObjectIdentifier.init) } == [b, c, a].map { Optional(ObjectIdentifier($0)) })
         #expect(second[0] === c && second[1] == nil && second[2] === a)
     }
@@ -187,7 +169,6 @@ struct KeyViewLoopTests {
     /// view, which AppKit links on to the clip view and the table, and the table's own link goes on to the next stop, so
     /// the chain walks through the scroll view as AppKit's own loop does and stays closed.
     @Test func aScrollViewsDocumentIsEnteredThroughItsScrollView() throws {
-        // Arrange
         let (window, content) = Self.window()
         let above = Self.button("above", CGRect(x: 10, y: 10, width: 60, height: 24), in: content)
         let scroll = NSScrollView(frame: CGRect(x: 0, y: 50, width: 300, height: 200))
@@ -197,7 +178,6 @@ struct KeyViewLoopTests {
         content.addSubview(scroll)
         let below = Self.button("below", CGRect(x: 10, y: 300, width: 60, height: 24), in: content)
 
-        // Act
         let chain = KeyViewLoop.chain(toolbar: [], regions: [], rest: content)
         KeyViewLoop.link(chain, replacing: [])
         var walked: [NSView] = [above]
@@ -206,7 +186,6 @@ struct KeyViewLoopTests {
         }
         window.close()
 
-        // Assert
         #expect(chain.stops.map(ObjectIdentifier.init) == [above, table, below].map { ObjectIdentifier($0) })
         #expect(KeyViewLoop.next(after: above) === scroll)
         #expect(KeyViewLoop.next(after: table) === below)
@@ -215,7 +194,6 @@ struct KeyViewLoopTests {
 
     @Test(arguments: [false, true])
     func placingStopsWithinTheirPartMatchesWindowOrder(rightToLeft: Bool) {
-        // Arrange
         let (window, content) = Self.window(rightToLeft: rightToLeft)
         let part = Self.container(CGRect(x: 30, y: 70, width: 350, height: 220), in: content)
         let nested = NSView(frame: CGRect(x: 30, y: 40, width: 300, height: 180))
@@ -233,7 +211,6 @@ struct KeyViewLoopTests {
             Self.titles(KeyViewLoop.readingOrder(buttons, rightToLeft: rightToLeft))
         }
 
-        // Act
         let plain = (order(), fromWindow())
         nested.bounds.origin = CGPoint(x: 3, y: 48)
         let moved = (order(), fromWindow())
@@ -241,7 +218,6 @@ struct KeyViewLoopTests {
         let rotated = (order(), fromWindow())
         window.close()
 
-        // Assert
         #expect(plain.0 == (rightToLeft ? ["first", "right", "left", "last"] : ["first", "left", "right", "last"]))
         #expect(plain.0 == plain.1)
         #expect(moved.0 == moved.1)
@@ -251,7 +227,6 @@ struct KeyViewLoopTests {
     /// A single update can lay the window out for constraints, damage and display.
     /// An immediate Tab must still find a control added during any of those passes.
     @Test func repeatedLayoutsShareTheWalkButTabSeesANewControl() {
-        // Arrange
         let window = ShellWindow(size: NSSize(width: 800, height: 600))
         window.isReleasedWhenClosed = false
         let content = FlippedContainerView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
@@ -262,7 +237,6 @@ struct KeyViewLoopTests {
         window.layoutIfNeeded()
         let before = walks
 
-        // Act
         let next = Self.button("second", CGRect(x: 90, y: 0, width: 70, height: 28), in: content)
         for _ in 0..<10 { window.layoutIfNeeded() }
         let afterLayouts = walks
@@ -271,14 +245,12 @@ struct KeyViewLoopTests {
         let linked = KeyViewLoop.next(after: first)
         window.close()
 
-        // Assert
         #expect(afterLayouts - before <= 1)
         #expect(afterTab > afterLayouts)
         #expect(linked === next)
     }
 
     @Test func scrollingDefersKeyViewWalksUntilNavigationOrTheEndOfTheGesture() {
-        // Arrange
         let window = ShellWindow(size: NSSize(width: 800, height: 600))
         window.isReleasedWhenClosed = false
         let content = FlippedContainerView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
@@ -291,7 +263,6 @@ struct KeyViewLoopTests {
         window.layoutIfNeeded()
         let before = walks
 
-        // Act
         NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: scroll)
         for _ in 0..<10 { window.layoutIfNeeded() }
         let during = walks
@@ -301,7 +272,6 @@ struct KeyViewLoopTests {
         let after = walks
         window.close()
 
-        // Assert
         #expect(before > 0 && during == before)
         #expect(tab > during && after > tab)
     }
@@ -309,7 +279,6 @@ struct KeyViewLoopTests {
     /// The shell window links its loop when it lays out, over the regions its controller names and then the rest of
     /// its content view, and recalculates it itself rather than through AppKit's own order.
     @Test func shellWindowLinksItsLoopWhenItLaysOut() {
-        // Arrange
         let window = ShellWindow(size: NSSize(width: 800, height: 600))
         window.isReleasedWhenClosed = false
         let content = FlippedContainerView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
@@ -319,14 +288,12 @@ struct KeyViewLoopTests {
         let early = Self.button("early", CGRect(x: 0, y: 10, width: 60, height: 24), in: content)
         window.keyViewRegions = { [[lower]] }
 
-        // Act
         let before = KeyViewLoop.next(after: late)
         window.layoutIfNeeded()
         let after = (KeyViewLoop.next(after: late), KeyViewLoop.next(after: early))
         let automatic = window.autorecalculatesKeyViewLoop
         window.close()
 
-        // Assert
         #expect(before == nil)
         #expect(after.0 === early && after.1 === late)
         #expect(!automatic)

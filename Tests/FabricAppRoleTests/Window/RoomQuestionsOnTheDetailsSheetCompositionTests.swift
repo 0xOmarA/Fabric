@@ -67,7 +67,6 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
     /// Permissions' Edit, Roles' Add, the published address's Edit and an alternative's Remove each ask on the details
     /// sheet while it is open. Each card loads on its own, so the test waits for all three.
     @Test func thePermissionsRolesAndAddressesQuestionsAskOnTheDetails() async throws {
-        // Arrange
         let alias = SceneState(type: "m.room.canonical_alias", content: ##"{"alias":"#main:fabric.test","alt_aliases":["#other:fabric.test"]}"##)
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [.roomAdmin, alias]])
         let tab = try await ServerACLCardsCompositionTests.openSettings(of: open, until: L10n.roomAdminAddressesTitle())
@@ -76,7 +75,6 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
         }
         open.scene.prompts.confirmation = .cancelled
 
-        // Act
         var asked: [String: Bool] = [:]
         asked["permission"] = try Self.asksOnTheDetails(open) { try Self.press(FormsCopy.editPermissions, in: L10n.roomAdminPermissionsTitle(), of: tab) }
         asked["role"] = try Self.asksOnTheDetails(open) { try Self.press(L10n.roomAdminAddRole(), in: L10n.roomAdminRolesTitle(), of: tab) }
@@ -85,7 +83,6 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
         let detailsOpen = open.window.details.sheetWindow != nil
         await open.close()
 
-        // Assert
         #expect(detailsOpen)
         #expect(asked == ["permission": true, "role": true, "address": true, "alternative": true], "\(asked)")
     }
@@ -94,7 +91,6 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
     /// as every administration card stands (N28L-28: the heading was drawn inside this card alone), and the two levels
     /// remain in the Mixed row's help.
     @Test func permissionOverviewShowsTenMeasuredPoliciesAndOneEdit() async throws {
-        // Arrange
         let levels = SceneState(
             type: "m.room.power_levels",
             content: #"{"users":{"@me:fabric.test":100},"events":{"m.room.name":50,"m.room.avatar":0}}"#)
@@ -102,7 +98,6 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
         let tab = try await ServerACLCardsCompositionTests.openSettings(of: open, until: L10n.roomAdminPermissionsTitle())
         let card = try #require(ServerACLCardsCompositionTests.card(L10n.roomAdminPermissionsTitle(), in: tab))
 
-        // Act
         tab.view.layoutSubtreeIfNeeded()
         let list = try #require(card.subviews.compactMap { $0 as? NSStackView }.first)
         let rows = list.arrangedSubviews.filter { $0.accessibilityLabel()?.isEmpty == false && $0.accessibilityLabel() != FormsCopy.editPermissions }
@@ -118,7 +113,6 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
         let offered = open.scene.prompts.optionQuestions.last
         await open.close()
 
-        // Assert
         #expect(rows.count == 10 && rows.allSatisfy { $0.frame.height == 28 })
         #expect(rows.contains { $0.accessibilityLabel()?.hasPrefix(FormsCopy.permissionDefaultRole) == true })
         #expect(mixed?.accessibilityLabel()?.contains("Mixed") == true)
@@ -131,7 +125,6 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
 
     /// A room search offers joined members who can receive a new role and retains full IDs for look-alikes.
     @Test func roleSearchUsesTheCurrentRoomAndEligibility() async throws {
-        // Arrange
         let me = AppScene.me
         let alex = try UserId("@alex:example.org")
         let other = try UserId("@alex:example.net")
@@ -147,12 +140,10 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
         let room = try #require(open.rooms.first)
         let readers = open.session.surface.readers
 
-        // Act
         let names = await MainWindowController.roleMemberMatches("Sam", room: room, account: me, readers: readers)
         let exact = await MainWindowController.roleMemberMatches(other.rawValue, room: room, account: me, readers: readers)
         await open.close()
 
-        // Assert
         #expect(Set(names?.map(\.user) ?? []) == [alex, other])
         #expect(names?.allSatisfy { $0.name == "Sam" && $0.showsUserID } == true, "\(names?.map { "\($0.name ?? "nil") \($0.showsUserID)" } ?? [])")
         #expect(exact?.map(\.user) == [other])
@@ -166,7 +157,6 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
     /// Block a Server…'s name question and its confirmation, an allowed server's Remove, and Remove Policy Server… each
     /// ask on the details sheet while it is open.
     @Test func theServerListAndPolicyQuestionsAskOnTheDetails() async throws {
-        // Arrange
         let bot = try UserId("@bot:policy.example")
         let joined = SceneState(type: "m.room.member", content: #"{"membership":"join"}"#, sender: bot, stateKey: bot.rawValue)
         let acl = SceneState(type: "m.room.server_acl", content: #"{"allow":["*","other.example"],"deny":[]}"#)
@@ -181,7 +171,6 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
         open.scene.prompts.confirmation = .cancelled
         open.scene.prompts.textAnswer = "evil.example"
 
-        // Act
         let before = open.scene.prompts.askedOn.count
         try Self.press(L10n.roomAdminBlockServer(), in: L10n.roomAdminBlockedServersTitle(), of: tab)
         let blockQuestions = open.scene.prompts.askedOn.dropFirst(before).map { $0 === open.window.details.sheetWindow }
@@ -192,7 +181,6 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
         let policyAsked = try Self.asksOnTheDetails(open) { try Self.press(L10n.roomAdminPolicyRemove(), in: L10n.roomAdminPolicyTitle(), of: tab) }
         await open.close()
 
-        // Assert
         #expect(blockQuestions == [true, true], "\(blockQuestions)")
         #expect(blockAsked == L10n.roomAdminBlockQuestion(server: "evil.example"))
         #expect(removes.count == 2)
@@ -202,7 +190,6 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
 
     /// Unblock asks nothing (it writes at once), and Set… opens its sheet on the details sheet, where it is seen at once.
     @Test func unblockAsksNothingAndSetOpensItsSheetOnTheDetails() async throws {
-        // Arrange
         let bot = try UserId("@bot:policy.example")
         let joined = SceneState(type: "m.room.member", content: #"{"membership":"join"}"#, sender: bot, stateKey: bot.rawValue)
         let acl = SceneState(type: "m.room.server_acl", content: #"{"allow":["*"],"deny":["bad.example"]}"#)
@@ -216,7 +203,6 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
         let before = open.scene.prompts.askedOn.count
         let parentsBefore = open.session.ui.sheetParents.count
 
-        // Act
         try Self.press(L10n.roomAdminUnblock(), in: L10n.roomAdminBlockedServersTitle(), of: tab)
         let askedByUnblock = open.scene.prompts.askedOn.count - before
         try Self.press(L10n.roomAdminPolicySet(), in: L10n.roomAdminPolicyTitle(), of: tab)
@@ -225,7 +211,6 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
         let details = open.window.details.sheetWindow
         await open.close()
 
-        // Assert
         #expect(askedByUnblock == 0)
         #expect(opened)
         #expect(parents.count == 1 && parents.first === details, "Set…'s sheet is not on the details sheet")
@@ -233,7 +218,6 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
 
     /// Upgrade Conversation… asks on the details sheet while it is open.
     @Test func theUpgradeQuestionAsksOnTheDetails() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [RoomAdminCardsReleaseCompositionTests.admin]]) { scene, account in
             try await scene.recordFacts(versions: ["v1.15"], capabilities: RoomAdminCardsReleaseCompositionTests.capabilities, of: account.key)
         }
@@ -243,12 +227,10 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
         }
         open.scene.prompts.confirmation = .cancelled
 
-        // Act
         let asked = try Self.asksOnTheDetails(open) { try Self.press(L10n.roomUpgradeAction(), in: L10n.roomUpgradeTitle(), of: tab) }
         let question = open.scene.prompts.confirmations.last?.message
         await open.close()
 
-        // Assert
         #expect(asked)
         #expect(question == L10n.roomUpgradeQuestion())
     }
@@ -256,7 +238,6 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
     /// A confirmed upgrade the server has not answered yet says so in Upgrade Conversation, with no Upgrade to press again
     /// (C-208).
     @Test func aConfirmedUpgradeSaysItWaitsAndOffersNothingMore() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [RoomAdminCardsReleaseCompositionTests.admin]]) { scene, account in
             try await scene.recordFacts(versions: ["v1.15"], capabilities: RoomAdminCardsReleaseCompositionTests.capabilities, of: account.key)
         }
@@ -266,7 +247,6 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
         }
         open.scene.prompts.confirmation = .confirmed
 
-        // Act
         try Self.press(L10n.roomUpgradeAction(), in: L10n.roomUpgradeTitle(), of: tab)
         await open.scene.settle {
             ServerACLCardsCompositionTests.card(L10n.roomUpgradeTitle(), in: tab).map { ServerACLCardsCompositionTests.words(in: $0).contains(FormsCopy.upgradePending) } == true
@@ -276,14 +256,12 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
         let again = card.flatMap { ServerACLCardsCompositionTests.button(L10n.roomUpgradeAction(), in: $0) }
         await open.close()
 
-        // Assert
         #expect(words.contains(FormsCopy.upgradePending), "\(words)")
         #expect(again == nil)
     }
 
     /// The member menu's Remove and Ban, chosen in the details' Members tab, ask on the details sheet while it is open.
     @Test func theMemberMenusRemoveAndBanAskOnTheDetails() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(
             rooms: 1, messages: 1, state: [0: [SceneState.levels(#"{"@me:fabric.test":100,"@alice:fabric.test":0}"#)]])
         let sheet = try await MemberMenuCompositionTests.openMembers(of: open)
@@ -298,62 +276,51 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
             menu.performActionForItem(at: index)
         }
 
-        // Act
         let remove = Self.asksOnTheDetails(open) { choose(L10n.detailsRemovePerson()) }
         let ban = Self.asksOnTheDetails(open) { choose(L10n.detailsBanPerson()) }
         await open.close()
 
-        // Assert
         #expect(remove)
         #expect(ban)
     }
 
     /// Suspend Account asks on Server Administration's sheet, which is on the details sheet, never on the main window.
     @Test func theServerAdministrationQuestionAsksOnItsSheet() async throws {
-        // Arrange
         let open = try await ServerAdministrationCompositionTests.launch()
         let sheet = try await ServerAdministrationCompositionTests.openAdministration(of: open)
         open.scene.prompts.confirmation = .cancelled
         let box = try #require(ServerAdministrationCompositionTests.box(L10n.serverAdminSuspend(), in: sheet))
 
-        // Act
         box.performClick(nil)
         let asked = open.scene.prompts.askedOn.last ?? nil
         let main = open.window.window
         let details = open.window.details.sheetWindow
         await open.close()
 
-        // Assert
         #expect(asked != nil && asked !== main, "the question was begun on the main window")
         #expect(asked === details || asked?.sheetParent === details, "the question was not on the details or the sheet over them")
     }
 
     /// A question's sheet has one Cancel for assistive tools: its close × is Close.
     @Test func aQuestionSheetHasOneCancel() {
-        // Arrange
         let sheet = SheetPrompts.sheet(asking: Confirmation(message: "Block evil.example?", detail: "", confirmTitle: "Block", destructive: true))
 
-        // Act
         let labels = TestViews.descendants(of: sheet.view).compactMap { $0 as? NSButton }.map { $0.accessibilityLabel() ?? $0.title }
 
-        // Assert
         #expect(labels.filter { $0 == AppCopy.cancel }.count == 1, "\(labels)")
         #expect(labels.contains(FormsCopy.close), "\(labels)")
     }
 
     /// The room photo's Edit gives Choose Photo… to an outside client through its cell, as VoiceOver reaches a button.
     @Test func theRoomPhotosEditOffersChoosePhotoThroughItsCell() {
-        // Arrange
         let button = RoomPhotoEditButton.make()
         var chosen = 0
         button.choosePhoto = { chosen += 1 }
 
-        // Act
         let cell = button.cell
         let names = cell?.accessibilityCustomActions()?.map(\.name)
         let pressed = cell?.accessibilityCustomActions()?.first?.handler?()
 
-        // Assert
         #expect(cell is RoomPhotoEditCell)
         #expect(names == [FormsCopy.choosePhoto], "\(String(describing: names))")
         #expect(pressed == true)

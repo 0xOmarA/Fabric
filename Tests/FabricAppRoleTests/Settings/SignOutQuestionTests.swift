@@ -13,10 +13,8 @@ struct SignOutQuestionTests {
     /// Keys in no backup (none usable), keys still waiting for a trusted backup, everything backed up, no keys at all,
     /// and a risk that could not be read each get their own sentence.
     @Test func signOutQuestionNamesTheKeysItLoses() {
-        // Arrange
         let user = "@ada:example.org"
 
-        // Act
         let unbacked = AppCopy.signOutQuestion(user, risk: SignOutRisk(keysAtRisk: 3, trustedBackup: false))
         let waiting = AppCopy.signOutQuestion(user, risk: SignOutRisk(keysAtRisk: 1, trustedBackup: true))
         let backedUp = AppCopy.signOutQuestion(user, risk: SignOutRisk(keysAtRisk: 0, trustedBackup: true))
@@ -24,7 +22,6 @@ struct SignOutQuestionTests {
         let noKeys = AppCopy.signOutQuestion(user, risk: SignOutRisk(keysAtRisk: 0, trustedBackup: false))
         let unread = AppCopy.signOutQuestion(user, risk: nil)
 
-        // Assert
         #expect(unbacked.message == "Sign out of @ada:example.org?")
         #expect(unbacked.confirmTitle == "Sign Out")
         #expect(unbacked.detail.contains("This Mac has no key backup it can use, so 3 message keys on this Mac aren't backed up."))
@@ -44,19 +41,16 @@ struct SignOutQuestionTests {
     /// Return key's safe default (B-78); its red Sign Out takes the account departures' shared width, so Cancel stands
     /// where Sign Out of All Devices' consent puts its own.
     @Test func signOutLeadsWithCancelAsTheDefault() {
-        // Arrange
         let signOut = AppCopy.signOutQuestion("@ada:example.org", risk: nil)
         let plain = Confirmation(message: "Leave?", detail: "", confirmTitle: "Leave")
         var answers: [NSApplication.ModalResponse] = []
 
-        // Act
         let destructive = SheetPrompts.sheet(asking: signOut)
         let ordinary = SheetPrompts.sheet(asking: plain)
         destructive.onEnd = { answers.append($0) }
         destructive.cancelButton?.performClick(nil)
         destructive.view.cancelOperation(nil)
 
-        // Assert
         #expect(destructive.buttons.map(\.title) == ["Cancel", "Sign Out"])
         #expect(destructive.buttons.map(\.style) == [.outlined, .destructive])
         #expect(signOut.confirmSpan == .accountDeparture)
@@ -70,16 +64,13 @@ struct SignOutQuestionTests {
     /// What waits to be sent comes first, with its count in words that agree with it; a count that could not be read
     /// says so and is never read as nothing waiting; nothing waiting adds nothing (H-2).
     @Test func signOutQuestionSaysWhatItDiscardsFromTheQueue() {
-        // Arrange
         let user = "@ada:example.org"
 
-        // Act
         let none = AppCopy.signOutQuestion(user, risk: nil, unsent: .counted(0))
         let one = AppCopy.signOutQuestion(user, risk: nil, unsent: .counted(1))
         let three = AppCopy.signOutQuestion(user, risk: nil, unsent: .counted(3))
         let unread = AppCopy.signOutQuestion(user, risk: nil, unsent: .unreadable)
 
-        // Assert
         #expect(none == AppCopy.signOutQuestion(user, risk: nil))
         #expect(none.detail.hasPrefix("This Mac's conversations"))
         #expect(one.detail.hasPrefix("1 message hasn't been sent yet. Signing out discards it. This Mac's conversations"))
@@ -94,17 +85,14 @@ struct SignOutQuestionTests {
     /// backup's state could not be read: not knowing is not "safe" (Y-38). Only keys known to be backed up, or none, give
     /// no warning. Sign Out… says the same sentence when it could not read the state.
     @Test func signOutOfAllDevicesWarnsWhenTheBackupCouldNotBeRead() {
-        // Arrange
         let unread = "Fabric couldn't check whether your message keys are backed up. If they are not, you will lose access to your encrypted messages."
 
-        // Act
         let unknown = AppCopy.signOutEverywhereKeys(nil)
         let atRisk = AppCopy.signOutEverywhereKeys(SignOutRisk(keysAtRisk: 2, trustedBackup: false))
         let safe = AppCopy.signOutEverywhereKeys(SignOutRisk(keysAtRisk: 0, trustedBackup: true))
         let none = AppCopy.signOutEverywhereKeys(SignOutRisk(keysAtRisk: 0, trustedBackup: false))
         let plain = AppCopy.signOutQuestion("@ada:example.org", risk: nil)
 
-        // Assert
         #expect(unknown == unread)
         #expect(atRisk?.contains("2 message keys on this Mac aren't backed up") == true)
         #expect(safe == nil)

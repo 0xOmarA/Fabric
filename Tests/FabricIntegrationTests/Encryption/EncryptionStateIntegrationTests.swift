@@ -20,7 +20,6 @@ struct EncryptionStateIntegrationTests {
     @Test
     func corruptStoreStopsEncryptedSends() async throws {
         try await EncryptionScenario.with { scenario in
-            // Arrange
             let bob = try await scenario.register("bob")
             let nio = try await scenario.nio(bob)
             let room = try await scenario.encryptedRoom(createdBy: nio)
@@ -32,7 +31,6 @@ struct EncryptionStateIntegrationTests {
             try await EncryptionInspection.corruptOutboundSession(of: room, in: device.store)
             let content = try OutgoingContent.text("after the corruption")
 
-            // Act
             let prepared = await Self.storeFailure {
                 try await device.withEngine { engine in
                     try await SendDriver(device: device, engine: engine).send(content, to: room)
@@ -47,7 +45,6 @@ struct EncryptionStateIntegrationTests {
                 }
             }
 
-            // Assert
             await nio.stop()
             guard case .corruptRow(let location) = prepared else {
                 Issue.record("prepareShares did not fail with corruptRow: \(String(describing: prepared))")
@@ -68,7 +65,6 @@ struct EncryptionStateIntegrationTests {
     @Test
     func strippedEncryptionStateNeverSendsPlaintext() async throws {
         try await EncryptionScenario.with { scenario in
-            // Arrange
             let bob = try await scenario.register("bob")
             let nio = try await scenario.nio(bob)
             let room = try await scenario.encryptedRoom(createdBy: nio)
@@ -83,7 +79,6 @@ struct EncryptionStateIntegrationTests {
             let device = scenario.device
             let contents = [try OutgoingContent.image("image after the strip"), try .text("text after the strip")]
 
-            // Act
             let sent = try await device.withEngine { engine in
                 let driver = SendDriver(device: device, engine: engine)
                 var results: [SendResult] = []
@@ -99,7 +94,6 @@ struct EncryptionStateIntegrationTests {
                 (try? event.data.decode(String.self, at: "event_id")).map(ids.contains) ?? false
             }
 
-            // Assert
             await nio.stop()
             guard case .encrypted(_, let downgrade) = try await device.encryption(of: room) else {
                 Issue.record("the room is no longer encrypted")

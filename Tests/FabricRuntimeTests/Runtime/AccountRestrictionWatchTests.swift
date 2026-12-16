@@ -29,17 +29,14 @@ struct AccountRestrictionWatchTests {
     /// suspended until the same send, with a new transaction ID, is answered: then the watch reads unrestricted, signals
     /// `restricted` and `lifted` in that order, and wakes the owner's release once.
     @Test func suspensionLiftsWhenTheRefusedSendIsAnsweredAgain() async throws {
-        // Arrange
         let rig = try SenderRig()
         let signals = rig.watch.signals()
         rig.base.script([.refuse(.suspended), .answer(#"{"event_id":"$sent:fabric.test"}"#)])
         _ = try? await rig.send(Self.send(in: Self.refusedRoom))
         let whileSuspended = rig.watch.current
 
-        // Act
         _ = try await rig.send(Self.send(in: Self.refusedRoom))
 
-        // Assert
         let afterwards = rig.watch.current
         let published = await Self.signals(signals, of: rig.watch)
         #expect(whileSuspended == .restricted(.suspended))
@@ -52,7 +49,6 @@ struct AccountRestrictionWatchTests {
     /// room and a reaction there proves nothing: none of them is a kind the suspension refused, so the account stays
     /// suspended and the owner's release is never woken.
     @Test func suspensionStaysWhileOnlyRequestsItNeverRefusedAreAnswered() async throws {
-        // Arrange
         let rig = try SenderRig()
         rig.base.script([
             .refuse(.suspended), .answer(Self.whoamiBody), .answer(#"{"event_id":"$a:fabric.test"}"#), .answer(#"{"event_id":"$r:fabric.test"}"#),
@@ -60,13 +56,11 @@ struct AccountRestrictionWatchTests {
         ])
         _ = try? await rig.send(Self.send(in: Self.refusedRoom))
 
-        // Act
         _ = try await rig.read(GetTokenOwner())
         _ = try await rig.send(Self.send(in: Self.adminRoom))
         _ = try await rig.send(RedactEvent(roomId: Self.refusedRoom, eventId: try EventId("$own:fabric.test"), txnId: .generate()))
         _ = try await rig.send(SendMessage(roomId: Self.refusedRoom, eventType: try EventType("m.reaction"), txnId: .generate(), content: JSONObject()))
 
-        // Assert
         #expect(rig.watch.current == .restricted(.suspended))
         #expect(rig.watch.lifts.generation == 0)
     }
@@ -74,20 +68,17 @@ struct AccountRestrictionWatchTests {
     /// A send that began before the server refused another send of the same kind, and is answered only after that
     /// refusal, may have been taken before the suspension, so it lifts nothing; a send begun after the refusal does.
     @Test func sendBegunBeforeTheRefusalProvesNoSuspensionLift() async throws {
-        // Arrange
         let rig = try SenderRig()
         rig.base.script([.hold, .refuse(.suspended), .answer(#"{"event_id":"$later:fabric.test"}"#)])
         let early = Task { try await rig.send(Self.send(in: Self.refusedRoom)) }
         await rig.base.held()
         _ = try? await rig.send(Self.send(in: Self.refusedRoom))
 
-        // Act
         rig.base.release(#"{"event_id":"$early:fabric.test"}"#)
         _ = try await early.value
         let afterEarly = rig.watch.current
         _ = try await rig.send(Self.send(in: Self.refusedRoom))
 
-        // Assert
         #expect(afterEarly == .restricted(.suspended))
         #expect(rig.watch.current == .unrestricted)
         #expect(rig.watch.lifts.generation == 1)
@@ -96,20 +87,17 @@ struct AccountRestrictionWatchTests {
     /// A long poll that began before the server answered another request `401 M_USER_LOCKED` and is answered after it
     /// proves nothing about the lock; the first authenticated request begun after the lock that is answered lifts it.
     @Test func requestBegunBeforeTheLockProvesNoLockLift() async throws {
-        // Arrange
         let rig = try SenderRig()
         rig.base.script([.hold, .refuse(.locked), .answer(Self.whoamiBody)])
         let early = Task { try await rig.read(GetTokenOwner()) }
         await rig.base.held()
         _ = try? await rig.send(Self.send(in: Self.refusedRoom))
 
-        // Act
         rig.base.release(Self.whoamiBody)
         _ = try await early.value
         let afterEarly = rig.watch.current
         _ = try await rig.read(GetTokenOwner())
 
-        // Assert
         #expect(afterEarly == .restricted(.locked))
         #expect(rig.watch.current == .unrestricted)
         #expect(rig.watch.lifts.generation == 1)
@@ -118,7 +106,6 @@ struct AccountRestrictionWatchTests {
     /// When the owner's probe's own request already proved the suspension lifted, the probe's success signals nothing
     /// more; a probe of work an earlier process parked, with no restriction learned here, still signals its lift once.
     @Test func probeSignalsALiftOnlyWhenNothingProvedItDuringTheProbe() async throws {
-        // Arrange
         let rig = try SenderRig()
         let fresh = AccountRestrictionWatch(account: rig.account)
         rig.base.script([.refuse(.suspended), .answer(#"{"event_id":"$probe:fabric.test"}"#)])
@@ -127,11 +114,9 @@ struct AccountRestrictionWatchTests {
         _ = try await rig.send(Self.send(in: Self.refusedRoom))
         let earlier = fresh.begin()
 
-        // Act
         rig.watch.probeSucceeded(released: [IntentID.random()], began: probe)
         fresh.probeSucceeded(released: [IntentID.random()], began: earlier)
 
-        // Assert
         #expect(rig.watch.current == .unrestricted)
         #expect(rig.watch.lifts.generation == 1)
         #expect(fresh.lifts.generation == 1)

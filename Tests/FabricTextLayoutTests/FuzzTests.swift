@@ -41,14 +41,11 @@ struct FuzzTests {
     /// The parts hold every index of the corpus exactly once, so the two tests below lay out every input the
     /// whole-corpus run laid out; no shard holds a 64 KiB body and every body is alone in its case.
     @Test func corpusShardsCoverEveryInputOnce() {
-        // Arrange
         let parts = Self.corpusParts
 
-        // Act
         let indices = parts.map(Self.indices(of:))
         let covered = indices.flatMap { $0 }
 
-        // Assert
         #expect(covered.sorted() == Array(0..<Self.corpusSize))
         #expect(covered.count == Self.corpusSize)
         #expect(Self.shardParts.map(Self.indices(of:)).allSatisfy { shard in !shard.contains { $0.isMultiple(of: Self.corpusPeriod) } })
@@ -61,11 +58,9 @@ struct FuzzTests {
     /// (only a rule's separator lies outside every line), regions inside the text, and a batch measurement equal to
     /// the prepared text's.
     @Test(arguments: FuzzTests.shardParts) func fuzzCorpusLaysOutWithConsistentGeometry(shard: LayoutCorpusPart) async throws {
-        // Arrange
         let indices = Self.indices(of: shard)
         let requests = try Self.requests(of: shard)
 
-        // Act
         let measured = await TextLayoutEngine.measure(requests)
         let findings = zip(zip(indices, requests), measured).flatMap { pair, measurement in
             let prepared = TextLayoutEngine.preparedText(for: pair.1)
@@ -73,7 +68,6 @@ struct FuzzTests {
             return (Self.violations(of: prepared) + batch).map { "input \(pair.0): \($0)" }
         }
 
-        // Assert
         #expect(measured.count == indices.count)
         #expect(findings.isEmpty, "\(findings.count) violations, first: \(findings.prefix(5).joined(separator: "; "))")
     }
@@ -83,13 +77,10 @@ struct FuzzTests {
     /// lines long is held to its prepared text by `DeterminismTests`, on a long body with few spans, whose two
     /// layouts cost a fraction of one corpus body's.
     @Test(arguments: FuzzTests.bodyParts) func fuzzCorpusBodyLaysOutOnceWithConsistentGeometry(body: LayoutCorpusPart) throws {
-        // Arrange
         let requests = try Self.requests(of: body)
 
-        // Act
         let findings = requests.flatMap { Self.violations(of: TextLayoutEngine.preparedText(for: $0)) }
 
-        // Assert
         #expect(requests.count == 1)
         #expect(findings.isEmpty, "\(findings.count) violations, first: \(findings.prefix(5).joined(separator: "; "))")
     }

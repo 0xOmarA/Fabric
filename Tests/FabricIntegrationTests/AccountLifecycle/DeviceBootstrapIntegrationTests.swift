@@ -27,7 +27,6 @@ struct DeviceBootstrapIntegrationTests {
     @Test
     func firstKeysUpload500ThenKilledStillUploads() async throws {
         try await E2EEScenario.with { scenario in
-            // Arrange
             let uploads = ProxyMatch(method: .post, path: "^/_matrix/client/v3/keys/upload$")
             _ = try await scenario.proxy.addRule(
                 uploads, .replace(ReplacementResponse(status: 500, body: .json(["errcode": "M_UNKNOWN"])), forward: .never), times: 1)
@@ -43,7 +42,6 @@ struct DeviceBootstrapIntegrationTests {
             let attempted = try await scenario.device.runUntilAttempted(upload, on: scenario.clocks)
             let killedAt = scenario.clocks.continuous.now
 
-            // Act
             let atRelaunch = try await scenario.device.store.write { txn throws(StoreFailure) in
                 try DeviceBootstrap.evaluate(with: drivers, in: &txn)
             }
@@ -52,7 +50,6 @@ struct DeviceBootstrapIntegrationTests {
                 try DeviceBootstrap.evaluate(with: drivers, in: &txn)
             }
 
-            // Assert
             let bodies = scenario.sender.requests(.uploadKeys).map(\.body)
             let keys = try await scenario.device.keys()
             let listed = try await scenario.listedEd25519(of: scenario.alice)

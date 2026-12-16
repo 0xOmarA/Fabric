@@ -16,16 +16,13 @@ struct PusherRemovalTests {
     /// The removal sends `POST /pushers/set` with exactly the app ID, the push key and an explicit `"kind": null`, the
     /// key never left out.
     @Test func pusherRemovalSendsExplicitNullKind() async throws {
-        // Arrange
         let server = AdminServer()
         server.script(RemovePusher.self, always: .json("{}"))
         let kind = RemovePusherKind(device: PusherRemovalUnit.own, sender: server)
         let identity = PusherIdentity(appId: "org.example.app", pushkey: PusherKey("secret-device-key"))
 
-        // Act
         _ = try await kind.runRemote(.remove, RemovePusherPayload(command: RemovePusherCommand(identity)), trace: TraceID.random())
 
-        // Assert
         #expect(server.bodies(of: RemovePusher.self) == [#"{"app_id":"org.example.app","pushkey":"secret-device-key","kind":null}"#])
         #expect(server.scopes(of: RemovePusher.self) == [PusherRemovalUnit.own.scope])
         #expect(RemovePusher.operation == .postPusher)
@@ -35,7 +32,6 @@ struct PusherRemovalTests {
     /// same store, sends it once and the intent is done, its row kept as succeeded for Settings to follow; a server that
     /// no longer has the pusher (`M_NOT_FOUND`) also ends it done, never failed.
     @Test func pusherRemovalSurvivesRestart() async throws {
-        // Arrange
         let server = AdminServer()
         server.script(RemovePusher.self, first: [.failure(.rejected(.notFound, status: 404))], then: .json("{}"))
         let unit = try await PusherRemovalUnit.make(server: server)
@@ -46,12 +42,10 @@ struct PusherRemovalTests {
         let queued = try await unit.liveIntents()
         let next = try await unit.restarted()
 
-        // Act
         try await next.runEngine()
         let left = try await next.liveIntents()
         let succeeded = try await next.succeededIntents()
 
-        // Assert
         #expect(queued == 2)
         #expect(server.count(of: RemovePusher.self) == 2)
         #expect(Set(server.bodies(of: RemovePusher.self)).count == 2)

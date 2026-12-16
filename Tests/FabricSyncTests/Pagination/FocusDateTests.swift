@@ -24,16 +24,13 @@ struct FocusDateTests {
     /// The request carries the instant and `dir=f`, one `/context` follows for the event the server named, and the
     /// answer centres that message in the island the context placed, within the range.
     @Test func focusDateAsksTimestampThenContextAndPlacesTheIsland() async throws {
-        // Arrange
         let room = try await DateRoom.make(tag: "da")
         await room.fixture.server.script(.timestamp, .body(room.timestampAnswer(5)))
 
-        // Act
         let result = await room.fixture.controller.paginate(.focusDate(room.room, DateRoom.sent(4), .forward))
         let asked = await room.fixture.server.requests(.timestamp)
         let contexts = await room.fixture.server.requests(.context)
 
-        // Assert
         #expect(DateRoom.landing(result) == DateLanding(event: try room.id(5), role: .island, timestamp: DateRoom.sent(5), range: .withinRange))
         #expect(asked.map { DateRoom.query(of: $0) } == [["dir": "f", "ts": "1700000000004"]])
         #expect(contexts.map(DateRoom.pathEvent) == [try room.id(5).rawValue])
@@ -42,15 +39,12 @@ struct FocusDateTests {
     /// A 404 `M_NOT_FOUND` means no event lies after the instant: the answer is the typed `noEventInDirection`, not a
     /// failure, and no `/context` is asked.
     @Test func focusDateNotFoundIsTypedNotAFailure() async throws {
-        // Arrange
         let room = try await DateRoom.make(tag: "dn")
         await room.fixture.server.script(.timestamp, .failure(.rejected(.notFound, status: 404)))
 
-        // Act
         let result = await room.fixture.controller.paginate(.focusDate(room.room, DateRoom.sent(40), .forward))
         let contexts = await room.fixture.server.requests(.context).count
 
-        // Assert
         #expect(result == .focusedDate(.noEventInDirection))
         #expect(contexts == 0)
     }
@@ -58,15 +52,12 @@ struct FocusDateTests {
     /// The server names the room's `m.room.create`, a state event the jump never centres: the answer centres the next
     /// message, `e1`, from the same island.
     @Test func focusDateOnAHiddenStateEventCentresTheNextShownMessage() async throws {
-        // Arrange
         let room = try await DateRoom.make(tag: "dh")
         await room.fixture.server.script(.timestamp, .body(room.timestampAnswer(0)))
 
-        // Act
         let result = await room.fixture.controller.paginate(.focusDate(room.room, DateRoom.sent(0), .forward))
         let contexts = await room.fixture.server.requests(.context)
 
-        // Assert
         #expect(DateRoom.landing(result) == DateLanding(event: try room.id(1), role: .island, timestamp: DateRoom.sent(1), range: .withinRange))
         #expect(contexts.map(DateRoom.pathEvent) == [try room.id(0).rawValue])
     }
@@ -74,15 +65,12 @@ struct FocusDateTests {
     /// The nearest message after an instant three days before it is still where the jump lands, marked outside the
     /// range with the instant it was sent, so the surface can say so.
     @Test func focusDateFarFromAnyMessageReportsOutsideRange() async throws {
-        // Arrange
         let room = try await DateRoom.make(tag: "df")
         await room.fixture.server.script(.timestamp, .body(room.timestampAnswer(5)))
         let threeDaysBefore = DateRoom.sent(5).advanced(by: .seconds(-3 * 86_400))
 
-        // Act
         let result = await room.fixture.controller.paginate(.focusDate(room.room, threeDaysBefore, .forward))
 
-        // Assert
         #expect(
             DateRoom.landing(result)
                 == DateLanding(event: try room.id(5), role: .island, timestamp: DateRoom.sent(5), range: .outsideRange(closest: DateRoom.sent(5))))
@@ -91,18 +79,15 @@ struct FocusDateTests {
     /// A second jump the server answers with the same event finds it placed: it asks `/timestamp_to_event` again but no
     /// second `/context`.
     @Test func secondJumpToTheSameEventIsServedWithoutAnotherContextRequest() async throws {
-        // Arrange
         let room = try await DateRoom.make(tag: "ds")
         await room.fixture.server.script(.timestamp, .body(room.timestampAnswer(5)))
         await room.fixture.server.script(.timestamp, .body(room.timestampAnswer(5)))
         _ = await room.fixture.controller.paginate(.focusDate(room.room, DateRoom.sent(4), .forward))
 
-        // Act
         let result = await room.fixture.controller.paginate(.focusDate(room.room, DateRoom.sent(3), .forward))
         let asked = await room.fixture.server.requests(.timestamp).count
         let contexts = await room.fixture.server.requests(.context).count
 
-        // Assert
         #expect(DateRoom.landing(result)?.event == (try room.id(5)))
         #expect(asked == 2)
         #expect(contexts == 1)
@@ -112,7 +97,6 @@ struct FocusDateTests {
     /// `/context`, which the server holds, and the second joins that request in `ContextLoader`'s flights instead of
     /// sending its own; both centre the message once the answer comes.
     @Test func concurrentFocusDateOnTheSameEventSharesOneContextRequest() async throws {
-        // Arrange
         let room = try await DateRoom.make(tag: "dc")
         await room.fixture.server.script(.timestamp, .body(room.timestampAnswer(5)))
         await room.fixture.server.script(.timestamp, .body(room.timestampAnswer(5)))
@@ -126,13 +110,11 @@ struct FocusDateTests {
         await activity.quiescent()
         let sentWhileBothWaited = contexts.arrivalCount
 
-        // Act
         contexts.open()
         let results = [await first.value, await second.value]
         let asked = await room.fixture.server.requests(.timestamp).count
         let sent = await room.fixture.server.requests(.context).map(DateRoom.pathEvent)
 
-        // Assert
         let landing = DateLanding(event: try room.id(5), role: .island, timestamp: DateRoom.sent(5), range: .withinRange)
         #expect(sentWhileBothWaited == 1)
         #expect(results.map(DateRoom.landing) == [landing, landing])
@@ -145,7 +127,6 @@ struct FocusDateTests {
     /// so `ContextLoader`'s single-flight key keeps the two apart by how they treat edits. Shared, whichever led would
     /// hand the other the wrong placement (the jump would centre `e25`, or the link the edit).
     @Test func linkAndJumpToTheSameUnstoredEditInFlightTogetherEachOpenItThemselves() async throws {
-        // Arrange
         let room = try await DateRoom.make(tag: "dk", relations: true)
         let edit = try EventId("$dk-edit")
         let next = try EventId("$dk-next")
@@ -170,13 +151,11 @@ struct FocusDateTests {
         await activity.quiescent()
         let arrivalCount = gate.arrivalCount
 
-        // Act
         gate.open()
         let linked = await link.value
         let jumped = await jump.value
         let sent = await room.fixture.server.requests(.context).map(DateRoom.pathEvent)
 
-        // Assert
         let placement: FocusPlacement? = if case .focused(.placed(let placement)) = linked { placement } else { nil }
         #expect(arrivalCount == 2)
         #expect(placement?.event == original)
@@ -189,7 +168,6 @@ struct FocusDateTests {
     /// the jump pages into the island's newer gap until its budget of 10 requests is spent, then centres the server's
     /// event, which is placed, rather than paging on or failing.
     @Test func focusDateThatSpendsItsTenRequestsCentresTheServersEvent() async throws {
-        // Arrange
         let room = try await DateRoom.make(tag: "db")
         let reaction = try EventId("$db-reaction-1")
         await room.fixture.server.script(.timestamp, .body(["event_id": .string(reaction.rawValue), "origin_server_ts": 1_699_000_000_000]))
@@ -198,11 +176,9 @@ struct FocusDateTests {
             await room.fixture.server.script(.messages, .body(room.reactionPage(page)))
         }
 
-        // Act
         let result = await room.fixture.controller.paginate(.focusDate(room.room, ServerInstant(milliseconds: 1_699_000_000_000), .forward))
         let pages = await room.fixture.server.requests(.messages)
 
-        // Assert
         let centred: FocusPlacement? = if case .focusedDate(.nothingShownNearby(let placement)) = result { placement } else { nil }
         #expect(centred?.event == reaction)
         #expect(centred?.role == .island)
@@ -213,7 +189,6 @@ struct FocusDateTests {
     /// The server names a reaction whose context holds only reactions: the scan reaches the island's newer gap, the
     /// controller pages forward into it once, and the answer centres the message that page placed.
     @Test func focusDateWhoseIslandHoldsNoMessagePagesForwardToTheNextMessage() async throws {
-        // Arrange
         let room = try await DateRoom.make(tag: "dp")
         let reaction = try EventId("$dp-reaction-1")
         let message = try EventId("$dp-later")
@@ -222,11 +197,9 @@ struct FocusDateTests {
         await room.fixture.server.script(
             .messages, .body(["start": "react-end", "chunk": [room.message(message, at: 1_699_000_050_000)], "end": "react-end-2"]))
 
-        // Act
         let result = await room.fixture.controller.paginate(.focusDate(room.room, ServerInstant(milliseconds: 1_699_000_000_000), .forward))
         let pages = await room.fixture.server.requests(.messages)
 
-        // Assert
         #expect(
             DateRoom.landing(result)
                 == DateLanding(event: message, role: .island, timestamp: ServerInstant(milliseconds: 1_699_000_050_000), range: .withinRange))
@@ -238,7 +211,6 @@ struct FocusDateTests {
     /// is (its `/context`, not the original's) and centres the message after it, never the edit, nor the original sent
     /// before the instant.
     @Test func focusDateOnAnEditCentresTheNextShownMessage() async throws {
-        // Arrange
         let room = try await DateRoom.make(tag: "de", relations: true)
         let edit = try EventId("$de-edit")
         let next = try EventId("$de-next")
@@ -251,11 +223,9 @@ struct FocusDateTests {
         await room.fixture.server.script(.timestamp, .body(room.timestampAnswer(naming: edit)))
         await room.fixture.server.script(.context, .body(DateRoom.context(around: named, after: [room.message(next, at: DateRoom.nextSent.milliseconds)])))
 
-        // Act
         let result = await room.fixture.controller.paginate(.focusDate(room.room, DateRoom.named, .forward))
         let contexts = await room.fixture.server.requests(.context)
 
-        // Assert
         #expect(DateRoom.landing(result) == DateLanding(event: next, role: .island, timestamp: DateRoom.nextSent, range: .withinRange))
         #expect(contexts.map(DateRoom.pathEvent) == [edit.rawValue])
     }
@@ -263,7 +233,6 @@ struct FocusDateTests {
     /// The server names a reply in the thread of `e25`, which lives in the thread view, not in main: the jump centres the
     /// message after it.
     @Test func focusDateOnAThreadReplyCentresTheNextShownMessage() async throws {
-        // Arrange
         let room = try await DateRoom.make(tag: "dt", relations: true)
         let reply = try EventId("$dt-reply")
         let next = try EventId("$dt-next")
@@ -273,10 +242,8 @@ struct FocusDateTests {
         await room.fixture.server.script(.timestamp, .body(room.timestampAnswer(naming: reply)))
         await room.fixture.server.script(.context, .body(DateRoom.context(around: named, after: [room.message(next, at: DateRoom.nextSent.milliseconds)])))
 
-        // Act
         let result = await room.fixture.controller.paginate(.focusDate(room.room, DateRoom.named, .forward))
 
-        // Assert
         #expect(DateRoom.landing(result) == DateLanding(event: next, role: .island, timestamp: DateRoom.nextSent, range: .withinRange))
     }
 
@@ -284,7 +251,6 @@ struct FocusDateTests {
     /// show it, but it inherits the reply's thread, so it lives in the thread view and the jump centres the message
     /// after it.
     @Test func focusDateOnAMessageThatJoinsAThreadByReferenceCentresTheNextShownMessage() async throws {
-        // Arrange
         let room = try await DateRoom.make(tag: "dr", relations: true)
         let reply = try EventId("$dr-reply")
         let reference = try EventId("$dr-reference")
@@ -299,17 +265,14 @@ struct FocusDateTests {
         await room.fixture.server.script(
             .context, .body(DateRoom.context(around: named, before: [threaded], after: [room.message(next, at: DateRoom.nextSent.milliseconds)])))
 
-        // Act
         let result = await room.fixture.controller.paginate(.focusDate(room.room, DateRoom.named, .forward))
 
-        // Assert
         #expect(DateRoom.landing(result) == DateLanding(event: next, role: .island, timestamp: DateRoom.nextSent, range: .withinRange))
     }
 
     /// The server names a message of a sender the account ignores, which no window shows: the jump centres the next
     /// message, another sender's.
     @Test func focusDateOnAnIgnoredSendersMessageCentresTheNextShownMessage() async throws {
-        // Arrange
         let room = try await DateRoom.make(tag: "di", relations: true)
         let ignored = try UserId("@ignored:server.example")
         let muted = try EventId("$di-muted")
@@ -319,10 +282,8 @@ struct FocusDateTests {
         await room.fixture.server.script(.timestamp, .body(room.timestampAnswer(naming: muted)))
         await room.fixture.server.script(.context, .body(DateRoom.context(around: named, after: [room.message(next, at: DateRoom.nextSent.milliseconds)])))
 
-        // Act
         let result = await room.fixture.controller.paginate(.focusDate(room.room, DateRoom.named, .forward))
 
-        // Assert
         #expect(DateRoom.landing(result) == DateLanding(event: next, role: .island, timestamp: DateRoom.nextSent, range: .withinRange))
     }
 }

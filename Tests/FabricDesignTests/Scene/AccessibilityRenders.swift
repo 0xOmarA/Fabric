@@ -24,12 +24,10 @@ struct AccessibilityRenders {
     /// clipped.
     @Test(arguments: [0, 1])
     func largestTextStepNeverClips(_ step: Int) async throws {
-        // Arrange
         let (variant, scale) = Self.steps[step]
         let folder = try DesignRenders.folder(named: "a11y-text-\(variant)")
         let size = try TextSize(points: Double(scale.bodyPointSize))
 
-        // Act
         let run = try await DesignScene.run(seeding: AssembledWindowRenders.parts, beforeLaunch: { scene in
             scene.parts.preferences.textSize = size
         }) { scene, corpus in
@@ -53,7 +51,6 @@ struct AccessibilityRenders {
             return (outputs, window.textLayout.style.textSize.points)
         }
 
-        // Assert
         #expect(run.value.1 == Double(scale.bodyPointSize))
         #expect(run.value.0.count == 4)
         for output in run.value.0 {
@@ -67,7 +64,6 @@ struct AccessibilityRenders {
     /// shorter than its line, two views' runs drawn over each other, a 30 pt avatar and a body that runs past its card;
     /// a truncated label outside the rows and the composer (a header's topic) is not judged.
     @Test func textClipCheckFailsOnPlantedMistakes() throws {
-        // Arrange
         let key = try RenderKey(surface: "a11y", state: "planted", appearance: .light)
         let font = "Lato-Regular"
         func run(_ text: String, _ frame: DesignRect, size: Double = 15) -> SidecarTextRun {
@@ -87,10 +83,8 @@ struct AccessibilityRenders {
         ]
         let sidecar = RenderSidecar(render: key, set: .e, scale: 2, displayOptions: .standard, transcriptTextSize: 30, media: .ready, views: views, menus: [])
 
-        // Act
         let findings = TextClipCheck.findings(in: sidecar)
 
-        // Assert
         #expect(findings.contains { $0.hasPrefix("cut short") && $0.contains("Design Review") }, "\(findings)")
         #expect(findings.contains { $0.hasPrefix("shorter than its line") && $0.contains("Short") }, "\(findings)")
         #expect(findings.contains { $0.hasPrefix("overlaps") && $0.contains("Over") }, "\(findings)")

@@ -33,7 +33,6 @@ struct SwiftUIFormsAccessibilityTests {
     /// Every Settings pane: its SwiftUI content is built for the client and walked, and no control in it reads as
     /// nothing.
     @Test func everySettingsPaneReadsItsControlsToAClient() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         let panes: [SettingsPane] = [
@@ -44,7 +43,6 @@ struct SwiftUIFormsAccessibilityTests {
         var reached: [String: Int] = [:]
         var unbuilt: [String] = []
 
-        // Act
         let announced = AssistiveClient.announce()
         defer { AssistiveClient.withdraw() }
         for pane in panes {
@@ -61,7 +59,6 @@ struct SwiftUIFormsAccessibilityTests {
         }
         await open.close()
 
-        // Assert
         #expect(announced)
         #expect(unbuilt.isEmpty, "SwiftUI built no tree for \(unbuilt)")
         #expect(reached.count == panes.count && reached.values.allSatisfy { $0 > 0 }, "\(reached)")
@@ -71,7 +68,6 @@ struct SwiftUIFormsAccessibilityTests {
     /// The audit finds a planted mistake: a SwiftUI button whose only content is an unnamed image, hosted in a window,
     /// reads as nothing to a client and is found; the same button named is not.
     @Test func theClientWalkFindsAnUnnamedSwiftUIControl() async throws {
-        // Arrange
         let window = { (named: Bool) -> NSWindow in
             let image = Image(nsImage: NSImage(size: NSSize(width: 12, height: 12)))
             let button = Button {} label: { named ? AnyView(image.accessibilityLabel("Remove")) : AnyView(image) }.buttonStyle(.plain)
@@ -84,7 +80,6 @@ struct SwiftUIFormsAccessibilityTests {
         let unnamed = window(false)
         let named = window(true)
 
-        // Act
         AssistiveClient.announce()
         defer { AssistiveClient.withdraw() }
         let built = (await Self.treesBuilt(in: unnamed), await Self.treesBuilt(in: named))
@@ -92,7 +87,6 @@ struct SwiftUIFormsAccessibilityTests {
         unnamed.close()
         named.close()
 
-        // Assert
         #expect(built == (true, true))
         #expect(found.0.findings.count == 1 && found.0.hosted > 0, "\(found.0)")
         #expect(found.1.findings.isEmpty && found.1.hosted > 0, "\(found.1)")
@@ -101,7 +95,6 @@ struct SwiftUIFormsAccessibilityTests {
     /// The Photo sheet's picture, as a client reads it, offers Move Up, Move Down, Move Left and Move Right besides its
     /// adjust (zoom): Move Left twice then Save sends a crop moved from the centred one, as two presses of ← do.
     @Test func thePhotoCanBeMovedByVoiceOverActions() async throws {
-        // Arrange
         let rect = CGRect(x: 0, y: 0, width: 40, height: 20)
         let image = try #require(CIContext().createCGImage(CIImage(color: .red).cropped(to: rect), from: rect))
         let draft = ProfilePhotoDraft(file: URL(filePath: "/picked/photo.png"), image: image)
@@ -117,7 +110,6 @@ struct SwiftUIFormsAccessibilityTests {
         let save = Self.find(in: window) { $0.role == "AXButton" && ($0.title == AccountFormCopy.save || $0.label == AccountFormCopy.save) }
         let moves = [AccountFormCopy.photoMoveUp, AccountFormCopy.photoMoveDown, AccountFormCopy.photoMoveLeft, AccountFormCopy.photoMoveRight]
 
-        // Act
         let offered = moves.map { name in found?.actions.contains { $0 == name || $0.hasPrefix("Name:\(name)\n") } ?? false }
         let left = found?.actions.first { $0 == AccountFormCopy.photoMoveLeft || $0.hasPrefix("Name:\(AccountFormCopy.photoMoveLeft)\n") }
         let movedOnce = left.map { found?.perform($0) ?? false } ?? false
@@ -128,7 +120,6 @@ struct SwiftUIFormsAccessibilityTests {
         await withCheckedContinuation { (resumed: CheckedContinuation<Void, Never>) in DispatchQueue.main.async { resumed.resume() } }
         window.close()
 
-        // Assert
         let centred = ProfilePhotoFrame(pixels: CGSize(width: 40, height: 20)).crop
         #expect(built && found != nil && save != nil)
         #expect(offered == [true, true, true, true], "\(found?.actions ?? [])")

@@ -42,14 +42,11 @@ struct NamedReferenceTableTests {
 
     /// Regenerating the table gives the checked-in file byte for byte.
     @Test func generatedTableMatchesTheWhatwgListPythonShips() throws {
-        // Arrange
         let source = Self.repositoryRoot.appending(path: "Sources/FabricRichText/HTML/NamedCharacterReferences.swift")
         let checkedIn = try String(contentsOf: source, encoding: .utf8)
 
-        // Act
         let generated = try Self.runPython(Self.generator)
 
-        // Assert
         #expect(generated == checkedIn)
         #expect(NamedCharacterReferences.table.count == 2_231)
     }

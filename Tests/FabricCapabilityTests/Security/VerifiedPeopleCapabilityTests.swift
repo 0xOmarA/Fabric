@@ -26,7 +26,6 @@ struct VerifiedPeopleCapabilityTests {
     /// anything. Bob then resets his identity: the seal leaves the profile and the header, and Verify… returns.
     @Test func aVerifiedPersonIsShownVerifiedUntilTheirIdentityChanges() async throws {
         try await SecurityPeers.run { scenario, peers in
-            // Arrange
             let bob = try await peers.person(prefix: "bob")
             let first = try await bob.publishIdentity()
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -49,7 +48,6 @@ struct VerifiedPeopleCapabilityTests {
             try #require(try await bob.track(alice.userID).contains(mac))
             let bobDeviceKey = try await bob.deviceKey()
 
-            // Act
             let sas = try await SpecSas.start(from: bob, to: alice.userID, device: mac)
             let sheet = try await app.settle(sheet: "the incoming request's sheet") { $0 == .incomingRequest }
             await app.press(.accept, on: sheet)
@@ -83,7 +81,6 @@ struct VerifiedPeopleCapabilityTests {
             let headerChanged = window.header.content?.verifiedPerson
             let changedLabel = body.accessibilityLabel()
 
-            // Assert
             #expect(comparison.numbers == bobNumbers)
             #expect(!before.isVerified)
             #expect(Self.offersVerify(before))

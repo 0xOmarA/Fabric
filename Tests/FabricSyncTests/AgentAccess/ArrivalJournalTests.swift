@@ -19,12 +19,10 @@ struct ArrivalJournalTests {
     /// 20,000 rows right before a prune (at sequence 24,575) and never holds more; after the last prune (at 24,576) 424
     /// more arrive, leaving 19,913 rows from sequence 5,088, which the epoch's oldest sequence names.
     @Test func arrivalJournalKeepsAtMostTwentyThousandRows() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let journal = ArrivalJournal(recording: ArrivalRecording(.recording), clock: SettableServerClock(milliseconds: 1_000))
         let room = SendHarness.room
 
-        // Act
         let peak = try await harness.write { txn throws(StoreFailure) -> Int64 in
             let nid = try txn.intern(room)
             var peak: Int64 = 0
@@ -40,7 +38,6 @@ struct ArrivalJournalTests {
             (count: try ArrivalJournalRead.count(in: snapshot), epoch: try ArrivalJournalRead.epoch(in: snapshot))
         }
 
-        // Assert
         #expect(peak == ArrivalJournal.rowBound)
         #expect(state.count == 19_913)
         guard case .open(_, let oldest) = state.epoch else {
@@ -53,13 +50,11 @@ struct ArrivalJournalTests {
     /// Rows older than the newest by more than 14 days of the homeserver's time are pruned at the next 512th sequence;
     /// rows within 14 days stay.
     @Test func arrivalJournalKeepsFourteenDays() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let clock = SettableServerClock(milliseconds: 1_000)
         let journal = ArrivalJournal(recording: ArrivalRecording(.recording), clock: clock)
         let room = SendHarness.room
 
-        // Act
         let count = try await harness.write { txn throws(StoreFailure) -> Int64 in
             let nid = try txn.intern(room)
             for index in 0..<512 {
@@ -74,7 +69,6 @@ struct ArrivalJournalTests {
             return try txn.query(ArrivalCountProbe.rows, NoBindings()).first ?? 0
         }
 
-        // Assert
         #expect(count == 412)
     }
 
@@ -85,7 +79,6 @@ struct ArrivalJournalTests {
     /// `m.room_key_request` and an `m.room_key_bundle` are never recorded: over Olm these types reach the step that
     /// records arrivals, so only its key-material filter keeps them out. With recording off nothing is recorded.
     @Test func toDeviceArrivalsSkipKeyMaterialAndFlagEncryption() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let recording = ArrivalRecording(.recording)
         let journal = ArrivalJournal(recording: recording, clock: SettableServerClock(milliseconds: 1_000))
@@ -123,7 +116,6 @@ struct ArrivalJournalTests {
         let plaintextContext = try Self.context(plaintextBatch.count)
         let olmContext = try Self.context(olmBatch.count)
 
-        // Act
         _ = try await harness.write { txn throws(StoreFailure) in
             try ingest.applyToDevice(plaintextBatch, context: plaintextContext, in: &txn)
         }
@@ -136,7 +128,6 @@ struct ArrivalJournalTests {
         }
         let rows = try await harness.read { snapshot throws(StoreFailure) in try ArrivalJournalRead.rows(after: 0, upTo: Int64.max, limit: 100, in: snapshot) }
 
-        // Assert
         #expect(olmSummary.decrypted == olm.count)
         #expect(rows.map(\.source) == [.toDevice, .toDevice])
         #expect(rows.map(\.type) == ["m.key.verification.request", "m.key.verification.start"])

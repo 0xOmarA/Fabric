@@ -8,7 +8,6 @@ struct CallKeypadGalleryTests {
     /// The visible keys keep their reach and padding while their accessibility names act on the supplied callbacks.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func theTelephoneGridMeasuresAndActivatesOneKey(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         var pressed: [Character] = []
         let keys = "123456789*0#".map { character in
             CallKeypadKey(character, spoken: character == "*" ? "Star" : nil) { pressed.append(character) }
@@ -30,7 +29,6 @@ struct CallKeypadGalleryTests {
         keypad.frame = host.bounds
         host.addSubview(keypad)
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 206, height: 268), appearance: appearance) { _ in host })
         try GalleryOutput.calls.save(bitmap, as: "call-keypad-\(appearance.appearance.rawValue)")
         let one = try #require(keypad.key("1"))
@@ -39,7 +37,6 @@ struct CallKeypadGalleryTests {
         one.performClick(nil)
         star.performClick(nil)
 
-        // Assert
         #expect(bitmap.pixelsWide == 412 && bitmap.pixelsHigh == 536)
         #expect(one.frame.size == CGSize(width: 52, height: 52))
         #expect(two.convert(two.bounds, to: keypad).minX - one.convert(one.bounds, to: keypad).maxX == 10)
@@ -57,7 +54,6 @@ struct CallKeypadGalleryTests {
     }
     /// Tab enters the native key loop and Cancel dismisses from a focused key without emitting a tone.
     @Test func tabAndCancelStayInsideTheKeypad() throws {
-        // Arrange
         var tones = 0
         var cancellations = 0
         let keys = "123456789*0#".map { glyph in CallKeypadKey(glyph) { tones += 1 } }
@@ -73,14 +69,12 @@ struct CallKeypadGalleryTests {
         let second = try #require(keypad.key("2"))
         try #require(window.makeFirstResponder(keypad))
 
-        // Act
         keypad.insertTab(nil)
         let afterTab = window.firstResponder
         keypad.insertTab(nil)
         let afterSecondTab = window.firstResponder
         let routed = window.firstResponder?.tryToPerform(#selector(NSResponder.cancelOperation(_:)), with: nil)
 
-        // Assert
         #expect(afterTab === first && afterSecondTab === second)
         #expect(second.focusRingType == .exterior)
         #expect(routed == true && cancellations == 1 && tones == 0)

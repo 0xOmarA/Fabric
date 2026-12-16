@@ -82,7 +82,6 @@ struct SidebarHoverTests {
     /// Down the list over rows and a header, then five scrolls of 37 pt under the still pointer, then a scroll back and
     /// the pointer leaving: after every step at most one row shows the hover, and it is the one under the pointer.
     @Test func oneRowLitAndItIsTheOneUnderThePointerAfterMovesAndScrolls() async throws {
-        // Arrange
         let (window, store) = try await Self.scene()
         let list = window.list
         let scroll = try #require(list.table.enclosingScrollView)
@@ -92,7 +91,6 @@ struct SidebarHoverTests {
         var steps: [(String, lit: [SidebarRowID], under: [SidebarRowID])] = []
         let record = { (name: String, point: CGPoint) in steps.append((name, Self.lit(list), Self.under(point, in: list))) }
 
-        // Act
         for fraction in [0.95, 0.8, 0.6, 0.4, 0.2] {
             let point = CGPoint(x: 60, y: shown.minY + shown.height * fraction)
             pointer.move(to: point)
@@ -115,7 +113,6 @@ struct SidebarHoverTests {
         window.close()
         await store.release()
 
-        // Assert
         let wrong = steps.filter { $0.lit != $0.under }
         #expect(wrong.isEmpty, "steps where the lit rows differ from the row under the pointer: \(wrong)")
         #expect(steps.filter { $0.0.hasPrefix("scroll") }.contains { !$0.under.isEmpty }, "rows passed under the pointer")
@@ -127,7 +124,6 @@ struct SidebarHoverTests {
     /// where the list now ends (no row lies under its glass), none does; with the Delete modal's scrim over the window,
     /// none does either; once it goes, the row does again.
     @Test func noRowLitUnderTheCapsuleOrTheDeleteModal() async throws {
-        // Arrange
         let (window, store) = try await Self.scene()
         let list = window.list
         let capsule = list.mentionsCapsule.convert(list.mentionsCapsule.bounds, to: nil)
@@ -137,7 +133,6 @@ struct SidebarHoverTests {
         let on = CGPoint(x: capsule.midX, y: capsule.midY)
         let pointer = Pointer(list)
 
-        // Act
         pointer.move(to: beside)
         let besideCapsule = Self.lit(list)
         pointer.move(to: on)
@@ -153,7 +148,6 @@ struct SidebarHoverTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(besideCapsule == Self.under(beside, in: list) && !besideCapsule.isEmpty, "\(besideCapsule)")
         #expect(onCapsule.isEmpty, "\(onCapsule)")
         #expect(underScrim.isEmpty, "\(underScrim)")
@@ -163,7 +157,6 @@ struct SidebarHoverTests {
     /// The pointer rests on a row and the list reloads under it (the density changes, so every row's height does): only
     /// the row now under the pointer shows the hover, and a row view reused for another row drops the look it had.
     @Test func reloadUnderAStillPointerLightsOnlyTheRowNowUnderIt() async throws {
-        // Arrange
         let (window, store) = try await Self.scene()
         let list = window.list
         let scroll = try #require(list.table.enclosingScrollView)
@@ -174,14 +167,12 @@ struct SidebarHoverTests {
         pointer.move(to: resting)
         let before = (lit: Self.lit(list), under: Self.under(resting, in: list))
 
-        // Act
         list.setDensity(.compact)
         window.window.layoutIfNeeded()
         let after = (lit: Self.lit(list), under: Self.under(resting, in: list))
         window.close()
         await store.release()
 
-        // Assert
         #expect(before.lit == before.under && !before.lit.isEmpty, "\(before)")
         #expect(after.under != before.under, "the reload moved another row under the pointer: \(after)")
         #expect(after.lit == after.under, "\(after)")
@@ -193,7 +184,6 @@ struct SidebarHoverTests {
     @Test(.enabled(if: LogLines.tapped, "skipped in release: it reads the app's log lines through LogTap, which FabricCore builds in debug only"))
     func hoverChangesAreTracedByKindAtMostFourLinesASecond() async throws {
         #if DEBUG
-            // Arrange
             let (window, store) = try await Self.scene()
             let list = window.list
             let scroll = try #require(list.table.enclosingScrollView)
@@ -201,7 +191,6 @@ struct SidebarHoverTests {
             let pointer = Pointer(list)
             let points = (0..<10).map { CGPoint(x: 60, y: shown.minY + shown.height * (0.15 + 0.08 * Double($0))) }
 
-            // Act
             let lines = await LogTap.listen { tap in
                 for point in points {
                     pointer.move(to: point)
@@ -211,7 +200,6 @@ struct SidebarHoverTests {
             window.close()
             await store.release()
 
-            // Assert
             #expect(!lines.isEmpty && lines.count <= 4, "\(lines.map(\.publicText))")
             #expect(lines.allSatisfy { $0.level == .info })
             #expect(lines.first?.publicText.contains("sidebar hover row after move; hit") == true, "\(lines.first?.publicText ?? "")")
@@ -224,7 +212,6 @@ struct SidebarHoverTests {
     /// moving to another row reasserts it after a native cursor reset; onto the capsule, where no row is hovered, it goes back
     /// to the arrow, and leaving the list sets nothing more.
     @Test func pointingHandWhileARowIsHovered() async throws {
-        // Arrange
         let (window, store) = try await Self.scene()
         let list = window.list
         var shapes: [PointerShape] = []
@@ -234,7 +221,6 @@ struct SidebarHoverTests {
         let capsule = list.mentionsCapsule.convert(list.mentionsCapsule.bounds, to: nil)
         let pointer = Pointer(list)
 
-        // Act
         pointer.move(to: CGPoint(x: 60, y: shown.minY + shown.height * 0.6))
         list.table.didTrackClick()
         pointer.move(to: CGPoint(x: 60, y: shown.minY + shown.height * 0.4))
@@ -243,7 +229,6 @@ struct SidebarHoverTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(shapes == [.pointingHand, .pointingHand, .pointingHand, .arrow], "\(shapes)")
     }
 }

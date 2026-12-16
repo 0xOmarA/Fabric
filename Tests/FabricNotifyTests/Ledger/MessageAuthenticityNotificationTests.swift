@@ -33,14 +33,11 @@ struct MessageAuthenticityNotificationTests {
         (NotificationPrivacy.full, "via @bridge:example.org: secret plans"), (.senderOnly, "via @bridge:example.org: hidden"), (.hidden, "activity"),
     ])
     func bridgedMessageNotificationShowsTheWarning(privacy: NotificationPrivacy, expected: String) async throws {
-        // Arrange
         let fixture = try await Self.prepared(privacy: privacy)
 
-        // Act
         try await fixture.deliverEncrypted("$e1", in: Self.room, from: Self.carol, authenticity: .otherUsersDevice(Self.bridge), content: Self.secret)
         let shown = try await fixture.shownText()
 
-        // Assert
         #expect(shown == expected)
         await fixture.release()
     }
@@ -49,17 +46,14 @@ struct MessageAuthenticityNotificationTests {
     /// kind, at `full` and at `senderOnly`; the rendered body holds nothing of the message.
     @Test(arguments: [NotificationPrivacy.full, .senderOnly])
     func unverifiedDeviceNotificationUsesItsPrivacyLevel(privacy: NotificationPrivacy) async throws {
-        // Arrange
         let fixture = try await Self.prepared(privacy: privacy)
         let renderer = NotificationTextRenderer(resolver: L10nResolver(translations: [:]))
 
-        // Act
         try await fixture.deliverEncrypted("$e1", in: Self.room, from: Self.carol, authenticity: .notCrossSigned, content: Self.secret)
         let shown = try await fixture.shownText()
         let text = try #require(try await fixture.shownRequest()?.text)
         let body = renderer.render(text).body
 
-        // Assert
         #expect(shown == (privacy == .full ? "message: secret plans" : "message: hidden"))
         #expect(body.contains("secret plans") == (privacy == .full))
         await fixture.release()
@@ -72,7 +66,6 @@ struct MessageAuthenticityNotificationTests {
         (NotificationPrivacy.full, "not encrypted: wire it now"), (.senderOnly, "not encrypted: hidden"), (.hidden, "activity"),
     ])
     func clearMessageInAnEncryptedRoomSaysItIsNotEncrypted(privacy: NotificationPrivacy, expected: String) async throws {
-        // Arrange
         let fixture = try await Self.prepared(privacy: privacy)
         let renderer = NotificationTextRenderer(resolver: L10nResolver(translations: [:]))
         let encryption = TestEvent(
@@ -81,12 +74,10 @@ struct MessageAuthenticityNotificationTests {
         try await fixture.sync(Self.room, [encryption], origin: LedgerOrigins.live())
         try await fixture.encrypt(Self.room, by: try EventId("$encryption"))
 
-        // Act
         try await fixture.sync(Self.room, [.text("$clear", from: Self.carol, "wire it now")], origin: LedgerOrigins.live())
         let shown = try await fixture.shownText()
         let body = try await fixture.shownRequest().map { renderer.render($0.text).body } ?? ""
 
-        // Assert
         #expect(shown == expected)
         if privacy != .hidden {
             #expect(body.hasPrefix(L10n.notificationNotEncrypted()), "\(body)")
@@ -96,14 +87,11 @@ struct MessageAuthenticityNotificationTests {
 
     /// In a room not known encrypted a clear message is an ordinary message.
     @Test func clearMessageInAnUnencryptedRoomIsAnOrdinaryMessage() async throws {
-        // Arrange
         let fixture = try await Self.prepared(privacy: .full)
 
-        // Act
         try await fixture.sync(Self.room, [.text("$clear", from: Self.carol, "wire it now")], origin: LedgerOrigins.live())
         let shown = try await fixture.shownText()
 
-        // Assert
         #expect(shown == "message: wire it now")
         await fixture.release()
     }
@@ -111,14 +99,11 @@ struct MessageAuthenticityNotificationTests {
     /// Every other authenticity, `identitylessDevice` included (EI 1.23's split), keeps PN 1.7.10's preview.
     @Test(arguments: try Self.otherAuthenticities())
     func otherAuthenticityValuesKeepThePreview(authenticity: MessageAuthenticity) async throws {
-        // Arrange
         let fixture = try await Self.prepared(privacy: .full)
 
-        // Act
         try await fixture.deliverEncrypted("$e1", in: Self.room, from: Self.carol, authenticity: authenticity, content: Self.secret)
         let shown = try await fixture.shownText()
 
-        // Assert
         #expect(shown == "message: secret plans")
         await fixture.release()
     }
@@ -126,7 +111,6 @@ struct MessageAuthenticityNotificationTests {
     /// A placeholder shown after the decryption grace takes the warning in its silent update when the message decrypts
     /// with another user's session.
     @Test func lateDecryptedMessageTakesItsAuthenticityRow() async throws {
-        // Arrange
         let fixture = try await Self.prepared(privacy: .full)
         try await fixture.sync(Self.room, [.encrypted("$e1", from: Self.carol)], origin: LedgerOrigins.live())
         let graces = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.pendingDeadlines(in: snapshot) }
@@ -137,11 +121,9 @@ struct MessageAuthenticityNotificationTests {
         let nid = try #require(try await fixture.eventNid(try EventId("$e1")))
         fixture.authenticity.set(nid, .otherUsersDevice(Self.bridge))
 
-        // Act
         try await fixture.decrypt(Self.room, try EventId("$e1"), type: "m.room.message", content: Self.secret)
         let updated = try await fixture.shownText()
 
-        // Assert
         #expect(placeholder == "new message")
         #expect(updated == "via @bridge:example.org: secret plans")
         await fixture.release()
@@ -150,18 +132,15 @@ struct MessageAuthenticityNotificationTests {
     /// A notification posted for a device its owner had not cross-signed keeps withholding the message after that
     /// device becomes trusted: an edit's update is built on the posted row, so the text never appears.
     @Test func notificationKeepsItsAuthenticityRowWhenTrustChanges() async throws {
-        // Arrange
         let fixture = try await Self.prepared(privacy: .full)
         try await fixture.deliverEncrypted("$e1", in: Self.room, from: Self.carol, authenticity: .notCrossSigned, content: Self.secret)
         let posted = try await fixture.shownText()
         let original = try #require(try await fixture.eventNid(try EventId("$e1")))
         fixture.authenticity.set(original, .verified)
 
-        // Act
         try await fixture.placeEncryptedEdit("$edit", of: "$e1", in: Self.room, from: Self.carol, authenticity: .verified, body: "new plans")
         let after = try await fixture.shownText()
 
-        // Assert
         #expect(posted == "message: secret plans")
         #expect(after == "message: new plans")
         await fixture.release()
@@ -171,7 +150,6 @@ struct MessageAuthenticityNotificationTests {
     /// sentence. A trust change of another user leaves it held even once carol's list is settled; the change of carol's
     /// trust inputs posts it with the authenticity her list gives, as its only notification.
     @Test func unverifiedVerdictWaitsForTheSenderDeviceList() async throws {
-        // Arrange
         let fixture = try await Self.prepared(privacy: .full)
         fixture.authenticity.setListAwaitingQuery(of: Self.carol, true)
         try await fixture.deliverEncrypted("$e1", in: Self.room, from: Self.carol, authenticity: .notCrossSigned, content: Self.secret)
@@ -183,12 +161,10 @@ struct MessageAuthenticityNotificationTests {
         try await fixture.trustChanged(of: Self.bridge, touching: event)
         let afterOtherUser = try await fixture.candidate(Self.room, event)?.state
 
-        // Act
         try await fixture.trustChanged(of: Self.carol, touching: event)
         let shown = try await fixture.shownText()
         let messages = try await fixture.presented().filter { $0.row.lane == .messages }
 
-        // Assert
         #expect(held == .awaitingContext)
         #expect(whileHeld == "none")
         #expect(afterOtherUser == .awaitingContext)
@@ -201,7 +177,6 @@ struct MessageAuthenticityNotificationTests {
     /// A trust change of carol's while her list still waits for a query keeps the message held; when the context grace
     /// expires without the list, it is posted with the sentence, the strict reading.
     @Test func heldMessageTakesTheSentenceWhenTheGraceExpires() async throws {
-        // Arrange
         let fixture = try await Self.prepared(privacy: .full)
         fixture.authenticity.setListAwaitingQuery(of: Self.carol, true)
         try await fixture.deliverEncrypted("$e1", in: Self.room, from: Self.carol, authenticity: .notCrossSigned, content: Self.secret)
@@ -210,13 +185,11 @@ struct MessageAuthenticityNotificationTests {
         let stillHeld = try await fixture.candidate(Self.room, event)?.state
         let graces = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.pendingDeadlines(in: snapshot) }
 
-        // Act
         try await fixture.write(.job(NotificationLedger.deadlinesJob, .random())) { txn throws(StoreFailure) in
             try fixture.ledger.deadlinesDue(graces, in: &txn)
         }
         let shown = try await fixture.shownText()
 
-        // Assert
         #expect(stillHeld == .awaitingContext)
         #expect(graces.count == 1)
         guard case .contextGrace? = graces.first else {
@@ -230,7 +203,6 @@ struct MessageAuthenticityNotificationTests {
     /// A live mention held for carol's device list keeps its own sound when the context grace expires: it is posted
     /// with the sentence and the mention rule's sound, as a live arrival the owner saw, not as a released catch-up grant.
     @Test func heldLiveMentionKeepsItsSoundWhenTheGraceExpires() async throws {
-        // Arrange
         let fixture = try await Self.prepared(privacy: .full)
         fixture.authenticity.setListAwaitingQuery(of: Self.carol, true)
         let mention: JSONValue = ["msgtype": "m.text", "body": "are you there?", "m.mentions": ["user_ids": [.string(LedgerFixture.me.rawValue)]]]
@@ -239,13 +211,11 @@ struct MessageAuthenticityNotificationTests {
         let held = try await fixture.candidate(Self.room, event)?.state
         let graces = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.pendingDeadlines(in: snapshot) }
 
-        // Act
         try await fixture.write(.job(NotificationLedger.deadlinesJob, .random())) { txn throws(StoreFailure) in
             try fixture.ledger.deadlinesDue(graces, in: &txn)
         }
         let present = try await fixture.presentedNotification(of: event)
 
-        // Assert
         #expect(held == .awaitingContext)
         #expect(try await fixture.shownText() == "message: are you there?")
         #expect(present?.request?.sound == .standard)
@@ -255,14 +225,12 @@ struct MessageAuthenticityNotificationTests {
     /// A decrypted MatrixRTC notification from carol while her device list waits for a query is not held: it never
     /// carries the sentence, so it is posted at once as an `unsupportedCall` notification (PN 1.9).
     @Test func callNotificationFromASenderWithAPendingListIsPostedAtOnce() async throws {
-        // Arrange
         let fixture = try await Self.prepared(privacy: .full)
         fixture.authenticity.setListAwaitingQuery(of: Self.carol, true)
         try await fixture.sync(Self.room, [.encrypted("$call", from: Self.carol)], origin: LedgerOrigins.live())
         let event = try EventId("$call")
         fixture.authenticity.set(try #require(try await fixture.eventNid(event)), .notCrossSigned)
 
-        // Act
         try await fixture.decrypt(
             Self.room, event, type: "m.rtc.notification",
             content: ["notification_type": "ring", "m.mentions": ["user_ids": [.string(LedgerFixture.me.rawValue)]]])
@@ -274,7 +242,6 @@ struct MessageAuthenticityNotificationTests {
             return true
         }
 
-        // Assert
         #expect(state == .shown(.individual))
         #expect(present != nil)
         await fixture.release()
@@ -283,17 +250,14 @@ struct MessageAuthenticityNotificationTests {
     /// An encrypted edit from another user's session adds the warning to the update of a message whose original came
     /// from the sender's own device.
     @Test func bridgedEditAddsTheWarningToTheUpdate() async throws {
-        // Arrange
         let fixture = try await Self.prepared(privacy: .full)
         try await fixture.deliverEncrypted("$e1", in: Self.room, from: Self.carol, authenticity: .verified, content: Self.secret)
         let posted = try await fixture.shownText()
 
-        // Act
         try await fixture.placeEncryptedEdit(
             "$edit", of: "$e1", in: Self.room, from: Self.carol, authenticity: .otherUsersDevice(Self.bridge), body: "new plans")
         let after = try await fixture.shownText()
 
-        // Assert
         #expect(posted == "message: secret plans")
         #expect(after == "via @bridge:example.org: new plans")
         await fixture.release()

@@ -65,29 +65,23 @@ struct PermalinkServersTests {
 
     /// Each case gives the servers the appendix's recommendation names.
     @Test(arguments: cases) func permalinkViaFollowsTheSpecRecommendation(_ entry: Case) throws {
-        // Arrange
         let joined = try entry.joined.map { try UserId($0) }
         let creators = Set(entry.creators)
         let acl = entry.denied.map { ServerACLDisplay(allow: ["*"], deny: $0, allowsIPLiterals: true) }
 
-        // Act
         let chosen = PermalinkServers.chosen(
             joined: joined,
             power: { user in creators.contains(user.rawValue) ? .creator : .level(entry.levels[user.rawValue] ?? 0) }, acl: acl)
 
-        // Assert
         #expect(chosen.map(\.rawValue) == entry.expected)
     }
 
     /// While the room's power levels are not known, population alone ranks the servers.
     @Test func unknownPowerLevelsRankByPopulation() throws {
-        // Arrange
         let joined = try ["@admin:a.example", "@b1:b.example", "@b2:b.example"].map { try UserId($0) }
 
-        // Act
         let chosen = PermalinkServers.chosen(joined: joined, power: { _ in nil }, acl: nil)
 
-        // Assert
         #expect(chosen.map(\.rawValue) == ["b.example", "a.example"])
     }
 }

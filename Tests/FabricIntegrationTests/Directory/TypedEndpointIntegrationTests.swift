@@ -19,7 +19,6 @@ struct TypedEndpointIntegrationTests {
     @Test
     func typedOnlyEndpointsAreRefusedAsTypedErrors() async throws {
         try await DirectoryScenario.with { scenario in
-            // Arrange
             let key = try AccountKey("00112233445566778899aabbccddeeff")
             let sender = try AccountSender(server: scenario.server, account: scenario.alice)
             let room = try await scenario.createPublicRoom(name: "Typed")
@@ -27,7 +26,6 @@ struct TypedEndpointIntegrationTests {
             let options = SendOptions(trace: .random())
             let readOptions = ReadOptions(base: options)
 
-            // Act
             let initialSync = await DirectoryScenario.failure { () async throws(NetworkFailure) in
                 _ = try await sender.read(InitialSync(limit: 5), scope: .account(key), options: readOptions)
             }
@@ -50,7 +48,6 @@ struct TypedEndpointIntegrationTests {
                 _ = try await sender.read(GetWellknownPolicy(), scope: .account(key), options: readOptions)
             }
 
-            // Assert
             #expect(initialSync == .rejected(.unrecognized, status: 404))
             #expect(oneEvent == .rejected(.unrecognized, status: 404))
             #expect(events == .rejected(.badJson, status: 400))

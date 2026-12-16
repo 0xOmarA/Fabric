@@ -12,28 +12,22 @@ struct DriverLaunchScreenTests {
     /// A run with `FABRIC_WINDOW_SCREEN=builtin` opens the driver in the background, as a new instance, with the
     /// variable, then the bundle and its channel.
     @Test func driverLaunchPassesTheRunsWindowScreenRequestToOpen() async throws {
-        // Arrange
         let stand = try Self.standInOpen()
 
-        // Act
         let result = try await Self.launch(stand, screen: "builtin")
         let arguments = try Self.arguments(stand)
 
-        // Assert
         #expect(result.status == 0, "\(result.standardError)")
         #expect(arguments == ["-g", "-n", "--env", "FABRIC_WINDOW_SCREEN=builtin", "/Apps/Driver.app", "--args", "--channel", "/runs/driver"])
     }
 
     /// A run without the variable passes no `--env`.
     @Test func driverLaunchWithoutTheRequestPassesNoEnvironment() async throws {
-        // Arrange
         let stand = try Self.standInOpen()
 
-        // Act
         let result = try await Self.launch(stand, screen: nil)
         let arguments = try Self.arguments(stand)
 
-        // Assert
         #expect(result.status == 0, "\(result.standardError)")
         #expect(arguments == ["-g", "-n", "/Apps/Driver.app", "--args", "--channel", "/runs/driver"])
     }

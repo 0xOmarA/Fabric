@@ -12,7 +12,6 @@ import Testing
     /// depending on it waits, other lanes proceed, and a cancel is refused, all read once the older engine is
     /// quiescent. The newer owner then sends it once, before what waited for it.
     @Test func unknownIntentPayloadVersionIsNeitherRunNorWritten() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let time = ManualTimeSource()
@@ -37,7 +36,6 @@ import Testing
         }
         let before = try await older.owner.header(gated.id)
 
-        // Act
         let olderEngine = older.engine()
         _ = try await olderEngine.runUntilQuiescent()
         let timelineAfterOlder = await server.timeline
@@ -55,7 +53,6 @@ import Testing
         let rowsAfterNewer = try await newer.owner.allIntents()
         await newerEngine.stop()
 
-        // Assert
         #expect(timelineAfterOlder == ["other room"])
         #expect(afterOlder == before)
         #expect(afterOlder.payloadVersion == 3)
@@ -78,14 +75,11 @@ struct IntentFixtureTests {
     /// written from.
     @Test(arguments: IntentFixtures.released)
     func releasedPayloadDecodesAtItsVersion(_ fixture: IntentFixture) throws {
-        // Arrange
         let kinds = try TestRegistry.kinds(server: FakeServer())
 
-        // Act
         let decoded = kinds.decodeFixture(
             kind: fixture.kind, version: try PayloadVersion(fixture.version), payload: Array(fixture.json.utf8))
 
-        // Assert
         guard case .decoded(let payload) = decoded else {
             Issue.record("fixture \(fixture.kind) v\(fixture.version) did not decode: \(decoded)")
             return
@@ -95,14 +89,11 @@ struct IntentFixtureTests {
 
     /// A payload version newer than the build writes is refused rather than decoded as something else.
     @Test func payloadVersionNewerThanTheBuildIsRefused() throws {
-        // Arrange
         let kinds = try TestRegistry.kinds(server: FakeServer())
         let json = #"{"room":"!r:example.org","text":"gated","priority":1,"channel":"secure"}"#
 
-        // Act
         let decoded = kinds.decodeFixture(kind: VersionedKind.id, version: try PayloadVersion(3), payload: Array(json.utf8))
 
-        // Assert
         guard case .unknownVersion = decoded else {
             Issue.record("a version 3 payload was not refused: \(decoded)")
             return

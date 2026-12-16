@@ -19,7 +19,6 @@ struct WaitingBehindNotSentRowCompositionTests {
     /// The server refuses the first message (403); the second waits behind it: the row's second line reads "Waiting · A
     /// message above wasn't sent", never the waiting message's own words as if it were sent, with the not-delivered mark.
     @Test func aSendWaitingBehindARefusedOneSaysSoOnItsRow() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         let room = AccountRestrictionCompositionTests.refusedRoom
@@ -29,7 +28,6 @@ struct WaitingBehindNotSentRowCompositionTests {
         let list = open.session.list
         let row = { list.displayed.first { $0.id == room } }
 
-        // Act
         _ = try await open.session.surface.sends.submit(AccountRestrictionCompositionTests.message("A first message the server refuses.", in: room), origin: .ui)
         await open.scene.settle { row()?.sendQueue == .failed }
         _ = try await open.session.surface.sends.submit(AccountRestrictionCompositionTests.message("A second message waiting behind it.", in: room), origin: .ui)
@@ -41,7 +39,6 @@ struct WaitingBehindNotSentRowCompositionTests {
         let words = RoomListText.preview(shown.preview)
         await open.close()
 
-        // Assert
         #expect(words == L10n.roomPreviewWaitingBehindNotSent(), "\(shown.preview)")
         #expect(shown.sendQueue == .failed, "the row keeps the not-delivered mark of the refused message")
     }

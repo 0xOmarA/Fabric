@@ -23,7 +23,6 @@ struct HeldSendCompositionTests {
     /// A message made offline that waited an hour: the room's send queue reads `failed` (the sidebar's red mark and its
     /// "not delivered"), and the Dock's Not Delivered item opens the message's own row. Before the hold, it read `pending`.
     @Test func aHeldMessageIsNotDeliveredInTheSidebarAndTheDock() async throws {
-        // Arrange
         let events = ScriptedSystemEvents()
         events.goOffline()
         let open = try await SendQueueCompositionTests.launch(systemEvents: events)
@@ -33,7 +32,6 @@ struct HeldSendCompositionTests {
         await open.scene.settle(untilAsync: { (try? await SendQueueCompositionTests.sendQueue(open)) == .pending })
         let waiting = try await SendQueueCompositionTests.sendQueue(open)
 
-        // Act
         await open.scene.time.advance(by: .seconds(3_599))
         await open.scene.settle(untilAsync: { (try? await SendQueueCompositionTests.sendQueue(open)) == .pending })
         let shortOfTheHour = try await SendQueueCompositionTests.sendQueue(open)
@@ -44,7 +42,6 @@ struct HeldSendCompositionTests {
         let dock = try await DockReads.oldestUndelivered(in: SendQueueCompositionTests.room, readers: open.session.surface.readers)
         await open.close()
 
-        // Assert
         #expect(waiting == .pending)
         #expect(shortOfTheHour == .pending)
         #expect(elapsed >= .seconds(3_600))
@@ -55,12 +52,10 @@ struct HeldSendCompositionTests {
     /// A reaction made offline that waited an hour: the room's send queue reads `failed`, and the Dock's Not Delivered item
     /// opens the message the reaction belongs to, whose row carries it.
     @Test func aHeldReactionIsNotDeliveredInTheSidebarAndTheDockOpensItsMessage() async throws {
-        // Arrange
         let events = ScriptedSystemEvents()
         events.goOffline()
         let open = try await SendQueueCompositionTests.launch(systemEvents: events)
 
-        // Act
         try await open.session.actions.react(to: SendQueueCompositionTests.received, in: SendQueueCompositionTests.room, with: "👍")
         await open.scene.settle(untilAsync: { (try? await SendQueueCompositionTests.sendQueue(open)) == .pending })
         await open.scene.time.advance(by: .seconds(3_600))
@@ -69,7 +64,6 @@ struct HeldSendCompositionTests {
         let dock = try await DockReads.oldestUndelivered(in: SendQueueCompositionTests.room, readers: open.session.surface.readers)
         await open.close()
 
-        // Assert
         #expect(queue == .failed)
         #expect(dock == DockUndeliveredMessage(target: .event(SendQueueCompositionTests.received), thread: .main))
     }
@@ -78,7 +72,6 @@ struct HeldSendCompositionTests {
     /// a message to …"; pressing it opens New Message to that person with the text back in the composer and removes the
     /// held creation, and nothing was created on the server.
     @Test func aHeldNewChatShowsAtTheListsTopAndOpensNewMessageWithItsText() async throws {
-        // Arrange
         let events = ScriptedSystemEvents()
         events.goOffline()
         let open = try await SendQueueCompositionTests.launch(systemEvents: events)
@@ -94,7 +87,6 @@ struct HeldSendCompositionTests {
         await open.commandsSettled()
         let before = list.heldStrip.rows.count
 
-        // Act
         await open.scene.time.advance(by: .seconds(3_600))
         await open.scene.settle(until: { list.heldStrip.rows.count == 1 })
         let row = list.heldStrip.rows.first?.content.title
@@ -109,7 +101,6 @@ struct HeldSendCompositionTests {
         let created = open.scene.transport.count(.post, "/_matrix/client/v3/createRoom")
         await open.close()
 
-        // Assert
         #expect(before == 0)
         #expect(row == "Not sent: a message to \u{2068}@bob:fabric.test\u{2069}")
         #expect(people == [bob])
@@ -122,7 +113,6 @@ struct HeldSendCompositionTests {
     /// “Design”". Delete drops it (the row goes and the server never creates it, even back online); a second held room's
     /// Create Now, once back online, has the server create it, once.
     @Test func aHeldRoomShowsAtTheListsTopAndGoesByDeleteOrCreateNow() async throws {
-        // Arrange
         let events = ScriptedSystemEvents()
         events.goOffline()
         let open = try await SendQueueCompositionTests.launch(systemEvents: events)
@@ -138,7 +128,6 @@ struct HeldSendCompositionTests {
         open.scene.transport.answer(.post, "/_matrix/client/v3/createRoom", status: 200, body: #"{"room_id":"!plans:fabric.test"}"#)
         open.scene.transport.answer(.get, "/_matrix/client/v3/joined_rooms", status: 200, body: #"{"joined_rooms":[]}"#)
 
-        // Act
         try #require(list.heldStrip.rows.first).delete.performClick(nil)
         await open.scene.settle(until: { list.heldStrip.rows.map(\.content) == [.room(name: "Plans")] })
         events.goOnline()
@@ -151,7 +140,6 @@ struct HeldSendCompositionTests {
         let creations = open.scene.transport.requests(.post, "/_matrix/client/v3/createRoom")
         await open.close()
 
-        // Assert
         #expect(rows == [.room(name: "Design"), .room(name: "Plans")])
         #expect(list.heldStrip.rows.isEmpty)
         #expect(creations.count == 1)
@@ -163,7 +151,6 @@ struct HeldSendCompositionTests {
     /// then shows the server's name) and the server has no rename. Deleting the failed message lets the rename go: the
     /// server gets it once and nothing is stuck.
     @Test func aRenameBehindAFailedMessageWaitsAndGoesOnceTheMessageIsDeleted() async throws {
-        // Arrange
         let open = try await SendQueueCompositionTests.launch()
         let room = SendQueueCompositionTests.room
         let transport = open.scene.transport
@@ -180,7 +167,6 @@ struct HeldSendCompositionTests {
                 lane: .serial(.room(room)), origin: .ui))
         await open.scene.settle(untilAsync: { await RoomSettingsWatch.settingsStuck(in: room, readers: readers) })
 
-        // Act
         let stuck = await RoomSettingsWatch.settingsStuck(in: room, readers: readers)
         let renamesWhileStuck = transport.requests(.put, under: namePath).count
         _ = try await open.session.actions.discardOutgoing(send.transaction, in: room)
@@ -190,7 +176,6 @@ struct HeldSendCompositionTests {
         let renames = transport.requests(.put, under: namePath).count
         await open.close()
 
-        // Assert
         #expect(stuck)
         #expect(renamesWhileStuck == 0)
         #expect(renames == 1)
@@ -201,7 +186,6 @@ struct HeldSendCompositionTests {
     /// rename is taken back while it waits, nothing stays stuck, and once the failed message is deleted too the server
     /// never gets the rename.
     @Test func deleteOfARenameWaitingBehindAFailedMessageTakesItBack() async throws {
-        // Arrange
         let open = try await SendQueueCompositionTests.launch()
         let room = SendQueueCompositionTests.room
         let transport = open.scene.transport
@@ -218,7 +202,6 @@ struct HeldSendCompositionTests {
                 lane: .serial(.room(room)), origin: .ui))
         await open.scene.settle(untilAsync: { await RoomSettingsWatch.settingsStuck(in: room, readers: readers) })
 
-        // Act
         await open.session.actions.answerHeldAct(IntentID(receipt.id), .drop)
         await open.scene.settle(untilAsync: { await !RoomSettingsWatch.settingsStuck(in: room, readers: readers) })
         let stuckAfterDelete = await RoomSettingsWatch.settingsStuck(in: room, readers: readers)
@@ -229,7 +212,6 @@ struct HeldSendCompositionTests {
         let renames = transport.requests(.put, under: namePath).count
         await open.close()
 
-        // Assert
         #expect(!stuckAfterDelete)
         #expect(renames == 0)
     }
@@ -238,7 +220,6 @@ struct HeldSendCompositionTests {
     /// the server), `discardOutgoing` answers `refused`, and the message stays queued. The test awaits the answer itself,
     /// never a scene at rest (UNSTABLE-3: the scene could be judged at rest before the answer came).
     @Test func aDeleteOfAMessageOnTheWireIsRefused() async throws {
-        // Arrange
         let open = try await SendQueueCompositionTests.launch()
         let transport = open.scene.transport
         let send = SendQueueCompositionTests.message("on the wire")
@@ -246,12 +227,10 @@ struct HeldSendCompositionTests {
         _ = try await open.session.surface.sends.submit(send, origin: .ui)
         _ = await transport.firstWrite(under: SendQueueCompositionTests.sendPrefix)
 
-        // Act
         let end = try await open.session.actions.discardOutgoing(send.transaction, in: SendQueueCompositionTests.room)
         let stored = await SendQueueCompositionTests.storedItem(send.transaction, in: open)
         await open.close()
 
-        // Assert
         #expect(end == .refused)
         #expect(stored != nil)
     }

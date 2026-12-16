@@ -20,14 +20,12 @@ struct VerifyAsksFirstCompositionTests {
     /// No direct chat with Alice: Verify asks "Verifying Alice starts a direct chat with them and sends a verification
     /// request." with Start Chat and Verify; Cancel creates no room and sends nothing.
     @Test func verifyWithNoDirectChatAsksFirstAndCancelCreatesNothing() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         await open.waitUntilOwned()
         let window = open.window
         let session = open.session
         open.scene.prompts.confirmation = .cancelled
 
-        // Act
         await open.scene.settled { window.verify(Self.alice, name: "Alice", in: session) }
         await open.scene.settle { !open.scene.prompts.confirmations.isEmpty }
         _ = await open.scene.rest()
@@ -36,7 +34,6 @@ struct VerifyAsksFirstCompositionTests {
         let work = try await open.scene.intentKinds(of: open.account.key)
         await open.close()
 
-        // Assert
         #expect(asked.map(\.0) == ["Verifying \u{2068}Alice\u{2069} starts a direct chat with them and sends a verification request."])
         #expect(asked.map(\.1) == ["Start Chat and Verify"])
         #expect(created == 0)
@@ -45,18 +42,15 @@ struct VerifyAsksFirstCompositionTests {
 
     /// A joined direct chat with Carol: Verify asks nothing.
     @Test func verifyWithADirectChatAsksNothing() async throws {
-        // Arrange
         let open = try await DetailsActionsCompositionTests.launchWithDirectChat()
         let window = open.window
         let session = open.session
 
-        // Act
         await open.scene.settled { window.verify(DetailsActionsCompositionTests.carol, name: "Carol Chen", in: session) }
         _ = await open.scene.rest()
         let asked = open.scene.prompts.confirmations.count
         await open.close()
 
-        // Assert
         #expect(asked == 0)
     }
 

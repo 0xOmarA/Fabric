@@ -8,12 +8,10 @@ struct SearchFacetDividerGalleryTests {
     /// One point changes the fit and removes the divider cleanly when the next toggle wraps.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func onlyInlineFilterGroupsHaveTheMeasuredDivider(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let view = SearchFilterDividerView(stroke: 1) { _ in .systemBlue }
         let fitted = view.fits(after: 180, before: 103, gap: 8, lineEnd: 300)
         let wraps = view.fits(after: 180, before: 104, gap: 8, lineEnd: 300)
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 310, height: 66), appearance: appearance) { _ in
             let panel = NSView()
             if fitted {
@@ -29,7 +27,6 @@ struct SearchFacetDividerGalleryTests {
         })
         try GalleryOutput.frames.save(bitmap, as: "facet-filter-divider-\(appearance)")
 
-        // Assert
         #expect(fitted)
         #expect(!wraps)
         #expect(bitmap.colorAt(x: 376, y: 36)?.alphaComponent == 1)

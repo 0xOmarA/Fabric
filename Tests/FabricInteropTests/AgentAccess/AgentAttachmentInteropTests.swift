@@ -23,7 +23,6 @@ import Testing
     /// appears in the test's folder while Fabric reads (nothing is decrypted to disk).
     @Test func attachmentReadsDecryptInMemoryOnly() async throws {
         try await TuwunelInstance.withInstance(InstanceVariant(suite: "agent-attachment-reads")) { instance in
-            // Arrange
             let alice = try await instance.registerUser(prefix: "alice")
             let bob = try await instance.registerUser(prefix: "bob")
             let scratch = try TestScratch.newFolder(named: "reads")
@@ -40,7 +39,6 @@ import Testing
             await nio.stop()
             let before = Self.files(under: scratch)
 
-            // Act
             let readings = try await InteropCoordinator.with(instance: instance, account: alice) { sender, key in
                 let reads = AttachmentReads(sender: sender, scope: .account(key)) { .authenticated }
                 return (
@@ -49,7 +47,6 @@ import Testing
             }
             let after = Self.files(under: scratch)
 
-            // Assert
             #expect(readings.encrypted == .read(Self.digest(plaintext)))
             #expect(readings.plain == .read(Self.digest(plaintext)))
             #expect(readings.tampered == .tampered)
@@ -64,7 +61,6 @@ import Testing
     /// and the only files that ever existed are the staged ciphertext of the preparation.
     @Test func attachmentPreparerRemovesLocationFromCiphertext() async throws {
         try await TuwunelInstance.withInstance(InstanceVariant(suite: "agent-attachment-gps")) { instance in
-            // Arrange
             let alice = try await instance.registerUser(prefix: "alice")
             let bob = try await instance.registerUser(prefix: "bob")
             let nio = try await NioPeer.start(
@@ -82,7 +78,6 @@ import Testing
             let original = try StagingWriter.stage(MemoryByteSource(data: photo), in: staging, census: .standalone())
             let preparer = AttachmentPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded))
 
-            // Act
             guard case .prepared(let prepared) = try await preparer.prepare(.staged(original), name: "IMG_2041.JPG", budget: .agent) else {
                 Issue.record("the core read no image")
                 return
@@ -108,7 +103,6 @@ import Testing
             await nio.stop()
             let files = Self.files(under: scratch)
 
-            // Assert
             #expect(GeotaggedPhoto.hasLocation(photo))
             #expect(!GeotaggedPhoto.hasLocation(delivered))
             #expect(GeotaggedPhoto.pixelSize(of: delivered) == GeotaggedPhoto.pixelSize(of: photo))

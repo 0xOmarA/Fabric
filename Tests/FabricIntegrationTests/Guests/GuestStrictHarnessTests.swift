@@ -17,7 +17,6 @@ struct GuestStrictHarnessTests {
     @Test func guestStrictRefusesWhatTheModuleForbids() async throws {
         try await TuwunelInstance.withInstance(InstanceVariant(suite: "guests", configuration: .init(guests: .allowed))) { instance in
             try await withProxy(for: instance) { proxy in
-                // Arrange
                 let entries = try await proxy.enableGuestStrict()
                 let http = HarnessHTTP(baseURL: proxy.url)
                 _ = try await http.send(RawAdminRequest(method: .get, path: "/_matrix/client/versions"))
@@ -32,7 +31,6 @@ struct GuestStrictHarnessTests {
                 ).requiring(status: 200..<300, path: "createRoom").document().root.decode(String.self, at: "room_id")
                 let profile = "/_matrix/client/v3/profile/\(Self.encoded(user))"
 
-                // Act
                 let avatar = try await http.send(RawAdminRequest(method: .put, path: profile + "/avatar_url", body: ["avatar_url": "mxc://x/y"]), bearer: token)
                 let timeZone = try await http.send(RawAdminRequest(method: .put, path: profile + "/m.tz", body: ["m.tz": "Europe/Berlin"]), bearer: token)
                 let events = try await http.send(RawAdminRequest(method: .get, path: "/_matrix/client/v3/events", query: ["timeout": "0"]), bearer: token)
@@ -50,7 +48,6 @@ struct GuestStrictHarnessTests {
                 let deletionOn115 = try await http.send(RawAdminRequest(method: .delete, path: profile + "/displayname"), bearer: token)
                 let after = try await proxy.counters().guestForbidden
 
-                // Assert
                 #expect(entries == 26)
                 #expect(try Self.isGuestRefusal(avatar))
                 #expect(try Self.isGuestRefusal(timeZone))

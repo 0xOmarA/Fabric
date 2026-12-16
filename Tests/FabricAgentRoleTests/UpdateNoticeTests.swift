@@ -16,16 +16,13 @@ struct UpdateNoticeTests {
     /// A delivering agent that finds an update on disk schedules the notice before it stops; an agent of the new build
     /// withdraws it as it starts (and every agent withdraws at its start, whether or not one was left).
     @Test func anAgentStoppingForAnUpdateLeavesTheNoticeAndTheNextAgentWithdrawsIt() async {
-        // Arrange
         let update = BuildStamp(bytes: Array(repeating: 2, count: 16))
         let old = LifecycleRig([.read(.wanted)], disk: .read(update))
         let next = LifecycleRig([.read(.wanted)])
 
-        // Act
         let oldExit = await old.run([.diskChanged, .terminate])
         let nextExit = await next.run([.terminate])
 
-        // Assert
         #expect(oldExit == .updated)
         #expect(await old.notice.calls == ["withdraw", "schedule"])
         #expect(old.runtimes.events == ["started", "stopped", "ran"])
@@ -36,14 +33,11 @@ struct UpdateNoticeTests {
     /// An agent that delivers nothing (idle because another copy is registered) leaves no notice when it stops for an
     /// update: its stop leaves no notification missing.
     @Test func anIdleAgentStoppingForAnUpdateLeavesNoNotice() async {
-        // Arrange
         let update = BuildStamp(bytes: Array(repeating: 2, count: 16))
         let rig = LifecycleRig([.read(.dormant(.notTheRegisteredCopy))], disk: .read(update))
 
-        // Act
         let exit = await rig.run([.diskChanged, .terminate])
 
-        // Assert
         #expect(exit == .updated)
         #expect(await rig.notice.calls == ["withdraw"])
     }
@@ -51,12 +45,10 @@ struct UpdateNoticeTests {
     /// The notice is the agent-scope health notice with its words, shown 20 s after it is added; none is added while
     /// the app runs (its window says what happens); the withdrawal removes the agent-scope identifier, shown or waiting.
     @Test func theNoticeShowsTwentySecondsLaterWithItsWordsUnlessTheAppRuns() async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "update-notice"))
         let center = NoticeCenter()
         let notice = PresenterUpdateNotice(presenter: center, renderer: NotificationTextRenderer(resolver: .main), paths: paths)
 
-        // Act
         await notice.schedule()
         let added = await center.added
         let app = await RoleLock.acquireApp(paths, retryFor: .zero, time: ManualTimeSource().timeSource)
@@ -68,7 +60,6 @@ struct UpdateNoticeTests {
             lock.release()
         }
 
-        // Assert
         #expect(added.map(\.identifier.rawValue) == ["fab1.h.agent"])
         #expect(added.first?.timing == .after(.seconds(20)))
         #expect(added.first?.content.body == "Fabric was updated. Open Fabric once to keep notifications working when it is closed.")

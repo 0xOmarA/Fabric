@@ -12,16 +12,13 @@ struct PageBoundaryTests {
     /// 2 (the last batch holds one) leave exactly three boundaries, on the 1st, the 11th and the 21st message, not one
     /// per batch, and none on the 13th, which a boundary recorded only past the spacing would pick instead.
     @Test func syncBatchesRecordABoundaryAtMostEveryHundredItems() async throws {
-        // Arrange
         let store = try await CompactionStore.make(spacing: CompactionStore.spacing(10))
         let room = try RoomId("!busy:example.org")
         try await store.join(room)
 
-        // Act
         try await store.history(21, prefix: "s", in: room, batch: 2)
         let boundaries = try await store.boundaryEvents(of: room)
 
-        // Assert
         #expect(boundaries == ["$s0", "$s10", "$s20"])
         await store.release()
     }

@@ -12,7 +12,6 @@ struct StoragePruningTests {
     /// and one the store has never seen (an unjoined subspace or a previewed space). A compaction run deletes the
     /// pages of the left and the banned space and keeps the other three, whose pages the space browser still reads.
     @Test func hierarchyPagesOfSpacesNoLongerJoinedArePruned() async throws {
-        // Arrange
         let store = try await CompactionStore.make()
         let joined = try RoomId("!joined:example.org")
         let left = try RoomId("!left:example.org")
@@ -28,14 +27,12 @@ struct StoragePruningTests {
         try await store.setMembership(of: banned, to: .banned)
         try await store.setMembership(of: invited, to: .invited)
 
-        // Act
         try await store.drain(store.job(policy: CompactionStore.policy()))
         var pages: [Int64] = []
         for space in [joined.rawValue, left.rawValue, banned.rawValue, invited.rawValue, unknown] {
             pages.append(try await store.hierarchyPages(of: space))
         }
 
-        // Assert
         #expect(pages == [2, 0, 0, 2, 2])
         await store.release()
     }

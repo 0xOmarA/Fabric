@@ -29,11 +29,9 @@ struct SearchFileConnectionTests {
     /// store's write lock at once and commits: the search write locks `search` alone. Fails if the transaction began
     /// `IMMEDIATE`, which locks every attached database, the store's included (the store's writer would get `busy`).
     @Test func aSearchWriteLeavesTheStoresWriterFree() async throws {
-        // Arrange
         let (files, connection) = try Self.opened("free")
         let store = files.store.path(percentEncoded: false)
 
-        // Act
         let storeCommitted = try await connection.write { txn throws(StoreFailure) in
             try txn.execute(SearchMetaTestWrite.set, Parameters("appliedCommit", Int64(3)))
             return Self.storeWriterCommits(store)
@@ -41,7 +39,6 @@ struct SearchFileConnectionTests {
         let applied = try await connection.read { txn throws(StoreFailure) in try txn.query(SearchMetaTestRead.value, "appliedCommit").first }
         await connection.close()
 
-        // Assert
         #expect(storeCommitted)
         #expect(applied == 3)
     }
@@ -68,12 +65,10 @@ struct SearchFileConnectionTests {
     /// snapshot. Its first write must fail. The next read must be able to commit on this same
     /// connection before any retry runs the failed statement again.
     @Test func aBusyWriteLeavesTheNextReadAbleToCommit() async throws {
-        // Arrange
         let (files, connection) = try Self.opened("write-conflict")
         let store = files.store
         let attachment = SearchFileAttachment(file: files.search, key: SealedKeys.key(), sealedBefore: 0)
 
-        // Act
         let failed: StoreFailure?
         do throws(StoreFailure) {
             try await connection.write { txn throws(StoreFailure) in
@@ -96,7 +91,6 @@ struct SearchFileConnectionTests {
         let applied = try await connection.read { txn throws(StoreFailure) in try txn.query(SearchMetaTestRead.value, "appliedCommit").first }
         await connection.close()
 
-        // Assert
         #expect(failed == .busy)
         #expect(visible == 7)
         #expect(applied == 10)
@@ -105,10 +99,8 @@ struct SearchFileConnectionTests {
     /// A body that throws after writing leaves nothing behind, and the next transaction runs. Fails if the
     /// transaction were not rolled back (the row would stay, or the next `BEGIN` would fail inside an open one).
     @Test func aFailingBodyWritesNothing() async throws {
-        // Arrange
         let (_, connection) = try Self.opened("rollback")
 
-        // Act
         let failed: StoreFailure?
         do throws(StoreFailure) {
             try await connection.write { txn throws(StoreFailure) in
@@ -124,7 +116,6 @@ struct SearchFileConnectionTests {
         let batch = try await connection.read { txn throws(StoreFailure) in try txn.query(SearchMetaTestRead.value, "moveBatch").first }
         await connection.close()
 
-        // Assert
         #expect(failed == .io(code: 5))
         #expect(applied == nil)
         #expect(batch == 1)
@@ -136,16 +127,13 @@ struct SearchFileConnectionTests {
     /// would ever be recorded, and the writer could never trim its outbox), or if the checkpoint connection did not
     /// open the file through the sealed layer (its read of `appliedCommit` would fail).
     @Test func aCommitMovesTheCheckpointedCommitForward() async throws {
-        // Arrange
         let (_, connection) = try Self.opened("checkpointed", policy: .passive(after: try CheckpointThreshold(frames: 1)))
 
-        // Act
         try await connection.write { txn throws(StoreFailure) in try txn.execute(SearchMetaTestWrite.set, Parameters("appliedCommit", Int64(7))) }
         let history = await connection.checkpointer.settled()
         let sealed = try await connection.read { txn throws(StoreFailure) in try txn.query(SearchMetaTestRead.value, "sealedWrites").first }
         await connection.close()
 
-        // Assert
         #expect(history.searchPasses >= 1)
         #expect(history.searchCheckpointedCommit == 7)
         #expect((sealed ?? 0) > 0)
@@ -157,12 +145,10 @@ struct SearchFileConnectionTests {
     /// (passes the hook schedules may coalesce). Fails if the connection's checkpointer never told (an idle account's
     /// last rows would stay until the next commit), or told every pass (a drain after every pass for nothing).
     @Test func aCheckpointTellsItsNewCommitOnce() async throws {
-        // Arrange
         let told = Mutex<[Int64]>([])
         let (_, connection) = try Self.opened(
             "told", policy: .passive(after: try CheckpointThreshold(frames: 1)), onSearchCheckpoint: { commit in told.withLock { $0.append(commit) } })
 
-        // Act
         for commit in [Int64(7), 7, 9] {
             try await connection.write { txn throws(StoreFailure) in try txn.execute(SearchMetaTestWrite.set, Parameters("appliedCommit", commit)) }
             _ = await connection.checkpointer.settled()
@@ -171,7 +157,6 @@ struct SearchFileConnectionTests {
         }
         await connection.close()
 
-        // Assert
         #expect(told.withLock { $0 } == [7, 9])
     }
 }

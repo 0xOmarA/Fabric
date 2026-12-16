@@ -18,11 +18,9 @@ struct RotatedKeyHandoverSystemTests {
     @Test(arguments: KeyArrival.allCases)
     func newOwnerDecryptsARotatedRoomKeyWhereverItArrivesAroundAYield(arrival: KeyArrival) async throws {
         try await HostPair.with(named: "rotated-key-\(arrival.rawValue)") { pair in
-            // Arrange
             let rig = pair.rig
             let alice = pair.alice
 
-            // Act
             let app: RigHost
             let rotated: Delivery
             switch arrival {
@@ -59,7 +57,6 @@ struct RotatedKeyHandoverSystemTests {
             let states = try await app.eventStates([rotated.encrypted, followUp], account: alice.key)
             let counts = await pair.bob.counts
 
-            // Assert
             #expect(generation == pair.first + 1)
             #expect(states.map(\.placements) == [1, 1])
             #expect(states.map(\.body) == [Delivery.directText("rotated"), "same session"])

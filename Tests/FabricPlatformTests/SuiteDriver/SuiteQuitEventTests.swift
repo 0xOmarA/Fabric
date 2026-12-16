@@ -12,14 +12,11 @@ struct SuiteQuitEventTests {
     /// The event is 'aevt'/'quit' to the given process; a log out carries `kAEReallyLogOut` as its reason, a plain quit
     /// none; it is sent without awaiting a reply and never asks for consent.
     @Test func eventIsTheQuitAnOutsideQuitSendsAndNeverAsks() {
-        // Arrange
         let quit = SuiteQuitEvent(pid: 4321, reason: .quit)
         let logout = SuiteQuitEvent(pid: 4321, reason: .logout)
 
-        // Act
         let events = [quit.event, logout.event]
 
-        // Assert
         #expect(events.allSatisfy { $0.eventClass == AEEventClass(kCoreEventClass) && $0.eventID == AEEventID(kAEQuitApplication) })
         let target = NSAppleEventDescriptor(processIdentifier: 4321)
         #expect(events.allSatisfy { ($0.attributeDescriptor(forKeyword: AEKeyword(keyAddressAttr))?.data).map { $0 == target.data } == true })
@@ -32,14 +29,11 @@ struct SuiteQuitEventTests {
     /// The command answers before it sends (the send follows the answer), names the reason, and refuses any argument
     /// but `logout` without sending anything.
     @Test func commandAnswersThenSendsAndRefusesOtherArguments() {
-        // Arrange
         let pid = getpid()
         let asked = [["quit-event", "\(pid)"], ["quit-event", "\(pid)", "logout"], ["quit-event", "\(pid)", "restart"]]
 
-        // Act
         let outcomes = asked.map { SuiteDriverCommands.answer($0, pid: pid) { NSApplication.shared } }
 
-        // Assert
         #expect(outcomes.map(\.answer.out) == ["sending quit\n", "sending logout\n", ""])
         #expect(outcomes.map(\.answer.status) == [0, 0, 64])
         #expect(outcomes.map { $0.then != nil } == [true, true, false])

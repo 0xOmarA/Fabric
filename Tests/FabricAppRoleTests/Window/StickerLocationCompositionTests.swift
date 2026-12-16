@@ -41,17 +41,14 @@ struct StickerLocationCompositionTests {
     /// A pack image sent while replying is recorded as a sticker of kind `sticker`, never a text message, with the
     /// image's body and url and the reply relation.
     @Test func stickerSentWhileReplyingIsAStickerAnsweringTheMessage() async throws {
-        // Arrange
         let open = try await Self.launch(location: FixedLocationSource(.refused(.restricted)))
         let image = ImagePackImage(shortcode: "wave", url: try MxcUri("mxc://fabric.test/wave"), body: "Waving hand")
 
-        // Act
         let outcome = await open.session.stickerSends.send(image, in: Self.room, placement: .reply(to: Self.message, .main))
         let sent = await ThreadComposerCompositionTests.outgoing(in: open, room: Self.room) { $0.kind == .sticker }
         let texts = try await open.session.surface.echoes.echoes(in: Self.room).filter { $0.kind == .message }
         await open.close()
 
-        // Assert
         #expect(outcome == .sent)
         #expect(sent?.content["body"] == "Waving hand")
         #expect(sent?.content["url"] == "mxc://fabric.test/wave")
@@ -61,15 +58,12 @@ struct StickerLocationCompositionTests {
 
     /// Location sends the injected source's fix as an `m.location` of kind `location`, its accuracy as `u=`.
     @Test func locationFromTheInjectedSourceIsSentAsAGeoURI() async throws {
-        // Arrange
         let open = try await Self.launch(location: FixedLocationSource(.fix(Self.fix)))
 
-        // Act
         let outcome = await open.session.locationSends.send(in: Self.room, placement: .main)
         let sent = await ThreadComposerCompositionTests.outgoing(in: open, room: Self.room) { $0.kind == .location }
         await open.close()
 
-        // Assert
         #expect(outcome == .sent)
         #expect(sent?.content["msgtype"] == "m.location")
         #expect(sent?.content["geo_uri"] == "geo:51.5007,-0.1246;u=35")
@@ -83,10 +77,8 @@ struct StickerLocationCompositionTests {
     /// The Location sheet's two steps: the fix is read first and nothing is recorded; the confirmed send carries the
     /// user's description as its `body`, and a description of spaces alone falls back to the coordinates.
     @Test func locationIsReadFirstAndSentWithTheDescription() async throws {
-        // Arrange
         let open = try await Self.launch(location: FixedLocationSource(.fix(Self.fix)))
 
-        // Act
         let reading = await open.session.locationSends.fix()
         let beforeSend = try await open.session.surface.echoes.echoes(in: Self.room)
         let described = await open.session.locationSends.send(Self.fix, description: "  Meeting point ", in: Self.room, placement: .main)
@@ -95,7 +87,6 @@ struct StickerLocationCompositionTests {
         let all = try await open.session.surface.echoes.echoes(in: Self.room).filter { $0.kind == .location }
         await open.close()
 
-        // Assert
         #expect(reading == .fix(Self.fix))
         #expect(beforeSend.isEmpty)
         #expect(described == .sent)
@@ -107,15 +98,12 @@ struct StickerLocationCompositionTests {
 
     /// A refused location permission sends nothing and says why.
     @Test func refusedLocationSendsNothing() async throws {
-        // Arrange
         let open = try await Self.launch(location: FixedLocationSource(.refused(.denied)))
 
-        // Act
         let outcome = await open.session.locationSends.send(in: Self.room, placement: .main)
         let recorded = try await open.session.surface.echoes.echoes(in: Self.room)
         await open.close()
 
-        // Assert
         #expect(outcome == .locationRefused(.denied))
         #expect(recorded.isEmpty)
     }

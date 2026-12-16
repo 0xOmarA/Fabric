@@ -37,13 +37,11 @@ struct ListingGenericTests {
     @Test(arguments: [MCPClientEra.modern, .legacy], [GrantScope.read, .readAndSend])
     func listingMatchesTheCatalog(era: MCPClientEra, scope: GrantScope) async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             try GenericCaseSlots.required()
             let catalog = try AccessCatalog(entries: AccessCatalog.productionEntries + FixtureCatalog.entries)
             let admitted = catalog.descriptors.filter { $0.baseScope <= scope.accessScope }
             let client = try await kit.client(scope, era: era, asks: .nothing)
 
-            // Act
             let first = try await client.listing()
             try await client.disconnect()
             await client.stop()
@@ -52,7 +50,6 @@ struct ListingGenericTests {
             try await again.disconnect()
             await again.stop()
 
-            // Assert
             let derived = admitted.map { ListedHints(derivedFrom: $0) }
             #expect(Set(derived.map(\.row)) == scope.hintRows)
             #expect(try first.decode([String].self, at: "tools") == admitted.map(\.name.rawValue))
@@ -70,19 +67,16 @@ struct ListingGenericTests {
     @Test(arguments: [MCPClientEra.modern, .legacy], ListingCondition.allCases)
     func listingFollowsTheGrantsConsentAndTheAccountsGates(era: MCPClientEra, condition: ListingCondition) async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             try GenericCaseSlots.required()
             let catalog = try AccessCatalog(entries: AccessCatalog.productionEntries + FixtureCatalog.entries)
             let scoped = catalog.descriptors.filter { $0.baseScope <= .readAndSend }
             let client = try await kit.client(.readAndSend, era: era, consented: condition.consented, asks: .nothing)
             try await condition.arrange(kit)
 
-            // Act
             let listing = try await client.listing()
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             let listed = scoped.filter { !condition.withholds($0) }
             #expect(listed.count < scoped.count)
             #expect(try listing.decode([String].self, at: "tools") == listed.map(\.name.rawValue))

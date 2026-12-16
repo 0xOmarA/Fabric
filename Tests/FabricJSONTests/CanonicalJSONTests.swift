@@ -34,7 +34,6 @@ extension FabricJSONSuite {
         /// `canonical_json` over the same texts, for all 10,000 random objects, a shard of 1,250 per case; each
         /// object is generated from the corpus seed and its own index.
         @Test(arguments: 0..<CanonicalJSONTests.corpusShards) func canonicalJsonMatchesPythonOn10000Objects(shard: Int) throws {
-            // Arrange
             let length = Self.corpusSize / Self.corpusShards
             let indices = (shard * length)..<((shard + 1) * length)
             let texts = indices.map { index in
@@ -46,11 +45,9 @@ extension FabricJSONSuite {
             let input = scratch.appending(path: "corpus.b64")
             try Support.writeBase64Lines(texts, to: input)
 
-            // Act
             let fabric = try texts.map { try CanonicalJSON.encode(try JSONDocument.parse($0).root, strictness: .strict) }
             let python = try Support.runPython(Self.pythonCanonical, arguments: [input.path(percentEncoded: false)])
 
-            // Assert
             #expect(python.status == 0, "\(python.standardError)")
             let expected = String(decoding: python.standardOutput, as: UTF8.self).split(separator: "\n")
                 .map { Data(base64Encoded: String($0)).map { [UInt8]($0) } ?? [] }
@@ -63,7 +60,6 @@ extension FabricJSONSuite {
         /// The canonical JSON examples printed in the specification's appendices produce exactly their
         /// printed canonical forms.
         @Test func specificationExamplesProduceTheirCanonicalForms() throws {
-            // Arrange
             let examples: [(String, String)] = [
                 ("{}", "{}"),
                 ("{\n    \"one\": 1,\n    \"two\": \"Two\"\n}", #"{"one":1,"two":"Two"}"#),
@@ -80,10 +76,8 @@ extension FabricJSONSuite {
                 (#"{"a": -0, "b": 1e10}"#, #"{"a":0,"b":10000000000}"#),
             ]
 
-            // Act
             let produced = try examples.map { try canonical($0.0) }
 
-            // Assert
             #expect(produced == examples.map(\.1))
         }
 
@@ -91,10 +85,8 @@ extension FabricJSONSuite {
         /// the range and numbers with a fractional part are refused with their original text instead of being
         /// rounded, while an integral spelling such as `12.50e1` canonicalises to `125`.
         @Test func numbersOutsideTheIntegerRangeOrWithFractionsAreRefused() throws {
-            // Arrange
             let inputs = ["9007199254740992", "-9007199254740992", "1.5", "1e400", "12.5e0"]
 
-            // Act
             let errors = inputs.map { input -> CanonicalJSONError? in
                 do {
                     _ = try canonical(input)
@@ -104,7 +96,6 @@ extension FabricJSONSuite {
                 }
             }
 
-            // Assert
             #expect(
                 errors == [
                     .numberOutOfRange("9007199254740992"), .numberOutOfRange("-9007199254740992"), .numberNotInteger("1.5"),
@@ -120,16 +111,13 @@ extension FabricJSONSuite {
         /// ambiguous and is refused; lenient mode, used for display, keeps the last value of a duplicated
         /// key.
         @Test func strictModeRefusesDuplicateKeysAndRepairedStringsWhileLenientKeepsLastValue() throws {
-            // Arrange
             let duplicated = try JSONDocument.parse(Array(#"{"a":1,"b":2,"a":3}"#.utf8)).root
             let repaired = try JSONDocument.parse(Array(#"{"a":"\ud800"}"#.utf8)).root
 
-            // Act
             let strictDuplicate = Result { try CanonicalJSON.encode(duplicated, strictness: .strict) }
             let strictRepaired = Result { try CanonicalJSON.encode(repaired, strictness: .strict) }
             let lenient = try CanonicalJSON.encode(duplicated, strictness: .lenient)
 
-            // Assert
             #expect(throws: CanonicalJSONError.duplicateKey("a")) { try strictDuplicate.get() }
             #expect(throws: CanonicalJSONError.repairedString) { try strictRepaired.get() }
             #expect(String(decoding: lenient, as: UTF8.self) == #"{"a":3,"b":2}"#)
@@ -139,14 +127,11 @@ extension FabricJSONSuite {
         /// `unsigned` members only, keeping unknown fields and nested members with those names, so signatures
         /// cover what the sender signed.
         @Test func signedObjectIsCanonicalisedWithoutSignaturesAndUnsignedFromOriginalBytes() throws {
-            // Arrange
             let text = #"{"unsigned":{"age":5},"z":{"signatures":1},"signatures":{"s":{"k":"v"}},"content":{"x-unknown":true,"body":"hi"}}"#
             let view = try JSONDocument.parse(Array(text.utf8)).root
 
-            // Act
             let bytes = try CanonicalJSON.encode(view, strictness: .strict, excludingTopLevelKeys: ["signatures", "unsigned"])
 
-            // Assert
             #expect(String(decoding: bytes, as: UTF8.self) == #"{"content":{"body":"hi","x-unknown":true},"z":{"signatures":1}}"#)
         }
     }

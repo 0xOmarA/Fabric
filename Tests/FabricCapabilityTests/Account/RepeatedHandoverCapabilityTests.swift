@@ -23,7 +23,6 @@ struct RepeatedHandoverCapabilityTests {
     /// token's stated life ends and posts the notification of Bob's message of the round.
     @Test func theAgentCarriesMessagesAfterEveryTakeOverInOneLife() async throws {
         try await CapabilityScenario.run(configuration: ProactiveTokenRefreshCapabilityTests.configuration) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -42,7 +41,6 @@ struct RepeatedHandoverCapabilityTests {
             var carried: [String] = []
             var agents: Set<ObjectIdentifier> = []
 
-            // Act
             for (index, shape) in Self.rounds.enumerated() {
                 try await listener.setProfiles(shape.profiles)
                 let quitMark = try await listener.logMark()
@@ -69,7 +67,6 @@ struct RepeatedHandoverCapabilityTests {
                 try await relaunched.settle("Alice's account shown again") { (try? relaunched.session) != nil }
             }
 
-            // Assert
             #expect(agents.count == 1)
             #expect(refreshed == [true, true, true], "the agent refreshed after each take-over: \(refreshed)")
             #expect(carried == Self.rounds.enumerated().map { "round \($0.offset + 1), the Date \($0.element.rawValue)" })

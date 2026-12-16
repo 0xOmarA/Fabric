@@ -32,7 +32,6 @@ struct AgentOperationStatusTests {
     /// An agent's send cancelled with `sync.cancelOutgoing` while still queued reads `cancelled`: the cancel deleted its
     /// intent and outgoing row, and the end kept beside its payload says how it ended.
     @Test func agentSendCancelledWhileQueuedReadsCancelled() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         let agent = try await AgentSide.open(harness)
         let send = try SendHarness.text("cancel me")
@@ -40,11 +39,9 @@ struct AgentOperationStatusTests {
         _ = try await harness.importer.importPending()
         let before = try await agent.status(of: id, SendRoomEventCommand.kind)
 
-        // Act
         try await harness.submit(CancelOutgoingCommand(room: SendHarness.room, item: send.transaction))
         let after = try await agent.status(of: id, SendRoomEventCommand.kind)
 
-        // Assert
         #expect(before == .found(.waiting(.forOwner)))
         #expect(try await harness.intent(IntentID(id)) == .noRow)
         #expect(after == .found(.cancelled))
@@ -53,7 +50,6 @@ struct AgentOperationStatusTests {
     /// An agent's send the server refused with 403 reads the kind's `not_permitted`; the user then dismisses it (the
     /// failed item's cancel deletes its intent and row) and it still reads `not_permitted`, never `unknown` or a success.
     @Test func dismissedFailedAgentSendKeepsItsFailure() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         let agent = try await AgentSide.open(harness)
         harness.server.refuse(1, with: .forbidden, status: 403)
@@ -63,11 +59,9 @@ struct AgentOperationStatusTests {
         _ = try await harness.settle(IntentID(id))
         let failed = try await agent.status(of: id, SendRoomEventCommand.kind)
 
-        // Act
         try await harness.submit(CancelOutgoingCommand(room: SendHarness.room, item: send.transaction))
         let dismissed = try await agent.status(of: id, SendRoomEventCommand.kind)
 
-        // Assert
         #expect(failed == .found(.failed(Self.sendRefused)))
         #expect(try await harness.intent(IntentID(id)) == .noRow)
         #expect(dismissed == .found(.failed(Self.sendRefused)))
@@ -77,7 +71,6 @@ struct AgentOperationStatusTests {
     /// membership handler cancels the room's failed membership changes); it still reads `not_permitted`, not the
     /// invite's success.
     @Test func supersededFailedAgentInviteKeepsItsFailure() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         let agent = try await AgentSide.open(harness)
         let invite = try await agent.submit(MembershipCommand(room: SendHarness.room, action: .invite(Self.carol)), lane: .serial(.room(SendHarness.room)), through: harness)
@@ -85,11 +78,9 @@ struct AgentOperationStatusTests {
         try await agent.fail(invite, .rejected(Self.forbidden), harness: harness)
         let failed = try await agent.status(of: invite, MembershipCommand.kind)
 
-        // Act
         try await harness.submit(MembershipCommand(room: SendHarness.room, action: .leave))
         let superseded = try await agent.status(of: invite, MembershipCommand.kind)
 
-        // Assert
         #expect(failed == .found(.failed(Self.membershipRefused)))
         #expect(try await harness.intent(IntentID(invite)) == .noRow)
         #expect(superseded == .found(.failed(Self.membershipRefused)))
@@ -100,14 +91,11 @@ struct AgentOperationStatusTests {
     /// shared reason, through the agent's own reader pool and inbox handle.
     @Test(arguments: NonOwnerCase.allCases)
     func operationStatusIsReadableFromANonOwner(_ row: NonOwnerCase) async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         let agent = try await AgentSide.open(harness)
 
-        // Act
         let statuses = try await row.drive(harness, agent)
 
-        // Assert
         #expect(statuses == row.expected)
     }
 
@@ -120,7 +108,6 @@ struct AgentOperationStatusTests {
     /// queued send once imported (the import cancelled it), and a withdrawal once imported.
     @Test(arguments: RegisteredValue.allCases)
     func everyRegisteredValueHasStatusSuccessAndPreview(_ value: RegisteredValue) async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         let agent = try await AgentSide.open(harness)
         let id = try await value.submit(harness, agent)
@@ -129,11 +116,9 @@ struct AgentOperationStatusTests {
         let preview = try await harness.read { snapshot throws(StoreFailure) in try kinds.preview(of: id, in: snapshot) }
         let before = try await agent.status(of: id, value.kind)
 
-        // Act
         try await value.complete(id, harness, agent)
         let after = try await agent.status(of: id, value.kind)
 
-        // Assert
         #expect(preview == value.preview)
         #expect(before == value.before)
         #expect(after == .found(.succeeded(value.success)))
@@ -146,7 +131,6 @@ struct AgentOperationStatusTests {
     /// running.
     @Test(arguments: TargetedCase.allCases)
     func targetedMembershipSucceedsOnceTheTargetHoldsItsMembership(_ row: TargetedCase) async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         let agent = try await AgentSide.open(harness)
         let command = MembershipCommand(room: SendHarness.room, action: row.action)
@@ -155,11 +139,9 @@ struct AgentOperationStatusTests {
         try await harness.join(SendHarness.room, state: try UnreadFixture.baseState(of: SendHarness.room) + [try Self.member(Self.carol, row.other)])
         let other = try await agent.status(of: id, MembershipCommand.kind)
 
-        // Act
         try await harness.join(SendHarness.room, state: try UnreadFixture.baseState(of: SendHarness.room) + [try Self.member(Self.carol, row.leadsTo)])
         let held = try await agent.status(of: id, MembershipCommand.kind)
 
-        // Assert
         #expect(other == .found(.running(.unmeasured)))
         #expect(held == .found(.succeeded(RegisteredSuccess(kind: MembershipCommand.kind, success: LiteralSuccess(row.success)))))
     }
@@ -167,14 +149,12 @@ struct AgentOperationStatusTests {
     /// An agent's attachment send reads its upload's progress while the outgoing row is uploading: `running` with the
     /// bytes done of the total, not an unmeasured run.
     @Test func attachmentSendReadsItsUploadProgress() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         let agent = try await AgentSide.open(harness)
         let send = try SendHarness.text("attachment")
         let id = try await agent.submitSend(send, through: harness)
         _ = try await harness.importer.importPending()
 
-        // Act
         try await harness.write { txn throws(StoreFailure) in
             guard case .found(let record) = try OutgoingRows.record(of: send.transaction, in: txn) else {
                 throw .constraint(ConstraintName(kind: .storeInvariant, detail: "no outgoing row"))
@@ -183,7 +163,6 @@ struct AgentOperationStatusTests {
         }
         let status = try await agent.status(of: id, SendRoomEventCommand.kind)
 
-        // Assert
         #expect(status == .found(.running(.measured(done: 4_096, total: 10_000))))
     }
 
@@ -191,7 +170,6 @@ struct AgentOperationStatusTests {
     /// waits, and succeeded once the server took it; one whose publication the server refuses reads that failure.
     @Test(arguments: [MarkerOutcome.published, .refused])
     func markReadSucceedsOnceItsMarkerIsSent(_ outcome: MarkerOutcome) async throws {
-        // Arrange
         let room = try RoomId("!markers:example.org")
         let harness = try await MarkerHarness.make(room: room)
         try await harness.fixture.sync(room, [.message("$m1"), .message("$m2")], edges: try UnreadEdges.first())
@@ -207,11 +185,9 @@ struct AgentOperationStatusTests {
             harness.server.rejectNext(.forbidden, status: 403)
         }
 
-        // Act
         try await harness.publish()
         let after = try await agent.status(of: command.id, MarkReadCommand.kind)
 
-        // Assert
         #expect(waiting == .found(.running(.unmeasured)))
         switch outcome {
         case .published:

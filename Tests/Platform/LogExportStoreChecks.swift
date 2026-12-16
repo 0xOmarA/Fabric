@@ -21,7 +21,6 @@ import Testing
     /// wherever the read starts, so the export leaves out the earlier ones itself). The starts are the distant past and
     /// future, so no check reads the clock.
     @Test func thisProcessExportHoldsOnlyTheSubsystemsLogLinesSinceItsStart() async throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "store")
         let subsystem = LogExportStoreChecks.uniqueSubsystem()
         let start = Date.distantPast
@@ -34,12 +33,10 @@ import Testing
         let exporter = OSLogExporter(subsystem: subsystem)
         let file = folder.appending(path: "this.log")
 
-        // Act
         let summary = try await exporter.export(.thisProcess, since: start, to: file)
         let later = try await exporter.export(.thisProcess, since: .distantFuture, to: folder.appending(path: "later.log"))
         let lines = try LogExportStoreChecks.fields(of: file)
 
-        // Assert
         let pid = String(ProcessInfo.processInfo.processIdentifier)
         #expect(summary == LogExportSummary(scope: .thisProcess, entries: 3))
         #expect(later == LogExportSummary(scope: .thisProcess, entries: 0))
@@ -54,17 +51,14 @@ import Testing
     /// administrator), and falls back to this process's own store otherwise; from the distant future it holds nothing
     /// either way. The start keeps the read short: the last 24 hours of every process take many seconds.
     @Test func everyProcessIsReadExactlyWhenTheLocalStoreOpens() async throws {
-        // Arrange
         let file = try TestScratch.newFolder(named: "recent").appending(path: "recent.log")
         let subsystem = LogExportStoreChecks.uniqueSubsystem()
         Logger(subsystem: subsystem, category: "check").notice("store check before the start")
         let exporter = OSLogExporter(subsystem: subsystem)
         let localStore = Result { try OSLogStore.local() }
 
-        // Act
         let summary = try await exporter.exportEveryProcessIfAllowed(since: .distantFuture, to: file)
 
-        // Assert
         switch localStore {
         case .success: #expect(summary == LogExportSummary(scope: .allProcesses, entries: 0))
         case .failure: #expect(summary == LogExportSummary(scope: .thisProcess, entries: 0))

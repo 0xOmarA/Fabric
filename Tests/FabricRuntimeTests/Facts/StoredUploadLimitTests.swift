@@ -18,16 +18,13 @@ struct StoredUploadLimitTests {
 
     /// Only a stated size is a limit.
     @Test func onlyAStatedUploadSizeIsALimit() throws {
-        // Arrange
         let cases: [StoredServerFacts] = [
             try Self.recorded(.known(MediaConfig(uploadSize: 1_000))), try Self.recorded(.known(MediaConfig())), try Self.recorded(.confirmedAbsent),
             try Self.recorded(.unknown(.notYetLoaded)), .neverRecorded,
         ]
 
-        // Act
         let limits = cases.map(StoredUploadLimit.limit(of:))
 
-        // Assert
         #expect(limits == [.bytes(1_000), .unknown, .unknown, .unknown, .unknown])
     }
 }

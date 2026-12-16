@@ -9,11 +9,9 @@ struct EditableFormRowGalleryTests {
     /// Every active slot appears once at its own gap, including wrapped validation and a sheet's flush bottom edge.
     @Test(arguments: ComponentGalleryAppearance.allCases, [416.0, 496.0])
     func editedAndRefusedRowsLayOutOnlyTheVisibleSlots(appearance: ComponentGalleryAppearance, width: Double) throws {
-        // Arrange
         let native = try #require(NSAppearance(named: appearance.appearance))
         let rowWidth = CGFloat(width)
 
-        // Act
         let plain = Self.measure(style: .field, width: rowWidth, notes: [], appearance: native)
         let explained = Self.measure(style: .field, width: rowWidth, notes: [.help], appearance: native)
         let refused = Self.measure(style: .field, width: rowWidth, notes: [.validation, .help], appearance: native)
@@ -21,7 +19,6 @@ struct EditableFormRowGalleryTests {
         let sheet = Self.measure(style: .sheetField, width: rowWidth, notes: [.validation], appearance: native)
         let sheetWithoutNotes = Self.measure(style: .sheetField, width: rowWidth, notes: [], appearance: native)
 
-        // Assert
         #expect(plain == Measurement(size: CGSize(width: rowWidth, height: 74), field: 28, confirmation: nil, validation: nil, help: nil))
         #expect(explained == Measurement(size: CGSize(width: rowWidth, height: 100), field: 28, confirmation: nil, validation: nil, help: 68))
         #expect(refused == Measurement(size: CGSize(width: rowWidth, height: 148), field: 28, confirmation: nil, validation: 68, help: 116))

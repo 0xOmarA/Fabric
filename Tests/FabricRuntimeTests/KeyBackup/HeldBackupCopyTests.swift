@@ -21,7 +21,6 @@ struct HeldBackupCopyTests {
     /// session is stored; bob's message then arrives and decrypts with the backup's copy. A message of the same session
     /// sent as mallory afterwards is refused: the session's owner was bound to its first message's sender.
     @Test func aKeyRestoredBeforeItsMessageArrivesDecryptsThatMessage() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make()
         let backup = try await UnitBackup.make(on: unit)
         let bob = try UnitCreator.of(try UserId("@bob:fabric.test"))
@@ -29,14 +28,12 @@ struct HeldBackupCopyTests {
         let copy = try UnitBackup.copy(of: session, createdBy: bob, for: backup.key.publicKey)
         let id = try MegolmSessionIdText.of(session)
 
-        // Act
         try await backup.applyFetched(copy, session: id, room: unit.room, on: unit)
         let first = try await unit.events(["$from-bob"], from: bob.user, session: &session)
         _ = try await unit.decrypt(first)
         let forged = try await unit.events(["$as-mallory"], from: try UserId("@mallory:fabric.test"), session: &session)
         _ = try await unit.decrypt(forged)
 
-        // Assert
         guard case .decrypted = try await unit.read(first[0]) else {
             Issue.record("bob's message stayed undecryptable: \(String(describing: try await unit.reason(of: first[0])))")
             return
@@ -48,7 +45,6 @@ struct HeldBackupCopyTests {
     /// backup's copy is unusable, as `backupCopyUnusable(invalidClaimedKey)`. Read as naming no key (as it was), the copy
     /// was counted with the copies naming none and the message's reason never said why.
     @Test func aCopyClaimingAnInvalidSigningKeyIsRefusedWithItsReason() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make()
         let backup = try await UnitBackup.make(on: unit)
         let bob = try UnitCreator.of(try UserId("@bob:fabric.test"))
@@ -58,10 +54,8 @@ struct HeldBackupCopyTests {
         let first = try await unit.events(["$from-bob"], from: bob.user, session: &session)
         _ = try await unit.decrypt(first)
 
-        // Act
         try await backup.applyFetched(copy, session: id, room: unit.room, on: unit)
 
-        // Assert
         #expect(try await unit.reason(of: first[0]) == .backupCopyUnusable(.invalidClaimedKey))
     }
 
@@ -69,7 +63,6 @@ struct HeldBackupCopyTests {
     /// current version the copies held from the old one are dropped. A copy of version 1 is held; the store then reads
     /// version 2 as current, and no copy is held any more.
     @Test func aNewBackupVersionDropsTheCopiesHeldFromTheOldOne() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make()
         let backup = try await UnitBackup.make(on: unit)
         let bob = try UnitCreator.of(try UserId("@bob:fabric.test"))
@@ -81,11 +74,9 @@ struct HeldBackupCopyTests {
             version: try BackupVersion("2"),
             rawAuthData: JSONValue.object(JSONObject(members: [JSONObject.Member(key: "public_key", value: .string(try BackupPrivateKey.generate().publicKey.base64))])).encoded())
 
-        // Act
         _ = try await unit.write { txn throws(StoreFailure) in try BackupStateStore.recordRead(.known(next), trust: .signedByMaster, in: &txn) }
         let heldAfter = try await unit.read { snapshot throws(StoreFailure) in try snapshot.query(HeldCopyRows.count, NoBindings()).first ?? 0 }
 
-        // Assert
         #expect(heldBefore == 1)
         #expect(heldAfter == 0)
     }
@@ -93,7 +84,6 @@ struct HeldBackupCopyTests {
     /// The order the restore always handled: the message is stored first (undecryptable, waiting), then the backup's copy
     /// arrives and decrypts it. Kept beside the losing order so both orders are read the same way.
     @Test func aKeyRestoredAfterItsMessageArrivedDecryptsThatMessage() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make()
         let backup = try await UnitBackup.make(on: unit)
         let bob = try UnitCreator.of(try UserId("@bob:fabric.test"))
@@ -104,10 +94,8 @@ struct HeldBackupCopyTests {
         _ = try await unit.decrypt(first)
         let waited = try await unit.reason(of: first[0])
 
-        // Act
         try await backup.applyFetched(copy, session: id, room: unit.room, on: unit)
 
-        // Assert
         #expect(waited != nil)
         guard case .decrypted = try await unit.read(first[0]) else {
             Issue.record("bob's message stayed undecryptable: \(String(describing: try await unit.reason(of: first[0])))")

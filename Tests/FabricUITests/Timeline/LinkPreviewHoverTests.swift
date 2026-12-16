@@ -21,7 +21,6 @@ struct LinkPreviewHoverTests {
     /// is narrowed so the bar reaches the card), and hovered again beside the bar.
     @Test(arguments: PointerPath.Order.allCases)
     func cardIsHoveredOnlyWhereAClickWouldReachIt(order: PointerPath.Order) async throws {
-        // Arrange
         let scene = try await PreviewScene.make(LinkPreviewTimelineTests.messages(3, links: [1]))
         await scene.previews.untilSettled()
         scene.window.window.setContentSize(NSSize(width: 600, height: TimelineWindow.size.height))
@@ -33,7 +32,6 @@ struct LinkPreviewHoverTests {
         let pointer = PointerPath(window: scene.window.window, order: order)
         let content = try #require(scene.window.window.contentView)
 
-        // Act
         let cardFrame = card.convert(card.bounds, to: nil)
         pointer.move(to: CGPoint(x: cardFrame.minX + 20, y: cardFrame.midY))
         let uncovered = (card.hovering, card.hideButton.image != nil)
@@ -57,7 +55,6 @@ struct LinkPreviewHoverTests {
         let besideBar = card.hovering
         scene.close()
 
-        // Assert
         #expect(uncovered == (true, true))
         #expect(handUncovered == .pointingHand)
         #expect(handUnderBar == .arrow)
@@ -71,7 +68,6 @@ struct LinkPreviewHoverTests {
     /// again as the pointer leaves the pill onto the card below it.
     @Test(arguments: PointerPath.Order.allCases)
     func cardUnderAJumpPillIsNotHoveredThere(order: PointerPath.Order) async throws {
-        // Arrange
         let scene = try await PreviewScene.make(LinkPreviewTimelineTests.messages(40, links: Set(0..<40)))
         await scene.previews.untilSettled()
         let timeline = scene.window.timeline
@@ -94,7 +90,6 @@ struct LinkPreviewHoverTests {
         let cardFrame = card.convert(card.bounds, to: nil)
         let pointer = PointerPath(window: scene.window.window, order: order)
 
-        // Act
         pointer.move(to: CGPoint(x: max(pillFrame.minX - 30, cardFrame.minX + 4), y: pillFrame.midY))
         let beside = card.hovering
         pointer.move(to: CGPoint(x: pillFrame.minX + 4, y: pillFrame.midY))
@@ -106,7 +101,6 @@ struct LinkPreviewHoverTests {
         let below = card.hovering
         scene.close()
 
-        // Assert
         #expect(beside)
         #expect(!onEdge && !onMiddle)
         #expect(handOnMiddle != .pointingHand)

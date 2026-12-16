@@ -36,7 +36,6 @@ struct BlockedSendReleaseTests {
     /// room's send, which then goes out, while the group's send (carol still blocks it) and the send parked for
     /// interactive authentication stay parked.
     @Test func acknowledgingAChangeReopensOnlyTheSendsItAloneBlocked() async throws {
-        // Arrange
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let store = try await E2EEStore.create(account: account)
         let own = OwnDevice(user: Self.alice, device: try DeviceId("ALICEDEV"), account: account)
@@ -66,7 +65,6 @@ struct BlockedSendReleaseTests {
             parked.append(try await GatedSends.settle(send, kinds: kinds, store: store))
         }
 
-        // Act
         _ = try await submitter.submit(try Command(PinCommand(.acknowledgeChange, user: Self.bob), lane: .independent, origin: .ui))
         _ = try await importer.importPending()
         var released: [IntentState?] = []
@@ -76,7 +74,6 @@ struct BlockedSendReleaseTests {
         _ = try await GatedSends.settle(directSend, kinds: kinds, store: store)
         let afterRun = try await GatedSends.state(of: directSend, in: store)
 
-        // Assert
         #expect(parked == [.parked(.blockedByPolicy), .parked(.blockedByPolicy), .parked(.interactiveAuthRequired)])
         #expect(released == [.pending, .parked, .parked])
         #expect(afterRun == nil)
@@ -87,7 +84,6 @@ struct BlockedSendReleaseTests {
     /// the acceptance names the second key, so nothing is accepted and the send stays held; accepting the third key, the
     /// one the store now pins, releases it (the audit's C-10: before, accepting pinned whatever key was stored).
     @Test func acceptingAKeyReplacedSinceAcceptsNothing() async throws {
-        // Arrange
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let store = try await E2EEStore.create(account: account)
         let own = OwnDevice(user: Self.alice, device: try DeviceId("ALICEDEV"), account: account)
@@ -109,7 +105,6 @@ struct BlockedSendReleaseTests {
         let parked = try await GatedSends.settle(send, kinds: kinds, store: store)
         try await KeysResponse.apply(try KeysResponse.result(devices: [:], identities: [identities[2]], own: Self.alice), to: [Self.bob], in: store)
 
-        // Act
         let shown = identities[1].master.publicKey.bytes
         _ = try await submitter.submit(try Command(PinCommand(.acknowledgeChange, user: Self.bob, master: shown), lane: .independent, origin: .ui))
         _ = try await importer.importPending()
@@ -121,7 +116,6 @@ struct BlockedSendReleaseTests {
         let afterCurrent = try await GatedSends.state(of: send, in: store)
         let accepted = try await store.read { txn throws(StoreFailure) in try TrustGraph.userIdentity(of: Self.bob, in: txn) }
 
-        // Assert
         #expect(parked == .parked(.blockedByPolicy))
         #expect(afterStale == .parked)
         #expect(standing == .verifiedThenChanged)
@@ -131,16 +125,13 @@ struct BlockedSendReleaseTests {
 
     /// The command's JSON form keeps the key, and the form without it, a build's before the key existed, reads as none.
     @Test func thePinCommandKeepsTheKeyItNames() throws {
-        // Arrange
         let master: [UInt8] = Array(repeating: 7, count: 32)
         let named = PinCommand(.acknowledgeChange, user: Self.bob, master: master)
         let older: JSONValue = ["action": "acknowledge", "user": Self.bob.jsonValue()]
 
-        // Act
         let decoded = try PinCommand(json: try JSONDocument.parse(named.jsonValue().encoded()).root)
         let fromOlder = try PinCommand(json: try JSONDocument.parse(older.encoded()).root)
 
-        // Assert
         #expect(decoded.master == master)
         #expect(decoded.user == Self.bob)
         #expect(fromOlder.master == nil)
@@ -150,7 +141,6 @@ struct BlockedSendReleaseTests {
     /// A send of a room whose member list is not known complete is reopened: no block is provable, and the send
     /// decides again from the store when it runs (EI 1.17 waits for the list before anything is shared).
     @Test func sendOfARoomWithoutACompleteMemberListIsReopened() async throws {
-        // Arrange
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let store = try await E2EEStore.create(account: account)
         let own = OwnDevice(user: Self.alice, device: try DeviceId("ALICEDEV"), account: account)
@@ -166,10 +156,8 @@ struct BlockedSendReleaseTests {
         let send = try await GatedSends.insert(in: Self.group, gatedBy: [Self.carol], parking: .blockedByPolicy, kinds: kinds, store: store)
         let parked = try await GatedSends.settle(send, kinds: kinds, store: store)
 
-        // Act
         let reopened = try await store.write { txn throws(StoreFailure) in try release.release(in: &txn) }
 
-        // Assert
         #expect(parked == .parked(.blockedByPolicy))
         #expect(reopened == [send])
         #expect(try await GatedSends.state(of: send, in: store) == .pending)

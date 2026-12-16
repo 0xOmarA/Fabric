@@ -17,7 +17,6 @@ extension SetupFlowControllerTests {
     /// turning into the wrong password does shake, so it is one that can. Each shake is read in the layout that adds it,
     /// before a turn of the run loop could end it.
     @Test func onlyAWrongPasswordOrCodeShakes() async throws {
-        // Arrange
         var script = ScriptedSignInBackend.Script()
         script.discovery = { _ in .ready(Self.passwordServer) }
         let flow = SetupFlowHarness(script)
@@ -33,7 +32,6 @@ extension SetupFlowControllerTests {
         let codeView = SetupPageView(page: entering, appIcon: nil, options: .fixed(.standard))
         let codeWindow = SetupFlowHarness.window(showing: codeView)
 
-        // Act
         flow.controller.perform(.signInWithPassword)
         flow.draw()
         let empty = flow.controller.pageView.page.notice
@@ -49,7 +47,6 @@ extension SetupFlowControllerTests {
         let wrong = flow.controller.pageView.page.notice
         let wrongShakes = Self.shakes(flow.controller.pageView, .password)
 
-        // Assert
         #expect(empty == .refusal(SetupCopy.enterPassword), "\(String(describing: empty))")
         #expect(!emptyShakes, "the empty password's field shook")
         #expect(emptyCode.notice == .refusal(AuthCopy.validationCodeProblem(.empty)))
@@ -68,7 +65,6 @@ extension SetupFlowControllerTests {
     /// Motion, a wrong password does not shake its field; once the same source turns Reduce Motion off, the next wrong
     /// password does. The page never reads this Mac's settings on its own.
     @Test func aPageShakesAsItsDisplaySettingsSay() throws {
-        // Arrange
         let typed = SetupContext(serverName: "example.org", values: [.server: "example.org", .account: "noor", .password: "secret"])
         let methods = SetupPages.page(for: .choosing(SignInOptions(Self.passwordServer), nil), context: typed)
         let refused = SetupPages.page(for: .choosing(SignInOptions(Self.passwordServer), .wrongCredentials), context: typed)
@@ -76,7 +72,6 @@ extension SetupFlowControllerTests {
         let view = SetupPageView(page: methods, appIcon: nil, options: source)
         let window = SetupFlowHarness.window(showing: view)
 
-        // Act
         let builtUnder = view.motion
         view.show(refused)
         view.layoutSubtreeIfNeeded()
@@ -89,7 +84,6 @@ extension SetupFlowControllerTests {
         view.layoutSubtreeIfNeeded()
         let standardShakes = Self.shakes(view, .password)
 
-        // Assert
         #expect(builtUnder == .reduced)
         #expect(!reducedShakes, "the field shook under Reduce Motion")
         #expect(followed == .standard)
@@ -100,7 +94,6 @@ extension SetupFlowControllerTests {
     /// Create Account's "Enter a user name." and "Enter a password." go as soon as the field they ask for is typed
     /// into, as the sign-in page's empty-field refusals do; nothing is registered.
     @Test func createAccountEmptyFieldRefusalsGoWhenTyped() async throws {
-        // Arrange
         let backend = ScriptedSignInBackend(ScriptedSignInBackend.Script())
         let model = RegistrationModel(
             backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), hosts: AuthFixtures.hosts, stages: UIAStageModel(time: ManualTimeSource().timeSource),
@@ -110,7 +103,6 @@ extension SetupFlowControllerTests {
         let name = try #require(controller.pageView.field(.userName))
         let password = try #require(controller.pageView.field(.newPassword))
 
-        // Act
         controller.perform(.register)
         await model.settled()
         controller.view.layoutSubtreeIfNeeded()
@@ -126,7 +118,6 @@ extension SetupFlowControllerTests {
         try SetupFlowHarness.type("x", into: password, laying: controller.view)
         let typedPassword = controller.pageView.page.notice
 
-        // Assert
         #expect(noName == .refusal(AuthCopy.registrationProblem(.nameEmpty)), "\(String(describing: noName))")
         #expect(typedName == nil, "\(String(describing: typedName))")
         #expect(noPassword == .refusal(AuthCopy.registrationProblem(.passwordEmpty)), "\(String(describing: noPassword))")
@@ -140,7 +131,6 @@ extension SetupFlowControllerTests {
     /// nothing more is sent. The page says so whatever the model still holds: an empty field Continue found outranks the
     /// last attempt's refusal.
     @Test func continueOverAClearedPasswordAfterAWrongOneAsksForIt() async throws {
-        // Arrange
         var script = ScriptedSignInBackend.Script()
         script.discovery = { _ in .ready(Self.passwordServer) }
         script.password = { () async throws(SignInFailure) -> SignedInSession in throw .wrongCredentials }
@@ -162,7 +152,6 @@ extension SetupFlowControllerTests {
         unfilled.unfilled = .password
         let options = SignInOptions(Self.passwordServer)
 
-        // Act
         flow.controller.perform(.signInWithPassword)
         flow.draw()
         let asked = flow.controller.pageView.page
@@ -171,7 +160,6 @@ extension SetupFlowControllerTests {
         let typing = flow.controller.pageView.page.notice
         let stale = SetupPages.page(for: .choosing(options, .wrongCredentials), context: unfilled)
 
-        // Assert
         #expect(wrong == .refusal(SetupCopy.wrongAccountOrPassword), "\(String(describing: wrong))")
         #expect(asked.notice == .refusal(SetupCopy.enterPassword) && asked.refusedField == .password, "\(String(describing: asked.notice))")
         #expect(focused, "the focus is on \(String(describing: flow.window.firstResponder))")
@@ -184,7 +172,6 @@ extension SetupFlowControllerTests {
     /// which the server resets by: the field takes either, the region pop-up joins it once what is typed reads as a
     /// number, and Continue over the field emptied again sends nothing and refuses the field.
     @Test func resetAsksForAnEmailAddressOrAPhoneNumber() async throws {
-        // Arrange
         var script = ScriptedSignInBackend.Script()
         script.discovery = { _ in .ready(Self.passwordServer) }
         let flow = SetupFlowHarness(script)
@@ -192,14 +179,12 @@ extension SetupFlowControllerTests {
         flow.controller.perform(.forgotPassword)
         let contact = flow.controller.pageView.page
 
-        // Act
         flow.controller.edit(.resetContact, text: "07700 900123")
         let number = flow.controller.pageView.page
         flow.controller.edit(.resetContact, text: "")
         flow.controller.perform(.requestReset)
         let refused = flow.controller.pageView.page
 
-        // Assert
         #expect(contact.title == SetupCopy.resetTitle && !SetupPagesTests.kinds(contact).contains("region"), "\(SetupPagesTests.kinds(contact))")
         #expect(SetupPagesTests.kinds(number).contains("region"), "\(SetupPagesTests.kinds(number))")
         #expect(refused.notice == .refusal(SetupCopy.enterEmail) && refused.refusedField == .resetContact, "\(String(describing: refused.notice))")

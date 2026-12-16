@@ -19,7 +19,6 @@ struct ReconcilerClockTests {
     /// A committed decision is added exactly 50 ms after the commit signalled the loop, and not a millisecond before:
     /// the loop wakes on the ledger commit and coalesces on the continuous clock before it passes.
     @Test func ledgerCommitIsAddedExactlyFiftyMillisecondsAfterItsSignal() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.reconciler.prepare()
         try await fixture.createRoom(Self.room, members: [Self.bob])
@@ -27,7 +26,6 @@ struct ReconcilerClockTests {
         let loop = fixture.time.activity.root("notify.reconcile.test") { try? await reconciler.run() }
         await fixture.time.settle()
 
-        // Act
         try await fixture.sync(Self.room, [.text("$m1", from: Self.bob, "first")])
         await fixture.time.settle()
         let addsWhileCoalescing = try fixture.center.state().adds.count
@@ -38,7 +36,6 @@ struct ReconcilerClockTests {
         loop.cancel()
         await loop.value
 
-        // Assert
         #expect(addsWhileCoalescing == 0)
         #expect(addsJustBefore == 0)
         #expect(addsAtFiftyMilliseconds == 1)
@@ -49,7 +46,6 @@ struct ReconcilerClockTests {
     /// waits on the suspending clock: ten minutes of machine sleep (continuous time only) leave it five minutes away,
     /// and exactly five minutes of awake time run it, after which the next one is five minutes away again.
     @Test func idleLoopPassesAgainAfterExactlyFiveMinutesOfAwakeTime() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.reconciler.prepare()
         let reconciler = fixture.reconciler
@@ -58,7 +54,6 @@ struct ReconcilerClockTests {
         let atStart = await reconciler.settlement()
         let firstWait = fixture.time.nextDeadline
 
-        // Act
         await fixture.time.sleepMachine(for: .seconds(600))
         let afterMachineSleep = await reconciler.settlement()
         let waitAfterMachineSleep = fixture.time.nextDeadline
@@ -69,7 +64,6 @@ struct ReconcilerClockTests {
         loop.cancel()
         await loop.value
 
-        // Assert
         #expect(atStart == .settled(timedPassIn: .seconds(300)))
         #expect(firstWait == ManualDeadline(on: .suspending, at: .seconds(300), after: .seconds(300)))
         #expect(afterMachineSleep == .settled(timedPassIn: .seconds(300)))

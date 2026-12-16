@@ -13,10 +13,8 @@ struct OperationJournalTests {
     /// The reset's program numbers its phases 1 to 13 without going back, and every write that resumes from a
     /// check resumes from an earlier check phase: steps 6 and 7 from step 5, step 9 from step 8.
     @Test func resetProgramWalksTheThirteenStepsInOrderWithEarlierCheckResumes() {
-        // Arrange
         let program = OperationProgram.steps(for: .resetIdentity)
 
-        // Act
         let numbers = program.map(\.number)
         let resumes = program.compactMap { step -> ResumeLink? in
             guard case .patches(_, .check(let target), _) = step.phase else {
@@ -31,7 +29,6 @@ struct OperationJournalTests {
             return step.number
         })
 
-        // Assert
         #expect(Set(numbers) == Set(1...13))
         #expect(numbers == numbers.sorted())
         #expect(resumes == [ResumeLink(from: 6, to: 5), ResumeLink(from: 7, to: 5), ResumeLink(from: 9, to: 8)])
@@ -44,7 +41,6 @@ struct OperationJournalTests {
     /// the O it saw, then our entries (step 7 planned twice, with fresh ciphertexts, after going back to step 5),
     /// then our key description.
     @Test func compensationUndoesEveryPlannedPatchNewestFirstOnce() throws {
-        // Arrange
         let new = try SecretStorageKeyId("N")
         let old = try SecretStorageKeyId("O")
         let description = JSONObject(members: [JSONObject.Member(key: "algorithm", value: "m.secret_storage.v1.aes-hmac-sha2")])
@@ -58,10 +54,8 @@ struct OperationJournalTests {
             .defaultKey(.unconditional(to: new)),
         ]
 
-        // Act
         let steps = OperationFlow.compensation(of: payload)
 
-        // Assert
         #expect(steps.map(\.number) == [1, 2, 3])
         #expect(steps.first?.patches == [.defaultKey(.compareAndSet(expected: .key(new), to: old))])
         #expect(
@@ -76,7 +70,6 @@ struct OperationJournalTests {
     /// so the check ends it at once; one that planned step 6 clears N's description even though no write of it
     /// was confirmed.
     @Test func compensationAtStepFiveCoversExactlyWhatWasPlanned() throws {
-        // Arrange
         let new = try SecretStorageKeyId("N")
         let description = JSONObject(members: [JSONObject.Member(key: "algorithm", value: "m.secret_storage.v1.aes-hmac-sha2")])
         var untouched = IdentityOperationPayload(operation: try IntentID(bytes: Array(repeating: 4, count: 16)), kind: .resetIdentity)
@@ -84,11 +77,9 @@ struct OperationJournalTests {
         var described = untouched
         described.facts.planned = [.describeKey(new, description)]
 
-        // Act
         let none = OperationFlow.compensation(of: untouched)
         let clearing = OperationFlow.compensation(of: described)
 
-        // Assert
         #expect(none == [])
         #expect(clearing == [CompensationStep(number: 3, patches: [.clearKey(new, written: description)])])
     }
@@ -96,7 +87,6 @@ struct OperationJournalTests {
     /// The payload survives its persisted form at every stage, with every fact recorded, including the
     /// difference between "not seen" and "seen: no default".
     @Test func payloadRoundTripsEveryStageAndFact() throws {
-        // Arrange
         let id = try SecretStorageKeyId("N")
         let version = try BackupVersionID("7")
         let server = ServerBackupVersion(version: version, algorithm: "m.megolm_backup.v1.curve25519-aes-sha2", authData: JSONObject(), count: 3)
@@ -120,10 +110,8 @@ struct OperationJournalTests {
         ]
         let payloads = stages.map { base.at($0) } + [IdentityOperationPayload(operation: base.operation, kind: .bootstrapCrossSigning)]
 
-        // Act
         let decoded = try payloads.map { try IdentityOperationPayload(json: try JSONDocument.parse($0.jsonValue().encoded()).root) }
 
-        // Assert
         #expect(decoded == payloads)
         #expect(decoded.first?.facts.seenDefault == DefaultKeyName.none)
         #expect(decoded.last?.facts.seenDefault == nil)
@@ -132,17 +120,14 @@ struct OperationJournalTests {
     /// A payload persisted before `enableBackup` counted its reads of a winner's key (no `winnerKeyLooks` member)
     /// still decodes, as an operation that has made no such read yet, with every other fact as it was.
     @Test func payloadWithoutWinnerKeyLooksDecodesAsNoReadYet() throws {
-        // Arrange
         let version = try BackupVersionID("7")
         let server = ServerBackupVersion(version: version, algorithm: "m.megolm_backup.v1.curve25519-aes-sha2", authData: JSONObject(), count: 3)
         var payload = IdentityOperationPayload(operation: try IntentID(bytes: Array(repeating: 6, count: 16)), kind: .enableBackup)
         payload.facts.backup.winner = .theirs(server)
         let encoded = Self.removing(["facts", "backup", "winnerKeyLooks"], from: payload.jsonValue())
 
-        // Act
         let decoded = try IdentityOperationPayload(json: try JSONDocument.parse(encoded.encoded()).root)
 
-        // Assert
         #expect(encoded != payload.jsonValue())
         #expect(decoded.facts.backup.winnerKeyLooks == 0)
         #expect(decoded == payload)
@@ -166,7 +151,6 @@ struct OperationJournalTests {
     /// Every shape of material comes back from its layout with the same bytes, and a layout with a trailing byte
     /// or an unknown tag is refused, never read as something else.
     @Test func materialLayoutRoundTripsAndRefusesDefects() throws {
-        // Arrange
         var generator = SystemRandomNumberGenerator()
         let seeds = try CrossSigningSeeds.generate()
         let key = SecretStorageKey.generate(using: &generator)
@@ -174,12 +158,10 @@ struct OperationJournalTests {
         let materials: [OperationMaterial] = [.empty, .crossSigning(seeds), .reset(seeds, key), .secretStorageKey(key), .backup(backup, .notEntered), .backup(backup, .key(key))]
         let layouts = materials.map { $0.cryptoState.withSecretBytes { $0 } }
 
-        // Act
         let reread = try layouts.map { try OperationMaterial(cryptoState: SecretBytes($0)).cryptoState.withSecretBytes { $0 } }
         let trailing = Result { () throws(CryptoStateDecodingError) in try OperationMaterial(cryptoState: SecretBytes(layouts[3] + [0])) }
         let unknown = Result { () throws(CryptoStateDecodingError) in try OperationMaterial(cryptoState: SecretBytes([9])) }
 
-        // Assert
         #expect(reread == layouts)
         #expect(layouts.map(\.count) == [1, 97, 130, 34, 34, 67])
         #expect(throws: CryptoStateDecodingError.trailingBytes) { try trailing.get() }
@@ -189,17 +171,14 @@ struct OperationJournalTests {
     /// Step codes: running steps are their numbers, compensation step k is 100 + k, an end is 1000 + its code;
     /// a code in no range is a corrupt row.
     @Test func journalStepCodesRoundTripAndRefuseOtherCodes() throws {
-        // Arrange
         let codes: [JournalStepCode] = [.running(try JournalStepNumber(13)), .compensating(3), .ended(.backupVersionChanged), .ended(.succeeded)]
 
-        // Act
         let stored = codes.map(\.rawValue)
         let read = try stored.map { try JournalStepCode(stored: $0) }
         let refused = [0, 100, 500, 1000, 2000].map { code in
             (try? JournalStepCode(stored: Int64(code))) == nil
         }
 
-        // Assert
         #expect(stored == [13, 103, 1011, 1001])
         #expect(read == codes)
         #expect(refused == [true, true, true, true, true])

@@ -51,7 +51,6 @@ struct RoomStatusStripGalleryTests {
     /// column beside its buttons would be under 260 pt takes the bar's width, its buttons on a row under it (V2N-15, V1N-9).
     @Test(arguments: State.allCases, ComponentGalleryAppearance.allCases)
     func standingKeepsItsCopyAndAvailableControls(_ state: State, _ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let font = NSFont.systemFont(ofSize: 14)
         let strip = RoomStatusStrip(font: font, ink: .labelColor)
         let decline = NSButton(title: "Decline", target: nil, action: nil)
@@ -76,14 +75,12 @@ struct RoomStatusStripGalleryTests {
         let styled = state == .notes ? NSAttributedString(string: state.text, attributes: [.font: font]) : nil
         let mark = state == .pendingRequest ? NSImage(systemSymbolName: "clock", accessibilityDescription: nil) : nil
 
-        // Act
         strip.showCaption(state.text, styled: styled, expands: state == .notes, actions: offered, glyph: mark, actionsEnabled: state != .joining)
         let height = strip.barHeight(forWidth: state.width)
         let area = CGSize(width: state.width, height: height)
         let pixels = try #require(ComponentGallery.bitmap(size: area, appearance: appearance) { Self.backed(strip, appearance: $0) })
         try GalleryOutput.frames.save(pixels, as: "standing-\(state)-\(appearance)")
 
-        // Assert
         let stacked = state == .wrapped || state == .notes
         #expect(pixels.pixelsWide == Int(state.width * 2))
         #expect(strip.caption.frame.minX == (state == .pendingRequest ? 36 : 12))
@@ -124,7 +121,6 @@ struct RoomStatusStripGalleryTests {
     /// it, trailing (V1N-9: squeezed into 128 pt beside the buttons, the sentence wrapped over lines and broke the address).
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func invitationShowsItsThirdLineAtTheMinimumWidth(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let font = NSFont.systemFont(ofSize: 14)
         let copy = "Jordan Taylor (@jpt:example.org) invited you"
         let text = NSAttributedString(string: copy, attributes: [.font: font, .foregroundColor: NSColor.labelColor])
@@ -133,7 +129,6 @@ struct RoomStatusStripGalleryTests {
         strip.installControls(buttons.map { .init($0) { CGSize(width: 80, height: 28) } })
         strip.showCaption(copy, styled: text, expands: false, actions: buttons)
 
-        // Act
         let wide = strip.barHeight(forWidth: 700)
         let narrow = strip.barHeight(forWidth: 416)
         let image = try #require(ComponentGallery.bitmap(
@@ -142,7 +137,6 @@ struct RoomStatusStripGalleryTests {
         try GalleryOutput.frames.save(image, as: "standing-invitation-narrow-\(appearance)")
         let frame = strip.caption.frame
 
-        // Assert
         #expect(wide == 44)
         #expect(image.pixelsHigh == Int(narrow * 2) && frame.minX == 12 && frame.minY == 12 && frame.width == 416 - 24, "\(frame)")
         #expect(strip.caption.attributedStringValue.string == copy && strip.caption.maximumNumberOfLines == 0)
@@ -154,7 +148,6 @@ struct RoomStatusStripGalleryTests {
     /// A real invitation keeps the name emphasized and the warning and first-contact notes readable.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func invitationCaptionKeepsItsNameAndNotes(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let name = "Rowan Example"
         let identifier = "@rowan:example.org"
         let title = "\(name) (\(identifier)) invited you"
@@ -168,7 +161,6 @@ struct RoomStatusStripGalleryTests {
                 .applying(NSImage.SymbolConfiguration(paletteColors: [.systemOrange]))))
         let strip = RoomStatusStrip(font: regular, ink: .labelColor)
 
-        // Act
         let rendered = RoomStatusStrip.invitationCaption(
             title, name: name, identifier: identifier, warning: warning, firstContact: firstContact,
             fonts: (regular, emphasized, note), inks: (.labelColor, .secondaryLabelColor), warningGlyph: mark)
@@ -186,7 +178,6 @@ struct RoomStatusStripGalleryTests {
         let attachment = runs.compactMap { $0.attachment }.first
         let visibleLines = try Self.textBands(in: picture)
 
-        // Assert
         #expect(nameFont == emphasized && nameFont?.pointSize == 14)
         #expect(warningFont == note && warningFont?.pointSize == 13)
         #expect(idInk == .secondaryLabelColor && firstContactInk == .secondaryLabelColor)
@@ -210,7 +201,6 @@ struct RoomStatusStripGalleryTests {
     /// The refusal remains readable above the exact actions that can recover this invitation.
     @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
     func anInvitationRefusalKeepsItsChoicesBelowTheReason(_ appearance: ComponentGalleryAppearance, _ blocked: Bool) throws {
-        // Arrange
         let font = NSFont.systemFont(ofSize: RoomStatusStrip.captionFontSize)
         let strip = Self.backed(RoomStatusStrip(font: font, ink: .labelColor), appearance: appearance)
         let decline = NSButton(title: "Decline Without Blocking", target: nil, action: nil)
@@ -221,7 +211,6 @@ struct RoomStatusStripGalleryTests {
             : "Couldn’t block @river:example.org. The invitation is still open. example.org refused the change."
         let glyph = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil)
 
-        // Act
         strip.showCaption(reason, styled: nil, expands: false, actions: blocked ? [retry] : [decline, retry], glyph: glyph, refusal: true)
         let width: CGFloat = 320
         let size = CGSize(width: width, height: strip.barHeight(forWidth: width))
@@ -229,7 +218,6 @@ struct RoomStatusStripGalleryTests {
         try GalleryOutput.frames.save(bitmap, as: "invitation-refusal-\(blocked)-\(appearance)")
         let labelSize = try #require(strip.caption.cell?.cellSize(forBounds: CGRect(x: 0, y: 0, width: strip.caption.frame.width, height: 1000)))
 
-        // Assert
         #expect(strip.caption.stringValue == reason && strip.caption.maximumNumberOfLines == 0)
         #expect(strip.caption.frame.height >= labelSize.height && retry.frame.minY >= strip.caption.frame.maxY + 8)
         #expect(strip.statusMark.frame.width == 13 && strip.statusMark.frame.maxX < strip.caption.frame.minX)

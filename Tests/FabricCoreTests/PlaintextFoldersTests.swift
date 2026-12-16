@@ -17,17 +17,14 @@ struct PlaintextFoldersTests {
     /// Creating the process's folder and sweeping the folders of ended processes list `Fabric/` only, never the
     /// temporary folder; the ended process's folder goes, the own and a running process's stay.
     @Test func sweepListsFabricsFolderOnlyAndRemovesEndedProcesses() throws {
-        // Arrange
         let (folders, listed) = try Self.crowded()
         let own = try folders.ensureProcessFolder()
         try folders.ensureProcessFolder(Self.ended)
         try folders.ensureProcessFolder(1)
 
-        // Act
         let removed = folders.sweepEnded()
         let lists = listed.folders
 
-        // Assert
         #expect(removed == 1)
         #expect(!lists.contains(folders.root.standardizedFileURL))
         #expect(lists == [folders.fabric.standardizedFileURL])
@@ -38,16 +35,13 @@ struct PlaintextFoldersTests {
 
     /// `Fabric/` and a process's folder are `0700`, and `Fabric/` is kept out of backups.
     @Test func foldersAreOwnerOnlyAndOutOfBackups() throws {
-        // Arrange
         let (folders, _) = try Self.crowded()
 
-        // Act
         let own = try folders.ensureProcessFolder()
         let fabric = try FileManager.default.attributesOfItem(atPath: folders.fabric.path(percentEncoded: false))
         let process = try FileManager.default.attributesOfItem(atPath: own.path(percentEncoded: false))
         let excluded = try folders.fabric.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup
 
-        // Assert
         #expect((fabric[.posixPermissions] as? Int) == 0o700)
         #expect((process[.posixPermissions] as? Int) == 0o700)
         #expect(excluded == true)
@@ -56,7 +50,6 @@ struct PlaintextFoldersTests {
     /// The pass for older builds is the one that lists the temporary folder: it removes an ended process's
     /// `Fabric-<pid>` folder there and leaves a running one's and everything else.
     @Test func legacyPassRemovesOldFoldersOfEndedProcesses() throws {
-        // Arrange
         let (folders, listed) = try Self.crowded()
         let old = folders.root.appending(path: "Fabric-\(Self.ended)", directoryHint: .isDirectory)
         let running = folders.root.appending(path: "Fabric-1", directoryHint: .isDirectory)
@@ -64,11 +57,9 @@ struct PlaintextFoldersTests {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         }
 
-        // Act
         let removed = folders.sweepLegacy()
         let lists = listed.folders
 
-        // Assert
         #expect(removed == 1)
         #expect(lists == [folders.root.standardizedFileURL])
         #expect(!FileManager.default.fileExists(atPath: old.path(percentEncoded: false)))

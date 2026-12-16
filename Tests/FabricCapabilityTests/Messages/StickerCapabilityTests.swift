@@ -37,7 +37,6 @@ struct StickerCapabilityTests {
     /// holds it; nothing was sent while the picker was only open.
     @Test(arguments: HomeserverKind.allCases) func stickerFromThePickerReachesNio(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Party", members: [alice])
@@ -46,7 +45,6 @@ struct StickerCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.open(room)
 
-            // Act
             let picker = try await app.openStickers(in: room, expecting: 2)
             let whileOpen = try await scenario.server.history(of: room, as: bob.account).filter { $0.sender == alice.userID && $0.type != "m.room.member" }
             try await app.click(sticker: "wave", in: picker)
@@ -54,7 +52,6 @@ struct StickerCapabilityTests {
                 (try? await bob.roomEvents(in: room).contains { $0.sender == alice.userID && $0.type == "m.sticker" }) == true
             })
 
-            // Assert
             let atNio = try await bob.roomEvents(in: room).filter { $0.sender == alice.userID && $0.type == "m.sticker" }
             let atServer = try await scenario.server.history(of: room, as: bob.account).filter { $0.sender == alice.userID && $0.type != "m.room.member" }
             #expect(whileOpen.isEmpty)
@@ -70,7 +67,6 @@ struct StickerCapabilityTests {
     /// In an encrypted room the server holds only Alice's `m.room.encrypted`, and Bob's nio decrypts it as the sticker.
     @Test func stickerInAnEncryptedRoomTravelsEncrypted() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob", extensions: CapabilityServer.crossSigningExtensions)
             try await bob.crossSignOwnDevice()
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -81,7 +77,6 @@ struct StickerCapabilityTests {
             try await app.settleKeys(of: alice, knownTo: bob)
             try await app.open(room)
 
-            // Act
             let picker = try await app.openStickers(in: room, expecting: 2)
             let footer = picker.pickerView.encryptionLine.accessibilityLabel()
             try await app.click(sticker: "cat", in: picker)
@@ -89,7 +84,6 @@ struct StickerCapabilityTests {
                 (try? await bob.roomEvents(in: room).contains { $0.sender == alice.userID && $0.type == "m.sticker" }) == true
             })
 
-            // Assert
             let atServer = try await scenario.server.contentHistory(of: room, as: bob.account).filter { $0.sender == alice.userID && $0.type != "m.room.member" }
             let atNio = try await bob.roomEvents(in: room).filter { $0.sender == alice.userID && $0.type == "m.sticker" }
             #expect(footer == "Stickers aren't encrypted, so your server can see them.")
@@ -105,7 +99,6 @@ struct StickerCapabilityTests {
     /// an encrypted room the server checks only `m.room.encrypted`, so the same level on `m.sticker` leaves Stickers in.
     @Test func stickersAreOfferedOnlyWhereTheRoomTakesTheEventOnTheWire() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let refused = try await bob.createRoom(named: "No stickers", members: [alice])
@@ -116,7 +109,6 @@ struct StickerCapabilityTests {
             _ = try await app.signIn(alice)
             let surface = try app.window.pane.composerSurface
 
-            // Act
             try await app.open(refused)
             try await app.settle("the refusing room's levels read") { !surface.addMenu().items.map(\.title).contains("Stickers") }
             let inRefused = surface.addMenu().items.map(\.title)
@@ -129,7 +121,6 @@ struct StickerCapabilityTests {
             }
             let inEncrypted = surface.addMenu().items.map(\.title)
 
-            // Assert
             #expect(!inRefused.contains("Stickers"))
             #expect(inRefused.contains("Files…"))
             #expect(inEncrypted.contains("Stickers"))

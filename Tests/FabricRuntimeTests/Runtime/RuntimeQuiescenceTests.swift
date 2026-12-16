@@ -15,7 +15,6 @@ struct RuntimeQuiescenceTests {
     /// and the source settled, no tracked task is running, none was miscounted, the process's helpers, the account's
     /// ownership loop and its sync loop are parked tracked tasks, and the long poll waits outside as an external wait.
     @Test func processRuntimeIsQuiescentOnceItOwnsAnAccount() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .app, time: time.timeSource)
         let account = try await unit.signIn()
@@ -24,13 +23,11 @@ struct RuntimeQuiescenceTests {
         let running = time.activity.root("test.process") { await runtime.run() }
         await recorder.waitForOwning()
 
-        // Act
         await time.settle()
         let snapshot = time.activity.snapshot
         await runtime.quit(.terminating)
         await running.value
 
-        // Assert
         #expect(snapshot?.running == [])
         #expect(snapshot?.busy == 0)
         #expect(snapshot?.imbalances == 0)
@@ -51,7 +48,6 @@ struct RuntimeQuiescenceTests {
 
     /// After the owning process quits, every tracked task it started has ended and no timer is left on either clock.
     @Test func quitEndsEveryTrackedTaskAndTimerOfTheProcess() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .app, time: time.timeSource)
         let account = try await unit.signIn()
@@ -62,12 +58,10 @@ struct RuntimeQuiescenceTests {
         await time.settle()
         let sleepersWhileOwning = time.sleeperCount
 
-        // Act
         await runtime.quit(.terminating)
         await running.value
         await time.settle()
 
-        // Assert
         #expect(sleepersWhileOwning > 0)
         #expect(time.activity.snapshot?.live == 0)
         #expect(time.sleeperCount == 0)
@@ -77,7 +71,6 @@ struct RuntimeQuiescenceTests {
     /// ownership source shows nothing for 2 minutes less a second of awake time and `ownershipUnavailable` at exactly 2
     /// minutes, with no other change to wake the wait.
     @Test func agentReportsOwnershipUnavailableAtTwoMinutesOfAwakeTimeWithoutOwning() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
         let account = try await unit.signIn()
@@ -88,7 +81,6 @@ struct RuntimeQuiescenceTests {
         await recorder.waitFor { $0 == .observing(.blocked(.custody)) }
         await time.settle()
 
-        // Act
         await time.advance(by: OwnershipCoordinator.ownershipUnavailableAfter - .seconds(1))
         let beforeTheBound = await unit.environment.board.report(of: .ownership, account: account.key)
         await time.advance(by: .seconds(1))
@@ -96,7 +88,6 @@ struct RuntimeQuiescenceTests {
         await runtime.quit(.terminating)
         await running.value
 
-        // Assert
         #expect(beforeTheBound == .clear)
         #expect(atTheBound == .problem(.ownershipUnavailable))
     }

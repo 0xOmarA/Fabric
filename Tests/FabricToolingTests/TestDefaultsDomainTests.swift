@@ -13,7 +13,6 @@ struct TestDefaultsDomainTests {
     /// `TestScratch.newDefaultsDomain`, inline or through a name bound to it in the same file. This file, whose samples
     /// name domains on purpose, is left out.
     @Test func everyTestDefaultsDomainLivesInTheTestsScratchScope() throws {
-        // Arrange
         let root = Tooling.repositoryRoot
         let sources = try FileManager.default.contentsOfDirectory(
             at: root.appending(path: "Sources", directoryHint: .isDirectory), includingPropertiesForKeys: nil
@@ -21,12 +20,10 @@ struct TestDefaultsDomainTests {
         let files = try ([root.appending(path: "Tests", directoryHint: .isDirectory)] + sources).flatMap { try Self.swiftFiles(under: $0) }
             .filter { $0.lastPathComponent != "TestDefaultsDomainTests.swift" }
 
-        // Act
         let found = try files.flatMap { file in
             try Self.unscopedDomains(in: String(contentsOf: file, encoding: .utf8)).map { "\(file.lastPathComponent): \($0)" }
         }
 
-        // Assert
         #expect(files.count > 100)
         #expect(found == [])
     }
@@ -34,28 +31,23 @@ struct TestDefaultsDomainTests {
     /// The inspection finds a named domain, inline or through a name, and passes one taken from the scratch scope; so a
     /// test that goes back to a `fabric.tests.<UUID>` domain fails the check above.
     @Test func theInspectionFindsANamedDomain() {
-        // Arrange
         let inline = "let defaults = try #require(UserDefaults(suiteName: \"fabric.tests.formatting.\\(UUID().uuidString)\"))"
         let named = "let suite = \"fabric-settings-\\(UUID().uuidString)\"\nlet defaults = try #require(UserDefaults(suiteName: suite))"
         let scoped = "let defaults = try #require(UserDefaults(suiteName: try TestScratch.newDefaultsDomain(named: \"settings\")))"
         let scopedByName = "let domain = try TestScratch.newDefaultsDomain(named: \"tooltip\")\nlet defaults = UserDefaults(suiteName: domain)"
 
-        // Act
         let outcomes = [inline, named, scoped, scopedByName].map { Self.unscopedDomains(in: $0).count }
 
-        // Assert
         #expect(outcomes == [1, 1, 0, 0])
     }
 
     /// The Python tests of the scripts write defaults only to a domain of their own folder (`self.domain`, a path
     /// under `self.base`), never to a named domain.
     @Test func pythonTestsWriteDefaultsOnlyInTheirOwnFolder() throws {
-        // Arrange
         let scripts = Tooling.repositoryRoot.appending(path: "scripts", directoryHint: .isDirectory)
         let walk = try #require(FileManager.default.enumerator(at: scripts, includingPropertiesForKeys: nil))
         let tests = walk.compactMap { $0 as? URL }.filter { $0.pathExtension == "py" && $0.lastPathComponent.hasPrefix("test_") }
 
-        // Act
         var writers: [String] = []
         var unscoped: [String] = []
         for test in tests {
@@ -71,7 +63,6 @@ struct TestDefaultsDomainTests {
             unscoped += writes.filter { !scoped || !$0.contains("\"write\", self.domain,") }.map { "\(test.lastPathComponent): \($0)" }
         }
 
-        // Assert
         #expect(writers == ["test_kit_defaults.py"])
         #expect(unscoped == [])
     }

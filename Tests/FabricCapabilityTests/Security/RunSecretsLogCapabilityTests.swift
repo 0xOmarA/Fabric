@@ -38,7 +38,6 @@ struct RunSecretsLogCapabilityTests {
     @Test(arguments: HomeserverKind.allCases) func noSecretTheRunHeldReachesAnyLogLine(on server: HomeserverKind) async throws {
         try await LogTap.listen { tap in
             try await SecurityPeers.run(on: server) { scenario, peers in
-                // Arrange
                 let bob = try await peers.person(prefix: "bob")
                 let bobIdentity = try await bob.publishIdentity()
                 let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -51,7 +50,6 @@ struct RunSecretsLogCapabilityTests {
                 let exportPassphrase = "export \(UUID().uuidString)"
                 let recoveryPassphrase = "recovery \(UUID().uuidString)"
 
-                // Act
                 _ = try await app.signIn(alice)
                 try await app.settle(identity: "This Mac verified by its own identity") { $0 == .verified }
                 let made = try await app.perform(.setUpRecovery(.randomKey))
@@ -132,7 +130,6 @@ struct RunSecretsLogCapabilityTests {
                 }
                 let heardIdentifiers = identifiers.filter { identifier in records.contains { $0.text.contains(identifier) } }
 
-                // Assert
                 #expect(enabled.succeeded, "\(enabled)")
                 #expect(backedUp >= 2)
                 #expect(changed.succeeded, "\(changed)")

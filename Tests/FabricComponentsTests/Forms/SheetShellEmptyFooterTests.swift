@@ -12,14 +12,11 @@ struct SheetShellEmptyFooterTests {
     /// one with a 40 pt row at the end of its body and no footer, one with that row as its footer. The second is taller
     /// by the footer's gap alone, so the first ends at its body.
     @Test func anEmptyFooterTakesNoRoom() {
-        // Arrange
         let inBody = FormSheetHostingController(rootView: Self.sheet(body: 140, footer: nil), title: "In body")
         let inFooter = FormSheetHostingController(rootView: Self.sheet(body: 100, footer: 40), title: "In footer")
 
-        // Act
         let heights = (body: inBody.sheetFittingSize.height, footer: inFooter.sheetFittingSize.height)
 
-        // Assert
         #expect(heights.body > 140, "\(heights)")
         #expect(abs(heights.footer - heights.body - SheetShellMetrics.dialogFooterGap) < 0.5, "\(heights)")
     }

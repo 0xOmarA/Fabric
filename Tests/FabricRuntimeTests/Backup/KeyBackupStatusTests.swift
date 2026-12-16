@@ -13,12 +13,10 @@ struct KeyBackupStatusTests {
     /// session is `noUsableBackup` (the backup does not hold it), and so is every session while the user disabled
     /// backup.
     @Test func restoreProgressAndPreferenceDecideWhetherAFetchIsPending() async throws {
-        // Arrange
         let fixture = try await StatusFixture.make()
         let version = try BackupVersion("1")
         let room = try StatusFixture.room()
 
-        // Act
         let notSeeded = try await fixture.status()
         try await fixture.write { txn throws(StoreFailure) in try RestoreProgressStore.seed(version, in: &txn) }
         let pending = try await fixture.status()
@@ -32,7 +30,6 @@ struct KeyBackupStatusTests {
         }
         let disabled = try await fixture.status()
 
-        // Assert
         #expect(notSeeded == .fetchPending)
         #expect(pending == .fetchPending)
         #expect(restored == .noUsableBackup)
@@ -42,25 +39,21 @@ struct KeyBackupStatusTests {
     /// A history share that restores another room before the full restore's first chunk leaves the session's
     /// room for the restore: its session is still `fetchPending`, not `noUsableBackup`.
     @Test func historyShareRestoringAnotherRoomFirstLeavesThisRoomPending() async throws {
-        // Arrange
         let fixture = try await StatusFixture.make()
         let version = try BackupVersion("1")
         let shared = try RoomId("!shared:fabric.test")
 
-        // Act
         try await fixture.write { txn throws(StoreFailure) in
             try RestoreProgressStore.markRestored(try txn.intern(shared), version: version, imported: 0, rejected: 0, in: &txn)
         }
         let status = try await fixture.status()
 
-        // Assert
         #expect(status == .fetchPending)
     }
 
     /// An event of the session recorded as `backupCopyUnusable(decryptionFailed)` makes every later answer for the
     /// session `copyUnusable(decryptionFailed)`, whatever the restore's progress.
     @Test func recordedUnusableCopyIsReportedForTheSession() async throws {
-        // Arrange
         let fixture = try await StatusFixture.make()
         let waiting = try EventId("$waiting")
         try await fixture.write { txn throws(StoreFailure) in
@@ -69,22 +62,17 @@ struct KeyBackupStatusTests {
             try txn.execute(UnusableRow.insert, Parameters(event.nid, room, try StatusFixture.session().rawValue), effect: .bookkeeping)
         }
 
-        // Act
         let status = try await fixture.status()
 
-        // Assert
         #expect(status == .copyUnusable(.decryptionFailed))
     }
 
     /// Without a key that opens the version, no session is pending, even before any restore.
     @Test func versionWithoutHeldKeyHasNoUsableBackup() async throws {
-        // Arrange
         let fixture = try await StatusFixture.make(holdingKey: false)
 
-        // Act
         let status = try await fixture.status()
 
-        // Assert
         #expect(status == .noUsableBackup)
     }
 }

@@ -39,7 +39,6 @@ struct ActivityLinesCompositionTests {
     /// keeps it off after the server took it and before sync brought the server's copy back, and keeps it off once sync
     /// stores that copy.
     @Test func settingsChoiceShowsAtOnceIsSentAndStaysThroughSyncsCopy() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.parts.activityLinesOffered = true
             scene.parts.conversationActivityOffered = true
@@ -51,7 +50,6 @@ struct ActivityLinesCompositionTests {
         let backend = open.session.surface.activityLines
         open.scene.transport.hold(.get, Self.syncPath)
 
-        // Act
         section.perform(.set(.joinsAndLeaves, .hide))
         let atOnce = Self.hidden(in: section)
         let write = await open.scene.transport.firstWrite(under: Self.globalPath)
@@ -65,7 +63,6 @@ struct ActivityLinesCompositionTests {
         let puts = open.scene.transport.requests(.put, Self.globalPath).count
         await open.close()
 
-        // Assert
         #expect(atOnce == Self.standard.union([.joinsAndLeaves]))
         #expect(try Self.kinds(of: write) == ["joins_and_leaves": "hide"])
         #expect(afterTheServer == Self.standard.union([.joinsAndLeaves]))
@@ -77,7 +74,6 @@ struct ActivityLinesCompositionTests {
     /// A choice the server refuses goes back: the checkbox shows what the account holds again, the line under it says so,
     /// and Try Again sends the same choice once more.
     @Test func refusedSettingsChoiceGoesBackAndSaysSo() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.parts.activityLinesOffered = true
             scene.parts.conversationActivityOffered = true
@@ -87,7 +83,6 @@ struct ActivityLinesCompositionTests {
         await open.waitUntilOwned()
         let section = try await Self.section(of: open)
 
-        // Act
         section.perform(.set(.joinsAndLeaves, .hide))
         let atOnce = Self.hidden(in: section)
         await open.scene.settle { Self.refused(in: section) == .joinsAndLeaves && Self.hidden(in: section) == Self.standard }
@@ -96,7 +91,6 @@ struct ActivityLinesCompositionTests {
         await open.scene.transport.waitForRequests(2, .put, prefix: Self.globalPath)
         await open.close()
 
-        // Assert
         #expect(atOnce == Self.standard.union([.joinsAndLeaves]))
         #expect(afterRefusal == Self.standard)
     }
@@ -104,7 +98,6 @@ struct ActivityLinesCompositionTests {
     /// While the server does not answer, the choice applies on this Mac and stays, with no failure said; the edit goes
     /// out once the server answers.
     @Test func choiceAppliesAtOnceWhileTheServerDoesNotAnswer() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.parts.activityLinesOffered = true
             scene.parts.conversationActivityOffered = true
@@ -114,7 +107,6 @@ struct ActivityLinesCompositionTests {
         await open.waitUntilOwned()
         let section = try await Self.section(of: open)
 
-        // Act
         section.perform(.set(.profileChanges, .hide))
         await open.scene.transport.waitForRequests(1, .put, prefix: Self.globalPath)
         await open.scene.settle { true }
@@ -123,7 +115,6 @@ struct ActivityLinesCompositionTests {
         let stored = try await open.session.surface.activityLines.settings()
         await open.close()
 
-        // Assert
         #expect(waiting == Self.standard.union([.profileChanges]))
         #expect(refusedWhileWaiting == nil)
         #expect(stored.hidden == Self.standard.union([.profileChanges]))
@@ -132,13 +123,11 @@ struct ActivityLinesCompositionTests {
     /// A guest's account has no account data: Settings shows the guest line, the details show no Activity row, and the
     /// backend refuses before anything is recorded.
     @Test func guestGetsNoActivityChoices() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, access: .guest) { scene, _ in
             scene.parts.activityLinesOffered = true
             scene.parts.conversationActivityOffered = true
         }
 
-        // Act
         let section = try await Self.section(of: open, untilRead: false)
         await open.scene.settle { section.facts == .guest }
         open.window.perform(.toggleInspector)
@@ -147,7 +136,6 @@ struct ActivityLinesCompositionTests {
         let write = await open.session.surface.activityLines.set(.pins, to: .hide, capabilities: open.session.capabilities.current)
         await open.close()
 
-        // Assert
         #expect(section.facts == .guest)
         #expect(!rows.contains { Self.isActivityRow($0) })
         #expect(write == .refused(.needsFullAccount))
@@ -158,7 +146,6 @@ struct ActivityLinesCompositionTests {
     /// made while the sheet is open renames its "Same as Settings" item at once, keeping the person's change. Both writes
     /// are held at the server, so what shows is this Mac's own record of them (the pending echo), before any answer.
     @Test func activitySheetSavesTheConversationsChoicesAndFollowsSettings() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.parts.activityLinesOffered = true
             scene.parts.conversationActivityOffered = true
@@ -174,7 +161,6 @@ struct ActivityLinesCompositionTests {
         let sheet = try #require(open.window.details.sheet)
         let rowBefore = Self.activityValue(in: sheet.content.about)
 
-        // Act
         sheet.handle(.activityLines)
         let model = try #require(Self.activityModel(in: open.window))
         model.choose(.alwaysHide, for: .profileChanges)
@@ -188,7 +174,6 @@ struct ActivityLinesCompositionTests {
         await open.scene.settle { Self.activityValue(in: open.window.details.sheet?.content.about ?? []) == L10n.detailsActivitySetHere() }
         await open.close()
 
-        // Assert
         #expect(rowBefore == L10n.detailsActivitySameAsSettings())
         #expect(renamed == L10n.activityChoiceSameHidden())
         #expect(kept == .alwaysHide)
@@ -201,7 +186,6 @@ struct ActivityLinesCompositionTests {
     /// to Settings in that conversation's sheet) undoes it at the server.
     /// Sync stays held so the test proves server read-back. The retry timer can outlast a settle's one-second patience.
     @Test func oldSwitchIsCarriedOnceAndOnlyWhereItWasOff() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2) { scene, _ in
             scene.parts.activityLinesOffered = true
             scene.parts.conversationActivityOffered = true
@@ -220,7 +204,6 @@ struct ActivityLinesCompositionTests {
         transport.hold(.get, Self.syncPath)
         let deadlineLimit = 40
 
-        // Act
         let carry = open.scene.begin("test.carryActivityLines") {
             await ActivityLinesCarryOver.run(for: open.account.key, switches: switches, backend: backend, capabilities: .member)
         }
@@ -242,7 +225,6 @@ struct ActivityLinesCompositionTests {
         let untouched = transport.requests(.put, Self.roomPath(on)).count
         await open.close()
 
-        // Assert
         #expect(first == .carried(rooms: [off]), "\(firstIntents), reads \(firstReads), writes \(firstWrites)")
         #expect(try Self.kinds(of: write) == ["joins_and_leaves": "always_hide", "profile_changes": "always_hide"])
         #expect(second == .alreadyCarried)
@@ -262,7 +244,6 @@ struct ActivityLinesCompositionTests {
     /// A later edit's import can prune the first edit's tombstone before any follower reads it. With sync held,
     /// the first edit's completed read-back and its absence from the inbox are enough to finish the follow.
     @Test func completedEditCanBeFollowedAfterItsImportMarkerIsPruned() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.transport.keepAccountData(.read, pathPrefix: Self.accountData)
             scene.transport.keepAccountData(.write, pathPrefix: Self.accountData)
@@ -288,11 +269,9 @@ struct ActivityLinesCompositionTests {
             try IntentRecords.wasImported(change.intent, in: snapshot)
         }.value
 
-        // Act
         let end = await open.scene.settled { await backend.follow(change) }
         await open.close()
 
-        // Assert
         #expect(!stillImported)
         #expect(end == .accepted)
     }
@@ -305,7 +284,6 @@ struct ActivityLinesCompositionTests {
     /// The review's second finding: an access this build cannot read (a code a newer build wrote) is not "nothing to
     /// carry": the carry-over records nothing and waits; a guest, which has no account data, is recorded as done.
     @Test func unknownAccessWaitsAndAGuestIsDone() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let switches = ConversationPreferences.memory()
         switches.set(.joinsAndLeaves, of: open.rooms[0], account: open.account.key, to: false)
@@ -313,14 +291,12 @@ struct ActivityLinesCompositionTests {
         let unknown = AccountCapabilities(access: .unknown(9), versions: .unknown(.notYetLoaded))
         let guest = AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded))
 
-        // Act
         let waiting = await open.scene.settled { await ActivityLinesCarryOver.run(for: open.account.key, switches: switches, backend: backend, capabilities: unknown) }
         let markedWhileUnknown = switches.carriedActivityLines(of: open.account.key)
         let asGuest = await open.scene.settled { await ActivityLinesCarryOver.run(for: open.account.key, switches: switches, backend: backend, capabilities: guest) }
         let markedAsGuest = switches.carriedActivityLines(of: open.account.key)
         await open.close()
 
-        // Assert
         #expect(waiting == .notYet)
         #expect(!markedWhileUnknown)
         #expect(asGuest == .carried(rooms: []))
@@ -330,7 +306,6 @@ struct ActivityLinesCompositionTests {
     /// The review's third finding: a conversation whose document a newer build wrote is left for a later run, not
     /// recorded as carried, so its switch is carried once this build can read the document again.
     @Test func conversationANewerBuildWroteIsLeftForALaterRun() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             scene.parts.activityLinesOffered = true
             scene.parts.conversationActivityOffered = true
@@ -343,13 +318,11 @@ struct ActivityLinesCompositionTests {
         let backend = open.session.surface.activityLines
         let member = AccountCapabilities(access: .member, versions: .unknown(.notYetLoaded))
 
-        // Act
         let outcome = await open.scene.settled { await ActivityLinesCarryOver.run(for: open.account.key, switches: switches, backend: backend, capabilities: member) }
         let marked = switches.carriedActivityLines(of: open.account.key)
         let writes = open.scene.transport.paths(.put, prefix: Self.accountData).filter { $0.hasSuffix("app.fabric.activity_lines") }
         await open.close()
 
-        // Assert
         #expect(outcome == .notYet)
         #expect(!marked)
         #expect(writes.isEmpty, "\(writes)")
@@ -359,7 +332,6 @@ struct ActivityLinesCompositionTests {
     /// reachable: Messages & media draws no activity section, the details draw no Activity row, the sheet's command opens
     /// nothing, no menu item names it, and the old switch's carry-over writes nothing to the account's data.
     @Test func gateOffOffersNothingAndWritesNothing() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             scene.transport.keepAccountData(.read, pathPrefix: Self.accountData)
             scene.transport.keepAccountData(.write, pathPrefix: Self.accountData)
@@ -371,7 +343,6 @@ struct ActivityLinesCompositionTests {
         let room = open.rooms[0]
         try await open.show(room)
 
-        // Act
         open.window.openSettings(.messagesAndMedia)
         let controller = try #require(open.window.settings)
         _ = controller.panes.content(for: .messagesAndMedia)
@@ -387,7 +358,6 @@ struct ActivityLinesCompositionTests {
         let writes = open.scene.transport.paths(.put, prefix: Self.accountData).filter { $0.hasSuffix("app.fabric.activity_lines") }
         await open.close()
 
-        // Assert
         #expect(!settingsWords.contains { $0.contains(L10n.settingsActivityTitle()) || $0.contains(L10n.settingsActivityJoins()) }, "\(settingsWords)")
         #expect(!rows.contains { Self.isActivityRow($0) })
         #expect(opened == nil)

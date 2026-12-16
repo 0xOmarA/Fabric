@@ -35,15 +35,12 @@ struct StoreCensusTests {
     /// While the writer and two readers live, the census counts their three connections and the writer's cached
     /// statements; once they are gone it is back where it started, with no connection or statement closed twice.
     @Test func writerAndReadersCountTheirConnectionsAndStatementsUntilTheyGo() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let census = ResourceCensus.standalone()
         let before = census.snapshot()
 
-        // Act
         let alive = try await Self.useStore(fixture, census: census)
 
-        // Assert
         #expect(alive[Self.connections] == 3)
         #expect(alive[Self.statements] > 0)
         #expect(try census.snapshot().difference(from: before).isEmpty)
@@ -71,15 +68,12 @@ struct StoreCensusTests {
     /// however many of the pool's readers cache it, so the count does not depend on which reader served a read. Once
     /// the pool is gone both counts are back at zero, with no text released twice.
     @Test func aPoolCountsEachCachedTextOnceHoweverManyOfItsReadersCacheIt() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         _ = try await fixture.writer()
         let census = ResourceCensus.standalone()
 
-        // Act
         let alive = try await Self.readThroughTwoReaders(fixture, census: census)
 
-        // Assert
         let after = census.snapshot()
         #expect(alive[Self.cached] == 5)
         #expect(alive[Self.texts] == 3)
@@ -92,17 +86,14 @@ struct StoreCensusTests {
     /// Each live subscription counts once and its deinit takes it out, so dropping every subscriber returns the feed's
     /// count to where it was.
     @Test func feedSubscriptionsCountUntilTheyAreReleased() throws {
-        // Arrange
         let census = ResourceCensus.standalone()
         let feed = ChangeFeed(census: census)
         let before = census.snapshot()
         var subscriptions = [feed.subscribe([.timeline]), feed.subscribe([.summary]), feed.subscribeToEveryCommit()]
         let subscribed = census.snapshot()[.live(CensusName("feed.subscribers"))]
 
-        // Act
         subscriptions.removeAll()
 
-        // Assert
         #expect(subscribed == 3)
         #expect(subscriptions.isEmpty)
         #expect(try census.snapshot().difference(from: before).isEmpty)
@@ -111,19 +102,16 @@ struct StoreCensusTests {
     /// Three committed rows move only their table, by exactly three (a commit's bookkeeping updates rows and adds none),
     /// and allowing that exact delta leaves nothing; an allowance of another delta still reports the table.
     @Test func rowCensusNamesTheTableThatGrewByItsExactDelta() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let writer = try await fixture.writer()
         let readers = try fixture.readers()
         let before = try await StoreRowCensus.rows(of: readers)
 
-        // Act
         for index in 0..<3 {
             try await writer.insertProbe(label: "row \(index)")
         }
         let after = try await StoreRowCensus.rows(of: readers)
 
-        // Assert
         let difference = after.difference(from: before)
         let grown = TableRowMove(table: "probe_item", before: 0, after: 3)
         #expect(difference.moves == [grown])
@@ -136,7 +124,6 @@ struct StoreCensusTests {
     /// connection and then closes that connection and the writer's while the database is still referenced, each once,
     /// with every statement finalised, and a later write fails (CR-W13-112).
     @Test func closingASharedDatabaseClosesItsWriterAndCheckpointConnectionsWhileItIsReferenced() async throws {
-        // Arrange
         let census = ResourceCensus.standalone()
         let url = try TestScratch.newFolder(named: "shared").appending(path: "registry.sqlite", directoryHint: .notDirectory)
         let database = try await SharedDatabase.open(
@@ -146,12 +133,10 @@ struct StoreCensusTests {
         let opened = census.snapshot()[Self.connections]
         try await database.write { txn throws(StoreFailure) in try txn.execute(NoteInsert.body, "before the close") }
 
-        // Act
         await database.close()
         let closed = census.snapshot()
         let later: Void? = try? await database.write { txn throws(StoreFailure) in try txn.execute(NoteInsert.body, "after the close") }
 
-        // Assert
         #expect(opened > 0)
         #expect(closed[Self.connections] == 0)
         #expect(closed[Self.statements] == 0)

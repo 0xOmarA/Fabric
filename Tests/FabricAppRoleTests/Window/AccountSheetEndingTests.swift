@@ -22,7 +22,6 @@ struct AccountSheetEndingTests {
     /// A dismissed question ends its alert sheet as Cancel does and answers cancelled once; a dismissed message and a
     /// dismissed Add Link prompt end theirs, the window keeping no sheet.
     @Test func dismissingAShownAlertEndsItsSheet() {
-        // Arrange
         let window = Self.window()
         let sheets = QueuedSheets()
         let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
@@ -31,7 +30,6 @@ struct AccountSheetEndingTests {
         let question = prompts.confirm(Self.question, on: window) { answers.append($0) }
         let shown = (sheets.attachedSheet != nil, question.isShown)
 
-        // Act
         question.dismiss()
         let afterQuestion = sheets.sheets.isEmpty
         let message = prompts.inform("The account left.", on: window)
@@ -43,7 +41,6 @@ struct AccountSheetEndingTests {
         link.dismiss()
         let afterLink = sheets.sheets.isEmpty
 
-        // Assert
         #expect(shown.0)
         #expect(shown.1)
         #expect(afterQuestion)
@@ -58,7 +55,6 @@ struct AccountSheetEndingTests {
     /// A question asked while another sheet shows waits in the window's queue; dismissed there, it leaves the queue, so
     /// once the other sheet ends no alert of the departed account comes up.
     @Test func dismissingAQueuedAlertTakesItOutOfTheQueue() {
-        // Arrange
         let window = Self.window()
         let sheets = QueuedSheets()
         let other = Self.sheet()
@@ -68,13 +64,11 @@ struct AccountSheetEndingTests {
         let question = prompts.confirm(Self.question, on: window) { answers.append($0) }
         let queued = (sheets.attachedSheet === other, sheets.sheets.count)
 
-        // Act
         question.dismiss()
         let dismissed = sheets.sheets.count
         sheets.endSheet(other, returnCode: .OK)
         let after = (sheets.attachedSheet == nil, sheets.sheets.isEmpty)
 
-        // Assert
         #expect(queued.0)
         #expect(queued.1 == 2)
         #expect(dismissed == 1)
@@ -86,7 +80,6 @@ struct AccountSheetEndingTests {
     /// Escape on a pushed profile can reach the sheet window directly, bypassing the close button.
     /// The window must release its details before the next press on the conversation header.
     @Test func aDirectlyDismissedSheetEndsImmediatelyAndOnlyOnce() throws {
-        // Arrange
         let window = Self.window()
         let sheets = QueuedSheets()
         let scope = AccountUIScope(
@@ -96,7 +89,6 @@ struct AccountSheetEndingTests {
         var ended = 0
         let shown = try #require(scope.attach(details, to: window, as: .detailsSheet) { ended += 1 })
 
-        // Act
         sheets.endSheet(details, returnCode: .cancel)
         let stillRegistered = shown.isRegistered
         let onEscape = ended
@@ -106,7 +98,6 @@ struct AccountSheetEndingTests {
         sheets.endSheet(next, returnCode: .cancel)
         scope.tearDown()
 
-        // Assert
         #expect(!stillRegistered)
         #expect(onEscape == 1)
         #expect(ended == 1)
@@ -116,7 +107,6 @@ struct AccountSheetEndingTests {
     /// departure ends it there and runs its end, so once the message ends the window shows no sheet of the account that
     /// left.
     @Test func aDetailsSheetQueuedBehindAnAlertEndsWithItsAccount() {
-        // Arrange
         let window = Self.window()
         let sheets = QueuedSheets()
         let alert = Self.sheet()
@@ -129,13 +119,11 @@ struct AccountSheetEndingTests {
         scope.attach(details, to: window, as: .detailsSheet) { ended += 1 }
         let queued = (sheets.attachedSheet === alert, sheets.sheets.contains { $0 === details })
 
-        // Act
         scope.tearDown()
         let afterDeparture = sheets.sheets.contains { $0 === details }
         sheets.endSheet(alert, returnCode: .alertFirstButtonReturn)
         let after = (sheets.attachedSheet == nil, sheets.sheets.isEmpty)
 
-        // Assert
         #expect(queued.0)
         #expect(queued.1)
         #expect(afterDeparture == false)
@@ -151,7 +139,6 @@ struct AccountSheetEndingTests {
     /// once; the call surfaces, a window of
     /// their own, stay; the scope stays live; and a quit sheet begun next is the one shown, not queued.
     @Test func closingForQuitEndsWhatLosesNothingFirstAndTheRestOnlyWhenQuittingOverIt() {
-        // Arrange
         let window = Self.window()
         let sheets = QueuedSheets()
         let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
@@ -170,7 +157,6 @@ struct AccountSheetEndingTests {
         scope.own(.callSurfaces) { callClosed += 1 }
         let before = (sheets.attachedSheet === pages, sheets.sheets.count)
 
-        // Act
         scope.closeForQuit(everything: false)
         let losesNothing = (sheets.sheets.count, scope.presented, detailsEnded, answers, pagesEnded)
         scope.closeForQuit(everything: true)
@@ -179,7 +165,6 @@ struct AccountSheetEndingTests {
         sheets.begin(quitSheet, on: window)
         let shown = sheets.attachedSheet === quitSheet
 
-        // Assert
         #expect(before.0)
         #expect(before.1 == 3)
         #expect(losesNothing.0 == 1)
@@ -200,19 +185,16 @@ struct AccountSheetEndingTests {
     /// A refused moderation's alert titles what did not happen and puts the reason under it, as Slack's one-button alert
     /// does, never one bold title holding both (C-425).
     @Test func aTitledMessageShowsItsDetailUnderTheTitle() throws {
-        // Arrange
         let window = WindowScreenShowTests.recorder()
         let sheets = QueuedSheets()
         let screens = [WindowScreenShowTests.farExternal, WindowScreenShowTests.farBuiltin]
         let prompts = SheetPrompts(sheets: sheets, windows: PromptWindows(screen: WindowScreenPlacement(environment: [:], screens: { screens })))
 
-        // Act
         prompts.inform("Fabric couldn't ban Field Reviewer.", detail: "You are not allowed to do that here.", on: window)
         let sheet = try #require(sheets.sheets.first?.contentViewController as? PromptSheet)
         let form = try #require(sheet.sheet)
         let texts = TestViews.descendants(NSTextField.self, of: form.body).map(\.stringValue)
 
-        // Assert
         #expect(form.titleLabel.stringValue == "Fabric couldn't ban Field Reviewer.")
         #expect(texts.contains("You are not allowed to do that here."), "\(texts)")
         #expect(sheet.buttons.map(\.title) == ["OK"])
@@ -220,7 +202,6 @@ struct AccountSheetEndingTests {
 
     /// Forward… opens Slack's modal with no conversation chosen, so Forward stays off until the user picks one (B-76).
     @Test func forwardWaitsForAChosenConversation() throws {
-        // Arrange
         let window = WindowScreenShowTests.recorder()
         let sheets = QueuedSheets()
         let screens = [WindowScreenShowTests.farExternal, WindowScreenShowTests.farBuiltin]
@@ -228,7 +209,6 @@ struct AccountSheetEndingTests {
         let choices = [ConversationChoice(room: try RoomId("!plans:fabric.test"), name: "Plans"),
                        ConversationChoice(room: try RoomId("!notes:fabric.test"), name: "Notes")]
 
-        // Act
         let shown = prompts.chooseConversation(from: choices, on: window) { _ in }
         let modal = try #require(ForwardMessageModal.showing(in: window))
         let enabled = modal.card.forwardButton.isEnabled
@@ -246,7 +226,6 @@ struct AccountSheetEndingTests {
         #expect(!card.list.isHidden && card.chosen == nil && !card.forwardButton.isEnabled)
         shown.dismiss()
 
-        // Assert
         #expect(sheets.sheets.isEmpty)
         #expect(enabled == false)
     }
@@ -254,7 +233,6 @@ struct AccountSheetEndingTests {
     /// Forward… shows the message it forwards under the search, its sender, time and words, so the person sees what goes
     /// where without remembering the row (B-80).
     @Test func forwardShowsTheMessageItForwards() throws {
-        // Arrange
         let window = WindowScreenShowTests.recorder()
         let sheets = QueuedSheets()
         let screens = [WindowScreenShowTests.farExternal, WindowScreenShowTests.farBuiltin]
@@ -262,13 +240,11 @@ struct AccountSheetEndingTests {
         let choices = [ConversationChoice(room: try RoomId("!plans:fabric.test"), name: "Plans")]
         let preview = MessagePreview(sender: "Noor Haddad", senderID: "@noor:fabric.test", time: "9:23 AM", text: "Travel plans for Tuesday")
 
-        // Act
         let shown = prompts.chooseConversation(from: choices, about: ForwardSubject(preview: preview, room: nil, avatars: nil), on: window) { _ in }
         let modal = try #require(ForwardMessageModal.showing(in: window))
         let label = modal.card.preview.accessibilityLabel()
         shown.dismiss()
 
-        // Assert
         #expect(label == "Noor Haddad, 9:23 AM, Travel plans for Tuesday")
     }
 
@@ -278,7 +254,6 @@ struct AccountSheetEndingTests {
     /// cancelled or dropped, and the window is not brought forward (AppKit runs a sheet begun on a closed window at once
     /// as a window of its own, and one on a miniaturised or hidden window when the window comes back).
     @Test func aPromptOnAWindowThatIsNotOnScreenBeginsThereWhenTheRunAsksForNoDisplay() throws {
-        // Arrange
         let window = WindowScreenShowTests.recorder()
         let sheets = QueuedSheets()
         let screens = [WindowScreenShowTests.farExternal, WindowScreenShowTests.farBuiltin]
@@ -286,7 +261,6 @@ struct AccountSheetEndingTests {
         let option = ConfirmationOption(title: "Leave conversations", line: "", isOn: false)
         var answers: [String] = []
 
-        // Act
         let asked = [
             prompts.confirm(Self.question, on: window) { answers.append("\($0)") },
             prompts.confirm(Self.question, option: option, on: window) { answer, _ in answers.append("\(answer)") },
@@ -294,7 +268,6 @@ struct AccountSheetEndingTests {
             prompts.askForLink(text: "", on: window) { answers.append("\($0)") },
         ]
 
-        // Assert
         #expect(window.isVisible == false)
         #expect(sheets.sheets.count == 4)
         #expect(asked.allSatisfy { $0.isShown })

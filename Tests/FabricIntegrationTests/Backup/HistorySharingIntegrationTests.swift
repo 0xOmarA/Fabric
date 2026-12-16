@@ -23,7 +23,6 @@ struct HistorySharingIntegrationTests {
     @Test
     func inviteeGetsSharedHistoryOnly() async throws {
         try await HistoryScenario.with { scenario in
-            // Arrange
             let alice = try await scenario.register("alice")
             let bob = try await scenario.register("bob")
             let bobFabric = try await scenario.secondDevice(of: bob)
@@ -42,7 +41,6 @@ struct HistorySharingIntegrationTests {
             try await receiver.sync()
             let beforeSigning = try await PendingBundles.state(room: room, inviter: alice.userID, on: receiver)
 
-            // Act
             _ = try await nio.peer.send("ext_ei_verify_sign_device", ["device_id": .string(bobFabric.deviceID.rawValue)])
             try await sender.store.write { txn throws(StoreFailure) in _ = try sharing.share(room, with: bob.userID, in: &txn) }
             try await sender.settle()
@@ -57,7 +55,6 @@ struct HistorySharingIntegrationTests {
             }
             try await receiver.drainJobs()
 
-            // Assert
             await nio.stop()
             let firstKeys = try first.member("room_keys").elements().map { try $0.decode(String.self, at: "session_id") }
             let firstWithheld = try first.member("withheld").elements().map {

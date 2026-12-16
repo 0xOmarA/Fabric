@@ -36,7 +36,6 @@ struct RailMenuCardTests {
     /// the card closes: the account menu under its tile, leading edges aligned; the Create and profile menus beside
     /// their tiles.
     @Test func theRailsMenusOpenAsCardsAtTheirTiles() throws {
-        // Arrange
         let rail = RailView()
         let window = Self.window(with: rail)
         rail.accountMenu = { Self.menu(["Add Account…", "Settings…"]) }
@@ -44,7 +43,6 @@ struct RailMenuCardTests {
         rail.profileMenu = { Self.menu(["View Profile", "Sign Out"]) }
         let content = try #require(window.contentView)
 
-        // Act
         var seen: [(titles: [String], open: Bool, card: CGRect, tile: CGRect, closed: Bool)] = []
         for tile in [rail.accountTile, rail.createTile, rail.profileTile] {
             tile.performClick(nil)
@@ -57,7 +55,6 @@ struct RailMenuCardTests {
         }
         window.close()
 
-        // Assert
         #expect(seen.map(\.titles) == [["Add Account…", "Settings…"], ["New Message", "New Group or Room…"], ["View Profile", "Sign Out"]])
         #expect(seen.allSatisfy { $0.open && $0.closed }, "\(seen.map { ($0.open, $0.closed) })")
         let account = seen[0]
@@ -69,7 +66,6 @@ struct RailMenuCardTests {
     /// The account menu's card keeps the system menu's marks: the window's account checked and an account's unread count
     /// after its name; VoiceOver reads its name, its count and its user ID, as it read the system's menu row.
     @Test func anAccountRowKeepsItsCheckItsCountAndItsUserID() throws {
-        // Arrange
         let rail = RailView()
         let window = Self.window(with: rail)
         let item = NSMenuItem(title: "Alice", action: #selector(NSText.selectAll(_:)), keyEquivalent: "")
@@ -84,7 +80,6 @@ struct RailMenuCardTests {
             return menu
         }
 
-        // Act
         rail.accountTile.performClick(nil)
         let card = try #require(MenuCard.showing(in: window))
         let trailing = (MenuCardLayout.trailing(of: item), MenuCardLayout.trailing(of: plain))
@@ -92,7 +87,6 @@ struct RailMenuCardTests {
         card.close(.cancelled)
         window.close()
 
-        // Assert
         #expect(trailing.0 == "3  ✓" && trailing.1 == nil, "\(trailing)")
         #expect(spoken == ["Alice, 3, @alice:example.org", "Add Account…"], "\(spoken)")
     }
@@ -100,7 +94,6 @@ struct RailMenuCardTests {
     /// The list's scope name opens its menu as a card under itself, out past its leading edge as Slack's opens, and a
     /// second press while it shows answers with the card already there.
     @Test func theScopeNameOpensItsMenuAsACard() throws {
-        // Arrange
         let window = NSWindow(contentRect: CGRect(x: -4000, y: -4000, width: 600, height: 600), styleMask: .borderless, backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         let content = NSView(frame: CGRect(x: 0, y: 0, width: 600, height: 600))
@@ -109,14 +102,12 @@ struct RailMenuCardTests {
         content.addSubview(button)
         button.scopeMenu = { Self.menu(["Invite People…", "Settings…"]) }
 
-        // Act
         let pressed = button.accessibilityPerformPress()
         let card = MenuCard.showing(in: window)
         let frame = card?.view.frame ?? .zero
         card?.close(.cancelled)
         window.close()
 
-        // Assert
         #expect(pressed && card != nil)
         #expect(abs(frame.minX - (button.frame.minX - ListScopeButton.menuLead)) <= 0.5 && frame.maxY <= button.frame.minY, "\(frame) under \(button.frame)")
     }

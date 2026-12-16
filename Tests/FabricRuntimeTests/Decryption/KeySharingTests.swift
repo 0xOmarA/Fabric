@@ -16,14 +16,12 @@ struct KeySharingTests {
     /// The request waits in observation while pending, then asks exactly the own devices cross-signed by the
     /// current self-signing key (never this device, never an unsigned own device) and becomes `sent`.
     @Test func keyRequestAsksOnlyCrossSignedOwnDevicesAfterTheWait() async throws {
-        // Arrange
         let unit = try await Self.ownDevices()
         let request = try await Self.openRequest(in: unit)
         let server = RecordingToDeviceServer()
         let kind = RequestKeyKind(device: unit.unit.own, sender: server, custody: OpenCustody())
         let planned = RequestKeyPayload(session: request.session, room: unit.room, requestID: request.requestID, stage: .planned)
 
-        // Act
         let frozen = try await unit.write { txn throws(StoreFailure) in try kind.runLocal(.freeze, planned, in: &txn) }
         guard case .awaitObservation(.send, let payload) = frozen else {
             Issue.record("freezing did not await observation: \(frozen)")
@@ -34,7 +32,6 @@ struct KeySharingTests {
         let response = try await kind.runRemote(.send, payload, trace: TraceID.random())
         _ = try await unit.write { txn throws(StoreFailure) in try kind.record(.send, response, payload, in: &txn) }
 
-        // Assert
         #expect(waiting == .notYet)
         guard case .absent = verdict else {
             Issue.record("the arrival wait did not end in a send")
@@ -56,18 +53,15 @@ struct KeySharingTests {
     /// 2026-11-17: history on screen waited for its keys one request at a time). A message of a conversation not shown
     /// still waits.
     @Test func aShownConversationsKeyIsAskedForAtOnce() async throws {
-        // Arrange
         let unit = try await Self.ownDevices()
         let request = try await Self.openRequest(in: unit)
         let kind = RequestKeyKind(device: unit.unit.own, sender: RecordingToDeviceServer(), custody: OpenCustody())
         let planned = RequestKeyPayload(session: request.session, room: unit.room, requestID: request.requestID, stage: .planned)
 
-        // Act
         let unshown = try await unit.write { txn throws(StoreFailure) in try kind.runLocal(.freeze, planned, in: &txn) }
         try await unit.write { txn throws(StoreFailure) in try txn.execute(FocusWaiting.update, request.session.rawValue, effect: .bookkeeping) }
         let shown = try await unit.write { txn throws(StoreFailure) in try kind.runLocal(.freeze, planned, in: &txn) }
 
-        // Assert
         guard case .awaitObservation(.send, _) = unshown else {
             Issue.record("a conversation not shown did not wait for the key to arrive by itself: \(unshown)")
             return
@@ -83,14 +77,12 @@ struct KeySharingTests {
     /// its own reason again, and that commit re-reads the message. The request stays sent, so a late answer is still
     /// accepted.
     @Test func theKeyReadsAsAskedForUntilTheAnswerWaitEndsUnanswered() async throws {
-        // Arrange
         let unit = try await Self.ownDevices()
         let request = try await Self.openRequest(in: unit)
         let server = RecordingToDeviceServer()
         let kind = RequestKeyKind(device: unit.unit.own, sender: server, custody: OpenCustody())
         let planned = RequestKeyPayload(session: request.session, room: unit.room, requestID: request.requestID, stage: .planned)
 
-        // Act
         let pending = try await unit.reason(of: request.event)
         let frozen = try await unit.write { txn throws(StoreFailure) in try kind.runLocal(.freeze, planned, in: &txn) }
         guard case .awaitObservation(.send, let payload) = frozen else {
@@ -108,7 +100,6 @@ struct KeySharingTests {
         }
         let after = try await unit.reason(of: request.event)
 
-        // Assert
         #expect(pending == .askingOtherDevices(.keyNotYetReceived))
         guard case .awaitObservation(.answer, _) = recorded else {
             Issue.record("the send did not await the answer: \(recorded)")
@@ -130,7 +121,6 @@ struct KeySharingTests {
     /// A request whose intent ended before it went out (cancelled here, as a rejection or exhausted retries end it)
     /// asks nothing, so the waiting message reads as its own reason again.
     @Test func aRequestWhoseIntentEndedReadsAsItsOwnReason() async throws {
-        // Arrange
         let unit = try await Self.ownDevices()
         let request = try await Self.openRequest(in: unit)
         var kinds = unit.unit.kinds
@@ -139,7 +129,6 @@ struct KeySharingTests {
         let session = request.session
         let before = try await unit.reason(of: request.event)
 
-        // Act
         let ended = try await unit.write { txn throws(StoreFailure) in
             guard case .found(let stored) = try KeyRequestStore.request(for: session, in: txn), let intent = stored.intent else {
                 return CancelOutcome.noRow
@@ -148,7 +137,6 @@ struct KeySharingTests {
         }
         let after = try await unit.reason(of: request.event)
 
-        // Assert
         #expect(before == .askingOtherDevices(.keyNotYetReceived))
         #expect(ended == .cancelled)
         #expect(after == .keyNotYetReceived)
@@ -157,7 +145,6 @@ struct KeySharingTests {
     /// A key that arrives during the wait ends the request: the observation sees it, so the intent succeeds
     /// without sending anything.
     @Test func keyArrivingDuringTheWaitEndsTheRequestUnsent() async throws {
-        // Arrange
         let unit = try await Self.ownDevices()
         let request = try await Self.openRequest(in: unit)
         let kind = RequestKeyKind(device: unit.unit.own, sender: RecordingToDeviceServer(), custody: OpenCustody())
@@ -169,11 +156,9 @@ struct KeySharingTests {
         }
         let before = try await unit.read { snapshot throws(StoreFailure) in try kind.isObserved(.send, payload, in: snapshot) }
 
-        // Act
         _ = try await unit.deliver(request.outbound, creator: try UnitCreator.of(request.sender), provenance: .backup(try BackupVersion("1")))
         let after = try await unit.read { snapshot throws(StoreFailure) in try kind.isObserved(.send, payload, in: snapshot) }
 
-        // Assert
         #expect(before == .notYet)
         #expect(after == .observed)
         #expect(try await Self.state(of: request.session, in: unit) == .fulfilled)
@@ -182,7 +167,6 @@ struct KeySharingTests {
     /// A pending request whose intent ended without sending (here cancelled, as a rejection or exhausted retries
     /// end it) no longer stands: the next undecryptable event of the session opens a new request and intent.
     @Test func pendingRequestWhoseIntentEndedIsReplacedByTheNextUndecryptableEvent() async throws {
-        // Arrange
         let unit = try await Self.ownDevices()
         let request = try await Self.openRequest(in: unit)
         var kinds = unit.unit.kinds
@@ -198,10 +182,8 @@ struct KeySharingTests {
         var outbound = request.outbound
         let later = try await unit.events(["$again:fabric.test"], from: request.sender, session: &outbound)
 
-        // Act
         let summary = try await unit.decrypt(later)
 
-        // Assert
         #expect(ended == .cancelled)
         #expect(summary.undecryptable == [.keyNotYetReceived: 1])
         let reopened = try await unit.read { txn throws(StoreFailure) in try KeyRequestStore.request(for: session, in: txn) }
@@ -218,7 +200,6 @@ struct KeySharingTests {
     /// undecryptable events: nobody could answer it. Three events of one unknown session leave no request and no intent,
     /// where each used to open one that was cancelled unsent at once, an intent and a log line per event.
     @Test func aLoneDeviceOpensNoKeyRequestNobodyCouldAnswer() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make()
         let bob = try UserId("@bob:fabric.test")
         let initial = try Megolm.newOutbound()
@@ -226,11 +207,9 @@ struct KeySharingTests {
         let refs = try await unit.events(["$one:fabric.test", "$two:fabric.test", "$three:fabric.test"], from: bob, session: &outbound)
         let session = try MegolmSessionIdText.of(initial)
 
-        // Act
         let summary = try await unit.decrypt(refs)
         let request = try await unit.read { txn throws(StoreFailure) in try KeyRequestStore.request(for: session, in: txn) }
 
-        // Assert
         #expect(summary.undecryptable == [.keyNotYetReceived: 3])
         if case .found = request {
             Issue.record("a request was opened for a session no own device could share")
@@ -242,7 +221,6 @@ struct KeySharingTests {
     /// as no Olm session to it exists), an unsigned own device gets `m.unauthorised`, and a request for a
     /// session this device does not hold is refused without an answer.
     @Test func answeringForwardsToCrossSignedOwnDeviceAndWithholdsFromTheRest() async throws {
-        // Arrange
         let unit = try await Self.ownDevices()
         let initial = try Megolm.newOutbound()
         let bob = try UserId("@bob:fabric.test")
@@ -258,7 +236,6 @@ struct KeySharingTests {
         let job = AnswerRequestsJob(device: unit.unit.own, creator: unit.creator)
         let toDevice = try await unit.unit.intents(of: SendToDeviceKind.id)
 
-        // Act
         let planned = try await unit.read { snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }
         guard case .chunk(let plan) = planned else {
             Issue.record("no request was answerable")
@@ -268,7 +245,6 @@ struct KeySharingTests {
         let outcome = try await unit.write { txn throws(StoreFailure) in try job.commit(output, in: &txn) }
         let next = try await unit.read { snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }
 
-        // Assert
         #expect(outcome == .progressed(processed: 3))
         guard case .drained = next else {
             Issue.record("requests stayed open")
@@ -288,7 +264,6 @@ struct KeySharingTests {
     /// A request from an own device cross-signed by the published self-signing key, while this device never verified the
     /// master key that signed it (the server's keys, not the account's, C64), gets `m.unauthorised` and no forward.
     @Test func answeringWithholdsFromCrossSignedOwnDeviceUnderAMasterNeverVerifiedHere() async throws {
-        // Arrange
         let unit = try await Self.ownDevices(masterVerified: false)
         let initial = try Megolm.newOutbound()
         let bob = try UserId("@bob:fabric.test")
@@ -299,7 +274,6 @@ struct KeySharingTests {
         let job = AnswerRequestsJob(device: unit.unit.own, creator: unit.creator)
         let claims = try await unit.unit.intents(of: ClaimKeysKind.id)
 
-        // Act
         let planned = try await unit.read { snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }
         guard case .chunk(let plan) = planned else {
             Issue.record("no request was answerable")
@@ -308,7 +282,6 @@ struct KeySharingTests {
         let output = try await job.compute(plan)
         let outcome = try await unit.write { txn throws(StoreFailure) in try job.commit(output, in: &txn) }
 
-        // Assert
         #expect(outcome == .progressed(processed: 1))
         let counts = try await unit.read { txn throws(StoreFailure) in
             [try IncomingRequestStore.count(in: .answered, in: txn), try IncomingRequestStore.count(in: .refused, in: txn)]
@@ -323,7 +296,6 @@ struct KeySharingTests {
     /// was judged by the self-signing key the device may just have lost, and the session forwarded.
     @Test
     func aRoomKeyRequestWaitsWhileTheOwnDeviceListIsStale() async throws {
-        // Arrange
         let unit = try await Self.ownDevices()
         let initial = try Megolm.newOutbound()
         let bob = try UserId("@bob:fabric.test")
@@ -336,7 +308,6 @@ struct KeySharingTests {
         let fresh = try await unit.read { snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }
         let toDevice = try await unit.unit.intents(of: SendToDeviceKind.id)
 
-        // Act
         try await unit.write { txn throws(StoreFailure) in
             guard case .interned(let nid) = try txn.lookup(own) else {
                 return
@@ -347,7 +318,6 @@ struct KeySharingTests {
         let outcome = try await unit.write { txn throws(StoreFailure) in try job.commit(20, in: &txn) }
         let open = try await unit.read { txn throws(StoreFailure) in try IncomingRequestStore.count(in: .open, in: txn) }
 
-        // Assert
         guard case .chunk = fresh else {
             Issue.record("the request was not answerable while the own list was fresh")
             return
@@ -367,7 +337,6 @@ struct KeySharingTests {
     /// list's answer is applied. The refreshed list lets the answer queue, then the request counts as answered when
     /// the reply leaves (the audit's S-2 and S-5).
     @Test func aRequestWaitsWhileTheOwnListIsReadAgain() async throws {
-        // Arrange
         let unit = try await Self.ownDevices()
         let initial = try Megolm.newOutbound()
         let bob = try UserId("@bob:fabric.test")
@@ -380,7 +349,6 @@ struct KeySharingTests {
         let job = AnswerRequestsJob(device: unit.unit.own, creator: unit.creator)
         let toDevice = try await unit.unit.intents(of: SendToDeviceKind.id)
 
-        // Act
         let whileRead = try await unit.read { snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }
         try await Self.ownListAnswered(in: unit)
         let planned = try await unit.read { snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }
@@ -396,7 +364,6 @@ struct KeySharingTests {
         try await unit.write { txn throws(StoreFailure) in try IncomingRequestStore.delivered(batch: batch, in: &txn) }
         let delivered = try await AnswerDeliveryTests.states(unit)
 
-        // Assert
         guard case .drained = whileRead else {
             Issue.record("a request was answerable while the own list was being read again")
             return

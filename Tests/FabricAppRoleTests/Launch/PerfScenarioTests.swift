@@ -33,26 +33,20 @@ struct PerfScenarioTests {
     /// `app.roomSwitchWarm` shows every room once and then measures one switch per sample, each ending at the refresh
     /// that shows the room's rows.
     @Test func roomSwitchWarmMeasuresEachSwitchToTheRefreshThatShowsTheRows() async throws {
-        // Arrange
         let run = try await ScenarioRun.start(.roomSwitchWarm, rooms: 3, messages: 5)
 
-        // Act
         let result = try await run.result()
 
-        // Assert
         #expect(try result.decode([String].self, at: "switchSamples").count == 3)
         #expect(try result.decode(String.self, at: "scenario") == "app.roomSwitchWarm")
     }
 
     /// `app.roomSwitchCold` opens every listed room once.
     @Test func roomSwitchColdOpensEveryRoomOnce() async throws {
-        // Arrange
         let run = try await ScenarioRun.start(.roomSwitchCold, rooms: 4, messages: 3)
 
-        // Act
         let result = try await run.result()
 
-        // Assert
         #expect(try result.decode([String].self, at: "switchSamples").count == 4)
     }
 
@@ -61,15 +55,12 @@ struct PerfScenarioTests {
     /// the machine is, and every one of them is recorded: 31 work samples and the 30 intervals between them, exactly, so
     /// a refresh recorded twice or one missed fails.
     @Test func scrollReportsRefreshIntervalsAndWorkWhileScrolling() async throws {
-        // Arrange
         let run = try await ScenarioRun.start(.scroll10k, rooms: 1, messages: 200)
 
-        // Act
         let result = try await run.result()
         let intervals = try result.decode([String].self, at: "intervalSamples")
         let work = try result.decode([String].self, at: "workSamples")
 
-        // Assert
         #expect(intervals.count == 30)
         #expect(work.count == 31)
         #expect(result[JSONKey("framesOver16ms")] != nil)
@@ -78,44 +69,35 @@ struct PerfScenarioTests {
     /// `app.typing` types ten keystrokes per sample, one every 33 ms of the scene's clock, while it records sends into
     /// the other room: thirty keystroke samples, and the load's sends stored as send intents of the other room.
     @Test func typingRecordsThirtyKeystrokesOnTheSceneClockWhileLoadSendsAreStored() async throws {
-        // Arrange
         let run = try await ScenarioRun.start(.typing, rooms: 2, messages: 3)
 
-        // Act
         let result = try await run.result(quitting: false)
         let intents = try await run.scene.intentKinds(of: run.account.key)
         await run.quit()
 
-        // Assert
         #expect(try result.decode([String].self, at: "keystrokeSamples").count == 30)
         #expect(intents.contains("sync.sendRoomEvent"))
     }
 
     /// `app.sendEcho` measures one send per sample, each ending at the refresh that shows its echo row.
     @Test func sendEchoRecordsOneSampleForEachSendItsEchoRowShowed() async throws {
-        // Arrange
         let run = try await ScenarioRun.start(.sendEcho, rooms: 1, messages: 3)
 
-        // Act
         let result = try await run.result()
 
-        // Assert
         #expect(try result.decode([String].self, at: "echoSamples").count == 3)
     }
 
     /// `app.idleCPU` reports the CPU and wall time of its three phases; each phase's wall time is the span of the scene's
     /// clock over the phase's pause (`pacing.run`, 300 ms), exactly, and the readings' CPU time never moves.
     @Test func idleCPUReportsCPUAndWallTimeForEachOfItsThreePhases() async throws {
-        // Arrange
         let run = try await ScenarioRun.start(.idleCPU, rooms: 2, messages: 1)
 
-        // Act
         let result = try await run.result()
         let phases = try ["frontmost", "occluded", "minimised"].map { name in
             try result.member(JSONKey(name))
         }
 
-        // Assert
         #expect(try phases.map { UInt64(try $0.decode(String.self, at: "cpuNanoseconds")) } == [0, 0, 0])
         #expect(try phases.map { UInt64(try $0.decode(String.self, at: "wallNanoseconds")) } == [300_000_000, 300_000_000, 300_000_000])
         #expect(try result.decode(Bool.self, at: "activated") == false)
@@ -124,13 +106,10 @@ struct PerfScenarioTests {
     /// The idle scenario activates the app for its frontmost phase only on screen and only when the run does not ask
     /// for the built-in display: such a run never takes the focus of someone at the Mac.
     @Test func idleActivatesTheAppOnlyOnScreenAndOnlyWithoutTheBuiltInRequest() {
-        // Arrange
         let cases = [(true, false), (true, true), (false, false), (false, true)]
 
-        // Act
         let answers = cases.map { PerfScenarioDriver.activatesForIdle(onScreen: $0.0, runAsksForBuiltin: $0.1) }
 
-        // Assert
         #expect(answers == [true, false, false, false])
     }
 
@@ -138,15 +117,12 @@ struct PerfScenarioTests {
     /// owner at the Mac. Unattended on screen it is refused, before anything is opened or activated, and offscreen (these
     /// in-process runs) nothing is brought forward whoever is there.
     @Test func idleCPUTakesTheFocusOnScreenOnlyWithTheOwnerAtTheMac() {
-        // Arrange
         let offscreen = SurfacePresentation.offscreen(SurfaceRecorder())
 
-        // Act
         let attended = IdleFront(presentation: .onScreen, attendance: .ownerPresent)
         let unattended = IdleFront(presentation: .onScreen, attendance: .unattended)
         let inProcess = [IdleFront(presentation: offscreen, attendance: .unattended), IdleFront(presentation: offscreen, attendance: .ownerPresent)]
 
-        // Assert
         #expect(attended == .broughtForward)
         #expect(unattended == .refused)
         #expect(inProcess == [.offscreen, .offscreen])
@@ -160,10 +136,8 @@ struct PerfScenarioTests {
     /// ahead holds the photos of a nine-screen band, and interest never released holds all 45: the room is longer than
     /// nine screens, so both exceed the bound. The footprint figures are only reported.
     @Test func mediaScrollRequestsInterestWithinTwoScreensByCount() async throws {
-        // Arrange
         let run = try await ScenarioRun.startMedia(photos: Self.mediaPhotos)
 
-        // Act
         let result = try await run.result(quitting: false)
         let table = try #require(run.launch.composition.window?.timeline.table)
         let screen = table.visibleRect.height
@@ -179,7 +153,6 @@ struct PerfScenarioTests {
         let sevenScreens = Self.mostRows(of: photoRows, crossedByABandOf: 7 * screen)
         let nineScreens = Self.mostRows(of: photoRows, crossedByABandOf: 9 * screen)
 
-        // Assert
         #expect(try result.decode(Bool.self, at: "reachedOldest"))
         #expect(try result.decode(Bool.self, at: "reachedNewest"))
         #expect(rows == Int64(Self.mediaPhotos) + 2, "the photos, their day separator and the history-visibility boundary above them")
@@ -197,16 +170,13 @@ struct PerfScenarioTests {
     /// that shows a reply in the card, then opens the last ones again, one warm sample per pacing sample; the card is
     /// closed after each open, so the window ends with no thread card.
     @Test func threadOpenMeasuresEveryThreadColdThenTheLastOnesWarm() async throws {
-        // Arrange
         let run = try await ScenarioRun.startThreads(Self.threads, replies: 3)
 
-        // Act
         let result = try await run.result(quitting: false)
         let window = try #require(run.launch.composition.window)
         let cardOpen = window.split.isRightCardShown || window.threadCard.timeline.model != nil
         await run.quit()
 
-        // Assert
         try #require(result[JSONKey("error")] == nil, "\(String(describing: try? result.decode(String.self, at: "error")))")
         #expect(try result.decode([String].self, at: "coldSamples").count == Self.threads)
         #expect(try result.decode([String].self, at: "warmSamples").count == Self.pacing.samples)
@@ -222,17 +192,14 @@ struct PerfScenarioTests {
     /// list showed its first page of 60 rooms in the window (the rooms counted in the list's rows, not in the store) and
     /// the store became `initialized`, both after the token; the account the window then shows is the one signed in.
     @Test func firstSyncSignsInAtTheFormAndTimesTheFirstPageOnScreenAndInitialized() async throws {
-        // Arrange
         let run = try await FirstSyncScenarioRun.start(rooms: 61)
 
-        // Act
         let result = try await run.result()
         let shown = run.launch.composition.window?.session?.surface.account.userId
         let shownRooms = run.launch.composition.window?.session?.list.displayed.count
         let paths = run.scene.transport.paths
         await run.quit()
 
-        // Assert
         #expect(result[JSONKey("error")] == nil, "\(String(describing: try? result.decode(String.self, at: "error")))")
         #expect(try result.decode(Int64.self, at: "roomsShown") == 60)
         #expect(try UInt64(result.decode(String.self, at: "tokenUptimeNanoseconds")) != nil)
@@ -245,14 +212,11 @@ struct PerfScenarioTests {
 
     /// An unknown scenario name is refused as unknown, so a launcher never waits for a run that cannot happen.
     @Test func unknownScenarioNamesAreRefusedAsUnknown() throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "perf-root")
 
-        // Act
         let unknown = PerfScenarioRecording(base: RecordedMilestones(), name: "app.nothing", root: root) {}
         let unknownResult = try JSONDocument.parse(try Data(contentsOf: unknown.result)).root
 
-        // Assert
         #expect(try unknownResult.decode(String.self, at: "error") == "unknown scenario")
     }
 

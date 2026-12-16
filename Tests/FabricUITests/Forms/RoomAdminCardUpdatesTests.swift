@@ -11,7 +11,6 @@ import Testing
 struct RoomAdminCardUpdatesTests {
     /// Completing a sibling read keeps the existing settings view and its mounted Appendix card.
     @Test func addingAnAdministrationSectionKeepsExistingCards() throws {
-        // Arrange
         let room = try RoomId("!room:example.org")
         let settings = RoomSettings(name: "Plans", topic: "Weekly", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
         let model = RoomSettingsModel(room: room, settings: settings, editor: ScriptedRoomGateways(), time: ManualTimeSource().timeSource)
@@ -27,7 +26,6 @@ struct RoomAdminCardUpdatesTests {
             $0.arrangedSubviews.contains { $0 === first.view }
         })
 
-        // Act
         tab.showAdministration([first, second])
         DirectoryPointerTests.apply(tab, in: window)
         let current = TestViews.all(SettingsCardView.self, in: tab.view)
@@ -35,14 +33,12 @@ struct RoomAdminCardUpdatesTests {
         let retainsFirst = mounted.arrangedSubviews.contains { $0 === first.view }
         let mountsSecond = mounted.arrangedSubviews.contains { $0 === second.view }
 
-        // Assert
         #expect(retainsCore && retainsFirst && mountsSecond)
         #expect(tab.appendix == [first.view, second.view])
     }
 
     /// A repeated title, a passive row and a local remedy keep independent recipients across a refresh.
     @Test func controlsKeepTheirSubjectsWhenSectionsRefresh() throws {
-        // Arrange
         typealias Section = RoomSettingsSection
         var activated: [String] = []
         let room = try RoomId("!room:example.org")
@@ -61,7 +57,6 @@ struct RoomAdminCardUpdatesTests {
         }
         tab.showAdministration([section(["east.example", "west.example"])])
 
-        // Act
         tab.showAdministration([section(["west.example", "east.example"])])
         DirectoryPointerTests.apply(tab, in: window)
         let controls = TestViews.all(NSButton.self, in: tab.view)
@@ -72,7 +67,6 @@ struct RoomAdminCardUpdatesTests {
 
         let protected = unblocks.allSatisfy(\.refusesFirstClick)
 
-        // Assert
         #expect(protected)
         #expect(activated == ["west.example", "east.example", "refresh"])
     }

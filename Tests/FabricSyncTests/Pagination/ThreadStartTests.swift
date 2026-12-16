@@ -22,19 +22,16 @@ struct ThreadStartTests {
     /// seeds it and sends one `/relations` backward from the live position with no `to`, places the replies oldest
     /// first, and closes the gap because the page names no `next_batch`.
     @Test func threadWithNoStoredOrderIsSeededAndFilledOnOpen() async throws {
-        // Arrange
         let thread = try await StartedThread.make(tag: "sa")
         await thread.fixture.server.script(.threads, .body(["chunk": [thread.rootWithBundle(latest: 3)]]))
         _ = try await thread.listThreads()
         await thread.fixture.server.script(.relations, .body(["chunk": [thread.reply(3), thread.reply(2), thread.reply(1)]]))
 
-        // Act
         let result = await thread.fixture.controller.paginate(.threadStart(thread.room, root: thread.root, targetReplies: try VisibleItemTarget(30)))
         let requests = await thread.fixture.server.requests(.relations)
         let order = try await thread.order()
         let gaps = try await thread.gapCount()
 
-        // Assert
         #expect(StartedThread.placed(result) == 3)
         #expect(requests.map(StartedThread.relationsQuery) == [RelationsAsked(root: thread.root.rawValue, from: "s-live", to: nil)])
         #expect(order == [try thread.replyID(1), try thread.replyID(2), try thread.replyID(3)].map(\.rawValue))
@@ -43,15 +40,12 @@ struct ThreadStartTests {
 
     /// The fill's request names the root and no relation type, and asks for relations of relations (`recurse=true`).
     @Test func threadFillOmitsRelTypeAndAsksRecurse() async throws {
-        // Arrange
         let thread = try await StartedThread.make(tag: "sr")
         await thread.fixture.server.script(.relations, .body(["chunk": [thread.reply(1)]]))
 
-        // Act
         _ = await thread.fixture.controller.paginate(.threadStart(thread.room, root: thread.root, targetReplies: try VisibleItemTarget(30)))
         let requests = await thread.fixture.server.requests(.relations)
 
-        // Assert
         #expect(requests.map(StartedThread.pathAfterRelations) == [[thread.root.rawValue]])
         #expect(requests.map { StartedThread.query(of: $0)["recurse"] } == ["true"])
     }
@@ -59,16 +53,13 @@ struct ThreadStartTests {
     /// A live reply placed the thread's order first: the open demand finds the order, seeds nothing, sends nothing, and
     /// the thread keeps its one gap with the live reply after it.
     @Test func seedAfterALiveAppendCommittedFirstLeavesOneGap() async throws {
-        // Arrange
         let thread = try await StartedThread.make(tag: "sl")
         try await thread.storeLiveReply(5, nextBatch: "s-live", liveGapSequence: try await thread.liveGapSequence())
 
-        // Act
         let result = await thread.fixture.controller.paginate(.threadStart(thread.room, root: thread.root, targetReplies: try VisibleItemTarget(30)))
         let requests = await thread.fixture.server.requests(.relations).count
         let order = try await thread.order()
 
-        // Assert
         #expect(result == .nothingToFill)
         #expect(requests == 0)
         #expect(order.count == 2)
@@ -79,18 +70,15 @@ struct ThreadStartTests {
     /// The seed writes the thread state a live append compares: once the seeded gap is filled and closed, a reply of the
     /// next batch, with the room's live end unchanged, continues right after the filled replies with no gap between.
     @Test func liveReplyAfterTheSeededThreadContinuesWithoutAGap() async throws {
-        // Arrange
         let thread = try await StartedThread.make(tag: "sn")
         await thread.fixture.server.script(.relations, .body(["chunk": [thread.reply(1)]]))
         _ = await thread.fixture.controller.paginate(.threadStart(thread.room, root: thread.root, targetReplies: try VisibleItemTarget(30)))
         let liveGapSequence = try await thread.liveGapSequence()
 
-        // Act
         try await thread.storeLiveReply(6, nextBatch: "s-next", liveGapSequence: liveGapSequence)
         let order = try await thread.order()
         let gaps = try await thread.gapCount()
 
-        // Assert
         #expect(gaps == 0)
         #expect(order == [try thread.replyID(1), try thread.replyID(6)].map(\.rawValue))
     }
@@ -142,7 +130,6 @@ struct ThreadStartTests {
     /// A page holds reply `r1`, a reaction to it and a reaction to the root: `r1` is placed in the thread, the reaction to
     /// it counts on its aggregate and is no thread item, and the reaction to the root stays in main.
     @Test func reactionToABackFilledReplyIsCountedAfterTheFill() async throws {
-        // Arrange
         let thread = try await StartedThread.make(tag: "sx", relations: true)
         let onReply = try EventId("$sx-reaction-reply")
         let onRoot = try EventId("$sx-reaction-root")
@@ -150,13 +137,11 @@ struct ThreadStartTests {
             .relations,
             .body(["chunk": [thread.reaction(onRoot, to: thread.root, at: 30), thread.reaction(onReply, to: try thread.replyID(1), at: 20), thread.reply(1)]]))
 
-        // Act
         _ = await thread.fixture.controller.paginate(.threadStart(thread.room, root: thread.root, targetReplies: try VisibleItemTarget(30)))
         let order = try await thread.order()
         let count = try await thread.reactionCount(on: try thread.replyID(1))
         let rootReactionThread = try await thread.assignment(of: onRoot)
 
-        // Assert
         #expect(order == [(try thread.replyID(1)).rawValue])
         #expect(count == 1)
         #expect(rootReactionThread == ThreadAssignmentKind.main.rawValue)
@@ -165,17 +150,14 @@ struct ThreadStartTests {
     /// A page holds reply `r1` and an edit of it: the reply is placed and its effective content is the edit, which is no
     /// thread item.
     @Test func editOfABackFilledReplyShowsTheEditedText() async throws {
-        // Arrange
         let thread = try await StartedThread.make(tag: "se", relations: true)
         let edit = try EventId("$se-edit")
         await thread.fixture.server.script(.relations, .body(["chunk": [thread.edit(edit, of: try thread.replyID(1)), thread.reply(1)]]))
 
-        // Act
         _ = await thread.fixture.controller.paginate(.threadStart(thread.room, root: thread.root, targetReplies: try VisibleItemTarget(30)))
         let order = try await thread.order()
         let effective = try await thread.effectiveEdit(of: try thread.replyID(1))
 
-        // Assert
         #expect(order == [(try thread.replyID(1)).rawValue])
         #expect(effective == edit.rawValue)
     }

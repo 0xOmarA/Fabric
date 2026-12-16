@@ -20,7 +20,6 @@ struct ProcessRigTests {
     /// reaches it, it yields, and the app owns the account with exactly the next generation.
     @Test func stoppedOwnerKeepsItsAccountThroughHoursAndHandsItOverOnceResumed() async throws {
         try await ProcessRig.with { rig in
-            // Arrange
             let agent = try await rig.launch(.agent)
             let account = try await rig.signIn("alice", through: agent)
             let first = try await agent.waitForOwning(account.key)
@@ -29,7 +28,6 @@ struct ProcessRigTests {
             let app = try await rig.launch(.app)
             try await rig.settle()
 
-            // Act
             try await rig.advance(by: .seconds(120))
             let afterMinutes = app.ownership(of: account.key).map(\.state)
             try await rig.advance(by: .seconds(7_200))
@@ -38,7 +36,6 @@ struct ProcessRigTests {
             try await rig.settle()
             let next = try await app.waitForOwning(account.key, after: first)
 
-            // Assert
             #expect(!afterMinutes.contains("owning"))
             #expect(!afterHours.contains("owning"))
             #expect(next == first + 1)
@@ -56,7 +53,6 @@ struct ProcessRigTests {
     /// does not wait for an exchange the agent no longer has.
     @Test func runningAgentHandsItsAccountOverWhileItsCancelledPollIsStillParked() async throws {
         try await ProcessRig.with { rig in
-            // Arrange
             let agent = try await rig.launch(.agent)
             _ = try await agent.listener.addRule(SystemSync.longPoll, .delay(.seconds(30), at: .request), times: 1)
             let account = try await rig.signIn("alice", through: agent)
@@ -64,14 +60,12 @@ struct ProcessRigTests {
             try await rig.settle()
             let polling = try await agent.listener.pending()
 
-            // Act
             let app = try await rig.launch(.app)
             try await rig.settle()
             let next = try await app.waitForOwning(account.key, after: first)
             let left = try await agent.listener.pending()
             let held = try await agent.listener.log().filter { $0.path == SystemSync.path && $0.progress == .inFlight }
 
-            // Assert
             #expect(polling.inFlight == 1)
             #expect(polling.abandoned == 0)
             #expect(next == first + 1)
@@ -96,7 +90,6 @@ struct ProcessRigTests {
     /// from the answer that carried it.
     @Test func answerTuwunelGivesBetweenTwoAdvancesIsConsumedBeforeAnyClockMoves() async throws {
         try await ProcessRig.with { rig in
-            // Arrange
             let bob = try await rig.tenant.registerUser(prefix: "bob")
             let alice = try await rig.tenant.registerUser(prefix: "alice")
             let room = try await rig.sharedRoom(createdBy: bob, joinedBy: alice)
@@ -108,7 +101,6 @@ struct ProcessRigTests {
             try await rig.advance(by: .seconds(10))
             let parked = try await agent.listener.log().filter { $0.path == SystemSync.path && $0.progress == .inFlight }
 
-            // Act
             let answered = try await rig.longPolls(of: agent, from: parked.first?.index ?? 0, in: room) {
                 try await rig.send("between two advances", to: room, as: bob)
             }
@@ -118,7 +110,6 @@ struct ProcessRigTests {
                 .filter { LongPollAnswer.timeline(of: room, in: $0).contains(answered.message.rawValue) }
             let stored = try await agent.timeline(of: room, account: account.key).map(\.event)
 
-            // Assert
             #expect(parked.count == 1)
             #expect(Set(answered.polls.map(\.status)) == [200])
             #expect(syncs.map(\.status) == [200, 200, 200, nil])
@@ -133,13 +124,11 @@ struct ProcessRigTests {
     /// is the rig's fourth launch, which a limit of three on launches would refuse, while never more than two hosts run.
     @Test func hostsThatQuitNoLongerCountTowardsTheRunningLimit() async throws {
         try await ProcessRig.with { rig in
-            // Arrange
             let agent = try await rig.launch(.agent)
             let account = try await rig.signIn("alice", through: agent)
             var generations = [try await agent.waitForOwning(account.key)]
             try await rig.settle()
 
-            // Act
             for _ in 0..<3 {
                 let app = try await rig.launch(.app)
                 try await rig.settle()
@@ -150,7 +139,6 @@ struct ProcessRigTests {
             }
             let first = try #require(generations.first)
 
-            // Assert
             #expect(rig.launched.count == 4)
             #expect(rig.launched.filter { !$0.system.hasExited }.count == 1)
             #expect(generations == Array(first...(first + 6)))
@@ -161,10 +149,8 @@ struct ProcessRigTests {
     /// what survives it; a rig that keeps the syncs gives them to every host, crash points or none. Each host says which in
     /// its `ready` event, which reads the option it was given.
     @Test func hostsSkipTheirStoresSyncsUnlessARigKeepsThemOrACrashPointArmsAKill() async throws {
-        // Arrange
         let unreached = [CrashPointRule(name: "sync.afterSegment", index: .exactly(1_000), action: .fail)]
 
-        // Act
         let skipping = try await ProcessRig.with { rig in
             [try await rig.launch(.agent).storeSyncs, try await rig.launch(.app, crashPoints: unreached).storeSyncs]
         }
@@ -172,7 +158,6 @@ struct ProcessRigTests {
             [try await rig.launch(.agent).storeSyncs, try await rig.launch(.app, crashPoints: unreached).storeSyncs]
         }
 
-        // Assert
         #expect(skipping == ["skipped", "declared"])
         #expect(keeping == ["declared", "declared"])
     }
@@ -181,18 +166,15 @@ struct ProcessRigTests {
     /// configuration it throws `shareableConfiguration` and never runs its body, so a test that a tenant serves cannot
     /// start a server of its own through it.
     @Test func ownedServerRigRefusesAConfigurationTheFarmShares() async {
-        // Arrange
         let variant = InstanceVariant(suite: "system", configuration: .standard)
         let ran = Mutex(false)
 
-        // Act
         let failure = await #expect(throws: ProcessRigFailure.self) {
             try await OwnedServerProcessRig.with(variant: variant) { _ in
                 ran.withLock { $0 = true }
             }
         }
 
-        // Assert
         #expect(failure == .shareableConfiguration)
         #expect(!ran.withLock { $0 })
     }
@@ -208,7 +190,6 @@ struct ProcessRigTests {
     /// message, so tuwunel answers it with the message at once (`longPolls(of:from:in:carrying:)`).
     @Test func ownedServerRigBringsAMessageSentAtItsServerIntoTheAgentsStoreOnce() async throws {
         try await OwnedServerProcessRig.with(variant: InstanceVariant(suite: "system", configuration: .init(media: .createRateLimited))) { rig in
-            // Arrange
             let bob = try await rig.instance.registerUser(prefix: "bob")
             let alice = try await rig.instance.registerUser(prefix: "alice")
             let room = try await OwnedRigRooms.room(createdBy: bob, joinedBy: alice, on: rig)
@@ -219,7 +200,6 @@ struct ProcessRigTests {
             try await rig.settle()
             let poll = try await agent.parkedPoll()
 
-            // Act
             let answered = try await rig.longPolls(of: agent, from: poll, in: room) {
                 try await rig.send("m.room.message", ["msgtype": "m.text", "body": "owned"], to: room, as: bob)
             }
@@ -228,7 +208,6 @@ struct ProcessRigTests {
                 .filter { LongPollAnswer.timeline(of: room, in: $0).contains(answered.message.rawValue) }
             let stored = try await agent.eventStates([answered.message], account: account.key)
 
-            // Assert
             #expect(Set(answered.polls.map(\.status)) == [200])
             #expect(carriers.count == 1)
             #expect(stored.map(\.event) == [answered.message.rawValue])

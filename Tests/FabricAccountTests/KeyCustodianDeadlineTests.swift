@@ -16,7 +16,6 @@ struct KeyCustodianDeadlineTests {
     /// nanosecond, answer `interactionRequired` exactly at it, and the dialog's late answer is announced so the next
     /// read finds the item.
     @Test func readsBlockedOnADialogAnswerInteractionRequiredExactlyAtTheLaunchDeadline() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let fixture = try await CustodyFixture.make(keychainClock: time)
         let release = DispatchSemaphore(value: 0)
@@ -31,7 +30,6 @@ struct KeyCustodianDeadlineTests {
         }
         await time.continuous.sleepers(atLeast: 2)
 
-        // Act
         await time.advance(by: .milliseconds(50) - .nanoseconds(1))
         let answeredBeforeTheDeadline = answers.count
         await time.advance(by: .nanoseconds(1))
@@ -42,7 +40,6 @@ struct KeyCustodianDeadlineTests {
         fixture.keychain.answerNormally()
         let after = await fixture.custodian.readSealingItem(fixture.account, deadline: .launch)
 
-        // Assert
         #expect(answeredBeforeTheDeadline == 0)
         #expect(atTheDeadline.count == 2)
         #expect(atTheDeadline.allSatisfy { if case .unavailable(.interactionRequired) = $0 { true } else { false } })

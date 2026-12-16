@@ -11,14 +11,12 @@ struct ChangeFeedTests {
     /// Six feeds over two connections whose streams are released, then six whose consumers are cancelled: each is held
     /// while open, and none is held once its stream ended.
     @Test func endedListenStreamsLeaveNoHeldFeed() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = world.server(
             try AccessCatalog { ConfirmProbe.self }, standings: ["approved": AccessWorld.sender], facts: FixedFacts(accounts: [:], rooms: [:]))
         let interest = ChangeInterest(lists: [.tools], resources: .every)
         let elicitations = world.steps.elicitations
 
-        // Act
         let heldWhileOpen: Int
         do {
             var released: [TrackedStream<ServerChange>] = []
@@ -41,7 +39,6 @@ struct ChangeFeedTests {
         }
         let afterCancelled = elicitations.heldFeedCount
 
-        // Assert
         #expect(heldWhileOpen == 6)
         #expect(afterReleased == 0)
         #expect(heldWhileConsumed == 6)

@@ -14,30 +14,24 @@ struct SuiteTrustTests {
     /// A production bundle ignores the setting even when it names a certificate inside the data root the same
     /// environment gives: the app trusts the system's settings alone.
     @Test func productionBundleNeverTrustsATestAuthority() throws {
-        // Arrange
         let environment = ["FABRIC_DATA_ROOT": Self.root, "FABRIC_KEYCHAIN_RUN": "suite", SuiteTrust.variable: Self.root + "/trust/authority.pem"]
 
-        // Act
         let options = try AppLaunchOptions.read(bundle: Bundle(for: TrustMarker.self), arguments: ["Fabric"], environment: environment, benchmarks: .excluded)
 
-        // Assert
         #expect(options.trust == .system)
         #expect(options == .production)
     }
 
     /// A suite bundle on its data root trusts the authority of a file inside it, as `ServerTrust` reads it.
     @Test func suiteBundleTrustsTheAuthorityOfAFileInsideItsDataRoot() throws {
-        // Arrange
         let file = Self.root + "/trust/authority.pem"
         var asked: [String] = []
 
-        // Act
         let trust = SuiteTrust.trust(file, root: .folder(URL(filePath: Self.root, directoryHint: .isDirectory))) { url in
             asked.append(url.path(percentEncoded: false))
             return Data(Self.authority.utf8)
         }
 
-        // Assert
         #expect(asked == [file])
         #expect(trust == (try ServerTrust(loopbackAuthority: Data(Self.authority.utf8))))
     }
@@ -46,7 +40,6 @@ struct SuiteTrustTests {
     /// outside the root is never even read: no root of its own, another root, the root itself, a relative path, `.` or
     /// `..` parts, an empty part, an unreadable file and a file without a certificate.
     @Test func suiteBundleTrustsNothingElse() {
-        // Arrange
         let root = AppDataRoot.folder(URL(filePath: Self.root, directoryHint: .isDirectory))
         let refused: [(String?, AppDataRoot)] = [
             (nil, root), (Self.root + "/authority.pem", .channel), ("/Volumes/Scratch/acceptance/3/B21/other/authority.pem", root),
@@ -55,7 +48,6 @@ struct SuiteTrustTests {
         ]
         var asked: [String] = []
 
-        // Act
         let trusts = refused.map { value, root in
             SuiteTrust.trust(value, root: root) { url in
                 asked.append(url.path(percentEncoded: false))
@@ -65,7 +57,6 @@ struct SuiteTrustTests {
         let unreadable = SuiteTrust.trust(Self.root + "/authority.pem", root: root) { _ in nil }
         let notACertificate = SuiteTrust.trust(Self.root + "/authority.pem", root: root) { _ in Data("not a certificate".utf8) }
 
-        // Assert
         #expect(trusts == Array(repeating: ServerTrust.system, count: refused.count))
         #expect(asked.isEmpty)
         #expect(unreadable == .system)

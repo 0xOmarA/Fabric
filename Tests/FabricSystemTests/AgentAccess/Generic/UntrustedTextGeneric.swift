@@ -30,15 +30,12 @@ enum UntrustedTextGeneric {
     ) async throws {
         try GenericCaseSlots.required()
         try await GenericWorlds.with(toolCase, world: [.untrustedMarkers], test: test, file: file) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend, era: era, asks: .nothing)
 
-            // Act
             let reading = try await kit.untrustedTextReading(of: toolCase, client: client)
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(reading.findings == [])
             #expect(!reading.readNoMarker, "the answer lists untrusted text, yet no marker reached it")
             // A command may overwrite the world's marked state (`set_display_name` replaces alice's marked name), which

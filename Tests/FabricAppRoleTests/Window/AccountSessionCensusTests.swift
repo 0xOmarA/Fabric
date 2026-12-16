@@ -15,7 +15,6 @@ struct AccountSessionCensusTests {
     /// Start the same four models, including the immediate timeline read. Showing the room adds two session tasks
     /// (draft and call peer) and three window watches (conversation, trust and pins).
     @Test func showingARoomCountsTheSessionsOwnTasksInTheSystemCensus() async throws {
-        // Arrange
         let clock = ManualTimeSource()
         let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none)
         await open.commandsSettled()
@@ -42,13 +41,11 @@ struct AccountSessionCensusTests {
         let models = tasks.current - beforeModels
         let beforeShow = tasks.current
 
-        // Act
         session.show(room, anchor: .liveEnd, thread: .main)
         let shown = tasks.current - beforeShow
         withExtendedLifetime((timeline, standing, typing, forwarding)) {}
         await open.close()
 
-        // Assert
         #expect(models > 0)
         #expect(shown == models + 5)
     }

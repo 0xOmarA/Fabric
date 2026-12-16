@@ -18,13 +18,11 @@ import Testing
     /// which start in milliseconds: what the kill proves is the harness's, and tuwunel's own end at a closed lifeline
     /// is `serverWhoseLifelineClosesAsItLaunchesIsGone`'s.
     @Test func crashedTestLeavesNoServerOrPeer() async throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "crashed-test")
         let standIn = try StandInServer.write(named: "stand-in-tuwunel", in: folder, script: StandInServer.answering(status: 200))
         let standInPath = standIn.path(percentEncoded: false)
         let serverPath = folder.appending(path: "server", directoryHint: .isDirectory).path(percentEncoded: false)
 
-        // Act
         let result = await #expect(processExitsWith: .signal(SIGKILL), observing: [\.standardOutputContent, \.standardErrorContent]) {
             [standInPath = standInPath as String, serverPath = serverPath as String] in
             do {
@@ -43,7 +41,6 @@ import Testing
         let processes = CrashingChild.processes(in: output) ?? []
         let exited = await ProcessExitWatch.exits(of: processes)
 
-        // Assert
         let childErrors = String(decoding: (result?.standardErrorContent ?? []).suffix(2000), as: UTF8.self)
         #expect(CrashingChild.phases(in: output).isEmpty, "the child failed to start: \(CrashingChild.phases(in: output))")
         #expect(processes.count >= 4, "processes before the crash: \(processes); the child's standard error ends: \(childErrors)")
@@ -55,7 +52,6 @@ import Testing
     /// by `SIGTERM` (before its handler is installed), by its own shutdown, or by `SIGKILL` when that shutdown
     /// outlasts the grace period on an overloaded machine.
     @Test func serverWhoseLifelineClosesAsItLaunchesIsGone() async throws {
-        // Arrange
         let folder = try LeftoverProcesses.freshFolder("lifeline-launch")
         let configuration = folder.appending(path: "tuwunel.toml", directoryHint: .notDirectory)
         try CrashingChild.minimalConfiguration(database: folder.appending(path: "db", directoryHint: .isDirectory))
@@ -66,13 +62,11 @@ import Testing
                 arguments: ["-c", configuration.path(percentEncoded: false)],
                 logFile: folder.appending(path: "tuwunel.log", directoryHint: .notDirectory), input: .lifeline))
 
-        // Act
         process.closeInput()
         let exit = await process.exited()
         let servers = LeftoverProcesses.servers(in: folder)
         LeftoverProcesses.discard(folder, when: servers.isEmpty)
 
-        // Assert
         #expect(
             [.signaled(SIGTERM), .exited(0), .signaled(SIGKILL)].contains(exit), "exit: \(String(describing: exit))")
         #expect(servers.isEmpty)
@@ -82,7 +76,6 @@ import Testing
     /// with no grace, so the wrapper escalates at once instead of after the production grace; the default spec's grace
     /// is checked where the wrapper is rendered (`ProcessIOTests`).
     @Test func programIgnoringTerminationEndsWithSigkillOnceItsLifelineCloses() async throws {
-        // Arrange
         let folder = try LeftoverProcesses.freshFolder("lifeline-stubborn")
         let process = try ManagedProcess.launch(
             ProcessSpec(
@@ -92,12 +85,10 @@ import Testing
                 output: .lines, lifelineGrace: .immediate))
         let ready = await process.output.firstLine { $0 == "ready" }
 
-        // Act
         process.closeInput()
         let exit = await process.exited()
         LeftoverProcesses.discard(folder, when: true)
 
-        // Assert
         #expect(ready == .found("ready"))
         #expect(exit == .signaled(SIGKILL))
     }
@@ -105,7 +96,6 @@ import Testing
     /// A process started with the default input (no commands to read) runs under the lifeline as well, so it ends
     /// once its lifeline closes instead of running until someone kills it.
     @Test func processStartedWithTheDefaultInputEndsOnceItsLifelineCloses() async throws {
-        // Arrange
         let folder = try LeftoverProcesses.freshFolder("lifeline-default")
         let process = try ManagedProcess.launch(
             ProcessSpec(
@@ -114,12 +104,10 @@ import Testing
                 logFile: folder.appending(path: "ticker.log", directoryHint: .notDirectory), output: .lines))
         let ready = await process.output.firstLine { $0 == "ready" }
 
-        // Act
         process.closeInput()
         let exit = await process.exited()
         LeftoverProcesses.discard(folder, when: true)
 
-        // Assert
         #expect(ready == .found("ready"))
         #expect(exit == .signaled(SIGTERM))
     }
@@ -132,7 +120,6 @@ import Testing
     /// observer instead of after a pause.
     @Test(arguments: StartStop.allCases)
     func startCancelledAtEachPhaseLeavesNoServer(at stop: StartStop) async throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "cancelled-start")
         let standIn = try StandInServer.write(named: "stand-in-tuwunel", in: folder, script: StandInServer.answering(status: 200))
         let database = folder.appending(path: "prebuilt-db", directoryHint: .isDirectory)
@@ -147,13 +134,11 @@ import Testing
         }
         await gate.held()
 
-        // Act
         start.cancel()
         gate.resume()
         let outcome = await start.result
         let heldSlots = await pool.heldSlots
 
-        // Assert
         let order = StartStop.allCases.map(\.rawValue)
         let expectedSteps = Array(order.prefix { $0 != stop.rawValue }) + [stop.rawValue, "slotReturned"]
         guard case .failure(let error) = outcome, case .cancelled? = error as? HarnessFailure else {
@@ -180,7 +165,6 @@ import Testing
     /// `programIgnoringTerminationEndsWithSigkillOnceItsLifelineCloses`'s.
     @Test(arguments: LifelineState.allCases)
     func lifelineClosedInEachStateOfAProcessEndsItAndEverythingItStarted(in state: LifelineState) async throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "lifeline-\(state.rawValue)")
         let pipe = try await NamedPipe.make(named: "gate", in: folder)
         let marker = folder.appending(path: "program-ran", directoryHint: .notDirectory)
@@ -188,12 +172,10 @@ import Testing
         try await state.reach(process)
         let started = try await LeftoverProcesses.lifelineTree(of: process.processIdentifier)
 
-        // Act
         process.closeInput()
         let exit = await process.exited()
         let gone = await ProcessExitWatch.exits(of: started)
 
-        // Assert
         #expect(exit == state.expectedExit)
         #expect(gone == Set(started))
         #expect(started.count == state.expectedProcesses)

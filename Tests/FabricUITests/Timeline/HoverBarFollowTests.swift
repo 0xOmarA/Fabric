@@ -15,7 +15,6 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct HoverBarFollowTests {
     @Test func narrowingTheTranscriptClearsADisplacedBarInTheSameFrame() async throws {
-        // Arrange
         let scene = try await HoverScene.make(direction: .leftToRight, messages: 40)
         let timeline = scene.window.timeline
         let pointer = PointerPath(window: scene.window.window)
@@ -23,11 +22,9 @@ struct HoverBarFollowTests {
         let cell = try scene.cellFrame(.reply)
         let position = CGPoint(x: cell.midX, y: cell.midY)
 
-        // Act
         pointer.move(to: position)
         timeline.pointerSource = { position }
 
-        // Assert
         #expect(!timeline.hoverBar.isHidden)
         let size = timeline.view.frame.size
         timeline.changingPane {
@@ -80,7 +77,6 @@ struct HoverBarFollowTests {
     /// without the pointer moving (as when ↑ selects the message above from the keyboard): the Reply cell, now away from
     /// the pointer, draws no fill.
     @Test func cellFillFollowsThePointerWhenTheBarMovesUnderIt() async throws {
-        // Arrange
         let scene = try await HoverScene.make(direction: .leftToRight)
         let timeline = scene.window.timeline
         let pointer = PointerPath(window: scene.window.window)
@@ -92,13 +88,11 @@ struct HoverBarFollowTests {
         let filledBefore = reply.isHovered
         let upperRow = try #require(scene.row(scene.upper))
 
-        // Act
         timeline.hoverChanged(upperRow, hovering: true)
         scene.window.layout()
         let moved = (bar: timeline.hoveredItem, frame: reply.convert(reply.bounds, to: nil), filled: reply.isHovered)
         await scene.close()
 
-        // Assert
         #expect(filledBefore, "the cell under the pointer draws its fill")
         #expect(moved.bar == scene.upper.id && !moved.frame.contains(onReply), "the bar moved off the pointer: \(moved.frame)")
         #expect(!moved.filled, "the Reply cell away from the pointer draws no fill")
@@ -108,7 +102,6 @@ struct HoverBarFollowTests {
     /// another of the account's devices): the bar over it draws 👀 pressed and the message keeps its hover, with no
     /// pointer move.
     @Test func reactionArrivingForTheHoveredMessageDrawsPressed() async throws {
-        // Arrange
         let scene = try await HoverScene.make(direction: .leftToRight)
         let window = scene.window
         let pointer = PointerPath(window: window.window)
@@ -116,7 +109,6 @@ struct HoverBarFollowTests {
         pointer.move(to: CGPoint(x: upper.midX, y: upper.maxY - 4))
         let before = (state: scene.state(), pressed: scene.pressedEmoji())
 
-        // Act
         try await window.store.sync([
             ListsMessage(
                 "$own", in: try RoomId("!reach:example.org"), from: ListsStore.me, type: "m.reaction",
@@ -129,7 +121,6 @@ struct HoverBarFollowTests {
         let after = (state: scene.state(), pressed: scene.pressedEmoji())
         await scene.close()
 
-        // Assert
         #expect(before.state == scene.hoveredUpper && before.pressed.isEmpty, "\(before)")
         #expect(after.state == scene.hoveredUpper, "\(after.state)")
         #expect(after.pressed == ["👀"], "\(after.pressed)")

@@ -22,7 +22,6 @@ import Testing
     /// Three decodes count three entries and their pixel bytes; an eviction by the cap and a critical purge each move the
     /// census with the cache, which ends back at the baseline with nothing held.
     @Test func decodedCacheCountsItsEntriesAndBytesBackToNothing() async throws {
-        // Arrange
         let images = try (0..<3).map { index in
             try #require(ImageFixtures.image(width: 32, height: 32, shade: index).flatMap { DecodedImage(image: $0) })
         }
@@ -36,14 +35,12 @@ import Testing
         }
         let before = census.snapshot()
 
-        // Act
         for (image, entry) in zip(images, entries) {
             await cache.insert(.still(image), cost: cost, for: entry)
         }
         let full = census.snapshot()
         await cache.purge(.critical)
 
-        // Assert
         #expect(full[Self.decodedEntries] == 2)
         #expect(full[.heldBytes(Self.decodedBytes)] == 2 * cost)
         #expect(census.heldBytes(Self.decodedBytes).peak == 2 * cost)
@@ -52,7 +49,6 @@ import Testing
 
     /// Two committed files count two indexed entries; removing them takes the count back to the baseline.
     @Test func diskCacheCountsItsIndexedFilesUntilTheyAreRemoved() async throws {
-        // Arrange
         let scratch = try TestScratch.newFolder(named: "media")
         let census = ResourceCensus.standalone()
         let cache = DiskMediaCache(directory: scratch.appending(path: "media"), census: census)
@@ -65,12 +61,10 @@ import Testing
         }
         let indexed = census.snapshot()[Self.diskEntries]
 
-        // Act
         for key in keys {
             try await cache.remove(key.digest)
         }
 
-        // Assert
         #expect(indexed == 2)
         #expect(try census.snapshot().difference(from: before).isEmpty)
     }
@@ -78,7 +72,6 @@ import Testing
     /// A commit whose row count cannot be read still succeeds with its file and its row in place, and the census keeps
     /// the rows it counted last: counting never changes what the operation it follows did (CR-W13-70).
     @Test func commitWhoseCountCannotBeReadSucceedsAndKeepsTheLastCount() async throws {
-        // Arrange
         let scratch = try TestScratch.newFolder(named: "media")
         let census = ResourceCensus.standalone()
         let counts = CountReads()
@@ -93,10 +86,8 @@ import Testing
         counts.failFromNowOn()
         try Data(count: 64).write(to: cache.file(for: keys[1].digest))
 
-        // Act
         let committed = try await cache.commit(keys[1].digest, pool: .originals, content: .plainBytes)
 
-        // Assert
         #expect(counted == 1)
         #expect(counts.failures == 1)
         #expect(committed == CachedFile(url: cache.file(for: keys[1].digest), bytes: 64, content: .plainBytes))
@@ -109,7 +100,6 @@ import Testing
     /// (MEDIA-10), and the decryption counts in the repository's census: the ciphertext chunk and its plaintext at the
     /// peak, the destination file while it is written, and nothing once the file is ready.
     @Test func importOfASentPlainFileDecryptsInTheRepositoryCensus() async throws {
-        // Arrange
         let census = ResourceCensus.standalone()
         try await RepositoryHarness.with(census: census) { harness in
             let fixture = try encryptAttachment(Data(repeating: 3, count: 4_096))
@@ -124,12 +114,10 @@ import Testing
                 demand: .automatic)
             let before = census.snapshot()
 
-            // Act
             let subscription = await harness.repository.subscribe(request, for: MediaConsumer())
             let ready = await firstState(of: subscription, where: isReady)
             let after = census.snapshot()
 
-            // Assert
             #expect(ready.map(isReady) == true)
             #expect(harness.transfers.requests.isEmpty)
             #expect(after.peak(of: CensusName("crypto.attachmentChunks")) == 2 * 4_096)

@@ -29,7 +29,6 @@ struct IdentityServerCapabilityTests {
     /// `m.identity_server` on tuwunel. None writes `"base_url": null`, and a server chosen in another client shows.
     @Test func serverSettingsChooseCheckAndTurnOffTheIdentityServerInAccountData() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let (app, identity) = try await scenario.launchAppWithIdentityServer(for: alice, suggested: true)
             _ = try await app.signIn(alice)
@@ -38,7 +37,6 @@ struct IdentityServerCapabilityTests {
             let shown = form.facts.identityServer
             let sentForShowing = identity.requests
 
-            // Act
             await app.perform(.identityServer(.choose(.other)), on: form)
             try await app.settle("the identity server address sheet") { form.identityServerSheet != nil }
             let sheet = form.identityServerSheet
@@ -56,7 +54,6 @@ struct IdentityServerCapabilityTests {
             try await scenario.setAccountData("m.identity_server", to: ["base_url": .string("https://id.capability.test")], of: alice)
             try await app.settle("the server another client chose") { form.facts.identityServer?.current == .server("id.capability.test") }
 
-            // Assert
             #expect(shown?.current == .askWhenNeeded)
             #expect(shown?.suggestion?.server == "id.capability.test")
             #expect(shown?.suggestion?.by == alice.userID.server.hostname)
@@ -77,17 +74,14 @@ struct IdentityServerCapabilityTests {
     /// nothing reaches any identity server.
     @Test func serverSettingsLeaveTheIdentityServerOutWhereTheServerForbidsAddressChanges() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let (app, identity) = try await scenario.launchAppWithIdentityServer(for: alice, suggested: true, threePidChanges: false)
             _ = try await app.signIn(alice)
 
-            // Act
             let form = try await app.openServerSettings()
             let row = try app.session.settings.identityServer
             try await app.settle("the server's facts read") { row.offer != .unknown }
 
-            // Assert
             #expect(row.offer == .notOffered)
             #expect(form.facts.identityServer == nil)
             #expect(identity.requests.isEmpty)
@@ -103,14 +97,12 @@ struct IdentityServerCapabilityTests {
     /// `m.accepted_terms` on tuwunel, and only then is the server used.
     @Test func termsSheetGatesTheIdentityServerUntilTheUserAgrees() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let (app, identity) = try await scenario.launchAppWithIdentityServer(for: alice, policies: [Self.privacy])
             _ = try await app.signIn(alice)
             let form = try await app.openServerSettings()
             try await app.settle("the identity server section") { form.facts.identityServer != nil }
 
-            // Act
             await app.perform(.identityServer(.choose(.other)), on: form)
             await app.perform(.identityServer(.use(identity.base.absoluteString)), on: form)
             try await app.settle("the terms sheet") { form.termsSheet != nil }
@@ -128,7 +120,6 @@ struct IdentityServerCapabilityTests {
             let accepted = try await scenario.accountData("m.accepted_terms", of: alice)
             let chosen = try await scenario.accountData("m.identity_server", of: alice)
 
-            // Assert
             #expect(asked?.server == "id.capability.test")
             #expect(asked?.policies.map(\.name) == ["Privacy Policy"])
             #expect(asked?.policies.map(\.url) == [URL(string: Self.privacy.url)])
@@ -149,7 +140,6 @@ struct IdentityServerCapabilityTests {
     /// at the identity server and in `m.accepted_terms` on tuwunel, and the line goes.
     @Test func acceptTermsInServerSettingsRecordsTheMissingPolicy() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let (app, identity) = try await scenario.launchAppWithIdentityServer(for: alice, policies: [Self.privacy])
             try await scenario.setAccountData("m.identity_server", to: ["base_url": .string("https://id.capability.test")], of: alice)
@@ -158,14 +148,12 @@ struct IdentityServerCapabilityTests {
             try await app.settle("the missing terms") { form.facts.identityServer?.termsMissing == true }
             let sentForShowing = identity.requests
 
-            // Act
             await app.perform(.identityServer(.acceptTerms), on: form)
             try await app.settle("the terms sheet") { form.termsSheet != nil }
             await app.perform(.identityServer(.agreeTerms), on: form)
             try await app.settle("the terms accepted") { form.facts.identityServer?.termsMissing == false }
             let accepted = try await scenario.accountData("m.accepted_terms", of: alice)
 
-            // Assert
             #expect(sentForShowing == ["GET /_matrix/identity/v2/terms"])
             #expect(accepted == ["accepted": [.string(Self.privacy.url)]])
             #expect(identity.accepted[alice.userID.rawValue] == [Self.privacy.url])
@@ -183,7 +171,6 @@ struct IdentityServerCapabilityTests {
     /// own token. Everything else is tuwunel's.
     @Test func addPeopleInvitesByEmailAndTheMembersTabRevokesThePendingInvitation() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let carol = try await scenario.server.registerUser(prefix: "carol")
@@ -194,7 +181,6 @@ struct IdentityServerCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.open(room)
 
-            // Act
             let sheet = try await app.inviteByAddress(["carol@example.org", "newcomer@example.org"])
             let results = if case .finished(let results) = sheet.model.state { results } else { [InviteResult]() }
             let invited = try await scenario.server.membership(of: carol.userID, in: room, as: alice)
@@ -206,7 +192,6 @@ struct IdentityServerCapabilityTests {
             let after = try await app.membersTab { rows in !rows.contains { if case .pendingInvite = $0 { true } else { false } } }
             let stateAfterRevoking = try await scenario.server.state(of: room, as: alice)
 
-            // Assert
             #expect(results.map(\.invitee) == [.email("carol@example.org"), .email("newcomer@example.org")])
             #expect(results.map(\.outcome) == [.invited, .invitedByEmail])
             #expect(invited?.string("membership") == "invite")
@@ -232,7 +217,6 @@ struct IdentityServerCapabilityTests {
     /// `invite_3pid`, so the stand-in plays that member's half (`IdentityServerStandIn`).
     @Test func newRoomInvitesByEmailAtCreation() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let carol = try await scenario.server.registerUser(prefix: "carol")
             try await scenario.setAccountData("m.identity_server", to: ["base_url": .string("https://id.capability.test")], of: alice)
@@ -240,11 +224,9 @@ struct IdentityServerCapabilityTests {
             identity.bind(StandInAddress(medium: "email", address: "carol@example.org"), to: carol.userID.rawValue)
             _ = try await app.signIn(alice)
 
-            // Act
             let room = try await app.createRoomInvitingByAddress(named: "Launch", ["carol@example.org", "newcomer@example.org"])
             let state = try await scenario.server.state(of: room, as: alice)
 
-            // Assert
             #expect(state.member(carol.userID)?.string("membership") == "invite")
             #expect(identity.invitations.map(\.address) == [StandInAddress(medium: "email", address: "newcomer@example.org")])
             #expect(identity.invitations.map(\.room) == [room.rawValue])
@@ -264,7 +246,6 @@ struct IdentityServerCapabilityTests {
     /// requests; the address list is tuwunel's.
     @Test func letPeopleFindMeBindsAndUnbindsAnAddressAtTheIdentityServer() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             try await scenario.giveEmail("alice@example.org", to: alice)
             try await scenario.setAccountData("m.identity_server", to: ["base_url": .string("https://id.capability.test")], of: alice)
@@ -275,7 +256,6 @@ struct IdentityServerCapabilityTests {
             let shown = form.facts.findMe
             let sentForShowing = identity.requests
 
-            // Act
             await app.perform(.findMe("alice@example.org", true), on: form)
             try await app.settle("the confirmation sheet") { form.findMeSheet != nil }
             let sheet = form.findMeSheet
@@ -286,7 +266,6 @@ struct IdentityServerCapabilityTests {
             try await app.settle("the box unchecked") { form.facts.findMe?.boxes["alice@example.org"] == .unchecked }
             let listed = try await scenario.listedAddresses(of: alice)
 
-            // Assert
             #expect(shown?.server == "id.capability.test")
             #expect(shown?.boxes == ["alice@example.org": .unknown])
             #expect(shown?.busy == false)
@@ -304,16 +283,13 @@ struct IdentityServerCapabilityTests {
     /// account behind an answer that allows it gets the pull-down.
     @Test func emailAndPhoneLeaveOutAddWhereTheServerForbidsContactChanges() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let (app, _) = try await scenario.launchAppWithIdentityServer(for: alice, threePidChanges: false)
             _ = try await app.signIn(alice)
 
-            // Act
             let form = try await app.openAccountInformation()
             try await app.settle("the server's facts read") { form.facts.contactChanges != .unknown && form.facts.contacts != .loading }
 
-            // Assert
             #expect(form.facts.contactChanges == .managed)
             #expect(form.facts.removesContacts == false)
             #expect(form.facts.findMe == nil)
@@ -323,16 +299,13 @@ struct IdentityServerCapabilityTests {
     /// The other side of B23-1: where the server allows contact changes, the pull-down is drawn.
     @Test func emailAndPhoneOfferAddWhereTheServerAllowsContactChanges() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let (app, _) = try await scenario.launchAppWithIdentityServer(for: alice)
             _ = try await app.signIn(alice)
 
-            // Act
             let form = try await app.openAccountInformation()
             try await app.settle("the server's facts read") { form.facts.contactChanges != .unknown && form.facts.contacts != .loading }
 
-            // Assert
             #expect(form.facts.contactChanges == .offered)
             #expect(form.facts.addsContacts)
         }
@@ -345,7 +318,6 @@ struct IdentityServerCapabilityTests {
     /// itself walks the account.
     @Test func emailInvitationsAreLeftOutWhereTheServerForbidsContactChanges() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -355,7 +327,6 @@ struct IdentityServerCapabilityTests {
             try await app.open(room)
             let window = try app.window
 
-            // Act
             await app.act { window.openConversationDetails() }
             try await app.settle("the details sheet") { window.details.sheet != nil }
             let details = try #require(window.details.sheet)
@@ -366,7 +337,6 @@ struct IdentityServerCapabilityTests {
             try await app.settle("the identity server read") { row.offer != .unknown }
             let takesEmail = invite.model.addresses != nil
 
-            // Assert
             #expect(takesEmail == false)
             #expect(row.emailInvitations == false)
             #expect(identity.requests.isEmpty)
@@ -378,7 +348,6 @@ struct IdentityServerCapabilityTests {
     /// outranks every level without being listed in `users` (room version 12's creators).
     @Test func membersTabLeavesOutRevokeBelowTheInviteLevel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -392,10 +361,8 @@ struct IdentityServerCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.open(room)
 
-            // Act
             let rows = try await app.membersTab { rows in rows.contains { if case .pendingInvite = $0 { true } else { false } } }
 
-            // Assert
             let shownInvite = rows.lazy.compactMap { row in if case .pendingInvite(let invite) = row { invite } else { nil } }.first
             #expect(shownInvite?.id == "bobsinvite")
             #expect(shownInvite?.revocable == false)

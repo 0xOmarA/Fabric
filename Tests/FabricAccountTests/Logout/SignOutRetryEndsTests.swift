@@ -25,7 +25,6 @@ struct SignOutRetryEndsTests {
     /// minutes, about 290 attempts), on the second about hourly (about 24); at thirty days the journal stops with the "could not end" notice, the pending-logout item is gone, and no
     /// logout is sent afterwards.
     @Test func afterThirtyDaysFabricStopsTryingDestroysTheTokensAndSaysSo() async throws {
-        // Arrange
         let fixture = try await JournalFixture.make(credentials: .legacy)
         let sender = ScriptedSender()
         sender.script(.logout, Self.expired, times: 5_000)
@@ -34,7 +33,6 @@ struct SignOutRetryEndsTests {
         let resuming = fixture.time.activity.root("test.resume") { await journal.resume(fixture.account) }
         await fixture.time.settle()
 
-        // Act
         await fixture.time.advance(by: Self.day)
         let duringTheFirstDay = sender.requests(.logout).count
         await fixture.time.advance(by: Self.day)
@@ -44,7 +42,6 @@ struct SignOutRetryEndsTests {
         let sent = sender.requests(.logout).count
         let notices = try await fixture.logouts.signOutNotices(among: try await fixture.registry.accounts())
 
-        // Assert
         #expect(duringTheFirstDay >= 280 && duringTheFirstDay <= 300, "\(duringTheFirstDay) attempts on the first day")
         #expect(duringTheSecondDay >= 23 && duringTheSecondDay <= 26, "\(duringTheSecondDay) attempts on the second day")
         #expect(progress == .completed(.abandoned(.gaveUp)))
@@ -59,7 +56,6 @@ struct SignOutRetryEndsTests {
     /// at once; when the pause ends the waiting drive finds nothing owed and sends nothing more; Dismiss removes the
     /// notice.
     @Test func stopTryingDestroysTheTokensAtOnceAndTheWaitingDriveSendsNothingMore() async throws {
-        // Arrange
         let fixture = try await JournalFixture.make(credentials: .legacy)
         let sender = ScriptedSender()
         sender.script(.logout, Self.expired, times: 10)
@@ -69,7 +65,6 @@ struct SignOutRetryEndsTests {
         await fixture.time.settle()
         let listedWhileTrying = try await fixture.logouts.signOutNotices(among: try await fixture.registry.accounts()).map(\.kind)
 
-        // Act
         let stopped = await journal.stopTrying(fixture.account)
         let itemAfterStop = fixture.keychain.value(of: fixture.pendingItem)
         let notices = try await fixture.logouts.signOutNotices(among: try await fixture.registry.accounts()).map(\.kind)
@@ -78,7 +73,6 @@ struct SignOutRetryEndsTests {
         try await journal.dismissNotice(fixture.account)
         let afterDismiss = try await fixture.logouts.signOutNotices(among: try await fixture.registry.accounts())
 
-        // Assert
         #expect(listedWhileTrying == [.stillTrying])
         #expect(stopped == .stopped)
         #expect(itemAfterStop == nil)
@@ -91,17 +85,14 @@ struct SignOutRetryEndsTests {
     /// The store's sealing key is gone, so no token can be read: the sign-out completes locally and says once that the
     /// server's session could not be ended, until dismissed; nothing is sent.
     @Test func aSignOutThatCannotEvenTrySaysSo() async throws {
-        // Arrange
         let fixture = try await JournalFixture.make()
         fixture.keychain.removeBehindTheBack(fixture.custody.item)
         let journal = fixture.journal()
         _ = try await journal.beginLogout(fixture.account, consent: fixture.consent)
 
-        // Act
         let progress = await journal.resume(fixture.account)
         let notices = try await fixture.logouts.signOutNotices(among: try await fixture.registry.accounts()).map(\.kind)
 
-        // Assert
         #expect(progress == .completed(.notPossible))
         #expect(notices == [.couldNotTry])
         #expect(fixture.sender.requests.isEmpty)
@@ -111,18 +102,15 @@ struct SignOutRetryEndsTests {
     /// `soft_logout`, nothing here can renew the token, so the journal ends at once with the "cannot be ended from this
     /// Mac" notice instead of trying for a month.
     @Test func anOAuthSessionNothingHereCanEndSaysSoAtOnce() async throws {
-        // Arrange
         let fixture = try await JournalFixture.make(credentials: .oauthWithoutRevocation)
         let sender = ScriptedSender()
         sender.script(.logout, Self.expired, times: 5)
         let journal = fixture.journal(sender: sender)
         _ = try await journal.beginLogout(fixture.account, consent: fixture.consent)
 
-        // Act
         let progress = await journal.resume(fixture.account)
         let notices = try await fixture.logouts.signOutNotices(among: try await fixture.registry.accounts()).map(\.kind)
 
-        // Assert
         #expect(progress == .completed(.abandoned(.notFromThisMac)))
         #expect(notices == [.notFromThisMac])
         #expect(sender.requests(.logout).count == 1)

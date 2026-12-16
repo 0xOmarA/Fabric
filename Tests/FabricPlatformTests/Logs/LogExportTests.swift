@@ -18,7 +18,6 @@ struct LogExportTests {
     /// as one export per process that the merge then joins: every file holds each process's lines with that
     /// process's pid, the merge holds all ten in timestamp order, and no line holds a secret, only its replacement.
     @Test func exportedEntriesOfBothProcessesAreMergedInOrderWithSecretsReplaced() async throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "export")
         let parent = LogExportSamples.entries(marker: LogExportSamples.parentMarker, pid: 101, firstSecond: 0)
         let child = LogExportSamples.entries(marker: LogExportSamples.childMarker, pid: 202, firstSecond: 1)
@@ -28,7 +27,6 @@ struct LogExportTests {
         let allFile = folder.appending(path: "all.log")
         let mergedFile = folder.appending(path: "merged.log")
 
-        // Act
         let parentSummary = try LogExportFile.write(parent, scope: .thisProcess, to: parentFile)
         let childSummary = try LogExportFile.write(child, scope: .thisProcess, to: childFile)
         let all = try LogExportFile.write(interleaved, scope: .allProcesses, to: allFile)
@@ -36,7 +34,6 @@ struct LogExportTests {
         let mergedLines = try LogExportSamples.lines(of: mergedFile)
         let allLines = try LogExportSamples.lines(of: allFile)
 
-        // Assert
         #expect(parentSummary == LogExportSummary(scope: .thisProcess, entries: LogExportSamples.linesPerProcess))
         #expect(childSummary == LogExportSummary(scope: .thisProcess, entries: LogExportSamples.linesPerProcess))
         #expect(all == LogExportSummary(scope: .allProcesses, entries: 2 * LogExportSamples.linesPerProcess))
@@ -56,17 +53,14 @@ struct LogExportTests {
     /// A message with a tab, line breaks and a backslash stays one line: each is written as its escape, and the
     /// level is written by name.
     @Test func exportedMessageStaysOneLineWithItsControlCharactersEscaped() throws {
-        // Arrange
         let file = try TestScratch.newFolder(named: "escape").appending(path: "escaped.log")
         let entry = LogExportEntry(
             date: Date(timeIntervalSince1970: 1_791_000_000), processIdentifier: 7, process: "Fab\tric", category: "net\nwork",
             level: .fault, message: "a\tb\nc\r\nd\\e")
 
-        // Act
         let summary = try LogExportFile.write([entry], scope: .thisProcess, to: file)
         let text = try String(contentsOf: file, encoding: .utf8)
 
-        // Assert
         #expect(summary == LogExportSummary(scope: .thisProcess, entries: 1))
         #expect(text == "2026-10-03T04:00:00.000Z\t7\tFab\\tric\tnet\\nwork\tfault\ta\\tb\\nc\\r\\nd\\\\e\n")
     }
@@ -76,13 +70,11 @@ struct LogExportTests {
     /// conversion) are the only ones alive while an entry is made, and none is left once the export returns. Sources
     /// the conversion makes no entry of are skipped and not counted.
     @Test func eachSourceIsTakenAndMadeIntoItsEntryInsideAPoolOfItsOwn() throws {
-        // Arrange
         let file = try TestScratch.newFolder(named: "pool").appending(path: "pooled.log")
         let live = LiveObjects()
         let sources = AutoreleasingSources(live: live, count: 6)
         var liveWhileMaking: [Int] = []
 
-        // Act
         let summary = try LogExportFile.write(sources, scope: .thisProcess, to: file) { index in
             live.autoreleaseOne()
             liveWhileMaking.append(live.count)
@@ -95,7 +87,6 @@ struct LogExportTests {
         let liveAfterExport = live.count
         let lines = try LogExportSamples.lines(of: file)
 
-        // Assert
         #expect(liveWhileMaking == Array(repeating: 2, count: 6))
         #expect(liveAfterExport == 0)
         #expect(summary == LogExportSummary(scope: .thisProcess, entries: 4))
@@ -106,13 +97,11 @@ struct LogExportTests {
     /// entry, an entry's place in the period after it, never less than an earlier entry's (a late entry of another
     /// process does not move the bar back), and clamped to the period at both ends.
     @Test func theReachIsTheShareOfThePeriodReadAndNeverGoesBack() {
-        // Arrange
         let start = Date(timeIntervalSince1970: 1_000)
         let end = start.addingTimeInterval(200)
         let reach = LogExportReach()
         var shares: [Double?] = [reach.share]
 
-        // Act
         for offset in [50.0, 20.0, 150.0, 400.0] {
             reach.reached(start.addingTimeInterval(offset), from: start, to: end)
             shares.append(reach.share)
@@ -120,7 +109,6 @@ struct LogExportTests {
         let early = LogExportReach()
         early.reached(start.addingTimeInterval(-30), from: start, to: end)
 
-        // Assert
         #expect(shares == [nil, 0.25, 0.25, 0.75, 1])
         #expect(early.share == 0)
     }
@@ -129,17 +117,14 @@ struct LogExportTests {
     /// subsystem, not one differing in case, not an entry without one, and quotes and format specifiers in the
     /// subsystem are matched as text, not read as predicate syntax.
     @Test func storeQueryKeepsOnlyEntriesOfExactlyTheExportersSubsystem() {
-        // Arrange
         let predicate = OSLogExporter(subsystem: "org.fabric.test'it %@").predicate(.thisProcess)
         let candidates: [[String: String]] = [
             ["subsystem": "org.fabric.test'it %@"], ["subsystem": "org.fabric.test'it %@.agent"], ["subsystem": "org.fabric.test'it"],
             ["subsystem": "ORG.FABRIC.TEST'IT %@"], ["subsystem": ""], ["category": "org.fabric.test'it %@"],
         ]
 
-        // Act
         let kept = candidates.map { predicate.evaluate(with: $0) }
 
-        // Assert
         #expect(kept == [true, false, false, false, false, false])
     }
 
@@ -147,7 +132,6 @@ struct LogExportTests {
     /// its subsystem with every test executable on the Mac, whose entries outnumbered a test copy's by a thousand to one.
     /// An export of this process keeps every process name, since its store holds no other process.
     @Test func everyProcessQueryKeepsOnlyTheBundlesProcesses() {
-        // Arrange
         let exporter = OSLogExporter(subsystem: "org.fabric.test", processes: ["Fabric", "fabric-mcp"])
         let candidates: [[String: String]] = [
             ["subsystem": "org.fabric.test", "process": "Fabric"], ["subsystem": "org.fabric.test", "process": "fabric-mcp"],
@@ -155,12 +139,10 @@ struct LogExportTests {
             ["subsystem": "org.fabric.other", "process": "Fabric"],
         ]
 
-        // Act
         let every = candidates.map { exporter.predicate(.allProcesses).evaluate(with: $0) }
         let own = candidates.map { exporter.predicate(.thisProcess).evaluate(with: $0) }
         let defaults = OSLogExporter.bundleProcesses
 
-        // Assert
         #expect(every == [true, true, false, false, false])
         #expect(own == [true, true, true, true, false])
         #expect(defaults == [ProcessInfo.processInfo.processName, "fabric-mcp"])
@@ -169,7 +151,6 @@ struct LogExportTests {
     /// The scan replaces what it replaced before its fast path, over lines holding each shape, shapes next to each other
     /// and near misses: a 31-character run, 14 commas, `Es` with too few characters after it.
     @Test func scannerFastPathKeepsEveryReplacement() {
-        // Arrange
         let token = "Ab3" + String(repeating: "x", count: 29)
         let lines = [
             "plain line, nothing here", "token \(token) end", "short Ab3\(String(repeating: "x", count: 28)) end",
@@ -178,10 +159,8 @@ struct LogExportTests {
             "Es1 only", "two \(token)/syt_q and [\((1...20).map { _ in "7" }.joined(separator: ", "))]",
         ]
 
-        // Act
         let redacted = lines.map(LogExportSecretScanner.redact)
 
-        // Assert
         #expect(redacted[0] == lines[0])
         #expect(redacted[1] == "token <redacted token> end")
         #expect(redacted[2] == lines[2])
@@ -196,14 +175,11 @@ struct LogExportTests {
     /// Every level the unified log names maps to the export's level of that name, and a level this SDK does not name
     /// keeps its raw value, written as `level<raw>`.
     @Test func everyStoreLevelKeepsItsNameAndAnUnnamedOneItsRawValue() throws {
-        // Arrange
         let unnamed = try #require(OSLogEntryLog.Level(rawValue: 99))
         let levels: [OSLogEntryLog.Level] = [.undefined, .debug, .info, .notice, .error, .fault, unnamed]
 
-        // Act
         let mapped = levels.map(LogExportLevel.init)
 
-        // Assert
         #expect(mapped == [.undefined, .debug, .info, .notice, .error, .fault, .other(99)])
         #expect(mapped.map(\.name) == ["undefined", "debug", "info", "notice", "error", "fault", "level99"])
     }
@@ -211,7 +187,6 @@ struct LogExportTests {
     /// The merge keeps each input's order and orders lines by their timestamp field, the first input first on equal
     /// timestamps.
     @Test func mergeOrdersByTimestampAndKeepsInputOrderOnTies() async throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "merge")
         let first = folder.appending(path: "first.log")
         let second = folder.appending(path: "second.log")
@@ -220,11 +195,9 @@ struct LogExportTests {
         try "2026-10-07T10:00:01.000Z\t2\tb\n2026-10-07T10:00:02.000Z\t2\td\n".write(to: second, atomically: true, encoding: .utf8)
         let destination = folder.appending(path: "merged.log")
 
-        // Act
         let count = try await LogExportMerge.merge([first, second], into: destination)
         let merged = try String(contentsOf: destination, encoding: .utf8)
 
-        // Assert
         #expect(count == 5)
         #expect(
             merged
@@ -237,7 +210,6 @@ struct LogExportTests {
     /// numbers (a store ID or key check reflected by `String(describing:)`), and keeps Fabric's own identifiers:
     /// lower-case hex keys, hash-masked values, ordinary words and short lists of numbers.
     @Test func scannerReplacesSecretShapesAndKeepsFabricIdentifiers() {
-        // Arrange
         let grouped = stride(from: 0, to: 48, by: 4).map { LogExportSamples.recoveryKey.dropFirst($0).prefix(4) }.joined(separator: " ")
         let texts = [
             "key " + LogExportSamples.recoveryKey, "key " + grouped, "header syt_YWxpY2U_aBcDeFgHiJkLmNoPqRsT_0a1B2c", "bare " + LogExportSamples.token,
@@ -247,10 +219,8 @@ struct LogExportTests {
             "counts 1, 2, 3 and versions [0, 0, 0, 0, 0, 0, 0, 7]",
         ]
 
-        // Act
         let redacted = texts.map(LogExportSecretScanner.redact)
 
-        // Assert
         #expect(
             redacted == [
                 "key <redacted recovery key>", "key <redacted recovery key>", "header <redacted token>", "bare <redacted token>",

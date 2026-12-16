@@ -15,12 +15,10 @@ struct LeftOutShortOfLiveEndTests {
     /// After paging back past the newer messages, the older window ends amid hidden joins. Those joins never
     /// stand in for the room's live end when deciding which event the reader has reached.
     @Test func aWindowShortOfTheLiveEndNamesNoLeftOutEvent() async throws {
-        // Arrange
         let (store, window, model) = try await WindowEdgeRowTests.open()
         var problems = await WindowEdgeRowTests.readUpToTheOlderRow(window, model)
         let atNewest = Self.leftOut(of: model)
 
-        // Act
         try await WindowEdgeRowTests.moveBehindTheCap(window, model)
         problems += await window.settle(model).problems
         let rows = window.timeline.displayed.map(\.id)
@@ -29,7 +27,6 @@ struct LeftOutShortOfLiveEndTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(problems.isEmpty, "\(problems)")
         #expect(rows.last == .windowEdge(.newer))
         #expect(!reachesLiveEnd)

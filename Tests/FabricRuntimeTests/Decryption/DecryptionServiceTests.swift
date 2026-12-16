@@ -16,7 +16,6 @@ struct DecryptionServiceTests {
     /// EI 1.22: undecryptable events of one session open one key request (and one `e2ee.requestKey` intent);
     /// when the key arrives the request is fulfilled and the waiting events decrypt in that transaction.
     @Test func undecryptableEventsOpenOneKeyRequestThatTheKeyFulfils() async throws {
-        // Arrange
         let unit = try await KeySharingTests.ownDevices()
         let bob = try UserId("@bob:fabric.test")
         let initial = try Megolm.newOutbound()
@@ -24,13 +23,11 @@ struct DecryptionServiceTests {
         let refs = try await unit.events(["$a:fabric.test", "$b:fabric.test"], from: bob, session: &session)
         let id = try MegolmSessionIdText.of(initial)
 
-        // Act
         let first = try await unit.decrypt(refs)
         let opened = try await unit.read { txn throws(StoreFailure) in try KeyRequestStore.request(for: id, in: txn) }
         let delivery = try await unit.deliver(initial, creator: try UnitCreator.of(bob), provenance: .backup(try BackupVersion("1")))
         let after = try await unit.read { txn throws(StoreFailure) in try KeyRequestStore.request(for: id, in: txn) }
 
-        // Assert
         #expect(first.undecryptable == [.keyNotYetReceived: 2])
         #expect(try await unit.unit.intents(of: RequestKeyKind.id) == 1)
         guard case .found(let request) = opened, case .found(let fulfilled) = after else {
@@ -46,7 +43,6 @@ struct DecryptionServiceTests {
     /// EI 1.22: a request already sent owes a cancellation when its key arrives: the row is `cancelling` and the paced
     /// cancellation pass (`KeyCancellationJob`) is marked; nothing goes out in the transaction the key arrives in.
     @Test func sentKeyRequestIsCancelledWhenTheKeyArrives() async throws {
-        // Arrange
         let unit = try await KeySharingTests.ownDevices()
         let bob = try UserId("@bob:fabric.test")
         let initial = try Megolm.newOutbound()
@@ -57,10 +53,8 @@ struct DecryptionServiceTests {
         try await unit.write { txn throws(StoreFailure) in try KeyRequestStore.setState(.sent, of: id, in: &txn) }
         let before = try await unit.unit.intents(of: SendToDeviceKind.id)
 
-        // Act
         _ = try await unit.deliver(initial, creator: try UnitCreator.of(bob), provenance: .backup(try BackupVersion("1")))
 
-        // Assert
         #expect(try await unit.unit.intents(of: SendToDeviceKind.id) == before)
         let request = try await unit.read { txn throws(StoreFailure) in try KeyRequestStore.request(for: id, in: txn) }
         let pass = try await unit.read { txn throws(StoreFailure) in try JobMarks.next(job: KeyCancellationJob.name, limit: 1, in: txn) }
@@ -79,7 +73,6 @@ struct DecryptionServiceTests {
     /// notices" line, so only the lines of this test's own task count: it runs in a crash world of its own, which every
     /// line it writes carries as its origin.
     @Test func toDeviceBatchWithNothingToCountWritesNoLine() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make()
         let bob = try UserId("@bob:fabric.test")
         let creator = try UnitCreator.of(bob)
@@ -89,7 +82,6 @@ struct DecryptionServiceTests {
         let zeros = "to-device batch: 0 decrypted, 0 duplicates, 0 undecryptable, 0 discarded, 0 plaintext, 0 room keys, 0 forwarded keys, 0 withheld notices"
         let own = CrashScope(world: try TestScratch.newFolder(named: "to-device-lines"))
 
-        // Act
         let lines = try await LogTap.listen { tap in
             try await CrashPoints.withScope(own) {
                 _ = try await Self.applyToDevice([], in: unit)
@@ -99,7 +91,6 @@ struct DecryptionServiceTests {
                 .map(\.text)
         }
 
-        // Assert
         #expect(!lines.contains(zeros))
         #expect(lines.contains { $0.hasSuffix(", 2 withheld notices") })
     }
@@ -110,7 +101,6 @@ struct DecryptionServiceTests {
     /// a code of the sender's own making is recorded and names the reason of the waiting event, and no emission,
     /// private values included, holds its text: the line says `unknown`.
     @Test func withheldCodeOfTheSendersMakingIsNeverLogged() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make()
         let bob = try UserId("@bob:fabric.test")
         let creator = try UnitCreator.of(bob)
@@ -125,14 +115,12 @@ struct DecryptionServiceTests {
             Self.withheld(session: try MegolmSessionIdText.of(made), room: unit.room, sender: creator, from: bob, code: chosen),
         ]
 
-        // Act
         let lines = try await LogTap.listen { tap in
             _ = try await Self.applyToDevice(notices, in: unit)
             return tap.records.filter { $0.category == .crypto && $0.text.hasPrefix("withheld notice ") }
         }
         let holding = lines.filter { $0.text.contains(chosen) || $0.publicText.contains(chosen) }
 
-        // Assert
         #expect(try await unit.reason(of: waiting[0]) == .withheld(.unknown(chosen)))
         #expect(lines.contains { $0.publicText.hasPrefix("withheld notice m.unverified recorded;") })
         #expect(lines.contains { $0.publicText.hasPrefix("withheld notice unknown recorded; 1 waiting events") })
@@ -143,7 +131,6 @@ struct DecryptionServiceTests {
     /// C90, C41: redacting an event deletes its plaintext and keeps its index use, so another event replaying
     /// that index is still `duplicateIndex`.
     @Test func redactionDeletesPlaintextAndKeepsTheReplayGuard() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make()
         let bob = try UserId("@bob:fabric.test")
         let initial = try Megolm.newOutbound()
@@ -155,11 +142,9 @@ struct DecryptionServiceTests {
         let decryption = unit.decryption
         let room = unit.room
 
-        // Act
         try await unit.write { txn throws(StoreFailure) in try decryption.eventRedacted(refs[0].nid, room: room, event: refs[0].id, in: &txn) }
         let replayed = try await unit.decrypt([replay])
 
-        // Assert
         guard case .noRecord = try await unit.read(refs[0]) else {
             Issue.record("the redacted event still has a record")
             return
@@ -170,7 +155,6 @@ struct DecryptionServiceTests {
 
     /// Forgetting an event releases its plaintext and replay index. The shared session survives.
     @Test func forgettingOneEventReleasesItsIndexUseAndKeepsTheSession() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make()
         let bob = try UserId("@bob:fabric.test")
         let initial = try Megolm.newOutbound()
@@ -181,13 +165,11 @@ struct DecryptionServiceTests {
         let before = try await Self.indexUses(in: unit)
         let decryption = unit.decryption
 
-        // Act
         try await unit.write { txn throws(StoreFailure) in try decryption.eventsForgotten([refs[0].nid], in: &txn) }
         let afterForget = try await Self.indexUses(in: unit)
         let forgotten = try await unit.read(refs[0])
         let repeated = try await unit.decrypt([refs[0]])
 
-        // Assert
         #expect(before == 2)
         #expect(afterForget == 1)
         guard case .noRecord = forgotten else {
@@ -200,7 +182,6 @@ struct DecryptionServiceTests {
 
     /// A session bound to another sender is refused even if its creator is cross-signed.
     @Test func otherUsersSessionIsRefusedEvenFromTheirCrossSignedDevice() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make()
         let bridge = try UserId("@bridge:fabric.test")
         let carol = try UserId("@carol:fabric.test")
@@ -213,12 +194,10 @@ struct DecryptionServiceTests {
         let refs = try await unit.events(["$before:fabric.test", "$after:fabric.test"], from: carol, session: &session)
         _ = try await unit.deliver(initial, creator: creator, provenance: .backup(try BackupVersion("1")))
 
-        // Act
         let unsigned = try await unit.decrypt([refs[0]])
         try await unit.write { txn throws(StoreFailure) in try identity.install([device], in: &txn) }
         let signed = try await unit.decrypt([refs[1]])
 
-        // Assert
         #expect(unsigned.undecryptable == [.invalid(.senderMismatch): 1])
         #expect(signed.undecryptable == [.invalid(.senderMismatch): 1])
     }
@@ -226,7 +205,6 @@ struct DecryptionServiceTests {
     /// EI 1.20: every delivery runs the waiting lookup, also one that changes nothing: an event DC could not hand
     /// back when the session first arrived decrypts when an identical copy arrives later.
     @Test func unchangedCopyStillDecryptsWaitingEvents() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make()
         let bob = try UserId("@bob:fabric.test")
         let creator = try UnitCreator.of(bob)
@@ -242,7 +220,6 @@ struct DecryptionServiceTests {
         let room = unit.room
         let version = try BackupVersion("1")
 
-        // Act
         let first = try await unit.write { txn throws(StoreFailure) in
             let sender = InboundSender(curve: creator.curve, user: try txn.intern(bob), claimedEd25519: creator.ed25519)
             return try blind.decryption.deliver(
@@ -251,7 +228,6 @@ struct DecryptionServiceTests {
         }
         let second = try await unit.deliver(initial, creator: creator, provenance: .backup(try BackupVersion("1")))
 
-        // Assert
         #expect(first.stored == 1)
         #expect(first.lateKeys.attempted == 0)
         #expect(second.unchanged == 1)
@@ -266,7 +242,6 @@ struct DecryptionServiceTests {
     /// applying a `/keys/query` answer that does not list the device keeps it pending, and the answer that lists
     /// it upgrades the session's provenance and every decrypted event's recorded sender to the device.
     @Test func pendingEvidenceIsUpgradedWhenTheDeviceListArrives() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make()
         let bob = try UserId("@bob:fabric.test")
         let phone = try DeviceId("PHONE")
@@ -286,7 +261,6 @@ struct DecryptionServiceTests {
         let tracker = DeviceTracker(creator: unit.creator)
         try await unit.write { txn throws(StoreFailure) in _ = try tracker.track([bob], in: &txn) }
 
-        // Act
         let summaries = try await unit.write { txn throws(StoreFailure) in
             let first = try DeviceQueryApplication.apply(empty, to: try TrackedUserStore.pendingQueries(limit: 10, in: txn), validation: .never, in: &txn)
             _ = try tracker.markDirty([bob], in: &txn)
@@ -294,7 +268,6 @@ struct DecryptionServiceTests {
             return [first, second]
         }
 
-        // Assert
         #expect(summaries.map(\.upgradedEvidence) == [0, 1])
         guard case .decrypted(let decrypted) = try await unit.read(refs[0]) else {
             Issue.record("the event is not decrypted")

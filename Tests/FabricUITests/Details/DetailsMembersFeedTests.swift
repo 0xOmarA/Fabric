@@ -19,7 +19,6 @@ struct DetailsMembersFeedTests {
     /// A first read retains the known count and uses the distinct pending and failed presentations (C-31).
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func memberReadPreservesTheKnownCountAndOffersOnlyRecoverableRetry(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let facts = DetailsMemberFacts(own: Self.me, canInvite: true, capabilities: try Self.capabilities(users: [:]), knownJoined: 4)
         let waiting = DetailsMembersFeed.rows(of: .loading, facts: facts)
         let pending = DetailsMembersFeed.rows(of: .loading, facts: facts, showSkeleton: true)
@@ -28,7 +27,6 @@ struct DetailsMembersFeedTests {
         let view = DetailsMembersView { _ in }
         let size = CGSize(width: 580, height: 400)
 
-        // Act
         view.show(pending)
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in view })
         let skeleton = view.loadingRow
@@ -37,7 +35,6 @@ struct DetailsMembersFeedTests {
         let retry = view.readFailure?.retry
         view.show(fatal)
 
-        // Assert
         #expect([waiting, pending, failed, fatal].allSatisfy { $0.count == 4 && $0.partial })
         #expect(waiting.feedback == .none && pending.feedback == .loading)
         #expect(skeleton?.shapes.count == 3 && bitmap.pixelsHigh == 800)
@@ -50,13 +47,11 @@ struct DetailsMembersFeedTests {
     /// with Try Again when reading again may help and without it when it cannot (C-31: the sentence a person sees, which no
     /// copy can be made to show from outside). Mistake: the notice drawn with no sentence or another tab's words.
     @Test func aFailedMemberReadSaysItsSentence() throws {
-        // Arrange
         let facts = DetailsMemberFacts(own: Self.me, canInvite: true, capabilities: try Self.capabilities(users: [:]), knownJoined: 4)
         let view = DetailsMembersView { _ in }
         var retried = 0
         view.onRetry = { retried += 1 }
 
-        // Act
         view.show(DetailsMembersFeed.rows(of: .failed(.busy), facts: facts))
         view.layoutSubtreeIfNeeded()
         let transient = (view.readFailure?.sentence.stringValue, view.readFailure?.retry?.title)
@@ -65,7 +60,6 @@ struct DetailsMembersFeedTests {
         view.layoutSubtreeIfNeeded()
         let lasting = (view.readFailure?.sentence.stringValue, view.readFailure?.retry)
 
-        // Assert
         #expect(transient.0 == L10n.detailsMembersReadFailed() && transient.0?.isEmpty == false)
         #expect(transient.1 == L10n.detailsTryAgain())
         #expect(retried == 1)
@@ -115,7 +109,6 @@ struct DetailsMembersFeedTests {
     /// then the rest, each rank in the list's order; "Admin" and "Moderator" trailing, nothing for a member; "(you)"
     /// on the user's own row; a member event's avatar as the row's photo.
     @Test func membersFeedGroupsRanksAndNamesTheRoles() throws {
-        // Arrange
         let facts = DetailsMemberFacts(own: Self.me, canInvite: true, capabilities: try Self.capabilities(users: ["@dan:example.org": 100, "@eve:example.org": 50]))
         let when = ServerInstant(milliseconds: 1_700_000_000_000)
         let request = MemberListItem(
@@ -127,12 +120,10 @@ struct DetailsMembersFeedTests {
                 try Self.item("Me", .join), try Self.item("Ivy", .invite),
             ], knocking: [request])
 
-        // Act
         let rows = DetailsMembersFeed.rows(of: content, facts: facts, requestTime: { $0 == when ? "4:25 PM" : "Unexpected time" })
         let asked = rows.groups.first { $0.kind == .askedToJoin }?.members.first
         let joined = rows.groups.first { $0.kind == .joined }?.members ?? []
 
-        // Assert
         #expect(asked?.request?.reason == "I'd like to help with the release." && asked?.request?.time == "4:25 PM")
         #expect(rows.groups.map(\.kind) == [.askedToJoin, .joined, .invited])
         #expect(rows.groups.map { $0.members.map(\.name) } == [["Kim"], ["Dan", "Eve", "Ben", "Me"], ["Ivy"]])
@@ -148,18 +139,15 @@ struct DetailsMembersFeedTests {
     /// C-112: a request whose member event carries no display name keeps the short name every row of the app gives such a
     /// person, and says whose request it is with the full user ID beside it; a named request carries no ID.
     @Test func aRequestWithoutADisplayNameShowsItsUserID() throws {
-        // Arrange
         let facts = DetailsMemberFacts(own: Self.me, canInvite: true, capabilities: try Self.capabilities(users: [:]))
         let sam = try UserId("@sam:example.org")
         let unnamed = MemberListItem(id: sam, membership: .knock, label: .userId(sam), avatar: .none, requestedAt: nil, requestReason: UserText("Taking over."))
         let kim = MemberListItem(id: try UserId("@kim:example.org"), membership: .knock, label: .named(UserText("Kim")), avatar: .none, requestedAt: nil, requestReason: nil)
         let content = Self.output([try Self.item("Me", .join)], knocking: [unnamed, kim])
 
-        // Act
         let rows = DetailsMembersFeed.rows(of: content, facts: facts, requestTime: { _ in "" })
         let asked = rows.groups.first { $0.kind == .askedToJoin }?.members ?? []
 
-        // Assert
         #expect(asked.map(\.aside) == ["@sam:example.org", nil], "\(asked.map(\.name)) \(asked.map(\.aside))")
     }
 
@@ -168,19 +156,16 @@ struct DetailsMembersFeedTests {
     /// each row names the person's devices they have not verified where the role words would be; once everyone is
     /// listed again, the rows keep the devices for VoiceOver and show their role words.
     @Test func onlyThePeopleWithUnverifiedDevicesAreListedUnderTheFilterLine() throws {
-        // Arrange
         let facts = DetailsMemberFacts(own: Self.me, canInvite: true, capabilities: try Self.capabilities(users: [:]))
         let content = Self.output(
             [try Self.item("Ben", .join), try Self.item("Dan", .join), try Self.item("Me", .join), try Self.item("Ivy", .invite)],
             present: .counted(300), more: .available)
         let only: Set<UserId> = [try UserId("@ben:example.org"), try UserId("@ivy:example.org")]
 
-        // Act
         let devices: [UserId: [String]] = [try UserId("@ben:example.org"): ["Ben's phone"], try UserId("@ivy:example.org"): ["iPad", "PHONE"]]
         let filtered = DetailsMembersFeed.rows(of: content, facts: facts, withoutKeys: { devices[$0] ?? [] }, only: only)
         let everyone = DetailsMembersFeed.rows(of: content, facts: facts, withoutKeys: { devices[$0] ?? [] })
 
-        // Assert
         #expect(filtered.rows.first == .filterLine)
         #expect(filtered.groups.map(\.kind) == [.joined, .invited])
         #expect(filtered.groups.map { $0.members.map(\.name) } == [["Ben"], ["Ivy"]])
@@ -198,14 +183,12 @@ struct DetailsMembersFeedTests {
     /// everyone (262) and heads each group with its whole count; the Invited group waits for its rows, and the content
     /// says more follow.
     @Test func membersTabCountsEveryGroupInFullWhilePaged() throws {
-        // Arrange
         let facts = DetailsMemberFacts(own: Self.me, canInvite: false, capabilities: try Self.capabilities(users: [:]))
         let page = try (0..<200).map { try Self.item("M\(1_000 + $0)", .join) }
         let content = Self.output(
             page, knocking: [try Self.item("Kim", .knock), try Self.item("Lee", .knock)], present: .counted(260), invited: 10, knocks: 2,
             more: .available)
 
-        // Act
         let rows = DetailsMembersFeed.rows(of: content, facts: facts)
         let headers: [String] = rows.rows.compactMap { row in
             guard case .header(let kind, let count) = row else {
@@ -214,7 +197,6 @@ struct DetailsMembersFeedTests {
             return "\(kind) \(count)"
         }
 
-        // Assert
         #expect(rows.count == 262)
         #expect(rows.requests == 2)
         #expect(headers == ["askedToJoin 2", "joined 250"])
@@ -226,7 +208,6 @@ struct DetailsMembersFeedTests {
     /// admins first, though the page never reached them; the led members are those the power levels name at 50 or more
     /// and the creators, admins and creators first.
     @Test func adminsBeyondTheLoadedPageLeadTheJoinedGroup() throws {
-        // Arrange
         let facts = DetailsMemberFacts(
             own: Self.me, canInvite: false, capabilities: try Self.capabilities(users: ["@zed:example.org": 100, "@yan:example.org": 50, "@bob:example.org": 0]))
         let page = try (0..<3).map { try Self.item("M\(1_000 + $0)", .join) }
@@ -240,12 +221,10 @@ struct DetailsMembersFeedTests {
                 items: output.items, diff: output.diff, coverage: output.coverage, present: output.present, more: output.more, pendingInvites: output.pendingInvites,
                 leading: led))
 
-        // Act
         let rows = DetailsMembersFeed.rows(of: content, facts: facts)
         let joined = rows.groups.first { $0.kind == .joined }?.members.map(\.name) ?? []
         let privileged = DetailsMembersFeed.privileged(facts)
 
-        // Assert
         #expect(joined == ["Zed", "Yan", "M1000", "M1001", "M1002"])
         #expect(privileged == [try UserId("@zed:example.org"), try UserId("@yan:example.org")])
     }

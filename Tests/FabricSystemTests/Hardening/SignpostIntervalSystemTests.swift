@@ -20,11 +20,9 @@ struct SignpostIntervalSystemTests {
     @Test func syncStoreAndDecryptionIntervalsAreBegunAndEndedWhereTheirWorkRuns() async throws {
         let records = try await SignpostTap.listen { tap in
             try await HostRig.with(named: "signposts") { rig in
-                // Arrange
                 let catchUp = try await CatchUpRig.make(in: rig, role: .app)
                 let room = try await RigEncryptedRoom.make(catchUp)
 
-                // Act
                 _ = try await catchUp.bob.send(text: "signposted-message", in: room)
                 try await catchUp.settlePresented()
                 _ = try await catchUp.owner.submitText("signposted-reply", to: room, account: catchUp.account.key)
@@ -46,7 +44,6 @@ struct SignpostIntervalSystemTests {
             .cryptoMegolmBatch, .cryptoOlm, .cryptoKeyShare,
         ]
 
-        // Assert
         #expect(named.subtracting(begun).isEmpty, "never begun: \(named.subtracting(begun).map(\.name))")
         #expect(named.subtracting(ended).isEmpty, "never ended: \(named.subtracting(ended).map(\.name))")
     }

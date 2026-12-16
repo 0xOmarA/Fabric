@@ -25,7 +25,6 @@ struct TimelineActionsTests {
     /// Up in an empty composer offers the newest own message for editing, not another member's later one, with the
     /// mentions it already makes (so an edit from Up pings only the users it adds).
     @Test func upInAnEmptyComposerOffersTheNewestOwnMessage() async throws {
-        // Arrange
         let messages = [
             Self.own("$own1:fabric.test", body: "first", at: 1_700_000_100_000),
             Self.ownMentioningAlice("$own2:fabric.test", body: "second", at: 1_700_000_101_000),
@@ -35,11 +34,9 @@ struct TimelineActionsTests {
         try await open.showRoomWithRows(open.rooms[0])
         let composer = try #require(open.window.pane.composer)
 
-        // Act
         let lookup = open.window.pane.composerLastOwnMessage(composer)
         await open.close()
 
-        // Assert
         guard case .message(let message) = lookup else {
             Issue.record("no own message was offered")
             return
@@ -50,20 +47,17 @@ struct TimelineActionsTests {
 
     /// Copy puts the message's text on the pasteboard.
     @Test func copyPutsTheMessageTextOnThePasteboard() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showRoomWithRows(open.rooms[0])
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("fabric-test-\(UUID().uuidString)"))
         open.window.pane.pasteboard = pasteboard
         let row = try #require(open.window.timeline.displayed.first { if case .message = $0.content { true } else { false } })
 
-        // Act
         open.window.pane.perform(.copy, on: row, in: open.timelineKey)
         let copied = pasteboard.string(forType: .string)
         pasteboard.releaseGlobally()
         await open.close()
 
-        // Assert
         #expect(copied == "message 0")
     }
 
@@ -72,16 +66,13 @@ struct TimelineActionsTests {
     /// while Reply stays.
     @Test(arguments: [(#"{"events":{"m.room.redaction":50}}"#, false), (#"{"events":{"m.room.redaction":0}}"#, true)])
     func deleteOnAnOwnMessageFollowsTheRedactionEventLevel(_ levels: String, offered: Bool) async throws {
-        // Arrange
         let power = SceneState(type: "m.room.power_levels", content: levels)
         let open = try await OpenWindow.launch(rooms: 1, extra: [Self.own("$own:fabric.test", body: "mine")], state: [0: [power]])
         try await open.showRoomWithRows(open.rooms[0])
 
-        // Act
         let actions = open.rowActions { Self.isOwnMessage($0) }
         await open.close()
 
-        // Assert
         #expect(actions.contains(TimelineRowAction.delete.title) == offered)
         #expect(actions.contains(TimelineRowAction.reply.title))
     }
@@ -96,7 +87,6 @@ struct TimelineActionsTests {
         PowerChange(stored: #"{"events":{"m.room.redaction":50}}"#, synced: #"{"events":{"m.room.redaction":0}}"#, offeredBefore: false),
     ])
     func deleteOnAShownOwnMessageFollowsAPowerLevelsChange(_ change: PowerChange) async throws {
-        // Arrange
         let power = SceneState(type: "m.room.power_levels", content: change.stored)
         let open = try await OpenWindow.launch(rooms: 1, extra: [Self.own("$own:fabric.test", body: "mine")], state: [0: [power]]) { scene, _ in
             scene.transport.answer(.get, Self.syncPath, status: 200, body: #"{"next_batch":"s1"}"#)
@@ -105,13 +95,11 @@ struct TimelineActionsTests {
         let before = open.rowActions { Self.isOwnMessage($0) }
         await open.scene.settle { open.scene.transport.requests(.get, Self.syncPath).contains { $0.query("since") == "s1" } }
 
-        // Act
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.powerLevelsResponse(change.synced, in: open.rooms[0]))
         await open.scene.settle { Self.ownRedactionAllowed(open.window.timeline.shownRoomCapabilities) == !change.offeredBefore }
         let after = open.rowActions { Self.isOwnMessage($0) }
         await open.close()
 
-        // Assert
         #expect(before.contains(TimelineRowAction.delete.title) == change.offeredBefore)
         #expect(after.contains(TimelineRowAction.delete.title) == !change.offeredBefore)
         #expect(after.contains(TimelineRowAction.reply.title))
@@ -123,7 +111,6 @@ struct TimelineActionsTests {
     /// request also ends once the redaction left pending without it (a failed one's row is removed), so a redaction that
     /// fails before its request fails the test at once.
     @Test func aModeratorsRemovalOfAnotherMembersMessageSendsItsReason() async throws {
-        // Arrange
         let moderator = SceneState(type: "m.room.power_levels", content: #"{"users":{"@me:fabric.test":50,"@alice:fabric.test":100}}"#)
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [moderator]])
         try await open.showRoomWithRows(open.rooms[0])
@@ -132,7 +119,6 @@ struct TimelineActionsTests {
         let prefix = "/_matrix/client/v3/rooms/!room0:fabric.test/redact/$m0-0:fabric.test/"
         let transport = open.scene.transport
 
-        // Act
         try await open.session.actions.redact(target, in: open.rooms[0], reason: .stated("Spam"))
         let queued = try await open.payloads(of: RedactKind.self, count: 1, orOnceEnded: {})
         guard !queued.isEmpty else {
@@ -153,7 +139,6 @@ struct TimelineActionsTests {
         let sent = transport.requests(.put, under: prefix).first.flatMap { try? JSONDocument.parse($0.body).root.decode(String.self, at: "reason") }
         await open.close()
 
-        // Assert
         #expect(rights == .allowed)
         #expect(queued.map(\.reason) == [.stated("Spam")])
         #expect(queued.map(\.target) == [.event(target)])
@@ -162,18 +147,15 @@ struct TimelineActionsTests {
 
     /// View Source opens a window with the event's JSON exactly as the store holds it.
     @Test func viewSourceShowsTheStoredJSONOfTheEvent() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showRoomWithRows(open.rooms[0])
         let row = try #require(open.window.timeline.displayed.first { if case .message = $0.content { true } else { false } })
 
-        // Act
         open.window.pane.perform(.viewSource, on: row, in: open.timelineKey)
         await open.commandsSettled()
         let text = open.window.sources.first?.text ?? ""
         await open.close()
 
-        // Assert
         #expect(text.contains(#""event_id":"$m0-0:fabric.test""#))
         #expect(text.contains(#""body":"message 0""#))
         #expect(open.window.statistics.sourcesShown == 1)
@@ -181,26 +163,22 @@ struct TimelineActionsTests {
 
     /// A link to a room by alias is resolved by the server, and the joined room it names opens.
     @Test func aliasLinkIsResolvedByTheServerAndOpensTheJoinedRoom() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2)
         open.scene.transport.answer(
             .get, "/_matrix/client/v3/directory/room/#plans:fabric.test", status: 200, body: #"{"room_id":"!room1:fabric.test","servers":["fabric.test"]}"#)
         let alias = try RoomAlias("#plans:fabric.test")
 
-        // Act
         open.window.navigate(to: .room(open.account.key, .alias(alias), via: []))
         await open.commandsSettled()
         let shown = open.session.shownRoom
         await open.close()
 
-        // Assert
         #expect(shown == open.rooms[1])
         #expect(open.scene.prompts.confirmations.isEmpty)
     }
 
     /// A link to an event in a room named by alias opens that event once the alias is resolved.
     @Test func aliasedEventLinkOpensTheEventAfterResolvingTheAlias() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 2)
         open.scene.transport.answer(
             .get, "/_matrix/client/v3/directory/room/#team:fabric.test", status: 200, body: #"{"room_id":"!room0:fabric.test","servers":["fabric.test"]}"#)
@@ -209,29 +187,24 @@ struct TimelineActionsTests {
 
         let mark = LinkMark(open)
 
-        // Act
         open.window.pane.navigate(link)
         await RoomLinksCompositionTests.settle(open, since: mark, expecting: .event(open.account.key, open.rooms[0], event)) {
             open.scene.milestones.milestones.contains(.eventShown(room: open.rooms[0], event: event))
         }
         await open.close()
 
-        // Assert
         #expect(open.scene.milestones.milestones.contains(.navigated(.event(open.account.key, open.rooms[0], event))))
     }
 
     /// An alias the server cannot resolve tells the user so instead of doing nothing.
     @Test func unresolvedAliasTellsTheUser() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         open.scene.transport.answer(.get, "/_matrix/client/v3/directory/room/#gone:fabric.test", status: 404, body: #"{"errcode":"M_NOT_FOUND","error":"no"}"#)
 
-        // Act
         open.window.navigate(to: .room(open.account.key, .alias(try RoomAlias("#gone:fabric.test")), via: []))
         await open.commandsSettled()
         await open.close()
 
-        // Assert
         #expect(open.window.statistics.unresolvedLinks == 1)
         #expect(open.scene.prompts.informations == [AppCopy.aliasUnknown])
     }
@@ -240,13 +213,11 @@ struct TimelineActionsTests {
     /// already makes (so the edit pings only users it adds), and sending a changed text records exactly one room event
     /// that replaces the message.
     @Test func editLoadsTheOwnMessageAndItsSendRecordsOneReplacementOfIt() async throws {
-        // Arrange
         let bench = try await WindowBench.launch(rooms: 1, extra: [Self.ownMentioningAlice("$own:fabric.test", body: "see you at nine")])
         try await bench.open.showRoomWithRows(bench.open.rooms[0])
         let row = try #require(bench.window.timeline.displayed.first { Self.isOwnMessage($0) })
         let before = try await bench.commandKinds()
 
-        // Act
         bench.window.pane.perform(.edit, on: row, in: bench.open.timelineKey)
         let composer = try #require(bench.window.pane.inlineEditor?.composer)
         let loaded = composer.textView.string
@@ -260,7 +231,6 @@ struct TimelineActionsTests {
         let sends = try await bench.commands(of: SendRoomEventCommand.self)
         await bench.close()
 
-        // Assert
         #expect(loaded == "see you at nine")
         #expect(mode == .replyingOrEditing)
         #expect(editMode == .edit(try EventId("$own:fabric.test"), mentions: DocumentMentions(users: [AppScene.alice], room: .absent)))
@@ -279,7 +249,6 @@ struct TimelineActionsTests {
     /// it, and the scene could declare rest while the send was still on its way (the edit tests' rest before the sent
     /// edit's outcome).
     @Test func anEditInPlacesSendIsWorkOfTheWindowsClockWhoeverOpenedTheEdit() async throws {
-        // Arrange
         let bench = try await WindowBench.launch(rooms: 1, extra: [Self.ownMentioningAlice("$own:fabric.test", body: "see you at nine")])
         try await bench.open.showRoomWithRows(bench.open.rooms[0])
         let row = try #require(bench.window.timeline.displayed.first { Self.isOwnMessage($0) })
@@ -289,13 +258,11 @@ struct TimelineActionsTests {
         let rest = await bench.scene.rest()
         let busyAtRest = bench.scene.time.activity.snapshot?.busy
 
-        // Act
         composer.send()
         let busyAtSend = bench.scene.time.activity.snapshot?.busy
         await bench.scene.settled { await composer.sendsSettled() }
         await bench.close()
 
-        // Assert
         #expect(rest == .resting)
         #expect(busyAtRest == 0)
         #expect((busyAtSend ?? 0) > 0)
@@ -306,7 +273,6 @@ struct TimelineActionsTests {
     /// outer `m.mentions` of Bob alone and both users in `m.new_content`, so only the added user is pinged (spec "Edits
     /// of events with mentions").
     @Test func editChainThroughTheCompositionPingsOnlyTheAddedUser() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: [Self.ownMentioningAlice("$own:fabric.test", body: "see you at nine")])
         await open.waitUntilOwned()
         try await open.showRoomWithRows(open.rooms[0])
@@ -321,7 +287,6 @@ struct TimelineActionsTests {
             try? await readers.read { snapshot throws(StoreFailure) in try QueuedContents.read(in: snapshot) }.value
         }
 
-        // Act
         open.window.pane.perform(.edit, on: row, in: open.timelineKey)
         let composer = try #require(open.window.pane.inlineEditor?.composer)
         composer.textView.setDocument(edited)
@@ -337,7 +302,6 @@ struct TimelineActionsTests {
         let contents = await queued() ?? []
         await open.close()
 
-        // Assert
         #expect(rest == .resting)
         #expect(contents.count == 1)
         let edit = try #require(contents.first)
@@ -349,7 +313,6 @@ struct TimelineActionsTests {
     /// Delete asks first: a cancelled question records nothing, with the composition at rest afterwards so nothing was
     /// still on its way, and a confirmed one records exactly one redaction, of the message, with no reason.
     @Test func deleteQueuesNoRedactionOnCancelAndExactlyOneOnConfirm() async throws {
-        // Arrange
         let bench = try await WindowBench.launch(rooms: 1, extra: [Self.own("$own:fabric.test", body: "oops")])
         try await bench.open.showRoomWithRows(bench.open.rooms[0])
         let row = try #require(bench.window.timeline.displayed.first { Self.isOwnMessage($0) })
@@ -359,7 +322,6 @@ struct TimelineActionsTests {
         let restAfterCancel = await bench.scene.rest()
         let afterCancel = try await bench.commandKinds()
 
-        // Act
         bench.scene.prompts.confirmation = .confirmed
         bench.window.pane.perform(.delete, on: row, in: bench.open.timelineKey)
         let restAfterConfirm = await bench.scene.rest()
@@ -367,7 +329,6 @@ struct TimelineActionsTests {
         let redactions = try await bench.commands(of: RedactCommand.self)
         await bench.close()
 
-        // Assert
         #expect(bench.scene.prompts.confirmations.map(\.confirmTitle) == [AppCopy.deleteConfirm, AppCopy.deleteConfirm])
         #expect(restAfterCancel == .resting)
         #expect(afterCancel == before)
@@ -382,7 +343,6 @@ struct TimelineActionsTests {
     /// question (DESIGN.md 3.15.4); nothing is joined until the preview's Join, which queues exactly one join of the room
     /// the alias names, through the server the answer lists.
     @Test func linkToARoomNotJoinedOpensItsPreviewAndJoinsTheResolvedRoomOnlyFromIt() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         open.scene.transport.answer(
@@ -397,13 +357,11 @@ struct TimelineActionsTests {
         let joinsBeforeJoin = try await open.payloads(of: MembershipKind.self, count: Int.max, orOnceEnded: {})
         let preview = open.window.roomPreviewPage
 
-        // Act
         preview?.actionButton.performClick(nil)
         let restAfterJoin = await open.scene.rest()
         let joins = try await open.payloads(of: MembershipKind.self, count: Int.max, orOnceEnded: {})
         await open.close()
 
-        // Assert
         #expect(open.scene.prompts.confirmations.isEmpty)
         #expect(restAfterOpening == .resting)
         #expect(preview?.shownLines.first == "Elsewhere")
@@ -417,11 +375,9 @@ struct TimelineActionsTests {
     /// A user link shows the user's person page in the profile panel, and its Message closes the panel and opens the
     /// New Message draft with that user, recording nothing: the chat is created only by the first message.
     @Test func userLinkShowsTheProfileWhoseMessageButtonOpensTheDraftAndRecordsNothing() async throws {
-        // Arrange
         let bench = try await WindowBench.launch(rooms: 1)
         let before = try await bench.commandKinds()
 
-        // Act
         bench.window.navigate(to: .user(bench.open.account.key, AppScene.alice))
         await bench.scene.settle { bench.window.inspector.content == .profile(AppScene.alice) }
         #expect(PersonPanelProbe.content(in: bench.window)?.userID == AppScene.alice.rawValue)
@@ -434,7 +390,6 @@ struct TimelineActionsTests {
         let chats = try await bench.commands(of: OpenDMCommand.self)
         await bench.close()
 
-        // Assert
         #expect(collapsed == false)
         #expect(closed == DetailsForm.none)
         #expect(bench.scene.milestones.milestones.contains(.navigated(.profile(bench.open.account.key, AppScene.alice))))
@@ -463,7 +418,6 @@ struct TimelineActionsTests {
     /// (DESIGN 3.12.3): one retry, then one cancel, each of the row's transaction in the shown room, with the
     /// composition at rest after each.
     @Test func unsentMessageFixesQueueARetryAndACancelOfItsTransaction() async throws {
-        // Arrange
         let bench = try await WindowBench.launch(rooms: 1, messages: 1)
         try await bench.open.showRoomWithRows(bench.open.rooms[0])
         let transaction = try TransactionId("unsent-1")
@@ -471,7 +425,6 @@ struct TimelineActionsTests {
         let row = TimelineItem(id: .item(.outgoing(transaction)), content: .outgoing(echo))
         let before = try await bench.commandKinds()
 
-        // Act
         bench.window.pane.perform(.tryAgain, on: row, in: bench.open.timelineKey)
         let restAfterRetry = await bench.scene.rest()
         bench.window.pane.perform(.deleteUnsent, on: row, in: bench.open.timelineKey)
@@ -481,7 +434,6 @@ struct TimelineActionsTests {
         let cancels = try await bench.commands(of: CancelOutgoingCommand.self)
         await bench.close()
 
-        // Assert
         #expect(restAfterRetry == .resting && restAfterDelete == .resting)
         #expect(after == before + [RetryOutgoingCommand.kind.rawValue, CancelOutgoingCommand.kind.rawValue])
         #expect(retries.map(\.item) == [transaction] && retries.map(\.room) == [bench.open.rooms[0]])

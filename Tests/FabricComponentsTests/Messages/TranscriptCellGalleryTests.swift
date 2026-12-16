@@ -7,7 +7,6 @@ import Testing
 struct TranscriptCellGalleryTests {
     /// Ordinary rows crossing the viewport skip the colours, layers and layout of inactive overlays.
     @Test func unusedMarkersStayIdleAndReusedMarkersFollowTheRow() throws {
-        // Arrange
         let row = TranscriptRowChrome(frame: CGRect(x: 0, y: 0, width: 270, height: 56))
         row.wantsLayer = true
         let ink = NSView()
@@ -19,7 +18,6 @@ struct TranscriptCellGalleryTests {
             return .systemBlue
         }
 
-        // Act
         row.showJumpChrome(false, tint: paint(), bar: paint())
         row.showThreadChrome(false, ink: paint())
         row.showSelectionChrome(focused: false, highlighted: false, fill: paint(), focus: paint())
@@ -42,7 +40,6 @@ struct TranscriptCellGalleryTests {
         row.highlightFrame = nil
         row.showSelectionChrome(focused: false, highlighted: false, fill: paint(), focus: paint())
 
-        // Assert
         #expect(idle.0 == 0 && idle.1 == 2)
         #expect(left.frame.minX == 0 && left.frame.height == 56)
         #expect(jumped)
@@ -55,7 +52,6 @@ struct TranscriptCellGalleryTests {
     /// The marker over an accessibility cell keeps the underlying row's hit surface and names offscreen content.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func offscreenCellKeepsItsDescriptionAndPassesClicks(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let element = MessageAccessibilityCell()
         let cell = MessageCellView(frame: .zero, element: element, identifier: NSUserInterfaceItemIdentifier("message-cell"))
         let row = TranscriptRowChrome(frame: CGRect(x: 0, y: 0, width: 260, height: 48))
@@ -66,13 +62,12 @@ struct TranscriptCellGalleryTests {
         row.installChrome(below: label)
         row.addSubview(cell)
 
-        // Act
         element.placeholderLabel = label.stringValue
         element.placeholderHelp = "Message in the conversation"
         cell.frame = row.bounds
         row.showSelectionChrome(focused: true, highlighted: true, fill: .quaternaryLabelColor, focus: .systemBlue)
         let image = try #require(ComponentGallery.bitmap(size: row.frame.size, appearance: appearance) { _ in row })
-        // Assert
+
         #expect(element.accessibilityRole() == .cell)
         #expect(element.accessibilityLabel() == label.stringValue)
         #expect(element.accessibilityHelp() == "Message in the conversation")

@@ -19,7 +19,6 @@ import Testing
 struct EncryptionChangeFailedCompositionTests {
     /// The failed change's bar: its line, Keep Unencrypted then the forward Try Again, each calling only its action.
     @Test func theBarSaysSoAndEachChoiceCallsItsAction() {
-        // Arrange
         var called: [String] = []
         let bar = RoomStandingBar(
             actions: RoomStandingActions(
@@ -32,11 +31,9 @@ struct EncryptionChangeFailedCompositionTests {
         }
         bar.show(shown)
 
-        // Act
         bar.keepUnencryptedButton.performClick(nil)
         bar.retryEncryptionButton.performClick(nil)
 
-        // Assert
         #expect(shown == StandingBarContent(line: L10n.encryptionChangeFailed(), buttons: [.keepUnencrypted, .retryEncryption]))
         #expect(!bar.keepUnencryptedButton.isHidden && !bar.retryEncryptionButton.isHidden)
         #expect(bar.acceptButton.isHidden && bar.declineButton.isHidden)
@@ -46,13 +43,11 @@ struct EncryptionChangeFailedCompositionTests {
     /// Send… on a message kept unencrypted asks "Send without encryption?" first; confirmed, it queues one retry of the
     /// row's transaction.
     @Test func sendUnencryptedAsksFirstThenSends() async throws {
-        // Arrange
         let bench = try await WindowBench.launch(rooms: 1, messages: 1)
         try await bench.open.showRoomWithRows(bench.open.rooms[0])
         let (transaction, row) = try Self.keptUnencrypted()
         let before = try await bench.commandKinds()
 
-        // Act
         bench.window.pane.perform(.sendUnencrypted, on: row, in: bench.open.timelineKey)
         _ = await bench.scene.rest()
         let after = try await bench.commandKinds()
@@ -60,7 +55,6 @@ struct EncryptionChangeFailedCompositionTests {
         let asked = bench.scene.prompts.confirmations.map(\.message)
         await bench.close()
 
-        // Assert
         #expect(asked == [L10n.sendUnencryptedQuestion()])
         #expect(after == before + [RetryOutgoingCommand.kind.rawValue])
         #expect(retries.map(\.item) == [transaction])
@@ -69,39 +63,33 @@ struct EncryptionChangeFailedCompositionTests {
 
     /// Cancelling the question sends nothing.
     @Test func cancellingTheQuestionSendsNothing() async throws {
-        // Arrange
         let bench = try await WindowBench.launch(rooms: 1, messages: 1)
         try await bench.open.showRoomWithRows(bench.open.rooms[0])
         bench.scene.prompts.confirmation = .cancelled
         let (_, row) = try Self.keptUnencrypted()
         let before = try await bench.commandKinds()
 
-        // Act
         bench.window.pane.perform(.sendUnencrypted, on: row, in: bench.open.timelineKey)
         _ = await bench.scene.rest()
         let after = try await bench.commandKinds()
         let asked = bench.scene.prompts.confirmations.count
         await bench.close()
 
-        // Assert
         #expect(asked == 1)
         #expect(after == before)
     }
 
     /// The row of a message held while the change failed and kept unencrypted: its line and its fixes.
     @Test func aKeptUnencryptedMessageOffersSendAndDelete() throws {
-        // Arrange
         let (_, row) = try Self.keptUnencrypted()
         guard case .outgoing(let echo) = row.content else {
             Issue.record("not an outgoing row")
             return
         }
 
-        // Act
         let state = SendingState(echo)
         let fixes = SendingFixes(echo, server: "example.org")
 
-        // Assert
         #expect(state == .failure(L10n.timelineNotSentKeptUnencrypted()))
         #expect(fixes?.inline == .sendUnencrypted)
         #expect(fixes?.actions.prefix(2) == [.sendUnencrypted, .deleteUnsent])
@@ -109,14 +97,11 @@ struct EncryptionChangeFailedCompositionTests {
 
     /// A message waiting behind one that was not sent says why it waits and where the way out is, never "Sending…".
     @Test func aMessageBehindANotSentOneSaysWhyItWaits() throws {
-        // Arrange
         let transaction = try TransactionId("behind-1")
         let echo = OutgoingEchoItem(transaction: transaction, kind: .message, body: UserText("later"), phase: .queued, queue: .behindNotSent)
 
-        // Act
         let state = SendingState(echo)
 
-        // Assert
         #expect(state == .status(L10n.timelineWaitingBehindNotSent()))
         #expect(state != .status(L10n.timelineSending()))
     }

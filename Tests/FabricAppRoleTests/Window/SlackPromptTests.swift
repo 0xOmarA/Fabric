@@ -17,14 +17,12 @@ struct SlackPromptTests {
     /// picker's leading edge is the button's and it sits under it, 4 pt apart; typing searches every emoji by name;
     /// choosing one answers it and takes the picker down.
     @Test func reactionPickerOpensFromItsButtonAndSearches() throws {
-        // Arrange
         let (window, content) = Self.window()
         let button = NSButton(frame: NSRect(x: 100, y: 560, width: 32, height: 32))
         content.addSubview(button)
         let prompts = SheetPrompts(sheets: QueuedSheets(), windows: .unrequested)
         var answers: [ReactionChoice] = []
 
-        // Act
         let shown = prompts.chooseReaction(from: ["🎉"], anchor: button, on: window) { answers.append($0) }
         let picker = try #require(EmojiPickerController.showing(in: window))
         let frame = picker.pickerView.frame
@@ -37,7 +35,6 @@ struct SlackPromptTests {
         let thumbs = try #require(picker.pickerView.grid.layout.items.first { $0.entry.emoji == "👍" }?.entry)
         picker.choose(thumbs)
 
-        // Assert
         #expect(frame.minX == button.frame.minX)
         #expect(frame.maxY == button.frame.minY - 4)
         #expect(frame.size == EmojiPickerController.size)
@@ -50,7 +47,6 @@ struct SlackPromptTests {
 
     /// Dismissing the reaction prompt (its account left) takes the picker down and answers cancelled once.
     @Test func dismissedReactionPickerCancels() throws {
-        // Arrange
         let (window, content) = Self.window()
         let button = NSButton(frame: NSRect(x: 100, y: 100, width: 32, height: 32))
         content.addSubview(button)
@@ -59,10 +55,8 @@ struct SlackPromptTests {
         let shown = prompts.chooseReaction(from: [], anchor: button, on: window) { answers.append($0) }
         let picker = try #require(EmojiPickerController.showing(in: window))
 
-        // Act
         shown.dismiss()
 
-        // Assert
         #expect(!picker.isShown && EmojiPickerController.showing(in: window) == nil)
         #expect(answers == [.cancelled])
         window.close()
@@ -71,14 +65,12 @@ struct SlackPromptTests {
     /// Deleting asks with Slack's "Delete message" modal in the window, not an alert sheet: its title, Slack's sentence and
     /// the message's preview (sender, time and words); Cancel answers cancelled, Delete confirmed, each taking it down.
     @Test func deleteAsksWithSlacksModal() throws {
-        // Arrange
         let (window, _) = Self.window()
         let sheets = QueuedSheets()
         let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
         let preview = MessagePreview(sender: "Noor Haddad", senderID: "@noor:example.org", time: "9:23 AM", text: "The Find button needs one more point of padding.")
         var answers: [PromptAnswer] = []
 
-        // Act
         prompts.confirmDelete(preview, on: window) { answers.append($0) }
         let first = try #require(DeleteMessageModal.showing(in: window))
         let card = first.card
@@ -88,7 +80,6 @@ struct SlackPromptTests {
         let second = try #require(DeleteMessageModal.showing(in: window))
         second.card.deleteButton.performClick(nil)
 
-        // Assert
         #expect(sheets.sheets.isEmpty)
         #expect(card.preview == preview)
         #expect(card.frame.width == 520)
@@ -122,7 +113,6 @@ struct SlackPromptTests {
     /// typed letter is the modal's; Return presses the button with the keyboard, so Return at open deletes. After Cancel,
     /// and after Delete, the composer has the keyboard again.
     @Test func deleteModalHoldsTheKeyboardAndGivesItBack() throws {
-        // Arrange
         let (window, content) = Self.window()
         let composer = NSTextView(frame: NSRect(x: 20, y: 20, width: 400, height: 40))
         content.addSubview(composer)
@@ -131,7 +121,6 @@ struct SlackPromptTests {
         let preview = MessagePreview(sender: "Noor Haddad", senderID: "@noor:example.org", time: "9:23 AM", text: "Padding.")
         var answers: [PromptAnswer] = []
 
-        // Act
         prompts.confirmDelete(preview, on: window) { answers.append($0) }
         let card = try #require(DeleteMessageModal.showing(in: window)).card
         let first = window.firstResponder
@@ -150,7 +139,6 @@ struct SlackPromptTests {
         _ = second.key(try Self.key(36, "\r", in: window))
         let afterDelete = window.firstResponder
 
-        // Assert
         #expect(first === card.deleteButton)
         #expect(typed && composer.string.isEmpty)
         #expect(afterTab === card.closeButton && afterBackTab === card.deleteButton && onCancel === card.cancelButton)
@@ -163,13 +151,11 @@ struct SlackPromptTests {
     /// Unpin asks with Slack's "Remove pinned item" modal: its words, a green Remove Pinned Item with the keyboard at
     /// open, so Return confirms; Escape cancels.
     @Test func unpinAsksWithSlacksRemovePinnedItemModal() throws {
-        // Arrange
         let (window, _) = Self.window()
         let prompts = SheetPrompts(sheets: QueuedSheets(), windows: .unrequested)
         let preview = MessagePreview(sender: "Noor Haddad", senderID: "@noor:example.org", time: "9:23 AM", text: "Padding.")
         var answers: [PromptAnswer] = []
 
-        // Act
         prompts.confirmUnpin(preview, on: window) { answers.append($0) }
         let card = try #require(DeleteMessageModal.showing(in: window)).card
         let first = window.firstResponder
@@ -178,7 +164,6 @@ struct SlackPromptTests {
         let second = try #require(DeleteMessageModal.showing(in: window)).card
         _ = second.key(try Self.key(36, "\r", in: window))
 
-        // Assert
         #expect(card.words == .unpin)
         #expect(card.accessibilityLabel() == L10n.unpinModalTitle())
         #expect(card.deleteButton.title == L10n.unpinModalConfirm() && card.deleteButton.style == .primary)
@@ -201,7 +186,6 @@ struct SlackPromptTests {
     /// answer of every two-step question (Permissions' which permission, then its level; a role's person, then the role)
     /// was dropped (B11, 2026-11-28). The sheets here end a sheet without ever answering, as AppKit did.
     @Test func aChosenOptionIsAnsweredWhenItsButtonEndsThePrompt() throws {
-        // Arrange
         let (window, _) = Self.window()
         let sheets = SilentSheets()
         let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
@@ -212,12 +196,10 @@ struct SlackPromptTests {
         let popUp = try #require(TestViews.all(in: sheet.contentView).compactMap { $0 as? NSPopUpButton }.first)
         let next = try #require(TestViews.all(in: sheet.contentView).compactMap { $0 as? NSButton }.first { $0.title == "Next" })
 
-        // Act
         popUp.selectItem(withTitle: "Invite people")
         _ = popUp.target.map { popUp.sendAction(popUp.action, to: $0) }
         next.performClick(nil)
 
-        // Assert
         #expect(answers == [.chosen(0)], "\(answers)")
         #expect(sheets.shown.isEmpty)
         window.close()

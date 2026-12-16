@@ -22,7 +22,6 @@ struct ControlLoopTests {
     /// 4,000 answered lines leave no live line task: each ran as its own tracked child, the census counts no line, and
     /// the activity holds only the loop parked at its input, with no ended child retained.
     @Test func answeredControlLinesLeaveNoLiveLineTask() async throws {
-        // Arrange
         let census = ResourceCensus.standalone()
         let activity = Activity.tracked()
         let input = TrackedStream<String>.makeStream()
@@ -36,7 +35,6 @@ struct ControlLoopTests {
             }
         }
 
-        // Act
         for index in 0..<Self.lineCount {
             input.continuation.yield("status \(index)")
         }
@@ -47,7 +45,6 @@ struct ControlLoopTests {
         input.continuation.finish()
         await running.value
 
-        // Assert
         #expect(runners.counts == [Self.lineLabel: Self.lineCount])
         #expect(loop.answered == Self.lineCount)
         #expect(liveLines == 0)
@@ -62,7 +59,6 @@ struct ControlLoopTests {
     /// and the activity holds the loop and that line's task, nothing retained; once the line is let go, both are back
     /// at the loop alone.
     @Test func aHeldLineIsTheOnlyLiveLineTaskWhileTheLinesAfterItAreAnswered() async throws {
-        // Arrange
         let census = ResourceCensus.standalone()
         let activity = Activity.tracked()
         let input = TrackedStream<String>.makeStream()
@@ -86,7 +82,6 @@ struct ControlLoopTests {
         let liveWhileHeld = census.snapshot()[Self.lines]
         let answeredWhileHeld = loop.answered
 
-        // Act
         gate.open()
         await activity.quiescent()
         let released = activity.snapshot
@@ -95,7 +90,6 @@ struct ControlLoopTests {
         input.continuation.finish()
         await running.value
 
-        // Assert
         #expect(liveWhileHeld == 1)
         #expect(answeredWhileHeld == Self.lineCount - 1)
         #expect(holding?.live == 2)

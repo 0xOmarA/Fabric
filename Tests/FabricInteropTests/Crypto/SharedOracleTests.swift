@@ -10,10 +10,8 @@ struct SharedOracleTests {
     /// Two bodies in a row ask for the secret-storage driver: both talk to the same process, the second ask launches
     /// none, and that one process answers each body's command (the base58 of "foo").
     @Test func secondSuiteAskingForADriverTalksToTheProcessTheFirstLaunched() async throws {
-        // Arrange
         let arguments: JSONValue = ["bytes": "Zm9v"]
 
-        // Act
         let first = try await EIPeer.with(.ssssDriver) { driver in
             OracleUse(processIdentifier: driver.peer.process.processIdentifier, answer: try await driver.send("base58_encode", arguments).decode(String.self, at: "text"))
         }
@@ -23,7 +21,6 @@ struct SharedOracleTests {
         }
         let launchesAfterSecond = await SharedOracles.instance.launches(of: .ssssDriver)
 
-        // Assert
         #expect(second.processIdentifier == first.processIdentifier)
         #expect(launchesAfterFirst >= 1)
         #expect(launchesAfterSecond == launchesAfterFirst)

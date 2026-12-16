@@ -25,7 +25,6 @@ struct LoginTokenCompositionTests {
     /// the capability, Settings offers the action, generating asks for the password in the window's authentication sheet,
     /// and the token the server issues is shown with its lifetime; the request carried the password the user entered.
     @Test func signInAnotherDeviceTokenIsOfferedAndIssuedThroughTheAuthenticationSheet() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.transport.answer(.get, Self.capabilitiesPath, status: 200, body: Self.capabilities(getLoginToken: "{\"enabled\":true}"))
             scene.transport.answer(.post, Self.getToken, status: 401, body: SettingsCompositionTests.passwordChallenge)
@@ -35,7 +34,6 @@ struct LoginTokenCompositionTests {
         await open.scene.settle { tokens.state.availability != .unavailable(.notYetKnown) }
         let offered = tokens.offered
 
-        // Act
         tokens.generate()
         await open.scene.settle { if case .authentication = open.window.form?.kind { true } else { tokens.state.activity != .authenticating } }
         let sheetKind = open.window.form?.kind
@@ -48,7 +46,6 @@ struct LoginTokenCompositionTests {
         let requests = open.scene.transport.count(.post, Self.getToken)
         await open.close()
 
-        // Assert
         #expect(offered)
         #expect(sheetIsTheSettingsStages, "the settings' authentication sheet was not shown")
         #expect(activity == .showing(LoginTokenText("syt_settings_token"), remaining: .seconds(120)))
@@ -59,7 +56,6 @@ struct LoginTokenCompositionTests {
     /// "Sign in another device", and asking for a token anyway sends nothing.
     @Test(arguments: [nil, "{\"enabled\":false}"])
     func signInAnotherDeviceIsNotOfferedWithoutTheEnabledCapability(capability: String?) async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.transport.answer(.get, Self.capabilitiesPath, status: 200, body: Self.capabilities(getLoginToken: capability))
             scene.transport.answer(.post, Self.getToken, status: 401, body: SettingsCompositionTests.passwordChallenge)
@@ -68,7 +64,6 @@ struct LoginTokenCompositionTests {
         let tokens = open.session.settings.loginTokens
         await open.scene.settle { tokens.state.availability != .unavailable(.notYetKnown) }
 
-        // Act
         tokens.generate()
         let state = tokens.state
         let offered = tokens.offered
@@ -76,7 +71,6 @@ struct LoginTokenCompositionTests {
         tokens.dismiss()
         await open.close()
 
-        // Assert
         #expect(state == LoginTokenState(availability: .unavailable(capability == nil ? .notAdvertised : .disabled), activity: .idle))
         #expect(!offered)
         #expect(requests == 0)
@@ -86,7 +80,6 @@ struct LoginTokenCompositionTests {
     /// `/capabilities` enables `m.get_login_token`, since the endpoint's UIA belongs to the legacy API; asking anyway sends
     /// no `POST /login/get_token`.
     @Test func signInAnotherDeviceIsNotOfferedToAnAccountSignedInThroughOAuth() async throws {
-        // Arrange
         let endpoint = try EndpointURL("https://auth.offline.invalid/oauth2/token")
         let session = OAuthSession(issuer: "https://auth.offline.invalid/", clientId: "client-1", tokenEndpoint: endpoint, revocationEndpoint: nil)
         let open = try await OpenWindow.launch(rooms: 1, api: .oauth(session)) { scene, _ in
@@ -97,7 +90,6 @@ struct LoginTokenCompositionTests {
         let tokens = open.session.settings.loginTokens
         await open.scene.settle { tokens.state.availability != .unavailable(.notYetKnown) }
 
-        // Act
         tokens.generate()
         let state = tokens.state
         let offered = tokens.offered
@@ -105,7 +97,6 @@ struct LoginTokenCompositionTests {
         tokens.dismiss()
         await open.close()
 
-        // Assert
         #expect(state == LoginTokenState(availability: .unavailable(.signedInThroughOAuth), activity: .idle))
         #expect(!offered)
         #expect(requests == 0)
@@ -116,7 +107,6 @@ struct LoginTokenCompositionTests {
     /// DC 9.10), since a guest's operations (`guest_access.md`) do not include the endpoint; asking anyway sends no
     /// `POST /login/get_token`.
     @Test func signInAnotherDeviceIsNotOfferedToAGuestAccount() async throws {
-        // Arrange
         let facts = ServerFacts(
             versions: .unknown(.notYetLoaded), capabilities: .known(ServerCapabilities(getLoginToken: BooleanCapability(enabled: true))),
             mediaConfig: .unknown(.notYetLoaded), authMetadata: .unknown(.notYetLoaded), refreshedAt: try CommitSeq(1))
@@ -127,7 +117,6 @@ struct LoginTokenCompositionTests {
         let tokens = open.session.settings.loginTokens
         await open.scene.settle { tokens.state.availability != .unavailable(.notYetKnown) }
 
-        // Act
         tokens.generate()
         let state = tokens.state
         let offered = tokens.offered
@@ -135,7 +124,6 @@ struct LoginTokenCompositionTests {
         tokens.dismiss()
         await open.close()
 
-        // Assert
         #expect(state == LoginTokenState(availability: .unavailable(.guestAccount), activity: .idle))
         #expect(!offered)
         #expect(requests == 0)
@@ -147,7 +135,6 @@ struct LoginTokenCompositionTests {
     /// `.unavailable(.disabled)` and sends no `POST /login/get_token`, so a stale "offered" never reaches the server. The
     /// wait for that record settles the scene, so the refresh's requests the wire holds fail as the scene rests.
     @Test func loginTokenRequestedAfterTheCapabilityWasDisabledSendsNothing() async throws {
-        // Arrange
         let clock = ManualTimeSource()
         let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none) { scene, _ in
             scene.transport.answer(.get, Self.capabilitiesPath, status: 200, body: Self.capabilities(getLoginToken: "{\"enabled\":true}"))
@@ -169,12 +156,10 @@ struct LoginTokenCompositionTests {
         await clock.advance(by: ServerFactsSchedule.appPeriod)
         await open.scene.settle { !recorded.drain().isEmpty }
 
-        // Act
         let issue = await issuer.issue(responder: CancellingSheet())
         let requests = open.scene.transport.count(.post, Self.getToken)
         await open.close()
 
-        // Assert
         #expect(offered)
         #expect(reported == .available)
         #expect(issue == .unavailable(.disabled))

@@ -20,12 +20,10 @@ struct QuitBoundTests {
     /// The accounts never yield: nothing is answered before the bound, AppKit is told to terminate at it, once, and the
     /// composition's late answer adds nothing.
     @Test func aQuitWhoseAccountsNeverYieldEndsAtTheBound() async {
-        // Arrange
         let time = ManualTimeSource()
         let application = RecordedReplies()
         let reply = QuitReply(application: application, time: time.timeSource)
 
-        // Act
         reply.armDeadline()
         await time.advance(by: QuitReply.bound - .milliseconds(1))
         let beforeTheBound = application.replies
@@ -33,7 +31,6 @@ struct QuitBoundTests {
         let atTheBound = application.replies
         reply.reply(toApplicationShouldTerminate: true)
 
-        // Assert
         #expect(beforeTheBound.isEmpty)
         #expect(atTheBound == [true])
         #expect(application.replies == [true])
@@ -41,18 +38,15 @@ struct QuitBoundTests {
 
     /// The accounts yield in time: AppKit is answered then, and the bound passing later answers nothing more.
     @Test func aQuitWhoseAccountsYieldIsAnsweredOnceWhenTheyDo() async {
-        // Arrange
         let time = ManualTimeSource()
         let application = RecordedReplies()
         let reply = QuitReply(application: application, time: time.timeSource)
 
-        // Act
         reply.armDeadline()
         await time.advance(by: .seconds(1))
         reply.reply(toApplicationShouldTerminate: true)
         await time.advance(by: QuitReply.bound)
 
-        // Assert
         #expect(application.replies == [true])
     }
 
@@ -60,13 +54,11 @@ struct QuitBoundTests {
     /// account changing hands): with a reason to ask about, the app quits without asking once the read's bound passed,
     /// and no question shows.
     @Test func aQuitQuestionWhoseFactsNeverComeQuitsWithoutAsking() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         try #require(open.composition.agentStatus).record(.needsApproval)
         let stuck = UnansweredSuppression()
         open.scene.preferences.quitSuppression = stuck
 
-        // Act
         let asking = open.scene.begin("test.confirmQuit") { await open.composition.confirmQuit(.quitFabric) }
         await open.scene.run(until: { asking.value != nil }, passingAtMost: 50)
         let decision = asking.value
@@ -74,7 +66,6 @@ struct QuitBoundTests {
         stuck.answerAll()
         await open.close()
 
-        // Assert
         #expect(decision == .quit)
         #expect(sheets == 0)
         #expect(stuck.asked >= 1)

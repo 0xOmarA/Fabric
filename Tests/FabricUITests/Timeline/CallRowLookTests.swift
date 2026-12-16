@@ -20,14 +20,12 @@ struct CallRowLookTests {
     /// and the time; afterwards the tile is `tileFill` with `metaText` headphones and there is no tint or badge. A call's
     /// answer stays a quiet line, with the headphones in place of the phone.
     @Test func callStartIsSlacksCallRowLiveWhileTheCallIsUnderWay() throws {
-        // Arrange
         let start = try Self.item(.invited(.voice), id: "$start:example.org", call: "now")
         let answer = try Self.item(.answered, id: "$answer:example.org", call: "now")
         let live = TimelineRowContext(backward: .idle, freshness: .live, names: NoMentionNames(), locale: Locale(identifier: "en_US"), liveCall: start.id)
         let quiet = TimelineRowContext(backward: .idle, freshness: .live, names: NoMentionNames(), locale: Locale(identifier: "en_US"))
         let width: CGFloat = 800
 
-        // Act
         let height = TimelineRowMetrics.height(of: start, textHeight: 0, textWidth: TimelineRowMetrics.textWidth(inTableOf: width))
         let answerHeight = TimelineRowMetrics.height(of: answer, textHeight: 0, textWidth: TimelineRowMetrics.textWidth(inTableOf: width))
         let underWay = TimelineRowLines.drawing(for: start, width: width, height: height, context: live, reveal: .resting)
@@ -35,7 +33,6 @@ struct CallRowLookTests {
         let answered = TimelineRowLines.drawing(for: answer, width: width, height: answerHeight, context: live, reveal: .resting)
         let tile = NSRect(x: 16, y: 8, width: 36, height: 36)
 
-        // Assert
         #expect(height == 48 && answerHeight == TimelineRowMetrics.compactHeight)
         #expect(underWay.marks.first == RowMark(frame: NSRect(x: 0, y: 0, width: width, height: height), shape: .rounded(radius: 0, fill: .callRowLive, edge: nil)))
         #expect(underWay.marks.contains(RowMark(frame: tile, shape: .rounded(radius: 8, fill: .callRowTile, edge: nil))))
@@ -54,7 +51,6 @@ struct CallRowLookTests {
     /// otherwise: an answer of that call is never it, nor an older call's start, even the latest start loaded while
     /// the live call's own start is not loaded yet (its invite lies in history not yet fetched).
     @Test func liveCallIsTheStartOfTheCallUnderWay() throws {
-        // Arrange
         let old = try Self.item(.invited(.video), id: "$old:example.org", call: "earlier")
         let newer = try Self.item(.invited(.voice), id: "$new:example.org", call: "now")
         let answer = try Self.item(.answered, id: "$answer:example.org", call: "now")
@@ -62,12 +58,10 @@ struct CallRowLookTests {
         let key = TimelineKey(account: try AccountKey(String(repeating: "a", count: 32)), room: room, thread: .main)
         let underWay = try CallID("now")
 
-        // Act
         let live = TimelineViewController.liveCall(among: [old, newer, answer], key: key, live: [room: underWay])
         let startNotLoaded = TimelineViewController.liveCall(among: [old, answer], key: key, live: [room: underWay])
         let none = TimelineViewController.liveCall(among: [old, newer, answer], key: key, live: [:])
 
-        // Assert
         #expect(live == newer.id)
         #expect(startNotLoaded == nil, "an older call's start drew as live")
         #expect(none == nil)

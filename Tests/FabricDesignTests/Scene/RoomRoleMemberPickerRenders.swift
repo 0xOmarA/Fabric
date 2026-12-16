@@ -12,7 +12,6 @@ import Testing
 struct RoomRoleMemberPickerRenders {
     /// A stale response cannot select a look-alike or advance from a typed ID outside the roster.
     @Test func namedSelectionUsesTheCurrentEligibleRoster() throws {
-        // Arrange
         let picker = RoomRoleMemberPicker()
         let sheet = PromptSheet(
             question: PromptQuestion(title: "Add Role", detail: "", confirm: "Next", cancel: FormsCopy.cancel),
@@ -25,7 +24,6 @@ struct RoomRoleMemberPickerRenders {
         picker.search = { _, revision in reads.append(revision) }
         let folder = try DesignRenders.folder(named: "room-admin")
 
-        // Act
         picker.open()
         let first = try #require(reads.first)
         picker.field.tokens.onTextChange?("Sam")
@@ -43,7 +41,6 @@ struct RoomRoleMemberPickerRenders {
         picker.show([], revision: try #require(reads.last))
         let empty = try Self.render(window, in: folder, state: "no-eligible-member")
 
-        // Assert
         #expect(first != latest && staleSelected == false && chosen == true)
         #expect(name == wanted.name && member == wanted && picker.member == nil)
         #expect(choices.count == 4 && selected.count == 4 && empty.count == 4)

@@ -14,7 +14,6 @@ struct ComposerFollowsItsCaretTests {
     /// The composer reports a caret rectangle once laid out in a window, at the caret's line. The two lines are one
     /// committed insertion: the caret's place, not the typing, is the subject.
     @Test func caretRectFollowsTheCaret() throws {
-        // Arrange
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         defer { window.close() }
@@ -22,12 +21,10 @@ struct ComposerFollowsItsCaretTests {
         window.contentView = harness.view
         harness.commit("one\ntwo")
 
-        // Act
         let end = try #require(harness.view.caretRect())
         harness.view.setSelectedRange(NSRange(location: 0, length: 0))
         let start = try #require(harness.view.caretRect())
 
-        // Assert
         #expect(end.minY > start.minY)
         #expect(end.minX > start.minX)
     }
@@ -60,7 +57,6 @@ struct ComposerFollowsItsCaretTests {
     /// The caret's line is inside the box's visible part in the frame of the change.
     @Test(arguments: Case.allCases)
     func theCaretsLineShowsInTheSameFrame(_ change: Case) throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture, width: 600, formatting: false)
         let view = fixture.controller.textView
@@ -69,27 +65,24 @@ struct ComposerFollowsItsCaretTests {
         ComposerSurfaceTests.lay(surface)
         Self.prepare(change, view: view, fixture: fixture, surface: surface)
 
-        // Act
         Self.perform(change, view: view, fixture: fixture)
         ComposerSurfaceTests.lay(surface)
         let caret = try #require(view.caretRect())
         let clip = try #require(view.enclosingScrollView?.contentView)
         let visible = clip.documentVisibleRect
 
-        // Assert
         #expect(view.frame.height > visible.height + 1, "the box does not scroll: \(view.frame) in \(visible)")
         #expect(caret.minY >= visible.minY - 0.5 && caret.maxY <= visible.maxY + 0.5, "caret \(caret), visible \(visible)")
     }
 
     /// The native insertion point stays inside the clip even when Backspace on an empty quoted line removes the indent.
     @Test func leavingAWrappedQuoteKeepsTheNativeCaretVisible() throws {
-        // Arrange
         let box = ComposerClickCaretTests.box(key: true)
         defer { box.window.close() }
         let editor = box.fixture.controller.textView
         #expect(box.window.makeFirstResponder(editor))
         box.fixture.type(String(repeating: "A long message with several wrapped lines. ", count: 45))
-        // Act
+
         box.fixture.type("\n>Some quoted text.\n")
         ComposerSurfaceTests.lay(box.surface)
         let indicator = try #require(editor.subviews.compactMap { $0 as? NSTextInsertionIndicator }.first)
@@ -100,7 +93,7 @@ struct ComposerFollowsItsCaretTests {
         box.fixture.pressBackspace()
         ComposerSurfaceTests.lay(box.surface)
         let plain = indicator.convert(indicator.bounds, to: clip)
-        // Assert
+
         #expect(box.window.firstResponder === editor && editor.shouldDrawInsertionPoint && !indicator.isHidden)
         // The line leaves the quote's margin with its indent.
         #expect(plain.minX < quoted.minX && abs(plain.minY - quoted.minY) <= 2, "plain \(plain), quoted \(quoted)")

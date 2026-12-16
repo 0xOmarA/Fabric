@@ -10,13 +10,10 @@ import Testing
 struct ProfilePhotoRendererTests {
     /// A plain 1024 × 512 picture becomes 512 × 256.
     @Test func largePictureIsBoundedToFiveHundredTwelvePixels() throws {
-        // Arrange
         let picture = Self.plainPicture(width: 1_024, height: 512)
 
-        // Act
         let rendered = try ProfilePhotoRenderer.render(.data(picture), limit: nil)
 
-        // Assert
         #expect(rendered.width == 512)
         #expect(rendered.height == 256)
         #expect(rendered.contentType == "image/jpeg")
@@ -26,15 +23,12 @@ struct ProfilePhotoRendererTests {
     /// The Photo sheet's square is what the photo keeps: the left half of a 1024 × 512 picture becomes a 512 × 512
     /// photo, and the whole picture's preview keeps its proportions.
     @Test func croppedPictureKeepsTheSquareBehindTheCircle() throws {
-        // Arrange
         let picture = Self.plainPicture(width: 1_024, height: 512)
         let leftHalf = ProfilePhotoCrop(x: 0, y: 0, width: 0.5, height: 1)
 
-        // Act
         let rendered = try ProfilePhotoRenderer.render(.data(picture), crop: leftHalf, limit: nil)
         let preview = ProfilePhotoRenderer.preview(.data(picture), side: 256)
 
-        // Assert
         #expect(rendered.width == 512)
         #expect(rendered.height == 512)
         #expect(preview?.width == 256)
@@ -43,15 +37,12 @@ struct ProfilePhotoRendererTests {
 
     /// A noisy picture whose first rendering is larger than the server's limit is rendered again until it fits.
     @Test func oversizedImageIsScaledBelowTheServerLimit() throws {
-        // Arrange
         let picture = try Self.picture(width: 512, height: 512)
         let first = try ProfilePhotoRenderer.render(.data(picture), limit: nil)
         let limit = Int64(first.bytes.count / 4)
 
-        // Act
         let rendered = try ProfilePhotoRenderer.render(.data(picture), limit: limit)
 
-        // Assert
         #expect(Int64(rendered.bytes.count) <= limit)
         #expect(Int64(first.bytes.count) > limit)
         #expect(rendered.width <= 512)
@@ -59,14 +50,11 @@ struct ProfilePhotoRendererTests {
 
     /// A limit no rendering can meet is `tooLarge`; bytes that are no image are `unreadable`.
     @Test func unfittableAndUnreadablePicturesAreRefused() throws {
-        // Arrange
         let picture = try Self.picture(width: 256, height: 256)
 
-        // Act
         let tooLarge = Result { () throws(ProfilePhotoRenderingFailure) in try ProfilePhotoRenderer.render(.data(picture), limit: 10) }
         let unreadable = Result { () throws(ProfilePhotoRenderingFailure) in try ProfilePhotoRenderer.render(.data(Data("text".utf8)), limit: nil) }
 
-        // Assert
         #expect(tooLarge.failure == .tooLarge)
         #expect(unreadable.failure == .unreadable)
     }

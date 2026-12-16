@@ -64,14 +64,11 @@ struct RunnerMemoryGuardTests {
 
     /// The growing test is ended by the guard and named with the footprint; the small one passes under the same limit.
     @Test func aTestProcessPastTheMemoryLimitIsEndedAndNamed() async throws {
-        // Arrange
         let package = try PlantedPackage([("GrowingTests", Self.tests)])
 
-        // Act
         let growing = try await package.run("allocatesUntilEnded", environment: ["FABRIC_TEST_MEMORY_LIMIT_GB": "0.5"])
         let small = try await package.run("holdsALittle", environment: ["FABRIC_TEST_MEMORY_LIMIT_GB": "0.5"])
 
-        // Assert
         #expect(growing.status == 1, "\(growing.output)")
         #expect(growing.output.contains("test-target.sh: GrowingTests: test process ended by the memory guard at "), "\(growing.output)")
         #expect(growing.output.contains("allocatesUntilEnded()") && growing.output.contains(" GB (resident "), "\(growing.output)")
@@ -99,11 +96,9 @@ struct RunnerMemoryGuardTests {
     /// A cancel of the job signals the job's process group, which holds the script and its stopper but not the test
     /// process (a session of its own): the stopper passes the TERM on, so the test process is signalled and ends.
     @Test func aCancelOfTheJobEndsTheTestProcess() async throws {
-        // Arrange
         let package = try PlantedPackage([("GrowingTests", Self.tests)])
         let markers = try Tooling.makeScratchDirectory()
 
-        // Act
         let result = try await Tooling.run(
             URL(filePath: "/usr/bin/python3"),
             arguments: ["-I", "-c", Self.cancelDriver] + package.arguments + ["waitsToBeEnded"],
@@ -111,7 +106,6 @@ struct RunnerMemoryGuardTests {
         let pidFile = markers.appending(path: "pid").path(percentEncoded: false)
         let testProcess = Int32((try? String(contentsOfFile: pidFile, encoding: .utf8)) ?? "") ?? 0
 
-        // Assert
         #expect(result.standardOutput.contains("ready") && !result.standardOutput.contains("never ready"), "\(result.standardOutput)")
         #expect(FileManager.default.fileExists(atPath: markers.appending(path: "signalled").path(percentEncoded: false)), "the test process was not signalled")
         #expect(testProcess > 0 && kill(testProcess, 0) != 0, "the test process \(testProcess) outlived the cancel")

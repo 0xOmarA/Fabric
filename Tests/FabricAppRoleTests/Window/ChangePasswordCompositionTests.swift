@@ -26,7 +26,6 @@ import Testing
 struct ChangePasswordCompositionTests {
     /// A rebound Cancel reaches the password form with the editing state still intact.
     @Test func cancelPasswordShortcutClosesTheHostedForm() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let pane: SettingsPane = .account(open.account.key, tab: .accountInformation)
         open.window.openSettings(pane)
@@ -48,7 +47,6 @@ struct ChangePasswordCompositionTests {
         let changed = MenuKeyEquivalent("p", [.command, .control, .option, .shift])
         let event = try #require(MenuReachabilityTests.keyDown(changed, in: window))
 
-        // Act
         let assigned = bindings.set([changed], for: command)
         let ran = window.takeHostedFormShortcut(event)
         let closed = form.passwordSheet == nil
@@ -62,7 +60,6 @@ struct ChangePasswordCompositionTests {
         window.close()
         await open.close()
 
-        // Assert
         #expect(assigned == .available)
         #expect(ran && closed)
         #expect(!cleared && stayed)
@@ -73,7 +70,6 @@ struct ChangePasswordCompositionTests {
     /// no password Fabric knows of, so the sheet draws New and Verify alone.
     @Test(arguments: SignInRoute.allCases)
     func changePasswordAsksForTheCurrentPasswordOnlyAfterAPasswordSignIn(_ route: SignInRoute) async throws {
-        // Arrange
         let scene = try AppScene()
         Self.script(route, on: scene.transport)
         let composition = scene.composition()
@@ -84,7 +80,6 @@ struct ChangePasswordCompositionTests {
         signIn.model.submitServer(SignInCompositionTests.server)
         await scene.settle { if case .discovering = signIn.model.state { false } else { true } }
 
-        // Act
         try await Self.signIn(route, model: signIn.model, composition: composition, scene: scene)
         await scene.settle { composition.window?.session != nil || SignInCompositionTests.hasStopped(signIn.model.state) }
         let window = try #require(composition.window)
@@ -98,7 +93,6 @@ struct ChangePasswordCompositionTests {
         let fields = Self.secureFields(of: form)
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         guard case .found(let stored)? = row else {
             Issue.record("the account has no registry row")
             return
@@ -116,7 +110,6 @@ struct ChangePasswordCompositionTests {
     /// draw the member: Privacy & Security is redrawn by other work too (the blocked people's read), so it can show the
     /// member before the form's own redraw has run.
     @Test func aGuestsUpgradeMakesChangePasswordAskForTheCurrentPassword() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, access: .guest)
         let key = open.account.key
         Self.scriptGuestUpgrade(on: open.scene.transport, account: open.account, answeredDevice: open.account.deviceId.rawValue)
@@ -135,7 +128,6 @@ struct ChangePasswordCompositionTests {
             return
         }
 
-        // Act
         let outcome = await Self.upgrade(key, in: open)
         await open.scene.settle {
             models.form.facts.account.access == .member && !models.privacy.facts.account.isGuest && models.form.facts.contacts != .loading
@@ -146,7 +138,6 @@ struct ChangePasswordCompositionTests {
         let registrations = open.scene.transport.requests(.post, "/_matrix/client/v3/register").count
         await open.close()
 
-        // Assert
         #expect(outcome == .upgraded)
         #expect(registrations == 1)
         #expect(row.signIn == .withoutPassword)
@@ -168,14 +159,12 @@ struct ChangePasswordCompositionTests {
     /// (`SignInFlows.upgradeGuest`'s session), the guest retires, the window shows the new account, and its Change
     /// Password asks for the current password.
     @Test func aGuestsUpgradeOnAnotherDeviceSignsInTheNewAccountWithItsPassword() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, access: .guest)
         let guest = open.account.key
         Self.scriptGuestUpgrade(on: open.scene.transport, account: open.account, answeredDevice: "UPGRADEDDEV")
         _ = await open.scene.rest()
         let registry = try #require(open.composition.process?.registry)
 
-        // Act
         let outcome = await Self.upgrade(guest, in: open)
         await open.scene.settle(untilAsync: {
             let rows = (try? await registry.accounts()) ?? []
@@ -207,7 +196,6 @@ struct ChangePasswordCompositionTests {
         let fields = Self.secureFields(of: models.form)
         await open.close()
 
-        // Assert
         guard case .upgradedOnNewDevice(let session) = outcome else {
             Issue.record("the upgrade ended \(outcome)")
             return
@@ -227,7 +215,6 @@ struct ChangePasswordCompositionTests {
     /// password Fabric knows of from then on. The re-authentication records the method on the row with the stage, and
     /// the open window's Change Password draws New and Verify alone.
     @Test func aReauthenticationByAnotherWayChangesWhatChangePasswordAsksFor() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let key = open.account.key
         ReauthenticationCompositionTests.scriptAuthorisationServer(
@@ -239,14 +226,12 @@ struct ChangePasswordCompositionTests {
         _ = await open.scene.rest()
         let before = (asks: models.form.facts.asksCurrentPassword, fields: Self.secureFields(of: models.form))
 
-        // Act
         let end = try await ReauthenticationCompositionTests.reauthenticate(open, registering: "client-1")
         await open.scene.settle { !models.form.facts.asksCurrentPassword }
         let after = (asks: models.form.facts.asksCurrentPassword, fields: Self.secureFields(of: models.form))
         let row = try await open.composition.process?.registry.account(key)
         await open.close()
 
-        // Assert
         #expect(before.asks)
         #expect(before.fields == [.password, .newPassword, .newPassword], "\(before.fields)")
         #expect(end == .resumed)
@@ -267,7 +252,6 @@ struct ChangePasswordCompositionTests {
     /// drawn before the server answers, so the learnt method redraws it.
     @Test(arguments: ServerSignInMethods.allCases)
     func aRowFromBeforeTheMethodWasRecordedLearnsItFromTheServersSignInMethods(_ methods: ServerSignInMethods) async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             try Self.forgetSignInMethod(of: account.key, in: scene.paths)
         }
@@ -277,7 +261,6 @@ struct ChangePasswordCompositionTests {
         let settings = open.session.settings
         let registry = try #require(open.composition.process?.registry)
 
-        // Act
         open.window.openSettings(.account(key, tab: .accountInformation))
         let panes = try #require(open.window.settings?.panes)
         _ = panes.content(for: .account(key, tab: .accountInformation))
@@ -296,7 +279,6 @@ struct ChangePasswordCompositionTests {
         let reads = settings.statistics.signInReads
         await open.close()
 
-        // Assert
         #expect(opened == .notRecorded)
         #expect(before.asks)
         #expect(before.fields == [.password, .newPassword, .newPassword], "\(before.fields)")

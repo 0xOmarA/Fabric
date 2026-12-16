@@ -19,13 +19,11 @@ struct KeyViewLoopCompositionTests {
     /// 3.32.5's order; in the conversation card the header's buttons come before the tabs, the tabs before the
     /// transcript, the transcript before the composer, and the composer's text view before its buttons.
     @Test func keyViewLoopReachesEveryControl() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: 2)
         try await ThreadCardCompositionTests.openFromRepliesBar(open, rows: 3)
         let controller = open.window
         let window = try #require(controller.window)
 
-        // Act
         window.layoutIfNeeded()
         let findings = KeyViewLoopCheck.findings(of: controller)
         let walk = KeyViewLoopCheck.walk(from: controller.toolbar.band.back)
@@ -41,7 +39,6 @@ struct KeyViewLoopCompositionTests {
         }
         await open.close()
 
-        // Assert
         #expect(findings.isEmpty, "\(findings.joined(separator: "\n"))")
         #expect(walk.closed)
         #expect(regions == [.toolbar, .rail, .list, .conversation, .composer, .rightCard], "\(regions) \(outside)")
@@ -52,21 +49,18 @@ struct KeyViewLoopCompositionTests {
     /// With a space, the rail's stops run as 3.32.5 lists them: the account tile, the Home, DMs and Mentions tabs, the
     /// space tiles from the top under them, then the + and the own avatar.
     @Test func keyViewLoopRunsThroughTheRailInItsOrder() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, space: "Climbing Club", spaceChildren: [0])
         let controller = open.window
         let rail = controller.shell.rail
         await open.scene.settle { rail.showsSpaces }
         let window = try #require(controller.window)
 
-        // Act
         window.layoutIfNeeded()
         let walk = KeyViewLoopCheck.walk(from: rail.accountTile)
         let railStops = walk.stops.filter { KeyViewLoopCheck.region(of: $0, in: controller) == .rail && $0 is RailTileButton }
         let spaceTiles = KeyViewLoopCheck.controls(under: rail.spaceRegion).filter { $0 is RailTileButton }
         await open.close()
 
-        // Assert
         #expect(walk.closed)
         #expect(!spaceTiles.isEmpty)
         let expected: [NSView] = [rail.accountTile] + rail.tabTiles + spaceTiles + [rail.createTile, rail.profileTile]
@@ -78,7 +72,6 @@ struct KeyViewLoopCompositionTests {
     /// out of order), and a button added after the loop was linked (unreached). Linking the window's loop again clears
     /// each.
     @Test func keyViewLoopCheckFailsOnPlantedMistakes() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 2)
         try await open.showRoomWithRows(open.rooms[0])
         let controller = open.window
@@ -88,7 +81,6 @@ struct KeyViewLoopCompositionTests {
         let stops = KeyViewLoopCheck.walk(from: controller.toolbar.band.back).stops
         let cut = try #require(stops.first { KeyViewLoopCheck.region(of: $0, in: controller) == .list })
 
-        // Act
         KeyViewLoop.link([], replacing: [cut])
         let broken = KeyViewLoopCheck.findings(of: controller)
         window.recalculateKeyViewLoop()
@@ -106,7 +98,6 @@ struct KeyViewLoopCompositionTests {
         stray.removeFromSuperview()
         await open.close()
 
-        // Assert
         #expect(clean.isEmpty, "\(clean)")
         #expect(broken.contains { $0.hasPrefix("the loop does not close") }, "\(broken)")
         #expect(broken.contains { $0.hasPrefix("unreached") }, "\(broken)")

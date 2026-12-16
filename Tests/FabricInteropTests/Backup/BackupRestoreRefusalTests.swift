@@ -18,15 +18,12 @@ import Testing
 struct BackupRestoreRefusalTests {
     /// The server forbids the room's fetch: the room's restore is failed.
     @Test func aForbiddenRoomFetchFailsTheRoom() async throws {
-        // Arrange
         let setUp = try await Self.restore(refusing: .rejected(.forbidden, status: 403))
 
-        // Act
         let seeded = try await setUp.chunks.run(.commits)
         let fetched = try await setUp.chunks.run(.commits)
         let summary = try await setUp.summary()
 
-        // Assert
         #expect(seeded == .committed(.progressed(processed: 0)))
         #expect(fetched == .committed(.progressed(processed: 0)))
         #expect(summary == RestoreSummary(pending: 0, done: 0, failed: 1, imported: 0, rejected: 0))
@@ -34,10 +31,8 @@ struct BackupRestoreRefusalTests {
 
     /// The server refuses the room's fetch in another way: the chunk fails and the room stays pending, to be fetched again.
     @Test func anotherRefusalLeavesTheRoomPending() async throws {
-        // Arrange
         let setUp = try await Self.restore(refusing: .rejected(.unrecognized, status: 400))
 
-        // Act
         _ = try await setUp.chunks.run(.commits)
         var failed = false
         do {
@@ -47,7 +42,6 @@ struct BackupRestoreRefusalTests {
         }
         let summary = try await setUp.summary()
 
-        // Assert
         #expect(failed)
         #expect(summary == RestoreSummary(pending: 1, done: 0, failed: 0, imported: 0, rejected: 0))
     }

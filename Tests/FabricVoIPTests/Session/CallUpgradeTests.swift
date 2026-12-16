@@ -17,12 +17,10 @@ import Testing
     /// negotiate offer describing that stream with video, and once Bob answers the call is a video call with the
     /// camera on.
     @Test func voiceCallUpgradesToVideoThroughNegotiate() async {
-        // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room)
         let before = harness.engine.operations.count
 
-        // Act
         let upgrading = await harness.registry.requestChange(.turnOnCamera(Self.camera), in: room)
         let offer = harness.sender.last("m.call.negotiate")
         await harness.remote(
@@ -32,7 +30,6 @@ import Testing
         let outcome = await upgrading.settledOutcome()
         let party = await ConnectedCalls.party(harness, in: room)
 
-        // Assert
         let media = ConnectedCalls.media
         #expect(
             Array(harness.engine.operations.dropFirst(before)) == [
@@ -55,12 +52,10 @@ import Testing
     /// video, so the window switches to the video layout; the camera stays off here. His later offer without video
     /// switches it back.
     @Test func remoteVideoUpgradeIsAnsweredAndExposed() async {
-        // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room)
         let voice = await ConnectedCalls.party(harness, in: room)
 
-        // Act
         await harness.remote(
             "m.call.negotiate",
             NegotiationContent.negotiate("c1", party: "BOBPARTY", type: "offer", sdp: NegotiationContent.sdp(audio: "sendrecv", video: "sendrecv")),
@@ -73,7 +68,6 @@ import Testing
             in: room)
         let downgraded = await ConnectedCalls.party(harness, in: room)
 
-        // Assert
         #expect(voice?.media == .voice)
         #expect(upgraded?.remoteSends.video == .sent)
         #expect(upgraded?.localVideo == .absent)
@@ -84,15 +78,12 @@ import Testing
 
     /// A version 0 peer is never offered Turn On Camera, and asking anyway starts no camera and sends nothing.
     @Test func upgradeIsNotOfferedToAVersionZeroPeer() async {
-        // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room, version: 0, metadata: nil)
 
-        // Act
         let controls = await harness.phase(in: room)?.controls
         let attempt = await ConnectedCalls.attempt(.turnOnCamera(Self.camera), harness, in: room)
 
-        // Assert
         #expect(controls?.camera == .absent)
         #expect(attempt.outcome == .unavailable)
         #expect(attempt.operations.isEmpty)
@@ -102,13 +93,11 @@ import Testing
     /// A camera the engine cannot start leaves the voice call as it was: nothing is offered or sent and the waiter
     /// learns the capture failure.
     @Test func refusedCameraLeavesTheVoiceCall() async {
-        // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room)
         harness.engine.failNext(.permissionDenied(.camera))
         let sent = harness.sender.types
 
-        // Act
         let request = await harness.registry.requestChange(.turnOnCamera(Self.camera), in: room)
         let party = await ConnectedCalls.party(harness, in: room)
         let phase = await harness.phase(in: room)
@@ -116,7 +105,6 @@ import Testing
         await harness.registry.hangUp(in: room)
         let outcome = await request.settledOutcome()
 
-        // Assert
         #expect(outcome == .failed(.capture(.permissionDenied(.camera))))
         #expect(sentAfter == sent)
         #expect(!harness.engine.operations.contains(.makeOffer(ConnectedCalls.media, .none)))
@@ -127,18 +115,15 @@ import Testing
 
     /// An upgrade whose negotiation gets no answer within its lifetime stops the camera and rolls back to voice.
     @Test func expiredUpgradeRemovesTheCameraAndRollsBack() async {
-        // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room)
         let upgrading = await harness.registry.requestChange(.turnOnCamera(Self.camera), in: room)
         let before = harness.engine.operations.count
 
-        // Act
         await harness.advance(.seconds(90))
         let outcome = await upgrading.settledOutcome()
         let party = await ConnectedCalls.party(harness, in: room)
 
-        // Assert
         let media = ConnectedCalls.media
         #expect(outcome == .failed(.negotiationFailed))
         #expect(Array(harness.engine.operations.dropFirst(before)) == [.rollback(media), .removeVideo(media, LocalStream.userMediaID)])
@@ -148,16 +133,13 @@ import Testing
     /// In a call placed by sharing whose peer describes its streams, Turn On Camera adds an `m.usermedia` stream holding
     /// only the camera; the microphone stays in the `m.screenshare` stream.
     @Test func cameraInACallPlacedBySharingAddsAUserMediaStream() async throws {
-        // Arrange
         let harness = SessionHarness()
         _ = try await ConnectedCalls.asCaller(harness, in: room, capture: Self.sharing)
         let before = harness.engine.operations.count
 
-        // Act
         _ = await harness.registry.requestChange(.turnOnCamera(Self.camera), in: room)
         let offer = harness.sender.last("m.call.negotiate")
 
-        // Assert
         let media = ConnectedCalls.media
         #expect(
             Array(harness.engine.operations.dropFirst(before)) == [
@@ -173,15 +155,12 @@ import Testing
     /// A call placed by sharing whose peer answered without `sdp_stream_metadata` offers no camera: a second stream
     /// would never be drawn there.
     @Test func cameraInACallPlacedBySharingNeedsThePeersMetadata() async throws {
-        // Arrange
         let harness = SessionHarness()
         _ = try await ConnectedCalls.asCaller(harness, in: room, metadata: nil, capture: Self.sharing)
 
-        // Act
         let controls = await harness.phase(in: room)?.controls
         let attempt = await ConnectedCalls.attempt(.turnOnCamera(Self.camera), harness, in: room)
 
-        // Assert
         #expect(controls?.camera == .absent)
         #expect(attempt.outcome == .unavailable)
         #expect(attempt.operations.isEmpty)

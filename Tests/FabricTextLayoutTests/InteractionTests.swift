@@ -10,14 +10,11 @@ struct InteractionTests {
     /// The typical message yields a pill region named from the member store and a link region whose target is the
     /// link's URL, in document order, each covering exactly its visible text.
     @Test func linksAndPillsBecomeRegionsWithTheirTargets() throws {
-        // Arrange
         let names = TableMentionNames(users: ["@alice:example.org": "Alice Liddell"])
         let request = try LayoutFixtures.request(html: LayoutFixtures.typicalMessage, names: names)
 
-        // Act
         let prepared = TextLayoutEngine.preparedText(for: request)
 
-        // Assert
         let regions = prepared.interactiveRegions
         #expect(regions.count == 2)
         guard case .mention(.user(let user), nil) = regions.first?.target, case .link(let link) = regions.last?.target else {
@@ -33,13 +30,10 @@ struct InteractionTests {
     /// A `matrix:` URI pill keeps the action it asks for where it applies, so activating it carries the intent (spec
     /// appendices, "Matrix URI scheme"), and drops one that does not apply; a matrix.to pill asks for nothing.
     @Test func matrixURIPillRegionsCarryTheirAction() throws {
-        // Arrange
         let html = Self.actionPills
 
-        // Act
         let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html))
 
-        // Assert
         #expect(
             prepared.interactiveRegions.map(\.target) == [
                 .mention(.user(try UserId("@alice:x.org")), action: .chat), .mention(.room(.alias(try RoomAlias("#plans:x.org")), via: []), action: .join),
@@ -54,28 +48,22 @@ struct InteractionTests {
     /// A pill whose member is unknown shows the user ID, whatever its link text says (the hostile-input audit's A7), and
     /// so does one with no text; a person's pill reads "@" before the name, once.
     @Test func unknownPillShowsTheIdentifier() throws {
-        // Arrange
         let html = "<a href=\"https://matrix.to/#/@bob:x.org\">Bobby</a> <a href=\"https://matrix.to/#/@carol:x.org\"></a>"
 
-        // Act
         let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html))
 
-        // Assert
         #expect(prepared.interactiveRegions.map { prepared.text(in: $0.range) } == ["@bob:x.org", "@carol:x.org"])
     }
 
     /// The point at the middle of a region's rectangle finds that region; a point in plain text finds none.
     @Test func pointInsideALinkFindsItsRegion() throws {
-        // Arrange
         let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: LayoutFixtures.typicalMessage))
         let link = try #require(prepared.interactiveRegions.last)
         let rect = try #require(link.rects.first)
 
-        // Act
         let hit = prepared.region(at: LayoutPoint(x: rect.x + rect.width / 2, y: rect.y + rect.height / 2))
         let miss = prepared.region(at: LayoutPoint(x: 1, y: rect.y + rect.height / 2))
 
-        // Assert
         #expect(hit == link)
         #expect(miss == nil)
     }
@@ -83,16 +71,13 @@ struct InteractionTests {
     /// Hit-testing maps the left of the first line to the start, a point far right of the last line to the end of
     /// the text, and a point in the middle of a word to a boundary inside that word.
     @Test func characterIndexFollowsThePointer() throws {
-        // Arrange
         let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(plain: "hello world"))
         let world = try #require(prepared.selectionRects(for: prepared.snapped(6..<11)).first)
 
-        // Act
         let start = prepared.characterIndex(at: LayoutPoint(x: -20, y: 2))
         let end = prepared.characterIndex(at: LayoutPoint(x: 5_000, y: 2))
         let inside = prepared.characterIndex(at: LayoutPoint(x: world.x + world.width / 2, y: world.y + 2))
 
-        // Assert
         #expect(start.utf16Offset == 0)
         #expect(end.utf16Offset == 11)
         #expect((7...10).contains(inside.utf16Offset))
@@ -101,15 +86,12 @@ struct InteractionTests {
     /// A selection across a wrapped line has one rectangle per line, and copying it gives the selected text with
     /// an inline image replaced by its alt text.
     @Test func selectionSpansLinesAndCopiesAltText() throws {
-        // Arrange
         let html = "start <img src=\"mxc://x.org/e\" alt=\":party:\"> " + String(repeating: "filler words ", count: 20) + "end"
         let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html, width: 200))
 
-        // Act
         let rects = prepared.selectionRects(for: prepared.fullRange)
         let copied = prepared.text(in: prepared.fullRange)
 
-        // Assert
         #expect(prepared.lines.count > 1)
         #expect(rects.count == prepared.lines.count)
         #expect(copied.hasPrefix("start :party: filler words"))
@@ -119,13 +101,10 @@ struct InteractionTests {
 
     /// A spoiler is a region and a cover decoration over the same text, so revealing it changes no geometry.
     @Test func spoilerIsARegionWithACoverOverTheSameText() throws {
-        // Arrange
         let html = "plot: <span data-mx-spoiler=\"ending\">the butler did it</span>"
 
-        // Act
         let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html))
 
-        // Assert
         let region = try #require(prepared.interactiveRegions.first)
         let cover = try #require(prepared.decorations.first { $0.kind == .spoiler(SpoilerID(ordinal: 0)) })
         #expect(region.target == .spoiler(SpoilerID(ordinal: 0)))
@@ -136,15 +115,12 @@ struct InteractionTests {
     /// A mention gets a pill decoration over exactly its region and a link gets none (`mentions.md`: mentions look
     /// different from other links): no decoration of any kind lies over the link "run 1234".
     @Test func mentionGetsAPillDecorationOverItsTextAndALinkGetsNone() throws {
-        // Arrange
         let names = TableMentionNames(users: ["@alice:example.org": "Alice Liddell"])
         let request = try LayoutFixtures.request(html: LayoutFixtures.typicalMessage, names: names)
         let alice = try UserId("@alice:example.org")
 
-        // Act
         let prepared = TextLayoutEngine.preparedText(for: request)
 
-        // Assert
         let pills = prepared.decorations.filter { if case .pill = $0.kind { true } else { false } }
         let mention = try #require(prepared.interactiveRegions.first { $0.target == .mention(.user(alice)) })
         let link = try #require(prepared.interactiveRegions.first { if case .link = $0.target { true } else { false } })
@@ -161,13 +137,10 @@ struct InteractionTests {
     /// A room alias link and `@room` are pills too, each with its own target; `@room` names no place, so only the room
     /// pill is an interactive region (DESIGN C41).
     @Test func roomAndAtRoomMentionsAlsoGetPills() throws {
-        // Arrange
         let html = "join <a href=\"https://matrix.to/#/%23lobby:example.org\">the lobby</a>, @room"
 
-        // Act
         let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html))
 
-        // Assert
         let targets = prepared.decorations.compactMap { decoration -> MentionTarget? in
             guard case .pill(let target) = decoration.kind else {
                 return nil
@@ -187,15 +160,12 @@ struct InteractionTests {
     /// The pill of a member whose name becomes known covers the longer name: its rectangles are the mention region's,
     /// over the name when it is known and over the user ID when it is not.
     @Test func pillRectsFollowARemeasuredName() throws {
-        // Arrange
         let known = try LayoutFixtures.request(html: LayoutFixtures.typicalMessage, names: TableMentionNames(users: ["@alice:example.org": "Alice Pleasance Liddell"]))
         let unknown = try LayoutFixtures.request(html: LayoutFixtures.typicalMessage)
 
-        // Act
         let named = TextLayoutEngine.preparedText(for: known)
         let unnamed = TextLayoutEngine.preparedText(for: unknown)
 
-        // Assert
         let namedPill = try #require(named.decorations.first { if case .pill = $0.kind { true } else { false } })
         let unnamedPill = try #require(unnamed.decorations.first { if case .pill = $0.kind { true } else { false } })
         let namedRegion = try #require(named.interactiveRegions.first)
@@ -212,18 +182,15 @@ struct InteractionTests {
     /// its ID, but the link's words as plain link text with no pill; `@room` is drawn but is no interactive region
     /// (DESIGN C41).
     @Test func aPillShowsTheKnownNameOrTheIdentifierNeverTheLinkText() throws {
-        // Arrange
         let html = "<a href='https://matrix.to/#/!x:evil.org'>#announcements</a> <a href='https://matrix.to/#/@mallory:evil.org'>@Alice (IT)</a>"
             + " <a href='https://matrix.to/#/@alice:example.org'>someone else</a> @room"
         let names = TableMentionNames(users: ["@alice:example.org": "Alice Liddell"])
 
-        // Act
         let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html, names: names))
         let pills = prepared.interactiveRegions.map { prepared.text(in: $0.range) }
         let text = prepared.text(in: prepared.fullRange)
         let drawnPills = prepared.decorations.filter { if case .pill = $0.kind { true } else { false } }
 
-        // Assert
         #expect(pills == ["#announcements", "@mallory:evil.org", "@Alice Liddell"])
         #expect(drawnPills.count == 3, "the two person pills and @room; the unknown room draws none")
         #expect(!text.contains("!x:evil.org") && !text.contains("(IT)") && !text.contains("someone else"), "\(text)")
@@ -234,17 +201,14 @@ struct InteractionTests {
     /// link text with no pill behind them, and the message's pill follows, named by the window's names; both open the
     /// message. The same link whose text is its bare address is the pill alone.
     @Test func aMessageLinkKeepsTheSendersWordsWithItsPillAfterThemAndABareOneIsThePill() throws {
-        // Arrange
         let html = "see <a href='https://matrix.to/#/!big:example.org/$first:example.org'>the first message of the big room</a>"
             + " or <a href='https://matrix.to/#/!big:example.org/$first:example.org'>https://matrix.to/#/!big:example.org/$first:example.org</a>"
         let message = MentionTarget.event(.id(try RoomId("!big:example.org")), try EventId("$first:example.org"), via: [])
 
-        // Act
         let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html, names: MessageNames()))
         let regions = prepared.interactiveRegions.map { prepared.text(in: $0.range) }
         let pills = prepared.decorations.filter { if case .pill = $0.kind { true } else { false } }
 
-        // Assert
         #expect(regions == ["the first message of the big room", "Message in Big Room", "Message in Big Room"])
         #expect(prepared.interactiveRegions.allSatisfy { $0.target == .mention(message) })
         #expect(pills.count == 2)
@@ -255,15 +219,12 @@ struct InteractionTests {
     /// Words over a message link that read like another conversation's message never hide where it goes: the pill that
     /// follows them names the real conversation (the hostile-input audit's A7 for message links).
     @Test func wordsThatReadLikeAnotherConversationStandBesideThePillNamingTheRealOne() throws {
-        // Arrange
         let html = "<a href='https://matrix.to/#/!big:example.org/$first:example.org'>Message in Announcements</a>"
 
-        // Act
         let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html, names: MessageNames()))
         let pill = try #require(prepared.decorations.first { if case .pill = $0.kind { true } else { false } })
         let pillRegion = try #require(prepared.interactiveRegions.first { $0.rects == pill.rects })
 
-        // Assert
         #expect(prepared.text(in: prepared.fullRange) == "Message in Announcements Message in Big Room")
         #expect(prepared.text(in: pillRegion.range) == "Message in Big Room")
     }
@@ -272,7 +233,6 @@ struct InteractionTests {
     /// once the spoiler is revealed it reaches the link. A press on a revealed spoiler's plain words reaches nothing (it
     /// selects), and of two covered spoilers one inside the other the outer is revealed first.
     @Test func aCoveredSpoilerWinsOverTheLinkInsideIt() throws {
-        // Arrange
         let html = "see <span data-mx-spoiler><a href='https://evil.example/x'>tap to reveal</a> and more</span> now"
             + " <span data-mx-spoiler>outer <span data-mx-spoiler>inner</span></span>"
         let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html))
@@ -291,7 +251,6 @@ struct InteractionTests {
         let onMore = try Self.middle(of: wrapping.1, after: link)
         let onInner = try Self.middle(of: inner.1)
 
-        // Act
         let covered = prepared.region(at: onLink, revealed: [])
         let shown = prepared.region(at: onLink, revealed: [wrapping.0])
         let wordsShown = prepared.region(at: onMore, revealed: [wrapping.0])
@@ -299,7 +258,6 @@ struct InteractionTests {
         let nestedAfterOuter = prepared.region(at: onInner, revealed: [outer.0])
         let everyCovered = prepared.region(at: onLink)
 
-        // Assert
         #expect(covered?.target == .spoiler(wrapping.0))
         #expect(everyCovered?.target == .spoiler(wrapping.0))
         #expect(shown == link)

@@ -20,16 +20,13 @@ struct AddReactionLabelTests {
 
     /// Every cell of the hover bar carries a label, Add Reaction's included, and Add Reaction's and Forward's say so.
     @Test func hoverBarAddReactionCellIsLabelled() {
-        // Arrange
         let bar = TimelineHoverBar()
         bar.show([.emoji("🎉"), .addReaction, .reply, .replyInThread, .forward, .more], disabled: [])
         let window = Self.window(holding: bar)
 
-        // Act
         let report = AccessibilityAudit.audit(window.contentView)
         let labels = report.elements.filter { $0.role == .button }.map(\.label)
 
-        // Assert
         #expect(report.findings.isEmpty)
         #expect(labels.contains("Add Reaction"))
         #expect(labels.contains("Forward…"))
@@ -37,16 +34,13 @@ struct AddReactionLabelTests {
 
     /// The Add Reaction pill that shows on a hovered row with reactions carries its label.
     @Test func addReactionPillIsLabelled() {
-        // Arrange
         let pills = ReactionPillsView()
         pills.show([ReactionItem(key: "🔥", count: 2, own: .none)], gating: ReactionGating(adding: .allowed, takingBack: .allowed), hovering: true)
         let window = Self.window(holding: pills)
 
-        // Act
         let report = AccessibilityAudit.audit(window.contentView)
         let labels = report.elements.filter { $0.role == .button }.map(\.label)
 
-        // Assert
         #expect(report.findings.isEmpty)
         #expect(labels.contains("Add Reaction"))
     }

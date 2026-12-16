@@ -35,7 +35,6 @@ struct RealKillPerStoreSystemTests {
     /// exactly the next generation and no clock advance, and holds each of the six messages exactly once.
     @Test func accountStoreKilledBetweenSegmentsHandsOverWithTheNextGeneration() async throws {
         try await ProcessRig.with(storeSyncs: .declared) { rig in
-            // Arrange
             let bob = try await rig.tenant.registerUser(prefix: "bob")
             let alice = try await rig.tenant.registerUser(prefix: "alice")
             var rooms: [RoomId] = []
@@ -59,7 +58,6 @@ struct RealKillPerStoreSystemTests {
             try await rig.settle()
             try await rig.stop(app)
 
-            // Act
             let batchesBefore = agent.endedSyncBatches
             let released = try await agent.listener.release(name: "catch-up")
             let killed = try await agent.diesBeforeItsNextSyncBatchEnds(after: batchesBefore)
@@ -75,7 +73,6 @@ struct RealKillPerStoreSystemTests {
             }
             let committed = rooms[2...].map(\.rawValue)
 
-            // Assert
             #expect(released == 1)
             #expect(left.integrity == ["ok"])
             #expect(left.token == nil)

@@ -19,7 +19,6 @@ extension IdentityOperationTests {
     @Test
     func turningBackupOnEndsWhenTheDefaultKeyChangedMeanwhile() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
             let unlocked = try await scenario.unlock(identity.recoveryKey)
             let device = scenario.device
@@ -29,13 +28,11 @@ extension IdentityOperationTests {
             }
             let mark = device.sender.requests.count
 
-            // Act
             let run = try await device.perform(try PreparedIdentityOperation.enableBackup(defaultKey: unlocked))
             _ = try await scenario.settled(run)
             let status = try await device.status(run.id)
             let pointer = try await scenario.accountData("m.secret_storage.default_key")
 
-            // Assert
             let other = try #require(theirs.first)
             #expect(status == .ended(.concurrentRecoveryKeyChange))
             #expect(pointer?["key"] == .string(other))
@@ -50,7 +47,6 @@ extension IdentityOperationTests {
     @Test
     func aRepairEndsWhenTheDefaultKeyChangedMeanwhile() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
             let unlocked = try await scenario.unlock(identity.recoveryKey)
             let device = scenario.device
@@ -60,10 +56,8 @@ extension IdentityOperationTests {
             }
             let mark = device.sender.requests.count
 
-            // Act
             let stored = try await scenario.journal(PreparedIdentityOperation.reencryptUnderDefault(unlocked), on: device)
 
-            // Assert
             _ = try #require(theirs.first)
             #expect(stored.status == .ended(.concurrentRecoveryKeyChange))
             #expect(scenario.fabricWrites(to: "m.cross_signing.master", since: mark).isEmpty)

@@ -28,12 +28,10 @@ extension PlatformChecks {
         /// must read `notRegistered`: an `unregister()` that neither answers nor does anything fails the check. The
         /// branch is recorded.
         @Test(.registersABackgroundItem) func headlessRoleOwnUnregisterRemovesTheJobOrLeavesItIdle() async throws {
-            // Arrange
             let facts = try FactRecord("W0-9")
             let roles = try await bundle.startBothRoles()
             let ping = try await bundle.perform("ping", on: .agent)
 
-            // Act
             let token = bundle.send("unregister", to: .agent)
             let own = try await bundle.optionalRecord(within: .seconds(20)) {
                 $0.token == token && $0.kind == .commandResult
@@ -51,7 +49,6 @@ extension PlatformChecks {
             try facts.note("statusAfter", status.values["status"])
             try facts.finish()
 
-            // Assert
             #expect(ping.pid == roles.agent.pid)
             #expect(own != nil || agentEnded)
             #expect(own != nil || status.values["status"] == "notRegistered")
@@ -64,11 +61,9 @@ extension PlatformChecks {
         /// headless role with this bundle's executable and policy `.prohibited`; the UI role is resolved with
         /// policy `.regular` in either branch (PN 0.3). The branch is recorded.
         @Test(.registersABackgroundItem) func runningApplicationResolvesTheHeadlessPid() async throws {
-            // Arrange
             let facts = try FactRecord("W0-12")
             let roles = try await bundle.startBothRoles()
 
-            // Act
             let agentSeenByApp = try await bundle.perform("resolveApplication", on: .app, argument: String(roles.agent.pid))
             try facts.note("agentSeenByApp", agentSeenByApp.values)
             let appSeenByAgent = try await bundle.perform(
@@ -76,7 +71,6 @@ extension PlatformChecks {
             try facts.note("appSeenByAgent", appSeenByAgent.values)
             try facts.finish()
 
-            // Assert
             let executable = bundle.executable.resolvingSymlinksInPath().path()
             #expect(try appSeenByAgent.value("resolution") == "resolved")
             #expect(try appSeenByAgent.value("policy") == "regular")

@@ -18,10 +18,8 @@ struct CallHoldOutcomeTests {
     /// hold", the status line carries the reason and the microphone works again. "On hold" is never shown, in
     /// the window or in the main window's call item.
     @Test func holdThatFailsSaysSoAndNeverReadsOnHold() async throws {
-        // Arrange
         let held = try await HeldWindow.open(in: CallIDs.room("hold-fails"))
 
-        // Act
         let chose = try await held.choose("Hold Call")
         let pending = try #require(await held.next { RegistryCall.purpose(of: $0) == .hold })
         let whilePending = held.reading()
@@ -30,7 +28,6 @@ struct CallHoldOutcomeTests {
         _ = try #require(await held.next { if case .connected = $0.phase { true } else { false } })
         let after = held.reading()
 
-        // Assert
         #expect(chose)
         #expect(RegistryCall.purpose(of: pending) == .hold)
         #expect(whilePending.status == "Putting the call on hold\u{2026}")
@@ -48,11 +45,9 @@ struct CallHoldOutcomeTests {
     /// Hold Call that the other side answers reads "Putting the call on hold…" until the answer and "On hold" after it,
     /// with no failure text.
     @Test func answeredHoldReadsOnHoldOnlyOnceAnswered() async throws {
-        // Arrange
         let held = try await HeldWindow.open(in: CallIDs.room("hold-answered"))
         let name = held.reading().title
 
-        // Act
         _ = try await held.choose("Hold Call")
         _ = try #require(await held.next { RegistryCall.purpose(of: $0) == .hold })
         let whilePending = held.reading()
@@ -61,7 +56,6 @@ struct CallHoldOutcomeTests {
         _ = try #require(await held.next { if case .connected = $0.phase { true } else { false } })
         let after = held.reading()
 
-        // Assert
         #expect(whilePending.status == "Putting the call on hold\u{2026}")
         #expect(completed == [.setHold(true, held.call.room)])
         #expect(after.status == "On hold")
@@ -73,7 +67,6 @@ struct CallHoldOutcomeTests {
     /// Resume Call whose answer never comes: while the offer waits the window reads "Resuming the call…"; when it
     /// expires the call stays on hold, which the window reads again, with "Couldn't resume the call".
     @Test func resumeThatFailsSaysSoAndStaysOnHold() async throws {
-        // Arrange
         let held = try await HeldWindow.open(in: CallIDs.room("resume-fails"))
         _ = try await held.choose("Hold Call")
         _ = try #require(await held.next { RegistryCall.purpose(of: $0) == .hold })
@@ -81,7 +74,6 @@ struct CallHoldOutcomeTests {
         _ = await held.actions.completed(1)
         _ = try #require(await held.next { if case .connected = $0.phase { true } else { false } })
 
-        // Act
         let chose = try await held.choose("Resume Call")
         _ = try #require(await held.next { RegistryCall.purpose(of: $0) == .resume })
         let whilePending = held.reading()
@@ -90,7 +82,6 @@ struct CallHoldOutcomeTests {
         _ = try #require(await held.next { if case .connected = $0.phase { true } else { false } })
         let after = held.reading()
 
-        // Assert
         #expect(chose)
         #expect(whilePending.status == "Resuming the call\u{2026}")
         #expect(completed == [.setHold(false, held.call.room)])
@@ -103,7 +94,6 @@ struct CallHoldOutcomeTests {
     /// A hold the call no longer offers by the time it is asked (the other side's change won the race) changes nothing,
     /// and the window says it did not hold; a call that ended first says nothing more, since the ended window says why.
     @Test func holdThatTheCallNoLongerOffersSaysSo() async throws {
-        // Arrange
         let offered = NegotiatedControls(hold: .enabled, camera: .enabled, sharing: .enabled)
         let facts = CallFacts.test(.connected(.good), media: .voice, streams: CallMediaFacts(negotiated: offered))
         let refused = HoldPress(facts, answer: .unavailable)
@@ -111,11 +101,9 @@ struct CallHoldOutcomeTests {
 
         let normal = ended.controller.statusText
 
-        // Act
         let refusedTitle = try await refused.holdAndRead()
         let endedTitle = try await ended.holdAndRead()
 
-        // Assert
         #expect(refusedTitle == "Couldn't put the call on hold")
         #expect(endedTitle == normal)
     }

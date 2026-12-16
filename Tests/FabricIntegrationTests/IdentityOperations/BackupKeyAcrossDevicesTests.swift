@@ -25,14 +25,12 @@ extension IdentityOperationTests {
     @Test
     func changingTheRecoveryKeyWithAReplacedBackupKeyKeepsTheCurrentVersionsCopy() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let setup = try await Self.phoneHoldingTheReplacedBackupKey(in: scenario)
             let change = try PreparedIdentityOperation.changeRecoveryKey(to: .random)
             let newRecoveryKey = try #require(change.recoveryKey)
             let newKey = try IdentityScenario.base64(of: newRecoveryKey)
             let oldId = try SecretStorageKeyId(setup.oldKeyId)
 
-            // Act
             let changed = try await scenario.journal(change, on: setup.phone)
             let report = try await scenario.checker.check(keys: [newKey])
             let underOld = try await scenario.checker.opened(by: setup.identity.keyBase64)
@@ -48,7 +46,6 @@ extension IdentityOperationTests {
             let macRepaired = try await scenario.verdict()
             let phoneRepaired = try await scenario.verdict(on: setup.phone)
 
-            // Assert
             #expect(setup.phoneBefore == .backupKeyMismatchesBackupVersion)
             #expect(changed.status == .ended(.succeeded))
             #expect(report.keyIds["m.megolm_backup.v1"] == [setup.oldKeyId])
@@ -74,17 +71,14 @@ extension IdentityOperationTests {
     @Test
     func storingHeldSecretsWithAReplacedBackupKeyKeepsTheCurrentVersionsCopy() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let setup = try await Self.phoneHoldingTheReplacedBackupKey(in: scenario)
             let unlocked = try await scenario.unlock(setup.identity.recoveryKey, on: setup.phone)
 
-            // Act
             let stored = try await scenario.journal(PreparedIdentityOperation.reencryptUnderDefault(unlocked), on: setup.phone)
             let report = try await scenario.checker.check(keys: [setup.identity.keyBase64])
             let macVerdict = try await scenario.verdict()
             let phoneVerdict = try await scenario.verdict(on: setup.phone)
 
-            // Assert
             #expect(stored.status == .ended(.succeeded))
             #expect(report.problems == [])
             #expect(report.backup?.version == setup.version)
@@ -101,7 +95,6 @@ extension IdentityOperationTests {
     @Test
     func aDeviceThatHoldsNoKeyOfATrustedBackupIsToldSo() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
             let old = try await scenario.enableBackup(identity)
             let before = try await scenario.checker.check(keys: [identity.keyBase64])
@@ -115,7 +108,6 @@ extension IdentityOperationTests {
             let phone = try await scenario.secondFabricDevice()
             let unlocked = try await scenario.unlock(identity.recoveryKey, on: phone)
 
-            // Act
             let adopted = try await scenario.journal(PreparedIdentityOperation.adoptIdentity(unlocked), on: phone)
             let heldBackupKey = try await phone.heldKeys()[.backupDecryption]
             let report = try await scenario.checker.check(keys: [identity.keyBase64])
@@ -124,7 +116,6 @@ extension IdentityOperationTests {
             let repaired = try await scenario.checker.check(keys: [identity.keyBase64])
             let repairedVerdict = try await scenario.verdict(on: phone)
 
-            // Assert
             #expect(adopted.status == .ended(.succeeded))
             #expect(heldBackupKey == nil)
             #expect(report.problems == ["m.megolm_backup.v1 under the default key does not derive the published key"])
@@ -144,20 +135,17 @@ extension IdentityOperationTests {
     @Test
     func resetIdentityWithoutABackupRemovesTheBackupKeyThatOpensNothing() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
             let old = try await scenario.enableBackup(identity)
             try await scenario.driver.send("delete_backup", ["version": .string(old.rawValue)])
             let reset = try PreparedIdentityOperation.resetIdentity()
 
-            // Act
             let outcome = try await scenario.settled(try await scenario.device.perform(reset))
             let backupKey = Self.keyIds(of: try await scenario.accountData("m.megolm_backup.v1"))
             let underOld = try await scenario.checker.opened(by: identity.keyBase64)
             let report = try await scenario.checker.check(keys: [try IdentityScenario.base64(of: try #require(reset.recoveryKey))])
             let verdict = try await scenario.verdict()
 
-            // Assert
             #expect(outcome == .succeeded || outcome == .removed, "\(outcome)")
             #expect(backupKey == [])
             #expect(underOld == [])
@@ -175,11 +163,9 @@ extension IdentityOperationTests {
     @Test
     func resetIdentityOnANewMacRecoversTheBackupKeyWithTheOldRecoveryKey() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let setup = try await Self.newMacResetWhileTheBackupHoldsKeys(in: scenario)
             let oldId = try SecretStorageKeyId(setup.oldKeyId)
 
-            // Act
             let older = try await scenario.unlock(setup.identity.recoveryKey, on: setup.mac)
             let adoptedIdentity = try await scenario.journal(PreparedIdentityOperation.adoptIdentity(older), on: setup.mac)
             let adopted = try await scenario.journal(PreparedIdentityOperation.adoptBackupKey(older), on: setup.mac)
@@ -189,7 +175,6 @@ extension IdentityOperationTests {
             let report = try await scenario.checker.check(keys: [setup.newKey])
             let verdict = try await scenario.verdict(on: setup.mac)
 
-            // Assert
             #expect(setup.verdict == .secretEncryptedWithNonDefaultKey(.megolmBackupV1, oldId))
             #expect(setup.verdict.repair == .reencryptUnderDefault(obtaining: .megolmBackupV1, from: oldId))
             #expect(setup.report.keyIds["m.megolm_backup.v1"] == [setup.oldKeyId])
@@ -210,11 +195,9 @@ extension IdentityOperationTests {
     @Test
     func resetIdentityOnANewMacResetsTheBackupWithTheCountedConsent() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let setup = try await Self.newMacResetWhileTheBackupHoldsKeys(in: scenario)
             let current = try await scenario.unlock(setup.newRecoveryKey, on: setup.mac)
 
-            // Act
             let asked = try await scenario.journal(try PreparedIdentityOperation.resetBackup(.restoreFirst, defaultKey: current), on: setup.mac)
             let request = try await setup.mac.store.read { txn throws(StoreFailure) in try IdentityOperations.consentRequest(of: asked.id, in: txn) }
             let untouched = try await scenario.checker.check(keys: [setup.newKey])
@@ -223,7 +206,6 @@ extension IdentityOperationTests {
             let report = try await scenario.checker.check(keys: [setup.newKey])
             let verdict = try await scenario.verdict(on: setup.mac)
 
-            // Assert
             #expect(asked.status == .ended(.consentRequired))
             #expect(request == .keysAtRisk(Self.keysInBackup))
             #expect(untouched.backup?.version == setup.version)

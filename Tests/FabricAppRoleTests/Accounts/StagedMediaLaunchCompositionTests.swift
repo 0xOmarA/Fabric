@@ -14,7 +14,6 @@ struct StagedMediaLaunchCompositionTests {
     /// A staged file a pass had seen referred to whose send then ended (the mark on its date) and an hour-old staged file
     /// nothing ever recorded are deleted after launch; a history bundle's file, which the sweep never judges, stays.
     @Test func launchDeletesTheStagedFilesAKilledProcessLeft() async throws {
-        // Arrange
         let scene = try AppScene()
         let account = try await scene.signIn()
         let staging = scene.paths.account(account.key).staging
@@ -30,7 +29,6 @@ struct StagedMediaLaunchCompositionTests {
         }
         let composition = scene.composition()
 
-        // Act
         let run = scene.launch(composition)
         await scene.runUntilFirstFrame()
         await scene.milestones.waitFor("runtimeStarted")
@@ -38,7 +36,6 @@ struct StagedMediaLaunchCompositionTests {
         let left = Self.names(in: staging)
         _ = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(left == [bundle])
     }
 

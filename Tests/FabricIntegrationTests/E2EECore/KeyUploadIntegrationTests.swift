@@ -18,17 +18,14 @@ struct KeyUploadIntegrationTests {
     @Test
     func otkUploadResumesWithSameKeyIdsAfterKill() async throws {
         try await E2EEScenario.with { scenario in
-            // Arrange
             scenario.sender.holdNext(.uploadKeys)
             try await scenario.device.run(untilSignalled: scenario.sender.held)
             let uploadingAfterKill = try await KeyInspection.ids(.oneTime, .uploading, in: scenario.device.store)
             let carol = try await scenario.register("carol")
 
-            // Act
             try await scenario.device.settle()
             let claimed = try await scenario.claimAliceKey(as: carol)
 
-            // Assert
             let bodies = scenario.sender.requests(.uploadKeys).map(\.body)
             let published = try await KeyInspection.ids(.oneTime, .published, in: scenario.device.store)
             #expect(bodies.count == 2)
@@ -60,7 +57,6 @@ extension KeyUploadIntegrationTests {
     @Test
     func exhaustingOneTimeKeysThenFallbackStillDecrypts() async throws {
         try await E2EEScenario.with { scenario in
-            // Arrange
             try await scenario.device.settle()
             let carol = try await scenario.register("carol")
             let bob = try await scenario.register("bob")
@@ -75,12 +71,10 @@ extension KeyUploadIntegrationTests {
             try await nio.syncOnce()
             try await nio.sendText("sent over the fallback key", to: room)
 
-            // Act
             let application = try await scenario.device.sync()
             let bodies = try await RoomDecryption.bodies(of: room, in: application.body, store: scenario.device.store)
             try await scenario.device.settle()
 
-            // Assert
             await nio.stop()
             let oneTimeClaims = claims.prefix(50).compactMap { claim -> String? in
                 guard case .key(let id, _, false) = claim else { return nil }
@@ -114,12 +108,10 @@ extension KeyUploadIntegrationTests {
     @Test
     func omittedOtkCountTriggersOneConfirmationNotAStorm() async throws {
         try await E2EEScenario.with { scenario in
-            // Arrange
             try await scenario.device.settle()
             let syncs = ProxyMatch(method: .get, path: "^/_matrix/client/v3/sync$")
             let stripping = try await scenario.proxy.addRule(syncs, .rewrite([.delete(path: "device_one_time_keys_count")]))
 
-            // Act
             for _ in 0..<5 {
                 try await scenario.device.sync()
                 try await scenario.device.settle()
@@ -134,7 +126,6 @@ extension KeyUploadIntegrationTests {
                 try await scenario.device.settle()
             }
 
-            // Assert
             let bodies = scenario.sender.requests(.uploadKeys).map { String(decoding: $0.body, as: UTF8.self) }
             #expect(afterFirstStreak == 2)
             #expect(bodies.count == 3)

@@ -11,7 +11,6 @@ extension PlatformChecks {
         /// either branch is designed, PN 1.8.5).
         @Test(.showsSystemNotificationUI, .registersABackgroundItem, arguments: ProbeBackend.allCases)
         func deliveredListIsSharedByBothRolesAndSurvivesRebuild(backend: ProbeBackend) async throws {
-            // Arrange
             let bundle = try ScratchBundle.assemble(backend: backend)
             defer { bundle.tearDown() }
             let facts = try FactRecord(backend.factName("W0-6"))
@@ -20,7 +19,6 @@ extension PlatformChecks {
             let fromApp = bundle.notification("pn-p6-app")
             let survivor = bundle.notification("pn-p6-survivor")
 
-            // Act
             let agentPost = try await bundle.perform("post", on: .agent, argument: fromAgent)
             let appPost = try await bundle.perform("post", on: .app, argument: fromApp)
             let both: Set = [fromAgent, fromApp]
@@ -39,7 +37,6 @@ extension PlatformChecks {
             _ = try await bundle.perform("remove", on: .app, argument: survivor)
             try facts.finish()
 
-            // Assert
             #expect(try roles.agent.value("backend") == backend.rawValue)
             #expect(try roles.interface.value("backend") == backend.rawValue)
             #expect(try agentPost.value("outcome") == "posted")

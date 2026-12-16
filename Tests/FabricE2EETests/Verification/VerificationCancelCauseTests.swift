@@ -12,7 +12,6 @@ struct VerificationCancelCauseTests {
     /// A SAS MAC over keys other than the stored ones ends as `sasMacMismatch`, and an accepter key that does not
     /// match its commitment ends as `commitmentMismatch`; neither reads as the user's cancel.
     @Test func sasMacMismatchAndCommitmentMismatchAreNotUserCancels() throws {
-        // Arrange
         var generator = SplitMix64(seed: 40)
         let alice = try MachineFixtures.alice(using: &generator)
         let bob = try MachineFixtures.bob(using: &generator)
@@ -29,11 +28,9 @@ struct VerificationCancelCauseTests {
             alice, peer: bob, peerDevice: bob.device, pinned: pinned, phase: .sasNegotiating(.keySent(starter)), using: &generator)
         let key = MachineFixtures.message(.key(SasKey(key: bobEphemeral.publicKey.base64)), from: bob.user, flow: commitmentParty.identity.id)
 
-        // Act
         let macEnd = macParty.apply(.message(MachineFixtures.message(.mac(wrongMac), from: bob.user, flow: macParty.identity.id)))
         let commitmentEnd = commitmentParty.apply(.message(key))
 
-        // Assert
         #expect(macEnd.phase == .done(.cancelled(by: .local(.sasMacMismatch), code: .keyMismatch)))
         #expect(macEnd.cancelCodes == [.keyMismatch])
         #expect(commitmentEnd.phase == .done(.cancelled(by: .local(.commitmentMismatch), code: .mismatchedCommitment)))
@@ -43,7 +40,6 @@ struct VerificationCancelCauseTests {
     /// The user's Cancel ends as the user's cancel with `m.user`, and their They Don't Match as `codesDiffer` with
     /// `m.mismatched_sas`.
     @Test func userCancelStaysUserCancel() throws {
-        // Arrange
         var generator = SplitMix64(seed: 41)
         let alice = try MachineFixtures.alice(using: &generator)
         let bob = try MachineFixtures.bob(using: &generator)
@@ -53,11 +49,9 @@ struct VerificationCancelCauseTests {
             codes: SasCodes(emoji: nil, decimals: nil), earlyMac: nil)
         var comparing = try MachineFixtures.party(alice, peer: bob, peerDevice: bob.device, pinned: nil, phase: .sasComparing(display), using: &generator)
 
-        // Act
         let cancelled = ready.apply(.action(.cancel))
         let rejected = comparing.apply(.action(.rejectSas))
 
-        // Assert
         #expect(cancelled.phase == .done(.cancelled(by: .local(.user), code: .user)))
         #expect(cancelled.cancelCodes == [.user])
         #expect(rejected.phase == .done(.cancelled(by: .local(.codesDiffer), code: .mismatchedSas)))
@@ -67,7 +61,6 @@ struct VerificationCancelCauseTests {
     /// The same device asking again cancels an open attempt with `m.unexpected_message` and the cause
     /// `repeatedAttempt`; an attempt whose keys are already verified keeps going.
     @Test func repeatedAttemptCancelsAnOpenFlowButNotAVerifiedOne() throws {
-        // Arrange
         var generator = SplitMix64(seed: 42)
         let alice = try MachineFixtures.alice(using: &generator)
         let bob = try MachineFixtures.bob(using: &generator)
@@ -76,11 +69,9 @@ struct VerificationCancelCauseTests {
             PendingSignatures(subjects: VerifiedSubjects(user: bob.user, device: nil, masterKey: bob.master.publicKey), pending: [.peerMaster], next: .finish))
         var verified = try MachineFixtures.party(alice, peer: bob, role: .responder, peerDevice: bob.device, pinned: nil, phase: signing, using: &generator)
 
-        // Act
         let cancelled = open.apply(.repeatedAttempt)
         let kept = verified.apply(.repeatedAttempt)
 
-        // Assert
         #expect(cancelled.phase == .done(.cancelled(by: .local(.repeatedAttempt), code: .unexpectedMessage)))
         #expect(cancelled.effects == [.send(.cancel(VerificationCancel(code: .unexpectedMessage, reason: "Unexpected verification message")), to: .peer)])
         #expect(kept.disposition == .ignored(.notApplicable))
@@ -90,7 +81,6 @@ struct VerificationCancelCauseTests {
     /// A placeholder holding a peer's event for this device's unrecorded in-room request sends nothing when cancelled
     /// or when its deadline passes: the request it waits for may be someone else's.
     @Test func placeholderCancelOrExpirySendsNothing() throws {
-        // Arrange
         var generator = SplitMix64(seed: 43)
         let alice = try MachineFixtures.alice(using: &generator)
         let bob = try MachineFixtures.bob(using: &generator)
@@ -100,11 +90,9 @@ struct VerificationCancelCauseTests {
         var cancelledParty = try MachineFixtures.party(alice, peer: bob, transport: room, peerDevice: nil, pinned: nil, phase: placeholder, using: &generator)
         var expiredParty = try MachineFixtures.party(alice, peer: bob, transport: room, peerDevice: nil, pinned: nil, phase: placeholder, using: &generator)
 
-        // Act
         let cancelled = cancelledParty.apply(.action(.cancel))
         let expired = expiredParty.apply(.deadlinePassed)
 
-        // Assert
         #expect(cancelled.phase == .done(.cancelled(by: .local(.user), code: .user)))
         #expect(cancelled.effects.isEmpty)
         #expect(expired.phase == .done(.timedOut))

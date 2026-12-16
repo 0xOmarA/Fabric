@@ -19,10 +19,8 @@ struct UnreadWideHistoryShrinkTests {
 
     /// Runs each seed's history, shrinks its writes and reports them.
     @Test func shrinkFailingSeeds() async throws {
-        // Arrange
         var reports: [String] = []
 
-        // Act
         for seed in Self.seeds {
             var script = try await WideUnreadScript.start(seed: seed)
             for _ in 0..<Self.steps {
@@ -38,7 +36,6 @@ struct UnreadWideHistoryShrinkTests {
             reports.append("seed \(seed): \(shrunk.count) writes, \(failing) of 10 replays fail: \(shrunk.map(\.description).joined(separator: " → "))")
         }
 
-        // Assert
         #expect(reports.isEmpty, "\(reports.joined(separator: "\n"))")
     }
 }

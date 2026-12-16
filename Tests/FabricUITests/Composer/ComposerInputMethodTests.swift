@@ -53,14 +53,12 @@ struct ComposerInputMethodTests {
     /// before plus the marked text; after the commit the composer holds the committed text, and Return sends it.
     @Test(arguments: compositions)
     func imeCompositionIsNeverSentOrTransformed(_ composition: Composition) {
-        // Arrange
         let harness = ComposerHarness()
         harness.type(composition.before)
         let commitsBefore = harness.actions.commits
         var texts: [String] = []
         var formats: [RichDocument] = []
 
-        // Act
         for (index, mark) in composition.marks.enumerated() {
             let range = index == 0 ? composition.markReplaces : nil
             harness.mark(mark, replacing: range ?? NSRange(location: NSNotFound, length: 0))
@@ -73,7 +71,6 @@ struct ComposerInputMethodTests {
         let committed = harness.text
         harness.pressReturn()
 
-        // Assert
         #expect(texts == composition.whileMarked)
         #expect(formats == composition.whileMarked.map { RichDocument(blocks: [.paragraph([.text($0)])]) })
         #expect(markedWhileComposing)
@@ -84,15 +81,12 @@ struct ComposerInputMethodTests {
 
     /// Return while text is marked commits the composition as it stands and sends nothing.
     @Test func returnDuringMarkedTextCommitsAndDoesNotSend() {
-        // Arrange
         let harness = ComposerHarness()
         harness.type("おはよう ")
         harness.mark("にほん")
 
-        // Act
         harness.pressReturn()
 
-        // Assert
         #expect(harness.actions.sends.isEmpty)
         #expect(!harness.view.hasMarkedText())
         #expect(harness.text == "おはよう にほん")

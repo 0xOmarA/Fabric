@@ -24,7 +24,6 @@ struct UnreadableRelationTests {
     /// Mac has no key for: the main timeline shows the message alone, and the conversation counts the message alone (the
     /// thread reply is a message, counted in its thread, which the user does not follow).
     @Test func anUnreadableReactionEditOrReferenceDrawsNoRowAndDoesNotCount() async throws {
-        // Arrange
         let store = try await Self.store()
         let crypto = PresentationCrypto(store: store)
         var session = try Megolm.newOutbound()
@@ -32,12 +31,10 @@ struct UnreadableRelationTests {
         try await store.sync([Self.message] + events.all)
         try await crypto.decrypt(events.all, in: Self.room)
 
-        // Act
         let main = await TimelineProbe.open(store, room: Self.room)
         let badge = await MarkedUnreadListTests.rows(of: store).first { $0.id == Self.room }?.badge
         await store.release()
 
-        // Assert
         #expect(main.events == ["$msg"], "\(main.events)")
         #expect(Self.notifying(badge) == 1, "\(String(describing: badge))")
     }
@@ -46,7 +43,6 @@ struct UnreadableRelationTests {
     /// the edit replaces its text, the poll answer stays folded, and no row of theirs appeared in any window the timeline
     /// applied, before the key or after it.
     @Test func eachArrivingKeyAppliesAsWhatItsEventIsAndNoRowComesAndGoes() async throws {
-        // Arrange
         let store = try await Self.store()
         let crypto = PresentationCrypto(store: store)
         let initial = try Megolm.newOutbound()
@@ -62,7 +58,6 @@ struct UnreadableRelationTests {
         let timeline = await TimelineProbe.open(store, room: Self.room)
         var windows: [[String]] = [timeline.events]
 
-        // Act
         try await crypto.deliver(initial, room: Self.room, creator: bob, provenance: bob.direct)
         try await crypto.decrypt(encrypted, in: Self.room)
         await timeline.frames.run {
@@ -73,7 +68,6 @@ struct UnreadableRelationTests {
         let shown = timeline.content(of: "$msg")?.messageItem
         await store.release()
 
-        // Assert
         #expect(Set(windows) == [["$msg"]], "\(windows)")
         #expect(shown?.header.reactions.map(\.key) == ["👍"])
         #expect(shown?.header.edit == .edited)
@@ -82,7 +76,6 @@ struct UnreadableRelationTests {
     /// An event marked as a reaction in the clear that decrypts to a message after all: nothing before its key, then its
     /// row, and the conversation counts it from then.
     @Test func aReactionInTheClearThatDecryptsToAMessageShowsAndCountsOnceItsKeyComes() async throws {
-        // Arrange
         let store = try await Self.store()
         let crypto = PresentationCrypto(store: store)
         let initial = try Megolm.newOutbound()
@@ -97,14 +90,12 @@ struct UnreadableRelationTests {
         let before = timeline.events
         let badgeBefore = await MarkedUnreadListTests.rows(of: store).first { $0.id == Self.room }?.badge
 
-        // Act
         try await crypto.deliver(initial, room: Self.room, creator: alice, provenance: alice.direct)
         try await crypto.decrypt([odd], in: Self.room)
         await timeline.frames.run { timeline.events.contains("$odd") }
         let badgeAfter = await MarkedUnreadListTests.rows(of: store).first { $0.id == Self.room }?.badge
         await store.release()
 
-        // Assert
         #expect(before.isEmpty, "\(before)")
         #expect(badgeBefore == RoomBadge.none, "\(String(describing: badgeBefore))")
         #expect(timeline.events == ["$odd"])

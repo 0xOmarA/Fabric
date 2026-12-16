@@ -14,7 +14,6 @@ struct ConversationHeaderReadsTests {
     /// A new notification count, even alongside the previous summary, must not
     /// cause a membership refresh of every displayed notification in the room.
     @Test func omittedOrRepeatedHintsDoNotInvalidateTheRoom() async throws {
-        // Arrange
         let store = try await RoomStateHarness.make()
         try await store.apply(try RoomEvents.join(Self.lazy(try RoomEvents.baseRoom())))
         let room = RoomEvents.room
@@ -27,7 +26,6 @@ struct ConversationHeaderReadsTests {
             }.record.changes
         }
 
-        // Act
         let first = try await update(summary, count: 1)
         let same = try await update(summary, count: 1)
         let omitted = try await update(.none, count: 1)
@@ -36,7 +34,6 @@ struct ConversationHeaderReadsTests {
         let cleared = try await update(RoomSummaryHints(heroes: .present([]), joinedMemberCount: .absent, invitedMemberCount: .absent), count: 0)
         let header = try await Self.header(in: store)
 
-        // Assert
         #expect(first.scopes(of: .membership).contains(.room(room)))
         #expect(first.scopes(of: .unreadHints) == [.room(room)])
         #expect(same.scopes(of: .membership).isEmpty)
@@ -55,7 +52,6 @@ struct ConversationHeaderReadsTests {
     /// A lazily loaded room whose summary counts 120 joined members while two member events are stored counts 120;
     /// the same hint over a complete member list counts the two members the list holds.
     @Test func facepileCountIsTheServersWhileTheMemberListIsPartial() async throws {
-        // Arrange
         let partial = try await RoomStateHarness.make()
         try await partial.apply(try RoomEvents.join(Self.lazy(try RoomEvents.baseRoom())))
         try await Self.hint(joined: 120, in: partial)
@@ -63,11 +59,9 @@ struct ConversationHeaderReadsTests {
         try await complete.apply(try RoomEvents.join(RoomEvents.fullSnapshot(try RoomEvents.baseRoom())))
         try await Self.hint(joined: 120, in: complete)
 
-        // Act
         let partialHeader = try await Self.header(in: partial)
         let completeHeader = try await Self.header(in: complete)
 
-        // Assert
         #expect(partialHeader.joinedMembers.count == 2)
         #expect(partialHeader.joinedCount == 120)
         #expect(completeHeader.joinedMembers.count == 2)
@@ -78,7 +72,6 @@ struct ConversationHeaderReadsTests {
     /// or a picture that is no `mxc:` URI reads as none), and each member whose membership is `knock` counts as asking
     /// to join while an invited one does not.
     @Test func headerReadsTheMembersNamesPicturesAndRequests() async throws {
-        // Arrange
         let harness = try await RoomStateHarness.make()
         let events = try [
             RoomEvents.state("m.room.create", "", #"{"room_version":"11"}"#, id: "$create"),
@@ -91,10 +84,8 @@ struct ConversationHeaderReadsTests {
         ]
         try await harness.apply(try RoomEvents.join(RoomEvents.fullSnapshot(events)))
 
-        // Act
         let header = try await Self.header(in: harness)
 
-        // Assert
         let alice = try UserId("@alice:example.org")
         let bob = try UserId("@bob:example.org")
         #expect(header.profile(of: alice) == StoredHeaderMember(user: alice, name: "Alice", avatar: try MxcUri(Self.alicePicture)))
@@ -111,7 +102,6 @@ struct ConversationHeaderReadsTests {
     /// left, whose stored count is still the two from when they were in it (a left room's section carries no summary),
     /// is still Alice's.
     @Test func soleOtherPersonFollowsTheServersCountWhileTheMemberListIsPartial() async throws {
-        // Arrange
         let trio = try await RoomStateHarness.make()
         try await trio.apply(try RoomEvents.join(Self.lazy(try RoomEvents.baseRoom())))
         try await Self.hint(joined: 3, in: trio)
@@ -126,13 +116,11 @@ struct ConversationHeaderReadsTests {
         let leave = try RoomEvents.state("m.room.member", "@me:example.org", #"{"membership":"leave"}"#, id: "$me-leave", sender: "@me:example.org")
         try await held.apply(try RoomEvents.delta(.leave, RoomEvents.after([leave])))
 
-        // Act
         let trioPerson = try await Self.header(in: trio).soleOther
         let unstoredPerson = try await Self.header(in: unstored).soleOther
         let heldPerson = try await Self.header(in: held).soleOther
         let heldProfile = try await Self.header(in: held).profile(of: try UserId("@alice:example.org"))
 
-        // Assert
         #expect(trioPerson == nil)
         #expect(unstoredPerson == bob)
         #expect(heldPerson == (try UserId("@alice:example.org")))

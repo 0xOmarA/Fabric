@@ -92,7 +92,6 @@ struct MentionsOnlyIntegrationTests {
     @Test(arguments: MentionsOnlyScope.allCases)
     func mentionsOnlyEncryptedRoomMatchesTuwunelOnThePlaintextTwin(scope: MentionsOnlyScope) async throws {
         try await LedgerEngine.with { fixture in
-            // Arrange
             let bob = try await fixture.peer("bob")
             let carol = try await fixture.peer("carol")
             let owner = try await LedgerEngine.acquire(fixture)
@@ -127,7 +126,6 @@ struct MentionsOnlyIntegrationTests {
             let lastTwin = try #require(twinEvents.last)
             let sent = encryptedEvents
 
-            // Act
             try await owner.syncOnce { snapshot throws(StoreFailure) in
                 guard try EngineProbes.placed(lastTwin, in: twin, snapshot) else {
                     return false
@@ -148,7 +146,6 @@ struct MentionsOnlyIntegrationTests {
             await bob.stop()
             await carol.stop()
 
-            // Assert
             let fabric = Dictionary(uniqueKeysWithValues: zip(cases.map(\.label), states.map { $0?.isVisible ?? false }))
             let tuwunel = Dictionary(uniqueKeysWithValues: zip(cases.map(\.label), twinEvents.map { notified.contains($0.rawValue) }))
             #expect(try Self.predefined(in: served) == Self.specDefaults(for: fixture.alice))

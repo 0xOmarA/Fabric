@@ -21,7 +21,6 @@ struct TimelineGapEncryptedUITests {
     /// unreadable row that carries why, none left waiting.
     @Test func encryptedHistoryBehindAGapDecryptsOrSaysWhy() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let bob = try await fixture.keyPeer("bob")
             let owner = try await fixture.acquire()
             try await owner.publishDeviceKeys()
@@ -46,11 +45,9 @@ struct TimelineGapEncryptedUITests {
                 focus: ContextLoader(sender: sender, account: account, readers: owner.readers, writer: owner.writer, settlement: settlement, time: time),
                 threads: ThreadLoader(sender: sender, account: account, readers: owner.readers, writer: owner.writer, settlement: settlement, time: time))
 
-            // Act
             let rows = await EncryptedGapRead.run(owner: owner, controller: controller, account: account, me: fixture.alice, room: room)
             await bob.stop()
 
-            // Assert
             let sent = readable + withheld
             #expect(rows.gapsAtStart >= 1)
             #expect(rows.gapsAtEnd == 0)

@@ -19,7 +19,6 @@ struct RetiredDirectoryRuntimeTests {
     /// the directory gone instead of a recreated one whose store is missing, on which it would wait forever.
     @Test(arguments: [RuntimeRole.app, .agent])
     func aSubmitterAskedForAfterTheWipeIsUnavailableAndTheDirectoryStaysGone(role: RuntimeRole) async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: role, time: time.timeSource)
         let account = try await unit.signIn()
@@ -28,7 +27,6 @@ struct RetiredDirectoryRuntimeTests {
         try FileManager.default.moveItem(at: StoreLocation(root: unit.paths, account: account.key).paths.directory, to: tombstone)
         try FileManager.default.removeItem(at: tombstone)
 
-        // Act
         let lookup = await process.accounts.submitter(for: account.key)
         let presentAfterTheSubmitter = unit.storeExists(account.key)
         let refusal: WipeLeaseFailure?
@@ -39,7 +37,6 @@ struct RetiredDirectoryRuntimeTests {
             refusal = error
         }
 
-        // Assert
         guard case .unavailable = lookup else {
             Issue.record("a submitter was opened for a wiped account")
             return
@@ -55,7 +52,6 @@ struct RetiredDirectoryRuntimeTests {
     /// account blocks on custody, the retirement's own reason; the directory stays gone.
     @Test(arguments: [RuntimeRole.app, .agent])
     func anAcquisitionThatMeetsTheRetirementRetriesAndBlocksOnCustody(role: RuntimeRole) async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: role, time: time.timeSource)
         let account = try await unit.signIn()
@@ -66,7 +62,6 @@ struct RetiredDirectoryRuntimeTests {
         let running = time.activity.root("test.process") { await process.run() }
         await states.waitFor { $0 == .acquiring }
 
-        // Act
         try FileManager.default.moveItem(
             at: StoreLocation(root: unit.paths, account: account.key).paths.directory, to: LocalWipe(paths: unit.paths).tombstone(of: account.key))
         holder.release()
@@ -81,7 +76,6 @@ struct RetiredDirectoryRuntimeTests {
         await process.quit(.terminating)
         await running.value
 
-        // Assert
         let firstBlock = history.first { state in
             if case .observing(.blocked) = state {
                 return true

@@ -20,14 +20,11 @@ struct SecretPatchPropertyTests {
     /// whole-value writes cannot detect, DC 13.2) ends with each device's entries exactly as its own patches
     /// left them.
     @Test func secretPatchesTouchOnlyTheirKeyIds() throws {
-        // Arrange
         var generator = SplitMix64(seed: 0x5EC2_E7A7)
         let runs = try (0..<2_000).map { _ in try RacingDevices.random(using: &generator) }
 
-        // Act
         let results = try runs.map { run in try run.race(using: &generator) }
 
-        // Assert
         #expect(results.flatMap(\.foreignChanges).isEmpty)
         #expect(results.flatMap(\.finalMismatches).isEmpty)
         #expect(results.filter { $0.verdict == .checked }.count > 1_000)

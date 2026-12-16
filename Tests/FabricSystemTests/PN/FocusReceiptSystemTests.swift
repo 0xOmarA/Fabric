@@ -23,7 +23,6 @@ struct FocusReceiptSystemTests {
     /// thread shown, the message is posted, once.
     @Test func focusedRoomAtLiveEdgeIsSuppressedOtherwisePosted() async throws {
         try await HostRig.with(named: "s11-focus") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .app)
             let room = try await catchUp.pairRooms(1)[0]
             let root = try await catchUp.bob.send(text: "root-s11", in: room)
@@ -31,7 +30,6 @@ struct FocusReceiptSystemTests {
             let rootPosted = try rig.center.eventAdds(containing: "root-s11").count
             var outcomes: [FocusVariant: Int] = [:]
 
-            // Act
             for variant in FocusVariant.allCases {
                 try await variant.publish(on: catchUp.owner, room: room, account: catchUp.account.key, otherThread: root)
                 try await catchUp.bob.send(text: "\(variant.rawValue)-s11", in: room)
@@ -40,7 +38,6 @@ struct FocusReceiptSystemTests {
                 try await variant.reset(on: catchUp.owner)
             }
 
-            // Assert
             #expect(rootPosted == 1)
             #expect(outcomes == FocusVariant.expectedAdds)
         }
@@ -53,7 +50,6 @@ struct FocusReceiptSystemTests {
     /// the gate's own poll, so "no receipt" is the gate's decision for that state.
     @Test func receiptsOnlyAfterAttentiveDisplay() async throws {
         try await HostRig.with(named: "s29-gate") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .app)
             let app = catchUp.owner
             let room = try await catchUp.pairRooms(1)[0]
@@ -64,7 +60,6 @@ struct FocusReceiptSystemTests {
             let window = RigGateWindow(app: app, room: room, row: event, account: catchUp.account.key)
             var silentDecisions: [GateVariant: GateEvaluation] = [:]
 
-            // Act
             for variant in GateVariant.allCases {
                 silentDecisions[variant] = try await window.observeWithoutReceipt(variant, in: rig)
             }
@@ -75,7 +70,6 @@ struct FocusReceiptSystemTests {
             let allRequests = RigRequests.markers(of: catchUp.account, in: Array(rig.server.exchanges.dropFirst(requestsBefore)))
             let receipts = app.events(named: "receipt")
 
-            // Assert
             #expect(posted == 1)
             #expect(silentDecisions.count == GateVariant.allCases.count)
             #expect(silentDecisions.values.allSatisfy { $0.receipts == 0 && $0.readMarkers == 0 })
@@ -92,7 +86,6 @@ struct FocusReceiptSystemTests {
     /// 2026-11-16 the host's sink was a copy that read every conversation as never turned, so this could not be said.
     @Test func aConversationsReceiptSwitchDecidesTheReceiptsType() async throws {
         try await HostRig.with(named: "receipt-switch") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .app)
             let app = catchUp.owner
             let account = catchUp.account.key
@@ -106,7 +99,6 @@ struct FocusReceiptSystemTests {
             }
             let requestsBefore = rig.server.exchanges.count
 
-            // Act
             for (room, event) in [(rooms[0], on), (rooms[1], off)] {
                 try await app.showRoom(room, rows: [event], account: account)
                 try await rig.time.settle()
@@ -115,7 +107,6 @@ struct FocusReceiptSystemTests {
             let requests = RigRequests.markers(of: catchUp.account, in: Array(rig.server.exchanges.dropFirst(requestsBefore)))
             let kinds = app.events(named: "receipt").map { try? $0.data.decode(String.self, at: "kind") }
 
-            // Assert
             #expect(kinds == ["read", "readPrivate"])
             #expect(requests.filter { $0.contains("/receipt/m.read/") }.count == 1)
             #expect(requests.filter { $0.contains("/receipt/m.read.private/") }.count == 1)
@@ -129,7 +120,6 @@ struct FocusReceiptSystemTests {
     /// by the clock at the mention's commit.
     @Test func idleUserByTheClockIsNotFocusedWithoutRepublishedFacts() async throws {
         try await HostRig.with(named: "s44-idle") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .app)
             let app = catchUp.owner
             let key = catchUp.account.key
@@ -137,7 +127,6 @@ struct FocusReceiptSystemTests {
             try await app.command("idle", ["seconds": 0, "growWithClock": true])
             try await app.showRoom(room, rows: [], account: key)
 
-            // Act
             let suppressed = try await catchUp.bob.send(text: "recent-s44", in: room)
             try await catchUp.settlePresented()
             let suppressedAdds = try rig.center.eventAdds(containing: "recent-s44").count
@@ -160,7 +149,6 @@ struct FocusReceiptSystemTests {
             try await catchUp.settlePresented()
             let later = try rig.center.eventAdds(containing: "later-s44")
 
-            // Assert
             #expect(suppressedAdds == 0)
             #expect(placed.map(\.placements) == [1])
             #expect(receiptsBeforeDwell == 0)
@@ -177,7 +165,6 @@ struct FocusReceiptSystemTests {
     /// 5 s poll; once the system has been idle for over 5 minutes the next message is posted once.
     @Test func readingALiveConversationWithoutInputStaysFocusedOnTheRig() async throws {
         try await HostRig.with(named: "s44b-reading") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .app)
             let app = catchUp.owner
             let room = try await catchUp.pairRooms(1)[0]
@@ -186,7 +173,6 @@ struct FocusReceiptSystemTests {
             try await reading.publish([])
             var rows: [ReaderRow] = []
 
-            // Act
             for index in 0..<RigReading.messages {
                 try await reading.advance(to: .seconds(10 * index), in: rig)
                 let event = try await catchUp.bob.send(text: BurstText.text("live-s44b", index), in: room)
@@ -210,7 +196,6 @@ struct FocusReceiptSystemTests {
             let late = rows.filter { $0.visibleAfter > .seconds(125) }.map(\.event.rawValue)
             let newest = try #require(rows.last).event.rawValue
 
-            // Assert
             #expect(postedWhileReading.isEmpty)
             #expect(!early.isEmpty)
             #expect(!late.isEmpty)

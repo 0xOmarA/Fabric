@@ -19,7 +19,6 @@ struct EditCapabilityTests {
     /// marked edited.
     @Test func editInPlaceReachesNioAndTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -32,7 +31,6 @@ struct EditCapabilityTests {
             }
             let original = try #require(try app.shownMessages().first { $0.sender == alice.userID }).event
 
-            // Act
             try await app.perform(.edit, on: original)
             try await app.settle("the edit field in the message's row") { (try? app.window.pane.inlineEditor) != nil }
             try await app.saveEdit("Lunch at one?")
@@ -43,7 +41,6 @@ struct EditCapabilityTests {
                 return message.header.edit == .edited && VisibleText.of(message.document) == "Lunch at one?"
             }
 
-            // Assert
             let atTuwunel = try await scenario.server.messageEvents(of: room, as: bob.account).messages(from: alice.userID)
             let atNio = try await bob.messageEvents(in: room).messages(from: alice.userID)
             let edits = atTuwunel.filter { $0.relation?.type == "m.replace" }
@@ -60,7 +57,6 @@ struct EditCapabilityTests {
     /// row of its own for the edit.
     @Test(arguments: HomeserverKind.allCases) func editFromNioReplacesTheTextInTheOpenTimeline(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -70,13 +66,11 @@ struct EditCapabilityTests {
             try await app.open(room)
             try await app.settle("Bob's message in Alice's timeline") { (try? app.shownItem(original)) != nil }
 
-            // Act
             _ = try await bob.edit(original, to: "See you at one", in: room)
             try await app.settle("Bob's edit in Alice's timeline") {
                 (try? app.shownMessages().contains { $0.event == original && $0.text == "See you at one" }) == true
             }
 
-            // Assert
             guard case .message(let message) = try app.shownItem(original)?.content else {
                 Issue.record("Bob's message shows as \(String(describing: try app.shownItem(original)?.content))")
                 return

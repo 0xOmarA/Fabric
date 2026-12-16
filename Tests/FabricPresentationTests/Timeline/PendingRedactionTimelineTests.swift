@@ -22,7 +22,6 @@ struct PendingRedactionTimelineTests {
     /// out) as queued and an unsend; a removal of alice's message, sending with its reason, as a removal; the unsend's
     /// refusal ends its pending look.
     @Test func pendingRedactionIsReadWithItsRowAndChangesOnlyThatRow() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Pending", members: [PresentationStore.alice])
         try await store.sync([
@@ -35,7 +34,6 @@ struct PendingRedactionTimelineTests {
         let unsend = try TransactionId("unsend")
         let removal = try TransactionId("removal")
 
-        // Act
         try await Self.queue(unsend, of: "$own", phase: .queued, content: "{}", in: store)
         await frames.run { model.statistics.applications == 2 }
         let queued = Self.pending(in: model)
@@ -47,7 +45,6 @@ struct PendingRedactionTimelineTests {
         await frames.run { model.statistics.applications == 4 }
         let refused = Self.pending(in: model)
 
-        // Assert
         let unsendMark = PendingRedactionMark.pending(PendingRedaction(transaction: unsend, progress: .queued, purpose: .unsend, reason: .none))
         let removalMark = PendingRedactionMark.pending(PendingRedaction(transaction: removal, progress: .sending, purpose: .removal, reason: .stated("spam")))
         #expect(queued == ["$own": unsendMark, "$theirs": .none])
@@ -64,7 +61,6 @@ struct PendingRedactionTimelineTests {
     /// the redaction, redacts the message and reconciles the redaction's row shows the row redacted with no pending
     /// redaction left.
     @Test func pendingRedactionClearsInTheCommitThatRedactsItsEvent() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Pending", members: [PresentationStore.alice])
         try await store.sync([TestMessage("$theirs", in: Self.room, body: "theirs", at: 1_700_000_200_000)])
@@ -76,14 +72,12 @@ struct PendingRedactionTimelineTests {
         await frames.run { model.statistics.applications == 2 }
         let answered = Self.rows(of: model)
 
-        // Act
         try await Self.syncReconciling(
             #"{"event_id":"$redaction","type":"m.room.redaction","sender":"@me:example.org","origin_server_ts":1700000300000,"redacts":"$theirs","content":{"redacts":"$theirs"}}"#,
             in: store)
         await frames.run { model.statistics.applications == 3 }
         let landed = Self.rows(of: model)
 
-        // Assert
         #expect(
             answered == [
                 ShownRow(
@@ -97,7 +91,6 @@ struct PendingRedactionTimelineTests {
     /// DC 9.9 in the thread badge: once bob is ignored (an `ignored_user` row and `accountData` marked at the room, as
     /// the sync write of `m.ignored_user_list` does), the root's badge counts only alice's reply, without any new event.
     @Test func threadBadgeDropsAnIgnoredReplyWhenTheIgnoreListChanges() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Threads", members: [PresentationStore.alice, PresentationStore.bob])
         try await store.sync([
@@ -109,7 +102,6 @@ struct PendingRedactionTimelineTests {
         await frames.run { model.statistics.applications == 1 }
         let before = Self.badge(of: "$root", in: model)
 
-        // Act
         try await store.write { txn throws(StoreFailure) in
             try txn.execute(
                 PendingTestIgnore.insert, try txn.intern(PresentationStore.bob), effect: .changes([.accountData: [.account, .room(Self.room)]]))
@@ -117,7 +109,6 @@ struct PendingRedactionTimelineTests {
         await frames.run { model.statistics.applications == 2 }
         let after = Self.badge(of: "$root", in: model)
 
-        // Assert
         #expect(before == .root(replies: .exact(2), participation: .no))
         #expect(after == .root(replies: .exact(1), participation: .no))
         await store.release()

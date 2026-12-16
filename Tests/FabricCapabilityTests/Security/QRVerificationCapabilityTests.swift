@@ -24,7 +24,6 @@ struct QRVerificationCapabilityTests {
     /// by: the time tuwunel gave the room's newest event, read as Bob's client reads it.
     @Test func bobScansAlicesCodeAndAliceSignsHisIdentity() async throws {
         try await SecurityPeers.run { scenario, peers in
-            // Arrange
             let bob = try await peers.person(prefix: "bob")
             let bobIdentity = try await bob.publishIdentity()
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -43,7 +42,6 @@ struct QRVerificationCapabilityTests {
                 .member("chunk").elements()[0].member("origin_server_ts").value()
             let peer = QRPeer(peer: bob, user: alice.userID, device: mac, txn: txn)
 
-            // Act
             try await peer.send(
                 "m.key.verification.request",
                 [
@@ -76,7 +74,6 @@ struct QRVerificationCapabilityTests {
             })
             let bobKeys = try await scenario.server.publishedKeys(of: bob.user, device: bob.device, as: alice)
 
-            // Assert
             #expect(try ready.member("methods").elements().map { try $0.string() }.contains("m.qr_code.show.v1"))
             #expect(code.mode == 0x00)
             #expect(code.flow == txn)

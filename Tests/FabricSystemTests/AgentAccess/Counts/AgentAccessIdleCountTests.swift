@@ -22,15 +22,12 @@ struct AgentAccessIdleCountTests {
     /// sleepers at the same distances, sent the same requests, hold the same census but the listener's own entries, and
     /// alice's store holds the same rows (no journal row without a grant).
     @Test func idleAccessAddsNoWakeupOrResource() async throws {
-        // Arrange
         let off = IdleAgentRun(name: "access-off", access: .off, account: .owned)
         let on = IdleAgentRun(name: "access-on", access: .on, account: .owned)
 
-        // Act
         let without = try await off.run()
         let with = try await on.run()
 
-        // Assert
         #expect(with.sleepers == without.sleepers)
         #expect(with.requests == without.requests)
         #expect(
@@ -52,18 +49,15 @@ struct AgentAccessIdleCountTests {
     /// and in both standings agent access adds no sleeper and exactly the listener's census, the same as with an owned
     /// account (AA-B1), so a registered account adds no task, timer or reader of agent access's.
     @Test func residentAgentWithoutDemandCostsNoAccountWork() async throws {
-        // Arrange
         let runs = [IdleAccount.none, .signedInByAnAppWithDeliveryOff].flatMap { account in
             [IdleAccess.off, .on].map { access in IdleAgentRun(name: "resident-\(account)-\(access)", access: access, account: account) }
         }
 
-        // Act
         var readings: [IdleAgentReading] = []
         for run in runs {
             readings.append(try await run.run())
         }
 
-        // Assert
         let (emptyOff, emptyOn, residentOff, residentOn) = (readings[0], readings[1], readings[2], readings[3])
         #expect(readings.map(\.requests) == Array(repeating: [:], count: 4))
         #expect(residentOn.plan == "idle")

@@ -19,7 +19,6 @@ struct SyncEngineLargeRoomTests {
     /// time (the account's own user it tracks already), 24 users in all, and the member list is complete with 24
     /// joined members.
     @Test func encryptedJoinLargerThanAStatePartTracksMembersPartByPart() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         let room = "!big:example.org"
         let me = LocalEngine.me.rawValue
@@ -33,7 +32,6 @@ struct SyncEngineLargeRoomTests {
             with: .body(SyntheticSync.response(nextBatch: "s2", joined: [SyntheticSync.room(room, state: state, timeline: [SyntheticSync.message("$hello", sender: me, body: "hello")])])))
         let subscription = local.feed.subscribeToEveryCommit()
 
-        // Act
         try await local.apply(through: "s2", budget: budget)
         let records = subscription.drain()
         let roomId = try RoomId(room)
@@ -41,7 +39,6 @@ struct SyncEngineLargeRoomTests {
         let joined = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(LocalJoinedCount.ofRoom, roomId.rawValue).first ?? 0 }
         let coverage = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(LocalCoverage.ofRoom, roomId.rawValue).first }
 
-        // Assert
         let trackedPerCommit = records.map { record in record.changes.scopes(of: .trust).filter { if case .user = $0 { true } else { false } }.count }
         let partials = records.filter { record in
             guard case .syncBatch(_, _, .partial, _) = record.origin else {
@@ -61,7 +58,6 @@ struct SyncEngineLargeRoomTests {
     /// requests the response again from the same `since`. The resumed store ends with the member coverage of a store
     /// that applied the delta uninterrupted: complete, since a delta's parts prove nothing new about coverage (DC 6.7).
     @Test func deltaStoppedBetweenStatePartsResumesWithReferenceMemberCoverage() async throws {
-        // Arrange
         let script = PartedDeltaScript()
         let reference = try await LocalEngine.make()
         let interrupted = try await LocalEngine.make()
@@ -72,13 +68,11 @@ struct SyncEngineLargeRoomTests {
         try await interrupted.apply(through: "s2", budget: script.budget)
         interrupted.server.answer(since: "s2", with: .body(script.delta(members: 7)))
 
-        // Act
         let killed = try await script.stopAfterFirstPart(interrupted)
         try await interrupted.apply(through: "s3", budget: script.budget)
         let expected = try await script.coverage(reference)
         let actual = try await script.coverage(interrupted)
 
-        // Assert
         #expect(killed == PartedDeltaKill(position: "s2", coverage: "1|2", end: .endedFirst(.success(.terminating))))
         #expect(expected == "2|2")
         #expect(actual == expected)
@@ -89,7 +83,6 @@ struct SyncEngineLargeRoomTests {
     /// the room's delta whole (a server may answer a repeated request differently): the whole room's application
     /// still restores the member coverage the room had before the interrupted parts.
     @Test func deltaStoppedBetweenStatePartsThenDeliveredWholeRestoresMemberCoverage() async throws {
-        // Arrange
         let script = PartedDeltaScript()
         let interrupted = try await LocalEngine.make()
         script.install(on: interrupted.server)
@@ -97,12 +90,10 @@ struct SyncEngineLargeRoomTests {
         interrupted.server.answer(since: "s2", with: .body(script.delta(members: 7)))
         let killed = try await script.stopAfterFirstPart(interrupted)
 
-        // Act
         interrupted.server.answer(since: "s2", with: .body(script.delta(members: 2)))
         try await interrupted.apply(through: "s3", budget: script.budget)
         let actual = try await script.coverage(interrupted)
 
-        // Assert
         #expect(killed == PartedDeltaKill(position: "s2", coverage: "1|2", end: .endedFirst(.success(.terminating))))
         #expect(actual == "2|2")
     }

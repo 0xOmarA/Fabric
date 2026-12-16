@@ -19,7 +19,6 @@ struct ReconcilerDismissalTests {
     /// R1-IC-05: a dismissed notification is recorded `dismissed` and stays removed through further passes, an edit,
     /// and a new owner of another role.
     @Test func dismissedRowIsNeverRepresented() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.bob])
         try await fixture.sync(Self.room, [.text("$m1", from: Self.bob, "first")])
@@ -27,7 +26,6 @@ struct ReconcilerDismissalTests {
         let identifier = try await fixture.identifier(of: try EventId("$m1"), in: Self.room)
         try fixture.center.dismiss(identifier)
 
-        // Act
         let learned = try await fixture.reconciler.pass()
         try await fixture.reconciler.pass()
         try await fixture.sync(Self.room, [.edit("$e1", from: Self.bob, of: "$m1", "edited")])
@@ -36,7 +34,6 @@ struct ReconcilerDismissalTests {
         try await next.reconciler.pass()
         let state = try next.center.state()
 
-        // Assert
         #expect(learned.plan?.dismissals == [identifier])
         #expect(state.adds(of: identifier).count == 1)
         #expect(!state.isDelivered(identifier))
@@ -49,7 +46,6 @@ struct ReconcilerDismissalTests {
     /// the notification is listed it stays delivered. A notification that stays missing is a dismissal once 10 s of awake
     /// time have passed since the new owner first missed it, and not a nanosecond before.
     @Test func newOwnerWaitsBeforeTakingAnUnlistedNotificationForADismissal() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.bob])
         try await fixture.sync(Self.room, [.text("$m1", from: Self.bob, "first"), .text("$m2", from: Self.bob, "second")])
@@ -60,7 +56,6 @@ struct ReconcilerDismissalTests {
         await next.presenter.holdOffListing(late)
         await next.presenter.holdOffListing(gone)
 
-        // Act
         let first = try await next.reconciler.pass()
         await next.presenter.list(late)
         let listed = try await next.reconciler.pass()
@@ -70,7 +65,6 @@ struct ReconcilerDismissalTests {
         let after = try await next.reconciler.pass()
         let state = try next.center.state()
 
-        // Assert
         #expect(first.plan?.dismissals.isEmpty == true)
         #expect(first.plan?.removals.isEmpty == true)
         #expect(listed.plan?.dismissals.isEmpty == true)
@@ -85,7 +79,6 @@ struct ReconcilerDismissalTests {
     /// W0-6 primary: a new build lists the previous build's notifications, so its first pass adds nothing and
     /// dismisses nothing, and it still withdraws them.
     @Test func buildChangeInheritsPreviousBuildsDeliveredSet() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make(build: BuildStamp(bytes: [1]))
         try await fixture.createRoom(Self.room, members: [Self.bob])
         try await fixture.sync(Self.room, [.text("$m1", from: Self.bob, "first"), .text("$m2", from: Self.bob, "second")])
@@ -94,13 +87,11 @@ struct ReconcilerDismissalTests {
         let second = try await fixture.identifier(of: try EventId("$m2"), in: Self.room)
         let updated = try await fixture.reopened(build: BuildStamp(bytes: [2]))
 
-        // Act
         let inherited = try await updated.reconciler.pass()
         try await updated.receipt(Self.room, at: try EventId("$m1"))
         let withdrawn = try await updated.reconciler.pass()
         let state = try updated.center.state()
 
-        // Assert
         #expect(inherited.added.isEmpty)
         #expect(inherited.plan?.dismissals.isEmpty == true)
         #expect(withdrawn.plan?.removals == [first])
@@ -113,7 +104,6 @@ struct ReconcilerDismissalTests {
     /// W0-6 other outcome: a new build whose delivered list holds nothing of the previous build re-adds the previous
     /// build's delivered rows once, silently and passively, instead of recording dismissals.
     @Test func codeIdentityBoundListReaddsThePreviousBuildsRowsSilently() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make(build: BuildStamp(bytes: [1]))
         try await fixture.createRoom(Self.room, members: [Self.bob])
         try await fixture.sync(Self.room, [.text("$m1", from: Self.bob, "first")])
@@ -121,12 +111,10 @@ struct ReconcilerDismissalTests {
         let identifier = try await fixture.identifier(of: try EventId("$m1"), in: Self.room)
         let updated = try await fixture.reopened(build: BuildStamp(bytes: [2]), list: .codeIdentityBoundList)
 
-        // Act
         let relisted = try await updated.reconciler.pass()
         let after = try await updated.reconciler.pass()
         let adds = try updated.center.state().adds(of: identifier)
 
-        // Assert
         #expect(relisted.added.map(\.identifier) == [identifier])
         #expect(relisted.plan?.dismissals.isEmpty == true)
         #expect(after.added.isEmpty)
@@ -140,7 +128,6 @@ struct ReconcilerDismissalTests {
 
     /// A request the presenter refuses as invalid is rejected and the lane continues with the next row.
     @Test func refusedRequestIsRejectedAndTheLaneContinues() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.reconciler.prepare()
         try await fixture.createRoom(Self.room, members: [Self.bob])
@@ -149,11 +136,9 @@ struct ReconcilerDismissalTests {
         let good = try await fixture.identifier(of: try EventId("$good"), in: Self.room)
         await fixture.presenter.refuse(bad)
 
-        // Act
         let outcome = try await fixture.reconciler.pass()
         let badRow = try await fixture.row(bad)
 
-        // Assert
         #expect(outcome.added.map(\.identifier) == [good])
         #expect(badRow?.state == .rejected)
         #expect(badRow?.reason == .presenterRejected)

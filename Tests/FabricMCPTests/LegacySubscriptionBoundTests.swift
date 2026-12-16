@@ -15,11 +15,9 @@ extension FabricMCPSuite {
         /// A legacy session takes 32 distinct subscriptions; the 33rd distinct URI is refused with `-32602`, while
         /// subscribing again to a URI it already holds is still answered, since it adds nothing.
         @Test func thirtyThirdLegacySubscriptionIsRefused() async throws {
-            // Arrange
             let client = RigClient()
             let bound = MCPLimits.standard.legacySubscriptions
 
-            // Act
             let answers = await withServer(client) { client in
                 client.send(initialize("0", revision: "2025-11-25"))
                 _ = await client.nextLine()
@@ -36,7 +34,6 @@ extension FabricMCPSuite {
                 return answers
             }
 
-            // Assert
             let accepted = try answers.prefix(bound).filter { try $0?.json["result"] != nil }.count
             #expect(accepted == 32)
             #expect(try answers[bound]?.json["error"]?["code"]?.int64() == -32602)

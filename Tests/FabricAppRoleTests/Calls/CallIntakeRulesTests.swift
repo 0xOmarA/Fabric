@@ -30,14 +30,12 @@ struct CallIntakeRulesTests {
     /// call otherwise, so a departure that is not forwarded fails the test instead of leaving it waiting.
     @Test(arguments: [CallerDeparture.leave, CallerDeparture.ban])
     func counterpartLeaveAndBanReachTheSessionThroughTheIntake(_ departure: CallerDeparture) async throws {
-        // Arrange
         let rig = try await IntakeRig()
         let updates = rig.scene.record(await rig.registry.updates())
         let running = rig.scene.start("test.intake") { await rig.intake.run() }
         try await rig.sync(.callInvite("$invite:fabric.test", call: "c1", in: rig.room, at: 1_700_000_100_000))
         let presented = await rig.scene.element(0, of: updates)
 
-        // Act
         try await rig.sync(departure.event(in: rig.room))
         try await rig.sync(Self.hangup(in: rig.room))
         let ended = await rig.scene.element(1, of: updates)
@@ -45,7 +43,6 @@ struct CallIntakeRulesTests {
         updates.stop()
         let outcome = await rig.registry.outcome(of: CallKey(room: rig.room, call: try CallID("c1")))
 
-        // Assert
         #expect(presented?.phase.isIncoming == true)
         #expect(ended?.phase == .ended(.remoteHangup(.leftRoom)))
         #expect(outcome == .remoteHangup(.leftRoom))
@@ -56,13 +53,11 @@ struct CallIntakeRulesTests {
     /// rings, is not presented in-app either: the registry's first change is the live invite stored after it in another
     /// room, and it holds no session for the catch-up one.
     @Test func catchUpInviteIsNotPresented() async throws {
-        // Arrange
         let other = try RoomId("!other:fabric.test")
         let rig = try await IntakeRig(others: [other])
         let updates = rig.scene.record(await rig.registry.updates())
         let running = rig.scene.start("test.intake") { await rig.intake.run() }
 
-        // Act
         try await rig.scene.sync(
             [.callInvite("$old:fabric.test", call: "old", in: rig.room, at: 1_700_000_100_000)], in: rig.account, arrival: .catchUpSync, feed: rig.feed)
         try await rig.sync(.callInvite("$live:fabric.test", call: "live", in: other, at: 1_700_000_110_000))
@@ -71,7 +66,6 @@ struct CallIntakeRulesTests {
         updates.stop()
         let rooms = await rig.registry.sessions().map(\.call.room)
 
-        // Assert
         #expect(first?.call == CallKey(room: other, call: try CallID("live")))
         #expect(rooms == [other])
     }
@@ -80,7 +74,6 @@ struct CallIntakeRulesTests {
     /// sender) in the commit that stored it is not presented in-app: the registry's first change is the live invite of
     /// another room stored after it.
     @Test func inviteTheLedgerSilencedIsNotPresented() async throws {
-        // Arrange
         let other = try RoomId("!other:fabric.test")
         let rig = try await IntakeRig(others: [other])
         let updates = rig.scene.record(await rig.registry.updates())
@@ -91,14 +84,12 @@ struct CallIntakeRulesTests {
             try txn.execute(SilencedRingWrite.silentByRules, NoBindings(), effect: .bookkeeping)
         }
 
-        // Act
         try await rig.sync(.callInvite("$live:fabric.test", call: "live", in: other, at: 1_700_000_110_000))
         let first = await rig.scene.element(0, of: updates)
         running.cancel()
         updates.stop()
         let rooms = await rig.registry.sessions().map(\.call.room)
 
-        // Assert
         #expect(first?.call == CallKey(room: other, call: try CallID("live")))
         #expect(rooms == [other])
     }
@@ -106,7 +97,6 @@ struct CallIntakeRulesTests {
     /// A read of the intake fails (here on a row it cannot decode) and no commit follows it: a second later the intake
     /// reads again by itself, and the invite stored before the failed read is presented.
     @Test func intakeReadsAgainAfterAFailedRead() async throws {
-        // Arrange
         let rig = try await IntakeRig()
         let updates = rig.scene.record(await rig.registry.updates())
         let running = rig.scene.start("test.intake") { await rig.intake.run() }
@@ -122,13 +112,11 @@ struct CallIntakeRulesTests {
         }
         let beforePause = await rig.registry.sessions()
 
-        // Act
         await rig.time.advance(by: .seconds(1))
         let presented = await rig.scene.element(0, of: updates)
         running.cancel()
         updates.stop()
 
-        // Assert
         #expect(beforePause.isEmpty)
         #expect(presented?.call == CallKey(room: rig.room, call: try CallID("c1")))
         #expect(presented?.phase.isIncoming == true)
@@ -137,21 +125,18 @@ struct CallIntakeRulesTests {
     /// A profile change of the caller (a `join` member event) is no departure: the call stays presented, and the
     /// caller's later hangup is what ends it.
     @Test func callerProfileChangeLeavesTheCallPresented() async throws {
-        // Arrange
         let rig = try await IntakeRig()
         let updates = rig.scene.record(await rig.registry.updates())
         let running = rig.scene.start("test.intake") { await rig.intake.run() }
         try await rig.sync(.callInvite("$invite:fabric.test", call: "c1", in: rig.room, at: 1_700_000_100_000))
         _ = await rig.scene.element(0, of: updates)
 
-        // Act
         try await rig.sync(CallerDeparture.renamed(in: rig.room))
         try await rig.sync(Self.hangup(in: rig.room))
         let ended = await rig.scene.element(1, of: updates)
         running.cancel()
         updates.stop()
 
-        // Assert
         #expect(ended?.phase == .ended(.remoteHangup(.hangup(.userHangup))))
         #expect(rig.signals.sent.isEmpty)
     }
@@ -159,13 +144,11 @@ struct CallIntakeRulesTests {
     /// An invite in a room whose join rule is public reaches no session, while an invite stored after it in a private
     /// room does: the registry's first change is the private room's call, and it holds no other session.
     @Test func intakeDoesNotPresentAnInviteInAPublicRoom() async throws {
-        // Arrange
         let open = try RoomId("!open:fabric.test")
         let rig = try await IntakeRig(publicRoom: open)
         let updates = rig.scene.record(await rig.registry.updates())
         let running = rig.scene.start("test.intake") { await rig.intake.run() }
 
-        // Act
         try await rig.sync(.callInvite("$public:fabric.test", call: "in-public", in: open, at: 1_700_000_100_000))
         try await rig.sync(.callInvite("$private:fabric.test", call: "in-private", in: rig.room, at: 1_700_000_200_000))
         let first = await rig.scene.element(0, of: updates)
@@ -173,7 +156,6 @@ struct CallIntakeRulesTests {
         updates.stop()
         let sessions = await rig.registry.sessions()
 
-        // Assert
         #expect(first?.call == CallKey(room: rig.room, call: try CallID("in-private")))
         #expect(sessions.map(\.call.room) == [rig.room])
     }
@@ -186,7 +168,6 @@ struct CallIntakeRulesTests {
     /// moved, the second makes it read again once the key is stored.
     @Test(arguments: [KeyWait(seconds: 40, presented: true), KeyWait(seconds: 55, presented: false)])
     func encryptedInviteRingsOnlyForTheLifetimeLeftAfterWaitingForItsKey(_ wait: KeyWait) async throws {
-        // Arrange
         let sealed = try SealedInvite(call: "sealed")
         let first = try RoomId("!first:fabric.test")
         let second = try RoomId("!second:fabric.test")
@@ -197,7 +178,6 @@ struct CallIntakeRulesTests {
         try await rig.sync(.callInvite("$first:fabric.test", call: "first", in: first, at: 1_700_000_110_000))
         let marker = await rig.scene.element(0, of: updates)
 
-        // Act
         await rig.time.advance(by: .seconds(wait.seconds))
         try await sealed.decrypt(in: rig)
         try await rig.sync(.callInvite("$second:fabric.test", call: "second", in: second, at: 1_700_000_120_000))
@@ -206,7 +186,6 @@ struct CallIntakeRulesTests {
         updates.stop()
         let rooms = await rig.registry.sessions().map(\.call.room)
 
-        // Assert
         #expect(marker?.call == CallKey(room: first, call: try CallID("first")))
         if wait.presented {
             #expect(next?.call == CallKey(room: rig.room, call: try CallID("sealed")))

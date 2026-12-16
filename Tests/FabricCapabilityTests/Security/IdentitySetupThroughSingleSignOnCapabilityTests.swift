@@ -41,7 +41,6 @@ struct IdentitySetupThroughSingleSignOnCapabilityTests {
     @Test func theWaitingEncryptionSetupsContinueCompletesThroughSingleSignOn() async throws {
         let google = try await StandInIdentityProvider.shared()
         try await CapabilityScenario.run(configuration: try await SingleSignOnAccount.configuration(google)) { scenario in
-            // Arrange
             let ada = try await SingleSignOnAccount.person(google, on: scenario)
             let phone = try await SingleSignOnAccount.signInElsewhere(ada, on: scenario)
             let challenge = try await SingleSignOnAccount.challenge(of: phone, on: scenario)
@@ -57,7 +56,6 @@ struct IdentitySetupThroughSingleSignOnCapabilityTests {
             let banner = try #require(app.footBanner)
             let actions = try app.session.settings.securityActions
 
-            // Act
             await app.act { banner.link.performClick(nil) }
             let confirmed = try await app.confirmThroughSingleSignOn(as: ada)
             try await app.settle("Continue… ending") { if case .finished = actions.state { true } else { false } }
@@ -67,7 +65,6 @@ struct IdentitySetupThroughSingleSignOnCapabilityTests {
             let afterDone = try await app.listener.log(since: confirmed.doneMark).filter { $0.method == "POST" && $0.path == Self.upload }
             let published = try await scenario.server.publishedKeys(of: phone.userID, device: try app.device, as: phone).master
 
-            // Assert
             confirmed.expectCompletedThroughTheFallbackPage()
             #expect(Self.succeeded(actions.state), "\(actions.state)")
             #expect(uploads.count == 2, "\(uploads.map(\.path))")

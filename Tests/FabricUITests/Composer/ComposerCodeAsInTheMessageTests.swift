@@ -43,13 +43,11 @@ struct ComposerCodeAsInTheMessageTests {
     /// line pushes its code in by the chip's side, as the sent message does.
     @Test(arguments: [DesignAppearance.light, .dark], sentences)
     func codeStandsWhereTheSentMessagePutsIt(_ appearance: DesignAppearance, sentence: Sentence) throws {
-        // Arrange
         let keyboard = ComposerKeyboard()
         defer { keyboard.close() }
         keyboard.view.appearance = NSAppearance(named: appearance == .dark ? .darkAqua : .aqua)
         let message = try Self.prepared(sentence.html, appearance: appearance)
 
-        // Act
         keyboard.type(sentence.typed)
         let padding = try #require(keyboard.view.textLayoutManager?.textContainer).lineFragmentPadding
         let box = try sentence.offsets.map { try Self.boxGlyphX(keyboard.view, at: $0) - padding }
@@ -57,7 +55,6 @@ struct ComposerCodeAsInTheMessageTests {
         let sent = try sentence.offsets.map { try Self.messageGlyph(message, at: $0).x }
         let sentFonts = try sentence.offsets.map { try Self.messageGlyph(message, at: $0).font }
 
-        // Assert
         #expect(keyboard.view.string == message.attributedString.string)
         #expect(zip(box, sent).allSatisfy { abs($0 - $1) <= 0.5 }, "box \(box), sent message \(sent)")
         #expect(boxFonts == sentFonts)
@@ -67,12 +64,10 @@ struct ComposerCodeAsInTheMessageTests {
     /// does, and the caret at either edge of the chip stands inside it, halfway between the chip's edge and its code, the
     /// same on both sides.
     @Test func chipAndCaretFollowTheCode() throws {
-        // Arrange
         let keyboard = ComposerKeyboard()
         defer { keyboard.close() }
         let side = InlineCodeLayout.horizontalPadding + InlineCodeLayout.border
 
-        // Act
         keyboard.type("Example of `this` done")
         let chip = try #require(keyboard.marks.first { $0.kind == .inlineCode })
         let origin = keyboard.view.textContainerOrigin.x
@@ -83,7 +78,6 @@ struct ComposerCodeAsInTheMessageTests {
         keyboard.select(NSRange(location: 15, length: 0))
         let trailing = try #require(keyboard.view.caretRect()).minX
 
-        // Assert
         #expect(abs(chip.rect.minX - (first - side)) <= 0.5, "chip \(chip.rect), code from \(first) to \(end)")
         #expect(abs(chip.rect.maxX - (end + side)) <= 0.5, "chip \(chip.rect), code from \(first) to \(end)")
         #expect(abs(leading - (first - side / 2)) <= 0.5, "caret \(leading), chip \(chip.rect), code from \(first)")
@@ -92,19 +86,16 @@ struct ComposerCodeAsInTheMessageTests {
 
     /// A code block in the box takes the sent message's code face and size.
     @Test func codeBlockTakesTheSentMessagesFace() throws {
-        // Arrange
         let keyboard = ComposerKeyboard()
         defer { keyboard.close() }
         let message = try Self.prepared("<pre><code>let a = 1</code></pre>", appearance: .light)
 
-        // Act
         keyboard.type("```")
         keyboard.press(.returnKey)
         keyboard.type("let a = 1")
         let box = try Self.boxFont(keyboard.view, at: 0)
         let sent = try Self.messageGlyph(message, at: 0).font
 
-        // Assert
         #expect(keyboard.view.string == "let a = 1")
         #expect(box == sent)
     }

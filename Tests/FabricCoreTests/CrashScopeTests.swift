@@ -14,19 +14,16 @@ struct CrashScopeTests {
     /// scope, 25 in scopes of their own, as parallel tests are) changes none of their outcomes, and none of their
     /// reaches is counted in the armed world.
     @Test func armingInOneTaskNeverAffectsFiftyConcurrentTasks() async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "armed")
         let rule = CrashScopeRule(name: "core.shared", match: .every, action: .fail)
         let others = try (0..<25).map { try CrashScope(world: TestScratch.newFolder(named: "other-\($0)")) }
 
-        // Act
         let run = await CrashPoints.withRules([rule], world: root) { armed in
             let own = CrashPoint("core.shared").reach()
             let concurrent = await Self.reachFromDetachedTasks(scopes: others, unscoped: 25)
             return (own: own, concurrent: concurrent, armedCount: armed.occurrences(of: "core.shared"))
         }
 
-        // Assert
         #expect(run.own == .fail)
         #expect(run.concurrent.count == 50)
         #expect(run.concurrent.allSatisfy { $0 == .proceed })
@@ -37,11 +34,9 @@ struct CrashScopeTests {
     /// Child tasks of a task group and unstructured `Task {}` inherit the scope, so a composition started inside a
     /// world reaches its points in that world.
     @Test func childAndUnstructuredTasksReachThePointInTheScope() async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "inherit")
         let rule = CrashScopeRule(name: "core.inherited", match: .every, action: .fail)
 
-        // Act
         let outcomes = await CrashPoints.withRules([rule], world: root) { scope in
             let child = await withTaskGroup(of: CrashPointOutcome.self) { group in
                 group.addTask { CrashPoint("core.inherited").reach() }
@@ -51,7 +46,6 @@ struct CrashScopeTests {
             return (child: child, unstructured: unstructured, counted: scope.occurrences(of: "core.inherited"))
         }
 
-        // Assert
         #expect(outcomes.child == .fail)
         #expect(outcomes.unstructured == .fail)
         #expect(outcomes.counted == 2)
@@ -60,51 +54,42 @@ struct CrashScopeTests {
     /// A rule on the world's ordinal singles out one reach of a point that has no index of its own, and the scope lists
     /// every reach with its ordinal, which is how a crash matrix enumerates generic boundaries.
     @Test func occurrenceRuleSinglesOutTheWorldsSecondReach() async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "ordinal")
         let rule = CrashScopeRule(name: "core.boundary", match: .occurrence(2), action: .fail)
 
-        // Act
         let run = await CrashPoints.withRules([rule], world: root) { scope in
             let outcomes = (0..<3).map { _ in CrashPoint("core.boundary").reach() }
             return (outcomes: outcomes, listed: scope.boundaries.map(\.text))
         }
 
-        // Assert
         #expect(run.outcomes == [.proceed, .fail, .proceed])
         #expect(run.listed == ["core.boundary#1", "core.boundary#2", "core.boundary#3"])
     }
 
     /// A rule on a point's own index matches only that index, whatever the world's ordinal.
     @Test func indexRuleMatchesOnlyThePointsOwnIndex() async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "index")
         let rule = CrashScopeRule(name: "core.segment", match: .index(1), action: .fail)
 
-        // Act
         let outcomes = await CrashPoints.withRules([rule], world: root) { _ in
             [CrashPoint("core.segment", index: 0).reach(), CrashPoint("core.segment", index: 1).reach(), CrashPoint("core.segment").reach()]
         }
 
-        // Assert
         #expect(outcomes == [.proceed, .fail, .proceed])
     }
 
     /// `halt` kills the world at its boundary: the handler runs exactly once with that boundary, and every later point
     /// of the world fails without being counted, so nothing the doomed tasks do afterwards proceeds.
     @Test func haltRunsTheHandlerOnceAndFailsEveryLaterPoint() async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "halt")
         let kills = BoundaryLog()
         let rule = CrashScopeRule(name: "core.step", match: .occurrence(2), action: .halt)
 
-        // Act
         let run = await CrashPoints.withRules([rule], world: root, onHalt: kills.record) { scope in
             let outcomes = [CrashPoint("core.step").reach(), CrashPoint("core.step").reach(), CrashPoint("core.step").reach(), CrashPoint("core.other").reach()]
             return HaltRun(outcomes: outcomes, listed: scope.boundaries.map(\.text), life: scope.life)
         }
 
-        // Assert
         #expect(run.outcomes == [.proceed, .fail, .fail, .fail])
         #expect(kills.entries.map(\.text) == ["core.step#2"])
         #expect(run.listed == ["core.step#1", "core.step#2"])
@@ -114,18 +99,15 @@ struct CrashScopeTests {
     /// `observe` runs the observer at each matching reach with its boundary and lets the reach proceed: the world stays
     /// alive, every reach is counted, and a reach the rule does not match runs nothing.
     @Test func observeRunsTheObserverAtEachMatchingReachAndProceeds() async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "observe")
         let seen = BoundaryLog()
         let rule = CrashScopeRule(name: "core.seen", match: .every, action: .observe(seen.record))
 
-        // Act
         let run = await CrashPoints.withRules([rule], world: root) { scope in
             let outcomes = [CrashPoint("core.seen").reach(), CrashPoint("core.other").reach(), CrashPoint("core.seen", index: 3).reach()]
             return HaltRun(outcomes: outcomes, listed: scope.boundaries.map(\.text), life: scope.life)
         }
 
-        // Assert
         #expect(run.outcomes == [.proceed, .proceed, .proceed])
         #expect(seen.entries.map(\.text) == ["core.seen#1", "core.seen(3)#2"])
         #expect(run.listed == ["core.seen#1", "core.other#1", "core.seen(3)#2"])
@@ -136,13 +118,11 @@ struct CrashScopeTests {
     /// before the reach returns, and after `release()` the reach returns `.proceed`. Both events feed one stream, so a
     /// reach that never parks (or never sees the scope) shows up as `returned` first instead of a wait that never ends.
     @Test func pauseParksTheReachUntilReleased() async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "pause")
         let pause = CrashPause()
         let rule = CrashScopeRule(name: "core.parked", match: .every, action: .pause(pause))
         let (events, sink) = AsyncStream.makeStream(of: PauseEvent.self)
 
-        // Act
         let run = await CrashPoints.withRules([rule], world: root) { _ in
             let reaching = Task {
                 let outcome = CrashPoint("core.parked").reach()
@@ -156,7 +136,6 @@ struct CrashScopeTests {
             return (first: first, outcome: await reaching.value)
         }
 
-        // Assert
         #expect(run.first == .arrived("core.parked#1"))
         #expect(run.outcome == .proceed)
     }
@@ -165,19 +144,16 @@ struct CrashScopeTests {
     /// it is let go (the abandon lets every pause of the scope go), every later reach fails without being counted, and
     /// the world reads `abandoned`.
     @Test func abandonFailsAParkedReachAndEveryLaterPoint() async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "abandon")
         let pause = CrashPause()
         let scope = CrashScope(world: root, rules: [CrashScopeRule(name: "core.parked", match: .every, action: .pause(pause))])
         let reaching = Task { await CrashPoints.withScope(scope) { CrashPoint("core.parked").reach() } }
         let arrival = await pause.arrival()
 
-        // Act
         scope.abandon()
         let parked = await reaching.value
         let later = await CrashPoints.withScope(scope) { [CrashPoint("core.parked").reach(), CrashPoint("core.other").reach()] }
 
-        // Assert
         #expect(arrival.text == "core.parked#1")
         #expect(parked == .fail)
         #expect(later == [.fail, .fail])
@@ -189,7 +165,6 @@ struct CrashScopeTests {
     /// The locks a world's tasks hold are released the instant the world is abandoned, each once: a lock its holder
     /// released before stays released and is not counted as held, and a lock taken after the abandon is released at once.
     @Test func abandonReleasesTheLocksTheWorldHoldsAndEveryLaterOneAtOnce() async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "abandon-locks")
         let scope = CrashScope(world: root)
         let kept = CountedLock()
@@ -201,12 +176,10 @@ struct CrashScopeTests {
         returned.releaseWithWorld()
         let heldBefore = scope.heldLocks
 
-        // Act
         scope.abandon()
         let late = CountedLock()
         scope.hold(late)
 
-        // Assert
         #expect(heldBefore == 1)
         #expect(scope.heldLocks == 0)
         #expect(kept.releases == 1)
@@ -218,7 +191,6 @@ struct CrashScopeTests {
     /// whose root holds its file and to no other world; a file under no live root, a scoped reach and a reach after the
     /// world ended record nothing.
     @Test func unscopedReachUnderAWorldRootIsAFaultOfThatWorldOnly() async throws {
-        // Arrange
         let rootA = try TestScratch.newFolder(named: "world-a")
         let rootB = try TestScratch.newFolder(named: "world-b")
         let elsewhere = try TestScratch.newFolder(named: "elsewhere")
@@ -227,7 +199,6 @@ struct CrashScopeTests {
         let outside = CrashPoint("store.beforeCommit", writing: elsewhere.appending(path: "store.sqlite"))
         let worldB = CrashScope(world: rootB)
 
-        // Act
         let worldA = await CrashPoints.withScope(worldB) {
             await CrashPoints.withRules([], world: rootA) { scope in
                 _ = inA.reach()
@@ -237,7 +208,6 @@ struct CrashScopeTests {
         }
         await Task.detached { _ = laterInA.reach() }.value
 
-        // Assert
         #expect(worldA.faults == [.unscopedReach(inA)])
         #expect(worldB.faults.isEmpty)
     }
@@ -245,17 +215,14 @@ struct CrashScopeTests {
     /// The release build's reach is a constant `.proceed`: inside a scope that arms `halt` on the point, it neither
     /// fails, nor runs the handler, nor counts the point.
     @Test func releaseReachIsAConstantProceed() async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "release")
         let kills = BoundaryLog()
         let rule = CrashScopeRule(name: "core.release", match: .every, action: .halt)
 
-        // Act
         let run = await CrashPoints.withRules([rule], world: root, onHalt: kills.record) { scope in
             (outcome: CrashPoint("core.release").reach(in: .release), counted: scope.occurrences(of: "core.release"))
         }
 
-        // Assert
         #expect(run.outcome == .proceed)
         #expect(run.counted == 0)
         #expect(kills.entries.isEmpty)
@@ -264,13 +231,10 @@ struct CrashScopeTests {
     /// The environment format is unchanged: `fail` and `terminate` parse as before, while the in-process actions
     /// `halt` and `pause` are refused, so a spawned process can never be armed with them.
     @Test func environmentFormatRefusesTheInProcessActions() throws {
-        // Arrange
         let text = "core.env(2)=fail,core.kill"
 
-        // Act
         let rules = try CrashPoints.parse(text)
 
-        // Assert
         #expect(
             rules == [
                 CrashPointRule(name: "core.env", index: .exactly(2), action: .fail),

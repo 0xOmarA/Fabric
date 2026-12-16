@@ -19,14 +19,12 @@ struct RingKeyboardCompositionTests {
     /// The ring in the first conversation, the second shown: the announcement is the mirror's own label, made once, at
     /// high priority; Fabric going to the background and back brings the mirror back without a second announcement.
     @Test func aRingIsAnnouncedOnceWithWhoCallsAndHow() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         try await open.showRoomWithRows(open.rooms[1])
         let calls = open.session.calls
         let room = open.rooms[0]
         let before = open.scene.announcements.spoken.count
 
-        // Act
         await calls.registry.receive(
             try CallShellCompositionTests.aliceInvite(), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
         await open.scene.settle { calls.coordinator.ringPanel(for: room) != nil }
@@ -40,7 +38,6 @@ struct RingKeyboardCompositionTests {
         await calls.registry.hangUp(in: room)
         await open.close()
 
-        // Assert
         #expect(label?.hasPrefix("Video call from ") == true || label?.hasPrefix("Voice call from ") == true, "\(label ?? "no label")")
         #expect(first == [label].compactMap(\.self), "\(first)")
         #expect(priority == .high)
@@ -52,7 +49,6 @@ struct RingKeyboardCompositionTests {
     /// rings) without changing the shown conversation; a second ring, in the shown conversation, is declined by Decline
     /// Call (nothing rings and no call window opens for it). Both Window menu items start unassigned.
     @Test func answerAndDeclineCallWorkFromAnywhere() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         await open.waitUntilOwned()
         try await open.showRoomWithRows(open.rooms[1])
@@ -82,7 +78,6 @@ struct RingKeyboardCompositionTests {
             }
         }
 
-        // Act
         try await ring("first-call", room)
         window.openSettings(.notifications)
         _ = await open.scene.rest()
@@ -111,7 +106,6 @@ struct RingKeyboardCompositionTests {
         let afterwards = (window.router.validateMenuItem(answer), window.router.validateMenuItem(decline))
         await open.close()
 
-        // Assert
         #expect(answer.title == L10n.menuAnswerCall() && answer.keyEquivalent.isEmpty)
         #expect(decline.title == L10n.menuDeclineCall() && decline.keyEquivalent.isEmpty)
         #expect(idle == (false, false))
@@ -124,7 +118,6 @@ struct RingKeyboardCompositionTests {
     /// The first call's hangup is still awaiting a reply when the second call rings and Decline Call stops its ring.
     /// Each press waits for the menu item to enable. The coordinator can show a ring before the menu knows about it.
     @Test func declineStopsTheRingWhileTheLastCallsHangupIsStillOnTheWire() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         await open.waitUntilOwned()
         try await open.showRoomWithRows(open.rooms[1])
@@ -161,7 +154,6 @@ struct RingKeyboardCompositionTests {
             return
         }
 
-        // Act
         await calls.registry.receive(
             try CallShellCompositionTests.aliceInvite(call: "second-call"), in: other, age: .unknown(.notReportedByServer), sinceReceipt: .zero,
             joinRule: .notPublic)
@@ -174,7 +166,6 @@ struct RingKeyboardCompositionTests {
         let hangupStillOnTheWire = transport.heldKeys.contains(hangup)
         await open.close()
 
-        // Assert
         #expect(hangupStillOnTheWire)
         #expect(ringing.isEmpty)
         #expect(panel == nil)

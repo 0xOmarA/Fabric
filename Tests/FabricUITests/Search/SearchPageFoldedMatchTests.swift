@@ -17,7 +17,6 @@ struct SearchPageFoldedMatchTests {
     /// or the lines around the match starting mid-message with nothing saying text above was left out (LEAD-1: Slack
     /// starts such an excerpt with "…"), or a card that starts at its message's start saying so.
     @Test func aFoldedCardShowsItsMatchAndNeverAMarkWithoutItsWord() async throws {
-        // Arrange
         let filler = Array(repeating: "The quarterly review covers every region, the sales scripts and the support macros.", count: 8)
             .joined(separator: " ")
         let page = try SearchPageRedrawTests.page(texts: [
@@ -28,7 +27,6 @@ struct SearchPageFoldedMatchTests {
         let lateEvent = try EventId("$pricing-0")
         let earlyEvent = try EventId("$pricing-1")
 
-        // Act
         page.model.search("pricing")
         await SearchPageViewTests.until { page.model.items.count == 2 }
         page.refresh()
@@ -44,7 +42,6 @@ struct SearchPageFoldedMatchTests {
         let markShown = marked.allSatisfy { range in shownLines.contains { $0.range.utf16Range.contains(range.lowerBound.utf16Offset) } }
         let earlyString = early.row.textView.text?.attributedString.string ?? ""
 
-        // Assert
         #expect(rested)
         #expect(late.drawsRow && early.drawsRow, "both are drawn by the one row")
         #expect(late.folded && early.folded)

@@ -26,7 +26,6 @@ struct InteractiveVerificationCapabilityTests {
     /// device key and Alice's master key.
     @Test func verifyingAChangedVerifiedIdentitySignsItsMasterKeyAndReleasesTheHeldMessage() async throws {
         try await SecurityPeers.run { scenario, peers in
-            // Arrange
             let bob = try await peers.person(prefix: "bob")
             try await bob.publishIdentity()
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -59,7 +58,6 @@ struct InteractiveVerificationCapabilityTests {
             let bobDeviceKey = try await bob.deviceKey()
             let before = try await scenario.server.publishedKeys(of: bob.user, device: bob.device, as: alice)
 
-            // Act
             let sas = try await SpecSas.start(from: bob, to: alice.userID, device: mac)
             let sheet = try await app.settle(sheet: "the incoming request's sheet") { $0 == .incomingRequest }
             await app.press(.accept, on: sheet)
@@ -88,7 +86,6 @@ struct InteractiveVerificationCapabilityTests {
                 ("ed25519:\(mac.rawValue)", try #require(aliceKeys.deviceKey)), ("ed25519:\(aliceMaster)", aliceMaster),
             ])
 
-            // Assert
             #expect(firstAtNio == [NioReceived(event: first, sender: alice.userID, body: "Before the change", decrypted: true)])
             #expect(held.heldPeople.map(\.user) == [bob.user])
             #expect(held.heldPeople.map(\.verified) == [true])
@@ -117,7 +114,6 @@ struct InteractiveVerificationCapabilityTests {
     /// key and Alice's master key.
     @Test func verifyingTheUsersOwnNewDeviceSignsItWithTheSelfSigningKey() async throws {
         try await SecurityPeers.run { scenario, peers in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
@@ -128,7 +124,6 @@ struct InteractiveVerificationCapabilityTests {
             let phoneKey = try await phone.deviceKey()
             let before = try await scenario.server.publishedKeys(of: alice.userID, device: phone.device, as: alice)
 
-            // Act
             let sas = try await SpecSas.start(from: phone, to: alice.userID, device: mac)
             let sheet = try await app.settle(sheet: "the incoming request's sheet") { $0 == .incomingRequest }
             await app.press(.accept, on: sheet)
@@ -151,7 +146,6 @@ struct InteractiveVerificationCapabilityTests {
                 ("ed25519:\(mac.rawValue)", try #require(macKeys.deviceKey)), ("ed25519:\(master)", master),
             ])
 
-            // Assert
             #expect(comparison.numbers == phoneNumbers)
             guard case .finished(.verified(let subjects)) = sheet.state.step else {
                 Issue.record("the sheet did not end verified: \(sheet.state.step)")

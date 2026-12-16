@@ -13,17 +13,14 @@ struct SpellingCorrectionTests {
     /// is corrected, and only the words of a length within the allowed distance are compared. Fails if a swap counts
     /// as two edits (a replacement each), or if words of every length are compared.
     @Test func transpositionIsOneEdit() {
-        // Arrange
         let lexicon = Self.lexicon(["through": 5, "thru": 9, "throughputting": 9])
         var cells = 0
         var work = CorrectionWork()
 
-        // Act
         let distance = SpellingDistance.distance(
             Self.scalars("throguh"), Self.scalars("through"), limit: 1, cells: &cells)
         let found = lexicon.corrections(of: UserText("throguh"), work: &work)
 
-        // Assert
         #expect(distance == 1)
         #expect(found == [Self.correction("through", 5, 1)])
         #expect(work.comparisons == 1)
@@ -35,17 +32,14 @@ struct SpellingCorrectionTests {
     /// "deployment" (two edits each), "sech" must not find "sect"; and fails if "Seach" or "SÉACH" is compared
     /// unfolded.
     @Test func distanceOneFromFiveToEightLetters() {
-        // Arrange
         let lexicon = Self.lexicon(["search": 9, "sketch": 9, "sect": 4, "content": 9, "deployment": 9])
         var cells = 0
 
-        // Act
         let words = ["seach", "Seach", "SÉACH", "cntnt", "deplymnt", "sech"]
         let found = words.map { Self.corrections($0, in: lexicon) }
         let cntntDistance = SpellingDistance.distance(
             Self.scalars("cntnt"), Self.scalars("content"), limit: 2, cells: &cells)
 
-        // Assert
         let search = [Self.correction("search", 9, 1)]
         #expect(found == [search, search, search, [], [], []])
         #expect(cntntDistance == 2)
@@ -55,14 +49,11 @@ struct SpellingCorrectionTests {
     /// "excepshions" is two edits from "exceptions", "deplymnet" (nine letters) an insertion and a swap from
     /// "deployment".
     @Test func distanceTwoFromNineLetters() {
-        // Arrange
         let lexicon = Self.lexicon(["exceptions": 7, "deployment": 3])
 
-        // Act
         let excepshions = Self.corrections("excepshions", in: lexicon)
         let deplymnet = Self.corrections("deplymnet", in: lexicon)
 
-        // Assert
         #expect(excepshions == [Self.correction("exceptions", 7, 2)])
         #expect(deplymnet == [Self.correction("deployment", 3, 2)])
     }
@@ -70,15 +61,12 @@ struct SpellingCorrectionTests {
     /// The bound uses letters typed. A nine-letter candidate cannot give an eight-letter query a second edit.
     @Test(arguments: ["camelion": "chameleon", "hramonca": "harmonica"])
     func aLongerCandidateDoesNotRaiseTheTypedWordsEditLimit(typed: String, candidate: String) {
-        // Arrange
         let lexicon = Self.lexicon([candidate: 4])
         var cells = 0
 
-        // Act
         let distance = SpellingDistance.distance(Self.scalars(typed), Self.scalars(candidate), limit: 2, cells: &cells)
         let found = Self.corrections(typed, in: lexicon)
 
-        // Assert
         #expect(typed.count == 8)
         #expect(distance == 2)
         #expect(found.isEmpty)
@@ -88,40 +76,34 @@ struct SpellingCorrectionTests {
     /// Chinese, Japanese and Korean are never looked at, and a query with a quoted phrase or a filter anywhere is
     /// never corrected at all. Fails if any of them yields a word to correct, or if a plain query yields none.
     @Test func neverCorrectsNumbersCompoundsDigitsPhrasesExclusionsBeginningsOrCJK() throws {
-        // Arrange
         let texts = [
             "seach", "seach notes", "12345", "seach2", "pr-seach", "-seach", "seach*", #""seach""#,
             #"seach "release notes""#, "seach in:#general", "from:seach", "検索検索検索", "검색어입니다",
             "abcdefghijklmnopqrstuvwxyzabcdefg",
         ]
 
-        // Act
         let words = try texts.map { text in
             SpellingHelp.correctableWords(in: try LanguageFixture.parse(text)).map(\.word)
         }
 
-        // Assert
         #expect(words == [["seach"], ["seach", "notes"], [], [], [], [], [], [], [], [], [], [], [], []])
     }
 
     /// SP7: the candidate in the most messages wins, then the nearer, then the earlier in code-point order, whatever
     /// order the word list came in. Fails if the list's order, or code-point order alone, decides.
     @Test func mostFrequentWinsThenNearerThenCodePointOrder() {
-        // Arrange
         let contentFirst = Self.lexicon(["content": 10, "consent": 4])
         let consentFirst = Self.lexicon(["consent": 10, "content": 4])
         let tied = Self.lexicon(["content": 5, "consent": 5])
         let tiedReversed = Self.lexicon(["consent": 5, "content": 5])
         let nearer = Self.lexicon(["abcdefghaa": 5, "abcdefghik": 5])
 
-        // Act
         let results = [
             Self.corrections("conent", in: contentFirst), Self.corrections("conent", in: consentFirst),
             Self.corrections("conent", in: tied), Self.corrections("conent", in: tiedReversed),
             Self.corrections("abcdefghij", in: nearer),
         ]
 
-        // Assert
         #expect(results == [
             [Self.correction("content", 10, 1), Self.correction("consent", 4, 1)],
             [Self.correction("consent", 10, 1), Self.correction("content", 4, 1)],
@@ -135,18 +117,15 @@ struct SpellingCorrectionTests {
     /// candidate in fewer messages than the typed word is never offered. Fails if a word of the account is corrected
     /// away to an equally common one.
     @Test func aWordTheIndexHoldsIsNotCorrectedAway() {
-        // Arrange
         let equal = Self.lexicon(["lease": 6, "least": 6])
         let rarer = Self.lexicon(["lease": 2, "least": 9])
         let mixed = Self.lexicon(["lease": 6, "least": 9, "leash": 3])
 
-        // Act
         let results = [
             Self.corrections("lease", in: equal), Self.corrections("lease", in: rarer),
             Self.corrections("lease", in: mixed),
         ]
 
-        // Assert
         #expect(results == [[], [Self.correction("least", 9, 1)], [Self.correction("least", 9, 1)]])
     }
 
@@ -154,10 +133,8 @@ struct SpellingCorrectionTests {
     /// corrected query finds at least three times as many; from three messages on, nothing is offered. Fails on a
     /// weaker factor or if a query that found enough is corrected.
     @Test func didYouMeanNeedsThreeTimesTheMessages() throws {
-        // Arrange
         let correction = Self.correct(try LanguageFixture.parse("lease"), with: Self.lexicon(["lease": 2, "least": 9]))
 
-        // Act
         let offers = [
             SpellingHelp.offer(typedFinds: 2, correctedFinds: 6, correction: correction),
             SpellingHelp.offer(typedFinds: 2, correctedFinds: 5, correction: correction),
@@ -165,7 +142,6 @@ struct SpellingCorrectionTests {
             SpellingHelp.offer(typedFinds: 3, correctedFinds: 90, correction: correction),
         ]
 
-        // Assert
         #expect(correction?.text == UserText("least"))
         #expect(offers == [.didYouMean(UserText("least")), nil, .didYouMean(UserText("least")), nil])
     }
@@ -175,14 +151,12 @@ struct SpellingCorrectionTests {
     /// word in no message is no correction, and a query the person chose to search as typed is never corrected
     /// again. Fails if an empty correction is shown, a word or a space of the query is lost, or the choice is undone.
     @Test func showingResultsForNeedsOneMessage() throws {
-        // Arrange
         let seach = try LanguageFixture.parse("seach")
         let several = try LanguageFixture.parse("plese  seach notes")
         let once = Self.correct(seach, with: Self.lexicon(["search": 1]))
         let never = Self.correct(seach, with: Self.lexicon(["search": 0]))
         let both = Self.correct(several, with: Self.lexicon(["please": 4, "search": 2, "notes": 7]))
 
-        // Act
         let offers = [
             SpellingHelp.offer(typedFinds: 0, correctedFinds: 1, correction: once),
             SpellingHelp.offer(typedFinds: 0, correctedFinds: 0, correction: once),
@@ -191,7 +165,6 @@ struct SpellingCorrectionTests {
             SpellingHelp.offer(typedFinds: 0, correctedFinds: 1, correction: once, asTypedByChoice: true),
         ]
 
-        // Assert
         #expect(never == nil)
         #expect(offers == [
             .showingResultsFor(UserText("search")), nil, nil, .showingResultsFor(UserText("please  search notes")), nil,
@@ -202,7 +175,6 @@ struct SpellingCorrectionTests {
     /// mark's prefix), words with a digit, words under three letters and words over 32 letters are left out. Fails
     /// if a marked token is offered.
     @Test func onlyUnmarkedWordsOfTheIndexAreCandidates() {
-        // Arrange
         let terms = [
             LexiconTerm(stored: TokenMark.form.storagePrefix + "seach", messages: 50),
             LexiconTerm(stored: TokenMark.accented.storagePrefix + "séach", messages: 50),
@@ -214,10 +186,8 @@ struct SpellingCorrectionTests {
         ]
         let lexicon = SpellingLexicon(terms)
 
-        // Act
         let found = Self.corrections("seach", in: lexicon)
 
-        // Assert
         #expect(found == [Self.correction("search", 2, 1)])
         #expect(lexicon.count == 1)
     }
@@ -227,17 +197,14 @@ struct SpellingCorrectionTests {
     /// words stops at 200,000 and gets no suggestion, though words one edit away are in the list. Fails if the cap is
     /// missing, if each word gets a budget of its own, or if the band is missing.
     @Test func comparisonsStopAtTheCapOnAHostileLexicon() throws {
-        // Arrange
         let lexicon = SpellingLexicon((0..<150_000).map { LexiconTerm(stored: Self.sixLetters($0), messages: 1) })
         let query = try LanguageFixture.parse("zaaaaa zaaaab")
         var wordWork = CorrectionWork()
         var queryWork = CorrectionWork()
 
-        // Act
         let found = lexicon.corrections(of: UserText("zaaaaa"), work: &wordWork)
         let corrected = SpellingCorrector.correct(query, with: lexicon, work: &queryWork)
 
-        // Assert
         #expect(found.first == Self.correction("aaaaaa", 1, 1))
         #expect(wordWork.comparisons == 150_000)
         #expect(!wordWork.reachedCap)
@@ -250,18 +217,15 @@ struct SpellingCorrectionTests {
     /// SP3: the word list keeps at most its capacity of words, the most frequent first and ties in code-point order;
     /// the capacity is 300,000. Fails if the least frequent are kept or the order of the input decides.
     @Test func lexiconKeepsTheMostFrequentWordsAtItsCap() {
-        // Arrange
         let terms = [
             LexiconTerm(stored: "echo", messages: 5), LexiconTerm(stored: "charlie", messages: 2),
             LexiconTerm(stored: "delta", messages: 9), LexiconTerm(stored: "alpha", messages: 5),
             LexiconTerm(stored: "bravo", messages: 9),
         ]
 
-        // Act
         let lexicon = SpellingLexicon(terms, capacity: 3)
         let held = ["alpha", "bravo", "charlie", "delta", "echo"].map { lexicon.messages(holding: $0) }
 
-        // Assert
         #expect(lexicon.count == 3)
         #expect(held == [5, 9, 0, 9, 0])
         #expect(SpellingLexicon.capacity == 300_000)

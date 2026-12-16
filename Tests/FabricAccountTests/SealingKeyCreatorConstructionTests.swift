@@ -13,7 +13,6 @@ struct SealingKeyCreatorConstructionTests {
     /// carries no `package` or `public` modifier. The mention scan is shown to catch a planted construction and to
     /// pass over the type's name in comments and string literals, which are not code.
     @Test func agentCannotConstructSealingKeyCreator() throws {
-        // Arrange
         let planted = try TestScratch.newFolder(named: "account")
         let plantedFolder = planted.appending(path: "Sources/FabricAgentRole", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: plantedFolder, withIntermediateDirectories: true)
@@ -22,12 +21,10 @@ struct SealingKeyCreatorConstructionTests {
         try "/// Never a SealingKeyCreator here.\nlet note = \"SealingKeyCreator\" // SealingKeyCreator\n"
             .write(to: plantedFolder.appending(path: "Prose.swift"), atomically: true, encoding: .utf8)
 
-        // Act
         let agentMentions = try AgentRoleSources.mentions(under: AgentRoleSources.root)
         let plantedMentions = try AgentRoleSources.mentions(under: planted)
         let initialiser = try AgentRoleSources.initialiserDeclaration(under: AgentRoleSources.root)
 
-        // Assert
         #expect(agentMentions.isEmpty, "the agent role names SealingKeyCreator in: \(agentMentions)")
         #expect(plantedMentions == ["Planted.swift"])
         #expect(initialiser == "init(custodian: KeyCustodian) {")

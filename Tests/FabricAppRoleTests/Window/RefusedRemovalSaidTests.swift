@@ -21,7 +21,6 @@ struct RefusedRemovalSaidTests {
 
     /// Mistake: a refused removal says nothing, says the wrong act or reason, or leaves its refusal behind once said.
     @Test func aRemovalTheServerRefusesIsSaidOnceAndDismissed() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         let room = open.rooms[0]
         let key = TimelineKey(account: open.account.key, room: room, thread: .main)
@@ -30,7 +29,6 @@ struct RefusedRemovalSaidTests {
         let readers = open.session.surface.readers
         let user = open.account.userId
 
-        // Act
         await open.scene.settled { open.window.deleteEvent(Self.message, in: key) }
         await open.scene.settle { !open.scene.prompts.titledInformations.isEmpty }
         await open.scene.settle(untilAsync: {
@@ -43,14 +41,12 @@ struct RefusedRemovalSaidTests {
         let kept = open.window.timeline.displayed.contains { $0.id == .item(.event(Self.message)) }
         await open.close()
 
-        // Assert
         #expect(said == [[L10n.timelineRemovalRefused(), RoomAdminCopy.failure(.connection(.refused(.forbidden)))]], "\(said)")
         #expect(kept)
     }
 
     /// Mistake: a reaction the server refuses to take back says nothing, or says it as a message's.
     @Test func aReactionTheServerRefusesToTakeBackIsSaidOnceAndDismissed() async throws {
-        // Arrange
         let open = try await Self.launchWithOwnReaction()
         let room = open.rooms[0]
         let key = TimelineKey(account: open.account.key, room: room, thread: .main)
@@ -60,7 +56,6 @@ struct RefusedRemovalSaidTests {
         let readers = open.session.surface.readers
         let user = open.account.userId
 
-        // Act
         await open.scene.settled { open.window.interact(.toggleReaction("👍"), on: row, in: key, anchor: nil) }
         await open.scene.settle { !open.scene.prompts.titledInformations.isEmpty }
         await open.scene.settle(untilAsync: {
@@ -72,7 +67,6 @@ struct RefusedRemovalSaidTests {
         let said = open.scene.prompts.titledInformations
         await open.close()
 
-        // Assert
         #expect(said == [[L10n.timelineReactionRemovalRefused(), RoomAdminCopy.failure(.connection(.refused(.forbidden)))]], "\(said)")
     }
 

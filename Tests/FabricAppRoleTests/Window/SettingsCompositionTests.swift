@@ -62,11 +62,9 @@ struct SettingsCompositionTests {
     /// notification pane once the account's facts were read, as `notificationsRead(_:)` waits for them), and the pane
     /// list holds the account's row, Add Account…, the hairline and the eight panes in their fixed order.
     @Test func everySettingsPaneShowsItsFormForTheShownAccount() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
 
-        // Act
         open.window.openSettings(.notifications)
         let controller = try #require(open.window.settings)
         let settings = open.session.settings
@@ -76,7 +74,6 @@ struct SettingsCompositionTests {
         let rows = SettingsListRow.rows(accounts: controller.model.accounts)
         await open.close()
 
-        // Assert
         #expect(models.notifications != nil)
         #expect(controller.model.accounts.map(\.key) == [open.account.key])
         #expect(rows == [.account(open.account.key), .addAccount] + SettingsPaneKind.allCases.map { .pane($0) })
@@ -84,13 +81,11 @@ struct SettingsCompositionTests {
 
     /// Preferences opened on another pane has Devices' list and Messages & media's activity rows read before they show.
     @Test func openingReadsDevicesAndActivityRowsBeforeTheirPanes() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.parts.activityLinesOffered = true
         }
         await open.waitUntilOwned()
 
-        // Act
         open.window.openSettings(.appearance)
         let controller = try #require(open.window.settings)
         _ = await open.scene.rest()
@@ -99,13 +94,11 @@ struct SettingsCompositionTests {
         let devices = open.session.settings.sessions.state.listing
         await open.close()
 
-        // Assert
         #expect(activity != .reading)
         #expect(devices != .loading)
     }
 
     @Test func reopeningSettingsReadsTheAddressesAgain() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -121,7 +114,6 @@ struct SettingsCompositionTests {
         let before = transport.count(.get, path)
         transport.answer(.get, path, status: 200, body: two)
 
-        // Act
         open.window.settings?.window?.close()
         open.window.openSettings(pane)
         await open.scene.settle { if case .loaded(let list) = contacts.contacts { list.count == 2 } else { false } }
@@ -129,24 +121,20 @@ struct SettingsCompositionTests {
         let reads = transport.count(.get, path)
         await open.close()
 
-        // Assert
         #expect(after == 2 && reads > before, "\(after) \(before) \(reads)")
     }
 
     /// Settings › Accounts lists the account's sessions as `GET /devices` answers, this device first.
     @Test func sessionsPaneListsTheServersDevicesThisDeviceFirst() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         open.scene.transport.answer(.get, "/_matrix/client/v3/devices", status: 200, body: Self.devices(["OLDLAPTOP", "APPROLEDEV"]))
 
-        // Act
         open.window.openSettings(.account(open.account.key, tab: .devices))
         let sessions = open.session.settings.sessions
         await open.scene.settle { sessions.state.listing != .loading }
         let listing = sessions.state.listing
         await open.close()
 
-        // Assert
         guard case .listed(let listed) = listing else {
             Issue.record("the sessions were not listed: \(listing)")
             return
@@ -157,7 +145,6 @@ struct SettingsCompositionTests {
 
     /// A push-rule setting of the notification pane (calls off) is recorded as a shared-document edit of the push rules.
     @Test func turningCallNotificationsOffRecordsThePushRuleEdit() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         open.window.openSettings(.notifications)
@@ -169,37 +156,31 @@ struct SettingsCompositionTests {
             return
         }
 
-        // Act
         model.apply(.rule(.calls(.off)))
         let kinds = try await open.intentKinds(holding: "sync.sharedDocumentEdit", orOnceEnded: { await model.settled() })
         await open.close()
 
-        // Assert
         #expect(kinds.contains("sync.sharedDocumentEdit"))
     }
 
     /// Settings › Appearance's text size slider changes the timeline's text size at once, as View › Bigger does, and keeps
     /// it.
     @Test func appearancePaneChangesTheTimelinesTextSize() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         open.window.openSettings(.appearance)
         let local = try #require(open.window.settings?.panes.local)
 
-        // Act
         local.change { $0.textScale = .size17 }
         let size = open.window.textLayout.style.textSize.points
         let stored = open.scene.preferences.textSize.points
         await open.close()
 
-        // Assert
         #expect(size == 17)
         #expect(stored == 17)
     }
 
     /// Applies the stored color mode at launch and changes it as soon as an Appearance option is chosen.
     @Test func appearanceUsesTheStoredModeAndAppliesEachChange() async throws {
-        // Arrange
         let defaults = try #require(UserDefaults(suiteName: try TestScratch.newDefaultsDomain(named: "appearance")))
         let preferences = DefaultsWindowPreferences(defaults: defaults)
         let first = preferences.appearance
@@ -214,14 +195,12 @@ struct SettingsCompositionTests {
         let local = try #require(open.window.settings?.panes.local)
         let initial = local.values.appearance
 
-        // Act
         local.change { $0.appearance = .light }
         let light = open.scene.preferences.appearance
         local.change { $0.appearance = .auto }
         let auto = open.scene.preferences.appearance
         await open.close()
 
-        // Assert
         #expect(first == .auto && stored == .dark && initial == .dark)
         #expect(light == .light && auto == .auto)
         #expect(applied == [.dark, .light, .auto])
@@ -230,7 +209,6 @@ struct SettingsCompositionTests {
     /// Settings › Messages & Media's Clear Media Cache… asks first and, confirmed, deletes the opened accounts' cached
     /// files, then measures the cache again.
     @Test func clearMediaCacheAsksAndDeletesTheCachedFiles() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let cacheFolder = open.scene.paths.account(open.account.key).mediaCache
         try FileManager.default.createDirectory(at: cacheFolder, withIntermediateDirectories: true)
@@ -240,7 +218,6 @@ struct SettingsCompositionTests {
         let local = try #require(open.window.settings?.panes.local)
         await open.scene.settle { local.facts.mediaCache != .measuring }
 
-        // Act
         local.actions.clearMediaCache()
         let pending = local.facts.mediaCache
         local.actions.clearMediaCache()
@@ -252,7 +229,6 @@ struct SettingsCompositionTests {
         let settled = local.facts.mediaCache != .clearing && local.facts.mediaCache != .measuring
         await open.close()
 
-        // Assert
         #expect(pending == .clearing)
         #expect(open.scene.prompts.confirmations == [AppCopy.clearMediaCacheQuestion])
         #expect(remains == false)
@@ -262,7 +238,6 @@ struct SettingsCompositionTests {
     /// Clear Media Cache… clears "from this Mac" (fourth audit S-C7): the cache of an account signed in on this Mac that
     /// no window opened is cleared too, and nothing is said against it.
     @Test func clearMediaCacheClearsAnAccountNoWindowOpened() async throws {
-        // Arrange
         let second = SecondAccountKey()
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             second.key = try await scene.signInSecondAccount().key
@@ -277,7 +252,6 @@ struct SettingsCompositionTests {
         await open.scene.settle { local.facts.mediaCache != .measuring }
         let opened = open.window.openedSessions().map(\.surface.key)
 
-        // Act
         local.actions.clearMediaCache()
         await open.scene.settle { !FileManager.default.fileExists(atPath: cacheFolder.appending(path: "leftover").path(percentEncoded: false)) }
         await open.scene.settle { local.facts.mediaCache != .measuring }
@@ -285,7 +259,6 @@ struct SettingsCompositionTests {
         let notCleared = local.facts.mediaCacheNotCleared
         await open.close()
 
-        // Assert
         #expect(!opened.contains(key))
         #expect(remains == false)
         #expect(notCleared == false)
@@ -294,7 +267,6 @@ struct SettingsCompositionTests {
     /// A cache Clear Media Cache… cannot clear is said under the row with Try Again (fourth audit S-C7), never only
     /// logged: a folder stands where the second account's cache index goes, so the index cannot be opened.
     @Test func aMediaCacheThatCannotBeClearedIsSaid() async throws {
-        // Arrange
         let second = SecondAccountKey()
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             second.key = try await scene.signInSecondAccount().key
@@ -308,13 +280,11 @@ struct SettingsCompositionTests {
         let local = try #require(open.window.settings?.panes.local)
         await open.scene.settle { local.facts.mediaCache != .measuring }
 
-        // Act
         local.actions.clearMediaCache()
         await open.scene.settle { local.facts.mediaCacheNotCleared }
         let notCleared = local.facts.mediaCacheNotCleared
         await open.close()
 
-        // Assert
         #expect(notCleared)
     }
 
@@ -325,7 +295,6 @@ struct SettingsCompositionTests {
     /// it back off and the Settings row follows. The app's user defaults read it off when nothing is stored and keep an
     /// existing person's stored choice, on or off.
     @Test func spellingCorrectionAppliesToEveryBoxAndIsKept() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showRoomWithRows(open.rooms[0])
         open.window.openSettings(.messagesAndMedia)
@@ -334,7 +303,6 @@ struct SettingsCompositionTests {
         let shownFirst = (local.values.correctsSpelling, box.isAutomaticSpellingCorrectionEnabled, box.isAutomaticTextReplacementEnabled)
         let defaults = try #require(UserDefaults(suiteName: try TestScratch.newDefaultsDomain(named: "spelling")))
 
-        // Act
         local.change { $0.correctsSpelling = true }
         let applied = (box.isAutomaticSpellingCorrectionEnabled, box.isAutomaticTextReplacementEnabled, box.isContinuousSpellCheckingEnabled)
         let kept = open.scene.preferences.composerSpelling.correctsAutomatically
@@ -352,7 +320,6 @@ struct SettingsCompositionTests {
         let reread = DefaultsWindowPreferences(defaults: defaults).composerSpelling
         await open.close()
 
-        // Assert
         #expect(shownFirst == (false, false, false))
         #expect(applied == (true, true, true))
         #expect(kept)
@@ -367,18 +334,15 @@ struct SettingsCompositionTests {
     /// Settings › Messages & Media's automatic download limit is the limit the window's rows and galleries fetch under,
     /// and it is kept in the window's preferences.
     @Test func automaticDownloadLimitAppliesToTheWindowAndIsKept() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         open.window.openSettings(.messagesAndMedia)
         let local = try #require(open.window.settings?.panes.local)
 
-        // Act
         local.change { $0.downloadLimit = 20_971_520 }
         let applied = open.window.downloadLimit.bytes
         let kept = open.scene.preferences.automaticDownloadLimit
         await open.close()
 
-        // Assert
         #expect(applied == 20_971_520)
         #expect(kept == 20_971_520)
     }
@@ -387,19 +351,16 @@ struct SettingsCompositionTests {
     /// read from then on, and it is kept in the window's preferences. There is no row for encrypted conversations, which
     /// never preview (fourth audit S-C4).
     @Test func linkPreviewSettingsApplyToTheWindowAndAreKept() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         open.window.openSettings(.messagesAndMedia)
         let local = try #require(open.window.settings?.panes.local)
         let shownFirst = local.values.linkPreviews
 
-        // Act
         local.change { $0.linkPreviews.shown = .off }
         let applied = open.window.linkPreviewSettings.settings
         let kept = open.scene.preferences.linkPreviewSettings
         await open.close()
 
-        // Assert
         #expect(shownFirst == .standard)
         #expect(applied == LinkPreviewSettings(shown: .off))
         #expect(kept == applied)
@@ -409,14 +370,12 @@ struct SettingsCompositionTests {
     /// window learnt from an answer that the server does not recognise the preview endpoint, Settings shows no rows,
     /// and the timelines ask that server nothing more.
     @Test func linkPreviewRowsGoWhenTheServerOffersNone() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         open.window.openSettings(.messagesAndMedia)
         let local = try #require(open.window.settings?.panes.local)
         await open.scene.settle { local.facts.mediaCache != .measuring }
         let before = local.facts.linkPreviews
 
-        // Act
         open.window.linkPreviewSource.support.record(.unavailable(.network(.rejected(.unrecognized, status: 404))), for: open.account.key)
         open.window.openSettings(.messagesAndMedia)
         let reopened = try #require(open.window.settings?.panes.local)
@@ -426,7 +385,6 @@ struct SettingsCompositionTests {
         let kept = open.scene.preferences.linkPreviewSupport[open.account.key.rawValue]
         await open.close()
 
-        // Assert
         #expect(before == .offered)
         #expect(after == .notOfferedByServer)
         #expect(!asks)
@@ -435,37 +393,31 @@ struct SettingsCompositionTests {
 
     /// Settings › Calls' Open Privacy Settings… opens the camera's and the microphone's panes in System Settings.
     @Test func callsPaneOpensThePrivacyPanes() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         open.window.openSettings(.calls)
         let local = try #require(open.window.settings?.panes.local)
 
-        // Act
         local.actions.openPrivacySettings(.camera)
         local.actions.openPrivacySettings(.microphone)
         let opened = open.scene.systemSettings.opened
         await open.close()
 
-        // Assert
         #expect(opened == [.cameraPrivacy, .microphonePrivacy])
     }
 
     /// Settings › Storage lists the damaged `ui.sqlite` copies kept in the data root.
     @Test func storagePaneListsTheDamagedInterfaceFiles() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let root = open.scene.paths.uiStore.deletingLastPathComponent()
         try Data("not a database".utf8).write(to: root.appending(path: "ui.sqlite.corrupt-1"))
         open.window.openSettings(.storage)
         _ = try #require(open.window.settings?.panes.content(for: .storage))
 
-        // Act
         let storage = try #require(open.window.settings?.panes.storageModel)
         await open.scene.settled { await storage.settled() }
         let names = storage.state.files.map(\.name)
         await open.close()
 
-        // Assert
         #expect(names == ["ui.sqlite.corrupt-1"])
     }
 
@@ -473,14 +425,12 @@ struct SettingsCompositionTests {
     /// budget is held to), never the files in the account's folder: a large file beside the store leaves the figure where
     /// the store puts it (3.24.11, `storageFiguresComeFromTheStore`).
     @Test func storageFiguresComeFromTheStore() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         let key = open.account.key
         try Data(repeating: 7, count: 1_048_576).write(to: open.scene.paths.account(key).directory.appending(path: "beside-the-store.bin"))
         _ = await open.scene.rest()
 
-        // Act
         open.window.openSettings(.storage)
         let panes = try #require(open.window.settings?.panes)
         _ = panes.content(for: .storage)
@@ -489,7 +439,6 @@ struct SettingsCompositionTests {
         let report = try await open.scene.read(key) { snapshot throws(StoreFailure) in try StorageReport.measure(in: snapshot) }
         await open.close()
 
-        // Assert
         #expect(shown == report.space.live.value)
     }
 
@@ -499,7 +448,6 @@ struct SettingsCompositionTests {
     /// list loaded after the sign-out no longer shows the old session. The server is a legacy one (no `/auth_metadata`),
     /// so the account policy lets the sign-out go out natively (owner decision 15).
     @Test func signingTheOldSessionOutInThePaneRecordsTheOfferDone() async throws {
-        // Arrange
         let open = try await Self.launchWithAnOldSession()
         let transport = open.scene.transport
         transport.answer(.get, Self.authMetadataPath, status: 404, body: Self.noOAuth)
@@ -515,7 +463,6 @@ struct SettingsCompositionTests {
             return
         }
 
-        // Act
         sessions.requestSignOut(of: [try DeviceId("OLDLAPTOP")])
         sessions.confirmSignOut()
         await open.scene.settled { await sessions.settled() }
@@ -529,7 +476,6 @@ struct SettingsCompositionTests {
         let item = try await Self.offerState(settledFrom: .pending, in: open)
         await open.close()
 
-        // Assert
         #expect(offered.oldSessions == ["OLDLAPTOP"])
         #expect(notice == .signedOut(count: 1))
         #expect(listing.oldSessions.isEmpty)
@@ -540,7 +486,6 @@ struct SettingsCompositionTests {
     /// Not Now in the window's sessions pane answers the offer `declined`: the owner records `retiredSessionsOffered`
     /// declined, nothing is signed out, and the pane stops showing the old session the server no longer lists.
     @Test func notNowInThePaneRecordsTheOfferDeclined() async throws {
-        // Arrange
         let open = try await Self.launchWithAnOldSession()
         let transport = open.scene.transport
         transport.answer(.get, "/_matrix/client/v3/devices", status: 200, body: Self.devices(["APPROLEDEV"]))
@@ -554,7 +499,6 @@ struct SettingsCompositionTests {
             return
         }
 
-        // Act
         sessions.declineOldSessions()
         await open.scene.settled { await sessions.settled() }
         let notice = sessions.state.notice
@@ -568,7 +512,6 @@ struct SettingsCompositionTests {
         let deletes = transport.count(.post, "/_matrix/client/v3/delete_devices")
         await open.close()
 
-        // Assert
         #expect(offered.oldSessions == ["OLDLAPTOP"])
         #expect(notice == .oldSessionsKept)
         #expect(listing.oldSessions.isEmpty)
@@ -581,7 +524,6 @@ struct SettingsCompositionTests {
     /// with nothing sent, and at that instant it ends failed because the account is not owned here, still with nothing
     /// sent.
     @Test func securityActionWaitsBehindAHeldAcquisitionAndFailsAfterExactlyOwnerWait() async throws {
-        // Arrange
         let held = try await HeldAcquisition.launch()
         let actions = held.actions
         await held.scene.settled { actions.begin(.bootstrapCrossSigning) }
@@ -590,7 +532,6 @@ struct SettingsCompositionTests {
         let stateJustBefore = actions.state
         let uploadsJustBefore = held.uploads
 
-        // Act
         await held.scene.time.advance(by: .milliseconds(1))
         await held.scene.settle { Self.hasFinished(actions.state) }
         let state = actions.state
@@ -598,7 +539,6 @@ struct SettingsCompositionTests {
         let owned = await held.owned
         await held.close()
 
-        // Assert
         #expect(lead == OwnerAccess.ownerWait)
         #expect(stateJustBefore == .running(.bootstrapCrossSigning))
         #expect(uploadsJustBefore == 0)
@@ -612,7 +552,6 @@ struct SettingsCompositionTests {
     /// go, the app owns the account and the identity operation reaches the server, whose password challenge opens the
     /// window's stage sheet, after exactly one upload.
     @Test func securityActionHeldBehindTheAcquisitionReachesItsSheetOnceTheHolderLetsGo() async throws {
-        // Arrange
         let held = try await HeldAcquisition.launch()
         let actions = held.actions
         let stages = held.stages
@@ -622,7 +561,6 @@ struct SettingsCompositionTests {
         let uploadsWhileHeld = held.uploads
         let ownedWhileHeld = await held.owned
 
-        // Act
         held.releaseHolder()
         await held.scene.settle { Self.showsStageSheet(held.window.form, of: stages) || Self.hasFinished(actions.state) }
         let sheet = held.window.form
@@ -632,7 +570,6 @@ struct SettingsCompositionTests {
         await held.scene.settle { Self.hasFinished(actions.state) }
         await held.close()
 
-        // Assert
         #expect(rest == .resting)
         #expect(stateWhileHeld == .running(.bootstrapCrossSigning))
         #expect(uploadsWhileHeld == 0)
@@ -646,7 +583,6 @@ struct SettingsCompositionTests {
     /// identity upload opens the window's stage sheet once, and cancelling it ends the action as cancelled by the user
     /// after exactly that one upload, with the composition at rest.
     @Test func creatingTheIdentityShowsTheStageSheetOnceAndItsCancelEndsItAfterOneUpload() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         open.scene.transport.answer(.post, ParkedAuthenticationCompositionTests.uploadPath, status: 401, body: Self.passwordChallenge)
@@ -657,7 +593,6 @@ struct SettingsCompositionTests {
         await open.scene.settle { Self.showsStageSheet(open.window.form, of: stages) || Self.hasFinished(actions.state) }
         let sheet = open.window.form
 
-        // Act
         stages.cancel()
         await open.scene.settle { Self.hasFinished(actions.state) }
         let rest = await open.scene.rest()
@@ -666,7 +601,6 @@ struct SettingsCompositionTests {
         let sheets = open.window.statistics.authenticationSheets
         await open.close()
 
-        // Assert
         #expect(Self.showsStageSheet(sheet, of: stages))
         #expect(rest == .resting)
         #expect(state == .finished(.bootstrapCrossSigning, .cancelledByUser))
@@ -678,7 +612,6 @@ struct SettingsCompositionTests {
     /// completes with no session exported (the account has none), and the file is a key export the import's verifier
     /// accepts with the passphrase the user gave.
     @Test func exportingKeysThroughTheOwnersJobWritesAFileTheImportVerifies() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         let destination = try TestScratch.newFolder(named: "keys").appending(path: "fabric-keys.txt")
@@ -686,14 +619,12 @@ struct SettingsCompositionTests {
         open.window.openSettings(.privacyAndSecurity)
         let actions = open.session.settings.securityActions
 
-        // Act
         await open.scene.settled { actions.begin(.exportKeys(destination: destination, passphrase: passphrase)) }
         await open.scene.settle { Self.hasFinished(actions.state) }
         let state = actions.state
         let written = try Array(Data(contentsOf: destination))
         await open.close()
 
-        // Assert
         #expect(state == .finished(.exportKeys(destination: destination, passphrase: passphrase), .completed(.exported(sessions: 0))))
         #expect(written.starts(with: Array("-----BEGIN MEGOLM SESSION DATA-----".utf8)))
         var verifier = KeyExportVerifier(passphrase: passphrase)
@@ -706,7 +637,6 @@ struct SettingsCompositionTests {
     /// Notifications › "Notifications on this Mac" off is written to the account's ledger by its owner, and the pane
     /// shows the setting it reads back, with notifications on this Mac off for that reason.
     @Test func deviceDeliveryOffIsWrittenToTheLedgerByTheOwnerAndShownByThePane() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         open.window.openSettings(.notifications)
@@ -718,7 +648,6 @@ struct SettingsCompositionTests {
             return
         }
 
-        // Act
         model.apply(.deviceDelivery(.off))
         await open.scene.settled { await model.settled() }
         let rest = await open.scene.rest()
@@ -726,7 +655,6 @@ struct SettingsCompositionTests {
         let snapshot = model.state.snapshot
         await open.close()
 
-        // Assert
         #expect(rest == .resting)
         #expect(stored.delivery == .off)
         #expect(snapshot.deviceDelivery == .off)
@@ -737,7 +665,6 @@ struct SettingsCompositionTests {
     /// user's next operation (another rename) goes out and succeeds instead of waiting behind the failed head (C54), with
     /// exactly the two renames sent.
     @Test func aRenameRefusedForGoodIsShownFailedAndTheNextRenameGoesOutAndSucceeds() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -754,7 +681,6 @@ struct SettingsCompositionTests {
         await open.scene.settled { await sessions.settled() }
         let refused = sessions.state.notice
 
-        // Act
         sessions.rename(try DeviceId("OLDLAPTOP"), to: "Old laptop")
         await open.scene.settled { await sessions.settled() }
         let rest = await open.scene.rest()
@@ -762,7 +688,6 @@ struct SettingsCompositionTests {
         let puts = transport.count(.put, path)
         await open.close()
 
-        // Assert
         guard case .failed = refused else {
             Issue.record("the refused rename was not shown as failed: \(String(describing: refused))")
             return
@@ -776,7 +701,6 @@ struct SettingsCompositionTests {
     /// window's stage sheet once, the password the user enters is sent, and the session is gone, after exactly two
     /// sign-out requests.
     @Test func signingASessionOutShowsTheStageSheetOnceAndSendsTheEnteredPassword() async throws {
-        // Arrange
         let open = try await ParkedAuthenticationCompositionTests.launch()
         let transport = open.scene.transport
         let deletes = ParkedAuthenticationCompositionTests.deleteDevicesPath
@@ -789,7 +713,6 @@ struct SettingsCompositionTests {
         await open.scene.settle { Self.showsStageSheet(open.window.form, of: stages) || sessions.state.notice != nil }
         let sheet = open.window.form
 
-        // Act
         stages.submitPassword("correct horse")
         await open.scene.settle { sessions.state.notice != nil }
         let rest = await open.scene.rest()
@@ -798,7 +721,6 @@ struct SettingsCompositionTests {
         let sheets = open.window.statistics.authenticationSheets
         await open.close()
 
-        // Assert
         #expect(Self.showsStageSheet(sheet, of: stages))
         #expect(rest == .resting)
         #expect(sheets == 1)

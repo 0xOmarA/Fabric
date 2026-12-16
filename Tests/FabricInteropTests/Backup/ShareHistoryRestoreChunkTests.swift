@@ -21,13 +21,10 @@ struct ShareHistoryRestoreChunkTests {
     /// building its bundle; the room is recorded done with every session imported after one fetch.
     @Test(arguments: [ShareBatchShape(sessions: 8, merged: [0, 2, 2, 2, 2]), ShareBatchShape(sessions: 9, merged: [0, 2, 2, 2, 2, 1])])
     func largeRoomRestoreMergesAtMostOneBatchPerTransaction(shape: ShareBatchShape) async throws {
-        // Arrange
         let share = try await ShareRestoreRig.make(sessions: shape.sessions)
 
-        // Act
         let run = try await share.drive(.commitsEveryTransaction)
 
-        // Assert
         #expect(run.mergedPerTransaction == shape.merged)
         #expect(run.endStep == .build)
         #expect(try await share.heldFromBackup() == shape.sessions)
@@ -39,13 +36,10 @@ struct ShareHistoryRestoreChunkTests {
     /// rollback left, merges the same two sessions again, and the room still ends with all eight held, counted
     /// once, from a single fetch.
     @Test func mergeTransactionThatRollsBackIsMergedAgainFromTheSameFetch() async throws {
-        // Arrange
         let share = try await ShareRestoreRig.make(sessions: 8)
 
-        // Act
         let run = try await share.drive(.rollsBackMergeNumber(2))
 
-        // Assert
         #expect(run.mergedPerTransaction == [0, 2, 0, 2, 2, 2])
         #expect(run.endStep == .build)
         #expect(try await share.heldFromBackup() == 8)
@@ -57,13 +51,10 @@ struct ShareHistoryRestoreChunkTests {
     /// again, merges from the start in batches of two, and the counts the payload carried keep the room's import
     /// count at exactly eight.
     @Test func resumedShareWithoutHeldFetchFetchesAgainAndCountsEachSessionOnce() async throws {
-        // Arrange
         let share = try await ShareRestoreRig.make(sessions: 8)
 
-        // Act
         let run = try await share.drive(.handsOverAfterMerge(2))
 
-        // Assert
         #expect(run.mergedPerTransaction == [0, 2, 2, 0, 0, 0, 0, 2, 2])
         #expect(run.endStep == .build)
         #expect(try await share.heldFromBackup() == 8)

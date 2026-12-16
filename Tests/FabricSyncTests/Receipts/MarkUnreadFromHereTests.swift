@@ -20,17 +20,14 @@ struct MarkUnreadFromHereTests {
     /// From the third-newest of five read messages: three count, the line sits above `$m3`, the flag is set, and the one
     /// request is the room account data `{"unread": true, "fabric.unread_from": "$m3"}`.
     @Test func markingFromTheThirdNewestCountsThreeAndPublishesOnlyTheFlag() async throws {
-        // Arrange
         let harness = try await Self.readRoom()
         let before = try await harness.fixture.mainCounts(Self.room)
 
-        // Act
         try await harness.submitAndImport(SetMarkedUnreadCommand(room: Self.room, flag: .yes, from: try EventId("$m3")))
         let after = try await harness.fixture.counts(Self.room)
         let first = try await Self.firstUnread(harness)
         try await harness.publish()
 
-        // Assert
         guard case .counted(let counts) = after else {
             Issue.record("the room has no counts: \(after)")
             return
@@ -47,15 +44,12 @@ struct MarkUnreadFromHereTests {
     /// The notification ledger's read position never goes back: it stays at the own receipt while the counts show the
     /// marked messages, so marking a room unread notifies nothing again.
     @Test func theLedgersReadPositionStaysAtTheReceipt() async throws {
-        // Arrange
         let harness = try await Self.readRoom()
         let receiptKey = try await harness.fixture.orderKey(of: "$m5")
 
-        // Act
         try await harness.submitAndImport(SetMarkedUnreadCommand(room: Self.room, flag: .yes, from: try EventId("$m3")))
         let position = try await harness.fixture.position(Self.room, scope: .main)
 
-        // Assert
         guard case .at(let at) = position else {
             Issue.record("no read position: \(position)")
             return
@@ -66,17 +60,14 @@ struct MarkUnreadFromHereTests {
 
     /// A new message read by an own receipt that moves forward reads the room again: nothing counts, no line, no flag.
     @Test func anOwnReceiptThatMovesForwardReadsTheRoomAgain() async throws {
-        // Arrange
         let harness = try await Self.readRoom()
         try await harness.submitAndImport(SetMarkedUnreadCommand(room: Self.room, flag: .yes, from: try EventId("$m3")))
 
-        // Act
         try await harness.fixture.sync(Self.room, [UnreadEvent.message("$m6")], edges: try UnreadEdges.next(since: 1, limit: 20))
         try await harness.fixture.receipt(Self.room, from: UnreadFixture.me, at: try EventId("$m6"))
         let after = try await harness.fixture.counts(Self.room)
         let first = try await Self.firstUnread(harness)
 
-        // Assert
         guard case .counted(let counts) = after else {
             Issue.record("the room has no counts: \(after)")
             return
@@ -89,15 +80,12 @@ struct MarkUnreadFromHereTests {
     /// A message the store has not placed cannot be a boundary: the room is marked unread as a whole, as Mark as Unread
     /// marks it, and the document carries no boundary.
     @Test func anUnplacedMessageMarksTheRoomAsAWhole() async throws {
-        // Arrange
         let harness = try await Self.readRoom()
 
-        // Act
         try await harness.submitAndImport(SetMarkedUnreadCommand(room: Self.room, flag: .yes, from: try EventId("$elsewhere")))
         let after = try await harness.fixture.counts(Self.room)
         try await harness.publish()
 
-        // Assert
         guard case .counted(let counts) = after else {
             Issue.record("the room has no counts: \(after)")
             return
@@ -110,17 +98,14 @@ struct MarkUnreadFromHereTests {
     /// A boundary another of the account's devices published arrives with the flag in `/sync` and moves the counts here
     /// too; a client that sets the flag again without one leaves the room unread as a whole.
     @Test func aBoundaryFromAnotherDeviceMovesTheCountsHere() async throws {
-        // Arrange
         let harness = try await Self.readRoom()
 
-        // Act
         try await harness.fixture.setRoomAccountData(
             Self.room, type: "m.marked_unread", content: #"{"unread":true,"fabric.unread_from":"$m4"}"#)
         let marked = try await harness.fixture.mainCounts(Self.room)
         try await harness.fixture.setRoomAccountData(Self.room, type: "m.marked_unread", content: #"{"unread":true}"#)
         let whole = try await harness.fixture.mainCounts(Self.room)
 
-        // Assert
         #expect(marked.unread == .exact(2))
         #expect(whole.unread == .exact(0))
     }

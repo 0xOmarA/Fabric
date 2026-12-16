@@ -26,7 +26,6 @@ struct OwnMentionTests {
     /// `m.mentions` listing the user it is highlighted too, with `m.mentions` leaving the user out (a bridged message)
     /// it is not; another person's pill and a pill inside the account's own message name no one.
     @Test func ownMentionPillIsAccentColoured() async throws {
-        // Arrange
         let store = try await Self.store()
         try await store.sync([
             Self.message("$mentioned", from: PresentationStore.alice, html: "hi \(Self.pillOfMe)", mentions: #"{"user_ids":["@me:example.org"]}"#, at: 1),
@@ -35,12 +34,10 @@ struct OwnMentionTests {
             Self.message("$own", from: PresentationStore.me, html: "note to \(Self.pillOfMe)", mentions: #"{"user_ids":["@me:example.org"]}"#, at: 4),
         ])
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let facts = ["$mentioned", "$bridged", "$other", "$own"].map { timeline.content(of: $0)?.messageItem?.mentionsOfYou }
         await store.release()
 
-        // Assert
         #expect(facts[0] == MentionsOfYou(pills: .naming(PresentationStore.me), highlight: .highlighted))
         #expect(facts[1] == MentionsOfYou(pills: .naming(PresentationStore.me), highlight: .notHighlighted))
         #expect(facts[2] == MentionsOfYou(pills: .none, highlight: .notHighlighted))
@@ -54,7 +51,6 @@ struct OwnMentionTests {
     /// the account's own message never does. The keyword's message names the word it matched, which its body marks in
     /// place of the badge (`messages/025`); the others, with nothing in the body to mark, draw the badge.
     @Test func ownMentionWithoutPillShowsTheMentionMark() async throws {
-        // Arrange
         let store = try await Self.store()
         try await store.syncPushRules(
             #"{"global":{"content":[{"rule_id":"lunch","default":false,"enabled":true,"pattern":"lunch","actions":["notify",{"set_tweak":"highlight"}]}]}}"#)
@@ -66,12 +62,10 @@ struct OwnMentionTests {
             Self.message("$own", from: PresentationStore.me, html: "lunch for me", mentions: #"{"user_ids":["@me:example.org"]}"#, at: 5),
         ])
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let facts = ["$mentionsOnly", "$keyword", "$roomByAlice", "$roomByBob", "$own"].map { timeline.content(of: $0)?.messageItem?.mentionsOfYou }
         await store.release()
 
-        // Assert
         #expect(facts[0] == MentionsOfYou(pills: .none, highlight: .highlighted))
         #expect(facts[1] == MentionsOfYou(pills: .none, highlight: .highlighted, keywords: ["lunch"]))
         #expect(facts[2] == MentionsOfYou(pills: .none, highlight: .highlighted))
@@ -83,7 +77,6 @@ struct OwnMentionTests {
     /// With the account's `.m.rule.is_user_mention` disabled, an `m.mentions`-only message gets neither fact, and a pill
     /// of the user keeps its accent without the mark.
     @Test func disabledUserMentionRuleHighlightsNothing() async throws {
-        // Arrange
         let store = try await Self.store()
         try await store.syncPushRules(Self.userMentionRuleDisabled)
         try await store.sync([
@@ -91,13 +84,11 @@ struct OwnMentionTests {
             Self.message("$pill", from: PresentationStore.alice, html: "hi \(Self.pillOfMe)", mentions: #"{"user_ids":["@me:example.org"]}"#, at: 2),
         ])
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let mentionsOnly = timeline.content(of: "$mentionsOnly")?.messageItem?.mentionsOfYou
         let pill = timeline.content(of: "$pill")?.messageItem?.mentionsOfYou
         await store.release()
 
-        // Assert
         #expect(mentionsOnly == MentionsOfYou(pills: .none, highlight: .notHighlighted))
         #expect(mentionsOnly?.ownMention == .doesNotMentionYou)
         #expect(pill == MentionsOfYou(pills: .naming(PresentationStore.me), highlight: .notHighlighted))
@@ -108,7 +99,6 @@ struct OwnMentionTests {
     /// `m.mentions` (or `@room` declared without the pill) shows nothing of it, so it draws the badge; a message the rules
     /// did not highlight draws none, pill or not.
     @Test func onlyAHighlightNoPillShowsDrawsTheBadge() async throws {
-        // Arrange
         let store = try await Self.store()
         try await store.sync([
             Self.message("$roomPill", from: PresentationStore.alice, html: "@room the review moves", mentions: #"{"room":true}"#, at: 1),
@@ -118,19 +108,16 @@ struct OwnMentionTests {
             Self.message("$roomByBob", from: PresentationStore.bob, html: "@room look", mentions: #"{"room":true}"#, at: 5),
         ])
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let facts = ["$roomPill", "$roomDeclared", "$pill", "$mentionsOnly", "$roomByBob"].map { timeline.content(of: $0)?.messageItem?.mentionsOfYou }
         await store.release()
 
-        // Assert
         #expect(facts[0] == MentionsOfYou(pills: .none, highlight: .highlighted, roomPill: .present))
         #expect(facts.map { $0?.badge } == [.hidden, .shown, .hidden, .shown, .hidden])
     }
 
     /// Disabling `.m.rule.is_user_mention` while the timeline is shown re-reads the window: the mark goes.
     @Test func pushRuleChangeRereadsTheHighlight() async throws {
-        // Arrange
         let store = try await Self.store()
         try await store.sync([
             Self.message("$mentionsOnly", from: PresentationStore.alice, html: "are you coming?", mentions: #"{"user_ids":["@me:example.org"]}"#, at: 1)
@@ -138,13 +125,11 @@ struct OwnMentionTests {
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let before = timeline.content(of: "$mentionsOnly")?.messageItem?.mentionsOfYou.highlight
 
-        // Act
         try await store.syncPushRules(Self.userMentionRuleDisabled)
         await timeline.nextWindow()
         let after = timeline.content(of: "$mentionsOnly")?.messageItem?.mentionsOfYou.highlight
         await store.release()
 
-        // Assert
         #expect(before == .highlighted)
         #expect(after == .notHighlighted)
     }

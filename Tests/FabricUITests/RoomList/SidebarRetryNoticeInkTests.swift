@@ -12,17 +12,14 @@ struct SidebarRetryNoticeInkTests {
     /// The sidebar's notice reads in the list's text ink in both appearances; the card's in `metaText`.
     @Test(arguments: [false, true])
     func theSidebarNoticeTakesTheListInk(dark: Bool) throws {
-        // Arrange
         let appearance = dark ? DesignAppearance.dark : .light
         let native = try #require(NSAppearance(named: dark ? .darkAqua : .aqua))
         let list = Self.srgb(FabricColor.resolved(.theme(.listText), in: appearance).color, in: native)
         let meta = Self.srgb(FabricColor.resolved(.fixed(.metaText), in: appearance).color, in: native)
 
-        // Act
         let sidebar = makeInlineRetryNotice(sentence: "This space’s conversations couldn’t be loaded.", retry: nil, appearance: appearance, ink: .theme(.listText))
         let card = makeInlineRetryNotice(sentence: "Fabric couldn't load the members.", retry: nil, appearance: appearance)
 
-        // Assert
         #expect(Self.words(of: sidebar.sentence, in: native) == list)
         #expect(Self.srgb(sidebar.glyph.contentTintColor, in: native) == list)
         #expect(Self.words(of: card.sentence, in: native) == meta)

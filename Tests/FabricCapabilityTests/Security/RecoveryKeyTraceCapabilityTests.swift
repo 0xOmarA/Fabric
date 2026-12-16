@@ -71,21 +71,18 @@ struct RecoveryKeyTraceCapabilityTests {
     /// and sheet are let go at once; the key stays on the pasteboard for its time and then goes.
     @Test func copiedKeyIsMarkedSecretOutlivesFirstRunAndGoesAfterItsTime() async throws {
         try await SecurityPeers.run { scenario, _ in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             let (copied, key, board, shownPages, sheet) = try await Self.copiedAndFinished(app, alice)
             let copiedAt = app.time.continuous.now
             let types = Set(board.types ?? [])
 
-            // Act
             try await app.settle("first run let go") { (try? app.window.firstRun) == nil }
             let keptAfterFirstRun = board.string(forType: .string)
             try await app.server.timeline.advance(by: SecretCopies.lifetime)
             try await app.settle("the copied key cleared") { board.string(forType: .string) == nil }
             let waited = copiedAt.duration(to: app.time.continuous.now)
 
-            // Assert
             #expect(copied == key)
             #expect(types.isSuperset(of: Self.marks), "\(types)")
             #expect(keptAfterFirstRun == key, "the key stays for its time after first run ends")
@@ -98,13 +95,11 @@ struct RecoveryKeyTraceCapabilityTests {
     /// Something else copied after the key is never cleared when the key's time is over.
     @Test func somethingCopiedAfterTheKeyStays() async throws {
         try await SecurityPeers.run { scenario, _ in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             let (_, _, board) = try await Self.copiedKey(app, alice)
             let copiedAt = app.time.continuous.now
 
-            // Act
             board.clearContents()
             board.setString("a note the person copied", forType: .string)
             try await app.server.timeline.advance(by: SecretCopies.lifetime + .seconds(1))
@@ -113,7 +108,6 @@ struct RecoveryKeyTraceCapabilityTests {
             }
             let kept = board.string(forType: .string)
 
-            // Assert
             #expect(kept == "a note the person copied")
         }
     }
@@ -121,17 +115,14 @@ struct RecoveryKeyTraceCapabilityTests {
     /// Fabric quits within the key's time: the key leaves the pasteboard with it.
     @Test func copiedKeyGoesWhenFabricQuits() async throws {
         try await SecurityPeers.run { scenario, _ in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             let (_, key, board) = try await Self.copiedKey(app, alice)
             let copied = board.string(forType: .string)
 
-            // Act
             try await app.quit()
             let afterQuit = board.string(forType: .string)
 
-            // Assert
             #expect(copied == key)
             #expect(afterQuit == nil)
         }
@@ -141,7 +132,6 @@ struct RecoveryKeyTraceCapabilityTests {
     /// secret, and gone after its time.
     @Test func keyCopiedFromSettingsIsMarkedAndGoesAfterItsTime() async throws {
         try await SecurityPeers.run { scenario, _ in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice, keepingFirstRun: true)
@@ -159,14 +149,12 @@ struct RecoveryKeyTraceCapabilityTests {
             }
             let key = made.revealForRecovery()
 
-            // Act
             await app.act { actions.copySecret(key) }
             let copied = board.string(forType: .string)
             let types = Set(board.types ?? [])
             try await app.server.timeline.advance(by: SecretCopies.lifetime)
             try await app.settle("the copied key cleared") { board.string(forType: .string) == nil }
 
-            // Assert
             #expect(copied == key)
             #expect(types.isSuperset(of: Self.marks), "\(types)")
         }

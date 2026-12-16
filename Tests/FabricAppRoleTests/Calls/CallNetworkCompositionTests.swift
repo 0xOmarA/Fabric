@@ -16,7 +16,6 @@ struct CallNetworkCompositionTests {
     /// the coordinator's epoch advances 2 s later, and then the call restarts ICE. A wake during that restart reaches it
     /// as well: the restart is marked to be made again once its answer is applied.
     @Test func pathBackAndWakeReachAConnectedCall() async throws {
-        // Arrange
         let events = ScriptedSystemEvents()
         let open = try await CallStatesCompositionTests.launchWithAlicesPanel(systemEvents: events)
         let calls = open.session.calls
@@ -26,7 +25,6 @@ struct CallNetworkCompositionTests {
             joinRule: .notPublic)
         try await CallShellCompositionTests.answerAndConnect(in: open)
 
-        // Act
         events.goOffline()
         events.goOnline()
         _ = await open.scene.rest()
@@ -40,7 +38,6 @@ struct CallNetworkCompositionTests {
         await calls.registry.hangUp(in: room)
         await open.close()
 
-        // Assert
         guard case .connected = beforeEpoch else {
             Issue.record("the call changed before the epoch: \(String(describing: beforeEpoch))")
             return

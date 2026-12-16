@@ -15,13 +15,11 @@ struct SessionsEmptyListTests {
     /// The empty answer draws its own sentence and Refresh, and no loading words.
     /// SwiftUI builds its accessibility tree once an assistive client is known to read it, as VoiceOver tells an app.
     @Test func anEmptyListSaysSoAndOffersRefresh() async {
-        // Arrange
         let time = ManualTimeSource().timeSource
         let model = SessionsModel(manager: ScriptedDeviceManager(listing: .listed([])), stages: UIAStageModel(time: time), time: time)
         model.load()
         await model.settled()
 
-        // Act
         let host = NSHostingView(rootView: SessionsView(model: model, open: { _ in }))
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 520, height: 400), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
@@ -34,7 +32,6 @@ struct SessionsEmptyListTests {
         let labels = Self.labels(under: host)
         window.close()
 
-        // Assert
         #expect(labels.contains(SessionsCopy.noSessions), "\(labels)")
         #expect(labels.contains(SessionsCopy.refresh), "\(labels)")
         #expect(!labels.contains(SessionsCopy.loading), "\(labels)")

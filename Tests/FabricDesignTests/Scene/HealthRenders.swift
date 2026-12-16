@@ -36,10 +36,8 @@ struct HealthRenders {
     /// shows the list pane's and the pane's views exactly as they were before the lock (an idle status label or an
     /// empty composer notice stays hidden).
     @Test func healthRendersTheNoticeTheSuspensionAndTheLock() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "health")
 
-        // Act
         let recipe = CorpusRecipe(parts: Self.parts + [.row(.health)], entering: false, skipping: [.catchUp])
         let run = try await DesignScene.run(seeding: recipe) { scene, corpus in
             let session = corpus.session
@@ -96,7 +94,6 @@ struct HealthRenders {
             return HealthRun(outputs: outputs, cards: cards, lines: lines)
         }
 
-        // Assert
         #expect(run.value.outputs.count == 6)
         #expect(run.value.cards.map { $0?.title } == ["Message from example.org", "Your account is suspended", nil])
         #expect(run.value.cards.first??.buttons.map(BannerCopy.label(of:)) == ["Contact Administrator…", "Show Notice"])
@@ -111,10 +108,8 @@ struct HealthRenders {
     /// shown as text while the sync engine's retry waits (no close); then the footer with two lines, with three ("2
     /// more…") and the migration line at 42 percent.
     @Test func healthRendersTheResourceLimitAndTheFooter() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "health")
 
-        // Act
         let run = try await DesignScene.run(seeding: Self.parts) { scene, corpus in
             let session = corpus.session
             let manifest = corpus.manifest
@@ -166,7 +161,6 @@ struct HealthRenders {
             return HealthRun(outputs: outputs, cards: cards, lines: [health.footer.lines.map(\.text)])
         }
 
-        // Assert
         #expect(run.value.outputs.count == 10)
         #expect(run.value.cards.map { $0?.buttons.count } == [1, 0])
         #expect(run.value.cards.last??.administrator == "Administrator: @administrator:example.org")
@@ -181,14 +175,12 @@ struct HealthRenders {
     /// Bold, the dialog's fill `cardBackground` (white in light, dark in dark), and Quit Anyway in Slack's red as the
     /// default.
     @Test func quitAlertRendersOneAndSeveralReasons() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "health")
         let loginItem = QuitConcern(account: try AccountKey(String(repeating: "1", count: 32)), name: "@noor:example.org", state: .onlyWhileOpen(.loginItemNeedsApproval))
         let agent = QuitConcern(
             account: try AccountKey(String(repeating: "2", count: 32)), name: "@noor:example.org", state: .onlyWhileOpen(.agentNotRunning(.noLiveAgent)))
         let cases: [(String, [QuitConcern])] = [("quit-one-reason", [loginItem]), ("quit-two-reasons", [loginItem, agent])]
 
-        // Act
         var outputs: [RenderOutput] = []
         var buttons: [[String]] = []
         for (state, concerns) in cases {
@@ -207,7 +199,6 @@ struct HealthRenders {
             }
         }
 
-        // Assert
         #expect(buttons == [["Cancel", "Quit Anyway"], ["Cancel", "Quit Anyway"]])
         #expect(outputs.count == 4)
         for output in outputs {
@@ -227,7 +218,6 @@ struct HealthRenders {
     /// rendered light and dark at the size it lays itself out at. Every word
     /// is drawn with ink in Lato, no run is in the system font, and no `NSAlert` view is drawn.
     @Test func promptSheetsRenderAsSlacksConfirmDialogs() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "health")
         let cases: [(state: String, sheet: PromptSheet)] = [
             ("prompt-leave", PromptSheet(question: PromptQuestion(title: AppCopy.leaveQuestion, detail: AppCopy.leaveDetail, confirm: AppCopy.leaveConfirm, cancel: AppCopy.cancel))),
@@ -242,7 +232,6 @@ struct HealthRenders {
             ("prompt-inform", PromptSheet(message: "That link doesn't lead to anything Fabric can open.", ok: AppCopy.ok)),
         ]
 
-        // Act
         var outputs: [RenderOutput] = []
         var words: [[String]] = []
         for entry in cases {
@@ -260,7 +249,6 @@ struct HealthRenders {
             }
         }
 
-        // Assert
         #expect(outputs.count == 6)
         for (index, output) in outputs.enumerated() {
             let problems = CorpusSceneRenders.drawn(words[index / 2], in: output)

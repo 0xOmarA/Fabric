@@ -60,7 +60,6 @@ struct RegistrationProbeTests {
     /// `m.login.sso` prefers OAuth (EI S14), and a server with single sign-on only are not, and offer no legacy
     /// Create Account….
     @Test func onlyAPageWhoseRouteIsTheLegacyFormSendsTheRegistrationProbe() async throws {
-        // Arrange
         let password = [LoginFlow(type: .password)]
         let profiles: [HomeserverProfile] = [
             Self.passwordServer,
@@ -72,13 +71,11 @@ struct RegistrationProbeTests {
         let time = ManualTimeSource()
         let harnesses = profiles.map { Self.sheet(profile: $0, time: time) { _ in .offered(Self.openFlows) } }
 
-        // Act
         for harness in harnesses {
             harness.model.submitServer("example.org")
             await harness.model.settled()
         }
 
-        // Assert
         let probes = harnesses.map(\.backend.registrationProbes.count)
         let registrations = harnesses.map { Self.options(of: $0.model.state)?.registration }
         let legacyControls = harnesses.map { Self.options(of: $0.model.state)?.controls.contains(.legacyRegistration) }
@@ -91,7 +88,6 @@ struct RegistrationProbeTests {
     /// A 401 with flows offers Create Account… with those flows and hands over to the form; a definitive refusal
     /// removes it and the form is never handed over.
     @Test func openRegistrationOffersCreateAccountAndAClosedOneRemovesIt() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let open = Self.sheet(profile: Self.passwordServer, time: time) { _ in .offered(Self.openFlows) }
         let closed = Self.sheet(profile: Self.passwordServer, time: time) { _ in .notOffered }
@@ -101,11 +97,9 @@ struct RegistrationProbeTests {
         await closed.model.settled()
         let closedMethods = closed.model.state
 
-        // Act
         open.model.requestRegistration()
         closed.model.requestRegistration()
 
-        // Assert
         #expect(open.model.state == .registrationRequested(Self.page(.offered(Self.openFlows))))
         #expect(Self.page(.offered(Self.openFlows)).registration.offer == Self.openFlows)
         #expect(closedMethods == .choosing(Self.page(.notOffered), nil))
@@ -117,7 +111,6 @@ struct RegistrationProbeTests {
     /// Existing accounts can sign in while the server decides whether new accounts are allowed.
     /// Create Account stays unavailable until the server offers registration.
     @Test func registrationProbeGatesOnlyCreatingAnAccount() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let answer = EventLatch()
         let arrived = EventLatch()
@@ -128,7 +121,6 @@ struct RegistrationProbeTests {
         }
         let model = harness.model
 
-        // Act
         model.submitServer("example.org")
         _ = await arrived.wait()
         await time.settle()
@@ -138,7 +130,6 @@ struct RegistrationProbeTests {
         answer.open()
         await model.settled()
 
-        // Assert
         #expect(waiting == .choosing(SignInOptions(Self.passwordServer), nil))
         #expect(Self.options(of: waiting)?.controls == [.passwordFields, .legacyRegistration])
         #expect(blocked == waiting)
@@ -150,7 +141,6 @@ struct RegistrationProbeTests {
     /// A stalled registration request uses the same single HTTP slot as a password submission.
     /// Submitting releases that slot. A failed sign-in still gets the registration retry.
     @Test func passwordSubmissionPreemptsTheOptionalRegistrationCheck() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let entered = EventLatch()
         let release = EventLatch()
@@ -165,7 +155,6 @@ struct RegistrationProbeTests {
         model.submitServer("example.org")
         _ = await entered.wait()
 
-        // Act
         model.signIn(user: "alex", password: "incorrect")
         await time.settle()
         let yielded = interrupted.withLock { $0 }
@@ -174,7 +163,6 @@ struct RegistrationProbeTests {
         await time.settle()
         let retry = Self.pending(on: time)
 
-        // Assert
         #expect(yielded)
         #expect(model.state == .choosing(Self.page(.temporary(.unavailable)), .wrongCredentials))
         #expect(retry == [.seconds(5)])
@@ -183,7 +171,6 @@ struct RegistrationProbeTests {
     /// A definitive answer is kept for the server: going back and continuing with the same server sends no second
     /// registration probe and shows the same page.
     @Test func definitiveRegistrationAnswerIsKeptSoBackAndContinueSendsNoSecondProbe() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let harness = Self.sheet(profile: Self.passwordServer, time: time) { _ in .offered(Self.openFlows) }
         let model = harness.model
@@ -191,12 +178,10 @@ struct RegistrationProbeTests {
         await model.settled()
         let first = model.state
 
-        // Act
         model.chooseAnotherServer()
         model.submitServer("example.org")
         await model.settled()
 
-        // Assert
         #expect(first == .choosing(Self.page(.offered(Self.openFlows)), nil))
         #expect(model.state == first)
         #expect(harness.backend.registrationProbes.count == 1)
@@ -206,7 +191,6 @@ struct RegistrationProbeTests {
     /// (`.checking`), the form cannot be handed over, and temporary answers are retried after 5, 15 and 45 s; when the
     /// third retry is temporary too the link gives up (`.didNotAnswer`) and nothing more is sent.
     @Test func unansweredRegistrationProbeWaitsThenRetriesAfter5And15And45SecondsAndGivesUp() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let never = EventLatch()
         let arrived = EventLatch()
@@ -229,7 +213,6 @@ struct RegistrationProbeTests {
         await time.settle()
         let limit = Self.pending(on: time)
 
-        // Act
         await time.advance(by: limit.first ?? .zero)
         let timedOut = model.state
         model.requestRegistration()
@@ -243,7 +226,6 @@ struct RegistrationProbeTests {
         let gaveUp = model.state
         let pendingAfterGivingUp = Self.pending(on: time)
 
-        // Assert
         #expect(limit == [.seconds(5)])
         #expect(timedOut == .choosing(Self.page(.temporary(.unavailable)), nil))
         #expect(afterRequest == timedOut)
@@ -260,7 +242,6 @@ struct RegistrationProbeTests {
     /// A rate-limited registration probe is sent again after the server's own delay, and its definitive answer then
     /// enables Create Account….
     @Test func rateLimitedRegistrationProbeWaitsTheServersDelay() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let answers = Mutex<[RegistrationProbeAnswer]>([.temporary(.rateLimited(retryAfter: .seconds(30))), .offered(Self.openFlows)])
         let harness = Self.sheet(profile: Self.passwordServer, time: time) { _ in
@@ -272,12 +253,10 @@ struct RegistrationProbeTests {
         await time.settle()
         let scheduled = Self.pending(on: time)
 
-        // Act
         await time.advance(by: (scheduled.first ?? .zero) - .seconds(1))
         let before = model.state
         await time.advance(by: .seconds(1))
 
-        // Assert
         #expect(scheduled == [.seconds(30)])
         #expect(before == .choosing(Self.page(.temporary(.rateLimited(retryAfter: .seconds(30)))), nil))
         #expect(model.state == .choosing(Self.page(.offered(Self.openFlows)), nil))
@@ -287,16 +266,13 @@ struct RegistrationProbeTests {
     /// Only a registration probe that waits or gave up has a line under Create Account…, and Forgot Password? never
     /// waits: it is offered from the start wherever the password method is.
     @Test func onlyAWaitingRegistrationProbeDrawsALine() {
-        // Arrange
         let base = SignInOptions(Self.passwordServer)
         let temporary = RegistrationProbeAnswer.temporary(.unavailable)
 
-        // Act
         let waiting = base.applying(registration: temporary, gaveUp: false)
         let gaveUp = base.applying(registration: temporary, gaveUp: true)
         let answered = [base.applying(registration: .offered(Self.openFlows), gaveUp: false), base.applying(registration: .notOffered, gaveUp: false)]
 
-        // Assert
         #expect(base.registrationProbeLine == .checking)
         #expect(waiting.registrationProbeLine == .checking)
         #expect(gaveUp.registrationProbeLine == .didNotAnswer)

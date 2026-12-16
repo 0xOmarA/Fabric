@@ -24,13 +24,10 @@ struct UnreadableMenuRowsTests {
     /// A message sent from this Mac while it is not verified (the owner's report 9): the first row says some people may not
     /// see it, in a short title, with the reason under it; with no way to verify given it is informative only.
     @Test func aMessageFromAnUnverifiedMacSaysSomePeopleMayNotSeeIt() {
-        // Arrange
         let people = [Self.person("me", .sentFromUnverifiedMac), Self.person("bob", .unsignedDevices(1))]
 
-        // Act
         let rows = MessageMenuReceipts.rows(of: people)
 
-        // Assert
         #expect(rows.first.map { Self.plain($0.title) } == "Some people may not see this message")
         #expect(rows.first?.subtitle == "This Mac isn't verified. Choose to verify it.")
         #expect(rows.first?.isEnabled == false)
@@ -40,18 +37,15 @@ struct UnreadableMenuRowsTests {
     /// The same row with a way to verify (the critic's A125): an ordinary working item, drawn in the menu's ink rather than
     /// dimmed, whose choice starts verifying this Mac.
     @Test func theUnverifiedMacRowIsAWorkingItemThatStartsVerifying() throws {
-        // Arrange
         var verifies = 0
         let people = [Self.person("me", .sentFromUnverifiedMac)]
 
-        // Act
         let rows = MessageMenuReceipts.rows(of: people) { verifies += 1 }
         let row = try #require(rows.first)
         let menu = NSMenu()
         menu.addItem(row)
         menu.performActionForItem(at: 0)
 
-        // Assert
         #expect(rows.count == 1, "the account itself is never counted as one more person: \(rows.map(\.title))")
         #expect(row.isEnabled)
         #expect(Self.plain(row.title) == "Some people may not see this message")
@@ -62,14 +56,12 @@ struct UnreadableMenuRowsTests {
     /// as its whole sentence and fix wrapped at the card's 300 pt, and none widens the card (the same fault as A125 on the
     /// rows for other people: dimmed as disabled and cut after one line).
     @Test func eachPersonsRowShowsItsWholeSentenceAndFixAtTheCardsWidth() {
-        // Arrange
         let people = [Self.person("bob", .unsignedDevices(3)), Self.person("carol", .unverifiedPerson), Self.person("dan", .unreachable(2))]
         let menu = NSMenu()
         menu.addItem(NSMenuItem(title: "Copy link", action: nil, keyEquivalent: ""))
         let rows = MessageMenuReceipts.rows(of: people)
         rows.forEach(menu.addItem)
 
-        // Act
         let width = MenuCardLayout.width(of: menu, least: AppKitMenuCardSurface.width)
         let frames = MenuCardLayout.rows(of: menu, width: width)
         let text = width - AppKitMenuCardSurface.titleInset - AppKitMenuCardSurface.trailingInset
@@ -79,7 +71,6 @@ struct UnreadableMenuRowsTests {
                 title: MenuCardLayout.words(of: row).title, subtitle: row.subtitle, width: text, font: MenuCardLayout.font, hintFont: MenuCardLayout.hintFont)
         }
 
-        // Assert
         #expect(width == AppKitMenuCardSurface.width)
         #expect(rows.allSatisfy { $0.identifier == MenuCard.information })
         #expect(heights == needed, "rows \(heights), their words need \(needed)")
@@ -88,17 +79,14 @@ struct UnreadableMenuRowsTests {
 
     /// Each reason has its sentence and its fix under it, the row is not clickable, and VoiceOver hears both.
     @Test func eachReasonSaysWhoAndWhatTheUserCanDo() {
-        // Arrange
         let people = [
             Self.person("bob", .unsignedDevices(1)), Self.person("bea", .unsignedDevices(2)), Self.person("carol", .noVerification),
             Self.person("dave", .unverifiedPerson), Self.person("erin", .unreachable(1)), Self.person("finn", .serverUnreachable),
             Self.person("gus", .devicesPending),
         ]
 
-        // Act
         let rows = MessageMenuReceipts.rows(of: Array(people.prefix(5))) + MessageMenuReceipts.rows(of: Array(people.dropFirst(5)))
 
-        // Assert
         #expect(
             rows.map { Self.plain($0.title) } == [
                 "bob can't read this on a device they haven't verified", "bea can't read this on 2 devices they haven't verified",
@@ -119,15 +107,12 @@ struct UnreadableMenuRowsTests {
 
     /// At most five people are named, a person with two reasons counting once, and the others are counted in one row.
     @Test func fivePeopleAreNamedAndTheOthersCounted() {
-        // Arrange
         let named = ["a", "b", "c", "d", "e"].map { Self.person($0, .unsignedDevices(1)) }
         let twice = Self.person("a", .unreachable(1))
 
-        // Act
         let one = MessageMenuReceipts.rows(of: named + [twice, Self.person("f", .unsignedDevices(1))])
         let two = MessageMenuReceipts.rows(of: named + [Self.person("f", .noVerification), Self.person("g", .unverifiedPerson)])
 
-        // Assert
         #expect(one.count == 7)
         #expect(one.last?.title == "1 more person can't read this on some of their devices")
         #expect(two.count == 6)

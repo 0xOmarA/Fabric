@@ -23,13 +23,11 @@ struct LatestEventPreviewTests {
     /// Alice inviting Bob reads "Bob was invited" in the list, her call invites "Alice started a video call" or "Alice
     /// started a call" by the offer's media, and a message keeps its text.
     @Test func membershipChangesAndCallsAreDescribedInTheRoomList() async throws {
-        // Arrange
         let store = try await PresentationStore.composed()
         for (room, name) in [(Self.invited, "Invited"), (Self.video, "Video"), (Self.voice, "Voice"), (Self.plain, "Plain")] {
             try await store.join(room, name: name, members: [PresentationStore.alice, PresentationStore.bob])
         }
 
-        // Act
         try await store.sync([
             TestMessage.state(
                 "$invite", type: "m.room.member", key: PresentationStore.bob.rawValue, in: Self.invited, content: #"{"membership":"invite","displayname":"Bob"}"#,
@@ -41,7 +39,6 @@ struct LatestEventPreviewTests {
         let previews = try await UnverifiedDevicePreviewTests.previews(of: store)
         await store.release()
 
-        // Assert
         #expect(previews[Self.invited] == .event(.invited(.named(UserText("Bob")))))
         #expect(previews[Self.video] == .event(.callStarted(.named(UserText("Alice")), video: true)))
         #expect(previews[Self.voice] == .event(.callStarted(.named(UserText("Alice")), video: false)))

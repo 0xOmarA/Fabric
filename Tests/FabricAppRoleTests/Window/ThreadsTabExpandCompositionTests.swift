@@ -22,11 +22,9 @@ struct ThreadsTabExpandCompositionTests {
 
     /// Empty rows carry the card background and its accessible top, without stashing a reply editor on every edge.
     @Test func replyEditorsHaveTheirOwnReusePool() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: Self.replies)
         try await open.showRoomWithRows(open.rooms[0])
 
-        // Act
         open.window.perform(.threads)
         await open.scene.settle { open.window.threadsTab?.rows.contains { $0.id.place == .reply } == true }
         let tab = try #require(open.window.threadsTab)
@@ -38,7 +36,6 @@ struct ThreadsTabExpandCompositionTests {
         let reply = try row(.reply)
         let more = try row(.more)
 
-        // Assert
         #expect(reply.identifier != more.identifier)
         #expect(reply.subviews.contains { $0 is ThreadCardRowFace })
         for place in [ThreadsTabRowKey.Place.top, .bottom] {
@@ -50,7 +47,6 @@ struct ThreadsTabExpandCompositionTests {
     }
 
     @Test func showMoreRepliesExpandsTheCardInPlaceFrameByFrame() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: Self.replies)
         try await open.showRoomWithRows(open.rooms[0])
         open.window.perform(.threads)
@@ -66,7 +62,6 @@ struct ThreadsTabExpandCompositionTests {
         let sentBefore = Self.seenByOthers(in: open)
         var frames: [String] = []
 
-        // Act
         link.performClick(nil)
         await open.scene.settle {
             tab.view.layoutSubtreeIfNeeded()
@@ -81,7 +76,6 @@ struct ThreadsTabExpandCompositionTests {
         let sentAfter = Self.seenByOthers(in: open)
         await open.close()
 
-        // Assert
         #expect(shown == Self.replies)
         #expect(!moreLeft)
         #expect(!panelOpen)
@@ -143,7 +137,6 @@ struct ThreadsTabExpandCompositionTests {
     /// A thread never opened has no stored order: its card previews the newest replies by ID, and "Show N more replies"
     /// opens the thread in the thread card (which seeds the order) instead of expanding nothing.
     @Test func showMoreRepliesOnAThreadNeverOpenedOpensItsThread() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let root = try EventId("$fresh:fabric.test")
         let relation = #""m.relates_to":{"rel_type":"m.thread","event_id":"$fresh:fabric.test","is_falling_back":true,"m.in_reply_to":{"event_id":"$fresh:fabric.test"}}"#
@@ -162,13 +155,11 @@ struct ThreadsTabExpandCompositionTests {
         let index = try #require(tab.rows.firstIndex { $0.id.root == root && $0.id.place == .more })
         let link = try #require(Self.moreLink(in: tab.table.rowView(atRow: index, makeIfNecessary: true)))
 
-        // Act
         link.performClick(nil)
         await open.scene.settle { open.window.threadCard.timeline.displayed.contains { $0.id == .item(.event(root)) } }
         let opened = open.window.threadCard.timeline.displayed.contains { $0.id == .item(.event(root)) }
         await open.close()
 
-        // Assert
         #expect(opened)
     }
 }

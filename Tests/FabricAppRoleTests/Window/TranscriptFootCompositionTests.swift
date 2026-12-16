@@ -159,12 +159,10 @@ struct TranscriptFootCompositionTests {
     /// messages to show before the next. Every row view stays on its row, and the newest message's view ends where the
     /// transcript ends, so nothing of it lies below the end a scroll can reach.
     @Test func fourHistoryPagesLandingAboveKeepEveryRowInPlace() async throws {
-        // Arrange
         let open = try await Self.launchWithAGapAbove()
         let timeline = open.window.timeline
         let shows = { (page: Int) in timeline.displayed.contains { "\($0.id)".contains("$p\(page)m") } }
 
-        // Act
         for (index, page) in Self.fourPages().enumerated() {
             await open.scene.transport.waitForRequests(index + 1, .get, prefix: Self.messagesPath)
             open.scene.transport.answerOnce(.get, Self.messagesPath, status: 200, body: page)
@@ -180,7 +178,6 @@ struct TranscriptFootCompositionTests {
         let viewportEnd = timeline.scrollView.contentView.bounds.maxY
         await open.close()
 
-        // Assert
         #expect(placed == [true, true, true, true], "every page was placed: \(placed)")
         #expect(asked == 4, "the list asked for the four pages, one each: \(asked)")
         #expect(misplaced.isEmpty, "row views off their rows: \(misplaced.prefix(4))")
@@ -236,11 +233,9 @@ struct TranscriptFootCompositionTests {
     /// The report's conversation with the strip: at the end of the transcript the newest message's whole frame, with
     /// its reactions and replies bar, lies above the strip, and its row ends where the table ends.
     @Test func newestMessageLiesWhollyAboveTheNoticeStrip() async throws {
-        // Arrange
         let open = try await Self.launch()
         await open.scene.settle { open.window.timeline.gapRequestsInFlight == 0 }
 
-        // Act
         open.window.pane.composerSurface.showTrust(try Self.fivePeople())
         open.window.window?.contentView?.layoutSubtreeIfNeeded()
         let timeline = open.window.timeline
@@ -250,7 +245,6 @@ struct TranscriptFootCompositionTests {
         let foot = Self.foot(of: open)
         await open.close()
 
-        // Assert
         #expect(foot.lastIsRoot)
         #expect(foot.drawn.minY >= foot.row.minY - 0.5, "the newest message draws nothing below its row: \(foot)")
         #expect(foot.row.minY >= foot.boxTop, "the newest row lies above the strip: \(foot)")
@@ -261,14 +255,12 @@ struct TranscriptFootCompositionTests {
     /// the members' devices are read, so the message box grows upward under a list already at its end, and goes again
     /// when they are verified. Each time the newest message stays whole above the box and the list rests at its end.
     @Test func stripAppearingAndGoingAtTheEndKeepsTheNewestMessageWhole() async throws {
-        // Arrange
         let open = try await Self.launch()
         await open.scene.settle { open.window.timeline.gapRequestsInFlight == 0 }
         open.window.pane.composerSurface.showTrust(.quiet)
         open.window.window?.contentView?.layoutSubtreeIfNeeded()
         let quietFoot = Self.foot(of: open)
 
-        // Act
         open.window.pane.composerSurface.showTrust(try Self.fivePeople())
         open.window.window?.contentView?.layoutSubtreeIfNeeded()
         let stripFoot = Self.foot(of: open)
@@ -277,7 +269,6 @@ struct TranscriptFootCompositionTests {
         let goneFoot = Self.foot(of: open)
         await open.close()
 
-        // Assert
         for (name, foot) in [("before", quietFoot), ("with the strip", stripFoot), ("after", goneFoot)] {
             #expect(foot.lastIsRoot, "\(name)")
             #expect(foot.row.minY >= foot.boxTop, "\(name): the newest row lies above the box: \(foot)")
@@ -297,7 +288,6 @@ struct TranscriptFootCompositionTests {
     /// row replaced under its own identity out of sight is not (`TranscriptRowPlacementTests`).
     /// The first join is older than the live opening. Load the local page containing it before filling the gap above it.
     @Test func pageLandingFarAboveFoldsARowAndKeepsEveryRowInPlace() async throws {
-        // Arrange
         let day: Int64 = 1_699_700_000_000
         let open = try await OpenWindow.launch(rooms: 2, messages: 3) { scene, account in
             var join = SceneMessage(
@@ -330,7 +320,6 @@ struct TranscriptFootCompositionTests {
         let farAbove = timeline.table.rect(ofRow: soloRow).maxY < clip.minY - clip.height
         let gap = try #require(try await RoomSettingsFollowCompositionTests.mainGaps(of: Self.room, in: open).first)
 
-        // Act
         _ = await open.session.surface.pagination.paginate(.visibleGap(gap, targetVisibleItems: try VisibleItemTarget(1)))
         await open.scene.settle { !timeline.displayed.contains { $0.id == solo } }
         let folded = timeline.displayed.firstIndex { if case .collapsedRun = $0.content { true } else { false } }
@@ -341,7 +330,6 @@ struct TranscriptFootCompositionTests {
         let tableEnd = timeline.table.bounds.height
         await open.close()
 
-        // Assert
         #expect(farAbove, "the joining row lies more than a screen above what shows")
         #expect(foldedHeight != nil && foldedHeight != soloHeight, "the page folded the joins into a row of another height: \(soloHeight) to \(String(describing: foldedHeight))")
         #expect(misplaced.isEmpty, "row views off their rows: \(misplaced.prefix(4))")

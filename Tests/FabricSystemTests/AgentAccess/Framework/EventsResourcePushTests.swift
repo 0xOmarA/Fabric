@@ -26,7 +26,6 @@ struct EventsResourcePushTests {
     @Test(arguments: [EventPushRun(owner: .app, era: .legacy), EventPushRun(owner: .agent, era: .modern)])
     func everyKindUpdatesTheEventsResourceAndItsReadGivesTheEventsInOrder(_ run: EventPushRun) async throws {
         try await MCPScenario.with(owner: run.owner) { kit in
-            // Arrange
             let client = try await kit.client(.read, era: run.era)
             let uris = AccountURIs(account: kit.world.alice.user.userID)
             let fenceRoom = try kit.scratchRoom()
@@ -35,7 +34,6 @@ struct EventsResourcePushTests {
             let bob = try await kit.nio(.bob)
             var segments: [EventTrigger: [String]] = [:]
 
-            // Act
             for (index, trigger) in EventTrigger.allCases.enumerated() {
                 if index > 0 {
                     try await client.disconnect()
@@ -52,7 +50,6 @@ struct EventsResourcePushTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             for trigger in EventTrigger.allCases {
                 let segment = segments[trigger] ?? []
                 #expect(segment.count { $0 == uris.events } >= 2, "\(trigger): updates \(segment)")
@@ -77,7 +74,6 @@ struct EventsResourcePushTests {
     /// list changes its approval sends, and is the events resource's for bob's next message.
     @Test func onlyEventsTheGrantShowsUpdateTheEventsResource() async throws {
         try await MCPScenario.with(owner: .app, world: [.encryptedRoom]) { kit in
-            // Arrange
             let uris = AccountURIs(account: kit.world.alice.user.userID)
             let plain = uris.conversation(kit.world.plainRoom)
             let approved = try await kit.client(.read, era: .legacy, encrypted: .excluded)
@@ -90,7 +86,6 @@ struct EventsResourcePushTests {
             let bob = try await kit.nio(.bob)
             let encrypted = try await kit.parts.room(.encryptedRoom)
 
-            // Act
             _ = try await kit.counterpart { try await bob.sendText(kit.rig.tenant.name("Hidden"), to: encrypted) }
             try await Self.runOutTheUpdateWindow(kit)
             _ = try await kit.counterpart { try await bob.sendText(kit.rig.tenant.name("Shown"), to: kit.world.plainRoom) }
@@ -113,7 +108,6 @@ struct EventsResourcePushTests {
                 await client.stop()
             }
 
-            // Assert
             #expect(seen == [uris.events, plain])
             #expect(try refused.decode(Bool.self, at: "is_error"))
             #expect(laterSeen.uris == [uris.events, plain])
@@ -130,7 +124,6 @@ struct EventsResourcePushTests {
     /// first gives the two messages once each, in the order bob sent them.
     @Test func theEventsResourceKeepsUpdatingWhenTheAppQuitsAndTheAgentTakesTheAccountOver() async throws {
         try await MCPScenario.with(start: .agentSignedInThenApp) { kit in
-            // Arrange
             let uris = AccountURIs(account: kit.world.alice.user.userID)
             let plain = uris.conversation(kit.world.plainRoom)
             let client = try await kit.client(.read, era: .modern)
@@ -140,7 +133,6 @@ struct EventsResourcePushTests {
             var sent: [EventId] = []
             var segments: [[String]] = []
 
-            // Act
             for step in 0..<2 {
                 if step == 1 {
                     try await kit.quitApp()
@@ -154,7 +146,6 @@ struct EventsResourcePushTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(segments == Array(repeating: [uris.events, plain], count: 2))
             let given = try Self.events(in: read).compactMap { try? $0.decode(EventId.self, at: "event_id") }
             #expect(given == sent)
@@ -168,7 +159,6 @@ struct EventsResourcePushTests {
     /// first gives the two messages once each, in the order bob sent them.
     @Test func theEventsResourceKeepsUpdatingWhenTheAppTakesTheAccountOverFromTheAgent() async throws {
         try await MCPScenario.with(owner: .agent) { kit in
-            // Arrange
             let uris = AccountURIs(account: kit.world.alice.user.userID)
             let plain = uris.conversation(kit.world.plainRoom)
             let client = try await kit.client(.read, era: .modern)
@@ -178,7 +168,6 @@ struct EventsResourcePushTests {
             var sent: [EventId] = []
             var segments: [[String]] = []
 
-            // Act
             for step in 0..<2 {
                 if step == 1 {
                     try await kit.takeOverWithApp()
@@ -193,7 +182,6 @@ struct EventsResourcePushTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(appOwns)
             #expect(segments == Array(repeating: [uris.events, plain], count: 2))
             let given = try Self.events(in: read).compactMap { try? $0.decode(EventId.self, at: "event_id") }
@@ -208,7 +196,6 @@ struct EventsResourcePushTests {
     @Test(arguments: [MCPClientEra.legacy, .modern])
     func aSubscriptionSpeltOtherwiseIsToldInCanonicalForm(_ era: MCPClientEra) async throws {
         try await MCPScenario.with(owner: .agent) { kit in
-            // Arrange
             let alice = kit.world.alice.user.userID
             let uris = AccountURIs(account: alice)
             let plain = uris.conversation(kit.world.plainRoom)
@@ -218,13 +205,11 @@ struct EventsResourcePushTests {
             let mark = try await client.noticeMark()
             let bob = try await kit.nio(.bob)
 
-            // Act
             _ = try await kit.counterpart { try await bob.sendText(kit.rig.tenant.name("Spelt"), to: kit.world.plainRoom) }
             let seen = try await client.notices(from: mark, until: uris.conversations).uris
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(spelt[0] != uris.events && spelt[1] != plain)
             #expect(seen == [uris.events, plain, uris.conversations])
         }

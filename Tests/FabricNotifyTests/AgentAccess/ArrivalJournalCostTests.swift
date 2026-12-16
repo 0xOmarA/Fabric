@@ -21,10 +21,8 @@ struct ArrivalJournalCostTests {
     /// insert-if-absent, the row's insert and its sequence read, the homeserver's time being known), so the 20 more
     /// arrivals of the larger batch cost exactly 80 more statements, and nothing else grows with the batch.
     @Test func arrivalJournalCostsFourStatementsPerArrival() async throws {
-        // Arrange
         var added: [Int64] = []
 
-        // Act
         for size in [20, 40] {
             var counts: [Int64] = []
             for recording in [ArrivalRecordingState.off, .recording] {
@@ -33,7 +31,6 @@ struct ArrivalJournalCostTests {
             added.append(counts[1] - counts[0])
         }
 
-        // Assert
         #expect(added[1] - added[0] == 20 * 4)
     }
 

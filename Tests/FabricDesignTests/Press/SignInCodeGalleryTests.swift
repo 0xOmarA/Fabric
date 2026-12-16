@@ -14,7 +14,6 @@ struct SignInCodeGalleryTests {
     /// The generated code can be copied while valid, and expiry and rate limit remove every exposed copy of it.
     @Test(arguments: DesignAppearance.allCases)
     func showsTheCodeOnlyUntilExpiryAndKeepsRenewalInTheSheet(appearance: DesignAppearance) {
-        // Arrange
         DrawnTextReader.enable()
         let time = ManualTimeSource().timeSource
         let model = LoginTokenModel(issuer: GalleryCodeIssuer(), stages: UIAStageModel(time: time), time: time)
@@ -23,7 +22,6 @@ struct SignInCodeGalleryTests {
         let code = LoginTokenText("EXAMPLE-123")
         model.move(to: LoginTokenState(availability: .available, activity: .showing(code, remaining: .seconds(120))))
 
-        // Act
         let ready = Self.host(owner, appearance: appearance)
         let displayed = AgentAsksPressTests.labels(in: ready)
         let button = AgentsPanePressTests.element(labelled: SignInCodeWords.copy, in: ready)
@@ -40,7 +38,6 @@ struct SignInCodeGalleryTests {
         let renewWhenLimited = AgentsPanePressTests.press(AgentsPanePressTests.element(labelled: SignInCodeWords.renew, in: limited))
         limited.close()
 
-        // Assert
         #expect(width == 440)
         #expect(displayed.contains("For @demo:example.org"), "\(displayed)")
         #expect(displayed.contains("E X A M P L E - 1 2 3"), "\(displayed)")
@@ -57,7 +54,6 @@ struct SignInCodeGalleryTests {
     /// The action appears in the production Devices view only while the current account may issue a code.
     @Test(arguments: [LoginTokenAvailability.available, .unavailable(.disabled), .unavailable(.signedInThroughOAuth), .unavailable(.guestAccount)])
     func devicesOfferTheCodeOnlyToTheEligibleAccount(availability: LoginTokenAvailability) async throws {
-        // Arrange
         DrawnTextReader.enable()
         let clock = ManualTimeSource().timeSource
         let stages = UIAStageModel(time: clock)
@@ -68,7 +64,6 @@ struct SignInCodeGalleryTests {
         await sessions.settled()
         let presentation = SignInCodePresentation(account: "@demo:example.org", model: tokens, copy: { _ in }, announce: { _ in })
 
-        // Act
         let window = AgentAsksPressTests.window(SessionsView(model: sessions, open: { _ in }, signInCode: presentation))
         let button = AgentsPanePressTests.element(labelled: SignInCodeWords.open, in: window)
         let pressed = AgentsPanePressTests.press(button)
@@ -76,7 +71,6 @@ struct SignInCodeGalleryTests {
         window.close()
         await tokens.settled()
 
-        // Assert
         #expect((button != nil) == (availability == .available))
         #expect(pressed == (availability == .available))
         #expect(activityAtPress == (availability == .available ? .authenticating : .idle))

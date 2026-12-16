@@ -16,7 +16,6 @@ struct CallRegistryWiringTests {
     /// returns from it, so the registry is read once, after the hang-up carried out its last effect, and the session's
     /// updates are read only once the registry reports the call finished, so a hang-up that ends nothing fails at once.
     @Test func hangUpButtonEndsTheRegistrySessionAndReleasesItsMedia() async throws {
-        // Arrange
         let engine = ScriptedEngine()
         let registry = CallSessionRegistry(
             ownUser: CallIDs.user("me"), engine: engine, sender: SilentSender(), iceServers: NoIceServers(),
@@ -38,7 +37,6 @@ struct CallRegistryWiringTests {
         let before = window?.callViewController.statusText
         let liveBefore = engine.live.count
 
-        // Act
         window?.callViewController.button(for: .hangUp)?.performClick(nil)
         let completed = await actions.completed(1)
         let outcome = await registry.outcome(of: call)
@@ -56,7 +54,6 @@ struct CallRegistryWiringTests {
         }
         let activity = await registry.activity()
 
-        // Assert
         #expect(before == "Calling\u{2026}")
         #expect(liveBefore == 1)
         guard case .ended(let reason)? = ending?.phase else {

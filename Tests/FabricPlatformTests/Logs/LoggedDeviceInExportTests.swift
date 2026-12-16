@@ -11,19 +11,16 @@ struct LoggedDeviceInExportTests {
     /// signature fails: after the scan the short ID is whole, the long one shows its first 12 and last 4 characters, and
     /// the user, the reason and no `<redacted` survive.
     @Test func aRefusedDevicesLineKeepsItsDeviceUserAndReasonThroughTheScan() {
-        // Arrange
         let short = "JLAFKJWSCS"
         let long = "Xk3qTz9w0bLr8nE2c1Hk7vY4oPaMZ6d3sQjWfUgAbCd"
         let line = { (device: String) in
             "device \(LoggedIdentifier.device(device)) of @bob:example.org gets no room keys: its keys don't check out (its own signature over its keys does not verify; check invalidSignature)"
         }
 
-        // Act
         let shortLine = LogExportSecretScanner.redact(line(short))
         let longLine = LogExportSecretScanner.redact(line(long))
         let unshortened = LogExportSecretScanner.redact("device \(long) of @bob:example.org")
 
-        // Assert
         #expect(shortLine == line(short))
         #expect(shortLine.contains("device JLAFKJWSCS of @bob:example.org"))
         #expect(longLine == line(long))

@@ -20,7 +20,6 @@ struct TeardownRefreshSettleTests {
     /// request (EI 1.10 step 4), which the silent server never answers, so a quit meanwhile waits for it until the clock
     /// passes the 5 s bound and then aborts it; the run ends then and not before.
     @Test func quitWhileTheOwnersReplayOfAStoredInFlightMarkerRunsWaitsForItUntilTheBound() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
         let account = try await unit.signIn(refresh: .issued(RefreshToken("unit-refresh")))
@@ -30,7 +29,6 @@ struct TeardownRefreshSettleTests {
         }
         let run = try await SettlingRun.start(unit, account: account.key, time: time)
 
-        // Act
         await run.agent.quit(.terminating)
         await time.settle()
         let endedBeforeTheBound = run.ended.isSet
@@ -38,7 +36,6 @@ struct TeardownRefreshSettleTests {
         let endedAtTheBound = run.ended.isSet
         await run.finish(after: .zero)
 
-        // Assert
         #expect(!endedBeforeTheBound)
         #expect(endedAtTheBound)
     }
@@ -49,7 +46,6 @@ struct TeardownRefreshSettleTests {
     /// inFlight` for the next owner to replay. A run that started its loops once the teardown came first would send at
     /// least the first `/sync` and the key upload the sign-in queued, and would wait for them past the bound.
     @Test func quitDuringTheOwnersReplayStartsNoLoopAndLeavesTheMarkerForTheNextOwner() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
         let account = try await unit.signIn(refresh: .issued(RefreshToken("unit-refresh")))
@@ -60,7 +56,6 @@ struct TeardownRefreshSettleTests {
         let run = try await SettlingRun.start(unit, account: account.key, time: time)
         let requestsAtTheQuit = unit.server.started
 
-        // Act
         await run.agent.quit(.terminating)
         await time.settle()
         await time.advance(by: AccountRuntime.refreshSettleBound)
@@ -68,7 +63,6 @@ struct TeardownRefreshSettleTests {
         await run.finish(after: .zero)
         let marker = try await RefreshMarker.read(of: account.key, in: unit)
 
-        // Assert
         #expect(requestsAtTheQuit == 1)
         #expect(endedAtTheBound)
         #expect(unit.server.started == 1)
@@ -81,7 +75,6 @@ struct TeardownRefreshSettleTests {
     /// server. (The test's own refresh task is cancelled only after that reading, so a teardown that never aborts it
     /// fails instead of hanging.)
     @Test func quitWhileARefreshRunsWaitsForItUntilTheBoundAndThenAbortsIt() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
         let account = try await unit.signIn(refresh: .issued(RefreshToken("unit-refresh")))
@@ -92,7 +85,6 @@ struct TeardownRefreshSettleTests {
         let refreshing = time.activity.root("test.refresh") { await refresher.refresh(after: generation) }
         await time.settle()
 
-        // Act
         await run.agent.quit(.terminating)
         await time.settle()
         let endedBeforeTheBound = run.ended.isSet
@@ -103,7 +95,6 @@ struct TeardownRefreshSettleTests {
         _ = await refreshing.value
         await run.finish(after: .zero)
 
-        // Assert
         #expect(!endedBeforeTheBound)
         #expect(endedAtTheBound)
         #expect(heldAtTheEnd == 0)

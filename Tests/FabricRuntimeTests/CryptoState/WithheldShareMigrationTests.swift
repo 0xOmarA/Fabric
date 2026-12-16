@@ -17,14 +17,12 @@ struct WithheldShareMigrationTests {
     /// version 7 to the current version: the record's table exists and is empty (a message sent before the upgrade names no one), and the share
     /// row is kept as it was.
     @Test func versionSixGainsAnEmptyRecordAndKeepsItsShares() async throws {
-        // Arrange
         let store = try CryptoStore.copyOfFixture(E2EEModule.id, .sixth)
         let file = store.store.paths.store
         try RawFile.execute(
             "INSERT INTO key_share (session_id, user_nid, device_id, state, from_index, batch_id, withheld_code) VALUES ('c2Vzc2lvbg', 1, 'PHONE', 4, 0, NULL, 'm.unverified')",
             on: file)
 
-        // Act
         let writer = try await store.writer()
         _ = try await writer.runPendingMigrations(store.modules, trace: TraceID.random(), context: CryptoStore.context)
         await writer.release()
@@ -32,7 +30,6 @@ struct WithheldShareMigrationTests {
         let records = try RawFile.integer("SELECT count(*) FROM withheld_share", on: file)
         let shares = try RawFile.integer("SELECT count(*) FROM key_share WHERE session_id = 'c2Vzc2lvbg' AND state = 4", on: file)
 
-        // Assert
         #expect(version == E2EEModule.currentVersion.value)
         #expect(E2EEModule.currentVersion.value >= 7)
         #expect(records == 0)
@@ -43,12 +40,10 @@ struct WithheldShareMigrationTests {
     /// (`schemaTooNew(7)`, which the app shows as storage it may only read and waits for a newer build), its readers open
     /// the store read-only at version 7, and the file keeps its exact bytes.
     @Test func aBuildThatKnowsVersionSixRefusesTheStoreAndLeavesItUnchanged() async throws {
-        // Arrange
         let store = try CryptoStore.copyOfFixture(E2EEModule.id, .seventh)
         let older = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [AccountModule.self, VersionSixE2EEModule.self])
         let before = try RawFile.digest(store.store.paths.store)
 
-        // Act
         let acquisition: OwnershipFailure?
         do {
             _ = try await FileLeaseAcquirer(modules: older).acquire(store.store, as: .app, wait: .immediate)
@@ -60,7 +55,6 @@ struct WithheldShareMigrationTests {
             try StoreOpening.openReaders(store.store, modules: older, connections: try ReaderCount(1), profile: .host, sealing: store.keys))
         let after = try RawFile.digest(store.store.paths.store)
 
-        // Assert
         #expect(acquisition == .schemaTooNew(.seventh))
         #expect(opening == .readOnly(.seventh))
         #expect(after == before)

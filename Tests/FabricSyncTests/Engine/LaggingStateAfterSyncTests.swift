@@ -17,7 +17,6 @@ struct LaggingStateAfterSyncTests {
     /// state stale and the room's refresh is queued, so the next encrypted send waits for it, and the joined members are
     /// still the two the state names.
     @Test func aJoinOnlyTheTimelineCarriesLeavesTheMemberListPartial() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         let me = LocalEngine.me.rawValue
         let state =
@@ -38,13 +37,11 @@ struct LaggingStateAfterSyncTests {
         let lagging = SyntheticSync.room(Self.room, state: [encryption], timeline: [guestJoin])
         local.server.answer(since: "s2", with: .body(SyntheticSync.response(nextBatch: "s3", joined: [lagging])))
 
-        // Act
         try await local.apply(through: "s3")
         let afterTheJoin = try await Self.coverage(local)
         let members = try await Self.joinedMembers(of: Self.room, local)
         let refreshes = try await Self.refreshes(local)
 
-        // Assert
         #expect(beforeTheJoin == "2|2")
         #expect(afterTheJoin == "1|3")
         #expect(members == 2)
@@ -55,7 +52,6 @@ struct LaggingStateAfterSyncTests {
     /// a room whose visibility is `shared`: the member list stays complete, the state is stale and the room's refresh is
     /// queued, so no key is shared under the old visibility.
     @Test func aHistoryVisibilityOnlyTheTimelineCarriesQueuesTheRoomsRefresh() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         let me = LocalEngine.me.rawValue
         let state =
@@ -74,12 +70,10 @@ struct LaggingStateAfterSyncTests {
         let lagging = SyntheticSync.room(Self.room, state: [], timeline: [changed])
         local.server.answer(since: "s2", with: .body(SyntheticSync.response(nextBatch: "s3", joined: [lagging])))
 
-        // Act
         try await local.apply(through: "s3")
         let after = try await Self.coverage(local)
         let refreshes = try await Self.refreshes(local)
 
-        // Assert
         #expect(before == "2|2")
         #expect(after == "2|3")
         #expect(refreshes == [Self.room])
@@ -92,7 +86,6 @@ struct LaggingStateAfterSyncTests {
     /// too queues nothing.
     @Test(arguments: OtherStateChange.all)
     func anotherStateChangeOnlyTheTimelineCarriesQueuesTheRoomsRefresh(_ change: OtherStateChange) async throws {
-        // Arrange
         let torn = try await LocalEngine.make()
         let whole = try await LocalEngine.make()
         let me = LocalEngine.me.rawValue
@@ -115,14 +108,12 @@ struct LaggingStateAfterSyncTests {
         whole.server.answer(
             since: "s2", with: .body(SyntheticSync.response(nextBatch: "s3", joined: [SyntheticSync.room(Self.room, state: [changed], timeline: [changed])])))
 
-        // Act
         try await torn.apply(through: "s3")
         try await whole.apply(through: "s3")
         let after = try await Self.coverage(torn)
         let refreshes = try await Self.refreshes(torn)
         let wholeRefreshes = try await Self.refreshes(whole)
 
-        // Assert
         #expect(before == "2|2")
         #expect(after == "2|2")
         #expect(refreshes == [Self.room])
@@ -136,7 +127,6 @@ struct LaggingStateAfterSyncTests {
     /// comes back partial, the state is stale and the room's refresh is queued; the guest is not among the 18 joined
     /// members the state names.
     @Test func aJoinOnlyTheTimelineCarriesInADeltaAppliedInPartsLeavesTheMemberListPartial() async throws {
-        // Arrange
         let script = PartedDeltaScript()
         let local = try await LocalEngine.make()
         script.install(on: local.server)
@@ -145,14 +135,12 @@ struct LaggingStateAfterSyncTests {
         local.server.answer(since: "s2", with: .body(script.delta(members: 7, joinOnlyInTimeline: Self.guest)))
         let subscription = local.feed.subscribeToEveryCommit()
 
-        // Act
         try await local.apply(through: "s3", budget: script.budget)
         let tracked = subscription.drain().map { record in record.changes.scopes(of: .trust).filter { if case .user = $0 { true } else { false } }.count }
         let afterTheDelta = try await script.coverage(local)
         let members = try await Self.joinedMembers(of: script.room, local)
         let refreshes = try await Self.refreshes(local)
 
-        // Assert
         #expect(tracked.filter { $0 > 0 } == [3, 3, 1])
         #expect(beforeTheDelta == "2|2")
         #expect(afterTheDelta == "1|3")
@@ -164,7 +152,6 @@ struct LaggingStateAfterSyncTests {
     /// the room whole with 2 new members and the guest's join only in the timeline: the whole room's application takes
     /// the coverage the parts kept, complete, and leaves the list partial and the state stale.
     @Test func aJoinOnlyTheTimelineCarriesInADeltaDeliveredWholeAfterAStopBetweenPartsLeavesTheMemberListPartial() async throws {
-        // Arrange
         let script = PartedDeltaScript()
         let local = try await LocalEngine.make()
         script.install(on: local.server)
@@ -172,12 +159,10 @@ struct LaggingStateAfterSyncTests {
         local.server.answer(since: "s2", with: .body(script.delta(members: 7)))
         let killed = try await script.stopAfterFirstPart(local)
 
-        // Act
         local.server.answer(since: "s2", with: .body(script.delta(members: 2, joinOnlyInTimeline: Self.guest)))
         try await local.apply(through: "s3", budget: script.budget)
         let actual = try await script.coverage(local)
 
-        // Assert
         #expect(killed == PartedDeltaKill(position: "s2", coverage: "1|2", end: .endedFirst(.success(.terminating))))
         #expect(actual == "1|3")
     }
@@ -187,7 +172,6 @@ struct LaggingStateAfterSyncTests {
     /// the parts complete; 19, one the list lacks (a server that left a member event out, DC 6.10 "Lazy loading on
     /// incremental syncs"), brings it back partial.
     @Test func aJoinedCountAboveTheListInADeltaAppliedInPartsLeavesTheMemberListPartial() async throws {
-        // Arrange
         let script = PartedDeltaScript()
         let matching = try await LocalEngine.make()
         let short = try await LocalEngine.make()
@@ -198,13 +182,11 @@ struct LaggingStateAfterSyncTests {
         matching.server.answer(since: "s2", with: .body(script.delta(members: 7, joinedCount: 18)))
         short.server.answer(since: "s2", with: .body(script.delta(members: 7, joinedCount: 19)))
 
-        // Act
         try await matching.apply(through: "s3", budget: script.budget)
         try await short.apply(through: "s3", budget: script.budget)
         let kept = try await script.coverage(matching)
         let lowered = try await script.coverage(short)
 
-        // Assert
         #expect(kept == "2|2")
         #expect(lowered == "1|2")
     }

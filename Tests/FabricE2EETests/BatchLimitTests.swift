@@ -17,26 +17,20 @@ import Testing
 struct BatchLimitTests {
     /// A key import built without limits merges 500 sessions per transaction and reads the file 256 KiB at a time.
     @Test func keyImportDefaultsToFiveHundredSessionsAndQuarterMebibytePieces() {
-        // Arrange
         let parts = Self.parts()
 
-        // Act
         let job = ImportKeysJob(imports: KeyTransfers(), decryption: parts.decryption)
 
-        // Assert
         #expect(job.limits == KeyImportLimits(sessionsPerChunk: 500, pieceBytes: 262_144))
         #expect(KeyImportLimits.standard == job.limits)
     }
 
     /// A key export built without limits writes 500 sessions per chunk.
     @Test func keyExportDefaultsToFiveHundredSessionsPerChunk() {
-        // Arrange
         let exports = KeyTransfers<KeyExportRequest, KeyExportOutcome>()
 
-        // Act
         let job = ExportKeysJob(exports: exports, rounds: 1)
 
-        // Assert
         #expect(job.limits == KeyExportLimits(sessionsPerChunk: 500))
         #expect(KeyExportLimits.standard == job.limits)
     }
@@ -44,13 +38,10 @@ struct BatchLimitTests {
     /// A key export built as the production composition builds it, without a round count, derives each file's keys with
     /// the spec's 500,000 PBKDF2 rounds (third test audit B3): fewer would make a leaked file's passphrase cheap to guess.
     @Test func keyExportDefaultsToFiveHundredThousandRounds() {
-        // Arrange
         let exports = KeyTransfers<KeyExportRequest, KeyExportOutcome>()
 
-        // Act
         let job = ExportKeysJob(exports: exports)
 
-        // Assert
         #expect(job.rounds == 500_000)
     }
 
@@ -58,17 +49,14 @@ struct BatchLimitTests {
     /// without limits merges exactly as many per step as that restore (EI 1.27, 1.30): `restoreLimits` reads the limits
     /// the share's restore itself merges by, so a share that handed its restore another count fails here.
     @Test func backupRestoreDefaultsToTwoHundredFiftyCopiesAndAHistoryShareMergesAsMany() async throws {
-        // Arrange
         let parts = Self.parts()
         let readers = try await Self.readers()
 
-        // Act
         let restore = BackupRestoreJob(device: parts.device, sender: RefusingSender(), decryption: parts.decryption, creator: parts.creator)
         let share = ShareHistoryKind(
             device: parts.device, sender: RefusingSender(), facts: NoRoomFacts(), staging: AccountFolder(["staging"], in: try TestScratch.newFolder(named: "account")),
             readers: readers, decryption: parts.decryption, creator: parts.creator)
 
-        // Assert
         #expect(restore.limits == BackupRestoreLimits(sessionsPerCommit: 250))
         #expect(BackupRestoreLimits.standard == restore.limits)
         #expect(share.restoreLimits == restore.limits)
@@ -78,13 +66,10 @@ struct BatchLimitTests {
     /// The re-decryption job built without limits decrypts 100 waiting events per chunk and reads 100 marked sessions,
     /// and a decryption service built without an inline limit decrypts 200 waiting events inline per transaction.
     @Test func redecryptionDefaultsToOneHundredPerChunkAndInlineDecryptionToTwoHundredEvents() {
-        // Arrange
         let parts = Self.parts()
 
-        // Act
         let job = RedecryptJob(decryption: parts.decryption)
 
-        // Assert
         #expect(job.limits == RedecryptLimits(eventsPerChunk: 100, sessionsPerChunk: 100))
         #expect(RedecryptLimits.standard == job.limits)
         #expect(parts.decryption.inlineBudget == DecryptionBudget(inlineEvents: 200))
@@ -94,14 +79,11 @@ struct BatchLimitTests {
     /// A backup upload built without limits sends and records 100 sessions per chunk, and a chunk size below one is
     /// raised to one, so a lowered upload still makes progress.
     @Test func backupUploadDefaultsToOneHundredSessionsPerChunk() {
-        // Arrange
         let parts = Self.parts()
 
-        // Act
         let job = BackupUploadJob(device: parts.device, sender: RefusingSender(), creator: parts.creator)
         let lowered = [0, -3].map { BackupUploadLimits(sessionsPerChunk: $0).sessionsPerChunk }
 
-        // Assert
         #expect(job.limits == BackupUploadLimits(sessionsPerChunk: 100))
         #expect(BackupUploadLimits.standard == job.limits)
         #expect(lowered == [1, 1])
@@ -109,10 +91,8 @@ struct BatchLimitTests {
 
     /// A limit below one is raised to one, so a chunk built from a lowered limit always makes progress.
     @Test func limitsBelowOneAreRaisedToOne() {
-        // Arrange
         let counts = [0, -3]
 
-        // Act
         let lowered = counts.map { count in
             [
                 KeyImportLimits(sessionsPerChunk: count, pieceBytes: count).sessionsPerChunk,
@@ -125,20 +105,16 @@ struct BatchLimitTests {
             ]
         }
 
-        // Assert
         #expect(lowered == [Array(repeating: 1, count: 7), Array(repeating: 1, count: 7)])
     }
 
     /// The salvage of retired stores built without a chunk merges 500 sessions per transaction (EI 1.11), the size every
     /// composition root's `RuntimeEnvironment.salvageChunk` passes on.
     @Test func retiredSalvageDefaultsToFiveHundredSessionsPerTransaction() {
-        // Arrange
         let parts = Self.parts()
 
-        // Act
         let job = SalvageRetiredJob(own: parts.device, sources: NoRetiredSources(), decryption: parts.decryption, creator: parts.creator)
 
-        // Assert
         #expect(job.chunk == SalvageChunkSize(sessions: 500))
         #expect(SalvageChunkSize.standard == job.chunk)
     }
@@ -146,13 +122,10 @@ struct BatchLimitTests {
     /// A salvage chunk below one session is raised to one, so every chunk moves the source's cursor; one and more are
     /// kept as given.
     @Test func retiredSalvageChunkBelowOneSessionIsRaisedToOne() {
-        // Arrange
         let counts = [0, -3, 1, 2]
 
-        // Act
         let chunks = counts.map { SalvageChunkSize(sessions: $0).sessions }
 
-        // Assert
         #expect(chunks == [1, 1, 1, 2])
     }
 

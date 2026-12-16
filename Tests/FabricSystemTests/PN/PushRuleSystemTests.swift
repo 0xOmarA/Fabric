@@ -30,7 +30,6 @@ struct PushRuleSystemTests {
     @Test func malformedEventInABatchLeavesItsThreeMessagesPostedOnceAndLogsOneInertItem() async throws {
         try await LogTap.listen { tap in
             try await HostRig.with(named: "s15-malformed") { rig in
-                // Arrange
                 let catchUp = try await CatchUpRig.make(in: rig, role: .app)
                 let room = try await catchUp.pairRooms(1)[0]
                 let texts = ["good-1-s15", "good-2-s15", "good-3-s15"]
@@ -40,13 +39,11 @@ struct PushRuleSystemTests {
                 try await catchUp.bob.send(text: texts[1], in: room)
                 try await catchUp.bob.send(text: texts[2], in: room)
 
-                // Act
                 rig.model.releaseSyncs(of: catchUp.account.user)
                 try await catchUp.settlePresented()
                 let posted = try rig.center.eventAdds(byText: texts)
                 let records = RigLog.errors(in: tap.records, of: rig, containing: "malformed timeline events")
 
-                // Assert
                 #expect(posted.count == 3)
                 #expect(posted.allAdds.count == 3)
                 #expect(posted.allAdds.identifiers.count == 3)
@@ -63,7 +60,6 @@ struct PushRuleSystemTests {
     /// and a later message in its own batch (which sounds).
     @Test func oneSoundPerBatchAndQuietEventsNeverAlertAgain() async throws {
         try await HostRig.with(named: "s24-sound") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .app)
             let room = try await catchUp.pairRooms(1)[0]
             let hushed = ["hushed-1-s24", "hushed-2-s24", "hushed-3-s24"]
@@ -74,7 +70,6 @@ struct PushRuleSystemTests {
                 plain.append(try await catchUp.bob.send(text: text, in: room))
             }
 
-            // Act
             rig.model.releaseSyncs(of: catchUp.account.user)
             try await catchUp.settlePresented()
             let batch = try rig.center.eventAdds(byText: ["mention-s24"] + hushed)
@@ -86,7 +81,6 @@ struct PushRuleSystemTests {
             let hushedAdds = try rig.center.eventAdds(byText: hushed).allAdds
             let editAdds = hushedAdds.containing("edited")
 
-            // Assert
             #expect(batch.count == 4)
             #expect(batch["mention-s24"]?.sounding.count == 1)
             #expect(batch.allAdds.sounding.count == 1)
@@ -106,14 +100,11 @@ struct PushRuleSystemTests {
     @Test(arguments: [RuleDefaults.legacy, RuleDefaults.spec])
     func mentionsOnlyEncryptedRoomPostsTheMentionTheKeywordAndTheCreatorsRoomMention(defaults: RuleDefaults) async throws {
         try await HostRig.with(named: "s25-\(defaults.rawValue)") { rig in
-            // Arrange
             let twin = try await RigMentionsRoom.make(in: rig, defaults: defaults)
 
-            // Act
             let events = try await twin.sendAll()
             let outcome = try await twin.outcome(of: events)
 
-            // Assert
             #expect(outcome.decrypted == MentionKind.allCases.count)
             #expect(outcome.undecided == 0)
             #expect(outcome.posted == [.mention, .keyword, .moderatorRoom])
@@ -127,7 +118,6 @@ struct PushRuleSystemTests {
     /// fills) and the new keyword's message are both posted, the keyword's as a highlight.
     @Test func ruleChangeInTheSameBatchAppliesAndMalformedRuleIsSkipped() async throws {
         try await HostRig.with(named: "s26-rules") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .app)
             let room = try await catchUp.groupRooms(1)[0]
             var rules = RigPushRules()
@@ -136,7 +126,6 @@ struct PushRuleSystemTests {
             try await rules.write(for: catchUp.otherAccount, on: rig.server)
             try await catchUp.bob.send(text: "batch-s26 zucchini", in: room)
 
-            // Act
             rig.model.releaseSyncs(of: catchUp.account.user)
             try await catchUp.settlePresented()
             let sameBatch = try rig.center.eventAdds(byText: ["batch-s26"])
@@ -149,7 +138,6 @@ struct PushRuleSystemTests {
             try await catchUp.settlePresented()
             let afterBroken = try rig.center.eventAdds(byText: ["after-s26 plain", "after-s26 rutabaga"])
 
-            // Assert
             #expect(sameBatch["batch-s26"]?.count == 1)
             #expect(sameBatch["batch-s26"]?.first?.request.relevance == .highlight)
             #expect(afterBroken["after-s26 plain"]?.count == 1)
@@ -164,7 +152,6 @@ struct PushRuleSystemTests {
     /// `GET` reaches the server).
     @Test func masterRuleAndDeviceSwitchShowOffWithoutWritingRules() async throws {
         try await HostRig.with(named: "s27-master") { rig in
-            // Arrange
             IdleServer.answer(rig.server)
             let app = try await rig.launch(.app)
             let user = try rig.model.registerUser("alice")
@@ -175,7 +162,6 @@ struct PushRuleSystemTests {
             let room = try await catchUp.pairRooms(1)[0]
             let requestsBefore = rig.server.exchanges.count
 
-            // Act
             let silenced = try await catchUp.bob.send(text: "silenced-s27", in: room)
             try await catchUp.settlePresented()
             let silencedAdds = try rig.center.eventAdds(containing: "silenced-s27")
@@ -185,7 +171,6 @@ struct PushRuleSystemTests {
             try await catchUp.settlePresented()
             let ruleWrites = RigRequests.ruleWrites(in: Array(rig.server.exchanges.dropFirst(requestsBefore)))
 
-            // Assert
             #expect(placed.first?.placements == 1)
             #expect(silencedAdds.isEmpty)
             #expect(ruleWrites.isEmpty)

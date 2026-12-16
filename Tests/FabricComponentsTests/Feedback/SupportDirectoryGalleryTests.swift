@@ -9,7 +9,6 @@ struct SupportDirectoryGalleryTests {
     /// Delayed skeletons reserve two cards with two non-shimmering rows each.
     @Test(arguments: SupportDirectoryPhase.allCases, ComponentGalleryAppearance.allCases)
     func supportStatesUseTheStandardMeasureAndTwoByTwoSkeleton(_ phase: SupportDirectoryPhase, _ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let width: CGFloat = 472
         let loading = SupportDirectoryLoadingLook(bars: .secondaryLabelColor, fill: .white, edge: .gray)
         let body = SupportDirectoryContent(phase: phase, loading: loading) {
@@ -31,14 +30,12 @@ struct SupportDirectoryGalleryTests {
         let native = try #require(NSAppearance(named: appearance.appearance))
         host.appearance = native
 
-        // Act
         let ideal = host.fittingSize
         let renderHeight = max(ideal.height, 1)
         let pixels = try #require(ComponentGallery.bitmap(
             size: CGSize(width: width, height: renderHeight), appearance: appearance
         ) { _ in host })
 
-        // Assert
         #expect(pixels.pixelsWide == 944)
         #expect(ideal.width == 472 && SheetShellSize.standard.width == 520)
         switch phase {

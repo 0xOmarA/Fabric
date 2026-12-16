@@ -23,7 +23,6 @@ import Testing
     /// other file appears beside the inputs (the GPS-free rewrite goes straight into ciphertext); and the attachment's key
     /// opens the ciphertext to exactly the plaintext (the GPS-free image keeps its comment).
     @Test func preparedMediaIsStagedAsCiphertextWithRandomName() async throws {
-        // Arrange
         let scratch = try TestScratch.newFolder(named: "media")
         let marker = "FABRIC-PLAINTEXT-MARKER-7f3a"
         let document = scratch.appending(path: "notes.txt")
@@ -34,7 +33,6 @@ import Testing
         try FileManager.default.createDirectory(at: staging.accountDirectory, withIntermediateDirectories: true)
         let preparer = AttachmentPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded))
 
-        // Act
         let first = try await preparer.prepareFile(.file(document), name: "notes.txt")
         let second = try await preparer.prepareFile(.file(document), name: "notes.txt")
         let image = try await Self.image(preparer.prepare(.file(photo), name: "photo.jpg", budget: .interface))
@@ -44,7 +42,6 @@ import Testing
         let openedImage = try Self.decrypt(image.content, in: staging)
         let everything = Self.files(under: scratch)
 
-        // Assert
         guard case .staged(let thumbnail, _) = image.thumbnail else {
             Issue.record("expected a staged thumbnail, got \(image.thumbnail)")
             return
@@ -68,7 +65,6 @@ import Testing
     /// A still photo is an image with its post-orientation size, a JPEG thumbnail within 800 × 600 that has its own key,
     /// and an exact plaintext size.
     @Test func stillPhotoGetsOrientedGeometryAndSeparatelyKeyedThumbnail() async throws {
-        // Arrange
         let scratch = try TestScratch.newFolder(named: "media")
         let photo = scratch.appending(path: "portrait.jpg")
         try PhotoFixtures.jpeg(width: 2_000, height: 1_000, orientation: 6).write(to: photo)
@@ -77,12 +73,10 @@ import Testing
 
         let previews = Mutex<[FixtureSize]>([])
 
-        // Act
         let prepared = try await Self.image(preparer.prepare(.file(photo), name: "portrait.jpg", budget: .interface) { image in
             previews.withLock { $0.append(FixtureSize(width: image.width, height: image.height)) }
         })
 
-        // Assert
         #expect(prepared.kind == .image)
         #expect(prepared.mimeType.essence == "image/jpeg")
         #expect(prepared.geometry == .pixels(try PixelSize(width: 1_000, height: 2_000)))
@@ -99,7 +93,6 @@ import Testing
 
     /// An animated GIF is sent byte for byte (MEDIA-11).
     @Test func animatedImageIsStagedByteIdentical() async throws {
-        // Arrange
         let scratch = try TestScratch.newFolder(named: "media")
         let gif = PhotoFixtures.gif(frames: 4, width: 50, height: 50)
         let source = scratch.appending(path: "loop.gif")
@@ -107,10 +100,8 @@ import Testing
         let staging = AccountFolder(["staging"], in: scratch)
         let preparer = AttachmentPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded))
 
-        // Act
         let prepared = try await Self.image(preparer.prepare(.file(source), name: "loop.gif", budget: .interface))
 
-        // Assert
         #expect(prepared.kind == .image)
         #expect(prepared.mimeType.essence == "image/gif")
         #expect(try Self.decrypt(prepared.content, in: staging) == gif)
@@ -118,19 +109,16 @@ import Testing
 
     /// A file above the server's upload limit is refused before anything is staged.
     @Test func fileAboveUploadLimitIsRefusedBeforeStaging() async throws {
-        // Arrange
         let scratch = try TestScratch.newFolder(named: "media")
         let source = scratch.appending(path: "big.bin")
         try Data(count: 2_048).write(to: source)
         let staging = AccountFolder(["staging"], in: scratch)
         let preparer = AttachmentPreparer(staging: staging, mediaConfig: .known(MediaConfig(uploadSize: 1_024)))
 
-        // Act
         let result = await Result { () async throws(AttachmentPreparationFailure) in
             try await preparer.prepare(.file(source), name: "big.bin", budget: .interface)
         }
 
-        // Assert
         #expect(throws: AttachmentPreparationFailure.tooLarge(limit: 1_024)) { try result.get() }
         #expect(!FileManager.default.fileExists(atPath: staging.url.path(percentEncoded: false)))
     }
@@ -138,7 +126,6 @@ import Testing
     /// A photo within the upload limit whose GPS-free rewrite (which adds an XMP packet) exceeds it is refused, and the
     /// failed preparation leaves no ciphertext in `staging/` and no other file behind.
     @Test func failedPreparationLeavesStagingEmpty() async throws {
-        // Arrange
         let scratch = try TestScratch.newFolder(named: "media")
         let photo = scratch.appending(path: "photo.jpg")
         try PhotoFixtures.jpeg(width: 1_600, height: 1_200, location: .at(latitude: 51.5, longitude: 0.12)).write(to: photo)
@@ -146,12 +133,10 @@ import Testing
         let staging = AccountFolder(["staging"], in: scratch)
         let preparer = AttachmentPreparer(staging: staging, mediaConfig: .known(MediaConfig(uploadSize: limit)))
 
-        // Act
         let result = await Result { () async throws(AttachmentPreparationFailure) in
             try await preparer.prepare(.file(photo), name: "photo.jpg", budget: .interface)
         }
 
-        // Assert
         #expect(throws: AttachmentPreparationFailure.tooLarge(limit: limit)) { try result.get() }
         #expect((try? FileManager.default.contentsOfDirectory(atPath: staging.url.path(percentEncoded: false))) ?? [] == [])
         #expect(Self.files(under: scratch) == ["photo.jpg"])
@@ -160,7 +145,6 @@ import Testing
     /// A preparation for an account whose directory is gone (the logout journal's wipe retired it while the user chose
     /// the file) fails as an I/O failure and creates neither the account directory nor `staging/` (EI 1.11).
     @Test func preparationForARetiredAccountDirectoryFailsAndCreatesNothing() async throws {
-        // Arrange
         let scratch = try TestScratch.newFolder(named: "media")
         let source = scratch.appending(path: "notes.txt")
         try Data(String(repeating: "notes\n", count: 50).utf8).write(to: source)
@@ -169,12 +153,10 @@ import Testing
         let directory = accounts.appending(path: "k", directoryHint: .isDirectory)
         let preparer = AttachmentPreparer(staging: AccountFolder(["staging"], in: directory), mediaConfig: .unknown(.notYetLoaded))
 
-        // Act
         let result = await Result { () async throws(AttachmentPreparationFailure) in
             try await preparer.prepareFile(.file(source), name: "notes.txt")
         }
 
-        // Assert
         #expect(throws: AttachmentPreparationFailure.io) { try result.get() }
         #expect(!FileManager.default.fileExists(atPath: directory.path(percentEncoded: false)))
     }
@@ -183,7 +165,6 @@ import Testing
     /// (AA 7.7). The result opens to a GPS-free image that keeps its comment, the original's staged file is deleted, and
     /// at no point does any file other than staged ciphertext exist.
     @Test func stagedPhotoLosesItsLocationFromCiphertextToCiphertext() async throws {
-        // Arrange
         let scratch = try TestScratch.newFolder(named: "media")
         let staging = AccountFolder(["staging"], in: scratch)
         let marker = "FABRIC-COMMENT-1c9e"
@@ -191,12 +172,10 @@ import Testing
         let original = try StagingWriter.stage(MemoryByteSource(data: photo), in: staging, census: .standalone())
         let preparer = AttachmentPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded))
 
-        // Act
         let prepared = try await Self.image(preparer.prepare(.staged(original), name: "IMG_0001.JPG", budget: .agent))
         let opened = try Self.decrypt(prepared.content, in: staging)
         let left = try FileManager.default.contentsOfDirectory(atPath: staging.url.path(percentEncoded: false)).sorted()
 
-        // Assert
         guard case .staged(let thumbnail, _) = prepared.thumbnail else {
             Issue.record("expected a thumbnail, got \(prepared.thumbnail)")
             return
@@ -220,17 +199,14 @@ import Testing
         SignatureCase(bytes: Array(repeating: 7, count: 80), mimeType: "application/octet-stream"),
     ])
     func stagedFileIsSentAsAFileTypedByItsSignature(_ sample: SignatureCase) async throws {
-        // Arrange
         let scratch = try TestScratch.newFolder(named: "media")
         let staging = AccountFolder(["staging"], in: scratch)
         let staged = try StagingWriter.stage(MemoryByteSource(data: Data(sample.bytes)), in: staging, census: .standalone())
         let preparer = AttachmentPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded))
 
-        // Act
         let image = try await preparer.prepare(.staged(staged), name: "clip", budget: .agent)
         let prepared = try await preparer.prepareFile(.staged(staged), name: "clip")
 
-        // Assert
         #expect(image == .notAnImage)
         #expect(prepared.kind == .file)
         #expect(prepared.mimeType.essence == sample.mimeType)
@@ -248,7 +224,6 @@ import Testing
     /// option), as ES 1.5.7 does.
     @Test(arguments: [PhotoFormat.jpeg, .heic, .png])
     func attachmentPreparerDecodesWithinTheAgentsPixelLimit(_ format: PhotoFormat) async throws {
-        // Arrange
         let scratch = try TestScratch.newFolder(named: "media")
         let staging = AccountFolder(["staging"], in: scratch)
         let photo = format.photo(width: 4_000, height: 3_000)
@@ -259,7 +234,6 @@ import Testing
         let agent = AttachmentPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded), decodes: agentDecodes)
         let interface = AttachmentPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded), decodes: interfaceDecodes)
 
-        // Act
         let prepared = try await Self.image(agent.prepare(.staged(agentSource), name: "photo", budget: .agent))
         let full = try await Self.image(interface.prepare(.staged(interfaceSource), name: "photo", budget: .interface))
         let agentRequests = agentDecodes.requests
@@ -267,7 +241,6 @@ import Testing
         let staged = try FileManager.default.contentsOfDirectory(atPath: staging.url.path(percentEncoded: false))
         let heads = try staged.map { try Data(contentsOf: staging.url.appending(path: $0)).prefix(12) }
 
-        // Assert
         #expect(agentRequests.map(\.subsampling) == [.four])
         #expect(agentRequests.map(\.decodedPixels) == [750_000])
         #expect(agentRequests.allSatisfy { $0.decodedPixels <= PreparationBudget.agentPixelLimit })
@@ -298,16 +271,13 @@ import Testing
         DecodePlanCase(width: 20_000, height: 20_000, decoding: .subsampling, agent: .skipped, reencodes: false),
     ])
     func agentPreparationBoundsEveryDecode(_ sample: DecodePlanCase) {
-        // Arrange
         let facts = SniffedImageFacts(width: sample.width, height: sample.height, decoding: sample.decoding)
 
-        // Act
         let agent = PreparationBudget.agent.thumbnailDecode(of: facts, longest: 800)
         let interface = PreparationBudget.interface.thumbnailDecode(of: facts, longest: 800)
         let agentReencodes = PreparationBudget.agent.allowsReencoding(pixels: facts.pixels)
         let interfaceReencodes = PreparationBudget.interface.allowsReencoding(pixels: facts.pixels)
 
-        // Assert
         #expect(agent == sample.agent)
         #expect(interface == .full)
         #expect(agentReencodes == sample.reencodes)

@@ -15,7 +15,6 @@ import Testing
 extension MessageLinkRenders {
     /// The real conversation keeps a resolved card while a retry waits, then clears the height on edit or denial.
     @Test func holdingAndRevokingALinkPreviewRendersFromTheRunningTranscript() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "live-link-previews")
         let run = try await DesignScene.run(seeding: [.row(.glassExperiments)]) { scene, corpus in
             let room = try corpus.room(.glassExperiments)
@@ -39,7 +38,6 @@ extension MessageLinkRenders {
             await scene.advance(by: .seconds(2))
             try await scene.settle("the second preview request is held") { source.isHeld }
 
-            // Act
             var outputs = try await Self.captureLinkState("link-preview-retry-held", in: scene, anchor: anchor, timeline: timeline, into: folder)
             source.release()
             try await scene.settle("the second preview finished") { Self.cards(for: post, in: timeline).count == 2 }
@@ -70,7 +68,6 @@ extension MessageLinkRenders {
             return outputs
         }
 
-        // Assert
         #expect(run.value.count == 8)
         #expect(run.value.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path) })
         for (held, ready) in zip(run.value.prefix(2), run.value.dropFirst(2).prefix(2)) {

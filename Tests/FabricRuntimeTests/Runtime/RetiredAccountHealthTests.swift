@@ -15,7 +15,6 @@ struct RetiredAccountHealthTests {
     /// read from the registry stage.
     @Test
     func aProcessLaunchedAfterARetirementShowsStoreIntegrityFromTheRegistry() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(time: time.timeSource)
         let account = try await unit.signIn()
@@ -23,13 +22,11 @@ struct RetiredAccountHealthTests {
         let runtime = try unit.processRuntime()
         let changes = unit.environment.board.changes()
 
-        // Act
         let running = time.activity.root("test.runtime") { await runtime.run() }
         let shown = await Self.firstHealth(of: account.key, in: changes)
         await runtime.quit(.terminating)
         await running.value
 
-        // Assert
         #expect(shown == .degraded(.storeIntegrity(.retired(.rolledBack(.keychainAhead)))))
     }
 
@@ -38,7 +35,6 @@ struct RetiredAccountHealthTests {
     /// shows `storeIntegrity`, so a failed read is never taken as an empty registry (C15).
     @Test
     func failedRegistryReadsInLaterSafetyPassesKeepTheRetirementShown() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let faults = AccountSetFaults()
         let unit = try await RuntimeUnit.make(time: time.timeSource, accountSet: .faulted(faults))
@@ -49,7 +45,6 @@ struct RetiredAccountHealthTests {
         let running = time.activity.root("test.runtime") { await runtime.run() }
         let shownBefore = await Self.firstHealth(of: account.key, in: changes)
 
-        // Act
         faults.fail(with: .store(.io(code: 10)))
         await time.advance(by: ProcessRuntime.safetyInterval)
         await faults.waitForReads(2)
@@ -59,7 +54,6 @@ struct RetiredAccountHealthTests {
         await runtime.quit(.terminating)
         await running.value
 
-        // Assert
         #expect(shownBefore == .degraded(.storeIntegrity(.retired(.rolledBack(.keychainAhead)))))
         #expect(shownAfter == .degraded(.storeIntegrity(.retired(.rolledBack(.keychainAhead)))))
     }
@@ -69,7 +63,6 @@ struct RetiredAccountHealthTests {
     /// the retirement it could not read at launch (backbone 5.2: a registry `busy` is retried after a backoff; C15).
     @Test
     func aRegistryBusyAtLaunchIsReadAgainAfterTwoSecondsAndShowsTheRetirement() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let faults = AccountSetFaults()
         faults.fail(with: .store(.busy))
@@ -84,14 +77,12 @@ struct RetiredAccountHealthTests {
         let shownWhileUnreadable = await unit.environment.board.report(of: .custody, account: account.key)
         faults.pass()
 
-        // Act
         await time.advance(by: .seconds(2))
         let shown = await Self.firstHealth(of: account.key, in: changes)
         let reads = faults.reads
         await runtime.quit(.terminating)
         await running.value
 
-        // Assert
         #expect(shownWhileUnreadable == .clear)
         #expect(shown == .degraded(.storeIntegrity(.retired(.rolledBack(.keychainAhead)))))
         #expect(reads == 2)
@@ -102,7 +93,6 @@ struct RetiredAccountHealthTests {
     /// retired (its logout began) clears it.
     @Test
     func retirementDisplayKeepsAShownRetirementAcrossAnUnreadableRegistry() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(time: time.timeSource)
         let account = try await unit.signIn()
@@ -112,13 +102,11 @@ struct RetiredAccountHealthTests {
         let leftRows = try await unit.registry.accounts()
         var display = RetirementDisplay()
 
-        // Act
         let first = display.reports(after: .read(retiredRows))
         let failed = display.reports(after: .unreadable(.store(.busy)))
         let showingAfterFailure = display.showing
         let left = display.reports(after: .read(leftRows))
 
-        // Assert
         #expect(first == [RetirementReport(account: account.key, report: .problem(.storeIntegrity(.retired(.rolledBack(.keychainAhead)))))])
         #expect(failed.isEmpty)
         #expect(showingAfterFailure == [account.key])

@@ -16,17 +16,14 @@ struct NameTyposTests {
     /// mistake allowed in the first three letters ("rleease" finding "release"), a short word corrected ("mra" finding
     /// "market"), two edits allowed.
     @Test func oneEditFromTheFourthLetterOn() {
-        // Arrange
         let cases: [(word: String, typed: String, found: Bool)] = [
             ("marketing", "marketnig", true), ("marketing", "markting", true), ("marketing", "markeeting", true), ("marketing", "marketimg", true),
             ("marketing", "marketing", true), ("marketing", "market", true), ("release", "rleease", false), ("market", "mra", false),
             ("market", "mar", false), ("marketing", "marketngi", false), ("marketing", "maxketing", false), ("benjamin", "benjamon", true),
         ]
 
-        // Act
         let answers = cases.map { NameTypos.begins($0.word, within: $0.typed) }
 
-        // Assert
         #expect(answers == cases.map(\.found), "\(zip(cases, answers).filter { $0.0.found != $0.1 }.map(\.0))")
     }
 
@@ -36,7 +33,6 @@ struct NameTyposTests {
     /// corrected or not. Mistakes caught: the corrected names ranked before the exact ones, the second pass ignoring the
     /// caller's access, no second pass at all.
     @Test func listsOfferANameTypedWithOneMistakeAfterTheExactOnes() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let alice = TestMember(user: SearchStore.alice, membership: "join", displayName: "Alice")
         let general = TestIDs.room("generalChat")
@@ -53,7 +49,6 @@ struct NameTyposTests {
         let every = Self.resolver(store, visibility: .everyConversation)
         let limited = Self.resolver(store, visibility: .only([general, team]))
 
-        // Act
         let relaese = try await every.conversations(beginning: "relaese", limit: 10).map(\.roomID)
         let rleease = try await every.conversations(beginning: "rleease", limit: 10).map(\.roomID)
         let genera = try await every.conversations(beginning: "genera", limit: 10).map(\.roomID)
@@ -62,7 +57,6 @@ struct NameTyposTests {
         let avaols = try await every.people(beginning: "avaols", limit: 10).map(\.userID)
         await store.close()
 
-        // Assert
         #expect(relaese == [release])
         #expect(rleease.isEmpty)
         #expect(genera == [general, generic])
@@ -75,7 +69,6 @@ struct NameTyposTests {
     /// after "glaas" read the same statements, steps and rows over 5,000 rooms as over 500, and list the three glass
     /// rooms. Mistake caught: a pass that reads every room's name to compare (its work grows with the rooms).
     @Test func theSecondPassCostsTheSameAtFiveHundredAndFiveThousandRooms() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let glass = ["Glass Experiments", "Glass Studio", "Stained Glass"].enumerated().map { (room: TestIDs.room("glass\($0.offset)"), name: $0.element) }
         try await store.setRooms(named: glass + DirectorySearchTests.filler(0..<497))
@@ -83,12 +76,10 @@ struct NameTyposTests {
         let atFiveHundred = try await Self.work(of: "glaas", on: resolver, in: store)
         try await store.setRooms(named: DirectorySearchTests.filler(497..<4_997))
 
-        // Act
         let atFiveThousand = try await Self.work(of: "glaas", on: resolver, in: store)
         let rooms = try await resolver.conversations(beginning: "glaas", limit: 24).map(\.roomID)
         await store.close()
 
-        // Assert
         #expect(Set(rooms) == Set(glass.map(\.room)))
         #expect(atFiveThousand == atFiveHundred)
     }

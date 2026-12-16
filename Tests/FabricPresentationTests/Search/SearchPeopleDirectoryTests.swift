@@ -11,7 +11,6 @@ struct SearchPeopleDirectoryTests {
     /// server name included, so on `localhost` "c" answered Bob Jarvis (row H5 on the rebuilt UI, 2026-11-23): people
     /// are listed only when a word of their name, or of their user ID's local part, begins with each typed word.
     @Test func onlyPeopleAWordOfWhoseNameBeginsWithTheTextAreListed() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let bob = try UserId("@bob:localhost")
         let carla = try UserId("@cmoss:localhost")
@@ -22,13 +21,11 @@ struct SearchPeopleDirectoryTests {
         ])
         let people = AccountSearchPeople(directory: DirectorySearch(readers: store.readers, damage: IgnoredDamage()), server: directory)
 
-        // Act
         let c = await people.directory(matching: "c")
         let mo = await people.directory(matching: "mo")
         let typedID = await people.directory(matching: "@bob:loc")
         await store.release()
 
-        // Assert
         #expect(c?.map(\.user) == [carla, unnamed])
         #expect(mo?.map(\.user) == [carla])
         #expect(typedID?.map(\.user) == [bob])

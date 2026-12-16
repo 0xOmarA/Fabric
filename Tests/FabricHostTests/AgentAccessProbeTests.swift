@@ -20,31 +20,25 @@ import Testing
 struct AgentAccessProbeTests {
     /// Each of the four probe names parses to its probe.
     @Test func probeLinesNameTheAgentAccessProbes() throws {
-        // Arrange
         let names = ["agentOperations", "arrivalJournal", "parkedAgentWork", "servingPlan"]
 
-        // Act
         let probes = try names.map { name in try HostProbe(arguments: try JSONDocument.parse((["probe": .string(name)] as JSONValue).encoded()).root) }
 
-        // Assert
         #expect(probes.map(\.agentAccessName) == names)
     }
 
     /// The `agentCommands` probe line names its commands in the order given, each as 32 hex digits (AA-G23's reading);
     /// a line without commands, or with one that is not 32 hex digits, is refused as a bad request naming the probe.
     @Test func agentCommandsProbeLineNamesItsCommandsInOrder() throws {
-        // Arrange
         let first = String(repeating: "0a", count: 16)
         let second = String(repeating: "f1", count: 16)
         let parse: (JSONValue) throws -> HostProbe = { line in try HostProbe(arguments: try JSONDocument.parse(line.encoded()).root) }
 
-        // Act
         let named = try parse(["probe": "agentCommands", "commands": [.string(second), .string(first)]])
         let missing = Result { try parse(["probe": "agentCommands"]) }
         let short = Result { try parse(["probe": "agentCommands", "commands": [.string(String(first.dropLast(2)))]]) }
         let notHex = Result { try parse(["probe": "agentCommands", "commands": [.string(String(repeating: "zz", count: 16))]]) }
 
-        // Assert
         guard case .agentCommands(let commands) = named else {
             Issue.record("the line read as \(named)")
             return
@@ -60,19 +54,16 @@ struct AgentAccessProbeTests {
     /// no kind and no status while no server is attached, and as that kind needing the user once one composed with that
     /// table is, so a probe that read any other table would read it unknown.
     @Test func agentCommandsProbeReadsThroughTheServersKindTable() async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "probe-kinds")
         let operation = try await HostAgentAccessAnswerTests.parkedDeletion(in: world)
         let line: JSONValue = ["account": .string(world.account.rawValue), "probe": "agentCommands", "commands": [.string(operation)]]
         let unserved = await world.send("probe", line)
         let kinds = try DeleteDevicesProbe.table()
 
-        // Act
         let serving = try await world.serve { $0.replacing(kinds: kinds) }
         let served = await world.send("probe", line)
         await world.stop(serving)
 
-        // Assert
         let before = unserved[member: "result"][member: "commands"][0]
         let after = served[member: "result"][member: "commands"][0]
         #expect(before[member: "command"] == .string(operation))
@@ -88,7 +79,6 @@ struct AgentAccessProbeTests {
     /// the epoch in hex, the oldest sequence, the settled watermark held before the waiting row, and both rows with
     /// their sources and flags by name.
     @Test func arrivalJournalProbeReadsTheEpochWatermarkAndRows() async throws {
-        // Arrange
         let store = StoreLocation(root: FabricPaths(root: try TestScratch.newFolder(named: "probe")), account: try AccountKey("0123456789abcdef0123456789abcdef"))
         let modules = try AccountComposition.accountModules()
         _ = try AccountStoreFile.create(store, modules: modules, creator: .app)
@@ -112,10 +102,8 @@ struct AgentAccessProbeTests {
         let readers = try ReaderPool(store: store, connections: ReaderCount(1), profile: .host, sealing: keys)
         let own = OwnDevice(user: try UserId("@me:example.org"), device: try DeviceId("PROBE"), account: store.account)
 
-        // Act
         let answer = try await readers.read { snapshot throws(StoreFailure) in try HostProbes.answer(.arrivalJournal, own: own, in: snapshot) }.value
 
-        // Assert
         guard case .object(let fields) = answer, case .string(let epoch)? = fields["epoch"], case .array(let rows)? = fields["rows"] else {
             Issue.record("unexpected answer \(answer)")
             return
@@ -137,17 +125,14 @@ struct AgentAccessProbeTests {
     /// Each plan the standing can report reads back by name: none yet, idle with its reason, owning only the demanded
     /// accounts silently, and stop with the dormancy.
     @Test func servingPlanProbeNamesEveryPlan() throws {
-        // Arrange
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let reports: [ReportedPlan] = [
             .none, .plan(.idle(.noAccounts)), .plan(.own(OwnershipPlan(scope: .only([account]), posting: .silent))), .plan(.own(.everyOwnable)),
             .plan(.stop(.userTurnedOff)),
         ]
 
-        // Act
         let answers = reports.map(HostProbes.servingPlan)
 
-        // Assert
         #expect(
             answers == [
                 ["plan": "none"], ["plan": "idle", "reason": "noAccounts"],
@@ -159,7 +144,6 @@ struct AgentAccessProbeTests {
     /// A parked operation reads back with its command, tool, wait and its "Requested by" block: the client, the client's
     /// name and icon, the command's preview and whether its grant still covers it.
     @Test func parkedAgentWorkProbeNamesEachAttribution() throws {
-        // Arrange
         let command = CommandID.random()
         let other = CommandID.random()
         let client = try ClientKey(bytes: Array(repeating: 5, count: 16))
@@ -183,10 +167,8 @@ struct AgentAccessProbeTests {
                 attribution: AgentAttribution(client: removed, display: .unknownClient, preview: .unavailable, coverage: .changed)),
         ]
 
-        // Act
         let answer = HostProbes.parkedAgentWork(operations)
 
-        // Assert
         #expect(
             answer == [
                 "operations": [

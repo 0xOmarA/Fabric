@@ -22,7 +22,6 @@ struct TranscriptRunsTests {
     /// Consecutive messages of one sender group while each follows the previous by less than 300 s; the message 300 s
     /// after its predecessor, and one from someone else, start runs of their own.
     @Test func runsGroupWithinTheRunInterval() throws {
-        // Arrange
         let rows = [
             try Self.message("$1", from: Self.alice, at: 0),
             try Self.message("$2", from: Self.alice, at: 299),
@@ -31,17 +30,14 @@ struct TranscriptRunsTests {
             try Self.message("$5", from: Self.alice, at: 601),
         ]
 
-        // Act
         let placed = TranscriptRuns.placed(rows)
 
-        // Assert
         #expect(placed.map(\.placement.run) == [.first, .continuation, .first, .first, .first])
     }
 
     /// Two messages of one sender stored with times at opposite ends of `Int64` (a hostile server's, kept by a store
     /// written before times were bounded where they are decoded) start runs of their own; their distance does not trap.
     @Test func timesAtOppositeEndsOfTheRangeNeitherTrapNorJoinARun() throws {
-        // Arrange
         let rows = try [Int64.min, Int64.max, Int64.min].enumerated().map { index, milliseconds in
             let header = EventHeader(
                 event: try EventId("$far\(index)"), sender: Self.alice, senderLabel: .named(UserText("Them")), authorship: .others,
@@ -53,16 +49,13 @@ struct TranscriptRunsTests {
             return TimelineItem(id: .item(.event(header.event)), content: .message(item))
         }
 
-        // Act
         let placed = TranscriptRuns.placed(rows)
 
-        // Assert
         #expect(placed.map(\.placement.run) == [.first, .first, .first])
     }
 
     /// A row that is not a message (a day divider, the New line, a system row) breaks the run around it.
     @Test func dividersAndSystemRowsBreakARun() throws {
-        // Arrange
         let header = try Self.header("$2", from: Self.alice, at: 20)
         let rows = [
             try Self.message("$1", from: Self.alice, at: 0),
@@ -73,50 +66,41 @@ struct TranscriptRunsTests {
             try Self.message("$5", from: Self.alice, at: 50),
         ]
 
-        // Act
         let placed = TranscriptRuns.placed(rows)
 
-        // Assert
         #expect(placed.map(\.placement.run) == [.first, .first, .first, .first, .first, .continuation])
     }
 
     /// In a run of three whose second message draws the authenticity shield, the second starts a run so the shield has
     /// the name row's badge slot, and the third continues the second's run.
     @Test func shieldedMessageStartsARun() throws {
-        // Arrange
         let rows = [
             try Self.message("$1", from: Self.alice, at: 0),
             try Self.message("$2", from: Self.alice, at: 10, authenticity: .decrypted(.identitylessDevice)),
             try Self.message("$3", from: Self.alice, at: 20),
         ]
 
-        // Act
         let placed = TranscriptRuns.placed(rows)
 
-        // Assert
         #expect(placed.map(\.placement.run) == [.first, .first, .continuation])
     }
 
     /// A message that is a rich reply starts a run, since its reply context sits in the name row.
     @Test func richReplyStartsARun() throws {
-        // Arrange
         let quoted = try EventId("$1")
         let rows = [
             try Self.message("$1", from: Self.alice, at: 0),
             try Self.message("$2", from: Self.alice, at: 10, reply: .to(ReplyQuote(event: quoted, target: .missing(.fetching)))),
         ]
 
-        // Act
         let placed = TranscriptRuns.placed(rows)
 
-        // Assert
         #expect(placed.map(\.placement.run) == [.first, .first])
     }
 
     /// An echo after the account's placed messages takes the account's label from the newest of them and starts its own
     /// run after another person's message.
     @Test func echoTakesTheAccountsLabelFromItsPlacedMessage() throws {
-        // Arrange
         let placedRows = [
             try Self.message("$1", from: Self.me, at: 0),
             try Self.message("$2", from: Self.alice, at: 10),
@@ -127,10 +111,8 @@ struct TranscriptRunsTests {
             id: .item(.outgoing(try TransactionId("t1"))),
             content: .outgoing(OutgoingEchoItem(transaction: try TransactionId("t1"), kind: .message, body: UserText("Hi"), phase: .sending, queue: .waiting)))
 
-        // Act
         let withEcho = TranscriptRuns.placed(placedRows + [echo])
 
-        // Assert
         #expect(withEcho.dropLast().allSatisfy { $0.placement.ownSender == nil })
         #expect(withEcho.last?.placement.ownSender == OwnSender(user: Self.me, label: .named(UserText("Me"))))
         #expect(withEcho.last?.placement.run == .first)
@@ -140,15 +122,12 @@ struct TranscriptRunsTests {
     /// that run, 400 s after it starts one (as its placed event will), a second echo 10 s later continues the first,
     /// and an echo without a stamp starts a run rather than hiding its name row under any message above it.
     @Test func echoRunsByTheInstantItWasFirstShown() throws {
-        // Arrange
         let mine = try Self.message("$1", from: Self.me, at: 0)
 
-        // Act
         let soon = TranscriptRuns.placed([mine, try Self.echo("t1", at: 60)])
         let later = TranscriptRuns.placed([mine, try Self.echo("t1", at: 400), try Self.echo("t2", at: 410)])
         let unstamped = TranscriptRuns.placed([mine, try Self.echo("t1", at: nil)])
 
-        // Assert
         #expect(soon.map(\.placement.run) == [.first, .continuation])
         #expect(later.map(\.placement.run) == [.first, .first, .continuation])
         #expect(unstamped.map(\.placement.run) == [.first, .first])
@@ -156,14 +135,11 @@ struct TranscriptRunsTests {
 
     /// The account's label the caller gives names the echoes, whatever the list's own messages say.
     @Test func callersLabelNamesTheEchoes() throws {
-        // Arrange
         let rows = [try Self.message("$1", from: Self.me, at: 0), try Self.message("$2", from: Self.alice, at: 10), try Self.echo("t1", at: 20)]
         let own = OwnSender(user: Self.me, label: .named(UserText("Noor")))
 
-        // Act
         let placed = TranscriptRuns.placed(rows, own: own)
 
-        // Assert
         #expect(placed.last?.placement.ownSender == own)
     }
 

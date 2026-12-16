@@ -29,7 +29,6 @@ struct TimelineJumpUITests {
     /// to its last row, even when it is shorter than the screen); within a point, since the measured height of a row above
     /// the message may settle by a fraction after it lands.
     @Test func linkToTheFirstOfALongHistoryLandsOnItAndKeepsItOnScreen() async throws {
-        // Arrange
         let world = try await GapWorld.make(timelineLimit: 20)
         try await world.bobSends(300, prefix: "long")
         try await world.sync()
@@ -38,7 +37,6 @@ struct TimelineJumpUITests {
         let reader = GapReader(world: world, holding: false, anchor: .around(try EventId(first)))
         defer { reader.close() }
 
-        // Act
         await reader.harness.run { reader.harness.timeline.jumpStatus.status == .loading }
         let hiddenWithinGrace = reader.harness.timeline.jumpStatus.isHidden
         await reader.harness.time.advance(by: TimelineViewController.jumpLoadingGrace)
@@ -55,7 +53,6 @@ struct TimelineJumpUITests {
         let shown = reader.harness.shownEvents
         let window = "rested \(rested), \(shown.count) rows shown, first shown \(shown.first == first), \(String(describing: shown.first)) to \(String(describing: shown.last))"
 
-        // Assert
         #expect(hiddenWithinGrace)
         #expect(whileFetching == .loading)
         #expect(visibleWhileFetching)
@@ -74,7 +71,6 @@ struct TimelineJumpUITests {
     /// shorter rows drawn before, it moved the window onto the first row of the message's history, a place the join
     /// removes, and the transcript went blank.
     @Test func linkedMessageStaysWhenAPageEndsBeforeTheWindowsReadIsDrawn() async throws {
-        // Arrange
         let world = try await GapWorld.make(timelineLimit: 20)
         try await world.bobSends(300, prefix: "long")
         try await world.sync()
@@ -100,7 +96,6 @@ struct TimelineJumpUITests {
         await harness.run { harness.model.windowReads > readsBefore }
         let drawnBehindTheRead = harness.timeline.displayed.count == shownBefore && harness.model.rows.count > shownBefore
 
-        // Act
         await withCheckedContinuation { (ended: CheckedContinuation<Void, Never>) in
             harness.timeline.onHistoryRequestEnded = {
                 harness.timeline.onHistoryRequestEnded = {}
@@ -117,7 +112,6 @@ struct TimelineJumpUITests {
         await reader.rest()
         let after = harness.offset(ofEvent: first)
 
-        // Assert
         #expect(drawnBehindTheRead)
         #expect(landed.map { $0 >= 0 } == true)
         #expect(after.flatMap { after in landed.map { abs(after - $0) <= 1 } } == true, "landed at \(String(describing: landed)), then at \(String(describing: after))")
@@ -127,7 +121,6 @@ struct TimelineJumpUITests {
     /// The context of the linked message fails (a server error): the transcript says the message couldn't be loaded and
     /// offers Try Again; once the retry wait is over, Try Again fetches it and the transcript lands on it.
     @Test func failedLinkSaysSoAndTryAgainLandsOnTheMessage() async throws {
-        // Arrange
         let world = try await GapWorld.make(timelineLimit: 20)
         try await world.bobSends(100, prefix: "long")
         try await world.sync()
@@ -136,7 +129,6 @@ struct TimelineJumpUITests {
         let reader = GapReader(world: world, holding: false, anchor: .around(try EventId(first)))
         defer { reader.close() }
 
-        // Act
         await reader.harness.run { reader.harness.timeline.jumpStatus.status == .failed }
         let failed = reader.harness.timeline.jumpStatus.status
         let offersRetry = !reader.harness.timeline.jumpStatus.retry.isHidden
@@ -144,7 +136,6 @@ struct TimelineJumpUITests {
         reader.harness.timeline.jumpStatus.retry.performClick(nil)
         await reader.harness.run { reader.harness.offset(ofEvent: first) != nil }
 
-        // Assert
         #expect(failed == .failed)
         #expect(offersRetry)
         #expect(reader.harness.offset(ofEvent: first) != nil)
@@ -157,7 +148,6 @@ struct TimelineJumpUITests {
     /// the message, which the model makes when it applies the window's first read ("loading" shows from the start), so the
     /// clock moves only once that read is applied.
     @Test func linkThatTakesTooLongSaysSoAfterTheBoundAndStillLandsWhenTheAnswerComes() async throws {
-        // Arrange
         let world = try await GapWorld.make(timelineLimit: 20)
         try await world.bobSends(100, prefix: "long")
         try await world.sync()
@@ -168,7 +158,6 @@ struct TimelineJumpUITests {
         await reader.harness.run { reader.harness.timeline.jumpStatus.status == .loading }
         await reader.harness.run { if case .loaded = reader.harness.model.content { true } else { false } }
 
-        // Act
         reader.harness.echoes.advance(by: TimelineModel.focusBound - .seconds(1))
         await reader.harness.run { reader.harness.scheduler.state == .paused }
         let beforeTheBound = reader.harness.timeline.jumpStatus.status
@@ -179,7 +168,6 @@ struct TimelineJumpUITests {
         world.server.release(Self.context)
         await reader.harness.run { reader.harness.offset(ofEvent: first) != nil }
 
-        // Assert
         #expect(beforeTheBound == .loading)
         #expect(afterTheBound == .failed)
         #expect(offersRetry)
@@ -189,17 +177,14 @@ struct TimelineJumpUITests {
 
     /// A link to a message the room does not have: the transcript says it couldn't be found, with nothing to try again.
     @Test func linkToAMessageTheRoomDoesNotHaveSaysItCouldNotBeFound() async throws {
-        // Arrange
         let world = try await GapWorld.make(timelineLimit: 20)
         try await world.bobSends(30, prefix: "long")
         try await world.sync()
         let reader = GapReader(world: world, holding: false, anchor: .around(try EventId("$not-in-this-room")))
         defer { reader.close() }
 
-        // Act
         await reader.harness.run { reader.harness.timeline.jumpStatus.status == .notFound }
 
-        // Assert
         #expect(reader.harness.timeline.jumpStatus.status == .notFound)
         #expect(reader.harness.timeline.jumpStatus.retry.isHidden)
         #expect(!reader.harness.timeline.jumpStatus.isHidden)

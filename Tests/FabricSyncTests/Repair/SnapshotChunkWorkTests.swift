@@ -21,17 +21,14 @@ struct SnapshotChunkWorkTests {
     /// members runs exactly as many projection steps in both, and both rooms' summaries and member names equal a
     /// rebuild afterwards.
     @Test func snapshotChunkProjectionWorkIsEqualInARoomTenTimesLarger() async throws {
-        // Arrange
         let small = try await SnapshotChunkRoom.make(members: 30)
         let large = try await SnapshotChunkRoom.make(members: 300)
 
-        // Act
         let smallSteps = try await small.projectionSteps(applying: SnapshotChunkRoom.chunk(small.room))
         let largeSteps = try await large.projectionSteps(applying: SnapshotChunkRoom.chunk(large.room))
         let smallAudit = try await small.summaryAudit()
         let largeAudit = try await large.summaryAudit()
 
-        // Assert
         #expect(smallSteps > 0)
         #expect(largeSteps == smallSteps, "30 members: \(smallSteps) steps; 300 members: \(largeSteps) steps")
         #expect(smallAudit.isEmpty, "\(smallAudit)")
@@ -45,11 +42,9 @@ struct SnapshotChunkWorkTests {
     /// order, where `:` sorts after the digits, so `@u10:` precedes `@u1:` and `@u100:` precedes `@u10:`) with the
     /// rest counted.
     @Test func unnamedRoomMemberChangeProjectionWorkIsEqualInARoomTenTimesLarger() async throws {
-        // Arrange
         let small = try await SnapshotChunkRoom.make(members: 30, name: nil)
         let large = try await SnapshotChunkRoom.make(members: 300, name: nil)
 
-        // Act
         let smallSteps = try await small.projectionSteps(applying: SnapshotChunkRoom.rename(small.room))
         let largeSteps = try await large.projectionSteps(applying: SnapshotChunkRoom.rename(large.room))
         let smallName = try await small.displayName()
@@ -57,7 +52,6 @@ struct SnapshotChunkWorkTests {
         let smallAudit = try await small.summaryAudit()
         let largeAudit = try await large.summaryAudit()
 
-        // Assert
         #expect(smallSteps > 0)
         #expect(largeSteps == smallSteps, "30 members: \(smallSteps) steps; 300 members: \(largeSteps) steps")
         #expect(smallName == .heroes(["User 0", "User 10", "User 11", "User 12", "User 13"].map(UserText.init), others: 25))

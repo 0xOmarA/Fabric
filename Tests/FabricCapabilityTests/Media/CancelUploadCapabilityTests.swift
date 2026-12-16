@@ -33,7 +33,6 @@ struct CancelUploadCapabilityTests {
     /// and once the upload ends no message from Alice reaches tuwunel or nio.
     @Test func cancelUploadInFlightNeverPostsTheMessage() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob", extensions: CapabilityServer.mediaExtensions)
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Files", members: [alice])
@@ -50,7 +49,6 @@ struct CancelUploadCapabilityTests {
             let before: ProxyPending = try await app.listener.awaitPending(.parked, .atLeast(1))
             let parkedBefore: Int = before.parked
 
-            // Act
             try await app.performOnUpload(.cancelUpload)
             try await app.settle("the cancelled row turned into the notice") { Self.saysMayBeUploaded((try? app.uploadEcho())?.phase) }
             /* Let the upload through now, as a slow network would finish it: the cancelled send must still never post. */
@@ -58,7 +56,6 @@ struct CancelUploadCapabilityTests {
             let uploads: [ProxyLogEntry] = try await app.listener.finishedLog { entry in entry.path.hasPrefix("/_matrix/media/v3/upload") }
             try await app.settle("the app at rest after the upload ended") { true }
 
-            // Assert
             let messages: [CapabilityRoomEvent] = try await scenario.server.contentHistory(of: room, as: bob.account)
             let received: [CapabilityRoomEvent] = try await bob.roomEvents(in: room)
             let stored: Int = messages.filter { event in event.type == "m.room.message" && event.sender == alice.userID }.count

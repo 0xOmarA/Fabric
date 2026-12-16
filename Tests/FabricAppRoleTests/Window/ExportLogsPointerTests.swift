@@ -13,7 +13,6 @@ import Testing
 @MainActor
 struct ExportLogsPointerTests {
     @Test func closeLightsOnlyWhileThePointerIsOverIt() throws {
-        // Arrange
         let sheet = ExportLogsSheet(
             model: LogExportModel(exporter: RecordedExports(), time: ManualTimeSource().timeSource),
             chooser: ChosenFile(url: URL(fileURLWithPath: "/dev/null"))
@@ -30,7 +29,6 @@ struct ExportLogsPointerTests {
         let fill = { (state: ContentButtonState) in ContentButtonLook.fill(of: .outlined, in: state, appearance: appearance)?.cgColor }
         let shown = { ContentButtonState.allCases.first { close.layer?.backgroundColor == fill($0) } }
 
-        // Act
         let reached = window.contentView?.hitTest(middle).map { $0 === close || $0.isDescendant(of: close) } ?? false
         let rest = shown()
         try Self.track(close, entering: true, at: middle, in: window)
@@ -41,7 +39,6 @@ struct ExportLogsPointerTests {
         let handOutside = close.pointerHand.shape(at: outside)
         window.close()
 
-        // Assert
         #expect(reached)
         #expect(frame.size == CGSize(width: 92, height: 28) && frame.minY == 12, "\(frame)")
         #expect(rest == .rest && hovered == .hovered && after == .rest, "\(String(describing: rest)) \(String(describing: hovered)) \(String(describing: after))")

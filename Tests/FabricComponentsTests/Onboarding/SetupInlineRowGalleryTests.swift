@@ -8,17 +8,14 @@ struct SetupInlineRowGalleryTests {
     /// The registration lead-in gives the action a line of its own in a narrow column.
     @Test(arguments: ComponentGalleryAppearance.allCases, [true, false])
     func registrationKeepsTheLinkClearOfItsLead(_ appearance: ComponentGalleryAppearance, stacked: Bool) throws {
-        // Arrange
         let lead = SetupFormLabel(text: NSAttributedString(string: "New to example.org?"), lines: 2)
         let button = NSButton(title: "Create Account…", target: nil, action: nil)
         let width: CGFloat = stacked ? 125 : 400
         let row = SetupInlineRows.registration(lead, link: button, width: width)
 
-        // Act
         let pixels = try #require(render(row, width: width, appearance: appearance))
         try GalleryOutput.signIn.save(pixels, as: "registration-stacked-\(stacked)-\(appearance)")
 
-        // Assert
         #expect(row.views.first === lead && row.views.last === button)
         if stacked {
             #expect(button.frame.minY == lead.frame.maxY)
@@ -32,17 +29,14 @@ struct SetupInlineRowGalleryTests {
     /// The consent checkbox and policy are independently reachable at the measured 4 pt gap.
     @Test(arguments: ComponentGalleryAppearance.allCases, [true, false])
     func agreementKeepsThePolicyBesideTheCheckbox(_ appearance: ComponentGalleryAppearance, agreed: Bool) throws {
-        // Arrange
         let checkbox = NSButton(checkboxWithTitle: "I agree to the", target: nil, action: nil)
         checkbox.state = agreed ? .on : .off
         let link = NSButton(title: "Terms of service", target: nil, action: nil)
         let row = SetupInlineRows.agreement(checkbox, link: link)
 
-        // Act
         let pixels = try #require(render(row, width: 400, appearance: appearance))
         try GalleryOutput.signIn.save(pixels, as: "agreement-selected-\(agreed)-\(appearance)")
 
-        // Assert
         #expect(row.views.first === checkbox && row.views.last === link)
         #expect(link.frame.minX - checkbox.frame.maxX == 4)
         #expect(checkbox.state == (agreed ? .on : .off))

@@ -23,11 +23,9 @@ struct GuestVerificationSystemTests {
     /// and the copied pin marks `heldVerificationsSigned` again, which signs it.
     @Test func upgradeOntoAnotherDeviceSignsTheGuestsVerifications() async throws {
         try await GuestSystem.with { guests in
-            // Arrange
             let verified = try await VerifiedGuest.make(in: guests, guestMac: "guest-first", peerMac: "peer-first")
             try await guests.emulate(.anotherDevice, oldToken: .kept, on: verified.app)
 
-            // Act
             let outcome = try await guests.upgrade(verified.guest, through: verified.app)
             try await guests.rig.settle()
             try await verified.requireGuestReleased(in: guests)
@@ -36,7 +34,6 @@ struct GuestVerificationSystemTests {
             let salvage = try await verified.app.salvage(of: replacing)
             let signed = try await guests.masterSignatures(of: verified.peer.user.userID, signedBy: verified.guest.user.userID, asking: verified.guest.user)
 
-            // Assert
             #expect(verified.sasVerified)
             #expect(outcome == "upgradedOnNewDevice")
             #expect(salvage.filter { $0.state == "done" }.map(\.source) == [verified.guest.key.rawValue])
@@ -54,12 +51,10 @@ struct GuestVerificationSystemTests {
     /// launch quit), and that a done source runs no chunk again is `SalvageRetiredJobTests`' in process.
     @Test func heldSalvageSignsTheGuestsVerificationsOnlyAtTheNextLaunch() async throws {
         try await GuestSystem.with { guests in
-            // Arrange
             let held = [CrashPointRule(name: "salvage.beforeCommit", index: .any, action: .fail)]
             let verified = try await VerifiedGuest.make(in: guests, guestMac: "guest-second", peerMac: "peer-second", crashPoints: held)
             try await guests.emulate(.anotherDevice, oldToken: .kept, on: verified.app)
 
-            // Act
             let outcome = try await guests.upgrade(verified.guest, through: verified.app)
             try await guests.rig.settle()
             try await verified.requireGuestReleased(in: guests)
@@ -80,7 +75,6 @@ struct GuestVerificationSystemTests {
             let recorded = try VerifiedGuest.salvageRows(of: replacing, in: guests, on: verified.mac)
             let guestDigestsAfter = try RootFiles.digests(of: ["store.sqlite", "store.sqlite-wal"], in: guestStore)
 
-            // Assert
             #expect(verified.sasVerified)
             #expect(outcome == "upgradedOnNewDevice")
             #expect(itemWhileHeld == "done")

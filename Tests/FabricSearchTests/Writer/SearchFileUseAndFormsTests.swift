@@ -14,11 +14,9 @@ struct SearchFileUseAndFormsTests {
     /// send and a reply keep the latest time. Fails if openings grow without bound, the oldest are kept, or an older
     /// send replaces a newer one.
     @Test func usesKeepTheTenNewestOpenings() async throws {
-        // Arrange
         let harness = try await SearchFileHarness.make()
         let times: [Int64] = [5, 1, 12, 3, 9, 7, 11, 2, 10, 4, 8, 6].map { 1_700_000_000_000 + $0 }
 
-        // Act
         for time in times {
             try await harness.live.recordUse(.openedConversation(Self.room, atMs: time))
             try await harness.live.recordUse(.openedPerson(SearchStore.bob, atMs: time))
@@ -27,7 +25,6 @@ struct SearchFileUseAndFormsTests {
         try await harness.live.recordUse(.sent(Self.room, atMs: 100))
         try await harness.live.recordUse(.replied(to: SearchStore.bob, atMs: 300))
 
-        // Assert
         let uses = try await harness.uses()
         let newestTen = times.sorted(by: >).prefix(10).map { $0 }
         #expect(uses.conversationOpenings == newestTen)
@@ -43,7 +40,6 @@ struct SearchFileUseAndFormsTests {
     /// file or its log, read before the file is closed (closing would delete the log whatever sign-out did). Fails if a table is left (the use facts, the meta values) or freed pages keep the text
     /// (the deliberate mistake: the freed pages not given back).
     @Test func signOutLeavesNoRowAndNoText() async throws {
-        // Arrange
         let harness = try await SearchFileHarness.make()
         let words = ["zanzibarquokka", "pelicanfjord"]
         try await harness.receive(
@@ -51,7 +47,6 @@ struct SearchFileUseAndFormsTests {
             in: Self.room)
         try await harness.live.recordUse(.openedConversation(Self.room, atMs: 1))
 
-        // Act
         try await harness.live.signOut()
         let file = harness.fileURL
         var bytes = Data()
@@ -61,7 +56,6 @@ struct SearchFileUseAndFormsTests {
         let rows = try await harness.rowCounts()
         await harness.close()
 
-        // Assert
         #expect(rows.values.allSatisfy { $0 == 0 }, "\(rows)")
         for word in words {
             #expect(bytes.range(of: Data(word.utf8)) == nil, "\(word) is still in the file")
@@ -75,7 +69,6 @@ struct SearchFileUseAndFormsTests {
     /// tokens are the new analyser's and the file names the new build. Fails if the cursor is not kept with each chunk
     /// (the deliberate mistake: the refresh starts over after a relaunch) or a record keeps its old forms.
     @Test func newSystemBuildRecomputesTheFormsResumably() async throws {
-        // Arrange
         let old = WriterStandInAnalyzer(revision: AnalyzerRevision(fabric: 1, systemBuild: "test-build-1"))
         let new = WriterStandInAnalyzer(revision: AnalyzerRevision(fabric: 1, systemBuild: "test-build-2"))
         let first = try await SearchFileHarness.make(analyzer: old)
@@ -87,7 +80,6 @@ struct SearchFileUseAndFormsTests {
         }
         await first.close()
 
-        // Act
         let second = try await SearchFileHarness.open(root: root, analyzer: new)
         let owedAtOpen = try await second.live.formsState()
         let afterOneChunk = try await second.live.refreshForms(chunk: 2)
@@ -104,7 +96,6 @@ struct SearchFileUseAndFormsTests {
             }
         }
 
-        // Assert
         #expect(firstState == .current)
         #expect(finished)
         #expect(owedAtOpen == .owed(below: Int64.max))

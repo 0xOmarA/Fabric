@@ -17,13 +17,11 @@ struct ExtensionTests {
     /// The extension's tool is listed after the production tools, its call submits the extension's kind in the gated room, and `get_operation`
     /// rebuilds its outcome from the kind's own success type.
     @Test func aNewToolNeedsNoFrameworkEdit() async throws {
-        // Arrange
         let world = CommandWorld()
         let catalog = try AccessCatalog.production().adding(try AccessCatalog { ExtensionProbeTool.self })
         let server = world.server(catalog, standings: ["approved": AccessWorld.sender], facts: try AccessWorld.joinedFacts())
         let call = try AccessWorld.call("extension_probe", #"{"conversation":"!design:example.org","wait_seconds":0}"#)
 
-        // Act
         let listed = try await server.listTools(for: AccessWorld.peer(), page: ListPage(cursor: nil)).tools.map(\.name)
         let started = await server.callTool(call, for: AccessWorld.peer())
         let id = try #require(world.alice.submitted.first?.id)
@@ -32,7 +30,6 @@ struct ExtensionTests {
         let read = await server.callTool(try AccessWorld.call("get_operation", #"{"operation":"\#(handle)"}"#), for: AccessWorld.peer())
         await world.finish()
 
-        // Assert
         #expect(listed.filter { ["cancel_operation", "get_operation", "extension_probe"].contains($0) } == ["cancel_operation", "get_operation", "extension_probe"])
         #expect(listed.last == "extension_probe")
         #expect(world.alice.submitted.map(\.kind) == [ExtensionProbeCommand.kind])

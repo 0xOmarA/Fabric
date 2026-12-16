@@ -16,10 +16,8 @@ struct InviteHistoryShareRuntimeTests {
     /// on it with `mustAttemptFirst`; the share's bundle upload reaches the server while the invite has not, and the
     /// invite goes out only once the upload was answered.
     @Test func inviteThroughTheAppSharesHistory() async throws {
-        // Arrange
         let launch = try await InviteLaunch.start(visibility: "shared")
 
-        // Act
         let invite = try await launch.inviteBob()
         let imported = try await launch.imported(invite)
         let share = try #require(imported.shares.first)
@@ -30,7 +28,6 @@ struct InviteHistoryShareRuntimeTests {
         let order = launch.uploadsAndInvites()
         await launch.quit()
 
-        // Assert
         #expect(imported.shares.count == 1)
         #expect(imported.inviteState == .pending)
         #expect(imported.dependencies == [LaunchDependency(target: share, kind: 2)])
@@ -41,17 +38,14 @@ struct InviteHistoryShareRuntimeTests {
     /// In an encrypted room whose history visibility is `joined`, the invite's import creates no history share and the
     /// invite depends on nothing; the invite reaches the server and no bundle is uploaded.
     @Test func inviteToJoinedVisibilityRoomSendsNoBundle() async throws {
-        // Arrange
         let launch = try await InviteLaunch.start(visibility: "joined")
 
-        // Act
         let invite = try await launch.inviteBob()
         let imported = try await launch.imported(invite)
         _ = await launch.server.awaitRequest(InviteLaunch.invite)
         let uploads = launch.server.count(matching: InviteLaunch.upload)
         await launch.quit()
 
-        // Assert
         #expect(imported.shares.isEmpty)
         #expect(imported.inviteState == .pending)
         #expect(imported.dependencies.isEmpty)
@@ -61,13 +55,11 @@ struct InviteHistoryShareRuntimeTests {
     /// The server refuses the bundle's upload with 403: the share fails for good, the invite still reaches the server,
     /// the server accepts it, and once the stream shows bob invited the invite intent succeeds.
     @Test func failedShareNeverBlocksTheInvite() async throws {
-        // Arrange
         let launch = try await InviteLaunch.start(visibility: "shared")
         launch.server.answerAlways(
             InviteLaunch.upload, with: .response(.matrixError(status: 403, errcode: "M_FORBIDDEN", message: "uploads are not allowed")))
         launch.server.answerAlways(InviteLaunch.invite, with: .response(.ok([:])))
 
-        // Act
         let invite = try await launch.inviteBob()
         let share = try #require(try await launch.imported(invite).shares.first)
         let accepted = try await launch.follow(invite, until: "the invite leaves pending") { $0 != .pending }
@@ -80,7 +72,6 @@ struct InviteHistoryShareRuntimeTests {
         let invites = launch.server.count(matching: InviteLaunch.invite)
         await launch.quit()
 
-        // Assert
         #expect(shareState == .failed)
         #expect(accepted == .awaitingObservation)
         #expect(settled == nil)

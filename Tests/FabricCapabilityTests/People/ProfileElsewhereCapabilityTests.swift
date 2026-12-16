@@ -17,7 +17,6 @@ struct ProfileElsewhereCapabilityTests {
     /// in her member event, and the app's photo names it and its picture is requested from the server.
     @Test func photoSetElsewhereIsReadAndFetched() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -29,7 +28,6 @@ struct ProfileElsewhereCapabilityTests {
             let mark = try await app.listener.logMark()
             let picture = CapabilityPictures.png
 
-            // Act
             let uri = try await scenario.server.upload(picture, contentType: "image/png", as: alice)
             try await scenario.server.setProfileField("avatar_url", to: uri, of: alice)
             try await app.settle("the photo set elsewhere in Account Information") { form.facts.photo?.rawValue == uri }
@@ -39,7 +37,6 @@ struct ProfileElsewhereCapabilityTests {
             })
             let atBob = try await scenario.server.member(alice.userID, in: room, as: bob.account)
 
-            // Assert
             #expect(atBob.avatar == uri)
             #expect(form.facts.photo?.rawValue == uri)
         }
@@ -49,7 +46,6 @@ struct ProfileElsewhereCapabilityTests {
     /// the app shows it once Settings opens on the account again, and Share my time zone is on.
     @Test func timeZoneSharedElsewhereShowsWhenSettingsOpensAgain() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             _ = try await bob.createRoom(named: "Plans", members: [alice])
@@ -58,13 +54,11 @@ struct ProfileElsewhereCapabilityTests {
             let form = try await app.openAccountInformation()
             try await app.settle("Share my time zone offered and off") { form.facts.shareTimeZone == false }
 
-            // Act
             try await scenario.server.setProfileField("m.tz", to: "Pacific/Auckland", of: alice)
             let sharedAtBob = try await scenario.server.profileField("m.tz", of: alice.userID, as: bob.account)
             _ = try await app.openAccountInformation()
             try await app.settle("Share my time zone on") { form.facts.shareTimeZone == true }
 
-            // Assert
             #expect(sharedAtBob == "Pacific/Auckland")
             #expect(form.facts.shareTimeZone == true)
             #expect(form.facts.failures.isEmpty)

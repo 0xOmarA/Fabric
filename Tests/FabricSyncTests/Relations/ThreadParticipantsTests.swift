@@ -13,7 +13,6 @@ struct ThreadParticipantsTests {
     /// the end although she replied first, the stranger is gone with the removed reply, Carol counts once, Bob, who
     /// replied, stays first as the root's sender, and Dave's reaction names nobody.
     @Test func peopleAreTheRootSenderThenRepliersOnceWithTheAccountLast() async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         let room = RoomID.make("people")
         let stranger = UserID.make("@stranger:fabric.test")
@@ -29,7 +28,6 @@ struct ThreadParticipantsTests {
             .reaction("thumb", to: "root", key: "👍", sender: UserID.make("@dave:fabric.test")),
         ]
 
-        // Act
         try await fixture.store(events, in: room)
         let people = try await fixture.read { snapshot throws(StoreFailure) in
             try ThreadParticipants.of(root: EventID.make("root"), own: RelationsFixture.alice, in: snapshot)
@@ -38,7 +36,6 @@ struct ThreadParticipantsTests {
             try ThreadParticipants.of(root: EventID.make("no-such-root"), own: RelationsFixture.alice, in: snapshot)
         }
 
-        // Assert
         #expect(people == [RelationsFixture.bob, RelationsFixture.carol, RelationsFixture.alice])
         #expect(unknown.isEmpty)
     }

@@ -24,7 +24,6 @@ struct ReportCancelIsTrueTests {
     /// While the report sends the sheet shows that it is sending, that closing does not stop it, and no Cancel, Try
     /// Again or Send Report; pressing Send Report twice records one report.
     @Test func whileSendingNothingClaimsToStopItAndOnePressFilesOneReport() async throws {
-        // Arrange
         let release = Gate()
         var script = ScriptedRoomGateways.Script()
         script.report = { _, _ in
@@ -36,7 +35,6 @@ struct ReportCancelIsTrueTests {
         let sheet = await Self.sheet(model)
         let before = await sheet.read(showing: RoomCopy.reportButton)
 
-        // Act
         try await sheet.press(RoomCopy.reportButton)
         model.send(reason: "Spam")
         await model.awaitHeld(at: release)
@@ -46,7 +44,6 @@ struct ReportCancelIsTrueTests {
         let sent = await sheet.read(showing: Self.confirmation)
         sheet.close()
 
-        // Assert
         #expect(before.buttons.contains(RoomCopy.reportButton) && before.buttons.contains(RoomCopy.cancel))
         #expect(model.state == .sent)
         #expect(sending.texts.contains(RoomCopy.reportSending))
@@ -61,7 +58,6 @@ struct ReportCancelIsTrueTests {
     /// Close, never Try Again; Don't Send on a report nothing of which has left this Mac takes it back and says it was
     /// not sent; Send Report is not offered again, so no second report is filed.
     @Test func dontSendTakesBackAReportThatHasNotLeft() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let release = Gate()
         var script = ScriptedRoomGateways.Script()
@@ -77,7 +73,6 @@ struct ReportCancelIsTrueTests {
         await model.awaitHeld(at: release)
         await time.settle()
 
-        // Act
         await time.advance(by: ReportModel.limit)
         let waiting = await sheet.read(showing: RoomCopy.reportWaiting)
         try await sheet.press(RoomCopy.reportDontSend)
@@ -86,7 +81,6 @@ struct ReportCancelIsTrueTests {
         let withdrawn = await sheet.read(showing: RoomCopy.reportWithdrawn)
         sheet.close()
 
-        // Assert
         #expect(waiting.texts.contains(RoomCopy.reportWaiting))
         #expect(waiting.buttons.contains(RoomCopy.reportDontSend) && waiting.buttons.contains(RoomCopy.reportKeepSending), "\(waiting.buttons)")
         #expect(!waiting.buttons.contains(RoomCopy.tryAgain) && !waiting.buttons.contains(RoomCopy.reportButton), "\(waiting.buttons)")
@@ -100,7 +94,6 @@ struct ReportCancelIsTrueTests {
     /// server (as the rename sheet's tests did beside it on 2026-11-22) leaves the sheet's tree up to date: the page the
     /// report moves to once the server has not answered in time still offers Don't Send to VoiceOver.
     @Test func anotherReaderWithdrawingKeepsTheWaitingPageReadable() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let release = Gate()
         var script = ScriptedRoomGateways.Script()
@@ -114,7 +107,6 @@ struct ReportCancelIsTrueTests {
         await model.awaitHeld(at: release)
         await time.settle()
 
-        // Act
         AssistiveClient.announce()
         AssistiveClient.withdraw()
         await time.advance(by: ReportModel.limit)
@@ -124,7 +116,6 @@ struct ReportCancelIsTrueTests {
         await model.settled()
         sheet.close()
 
-        // Assert
         #expect(state == .waiting(withdrawFailed: false))
         #expect(waiting.buttons.contains(RoomCopy.reportDontSend) && waiting.texts.contains(RoomCopy.reportWaiting), "\(waiting.buttons) \(waiting.texts)")
     }
@@ -132,11 +123,9 @@ struct ReportCancelIsTrueTests {
     /// Don't Send on a report whose request had already left says it is too late; one Fabric could not take back stays
     /// waiting and says so.
     @Test func dontSendTooLateOrRefusedSaysSo() async throws {
-        // Arrange
         let left = await Self.waitingModel(withdrawal: .alreadyLeft)
         let refused = await Self.waitingModel(withdrawal: .failed)
 
-        // Act
         left.model.dontSend()
         left.release.open()
         await left.model.settled()
@@ -144,7 +133,6 @@ struct ReportCancelIsTrueTests {
         refused.release.open()
         await refused.model.settled()
 
-        // Assert
         #expect(left.model.state == .tooLate)
         #expect(refused.model.state == .waiting(withdrawFailed: true))
     }
@@ -152,20 +140,17 @@ struct ReportCancelIsTrueTests {
     /// A report the server refused goes back to the form with the refusal, and a second Send Report then files a second
     /// report, the only way one does.
     @Test func aRefusedReportReturnsToTheFormAndOnlyThenSendsAgain() async {
-        // Arrange
         var script = ScriptedRoomGateways.Script()
         script.report = { _, _ in .failed(.connection(.serverUnavailable)) }
         let gateways = ScriptedRoomGateways(script)
         let model = ReportModel(target: .room(Self.room), reporter: gateways, time: ManualTimeSource().timeSource)
 
-        // Act
         model.send(reason: "Spam")
         await model.settled()
         let refused = model.state
         model.send(reason: "Spam")
         await model.settled()
 
-        // Assert
         #expect(refused == .editing(nil, .connection(.serverUnavailable)))
         #expect(gateways.asked == ["report Spam", "report Spam"])
     }
@@ -174,7 +159,6 @@ struct ReportCancelIsTrueTests {
     /// Try Again, and Create and Back stay disabled, so a second press makes no second room; the room the server makes
     /// later still ends the form (C-384).
     @Test func aCreationNotAnsweredInTimeIsNotSentAgain() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let release = Gate()
         var script = ScriptedRoomGateways.Script()
@@ -193,7 +177,6 @@ struct ReportCancelIsTrueTests {
         await model.awaitHeld(at: release)
         await time.settle()
 
-        // Act
         await time.advance(by: CreateRoomModel.limit)
         sheet.view.needsUpdateConstraints = true
         sheet.view.layoutSubtreeIfNeeded()
@@ -205,7 +188,6 @@ struct ReportCancelIsTrueTests {
         await model.settled()
         window.close()
 
-        // Assert
         #expect(waiting == .timedOut)
         #expect(model.state == .created(Self.room), "\(model.state)")
         #expect(words.contains(FormsCopy.creationStillOnItsWay))
@@ -217,7 +199,6 @@ struct ReportCancelIsTrueTests {
     /// A refusal that comes after New Group or Room said the server had not answered ends the wait: the form goes back
     /// to its fields with the refusal said, so Back and Create work again (C-384).
     @Test func aRefusalAfterTheLimitIsSaid() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let release = Gate()
         var script = ScriptedRoomGateways.Script()
@@ -233,11 +214,9 @@ struct ReportCancelIsTrueTests {
         await time.advance(by: CreateRoomModel.limit)
         let waiting = model.state
 
-        // Act
         release.open()
         await model.settled()
 
-        // Assert
         #expect(waiting == .timedOut)
         #expect(model.state == .editing([.refused(.versionNotOffered)], nil), "\(model.state)")
     }

@@ -15,10 +15,8 @@ extension SearchRenders {
 
     /// Scoped search keeps a conversation token in the query field; the unscoped query has no trailing label.
     @Test func searchFieldWithAQueryDrawsNoServerName() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "search-field-query")
 
-        // Act
         let run = try await DesignScene.run(seeding: Self.parts) { scene, corpus in
             let review = try #require(corpus.manifest.rooms[.designReview])
             let window = try #require(scene.composition.window)
@@ -38,7 +36,6 @@ extension SearchRenders {
             return (outputs, everywhere, scoped, labels)
         }
 
-        // Assert
         let (outputs, everywhere, scoped, labels) = run.value
         #expect(outputs.count == 4)
         #expect(everywhere == "glass")

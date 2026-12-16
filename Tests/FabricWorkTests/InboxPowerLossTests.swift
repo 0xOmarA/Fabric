@@ -21,17 +21,14 @@ struct InboxPowerLossTests {
     /// one in flight), never a duplicate, and an empty inbox; some cuts fall between the import commit and the inbox
     /// delete (the next owner finds the rows already imported), and some before the import (it imports them itself).
     @Test func everyPowerCutAcrossImportAndInboxDeleteLosesNoSubmittedCommandAndImportsNoneTwice() async throws {
-        // Arrange
         let workload = InboxWorkload()
         let tally = InboxTally()
 
-        // Act
         let report = try await PowerCutMatrix.run(scenario: workload, models: InboxWorkload.models) { cutCase, reading in
             tally.record(reading)
             return InboxWorkload.violations(of: cutCase, in: reading)
         }
 
-        // Assert
         #expect(report.findings == [])
         #expect(report.cuts >= 12)
         #expect(report.cases.count == report.cuts * 3)

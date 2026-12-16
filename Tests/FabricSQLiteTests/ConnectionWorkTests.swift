@@ -56,14 +56,11 @@ struct ConnectionWorkTests {
     /// A query that must scan the whole table steps forward through every row in its full scan, while a seek by
     /// the integer primary key takes no full-scan step at all: the counter tells a scan from a seek.
     @Test func fullScanStepsCountATableScanAndNoneForAKeySeek() throws {
-        // Arrange
         let connection = try Self.connection(withRows: 100)
 
-        // Act
         let scan = try Self.work(of: "SELECT id FROM t WHERE v = ?", binding: [.integer(50)], on: connection)
         let seek = try Self.work(of: "SELECT v FROM t WHERE id = ?", binding: [.integer(50)], on: connection)
 
-        // Assert
         #expect(scan.fullScanSteps == 99)
         #expect(seek.fullScanSteps == 0)
         #expect(seek.virtualMachineSteps < scan.virtualMachineSteps)
@@ -72,16 +69,13 @@ struct ConnectionWorkTests {
     /// The same statement over the same data counts the same work on every run: steps, sorts, page requests and
     /// one execution each time. Only the first run prepares the statement.
     @Test func repeatedQueryCountsTheSameWorkOnEveryRun() throws {
-        // Arrange
         let connection = try Self.connection(withRows: 300)
         let sql = "SELECT id FROM t WHERE v > ? ORDER BY v DESC"
 
-        // Act
         let first = try Self.work(of: sql, binding: [.integer(10)], on: connection)
         let second = try Self.work(of: sql, binding: [.integer(10)], on: connection)
         let third = try Self.work(of: sql, binding: [.integer(10)], on: connection)
 
-        // Assert
         #expect(second == third)
         #expect(first.virtualMachineSteps == second.virtualMachineSteps)
         #expect(first.fullScanSteps == second.fullScanSteps)
@@ -97,12 +91,10 @@ struct ConnectionWorkTests {
 
     /// A statement served from the connection's cache adds no prepare, while every uncached statement adds one.
     @Test func cachedStatementAddsNoPrepare() throws {
-        // Arrange
         let connection = try Self.freshConnection()
         let sql = "SELECT 1"
         let start = connection.work
 
-        // Act
         _ = try connection.prepared(sql)
         let afterFirst = connection.work
         _ = try connection.prepared(sql)
@@ -111,7 +103,6 @@ struct ConnectionWorkTests {
         _ = try connection.prepareUncached(sql)
         let afterUncached = connection.work
 
-        // Assert
         #expect((afterFirst - start).preparedStatements == 1)
         #expect((afterCached - afterFirst).preparedStatements == 0)
         #expect((afterUncached - afterCached).preparedStatements == 2)
@@ -121,7 +112,6 @@ struct ConnectionWorkTests {
     /// unindexed column counts the steps of filling the automatic index SQLite builds over the 100 joined rows
     /// (one step forward per row after the first), and the same join over an index none.
     @Test func sortsAndAutomaticIndexesCountThePlansThatNeedThem() throws {
-        // Arrange
         let connection = try Self.connection(withRows: 200)
         try connection.execute(
             """
@@ -132,13 +122,11 @@ struct ConnectionWorkTests {
             INSERT INTO w (k) SELECT k FROM u;
             """)
 
-        // Act
         let sorted = try Self.work(of: "SELECT id FROM t ORDER BY v DESC", on: connection)
         let ordered = try Self.work(of: "SELECT id FROM t ORDER BY id", on: connection)
         let automatic = try Self.work(of: "SELECT count(*) FROM t, u WHERE u.k = t.v + 0", on: connection)
         let indexed = try Self.work(of: "SELECT count(*) FROM t, w WHERE w.k = t.v + 0", on: connection)
 
-        // Assert
         #expect(sorted.sorts == 1)
         #expect(ordered.sorts == 0)
         #expect(automatic.autoIndexSteps == 99)
@@ -148,13 +136,11 @@ struct ConnectionWorkTests {
     /// Each run of a statement counts one execution, however many rows it steps through: a run stepped to its end,
     /// a run abandoned and reset, and a run whose only step fails.
     @Test func eachRunCountsOneExecutedStatement() throws {
-        // Arrange
         let connection = try Self.connection(withRows: 3)
         let start = connection.work
         let rows = try connection.prepared("SELECT id FROM t ORDER BY id")
         let insert = try connection.prepared("INSERT INTO t (id, v, payload) VALUES (1, 1, x'')")
 
-        // Act
         while try rows.step() == .row {}
         try rows.reset()
         _ = try rows.step()
@@ -162,7 +148,6 @@ struct ConnectionWorkTests {
         let duplicate = Result { () throws(SQLiteFailure) in try insert.step() }
         let counted = connection.work - start
 
-        // Assert
         #expect(throws: SQLiteFailure.self) { try duplicate.get() }
         #expect(counted.executedStatements == 3)
     }
@@ -171,7 +156,6 @@ struct ConnectionWorkTests {
     /// build omits the automatic reset), so neither a step after `done` nor one after a failed step counts an
     /// execution.
     @Test func stepAfterAFinishedRunCountsNoExecutedStatement() throws {
-        // Arrange
         let connection = try Self.connection(withRows: 3)
         let rows = try connection.prepared("SELECT id FROM t ORDER BY id")
         let insert = try connection.prepared("INSERT INTO t (id, v, payload) VALUES (1, 1, x'')")
@@ -179,12 +163,10 @@ struct ConnectionWorkTests {
         let failed = Result { () throws(SQLiteFailure) in try insert.step() }
         let start = connection.work
 
-        // Act
         let afterDone = Result { () throws(SQLiteFailure) in try rows.step() }
         let afterFailure = Result { () throws(SQLiteFailure) in try insert.step() }
         let counted = connection.work - start
 
-        // Assert
         #expect(throws: SQLiteFailure.self) { try failed.get() }
         #expect(afterDone.failureCode == .misuse)
         #expect(afterFailure.failureCode == .misuse)
@@ -194,20 +176,17 @@ struct ConnectionWorkTests {
     /// A run left unfinished still counts its work: once its statement is reset for the next use, and once an
     /// uncached statement is released. Each first row comes after 40 rejected rows, 40 steps forward of the scan.
     @Test func unfinishedRunCountsItsWorkWhenResetOrReleased() throws {
-        // Arrange
         let connection = try Self.connection(withRows: 50)
         let sql = "SELECT id FROM t WHERE v > 40"
         let cached = try connection.prepared(sql)
         _ = try cached.step()
         let beforeReset = connection.work
 
-        // Act
         _ = try connection.prepared(sql)
         let afterReset = connection.work
         try Self.stepOnceAndRelease(sql, on: connection)
         let afterRelease = connection.work
 
-        // Assert
         #expect((afterReset - beforeReset).fullScanSteps == 40)
         #expect((afterRelease - afterReset).fullScanSteps == 40)
         #expect((afterRelease - afterReset).executedStatements == 1)
@@ -222,13 +201,11 @@ struct ConnectionWorkTests {
     /// Once the WAL hook is observed, every commit that appends frames counts one: autocommit writes and an
     /// explicit transaction alike, while a read-only transaction and a rolled-back one count none.
     @Test func commitCountCountsEachCommitTheWALHookObserves() throws {
-        // Arrange
         let connection = try Self.connection(withRows: 1)
         try connection.execute("PRAGMA journal_mode = WAL")
         try connection.observeWALCommits { _, _ in }
         let start = connection.work
 
-        // Act
         try connection.execute("INSERT INTO t (v, payload) VALUES (2, x'')")
         try connection.execute("INSERT INTO t (v, payload) VALUES (3, x'')")
         try connection.execute(
@@ -237,7 +214,6 @@ struct ConnectionWorkTests {
         try connection.execute("BEGIN; INSERT INTO t (v, payload) VALUES (6, x''); ROLLBACK")
         let counted = connection.work - start
 
-        // Assert
         #expect(counted.commits == 3)
         #expect(connection.commitCount == 3)
     }
@@ -254,13 +230,11 @@ struct ConnectionWorkTests {
     /// own over the same data: one prepare and one execution per statement, and every step, scan step, sort and
     /// page request. Comments between and after the statements compile to nothing and count nothing.
     @Test func executedScriptCountsTheWorkOfEachOfItsStatements() throws {
-        // Arrange
         let scripted = try Self.connection(withRows: 100)
         let oneByOne = try Self.connection(withRows: 100)
         let script =
             Self.scriptStatements.joined(separator: "; -- the next statement follows\n") + "; -- the script ends\n"
 
-        // Act
         let start = scripted.work
         try scripted.execute(script)
         let scriptWork = scripted.work - start
@@ -271,7 +245,6 @@ struct ConnectionWorkTests {
         }
         let separateWork = oneByOne.work - separateStart
 
-        // Assert
         #expect(scriptWork == separateWork)
         #expect(scriptWork.preparedStatements == 3)
         #expect(scriptWork.executedStatements == 3)
@@ -282,11 +255,9 @@ struct ConnectionWorkTests {
     /// A script stops at its first failing statement: the statements before it count their work, the failing one
     /// counts its execution, and the statements after it are neither prepared nor run.
     @Test func executedScriptStopsCountingAtItsFailingStatement() throws {
-        // Arrange
         let connection = try Self.connection(withRows: 3)
         let start = connection.work
 
-        // Act
         let outcome = Result { () throws(SQLiteFailure) in
             try connection.execute(
                 """
@@ -298,7 +269,6 @@ struct ConnectionWorkTests {
         let counted = connection.work - start
         let stored = try Self.count(of: "SELECT count(*) FROM t", on: connection)
 
-        // Assert
         #expect(outcome.failureCode == .constraint)
         #expect(counted.preparedStatements == 2)
         #expect(counted.executedStatements == 2)
@@ -322,13 +292,11 @@ struct ConnectionWorkTests {
     /// page of the table, while a key seek counts only the pages on its path from the root. The count survives the
     /// connection's close.
     @Test func pageRequestsCountTheSamePagesFromAColdOrAWarmCache() throws {
-        // Arrange
         let connection = try Self.connection(withRows: 400)
         let scanSQL = "SELECT count(*) FROM t WHERE v > ?"
         let tablePages = try Self.pageCount(of: connection)
         _ = try connection.prepared(scanSQL)
 
-        // Act
         let cold = try Self.work(of: scanSQL, binding: [.integer(0)], on: connection)
         let warm = try Self.work(of: scanSQL, binding: [.integer(0)], on: connection)
         let seek = try Self.work(of: "SELECT v FROM t WHERE id = ?", binding: [.integer(200)], on: connection)
@@ -336,7 +304,6 @@ struct ConnectionWorkTests {
         connection.close()
         let closed = connection.work
 
-        // Assert
         #expect(cold.pageRequests == warm.pageRequests)
         #expect(cold.pageRequests >= tablePages - 2)
         #expect(seek.pageRequests > 0)
@@ -357,7 +324,6 @@ struct ConnectionWorkTests {
 
     /// The difference of two readings subtracts every counter from its own counterpart.
     @Test func readingDifferenceSubtractsEachCounterFromItsOwn() {
-        // Arrange
         let before = WorkReading(
             executedStatements: 1, preparedStatements: 2, virtualMachineSteps: 3, fullScanSteps: 4, sorts: 5,
             autoIndexSteps: 6, commits: 7, pageRequests: 8)
@@ -365,10 +331,8 @@ struct ConnectionWorkTests {
             executedStatements: 11, preparedStatements: 22, virtualMachineSteps: 33, fullScanSteps: 44, sorts: 55,
             autoIndexSteps: 66, commits: 77, pageRequests: 88)
 
-        // Act
         let difference = after - before
 
-        // Assert
         #expect(
             difference
                 == WorkReading(

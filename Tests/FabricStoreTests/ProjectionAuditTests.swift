@@ -16,7 +16,6 @@ struct ProjectionAuditTests {
     /// BB-A9 driver: after 120 seeded random writes across five rooms, every room's incrementally maintained projection
     /// has the digest of its rebuild, so the audit covers five scopes and finds no mismatch.
     @Test func incrementalProjectionsEqualRebuild() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let registry = try ProjectionRegistry([RoomTotals()])
         let writer = try await fixture.writer(registry: registry)
@@ -28,10 +27,8 @@ struct ProjectionAuditTests {
         }
         let audit = ProjectionAudit(registry: registry, readers: try fixture.readers(connections: 2))
 
-        // Act
         let report = try await audit.audit(rooms.map(DirtyScope.room))
 
-        // Assert
         #expect(report.scopesAudited == 5)
         #expect(report.mismatches == [])
     }
@@ -39,7 +36,6 @@ struct ProjectionAuditTests {
     /// The audit catches a stored row forced to a wrong value and names only the damaged room and projection; its
     /// repair rewrites the row to the rebuilt value with a dirty mark for that room alone.
     @Test func auditReportsAWrongStoredRowAndRepairRestoresTheRebuild() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let registry = try ProjectionRegistry([RoomTotals()])
         let writer = try await fixture.writer(registry: registry)
@@ -53,12 +49,10 @@ struct ProjectionAuditTests {
         let readers = try fixture.readers()
         let audit = ProjectionAudit(registry: registry, readers: readers)
 
-        // Act
         let report = try await audit.audit([.room(damaged), .room(healthy)])
         let repairs = try await audit.repair(report, writer: writer, context: StoreFixture.context, trace: StoreFixture.trace)
         let after = try await audit.audit([.room(damaged), .room(healthy)])
 
-        // Assert
         #expect(report.mismatches.map(\.scope) == [.room(damaged)])
         #expect(report.mismatches.map(\.projection) == [RoomTotals.name])
         #expect(repairs.map(\.changes) == [DirtySet([.summary: [.room(damaged)]])])

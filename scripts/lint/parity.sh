@@ -16,9 +16,9 @@
 #
 # Corpora, each made once by the first capture-old that selects it, from this checkout:
 #   real      Sources, Tests, Package.swift and the lists of scripts/, as they are
-#   mutated   the same with every allowlist, task-roots.txt and large-tables.txt emptied and every `// Act` line of
-#             Tests removed; both scripts also run with their island files and target exemptions blanked, so L2,
-#             L4, L5, L8, L9, L12, L14, L16 and the design-token rule fire hundreds of times across real code
+#   mutated   the same with every allowlist, task-roots.txt and large-tables.txt emptied; both scripts also run
+#             with their island files and target exemptions blanked, so L2, L4, L5, L8, L12, L14, L16 and the
+#             design-token rule fire hundreds of times across real code
 #   synthetic seeded token soup in the folders the rules look at, for state-machine combinations no real file has
 #   fx-*      each fixture of a rule listed in OLD_FIXTURE_RULES, run against that rule alone
 # L1 and L6 are not in the fx corpus: their fixtures hold checked-in SwiftPM output (`package.json`, `symbolgraphs/`)
@@ -63,9 +63,9 @@ OUT="$(cd "$OUT" && pwd -P)" || exit 70
 export FABRIC_SWIFTPM_CACHE="$REPO/.tools/swiftpm-cache"
 unset FABRIC_SCRATCH_PATH
 
-TREE_RULES="L1 L2 L3 L4 L5 L7 L8 L9 L10 L11 L12 L13 L14 L16 L17"
+TREE_RULES="L1 L2 L3 L4 L5 L7 L8 L10 L11 L12 L13 L14 L16 L17"
 # The fixture folders of rules the old script had (L29 is its L17); new rules' fixtures are not part of the fx corpus.
-OLD_FIXTURE_RULES="L2 L3 L4 L5 L7 L8 L9 L10 L11 L12 L13 L14 L16 L29"
+OLD_FIXTURE_RULES="L2 L3 L4 L5 L7 L8 L10 L11 L12 L13 L14 L16 L29"
 
 die() { echo "parity: $*" >&2; exit 70; }
 
@@ -147,9 +147,6 @@ package func load(
  throws
 @Test func testShape() {
 @Test(.tags) func shapeWorks() {
-// Arrange
-// Act
-// Assert
 // Note
 print(
 Swift.print(
@@ -250,8 +247,6 @@ make_corpora() {
         for list in "$partial/mutated"/scripts/*allowlist*.txt "$partial/mutated/scripts/task-roots.txt" "$partial/mutated/scripts/large-tables.txt"; do
             : > "$list" || die "cannot empty $list"
         done
-        find "$partial/mutated/Tests" -name '*.swift' -not -path '*/Fixtures/*' -exec perl -ni -e 'print unless m{^\s*// Act\s*$}' {} + \
-            || die "cannot remove the // Act lines"
         mv "$partial/mutated" "$corpora/mutated" || die "cannot finish the mutated corpus"
     fi
     if wants synthetic && [[ ! -d "$corpora/synthetic" ]]; then

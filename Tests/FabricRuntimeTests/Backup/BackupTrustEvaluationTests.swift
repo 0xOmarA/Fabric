@@ -17,30 +17,24 @@ struct BackupTrustEvaluationTests {
     /// A version signed by the own master key, which this device trusts because it holds the master private
     /// key, is `signedByMaster`.
     @Test func masterSignatureWithHeldMasterKeyIsSignedByMaster() async throws {
-        // Arrange
         let fixture = try await TrustFixture.make()
         let version = try fixture.version(signedBy: [TrustSigner(key: fixture.identity.master, id: fixture.identity.master.publicKey.base64)])
         try await fixture.holdMaster()
 
-        // Act
         let trust = try await fixture.evaluate(version)
 
-        // Assert
         #expect(trust == .signedByMaster)
     }
 
     /// A version signed by another own device cross-signed by the current self-signing key, under a master key this
     /// device verified, is `signedByVerifiedOwnDevice`, without any private key held.
     @Test func crossSignedOwnDeviceSignatureIsSignedByVerifiedOwnDevice() async throws {
-        // Arrange
         let fixture = try await TrustFixture.make()
         let version = try fixture.version(signedBy: [TrustSigner(key: fixture.trustedDevice.signingKey, id: "TRUSTED")])
         try await fixture.verifyMasterHere()
 
-        // Act
         let trust = try await fixture.evaluate(version)
 
-        // Assert
         #expect(trust == .signedByVerifiedOwnDevice)
     }
 
@@ -48,31 +42,25 @@ struct BackupTrustEvaluationTests {
     /// self-signing key: the server publishes those keys, and one it made itself would vouch for a device of its own and
     /// a backup key of its own (C64).
     @Test func crossSignedOwnDeviceUnderAMasterNeverVerifiedHereLeavesVersionUntrusted() async throws {
-        // Arrange
         let fixture = try await TrustFixture.make()
         let version = try fixture.version(signedBy: [TrustSigner(key: fixture.trustedDevice.signingKey, id: "TRUSTED")])
 
-        // Act
         let trust = try await fixture.evaluate(version)
 
-        // Assert
         #expect(trust == .untrusted(.noTrustedSignatureOrKey))
     }
 
     /// Signatures by an uncross-signed own device and by the master key this device does not trust are ignored:
     /// without a held key the version is untrusted.
     @Test func untrustedSignersLeaveVersionUntrusted() async throws {
-        // Arrange
         let fixture = try await TrustFixture.make()
         let version = try fixture.version(signedBy: [
             TrustSigner(key: fixture.untrustedDevice.signingKey, id: "UNTRUSTED"),
             TrustSigner(key: fixture.identity.master, id: fixture.identity.master.publicKey.base64),
         ])
 
-        // Act
         let trust = try await fixture.evaluate(version)
 
-        // Assert
         #expect(trust == .untrusted(.noTrustedSignatureOrKey))
     }
 
@@ -80,18 +68,15 @@ struct BackupTrustEvaluationTests {
     /// `signedByMaster`, and one filed under a cross-signed own device's ID but made by another key does not make it
     /// `signedByVerifiedOwnDevice` (third test audit A6): a present signature that does not verify is no signature.
     @Test func forgedSignaturesUnderTrustedKeyIDsLeaveVersionUntrusted() async throws {
-        // Arrange
         let fixture = try await TrustFixture.make()
         try await fixture.holdMaster()
         let forger = try Ed25519PrivateKey.generate()
         let forgedMaster = try fixture.version(signedBy: [TrustSigner(key: forger, id: fixture.identity.master.publicKey.base64)])
         let forgedDevice = try fixture.version(signedBy: [TrustSigner(key: forger, id: "TRUSTED")])
 
-        // Act
         let masterTrust = try await fixture.evaluate(forgedMaster)
         let deviceTrust = try await fixture.evaluate(forgedDevice)
 
-        // Assert
         #expect(masterTrust == .untrusted(.noTrustedSignatureOrKey))
         #expect(deviceTrust == .untrusted(.noTrustedSignatureOrKey))
     }
@@ -101,7 +86,6 @@ struct BackupTrustEvaluationTests {
     /// a self-signing key whose own signature by the master key is forged (third test audit A6). This Mac holds the master
     /// key in both, so the forgery is the only reason.
     @Test func devicesBehindForgedCrossSignaturesDoNotTrustTheVersion() async throws {
-        // Arrange
         let forger = try Ed25519PrivateKey.generate()
         let forgedDevice = try await TrustFixture.make(trustedDeviceForgedBy: forger)
         let forgedSelfSigning = try await TrustFixture.make(selfSigningSignedBy: forger)
@@ -111,11 +95,9 @@ struct BackupTrustEvaluationTests {
         let underForgedSelfSigning = try forgedSelfSigning.version(
             signedBy: [TrustSigner(key: forgedSelfSigning.trustedDevice.signingKey, id: "TRUSTED")])
 
-        // Act
         let forgedDeviceTrust = try await forgedDevice.evaluate(byForgedDevice)
         let forgedSelfSigningTrust = try await forgedSelfSigning.evaluate(underForgedSelfSigning)
 
-        // Assert
         #expect(forgedDeviceTrust == .untrusted(.noTrustedSignatureOrKey))
         #expect(forgedSelfSigningTrust == .untrusted(.noTrustedSignatureOrKey))
     }
@@ -123,17 +105,14 @@ struct BackupTrustEvaluationTests {
     /// A cross-signed own device the server stopped listing (deleted) no longer vouches for a version it signed (third
     /// test audit A6; `deletedDeviceSignedBackupUntrusted`).
     @Test func deletedOwnDeviceSignatureLeavesVersionUntrusted() async throws {
-        // Arrange
         let fixture = try await TrustFixture.make()
         try await fixture.holdMaster()
         let version = try fixture.version(signedBy: [TrustSigner(key: fixture.trustedDevice.signingKey, id: "TRUSTED")])
         let before = try await fixture.evaluate(version)
         try await fixture.unlist(keeping: ["UNTRUSTED"])
 
-        // Act
         let after = try await fixture.evaluate(version)
 
-        // Assert
         #expect(before == .signedByVerifiedOwnDevice)
         #expect(after == .untrusted(.noTrustedSignatureOrKey))
     }
@@ -141,32 +120,26 @@ struct BackupTrustEvaluationTests {
     /// An unsigned version whose public key the held backup key derives is `keyMatchesTrustedKey` with the key's
     /// source.
     @Test func heldMatchingKeyIsKeyMatchesTrustedKey() async throws {
-        // Arrange
         let fixture = try await TrustFixture.make()
         let version = try fixture.version(signedBy: [])
         try await fixture.holdBackupKey(source: .secretShare)
 
-        // Act
         let trust = try await fixture.evaluate(version)
 
-        // Assert
         #expect(trust == .keyMatchesTrustedKey(.secretShare))
     }
 
     /// A `public_key` that is not a Curve25519 key is `malformedAuthData`, and another algorithm is
     /// `unsupportedAlgorithm`, whatever key is held.
     @Test func malformedKeyAndOtherAlgorithmAreUntrusted() async throws {
-        // Arrange
         let fixture = try await TrustFixture.make()
         try await fixture.holdBackupKey(source: .userEntry)
         let malformed = try BackupUnitStore.version("1", publicKey: "not a key")
         let matching = try fixture.version(signedBy: [])
 
-        // Act
         let malformedTrust = try await fixture.evaluate(malformed)
         let otherAlgorithm = try await fixture.evaluate(matching, algorithm: "m.megolm_backup.v2")
 
-        // Assert
         #expect(malformedTrust == .untrusted(.malformedAuthData))
         #expect(otherAlgorithm == .untrusted(.unsupportedAlgorithm))
     }

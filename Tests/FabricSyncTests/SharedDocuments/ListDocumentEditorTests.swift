@@ -25,18 +25,15 @@ struct ListDocumentEditorTests {
     /// Ignoring and then unignoring Bob keeps another user's entry, whose object has a member of its own, and the
     /// document's unknown top-level key, each time.
     @Test func ignoreEditsKeepAForeignEntryThroughTheEditor() async throws {
-        // Arrange
         let harness = try await DocumentHarness.make()
         let path = Self.path(GetAccountData(userId: DocumentHarness.me, type: "m.ignored_user_list"))
         harness.server.store(try Self.object(#"{"ignored_users":{"@carol:example.org":{"org.example.note":1}},"org.example.k":true}"#), at: path)
 
-        // Act
         let added = try await Self.settle(try await harness.submit(.ignoredUsers(.add(Self.bob))), in: harness)
         let afterAdd = harness.server.document(at: path)
         let removed = try await Self.settle(try await harness.submit(.ignoredUsers(.remove(Self.bob))), in: harness)
         let afterRemove = harness.server.document(at: path)
 
-        // Assert
         #expect(added == .succeeded)
         #expect(removed == .succeeded)
         #expect(afterAdd == (try Self.object(#"{"ignored_users":{"@carol:example.org":{"org.example.note":1},"@bob:example.org":{}},"org.example.k":true}"#)))
@@ -47,20 +44,17 @@ struct ListDocumentEditorTests {
     /// Enabling another pack and then disabling it keeps the enabled pack's bottom-level object, which the schema asks
     /// clients to preserve (`m.image_pack.rooms.yaml`), and drops the room the disable emptied.
     @Test func imagePackEditsKeepAnOpaqueBottomObjectThroughTheEditor() async throws {
-        // Arrange
         let harness = try await DocumentHarness.make()
         let path = Self.path(GetAccountData(userId: DocumentHarness.me, type: "m.image_pack.rooms"))
         let seeded = try Self.object(#"{"rooms":{"!r:example.org":{"p":{"x":1}}}}"#)
         harness.server.store(seeded, at: path)
         let other = try RoomId("!other:example.org")
 
-        // Act
         let enabled = try await Self.settle(try await harness.submit(.imagePackRooms(.enable(other, StateKey("q")))), in: harness)
         let afterEnable = harness.server.document(at: path)
         let disabled = try await Self.settle(try await harness.submit(.imagePackRooms(.disable(other, StateKey("q")))), in: harness)
         let afterDisable = harness.server.document(at: path)
 
-        // Assert
         #expect(enabled == .succeeded)
         #expect(disabled == .succeeded)
         #expect(afterEnable == (try Self.object(#"{"rooms":{"!r:example.org":{"p":{"x":1}},"!other:example.org":{"q":{}}}}"#)))
@@ -70,13 +64,11 @@ struct ListDocumentEditorTests {
     /// A pin, a move and an unpin each write the expected order of the room's `m.room.pinned_events`, and the unknown
     /// key of the event's content survives all three.
     @Test func pinnedEditsKeepOrderThroughTheEditor() async throws {
-        // Arrange
         let harness = try await DocumentHarness.make()
         try await harness.join(Self.room, state: try RoomEvents.baseRoom(in: Self.room))
         let path = Self.path(GetRoomStateWithKey(roomId: Self.room, eventType: try EventType("m.room.pinned_events"), stateKey: StateKey("")))
         harness.server.store(try Self.object(#"{"pinned":["$1","$2"],"org.example.k":1}"#), at: path)
 
-        // Act
         let pinned = try await Self.settle(try await harness.submit(.pinnedEvents(Self.room, .pin(try EventId("$3")))), in: harness)
         let afterPin = harness.server.document(at: path)
         let moved = try await Self.settle(
@@ -85,7 +77,6 @@ struct ListDocumentEditorTests {
         let unpinned = try await Self.settle(try await harness.submit(.pinnedEvents(Self.room, .unpin(try EventId("$1")))), in: harness)
         let afterUnpin = harness.server.document(at: path)
 
-        // Assert
         #expect(pinned == .succeeded)
         #expect(moved == .succeeded)
         #expect(unpinned == .succeeded)

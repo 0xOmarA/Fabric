@@ -13,14 +13,12 @@ struct GuestJoinFailureTests {
     /// `can_join` is unreachable when the join rule lets the guest in and the member's refusal when it does not; a 404,
     /// `M_UNKNOWN` or 502 is unreachable whatever the guest access; anything else keeps a member's wording.
     @Test func guestJoinFailuresAreClassifiedByCodeAndKnownGuestAccess() throws {
-        // Arrange
         let server = try ServerName("guests.example")
         let forbidden = NetworkFailure.rejected(.forbidden, status: 403)
         let classify = { (failure: NetworkFailure, access: KnownGuestAccess, rule: KnownJoinRule) in
             GuestJoinFailure.classify(failure, guestAccess: access, joinRule: rule, server: server)
         }
 
-        // Act
         let unknownAccess = classify(forbidden, .otherOrUnknown, .letsTheGuestIn)
         let canJoinOpen = classify(forbidden, .canJoin, .letsTheGuestIn)
         let canJoinInviteOnly = classify(forbidden, .canJoin, .refuses(.invitationOnly))
@@ -29,7 +27,6 @@ struct GuestJoinFailureTests {
         let noServer = classify(.serverUnavailable(status: 502), .otherOrUnknown, .letsTheGuestIn)
         let offline = classify(.cancelled, .otherOrUnknown, .letsTheGuestIn)
 
-        // Assert
         #expect(unknownAccess == .roomDoesNotAllowGuests)
         #expect(canJoinOpen == .unreachableFromGuest(server))
         #expect(canJoinInviteOnly == .memberRefusal(.invitationOnly))
@@ -43,7 +40,6 @@ struct GuestJoinFailureTests {
     /// (decided by the known guest access and join rule), `M_NOT_FOUND` and `M_UNKNOWN` as a room the guest's server
     /// cannot reach, and any other code or end (a give-up, a cancellation) keeps a member's wording.
     @Test func storedJoinEndsAreClassifiedByTheirCode() throws {
-        // Arrange
         let server = try ServerName("guests.example")
         let unknown = GuestJoinKnowledge(guestAccess: .otherOrUnknown, joinRule: .letsTheGuestIn)
         let open = GuestJoinKnowledge(guestAccess: .canJoin, joinRule: .letsTheGuestIn)
@@ -52,7 +48,6 @@ struct GuestJoinFailureTests {
             GuestJoinFailure.classify(stored: .rejected(try ErrorCode(code)), knowledge: knowledge, server: server)
         }
 
-        // Act
         let forbidden = try classify("M_FORBIDDEN", unknown)
         let guestForbidden = try classify("M_GUEST_ACCESS_FORBIDDEN", unknown)
         let unreachable = try classify("M_FORBIDDEN", open)
@@ -63,7 +58,6 @@ struct GuestJoinFailureTests {
         let gaveUp = GuestJoinFailure.classify(stored: .gaveUp, knowledge: unknown, server: server)
         let merged = unknown.merging(.canJoin)
 
-        // Assert
         #expect(forbidden == .roomDoesNotAllowGuests)
         #expect(guestForbidden == .roomDoesNotAllowGuests)
         #expect(unreachable == .unreachableFromGuest(server))

@@ -93,7 +93,6 @@ struct ClientTypingTests {
 
     /// A form's text field (`AccessibleTextField`: a sheet's name, a page's search, the people field's input).
     @Test func accessibleTextField() throws {
-        // Arrange
         let heard = Heard()
         let field = AccessibleTextField(string: "")
         field.isEditable = true
@@ -101,17 +100,14 @@ struct ClientTypingTests {
         let window = Self.window(holding: field)
         defer { window.close() }
 
-        // Act
         let typed = try Self.typeAsClient(into: field, under: try #require(window.contentView), in: window) { heard.texts.last ?? "" }
 
-        // Assert
         #expect(typed == .working, "\(typed)")
         #expect(field.stringValue == "Design")
     }
 
     /// A form's text box (`FormTextBox`: Create a Room's name, Browse Public Rooms' search): the box's `onChange`.
     @Test func formTextBox() throws {
-        // Arrange
         let box = FormTextBox(placeholder: "Name")
         var edits: [String] = []
         box.onChange = { edits.append($0) }
@@ -119,17 +115,14 @@ struct ClientTypingTests {
         let window = Self.window(holding: box)
         defer { window.close() }
 
-        // Act
         let typed = try Self.typeAsClient(into: box.field, under: try #require(window.contentView), in: window) { edits.last ?? "" }
 
-        // Assert
         #expect(typed == .working, "\(typed)")
         #expect(box.text == "Design")
     }
 
     /// A set-up page's text field (`SetupTextInput`: the server, the user name).
     @Test func setupTextInput() throws {
-        // Arrange
         let heard = Heard()
         let field = SetupTextInput()
         field.isEditable = true
@@ -137,69 +130,57 @@ struct ClientTypingTests {
         let window = Self.window(holding: field)
         defer { window.close() }
 
-        // Act
         let typed = try Self.typeAsClient(into: field, under: try #require(window.contentView), in: window) { heard.texts.last ?? "" }
 
-        // Assert
         #expect(typed == .working, "\(typed)")
     }
 
     /// The toolbar's search field (`BandSearchField`).
     @Test func toolbarSearchField() throws {
-        // Arrange
         let heard = Heard()
         let field = BandSearchField()
         field.delegate = heard
         let window = Self.window(holding: field)
         defer { window.close() }
 
-        // Act
         let typed = try Self.typeAsClient(into: field, under: try #require(window.contentView), in: window) { heard.texts.last ?? "" }
 
-        // Assert
         #expect(typed == .working, "\(typed)")
     }
 
     /// The members page's find field (`DetailsFindField`).
     @Test func membersFindField() throws {
-        // Arrange
         let heard = Heard()
         let field = DetailsFindField()
         field.delegate = heard
         let window = Self.window(holding: field)
         defer { window.close() }
 
-        // Act
         let typed = try Self.typeAsClient(into: field, under: try #require(window.contentView), in: window) { heard.texts.last ?? "" }
 
-        // Assert
         #expect(typed == .working, "\(typed)")
     }
 
     /// The message box (`ComposerTextView`): its controller hears every change, so Send sends what the box shows.
     @Test func messageBox() throws {
-        // Arrange
         let harness = ComposerHarness()
         harness.view.frame = CGRect(x: 0, y: 0, width: 300, height: 40)
         let window = Self.window(holding: harness.view)
         defer { window.close() }
         var commits: [Int] = []
 
-        // Act
         let typed = try Self.typeAsClient(into: harness.view, under: try #require(window.contentView), in: window) {
             harness.endEvent()
             commits.append(harness.actions.commits)
             return harness.view.string
         }
 
-        // Assert
         #expect(typed == .working, "\(typed)")
         #expect(commits.count == 2 && commits[1] >= commits[0] + 2, "the controller heard \(commits)")
     }
 
     /// A Settings text field (`PrefsTextInput`: a display name, a status, a device's name).
     @Test func settingsTextInput() throws {
-        // Arrange
         let box = Box()
         let binding = Binding(get: { box.text }, set: { box.text = $0 })
         let host = NSHostingView(rootView: PrefsTextInput("Display name", text: binding).frame(width: 300))
@@ -209,16 +190,13 @@ struct ClientTypingTests {
         host.layoutSubtreeIfNeeded()
         let field = try #require(TestViews.descendants(NSTextField.self, of: host).first, "no AppKit field in the input")
 
-        // Act
         let typed = try Self.typeAsClient(into: field, under: host, in: window) { box.text }
 
-        // Assert
         #expect(typed == .working, "\(typed)")
     }
 
     /// A Settings text area (`PrefsTextArea`: the keywords, a report's reason).
     @Test func settingsTextArea() throws {
-        // Arrange
         let box = Box()
         let binding = Binding(get: { box.text }, set: { box.text = $0 })
         let host = NSHostingView(rootView: PrefsTextArea("Keywords", text: binding).frame(width: 300))
@@ -230,10 +208,8 @@ struct ClientTypingTests {
             TestViews.descendants(NSTextField.self, of: host).first ?? TestViews.descendants(NSTextView.self, of: host).first,
             "no AppKit text in the area")
 
-        // Act
         let typed = try Self.typeAsClient(into: field, under: host, in: window) { box.text }
 
-        // Assert
         #expect(typed == .working, "\(typed) (\(Swift.type(of: field)))")
     }
 }

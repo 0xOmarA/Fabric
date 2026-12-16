@@ -26,11 +26,8 @@ enum SchemasGeneric {
         try GenericCaseSlots.required()
 
         try await GenericWorlds.with(toolCase, test: test, file: file) { kit in
-            // Arrange
-            // Act
             let findings = try await schemaFindings(of: toolCase, era: era, in: kit)
 
-            // Assert
             #expect(findings == [])
             return findings.isEmpty
         }

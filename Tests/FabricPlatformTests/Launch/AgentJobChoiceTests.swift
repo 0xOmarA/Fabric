@@ -11,11 +11,9 @@ struct AgentJobChoiceTests {
     /// A label of letters, digits, dots and hyphens on a run's own data root is a launchd job of that label; without a
     /// root of the run's, without the variable, or with a label launchd could misread, it is the bundle's own item.
     @Test func aSuiteRunOnItsOwnRootNamesItsJobAndEverythingElseKeepsTheBundleItem() {
-        // Arrange
         let root = URL(filePath: "/Volumes/Scratch/acceptance/3/root", directoryHint: .isDirectory)
         let label = "app.fabric.acceptance.3.agent"
 
-        // Act
         let job = AgentJobChoice.suite(environment: [AgentJobChoice.variable: label], root: root)
         let channelRoot = AgentJobChoice.suite(environment: [AgentJobChoice.variable: label], root: nil)
         let unset = AgentJobChoice.suite(environment: [:], root: root)
@@ -23,7 +21,6 @@ struct AgentJobChoiceTests {
             AgentJobChoice.suite(environment: [AgentJobChoice.variable: $0], root: root)
         }
 
-        // Assert
         #expect(job == .launchdJob(label: label, root: root))
         #expect(channelRoot == .bundleItem)
         #expect(unset == .bundleItem)
@@ -35,7 +32,6 @@ struct AgentJobChoiceTests {
     /// template's agent argument, the Mach service of the copy's own identifier (`machService(of:)`), and the template's
     /// environment plus exactly the suite settings the agent needs from the launch.
     @Test func theJobIsTheBundlesPlistUnderTheRunsLabelWithTheSuiteSettings() throws {
-        // Arrange
         let template: [String: Any] = [
             "Label": Channel.tests.agentLabel, "BundleProgram": "Contents/MacOS/Fabric",
             "ProgramArguments": ["Contents/MacOS/Fabric", LaunchRole.agentArgument], "AssociatedBundleIdentifiers": [Channel.tests.bundleIdentifier],
@@ -48,12 +44,10 @@ struct AgentJobChoiceTests {
         ]
         let executable = URL(filePath: "/Volumes/Scratch/acceptance/3/Fabric.app/Contents/MacOS/Fabric")
 
-        // Act
         let job = LaunchdJobRegistration.job(
             template: template, label: "app.fabric.x.3", executable: executable, identifier: "app.fabric.mac.acceptance.3",
             forwarded: LaunchdJobRegistration.forwarded(from: launch))
 
-        // Assert
         #expect(job["Label"] as? String == "app.fabric.x.3")
         #expect(job["ProgramArguments"] as? [String] == [executable.path(percentEncoded: false), LaunchRole.agentArgument])
         #expect(job["BundleProgram"] == nil)
@@ -75,7 +69,6 @@ struct AgentJobChoiceTests {
     /// login item holds in the same launchd domain, whichever channel this build is compiled as. The tests channel has no
     /// login item, so a copy under its identifier serves its own name.
     @Test func theJobsMachServiceFollowsTheInstanceAndNeverTakesTheChannels() {
-        // Arrange
         let template: [String: Any] = [
             "Label": Channel.tests.agentLabel, "ProgramArguments": ["Contents/MacOS/Fabric", LaunchRole.agentArgument],
             "MachServices": [Channel.tests.bundleIdentifier + ".mcp": true],
@@ -85,14 +78,12 @@ struct AgentJobChoiceTests {
             LaunchdJobRegistration.job(template: template, label: "app.fabric.acceptance.7.agent", executable: executable, identifier: identifier, forwarded: [:])
         }
 
-        // Act
         let seventh = job("app.fabric.mac.acceptance.7")["MachServices"] as? [String: Bool]
         let eighth = job("app.fabric.mac.acceptance.8")["MachServices"] as? [String: Bool]
         let notifying = job("app.fabric.mac.notifytest")["MachServices"] as? [String: Bool]
         let real = Channel.real.map { job($0.bundleIdentifier)["MachServices"] as? [String: Bool] }
         let tests = job(Channel.tests.bundleIdentifier)["MachServices"] as? [String: Bool]
 
-        // Assert
         #expect(seventh == ["app.fabric.mac.acceptance.7.mcp": true])
         #expect(eighth == ["app.fabric.mac.acceptance.8.mcp": true])
         #expect(notifying == ["app.fabric.mac.notifytest.mcp": true])
@@ -106,16 +97,13 @@ struct AgentJobChoiceTests {
     /// quit that once waited on 2,000 back-to-back `launchctl print` processes, because another registration had loaded
     /// the job again meanwhile, waits on none.
     @Test func theRemovalWaitEndsWhenTheJobGoesAtItsLimitAndAtOnceWhenCancelled() async {
-        // Arrange
         let answers = Mutex([true, true, false])
         let listed = { () -> Bool in answers.withLock { $0.isEmpty ? false : $0.removeFirst() } }
 
-        // Act
         let removed = await LaunchdJobRegistration.waitUntilRemoved(clock: SteppedClock(step: .seconds(1)), listed: listed)
         let stillListed = await LaunchdJobRegistration.waitUntilRemoved(clock: SteppedClock(step: .seconds(10))) { true }
         let cancelled = await LaunchdJobRegistration.waitUntilRemoved(clock: SteppedClock(step: .seconds(1), cancelsSleep: true)) { true }
 
-        // Assert
         #expect(removed == .removed(checks: 3))
         #expect(stillListed == .stillListed(checks: 4))
         #expect(cancelled == .cancelled(checks: 1))
@@ -124,18 +112,15 @@ struct AgentJobChoiceTests {
     /// The channel's roles keep the channel's namespace; each suite root has a namespace of its own, the same for every
     /// role on that root and for every spelling of its path.
     @Test func eachSuiteRootHasASignalNamespaceOfItsOwn() {
-        // Arrange
         let first = URL(filePath: "/Volumes/Scratch/acceptance/1/root", directoryHint: .isDirectory)
         let second = URL(filePath: "/Volumes/Scratch/acceptance/2/root", directoryHint: .isDirectory)
         let firstAgain = URL(filePath: "/Volumes/Scratch/acceptance/1/x/../root/", directoryHint: .isDirectory)
 
-        // Act
         let channel = DistributedProcessSignals.namespace(root: nil)
         let one = DistributedProcessSignals.namespace(root: first)
         let two = DistributedProcessSignals.namespace(root: second)
         let oneAgain = DistributedProcessSignals.namespace(root: firstAgain)
 
-        // Assert
         #expect(channel == BuildIdentity.bundleIdentifier)
         #expect(one != two)
         #expect(one == oneAgain)

@@ -15,11 +15,9 @@ struct ServerModelForkTests {
     /// unknown to the parent, which registers the same localpart itself; Bob signing in again on the fork revokes his old
     /// token there only.
     @Test func forkCopiesAccountsAndTokensAndEachWorldRegistersAndRevokesAlone() async throws {
-        // Arrange
         let world = try await ModelWorld.make(time: ManualTimeSource())
         let fork = ForkedWorld(of: world)
 
-        // Act
         let bobOnFork = await fork.client(world.bobAccount).call(.get, "account/whoami")
         let carolOnFork = try fork.model.registerUser("carol")
         let carolOnParentBefore = world.model.devices(of: carolOnFork.userId)
@@ -29,7 +27,6 @@ struct ServerModelForkTests {
         let oldTokenOnParent = await world.bob.call(.get, "account/whoami")
         let newTokenOnParent = await ModelClient(server: world.server, account: again).call(.get, "account/whoami")
 
-        // Assert
         #expect(bobOnFork.status == 200)
         #expect(bobOnFork.json?.field("user_id")?.textValue == world.bobAccount.userId.rawValue)
         #expect(carolOnParentBefore == [])
@@ -42,19 +39,16 @@ struct ServerModelForkTests {
     /// Device keys and one-time keys: Bob's three one-time keys uploaded before the fork are on both; Alice claims one on
     /// the fork and Bob uploads two more on the parent, and each world counts only its own change.
     @Test func forkCopiesDeviceAndOneTimeKeysAndClaimsAndUploadsStayInTheirWorld() async throws {
-        // Arrange
         let world = try await ModelWorld.make(time: ManualTimeSource())
         _ = await world.bob.call(.post, "keys/upload", body: Self.keys(of: world.bobAccount, oneTimeKeys: 1...3))
         let fork = ForkedWorld(of: world)
         let copied = fork.model.oneTimeKeyCount(of: world.bobAccount)
 
-        // Act
         let claim = await fork.client(try #require(world.alice.account)).call(.post, "keys/claim", body: Self.claim(of: world.bobAccount))
         _ = await world.bob.call(.post, "keys/upload", body: Self.keys(of: world.bobAccount, oneTimeKeys: 4...5))
         let query = await fork.client(try #require(world.alice.account)).call(
             .post, "keys/query", body: ["device_keys": .members([ModelMember(world.bobAccount.userId.rawValue, [])])])
 
-        // Assert
         #expect(copied == 3)
         #expect(claim.status == 200)
         #expect(fork.model.oneTimeKeyCount(of: world.bobAccount) == 2)
@@ -67,20 +61,17 @@ struct ServerModelForkTests {
     /// Alice's message on the fork reaches Bob's fork `/sync` alone, without the parent's history; the parent's room
     /// never shows the fork's message, and a message on the parent never shows on the fork.
     @Test func forkCopiesRoomsEventsAndThePositionSoAParentSinceReadsOnlyTheForksNewEvents() async throws {
-        // Arrange
         let world = try await ModelWorld.make(time: ManualTimeSource())
         _ = await world.alice.call(.put, "rooms/\(world.roomPath)/send/m.room.message/p1", body: ["body": "before"])
         let since = try await world.bob.since()
         let fork = ForkedWorld(of: world)
         let alice = fork.client(try #require(world.alice.account))
 
-        // Act
         _ = await alice.call(.put, "rooms/\(world.roomPath)/send/m.room.message/f1", body: ["body": "on the fork"])
         _ = await world.alice.call(.put, "rooms/\(world.roomPath)/send/m.room.message/p2", body: ["body": "on the parent"])
         let forkSync = await fork.client(world.bobAccount).call(.get, "sync", query: ["since": since, "timeout": "0"])
         let room = try RoomId(world.room)
 
-        // Assert
         #expect(forkSync.window(world.room) == "on the fork; limited false; state none")
         #expect(fork.model.timeline(of: room).compactMap { $0.content.field("body")?.textValue } == ["before", "on the fork"])
         #expect(world.model.timeline(of: room).compactMap { $0.content.field("body")?.textValue } == ["before", "on the parent"])
@@ -90,7 +81,6 @@ struct ServerModelForkTests {
     /// To-device queues: a message queued for Bob before the fork waits on both; Bob's fork `/sync` from a later position
     /// acknowledges it on the fork only, and a message delivered on the fork is queued there only.
     @Test func forkCopiesToDeviceQueuesAndAcknowledgementsStayInTheirWorld() async throws {
-        // Arrange
         let world = try await ModelWorld.make(time: ManualTimeSource())
         let since = try await world.bob.since()
         let alice = try #require(world.alice.account)
@@ -98,13 +88,11 @@ struct ServerModelForkTests {
         let fork = ForkedWorld(of: world)
         let bob = fork.client(world.bobAccount)
 
-        // Act
         let first = await bob.call(.get, "sync", query: ["since": since, "timeout": "0"])
         _ = await bob.call(.get, "sync", query: ["since": first.nextBatch, "timeout": "0"])
         fork.model.deliverToDevice(type: "m.test", content: ["n": 2], from: alice.userId, to: world.bobAccount)
         fork.model.deliverToDevice(type: "m.test", content: ["n": 3], from: alice.userId, to: world.bobAccount)
 
-        // Assert
         #expect(first.json?.field("to_device")?.field("events")?.arrayElements?.count == 1)
         #expect(fork.model.queuedToDevice(for: world.bobAccount) == 2)
         #expect(world.model.queuedToDevice(for: world.bobAccount) == 1)
@@ -113,7 +101,6 @@ struct ServerModelForkTests {
     /// Account data, tags, receipts and typing: what Bob wrote before the fork reads the same on the fork; what each
     /// world writes afterwards is read in that world only.
     @Test func forkCopiesAccountDataTagsReceiptsAndTypingAndLaterWritesStayInTheirWorld() async throws {
-        // Arrange
         let world = try await ModelWorld.make(time: ManualTimeSource())
         let user = "user/\(Self.segment(world.bobAccount.userId.rawValue))"
         let tags = "\(user)/rooms/\(world.roomPath)/tags"
@@ -126,7 +113,6 @@ struct ServerModelForkTests {
         let fork = ForkedWorld(of: world)
         let bob = fork.client(world.bobAccount)
 
-        // Act
         let copied = await bob.call(.get, "\(user)/account_data/m.x")
         let copiedTags = await bob.call(.get, tags)
         let initial = await bob.call(.get, "sync", query: ["timeout": "0"])
@@ -137,7 +123,6 @@ struct ServerModelForkTests {
         let parentTags = await world.bob.call(.get, tags)
         let forkY = await bob.call(.get, "\(user)/account_data/m.y")
 
-        // Assert
         #expect(copied.json == ["v": 1])
         #expect(copiedTags.json == ["tags": ["m.favourite": [:]]])
         #expect(initial.receipts(world.room) == ["\(sent.json?.field("event_id")?.textValue ?? "") m.read \(world.bobAccount.userId.rawValue)"])
@@ -150,7 +135,6 @@ struct ServerModelForkTests {
     /// The model's rules: a fork of a model with guests disabled, a timeline limit of two and its own registration token
     /// refuses guests, gives two events of a room and takes the parent's token at its registration stage.
     @Test func forkKeepsTheModelsRules() async throws {
-        // Arrange
         let server = MemoryHomeserver(time: ManualTimeSource())
         let model = ServerModel(server: server, serverName: "rules.test", registrationToken: "rules-token", guests: .disabled, timelineLimit: 2)
         let alice = ModelClient(server: server, account: try model.registerUser("alice"))
@@ -158,7 +142,6 @@ struct ServerModelForkTests {
         let forkServer = server.fork(time: ManualTimeSource())
         _ = model.fork(onto: forkServer)
 
-        // Act
         let guest = await ModelClient(server: forkServer, account: nil).call(.post, "register", query: ["kind": "guest"], body: [:])
         let initial = await ModelClient(server: forkServer, account: alice.account).call(.get, "sync", query: ["timeout": "0"])
         let room = created.json?.field("room_id")?.textValue ?? ""
@@ -168,7 +151,6 @@ struct ServerModelForkTests {
             .post, "register",
             body: ["username": "carol", "password": "pw", "auth": ["type": "m.login.registration_token", "token": "rules-token", "session": session]])
 
-        // Assert
         #expect(guest.status == 403)
         #expect(guest.json?.field("errcode")?.textValue == "M_GUEST_ACCESS_FORBIDDEN")
         #expect(initial.section(room)?.field("timeline")?.field("events")?.arrayElements?.count == 2)
@@ -181,7 +163,6 @@ struct ServerModelForkTests {
     /// the parent's `now` at the fork's start though its own clock reads zero; its request log starts empty and the
     /// parent's parked `/sync` stays the parent's.
     @Test func forkedHomeserverCopiesScriptsAndRulesButNotTheLogOrTheParkedRequests() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: time)
         let versions = RequestPattern(.get, "/_matrix/client/versions")
@@ -195,7 +176,6 @@ struct ServerModelForkTests {
         let forkTime = ManualTimeSource()
         let fork = server.fork(time: forkTime)
 
-        // Act
         let forkAsk = forkTime.activity.root("forkVersions") {
             await fork.exchange(ServerRequest(.get, "/_matrix/client/versions", query: [], body: .empty, caller: .anonymous))
         }
@@ -222,7 +202,6 @@ struct ServerModelForkTests {
         _ = await parentAsk.value
         _ = await forkPoll.value
 
-        // Assert
         #expect(forkVersions == .answered(status: 200, by: .standing))
         #expect(parentVersions == .answered(status: 200, by: .standing))
         #expect(fork.now == server.now)
@@ -237,20 +216,17 @@ struct ServerModelForkTests {
     /// a scene's clock): with the parent's clock at 90 s and the fork's at 30 s, the fork reads the parent's `now`, and
     /// 5 s more on the fork's clock are 5 s more on its wall clock while the parent's stays where it was.
     @Test func aForkOntoAClockThatHasMovedContinuesTheParentsWallClock() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: time)
         await time.advance(by: .seconds(90))
         let forkTime = ManualTimeSource()
         await forkTime.advance(by: .seconds(30))
 
-        // Act
         let fork = server.fork(time: forkTime)
         let atFork = fork.now
         await forkTime.advance(by: .seconds(5))
         let later = fork.now
 
-        // Assert
         #expect(atFork == server.now)
         #expect(later == server.now.advanced(by: .seconds(5)))
         #expect(server.now == server.epoch.advanced(by: .seconds(90)))
@@ -262,7 +238,6 @@ struct ServerModelForkTests {
     /// the fork paces its first answer and gives its second whole while the parent still paces its own next one; a held
     /// request the fork releases goes on there, while the parent's hold still holds its request.
     @Test func forkedHomeserverCopiesQueuedShapedPacedAndHeldScriptsAndEndingOneLeavesTheOtherServers() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: time)
         server.answerAlways(Self.path("queued"), with: .response(.ok(["from": "standing"])))
@@ -278,7 +253,6 @@ struct ServerModelForkTests {
         let forkTime = ManualTimeSource()
         let fork = server.fork(time: forkTime)
 
-        // Act
         let forkQueued = await fork.exchange(Self.request("queued"))
         let forkQueuedAgain = await fork.exchange(Self.request("queued"))
         let parentQueued = await server.exchange(Self.request("queued"))
@@ -306,7 +280,6 @@ struct ServerModelForkTests {
         await time.settle()
         await forkTime.settle()
 
-        // Assert
         #expect(Self.text(of: forkQueued) == #"{"from":"queue"}"#)
         #expect(Self.text(of: forkQueuedAgain) == #"{"from":"standing"}"#)
         #expect(Self.text(of: parentQueued) == #"{"from":"queue"}"#)
@@ -325,7 +298,6 @@ struct ServerModelForkTests {
     /// Parked `/sync`s: Bob's long poll parked on the fork is answered by Alice's message on the fork, and Bob's long
     /// poll parked on the parent is not, since the fork's write is not the parent's.
     @Test func aForksWriteAnswersOnlyTheForksParkedSync() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let world = try await ModelWorld.make(time: time)
         let since = try await world.bob.since()
@@ -339,7 +311,6 @@ struct ServerModelForkTests {
         _ = await fork.server.awaitRequest(.sync)
         await time.settle()
 
-        // Act
         _ = await fork.client(try #require(world.alice.account)).call(.put, "rooms/\(world.roomPath)/send/m.room.message/f1", body: ["body": "fork"])
         let parentAtSend = world.server.exchanges(matching: .sync).last?.disposition
         world.server.shutDown()
@@ -347,7 +318,6 @@ struct ServerModelForkTests {
         let forkAnswer = await forkPoll.value
         let parentAnswer = await parentPoll.value
 
-        // Assert
         #expect(forkAnswer.window(world.room) == "fork; limited false; state none")
         #expect(parentAtSend == .parked)
         #expect(parentAnswer.status == 0)

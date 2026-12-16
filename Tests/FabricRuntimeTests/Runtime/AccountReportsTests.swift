@@ -16,7 +16,6 @@ struct AccountReportsTests {
     /// the first health the reports deliver, although the board never publishes it again.
     @Test
     func problemShownBeforeOpeningIsDelivered() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(time: time.timeSource)
         let runtime = try unit.processRuntime()
@@ -25,13 +24,11 @@ struct AccountReportsTests {
         let reports = await AccountReports.open(coordinator: runtime.coordinator, board: unit.environment.board)
         let sink = RecordingReportSink()
 
-        // Act
         let reporting = time.activity.root("test.reports") { await reports.run(into: sink) }
         let health = await sink.waitForHealth(count: 1)
         reporting.cancel()
         await reporting.value
 
-        // Assert
         #expect(health.map(\.account) == [account])
         #expect(health.map(\.health) == [.degraded(.syncStalled)])
     }
@@ -42,7 +39,6 @@ struct AccountReportsTests {
     /// own that could come before or after the test's report.
     @Test
     func ownershipAndHealthChangedBeforeTheReportsRunAreStillDelivered() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(time: time.timeSource)
         let account = try await unit.signIn()
@@ -55,7 +51,6 @@ struct AccountReportsTests {
         await unit.environment.board.report(.problem(.posterStalled), from: .poster, account: account.key)
         let sink = RecordingReportSink()
 
-        // Act
         let reporting = time.activity.root("test.reports") { await reports.run(into: sink) }
         let ownership = await sink.waitForOwnership(count: owned.count)
         let health = await sink.waitForHealth(count: 1)
@@ -64,7 +59,6 @@ struct AccountReportsTests {
         await runtime.quit(.terminating)
         await running.value
 
-        // Assert
         #expect(ownership.filter { $0.account == account.key }.map(\.state).prefix(owned.count) == owned[...])
         #expect(health.map(\.health) == [.degraded(.posterStalled)])
     }

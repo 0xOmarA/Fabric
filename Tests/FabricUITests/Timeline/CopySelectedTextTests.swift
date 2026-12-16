@@ -50,7 +50,6 @@ struct CopySelectedTextTests {
     /// both write the same non-empty plain text holding what the message shows, neither writes RTF, Copy writes HTML; Look Up
     /// is handed that plain text with no attribute of Core Text's.
     @Test func everyKindOfMessageCopiesItsSelectedTextWithoutEndingTheApp() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Copy", members: [ListsStore.alice])
         try await store.sync(Self.kinds.indices.map(Self.event))
@@ -63,7 +62,6 @@ struct CopySelectedTextTests {
         let served = NSPasteboard(name: NSPasteboard.Name("services-selected-\(UUID().uuidString)"))
         var results: [(name: String, copy: String?, services: String?, rich: [Bool], wrote: Bool, lookUp: NSAttributedString?, html: String?)] = []
 
-        // Act
         for index in Self.kinds.indices {
             guard let row = window.timeline.displayed.firstIndex(where: { $0.id == .item(.event(try! EventId("$k\(index)"))) })
                 .flatMap({ table.rowView(atRow: $0, makeIfNecessary: true) as? TimelineRowView })
@@ -87,7 +85,6 @@ struct CopySelectedTextTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(results.count == Self.kinds.count)
         for (index, result) in results.enumerated() {
             let shows = Self.kinds[index].shows

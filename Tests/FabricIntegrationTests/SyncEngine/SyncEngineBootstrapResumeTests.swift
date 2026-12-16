@@ -24,7 +24,6 @@ struct SyncEngineBootstrapResumeTests {
     @Test
     func chunkCancelledAtTheServerMoreTimesThanTheAttemptLimitStillCompletes() async throws {
         try await EngineFixture.with(proxyClock: .virtual) { fixture in
-            // Arrange
             var rooms: [RoomId] = []
             for index in 0..<4 {
                 let room = try await fixture.createRoom(name: "Resume \(index)")
@@ -48,7 +47,6 @@ struct SyncEngineBootstrapResumeTests {
                 _ = await task.result
             }
 
-            // Act
             let report = try await BootstrapJob(parts: owner.parts(), stop: SyncStopSwitch()).drain()
             let plan = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.planStates(snapshot) }
             let resumed = rooms
@@ -60,7 +58,6 @@ struct SyncEngineBootstrapResumeTests {
                 return coverages
             }
 
-            // Assert
             #expect(report.rooms == plan.count)
             #expect(report.failedChunks == 0)
             #expect(plan.count >= rooms.count)
@@ -77,7 +74,6 @@ struct SyncEngineBootstrapResumeTests {
     @Test
     func unavailableServerSpendsNoAttemptAndTheChunkCompletesAfterward() async throws {
         try await EngineFixture.with(proxyClock: .virtual) { fixture in
-            // Arrange
             for index in 0..<2 {
                 _ = try await fixture.createRoom(name: "Unavailable \(index)")
             }
@@ -92,7 +88,6 @@ struct SyncEngineBootstrapResumeTests {
             let jobClocks = TestTimeSource()
             let job = BootstrapJob(parts: owner.parts(time: jobClocks.timeSource), stop: SyncStopSwitch())
 
-            // Act
             let finished = WakeSignal()
             let task = Task {
                 defer { finished.notify() }
@@ -114,7 +109,6 @@ struct SyncEngineBootstrapResumeTests {
             let requests = try await fixture.initialRequests() - requestsBefore
             let plan = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.planStates(snapshot) }
 
-            // Assert
             #expect(requestsAtBackoff == Array(1...outages))
             #expect(afterTheOutages == .ended)
             #expect(report.failedChunks == outages)
@@ -135,7 +129,6 @@ struct SyncEngineBootstrapResumeTests {
     @Test(arguments: ChunkAnswer.allCases)
     func chunkAnsweredWithAFailureSpendsAnAttemptEachTimeAndStopsAtTheLimit(answer: ChunkAnswer) async throws {
         try await EngineFixture.with(proxyClock: .virtual) { fixture in
-            // Arrange
             for index in 0..<2 {
                 _ = try await fixture.createRoom(name: "Failing \(index)")
             }
@@ -148,7 +141,6 @@ struct SyncEngineBootstrapResumeTests {
             let jobClocks = TestTimeSource()
             let job = BootstrapJob(parts: owner.parts(time: jobClocks.timeSource), stop: SyncStopSwitch())
 
-            // Act
             let finished = WakeSignal()
             let task = Task {
                 defer { finished.notify() }
@@ -167,7 +159,6 @@ struct SyncEngineBootstrapResumeTests {
             let requests = try await fixture.initialRequests() - requestsBefore
             let plan = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.planStates(snapshot) }
 
-            // Assert
             #expect(afterLimit == .returned)
             #expect(requestsAtBackoff == Array(1...limit))
             #expect(report.failedChunks == limit)

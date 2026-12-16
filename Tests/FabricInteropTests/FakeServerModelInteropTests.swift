@@ -18,14 +18,11 @@ struct FakeServerModelInteropTests {
     /// The same transaction ID from the same device answers the event it made; another device of the same user makes a
     /// new event; both devices of the user see the transaction IDs.
     @Test func sendIsIdempotentPerDevice() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
-        // Act
         let model = try await Self.sendFacts(on: ModelRuleServer())
         let real = try await Self.sendFacts(on: tuwunel)
 
-        // Assert
         let expected = [
             "first send: 200", "same device again answers the same event: true", "other device makes a new event: true",
             "messages in the room: 2", "transaction IDs the other device sees: t1,t1",
@@ -38,14 +35,11 @@ struct FakeServerModelInteropTests {
     /// private rooms and the default, `public` and no guest access for `public_chat`, shared history; a name, a topic
     /// (also as the plain-text block of `m.topic`) and `initial_state` entries become state.
     @Test func roomCreationWritesThePresetsState() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
-        // Act
         let model = try await Self.creationFacts(on: ModelRuleServer())
         let real = try await Self.creationFacts(on: tuwunel)
 
-        // Assert
         let privateState =
             "m.room.create,m.room.guest_access,m.room.history_visibility,m.room.join_rules,m.room.member,m.room.power_levels"
         let expected = [
@@ -66,14 +60,11 @@ struct FakeServerModelInteropTests {
     /// `/sync` after the leave only, and a rejected invite moves its room from the invite section to the leave section
     /// with the invitee's own leave.
     @Test func membershipFollowsTheJoinRulesAndMovesBetweenSyncSections() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
-        // Act
         let model = try await Self.membershipFacts(on: ModelRuleServer())
         let real = try await Self.membershipFacts(on: tuwunel)
 
-        // Assert
         let expected = [
             "non-member send: 403 M_FORBIDDEN", "join without invite: 403 M_FORBIDDEN", "join public room: 200",
             "invite: 200", "invite state: m.room.create -,m.room.join_rules -,m.room.member invitee,m.room.member inviter",
@@ -94,14 +85,11 @@ struct FakeServerModelInteropTests {
     /// an invite sent later through `/invite` (as tuwunel's room upgrade leaves a successor's invites, EI T6), write the
     /// invite without the key. The inviter's state read and the invitee's stripped invite state agree.
     @Test func aDirectChatsInviteCarriesIsDirectAndAnotherRoomsInviteDoesNot() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
-        // Act
         let model = try await Self.directInviteFacts(on: ModelRuleServer())
         let real = try await Self.directInviteFacts(on: tuwunel)
 
-        // Assert
         let expected = [
             "direct: inviter reads invite with is_direct true, invitee's invite state is_direct true",
             "not direct: inviter reads invite with is_direct none, invitee's invite state is_direct none",
@@ -116,14 +104,11 @@ struct FakeServerModelInteropTests {
     /// timeline does not show. (tuwunel also sends `m.heroes`, and decides on other sections by what its earlier answers
     /// held; the facts leave both out, as the model does.)
     @Test func summaryCountsFollowEveryChangeOfTheMemberCounts() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
-        // Act
         let model = try await Self.summaryFacts(on: ModelRuleServer())
         let real = try await Self.summaryFacts(on: tuwunel)
 
-        // Assert
         let expected = [
             "initial: joined 1, invited 1", "after a join: joined 2, invited 0", "after an invite: joined 2, invited 1",
             "after a join in a gap: joined 3, invited 0, limited true",
@@ -172,14 +157,11 @@ struct FakeServerModelInteropTests {
     /// members' current member events, each naming the room, to a member and refuses a non-member, and a state read with
     /// `format=event` gives the whole member event the kick wrote, with its room.
     @Test func kickMakesTheTargetLeaveARepeatIsRefusedAndJoinedRoomsFollow() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
-        // Act
         let model = try await Self.kickFacts(on: ModelRuleServer())
         let real = try await Self.kickFacts(on: tuwunel)
 
-        // Assert
         let expected = [
             "joined rooms of the joined member: true", "members: kicker join,target join", "members for a non-member: 403 M_FORBIDDEN",
             "kick by a non-member: 403 M_FORBIDDEN", "kick: 200", "membership after the kick: leave", "repeated kick: 403 M_FORBIDDEN",
@@ -240,14 +222,11 @@ struct FakeServerModelInteropTests {
     /// Joining a room the server does not hold, by room ID or through `/join`, with an ID naming the server itself or
     /// a room-version-12 ID naming none, is 500 `M_UNKNOWN`: the server has no other server to join through.
     @Test func joiningAnUnknownRoomFindsNoServerToJoinThrough() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
-        // Act
         let model = try await Self.unknownRoomFacts(on: ModelRuleServer())
         let real = try await Self.unknownRoomFacts(on: tuwunel)
 
-        // Assert
         let expected = [
             "rooms/{id}/join, own server: 500 M_UNKNOWN", "rooms/{id}/join, version 12: 500 M_UNKNOWN",
             "join/{id}, own server: 500 M_UNKNOWN", "join/{id}, version 12: 500 M_UNKNOWN",
@@ -261,14 +240,11 @@ struct FakeServerModelInteropTests {
     /// build an event for the room), an invite 403 `M_FORBIDDEN` (the inviter is not joined), a read of a piece of
     /// state 404 `M_NOT_FOUND` and of the whole state 403 `M_FORBIDDEN` (the reader may not see the room's state).
     @Test func unknownRoomSendAndStateWriteFailWhileInvitesAndReadsAreRefused() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
-        // Act
         let model = try await Self.unknownRoomRequestFacts(on: ModelRuleServer())
         let real = try await Self.unknownRoomRequestFacts(on: tuwunel)
 
-        // Assert
         let expected = ["own server", "version 12"].flatMap { label in
             [
                 "send, \(label): 500 M_UNKNOWN", "invite, \(label): 403 M_FORBIDDEN", "state write, \(label): 500 M_UNKNOWN",
@@ -286,14 +262,11 @@ struct FakeServerModelInteropTests {
     /// topic Alice set after it in the room that changed later; the section of the room the server does not hold
     /// gives a stand-in leave of the leaver.
     @Test func leaveWithoutAMembershipIsAnsweredAndListsTheRoomOnce() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
-        // Act
         let model = try await Self.leaveFacts(on: ModelRuleServer())
         let real = try await Self.leaveFacts(on: tuwunel)
 
-        // Assert
         let privateState = [
             "m.room.create", "m.room.guest_access", "m.room.history_visibility", "m.room.join_rules", "m.room.member Alice join",
         ]
@@ -315,14 +288,11 @@ struct FakeServerModelInteropTests {
     /// A to-device message goes into the recipient's next `/sync` once per transaction ID, comes again for the same
     /// `since`, not after a later one, and `*` reaches every device of the user.
     @Test func toDeviceMessagesReachTheNextSyncOncePerTransaction() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
-        // Act
         let model = try await Self.toDeviceFacts(on: ModelRuleServer())
         let real = try await Self.toDeviceFacts(on: tuwunel)
 
-        // Assert
         let expected = [
             "sends: 200,200", #"first sync: m.test from sender {"n":1}"#, #"same since again: m.test from sender {"n":1}"#,
             "later since: none", #"every device: m.test from sender {"all":true}"#,
@@ -337,14 +307,11 @@ struct FakeServerModelInteropTests {
     /// one-time keys in key-ID order, then the fallback key, which stays and is marked used; an unknown device gets
     /// nothing.
     @Test func keysAreCountedClaimedInKeyOrderThenFromTheFallback() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
-        // Act
         let model = try await Self.keyFacts(on: ModelRuleServer())
         let real = try await Self.keyFacts(on: tuwunel)
 
-        // Assert
         let expected = [
             "uploads: 3,3,3", "sync: 3 left, unused fallback signed_curve25519", "query answers the uploaded keys: true",
             "query naming the first device: first", "query naming none: first,second",
@@ -366,14 +333,11 @@ struct FakeServerModelInteropTests {
     /// keys, sent with the password stage as a client's bootstrap (and `InProcessPeer.publishCrossSigning`) sends it,
     /// replaces the identity, and a query answers the new keys.
     @Test func crossSigningKeysArePublishedOnceAndSignaturesReachTheDeviceKeys() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
-        // Act
         let model = try await Self.crossSigningFacts(on: ModelRuleServer())
         let real = try await Self.crossSigningFacts(on: tuwunel)
 
-        // Assert
         let expected = [
             "first upload: 200", "upload changes bob's device list: true",
             "alice's query: master true, self-signing true, user-signing absent", "bob's query: master true, self-signing true, user-signing true",
@@ -389,14 +353,11 @@ struct FakeServerModelInteropTests {
     /// with the uploader, and for no one else: in an incremental `/sync` from before the upload and in an initial
     /// `/sync` after it alike.
     @Test func keyUploadChangesTheDeviceListOfTheUploaderAndRoomMatesOnly() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
-        // Act
         let model = try await Self.deviceListFacts(on: ModelRuleServer())
         let real = try await Self.deviceListFacts(on: tuwunel)
 
-        // Assert
         let expected = [
             "alice sees: alice,bob", "carol sees: carol", "alice's initial sync: alice,bob", "bob's initial sync: alice,bob",
             "carol's initial sync: carol",
@@ -409,14 +370,11 @@ struct FakeServerModelInteropTests {
     /// a write is read back and reaches the next `/sync` once; room account data likewise, in the room's section, and
     /// may be written for a room the user is not in.
     @Test func accountDataIsTheCallersOwnAndReachesTheNextSyncOnce() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
-        // Act
         let model = try await Self.accountDataFacts(on: ModelRuleServer())
         let real = try await Self.accountDataFacts(on: tuwunel)
 
-        // Assert
         let expected = [
             "no token: 401 M_MISSING_TOKEN", "never written: 404 M_NOT_FOUND", "write: 200", #"read: {"v":1}"#,
             "other user writes: 403 M_FORBIDDEN", "other user reads: 403 M_FORBIDDEN", "next sync: m.x", "sync after: none",
@@ -431,14 +389,11 @@ struct FakeServerModelInteropTests {
     /// creation too), and the page past the creation empty and without one; forwards from a `since`, oldest first; a
     /// user who never joined is refused.
     @Test func messagesPageBackFromAPrevBatchToTheRoomsCreation() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
-        // Act
         let model = try await Self.historyFacts(on: ModelRuleServer())
         let real = try await Self.historyFacts(on: tuwunel)
 
-        // Assert
         let expected = [
             "window: 10 events, limited true", "page back: h5,h4,h3, end true", "next page: h2,h1,a membership, end true",
             "to the start: last m.room.create, end true",
@@ -454,14 +409,11 @@ struct FakeServerModelInteropTests {
     /// thread replacing only that thread's, and the `m.receipt` content carries its `thread_id`; a receipt of an event
     /// the server does not hold is answered too, and so is one from a user who is not joined.
     @Test func readReceiptsReachEveryMembersNextSyncAndPrivateOnesTheUsersOwn() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
-        // Act
         let model = try await Self.receiptFacts(on: ModelRuleServer())
         let real = try await Self.receiptFacts(on: tuwunel)
 
-        // Assert
         let expected = [
             "read: 200", "alice sees: r2 m.read bob", "read again: 200", "bob sees: r3 m.read bob", "private: 200",
             "bob sees private: r3 m.read.private bob", "alice sees private: none", "threaded t1: 200", "threaded t2: 200",
@@ -474,14 +426,11 @@ struct FakeServerModelInteropTests {
 
     /// An inline filter's `room.rooms` limits a `/sync`'s joined rooms to the listed ones, as a bootstrap chunk asks.
     @Test func inlineRoomFilterLimitsTheSyncToItsRooms() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
-        // Act
         let model = try await Self.roomFilterFacts(on: ModelRuleServer())
         let real = try await Self.roomFilterFacts(on: tuwunel)
 
-        // Assert
         let expected = ["unfiltered: first,second", "filtered: second"]
         #expect(model == expected)
         #expect(real == expected)
@@ -491,14 +440,11 @@ struct FakeServerModelInteropTests {
     /// session is asked again with `M_FORBIDDEN`; a session the server never opened is refused 403; a taken username is
     /// refused 400 `M_USER_IN_USE` before any stage; tokens unknown or missing are 401 with their codes.
     @Test func registrationStagesAndTokenRefusalsMatch() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
-        // Act
         let model = try await Self.registrationFacts(on: ModelRuleServer())
         let real = try await Self.registrationFacts(on: tuwunel)
 
-        // Assert
         let expected = [
             "challenge: 401, stages m.login.registration_token, session true",
             "wrong token: 401 M_FORBIDDEN, stages m.login.registration_token", "unknown session: 403 M_FORBIDDEN",
@@ -513,14 +459,11 @@ struct FakeServerModelInteropTests {
     /// it was invited to, and not a public room without guest access, nor, though invited, a room whose guest access
     /// is `forbidden` or a public room without guest access.
     @Test func guestsRegisterAndJoinOnlyRoomsThatAdmitGuests() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: true)
 
-        // Act
         let model = try await Self.guestFacts(on: ModelRuleServer())
         let real = try await Self.guestFacts(on: tuwunel)
 
-        // Assert
         let expected = [
             "register: access_token,device_id,user_id", "whoami: device_id,is_guest,user_id",
             "join public room: 403 M_FORBIDDEN", "join invited room: 200",
@@ -532,15 +475,12 @@ struct FakeServerModelInteropTests {
 
     /// Guest registration on a server that does not allow it is refused.
     @Test func guestRegistrationIsRefusedWhenNotAllowed() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
-        // Act
         let model = try await ModelRuleServer(guests: .disabled).call(
             .post, "register", query: ["kind": "guest"], body: [:], as: nil)
         let real = try await tuwunel.call(.post, "register", query: ["kind": "guest"], body: [:], as: nil)
 
-        // Assert
         #expect(model.outcome == "403 M_GUEST_ACCESS_FORBIDDEN")
         #expect(real.outcome == "403 M_GUEST_ACCESS_FORBIDDEN")
     }
@@ -549,14 +489,11 @@ struct FakeServerModelInteropTests {
     /// refused 400 `M_USER_IN_USE` before any stage, and another username registers that separate user through the
     /// normal stage while the guest stays a guest.
     @Test func guestUpgradeIgnoresTheGuestTokenAsTuwunelDoes() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: true)
 
-        // Act
         let model = try await Self.upgradeFacts(on: ModelRuleServer())
         let real = try await Self.upgradeFacts(on: tuwunel)
 
-        // Assert
         let expected = [
             "own localpart: 400 M_USER_IN_USE", "other username: 401, stages m.login.registration_token",
             "after the stage: 200, the named user true", "guest after: is_guest true",
@@ -568,14 +505,11 @@ struct FakeServerModelInteropTests {
     /// The emulated in-place upgrade that keeps the old token rests on what tuwunel does when the operator gives a
     /// guest a password (EI T8): the guest's token keeps answering as the same user and device.
     @Test func guestMadeFullKeepsItsTokenUserAndDevice() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: true)
 
-        // Act
         let model = try await Self.keptTokenFacts(on: ModelRuleServer())
         let real = try await Self.keptTokenFacts(on: tuwunel)
 
-        // Assert
         let expected = ["old token: 200", "same user: true", "same device: true"]
         #expect(model == expected)
         #expect(real == expected)
@@ -584,14 +518,11 @@ struct FakeServerModelInteropTests {
     /// A room event in another member's incremental `/sync` carries content, ID, timestamp, sender and type, and no
     /// transaction ID.
     @Test func timelineEventsCarryTheSameMembers() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
-        // Act
         let model = try await Self.eventFacts(on: ModelRuleServer())
         let real = try await Self.eventFacts(on: tuwunel)
 
-        // Assert
         let expected = ["members: content,event_id,origin_server_ts,sender,type", "transaction ID for another user: false"]
         #expect(model == expected)
         #expect(real == expected)
@@ -603,14 +534,11 @@ struct FakeServerModelInteropTests {
     /// while a stranger's read of the whole state is 403 `M_FORBIDDEN`; a former member of the room, whose history
     /// visibility is the default `shared`, reads its current state, a piece of it and the whole.
     @Test func stateIsWrittenByJoinedMembersAndNotFoundForOthers() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
-        // Act
         let model = try await Self.stateFacts(on: ModelRuleServer())
         let real = try await Self.stateFacts(on: tuwunel)
 
-        // Assert
         let expected = [
             "write: 200,200", #"read: {"topic":"second"}"#, "keyed write: 200", #"keyed read: {"v":1}"#,
             "other key: 404 M_NOT_FOUND", "never written: 404 M_NOT_FOUND", "invitee write: 403 M_FORBIDDEN",
@@ -626,14 +554,11 @@ struct FakeServerModelInteropTests {
     /// `M_NOT_FOUND` for the piece and 403 `M_FORBIDDEN` for the whole; in a `joined` room a former member gets 404 and
     /// 403 too.
     @Test func historyVisibilityDecidesWhoBesidesMembersReadsState() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
-        // Act
         let model = try await Self.visibilityFacts(on: ModelRuleServer())
         let real = try await Self.visibilityFacts(on: tuwunel)
 
-        // Assert
         let expected = [
             "history visibility writes: 200,200,200",
             "world_readable, stranger: piece topic t, whole 200", "invited, invitee: piece topic t, whole 200",
@@ -652,14 +577,11 @@ struct FakeServerModelInteropTests {
     /// `since` that Bob joined gives the last ten events up to his leave, `limited`, with the room's whole state from
     /// before them, as nothing of it stood at `since`. All carry a `prev_batch`.
     @Test func leaveWindowIsTheLastTenEventsUpToTheLeave() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
-        // Act
         let model = try await Self.leaveWindowFacts(on: ModelRuleServer())
         let real = try await Self.leaveWindowFacts(on: tuwunel)
 
-        // Assert
         let expected = [
             "nine messages and the leave: 10 events, limited false, first x1, last Bob's leave, prev_batch true; state none",
             "a topic, twelve messages and the leave: 10 events, limited true, first w4, last Bob's leave, prev_batch true; "
@@ -680,14 +602,11 @@ struct FakeServerModelInteropTests {
     /// state, while they are ten or fewer, and with thirteen new events only the last ten, `limited`, with the state
     /// the three skipped events changed.
     @Test func syncWindowIsTheLastTenEventsInitiallyAndTheLastTenSinceAfterwards() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
-        // Act
         let model = try await Self.windowFacts(on: ModelRuleServer())
         let real = try await Self.windowFacts(on: tuwunel)
 
-        // Assert
         let state =
             "m.room.create,m.room.guest_access,m.room.history_visibility,m.room.join_rules,m.room.member Alice,"
             + "m.room.member Bob,m.room.power_levels"
@@ -706,14 +625,11 @@ struct FakeServerModelInteropTests {
     /// check; on tuwunel when the event is written (well before the poll's timeout), or at once when the poll arrives
     /// after the send, which the test cannot order on a real server.
     @Test func longPollFromBeforeASendIsAnsweredWithItsEvent() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
-        // Act
         let model = try await Self.longPollFacts(on: ModelRuleServer())
         let real = try await Self.longPollFacts(on: tuwunel)
 
-        // Assert
         #expect(model == ["poll answered with the event: true"])
         #expect(real == ["poll answered with the event: true"])
     }
@@ -721,14 +637,11 @@ struct FakeServerModelInteropTests {
     /// Two in-process peers exchange ten messages across one rotation through tuwunel with the counts they get through
     /// the model: every message decrypted, two room keys over one Olm session on one claimed one-time key.
     @Test func inProcessPeersGetTheSameCountsThroughTuwunel() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
-        // Act
         let model = try await Self.peerFacts(on: ModelRuleServer())
         let real = try await Self.peerFacts(on: tuwunel)
 
-        // Assert
         let expected = [
             "bodies: m1,m2,m3,m4,m5,m6,m7,m8,m9,m10",
             "receiver: decrypted 10, failures 0, room keys 2, olm sessions 1, waiting 0",
@@ -743,14 +656,11 @@ struct FakeServerModelInteropTests {
     /// each peer sent and handled five verification messages, and the two held messages wait until the held key is
     /// shared, then decrypt.
     @Test func inProcessPeersVerifyBySasAndShareAHeldKeyAsThroughTuwunel() async throws {
-        // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
-        // Act
         let model = try await Self.peerSasFacts(on: ModelRuleServer())
         let real = try await Self.peerSasFacts(on: tuwunel)
 
-        // Assert
         let expected = [
             "alice verified bob's device key: true", "bob verified alice's device key: true", "codes match: true",
             "verification messages: sent 5 and 5, handled 5 and 5, ignored 0 and 0",

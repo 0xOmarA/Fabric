@@ -24,7 +24,6 @@ struct LoopbackBrowserIntegrationTests {
         let google = try await StandInIdentityProvider.shared()
         let configuration = try await google.configuration(providers: [.google], password: .notOffered, oauth: .brokered)
         try await LoginEnvironment.with(configuration: configuration) { env in
-            // Arrange
             let local = String(env.alice.userID.rawValue.dropFirst().prefix { $0 != ":" })
             let server = String(env.alice.userID.rawValue.drop { $0 != ":" }.dropFirst())
             let ada = StandInAccount.named("sso-\(local)")
@@ -34,7 +33,6 @@ struct LoopbackBrowserIntegrationTests {
             let metadata = try await env.oauthMetadata()
             let provider = SSOProvider.identityProvider(StandInProvider.google.clientID)
 
-            // Act
             let sso = try await Self.flows(env, continuingAs: ada.subject).signInWithSSO(on: env.homeserver, provider: provider)
             let oauth = try await Self.flows(env, continuingAs: grace.subject).signInWithOAuth(metadata: metadata, on: env.homeserver)
             let stranger: SignInFailure?
@@ -47,7 +45,6 @@ struct LoopbackBrowserIntegrationTests {
             let ssoOwner = try await env.rawWhoami(sso.tokens.access)
             let oauthOwner = try await env.rawWhoami(oauth.tokens.access)
 
-            // Assert
             #expect(sso.userId.rawValue == ada.userID(on: server))
             #expect(ssoOwner == DeviceOwner(user: ada.userID(on: server), device: sso.deviceId.rawValue))
             #expect(oauth.userId.rawValue == grace.userID(on: server))

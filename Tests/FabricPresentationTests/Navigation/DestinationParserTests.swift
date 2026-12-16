@@ -17,14 +17,12 @@ struct DestinationParserTests {
     /// is ignored on an event link (DESIGN 3.15), an alias event permalink is a link whose alias the window resolves
     /// first, a web link is external, and a `javascript:` link and text with two links are refused.
     @Test func linksResolveToMembershipAwareLinksByTheSpecURIForms() throws {
-        // Arrange
         let room = try RoomId("!room:example.org")
         let event = try EventId("$event")
         let alias = try RoomAlias("#lounge:example.org")
         let server = try ServerName("example.org")
         let alice = try UserId("@alice:example.org")
 
-        // Act
         let permalink = DestinationParser.resolve("https://matrix.to/#/!room:example.org/$event?via=example.org", in: Self.account)
         let user = DestinationParser.resolve("matrix:u/alice:example.org", in: Self.account)
         let chat = DestinationParser.resolve("matrix:u/alice:example.org?action=chat", in: Self.account)
@@ -36,7 +34,6 @@ struct DestinationParserTests {
         let script = DestinationParser.resolve("javascript:alert(1)", in: Self.account)
         let two = DestinationParser.resolve("https://a.example https://b.example", in: Self.account)
 
-        // Assert
         #expect(permalink == .destination(.link(Self.account, RoomLink(room: .room(room), event: event, via: [server], intent: .open))))
         #expect(user == .destination(.user(Self.account, alice)))
         #expect(chat == .destination(.chat(Self.account, alice)))
@@ -76,13 +73,10 @@ struct DestinationParserTests {
         PillCase(link: "https://matrix.to/#/@bob:a.example", expected: .destination(.user(DestinationParserTests.account, try! UserId("@bob:a.example")))),
     ])
     func pillTargetsKeepTheirViaAndEvent(_ pill: PillCase) throws {
-        // Arrange
         let target = try #require(MentionTarget.fromLink(pill.link))
 
-        // Act
         let resolution = DestinationParser.resolve(target, in: Self.account)
 
-        // Assert
         #expect(resolution == pill.expected)
         #expect(DestinationParser.resolve(.roomNotification, in: Self.account) == .unsupported)
     }

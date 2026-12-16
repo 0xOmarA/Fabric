@@ -28,7 +28,6 @@ struct BrowserSignInAnswersCapabilityTests {
         let google = try await StandInIdentityProvider.shared()
         let configuration = try await google.configuration(providers: [.workDirectory], password: .notOffered)
         try await CapabilityScenario.run(configuration: configuration) { scenario in
-            // Arrange
             let ada = StandInAccount.named("ada-\(scenario.server.tenant.naming.tag)")
             try await google.addAccount(ada, to: .workDirectory)
             let sheet = TestSheet()
@@ -42,14 +41,12 @@ struct BrowserSignInAnswersCapabilityTests {
             ).requiring(status: 200..<300, path: "login")
             let mark = try await app.listener.logMark()
 
-            // Act
             await app.act { sheet.returnCallback(callback) }
             try await app.settle("the methods page after the refusal") { app.methodsShown(by: flow) != nil }
             let shown = app.methodsShown(by: flow)
             let lines = Self.noticeLines(of: await app.drawnPage(of: flow))
             let logins = try await app.listener.log(since: mark).filter { $0.method == "POST" && $0.path == Self.loginPath }
 
-            // Assert
             #expect(shown == MethodsShown(notice: .browserSignInExpired))
             #expect(lines.map(\.text) == ["That sign-in took too long. Sign in again."])
             #expect(lines.first?.links == [SetupCopy.tryAgain])
@@ -71,7 +68,6 @@ struct BrowserSignInAnswersCapabilityTests {
         let google = try await StandInIdentityProvider.shared()
         let configuration = try await google.configuration(providers: [.google], password: .offered, oauth: .brokered)
         try await CapabilityScenario.run(configuration: configuration) { scenario in
-            // Arrange
             let ada = StandInAccount.named("ada-\(scenario.server.tenant.naming.tag)")
             let refusing = try await google.answerAuthorize(on: "refusing-\(scenario.server.tenant.naming.tag)", with: error)
             let sheet = TestSheet()
@@ -81,7 +77,6 @@ struct BrowserSignInAnswersCapabilityTests {
             let flow = try await app.continueToMethods()
             let mark = try await app.listener.logMark()
 
-            // Act
             try await app.pressOAuth(on: flow, sheet: sheet)
             let address = try sheet.openAddress()
             let callback = try await StandInBrowser().run(address, choosing: .account(ada)).callback()
@@ -91,7 +86,6 @@ struct BrowserSignInAnswersCapabilityTests {
             let lines = Self.noticeLines(of: await app.drawnPage(of: flow))
             let finishing = try await app.listener.log(since: mark).filter { $0.path.hasSuffix("/token") || $0.path == Self.whoamiPath }
 
-            // Assert
             #expect(address.absoluteString.hasPrefix(refusing.absoluteString))
             #expect(Self.query("error", of: callback) == error)
             #expect(Self.query("state", of: callback) == Self.query("state", of: address))
@@ -110,19 +104,16 @@ struct BrowserSignInAnswersCapabilityTests {
         let google = try await StandInIdentityProvider.shared()
         let configuration = try await google.configuration(providers: [.google], password: .offered, oauth: .brokered)
         try await CapabilityScenario.run(configuration: configuration) { scenario in
-            // Arrange
             let sheet = TestSheet()
             let app = try await scenario.launchApp(sheet: sheet)
             _ = try await app.listener.addRule(
                 .exactPath("/_matrix/client/versions", method: .get), .rewrite([.set(path: "versions", value: ["v1.12", "v1.13", "v1.14"])]))
             let flow = try await app.continueToMethods()
 
-            // Act
             try await app.pressOAuth(on: flow, sheet: sheet)
             let scope = Self.query("scope", of: try sheet.openAddress())?.split(separator: " ").map(String.init) ?? []
             await app.act { sheet.close() }
 
-            // Assert
             #expect(scope.contains("urn:matrix:org.matrix.msc2967.client:api:*"))
             #expect(scope.filter { $0.hasPrefix("urn:matrix:org.matrix.msc2967.client:device:") }.count == 1)
             #expect(!scope.contains { $0.hasPrefix("urn:matrix:client:") })

@@ -24,14 +24,12 @@ struct ReconcilerBacklogTests {
     /// the scan held one page of rows at most and none afterwards.
     @Test(arguments: [300, 600])
     func backlogIsAddedOnceEachInPassesOfSixtyFourHoldingOnePageOfRows(backlog: Int) async throws {
-        // Arrange
         let census = ResourceCensus.standalone()
         let fixture = try await PosterFixture.make(census: census)
         try await fixture.createRoom(Self.room, members: [Self.bob])
         try await fixture.sync(Self.room, (0..<backlog).map { .text("$b\($0)", from: Self.bob, "message \($0)") })
         try await fixture.reconciler.prepare()
 
-        // Act
         var added: [Int] = []
         while true {
             let outcome = try await fixture.reconciler.pass()
@@ -42,7 +40,6 @@ struct ReconcilerBacklogTests {
         }
         let center = try fixture.center.state()
 
-        // Assert
         let full = backlog / ReconcilerPlan.addLimit
         #expect(added == Array(repeating: ReconcilerPlan.addLimit, count: full) + [backlog - full * ReconcilerPlan.addLimit])
         #expect(center.adds.count == backlog)

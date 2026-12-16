@@ -20,7 +20,6 @@ struct ReadMessagesToolTests {
     /// never the separated room's message labelled as the plain room.
     @Test func readMessagesPagesBackWithoutGapsOrRepeats() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let world = kit.world
             let bodies = (1...4).map { kit.rig.tenant.name("Message \($0)") }
             var sent: [EventId] = []
@@ -37,7 +36,6 @@ struct ReadMessagesToolTests {
             let client = try await kit.client(.read)
             let plain = JSONValue.string(world.plainRoom.rawValue)
 
-            // Act
             let latest = try await client.callTool("read_messages", arguments: ["conversation": plain, "limit": 2]).member("structured")
             let cursor = try latest.decode(String.self, at: "older_cursor")
             let older = try await client.callTool("read_messages", arguments: ["conversation": plain, "limit": 1, "before": .string(cursor)])
@@ -52,7 +50,6 @@ struct ReadMessagesToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             let page = try latest.member("messages").elements()
             #expect(try page.map { try $0.decode(EventId.self, at: "id") } == Array(sent.suffix(2)))
             #expect(try page.map { try $0.decode(String.self, at: "text") } == Array(bodies.suffix(2)))

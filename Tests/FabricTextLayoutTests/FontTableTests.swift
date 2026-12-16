@@ -15,14 +15,12 @@ struct FontTableTests {
     /// made once, used by every thread. The second half counts on a table of its own, since the process's table also
     /// serves the tests running beside this one.
     @Test func aFaceAndSizeIsMadeOnceAndSharedByEveryThread() {
-        // Arrange
         let size = CGFloat(31.25)
         let fonts = Mutex<[ObjectIdentifier]>([])
         let table = FontTable()
         let makes = Mutex(0)
         let kept = Mutex<[ObjectIdentifier]>([])
 
-        // Act
         DispatchQueue.concurrentPerform(iterations: 8) { _ in
             let font = Typeface.font(weight: .heavy, slant: .upright, size: size)
             fonts.withLock { $0.append(ObjectIdentifier(font)) }
@@ -36,7 +34,6 @@ struct FontTableTests {
         let ownAgain = table.font(.lato(.heavy, size: size)) { CTFontCreateCopyWithAttributes(again, size, nil, nil) }
         let counts = table.counts
 
-        // Assert
         #expect(fonts.withLock { $0.count } == 8)
         #expect(fonts.withLock { $0.allSatisfy { $0 == ObjectIdentifier(again) } })
         #expect(makes.withLock { $0 } == 1)
@@ -49,18 +46,15 @@ struct FontTableTests {
     /// metrics and glyph advances as `CTFontCreateWithName` gives, so nothing a person sees changes.
     @Test(arguments: LatoFace.allCases)
     func everyLatoFaceIsMadeFromItsFileAsTheNameWouldFindIt(face: LatoFace) throws {
-        // Arrange
         try #require(Typeface.registration.faces.contains(face), "\(Typeface.registration)")
         Self.makeTheSystemFaces()
         let (weight, slant) = Self.weightAndSlant(of: face)
         let named = CTFontCreateWithName(face.postScriptName as CFString, 17.5, nil)
         let before = Typeface.fontCounts
 
-        // Act
         let made = Typeface.font(weight: weight, slant: slant, size: 17.5)
         let counts = Typeface.fontCounts.since(before)
 
-        // Assert
         #expect(CTFontCopyPostScriptName(made) as String == face.postScriptName)
         #expect(CTFontGetAscent(made) == CTFontGetAscent(named))
         #expect(CTFontGetDescent(made) == CTFontGetDescent(named))
@@ -75,16 +69,13 @@ struct FontTableTests {
     /// The code face and the emoji face are made at most once each in the process; every other size is a copy of that
     /// font, so asking for new sizes finds nothing by name.
     @Test func theSystemFacesAreFoundByNameOnceAndCopiedForOtherSizes() {
-        // Arrange
         Self.makeTheSystemFaces()
         let before = Typeface.fontCounts
 
-        // Act
         let code = [12.5, 14.5, 19.5].map { Typeface.monospaced(size: CGFloat($0)) }
         let emoji = [12.5, 14.5, 19.5].map { Typeface.emoji(size: CGFloat($0)) }
         let counts = Typeface.fontCounts.since(before)
 
-        // Assert
         #expect(code.map { CTFontCopyPostScriptName($0) as String } == Array(repeating: Typeface.monospacedName, count: 3))
         #expect(emoji.map { CTFontCopyPostScriptName($0) as String } == Array(repeating: Typeface.emojiName, count: 3))
         #expect(code.map { CTFontGetSize($0) } == [12.5, 14.5, 19.5])

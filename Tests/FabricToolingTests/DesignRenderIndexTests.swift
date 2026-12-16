@@ -39,16 +39,13 @@ struct DesignRenderIndexTests {
     /// window and docked bar, sheets and alerts, hover bar and message menu, emoji picker, the narrowest list pane and
     /// long names).
     @Test func reviewListNamesShardedSuitesAndEveryReviewScreen() throws {
-        // Arrange
         let text = try String(contentsOf: Tooling.script("design-review-renders.txt"), encoding: .utf8)
         let lines = text.split(separator: "\n").filter { !$0.hasPrefix("#") && !$0.isEmpty }.map { $0.split(separator: " ", maxSplits: 2).map(String.init) }
 
-        // Act
         let suites = lines.filter { $0.first == "suite" }.map { $0[1] }
         let screens = lines.filter { $0.first == "screen" }.map { $0.count > 2 ? $0[2] : "" }
         let sharded = Set(try DesignShards.read().flatMap(\.suites))
 
-        // Assert
         #expect(suites.allSatisfy(sharded.contains), "\(suites.filter { !sharded.contains($0) })")
         let wanted = [
             "smallest", "default", "large", "thread", "search", "details", "members", "profile", "Settings", "call window", "docked call bar", "sheet",
@@ -63,7 +60,6 @@ struct DesignRenderIndexTests {
     /// picture without a sidecar taking its state's one appearance), and passes when every review screen has a light and a dark
     /// picture; with a screen's dark picture taken out, it fails and names that screen and the appearance it lacks.
     @Test func indexListsEachPictureAndFailsOnAScreenWithoutDark() async throws {
-        // Arrange
         let run = try Tooling.makeScratchDirectory().appending(path: "run", directoryHint: .isDirectory)
         try Self.picture(run.appending(path: "s4/narrowest.light.standard.760x480.png"), width: 1520, height: 960, sidecar: Self.key("narrowest", "light", 760, 480))
         try Self.picture(run.appending(path: "s4/narrowest.dark.standard.760x480.png"), width: 1520, height: 960, sidecar: Self.key("narrowest", "dark", 760, 480))
@@ -73,13 +69,11 @@ struct DesignRenderIndexTests {
         let screens = run.deletingLastPathComponent().appending(path: "screens.txt")
         try Data("suite SidebarRenders\nscreen s4/narrowest.* The narrowest list pane\n".utf8).write(to: screens)
 
-        // Act
         let passed = try await Self.index([run.path(percentEncoded: false), "--screens", screens.path(percentEncoded: false)])
         let index = try String(contentsOf: run.appending(path: "index.md"), encoding: .utf8)
         try FileManager.default.removeItem(at: run.appending(path: "s4/narrowest.dark.standard.760x480.png"))
         let failed = try await Self.index([run.path(percentEncoded: false), "--screens", screens.path(percentEncoded: false)])
 
-        // Assert
         #expect(passed.status == 0, "\(passed.standardError)")
         #expect(index.contains("| [s4/narrowest.dark.standard.760x480.png](s4/narrowest.dark.standard.760x480.png) | The narrowest list pane | narrowest | render | 760 x 480 pt, 1520 x 960 px | dark |"), "\(index)")
         #expect(index.contains("| [s4/other.png](s4/other.png) | s4 | other | render | 4000 x 1800 px | light |"), "\(index)")
@@ -92,7 +86,6 @@ struct DesignRenderIndexTests {
 
     /// The folder's name for a commit is its short hash, with `-modified` when tracked files differ from it.
     @Test func runNameIsTheShortHashAndSaysWhenTheTreeDiffers() async throws {
-        // Arrange
         let repository = try Tooling.makeScratchDirectory().appending(path: "repo", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: repository, withIntermediateDirectories: true)
         let git = URL(filePath: "/usr/bin/git")
@@ -105,13 +98,11 @@ struct DesignRenderIndexTests {
         }
         let short = try await Tooling.run(git, arguments: ["-C", path, "rev-parse", "--short", "HEAD"]).standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        // Act
         let clean = try await Self.index(["--run-name", path])
         try Data("a\n".utf8).write(to: repository.appending(path: "file"))
         _ = try await Tooling.run(git, arguments: ["-C", path, "add", "file"])
         let modified = try await Self.index(["--run-name", path])
 
-        // Assert
         #expect(clean.standardOutput == "\(short)\n", "\(clean.standardError)")
         #expect(modified.standardOutput == "\(short)-modified\n", "\(modified.standardError)")
     }
@@ -119,15 +110,12 @@ struct DesignRenderIndexTests {
     /// `design` runs exactly the shards `--shard` names, each in its own call in the file's order, however many are
     /// named; `cost design` refuses two, and `--keep-renders` is refused outside `design`.
     @Test func designRunsEveryShardNamedAndKeepRendersIsDesignOnly() async throws {
-        // Arrange
         let order = try DesignShards.read().map(\.name)
 
-        // Act
         let two = try await RunnerCalls.printed("design", options: ["--shard", "scene", "--shard", "harness", "--keep-renders"])
         let cost = try await Tooling.run(Tooling.script("test.sh"), arguments: ["cost", "design", "--shard", "scene", "--shard", "harness", "--print-calls"])
         let unit = try await Tooling.run(Tooling.script("test.sh"), arguments: ["unit", "--keep-renders", "--print-calls"])
 
-        // Assert
         #expect(two.map(\.label) == order.filter { ["scene", "harness"].contains($0) }.map { "design-\($0)" })
         #expect(cost.status != 0 && cost.standardError.contains("measures one shard"), "\(cost.standardError)")
         #expect(unit.status != 0 && unit.standardError.contains("--keep-renders is an option of `design` only"), "\(unit.standardError)")

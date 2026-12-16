@@ -11,7 +11,6 @@ struct IdentityManifestTests {
     /// identity endpoint type with the spec's method and full path, named `identity.<operationId>`; none of them is a
     /// Client-Server endpoint, and the manifest's `identityOperations` records the same metadata as the types.
     @Test func identityManifestMatchesSpecOperations() throws {
-        // Arrange
         let output = try SpecFixtures.runPython(Self.operationLister, arguments: [try SpecFixtures.specDirectory().path(percentEncoded: false)])
         #expect(output.status == 0, "\(output.standardError)")
         let spec = try JSONDocument.parse(output.standardOutput).root.elements().map { entry in
@@ -26,7 +25,6 @@ struct IdentityManifestTests {
                 rateClass: try entry.decode(String.self, at: "rateClass"), auth: try entry.decode(String.self, at: "auth"))
         }
 
-        // Act
         let generated = EndpointCatalog.identityEndpoints.map { endpoint in
             Line(operationId: endpoint.operation.rawValue, method: endpoint.method.rawValue, path: endpoint.base.prefix + endpoint.pathTemplate)
         }
@@ -37,7 +35,6 @@ struct IdentityManifestTests {
         }
         let clientServerNames = Set(EndpointCatalog.specEndpoints.map { $0.operation })
 
-        // Assert
         #expect(spec.count == 23)
         #expect(generated.sorted { $0.operationId < $1.operationId } == spec.sorted { $0.operationId < $1.operationId })
         #expect(metadata.sorted { $0.operationId < $1.operationId } == manifest.sorted { $0.operationId < $1.operationId })
@@ -51,7 +48,6 @@ struct IdentityManifestTests {
     /// homeserver's; the ones without `security` send none; the only bodiless write is `POST /account/logout`
     /// (identity-service-api.md:41-45).
     @Test func identityAuthenticatedOperationsRequireTheIdentityToken() throws {
-        // Arrange
         let output = try SpecFixtures.runPython(Self.securityLister, arguments: [try SpecFixtures.specDirectory().path(percentEncoded: false)])
         #expect(output.status == 0, "\(output.standardError)")
         let secured = Dictionary(
@@ -59,14 +55,12 @@ struct IdentityManifestTests {
                 (member.key.rawValue, try member.value.bool())
             })
 
-        // Act
         let requirements = Dictionary(
             uniqueKeysWithValues: EndpointCatalog.identityEndpoints.map { ($0.operation.rawValue, $0.auth) })
         let bodiless = EndpointCatalog.identityEndpoints
             .filter { ($0.method == .post || $0.method == .put) && $0.operation.models.bodyKind == .none }
             .map { $0.operation }
 
-        // Assert
         #expect(secured.count == 23)
         for (operation, hasToken) in secured {
             #expect(requirements["identity." + operation] == (hasToken ? .identityToken : AuthRequirement.none), "\(operation)")

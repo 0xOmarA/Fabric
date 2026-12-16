@@ -25,7 +25,6 @@ struct AccountFeedRelayTests {
     /// store with the version the UI feed last carried (the owner's relayed record), not with a version read after the
     /// owner relay ended, so it publishes the agent's commit before the watcher runs.
     @Test func agentCommitDuringTheHandoverReachesTheUIFeed() async throws {
-        // Arrange
         let rig = try await RelayRig.make()
         let lease = try await FileLeaseAcquirer(modules: try AccountComposition.accountModules()).acquire(rig.store, as: .app, wait: .immediate)
         let measure = CensusMeasure.live(CensusName("feed.subscribers"))
@@ -42,7 +41,6 @@ struct AccountFeedRelayTests {
         let owned = try await writer.write(.commandImport(TraceID.random()), context: AppScene.context) { _ throws(StoreFailure) in }
         _ = await rig.waitForRecord(at: owned.record.version)
 
-        // Act
         let stale = rig.feed.latch { $0 == owned.record }
         ownerFeed.publish(owned.record)
         let invalidated = stale.isSet
@@ -61,7 +59,6 @@ struct AccountFeedRelayTests {
         running.cancel()
         await running.value
 
-        // Assert
         #expect(invalidated)
         #expect(forwarded == [owned.record])
         #expect(!carried.contains(.seen(owned.record.version)))
@@ -76,7 +73,6 @@ struct AccountFeedRelayTests {
     /// The agent commits after the surface read the store's version for the window's models and before the relay
     /// starts: the relay's first catch-up compares with the version the models read, so the commit is published.
     @Test func commitBetweenSurfaceOpenAndRelayStartReachesTheUIFeed() async throws {
-        // Arrange
         let rig = try await RelayRig.make()
         let opened = await FeedPosition.current(of: rig.readers)
         try await rig.scene.writeAsOwner(of: rig.account, projections: false) { _ throws(StoreFailure) in }
@@ -84,14 +80,12 @@ struct AccountFeedRelayTests {
         let agentVersion = await FeedPosition.current(of: rig.readers)
         let relay = rig.relay(position: opened)
 
-        // Act
         let running = rig.start(relay)
         await rig.untilWatcherStarted(relay)
         let carried = rig.ui.drain().map { FeedPosition.seen($0.version) }
         running.cancel()
         await running.value
 
-        // Assert
         #expect(opened != agentVersion)
         #expect(carried == [agentVersion])
     }
@@ -99,13 +93,11 @@ struct AccountFeedRelayTests {
     /// While the agent owns, a commit whose signal arrives once the watcher runs is published once, by the watcher and
     /// not as a catch-up, and the relay's position follows it, so the next switch compares with that commit.
     @Test func watcherRecordMovesTheFeedPosition() async throws {
-        // Arrange
         let rig = try await RelayRig.make()
         let relay = rig.relay(position: await FeedPosition.current(of: rig.readers))
         let running = rig.start(relay)
         await rig.untilWatcherStarted(relay)
 
-        // Act
         try await rig.scene.writeAsOwner(of: rig.account, projections: false) { _ throws(StoreFailure) in }
         rig.signals.post(.storeCommitted(rig.account))
         let agentVersion = await FeedPosition.current(of: rig.readers)
@@ -115,7 +107,6 @@ struct AccountFeedRelayTests {
         running.cancel()
         await running.value
 
-        // Assert
         #expect(carried == [agentVersion])
         #expect(position == agentVersion)
         #expect(catchUps == 0)

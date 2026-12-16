@@ -8,7 +8,6 @@ import Testing
 struct SidebarNewAccountGalleryTests {
     @Test(arguments: DesignAppearance.allCases)
     func theEmptyAccountListAndCardShareTheirFirstConversationActions(appearance: DesignAppearance) throws {
-        // Arrange
         var opened: [String] = []
         let actions = [
             StateAction(title: "New Message") { opened.append("new message") },
@@ -17,7 +16,6 @@ struct SidebarNewAccountGalleryTests {
         let list = SidebarNewAccountState.list(actions: actions, appearance: appearance)
         let card = SidebarNewAccountState.card(actions: actions, appearance: appearance)
 
-        // Act
         for view in [list, card] as [NSView] {
             view.appearance = NSAppearance(named: appearance.name)
             view.layoutSubtreeIfNeeded()
@@ -29,7 +27,6 @@ struct SidebarNewAccountGalleryTests {
         let listFont = listTitle.attributedStringValue.displayRuns.first?.font
         let bodyFont = body.attributedStringValue.displayRuns.first?.font
 
-        // Assert
         #expect(list.symbol == .bubbleLeftAndBubbleRight)
         #expect(illustration.image?.size == FabricSymbol.image(SymbolUse(.bubbleLeftAndBubbleRight, 28))?.size)
         #expect(listTitle.stringValue == "No Conversations")

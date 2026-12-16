@@ -20,7 +20,6 @@ struct LaggingMemberReadTests {
     /// A loading planned at `s1`; the delta to `s2` carries the guest's join only in its timeline; the answer, which lacks
     /// the guest, is not written and the loading plans again, now at `s2`, and that read completes the list.
     @Test func aLoadingPlannedBeforeALaggingJoinPlansAgainAtTheNewPosition() async throws {
-        // Arrange
         let synced = try await LoadMembersTests.synced(members: 8)
         let kind = synced.kind(limits: .standard)
         let early = try await synced.planned(by: kind)
@@ -28,7 +27,6 @@ struct LaggingMemberReadTests {
         _ = try await kind.runRemote(.fetchMembers, early, trace: TraceID.random())
         let earlyAnswer = try await synced.recorded(.spilled, early, by: kind)
 
-        // Act
         let refused = try await synced.runLocal(.applyMembers, earlyAnswer, by: kind)
         let refusedCoverage = try await synced.coverage()
         let refusedMembers = try await synced.memberCount()
@@ -38,7 +36,6 @@ struct LaggingMemberReadTests {
         let applied = try await synced.runLocal(.applyMembers, lateAnswer, by: kind)
         let appliedCoverage = try await synced.coverage()
 
-        // Assert
         guard case .next(.plan, let replanned) = refused, case .next(.discardSpill, _) = applied else {
             Issue.record("the answers went elsewhere: \(refused), \(applied)")
             return
@@ -54,7 +51,6 @@ struct LaggingMemberReadTests {
     /// at `s2` for a message from a member the skeleton did not carry; the delta to `s3` carries the guest's join only in
     /// its timeline; the answer is not written and the resolution plans again, and its next read completes the list.
     @Test func aSenderResolutionPlannedBeforeALaggingJoinPlansAgain() async throws {
-        // Arrange
         let synced = try await LoadMembersTests.synced(members: 8)
         let room = try RoomId(LoadMembersTests.room)
         let message = SyntheticSync.message("$from_m3", sender: "@m3:example.org", body: "hi")
@@ -67,7 +63,6 @@ struct LaggingMemberReadTests {
         try await Self.streamGuestJoinOnlyInTheTimeline(synced.local, since: "s2", next: "s3")
         let earlyAnswer = try await kind.runRemote(.fetchMembers, early, trace: TraceID.random())
 
-        // Act
         let refused = try await SchemaFixture.write(synced.local.writer) { txn throws(StoreFailure) in
             try kind.record(.fetchMembers, earlyAnswer, early, in: &txn)
         }
@@ -77,7 +72,6 @@ struct LaggingMemberReadTests {
         _ = try await SchemaFixture.write(synced.local.writer) { txn throws(StoreFailure) in try kind.record(.fetchMembers, lateAnswer, late, in: &txn) }
         let appliedCoverage = try await synced.coverage()
 
-        // Assert
         guard case .next(.plan, let replanned) = refused else {
             Issue.record("the answer went elsewhere: \(refused)")
             return

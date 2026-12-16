@@ -26,13 +26,10 @@ struct SharingPolicyChangeTests {
 
     /// The account default shares with a member's unsigned device.
     @Test func theAccountDefaultSharesWithDevicesTheirOwnerDidNotCrossSign() async throws {
-        // Arrange
         let unit = try await Self.unit()
 
-        // Act
         let preparation = try await unit.prepare(Self.room, send: IntentID.random())
 
-        // Assert
         guard case .ready(let session, _, let outcome) = preparation else {
             Issue.record("the preparation was not ready: \(preparation)")
             return
@@ -45,18 +42,15 @@ struct SharingPolicyChangeTests {
     /// withheld under the strict choice gets its share from the first index it was refused (one message was sent before), so it
     /// reads the earlier message too (EI 1.18's catch-up).
     @Test func looseningThePolicySharesFromTheFirstIndexRefused() async throws {
-        // Arrange
         let unit = try await Self.unit()
         let inbox = try await PolicyInbox.open(unit)
         try await inbox.set(.account(.crossSignedOnly))
         let first = try await unit.preparedSession(Self.room, send: IntentID.random())
         _ = try await unit.encrypt(try .text("before"), in: Self.room, with: first)
 
-        // Act
         try await inbox.set(.account(.crossSignedOrIdentityless))
         let preparation = try await unit.prepare(Self.room, send: IntentID.random())
 
-        // Assert
         guard case .ready(let session, _, let outcome) = preparation else {
             Issue.record("the preparation was not ready: \(preparation)")
             return
@@ -69,18 +63,15 @@ struct SharingPolicyChangeTests {
     /// Tightening the account's policy rotates a session whose key a device that no longer qualifies may hold: the next
     /// send uses a new session, withheld from that device with `m.unverified`.
     @Test func tighteningThePolicyRotatesTheSession() async throws {
-        // Arrange
         let unit = try await Self.unit()
         let inbox = try await PolicyInbox.open(unit)
         try await inbox.set(.account(.crossSignedOrIdentityless))
         let first = try await unit.preparedSession(Self.room, send: IntentID.random())
         let shared = try await PolicyShares.row(of: Self.phone, in: first, unit: unit)
 
-        // Act
         try await inbox.set(.account(.crossSignedOnly))
         let preparation = try await unit.prepare(Self.room, send: IntentID.random())
 
-        // Assert
         guard case .ready(let second, _, let outcome) = preparation else {
             Issue.record("the preparation was not ready: \(preparation)")
             return
@@ -94,20 +85,17 @@ struct SharingPolicyChangeTests {
     /// A room's override beats the account's choice in that room only, and clearing it (the details' "Use Default")
     /// returns the room to the account's choice, which rotates away from the device the override let in.
     @Test func roomOverrideBeatsTheAccountSetting() async throws {
-        // Arrange
         let unit = try await Self.unit()
         unit.facts.set(room: Self.other, encryption: .encrypted(.megolm, downgrade: .none), joined: [unit.user, Self.bob])
         let inbox = try await PolicyInbox.open(unit)
         try await inbox.set(.account(.crossSignedOnly))
 
-        // Act
         try await inbox.set(.roomOverride(Self.room, .crossSignedOrIdentityless))
         let overridden = try await unit.prepare(Self.room, send: IntentID.random())
         let elsewhere = try await unit.prepare(Self.other, send: IntentID.random())
         try await inbox.set(.clearRoomOverride(Self.room))
         let cleared = try await unit.prepare(Self.room, send: IntentID.random())
 
-        // Assert
         let withheld = PolicyOutcome.withheldFrom([WithheldDevice(user: Self.bob, target: .device(Self.phone), code: .unverified)])
         guard case .ready(let first, _, let overriddenOutcome) = overridden, case .ready(_, _, let elsewhereOutcome) = elsewhere,
             case .ready(let after, _, let clearedOutcome) = cleared

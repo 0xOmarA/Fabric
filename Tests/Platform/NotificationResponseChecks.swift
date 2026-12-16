@@ -32,7 +32,6 @@ extension PlatformChecks {
         /// posted by each role. Records which process received each response, whether the UI role was frontmost
         /// afterwards, and the most Dock tiles and app-switcher entries of the bundle while any activator ran.
         @Test(.showsSystemNotificationUI, .registersABackgroundItem, .takesFocus) func responsesWithBothRolesRunningReachARole() async throws {
-            // Arrange
             let facts = try FactRecord("PN-M1")
             let roles = try await bundle.startBothRoles()
             try facts.note("interfacePid", roles.interface.pid)
@@ -41,7 +40,6 @@ extension PlatformChecks {
                 [ProbeRole.agent, .app].map { TrialPlan(gesture: gesture, poster: $0) }
             }
 
-            // Act
             let observations = try await trials.sequentialMap { plan throws(PlatformCheckError) in
                 try facts.append(
                     "observations",
@@ -52,7 +50,6 @@ extension PlatformChecks {
             }
             try facts.finish()
 
-            // Assert
             #expect(observations.allSatisfy { $0.receiver == .runningInterface || $0.receiver == .headless })
             #expect(observations.filter { $0.gesture == .reply }.allSatisfy { $0.responseKind == "textReply" })
             #expect(observations.filter { $0.gesture == .markAsRead }.allSatisfy { $0.actionIdentifier == "markRead" })
@@ -63,13 +60,11 @@ extension PlatformChecks {
         /// the headless role received it (and relayed a fresh UI-role launch) or macOS launched the UI role itself, and
         /// whether that UI role came to the front.
         @Test(.showsSystemNotificationUI, .registersABackgroundItem, .takesFocus) func clickWithOnlyTheHeadlessRoleRunningStartsTheInterface() async throws {
-            // Arrange
             let facts = try FactRecord("PN-M2")
             let roles = try await bundle.startBothRoles()
             _ = try await bundle.perform("quit", on: .app)
             _ = await Processes.awaitExit(of: roles.interface.pid, within: .seconds(10))
 
-            // Act
             let click = try await facts.note(
                 "observation",
                 ResponseTrial.run(
@@ -84,7 +79,6 @@ extension PlatformChecks {
             try facts.note("interfaceFrontmost", front?.pid == opened.pid ? Frontmost.frontmost : .notFrontmost)
             try facts.finish()
 
-            // Assert
             #expect(click.receiver == .headless || click.receiver == .newInterface)
             #expect(opened.values["policy"] == "regular")
             #expect(Processes.isAlive(roles.agent.pid))
@@ -107,11 +101,9 @@ extension PlatformChecks {
         /// PN-M4: a Reply typed through the notification's own field is recorded as a text reply both with the UI role
         /// running (as in PN-M1) and with only the headless role running.
         @Test(.showsSystemNotificationUI, .registersABackgroundItem, .takesFocus) func replyIsRecordedInEitherRouting() async throws {
-            // Arrange
             let facts = try FactRecord("PN-M4")
             let roles = try await bundle.startBothRoles()
 
-            // Act
             let withInterface = try await facts.note(
                 "withInterface",
                 ResponseTrial.run(
@@ -127,7 +119,6 @@ extension PlatformChecks {
                     bundle: bundle, driver: driver))
             try facts.finish()
 
-            // Assert
             #expect(withInterface.responseKind == "textReply")
             #expect(headlessOnly.responseKind == "textReply")
             #expect(withInterface.actionIdentifier == "reply")

@@ -18,20 +18,17 @@ struct RegistryHomeserversTests {
     /// An account the registry does not hold is not registered while the registry reads, and unreadable, not
     /// unregistered, while its account table cannot be read.
     @Test func unreadableRegistryIsNotTakenForAnAccountThatIsGone() async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "homeservers"))
         let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordedSignals())
         let endpoints = RegistryHomeservers(registry: registry)
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
 
-        // Act
         let readable = await endpoints.homeserver(of: account)
         try UnreadableRegistry.make(under: paths)
         let unreadable = await endpoints.homeserver(of: account)
         try UnreadableRegistry.restore(under: paths)
         let restored = await endpoints.homeserver(of: account)
 
-        // Assert
         #expect(readable == .notRegistered)
         #expect(unreadable == .unreadable)
         #expect(restored == .notRegistered)

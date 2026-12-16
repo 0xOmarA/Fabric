@@ -9,15 +9,12 @@ import Testing
 struct DefaultAvatarOffMainTests {
     /// Fails if drawing a default avatar's image on a background thread stops the process or draws nothing.
     @Test func aDefaultAvatarDrawsOffTheMainThread() async throws {
-        // Arrange
         let image = DefaultAvatarRenderer.image(DefaultAvatarPalette.pairs[6], side: 36)
 
-        // Act
         let drawn = await Task.detached {
             (image.tiffRepresentation?.count ?? 0) > 0
         }.value
 
-        // Assert
         #expect(drawn)
     }
 }

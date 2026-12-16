@@ -15,12 +15,10 @@ struct ThemeStoreTests {
     /// A theme kept and chosen by one launch is read by the next, in the order the themes were brought in; removing the
     /// chosen theme leaves Aubergine chosen; choosing Aubergine forgets the choice and keeps the themes.
     @Test func themesAndTheChoiceSurviveReopeningAndRemoval() async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "ui-themes"))
         let writing = try await UIStateFile.open(paths)
         let store = ThemeStore(database: writing.database)
 
-        // Act
         let first = try await store.add(file: "first file")
         let second = try await store.add(file: "second file", choosing: true)
         let reopened = try await ThemeStore(database: UIStateFile.open(paths).database).contents()
@@ -30,7 +28,6 @@ struct ThemeStoreTests {
         try await store.remove(first)
         let afterRemoval = try await store.contents()
 
-        // Assert
         #expect(reopened == StoredThemes(themes: [StoredTheme(id: first, file: "first file"), StoredTheme(id: second, file: "second file")], chosen: second))
         #expect(builtIn.chosen == nil && builtIn.themes.count == 2)
         #expect(afterRemoval == StoredThemes(themes: [StoredTheme(id: second, file: "second file")], chosen: nil))
@@ -39,7 +36,6 @@ struct ThemeStoreTests {
     /// A closed catalogue retains the running colours and choice, and reading again restores the catalogue.
     @MainActor
     @Test func anUnreadCatalogueKeepsTheRunningThemeAndLastChoice() async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "theme-catalogue-read"))
         let database = try await UIStateFile.open(paths).database
         let store = ThemeStore(database: database)
@@ -53,7 +49,6 @@ struct ThemeStoreTests {
         let chosenTheme = running.theme
         let chosenListings = app.model.listings
 
-        // Act
         await database.close()
         await app.open(store)
         await fresh.open(store)
@@ -69,7 +64,6 @@ struct ThemeStoreTests {
         _ = await tasks.settled()
         await reopened.close()
 
-        // Assert
         #expect(chosenListings.map(\.id) == [id] && chosenTheme != .aubergine)
         #expect(unavailable == .unreadable)
         #expect(retained.0 == chosenTheme && retained.1 == id && retained.2 == chosenListings)
@@ -82,7 +76,6 @@ struct ThemeStoreTests {
     /// A `ui.sqlite` written before the themes module (drafts and selection only) opens as it was, not recreated: its
     /// selection is kept, it lists no theme and Aubergine is chosen, and a theme kept in it is read after reopening.
     @Test func aFileFromBeforeThemesGainsTheModuleAndKeepsItsSelection() async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "ui-before-themes"))
         let account = try AccountKey("ffeeddccbbaa99887766554433221100")
         let room = try RoomId("!kept:fabric.test")
@@ -93,7 +86,6 @@ struct ThemeStoreTests {
         }
         try await SelectionStore(database: old).select(room, of: account)
 
-        // Act
         let upgraded = try await UIStateFile.open(paths)
         let selection = try await SelectionStore(database: upgraded.database).selection()
         let themes = try await ThemeStore(database: upgraded.database).contents()
@@ -101,7 +93,6 @@ struct ThemeStoreTests {
         try await ThemeStore(database: upgraded.database).choose(id)
         let reopened = try await ThemeStore(database: UIStateFile.open(paths).database).contents()
 
-        // Assert
         #expect(upgraded.opening == .opened)
         #expect(selection == .room(account, room))
         #expect(themes == .none)

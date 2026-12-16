@@ -16,7 +16,6 @@ struct UnreadableCountsTests {
     /// Five unreadable events, one of each relation (none, a thread reply, a reaction, an edit, a reference), are
     /// counted once each by relation, and the summary's public line names the counts.
     @Test func unreadableEventsAreCountedByTheirRelation() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make()
         let bob = try UserId("@bob:fabric.test")
         var session = try Megolm.newOutbound()
@@ -34,10 +33,8 @@ struct UnreadableCountsTests {
                 content: EncryptedEventContent(payload: ref.content.payload, relatesTo: relation))
         }
 
-        // Act
         let summary = try await unit.decrypt(refs)
 
-        // Assert
         #expect(summary.undecryptableRelations == [.none: 1, .thread: 1, .reaction: 1, .edit: 1, .reference: 1])
         #expect(summary.description.hasSuffix("by relation [edit: 1, none: 1, reaction: 1, reference: 1, thread: 1]"), "\(summary.description)")
     }
@@ -45,7 +42,6 @@ struct UnreadableCountsTests {
     /// Two messages wait for one session; DC no longer holds the second when the key arrives. The first decrypts, and the
     /// second, which the held key should have opened, is counted as not applied.
     @Test func aWaitingEventTheArrivedKeyDidNotOpenIsCounted() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make()
         let bob = try UserId("@bob:fabric.test")
         let initial = try Megolm.newOutbound()
@@ -54,10 +50,8 @@ struct UnreadableCountsTests {
         _ = try await unit.decrypt(refs)
         unit.events.remove(refs[1].nid)
 
-        // Act
         let delivery = try await unit.deliver(initial, creator: try UnitCreator.of(bob), provenance: .backup(try BackupVersion("1")))
 
-        // Assert
         #expect(delivery.lateKeys.decrypted == 1)
         #expect(delivery.lateKeys.unapplied == 1, "\(delivery.lateKeys)")
     }

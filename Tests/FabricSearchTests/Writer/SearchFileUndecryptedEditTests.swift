@@ -32,7 +32,6 @@ struct SearchFileUndecryptedEditTests {
     /// edited; from the decrypting step on only the edited words do. Fails if the old tokens survive the decryption,
     /// or if the undecryptable edit makes the message unfindable.
     @Test func editArrivesUndecryptableThenDecrypts() async throws {
-        // Arrange
         let harness = try await SearchFileHarness.make()
         try await harness.receive([Self.original], in: Self.room)
         try await harness.store.edit(Self.original, with: Self.edit, in: Self.room)
@@ -40,11 +39,9 @@ struct SearchFileUndecryptedEditTests {
         let waiting = try #require(try await harness.record(Self.original))
         let foundWhileWaiting = try await harness.events(withWord: "tuesday")
 
-        // Act
         try await harness.decryptEdit(Self.edit, of: Self.original, in: Self.room, payload: Self.payload)
         try await harness.drain()
 
-        // Assert
         #expect(waiting.text == "meeting on tuesday")
         #expect(waiting.kinds.contains(.edited))
         #expect(foundWhileWaiting == [Self.original.id.rawValue])
@@ -59,15 +56,12 @@ struct SearchFileUndecryptedEditTests {
     /// The edit's key arrives before the edit: the edit is readable when it is stored, and the step that stores it
     /// replaces the original's words. Fails if the old tokens survive the edit.
     @Test func keyForTheEditArrivesFirst() async throws {
-        // Arrange
         let harness = try await SearchFileHarness.make()
         try await harness.receive([Self.original], in: Self.room)
 
-        // Act
         try await harness.storeDecryptedEdit(Self.edit, of: Self.original, in: Self.room, payload: Self.payload)
         try await harness.drain()
 
-        // Assert
         let record = try #require(try await harness.record(Self.original))
         #expect(record.text == "meeting on wednesday")
         #expect(record.kinds.contains(.edited))
@@ -79,7 +73,6 @@ struct SearchFileUndecryptedEditTests {
     /// The original is deleted while its edit waits for a key; the key comes later: neither wording is ever found
     /// again. Fails if the deletion leaves tokens or the late decryption brings the message back.
     @Test func originalDeletedWhileTheEditWaits() async throws {
-        // Arrange
         let harness = try await SearchFileHarness.make()
         try await harness.receive([Self.original], in: Self.room)
         try await harness.store.edit(Self.original, with: Self.edit, in: Self.room)
@@ -87,11 +80,9 @@ struct SearchFileUndecryptedEditTests {
         try await harness.store.redact(Self.original, in: Self.room)
         try await harness.drain()
 
-        // Act
         try await harness.decryptEdit(Self.edit, of: Self.original, in: Self.room, payload: Self.payload)
         try await harness.drain()
 
-        // Assert
         #expect(try await harness.records().isEmpty)
         #expect(try await harness.events(withWord: "tuesday").isEmpty)
         #expect(try await harness.events(withWord: "wednesday").isEmpty)

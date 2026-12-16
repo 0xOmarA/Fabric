@@ -21,18 +21,15 @@ struct FinalPassBoundTests {
     /// pass read the yielding owner's last notification, recorded delivered but not listed yet, as dismissed by the user
     /// and removed it.
     @Test func finalPassWaitsForTheCenterToListItsAdds() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.reconciler.prepare()
         try await fixture.createRoom(Self.room, members: [Self.bob])
         try await fixture.sync(Self.room, [.text("$m1", from: Self.bob, "first")])
 
-        // Act
         await fixture.reconciler.finalPass()
         let waits = await fixture.presenter.listingWaits
         let adds = try fixture.center.state().adds
 
-        // Assert
         #expect(adds.count == 1)
         #expect(waits == [1])
         await fixture.release()
@@ -45,7 +42,6 @@ struct FinalPassBoundTests {
     /// root and the held listing is a tracked wait, which makes quiescence after the advance mean "the last pass has
     /// returned, or is still parked at the hold".
     @Test func finalPassIsCutAtExactlyOneSecondOfManualTime() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.reconciler.prepare()
         try await fixture.createRoom(Self.room, members: [Self.bob])
@@ -60,7 +56,6 @@ struct FinalPassBoundTests {
         await hold.reached()
         await fixture.time.continuous.sleepers(atLeast: 1)
 
-        // Act
         await fixture.time.advance(by: .milliseconds(999))
         let boundsParkedAt999Milliseconds = fixture.time.continuous.sleeperCount
         let returnedAt999Milliseconds = returned.isOpen
@@ -70,7 +65,6 @@ struct FinalPassBoundTests {
         let adds = try fixture.center.state().adds
         let pending = try await fixture.presented().filter { $0.row.state == .pending }
 
-        // Assert
         #expect(boundsParkedAt999Milliseconds == 1)
         #expect(!returnedAt999Milliseconds)
         #expect(boundsParkedAtOneSecond == 0)

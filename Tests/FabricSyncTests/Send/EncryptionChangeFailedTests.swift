@@ -20,18 +20,15 @@ struct EncryptionChangeFailedTests {
     /// and a message queued after the press leaves nothing: it waits for the room's encryption, held by the press, not
     /// behind the failed change.
     @Test func aRefusedTurnOnKeepsTheRoomHeldAndIsFound() async throws {
-        // Arrange
         let harness = try await Self.harness()
         let message = try SendHarness.text("after turning it on")
 
-        // Act
         try await Self.turnOn(harness)
         try await harness.submit(message)
         try await harness.settle()
         let failure = try await Self.failure(harness)
         let row = try await harness.outgoing(message.transaction)
 
-        // Assert
         #expect(failure != nil, "the failed change is found")
         #expect(try await Self.isHeld(harness))
         #expect(harness.server.puts.isEmpty)
@@ -44,17 +41,14 @@ struct EncryptionChangeFailedTests {
 
     /// Try Again sends the change once more and the room stays held; the failure is no longer shown.
     @Test func tryAgainSendsTheChangeAgainAndTheRoomStaysHeld() async throws {
-        // Arrange
         let harness = try await Self.harness()
         try await Self.turnOn(harness)
         try await harness.settle()
 
-        // Act
         try await harness.submit(RetryEncryptionChangeCommand(room: SendHarness.room), lane: .independent)
         try await harness.settle()
         let failure = try await Self.failure(harness)
 
-        // Assert
         #expect(harness.server.stateWrites.map(\.eventType) == ["m.room.encryption"], "the server took only the write Try Again sent")
         #expect(harness.server.requests.filter { $0.hasPrefix("PUT") && $0.contains("/state/m.room.encryption") }.count == 2)
         #expect(failure == nil)
@@ -64,7 +58,6 @@ struct EncryptionChangeFailedTests {
     /// Two rooms whose changes both failed: Keep Unencrypted in one withdraws only that room's change; the other's is
     /// still found and its room still held. Both changes run on no lane, so the room is told apart by the change itself.
     @Test func keepUnencryptedInOneRoomLeavesAnotherRoomsFailedChange() async throws {
-        // Arrange
         let harness = try await Self.harness()
         let other = try RoomId("!other:example.org")
         try Self.refuseTurnOn(in: other, on: harness.server)
@@ -75,14 +68,12 @@ struct EncryptionChangeFailedTests {
         let ownBefore = try await Self.failure(harness)
         let otherBefore = try await harness.read { snapshot throws(StoreFailure) in try FailedEncryptionChange.failure(in: other, in: snapshot) }
 
-        // Act
         try await harness.submit(KeepUnencryptedCommand(room: SendHarness.room), lane: .independent)
         try await harness.settle()
         let otherFailure = try await harness.read { snapshot throws(StoreFailure) in try FailedEncryptionChange.failure(in: other, in: snapshot) }
         let failure = try await Self.failure(harness)
         let held = try await Self.isHeld(harness)
 
-        // Assert
         #expect(ownBefore != nil && otherBefore != nil && ownBefore != otherBefore, "each room finds its own change")
         #expect(otherFailure == otherBefore, "the other room's failed change is still there")
         #expect(failure == nil)
@@ -94,7 +85,6 @@ struct EncryptionChangeFailedTests {
     /// not sent (C54), and leaves nothing either until the person sends the held one (its Send, after the question): then
     /// both go out, in order, unencrypted.
     @Test func keepUnencryptedReleasesTheHoldOnlyForWhatIsSentAfterwards() async throws {
-        // Arrange
         let harness = try await Self.harness()
         let held = try SendHarness.text("held while it failed")
         let later = try SendHarness.text("sent after keeping it unencrypted")
@@ -102,7 +92,6 @@ struct EncryptionChangeFailedTests {
         try await harness.submit(held)
         try await harness.settle()
 
-        // Act
         try await harness.submit(KeepUnencryptedCommand(room: SendHarness.room), lane: .independent)
         try await harness.settle()
         let heldRow = try await harness.outgoing(held.transaction)
@@ -114,7 +103,6 @@ struct EncryptionChangeFailedTests {
         try await harness.submit(RetryOutgoingCommand(room: SendHarness.room, item: held.transaction, unencrypted: true), lane: .independent)
         try await harness.settle()
 
-        // Assert
         #expect(failure == nil)
         #expect(!stillHeld)
         guard case .found(let record) = heldRow else {
@@ -130,7 +118,6 @@ struct EncryptionChangeFailedTests {
     /// A message written after Keep Unencrypted waits behind the held one (C54): its row says it waits behind a message not
     /// sent (`behindNotSent`), never "Sending…", and once the held one is sent both go, in order.
     @Test func aMessageWrittenAfterKeepUnencryptedSaysWhyItWaits() async throws {
-        // Arrange
         let harness = try await Self.harness()
         let held = try SendHarness.text("held while it failed")
         let later = try SendHarness.text("written after keeping it unencrypted")
@@ -140,7 +127,6 @@ struct EncryptionChangeFailedTests {
         try await harness.submit(KeepUnencryptedCommand(room: SendHarness.room), lane: .independent)
         try await harness.settle()
 
-        // Act
         try await harness.submit(later)
         try await harness.settle()
         let waiting = try await harness.repository.items(in: SendHarness.room).first { $0.transaction == later.transaction }
@@ -148,7 +134,6 @@ struct EncryptionChangeFailedTests {
         try await harness.settle()
         let afterSend = try await harness.repository.items(in: SendHarness.room).first { $0.transaction == later.transaction }
 
-        // Assert
         #expect(waiting?.queue == .behindNotSent, "the later message says why it waits: \(String(describing: waiting?.queue))")
         #expect(afterSend?.queue != .behindNotSent)
         #expect(harness.server.puts.map(\.transaction) == [held.transaction, later.transaction])
@@ -158,7 +143,6 @@ struct EncryptionChangeFailedTests {
     /// when the person keeps the room unencrypted: Keep Unencrypted must not end it, since it may already have reached the
     /// server (its request left this Mac); it goes on and is recorded sent.
     @Test func aSendWhoseRequestIsOnItsWayIsNotEndedByKeepUnencrypted() async throws {
-        // Arrange
         let harness = try await Self.harness()
         let invite = SendRoomEventCommand(
             room: SendHarness.room, transaction: .generate(), lane: .call(try CallID("call-1")), eventType: try EventType("m.call.invite"),
@@ -171,7 +155,6 @@ struct EncryptionChangeFailedTests {
         try await Self.turnOn(harness)
         try await run.settle()
 
-        // Act
         try await harness.submit(KeepUnencryptedCommand(room: SendHarness.room), lane: .independent)
         try await run.settle()
         let afterKeep = try await harness.outgoing(invite.transaction)
@@ -180,7 +163,6 @@ struct EncryptionChangeFailedTests {
         await run.stop()
         let ended = try await harness.outgoing(invite.transaction)
 
-        // Assert
         #expect(held == .reached)
         if case .found(let record) = afterKeep {
             #expect(record.phase != .failed(.keptUnencrypted), "a send that may have left was declared not sent")
@@ -198,7 +180,6 @@ struct EncryptionChangeFailedTests {
     /// uploaded twice (the lead's decision of 2026-11-17: the first upload is reused only while the room stays
     /// unencrypted).
     @Test func aFileUploadedBeforeThePressStaysTheOnlyUploadAndGoesOnlyWhenSent() async throws {
-        // Arrange
         let harness = try await Self.harness()
         let file = try SendLimitFailureTests.stage(Data("uploaded before the press".utf8), into: harness.staging)
         let media = try SendLimitFailureTests.media(file)
@@ -217,7 +198,6 @@ struct EncryptionChangeFailedTests {
         }
         let putsWhileHeld = harness.server.puts.count
 
-        // Act
         try await harness.submit(KeepUnencryptedCommand(room: SendHarness.room), lane: .independent)
         try await run.settle()
         let kept = try await harness.outgoing(media.transaction)
@@ -226,7 +206,6 @@ struct EncryptionChangeFailedTests {
         try await run.settle()
         await run.stop()
 
-        // Assert
         #expect(uploading == .reached)
         #expect(putsWhileHeld == 0)
         guard case .found(let record) = kept else {

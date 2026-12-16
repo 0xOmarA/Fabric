@@ -21,7 +21,6 @@ struct LeasePaginationDecryptionTests {
     /// and no key backup exists, so a page that brings Bob's message whose session never arrived records
     /// `keyNotYetReceived` and asks Bob's devices for the key; detached sources answer `unknown` and ask for nothing.
     @Test func aPagedEventWithoutItsKeyIsRecordedNotYetReceivedAndItsKeyRequested() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .app, time: time.timeSource)
         let account = try await unit.signIn()
@@ -39,7 +38,6 @@ struct LeasePaginationDecryptionTests {
         let server = PagedHistoryServer(page: history.page)
         let controller = owner.paginationController(sender: server, time: unit.environment.time)
 
-        // Act
         let result = await controller.paginate(.visibleGap(gap, targetVisibleItems: try VisibleItemTarget(50)))
         let reason = try await history.reason(through: owner)
         let ledger = try await KeyRequestLedger.reading(of: history.session, in: room, through: owner)
@@ -47,7 +45,6 @@ struct LeasePaginationDecryptionTests {
         await runtime.quit(.terminating)
         await running.value
 
-        // Assert
         #expect(pages == 1)
         #expect(result.paged)
         #expect(reason == .askingOtherDevices(.keyNotYetReceived))

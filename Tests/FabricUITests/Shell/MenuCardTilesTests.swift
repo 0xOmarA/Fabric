@@ -45,14 +45,11 @@ struct MenuCardTilesTests {
     /// The heading's row is 44 pt at the card's top, each tile row 56 pt and the separator its 1 pt line, with nothing
     /// above the heading or below the last row; the card is 360 pt wide and its titles start 68 pt in.
     @Test func aMenuOfTilesIsLaidOutAsSlacksCreateMenu() {
-        // Arrange
         let menu = Self.menu()
 
-        // Act
         let rows = MenuCardLayout.rows(of: menu).map(\.frame)
         let view = MenuCardView(menu: menu)
 
-        // Assert
         #expect(rows.map(\.minY) == [0, 44, 100, 156, 212, 213], "\(rows)")
         #expect(rows.map(\.height) == [44, 56, 56, 56, 1, 56], "\(rows)")
         #expect(view.fittingSize == NSSize(width: 360, height: 269), "\(view.fittingSize)")
@@ -63,19 +60,16 @@ struct MenuCardTilesTests {
     /// aubergine), while the next row's tile keeps its grey; a plain row has no circle until it is lit, then one in the
     /// titles' ink.
     @Test func aLitRowTradesItsTilesColoursUnderTheWash() throws {
-        // Arrange
         let view = MenuCardView(menu: Self.menu())
         view.frame = CGRect(origin: .zero, size: view.fittingSize)
         view.appearance = NSAppearance(named: .darkAqua)
         let fill = FabricColor.resolved(.menuCardFill, in: .dark)
 
-        // Act
         view.highlight(1, opening: false)
         let message = try PixelGrid(GalleryRenderer.bitmap(of: view))
         view.highlight(5, opening: false)
         let browse = try PixelGrid(GalleryRenderer.bitmap(of: view))
 
-        // Assert
         let washed = FabricColor.resolved(.createMenuWash, in: .dark).over(fill)
         #expect(Self.near(message.colour(atPoint: CGPoint(x: 300, y: 48)), washed), "\(message.colour(atPoint: CGPoint(x: 300, y: 48)))")
         #expect(Self.near(message.colour(atPoint: CGPoint(x: 21, y: 71)), FabricColor.resolved(.createTileMessageGlyph, in: .dark)))
@@ -89,11 +83,9 @@ struct MenuCardTilesTests {
     /// Beside the rail's +, the card stands 15 pt clear of it with its top at the +'s top where it fits below, and
     /// rises only far enough to end 10 pt above the window's bottom where it does not.
     @Test func theCreateMenuOpensBesideTheRailAsSlacksDoes() throws {
-        // Arrange
         let high = MenuCardSectionsTests.window(anchor: CGRect(x: 17, y: 500, width: 36, height: 36))
         let low = MenuCardSectionsTests.window(anchor: CGRect(x: 17, y: 120, width: 36, height: 36))
 
-        // Act
         let fits = try #require(MenuCard.show(Self.menu(), from: high.anchor, placement: .besideRail)).view.frame
         MenuCard.showing(in: high.window)?.close(.cancelled)
         let rises = try #require(MenuCard.show(Self.menu(), from: low.anchor, placement: .besideRail)).view.frame
@@ -101,20 +93,16 @@ struct MenuCardTilesTests {
         high.window.close()
         low.window.close()
 
-        // Assert
         #expect(fits.minX == 68 && fits.maxY == 536, "\(fits)")
         #expect(rises.minX == 68 && rises.minY == 10 && rises.height == 269, "\(rises)")
     }
 
     /// Each glyph of the Create menu is 16 pt of ink, as Slack's hash.
     @Test func theTileGlyphsAreSixteenPoints() throws {
-        // Arrange
         let glyphs = [SlackGlyph.hash.image(label: "")] + CreateMenuSymbols.Symbol.allCases.map(CreateMenuSymbols.image)
 
-        // Act
         let inks = try glyphs.map { try #require(SymbolInk.bounds(of: $0)) }
 
-        // Assert
         #expect(inks.allSatisfy { abs($0.width - 16) <= 0.5 && abs($0.height - 16) <= 0.5 }, "\(inks)")
     }
 }

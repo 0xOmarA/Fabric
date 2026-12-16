@@ -17,7 +17,6 @@ struct ActivationRelayTests {
     /// instant. Meanwhile the relay's run is parked on the relay's own clock, a tracked wait of the time's activity
     /// however the relay was built, so every settle returns and no sleeper is left once the request is gone.
     @Test func relayedRequestIsDeletedExactlyThirtySecondsOfAwakeTimeAfterItWasAppended() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let store = try await AgentStatusStore.open(FabricPaths(root: try TestScratch.newFolder(named: "relay")), profile: .host)
         let signals = RecordedSignals()
@@ -26,7 +25,6 @@ struct ActivationRelayTests {
         let running = time.activity.root("activationRelay.test") { await relay.run() }
         await time.settle()
 
-        // Act
         await relay.relay(.url(ActivationURL(.healthFix(.agent))))
         await time.settle()
         let appended = try await store.activations(after: ActivationSequence(value: 0))
@@ -38,7 +36,6 @@ struct ActivationRelayTests {
         running.cancel()
         await running.value
 
-        // Assert
         #expect(appended.map(\.url) == [ActivationURL(.healthFix(.agent)).text])
         #expect(launcher.launches == appended.map { ActivationLaunch.request($0.seq) })
         #expect(signals.posted == [.activationRequested])

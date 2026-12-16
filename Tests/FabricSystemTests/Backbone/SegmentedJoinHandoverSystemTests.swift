@@ -26,13 +26,11 @@ struct SegmentedJoinHandoverSystemTests {
     @Test(arguments: HandoverKind.allCases)
     func handoverAfterAStatePartOfAJoinLeavesTheSuccessorHoldingEveryMember(kind: HandoverKind) async throws {
         try await HostPair.with(named: "state-part-\(kind.rawValue)") { pair in
-            // Arrange
             let owner = try await pair.owner(for: kind)
             let room = try await Self.crowdedRoom(inviting: pair)
             try await pair.settle()
             let joinOwner = owner.host
 
-            // Act
             let cut = try await pair.cut(owner, at: Self.statePart, by: kind) {
                 try await Self.join(room, through: joinOwner, of: pair)
             }
@@ -42,7 +40,6 @@ struct SegmentedJoinHandoverSystemTests {
                 matching: RequestPattern(.get, pathPrefix: "/_matrix/client/v3/rooms/\(RigPath.segment(room.rawValue))/", caller: pair.aliceCaller)
             ).map(\.request.path)
 
-            // Assert
             #expect(cut.boundary.point.name == Self.statePart)
             #expect(cut.successor.generation == owner.generation + 1)
             #expect(joined == Int64(Self.crowd + 2))

@@ -21,14 +21,11 @@ struct ConfirmIdentityFixtureTests {
     /// Each released payload decodes at version 1 into the value it encodes back to.
     @Test(arguments: released)
     func releasedPayloadDecodesAtVersionOne(_ json: String) throws {
-        // Arrange
         var kinds = IntentKindRegistry()
         try kinds.register(ConfirmIdentityKind(marker: MemoryMarkerDocument(device: try DeviceId("A")), retirements: RecordingRetirements()))
 
-        // Act
         let decoded = kinds.decodeFixture(kind: ConfirmIdentityKind.id, version: try PayloadVersion(1), payload: Array(json.utf8))
 
-        // Assert
         guard case .decoded(let payload) = decoded else {
             Issue.record("fixture did not decode: \(decoded)")
             return
@@ -44,14 +41,11 @@ struct ConfirmIdentityFixtureTests {
         #"{"stage":"unfetched","rounds":6}"#,
     ])
     func malformedPayloadIsRefused(_ json: String) throws {
-        // Arrange
         var kinds = IntentKindRegistry()
         try kinds.register(ConfirmIdentityKind(marker: MemoryMarkerDocument(device: try DeviceId("A")), retirements: RecordingRetirements()))
 
-        // Act
         let decoded = kinds.decodeFixture(kind: ConfirmIdentityKind.id, version: try PayloadVersion(1), payload: Array(json.utf8))
 
-        // Assert
         guard case .malformed = decoded else {
             Issue.record("expected a refusal, got \(decoded)")
             return

@@ -19,18 +19,15 @@ struct AskFirstToolTests {
     /// invited nowhere; allowed, the chat is created with the message and carol is invited to it.
     @Test func messagePersonAsksBeforeMessagingSomeoneNew() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             let arguments: JSONObject = ["person": .string(kit.world.carol.userID.rawValue), "markdown": "Hello carol"]
 
-            // Act
             let run = try await Self.askRefuseThenAllow(kit, client, "message_person", arguments)
             let room = try RoomId(try run.allowed.member("outcome").decode(String.self, at: "conversation"))
             let carolInvited = try await kit.membership(of: kit.world.carol.userID, in: room, as: kit.world.alice.user)
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             try Self.expectAskedThenRefused(run)
             #expect(run.invitesBeforeYes.isEmpty)
             #expect(try run.allowed.decode(String.self, at: "state") == "succeeded")
@@ -42,17 +39,14 @@ struct AskFirstToolTests {
     /// `join_conversation` of bob's public room asks; refused, alice is not in it; allowed, bob sees her join.
     @Test func joinAsksBeforeJoining() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             let room = try await kit.createRoom(by: kit.world.bob, ["preset": "public_chat"])
 
-            // Act
             let run = try await Self.askRefuseThenAllow(kit, client, "join_conversation", ["conversation": .string(room.rawValue)])
             let bobSees = try await kit.membership(of: kit.world.alice.user.userID, in: room, as: kit.world.bob)
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             try Self.expectAskedThenRefused(run)
             #expect(try run.allowed.decode(String.self, at: "state") == "succeeded")
             #expect(bobSees == "join")
@@ -63,7 +57,6 @@ struct AskFirstToolTests {
     /// invited; allowed, he sees her join one and decline the other.
     @Test func respondToInviteAsksBeforeAcceptingAndBeforeDeclining() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             let alice = kit.world.alice.user.userID
             var rooms: [RoomId] = []
@@ -73,7 +66,6 @@ struct AskFirstToolTests {
                 }
             }
 
-            // Act
             let accept = try await Self.askRefuseThenAllow(
                 kit, client, "respond_to_invite", ["conversation": .string(rooms[0].rawValue), "response": "accept"])
             let decline = try await Self.askRefuseThenAllow(
@@ -84,7 +76,6 @@ struct AskFirstToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             try Self.expectAskedThenRefused(accept)
             try Self.expectAskedThenRefused(decline)
             #expect(bobSeesAccepted == "join")
@@ -98,7 +89,6 @@ struct AskFirstToolTests {
     /// reaches the server; allowed, bob sees alice join.
     @Test func acceptAsksWhileMessagingSomeoneNewIsAsked() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend, asks: AskChoices(notAsked: [.invitations, .joining]))
             let alice = kit.world.alice.user.userID
             var rooms: [RoomId] = []
@@ -107,13 +97,11 @@ struct AskFirstToolTests {
             }
             let room = try #require(rooms.first)
 
-            // Act
             let run = try await Self.askRefuseThenAllow(kit, client, "respond_to_invite", ["conversation": .string(room.rawValue), "response": "accept"])
             let bobSees = try await kit.membership(of: alice, in: room, as: kit.world.bob)
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             try Self.expectAskedThenRefused(run)
             #expect(bobSees == "join")
         }
@@ -122,18 +110,15 @@ struct AskFirstToolTests {
     /// `rename_conversation` asks; refused, bob sees no new name; allowed, he does.
     @Test func renameAsksBeforeRenaming() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             let room = try kit.scratchRoom()
             let name = "Renamed after asking"
 
-            // Act
             let run = try await Self.askRefuseThenAllow(kit, client, "rename_conversation", ["conversation": .string(room.rawValue), "name": .string(name)])
             let content = try await kit.stateContent("m.room.name", in: room, as: kit.world.bob)
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             try Self.expectAskedThenRefused(run)
             #expect(try content.decode(String.self, at: "name") == name)
         }
@@ -142,12 +127,10 @@ struct AskFirstToolTests {
     /// `set_display_name` asks; refused, bob reads the old name; allowed, the new one.
     @Test func setDisplayNameAsksBeforeChangingIt() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             let alice = kit.world.alice.user.userID
             let name = "Alice After Asking"
 
-            // Act
             let run = try await Self.askRefuseThenAllow(kit, client, "set_display_name", ["display_name": .string(name)])
             let profile = try await kit.rig.tenant.request(
                 RawAdminRequest(method: .get, path: "/_matrix/client/v3/profile/\(alice.rawValue)/displayname"), as: kit.world.bob
@@ -155,7 +138,6 @@ struct AskFirstToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             try Self.expectAskedThenRefused(run)
             #expect(profile == name)
         }
@@ -165,11 +147,9 @@ struct AskFirstToolTests {
     /// builds' defaults left it), asks before messaging someone new after the upgrade, and nothing reaches the server.
     @Test func programApprovedBeforeTheAsksAsksAfterTheUpgrade() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend, asks: .nothing, form: .first)
             let mark = try await kit.requestMark()
 
-            // Act
             let call = try await client.callTool(
                 "message_person", arguments: ["person": .string(kit.world.carol.userID.rawValue), "markdown": "Hello carol", "wait_seconds": 0]
             ).member("structured")
@@ -179,7 +159,6 @@ struct AskFirstToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try call.decode(String.self, at: "state") == "waiting")
             #expect(try call.member("approval").decode(String.self, at: "state") == "waiting_for_approval")
             #expect(requests.isEmpty)
@@ -191,11 +170,9 @@ struct AskFirstToolTests {
     /// text is needed (`invalid_argument` naming `markdown`), alice's hosts send nothing, and carol has no invitation.
     @Test func messagePersonWithoutTextCreatesNothing() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend, asks: .nothing)
             let mark = try await kit.requestMark()
 
-            // Act
             let answer = ToolCallAnswer(try await client.callTool("message_person", arguments: ["person": .string(kit.world.carol.userID.rawValue), "wait_seconds": 0]))
             try await kit.settle()
             let requests = try await kit.stateChangingRequests(since: mark)
@@ -203,7 +180,6 @@ struct AskFirstToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(answer == ToolCallAnswer(isError: true, leadingCode: "invalid_argument"))
             #expect(requests.isEmpty)
             #expect(invites.isEmpty)

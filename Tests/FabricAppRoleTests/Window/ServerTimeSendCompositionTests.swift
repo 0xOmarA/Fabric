@@ -82,13 +82,11 @@ struct ServerTimeSendCompositionTests {
     /// is sent, whatever the answers' `Date` header is.
     @Test(arguments: Header.allCases)
     func encryptedSendLeavesWhateverTheDateHeaderSays(_ header: Header) async throws {
-        // Arrange
         let open = try await Self.launch(header)
         let send = SendRoomEventCommand(
             room: Self.room, transaction: .generate(), eventType: try EventType("m.room.message"),
             content: JSONObject(members: [JSONObject.Member(key: "msgtype", value: "m.text"), JSONObject.Member(key: "body", value: "hello")]))
 
-        // Act
         _ = try await open.session.surface.sends.submit(send, origin: .ui)
         let left = await Self.advanceUntil(open) { !open.scene.server.exchanges(matching: RequestPattern(.put, pathPrefix: Self.encryptedSend)).isEmpty }
         let phase = await Self.phase(of: send.transaction, in: open)
@@ -97,7 +95,6 @@ struct ServerTimeSendCompositionTests {
         let plaintext = open.scene.server.exchanges(matching: RequestPattern(.put, pathPrefix: Self.plaintextSend))
         await open.close()
 
-        // Assert
         #expect(left, "no encrypted send left; the item is \(String(describing: phase)), parked: \(parked), seen: \(seen), waits: \(open.scene.time.report)")
         #expect(plaintext.isEmpty)
         #expect(phase == .sent(try EventId(Self.eventId(of: Self.encryptedSend + send.transaction.rawValue))))
@@ -108,18 +105,15 @@ struct ServerTimeSendCompositionTests {
     /// continuous clock gets a new one (spec `rotation_period_ms`; EI 1.19, E9).
     @Test(arguments: [Header.missing, .dayBehind])
     func sessionRotatesAfterTheRoomsPeriodWhicheverClockTellsTheTime(_ header: Header) async throws {
-        // Arrange
         let open = try await Self.launch(header, rotationMilliseconds: 3_600_000)
         _ = try await Self.send("first", in: open, expecting: 1)
         _ = try await Self.send("second", in: open, expecting: 2)
 
-        // Act
         await open.scene.time.advance(by: .seconds(3_601))
         let third = try await Self.send("third", in: open, expecting: 3)
         let sessions = Self.sessions(in: open)
         await open.close()
 
-        // Assert
         #expect(third)
         #expect(sessions.count == 3)
         #expect(sessions.count == 3 && sessions[0] == sessions[1])
@@ -130,21 +124,18 @@ struct ServerTimeSendCompositionTests {
     /// behind a proxy that drops it, the Mac's clock stands in and cannot tell that session's age, so the next send gets
     /// a new session, well within the room's week-long period.
     @Test func sessionFromTheServersClockRotatesOnceTheMacStandsIn() async throws {
-        // Arrange
         let open = try await Self.launch(.dayBehind)
         _ = try await Self.send("dated", in: open, expecting: 1)
         await open.close()
         Self.patterns.forEach { open.scene.server.shape($0, .withoutDate) }
         let again = await Self.relaunch(open)
 
-        // Act
         let sent = try await Self.send("undated", in: again, expecting: 2)
         let sessions = Self.sessions(in: again)
         let phases = (try? await again.session.surface.echoes.echoes(in: Self.room).map(\.phase)) ?? []
         let seen = again.scene.server.exchanges.suffix(25).map { "\($0.request.method.rawValue) \($0.request.path) \($0.disposition)" }
         await again.close()
 
-        // Assert
         #expect(sent, "items \(phases), seen \(seen)")
         #expect(sessions.count == 2 && sessions[0] != sessions[1])
     }
@@ -155,7 +146,6 @@ struct ServerTimeSendCompositionTests {
     /// once it ends. A wait that moved the clock a second at a time without waiting for the work passed its two minutes
     /// while the thread was still busy and reported the account not owned.
     @Test func ownershipWaitParksWithoutMovingTheClockWhileTheLeasesLocalWorkRuns() async throws {
-        // Arrange
         let first = try await Self.launch(.dayBehind)
         await first.close()
         let scene = first.scene
@@ -163,7 +153,6 @@ struct ServerTimeSendCompositionTests {
         let rule = CrashScopeRule(name: "lease.afterBump", match: .every, action: .pause(pause))
         let milestones = RecordedMilestones(wake: scene.wake)
 
-        // Act
         let outcome = await CrashPoints.withRules([rule], world: scene.paths.root) { _ in
             let again = Self.launchAgain(first, recording: milestones)
             let started = await scene.settleEnding { milestones.index(of: "runtimeStarted") != nil }
@@ -193,7 +182,6 @@ struct ServerTimeSendCompositionTests {
             return (started: started, boundary: boundary.text, parkedFirst: parkedFirst, moved: moved, owned: owned)
         }
 
-        // Assert
         #expect(outcome.started == .held)
         #expect(outcome.boundary == "lease.afterBump#1")
         #expect(outcome.parkedFirst)

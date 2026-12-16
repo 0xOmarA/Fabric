@@ -22,38 +22,32 @@ struct ForgedStateLineTests {
     /// As a state event the content draws its line: the control that makes each forged case below mean something.
     @Test(arguments: StateLineCase.all)
     func realStateEventDrawsItsLine(_ line: StateLineCase) async throws {
-        // Arrange
         let store = try await Self.store()
         let event = TestMessage(
             "$state", in: Self.room, from: PresentationStore.alice, type: line.type, extra: #","state_key":"\#(line.key)""#, content: line.content,
             at: 1_700_000_200_000)
         try await store.sync([event])
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let lines = Self.stateLines(timeline)
         await store.release()
 
-        // Assert
         #expect(lines == 1, "\(line.type) as state draws one line")
     }
 
     /// The same content sent as a message event (no state key) draws no line and no row: the room did not change.
     @Test(arguments: StateLineCase.all)
     func messageEventOfAStateTypeDrawsNothing(_ line: StateLineCase) async throws {
-        // Arrange
         let store = try await Self.store()
         let forged = TestMessage("$forged", in: Self.room, from: PresentationStore.alice, type: line.type, extra: "", content: line.content, at: 1_700_000_200_000)
         let after = TestMessage("$after", in: Self.room, body: "after", at: 1_700_000_300_000)
         try await store.sync([forged, after])
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let lines = Self.stateLines(timeline)
         let events = timeline.events
         await store.release()
 
-        // Assert
         #expect(lines == 0, "a message event of \(line.type) draws no state line")
         #expect(events == ["$after"], "a message event of \(line.type) shows no row")
     }
@@ -61,7 +55,6 @@ struct ForgedStateLineTests {
     /// The same content as the payload of an encrypted event draws no line: an encrypted payload is never state.
     @Test(arguments: StateLineCase.all)
     func encryptedPayloadOfAStateTypeDrawsNothing(_ line: StateLineCase) async throws {
-        // Arrange
         let store = try await Self.store()
         let crypto = PresentationCrypto(store: store)
         let alice = try SessionCreator.of(PresentationStore.alice, device: "ALICEDEVICE")
@@ -74,13 +67,11 @@ struct ForgedStateLineTests {
         try await store.sync([forged, after])
         try await crypto.decrypt([forged], in: Self.room)
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let lines = Self.stateLines(timeline)
         let events = timeline.events
         await store.release()
 
-        // Assert
         #expect(lines == 0, "an encrypted payload of \(line.type) draws no state line")
         #expect(events == ["$after"], "an encrypted payload of \(line.type) shows no row")
     }
@@ -89,7 +80,6 @@ struct ForgedStateLineTests {
     /// version applies) draws no line either: only a state event in clear speaks for the room.
     @Test(arguments: StateLineCase.all)
     func encryptedStateEnvelopeOfAStateTypeDrawsNothing(_ line: StateLineCase) async throws {
-        // Arrange
         let store = try await Self.store()
         let crypto = PresentationCrypto(store: store)
         let alice = try SessionCreator.of(PresentationStore.alice, device: "ALICEDEVICE")
@@ -105,13 +95,11 @@ struct ForgedStateLineTests {
         try await store.sync([forged, after])
         try await crypto.decrypt([forged], in: Self.room)
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let lines = Self.stateLines(timeline)
         let decrypted = timeline.events.contains("$forged") || lines > 0
         await store.release()
 
-        // Assert
         #expect(lines == 0, "an encrypted state envelope of \(line.type) draws no state line")
         #expect(!decrypted, "an encrypted state envelope of \(line.type) shows no row")
     }

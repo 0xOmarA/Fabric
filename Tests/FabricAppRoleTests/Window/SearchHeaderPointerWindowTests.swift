@@ -12,7 +12,6 @@ import Testing
 struct SearchHeaderPointerWindowTests {
     /// The category menu and filter chips are reachable beside a conversation. The close circle takes the first click.
     @Test func headerControlsAnswerThePointerInTheMainWindow() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 2)
         let controller = open.window
         let window = try #require(controller.window)
@@ -32,7 +31,6 @@ struct SearchHeaderPointerWindowTests {
         let controls: [NSView] = [page.categoryPicker] + page.chips
         let close = controller.header.closeControl
 
-        // Act
         let reaches = (controls + [close]).map { control in
             let frame = control.convert(control.bounds, to: nil)
             let point = CGPoint(x: frame.midX, y: frame.midY)
@@ -45,7 +43,6 @@ struct SearchHeaderPointerWindowTests {
         let sortChoices = page.model.sorts.count
         await open.close()
 
-        // Assert
         #expect(page.categoryPicker.itemArray.filter { !$0.isHidden }.count == SearchResultKind.allCases.count)
         #expect(reaches.allSatisfy { $0 }, "\(reaches)")
         #expect(firstClicks.allSatisfy { !$0 })

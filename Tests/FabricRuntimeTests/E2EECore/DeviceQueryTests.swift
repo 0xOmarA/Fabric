@@ -27,7 +27,6 @@ struct DeviceQueryTests {
     /// with no conflict, so it is a recipient again, as other clients take it; a key change while the device stays listed
     /// is still refused (the test above).
     @Test func aDeviceListedAgainWithNewKeysAfterItWasGoneIsANewDevice() async throws {
-        // Arrange
         let unit = try await CoreUnitStore.make()
         let tracker = DeviceTracker(creator: unit.creator)
         let bob = try UserId("@bob:fabric.test")
@@ -42,7 +41,6 @@ struct DeviceQueryTests {
         ]
         try await unit.write { txn throws(StoreFailure) in _ = try tracker.track([bob], in: &txn) }
 
-        // Act
         let summaries = try await unit.write { txn throws(StoreFailure) -> [DeviceQuerySummary] in
             var summaries: [DeviceQuerySummary] = []
             for answer in answers {
@@ -56,7 +54,6 @@ struct DeviceQueryTests {
             return try DeviceStore.devices(of: nid, in: txn)
         }
 
-        // Assert
         #expect(summaries.map(\.conflicts) == [0, 0, 0])
         #expect(stored.map(\.id) == [laptop, phone])
         #expect(stored.last?.listing == .listed)
@@ -74,7 +71,6 @@ struct DeviceQueryTests {
     /// for a known device ID keeps the first keys and marks the conflict, and a device no longer listed is
     /// kept as deleted.
     @Test func overlappingQueryLeavesListDirtyAndKeyChangesAreRefused() async throws {
-        // Arrange
         let unit = try await CoreUnitStore.make()
         let tracker = DeviceTracker(creator: unit.creator)
         let bob = try UserId("@bob:fabric.test")
@@ -85,7 +81,6 @@ struct DeviceQueryTests {
         try await unit.write { txn throws(StoreFailure) in _ = try tracker.track([bob], in: &txn) }
         let issued = try await unit.read { txn throws(StoreFailure) in try TrackedUserStore.pendingQueries(limit: 10, in: txn) }
 
-        // Act
         let summaries = try await unit.write { txn throws(StoreFailure) in
             _ = try tracker.markDirty([bob], in: &txn)
             let overlapped = try DeviceQueryApplication.apply(first, to: issued, validation: .never, in: &txn)
@@ -97,7 +92,6 @@ struct DeviceQueryTests {
             return [overlapped, current, changed]
         }
 
-        // Assert
         #expect(summaries.map(\.stillDirty) == [1, 0, 0])
         #expect(summaries.map(\.fresh) == [0, 1, 1])
         #expect(summaries.map(\.conflicts) == [0, 0, 1])
@@ -119,7 +113,6 @@ struct DeviceQueryTests {
     /// at generation G that completes after a query of G+1 already made the list fresh writes nothing, so the device
     /// only the newer list holds is neither marked deleted nor changed, and the list stays fresh at G+1.
     @Test func staleDeviceQueryNeverOverwritesANewerList() async throws {
-        // Arrange
         let unit = try await CoreUnitStore.make()
         let tracker = DeviceTracker(creator: unit.creator)
         let bob = try UserId("@bob:fabric.test")
@@ -138,12 +131,10 @@ struct DeviceQueryTests {
         }
         let before = try await unit.read { txn throws(StoreFailure) in try Self.state(of: bob, in: txn) }
 
-        // Act
         let summary = try await unit.write { txn throws(StoreFailure) in
             try DeviceQueryApplication.apply(older, to: issued, validation: .at(ServerInstant(milliseconds: 9)), in: &txn)
         }
 
-        // Assert
         let after = try await unit.read { txn throws(StoreFailure) in try Self.state(of: bob, in: txn) }
         #expect(summary.stillDirty == 1)
         #expect(summary.stored == 0)
@@ -162,7 +153,6 @@ struct DeviceQueryTests {
     /// the phone was stored (pending sender evidence) now names the phone, so his first message is not shown as from
     /// an unverified device for one more round trip.
     @Test func answerOvertakenByADirtyMarkStillListsANewUsersDevices() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make()
         let tracker = DeviceTracker(creator: unit.creator)
         let bob = try UserId("@bob:fabric.test")
@@ -178,12 +168,10 @@ struct DeviceQueryTests {
         try await unit.write { txn throws(StoreFailure) in _ = try tracker.markDirty([bob], in: &txn) }
         let marked = try DirtyGeneration(try #require(issued.first).generation.value + 1)
 
-        // Act
         let summary = try await unit.write { txn throws(StoreFailure) in
             try DeviceQueryApplication.apply(answer, to: issued, validation: .never, in: &txn)
         }
 
-        // Assert
         let after = try await unit.read { txn throws(StoreFailure) in try Self.state(of: bob, in: txn) }
         let pending = try await unit.read { txn throws(StoreFailure) in try TrackedUserStore.pendingQueries(limit: 10, in: txn) }
         #expect(summary.stored == 1)

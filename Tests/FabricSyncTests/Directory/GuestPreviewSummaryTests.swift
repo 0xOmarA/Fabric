@@ -16,7 +16,6 @@ struct GuestPreviewSummaryTests {
     /// once and shows the room's name, topic, join rule, guest access, world-readable history and joined members from it.
     /// A refusal for another reason (`403 M_FORBIDDEN`) reaches the caller as it is and reads no state.
     @Test func aRefusedTokenlessSummaryIsBuiltFromTheRoomsStateAndAnotherRefusalIsNot() async throws {
-        // Arrange
         let device = OwnDevice(user: try UserId("@guest:fabric.test"), device: try DeviceId("GUESTDEVICE"), account: try AccountKey("00112233445566778899aabbccddeeff"))
         let room = try RoomId("!readable:fabric.test")
         let refusing = AdminServer()
@@ -28,7 +27,6 @@ struct GuestPreviewSummaryTests {
         forbidding.script(GetRoomSummary.self, always: .failure(.rejected(.forbidden, status: 403)))
         forbidding.script(GetRoomState.self, always: .json(Self.state))
 
-        // Act
         let preview = try await DirectoryReader(device: device, sender: refusing).previewSummary(of: .room(room), via: [])
         var other: NetworkFailure?
         do throws(NetworkFailure) {
@@ -37,7 +35,6 @@ struct GuestPreviewSummaryTests {
             other = error
         }
 
-        // Assert
         #expect(preview.id == room)
         #expect(preview.name == UserText("World readable"))
         #expect(preview.topic == UserText("Read me"))

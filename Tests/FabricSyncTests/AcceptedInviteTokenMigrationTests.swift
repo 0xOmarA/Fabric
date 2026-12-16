@@ -15,7 +15,6 @@ struct AcceptedInviteTokenMigrationTests {
     /// `unsigned.prev_content` carries `tok-left`, and a plain join. After the step `!beta` holds exactly those two
     /// tokens and `!alpha` none.
     @Test func tokensOfStoredMemberEventsAreRecordedByTheStep() async throws {
-        // Arrange
         let target = try SchemaFixture(
             rootURL: try TestScratch.newFolder(named: "sync"), modules: try AccountSchema.dataCoreModuleSet(), creation: .useExisting)
         try FileManager.default.createDirectory(at: target.store.paths.spill, withIntermediateDirectories: true)
@@ -32,7 +31,6 @@ struct AcceptedInviteTokenMigrationTests {
               first_arrival, first_commit, timeline_entry) VALUES \(rows.joined(separator: ", "))
             """, on: target.store)
 
-        // Act
         let writer = try await target.writer()
         _ = try await target.migrator().runPendingSteps(writer: writer, context: SchemaFixture.context, trace: TraceID.random())
         await writer.release()
@@ -44,7 +42,6 @@ struct AcceptedInviteTokenMigrationTests {
             try RoomThirdPartyInvites.read(of: try! RoomId("!alpha:fixture.example"), in: snapshot).acceptedTokens
         }.value
 
-        // Assert
         #expect(try RawStore.integer("SELECT version FROM schema_module WHERE module = 'sync'", on: target.store) == SyncModule.currentVersion.value)
         #expect(beta == ["tok-join", "tok-left"])
         #expect(alpha.isEmpty)

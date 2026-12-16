@@ -19,16 +19,13 @@ struct ConfirmedBackupFlagTests {
     /// `enableBackup`'s confirmed `enabled: true`, over a preference another client's flag (mirrored by sync) left
     /// `disabled`, turns the preference on and moves to the program's last phase.
     @Test func enableBackupsConfirmedFlagTurnsAnotherClientsDisabledPreferenceOn() async throws {
-        // Arrange
         let flag = try FlagPhase(kind: .enableBackup, group: .enableBackupPreference, value: .enabled)
         let unit = try await KeyBackupUnit.make()
         try await unit.write { txn throws(StoreFailure) in try BackupStateStore.setPreference(.disabled, in: &txn) }
 
-        // Act
         let reached = try await flag.confirm(in: unit)
         let state = try await unit.state()
 
-        // Assert
         #expect(reached == flag.following)
         #expect(state.preference == .enabled)
     }
@@ -36,16 +33,13 @@ struct ConfirmedBackupFlagTests {
     /// `disableBackup`'s confirmed `enabled: false`, over an enabled preference, turns the preference off and moves to
     /// the program's last phase.
     @Test func disableBackupsConfirmedFlagTurnsAnEnabledPreferenceOff() async throws {
-        // Arrange
         let flag = try FlagPhase(kind: .disableBackup, group: .disableBackupPreference, value: .disabled)
         let unit = try await KeyBackupUnit.make()
         try await unit.write { txn throws(StoreFailure) in try BackupStateStore.setPreference(.enabled, in: &txn) }
 
-        // Act
         let reached = try await flag.confirm(in: unit)
         let state = try await unit.state()
 
-        // Assert
         #expect(reached == flag.following)
         #expect(state.preference == .disabled)
     }
@@ -55,7 +49,6 @@ struct ConfirmedBackupFlagTests {
     /// on and asks for no version read. An answer to a request issued after it (another device turning backup on later)
     /// applies (the audit's S-6: before, the first answer turned "off" back on until the next sync).
     @Test func aSyncAnswerIssuedBeforeTheConfirmedToggleNeverTurnsItBack() async throws {
-        // Arrange
         let flag = try FlagPhase(kind: .disableBackup, group: .disableBackupPreference, value: .disabled)
         let unit = try await KeyBackupUnit.make()
         try await unit.write { txn throws(StoreFailure) in try BackupStateStore.setPreference(.enabled, in: &txn) }
@@ -65,7 +58,6 @@ struct ConfirmedBackupFlagTests {
         let enabled = try KeyBackupUnit.keyBackupEvents([#"{"enabled":true}"#])
         let issuedBefore = try await unit.write { txn throws(StoreFailure) in try txn.storeMeta().commitSeq }
 
-        // Act
         _ = try await flag.confirm(in: unit, toggles: toggles)
         let readsAfterToggle = try await unit.versionReads()
         try await unit.write { txn throws(StoreFailure) in try ingest.applyAccountData(enabled, issuedAt: issuedBefore, in: &txn) }
@@ -75,7 +67,6 @@ struct ConfirmedBackupFlagTests {
         try await unit.write { txn throws(StoreFailure) in try ingest.applyAccountData(enabled, issuedAt: issuedAfter, in: &txn) }
         let afterLater = try await unit.state().preference
 
-        // Assert
         #expect(afterStale == .disabled)
         #expect(readsAfterStale == readsAfterToggle)
         #expect(afterLater == .enabled)

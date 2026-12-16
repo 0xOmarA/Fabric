@@ -12,7 +12,6 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct ReplyJumpTests {
     @Test func loadedMessageLinkFlashesWithoutAnimatedScrollingUnderReduceMotion() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!reduced:example.org")
         let event = try EventId("$message0:example.org")
@@ -26,7 +25,6 @@ struct ReplyJumpTests {
         let timeline = window.timeline
         timeline.scrollToLiveEdge()
 
-        // Act
         let landed = timeline.jumpToLoadedMessage(event)
         window.frames.refresh()
         let phase = timeline.searchJump?.phase
@@ -36,7 +34,6 @@ struct ReplyJumpTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(landed)
         #expect(!animating)
         #expect(phase == .flashing)

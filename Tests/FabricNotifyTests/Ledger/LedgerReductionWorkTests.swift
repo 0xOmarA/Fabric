@@ -28,13 +28,11 @@ struct LedgerReductionWorkTests {
     /// A main-timeline arrival after the existing alerts changes none of them.
     /// When a receipt actually covers a prefix, exactly that prefix is withdrawn.
     @Test func anArrivalDoesNotDecodeEveryOpenNotification() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         let rooms = try await ReductionWorkload.prepare(fixture, rooms: 0..<1)
         let room = try #require(rooms.first)
         let before = fixture.ledger.memory.candidateRowsRead
 
-        // Act
         let next = TestEvent.text("$later", from: ReductionWorkload.bob, "another message")
         try await fixture.syncMany([RoomTimeline(room: room, events: [next], limited: false)], origin: LedgerOrigins.live(since: "next"))
         let read = fixture.ledger.memory.candidateRowsRead - before
@@ -43,7 +41,6 @@ struct LedgerReductionWorkTests {
         let settled = try await ReductionWorkload.outcome(rooms, in: fixture)
         await fixture.release()
 
-        // Assert
         #expect(read == 0)
         #expect(arrived == ReductionOutcome(shown: 11, withdrawnByReceipt: 0))
         #expect(settled == ReductionOutcome(shown: 7, withdrawnByReceipt: 4))
@@ -53,7 +50,6 @@ struct LedgerReductionWorkTests {
     /// earlier alert is redacted or covered by my read receipt.
     @Test(arguments: [false, true])
     func anArrivalStillWithdrawsRedactedAndReadAlertsInTheSameCommit(redact: Bool) async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         let room = try RoomId("!mixed:example.org")
         let sender = ReductionWorkload.alice
@@ -63,7 +59,6 @@ struct LedgerReductionWorkTests {
         let next = TestEvent.text("$new", from: sender, "Keep")
         try await fixture.sync(room, [read, removed], origin: LedgerOrigins.live())
 
-        // Act
         try await fixture.sync(room, [next], origin: LedgerOrigins.live(since: "later")) { txn throws(StoreFailure) in
             if !redact {
                 try ReceiptWithdrawalScopeTests.moveReceipt(room, to: read.id, in: &txn)
@@ -76,7 +71,6 @@ struct LedgerReductionWorkTests {
         let live = try await fixture.candidate(room, next.id)?.state
         await fixture.release()
 
-        // Assert
         #expect(covered == (redact ? .shown(.individual) : .withdrawn(.receipt)))
         #expect(redacted == (redact ? .withdrawn(.redacted) : .shown(.individual)))
         #expect(live == .shown(.individual))
@@ -85,7 +79,6 @@ struct LedgerReductionWorkTests {
     /// A reply from my other device and a new main message land together.
     /// The reply covers the thread alert, but neither of the two main alerts.
     @Test func anOwnThreadReplyAndAMainArrivalKeepTheirSeparateReadPositions() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         let room = try RoomId("!thread:example.org")
         let sender = ReductionWorkload.alice
@@ -95,7 +88,6 @@ struct LedgerReductionWorkTests {
         try await fixture.sync(room, [root, reply], origin: LedgerOrigins.live())
         let initial = try await fixture.candidate(room, reply.id)?.state
 
-        // Act
         let mine = TestEvent.text("$mine", from: LedgerFixture.me, "Thanks", thread: root.id)
         let next = TestEvent.text("$next", from: sender, "Next")
         try await fixture.sync(room, [mine, next], origin: LedgerOrigins.live(since: "later"))
@@ -104,7 +96,6 @@ struct LedgerReductionWorkTests {
         let live = try await fixture.candidate(room, next.id)?.state
         await fixture.release()
 
-        // Assert
         #expect(initial == .shown(.individual))
         #expect(topic == .shown(.individual))
         #expect(inThread == .withdrawn(.ownLaterEvent))
@@ -119,12 +110,10 @@ struct LedgerReductionWorkTests {
     /// statement runs each to the projection pass, and at the end exactly the 8 covered candidates are withdrawn while
     /// the other 392 stay shown.
     @Test func segmentMarkingEveryRoomReadsEachOpenCandidateOnceInStepsLinearInTheRooms() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         let small = try await ReductionWorkload.prepare(fixture, rooms: 0..<4)
         var work: [Int: ReductionWork] = [:]
 
-        // Act
         work[4] = try await ReductionWorkload.markEveryRoom(small, coveringInFirstRoom: 4, in: fixture)
         let large = try await small + ReductionWorkload.prepare(fixture, rooms: 4..<40)
         work[40] = try await ReductionWorkload.markEveryRoom(large, coveringInFirstRoom: 8, in: fixture)
@@ -135,7 +124,6 @@ struct LedgerReductionWorkTests {
         let outcome = try await ReductionWorkload.outcome(large, in: fixture)
         await fixture.release()
 
-        // Assert
         #expect(work[4]?.candidateRowsRead == Int64(4 * ReductionWorkload.eventsPerRoom))
         #expect(work[40]?.candidateRowsRead == Int64(40 * ReductionWorkload.eventsPerRoom - 4))
         #expect(verdict.violations == [], "\(verdict.samples)")

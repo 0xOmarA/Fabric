@@ -10,17 +10,14 @@ struct DockBadgeTests {
     /// Two thousand seeded random states, each with up to 150 rooms of every kind, against the rules written out
     /// independently here.
     @Test func badgeFollowsTheRulesForRandomRooms() {
-        // Arrange
         var generator = SplitMix64(seed: 0x5EED_BAD6E)
         let states = (0..<2_000).map { _ in RandomRooms.make(using: &generator) }
 
-        // Act
         let mismatches = states.filter { rooms in
             let value = DockBadge.value(rooms)
             return value != BadgeOracle.value(rooms) || value.label != BadgeOracle.label(rooms)
         }
 
-        // Assert
         #expect(mismatches.isEmpty)
     }
 
@@ -29,7 +26,6 @@ struct DockBadgeTests {
     /// still counts; a room marked unread shows the dot, not when muted; an invite counts one, an ignored inviter's
     /// none; a lower bound counts its value; 99 shows as a number and 100 as "99+".
     @Test func eachRuleOnItsOwn() {
-        // Arrange
         let cases: [[BadgeRoom]] = [
             [],
             [.joined(Room.group(notifications: 7))],
@@ -47,10 +43,8 @@ struct DockBadgeTests {
             [.joined(Room.direct(notifications: 99)), .invited(.notIgnored)],
         ]
 
-        // Act
         let labels = cases.map { DockBadge.value($0).label }
 
-        // Assert
         #expect(labels == ["", "•", "3", "1", "", "2", "•", "", "1", "4", "99", "99+"])
     }
 
@@ -58,7 +52,6 @@ struct DockBadgeTests {
     /// the sum stops past what the badge shows instead of overflowing, which stopped the app at every badge refresh. In
     /// the last case a sum that wrapped instead would land on zero and hide the badge.
     @Test func countsAtTheEndOfTheRangeShowTheOverflowWithoutTrapping() {
-        // Arrange
         let cases: [[BadgeRoom]] = [
             [.joined(Room.group(notifications: 0, highlights: .max)), .invited(.notIgnored)],
             [.joined(Room.direct(notifications: .max)), .joined(Room.direct(notifications: .max, highlights: .max))],
@@ -69,10 +62,8 @@ struct DockBadgeTests {
             ],
         ]
 
-        // Act
         let values = cases.map(DockBadge.value)
 
-        // Assert
         #expect(values == [.overflow, .overflow, .overflow, .overflow])
     }
 }

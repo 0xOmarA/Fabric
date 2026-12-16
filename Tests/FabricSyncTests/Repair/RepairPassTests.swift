@@ -16,7 +16,6 @@ struct RepairPassTests {
     /// still queues a repair, and only after that repair also ends with the downgrade does the following report
     /// stop automatic repair.
     @Test func anomalyChangedBetweenPassesCountsOneRepairAndQueuesTheNext() async throws {
-        // Arrange
         let room = try ServerRoom(tag: "ac", head: 11)
         let fixture = try await PaginationFixture.make(room)
         try await fixture.createRoom()
@@ -37,7 +36,6 @@ struct RepairPassTests {
         }
         var driver = RepairDriver(fixture, reason: .quarantined)
 
-        // Act
         try await driver.advance()
         try await driver.advance()
         _ = try await fixture.write { txn throws(StoreFailure) in
@@ -67,7 +65,6 @@ struct RepairPassTests {
             try anomalies.report(.encryptionDowngrade, room: roomID, trace: .random(), in: &txn)
         }
 
-        // Assert
         #expect(driver.state == .succeeded)
         #expect(RepairHealthSummary(firstPass) == RepairHealthSummary(state: .repairing, reason: .quarantined, repairs: 1))
         #expect(RepairHealthSummary(secondPass) == RepairHealthSummary(state: .degraded, reason: .encryptionDowngrade, repairs: 1))

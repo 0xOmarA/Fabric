@@ -10,17 +10,14 @@ import Testing
 struct QuitModalStartTests {
     /// The session is handed to the turn, not run in place; when the turn runs, it begins once.
     @Test func theSessionBeginsOnItsOwnTurnOnce() {
-        // Arrange
         let turn = HeldTurns()
         let modal = QuitModalStart()
         var sessions = 0
 
-        // Act
         modal.begin(on: turn) { sessions += 1 }
         let inPlace = sessions
         turn.runAll()
 
-        // Assert
         #expect(inPlace == 0)
         #expect(turn.started == 1)
         #expect(sessions == 1)
@@ -28,17 +25,14 @@ struct QuitModalStartTests {
 
     /// Withdrawn before its turn comes (an account it names left, or the answer came another way): nothing begins.
     @Test func aSessionWithdrawnBeforeItsTurnNeverBegins() {
-        // Arrange
         let turn = HeldTurns()
         let modal = QuitModalStart()
         var sessions = 0
 
-        // Act
         modal.begin(on: turn) { sessions += 1 }
         modal.withdraw()
         turn.runAll()
 
-        // Assert
         #expect(sessions == 0)
     }
 

@@ -51,7 +51,6 @@ struct SuitePicturesTests {
     /// both times; another person's reads another colour (which pixel of their square the read meets on their figure is
     /// the drawing's business, so only the difference is asked); a conversation's monogram reads as a monogram.
     @Test func aPersonsGeneratedPictureReadsOneColourAtEverySizeAndAnotherPersonsAnother() throws {
-        // Arrange
         let (ava, other) = try Self.twoPeople()
         let small = AvatarView(side: 20, surface: .listPane)
         small.show(.defaultAvatar(userID: ava))
@@ -63,13 +62,11 @@ struct SuitePicturesTests {
         room.show(.roomMonogram(roomID: "!plans:example.org", name: "Plans"))
         let window = Self.window([small, large, theirs, room])
 
-        // Act
         let read = SuitePictures.pictures(in: [window])
         let answered = SuiteDriverCommands.answer(["pictures", "\(ProcessInfo.processInfo.processIdentifier)"], pid: ProcessInfo.processInfo.processIdentifier) {
             NSApplication.shared
         }.answer
 
-        // Assert
         let avas = read.filter { ($0["owner"] as? String) == ava.rawValue }
         let colours = avas.compactMap { $0["colour"] as? [Double] }
         let expected = Self.components(DefaultAvatarPalette.pair(for: ava).background)
@@ -85,19 +82,16 @@ struct SuitePicturesTests {
     /// A view's look reads one digest while it does not change, and another digest and mean colour once its fill changes
     /// (as a hover look changes a control's).
     @Test func aLookChangesOnlyWhenTheViewDrawsDifferently() throws {
-        // Arrange
         let view = NSView(frame: NSRect(x: 0, y: 0, width: 30, height: 20))
         view.wantsLayer = true
         view.layer?.backgroundColor = NSColor.white.cgColor
         _ = Self.window([view])
 
-        // Act
         let first = SuitePictures.look(of: view)
         let again = SuitePictures.look(of: view)
         view.layer?.backgroundColor = NSColor.black.cgColor
         let changed = SuitePictures.look(of: view)
 
-        // Assert
         #expect(first?["digest"] as? String == again?["digest"] as? String)
         #expect(first?["digest"] as? String != changed?["digest"] as? String)
         #expect(((first?["mean"] as? [Double])?.first ?? 0) > 0.9 && ((changed?["mean"] as? [Double])?.first ?? 1) < 0.1, "\(String(describing: first)) then \(String(describing: changed))")
@@ -105,7 +99,6 @@ struct SuitePicturesTests {
 
     /// A photo reads as a photo and names nobody.
     @Test func aPhotoNamesNoOwner() throws {
-        // Arrange
         let pink = NSView(frame: NSRect(x: 0, y: 0, width: 8, height: 8))
         pink.wantsLayer = true
         pink.layer?.backgroundColor = NSColor.systemPink.cgColor
@@ -115,10 +108,8 @@ struct SuitePicturesTests {
         photo.show(.photo(image))
         let window = Self.window([photo])
 
-        // Act
         let read = SuitePictures.pictures(in: [window])
 
-        // Assert
         #expect(read.count == 1 && (read.first?["kind"] as? String) == "photo" && (read.first?["owner"] as? String) == "", "read \(read)")
     }
 
@@ -127,7 +118,6 @@ struct SuitePicturesTests {
     /// this way); a recording started without it reads no pictures, and another option is refused. The test steps the
     /// recording tick by tick (`SuiteRows.tick`), never by the clock.
     @Test func aRecordingWithPicturesReadsThemAsTheyWereAtEachTick() throws {
-        // Arrange
         let pid = "\(ProcessInfo.processInfo.processIdentifier)"
         let (ava, _) = try Self.twoPeople()
         let pink = NSView(frame: NSRect(x: 0, y: 0, width: 8, height: 8))
@@ -152,7 +142,6 @@ struct SuitePicturesTests {
             }
         }
 
-        // Act
         let plain = answer(["rows-record", pid, "start"])
         SuiteRows.tick()
         let plainTicks = answer(["rows-record", pid, "stop"])
@@ -163,7 +152,6 @@ struct SuitePicturesTests {
         let stopped = answer(["rows-record", pid, "stop"])
         let refused = answer(["rows-record", pid, "start", "colours"])
 
-        // Assert
         #expect(plain.status == 0 && started.status == 0)
         #expect(kinds(plainTicks.out) == [nil, nil], "a plain recording read \(plainTicks.out)")
         let generated = "generated/\(ava.rawValue)/no colour"

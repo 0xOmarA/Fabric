@@ -17,7 +17,6 @@ struct SyncEngineYieldTests {
     /// byte source, keeps the request, and applies the response before it stops. Before, it read only the published
     /// body counts, cancelled the request and lost a response whose server compute was paid.
     @Test func yieldAfterTheHeadFinishesTheResponse() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         let server = HeadFirstServer(body: SyntheticSync.response(nextBatch: "s1"), receivedAt: local.time.continuous.continuousInstant)
         let parts = SyncEngineParts(
@@ -29,14 +28,12 @@ struct SyncEngineYieldTests {
         let running = Task { try await engine.run() }
         await server.waitUntilHeadArrived()
 
-        // Act
         stop.request(.requested)
         let decision = await server.waitForDecision()
         server.release()
         let ended = try await running.value
         let token = try await local.read { snapshot throws(StoreFailure) in try Self.token(in: snapshot) }
 
-        // Assert
         #expect(decision == .askedForBytes)
         #expect(ended == .requested)
         #expect(token == "s1")

@@ -24,7 +24,6 @@ struct ComposingCommandsTests {
     /// The first committed keystroke in the shown room's composer records the room's typing state as typing, through
     /// the inbox and the owner's import, and queues the room's `sync.typing` intent.
     @Test func firstKeystrokeInTheComposerRecordsTheRoomsTypingState() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.openRoom(open.rooms[0])
         guard case .room(_, _, let composer) = open.session.shown else {
@@ -34,13 +33,11 @@ struct ComposingCommandsTests {
         let room = open.rooms[0]
         let account = open.account.key
 
-        // Act
         composer.textView.insertText("h", replacementRange: NSRange(location: NSNotFound, length: 0))
         let state = try await open.scene.waitForTypingState(.typing, of: room, account: account, feed: open.session.surface.feed)
         let kinds = try await open.scene.intentKinds(of: account)
         await open.close()
 
-        // Assert
         #expect(composer.signalSink === open.session.composing)
         #expect(state == .typing)
         #expect(kinds.contains("sync.typing"))
@@ -53,7 +50,6 @@ struct ComposingCommandsTests {
     /// typing state is read once every typing command the keystroke queued went to the inbox (`recorded()`), so a notice
     /// on its way is not missed.
     @Test func typingInAPreviewedSearchResultRecordsNoTypingState() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 3)
         let controller = open.window
         let window = try #require(controller.window)
@@ -70,7 +66,6 @@ struct ComposingCommandsTests {
         let account = open.account.key
         let composer = try #require(controller.pane.composer)
 
-        // Act
         await open.scene.settled { composer.textView.insertText("h", replacementRange: NSRange(location: NSNotFound, length: 0)) }
         await open.session.composing.recorded()
         let whilePreviewed = try await open.scene.recordedTypingState(of: previewed, account: account)
@@ -82,7 +77,6 @@ struct ComposingCommandsTests {
         let afterOpening = try await open.scene.waitForTypingState(.typing, of: previewed, account: account, feed: open.session.surface.feed)
         await open.close()
 
-        // Assert
         #expect(whilePreviewed == nil)
         #expect(!kindsWhilePreviewed.contains("sync.typing"))
         #expect(afterOpening == .typing)
@@ -92,7 +86,6 @@ struct ComposingCommandsTests {
     /// stopped: the stop follows the start although the start is less than 4 s old, so other clients stop showing the
     /// user as typing when the message arrives.
     @Test func sendRightAfterTheFirstKeystrokeRecordsTheRoomsTypingStateAsStopped() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.openRoom(open.rooms[0])
         guard case .room(_, _, let composer) = open.session.shown else {
@@ -103,13 +96,11 @@ struct ComposingCommandsTests {
         let account = open.account.key
         composer.textView.insertText("h", replacementRange: NSRange(location: NSNotFound, length: 0))
 
-        // Act
         composer.textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
         let state = try await open.scene.waitForTypingState(.stopped, of: room, account: account, feed: open.session.surface.feed)
         await open.scene.settled { await composer.sendsSettled() }
         await open.close()
 
-        // Assert
         #expect(composer.textView.string.isEmpty)
         #expect(state == .stopped)
     }
@@ -120,7 +111,6 @@ struct ComposingCommandsTests {
     /// idle stop, and the room is no longer announced. Each wait lets a retry of the typing command run (N28L-27: on a
     /// loaded Mac the first typing state was written only by the retry, which the old waits rested before).
     @Test func turningReceiptsOffWhileTypingStopsTheTypingAfterARetry() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.openRoom(open.rooms[0])
         guard case .room(_, _, let composer) = open.session.shown else {
@@ -133,14 +123,12 @@ struct ComposingCommandsTests {
         let typing = await open.scene.typingState(reaching: .typing, of: room, account: account)
         open.session.composing.sendsTyping = { _ in false }
 
-        // Act
         composer.textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
         let state = await open.scene.typingState(reaching: .stopped, of: room, account: account)
         await open.scene.settled { await composer.sendsSettled() }
         let announced = open.session.composing.announcedRooms
         await open.close()
 
-        // Assert
         #expect(typing == .typing)
         #expect(state == .stopped)
         #expect(!announced.contains(room))
@@ -155,7 +143,6 @@ struct ComposingCommandsWaitTests {
     /// A cancelled wait for the hand-overs ends while the typing command before it is still being recorded; the
     /// command goes on, is recorded once the inbox lets it through, and a later wait ends behind it.
     @Test func cancelledWaitForTheHandOversEndsWhileATypingCommandIsStillBeingRecorded() async throws {
-        // Arrange
         let inbox = HeldInbox()
         let capabilities = LiveCapabilities(AccountCapabilities(access: .member, versions: .known(SupportedVersions(versions: ["v1.17"]))))
         let composing = ComposingCommands(commands: inbox, capabilities: capabilities, time: ManualTimeSource().timeSource)
@@ -167,7 +154,6 @@ struct ComposingCommandsWaitTests {
         await waiters.quiescent()
         let parked = waiters.snapshot?.parked
 
-        // Act
         waiter.cancel()
         await waiters.quiescent()
         let afterCancel = waiters.snapshot?.live
@@ -175,7 +161,6 @@ struct ComposingCommandsWaitTests {
         await waiter.value
         await composing.recorded()
 
-        // Assert
         #expect(parked == ["test.recorded"])
         #expect(afterCancel == 0)
         #expect(inbox.kinds == [SetTypingCommand.kind])

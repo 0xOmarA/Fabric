@@ -25,7 +25,6 @@ struct HealthNoticePlannerTests {
 
     /// The table of the planner, one scope per row.
     @Test func plannerFollowsTheDeliveredListAndTheRecords() throws {
-        // Arrange
         let listedSame = HealthScope.agent
         let changed = HealthScope.account(Self.account)
         let rolledBack = HealthScope.account(try AccountKey("0123456789abcdef0123456789abcde1"))
@@ -48,11 +47,9 @@ struct HealthNoticePlannerTests {
             Self.wanted(dismissed, Self.stalled), Self.wanted(new, Self.stalled),
         ]
 
-        // Act
         let plan = HealthNoticePlanner.plan(delivered: delivered, wanted: wanted, records: records)
         let adds = Dictionary(uniqueKeysWithValues: plan.adds.map { ($0.notice.scope, $0.alerting) })
 
-        // Assert
         #expect(adds[listedSame] == nil)
         #expect(adds[changed] == .alert)
         #expect(adds[rolledBack] == .silent)
@@ -67,14 +64,11 @@ struct HealthNoticePlannerTests {
 
     /// When the app holds `app.lock` nothing is wanted: every delivered notice is removed and recorded withdrawn.
     @Test func nothingWantedRemovesEveryNotice() throws {
-        // Arrange
         let delivered = [try Self.delivered(.agent, Self.outdated), try Self.delivered(.account(Self.account), Self.stalled)]
         let records = [HealthNoticeRecord(scope: .agent, problem: Self.outdated, state: .shown)]
 
-        // Act
         let plan = HealthNoticePlanner.plan(delivered: delivered, wanted: [], records: records)
 
-        // Assert
         #expect(plan.adds.isEmpty)
         #expect(Set(plan.removals) == Set(delivered.map(\.identifier)))
         #expect(plan.records == [HealthNoticeRecord(scope: .agent, problem: Self.outdated, state: .withdrawn)])
@@ -83,7 +77,6 @@ struct HealthNoticePlannerTests {
     /// While the app holds `app.lock` every delivered notice is removed and set aside with the problem its tag shows;
     /// a record whose notice the user removed is left as it is.
     @Test func appRunningSetsDeliveredNoticesAside() throws {
-        // Arrange
         let listed = HealthScope.account(Self.account)
         let removedByUser = HealthScope.account(try AccountKey("0123456789abcdef0123456789abcde1"))
         let delivered = [try Self.delivered(listed, Self.outdated)]
@@ -92,10 +85,8 @@ struct HealthNoticePlannerTests {
             HealthNoticeRecord(scope: removedByUser, problem: Self.stalled, state: .shown),
         ]
 
-        // Act
         let plan = HealthNoticePlanner.setAside(delivered: delivered, records: records)
 
-        // Assert
         #expect(plan.adds.isEmpty)
         #expect(plan.removals == [try NotificationIdentifier.health(listed)])
         #expect(plan.records == [HealthNoticeRecord(scope: listed, problem: Self.outdated, state: .setAside)])
@@ -104,7 +95,6 @@ struct HealthNoticePlannerTests {
     /// After the app quits, a set-aside notice whose problem is unchanged returns silently, one whose problem changed
     /// alerts, and one whose scope recovered is recorded withdrawn.
     @Test func setAsideNoticeReturnsQuietlyOnlyForTheSameProblem() throws {
-        // Arrange
         let same = HealthScope.account(Self.account)
         let changed = HealthScope.account(try AccountKey("0123456789abcdef0123456789abcde1"))
         let recovered = HealthScope.account(try AccountKey("0123456789abcdef0123456789abcde2"))
@@ -115,11 +105,9 @@ struct HealthNoticePlannerTests {
         ]
         let wanted = [Self.wanted(same, Self.stalled), Self.wanted(changed, Self.outdated)]
 
-        // Act
         let plan = HealthNoticePlanner.plan(delivered: [], wanted: wanted, records: records)
         let adds = Dictionary(uniqueKeysWithValues: plan.adds.map { ($0.notice.scope, $0.alerting) })
 
-        // Assert
         #expect(adds == [same: .silent, changed: .alert])
         #expect(plan.removals.isEmpty)
         #expect(plan.records.contains(HealthNoticeRecord(scope: same, problem: Self.stalled, state: .shown)))

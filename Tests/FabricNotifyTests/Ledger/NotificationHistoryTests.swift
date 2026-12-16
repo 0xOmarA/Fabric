@@ -23,11 +23,9 @@ struct NotificationHistoryTests {
     /// A highlight and a plain notifying message are recorded with their kinds, the user's own message is not; the
     /// highlight read lists the mention alone.
     @Test func everyNotifyingDecisionIsRecordedWithItsKind() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.lounge, members: [Self.alice, Self.bob])
 
-        // Act
         try await fixture.sync(
             Self.lounge,
             [.text("$plain", from: Self.alice, "hello"), .text("$mention", from: Self.bob, "hi", mentions: [LedgerFixture.me])],
@@ -36,7 +34,6 @@ struct NotificationHistoryTests {
         let stored = try await fixture.historyRows()
         let highlights = try await fixture.highlights()
 
-        // Assert
         #expect(stored == ["$mention highlight", "$plain notify"])
         #expect(highlights.map(\.event.rawValue) == ["$mention"])
         #expect(try await fixture.roomNid(Self.lounge) == highlights.first?.room)
@@ -46,19 +43,16 @@ struct NotificationHistoryTests {
 
     /// A mention whose notification was withdrawn by a receipt and pruned, with its candidate, is still listed.
     @Test func mentionOutlivesItsPrunedNotification() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.lounge, members: [Self.alice])
         try await fixture.sync(Self.lounge, [.text("$m1", from: Self.alice, "look", mentions: [LedgerFixture.me])], origin: LedgerOrigins.live())
         try await fixture.receipt(Self.lounge, at: try EventId("$m1"))
 
-        // Act
         try await fixture.prune(retainedDecisions: 0, retainedCommits: 0)
         let presented = try await fixture.presented()
         let candidates = try await fixture.candidates(Self.lounge)
         let highlights = try await fixture.highlights()
 
-        // Assert
         #expect(presented.isEmpty)
         #expect(candidates.isEmpty)
         #expect(highlights.map(\.event.rawValue) == ["$m1"])
@@ -68,18 +62,15 @@ struct NotificationHistoryTests {
     /// A mention read on another device before it could be shown (the user's later message in the same batch) never
     /// notifies, yet it is recorded.
     @Test func mentionReadBeforeItWasShownIsRecorded() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.lounge, members: [Self.alice])
 
-        // Act
         try await fixture.sync(
             Self.lounge, [.text("$m1", from: Self.alice, "look", mentions: [LedgerFixture.me]), .text("$own", from: LedgerFixture.me, "seen")],
             origin: LedgerOrigins.live())
         let candidate = try await fixture.candidate(Self.lounge, try EventId("$m1"))
         let highlights = try await fixture.highlights()
 
-        // Assert
         #expect(candidate?.state == .suppressed(.readBeforeShown))
         #expect(highlights.map(\.event.rawValue) == ["$m1"])
         await fixture.release()
@@ -87,19 +78,16 @@ struct NotificationHistoryTests {
 
     /// An encrypted mention has no record while it waits for its key, and is recorded as a highlight once it decrypts.
     @Test func encryptedMentionIsRecordedOnceDecrypted() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.lounge, members: [Self.alice, Self.bob])
         try await fixture.sync(Self.lounge, [.encrypted("$e1", from: Self.alice)], origin: LedgerOrigins.live())
         let waiting = try await fixture.historyRows()
 
-        // Act
         try await fixture.decrypt(
             Self.lounge, try EventId("$e1"), type: "m.room.message",
             content: ["msgtype": "m.text", "body": "psst", "m.mentions": ["user_ids": [.string(LedgerFixture.me.rawValue)]]])
         let decrypted = try await fixture.historyRows()
 
-        // Assert
         #expect(waiting.isEmpty)
         #expect(decrypted == ["$e1 highlight"])
         await fixture.release()
@@ -108,7 +96,6 @@ struct NotificationHistoryTests {
     /// A live encrypted mention whose key does not come within its grace is shown as a placeholder, which records
     /// nothing; it is recorded as a highlight once it decrypts.
     @Test func mentionShownAsAPlaceholderIsRecordedOnceDecrypted() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.lounge, members: [Self.alice, Self.bob])
         try await fixture.sync(Self.lounge, [.encrypted("$e1", from: Self.alice)], origin: LedgerOrigins.live())
@@ -119,13 +106,11 @@ struct NotificationHistoryTests {
         let shown = try await fixture.candidate(Self.lounge, try EventId("$e1"))
         let before = try await fixture.historyRows()
 
-        // Act
         try await fixture.decrypt(
             Self.lounge, try EventId("$e1"), type: "m.room.message",
             content: ["msgtype": "m.text", "body": "psst", "m.mentions": ["user_ids": [.string(LedgerFixture.me.rawValue)]]])
         let stored = try await fixture.historyRows()
 
-        // Assert
         #expect(shown?.state == .placeholderShown)
         #expect(before.isEmpty)
         #expect(stored == ["$e1 highlight"])
@@ -134,7 +119,6 @@ struct NotificationHistoryTests {
 
     /// Later records win ties across rooms. Plain notifications do not set the floor for mention search.
     @Test func searchHighlightsAreNewestFirstAcrossRooms() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.lounge, members: [Self.alice])
         try await fixture.createRoom(Self.garden, members: [Self.bob])
@@ -143,10 +127,8 @@ struct NotificationHistoryTests {
         try await fixture.sync(Self.garden, [Self.mention("$b2", from: Self.bob, at: 2_000)], origin: LedgerOrigins.live())
         try await fixture.sync(Self.lounge, [Self.mention("$a2", from: Self.alice, at: 2_000)], origin: LedgerOrigins.live())
 
-        // Act
         let window = try await fixture.searchWindow()
 
-        // Assert
         #expect(window.eventIDs.map(\.rawValue) == ["$a2", "$b2", "$a1"])
         #expect(window.oldest == 1_000)
         #expect(!window.full)
@@ -155,17 +137,14 @@ struct NotificationHistoryTests {
 
     /// A redacted mention leaves search while its record still occupies retention space.
     @Test func redactedMentionLeavesTheReads() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.lounge, members: [Self.alice])
         try await fixture.sync(Self.lounge, [.text("$m1", from: Self.alice, "look", mentions: [LedgerFixture.me])], origin: LedgerOrigins.live())
         let before = try await fixture.searchWindow()
 
-        // Act
         try await fixture.redact(Self.lounge, try EventId("$m1"))
         let after = try await fixture.searchWindow()
 
-        // Assert
         #expect(before.eventIDs.map(\.rawValue) == ["$m1"])
         #expect(after.eventIDs.isEmpty)
         #expect(after.oldest == before.oldest)
@@ -175,7 +154,6 @@ struct NotificationHistoryTests {
     /// The prune keeps the newest records of each kind by the event's time, counting each kind on its own, so a busy
     /// room's notify records never push a mention out.
     @Test func pruneKeepsTheNewestRecordsOfEachKind() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.lounge, members: [Self.alice, Self.bob])
         try await fixture.sync(
@@ -186,11 +164,9 @@ struct NotificationHistoryTests {
                 Self.plain("$n4", from: Self.alice, at: 4_000),
             ], origin: LedgerOrigins.live())
 
-        // Act
         try await fixture.prune(NotifyPruneJob(retainedRecords: 2))
         let stored = try await fixture.historyRows()
 
-        // Assert
         #expect(stored == ["$h2 highlight", "$h3 highlight", "$n3 notify", "$n4 notify"])
         await fixture.release()
     }
@@ -198,7 +174,6 @@ struct NotificationHistoryTests {
     /// A history record pins no integer (DC 16 "Interning"): once the reply's candidate is pruned, eviction may release
     /// the integers of the mention and of its thread root. The record still identifies both by event ID.
     @Test func evictedMentionKeepsItsThreadAfterItsIntegersAreReleased() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.lounge, members: [Self.alice])
         try await fixture.sync(Self.lounge, [.text("$root", from: LedgerFixture.me, "topic")], origin: LedgerOrigins.live())
@@ -212,7 +187,6 @@ struct NotificationHistoryTests {
         let reply = try #require(try await fixture.eventNid(try EventId("$reply")))
         let room = try #require(try await fixture.roomNid(Self.lounge))
 
-        // Act
         let named = try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in
             var named = Set<EventNid>()
             for event in [root, reply] {
@@ -228,7 +202,6 @@ struct NotificationHistoryTests {
         let released = [try await fixture.eventNid(try EventId("$root")), try await fixture.eventNid(try EventId("$reply"))]
         let highlights = try await fixture.highlights()
 
-        // Assert
         #expect(try await fixture.candidates(Self.lounge).isEmpty)
         #expect(named.isEmpty)
         #expect(released == [nil, nil])
@@ -242,7 +215,6 @@ struct NotificationHistoryTests {
     /// (`.m.rule.is_room_mention`) or by the legacy body rule `.m.rule.roomnotif` of a server that still sends it; the
     /// same `m.mentions` from a member without that power only notifies.
     @Test func roomMentionFromAPermittedSenderIsAHighlightRecord() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in
             try txn.execute(TestRulesWrite.global, Self.legacyRoomRule.encoded(), effect: .changes([.pushRules: [.account]]))
@@ -251,7 +223,6 @@ struct NotificationHistoryTests {
         try await fixture.placeState(Self.lounge, Self.roomState(moderator: Self.alice))
         let roomMention: JSONValue = ["msgtype": "m.text", "body": "@room lunch", "m.mentions": ["room": true]]
 
-        // Act
         try await fixture.sync(
             Self.lounge,
             [
@@ -261,7 +232,6 @@ struct NotificationHistoryTests {
             ], origin: LedgerOrigins.live())
         let stored = try await fixture.historyRows()
 
-        // Assert
         #expect(stored == ["$permitted highlight", "$legacy highlight", "$unpermitted notify"])
         await fixture.release()
     }
@@ -269,7 +239,6 @@ struct NotificationHistoryTests {
     /// Forget removes suppressed rings with the events, then clears only this room's history
     /// in bounded chunks. Earlier messages can have a history entry without a matching event.
     @Test func forgettingClearsRingsAndHistoryWithinTheRoomAndChunkLimit() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.lounge, members: [Self.alice, Self.bob])
         try await fixture.createRoom(Self.garden, members: [Self.alice])
@@ -287,7 +256,6 @@ struct NotificationHistoryTests {
         let ringsBefore = try await fixture.ignoredRings()
         let history = try await fixture.historyRows()
 
-        // Act
         try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in
             try LedgerCompaction.eventsForgotten(events, room: Self.lounge, roomNid: room, in: &txn)
         }
@@ -302,7 +270,6 @@ struct NotificationHistoryTests {
         }
         let forgotten = try await fixture.historyRows()
 
-        // Assert
         #expect(ringsBefore == ["$i1": .notForMe])
         #expect(history == ["$m0 highlight", "$g1 highlight", "$m1 highlight", "$p1 notify"])
         #expect(afterEvents == history)
@@ -314,7 +281,6 @@ struct NotificationHistoryTests {
 
     /// A room queued for deletion disappears from search while other rooms remain visible.
     @Test func forgottenRoomWaitingForDeletionLeavesTheReads() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.lounge, members: [Self.alice])
         try await fixture.createRoom(Self.garden, members: [Self.alice])
@@ -322,12 +288,10 @@ struct NotificationHistoryTests {
         try await fixture.sync(Self.garden, [Self.mention("$g2", from: Self.alice, at: 2_000)], origin: LedgerOrigins.live())
         let before = try await fixture.searchWindow()
 
-        // Act
         try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in try ForgottenRooms.schedule(Self.garden, in: &txn) }
         let after = try await fixture.searchWindow()
         let stored = try await fixture.historyRows()
 
-        // Assert
         #expect(before.eventIDs.map(\.rawValue) == ["$g2", "$l1"])
         #expect(after.eventIDs.map(\.rawValue) == ["$l1"])
         #expect(stored == ["$l1 highlight", "$g2 highlight"])
@@ -338,7 +302,6 @@ struct NotificationHistoryTests {
     /// most the chunk's limit a chunk, and the suppressed rings beyond theirs; the default budget keeps what
     /// `notify.prune` keeps.
     @Test func storeLimitTrimKeepsEachKindsShareOldestFirst() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.lounge, members: [Self.alice, Self.bob])
         try await fixture.sync(
@@ -350,7 +313,6 @@ struct NotificationHistoryTests {
             ], origin: LedgerOrigins.live())
         let twoOfEachKind = try StoreBytes(1_600_000)
 
-        // Act
         let atDefault = try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in
             try LedgerCompaction.trimHistory(budget: .defaultBudget, limit: 500, in: &txn)
         }
@@ -364,7 +326,6 @@ struct NotificationHistoryTests {
         let stored = try await fixture.historyRows()
         let rings = try await fixture.ignoredRings()
 
-        // Assert
         #expect(atDefault == 0)
         #expect(deletedPerChunk == [2, 2, 0])
         #expect(stored == ["$h2 highlight", "$h3 highlight", "$n3 notify", "$n4 notify"])
@@ -375,13 +336,10 @@ struct NotificationHistoryTests {
     /// A budget pays for one record of each kind per 800,000 bytes and one suppressed ring per 2,000,000, never more
     /// than `notify.prune` keeps: the default 4 GB keeps exactly that, a thousandth of it a thousandth.
     @Test func retentionScalesWithTheStoreLimitUpToThePrunesCounts() throws {
-        // Arrange
         let budgets = try [StoreBytes(8_000_000_000), StoreBytes.defaultBudget, StoreBytes(4_000_000), StoreBytes(799_999), StoreBytes(0)]
 
-        // Act
         let retained = budgets.map { LedgerRetention.under($0) }
 
-        // Assert
         #expect(retained.map(\.recordsPerKind) == [5_000, 5_000, 5, 0, 0])
         #expect(retained.map(\.ignoredRings) == [2_000, 2_000, 2, 0, 0])
         #expect(retained[1] == LedgerRetention.counted)

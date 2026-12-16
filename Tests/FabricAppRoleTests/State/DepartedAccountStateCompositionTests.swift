@@ -19,7 +19,6 @@ struct DepartedAccountStateCompositionTests {
     /// launch removes both, and keeps the signed-in account's draft.
     /// The departed account's selection is gone.
     @Test func theLaunchForgetsTheUIStateOfAnAccountThatLeftWhileClosed() async throws {
-        // Arrange
         let departed = try AccountKey("d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0")
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             let state = try await UIStateFile.open(scene.paths)
@@ -32,7 +31,6 @@ struct DepartedAccountStateCompositionTests {
         let process = try #require(open.composition.process)
         let selection = SelectionStore(database: process.uiState.database)
 
-        // Act
         await open.scene.settle(untilAsync: {
             let accounts = try? await process.drafts.accountsWithDrafts()
             let selected = try? await selection.selection()
@@ -42,14 +40,12 @@ struct DepartedAccountStateCompositionTests {
         let accounts = try await process.drafts.accountsWithDrafts()
         await open.close()
 
-        // Assert
         #expect(accounts == [open.account.key])
     }
 
     /// The second account leaves while the app runs (retired): its draft goes from `ui.sqlite` once the window heard it
     /// leave, and the first account's stays.
     @Test func anAccountThatLeavesTakesItsDraftsWithIt() async throws {
-        // Arrange
         let open = try await WindowAccountSwitchTests.launch { scene, second in
             let state = try await UIStateFile.open(scene.paths)
             let drafts = DraftStore(database: state.database, keys: DraftSealingKeys { _ in FixedSealing() })
@@ -60,13 +56,11 @@ struct DepartedAccountStateCompositionTests {
             RichContent.document(html: "kept"), for: TimelineKey(account: open.account.key, room: open.rooms[0], thread: .main))
         let before = try await process.drafts.accountsWithDrafts()
 
-        // Act
         try await SignedOutAccountCompositionTests.retireTheSecondAccount(in: open)
         await open.scene.settle(untilAsync: { (try? await process.drafts.accountsWithDrafts()) == [open.account.key] })
         let after = try await process.drafts.accountsWithDrafts()
         await open.close()
 
-        // Assert
         #expect(before == [open.account.key, AppScene.secondAccount])
         #expect(after == [open.account.key])
     }

@@ -12,7 +12,6 @@ import Testing
     /// (no bytes frozen, the item stays editable) and the item behind it has not even composed; once the path is
     /// satisfied both freeze and go out in lane order.
     @Test func freezesRequestStepWaitsUntilTheRequestCanBeIssued() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let time = ManualTimeSource()
@@ -31,13 +30,11 @@ import Testing
         let behindWhileOffline = try await harness.owner.header(behind.id)
         let requestsWhileOffline = await server.requests.count
 
-        // Act
         conditions.setPath(.satisfied)
         await time.settle()
         let rows = try await harness.owner.allIntents()
         await engine.stop()
 
-        // Assert
         #expect(headWhileOffline.step == SendStep.freeze.rawValue)
         #expect(headWhileOffline.state == .pending)
         #expect(headPayloadWhileOffline == .found(SendPayload(room: room, body: "first", txnId: head.payload.txnId)))
@@ -53,7 +50,6 @@ import Testing
     /// and no request; once the condition holds, the send freezes once and goes out once (backbone 4.4,
     /// attack R3-INTEGRITY-11).
     @Test func readinessWaitWritesNothingAndIsNeverAPark() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let time = ManualTimeSource()
@@ -75,13 +71,11 @@ import Testing
         let freezesWhileWaiting = freezes.value
         let requestsWhileWaiting = await server.requests.count
 
-        // Act
         gate.open()
         await time.settle()
         let rowAfterTheGate = try await harness.owner.header(item.id)
         await engine.stop()
 
-        // Assert
         #expect(waitersAtTheGate == 1)
         #expect(rowAfterTheGate == .noRow)
         #expect(waitingRow.state == .pending)
@@ -100,7 +94,6 @@ import Testing
     /// An item edited while waiting offline has no frozen bytes: the edit applies in place and the server holds
     /// the edited text once, with no replacement (BB-A31 second half, engine part).
     @Test func editWhileWaitingOfflineIsSentOnceWithTheEditedText() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let time = ManualTimeSource()
@@ -113,14 +106,12 @@ import Testing
         _ = try await engine.runUntilQuiescent()
         let waitingStep = try await harness.owner.header(item.id).step
 
-        // Act
         let edit = try await engine.amend(item.id, as: SendKind.self) { $0.edited("edited") }
         conditions.setPath(.satisfied)
         await time.settle()
         let rowAfterDelivery = try await harness.owner.header(item.id)
         await engine.stop()
 
-        // Assert
         #expect(waitingStep == SendStep.freeze.rawValue)
         #expect(edit == .applied)
         #expect(rowAfterDelivery == .noRow)
@@ -133,7 +124,6 @@ import Testing
     /// same transaction ID (the server keeps it once) and the replacement the caller queues behind it follows
     /// (BB-A31 first half, engine part).
     @Test func editAfterFrozenBytesBecomesReplacement() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         await server.script(.send, [.deliverAndDropResponse])
@@ -150,7 +140,6 @@ import Testing
         let second = try EngineHarness(owner: try await fixture.owner(role: .host), server: server, time: time.timeSource)
         let engine = second.engine()
 
-        // Act
         let edit = try await engine.amend(item.id, as: SendKind.self) { $0.edited("edited") }
         let replacement = newIntent(
             SendKind.self, SendPayload(room: room, body: "* edited", txnId: .generate()),
@@ -160,7 +149,6 @@ import Testing
         let rows = try await second.owner.allIntents()
         await engine.stop()
 
-        // Assert
         #expect(attemptsAfterTheLostResponse == 1)
         #expect(rows.isEmpty)
         #expect(edit == .bytesFrozen)

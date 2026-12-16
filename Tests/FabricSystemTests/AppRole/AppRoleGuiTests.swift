@@ -21,7 +21,6 @@ struct AppRoleGuiTests {
     /// and signs in with the printed user. The app reports the account it created, and tuwunel lists the device ID of
     /// that account for the user, which is the ID Fabric put in the OAuth scope (the server takes it from the scope).
     @Test @MainActor func oauthSignInThroughTheSystemBrowserSheetCreatesTheAccount() async throws {
-        // Arrange
         let bundle = try AppBundleRig.assemble(suite: "gui")
         defer { AppBundleRig.unregister(bundle) }
         let instance = try await TuwunelInstance.start(InstanceVariant(suite: "es-s1", configuration: .init(listening: .reserved, oauth: .native)))
@@ -31,7 +30,6 @@ struct AppRoleGuiTests {
         let report = try AppReport.make(named: "signin")
         print("ES-S1: in the sign-in sheet, choose Continue, then sign in as \(owner.userID.rawValue) with password \(owner.password)")
 
-        // Act
         let app = try await AppBundleRig.open(
             bundle, root: root, keychainRun: run, report: report.file, environment: ["FABRIC_SIGN_IN_SERVER": instance.baseURL.absoluteString])
         defer { app.forceTerminate() }
@@ -45,7 +43,6 @@ struct AppRoleGuiTests {
         let devices = try listed.root.member("devices").elements().compactMap { try? $0.decode(String.self, at: "device_id") }
         await instance.stop()
 
-        // Assert
         #expect(!account.isEmpty)
         #expect(devices.contains(device))
         #expect(device != owner.deviceID.rawValue)
@@ -57,7 +54,6 @@ struct AppRoleGuiTests {
     /// the real executable with isolated account data and an ordinary application plist.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["FABRIC_TEST_FOREGROUND_LAUNCH"] == "1"))
     @MainActor func userOpenKeepsTheForegroundAfterTheFirstFrame() async throws {
-        // Arrange
         let bundle = try AppBundleRig.assemble(suite: "keychain")
         defer { AppBundleRig.unregister(bundle) }
         let root = try TestScratch.newFolder(named: "foreground-root")
@@ -65,12 +61,10 @@ struct AppRoleGuiTests {
         let plist = try #require(Bundle(url: bundle.app))
         #expect(plist.object(forInfoDictionaryKey: "LSUIElement") == nil)
 
-        // Act
         let app = try await AppBundleRig.open(bundle, root: root, keychainRun: "user-open", report: report.file, foreground: true)
         defer { if !app.isTerminated { app.forceTerminate() } }
         _ = try await report.line("firstFrame", from: app) { _ in true }
 
-        // Assert
         for _ in 0..<10 {
             #expect(app.activationPolicy == .regular)
             #expect(NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier)

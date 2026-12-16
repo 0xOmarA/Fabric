@@ -41,15 +41,12 @@ struct DiskFullRuntimeTests {
     /// own record writes meet the full disk too: its loop supervisor restarts it after the same fixed-jitter backoff,
     /// so it runs again before the final fetch.
     @Test func storeFailuresBecomeHealthOnManualBackoffAndLoseNothing() async throws {
-        // Arrange
         let rig = try await DiskFullRig.start()
         try await rig.syncBefore()
 
-        // Act
         let run = try await rig.fillDiskDuringTraffic()
         await rig.quit()
 
-        // Assert
         #expect(run.healthWhileFull == .storageUnavailable(.full))
         #expect(run.noticeWhileFull == NoticeTrace(adds: 1, alerting: 1, delivered: true), "the notice while full: \(run.noticeWhileFull)")
         #expect(run.fetchesFromPosition == [1, 1, 2, 2, 3, 4], "fetches from s1 at each reading: \(run.fetchesFromPosition)")

@@ -25,7 +25,6 @@ struct MigrationResumeTests {
     /// totals and the index the steps make are the ones an uninterrupted migration makes.
     @Test(arguments: LedgerCrash.all)
     func killMidMigrationResumes(_ crash: LedgerCrash) async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "ledger")
         let older = try SchemaFixture(rootURL: root, modules: try MigrationScenarioModules.ledgerV1())
         let olderWriter = try await older.writer()
@@ -37,7 +36,6 @@ struct MigrationResumeTests {
         await olderWriter.release()
         let world = try CrashWorld(root: root)
 
-        // Act
         let killed = try await world.run(rules: [crash.rule]) { process async throws in
             let newer = try SchemaFixture(rootURL: process.incarnation.root, modules: try MigrationScenarioModules.ledgerV4(), creation: .useExisting)
             let writer = try await newer.writer(checkpoints: .manual)
@@ -62,7 +60,6 @@ struct MigrationResumeTests {
                 repeated: repeated.outcome, snapshot: snapshot)
         }
 
-        // Assert
         let recovery = try recovered.outcome.get()
         #expect(killed.end.text == crash.boundary)
         #expect(recovered.end == .survived)
@@ -82,11 +79,9 @@ struct MigrationResumeTests {
     /// same job, which is the property under test.
     @Test(arguments: DigestCrash.all)
     func dataMigrationHaltedInAndAfterEveryChunkEqualsUninterrupted(_ crash: DigestCrash) async throws {
-        // Arrange
         let seed = try await Self.seeded.value
         let world = try CrashWorld(root: try seed.clone(into: TestScratch.newFolder(named: "world")))
 
-        // Act
         let killed = try await world.run(rules: [crash.rule]) { process async throws in
             _ = try await DigestSeed.migrateAndDrain(root: process.incarnation.root)
         }
@@ -95,7 +90,6 @@ struct MigrationResumeTests {
             return DigestRecovery(left: left, finished: try await DigestSeed.migrateAndDrain(root: process.incarnation.root))
         }
 
-        // Assert
         let recovery = try recovered.outcome.get()
         #expect(seed.uninterrupted.rows.count == DigestSeed.eventCount)
         #expect(seed.uninterrupted.job == .complete)

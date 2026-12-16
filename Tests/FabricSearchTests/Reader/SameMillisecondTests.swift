@@ -16,17 +16,14 @@ struct SameMillisecondTests {
     /// and Oldest. Mistake caught: equal scores ordered by key descending (the later tie first), or Newest listing a
     /// millisecond backwards.
     @Test func twoIdenticalMessagesInOneMillisecondKeepTheirOrderInEverySort() throws {
-        // Arrange
         let fixture = try ReaderFixture()
         let first = try fixture.add("lychee box in the kitchen", daysAgo: 3)
         let second = try fixture.add("lychee box in the kitchen", daysAgo: 3)
 
-        // Act
         let relevant = try fixture.page(Q.words("lychee"))
         let newest = try fixture.page(Q.words("lychee"), sort: .newest)
         let oldest = try fixture.page(Q.words("lychee"), sort: .oldest)
 
-        // Assert
         #expect(first.milliseconds == second.milliseconds)
         #expect(relevant.keys == [first, second])
         #expect(newest.keys == [first, second])
@@ -37,7 +34,6 @@ struct SameMillisecondTests {
     /// message once, the group in its stored order. Mistake caught: a page edge inside the group that skips or repeats
     /// a message, or a group read only in part.
     @Test func newestPagesThroughAMillisecondGroupOnce() throws {
-        // Arrange
         let fixture = try ReaderFixture()
         let older = try fixture.add("budget older", daysAgo: 5)
         var group: [SearchDocKey] = []
@@ -46,10 +42,8 @@ struct SameMillisecondTests {
         }
         let newer = try fixture.add("budget newer", daysAgo: 1)
 
-        // Act
         let pages = try fixture.allPages(Q.words("budget"), sort: .newest, pageSize: 2)
 
-        // Assert
         #expect(pages.flatMap(\.keys) == [newer] + group + [older])
     }
 }
@@ -61,7 +55,6 @@ struct CancelledSearchTests {
     /// batch; both end as `cancelled` with no partial page. Mistake caught: a walk that never asks, so a search typed
     /// past keeps costing to its end.
     @Test func aGivenUpSearchStopsBetweenBatches() throws {
-        // Arrange
         let fixture = try ReaderFixture()
         try fixture.file.transaction {
             for index in 0..<300 {
@@ -77,12 +70,10 @@ struct CancelledSearchTests {
             store: store, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now), words: StandInAnalyzer(),
             cancelled: { asked.next() > 2 })
 
-        // Act
         let immediately = Result { () throws(SearchReaderFailure) in try atOnce.page(EngineRequest(query: query, cursor: nil, pageSize: 30), use: ReaderFixture.someUse) }
         let readsBefore = store.reads
         let afterFirstBatch = Result { () throws(SearchReaderFailure) in try afterOne.page(EngineRequest(query: query, cursor: nil, pageSize: 30), use: ReaderFixture.someUse) }
 
-        // Assert
         #expect(throws: SearchReaderFailure.cancelled) { try immediately.get() }
         #expect(readsBefore == 0)
         #expect(throws: SearchReaderFailure.cancelled) { try afterFirstBatch.get() }

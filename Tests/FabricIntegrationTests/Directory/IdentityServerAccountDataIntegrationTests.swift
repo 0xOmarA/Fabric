@@ -18,14 +18,12 @@ struct IdentityServerAccountDataIntegrationTests {
     @Test
     func identityServerChoiceAndNullRoundTripThroughTuwunel() async throws {
         try await LedgerEngine.with { fixture in
-            // Arrange
             let owner = try await LedgerEngine.acquire(fixture)
             let editor = SharedDocumentEditor(account: fixture.alice, accountKey: fixture.net.account, sender: fixture.net.coordinator)
             let server = try IdentityServerURL(validating: "https://id.example.org")
             try await owner.syncUntilCommitted { snapshot throws(StoreFailure) in try IdentityServerSelection.read(in: snapshot) != .notYetKnown }
             let first = try await owner.read { snapshot throws(StoreFailure) in try IdentityServerSelection.read(in: snapshot) }
 
-            // Act
             try await Self.write(.identityServer(.use(server)), with: editor)
             try await owner.syncUntilCommitted { snapshot throws(StoreFailure) in Self.baseURL(in: snapshot) == .string(server.baseText) }
             let chosen = try await owner.read { snapshot throws(StoreFailure) in try IdentityServerSelection.read(in: snapshot) }
@@ -34,7 +32,6 @@ struct IdentityServerAccountDataIntegrationTests {
             let disabled = try await owner.read { snapshot throws(StoreFailure) in try IdentityServerSelection.read(in: snapshot) }
             await owner.release()
 
-            // Assert
             #expect(first == .unanswered)
             #expect(chosen == .server(server))
             #expect(disabled == .disabled)

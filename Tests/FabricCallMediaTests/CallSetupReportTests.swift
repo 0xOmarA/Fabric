@@ -20,18 +20,15 @@ import Testing
     /// Twenty sequential call setups, each reaching its first remote frame, reported as `call.setup`.
     @Test func callSetupFromInviteToFirstRemoteFrameReport() async throws {
         let samples = try await CallRig.run { rig in
-            // Arrange
             _ = try await rig.peer.send("configure", ["auto_answer": true, "send_video": true])
             var samples: [Duration] = []
 
-            // Act
             for number in 1...Self.calls {
                 samples.append(try await Self.measureOneSetup(rig, number: number))
             }
             return samples
         }
 
-        // Assert
         #expect(samples.count == Self.calls)
         try ReportRun.record(try ReportFigure(scenario: "call.setup", durations: samples, target: Self.target))
     }

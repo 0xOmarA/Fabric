@@ -49,13 +49,11 @@ struct RailActiveTileCompositionTests {
 
     @Test(arguments: Route.allCases)
     func exactlyTheShownTileIsActiveAfterEveryChoice(_ route: Route) async throws {
-        // Arrange
         let open = try await Self.launch()
         let window = open.window
         var wrong: [String] = []
         var steps = 0
 
-        // Act
         for (previous, choice) in zip([Choice.home] + Self.walk, Self.walk) where previous != choice || steps == 0 {
             try await Self.choose(choice, by: route, in: open)
             steps += 1
@@ -92,7 +90,6 @@ struct RailActiveTileCompositionTests {
         let selectedValue = homeTile.accessibilityValue() as? Bool ?? (homeTile.accessibilityValue() as? NSNumber)?.boolValue
         await open.close()
 
-        // Assert
         #expect(steps >= 20)
         #expect(wrong.isEmpty, "\(wrong)")
         #expect(selectedValue == true, "Home's VoiceOver value after DMs then Home: \(String(describing: homeTile.accessibilityValue()))")

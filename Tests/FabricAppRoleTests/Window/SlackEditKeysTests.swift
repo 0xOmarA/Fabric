@@ -14,7 +14,6 @@ import Testing
 struct SlackEditKeysTests {
     /// ⌘A selects the whole draft in the message box; under a sheet the draft's selection stays.
     @Test func commandASelectsTheWholeDraftOnlyInTheMessageBox() async throws {
-        // Arrange
         SlackWindowKeysTests.takers = []
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         open.session.open(open.rooms[0], origin: .keyboard)
@@ -24,7 +23,6 @@ struct SlackEditKeysTests {
         composer.insertText("select me", replacementRange: NSRange(location: NSNotFound, length: 0))
         let key = MenuKeyEquivalent("a", [.command])
 
-        // Act
         let underSheet = try await SlackWindowKeysTests.underSheet(of: open) { sheet in try SlackWindowKeysTests.press(key, in: sheet, open: open) }
         let afterSheet = composer.selectedRange()
         main.makeFirstResponder(composer)
@@ -32,14 +30,12 @@ struct SlackEditKeysTests {
         let afterBox = composer.selectedRange()
         await open.close()
 
-        // Assert
         #expect(afterSheet.length == 0, "\(underSheet) \(SlackWindowKeysTests.takers)")
         #expect(fromBox && afterBox == NSRange(location: 0, length: 9), "\(SlackWindowKeysTests.takers)")
     }
 
     /// ⌘Z takes back the last typing in the message box and ⇧⌘Z puts it back; under a sheet the draft stays as it is.
     @Test func commandZAndShiftCommandZUndoAndRedoTheDraftOnlyInTheMessageBox() async throws {
-        // Arrange
         SlackWindowKeysTests.takers = []
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         open.session.open(open.rooms[0], origin: .keyboard)
@@ -51,7 +47,6 @@ struct SlackEditKeysTests {
         let undo = MenuKeyEquivalent("z", [.command])
         let redo = MenuKeyEquivalent("z", [.command, .shift])
 
-        // Act
         _ = try await SlackWindowKeysTests.underSheet(of: open) { sheet in try SlackWindowKeysTests.press(undo, in: sheet, open: open) }
         let afterSheet = composer.string
         main.makeFirstResponder(composer)
@@ -61,7 +56,6 @@ struct SlackEditKeysTests {
         let afterRedo = composer.string
         await open.close()
 
-        // Assert
         #expect(afterSheet == "typed", "\(SlackWindowKeysTests.takers)")
         #expect(tookUndo && afterUndo.isEmpty, "\(SlackWindowKeysTests.takers)")
         #expect(tookRedo && afterRedo == "typed", "\(SlackWindowKeysTests.takers)")
@@ -69,7 +63,6 @@ struct SlackEditKeysTests {
 
     /// ⌘Z after ⌘B takes the bold off the selected words of the draft, and leaves the words.
     @Test func commandZUndoesAFormatInTheMessageBox() async throws {
-        // Arrange
         SlackWindowKeysTests.takers = []
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         open.session.open(open.rooms[0], origin: .keyboard)
@@ -82,7 +75,6 @@ struct SlackEditKeysTests {
         }
         composer.setSelectedRange(NSRange(location: 0, length: 7))
 
-        // Act
         let tookBold = try SlackWindowKeysTests.press(MenuKeyEquivalent("b", [.command]), in: main, open: open)
         RunLoopPump.settle()
         composer.setSelectedRange(NSRange(location: 0, length: 7))
@@ -93,7 +85,6 @@ struct SlackEditKeysTests {
         let text = composer.string
         await open.close()
 
-        // Assert
         #expect(tookBold && bold, "\(SlackWindowKeysTests.takers)")
         #expect(tookUndo && !stillBold && text == "bold me", "\(SlackWindowKeysTests.takers) \(text)")
     }

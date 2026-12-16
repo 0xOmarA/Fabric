@@ -15,7 +15,6 @@ struct TokenRefreshCapabilityTests {
     /// and the message she sends afterwards reaches the server and Bob's nio under a new token, with no sign-in asked.
     @Test(arguments: HomeserverKind.allCases) func expiredAccessTokenIsRefreshedAndTheSendGoesThrough(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -26,14 +25,12 @@ struct TokenRefreshCapabilityTests {
             let before = try await app.listener.log().compactMap(\.accessToken).last { $0 != alice.accessToken }
             let expired = try #require(before)
 
-            // Act
             try await app.listener.expireAccessToken(expired, logout: .soft)
             try await app.send("After the refresh")
             try await app.settle("the message placed in Alice's timeline") {
                 (try? app.shownMessages().contains { $0.sender == alice.userID && $0.text == "After the refresh" }) == true
             }
 
-            // Assert
             let entries = try await app.listener.finishedLog(since: mark) { $0.path != "/_matrix/client/v3/sync" }
             let refreshes = entries.filter { $0.path == "/_matrix/client/v3/refresh" }
             let sends = entries.filter { $0.method == "PUT" && $0.path.contains("/send/m.room.message/") && $0.status == 200 }

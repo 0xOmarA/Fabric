@@ -91,7 +91,6 @@ struct MessageContextMenuTests {
     /// Delete on one's own message shows only once the room's rules were read (`RoomCapabilitiesModel`), a read of its own
     /// that lands after the rows: the wait covers the read, never what it allows, so the items stay the assertions' to check.
     @Test func aSecondaryClickAnywhereOnAMessageOpensItsContextMenu() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Context", members: [ListsStore.alice, ListsStore.bob])
         try await store.sync(Self.events())
@@ -120,7 +119,6 @@ struct MessageContextMenuTests {
             ("own message", middle(mine.textFrames.last, mine), mine),
         ]
 
-        // Act
         var menus: [String: (hit: String, titles: [String])] = [:]
         var linkMenu: NSMenu?
         var linkedMenu: NSMenu?
@@ -146,7 +144,6 @@ struct MessageContextMenuTests {
         window.close()
         await store.release()
 
-        // Assert
         let others = [L10n.actionReply(), L10n.messageMenuReplyInThread(), L10n.actionsMenuAddReaction(), L10n.messageMenuCopyLink(), L10n.messageMenuViewSource()]
         for (name, _, _) in places {
             let titles = menus[name]?.titles ?? []

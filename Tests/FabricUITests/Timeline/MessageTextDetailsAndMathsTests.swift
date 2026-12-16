@@ -33,7 +33,6 @@ struct MessageTextDetailsAndMathsTests {
     /// Over the formula the text's tooltip is its LaTeX source, over the plain words beside it there is none, and a
     /// click on the formula still reaches the text (the tooltip's view takes no click).
     @Test func aFormulaShowsItsLaTeXSourceOnHover() async throws {
-        // Arrange
         let scene = try await LinkScene.make(contents: [1: Self.maths])
         let text = try scene.text(of: 1)
         let formula = try #require(text.text?.maths.first)
@@ -41,13 +40,11 @@ struct MessageTextDetailsAndMathsTests {
         let middle = CGPoint(x: rect.midX, y: rect.midY)
         let plain = try #require(text.lineFrames.first).origin.applying(CGAffineTransform(translationX: 2, y: 4))
 
-        // Act
         let overFormula = text.toolTip(at: middle)
         let overPlain = text.toolTip(at: plain)
         let hit = PointerPath(window: scene.window.window).view(at: text.convert(middle, to: nil))
         await scene.close()
 
-        // Assert
         #expect(overFormula == #"\pi r^2"#)
         #expect(overPlain == nil)
         #expect(hit === text)
@@ -57,7 +54,6 @@ struct MessageTextDetailsAndMathsTests {
     /// out and its row grows), the second message's block stays closed, and a second click closes the first again,
     /// the row back to its height.
     @Test func aClickOnASummaryOpensThatMessagesBlockAndASecondClosesIt() async throws {
-        // Arrange
         let scene = try await LinkScene.make(contents: [1: Self.details, 2: Self.details])
         let first = try scene.text(of: 1)
         let summary = try #require(first.regionFrames.first { if case .disclosure = $0.target { true } else { false } }?.rects.first)
@@ -66,7 +62,6 @@ struct MessageTextDetailsAndMathsTests {
         let pointer = PointerPath(window: scene.window.window)
         let body = "three steps"
 
-        // Act
         pointer.press(at: point)
         await scene.window.timeline.tasks.untilRunning(atMost: 0)
         scene.window.layout()
@@ -82,7 +77,6 @@ struct MessageTextDetailsAndMathsTests {
         let closedAgain = (shows: closed.text?.attributedString.string.contains(body) == true, height: closed.bounds.height)
         await scene.close()
 
-        // Assert
         #expect(openState.shows)
         #expect(openState.height > closedHeight)
         #expect(!otherShows)

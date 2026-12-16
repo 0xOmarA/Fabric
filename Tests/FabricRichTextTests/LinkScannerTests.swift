@@ -61,13 +61,10 @@ struct LinkScannerTests {
 
     /// Every case scans to its golden.
     @Test(arguments: cases) func textScansIntoTextLinksAndMentions(_ entry: Case) {
-        // Arrange
         let text = entry.text
 
-        // Act
         let inlines = LinkScanner.inlines(in: text)
 
-        // Assert
         #expect(DocumentDump.inlines(inlines) == entry.golden)
     }
 
@@ -75,13 +72,10 @@ struct LinkScannerTests {
     /// as it does for a tenth of the text: the scanner is linear and has no backtracking (C98), where a rescan from
     /// every bracket would read the text once per bracket.
     @Test(arguments: [3_400, 34_000]) func hundredKilobytesOfPunctuationScanInLinearTime(groups: Int) {
-        // Arrange
         let text = "https://a.org/" + String(repeating: "(.)", count: groups)
 
-        // Act
         let outcome = LinkScanner.scan(text)
 
-        // Assert
         #expect(outcome.matches.map(\.range) == [text.startIndex..<text.endIndex])
         #expect(outcome.scalarReads <= 3 * text.unicodeScalars.count)
         #expect(outcome.scalarReads >= text.unicodeScalars.count)

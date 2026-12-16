@@ -15,7 +15,6 @@ import Testing
     /// or an altered MAC is refused by both, and passphrase keys derive to the same bytes, including with
     /// the 500,000 iterations Fabric writes.
     @Test func ssssMatchesPythonDriver() async throws {
-        // Arrange
         var generator = SplitMix64(seed: 0x555_0001)
         let names = ["m.cross_signing.master", "m.cross_signing.self_signing", "m.cross_signing.user_signing", "m.megolm_backup.v1", "org.example.grüße"]
         let keys = (0..<names.count).map { _ in SecretStorageKey.generate(using: &generator) }
@@ -33,7 +32,6 @@ import Testing
         ]
         let derived = try passphrases.map { try SecretStorageKey.derive(from: Passphrase("correct horse ünïcode"), parameters: $0) }
 
-        // Act
         let observed = try await EIPeer.with(.ssssDriver) { driver in
             try await Self.observe(driver, names: names, keys: keys, secrets: secrets, encrypted: encrypted, checks: checks, passphrases: passphrases)
         }
@@ -55,7 +53,6 @@ import Testing
         }
         let fabricChecksOtherKey = try zip(keys, checks.reversed()).map { try SecretStorageCipher.verify($0.1, key: $0.0) }
 
-        // Assert
         #expect(observed.driverDecryptsFabric == secrets)
         #expect(fabricDecryptsDriver == secrets)
         #expect(observed.driverCiphertexts.map(\.ciphertext) == encrypted.map(\.ciphertextBase64))
@@ -78,7 +75,6 @@ import Testing
     /// whitespace layout, and for crafted malformed texts (a character outside the alphabet, a missing or an
     /// extra character, a wrong prefix, a wrong parity byte, 34 key bytes) both refuse for the same reason.
     @Test func recoveryKeyRoundTrips1000Keys() async throws {
-        // Arrange
         var generator = SplitMix64(seed: 0x4EC_0001)
         let keys = (0..<1_000).map { _ in SecretStorageKey.generate(using: &generator) }
         let fabricTexts = keys.map { $0.recoveryKey.revealForRecovery() }
@@ -91,7 +87,6 @@ import Testing
             [0x8C, 0x01] + sample + [parity([0x8C, 0x01] + sample)],
         ]
 
-        // Act
         let observed = try await EIPeer.with(.ssssDriver) { driver in
             try await Self.observeRecovery(driver, keys: keys, fabricTexts: fabricTexts, crafted: crafted)
         }
@@ -104,7 +99,6 @@ import Testing
         let malformedTexts = observed.craftedTexts + Self.malformedVariants(of: fabricTexts[3])
         let fabricReasons = malformedTexts.map(Self.reason)
 
-        // Assert
         #expect(fabricTexts == observed.driverTexts)
         #expect(observed.driverDecodesFabric == keys.map { Base64.encode($0.secret.revealed) })
         #expect(fabricDecodesDriver == keys.map { $0.secret.revealed })

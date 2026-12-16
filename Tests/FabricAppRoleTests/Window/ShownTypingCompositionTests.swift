@@ -42,7 +42,6 @@ struct ShownTypingCompositionTests {
     /// with focus in the composer the window's typing announcer says the line once, as VoiceOver reads it (no ellipsis).
     /// Room 1, where nobody types, is shown next: the line is the new room's, and the strip is empty again.
     @Test func typingLineFollowsTheShownRoomAndClearsOnASwitch() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2)
         await open.waitUntilOwned()
         await open.openRoom(open.rooms[0])
@@ -53,13 +52,11 @@ struct ShownTypingCompositionTests {
         let typing = (line.text, Self.shown(in: open))
         let spoken = (line.accessibilityValue() as? String, open.window.typingAnnouncer.announced)
 
-        // Act
         await open.openRoom(open.rooms[1])
         await open.scene.settle { open.session.shownTyping?.room == open.rooms[1] }
         let after = (line.isHidden, line.text, open.session.shownTyping?.room, Self.shown(in: open))
         await open.close()
 
-        // Assert
         #expect(typing.0?.contains(AppScene.alice.rawValue) == true || typing.0?.contains("Alice") == true)
         #expect(typing.1 == [AppScene.alice])
         #expect(spoken.0 != nil && spoken.1 == [spoken.0].compactMap(\.self), "\(spoken)")
@@ -73,7 +70,6 @@ struct ShownTypingCompositionTests {
     /// The account's own user in the room's typing list never shows (`ownTypingNeverShows`): alone, the line stays empty;
     /// beside Alice, only Alice is named.
     @Test func ownTypingNeverShows() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         await open.openRoom(open.rooms[0])
@@ -81,7 +77,6 @@ struct ShownTypingCompositionTests {
         let relay = open.session.surface.ephemeral
         let room = open.rooms[0]
 
-        // Act
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.typing("t1", [(room, [AppScene.me])]))
         await open.scene.settle { relay.snapshot().typing[room] == [AppScene.me] }
         let restedAlone = await open.scene.rest()
@@ -91,7 +86,6 @@ struct ShownTypingCompositionTests {
         let beside = (line.isHidden, line.text)
         await open.close()
 
-        // Assert
         #expect(restedAlone == .resting)
         #expect(alone.0)
         #expect(alone.1 == [])
@@ -104,7 +98,6 @@ struct ShownTypingCompositionTests {
     /// longer shows it, so the strip keeps the second account's one name. Leaving the first session's room ends its line
     /// while the strip is the second's: the strip keeps Alice.
     @Test func aSessionTheWindowNoLongerShowsNeverWritesTheStrip() async throws {
-        // Arrange
         let open = try await WindowAccountSwitchTests.launch()
         await open.waitUntilOwned()
         let first = open.session
@@ -120,7 +113,6 @@ struct ShownTypingCompositionTests {
         await open.scene.settle { second.shownTyping?.typing.map(\.user) == [AppScene.alice] && !line.isHidden }
         let secondsLine = line.text
 
-        // Act
         open.scene.transport.answer(
             .get, Self.syncPath, status: 200, body: Self.typing("t2", [(room, [AppScene.alice, Self.carol]), (other, [AppScene.alice])]))
         await open.scene.settle { first.shownTyping?.typing.count == 2 }
@@ -131,7 +123,6 @@ struct ShownTypingCompositionTests {
         let afterFirstEnded = (line.isHidden, line.text)
         await open.close()
 
-        // Assert
         #expect(restedAfterCarol == .resting)
         #expect(first !== second)
         #expect(afterFirstChanged == secondsLine)
@@ -144,7 +135,6 @@ struct ShownTypingCompositionTests {
     /// session's line follows her, but a session whose account left no longer draws in the window, so the strip keeps
     /// Alice alone, although the pane still holds the room's composer.
     @Test func aSessionWhoseAccountLeftNeverWritesTheStrip() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         await open.openRoom(open.rooms[0])
@@ -156,7 +146,6 @@ struct ShownTypingCompositionTests {
         await open.scene.settle { Self.shown(in: open) == [AppScene.alice] && !line.isHidden }
         let before = line.text
 
-        // Act
         session.ui.tearDown()
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.typing("t2", [(room, [AppScene.alice, Self.carol])]))
         await open.scene.settle { session.shownTyping?.typing.count == 2 }
@@ -165,7 +154,6 @@ struct ShownTypingCompositionTests {
         session.stopFollowing()
         await open.close()
 
-        // Assert
         #expect(rested == .resting)
         #expect(!after.0)
         #expect(after.1 == before)
@@ -177,7 +165,6 @@ struct ShownTypingCompositionTests {
     /// session lets go of it, so its typing model's listeners stop and the relay counts fewer observers; Carol typing
     /// afterwards draws nothing.
     @Test func stopFollowingDropsTheTypingLine() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         await open.openRoom(open.rooms[0])
@@ -190,7 +177,6 @@ struct ShownTypingCompositionTests {
         weak let follower = session.shownTyping
         let observersBefore = relay.observerCount
 
-        // Act
         session.stopFollowing()
         await open.scene.settle { relay.observerCount < observersBefore }
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.typing("t2", [(room, [AppScene.alice, Self.carol])]))
@@ -199,7 +185,6 @@ struct ShownTypingCompositionTests {
         let after = (session.shownTyping == nil, follower == nil, relay.observerCount, line.isHidden)
         await open.close()
 
-        // Assert
         #expect(rested == .resting)
         #expect(after.0)
         #expect(after.1)

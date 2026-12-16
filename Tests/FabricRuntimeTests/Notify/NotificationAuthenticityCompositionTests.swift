@@ -20,7 +20,6 @@ struct NotificationAuthenticityCompositionTests {
 
     /// A cross-signed device of another user cannot supply the notification's body.
     @Test func aMismatchedSenderNeverNotifiesWithTheMessageBody() async throws {
-        // Arrange
         let unit = try await ComposedAccountUnit.make()
         try await unit.join(Self.room, members: [Self.carol, Self.dave])
         let secrets = try OlmAccountSecrets.generate()
@@ -32,11 +31,9 @@ struct NotificationAuthenticityCompositionTests {
             session, in: Self.room, creator: Self.bridge, curve: secrets.identityKey.publicKey, ed25519: secrets.signingKey.publicKey,
             evidence: .device(try DeviceId("BRIDGE"), curve25519: secrets.identityKey.publicKey, ed25519: secrets.signingKey.publicKey))
 
-        // Act
         try await unit.placeEncrypted("$bridged:fabric.test", body: "hello from the bridge", from: Self.carol, in: Self.room, session: &session)
         let texts = try await unit.messageTexts()
 
-        // Assert
         #expect(!texts.contains { text in
             if case .message = text { return true }
             if case .messageViaOtherUsersDevice = text { return true }
@@ -46,7 +43,6 @@ struct NotificationAuthenticityCompositionTests {
 
     /// A message from an unsigned device supplies the notification preview.
     @Test func unverifiedDeviceMessageNotifiesWithItsText() async throws {
-        // Arrange
         let unit = try await ComposedAccountUnit.make()
         try await unit.join(Self.room, members: [Self.carol, Self.dave])
         let secrets = try OlmAccountSecrets.generate()
@@ -55,11 +51,9 @@ struct NotificationAuthenticityCompositionTests {
             session, in: Self.room, creator: Self.carol, curve: secrets.identityKey.publicKey, ed25519: secrets.signingKey.publicKey,
             evidence: .pendingDevice(curve25519: secrets.identityKey.publicKey, claimedEd25519: secrets.signingKey.publicKey))
 
-        // Act
         try await unit.placeEncrypted("$unverified:fabric.test", body: "secret plans", from: Self.carol, in: Self.room, session: &session)
         let texts = try await unit.messageTexts()
 
-        // Assert
         #expect(texts.count == 1)
         guard case .message(_, _, .text(let body))? = texts.first else {
             Issue.record("expected a notification with its preview")
@@ -70,7 +64,6 @@ struct NotificationAuthenticityCompositionTests {
 
     /// A message from carol's own device, cross-signed by carol, keeps its preview with no warning.
     @Test func crossSignedSenderDeviceKeepsThePreview() async throws {
-        // Arrange
         let unit = try await ComposedAccountUnit.make()
         try await unit.join(Self.room, members: [Self.carol, Self.dave])
         let secrets = try OlmAccountSecrets.generate()
@@ -82,11 +75,9 @@ struct NotificationAuthenticityCompositionTests {
             session, in: Self.room, creator: Self.carol, curve: secrets.identityKey.publicKey, ed25519: secrets.signingKey.publicKey,
             evidence: .device(try DeviceId("CAROL"), curve25519: secrets.identityKey.publicKey, ed25519: secrets.signingKey.publicKey))
 
-        // Act
         try await unit.placeEncrypted("$plain:fabric.test", body: "lunch at noon", from: Self.carol, in: Self.room, session: &session)
         let texts = try await unit.messageTexts()
 
-        // Assert
         #expect(texts.count == 1)
         guard case .message(_, _, .text(let preview))? = texts.first else {
             Issue.record("the notification lost its preview: \(texts)")
@@ -99,7 +90,6 @@ struct NotificationAuthenticityCompositionTests {
     /// not hold: nothing is posted; the list's answer names that device, from a user with no cross-signing identity, and
     /// the message is posted with its preview and no sentence.
     @Test func messageWaitsForItsSenderDeviceListAndKeepsItsPreview() async throws {
-        // Arrange
         let unit = try await ComposedAccountUnit.make()
         try await unit.join(Self.room, members: [Self.carol, Self.dave])
         try await unit.track(Self.carol)
@@ -111,11 +101,9 @@ struct NotificationAuthenticityCompositionTests {
         try await unit.placeEncrypted("$early:fabric.test", body: "first words", from: Self.carol, in: Self.room, session: &session)
         let whileQuerying = try await unit.messageTexts()
 
-        // Act
         try await unit.applyDeviceList(of: Self.carol, devices: [try DeviceId("CAROLPHONE"): secrets])
         let texts = try await unit.messageTexts()
 
-        // Assert
         #expect(whileQuerying.isEmpty)
         #expect(texts.count == 1)
         guard case .message(_, _, .text(let preview))? = texts.first else {
@@ -128,7 +116,6 @@ struct NotificationAuthenticityCompositionTests {
     /// carol's list was answered, then the server says it changed (a new device): her message from that new device,
     /// which the stored list does not name, waits for the next answer, which lists it, and is posted with its preview.
     @Test func messageFromANewDeviceWaitsForTheChangedList() async throws {
-        // Arrange
         let unit = try await ComposedAccountUnit.make()
         try await unit.join(Self.room, members: [Self.carol, Self.dave])
         try await unit.track(Self.carol)
@@ -143,11 +130,9 @@ struct NotificationAuthenticityCompositionTests {
         try await unit.placeEncrypted("$new:fabric.test", body: "from my laptop", from: Self.carol, in: Self.room, session: &session)
         let whileQuerying = try await unit.messageTexts()
 
-        // Act
         try await unit.applyDeviceList(of: Self.carol, devices: [try DeviceId("CAROLPHONE"): phone, try DeviceId("CAROLLAPTOP"): laptop])
         let texts = try await unit.messageTexts()
 
-        // Assert
         #expect(whileQuerying.isEmpty)
         #expect(texts.count == 1)
         guard case .message(_, _, .text(let preview))? = texts.first else {
@@ -160,7 +145,6 @@ struct NotificationAuthenticityCompositionTests {
     /// carol's server could not answer for her list (`failing`): nothing more is coming soon, so her message from a device
     /// the store does not hold is posted at once with its preview.
     @Test func messageIsNotHeldForAFailingList() async throws {
-        // Arrange
         let unit = try await ComposedAccountUnit.make()
         try await unit.join(Self.room, members: [Self.carol, Self.dave])
         try await unit.track(Self.carol)
@@ -171,11 +155,9 @@ struct NotificationAuthenticityCompositionTests {
             session, in: Self.room, creator: Self.carol, curve: secrets.identityKey.publicKey, ed25519: secrets.signingKey.publicKey,
             evidence: .pendingDevice(curve25519: secrets.identityKey.publicKey, claimedEd25519: secrets.signingKey.publicKey))
 
-        // Act
         try await unit.placeEncrypted("$stuck:fabric.test", body: "secret plans", from: Self.carol, in: Self.room, session: &session)
         let texts = try await unit.messageTexts()
 
-        // Assert
         #expect(texts.count == 1)
         guard case .message(_, _, .text(let body))? = texts.first else {
             Issue.record("expected a notification with its preview")

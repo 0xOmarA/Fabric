@@ -47,7 +47,6 @@ struct ClaimResultTests {
     /// A validly signed fallback key is a key; the same key signed by another key, an empty answer and a
     /// failed server are no keys, no keys and a transient failure.
     @Test func onlyAKeySignedByTheDeviceCountsAndFailedServersAreTransient() throws {
-        // Arrange
         let claimed = try Self.device()
         let key = try Curve25519PrivateKey.generate().publicKey
         let valid = try Self.response(
@@ -57,10 +56,8 @@ struct ClaimResultTests {
         let empty = try Self.response(claimed.recipient, keyObject: nil, failed: [])
         let failed = try Self.response(claimed.recipient, keyObject: nil, failed: ["remote.test"])
 
-        // Act
         let results = [valid, forged, empty, failed].map { ClaimResult(for: claimed.recipient, in: $0) }
 
-        // Assert
         #expect(results == [.key(key), .noKeysAvailable, .noKeysAvailable, .transientFailure])
     }
 }

@@ -39,7 +39,6 @@ struct RoomPhotoAndUploadLimitCapabilityTests {
     /// event states, and the second has no `url`.
     @Test func changeRoomPhotoThenRemoveItReadsBack() async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
-            // Arrange
             let surface = scenario.surface
             let otherDevice = ServerSide(scenario.user, at: scenario.server.serverURL)
             let room = try await otherDevice.createRoom(inviting: [])
@@ -49,7 +48,6 @@ struct RoomPhotoAndUploadLimitCapabilityTests {
             let file = try TestScratch.newFolder(named: "photo").appending(path: "photo.png", directoryHint: .notDirectory)
             try #require(Self.png).write(to: file)
 
-            // Act
             let set = await surface.forms.settings.apply(.photo(RoomPhotoChoice(file: file)), in: room)
             try await Self.untilStored(surface, "the photo") { snapshot throws(StoreFailure) in
                 try Self.newestAvatar(in: room, snapshot).flatMap { $0["url"] == nil ? nil : true }
@@ -61,7 +59,6 @@ struct RoomPhotoAndUploadLimitCapabilityTests {
             }
             let afterRemoval = try await Self.served(room, scenario: scenario)
 
-            // Assert
             #expect(set == .applied)
             #expect(removed == .applied)
             guard case .object(let content) = photo, case .string(let url)? = content["url"], case .object(let info)? = content["info"] else {
@@ -83,7 +80,6 @@ struct RoomPhotoAndUploadLimitCapabilityTests {
     /// the staged one back.
     @Test func fileOverTheServersConfiguredMaximumIsRefusedBeforeUpload() async throws {
         try await AppSurfaceScenario.with(ServerConfiguration(media: .uploadLimit(bytes: Self.limit)), user: "alice") { scenario in
-            // Arrange
             let surface = scenario.surface
             let otherDevice = ServerSide(scenario.user, at: scenario.server.serverURL)
             let room = try await otherDevice.createRoom(inviting: [])
@@ -100,7 +96,6 @@ struct RoomPhotoAndUploadLimitCapabilityTests {
             let send = try Self.media(try Self.stage(count: Self.limit + 1, into: StoreLocation(root: scenario.process.environment.paths, account: surface.key).paths.staging), in: otherRoom)
             let logged = try await scenario.proxy.log().count
 
-            // Act
             let prepared = await MediaSends(media: surface.media, sends: surface.sends)
                 .send(.bytes(Data(repeating: 7, count: Self.limit + 1), name: "big.bin"), in: room, thread: .main)
             _ = try await surface.sends.submit(send, origin: .ui)
@@ -115,7 +110,6 @@ struct RoomPhotoAndUploadLimitCapabilityTests {
             }
             let media = try await scenario.proxy.log(since: logged).filter { $0.path.hasPrefix("/_matrix/media/") }
 
-            // Assert
             #expect(limit == .bytes(Int64(Self.limit)))
             #expect(prepared == .notPrepared(.tooLarge(limit: Int64(Self.limit))))
             #expect(phase == .blocked(.fileTooLarge(limit: Int64(Self.limit))))

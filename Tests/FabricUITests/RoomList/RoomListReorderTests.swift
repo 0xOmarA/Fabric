@@ -30,7 +30,6 @@ struct RoomListReorderTests {
     /// active first: after each commit the list shows exactly the rooms committed so far, in activity order, while its
     /// freshness is the "Loading rooms…" footer line (R2-PERFORMANCE-09; the window's footer draws it, C36).
     @Test func roomListRendersEachCommittedSkeletonSegment() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let window = RoomListWindow(store: store)
         let wording = HealthWording(server: "example.org", user: "@me:example.org")
@@ -39,7 +38,6 @@ struct RoomListReorderTests {
         let first = Array(Self.rooms[0..<3])
         let second = Array(Self.rooms[3..<6])
 
-        // Act
         try await store.joinAll(first.enumerated().map { ListsRoom(room: $1, name: "First \($0)") })
         try await store.sync(first.enumerated().map { Self.message("$f\($0)", in: $1, at: 100 + Int64($0)) })
         await window.run { Set(window.shownRooms) == Set(first) && window.shownRooms == window.modelRooms && window.scheduler.state == .paused }
@@ -52,7 +50,6 @@ struct RoomListReorderTests {
         let afterSecond = window.shownRooms
         let modelAfterSecond = window.modelRooms
 
-        // Assert
         #expect(Set(afterFirst) == Set(first))
         #expect(afterFirst == modelAfterFirst)
         #expect(statusAfterFirst == "Loading rooms…")
@@ -65,7 +62,6 @@ struct RoomListReorderTests {
 
     /// A failed space read keeps the prior rooms actionable and retrying reads the requested space.
     @Test func aFailedSpaceKeepsThePriorListAndRetriesTheSpace() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let outside = try RoomId("!outside:example.org")
         let inside = try RoomId("!inside:example.org")
@@ -78,7 +74,6 @@ struct RoomListReorderTests {
         let window = RoomListWindow(store: store, reader: reader)
         await window.run { Set(window.list.shownRooms) == [inside, outside] }
 
-        // Act
         reader.failing(true)
         window.model.setFilter(.space(space))
         await window.run {
@@ -97,7 +92,6 @@ struct RoomListReorderTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(Set(before) == [inside, outside])
         #expect(opened.last?.room == outside)
         #expect(after == [inside])
@@ -122,7 +116,6 @@ struct RoomListReorderTests {
     /// or deliberately browsing away before a send completes, must leave our place alone.
     @Test(arguments: ReplySituation.allCases)
     func replyingFromLowerInTheInbox(_ situation: ReplySituation) async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let window = try await Self.datedConversations(in: store)
         window.window.setContentSize(NSSize(width: 390, height: 425))
@@ -133,11 +126,9 @@ struct RoomListReorderTests {
         let table = list.table
         let before = try #require(list.row(of: active))
 
-        // Act
         if situation == .browsing { table.scrollRowToVisible(2) }
         let visible = table.visibleRect
 
-        // Assert
         #expect(visible.minY > 0)
         #expect(visible.contains(table.rect(ofRow: before)) == (situation != .browsing))
         let sender = situation == .incoming ? ListsStore.alice : ListsStore.me
@@ -181,14 +172,12 @@ struct RoomListReorderTests {
     /// reorder waits at most 2 s for the pointer and then applies, and the selection follows the selected room to
     /// its new row (R2-PERFORMANCE-14).
     @Test func mouseSelectedRoomKeepsListUnfrozenAndReorders() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let window = try await Self.datedConversations(in: store)
         let selected = window.shownRooms[3]
         window.list.pointerMoved(.inside)
         window.list.table.selectRowIndexes(IndexSet(integer: try #require(window.list.row(of: selected))), byExtendingSelection: false)
 
-        // Act
         try await store.sync([Self.message("$bump", in: Self.rooms[0], at: 1_000)])
         await window.run { window.modelRooms.first == Self.rooms[0] && window.scheduler.state == .paused }
         let heldOrder = window.shownRooms
@@ -197,7 +186,6 @@ struct RoomListReorderTests {
         let appliedOrder = window.shownRooms
         let selectedRow = window.list.table.selectedRow
 
-        // Assert
         #expect(window.opened == [OpenedRoom(room: selected, origin: .pointer)])
         #expect(window.window.firstResponder !== window.list.table)
         #expect(heldOrder.first == Self.rooms[9])
@@ -237,16 +225,13 @@ struct RoomListReorderTests {
 
     /// With the pointer outside and no focus in the list, a reorder applies at the next frame.
     @Test func reorderWithoutPointerOrFocusAppliesAtTheNextFrame() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let window = try await Self.datedConversations(in: store)
         let applications = window.list.statistics.applications
 
-        // Act
         try await store.sync([Self.message("$bump", in: Self.rooms[2], at: 1_000)])
         await window.run { window.modelRooms.first == Self.rooms[2] && window.scheduler.state == .paused }
 
-        // Assert
         #expect(window.shownRooms == window.modelRooms)
         #expect(window.list.statistics.applications == applications + 1)
         window.close()
@@ -257,7 +242,6 @@ struct RoomListReorderTests {
     /// badge applies in place, and the moves apply with one "Room list updated" announcement once focus leaves
     /// (attack R1-P16).
     @Test func keyboardFocusedListFreezesMovesUntilFocusLeaves() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let window = try await Self.datedConversations(in: store)
         _ = window.window.makeFirstResponder(window.list.table)
@@ -265,7 +249,6 @@ struct RoomListReorderTests {
         window.list.table.selectRowIndexes(IndexSet(integer: try #require(window.list.row(of: focusedRoom))), byExtendingSelection: false)
         let before = window.shownRooms
 
-        // Act
         try await store.sync([Self.message("$bump", in: Self.rooms[0], at: 1_000)])
         await window.run { window.modelRooms.first == Self.rooms[0] && window.scheduler.state == .paused }
         let frozen = window.shownRooms
@@ -273,7 +256,6 @@ struct RoomListReorderTests {
         _ = window.window.makeFirstResponder(nil)
         await window.run { window.shownRooms == window.modelRooms && window.scheduler.state == .paused }
 
-        // Assert
         #expect(frozen == before)
         #expect(window.shownRooms[4] != focusedRoom || before == window.modelRooms)
         #expect(frozen[4] == focusedRoom)

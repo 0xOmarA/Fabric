@@ -32,18 +32,15 @@ extension FabricProtocolSuite {
         /// levels) are checked, and every checked type has at least one example, so a type gaining or losing
         /// a rule is noticed.
         @Test func everySpecExampleOfACheckedStateTypeIsValid() throws {
-            // Arrange
             let rules = KnownRoomVersion.v12.rules
             let examples = try SpecExample.all().filter { $0.event.objectMember("state_key") != nil }
 
-            // Act
             let verdicts = try examples.map { example in
                 StateVerdict(
                     name: example.name, type: example.type,
                     validity: rules.validateStateContent(type: try EventType(example.type), content: try example.contentView()))
             }
 
-            // Assert
             let checked = Set(verdicts.filter { $0.validity != .notChecked }.map(\.type))
             #expect(checked == Set(Self.decoders.keys).union(["m.room.power_levels"]))
             let refused = verdicts.filter { $0.validity != .valid && $0.validity != .notChecked }
@@ -55,14 +52,12 @@ extension FabricProtocolSuite {
         /// undecodable exactly when the type's decoder refuses it, with the decoder's own error, and never
         /// calls valid a content the decoder cannot read.
         @Test func validationAgreesWithTheContentDecoders() throws {
-            // Arrange
             let rules = KnownRoomVersion.v12.rules
             let examples = try SpecExample.all().filter { Self.decoders[$0.type] != nil && $0.event.objectMember("state_key") != nil }
             let contents = examples.flatMap { example in
                 Self.mutations(of: example.content).map { MutatedContent(type: example.type, content: $0) }
             }
 
-            // Act
             let disagreements = try contents.compactMap { mutated -> String? in
                 let view = try Support.parse(String(decoding: mutated.content.encoded(), as: UTF8.self))
                 let validity = rules.validateStateContent(type: try EventType(mutated.type), content: view)
@@ -71,7 +66,6 @@ extension FabricProtocolSuite {
                 return Self.agrees(validity: validity, decoded: decoded) ? nil : "\(mutated.type) \(mutated.content): \(validity)"
             }
 
-            // Assert
             #expect(contents.count > 100, "only \(contents.count) contents were checked")
             #expect(disagreements.isEmpty, "\(disagreements)")
         }

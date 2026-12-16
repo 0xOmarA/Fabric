@@ -27,15 +27,12 @@ struct FieldDescriptionTests {
     /// The untrusted text's description is its doc and the fixed sentence of 4.9, the identifier's its doc and the
     /// labelled-identifier sentence, and the number's its doc alone.
     @Test func fieldDocsKeepTheirTypesDescription() throws {
-        // Arrange
         let properties = try JSONDocument.parse(Array(Described.schema.value.encoded())).root.member("properties")
 
-        // Act
         let name = try properties.member("name").decode(String.self, at: "description")
         let user = try properties.member("user").decode(String.self, at: "description")
         let count = try properties.member("count").decode(String.self, at: "description")
 
-        // Assert
         #expect(name == "Its name. \(UntrustedText.fixedDescription)")
         #expect(user == "Its user. \(labelledIdentifierDescription)")
         #expect(count == "Its count.")

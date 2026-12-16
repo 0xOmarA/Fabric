@@ -23,7 +23,6 @@ struct AccountTransfersTests {
     /// afterwards proves nothing, and the refused upload answered again lifts the suspension and wakes the owner's
     /// release once.
     @Test func suspensionLiftsWhenTheRefusedUploadIsAnsweredAgain() async throws {
-        // Arrange
         let rig = TransfersRig()
         rig.base.script([.refuse(.suspended), .answer, .answer])
         _ = try? await rig.transfers.upload(Self.upload(to: Self.refusedUpload, as: rig.account), progress: Self.progress)
@@ -31,10 +30,8 @@ struct AccountTransfersTests {
         _ = try await rig.transfers.upload(Self.upload(to: Self.otherUpload, as: rig.account), progress: Self.progress)
         let afterAnotherUpload = rig.watch.current
 
-        // Act
         _ = try await rig.transfers.upload(Self.upload(to: Self.refusedUpload, as: rig.account), progress: Self.progress)
 
-        // Assert
         #expect(whileSuspended == .restricted(.suspended))
         #expect(afterAnotherUpload == .restricted(.suspended))
         #expect(rig.watch.current == .unrestricted)
@@ -45,16 +42,13 @@ struct AccountTransfersTests {
     /// message, waiting for the user; an upload to another media ID answered afterwards, a state change the limit would
     /// have refused, clears it.
     @Test func uploadRefusedForAResourceLimitLimitsTheAccountUntilAnotherUploadIsAnswered() async throws {
-        // Arrange
         let rig = TransfersRig()
         rig.base.script([.limit(Self.limit), .answer])
         _ = try? await rig.transfers.upload(Self.upload(to: Self.refusedUpload, as: rig.account), progress: Self.progress)
         let whileLimited = rig.limits.current
 
-        // Act
         _ = try await rig.transfers.upload(Self.upload(to: Self.otherUpload, as: rig.account), progress: Self.progress)
 
-        // Assert
         #expect(whileLimited == .problem(.resourceLimited(Self.limit, retry: .awaitingUser)))
         #expect(rig.limits.current == .clear)
     }
@@ -62,7 +56,6 @@ struct AccountTransfersTests {
     /// A download refused with `M_USER_LOCKED` marks the account locked; a legacy download, which carries no token,
     /// answered afterwards proves nothing, and an authenticated download answered lifts the lock.
     @Test func lockLiftsOnlyWhenADownloadTheTokenAuthenticatesIsAnswered() async throws {
-        // Arrange
         let rig = TransfersRig()
         rig.base.script([.refuse(.locked), .answer, .answer])
         let authenticated = MediaLocator(generation: .authenticated).download(Self.otherUpload, name: .serverChoice)
@@ -72,10 +65,8 @@ struct AccountTransfersTests {
         _ = try await rig.download(legacy)
         let afterALegacyDownload = rig.watch.current
 
-        // Act
         _ = try await rig.download(authenticated)
 
-        // Assert
         #expect(whileLocked == .restricted(.locked))
         #expect(afterALegacyDownload == .restricted(.locked))
         #expect(rig.watch.current == .unrestricted)

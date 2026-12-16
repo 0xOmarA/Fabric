@@ -9,20 +9,17 @@ struct SheetReviewFitGalleryTests {
     /// A 740 pt body keeps the same pinned chrome as a 36 pt body.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func settingsReviewCapsItsBodyAndStillFitsACompactOne(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let proposed = CGSize(width: 520, height: 640)
         let brief = NSHostingController(rootView: Self.review(bodyHeight: 36))
         let lengthy = NSHostingController(rootView: Self.review(bodyHeight: 740))
         brief.view.appearance = NSAppearance(named: appearance.appearance)
         lengthy.view.appearance = NSAppearance(named: appearance.appearance)
 
-        // Act
         let short = brief.sizeThatFits(in: proposed)
         let long = lengthy.sizeThatFits(in: proposed)
         let draw = try #require(ComponentGallery.bitmap(size: long, appearance: appearance) { _ in lengthy.view })
         try GalleryOutput.frames.save(draw, as: "settings-review-\(appearance)-overflow")
 
-        // Assert
         #expect(short.width == 520 && long.width == 520)
         #expect(long.height <= 560 && long.height - short.height == 344)
         #expect(draw.pixelsHigh == Int(long.height * 2))

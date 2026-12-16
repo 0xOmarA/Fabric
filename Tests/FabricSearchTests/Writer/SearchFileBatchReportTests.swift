@@ -14,7 +14,6 @@ struct SearchFileBatchReportTests {
     /// 100,000 and 1,000,000 messages.
     @Test(arguments: [CorpusSize.medium, CorpusSize.large])
     func batchPath(size: CorpusSize) async throws {
-        // Arrange
         let generated = ContinuousClock().now
         let corpus = try CorpusGenerator.make(size: size)
         let generation = ContinuousClock().now - generated
@@ -26,7 +25,6 @@ struct SearchFileBatchReportTests {
         let clock = ContinuousClock()
         var stored = 0
 
-        // Act
         while stored < messages.count {
             let end = min(stored + 10_000, messages.count)
             var start = stored
@@ -50,7 +48,6 @@ struct SearchFileBatchReportTests {
             stored = end
         }
 
-        // Assert
         let work = harness.live.counters.work
         let counts = harness.live.counters.counts
         let count = Double(messages.count)

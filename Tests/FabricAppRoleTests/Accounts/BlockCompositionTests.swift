@@ -36,13 +36,11 @@ struct BlockCompositionTests {
     /// Blocking Ben through the window sends one `PUT` of the list holding Ann and Ben, each mapped to `{}`, and the
     /// document's unknown key; once sync echoes it the surface lists both and says Ben is blocked.
     @Test func blockingThroughTheWindowWritesTheIgnoreListAndKeepsOtherEntries() async throws {
-        // Arrange
         let before = #"{"ignored_users":{"@a:fabric.test":{}},"x.custom":1}"#
         let after = #"{"ignored_users":{"@a:fabric.test":{},"@b:fabric.test":{}},"x.custom":1}"#
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in Self.script(scene.transport, before: before, after: after) }
         await open.waitUntilOwned()
 
-        // Act
         let outcome = await open.scene.settled { await open.session.surface.ignoredUsers.ignore(Self.ben, capabilities: .member) }
         let write = await open.scene.transport.firstWrite(under: Self.listPath)
         let listed = try await Self.listed(in: open, afterEchoOf: write) { $0.contains(Self.ben) }
@@ -50,7 +48,6 @@ struct BlockCompositionTests {
         let puts = open.scene.transport.requests(.put, Self.listPath).count
         await open.close()
 
-        // Assert
         #expect(outcome == .recorded)
         #expect(write?.path == Self.listPath)
         #expect(try Self.body(of: write) == (try Self.value(after)))
@@ -61,7 +58,6 @@ struct BlockCompositionTests {
 
     /// Unblocking Ben sends the list without Ben and with Ann and the unknown key kept; the surface then lists Ann only.
     @Test func unblockingRemovesOnlyThatUser() async throws {
-        // Arrange
         let before = #"{"ignored_users":{"@a:fabric.test":{},"@b:fabric.test":{}},"x.custom":1}"#
         let after = #"{"ignored_users":{"@a:fabric.test":{}},"x.custom":1}"#
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in Self.script(scene.transport, before: before, after: after) }
@@ -70,13 +66,11 @@ struct BlockCompositionTests {
             (try? await open.session.surface.ignoredUsers.isIgnored(Self.ben)) == true ? true : nil
         }
 
-        // Act
         let outcome = await open.scene.settled { await open.session.surface.ignoredUsers.unignore(Self.ben, capabilities: .member) }
         let write = await open.scene.transport.firstWrite(under: Self.listPath)
         let listed = try await Self.listed(in: open, afterEchoOf: write) { !$0.contains(Self.ben) }
         await open.close()
 
-        // Assert
         #expect(outcome == .recorded)
         #expect(try Self.body(of: write) == (try Self.value(after)))
         #expect(listed == [Self.ann])
@@ -85,21 +79,18 @@ struct BlockCompositionTests {
     /// Blocking the account's own user, and blocking as a guest (account data is not among a guest's requests), records
     /// nothing: no edit intent exists and no write is sent.
     @Test func blockingYourselfSendsNothing() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             Self.script(scene.transport, before: #"{"ignored_users":{}}"#, after: #"{"ignored_users":{}}"#)
         }
         await open.waitUntilOwned()
         let guest = AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded))
 
-        // Act
         let own = await open.scene.settled { await open.session.surface.ignoredUsers.ignore(AppScene.me, capabilities: .member) }
         let asGuest = await open.scene.settled { await open.session.surface.ignoredUsers.ignore(Self.ben, capabilities: guest) }
         let kinds = try await open.scene.intentKinds(of: open.account.key)
         let writes = open.scene.transport.requests(.put, Self.listPath)
         await open.close()
 
-        // Assert
         #expect(own == .refusedOwnUser)
         #expect(asGuest == .needsFullAccount)
         #expect(!kinds.contains("sync.sharedDocumentEdit"))
@@ -109,7 +100,6 @@ struct BlockCompositionTests {
     /// The room list's row of a room whose newest message is Alice's previews it; once Alice is blocked and sync echoes
     /// the list, the live row previews the account's own earlier message instead (DC 10.3).
     @Test func blockingTheNewestSenderTakesTheirMessageOutOfTheRoomListPreview() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let mine = SceneMessage.ownText("$mine:fabric.test", in: room, body: "my message", at: 1_700_000_100_000)
         let hers = SceneMessage.text("$hers:fabric.test", in: room, body: "her message", at: 1_700_000_200_000)
@@ -120,7 +110,6 @@ struct BlockCompositionTests {
         await open.scene.settle { Self.preview(of: room, in: open) == .text(UserText("her message")) }
         let shown = Self.preview(of: room, in: open)
 
-        // Act
         let outcome = await open.scene.settled { await open.session.surface.ignoredUsers.ignore(AppScene.alice, capabilities: .member) }
         let write = await open.scene.transport.firstWrite(under: Self.listPath)
         _ = try await Self.listed(in: open, afterEchoOf: write) { $0.contains(AppScene.alice) }
@@ -129,7 +118,6 @@ struct BlockCompositionTests {
         let blocked = Self.preview(of: room, in: open)
         await open.close()
 
-        // Assert
         #expect(shown == .text(UserText("her message")))
         #expect(outcome == .recorded)
         #expect(stored == .text(UserText("my message")))

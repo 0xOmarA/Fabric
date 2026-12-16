@@ -19,7 +19,6 @@ struct OwnershipStandbyTests {
     /// standby that only the app's quit ended would report `lowerPriority` until the app quits, one that each wait
     /// started anew would block a second thread, and one the commits woke would read the registry at every commit.
     @Test func aRegistryChangeWhileTheAppRunsIsReportedAtOnceOnTheOneStandbyThread() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let rowRead = AccountRowReadAction()
         let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource, accountSet: .rowRead(rowRead))
@@ -30,7 +29,6 @@ struct OwnershipStandbyTests {
         await time.settle()
         let standing = (await coordinator.state(of: account.key), rowRead.rowReads)
 
-        // Act
         for _ in 0..<3 {
             await coordinator.changed(account.key)
         }
@@ -49,7 +47,6 @@ struct OwnershipStandbyTests {
         appLock.release()
         await running.value
 
-        // Assert
         #expect(standing.0 == .observing(.lowerPriority))
         #expect(standing.1 == 1)
         #expect(readsAfterCommits == 1)
@@ -64,7 +61,6 @@ struct OwnershipStandbyTests {
     /// access 2.4): the account's state says it is out of scope at once, while the app still runs, rather than
     /// `lowerPriority` until the app quits.
     @Test func aPlanChangeWhileTheAppRunsIsReportedAtOnce() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
         let account = try await unit.signIn()
@@ -74,7 +70,6 @@ struct OwnershipStandbyTests {
         await time.settle()
         let standing = await coordinator.state(of: account.key)
 
-        // Act
         await coordinator.apply(OwnershipPlan(scope: .only([]), posting: .standard))
         await time.settle()
         let afterPlan = await coordinator.state(of: account.key)
@@ -83,7 +78,6 @@ struct OwnershipStandbyTests {
         appLock.release()
         await running.value
 
-        // Assert
         #expect(standing == .observing(.lowerPriority))
         #expect(afterPlan == .observing(.blocked(.outOfScope)))
         #expect(appStillRunning)

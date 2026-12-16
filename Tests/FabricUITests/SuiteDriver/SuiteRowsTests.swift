@@ -63,12 +63,10 @@ struct SuiteRowsTests {
     /// them lets another suite use the driver's process-wide recorder. The later message still exercises the row
     /// view and configure counts across an actual timeline update.
     @Test func rowsReadEachMessagesViewAndTextAndARecordingReadsThemPerTick() async throws {
-        // Arrange
         let pid = "\(ProcessInfo.processInfo.processIdentifier)"
         let store = try await ListsStore.make()
         let window = try await Self.window(store)
 
-        // Act
         let before = Self.lines(Self.answer(["rows", pid]).out, holding: Self.tag)
         let started = Self.answer(["rows-record", pid, "start"])
         let stopped = Self.answer(["rows-record", pid, "stop"])
@@ -81,7 +79,6 @@ struct SuiteRowsTests {
         window.layout()
         let after = Self.lines(Self.answer(["rows", pid]).out, holding: Self.tag)
 
-        // Assert
         #expect(before.count >= 5, "read \(before.count) rows")
         #expect(before.allSatisfy { $0["room"] as? String == Self.room.rawValue && $0["thread"] == nil && $0["event"] is String })
         #expect(
@@ -116,7 +113,6 @@ struct SuiteRowsTests {
 
     /// The same event can be drawn in the conversation and in its thread card. Each sample identifies its owning list.
     @Test func aRootReadsInItsConversationAndInItsThreadCard() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let conversation = try await Self.window(store)
         let root = try EventId("$m7")
@@ -126,7 +122,6 @@ struct SuiteRowsTests {
         let model = thread.model(of: Self.room, thread: .thread(root: root))
         let content = ThreadCardContent(room: Self.room, root: root, roomName: "Rows", kind: .channel, notEncrypted: true, repliesWords: "")
 
-        // Act
         card.show(content, root: item, model: model, history: thread.pagination, composer: ComposerControllerFixture().controller)
         await thread.run { thread.timeline.displayed.contains { $0.shownEvent == root } && thread.scheduler.state == .paused }
         let conversationHost = try #require(conversation.window.contentView)
@@ -134,7 +129,6 @@ struct SuiteRowsTests {
         let mainRows = SuiteRows.rows(under: conversationHost, in: conversation.window)
         let threadRows = SuiteRows.rows(under: threadHost, in: thread.window)
 
-        // Assert
         let main = try #require(mainRows.first { $0["event"] as? String == root.rawValue })
         let duplicate = try #require(threadRows.first { $0["event"] as? String == root.rawValue })
         #expect(main["room"] as? String == Self.room.rawValue)
@@ -146,7 +140,6 @@ struct SuiteRowsTests {
     /// A recording nobody stops ends by itself at its limit: its timer stops and its ticks stay at the limit. The start
     /// reads one tick; the test steps the recording tick by tick (`SuiteRows.tick`), never by the clock.
     @Test func aRecordingNobodyStopsEndsByItselfAtItsLimit() async throws {
-        // Arrange
         let pid = "\(ProcessInfo.processInfo.processIdentifier)"
         let store = try await ListsStore.make()
         let window = try await Self.window(store)
@@ -154,7 +147,6 @@ struct SuiteRowsTests {
         SuiteRows.limit = 3
         defer { SuiteRows.limit = limit }
 
-        // Act
         _ = Self.answer(["rows-record", pid, "start"])
         var running: [Bool] = []
         for _ in 0..<5 {
@@ -164,7 +156,6 @@ struct SuiteRowsTests {
         let stopped = Self.answer(["rows-record", pid, "stop"])
         _ = window
 
-        // Assert
         #expect(running == [true, false, false, false, false], "running after each tick: \(running)")
         #expect(stopped.status == 0 && stopped.out.split(separator: "\n").count == 3)
     }
@@ -173,7 +164,6 @@ struct SuiteRowsTests {
     /// the tile it draws it beside, so a real-app row can judge where one sits against the other (the owner's R16); a
     /// message's row reads its sender's name among its lines.
     @Test func rowsReadTheLinesAndMarksARowDrawsInTheWindow() async throws {
-        // Arrange
         let pid = "\(ProcessInfo.processInfo.processIdentifier)"
         let store = try await ListsStore.make()
         let window = try await Self.window(store)
@@ -187,12 +177,10 @@ struct SuiteRowsTests {
         }
         window.layout()
 
-        // Act
         let lines = Self.answer(["rows", pid]).out.split(separator: "\n")
             .compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
             .filter { $0["view"] != nil }
 
-        // Assert
         let tombstone = lines.first { (($0["lines"] as? [[String: Any]]) ?? []).contains { ($0["text"] as? String) == "This message was deleted." } }
         let sentence = ((tombstone?["lines"] as? [[String: Any]]) ?? []).first { ($0["text"] as? String) == "This message was deleted." }
         let tile = ((tombstone?["marks"] as? [[String: Any]]) ?? []).first { ($0["shape"] as? String)?.hasPrefix("rounded") == true }
@@ -209,7 +197,6 @@ struct SuiteRowsTests {
     /// A message with a reaction reads its text and its reactions as parts with frames in the window, the reactions under
     /// the text, so a real-app row can tell that reactions stay with their message at every frame of a resize (R12).
     @Test func rowsReadAMessagesTextAndReactionsAsParts() async throws {
-        // Arrange
         let pid = "\(ProcessInfo.processInfo.processIdentifier)"
         let store = try await ListsStore.make()
         let window = try await Self.window(store)
@@ -225,10 +212,8 @@ struct SuiteRowsTests {
         }
         window.layout()
 
-        // Act
         let lines = Self.lines(Self.answer(["rows", pid]).out, holding: "\(Self.tag) short 6")
 
-        // Assert
         let parts = (lines.first?["parts"] as? [[String: Any]]) ?? []
         let text = parts.first { ($0["name"] as? String) == "text" }?["frame"] as? [Double] ?? []
         let reactions = parts.first { ($0["name"] as? String) == "reactions" }?["frame"] as? [Double] ?? []
@@ -241,7 +226,6 @@ struct SuiteRowsTests {
     /// test's own window none of the transcript's loaded row views is off its row, and one moved 13 pt off its row reads
     /// as one off, by 13 pt.
     @Test func placementCountsRowViewsOffTheirRows() async throws {
-        // Arrange
         let pid = "\(ProcessInfo.processInfo.processIdentifier)"
         let store = try await ListsStore.make()
         let window = try await Self.window(store)
@@ -250,7 +234,6 @@ struct SuiteRowsTests {
         }
         let own = { transcript(SuiteRows.placements(in: [window.window])) }
 
-        // Act
         let answered = Self.answer(["rows", pid]).out.split(separator: "\n")
             .compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
         let before = own()
@@ -259,7 +242,6 @@ struct SuiteRowsTests {
         moved.frame = moved.frame.offsetBy(dx: 0, dy: 13)
         let after = own()
 
-        // Assert
         let line = transcript(answered)
         #expect(line != nil && line?["label"] == nil && line?["loaded"] is Int, "the answer's placement line: \(String(describing: line))")
         #expect((before?["loaded"] as? Int ?? 0) >= 5 && before?["off"] as? Int == 0, "before: \(String(describing: before))")
@@ -270,7 +252,6 @@ struct SuiteRowsTests {
     /// row B41) reads as the rows it was taken of, in place of the rows drawn under it, as the screen shows them; once it
     /// is gone, the rows under it read again.
     @Test func aPictureOfRowsOverTheListReadsAsItsRows() async throws {
-        // Arrange
         let pid = "\(ProcessInfo.processInfo.processIdentifier)"
         let store = try await ListsStore.make()
         let window = try await Self.window(store)
@@ -279,13 +260,11 @@ struct SuiteRowsTests {
         let picture = PictureOfRows(frame: host.bounds)
         picture.pictured = [["label": "\(Self.tag) pictured row", "kind": "timeline.message"]]
 
-        // Act
         host.addSubview(picture, positioned: .above, relativeTo: nil)
         let covered = Self.lines(Self.answer(["rows", pid]).out, holding: Self.tag)
         picture.removeFromSuperview()
         let uncovered = Self.lines(Self.answer(["rows", pid]).out, holding: Self.tag)
 
-        // Assert
         #expect(taken.count >= 5, "read \(taken.count) rows under the window's content")
         #expect(covered.map { $0["label"] as? String } == ["\(Self.tag) pictured row"], "\(covered.map { $0["label"] ?? "" })")
         #expect(uncovered.count == taken.count, "\(uncovered.count) rows after, \(taken.count) before")

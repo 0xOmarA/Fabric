@@ -43,13 +43,11 @@ struct LinkLandingCompositionTests {
     }
 
     @Test func aLinkLandsAndFlashesForOneSecondThenShowsNothingAndFlashesAgainOnTheNextPress() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: time)
         let controller = open.window
         try await open.showRoomWithRows(open.rooms[1])
 
-        // Act
         controller.pane.navigate(DestinationParser.resolve(Self.farBack, in: open.account.key))
         await Self.waitForLanding(Self.target, in: open)
         let view = try #require(Self.row(of: Self.target, in: controller))
@@ -67,7 +65,6 @@ struct LinkLandingCompositionTests {
         let again = Self.row(of: Self.target, in: controller)?.jumpFlash
         await open.close()
 
-        // Assert
         #expect(landed.0 == open.rooms[0])
         #expect(landed.1 == .flashing && landed.2 && landed.3)
         #expect(flash.lowerBound.duration(to: flash.upperBound) == .seconds(1))
@@ -78,7 +75,6 @@ struct LinkLandingCompositionTests {
 
     /// Escape from the recipient field reveals the mounted conversation immediately at its prior reading offset.
     @Test func escapingNewMessagePreservesTheMountedTranscriptAndReadingPosition() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 50)
         let controller = open.window
         try await open.showRoomWithRows(open.rooms[0])
@@ -88,7 +84,6 @@ struct LinkLandingCompositionTests {
         window.makeFirstResponder(controller.timeline.table)
         let before = try #require(controller.timeline.readingPlace()?.anchors.first)
 
-        // Act
         controller.perform(.newMessage)
         let retained = controller.timeline.model === model
         let blankWhileEditing = controller.pane.view.isHidden
@@ -99,14 +94,12 @@ struct LinkLandingCompositionTests {
         let returnedFocus = window.firstResponder === controller.timeline.table
         await open.close()
 
-        // Assert
         #expect(retained && blankWhileEditing && handled && mayReadAgain && returnedFocus)
         #expect(after?.row == before.row)
         #expect(abs((after?.offset ?? .infinity) - before.offset) <= 1)
     }
 
     @Test func backReturnsToTheRowBeingReadAtItsOffsetAndForwardLandsOnTheLinkAgain() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: time)
         let controller = open.window
@@ -114,7 +107,6 @@ struct LinkLandingCompositionTests {
         Self.scroll(controller, upBy: 260)
         let before = try #require(controller.timeline.readingPlace()?.anchors.first)
 
-        // Act
         controller.pane.navigate(DestinationParser.resolve(Self.farBack, in: open.account.key))
         await Self.waitForLanding(Self.target, in: open)
         let atLink = Self.row(of: Self.target, in: controller) != nil
@@ -127,7 +119,6 @@ struct LinkLandingCompositionTests {
         let forward = Self.row(of: Self.target, in: controller)?.jumpFlash
         await open.close()
 
-        // Assert
         #expect(atLink)
         #expect(after.row == before.row)
         #expect(abs(after.offset - before.offset) < 1, "\(after.offset) against \(before.offset)")
@@ -138,7 +129,6 @@ struct LinkLandingCompositionTests {
     /// Back after two jumps returns to each place in turn; every display of the model Back opened is recorded from its
     /// first, so one landing shows one place.
     @Test func backAfterTwoJumpsReturnsToEachPlaceInTurnLandingOnceEach() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: time)
         let controller = open.window
@@ -152,7 +142,6 @@ struct LinkLandingCompositionTests {
         controller.pane.navigate(DestinationParser.resolve(Self.second, in: open.account.key))
         await Self.waitForLanding(Self.secondTarget, in: open)
 
-        // Act
         var firstBack: [TimelineRowID] = []
         let leftModel = controller.timeline.model.map(ObjectIdentifier.init)
         controller.perform(.back)
@@ -171,7 +160,6 @@ struct LinkLandingCompositionTests {
         let landed = "model anchor \(String(describing: controller.timeline.model?.anchor)), history \(historyBefore), start \(start), back2 \(back2)"
         await open.close()
 
-        // Assert
         #expect(Set(firstBack).count == 1, "the list landed once, on the place; it showed \(firstBack)")
         #expect(back1.row == afterFirst.row && abs(back1.offset - afterFirst.offset) < 1)
         #expect(flashAfterBack == nil, "Back to a place flashes nothing and lands on no message")
@@ -179,7 +167,6 @@ struct LinkLandingCompositionTests {
     }
 
     @Test func newMessagesArrivingWhileAwayDoNotMoveThePlaceBackReturnsTo() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: time)
         let controller = open.window
@@ -189,7 +176,6 @@ struct LinkLandingCompositionTests {
         controller.pane.navigate(DestinationParser.resolve("https://matrix.to/#/!room1:fabric.test/$m1-3:fabric.test", in: open.account.key))
         await open.scene.settle { open.session.shownRoom == open.rooms[1] }
 
-        // Act
         let syncs = open.scene.transport.count(.get, RoomLinksCompositionTests.syncPath)
         open.scene.transport.answer(.get, RoomLinksCompositionTests.syncPath, status: 200, body: Self.arrivals(in: open.rooms[0], count: 6))
         await time.advance(by: .seconds(31))
@@ -199,13 +185,11 @@ struct LinkLandingCompositionTests {
         let after = try #require(controller.timeline.readingPlace()?.anchors.first)
         await open.close()
 
-        // Assert
         #expect(after.row == before.row)
         #expect(abs(after.offset - before.offset) < 1, "\(after.offset) against \(before.offset)")
     }
 
     @Test func aPlaceWhoseMessageIsGoneReturnsToTheNearestRowStillThere() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 40)
         let timeline = TimelineKey(account: open.account.key, room: open.rooms[0], thread: .main)
         let gone = try EventId("$gone:fabric.test")
@@ -217,16 +201,13 @@ struct LinkLandingCompositionTests {
                 ReadingPlace.Anchor(row: .item(.event(kept)), offset: 40, isGap: false),
             ])
 
-        // Act
         let anchor = await MainWindowController.returnAnchor(of: place, in: open.session)
         await open.close()
 
-        // Assert
         #expect(anchor == .around(kept))
     }
 
     @Test func backReturnsToTheThreadCardAndItsPlace() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: 30)
         try await ThreadCardCompositionTests.openFromRepliesBar(open)
         let controller = open.window
@@ -239,7 +220,6 @@ struct LinkLandingCompositionTests {
         let before = try #require(card.readingPlace()?.anchors.first)
         let root = ThreadCardCompositionTests.root
 
-        // Act
         controller.pane.navigate(DestinationParser.resolve("https://matrix.to/#/!room1:fabric.test", in: open.account.key))
         await open.scene.settle { open.session.shownRoom == open.rooms[1] }
         controller.perform(.back)
@@ -261,7 +241,6 @@ struct LinkLandingCompositionTests {
         let after = try #require(controller.threadCard.timeline.readingPlace()?.anchors.first, "\(state)")
         await open.close()
 
-        // Assert
         #expect(reopened == root)
         #expect(first?.row == before.row)
         #expect(first.map { abs($0.offset - before.offset) < 1 } == true)
@@ -273,7 +252,6 @@ struct LinkLandingCompositionTests {
     /// underneath a restored thread should acquire the reply, even transiently.
     @Test(arguments: [false, true])
     func typingOnTheHeelsOfBackReachesTheSavedCaret(thread: Bool) async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: 2)
         let controller = open.window
         let shell = try #require(controller.window as? ShellWindow)
@@ -290,7 +268,6 @@ struct LinkLandingCompositionTests {
         let leaving = try #require(controller.pane.composer)
         try #require(shell.makeFirstResponder(leaving.textView))
 
-        // Act
         controller.perform(.back)
         shell.sendEvent(try ComposerFocusRealWindowTests.key("b", shell, code: 11))
         let transient = leaving.textView.string
@@ -304,7 +281,6 @@ struct LinkLandingCompositionTests {
         let focused = shell.firstResponder === destination.textView
         await open.close()
 
-        // Assert
         #expect(transient.isEmpty)
         #expect(current == "abc")
         #expect(main == (thread ? "" : "abc"))
@@ -313,7 +289,6 @@ struct LinkLandingCompositionTests {
 
     /// The original composer has an unrelated draft of its own. Return must send only the completed thread reply.
     @Test func typingAndSendingWithoutAPauseAfterBackKeepsTheRightParent() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: 2)
         try await ThreadCardCompositionTests.openFromRepliesBar(open)
         let controller = open.window
@@ -327,7 +302,6 @@ struct LinkLandingCompositionTests {
         try #require(shell.makeFirstResponder(leaving.textView))
         leaving.textView.insertText("keep", replacementRange: caret)
 
-        // Act
         controller.perform(.back)
         shell.sendEvent(try ComposerFocusRealWindowTests.key("5", shell, code: 23))
         shell.sendEvent(try ComposerFocusRealWindowTests.key("\r", shell, code: 36))
@@ -336,7 +310,6 @@ struct LinkLandingCompositionTests {
         let kept = leaving.textView.string
         await open.close()
 
-        // Assert
         #expect(sent?.thread == .thread(root: ThreadCardCompositionTests.root))
         #expect(ThreadComposerCompositionTests.relation(of: sent)?["event_id"] == .string(ThreadCardCompositionTests.root.rawValue))
         #expect(other.isEmpty)
@@ -345,7 +318,6 @@ struct LinkLandingCompositionTests {
 
     /// A second navigation in the same turn cancels the outstanding return, including its queued typing.
     @Test func changingDirectionNeverReplaysTypingInTheNextRoom() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 5)
         let controller = open.window
         let shell = try #require(controller.window as? ShellWindow)
@@ -354,7 +326,6 @@ struct LinkLandingCompositionTests {
         let leaving = try #require(controller.pane.composer)
         try #require(shell.makeFirstResponder(leaving.textView))
 
-        // Act
         controller.perform(.back)
         shell.sendEvent(try ComposerFocusRealWindowTests.key("x", shell, code: 7))
         let held = shell.returningComposer != nil
@@ -365,7 +336,6 @@ struct LinkLandingCompositionTests {
         let room = open.session.shownRoom
         await open.close()
 
-        // Assert
         #expect(held)
         #expect(room == open.rooms[1])
         #expect(current == "z")

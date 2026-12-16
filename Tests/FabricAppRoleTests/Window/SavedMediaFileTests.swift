@@ -19,17 +19,14 @@ struct SavedMediaFileTests {
     /// A save whose fetched file is gone before the copy fails and keeps the file the person chose to replace, with
     /// nothing else left in its folder.
     @Test func failedCopyKeepsTheEarlierFile() throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "save")
         let destination = folder.appending(path: "photo.png", directoryHint: .notDirectory)
         try Data("the earlier photo".utf8).write(to: destination)
         let gone = folder.appending(path: "gone.png", directoryHint: .notDirectory)
         let file = OpenedFile(kind: .image, title: "photo.png", plaintext: .cacheFile(gone))
 
-        // Act
         #expect(throws: (any Error).self) { try MainWindowController.write(file, to: destination, marking: Self.mark) }
 
-        // Assert
         #expect(try Data(contentsOf: destination) == Data("the earlier photo".utf8))
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)) == ["photo.png"])
     }
@@ -37,17 +34,14 @@ struct SavedMediaFileTests {
     /// A save over an earlier file replaces it with exactly the fetched bytes, marked as received, and leaves the fetched
     /// file where it was.
     @Test func saveReplacesTheEarlierFileWithTheMarkedBytes() throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "save")
         let destination = folder.appending(path: "photo.png", directoryHint: .notDirectory)
         try Data("the earlier, longer photo".utf8).write(to: destination)
         let source = try TestScratch.newFolder(named: "cache").appending(path: "fetched", directoryHint: .notDirectory)
         try Data("the fetched photo".utf8).write(to: source)
 
-        // Act
         try MainWindowController.write(OpenedFile(kind: .image, title: "photo.png", plaintext: .cacheFile(source)), to: destination, marking: Self.mark)
 
-        // Assert
         #expect(try Data(contentsOf: destination) == Data("the fetched photo".utf8))
         #expect(try Data(contentsOf: source) == Data("the fetched photo".utf8))
         #expect(ReceivedFileSafetyCompositionTests.quarantineAgent(of: destination) == ReceivedFileMark.agentName)

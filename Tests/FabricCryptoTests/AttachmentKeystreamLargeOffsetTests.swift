@@ -23,13 +23,11 @@ struct AttachmentKeystreamLargeOffsetTests {
     /// At 2^31 - 8, 2^32 - 16, 2^32 and 2^36, 48 bytes from that offset are the plaintext XOR the reference keystream,
     /// for a Fabric IV (counter half zero) and for a received IV whose counter half wraps within its 64 bits.
     @Test func keystreamAtOffsetsPastThirtyTwoBitsIsTheCounterBlockOfThatOffset() throws {
-        // Arrange
         let plaintext = (0..<48).map { UInt8(truncatingIfNeeded: $0 &* 37 &+ 11) }
         let ivs = [try AESBlock(Array(repeating: 0x5A, count: 8) + Array(repeating: 0, count: 8)), try AESBlock(Array(repeating: 0xC3, count: 8) + Array(repeating: 0xFF, count: 8))]
         var generator = SplitMix64(seed: 0x0FF5E7)
         let key = AttachmentKey(using: &generator)
 
-        // Act
         let produced = try ivs.flatMap { iv in
             try Self.offsets.map { try AttachmentKeystream(key: key, iv: iv).apply(plaintext, at: $0) }
         }
@@ -37,7 +35,6 @@ struct AttachmentKeystreamLargeOffsetTests {
             try Self.offsets.map { try Self.reference(plaintext, key: key, iv: iv, at: $0) }
         }
 
-        // Assert
         #expect(produced == expected)
         #expect(Set(produced).count == produced.count)
     }
@@ -45,16 +42,13 @@ struct AttachmentKeystreamLargeOffsetTests {
     /// Advancing the offset reaches exactly 2^32 from 2^32 - 1 and 2^64 - 1 from 4 bytes before it; one byte more than
     /// 2^64 - 1 is `streamTooLong`, never a wrapped offset that would reuse keystream.
     @Test func offsetAdvancesPastThirtyTwoBitsAndRefusesOnlyAStreamPastSixtyFourBits() throws {
-        // Arrange
         let below32 = UInt64(UInt32.max)
         let nearEnd = UInt64.max - 4
 
-        // Act
         let past32 = try AttachmentKeystream.advance(below32, by: 1)
         let atEnd = try AttachmentKeystream.advance(nearEnd, by: 4)
         let beyond = Result { () throws(AttachmentCipherError) in try AttachmentKeystream.advance(nearEnd, by: 5) }
 
-        // Assert
         #expect(past32 == 1 << 32)
         #expect(atEnd == UInt64.max)
         #expect(throws: AttachmentCipherError.streamTooLong) { try beyond.get() }
@@ -67,7 +61,6 @@ struct AttachmentKeystreamLargeOffsetTests {
     /// its own counter blocks.
     @Test(arguments: [4_000_000_001, (1 << 32) + 17])
     func sizesAboveFourGigabytesKeepTheirOffsets(size: Int) throws {
-        // Arrange
         let file = try TestScratch.newFolder(named: "sparse").appending(path: "large.bin")
         let tail = (0..<17).map { UInt8(truncatingIfNeeded: 0xA0 &+ $0) }
         try Self.writeSparse(size: size, tail: tail, to: file)
@@ -75,14 +68,12 @@ struct AttachmentKeystreamLargeOffsetTests {
         let key = AttachmentKey(using: &generator)
         let iv = try AESBlock(Array(repeating: 0x21, count: 8) + Array(repeating: 0, count: 8))
 
-        // Act
         let source = try FileByteSource(url: file)
         let ranges = AttachmentCipher.ranges(of: source.byteCount, chunkSize: AttachmentCipher.chunkSize)
         let last = try #require(ranges.last)
         let lastChunk = try source.read(last)
         let ciphertext = try AttachmentKeystream(key: key, iv: iv).apply(lastChunk, at: UInt64(last.lowerBound))
 
-        // Assert
         let chunk = AttachmentCipher.chunkSize
         #expect(source.byteCount == size)
         #expect(ranges.count == (size + chunk - 1) / chunk)

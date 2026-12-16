@@ -26,7 +26,6 @@ import Testing
 struct TextAtRestCapabilityTests {
     @Test func noWordOfAnEncryptedConversationLiesInClearInTheAppsFiles() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let words = RunWords()
             let bob = try await scenario.server.counterpart(
                 prefix: "bob", extensions: CapabilityServer.mediaExtensions + CapabilityServer.crossSigningExtensions)
@@ -39,7 +38,6 @@ struct TextAtRestCapabilityTests {
             try await app.settleKeys(of: alice, knownTo: bob)
             try await app.open(secret)
 
-            // Act
             let received = try await bob.sendText("\(words.received) \(words.searched)", to: secret)
             let notes = Data("\(words.fileText)\n".utf8)
             let attachment = try await bob.uploadEncryptedMedia(at: try MediaCapabilityTests.write(notes, named: "\(words.fileName).txt"))
@@ -69,7 +67,6 @@ struct TextAtRestCapabilityTests {
             try await app.settle("Bob's plain message in Alice's timeline") { (try? app.shownMessages().contains { $0.event == shownPlain }) == true }
             let scan = try Self.scan(app.mac.root, for: words.all)
 
-            // Assert
             #expect(scan.files > 0)
             #expect(scan.found[words.plain]?.isEmpty == false, "the plain room's word was found in no file: \(scan.files) files read")
             for word in words.sealed {

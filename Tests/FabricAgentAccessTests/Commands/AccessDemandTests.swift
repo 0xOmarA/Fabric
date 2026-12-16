@@ -18,12 +18,10 @@ struct AccessDemandTests {
     /// A call demands its account until its 120 seconds end on the clock, and not a moment longer: the window's timer
     /// publishes the empty set when the window ends, so serving drops the account without another call or commit.
     @Test func callWindowEndsWithAPublishedEmptySetAtTwoMinutes() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let sink = RecordingDemandSink()
         let demand = AccessDemand(time: time.timeSource, operations: MemoryDemandOperations(), sink: sink)
 
-        // Act
         await demand.called([AccessWorld.aliceKey])
         await time.continuous.sleepers(atLeast: 1)
         await time.advance(by: .seconds(119))
@@ -32,7 +30,6 @@ struct AccessDemandTests {
         let after = await demand.demanded
         await demand.stop()
 
-        // Assert
         #expect(justBefore == [AccessWorld.aliceKey])
         #expect(after == [])
         #expect(sink.published == [[AccessWorld.aliceKey], []])
@@ -42,7 +39,6 @@ struct AccessDemandTests {
     /// account; once it needs the user, or waits for the user in Fabric, it demands nothing; queued and running ones
     /// demand it, final ones do not. No clock moves: every change is a commit's wakeup.
     @Test func operationsDemandTheirAccountByStatus() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let operations = MemoryDemandOperations()
         let demand = AccessDemand(time: time.timeSource, operations: operations, sink: RecordingDemandSink())
@@ -56,7 +52,6 @@ struct AccessDemandTests {
         ]
         var demanded: [Bool] = []
 
-        // Act
         for values in statuses {
             operations.set(AccessWorld.aliceKey, values)
             await time.settle()
@@ -64,7 +59,6 @@ struct AccessDemandTests {
         }
         await demand.stop()
 
-        // Assert
         #expect(demanded == [true, false, false, true, true, false, false])
     }
 
@@ -74,7 +68,6 @@ struct AccessDemandTests {
     /// remove it, and the account stayed owned and syncing until the background part restarted.
     @Test
     func aStatusReadThatLandsAfterTheAccountWasTakenAwayIsDropped() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let operations = HeldDemandOperations()
         let sink = RecordingDemandSink()
@@ -83,14 +76,12 @@ struct AccessDemandTests {
         var entered = operations.entered.makeAsyncIterator()
         _ = await entered.next()
 
-        // Act
         await demand.follow([])
         operations.release()
         await time.settle()
         let demanded = await demand.demanded
         await demand.stop()
 
-        // Assert
         #expect(demanded == [])
         #expect(!sink.published.contains { $0.contains(AccessWorld.aliceKey) })
     }
@@ -98,13 +89,11 @@ struct AccessDemandTests {
     /// A hold demands its account until it is released, and a merely followed account with no call, hold or
     /// operation demands nothing.
     @Test func holdDemandsUntilReleased() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let demand = AccessDemand(time: time.timeSource, operations: MemoryDemandOperations(), sink: RecordingDemandSink())
         await demand.follow([AccessWorld.aliceKey, AccessWorld.bobKey])
         await time.settle()
 
-        // Act
         let idle = await demand.demanded
         let hold = await demand.hold(AccessWorld.bobKey)
         let held = await demand.demanded
@@ -112,7 +101,6 @@ struct AccessDemandTests {
         let released = await demand.demanded
         await demand.stop()
 
-        // Assert
         #expect(idle == [])
         #expect(held == [AccessWorld.bobKey])
         #expect(released == [])
@@ -120,16 +108,13 @@ struct AccessDemandTests {
 
     /// A tool call demands the accounts it resolved: the server tells the demand at step 8.
     @Test func toolCallDemandsTheAccountItResolved() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = world.server(try AccessCatalog { NameLength.self }, standings: ["approved": AccessWorld.aliceAndBob], facts: FixedFacts(accounts: [:], rooms: [:]))
 
-        // Act
         _ = await server.callTool(try AccessWorld.call("name_length", #"{"account":"@bob:example.org","name":"x"}"#), for: AccessWorld.peer())
         let demanded = await world.demand.demanded
         await world.finish()
 
-        // Assert
         #expect(demanded == [AccessWorld.bobKey])
     }
 }

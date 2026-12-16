@@ -21,14 +21,12 @@ struct LinkPreviewElementTests {
     /// is Hide Preview, pointing back at the card. Pressing the card opens the link, and pressing Hide Preview takes the
     /// card away, each only after the press has answered.
     @Test func cardIsOneOfTheMessagesPartsWithHidePreviewInside() async throws {
-        // Arrange
         let scene = try await PreviewScene.make(LinkPreviewTimelineTests.messages(5, links: [4]))
         await scene.previews.untilSettled()
         scene.window.layout()
         let row = TimelineRowID.item(.event(try EventId("$m4")))
         let element = try #require(TimelineMessageElementTests.element(of: row, in: scene.window)?.cell?.element)
 
-        // Act
         let parts = (element.accessibilityChildren() ?? []).compactMap { $0 as? any NSAccessibilityProtocol }
         let card = parts.first { $0 is LinkPreviewCardView }
         let cardAskedAgain = (element.accessibilityChildren() ?? []).first { $0 is LinkPreviewCardView }
@@ -45,7 +43,6 @@ struct LinkPreviewElementTests {
         let partsAfterHide = (element.accessibilityChildren() ?? []).filter { $0 is LinkPreviewCardView }
         scene.close()
 
-        // Assert
         #expect(card?.accessibilityRole() == .link)
         #expect(card?.accessibilityLabel() == L10n.linkPreviewLabelWithDescription(title: "Page 4", site: "Example", description: "A page about 4."))
         #expect((card?.accessibilityParent() as AnyObject?) === element)

@@ -20,14 +20,12 @@ struct SendRefusalBoundTests {
     /// same way (a decision that now says encrypt would plan it again, encrypted). Nothing leaves. The facts stop disagreeing after `StaleEncryptionFacts.limit` readings, so a send that loops ends the test
     /// instead of hanging it, and the count shows the loop.
     @Test func aDecisionTheLastCheckRefusesEndsTheAttemptNotSent() async throws {
-        // Arrange
         let facts = StaleEncryptionFacts(DataCoreRoomFacts(account: SendHarness.me))
         let harness = try await SendHarness.make(binding: .bound, sendFacts: facts)
         let message = try SendHarness.text("decided clear, refused clear")
         facts.pin(try await harness.read { snapshot throws(StoreFailure) in try DataCoreRoomFacts(account: SendHarness.me).encryption(of: SendHarness.room, in: snapshot) })
         try await Refusal.encryptionSeen.apply(to: harness)
 
-        // Act
         try await harness.submit(message)
         try await harness.settle()
         let firstReadings = facts.readings
@@ -37,7 +35,6 @@ struct SendRefusalBoundTests {
         let secondReadings = facts.readings - firstReadings
         let second = try await harness.outgoing(message.transaction)
 
-        // Assert
         #expect(firstReadings > 0 && firstReadings <= 4, "the first attempt was planned \(firstReadings) times")
         #expect(secondReadings > 0 && secondReadings <= firstReadings, "Try Again read the room \(secondReadings) times")
         for (attempt, row) in [("first", first), ("Try Again", second)] {

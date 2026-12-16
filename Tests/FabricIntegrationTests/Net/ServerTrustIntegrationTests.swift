@@ -29,7 +29,6 @@ struct ServerTrustIntegrationTests {
     /// The production transport refuses the loopback server of an authority the system does not know, and a
     /// transport given that authority reaches it, by address and by name.
     @Test func onlyATransportGivenTheAuthorityReachesItsLoopbackServer() async throws {
-        // Arrange
         let peer = try await PythonPeer.launch(name: "tls-server", script: "net/tls_server.py")
         let served = try await peer.send("serve")
         let port = try served.decode(Int.self, at: "port")
@@ -39,12 +38,10 @@ struct ServerTrustIntegrationTests {
         let address = try #require(URL(string: "https://127.0.0.1:\(port)/_matrix/identity/v2"))
         let name = try #require(URL(string: "https://localhost:\(port)/_matrix/identity/v2"))
 
-        // Act
         let refused = await Self.get(address, through: production)
         let reached = await Self.get(address, through: trusting)
         let reachedByName = await Self.get(name, through: trusting)
 
-        // Assert
         #expect(refused == .tlsRefused)
         #expect(reached == .answered(200))
         #expect(reachedByName == .answered(200))

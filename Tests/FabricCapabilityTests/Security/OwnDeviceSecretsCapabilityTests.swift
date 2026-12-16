@@ -26,7 +26,6 @@ struct OwnDeviceSecretsCapabilityTests {
     @Test(arguments: HomeserverKind.allCases)
     func aVerifiedOwnDeviceGetsTheSecretAndAnUnverifiedOneGetsNone(on server: HomeserverKind) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
@@ -47,7 +46,6 @@ struct OwnDeviceSecretsCapabilityTests {
             try await app.settle(sheet: "the phone verified") { if case .finished(.verified) = $0 { true } else { false } }
             let tablet = try await peers.anotherDevice(of: alice)
 
-            // Act
             let phoneAsks = try await Self.ask(from: phone, mac: mac)
             let tabletAsks = try await Self.ask(from: tablet, mac: mac)
             var phoneGot: String?
@@ -61,7 +59,6 @@ struct OwnDeviceSecretsCapabilityTests {
             let tabletGot = try await Self.received(tabletAsks, at: tablet)
             let held = try await Self.heldSelfSigning(app)
 
-            // Assert
             #expect(phoneGot != nil)
             #expect(phoneGot == held)
             #expect(tabletGot == nil)

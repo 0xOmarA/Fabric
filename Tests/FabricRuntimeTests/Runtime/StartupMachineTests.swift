@@ -11,7 +11,6 @@ struct StartupMachineTests {
     /// The fault matrix: each case's milestone, the virtual time it took and the background bounds it started.
     @Test
     func startupFaultMatrixReachesUiOrErrorWithin5s() async {
-        // Arrange
         let cases: [StartupCase] = [
             StartupCase("healthy", lock: .answer(.acquired), readers: .answer(.ready)),
             StartupCase("another instance runs", lock: .answer(.heldByAnotherInstance), readers: .hang),
@@ -25,13 +24,11 @@ struct StartupMachineTests {
             StartupCase("readers stuck on a lock", lock: .answer(.acquired), readers: .stuck),
         ]
 
-        // Act
         var outcomes: [String] = []
         for startupCase in cases {
             outcomes.append(await startupCase.run())
         }
 
-        // Assert
         #expect(
             outcomes == [
                 "healthy: interactive after 0 ms, bounds [15 s, 10 s]",
@@ -53,12 +50,10 @@ extension StartupMachineTests {
     /// and loads accounts; agent access alone serves with no accounts or on demand, without loading accounts; every
     /// dormancy stays dormant. Only a running agent enters the accounts phase.
     @Test func agentStartupEndsInTheMilestoneOfItsStanding() async {
-        // Arrange
         let standings: [WantedOutcome] = [
             .wanted, .serving(.noAccounts), .serving(.onDemand), .dormant(.userTurnedOff), .dormant(.noAccounts), .dormant(.notTheRegisteredCopy),
         ]
 
-        // Act
         var outcomes: [String] = []
         for standing in standings {
             let progress = RecordingProgress()
@@ -67,7 +62,6 @@ extension StartupMachineTests {
             outcomes.append("\(Self.describe(milestone)): \(progress.recorded.joined(separator: ", "))")
         }
 
-        // Assert
         #expect(
             outcomes == [
                 "running: entered launching, entered status, entered wanted, entered accounts",

@@ -24,7 +24,6 @@ struct SyncEngineDecryptionPathTests {
     @Test
     func encryptedMessagesPagedIntoALimitedSyncGapDecrypt() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let bob = try await fixture.keyPeer("bob")
             let owner = try await fixture.acquire()
             try await owner.publishDeviceKeys()
@@ -50,7 +49,6 @@ struct SyncEngineDecryptionPathTests {
                 sender: fixture.net.coordinator, account: fixture.net.account, readers: owner.readers, writer: owner.writer, settlement: settlement, time: fixture.net.clocks.timeSource)
             let controller = PaginationController(exchange: exchange, readers: owner.readers, focus: focus, threads: threads)
 
-            // Act
             _ = await controller.paginate(.visibleGap(gap, targetVisibleItems: try VisibleItemTarget(50)))
             let placed = try await owner.read { snapshot throws(StoreFailure) in
                 var placed: [EventId] = []
@@ -68,7 +66,6 @@ struct SyncEngineDecryptionPathTests {
             }
             await bob.stop()
 
-            // Assert
             #expect(placedBeforePage < 40)
             #expect(placed == events)
             #expect(bodies == (0..<40).map { "paged \($0)" })
@@ -84,7 +81,6 @@ struct SyncEngineDecryptionPathTests {
     @Test
     func syncDecryptsBundledReplyAndNeverARedactedMessage() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let bob = try await fixture.keyPeer("bob")
             let owner = try await fixture.acquire()
             try await owner.publishDeviceKeys()
@@ -100,7 +96,6 @@ struct SyncEngineDecryptionPathTests {
                 ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .present), .replace(ReplacementResponse(status: 200, body: .text(body.text)), forward: .never),
                 times: 1)
 
-            // Act
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.token(snapshot) == body.nextBatch }
             let rootBody = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.decryptedBody(root, snapshot) }
             let replyBody = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.decryptedBody(reply, snapshot) }
@@ -109,7 +104,6 @@ struct SyncEngineDecryptionPathTests {
             let messageRecord = try await owner.read { snapshot throws(StoreFailure) in try DecryptionRecord.of(message, snapshot) }
             await bob.stop()
 
-            // Assert
             #expect(body.timelineEvents == [root.rawValue, message.rawValue, body.redaction.rawValue])
             #expect(rootBody == "thread root")
             #expect(replyBody == "bundled reply")

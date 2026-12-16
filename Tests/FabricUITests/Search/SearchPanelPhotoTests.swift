@@ -18,7 +18,6 @@ struct SearchPanelPhotoTests {
     /// Search suggestions: a person, a message's sender and a person offered after `from:`. Fails if any of
     /// them draws the default avatar alone.
     @Test func thePanelsPeopleAndSendersShowTheirPhotos() throws {
-        // Arrange
         let uri = try MxcUri(Self.photo)
         let person = SearchPerson(user: Self.alice, name: "Alice", photo: uri)
         let preview = SearchMessagePreview(
@@ -27,7 +26,6 @@ struct SearchPanelPhotoTests {
         let rows: [SearchPanelRow] = [.person(person, query: "al"), .message(preview), .value(.from, .person(person))]
         var asked: [[MxcUri]] = []
 
-        // Act
         for row in rows {
             let avatars = SearchPersonPhotoTests.LateAvatars()
             let view = SearchPanelRowView(row, label: { _ in "" }, avatars: avatars)
@@ -35,7 +33,6 @@ struct SearchPanelPhotoTests {
             withExtendedLifetime(view) {}
         }
 
-        // Assert
         #expect(asked == [[uri], [uri], [uri]])
     }
 }

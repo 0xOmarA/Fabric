@@ -15,18 +15,15 @@ struct GuestServerInteropTests {
     /// the guest's localpart, a password, the guest's device and `guest_access_token`, no `auth`) is refused by tuwunel
     /// with 400 `M_USER_IN_USE` before any stage (T7), and the guest's token still answers `whoami` as a guest.
     @Test func tuwunelRefusesFabricsUpgradeRegistrationOfTheGuestsLocalpartBeforeAnyStage() async throws {
-        // Arrange
         let server = try await GuestServer.make()
         let guest = try await server.guest()
         let request = RegisterRequest.guestUpgrade(
             guestAccessToken: AccessToken(guest.accessToken), username: String(guest.userID.rawValue.dropFirst().prefix { $0 != ":" }),
             password: Passphrase("pw-upgrade-1"), deviceId: guest.deviceID, auth: nil)
 
-        // Act
         let answer = try await server.call(.post, "/_matrix/client/v3/register", query: ["kind": "user"], body: request.jsonValue(), as: nil)
         let whoami = try await server.call(.get, "/_matrix/client/v3/account/whoami", as: guest)
 
-        // Assert
         #expect(answer.outcome == "400 M_USER_IN_USE")
         #expect(answer.json.field("flows") == nil)
         #expect(whoami.json.field("is_guest") == .bool(true))
@@ -36,21 +33,18 @@ struct GuestServerInteropTests {
     /// and keeps the guest joined (T6; `guest_access.md` asks the server to make the guest leave), as the member's
     /// `/joined_members` and the guest's member event say.
     @Test func tuwunelLeavesAGuestJoinedAfterGuestAccessTurnsForbidden() async throws {
-        // Arrange
         let server = try await GuestServer.make()
         let member = try await server.tenant.registerUser(prefix: "host")
         let guest = try await server.guest()
         let room = try await server.createRoom(as: member, inviting: guest.userID)
         let joined = try await server.call(.post, "/_matrix/client/v3/rooms/\(GuestServer.segment(room))/join", body: [:], as: guest)
 
-        // Act
         let change = try await server.call(
             .put, "/_matrix/client/v3/rooms/\(GuestServer.segment(room))/state/m.room.guest_access/", body: ["guest_access": "forbidden"], as: member)
         let members = try await server.call(.get, "/_matrix/client/v3/rooms/\(GuestServer.segment(room))/joined_members", as: member)
         let guestMember = try await server.call(
             .get, "/_matrix/client/v3/rooms/\(GuestServer.segment(room))/state/m.room.member/\(GuestServer.segment(guest.userID.rawValue))", as: member)
 
-        // Assert
         #expect(joined.status == 200)
         #expect(change.status == 200)
         #expect(members.json.field("joined")?.field(guest.userID.rawValue) != nil)
@@ -62,21 +56,18 @@ struct GuestServerInteropTests {
     /// `PUT /presence`; the same since-less filtered `/sync` with `set_presence=online` makes the user `online`. So
     /// tuwunel honours `set_presence` on such a request, and a chunk must carry the user's choice.
     @Test func tuwunelAppliesSetPresenceOnASinceLessFilteredSync() async throws {
-        // Arrange
         let server = try await GuestServer.make()
         let user = try await server.tenant.registerUser(prefix: "presence")
         let status = "/_matrix/client/v3/presence/\(GuestServer.segment(user.userID.rawValue))/status"
         let filter = #"{"room":{"rooms":[],"timeline":{"limit":1}}}"#
         _ = try await server.call(.put, status, body: ["presence": "unavailable"], as: user)
 
-        // Act
         let unavailableSync = try await server.call(
             .get, "/_matrix/client/v3/sync", query: ["filter": filter, "set_presence": "unavailable", "timeout": "0"], as: user)
         let afterUnavailable = try await server.call(.get, status, as: user)
         let onlineSync = try await server.call(.get, "/_matrix/client/v3/sync", query: ["filter": filter, "set_presence": "online", "timeout": "0"], as: user)
         let afterOnline = try await server.call(.get, status, as: user)
 
-        // Assert
         #expect(unavailableSync.status == 200)
         #expect(afterUnavailable.json.field("presence") == .string("unavailable"))
         #expect(onlineSync.status == 200)
@@ -88,7 +79,6 @@ struct GuestServerInteropTests {
     /// not an authentication failure: tuwunel lets guests use the whole list, so a guest operation Fabric sends never
     /// meets a guest refusal there.
     @Test func tuwunelAcceptsEveryGuestListedOperationForAGuestToken() async throws {
-        // Arrange
         let oracle = try GuestAccessOracle(specRoot: HarnessEnvironment.current.specDirectory.deletingLastPathComponent())
         let server = try await GuestServer.make()
         let member = try await server.tenant.registerUser(prefix: "host")
@@ -101,7 +91,6 @@ struct GuestServerInteropTests {
         let eventId = event.json.field("event_id")?.textValue ?? ""
         let calls = GuestListCalls(room: room, event: eventId, guest: guest, server: server.serverName)
 
-        // Act
         var outcomes: [String] = []
         for entry in oracle.entries {
             let call = try calls.call(for: entry)
@@ -109,7 +98,6 @@ struct GuestServerInteropTests {
             outcomes.append("\(entry.method.rawValue) \(entry.template): \(answer.outcome)")
         }
 
-        // Assert
         #expect(outcomes.count == oracle.entries.count)
         #expect(outcomes.filter { $0.contains("M_GUEST_ACCESS_FORBIDDEN") || $0.contains(": 401") } == [])
     }
@@ -118,15 +106,12 @@ struct GuestServerInteropTests {
     /// refused by tuwunel as it ships with 401 `M_MISSING_TOKEN`, while the same read with the guest's token is
     /// answered: the refusal `GuestWindowCompositionTests` words as the directory hidden from guests is the server's own.
     @Test func tuwunelRefusesATokenlessPublicRoomsReadThatAGuestsTokenGets() async throws {
-        // Arrange
         let server = try await GuestServer.make()
         let guest = try await server.guest()
 
-        // Act
         let tokenless = try await server.call(.get, "/_matrix/client/v3/publicRooms", query: ["limit": "30"], as: nil)
         let withToken = try await server.call(.get, "/_matrix/client/v3/publicRooms", query: ["limit": "30"], as: guest)
 
-        // Assert
         #expect(tokenless.outcome == "401 M_MISSING_TOKEN")
         #expect(withToken.status == 200)
     }
@@ -135,7 +120,6 @@ struct GuestServerInteropTests {
     /// `GET /profile/{userId}` with 401 `M_MISSING_TOKEN` and answers it with a token, while a default tuwunel answers
     /// it without one: the refusal `GuestProfileFallbackCompositionTests` meets with the stored member name.
     @Test func tuwunelThatNeedsATokenForProfilesRefusesATokenlessProfileRead() async throws {
-        // Arrange
         let strict = try await GuestServer.make(configuration: ServerConfiguration(guests: .allowed, tokenlessReads: .profilesNeedAToken))
         let open = try await GuestServer.make()
         let strictMember = try await strict.tenant.registerUser(prefix: "host")
@@ -143,12 +127,10 @@ struct GuestServerInteropTests {
         let guest = try await strict.guest()
         let profile = { (user: UserId) in "/_matrix/client/v3/profile/\(GuestServer.segment(user.rawValue))" }
 
-        // Act
         let refused = try await strict.call(.get, profile(strictMember.userID), as: nil)
         let withToken = try await strict.call(.get, profile(strictMember.userID), as: guest)
         let answered = try await open.call(.get, profile(openMember.userID), as: nil)
 
-        // Assert
         #expect(refused.outcome == "401 M_MISSING_TOKEN")
         #expect(withToken.status == 200)
         #expect(answered.status == 200)
@@ -160,7 +142,6 @@ struct GuestServerInteropTests {
     /// `m.room.redaction` redacting its own message (the route a guest uses from v1.19, ES 1.2.7) is accepted, after
     /// which the member reads the message redacted.
     @Test func tuwunelServesTheLegacyTokenlessDownloadAndAcceptsAGuestsRedactionThroughSend() async throws {
-        // Arrange
         let server = try await GuestServer.make(configuration: ServerConfiguration(media: .legacyReadsAllowed, guests: .allowed))
         let member = try await server.tenant.registerUser(prefix: "host")
         let guest = try await server.guest()
@@ -176,14 +157,12 @@ struct GuestServerInteropTests {
             .put, "/_matrix/client/v3/rooms/\(segment)/send/m.room.message/guest-own-1", body: ["msgtype": "m.text", "body": "redact me"], as: guest)
         let target = sent.json.field("event_id")?.textValue ?? ""
 
-        // Act
         let download = try await server.tenant.request(
             RawAdminRequest(method: .get, path: "/_matrix/media/v3/download/\(uploaded.server.rawValue)/\(uploaded.mediaId)"), as: nil)
         let redaction = try await server.call(
             .put, "/_matrix/client/v3/rooms/\(segment)/send/m.room.redaction/guest-redact-1", body: ["redacts": .string(target)], as: guest)
         let read = try await server.call(.get, "/_matrix/client/v3/rooms/\(segment)/event/\(GuestServer.segment(target))", as: member)
 
-        // Assert
         #expect(download.status == 200)
         #expect(download.body == bytes)
         #expect(redaction.status == 200)

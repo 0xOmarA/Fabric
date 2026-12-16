@@ -136,16 +136,13 @@ struct ComposerFocusRealWindowTests {
 
     /// A fresh room: the placeholder, the padding and the tool row's empty part each give the box the keyboard.
     @Test func clickAnywhereInAFreshRoomsBoxGivesItTheKeyboard() async throws {
-        // Arrange
         let open = try await Self.launch()
         let composer = try #require(open.controller.pane.composer)
 
-        // Act
         let results = try Self.clickEverywhere(in: open.controller.pane.composerSurface, of: composer, open: open)
         let flipped = open.window.contentView?.isFlipped
         await open.close()
 
-        // Assert
         #expect(flipped == true)
         #expect(results.count == 3)
         #expect(Self.allFocused(results), "\(results)")
@@ -153,7 +150,6 @@ struct ComposerFocusRealWindowTests {
 
     /// With a draft, a click on its text gives the box the keyboard, and so do the padding and the tool row.
     @Test func clickOnADraftGivesTheBoxTheKeyboard() async throws {
-        // Arrange
         let open = try await Self.launch()
         let composer = try #require(open.controller.pane.composer)
         let surface = open.controller.pane.composerSurface
@@ -164,14 +160,12 @@ struct ComposerFocusRealWindowTests {
         let caret = try #require(composer.textView.caretRect())
         let onText = composer.textView.convert(CGPoint(x: caret.midX, y: caret.midY), to: nil)
 
-        // Act
         let unfocused = Self.unfocus(open.window, from: composer)
         let hit = try Self.click(open.window, at: onText)
         let textFocused = open.window.firstResponder === composer.textView
         let results = try Self.clickEverywhere(in: surface, of: composer, open: open)
         await open.close()
 
-        // Assert
         #expect(unfocused)
         #expect(hit == "ComposerTextView")
         #expect(textFocused)
@@ -180,30 +174,25 @@ struct ComposerFocusRealWindowTests {
 
     /// After switching to another room, a click in the new room's box gives that box the keyboard.
     @Test func clickAfterSwitchingRoomsGivesTheNewBoxTheKeyboard() async throws {
-        // Arrange
         let open = try await Self.launch()
         await open.scene.settled { open.session.open(open.rooms[1], origin: .pointer) }
         await open.scene.settle { open.controller.pane.composer?.model.room == open.rooms[1] && !open.controller.paneCurtainShows }
         open.window.layoutIfNeeded()
         let composer = try #require(open.controller.pane.composer)
 
-        // Act
         let results = try Self.clickEverywhere(in: open.controller.pane.composerSurface, of: composer, open: open)
         await open.close()
 
-        // Assert
         #expect(composer.model.room == open.rooms[1])
         #expect(Self.allFocused(results), "\(results)")
     }
 
     /// A click on another conversation's row gives its composer the keyboard before its messages arrive.
     @Test func openingAnotherRoomByPointerFromTheBoxLeavesTheKeyboardInTheNewBox() async throws {
-        // Arrange
         let open = try await Self.launch()
         let before = try #require(open.controller.pane.composer)
         let typing = open.window.makeFirstResponder(before.textView)
 
-        // Act
         open.session.open(open.rooms[1], origin: .pointer)
         let newBox = try #require(open.controller.pane.composer)
         #expect(!open.controller.paneCurtainShows)
@@ -214,7 +203,6 @@ struct ComposerFocusRealWindowTests {
         let inNewBox = after.map { open.window.firstResponder === $0.textView } ?? false
         await open.close()
 
-        // Assert
         #expect(typing)
         #expect(after !== before)
         #expect(inNewBox, "after the switch the keyboard is on \(responder)")
@@ -222,35 +210,29 @@ struct ComposerFocusRealWindowTests {
 
     /// After the window lost key and got it back, a click in the box gives it the keyboard.
     @Test func clickAfterTheWindowCameBackGivesTheBoxTheKeyboard() async throws {
-        // Arrange
         let open = try await Self.launch()
         let composer = try #require(open.controller.pane.composer)
         open.window.resignKey()
         open.window.becomeKey()
 
-        // Act
         let results = try Self.clickEverywhere(in: open.controller.pane.composerSurface, of: composer, open: open)
         await open.close()
 
-        // Assert
         #expect(Self.allFocused(results), "\(results)")
     }
 
     /// With the reply banner showing, a click on the box's placeholder ("Reply…"), padding or tool row gives it the keyboard.
     @Test func clickWithAReplyBannerGivesTheBoxTheKeyboard() async throws {
-        // Arrange
         let open = try await Self.launch()
         let composer = try #require(open.controller.pane.composer)
         #expect(composer.beginReply(to: try EventId("$second"), thread: .main))
         open.window.layoutIfNeeded()
         let surface = open.controller.pane.composerSurface
 
-        // Act
         let banner = !surface.replyRow.isHidden
         let results = try Self.clickEverywhere(in: surface, of: composer, open: open)
         await open.close()
 
-        // Assert
         #expect(banner)
         #expect(results.count == 3)
         #expect(Self.allFocused(results), "\(results)")
@@ -258,7 +240,6 @@ struct ComposerFocusRealWindowTests {
 
     /// In a thread's box, beside the conversation, a click gives the thread's box the keyboard.
     @Test func clickInAThreadsBoxGivesItTheKeyboard() async throws {
-        // Arrange
         let open = try await Self.launch()
         let key = try #require(open.controller.timeline.model?.key)
         open.controller.openThread(try EventId("$hello"), in: key)
@@ -266,11 +247,9 @@ struct ComposerFocusRealWindowTests {
         open.window.layoutIfNeeded()
         let composer = try #require(open.controller.threadCard.composer)
 
-        // Act
         let results = try Self.clickEverywhere(in: open.controller.threadCard.composerSurface, of: composer, open: open)
         await open.close()
 
-        // Assert
         #expect(Self.allFocused(results), "\(results)")
     }
 
@@ -280,7 +259,6 @@ struct ComposerFocusRealWindowTests {
     /// put an earlier focus back runs). The box's text view still has the keyboard, and a key the window then gets lands
     /// in it.
     @Test func becomingKeyAfterTheFirstClickKeepsTheKeyboardInTheBox() async throws {
-        // Arrange
         let open = try await Self.launch()
         let composer = try #require(open.controller.pane.composer)
         let shell = try #require(open.window as? ShellWindow)
@@ -288,7 +266,6 @@ struct ComposerFocusRealWindowTests {
         let notKey = !shell.isKeyWindow
         let unfocused = Self.unfocus(shell, from: composer)
 
-        // Act
         let hit = try Self.click(shell, at: placeholder.1)
         let afterClick = shell.firstResponder === composer.textView
         shell.becomeKey()
@@ -301,7 +278,6 @@ struct ComposerFocusRealWindowTests {
         let typed = composer.textView.string
         await open.close()
 
-        // Assert
         #expect(notKey && unfocused)
         #expect(hit == "ComposerTextView")
         #expect(afterClick)
@@ -313,7 +289,6 @@ struct ComposerFocusRealWindowTests {
     /// palette row of Bold, Italic, Underline and Strikethrough first, each acting on the selection, and no Text Effects
     /// anywhere; the rest is the text view's own menu (Cut, Copy, Paste and the system's submenus).
     @Test func rightClickMenuHasTheFormatPaletteFirstAndNoTextEffects() async throws {
-        // Arrange
         let open = try await Self.launch()
         let composer = try #require(open.controller.pane.composer)
         let view = composer.textView
@@ -326,7 +301,6 @@ struct ComposerFocusRealWindowTests {
             with: .rightMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: open.window.windowNumber, context: nil, eventNumber: 1,
             clickCount: 1, pressure: 1))
 
-        // Act
         let menu = try #require(view.menu(for: click))
         let first = menu.items.first
         let palette = first?.submenu
@@ -339,7 +313,6 @@ struct ComposerFocusRealWindowTests {
         let bolded = view.formatsCoveringSelection()
         await open.close()
 
-        // Assert
         #expect(first?.identifier == ComposerTextView.formatPaletteIdentifier)
         #expect(palette?.presentationStyle == .palette)
         #expect(palette?.items.map(\.title) == ["Bold", "Italic", "Underline", "Strikethrough"])
@@ -359,7 +332,6 @@ struct ComposerFocusRealWindowTests {
 
     /// C-412: paging through messages leaves the draft, its caret and keyboard focus in the message field.
     @Test func pageKeysInTheComposerScrollMessagesAndKeepTheCaret() async throws {
-        // Arrange
         let open = try await Self.launch(messages: (1...80).map { "Message \($0)" })
         let text = try #require(open.controller.pane.composer?.textView)
         let timeline = open.controller.timeline
@@ -376,7 +348,6 @@ struct ComposerFocusRealWindowTests {
         clip.scroll(to: NSPoint(x: 0, y: max(timeline.table.bounds.height - height, 0)))
         let bottom = clip.bounds.minY
 
-        // Act
         open.window.sendEvent(pageUp)
         let up = clip.bounds.minY
         let keptCaretOnPageUp = open.window.firstResponder === text && text.selectedRange() == caret
@@ -385,7 +356,6 @@ struct ComposerFocusRealWindowTests {
         let keptDraftAndCaret = open.window.firstResponder === text && text.selectedRange() == caret && text.string == "kept draft"
         await open.close()
 
-        // Assert
         #expect(height > 0 && bottom >= height)
         let overlap = height - (bottom - up)
         #expect(overlap >= timeline.stickyDate.metrics.dividerHeight + 2 * 20)
@@ -397,7 +367,6 @@ struct ComposerFocusRealWindowTests {
     /// B-100: the third choice keeps its geometry and focus as the next field appears, and Tab reveals it when clipped.
     @Test(arguments: [700.0, 480.0], [false, true])
     func addingAPollChoiceKeepsTheActiveFieldAndTranscriptSteady(height: Double, settleBeforeTab: Bool) async throws {
-        // Arrange
         let open = try await Self.launch()
         let window = try #require(open.window as? ShellWindow)
         let composer = try #require(open.controller.pane.composer)
@@ -416,7 +385,6 @@ struct ComposerFocusRealWindowTests {
         let transcript = open.controller.timeline.view.frame
         let scrollPosition = poll.choiceList.contentView.bounds.origin
 
-        // Act
         window.sendEvent(try Self.key("z", window, code: 6))
         if settleBeforeTab { window.layoutIfNeeded() }
         let fourth = try #require(poll.fields.dropFirst(3).first)
@@ -429,7 +397,6 @@ struct ComposerFocusRealWindowTests {
         let afterTab = poll.choiceList.contentView.documentVisibleRect.contains(fourth.frame)
         await open.close()
 
-        // Assert
         #expect(stable && editingThird)
         #expect(!settleBeforeTab || height != 480 || !beforeTab, "The minimum window clips the new choice until Tab reveals it")
         #expect(focusedFourth && afterTab)
@@ -439,7 +406,6 @@ struct ComposerFocusRealWindowTests {
     /// it before the next keystroke, including when Return came from a choice's field editor.
     @Test(arguments: [false, true])
     func startingAPollKeepsTheNextMessage(inChoice: Bool) async throws {
-        // Arrange
         let open = try await Self.launch()
         let composer = try #require(open.controller.pane.composer)
         let keeper = try #require(open.controller.draftKeeper)
@@ -460,7 +426,6 @@ struct ComposerFocusRealWindowTests {
             try #require(window.makeFirstResponder(surface.pollRow.fields[1]))
         }
 
-        // Act
         window.sendEvent(try Self.key("\r", window, code: 36))
         window.sendEvent(try Self.key("z", window, code: 6))
         composer.pollStarted()
@@ -473,7 +438,6 @@ struct ComposerFocusRealWindowTests {
         let next = composer.textView.document
         await open.close()
 
-        // Assert
         #expect(before != .none)
         #expect(starts == 1)
         #expect(focused && typing == "z")
@@ -483,7 +447,6 @@ struct ComposerFocusRealWindowTests {
 
     /// B-101: removing another answer preserves the editor and removing the focused answer hands it to a neighbour.
     @Test func removingAPollChoiceKeepsTypingInTheAnswers() async throws {
-        // Arrange
         let open = try await Self.launch()
         let window = open.window
         let composer = try #require(open.controller.pane.composer)
@@ -500,7 +463,6 @@ struct ComposerFocusRealWindowTests {
         let editor = try #require(surviving.currentEditor() as? NSTextView)
         let caret = editor.selectedRange()
 
-        // Act
         poll.removeButtons[2].performClick(nil)
         let keptEditor = poll.fields[2] === surviving && surviving.currentEditor() === editor
             && window.firstResponder === editor && editor.selectedRange() == caret
@@ -521,7 +483,6 @@ struct ComposerFocusRealWindowTests {
         let question = composer.textView.string
         await open.close()
 
-        // Assert
         #expect(keptEditor && typedInAnswer)
         #expect(focusedNext && focusedPrevious)
         #expect(question == "Which day?")
@@ -531,14 +492,12 @@ struct ComposerFocusRealWindowTests {
     /// list's selection stays on the conversation shown (no conversation is chosen by its name's letters). A key
     /// equivalent is not typing, and a box that already has the keyboard is left to type for itself.
     @Test func typingOutsideTheBoxGoesIntoTheBoxAndNeverChoosesAConversation() async throws {
-        // Arrange
         let open = try await Self.launch()
         let composer = try #require(open.controller.pane.composer)
         let shell = try #require(open.window as? ShellWindow)
         let list = open.session.list.table
         let selected = list.selectedRow
 
-        // Act
         let unfocused = Self.unfocus(shell, from: composer)
         shell.sendEvent(try Self.key("h", shell))
         let fromNothing = (text: composer.textView.string, focused: shell.firstResponder === composer.textView)
@@ -552,7 +511,6 @@ struct ComposerFocusRealWindowTests {
         let shown = open.session.shownRoom
         await open.close()
 
-        // Assert
         #expect(unfocused)
         #expect(fromNothing.text == "h" && fromNothing.focused)
         #expect(fromList.text == "ho" && fromList.focused)

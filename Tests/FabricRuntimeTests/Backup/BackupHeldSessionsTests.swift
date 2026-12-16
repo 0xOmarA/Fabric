@@ -13,25 +13,21 @@ import Testing
 struct BackupHeldSessionsTests {
     /// Seven sessions marked by generation 1 while version "1" is current at generation 1: all seven are held in it.
     @Test func sessionsMarkedByTheCurrentGenerationAreHeldInTheCurrentVersion() async throws {
-        // Arrange
         let store = try await BackupUnitStore.with(sessions: 7, uploadedTo: 1)
         let first = try BackupUnitStore.version("1", publicKey: "first")
         let version = try BackupVersionID("1")
 
-        // Act
         let held = try await CryptoStore.write(store.bound.writer) { txn throws(StoreFailure) in
             try BackupStateStore.recordRead(.known(first), trust: .keyMatchesTrustedKey, in: &txn)
             return try BackupProgressRows.sessionsHeld(in: version, in: txn)
         }.value
 
-        // Assert
         #expect(held == 7)
     }
 
     /// Seven sessions marked by generation 1, then the server's version changed to "2" (generation 2): none is held in
     /// "2", which they were never uploaded to, and none is counted for "1", which is no longer the current version.
     @Test func sessionsOfAnEarlierGenerationAreHeldInNoVersion() async throws {
-        // Arrange
         let store = try await BackupUnitStore.with(sessions: 7, uploadedTo: 1)
         let first = try BackupUnitStore.version("1", publicKey: "first")
         let second = try BackupUnitStore.version("2", publicKey: "second")
@@ -40,7 +36,6 @@ struct BackupHeldSessionsTests {
             try BackupStateStore.recordRead(.known(first), trust: .keyMatchesTrustedKey, in: &txn)
         }
 
-        // Act
         let held = try await CryptoStore.write(store.bound.writer) { txn throws(StoreFailure) in
             try BackupStateStore.recordRead(.known(second), trust: .keyMatchesTrustedKey, in: &txn)
             var counts: [Int64] = []
@@ -50,7 +45,6 @@ struct BackupHeldSessionsTests {
             return counts
         }.value
 
-        // Assert
         #expect(held == [0, 0])
     }
 
@@ -59,12 +53,10 @@ struct BackupHeldSessionsTests {
     /// the version it is asked about would report all seven, and `resetBackup` would replace a version believing this
     /// device holds keys it never uploaded there).
     @Test func sessionsOfTheCurrentGenerationAreNotHeldInAnotherVersion() async throws {
-        // Arrange
         let store = try await BackupUnitStore.with(sessions: 7, uploadedTo: 1)
         let first = try BackupUnitStore.version("1", publicKey: "first")
         let versions = [try BackupVersionID("2"), try BackupVersionID("1")]
 
-        // Act
         let counts = try await CryptoStore.write(store.bound.writer) { txn throws(StoreFailure) in
             try BackupStateStore.recordRead(.known(first), trust: .keyMatchesTrustedKey, in: &txn)
             var counts: [Int64] = []
@@ -74,24 +66,20 @@ struct BackupHeldSessionsTests {
             return counts + [try BackupStateStore.current(in: txn).generation.value]
         }.value
 
-        // Assert
         #expect(counts == [0, 7, 1])
     }
 
     /// Seven sessions never uploaded while version "1" is current: none is held in it.
     @Test func sessionsNeverUploadedAreNotHeld() async throws {
-        // Arrange
         let store = try await BackupUnitStore.with(sessions: 7, uploadedTo: nil)
         let first = try BackupUnitStore.version("1", publicKey: "first")
         let version = try BackupVersionID("1")
 
-        // Act
         let held = try await CryptoStore.write(store.bound.writer) { txn throws(StoreFailure) in
             try BackupStateStore.recordRead(.known(first), trust: .keyMatchesTrustedKey, in: &txn)
             return try BackupProgressRows.sessionsHeld(in: version, in: txn)
         }.value
 
-        // Assert
         #expect(held == 0)
     }
 }

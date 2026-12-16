@@ -22,7 +22,6 @@ struct SyncEngineEncryptionTests {
     @Test(.tags(.serverQuirks), arguments: ServerFace.allCases)
     func carolJoinedDuringGapDecryptsFirstMessageAfterReconnect(face: ServerFace) async throws {
         try await EngineFixture.with(proxyClock: .virtual, face: face) { fixture in
-            // Arrange
             let bob = try await fixture.peer("bob")
             let carol = try await fixture.peer("carol")
             let owner = try await fixture.acquire()
@@ -37,7 +36,6 @@ struct SyncEngineEncryptionTests {
             }
             let first = try await carol.sendText("carol's first message", to: room)
 
-            // Act
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.decryptedBody(first, snapshot) != nil }
             let body = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.decryptedBody(first, snapshot) }
             let members = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.joinedMembers(of: room, snapshot) }
@@ -45,7 +43,6 @@ struct SyncEngineEncryptionTests {
             await bob.stop()
             await carol.stop()
 
-            // Assert
             #expect(body == "carol's first message")
             #expect(tracked == [carol.account.userID.rawValue])
             switch face {
@@ -64,7 +61,6 @@ struct SyncEngineEncryptionTests {
     @Test
     func redactedOriginalHidesEditEverywhereAndKeepsEncryption() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let bob = try await fixture.peer("bob")
             let owner = try await fixture.acquire()
             try await owner.publishDeviceKeys()
@@ -75,7 +71,6 @@ struct SyncEngineEncryptionTests {
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.effectiveEdit(of: original, snapshot) != nil }
             let redaction = try await bob.redact(original, in: room)
 
-            // Act
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.placed(redaction, in: room, snapshot) }
             let redacted = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.redacted(original, snapshot) }
             let effective = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.effectiveEdit(of: original, snapshot) }
@@ -83,7 +78,6 @@ struct SyncEngineEncryptionTests {
             let summary = try await owner.read { snapshot throws(StoreFailure) in try RoomSummaryRead.summary(of: room, in: snapshot) }
             await bob.stop()
 
-            // Assert
             #expect(redacted)
             #expect(effective == nil)
             #expect(encryption == 2)

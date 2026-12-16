@@ -16,7 +16,6 @@ struct EventLoaderTests {
     /// stored unplaced; a later load is served from the store, a 404 is remembered, and a later load of the missing ID
     /// answers without a request: two requests in all.
     @Test func loadsArrivingWhileTheRequestIsHeldJoinItAndANotFoundIsRemembered() async throws {
-        // Arrange
         let fixture = try await PaginationFixture.make(try ServerRoom(tag: "el", head: 21))
         try await fixture.createRoom()
         let loader = EventLoader(
@@ -27,7 +26,6 @@ struct EventLoaderTests {
         let missing = try EventId("$elmissing")
         await fixture.server.hold(.event)
 
-        // Act
         let first = fixture.clock.activity.root("load.first") { await loader.load(target, in: room, trace: .random()) }
         await fixture.server.awaitHeld(.event, count: 1)
         let second = fixture.clock.activity.root("load.second") { await loader.load(target, in: room, trace: .random()) }
@@ -42,7 +40,6 @@ struct EventLoaderTests {
         let remembered = await loader.load(missing, in: room, trace: .random())
         let requests = await fixture.server.requests(.event).map(\.target)
 
-        // Assert
         guard case .stored(let loaded) = shared[0] else {
             Issue.record("not stored: \(shared[0])")
             return
@@ -65,7 +62,6 @@ struct EventLoaderTests {
     /// three not found. A loader built afresh over the same store, as a relaunched owner builds it, answers all
     /// thirteen from the store without a request: the events are stored, the not-found answers remembered there.
     @Test func coldStartLoadsShareOneRequestPerIdAndARelaunchedLoaderAsksNothing() async throws {
-        // Arrange
         let fixture = try await PaginationFixture.make(try ServerRoom(tag: "cs", head: 21))
         try await fixture.createRoom()
         let settlement = FetchedEventSettlement(account: PaginationFixture.me, payloads: NoStoredPayloads())
@@ -78,7 +74,6 @@ struct EventLoaderTests {
         let ids = targets + unknown
         await fixture.server.hold(.event, count: 2)
 
-        // Act
         let loads = ids.flatMap { id in
             (0..<5).map { copy in fixture.clock.activity.root("load.\(id.rawValue).\(copy)") { await loader.load(id, in: room, trace: .random()) } }
         }
@@ -100,7 +95,6 @@ struct EventLoaderTests {
         }
         let requestsAfterTheRelaunch = await fixture.server.requests(.event).count
 
-        // Assert
         #expect(outWhileHeld == 2)
         #expect(requests.count == ids.count)
         #expect(Set(requests.compactMap { $0.removingPercentEncoding?.split(separator: "/").last.map(String.init) }) == Set(ids.map(\.rawValue)))
@@ -115,14 +109,12 @@ struct EventLoaderTests {
     /// again is served from the store without a request; paging forward through the island's newer gap reaches
     /// main and folds the island into it.
     @Test func permalinkIslandIsServedAgainWithoutRequestAndFoldsIntoMain() async throws {
-        // Arrange
         let fixture = try await PaginationFixture.make(try ServerRoom(tag: "pl", head: 61))
         try await fixture.createRoom()
         try await fixture.applySync(try fixture.room.sync(since: nil, limit: 10, epoch: 1))
         let focus = try fixture.room.eventID(20)
         let room = fixture.room.room
 
-        // Act
         let opened = await fixture.controller.paginate(.focus(room, focus))
         let reopened = await fixture.controller.paginate(.focus(room, focus))
         let island = try await fixture.shape()
@@ -130,7 +122,6 @@ struct EventLoaderTests {
         let forward = await fixture.controller.paginate(.visibleGap(newerGap, targetVisibleItems: try VisibleItemTarget(100)))
         let folded = try await fixture.shape()
 
-        // Assert
         guard case .focused(.placed(let placement)) = opened else {
             Issue.record("not placed: \(opened)")
             return

@@ -45,7 +45,6 @@ struct ProactiveTokenRefreshCapabilityTests {
     @Test(arguments: DateShape.allCases)
     func appAndAgentRefreshBeforeExpiryWithoutAReadableDate(_ shape: DateShape) async throws {
         try await CapabilityScenario.run(configuration: Self.configuration) { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let (app, agent) = try await scenario.launchAppWithAgent()
             let listener = app.listener
@@ -61,7 +60,6 @@ struct ProactiveTokenRefreshCapabilityTests {
             let loginExpires = signInStarted + Self.lifetime
             try await listener.expireAccessToken(login, after: loginExpires - app.time.continuous.now.offset, logout: .soft)
 
-            // Act
             guard
                 let appRefresh = try await Self.advanceUntilRefresh(
                     scenario.server, listener, clock: app.time, since: try await listener.logMark(), before: loginExpires),
@@ -93,7 +91,6 @@ struct ProactiveTokenRefreshCapabilityTests {
             let log = try await listener.log()
             let agentTokens = try await listener.log(since: quitMark).compactMap(\.accessToken)
 
-            // Assert
             let readings =
                 "sign-in at \(signInStarted), app's refresh in the second after \(appRefresh.issuedNoEarlierThan), quit at \(quitAt), "
                 + "agent's refreshes in the seconds after \(agentRefresh.issuedNoEarlierThan) and "
@@ -115,7 +112,6 @@ struct ProactiveTokenRefreshCapabilityTests {
     @Test(arguments: DateShape.allCases)
     func anIdleAppRefreshesAtEveryHalfLife(_ shape: DateShape) async throws {
         try await CapabilityScenario.run(configuration: Self.configuration) { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             let listener = app.listener
@@ -128,7 +124,6 @@ struct ProactiveTokenRefreshCapabilityTests {
             _ = try await app.signIn(alice)
             let mark = try await listener.logMark()
 
-            // Act
             var expiring = Set<String>()
             for _ in 0..<60 {
                 for token in try await listener.log().compactMap(\.accessToken) where expiring.insert(token).inserted {
@@ -138,7 +133,6 @@ struct ProactiveTokenRefreshCapabilityTests {
             }
             let entries = try await listener.finishedLog(since: mark, where: { $0.path == Self.refreshPath || $0.status == 401 })
 
-            // Assert
             let refreshes = entries.filter { $0.path == Self.refreshPath && $0.status == 200 }.count
             let refused = entries.filter { $0.status == 401 && $0.accessToken != nil }.map { "\($0.method) \($0.path)" }
             #expect((28...31).contains(refreshes), "\(refreshes) refreshes in ten minutes with the Date \(shape.rawValue)")
@@ -161,7 +155,6 @@ struct ProactiveTokenRefreshCapabilityTests {
             case .synapse: .standard
             }
         try await CapabilityScenario.run(configuration: configuration, on: server) { scenario in
-            // Arrange
             let lifetime = Duration.seconds(60)
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
@@ -173,11 +166,9 @@ struct ProactiveTokenRefreshCapabilityTests {
             _ = try await app.signIn(alice)
             let mark = try await listener.logMark()
 
-            // Act
             try await scenario.server.timeline.advance(by: .seconds(3_600))
             let entries = try await listener.log(since: mark).filter { $0.status != nil }
 
-            // Assert
             let refreshes = entries.filter { $0.path == Self.refreshPath }
             let failed = entries.filter { ($0.status ?? 0) >= 400 && $0.status != 404 }.map { "\($0.index) \($0.method) \($0.path) \($0.status ?? 0)" }
             #expect((115...125).contains(refreshes.count), "\(refreshes.count) refreshes in an hour of 60 s tokens on \(server)")
@@ -194,7 +185,6 @@ struct ProactiveTokenRefreshCapabilityTests {
     @Test(arguments: RefreshRefusal.allCases)
     func aRefusedRefreshTokenIsNeverSentAgain(_ refusal: RefreshRefusal) async throws {
         try await CapabilityScenario.run(configuration: Self.configuration) { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             let listener = app.listener
@@ -211,14 +201,12 @@ struct ProactiveTokenRefreshCapabilityTests {
             try await listener.expireAccessToken(login, after: loginExpires - app.time.continuous.now.offset, logout: .soft)
             let mark = try await listener.logMark()
 
-            // Act
             let firstRefresh = try await Self.advanceUntilRefreshAnswered(scenario.server, listener, clock: app.time, since: mark, before: loginExpires)
             let whileUsable = try await registry.account(key)
             try await scenario.server.timeline.advance(by: max(.zero, loginExpires + Self.afterExpiry - app.time.continuous.now.offset))
             let entries = try await listener.finishedLog(since: mark, where: { $0.path == Self.refreshPath || $0.path.hasSuffix("/whoami") || $0.status == 401 })
             let row = try await registry.account(key)
 
-            // Assert
             let refreshes = entries.filter { $0.path == Self.refreshPath }
             let checks = entries.filter { $0.path.hasSuffix("/whoami") && $0.status == 200 }
             #expect(firstRefresh.map { $0 - signInStarted >= Self.lifetime / 2 - .seconds(1) } ?? false, "no refresh at half-life")
@@ -240,7 +228,6 @@ struct ProactiveTokenRefreshCapabilityTests {
     @Test(arguments: RefreshRefusal.allCases)
     func aRefreshTokenTheAppSawRefusedIsNeverSentByTheAgent(_ refusal: RefreshRefusal) async throws {
         try await CapabilityScenario.run(configuration: Self.configuration) { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let (app, agent) = try await scenario.launchAppWithAgent()
             let listener = app.listener
@@ -259,7 +246,6 @@ struct ProactiveTokenRefreshCapabilityTests {
             _ = try await Self.advanceUntilRefreshAnswered(scenario.server, listener, clock: app.time, since: mark, before: loginExpires)
             let refusedRefreshes = try await listener.finishedLog(since: mark, where: { $0.path == Self.refreshPath }).count
 
-            // Act
             let quitMark = try await listener.logMark()
             try await app.quit()
             let alone = try await agent.alone(after: app)
@@ -268,7 +254,6 @@ struct ProactiveTokenRefreshCapabilityTests {
             let agentEntries = try await listener.finishedLog(since: quitMark, where: { $0.path == Self.refreshPath || $0.accessToken != nil })
             let row = try await registry.account(key)
 
-            // Assert
             #expect(refusedRefreshes == 1)
             #expect(agentEntries.contains { $0.accessToken == login }, "the agent never used the access token")
             #expect(agentEntries.filter { $0.path == Self.refreshPath }.count == 0)
@@ -289,7 +274,6 @@ struct ProactiveTokenRefreshCapabilityTests {
     @Test(arguments: RefreshRefusal.allCases)
     func aRefreshTokenTheAgentSawRefusedEndsTheRelaunchedAppsSessionWithTheSameCause(_ refusal: RefreshRefusal) async throws {
         try await CapabilityScenario.run(configuration: Self.configuration) { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let (app, agent) = try await scenario.launchAppWithAgent()
             let listener = app.listener
@@ -308,7 +292,6 @@ struct ProactiveTokenRefreshCapabilityTests {
                 scenario.server, listener, clock: agent.time, since: mark, before: signInStarted + Self.lifetime)
             let refusedRefreshes = try await listener.finishedLog(since: mark, where: { $0.path == Self.refreshPath }).count
 
-            // Act
             let relaunchMark = try await listener.logMark()
             let relaunched = try await scenario.relaunchApp(after: app, leaving: alone, calls: RefusingCallMedia())
             try await relaunched.settle("Alice's account shown again") { (try? relaunched.session) != nil }
@@ -319,7 +302,6 @@ struct ProactiveTokenRefreshCapabilityTests {
             let appEntries = try await listener.finishedLog(since: relaunchMark, where: { $0.path == Self.refreshPath || $0.accessToken != nil })
             let row = try await registry.account(key)
 
-            // Assert
             guard case .found(let open) = atTakeOver, case .found(let ended) = row else {
                 Issue.record("the account is no longer registered")
                 return
@@ -340,7 +322,6 @@ struct ProactiveTokenRefreshCapabilityTests {
     /// second refusal: Fabric signed the person out on its own reading of a rejection.)
     @Test func aServerThatRefusesEveryFreshTokenIsAskedAtAGrowingPaceAndTheSessionStaysOpen() async throws {
         try await CapabilityScenario.run(configuration: Self.configuration) { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             let listener = app.listener
@@ -356,7 +337,6 @@ struct ProactiveTokenRefreshCapabilityTests {
             let mark = try await listener.logMark()
             try await listener.expireAccessToken(login, logout: .soft)
 
-            // Act
             var firstRefusal: Int?
             for _ in 0..<8 where firstRefusal == nil {
                 try await scenario.server.timeline.advance(by: .seconds(5))
@@ -370,7 +350,6 @@ struct ProactiveTokenRefreshCapabilityTests {
             }
             let row = try await registry.account(key)
 
-            // Assert
             let arrivals = counts.indices.filter { $0 == 0 ? counts[0] > 0 : counts[$0] > counts[$0 - 1] }
             let gaps = zip(arrivals.dropFirst(), arrivals).map { $0 - $1 }
             #expect((4...7).contains(counts.last ?? 0), "\(counts.last ?? 0) refreshes in the minute after the first refusal: \(counts)")

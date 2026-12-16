@@ -43,7 +43,6 @@ struct SecretsAuditSystemTests {
     @Test func secretsAndUserTextNeverReachTheLogTap() async throws {
         try await LogTap.listen { tap in
             try await HostRig.with(named: "secrets-audit") { rig in
-                // Arrange
                 let server = try AuditServer(on: rig.server, model: rig.model, localpart: "audit")
                 IdleServer.answer(rig.server)
                 let markers = AuditMarkers()
@@ -51,7 +50,6 @@ struct SecretsAuditSystemTests {
                 try await bob.uploadKeys(oneTimeKeys: 5)
                 let app = try await rig.launch(.app)
 
-                // Act
                 let signedIn = try await app.command(
                     "signIn", ["homeserver": .string(HostRig.homeserver), "user": .string(server.user.userId.rawValue), "password": .string(server.password)])
                 let account = try signedIn.decode(AccountKey.self, at: "account")
@@ -94,7 +92,6 @@ struct SecretsAuditSystemTests {
                 let exportedLeaks = (secrets + markers.names).filter { exported.contains($0) }
                 let notificationLines = heard.filter { $0.category == .notifications && $0.text.contains("process: event ") }.map(\.text)
 
-                // Assert
                 #expect(server.refreshes == 2)
                 #expect(server.issuedTokens.count == 6)
                 #expect(receivedByApp.map(\.body) == [markers.received])
@@ -130,7 +127,6 @@ struct SecretsAuditSystemTests {
     @Test func undecryptableBacklogPagedInByTheGapFillWritesTheSameNoticesForAThousandEventsAsForAHundred() async throws {
         try await LogTap.listen { tap in
             try await HostRig.with(named: "secrets-backlog", timelineLimit: 20) { rig in
-                // Arrange
                 IdleServer.answer(rig.server)
                 let app = try await rig.launch(.app)
                 let alice = try await rig.signIn("alice", through: app)
@@ -143,11 +139,9 @@ struct SecretsAuditSystemTests {
                 try await rig.time.settle()
                 let backlog = UndecryptableBacklog(rig: rig, tap: tap, room: room, sender: bobAccount, recipient: alice)
 
-                // Act
                 let small = try await backlog.deliver(100, sessions: 50, through: app)
                 let large = try await backlog.deliver(1_000, sessions: 50, through: app)
 
-                // Assert
                 #expect(small.placed == 100)
                 #expect(large.placed == 1_000)
                 #expect(small.pages >= 1, "the 80 events behind a 20-event /sync take at least one page of 100")

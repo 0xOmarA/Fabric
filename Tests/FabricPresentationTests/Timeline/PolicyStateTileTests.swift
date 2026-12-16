@@ -18,7 +18,6 @@ struct PolicyStateTileTests {
     /// A user rule shows its entity, recommendation and reason; a server rule without an entity and a room rule that
     /// was redacted show as removed rules; `m.room.policy` shows the policy server it names.
     @Test func policyRulesAndThePolicyServerShowAsStateTiles() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Policies", members: [PresentationStore.alice])
         try await store.sync([
@@ -36,7 +35,6 @@ struct PolicyStateTileTests {
         ])
         let frames = TestFrames()
 
-        // Act
         let model = TimelineModel(context: store.timelineContext(frames: frames), room: Self.room, thread: .main)
         await frames.run { model.statistics.applications == 1 }
         let tiles = model.rows.compactMap { row -> StateChange? in
@@ -49,7 +47,6 @@ struct PolicyStateTileTests {
             }
         }
 
-        // Assert
         #expect(
             tiles == [
                 .policyRule(.user, .rule(ModerationPolicyTile(target: .user, entity: UserText("@spam*:evil.example"), recommendation: .ban, reason: UserText("spam waves")))),

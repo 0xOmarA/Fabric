@@ -15,7 +15,6 @@ struct SlashRefusalSentenceTests {
     /// the same as the user's or higher names the target in that command's own role sentence: `/kick` "remove", `/ban`
     /// "ban", `/unban` "unban". The composer's notice reads the same sentence.
     @Test func eachRefusedCommandSaysItsOwnSentenceAndNamesATargetItDoesNotOutrank() {
-        // Arrange
         let named = SlashRefusalReason.targetNotOutranked(Self.ava, shownAs: UserText("Ava Chen"))
         let refusals = [
             SlashRefusal(command: .invite, reason: .lacksPower), SlashRefusal(command: .kick, reason: .lacksPower),
@@ -24,11 +23,9 @@ struct SlashRefusalSentenceTests {
             SlashRefusal(command: .topic, reason: .lacksPower),
         ]
 
-        // Act
         let sentences = refusals.map(\.sentence)
         let notice = ComposerNotice.commandRefused(SlashRefusal(command: .ban, reason: named)).text
 
-        // Assert
         #expect(
             sentences == [
                 "You can't invite people to this conversation.",

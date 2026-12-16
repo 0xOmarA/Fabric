@@ -198,7 +198,6 @@ struct EveryUpdateKeepsRowsOnTheirRowsInTheApp {
     /// alone does not prove the batch's final unit committed. The case waits for both before scripting the send.
     @Test(arguments: Order.allCases)
     func aSentMessageBecomingItsEventKeepsRowsOnTheirRows(_ order: Order) async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 60)
         await open.waitUntilOwned()
         try await open.showRoomWithRows(Self.room)
@@ -228,7 +227,6 @@ struct EveryUpdateKeepsRowsOnTheirRowsInTheApp {
         let sentAnswer = #"{"event_id":"\#(Self.sent.rawValue)"}"#
         let syncAnswer = Self.eventBack(transaction, body: body, at: stamp, linked: order.linked)
 
-        // Act
         switch order {
         case .answerFirst, .answerFirstUnlinked:
             transport.answer(.put, pathPrefix: Self.sendPrefix, status: 200, body: sentAnswer)
@@ -257,7 +255,6 @@ struct EveryUpdateKeepsRowsOnTheirRowsInTheApp {
         let showsEvent = timeline.displayed.last.map { TimelineViewController.shows(Self.sent, $0) } == true
         await open.close()
 
-        // Assert
         #expect(frames.before.count > 5, "rows on screen above the sent message: \(frames.before.count)")
         #expect(frames.frames.count > 2)
         #expect(showsEvent)
@@ -303,7 +300,6 @@ struct EveryUpdateKeepsRowsOnTheirRowsInTheApp {
     /// answers it); far above, where the list asks for nothing, the page is asked for as a scroll up would.
     @Test(arguments: PagePlace.allCases)
     func anOlderPageKeepsRowsOnTheirRows(_ place: PagePlace) async throws {
-        // Arrange
         let start: Int64 = 1_700_000_000_000
         let other = SceneMessage.text("$other:fabric.test", in: try RoomId("!room1:fabric.test"), body: "elsewhere", at: start)
         let open = try await OpenWindow.launch(rooms: 2, extra: [other]) { scene, account in
@@ -327,7 +323,6 @@ struct EveryUpdateKeepsRowsOnTheirRowsInTheApp {
         let clip = timeline.scrollView.contentView.bounds
         let farAbove = timeline.table.numberOfRows > 0 && timeline.table.rect(ofRow: 0).maxY < clip.minY - clip.height
 
-        // Act
         open.scene.transport.answerOnce(.get, Self.messagesPath, status: 200, body: Self.olderPage(30, before: start))
         if place == .above {
             _ = await open.session.surface.pagination.paginate(.visibleGap(gap, targetVisibleItems: try VisibleItemTarget(1)))
@@ -340,7 +335,6 @@ struct EveryUpdateKeepsRowsOnTheirRowsInTheApp {
         let faults = frames.faults
         await open.close()
 
-        // Assert
         #expect(frames.before.count >= 3, "rows on screen before the page: \(frames.before.count)")
         #expect(farAbove == (place == .above), "the page lands more than a screen above what shows only far above")
         #expect(faults.isEmpty, "\(faults.prefix(4))")

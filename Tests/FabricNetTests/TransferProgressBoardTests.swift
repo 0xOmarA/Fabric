@@ -20,10 +20,8 @@ struct TransferProgressBoardTests {
     /// A received-bytes follower of another trace, cancelled during delivery, ends with nothing while the
     /// delivered follower gets its count.
     @Test func receivedBytesFollowerCancelledDuringDeliveryUnsubscribesWithoutBlocking() async {
-        // Arrange
         let total = 4_096
 
-        // Act
         let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) { [total = total as Int] in
             let board = TransferProgressBoard(clock: OpenedClock.continuous(of: ManualTimeSource().timeSource))
             let delivered = RequestTrace(id: .random(), attempt: 1)
@@ -36,7 +34,6 @@ struct TransferProgressBoardTests {
             print(report)
         }
 
-        // Assert
         let output = String(decoding: result?.standardOutputContent ?? [], as: UTF8.self)
         #expect(output.contains("delivered=[\(total)] cancelled=[] in=publishing parked=board.cancelled"))
     }
@@ -44,10 +41,8 @@ struct TransferProgressBoardTests {
     /// A transfer follower of another transfer, cancelled during delivery, ends with nothing while the
     /// delivered follower gets its progress.
     @Test func transferFollowerCancelledDuringDeliveryUnsubscribesWithoutBlocking() async {
-        // Arrange
         let completed: Int64 = 8_192
 
-        // Act
         let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) { [completed = completed as Int64] in
             let board = TransferProgressBoard(clock: OpenedClock.continuous(of: ManualTimeSource().timeSource))
             let delivered = TransferID(owner: "delivered", part: .original)
@@ -62,7 +57,6 @@ struct TransferProgressBoardTests {
             print(report)
         }
 
-        // Assert
         let output = String(decoding: result?.standardOutputContent ?? [], as: UTF8.self)
         #expect(output.contains("delivered=[\(completed)] cancelled=[] in=publishing parked=board.cancelled"))
     }

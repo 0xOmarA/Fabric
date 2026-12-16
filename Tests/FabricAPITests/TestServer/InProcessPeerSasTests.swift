@@ -13,7 +13,6 @@ struct InProcessPeerSasTests {
     /// checks his at once (she has sent `done` before any further sync), and both flows end verified with each other's
     /// device key and master key.
     @Test func aMacThatComesBeforeTheUserConfirmsIsCheckedAtTheConfirmAndBothSidesEndVerified() async throws {
-        // Arrange
         let world = try await PeerWorld.make()
         let aliceMaster = try await InProcessPeerTests.publishIdentity(of: world.alice)
         let bobMaster = try await InProcessPeerTests.publishIdentity(of: world.bob)
@@ -21,7 +20,6 @@ struct InProcessPeerSasTests {
         try await world.bob.confirmSas(id)
         let receivedBefore = await world.alice.counts.verificationReceived
 
-        // Act
         let received = try await world.alice.sync().verificationReceived &- receivedBefore
         let beforeConfirm = await world.alice.verification(id)?.phase
         try await world.alice.confirmSas(id)
@@ -29,7 +27,6 @@ struct InProcessPeerSasTests {
         try await world.bob.sync()
         try await world.alice.sync()
 
-        // Assert
         let bobsKeys = PeerSasVerified(deviceKey: world.bob.signingKey, masterKey: bobMaster)
         #expect(received == 1)
         #expect(Self.isComparing(beforeConfirm))
@@ -43,7 +40,6 @@ struct InProcessPeerSasTests {
     /// start, and both flows end verified with each other's device key.
     @Test(arguments: SasTie.allCases)
     func twoStartsAtOnceGoOnWithTheStartOfTheSmallerUserOrDeviceId(_ tie: SasTie) async throws {
-        // Arrange
         let world = try await PeerWorld.make()
         let peers = try await tie.peers(in: world)
         let id = try await peers.first.requestVerification(of: peers.second.userId, device: peers.secondAccount.deviceId, at: world.server.now)
@@ -51,7 +47,6 @@ struct InProcessPeerSasTests {
         try await peers.second.acceptVerification(id)
         try await peers.first.sync()
 
-        // Act
         try await peers.first.startSas(id)
         try await peers.second.startSas(id)
         try await Self.exchange(peers, rounds: 3)
@@ -59,7 +54,6 @@ struct InProcessPeerSasTests {
         try await peers.second.confirmSas(id)
         try await Self.exchange(peers, rounds: 2)
 
-        // Assert
         #expect(Self.accepts(by: peers.ignoredStarter, in: world) == 1)
         #expect(Self.accepts(by: peers.keptStarter, in: world) == 0)
         #expect(await peers.first.verification(id)?.phase == .verified(PeerSasVerified(deviceKey: peers.second.signingKey, masterKey: nil)))
@@ -71,18 +65,15 @@ struct InProcessPeerSasTests {
     /// after the end is counted as ignored and not as handled (she handled only his ready, accept and key), and
     /// cancelling the ended flow again is refused.
     @Test func cancellingEndsTheFlowOnBothSidesAndAMessageAfterTheEndIsIgnored() async throws {
-        // Arrange
         let world = try await PeerWorld.make()
         let id = try await Self.comparing(world)
         try await world.bob.confirmSas(id)
 
-        // Act
         try await world.alice.cancelVerification(id, code: .mismatchedSas)
         try await world.bob.sync()
         try await world.alice.sync()
         let again = await InProcessPeerTests.refusal { () async throws(PeerError) in try await world.alice.cancelVerification(id, code: .user) }
 
-        // Assert
         let ended = PeerSasCancellation(code: "m.mismatched_sas", by: .peer)
         #expect(await world.alice.verification(id)?.phase == .cancelled(ended))
         #expect(await world.bob.verification(id)?.phase == .cancelled(PeerSasCancellation(code: "m.mismatched_sas", by: .other)))
@@ -97,7 +88,6 @@ struct InProcessPeerSasTests {
     /// his keys, so her flow ends verified with his new master key instead of cancelling his MAC of it.
     @Test(arguments: [PeerSasStarter.requester, .responder])
     func keysQueriedBeforeTheOtherUserPublishedAnIdentityAreQueriedAgainSoTheFlowVerifiesHisNewMasterKey(_ starter: PeerSasStarter) async throws {
-        // Arrange
         let world = try await PeerWorld.make()
         try await world.alice.send(text: "before Bob's identity", in: world.room)
         let id = try await world.alice.requestVerification(of: world.bob.userId, device: world.bobAccount.deviceId, at: world.server.now)
@@ -107,7 +97,6 @@ struct InProcessPeerSasTests {
         let (first, second) = starter == .requester ? (world.alice, world.bob) : (world.bob, world.alice)
         let aliceQueriesBefore = Self.keyQueries(by: world.aliceAccount, in: world)
 
-        // Act
         if starter == .requester {
             try await world.alice.sync()
         }
@@ -121,7 +110,6 @@ struct InProcessPeerSasTests {
             try await peer.sync()
         }
 
-        // Assert
         #expect(bobMaster != nil)
         #expect(Self.keyQueries(by: world.aliceAccount, in: world) == aliceQueriesBefore &+ 1)
         #expect(await world.alice.verification(id)?.phase == .verified(PeerSasVerified(deviceKey: world.bob.signingKey, masterKey: bobMaster)))
@@ -130,15 +118,12 @@ struct InProcessPeerSasTests {
     /// Bob's hand commits in its accept to another key than the one its key message sends: Alice checks the commitment
     /// when his key arrives and cancels with `m.mismatched_commitment` instead of showing codes.
     @Test func aCommitmentThatIsNotOfTheAcceptersKeyIsCancelledAsAMismatchedCommitment() async throws {
-        // Arrange
         let world = try await PeerWorld.make()
         let hand = try await HandPlayedSas.started(in: world)
 
-        // Act
         _ = try await hand.exchangeKeys(committing: .toAnotherKey)
         try await world.alice.sync()
 
-        // Assert
         #expect(await world.alice.verification(hand.id)?.phase == .cancelled(PeerSasCancellation(code: "m.mismatched_commitment", by: .peer)))
         #expect(try hand.alices("cancel").field("code")?.textValue == "m.mismatched_commitment")
     }
@@ -148,20 +133,17 @@ struct InProcessPeerSasTests {
     /// The control of the tampered cases: the hand's commitment and MACs are right.
     @Test(arguments: MacArrival.allCases)
     func anHonestMacEndsTheFlowVerifiedWhetherItComesBeforeOrAfterTheConfirm(_ arrival: MacArrival) async throws {
-        // Arrange
         let world = try await PeerWorld.make()
         let bobMaster = try await InProcessPeerTests.publishIdentity(of: world.bob)
         let hand = try await HandPlayedSas.started(in: world)
         let session = try await hand.exchangeKeys(committing: .toBobsKey)
         try await world.alice.sync()
 
-        // Act
         try await session.deliverMac(.honest, arriving: arrival)
         let checked = await world.alice.verification(hand.id)?.phase
         try await hand.send("done", [])
         try await world.alice.sync()
 
-        // Assert
         let bobsKeys = PeerSasVerified(deviceKey: world.bob.signingKey, masterKey: bobMaster)
         #expect(checked == .macChecked(bobsKeys))
         #expect(hand.alicesCount(of: "done") == 1)
@@ -173,17 +155,14 @@ struct InProcessPeerSasTests {
     /// `m.key_mismatch` and sends no `done`.
     @Test(arguments: HandMac.tampered, MacArrival.allCases)
     func aMacWithAWrongKeyListOrKeyMacOrWithoutTheDeviceKeyIsCancelledAsAKeyMismatch(_ form: HandMac, _ arrival: MacArrival) async throws {
-        // Arrange
         let world = try await PeerWorld.make()
         _ = try await InProcessPeerTests.publishIdentity(of: world.bob)
         let hand = try await HandPlayedSas.started(in: world)
         let session = try await hand.exchangeKeys(committing: .toBobsKey)
         try await world.alice.sync()
 
-        // Act
         try await session.deliverMac(form, arriving: arrival)
 
-        // Assert
         #expect(await world.alice.verification(hand.id)?.phase == .cancelled(PeerSasCancellation(code: "m.key_mismatch", by: .peer)))
         #expect(try hand.alices("cancel").field("code")?.textValue == "m.key_mismatch")
         #expect(hand.alicesCount(of: "done") == 0)
@@ -194,13 +173,10 @@ struct InProcessPeerSasTests {
     /// SAS start. Alice cancels the first three with `m.unknown_method` and the last with `m.unexpected_message`.
     @Test(arguments: UnrunnableOffer.allCases)
     func anOfferThePeerDoesNotRunIsCancelledWithTheCodeTheSpecNames(_ offer: UnrunnableOffer) async throws {
-        // Arrange
         let world = try await PeerWorld.make()
 
-        // Act
         let hand = try await offer.play(in: world)
 
-        // Assert
         #expect(await world.alice.verification(hand.id)?.phase == .cancelled(PeerSasCancellation(code: offer.code, by: .peer)))
         #expect(try hand.alices("cancel").field("code")?.textValue == offer.code)
     }

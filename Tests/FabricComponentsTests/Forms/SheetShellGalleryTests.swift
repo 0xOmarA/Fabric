@@ -9,7 +9,6 @@ struct SheetShellGalleryTests {
     /// Every size keeps its insets and action order when content grows and shrinks on one host.
     @Test(arguments: SheetShellSize.allCases.filter { $0 != .logExport }, ComponentGalleryAppearance.allCases)
     func sheetFitsEachState(size: SheetShellSize, appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let width: CGFloat = switch size {
         case .compact: 420
         case .verification: 560
@@ -30,7 +29,6 @@ struct SheetShellGalleryTests {
         let native = try #require(NSAppearance(named: appearance.appearance))
         host.view.appearance = native
 
-        // Act
         let short = Self.layout(host)
         host.rootView = Sample(size: size, state: .busy)
         let busy = Self.layout(host)
@@ -39,7 +37,6 @@ struct SheetShellGalleryTests {
         host.rootView = Sample(size: size, state: .withoutActions)
         let withoutActions = Self.layout(host)
 
-        // Assert
         #expect(short.size == CGSize(width: width, height: shortHeight))
         #expect(busy.size == CGSize(width: width, height: tallHeight))
         #expect(finished.size == short.size)
@@ -64,19 +61,16 @@ struct SheetShellGalleryTests {
     /// Close 12 pt inside the trailing bottom corner, also when an export finishes and the body grows.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func exportSheetDrawsItsTitleAndKeepsCloseUnderTheBody(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let host = NSHostingController(rootView: ExportSample(expanded: false))
         let native = try #require(NSAppearance(named: appearance.appearance))
         host.view.appearance = native
 
-        // Act
         let idle = Self.layout(host)
         host.rootView = ExportSample(expanded: true)
         let finished = Self.layout(host)
         host.rootView = ExportSample(expanded: false)
         let dismissed = Self.layout(host)
 
-        // Assert
         #expect(idle.size.width == 480 && finished.size.width == 480)
         #expect(dismissed.size == idle.size)
         let heading = try #require(idle.views["heading"], "the sheet draws no title")

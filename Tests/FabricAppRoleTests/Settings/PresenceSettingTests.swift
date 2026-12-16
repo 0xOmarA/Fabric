@@ -23,7 +23,6 @@ struct PresenceSettingTests {
     /// still being recorded: the status command carries no presence, not the stored `online`, so it does not turn
     /// presence back on, and the checkbox reads off.
     @Test func statusSavedWhilePresenceIsTurnedOffKeepsItOff() async throws {
-        // Arrange
         let scene = try AppScene()
         let account = try await scene.signIn().key
         let readers = try ReaderPool(
@@ -37,14 +36,12 @@ struct PresenceSettingTests {
         let turnOff = work.root("test.showOnline", operation: turningOff)
         await inbox.latch.untilHeld(atLeast: 1)
 
-        // Act
         let save = work.root("test.status", operation: saving)
         await work.quiescent()
         inbox.latch.open()
         let turnedOff = await turnOff.value
         let saved = await save.value
 
-        // Assert
         #expect(turnedOff == .recorded)
         #expect(saved == .recorded)
         #expect(inbox.sent.map(\.presence) == [.offline, nil])
@@ -56,7 +53,6 @@ struct PresenceSettingTests {
     /// order the user made them, so the presence command comes last and the user ends up shown online, as the
     /// checkbox says.
     @Test func presenceTurnedOnWhileAStatusIsBeingSavedComesLast() async throws {
-        // Arrange
         let scene = try AppScene()
         let account = try await scene.signIn().key
         let readers = try ReaderPool(
@@ -71,14 +67,12 @@ struct PresenceSettingTests {
         let save = work.root("test.status", operation: saving)
         await inbox.latch.untilHeld(atLeast: 1)
 
-        // Act
         let turnOn = work.root("test.showOnline", operation: turningOn)
         await work.quiescent()
         inbox.latch.open()
         let saved = await save.value
         let turnedOn = await turnOn.value
 
-        // Assert
         #expect(saved == .recorded)
         #expect(turnedOn == .recorded)
         #expect(inbox.sent.map(\.presence) == [.offline, nil, .online])
@@ -88,18 +82,15 @@ struct PresenceSettingTests {
     /// an empty field clears the message, and one longer than a status may be is refused with nothing recorded; none
     /// of them names a presence.
     @Test func statusFieldSendsStatusMessage() async throws {
-        // Arrange
         let scene = try AppScene()
         let account = try await scene.signIn().key
         let inbox = PresenceInbox(holding: -1)
         let setting = PresenceSetting(readers: try Self.readers(of: account, in: scene), feed: Self.feed(in: scene), commands: inbox)
 
-        // Act
         let set = await setting.setStatus("In a meeting")
         let cleared = await setting.setStatus("")
         let tooLong = await setting.setStatus(String(repeating: "a", count: PresenceStatusText.maximumCharacters + 1))
 
-        // Assert
         #expect(set == .recorded)
         #expect(cleared == .recorded)
         #expect(tooLong == .invalidStatus)
@@ -112,7 +103,6 @@ struct PresenceSettingTests {
     /// field shows although Fabric never sent it, and a later commit that leaves the outbox as it was does not hide it;
     /// when the server reports another one, the field follows.
     @Test func statusSetInAnotherClientShows() async throws {
-        // Arrange
         let scene = try AppScene()
         let session = try await scene.signIn()
         let account = session.key
@@ -123,7 +113,6 @@ struct PresenceSettingTests {
         let reports = OwnPresenceReports(user: user, ephemeral: reported) { _ in .notOwnedHere }
         let presence = PresenceSetting(readers: try Self.readers(of: account, in: scene), feed: feed, commands: PresenceInbox(holding: -1), reports: reports)
 
-        // Act
         presence.startFollowing()
         await scene.settle { presence.statistics.reads > 0 && presence.statusMessage != nil }
         let first = presence.statusMessage
@@ -135,7 +124,6 @@ struct PresenceSettingTests {
         await scene.settle { presence.statusMessage == "Back at my desk" }
         let followed = presence.statusMessage
 
-        // Assert
         #expect(first == "On a train")
         #expect(afterCommit == "On a train")
         #expect(followed == "Back at my desk")
@@ -146,7 +134,6 @@ struct PresenceSettingTests {
     /// before any sync. Fails if a probe that found no lease is not asked again until the first sync (the status then
     /// waits for it).
     @Test func aStartupProbeBeforeTheLeaseIsAskedAgainOnceTheLeaseIsUp() async throws {
-        // Arrange
         let scene = try AppScene()
         let session = try await scene.signIn()
         let user = session.userId
@@ -176,14 +163,12 @@ struct PresenceSettingTests {
         await scene.settle { asked.withLock { $0 } == 1 && streams.withLock { $0.count } == 1 }
         let beforeTheLease = presence.statusMessage
 
-        // Act
         owned.withLock { $0 = true }
         streams.withLock { $0 }.forEach { $0.yield(()) }
         await scene.settle { presence.statusMessage == "Reading the release notes" }
         let shown = presence.statusMessage
         streams.withLock { $0 }.forEach { $0.finish() }
 
-        // Assert
         #expect(beforeTheLease != "Reading the release notes", "the status showed before any read: \(String(describing: beforeTheLease))")
         #expect(shown == "Reading the release notes", "the status waited for the first sync: \(String(describing: shown))")
         #expect(asked.withLock { $0 } == 2)
@@ -193,7 +178,6 @@ struct PresenceSettingTests {
     /// presence read fails and no report, no status the person set and no status of the outbox gives it, the status is
     /// unread; a report of the account's status then ends that and shows it.
     @Test func aFailedOwnPresenceReadLeavesTheStatusUnread() async throws {
-        // Arrange
         let scene = try AppScene()
         let session = try await scene.signIn()
         let user = session.userId
@@ -202,14 +186,12 @@ struct PresenceSettingTests {
         let presence = PresenceSetting(
             readers: try Self.readers(of: session.key, in: scene), feed: Self.feed(in: scene), commands: PresenceInbox(holding: -1), reports: reports)
 
-        // Act
         presence.startFollowing()
         await scene.settle { presence.statistics.reads > 0 && presence.statusUnread }
         let unread = presence.statusUnread
         reported.report(status: "On a train", for: user, at: scene.time.timeSource.continuousNow)
         await scene.settle { presence.statusMessage == "On a train" }
 
-        // Assert
         #expect(unread, "a failed read left the status shown as \(String(describing: presence.statusMessage))")
         #expect(!presence.statusUnread)
         #expect(presence.statusMessage == "On a train")
@@ -222,7 +204,6 @@ struct PresenceSettingTests {
     /// follower's own and the one after the session's first sync) are held at the server before the box is turned on.
     @Test
     func anOfflineReadAskedWhileHiddenIsNotJudgedAfterTheBoxIsTurnedOn() async throws {
-        // Arrange
         let scene = try AppScene()
         let session = try await scene.signIn()
         let user = session.userId
@@ -242,7 +223,6 @@ struct PresenceSettingTests {
         await latch.untilHeld(atLeast: 2)
         await scene.settle { presence.showOnline == .hidden }
 
-        // Act
         try await Self.commit(to: presence, of: session.key, in: scene, feed: feed) { txn throws(StoreFailure) in
             try PresenceOutbox.desire(.online, status: .unchanged, in: &txn)
         }
@@ -251,7 +231,6 @@ struct PresenceSettingTests {
         let judged = presence.serverPresence
         let shown = presence.showOnline
 
-        // Assert
         #expect(judged != .switchedOff(.readBackOffline))
         #expect(shown == .shown, "the box reads \(shown), the server judged \(judged)")
     }
@@ -262,7 +241,6 @@ struct PresenceSettingTests {
     /// as asked while hidden and was never judged, and Account Information rested with the server's presence unknown
     /// (`PresenceOffCapabilityTests` on Synapse).
     @Test func aReadAskedBeforeTheChoiceWasReadIsJudgedOnceItIsRead() async throws {
-        // Arrange
         let scene = try AppScene()
         let session = try await scene.signIn()
         let user = session.userId
@@ -285,14 +263,12 @@ struct PresenceSettingTests {
         await latch.untilHeld(atLeast: 2)
         await scene.settle { held.gate.waiting == 1 }
 
-        // Act
         held.gate.release()
         await scene.settle { presence.statistics.reads >= 1 }
         latch.open()
         _ = await scene.rest()
         let judged = presence.serverPresence
 
-        // Assert
         #expect(judged == .switchedOff(.readBackOffline))
     }
 
@@ -300,7 +276,6 @@ struct PresenceSettingTests {
     /// that leaves the row at offline must not end what the setting keeps: when the owner then imports the "on"
     /// command, the checkbox still reads off, and after the "off" one the stored choice shows.
     @Test func checkboxKeepsTheLastChoiceUntilEveryCommandIsImported() async throws {
-        // Arrange
         let scene = try AppScene()
         let account = try await scene.signIn().key
         let feed = Self.feed(in: scene)
@@ -314,7 +289,6 @@ struct PresenceSettingTests {
             try PresenceOutbox.acknowledge(OutboxRevision(1), in: &txn)
         }
 
-        // Act
         try await Self.commit(to: presence, of: account, in: scene, feed: feed) { txn throws(StoreFailure) in
             try PresenceOutbox.desire(.online, status: .unchanged, in: &txn)
         }
@@ -328,7 +302,6 @@ struct PresenceSettingTests {
         }
         let afterElsewhere = presence.showOnline
 
-        // Assert
         #expect(afterOn == .hidden)
         #expect(afterOff == .hidden)
         #expect(afterElsewhere == .shown)
@@ -338,7 +311,6 @@ struct PresenceSettingTests {
     /// falls back to the recorded choice, off, while the store still holds the older `online`, and the stored choice
     /// shows once the owner imports the recorded command.
     @Test func failedChoiceGivesWayToTheLastRecordedOne() async throws {
-        // Arrange
         let scene = try AppScene()
         let account = try await scene.signIn().key
         let feed = Self.feed(in: scene)
@@ -349,7 +321,6 @@ struct PresenceSettingTests {
         let off = await presence.setShowOnline(false)
         let on = await presence.setShowOnline(true)
 
-        // Act
         try await Self.commit(to: presence, of: account, in: scene, feed: feed) { txn throws(StoreFailure) in
             try PresenceOutbox.acknowledge(OutboxRevision(0), in: &txn)
         }
@@ -359,7 +330,6 @@ struct PresenceSettingTests {
         }
         let afterImport = presence.showOnline
 
-        // Assert
         #expect(off == .recorded)
         #expect(on == .notRecorded(.diskFull))
         #expect(beforeImport == .hidden)

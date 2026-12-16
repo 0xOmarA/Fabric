@@ -17,7 +17,6 @@ struct EditSelectionTests {
     /// `m.new_content`, or of an edit are ignored even though their timestamps are greater, and edits stored
     /// before their original become valid when it arrives.
     @Test func editSelectionFollowsSpecOrder() async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         let forward = RoomID.make("forward")
         let backward = RoomID.make("backward")
@@ -40,7 +39,6 @@ struct EditSelectionTests {
         let forwardEvents = events("f")
         let backwardEvents = events("b").reversed()
 
-        // Act
         try await fixture.store(Array(forwardEvents.prefix(3)), in: forward)
         try await fixture.store(Array(forwardEvents.dropFirst(3)), in: forward)
         try await fixture.store(Array(backwardEvents.prefix(4)), in: backward)
@@ -58,7 +56,6 @@ struct EditSelectionTests {
         }
         let audit = try await fixture.audit([forward, backward])
 
-        // Assert
         #expect(results.first?.edit == .edited(by: EventID.make("f-edit-b")))
         #expect(results.first?.editCount == 3)
         #expect(results.last?.edit == .edited(by: EventID.make("b-edit-b")))
@@ -71,7 +68,6 @@ struct EditSelectionTests {
     /// it had before that edit existed; redacting the original then shows no edit at all, while the remaining
     /// edit's relation stays valid (it is not redacted itself) (C90).
     @Test func redactedLatestEditReverts() async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         let room = RoomID.make("revert")
         try await fixture.store([.message("original", "hello", timestamp: 100), .edit("edit-1", of: "original", "hello one", timestamp: 200)], in: room)
@@ -83,7 +79,6 @@ struct EditSelectionTests {
             try RelationsRead.effectiveContent(of: EventID.make("original"), in: snapshot)
         }
 
-        // Act
         try await fixture.store([.redaction("redact-edit-2", of: "edit-2", timestamp: 400)], in: room)
         let afterEditRedaction = try await fixture.read { snapshot throws(StoreFailure) in
             try RelationsRead.effectiveContent(of: EventID.make("original"), in: snapshot)
@@ -97,7 +92,6 @@ struct EditSelectionTests {
         }
         let audit = try await fixture.audit([room])
 
-        // Assert
         #expect(beforeRedaction.edit == .edited(by: EventID.make("edit-2")))
         #expect(afterEditRedaction.edit == .edited(by: EventID.make("edit-1")))
         #expect(afterEditRedaction.editCount == 1)
@@ -112,7 +106,6 @@ struct EditSelectionTests {
     /// An encrypted replacement stays `pendingDecryption` and does not apply until its payload decrypts with
     /// `m.new_content`; then it wins, and the content version changes with the decryption.
     @Test func encryptedEditAppliesOnlyAfterItsPayloadDecrypts() async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         let room = RoomID.make("encrypted")
         let ciphertext: JSONValue = ["algorithm": "m.megolm.v1.aes-sha2", "ciphertext": "AAAA", "session_id": "s", "device_id": "D", "sender_key": "k"]
@@ -131,7 +124,6 @@ struct EditSelectionTests {
              try RelationsRead.effectiveContent(of: EventID.make("secret"), in: snapshot))
         }
 
-        // Act
         try await fixture.decrypt(
             EventID.make("secret-edit"), in: room, type: "m.room.message",
             content: ["msgtype": "m.text", "body": "* better", "m.new_content": ["msgtype": "m.text", "body": "better"]])
@@ -141,7 +133,6 @@ struct EditSelectionTests {
         }
         let audit = try await fixture.audit([room])
 
-        // Assert
         #expect(pending.0.validity == .pendingDecryption)
         #expect(pending.1.edit == .unedited)
         #expect(decrypted.0.validity == .valid)
@@ -155,7 +146,6 @@ struct EditSelectionTests {
     /// among the original's own room's replacements only, as the whole-room rebuild does, so the new edit wins
     /// over the stale row's later timestamp, the edit count is two, and the audit finds nothing.
     @Test func applyIgnoresAStaleReplacementRowOfAnotherRoom() async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         let room = RoomID.make("applyStale")
         let elsewhere = RoomID.make("applyStaleElsewhere")
@@ -167,14 +157,12 @@ struct EditSelectionTests {
             try ChunkedRebuilds.strayReplacement(of: EventID.make("apply-stale-original"), in: room, storedUnder: elsewhere, txn: &txn)
         }
 
-        // Act
         try await fixture.store([.edit("apply-stale-later", of: "apply-stale-original", "third", timestamp: 300)], in: room)
         let effective = try await fixture.read { snapshot throws(StoreFailure) in
             try RelationsRead.effectiveContent(of: EventID.make("apply-stale-original"), in: snapshot)
         }
         let audit = try await fixture.audit([room])
 
-        // Assert
         #expect(effective.edit == .edited(by: EventID.make("apply-stale-later")))
         #expect(effective.editCount == 2)
         #expect(audit.mismatches == [])

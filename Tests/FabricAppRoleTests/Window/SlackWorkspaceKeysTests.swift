@@ -14,7 +14,6 @@ import Testing
 struct SlackWorkspaceKeysTests {
     /// ⇧⌘S hides the spaces under the rail and shows them again; under a sheet and with Settings in front they stay.
     @Test func commandShiftSTogglesTheSpacesOnlyFromTheMainWindow() async throws {
-        // Arrange
         SlackWindowKeysTests.takers = []
         let open = try await OpenWindow.launch(rooms: 2, space: "Work", spaceChildren: [0])
         await open.scene.settle { open.window.shell.rail.showsSpaces }
@@ -22,7 +21,6 @@ struct SlackWorkspaceKeysTests {
         let key = MenuKeyEquivalent("s", [.command, .shift])
         let shown = { open.window.shell.rail.showsSpaces }
 
-        // Act
         let underSheet = try await SlackWindowKeysTests.underSheet(of: open) { sheet in try SlackWindowKeysTests.press(key, in: sheet, open: open) }
         let afterSheet = shown()
         let inSettings = try SlackWindowKeysTests.inSettings(of: open) { settings in try SlackWindowKeysTests.press(key, in: settings, open: open) }
@@ -34,7 +32,6 @@ struct SlackWorkspaceKeysTests {
         let shownAgain = shown()
         await open.close()
 
-        // Assert
         #expect(!underSheet && afterSheet, "\(SlackWindowKeysTests.takers)")
         #expect(!inSettings && afterSettings, "\(SlackWindowKeysTests.takers)")
         #expect(hid && hidden && showed && shownAgain, "\(SlackWindowKeysTests.takers)")
@@ -42,7 +39,6 @@ struct SlackWorkspaceKeysTests {
 
     /// ⌃Tab and ⌃⇧Tab choose the next and previous space from Home; under a sheet and with Settings in front Home stays.
     @Test func controlTabStepsThroughTheSpacesOnlyFromTheMainWindow() async throws {
-        // Arrange
         SlackWindowKeysTests.takers = []
         let open = try await OpenWindow.launch(rooms: 2, space: "Work", spaceChildren: [0])
         await open.scene.settle { !open.session.rail.displayed.isEmpty }
@@ -51,7 +47,6 @@ struct SlackWorkspaceKeysTests {
         let next = MenuKeyEquivalent("\t", [.control])
         let previous = MenuKeyEquivalent("\t", [.control, .shift])
 
-        // Act
         let underSheet = try await SlackWindowKeysTests.underSheet(of: open) { sheet in try SlackWindowKeysTests.press(next, in: sheet, open: open) }
         let afterSheet = open.session.rail.chosen
         let inSettings = try SlackWindowKeysTests.inSettings(of: open) { settings in try SlackWindowKeysTests.press(next, in: settings, open: open) }
@@ -67,7 +62,6 @@ struct SlackWorkspaceKeysTests {
         let afterPrevious = open.session.rail.chosen
         await open.close()
 
-        // Assert
         #expect(!underSheet && afterSheet == nil, "\(SlackWindowKeysTests.takers)")
         #expect(!inSettings && afterSettings == nil, "\(SlackWindowKeysTests.takers)")
         #expect(tookNext && afterNext == space, "\(SlackWindowKeysTests.takers)")
@@ -76,7 +70,6 @@ struct SlackWorkspaceKeysTests {
 
     /// ⇧⌘Y opens Slack's Set a status dialog over the window from the composer; under a sheet it opens nothing.
     @Test func commandShiftYOpensTheStatusDialogOutsideASheet() async throws {
-        // Arrange
         SlackWindowKeysTests.takers = []
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         open.session.open(open.rooms[0], origin: .keyboard)
@@ -85,7 +78,6 @@ struct SlackWorkspaceKeysTests {
         let key = MenuKeyEquivalent("y", [.command, .shift])
         let statusShown = { if case .setStatus? = open.window.form?.kind { true } else { false } }
 
-        // Act
         let underSheet = try await SlackWindowKeysTests.underSheet(of: open) { sheet in try SlackWindowKeysTests.press(key, in: sheet, open: open) }
         let afterSheet = statusShown()
         let composer = try #require(open.window.pane.composer?.textView)
@@ -95,7 +87,6 @@ struct SlackWorkspaceKeysTests {
         let settings = open.window.settingsModel.presence
         await open.close()
 
-        // Assert
         #expect(!underSheet && !afterSheet, "\(SlackWindowKeysTests.takers)")
         #expect(fromBox && shown, "\(SlackWindowKeysTests.takers)")
         #expect(settings != .open)
@@ -104,7 +95,6 @@ struct SlackWorkspaceKeysTests {
     /// ⌘W with Settings in front closes Settings and leaves the main window's conversation; under a sheet it leaves
     /// Settings closed and the conversation shown.
     @Test func commandWClosesTheWindowInFront() async throws {
-        // Arrange
         SlackWindowKeysTests.takers = []
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         open.session.open(open.rooms[0], origin: .keyboard)
@@ -113,13 +103,11 @@ struct SlackWorkspaceKeysTests {
         let settings = try #require(open.window.settings?.window)
         let openBefore = open.window.settingsModel.presence == .open
 
-        // Act
         let tookInSettings = try SlackWindowKeysTests.press(key, in: settings, open: open)
         let closedAfter = open.window.settingsModel.presence != .open
         let shown = open.session.shownRoom
         await open.close()
 
-        // Assert
         #expect(openBefore, "\(SlackWindowKeysTests.takers)")
         #expect(tookInSettings && closedAfter, "\(SlackWindowKeysTests.takers)")
         #expect(shown == open.rooms[0], "\(SlackWindowKeysTests.takers)")

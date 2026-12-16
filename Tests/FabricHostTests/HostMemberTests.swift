@@ -19,12 +19,10 @@ struct HostMemberTests {
     /// A member answers `ready` and `status` with its own pid; asked to quit, its run returns `quit` with `exited`
     /// written, every task of the host ended, and its `app.lock` free for the next app member of the root.
     @Test func inProcessMemberAnswersAsItsOwnRunAndItsRunReturnsOnceItQuit() async throws {
-        // Arrange
         let rig = try MemberRig(named: "member-quit")
         let member = try await rig.start(.app, as: ProcessIdentity(pid: 90_011, instance: .drawn()))
         let run = member.time.activity.root("test.member") { await member.member.run() }
 
-        // Act
         let status = await member.send("status")
         await member.member.quit()
         let ending = await run.value
@@ -34,7 +32,6 @@ struct HostMemberTests {
         await next.member.quit()
         let nextEnding = await nextRun.value
 
-        // Assert
         #expect(status[member: "result"][member: "pid"] == 90_011)
         #expect(member.lines.events(named: "ready").map { $0[member: "pid"] } == [90_011])
         #expect(ending == .quit)
@@ -47,19 +44,16 @@ struct HostMemberTests {
     /// While one app member holds the root's `app.lock`, a second app member of the same root is refused at once
     /// (`roleLockHeld`, a manual clock retries nothing), as a second app host process is.
     @Test func secondAppMemberOfARootIsRefusedWhileTheFirstHoldsAppLock() async throws {
-        // Arrange
         let rig = try MemberRig(named: "member-exclusion")
         let first = try await rig.start(.app, as: ProcessIdentity(pid: 90_021, instance: .drawn()))
         let run = first.time.activity.root("test.first") { await first.member.run() }
 
-        // Act
         let refusal = await #expect(throws: HostStartFailure.self) {
             _ = try await rig.start(.app, as: ProcessIdentity(pid: 90_022, instance: .drawn()))
         }
         await first.member.quit()
         _ = await run.value
 
-        // Assert
         guard case .roleLockHeld = refusal else {
             Issue.record("expected roleLockHeld, got \(String(describing: refusal))")
             return
@@ -69,7 +63,6 @@ struct HostMemberTests {
     /// A member that owns a provisioned account holds its store's `owner.lock` under its own pid and instance: another
     /// acquisition is refused with the member's holder record, which is what an escalating app probes.
     @Test func memberOwningAProvisionedAccountHoldsItsLockAsItsOwnRun() async throws {
-        // Arrange
         let rig = try MemberRig(named: "member-owner")
         let identity = ProcessIdentity(pid: 90_031, instance: .drawn())
         let member = try await rig.start(.app, as: identity)
@@ -83,14 +76,12 @@ struct HostMemberTests {
         _ = await member.send("settle")
         let store = StoreLocation(root: member.member.environment.paths, account: try AccountKey(key))
 
-        // Act
         let refusal = await #expect(throws: OwnershipFailure.self) {
             _ = try await FileLeaseAcquirer(modules: try AccountComposition.accountModules()).acquire(store, as: .app, wait: .immediate)
         }
         await member.member.quit()
         _ = await run.value
 
-        // Assert
         guard case .heldBy(.recorded(let holder)) = refusal else {
             Issue.record("expected a recorded holder, got \(String(describing: refusal))")
             return

@@ -26,15 +26,12 @@ struct UnreadGroupsTests {
     /// The groups follow the sidebar's order, newest activity first; each lists its unread messages oldest first and
     /// says how many are unread; the read conversation has no group, and each row opens its message.
     @Test func groupsListEachConversationsUnreadMessagesOldestFirst() async throws {
-        // Arrange
         let store = try await Self.prepared()
 
-        // Act
         let output = try await Self.read(store, messages: 50)
         let limited = try await Self.read(store, messages: 1)
         await store.release()
 
-        // Assert
         #expect(output.groups.map(\.id) == [Self.attic, Self.lounge])
         #expect(output.groups.map { $0.messages.map(\.id.rawValue) } == [["$a1"], ["$l2", "$l3"]])
         #expect(output.groups.map(\.count) == [1, 2])
@@ -45,7 +42,6 @@ struct UnreadGroupsTests {
 
     /// A collapsed group stays collapsed while it shows; reading its conversation takes the group away and forgets it.
     @Test func aGroupsCollapseIsForgottenOnceItsConversationIsRead() async throws {
-        // Arrange
         let store = try await Self.prepared()
         let frames = TestFrames()
         let model = UnreadGroupsModel(
@@ -54,7 +50,6 @@ struct UnreadGroupsTests {
         model.setCollapsed(true, Self.lounge)
         let collapsedWhileShown = model.collapsed
 
-        // Act
         try await store.receipt(Self.lounge, from: PresentationStore.me, at: "$l3")
         await frames.run {
             if case .loaded(let output) = model.content { !output.groups.contains { $0.id == Self.lounge } } else { false }
@@ -63,7 +58,6 @@ struct UnreadGroupsTests {
         let collapsedAfter = model.collapsed
         await store.release()
 
-        // Assert
         #expect(collapsedWhileShown == [Self.lounge])
         #expect(groups == [Self.attic])
         #expect(collapsedAfter.isEmpty)

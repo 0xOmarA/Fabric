@@ -38,10 +38,8 @@ struct SuiteKeysTests {
     }
 
     @Test func tokensNameTheirKeys() throws {
-        // Arrange
         let unreadable = ["text:", "enter", "hyper+x", "cmd+", "shift+ab", ""]
 
-        // Act
         let typed = SuiteKeys.keys("text:ab")
         let newLine = SuiteKeys.keys("shift+return")
         let code = SuiteKeys.keys("opt+shift+cmd+c")
@@ -49,7 +47,6 @@ struct SuiteKeysTests {
         let plus = SuiteKeys.keys("cmd++")
         let down = SuiteKeys.keys("down")
 
-        // Assert
         #expect(typed?.map(\.characters) == ["a", "b"] && typed?.map(\.keyCode) == [0, 11])
         #expect(newLine == [SuiteKeys.Key(characters: "\r", keyCode: 36, modifiers: .shift)])
         #expect(code == [SuiteKeys.Key(characters: "c", keyCode: 8, modifiers: [.option, .shift, .command])])
@@ -64,14 +61,11 @@ struct SuiteKeysTests {
     /// Characters, a space and the arrow and Backspace keys reach the text view as typed keys: "hello world", then Left
     /// and Backspace delete the "l" before the "d". The view takes the keyboard first.
     @Test func charactersAndEditingKeysReachTheTextView() {
-        // Arrange
         let (window, view) = Self.textView()
         defer { window.close() }
 
-        // Act
         let answer = SuiteKeys.press(["text:hello", "space", "text:world", "left", "backspace"], into: view, in: window)
 
-        // Assert
         #expect(view.string == "hello word", "the view holds “\(view.string)”")
         #expect(answer.status == 0 && window.firstResponder === view)
         #expect(answer.out.split(separator: "\n").map(String.init) == [
@@ -81,16 +75,13 @@ struct SuiteKeysTests {
 
     /// ⌘B goes to the window's views as a key equivalent, which take it before any menu; the text is untouched.
     @Test func aKeyEquivalentGoesToTheWindowsViewsFirst() {
-        // Arrange
         let (window, view) = Self.textView()
         defer { window.close() }
         let taker = TakesCommandB(frame: NSRect(x: 0, y: 0, width: 10, height: 10))
         window.contentView?.addSubview(taker)
 
-        // Act
         let answer = SuiteKeys.press(["text:a", "cmd+b"], into: view, in: window)
 
-        // Assert
         #expect(taker.taken == 1 && view.string == "a")
         #expect(answer.status == 0 && answer.out.contains("cmd+b: taken by the window's views"), "answered \(answer.out)")
     }
@@ -98,16 +89,13 @@ struct SuiteKeysTests {
     /// A key equivalent nothing takes fails, naming it after the keys pressed before it, and the keys after it are not
     /// pressed; a token it cannot read fails before any key is pressed.
     @Test func aKeyNothingTakesAndAnUnreadableKeyFail() {
-        // Arrange
         let (window, view) = Self.textView()
         defer { window.close() }
 
-        // Act
         let untaken = SuiteKeys.press(["text:a", "ctrl+opt+shift+cmd+j", "text:b"], into: view, in: window)
         let afterUntaken = view.string
         let unreadable = SuiteKeys.press(["text:c", "hyper+x"], into: view, in: window)
 
-        // Assert
         #expect(untaken.status == 4 && untaken.err.contains("text:a: typed") && untaken.err.contains("ctrl+opt+shift+cmd+j: no view"), "answered \(untaken.err)")
         #expect(afterUntaken == "a")
         #expect(unreadable.status == 64 && view.string == "a", "answered \(unreadable.err), the view holds “\(view.string)”")
@@ -115,7 +103,6 @@ struct SuiteKeysTests {
 
     /// A menu item's key matches the same character and modifiers; an upper-case key stands for Shift.
     @Test func aMenuItemsKeyMatchesItsCharacterAndModifiers() throws {
-        // Arrange
         let numbered = NSMenuItem(title: "Numbered List", action: nil, keyEquivalent: "7")
         numbered.keyEquivalentModifierMask = [.command, .shift]
         let strike = NSMenuItem(title: "Strikethrough", action: nil, keyEquivalent: "X")
@@ -125,28 +112,23 @@ struct SuiteKeysTests {
         let shiftX = try #require(SuiteKeys.keys("shift+cmd+x")?.first)
         let commandX = try #require(SuiteKeys.keys("cmd+x")?.first)
 
-        // Act
         let matched = [
             SuiteKeys.matches(numbered, shiftSeven), SuiteKeys.matches(numbered, seven), SuiteKeys.matches(strike, shiftX),
             SuiteKeys.matches(strike, commandX),
         ]
 
-        // Assert
         #expect(matched == [true, false, true, false], "matched \(matched)")
     }
 
     /// The command reads its element and keys: without a key it answers its usage (64); an element nothing matches is
     /// answered as every in-app command answers one (3, or 2 with no windows).
     @Test func theCommandAsksForAnElementAndKeys() {
-        // Arrange
         let pid = ProcessInfo.processInfo.processIdentifier
         let answer = { (argv: [String]) in SuiteDriverCommands.answer(argv, pid: pid) { NSApplication.shared }.answer }
 
-        // Act
         let bare = answer(["keys", "\(pid)", "label=Message"])
         let nowhere = answer(["keys", "\(pid)", "label=no element is called this 7d1c", "text:a"])
 
-        // Assert
         #expect(bare.status == 64)
         #expect([2, 3].contains(nowhere.status), "answered \(nowhere.status) \(nowhere.err)")
     }

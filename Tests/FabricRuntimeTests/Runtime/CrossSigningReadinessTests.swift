@@ -25,14 +25,11 @@ struct CrossSigningReadinessTests {
     /// item: the loop writes nothing for it (it keeps watching for the held verifications, PLAN W12.5), so no bootstrap
     /// ever replaces the existing identity.
     @Test func existingIdentityStartsNoBootstrapInTheLoop() async throws {
-        // Arrange
         let unit = try await ReadinessUnit.make()
         try await unit.ownKeysQueried(master: .valid)
 
-        // Act
         let progress = try await unit.runLoop()
 
-        // Assert
         #expect(progress == .watching)
         #expect(try await unit.liveBootstraps() == 0)
         #expect(try await unit.recordedWork() == BootstrapWork.none)
@@ -42,15 +39,12 @@ struct CrossSigningReadinessTests {
     /// identity for trust, but a key is published, so the acquisition's evaluation waits for the user and starts no
     /// bootstrap over it. Before, the driver read "no identity" and started one.
     @Test func invalidPublishedMasterIsNeverBootstrappedOver() async throws {
-        // Arrange
         let unit = try await ReadinessUnit.make()
         try await unit.ownKeysQueried(master: .wrongUsage)
 
-        // Act
         let standing = try await unit.evaluateChecklist()
         let progress = try await unit.runLoop()
 
-        // Assert
         #expect(standing == .awaitingUser)
         #expect(progress == .watching)
         #expect(try await unit.liveBootstraps() == 0)
@@ -60,15 +54,12 @@ struct CrossSigningReadinessTests {
     /// evaluation nor the loop starts the bootstrap, whose device signature the server would refuse, and the loop keeps
     /// watching for the commit that records the publication.
     @Test func unpublishedDeviceKeysStartNoBootstrap() async throws {
-        // Arrange
         let unit = try await ReadinessUnit.make(deviceKeys: .uploading)
         try await unit.ownKeysQueried(master: .none)
 
-        // Act
         let standing = try await unit.evaluateChecklist()
         let progress = try await unit.runLoop()
 
-        // Assert
         #expect(standing == .awaitingUser)
         #expect(progress == .watching)
         #expect(try await unit.liveBootstraps() == 0)
@@ -77,14 +68,11 @@ struct CrossSigningReadinessTests {
 
     /// The own query lists no master key, so the loop starts the silent bootstrap and keeps watching.
     @Test func noMasterKeyStartsTheBootstrap() async throws {
-        // Arrange
         let unit = try await ReadinessUnit.make()
         try await unit.ownKeysQueried(master: .none)
 
-        // Act
         let progress = try await unit.runLoop()
 
-        // Assert
         #expect(progress == .watching)
         #expect(try await unit.liveBootstraps() == 1)
     }
@@ -93,16 +81,13 @@ struct CrossSigningReadinessTests {
     /// older than the publication): neither the loop nor the next acquisition's evaluation starts a second bootstrap,
     /// which would try to replace the identity just published; the item keeps naming the bootstrap that succeeded.
     @Test func succeededBootstrapIsNeverStartedAgain() async throws {
-        // Arrange
         let unit = try await ReadinessUnit.make()
         try await unit.ownKeysQueried(master: .none)
         let published = try await unit.recordEndedBootstrap(.succeeded)
 
-        // Act
         let progress = try await unit.runLoop()
         let standing = try await unit.evaluateChecklist()
 
-        // Assert
         #expect(progress == .watching)
         #expect(standing == .inProgress(published))
         #expect(try await unit.liveBootstraps() == 0)
@@ -113,17 +98,14 @@ struct CrossSigningReadinessTests {
     /// master key: the loop starts no new bootstrap at this or any later trust commit of the lease; the next
     /// acquisition's evaluation is the retry EI 1.12 allows.
     @Test func endedBootstrapIsNotRestartedByTheLoop() async throws {
-        // Arrange
         let unit = try await ReadinessUnit.make()
         try await unit.ownKeysQueried(master: .none)
         _ = try await unit.recordEndedBootstrap(.resetSuperseded)
 
-        // Act
         let progress = try await unit.runLoop()
         let bootstrapsAfterLoop = try await unit.liveBootstraps()
         let standing = try await unit.evaluateChecklist()
 
-        // Assert
         #expect(progress == .watching)
         #expect(bootstrapsAfterLoop == 0)
         guard case .inProgress = standing else {

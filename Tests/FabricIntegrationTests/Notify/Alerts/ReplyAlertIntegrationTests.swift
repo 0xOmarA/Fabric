@@ -33,7 +33,6 @@ struct ReplyAlertIntegrationTests {
     @Test
     func notificationReplyThatParksRaisesOneNotSentAlert() async throws {
         try await LedgerEngine.with { fixture in
-            // Arrange
             let bobAccount = try await fixture.net.server.registerUser(prefix: "bob")
             let extensions = HarnessEnvironment.current.peersDirectory.appending(path: "EI", directoryHint: .isDirectory)
             let bob = VerifyDriver(nio: try await NioPeer.start(account: bobAccount, homeserver: fixture.net.server.serverURL, extensions: [extensions]))
@@ -57,7 +56,6 @@ struct ReplyAlertIntegrationTests {
             try await Self.awaitIdentity(of: bobAccount.userID, .verifiedThenChanged, owner)
             let reply = try SendRoomEventCommand.text("typed into the banner", in: room)
 
-            // Act
             let parked = try await owner.running { _ in
                 _ = try await SendSubmitter(submitter: owner.submitter, submissions: setup.submissions).submit(reply, origin: .notificationResponse(Self.notification))
                 _ = try await owner.importer.importPending()
@@ -79,7 +77,6 @@ struct ReplyAlertIntegrationTests {
             let received = try await bob.nio.waitForMessage(body: "typed into the banner")
             await bob.nio.stop()
 
-            // Assert
             #expect(parked.settlement == .parked)
             #expect(parked.alert.row?.state == .shown)
             #expect(parked.alert.presented.map(\.state) == [.pending])

@@ -14,7 +14,6 @@ import Testing
 @Suite(.scratchDirectory)
 struct ReleasedWriterTests {
     @Test func releasedWriterBesideOpenReadersLeavesAParkedDescriptorThroughWhichNothingWrites() async throws {
-        // Arrange
         let world = try StoreFixture.fresh()
         let writer = try await world.writer(checkpoints: .manual)
         try await writer.insertProbe(label: "before the release")
@@ -25,7 +24,6 @@ struct ReleasedWriterTests {
         let logWhileOwning = try HeldDescriptors.held(onLogOf: file)
         let compaction = WALCheckpointer(writer: writer, profile: .host)
 
-        // Act
         await writer.release()
         let released = try HeldDescriptors.held(on: file)
         let logReleased = try HeldDescriptors.held(onLogOf: file)
@@ -40,7 +38,6 @@ struct ReleasedWriterTests {
         readers = nil
         let afterTheReaders = try HeldDescriptors.held(on: file)
 
-        // Assert
         #expect(whileOwning.writable == 1, "the writer: \(whileOwning)")
         #expect(logWhileOwning.writable == 1, "the writer's log: \(logWhileOwning)")
         #expect(released.writable == 1, "the parked descriptor beside the readers: \(released)")
@@ -62,7 +59,6 @@ struct ReleasedWriterTests {
     /// writes, which the open reader reads. The coordinator above reports the start failure and waits for a change or a
     /// backoff (`AccountRuntime.start`, `OwnershipCoordinator`), so the account is left owned by nobody until then.
     @Test func writerThatCannotBeBuiltAfterTheBumpLeavesTheLockFreeAndTheNextOwnerWrites() async throws {
-        // Arrange
         let world = try StoreFixture.fresh()
         let elsewhere = try StoreFixture.fresh()
         let first = try await world.writer(checkpoints: .manual)
@@ -75,7 +71,6 @@ struct ReleasedWriterTests {
         let bumped = lease.generation
         let bytesAfterTheBump = try FileBytes.databaseDigests(file)
 
-        // Act
         let failure: StoreFailure?
         do {
             _ = try FencedWriter(store: elsewhere.store, lease: lease, registry: .empty, sealing: world.keys, feed: ChangeFeed(), checkpoints: .manual)
@@ -90,7 +85,6 @@ struct ReleasedWriterTests {
         let read = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(ProbeLabels.all, NoBindings()) }.value
         await next.release()
 
-        // Assert
         #expect(failure == .constraint(ConstraintName(kind: .storeInvariant, detail: "the lease covers another store")))
         #expect(bumped.value == first.generation.value + 1)
         #expect(logAfterTheFailure.writable == 0, "no writer connection after the failed build: \(logAfterTheFailure)")

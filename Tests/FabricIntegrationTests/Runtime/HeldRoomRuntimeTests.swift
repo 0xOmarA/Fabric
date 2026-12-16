@@ -22,7 +22,6 @@ struct HeldRoomRuntimeTests {
     @Test
     func removalAndBanStayHeldAcrossRelaunchAndContinuityReset() async throws {
         try await RuntimeScenario.with { scenario in
-            // Arrange
             let device = try await scenario.signIn("held")
             let bob = try await NioPeer.start(account: try await scenario.server.registerUser(prefix: "bob"), homeserver: scenario.server.serverURL)
             let me = device.user.userID
@@ -40,7 +39,6 @@ struct HeldRoomRuntimeTests {
             }
             try await first.submit(RoomOpenedCommand(room: open), lane: .independent)
 
-            // Act
             try await bob.kick(me, from: kicked, reason: "spam")
             try await bob.ban(me, from: banned)
             let held = try await first.until("the removal and the ban synced") { snapshot throws(StoreFailure) -> HeldView? in
@@ -74,7 +72,6 @@ struct HeldRoomRuntimeTests {
             await third.stop()
             await bob.stop()
 
-            // Assert
             let expected = HeldView(
                 holds: [
                     kicked: .held(HeldRoom(kind: .removed, sender: bob.account.userID, reason: "spam")),
@@ -92,7 +89,6 @@ struct HeldRoomRuntimeTests {
     @Test
     func newStoreLearnsHeldRoomsThroughIncludeLeave() async throws {
         try await RuntimeScenario.with { scenario in
-            // Arrange
             let device = try await scenario.signIn("fresh")
             let bob = try await NioPeer.start(account: try await scenario.server.registerUser(prefix: "bob"), homeserver: scenario.server.serverURL)
             let me = device.user.userID
@@ -107,7 +103,6 @@ struct HeldRoomRuntimeTests {
             try await scenario.leave(left, as: device)
             await bob.stop()
 
-            // Act
             let run = try await HeldRoomRun.start(scenario, owning: device)
             let learned = try await run.until("the skeleton") { snapshot throws(StoreFailure) -> FreshView? in
                 guard try snapshot.query(StreamStandingProbe.current, NoBindings()).first?.phase == 2 else {
@@ -119,7 +114,6 @@ struct HeldRoomRuntimeTests {
             }
             await run.stop()
 
-            // Assert
             #expect(learned.view.holds[kicked] == .held(HeldRoom(kind: .removed, sender: bob.account.userID, reason: "spam")))
             #expect(learned.view.holds[banned] == .held(HeldRoom(kind: .banned, sender: bob.account.userID, reason: nil)))
             #expect(learned.view.listed == [kicked: .held(.removed), banned: .held(.banned)])
@@ -132,7 +126,6 @@ struct HeldRoomRuntimeTests {
     @Test
     func ownLeaveAndLeaveFromAnotherDeviceDropTheRoom() async throws {
         try await RuntimeScenario.with { scenario in
-            // Arrange
             let device = try await scenario.signIn("leaver")
             let bob = try await NioPeer.start(account: try await scenario.server.registerUser(prefix: "bob"), homeserver: scenario.server.serverURL)
             let me = device.user.userID
@@ -147,7 +140,6 @@ struct HeldRoomRuntimeTests {
                 try HeldView.read([here, elsewhere], account: me, in: snapshot).listed.count == 2 ? true : nil
             }
 
-            // Act
             try await run.submit(MembershipCommand(room: here, action: .leave), lane: .serial(.room(here)))
             try await other.leave(elsewhere)
             let gone = try await run.until("both rooms left") { snapshot throws(StoreFailure) -> HeldView? in
@@ -163,7 +155,6 @@ struct HeldRoomRuntimeTests {
             await other.stop()
             await bob.stop()
 
-            // Assert
             #expect(gone == HeldView(holds: [here: .notHeld, elsewhere: .notHeld], listed: [:]))
         }
     }
@@ -172,7 +163,6 @@ struct HeldRoomRuntimeTests {
     @Test
     func unbanMakesItRemovedAndAnInviteMakesItAnInvite() async throws {
         try await RuntimeScenario.with { scenario in
-            // Arrange
             let device = try await scenario.signIn("unban")
             let bob = try await NioPeer.start(account: try await scenario.server.registerUser(prefix: "bob"), homeserver: scenario.server.serverURL)
             let me = device.user.userID
@@ -197,7 +187,6 @@ struct HeldRoomRuntimeTests {
                 return try HeldView.read([banned, kicked], account: me, in: snapshot)
             }
 
-            // Act
             try await bob.unban(me, in: banned)
             try await bob.invite(me, to: kicked)
             let after = try await run.until("the unban and the invite synced") { snapshot throws(StoreFailure) -> HeldView? in
@@ -212,7 +201,6 @@ struct HeldRoomRuntimeTests {
             await run.stop()
             await bob.stop()
 
-            // Assert
             #expect(before.listed == [banned: .held(.banned), kicked: .held(.removed)])
             #expect(after.holds[banned] == .held(HeldRoom(kind: .removed, sender: bob.account.userID, reason: nil)))
             #expect(after.holds[kicked] == .notHeld)
@@ -226,7 +214,6 @@ struct HeldRoomRuntimeTests {
     @Test
     func removeFromListSendsNothingAndTheRoomStaysGoneAfterRelaunch() async throws {
         try await RuntimeScenario.with { scenario in
-            // Arrange
             let device = try await scenario.signIn("remover")
             let bob = try await NioPeer.start(account: try await scenario.server.registerUser(prefix: "bob"), homeserver: scenario.server.serverURL)
             let me = device.user.userID
@@ -245,7 +232,6 @@ struct HeldRoomRuntimeTests {
             }
             let mark = try await scenario.proxy.logMark()
 
-            // Act
             try await run.submit(RemoveHeldRoomCommand(room: kicked), lane: .independent)
             try await run.submit(RoomOpenedCommand(room: kicked), lane: .independent)
             let dropped = try await run.until("the commands imported") { snapshot throws(StoreFailure) -> HeldView? in
@@ -263,7 +249,6 @@ struct HeldRoomRuntimeTests {
             await relaunch.stop()
             await bob.stop()
 
-            // Assert
             #expect(held.listed == [kicked: .held(.removed)])
             #expect(dropped == HeldView(holds: [kicked: .notHeld], listed: [:]))
             #expect(requests.allSatisfy { !($0.path.removingPercentEncoding ?? $0.path).contains(kicked.rawValue) }, "\(requests.map(\.path))")
@@ -277,7 +262,6 @@ struct HeldRoomRuntimeTests {
     @Test
     func forcedForgetServerKeepsHeldRoomsOnlyInTheStore() async throws {
         try await RuntimeScenario.with { scenario in
-            // Arrange
             let device = try await scenario.signIn("forced")
             let bob = try await NioPeer.start(account: try await scenario.server.registerUser(prefix: "bob"), homeserver: scenario.server.serverURL)
             let me = device.user.userID
@@ -305,7 +289,6 @@ struct HeldRoomRuntimeTests {
             await run.stop()
             await bob.stop()
 
-            // Act
             try await scenario.loseContinuity(of: device)
             let reset = try await HeldRoomRun.start(scenario, owning: device)
             let kept = try await reset.until("the skeleton after the continuity loss") { snapshot throws(StoreFailure) -> HeldView? in
@@ -327,7 +310,6 @@ struct HeldRoomRuntimeTests {
             }
             await fresh.stop()
 
-            // Assert
             #expect(held.listed == [kicked: .held(.removed)])
             #expect(kept.listed == [kicked: .held(.removed)])
             #expect(learned == HeldView(holds: [kicked: .notHeld], listed: [:]))

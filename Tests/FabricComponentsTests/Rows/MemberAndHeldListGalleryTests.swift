@@ -8,7 +8,6 @@ struct MemberAndHeldListGalleryTests {
     /// A short pane can show a health footer and live conversations while every held action remains reachable.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func heldActionsLeaveRoomForConversations(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 260, height: 480)
         let field = Self.field(appearance)
         let ink = Self.ink(appearance)
@@ -25,7 +24,6 @@ struct MemberAndHeldListGalleryTests {
         }
         held.show(rows)
 
-        // Act
         let height = SidebarHeldRows.visibleHeight(requested: held.idealHeight, available: available, liveList: liveHeight)
         held.frame = CGRect(x: 0, y: bottom + available - height, width: size.width, height: height)
         field.addSubview(held)
@@ -51,7 +49,6 @@ struct MemberAndHeldListGalleryTests {
         try GalleryOutput.rows.save(firstImage, as: "held-conversations-top-\(appearance)")
         try GalleryOutput.rows.save(lastImage, as: "held-conversations-end-\(appearance)")
 
-        // Assert
         #expect(held.idealHeight == 13 * SidebarActionRow.height)
         #expect(height < held.idealHeight && scroller.hasVerticalScroller)
         #expect(held.frame.minY - bottom >= liveHeight)
@@ -68,7 +65,6 @@ struct MemberAndHeldListGalleryTests {
     /// Both membership states use the same columns, and roster emphasis has its own measured plate.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func memberCoverageAndMembershipKeepIndependentMeasure(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 260, height: 122)
         let field = Self.field(appearance)
         let ink = Self.ink(appearance)
@@ -84,7 +80,6 @@ struct MemberAndHeldListGalleryTests {
         pane.showsCoverage = true
         field.addSubview(pane)
 
-        // Act
         for (index, words) in [("@calendar-and-reading:example.org", ""), ("@riverside:example.org", "Invited")].enumerated() {
             let frame = CGRect(x: 0, y: 34 + CGFloat(1 - index) * MemberRowLayout.summaryHeight, width: size.width, height: MemberRowLayout.summaryHeight)
             let columns = MemberRowLayout.summary(in: frame, inset: 12, gap: 4)
@@ -98,7 +93,6 @@ struct MemberAndHeldListGalleryTests {
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
         try GalleryOutput.rows.save(bitmap, as: "member-summary-and-focused-roster-\(appearance)")
 
-        // Assert
         let columns = MemberRowLayout.summary(in: CGRect(x: 0, y: 0, width: size.width, height: MemberRowLayout.summaryHeight), inset: 12, gap: 4)
         #expect(columns.name.maxX + 4 == columns.caption.minX)
         #expect(columns.caption.width == 72)

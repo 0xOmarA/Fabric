@@ -22,15 +22,12 @@ struct MediaRedirectIntegrationTests {
     /// the token, which the homeserver's own request carried.
     @Test func authenticatedDownloadFollows307ToOtherOriginWithoutToken() async throws {
         try await RedirectRig.with { rig in
-            // Arrange
             try await rig.redirectDownload(status: 307, cdnAnswer: RedirectRig.blob)
 
-            // Act
             let downloaded = try await rig.download()
             let cdn = try await rig.cdnRequests()
             let homeserver = try await rig.homeserverDownloads()
 
-            // Assert
             #expect(downloaded == RedirectRig.payload)
             #expect(cdn.map(\.accessToken) == [nil])
             #expect(homeserver.map(\.accessToken) == [RedirectRig.token])
@@ -40,15 +37,12 @@ struct MediaRedirectIntegrationTests {
     /// The same with 308: the token stays at the homeserver's origin.
     @Test func authenticatedDownloadFollows308ToOtherOriginWithoutToken() async throws {
         try await RedirectRig.with { rig in
-            // Arrange
             try await rig.redirectDownload(status: 308, cdnAnswer: RedirectRig.blob)
 
-            // Act
             let downloaded = try await rig.download()
             let cdn = try await rig.cdnRequests()
             let homeserver = try await rig.homeserverDownloads()
 
-            // Assert
             #expect(downloaded == RedirectRig.payload)
             #expect(cdn.map(\.accessToken) == [nil])
             #expect(homeserver.map(\.accessToken) == [RedirectRig.token])
@@ -58,7 +52,6 @@ struct MediaRedirectIntegrationTests {
     /// A thumbnail redirected with 308 to another path of the homeserver's own origin keeps the token there.
     @Test func authenticatedThumbnailFollows308ToSameOriginWithToken() async throws {
         try await RedirectRig.with { rig in
-            // Arrange
             let moved = "/moved/thumbnail"
             try await rig.home.addRule(
                 ProxyMatch(path: "^/_matrix/client/v1/media/thumbnail/.*/\(RedirectRig.media.mediaId)$"),
@@ -69,7 +62,6 @@ struct MediaRedirectIntegrationTests {
                 .exactPath(moved), .replace(ReplacementResponse(status: 200, body: .text(RedirectRig.payloadText), contentType: "image/png"), forward: .never))
             let destination = try RedirectRig.destination()
 
-            // Act
             _ = try await rig.coordinator.download(
                 DownloadRequest(
                     scope: rig.scope, download: MediaLocator(generation: .authenticated).thumbnail(RedirectRig.media, .scale320x240, .still),
@@ -77,7 +69,6 @@ struct MediaRedirectIntegrationTests {
                 into: DownloadTarget(destination: destination), progress: TransferID(owner: "redirect-same", part: .thumbnail))
             let movedRequests = try await rig.home.log().filter { $0.path == moved }
 
-            // Assert
             #expect((try? Data(contentsOf: destination)) == RedirectRig.payload)
             #expect(movedRequests.map(\.accessToken) == [RedirectRig.token])
         }
@@ -88,14 +79,12 @@ struct MediaRedirectIntegrationTests {
     /// out with its token and succeeds, so the session is intact.
     @Test func strippedRedirectAnswered401DoesNotEndSession() async throws {
         try await RedirectRig.with { rig in
-            // Arrange
             try await rig.redirectDownload(status: 307, cdnAnswer: ReplacementResponse(status: 401, body: .text(""), contentType: "text/plain"))
             try await rig.home.addRule(
                 .exactPath("/_matrix/client/v3/account/whoami"),
                 .replace(ReplacementResponse(status: 200, body: .json(["user_id": "@alice:redirect.test", "device_id": "REDIRECTED"])), forward: .never))
             let destination = try RedirectRig.destination()
 
-            // Act
             let outcome = await netOutcome { () async throws(NetworkFailure) in try await rig.fetch(into: destination) }
             let owner = await netOutcome { () async throws(NetworkFailure) in
                 try await rig.coordinator.read(GetTokenOwner(), scope: rig.scope, options: ReadOptions(base: rig.options())).value
@@ -103,7 +92,6 @@ struct MediaRedirectIntegrationTests {
             let whoami = try await rig.home.log().filter { $0.path == "/_matrix/client/v3/account/whoami" }
             let cdn = try await rig.cdnRequests()
 
-            // Assert
             #expect(outcome.networkFailure == .rejected(.noMatrixBody, status: 401))
             #expect(rig.credentials.rejections.isEmpty)
             #expect((try? owner.get())?.userId == (try UserId("@alice:redirect.test")))
@@ -116,7 +104,6 @@ struct MediaRedirectIntegrationTests {
     /// either, and the bytes still arrive.
     @Test func redirectBackToHomeserverAfterOtherOriginNeverCarriesToken() async throws {
         try await RedirectRig.with { rig in
-            // Arrange
             let back = "/back/blob"
             try await rig.home.addRule(
                 .exactPath(back), .replace(ReplacementResponse(status: 200, body: .text(RedirectRig.payloadText), contentType: "application/octet-stream"), forward: .never))
@@ -124,12 +111,10 @@ struct MediaRedirectIntegrationTests {
                 status: 307,
                 cdnAnswer: ReplacementResponse(status: 307, body: .text(""), contentType: "text/plain", headers: ["Location": rig.home.url.absoluteString + back]))
 
-            // Act
             let downloaded = try await rig.download()
             let backRequests = try await rig.home.log().filter { $0.path == back }
             let cdn = try await rig.cdnRequests()
 
-            // Assert
             #expect(downloaded == RedirectRig.payload)
             #expect(cdn.map(\.accessToken) == [nil])
             #expect(backRequests.map(\.accessToken) == [nil])

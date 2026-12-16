@@ -27,20 +27,17 @@ struct DetailsSwitchesTests {
     /// switch is on is public even when the account sends private ones; a room never turned follows the account, and is
     /// private when the account's choice could not be read.
     @Test func receiptTypeFollowsTheConversationsSwitchBeforeTheAccount() async {
-        // Arrange
         let preferences = ConversationPreferences.memory()
         preferences.set(.readReceipts, of: Self.room, account: Self.account, to: false)
         preferences.set(.readReceipts, of: Self.other, account: Self.account, to: true)
         let untouched = try! RoomId("!untouched:fabric.test")
 
-        // Act
         let off = await InboxReceipts.receiptKind(in: Self.room, of: Self.account, conversations: preferences) { .read }
         let on = await InboxReceipts.receiptKind(in: Self.other, of: Self.account, conversations: preferences) { .readPrivate }
         let followsPublic = await InboxReceipts.receiptKind(in: untouched, of: Self.account, conversations: preferences) { .read }
         let followsPrivate = await InboxReceipts.receiptKind(in: untouched, of: Self.account, conversations: preferences) { .readPrivate }
         let unknownChoice = await InboxReceipts.receiptKind(in: untouched, of: Self.account, conversations: preferences) { nil }
 
-        // Assert
         #expect(off == .readPrivate)
         #expect(on == .read)
         #expect(followsPublic == .read)
@@ -52,7 +49,6 @@ struct DetailsSwitchesTests {
     /// the same room stay; an account signed out, signing out or no longer in the registry takes every switch of its
     /// conversations with it, while a signed-in or soft-logged-out account keeps its own.
     @Test func switchesLeaveWithTheirConversationAndTheirAccount() throws {
-        // Arrange
         let preferences = ConversationPreferences.memory()
         let second = try AccountKey("5ce9e5ce9e5ce9e5ce9e5ce9e5ce9e02")
         let third = try AccountKey("7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a")
@@ -64,7 +60,6 @@ struct DetailsSwitchesTests {
         }
         let stages: [AccountKey: AccountStage] = [Self.account: .active, second: .loggingOut(.wipingLocal), third: .softLoggedOut(.serverRequested)]
 
-        // Act
         preferences.forget(Self.room, account: Self.account)
         let afterForget = (
             preferences.value(.readReceipts, of: Self.room, account: Self.account), preferences.value(.joinsAndLeaves, of: Self.room, account: Self.account),
@@ -73,7 +68,6 @@ struct DetailsSwitchesTests {
         preferences.keep(stages: stages)
         let kept = [Self.account, second, third, removed].map { preferences.value(.readReceipts, of: Self.other, account: $0) }
 
-        // Assert
         #expect(afterForget.0 == nil)
         #expect(afterForget.1 == nil)
         #expect(afterForget.2 == true)
@@ -84,19 +78,16 @@ struct DetailsSwitchesTests {
     /// A room that sends no typing notifications (its Send Read Receipts off) records none, while another room's typing
     /// is recorded.
     @Test func typingIsDroppedInARoomThatSendsNoReceipts() async throws {
-        // Arrange
         let inbox = HeldInbox()
         inbox.latch.open()
         let capabilities = LiveCapabilities(AccountCapabilities(access: .member, versions: .known(SupportedVersions(versions: ["v1.17"]))))
         let composing = ComposingCommands(commands: inbox, capabilities: capabilities, time: ManualTimeSource().timeSource)
         composing.sendsTyping = { $0 != Self.room }
 
-        // Act
         composing.deliver(.typing(.typing), in: Self.room)
         composing.deliver(.typing(.typing), in: Self.other)
         await composing.recorded()
 
-        // Assert
         #expect(inbox.kinds == [SetTypingCommand.kind])
         #expect(composing.announcedRooms == [Self.other])
     }
@@ -105,7 +96,6 @@ struct DetailsSwitchesTests {
     /// rules, the receipt choice or the account data at the account's scope; not for another room's changes, nor for a
     /// commit that changed nothing they show (bookkeeping, or the room's timeline alone).
     @Test func detailsReadAgainOnlyForCommitsThatConcernThem() {
-        // Arrange
         let changes: [(String, DirtySet)] = [
             ("state here", DirtySet([.roomState: [.room(Self.room)]])),
             ("members here", DirtySet([.membership: [.room(Self.room)]])),
@@ -117,11 +107,9 @@ struct DetailsSwitchesTests {
             ("bookkeeping", DirtySet()),
         ]
 
-        // Act
         let concerned = changes.filter { DetailsWatch.concerns([$0.1], room: Self.room) }.map(\.0)
         let together = DetailsWatch.concerns([DirtySet([.timeline: [.room(Self.room)]]), DirtySet([.roomState: [.room(Self.room)]])], room: Self.room)
 
-        // Assert
         #expect(concerned == ["state here", "members here", "tags here", "push rules", "receipt choice"])
         #expect(together)
     }

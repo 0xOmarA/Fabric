@@ -23,7 +23,6 @@ struct ForwardCapabilityTests {
     /// Design Review, and the "Forwarded to Design Review" toast confirms it (C70), announced, with no sheet.
     @Test func forwardFromTheHoverBarReachesNioAndTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let plans = try await bob.createRoom(named: "Plans", members: [alice])
@@ -41,7 +40,6 @@ struct ForwardCapabilityTests {
             app.prompts.conversation = review
             let cells = try await app.hoverCells(on: message)
 
-            // Act
             try await app.pressHoverCell(TimelineRowAction.forward.title, on: message)
             try await app.settle("the forward's toast") { window.toasts.showing != nil }
             let toast = window.toasts.showing?.toast
@@ -50,7 +48,6 @@ struct ForwardCapabilityTests {
                 (try? app.shownMessages().contains { $0.sender == alice.userID && $0.text == "Agenda: budget, venue" }) == true
             }
 
-            // Assert
             let copy = try #require(try app.shownMessages().first { $0.sender == alice.userID }).event
             let atTuwunel = try await scenario.server.messageEvents(of: review, as: bob.account).messages(from: alice.userID)
             let atNio = try await bob.messageEvents(in: review).messages(from: alice.userID)
@@ -76,7 +73,6 @@ struct ForwardCapabilityTests {
     /// `m.relates_to`, and none of Bob's encrypted question reaches the clear conversation.
     @Test func forwardOfAnEncryptedReplyLeavesItsFallbackBehind() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let plans = try await bob.createRoom(named: "Plans", encryption: .encrypted, members: [alice])
@@ -97,14 +93,12 @@ struct ForwardCapabilityTests {
             }
             app.prompts.conversation = review
 
-            // Act
             try await app.perform(.forward, on: answer)
             try await app.open(review)
             try await app.settle("Alice's copy placed in Design Review") {
                 (try? app.shownMessages().contains { $0.sender == alice.userID }) == true
             }
 
-            // Assert
             let copy = try #require(try app.shownMessages().first { $0.sender == alice.userID })
             let atTuwunel = try await scenario.server.messageEvents(of: review, as: bob.account).messages(from: alice.userID)
             let atNio = try await bob.messageEvents(in: review).messages(from: alice.userID)
@@ -125,7 +119,6 @@ struct ForwardCapabilityTests {
     /// Alice's default sharing policy (`crossSignedOnly`) gives it the room key.
     @Test func forwardIntoAnEncryptedConversationIsEncrypted() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob", extensions: CapabilityServer.crossSigningExtensions)
             try await bob.crossSignOwnDevice()
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -141,14 +134,12 @@ struct ForwardCapabilityTests {
             }
             app.prompts.conversation = vault
 
-            // Act
             try await app.perform(.forward, on: answer)
             try await app.open(vault)
             try await app.settle("Alice's copy placed in Vault") {
                 (try? app.shownMessages().contains { $0.sender == alice.userID && $0.text == "I will" }) == true
             }
 
-            // Assert
             let copy = try #require(try app.shownMessages().first { $0.sender == alice.userID }).event
             let atTuwunel = try await scenario.server.messageEvents(of: vault, as: bob.account).filter { $0.sender == alice.userID && $0.event == copy }
             try await bob.nio.syncOnce()
@@ -167,7 +158,6 @@ struct ForwardCapabilityTests {
     /// to Design Review, and both offer it at once; the chooser lists Design Review alone.
     @Test func forwardIsAbsentWhileNoConversationTakesTheCopy() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let announcements = try await bob.createRoom(named: "Announcements", members: [alice])
@@ -182,7 +172,6 @@ struct ForwardCapabilityTests {
             }
             let withheld = (menu: app.offeredActions(on: notice), cells: try await app.hoverCells(on: notice).names)
 
-            // Act
             let review = try await bob.createRoom(named: "Design Review", members: [alice])
             try await app.settle("Forward… offered once Design Review takes a copy") {
                 app.offeredActions(on: notice).contains(TimelineRowAction.forward.title)
@@ -192,7 +181,6 @@ struct ForwardCapabilityTests {
             try await app.perform(.forward, on: notice)
             try await app.settle("the chooser") { !app.prompts.conversationChoices.isEmpty }
 
-            // Assert
             #expect(!withheld.menu.contains(TimelineRowAction.forward.title))
             #expect(withheld.menu.contains(TimelineRowAction.copy.title))
             #expect(!withheld.cells.contains(TimelineRowAction.forward.title))

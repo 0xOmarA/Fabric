@@ -14,7 +14,6 @@ struct FreshnessBoardSeedTests {
     /// through the board's `FreshnessReporting` replaces it, and a later seed changes nothing; an account nothing was
     /// seeded or reported for reads `neverLoaded`.
     @Test func seedIsReadUntilTheRuntimeReportsAndNeverReplacesAReport() throws {
-        // Arrange
         let board = FreshnessBoard()
         let reporting: any FreshnessReporting = board
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
@@ -22,7 +21,6 @@ struct FreshnessBoardSeedTests {
         let other = try AccountKey("fedcba9876543210fedcba9876543210")
         let commit = try CommitSeq(4)
 
-        // Act
         board.seed(.loaded(at: commit), for: account)
         board.seed(.neverLoaded, for: fresh)
         let seeded = board.standing(of: account)
@@ -32,7 +30,6 @@ struct FreshnessBoardSeedTests {
         board.seed(.loaded(at: commit), for: account)
         let reseeded = board.freshness(of: account)
 
-        // Assert
         #expect(seeded == .answering(.catchingUp(since: commit)))
         #expect(seededFreshness == .catchingUp(since: commit))
         #expect(board.standing(of: fresh) == .answering(.neverLoaded))
@@ -46,14 +43,12 @@ struct FreshnessBoardSeedTests {
     /// the stream's: `fetching` until a report, `serverSlow` once the job reported it (the stream's standing untouched),
     /// `fetching` again once a snapshot was applied; another account keeps its own.
     @Test func boardHoldsTheSnapshotStandingBesideTheStreams() throws {
-        // Arrange
         let board = FreshnessBoard()
         let reporting: any FreshnessReporting = board
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let other = try AccountKey("fedcba9876543210fedcba9876543210")
         reporting.report(.answering(.live), for: account)
 
-        // Act
         let before = board.bootstrap(of: account)
         reporting.report(SnapshotStanding.serverSlow, for: account)
         let slow = board.bootstrap(of: account)
@@ -62,7 +57,6 @@ struct FreshnessBoardSeedTests {
         reporting.report(SnapshotStanding.fetching, for: account)
         let after = board.bootstrap(of: account)
 
-        // Assert
         #expect(before == .fetching)
         #expect(slow == .serverSlow)
         #expect(stream == .answering(.live))
@@ -73,7 +67,6 @@ struct FreshnessBoardSeedTests {
     /// Each standing a runtime reports is held as it is, and lists read its freshness: an answering or troubled standing
     /// reads the engine's freshness, each of its three values, and both offline causes read `offline`.
     @Test func boardHoldsEachStandingAndListsReadItsFreshness() throws {
-        // Arrange
         let board = FreshnessBoard()
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let since = try CommitSeq(6)
@@ -81,13 +74,11 @@ struct FreshnessBoardSeedTests {
             .answering(.live), .serverTrouble(.live), .answering(.catchingUp(since: since)), .serverTrouble(.neverLoaded), .serverUnreachable, .noPath,
         ]
 
-        // Act
         let read = standings.map { standing in
             board.report(standing, for: account)
             return BoardReading(standing: board.standing(of: account), freshness: board.freshness(of: account))
         }
 
-        // Assert
         #expect(read.map(\.standing) == standings)
         #expect(read.map(\.freshness) == [.live, .live, .catchingUp(since: since), .neverLoaded, .offline, .offline])
     }

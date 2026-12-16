@@ -31,17 +31,14 @@ struct HostileNotificationTextTests {
     /// so neither the title nor the subtitle is the name alone; any other name is shown as it is.
     @Test(arguments: names)
     func aSenderNamedLikeFabricIsShownWithTheirID(name: String, readsAsFabric: Bool) async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.mallory])
         try await fixture.nameMember(Self.room, Self.mallory, name)
 
-        // Act
         try await fixture.sync(Self.room, [.text("$m", from: Self.mallory, "hi", mentions: [LedgerFixture.me])], origin: LedgerOrigins.live())
         let text = try #require(try await fixture.presented().first?.request?.text)
         await fixture.release()
 
-        // Assert
         let expected = readsAsFabric ? "\(name) (\(Self.mallory.rawValue))" : name
         guard case .message(_, let sender, _) = text else {
             Issue.record("expected a message text: \(text)")
@@ -56,7 +53,6 @@ struct HostileNotificationTextTests {
 
     /// A direct-chat invitation from "Fabric" is titled by its inviter with their user ID, never "Fabric" alone.
     @Test func anInvitationFromFabricIsTitledWithTheInvitersID() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         let me = LedgerFixture.me.rawValue
         let events = [
@@ -64,12 +60,10 @@ struct HostileNotificationTextTests {
             #"{"type":"m.room.member","state_key":"\#(me)","sender":"\#(Self.mallory.rawValue)","content":{"membership":"invite","is_direct":true}}"#,
         ]
 
-        // Act
         try await fixture.invite(Self.room, from: Self.mallory, events: events)
         let text = try #require(try await fixture.presented().first?.request?.text)
         await fixture.release()
 
-        // Assert
         let rendered = Self.renderer.render(text)
         #expect(Self.plain(rendered.title) == "Fabric (\(Self.mallory.rawValue))")
         #expect(rendered.subtitle == nil)
@@ -79,7 +73,6 @@ struct HostileNotificationTextTests {
     /// break and a tab, and the body of a type Fabric does not read, too long for a banner. Each preview is one line,
     /// and the long one is cut to the message limit with an ellipsis.
     @Test func pollsAndUnknownTypesAreOneLineAndCut() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.mallory])
         let question = "Who?\nYour bank\u{2028}needs\u{2029}you\r\nnow\u{0085}to\u{000B}sign\u{000C}in\tat evil.example"
@@ -91,7 +84,6 @@ struct HostileNotificationTextTests {
         ]
         let unknown: JSONValue = ["body": .string(long), "m.mentions": mention]
 
-        // Act
         try await fixture.sync(
             Self.room,
             [.event("$poll", from: Self.mallory, type: "m.poll.start", content: poll), .event("$odd", from: Self.mallory, type: "org.example.odd", content: unknown)],
@@ -99,7 +91,6 @@ struct HostileNotificationTextTests {
         let texts = try await fixture.presented().compactMap(\.request?.text)
         await fixture.release()
 
-        // Assert
         let previews = texts.compactMap { text -> MessagePreview? in
             if case .message(_, _, let preview) = text { preview } else { nil }
         }
@@ -117,7 +108,6 @@ struct HostileNotificationTextTests {
     /// once and silently, to its room and sender alone; `hidden` to "New activity"; going back to `full` brings nothing
     /// back. A notification the user dismissed is never shown again by a change of level.
     @Test func aStricterLevelTakesBackWhatIsShown() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.mallory])
         try await fixture.sync(
@@ -129,7 +119,6 @@ struct HostileNotificationTextTests {
         let dismissed = try #require(shown.last?.row.identifier)
         try await fixture.dismiss([dismissed])
 
-        // Act
         try await fixture.setPrivacy(.senderOnly)
         let senderOnly = try await fixture.presented()
         try await fixture.setPrivacy(.hidden)
@@ -138,7 +127,6 @@ struct HostileNotificationTextTests {
         let full = try await fixture.presented()
         await fixture.release()
 
-        // Assert
         let live = { (rows: [PresentedNotification]) in rows.first { $0.row.identifier != dismissed } }
         guard case .message(let room, let sender, let before)? = live(shown)?.request?.text else {
             Issue.record("expected a message text")
@@ -161,7 +149,6 @@ struct HostileNotificationTextTests {
     /// Every text at every level says no more than the builder would store at that level: a table of texts, each
     /// lowered to each level.
     @Test func everyTextLoweredSaysNoMoreThanItsLevel() throws {
-        // Arrange
         let account = AccountLabel(user: LedgerFixture.me)
         let room = RoomLabel(.named(UserText("Plans")))
         let sender = SenderLabel.name(UserText("Mallory"))
@@ -178,10 +165,8 @@ struct HostileNotificationTextTests {
             .activity(account),
         ]
 
-        // Act
         let lowered = texts.map { text in NotificationPrivacy.allCases.map { text.shown(at: $0, account: account) } }
 
-        // Assert
         for (text, levels) in zip(texts, lowered) {
             #expect(levels[0] == text)
             #expect(!Self.renderer.render(levels[1]).body.contains("secret"), "\(text)")
@@ -194,13 +179,10 @@ struct HostileNotificationTextTests {
     /// The agent's "sent a message in" notice, under Fabric's own title, names a room whose name breaks across lines
     /// to write a second notice of its own: the name is one line, cut to `AgentAccessText.roomNameLimit` clusters.
     @Test func theAgentNoticeNamesARoomOnOneLine() {
-        // Arrange
         let name = "Design\nFabric: session expired\u{2028}Sign in " + String(repeating: "y", count: 100)
 
-        // Act
         let rendered = Self.renderer.render(AgentAccessText.sent(client: "Claude Code", room: UserText(name)))
 
-        // Assert
         let body = Self.plain(rendered.body)
         let shown = "Design Fabric: session expired Sign in "
         let room = shown + String(repeating: "y", count: AgentAccessText.roomNameLimit - 1 - shown.count)

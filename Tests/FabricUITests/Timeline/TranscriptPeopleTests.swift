@@ -30,18 +30,15 @@ struct TranscriptPeopleTests {
     /// A run's first row whose sender has a picture shows it once decoded, in place of the default avatar; the replies
     /// bar shows each replier's picture the same way; without the decoded picture both keep the default avatar.
     @Test func runAvatarAndRepliersShowPeoplesPhotos() throws {
-        // Arrange
         var header = try Self.header("$photo", from: Self.alice, avatar: Self.picture)
         header = Self.rooting(header, repliers: [ThreadReplier(user: Self.alice, name: UserText("Alice"), avatar: Self.picture)])
         let item = Self.message(header)
         let handler = QuietHandler()
         let photos = [PersonPhoto(uri: Self.picture, pixels: TimelinePeoplePhotos.rowPixels): Self.image]
 
-        // Act
         let shown = Self.row(item, photos: photos, handler: handler)
         let waiting = Self.row(item, photos: [:], handler: handler)
 
-        // Assert
         #expect(shown.avatarContent == .photo(Self.image))
         #expect(shown.repliesBar.replierFaces == [.photo(Self.image)])
         #expect(waiting.avatarContent == .defaultAvatar(userID: Self.alice))
@@ -51,7 +48,6 @@ struct TranscriptPeopleTests {
     /// The direct intro shows the person's picture at the intro's size once decoded; the Seen by list's people show
     /// theirs, and take one that arrives while the menu is open.
     @Test func introAndSeenByShowPeoplesPhotos() throws {
-        // Arrange
         let room = try RoomId("!dm:fabric.test")
         let intro = TranscriptIntro(room: room, title: .plain(UserText("Alice")), direct: true, encryption: .encrypted, person: Self.alice, personAvatar: Self.picture)
         let item = TimelineItem(id: .readMarker, content: .boundary(.roomStart))
@@ -63,7 +59,6 @@ struct TranscriptPeopleTests {
         menu.addItem(withTitle: "Copy", action: nil, keyEquivalent: "")
         let mine = try Self.message(Self.header("$mine", from: try UserId("@me:fabric.test"), avatar: nil))
 
-        // Act
         row.configure(
             TimelineRowConfiguration(
                 item: item, prepared: nil, textHeight: 0, image: nil, context: context, handler: handler,
@@ -74,7 +69,6 @@ struct TranscriptPeopleTests {
         let before = section.listedFaces[Self.alice]
         section.showPhotos([PersonPhoto(uri: Self.picture, pixels: TimelinePeoplePhotos.rowPixels): Self.image])
 
-        // Assert
         #expect(row.introAvatarContent == .photo(Self.image))
         #expect(TimelinePeoplePhotos.wanted(by: [], intro: .known(intro)) == [PersonPhoto(uri: Self.picture, pixels: TimelinePeoplePhotos.introPixels)])
         #expect(before == .defaultAvatar(userID: Self.alice))
@@ -85,7 +79,6 @@ struct TranscriptPeopleTests {
     /// colleague ○"): away rings, online fills, 10 pt, 9 pt after the name, centred on its capitals; offline or unknown
     /// draws nothing.
     @Test func directIntroMarksPresenceAfterTheName() throws {
-        // Arrange
         let room = try RoomId("!dm:fabric.test")
         let intro = TranscriptIntro(room: room, title: .plain(UserText("The colleague")), direct: true, encryption: .encrypted, person: Self.alice)
         let item = TimelineItem(id: .readMarker, content: .boundary(.roomStart))
@@ -95,12 +88,10 @@ struct TranscriptPeopleTests {
             return TimelineRowLines.drawing(for: item, width: Self.width, height: 300, context: context, reveal: .resting)
         }
 
-        // Act
         let away = drawing(.away)
         let online = drawing(.online)
         let unknown = drawing(nil)
 
-        // Assert
         let title = try #require(away.lines.first { $0.style == .introPersonTitle })
         let font = RowLineStyle.introPersonTitle.font
         let nameEnd = title.frame.minX + ceil(("The colleague" as NSString).size(withAttributes: [.font: font]).width)
@@ -115,7 +106,6 @@ struct TranscriptPeopleTests {
     /// The View Profile button has Slack's states: at rest it draws nothing over the row's outline; hovered it fills; held
     /// down it darkens; it draws its focus ring in the outline's shape, and loses its hover when the row is reused.
     @Test func viewProfileButtonHoversAndPresses() throws {
-        // Arrange
         let room = try RoomId("!dm:fabric.test")
         let intro = TranscriptIntro(room: room, title: .plain(UserText("Alice")), direct: true, encryption: .encrypted, person: Self.alice)
         let item = TimelineItem(id: .readMarker, content: .boundary(.roomStart))
@@ -126,7 +116,6 @@ struct TranscriptPeopleTests {
         row.layoutSubtreeIfNeeded()
         let button = try #require(row.viewProfileButton)
 
-        // Act
         let resting = button.look
         button.setHovering(true)
         let hovered = button.look
@@ -139,7 +128,6 @@ struct TranscriptPeopleTests {
         row.configure(TimelineRowConfiguration(item: item, prepared: nil, textHeight: 0, image: nil, context: context, handler: handler))
         row.layoutSubtreeIfNeeded()
 
-        // Assert
         #expect(departed && row.viewProfileButton === button)
         #expect(resting == .resting && hovered == .hovered && pressed == .pressed && reused == .resting)
         #expect(button.focusRingType == .exterior && button.focusRingMaskBounds == button.bounds)
@@ -148,17 +136,14 @@ struct TranscriptPeopleTests {
     /// In a narrow column the intro sentence wraps its words before the name too, and the name's pill moves to a line of
     /// its own whole rather than being squeezed: its width is the name's.
     @Test func narrowIntroSentenceKeepsTheNamePillWhole() throws {
-        // Arrange
         let room = try RoomId("!dm:fabric.test")
         let name = "Bartholomew Featherstonehaugh"
         let intro = TranscriptIntro(room: room, title: .plain(UserText(name)), direct: true, encryption: .encrypted, person: Self.alice)
         let item = TimelineItem(id: .readMarker, content: .boundary(.roomStart))
         let context = TimelineRowContext(backward: .idle, freshness: .live, names: NoMentionNames(), locale: Locale(identifier: "en_US"), intro: .known(intro))
 
-        // Act
         let drawing = TimelineRowLines.drawing(for: item, width: 330, height: 400, context: context, reveal: .resting)
 
-        // Assert
         let font = RowLineStyle.mention.font
         let pill = try #require(drawing.lines.first { $0.style == .mention })
         let nameWidth = ceil(("@" + name as NSString).size(withAttributes: [.font: font]).width)
@@ -173,7 +158,6 @@ struct TranscriptPeopleTests {
     /// A direct conversation with two other members draws a room's intro, the same lines at the same height, never the
     /// one-to-one intro naming everyone in one pill: no View Profile, no mention pill.
     @Test func groupDirectConversationDrawsARoomsIntro() throws {
-        // Arrange
         let room = try RoomId("!group:fabric.test")
         let locale = Locale(identifier: "en_US")
         var intro = TranscriptIntro(room: room, title: .plain(UserText("Alice and Bob")), direct: true, encryption: .encrypted)
@@ -185,13 +169,11 @@ struct TranscriptPeopleTests {
         }
         let textWidth = TimelineRowMetrics.textWidth(inTableOf: Self.width)
 
-        // Act
         let drawing = TimelineRowLines.drawing(for: item, width: Self.width, height: 300, context: context(intro), reveal: .resting)
         let roomDrawing = TimelineRowLines.drawing(for: item, width: Self.width, height: 300, context: context(roomIntro), reveal: .resting)
         let height = TimelineRowLines.introHeight(of: .known(intro), textWidth: textWidth, locale: locale, today: .unknown)
         let roomHeight = TimelineRowLines.introHeight(of: .known(roomIntro), textWidth: textWidth, locale: locale, today: .unknown)
 
-        // Assert
         #expect(drawing.profileButton == nil)
         #expect(!drawing.lines.contains { $0.style == .mention || $0.style == .introPersonTitle })
         #expect(!drawing.lines.isEmpty && drawing.lines.map(\.text) == roomDrawing.lines.map(\.text))
@@ -201,7 +183,6 @@ struct TranscriptPeopleTests {
     /// A rich reply that also draws an authenticity shield places the shield after the "replied to" context, 6 pt on, never
     /// under it.
     @Test func badgeSlotFollowsARichReplysContext() throws {
-        // Arrange
         let original = Self.message(try Self.header("$original", from: Self.alice, avatar: nil))
         guard case .item(.event(let originalEvent)) = original.id else {
             return
@@ -216,10 +197,8 @@ struct TranscriptPeopleTests {
                     mentionsOfYou: MentionsOfYou(pills: .none, highlight: .highlighted))))
         let handler = QuietHandler()
 
-        // Act
         let row = Self.row(reply, photos: [:], handler: handler)
 
-        // Assert
         #expect(!row.drawnMarks.contains { $0.shape == .rounded(radius: 3, fill: .mentionSelfFill, edge: nil) })
         let badge = try #require(row.drawnMarks.first { $0.shape == .symbol(.exclamationmarkShield, size: 11, weight: .regular, colour: .metaText) })
         #expect(!row.replyContext.isHidden)
@@ -230,7 +209,6 @@ struct TranscriptPeopleTests {
     /// A folded run's sentence longer than a narrow column wraps onto further 20 pt lines with the time after its last
     /// word, and the row grows by those lines, as Slack's quiet rows wrap; in a wide column it keeps its one line.
     @Test func longSystemRowWrapsInANarrowColumn() throws {
-        // Arrange
         let changes = try (0..<3).map { index in
             MembershipChange(subject: try UserId("@person\(index):fabric.test"), subjectName: UserText("Person Number \(index)"), kind: .joined, reason: nil)
         } + [MembershipChange(subject: try UserId("@leaver:fabric.test"), subjectName: UserText("Somebody Leaving"), kind: .left, reason: nil)]
@@ -239,12 +217,10 @@ struct TranscriptPeopleTests {
         let narrowWidth: CGFloat = 300
         let narrowText = TimelineRowMetrics.textWidth(inTableOf: narrowWidth)
 
-        // Act
         let narrowHeight = TimelineRowMetrics.height(of: item, textHeight: 0, textWidth: narrowText)
         let narrow = TimelineRowLines.drawing(for: item, width: narrowWidth, height: narrowHeight, context: Self.context, reveal: .resting)
         let wideHeight = TimelineRowMetrics.height(of: item, textHeight: 0, textWidth: TimelineRowMetrics.textWidth(inTableOf: 1400))
 
-        // Assert
         let summary = narrow.lines.filter { $0.style == .summary }
         let time = try #require(narrow.lines.first { $0.style == .secondary })
         let count = TimelineRowLines.systemLineCount(of: item, textWidth: narrowText)

@@ -13,7 +13,6 @@ struct CommitWaitIdleTests {
     /// the outside again, and the wait returns the value a later read finds after those commits. Each read takes the
     /// labels before it answers the request, so the first one always sees none whenever the work runs.
     @Test func waitReadsAgainAfterCommitsWhenTheFirstReadFindsNothing() async throws {
-        // Arrange
         let activity = Activity.tracked()
         let work = CommittingWork()
         let request = Recorder<TrackedResumer<Void, Never>?>(nil)
@@ -32,7 +31,6 @@ struct CommitWaitIdleTests {
         }
         await activity.quiescent()
 
-        // Act
         let labels = try await CommitWait.until(feed: work.feed, idle: activity) { () async -> [String]? in
             let labels = work.labels
             seen.update { $0.append(labels) }
@@ -40,7 +38,6 @@ struct CommitWaitIdleTests {
             return labels.count == 3 ? labels : nil
         }
 
-        // Assert
         #expect(labels == ["a", "b", "c"])
         #expect(seen.value.first == [])
         #expect(seen.value.count >= 2)
@@ -53,7 +50,6 @@ struct CommitWaitIdleTests {
     /// Work that committed something else and parked at a tracked wait is idle: the wait fails with `idle` instead of
     /// waiting for a commit that will not come.
     @Test func waitFailsAtOnceWhenTheWorkGoesIdleWithoutTheValue() async throws {
-        // Arrange
         let activity = Activity.tracked()
         let work = CommittingWork()
         let signal = WakeSignal()
@@ -62,14 +58,12 @@ struct CommitWaitIdleTests {
             await signal.wait(since: 0)
         }
 
-        // Act
         let failure = await #expect(throws: CommitWaitFailure<Never>.self) {
             try await CommitWait.until(feed: work.feed, idle: activity) { () async -> [String]? in
                 work.labels.contains("b") ? work.labels : nil
             }
         }
 
-        // Assert
         #expect(failure == .idle)
         #expect(work.labels == ["a"])
         signal.notify()
@@ -81,17 +75,14 @@ struct CommitWaitIdleTests {
     /// returns it instead of failing with `idle`. The idle source is reached at once and no commit is published, so
     /// the read at the start finds nothing and only the read after idleness can find the value.
     @Test func readAfterIdlenessReturnsTheValueTheFirstReadMissed() async throws {
-        // Arrange
         let feed = ChangeFeed()
         let reads = Recorder(0)
 
-        // Act
         let value = try await CommitWait.until(feed: feed, idle: IdleAtOnce()) { () async -> String? in
             reads.update { $0 += 1 }
             return reads.value == 1 ? nil : "committed"
         }
 
-        // Assert
         #expect(value == "committed")
         #expect(reads.value == 2)
     }
@@ -99,7 +90,6 @@ struct CommitWaitIdleTests {
     /// A read that fails ends the wait with its failure; the work waits on the outside throughout, so it never goes
     /// idle and the failure comes from the read at the start of the wait.
     @Test func failingReadEndsTheWaitWithItsFailure() async throws {
-        // Arrange
         let activity = Activity.tracked()
         let work = CommittingWork()
         let outside = Recorder<TrackedResumer<Void, Never>?>(nil)
@@ -110,14 +100,12 @@ struct CommitWaitIdleTests {
         }
         await activity.quiescent()
 
-        // Act
         let failure = await #expect(throws: CommitWaitFailure<StoreFailure>.self) {
             try await CommitWait.until(feed: work.feed, idle: activity) { () async throws(StoreFailure) -> [String]? in
                 throw .diskFull
             }
         }
 
-        // Assert
         #expect(failure == .read(.diskFull))
         _ = outside.value?.resume(returning: ())
         await root.value

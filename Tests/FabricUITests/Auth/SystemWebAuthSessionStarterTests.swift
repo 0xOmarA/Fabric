@@ -21,15 +21,12 @@ struct SystemWebAuthSessionStarterTests {
     /// Called on a background queue, as the system calls it, the handler reports a closed window as `.closedByUser` and a
     /// redirect as its callback, each on the main thread.
     @Test func theSessionsHandlerRunsOnAnyQueueAndReportsOnTheMainThread() async throws {
-        // Arrange
         let callback = try #require(URL(string: "\(Channel.tests.bundleIdentifier):/sso/callback?attempt=a1&loginToken=t1"))
         let cancelled = NSError(domain: ASWebAuthenticationSessionErrorDomain, code: ASWebAuthenticationSessionError.canceledLogin.rawValue)
 
-        // Act
         let closed = await Self.end(afterTheSystemCallsWith: nil, cancelled)
         let returned = await Self.end(afterTheSystemCallsWith: callback, nil)
 
-        // Assert
         #expect(closed == SessionEndSeen(end: .closedByUser, onMainThread: true))
         #expect(returned == SessionEndSeen(end: .callback(callback), onMainThread: true))
     }

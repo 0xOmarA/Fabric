@@ -27,7 +27,6 @@ struct KeyRequestAnswerCapabilityTests {
     /// itself from index 0, at most after an `m.no_olm` that says the key follows, whether before or after it asks.
     @Test(arguments: HomeserverKind.allCases) func onlyAVerifiedOwnDeviceIsSentTheKeyItAsksFor(on server: HomeserverKind) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let bob = try await peers.person(prefix: "bob")
             let room = try await bob.createRoom(named: "Ledger", encryption: .encrypted, members: [alice])
@@ -55,7 +54,6 @@ struct KeyRequestAnswerCapabilityTests {
             let sharedBefore = try await KeyRequests.keys(sentTo: [unverified, bob], session: session, from: alice.userID)
             let noticesBefore = [verified, unverified, bob].map { $0.withheldNotices().filter { $0.sender == alice.userID }.count }
 
-            // Act
             for device in [verified, unverified, bob] {
                 try await KeyRequests.ask(device, for: session, in: room, of: alice.userID, device: mac)
             }
@@ -67,7 +65,6 @@ struct KeyRequestAnswerCapabilityTests {
             let noticesToUnverified = unverified.withheldNotices().filter { $0.sender == alice.userID }.dropFirst(noticesBefore[1])
             let noticesToBob = bob.withheldNotices().filter { $0.sender == alice.userID }.dropFirst(noticesBefore[2])
 
-            // Assert
             #expect(sharedBefore.isEmpty, "a device had the key before it asked: \(sharedBefore)")
             #expect(toVerified.map(\.type).sorted() == ["m.forwarded_room_key", "m.room_key"])
             #expect(toVerified.map(\.firstIndex) == [0, 0])
@@ -86,7 +83,6 @@ struct KeyRequestAnswerCapabilityTests {
     /// forwarded key it is sent starts at index 2, the Mac's own first index, and opens nothing earlier.
     @Test(arguments: HomeserverKind.allCases) func aKeyThisMacHoldsFromALaterIndexIsForwardedFromThatIndex(on server: HomeserverKind) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let bob = try await peers.person(prefix: "bob")
             let room = try await bob.createRoom(named: "Ledger", encryption: .encrypted, members: [alice])
@@ -110,12 +106,10 @@ struct KeyRequestAnswerCapabilityTests {
             let late = try await bob.sendText("Third, open to the Mac", to: room)
             try await app.settle("the third message readable") { (try? app.shownMessages().contains { $0.event == late }) == true }
 
-            // Act
             try await KeyRequests.ask(phone, for: session, in: room, of: alice.userID, device: mac)
             try await app.settle("the request answered") { true }
             let toPhone = try await KeyRequests.received(by: phone, session: session, from: alice.userID)
 
-            // Assert
             #expect(releasedAt == 2)
             #expect(try app.shownMessages().filter { early.contains($0.event) }.isEmpty)
             #expect(toPhone.map(\.type) == ["m.forwarded_room_key"])

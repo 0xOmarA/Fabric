@@ -17,12 +17,10 @@ extension PlatformChecks {
         /// Weaker oracle: a skeleton compiled from `Fixtures/Skeleton`, not the bundled executable, whose agent role
         /// does not exist yet; it links the same frameworks and runs no code of them, which is the property measured.
         @Test func headlessSkeletonReportsItsMappedFrameworkMemory() async throws {
-            // Arrange
             let facts = try FactRecord("W0-11")
             let linked = try Skeleton.build(.linked)
             let baseline = try Skeleton.build(.baseline)
 
-            // Act
             let linkedMeasurement = try await Skeleton.measure(linked, reading: SkeletonMeasurement.read(processIdentifier:))
             try facts.note("linkedFootprintBytes", String(linkedMeasurement.footprintBytes))
             let baselineMeasurement = try await Skeleton.measure(baseline, reading: SkeletonMeasurement.read(processIdentifier:))
@@ -30,7 +28,6 @@ extension PlatformChecks {
             try facts.note("attributedDirtyBytes", linkedMeasurement.attributedDirtyBytes())
             try facts.finish()
 
-            // Assert
             #expect(linkedMeasurement.webRTCMapping == .mapped)
             #expect(baselineMeasurement.webRTCMapping == .notMapped)
         }

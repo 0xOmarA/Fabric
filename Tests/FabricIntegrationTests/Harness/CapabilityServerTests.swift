@@ -16,7 +16,6 @@ struct CapabilityServerTests {
     /// the next page would have started from, so a read that never reaches the start fails within its pages, never
     /// hangs.
     @Test func historyPagesPastOneHundredEventsStopsAtTheRoomsStartAndFailsPastItsPageLimit() async throws {
-        // Arrange
         let server = try await CapabilityServer.open(test: #function, file: #fileID)
         let bob = try await server.counterpart(prefix: "bob")
         let room = try await bob.createRoom(named: "Long", members: [])
@@ -28,7 +27,6 @@ struct CapabilityServerTests {
                 .requiring(status: 200..<300, path: path)
         }
 
-        // Act
         let history = try await server.history(of: room, as: bob.account)
         let limited: HarnessFailure?
         do throws(HarnessFailure) {
@@ -39,7 +37,6 @@ struct CapabilityServerTests {
         }
         try await server.close()
 
-        // Assert
         let past: (what: String, pages: Int, token: String)? =
             if case .pagedPast(let what, let pages, let token)? = limited { (what, pages, token) } else { nil }
         #expect(past?.what == "the history of \(room.rawValue)", "a read limited to one page ended with \(String(describing: limited))")
@@ -55,7 +52,6 @@ struct CapabilityServerTests {
     /// claimed at the proxy host through a listener of its own) is refused, and fails the server's close with the number
     /// of such requests, after every listener closed.
     @Test func closeReportsTheRequestsAListenerRefusedForAnotherTenantsToken() async throws {
-        // Arrange
         let server = try await CapabilityServer.open(test: #function, file: #fileID)
         let listener = try await server.openListener()
         let theirs = try await ServerFarm.shared.tenant()
@@ -65,7 +61,6 @@ struct CapabilityServerTests {
         let refused = try await HarnessHTTP(baseURL: listener.url).send(whoami, bearer: carol.accessToken)
         await theirListener.stop()
 
-        // Act
         let closed: CapabilityServerFailure?
         do throws(CapabilityServerFailure) {
             try await server.close()
@@ -74,21 +69,18 @@ struct CapabilityServerTests {
             closed = error
         }
 
-        // Assert
         #expect(refused.status == 500)
         #expect(closed == .foreignTokens(1))
     }
 
     /// A server whose listeners carried only its own users' tokens closes cleanly.
     @Test func closeOfAServerThatKeptToItsOwnTokensSucceeds() async throws {
-        // Arrange
         let server = try await CapabilityServer.open(test: #function, file: #fileID)
         let listener = try await server.openListener()
         let alice = try await server.registerUser(prefix: "alice")
         let whoami = RawAdminRequest(method: .get, path: "/_matrix/client/v3/account/whoami")
         let answered = try await HarnessHTTP(baseURL: listener.url).send(whoami, bearer: alice.accessToken)
 
-        // Act
         let closed: CapabilityServerFailure?
         do throws(CapabilityServerFailure) {
             try await server.close()
@@ -97,14 +89,12 @@ struct CapabilityServerTests {
             closed = error
         }
 
-        // Assert
         #expect(answered.status == 200)
         #expect(closed == nil)
     }
 
     /// A counterpart in two rooms reads, for one room, only that room's messages, though its sync received both.
     @Test func counterpartMessagesInARoomAreOnlyThatRoomsMessages() async throws {
-        // Arrange
         let server = try await CapabilityServer.open(test: #function, file: #fileID)
         let bob = try await server.counterpart(prefix: "bob")
         let alice = try await server.counterpart(prefix: "alice")
@@ -113,12 +103,10 @@ struct CapabilityServerTests {
         let inPlans = try await bob.sendText("Offsite on Friday", to: plans)
         let inLunch = try await bob.sendText("Noodles at noon", to: lunch)
 
-        // Act
         let read = try await alice.messages(in: plans)
         let other = try await alice.messages(in: lunch)
         try await server.close()
 
-        // Assert
         #expect(read.map(\.event) == [inPlans])
         #expect(read.map(\.body) == ["Offsite on Friday"])
         #expect(other.map(\.event) == [inLunch])

@@ -19,10 +19,8 @@ struct HistoryKeyRequestTests {
     /// the minute the other five are asked for too. Fails if the page asked for all fifteen at once, asked the oldest
     /// first, or let a queued message read as "Unable to decrypt".
     @Test func aHistoryPageAsksTenSessionsAMinuteNewestFirstAndQueuedMessagesWait() async throws {
-        // Arrange
         let scenario = try await Scenario.start(messages: 15)
 
-        // Act
         let result = await scenario.controller.paginate(.searchBackfill(scenario.history.room))
         await scenario.time.settle()
         let reasonsInTheFirstMinute = try await scenario.history.reasons(through: scenario.owner)
@@ -33,7 +31,6 @@ struct HistoryKeyRequestTests {
         let openedAfterTheMinute = try await scenario.opened()
         await scenario.stop()
 
-        // Assert
         guard case .paged = result else {
             Issue.record("the history page was not placed: \(result)")
             return
@@ -46,16 +43,13 @@ struct HistoryKeyRequestTests {
     /// A page the person scrolls to is not bounded: all fifteen sessions are asked for at once. Fails if the bound
     /// reached a page that is not fetched history.
     @Test func aPageThePersonScrollsToAsksAtOnce() async throws {
-        // Arrange
         let scenario = try await Scenario.start(messages: 15)
         let gap = try #require(try await scenario.history.gap(through: scenario.owner))
 
-        // Act
         _ = await scenario.controller.paginate(.visibleGap(gap, targetVisibleItems: try VisibleItemTarget(50)))
         let opened = try await scenario.opened()
         await scenario.stop()
 
-        // Assert
         #expect(opened == Array(repeating: true, count: 15))
     }
 }

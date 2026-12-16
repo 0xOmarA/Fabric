@@ -20,26 +20,21 @@ struct FailingListPaceTests {
 
     /// The pause is 1 minute after one failure, doubling to 32 minutes, then an hour at most.
     @Test func thePauseDoublesFromAMinuteToAnHour() {
-        // Arrange
         let failures: [Int64] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 50]
 
-        // Act
         let pauses = failures.map { FailingListPace.pause(after: $0) }
 
-        // Assert
         #expect(pauses == [60, 60, 120, 240, 480, 960, 1_920, 3_600, 3_600, 3_600].map { Duration.seconds($0) })
     }
 
     /// A list newly failing mid-lease is asked after its pause and not before; failing again after that ask, it waits the
     /// next, longer pause; once it answers it leaves and nothing more is due.
     @Test func aListFailingMidLeaseIsAskedAfterEachGrowingPauseUntilItAnswers() throws {
-        // Arrange
         var pace = FailingListPace()
         pace.observe([], at: Self.start)
         let failed = Self.start.advanced(by: .seconds(5))
         pace.observe([try Self.carol(1)], at: failed)
 
-        // Act
         let early = pace.take(at: failed.advanced(by: .seconds(59)))
         let first = pace.take(at: failed.advanced(by: .seconds(60)))
         let again = failed.advanced(by: .seconds(70))
@@ -49,7 +44,6 @@ struct FailingListPaceTests {
         pace.observe([], at: again.advanced(by: .seconds(130)))
         let afterAnswer = (pace.take(at: again.advanced(by: .seconds(10_000))), pace.nextLook(at: again.advanced(by: .seconds(10_000))))
 
-        // Assert
         #expect(early.isEmpty)
         #expect(first == [try Self.carol(1)])
         #expect(wake == again.advanced(by: .seconds(120)))
@@ -61,16 +55,13 @@ struct FailingListPaceTests {
     /// A list already failing when the lease starts is asked at once, whatever its count; an ask out (taken, not seen
     /// failing again with a higher count) is not repeated.
     @Test func aListFailingAtTheLeasesStartIsAskedAtOnceAndOnce() throws {
-        // Arrange
         var pace = FailingListPace()
         pace.observe([try Self.carol(9)], at: Self.start)
 
-        // Act
         let atStart = pace.take(at: Self.start)
         pace.observe([try Self.carol(9)], at: Self.start.advanced(by: .seconds(1)))
         let stillOut = (pace.take(at: Self.start.advanced(by: .seconds(7_200))), pace.nextLook(at: Self.start.advanced(by: .seconds(7_200))))
 
-        // Assert
         #expect(atStart == [try Self.carol(9)])
         #expect(stillOut.0.isEmpty)
         #expect(stillOut.1 == nil)

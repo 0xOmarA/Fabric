@@ -15,16 +15,13 @@ struct OwnJoinWithoutUnsignedTests {
     /// timeline's start) that holds the own invite, and a limited timeline of two messages, the user's join without
     /// unsigned fields and one message: the join is the transition, and only the message after it counts.
     @Test func legacyStateBlockOwnInviteClassifiesTheBatchsJoin() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(Self.invite(nextBatch: "s1")))
         local.server.answer(since: "s1", with: .body(Self.legacyJoin(nextBatch: "s2")))
 
-        // Act
         try await local.apply(through: "s2")
         let unread = try await local.read { snapshot throws(StoreFailure) in try Self.unread(in: snapshot) }
 
-        // Assert
         #expect(unread == 1)
     }
 

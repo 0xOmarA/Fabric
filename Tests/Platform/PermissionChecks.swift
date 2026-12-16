@@ -30,7 +30,6 @@ extension PlatformChecks {
         /// skipped, naming the owner's one-time setup command (step 4 of Tests/Platform/ManualChecks.md). Granted, both
         /// roles read `authorized` and the headless role posts.
         @Test(.showsSystemNotificationUI, .registersABackgroundItem) func headlessRoleSharesTheGrantedNotificationPermission() async throws {
-            // Arrange
             let bundle = try assembled.add(ScratchBundle.assemble())
             _ = try await bundle.startBothRoles(authorization: .leaveUndecided)
             let facts = try FactRecord("PN-M8")
@@ -43,11 +42,9 @@ extension PlatformChecks {
                 try Test.cancel("not granted: \(bundle.identity.bundleIdentifier) reads \(interface); the owner's one-time step 4 is in Tests/Platform/ManualChecks.md")
             }
 
-            // Act
             let post = try await facts.note("headlessPost", bundle.perform("post", on: .agent, argument: bundle.notification("pn-m8")).values)
             try facts.finish()
 
-            // Assert
             #expect(interface == "authorized")
             #expect(headless == interface)
             #expect(post["outcome"] == "posted")
@@ -57,12 +54,10 @@ extension PlatformChecks {
         /// `denied` by both roles and a post from the headless role is recorded; switched on again, both read
         /// `authorized` and the headless role posts. The two roles always read the same status.
         @Test(.opensSystemSettingsOrControlCenter, .showsSystemNotificationUI, .registersABackgroundItem, .takesFocus) func permissionLossAndRegainReachBothRolesAlike() async throws {
-            // Arrange
             let facts = try FactRecord("PN-M9")
             let bundle = try assembled.add(ScratchBundle.assemble())
             _ = try await bundle.startBothRoles()
 
-            // Act
             let off = try driver.change(.setNotificationSetting(app: bundle.appReference, setting: .allowNotifications(.off)))
             let lost = try await facts.note(
                 "lost", PermissionSnapshot.take(bundle, posting: bundle.notification("pn-permission-lost")) { $0 != "authorized" })
@@ -71,7 +66,6 @@ extension PlatformChecks {
                 "regained", PermissionSnapshot.take(bundle, posting: bundle.notification("pn-permission-regained")) { $0 == "authorized" })
             try facts.finish()
 
-            // Assert
             #expect(off.current == .notification(app: bundle.appReference, setting: .allowNotifications(.off)))
             #expect(on.current == .notification(app: bundle.appReference, setting: .allowNotifications(.on)))
             #expect(lost.headless == lost.interface)

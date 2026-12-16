@@ -50,10 +50,8 @@ struct MoveConversationTableTests {
     /// its documents to move, or with a negative count or batch, is refused. Fails if the table lost the count the
     /// progress note divides by, or let a row count as done before any batch set it.
     @Test func aStartingSetRowCarriesItsDocumentsToMoveAndStartsNotDone() throws {
-        // Arrange
         let file = try Self.searchFile()
 
-        // Act
         let withCount = Self.runs("INSERT INTO move_conversation (room_id, to_move) VALUES ('!a:x', 120)", on: file)
         let withoutCount = Self.runs("INSERT INTO move_conversation (room_id) VALUES ('!b:x')", on: file)
         let negativeCount = Self.runs("INSERT INTO move_conversation (room_id, to_move) VALUES ('!c:x', -1)", on: file)
@@ -62,7 +60,6 @@ struct MoveConversationTableTests {
             + Self.integers("SELECT done FROM move_conversation WHERE room_id = '!a:x'", on: file)
         file.close()
 
-        // Assert
         #expect(withCount)
         #expect(!withoutCount)
         #expect(!negativeCount)
@@ -76,7 +73,6 @@ struct MoveConversationTableTests {
     /// walking as not done. Fails if done could only hold 1 (after a relaunch the store would mirror it too early or
     /// never).
     @Test func doneHoldsTheBatchThatFoundTheEndAcrossARelaunch() throws {
-        // Arrange
         let path = try TestScratch.newFolder(named: "move-relaunch").appending(path: "search.sqlite").path(percentEncoded: false)
         let file = try Self.searchFile(at: path)
         try file.execute(
@@ -85,7 +81,6 @@ struct MoveConversationTableTests {
             INSERT INTO move_conversation (room_id, below_event, to_move, moved) VALUES ('!b:x', 300, 80, 0);
             """)
 
-        // Act
         try file.execute("UPDATE move_conversation SET done = 17, moved = 120 WHERE room_id = '!a:x'")
         file.close()
         let relaunched = try Self.searchFile(at: path)
@@ -93,7 +88,6 @@ struct MoveConversationTableTests {
         let walking = try Self.integers("SELECT count(*) FROM move_conversation WHERE done = 0", on: relaunched)
         relaunched.close()
 
-        // Assert
         #expect(doneBatches == [17])
         #expect(walking == [1])
     }

@@ -35,10 +35,8 @@ struct OwnershipTwinSystemTests {
     /// `OwnershipSystemTests.stoppedOwnerKeepsOwnershipAcrossTwoAwakeHoursOnTheRig`, in process alone: the same
     /// mechanism, 720 more ticks of the app's escalation, which on processes cost 7 s of every run.
     @Test func stoppedOwnerKeepsItsAccountAndIsNeverSignalledInProcessAsInProcesses() async throws {
-        // Arrange
         let scenario = StoppedOwnerScenario(steps: [.awake(.seconds(120)), .asleep(.seconds(7_200))])
 
-        // Act
         let inProcess = try await HostRig.with(named: "twin-stopped-owner") { rig in
             IdleServer.answer(rig.server)
             return try await scenario.run(on: InProcessTwin(rig: rig))
@@ -47,7 +45,6 @@ struct OwnershipTwinSystemTests {
             try await scenario.run(on: ProcessTwin(rig: rig))
         }
 
-        // Assert
         for outcome in [inProcess, processes] {
             #expect(outcome.beforeGenerationOffset == 0, "\(outcome.kind)")
             #expect(outcome.holderBefore == .agent, "\(outcome.kind)")
@@ -70,10 +67,8 @@ struct OwnershipTwinSystemTests {
     /// ownership row stay as they were) and holds no placement of bob's message. Once the agent is continued it yields
     /// as asked, the app owns with the next generation, and the store holds bob's message exactly once.
     @Test func messageWhileTheOwnerIsStoppedIsAppliedOnlyOnceItIsContinuedInProcessAsInProcesses() async throws {
-        // Arrange
         let scenario = MessageWhileStoppedScenario()
 
-        // Act
         let inProcess = try await HostRig.with(named: "twin-message-while-stopped") { rig in
             IdleServer.answer(rig.server)
             return try await scenario.run(on: InProcessTwin(rig: rig))
@@ -82,7 +77,6 @@ struct OwnershipTwinSystemTests {
             try await scenario.run(on: ProcessTwin(rig: rig))
         }
 
-        // Assert
         for outcome in [inProcess, processes] {
             #expect(outcome.unchangedWhileStopped, "\(outcome.kind)")
             #expect(outcome.placedWhileStopped == 0, "\(outcome.kind)")
@@ -98,10 +92,8 @@ struct OwnershipTwinSystemTests {
     /// headless role and sends it `SIGTERM`, the agent's stop path yields (`terminating`) and quits cleanly, and the app
     /// owns with the next generation.
     @Test func ignoredYieldsEndAtTheEscalationInProcessAsInProcesses() async throws {
-        // Arrange
         let scenario = IgnoredYieldsScenario()
 
-        // Act
         let inProcess = try await HostRig.with(named: "twin-ignored-yields") { rig in
             IdleServer.answer(rig.server)
             return try await scenario.run(on: InProcessTwin(rig: rig))
@@ -110,7 +102,6 @@ struct OwnershipTwinSystemTests {
             try await scenario.run(on: ProcessTwin(rig: rig))
         }
 
-        // Assert
         for outcome in [inProcess, processes] {
             #expect(outcome.probesShortOfTheEscalation == ProbeTally(perStep: [0], answers: []), "\(outcome.kind)")
             #expect(!outcome.ownedShortOfTheEscalation, "\(outcome.kind)")
@@ -128,10 +119,8 @@ struct OwnershipTwinSystemTests {
     /// up by exactly one per step, every yield of the agent is the one asked for, and the agent's store holds every
     /// message exactly once at the end.
     @Test func quitAndYieldCycleMovesTheAccountInProcessAsInProcesses() async throws {
-        // Arrange
         let scenario = QuitAndYieldCycleScenario()
 
-        // Act
         let inProcess = try await HostRig.with(named: "twin-cycle") { rig in
             IdleServer.answer(rig.server)
             return try await scenario.run(on: InProcessTwin(rig: rig))
@@ -140,7 +129,6 @@ struct OwnershipTwinSystemTests {
             try await scenario.run(on: ProcessTwin(rig: rig))
         }
 
-        // Assert
         for outcome in [inProcess, processes] {
             #expect(outcome.generationOffsets == [0, 1, 2, 3, 4], "\(outcome.kind)")
             #expect(outcome.agentGenerationOffsets == [0, 2, 4], "\(outcome.kind)")

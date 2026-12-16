@@ -26,7 +26,6 @@ struct CallWiringTests {
     /// An invite the store receives after the intake's start reaches the registry as an incoming call; one stored before
     /// the start does not.
     @Test func intakeHandsAnInviteStoredAfterItsStartToTheRegistry() async throws {
-        // Arrange
         let scene = try AppScene()
         let account = try await scene.signIn()
         let room = try RoomId("!call:fabric.test")
@@ -39,7 +38,6 @@ struct CallWiringTests {
         let updates = await registry.updates()
         let intake = CallIntake(readers: readers, feed: ChangeFeed(), registry: registry, turn: nil, time: scene.time.timeSource, start: start)
 
-        // Act
         let changes = scene.record(updates)
         let running = scene.start("test.intake") { await intake.run() }
         let first = await scene.element(0, of: changes)
@@ -47,7 +45,6 @@ struct CallWiringTests {
         changes.stop()
         let sessions = await registry.sessions()
 
-        // Assert
         #expect(first?.call == CallKey(room: room, call: try CallID("new-call")))
         #expect(sessions.map(\.call.call) == [try CallID("new-call")])
         #expect(Self.isIncoming(sessions.first?.phase))
@@ -56,7 +53,6 @@ struct CallWiringTests {
     /// Leaving this Mac (a quit, a sign-out) is not declining: an invite ringing here that nobody here answered stops
     /// ringing here and sends nothing, so it rings on on the person's other devices, where a reject would have ended it.
     @Test func leavingEndsARingingInviteHereWithoutDecliningIt() async throws {
-        // Arrange
         let scene = try AppScene()
         let account = try await scene.signIn()
         let room = try RoomId("!call:fabric.test")
@@ -75,11 +71,9 @@ struct CallWiringTests {
         changes.stop()
         let ringing = await registry.sessions()
 
-        // Act
         await AccountCalls.endForLeaving(registry)
         let after = await registry.sessions()
 
-        // Assert
         #expect(Self.isIncoming(ringing.first?.phase))
         #expect(after.allSatisfy { $0.phase.activity == .finished })
         #expect(signals.sent.isEmpty, "\(signals.sent.map(\.kind))")
@@ -89,7 +83,6 @@ struct CallWiringTests {
     /// send's row moves to sending and to sent; a send the server refused (`M_FORBIDDEN`) is reported refused, one the
     /// send queue gave up on unanswered.
     @Test func signalsReportTransmitDeliveryAndFailureAsTheSendsProgress() async throws {
-        // Arrange
         let scene = try AppScene()
         let account = try await scene.signIn()
         let room = try RoomId("!call:fabric.test")
@@ -105,7 +98,6 @@ struct CallWiringTests {
             OutgoingCallSignal(call: call, party: try CallPartyID("fabricdev"), kind: .hangup(.iceTimeout)), reporter: progress.reporter(2))
         let sends = try commands.sends()
 
-        // Act
         try await Self.place(sends[0].transaction, phase: 4, event: nil, room: room, scene: scene, account: account.key)
         await signals.check()
         let afterSending = progress.reports(0)
@@ -116,7 +108,6 @@ struct CallWiringTests {
         try await Self.place(sends[2].transaction, phase: 7, event: nil, failure: #"{"failure":"noAnswer"}"#, room: room, scene: scene, account: account.key)
         await signals.check()
 
-        // Assert
         #expect(sends.map(\.lane) == [.call(call.call), .call(call.call), .call(call.call)])
         #expect(sends.map(\.eventType.rawValue) == ["m.call.hangup", "m.call.reject", "m.call.hangup"])
         #expect(commands.lanes == [.serial(.call(room, call.call)), .serial(.call(room, call.call)), .serial(.call(room, call.call))])
@@ -130,7 +121,6 @@ struct CallWiringTests {
     /// A send the trust policy holds for a changed identity is cancelled and reported as held for the identity, at once:
     /// the call cannot wait for the user's decision. A send blocked for another reason is still waited for.
     @Test func sendHeldForAnIdentityIsCancelledAndReported() async throws {
-        // Arrange
         let scene = try AppScene()
         let account = try await scene.signIn()
         let room = try RoomId("!call:fabric.test")
@@ -143,14 +133,12 @@ struct CallWiringTests {
         try await signals.submit(OutgoingCallSignal(call: call, party: try CallPartyID("fabricdev"), kind: .reject), reporter: progress.reporter(1))
         let sends = try commands.sends()
 
-        // Act
         try await Self.place(sends[0].transaction, phase: 6, event: nil, failure: #"{"block":"trustPolicy"}"#, room: room, scene: scene, account: account.key)
         try await Self.place(
             sends[1].transaction, phase: 6, event: nil, failure: #"{"block":"contentTooLarge","bytes":70000}"#, room: room, scene: scene,
             account: account.key)
         await signals.check()
 
-        // Assert
         #expect(progress.reports(0) == [.failed(.identityUnconfirmed)])
         #expect(progress.reports(1).isEmpty)
         #expect(try commands.cancelled() == [sends[0].transaction])
@@ -160,7 +148,6 @@ struct CallWiringTests {
     /// A read of the signals' sends fails at the commit that carried a send's progress, and no further commit comes: a
     /// second later the sender reads again by itself and reports the transmit attempt.
     @Test func signalsReadAgainAfterAFailedRead() async throws {
-        // Arrange
         let scene = try AppScene()
         let account = try await scene.signIn()
         let room = try RoomId("!call:fabric.test")
@@ -178,12 +165,10 @@ struct CallWiringTests {
         let afterFailure = progress.reports(0)
         try await Self.place(sends[0].transaction, phase: 4, event: nil, room: room, scene: scene, account: account.key)
 
-        // Act
         await scene.time.advance(by: .seconds(1))
         let after = progress.reports(0)
         running.cancel()
 
-        // Assert
         #expect(afterFailure.isEmpty)
         #expect(after == [.transmitAttempted])
     }
@@ -191,7 +176,6 @@ struct CallWiringTests {
     /// Room › Start Voice Call is offered in a room of the account's user and one other, not in a room of three; it
     /// places a voice call to the other user, whose invite is sent on the call's lane and whose window opens.
     @Test func startVoiceCallIsOfferedInAOneToOneRoomAndPlacesTheCall() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, crowdedIn: [1])
         open.session.open(open.rooms[1], origin: .keyboard)
         await open.scene.settle { open.session.callPeer == .known(open.rooms[1], .notOneToOne) && open.window.conversation != .none }
@@ -200,7 +184,6 @@ struct CallWiringTests {
         await open.scene.settle { open.session.callPeer == .known(open.rooms[0], .user(AppScene.alice)) && open.window.conversation != .none }
         let offered = open.window.canPerform(.startVoiceCall)
 
-        // Act
         open.window.perform(.startVoiceCall)
         try await open.scene.waitForIntent("sync.sendRoomEvent", of: open.account.key, feed: open.session.surface.feed)
         await open.scene.settle { open.session.calls.live[open.rooms[0]] != nil }
@@ -210,7 +193,6 @@ struct CallWiringTests {
         let plans = open.scene.callMedia.engine.plans
         await open.close()
 
-        // Assert
         #expect(offeredInCrowdedRoom == false)
         #expect(offered)
         #expect(windowOffered)
@@ -223,13 +205,11 @@ struct CallWiringTests {
     /// A notification's Answer action for an invite that arrived before the app started answers it: the invite is read
     /// from the store while its call is only invited, the registry answers with the microphone and the answer is sent.
     @Test func answerActionAnswersAnInviteTheStoreHolds() async throws {
-        // Arrange
         let invite = try RoomId("!room0:fabric.test")
         let open = try await OpenWindow.launch(
             rooms: 1, extra: [.callInvite("$invite:fabric.test", call: "stored-call", in: invite, at: 1_700_000_100_000)])
         let call = try CallID("stored-call")
 
-        // Act
         open.window.navigate(to: .call(open.account.key, invite, call, .answer))
         await open.scene.settle { !open.scene.callMedia.engine.prepared.isEmpty }
         try await open.scene.waitForIntent("sync.sendRoomEvent", of: open.account.key, feed: open.session.surface.feed)
@@ -237,7 +217,6 @@ struct CallWiringTests {
         let plans = open.scene.callMedia.engine.plans
         await open.close()
 
-        // Assert
         #expect(shown == invite)
         #expect(plans == [CapturePlan(audio: .microphone, video: .none)])
         #expect(open.scene.milestones.milestones.contains(.callPhase(room: invite, phase: .answering)))

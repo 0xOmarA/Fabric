@@ -26,7 +26,6 @@ struct JobClockTests {
     /// it at its deadline, and the deadlines job commits the end then, beginning exactly that far into the sleep on the
     /// injected clock (the system clock behind it has hardly moved). Before the sleep nothing of the job is committed.
     @Test func ringEndCommittedDuringAMachineSleepBeginsAtItsDeadlineOnTheInjectedClock() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         fixture.homeserver.set(ServerInstant(milliseconds: 1_700_000_000_000))
         try await fixture.createRoom(Self.room, members: [Self.bob])
@@ -42,13 +41,11 @@ struct JobClockTests {
         let before = fixture.jobs.beginnings(of: NotificationLedger.deadlinesJob).count
         let start = fixture.time.timeSource.continuousNow
 
-        // Act
         await fixture.time.sleepMachine(for: .seconds(3_600))
         let beginnings = fixture.jobs.beginnings(of: NotificationLedger.deadlinesJob).map { start.duration(to: $0) }
         running.cancel()
         await running.value
 
-        // Assert
         #expect(ringEnd.after > .zero && ringEnd.after < .seconds(3_600))
         #expect(before == 0)
         #expect(beginnings == [ringEnd.after])
@@ -58,7 +55,6 @@ struct JobClockTests {
     /// A ring a previous owner left open, whose end passed while the machine slept an hour, is ended by the new owner's
     /// ring resumption at its first final segment, in a commit that begins at the moved instant of the injected clock.
     @Test func ringResumedAfterAnHourOfMachineSleepCommitsItsEndAtTheMovedInstant() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         fixture.homeserver.set(ServerInstant(milliseconds: 1_700_000_000_000))
         try await fixture.createRoom(Self.room, members: [Self.bob])
@@ -73,14 +69,12 @@ struct JobClockTests {
         await fixture.time.sleepMachine(for: .seconds(3_600))
         let beforeTheSegment = fixture.jobs.beginnings(of: NotificationLedger.deadlinesJob).count
 
-        // Act
         try await fixture.sync(Self.room, [.text("$m1", from: Self.bob, "are you there")])
         await fixture.time.settle()
         let beginnings = fixture.jobs.beginnings(of: NotificationLedger.deadlinesJob).map { start.duration(to: $0) }
         running.cancel()
         await running.value
 
-        // Assert
         #expect(beforeTheSegment == 0)
         #expect(beginnings == [.seconds(3_600)])
         await fixture.release()
@@ -88,7 +82,6 @@ struct JobClockTests {
 
     /// A dismissal the reconciler learns after an hour of machine sleep is recorded at the moved instant.
     @Test func reconcilerRecordBeginsAtTheInjectedClocksInstant() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.bob])
         try await fixture.sync(Self.room, [.text("$m1", from: Self.bob, "first")])
@@ -97,10 +90,8 @@ struct JobClockTests {
         let start = fixture.time.timeSource.continuousNow
         await fixture.time.sleepMachine(for: .seconds(3_600))
 
-        // Act
         let outcome = try await fixture.reconciler.pass()
 
-        // Assert
         #expect(outcome.plan?.dismissals.count == 1)
         #expect(fixture.jobs.beginnings(of: PresentationReconciler.job).map { start.duration(to: $0) } == [.seconds(3_600)])
         await fixture.release()

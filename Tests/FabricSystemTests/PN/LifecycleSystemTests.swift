@@ -30,7 +30,6 @@ struct LifecycleSystemTests {
     /// the proof that `flock` on one root excludes in-process members as it excludes processes.
     @Test func secondAppCopyIsRefusedAndTheAccountKeepsOneLongPollAtATime() async throws {
         try await ProcessRig.with { rig in
-            // Arrange
             let bob = try await rig.tenant.registerUser(prefix: "bob")
             let alice = try await rig.tenant.registerUser(prefix: "alice")
             let room = try await rig.room(createdBy: bob, joining: [alice])
@@ -40,7 +39,6 @@ struct LifecycleSystemTests {
             _ = try await app.waitForOwning(account.key)
             try await rig.settle()
 
-            // Act
             let secondCopy = try await rig.start(expectingRefusal: .app)
             var sent: [EventId] = []
             for index in 0..<3 {
@@ -53,7 +51,6 @@ struct LifecycleSystemTests {
             let agentSyncs = try await agent.listener.counters().syncs.filter { $0.token == alice.accessToken }
             let placed = try await app.eventStates(sent, account: account.key)
 
-            // Assert
             #expect(secondCopy == .refused(reasons: ["roleLockHeld"], exit: .exited(EX_SOFTWARE)))
             #expect(appSyncs?.maxInFlight == 1)
             #expect((appSyncs?.total ?? 0) > 3)
@@ -69,7 +66,6 @@ struct LifecycleSystemTests {
     /// sessions, and kept one long poll of the account at a time, the agent none.
     @Test func hundredRoomKeysOverToDeviceOpenEachMegolmSessionsMessageOnceOnTheRig() async throws {
         try await HostRig.with(named: "s33-keys", timelineLimit: 250) { rig in
-            // Arrange
             IdleServer.answer(rig.server)
             let agent = try await rig.launch(.agent)
             try await rig.time.settle()
@@ -80,7 +76,6 @@ struct LifecycleSystemTests {
             let syncs = RequestPattern(.get, "/_matrix/client/v3/sync", caller: .only(.bearer(catchUp.account.user.accessToken)))
             let sessionsBefore = try await app.probe("megolmSessions", account: catchUp.account.key).member("sessions").elements().count
 
-            // Act
             rig.model.holdSyncs(of: catchUp.account.user)
             var events: [EventId] = []
             for text in texts {
@@ -93,7 +88,6 @@ struct LifecycleSystemTests {
             let sessions = try await app.probe("megolmSessions", account: catchUp.account.key).member("sessions").elements().count
             let sent = await catchUp.bob.counts
 
-            // Assert
             #expect(sent.megolmSessionsCreated == 100)
             #expect(sent.roomKeysSent == 100)
             #expect(states.map(\.body) == texts)
@@ -119,7 +113,6 @@ struct LifecycleSystemTests {
     @Test(arguments: LogoutCase.allCases)
     func logoutRemovesEveryNotificationOfTheAccount(logout: LogoutCase) async throws {
         try await HostRig.with(named: "s41-\(logout.rawValue)") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
             let room = try await catchUp.pairRooms(1)[0]
             let texts = ["one-s41", "two-s41", "three-s41"]
@@ -129,10 +122,8 @@ struct LifecycleSystemTests {
             try await catchUp.settlePresented()
             let posted = try rig.center.eventAdds(byText: texts)
 
-            // Act
             let outcome = try await logout.run(catchUp, room: room, posted: posted)
 
-            // Assert
             #expect(posted.count == 3)
             #expect(outcome.reachedWithoutNetwork)
             #expect(outcome.deliveredAfter == logout.expectedDelivered)
@@ -152,7 +143,6 @@ struct LifecycleSystemTests {
     /// still ending (PN-S41's soft logout, whose restarts ended `.bounded` on a loaded machine).
     @Test func anAgentStoppedWhileItsTeardownStillWritesQuitsBeforeItsBound() async throws {
         try await HostRig.with(named: "stop-mid-teardown") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
             let agent = catchUp.owner
             try await catchUp.settlePresented()
@@ -164,7 +154,6 @@ struct LifecycleSystemTests {
             let held = CrashPause(listedAs: Self.heldCommit)
             agent.scope.arm(CrashScopeRule(name: statusCommit, match: .occurrence(reached + 1), action: .pause(held)))
 
-            // Act
             agent.signalTerminate()
             _ = await held.arrival()
             await Self.untilTheStopBoundIsArmed(on: agent)
@@ -178,7 +167,6 @@ struct LifecycleSystemTests {
                 rig.server.stopAnswering(pattern)
             }
 
-            // Assert
             #expect(end == .quit)
         }
     }
@@ -203,7 +191,6 @@ struct LifecycleSystemTests {
     /// no member owns it.
     @Test func prefixSweepCleansADeletedStoreAndNeverAnUnknownStage() async throws {
         try await HostRig.with(named: "s41-sweep") { rig in
-            // Arrange
             IdleServer.answer(rig.server)
             let agent = try await rig.launch(.agent)
             let deleted = try await RigPairedAccount.make("deletedstore", through: agent, in: rig)
@@ -217,7 +204,6 @@ struct LifecycleSystemTests {
             try FileManager.default.removeItem(at: RigFiles.directory(of: deleted.account.key, in: rig))
             try RegistryRows.setStage(RegistryRows.newerBuildStage, of: newer.account.key, registry: RigFiles.registry(of: rig))
 
-            // Act
             let retiring = try await rig.launch(.agent)
             try await rig.time.settle()
             let deletedStage = try await retiring.registryStage(of: deleted.account.key)
@@ -229,7 +215,6 @@ struct LifecycleSystemTests {
             let deletedDelivered = state.delivered.withIdentifierPrefix(NotificationIdentifier.accountPrefix(deleted.account.key))
             let newerDelivered = state.delivered.withIdentifierPrefix(NotificationIdentifier.accountPrefix(newer.account.key))
 
-            // Assert
             #expect(posted.count == 2)
             #expect(deletedStage?.hasPrefix("retired") == true)
             #expect(newerIdentifiers.count == 1)
@@ -249,7 +234,6 @@ struct LifecycleSystemTests {
     @Test
     func backgroundDeliveryOffLeavesNoSyncingAgent() async throws {
         try await HostRig.with(named: "s56-background") { rig in
-            // Arrange
             IdleServer.answer(rig.server)
             let agent = try await rig.launch(.agent)
             let catchUp = try await CatchUpRig.make(in: rig, signingInThrough: agent)
@@ -262,7 +246,6 @@ struct LifecycleSystemTests {
             _ = try await app.waitForOwning(key)
             try await catchUp.settlePresented()
 
-            // Act
             try await app.command("notificationSettings", ["agentAccess": "off"])
             try await app.command("notificationSettings", ["account": .string(key.rawValue), "backgroundDelivery": "off"])
             try await catchUp.elsewhere.receipt(event, in: room)
@@ -279,7 +262,6 @@ struct LifecycleSystemTests {
             try await again.quit()
             _ = try await byHand.waitForOwning(key)
 
-            // Assert
             #expect(try rig.center.removers(of: posted) == ["app"])
             #expect(!deliveredAfterRead)
             #expect(dormant == 1)
@@ -299,7 +281,6 @@ struct LifecycleSystemTests {
     @Test(arguments: ResponsePlace.allCases)
     func notificationResponseIsHandledWhicheverRoleReceivesIt(place: ResponsePlace) async throws {
         try await HostRig.with(named: "s57-\(place.rawValue)") { rig in
-            // Arrange
             let hosts = try await place.start(rig)
             let catchUp = hosts.catchUp
             let room = try await catchUp.pairRooms(1)[0]
@@ -311,7 +292,6 @@ struct LifecycleSystemTests {
             let posted = try rig.center.eventAdds(byText: ["click-s57", "reply-s57", "read-s57"])
             let ring = try #require(try rig.center.adds(of: .ring).first)
 
-            // Act
             let outcomes = ResponseOutcomes(
                 click: try await hosts.receiver.respond(to: try #require(posted["click-s57"]?.first), action: "defaultClick"),
                 reply: try await hosts.receiver.respond(to: try #require(posted["reply-s57"]?.first), action: "reply", text: "answer-s57"),
@@ -325,7 +305,6 @@ struct LifecycleSystemTests {
             let publicReceipt = try await catchUp.elsewhere.ownReceipt(in: room)
             let activations = hosts.receiver.events(named: place.activationEvent).count
 
-            // Assert
             #expect(outcomes.click.hasPrefix("activated("))
             #expect(rejects.count == 1)
             #expect(rejects.first?.sender == catchUp.account.user.userId.rawValue)
@@ -343,7 +322,6 @@ struct LifecycleSystemTests {
     /// never owned.
     @Test func inboxCommandOfTheStandbyAgentIsSentOnceByTheOwningAppOnTheRig() async throws {
         try await HostRig.with(named: "standby-inbox") { rig in
-            // Arrange
             IdleServer.answer(rig.server)
             let twin = InProcessTwin(rig: rig)
             let bob = try rig.model.registerUser("bob")
@@ -356,14 +334,12 @@ struct LifecycleSystemTests {
             let agent = try await rig.launch(.agent)
             try await rig.time.settle()
 
-            // Act
             let sent = try await agent.submitSend("from the standby agent", to: room, account: account.key)
             try await rig.time.settle()
             let atServer = rig.serverMessages(in: room).filter { $0.content.field("body")?.textValue == "from the standby agent" }
             let transactions = Set(rig.server.messageTransactions(of: alice))
             let stored = try await app.timeline(of: room, account: account.key).filter { entry in atServer.contains { $0.eventId == entry.event } }
 
-            // Assert
             #expect(atServer.count == 1)
             #expect(transactions == [sent.transaction])
             #expect(stored.map(\.event) == atServer.map(\.eventId))
@@ -378,13 +354,11 @@ struct LifecycleSystemTests {
     /// hang-up, with the app's party: the agent's own pass over calls no window owns leaves this call to the queued one.
     @Test func callHangUpTheQuittingAppLeftInTheInboxIsSentOnceByTheAgent() async throws {
         try await HostRig.with(named: "quit-hangup") { rig in
-            // Arrange
             let (app, agent, account, room, alice) = try await Self.placedCall("quit-call", on: rig)
             let hangUp = Self.callEvent("m.call.hangup", in: room, call: "quit-call", content: [
                 "call_id": "quit-call", "version": "1", "party_id": "alice-party", "reason": "user_hangup",
             ])
 
-            // Act
             rig.signals.pause(app.identity.pid)
             _ = try await agent.command("submit", ["account": .string(account.rawValue), "event": hangUp])
             _ = try await app.quit()
@@ -393,7 +367,6 @@ struct LifecycleSystemTests {
             try await rig.time.settle()
             let hangUps = rig.model.timeline(of: room).filter { $0.type == "m.call.hangup" }
 
-            // Assert
             #expect(hangUps.map(\.callID) == ["quit-call"])
             #expect(hangUps.map(\.sender) == [alice.userId.rawValue])
             #expect(agent.ownership(of: account).contains { $0.state == "owning" })
@@ -406,16 +379,13 @@ struct LifecycleSystemTests {
     /// the app's party and `user_hangup`, so the other side's ring ends.
     @Test func theAgentHangsUpACallThisMacPlacedThatNoWindowOwns() async throws {
         try await HostRig.with(named: "orphan-call") { rig in
-            // Arrange
             let (app, agent, account, room, alice) = try await Self.placedCall("orphan-call", on: rig)
 
-            // Act
             _ = try await app.quit()
             _ = try await agent.waitForOwning(account)
             try await rig.time.settle()
             let hangUps = rig.model.timeline(of: room).filter { $0.type == "m.call.hangup" }
 
-            // Assert
             #expect(hangUps.map(\.callID) == ["orphan-call"])
             #expect(hangUps.map(\.sender) == [alice.userId.rawValue])
             #expect(hangUps.map { $0.content.field("party_id")?.textValue } == ["alice-party"])
@@ -429,7 +399,6 @@ struct LifecycleSystemTests {
     /// with the party of this Mac's answer.
     @Test func theAgentHangsUpACallThisMacAnsweredThatNoWindowOwns() async throws {
         try await HostRig.with(named: "orphan-answer") { rig in
-            // Arrange
             let (app, agent, account, room, alice, bob) = try await Self.appAndAgent(on: rig)
             _ = try await RigClient(server: rig.server, account: bob).call(
                 .put, "rooms/\(RigPath.segment(room.rawValue))/send/m.call.invite/bob-invite",
@@ -440,13 +409,11 @@ struct LifecycleSystemTests {
             try await rig.time.settle()
             let answered = rig.model.timeline(of: room).filter { $0.type == "m.call.answer" }.map(\.sender)
 
-            // Act
             _ = try await app.quit()
             _ = try await agent.waitForOwning(account)
             try await rig.time.settle()
             let hangUps = rig.model.timeline(of: room).filter { $0.type == "m.call.hangup" }
 
-            // Assert
             #expect(answered == [alice.userId.rawValue])
             #expect(hangUps.map(\.callID) == ["answered-call"])
             #expect(hangUps.map(\.sender) == [alice.userId.rawValue])
@@ -505,7 +472,6 @@ struct LifecycleSystemTests {
     /// wake and find the agent's work after it.
     @Test func agentStandingByNeverOwnsTheAccountTheQuittingAppSignedOutAndTheWipeCompletesOnTheRig() async throws {
         try await HostRig.with(named: "c66-standby") { rig in
-            // Arrange
             IdleServer.answer(rig.server)
             let twin = InProcessTwin(rig: rig)
             let bob = try rig.model.registerUser("bob")
@@ -522,7 +488,6 @@ struct LifecycleSystemTests {
             let postedBefore = try rig.center.isDelivered(containing: "before-logout-c66")
             let directory = rig.root.appending(path: "accounts/\(account.key.rawValue)", directoryHint: .isDirectory)
 
-            // Act
             rig.signals.pause(agent.identity.pid)
             try await app.command("logout", ["account": .string(account.key.rawValue)])
             try await app.quit()
@@ -537,7 +502,6 @@ struct LifecycleSystemTests {
                 $0.request.identifier.rawValue.hasPrefix(NotificationIdentifier.accountPrefix(account.key))
             }
 
-            // Assert
             #expect(postedBefore)
             #expect(!agentOwned)
             #expect(!directoryLeft)

@@ -12,7 +12,6 @@ struct SyncEngineActivityTests {
     /// Two responses of one room each are applied, one unit each, and the request after them parks: the log is exactly
     /// a free poll, a held unit, a free poll, a held unit and the free poll that parked, each hold begun and ended.
     @Test func everyAppliedResponseIsHeldAndNoRequestWaitIs() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         let room = "!nap:example.org"
         let me = LocalEngine.me.rawValue
@@ -28,10 +27,8 @@ struct SyncEngineActivityTests {
             crypto: local.crypto, verification: local.verification, kinds: local.kinds, user: LocalEngine.me, role: .agent, time: local.time.timeSource,
             observer: LoggedSyncObserver(log: log), jitter: .none, activity: LoggedActivity(log: log))
 
-        // Act
         let reason = try await local.start(parts).stop(whenParkedFrom: "s2")
 
-        // Assert
         let held: [ActivityEntry] = [.began(.syncBatch), .segment, .ended(.syncBatch)]
         #expect(log.entries == [.polling] + held + [.polling] + held + [.polling])
         #expect(log.split.open == 0)

@@ -20,17 +20,14 @@ struct NoticeBodyInkTests {
     /// The initial paint and the repaint of the very same prepared rows both use the effective appearance.
     @Test(arguments: [DesignAppearance.light, .dark])
     func noticeDrawsItsInkAndKeepsInlineStyles(_ first: DesignAppearance) throws {
-        // Arrange
         let second: DesignAppearance = first == .light ? .dark : .light
         let fixture = try Self.rows(in: first)
         let theme = Self.alternateTheme
 
-        // Act
         let initial = try fixture.render(in: first, theme: .aubergine)
         let switched = try fixture.render(in: second, theme: .aubergine)
         let recoloured = try fixture.render(in: second, theme: theme)
 
-        // Assert
         for (image, appearance, palette) in [(initial, first, FabricTheme.aubergine), (switched, second, .aubergine), (recoloured, second, theme)] {
             for word in Self.plain {
                 try image.notice.expectInk(.metaText, on: word, in: appearance, theme: palette)
@@ -53,21 +50,18 @@ struct NoticeBodyInkTests {
 
     /// A local notice keeps the notice ink when the server acknowledges it, before the event arrives in sync.
     @Test func noticeEchoKeepsItsInkWhenSent() throws {
-        // Arrange
         let transaction = try TransactionId("notice-send")
         let event = try EventId("$notice-sent")
         let initial = OutgoingEchoItem(transaction: transaction, kind: .message, body: UserText("QUEUED"), phase: .sending, queue: .waiting, style: .notice)
         let layout = TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), style: .transcript(textSize: .standard, appearance: .light))
         let key = TimelineKey(account: ListsStore.account, room: try RoomId("!notices:example.org"), thread: .main)
 
-        // Act
         let images = try [initial, initial.placed(as: event)].map { echo in
             let item = TimelineItem(id: .item(.outgoing(transaction)), content: .outgoing(echo))
             let row = try Self.row(item, layout: layout, key: key)
             return try FabricTheme.$bound.withValue(.aubergine) { try row.render(in: .light) }
         }
 
-        // Assert
         for image in images {
             try image.expectInk(.metaText, on: "QUEUED", in: .light, theme: .aubergine)
         }
@@ -76,7 +70,6 @@ struct NoticeBodyInkTests {
     /// A notice found only on the server is drawn by the conversation's row as a notice, as a held one is. Mistake: the
     /// record's row made as an ordinary message.
     @Test func searchRecordRowKeepsTheNoticeStyle() throws {
-        // Arrange
         let calendar = Calendar(identifier: .gregorian)
         let locale = Locale(identifier: "en_US")
         let formatter = TimeFormatter(calendar: calendar, locale: locale)
@@ -87,10 +80,8 @@ struct NoticeBodyInkTests {
         let result = SearchMessageResult(
             record: record, score: 1, matches: [], senderName: "Sender", context: .room(name: "Builds", mark: .privateRoom), bodyStyle: .notice)
 
-        // Act
         let item = result.recordRow(time: "Nov 14th at 10:13 PM", formatter: formatter)
 
-        // Assert
         guard case .message(let message) = item.content else {
             Issue.record("Expected a message row: \(item.content)")
             return

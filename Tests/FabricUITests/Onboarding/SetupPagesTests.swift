@@ -58,13 +58,10 @@ struct SetupPagesTests {
     /// them, Create Account… with its lead-in, and the two uncommon ways in together in the "Other Sign-In Options"
     /// pull-down; Back leads the footer and Continue, which signs in with the password, trails it.
     @Test func methodPageKeepsOneOrderOfSecondaryActions() {
-        // Arrange
         let options = Self.everyMethod()
 
-        // Act
         let page = SetupPages.page(for: .choosing(options, nil), context: Self.named)
 
-        // Assert
         #expect(
             Self.kinds(page) == [
                 "method:GitHub", "method:GitLab", "or", "field:account", "field:password", "trailing:Forgot password?", "create:Create Account…",
@@ -79,17 +76,14 @@ struct SetupPagesTests {
     /// has neither fields, divider nor Continue, and a lone uncommon way in (sign-in codes on a v1.1 server, which offers
     /// no guests) is one link in the pull-down's place.
     @Test func methodPageDrawsTheDividerOnlyBetweenThePasswordAndBrowserButtons() {
-        // Arrange
         let flows = LoginFlows(flows: [
             LoginFlow(type: .sso, identityProviders: [IdentityProvider(id: "github", name: UserText("GitHub"))]), LoginFlow(type: .token, getLoginToken: true),
         ])
         let options = SignInOptions(
             HomeserverProfile(baseURL: AuthFixtures.homeserver, identityServer: .none, versions: SupportedVersions(versions: ["v1.1"]), auth: .legacy(flows)))
 
-        // Act
         let page = SetupPages.page(for: .choosing(options, nil), context: Self.named)
 
-        // Assert
         #expect(Self.kinds(page) == ["method:GitHub", "option:Use a Sign-In Code…"])
         #expect(page.footer.trailing == nil)
     }
@@ -98,14 +92,11 @@ struct SetupPagesTests {
     /// prominent "Continue with" button, with no password or account field, no Forgot Password?, no provider buttons, no
     /// uncommon ways in, and no Continue in the footer.
     @Test func methodPageHonoursOAuthAwarePreferred() throws {
-        // Arrange
         let options = SignInOptions(try AuthFixtures.matrixOrgProfile())
         let context = SetupContext(serverName: "matrix.org")
 
-        // Act
         let page = SetupPages.page(for: .choosing(options, nil), context: context)
 
-        // Assert
         #expect(page.methods.first?.title == "Continue with matrix.org")
         #expect(page.methods.first?.style == .prominent)
         #expect(page.methods.first?.action == .continueWithOAuth)
@@ -119,19 +110,16 @@ struct SetupPagesTests {
     /// "of 2" with both, none with one page (no other devices and recovery, or a guest), and never on Done; Verify This
     /// Mac offers the recovery key only when the account has recovery.
     @Test func firstRunKickerCountsOnlyItsPages() {
-        // Arrange
         let full = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: true, hasRecovery: false)
         let recovered = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: true, hasRecovery: true)
         let single = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: false, hasRecovery: true)
         let guest = FirstRunPlan(user: "@p77w6be7nt:example.org", hasIdentityWithOtherDevices: true, hasRecovery: false, isGuest: true)
 
-        // Act
         let fullKickers = full.steps.map { full.page($0).kicker }
         let recoveredKickers = recovered.steps.map { recovered.page($0).kicker }
         let singleKickers = single.steps.map { single.page($0).kicker }
         let guestSteps = guest.steps
 
-        // Assert
         #expect(fullKickers == ["Step 1 of 4", "Step 2 of 4", "Step 3 of 4", "Step 4 of 4", nil])
         #expect(recoveredKickers == ["Step 1 of 3", "Step 2 of 3", "Step 3 of 3", nil])
         #expect(singleKickers == ["Step 1 of 2", "Step 2 of 2", nil])
@@ -144,7 +132,6 @@ struct SetupPagesTests {
     /// the refused sign-in code, an empty user name or password, the unmet password parts, the server's weak-password
     /// sentence and the passwords that differ; every server, network and limit notice is a grey weather line.
     @Test func inputErrorsOnlyForWhatWasTyped() throws {
-        // Arrange
         let options = Self.everyMethod()
         var code = Self.named
         code.route = .signInCode
@@ -163,13 +150,11 @@ struct SetupPagesTests {
             .failed(.internalFault),
         ]
 
-        // Act
         let methods = notices.filter { SetupPages.page(for: .choosing(options, $0), context: Self.named).marksInputError }
         let codes = notices.filter { SetupPages.page(for: .choosing(options, $0), context: code).marksInputError }
         let guests = notices.filter { SetupPages.page(for: .choosing(options, $0), context: guest).marksInputError }
         let accounts = problems.filter { SetupPages.createAccountPage(server: server, problem: $0, busy: false, context: Self.named).marksInputError }
 
-        // Assert
         #expect(methods == [.wrongCredentials, .wrongCredentialsForNumber(UserNameHint(entry: "12345", serverName: "example.org"))])
         #expect(codes == [.signInCodeRejected])
         #expect(guests.isEmpty)
@@ -184,13 +169,11 @@ struct SetupPagesTests {
     /// the column's width and 44 pt tall, 20 pt under the password's Forgot password?, and Back centred at the column's
     /// foot; a page taller than its space scrolls.
     @Test func setupWindowGeometry() throws {
-        // Arrange
         let page = SetupPages.page(for: .choosing(Self.everyMethod(), nil), context: Self.named)
         let many = (0..<14).map { IdentityProvider(id: "idp\($0)", name: UserText("Provider \($0)")) }
         let tall = SetupPages.page(
             for: .choosing(SignInOptions(AuthFixtures.legacyProfile([LoginFlow(type: .sso, identityProviders: many)])), nil), context: Self.named)
 
-        // Act
         let controller = SetupWindowController(page: page, appIcon: nil, options: .fixed(.standard))
         let window = try #require(controller.window)
         let view = controller.pageView
@@ -210,7 +193,6 @@ struct SetupPagesTests {
         let tallController = SetupWindowController(page: tall, appIcon: nil, options: .fixed(.standard))
         tallController.pageView.layoutSubtreeIfNeeded()
 
-        // Assert
         #expect(view.frame.size == NSSize(width: 1280, height: 800))
         #expect(!window.styleMask.contains(.resizable) && window.styleMask.contains(.fullSizeContentView))
         #expect(window.titlebarAppearsTransparent && window.titleVisibility == .hidden)
@@ -236,7 +218,6 @@ struct SetupPagesTests {
     /// under a refusal of what was typed into it, Slack's error edge `inputErrorEdge` (#CE365C) with a halo of it at 52
     /// percent (#E598AB on white, `states/030`).
     @Test func fieldBoxDrawsEachLookInItsColour() throws {
-        // Arrange
         let options = SignInOptions(AuthFixtures.legacyProfile([LoginFlow(type: .password)]))
         let typed = SetupContext(serverName: "example.org", values: [.server: "example.org", .account: "noor", .password: "secret"])
         let refused = SetupPages.page(for: .choosing(options, .wrongCredentials), context: typed)
@@ -245,7 +226,6 @@ struct SetupPagesTests {
         window.appearance = NSAppearance(named: .aqua)
         let account = try #require(view.field(.account))
 
-        // Act
         window.makeFirstResponder(account)
         let password = try #require(view.box(of: .password))
         let edited = try #require(view.box(of: .account))
@@ -255,7 +235,6 @@ struct SetupPagesTests {
         window.makeFirstResponder(nil)
         let rest = (look: edited.look, edge: edited.edgeColour, halo: edited.haloColour)
 
-        // Assert
         let light = DesignAppearance.light
         let error = FabricColor.resolved(.inputErrorEdge, in: light).color
         let link = FabricColor.resolved(.link, in: light).color
@@ -280,7 +259,6 @@ struct SetupPagesTests {
     /// `inputError` (#B02B46 in light), its ink 17 pt in from the box's leading edge, with the outline triangle in the
     /// same colour before it, its ink (the glyph's whole frame) 1.5 pt in.
     @Test func refusalIsSlacksFieldErrorLine() throws {
-        // Arrange
         let options = SignInOptions(AuthFixtures.legacyProfile([LoginFlow(type: .password)]))
         let typed = SetupContext(serverName: "example.org", values: [.server: "example.org", .account: "noor", .password: "secret"])
         let refused = SetupPages.page(for: .choosing(options, .wrongCredentials), context: typed)
@@ -288,7 +266,6 @@ struct SetupPagesTests {
         let window = SetupFlowHarness.window(showing: view)
         window.appearance = NSAppearance(named: .aqua)
 
-        // Act
         view.layoutSubtreeIfNeeded()
         let box = try #require(view.box(of: .password)).boxFrame
         let sentence = try #require(refused.notice?.sentence)
@@ -301,7 +278,6 @@ struct SetupPagesTests {
         NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance { lightInk = ink?.cgColor }
         let glyph = view.column.convert(triangle.frame, from: notice)
 
-        // Assert
         #expect(font.pointSize == 13 && font.familyName == "Lato", "\(font)")
         #expect(Self.near(Self.hex(lightInk), 0xB02B46), "\(String(describing: ink))")
         #expect(abs(labelFrame.minX + label.textInset - (box.minX + 17)) <= 0.5, "the sentence starts \(labelFrame.minX + label.textInset - box.minX) pt in")
@@ -313,7 +289,6 @@ struct SetupPagesTests {
     /// The Create Account user name's suffix is Slack's (`states/004`): drawn in Bold straight after the placeholder
     /// while the field is empty, and straight after what was typed once the user types, so it moves with the text.
     @Test func userNameSuffixFollowsWhatWasTyped() throws {
-        // Arrange
         let page = SetupPages.createAccountPage(server: SetupServer(name: "example.org"), problem: nil, busy: false, context: Self.named)
         let view = SetupPageView(page: page, appIcon: nil, options: .fixed(.standard))
         let window = SetupFlowHarness.window(showing: view)
@@ -322,7 +297,6 @@ struct SetupPagesTests {
         let inset = SetupFieldBox.fieldTextInset(field)
         let font = try #require(field.font)
 
-        // Act
         view.layoutSubtreeIfNeeded()
         let empty = try #require(box.suffixLabel)
         let emptyInk = empty.frame.minX + empty.textInset
@@ -333,7 +307,6 @@ struct SetupPagesTests {
         let textEnd = field.frame.minX + inset + NSAttributedString(string: "noor", attributes: [.font: font]).size().width
         let suffixFont = empty.attributedStringValue.displayRuns.first?.font
 
-        // Assert
         #expect(empty.stringValue == ":example.org")
         #expect(abs(emptyInk - placeholderEnd) <= 1, "the suffix starts \(emptyInk), the placeholder ends \(placeholderEnd)")
         #expect(abs(typedInk - textEnd) <= 1, "the suffix starts \(typedInk), the typed text ends \(textEnd)")
@@ -346,7 +319,6 @@ struct SetupPagesTests {
     /// column's width with the field's edge, holding a borderless pop-up with no arrows of its own whose title starts where
     /// a field's text does, and Slack's chevron at the box's trailing end.
     @Test func regionPopUpIsSlacksSelect() throws {
-        // Arrange
         var context = Self.named
         context.values[.account] = "07700 900123"
         context.region = PhoneRegion(code: "GB")
@@ -355,7 +327,6 @@ struct SetupPagesTests {
         let window = SetupFlowHarness.window(showing: view)
         window.appearance = NSAppearance(named: .aqua)
 
-        // Act
         view.layoutSubtreeIfNeeded()
         let select = try #require(view.column.subviews.lazy.compactMap { $0 as? SetupSelectBox }.first)
         let account = try #require(view.box(of: .account))
@@ -363,7 +334,6 @@ struct SetupPagesTests {
         let popUp = select.popUp
         let titleStart = select.convert(popUp.frame, to: view.column).minX + SetupSelectCell.titleInset
 
-        // Assert
         #expect(select.boxFrame.size == CGSize(width: 400, height: 46) && select.boxFrame.minX == account.boxFrame.minX, "\(select.boxFrame)")
         #expect(!popUp.isBordered && (popUp.cell as? NSPopUpButtonCell)?.arrowPosition == .noArrow)
         #expect(popUp.titleOfSelectedItem == Locale.current.localizedString(forRegionCode: "GB"))
@@ -376,7 +346,6 @@ struct SetupPagesTests {
     /// "Sign out of your other devices" is Slack's checkbox (`states/030`): its title in 15 pt Lato beside a 13 pt
     /// square, the square centred on the title's capitals, ticked while on; clicking it asks for the toggle.
     @Test func signOutOthersIsSlacksCheckbox() throws {
-        // Arrange
         let hosts = ValidationHosts(homeserver: try HomeserverURL(validating: "https://example.org"), identityServer: nil, issuer: nil)
         let session = PasswordResetSession(
             contact: .email("noor@example.org"), validation: ThreePidValidation(sid: "sid", clientSecret: "secret", submitURL: nil), hosts: hosts,
@@ -388,14 +357,12 @@ struct SetupPagesTests {
         var actions: [SetupAction] = []
         view.onAction = { actions.append($0) }
 
-        // Act
         view.layoutSubtreeIfNeeded()
         let box = try #require(view.column.subviews.lazy.compactMap { $0 as? SetupCheckboxButton }.first)
         let font = try #require(box.attributedTitle.displayRuns.first?.font)
         let capsMiddle = box.baseline - font.capHeight / 2
         box.performClick(nil)
 
-        // Assert
         #expect(box.title == SetupCopy.signOutOthers)
         #expect(font.familyName == "Lato" && font.pointSize == 15, "\(font)")
         #expect(box.squareRect.size == CGSize(width: 13, height: 13))
@@ -409,11 +376,9 @@ struct SetupPagesTests {
     /// the kicker 28 pt over it; the primary 200 pt wide at the leading edge with the skip on the same row after it; the
     /// verification methods on that row as Slack's outlined step buttons.
     @Test func firstRunPagesAreSlacksOnboardingSteps() throws {
-        // Arrange
         let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: true, hasRecovery: true)
         var problems: [String] = []
 
-        // Act
         for step in plan.steps {
             let page = plan.page(step, recoveryKey: "EsTj 3yST y93F SLpB")
             let view = SetupPageView(page: page, appIcon: nil, options: .fixed(.standard))
@@ -455,7 +420,6 @@ struct SetupPagesTests {
             window.close()
         }
 
-        // Assert
         #expect(problems.isEmpty, "\(problems)")
         #expect(plan.page(.verify).methods.count == 2)
     }
@@ -473,16 +437,13 @@ struct SetupPagesTests {
     /// disabled button (gallery `02-desktop-onboarding/04`), #DDDDDD under a dark #454245 title, not AppKit's dimmed
     /// title. Drawn at 2x and read pixel by pixel.
     @Test func primaryIsSlacksButtonEnabledAndDisabled() throws {
-        // Arrange
         let enabled = SetupPrimaryButton(title: SetupCopy.continueButton, contrast: .standard)
         let disabled = SetupPrimaryButton(title: SetupCopy.continueButton, contrast: .standard)
         disabled.isEnabled = false
 
-        // Act
         let on = try Self.pixels(of: enabled)
         let off = try Self.pixels(of: disabled)
 
-        // Assert
         #expect(Self.near(on.fill, 0x4A154B), "\(String(on.fill, radix: 16))")
         #expect(on.lightest > 0xF0, "the enabled title's lightest channel is \(on.lightest)")
         #expect(Self.near(off.fill, 0xDDDDDD), "\(String(off.fill, radix: 16))")
@@ -527,7 +488,6 @@ struct SetupPagesTests {
     /// scrolls and opens at its top, its header and title whole under the title bar, also after the window shrank to
     /// that size from its default.
     @Test func overflowingPageOpensAtItsTop() throws {
-        // Arrange
         let options = Self.everyMethod()
         var context = Self.named
         context.values[.account] = "07700 900123"
@@ -539,7 +499,6 @@ struct SetupPagesTests {
         let window = try #require(controller.window)
         controller.pageView.layoutSubtreeIfNeeded()
 
-        // Act
         window.setFrame(NSRect(origin: window.frame.origin, size: NSSize(width: 760, height: 480)), display: false)
         controller.pageView.layoutSubtreeIfNeeded()
         let view = controller.pageView
@@ -549,7 +508,6 @@ struct SetupPagesTests {
         let header = try #require(view.column.subviews.first { $0 is SetupTileView })
         let headerOnPage = view.convert(header.bounds, from: header)
 
-        // Assert
         #expect(scroll != nil, "the page did not overflow the window")
         #expect(scroll?.contentView.bounds.origin.y == 0, "the page opened scrolled by \(scroll?.contentView.bounds.origin.y ?? 0) pt")
         #expect(headerOnPage.midY == SetupPageView.headerCentre, "\(headerOnPage)")
@@ -561,13 +519,11 @@ struct SetupPagesTests {
     /// RFC 8628 3.3): under the code, "Or enter the code at" the `verification_uri`, for a signed-in device without a
     /// camera; and VoiceOver's label of the picture names that address too. The picture still carries the complete URI.
     @Test func theDeviceGrantPageShowsWhereTheCodeIsTyped() throws {
-        // Arrange
         let grant = DeviceGrantPrompt(
             DeviceAuthorizationResponse(
                 deviceCode: DeviceCode("device"), userCode: "482913", verificationURI: "https://auth.example.org/device",
                 verificationURIComplete: "https://auth.example.org/device?user_code=482913", expiresIn: 600))
 
-        // Act
         let page = SetupPages.page(for: .showingDeviceGrant(Self.everyMethod(), grant), context: Self.named)
         let view = SetupPageView(page: page, appIcon: nil, options: .fixed(.standard))
         view.frame = NSRect(x: 0, y: 0, width: 560, height: 480)
@@ -579,7 +535,6 @@ struct SetupPagesTests {
         let visible = view.viewport.map { $0.convert($0.contentView.frame, to: view) } ?? view.bounds
         let picture = plate.convert(plate.bounds, to: view)
 
-        // Assert
         #expect(Self.kinds(page) == ["code", "line:Or enter the code at https://auth.example.org/device", "qr", "notice:\(SetupCopy.waiting)"])
         guard case .qrCode(let payload, let address) = page.parts[2] else {
             Issue.record("the disclosure does not follow the manual entry instructions")
@@ -602,7 +557,6 @@ struct SetupPagesTests {
     /// every field's placeholder ("Matrix ID, Email or Phone Number", "@you:example.org or example.org") fits its field
     /// whole.
     @Test func pagesFitTheirColumn() throws {
-        // Arrange
         var context = Self.named
         context.values[.account] = "07700 900123"
         context.retry = .signInWithPassword
@@ -625,7 +579,6 @@ struct SetupPagesTests {
         var placeholders: [String] = []
         var widths: [CGFloat: CGFloat] = [:]
 
-        // Act
         for width in [CGFloat(560), 760] {
             for (name, page) in pages {
                 let view = SetupPageView(page: page, appIcon: nil, options: .fixed(.standard))
@@ -641,7 +594,6 @@ struct SetupPagesTests {
             }
         }
 
-        // Assert
         #expect(outside.isEmpty, "\(outside)")
         #expect(unfitted.isEmpty, "\(unfitted)")
         #expect(placeholders.isEmpty, "\(placeholders)")
@@ -712,7 +664,6 @@ struct SetupPagesTests {
     /// VoiceOver reads each field's placeholder and the region pop-up's "Country or Region" (3.22.2): no field or pop-up
     /// of the method page, step 1, Create Account or the reset is unlabelled.
     @Test func fieldsAndTheRegionPopUpReadTheirLabels() throws {
-        // Arrange
         var context = Self.named
         context.values[.account] = "07700 900123"
         let pages = [
@@ -723,7 +674,6 @@ struct SetupPagesTests {
         var unlabelled: [String] = []
         var labels: [String] = []
 
-        // Act
         for page in pages {
             let controller = SetupWindowController(page: page, appIcon: nil, options: .fixed(.standard))
             controller.pageView.layoutSubtreeIfNeeded()
@@ -737,7 +687,6 @@ struct SetupPagesTests {
             labels += report.elements.filter { $0.role == .textField || $0.role == .popUpButton }.map(\.label)
         }
 
-        // Assert
         #expect(unlabelled.isEmpty, "\(unlabelled)")
         #expect(
             Set(labels).isSuperset(of: [
@@ -750,16 +699,13 @@ struct SetupPagesTests {
     /// once, under Create Account…, which takes it as its hint; Forgot Password? stays enabled, since it waits for no
     /// probe.
     @Test func gaveUpLineIsDrawnOnceUnderCreateAccount() {
-        // Arrange
         let gaveUp = SignInOptions(AuthFixtures.legacyProfile([LoginFlow(type: .password)]))
             .applying(registration: .temporary(.unavailable), gaveUp: true)
         let sentence = SetupCopy.didNotAnswer("example.org")
 
-        // Act
         let page = SetupPages.page(for: .choosing(gaveUp, nil), context: Self.named)
         let kinds = Self.kinds(page)
 
-        // Assert
         #expect(kinds.filter { $0 == "line:\(sentence)" }.count == 1)
         let index = kinds.firstIndex(of: "line:\(sentence)") ?? 0
         #expect(index > 0 && kinds[index - 1].hasPrefix("create:"))
@@ -775,16 +721,13 @@ struct SetupPagesTests {
 
     /// Try Again is drawn under a failure the same request can mend only when the window knows the attempt it repeats.
     @Test func tryAgainIsDrawnOnlyWithAnAttemptToRepeat() {
-        // Arrange
         var retrying = Self.named
         retrying.retry = .continueWithOAuth
         let options = Self.everyMethod()
 
-        // Act
         let known = SetupPages.page(for: .choosing(options, .browserFailed(code: 3)), context: retrying).notice
         let unknown = SetupPages.page(for: .choosing(options, .browserFailed(code: 3)), context: Self.named).notice
 
-        // Assert
         #expect(known == .weather(AuthCopy.notice(.browserFailed(code: 3)), [SetupLink(SetupCopy.tryAgain, action: .tryAgain)]))
         #expect(unknown == .weather(AuthCopy.notice(.browserFailed(code: 3)), []))
     }
@@ -793,7 +736,6 @@ struct SetupPagesTests {
     /// the link was opened says to open it; an ended session, a code sent to an untrusted server, a country not chosen
     /// and an empty code each have their own sentence, never the fallback "doesn't offer password reset".
     @Test func resetPagesSayWhatHappened() throws {
-        // Arrange
         let server = SetupServer(name: "example.org")
         let email = PasswordResetSession(
             contact: .email("noor@example.org"), validation: ThreePidValidation(sid: "s", clientSecret: "c", submitURL: nil), hosts: AuthFixtures.hosts,
@@ -806,7 +748,6 @@ struct SetupPagesTests {
             SetupResetPages.page(state, media: media, server: server, context: Self.named, mismatch: false)
         }
 
-        // Act
         let checkEmail = page(.followingLink(email, nil))
         let early = page(.choosingPassword(email, .followTheLinkFirst)).notice
         let expired = page(.askingContact(.sessionExpired)).notice
@@ -814,7 +755,6 @@ struct SetupPagesTests {
         let noCountry = page(.askingContact(.countryUnusable), .phone).notice
         let emptyCode = page(.enteringCode(phone, .codeUnusable(.empty)), .phone).notice
 
-        // Assert
         #expect(checkEmail.title == SetupCopy.checkEmail)
         #expect(Self.kinds(checkEmail) == ["centred:\(SetupCopy.resendEmail)"])
         #expect(early == .weather(SetupCopy.openLinkFirst, []))
@@ -826,17 +766,14 @@ struct SetupPagesTests {
 
     /// A text-message link presents one Continue and no typed code or unavailable resend.
     @Test func linkOnlyPhoneResetExplainsTheLinkAndOffersNoResend() throws {
-        // Arrange
         let server = SetupServer(name: "example.org")
         let number = try PhoneNumber(country: "GB", number: "07700900123")
         let session = PasswordResetSession(
             contact: .phone(number), validation: ThreePidValidation(sid: "s", clientSecret: "c", submitURL: nil), hosts: AuthFixtures.hosts,
             interactiveSession: nil)
 
-        // Act
         let page = SetupResetPages.page(.followingLink(session, nil), media: .phone, server: server, context: Self.named, mismatch: false)
 
-        // Assert
         #expect(page.title == SetupCopy.checkMessagesTitle)
         #expect(page.body == .text(SetupCopy.runs(SetupCopy.sentText(server.name, to: number.number), emphasising: number.number)))
         #expect(page.parts.isEmpty && page.footer.trailing?.action == .submitResetCode)

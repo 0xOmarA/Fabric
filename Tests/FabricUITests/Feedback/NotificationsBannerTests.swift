@@ -57,7 +57,6 @@ struct NotificationsBannerTests {
     /// Catches the wrong destination, wording or dismissal when a higher-ranked reminder takes the window foot.
     @Test(arguments: Reminder.allCases)
     func reminderKeepsItsRemedyAndDismissalInTheSidebar(_ reminder: Reminder) throws {
-        // Arrange
         let expected = reminder.expected
         let wording = HealthWording(server: "example.org", user: "@you:example.org")
         let content = try #require(NotificationsBannerContent.of(expected.fact))
@@ -67,11 +66,9 @@ struct NotificationsBannerTests {
         default: permission?.text ?? content.sentence
         }
 
-        // Act
         let sidebar = HealthLine.of(expected.fact, wording: wording)
         let fallback = content.sidebarLine
 
-        // Assert
         #expect(content.fix == expected.fix)
         #expect(sidebar == fallback)
         #expect(sidebar.text == text)
@@ -85,7 +82,6 @@ struct NotificationsBannerTests {
     /// sentence fits it shows whole; where it does not, the short sentence shows whole, never a sentence cut before what it
     /// says about sending.
     @Test func theUnverifiedMacBandShowsAWholeSentenceAtEveryWidth() throws {
-        // Arrange
         let content = try #require(NotificationsBannerContent.of(.thisMacUnverified))
         let banner = NotificationsBannerView(content: content, options: DisplayOptionsSource.fixed(.standard)) {} close: {}
         banner.appearance = NSAppearance(named: .darkAqua)
@@ -94,14 +90,12 @@ struct NotificationsBannerTests {
         window.contentView = banner
         defer { window.close() }
 
-        // Act
         let shown = [1680, 1180, 760].map { width -> String in
             window.setContentSize(NSSize(width: CGFloat(width) - 130, height: 48))
             banner.layoutSubtreeIfNeeded()
             return banner.sentence.stringValue
         }
 
-        // Assert
         #expect(shown[0] == content.sentence)
         #expect(shown.allSatisfy { !$0.hasSuffix("…") }, "\(shown)")
         #expect(shown[2] == "This Mac isn't verified, so some people won't see what you send.")
@@ -109,7 +103,6 @@ struct NotificationsBannerTests {
 
     /// Catches a banner or action retaining standard contrast when the option changes after the view is mounted.
     @Test func mountedBannerFollowsContrastChanges() throws {
-        // Arrange
         let content = try #require(NotificationsBannerContent.of(.backupKeyNotHere))
         let options = DisplayOptionsSource.fixed(.standard)
         let banner = NotificationsBannerView(content: content, options: options) {} close: {}
@@ -120,13 +113,11 @@ struct NotificationsBannerTests {
         window.contentView = banner
         defer { window.close() }
 
-        // Act
         let ordinary = banner.layer?.backgroundColor
         options.set(DisplayOptions(contrast: .increased))
         let increased = banner.layer?.backgroundColor
         let ink = banner.close.contentTintColor?.usingColorSpace(.sRGB)
 
-        // Assert
         #expect(ordinary != increased)
         #expect(HealthSurfacesTests.hex(try #require(ink)) == 0x000000)
         #expect(banner.link.contrast == .increased)

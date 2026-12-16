@@ -20,14 +20,12 @@ struct ReportWithdrawalCompositionTests {
     /// A report whose one attempt failed before a byte of it was written (no connection) has sent nothing: Don't Send
     /// removes it, the form's follow ends withdrawn, and no later attempt is made.
     @Test func aReportWhoseRequestNeverLeftIsTakenBackAndNotSentAgain() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         let transport = open.scene.transport
         transport.hold(.post, Self.path)
         let reporter = open.session.surface.admin.reporter
 
-        // Act
         let submission = await reporter.submit(.room(open.rooms[0]), reason: "Spam")
         guard case .recorded(let ticket) = submission else {
             Issue.record("the report was not recorded: \(submission)")
@@ -44,7 +42,6 @@ struct ReportWithdrawalCompositionTests {
         let started = transport.count(.post, Self.path)
         await open.close()
 
-        // Assert
         #expect(failed >= 1, "the held report request was failed before a byte of it left")
         #expect(withdrawal == .withdrawn)
         #expect(end == .withdrawn)
@@ -52,14 +49,12 @@ struct ReportWithdrawalCompositionTests {
     }
 
     @Test func aReportTheServerTookCannotBeTakenBack() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         let transport = open.scene.transport
         transport.answer(.post, Self.path, status: 200, body: "{}")
         let reporter = open.session.surface.admin.reporter
 
-        // Act
         let submission = await reporter.submit(.room(open.rooms[0]), reason: "Spam")
         guard case .recorded(let ticket) = submission else {
             Issue.record("the report was not recorded: \(submission)")
@@ -72,7 +67,6 @@ struct ReportWithdrawalCompositionTests {
         let sent = transport.count(.post, Self.path)
         await open.close()
 
-        // Assert
         #expect(end == .sent)
         #expect(withdrawal == .alreadyLeft)
         #expect(sent == 1)

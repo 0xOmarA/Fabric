@@ -14,7 +14,6 @@ import Testing
 struct RoomEditResultPlacementTests {
     @Test(arguments: [SettingsEditSheet.Kind.name, .topic])
     func returnSavesOnlyAChangedTextField(kind: SettingsEditSheet.Kind) async throws {
-        // Arrange
         let room = try RoomId("!edit:example.org")
         let current = RoomSettings(name: "Plans", topic: "Weekly", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
         let requests = Mutex<[RoomSettingChange]>([])
@@ -34,7 +33,6 @@ struct RoomEditResultPlacementTests {
         let line = try #require(box.field.font).pointSize
         let key = #selector(NSResponder.insertNewline(_:))
 
-        // Act
         let field = NSTextView()
         _ = box.control(box.field, textView: field, doCommandBy: key)
         let unchanged = requests.withLock { $0 }
@@ -45,7 +43,6 @@ struct RoomEditResultPlacementTests {
         let handled = box.control(box.field, textView: field, doCommandBy: key)
         await model.settled()
 
-        // Assert
         #expect(unchanged.isEmpty)
         #expect(handled)
         #expect(typedHeight == originalHeight)
@@ -60,7 +57,6 @@ struct RoomEditResultPlacementTests {
     /// Each edit has one result above Save Changes and retries the same change without warning the parent card.
     @Test(arguments: [SettingsEditSheet.Kind.name, .topic, .joinRule, .history])
     func aRefusedWriteKeepsItsEditorAndOneRetry(kind: SettingsEditSheet.Kind) async throws {
-        // Arrange
         let room = try RoomId("!edit:example.org")
         let current = RoomSettings(name: "Plans", topic: "Weekly", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
         let release = Gate()
@@ -115,7 +111,6 @@ struct RoomEditResultPlacementTests {
         }
         let save = try #require(editor.sheet?.buttons.last)
 
-        // Act
         save.performClick(nil)
         DirectoryPointerTests.apply(editor, in: window)
         let held = parent.editSheet === editor
@@ -137,7 +132,6 @@ struct RoomEditResultPlacementTests {
         await model.settled()
         DirectoryPointerTests.apply(editor, in: window)
 
-        // Assert
         #expect(held && disabled)
         #expect(retained && parentNotices.isEmpty)
         #expect(retry.title == FormsCopy.tryAgain)

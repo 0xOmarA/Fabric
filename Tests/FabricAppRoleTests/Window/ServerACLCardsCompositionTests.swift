@@ -67,14 +67,12 @@ struct ServerACLCardsCompositionTests {
     /// says that it would remove the account's own server and asks and records nothing; with evil.example it asks
     /// "Block evil.example?" and records the guarded edit.
     @Test func blockingAServerAsksFirstAndTheOwnServerIsRefusedBeforeAnything() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [.roomAdmin]])
         let tab = try await Self.openSettings(of: open, until: L10n.roomAdminBlockedServersTitle())
         let card = try #require(Self.card(L10n.roomAdminBlockedServersTitle(), in: tab))
         let words = Self.words(in: card)
         open.scene.prompts.textAnswer = "fabric.test"
 
-        // Act
         Self.button(L10n.roomAdminBlockServer(), in: card)?.performClick(nil)
         await open.commandsSettled()
         let saidOwn = open.scene.prompts.informations
@@ -88,7 +86,6 @@ struct ServerACLCardsCompositionTests {
         let asked = open.scene.prompts.confirmations.map(\.message)
         await open.close()
 
-        // Assert
         #expect(words.contains(L10n.roomAdminNoServersBlocked()), "\(words)")
         #expect(!words.contains(L10n.roomAdminBlockedServersTitle()), "the card repeats its heading: \(words)")
         #expect(saidOwn == [L10n.roomAdminOwnServerShutOut()])
@@ -101,11 +98,9 @@ struct ServerACLCardsCompositionTests {
     /// A received ACL whose `allow` is empty lists its blocked server and reads "No servers" with the line that the
     /// conversation can't be used; an admin is offered Unblock.
     @Test func anACLThatLetsNoServerInSaysSo() async throws {
-        // Arrange
         let acl = SceneState(type: "m.room.server_acl", content: #"{"allow":[],"deny":["bad.example"],"allow_ip_literals":false}"#)
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [.roomAdmin, acl]])
 
-        // Act
         let tab = try await Self.openSettings(of: open, until: L10n.roomAdminBlockedServersTitle())
         let card = try #require(Self.card(L10n.roomAdminBlockedServersTitle(), in: tab))
         let words = Self.words(in: card)
@@ -113,7 +108,6 @@ struct ServerACLCardsCompositionTests {
         let box = TestViews.descendants(of: card).compactMap { $0 as? DetailsCheckbox }.first
         await open.close()
 
-        // Assert
         #expect(words.contains("bad.example"), "\(words)")
         #expect(words.contains(L10n.roomAdminNoServers()) && words.contains(L10n.roomAdminAllowsNoServer()), "\(words)")
         #expect(unblock != nil)
@@ -123,13 +117,11 @@ struct ServerACLCardsCompositionTests {
     /// A member below the ACL's level (who may change the topic, so the tab shows) reads the card with no Block, no
     /// Unblock and a disabled IP switch, and the card's read-only line.
     @Test func belowTheACLLevelTheCardIsReadOnly() async throws {
-        // Arrange
         let acl = SceneState(type: "m.room.server_acl", content: #"{"allow":["*"],"deny":["bad.example"]}"#)
         let open = try await OpenWindow.launch(
             rooms: 1, messages: 1,
             state: [0: [SceneState.levels(#"{"@me:fabric.test":50}"#, extra: #""state_default":50,"events":{"m.room.server_acl":100}"#), acl]])
 
-        // Act
         let tab = try await Self.openSettings(of: open, until: L10n.roomAdminBlockedServersTitle())
         let card = try #require(Self.card(L10n.roomAdminBlockedServersTitle(), in: tab))
         let words = Self.words(in: card)
@@ -138,7 +130,6 @@ struct ServerACLCardsCompositionTests {
         let box = TestViews.descendants(of: card).compactMap { $0 as? DetailsCheckbox }.first
         await open.close()
 
-        // Assert
         #expect(words.contains("bad.example"))
         #expect(words.contains(FormsCopy.onlyAdmins), "\(words)")
         #expect(block == nil && unblock == nil)
@@ -147,14 +138,12 @@ struct ServerACLCardsCompositionTests {
 
     /// The IP switch refuses a click that only brings Fabric forward; a click turns IP literals off at once.
     @Test func theIPSwitchRefusesTheFirstClickAndQueuesAtOnce() async throws {
-        // Arrange
         let acl = SceneState(type: "m.room.server_acl", content: #"{"allow":["*"],"deny":[]}"#)
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [.roomAdmin, acl]])
         let tab = try await Self.openSettings(of: open, until: L10n.roomAdminBlockedServersTitle())
         let card = try #require(Self.card(L10n.roomAdminBlockedServersTitle(), in: tab))
         let box = try #require(TestViews.descendants(of: card).compactMap { $0 as? DetailsCheckbox }.first)
 
-        // Act
         let firstClick = (box as NSView).acceptsFirstMouse(for: nil)
         box.performClick(nil)
         await open.scene.settle(untilAsync: { (try? await Self.edits(open))?.isEmpty == false })
@@ -162,7 +151,6 @@ struct ServerACLCardsCompositionTests {
         let asked = open.scene.prompts.confirmations.count
         await open.close()
 
-        // Assert
         #expect(!firstClick, "the IP switch acted on a click that only brings Fabric forward")
         #expect(edits == [.serverACL(open.rooms[0], .setAllowIPLiterals(false), ServerACLGuard(keeping: try ServerName("fabric.test")))])
         #expect(asked == 0)
@@ -174,7 +162,6 @@ struct ServerACLCardsCompositionTests {
     /// publishes a key shows it with what it will do and Use Server, which refuses a click that only brings Fabric forward
     /// and records `m.room.policy` with that server and key.
     @Test func setPolicyServerIsOneSheetThatChecksTheNameTyped() async throws {
-        // Arrange
         let bot = try UserId("@bot:policy.example")
         let other = try UserId("@bot:other.example")
         let joined = [bot, other].map { SceneState(type: "m.room.member", content: #"{"membership":"join"}"#, sender: $0, stateKey: $0.rawValue) }
@@ -187,7 +174,6 @@ struct ServerACLCardsCompositionTests {
         let card = try #require(Self.card(L10n.roomAdminPolicyTitle(), in: tab))
         let cardWords = Self.words(in: card)
 
-        // Act
         Self.button(L10n.roomAdminPolicySet(), in: card)?.performClick(nil)
         let sheet = try #require(open.window.details.policySheet, "Set… opened no sheet")
         let sheetWords = Self.words(in: sheet.view)
@@ -208,7 +194,6 @@ struct ServerACLCardsCompositionTests {
         let commands = try await open.recordedPayloads(of: SetStateKind.self).map(\.command)
         await open.close()
 
-        // Assert
         #expect(!cardWords.contains { $0.caseInsensitiveCompare(L10n.roomAdminPolicyTitle()) == .orderedSame }, "the card names its heading again: \(cardWords)")
         #expect(sheetWords.contains("Server name") && !sheetWords.contains(L10n.roomAdminPolicyRow()), "the field's label (N28L-35): \(sheetWords)")
         #expect(needsMember.0 == [L10n.roomAdminPolicyNeedsMember(server: "nobody.example")], "\(needsMember.0)")
@@ -228,7 +213,6 @@ struct ServerACLCardsCompositionTests {
     /// at rest: the room's member list arriving after the first check asks again, and showed "Checking…" for a moment on
     /// a loaded Mac (UNSTABLE 09:50).
     @Test func theSheetReadsTheKeyOnceSomeoneFromTheServerJoins() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [.roomAdmin]]) { scene, account in
             try await scene.recordFacts(versions: ["v1.18"], capabilities: #"{"capabilities":{}}"#, of: account.key)
             scene.transport.answer(.get, "/.well-known/matrix/policy_server", status: 200, body: #"{"public_keys":{"ed25519":"KEY"}}"#)
@@ -243,7 +227,6 @@ struct ServerACLCardsCompositionTests {
         }
         let before = sheet.resultWords
 
-        // Act
         let join = #"{"type":"m.room.member","state_key":"@bot:policy.example","sender":"@bot:policy.example","event_id":"$botjoin:policy.example","origin_server_ts":1700000400000,"content":{"membership":"join"}}"#
         open.scene.transport.answerOnce(
             .get, "/_matrix/client/v3/sync", status: 200,
@@ -253,7 +236,6 @@ struct ServerACLCardsCompositionTests {
         let name = sheet.name
         await open.close()
 
-        // Assert
         #expect(before == [L10n.roomAdminPolicyNeedsMember(server: "policy.example")], "\(before)")
         #expect(after == ["KEY", L10n.roomAdminPolicyWillCheck(server: "policy.example")], "\(after)")
         #expect(name == "policy.example")
@@ -264,7 +246,6 @@ struct ServerACLCardsCompositionTests {
     /// the guarded removal queues; the server refuses it (403 `M_FORBIDDEN`), which the window says, and the row's
     /// Unblock comes back.
     @Test func unblockingWritesAtOnceAndARefusalBringsTheRowBack() async throws {
-        // Arrange
         let content = #"{"allow":["*"],"deny":["bad.example"]}"#
         let acl = SceneState(type: "m.room.server_acl", content: content)
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [.roomAdmin, acl]]) { scene, _ in
@@ -276,7 +257,6 @@ struct ServerACLCardsCompositionTests {
         let card = try #require(Self.card(L10n.roomAdminBlockedServersTitle(), in: tab))
         let unblock = try #require(Self.button(L10n.roomAdminUnblock(), in: card))
 
-        // Act
         let firstClick = unblock.acceptsFirstMouse(for: nil)
         unblock.performClick(nil)
         let leftAtOnce = open.window.details.unblocking.contains("bad.example")
@@ -290,7 +270,6 @@ struct ServerACLCardsCompositionTests {
         let asked = open.scene.prompts.confirmations.count
         await open.close()
 
-        // Assert
         #expect(!firstClick, "Unblock acted on a click that only brings Fabric forward")
         #expect(leftAtOnce, "the unblock did not start at once")
         #expect(waiting.contains("bad.example") && waiting.contains(FormsCopy.unblockPending), "\(waiting)")
@@ -304,20 +283,17 @@ struct ServerACLCardsCompositionTests {
     /// On a server that advertises less than v1.18, a policy server the room names still shows, read-only, with the line
     /// that this server does not check with it, and no Set….
     @Test func aNamedPolicyServerShowsReadOnlyOnAnOlderServer() async throws {
-        // Arrange
         let policy = SceneState(type: "m.room.policy", content: #"{"via":"policy.example","public_keys":{"ed25519":"KEY"}}"#)
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [.roomAdmin, policy]]) { scene, account in
             try await scene.recordFacts(versions: ["v1.17"], capabilities: #"{"capabilities":{}}"#, of: account.key)
         }
 
-        // Act
         let tab = try await Self.openSettings(of: open, until: L10n.roomAdminPolicyTitle())
         let card = try #require(Self.card(L10n.roomAdminPolicyTitle(), in: tab))
         let words = Self.words(in: card)
         let set = Self.button(L10n.roomAdminPolicySet(), in: card)
         await open.close()
 
-        // Assert
         #expect(words.contains("policy.example"), "\(words)")
         #expect(words.contains(L10n.roomAdminPolicyNotChecked()), "\(words)")
         #expect(set == nil)

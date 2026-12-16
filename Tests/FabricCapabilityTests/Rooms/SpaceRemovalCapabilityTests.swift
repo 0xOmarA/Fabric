@@ -22,7 +22,6 @@ struct SpaceRemovalCapabilityTests {
     /// space's hierarchy at tuwunel no longer lists Design, and the space's `m.space.child` for Design is emptied.
     @Test func removeFromSpaceTakesTheRoomOutAtTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let space = try await scenario.server.createRoom(
@@ -36,7 +35,6 @@ struct SpaceRemovalCapabilityTests {
             let page = try await app.browse(space)
             let listed = try await scenario.server.children(of: space, as: bob.account)
 
-            // Act
             try await app.chooseMenuItem("Remove from Space", ofRoomNamed: "Design", in: page)
             try await app.settle("the row gone and the space without Design at tuwunel", untilAsync: {
                 guard !page.model.state.children.contains(where: { $0.id == design }) else {
@@ -45,7 +43,6 @@ struct SpaceRemovalCapabilityTests {
                 return (try? await scenario.server.children(of: space, as: bob.account).contains(design)) == false
             })
 
-            // Assert
             let edge = try await bob.stateHistory(in: space).latest("m.space.child", stateKey: design.rawValue)
             #expect(listed == [design])
             #expect(edge?.sender == alice.userID)
@@ -58,7 +55,6 @@ struct SpaceRemovalCapabilityTests {
     /// and the space still lists Design at tuwunel.
     @Test func removeFromSpaceIsAbsentBelowTheChildLevel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let space = try await scenario.server.createRoom(
@@ -69,12 +65,10 @@ struct SpaceRemovalCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.chooseSpace(space)
 
-            // Act
             let page = try await app.browse(space)
             try await app.settle("the app at rest after reading Alice's power") { true }
             await app.act { page.view.layoutSubtreeIfNeeded() }
 
-            // Assert
             let rows = page.view.descendants(of: RoomRowView.self).filter { ($0.accessibilityLabel() ?? "").hasPrefix("Design, ") }
             #expect(rows.count == 1)
             #expect(rows.allSatisfy { $0.menu == nil })

@@ -55,23 +55,19 @@ struct ReportConversationCompositionTests {
     /// The server's versions known before launch, with and without v1.13: the row is there exactly with it.
     @Test(arguments: [(tuwunel, true), (["v1.1", "v1.12"], false)])
     func reportConversationFollowsTheServersVersions(_ versions: [String], _ offered: Bool) async throws {
-        // Arrange
         let facts = try Self.facts(versions)
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, serverFacts: facts)
         await open.scene.settle { open.session.capabilities.current.versions == facts.versions }
 
-        // Act
         let buttons = try await Self.aboutButtons(of: open)
         await open.close()
 
-        // Assert
         #expect(buttons.contains(L10n.detailsReportConversation()) == offered, "\(buttons)")
     }
 
     /// A first launch whose server answers its versions only after the window opened, as a sign-in's first refresh does:
     /// once they are read, the details offer Report conversation….
     @Test func reportConversationShowsOnceTheFirstRefreshReadTheVersions() async throws {
-        // Arrange
         let quoted = Self.tuwunel.map { version in "\"" + version + "\"" }
         let body = "{\"versions\":[" + quoted.joined(separator: ",") + "]}"
         let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, _ in
@@ -84,11 +80,9 @@ struct ReportConversationCompositionTests {
             return true
         }
 
-        // Act
         let buttons = try await Self.aboutButtons(of: open)
         await open.close()
 
-        // Assert
         #expect(buttons.contains(L10n.detailsReportConversation()), "\(buttons)")
     }
 }

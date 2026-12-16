@@ -32,7 +32,6 @@ struct IdleRequestsSystemTests {
     @Test(arguments: IdleFace.allCases)
     func idleRequestsAreExactlyOneLongPollPerPeriod(_ face: IdleFace) async throws {
         try await HostRig.with(named: "idle-requests-\(face.rawValue)") { rig in
-            // Arrange
             IdleServer.answer(rig.server)
             let requests = MemberRequests()
             let agent = try await rig.launch(.agent, [], through: { requests.transport(over: $0) })
@@ -54,10 +53,8 @@ struct IdleRequestsSystemTests {
             let serverMark = rig.server.exchanges.count
             let quirkMark = quirk.earlyAnswers
 
-            // Act
             try await rig.time.advance(by: .seconds(600))
 
-            // Assert
             let after = IdleReading(app: app, agent: agent)
             let ownSync = RequestPattern(.get, "/_matrix/client/v3/sync", caller: .only(.bearer(account.user.accessToken)))
             let polls = rig.server.exchanges.dropFirst(serverMark).filter { ownSync.matches($0.request) }

@@ -21,7 +21,6 @@ struct KeyBackupRecoveryCapabilityTests {
     /// signature), and its timeline shows the message, whose key only the backup holds.
     @Test(arguments: HomeserverKind.allCases) func keyBackupAndRecoveryRestoreHistoryOnANewMac(on server: HomeserverKind) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
-            // Arrange
             let bob = try await peers.person(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Diary", encryption: .encrypted, members: [alice])
@@ -30,7 +29,6 @@ struct KeyBackupRecoveryCapabilityTests {
             try await first.settle(identity: "the first Mac verified by its own identity") { $0 == .verified }
             try await first.open(room)
 
-            // Act
             let made = try await first.perform(.setUpRecovery(.randomKey))
             guard case .completed(.recoveryKeyCreated(let shown?)) = made else {
                 Issue.record("setting up recovery ended \(made)")
@@ -62,7 +60,6 @@ struct KeyBackupRecoveryCapabilityTests {
             let newMac = try second.device
             let newMacKeys = try await scenario.server.publishedKeys(of: alice.userID, device: newMac, as: alice)
 
-            // Assert
             #expect(enabled.succeeded)
             #expect(backup.algorithm == "m.megolm_backup.v1.curve25519-aes-sha2")
             #expect(backup.count >= 1)

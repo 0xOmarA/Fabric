@@ -13,7 +13,6 @@ struct DatePillTests {
     /// Mouse and VoiceOver use the same 24 pt button in both placements, and disabled choices stay inert.
     @Test(arguments: ComponentGalleryAppearance.allCases, widths)
     func bothPlacementsOpenFromTheirWholeCapsule(appearance: ComponentGalleryAppearance, width: CGFloat) async throws {
-        // Arrange
         _ = NSApplication.shared
         let host = NSView(frame: CGRect(x: 0, y: 0, width: width, height: 41))
         let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: true)
@@ -45,7 +44,6 @@ struct DatePillTests {
         let inline = view.divider(label: "Tuesday")
         let layout = try #require(inline.pill)
 
-        // Act
         var hits: [Bool] = []
         var spokenDoesPress: [Bool] = []
         for (name, state) in [("inline", inline), ("sticky", .sticky(layout))] {
@@ -73,7 +71,6 @@ struct DatePillTests {
         let finalButton = view.menuButton
         view.show(.hidden)
 
-        // Assert
         #expect(hits == [true, true])
         #expect(spokenDoesPress == [true, true])
         #expect(finalButton?.frame == layout.frame && finalButton?.frame.height == 24)
@@ -89,7 +86,6 @@ struct DatePillTests {
     /// instead of parking the run (N28F-7).
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func floatingDateLingersAndFadesWithoutMovingTheButton(appearance: ComponentGalleryAppearance) async throws {
-        // Arrange
         let pill = Self.pill(appearance)
         pill.frame = CGRect(x: 0, y: 0, width: 320, height: 41)
         pill.menuSource = { [[.init("Jump to Latest") {}]] }
@@ -99,7 +95,6 @@ struct DatePillTests {
         let start = clock.now
         var next = steps.stream.makeAsyncIterator()
 
-        // Act
         pill.showFloating(layout, material: .glass, fadeSeconds: 0.15)
         let glass = try #require(pill.subviews.first { $0 is NSGlassEffectView })
         let entry = pill.layer?.animation(forKey: "opacity") as? CABasicAnimation
@@ -142,7 +137,6 @@ struct DatePillTests {
         }
         steps.continuation.finish()
 
-        // Assert
         try GalleryOutput.messages.save(bitmap, as: "floating-date-motion-\(appearance)")
         #expect(initialTarget == layout.frame && layout.frame.height == 24)
         #expect(glass.frame == layout.frame)
@@ -156,7 +150,6 @@ struct DatePillTests {
     /// Reduced transparency uses an opaque capsule, and Reduced Motion removes it without a fade.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func floatingDateCanUseAnInstantOpaqueAlternative(appearance: ComponentGalleryAppearance) async throws {
-        // Arrange
         let pill = Self.pill(appearance)
         let size = CGSize(width: 320, height: 41)
         pill.frame.size = size
@@ -164,7 +157,6 @@ struct DatePillTests {
         let completed = AsyncStream<Bool>.makeStream()
         var phases = completed.stream.makeAsyncIterator()
 
-        // Act
         pill.showFloating(layout, material: .opaque, fadeSeconds: 0)
         let glass = try #require(pill.subviews.first { $0 is NSGlassEffectView })
         let usedOpaquePlate = glass.isHidden && pill.material == .opaque
@@ -180,7 +172,6 @@ struct DatePillTests {
         }
         let instant = await phases.next()
 
-        // Assert
         try GalleryOutput.messages.save(bitmap, as: "floating-date-opaque-\(appearance)")
         #expect(usedOpaquePlate && entry == nil)
         #expect(instant == true && pill.isHidden)
@@ -190,7 +181,6 @@ struct DatePillTests {
     /// push, as Slack's list swaps them. Hiding it must clear its label while a divider can keep its rule.
     @Test(arguments: ComponentGalleryAppearance.allCases, widths)
     func stuckPillGivesWayToTheNextDayAndClears(appearance: ComponentGalleryAppearance, width: CGFloat) throws {
-        // Arrange
         let view = Self.pill(appearance)
         let size = CGSize(width: width, height: 41)
         view.frame.size = size
@@ -199,7 +189,6 @@ struct DatePillTests {
         let top = try #require(metrics.stickyTop(separatorTop: 0, nextSeparatorTop: 100 + reach, viewportTop: 100))
         let layout = view.measure(label: "Wednesday", top: top)
 
-        // Act
         _ = try Self.render(view, showing: .sticky(layout), size: size, appearance: appearance)
         let stuck = layout.frame.minY
         let arriving = metrics.stickyTop(separatorTop: 0, nextSeparatorTop: 100 + reach - 0.5, viewportTop: 100)
@@ -208,7 +197,6 @@ struct DatePillTests {
         let ruleOnly = (showing: !view.isHidden, label: view.label)
         _ = try Self.render(view, showing: .hidden, size: size, appearance: appearance)
 
-        // Assert
         #expect(top == DatePillMetrics.stickyInset && stuck == DatePillMetrics.stickyInset)
         #expect(arriving == nil && notYet == nil)
         #expect(ruleOnly.showing && ruleOnly.label == nil)

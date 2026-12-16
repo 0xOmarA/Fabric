@@ -10,7 +10,6 @@ struct NativeMediaPreviewKeyTests {
     /// Quick Look's own view, which kept them, so the series never stepped and the first file stayed).
     /// Mistake: the series asked only for keys no view took; a key with ⌘, ⌥ or ⌃ taken from the view.
     @Test func theSeriesHearsTheArrowsBeforeTheViewThatHoldsTheKeyboard() throws {
-        // Arrange
         let swallower = KeySwallower(frame: NSRect(x: 0, y: 0, width: 200, height: 100))
         let window = NativeMediaPreviewWindow(.quickLook, title: "first.txt", content: swallower)
         var heard: [UInt16] = []
@@ -26,14 +25,12 @@ struct NativeMediaPreviewKeyTests {
                 isARepeat: false, keyCode: code)
         }
 
-        // Act
         window.sendEvent(try #require(key(124, NSRightArrowFunctionKey, [])))
         window.sendEvent(try #require(key(123, NSLeftArrowFunctionKey, [])))
         window.sendEvent(try #require(key(124, NSRightArrowFunctionKey, [.command])))
         let viewGot = swallower.keys
         window.close()
 
-        // Assert
         #expect(heard == [124, 123], "\(heard)")
         #expect(viewGot == [124], "the view got \(viewGot)")
     }

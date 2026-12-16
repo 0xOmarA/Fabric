@@ -14,31 +14,25 @@ struct DownloadLimitTests {
     @Test func mediaDownloadsCarryTheServersLimitOrTheFallback() async throws {
         let limit = DownloadLimitSource(.unadvertised)
         try await RepositoryHarness.with(downloadLimit: limit) { harness in
-            // Arrange
             let first = try RepositoryHarness.uri("before-facts")
             let second = try RepositoryHarness.uri("after-facts")
             harness.transfers.answer(RepositoryHarness.downloadPath("before-facts"), with: .bytes(ImageFixtures.png(width: 8, height: 8)))
             harness.transfers.answer(RepositoryHarness.downloadPath("after-facts"), with: .bytes(ImageFixtures.png(width: 8, height: 8)))
 
-            // Act
             _ = await firstState(of: await harness.repository.subscribe(try Self.request(first), for: MediaConsumer()), where: isReady)
             limit.use(DownloadLimit(.known(MediaConfig(uploadSize: 1_000))))
             _ = await firstState(of: await harness.repository.subscribe(try Self.request(second), for: MediaConsumer()), where: isReady)
 
-            // Assert
             #expect(harness.transfers.limits == [.unadvertised, .advertised(bytes: 1_000)])
         }
     }
 
     /// Facts that are known but state no upload size, or that are not known, give the fallback, never a limit of zero.
     @Test func factsWithoutAnUploadSizeGiveTheFallback() {
-        // Arrange
         let facts: [Knowledge<MediaConfig>] = [.known(MediaConfig(uploadSize: nil)), .unknown(.notYetLoaded), .known(MediaConfig(uploadSize: 52_428_800))]
 
-        // Act
         let limits = facts.map(DownloadLimit.init)
 
-        // Assert
         #expect(limits == [.unadvertised, .unadvertised, .advertised(bytes: 52_428_800)])
     }
 

@@ -15,11 +15,9 @@ struct TestOpenerGuardTests {
     /// `open(_:)` and `open(_:configuration:completionHandler:)` open nothing, answer "not opened", and each is reported
     /// once, naming the call and the link.
     @Test func anOpenIsRefusedAndReported() throws {
-        // Arrange
         try #require(TestOpener.isWatching, "without the guard this test would ask the system to open a link")
         let answered = RefusedOpenAnswer()
 
-        // Act
         let (opened, refused) = TestOpener.expectingRefusal {
             let opened = NSWorkspace.shared.open(Self.nowhere)
             let configuration = NSWorkspace.OpenConfiguration()
@@ -30,7 +28,6 @@ struct TestOpenerGuardTests {
             return opened
         }
 
-        // Assert
         #expect(!opened)
         #expect(answered.heard.withLock { $0 }.map { !$0.opened && $0.failed } == true, "the completion handler hears the refusal")
         #expect(refused.count == 2)

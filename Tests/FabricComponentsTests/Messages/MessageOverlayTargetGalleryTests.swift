@@ -8,7 +8,6 @@ struct MessageOverlayTargetGalleryTests {
     /// A timestamp can become a link, file activation still belongs to its row, and inline details only show a tooltip.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func clearTargetsKeepTheirInputAndAccessibilityRoles(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 260, height: 100)
         let host = NSView(frame: CGRect(origin: .zero, size: size))
         let date = NSTextField(labelWithString: "9:41 AM")
@@ -37,7 +36,6 @@ struct MessageOverlayTargetGalleryTests {
         let timePoint = CGPoint(x: time.frame.midX, y: time.frame.midY)
         let inlinePoint = CGPoint(x: inline.frame.midX, y: inline.frame.midY)
 
-        // Act
         let unlinked = host.hitTest(timePoint)
         let unlinkedAccessible = time.isAccessibilityElement()
         time.onActivate = { openedTime += 1 }
@@ -60,7 +58,6 @@ struct MessageOverlayTargetGalleryTests {
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host })
         try GalleryOutput.messages.save(bitmap, as: "message-overlay-targets-\(appearance)")
 
-        // Assert
         #expect(unlinked === date && !unlinkedAccessible)
         #expect(linked === time && answered && beforeAnswer == 0 && openedTime == 1)
         #expect(fileHit === media && !media.isAccessibilityElement() && whileHeld == 0 && openedMedia == 1)

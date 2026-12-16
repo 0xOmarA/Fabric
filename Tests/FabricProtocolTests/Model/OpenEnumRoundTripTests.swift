@@ -11,7 +11,6 @@ struct OpenEnumRoundTripTests {
     /// versions decode into their `unknown` cases with the exact text and re-encode to the same canonical
     /// JSON.
     @Test func unknownEnumValuesRoundTripVerbatim() throws {
-        // Arrange
         let pushRules = #"""
             {"override":[{"rule_id":"org.example.rule","default":false,"enabled":true,
             "conditions":[{"kind":"org.example.condition","x":[1,{"y":null}]},{"kind":"event_match","key":"type","pattern":"m.*"}],
@@ -24,7 +23,6 @@ struct OpenEnumRoundTripTests {
         let roomVersion = #""org.example.v1""#
         let ruleKind = #""postcontent""#
 
-        // Act
         let decodedRules = try PushRulesetDefinition(json: try JSONFixture.view(pushRules))
         let decodedRelation = try RelatesTo(json: try JSONFixture.view(relatesTo))
         let decodedReceipt = try ReceiptType(json: try JSONFixture.view(receiptType))
@@ -32,7 +30,6 @@ struct OpenEnumRoundTripTests {
         let decodedKind = try PushRuleKind(json: try JSONFixture.view(ruleKind))
         let rule = try #require(decodedRules.override.first.flatMap(\.validValue))
 
-        // Assert
         #expect(try JSONFixture.canonical(decodedRules.jsonValue()) == JSONFixture.canonical(pushRules))
         #expect(try JSONFixture.canonical(decodedRelation.jsonValue()) == JSONFixture.canonical(relatesTo))
         #expect(try JSONFixture.canonical(decodedReceipt.jsonValue()) == JSONFixture.canonical(receiptType))

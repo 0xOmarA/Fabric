@@ -21,12 +21,10 @@ struct DismissalSystemTests {
     /// that arrive in one gappy batch after a time the agent's `/sync`s were held post no invite.
     @Test func inviteNotifiesOnceFromStrippedStateWithoutFetch() async throws {
         try await HostRig.with(named: "s21-invite") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
             let flushRoom = try await catchUp.pairRooms(1)[0]
             let requestsBefore = rig.server.exchanges.count
 
-            // Act
             try await catchUp.bobCreatesRoom(named: "Stripped Room S21")
             try await catchUp.settlePresented()
             let fetches = RigRequests.eventFetches(in: Array(rig.server.exchanges.dropFirst(requestsBefore)))
@@ -39,7 +37,6 @@ struct DismissalSystemTests {
             let joined = try await catchUp.owner.probe("room", account: catchUp.account.key, room: gappy)
             let invites = try rig.center.adds(of: .invite)
 
-            // Assert
             #expect(invitesBefore.identifiers.count == 1)
             #expect(invitesBefore.first?.text.contains("Stripped Room S21") == true)
             #expect(invitesBefore.first?.text.contains("bob") == true)
@@ -66,12 +63,10 @@ struct DismissalRigTests {
     /// one never added again.
     @Test func dismissedNotificationsStayDismissedThroughEveryStepOnTheRig() async throws {
         try await HostRig.with(named: "s12a-dismissed", timelineLimit: 50) { rig in
-            // Arrange
             let world = try await RigDismissalWorld.prepare(in: rig)
             try await world.postEverything()
             let dismissed = try await world.dismiss()
 
-            // Act
             var checks: [RigDismissalCheck] = []
             for step in RigDismissalStep.allCases {
                 try await step.run(world)
@@ -79,7 +74,6 @@ struct DismissalRigTests {
             }
             let midFill = try await world.dismissSummaryMidFill()
 
-            // Assert
             #expect(dismissed.count == 28)
             #expect(checks.count == RigDismissalStep.allCases.count)
             #expect(checks.allSatisfy { $0.redisplayed.isEmpty })

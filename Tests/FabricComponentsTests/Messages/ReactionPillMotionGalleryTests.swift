@@ -7,14 +7,11 @@ import Testing
 struct ReactionPillMotionGalleryTests {
     /// The 24 pt capsule settles from 0.9 while its count rolls up four points in the same 150 ms.
     @Test func newPillScalesAndRollsOnlyItsCount() throws {
-        // Arrange
         let face = Self.face()
         let frame = face.frame
 
-        // Act
         face.animateChange(seconds: 0.15, reduceMotion: false)
 
-        // Assert
         let scale = try #require(face.layer?.animation(forKey: "transform.scale") as? CABasicAnimation)
         let count = try #require(face.countAnimation as? CABasicAnimation)
         #expect((scale.fromValue as? NSNumber)?.doubleValue == 0.9)
@@ -28,13 +25,10 @@ struct ReactionPillMotionGalleryTests {
 
     /// Reduced Motion uses the same duration without scaling the capsule or moving its count.
     @Test func reduceMotionUsesOnlyTheQuickFade() throws {
-        // Arrange
         let face = Self.face()
 
-        // Act
         face.animateChange(seconds: 0.15, reduceMotion: true)
 
-        // Assert
         let keys = face.layer?.animationKeys() ?? []
         let opacity = try #require(face.layer?.animation(forKey: "opacity") as? CABasicAnimation)
         #expect(keys == ["opacity"])
@@ -46,14 +40,12 @@ struct ReactionPillMotionGalleryTests {
     /// Samples the authored starting pose and the fade-only alternative beside the settled capsule.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func motionSamplesKeepTheSameVisualLane(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 192, height: 42)
         let bounds = CGRect(origin: .zero, size: size)
         let settled = Self.face()
         let arrival = Self.face()
         let fading = Self.face()
 
-        // Act
         let count = try #require(arrival.subviews.first)
         let home = settled.frame.size
         let startScale = ReactionPillView.startScale
@@ -71,7 +63,6 @@ struct ReactionPillMotionGalleryTests {
             return panel
         })
 
-        // Assert
         try GalleryOutput.messages.save(bitmap, as: "reaction-motion-\(appearance)")
         #expect(abs(arrival.frame.height - 21.6) < 0.01)
         #expect(settled.frame.height == 24 && fading.frame.height == 24)

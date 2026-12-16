@@ -25,7 +25,6 @@ struct KeyBackupEndpointIntegrationTests {
     @Test
     func keyBackupBehavesAgainstTuwunel() async throws {
         try await BackupScenario.with { scenario in
-            // Arrange
             let client = TypedBackupClient(scenario: scenario)
             let key = try BackupPrivateKey.generate()
             let single = try RoomId("!single:example.org")
@@ -40,7 +39,6 @@ struct KeyBackupEndpointIntegrationTests {
             ).version
             let wholeRoom = RoomKeyBackup(sessions: JSONMap([JSONKey(third.session): third.data, JSONKey(fourth.session): fourth.data]))
 
-            // Act
             let putFirst = try await client.send(PutRoomKeyBySessionId(roomId: single, sessionId: first.session, version: version, request: first.data))
             let putSecond = try await client.send(
                 PutRoomKeyBySessionId(roomId: single, sessionId: second.session, version: version, request: second.data))
@@ -55,7 +53,6 @@ struct KeyBackupEndpointIntegrationTests {
             let afterAll = try await client.send(GetRoomKeys(version: version))
             let server = try await scenario.serverVersion(of: scenario.alice)
 
-            // Assert
             #expect([putFirst.count, putSecond.count, putRoom.count] == [1, 2, 4])
             #expect(Set([putFirst.etag, putSecond.etag, putRoom.etag]).count == 3)
             #expect(BackedUpKey.all(in: stored) == Set([first, second, third, fourth].map(\.key)))

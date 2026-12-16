@@ -13,7 +13,6 @@ import Testing
 struct SidebarDisclosurePersistenceTests {
     /// Collapsing one space leaves another space and Home open and survives reopening the preferences.
     @Test func collapsingOneSpaceSurvivesReopeningPreferences() async throws {
-        // Arrange
         let name = try TestScratch.newDefaultsDomain(named: "sidebar-disclosure")
         let defaults = try #require(UserDefaults(suiteName: name))
         let space = try RoomId("!space:fabric.test")
@@ -29,7 +28,6 @@ struct SidebarDisclosurePersistenceTests {
         list.rememberDisclosure(firstPreferences.sidebarDisclosure(for: open.account.key))
         await open.scene.settle { list.shownRooms.contains(open.rooms[1]) }
 
-        // Act
         model.setFilter(.space(space))
         await open.scene.settle { !list.shownRooms.contains(open.rooms[1]) && list.shownRooms.contains(open.rooms[0]) }
         list.toggle(.rooms)
@@ -49,7 +47,6 @@ struct SidebarDisclosurePersistenceTests {
         let restoredInSpace = list.collapsed.contains(.rooms)
         await open.close()
 
-        // Assert
         #expect(collapsedInSpace && restoredInSpace)
         #expect(!collapseLeakedSpace && !collapseLeakedHome && !collapseLeakedAccount)
     }

@@ -16,7 +16,6 @@ struct OrderKeyTests {
     /// ending in a zero byte, at most four bytes longer than the longer bound's fraction, and decoding back from their
     /// stored bytes. The only refusals are prepends with fewer whole majors below the upper key than keys asked for.
     @Test func orderKeyBetweenIsStrictAndBounded() throws {
-        // Arrange
         let majors: [Int64] = [.min, .min + 1, -1, 0, 1, 5, 6, .max - 1, .max]
         let minors: [[UInt8]] = [[], [1], [0x7F], [0xFF], [0, 1], [0xFF, 0xFF], [1, 0xFF], [0xFF, 0, 1], Array(repeating: 0xFF, count: 8),
                                  Array(repeating: 0, count: 7) + [1]]
@@ -29,7 +28,6 @@ struct OrderKeyTests {
             }
         }
 
-        // Act
         var violations: [String] = []
         var refused: [String] = []
         for request in requests {
@@ -46,7 +44,6 @@ struct OrderKeyTests {
         }
         let prependsWithoutRoom = requests.filter(\.isPrependWithoutRoom).map(\.description)
 
-        // Assert
         #expect(catalogue.count == 90)
         #expect(requests.count == 2 * 3 * (1 + 2 * 90 + 89 + 88) + 3 * 18)
         #expect(violations.isEmpty, "\(violations.prefix(5))")
@@ -60,7 +57,6 @@ struct OrderKeyTests {
     /// 000001 and the 100,000th is 0186A0. A fraction grows by one byte only once its free room is no longer above
     /// 2^16 candidates: the room 010001 still steps down within three bytes, the room 010000 takes four.
     @Test func oneSpotInsertionsStepByOneWithinThreeBytesUntilTheirRoomRunsOut() throws {
-        // Arrange
         let low = OrderKey(major: 5)
         let high = OrderKey(major: 6)
         let afterStep99999 = try OrderKey(major: 5, minor: Self.bytes((1 << 24) - 99_999))
@@ -70,7 +66,6 @@ struct OrderKeyTests {
         let lastRoomBefore = try OrderKey(major: 5, minor: [0xFE, 0xFF, 0xFF])
         let exhaustedRoomBefore = try OrderKey(major: 5, minor: [0xFF])
 
-        // Act
         let firstAfter = try OrderKey.between(.key(low), .key(high), count: 1, packing: .againstUpper)
         let secondAfter = try OrderKey.between(.key(low), .key(try OrderKey(major: 5, minor: [0xFF, 0xFF, 0xFF])), count: 1, packing: .againstUpper)
         let hundredThousandthAfter = try OrderKey.between(.key(low), .key(afterStep99999), count: 1, packing: .againstUpper)
@@ -81,7 +76,6 @@ struct OrderKeyTests {
         let shrinkingBefore = try OrderKey.between(.key(lastRoomBefore), .key(high), count: 1, packing: .againstLower)
         let deeperBefore = try OrderKey.between(.key(exhaustedRoomBefore), .key(high), count: 1, packing: .againstLower)
 
-        // Assert
         #expect(firstAfter == [try OrderKey(major: 5, minor: [0xFF, 0xFF, 0xFF])])
         #expect(secondAfter == [try OrderKey(major: 5, minor: [0xFF, 0xFF, 0xFE])])
         #expect(hundredThousandthAfter == [try OrderKey(major: 5, minor: [0xFE, 0x79, 0x60])])
@@ -96,18 +90,15 @@ struct OrderKeyTests {
     /// Free majors are used before fractions: appends after a key count up from the next major, back-pagination
     /// into a gap between majors 10 and 20 counts down from 19, and a spread request spaces majors evenly.
     @Test func freeMajorsArePackedAgainstTheAskedSide() throws {
-        // Arrange
         let low = OrderKey(major: 10)
         let high = OrderKey(major: 20)
 
-        // Act
         let appended = try OrderKey.between(.key(low), .open, count: 3, packing: .againstUpper)
         let countedDown = try OrderKey.between(.key(low), .key(high), count: 3, packing: .againstUpper)
         let countedUp = try OrderKey.between(.key(low), .key(high), count: 3, packing: .againstLower)
         let spread = try OrderKey.between(.key(low), .key(high), count: 2, packing: .spread)
         let first = try OrderKey.between(.open, .open, count: 2, packing: .spread)
 
-        // Assert
         #expect(appended.map(\.major) == [11, 12, 13])
         #expect(countedDown.map(\.major) == [17, 18, 19])
         #expect(countedUp.map(\.major) == [11, 12, 13])
@@ -119,7 +110,6 @@ struct OrderKeyTests {
     /// Stored bytes sort exactly like keys (sign-flipped big-endian major, then the fraction), and decode back
     /// to the same key, for random keys including negative majors and fractions.
     @Test func storedBytesSortLikeKeysAndRoundTrip() throws {
-        // Arrange
         var random = SplitMix64(seed: 0x5EED_0002)
         let keys = try (0..<2_000).map { _ in
             let major = [Int64.min, -1, 0, 1, Int64.max, Int64(random.below(1_000)) - 500][random.below(6)]
@@ -128,12 +118,10 @@ struct OrderKeyTests {
             return try OrderKey(major: major, minor: minor)
         }
 
-        // Act
         let pairs = zip(keys, keys.dropFirst())
         let disagreements = pairs.filter { pair in (pair.0 < pair.1) != pair.0.bytes.lexicographicallyPrecedes(pair.1.bytes) }
         let decoded = try keys.map { key in try OrderKey(bytes: key.bytes) }
 
-        // Assert
         #expect(disagreements.isEmpty)
         #expect(decoded == keys)
         #expect(OrderKey(major: -1).bytes == [0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF])
@@ -143,18 +131,15 @@ struct OrderKeyTests {
     /// Malformed stored keys and impossible requests are typed failures: fewer than 8 bytes, a trailing zero
     /// byte, bounds out of order, a count of zero, and no room below the smallest key.
     @Test func malformedKeysAndImpossibleRequestsAreRefused() throws {
-        // Arrange
         let smallest = OrderKey(major: .min)
         let five = OrderKey(major: 5)
 
-        // Act
         let short = Result { () throws(OrderKeyError) in try OrderKey(bytes: [1, 2, 3]) }
         let trailing = Result { () throws(OrderKeyError) in try OrderKey(bytes: [0x80, 0, 0, 0, 0, 0, 0, 5, 7, 0]) }
         let reversed = Result { () throws(OrderKeyError) in try OrderKey.between(.key(five), .key(smallest), count: 1, packing: .spread) }
         let none = Result { () throws(OrderKeyError) in try OrderKey.between(.open, .open, count: 0, packing: .spread) }
         let belowSmallest = Result { () throws(OrderKeyError) in try OrderKey.between(.open, .key(smallest), count: 1, packing: .spread) }
 
-        // Assert
         #expect(throws: OrderKeyError.tooShort(3)) { try short.get() }
         #expect(throws: OrderKeyError.trailingZero) { try trailing.get() }
         #expect(throws: OrderKeyError.boundsNotIncreasing) { try reversed.get() }

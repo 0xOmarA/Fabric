@@ -14,7 +14,6 @@ struct DataCoreRoomFactsTests {
     /// Every evidence behind `unencrypted` keeps its kind: the state endpoint's answers read `stateEndpoint`, a snapshot or
     /// stream event `completeSnapshot`, and the commit is kept. A new evidence fails here until it is listed.
     @Test(arguments: EncryptionEvidence.allCases) func theEvidenceOfAPlaintextRoomIsKept(_ evidence: EncryptionEvidence) throws {
-        // Arrange
         let commit = try CommitSeq(17)
         let expected: PlaintextEvidence =
             switch evidence {
@@ -22,16 +21,13 @@ struct DataCoreRoomFactsTests {
             case .initialSyncSnapshot, .fullStateSnapshot, .streamStateEvent, .createdWithInitialState: .completeSnapshot
             }
 
-        // Act
         let fact = DataCoreRoomFacts.fact(.unencrypted(confirmedBy: SnapshotRef(evidence: evidence, commit: commit)))
 
-        // Assert
         #expect(fact == .unencrypted(confirmedBy: PlaintextConfirmation(evidence: expected, commit: commit)))
     }
 
     /// An encrypted room keeps its algorithm, both rotation limits as the event stated them, and its downgrade.
     @Test(arguments: DowngradeObservation.allCases) func anEncryptedRoomKeepsItsRotationLimitsAndItsDowngrade(_ downgrade: DowngradeObservation) throws {
-        // Arrange
         let settings = EncryptionSettings(
             algorithm: .megolmV1, rotation: MegolmRotation(period: .declared(3_600_000), messages: .declared(7)), event: try EventNid(41))
         let expected: EncryptionDowngrade =
@@ -40,24 +36,19 @@ struct DataCoreRoomFactsTests {
             case .encryptionStateMissingOrInvalid: .stateMissingOrInvalid
             }
 
-        // Act
         let fact = DataCoreRoomFacts.fact(.encrypted(settings, downgrade: downgrade))
 
-        // Assert
         #expect(
             fact == .encrypted(RoomEncryptionParameters(algorithm: .megolmV1, period: .declared(3_600_000), messages: .declared(7)), downgrade: expected))
     }
 
     /// Limits the event did not state read as the spec defaults, and a room never seen reads unknown.
     @Test func unstatedLimitsAreTheSpecDefaultsAndAnUnseenRoomIsUnknown() throws {
-        // Arrange
         let settings = EncryptionSettings(algorithm: .megolmV1, rotation: .specDefaults, event: try EventNid(42))
 
-        // Act
         let encrypted = DataCoreRoomFacts.fact(.encrypted(settings, downgrade: .none))
         let unseen = DataCoreRoomFacts.fact(.unknown)
 
-        // Assert
         #expect(encrypted == .encrypted(RoomEncryptionParameters(algorithm: .megolmV1, period: .specDefault, messages: .specDefault), downgrade: .none))
         #expect(unseen == .unknown)
     }

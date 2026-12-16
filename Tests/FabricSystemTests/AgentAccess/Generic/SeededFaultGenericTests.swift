@@ -14,11 +14,8 @@ struct SeededFaultGenericTests {
     /// AA-G4 `annotationsTellTheTruth` fails when `fixture_step`, which asks in Fabric and adds a message on each call,
     /// is listed idempotent: its second identical call posts a step again.
     @Test func annotationsTellTheTruthFailsOnAWrongAnnotation() async throws {
-        // Arrange
         let fault = HostSeededFault.wrongAnnotation
 
-        // Act
-        // Assert
         try await Self.failsThroughItsOracle(under: fault) {
             try await AnnotationsGeneric.annotationsTellTheTruth(toolCase: FixtureStepToolTests.toolCase, era: .modern)
         }

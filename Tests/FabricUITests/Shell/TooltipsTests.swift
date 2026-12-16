@@ -73,17 +73,14 @@ struct TooltipsTests {
 
     /// Resting on a control waits for Slack's delay, then shows its name and keys on the card under it.
     @Test func restingShowsTheCardOnlyAfterTheDelay() {
-        // Arrange
         let scene = Scene()
         defer { scene.close() }
 
-        // Act
         scene.rest(on: scene.named)
         let shownEarly = HoverCard.shared.isShown
         let delays = scene.waits.map(\.0)
         scene.passDelays()
 
-        // Assert
         #expect(!shownEarly, "the card showed before the delay")
         #expect(delays == [MotionToken.tooltipDelay.seconds])
         #expect(HoverCard.shared.isShown)
@@ -95,16 +92,13 @@ struct TooltipsTests {
     /// Once a card shows, the next control's card shows at once, with no second delay; its two-line text reads as a name
     /// and a quieter line.
     @Test func aShownCardMovesStraightToTheNextControl() {
-        // Arrange
         let scene = Scene()
         defer { scene.close() }
         scene.rest(on: scene.named)
         scene.passDelays()
 
-        // Act
         scene.rest(on: scene.texted)
 
-        // Assert
         #expect(scene.waits.isEmpty, "the move waited for a second delay")
         #expect(HoverCard.shared.isShown)
         #expect(HoverCard.shared.owner === scene.texted)
@@ -112,7 +106,6 @@ struct TooltipsTests {
     }
 
     @Test func aFormattingStripKeepsTheFirstPauseThenBridgesTheGaps() throws {
-        // Arrange
         let scene = Scene()
         defer { scene.close() }
         let row = Strip(frame: CGRect(x: 0, y: 0, width: 120, height: 60))
@@ -122,10 +115,8 @@ struct TooltipsTests {
         scene.named.slackTooltip = SlackTooltip("Bold", delay: 0.5)
         scene.texted.slackTooltip = SlackTooltip("Italic", delay: 0.5)
 
-        // Act
         scene.rest(on: scene.named)
 
-        // Assert
         #expect(scene.waits.first?.0 == 0.5)
         scene.passDelays()
         scene.tooltips.pointer(at: CGPoint(x: 70, y: 30), in: scene.window)
@@ -145,7 +136,6 @@ struct TooltipsTests {
     }
 
     @Test func sweepingBackOrLeavingTheStripCancelsThePendingLabel() {
-        // Arrange
         let scene = Scene()
         defer { scene.close() }
         let row = Strip(frame: CGRect(x: 0, y: 0, width: 120, height: 60))
@@ -153,14 +143,12 @@ struct TooltipsTests {
         row.addSubview(scene.named)
         row.addSubview(scene.texted)
 
-        // Act
         scene.rest(on: scene.named)
         scene.passDelays()
         scene.rest(on: scene.texted)
         scene.rest(on: scene.named)
         scene.passDelays()
 
-        // Assert
         #expect(HoverCard.shared.owner === scene.named)
         scene.rest(on: scene.texted)
         scene.rest(on: scene.plain)
@@ -171,7 +159,6 @@ struct TooltipsTests {
 
     /// Leaving the controls for a view with no tooltip hides the card, and a delay that ends later shows nothing.
     @Test func leavingHidesTheCardAndDropsAWaitingShow() {
-        // Arrange
         let scene = Scene()
         defer { scene.close() }
         scene.rest(on: scene.named)
@@ -180,13 +167,11 @@ struct TooltipsTests {
         scene.rest(on: scene.plain)
         let hiddenAfterLeaving = !HoverCard.shared.isShown
 
-        // Act
         scene.tooltips.dismiss()
         scene.rest(on: scene.named)
         scene.rest(on: scene.plain)
         scene.passDelays()
 
-        // Assert
         #expect(hiddenAfterLeaving)
         #expect(!HoverCard.shared.isShown, "a delay that ended after the pointer left showed a card")
         #expect(scene.tooltips.target == nil)
@@ -194,38 +179,32 @@ struct TooltipsTests {
 
     /// Holding the control keeps its card up, as Slack's does, and letting go hides it.
     @Test func aHeldControlKeepsItsCardUntilLetGo() {
-        // Arrange
         let scene = Scene()
         defer { scene.close() }
         scene.rest(on: scene.named)
         scene.passDelays()
 
-        // Act
         scene.tooltips.handle(scene.mouse(.leftMouseDown, on: scene.named))
         let shownWhileHeld = HoverCard.shared.isShown
         scene.tooltips.handle(scene.mouse(.leftMouseUp, on: scene.named))
 
-        // Assert
         #expect(shownWhileHeld, "the card hid as the control was pressed")
         #expect(!HoverCard.shared.isShown, "the card stayed after the control was let go")
     }
 
     /// Pulling a held button out of reach cancels its hint, including a hint still waiting to appear.
     @Test(arguments: [false, true]) func draggingOutsideCancelsTheHeldTip(shown: Bool) {
-        // Arrange
         let scene = Scene()
         defer { scene.close() }
         scene.rest(on: scene.named)
         if shown { scene.passDelays() }
 
-        // Act
         scene.tooltips.handle(scene.mouse(.leftMouseDown, on: scene.named))
         scene.tooltips.handle(scene.mouse(.leftMouseDragged, on: scene.named))
         let stillHeld = scene.tooltips.target === scene.named
         scene.tooltips.handle(scene.mouse(.leftMouseDragged, on: scene.plain))
         scene.passDelays()
 
-        // Assert
         #expect(stillHeld)
         #expect(scene.tooltips.target == nil)
         #expect(!HoverCard.shared.isShown)
@@ -267,30 +246,24 @@ struct TooltipsTests {
 
     /// A press anywhere else hides the card at once.
     @Test func aPressElsewhereHidesTheCard() {
-        // Arrange
         let scene = Scene()
         defer { scene.close() }
         scene.rest(on: scene.named)
         scene.passDelays()
 
-        // Act
         scene.tooltips.handle(scene.mouse(.leftMouseDown, on: scene.plain))
 
-        // Assert
         #expect(!HoverCard.shared.isShown)
     }
 
     /// A control inside a view that shows its own card gets no tooltip.
     @Test func aViewWithItsOwnCardKeepsTheTooltipsOut() {
-        // Arrange
         let scene = Scene()
         defer { scene.close() }
 
-        // Act
         scene.rest(on: scene.owning)
         scene.passDelays()
 
-        // Assert
         #expect(!HoverCard.shared.isShown)
         #expect(scene.tooltips.target == nil)
     }

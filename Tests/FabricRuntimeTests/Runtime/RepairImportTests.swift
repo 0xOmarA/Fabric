@@ -19,18 +19,15 @@ import Testing
 struct RepairImportTests {
     /// One repair submitted to an owned account is imported and reads its room's state, once.
     @Test func repairSubmittedToAnOwnedAccountReadsTheRoomsStateOnce() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let room = try RoomId("!repair-one:fabric.test")
         let owner = try await RepairOwner.start(time: time, rooms: [room])
 
-        // Act
         try await owner.submitRepair(of: room)
         await time.settle()
         let reads = owner.unit.server.stateReads
         await owner.quit()
 
-        // Assert
         #expect(reads == [room])
     }
 
@@ -38,14 +35,12 @@ struct RepairImportTests {
     /// read the inbox before the second row existed): the pass imports the first, and the wakeup the second pulled
     /// meanwhile runs the next pass, which imports it.
     @Test func repairSubmittedWhileAnImportPassRunsIsImportedByTheNextPass() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let first = try RoomId("!repair-first:fabric.test")
         let second = try RoomId("!repair-second:fabric.test")
         let owner = try await RepairOwner.start(time: time, rooms: [first, second])
         let pause = CrashPause()
 
-        // Act
         owner.scope.arm(CrashScopeRule(name: "store.beforeCommit", match: .every, action: .pause(pause)))
         try await owner.submitRepair(of: first)
         _ = await pause.arrival()
@@ -56,7 +51,6 @@ struct RepairImportTests {
         let reads = owner.unit.server.stateReads
         await owner.quit()
 
-        // Assert
         #expect(Set(reads) == [first, second])
         #expect(reads.count == 2)
     }
@@ -66,12 +60,10 @@ struct RepairImportTests {
     /// still imported exactly once, one repair intent per room, none of whose state reads is sent twice. (The silent
     /// server never answers, so the fetch pool's pacing may keep a third read waiting; the import is what is judged.)
     @Test func repairsSubmittedBackToBackCoalesceTheirWakeupsAndAreEachImportedOnce() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let rooms = try ["!repair-a:fabric.test", "!repair-b:fabric.test", "!repair-c:fabric.test"].map { try RoomId($0) }
         let owner = try await RepairOwner.start(time: time, rooms: rooms)
 
-        // Act
         for room in rooms {
             try await owner.submitRepair(of: room)
         }
@@ -80,7 +72,6 @@ struct RepairImportTests {
         let reads = owner.unit.server.stateReads
         await owner.quit()
 
-        // Assert
         #expect(repairs == rooms.count)
         #expect(Set(reads).isSubset(of: Set(rooms)))
         #expect(reads.count == Set(reads).count)

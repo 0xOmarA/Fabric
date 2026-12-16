@@ -20,7 +20,6 @@ struct RefreshAfterWakeSystemTests {
     @Test
     func aWakeBeforeTheTokenIsDueStillRefreshesItAtHalfItsLifetime() async throws {
         try await HostRig.with(named: "refresh-after-wake") { rig in
-            // Arrange
             IdleServer.answer(rig.server)
             let agent = try await rig.launch(.agent)
             let account = try await IdleTokens.signIn("alice", through: agent, rig: rig)
@@ -33,10 +32,8 @@ struct RefreshAfterWakeSystemTests {
             try await rig.time.settle()
             let mark = rig.server.exchanges.count
 
-            // Act
             try await rig.time.advance(by: .seconds(90))
 
-            // Assert
             let refresh = RequestPattern(.post, "/_matrix/client/v3/refresh")
             #expect(rig.server.exchanges.prefix(mark).filter { refresh.matches($0.request) }.isEmpty)
             #expect(rig.server.exchanges.dropFirst(mark).filter { refresh.matches($0.request) }.count == 1)

@@ -22,7 +22,6 @@ struct BannedPeopleCapabilityTests {
     @Test(arguments: HomeserverKind.allCases)
     func aBanArrivesInBannedPeopleAndUnbanReachesTheServerAndAnotherAdmin(on homeserver: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: homeserver) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let carol = try await scenario.server.counterpart(prefix: "carol")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -39,7 +38,6 @@ struct BannedPeopleCapabilityTests {
                 Self.card(of: window).map { Self.words(in: $0).contains(L10n.roomAdminNoOneBanned()) } ?? false
             }
 
-            // Act
             let banned = try await carol.request(
                 .post, "/_matrix/client/v3/rooms/\(room.rawValue)/ban", body: ["user_id": .string(bob.user.rawValue), "reason": "spam"])
             try? await app.settle("Bob's row in Banned People") { Self.row(of: bob.user, in: window) != nil }
@@ -52,7 +50,6 @@ struct BannedPeopleCapabilityTests {
             })
             try await app.settle("Bob's row gone from Banned People") { Self.row(of: bob.user, in: window) == nil }
 
-            // Assert
             #expect(banned.status == 200, "\(banned.body)")
             #expect(spoken.hasSuffix(", reason: spam"), "\(spoken)")
             let member = try #require(try await scenario.server.membership(of: bob.user, in: room, as: alice))

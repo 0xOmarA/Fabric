@@ -25,17 +25,14 @@ struct AccountSecurityIntegrationTests {
     /// new password signs in, the old one is refused, and the session her registration opened still works.
     @Test func passwordChangedFromSettingsSignsInWithTheNewPasswordAndKeepsOtherSessions() async throws {
         try await AccountPolicyRun.with { @MainActor run in
-            // Arrange
             let security = run.accountSecurity(stages: RefusingSheet())
             let newPassword = "N3w-Passw0rd!"
 
-            // Act
             let outcome = await security.changePassword(current: run.user.password, new: newPassword, otherSessions: .keep)
             let withNew = try await Self.login(run.user, password: newPassword, on: run.scenario.instance)
             let withOld = try await Self.login(run.user, password: run.user.password, on: run.scenario.instance)
             let other = try await Self.whoami(run.user, on: run.scenario.instance)
 
-            // Assert
             #expect(outcome == .changed)
             #expect(withNew == 200)
             #expect(withOld == 403)
@@ -47,17 +44,14 @@ struct AccountSecurityIntegrationTests {
     /// account enters the logout journal.
     @Test func signOutEverywhereFromSettingsEndsEveryTokenAndEntersTheJournal() async throws {
         try await AccountPolicyRun.with { @MainActor run in
-            // Arrange
             let security = run.accountSecurity(stages: RefusingSheet())
             let consent = DestructiveConsent(confirming: .account(run.account))
             let before = try await Self.whoami(run.user, on: run.scenario.instance)
 
-            // Act
             let outcome = await security.signOutEverywhere(consent: consent)
             let after = try await Self.whoami(run.user, on: run.scenario.instance)
             let logouts = try await run.requests { $0.method == "POST" && $0.path == "/_matrix/client/v3/logout/all" }
 
-            // Assert
             #expect(before == 200)
             #expect(outcome == .departed(.journalEntered(.loggingOut(.stoppingOwners), .notReported)))
             #expect(after == 401)
@@ -70,16 +64,13 @@ struct AccountSecurityIntegrationTests {
     /// tuwunel refuses Alice's password afterwards.
     @Test func deactivationFromSettingsThroughThePasswordStageEntersTheJournal() async throws {
         try await AccountPolicyRun.with { @MainActor run in
-            // Arrange
             let security = run.accountSecurity(stages: PasswordSheet(password: run.user.password))
             let consent = DestructiveConsent(confirming: .account(run.account))
 
-            // Act
             let outcome = await security.deactivate(erasure: .keepContent, consent: consent)
             let login = try await Self.login(run.user, password: run.user.password, on: run.scenario.instance)
             let sent = try await run.requests { $0.method == "POST" && $0.path == "/_matrix/client/v3/account/deactivate" }
 
-            // Assert
             #expect(outcome == .departed(.journalEntered(.loggingOut(.stoppingOwners), .identityServerUnbind(.noSupport))))
             #expect(sent.map(\.status) == [401, 200])
             #expect(login != 200)
@@ -90,16 +81,13 @@ struct AccountSecurityIntegrationTests {
     /// is refused with the capability before any token request or add reaches the server.
     @Test func tuwunelsDisabledContactChangesListNothingAndSendNothing() async throws {
         try await AccountPolicyRun.with { @MainActor run in
-            // Arrange
             let contacts = run.contacts(stages: RefusingSheet())
 
-            // Act
             await contacts.refresh()
             let listed = contacts.contacts
             let added = await contacts.add(.email("alice@example.org"))
             let writes = try await run.requests { $0.method == "POST" && $0.path.hasPrefix("/_matrix/client/v3/account/3pid") }
 
-            // Assert
             #expect(listed == .loaded([]))
             #expect(added == .notPermittedByServer(.capability(.threePidChanges)))
             #expect(writes.isEmpty)
@@ -111,12 +99,10 @@ struct AccountSecurityIntegrationTests {
     /// wait is registered, so a stall names the one it stopped at (it stopped once at load 200 with none registered).
     @Test func presenceTurnedOffFromSettingsIsPublishedAsOffline() async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
-            // Arrange
             let surface = scenario.surface
             let otherDevice = ServerSide(scenario.user, at: scenario.server.serverURL)
             let presence = PresenceSetting(readers: surface.readers, feed: surface.feed, commands: surface.commands)
 
-            // Act
             let recorded = await presence.setShowOnline(false)
             let readers = surface.readers
             let time = scenario.time
@@ -138,7 +124,6 @@ struct AccountSecurityIntegrationTests {
                 }
             }
 
-            // Assert
             let entries = try await scenario.proxy.log()
             let wire = Self.presenceWire(entries)
             #expect(recorded == .recorded)

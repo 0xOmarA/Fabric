@@ -86,7 +86,6 @@ struct BannedPeopleCompositionTests {
     /// the Settings tab for Banned People; Carol (0) is offered Unban, Bob (100, above the moderator) is not, and his row
     /// has no menu and no VoiceOver action.
     @Test func aModeratorIsOfferedUnbanOnlyBelowTheirOwnPower() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(
             rooms: 1, messages: 1,
             state: [
@@ -96,7 +95,6 @@ struct BannedPeopleCompositionTests {
                 ]
             ])
 
-        // Act
         let tab = try await Self.openSettings(of: open)
         let rows = Self.rows(of: try #require(Self.card(in: tab)))
         let spoken = rows.map { $0.accessibilityLabel() ?? "" }
@@ -107,7 +105,6 @@ struct BannedPeopleCompositionTests {
         let carolsButton = carols.button?.title
         await open.close()
 
-        // Assert
         #expect(bobs.button == nil, "Unban offered on a person above the moderator")
         #expect(bobsMenu == nil)
         #expect(bobsActions.isEmpty)
@@ -116,7 +113,6 @@ struct BannedPeopleCompositionTests {
 
     /// A held page read keeps all 100 existing rows visible and never refreshes the Permissions card.
     @Test func heldPageKeepsExistingBansAndAppendsOnlyOnePage() async throws {
-        // Arrange
         let people = try (0..<102).map { offset in
             Self.ban(try UserId("@person-\(offset):fabric.test"), name: "Person \(offset)", reason: nil)
         }
@@ -130,7 +126,6 @@ struct BannedPeopleCompositionTests {
         let permissions = try #require(ServerACLCardsCompositionTests.card(L10n.roomAdminPermissionsTitle(), in: tab))
         let readers = try #require(await HeldReaders.hold(open.session.surface.readers, in: open.scene))
 
-        // Act
         more.performClick(nil)
         withExtendedLifetime(target) { more.performClick(nil) }
         let waiting = Self.card(in: tab)
@@ -144,7 +139,6 @@ struct BannedPeopleCompositionTests {
         let progressEnded = !Self.words(in: last).contains(FormsCopy.moreBansPending)
         await open.close()
 
-        // Assert
         #expect(first.count == 100 && heldRows == first)
         #expect(words?.contains(FormsCopy.moreBansPending) == true)
         #expect(allRows.count == people.count && Set(allRows).count == people.count)
@@ -153,14 +147,12 @@ struct BannedPeopleCompositionTests {
 
     /// The elevated room creator and the integer-level admin have distinct pills in the real Roles card.
     @Test func roomCreatorKeepsItsOwnReadOnlyRole() async throws {
-        // Arrange
         let create = SceneState(
             type: "m.room.create", content: #"{"room_version":"12","additional_creators":["@me:fabric.test"]}"#)
         let open = try await OpenWindow.launch(
             rooms: 1, messages: 1, state: [0: [create, SceneState.levels(#"{"@bob:fabric.test":100}"#)]])
         let tab = try await Self.openSettings(of: open)
 
-        // Act
         await open.scene.settle { ServerACLCardsCompositionTests.card(L10n.roomAdminRolesTitle(), in: tab) != nil }
         let card = try #require(ServerACLCardsCompositionTests.card(L10n.roomAdminRolesTitle(), in: tab))
         let rows = Self.rows(of: card)
@@ -172,7 +164,6 @@ struct BannedPeopleCompositionTests {
         let adminActions = admin.accessibilityCustomActions()?.map(\.name)
         await open.close()
 
-        // Assert
         #expect(creatorText?.hasSuffix(L10n.detailsRoleCreator()) == true)
         #expect(adminText?.hasSuffix(L10n.roomAdminRoleAdmin()) == true)
         #expect(creatorActions == nil && adminActions == [L10n.roomAdminChangeRole()])
@@ -180,17 +171,14 @@ struct BannedPeopleCompositionTests {
 
     /// A room with no bans: the card reads "No one is banned." and offers no Unban.
     @Test func aRoomWithoutBansSaysSo() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [.roomAdmin]])
 
-        // Act
         let tab = try await Self.openSettings(of: open)
         let card = try #require(Self.card(in: tab))
         let words = Self.words(in: card)
         let rows = Self.rows(of: card)
         await open.close()
 
-        // Assert
         #expect(words.contains(L10n.roomAdminNoOneBanned()), "\(words)")
         #expect(rows.isEmpty)
     }
@@ -200,7 +188,6 @@ struct BannedPeopleCompositionTests {
     /// room's lane (no intent stays in state 5, `IntentState.failed`). The test awaits the window's message itself,
     /// never a scene at rest (UNSTABLE-1: the scene could rest before the refusal was said).
     @Test func anUnbanTheServerRefusesIsSaid() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(
             rooms: 1, messages: 1, state: [0: [.roomAdmin, Self.ban(Self.bob, name: "Bob Stone", reason: nil)]]
         ) { scene, _ in
@@ -212,7 +199,6 @@ struct BannedPeopleCompositionTests {
         let row = try #require(Self.rows(of: card).first)
         let button = try #require(row.button, "\(row.accessibilityLabel() ?? "")")
 
-        // Act
         button.performClick(nil)
         await open.scene.prompts.informations(atLeast: 1)
         let said = open.scene.prompts.informations
@@ -222,7 +208,6 @@ struct BannedPeopleCompositionTests {
         }
         await open.close()
 
-        // Assert
         let reason = RoomAdminCopy.failure(.connection(.refused(.forbidden))) + " " + L10n.moderationRefusedNextStep()
         #expect(said == [MainWindowController.refusal(.unban, of: UserText("Bob Stone"), invitation: false, because: reason)], "\(said)")
         #expect(titled == [[L10n.moderationRefusedUnban(name: UserText("Bob Stone")), reason]], "the refusal names the action and person in its title (C-425): \(titled)")

@@ -23,7 +23,6 @@ struct EISchemaFixtureTests {
     /// back. A copy whose module claims the next version is refused by the owner, opens read-only and keeps
     /// its exact bytes.
     @Test func e2eeModuleFixturesMigrateAndDecrypt() async throws {
-        // Arrange
         let cases = [
             FixtureVersions(module: AccountModule.id, current: AccountModule.currentVersion),
             FixtureVersions(module: E2EEModule.id, current: E2EEModule.currentVersion),
@@ -36,7 +35,6 @@ struct EISchemaFixtureTests {
             AccountFixtureSidecar.self,
             from: Data(contentsOf: SchemaFixtureFiles.sidecar(AccountModule.id, AccountModule.currentVersion)))
 
-        // Act
         var migrations: [FixtureMigration] = []
         for fixtureCase in cases {
             migrations.append(try await FixtureMigration.run(fixtureCase))
@@ -50,7 +48,6 @@ struct EISchemaFixtureTests {
             newer.append(try await NewerModuleOutcome.attempt(module))
         }
 
-        // Assert
         #expect(missing.isEmpty, "missing fixtures: \(missing)")
         #expect(migrations.count == cases.count)
         for migration in migrations {
@@ -89,11 +86,9 @@ struct EISchemaFixtureTests {
     /// `FABRIC_GENERATE_SCHEMA_FIXTURES=1`, and never rewrites an existing (released) fixture.
     @Test(.enabled(if: ProcessInfo.processInfo.environment[SchemaFixtureFiles.generateVariable] == "1"))
     func missingEIFixturesAreGeneratedOnRequest() async throws {
-        // Arrange
         let needsE2EE = !SchemaFixtureFiles.exists(E2EEModule.id, E2EEModule.currentVersion)
         let needsAccount = !SchemaFixtureFiles.exists(AccountModule.id, AccountModule.currentVersion)
 
-        // Act
         if needsE2EE {
             try await SchemaFixtureGenerator.generateE2EE()
         }
@@ -101,7 +96,6 @@ struct EISchemaFixtureTests {
             try await SchemaFixtureGenerator.generateAccount()
         }
 
-        // Assert
         #expect(SchemaFixtureFiles.exists(E2EEModule.id, E2EEModule.currentVersion))
         #expect(SchemaFixtureFiles.exists(AccountModule.id, AccountModule.currentVersion))
     }

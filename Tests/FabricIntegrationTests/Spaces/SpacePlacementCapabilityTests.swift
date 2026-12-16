@@ -30,11 +30,9 @@ struct SpacePlacementCapabilityTests {
     /// Plans' `m.space.parent` for Team with the same `via`, canonical, since Plans names no other canonical parent.
     @Test func placingARoomInASpaceWritesChildAndParent() async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
-            // Arrange
             let space = try await RoomAdminSteps.roomHeld(RoomAccessCapabilityTests.space(named: "Team"), in: scenario)
             let room = try await RoomAdminSteps.roomHeld(["preset": "private_chat", "name": "Plans"], in: scenario)
 
-            // Act
             let outcome = await scenario.surface.admin.spacePlacement.place(room, in: space)
             if case .queued = outcome {
                 try await RoomAdminSteps.untilArrived("m.space.child", stateKey: room.rawValue, of: space, after: nil, in: scenario)
@@ -43,7 +41,6 @@ struct SpacePlacementCapabilityTests {
             let child = try await RoomAdminSteps.serverState("m.space.child", stateKey: room.rawValue, of: space, readBy: scenario.user, in: scenario)
             let parent = try await RoomAdminSteps.serverState("m.space.parent", stateKey: space.rawValue, of: room, readBy: scenario.user, in: scenario)
 
-            // Assert
             #expect(outcome == .queued(.written(.canonical)))
             #expect(child?["via"] == Self.ownVia(scenario))
             #expect(parent?["via"] == Self.ownVia(scenario))
@@ -56,7 +53,6 @@ struct SpacePlacementCapabilityTests {
     /// the backend reads from the store; Team's child event, which it does not read, is put on the server afterwards.
     @Test func removingARoomFromASpaceClearsBoth() async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
-            // Arrange
             let space = try await RoomAdminSteps.roomHeld(RoomAccessCapabilityTests.space(named: "Team"), in: scenario)
             let via = Self.ownVia(scenario)
             let parentLink: JSONValue = ["type": "m.space.parent", "state_key": .string(space.rawValue), "content": ["via": via, "canonical": true]]
@@ -66,7 +62,6 @@ struct SpacePlacementCapabilityTests {
             let childBefore = try await RoomAdminSteps.newestEvent("m.space.child", stateKey: room.rawValue, of: space, in: scenario)
             let parentBefore = try await RoomAdminSteps.newestEvent("m.space.parent", stateKey: space.rawValue, of: room, in: scenario)
 
-            // Act
             let outcome = await scenario.surface.admin.spacePlacement.remove(room, from: space)
             if case .queued = outcome {
                 try await RoomAdminSteps.untilArrived("m.space.child", stateKey: room.rawValue, of: space, after: childBefore, in: scenario)
@@ -75,7 +70,6 @@ struct SpacePlacementCapabilityTests {
             let child = try await RoomAdminSteps.serverState("m.space.child", stateKey: room.rawValue, of: space, readBy: scenario.user, in: scenario)
             let parent = try await RoomAdminSteps.serverState("m.space.parent", stateKey: space.rawValue, of: room, readBy: scenario.user, in: scenario)
 
-            // Assert
             #expect(outcome == .queued(.removed))
             #expect(child == JSONObject())
             #expect(parent == JSONObject())
@@ -86,10 +80,8 @@ struct SpacePlacementCapabilityTests {
     /// makes Team list Plans as a child, each `via` the account's server.
     @Test func createRoomInASpaceMakesItAChild() async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
-            // Arrange
             let space = try await RoomAdminSteps.roomHeld(RoomAccessCapabilityTests.space(named: "Team"), in: scenario)
 
-            // Act
             let outcome = await scenario.surface.forms.creator.create(RoomAccessCapabilityTests.plans(place: .inSpace(space)))
             let room = RoomAccessCapabilityTests.created(outcome)
             var child: JSONObject?
@@ -100,7 +92,6 @@ struct SpacePlacementCapabilityTests {
                 parent = try await RoomAdminSteps.serverState("m.space.parent", stateKey: space.rawValue, of: room, readBy: scenario.user, in: scenario)
             }
 
-            // Assert
             #expect(room != nil)
             #expect(child?["via"] == Self.ownVia(scenario))
             #expect(parent?["via"] == Self.ownVia(scenario))

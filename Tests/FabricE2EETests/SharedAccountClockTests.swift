@@ -10,13 +10,11 @@ struct SharedAccountClockTests {
     /// A request that got no answer starts no stand-in; an answer without a `Date` fed through the encryption view makes
     /// the Mac's clock stand in for the estimate too; a `Date` fed to the estimate replaces it for the view too.
     @Test func theEncryptionViewAndTheEstimateTellOneTime() {
-        // Arrange
         let time = ManualTimeSource()
         let estimate = ServerClockEstimate(time: time.timeSource)
         let clock = ObservedHomeserverClock(sharing: estimate)
         let date = ServerInstant(milliseconds: 1_760_000_000_000)
 
-        // Act
         estimate.observe(.unknown(.notYetLoaded))
         let afterAFailure = estimate.now
         clock.observeUndated()
@@ -24,7 +22,6 @@ struct SharedAccountClockTests {
         estimate.observe(.known(date))
         let replaced = clock.reading()
 
-        // Assert
         #expect(afterAFailure == .unknown(.notYetLoaded))
         #expect(standingIn == .macStandIn(time.mac.now()))
         #expect(replaced == .server(date))

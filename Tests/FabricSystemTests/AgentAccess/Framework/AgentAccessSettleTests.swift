@@ -13,11 +13,9 @@ struct AgentAccessSettleTests {
     /// settles as before them.
     @Test func rigSettlesWhileAClientIsConnectedToAnAgentAccessHost() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.read)
             let before = try await client.listTools()
 
-            // Act
             try await kit.settle()
             let numbers = try await client.callTool("fixture_numbers", arguments: ["from": 1, "count": 2])
             try await kit.settle()
@@ -25,7 +23,6 @@ struct AgentAccessSettleTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(after == before)
             #expect(try numbers.member("structured").member("numbers").elements().map { try $0.decode(Int64.self, at: "value") } == [1, 2])
         }

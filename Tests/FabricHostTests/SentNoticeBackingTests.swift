@@ -30,7 +30,6 @@ struct SentNoticeBackingTests {
     /// The send posts nothing while its `PUT` waits at the server, and one notice naming "Lobby" by its nid once the
     /// server accepted it.
     @Test func agentMessageSendPostsOneNoticeOnceTheServerAcceptedIt() async throws {
-        // Arrange
         let world = try await SourcesWorld.start(named: "sent-backing")
         let manual = try world.host.manual
         let quiescence = try world.host.quiescence
@@ -56,7 +55,6 @@ struct SentNoticeBackingTests {
             return nid
         }.value
 
-        // Act
         _ = try await operations.submit(command)
         try await quiescence.settle(untilExchanges: nil)
         let whileSending = notices.posted
@@ -69,7 +67,6 @@ struct SentNoticeBackingTests {
         await relaying.value
         await world.stop()
 
-        // Assert
         let roomNid = try #require(nid)
         #expect(whileSending.isEmpty)
         #expect(accepted != nil)
@@ -86,7 +83,6 @@ extension SentNoticeBackingTests {
     /// names the command nowhere, the send stays pending, and once it was submitted and the server accepted it, it
     /// posts its one notice.
     @Test func sendReadBeforeItsInboxRowStaysPendingAndPostsOnceTheServerAcceptedIt() async throws {
-        // Arrange
         let world = try await SourcesWorld.start(named: "sent-early-read")
         let manual = try world.host.manual
         let quiescence = try world.host.quiescence
@@ -113,7 +109,6 @@ extension SentNoticeBackingTests {
             return nid
         }.value
 
-        // Act
         await sent.registered(command.id, client: Self.client, on: world.account)
         try await world.sync(SourcesWorld.images)
         let pendingBeforeTheInbox = await sent.pendingCount(on: world.account)
@@ -129,7 +124,6 @@ extension SentNoticeBackingTests {
         await relaying.value
         await world.stop()
 
-        // Assert
         let roomNid = try #require(nid)
         #expect(pendingBeforeTheInbox == 1)
         #expect(accepted != nil)

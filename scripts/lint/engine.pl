@@ -147,7 +147,6 @@ sub walk { $_[0]{walk} }
 sub lines { $_[0]{lines} }
 sub code { $_[0]{code} //= Lint::Views::code_lines($_[0]{lines}) }
 sub nostr { $_[0]{nostr} //= Lint::Views::nostr_lines($_[0]->code) }
-sub stripped { $_[0]{stripped} //= Lint::Views::stripped_lines($_[0]{lines}) }
 sub l16 { $_[0]{l16} //= Lint::Views::split_lines($_[0]{lines}) }
 sub python { $_[0]{python} //= Lint::Views::python_lines($_[0]{lines}) }
 

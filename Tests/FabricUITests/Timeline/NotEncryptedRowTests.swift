@@ -41,15 +41,12 @@ struct NotEncryptedRowTests {
         (.sentInClear(.ignoredEdit), "This edit was sent without encryption and was ignored."),
     ])
     func theMarkedRowDrawsTheRedMarkWithItsSentence(_ mark: AuthenticityMark, sentence: String) throws {
-        // Arrange
         let marked = try Self.row(mark)
         let plain = try Self.row(.notEncrypted)
 
-        // Act
         let drawing = TimelineRowLines.drawing(for: marked, width: 900, height: 80, context: Self.context, reveal: .resting)
         let unmarked = TimelineRowLines.drawing(for: plain, width: 900, height: 80, context: Self.context, reveal: .resting)
 
-        // Assert
         let glyph = drawing.marks.first { if case .symbol(.shieldSlash, _, _, .failure) = $0.shape { true } else { false } }
         let words = drawing.lines.first { $0.text == "Not encrypted" }
         let time = try #require(drawing.lines.first { $0.style == .secondary })
@@ -65,10 +62,8 @@ struct NotEncryptedRowTests {
 
     /// The row view carries the tooltip over the mark, and a row reused for an unmarked message carries none.
     @Test func theRowViewCarriesTheTooltipOverTheMark() throws {
-        // Arrange
         let view = TranscriptSendingTests.rowView(showing: try Self.row(.sentInClear(.message)), context: Self.context)
 
-        // Act
         let marked = view.notEncryptedToolTip
         view.prepareForReuse()
         view.configure(
@@ -76,7 +71,6 @@ struct NotEncryptedRowTests {
                 item: try Self.row(.notEncrypted), prepared: nil, textHeight: 18, image: nil, context: Self.context, handler: SendingRowHandler()))
         let reused = view.notEncryptedToolTip
 
-        // Assert
         #expect(marked == "This message was sent without encryption.")
         #expect(reused == nil)
     }
@@ -86,14 +80,12 @@ struct NotEncryptedRowTests {
     /// tooltip and the whole row's help, and no element on the shield carried it).
     /// Mistake: no element for the mark, one without the sentence, or one left behind on a reused row.
     @Test func theMarkIsAnElementNamedByItsSentence() throws {
-        // Arrange
         let view = TranscriptSendingTests.rowView(showing: try Self.row(.sentInClear(.message)), context: Self.context)
         let shields = {
             view.accessibilityParts(listedBy: view).compactMap { $0 as? NSView }.filter { $0.accessibilityRole() == .image }
                 .map { $0.accessibilityLabel() ?? "" }
         }
 
-        // Act
         let marked = shields()
         view.prepareForReuse()
         view.configure(
@@ -101,21 +93,17 @@ struct NotEncryptedRowTests {
                 item: try Self.row(.notEncrypted), prepared: nil, textHeight: 18, image: nil, context: Self.context, handler: SendingRowHandler()))
         let reused = shields()
 
-        // Assert
         #expect(marked == ["This message was sent without encryption."], "\(marked)")
         #expect(reused.isEmpty, "\(reused)")
     }
 
     /// The room list's preview of a marked latest message starts "Not encrypted: ", for its text and for media.
     @Test func theRoomListPreviewStartsWithNotEncrypted() {
-        // Arrange
         let previews = (text: RoomPreview.notEncrypted(.text(UserText("wire it now"))), media: RoomPreview.notEncrypted(.media))
 
-        // Act
         let text = RoomListText.preview(previews.text).filter(Self.isShown)
         let media = RoomListText.preview(previews.media).filter(Self.isShown)
 
-        // Assert
         #expect(text == "Not encrypted: wire it now")
         #expect(media == "Not encrypted: Attachment")
     }

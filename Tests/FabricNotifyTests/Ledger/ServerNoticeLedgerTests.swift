@@ -31,10 +31,8 @@ struct ServerNoticeLedgerTests {
     /// The same server notice placed live in both rooms: the untagged room's candidate is suppressed and never
     /// presented, the tagged room's is shown as its own message notification with the notice's text.
     @Test func liveServerNoticeIsPresentedOnlyInTheTaggedNoticeRoom() async throws {
-        // Arrange
         let fixture = try await Self.prepared()
 
-        // Act
         try await fixture.sync(Self.group, [.event("$spoof", from: Self.alice, type: "m.room.message", content: Self.notice)], origin: LedgerOrigins.live())
         try await fixture.sync(
             Self.notices, [.event("$real", from: Self.alice, type: "m.room.message", content: Self.notice)], origin: LedgerOrigins.live(since: "s2"))
@@ -42,7 +40,6 @@ struct ServerNoticeLedgerTests {
         let real = try await fixture.candidate(Self.notices, try EventId("$real"))
         let presented = try await fixture.presented()
 
-        // Assert
         #expect(spoofed?.state == .suppressed(.serverNoticeOutsideNoticeRoom))
         #expect(real?.state == .shown(.individual))
         #expect(presented.count == 1)
@@ -57,17 +54,14 @@ struct ServerNoticeLedgerTests {
     /// A live encrypted event in the untagged room waits for its key; when it decrypts to a server notice it is
     /// suppressed, not presented.
     @Test func encryptedServerNoticeOutsideTheNoticeRoomIsSuppressedWhenItDecrypts() async throws {
-        // Arrange
         let fixture = try await Self.prepared()
         try await fixture.sync(Self.group, [.encrypted("$held", from: Self.alice)], origin: LedgerOrigins.live())
         let waiting = try await fixture.candidate(Self.group, try EventId("$held"))
 
-        // Act
         try await fixture.decrypt(Self.group, try EventId("$held"), type: "m.room.message", content: Self.notice)
         let decided = try await fixture.candidate(Self.group, try EventId("$held"))
         let presented = try await fixture.presented()
 
-        // Assert
         #expect(waiting?.state == .awaitingDecryption)
         #expect(decided?.state == .suppressed(.serverNoticeOutsideNoticeRoom))
         #expect(presented.isEmpty)
@@ -77,16 +71,13 @@ struct ServerNoticeLedgerTests {
     /// PN-T4 for the same decrypted notice: the counts leave it uncounted, as the ledger suppresses it, so the room
     /// whose only new event it is shows nothing to notify and nothing unread.
     @Test func decryptedServerNoticeOutsideTheNoticeRoomIsNeitherCountedNorPresented() async throws {
-        // Arrange
         let fixture = try await Self.prepared()
         try await fixture.sync(Self.group, [.encrypted("$held", from: Self.alice)], origin: LedgerOrigins.live())
 
-        // Act
         try await fixture.decrypt(Self.group, try EventId("$held"), type: "m.room.message", content: Self.notice)
         let decided = try await fixture.candidate(Self.group, try EventId("$held"))
         let counts = try await fixture.read { snapshot throws(StoreFailure) in try UnreadRead.counts(of: Self.group, account: LedgerFixture.me, in: snapshot) }
 
-        // Assert
         #expect(decided?.state == .suppressed(.serverNoticeOutsideNoticeRoom))
         guard case .counted(let room) = counts else {
             Issue.record("expected counts for the room, got \(counts)")
@@ -100,18 +91,15 @@ struct ServerNoticeLedgerTests {
     /// A catch-up encrypted event placed by a partial segment decrypts to a server notice before the response's
     /// final segment: the final segment's ranking suppresses it instead of presenting it.
     @Test func catchUpServerNoticeDecryptedBeforeTheFinalSegmentIsSuppressedAtRanking() async throws {
-        // Arrange
         let fixture = try await Self.prepared()
         try await fixture.sync(Self.group, [.encrypted("$early", from: Self.alice, age: Self.twoHours)], origin: LedgerOrigins.catchUp(.partial(index: 0), since: "r1"))
         try await fixture.decrypt(Self.group, try EventId("$early"), type: "m.room.message", content: Self.notice)
         let pending = try await fixture.candidate(Self.group, try EventId("$early"))
 
-        // Act
         try await fixture.sync(Self.group, [.text("$after", from: Self.bob, "later", age: Self.twoHours)], origin: LedgerOrigins.catchUp(.final(index: 1), since: "r1"))
         let decided = try await fixture.candidate(Self.group, try EventId("$early"))
         let other = try await fixture.candidate(Self.group, try EventId("$after"))
 
-        // Assert
         #expect(pending?.state == .pendingCatchUp)
         #expect(decided?.state == .suppressed(.serverNoticeOutsideNoticeRoom))
         #expect(other?.state.isVisible == true)
@@ -121,7 +109,6 @@ struct ServerNoticeLedgerTests {
     /// A shown text message edited into a server notice in the untagged room keeps its notification text: the edit
     /// is ignored, so the notification never shows the spoofed notice.
     @Test func editIntoServerNoticeOutsideTheNoticeRoomLeavesTheNotificationText() async throws {
-        // Arrange
         let fixture = try await Self.prepared()
         try await fixture.sync(Self.group, [.text("$m1", from: Self.alice, "hello")], origin: LedgerOrigins.live())
         let edit: JSONValue = [
@@ -129,12 +116,10 @@ struct ServerNoticeLedgerTests {
             "m.relates_to": ["rel_type": "m.replace", "event_id": "$m1"],
         ]
 
-        // Act
         try await fixture.sync(Self.group, [.event("$edit", from: Self.alice, type: "m.room.message", content: edit)], origin: LedgerOrigins.live(since: "s2"))
         let candidate = try await fixture.candidate(Self.group, try EventId("$m1"))
         let presented = try await fixture.presented()
 
-        // Assert
         #expect(candidate?.state == .shown(.individual))
         #expect(presented.count == 1)
         guard case .message(_, _, .text(let preview))? = presented.first?.request?.text else {

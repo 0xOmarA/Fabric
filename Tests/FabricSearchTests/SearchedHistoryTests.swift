@@ -11,7 +11,6 @@ struct SearchedHistoryTests {
     /// The first event above the gap sets the date. Fails if the oldest stored event (below the gap) or the newest one
     /// were taken.
     @Test func aRoomWithAGapIsSearchedBackToTheFirstEventAboveIt() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let room = TestIDs.room("gappy")
         let old = TestEvent.text("old", "before the gap", at: 1_000)
@@ -21,10 +20,8 @@ struct SearchedHistoryTests {
         try await store.setMain([.event(old), .gap, .event(first), .event(last)], of: room)
         try await store.paged([old])
 
-        // Act
         let reach = try await store.read { snapshot throws(StoreFailure) in try SearchedHistoryReading.of([room], in: snapshot) }
 
-        // Assert
         #expect(reach == [room: .back(to: ServerInstant(milliseconds: 2_000))])
         await store.close()
     }
@@ -33,7 +30,6 @@ struct SearchedHistoryTests {
     /// how far back it is searched. Fails if the arrival were not read (a paged room said "not downloaded", or this one
     /// a plain date).
     @Test func aRoomNeverPagedIsNotDownloaded() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let synced = TestIDs.room("only synced")
         let paged = TestIDs.room("paged once")
@@ -47,10 +43,8 @@ struct SearchedHistoryTests {
         try await store.setMain([.gap, .event(p1), .event(p2)], of: paged)
         try await store.paged([p1])
 
-        // Act
         let reach = try await store.read { snapshot throws(StoreFailure) in try SearchedHistoryReading.of([synced, paged], in: snapshot) }
 
-        // Assert
         #expect(reach == [synced: .notDownloaded(back: ServerInstant(milliseconds: 5_000)), paged: .back(to: ServerInstant(milliseconds: 1_000))])
         await store.close()
     }
@@ -58,7 +52,6 @@ struct SearchedHistoryTests {
     /// With several gaps, the newest one limits what is searched without anything missing. Fails if the oldest gap
     /// were used.
     @Test func theNewestGapLimitsWhenThereAreSeveral() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let room = TestIDs.room("two gaps")
         let a = TestEvent.text("a", "a", at: 1_000)
@@ -68,10 +61,8 @@ struct SearchedHistoryTests {
         try await store.setMain([.roomStart, .event(a), .gap, .event(b), .gap, .event(c)], of: room)
         try await store.paged([a])
 
-        // Act
         let reach = try await store.read { snapshot throws(StoreFailure) in try SearchedHistoryReading.of([room], in: snapshot) }
 
-        // Assert
         #expect(reach[room] == .back(to: ServerInstant(milliseconds: 3_000)))
         await store.close()
     }
@@ -79,7 +70,6 @@ struct SearchedHistoryTests {
     /// No gap and a boundary on top is all of the history, and says which end. Fails if a gapless room were given a
     /// date, or the two ends were confused.
     @Test func aRoomWithoutAGapIsAllOfIt() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let started = TestIDs.room("from the start")
         let limited = TestIDs.room("from the visibility limit")
@@ -90,10 +80,8 @@ struct SearchedHistoryTests {
         try await store.setMain([.roomStart, .event(one)], of: started)
         try await store.setMain([.visibilityLimit, .event(two)], of: limited)
 
-        // Act
         let reach = try await store.read { snapshot throws(StoreFailure) in try SearchedHistoryReading.of([started, limited], in: snapshot) }
 
-        // Assert
         #expect(reach == [started: .all(.roomStart), limited: .all(.visibilityLimit)])
         await store.close()
     }
@@ -101,7 +89,6 @@ struct SearchedHistoryTests {
     /// A gap with no event above it, and a room this Mac never stored, search nothing. Fails if either were given a date
     /// or called complete.
     @Test func aGapWithNothingAboveItSearchesNothing() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let room = TestIDs.room("gap on top")
         let unknown = TestIDs.room("never seen")
@@ -109,10 +96,8 @@ struct SearchedHistoryTests {
         try await store.store([old], in: room)
         try await store.setMain([.event(old), .gap], of: room)
 
-        // Act
         let reach = try await store.read { snapshot throws(StoreFailure) in try SearchedHistoryReading.of([room, unknown], in: snapshot) }
 
-        // Assert
         #expect(reach == [room: .nothing, unknown: .nothing])
         await store.close()
     }
@@ -121,7 +106,6 @@ struct SearchedHistoryTests {
     /// (counted work, docs/TESTING.md rule 4): it seeks, it never walks the room. Fails if the newest gap were found by
     /// walking the items (SQLite's own plan without `CROSS JOIN`), or the date taken as a minimum over them.
     @Test func theReadCostsTheSameWhateverTheHistory() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let room = TestIDs.room("growing")
         let events = (0..<300).map { TestEvent.text("e\($0)", "e", at: Int64(1_000 + $0)) }
@@ -134,14 +118,12 @@ struct SearchedHistoryTests {
         }
         try await store.setMain([.gap] + events.map(MainItem.event), of: room)
 
-        // Act
         let manySteps = try await store.read { snapshot throws(StoreFailure) in
             let before = snapshot.statementSteps
             _ = try SearchedHistoryReading.of([room], in: snapshot)
             return snapshot.statementSteps &- before
         }
 
-        // Assert
         #expect(manySteps == fewSteps)
         await store.close()
     }

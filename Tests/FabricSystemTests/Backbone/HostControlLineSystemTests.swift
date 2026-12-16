@@ -22,14 +22,12 @@ struct HostControlLineSystemTests {
     /// token and schedules the proactive refresh at half the lifetime from the issue instant (EI 1.10).
     @Test func provisionWithRefreshTokenSchedulesTheRefreshAtHalfLife() async throws {
         try await HostRig.with(named: "refresh-line") { rig in
-            // Arrange
             IdleServer.answer(rig.server)
             let app = try await rig.launch(.app)
             let user = try rig.model.registerUser("refreshline")
             let issued = "Wed, 07 Oct 2026 10:00:00 GMT"
             let issuedMilliseconds: Int64 = 1_791_367_200_000
 
-            // Act
             let result = try await app.command(
                 "provision",
                 [
@@ -42,7 +40,6 @@ struct HostControlLineSystemTests {
             let row = try LineStore(rig: rig, account: account).values(
                 "SELECT (refresh_token IS NOT NULL) || '|' || refresh_due_at || '|' || expires_at FROM credentials")
 
-            // Assert
             #expect(row == ["1|\(issuedMilliseconds + 1_800_000)|\(issuedMilliseconds + 3_600_000)"])
         }
     }
@@ -53,7 +50,6 @@ struct HostControlLineSystemTests {
     /// after the settle that ends the journal.
     @Test func logoutLineRunsTheJournalToTheWipe() async throws {
         try await HostRig.with(named: "logout-line") { rig in
-            // Arrange
             IdleServer.answer(rig.server)
             rig.server.answerAlways(LineServer.logout, with: .response(.ok([:])))
             let app = try await rig.launch(.app)
@@ -63,14 +59,12 @@ struct HostControlLineSystemTests {
             let directory = rig.root.appending(path: "accounts/\(account.key.rawValue)", directoryHint: .isDirectory)
             let existedBefore = FileManager.default.fileExists(atPath: directory.path(percentEncoded: false))
 
-            // Act
             let answer = try await app.command("logout", ["account": .string(account.key.rawValue)])
             try await rig.time.settle()
             let existsAfter = FileManager.default.fileExists(atPath: directory.path(percentEncoded: false))
             let listed = try await LineServer.listedAccounts(of: app)
             let logouts = rig.server.count(matching: LineServer.logout)
 
-            // Assert
             #expect(try answer.decode(String.self, at: "stage").hasPrefix("loggingOut"))
             #expect(existedBefore)
             #expect(!existsAfter)
@@ -83,7 +77,6 @@ struct HostControlLineSystemTests {
     /// never a push rule.
     @Test func deviceDeliveryLineWritesOnlyTheLocalPreference() async throws {
         try await HostRig.with(named: "device-line") { rig in
-            // Arrange
             IdleServer.answer(rig.server)
             let app = try await rig.launch(.app)
             let account = try await rig.signIn("deviceline", through: app)
@@ -92,7 +85,6 @@ struct HostControlLineSystemTests {
             let store = LineStore(rig: rig, account: account.key)
             let mark = rig.server.exchanges.count
 
-            // Act
             try await app.command("notificationSettings", ["account": .string(account.key.rawValue), "deviceDelivery": "off"])
             try await rig.time.settle()
             let off = try store.values("SELECT device_delivery FROM notify_prefs")
@@ -101,7 +93,6 @@ struct HostControlLineSystemTests {
             let on = try store.values("SELECT device_delivery FROM notify_prefs")
             let ruleWrites = rig.server.exchanges.dropFirst(mark).filter { $0.request.path.contains("/pushrules") && $0.request.method != .get }
 
-            // Assert
             #expect(off == ["2"])
             #expect(on == ["1"])
             #expect(ruleWrites.isEmpty)
@@ -113,7 +104,6 @@ struct HostControlLineSystemTests {
     /// quits, that agent owns.
     @Test func agentStartedWhileBackgroundDeliveryIsOffStaysDormantUntilItIsOn() async throws {
         try await HostRig.with(named: "dormant-line") { rig in
-            // Arrange
             IdleServer.answer(rig.server)
             let app = try await rig.launch(.app)
             let account = try await rig.signIn("dormantline", through: app)
@@ -122,7 +112,6 @@ struct HostControlLineSystemTests {
             try await app.command("notificationSettings", ["backgroundDelivery": "off"])
             try await app.quit()
 
-            // Act
             let agent = try await rig.launch(.agent)
             try await rig.time.settle()
             let dormant = agent.events(named: "dormant").count
@@ -134,7 +123,6 @@ struct HostControlLineSystemTests {
             try await again.quit()
             _ = try await agent.waitForOwning(account.key)
 
-            // Assert
             #expect(dormant == 1)
             #expect(!ownedWhileOff)
             #expect(agent.ending == nil)
@@ -151,7 +139,6 @@ struct HostControlLineSystemTests {
     /// account then and fails it.
     @Test func backgroundDeliveryOffEndsARunningAgentHost() async throws {
         try await HostRig.with(named: "end-line") { rig in
-            // Arrange
             IdleServer.answer(rig.server)
             let agent = try await rig.launch(.agent)
             let account = try await rig.signIn("endline", through: agent)
@@ -163,7 +150,6 @@ struct HostControlLineSystemTests {
             try await rig.time.settle()
             let dormantBefore = agent.events(named: "dormant").count
 
-            // Act
             try await app.command("notificationSettings", ["backgroundDelivery": "off"])
             try await rig.time.settle()
             let dormant = agent.events(named: "dormant").count
@@ -171,7 +157,6 @@ struct HostControlLineSystemTests {
             let ownedAgain = try? await agent.waitForOwning(account.key, after: appGeneration)
             let end = agent.ending
 
-            // Assert
             #expect(dormantBefore == 0)
             #expect(dormant == 1)
             #expect(ownedAgain == nil)
@@ -194,14 +179,12 @@ struct HostControlLineSystemTests {
     /// test fails there instead of waiting for the app's `owning` event.
     @Test func ignoredYieldRequestsEndOnlyAtTheEscalationOnTheRig() async throws {
         try await HostRig.with(named: "ignore-line") { rig in
-            // Arrange
             IdleServer.answer(rig.server)
             let agent = try await rig.launch(.agent, ["--ignore-yields", "true"])
             let account = try await rig.signIn("ignoreline", through: agent)
             let first = try await agent.waitForOwning(account.key)
             try await rig.time.settle()
 
-            // Act
             let app = try await rig.launch(.app)
             _ = try await app.waitForState("observing", of: account.key)
             try await agent.command("submit", ["account": .string(account.key.rawValue), "createRoom": ["name": "ignoreline"]])
@@ -225,7 +208,6 @@ struct HostControlLineSystemTests {
             try await rig.time.settle()
             let requestedYields = agent.ownership(of: account.key).filter { $0.state == "yielding" && $0.reason == "requested" }
 
-            // Assert
             #expect(createdWhileWaiting == 1)
             #expect(!ownedShortOfTheEscalation)
             #expect(next == first + 1)
@@ -238,12 +220,10 @@ struct HostControlLineSystemTests {
     /// `presenterFailureFailsEveryAddUntilCleared`, which jumped a system-clock host.
     @Test func presenterFailureFailsEveryAddUntilClearedOnTheRigClock() async throws {
         try await HostRig.with(named: "presenter-line") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
             let room = try await catchUp.pairRooms(1)[0]
             let agent = catchUp.owner
 
-            // Act
             try await agent.command("presenterFailure", ["adds": "unavailable"])
             _ = try await catchUp.bob.send(text: "failing-line", in: room)
             try await catchUp.settlePresented()
@@ -254,7 +234,6 @@ struct HostControlLineSystemTests {
             try await rig.time.settle()
             let posted = try catchUp.eventAdds(byText: ["failing-line"])["failing-line"]?.count ?? 0
 
-            // Assert
             #expect(failedAdds >= 1)
             #expect(addsWhileFailing == 0)
             #expect(posted == 1)
@@ -266,7 +245,6 @@ struct HostControlLineSystemTests {
     /// `reconcilerLineIsWorkingWhileAPassRetriesAndSettledOnceItPosted`, which jumped a system-clock host.
     @Test func reconcilerLineIsWorkingWhileAPassRetriesAndSettledOnceItPostedOnTheRigClock() async throws {
         try await HostRig.with(named: "reconciler-line") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
             let room = try await catchUp.pairRooms(1)[0]
             let agent = catchUp.owner
@@ -275,7 +253,6 @@ struct HostControlLineSystemTests {
             try await catchUp.settlePresented()
             let failedAdds = LineServer.presenterCalls("addFailed", of: agent)
 
-            // Act
             let whileRetrying = try await agent.command("reconciler", ["account": .string(catchUp.account.key.rawValue)])
             try await agent.command("presenterFailure", ["adds": "none"])
             try await rig.time.advance(by: PresentationReconciler.safetyInterval + PresentationReconciler.coalescing)
@@ -284,7 +261,6 @@ struct HostControlLineSystemTests {
             let afterPosting = try await agent.command("reconciler", ["account": .string(catchUp.account.key.rawValue)])
             let timedPass = Duration.milliseconds(try afterPosting.decode(Int64.self, at: "timedPassInMilliseconds"))
 
-            // Assert
             #expect(failedAdds >= 1)
             #expect(try whileRetrying.decode(String.self, at: "state") == "working")
             #expect(posted == 1)
@@ -298,18 +274,15 @@ struct HostControlLineSystemTests {
     /// repair that sends nothing fails at the settle, with no deadline to wait out.
     @Test func repairLineRunsTheRoomRepair() async throws {
         try await HostRig.with(named: "repair-line") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
             let room = try await catchUp.pairRooms(1)[0]
             let mark = rig.server.exchanges.count
             let readsBefore = LineServer.stateReads(of: room, in: rig.server.exchanges)
 
-            // Act
             try await catchUp.owner.command("repair", ["account": .string(catchUp.account.key.rawValue), "room": .string(room.rawValue)])
             try await rig.time.settle()
             let reads = LineServer.stateReads(of: room, in: Array(rig.server.exchanges.dropFirst(mark)))
 
-            // Assert
             #expect(readsBefore.isEmpty)
             #expect(reads.map(\.request.method) == [.get])
             #expect(reads.map(\.disposition) == [.answered(status: 200, by: .route("model.rooms"))])
@@ -320,7 +293,6 @@ struct HostControlLineSystemTests {
     /// scroll pages it and places every message behind it.
     @Test func paginateLineFillsTheVisibleGap() async throws {
         try await HostRig.with(named: "paginate-line") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
             let room = try await catchUp.pairRooms(1)[0]
             try await LineServer.mute(room, of: catchUp.account.user, on: rig.server)
@@ -333,14 +305,12 @@ struct HostControlLineSystemTests {
             let latestPlaced = try await catchUp.owner.eventStates([latest], account: catchUp.account.key).map(\.placements)
             let placedBefore = try await catchUp.owner.eventStates(history, account: catchUp.account.key).filter { $0.placements > 0 }.count
 
-            // Act
             let answer = try await catchUp.owner.command(
                 "paginate", ["account": .string(catchUp.account.key.rawValue), "room": .string(room.rawValue), "pages": 1, "visibleItems": 100])
             try await rig.time.settle()
             let placedAfter = try await catchUp.owner.eventStates(history, account: catchUp.account.key).filter { $0.placements > 0 }.count
             let demands = try answer.member("demands").elements()
 
-            // Assert
             #expect(latestPlaced == [1])
             #expect(placedBefore < history.count)
             #expect(placedAfter == history.count)
@@ -355,7 +325,6 @@ struct HostControlLineSystemTests {
     /// polled the census on wall time.
     @Test func paginateLineLeavesNothingOfItsLeaseAfterAHandoverOnTheRig() async throws {
         try await HostRig.with(named: "paginate-lease") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
             let room = try await catchUp.pairRooms(1)[0]
             let agent = catchUp.owner
@@ -366,13 +335,11 @@ struct HostControlLineSystemTests {
             try await rig.time.settle()
             let whileOwning = try await LineServer.leases(of: agent).filter { $0.generation == paginated }
 
-            // Act
             let app = try await rig.launch(.app)
             _ = try await app.waitForOwning(catchUp.account.key, after: paginated)
             try await rig.time.settle()
             let afterHandover = try await LineServer.leases(of: agent).filter { $0.generation == paginated }
 
-            // Assert
             #expect(whileOwning.map(\.state) == ["current"])
             #expect(afterHandover.map(\.state) == ["ended"])
             #expect(afterHandover.map(\.alive) == [[]])
@@ -383,7 +350,6 @@ struct HostControlLineSystemTests {
     /// deleted, while the delivered one stays as it was.
     @Test func pruneLineDeletesTerminalRowsAtLoweredRetention() async throws {
         try await HostRig.with(named: "prune-line") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
             let room = try await catchUp.pairRooms(1)[0]
             _ = try await catchUp.bob.send(text: "dismissed-prune", in: room)
@@ -395,13 +361,11 @@ struct HostControlLineSystemTests {
             let kept = try #require(try catchUp.eventAdds(byText: ["kept-prune"])["kept-prune"]?.first).request.identifier
             let before = try catchUp.store.presentedStates()
 
-            // Act
             let answer = try await catchUp.owner.command(
                 "prune", ["account": .string(catchUp.account.key.rawValue), "retainedDecisions": 0, "retainedCommits": 0])
             try await rig.time.settle()
             let after = try catchUp.store.presentedStates()
 
-            // Assert
             #expect(before[dismissed.rawValue] == .dismissed)
             #expect(before[kept.rawValue] != nil)
             #expect(after[dismissed.rawValue] == nil)
@@ -416,7 +380,6 @@ struct HostControlLineSystemTests {
     /// alone.
     @Test func identityLineSetsUpRecoveryAndAnswersTheNotedKeyAfterARestart() async throws {
         try await HostRig.with(named: "identity-line") { rig in
-            // Arrange
             IdleServer.answer(rig.server)
             let app = try await rig.launch(.app)
             let account = try await rig.signIn("identityline", through: app)
@@ -424,7 +387,6 @@ struct HostControlLineSystemTests {
             try await rig.time.settle()
             let checklist = try await LineServer.checklist(of: account.key, through: app)
 
-            // Act
             let setup = try await app.command(
                 "identity", ["account": .string(account.key.rawValue), "operation": "setupRecovery", "password": "unused by the model"])
             try await rig.time.settle()
@@ -437,7 +399,6 @@ struct HostControlLineSystemTests {
             let masterKeys = try await LineServer.accountData("m.cross_signing.master", of: account.user, on: rig.server)?.field("encrypted")?.objectMembers?
                 .map(\.key.rawValue)
 
-            // Assert
             #expect(checklist["crossSigningReady"] == "done")
             #expect(try setup.decode(String.self, at: "outcome") == "succeeded")
             #expect(try status.decode(String.self, at: "outcome") == "succeeded")

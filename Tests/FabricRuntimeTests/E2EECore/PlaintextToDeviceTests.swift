@@ -13,7 +13,6 @@ struct PlaintextToDeviceTests {
     /// Messages for two users, interleaved, freeze into one entry per user in first-seen order, each holding
     /// its devices in the order given, and a repeated device keeps its place with the later content.
     @Test func interleavedUsersGroupInFirstSeenOrderWithTheirDevicesInOrder() async throws {
-        // Arrange
         let unit = try await CoreUnitStore.make()
         let kind = SendToDeviceKind(device: unit.own, sender: UnreachableServer(), custody: OpenCustody(), readers: try unit.bound.fixture.readers())
         let bob = try UserId("@bob:x.test")
@@ -30,10 +29,8 @@ struct PlaintextToDeviceTests {
                 ]),
             stage: .planned)
 
-        // Act
         let result = try await unit.write { txn throws(StoreFailure) in try kind.runLocal(.freeze, payload, in: &txn) }
 
-        // Assert
         guard case .next(.send, let next) = result, case .frozen(let frozen) = next.stage else {
             Issue.record("the plaintext request did not freeze: \(result)")
             return

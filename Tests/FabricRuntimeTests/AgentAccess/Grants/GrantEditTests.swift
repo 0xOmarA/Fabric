@@ -13,14 +13,12 @@ struct GrantEditTests {
     /// breach: each change built whole grants from its own earlier read, so the later write put the earlier option
     /// back and an "ask first" or "don't push" the person set undid itself with no word).
     @Test func aChangeWrittenWhileAnotherIsBeingMadeKeepsBoth() async throws {
-        // Arrange
         let world = try await GrantWorld.make("edit-both")
         try await world.approve(on: [GrantWorld.alice, GrantWorld.bob])
         let client = GrantWorld.claude.key
         let interleaved = Mutex(false)
         let writer = world.writer
 
-        // Act
         try await writer.editGrants(of: client) { grant in
             let first = interleaved.withLock { done in
                 defer { done = true }
@@ -34,7 +32,6 @@ struct GrantEditTests {
         }
         let stored = try await world.verified().grants[client] ?? []
 
-        // Assert
         #expect(stored.map(\.account) == [GrantWorld.alice, GrantWorld.bob])
         #expect(stored.allSatisfy { $0.body.options.pushes == .withNamesAndText })
         #expect(stored.allSatisfy { $0.body.options.asks == AskChoices(notAsked: [.renaming]) })
@@ -42,11 +39,9 @@ struct GrantEditTests {
 
     /// An app that is not approved, or holds no grant, has nothing to change: nothing is written.
     @Test func anAppWithNoGrantHasNothingToEdit() async throws {
-        // Arrange
         let world = try await GrantWorld.make("edit-none")
         let before = try await world.registry.snapshot().generation
 
-        // Act
         let failure: GrantWriteFailure?
         do throws(GrantWriteFailure) {
             try await world.writer.editGrants(of: GrantWorld.script.key) { $0.body }
@@ -55,7 +50,6 @@ struct GrantEditTests {
             failure = error
         }
 
-        // Assert
         #expect(failure == .nothingToEdit)
         #expect(try await world.registry.snapshot().generation == before)
     }

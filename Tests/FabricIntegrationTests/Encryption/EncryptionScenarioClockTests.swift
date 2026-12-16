@@ -16,7 +16,6 @@ struct EncryptionScenarioClockTests {
     @Test
     func requestDelayedAtTheListenerWaitsUntilTheTestAdvancesItsClockByTheDelay() async throws {
         try await EncryptionScenario.with { scenario in
-            // Arrange
             guard scenario.proxy.clock == .virtual else {
                 Issue.record("the scenario's listener runs on the \(scenario.proxy.clock.rawValue) clock")
                 return
@@ -27,11 +26,9 @@ struct EncryptionScenarioClockTests {
             async let synced = device.sync()
             let delayed = try await scenario.proxy.awaitPending(.waiting, .exactly(1))
 
-            // Act
             try await scenario.proxy.advanceClock(by: Self.delay)
             _ = try await synced
 
-            // Assert
             #expect(delayed.waitingMilliseconds == [3_600_000])
             #expect(try await scenario.proxy.pending().waitingMilliseconds.isEmpty)
         }

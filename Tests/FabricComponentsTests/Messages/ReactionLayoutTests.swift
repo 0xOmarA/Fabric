@@ -15,18 +15,15 @@ struct ReactionLayoutTests {
 
     /// Increasing the count keeps the pill and moves the Add Reaction slot across the wrap threshold.
     @Test func aWiderCountWrapsTheReservedSlotWithTheSameHeightUsedForPlacement() throws {
-        // Arrange
         let initial = Self.layout(count: "9", width: 360)
         let singleDigit = try #require(initial.pills.first)
         let boundary = singleDigit.frame.width + 4 + 34
 
-        // Act
         let atBoundary = Self.layout(count: "9", width: boundary)
         let grew = Self.layout(count: "10", width: boundary)
         let mirrored = try #require(grew.pills.first)
         let rtl = grew.frame(mirrored.frame, direction: .rightToLeft)
 
-        // Assert
         #expect(atBoundary.height == 24)
         #expect(atBoundary.addSlot?.maxX == boundary)
         #expect(grew.addSlot == CGRect(x: 0, y: 28, width: 34, height: 24))
@@ -37,13 +34,10 @@ struct ReactionLayoutTests {
 
     /// An empty strip keeps no height or Add Reaction slot.
     @Test func noReactionsReserveNoSpace() {
-        // Arrange
         let width: CGFloat = 360
 
-        // Act
         let empty = ReactionLayout(labels: [], width: width, metrics: Self.metrics, emojiFont: Self.emojiFont, countFont: Self.countFont)
 
-        // Assert
         #expect(empty.height == 0)
         #expect(empty.pills.isEmpty)
         #expect(empty.addSlot == nil)
@@ -52,13 +46,11 @@ struct ReactionLayoutTests {
     /// The capsule paints in every appearance at the geometry used by the host's control.
     @Test(arguments: ComponentGalleryAppearance.allCases, ReactionFaceState.allCases)
     func theMeasuredCapsulePaintsInsideItsBounds(appearance: ComponentGalleryAppearance, state: ReactionFaceState) throws {
-        // Arrange
         let measured = Self.layout(count: "8", width: 360)
         let pill = try #require(measured.pills.first)
         let size = pill.frame.size
         let face = Self.face(pill: pill, state: state)
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in face })
         let image = try #require(bitmap.cgImage)
         let pixels = try #require(image.dataProvider?.data as Data?)
@@ -67,7 +59,6 @@ struct ReactionLayoutTests {
         let opacity = pixels[middle + 3]
         let corner = pixels.prefix(4)
 
-        // Assert
         #expect(opacity == 255)
         #expect(corner == Data([0, 0, 0, 0]))
         #expect(size.height == 24 && size.width > 24)
@@ -79,7 +70,6 @@ struct ReactionLayoutTests {
     /// A text reaction wider than the 236 pt column keeps the count, gap, and both insets in either direction.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func aLongReactionKeepsItsCountInsideTheColumn(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let width: CGFloat = 236
         let key = String(repeating: "custom reaction ", count: 12)
         let label = ReactionLabel(emoji: key, count: "99")
@@ -90,12 +80,10 @@ struct ReactionLayoutTests {
         let face = ReactionLayoutTests.face(pill: pill, state: .resting)
         let countWidth = (label.count as NSString).size(withAttributes: [.font: ReactionLayoutTests.countFont]).width
 
-        // Act
         let image = try #require(ComponentGallery.bitmap(size: pill.frame.size, appearance: appearance) { _ in face })
         let clip = try #require(pill.emojiClip)
         let rtl = layout.frame(pill.frame, direction: .rightToLeft)
 
-        // Assert
         #expect(pill.frame == CGRect(x: 0, y: 0, width: width, height: 24) && rtl == pill.frame)
         #expect(clip.minX == 8 && abs(pill.countOrigin.x - clip.maxX - 4) < 0.01)
         #expect(abs(width - pill.countOrigin.x - countWidth - 8) < 0.01)
@@ -106,20 +94,17 @@ struct ReactionLayoutTests {
 
     /// A lone emoji is centred in the slot, and the account's own count takes its own font.
     @Test func aLoneEmojiCentresInItsSlotAndTheOwnCountTakesItsFont() throws {
-        // Arrange
         let slotted = ReactionLayoutMetrics(height: 24, addWidth: 34, gap: 4, padding: 8, emojiSlot: 18)
         let bold = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .bold)
         let emojiWidth = ("🎉" as NSString).size(withAttributes: [.font: Self.emojiFont]).width
         let plain = Self.layout(count: "8", width: 360)
 
-        // Act
         let own = ReactionLayout(
             labels: [ReactionLabel(emoji: "🎉", count: "8", own: true)], width: 360, metrics: slotted,
             emojiFont: Self.emojiFont, countFont: Self.countFont, ownCountFont: bold)
         let pill = try #require(own.pills.first)
         let plainPill = try #require(plain.pills.first)
 
-        // Assert
         #expect(abs(pill.emojiOrigin.x - (8 + (18 - emojiWidth) / 2)) < 0.01)
         #expect(abs(pill.countOrigin.x - (8 + 18 + 4)) < 0.01)
         #expect(pill.countFont == bold && plainPill.countFont == Self.countFont)

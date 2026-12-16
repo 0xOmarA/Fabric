@@ -10,7 +10,6 @@ struct SyncPageModelTests {
     /// The page lists failed, then in progress, not started and done, each group by name as a person reads it
     /// ("Room 2" before "Room 10"); the counts follow the states.
     @Test func thePageListsFailedFirstThenInProgressNotStartedAndDone() throws {
-        // Arrange
         let rows = [
             try Self.row("!d:example.org", "Alpha", .done),
             try Self.row("!c:example.org", "Room 10", .notStarted),
@@ -19,10 +18,8 @@ struct SyncPageModelTests {
             try Self.row("!e:example.org", "Beta", .inProgress(fraction: 0.5)),
         ]
 
-        // Act
         let overview = SyncPageOverview(activity: .running, conversations: rows)
 
-        // Assert
         #expect(overview.conversations.map(\.name) == ["Zulu", "Beta", "Room 2", "Room 10", "Alpha"])
         #expect(overview.counts == SyncPageOverview.Counts(done: 1, inProgress: 1, notStarted: 2, failed: 1))
         #expect(overview.failedRooms == [try RoomId("!a:example.org")])
@@ -32,18 +29,15 @@ struct SyncPageModelTests {
     /// even at 99.9%; every conversation done reads 100%; the window shows its status only while conversations are left
     /// and the sync runs or waits.
     @Test func nothingReadsOneHundredPercentWhileWorkIsLeft() throws {
-        // Arrange
         let almost = try Self.row("!a:example.org", "Almost", .inProgress(fraction: 0.999))
         let done = try Self.row("!b:example.org", "Done", .done)
         let half = try Self.row("!c:example.org", "Half", .inProgress(fraction: 0.5))
 
-        // Act
         let nearly = SyncPageOverview(activity: .running, conversations: [almost, done])
         let mixed = SyncPageOverview(activity: .paused(.offline), conversations: [half, done])
         let finished = SyncPageOverview(activity: .complete, conversations: [done])
         let off = SyncPageOverview(activity: .off, conversations: [half])
 
-        // Assert
         #expect(almost.percent == 99)
         #expect(nearly.percent == 99)
         #expect(mixed.percent == 75)
@@ -56,20 +50,17 @@ struct SyncPageModelTests {
     /// an empty Try Again asks nothing.
     @MainActor
     @Test func theWatchFollowsItsSourceAndPassesTryAgainOn() async throws {
-        // Arrange
         let room = try RoomId("!a:example.org")
         let first = SyncPageOverview(activity: .running, conversations: [try Self.row(room.rawValue, "One", .failed(.refused))])
         let second = SyncPageOverview(activity: .complete, conversations: [try Self.row(room.rawValue, "One", .done)])
         let source = ScriptedSource(overviews: [first, second])
         let watch = SyncPageWatch(source: source)
 
-        // Act
         await watch.settled()
         watch.retry([room])
         watch.retry([])
         await watch.settled()
 
-        // Assert
         #expect(watch.overview == second)
         #expect(source.retried == [[room]])
     }

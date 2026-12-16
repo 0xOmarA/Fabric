@@ -8,7 +8,6 @@ struct DetailsSectionTabGalleryTests {
     /// The request mark reserves ten points and re-layout must never repeat the member count.
     @Test(arguments: [false, true], ComponentGalleryAppearance.allCases)
     func detailsTabsKeepOneCountAndDrawSelection(requests: Bool, appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let tab = DetailsSectionTab(
             title: "Members", count: "4", upgrade: nil, requestsWait: requests, font: .systemFont(ofSize: 13),
             countFont: .systemFont(ofSize: 13)
@@ -19,7 +18,6 @@ struct DetailsSectionTabGalleryTests {
         let initialWidth = tab.fittingWidth
         let size = CGSize(width: initialWidth, height: 22)
 
-        // Act
         let rest = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in tab })
         let restInk = tab.drawnNameColour
         tab.isHovered = true
@@ -29,7 +27,6 @@ struct DetailsSectionTabGalleryTests {
         tab.isSelected = true
         let selected = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in tab })
 
-        // Assert
         #expect(initialWidth == nameAndCount.size().width.rounded(.up) + (requests ? 10 : 0))
         #expect(tab.fittingWidth == initialWidth && tab.attributedTitle.string == "Members 4")
         #expect(tab.state == .on && tab.drawnNameColour == .black)
@@ -43,7 +40,6 @@ struct DetailsSectionTabGalleryTests {
     /// on the underline's place at its foot (B-118). Mistake: a borderless button's cell taking only its title's ink, so a
     /// click on the underline chose nothing.
     @Test func aTabTakesAClickAnywhereInItsFrame() throws {
-        // Arrange
         let tab = DetailsSectionTab(
             title: "About", count: nil, upgrade: nil, requestsWait: false, font: .systemFont(ofSize: 13), countFont: .systemFont(ofSize: 13)
         ) { _ in
@@ -56,7 +52,6 @@ struct DetailsSectionTabGalleryTests {
         let cell = try #require(tab.cell)
         let heights: [CGFloat] = [1, 3, frame.height / 2, frame.height - 3]
 
-        // Act
         let hits = try heights.map { height in
             let point = CGPoint(x: frame.midX, y: frame.minY + height)
             let event = try #require(NSEvent.mouseEvent(
@@ -66,7 +61,6 @@ struct DetailsSectionTabGalleryTests {
         }
         withExtendedLifetime(window) {}
 
-        // Assert
         #expect(hits == [true, true, true, true], "\(hits) at heights \(heights) of \(frame)")
     }
 }

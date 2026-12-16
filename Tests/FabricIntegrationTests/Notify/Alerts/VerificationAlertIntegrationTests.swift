@@ -20,14 +20,12 @@ struct VerificationAlertIntegrationTests {
     /// `requested` (the driver receives Fabric's one ready for the accepted one).
     @Test func verificationFlowLeavingRequestedWithdrawsItsAlert() async throws {
         try await AlertScenario.with { scenario in
-            // Arrange
             let driver = try await scenario.driverOnAnotherDevice()
             let device = scenario.device
             try await device.track([scenario.alice])
             let cancelled = try FlowID("pn-s49-cancelled")
             let accepted = try FlowID("pn-s49-accepted")
 
-            // Act
             try await Self.request(cancelled, from: driver, scenario)
             let whileCancelledRequested = try await device.alert(.verificationFlow(cancelled.rawValue))
             let cancelledExpiry = try await device.flow(cancelled)?.expiresAt
@@ -40,7 +38,6 @@ struct VerificationAlertIntegrationTests {
             let readies = driver.received("m.key.verification.ready")
             let afterAccept = try await device.alert(.verificationFlow(accepted.rawValue))
 
-            // Assert
             let text = NotificationText.verificationRequest(account: AccountLabel(user: scenario.alice), requester: .ownDevice(driver.device), supportedMethod: true)
             #expect(whileCancelledRequested.presented.map(\.state) == [.pending])
             #expect(whileCancelledRequested.presented.map { $0.request?.text } == [text])

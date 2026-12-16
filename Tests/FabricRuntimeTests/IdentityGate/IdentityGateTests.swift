@@ -19,7 +19,6 @@ struct IdentityGateTests {
     /// intent. A second acquisition in that boot session changes nothing, and a further boot change while the
     /// confirmation is still live jumps the counter again to 2^33 but finds the same intent.
     @Test func bootSessionChangePendsGateRetiresSessionsAndJumpsCounter() async throws {
-        // Arrange
         let unit = try await GateUnit.make()
         let rooms = try ["!one:fabric.test", "!two:fabric.test"].map { try RoomId($0) }
         try await unit.write { txn throws(StoreFailure) in
@@ -31,7 +30,6 @@ struct IdentityGateTests {
         let counterBefore = try await unit.keyCounter()
         let second = try GateUnit.boot(0x02)
 
-        // Act
         let changed = try await unit.acquire(in: second)
         let bindingAfterChange = try await unit.binding()
         let marksAfterChange = try await unit.retirements(of: rooms)
@@ -39,7 +37,6 @@ struct IdentityGateTests {
         let counterAfterAgain = try await unit.keyCounter()
         let third = try await unit.acquire(in: try GateUnit.boot(0x03))
 
-        // Assert
         #expect(counterBefore.value == 51)
         guard case .bootSessionChanged(let change) = changed, case .bootSessionChanged(let thirdChange) = third else {
             Issue.record("expected two boot-session changes, got \(changed) and \(third)")
@@ -59,17 +56,14 @@ struct IdentityGateTests {
     /// An acquisition in the boot session the store already handled (a relaunch, a handover) leaves the gate
     /// confirmed, the outbound session active, the counter where it was and queues nothing (C31, R1-P9).
     @Test func sameBootSessionAcquisitionWritesNothing() async throws {
-        // Arrange
         let unit = try await GateUnit.make()
         let room = try RoomId("!kept:fabric.test")
         try await unit.write { txn throws(StoreFailure) in _ = try OutboundMegolm.create(room: try txn.intern(room), in: &txn) }
         let before = try await unit.binding()
         let counterBefore = try await unit.keyCounter()
 
-        // Act
         let acquisition = try await unit.acquire(in: before.bootSession)
 
-        // Assert
         #expect(acquisition == .sameBootSession(.confirmed))
         #expect(try await unit.binding() == before)
         #expect(try await unit.keyCounter() == counterBefore)
@@ -129,7 +123,6 @@ struct ConfirmIdentityMergeTests {
     /// leaving the marker as it was and the gate pending.
     @Test(arguments: cases)
     func markerPreconditionConfirmsOrRetires(_ marker: MarkerCase) async throws {
-        // Arrange
         let unit = try await GateUnit.make()
         for room in try ["!a:fabric.test", "!b:fabric.test"].map({ try RoomId($0) }) {
             try await unit.write { txn throws(StoreFailure) in _ = try OutboundMegolm.create(room: try txn.intern(room), in: &txn) }
@@ -143,10 +136,8 @@ struct ConfirmIdentityMergeTests {
             return
         }
 
-        // Act
         let outcome = try await unit.runEngine(until: try #require(change.confirmation.intent))
 
-        // Assert
         let gate = try await unit.binding().gate
         #expect(watermark.value == 2)
         switch marker.expected {
@@ -178,7 +169,6 @@ struct ConfirmIdentityMergeTests {
     /// the read-back, is merged again onto the copy the read-back returned and written a second time; the gate
     /// is confirmed only once the marker holds.
     @Test func overwrittenMarkerIsMergedAgainUntilItHolds() async throws {
-        // Arrange
         let unit = try await GateUnit.make()
         let room = try RoomId("!a:fabric.test")
         try await unit.write { txn throws(StoreFailure) in _ = try OutboundMegolm.create(room: try txn.intern(room), in: &txn) }
@@ -189,10 +179,8 @@ struct ConfirmIdentityMergeTests {
             return
         }
 
-        // Act
         let outcome = try await unit.runEngine(until: try #require(change.confirmation.intent))
 
-        // Assert
         #expect(outcome == .removed || outcome == .succeeded)
         #expect(unit.marker.puts == 2)
         #expect(unit.marker.gets == 3)
@@ -209,7 +197,6 @@ struct ConfirmIdentityMergeTests {
     /// and merges this device's key back onto the latest copy, keeping the other device's key. A copy that still holds
     /// the key starts nothing.
     @Test func syncedCopyWithoutThisDevicesKeyWritesItBackKeepingTheOthers() async throws {
-        // Arrange
         let unit = try await GateUnit.make()
         guard case .bootSessionChanged(let change) = try await unit.acquire(in: try GateUnit.boot(0x05)) else {
             Issue.record("the acquisition did not see a boot-session change")
@@ -220,7 +207,6 @@ struct ConfirmIdentityMergeTests {
         let other = try MarkerText.copy(#"{"devices":{"OTHERDEVICE":{"store_id":"ffeeddccbbaa99887766554433221100","watermark":3,"v":1}}}"#)
         let gate = unit.gate
 
-        // Act
         let untouched = try await unit.write { txn throws(StoreFailure) in try gate.syncedMarkers(withKey, in: &txn) }
         unit.marker.setWhole(other)
         let dropped = try #require(Self.object(other))
@@ -228,7 +214,6 @@ struct ConfirmIdentityMergeTests {
         let gateWhileRunning = try await unit.binding().gate
         let outcome = try await unit.runEngine(until: try #require(started))
 
-        // Assert
         let whole = try #require(Self.object(unit.marker.whole))
         #expect(untouched == nil)
         #expect(gateWhileRunning == .confirmed)
@@ -254,12 +239,10 @@ struct IdentityGateObserverTests {
     /// While the gate is pending a wait does not end by itself: cancelling the waiting task ends it as
     /// `ended`. Once the gate is confirmed, a wait returns `confirmed`.
     @Test func waitEndsOnlyWithConfirmationOrCancellation() async throws {
-        // Arrange
         let unit = try await GateUnit.make()
         _ = try await unit.acquire(in: try GateUnit.boot(0x04))
         let observer = IdentityGateObserver(readers: try unit.fixture.readers(), feed: unit.feed, time: ManualTimeSource().timeSource)
 
-        // Act
         let pendingWait = Task { await observer.awaitConfirmed() }
         pendingWait.cancel()
         let cancelled = await pendingWait.value
@@ -267,7 +250,6 @@ struct IdentityGateObserverTests {
         try await unit.write { txn throws(StoreFailure) in try IdentityBindingStore.confirmGate(in: &txn) }
         let confirmed = await confirmedWait.value
 
-        // Assert
         #expect(cancelled == .ended)
         #expect(confirmed == .confirmed)
     }
@@ -278,7 +260,6 @@ struct IdentityGateObserverTests {
     /// for the next `trust` commit, which, the gate being confirmed for the boot session, may never come; the test's
     /// cancellation after settling then ends it as `ended`.
     @Test func aConfirmationCommittedDuringAPendingReadEndsTheWait() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let feed = ChangeFeed()
         let gate = ConfirmedDuringFirstRead(
@@ -289,13 +270,11 @@ struct IdentityGateObserverTests {
             gate.read()
         }
 
-        // Act
         let waiting = time.activity.root("test.gateWait") { await observer.awaitConfirmed() }
         await time.settle()
         waiting.cancel()
         let answer = await waiting.value
 
-        // Assert
         #expect(answer == .confirmed)
         #expect(gate.reads == 2)
     }
@@ -307,7 +286,6 @@ struct IdentityGateObserverTests {
     /// too, the next comes after 1 s again, finds the gate confirmed and ends the wait. Each read is checked absent 1 ms
     /// before its back-off ends and present at its end.
     @Test func failedReadsBackOffDoublingToTheCapAndAReadThatAnswersResetsTheBackOff() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let feed = ChangeFeed()
         let gate = ScriptedGateReads(Array(repeating: .fails, count: 8) + [.pending, .fails, .confirmed])
@@ -318,7 +296,6 @@ struct IdentityGateObserverTests {
         await time.settle()
         let first = gate.reads
 
-        // Act
         var spacing: [Duration?] = []
         for _ in 0..<8 {
             spacing.append(await Self.nextRead(of: gate, time: time))
@@ -332,7 +309,6 @@ struct IdentityGateObserverTests {
         waiting.cancel()
         let answer = await waiting.value
 
-        // Assert
         #expect(first == 1)
         #expect(spacing == [1, 2, 4, 8, 16, 32, 60, 60].map { Duration?.some(.seconds($0)) })
         #expect(readsWhilePending == 9)
@@ -346,7 +322,6 @@ struct IdentityGateObserverTests {
     /// wait backs off: the wait reads again at once, with the clock not moved, finds the gate confirmed and ends. A wait
     /// that heard only its back-off timer after a failed read would read again only 1 s later.
     @Test func aTrustCommitDuringTheBackOffAfterAFailedReadReadsAgainAtOnce() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let feed = ChangeFeed()
         let gate = ScriptedGateReads([.fails, .confirmed])
@@ -357,14 +332,12 @@ struct IdentityGateObserverTests {
         await time.settle()
         let afterTheFailure = gate.reads
 
-        // Act
         feed.publish(Self.trustCommit(1))
         await time.settle()
         let afterTheCommit = gate.reads
         waiting.cancel()
         let answer = await waiting.value
 
-        // Assert
         #expect(afterTheFailure == 1)
         #expect(afterTheCommit == 2)
         #expect(answer == .confirmed)

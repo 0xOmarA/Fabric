@@ -30,11 +30,9 @@ struct GuestWindowCompositionTests {
     /// offers Message for a full account. Report eligibility by server version is covered by ReportConversationCompositionTests.
     @Test(arguments: [WindowAccess.member, .guest])
     func theWindowOffersAnAccountOnlyWhatItsAccessAllows(_ access: WindowAccess) async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: [Self.own("$own:fabric.test", body: "mine")], access: access.token)
         try await open.showRoomWithRows(open.rooms[0])
 
-        // Act
         let ownActions = open.rowActions { Self.isOwnMessage($0) }
         open.window.perform(.newMessage)
         let newMessagePanes = open.window.newMessage == nil ? 0 : 1
@@ -52,7 +50,6 @@ struct GuestWindowCompositionTests {
         let told = open.scene.prompts.informations
         await open.close()
 
-        // Assert
         #expect(ownActions.contains(TimelineRowAction.delete.title) == access.expectations.deletes)
         #expect(ownActions.contains(TimelineRowAction.edit.title))
         #expect(newMessagePanes == access.expectations.newMessagePanes)
@@ -66,17 +63,14 @@ struct GuestWindowCompositionTests {
     /// v1.18, EI S13): an own message offers it on v1.18 and leaves it out on v1.17, while Reply, React and Edit stay.
     @Test(arguments: [(["v1.17"], false), (["v1.18"], true)])
     func aGuestsOwnMessageOffersDeleteFromVersionOnePointEighteen(_ versions: [String], deletes: Bool) async throws {
-        // Arrange
         let facts = try MediaEndpointCompositionTests.facts(versions: versions)
         let open = try await OpenWindow.launch(rooms: 1, extra: [Self.own("$own:fabric.test", body: "mine")], access: .guest, serverFacts: facts)
         await open.scene.settle { open.session.capabilities.current.versions == facts.versions }
         try await open.showRoomWithRows(open.rooms[0])
 
-        // Act
         let actions = open.rowActions { Self.isOwnMessage($0) }
         await open.close()
 
-        // Assert
         #expect(actions.contains(TimelineRowAction.delete.title) == deletes)
         #expect(actions.contains(TimelineRowAction.reply.title))
         #expect(actions.contains(TimelineRowAction.edit.title))
@@ -86,18 +80,15 @@ struct GuestWindowCompositionTests {
     /// can't send photos or files. A member's composer takes it as an attachment chip.
     @Test(arguments: [WindowAccess.member, .guest])
     func aPastedFileIsAttachedOnlyForAnAccountThatMayUpload(_ access: WindowAccess) async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, access: access.token)
         open.session.open(open.rooms[0], origin: .keyboard)
         let composer = try #require(open.window.pane.composer)
 
-        // Act
         composer.composer(composer.textView, didPasteAttachments: [.image(Data([1, 2, 3]), typeIdentifier: "public.png")], changeCount: 41)
         let attachments = composer.attachments.count
         let told = open.scene.prompts.informations
         await open.close()
 
-        // Assert
         #expect(attachments == access.expectations.attachments)
         #expect(told == access.expectations.toldForPaste)
     }
@@ -107,14 +98,12 @@ struct GuestWindowCompositionTests {
     /// removal with its reason, even for a guest. A member's own leave in the same room is the member's line.
     @Test(arguments: [WindowAccess.member, .guest])
     func aLeftRoomShowsWhyTheAccountLeftInPlaceOfTheComposer(_ access: WindowAccess) async throws {
-        // Arrange
         let forbidden = SceneState(type: "m.room.guest_access", content: #"{"guest_access":"forbidden"}"#)
         let open = try await OpenWindow.launch(rooms: 2, access: access.token) { scene, account in
             try await scene.leave(try RoomId("!room0:fabric.test"), sender: AppScene.me, reason: nil, state: [forbidden], in: account.key)
             try await scene.leave(try RoomId("!room1:fabric.test"), sender: AppScene.alice, reason: "spam", state: [forbidden], in: account.key)
         }
 
-        // Act
         open.session.open(open.rooms[0], origin: .keyboard)
         await open.scene.settle { open.window.pane.standingBar?.shown.line.isEmpty == false }
         let ownLeave = open.window.pane.standingBar?.shown
@@ -124,7 +113,6 @@ struct GuestWindowCompositionTests {
         let removal = open.window.pane.standingBar?.shown
         await open.close()
 
-        // Assert
         let ownActions: Set<StandingBarButton> = access.token == .member ? [.forget] : []
         let removalActions: Set<StandingBarButton> = access.token == .member ? [.forget] : [.removeFromList]
         #expect(ownLeave == StandingBarContent(line: access.expectations.ownLeaveLine, buttons: ownActions))
@@ -140,7 +128,6 @@ struct GuestWindowCompositionTests {
     /// scene rests, so an Accept that records no join, a refusal the bar never shows or a Decline that stops before its
     /// request fails the test at once.
     @Test func aGuestsRefusedAcceptIsWordedAndDeclineStillWorks() async throws {
-        // Arrange
         let invited = try RoomId("!inv:fabric.test")
         let open = try await OpenWindow.launch(rooms: 1, access: .guest) { scene, account in
             try await scene.invite(to: invited, name: "Members only", in: account.key)
@@ -154,7 +141,6 @@ struct GuestWindowCompositionTests {
         await open.scene.settle { open.window.pane.standingBar?.shown.invitation != nil }
         let offered = open.window.pane.standingBar?.shown
 
-        // Act
         open.window.pane.standingBar?.accept(nil)
         await open.scene.settled { await open.session.standingActionsSettled() }
         let restAfterAccept = await open.scene.rest()
@@ -165,7 +151,6 @@ struct GuestWindowCompositionTests {
         let failedJoin = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) in try FailedJoins.newest(in: invited, in: snapshot) }
         await open.close()
 
-        // Assert
         let alice = InvitationCaption(inviter: InviterName(user: AppScene.alice, name: nil), resembles: nil, firstContact: false)
         #expect(offered == StandingBarContent(invitation: alice, buttons: [.accept, .decline]))
         #expect(restAfterAccept == .resting)
@@ -182,7 +167,6 @@ struct GuestWindowCompositionTests {
     /// profile is answered, so its read loads and no retry of a failed read (the scene answers profiles 503) goes out in
     /// the background while the requests are counted.
     @Test func aGuestsSettingsRefuseWhatNeedsAFullAccountBeforeAnyRequestOrCommand() async throws {
-        // Arrange
         let bench = try await WindowBench.launch(rooms: 1, access: .guest) { scene, _ in
             scene.transport.answer(.get, pathPrefix: "/_matrix/client/v3/profile/", status: 200, body: #"{"displayname":"Guest"}"#)
         }
@@ -199,7 +183,6 @@ struct GuestWindowCompositionTests {
         let requestsBefore = bench.scene.transport.count
         let commandsBefore = try await bench.commandKinds()
 
-        // Act
         notifications.apply(.rule(.directChats(.off)))
         let rule = notifications.state.notice
         security.begin(.enableBackup)
@@ -211,7 +194,6 @@ struct GuestWindowCompositionTests {
         let commandsAfter = try await bench.commandKinds()
         await bench.close()
 
-        // Assert
         #expect(rule == .needsFullAccount(.pushRules))
         #expect(backup == .finished(.enableBackup, .refused(.needsFullAccount(.recoveryAndBackup))))
         #expect(exportAvailability == .offered)
@@ -227,7 +209,6 @@ struct GuestWindowCompositionTests {
     /// the account stays active. A member's search terms reach the server. File › Join Room runs inside the scene, so
     /// the form's searches count in the scene's activity and the wait for the list's end rests only once it was applied.
     @Test func aGuestsDirectoryListsWithoutTermsAndWordsARefusedList() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, access: .guest)
         open.scene.transport.answer(
             .get, "/_matrix/client/v3/publicRooms", status: 401, body: #"{"errcode":"M_MISSING_TOKEN","error":"Missing access token"}"#)
@@ -240,7 +221,6 @@ struct GuestWindowCompositionTests {
 
         await open.scene.settle { model.state.query != nil && model.state.activity == .idle }
 
-        // Act
         let opened = model.state.notice
         let listedAtOpen = open.scene.transport.count(.get, "/_matrix/client/v3/publicRooms")
         model.search(text: "swift", server: nil)
@@ -254,7 +234,6 @@ struct GuestWindowCompositionTests {
         let stage = try await open.composition.process?.registry.account(open.account.key)
         await open.close()
 
-        // Assert
         #expect(opened == .hiddenFromGuests(try ServerName("fabric.test")))
         #expect(listedAtOpen == 1)
         #expect(terms == .needsFullAccount(.searchDirectory))
@@ -275,7 +254,6 @@ struct GuestWindowCompositionTests {
     /// ask the server's user directory, which a guest may not use: no request leaves, and the search meets no refusal of
     /// the coordinator's guest rule (which would show as the server part's failure).
     @Test func aGuestsInviteFormHintsAcrossServersAndAsksNoUserDirectory() async throws {
-        // Arrange
         let open = try await GuestStateWriteGateCompositionTests.launch(.guestOnTwo)
         let sheet = try await open.roomDetails(.members)
         #expect(sheet.members.rows.contains(.addPeople))
@@ -284,7 +262,6 @@ struct GuestWindowCompositionTests {
             return
         }
 
-        // Act
         model.suggestions.search("someone")
         await open.scene.settle { model.suggestions.state != .searching && model.suggestions.state != .none }
         let suggestions = model.suggestions.state
@@ -293,7 +270,6 @@ struct GuestWindowCompositionTests {
         let directory = open.scene.transport.count(.post, "/_matrix/client/v3/user_directory/search")
         await open.close()
 
-        // Assert
         #expect(remote == .mayNotReach)
         #expect(local == .none)
         #expect(directory == 0)
@@ -307,7 +283,6 @@ struct GuestWindowCompositionTests {
     /// server, or if the member's never asks or does not list the answer (the test would then prove nothing).
     @Test(arguments: [WindowAccess.member, .guest])
     func theSearchFieldAsksTheUserDirectoryOnlyForAMember(_ access: WindowAccess) async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, access: access.token)
         let field = open.window.searchField
         let people = try #require(field.people)
@@ -316,7 +291,6 @@ struct GuestWindowCompositionTests {
             .post, "/_matrix/client/v3/user_directory/search", status: 200,
             body: #"{"limited":false,"results":[{"user_id":"@someone:fabric.test","display_name":"Someone Else"}]}"#)
 
-        // Act
         field.field.stringValue = "someone"
         field.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field.field))
         await open.scene.time.advance(by: .seconds(1))
@@ -326,7 +300,6 @@ struct GuestWindowCompositionTests {
         let directory = open.scene.transport.count(.post, "/_matrix/client/v3/user_directory/search")
         await open.close()
 
-        // Assert
         #expect(asked == ["someone"])
         #expect(directory == (access.token == .guest ? 0 : 1))
         #expect(listed == (access.token == .guest ? [] : [stranger]))
@@ -337,7 +310,6 @@ struct GuestWindowCompositionTests {
     /// error. A member whose lookup fails the same way sees the user's ID, as before.
     @Test(arguments: [WindowAccess.member, .guest])
     func aProfileTheServerWillNotReadWithoutATokenShowsTheMemberEventsName(_ access: WindowAccess) async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, access: access.token) { scene, account in
             try await scene.name(AppScene.alice, "Alice Liddell", in: try RoomId("!room0:fabric.test"), of: account.key)
         }
@@ -345,14 +317,12 @@ struct GuestWindowCompositionTests {
             .get, "/_matrix/client/v3/profile/@alice:fabric.test", status: 401, body: #"{"errcode":"M_MISSING_TOKEN","error":"Missing access token"}"#)
         await open.waitUntilOwned()
 
-        // Act
         open.window.navigate(to: .user(open.account.key, AppScene.alice))
         await open.commandsSettled()
         let lookups = open.scene.transport.count(.get, "/_matrix/client/v3/profile/@alice:fabric.test")
         let name = PersonPanelProbe.content(in: open.window)?.name
         await open.close()
 
-        // Assert
         #expect(lookups > 0)
         #expect(name == access.expectations.profileName)
     }
@@ -360,7 +330,6 @@ struct GuestWindowCompositionTests {
     /// When the guest's registry row becomes a member's (the upgrade's access transition, EI 1.36 step 5), the open
     /// window offers a member's actions without being rebuilt: New Message shows its To pane instead of explaining.
     @Test func anUpgradeMakesTheOpenWindowOfferAMembersActions() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, access: .guest)
         let registry = try #require(open.composition.process?.registry)
         guard case .found(let row) = try await registry.account(open.account.key) else {
@@ -369,7 +338,6 @@ struct GuestWindowCompositionTests {
         }
         let before = open.session.capabilities.current.tokenAccess
 
-        // Act
         _ = try await registry.transitionAccess(open.account.key, from: row.sequence, to: .member)
         await open.scene.settle { open.session.capabilities.current.tokenAccess == .member }
         open.window.perform(.newMessage)
@@ -377,7 +345,6 @@ struct GuestWindowCompositionTests {
         let told = open.scene.prompts.informations
         await open.close()
 
-        // Assert
         #expect(before == .guest)
         #expect(newMessagePanes == 1)
         #expect(told.isEmpty)
@@ -396,7 +363,6 @@ struct GuestWindowCompositionTests {
     /// the test instead of hanging it.
     @Test(arguments: [WindowAccess.member, .guest])
     func aCallPlacedFromTheWindowAsksForTURNOnlyForAMember(_ access: WindowAccess) async throws {
-        // Arrange
         let facts = try MediaEndpointCompositionTests.facts(versions: ["v1.1", "v1.2"])
         let open = try await OpenWindow.launch(rooms: 1, access: access.token, serverFacts: facts)
         await open.scene.settle { open.session.capabilities.current.versions == facts.versions }
@@ -409,7 +375,6 @@ struct GuestWindowCompositionTests {
         }
         let offered = open.window.canPerform(.startVoiceCall)
 
-        // Act
         let room = open.rooms[0]
         let registry = open.session.calls.registry
         open.window.perform(.startVoiceCall)
@@ -431,7 +396,6 @@ struct GuestWindowCompositionTests {
         let policy = open.session.calls.turnRequests
         await open.close()
 
-        // Assert
         #expect(phases.contains { $0 != .ended }, "the call's phases: \(phases)")
         #expect(offered)
         #expect(policy == (access.expectations.asksTurn ? TurnRequests.asked : .never))

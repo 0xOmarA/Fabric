@@ -26,12 +26,10 @@ struct AgentAccessConnectionCountTests {
     /// statements are then the connections' alone on every run, however late tuwunel answers.
     @Test func connectionsHoldAFixedCensusEach() async throws {
         try await MCPScenario.with(owner: .agent, catalog: .production) { kit in
-            // Arrange
             let held = try await kit.holdAgentSync()
             let idle = try await kit.census()
             _ = try await kit.accessWork()
 
-            // Act
             var clients: [MCPClientPeer] = []
             try await kit.bobSendsNews("census-news-0")
             for number in 0..<2 {
@@ -55,7 +53,6 @@ struct AgentAccessConnectionCountTests {
             let closed = try await kit.census()
             let syncs = try await kit.agent.listener.log(since: held).filter { $0.path == SystemSync.path }
 
-            // Assert
             let firstTwo = IdleAgentReading.changes(from: idle, to: two)
             #expect(!firstTwo.isEmpty)
             #expect(IdleAgentReading.changes(from: two, to: four) == firstTwo)
@@ -73,11 +70,9 @@ struct AgentAccessConnectionCountTests {
     /// none connected.
     @Test func connectedClientsAddNoWakeupOrRequest() async throws {
         try await HostRig.with(named: "connected-idle") { rig in
-            // Arrange
             let idle = try await ConnectedIdleRun.start(rig)
             let alone = try await idle.stretch()
 
-            // Act
             let clients = try await idle.connectApproved()
             let connected = try await idle.stretch()
             for client in clients {
@@ -85,7 +80,6 @@ struct AgentAccessConnectionCountTests {
                 await client.stop()
             }
 
-            // Assert
             #expect(connected.sleepers == alone.sleepers)
             #expect(connected.requests == alone.requests)
         }
@@ -116,7 +110,6 @@ struct AgentAccessConnectionCountTests {
     /// the linger pass first, and the agent's first ownership, with its one-time statements, would be the second call's.
     @Test func connectedClientsOwnNoAccountWithDeliveryOff() async throws {
         try await MCPScenario.with(owner: .app, catalog: .withFixtures) { kit in
-            // Arrange
             let identities = try await kit.approvedIdentities(4)
             try await kit.writeBackgroundDelivery(.off)
             try await kit.restartAgentAlone()
@@ -140,7 +133,6 @@ struct AgentAccessConnectionCountTests {
             try await kit.rig.advance(by: .seconds(300))
             try await kit.settle()
 
-            // Act
             let stretch = try await kit.idleStretch()
             let afterwards = try await kit.servingPlan()
             let released = try await kit.residueCensus()
@@ -149,7 +141,6 @@ struct AgentAccessConnectionCountTests {
                 await client.stop()
             }
 
-            // Assert
             #expect(firstCalled == "own")
             #expect(whileCalled == "own")
             #expect(afterwards != "own")

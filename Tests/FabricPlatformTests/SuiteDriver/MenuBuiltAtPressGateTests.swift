@@ -31,18 +31,15 @@ extension MenuBuiltAtPressTests {
     /// A copy without the suite mark gets no driver (`SuiteDriverListener.start`, the app's launch path to the driver),
     /// and AppKit's three pop-up methods have the implementations they had before it tried.
     @Test(.scratchDirectory) func aCopyWithoutTheSuiteMarkLeavesAppKitsPopUpsAlone() throws {
-        // Arrange
         MenuPopUpIsland.restore()
         MenuBuiltAtPress.reset()
         let before = MenuPopUpIsland.implementations()
         let bundle = try SuiteDriverListenerTests.bundle(suite: false)
         let root = try TestScratch.newFolder(named: "root")
 
-        // Act
         let refusal = SuiteDriverListenerTests.refusal(socket: root.appending(path: "s", directoryHint: .notDirectory), root: root, bundle: bundle)
         let after = MenuPopUpIsland.implementations()
 
-        // Assert
         #expect(refusal == .notATestCopy)
         #expect(before.allSatisfy { $0 != 0 })
         #expect(after == before)
@@ -53,12 +50,10 @@ extension MenuBuiltAtPressTests {
     /// as its request arrives, also when its control is not found (it then arms nothing), and `restore` puts AppKit's
     /// back.
     @Test func onlyPressPickReplacesAppKitsPopUps() {
-        // Arrange
         MenuPopUpIsland.restore()
         MenuBuiltAtPress.reset()
         let before = MenuPopUpIsland.implementations()
 
-        // Act
         let afterEach = Self.otherCommands.map { command -> (String, Bool) in
             _ = Self.ask(command)
             return (command[0], MenuPopUpIsland.implementations() == before)
@@ -70,7 +65,6 @@ extension MenuBuiltAtPressTests {
         MenuPopUpIsland.restore()
         let restored = MenuPopUpIsland.implementations()
 
-        // Assert
         #expect(afterEach.filter { !$0.1 }.map(\.0) == [])
         #expect(pick.status != 0)
         #expect(inPlace)
@@ -83,12 +77,10 @@ extension MenuBuiltAtPressTests {
     /// `press-pick` calls (and `arm`, which only `press-pick` calls): no launch code, listener or other command reaches
     /// them.
     @Test func onlyPressPickReachesTheReplacementsInTheSources() throws {
-        // Arrange
         let sources = ScratchRoot.repository.appending(path: "Sources", directoryHint: .isDirectory)
         let files = try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
             .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
 
-        // Act
         var calls: [String: [String]] = [:]
         for file in files {
             let code = try String(contentsOf: file, encoding: .utf8).split(separator: "\n")
@@ -98,7 +90,6 @@ extension MenuBuiltAtPressTests {
             }
         }
 
-        // Assert
         #expect(calls["MenuPopUpIsland.install"] == ["MenuBuiltAtPress.swift"])
         #expect(calls["MenuBuiltAtPress.prepare("] == ["SuiteDriverCommands.swift"])
         #expect(calls["MenuBuiltAtPress.arm("] == ["SuiteDriverCommands.swift"])
@@ -110,7 +101,6 @@ extension MenuBuiltAtPressTests {
     /// here, which answers instead of tracking): unarmed, every menu; armed, the first menu after the press is taken and
     /// the next goes on, so one request takes one menu and cannot swallow a later one.
     @Test func aMenuNobodyAskedForGoesOnToAppKitsOwnPopUp() throws {
-        // Arrange
         MenuBuiltAtPress.reset()
         let picks = Picks()
         let reached = Picks()
@@ -122,7 +112,6 @@ extension MenuBuiltAtPressTests {
         later.title = "later"
         var answers: [Bool] = []
 
-        // Act
         let ran = MenuPopUpIsland.withStandIn({ menu in
             reached.titles.append(menu.title)
             return false
@@ -135,7 +124,6 @@ extension MenuBuiltAtPressTests {
             answers.append(later.popUp(positioning: nil, at: .zero, in: nil))
         }
 
-        // Assert
         #expect(ran)
         #expect(reached.titles == ["unasked", "later"])
         #expect(answers == [false, true, false])

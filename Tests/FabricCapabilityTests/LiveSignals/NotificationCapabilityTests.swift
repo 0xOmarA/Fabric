@@ -23,7 +23,6 @@ struct NotificationCapabilityTests {
     /// mention).
     @Test func notificationAndDockBadgeForAMessageFromNio() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -32,7 +31,6 @@ struct NotificationCapabilityTests {
             try await app.settle("the app at rest") { true }
             let quietBadge = app.dockBadge() ?? ""
 
-            // Act
             _ = try await bob.sendText("Are you around?", to: room)
             try await app.settle("the notification and the badge") {
                 (try? app.deliveredNotifications().isEmpty) == false && app.dockBadge() == Self.dot
@@ -40,7 +38,6 @@ struct NotificationCapabilityTests {
             let notifications = try app.deliveredNotifications()
             let atTuwunel = try await scenario.server.served(room, as: alice)
 
-            // Assert
             #expect(quietBadge.isEmpty)
             #expect(atTuwunel.notifications == 1)
             #expect(notifications.count == 1)
@@ -54,7 +51,6 @@ struct NotificationCapabilityTests {
     /// tuwunel's count, the badge goes and the notification is taken off the notification center.
     @Test(arguments: HomeserverKind.allCases) func readingTheRoomClearsTheNotificationAndTheDockBadge(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -67,7 +63,6 @@ struct NotificationCapabilityTests {
 
             let before = try await scenario.server.served(room, as: alice)
 
-            // Act
             try await app.open(room)
             try await app.attend()
             try await app.settle("the window brought forward with Bob's message on screen") { true }
@@ -77,7 +72,6 @@ struct NotificationCapabilityTests {
                     && (try? app.deliveredNotifications().isEmpty) == true
             })
 
-            // Assert
             #expect(before.notifications == 1)
             #expect(app.dockBadge() == "")
             #expect(try app.deliveredNotifications().isEmpty)
@@ -89,7 +83,6 @@ struct NotificationCapabilityTests {
     /// it) goes through the composition's response router, which opens Plans in the window.
     @Test func clickingTheNotificationOpensItsConversation() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let plans = try await bob.createRoom(named: "Plans", members: [alice])
@@ -101,11 +94,9 @@ struct NotificationCapabilityTests {
             try await app.settle("the notification for Plans") { (try? app.deliveredNotifications().isEmpty) == false }
             let request = try #require(try app.deliveredNotifications().first)
 
-            // Act
             await app.click(request)
             try await app.settle("Plans opened from the notification") { (try? app.session.shownRoom) == plans }
 
-            // Assert
             #expect(try app.session.shownRoom == plans)
             #expect(request.content.body.contains("Are you around?"))
         }
@@ -115,7 +106,6 @@ struct NotificationCapabilityTests {
     /// body is his words with the pill as Alice's name, the text the presenter shows; the Dock badge counts the mention.
     @Test func mentionNotificationNamesTheSenderAndSaysTheMention() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -125,13 +115,11 @@ struct NotificationCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.settle("the app at rest") { true }
 
-            // Act
             _ = try await bob.sendMention(of: alice.userID, named: aliceName, saying: "can you review?", to: room)
             try await app.settle("the mention's notification and badge") {
                 (try? app.deliveredNotifications().isEmpty) == false && app.dockBadge() == "1"
             }
 
-            // Assert
             #expect(app.dockBadge() == "1")
             let content = try #require(try app.deliveredNotifications().first).content
             #expect(TypingCapabilityTests.withoutIsolates(content.title) == "Plans")
@@ -146,7 +134,6 @@ struct NotificationCapabilityTests {
     @Test(arguments: [PresenterAuthorization.denied, .notDetermined])
     func withoutPermissionNothingIsPostedAndTheDockStillBadges(_ permission: PresenterAuthorization) async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -157,12 +144,10 @@ struct NotificationCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.settle("the app at rest") { true }
 
-            // Act
             _ = try await bob.sendText("Are you around?", to: room)
             try await app.settle("the Dock badge") { app.dockBadge() == Self.dot }
             let atTuwunel = try await scenario.server.served(room, as: alice)
 
-            // Assert
             #expect(atTuwunel.notifications == 1)
             #expect(try app.deliveredNotifications().isEmpty)
             let center = try app.mac.notifications.state()

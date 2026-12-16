@@ -49,7 +49,6 @@ struct IdentifierSentenceTests {
     /// error code the specification does not define is a stranger's text too: neither `server_refused`'s sentence nor a
     /// rejected operation's failure names it, and it crosses only as a labelled code that passed the code grammar.
     @Test func identifiersStayOutOfFabricsSentences() throws {
-        // Arrange
         let alice = try UserId(Self.own)
         let accounts = OwnAccounts([alice])
         let checked = { (text: String) throws -> CheckedIdentifier in try #require(CheckedIdentifier(text)) }
@@ -68,7 +67,6 @@ struct IdentifierSentenceTests {
         ]
         let resources = try AccessCatalog(entries: AccessCatalog.productionEntries).resources.map(\.resource)
 
-        // Act
         let passing = Self.modern.map { CheckedIdentifier($0.text)?.kind }
         let failing = Self.refused.filter { CheckedIdentifier($0) != nil }
         let meta = ChannelMeta(kind: "message", account: alice, conversation: hostileRoom, sender: historical, event: hostileEvent, cursor: nil)
@@ -89,7 +87,6 @@ struct IdentifierSentenceTests {
             Self.fault { () throws(StepTemplateFault) in try StepTemplate("{alias} is joined.") },
         ]
 
-        // Assert
         #expect(passing == Self.modern.map(\.kind))
         #expect(failing.isEmpty, "\(failing)")
         #expect(meta.attributes == [ChannelAttribute(key: "kind", value: "message"), ChannelAttribute(key: "account", value: Self.own)])

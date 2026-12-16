@@ -8,7 +8,6 @@ struct VerificationQRCodeTests {
     /// first key 00..1F, the second key 10..2F and the secret 20..27; the codec writes exactly those bytes,
     /// reads them back, and the keys and secret have the spec's Base64 forms.
     @Test func qrCodeMatchesTheSpecExampleBytes() throws {
-        // Arrange
         let flowId = "!ABCD" + String(repeating: "x", count: 40)
         let first = try QRCodeKey(validating: Array(0x00...0x1F))
         let second = try QRCodeKey(validating: Array(0x10...0x2F))
@@ -16,11 +15,9 @@ struct VerificationQRCodeTests {
         let expected: [UInt8] = [0x4D, 0x41, 0x54, 0x52, 0x49, 0x58, 0x02, 0x00, 0x00, 0x2D, 0x21, 0x41, 0x42, 0x43, 0x44]
             + Array(repeating: 0x78, count: 40) + Array(0x00...0x1F) + Array(0x10...0x2F) + Array(0x20...0x27)
 
-        // Act
         let code = try VerificationQRCode(mode: .verifyingAnotherUser, flowId: flowId, firstKey: first, secondKey: second, sharedSecret: secret)
         let decoded = try VerificationQRCode(decoding: expected)
 
-        // Assert
         #expect(code.encoded == expected)
         #expect(decoded == code)
         #expect(decoded.mode == .verifyingAnotherUser)
@@ -35,7 +32,6 @@ struct VerificationQRCodeTests {
     /// Each malformed segment fails with its own case: another prefix, version 0x01, mode 0x03, a cut-off
     /// ID, an empty ID, an ID that is not UTF-8, keys cut short, and a secret under eight bytes.
     @Test func malformedQrSegmentsFailWithTypedErrors() throws {
-        // Arrange
         let valid = try VerificationQRCode(
             mode: .selfVerifyingUntrustedMaster, flowId: "txn1", firstKey: try QRCodeKey(validating: Array(repeating: 1, count: 32)),
             secondKey: try QRCodeKey(validating: Array(repeating: 2, count: 32)), sharedSecret: try QRSharedSecret(validating: Array(repeating: 3, count: 8))
@@ -52,10 +48,8 @@ struct VerificationQRCodeTests {
             Array(valid.dropLast(1)),
         ]
 
-        // Act
         let errors = cases.map(Self.error(decoding:))
 
-        // Assert
         #expect(
             errors == [
                 .notAVerificationCode, .unsupportedVersion(0x01), .unknownMode(0x03), .truncated, .emptyFlowId, .flowIdNotUTF8, .truncated,
@@ -66,7 +60,6 @@ struct VerificationQRCodeTests {
     /// Ten thousand random segments and single-byte mutations of valid ones never crash: each either fails
     /// with a `QRCodeError` or decodes to a code that re-encodes to exactly the input.
     @Test func fuzzedQrSegmentsDecodeToTypedErrorsOrRoundTrip() throws {
-        // Arrange
         var generator = SplitMix64(seed: 0x9C0DE)
         let valid = try VerificationQRCode(
             mode: .selfVerifyingTrustedMaster, flowId: "$event:fabric.test", firstKey: try QRCodeKey(validating: Array(repeating: 9, count: 32)),
@@ -81,7 +74,6 @@ struct VerificationQRCodeTests {
             return valid.enumerated().map { $0.offset == position ? replacement : $0.element }
         }
 
-        // Act
         let outcomes = inputs.map { input -> Bool in
             do {
                 return try VerificationQRCode(decoding: input).encoded == input
@@ -91,7 +83,6 @@ struct VerificationQRCodeTests {
         }
         let decodedCount = inputs.filter { (try? VerificationQRCode(decoding: $0)) != nil }.count
 
-        // Assert
         #expect(outcomes.allSatisfy { $0 })
         #expect(decodedCount > 1_000)
         #expect(decodedCount < 10_000)

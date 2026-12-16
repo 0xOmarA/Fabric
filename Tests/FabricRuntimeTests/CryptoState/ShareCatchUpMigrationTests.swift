@@ -17,7 +17,6 @@ struct ShareCatchUpMigrationTests {
     /// account choice, is migrated by the owner: both rows stay as they were, the catch-up table exists empty, a user's
     /// withheld shares are read through the new index, and the new choice's code is accepted.
     @Test func versionElevenGainsTheCatchUpAndKeepsItsShares() async throws {
-        // Arrange
         let store = try CryptoStore.copyOfFixture(E2EEModule.id, .eleventh)
         let file = store.store.paths.store
         try RawFile.execute(
@@ -27,7 +26,6 @@ struct ShareCatchUpMigrationTests {
             """, on: file)
         try RawFile.execute("INSERT INTO sharing_policy_account (id, policy) VALUES (1, 2)", on: file)
 
-        // Act
         let writer = try await store.writer()
         _ = try await writer.runPendingMigrations(store.modules, trace: TraceID.random(), context: CryptoStore.context)
         await writer.release()
@@ -38,7 +36,6 @@ struct ShareCatchUpMigrationTests {
         try RawFile.execute("UPDATE sharing_policy_account SET policy = 4 WHERE id = 1", on: file)
         let policy = try RawFile.integer("SELECT policy FROM sharing_policy_account WHERE id = 1", on: file)
 
-        // Assert
         #expect(version == E2EEModule.currentVersion.value)
         #expect(E2EEModule.currentVersion.value >= 12)
         #expect(marks == 0)
@@ -50,12 +47,10 @@ struct ShareCatchUpMigrationTests {
     /// A build whose `e2ee` module knows version 11 meets a store this build took to version 12: its owner refuses the store
     /// (`schemaTooNew(12)`), its readers open the store read-only at version 12, and the file keeps its exact bytes.
     @Test func aBuildThatKnowsVersionElevenRefusesTheStoreAndLeavesItUnchanged() async throws {
-        // Arrange
         let store = try CryptoStore.copyOfFixture(E2EEModule.id, .twelfth)
         let older = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [AccountModule.self, VersionElevenE2EEModule.self])
         let before = try RawFile.digest(store.store.paths.store)
 
-        // Act
         let acquisition: OwnershipFailure?
         do {
             _ = try await FileLeaseAcquirer(modules: older).acquire(store.store, as: .app, wait: .immediate)
@@ -67,7 +62,6 @@ struct ShareCatchUpMigrationTests {
             try StoreOpening.openReaders(store.store, modules: older, connections: try ReaderCount(1), profile: .host, sealing: store.keys))
         let after = try RawFile.digest(store.store.paths.store)
 
-        // Assert
         #expect(acquisition == .schemaTooNew(.twelfth))
         #expect(opening == .readOnly(.twelfth))
         #expect(after == before)

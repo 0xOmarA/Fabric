@@ -67,17 +67,14 @@ struct FormSheetCompositionTests {
     /// through the production composition. A form window built without a title ("Untitled" in the system's title bar),
     /// a sheet whose title differs from its controller's, or a window of its own fails it.
     @Test func everyFormOpensAsANamedSheetOnTheWindow() async throws {
-        // Arrange
         let open = try await Self.launch()
         var looks: [SheetLook?] = []
 
-        // Act
         try await Self.openEachForm(in: open) { form in
             looks.append(Self.look(of: form, in: open))
         }
         await open.close()
 
-        // Assert
         let expected: [SheetLook?] = [
             .expected("new group", FormsCopy.newGroupTitle), .expected("report", "Report “Room 0”"),
             .expected("invite", "\(FormsCopy.addPeopleTo) Room 0"),
@@ -91,11 +88,9 @@ struct FormSheetCompositionTests {
     /// which once closed a form window. A sheet with nothing that answers Escape (Sign In Again's page had no Cancel
     /// while it offered its methods, and its controller no `cancelOperation`) stays up and fails it.
     @Test func escapeClosesEveryFormSheet() async throws {
-        // Arrange
         let open = try await Self.launch()
         var closed: [String: Bool] = [:]
 
-        // Act
         try await Self.openEachForm(in: open) { form in
             guard let sheet = open.window.form?.window else {
                 return
@@ -106,7 +101,6 @@ struct FormSheetCompositionTests {
         }
         await open.close()
 
-        // Assert
         #expect(closed == Dictionary(uniqueKeysWithValues: Self.forms.map { ($0, true) }), "\(closed)")
     }
 

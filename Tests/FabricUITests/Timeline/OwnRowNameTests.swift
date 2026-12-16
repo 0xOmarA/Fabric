@@ -21,13 +21,11 @@ struct OwnRowNameTests {
     /// root menu), its row view (where a command's picker opens), the event an action on it targets (react, edit,
     /// delete, reply), Reply in Thread, the Seen by row, the hover bar's reactions and the menu's "Delivered" row.
     @Test func everyLookupByTheEventFindsTheRowNamedByItsTransaction() async throws {
-        // Arrange
         let rig = try await SendRig.make()
         _ = try await rig.send(order: .answerFirst)
         let byEvent = TimelineRowID.item(.event(rig.event))
         let timeline = rig.window.timeline
 
-        // Act
         let item = try #require(TimelineItem.row(byEvent, in: timeline.displayed))
         let index = timeline.index(of: byEvent)
         let named = timeline.displayed.firstIndex { $0.id == .item(.outgoing(rig.transaction)) }
@@ -42,7 +40,6 @@ struct OwnRowNameTests {
         let delivery = MessageMenuReceipts.delivery(of: item, times: .current, today: timeline.rowContext.today)
         await rig.close()
 
-        // Assert
         #expect(item.id == .item(.outgoing(rig.transaction)))
         #expect(item.shownEvent == rig.event)
         #expect(index != nil && index == named)
@@ -59,7 +56,6 @@ struct OwnRowNameTests {
     /// conversation and back) names the row by its transaction from the start; an own message the store holds no link
     /// for (sent from another device, or before this device signed in) is named by its event ID and never renamed.
     @Test func theNameComesFromTheStoresLinkAndAnotherDevicesMessageKeepsItsEventName() async throws {
-        // Arrange
         let rig = try await SendRig.make()
         _ = try await rig.send(order: .eventFirst)
         let other = try EventId("$from-another-device")
@@ -69,7 +65,6 @@ struct OwnRowNameTests {
         await rig.window.run { rig.window.timeline.displayed.contains { $0.shownEvent == other } }
         let window = TimelineWindow(store: rig.store)
 
-        // Act
         let model = window.model(of: SendKeepsRowsTests.room)
         window.timeline.show(model, history: window.pagination)
         await window.run { window.timeline.displayed.contains { $0.shownEvent == other } }
@@ -77,7 +72,6 @@ struct OwnRowNameTests {
         window.close()
         await rig.close()
 
-        // Assert
         #expect(reopened.contains(.item(.outgoing(rig.transaction))))
         #expect(!reopened.contains(.item(.event(rig.event))))
         #expect(reopened.contains(.item(.event(other))))
@@ -86,12 +80,10 @@ struct OwnRowNameTests {
     /// A message from someone else arriving while the list is at its end draws its text in the first frame its row
     /// shows, and no other row is remade, configured again or drawn differently.
     @Test func anArrivingMessageDrawsItsTextInItsFirstFrame() async throws {
-        // Arrange
         let rig = try await SendRig.make()
         let arriving = try EventId("$arriving")
         let layoutJobs = rig.window.timeline.statistics.layoutJobs
 
-        // Act
         try await rig.store.sync([
             ListsMessage(arriving.rawValue, in: SendKeepsRowsTests.room, from: ListsStore.alice, body: "a new message from Alice", at: SendKeepsRowsTests.now.milliseconds)
         ])
@@ -104,7 +96,6 @@ struct OwnRowNameTests {
         let extraJobs = rig.window.timeline.statistics.layoutJobs - layoutJobs
         await rig.close()
 
-        // Assert
         #expect(shown)
         #expect(extraJobs == 0, "the read should already have prepared the arriving text for its first frame")
         #expect(textless == 0, "frames in which the arriving row showed no text: \(textless)")
@@ -118,16 +109,13 @@ struct OwnRowNameTests {
     /// intro's facts changed (the arrival guard's one failure in a whole window-test run, every row "configured
     /// again" in a frame before the arrival was applied).
     @Test func newRemediesForUnreadableMessagesTouchNoReadableRow() async throws {
-        // Arrange
         let rig = try await SendRig.make()
         let remedies = UndecryptableRemedies(thisMac: .verified, keyStorage: true)
 
-        // Act
         rig.window.timeline.undecryptableRemedies = remedies
         let moment = await rig.drive("new remedies") { rig.window.timeline.rowContext.remedies == remedies }
         await rig.close()
 
-        // Assert
         #expect(moment.frames > 0)
         #expect(moment.findings.isEmpty, "\(moment)")
     }

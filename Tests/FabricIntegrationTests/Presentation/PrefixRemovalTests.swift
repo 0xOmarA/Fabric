@@ -47,7 +47,6 @@ struct PrefixRemovalTests {
     /// The sweep removes the identifiers of the unregistered and the retired account, whatever their store tag, and
     /// keeps the active and unknown accounts', the health notices and a foreign identifier.
     @Test func prefixSweepRemovesOnlyTheAccountsIdentifiers() async throws {
-        // Arrange
         let swept = [
             try Self.identifier(Self.unregistered, event: 1), try Self.identifier(Self.unregistered, tag: "ffff0000", event: 2),
             try Self.identifier(Self.retired, event: 3),
@@ -57,11 +56,9 @@ struct PrefixRemovalTests {
         let presenter = RecordingPresenter(center: center, build: BuildStamp(bytes: [2]), label: "agent")
         let standings: [AccountKey: RegistryStanding] = [Self.active: .mayBeOwned, Self.retired: .cannotBeOwned, Self.unknown: .unrecognizedStage]
 
-        // Act
         let removed = await PrefixSweep(presenter: presenter).run(standings: standings)
         let remaining = try center.state().delivered.map(\.request.identifier)
 
-        // Assert
         #expect(Set(removed) == Set(swept))
         #expect(Set(remaining) == Set(kept + [try NotificationIdentifier.health(.agent), try .health(.account(Self.unregistered)), try .health(.account(Self.retired))]))
     }
@@ -69,18 +66,15 @@ struct PrefixRemovalTests {
     /// The wipe removes every identifier of the account, in every store tag, keeps other accounts' and the health
     /// notices, and a repeat after a kill removes nothing more.
     @Test func notificationWipeLeavesNoIdentifierOfTheAccount() async throws {
-        // Arrange
         let wiped = [try Self.identifier(Self.retired, event: 1), try Self.identifier(Self.retired, tag: "0badf00d", event: 2)]
         let other = try Self.identifier(Self.active, event: 3)
         let center = try await Self.center(holding: wiped + [other])
         let wipe = NotificationWipe(presenter: RecordingPresenter(center: center, build: BuildStamp(bytes: [1]), label: "journal"))
 
-        // Act
         let first = await wipe.removeDelivered(account: Self.retired)
         let repeated = await wipe.removeDelivered(account: Self.retired)
         let remaining = try center.state().delivered.map(\.request.identifier)
 
-        // Assert
         #expect(first == .removed(2))
         #expect(repeated == .removed(0))
         #expect(!remaining.contains { $0.rawValue.hasPrefix(NotificationIdentifier.accountPrefix(Self.retired)) })
@@ -91,20 +85,17 @@ struct PrefixRemovalTests {
     /// Health notices live under `fab1.h.`: the account's reconciler, its wipe and the sweep leave a delivered notice
     /// of that very account in place, and its identifier matches no account prefix.
     @Test func healthNoticesUseTheirOwnPrefix() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         let notice = HealthNotice(scope: .account(PosterFixture.account), problem: try HealthProblemCode("posterStalled"), text: .agentPaused)
         let renderer = NotificationTextRenderer(resolver: L10nResolver(translations: [:]))
         try await fixture.presenter.add(try notice.request(renderer: renderer, alerting: .alert))
         let identifier = try NotificationIdentifier.health(.account(PosterFixture.account))
 
-        // Act
         let pass = try await fixture.reconciler.pass()
         await NotificationWipe(presenter: fixture.presenter).removeDelivered(account: PosterFixture.account)
         await PrefixSweep(presenter: fixture.presenter).run(standings: [:])
         let delivered = try fixture.center.state().delivered
 
-        // Assert
         #expect(identifier.rawValue == "fab1.h.\(PosterFixture.account.rawValue)")
         #expect(!identifier.rawValue.hasPrefix(NotificationIdentifier.accountPrefix(PosterFixture.account)))
         #expect(pass.plan?.removals.isEmpty == true)

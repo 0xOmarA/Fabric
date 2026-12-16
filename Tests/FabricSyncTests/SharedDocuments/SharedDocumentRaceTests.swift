@@ -29,7 +29,6 @@ struct SharedDocumentRaceTests {
     /// nothing, so the document ends as Fabric's write plus the other device's edit, exactly, after one `PUT`.
     @Test(arguments: LostWriteCase.allCases)
     func documentRetryMergesTheForeignEditExactlyOnce(_ document: LostWriteCase) async throws {
-        // Arrange
         let harness = try await DocumentHarness.make()
         let path = try document.path
         if let seed = document.seed {
@@ -38,7 +37,6 @@ struct SharedDocumentRaceTests {
         harness.server.loseResponses(ofPutsAt: path, count: 1)
         let intent = try await harness.submit(try document.edit)
 
-        // Act
         let killed = try await harness.launch(watching: intent)
         let atKill = try await harness.header(of: intent)
         let failureAtKill = try await harness.lastFailure(of: intent)
@@ -49,7 +47,6 @@ struct SharedDocumentRaceTests {
         let outcome = resumed.outcome
         await resumed.stop()
 
-        // Assert
         let expected = try document.expected
         guard case .found(let row) = atKill else {
             Issue.record("the edit's row was gone when the owner was killed")
@@ -69,7 +66,6 @@ struct SharedDocumentRaceTests {
     /// its read-back and erases Fabric's entry, and the read-back merges Fabric's patch again onto the other device's
     /// document. Every entry survives, after exactly three `PUT`s: one for the first edit, two for the raced one.
     @Test func directEditErasedByAStaleWholeValueWriteIsMergedBackAfterItsReadBack() async throws {
-        // Arrange
         let harness = try await DocumentHarness.make()
         let path = SharedDocumentEditTests.path(GetAccountData(userId: DocumentHarness.me, type: "m.direct"))
         harness.server.store(["@carol:example.org": ["!c:example.org"]], at: path)
@@ -80,10 +76,8 @@ struct SharedDocumentRaceTests {
         harness.server.overwriteAfterNextPut(at: path, with: stale)
         let raced = try await harness.submit(.direct(.add(try UserId("@erin:example.org"), try RoomId("!e:example.org"))))
 
-        // Act
         let outcome = try await harness.run(raced)
 
-        // Assert
         let expected: JSONObject = [
             "@carol:example.org": ["!c:example.org"], "@bob:example.org": ["!b:example.org"], "@frank:example.org": ["!f:example.org"],
             "@erin:example.org": ["!e:example.org"],
@@ -99,7 +93,6 @@ struct SharedDocumentRaceTests {
     /// its stale whole-value write between Fabric's write and its read-back, which drops Fabric's level, is merged over
     /// again: the final `users` map is the one Fabric read plus both new levels, after exactly two `PUT`s.
     @Test func powerLevelEditErasedByAStaleWriteKeepsBothAdminsLevels() async throws {
-        // Arrange
         let harness = try await DocumentHarness.make()
         let path = SharedDocumentEditTests.path(GetRoomStateWithKey(roomId: Self.room, eventType: try EventType("m.room.power_levels"), stateKey: StateKey("")))
         let before: JSONObject = ["users": ["@me:example.org": 100, "@dave:example.org": 10], "users_default": 0, "state_default": 50]
@@ -109,10 +102,8 @@ struct SharedDocumentRaceTests {
         harness.server.overwriteAfterNextPut(at: path, with: stale)
         let edit = try await harness.submit(.powerLevels(Self.room, .setUser(Self.bob, try PowerLevel(50)), .none))
 
-        // Act
         let outcome = try await harness.run(edit)
 
-        // Assert
         var expected = before
         expected["users"] = ["@me:example.org": 100, "@dave:example.org": 10, "@carol:example.org": 25, "@bob:example.org": 50]
         #expect(outcome == .succeeded)

@@ -17,13 +17,10 @@ struct UploadWaitDecisionTests {
         UploadWaitCase(.paused(.notTrusted), .deleteTheNewVersion(then: .backupVersionChanged)),
     ])
     func answerDecides(_ example: UploadWaitCase) {
-        // Arrange
         let drain = example.drain
 
-        // Act
         let decision = UploadWaitDecision(drain)
 
-        // Assert
         #expect(decision == example.decision)
     }
 }

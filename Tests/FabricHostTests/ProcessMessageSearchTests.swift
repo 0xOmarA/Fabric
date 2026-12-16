@@ -40,17 +40,14 @@ struct ProcessMessageSearchTests {
     /// both are shown and the encrypted one says so; invitations are neither. Mistake it catches: the conversations
     /// read without the grant's rule, or invitations counted as searched conversations.
     @Test func conversationsAreSplitByTheGrantInsideTheRead() async throws {
-        // Arrange
         let world = try await SourcesWorld.start(named: "search-conversations")
         let unencrypted = try world.grant(rooms: .unencryptedOnly)
         let every = try world.grant(rooms: .everyRoom)
 
-        // Act
         let filtered = try await world.sources.messageSearch(under: unencrypted).conversations(rooms: .unencryptedOnly)
         let all = try await world.sources.messageSearch(under: every).conversations(rooms: .everyRoom)
         await world.stop()
 
-        // Assert
         #expect(Set(filtered.shown.keys) == [Self.plain])
         #expect(filtered.hidden == [Self.secret])
         #expect(filtered.shown[Self.plain]?.name == UserText("Lobby"))
@@ -63,16 +60,13 @@ struct ProcessMessageSearchTests {
     /// A conversation the account left is searched; one it was banned from is not, and is not counted either. Mistake
     /// it catches: the searched conversations read as the joined ones, or a ban read as leaving.
     @Test func leftConversationIsSearchedAndBannedOneIsNot() async throws {
-        // Arrange
         let world = try await SourcesWorld.start(named: "search-left")
         let every = try world.grant(rooms: .everyRoom)
         try await world.sync(SourcesWorld.plainLeftAndSecretBanned)
 
-        // Act
         let conversations = try await world.sources.messageSearch(under: every).conversations(rooms: .everyRoom)
         await world.stop()
 
-        // Assert
         #expect(Set(conversations.shown.keys) == [Self.plain])
         #expect(conversations.hidden.isEmpty)
     }
@@ -82,7 +76,6 @@ struct ProcessMessageSearchTests {
     /// conversation; under a grant with every room the encrypted room's member is found. Mistake it catches: the
     /// directory resolver's answer for a typed ID passed on, which names anyone.
     @Test func typedUserIDIsFoundOnlyInAConversationTheGrantShows() async throws {
-        // Arrange
         let world = try await SourcesWorld.start(named: "search-people")
         try await world.sync(Self.bobAndCarolJoin)
         let unencrypted = try await world.sources.messageSearch(under: try world.grant(rooms: .unencryptedOnly))
@@ -90,14 +83,12 @@ struct ProcessMessageSearchTests {
         let limited = unencrypted.resolver(conversations: try await unencrypted.conversations(rooms: .unencryptedOnly))
         let full = every.resolver(conversations: try await every.conversations(rooms: .everyRoom))
 
-        // Act
         let bob = await limited.resolve(person: .userID("@bob:fabric.test"))
         let carol = await limited.resolve(person: .userID("@carol:fabric.test"))
         let stranger = await limited.resolve(person: .userID("@stranger:other.test"))
         let carolInEvery = await full.resolve(person: .userID("@carol:fabric.test"))
         await world.stop()
 
-        // Assert
         #expect(Self.isPerson(bob))
         #expect(carol == .notFound)
         #expect(stranger == .notFound)

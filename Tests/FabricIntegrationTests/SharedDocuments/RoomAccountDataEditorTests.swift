@@ -19,7 +19,6 @@ struct RoomAccountDataEditorTests {
     /// written, and touches neither the global document of the same type nor the same type in another room.
     @Test func roomAccountDataFetchAndPutRoundTripThroughTuwunel() async throws {
         try await DocumentFixture.with { fixture in
-            // Arrange
             let room = try await fixture.createRoom("room-data")
             let other = try await fixture.createRoom("room-data-other")
             let type = try EventType("org.fabric.test.room_note")
@@ -31,7 +30,6 @@ struct RoomAccountDataEditorTests {
             let foreign = try Self.object(["note": "second device"])
             try await fixture.secondDeviceWrite(foreign, at: otherPath)
 
-            // Act
             let before = try await editor.fetchLatest(key, trace: TraceID.random())
             try await editor.put(.content(content), to: key, trace: TraceID.random())
             let after = try await editor.fetchLatest(key, trace: TraceID.random())
@@ -41,7 +39,6 @@ struct RoomAccountDataEditorTests {
             let gets = try await fixture.fabricRequests("GET", to: path)
             let puts = try await fixture.fabricRequests("PUT", to: path)
 
-            // Assert
             #expect(before == .absent)
             #expect(try Self.canonical(after) == Self.canonical(content))
             #expect(try secondCopy.map { try Self.canonical($0) } == Self.canonical(content))

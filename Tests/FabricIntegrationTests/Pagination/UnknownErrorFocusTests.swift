@@ -19,7 +19,6 @@ struct UnknownErrorFocusTests {
     /// The focused view reports the event as not found, the state its placeholder names, rather than a request
     /// failure it would offer to retry.
     @Test func contextAnswered404UnknownIsNotFound() async throws {
-        // Arrange
         let account = try AccountKey("0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e")
         let wire = try InProcessWire.make(account: account)
         let store = StoreLocation(root: FabricPaths(root: try TestScratch.newFolder(named: "context-404")), account: account)
@@ -37,11 +36,9 @@ struct UnknownErrorFocusTests {
             sender: wire.coordinator, account: account, readers: readers, writer: writer,
             settlement: FetchedEventSettlement(account: try UserId("@me:example.org"), payloads: NoStoredPayloads()), time: wire.time.timeSource)
 
-        // Act
         let result = await loader.focus(on: try EventId("$asked-for:example.org"), in: try RoomId("!room:example.org"), trace: .random())
         await writer.release()
 
-        // Assert
         #expect(result == .notFound)
         #expect(wire.server.exchanges(matching: context).map(\.request.path).allSatisfy { $0.contains("/context/") })
         #expect(wire.server.count(matching: context) == 1)

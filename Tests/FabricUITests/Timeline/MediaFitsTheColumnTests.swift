@@ -51,14 +51,11 @@ struct MediaFitsTheColumnTests {
     /// A smaller box asked for (Forward…'s card, as Slack's draws its thumbnail) fits a picture inside it, keeping its
     /// proportions, and leaves the transcript's 360 pt box as it is.
     @Test func aSmallerBoxFitsThePictureInsideIt() {
-        // Arrange
         let box = DisplayBox(width: 256, height: 144, pictureWidth: 256, pictureHeight: 144)
 
-        // Act
         let card = TimelineRowMetrics.fitted(box, textWidth: 600, within: 204)
         let transcript = TimelineRowMetrics.fitted(box, textWidth: 600)
 
-        // Assert
         #expect(card == CGSize(width: 204, height: 115), "\(card)")
         #expect(transcript == CGSize(width: 256, height: 144), "\(transcript)")
     }
@@ -67,17 +64,14 @@ struct MediaFitsTheColumnTests {
     /// grows a picture past its own size, and records the height it draws.
     @Test(arguments: [Shown.threadCard(320), .threadCard(550), .conversation(400)])
     func mediaAndCardsFitTheColumn(_ shown: Shown) async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!fit:example.org")
         let window = try await Self.window(showing: shown, room: room, store: store)
 
-        // Act
         window.window.setContentSize(NSSize(width: shown.width, height: 2_400))
         window.layout()
         await Self.settle(window)
 
-        // Assert
         let rows = window.rowViews().values.filter { $0.item.map { Self.checked.contains($0.id) } == true }
         #expect(rows.count == Self.checked.count, "\(shown): \(rows.count) of \(Self.checked.count) rows on the table")
         for row in rows {
@@ -117,21 +111,17 @@ struct MediaFitsTheColumnTests {
     /// under the text at the card's width.
     @Test(arguments: [CGFloat(320), 550, 400])
     func linkPreviewCardFitsTheColumn(_ width: CGFloat) throws {
-        // Arrange
         let column = TimelineRowMetrics.textWidth(inTableOf: width)
         let card = LinkPreviewCard(try LinkPreviewSupportTests.preview(), image: nil)
 
-        // Act
         let layout = LinkPreviewCardLayout(card, column: column)
 
-        // Assert
         #expect(layout.size.width <= column)
     }
 
     /// When the thread card narrows from 550 to 320 pt and widens again, each picture's tile and recorded height follow
     /// the column, ending where they were.
     @Test func tilesFollowTheCardAsItNarrowsAndWidens() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!fit:example.org")
         let window = try await Self.window(showing: .threadCard(550), room: room, store: store)
@@ -140,7 +130,6 @@ struct MediaFitsTheColumnTests {
         await Self.settle(window)
         let wide = Self.tiles(in: window)
 
-        // Act
         window.window.setContentSize(NSSize(width: 320, height: 2_400))
         window.layout()
         await Self.settle(window)
@@ -150,7 +139,6 @@ struct MediaFitsTheColumnTests {
         await Self.settle(window)
         let widened = Self.tiles(in: window)
 
-        // Assert
         let landscape = try EventId("$fit-wide")
         #expect(wide[landscape].map(\.width) == 360)
         #expect(narrow[landscape].map(\.width).map { $0 <= TimelineRowMetrics.textWidth(inTableOf: 320) } == true)

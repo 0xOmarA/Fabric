@@ -21,14 +21,11 @@ struct DeleteWaitsForKnownRulesTests {
     /// do not decide stay offered.
     @Test(arguments: RulesState.allCases)
     func deleteIsLeftOutUntilTheOwnRedactionIsKnownAllowed(_ state: RulesState) throws {
-        // Arrange
         let rules = try state.rules()
 
-        // Act
         let deleteOffered = rules.allows(.delete)
         let undecidedOffered = Self.undecided.map { rules.allows($0) }
 
-        // Assert
         #expect(deleteOffered == (state == .knownAllowed))
         #expect(undecidedOffered == Self.undecided.map { _ in true })
         if case .read(let capabilities) = rules {

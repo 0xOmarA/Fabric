@@ -65,17 +65,14 @@ struct ReaderWorkTests {
     /// hand-in; the assertions are what the bound promises: the page is exact, Newest reads one page of rows, and
     /// Most Relevant scores far fewer matches than there are.
     @Test func firstPageWorkAtTenAndHundredThousand() throws {
-        // Arrange
         let small = try PlainSearchFile(named: "small")
         try small.fill(count: 10_000, newest: ReaderFixture.now, spacing: Self.threeYears / 10_000)
         let large = try PlainSearchFile(named: "large")
         try large.fill(count: 100_000, newest: ReaderFixture.now, spacing: Self.threeYears / 100_000)
 
-        // Act
         let atSmall = try Self.measure(small)
         let atLarge = try Self.measure(large)
 
-        // Assert
         for measured in Measured.allCases {
             let ten = try #require(atSmall[measured])
             let hundred = try #require(atLarge[measured])
@@ -99,7 +96,6 @@ struct ReaderWorkTests {
     }
 
     @Test func denseRecentMatchesWithoutBonusesSkipTheOlderRankingWork() throws {
-        // Arrange
         let file = try PlainSearchFile(named: "dense")
         try file.fill(count: 100_000, newest: ReaderFixture.now, spacing: 100, withReactions: false)
         let reader = BoundReader(store: file, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now), words: StandInAnalyzer())
@@ -109,13 +105,11 @@ struct ReaderWorkTests {
         let engine = try builder.query(query, sort: .relevance, scope: .account)
         let plan = try #require(MatchPlan(engine))
 
-        // Act
         let matched = try file.count(MatchProbe(plan: plan, lowest: SearchDocKey(rawValue: 0), highest: SearchDocKey(rawValue: .max),
                                                 newestFirst: true, limit: 100_000))
         let ranked = try reader.page(EngineRequest(query: engine, cursor: nil, pageSize: 30), use: use)
         let newest = try reader.page(EngineRequest(query: builder.query(query, sort: .newest, scope: .account), cursor: nil, pageSize: 30), use: use)
 
-        // Assert
         print("reader work dense recent: scored \(ranked.work.matchesScored) of \(matched) matches")
         #expect(matched == 40_000)
         #expect(ranked.keys == newest.keys)

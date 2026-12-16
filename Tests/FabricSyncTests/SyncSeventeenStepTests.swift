@@ -15,12 +15,10 @@ import Testing
 struct SyncSeventeenStepTests {
     /// Both reasons are written and read back as written.
     @Test(arguments: [SendFailure.keptUnencrypted, .couldNotEncrypt]) func eachNewReasonIsStoredAndReadBack(_ reason: SendFailure) async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let send = try SendHarness.text("held")
         try await harness.submit(send)
 
-        // Act
         try await harness.write { txn throws(StoreFailure) in
             guard case .found(let record) = try OutgoingRows.record(of: send.transaction, in: txn) else {
                 return
@@ -29,7 +27,6 @@ struct SyncSeventeenStepTests {
         }
         let read = try await harness.outgoing(send.transaction)
 
-        // Assert
         #expect(SyncModule.steps.contains { $0.from == .sixteenth && $0.statements.isEmpty && $0.followUp == .schemaOnly })
         guard case .found(let record) = read else {
             Issue.record("the row is gone")
@@ -41,7 +38,6 @@ struct SyncSeventeenStepTests {
     /// A build that knows only version 16 finds a version 17 store newer than itself: it opens it read only, is refused
     /// ownership, and nothing of the file changes.
     @Test func aBuildThatKnowsOnly16OpensA17StoreReadOnlyAndLeavesItUnchanged() async throws {
-        // Arrange
         let fixture = try SchemaFixture(
             rootURL: TestScratch.newFolder(named: "sync-v17"), modules: AccountSchema.dataCoreModuleSet(), creation: .useExisting)
         try FileManager.default.createDirectory(at: fixture.store.paths.directory, withIntermediateDirectories: true)
@@ -55,7 +51,6 @@ struct SyncSeventeenStepTests {
         let older = try SchemaModuleSet.accountStore([DataCoreModule.self, WorkModule.self, SyncV16Module.self, SearchModule.self])
         let before = try FileBytes.digest(fixture.store.paths.store)
 
-        // Act
         let outcome = try StoreOpening.openReaders(fixture.store, modules: older, connections: try ReaderCount(1), profile: .host, sealing: fixture.keys)
         let lookup = try await OpenedStore.readers(outcome).read { txn throws(StoreFailure) in try txn.lookup(room) }.value
         let refusal = await #expect(throws: OwnershipFailure.self) {
@@ -63,7 +58,6 @@ struct SyncSeventeenStepTests {
         }
         let after = try FileBytes.digest(fixture.store.paths.store)
 
-        // Assert
         #expect(OpenedStore.summary(outcome) == .readOnly(17))
         #expect(lookup == .interned(nid))
         #expect(refusal == .schemaTooNew(.seventeenth))

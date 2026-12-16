@@ -15,13 +15,11 @@ struct StoreFailureShellRenders {
     /// the same shard build, so it is a clone of that template rather than a corpus seeded for this test alone.
     @Test(arguments: [false, true])
     func storeFailuresReplaceTheOpenShell(newerVersion: Bool) async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "shell")
         let name = newerVersion ? "shell-store-newer-version" : "shell-store-unavailable"
         let reason = newerVersion ? AppCopy.olderVersion : AppCopy.storeUnavailable
         let action = newerVersion ? AppCopy.quit : AppCopy.openStorageSettings
 
-        // Act
         let result = try await DesignScene.run(seeding: [.row(.cast)]) { scene, corpus in
             let window = try #require(scene.composition.window)
             let room = try #require(corpus.manifest.rooms[.designReview])
@@ -56,7 +54,6 @@ struct StoreFailureShellRenders {
             return (outputs: outputs, accountCount: accounts, rightCardWasOpen: rightCardWasOpen, replaced: replaced, headline: headline, primary: primary)
         }
 
-        // Assert
         #expect(result.value.accountCount == 3)
         #expect(result.value.rightCardWasOpen && result.value.replaced)
         #expect(result.value.primary == action)

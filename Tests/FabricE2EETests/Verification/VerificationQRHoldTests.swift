@@ -21,7 +21,6 @@ struct VerificationQRHoldTests {
     /// key as listed), sending nothing and keeping the deadline, and the new device's scan of that code verifies the
     /// master key and asks the trusted device for the secrets.
     @Test func theTrustedDevicesCodeIsBuiltOnlyOnceAnAnswerListsTheNewDevice() throws {
-        // Arrange
         var generator = SplitMix64(seed: 55)
         let devices = try OwnDeviceFixtures.devices(using: &generator)
         var new = try OwnDeviceFixtures.newParty(devices, phase: MachineFixtures.sentRequest(to: [devices.trusted.device]), using: &generator)
@@ -33,7 +32,6 @@ struct VerificationQRHoldTests {
         let listed = trusted.peer
         trusted.peer = Self.without(devices.new.device, listed, listing: .queryDue)
 
-        // Act
         let accepted = trusted.apply(.action(.accept))
         for message in new.outgoingFrom(trusted, accepted) {
             _ = new.apply(.message(message))
@@ -45,7 +43,6 @@ struct VerificationQRHoldTests {
         let code = try #require(Self.shownCode(trusted))
         let scanned = new.apply(.action(.scanQR(code.encoded)))
 
-        // Assert
         let master = devices.trusted.master.publicKey
         guard case .ready(let ready) = accepted.phase else {
             Issue.record("the accepted request must be ready, not \(accepted.phase)")
@@ -71,7 +68,6 @@ struct VerificationQRHoldTests {
     /// ones: the reciprocate start and `done` go out, the trusted device signs the new device, and the new device's keys
     /// are the ones fixed.
     @Test func aHeldScanIsCheckedAndReciprocatedOnceTheAnswerListsTheShowingDevice() throws {
-        // Arrange
         var generator = SplitMix64(seed: 50)
         let devices = try OwnDeviceFixtures.devices(using: &generator)
         var pair = try OwnDeviceFixtures.readyPair(devices, using: &generator)
@@ -79,12 +75,10 @@ struct VerificationQRHoldTests {
         let listed = pair.trusted.peer
         pair.trusted.peer = Self.without(devices.new.device, listed, listing: .queryDue)
 
-        // Act
         let scanned = pair.trusted.apply(.action(.scanQR(code.encoded)))
         pair.trusted.peer = listed
         let answered = pair.trusted.apply(.deviceListAnswered)
 
-        // Assert
         #expect(scanned.disposition == .applied)
         #expect(scanned.phase == .qrHeld(.scan(code)))
         #expect(scanned.effects.isEmpty)
@@ -101,7 +95,6 @@ struct VerificationQRHoldTests {
     /// is asked to confirm the scan, with that device's keys fixed, and confirming marks the master key verified and asks
     /// the trusted device for the secrets.
     @Test func aHeldReciprocateAsksTheUserOnceTheAnswerListsTheScanningDevice() throws {
-        // Arrange
         var generator = SplitMix64(seed: 51)
         let devices = try OwnDeviceFixtures.devices(using: &generator)
         var pair = try OwnDeviceFixtures.readyPair(devices, using: &generator)
@@ -111,13 +104,11 @@ struct VerificationQRHoldTests {
         let messages = pair.new.outgoingFrom(pair.trusted, pair.trusted.apply(.action(.scanQR(code.encoded))))
         let reciprocate = try #require(messages.first)
 
-        // Act
         let received = pair.new.apply(.message(reciprocate))
         pair.new.peer = listed
         let answered = pair.new.apply(.deviceListAnswered)
         let confirmed = pair.new.apply(.action(.confirmQRScanned))
 
-        // Assert
         let master = devices.trusted.master.publicKey
         #expect(received.phase == .qrHeld(.reciprocate(QRExchange(shownCode: code))))
         #expect(received.effects.isEmpty)
@@ -132,7 +123,6 @@ struct VerificationQRHoldTests {
     /// The answer the held scan and the held reciprocate wait for does not list the other device: there is nothing left
     /// to wait for, so each flow fails as an unknown device and tells the other device `m.key_mismatch`.
     @Test func heldQRStepsFailWhenTheAnswerDoesNotListTheOtherDevice() throws {
-        // Arrange
         var generator = SplitMix64(seed: 52)
         let devices = try OwnDeviceFixtures.devices(using: &generator)
         var scanning = try Self.heldScan(devices, using: &generator)
@@ -140,10 +130,8 @@ struct VerificationQRHoldTests {
         scanning.peer = Self.without(devices.new.device, scanning.peer, listing: .answered)
         shown.peer = Self.without(devices.trusted.device, shown.peer, listing: .answered)
 
-        // Act
         let ends = [scanning.apply(.deviceListAnswered), shown.apply(.deviceListAnswered)]
 
-        // Assert
         #expect(ends.map(\.phase) == [.done(.failed(.peerDeviceUnknown)), .done(.failed(.peerDeviceUnknown))])
         #expect(ends.map(\.cancelCodes) == [[.keyMismatch], [.keyMismatch]])
         #expect(ends.map(\.effects.count) == [1, 1])
@@ -152,17 +140,14 @@ struct VerificationQRHoldTests {
     /// The other device's list changed again while the answered query was in flight, so another query is due and the
     /// answer still does not list the device: the held scan and the held reciprocate stay held and send nothing.
     @Test func heldQRStepsStayHeldWhileAnotherQueryIsDue() throws {
-        // Arrange
         var generator = SplitMix64(seed: 53)
         let devices = try OwnDeviceFixtures.devices(using: &generator)
         var scanning = try Self.heldScan(devices, using: &generator)
         var shown = try Self.heldReciprocate(devices, using: &generator)
         let held = [scanning.state.phase, shown.state.phase]
 
-        // Act
         let answers = [scanning.apply(.deviceListAnswered), shown.apply(.deviceListAnswered)]
 
-        // Assert
         #expect(answers.map(\.disposition) == [.ignored(.notApplicable), .ignored(.notApplicable)])
         #expect(answers.map(\.phase) == held)
         #expect(answers.allSatisfy { $0.effects.isEmpty && $0.fixedPeer == nil })
@@ -172,7 +157,6 @@ struct VerificationQRHoldTests {
     /// the deadline sends `m.timeout`, an in-room event that failed for good fails it without a word, the same device
     /// asking again cancels it with `m.unexpected_message`, and another verification message is unexpected.
     @Test func aHeldQRStepEndsAsAnOpenFlowDoes() throws {
-        // Arrange
         var generator = SplitMix64(seed: 54)
         let devices = try OwnDeviceFixtures.devices(using: &generator)
         let scanning = try Self.heldScan(devices, using: &generator)
@@ -182,7 +166,6 @@ struct VerificationQRHoldTests {
             .cancel(VerificationCancel(code: .user, reason: "no")), from: devices.new.user, flow: scanning.identity.id)
         let parties = [(scanning, devices.new.device), (shown, devices.trusted.device)]
 
-        // Act
         let ends = parties.map { party, other in
             let start = MachineFixtures.message(
                 .start(VerificationStart(fromDevice: other, method: .sasV1(VerificationMachine.offer))), from: devices.new.user, flow: party.identity.id)
@@ -193,7 +176,6 @@ struct VerificationQRHoldTests {
             }
         }
 
-        // Assert
         let expected: [VerificationPhase] = [
             .done(.cancelled(by: .local(.user), code: .user)), .done(.cancelled(by: .peer, code: .user)), .done(.timedOut),
             .done(.failed(.notSent(reason))), .done(.cancelled(by: .local(.repeatedAttempt), code: .unexpectedMessage)),

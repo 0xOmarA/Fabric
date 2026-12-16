@@ -21,13 +21,11 @@ struct UnreadStartAgreesTests {
 
     @Test(arguments: StartCase.all)
     func theCountTheNewLineAndTheLandingAgreeOnWhereUnreadStarts(_ input: StartCase) async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Start", members: [ListsStore.alice])
         try await input.arrange(store)
         let window = TimelineWindow(store: store)
 
-        // Act
         let counted = try await Self.mainCount(store)
         let start = try await Self.start(store)
         var expected: OrderKey?
@@ -44,7 +42,6 @@ struct UnreadStartAgreesTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(counted == input.count, "\(input): the count")
         #expect(start == expected, "\(input): where unread starts")
         #expect(underLine == input.first.map { .item(.event(try! EventId($0))) }, "\(input): the row under the New line")

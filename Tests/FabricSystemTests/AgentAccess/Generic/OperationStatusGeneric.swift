@@ -49,15 +49,12 @@ enum OperationStatusGeneric {
         let catalogSubmits = try OperationStatusCases.submitsACommand(toolCase.tool)
         let raisedFixture = toolCase.tool == "fixture_raise" && toolCase.arguments["act"] == .literal(true)
         try await GenericWorlds.with(toolCase, owner: owner, test: test, file: file) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend, era: era, asks: .nothing)
 
-            // Act
             let run = try await kit.operationStatusRun(of: toolCase, client: client)
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             let expectedCommands: Bool
             if raisedFixture {
                 expectedCommands = run.commandIDs.count == 1 && run.readings.last?.commands.first?.kind == "fixture.access.step"

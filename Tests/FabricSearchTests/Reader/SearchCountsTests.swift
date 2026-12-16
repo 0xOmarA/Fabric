@@ -13,7 +13,6 @@ struct SearchCountsTests {
     /// and one outside the dates do not. Mistake caught: counts of the first page only, or of a query without its
     /// exclusions or dates.
     @Test func countsAreOfEveryMatchOfTheWholeQuery() throws {
-        // Arrange
         let fixture = try ReaderFixture()
         try fixture.file.transaction {
             for index in 0..<40 {
@@ -30,10 +29,8 @@ struct SearchCountsTests {
                 Q.require(.time(notBefore: ReaderFixture.ago(days: 10), before: nil))))
         let reader = BoundReader(store: fixture.file, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now), words: StandInAnalyzer())
 
-        // Act
         let counts = try reader.counts(query)
 
-        // Assert
         #expect(
             counts.counts == [
                 .conversation(ReaderFixture.daily): 25, .conversation(ReaderFixture.quiet): 15, .sender(ReaderFixture.ann): 20,
@@ -46,7 +43,6 @@ struct SearchCountsTests {
     /// under a cap of 50, and "at least 30" under a cap of 30. Mistake caught: a capped count reported as exact, or
     /// the cap's extra row counted.
     @Test func theTotalSaysWhetherTheCapCutIt() throws {
-        // Arrange
         let fixture = try ReaderFixture()
         try fixture.file.transaction {
             for index in 0..<40 {
@@ -57,11 +53,9 @@ struct SearchCountsTests {
         let query = try fixture.engine(Q.words("budget"))
         let reader = BoundReader(store: fixture.file, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now), words: StandInAnalyzer())
 
-        // Act
         let under = try reader.total(query, upTo: 50)
         let over = try reader.total(query, upTo: 30)
 
-        // Assert
         #expect(under.count == 40 && under.exact)
         #expect(over.count == 30 && !over.exact)
     }

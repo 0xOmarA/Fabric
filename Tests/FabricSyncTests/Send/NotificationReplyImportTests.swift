@@ -15,17 +15,14 @@ import Testing
 struct NotificationReplyImportTests {
     /// The kept reply becomes one send in its conversation whose body is the text typed, with its transaction.
     @Test func aKeptReplyBecomesOneSendWithTheTextTyped() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let reply = NotificationReplyCommand(
             room: try await Self.nid(of: SendHarness.room, in: harness), event: nil, threadRoot: nil, text: UserText("on my way"), transaction: .generate())
 
-        // Act
         _ = try await harness.submit(reply, lane: .independent)
         let content = try await harness.content(reply.transaction)
         let sends = try await harness.intents().filter { $0.contains("sync.sendRoomEvent") }
 
-        // Assert
         #expect(content?["body"] == "on my way")
         #expect(content?["msgtype"] == "m.text")
         #expect(sends.count == 1)
@@ -34,14 +31,12 @@ struct NotificationReplyImportTests {
     /// The same kept reply imported again, by another process coming up at the same time or after a crash between the
     /// import and the inbox's trim, records nothing more: one send.
     @Test func aKeptReplyIsSentOnceHoweverOftenItIsImported() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let reply = NotificationReplyCommand(
             room: try await Self.nid(of: SendHarness.room, in: harness), event: nil, threadRoot: nil, text: UserText("on my way"), transaction: .generate())
         let command = try Command(reply, lane: .independent, origin: .ui)
         let second = CommandImporter(inbox: harness.inbox, writer: harness.writer, handlers: try Self.handlers(of: harness), time: ManualTimeSource().timeSource)
 
-        // Act
         _ = try await harness.submitter.submit(command)
         async let first = harness.importer.importPending()
         async let other = second.importPending()
@@ -50,28 +45,24 @@ struct NotificationReplyImportTests {
         _ = try await harness.importer.importPending()
         let sends = try await harness.intents().filter { $0.contains("sync.sendRoomEvent") }
 
-        // Assert
         #expect(sends.count == 1)
     }
 
     /// A build that does not know the kind leaves the reply in the inbox, imports nothing of it and loses nothing; the
     /// build that knows it then sends the text.
     @Test func anOlderBuildHoldsAKeptReplyAndLosesNothing() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let reply = NotificationReplyCommand(
             room: try await Self.nid(of: SendHarness.room, in: harness), event: nil, threadRoot: nil, text: UserText("on my way"), transaction: .generate())
         let command = try Command(reply, lane: .independent, origin: .ui)
         let older = CommandImporter(inbox: harness.inbox, writer: harness.writer, handlers: CommandHandlerRegistry(), time: ManualTimeSource().timeSource)
 
-        // Act
         _ = try await harness.submitter.submit(command)
         let olderReport = try await older.importPending()
         let afterOlder = try await harness.content(reply.transaction)
         _ = try await harness.importer.importPending()
         let afterNewer = try await harness.content(reply.transaction)
 
-        // Assert
         #expect(olderReport.waiting == [command.id])
         #expect(olderReport.imported.isEmpty)
         #expect(afterOlder == nil)

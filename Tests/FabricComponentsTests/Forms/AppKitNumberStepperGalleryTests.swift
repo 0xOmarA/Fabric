@@ -8,7 +8,6 @@ struct AppKitNumberStepperGalleryTests {
     /// Both bounds retain an ordinary 45.5 pt input row with the native arrows beside it.
     @Test(arguments: ComponentGalleryAppearance.allCases, [-100, 80])
     func integerFieldKeepsItsBoundsAndAccessoryPlacement(appearance: ComponentGalleryAppearance, level: Int) throws {
-        // Arrange
         let field = NSTextField(string: String(level))
         field.translatesAutoresizingMaskIntoConstraints = false
         field.heightAnchor.constraint(equalToConstant: 45.5).isActive = true
@@ -19,12 +18,10 @@ struct AppKitNumberStepperGalleryTests {
         row.widthAnchor.constraint(equalToConstant: size.width).isActive = true
         let action = try #require(stepper.action)
 
-        // Act
         let image = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in row })
         stepper.update(from: level == 80 ? "81" : "-101")
         NSApplication.shared.sendAction(action, to: stepper.target, from: stepper)
 
-        // Assert
         #expect(image.pixelsHigh == 91 && field.frame.height == 45.5)
         #expect(stepper.frame.minX - field.frame.maxX == 8)
         #expect(stepper.minValue == -100 && stepper.maxValue == 80 && !stepper.valueWraps)

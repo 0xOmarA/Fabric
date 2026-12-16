@@ -19,7 +19,6 @@ struct HeldBackupCopiesMigrationTests {
     /// kept, and both new tables exist and are empty. Without the step's `UPDATE` the done room stays done, and the
     /// restore never runs again on a Mac that restored before.
     @Test func roomsAnEarlierRestoreFinishedAreRestoredAgainAfterTheUpgrade() async throws {
-        // Arrange
         let store = try CryptoStore.copyOfFixture(E2EEModule.id, .third)
         let file = store.store.paths.store
         try RawFile.execute(
@@ -29,7 +28,6 @@ struct HeldBackupCopiesMigrationTests {
             """,
             on: file)
 
-        // Act
         let writer = try await store.writer()
         _ = try await writer.runPendingMigrations(store.modules, trace: TraceID.random(), context: CryptoStore.context)
         await writer.release()
@@ -41,7 +39,6 @@ struct HeldBackupCopiesMigrationTests {
         let held = try RawFile.integer("SELECT count(*) FROM backup_held_copy", on: file)
         let asked = try RawFile.integer("SELECT count(*) FROM backup_fetch_asked", on: file)
 
-        // Assert
         #expect(version == E2EEModule.currentVersion.value)
         #expect(states == [1, 1, 3])
         #expect(imported == 40)
@@ -53,12 +50,10 @@ struct HeldBackupCopiesMigrationTests {
     /// its owner refuses the store (`schemaTooNew(4)`, which the app shows as storage it may only read and waits for a
     /// newer build), its readers open the store read-only at version 4, and the file keeps its exact bytes.
     @Test func aBuildThatKnowsVersionThreeRefusesTheStoreAndLeavesItUnchanged() async throws {
-        // Arrange
         let store = try CryptoStore.copyOfFixture(E2EEModule.id, .fourth)
         let older = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [AccountModule.self, VersionThreeE2EEModule.self])
         let before = try RawFile.digest(store.store.paths.store)
 
-        // Act
         let acquisition: OwnershipFailure?
         do {
             _ = try await FileLeaseAcquirer(modules: older).acquire(store.store, as: .app, wait: .immediate)
@@ -70,7 +65,6 @@ struct HeldBackupCopiesMigrationTests {
             try StoreOpening.openReaders(store.store, modules: older, connections: try ReaderCount(1), profile: .host, sealing: store.keys))
         let after = try RawFile.digest(store.store.paths.store)
 
-        // Assert
         #expect(acquisition == .schemaTooNew(.fourth))
         #expect(opening == .readOnly(.fourth))
         #expect(after == before)

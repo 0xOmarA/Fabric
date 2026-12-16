@@ -11,15 +11,12 @@ import Testing
 
     /// A presented invite whose ring ended is no longer presented, ends as expired, and sends no event.
     @Test func presentedInviteEndsAsExpiredAndSendsNothing() async throws {
-        // Arrange
         let harness = SessionHarness()
         await harness.remote("m.call.invite", CallContent.invite("c1", party: "BOBPARTY"), in: room)
         let sentBefore = harness.sender.types
 
-        // Act
         await harness.registry.stopRinging(CallKey(room: room, call: try CallID("c1")))
 
-        // Assert
         #expect(await harness.phase(in: room) == nil)
         #expect(await harness.registry.outcome(of: CallKey(room: room, call: try CallID("c1"))) == .inviteExpired)
         #expect(harness.sender.types == sentBefore)
@@ -27,18 +24,15 @@ import Testing
 
     /// The end of another call's ring, and of a ring the user already answered, changes nothing.
     @Test func answeredOrOtherCallIsLeftAlone() async throws {
-        // Arrange
         let harness = SessionHarness()
         await harness.remote("m.call.invite", CallContent.invite("c1", party: "BOBPARTY"), in: room)
 
-        // Act
         await harness.registry.stopRinging(CallKey(room: room, call: try CallID("other")))
         let afterOther = await harness.phase(in: room)
         await harness.registry.answer(in: room, capture: SessionHarness.capture)
         await harness.registry.stopRinging(CallKey(room: room, call: try CallID("c1")))
         let afterAnswer = await harness.phase(in: room)
 
-        // Assert
         guard case .incoming = afterOther else {
             Issue.record("another call's ring ended this one: \(String(describing: afterOther))")
             return

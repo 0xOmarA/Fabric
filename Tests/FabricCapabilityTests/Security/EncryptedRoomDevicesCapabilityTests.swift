@@ -22,7 +22,6 @@ struct EncryptedRoomDevicesCapabilityTests {
     /// the phone, Alice's next message reaches it too.
     @Test(arguments: HomeserverKind.allCases) func verificationOfANewDeviceInAnEncryptedRoomGivesItKeysOnlyOnceItsOwnerSignsIt(on server: HomeserverKind) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
-            // Arrange
             let laptop = try await peers.person(prefix: "bob")
             try await laptop.publishIdentity()
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -36,7 +35,6 @@ struct EncryptedRoomDevicesCapabilityTests {
             let phone = try await peers.anotherDevice(of: laptop.account)
             try await app.settle("Bob's phone listed by the app", untilAsync: { await app.lists(phone.device, of: phone.user) })
 
-            // Act
             try await app.send("Only the laptop reads this")
             try await app.settle("the first message placed") {
                 (try? app.shownMessages().contains { $0.text == "Only the laptop reads this" }) == true
@@ -55,7 +53,6 @@ struct EncryptedRoomDevicesCapabilityTests {
             let phoneSecond = try await phone.received(in: room).filter { $0.event == second }
             let atTuwunel = try await scenario.server.history(of: room, as: laptop.account).filter { $0.sender == alice.userID }
 
-            // Assert
             #expect(laptopFirst == [NioReceived(event: first, sender: alice.userID, body: "Only the laptop reads this", decrypted: true)])
             #expect(phoneFirst == [NioReceived(event: first, sender: alice.userID, body: nil, decrypted: false)])
             #expect(withheld.map(\.code) == ["m.unverified"])
@@ -70,7 +67,6 @@ struct EncryptedRoomDevicesCapabilityTests {
     /// Bob's nio decrypts it.
     @Test func sendInAnEncryptedRoomAfterAnIdentityChangeIsHeldUntilSendAnyway() async throws {
         try await SecurityPeers.run { scenario, peers in
-            // Arrange
             let bob = try await peers.person(prefix: "bob")
             try await bob.publishIdentity()
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -89,7 +85,6 @@ struct EncryptedRoomDevicesCapabilityTests {
                 (try? app.window.timeline.model?.trust?.state.changed.map(\.user)) == [bob.user]
             }
 
-            // Act
             try await app.send("After the change")
             try await app.settle("the message held for Bob") {
                 (try? app.shownEchoes().contains { $0.phase == .blocked(.trustPolicy) && !$0.heldPeople.isEmpty }) == true
@@ -104,7 +99,6 @@ struct EncryptedRoomDevicesCapabilityTests {
             let atNio = try await bob.received(in: room).filter { $0.event == sent }
             let atTuwunel = try await scenario.server.history(of: room, as: bob.account).filter { $0.sender == alice.userID }
 
-            // Assert
             #expect(held.heldPeople.map(\.user) == [bob.user])
             #expect(held.heldPeople.map(\.verified) == [true])
             #expect(atTuwunelWhileHeld.filter { $0.type == "m.room.encrypted" }.count == 1)

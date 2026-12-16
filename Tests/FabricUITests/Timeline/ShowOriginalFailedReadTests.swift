@@ -50,7 +50,6 @@ struct ShowOriginalFailedReadTests {
     /// The window's read of the message synced while reads fail failed, so the window keeps its rows without it; the
     /// store reads again. Show Original for it reads the window again and selects it, never waiting for a commit.
     @Test func showOriginalAfterAFailedReadReadsAgainAndSelectsTheOriginal() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Original", members: [ListsStore.alice])
         try await store.sync(Self.messages)
@@ -66,7 +65,6 @@ struct ShowOriginalFailedReadTests {
         var told: [OriginalUnreachable] = []
         window.timeline.onOriginalUnreachable = { _, why in told.append(why) }
 
-        // Act
         window.timeline.showOriginal(Self.late)
         await Self.settle(window, model) { window.timeline.displayed.indices.contains(window.timeline.table.selectedRow) }
         let selected = window.timeline.displayed.indices.contains(window.timeline.table.selectedRow)
@@ -75,7 +73,6 @@ struct ShowOriginalFailedReadTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(keptBefore)
         #expect(selected == .item(.event(Self.late)))
         #expect(pending == nil)
@@ -85,7 +82,6 @@ struct ShowOriginalFailedReadTests {
     /// The window's first read failed and every read still fails: Show Original reads once more, and when that read
     /// fails too it says the rows could not be loaded, once, and stops looking.
     @Test func showOriginalWhoseReadFailsAgainSaysTheRowsCouldNotLoad() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Original", members: [ListsStore.alice])
         try await store.sync(Self.messages)
@@ -100,7 +96,6 @@ struct ShowOriginalFailedReadTests {
         var told: [OriginalUnreachable] = []
         window.timeline.onOriginalUnreachable = { _, why in told.append(why) }
 
-        // Act
         window.timeline.showOriginal(try EventId("$m0:example.org"))
         await Self.settle(window, model) { !told.isEmpty }
         for _ in 0..<3 {
@@ -113,7 +108,6 @@ struct ShowOriginalFailedReadTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(failedBefore)
         #expect(readsAfter > readsBefore)
         #expect(told == [.notLoaded])

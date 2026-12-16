@@ -22,17 +22,14 @@ struct ThreadStretchTests {
     /// A thread of 150 replies followed by 450 thread events that draw nothing (an unknown state-like event the
     /// timeline hides) settles at its newest reply, with the replies before the stretch drawn.
     @Test func aThreadWhoseNewestStretchDrawsNothingSettles() async throws {
-        // Arrange
         let store = try await Self.seed(replies: 150, hidden: 450)
         let window = TimelineWindow(store: store)
         let model = window.model(of: Self.room, thread: .thread(root: try EventId(Self.root)))
 
-        // Act
         window.timeline.show(model, history: window.pagination)
         let run = await window.settle(model)
         let replies = window.timeline.displayed.filter { if case .message = $0.content { true } else { false } }
 
-        // Assert
         #expect(run.problems.isEmpty, "\(run.problems)")
         #expect(replies.last?.id == .item(.event(try EventId("$r149"))))
         #expect(replies.count > 1)
@@ -44,21 +41,18 @@ struct ThreadStretchTests {
     /// the list exposes one accessibility row per row it holds, and the elements under them; printed as a measure
     /// (`MEASURE thread card`) for the real-window check, which reads the whole tree each time.
     @Test func theThreadsListExposesOneAccessibilityRowPerRow() async throws {
-        // Arrange
         let store = try await Self.seed(replies: 150, hidden: 450)
         let window = TimelineWindow(store: store)
         let model = window.model(of: Self.room, thread: .thread(root: try EventId(Self.root)))
         window.timeline.show(model, history: window.pagination)
         _ = await window.settle(model)
 
-        // Act
         let table = window.timeline.table
         let rows = table.accessibilityRows()?.count ?? 0
         let elements = Self.elementCount(table)
         let onScreen = table.rows(in: window.timeline.scrollView.contentView.documentVisibleRect).length
         print("MEASURE thread card: \(window.timeline.displayed.count) rows held, \(rows) accessibility rows, \(elements) accessibility elements under the list, \(onScreen) rows on screen")
 
-        // Assert
         #expect(rows == window.timeline.displayed.count)
         window.close()
         await store.release()

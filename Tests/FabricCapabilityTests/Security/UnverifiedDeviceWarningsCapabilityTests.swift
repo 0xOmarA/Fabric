@@ -58,7 +58,6 @@ struct UnverifiedDeviceWarningsCapabilityTests {
     /// on the phone, from the message it was refused (EI 1.18), and then names no one either.
     @Test(arguments: HomeserverKind.allCases) func devicesBobNeverSignedAreNamedAndMarkedUntilHeSignsThem(on server: HomeserverKind) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
-            // Arrange
             let laptop = try await peers.person(prefix: "bob")
             try await laptop.publishIdentity()
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -72,7 +71,6 @@ struct UnverifiedDeviceWarningsCapabilityTests {
             try await app.settle("strict sharing is selected") { privacy.facts.sharingPolicy == .crossSignedOnly }
             let quietAtFirst = (try Self.trust(of: app), try Self.rowWords(in: app))
 
-            // Act
             let phone = try await peers.anotherDevice(of: laptop.account)
             try await app.settle("the composer names Bob for his phone") {
                 let trust = (try? Self.trust(of: app)) ?? .quiet
@@ -130,7 +128,6 @@ struct UnverifiedDeviceWarningsCapabilityTests {
             })
             let cannotReadFirstCaughtUp = try await Self.unreadable(first, in: app)
 
-            // Assert
             #expect(quietAtFirst.0 == .quiet)
             #expect(quietAtFirst.1 == nil)
             #expect(onePhone.unsigned.map(\.user) == [laptop.user])
@@ -161,7 +158,6 @@ struct UnverifiedDeviceWarningsCapabilityTests {
     /// The default shares with a member's unsigned device, and that device's message shows with a shield.
     @Test(arguments: HomeserverKind.allCases) func defaultSharingReachesTheUnsignedPhone(on server: HomeserverKind) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
-            // Arrange
             let laptop = try await peers.person(prefix: "bob")
             try await laptop.publishIdentity()
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -171,7 +167,6 @@ struct UnverifiedDeviceWarningsCapabilityTests {
             try await app.open(room)
             try await app.settle("Bob's laptop listed by the app", untilAsync: { await app.lists(laptop.device, of: laptop.user) })
 
-            // Act
             let phone = try await peers.anotherDevice(of: laptop.account)
             try await app.settle("the phone is listed", untilAsync: { await app.lists(phone.device, of: phone.user) })
             let privacy = try await app.openPrivacyAndSecurity()
@@ -191,7 +186,6 @@ struct UnverifiedDeviceWarningsCapabilityTests {
             try await app.settle("the phone's message drawn") { (try? app.shownItem(fromPhone)) != nil }
             let phoneRow = try #require(try app.shownItem(fromPhone))
 
-            // Assert
             #expect(shownAtFirst == .allDevices)
             #expect(cannotRead.isEmpty)
             #expect(phoneReads.last == NioReceived(event: sent, sender: alice.userID, body: "Every device reads this", decrypted: true))
@@ -208,7 +202,6 @@ struct UnverifiedDeviceWarningsCapabilityTests {
     /// A pinned but never verified identity can change without pausing the next send.
     @Test(arguments: HomeserverKind.allCases) func anUnverifiedIdentityChangeDoesNotPauseSending(on server: HomeserverKind) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
-            // Arrange
             let peer = try await peers.person(prefix: "peer")
             try await peer.publishIdentity()
             let sender = try await scenario.server.registerUser(prefix: "sender")
@@ -220,7 +213,7 @@ struct UnverifiedDeviceWarningsCapabilityTests {
             try await app.settle("the first message placed") {
                 (try? app.shownMessages().contains { $0.text == "Before the change" }) == true
             }
-            // Act
+
             try await peer.publishIdentity()
             try await app.send("After the change")
             try await app.settle("the second message placed") {
@@ -228,7 +221,7 @@ struct UnverifiedDeviceWarningsCapabilityTests {
             }
             let sent = try #require(try app.shownMessages().first { $0.text == "After the change" }?.event)
             let atPeer = try await peer.received(in: room).filter { $0.event == sent }
-            // Assert
+
             #expect(atPeer == [NioReceived(event: sent, sender: sender.userID, body: "After the change", decrypted: true)])
         }
     }

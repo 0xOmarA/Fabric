@@ -33,7 +33,6 @@ struct ThreadPanelKeepsWhatWasClickedTests {
     /// panel gives every row on screen its place from before the opening, to the point.
     @Test(arguments: Opening.allCases)
     func whatWasClickedStaysInPlace(_ opening: Opening) async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: 2, rootBody: Self.tall, laterMessages: opening == .repliesLineAtTheFoot ? 0 : 30)
         try await open.showRoomWithRows(open.rooms[0])
         let window = try #require(open.window.window)
@@ -48,7 +47,6 @@ struct ThreadPanelKeepsWhatWasClickedTests {
         _ = await open.scene.rest()
         let before = try Self.read(open)
 
-        // Act
         let opened = Self.TurnReader(open) { open.window.split.isRightCardShown }
         switch opening {
         case .repliesLineAtTheFoot, .repliesLineAtTheTop: try ThreadPanelOpensInOneFrameTests.repliesBar(open).onActivate()
@@ -64,7 +62,6 @@ struct ThreadPanelKeepsWhatWasClickedTests {
         let closedAtRest = try Self.read(open)
         await open.close()
 
-        // Assert
         let first = try #require(opened.reading)
         let last = try #require(closed.reading)
         #expect(first.rootHeight > before.rootHeight + 20, "the root did not re-wrap taller: \(before.rootHeight) to \(first.rootHeight)")

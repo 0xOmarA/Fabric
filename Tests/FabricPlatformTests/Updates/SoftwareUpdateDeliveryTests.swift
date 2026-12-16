@@ -33,7 +33,6 @@ struct SoftwareUpdateDeliveryTests {
     }
 
     @Test func onlyAnActiveWorkerDownloadReportsProgress() async throws {
-        // Arrange
         let fixture = try DeliveryFixture()
         try await fixture.coordinator.setInstalls(false)
         await fixture.coordinator.checkNow()
@@ -44,13 +43,13 @@ struct SoftwareUpdateDeliveryTests {
         let partial = PartialUpdate(identity: offer.identity, validator: nil, modified: .distantPast)
         try UpdateFiles.write(partial, to: directory.appending(path: "partial.json"))
         try Data([1]).write(to: directory.appending(path: "installer.dmg"))
-        // Act
+
         let idle = await fixture.coordinator.snapshot()
         let lock = try fixture.store.checkLock()
         let lease = try #require(lock)
         defer { withExtendedLifetime(lease) {} }
         let active = await fixture.coordinator.snapshot()
-        // Assert
+
         #expect(idle.status == .available(offer))
         #expect(active.status == .downloading(offer, received: 1))
     }

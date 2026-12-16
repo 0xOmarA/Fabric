@@ -46,13 +46,10 @@ struct CoreIntentFixtureTests {
     /// Each released payload decodes at version 1 into the value it encodes back to.
     @Test(arguments: released)
     func releasedPayloadDecodesAtVersionOne(_ fixture: Fixture) async throws {
-        // Arrange
         let kinds = try Self.registry(readers: try await CryptoStore.fresh().readers())
 
-        // Act
         let decoded = kinds.decodeFixture(kind: fixture.kind, version: try PayloadVersion(1), payload: Array(fixture.json.utf8))
 
-        // Assert
         guard case .decoded(let payload) = decoded else {
             Issue.record("fixture \(fixture.kind) did not decode: \(decoded)")
             return

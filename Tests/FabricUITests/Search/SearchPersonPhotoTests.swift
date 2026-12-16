@@ -59,7 +59,6 @@ struct SearchPersonPhotoTests {
     /// A matching conversation in the search panel draws Alice's default
     /// avatar first and her photo once it arrives late, from the photo her member event names.
     @Test func searchShowsAPersonsPhotoWhenItArrives() throws {
-        // Arrange
         let source = LateAvatars()
         let image = try RoomListAvatarTests.image()
         let conversation = try Self.conversation()
@@ -68,13 +67,11 @@ struct SearchPersonPhotoTests {
         panel.frame = CGRect(x: 0, y: 0, width: 720, height: 300)
         panel.avatars = source
 
-        // Act
         panel.show(SearchPanelContent(chips: [], sections: [SearchPanelSection(header: nil, rows: [.conversation(conversation, query: "ali")])], footer: false), selection: .none)
         let before = TestViews.descendants(AvatarView.self, of: panel).map(\.content)
         source.deliver(image)
         let after = TestViews.descendants(AvatarView.self, of: panel).map(\.content)
 
-        // Assert
         #expect(source.waiting.map(\.uri.rawValue) == [Self.photo])
         #expect(before.contains(alice), "\(before)")
         #expect(after.contains(.photo(image)), "the search panel drew \(after)")

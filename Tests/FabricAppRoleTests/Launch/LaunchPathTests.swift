@@ -29,7 +29,6 @@ struct LaunchPathTests {
     /// encrypted message as awaiting decryption) with zero requests at the wire and zero decryption results in the
     /// store; only after the first frame does the runtime start, and then requests do leave.
     @Test func firstFrameMakesZeroRequestsAndZeroDecryptCalls() async throws {
-        // Arrange
         let scene = try AppScene(wire: .homeserver)
         let account = try await scene.signIn()
         let rooms = try (0..<30).map { SceneRoom(room: try RoomId("!launch\($0):fabric.test"), name: "Room \($0)") }
@@ -48,7 +47,6 @@ struct LaunchPathTests {
             count.withLock { $0 = $0 ?? requests }
         }
 
-        // Act
         let run = scene.launch(composition)
         await scene.runUntilFirstFrame()
         let requestsAtFirstFrame = count.withLock { $0 }
@@ -62,7 +60,6 @@ struct LaunchPathTests {
         let requestsAfter = scene.server.exchanges.count
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(requestsAtFirstFrame == 0)
         #expect(roomsAtFirstFrame == 30)
         #expect(decryptedAtFirstFrame == 0)
@@ -77,13 +74,11 @@ struct LaunchPathTests {
     /// starts and no request leaves, at the deadline the runtime starts and requests leave, and no refresh ever ran. The
     /// engine never depends on the window being visible.
     @Test func aWindowNoDisplayShowsStartsTheRuntimeAtTheDeadline() async throws {
-        // Arrange
         let scene = try AppScene(wire: .homeserver)
         _ = try await scene.signIn()
         scene.frames.covered = true
         let composition = scene.composition()
 
-        // Act
         let run = scene.launch(composition)
         _ = await scene.rest()
         let startedBeforeTheDeadline = scene.milestones.index(of: "runtimeStarted") != nil
@@ -93,7 +88,6 @@ struct LaunchPathTests {
         let refreshes = scene.frames.sources.map(\.refreshes)
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(!startedBeforeTheDeadline)
         #expect(requestsBeforeTheDeadline == 0)
         #expect(scene.milestones.index(of: "runtimeStarted") != nil)
@@ -108,13 +102,11 @@ struct LaunchPathTests {
     /// not wait for: its sleep had no task label, and it could park only after an advance had already moved the clock.
     /// The deadline counts from the launch; the covered window's frame ticks may move the clock while it waits.
     @Test func theFirstFrameDeadlineSleepsAsATrackedTaskOfTheComposition() async throws {
-        // Arrange
         let scene = try AppScene(wire: .homeserver)
         _ = try await scene.signIn()
         scene.frames.covered = true
         let composition = scene.composition()
 
-        // Act
         let launched = scene.time.continuous.now.offset
         let run = scene.launch(composition)
         _ = await scene.rest()
@@ -124,7 +116,6 @@ struct LaunchPathTests {
         let deadlines = sleepers.filter { $0.deadline - launched == AppComposition.firstFrameDeadline }
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(deadlines.count == 1, "phase \(phase), sleeping: \(sleepers.map { "\($0.label ?? "unlabelled") in \($0.deadline - now)" })")
         #expect(deadlines.first?.label != nil, "\(deadlines)")
         #expect(end == .quit)
@@ -133,7 +124,6 @@ struct LaunchPathTests {
     /// A quit while the launch still waits for its first frame ends the run at once, without a refresh and without
     /// waiting for the launch's deadline (the clock does not move): the runtime is never started and no request leaves.
     @Test func aQuitBeforeAnyRefreshEndsTheRunAtOnceWithoutStartingTheRuntime() async throws {
-        // Arrange
         let scene = try AppScene(wire: .homeserver)
         _ = try await scene.signIn()
         scene.frames.covered = true
@@ -142,10 +132,8 @@ struct LaunchPathTests {
         _ = await scene.rest()
         let clockBefore = scene.time.continuous.now
 
-        // Act
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(end == .quit)
         #expect(scene.time.continuous.now == clockBefore)
         #expect(scene.milestones.index(of: "runtimeStarted") == nil)
@@ -158,7 +146,6 @@ struct LaunchPathTests {
     /// key storage (an earlier run's sync stored the stream position key storage is read at), so Import Keys… is offered.
     /// A window that never starts following leaves them unknown.
     @Test func anUnreadableRowShownAtTheFirstFrameGetsItsRemediesAfterIt() async throws {
-        // Arrange
         let scene = try AppScene(wire: .homeserver)
         let account = try await scene.signIn()
         let room = try RoomId("!remedy:fabric.test")
@@ -169,7 +156,6 @@ struct LaunchPathTests {
         try await scene.syncGlobalAccountData(type: "m.direct", content: "{}", in: account.key)
         let composition = scene.composition()
 
-        // Act
         let run = scene.launch(composition)
         await scene.runUntilFirstFrame()
         let atFirstFrame = composition.window?.timeline.undecryptableRemedies
@@ -178,7 +164,6 @@ struct LaunchPathTests {
         let followed = composition.window?.timeline.undecryptableRemedies
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(rowAtFirstFrame == true)
         #expect(atFirstFrame == .unknown)
         #expect(followed == UndecryptableRemedies(thisMac: .unknown, keyStorage: false, noKeyStorage: true))
@@ -188,20 +173,17 @@ struct LaunchPathTests {
     /// A quit asked for while the app is still launching (Quit from the Dock before the window filled) ends the run once
     /// the first frame is drawn, without starting the runtime: no request leaves and no account is owned.
     @Test func quitDuringLaunchEndsTheRunWithoutStartingTheRuntime() async throws {
-        // Arrange
         let scene = try AppScene(wire: .homeserver)
         let account = try await scene.signIn()
         try await scene.join([SceneRoom(room: try RoomId("!quit:fabric.test"), name: "Quit")], in: account.key)
         let composition = scene.composition()
 
-        // Act
         let run = scene.launch(composition)
         let progress = await composition.quit()
         await scene.runUntilFirstFrame()
         let end = await run.value
         let owned = await composition.process?.runtime.coordinator.runtime(of: account.key)
 
-        // Assert
         #expect(progress == .stopping)
         #expect(end == .quit)
         #expect(scene.milestones.index(of: "runtimeStarted") == nil)

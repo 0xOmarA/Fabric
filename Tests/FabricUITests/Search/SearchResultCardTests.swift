@@ -23,12 +23,10 @@ struct SearchResultCardTests {
     /// results from today, yesterday, earlier this year and another year, a long one that folds, a reply in a thread, a
     /// direct message, one with inline code and a link, and two this Mac does not hold.
     @Test func everyResultIsOneCardWithItsDayAndTimeBesideTheName() async throws {
-        // Arrange
         let page = try Self.page()
         let watch = SearchPageRedrawTests.PassWatch()
         page.textLaidOut = { watch.passed() }
 
-        // Act
         page.model.search("pricing")
         await SearchPageViewTests.until { page.model.items.count == Self.held.count && page.cards.count == Self.dates.count }
         page.refresh()
@@ -39,7 +37,6 @@ struct SearchResultCardTests {
         let first = try #require(heads.first)
         let bodyFont = try #require(first.textFont)
 
-        // Assert
         #expect(rested)
         #expect(page.cards.count == Self.dates.count)
         #expect(page.cards.allSatisfy { $0.drawsRow }, "every card draws its message with the one row")
@@ -67,7 +64,6 @@ struct SearchResultCardTests {
     /// Mistake: any width drawing a card's picture, name line, text type (its first line's ascent) or message top
     /// otherwise than at 1,180.
     @Test func everyWidthDrawsTheSameCard() async throws {
-        // Arrange
         let page = try Self.page()
         let watch = SearchPageRedrawTests.PassWatch()
         page.textLaidOut = { watch.passed() }
@@ -75,7 +71,6 @@ struct SearchResultCardTests {
         await SearchPageViewTests.until { page.model.items.count == Self.held.count && page.cards.count == Self.dates.count }
         var looks: [Double: [String: Look]] = [:]
 
-        // Act
         for width in [1_180.0, 1_680.0, 760.0, 1_180.0] {
             page.view.frame = CGRect(x: 0, y: 0, width: width, height: 4_000)
             page.refresh()
@@ -90,7 +85,6 @@ struct SearchResultCardTests {
             })
         }
 
-        // Assert
         let reference = try #require(looks[1_180])
         #expect(reference.count == Self.dates.count && reference.values.allSatisfy { $0.drawsRow && $0.avatar != nil && $0.textAscent != nil }, "\(reference)")
         for width in [1_680.0, 760.0] {
@@ -100,16 +94,13 @@ struct SearchResultCardTests {
 
     /// The context must fit between the warning badge and the date even in the narrower window.
     @Test func roomContextClearsTheSenderSecurityBadge() async throws {
-        // Arrange
         let page = try Self.page()
         let watch = SearchPageRedrawTests.PassWatch()
         page.textLaidOut = { watch.passed() }
 
-        // Act
         page.model.search("pricing")
         await SearchPageViewTests.until { page.model.items.count == Self.held.count }
 
-        // Assert
         for width in [1_000.0, 760.0] {
             page.view.frame.size.width = width
             page.refresh()
@@ -161,7 +152,6 @@ struct SearchResultCardTests {
     /// fits; Show More taking more than the press's own frame or moving the card's head; or a short result offering
     /// Show More.
     @Test func aLongResultFoldsAroundItsMatchAndUnfoldsInPlace() async throws {
-        // Arrange
         let page = try Self.page()
         let watch = SearchPageRedrawTests.PassWatch()
         page.textLaidOut = { watch.passed() }
@@ -184,12 +174,10 @@ struct SearchResultCardTests {
             fold.minY >= long.messageFrame.maxY || lastLine.map { fold.minX >= $0.maxX && fold.midY > $0.minY && fold.midY < $0.maxY } == true
         } ?? false
 
-        // Act
         long.showWhole()
         long.layoutSubtreeIfNeeded()
         let after = Self.head(of: long)
 
-        // Assert
         #expect(long.whole && !long.folded && long.foldFrame == nil)
         #expect(shownLines == SearchPageMetrics.bodyLines)
         #expect(markShown, "the folded card shows the line its match is on")
@@ -203,17 +191,14 @@ struct SearchResultCardTests {
     /// Mistake: a date without its day, the old excerpt's form for today (the time alone), or a time that ignores the
     /// system's 24 hour setting.
     @Test func theDateSaysTheDayAndFollowsTheHourSetting() throws {
-        // Arrange
         let now = try #require(Self.calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 12)))
         let english = TimeFormatter(calendar: Self.calendar, locale: Locale(identifier: "en_US"))
         let hours24 = TimeFormatter(calendar: Self.calendar, locale: Locale(identifier: "en_US@hours=h23"))
         let today = now.addingTimeInterval(-38 * 60)
 
-        // Act
         let twelve = SearchPageWords.cardTime(today, now: now, style: RelativeTimeStyle(formatter: english), formatter: english)
         let twentyFour = SearchPageWords.cardTime(today, now: now, style: RelativeTimeStyle(formatter: hours24), formatter: hours24)
 
-        // Assert
         #expect(Self.plain(twelve) == "Today at 11:22\u{202F}AM")
         #expect(Self.plain(twentyFour) == "Today at 11:22")
     }
@@ -223,14 +208,12 @@ struct SearchResultCardTests {
     /// alone asked for no picture at all. Checked beside held results and on a page that holds none.
     @Test(arguments: [false, true])
     func aResultThisMacDoesNotHoldShowsItsSendersPhoto(noneHeld: Bool) async throws {
-        // Arrange
         let avatars = try DeliveringAvatars()
         let held: Set<String> = noneHeld ? [] : Self.held
         let page = try Self.page(people: TimelinePeoplePhotos(source: avatars), held: held)
         let watch = SearchPageRedrawTests.PassWatch()
         page.textLaidOut = { watch.passed() }
 
-        // Act
         page.model.search("pricing")
         await SearchPageViewTests.until { if case .shown = page.model.state { page.model.items.count == held.count } else { false } }
         page.refresh()
@@ -240,7 +223,6 @@ struct SearchResultCardTests {
         let ava = page.cards.filter { !held.contains($0.result.record.event.rawValue) && $0.result.record.sender.rawValue == "@ava:example.org" }
         let shown = ava.map { ($0.result.record.event.rawValue, $0.row.avatarContent) }
 
-        // Assert
         #expect(ava.count == (noneHeld ? 7 : 2))
         #expect(avatars.asked.map(\.uri.rawValue).contains(Self.avaPhoto), "\(avatars.asked)")
         for (event, avatar) in shown {

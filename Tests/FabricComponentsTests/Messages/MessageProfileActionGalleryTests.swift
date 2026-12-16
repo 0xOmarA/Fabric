@@ -8,7 +8,6 @@ struct MessageProfileActionGalleryTests {
     /// Hover and press follow the same rounded outline and leave the native action reachable.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func profileActionRendersItsNativeStates(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 150, height: 52)
         let canvas = CGRect(origin: .zero, size: size)
         let host = NSView(frame: canvas)
@@ -22,7 +21,6 @@ struct MessageProfileActionGalleryTests {
         let action = MessageProfileAction(frame: frame) { .labelColor.withAlphaComponent(0.12) }
         for view in [backdrop, plate, label, action] as [NSView] { host.addSubview(view) }
 
-        // Act
         let resting = action.look
         action.showHover(true)
         let hovered = action.look
@@ -36,7 +34,6 @@ struct MessageProfileActionGalleryTests {
         action.isHighlighted = false
         action.showHover(false)
 
-        // Assert
         #expect(resting == .resting && hovered == .hovered && pressed == .pressed)
         #expect(hit === action && action.look == .resting)
         #expect(action.focusRingType == .exterior && action.focusRingMaskBounds == action.bounds)

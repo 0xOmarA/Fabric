@@ -22,17 +22,14 @@ import FabricTestHarness
     /// kernel's one connect, where Network.framework would wait with `EADDRINUSE`, and its wait is over when it
     /// returned; a listener of this process naming the port is refused with `EADDRINUSE` after the stray as well.
     @Test func strayToAFormerPeerPortItsClientStillHoldsIsRefusedAtOnce() async throws {
-        // Arrange
         let former = try await ClosedPeerPort.make()
         let url = try #require(URL(string: "http://127.0.0.1:\(former.port)"))
 
-        // Act
         let stray = await StrayRequest.send(path: "/stray-to-a-former-peer-port", authority: "127.0.0.1:\(former.port)", to: url)
         let waitsAfter = LoopbackWaits.naming(port: Int(former.port))
         let claim = try await former.listenerNamingThePort()
         former.release()
 
-        // Assert
         #expect(stray == .refused)
         #expect(waitsAfter.isEmpty)
         #expect(claim == .refused(.EADDRINUSE))
@@ -42,17 +39,14 @@ import FabricTestHarness
     /// Network.framework would wait with `EADDRINUSE`, and its wait is over when it returned; its client still holds
     /// the port, so a listener of this process naming it is refused with `EADDRINUSE` after the upload.
     @Test func uploadToAFormerPeerPortNothingListensOnIsRefusedAtOnce() async throws {
-        // Arrange
         let former = try await ClosedPeerPort.make()
         let url = try #require(URL(string: "http://127.0.0.1:\(former.port)"))
 
-        // Act
         let upload = await RawUpload.send(path: "/upload-to-a-former-peer-port", bodyBytes: 64, token: "token-of-the-upload", to: url)
         let waitsAfter = LoopbackWaits.naming(port: Int(former.port))
         let claim = try await former.listenerNamingThePort()
         former.release()
 
-        // Assert
         #expect(upload == .refused)
         #expect(waitsAfter.isEmpty)
         #expect(claim == .refused(.EADDRINUSE))
@@ -61,18 +55,15 @@ import FabricTestHarness
     /// An upload reaches the server once, whole and authenticated, and gets the server's answer; its wait is over when
     /// it returned.
     @Test func uploadReachesTheServerOnceWholeAndGetsItsAnswer() async throws {
-        // Arrange
         let upstream = try await CannedUpstream.start(
             routes: [CannedRoute(method: .post, path: "/upload", response: CannedResponse(status: 413))])
         let port = try #require(upstream.url.port)
 
-        // Act
         let upload = await RawUpload.send(path: "/upload", bodyBytes: 64, token: "token-of-the-upload", to: upstream.url)
         let logged = upstream.requests
         let waitsAfter = LoopbackWaits.naming(port: port)
         upstream.stop()
 
-        // Assert
         #expect(upload == .answered(status: 413))
         #expect(logged.map(\.method) == ["POST"])
         #expect(logged.map(\.path) == ["/upload"])
@@ -85,20 +76,17 @@ import FabricTestHarness
     /// the listener ends it without an answer and ends the wait; the upstream never saw it.
     @Test func uploadIsAPendingWaitOfItsOwnUntilTheListenerSwallowingItCloses() async throws {
         try await ProxyFixture.with { fixture in
-            // Arrange
             let url = fixture.proxy.url
             let port = try #require(url.port)
             try await fixture.proxy.addRule(.exactPath("/upload-hole"), .blackHole)
             let upload = Task { await RawUpload.send(path: "/upload-hole", bodyBytes: 64, token: "token-of-the-upload", to: url) }
             _ = try await fixture.proxy.awaitPending(.blackHoles, .exactly(1))
 
-            // Act
             let waitsWhileSwallowed = LoopbackWaits.naming(port: port)
             let cancelled = try await fixture.proxy.close()
             let outcome = await upload.value
             let waitsAfter = LoopbackWaits.naming(port: port)
 
-            // Assert
             #expect(waitsWhileSwallowed == ["127.0.0.1:\(port) to answer the upload POST /upload-hole"])
             #expect(cancelled == 1)
             #expect(outcome == .noAnswer)

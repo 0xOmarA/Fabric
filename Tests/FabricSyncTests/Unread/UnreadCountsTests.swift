@@ -15,18 +15,15 @@ struct UnreadCountsTests {
     /// Messages, a mention and a notice from Alice count; reactions and state do not; the mention highlights
     /// and the notice is silent (`.m.rule.suppress_notices`).
     @Test func messagesMentionsAndNoticesCountWhileReactionsAndStateDoNot() async throws {
-        // Arrange
         let fixture = try await UnreadFixture.make()
         try await fixture.join(Self.room)
         let events: [UnreadEvent] = [
             .message("$m1"), .mention("$m2"), .notice("$m3"), .reaction("$r1", to: try EventId("$m1")), .topic("$t1"),
         ]
 
-        // Act
         try await fixture.sync(Self.room, events, edges: try UnreadEdges.first())
         let counts = try await fixture.mainCounts(Self.room)
 
-        // Assert
         #expect(counts.unread == .exact(3))
         #expect(counts.notify == .exact(2))
         #expect(counts.highlight == .exact(1))
@@ -35,18 +32,15 @@ struct UnreadCountsTests {
 
     /// The account's own message covers everything before it: only Alice's later message counts.
     @Test func ownMessageMovesTheReadPositionPastEarlierEvents() async throws {
-        // Arrange
         let fixture = try await UnreadFixture.make()
         try await fixture.join(Self.room)
         try await fixture.sync(Self.room, [.message("$a1"), .message("$a2")], edges: try UnreadEdges.first())
 
-        // Act
         try await fixture.sync(
             Self.room, [.message("$own", from: UnreadFixture.me), .message("$a3")], edges: try UnreadEdges.next(since: 2, limit: 20))
         let counts = try await fixture.mainCounts(Self.room)
         let position = try await fixture.position(Self.room, scope: .main)
 
-        // Assert
         #expect(counts.unread == .exact(1))
         #expect(position == .at(EffectiveReadPosition(key: try #require(try await fixture.orderKey(of: "$own")), term: .ownEvent(try await fixture.nid(try EventId("$own"))))))
         #expect(try await fixture.auditMatches(Self.room))

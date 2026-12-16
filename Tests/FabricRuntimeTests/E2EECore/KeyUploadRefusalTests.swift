@@ -21,14 +21,12 @@ struct KeyUploadRefusalTests {
     /// minute a new batch goes out with the device keys, 50 one-time keys and a fallback key, none of them under an ID the
     /// refused batch used. The refused batch's keys stay with their private halves, published, and the intent ends.
     @Test func refusedFirstUploadIsFollowedByANewBatchAfterAMinute() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let server = RefusingKeyServer(refusals: 1, time: time.timeSource)
         let unit = try await CoreUnitStore.make(sender: server)
         try await Self.createAccount(in: unit)
         let engine = try Self.engine(over: unit, on: time)
 
-        // Act
         _ = try await engine.runUntilQuiescent()
         let afterRefusal = server.bodies
         let liveAfterRefusal = try await unit.intents(of: UploadKeysKind.id)
@@ -44,7 +42,6 @@ struct KeyUploadRefusalTests {
         let deviceKeys = try await unit.read { txn throws(StoreFailure) in try OlmAccountStore.account(in: txn) }
         await engine.stop()
 
-        // Assert
         #expect(afterRefusal.count == 1)
         #expect(liveAfterRefusal == 1)
         #expect(keptAfterRefusal.count == 50)
@@ -68,7 +65,6 @@ struct KeyUploadRefusalTests {
     /// Three refusals in a row: the pauses are one, two and four minutes, each held to the millisecond, and the fourth
     /// batch, which the server stores, ends the intent.
     @Test func refusalsInARowWaitAGrowingPause() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let server = RefusingKeyServer(refusals: 3, time: time.timeSource)
         let unit = try await CoreUnitStore.make(sender: server)
@@ -76,7 +72,6 @@ struct KeyUploadRefusalTests {
         let engine = try Self.engine(over: unit, on: time)
         var counts: [Int] = []
 
-        // Act
         _ = try await engine.runUntilQuiescent()
         counts.append(server.bodies.count)
         for pause in [Duration.seconds(60), .seconds(120), .seconds(240)] {
@@ -91,7 +86,6 @@ struct KeyUploadRefusalTests {
         let ids = try server.bodies.map { body in Set(try UploadBody(body).oneTimeKeys) }
         await engine.stop()
 
-        // Assert
         #expect(counts == [1, 1, 2, 2, 3, 3, 4])
         #expect(live == 0)
         #expect(Set(ids.flatMap { $0 }).count == 200)
@@ -99,13 +93,10 @@ struct KeyUploadRefusalTests {
 
     /// The pace: a minute after the first refusal, doubling, an hour at most however many refusals came.
     @Test func pauseDoublesFromAMinuteToAnHour() {
-        // Arrange
         let refusals = [1, 2, 3, 6, 7, 8, 1_000]
 
-        // Act
         let pauses = refusals.map(UploadKeysKind.pause(afterRefusals:))
 
-        // Assert
         #expect(pauses == [.seconds(60), .seconds(120), .seconds(240), .seconds(1_920), .seconds(3_600), .seconds(3_600), .seconds(3_600)])
     }
 
@@ -113,7 +104,6 @@ struct KeyUploadRefusalTests {
     /// a new one even when the refused key is kept as published, a batch without one keeps its purpose; each counts the
     /// refusal and pauses by it.
     @Test func refusalPlansTheNextBatchByWhatTheRefusedOneCarried() async throws {
-        // Arrange
         let unit = try await CoreUnitStore.make()
         let kind = UploadKeysKind(device: unit.own, sender: UnreachableServer(), custody: OpenCustody())
         let refusal = UploadKeysAnswer.refused(.code(try ErrorCode("M_INVALID_PARAM")))
@@ -121,7 +111,6 @@ struct KeyUploadRefusalTests {
         let withFallback = Self.frozen(.replenish(.asNeeded), body: ["fallback_keys": ["signed_curve25519:AAAAAQ": "key"]], refusals: 2)
         let keysOnly = Self.frozen(.replenish(.asNeeded), body: ["one_time_keys": ["signed_curve25519:AAAAAg": "key"]], refusals: 0)
 
-        // Act
         let results = try await unit.write { txn throws(StoreFailure) in
             [
                 try kind.record(.upload, refusal, confirmation, in: &txn), try kind.record(.upload, refusal, withFallback, in: &txn),
@@ -129,7 +118,6 @@ struct KeyUploadRefusalTests {
             ].map(Self.plannedNext)
         }
 
-        // Assert
         #expect(
             results == [
                 PlannedNext(purpose: .confirmCount, refusals: 1, pause: .seconds(60)),
@@ -140,15 +128,12 @@ struct KeyUploadRefusalTests {
 
     /// The refusal count survives the payload's JSON form, and a payload written without it reads as none.
     @Test func refusalCountRoundTripsAndDefaultsToNone() throws {
-        // Arrange
         let counted = UploadKeysPayload(purpose: .replenish(.rotate), stage: .planned, refusals: 4)
         let older: JSONValue = ["stage": "planned", "purpose": "replenish", "fallback": "asNeeded"]
 
-        // Act
         let decoded = try UploadKeysPayload(json: try JSONDocument.parse(counted.jsonValue().encoded()).root)
         let fromOlder = try UploadKeysPayload(json: try JSONDocument.parse(older.encoded()).root)
 
-        // Assert
         #expect(decoded.refusals == 4)
         #expect(decoded.purpose == .replenish(.rotate))
         #expect(fromOlder.refusals == 0)

@@ -42,17 +42,14 @@ struct FocusedContextHoldTests {
     /// The message arrives while its conversation is shown at its live edge: it is settled as seen at once, with no wait
     /// for the room's context; the context arriving later, with the person elsewhere, posts nothing.
     @Test func aMessageArrivingInTheShownConversationNeverWaitsAndNeverNotifies() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await Self.arrived(in: fixture, attention: Self.looking(at: Self.room, input: fixture.instants.now))
         let atArrival = try await fixture.candidate(Self.room, try EventId("$m"))
 
-        // Act
         try await fixture.partialMembers(Self.room, joined: 2)
         let after = try await fixture.candidate(Self.room, try EventId("$m"))
         let presented = try await fixture.presented()
 
-        // Assert
         #expect(atArrival?.state == .suppressed(.focused))
         #expect(after?.state == .suppressed(.focused))
         #expect(presented.isEmpty)
@@ -62,17 +59,14 @@ struct FocusedContextHoldTests {
     /// The message arrives with the person elsewhere and waits for its context; the person opens the conversation; the
     /// context grace then expires: the message is read, so it is settled as seen and posts nothing.
     @Test func aMessageWhoseConversationOpensWhileItWaitsPostsNothingAtTheGrace() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await Self.arrived(in: fixture, attention: .none)
         let waiting = try await fixture.candidate(Self.room, try EventId("$m"))
 
-        // Act
         try await Self.expireGraces(in: fixture, attention: Self.looking(at: Self.room, input: fixture.instants.now))
         let after = try await fixture.candidate(Self.room, try EventId("$m"))
         let presented = try await fixture.presented()
 
-        // Assert
         #expect(waiting?.state == .awaitingContext)
         #expect(after?.state == .suppressed(.focused))
         #expect(presented.isEmpty)
@@ -82,16 +76,13 @@ struct FocusedContextHoldTests {
     /// The same order with the person elsewhere throughout: the grace posts the provisional decision, one notification,
     /// so the waits above are what made the difference.
     @Test func aMessageNobodyLooksAtIsPostedAtTheGrace() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await Self.arrived(in: fixture, attention: .none)
 
-        // Act
         try await Self.expireGraces(in: fixture, attention: .none)
         let after = try await fixture.candidate(Self.room, try EventId("$m"))
         let presented = try await fixture.presented()
 
-        // Assert
         #expect(after?.state == .shown(.individual))
         #expect(presented.count == 1)
         await fixture.release()

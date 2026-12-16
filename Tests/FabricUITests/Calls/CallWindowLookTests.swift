@@ -26,16 +26,13 @@ struct CallWindowLookTests {
 
     /// Remote video stays live when the local device cannot send, even if the call negotiated a local track.
     @Test func unavailableCameraShowsOffWhileRemoteVideoStaysLive() {
-        // Arrange
         let streams = CallMediaFacts(negotiated: Self.offered, cameraTrack: true, remoteCamera: true, cameraUnavailable: true)
         var available = streams
         available.cameraUnavailable = false
 
-        // Act
         let unavailable = CallWindowContent(.test(.connected(.good), camera: .unmuted, streams: streams))
         let sendingWithoutPreview = CallWindowContent(.test(.connected(.good), camera: .unmuted, streams: available))
 
-        // Assert
         #expect(unavailable.state(of: .camera)?.availability == .unavailable(.cameraUnavailable))
         #expect(unavailable.state(of: .camera)?.reading == .off)
         #expect(!unavailable.tiles.contains(.selfCamera) && unavailable.stage == .camera)
@@ -47,7 +44,6 @@ struct CallWindowLookTests {
     /// under the white glyph; held, each keeps the look of its state, on with its fill dimmed and off with its glyph in
     /// `disabledGlyph`: the microphone live, the camera off, a share running, and then the same row held.
     @Test func callControlsShowOnAndOffByFillAndGlyph() throws {
-        // Arrange
         let streams = CallMediaFacts(negotiated: Self.offered, sharing: true, cameraTrack: true)
         let (window, _) = makeWindow(.test(.connected(.good), camera: .muted, streams: streams))
         let controller = window.callViewController
@@ -55,14 +51,12 @@ struct CallWindowLookTests {
         let on = FabricColor.color(.callControlOn).cgColor
         let off = FabricColor.color(.callControlOff).cgColor
 
-        // Act
         let live = controls.map { control in controller.circle(for: control).map { (fill: $0.disc.layer?.backgroundColor, ink: $0.ink) } }
         var heldStreams = streams
         heldStreams.hold = .local
         window.apply(CallWindowContent(.test(.connected(.good), camera: .muted, streams: heldStreams)))
         let held = controls.map { control in controller.circle(for: control).map { (fill: $0.disc.layer?.backgroundColor, ink: $0.ink) } }
 
-        // Assert
         #expect(live.map { $0?.fill } == [on, off, on])
         let appearance = controller.view.effectiveAppearance
         #expect(Self.resolved(live.map { $0?.ink }, in: appearance) == Self.resolved([.callControlOnGlyph, .onPrimary, .callControlOnGlyph], in: appearance))
@@ -96,12 +90,10 @@ struct CallWindowLookTests {
     /// 8 pt above the bottom. The drawn row keeps microphone, camera (each with its chevron segment), screen share, more
     /// and Leave in that order, and a control that is not drawn leaves the others' order.
     @Test func callControlRowKeepsOrderAndEndTrailing() throws {
-        // Arrange
         let widths: [CGFloat] = [480, 960, 1440]
         let controls: [CGFloat] = [77, 77, 47, 47]
         let (window, _) = makeWindow(.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true)))
 
-        // Act
         let layouts = widths.map {
             CallWindowLayout(size: CGSize(width: $0, height: 600), window: .large, controls: controls, leave: 74, titleCentre: 16, bands: true)
         }
@@ -120,7 +112,6 @@ struct CallWindowLookTests {
         camera.layoutSubtreeIfNeeded()
         let smallSplit = (main: camera.button.frame, chevron: camera.chevron?.frame, radius: camera.disc.layer?.cornerRadius)
 
-        // Assert
         for (width, layout) in zip(widths, layouts) {
             let xs = layout.controls.map(\.minX)
             #expect(xs == xs.sorted() && layout.controls.allSatisfy { $0.minY == 4 && $0.height == 47 })
@@ -153,7 +144,6 @@ struct CallWindowLookTests {
 
     /// A compact connecting call only fills the camera slot after the facts arrive.
     @Test func theCameraSlotKeepsTheOtherMiniControlsInPlace() throws {
-        // Arrange
         let (window, _) = makeWindow(.test(.calling, media: .voice, streams: CallMediaFacts.none))
         let controller = window.callViewController
         let camera = try #require(controller.circle(for: .camera))
@@ -161,12 +151,10 @@ struct CallWindowLookTests {
         let wasHidden = camera.isHidden
         let negotiating = NegotiatedControls(hold: .absent, camera: .disabled, sharing: .absent)
 
-        // Act
         window.apply(CallWindowContent(.test(.connecting, media: .voice, streams: CallMediaFacts(negotiated: negotiating))))
         let current = controller.drawnRow
         let retained = current.filter { $0.control != .camera }
 
-        // Assert
         #expect(wasHidden && !camera.isHidden && !camera.button.isEnabled)
         #expect(prior.map(\.control) == [.microphone, .more, .hangUp])
         #expect(current.map(\.control) == [.microphone, .camera, .more, .hangUp])
@@ -176,18 +164,15 @@ struct CallWindowLookTests {
     /// The call window is dark whatever appearance it is given: Aqua and the high-contrast light appearance both become
     /// a dark appearance.
     @Test func callWindowsAreDarkInBothAppearances() throws {
-        // Arrange
         let (window, _) = makeWindow(.test(.connected(.good)))
         let panel = try #require(window.window)
 
-        // Act
         let initial = panel.appearance?.name
         panel.appearance = NSAppearance(named: .aqua)
         let light = panel.appearance?.name
         panel.appearance = NSAppearance(named: .accessibilityHighContrastAqua)
         let highContrast = panel.appearance?.bestMatch(from: [.aqua, .darkAqua])
 
-        // Assert
         #expect(initial == .darkAqua)
         #expect(light == .darkAqua)
         #expect(highContrast == .darkAqua)
@@ -197,16 +182,13 @@ struct CallWindowLookTests {
     /// the facts known they are drawn disabled with "Available when the call connects" while the call connects and
     /// enabled once it is connected; a call placed by sharing shows its control in the sharing state from the start.
     @Test func controlsWaitForTheFactsBeforeTheAnswer() throws {
-        // Arrange
         let settling = NegotiatedControls(hold: .disabled, camera: .disabled, sharing: .disabled)
 
-        // Act
         let calling = CallWindowContent(.test(.calling, media: .voice, streams: CallMediaFacts.none))
         let connecting = CallWindowContent(.test(.connecting, media: .voice, streams: CallMediaFacts(negotiated: settling)))
         let connected = CallWindowContent(.test(.connected(.good), media: .voice, streams: CallMediaFacts(negotiated: Self.offered)))
         let byShare = CallWindowContent(.test(.calling, streams: CallMediaFacts(placedBySharing: true, sharing: true)))
 
-        // Assert
         #expect(calling.controls.map(\.control) == [.microphone, .more, .hangUp])
         #expect(calling.holdItem == nil)
         #expect(connecting.controls.map(\.control) == [.microphone, .camera, .screenShare, .more, .hangUp])
@@ -221,13 +203,10 @@ struct CallWindowLookTests {
 
     /// The duration reads minutes and seconds under an hour, then hours, minutes and seconds.
     @Test func callDurationReadsMinutesThenHours() {
-        // Arrange
         let seconds: [Int64] = [42, 59, 60, 724, 3599, 3600, 3729]
 
-        // Act
         let texts = seconds.map { CallDurationText.text(.seconds($0)) }
 
-        // Assert
         #expect(texts == ["0:42", "0:59", "1:00", "12:04", "59:59", "1:00:00", "1:02:09"])
     }
 
@@ -236,12 +215,10 @@ struct CallWindowLookTests {
     /// bottom of a 244 x 124 pt card as 34 pt rectangles, and draws Decline alone in Accept's place where the room refuses
     /// the user `m.call.answer`.
     @Test func ringMirrorNamesTheKindAndDrawsDeclineAloneWithoutThePowerToAnswer() throws {
-        // Arrange
         let video = CallFacts.test(.incoming, session: nil)
         let voice = CallFacts.test(.incoming, media: .voice, session: nil)
         let face = AvatarContent.person("@alice:example.org")
 
-        // Act
         let mirrors = [
             RingMirrorPanel(content: RingMirrorContent(video), name: UserText("Alice"), face: face) { _ in },
             RingMirrorPanel(content: RingMirrorContent(video, kind: .screenSharing), name: UserText("Alice"), face: face) { _ in },
@@ -250,7 +227,6 @@ struct CallWindowLookTests {
         ].map(\.row)
         mirrors.forEach { $0.layoutSubtreeIfNeeded() }
 
-        // Assert
         #expect(mirrors.map(\.sentence.stringValue) == [
             "Alice\nVideo Call", "Alice\nScreen Sharing", "Alice\nWork\nVoice Call",
             "Alice\nVideo Call\nYou don’t have permission to join.",
@@ -272,13 +248,11 @@ struct CallWindowLookTests {
 
     /// A long caller and account both keep an identifying prefix alongside the call kind.
     @Test func ringMirrorKeepsTheCallKindAndAccountWhenNamesAreLong() throws {
-        // Arrange
         let facts = CallFacts.test(.incoming, media: .voice, session: nil)
         let account = UserText("Work " + String(repeating: "ABCDEFGHIJKLMNOPQRSTUVWXYZ ", count: 3))
         let caller = UserText("Aster " + String(repeating: "abcdefghijklmnopqrstuvwxyz ", count: 4))
         let card = RingMirrorContent(facts, account: account)
 
-        // Act
         let mirrors = [NSAppearance.Name.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua].map { appearance in
             let mirror = RingMirrorPanel(content: card, name: caller, face: .person("@aster:example.org")) { _ in }.row
             mirror.appearance = NSAppearance(named: appearance)
@@ -286,7 +260,6 @@ struct CallWindowLookTests {
             return mirror
         }
 
-        // Assert
         for mirror in mirrors {
             let text = mirror.sentence.stringValue
             #expect(text == [caller.revealForDisplay(), account.revealForDisplay(), "Voice Call"].joined(separator: "\n"))
@@ -298,7 +271,6 @@ struct CallWindowLookTests {
     /// "Ben Ortiz is inviting you to a voice call" wraps onto a second line in the 244 pt card, and both lines start 26 pt
     /// in, past the 20 pt avatar and its 6 pt gap, so the second line never starts under the avatar.
     @Test func ringMirrorSentenceHangsPastTheAvatar() throws {
-        // Arrange
         let voice = CallFacts.test(.incoming, media: .voice, session: nil)
         let face = AvatarContent.person("@ben:example.org")
         let mirror = RingMirrorPanel(content: RingMirrorContent(voice), name: UserText("Ben Ortiz"), face: face) { _ in }.row
@@ -310,13 +282,11 @@ struct CallWindowLookTests {
         manager.addTextContainer(container)
         storage.addLayoutManager(manager)
 
-        // Act
         manager.ensureLayout(for: container)
         let glyphs = (0..<manager.numberOfGlyphs).map { manager.boundingRect(forGlyphRange: NSRange(location: $0, length: 1), in: container) }
         let lines = Dictionary(grouping: glyphs.filter { $0.width > 0 }, by: \.minY)
         let starts = lines.keys.sorted().compactMap { lines[$0]?.map(\.minX).min() }
 
-        // Assert
         #expect(starts.count == 2, "\(starts)")
         #expect(starts.allSatisfy { $0 == 26 }, "\(starts)")
     }
@@ -325,15 +295,12 @@ struct CallWindowLookTests {
     /// an arrow, their ink 21 pt across, where a single square glyph is 15 pt; it stays a template, so the bar's white
     /// tint colours it.
     @Test func dockedBarDrawsSlacksPopOut() {
-        // Arrange
         let bar = CallCapsuleView(
             name: UserText("Ava Chen"), face: .person("@ava:example.org"), duration: "1:02") { _ in }
 
-        // Act
         let ink = GlyphInk.size(of: bar.showWindowButton.image)
         let single = GlyphInk.size(of: FabricSymbol.image(SymbolUse(.arrowUpForwardSquare, 17.5)))
 
-        // Assert
         #expect(abs(ink.width - 21) <= 1.5 && abs(ink.height - 21) <= 1.5, "\(ink)")
         #expect(ink.width - single.width >= 5, "\(ink) against \(single)")
         #expect(bar.showWindowButton.image?.isTemplate == true)
@@ -341,17 +308,14 @@ struct CallWindowLookTests {
 
     /// The name capsule opens the call's conversation and moves no call state.
     @Test func nameCapsuleOpensTheConversation() async throws {
-        // Arrange
         var opened: [RoomId] = []
         let facts = CallFacts.test(.connected(.good))
         let (window, _) = makeWindow(facts) { opened.append($0) }
         window.callViewController.loadViewIfNeeded()
         let capsule = try #require(Self.button(identified: "nameCapsule", in: window.callViewController.view))
 
-        // Act
         capsule.performClick(nil)
 
-        // Assert
         #expect(opened == [facts.room])
         #expect(capsule.toolTip == "Show Conversation")
     }
@@ -360,12 +324,10 @@ struct CallWindowLookTests {
     /// headphones, as every call surface does, and asks for a call to the room again; the ended window draws no control
     /// row.
     @Test func endedWindowOffersCallBackOnlyWhereACallCanBePlaced() async throws {
-        // Arrange
         let facts = CallFacts.test(.ended(.remoteHangup(.leftRoom)), media: .voice)
         let (refused, _) = makeWindow(facts)
         let (placing, actions) = makeWindow(facts, callBack: true)
 
-        // Act
         let refusedActions = refused.callViewController.content.endedActions.map(\.control)
         let placingActions = placing.callViewController.content.endedActions.map(\.control)
         let callBack = placing.callViewController.button(for: .callBack)
@@ -373,7 +335,6 @@ struct CallWindowLookTests {
         callBack?.performClick(nil)
         let requests = callBack == nil ? [] : await actions.next(1)
 
-        // Assert
         #expect(refusedActions == [.close])
         #expect(refused.callViewController.button(for: .callBack)?.isHidden == true)
         #expect(placingActions == [.close, .callBack])

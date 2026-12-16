@@ -17,7 +17,6 @@ struct RespondToInviteToolTests {
     @Test(arguments: MCPOwner.allCases)
     func acceptJoinsAndDeclineLeavesAsBobSees(owner: MCPOwner) async throws {
         try await MCPScenario.with(owner: owner) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend, asks: .nothing)
             let alice = kit.world.alice.user.userID
             var rooms: [RoomId] = []
@@ -29,7 +28,6 @@ struct RespondToInviteToolTests {
             let accepted = rooms[0]
             let declined = rooms[1]
 
-            // Act
             let joined = try await kit.callWaitingForItsEnd("respond_to_invite", ["conversation": .string(accepted.rawValue), "response": "accept"], through: client)
             let left = try await kit.callWaitingForItsEnd("respond_to_invite", ["conversation": .string(declined.rawValue), "response": "decline"], through: client)
             let bobSeesJoined = try await kit.membership(of: alice, in: accepted, as: kit.world.bob)
@@ -42,7 +40,6 @@ struct RespondToInviteToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try joined.decode(String.self, at: "state") == "succeeded")
             #expect(try joined.member("outcome").decode(String.self, at: "membership") == "joined")
             #expect(try joined.member("outcome").decode(String.self, at: "conversation") == accepted.rawValue)
@@ -61,7 +58,6 @@ struct RespondToInviteToolTests {
     /// for an invited alice, so it is not waited on.
     @Test func acceptOfARoomThatTurnedEncryptedIsHiddenByAGrantThatExcludesThem() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend, encrypted: .excluded, asks: .nothing)
             let alice = kit.world.alice.user.userID
             var created: RoomId?
@@ -74,14 +70,12 @@ struct RespondToInviteToolTests {
                 as: kit.world.bob
             ).requiring(status: 200..<300, path: "encryption")
 
-            // Act
             let call = try await kit.callReadingItsNews("respond_to_invite", ["conversation": .string(room.rawValue), "response": "accept"], through: client)
             let report = try await kit.report(of: call, through: client)
             let bobSees = try await kit.membership(of: alice, in: room, as: kit.world.bob)
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try report.decode(String.self, at: "state") == "succeeded")
             #expect(try report.member("outcome").decode(String.self, at: "membership") == "joined")
             #expect(try report.member("outcome").decode(Bool.self, at: "hidden_by_grant"))
@@ -96,7 +90,6 @@ struct RespondToInviteToolTests {
     /// while a room ID her store does not hold is `conversation_not_found`; alice's hosts send nothing.
     @Test func respondingToAMissingInvitationSaysSo() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend, asks: .nothing)
             let alice = kit.world.alice.user.userID
             let left = try kit.scratchRoom()
@@ -118,7 +111,6 @@ struct RespondToInviteToolTests {
             let unknown = "!\(kit.rig.tenant.name("nowhere")):\(kit.rig.tenant.serverName)"
             let mark = try await kit.requestMark()
 
-            // Act
             let joined = try await client.callTool(
                 "respond_to_invite", arguments: ["conversation": .string(kit.world.plainRoom.rawValue), "response": "accept", "wait_seconds": 0])
             let declinedJoined = try await client.callTool(
@@ -132,7 +124,6 @@ struct RespondToInviteToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(ToolCallAnswer(joined) == ToolCallAnswer(isError: true, leadingCode: "no_pending_invite"))
             #expect(ToolCallAnswer(declinedJoined) == ToolCallAnswer(isError: true, leadingCode: "no_pending_invite"))
             #expect(ToolCallAnswer(wasLeft) == ToolCallAnswer(isError: true, leadingCode: "no_pending_invite"))
@@ -148,7 +139,6 @@ struct RespondToInviteToolTests {
     /// user allows the acceptance, alice joins and the operation succeeds.
     @Test func acceptWaitsForTheUserWhenAskIsOnAndDeclineDoesNot() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend, asks: .only(.joining))
             let alice = kit.world.alice.user.userID
             var rooms: [RoomId] = []
@@ -161,7 +151,6 @@ struct RespondToInviteToolTests {
             let declined = rooms[1]
             let mark = try await kit.requestMark()
 
-            // Act
             let accept = try await client.callTool(
                 "respond_to_invite", arguments: ["conversation": .string(accepted.rawValue), "response": "accept", "wait_seconds": 0]
             ).member("structured")
@@ -180,7 +169,6 @@ struct RespondToInviteToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try accept.decode(String.self, at: "state") == "waiting")
             #expect(beforeAllow.isEmpty)
             #expect(rows == [["conversation": accepted.rawValue, "invitedBy": kit.world.bob.userID.rawValue]])
@@ -200,7 +188,6 @@ struct RespondToInviteToolTests {
     /// change any more).
     @Test func declineThenDismissOn404() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend, asks: .nothing)
             var invited: RoomId?
             try await kit.atServer {
@@ -212,7 +199,6 @@ struct RespondToInviteToolTests {
                 ProxyMatch(method: .get, path: "^/_matrix/client/v3/rooms/[^/]+/state/m\\.room\\.member/"),
                 .replace(ReplacementResponse(status: 200, body: .json(["membership": "invite"])), forward: .never), times: 1)
 
-            // Act
             let call = try await client.callTool("respond_to_invite", arguments: ["conversation": .string(room.rawValue), "response": "decline", "wait_seconds": 0])
                 .member("structured")
             try await kit.settle()
@@ -221,7 +207,6 @@ struct RespondToInviteToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try report.decode(String.self, at: "state") == "failed")
             #expect(try report.member("failure").decode(String.self, at: "code") == "invitation_gone")
             #expect(!intents.contains("sync.membership"))

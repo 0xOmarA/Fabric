@@ -22,7 +22,6 @@ struct MediaIntegrationTests {
     @Test
     func everyMediaSurfaceUsesAuthenticatedEndpoints() async throws {
         try await MediaFixture.with(configuration: ServerConfiguration(previews: .localFixtures)) { media in
-            // Arrange
             let png = generatedPNG(width: 300, height: 200)
             let uri = try await media.upload(png, contentType: "image/png")
             let thumbnailURI = try await media.upload(generatedPNG(width: 60, height: 40), contentType: "image/png")
@@ -61,7 +60,6 @@ struct MediaIntegrationTests {
                 room: .unencrypted, settings: .standard, roomSetting: .allowed, access: .member,
                 links: [MessageLink(text: server.url("page.html"), placement: .prose)])
 
-            // Act
             var states: [MediaFetchState] = []
             for request in requests {
                 let subscription = await media.repository.subscribe(request, for: MediaConsumer())
@@ -85,7 +83,6 @@ struct MediaIntegrationTests {
             let log = try await media.mediaRequests()
             await server.stop()
 
-            // Assert
             #expect(states.allSatisfy(mediaIsReady))
             #expect(preview.title == "Fixture page")
             #expect(opened == secret)
@@ -102,14 +99,12 @@ struct MediaIntegrationTests {
     @Test
     func corruptedAttachmentShowsHashMismatch() async throws {
         try await MediaFixture.with { media in
-            // Arrange
             let nio = try await media.startNio()
             let corrupted = try await media.nioEncryptedUpload(nio, generatedPNG(width: 40, height: 40), flip: 100)
             let key = try MediaResourceKey(source: .encrypted(try EncryptedFileRef(corrupted)), variant: .original)
             let request = MediaRequest(
                 key: key, role: .content, target: .image(try TargetPixels(40)), priority: .userInitiated, demand: .automatic)
 
-            // Act
             let subscription = await media.repository.subscribe(request, for: MediaConsumer())
             let state = await media.firstState(of: subscription, where: mediaFailed)
             let cached = try await media.cache.lookup(key.digest)
@@ -117,7 +112,6 @@ struct MediaIntegrationTests {
             let plaintext = (try? FileManager.default.contentsOfDirectory(atPath: media.area.directory.path(percentEncoded: false))) ?? []
             let cacheFiles = (try? FileManager.default.contentsOfDirectory(atPath: media.cache.directory.path(percentEncoded: false))) ?? []
 
-            // Assert
             #expect(state == .failed(.hashMismatch, .onUserAction))
             #expect(cached == nil)
             #expect(cacheFiles.isEmpty)
@@ -135,7 +129,6 @@ struct MediaIntegrationTests {
         let disk = try DiskImage.create(in: volumeRoot)
         defer { disk.detach() }
         try await MediaFixture.with(cacheFolder: disk.mountPoint) { media in
-            // Arrange
             let store = disk.mountPoint.appending(path: "accounts/k/store.sqlite")
             try FileManager.default.createDirectory(at: store.deletingLastPathComponent(), withIntermediateDirectories: true)
             let storeBytes = Data((0..<65_536).map { UInt8(truncatingIfNeeded: $0 &* 31) })
@@ -152,7 +145,6 @@ struct MediaIntegrationTests {
             try disk.exhaustSpace()
             let key = try MediaResourceKey(source: .plain(largeURI), variant: .original)
 
-            // Act
             let subscription = await media.repository.subscribe(
                 MediaRequest(key: key, role: .content, target: .file, priority: .visible, demand: .automatic), for: MediaConsumer())
             let placeholder = await media.firstState(of: subscription, where: mediaFailed)
@@ -161,7 +153,6 @@ struct MediaIntegrationTests {
             await media.clocks.advance(by: .seconds(3))
             let ready = await media.firstState(of: subscription, where: mediaIsReady)
 
-            // Assert
             guard case .failed(.storage(.full), .at) = placeholder else {
                 Issue.record("expected the full-disk placeholder, got \(String(describing: placeholder))")
                 return
@@ -181,7 +172,6 @@ struct MediaIntegrationTests {
     @Test
     func encryptedRoomMakesNoPreviewRequests() async throws {
         try await MediaFixture.with(configuration: ServerConfiguration(previews: .localFixtures)) { media in
-            // Arrange
             let site = media.scratch.appending(path: "site", directoryHint: .isDirectory)
             try FileManager.default.createDirectory(at: site, withIntermediateDirectories: true)
             try Data("<html><head><meta property=\"og:title\" content=\"Plain\"></head></html>".utf8).write(to: site.appending(path: "a.html"))
@@ -192,7 +182,6 @@ struct MediaIntegrationTests {
             ]
             let rooms: [PreviewRoomEncryption] = [.encrypted, .unknown, .encrypted, .unencrypted, .unencrypted]
 
-            // Act
             var outcomes: [LinkPreviewOutcome] = []
             for room in rooms {
                 if case .request(let permits) = PreviewPolicy.decide(room: room, settings: .standard, roomSetting: .allowed, access: .member, links: links) {
@@ -204,7 +193,6 @@ struct MediaIntegrationTests {
             let previewRequests = try await media.net.proxy.log().filter { $0.path.hasSuffix("/preview_url") }
             await server.stop()
 
-            // Assert
             #expect(outcomes.count == 4)
             #expect(previewRequests.count == 2)
             guard case .preview(let preview) = outcomes.first else {

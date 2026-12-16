@@ -38,12 +38,10 @@ struct CallsKeypadCapabilityTests {
     /// Keypad, and the keys she presses reach her call's engine as tones, in the order she pressed them.
     @Test func keypadFromTheMoreMenuSendsThePressedTones() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let (app, media, room) = try await Self.connectedCall(offering: Self.toneOffer, in: scenario)
             let window = try #require(try app.calls.coordinator.window(for: room)?.callViewController)
             try await app.settle("Show Keypad offered") { window.content.offersKeypad }
 
-            // Act
             let menu = window.makeMoreMenu()
             let item = try #require(menu.items.first { $0.title == "Show Keypad" })
             await app.act { _ = item.action.map { NSApplication.shared.sendAction($0, to: item.target, from: item) } }
@@ -54,7 +52,6 @@ struct CallsKeypadCapabilityTests {
             }
             try await app.settle("three tones sent") { media.engine.sentTones.count == 3 }
 
-            // Assert
             let session = try #require(media.engine.prepared.last)
             #expect(media.engine.sentTones == [.one, .pound, .five].map { SentTone(session: session, tone: $0) })
         }
@@ -64,14 +61,11 @@ struct CallsKeypadCapabilityTests {
     /// given keys that could send nothing.
     @Test func keypadIsNotOfferedWhenThePeerTakesNoTones() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let (app, media, room) = try await Self.connectedCall(offering: Self.plainOffer, in: scenario)
             let window = try #require(try app.calls.coordinator.window(for: room)?.callViewController)
 
-            // Act
             let titles = window.makeMoreMenu().items.map(\.title)
 
-            // Assert
             #expect(window.content.facts.streams.keypad == .unavailable)
             #expect(!window.content.offersKeypad)
             #expect(!titles.contains("Show Keypad"))

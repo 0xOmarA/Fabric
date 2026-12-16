@@ -18,7 +18,6 @@ struct ServerFactsOwnerTests {
     /// The app's owner records the facts it fetched on acquisition, arms its timer on the awake clock 6 hours ahead,
     /// and once 6 hours of awake time passed fetches `/versions` again and records what changed.
     @Test func theAppsOwnerFetchesTheFactsAgainAfterSixHoursAwake() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(
             role: .app, time: time.timeSource, serverFacts: .answering(first: ["v1.5"], later: ["v1.5", "v1.11"]))
@@ -32,14 +31,12 @@ struct ServerFactsOwnerTests {
         await time.settle()
         let timers = Self.sleepers(ahead: ServerFactsSchedule.appPeriod, in: time)
 
-        // Act
         await time.advance(by: ServerFactsSchedule.appPeriod)
         let refreshed = try await Self.facts(of: owner, implying: .authenticated)
         let requests = unit.server.versionRequests
         await runtime.quit(.terminating)
         await running.value
 
-        // Assert
         #expect(acquired.versions.map(\.versions) == .known(["v1.5"]))
         #expect(timers.map(\.clock) == [.suspending])
         #expect(refreshed.versions.map(\.versions) == .known(["v1.5", "v1.11"]))
@@ -51,7 +48,6 @@ struct ServerFactsOwnerTests {
     /// hours ahead, neither once the acquisition's refresh committed nor once the hours passed. A timer armed after the
     /// acquisition refresh would sleep 6 hours ahead from then on, armed again each time it fired.
     @Test func theAgentsOwnerFetchesTheFactsOnceAndArmsNoTimer() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let passes = CountingSafetyPasses()
         let unit = try await RuntimeUnit.make(
@@ -67,7 +63,6 @@ struct ServerFactsOwnerTests {
         await time.settle()
         let timersAfterAcquisition = Self.sleepers(ahead: ServerFactsSchedule.appPeriod, in: time)
 
-        // Act
         await time.advance(by: ServerFactsSchedule.appPeriod)
         await passes.waitFor(1)
         let timersAfterTheHours = Self.sleepers(ahead: ServerFactsSchedule.appPeriod, in: time)
@@ -75,7 +70,6 @@ struct ServerFactsOwnerTests {
         await running.value
         let requests = unit.server.versionRequests
 
-        // Assert
         #expect(acquired.versions.map(\.versions) == .known(["v1.5"]))
         #expect(requests == 1)
         #expect(timersAfterAcquisition.isEmpty)

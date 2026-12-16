@@ -23,19 +23,16 @@ struct TextDecorationStyleTests {
     /// naming the account's user on another person's message takes the yellow fill instead (DESIGN C41), and so does
     /// `@room`, which names everyone as Slack's @here does (`messages/024`).
     @Test func pillDrawsBehindTextInAMentionFillThatLinksDoNotGet() throws {
-        // Arrange
         let me = try UserId("@me:fabric.test")
         let other = DecorationKind.pill(.user(try UserId("@alice:fabric.test")))
         let own = DecorationKind.pill(.user(me))
 
-        // Act
         let behind = TextDecorationStyle.isBehindText(other)
         let otherFill = Self.components(TextDecorationStyle.color(of: other, ownMention: .user(me)))
         let ownFill = Self.components(TextDecorationStyle.color(of: own, ownMention: .user(me)))
         let unmarked = Self.components(TextDecorationStyle.color(of: own))
         let everyone = Self.components(TextDecorationStyle.color(of: .pill(.roomNotification), ownMention: .user(me)))
 
-        // Assert
         #expect(behind)
         #expect(otherFill == Self.components(FabricColor.color(.mentionOtherFill)))
         #expect(ownFill == Self.components(FabricColor.color(.mentionSelfFill)))
@@ -49,18 +46,15 @@ struct TextDecorationStyleTests {
     /// transcript's pill does, marked whole; and in light the pill is Slack's yellow highlight with dark ink, never the
     /// blue of a mention of someone else.
     @Test func aMentionOfYouReadsAsAtNameOnTheYellowHighlight() throws {
-        // Arrange
         let me = try UserId("@paper:fabric.test")
         let document = RichDocument(blocks: [.paragraph([.mention(.user(me), [.text("Paper Fox")]), .text(": mention 7")])])
 
-        // Act
         let excerpt = VisibleText.shown(of: document, marking: .user(me))
         let marked = excerpt.mentions.first.map { (excerpt.text as NSString).substring(with: NSRange(location: $0.lowerBound, length: $0.count)) }
         let fill = Self.components(FabricColor.color(.mentionSelfFill))
         let ink = Self.components(FabricColor.color(.mentionSelfText))
         let other = Self.components(FabricColor.color(.mentionOtherText))
 
-        // Assert
         #expect(excerpt.text == "@Paper Fox: mention 7")
         #expect(marked == "@Paper Fox")
         #expect(fill.count >= 3 && fill[0] > 0.9 && fill[1] > 0.85 && fill[2] < 0.75, "the fill is a yellow: \(fill)")
@@ -73,7 +67,6 @@ struct TextDecorationStyleTests {
     /// `mentionOtherText`'s; a pill naming the account's user takes `mentionSelfText` over its stretch, the link beside
     /// it keeping its own ink.
     @Test func transcriptInksAreTheColourRoles() throws {
-        // Arrange
         let me = try UserId("@me:fabric.test")
         let alice = try UserId("@alice:fabric.test")
         let document = RichDocument(blocks: [
@@ -90,7 +83,6 @@ struct TextDecorationStyleTests {
             [ink.red, ink.green, ink.blue].map { ($0 * 255).rounded() }
         }
 
-        // Act
         let prepared = TextLayoutEngine.preparedText(
             for: LayoutRequest(document: document, width: try LayoutWidth(points: 600), style: sheet, names: NoMentionNames(), details: .allCollapsed))
         let line = try #require(prepared.lines.first)
@@ -104,7 +96,6 @@ struct TextDecorationStyleTests {
             return parts.prefix(3).map { (Double($0) * 255).rounded() }
         }
 
-        // Assert
         #expect(srgb(sheet.inks.link) == srgb(FabricColor.resolved(.link, in: .dark)))
         #expect(srgb(sheet.inks.link) == [0x2B, 0xA5, 0xCE])
         #expect(srgb(sheet.inks.mention) == srgb(FabricColor.resolved(.mentionOtherText, in: .dark)))

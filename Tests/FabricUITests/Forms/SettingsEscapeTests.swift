@@ -48,44 +48,35 @@ struct SettingsEscapeTests {
 
     /// Escape closes Settings.
     @Test func escapeClosesSettings() throws {
-        // Arrange
         let fixture = Fixture()
 
-        // Act
         try fixture.escape()
 
-        // Assert
         #expect(fixture.closed)
     }
 
     /// Escape leaves Settings up while a sheet is over it, and closes it once the sheet has ended.
     @Test func escapeWaitsForTheSheetOverSettings() throws {
-        // Arrange
         let fixture = Fixture()
         fixture.sheet(NSWindow.willBeginSheetNotification)
 
-        // Act
         try fixture.escape()
         let closedUnderSheet = fixture.closed
         fixture.sheet(NSWindow.didEndSheetNotification)
         try fixture.escape()
 
-        // Assert
         #expect(!closedUnderSheet)
         #expect(fixture.closed)
     }
 
     /// Escape with a modifier held is not a close.
     @Test func modifiedEscapeIsNotAClose() throws {
-        // Arrange
         let event = try #require(NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: 0, context: nil,
             characters: "\u{1B}", charactersIgnoringModifiers: "\u{1B}", isARepeat: false, keyCode: 53))
 
-        // Act
         let closes = SheetWindow.isPlainEscape(event)
 
-        // Assert
         #expect(!closes)
     }
 }

@@ -30,13 +30,11 @@ struct RoomActionsCompositionTests {
     /// filter's inclusion of the room is `MarkedUnreadListTests.unreadFilterIncludesAMarkedOnlyRoom`, and the reset on
     /// opening it `WindowCommandsTests.openingAMarkedUnreadRoomResetsItsBadge`.
     @Test func markUnreadSetsTheFlagAndKeepsTheReadPosition() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let own = SceneMessage.ownText("$own:fabric.test", in: room, body: "mine", at: 1_700_000_100_000)
         let open = try await OpenWindow.launch(rooms: 2, extra: [own])
         let positionBefore = try await Self.readPosition(open, room)
 
-        // Act
         try await open.session.actions.markUnread(room)
         try await open.scene.waitForIntent("sync.publishMarker", of: open.account.key, feed: open.session.surface.feed)
         let flag = try await Self.flag(open, room)
@@ -46,7 +44,6 @@ struct RoomActionsCompositionTests {
         let positionAfter = try await Self.readPosition(open, room)
         await open.close()
 
-        // Assert
         #expect(flag == .yes)
         #expect(badge == .markedUnread)
         #expect(markers == ["\(room.rawValue)|markedUnread"])
@@ -57,12 +54,10 @@ struct RoomActionsCompositionTests {
     /// addition of `m.favourite` at 0.25, and the echo moves the row into the favourites; Unpin queues the removal of
     /// `m.favourite`, and its echo returns the row to the rooms.
     @Test func pinTagsTheRoomFavouriteWithItsOrder() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2)
         let room = open.rooms[0]
         let quarter = try TagOrder(try JSONNumber("0.25"))
 
-        // Act
         try await open.session.actions.pin(room, order: quarter)
         let pinned = try await Self.waitForTagEdits(2, open, room)
         let pinnedTags = try await Self.echo(open, room, onto: .absent)
@@ -75,7 +70,6 @@ struct RoomActionsCompositionTests {
         let sectionAfterUnpin = Self.section(open, room)
         await open.close()
 
-        // Assert
         #expect(pinned == [.roomTags(room, .remove(.lowPriority)), .roomTags(room, .add(.favourite, quarter))])
         #expect(sectionAfterPin == .favourites)
         #expect(Array(unpinned.dropFirst(2)) == [.roomTags(room, .remove(.favourite))])
@@ -86,13 +80,11 @@ struct RoomActionsCompositionTests {
     /// `m.lowpriority`, in that order on one lane, so the echo lands the row in Low Priority rather than leaving it
     /// pinned; Remove from Low Priority queues the removal, and its echo returns the row to the rooms.
     @Test func moveToLowPriorityLeavesThePinnedGrid() async throws {
-        // Arrange
         let pinned = #"{"tags":{"m.favourite":{"order":0.5}}}"#
         let open = try await Self.launch(tags: pinned)
         let room = open.rooms[0]
         await open.scene.settle { Self.section(open, room) == .favourites }
 
-        // Act
         try await open.session.actions.moveToLowPriority(room)
         let moved = try await Self.waitForTagEdits(2, open, room)
         let lanes = try await Self.tagEditLanes(open)
@@ -106,7 +98,6 @@ struct RoomActionsCompositionTests {
         let sectionAfterRemoval = Self.section(open, room)
         await open.close()
 
-        // Assert
         #expect(moved == [.roomTags(room, .remove(.favourite)), .roomTags(room, .add(.lowPriority, nil))])
         #expect(lanes.count == 2)
         #expect(Set(lanes).count == 1)
@@ -119,14 +110,12 @@ struct RoomActionsCompositionTests {
     /// Pin on a Low Priority room first removes `m.lowpriority`, then adds `m.favourite`, so the echo pins the row and
     /// holds no `m.lowpriority` that a later Unpin would return it to.
     @Test func pinTakesALowPriorityRoomOutOfLowPriority() async throws {
-        // Arrange
         let lowPriority = #"{"tags":{"m.lowpriority":{}}}"#
         let open = try await Self.launch(tags: lowPriority)
         let room = open.rooms[0]
         let half = try TagOrder(try JSONNumber("0.5"))
         await open.scene.settle { Self.section(open, room) == .lowPriority }
 
-        // Act
         try await open.session.actions.pin(room, order: half)
         let pinned = try await Self.waitForTagEdits(2, open, room)
         _ = try await Self.echo(open, room, onto: try Self.document(lowPriority))
@@ -135,7 +124,6 @@ struct RoomActionsCompositionTests {
         let stored = try await Self.storedTags(open, room)
         await open.close()
 
-        // Assert
         #expect(pinned == [.roomTags(room, .remove(.lowPriority)), .roomTags(room, .add(.favourite, half))])
         #expect(sectionAfterPin == .favourites)
         #expect(stored?.entries == [RoomTagEntry(name: .favourite, order: "0.5")])

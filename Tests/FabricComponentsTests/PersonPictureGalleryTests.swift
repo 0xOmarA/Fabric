@@ -16,7 +16,6 @@ struct PersonPictureGalleryTests {
 
     /// Reuse cancels only the old account's request. The same MXC in a new account accepts only its own delivery.
     @Test func latePhotoCannotOverwriteThePictureAfterAccountSwitch() throws {
-        // Arrange
         let user = try UserId("@portrait:example.org")
         let address = try MxcUri("mxc://example.org/picture")
         let oldAccount = PictureSource()
@@ -24,7 +23,6 @@ struct PersonPictureGalleryTests {
         let picture = PersonPicture()
         let image = try Self.solidPhoto()
 
-        // Act
         picture.show(user, photo: address, from: oldAccount, size: .avatar(36))
         picture.show(user, photo: address, from: newAccount, size: .avatar(36))
         oldAccount.deliver?(.ready(image))
@@ -34,7 +32,6 @@ struct PersonPictureGalleryTests {
         newAccount.deliver?(.ready(image))
         let after = picture.state
 
-        // Assert
         #expect(before == nil)
         if case .failed(let failed, _) = failure {
             #expect(failed == user)
@@ -50,14 +47,11 @@ struct PersonPictureGalleryTests {
 
     /// A decorative portrait clears a previous VoiceOver name when a neighbouring label names the person.
     @Test func reusedDecorativePictureDoesNotRepeatThePersonsName() {
-        // Arrange
         let picture = PersonPictureView(size: .avatar(36), accessibility: .labelled("Example Person"))
 
-        // Act
         let labelled = (picture.isAccessibilityElement(), picture.accessibilityRole(), picture.accessibilityLabel())
         picture.setPictureAccessibility(.decorative)
 
-        // Assert
         #expect(labelled.0 && labelled.1 == .image && labelled.2 == "Example Person")
         #expect(!picture.isAccessibilityElement())
         #expect(picture.accessibilityLabel() == nil)

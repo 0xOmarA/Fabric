@@ -62,43 +62,6 @@ sub nostr_lines {
     return \@out;
 }
 
-# stripped_lines(\@lines): the view of rule L9: every line without the contents of its string literals, including
-# multi-line ones whose state carries over to the next line; a trailing `//` comment is kept verbatim. Ported from
-# the awk function stripped of the former rule L9.
-sub stripped_lines {
-    my ($lines) = @_;
-    my @out;
-    my $inmulti = 0;
-    for my $line (@$lines) {
-        my $out = '';
-        my $i = 0;
-        my $n = length $line;
-        LINE: while ($i < $n) {
-            pos($line) = $i;
-            if ($inmulti) {
-                $line =~ m{\G(?:\\.?|(?!""")[^\\])*}gs;
-                $i = pos($line);
-                if ($i < $n) { $inmulti = 0; $i += 3 }
-                next;
-            }
-            if ($line =~ m{\G(.*?)("""|//|")}gs) {
-                $out .= $1;
-                my $mark = $2;
-                $i = pos($line);
-                if ($mark eq '"""') { $inmulti = 1; next }
-                if ($mark eq '//') { $out .= substr($line, $i - 2); last LINE }
-                $line =~ m{\G(?:[^"\\]|\\.?)*}gs;
-                $i = pos($line) + 1;
-                next;
-            }
-            $out .= substr($line, $i);
-            $i = $n;
-        }
-        push @out, $out;
-    }
-    return \@out;
-}
-
 # split_lines(\@lines): the three views of rule L16, as { code, strings, full }: code without comments and with
 # the contents of string literals blanked, only the contents of string literals, and code without comments with
 # strings kept. Unlike code_lines it follows nested block comments, multi-line (`"""`), raw (`#"..."#`) and

@@ -12,7 +12,6 @@ import Testing
 struct ConfigurationVerdictTests {
     /// Every row of EI 1.26's table, built as a configuration value: the verdict and the repair are the table's.
     @Test func everyConfigurationYieldsItsVerdictAndRepair() throws {
-        // Arrange
         let fixture = try VerdictFixture()
         let cases: [VerdictCase] = [
             VerdictCase(fixture.consistent.with(load: .loading), .loading, .wait),
@@ -44,10 +43,8 @@ struct ConfigurationVerdictTests {
                 ConfigurationRepair.none),
         ]
 
-        // Act
         let verdicts = cases.map { CryptoConfigurationVerdict.judge($0.configuration) }
 
-        // Assert
         #expect(verdicts == cases.map(\.verdict))
         #expect(verdicts.map(\.repair) == cases.map(\.repair))
     }
@@ -55,19 +52,16 @@ struct ConfigurationVerdictTests {
     /// A configuration with several defects reports the one whose repair must come first: a key mismatch before
     /// missing secret storage, missing secret storage before the backup, the backup before extra copies.
     @Test func severalDefectsReportTheFirstRepairFirst() throws {
-        // Arrange
         let fixture = try VerdictFixture()
         let mismatchAndNoStorage = fixture.consistent.with(held: [.selfSigning: fixture.otherKey]).with(defaultKey: .none)
         let noStorageAndUntrusted = fixture.consistent.with(defaultKey: .none).with(standing: .untrusted, held: [:], dropping: .backupDecryption)
         let untrustedAndCopies = fixture.consistent.with(standing: .untrusted, held: [:], dropping: .backupDecryption)
             .with(entries: [.crossSigningMaster: [fixture.current, fixture.old]])
 
-        // Act
         let first = CryptoConfigurationVerdict.judge(mismatchAndNoStorage)
         let second = CryptoConfigurationVerdict.judge(noStorageAndUntrusted)
         let third = CryptoConfigurationVerdict.judge(untrustedAndCopies)
 
-        // Assert
         #expect(first == .privateKeysMismatchPublished([.selfSigning]))
         #expect(second == .noSecretStorage)
         #expect(third == .backupUntrusted)
@@ -77,15 +71,12 @@ struct ConfigurationVerdictTests {
     /// holds every secret under the default key: holding nothing is not a mismatch, and no backup is nothing to
     /// trust.
     @Test func holdingNoKeysWithoutBackupIsConsistent() throws {
-        // Arrange
         let fixture = try VerdictFixture()
         let configuration = fixture.consistent.with(held: [:], dropping: .master).with(held: [:], dropping: .selfSigning)
             .with(held: [:], dropping: .userSigning).with(held: [:], dropping: .backupDecryption).withoutBackup()
 
-        // Act
         let verdict = CryptoConfigurationVerdict.judge(configuration)
 
-        // Assert
         #expect(verdict == .consistent)
     }
 }

@@ -12,7 +12,6 @@ struct OpenedFileEvictionTests {
     @Test
     func openedPlainFileOutlivesItsCacheEntry() async throws {
         try await RepositoryHarness.with { harness in
-            // Arrange
             let uri = try RepositoryHarness.uri("report")
             harness.transfers.answer(RepositoryHarness.downloadPath("report"), with: .bytes(Data("the whole report".utf8)))
             let key = try MediaResourceKey(source: .plain(uri), variant: .original)
@@ -26,13 +25,11 @@ struct OpenedFileEvictionTests {
             }
             let opened = try await harness.repository.open(media)
 
-            // Act
             try await harness.cache.remove(key.digest)
             let cacheFileGone = !FileManager.default.fileExists(atPath: media.file.url.path(percentEncoded: false))
             let read = try Data(contentsOf: try #require(Self.url(of: opened)))
             opened.close()
 
-            // Assert
             #expect(cacheFileGone)
             #expect(read == Data("the whole report".utf8))
             #expect(harness.plaintextLeftovers().isEmpty)

@@ -19,7 +19,6 @@ import Testing
 struct DirectMessageDatesTests {
     /// Every date belongs to the visible preview, including when late decryption, an edit or a hidden join changes it.
     @Test func rowsUseTheDateOfTheShownPreviewAcrossPages() async throws {
-        // Arrange
         let store = try await ListsStore.make(plaintext: DecryptedRelationPlaintext())
         let late = try RoomId("!late:example.org")
         let joined = try RoomId("!joined:example.org")
@@ -68,7 +67,6 @@ struct DirectMessageDatesTests {
         let style = RelativeTimeStyle(formatter: TimeFormatter(calendar: calendar, locale: locale))
         let now = TimeFormatter.date(of: ServerInstant(milliseconds: recent + 60_000))
 
-        // Act
         try await Self.decrypt(try EventId("$late"), in: late, store: store, sender: peer, secrets: secrets, session: session)
         let shown = try await Self.items(in: store)
         let firstPage = try await Self.items(in: store, limit: 2)
@@ -85,7 +83,6 @@ struct DirectMessageDatesTests {
         }
         await store.release()
 
-        // Assert
         #expect(before.first?.preview == .undecryptable)
         #expect(shown.first?.preview == .text(UserText("late plaintext")))
         #expect(shown.first?.directMessageDate?.timestamp == recent)

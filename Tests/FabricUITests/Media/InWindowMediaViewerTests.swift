@@ -26,13 +26,12 @@ import UniformTypeIdentifiers
 @Suite(.serialized, .scratchDirectory)
 struct InWindowMediaViewerTests {
     @Test func onlyReadyImageTargetsAcceptTheClickRaisingTheWindow() throws {
-        // Arrange
         let tile = MediaBoxView(frame: CGRect(x: 0, y: 0, width: 128, height: 128))
         let size = DisplayBox(width: 128, height: 128, pictureWidth: 128, pictureHeight: 128)
         let image = try #require(Self.image(side: 128))
-        // Act
+
         tile.show(box: size, shown: .picture(image), name: "Proof")
-        // Assert
+
         #expect(!tile.acceptsFirstMouse(for: nil))
         tile.onOpen = {}
         #expect(tile.acceptsFirstMouse(for: nil))
@@ -48,11 +47,9 @@ struct InWindowMediaViewerTests {
     /// The viewer opens at once with the picture the row draws, loading, before any original arrives; when the original
     /// arrives it replaces the preview and the bar goes.
     @Test func opensWithThePreviewBeforeTheOriginal() async throws {
-        // Arrange
         let stage = try Stage()
         let source = ScriptedViewerSource(preview: Self.image(side: 40))
 
-        // Act
         let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source))
         let arrivals = Self.arrivals(of: viewer)
         await source.asked.until(1)
@@ -64,7 +61,6 @@ struct InWindowMediaViewerTests {
         let arrived = (viewer.view.phase, viewer.view.progressBar.isHidden)
         viewer.close()
 
-        // Assert
         #expect(opened.0 && !opened.1)
         #expect(opened.2 == .loading(.waiting) && !opened.3)
         #expect(half == 0.5)
@@ -73,16 +69,13 @@ struct InWindowMediaViewerTests {
 
     /// With no picture drawn yet the viewer shows the spinning indicator, not an empty bar.
     @Test func withoutAPreviewTheIndicatorSpins() async throws {
-        // Arrange
         let stage = try Stage()
         let source = ScriptedViewerSource(preview: nil)
 
-        // Act
         let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source))
         let shown = (viewer.view.showsPicture, viewer.view.spinner.isHidden, viewer.view.progressBar.isHidden)
         viewer.close()
 
-        // Assert
         #expect(shown == (false, false, true))
     }
 
@@ -90,12 +83,10 @@ struct InWindowMediaViewerTests {
     /// it is not told as a connection problem (N28L-7).
     /// Mistake: a gone file read as a network failure, with the connection sentence and a Try Again.
     @Test func aGoneOriginalSaysItIsGoneWithoutTryAgain() async throws {
-        // Arrange
         let stage = try Stage()
         let source = ScriptedViewerSource(preview: Self.image(side: 40))
         let failure = MediaOpenFailure.unavailable(.network(.rejected(.notFound, status: 404)))
 
-        // Act
         let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source))
         let arrivals = Self.arrivals(of: viewer)
         await source.asked.until(1)
@@ -104,7 +95,6 @@ struct InWindowMediaViewerTests {
         let shown = (viewer.view.phase, viewer.view.failureReason.stringValue, viewer.view.retry.isHidden)
         viewer.close()
 
-        // Assert
         #expect(shown.0 == .failed(reason: failure.explanation, canRetry: false))
         #expect(shown.1 == failure.explanation && shown.1 != L10n.mediaOpenNetwork())
         #expect(shown.2)
@@ -113,12 +103,10 @@ struct InWindowMediaViewerTests {
     /// An original that cannot be had says why in plain words with Try Again, which asks again and shows the original once
     /// it comes; Save…, Copy and Share wait for the original.
     @Test func aFailedOriginalSaysWhyAndTriesAgain() async throws {
-        // Arrange
         let stage = try Stage()
         let source = ScriptedViewerSource(preview: Self.image(side: 40))
         let failure = MediaOpenFailure.unavailable(.network(.serverUnavailable(status: 503)))
 
-        // Act
         let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source))
         let arrivals = Self.arrivals(of: viewer)
         await source.asked.until(1)
@@ -133,7 +121,6 @@ struct InWindowMediaViewerTests {
         let savableAfter = viewer.view.saveButton.isEnabled
         viewer.close()
 
-        // Assert
         #expect(!savableWhileLoading)
         #expect(failed.0 == .failed(reason: failure.explanation, canRetry: true))
         #expect(failed.1 == failure.explanation && !failed.2)
@@ -144,11 +131,9 @@ struct InWindowMediaViewerTests {
 
     /// A failure asking again cannot help (a damaged file) has no Try Again.
     @Test func aDamagedOriginalHasNoTryAgain() async throws {
-        // Arrange
         let stage = try Stage()
         let source = ScriptedViewerSource(preview: nil)
 
-        // Act
         let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source))
         let arrivals = Self.arrivals(of: viewer)
         await source.asked.until(1)
@@ -157,7 +142,6 @@ struct InWindowMediaViewerTests {
         let retryHidden = viewer.view.retry.isHidden
         viewer.close()
 
-        // Assert
         #expect(retryHidden)
     }
 
@@ -165,13 +149,11 @@ struct InWindowMediaViewerTests {
     /// decoded: the viewer says the picture is too large to show, with no Try Again, and shows no original (hostile-input
     /// audit B5).
     @Test func anOriginalPastTheDecodeCapIsNotShownAndSaysSo() async throws {
-        // Arrange
         let stage = try Stage()
         let source = ScriptedViewerSource(preview: Self.image(side: 40))
         let url = try TestScratch.newFolder(named: "bomb").appending(path: "original.png")
         try Self.pngBomb(width: 20_000, height: 10_001).write(to: url)
 
-        // Act
         let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source))
         let arrivals = Self.arrivals(of: viewer)
         await source.asked.until(1)
@@ -183,7 +165,6 @@ struct InWindowMediaViewerTests {
         viewer.view.saveButton.performClick(nil)
         viewer.close()
 
-        // Assert
         #expect(refused.0 == .failed(reason: L10n.mediaViewerTooLarge(), canRetry: false))
         #expect(!refused.1)
         #expect(controls.0 && !controls.1)
@@ -197,7 +178,6 @@ struct InWindowMediaViewerTests {
     /// The arrows show only toward a picture that exists; → and ← move between pictures and ask for each original, and an
     /// original that arrives for a picture no longer shown is let go.
     @Test func arrowsPageAndALateOriginalIsLetGo() async throws {
-        // Arrange
         let stage = try Stage()
         let source = ScriptedViewerSource(preview: Self.image(side: 40))
         let viewer = try #require(MediaViewer.show(try Self.sequence([.image, .image, .image], index: 0), in: stage.window, source: source))
@@ -205,7 +185,6 @@ struct InWindowMediaViewerTests {
         await source.asked.until(1)
         let atFirst = (viewer.view.previousButton.isHidden, viewer.view.nextButton.isHidden)
 
-        // Act
         #expect(viewer.key(try Self.key(NSRightArrowFunctionKey)))
         await source.asked.until(2)
         let late = try Self.temporaryFile(try Self.png(side: 40), kind: .image)
@@ -219,7 +198,6 @@ struct InWindowMediaViewerTests {
         let stillLast = viewer.sequence.index
         viewer.close()
 
-        // Assert
         #expect(atFirst == (true, false))
         #expect(!lateShown.0 && lateShown.1 == .loading(.waiting) && !lateKept)
         #expect(atLast == (false, true, 2))
@@ -230,7 +208,6 @@ struct InWindowMediaViewerTests {
 
     /// ⌘+ and ⌘− zoom in steps and stop at the limits, where their buttons disable; ⌘0 is actual size.
     @Test func zoomKeysStayWithinTheLimits() async throws {
-        // Arrange
         let stage = try Stage()
         let source = ScriptedViewerSource(preview: Self.image(side: 40))
         source.reducesMotion = true
@@ -238,7 +215,6 @@ struct InWindowMediaViewerTests {
         stage.window.contentView?.layoutSubtreeIfNeeded()
         let fitted = try #require(viewer.view.picture.zoom?.scale)
 
-        // Act
         for _ in 0..<30 {
             _ = viewer.key(try Self.key("=", command: true))
         }
@@ -251,7 +227,6 @@ struct InWindowMediaViewerTests {
         let bottom = (viewer.view.picture.zoom?.scale, viewer.view.zoomOutButton.isEnabled)
         viewer.close()
 
-        // Assert
         #expect(fitted < 1)
         #expect(top.0 == 8 && !top.1 && abs(top.2 - 8) < 0.001)
         #expect(actual == 1)
@@ -259,7 +234,6 @@ struct InWindowMediaViewerTests {
     }
 
     @Test func aQuarterTurnKeepsZoomAndFocusAndBelongsOnlyToThePictureOnScreen() throws {
-        // Arrange
         let stage = try Stage()
         let source = ScriptedViewerSource(preview: Self.image(side: 40))
         source.reducesMotion = true
@@ -272,10 +246,9 @@ struct InWindowMediaViewerTests {
         let image = picture.imageView
         let original = image.image
         let before = picture.zoom
-        // Act
+
         viewer.view.rotateButton.performClick(nil)
 
-        // Assert
         #expect(!viewer.view.rotateButton.isHidden)
         #expect(viewer.view.rotateButton.slackTooltip?.keys == ["R"])
         #expect(viewer.view.zoomInButton.slackTooltip?.keys == ["⌘", "+"])
@@ -302,7 +275,6 @@ struct InWindowMediaViewerTests {
     }
 
     @Test func aSecondTurnContinuesTheFirstAndPagingEndsBothImmediately() throws {
-        // Arrange
         let stage = try Stage()
         let source = ScriptedViewerSource(preview: Self.image(side: 40))
         source.reducesMotion = false
@@ -312,7 +284,6 @@ struct InWindowMediaViewerTests {
         let picture = viewer.view.picture
         let document = try #require(picture.documentView?.layer)
 
-        // Act
         viewer.perform(.rotate)
         let first = try #require(document.animation(forKey: "viewer.turn"))
         viewer.perform(.rotate)
@@ -320,7 +291,6 @@ struct InWindowMediaViewerTests {
         let angle = picture.quarterTurns
         viewer.perform(.next)
 
-        // Assert
         #expect(first.duration == MotionToken.quick.seconds)
         #expect(second.duration > first.duration && second.duration < first.duration * 2)
         #expect(angle == 2)
@@ -330,7 +300,6 @@ struct InWindowMediaViewerTests {
 
     @Test(arguments: [0.5, 2.0, 4.0])
     func draggingKeepsTheSamePixelUnderThePointer(at scale: Double) throws {
-        // Arrange
         let stage = try Stage()
         let source = ScriptedViewerSource(preview: Self.image(side: 40))
         source.reducesMotion = true
@@ -348,11 +317,11 @@ struct InWindowMediaViewerTests {
         let drag = try #require(NSEvent.mouseEvent(
             with: .leftMouseDragged, location: finish, modifierFlags: [], timestamp: 0,
             windowNumber: stage.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-        // Act
+
         image.mouseDown(with: press)
         image.mouseDragged(with: drag)
         let end = image.convert(grabbed, to: nil)
-        // Assert
+
         #expect(abs(end.x - finish.x) < 1)
         #expect(abs(end.y - finish.y) < 1)
     }
@@ -361,7 +330,6 @@ struct InWindowMediaViewerTests {
 
     /// A video plays when its original can play, with its sound on, and stops and lets its player and file go on close.
     @Test func aVideoStartsWithSoundAndStopsOnClose() async throws {
-        // Arrange
         let stage = try Stage()
         let source = ScriptedViewerSource(preview: Self.image(side: 40))
         let viewer = try #require(MediaViewer.show(try Self.sequence([.video]), in: stage.window, source: source))
@@ -369,14 +337,12 @@ struct InWindowMediaViewerTests {
         await source.asked.until(1)
         let file = try Self.temporaryFile()
 
-        // Act
         source.answer(.success(file.file))
         await arrivals.until(1)
         let playing = (viewer.videoPlays, viewer.videoSoundOn)
         let player = try #require(source.players.last)
         viewer.close()
 
-        // Assert
         #expect(playing.0 == true && playing.1 == true)
         #expect(!player.isPlaying && player.paused)
         #expect(viewer.videoPlays == nil)
@@ -385,7 +351,6 @@ struct InWindowMediaViewerTests {
 
     /// While a call is connected a video opens paused, so the call is never talked over.
     @Test func aVideoOpensPausedDuringACall() async throws {
-        // Arrange
         let stage = try Stage()
         let source = ScriptedViewerSource(preview: nil)
         source.callConnected = true
@@ -393,19 +358,16 @@ struct InWindowMediaViewerTests {
         let arrivals = Self.arrivals(of: viewer)
         await source.asked.until(1)
 
-        // Act
         source.answer(.success(try Self.temporaryFile().file))
         await arrivals.until(1)
         let playing = viewer.videoPlays
         viewer.close()
 
-        // Assert
         #expect(playing == false)
     }
 
     /// A downloaded but unreadable video keeps the loading indicator until the player reports failure.
     @Test func anUnreadableVideoKeepsItsThumbnailAndShowsTheVideoFailure() async throws {
-        // Arrange
         let stage = try Stage()
         let source = ScriptedViewerSource(preview: Self.image(side: 40))
         source.holdsVideoReadiness = true
@@ -414,7 +376,6 @@ struct InWindowMediaViewerTests {
         await source.asked.until(1)
         let file = try Self.temporaryFile()
 
-        // Act
         source.answer(.success(file.file))
         await source.playerRequests.until(1)
         let loading = (viewer.view.showsPicture, viewer.view.spinner.isHidden, viewer.view.progressBar.isHidden, viewer.videoPlays == nil)
@@ -424,7 +385,6 @@ struct InWindowMediaViewerTests {
         let failed = (viewer.view.phase, viewer.view.failureTitle.stringValue, viewer.view.retry.isHidden)
         viewer.close()
 
-        // Assert
         #expect(loading == (true, false, true, true))
         #expect(failed.0 == .failed(reason: MediaOpenFailure.notAFile.explanation, canRetry: false))
         #expect(failed.1 == L10n.mediaViewerFailedVideo())
@@ -438,7 +398,6 @@ struct InWindowMediaViewerTests {
     /// Escape, ⌘W, Close and a click on the backdrop each close the viewer and give the keyboard back to the view that
     /// had it.
     @Test func everyWayOfClosingGivesTheKeyboardBack() async throws {
-        // Arrange
         let stage = try Stage()
         let ways: [(String, (MediaViewer) throws -> Void)] = [
             ("Escape", { _ = $0.key(try Self.key("\u{1B}")) }),
@@ -451,7 +410,6 @@ struct InWindowMediaViewerTests {
         ]
         var results: [String: (Bool, Bool, Bool)] = [:]
 
-        // Act
         for (name, close) in ways {
             stage.window.makeFirstResponder(stage.field)
             let source = ScriptedViewerSource(preview: nil)
@@ -461,7 +419,6 @@ struct InWindowMediaViewerTests {
             results[name] = (tookKeyboard, MediaViewer.showing(in: stage.window) == nil, stage.hasKeyboard)
         }
 
-        // Assert
         for (name, result) in results {
             #expect(result == (true, true, true), "\(name)")
         }
@@ -469,7 +426,6 @@ struct InWindowMediaViewerTests {
 
     /// A backdrop press completes on either backdrop region, and cancels on the picture.
     @Test func aBackdropPressWaitsAndCancelsOverThePicture() throws {
-        // Arrange
         let stage = try Stage()
         let source = ScriptedViewerSource(preview: Self.image(side: 40))
         let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source))
@@ -480,7 +436,6 @@ struct InWindowMediaViewerTests {
         let clipPoint = view.convert(CGPoint(x: picture.minX - 1, y: picture.midY), to: nil)
         let down = try #require(InactiveWindowClick.mouseDown(at: clipPoint, in: stage.window))
 
-        // Act
         let clip = view.picture.contentView
         clip.mouseDown(with: down)
         let staysOnPress = viewer.isShown
@@ -489,7 +444,6 @@ struct InWindowMediaViewerTests {
         clip.mouseDown(with: down)
         clip.mouseUp(with: try Self.mouseUp(at: CGPoint(x: 4, y: 4), in: stage.window))
 
-        // Assert
         #expect(staysOnPress)
         #expect(staysOnCancel)
         #expect(!viewer.isShown)
@@ -497,7 +451,6 @@ struct InWindowMediaViewerTests {
 
     /// The open hand belongs only to the visible pannable image, while a toolbar release finds its button.
     @Test func aPanReleaseUsesTheViewAtTheReleasePoint() throws {
-        // Arrange
         let stage = try Stage()
         let source = ScriptedViewerSource(preview: Self.image(side: 40))
         source.reducesMotion = true
@@ -505,7 +458,6 @@ struct InWindowMediaViewerTests {
         let view = viewer.view
         view.layoutSubtreeIfNeeded()
 
-        // Act
         view.picture.actualSize()
         view.layoutSubtreeIfNeeded()
         let image = view.shownPictureFrame()
@@ -514,7 +466,6 @@ struct InWindowMediaViewerTests {
         let icons = (view.panReleaseCursor(at: picturePoint), view.panReleaseCursor(at: closePoint), view.panReleaseCursor(at: CGPoint(x: 4, y: 4)))
         viewer.close()
 
-        // Assert
         #expect(icons.0 == .openHand)
         #expect(icons.1 == .pointingHand)
         #expect(icons.2 == .arrow)
@@ -522,7 +473,6 @@ struct InWindowMediaViewerTests {
 
     /// The shell's temporary key loop contains only viewer actions and leaves Space to a focused native control.
     @Test func viewerTabAndSpaceKeepTheirFocusAboveTheBackdrop() throws {
-        // Arrange
         let window = ShellWindow(size: CGSize(width: 1000, height: 700))
         window.keyboardNavigation = { true }
         let covered = NSTextField(frame: CGRect(x: 20, y: 20, width: 200, height: 24))
@@ -533,7 +483,6 @@ struct InWindowMediaViewerTests {
         let nextSection = NavigationShortcuts.nextSection
         window.shortcuts.register(nextSection, isEnabled: { true }) { windowRegionMoves += 1 }
 
-        // Act
         let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: window, source: source))
         let view = viewer.view
         view.update(.failed(reason: "The connection was interrupted.", canRetry: true))
@@ -547,7 +496,6 @@ struct InWindowMediaViewerTests {
         viewer.close()
         let windowRegionRetained = window.shortcuts.perform(nextSection.id)
 
-        // Assert
         #expect(!stops.isEmpty && reached.count == stops.count)
         #expect(Set(reached.map(ObjectIdentifier.init)) == Set(stops.map(ObjectIdentifier.init)))
         #expect(tabConsumed && focusAfterTab === stops.first)
@@ -558,33 +506,27 @@ struct InWindowMediaViewerTests {
 
     /// The click that only brings the window forward never closes the viewer: its backdrop refuses the first click.
     @Test func theBackdropRefusesTheFirstClick() throws {
-        // Arrange
         let stage = try Stage()
         let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: ScriptedViewerSource(preview: nil)))
 
-        // Act
         let takes = viewer.view.acceptsFirstMouse(for: Self.click(in: stage.window))
         let pictureTakes = viewer.view.picture.imageView.acceptsFirstMouse(for: Self.click(in: stage.window))
         viewer.close()
 
-        // Assert
         #expect(!takes && !pictureTakes)
     }
 
     /// VoiceOver reads the viewer as a group named by the file, and the picture by its name, its zoom and its place.
     @Test func voiceOverReadsAGroupNamedByTheFile() async throws {
-        // Arrange
         let stage = try Stage()
         let source = ScriptedViewerSource(preview: Self.image(side: 40))
 
-        // Act
         let viewer = try #require(MediaViewer.show(try Self.sequence([.image, .image], index: 1), in: stage.window, source: source))
         stage.window.contentView?.layoutSubtreeIfNeeded()
         let group = (viewer.view.accessibilityRole(), viewer.view.accessibilityLabel())
         let picture = viewer.view.picture.imageView.accessibilityLabel() ?? ""
         viewer.close()
 
-        // Assert
         #expect(group.0 == .group)
         #expect(group.1 == L10n.mediaViewerLabel(name: "picture-1.png"))
         #expect(picture.hasPrefix("picture-1.png") && picture.contains(L10n.mediaViewerPosition(position: 2, count: 2)))
@@ -594,7 +536,6 @@ struct InWindowMediaViewerTests {
 
     /// With autoplay off the same button stops a manual run or returns to Play after one cycle.
     @Test func manualAnimationKeepsItsStopButtonUntilItEnds() async throws {
-        // Arrange
         let stage = try Stage()
         let time = ManualTimeSource()
         let source = ScriptedViewerSource(preview: nil)
@@ -611,7 +552,6 @@ struct InWindowMediaViewerTests {
         let originalZoom = viewer.view.picture.zoom
         let before = button.toolTip
 
-        // Act
         button.performClick(nil)
         let playing = button.toolTip
         let isPlaying = viewer.view.picture.imageView.animates && !button.isHidden
@@ -624,7 +564,6 @@ struct InWindowMediaViewerTests {
         let stayedPut = viewer.isShown && button.frame == originalFrame && viewer.view.picture.zoom == originalZoom
         viewer.close()
 
-        // Assert
         #expect(before == L10n.mediaViewerPlay())
         #expect(playing == L10n.mediaTileStopAnimation() && isPlaying)
         #expect(stopped && completed && stayedPut)
@@ -636,14 +575,12 @@ struct InWindowMediaViewerTests {
     /// original comes; the viewer tells the window what it shows, so the row that draws it keeps its picture, and that it
     /// closed; a late picture of a page the viewer left is not shown; a picture with a drawn preview asks for none.
     @Test func aPictureNoRowDrawsShowsAViewerSizePictureWhileItsOriginalComes() async throws {
-        // Arrange
         let stage = try Stage()
         let source = ScriptedViewerSource(preview: nil)
         let drawn = ScriptedViewerSource(preview: Self.image(side: 40))
         let sequence = try Self.sequence([.image, .image])
         let late = try #require(Self.image(side: 30))
 
-        // Act
         let viewer = try #require(MediaViewer.show(sequence, in: stage.window, source: source))
         let beforeLate = viewer.view.showsPicture
         source.viewerPictureAsks.first?.deliver(late)
@@ -655,7 +592,6 @@ struct InWindowMediaViewerTests {
         let withPreview = try #require(MediaViewer.show(sequence, in: stage.window, source: drawn))
         withPreview.close()
 
-        // Assert
         let events = sequence.items.map(\.id)
         #expect(!beforeLate)
         #expect(afterLate.0 && !afterLate.1 && afterLate.2 == .loading(.waiting), "\(afterLate)")
@@ -672,13 +608,11 @@ struct InWindowMediaViewerTests {
     /// each offered only while it can act, and hears the place: "2 of 3" on opening, the file name and the place on a new page; nothing is announced while
     /// VoiceOver does not run (C71, DESIGN.md 3.32.6).
     @Test func thePictureOffersZoomAndPagingToVoiceOverAndAnnouncesItsPlace() async throws {
-        // Arrange
         let stage = try Stage()
         let poster = RecordingPoster()
         let source = ScriptedViewerSource(preview: Self.image(side: 40))
         let sequence = try Self.sequence([.image, .image, .image], index: 1, size: CGSize(width: 4000, height: 3000))
 
-        // Act
         let viewer = try #require(MediaViewer.show(sequence, in: stage.window, source: source, poster: poster, screenReader: RunningScreenReader()))
         viewer.view.layoutSubtreeIfNeeded()
         let movedTo = poster.screenReaderMoves.map { $0 as? NSView }
@@ -695,7 +629,6 @@ struct InWindowMediaViewerTests {
         unheard.perform(.next)
         unheard.close()
 
-        // Assert
         #expect(fitted == [L10n.mediaViewerZoomIn(), L10n.mediaViewerActualSize(), L10n.mediaViewerRotate(),
                            L10n.mediaViewerPrevious(), L10n.mediaViewerNext()])
         #expect(zoomed == [L10n.mediaViewerZoomIn(), L10n.mediaViewerZoomOut(), L10n.mediaViewerActualSize(), L10n.mediaViewerZoomToFit(),
@@ -721,7 +654,6 @@ struct InWindowMediaViewerTests {
 
     /// A More action cannot target a neighbour reached when the original was deleted.
     @Test func anOpenMoreMenuKeepsItsOriginalItem() async throws {
-        // Arrange
         let stage = try Stage()
         let source = ScriptedViewerSource(preview: Self.image(side: 40))
         let viewer = try #require(MediaViewer.show(try Self.sequence([.image, .image]), in: stage.window, source: source))
@@ -735,7 +667,6 @@ struct InWindowMediaViewerTests {
         let selector = try #require(save.action)
         let target = try #require(save.target)
 
-        // Act
         NSApp.sendAction(selector, to: target, from: save)
         viewer.remove(original)
         await source.asked.until(2)
@@ -746,14 +677,12 @@ struct InWindowMediaViewerTests {
         let actions = source.actions
         viewer.close()
 
-        // Assert
         #expect(neighbour != original)
         #expect(actions == [.save])
     }
 
     /// Removing a neighbour updates the arrow and count without opening the current file again.
     @Test func removingANeighbourUpdatesThePageControls() async throws {
-        // Arrange
         let stage = try Stage()
         let source = ScriptedViewerSource(preview: Self.image(side: 40))
         let sequence = try Self.sequence([.image, .image], index: 1)
@@ -761,7 +690,6 @@ struct InWindowMediaViewerTests {
         let other = try #require(sequence.items.first)
         await source.asked.until(1)
 
-        // Act
         viewer.remove(other.id)
         let hidden = viewer.view.previousButton.isHidden
         let count = viewer.sequence.items.count
@@ -769,7 +697,6 @@ struct InWindowMediaViewerTests {
         source.answer(.failure(.interrupted))
         viewer.close()
 
-        // Assert
         #expect(hidden)
         #expect(count == 1)
         #expect(shown == sequence.current.id)
@@ -782,12 +709,10 @@ struct InWindowMediaViewerTests {
     /// Reduce Motion nothing fades (C71, the lead, 2026-11-17). The fades are recorded, not read back from Core
     /// Animation, which finishes an animation of a window that never shows at the next commit.
     @Test func theViewerFadesUnlessReduceMotion() async throws {
-        // Arrange
         let stage = try Stage()
         let content = try #require(stage.window.contentView)
         var seen: [Bool: [String]] = [:]
 
-        // Act
         for reduced in [false, true] {
             let source = ScriptedViewerSource(preview: InWindowMediaViewerTests.image(side: 40))
             source.reducesMotion = reduced
@@ -806,7 +731,6 @@ struct InWindowMediaViewerTests {
             seen[reduced] = fader.faded.map { names[$0] ?? "another view" }
         }
 
-        // Assert
         #expect(seen[false] == ["viewer", "picture", "viewer"], "open, the original, the page, and no fade on the close: \(String(describing: seen[false]))")
         #expect(seen[true] == [], "under Reduce Motion: \(String(describing: seen[true]))")
     }
@@ -814,17 +738,14 @@ struct InWindowMediaViewerTests {
     /// Closing puts the conversation back in one frame: no fade of the window's content, so no pale wash over it
     /// (DECISIONS.md, Motion), and nothing of the viewer is left behind.
     @Test func closingTheViewerFadesNothing() throws {
-        // Arrange
         let stage = try Stage()
         let source = ScriptedViewerSource(preview: Self.image(side: 40))
         let fader = RecordingFader()
         let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source, fader: fader))
         let openingFades = fader.faded
 
-        // Act
         viewer.close()
 
-        // Assert
         #expect(fader.faded == openingFades)
         #expect(!viewer.isShown)
         #expect(stage.window.contentView.map { !viewer.view.isDescendant(of: $0) } == true)
@@ -833,19 +754,16 @@ struct InWindowMediaViewerTests {
 
     /// The viewer's fade is a `quick` crossfade of the view's layer, keyed so a later fade replaces it.
     @Test func theFadeIsAQuickCrossfadeOfTheLayer() {
-        // Arrange
         let view = NSView(frame: CGRect(x: 0, y: 0, width: 40, height: 40))
         let layer = FadeRecordingLayer()
         view.layer = layer
         view.wantsLayer = true
         let bare = NSView(frame: CGRect(x: 0, y: 0, width: 40, height: 40))
 
-        // Act
         LayerFading().fade(view)
         LayerFading().fade(bare)
         let fade = layer.transition
 
-        // Assert
         #expect(layer.animationKey == MediaViewer.fadeKey)
         #expect(fade?.type == .fade)
         #expect(fade?.subtype == nil)
@@ -859,14 +777,12 @@ struct InWindowMediaViewerTests {
     /// value) with a 1 pt `hairline` edge, at the frame its glass had; with it off, each is glass again and nothing is
     /// filled. Every glass button and glass capsule under the viewer is read, so a control added later is held too.
     @Test func reduceTransparencyMakesEveryGlassControlOpaque() async throws {
-        // Arrange
         let stage = try Stage()
         let source = ScriptedViewerSource(preview: nil)
         var forms: [Bool: [GlassForm]] = [:]
         var frames: [Bool: [CGRect]] = [:]
         var retryFills: [CGColor] = []
 
-        // Act
         let viewer = try #require(MediaViewer.show(try Self.sequence([.image, .image, .image], index: 1), in: stage.window, source: source))
         for reduced in [true, false] {
             source.reducesTransparency = reduced
@@ -878,7 +794,6 @@ struct InWindowMediaViewerTests {
         }
         viewer.close()
 
-        // Assert
         let opaque = FabricColor.resolved(.floatingPillOpaque, in: .dark).color.cgColor
         let reducedForms = try #require(forms[true])
         #expect(retryFills == [opaque, opaque], "Recovery stays legible over any image")
@@ -898,13 +813,11 @@ struct InWindowMediaViewerTests {
     /// Under Increase Contrast the opaque shapes keep their fill and take `hairline`'s stronger high-contrast edge; with
     /// Increase Contrast alone the controls stay the system's glass.
     @Test func increaseContrastGivesTheOpaqueShapesTheirStrongerEdge() async throws {
-        // Arrange
         let stage = try Stage()
         let source = ScriptedViewerSource(preview: nil)
         var edges: [String: [CGColor?]] = [:]
         var glass: [Bool] = []
 
-        // Act
         let viewer = try #require(MediaViewer.show(try Self.sequence([.image, .image, .image], index: 1), in: stage.window, source: source))
         for (name, transparency, contrast, move) in [("standard", true, false, MediaViewerCommand.next), ("increased", true, true, .previous), ("glass", false, true, .next)] {
             source.reducesTransparency = transparency
@@ -919,7 +832,6 @@ struct InWindowMediaViewerTests {
         }
         viewer.close()
 
-        // Assert
         let standard = FabricColor.resolved(.hairline, in: .dark).color.cgColor
         let increased = FabricColor.resolved(.hairline, in: .highContrastDark).color.cgColor
         #expect(standard != increased)

@@ -28,13 +28,11 @@ struct CallWindowSizeTests {
     /// splits (Slack's current mini window, `huddles/031`), and back; a voice call opens the small window. The size button draws Slack's landscape size glyph, its ink 20 pt wide centred 32 pt from the large
     /// window's trailing edge (`huddles/013`) and 17 pt wide centred 31 pt in from the small window's and 13.75 pt down from its top (`huddles/037`).
     @Test func sizeButtonSwitchesBetweenTheLargeAndTheSmallWindow() throws {
-        // Arrange
         let video = makeWindow(.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true)))
         let voice = makeWindow(.test(.connected(.good), media: .voice, streams: CallMediaFacts(negotiated: Self.offered)))
         let controller = video.callViewController
         let content = { (window: CallWindowController) in window.window?.contentView?.frame.size }
 
-        // Act
         let large = (size: controller.windowSize, frame: content(video), widths: controller.drawnRow.map(\.frame.width))
         let largeGlyph = (ink: GlyphInk.size(of: controller.sizeButton.image), centre: 960 - controller.sizeButton.frame.midX)
         controller.sizeButton.performClick(nil)
@@ -47,7 +45,6 @@ struct CallWindowSizeTests {
         controller.sizeButton.performClick(nil)
         let back = (size: controller.windowSize, frame: content(video))
 
-        // Assert
         #expect(large.size == .large && large.frame == CallWindowLayout.videoSize)
         #expect(large.widths.prefix(4) == [77, 77, 47, 47])
         #expect(small.size == .small && small.frame == CallWindowLayout.audioSize)
@@ -65,12 +62,10 @@ struct CallWindowSizeTests {
     /// would resize nothing. Zooming it shows the large window, as the size button does, which resizes from 480 x 300 up
     /// with no largest size; the size button's small window again has the green zoom button and no resize edge.
     @Test func smallWindowKeepsSlacksGreenZoomButtonAndNoResizeEdge() throws {
-        // Arrange
         let voice = makeWindow(.test(.connected(.good), media: .voice, streams: CallMediaFacts(negotiated: Self.offered)))
         let panel = try #require(voice.window)
         let controller = voice.callViewController
 
-        // Act
         let small = (
             resizable: panel.styleMask.contains(.resizable), zoom: panel.standardWindowButton(.zoomButton)?.isEnabled, minimum: panel.contentMinSize,
             maximum: panel.contentMaxSize, edges: try panel.resizeDirections()
@@ -80,7 +75,6 @@ struct CallWindowSizeTests {
         controller.sizeButton.performClick(nil)
         let back = (size: controller.windowSize, zoom: panel.standardWindowButton(.zoomButton)?.isEnabled, edges: try panel.resizeDirections())
 
-        // Assert
         #expect(small.resizable && small.zoom == true)
         #expect(small.minimum == CallWindowLayout.audioSize && small.maximum == CallWindowLayout.audioSize)
         #expect(small.edges.allSatisfy { $0 == NSWindow.noResizeDirection }, "\(small.edges)")
@@ -92,18 +86,15 @@ struct CallWindowSizeTests {
     /// While the large window's controls are hidden its bands go with them and the stage fills the window, as Slack never
     /// draws an empty band; a failure text brings the title back for its 3 s.
     @Test func hiddenControlsLeaveTheStageFillingTheWindow() throws {
-        // Arrange
         let window = makeWindow(.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true, remoteCamera: true)))
         let controller = window.callViewController
         let shownBands = controller.drawnBands
 
-        // Act
         controller.setControlsShown(false)
         let hidden = (bands: controller.drawnBands, row: controller.drawnRow, title: controller.titleShown)
         controller.showFailure("Couldn't share your screen")
         let failing = controller.titleShown
 
-        // Assert
         #expect(shownBands.title.height == 36 && shownBands.controls.height == 60)
         #expect(shownBands.stage == CGRect(x: 0, y: 60, width: 960, height: 504))
         #expect(hidden.bands.title == .zero && hidden.bands.controls == .zero)
@@ -118,11 +109,9 @@ struct CallWindowSizeTests {
     /// its bottom trailing corner rounded, radius 4, holding a paper plane whose ink is about 15 pt, over a black veil of at
     /// least half opacity covering the tile; this side's tile, and the peer's once the call connects, have neither.
     @Test func tilesStandSideBySideAsSlacksDo() throws {
-        // Arrange
         let video = makeWindow(.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true, remoteCamera: true)))
         let calling = makeWindow(.test(.calling, media: .voice, streams: CallMediaFacts.none))
 
-        // Act
         let roles = video.callViewController.shownParticipants
         let frames = roles.compactMap { video.callViewController.tile($0)?.frame }
         let pills = roles.compactMap { video.callViewController.tile($0)?.pillWords.stringValue }
@@ -138,7 +127,6 @@ struct CallWindowSizeTests {
             tile.map { $0.badge.isHidden && $0.invitedDim.isHidden }
         }
 
-        // Assert
         #expect(roles == [.me, .peer])
         #expect(frames.count == 2 && frames[0].size == frames[1].size && frames[0].width == frames[0].height)
         #expect(frames.count == 2 && frames[1].minX - frames[0].maxX == 18)
@@ -162,7 +150,6 @@ struct CallWindowSizeTests {
     /// 12 pt inside its edges, so it belongs to that tile and never lies across the gap onto the user's own tile: held
     /// here ("On hold") and held by the peer ("… put the call on hold", wrapping onto a second line inside the tile).
     @Test func heldLabelSitsOnThePeersTile() throws {
-        // Arrange
         let streams = CallMediaFacts(negotiated: Self.offered, cameraTrack: true, remoteCamera: true)
         var here = streams
         here.hold = .local
@@ -170,7 +157,6 @@ struct CallWindowSizeTests {
         peer.hold = .remote
         let windows = [makeWindow(.test(.connected(.good), streams: here)), makeWindow(.test(.connected(.good), streams: peer))]
 
-        // Act
         let readings = windows.map { window in
             let controller = window.callViewController
             controller.view.layoutSubtreeIfNeeded()
@@ -179,7 +165,6 @@ struct CallWindowSizeTests {
             )
         }
 
-        // Assert
         #expect(readings.map(\.text) == ["On hold", "\u{2068}@alice:example.org\u{2069} put the call on hold"])
         for reading in readings {
             #expect(reading.held.height > 0, "\(reading.held)")
@@ -192,21 +177,18 @@ struct CallWindowSizeTests {
     /// Each failure text is announced exactly once, however often the window redraws while it shows: one failure, a
     /// new content and the controls hiding, then a second failure.
     @Test func failureTextIsAnnouncedOnce() throws {
-        // Arrange
         let poster = RecordingPoster()
         let facts = CallFacts.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true))
         let window = makeWindow(facts, poster: poster)
         let controller = window.callViewController
         controller.loadViewIfNeeded()
 
-        // Act
         controller.showFailure("Couldn't share your screen")
         controller.apply(CallWindowContent(facts, connectedFor: .seconds(5)))
         controller.setControlsShown(false)
         let afterOne = poster.announcements
         controller.showFailure("Couldn't share your screen")
 
-        // Assert
         #expect(afterOne == ["Couldn't share your screen"])
         #expect(poster.announcements == ["Couldn't share your screen", "Couldn't share your screen"])
     }

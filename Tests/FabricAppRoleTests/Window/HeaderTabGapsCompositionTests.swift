@@ -31,21 +31,18 @@ struct HeaderTabGapsCompositionTests {
     /// Each case's tab row has four tabs and equal gaps between them.
     @Test(arguments: Case.allCases)
     func tabGapsAreEven(_ shown: Case) async throws {
-        // Arrange
         let pinned = shown == .noPin ? [] : [PinsTabCompositionTests.pins(#"["$a:fabric.test"]"#)]
         let open = try await PinsTabCompositionTests.launch(state: [PinsTabCompositionTests.moderator] + pinned)
         let window = try #require(open.window.window)
         let header = open.window.header
         await open.scene.settle { open.window.header.shows(.files) && (shown == .noPin || header.pinCount == 1) }
 
-        // Act
         window.setContentSize(shown == .smallest ? ShellWindow.minimumSize : NSSize(width: 1200, height: 800))
         window.contentView?.layoutSubtreeIfNeeded()
         let gaps = Self.gaps(in: header)
         let count = header.pinCount
         await open.close()
 
-        // Assert
         #expect(gaps.count == 3, "\(gaps)")
         #expect((gaps.max() ?? 0) - (gaps.min() ?? 0) <= 1, "\(shown): gaps \(gaps), pin count \(String(describing: count))")
         #expect(shown == .noPin ? (count ?? 0) == 0 : count == 1)

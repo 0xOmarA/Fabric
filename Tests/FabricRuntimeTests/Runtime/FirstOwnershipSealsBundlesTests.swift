@@ -15,7 +15,6 @@ struct FirstOwnershipSealsBundlesTests {
     /// A clear bundle file planted as an earlier build left it is sealed by the first ownership, and nothing else of the
     /// row changes.
     @Test func theFirstOwnershipSealsAClearBundleFile() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .app, time: time.timeSource)
         let account = try await unit.signIn()
@@ -36,7 +35,6 @@ struct FirstOwnershipSealsBundlesTests {
         let keySQL = "SELECT instr(file, x'\(HistoryBundleSealingTests.keyHex)') FROM pending_bundle"
         let clearBefore = try RawFile.integer(keySQL, on: path)
 
-        // Act
         let runtime = try unit.processRuntime()
         let recorder = OwnershipRecorder(runtime.coordinator, account: account.key)
         let running = time.activity.root("test.runtime") { await runtime.run() }
@@ -44,7 +42,6 @@ struct FirstOwnershipSealsBundlesTests {
         await runtime.quit(.terminating)
         await running.value
 
-        // Assert
         #expect(clearBefore > 0)
         #expect(try RawFile.integer(keySQL, on: path) == 0)
         #expect(try RawFile.integer("SELECT file_form FROM pending_bundle", on: path) == 2)

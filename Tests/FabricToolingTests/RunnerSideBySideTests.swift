@@ -15,7 +15,6 @@ struct RunnerSideBySideTests {
     /// lists each suite's calls in the order of `all`; each suite prints its timing line, with the wall seconds the
     /// runner's clock gives.
     @Test func allRunsItsSuitesSideBySideAndKeepsEachSuitesCalls() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let bin = try UnitBundles.make(in: repository, named: SideBySide.bundles)
         let meeting = try await SideBySide.fifo(in: repository)
@@ -24,13 +23,11 @@ struct RunnerSideBySideTests {
             "FAKE_HELPER_SIGNALS_FabricSystemTests": meeting, "FAKE_HELPER_AWAITS_FabricUITests": meeting,
         ]) { _, new in new }.merging(clock) { _, new in new }
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["all"], environment: environment)
         let run = try UnitBundles.runFolder(of: repository)
         let labels = try repository.lines(of: URL(filePath: "\(run)/streams.tsv")).map { $0.components(separatedBy: "\t")[0] }
         let replay = PlaceReplay(standardError: result.standardError, label: "all", width: 7)
 
-        // Assert
         #expect(result.status == 0, "\(result.standardError)")
         #expect(result.standardError.contains("test.sh: all: 7 suites, at most 7 at a time"))
         #expect(try repository.lines(of: repository.swiftLog).filter { $0.hasPrefix("test ") }.isEmpty)
@@ -50,17 +47,14 @@ struct RunnerSideBySideTests {
 
     /// A suite that fails fails the side-by-side run and is named, while the other suites still run to their end.
     @Test func aFailedSuiteFailsTheSideBySideRunAndIsNamed() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let bin = try UnitBundles.make(in: repository, named: SideBySide.bundles)
         let environment = UnitBundles.environment(of: repository, bin: bin, width: 2)
             .merging(["FAKE_HELPER_STATUS_FabricSystemTests": "1"]) { _, new in new }
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["all"], environment: environment)
         let launched = try repository.lines(of: repository.helperLog).compactMap { $0.components(separatedBy: "\t").first }
 
-        // Assert
         #expect(result.status == 1)
         #expect(result.standardError.contains("test.sh: suite system failed\n"))
         #expect(!result.standardError.contains("test.sh: suite ui failed"))
@@ -70,17 +64,14 @@ struct RunnerSideBySideTests {
     /// With FABRIC_SUITE_WIDTH=1 the suites run one after another, in the order of `all`: every launch of a suite comes
     /// after every launch of the suite before it.
     @Test func suiteWidthOneRunsTheSuitesOneAfterAnother() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let bin = try UnitBundles.make(in: repository, named: SideBySide.bundles)
         let environment = UnitBundles.environment(of: repository, bin: bin, width: 2)
             .merging(["FABRIC_SUITE_WIDTH": "1"]) { _, new in new }
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["all"], environment: environment)
         let launched = try repository.lines(of: repository.helperLog).compactMap { $0.components(separatedBy: "\t").first }
 
-        // Assert
         #expect(result.status == 0, "\(result.standardError)")
         #expect(!result.standardError.contains("test.sh: all: "))
         let order = ["FabricIntegrationTests", "FabricInteropTests", "FabricSystemTests", "FabricUITests"]

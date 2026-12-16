@@ -15,7 +15,6 @@ struct DevicePreferenceMigrationTests {
     /// A version 1 registry holding background delivery `off` opens through `DevicePreferences`: the agent access
     /// preference reads `on` (no row), a write of `off` reads back, and the background-delivery row is unchanged.
     @Test func versionOneRegistryGainsTheAgentAccessPreference() async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "registry-v1"))
         let old = try await SharedDatabase.open(
             paths.registry, kind: .registry, modules: try SchemaModuleSet([RegistryModule.self, AccountLockModule.self, DevicePreferenceVersionOne.self]),
@@ -23,14 +22,12 @@ struct DevicePreferenceMigrationTests {
         ).database
         try await old.write { txn throws(StoreFailure) in try txn.execute(PreferenceStatement.upsert, BackgroundDeliveryPreference.off.rawValue) }
 
-        // Act
         let preferences = try await DevicePreferences.open(paths, profile: .host, signals: RecordedSignals())
         let before = try await preferences.agentAccess()
         try await preferences.setAgentAccess(.off)
         let after = try await preferences.agentAccess()
         let delivery = try await preferences.backgroundDelivery()
 
-        // Assert
         #expect(before == .known(.on))
         #expect(after == .known(.off))
         #expect(delivery == .known(.off))

@@ -24,18 +24,15 @@ struct PartedMemberReadTests {
     /// Between the parts no whole member read is planned (`MemberFetchPlan.planned`, which `sync.loadMembers` and
     /// `sync.resolveSenders` plan with, finds none); once the response is applied, one is planned at `s3`.
     @Test func noWholeMemberReadIsPlannedWhileTheRoomsDeltaIsAppliedInParts() async throws {
-        // Arrange
         let script = PartedDeltaScript()
         let local = try await LocalEngine.make()
         script.install(on: local.server)
         try await local.apply(through: "s2", budget: script.budget)
         local.server.answer(since: "s2", with: .body(Self.delta(script)))
 
-        // Act
         let between = try await Self.pausedAfterFirstPart(local, script: script) { try await Self.plannedRead(script, local) }
         let after = try await Self.plannedRead(script, local)
 
-        // Assert
         #expect(between == .none)
         #expect(after == .planned(at: "s3"))
     }
@@ -44,7 +41,6 @@ struct PartedMemberReadTests {
     /// joined, after the final part: the final part restored the complete list at its own commit, after the plan, so the
     /// answer is refused, member 3 stays gone and 17 members are joined.
     @Test func anAnswerPlannedBeforeTheFinalPartIsRefusedAfterIt() async throws {
-        // Arrange
         let script = PartedDeltaScript()
         let local = try await LocalEngine.make()
         script.install(on: local.server)
@@ -52,12 +48,10 @@ struct PartedMemberReadTests {
         local.server.answer(since: "s2", with: .body(Self.delta(script)))
         let fetch = try await Self.pausedAfterFirstPart(local, script: script) { try await Self.plan(script, local) }
 
-        // Act
         try await Self.answer(fetch, script: script, local)
         let coverage = try await script.coverage(local)
         let joined = try await Self.joinedMembers(script, local)
 
-        // Assert
         #expect(coverage == "2|2")
         #expect(joined == 17)
     }

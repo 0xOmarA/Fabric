@@ -13,7 +13,6 @@ struct SilentPostingTests {
     /// presented, while a standard owner shows it; when a standard owner takes the silent one's store over (delivery
     /// turned on), only a later message is presented, never the one the silent owner placed.
     @Test func silentProfilePostsNothingAndAdvancesTheHorizon() async throws {
-        // Arrange
         let alice = try UserId("@alice:example.org")
         let room = try RoomId("!dm:example.org")
         let silent = try await LedgerFixture.make(posting: .silent)
@@ -22,7 +21,6 @@ struct SilentPostingTests {
             try await fixture.createRoom(room, members: [alice])
         }
 
-        // Act
         for fixture in [silent, standard] {
             try await fixture.sync(room, [.text("$live", from: alice, "hello", age: 1_000)], origin: LedgerOrigins.live())
         }
@@ -34,7 +32,6 @@ struct SilentPostingTests {
         let resumedPresented = try await resumed.presented().count
         let resumedLive = try await resumed.candidate(room, try EventId("$live"))
 
-        // Assert
         #expect(silentCandidate?.state == .suppressed(.deviceDeliveryOff))
         #expect(silentPresented.isEmpty)
         #expect(standardCandidate?.state == .shown(.individual))

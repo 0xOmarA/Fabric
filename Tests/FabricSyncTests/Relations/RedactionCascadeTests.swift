@@ -16,7 +16,6 @@ struct RedactionCascadeTests {
     /// `/context` island of a permalink) is committed in its redacted form with `redacted_by` naming the
     /// earlier redaction, and the relations rows stay equal to a rebuild.
     @Test func targetMergedThroughTimelineAfterItsRedactionIsStoredRedacted() async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         let room = RoomID.make("late-target")
         let rules = fixture.rules
@@ -33,7 +32,6 @@ struct RedactionCascadeTests {
             return try RedactionCascade(eraser: NoStoredPayloads()).settle(stored: [redaction.id], room: room, rules: rules, in: &txn)
         }
 
-        // Act
         let settlement = try await SchemaFixture.write(fixture.writer) { txn throws(StoreFailure) in
             let outcome = try TimelineMerge.apply(contextBatch, at: .island(focus: target.id), evidence: .none, in: &txn)
             let settled = try RedactionCascade(eraser: NoStoredPayloads()).settle(stored: [target.id], room: room, rules: rules, in: &txn)
@@ -44,7 +42,6 @@ struct RedactionCascadeTests {
         }
         let audit = try await fixture.audit([room])
 
-        // Assert
         guard case .applied(let report) = settlement.outcome else {
             Issue.record("expected the island merged, got \(settlement.outcome)")
             return
@@ -59,7 +56,6 @@ struct RedactionCascadeTests {
     /// Redacting the current `m.room.encryption` of an encrypted room through an `m.room.redaction` keeps the
     /// room encrypted with its settings and records the downgrade in the redaction's commit (C90, C62).
     @Test func redactingEncryptionEventKeepsRoomEncryptedWithDowngrade() async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         let room = RoomID.make("encrypted")
         let encryption = try CascadeBatch.encryptionEvent(in: room)
@@ -73,7 +69,6 @@ struct RedactionCascadeTests {
         }
         let before = try await fixture.read { snapshot throws(StoreFailure) in try facts.encryption(of: room, in: snapshot) }
 
-        // Act
         try await fixture.store([.redaction("redact-encryption", of: "encryption")], in: room)
         let after = try await fixture.read { snapshot throws(StoreFailure) in try facts.encryption(of: room, in: snapshot) }
         let encryptionNid = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.lookup(EventID.make("encryption")) }
@@ -81,7 +76,6 @@ struct RedactionCascadeTests {
             try snapshot.query(StoredEventProbe.byID, EventID.make("encryption").rawValue).first
         }
 
-        // Assert
         guard case .interned(let reference) = encryptionNid else {
             Issue.record("expected the encryption event interned")
             return
@@ -96,7 +90,6 @@ struct RedactionCascadeTests {
     /// An `m.room.encryption` that the state writer stores after its redaction was committed is redacted by
     /// `settle` in the same transaction, so the room is encrypted with the downgrade recorded at once.
     @Test func encryptionEventStoredAfterItsRedactionDowngradesInTheSameCommit() async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         let room = RoomID.make("late-encryption")
         let rules = fixture.rules
@@ -106,7 +99,6 @@ struct RedactionCascadeTests {
         let facts = RoomFacts(account: RelationsFixture.alice)
         try await fixture.store([.redaction("redact-encryption", of: "encryption")], in: room)
 
-        // Act
         let settlement = try await SchemaFixture.write(fixture.writer) { txn throws(StoreFailure) in
             _ = try txn.isolated(.room(room)) { txn throws(StoreFailure) in
                 try ingest.apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
@@ -117,7 +109,6 @@ struct RedactionCascadeTests {
         let after = try await fixture.read { snapshot throws(StoreFailure) in try facts.encryption(of: room, in: snapshot) }
         let encryptionNid = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.lookup(EventID.make("encryption")) }
 
-        // Assert
         guard case .interned(let reference) = encryptionNid else {
             Issue.record("expected the encryption event interned")
             return

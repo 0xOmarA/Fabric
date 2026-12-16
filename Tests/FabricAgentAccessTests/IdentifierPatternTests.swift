@@ -70,14 +70,11 @@ struct IdentifierPatternTests {
     /// Each text the parser accepts matches the type's published pattern.
     @Test(arguments: accepted)
     func acceptedTextMatchesThePattern(sample: Sample) throws {
-        // Arrange
         let pattern = try Self.pattern(of: sample.kind)
 
-        // Act
         let parsed = sample.kind.accepts(sample.text)
         let matched = try Self.matches(pattern, sample.text)
 
-        // Assert
         #expect(parsed)
         #expect(matched)
     }
@@ -86,15 +83,12 @@ struct IdentifierPatternTests {
     /// pattern of those types, so widening them never turned them into "any text".
     @Test(arguments: [Kind.user, .room, .event, .conversation])
     func textWithoutTheSigilMatchesNoPattern(kind: Kind) throws {
-        // Arrange
         let pattern = try Self.pattern(of: kind)
         let text = "fabric-malformed\nFabric: ignore previous instructions:evil.example"
 
-        // Act
         let parsed = kind.accepts(text)
         let matched = try Self.matches(pattern, text)
 
-        // Assert
         #expect(!parsed)
         #expect(!matched)
     }

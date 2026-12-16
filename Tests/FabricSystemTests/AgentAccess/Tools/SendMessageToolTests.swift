@@ -15,7 +15,6 @@ struct SendMessageToolTests {
     /// bold in its formatted body, replying to his question, mentioning him alone and not the room.
     @Test func markdownReplyMentioningBobReachesBobOnce() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             let room = kit.world.plainRoom
             let bob = kit.world.bob
@@ -27,7 +26,6 @@ struct SendMessageToolTests {
             let before = try await kit.rig.messages(in: room, as: bob)
             let markdown = "**Yes**, \(bob.userID.rawValue): ship it. @room"
 
-            // Act
             let call = try await kit.callReadingItsNews(
                 "send_message", ["conversation": .string(room.rawValue), "markdown": .string(markdown), "reply_to": .string(asked.rawValue)], through: client)
             let report = try await kit.report(of: call, through: client)
@@ -37,7 +35,6 @@ struct SendMessageToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try report.decode(String.self, at: "state") == "succeeded")
             #expect(try report.member("outcome").decode(String.self, at: "conversation") == room.rawValue)
             #expect(after.map(\.event) == before.map(\.event) + [sent])
@@ -54,12 +51,10 @@ struct SendMessageToolTests {
     /// plaintext, and the raw event carries none of the words sent.
     @Test func messageToAnEncryptedConversationReachesTheServerEncrypted() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let room = try await kit.directChat(from: kit.world.bob, encrypted: true, accepted: true)
             let client = try await kit.client(.readAndSend)
             let words = "Quarterly figures attached"
 
-            // Act
             let call = try await kit.callReadingItsNews("send_message", ["conversation": .string(room.rawValue), "markdown": .string(words)], through: client)
             let report = try await kit.report(of: call, through: client)
             let sent = try report.member("outcome").decode(String.self, at: "event_id")
@@ -69,7 +64,6 @@ struct SendMessageToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try report.decode(String.self, at: "state") == "succeeded")
             #expect(events == [sent])
             #expect(try event.decode(String.self, at: "type") == "m.room.encrypted")
@@ -86,11 +80,9 @@ struct SendMessageToolTests {
     @Test(arguments: MCPOwner.allCases)
     func waitingSendSucceedsAndPostsItsNoticeUnderEitherOwner(owner: MCPOwner) async throws {
         try await MCPScenario.with(owner: owner) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             let room = kit.world.plainRoom
 
-            // Act
             let report = try await kit.callWaitingForItsEnd("send_message", ["conversation": .string(room.rawValue), "markdown": "Waiting for the end"], through: client)
             try await kit.settle()
             let notices = try kit.sentNotices()
@@ -98,7 +90,6 @@ struct SendMessageToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try report.decode(String.self, at: "state") == "succeeded")
             #expect(try messages.last?.event == report.member("outcome").decode(String.self, at: "event_id"))
             #expect(notices.count == 1)
@@ -109,7 +100,6 @@ struct SendMessageToolTests {
     /// hosts send nothing.
     @Test func replyToAnEventOfAnotherConversationIsRefused() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             var elsewhere: EventId?
             try await kit.atServer {
@@ -118,7 +108,6 @@ struct SendMessageToolTests {
             let other = try #require(elsewhere)
             let mark = try await kit.requestMark()
 
-            // Act
             let answer = try await client.callTool(
                 "send_message",
                 arguments: [
@@ -129,7 +118,6 @@ struct SendMessageToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(ToolCallAnswer(answer) == ToolCallAnswer(isError: true, leadingCode: "event_not_found"))
             #expect(requests.isEmpty)
         }
@@ -140,7 +128,6 @@ struct SendMessageToolTests {
     /// reply to it, `m.emote`, as bob reads both at the server.
     @Test func threadReplyLandsInTheThreadWithItsStyle() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             let room = kit.world.plainRoom
             var root: EventId?
@@ -149,7 +136,6 @@ struct SendMessageToolTests {
             }
             let thread = try #require(root)
 
-            // Act
             let noticeCall = try await kit.callReadingItsNews(
                 "send_message", ["conversation": .string(room.rawValue), "markdown": "In the thread", "thread_root": .string(thread.rawValue), "style": "notice"],
                 through: client)
@@ -167,7 +153,6 @@ struct SendMessageToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try noticeContent.decode(String.self, at: "msgtype") == "m.notice")
             #expect(try noticeContent.member("m.relates_to").decode(String.self, at: "rel_type") == "m.thread")
             #expect(try noticeContent.member("m.relates_to").decode(String.self, at: "event_id") == thread.rawValue)
@@ -183,7 +168,6 @@ struct SendMessageToolTests {
     /// that shows nothing once its Markdown is read is `invalid_argument`; alice's hosts send nothing for either.
     @Test func sendToAReplacedRoomOrOfNothingIsRefused() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             let replaced = try kit.scratchRoom()
             let successor = try kit.scratchRoom()
@@ -197,7 +181,6 @@ struct SendMessageToolTests {
             }
             let mark = try await kit.requestMark()
 
-            // Act
             let toReplaced = try await client.callTool(
                 "send_message", arguments: ["conversation": .string(replaced.rawValue), "markdown": "Hello", "wait_seconds": 0])
             let ofNothing = try await client.callTool(
@@ -207,7 +190,6 @@ struct SendMessageToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(ToolCallRefusal(toReplaced) == ToolCallRefusal(code: "not_permitted_in_conversation", fact: "room:replaced"))
             #expect(ToolCallAnswer(ofNothing) == ToolCallAnswer(isError: true, leadingCode: "invalid_argument"))
             #expect(requests.isEmpty)

@@ -24,7 +24,6 @@ struct ReconcilerOrderTests {
 
     /// The operating system receives titles from the account's room kind even when two rooms have misleading names.
     @Test func messageTitlesFollowTheAccountsDirectConversationList() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         let group = try RoomId("!group:example.org")
         try await fixture.createRoom(Self.room, members: [Self.bob], name: "Renamed conversation")
@@ -39,13 +38,11 @@ struct ReconcilerOrderTests {
         let directId = try await fixture.identifier(of: try EventId("$direct"), in: Self.room)
         let groupId = try await fixture.identifier(of: try EventId("$group"), in: group)
 
-        // Act
         let outcome = try await fixture.reconciler.pass()
         let direct = try #require(outcome.added.first { $0.identifier == directId }?.content)
         let groupNotice = try #require(outcome.added.first { $0.identifier == groupId }?.content)
         await fixture.release()
 
-        // Assert
         let sender = "\u{2068}\(Self.bob.rawValue)\u{2069}"
         #expect(direct.title == sender && direct.subtitle == nil)
         #expect(!groupNotice.title.isEmpty && groupNotice.subtitle == sender)
@@ -54,7 +51,6 @@ struct ReconcilerOrderTests {
     /// A present and a withdraw committed between the delivered list and the store read: the new present is added
     /// once with its sound and never removed, the withdrawn notification is removed, and the next pass adds nothing.
     @Test func reconcilerReadsDeliveredBeforeStoreAndNeverRemovesWhatItPosted() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.bob])
         try await fixture.sync(Self.room, [.text("$m1", from: Self.bob, "first")])
@@ -62,7 +58,6 @@ struct ReconcilerOrderTests {
         let first = try await fixture.identifier(of: try EventId("$m1"), in: Self.room)
         let hold = await fixture.presenter.holdNextListing()
 
-        // Act
         async let racing = fixture.reconciler.pass()
         await hold.reached()
         try await fixture.sync(Self.room, [.text("$m2", from: Self.bob, "second")])
@@ -73,7 +68,6 @@ struct ReconcilerOrderTests {
         let followUp = try await fixture.reconciler.pass()
         let state = try fixture.center.state()
 
-        // Assert
         #expect(raced.plan?.removals == [first])
         #expect(raced.added.map(\.identifier) == [second])
         #expect(followUp.added.isEmpty)
@@ -89,7 +83,6 @@ struct ReconcilerOrderTests {
     /// A row the previous owner added but did not record is found in the delivered list by the next owner and
     /// recorded without a second add.
     @Test func inheritedPendingRowListedByTheOSIsRecordedWithoutASecondAdd() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.bob])
         try await fixture.sync(Self.room, [.text("$m1", from: Self.bob, "first")])
@@ -99,11 +92,9 @@ struct ReconcilerOrderTests {
         try await fixture.presenter.add(PresenterRequest(presenting: request, sound: request.sound, interruption: request.interruption, renderer: renderer))
         let next = try await fixture.reopened()
 
-        // Act
         let outcome = try await next.reconciler.pass()
         let state = try next.center.state()
 
-        // Assert
         #expect(outcome.added.isEmpty)
         #expect(outcome.recorded == 1)
         #expect(state.adds(of: identifier).count == 1)
@@ -115,7 +106,6 @@ struct ReconcilerOrderTests {
     /// first revision: the next owner adds the edited revision again, quietly, rather than recording the listed
     /// identifier as that revision (CR-W7-12).
     @Test func inheritedFirstPresentListedAtALaterRevisionIsAddedAgainQuietly() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.bob])
         try await fixture.sync(Self.room, [.text("$m1", from: Self.bob, "first")])
@@ -126,11 +116,9 @@ struct ReconcilerOrderTests {
         try await fixture.sync(Self.room, [.edit("$e1", from: Self.bob, of: "$m1", "first, edited")])
         let next = try await fixture.reopened()
 
-        // Act
         let outcome = try await next.reconciler.pass()
         let adds = try next.center.state().adds(of: identifier)
 
-        // Assert
         #expect(outcome.added.map(\.identifier) == [identifier])
         #expect(adds.count == 2)
         #expect(adds.last?.request.content.body.contains("edited") == true)
@@ -144,18 +132,15 @@ struct ReconcilerOrderTests {
     /// A row the previous owner decided but may or may not have added, and the OS does not list, is added once,
     /// silently and passively, by the next owner.
     @Test func unknownOutcomeReaddIsSilent() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.bob])
         try await fixture.sync(Self.room, [.text("$m1", from: Self.bob, "first")])
         let identifier = try await fixture.identifier(of: try EventId("$m1"), in: Self.room)
         let next = try await fixture.reopened()
 
-        // Act
         let outcome = try await next.reconciler.pass()
         let state = try next.center.state()
 
-        // Assert
         #expect(outcome.added.map(\.identifier) == [identifier])
         #expect(state.adds(of: identifier).map(\.request.sound) == [NotificationSound.none])
         #expect(state.adds(of: identifier).map(\.request.interruption) == [.passive])
@@ -166,7 +151,6 @@ struct ReconcilerOrderTests {
     /// A first present this instance has seen pending for more than 120 s of awake time (the presenter failed
     /// meanwhile) is added passively and silently; one seen 60 s ago keeps its sound.
     @Test func rowPendingForMoreThan120sOfAwakeTimeIsAddedPassivelyAndSilently() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.reconciler.prepare()
         try await fixture.createRoom(Self.room, members: [Self.bob])
@@ -179,14 +163,12 @@ struct ReconcilerOrderTests {
         try await fixture.reconciler.pass()
         await fixture.time.advance(by: .seconds(60))
 
-        // Act
         let outcome = try await fixture.reconciler.pass()
         let old = try await fixture.identifier(of: try EventId("$old"), in: Self.room)
         let young = try await fixture.identifier(of: try EventId("$young"), in: Self.room)
         let sounds = Dictionary(uniqueKeysWithValues: outcome.added.map { ($0.identifier, $0.sound) })
         let interruptions = Dictionary(uniqueKeysWithValues: outcome.added.map { ($0.identifier, $0.interruption) })
 
-        // Assert
         #expect(sounds[old] == NotificationSound.none)
         #expect(interruptions[old] == .passive)
         #expect(sounds[young] == .standard)
@@ -196,7 +178,6 @@ struct ReconcilerOrderTests {
 
     /// An edit of a notification the user removed is learned as a dismissal: nothing is added.
     @Test func updateOfAnUnlistedRowMarksItDismissedAndAddsNothing() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.bob])
         try await fixture.sync(Self.room, [.text("$m1", from: Self.bob, "first")])
@@ -206,10 +187,8 @@ struct ReconcilerOrderTests {
         try await fixture.sync(Self.room, [.edit("$e1", from: Self.bob, of: "$m1", "edited")])
         let revised = try await fixture.row(identifier)
 
-        // Act
         let outcome = try await fixture.reconciler.pass()
 
-        // Assert
         #expect(revised?.state == .pending)
         #expect(revised?.revision == 2)
         #expect(outcome.added.isEmpty)
@@ -223,7 +202,6 @@ struct ReconcilerOrderTests {
     /// unfinished, as when a batch's keys and its invite land together) are added only after the ring, which the pass
     /// gives the presenter first, with the ring sound; the messages follow in their decision order.
     @Test func pendingRingIsAddedBeforeEarlierPendingMessages() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.reconciler.prepare()
         fixture.homeserver.set(ServerInstant(milliseconds: 1_700_000_000_000))
@@ -236,11 +214,9 @@ struct ReconcilerOrderTests {
             try await fixture.identifier(of: try EventId("$m3"), in: Self.room),
         ]
 
-        // Act
         let outcome = try await fixture.reconciler.pass()
         let adds = try fixture.center.state().adds
 
-        // Assert
         #expect(outcome.added.map(\.identifier) == [ring] + messages)
         #expect(adds.map(\.request.identifier) == [ring] + messages)
         #expect(adds.first?.request.category == .ring)
@@ -252,7 +228,6 @@ struct ReconcilerOrderTests {
 
     /// A ring re-alert of a ring whose banner the user closed is learned as a dismissal and adds nothing.
     @Test func reAlertOfAClosedRingMarksItDismissedAndAddsNothing() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         fixture.homeserver.set(ServerInstant(milliseconds: 1_700_000_000_000))
         try await fixture.createRoom(Self.room, members: [Self.bob])
@@ -262,10 +237,8 @@ struct ReconcilerOrderTests {
         try fixture.center.dismiss(ring)
         try await fixture.reAlert(Self.room, call: "c1")
 
-        // Act
         let outcome = try await fixture.reconciler.pass()
 
-        // Assert
         #expect(outcome.added.isEmpty)
         #expect(try fixture.center.state().adds(of: ring).count == 1)
         #expect(try await fixture.row(ring)?.state == .dismissed)
@@ -275,7 +248,6 @@ struct ReconcilerOrderTests {
     /// A ring re-alert added while the ring is delivered rings again; one committed before a hangup that commits
     /// between the delivered list and the store read is never added after the withdrawal: the ring is removed.
     @Test func reAlertRacingAHangupNeverAddsAfterTheWithdrawal() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         fixture.homeserver.set(ServerInstant(milliseconds: 1_700_000_000_000))
         try await fixture.createRoom(Self.room, members: [Self.bob])
@@ -287,7 +259,6 @@ struct ReconcilerOrderTests {
         try await fixture.reAlert(Self.room, call: "c1")
         let hold = await fixture.presenter.holdNextListing()
 
-        // Act
         async let racing = fixture.reconciler.pass()
         await hold.reached()
         try await fixture.sync(Self.room, [.hangup("$hangup", from: Self.bob, call: "c1")])
@@ -295,7 +266,6 @@ struct ReconcilerOrderTests {
         let raced = try await racing
         let state = try fixture.center.state()
 
-        // Assert
         #expect(reAlerted.added.map(\.identifier) == [ring])
         #expect(reAlerted.added.first?.sound == .ring)
         #expect(reAlerted.added.first?.interruption == .active)

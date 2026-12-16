@@ -42,7 +42,6 @@ struct AnimatedPictureServerTests {
 
     /// On a server before v1.11, a GIF within the automatic limit plays from its original, fetched once.
     @Test func beforeV111APictureThatMayMovePlaysFromItsOriginal() async throws {
-        // Arrange
         let rig = try ImageLoadingRig(named: "legacy-gif")
         await rig.repository.useEndpointGeneration(.legacy)
         let gif = AnimatedPictureTests.gif(frames: 3)
@@ -51,11 +50,9 @@ struct AnimatedPictureServerTests {
         let media = try Self.gifMessage(declaring: Int64(gif.count))
         let source = await rig.timelineSource()
 
-        // Act
         let shown = rig.show(media, in: source)
         await rig.time.settle()
 
-        // Assert
         guard case .animation(let animation)? = shown.last else {
             Issue.record("the tile ends as \(String(describing: shown.last))")
             try await rig.end()
@@ -69,7 +66,6 @@ struct AnimatedPictureServerTests {
     /// On a server before v1.11, a GIF above the automatic limit and not on this Mac is an ordinary still picture from the
     /// still thumbnail, with no play circle; its original is never fetched.
     @Test func beforeV111AnOriginalAboveTheLimitLeavesAStillPicture() async throws {
-        // Arrange
         let rig = try ImageLoadingRig(named: "legacy-gif-large")
         await rig.repository.useEndpointGeneration(.legacy)
         rig.transfers.answer(Self.legacyDownloadPath("dance"), .bytes(AnimatedPictureTests.gif(frames: 3)))
@@ -77,13 +73,11 @@ struct AnimatedPictureServerTests {
         let media = try Self.gifMessage(declaring: 8 << 20)
         let source = await rig.timelineSource()
 
-        // Act
         let shown = rig.show(media, in: source)
         await rig.time.settle()
         let box = MediaBoxView(frame: NSRect(x: 0, y: 0, width: 64, height: 48))
         box.show(box: nil, shown: MediaTileShown(shown.last ?? .waiting, preview: nil), name: "dance.gif")
 
-        // Assert
         guard case .picture? = shown.last else {
             Issue.record("the tile ends as \(String(describing: shown.last))")
             try await rig.end()
@@ -98,7 +92,6 @@ struct AnimatedPictureServerTests {
     /// On a server before v1.11, a GIF above the limit whose original the person already opened plays from the copy on this
     /// Mac, with no second download.
     @Test func beforeV111AnOriginalAlreadyOnThisMacPlays() async throws {
-        // Arrange
         let rig = try ImageLoadingRig(named: "legacy-gif-kept")
         await rig.repository.useEndpointGeneration(.legacy)
         rig.transfers.answer(Self.legacyDownloadPath("dance"), .bytes(AnimatedPictureTests.gif(frames: 3)))
@@ -111,11 +104,9 @@ struct AnimatedPictureServerTests {
         let opened = await opening.value
         let source = await rig.timelineSource()
 
-        // Act
         let shown = rig.show(media, in: source)
         await rig.time.settle()
 
-        // Assert
         #expect(opened)
         guard case .animation? = shown.last else {
             Issue.record("the tile ends as \(String(describing: shown.last))")
@@ -139,7 +130,6 @@ struct AnimatedPictureServerTests {
 
     /// On a server of v1.11 or later, a GIF moves from its animated thumbnail; its original is never fetched.
     @Test func fromV111APictureThatMayMovePlaysFromItsAnimatedThumbnail() async throws {
-        // Arrange
         let rig = try ImageLoadingRig(named: "modern-gif")
         await rig.repository.useEndpointGeneration(.authenticated)
         rig.transfers.answer(ImageLoadingRig.thumbnailPath("dance"), .bytes(AnimatedPictureTests.gif(frames: 3)))
@@ -147,11 +137,9 @@ struct AnimatedPictureServerTests {
         let media = try Self.gifMessage(declaring: 3_000)
         let source = await rig.timelineSource()
 
-        // Act
         let shown = rig.show(media, in: source)
         await rig.time.settle()
 
-        // Assert
         guard case .animation? = shown.last else {
             Issue.record("the tile ends as \(String(describing: shown.last))")
             try await rig.end()
@@ -163,7 +151,6 @@ struct AnimatedPictureServerTests {
 
     /// A still encrypted thumbnail is a poster while the independently encrypted GIF arrives and is verified.
     @Test func encryptedGIFUpgradesItsStillThumbnail() async throws {
-        // Arrange
         let rig = try ImageLoadingRig(named: "encrypted-gif")
         let gif = AnimatedPictureTests.gif(frames: 3)
         let original = try ImageLoadingRig.encrypted(gif, at: ImageLoadingRig.uri("dance"))
@@ -176,14 +163,12 @@ struct AnimatedPictureServerTests {
         let media = try ImageLoadingRig.item(MediaMessage(file: original.file, info: info), name: "dance.gif")
         let source = await rig.timelineSource()
 
-        // Act
         let shown = rig.show(media, in: source)
         await rig.time.settle()
         let last = shown.last
         let requests = rig.transfers.requests
         try await rig.end()
 
-        // Assert
         #expect(requests == [ImageLoadingRig.downloadPath("poster"), ImageLoadingRig.downloadPath("dance")])
         guard case .animation(let animation)? = last else {
             Issue.record("the GIF did not replace its thumbnail")
@@ -196,7 +181,6 @@ struct AnimatedPictureServerTests {
     /// still thumbnail next and its original again last; a still kind keeps the thumbnail first; from v1.11 the animated
     /// thumbnail comes first.
     @Test func theSourcesFollowTheServer() throws {
-        // Arrange
         let gif = try Self.gifMessage(declaring: 3_000)
         let jpeg = try ImageLoadingRig.item(
             MediaMessage(
@@ -217,12 +201,10 @@ struct AnimatedPictureServerTests {
             }
         }
 
-        // Act
         let legacyGIF = variants(gif, animated: false)
         let legacyJPEG = variants(jpeg, animated: false)
         let modernGIF = variants(gif, animated: true)
 
-        // Assert
         #expect(legacyGIF == ["original", "still thumbnail", "original"])
         #expect(legacyJPEG == ["still thumbnail", "original"])
         #expect(modernGIF == ["animated thumbnail", "original"])

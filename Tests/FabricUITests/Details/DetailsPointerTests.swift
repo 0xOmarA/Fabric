@@ -102,13 +102,11 @@ struct DetailsPointerTests {
     /// away; moving within one row draws and lays out nothing and costs one hit test a move.
     @Test(arguments: PointerPath.Order.allCases)
     func cardRowsLightOnlyUnderThePointer(order: PointerPath.Order) throws {
-        // Arrange
         let shown = Self.cardsWindow([Self.aboutCard, Self.aboutCard], height: 800)
         let rows = shown.views[0].rowViews
         let path = PointerPath(window: shown.window, order: order)
         Self.follow(path, in: shown.views)
 
-        // Act
         path.move(to: Self.middle(of: rows[0]))
         let onFirst = Self.lit(shown.views)
         let firstFill = Self.fill(of: rows[0])
@@ -129,7 +127,6 @@ struct DetailsPointerTests {
         let outside = Self.lit(shown.views)
         shown.window.close()
 
-        // Assert
         #expect(onFirst == ["Encrypted"])
         #expect(Self.isFill(firstFill, .hovered, in: rows[0]))
         #expect(within.looks == 0 && within.hits == 5 && !within.layout, "\(within)")
@@ -144,7 +141,6 @@ struct DetailsPointerTests {
     /// The pointer resting over the sheet's About tab while the tab scrolls under it: after the scroll the row now under
     /// the pointer is the one lit, and the one that left it is not.
     @Test func scrollingUnderAStillPointerLightsTheRowNowUnderIt() throws {
-        // Arrange
         let shown = Self.cardsWindow([Self.aboutCard, Self.aboutCard, Self.aboutCard], height: 300)
         let path = PointerPath(window: shown.window)
         let first = shown.views[0].rowViews[0]
@@ -153,14 +149,12 @@ struct DetailsPointerTests {
         path.move(to: point)
         let before = Self.lit(shown.views)
 
-        // Act
         shown.scroll.contentView.scroll(to: CGPoint(x: 0, y: DetailsMetrics.row))
         shown.scroll.reflectScrolledClipView(shown.scroll.contentView)
         let after = Self.lit(shown.views)
         let under = shown.views.flatMap(\.rowViews).first { $0.bounds.contains($0.convert(point, from: nil)) }
         shown.window.close()
 
-        // Assert
         #expect(before == ["Encrypted"])
         #expect(under?.title.stringValue == "Shared conversations")
         #expect(after == ["Shared conversations"], "\(after)")
@@ -169,7 +163,6 @@ struct DetailsPointerTests {
     /// The mouse down on an action row fills it a step darker than hovered; it comes up over the row and sends the row's
     /// command once; a press that ends off the row sends nothing.
     @Test(arguments: [false, true]) func pressedRowDrawsDarkerAndActsWhenTheMouseComesUpOverIt(dark: Bool) throws {
-        // Arrange
         let shown = Self.cardsWindow([Self.aboutCard])
         shown.window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         let row = shown.views[0].rowViews[3]
@@ -188,7 +181,6 @@ struct DetailsPointerTests {
             with: .leftMouseUp, location: CGPoint(x: point.x, y: point.y + 200), modifierFlags: [], timestamp: 0, windowNumber: shown.window.windowNumber,
             context: nil, eventNumber: 0, clickCount: 1, pressure: 0))
 
-        // Act
         row.mouseDown(with: down)
         let pressed = Self.fill(of: row)
         row.mouseUp(with: up)
@@ -197,7 +189,6 @@ struct DetailsPointerTests {
         row.mouseUp(with: upOff)
         shown.window.close()
 
-        // Assert
         let restingAlpha = try #require(hover?.alphaComponent)
         let pressedAlpha = try #require(pressed?.alphaComponent)
         #expect(pressedAlpha > restingAlpha)
@@ -209,7 +200,6 @@ struct DetailsPointerTests {
     /// a focused row draws its ring inside the card's clip, and Space and Return press it; VoiceOver still reads each row
     /// as a button named by its words.
     @Test func pressableRowsAreKeyStopsThatSpaceAndReturnPress() throws {
-        // Arrange
         let window = ShellWindow(size: NSSize(width: 800, height: 600))
         window.isReleasedWhenClosed = false
         window.keyboardNavigation = { true }
@@ -226,7 +216,6 @@ struct DetailsPointerTests {
             with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: "\r",
             charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
 
-        // Act
         let stops = rows.map(\.canBecomeKeyView)
         let took = window.makeFirstResponder(rows[1])
         rows[1].keyDown(with: space)
@@ -236,7 +225,6 @@ struct DetailsPointerTests {
         let off = rows.map(\.canBecomeKeyView)
         window.close()
 
-        // Assert
         #expect(stops == [true, true, false, true, true])
         #expect(off.allSatisfy { !$0 })
         #expect(took)
@@ -251,7 +239,6 @@ struct DetailsPointerTests {
     /// the link and opens it, the pointer over it underlines it and shows the hand, and the pointer leaving drops the
     /// underline; a point on the same line beside the link reaches no link.
     @Test func topicLinksSitWhereTheyAreDrawnAndUnderlineWhileHovered() throws {
-        // Arrange
         let value = "Read the whole runbook carefully before the launch, then file notes at https://example.org/notes and https://example.org/second-page before Friday"
         let bold = (value as NSString).range(of: "the whole runbook carefully")
         let card = DetailsCard(rows: [
@@ -269,7 +256,6 @@ struct DetailsPointerTests {
         }
         let path = PointerPath(window: shown.window)
 
-        // Act
         let ink = try Self.linkInk(of: detail)
         let rects = row.linkRects.map { row.convert($0.rect, to: detail) }
         let second = try #require(links.last)
@@ -285,7 +271,6 @@ struct DetailsPointerTests {
         let pressed = path.press(at: secondPoint)
         shown.window.close()
 
-        // Assert
         #expect(links.count == 2)
         #expect(rects.count >= 2)
         #expect(rects.contains { $0.minY >= DetailsMetrics.rowLine - 1 }, "a link sits on a line after the first: \(rects)")
@@ -336,7 +321,6 @@ struct DetailsPointerTests {
     /// the first click. Copy link copies, then "Link copied" shows before it, inside the row, until the pointer leaves the
     /// link; a second copy shows one bubble, not two. Edit shows nothing.
     @Test func copyLinkSaysLinkCopiedBesideItAndTheLinksUnderline() throws {
-        // Arrange
         let card = DetailsCard(rows: [
             .label(DetailsLabelRow(label: "Name", value: "Design Review", link: DetailsLink(title: "Edit", command: .editName))),
             .label(DetailsLabelRow(label: "Address", value: "#design:example.org", link: DetailsLink(title: "Copy link", command: .copyLink))),
@@ -351,7 +335,6 @@ struct DetailsPointerTests {
         let path = PointerPath(window: shown.window)
         Self.follow(path, in: shown.views)
 
-        // Act
         path.move(to: Self.middle(of: copy))
         let hovered = (edit: edit.isUnderlined, copy: copy.isUnderlined)
         path.move(to: Self.middle(of: edit))
@@ -370,7 +353,6 @@ struct DetailsPointerTests {
         let afterReturn = address.copiedBubble
         shown.window.close()
 
-        // Assert
         #expect(hovered.copy && !hovered.edit)
         #expect(moved.edit && !moved.copy)
         #expect(afterEdit == nil)
@@ -388,7 +370,6 @@ struct DetailsPointerTests {
     /// is up on the window's clock; pressed again with the pointer resting on the link, it stays past its time while the
     /// pointer is there and leaves once the pointer leaves.
     @Test func linkCopiedLeavesWhenItsTimeIsUpOrThePointerLeaves() throws {
-        // Arrange
         let card = DetailsCard(rows: [
             .label(DetailsLabelRow(label: "Name", value: "Design Review", link: DetailsLink(title: "Edit", command: .editName))),
             .label(DetailsLabelRow(label: "Address", value: "#design:example.org", link: DetailsLink(title: "Copy link", command: .copyLink))),
@@ -407,7 +388,6 @@ struct DetailsPointerTests {
         let path = PointerPath(window: shown.window)
         Self.follow(path, in: shown.views)
 
-        // Act
         copy.performClick(nil)
         let shownByKey = address.copiedBubble != nil
         departures.last?.fire()
@@ -421,7 +401,6 @@ struct DetailsPointerTests {
         let afterLeaving = address.copiedBubble
         shown.window.close()
 
-        // Assert
         #expect(departures.map(\.after) == [ToastView.onScreen, ToastView.onScreen])
         #expect(shownByKey)
         #expect(afterTime == nil, "the time is up and no pointer holds it")
@@ -433,7 +412,6 @@ struct DetailsPointerTests {
     /// Shared conversations' Show More is a link (underlined on hover, first click) and Try Again a small outlined button;
     /// each sends its command.
     @Test func showMoreIsALinkAndTryAgainAButton() throws {
-        // Arrange
         let shown = Self.cardsWindow([
             DetailsCard(rows: [.link(title: "Show More", command: .showMore)]),
             DetailsCard(rows: [.note("The server did not answer."), .button(title: "Try Again", command: .tryAgain)]),
@@ -445,7 +423,6 @@ struct DetailsPointerTests {
         let path = PointerPath(window: shown.window)
         Self.follow(path, in: shown.views)
 
-        // Act
         path.move(to: Self.middle(of: more))
         let underlined = more.isUnderlined
         path.press(at: Self.middle(of: more))
@@ -453,7 +430,6 @@ struct DetailsPointerTests {
         let rowsLit = Self.lit(shown.views)
         shown.window.close()
 
-        // Assert
         #expect(underlined)
         #expect(more.acceptsFirstMouse(for: nil))
         #expect(again.style == .smallOutlined)
@@ -465,7 +441,6 @@ struct DetailsPointerTests {
     /// the pointer leaves, with the hand, without laying anything out; their focus ring is their rounded rect. Close uses
     /// the modal close style, Back the plain style. An unselected tab's name draws in `bodyText` while hovered and `metaText` after.
     @Test func headerPillsTabsAndCloseAnswerThePointer() throws {
-        // Arrange
         let header = DetailsSheetHeaderView(mode: .tabs(DetailsSheetTests.roomContent(), selected: .about), command: { _ in }, chose: { _ in })
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 580, height: 200), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
@@ -481,7 +456,6 @@ struct DetailsPointerTests {
         let members = try #require(header.tabButtons.first { $0.tab == .members })
         let path = PointerPath(window: window)
 
-        // Act
         let rest = Self.fill(of: pill)
         path.move(to: Self.middle(of: pill))
         pill.pointerHand.cursorUpdate(with: try #require(NSEvent.mouseEvent(
@@ -500,7 +474,6 @@ struct DetailsPointerTests {
         let mask = Self.maskCoverage(of: pill)
         window.close()
 
-        // Assert
         let appearance = DesignAppearance(NSAppearance(named: .aqua)!)
         #expect(Self.isFill(rest, .rest, style: .outlined, in: pill))
         #expect(Self.isFill(hovered, .hovered, style: .outlined, in: pill))
@@ -539,7 +512,6 @@ struct DetailsPointerTests {
     /// The checkbox's and the select box's focus rings follow their drawn shapes; the select box draws pressed while its
     /// menu is open and at rest once it closed; both show the hand.
     @Test func checkboxAndSelectBoxDrawRingsAndTheBoxPressesWhileItsMenuIsOpen() throws {
-        // Arrange
         let checkbox = DetailsCheckbox(isOn: false, label: "Send read receipts")
         checkbox.frame = CGRect(x: 0, y: 0, width: 14, height: 14)
         let menu = NSMenu()
@@ -555,14 +527,12 @@ struct DetailsPointerTests {
             whileOpen = Self.fill(of: box)
         }
 
-        // Act
         let rest = Self.fill(of: box)
         box.performClick(nil)
         let after = Self.fill(of: box)
         let boxMask = Self.maskCoverage(of: box)
         let checkMask = Self.maskCoverage(of: checkbox)
 
-        // Assert
         #expect(presented == 1)
         #expect(Self.isFill(whileOpen, .pressed, style: .outlined, in: box))
         #expect(Self.isFill(rest, .rest, style: .outlined, in: box))
@@ -577,7 +547,6 @@ struct DetailsPointerTests {
     /// panel header's back and close and the profile card's buttons do the same with their own rest looks; the card's
     /// name carries "Ava is verified" for a verified person.
     @Test func chevronPanelButtonsAndCardButtonsAnswerThePointer() throws {
-        // Arrange
         let split = DetailsCallSplitButton(item: .menu(.enabled))
         let header = ProfilePanelHeaderView()
         let card = ProfileCardController(
@@ -601,7 +570,6 @@ struct DetailsPointerTests {
         let path = PointerPath(window: window)
         let looks = { [split.chevron, header.back, header.close, button].map { Self.fill(of: $0) } }
 
-        // Act
         let rest = looks()
         path.move(to: Self.middle(of: split.chevron))
         let chevronHovered = Self.fill(of: split.chevron)
@@ -624,7 +592,6 @@ struct DetailsPointerTests {
         let name = TestViews.descendants(of: card.view).compactMap { $0 as? NSTextField }.first { $0.attributedStringValue.string.hasPrefix("Ava Chen") }
         window.close()
 
-        // Assert
         #expect(rest[0] == nil && rest[1] == nil && rest[2] == nil)
         #expect(Self.isFill(rest[3], .rest, style: .outlined, in: button))
         #expect(Self.isFill(chevronHovered, .hovered, in: split.chevron))

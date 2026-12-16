@@ -20,21 +20,18 @@ struct RetiredSalvageSourcesTests {
     /// at all. (`replacedAtUpgrade` is written only by the registry's joint replacement; the upgrade crash matrix
     /// salvages such a guest store.)
     @Test func everyRetirementReasonMapsToTheSalvageItGives() async throws {
-        // Arrange
         let unit = try await RuntimeUnit.make()
         var keys: [String: AccountKey] = [:]
         for (name, reason) in Self.reasons {
             keys[name] = try await Self.retiredRow(retired: reason, in: unit)
         }
 
-        // Act
         let retired = try await RetiredStores.of(user: Self.user, on: try HomeserverURL(validating: Self.homeserver), in: unit.registry, paths: unit.paths)
         let sources = RuntimeSalvageSources(retired: retired, environment: unit.environment).sources
         let pins = Dictionary(uniqueKeysWithValues: keys.compactMap { name, key in
             sources.first { $0.account == key }.map { (name, "\($0.pins)") }
         })
 
-        // Assert
         #expect(
             pins == [
                 "copiedFromAnotherMac": "notCopied", "rolledBack": "copied", "deviceRevoked": "copied", "storeIdentityConflict": "copied",
@@ -44,13 +41,10 @@ struct RetiredSalvageSourcesTests {
 
     /// An environment built as every composition root builds it, naming no chunk, salvages 500 sessions per transaction.
     @Test func environmentNamingNoChunkSalvagesFiveHundredSessionsPerTransaction() async throws {
-        // Arrange
         let unit = try await RuntimeUnit.make()
 
-        // Act
         let chunk = unit.environment.salvageChunk
 
-        // Assert
         #expect(chunk == SalvageChunkSize(sessions: 500))
     }
 

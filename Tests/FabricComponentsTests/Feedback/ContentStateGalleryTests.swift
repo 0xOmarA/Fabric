@@ -115,7 +115,6 @@ struct ContentStateGalleryTests {
 
     @Test(arguments: Example.allCases, ComponentGalleryAppearance.allCases)
     func stateKeepsItsMeasuredAnchorAndOnlyOfferedControls(_ example: Example, _ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let title = Self.label(example.heading, bold: true, lines: 1)
         let description = example.explanation.map { Self.label($0, lines: 2) }
         let art: NSView? = example.mark.map { mark in
@@ -136,14 +135,12 @@ struct ContentStateGalleryTests {
             placement: example.placement, spokenText: spoken, illustration: art, heading: title, details: [description].compactMap { $0 }, actions: buttons)
         let widths: [CGFloat] = example.placement == .sidebar || example.placement == .sidebarFind ? [220, 300] : [420, 840]
 
-        // Act
         let passes = try widths.map { width in
             let size = CGSize(width: width, height: 420)
             _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in state })
             return (bounds: state.bounds, art: art?.frame, title: title.frame, detail: description?.frame, controls: buttons.map(\.frame))
         }
 
-        // Assert
         #expect(state.accessibilityRole() == .group && state.accessibilityLabel() == spoken)
         #expect(state.subviews.compactMap { $0 as? NSButton }.map(\.title) == example.actions)
         #expect(art?.isAccessibilityElement() != true)
@@ -196,7 +193,6 @@ struct ContentStateGalleryTests {
     /// The unreadable-store and obsolete-copy pages replace the generic status at the minimum window size.
     @Test(arguments: [false, true], ComponentGalleryAppearance.allCases)
     func blockingStorePageReplacesCoveredCopy(newerCopy: Bool, appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 688, height: 440)
         let bounds = CGRect(origin: .zero, size: size)
         let host = FlippedContainerView(frame: bounds)
@@ -218,7 +214,6 @@ struct ContentStateGalleryTests {
         let state = ContentStateView(placement: .blockingPage, spokenText: reason, illustration: art, heading: heading, details: [detail], actions: [button])
         let slot = ContentStateView.BlockingSlot(view: host, body: body)
 
-        // Act
         slot.show(state)
         let picture = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { current in
             NSAppearance(named: current.appearance)?.performAsCurrentDrawingAppearance {
@@ -231,7 +226,6 @@ struct ContentStateGalleryTests {
         let drawing = (previous.isHiddenOrHasHiddenAncestor, state.frame, heading.frame, detail.frame, button.frame)
         slot.dismiss(state)
 
-        // Assert
         #expect(drawing.0 && drawing.1 == bounds)
         #expect(drawing.2.maxY < drawing.3.minY && drawing.3.maxY < drawing.4.minY)
         #expect(state.accessibilityLabel() == reason && !host.subviews.contains { $0 === state })

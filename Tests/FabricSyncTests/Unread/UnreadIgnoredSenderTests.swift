@@ -29,7 +29,6 @@ struct UnreadIgnoredSenderTests {
     /// Alice's message and her mention of the account are unread; ignoring her leaves nothing unread and nothing
     /// mentioning the account, in the conversation and in her thread.
     @Test func ignoringSomeoneTakesTheirMessagesOutOfTheCounts() async throws {
-        // Arrange
         let fixture = try await UnreadFixture.make()
         try await fixture.join(Self.room)
         try await fixture.settledSync(
@@ -39,7 +38,6 @@ struct UnreadIgnoredSenderTests {
             throw UnreadFixtureError.notCounted
         }
 
-        // Act
         try await Self.ignore([UnreadFixture.alice], in: fixture)
         guard case .counted(let after) = try await fixture.counts(Self.room) else {
             throw UnreadFixtureError.notCounted
@@ -47,7 +45,6 @@ struct UnreadIgnoredSenderTests {
         let counts = fixture.counts
         let rows = try await fixture.read { txn throws(StoreFailure) in try counts.auditRows(.room(Self.room), from: txn) }
 
-        // Assert
         #expect(before.total.unread == .exact(2))
         #expect(before.total.highlight == .exact(1))
         #expect(before.threads.values.map(\.unread) == [.exact(1)], "\(before.threads)")

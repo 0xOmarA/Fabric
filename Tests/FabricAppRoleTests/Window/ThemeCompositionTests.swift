@@ -20,13 +20,11 @@ struct ThemeCompositionTests {
     /// The theme brought in through Appearance is listed, chosen and drawn at once; after a relaunch the window draws it
     /// again and Appearance shows it chosen; choosing Aubergine draws Aubergine, and the next relaunch keeps Aubergine.
     @Test func aChosenThemeIsKeptOnThisMacAndDrawnAgainAfterARelaunch() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         open.window.openSettings(.appearance)
         let expected = try #require(ThemeFile.read(Self.tidewater).theme).applied.theme
         let startedWith = open.window.parts.runningTheme.theme
 
-        // Act
         open.window.themes.model.review(Self.tidewater, file: "tidewater.json")
         await open.commandsSettled()
         let drawn = open.window.parts.runningTheme.theme
@@ -46,7 +44,6 @@ struct ThemeCompositionTests {
         let thirdListed = third.window.themes.model.listings.count
         await third.close()
 
-        // Assert
         #expect(startedWith == .aubergine)
         #expect(drawn == expected)
         #expect(listed == ["Tidewater"] && chosen != nil)
@@ -59,13 +56,11 @@ struct ThemeCompositionTests {
     /// Copy Schema puts the theme file's schema on the window's own pasteboard, the seam Copy Setup uses, never the
     /// general one, and Save Schema… writes the same text through the window's save panel.
     @Test func copySchemaUsesTheWindowsPasteboard() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("fabric.theme-schema.\(UUID().uuidString)"))
         open.window.pane.pasteboard = pasteboard
         open.window.openSettings(.appearance)
 
-        // Act
         open.window.themes.model.copySchema()
         open.window.themes.model.saveSchema()
         let copied = pasteboard.string(forType: .string)
@@ -73,7 +68,6 @@ struct ThemeCompositionTests {
         await open.close()
         pasteboard.releaseGlobally()
 
-        // Assert
         #expect(copied == ThemeSchema.document())
         #expect(saved == ThemeSchema.document())
     }
@@ -81,12 +75,10 @@ struct ThemeCompositionTests {
     /// A file that fails the check changes nothing: nothing is listed, chosen or drawn, and the sheet names the problem by
     /// its line.
     @Test func aRefusedFileChangesNothing() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         open.window.openSettings(.appearance)
         let refused = Array(##"{"$schema": "fabric-theme-1", "version": 1, "name": "Red", "dark": {"listFailure": "#FF0000"}}"##.utf8)
 
-        // Act
         open.window.themes.model.review(refused, file: "red.json")
         await open.commandsSettled()
         let review = open.window.themes.model.review
@@ -94,7 +86,6 @@ struct ThemeCompositionTests {
         let listed = open.window.themes.model.listings.count
         await open.close()
 
-        // Assert
         guard case .refused(let file, let problems) = review else {
             Issue.record("the sheet does not refuse the file: \(String(describing: review))")
             return

@@ -29,7 +29,6 @@ struct AttentionSlotsTests {
     /// With the preview scrolled away from its live edge and the conversation card on another tab (its timeline
     /// reported gone) only the open thread stays focused, and after 5 minutes without input nothing is.
     @Test func focusCoversEveryVisibleTimeline() async {
-        // Arrange
         let time = ManualTimeSource()
         let clock = TimeSourceInstantClock(time.timeSource)
         let publisher = AttentionPublisher(scheduler: GalleryFrames(), clock: clock, sink: RecordingAttentionSink())
@@ -40,7 +39,6 @@ struct AttentionSlotsTests {
                 .isFocused(account: Self.account, room: room, thread: thread, at: clock.now())
         }
 
-        // Act
         publisher.timelineChanged(.showing(Self.timeline(Self.shown, .main, .visible)))
         publisher.timelineChanged(.showing(Self.timeline(Self.shown, Self.openThread, .visible)), in: .thread)
         publisher.timelineChanged(.showing(Self.timeline(Self.previewed, .main, .visible)), in: .searchPreview)
@@ -51,7 +49,6 @@ struct AttentionSlotsTests {
         await time.advance(by: .seconds(301))
         let idle = focused(Self.shown, Self.openThread)
 
-        // Assert
         #expect(allShown == [true, true, true, false])
         #expect(filesTab == [false, true, false])
         #expect(idle == false)
@@ -63,7 +60,6 @@ struct AttentionSlotsTests {
     /// ends (Return opened the result), the gate waits a whole dwell from then before it receipts that message: the
     /// seconds it showed only as a preview do not count.
     @Test func aSearchPreviewIsFocusedAndNeverReceipted() async {
-        // Arrange
         let time = ManualTimeSource()
         let clock = TimeSourceInstantClock(time.timeSource)
         let publisher = AttentionPublisher(scheduler: GalleryFrames(), clock: clock, sink: RecordingAttentionSink())
@@ -72,7 +68,6 @@ struct AttentionSlotsTests {
         let bobs = VisibleRowFact(event: EventKey(room: Self.previewed, event: try! EventId("$bob")), visibleSince: clock.now(), authorship: .otherUser)
         let seen = { publisher.facts.refreshingLastInput(idle: .zero, at: clock.now()) }
 
-        // Act
         publisher.showsSearchPreview = true
         publisher.timelineChanged(.showing(VisibleTimeline(account: Self.account, room: Self.previewed, thread: .main, liveEdge: .visible, rows: [bobs])))
         publisher.timelineChanged(.showing(Self.timeline(Self.previewed, Self.openThread, .visible)), in: .thread)
@@ -84,7 +79,6 @@ struct AttentionSlotsTests {
         await time.advance(by: AttentionFacts.seenDwell + .milliseconds(1))
         let gateAfterADwell = ReceiptGate.evaluate(seen(), at: clock.now()).target
 
-        // Assert
         guard case .app(let app) = previewing else {
             Issue.record("no app facts while previewing: \(previewing)")
             return

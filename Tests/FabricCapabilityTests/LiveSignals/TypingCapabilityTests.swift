@@ -18,7 +18,6 @@ struct TypingCapabilityTests {
     /// room's typers are empty again at tuwunel and at nio, and her own sync brought both lists back.
     @Test func typingFromTheComposerReachesNioAndTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -26,7 +25,6 @@ struct TypingCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.open(room)
 
-            // Act
             try await app.type("Lunch")
             try await app.settle("Alice's typing back from her own sync") {
                 (try? app.ephemeral().typing[room]?.contains(alice.userID)) == true
@@ -40,7 +38,6 @@ struct TypingCapabilityTests {
             let stoppedAtTuwunel = try await scenario.server.served(room, as: bob.account).typing
             let stoppedAtNio = try await bob.signals(in: room).typing
 
-            // Assert
             #expect(typingAtTuwunel == [alice.userID])
             #expect(typingAtNio == [alice.userID])
             #expect(stoppedAtTuwunel.isEmpty)
@@ -53,7 +50,6 @@ struct TypingCapabilityTests {
     /// stops, and the line goes.
     @Test func typingFromNioShowsInTheComposerStrip() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -62,7 +58,6 @@ struct TypingCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.open(room)
 
-            // Act
             try await bob.setTyping(true, in: room)
             try await app.settle("Bob in Alice's typing line") { (try? app.typingLine()) != nil }
             let shown = try app.typingLine()
@@ -72,7 +67,6 @@ struct TypingCapabilityTests {
             try await app.settle("Alice's typing line empty again") { (try? app.typingLine()) == nil }
             let stoppedAtTuwunel = try await scenario.server.served(room, as: alice).typing
 
-            // Assert
             #expect(typingAtTuwunel == [bob.user])
             #expect(shown.map(Self.withoutIsolates) == "\(bobsName) is typing…")
             #expect(spoken.map(Self.withoutIsolates) == "\(bobsName) is typing")

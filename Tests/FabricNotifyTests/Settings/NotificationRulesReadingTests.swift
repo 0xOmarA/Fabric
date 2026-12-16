@@ -56,34 +56,28 @@ struct NotificationRulesReadingTests {
     /// No `m.push_rules` stored and no rule of the room's own: the room follows the account's defaults, its alerts are
     /// not hidden, and the spec's `.m.rule.message` notifies for every message.
     @Test func roomStateOfARoomWithoutRulesIsDefaultWithItsDefaultLevel() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.group, members: [Self.alice, Self.bob])
 
-        // Act
         let state = try await Self.state(of: Self.group, in: fixture)
         await fixture.release()
 
-        // Assert
         #expect(state == RoomNotificationState(room: Self.group, setting: .defaultSetting, defaultLevel: .everyMessage))
         #expect(!state.alertsHidden)
     }
 
     /// The room's mute override reads as mute with alerts hidden; another room's override changes nothing for it.
     @Test func roomStateReadsMuteFromTheOverrideRule() async throws {
-        // Arrange
         let other = try RoomId("!other:example.org")
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.group, members: [Self.alice, Self.bob])
         try await fixture.createRoom(other, members: [Self.alice, Self.bob])
         try await Self.store(["override": [Self.mute(Self.group)]], in: fixture)
 
-        // Act
         let muted = try await Self.state(of: Self.group, in: fixture)
         let untouched = try await Self.state(of: other, in: fixture)
         await fixture.release()
 
-        // Assert
         #expect(muted.setting == .mute)
         #expect(muted.alertsHidden)
         #expect(untouched.setting == .defaultSetting)
@@ -94,7 +88,6 @@ struct NotificationRulesReadingTests {
     /// mentions and keywords with alerts hidden; a room rule with `notify` (Notify for Every Message) reads as all
     /// messages with alerts shown (DESIGN 3.13).
     @Test func roomStateReadsMentionsOnlyFromARoomRuleWithoutNotify() async throws {
-        // Arrange
         let loud = try RoomId("!loud:example.org")
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.group, members: [Self.alice, Self.bob])
@@ -103,12 +96,10 @@ struct NotificationRulesReadingTests {
         let every: JSONValue = ["rule_id": .string(loud.rawValue), "default": false, "enabled": true, "actions": ["notify"]]
         try await Self.store(["room": [quiet, every]], in: fixture)
 
-        // Act
         let hidden = try await Self.state(of: Self.group, in: fixture)
         let notifying = try await Self.state(of: loud, in: fixture)
         await fixture.release()
 
-        // Assert
         #expect(hidden.setting == .mentionsAndKeywords)
         #expect(hidden.alertsHidden)
         #expect(notifying.setting == .allMessages)
@@ -120,7 +111,6 @@ struct NotificationRulesReadingTests {
     /// encrypted group read mentions-only while a two-member clear room and a clear group read every message; once
     /// `.m.rule.message` is disabled, the clear group reads mentions-only too.
     @Test func defaultLevelFollowsOneToOneAndEncryptedUnderrides() async throws {
-        // Arrange
         let directEncrypted = try RoomId("!direct-encrypted:example.org")
         let directClear = try RoomId("!direct-clear:example.org")
         let groupEncrypted = try RoomId("!group-encrypted:example.org")
@@ -137,7 +127,6 @@ struct NotificationRulesReadingTests {
         ]
         try await Self.store(["underride": .array(underrides)], in: fixture)
 
-        // Act
         let levels = [
             try await Self.state(of: directEncrypted, in: fixture).defaultLevel, try await Self.state(of: directClear, in: fixture).defaultLevel,
             try await Self.state(of: Self.group, in: fixture).defaultLevel, try await Self.state(of: groupEncrypted, in: fixture).defaultLevel,
@@ -146,7 +135,6 @@ struct NotificationRulesReadingTests {
         let groupAfter = try await Self.state(of: Self.group, in: fixture).defaultLevel
         await fixture.release()
 
-        // Assert
         #expect(levels == [.mentionsAndKeywordsOnly, .everyMessage, .everyMessage, .mentionsAndKeywordsOnly])
         #expect(groupAfter == .mentionsAndKeywordsOnly)
     }
@@ -156,7 +144,6 @@ struct NotificationRulesReadingTests {
     /// so a two-member clear room's messages notify through `.m.rule.message` and a two-member encrypted room's through
     /// `.m.rule.encrypted`: both read every message, and Notify for Every Message is not offered there.
     @Test func disabledOneToOneRulesFallThroughToTheMessageAndEncryptedRules() async throws {
-        // Arrange
         let directEncrypted = try RoomId("!direct-encrypted:example.org")
         let directClear = try RoomId("!direct-clear:example.org")
         let fixture = try await LedgerFixture.make()
@@ -169,12 +156,10 @@ struct NotificationRulesReadingTests {
         ]
         try await Self.store(["underride": .array(underrides)], in: fixture)
 
-        // Act
         let encrypted = try await Self.state(of: directEncrypted, in: fixture).defaultLevel
         let clear = try await Self.state(of: directClear, in: fixture).defaultLevel
         await fixture.release()
 
-        // Assert
         #expect(encrypted == .everyMessage)
         #expect(clear == .everyMessage)
     }
@@ -184,7 +169,6 @@ struct NotificationRulesReadingTests {
     /// `.m.rule.message` after it notifies, while a group room, which the one-to-one rule does not match, reaches
     /// `.m.rule.message` and reads every message.
     @Test func firstMatchingDefaultUnderrideDecidesEvenWithoutNotify() async throws {
-        // Arrange
         let directClear = try RoomId("!direct-clear:example.org")
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(directClear, members: [Self.alice])
@@ -194,12 +178,10 @@ struct NotificationRulesReadingTests {
         ]
         try await Self.store(["underride": .array(underrides)], in: fixture)
 
-        // Act
         let direct = try await Self.state(of: directClear, in: fixture).defaultLevel
         let group = try await Self.state(of: Self.group, in: fixture).defaultLevel
         await fixture.release()
 
-        // Assert
         #expect(direct == .mentionsAndKeywordsOnly)
         #expect(group == .everyMessage)
     }
@@ -208,7 +190,6 @@ struct NotificationRulesReadingTests {
     /// room, or arrives as another process's coarse record; membership of another room, or the room's timeline, does
     /// not.
     @Test func roomInterestCoversRulesMembersAndEncryptionOfTheRoomOnly() throws {
-        // Arrange
         let other = try RoomId("!other:example.org")
         let concerning: [DirtySet] = [
             DirtySet([.pushRules: [.account]]), DirtySet([.membership: [.room(Self.group)]]), DirtySet([.roomState: [.room(Self.group)]]),
@@ -216,11 +197,9 @@ struct NotificationRulesReadingTests {
         ]
         let unrelated: [DirtySet] = [DirtySet([.membership: [.room(other)]]), DirtySet([.timeline: [.room(Self.group)]])]
 
-        // Act
         let touched = concerning.map { NotificationRulesReading.touches($0, room: Self.group) }
         let untouched = unrelated.map { NotificationRulesReading.touches($0, room: Self.group) }
 
-        // Assert
         #expect(touched == [true, true, true, true])
         #expect(untouched == [false, false])
     }
@@ -230,7 +209,6 @@ struct NotificationRulesReadingTests {
     /// from its pattern (another client's base64 ID) shows its pattern, and a second rule of the same pattern in
     /// another case is not listed again.
     @Test func keywordListShowsPatternsOfEnabledNotifyingRulesOnly() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         let notify: JSONValue = ["notify", ["set_tweak": "highlight"]]
         let content: [JSONValue] = [
@@ -243,11 +221,9 @@ struct NotificationRulesReadingTests {
         ]
         try await Self.store(["content": .array(content)], in: fixture)
 
-        // Act
         let summary = try await fixture.read { snapshot throws(StoreFailure) in try NotificationRulesReading.summary(of: LedgerFixture.me, in: snapshot) }
         await fixture.release()
 
-        // Assert
         #expect(summary.keywords == ["cake", "c/c++"])
     }
 }

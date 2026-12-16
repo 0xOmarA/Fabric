@@ -18,16 +18,13 @@ struct EmptyRoomTitleTests {
     /// Each case's room gets exactly its expected title, and the stored row equals a rebuild's (the audit is empty).
     @Test(arguments: EmptyTitleCase.allCases)
     func theTitleNamesWhoWasThereByName(_ row: EmptyTitleCase) async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make(row.rawValue)
 
-        // Act
         try await row.drive(fixture, room: room)
         let summary = try await fixture.summary(room)
         let audit = try await fixture.audit([room])
 
-        // Assert
         #expect(summary?.displayName == row.expected, "\(row)")
         #expect(audit.isEmpty, "\(row): \(audit)")
     }
@@ -36,14 +33,12 @@ struct EmptyRoomTitleTests {
     /// A history page then brings his join, which carries his name: the room is titled by it in that commit, without
     /// anything else happening in the room.
     @Test func aNameAHistoryPageBringsRetitlesTheRoom() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make("history")
         try await fixture.join(room, state: try SummaryState.room(room) + [try LeftPeople.member("$bobLeft", "@bob:example.org", #"{"membership":"leave"}"#, at: 5, in: room)])
         let gap = try await fixture.syncLimited([try LeftPeople.message("$late", at: 6, in: room)], in: room, prevBatch: "before-late")
         let before = try await fixture.summary(room)?.displayName
 
-        // Act
         try await fixture.paginate(
             [
                 try LeftPeople.member("$bobJoined", "@bob:example.org", #"{"membership":"join","displayname":"Bob"}"#, at: 1, in: room),
@@ -52,7 +47,6 @@ struct EmptyRoomTitleTests {
         let after = try await fixture.summary(room)?.displayName
         let audit = try await fixture.audit([room])
 
-        // Assert
         #expect(before == .empty(formerMembers: [UserText("bob")]))
         #expect(after == .empty(formerMembers: [UserText("Bob")]))
         #expect(audit.isEmpty, "\(audit)")
@@ -62,7 +56,6 @@ struct EmptyRoomTitleTests {
     /// update, though nothing happens in the room: the first drain names the room (one chunk) and titles it again (one
     /// chunk); a second drain does nothing.
     @Test func aTitleStoredWithAnIdIsWrittenAgainOnceAfterAnUpdate() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make("stored")
         let other = RoomID.make("other")
@@ -74,13 +67,11 @@ struct EmptyRoomTitleTests {
         }
         let stored = try await fixture.summary(room)?.displayName
 
-        // Act
         let first = try await fixture.drainNameRule()
         let after = try await fixture.summary(room)?.displayName
         let second = try await fixture.drainNameRule()
         let audit = try await fixture.audit([room, other])
 
-        // Assert
         #expect(stored == .empty(formerMembers: [UserText("@bob:example.org")]))
         #expect(first == 2, "one chunk names the room, one titles it again")
         #expect(after == .empty(formerMembers: [UserText("Bob")]))

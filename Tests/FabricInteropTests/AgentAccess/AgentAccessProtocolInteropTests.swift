@@ -36,12 +36,10 @@ struct AgentAccessProtocolInteropTests {
     /// connection that never sent `initialize`) get no answer at all. The session continues after each one, except that
     /// a 2025-06-18 session drops the id-less ones and is closed with its fixed stderr line by an over-long line.
     @Test func jsonRpcEdgesFollowTheSpec() async throws {
-        // Arrange
         let host = try await FixtureAccessHost.start()
         let protocolHost = try await ProtocolOnlyHostProcess.start(executable: host.executable)
         let client = try await MCPClientPeer.start()
 
-        // Act
         let modern = try await Self.modernEdges(on: try await RawWire.open(client, host.relay("edges-modern")))
         let legacy = try await Self.legacyEdges(on: try await RawWire.open(client, host.relay("edges-legacy")))
         let june = try await Self.juneEdges(on: try await RawWire.open(client, host.relay("edges-june")))
@@ -67,7 +65,6 @@ struct AgentAccessProtocolInteropTests {
         await protocolHost.stop()
         await host.stop()
 
-        // Assert
         #expect(
             modern.answered == [
                 Answered("tools/list", id: 1, code: nil), Answered("bad JSON", id: nil, code: -32_700),
@@ -216,11 +213,9 @@ struct AgentAccessProtocolInteropTests {
     /// and a modern `tools/list` and `tools/call` before `initialize` with `-32600`, lands on 2025-11-25 with the
     /// channel capability, serves legacy requests and refuses a modern one after `initialize` with `-32600`.
     @Test func eraNegotiation() async throws {
-        // Arrange
         let host = try await FixtureAccessHost.start()
         let client = try await MCPClientPeer.start()
 
-        // Act
         var versions: [String] = []
         var listed: [Int] = []
         for era in [MCPClientEra.auto, .legacy, .legacyJune] {
@@ -266,7 +261,6 @@ struct AgentAccessProtocolInteropTests {
         await client.stop()
         await host.stop()
 
-        // Assert
         #expect(versions == ["2026-07-28", "2025-11-25", "2025-06-18"])
         #expect(listed.allSatisfy { $0 > 0 } && Set(listed).count == 1, "\(listed)")
         #expect(paused == "2025-11-25")
@@ -318,11 +312,9 @@ struct AgentAccessProtocolInteropTests {
     /// run validates against its own revision's `schema.json`, and every listed tool's input and output schema passes
     /// `Draft202012Validator.check_schema`.
     @Test func everyMessageValidatesAgainstTheOfficialSchema() async throws {
-        // Arrange
         let host = try await FixtureAccessHost.start()
         let client = try await MCPClientPeer.start()
 
-        // Act
         var versions: [String] = []
         var names: [[String]] = []
         var pages: [Int] = []
@@ -346,7 +338,6 @@ struct AgentAccessProtocolInteropTests {
         await client.stop()
         await host.stop()
 
-        // Assert
         #expect(versions == ["2026-07-28", "2025-11-25", "2025-06-18"])
         #expect(names.allSatisfy { $0 == names.first } && Set(names.first ?? []).count == names.first?.count)
         #expect(names.first?.contains("fixture_numbers") == true && names.first?.contains("get_operation") == true)
@@ -366,11 +357,9 @@ struct AgentAccessProtocolInteropTests {
     /// server info, and the 2025-06-18 `initialize` result has none. Read raw and, across the SDK's three handshakes,
     /// from the peer's per-method count of answers with an icon.
     @Test func serverInfoIconsOnlyInDiscovery() async throws {
-        // Arrange
         let host = try await FixtureAccessHost.start()
         let client = try await MCPClientPeer.start()
 
-        // Act
         let modern = try await RawWire.open(client, host.relay("icons-modern"))
         let discover = try await modern.answer(RPCLines.modern(1, "server/discover"))
         var modernInfos: [String: JSONView?] = [:]
@@ -400,7 +389,6 @@ struct AgentAccessProtocolInteropTests {
         await client.stop()
         await host.stop()
 
-        // Assert
         let icons = try? Self.modernInfo(discover)?.member("icons").elements()
         #expect(icons?.count == 1)
         #expect(icons?.first.flatMap { try? $0.decode(String.self, at: "src") }?.hasPrefix("data:image/png;base64,") == true)

@@ -84,7 +84,6 @@ struct FormSheetFittingTests {
     /// local invitee gives the space back. A stale preferred size or a footer inset that moves fails the test.
     @Test(arguments: DesignAppearance.allCases)
     func addPeopleFitsTheGuestHintAndShrinksWhenItGoes(appearance: DesignAppearance) throws {
-        // Arrange
         let gateways = ScriptedRoomGateways()
         let time = ManualTimeSource()
         let room = try RoomId("!plans:example.org")
@@ -105,7 +104,6 @@ struct FormSheetFittingTests {
         sheet.contrast = appearance.isHighContrast ? .increased : .standard
         let action = try #require(sheet.buttons.last)
 
-        // Act
         let startedDisabled = !action.isEnabled
         controller.prefill([local])
         let noHint = Self.layout(window, sheet: sheet, button: action)
@@ -116,7 +114,6 @@ struct FormSheetFittingTests {
         let cleared = Self.layout(window, sheet: sheet, button: action)
         controller.prefill([])
 
-        // Assert
         #expect(controller.sheet === sheet)
         #expect(startedDisabled && guestCanSubmit && !action.isEnabled)
         #expect(withHint.size.height >= noHint.size.height + 18)
@@ -131,7 +128,6 @@ struct FormSheetFittingTests {
     /// New detail can wrap to multiple lines while the user is typing. A stale preferred height or replacing the
     /// field when the prompt's detail changes fails this test.
     @Test func promptRefitsItsDetailAndKeepsTheField() throws {
-        // Arrange
         let detail = "Choose a conversation."
         let field = FormTextBox(placeholder: "Conversation")
         let controller = PromptSheet(
@@ -142,7 +138,6 @@ struct FormSheetFittingTests {
         let sheet = try #require(controller.sheet)
         let action = try #require(controller.confirmButton)
 
-        // Act
         field.text = "Planning"
         let short = Self.layout(window, sheet: sheet, button: action)
         controller.showDetail(String(repeating: "Choose a conversation that allows messages. ", count: 4))
@@ -150,7 +145,6 @@ struct FormSheetFittingTests {
         controller.showDetail(detail)
         let restored = Self.layout(window, sheet: sheet, button: action)
 
-        // Assert
         #expect(controller.sheet === sheet && controller.field === field)
         #expect(field.text == "Planning")
         #expect(tall.size.height >= short.size.height + 18)
@@ -164,20 +158,17 @@ struct FormSheetFittingTests {
 
     /// A native sheet window follows the same SwiftUI view as its notice appears and then clears.
     @Test func swiftUISheetWindowGrowsAndShrinksWithItsContent() {
-        // Arrange
         let host = FormSheetHostingController(rootView: FittedSample(expanded: false), title: "Choose a conversation")
         let window = SheetWindow(fitting: host)
         window.isReleasedWhenClosed = false
         defer { window.close() }
 
-        // Act
         let short = Self.layoutSwiftUI(window)
         host.rootView = FittedSample(expanded: true)
         let expanded = Self.layoutSwiftUI(window)
         host.rootView = FittedSample(expanded: false)
         let restored = Self.layoutSwiftUI(window)
 
-        // Assert
         #expect(short.width == 520)
         #expect(expanded.height == short.height + 64)
         #expect(restored == short)

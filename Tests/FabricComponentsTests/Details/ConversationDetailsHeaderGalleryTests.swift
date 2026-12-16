@@ -9,7 +9,6 @@ struct ConversationDetailsHeaderGalleryTests {
     /// narrower padlock, clear of either.
     @Test(arguments: [true, false])
     func roomTitleStartsAtSlacksAdvanceAfterItsSymbol(isPublic: Bool) {
-        // Arrange
         let title = NSTextField(labelWithString: "Design review")
         let close = NSButton()
         let glyph = NSImageView()
@@ -18,10 +17,8 @@ struct ConversationDetailsHeaderGalleryTests {
         let width: CGFloat = isPublic ? 17 : 15
         let content = ConversationDetailsHeaderContent(leading: .roomGlyph(.init(glyph, width: width), height: 22, isPublic: isPublic))
 
-        // Act
         header.layoutHeader(content, divider: .separatorColor, selection: .controlAccentColor)
 
-        // Assert
         let advance = isPublic ? ConversationDetailsHeaderMetrics.numberAdvance : ConversationDetailsHeaderMetrics.lockAdvance
         #expect(title.frame.minX == ConversationDetailsHeaderMetrics.inset + advance && title.frame.minX > glyph.frame.maxX)
         #expect(title.frame.maxX <= close.frame.minX - ConversationDetailsHeaderMetrics.closeGap)

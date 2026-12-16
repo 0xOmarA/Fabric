@@ -65,7 +65,6 @@ struct ReceivedFileSafetyCompositionTests {
 
     /// Save… of an encrypted document writes the file the save panel chose with the quarantine mark, Fabric as its agent.
     @Test func savedFileCarriesTheQuarantineMark() async throws {
-        // Arrange
         let (message, ciphertext) = try FilesTabActionsTests.encryptedPlan()
         let open = try await OpenWindow.launch(rooms: 1, extra: [message]) { scene, _ in
             scene.transport.answer(.get, pathPrefix: "/_matrix/client/v1/media/download/fabric.test/plan", status: 200, bytes: ciphertext)
@@ -76,31 +75,26 @@ struct ReceivedFileSafetyCompositionTests {
         await open.scene.settle { tab.shownEntries.count == 1 }
         let entry = try #require(tab.shownEntries.first)
 
-        // Act
         tab.perform(.save, on: entry)
         await open.scene.settle { open.window.statistics.mediaSaved == 1 }
         let saved = try? Data(contentsOf: open.scene.exportFile)
         let agent = Self.quarantineAgent(of: open.scene.exportFile)
         await open.close()
 
-        // Assert
         #expect(saved == FilesTabActionsTests.original)
         #expect(agent == ReceivedFileMark.agentName)
     }
 
     /// The decrypted copy Quick Look reads, which its Open With hands to another app, carries the mark.
     @Test func theFileQuickLookReadsCarriesTheQuarantineMark() async throws {
-        // Arrange
         let opened = try await MediaPlaintextCompositionTests.openEncryptedFile()
         let open = opened.open
 
-        // Act
         let viewer = try #require(open.session.viewing.quickLookShown.first)
         let shown = try #require(viewer.shownURL)
         let agent = Self.quarantineAgent(of: shown)
         await open.close()
 
-        // Assert
         #expect(agent == ReceivedFileMark.agentName)
     }
 
@@ -108,29 +102,24 @@ struct ReceivedFileSafetyCompositionTests {
     /// the card, never the body's `.terminal`; a body padded with spaces and an invisible character before its extension
     /// shows and saves under one cleaned name.
     @Test func theNameOfferedIsTheNameOnTheCard() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: Self.namedFiles)
         let tab = try await FilesTabActionsTests.showFilesTab(in: open, count: 0)
         tab.choose(FilesTabSegment.documents)
         await open.scene.settle { tab.shownEntries.count == 2 }
 
-        // Act
         let offered = tab.shownEntries.map(\.saveName)
         let warnings = tab.shownEntries.map(\.warning)
         await open.close()
 
-        // Assert
         #expect(offered.sorted() == ["Q3 report .terminal", "a.pdf"])
         #expect(warnings.compactMap(\.self).count == 1)
     }
 
     /// Opening a `.command` file asks first: cancelled, nothing is fetched or shown; confirmed, it opens.
     @Test func openingAFileThatRunsAsksFirst() async throws {
-        // Arrange
         let open = try await Self.launch("$run:fabric.test", content: Self.command, media: "run", bytes: Array("#!/bin/sh\necho hi\n".utf8))
         let prompts = open.scene.prompts
 
-        // Act
         prompts.confirmation = .cancelled
         try await Self.openRow("$run:fabric.test", in: open)
         _ = await open.scene.rest()
@@ -143,7 +132,6 @@ struct ReceivedFileSafetyCompositionTests {
         let question = prompts.confirmations.last
         await open.close()
 
-        // Assert
         #expect(askedFirst == 1)
         #expect(openedWhenCancelled == 0)
         #expect(fetchedWhenCancelled == 0)
@@ -153,17 +141,14 @@ struct ReceivedFileSafetyCompositionTests {
 
     /// An SVG sent as `photo.png` with `image/png`: opening it shows nothing and says why; Quick Look gets no file.
     @Test func webContentSentAsAnImageNeverReachesQuickLook() async throws {
-        // Arrange
         let open = try await Self.launch("$svg:fabric.test", content: Self.svgAsPhoto, media: "svg", bytes: Self.svg)
 
-        // Act
         try await Self.openRow("$svg:fabric.test", in: open)
         await open.scene.settle { open.window.statistics.mediaOpenFailures == 1 }
         let shown = open.session.viewing.quickLookShown.count
         let told = open.scene.prompts.informations
         await open.close()
 
-        // Assert
         #expect(shown == 0)
         #expect(told == [L10n.mediaOpenWebContent()])
     }

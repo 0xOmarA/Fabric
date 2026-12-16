@@ -16,7 +16,6 @@ struct SyncEngineStreamTests {
     @Test
     func skeletonInitializesAndIncrementalsFollowServerOrder() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let room = try await fixture.createRoom(name: "Stream")
             let owner = try await fixture.acquire()
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.streaming(snapshot) }
@@ -26,13 +25,11 @@ struct SyncEngineStreamTests {
             }
             let last = try #require(sent.last)
 
-            // Act
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.placed(last, in: room, snapshot) }
             let stored = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(StoredItemsQuery.ofRoom, room.rawValue) }
             let server = try await fixture.serverOrder(of: room)
             let initial = try await fixture.initialRequests()
 
-            // Assert
             let mainEvents = StoredOrder(rows: stored).mainEvents
             #expect(Array(server.suffix(5)) == sent.map(\.rawValue))
             #expect(Array(mainEvents.suffix(5)) == sent.map(\.rawValue))
@@ -46,13 +43,11 @@ struct SyncEngineStreamTests {
     @Test
     func fiftyRestartsAlwaysCarrySince() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let room = try await fixture.createRoom(name: "Restarts")
             let owner = try await fixture.acquire()
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.streaming(snapshot) }
             let before = try await fixture.continuations()
 
-            // Act
             for index in 0..<50 {
                 let event = try await fixture.send("restart \(index)", to: room)
                 try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.placed(event, in: room, snapshot) }
@@ -61,7 +56,6 @@ struct SyncEngineStreamTests {
             let initial = try await fixture.initialRequests()
             let epoch = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.epoch(snapshot) }
 
-            // Assert
             #expect(initial == 1)
             #expect(after - before >= 50)
             #expect(epoch == 1)

@@ -22,7 +22,6 @@ struct PusherSettingsCapabilityTests {
     /// recorded through the surface as the Remove button does, deletes it on the server: the next list is empty.
     @Test func surfaceListsAndRemovesAnotherClientsPusher() async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
-            // Arrange
             let surface = scenario.surface
             _ = try await scenario.server.request(
                 RawAdminRequest(
@@ -35,12 +34,10 @@ struct PusherSettingsCapabilityTests {
             let listed = try await surface.pushers.list(trace: TraceID.random())
             let pusher = try #require(listed.first)
 
-            // Act
             let receipt = try await surface.pushers.remove(pusher)
             let succeeded = try await Self.ended(IntentID(receipt.id), surface: surface)
             let after = try await surface.pushers.list(trace: TraceID.random())
 
-            // Assert
             #expect(succeeded)
             #expect(listed.map(\.appId) == ["org.example.phone"])
             #expect(pusher.deviceName == UserText("Alice's Phone"))

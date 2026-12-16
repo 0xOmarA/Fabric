@@ -17,20 +17,17 @@ struct VerificationRequestStepTests {
     /// Decline alone; one offering SAS keeps Accept and Decline; a legacy start keeps its own screen; Decline records
     /// `cancelVerification`.
     @Test func requestWithNoCommonMethodSaysSoAndOffersOnlyDecline() async throws {
-        // Arrange
         let unknown = Self.received(theirMethods: [.unknown("m.unknown.v1")])
         let sas = Self.received(theirMethods: [.sasV1])
         let gateway = CountingVerificationGateway()
         let model = VerificationSheetModel(
             flow: VerificationFlowSnapshot(id: try FlowID("flow-1"), phase: unknown), gateway: gateway, languages: ["en"], time: ManualTimeSource().timeSource)
 
-        // Act
         let step = model.state.step
         let sasStep = VerificationStep(phase: sas, languages: ["en"])
         model.perform(step.requestAnswers[0].action)
         let recorded = await gateway.submissions.wait(atLeast: 1)
 
-        // Assert
         #expect(step == .incomingRequestWithoutSupportedMethod)
         #expect(step.requestAnswers == [.decline])
         #expect(

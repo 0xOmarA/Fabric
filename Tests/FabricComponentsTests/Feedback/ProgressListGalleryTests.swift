@@ -11,13 +11,11 @@ struct ProgressListGalleryTests {
     /// appearance; the picture goes to `FABRIC_SYNC_GALLERY` when it is set.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func theMeterFillsItsShareFromTheLeadingEdge(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 200, height: ProgressMeterMetrics.pageHeight)
         let meter = ProgressMeter(
             fraction: 0.43, height: ProgressMeterMetrics.pageHeight, track: Color(nsColor: .systemGray), fill: Color(nsColor: .systemRed),
             label: "History")
 
-        // Act
         let bitmap = try #require(
             ComponentGallery.bitmap(size: size, appearance: appearance) { _ in NSHostingView(rootView: meter.frame(width: size.width)) })
         try GalleryOutput.sync.save(bitmap, as: "progress-meter-\(appearance.appearance.rawValue)")
@@ -31,7 +29,6 @@ struct ProgressListGalleryTests {
             return pixel.redComponent - pixel.greenComponent > 0.3
         }
 
-        // Assert
         #expect(filled.redComponent - filled.greenComponent > 0.3)
         #expect(abs(track.redComponent - track.greenComponent) < 0.1)
         #expect(edge.map { abs($0 - 172) <= 2 } == true, "the fill ends at x \(String(describing: edge)) of 400 pixels")
@@ -40,7 +37,6 @@ struct ProgressListGalleryTests {
     /// A row with only a title and a status is one line of 28 pt and its 4 pt foot; a row with a meter and a detail grows
     /// under the title, and its status stays on the title's line at the trailing edge.
     @Test func aRowGrowsOnlyForTheSlotsItHas() throws {
-        // Arrange
         let width: CGFloat = 400
         let plain = ProgressListRow(
             title: { Text("Design reviews").lineLimit(1) }, status: { Text("Done") }, meter: nil as (() -> EmptyView)?,
@@ -50,11 +46,9 @@ struct ProgressListGalleryTests {
             meter: { ProgressMeter(fraction: 0.43, track: .gray, fill: .red, label: "Design reviews") },
             detail: { Text("120 messages on this Mac, about 160 left.") }, action: nil as (() -> EmptyView)?)
 
-        // Act
         let plainHeight = NSHostingController(rootView: plain.frame(width: width)).sizeThatFits(in: CGSize(width: width, height: 400)).height
         let growingHeight = NSHostingController(rootView: growing.frame(width: width)).sizeThatFits(in: CGSize(width: width, height: 400)).height
 
-        // Assert
         #expect(plainHeight == ProgressListRowMetrics.lineHeight + ProgressListRowMetrics.bottomInset)
         #expect(growingHeight > plainHeight + ProgressMeterMetrics.rowHeight + 10)
     }

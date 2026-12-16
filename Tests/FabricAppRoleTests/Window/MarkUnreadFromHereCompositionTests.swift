@@ -24,7 +24,6 @@ struct MarkUnreadFromHereCompositionTests {
     /// The line goes above the chosen message, the sidebar counts it and the newer message from another person, and only
     /// the flag's publication is queued.
     @Test func markingFromTheThirdNewestMovesTheLineAndTheSidebar() async throws {
-        // Arrange
         let others = (0..<5).map { index in
             SceneMessage.text("$m\(index):fabric.test", in: Self.room, body: "message \(index)", at: 1_700_000_200_000 + Int64(index) * 1_000)
         }
@@ -38,7 +37,6 @@ struct MarkUnreadFromHereCompositionTests {
         let offered = TimelineRowAction.available(for: row, in: window.timeline.rowContext).contains(.markUnreadFromHere)
         let lineBefore = window.timeline.displayed.contains { $0.content == .readMarker }
 
-        // Act
         await open.scene.settled { window.timeline.perform(.markUnreadFromHere, on: row) }
         await open.scene.settle { Self.rowAfterLine(window.timeline.displayed) == target }
         let lineAbove = Self.rowAfterLine(window.timeline.displayed)
@@ -48,7 +46,6 @@ struct MarkUnreadFromHereCompositionTests {
         let markers = try await RoomActionsCompositionTests.markerTargets(open)
         await open.close()
 
-        // Assert
         #expect(offered)
         #expect(!lineBefore)
         #expect(lineAbove == target)

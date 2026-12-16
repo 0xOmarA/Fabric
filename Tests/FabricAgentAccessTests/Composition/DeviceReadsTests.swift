@@ -24,7 +24,6 @@ struct DeviceReadsTests {
     /// A body reads the background-delivery preference the app wrote, through the dispatcher's context, and reads it
     /// again after the app changed it.
     @Test func bodyReadsTheMacsPreferenceThroughTheContext() async throws {
-        // Arrange
         let preferences = try await Self.preferences()
         try await preferences.setBackgroundDelivery(.off)
         let world = CommandWorld()
@@ -33,23 +32,19 @@ struct DeviceReadsTests {
             facts: FixedFacts(accounts: [:], rooms: [:]), device: DeviceReads(source: preferences))
         let call = try AccessWorld.call("delivery_preference_read", "{}")
 
-        // Act
         let first = await server.callTool(call, for: AccessWorld.peer())
         try await preferences.setBackgroundDelivery(.on)
         let second = await server.callTool(call, for: AccessWorld.peer())
         await world.finish()
 
-        // Assert
         #expect(first.value(at: "code") == .number(JSONNumber(BackgroundDeliveryPreference.off.rawValue)))
         #expect(second.value(at: "code") == .number(JSONNumber(BackgroundDeliveryPreference.on.rawValue)))
     }
 
     /// Preferences that cannot be opened answer `internal_fault`, never an account's error.
     @Test func unreadablePreferencesAreAnInternalFault() async throws {
-        // Arrange
         let reads = DeviceReads(source: NoDevicePreferences())
 
-        // Act
         let failure: ToolError?
         do {
             _ = try await reads.value(BackgroundDeliveryPreference.self)
@@ -58,7 +53,6 @@ struct DeviceReadsTests {
             failure = error
         }
 
-        // Assert
         #expect(failure?.code == "internal_fault")
     }
 }

@@ -14,7 +14,6 @@ import Testing
     /// `busy` and its retry timer waits 2 s, the check after it fails too and its timer waits 4 s. An engine that
     /// retried every check at the first attempt would read a store in trouble every 2 s until the deadline.
     @Test func checksThatKeepHittingStorageTroubleBackOffFurther() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let time = ManualTimeSource()
@@ -27,7 +26,6 @@ import Testing
         let firstLabel = time.sleepers.first?.label
         let firstRetry = time.nextDeadline?.after
 
-        // Act
         await time.advance(by: .seconds(2))
         let secondLabel = time.sleepers.first?.label
         let secondRetry = time.nextDeadline?.after
@@ -35,7 +33,6 @@ import Testing
         let state = try await harness.owner.header(join.id).state
         await engine.stop()
 
-        // Assert
         #expect(firstLabel == Self.checkRetrySleeper)
         #expect(firstRetry == .seconds(2))
         #expect(secondLabel == Self.checkRetrySleeper)
@@ -49,7 +46,6 @@ import Testing
     /// at once (not yet), and moving the clock past the old timer adds no third check. An engine that kept the
     /// replaced retry would check again at 2 s for nothing.
     @Test func matchingCommitDuringACheckBackoffReplacesTheRetry() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let time = ManualTimeSource()
@@ -62,7 +58,6 @@ import Testing
         _ = try await engine.runUntilQuiescent()
         let checksBeforeTheCommit = script.checks
 
-        // Act
         try await Self.commitMembershipChange(of: room, through: harness.owner)
         await time.settle()
         let checksAtTheCommit = script.checks
@@ -71,7 +66,6 @@ import Testing
         let checksPastTheOldTimer = script.checks
         await engine.stop()
 
-        // Assert
         #expect(checksBeforeTheCommit == 1)
         #expect(checksAtTheCommit == 2)
         #expect(sleepersAtTheCommit == ["work.intent.observationDeadline"])
@@ -83,7 +77,6 @@ import Testing
     /// reads (not yet), and the check a later commit starts fails again, so its backoff is the first one again (2 s).
     /// An engine that kept counting from the earlier trouble would wait 4 s.
     @Test func checkThatReadsStartsTheBackoffOver() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let time = ManualTimeSource()
@@ -97,7 +90,6 @@ import Testing
         await time.advance(by: .seconds(2))
         let checksAfterTheRetry = script.checks
 
-        // Act
         try await Self.commitMembershipChange(of: room, through: harness.owner)
         await time.settle()
         let retry = time.nextDeadline
@@ -105,7 +97,6 @@ import Testing
         let checks = script.checks
         await engine.stop()
 
-        // Assert
         #expect(checksAfterTheRetry == 2)
         #expect(checks == 3)
         #expect(label == Self.checkRetrySleeper)
@@ -117,7 +108,6 @@ import Testing
     /// with it. An engine that left the replaced timer sleeping would hold one more task per failed check until each
     /// backoff ran out.
     @Test func replacedCheckRetryTimerEnds() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let time = ManualTimeSource()
@@ -130,7 +120,6 @@ import Testing
         _ = try await engine.runUntilQuiescent()
         let timersBeforeTheCommit = Self.liveCheckRetryTimers(time)
 
-        // Act
         try await Self.commitMembershipChange(of: room, through: harness.owner)
         await time.settle()
         let timers = Self.liveCheckRetryTimers(time)
@@ -139,7 +128,6 @@ import Testing
         let checks = script.checks
         await engine.stop()
 
-        // Assert
         #expect(timersBeforeTheCommit == 1)
         #expect(checks == 2)
         #expect(timers == 1)
@@ -153,7 +141,6 @@ import Testing
     /// (2 s) and the owed check observes the effect. An engine that waited for the next event leaves the join
     /// awaiting observation until its 30 s read-back, or for good on a clock that never reaches it.
     @Test func schedulingSnapshotThatCannotBeReadIsReadAgainAfterItsBackoff() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let time = ManualTimeSource()
@@ -173,13 +160,11 @@ import Testing
         let sleepersAtTheFailedRead = time.sleepers.map(\.label)
         let retry = time.nextDeadline?.after
 
-        // Act
         await time.advance(by: .seconds(2))
         let row = try await harness.owner.header(join.id)
         let checks = script.checks
         await engine.stop()
 
-        // Assert
         #expect(script.schedulingFailures == 1)
         #expect(stateAtTheFailedRead == .awaitingObservation)
         #expect(sleepersAtTheFailedRead == ["work.engine.schedulingRetry.deadline", "work.intent.observationDeadline"])
@@ -195,7 +180,6 @@ import Testing
     /// join succeeds with one read-back request. An engine that treated the read-back's trouble like a step's would
     /// start a new observation round with a new 30 s deadline instead.
     @Test func readBackThatHitsStorageTroubleReadsBackAgainAfterItsBackoff() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let time = ManualTimeSource()
@@ -214,13 +198,11 @@ import Testing
         let requestsAfterTrouble = await server.requests.map(\.operation)
         keys.unlock()
 
-        // Act
         await time.advance(by: .seconds(2))
         let row = try await harness.owner.header(join.id)
         let sleepers = time.sleeperCount
         await engine.stop()
 
-        // Assert
         #expect(stateAfterTrouble == .awaitingObservation)
         #expect(sleepersAfterTrouble == ["work.intent.retryTimer"])
         #expect(retry == .seconds(2))
@@ -235,7 +217,6 @@ import Testing
     /// would be next when the 30 s deadline comes; the read-back fails too and waits the first backoff, 2 s, not the
     /// fifth (32 s), and the check retry due at 30 s is gone.
     @Test func readBackStartsAtTheFirstLocalAttempt() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let time = ManualTimeSource()
@@ -253,14 +234,12 @@ import Testing
         let firstLabel = time.sleepers.first?.label
         let firstRetry = time.nextDeadline?.after
 
-        // Act
         await time.advance(by: JoinKind.deadline)
         let sleepers = time.sleepers.map(\.label)
         let retry = time.nextDeadline?.after
         let state = try await harness.owner.header(join.id).state
         await engine.stop()
 
-        // Assert
         #expect(firstLabel == Self.checkRetrySleeper)
         #expect(firstRetry == .seconds(2))
         #expect(sleepers == ["work.intent.retryTimer"])

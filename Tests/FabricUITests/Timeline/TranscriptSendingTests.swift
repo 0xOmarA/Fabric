@@ -29,17 +29,14 @@ struct TranscriptSendingTests {
     /// A pending message keeps its row as it is for 2 s, then its text takes `metaText`, which keeps 4.5:1 on the card
     /// in light and dark (text at 60 percent would not); a failed one keeps `bodyText`.
     @Test func pendingRowKeepsTextContrast() throws {
-        // Arrange
         let early = try Self.echo("t1", phase: .sending, pendingLook: .notYet)
         let late = try Self.echo("t2", phase: .sending, pendingLook: .shown)
         let failed = try Self.echo("t3", phase: .failed(.noAnswer), pendingLook: .notYet)
         let pending = ContrastPair(.fixed(.metaText), base: .card, .text, "a pending message's text")
 
-        // Act
         let roles = [early, late, failed].map { Self.rowView(showing: $0).textView.textRole }
         let ratios = [DesignAppearance.light, .dark].map { ContrastRules.ratio(of: pending, in: $0) }
 
-        // Assert
         #expect(roles == [.bodyText, .metaText, .bodyText])
         #expect(ratios.allSatisfy { $0 >= 4.5 })
     }
@@ -48,7 +45,6 @@ struct TranscriptSendingTests {
     /// (first Learn More only with an `http(s)` page, Contact Administrator… only with a `mailto:` contact), Send as File
     /// for a too-long text, nothing inline where there is no fix; then Delete Message and Copy as the table lists them.
     @Test func inlineFixFollowsTheTable() throws {
-        // Arrange
         let page = UserLimit(info: LimitInfo(text: "https://example.org/limits"), upgrade: .raisable)
         let ftp = UserLimit(info: LimitInfo(text: "ftp://example.org/limits"), upgrade: .hard)
         let mail = ResourceLimit(adminContact: UserText("mailto:admin@example.org"), message: nil)
@@ -59,10 +55,8 @@ struct TranscriptSendingTests {
             .failed(.notJoined), .failed(.attachmentUnreadable), .blocked(.contentTooLarge(bytes: 70_000)), .blocked(.trustPolicy),
         ]
 
-        // Act
         let fixes = try phases.enumerated().map { index, phase in try #require(SendingFixes(try Self.echoItem("f\(index)", phase: phase), server: "example.org")) }
 
-        // Assert
         #expect(fixes.map(\.inline) == [.tryAgain, nil, .tryAgain, .tryAgain, .tryAgain, .tryAgain, nil, nil, .tryAgain, .sendAsFile, nil])
         #expect(
             fixes.map(\.actions) == [
@@ -84,18 +78,15 @@ struct TranscriptSendingTests {
 
     /// A usable administrator link wins, otherwise the fix menu can open the published support contacts.
     @Test func resourceLimitOffersPublishedSupportOnlyWithoutAnAdministratorLink() throws {
-        // Arrange
         let fallback = ResourceLimit(adminContact: nil, message: nil)
         let direct = ResourceLimit(adminContact: UserText("mailto:support@example.org"), message: nil)
         let message = try Self.echoItem("usage-limit", phase: .failed(.resourceLimited(fallback)))
         let withLink = try Self.echoItem("direct-support", phase: .failed(.resourceLimited(direct)))
 
-        // Act
         let unknown = SendingFixes(message, server: "example.org")
         let published = SendingFixes(message, server: "example.org", serverSupportAvailable: true)
         let administrator = SendingFixes(withLink, server: "example.org", serverSupportAvailable: true)
 
-        // Assert
         #expect(unknown?.actions == [.tryAgain, .deleteUnsent, .copy])
         #expect(published?.actions == [.contactServerSupport, .tryAgain, .deleteUnsent, .copy])
         #expect(published?.inline == .tryAgain)
@@ -107,16 +98,13 @@ struct TranscriptSendingTests {
     /// (Send Anyway accepts a changed identity, so it is never a one-click fix on the line) and Send Anyway and Delete
     /// Message in the menu. The items carry their names.
     @Test func heldMessageOffersReviewDevicesSendAnywayAndDelete() throws {
-        // Arrange
         var named = try Self.echoItem("held-named", phase: .blocked(.trustPolicy))
         named.heldBy = [UserText("Ava Chen")]
         let unnamed = try Self.echoItem("held-unnamed", phase: .blocked(.trustPolicy))
 
-        // Act
         let withNames = try #require(SendingFixes(named, server: "example.org"))
         let withoutNames = try #require(SendingFixes(unnamed, server: "example.org"))
 
-        // Assert
         #expect(withNames.inline == .reviewDevices)
         #expect(withNames.actions == [.reviewDevices, .sendAnyway, .deleteUnsent])
         #expect(withNames.reasons.map(Self.withoutIsolates) == ["Ava Chen's identity changed, so Fabric paused this message. Make sure it's really them, then verify them again or send it anyway."])
@@ -129,19 +117,16 @@ struct TranscriptSendingTests {
     /// avatar and in a continuation's empty gutter alike; the inline fix follows the words 8 pt after them, then a quiet
     /// dot and Delete, Slack's retry and delete under a failed message.
     @Test func failureGlyphSitsInTheAvatarColumn() throws {
-        // Arrange
         var first = try Self.echo("g1", phase: .failed(.noAnswer), pendingLook: .notYet)
         first.placement = RowPlacement(run: .first, ownSender: OwnSender(user: Self.me, label: .named(UserText("Noor"))))
         var continuation = first
         continuation.placement.run = .continuation
         let context = Self.context()
 
-        // Act
         let drawings = [first, continuation].map { row in
             TimelineRowLines.drawing(for: row, width: 900, height: TimelineRowMetrics.height(of: row, textHeight: 18, textWidth: 600), context: context, reveal: .resting)
         }
 
-        // Assert
         for drawing in drawings {
             let controls = try #require(drawing.failure)
             let words = try #require(drawing.lines.first { $0.style == .failure })
@@ -162,12 +147,10 @@ struct TranscriptSendingTests {
     /// section's delivery row, "Not delivered" with the reason under it, not clickable; the inline actions and the menu's
     /// items reach the timeline with the row, as its VoiceOver actions do.
     @Test func gaveUpSendShowsNotDeliveredWithTryAgain() throws {
-        // Arrange
         let row = try Self.echo("gave-up", phase: .failed(.noAnswer), pendingLook: .notYet)
         let handler = SendingRowHandler()
         let view = Self.rowView(showing: row, handler: handler)
 
-        // Act
         let words = view.drawnLines.first { $0.style == .failure }?.text
         let fix = view.inlineFixButton
         fix?.performClick(nil)
@@ -178,7 +161,6 @@ struct TranscriptSendingTests {
         menu.performActionForItem(at: deleteItem)
         let custom = view.accessibilityCustomActions()?.map(\.name)
 
-        // Assert
         #expect(words == "Not delivered")
         #expect(fix?.title == "Try Again")
         #expect(delete?.title == "Delete" && delete?.accessibilityLabel() == "Delete Message")
@@ -196,16 +178,13 @@ struct TranscriptSendingTests {
     /// with Delete on the line below the words and inside the row (C-113: the line read "Not delivered · You are not allow…" beside
     /// Delete).
     @Test func aNarrowThreadShowsTheWholeReasonWithDelete() throws {
-        // Arrange
         let row = try Self.echo("refused-narrow", phase: .failed(.rejected(try ErrorCode("M_FORBIDDEN"))))
         let view = Self.rowView(showing: row, width: 320)
 
-        // Act
         let lines = view.drawnLines.filter { $0.style == .failure }
         let cut = lines.filter { $0.frame.width < ceil(($0.text as NSString).size(withAttributes: [.font: $0.font]).width) }
         let delete = try #require(view.inlineDeleteButton)
 
-        // Assert
         #expect(lines.map(\.text).joined(separator: " ") == "Not delivered · You are not allowed to do that here.")
         #expect(cut.isEmpty, "\(cut.map(\.text))")
         #expect(delete.frame.minY > (lines.last?.frame.midY ?? .infinity), "\(lines.map(\.frame)) \(delete.frame)")
@@ -215,15 +194,12 @@ struct TranscriptSendingTests {
     /// VoiceOver hears the failure line as one element, "Not delivered, <reason>", whose one child is the Options button,
     /// the failure glyph; the inline Try Again and Delete are not elements of their own.
     @Test func failureLineIsOneElementWithOptions() throws {
-        // Arrange
         let view = Self.rowView(showing: try Self.echo("gave-up", phase: .failed(.noAnswer), pendingLook: .notYet))
 
-        // Act
         let children = view.accessibilityChildren() ?? []
         let line = try #require(view.failureLineElement)
         let lineChildren = line.accessibilityChildren() ?? []
 
-        // Assert
         #expect(children.contains { ($0 as AnyObject) === line })
         #expect(!children.contains { $0 is NSButton })
         #expect(line.accessibilityLabel() == "Not delivered, Your server didn't respond, so this message wasn't sent.")
@@ -236,17 +212,14 @@ struct TranscriptSendingTests {
     /// VoiceOver hears an echo's state at the end of its label: nothing in its first 2 s, "sending" after them, the
     /// waiting reason, the suspension's sentence, "not delivered" with the reason sentence, or "not sent" with it.
     @Test func echoLabelEndsWithItsState() throws {
-        // Arrange
         let rows = [
             try Self.echo("l1", phase: .sending, pendingLook: .notYet), try Self.echo("l2", phase: .sending, pendingLook: .shown),
             try Self.echo("l3", phase: .waiting(.keyShares), pendingLook: .shown), try Self.echo("l4", phase: .sending, queue: .parked(.accountRestricted)),
             try Self.echo("l5", phase: .failed(.noAnswer)), try Self.echo("l6", phase: .failed(.notJoined)),
         ]
 
-        // Act
         let labels = rows.map { Self.withoutIsolates(TimelineRowDescription(item: $0, context: Self.context()).label) }
 
-        // Assert
         #expect(
             labels == [
                 "Noor, 9:00 AM, Hi", "Noor, 9:00 AM, Hi, sending", "Noor, 9:00 AM, Hi, Waiting for encryption keys",
@@ -261,14 +234,12 @@ struct TranscriptSendingTests {
     /// percent of the frame inside its corners, under "Sending…" in the name's slot (`FilesCaptionTests`), with no text
     /// of its own; the bar goes once the upload ends. A file names its upload state beneath its name.
     @Test func uploadBarSitsOnTheMediaFrameOfAnyUploadingEcho() throws {
-        // Arrange
         let size = DeclaredSize.valid(try PixelSize(width: 1600, height: 1200))
         let uploading = try Self.echo("photo", phase: .uploading(done: 40, total: 100), media: .visual(size))
         let sent = try Self.echo("photo", phase: .sent(try EventId("$photo")), media: .visual(size))
         let plain = try Self.echo("plain", phase: .uploading(done: 40, total: 100))
         let file = try Self.echo("file", phase: .uploading(done: 100, total: 100), media: .file)
 
-        // Act
         let height = TimelineRowMetrics.height(of: uploading, textHeight: 18, textWidth: 600)
         let drawing = TimelineRowLines.drawing(for: uploading, width: 900, height: height, context: Self.context(), reveal: .resting)
         let afterwards = TimelineRowLines.drawing(for: sent, width: 900, height: height, context: Self.context(), reveal: .resting)
@@ -277,7 +248,6 @@ struct TranscriptSendingTests {
         let fileHeight = TimelineRowMetrics.height(of: file, textHeight: 18, textWidth: 600)
         let card = TimelineRowLines.drawing(for: file, width: 900, height: fileHeight, context: Self.context(), reveal: .resting)
 
-        // Assert
         #expect(frame.size == CGSize(width: 360, height: 270))
         let caption = TimelineRowMetrics.fileNameAbove + TimelineRowMetrics.fileNameHeight
         #expect(height == TimelineRowMetrics.height(of: plain, textHeight: 18, textWidth: 600) - 18 + caption + TimelineRowMetrics.mediaAbove + 270)
@@ -299,11 +269,9 @@ struct TranscriptSendingTests {
     /// user's System Settings): a PDF Slack's red, an audio clip its blue, any other file the generic file blue; the
     /// failure line's Try Again and Delete are Slack's link blue, not the accent either.
     @Test func fileTilesTakeTheirTypesColourAndFixesTakeLinkBlue() throws {
-        // Arrange
         let file = try Self.echo("file", phase: .uploading(done: 40, total: 100), media: .file)
         let failed = try Self.echo("gave-up", phase: .failed(.noAnswer), pendingLook: .notYet)
 
-        // Act
         let card = TimelineRowLines.drawing(
             for: file, width: 900, height: TimelineRowMetrics.height(of: file, textHeight: 18, textWidth: 600), context: Self.context(), reveal: .resting)
         let tiles = card.marks.filter { $0.frame.size == CGSize(width: 36, height: 36) }.compactMap(Self.fill)
@@ -312,7 +280,6 @@ struct TranscriptSendingTests {
             button.flatMap { (try? AttributedString($0.attributedTitle, including: \.appKit))?.runs.first?.appKit.foregroundColor }
         }
 
-        // Assert
         #expect(TimelineRowLines.fileTile(named: "header-spec.pdf", audio: false) == .fileTilePDF)
         #expect(TimelineRowLines.fileTile(named: "Notes.PDF", audio: false) == .fileTilePDF)
         #expect(TimelineRowLines.fileTile(named: "notes.txt", audio: false) == .fileTileGeneric)
@@ -327,7 +294,6 @@ struct TranscriptSendingTests {
     /// stored, offers Try Again. Fails if an idle gap offered a button (the old "Load missing messages") or a failed one
     /// offered none.
     @Test func gapRowShowsItsStates() throws {
-        // Arrange
         let gap = HistoryGap.room(try GapID(7))
         let row = TimelineItem(id: .item(.gap(try GapID(7))), content: .gap(GapItem(gap: gap, fill: .idle)))
         let stored = TimelineItem(id: .item(.gap(try GapID(7))), content: .gap(GapItem(gap: gap, fill: .retrying)))
@@ -344,12 +310,10 @@ struct TranscriptSendingTests {
             (stored, opening),
         ]
 
-        // Act
         let views = shownRows.map { Self.rowView(showing: $0.0, context: $0.1) }
         let shown = views.map { view in (button: view.gapButtonTitle, line: view.drawnLines.first { $0.style == .summary }?.text, spins: view.gapSpinnerSpins) }
         let actions = shownRows.map { TimelineRowAction.available(for: $0.0, in: $0.1) }
 
-        // Assert
         #expect(shown[0].button == nil && shown[0].line == "Loading messages…" && shown[0].spins)
         #expect(shown[1].button == nil && shown[1].line == "Loading messages…" && shown[1].spins)
         #expect(shown[2].button == nil && shown[2].line == "Offline" && !shown[2].spins)
@@ -364,7 +328,6 @@ struct TranscriptSendingTests {
     /// once the New line was visible; the mentions pill holds the highlighted messages after the New line above the
     /// visible rows that were never visible, nearest last, and drops each one seen or jumped to.
     @Test func upPillsFollowTheNewLineAndUnseenMentions() throws {
-        // Arrange
         let alice = try UserId("@alice:fabric.test")
         var rows = [try Self.message("$0", from: alice), TimelineItem(id: .readMarker, content: .readMarker)]
         for index in 1...30 {
@@ -372,7 +335,6 @@ struct TranscriptSendingTests {
         }
         var tracker = JumpPillTracker()
 
-        // Act
         let atTheEnd = tracker.update(rows: rows, visible: 22..<32)
         let afterJump = { () -> AbovePills in
             tracker.see(atTheEnd.mentions.last ?? .readMarker)
@@ -382,7 +344,6 @@ struct TranscriptSendingTests {
         let atTheNewLine = tracker.update(rows: rows, visible: 0..<10)
         let backDown = tracker.update(rows: rows, visible: 22..<32)
 
-        // Assert
         #expect(atTheEnd.unread == 27)
         #expect(atTheEnd.mentions == [.item(.event(try EventId("$3"))), .item(.event(try EventId("$7")))])
         #expect(afterJump.mentions == [.item(.event(try EventId("$3")))])
@@ -396,20 +357,17 @@ struct TranscriptSendingTests {
     /// The unread pill points up only while an unread message lies above the visible rows: with the New line just off
     /// the top but every unread message on screen it stays hidden; with one unread message above, it counts them all.
     @Test func unreadPillNeedsAnUnreadMessageAbove() throws {
-        // Arrange
         let alice = try UserId("@alice:fabric.test")
         var rows = [try Self.message("$0", from: alice), TimelineItem(id: .readMarker, content: .readMarker)]
         for index in 1...5 {
             rows.append(try Self.message("$\(index)", from: alice))
         }
 
-        // Act
         var onScreen = JumpPillTracker()
         let allVisible = onScreen.update(rows: rows, visible: 2..<7)
         var oneAbove = JumpPillTracker()
         let firstAbove = oneAbove.update(rows: rows, visible: 3..<7)
 
-        // Assert
         #expect(allVisible.unread == nil)
         #expect(firstAbove.unread == 5)
     }
@@ -418,7 +376,6 @@ struct TranscriptSendingTests {
     /// (`NSCalendarDayChanged`) it reads it again and tells its observers, so the timeline asks for a frame: the 8th
     /// before midnight, the 9th after it, with the observer told.
     @Test func dayReaderMovesAtTheSystemsDayChange() throws {
-        // Arrange
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
         let clock = MovingEchoClock(ServerInstant(milliseconds: 1_794_182_340_000))
@@ -426,7 +383,6 @@ struct TranscriptSendingTests {
         let reader = ClockTranscriptDay(clock: clock, calendar: calendar, center: center, delivery: .duringPost)
         let changed = Mutex(false)
 
-        // Act
         let evening = withObservationTracking {
             reader.today()
         } onChange: {
@@ -437,7 +393,6 @@ struct TranscriptSendingTests {
         let toldAtTheChange = changed.withLock { $0 }
         let nextDay = reader.today()
 
-        // Assert
         #expect(evening == .known(try DayStamp(year: 2026, month: 11, day: 8)))
         #expect(toldAtTheChange)
         #expect(nextDay == .known(try DayStamp(year: 2026, month: 11, day: 9)))
@@ -457,16 +412,13 @@ struct TranscriptSendingTests {
 
     /// Delete is unavailable for a suspended send whose request may already have reached the server.
     @Test func suspendedSendUsesTheSameWithdrawalGateAsAnOfflineSend() throws {
-        // Arrange
         var echo = try Self.echoItem("suspended", phase: .sending, queue: .parked(.accountRestricted))
         echo.withdrawal = .tooLate
 
-        // Act
         let uncertain = SendingFixes(echo, server: "example.org")
         echo.withdrawal = .possible
         let cancellable = SendingFixes(echo, server: "example.org")
 
-        // Assert
         #expect(uncertain?.actions == [.copy])
         #expect(cancellable?.actions == [.deleteUnsent, .copy])
     }

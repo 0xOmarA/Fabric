@@ -35,7 +35,6 @@ struct RoomCapabilitiesIntegrationTests {
     /// membership intent without asking the read, is refused with `M_FORBIDDEN` in both rooms.
     @Test func promotionFlipsTheLiveReadAndTheServerAgreesOnTheKicks() async throws {
         try await GuestScenario.with(InstanceVariant(suite: "capabilities")) { @MainActor scenario in
-            // Arrange
             let alice = try await scenario.instance.registerUser(prefix: "alice")
             let bob = try await scenario.instance.registerUser(prefix: "bob")
             let carol = try await scenario.instance.registerUser(prefix: "carol")
@@ -66,7 +65,6 @@ struct RoomCapabilitiesIntegrationTests {
             let joined = try await frames.settle(models, matching: "Bob's joined power state", in: bobOwner, joinedState)
             let before = joined.map { CapabilityAnswers($0, carol: carol.userID, alice: alice.userID, moderator: moderator) }
 
-            // Act
             var raising: [IntentInRoom] = []
             for room in rooms {
                 raising.append(IntentInRoom(intent: try await CapabilityRooms.raise(bob.userID, to: 50, in: room, through: aliceOwner), room: room))
@@ -109,7 +107,6 @@ struct RoomCapabilitiesIntegrationTests {
             await runtime.quit(.terminating)
             await running.value
 
-            // Assert
             for answers in before {
                 #expect(answers.kickCarol == .denied(.belowLevel(RequiredLevel(source: .kick, level: 50))))
                 #expect(answers.banCarol == .denied(.belowLevel(RequiredLevel(source: .ban, level: 50))))

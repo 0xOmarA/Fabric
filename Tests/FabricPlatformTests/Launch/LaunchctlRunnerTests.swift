@@ -14,7 +14,6 @@ struct LaunchctlRunnerTests {
     /// path, one that climbs, one of another instance, one too long for a Unix socket address and the instance folder
     /// itself refuse every command; without the variable the process runs `launchctl` itself.
     @Test func aLaunchNamingItsInstancesSocketAsksTheRunnerAndAnyOtherValueRunsNothing() {
-        // Arrange
         let root = URL(filePath: "/Volumes/Scratch/acceptance/90/B2/root", directoryHint: .isDirectory)
         let socket = "/Volumes/Scratch/acceptance/90/launchd/socket"
         let long = "/Volumes/Scratch/acceptance/90/" + String(repeating: "x", count: 80) + "/socket"
@@ -23,14 +22,12 @@ struct LaunchctlRunnerTests {
             "/Volumes/Scratch/acceptance/91/launchd/socket", "/Volumes/Scratch/acceptance/90/B2/root/launchd/socket", "/socket", "", long,
         ]
 
-        // Act
         let runner = LaunchctlExecutor.suite(forwarded: [LaunchctlExecutor.variable: socket], root: root)
         let direct = LaunchctlExecutor.suite(forwarded: ["FABRIC_DATA_ROOT": root.path(percentEncoded: false)], root: root)
         let refused = refusedPaths.map { LaunchctlExecutor.suite(forwarded: [LaunchctlExecutor.variable: $0], root: root) }
         let instanceRoot = LaunchctlExecutor.suite(
             forwarded: [LaunchctlExecutor.variable: socket], root: URL(filePath: "/Volumes/Scratch/acceptance/90", directoryHint: .isDirectory))
 
-        // Assert
         #expect(runner == .runner(socket: URL(filePath: socket, directoryHint: .notDirectory)))
         #expect(direct == .direct)
         #expect(refused == Array(repeating: .refused, count: refusedPaths.count))
@@ -42,7 +39,6 @@ struct LaunchctlRunnerTests {
     /// The registration takes its executor from the launch's suite settings, and the job it writes carries the socket,
     /// so the agent's own removal of its job also goes to the runner.
     @Test func theRegistrationAsksTheRunnerAndForwardsItsSocketToTheAgent() {
-        // Arrange
         let root = URL(filePath: "/Volumes/Scratch/acceptance/90/B2/root", directoryHint: .isDirectory)
         let launch = [
             "FABRIC_DATA_ROOT": root.path(percentEncoded: false), LaunchctlExecutor.variable: "/Volumes/Scratch/acceptance/90/launchd/socket",
@@ -50,14 +46,12 @@ struct LaunchctlRunnerTests {
         ]
         let forwarded = LaunchdJobRegistration.forwarded(from: launch)
 
-        // Act
         let registration = LaunchdJobRegistration(label: "app.fabric.acceptance.90.agent", root: root, bundle: .main, forwarded: forwarded)
         let job = LaunchdJobRegistration.job(
             template: ["ProgramArguments": ["Contents/MacOS/Fabric"]], label: registration.label,
             executable: URL(filePath: "/Volumes/Scratch/acceptance/90/apps/x/Fabric.app/Contents/MacOS/Fabric"),
             identifier: "app.fabric.mac.acceptance.90", forwarded: forwarded)
 
-        // Assert
         #expect(registration.executor == .runner(socket: URL(filePath: "/Volumes/Scratch/acceptance/90/launchd/socket", directoryHint: .notDirectory)))
         #expect((job["EnvironmentVariables"] as? [String: String])?[LaunchctlExecutor.variable] == "/Volumes/Scratch/acceptance/90/launchd/socket")
         #expect(forwarded["HOME"] == nil)
@@ -66,7 +60,6 @@ struct LaunchctlRunnerTests {
     /// A registration whose launch names the runner asks it, with the job's label, file and the socket, and takes the
     /// runner's status as the command's: a listed label is `enabled`, an unlisted one `notRegistered`.
     @Test func aRegistrationOfARunnerLaunchAsksTheRunnerAndTakesItsStatus() async {
-        // Arrange
         let root = URL(filePath: "/Volumes/Scratch/acceptance/90/B2/root", directoryHint: .isDirectory)
         let socket = URL(filePath: "/Volumes/Scratch/acceptance/90/launchd/socket", directoryHint: .notDirectory)
         let runner = RecordingRunner(status: 113)
@@ -74,12 +67,10 @@ struct LaunchctlRunnerTests {
             label: "app.fabric.acceptance.90.agent", root: root, bundle: .main,
             forwarded: [LaunchctlExecutor.variable: socket.path(percentEncoded: false)], ask: runner.ask)
 
-        // Act
         let unlisted = await registration.status()
         runner.answer(0)
         let listed = await registration.status()
 
-        // Assert
         #expect(unlisted == .notRegistered)
         #expect(listed == .enabled)
         let plist = root.appending(path: "app.fabric.acceptance.90.agent.plist")
@@ -90,15 +81,12 @@ struct LaunchctlRunnerTests {
     /// A request is one JSON line naming the command, the label and the job file; an answer's status is read only
     /// when it fits a process status.
     @Test func aRequestIsOneLineAndOnlyAWellFormedAnswerGivesAStatus() throws {
-        // Arrange
         let plist = URL(filePath: "/Volumes/Scratch/acceptance/90/B2/root/app.fabric.acceptance.90.agent.plist")
 
-        // Act
         let line = try #require(LaunchctlRunner.requestLine(.bootstrap, label: "app.fabric.acceptance.90.agent", plist: plist))
         let statuses = ["{\"status\": 0}", "{\"status\": 113}", "{\"status\": 125}", "{\"status\": 99999999999}", "{\"status\": \"0\"}", "{}", "nonsense", ""]
             .map { LaunchctlRunner.status(in: Data($0.utf8)) }
 
-        // Assert
         #expect(String(decoding: line, as: UTF8.self)
             == "{\"command\":\"bootstrap\",\"label\":\"app.fabric.acceptance.90.agent\",\"plist\":\"\(plist.path(percentEncoded: false))\"}\n")
         #expect(statuses == [0, 113, 125, -1, -1, -1, -1, -1])
@@ -108,7 +96,6 @@ struct LaunchctlRunnerTests {
     /// refused executor runs nothing: the label then counts as not registered, and this process never runs
     /// `launchctl` itself in its place.
     @Test func noRunnerALongPathAndARefusedExecutorGiveNoStatus() async {
-        // Arrange
         let plist = URL(filePath: "/Volumes/Scratch/acceptance/90/B2/root/app.fabric.acceptance.90.agent.plist")
         let missing = URL(filePath: "/Volumes/Scratch/acceptance/90/launchd/socket", directoryHint: .notDirectory)
         let long = URL(filePath: "/Volumes/" + String(repeating: "x", count: 120) + "/socket", directoryHint: .notDirectory)
@@ -117,12 +104,10 @@ struct LaunchctlRunnerTests {
             label: "app.fabric.acceptance.90.agent", root: URL(filePath: "/Volumes/Scratch/acceptance/90/B2/root", directoryHint: .isDirectory),
             bundle: .main, forwarded: [LaunchctlExecutor.variable: "relative/launchd/socket"], ask: runner.ask)
 
-        // Act
         let unanswered = LaunchctlRunner.request(.print, label: "app.fabric.acceptance.90.agent", plist: plist, socket: missing)
         let tooLong = LaunchctlRunner.request(.print, label: "app.fabric.acceptance.90.agent", plist: plist, socket: long)
         let status = await refused.status()
 
-        // Assert
         #expect(unanswered == LaunchctlRunner.unanswered)
         #expect(tooLong == LaunchctlRunner.unanswered)
         #expect(refused.executor == .refused)

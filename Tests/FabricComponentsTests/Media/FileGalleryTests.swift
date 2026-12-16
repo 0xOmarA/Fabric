@@ -10,7 +10,6 @@ struct FileGalleryTests {
     /// A document's filename and metadata do not shrink when the current actions appear.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func documentMeasureSurvivesActionVisibility(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let dark = appearance == .dark || appearance == .increasedDark
         let bar = FilesActionBar(label: "File actions") { _ in .separatorColor }
         let commands = [("Save", "square.and.arrow.down"), ("Forward", "arrowshape.turn.up.right"),
@@ -35,7 +34,6 @@ struct FileGalleryTests {
         card.show(name: eighth, metadata: "Aster · Today")
         let size = CGSize(width: 320, height: 56)
 
-        // Act
         let frames = try [false, true].map { shown in
             bar.isHidden = !shown
             card.showSelection(shown, focused: shown, hovered: shown)
@@ -48,7 +46,6 @@ struct FileGalleryTests {
         let neighbor = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
         try GalleryOutput.calls.save(neighbor, as: "document-neighbor-\(appearance.appearance.rawValue)")
 
-        // Assert
         #expect(frames.first?.name == frames.last?.name)
         #expect(frames.first?.meta == frames.last?.meta)
         let shown = try #require(frames.last)
@@ -74,7 +71,6 @@ struct FileGalleryTests {
     /// The video affordance is shown only when the current item can be opened.
     @Test(arguments: Preview.allCases, ComponentGalleryAppearance.allCases)
     func previewShowsOnlyItsAuthorizedPlayMark(_ example: Preview, _ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let playSymbol = NSImage(systemSymbolName: "play.fill", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: VideoPlayMarkView.glyphSize, weight: .semibold))
         let play = VideoPlayMarkView(frame: .zero, image: playSymbol) { _ in (NSColor(white: 0, alpha: 0.72), .white) }
@@ -93,7 +89,6 @@ struct FileGalleryTests {
         let white = CIImage(color: CIColor(red: 1, green: 1, blue: 1)).cropped(to: frame)
         let thumbnail = try #require(CIContext(options: [.useSoftwareRenderer: true]).createCGImage(white, from: frame))
 
-        // Act
         let symbol = example == .unavailableVideo ? "film.fill" : "photo.fill"
         tile.showPlaceholder(NSImage(systemSymbolName: symbol, accessibilityDescription: nil), playable: example == .playableVideo)
         if example == .photo { tile.showThumbnail(thumbnail) }
@@ -101,7 +96,6 @@ struct FileGalleryTests {
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in tile })
         try GalleryOutput.calls.save(bitmap, as: "file-preview-\(example)-\(appearance.appearance.rawValue)")
 
-        // Assert
         #expect(play.frame == CGRect(x: 38, y: 38, width: 44, height: 44))
         #expect(play.isHidden == (example != .playableVideo))
     }

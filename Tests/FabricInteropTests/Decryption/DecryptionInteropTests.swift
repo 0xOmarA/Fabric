@@ -18,7 +18,6 @@ import Testing
     /// decrypts in that batch instead of being recorded as undecryptable.
     @Test func keyImportedBetweenPrepareAndCommitDecryptsInBatch() async throws {
         try await Vodozemac.with { oracle in
-            // Arrange
             let room = try RoomId("!room:fabric.test")
             let bob = try UserId("@bob:fabric.test")
             let device = try await DecryptionDevice.create()
@@ -33,7 +32,6 @@ import Testing
             let version = try BackupVersion("1")
             let sender = try await Self.creator(device, user: bob, curve: try Curve25519PrivateKey.generate().publicKey)
 
-            // Act
             let delivery = try await device.core.write { txn throws(StoreFailure) in
                 try decryption.deliver(
                     [
@@ -44,7 +42,6 @@ import Testing
             }
             let summary = try await device.decrypt(refs, in: room, prepared: prepared)
 
-            // Assert
             let first = try #require(refs.first)
             #expect(prepared.result(for: first.nid)?.observation == .absent)
             #expect(delivery.stored == 1)
@@ -61,7 +58,6 @@ import Testing
     /// `duplicateIndex`, and the original stays decrypted.
     @Test func replayedEventShownOnceNeverFlagged() async throws {
         try await Vodozemac.with { oracle in
-            // Arrange
             let room = try RoomId("!room:fabric.test")
             let bob = try UserId("@bob:fabric.test")
             let device = try await DecryptionDevice.create()
@@ -75,13 +71,11 @@ import Testing
             let refs = try await device.store(built + [replay], in: room)
             let original = [refs[0]]
 
-            // Act
             let sync = try await device.decrypt(original, in: room)
             let redelivered = try await device.decrypt(original, in: room, with: device.relaunchedIngest())
             let context = try await device.decrypt(original, in: room)
             let replayed = try await device.decrypt([refs[1]], in: room)
 
-            // Assert
             #expect(sync.decrypted == 1)
             #expect(redelivered.alreadyDecrypted == 1)
             #expect(context.alreadyDecrypted == 1)
@@ -101,7 +95,6 @@ import Testing
     /// decrypted again.
     @Test func backupSessionUpgradesToAuthenticatedOnDirectKey() async throws {
         try await Vodozemac.with { oracle in
-            // Arrange
             let room = try RoomId("!room:fabric.test")
             let bob = try UserId("@bob:fabric.test")
             let device = try await DecryptionDevice.create()
@@ -125,10 +118,8 @@ import Testing
             let before = try await Self.provenance(of: refs[0], in: device)
             let decryptionsBefore = device.ingest.decryption.meter.megolmDecryptions
 
-            // Act
             let summary = try await device.applyToDevice([try await sender.event("m.room_key", group.roomKey(room: room))])
 
-            // Assert
             #expect(before == .backup(version))
             #expect(summary.roomKeys == 1)
             #expect(
@@ -144,7 +135,6 @@ import Testing
     /// those of the held direct copy (hydrogen-web#116).
     @Test func worseImportChangesNothing() async throws {
         try await Vodozemac.with { oracle in
-            // Arrange
             let room = try RoomId("!room:fabric.test")
             let bob = try UserId("@bob:fabric.test")
             let device = try await DecryptionDevice.create()
@@ -160,7 +150,6 @@ import Testing
             let held = try await Self.inbound(id, in: device)
             let version = try BackupVersion("1")
 
-            // Act
             let summary = try await device.core.write { txn throws(StoreFailure) in
                 let room = try txn.intern(room)
                 return try decryption.deliver(
@@ -170,7 +159,6 @@ import Testing
                     ], in: &txn)
             }
 
-            // Assert
             let after = try await Self.inbound(id, in: device)
             #expect(summary.unchanged == 2)
             #expect(after.firstIndex == 0)

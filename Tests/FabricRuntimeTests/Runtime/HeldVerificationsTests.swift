@@ -26,7 +26,6 @@ struct HeldVerificationsTests {
     /// The checked-in `account` fixture of the first release holds a checklist without the item; production's evaluation
     /// over it (after the schema steps) adds the item as pending and leaves the items the fixture recorded as they were.
     @Test func aStoreFromBeforeHeldVerificationsSignedGetsItPending() async throws {
-        // Arrange
         let store = try CryptoStore.copyOfFixture(AccountModule.id, .first)
         let before = try await CryptoStore.read(try store.readers()) { (snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [FabricAccount.BootstrapRow] in try DeviceBootstrap.rows(in: snapshot) }
         let writer = try await store.writer()
@@ -34,12 +33,10 @@ struct HeldVerificationsTests {
         let own = OwnDevice(user: try UserId("@fixture:example.org"), device: try DeviceId("FIXTUREDEV"), account: store.store.account)
         let drivers = BootstrapDrivers([HeldVerificationsDriver(own: own, creator: IntentCreator(kinds: IntentKindRegistry()))])
 
-        // Act
         let checklist = try await CryptoStore.write(writer) { txn throws(StoreFailure) in try DeviceBootstrap.evaluate(with: drivers, in: &txn) }.value
         let after = try await CryptoStore.read(try store.readers()) { (snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [FabricAccount.BootstrapRow] in try DeviceBootstrap.rows(in: snapshot) }
         await writer.release()
 
-        // Assert
         #expect(!before.contains { $0.item == .heldVerificationsSigned })
         #expect(!before.isEmpty)
         #expect(after.first { $0.item == .heldVerificationsSigned }?.state == .pending)
@@ -52,17 +49,14 @@ struct HeldVerificationsTests {
     /// A verified pin of another user whose master key carries no signature of ours: while this device does not hold the
     /// account's user-signing key the item waits, and once it holds the key the pin is to be signed.
     @Test func aVerifiedPinWaitsForTheUserSigningKeyThenNeedsItsSignature() async throws {
-        // Arrange
         let unit = try await HeldUnit.make()
         try await unit.publishOwnIdentity()
         try await unit.peerVerified(signedBy: nil)
 
-        // Act
         let withoutKey = try await unit.standing()
         try await unit.holdUserSigningKey()
         let withKey = try await unit.standing()
 
-        // Assert
         #expect(withoutKey == .keyNotHeld)
         guard case .unsigned(let pins) = withKey else {
             Issue.record("the verified pin is not to be signed: \(withKey)")
@@ -75,7 +69,6 @@ struct HeldVerificationsTests {
     /// A pin signed by the current user-signing key is handled; one signed only by an older user-signing key (an
     /// identity reset) is to be signed again.
     @Test func aSignatureCountsOnlyWhenTheCurrentUserSigningKeyMadeIt() async throws {
-        // Arrange
         let signed = try await HeldUnit.make()
         try await signed.publishOwnIdentity()
         try await signed.holdUserSigningKey()
@@ -85,11 +78,9 @@ struct HeldVerificationsTests {
         try await reset.holdUserSigningKey()
         try await reset.peerVerified(signedBy: try Ed25519PrivateKey.generate())
 
-        // Act
         let current = try await signed.standing()
         let older = try await reset.standing()
 
-        // Assert
         #expect(current == .signed)
         guard case .unsigned = older else {
             Issue.record("a signature by another key counted: \(older)")
@@ -100,7 +91,6 @@ struct HeldVerificationsTests {
     /// A refusal recorded for the pin's master key under our user-signing key makes the pin handled; a refusal under
     /// another signer, or for another master key, does not.
     @Test func aRefusalIsHandledUntilOneOfItsKeysChanges() async throws {
-        // Arrange
         let unit = try await HeldUnit.make()
         try await unit.publishOwnIdentity()
         try await unit.holdUserSigningKey()
@@ -111,13 +101,11 @@ struct HeldVerificationsTests {
         }
         let otherSigner = HeldPin(user: pin.user, masterKey: pin.masterKey, signer: try Ed25519PrivateKey.generate().publicKey)
 
-        // Act
         try await unit.write { txn throws(StoreFailure) in try HeldVerifications.recordRefusal(otherSigner, in: &txn) }
         let afterOtherSigner = try await unit.standing()
         try await unit.write { txn throws(StoreFailure) in try HeldVerifications.recordRefusal(pin, in: &txn) }
         let afterRefusal = try await unit.standing()
 
-        // Assert
         guard case .unsigned = afterOtherSigner else {
             Issue.record("a refusal under another signer counted: \(afterOtherSigner)")
             return
@@ -129,7 +117,6 @@ struct HeldVerificationsTests {
     /// a salvaged pin): production's readiness loop returns the item to `pending` in its first pass and starts one
     /// `e2ee.uploadSignatures` for the pin, which the item records.
     @Test func theLoopReturnsADoneItemToPendingAndStartsTheUpload() async throws {
-        // Arrange
         let unit = try await HeldUnit.make()
         try await unit.publishOwnIdentity()
         try await unit.holdUserSigningKey()
@@ -140,12 +127,10 @@ struct HeldVerificationsTests {
         }
         try await unit.peerVerified(signedBy: nil)
 
-        // Act
         try await unit.runLoopOnce()
         let row = try await unit.heldRow()
         let uploads = try await unit.uploadIntents()
 
-        // Assert
         #expect(row?.state == .pending)
         #expect(uploads == 1)
         guard case .running = row?.work else {
@@ -158,7 +143,6 @@ struct HeldVerificationsTests {
     /// runs: production's engine ends Bob's moot upload succeeded without sending it or recording a refusal, so Carol's
     /// upload behind it runs (the server refuses it, which records her refusal) and nothing is left to sign.
     @Test func aHeldPinWhosePeerResetWhileItWaitedDoesNotHoldTheSignatureLane() async throws {
-        // Arrange
         let unit = try await HeldUnit.make(sender: ForbiddingServer())
         try await unit.publishOwnIdentity()
         try await unit.holdUserSigningKey()
@@ -167,12 +151,10 @@ struct HeldVerificationsTests {
         let uploads = try await unit.startSigning(try await unit.unsignedPins())
         try await unit.peerResets()
 
-        // Act
         let outcomes = try await unit.outcomes(of: uploads)
         let refusals = try await unit.refusals()
         let standing = try await unit.standing()
 
-        // Assert
         #expect(uploads.count == 2)
         #expect(outcomes == [.succeeded, .succeeded])
         #expect(refusals == 1)
@@ -183,7 +165,6 @@ struct HeldVerificationsTests {
     /// ends it succeeded without an upload, so the re-signing with the new user-signing key that the item starts behind
     /// it runs (the server refuses it, which records the refusal under the new key) and nothing is left to sign.
     @Test func aHeldPinWhoseSigningKeyWasResetWhileItWaitedDoesNotHoldTheReSigning() async throws {
-        // Arrange
         let unit = try await HeldUnit.make(sender: ForbiddingServer())
         try await unit.publishOwnIdentity()
         try await unit.holdUserSigningKey()
@@ -192,12 +173,10 @@ struct HeldVerificationsTests {
         try await unit.ownIdentityResets()
         let resigning = try await unit.startSigning(try await unit.unsignedPins())
 
-        // Act
         let outcomes = try await unit.outcomes(of: first + resigning)
         let refusals = try await unit.refusals()
         let standing = try await unit.standing()
 
-        // Assert
         #expect(first.count == 1)
         #expect(resigning.count == 1)
         #expect(outcomes == [.succeeded, .succeeded])
@@ -211,7 +190,6 @@ struct HeldVerificationsTests {
     /// after our identity is reset, the next pass signs Bob's master key again with the new user-signing key. Each
     /// uploaded signature verifies under the key that made it, and exactly two uploads went out.
     @Test func heldPinIsSignedOnceTheUserSigningKeyArrivesAndAgainAfterAReset() async throws {
-        // Arrange
         let parts = try await HeldUnit.signing()
         let unit = parts.unit
         try await unit.publishOwnIdentity()
@@ -220,7 +198,6 @@ struct HeldVerificationsTests {
         try await unit.runLoopOnce()
         let uploadsWithoutTheKey = try await unit.uploadIntents()
 
-        // Act
         try await unit.holdUserSigningKey()
         try await unit.runLoopOnce()
         try await unit.drainIntents()
@@ -231,7 +208,6 @@ struct HeldVerificationsTests {
         let standingAfterTheReset = try await unit.standing()
         let uploads = parts.server.uploads
 
-        // Assert
         #expect(uploadsWithoutTheKey == 0)
         #expect(standingAfterTheKey == .signed)
         #expect(standingAfterTheReset == .signed)
@@ -246,7 +222,6 @@ struct HeldVerificationsTests {
     /// upload nothing again. Once the server accepts again and our identity is reset (one of the refusal's keys
     /// changed), the next pass uploads Bob's master key signed by the new user-signing key, and the server keeps it.
     @Test func aRefusedSignatureIsNotUploadedAgainUntilAKeyChanges() async throws {
-        // Arrange
         let parts = try await HeldUnit.signing()
         let unit = parts.unit
         parts.server.setRefusing(true)
@@ -258,7 +233,6 @@ struct HeldVerificationsTests {
         try await unit.drainIntents()
         let refusals = try await unit.refusals()
 
-        // Act
         for _ in 0..<10 {
             try await unit.peerKeysListedAgain()
             try await unit.runLoopOnce()
@@ -272,7 +246,6 @@ struct HeldVerificationsTests {
         let uploads = parts.server.uploads
         let standing = try await unit.standing()
 
-        // Assert
         #expect(refusals == 1)
         #expect(uploadsAfterTheListings == 1)
         #expect(uploads.count == 2)

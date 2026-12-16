@@ -19,18 +19,15 @@ struct AccountGuestColumnsMigrationTests {
     /// through FabricE2EE's `IdentityBindingStore`, and its upgrade journal is empty. A default of `guest` or
     /// `localEvidence` in the step's `ALTER` statements fails each check.
     @Test func accountStoresFromBeforeTheGuestStepsReadAsMembersWithGateBasisServerMarker() async throws {
-        // Arrange
         let older = FixtureVersions(module: AccountModule.id, current: AccountModule.currentVersion).all
             .filter { $0.version < .second }
         let stores = try older.map { try CryptoStore.copyOfFixture($0.module, $0.version) }
 
-        // Act
         var columns: [MigratedGuestColumns] = []
         for store in stores {
             columns.append(try await MigratedGuestColumns.read(after: store))
         }
 
-        // Assert
         #expect(older.map(\.version) == [.first])
         #expect(columns.count == older.count)
         for read in columns {

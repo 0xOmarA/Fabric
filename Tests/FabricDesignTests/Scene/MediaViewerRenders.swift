@@ -26,13 +26,11 @@ import Testing
 struct MediaViewerRenders {
     /// Every state of the viewer renders in the assembled window in light and dark.
     @Test func mediaViewerRendersInTheWindowInLightAndDark() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "media-viewer")
         let fixtures = try TestScratch.newFolder(named: "media-viewer-originals")
         let unreadableMovie = fixtures.appending(path: "unreadable.mp4")
         try Data("A deliberately unreadable movie".utf8).write(to: unreadableMovie)
 
-        // Act
         let run = try await DesignScene.run(seeding: [.designReview(.files)]) { scene, corpus in
             let session = corpus.session
             let room = try #require(corpus.manifest.rooms[.designReview])
@@ -131,7 +129,6 @@ struct MediaViewerRenders {
             return outputs
         }
 
-        // Assert
         let outputs = run.value
         #expect(outputs.count == 9 * RenderSet.a.appearances.count)
         for output in outputs {

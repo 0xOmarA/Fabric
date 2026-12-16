@@ -19,7 +19,6 @@ struct QueryWayBackTests {
     /// form would read otherwise, dates in ISO form or English names, one space between clauses. Fails if a name
     /// that reads as `me` or `@local` loses its quotes, or a local month name is written back untranslated.
     @Test func canonicalTextOfEachForm() throws {
-        // Arrange
         let spanish = try LanguageFixture.context(
             months: ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"])
         let texts = [
@@ -28,10 +27,8 @@ struct QueryWayBackTests {
             "has::eyes: hasmy:👍 is:DM",
         ]
 
-        // Act
         let canonical = texts.map { SearchQueryParser.parse($0, dates: spanish).canonicalText }
 
-        // Assert
         #expect(canonical == [
             #"from:"Ava Chen" Deploy* during:november"#, #"from:"me" from:"@alice" from:Ava"#, "--x a OR b",
             "on:2026-09-01 on:monday before:someday", #""marketing report" "abc""#, ##"has:"star x" in:"#general" type:pdf,images"##,
@@ -43,34 +40,28 @@ struct QueryWayBackTests {
     /// own canonical text is itself. Fails if any form is written so that it reads back as something else (a word
     /// as an operator, a name as `me`, a phrase merged with its neighbour).
     @Test func canonicalTextRoundTrips() throws {
-        // Arrange
         let context = try LanguageFixture.context()
         let texts = LanguageFixture.randomTexts(count: 3_000, seed: 0xCA_2026)
 
-        // Act
         let failures = texts.filter { text in
             let query = SearchQueryParser.parse(text, dates: context)
             let again = SearchQueryParser.parse(query.canonicalText, dates: context)
             return again.meaning != query.meaning || again.canonicalText != query.canonicalText
         }
 
-        // Assert
         #expect(failures.isEmpty, "\(failures.prefix(5))")
     }
 
     /// S14: changing one clause rewrites only its stretch, keeping the person's spacing and spelling elsewhere.
     /// Fails if the edit re-spells the whole field from the canonical text.
     @Test func replacingAClauseKeepsTheRestAsTyped() throws {
-        // Arrange
         let text = #"Budget  from:ann   "q3 plan" OR x"#
         let query = try LanguageFixture.parse(text)
 
-        // Act
         let edit = query.replacingClause(at: SearchClauseIndex(group: 1, position: 0), with: Clause.filter(.from(.userID("@ann:example.org"))))
         let removed = query.removingClause(at: SearchClauseIndex(group: 2, position: 0))
         let appended = query.appending(Clause.filter(.has(.link)))
 
-        // Assert
         #expect(edit?.text == #"Budget  from:@ann:example.org   "q3 plan" OR x"#)
         #expect(edit.map { $0.span.slice(of: $0.text) } == "from:@ann:example.org")
         #expect(removed?.text == #"Budget  from:ann   x"#)
@@ -81,20 +72,17 @@ struct QueryWayBackTests {
     /// goes before a group that ends in an unclosed quote and before a trailing `OR` that joins nothing; removing a clause from
     /// an OR group takes its `OR`. Fails if an edit changes what another clause means.
     @Test func editsAtTheEdgesKeepOtherClausesMeaning() throws {
-        // Arrange
         let glued = try LanguageFixture.parse(#""a"b"#)
         let unclosed = try LanguageFixture.parse(#"x "marketing rep"#)
         let trailing = try LanguageFixture.parse("a OR")
         let group = try LanguageFixture.parse("a OR b OR c")
 
-        // Act
         let replaced = glued.replacingClause(at: SearchClauseIndex(group: 0, position: 0), with: Clause.word("z"))
         let closed = unclosed.appending(Clause.word("y"))
         let beforeOr = trailing.appending(Clause.word("y"))
         let first = group.removingClause(at: SearchClauseIndex(group: 0, position: 0))
         let middle = group.removingClause(at: SearchClauseIndex(group: 0, position: 1))
 
-        // Assert
         #expect(replaced?.text == "z b")
         #expect(closed.text == #"x y "marketing rep"#)
         #expect(beforeOr.text == "a y OR")
@@ -107,12 +95,10 @@ struct QueryWayBackTests {
     /// was, in order, and the text outside the edited
     /// stretch byte for byte (a space added only after a glued clause). Fails if an edit spills into a neighbour.
     @Test func singleClauseEditsTouchOnlyTheirClause() throws {
-        // Arrange
         let context = try LanguageFixture.context()
         let texts = LanguageFixture.randomTexts(count: 1_500, seed: 0xED_2026)
         var failures: [String] = []
 
-        // Act
         for (number, text) in texts.enumerated() {
             let query = SearchQueryParser.parse(text, dates: context)
             let meaning = query.meaning
@@ -153,7 +139,6 @@ struct QueryWayBackTests {
             }
         }
 
-        // Assert
         #expect(failures.isEmpty, "\(failures.prefix(5))")
     }
 
@@ -163,15 +148,12 @@ struct QueryWayBackTests {
     /// field names. Fails if a field is renamed, an unresolved filter is listed as resolved, or a date's range is
     /// given in local time.
     @Test func echoForProgramsSaysHowTheQueryWasRead() async throws {
-        // Arrange
         let query = try LanguageFixture.parse(
             #"deploy* -report "q3 plan" -"old plan" budget OR finance from:@ann -in:Engineering before:2026-11-16 from:"Avva" in:Standup bu*"#)
 
-        // Act
         let echo = await query.resolved(by: try StandInSearchDirectory.sample()).echo
         let json = String(decoding: echo.json.encoded(), as: UTF8.self)
 
-        // Assert
         #expect(json == """
             {"terms":["deploy*","bu*"],"phrases":["q3 plan"],"excluded":["report","old plan"],\
             "filters":[{"modifier":"from","value":"@ann","resolved_to":[{"id":"@ann:example.org","name":"Ann Lee"}]},\

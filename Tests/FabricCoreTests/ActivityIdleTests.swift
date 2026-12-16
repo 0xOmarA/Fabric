@@ -9,7 +9,6 @@ struct ActivityIdleTests {
     /// A task parked at an external wait leaves the activity quiescent but not idle: a waiter cancelled meanwhile
     /// answers `cancelled`, and once the answer was handled and the task parked at a tracked wait, idle is reached.
     @Test func pendingExternalWaitKeepsTheActivityFromBeingIdle() async {
-        // Arrange
         let activity = Activity.tracked()
         let signal = WakeSignal()
         let pending = TimeRecorder<TrackedResumer<Void, Never>?>(nil)
@@ -21,14 +20,12 @@ struct ActivityIdleTests {
         }
         await activity.quiescent()
 
-        // Act
         let waiter = Task { await activity.idle() }
         waiter.cancel()
         let whilePending = await waiter.value
         _ = pending.value?.resume(returning: ())
         let afterAnswer = await activity.idle()
 
-        // Assert
         #expect(whilePending == .cancelled)
         #expect(afterAnswer == .reached)
         let idle = activity.snapshot
@@ -42,12 +39,10 @@ struct ActivityIdleTests {
     /// A busy task keeps the activity from being idle even with no external wait pending: a waiter cancelled while the
     /// task holds a raw wait answers `cancelled`, and idle is reached once the task ends.
     @Test func busyTaskKeepsTheActivityFromBeingIdle() async {
-        // Arrange
         let activity = Activity.tracked()
         let gate = HeldGate()
         let root = activity.root("raw") { await gate.hold() }
 
-        // Act
         let waiter = Task { await activity.idle() }
         waiter.cancel()
         let whileBusy = await waiter.value
@@ -55,7 +50,6 @@ struct ActivityIdleTests {
         await root.value
         let afterEnd = await activity.idle()
 
-        // Assert
         #expect(whileBusy == .cancelled)
         #expect(afterEnd == .reached)
         #expect(activity.snapshot?.live == 0)
@@ -63,13 +57,10 @@ struct ActivityIdleTests {
 
     /// An untracked activity counts nothing, so idle is reached at once.
     @Test func untrackedActivityIsIdleAtOnce() async {
-        // Arrange
         let activity = Activity.untracked
 
-        // Act
         let end = await activity.idle()
 
-        // Assert
         #expect(end == .reached)
     }
 }

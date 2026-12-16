@@ -16,7 +16,6 @@ struct MembersTabCountWhileSearchingTests {
     /// Anna and the account in the room, the room facts saying 2 joined: a search for "no one" lists nobody, and the
     /// content the tab counts from still says 2 joined.
     @Test func aSearchThatFindsNobodyKeepsTheRoomsCount() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!crowd:example.org")
         try await store.join(room, name: "Crowd", members: [try UserId("@anna:example.org")])
@@ -36,7 +35,6 @@ struct MembersTabCountWhileSearchingTests {
         await frames.run { MembersFindKeepsRowsTests.listed(view).contains("Anna") && !frames.running }
         let joinedBefore = shown.last?.joined
 
-        // Act
         view.findField.stringValue = "no one"
         view.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: view.findField))
         await frames.run { view.noMatches != nil && !frames.running }
@@ -45,7 +43,6 @@ struct MembersTabCountWhileSearchingTests {
         withExtendedLifetime(feed) {}
         await store.release()
 
-        // Assert
         #expect(joinedBefore == 2)
         #expect(searched?.feedback == .noMatches)
         #expect(searched?.groups.isEmpty == true)

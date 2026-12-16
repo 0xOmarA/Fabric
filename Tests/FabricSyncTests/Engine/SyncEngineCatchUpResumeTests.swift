@@ -18,7 +18,6 @@ struct SyncEngineCatchUpResumeTests {
     /// next engine applies the whole response again from `s1`, and after both stores drained their bootstrap, every
     /// counted table and every room's order equal the reference's.
     @Test func catchUpStoppedAtAUnitBoundaryAndRequestedAgainEqualsTheUninterruptedStore() async throws {
-        // Arrange
         let script = CatchUpScript()
         let reference = try await LocalEngine.make()
         let interrupted = try await LocalEngine.make()
@@ -34,7 +33,6 @@ struct SyncEngineCatchUpResumeTests {
         try await interrupted.apply(through: "s1", budget: script.budget)
         script.answerCatchUp(on: interrupted.server)
 
-        // Act
         let stop = SyncStopSwitch()
         let killer = KillAfterUnit(unit: 3, stop: stop)
         let killed = await interrupted.start(interrupted.parts(observer: killer, budget: script.budget), stop: stop).stopWhenScriptEnds()
@@ -44,7 +42,6 @@ struct SyncEngineCatchUpResumeTests {
         let expected = try await reference.read { snapshot throws(StoreFailure) in try CatchUpDigest.of(snapshot) }
         let actual = try await interrupted.read { snapshot throws(StoreFailure) in try CatchUpDigest.of(snapshot) }
 
-        // Assert
         #expect(units > 4)
         #expect(killer.fired)
         #expect(killed == .endedFirst(.success(.terminating)))

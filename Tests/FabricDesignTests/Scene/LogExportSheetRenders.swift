@@ -17,7 +17,6 @@ struct LogExportSheetRenders {
     /// The sheet fits its idle, writing (with its moving bar, then with the share read: V1N-14), failed, successful and
     /// timed-out content above the same footer.
     @Test func exportLogOutcomesKeepTheExplanationAndClose() throws {
-        // Arrange
         DrawnTextReader.enable()
         let folder = try DesignRenders.folder(named: "forms")
         let name = "Weekly operations log for the entire support and moderation archive of the example.org workspace.txt"
@@ -32,7 +31,6 @@ struct LogExportSheetRenders {
         ]
         var renders: [(RenderOutput, [String], String, Bool)] = []
 
-        // Act
         for appearance in RenderSet.a.appearances {
             for (state, facts, expected, chooseAnother) in samples {
                 let model = LogExportModel(exporter: RecordedExports(), time: ManualTimeSource().timeSource)
@@ -47,7 +45,6 @@ struct LogExportSheetRenders {
             }
         }
 
-        // Assert
         #expect(renders.count == 12)
         for (output, text, expected, chooseAnother) in renders {
             #expect(output.sidecar.render.size.width == 480)
@@ -63,7 +60,6 @@ struct LogExportSheetRenders {
     /// Report a Problem (C-137) says what the report is for and offers Save Report… before the save, and once saved keeps
     /// the report with what to do next, Email Report… and Show in Finder, above the same footer, light and dark.
     @Test func reportAProblemSaysWhatToDoAndKeepsTheSavedReport() throws {
-        // Arrange
         DrawnTextReader.enable()
         let folder = try DesignRenders.folder(named: "forms")
         let location = URL(filePath: "/Users/Shared/fabric-gallery").appending(path: "Fabric report.txt")
@@ -74,7 +70,6 @@ struct LogExportSheetRenders {
         ]
         var renders: [(RenderOutput, [String], [String])] = []
 
-        // Act
         for appearance in RenderSet.a.appearances {
             for (state, facts, expected) in samples {
                 let model = LogExportModel(exporter: RecordedExports(), time: ManualTimeSource().timeSource)
@@ -91,7 +86,6 @@ struct LogExportSheetRenders {
             }
         }
 
-        // Assert
         #expect(renders.count == 4)
         for (output, text, expected) in renders {
             #expect(output.sidecar.render.size.width == 480)
@@ -107,12 +101,10 @@ struct LogExportSheetRenders {
     /// words, then Close and Save Report… together on the footer's row, the action at the trailing end; light and dark.
     /// (The render's window draws its own title beside the traffic lights; the sheet's own title starts at its rows' inset.)
     @Test func reportAProblemReadsTitleWordsThenItsButtonsTogether() throws {
-        // Arrange
         DrawnTextReader.enable()
         let folder = try DesignRenders.folder(named: "forms")
         let location = URL(filePath: "/Users/Shared/fabric-gallery").appending(path: "Fabric report.txt")
 
-        // Act
         var outputs: [RenderOutput] = []
         for appearance in RenderSet.a.appearances {
             let model = LogExportModel(exporter: RecordedExports(), time: ManualTimeSource().timeSource)
@@ -125,7 +117,6 @@ struct LogExportSheetRenders {
             outputs.append(try render(window, state: "report-order", appearance: appearance, size: sheet.sheetFittingSize, into: folder))
         }
 
-        // Assert
         for output in outputs {
             let titles = RenderedText.frames(of: LogExportCopy.reportTitle, in: output.sidecar)
             let title = try #require(titles.first { $0.x < 40 }, "the sheet draws its title: \(titles)")
@@ -142,12 +133,10 @@ struct LogExportSheetRenders {
     /// The sheet host uses its fitted width and the supplied native title surface with either close state; a step that
     /// cannot be left draws no close control, in the same size (C-168).
     @Test func dialogRendersWithReachableAndDisabledClose() throws {
-        // Arrange
         DrawnTextReader.enable()
         let folder = try DesignRenders.folder(named: "forms")
         var renders: [(RenderOutput, [String])] = []
 
-        // Act
         for (allowsClose, state) in [(true, "close-available"), (false, "close-disabled")] {
             let sheet = FormSheet("Review changes", closeLabel: "Close review", allowsClose: allowsClose, close: {}) {
                 Text("Review the changes before continuing.")
@@ -163,7 +152,6 @@ struct LogExportSheetRenders {
             renders.append((output, RenderedText.texts(in: output.sidecar) + output.sidecar.views.compactMap { $0.accessibility?.label }))
         }
 
-        // Assert
         #expect(renders.count == 2)
         #expect(renders.allSatisfy { $0.0.sidecar.render.size.width == 520 })
         #expect(renders.allSatisfy { RenderedText.contains("Review changes", in: $0.1) })

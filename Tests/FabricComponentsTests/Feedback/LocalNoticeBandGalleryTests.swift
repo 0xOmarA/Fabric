@@ -16,7 +16,6 @@ struct LocalNoticeBandGalleryTests {
     /// The notice stays on the message columns and leaves Return to the composer.
     @Test(arguments: Visibility.allCases, ComponentGalleryAppearance.allCases)
     func noticeKeepsPrivacyLabelAndBottomRemedies(_ access: Visibility, _ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let visibility = NSTextField(labelWithString: access == .privateNotice ? "Only visible to you" : "Verification request · 9:41 AM")
         let title = NSTextField(wrappingLabelWithString: "Verification is available for this conversation.")
         let detail = access == .privateNotice ? NSTextField(wrappingLabelWithString: "You can confirm the new identity from this message.") : nil
@@ -32,12 +31,10 @@ struct LocalNoticeBandGalleryTests {
             visibility: visibility, sentence: title, detail: detail, buttons: [dismiss, verify], symbol: artwork, eye: eye, margin: 20, avatarGap: 8,
             look: { _ in .init(fill: .windowBackgroundColor, tile: .controlBackgroundColor, glyph: .secondaryLabelColor, edge: edgeColor) })
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 620, height: 136), appearance: appearance) { _ in notice })
         let edges = notice.layer?.sublayers?.filter { $0.frame.height == 1 && $0.frame.width == 620 } ?? []
         let lastLine = detail ?? title
 
-        // Assert
         #expect(bitmap.pixelsWide == 1240)
         #expect((notice.eye != nil) == (access == .privateNotice))
         #expect(notice.accessibilityLabel() == visibility.stringValue + ", " + title.stringValue)

@@ -24,7 +24,6 @@ struct OpenLinkCompositionTests {
     /// Open Link…'s sheet says what a pasted text is as it is pasted, and offers Open only for a link. Fails if Open is
     /// offered for text that is not a link, if a link to a message reads as anything else, or if the line stays.
     @Test func theSheetReadsAPastedLinkAtOnceAndOffersOpenOnlyForALink() throws {
-        // Arrange
         let (sheet, field) = SheetPrompts.linkSheet()
         let confirm = try #require(sheet.confirmButton)
         var seen: [(String?, Bool)] = []
@@ -35,14 +34,12 @@ struct OpenLinkCompositionTests {
         }
         let before = (sheet.detailLabel?.stringValue, confirm.isEnabled)
 
-        // Act
         type("hello")
         type(Self.message)
         type("https://matrix.to/#/!plans:example.org?via=example.org")
         type("https://matrix.to/#/@alice:example.org")
         type("")
 
-        // Assert
         #expect(before.0 == L10n.openLinkDetail() && before.1 == false)
         #expect(seen.map(\.0) == [
             L10n.openLinkUnreadable(), L10n.openLinkReadsMessage(), L10n.openLinkReadsConversation(), L10n.openLinkReadsPerson(), L10n.openLinkDetail(),
@@ -53,17 +50,14 @@ struct OpenLinkCompositionTests {
     /// A megabyte pasted into Open Link…'s sheet is refused with the sentence malformed text gets, and Open is not
     /// offered, even when the text begins as a link the link parser would read. Fails if the sheet reads it as a link.
     @Test func theSheetRefusesAMegabyteOfTextAsItRefusesMalformedText() throws {
-        // Arrange
         let (sheet, field) = SheetPrompts.linkSheet()
         let confirm = try #require(sheet.confirmButton)
         let huge = Self.message + "&pad=" + String(repeating: "a", count: 1 << 20)
         #expect(MatrixLink.parse(huge) != nil)
 
-        // Act
         field.text = huge
         field.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
 
-        // Assert
         #expect(sheet.detailLabel?.stringValue == L10n.openLinkUnreadable())
         #expect(!confirm.isEnabled)
         #expect(SheetPrompts.reading(of: huge).link == nil)
@@ -72,14 +66,12 @@ struct OpenLinkCompositionTests {
     /// File › Open Link… ⌘O is offered with an account shown; a link opened in its sheet, and the search field's "Go to
     /// message", reach the window's link entry as the text the activation queue opens; a cancelled sheet hands nothing.
     @Test func openLinkAndTheSearchRowHandTheLinkToTheEntryMatrixUrisUse() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         var handed: [String] = []
         open.window.openLink = { text in handed.append(text) }
         let link = try #require(PastedLink(Self.message))
         let offered = open.window.canPerform(.openLink)
 
-        // Act
         open.window.perform(.openLink)
         await open.commandsSettled()
         let afterCancel = handed
@@ -91,7 +83,6 @@ struct OpenLinkCompositionTests {
         let sheets = open.scene.prompts.linkSheets
         await open.close()
 
-        // Assert
         #expect(offered)
         #expect(afterCancel.isEmpty)
         #expect(sheets == 2)
@@ -104,7 +95,6 @@ struct OpenLinkCompositionTests {
     /// while a sheet is up on the window. Fails if the window's root takes no drags, or opens a link that is no link or
     /// one dropped behind a sheet.
     @Test func aLinkDroppedOnTheWindowReachesTheEntryMatrixUrisUse() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         var handed: [String] = []
         open.window.openLink = { text in handed.append(text) }
@@ -116,7 +106,6 @@ struct OpenLinkCompositionTests {
             return !field.draggingEntered(drag).isEmpty && field.performDragOperation(drag)
         }
 
-        // Act
         let tookLink = drops(Self.message)
         let tookWords = drops("hello")
         await open.commandsSettled()
@@ -129,7 +118,6 @@ struct OpenLinkCompositionTests {
         await open.commandsSettled()
         await open.close()
 
-        // Assert
         #expect(tookLink)
         #expect(!tookWords)
         #expect(beforeSheet == [link.link.matrixURI].compactMap { $0 })
@@ -143,7 +131,6 @@ extension OpenLinkCompositionTests {
     /// presentation (placed before it shows) and lands on what it names; text that is no link brings it back to say so.
     /// Fails if the link opens nothing, opens behind a closed window, or the text that is no link passes without a word.
     @Test func aLinkHandedOverWithTheWindowClosedReopensItAndLands() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         guard case .offscreen(let surfaces) = open.scene.parts.presentation else {
             Issue.record("the scene presents on screen")
@@ -153,7 +140,6 @@ extension OpenLinkCompositionTests {
         open.window.window?.orderOut(nil)
         let shownBefore = surfaces.events.filter { $0 == .shown(.mainWindow) }.count
 
-        // Act
         await open.composition.queue.open(linkText: "matrix:u/alice:fabric.test")
         await open.scene.settle { open.window.inspector.content == .profile(AppScene.alice) }
         let shownForLink = surfaces.events.filter { $0 == .shown(.mainWindow) }.count - shownBefore
@@ -165,7 +151,6 @@ extension OpenLinkCompositionTests {
         let said = open.scene.prompts.informations
         await open.close()
 
-        // Assert
         #expect(shownForLink >= 1)
         #expect(profile == .profile(AppScene.alice))
         #expect(shownForWords >= 1)
@@ -184,7 +169,6 @@ extension OpenLinkCompositionTests {
     /// queued between the first link and the last, once the account's own start-up work (its device keys and identity)
     /// has ended. Fails if a link sends or looks anything up before the answer, or asks about a conversation it holds.
     @Test func aLinkHandedOverOrDroppedSendsNothingAnyoneSees() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             scene.transport.answer(
                 .get, "/_matrix/client/v1/room_summary/!elsewhere:a.example", status: 200,
@@ -217,7 +201,6 @@ extension OpenLinkCompositionTests {
         open.scene.prompts.answers[elsewhere] = .cancelled
         open.scene.prompts.answers[far] = .cancelled
 
-        // Act
         await open.composition.queue.open(linkText: "https://matrix.to/#/!elsewhere:a.example?via=b.example")
         await open.scene.settle { open.window.statistics.linkLookUpsCancelled == 1 }
         _ = await open.scene.rest()
@@ -244,7 +227,6 @@ extension OpenLinkCompositionTests {
         let lookedUpFar = lookedUp("c.example")
         await open.close()
 
-        // Assert
         #expect(lookedUpAfterNo == 0, "answered No, nothing was asked of anyone")
         #expect(previewAfterNo == nil)
         #expect(previewShown == "Elsewhere")

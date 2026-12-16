@@ -40,7 +40,6 @@ struct RoomPhotoCompositionTests {
     /// Choosing an 8 by 6 PNG in a room whose power levels give the account the state level: one media ID is created, the upload carries the image's plaintext (it decodes as that
     /// image), and `m.room.avatar` names the created ID with the PNG's type, the uploaded size and its pixel size.
     @Test func changePhotoThroughRoomSettingsSetsTheRoomAvatar() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.admin]]) { scene, _ in
             scene.transport.answer(.post, Self.createPath, status: 200, body: #"{"content_uri":"\#(Self.created)"}"#)
             scene.transport.answer(.put, pathPrefix: Self.uploadPrefix, status: 200, body: #"{"content_uri":"\#(Self.created)"}"#)
@@ -49,14 +48,12 @@ struct RoomPhotoCompositionTests {
         await open.waitUntilOwned()
         let photo = try Self.png()
 
-        // Act
         let outcome = await open.session.surface.forms.settings.apply(.photo(RoomPhotoChoice(file: photo)), in: Self.room)
         let write = outcome == .applied ? await open.scene.transport.firstWrite(under: Self.avatarPath) : nil
         let uploads = open.scene.transport.requests(.put, under: Self.uploadPrefix)
         let creates = open.scene.transport.count(.post, Self.createPath)
         await open.close()
 
-        // Assert
         #expect(outcome == .applied)
         #expect(creates == 1)
         #expect(uploads.count == 1)
@@ -69,20 +66,17 @@ struct RoomPhotoCompositionTests {
     /// Remove, in a room whose power levels give the account the state level, writes `m.room.avatar` with content
     /// exactly `{}`: no media ID is created and nothing is uploaded.
     @Test func removePhotoThroughRoomSettingsWritesEmptyContent() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.admin]]) { scene, _ in
             scene.transport.answer(.put, Self.avatarPath, status: 200, body: #"{"event_id":"$avatar:fabric.test"}"#)
         }
         await open.waitUntilOwned()
 
-        // Act
         let settings = open.session.surface.forms.settings
         let outcome = await open.scene.settled { await settings.apply(.removePhoto, in: Self.room) }
         let write = outcome == .applied ? await open.scene.transport.firstWrite(under: Self.avatarPath) : nil
         let creates = open.scene.transport.count(.post, Self.createPath)
         await open.close()
 
-        // Assert
         #expect(outcome == .applied)
         #expect(write?.seen.body == Array("{}".utf8))
         #expect(creates == 0)
@@ -91,7 +85,6 @@ struct RoomPhotoCompositionTests {
     /// The room's power levels need 50 for state and give the account 0: choosing a photo and removing it are both
     /// refused with the level the account lacks, and nothing is staged, queued or sent.
     @Test func photoBelowStateLevelIsRefusedBeforeQueueing() async throws {
-        // Arrange
         let power = SceneState(type: "m.room.power_levels", content: #"{"users":{"@alice:fabric.test":100,"@me:fabric.test":0}}"#)
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [power]])
         await open.waitUntilOwned()
@@ -99,7 +92,6 @@ struct RoomPhotoCompositionTests {
         let staging = StoreLocation(root: open.scene.paths, account: open.account.key).paths.staging
         let stagedBefore = Self.files(in: staging)
 
-        // Act
         let set = await open.session.surface.forms.settings.apply(.photo(RoomPhotoChoice(file: photo)), in: Self.room)
         let removed = await open.session.surface.forms.settings.apply(.removePhoto, in: Self.room)
         let photos = try await open.scene.intentStates(SetRoomPhotoKind.id.rawValue, of: open.account.key)
@@ -107,7 +99,6 @@ struct RoomPhotoCompositionTests {
         let stagedAfter = Self.files(in: staging)
         await open.close()
 
-        // Assert
         let refusal = RoomSettingOutcome.refused(.notPermitted(.belowLevel(RequiredLevel(source: .send(wireType: "m.room.avatar"), level: 50))))
         #expect(set == refusal)
         #expect(removed == refusal)

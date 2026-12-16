@@ -89,7 +89,6 @@ struct FocusCoordinatorTests {
     /// CR-W14-5), so the twenty keys typed right after it all reach the field, in order, and none reaches the composer
     /// that had focus.
     @Test func commandGFocusesTheToolbarSearchFieldInsideTheShortcut() throws {
-        // Arrange
         let fixture = FocusWindow()
         defer { fixture.close() }
         let field = NSSearchField(frame: NSRect(x: 0, y: 0, width: 200, height: 28))
@@ -103,7 +102,6 @@ struct FocusCoordinatorTests {
         let item = try #require(Self.searchItem())
         let typed = "abcdefghijklmnopqrst"
 
-        // Act
         let delivery = router.perform(.searchConversations, sender: item)
         let ownerAfterShortcut = fixture.focus.current
         for character in typed {
@@ -112,7 +110,6 @@ struct FocusCoordinatorTests {
             }
         }
 
-        // Assert
         #expect(item.keyEquivalent == "g")
         #expect(item.keyEquivalentModifierMask == .command)
         #expect(delivery == .delivered)
@@ -124,7 +121,6 @@ struct FocusCoordinatorTests {
     /// The reply overlay's composer takes focus over the main composer; closing the overlay gives the main composer its
     /// focus back (CR-W14-5's `.overlayComposer`), and closing an overlay that no longer holds focus leaves focus alone.
     @Test func overlayComposerFocusIsRestoredOnClose() throws {
-        // Arrange
         let fixture = FocusWindow()
         defer { fixture.close() }
         let overlay = FocusableView()
@@ -134,14 +130,12 @@ struct FocusCoordinatorTests {
         fixture.focus.register(overlay, as: owner, in: fixture.window)
         fixture.focus.roomOpened(ComposerFixture.room)
 
-        // Act
         fixture.focus.push(owner)
         let during = fixture.window.firstResponder
         let closed = fixture.focus.close(owner)
         let after = fixture.window.firstResponder
         let closedAgain = fixture.focus.close(owner)
 
-        // Assert
         #expect(owner.isComposer)
         #expect(during === overlay)
         #expect(closed == .focused)
@@ -153,24 +147,20 @@ struct FocusCoordinatorTests {
 
     /// A room opens in its composer. Stepping the list cursor keeps the keyboard on the list.
     @Test func openingFocusesTheComposerAndSteppingKeepsTheList() {
-        // Arrange
         let fixture = FocusWindow()
         defer { fixture.close() }
 
-        // Act
         fixture.focus.roomOpened(ComposerFixture.room, keepingListFocus: true)
         let afterKeyboard = fixture.window.firstResponder
         fixture.focus.roomOpened(ComposerFixture.room)
         let afterPointer = fixture.window.firstResponder
 
-        // Assert
         #expect(afterKeyboard === fixture.list)
         #expect(afterPointer === fixture.composer.view)
     }
 
     /// Typing while the timeline has focus moves focus to the composer with the first character included.
     @Test func typingInTheTimelineReachesTheComposerFirstCharacterIncluded() throws {
-        // Arrange
         let fixture = FocusWindow()
         defer { fixture.close() }
         fixture.focus.roomOpened(ComposerFixture.room)
@@ -178,11 +168,9 @@ struct FocusCoordinatorTests {
         let event = try #require(Self.key("h", in: fixture.window))
         let command = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: fixture.window.windowNumber, context: nil, characters: "c", charactersIgnoringModifiers: "c", isARepeat: false, keyCode: 8))
 
-        // Act
         let commandForward = fixture.focus.forwardTyping(command)
         let forward = fixture.focus.forwardTyping(event)
 
-        // Assert
         #expect(commandForward == .notForwarded)
         #expect(forward == .forwarded)
         #expect(fixture.composer.text == "h")
@@ -192,7 +180,6 @@ struct FocusCoordinatorTests {
     /// A composer under a hidden view (a locked account's page hides the conversation, DESIGN.md 3.20.6) takes no focus
     /// and no typing: AppKit would make it first responder and type into it, out of sight.
     @Test func aComposerThatIsNotDrawnTakesNoFocusAndNoTyping() throws {
-        // Arrange
         let fixture = FocusWindow()
         defer { fixture.close() }
         fixture.focus.roomOpened(ComposerFixture.room)
@@ -200,11 +187,9 @@ struct FocusCoordinatorTests {
         let event = try #require(Self.key("h", in: fixture.window))
         fixture.window.contentView?.isHidden = true
 
-        // Act
         let focused = fixture.focus.focus(.mainComposer(ComposerFixture.room))
         let forward = fixture.focus.forwardTyping(event)
 
-        // Assert
         #expect(focused == .notRegistered)
         #expect(forward == .notForwarded)
         #expect(fixture.composer.text == "")
@@ -213,7 +198,6 @@ struct FocusCoordinatorTests {
 
     /// A sheet pushed over the composer takes focus; dismissing it returns focus to the composer.
     @Test func transientSurfaceRestoresThePreviousOwner() {
-        // Arrange
         let fixture = FocusWindow()
         defer { fixture.close() }
         let sheetField = FocusableView()
@@ -221,12 +205,10 @@ struct FocusCoordinatorTests {
         fixture.focus.register(sheetField, as: .transient(.sheet), in: fixture.window)
         fixture.focus.roomOpened(ComposerFixture.room)
 
-        // Act
         fixture.focus.push(.transient(.sheet))
         let during = fixture.window.firstResponder
         fixture.focus.returnToPrevious()
 
-        // Assert
         #expect(during === sheetField)
         #expect(fixture.window.firstResponder === fixture.composer.view)
         #expect(fixture.focus.current == .mainComposer(ComposerFixture.room))

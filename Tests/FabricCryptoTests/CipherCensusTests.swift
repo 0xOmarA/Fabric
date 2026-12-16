@@ -14,17 +14,14 @@ struct CipherCensusTests {
     /// Encrypting 10 KiB and 80 KiB in 1 KiB chunks both peak at two chunks (the plaintext read and its ciphertext) and
     /// leave nothing held.
     @Test func encryptionHoldsTwoChunksAtAnyFileSize() throws {
-        // Arrange
         let small = ResourceCensus.standalone()
         let large = ResourceCensus.standalone()
         var smallSink = MemoryAttachmentSink()
         var largeSink = MemoryAttachmentSink()
 
-        // Act
         _ = try AttachmentCipher.encrypt(source: FilledSource(byteCount: 10 * 1_024), into: &smallSink, chunkSize: 1_024, census: small)
         _ = try AttachmentCipher.encrypt(source: FilledSource(byteCount: 80 * 1_024), into: &largeSink, chunkSize: 1_024, census: large)
 
-        // Assert
         #expect(small.heldBytes(Self.chunks).reading == HeldReading(current: 0, peak: 2_048, imbalances: 0))
         #expect(large.heldBytes(Self.chunks).reading == HeldReading(current: 0, peak: 2_048, imbalances: 0))
         #expect(largeSink.bytes.count == 80 * 1_024)
@@ -33,7 +30,6 @@ struct CipherCensusTests {
     /// Decrypting peaks at the ciphertext chunk and the plaintext the decryptor made of it, and leaves nothing held, the
     /// hash matching or not.
     @Test func decryptionHoldsTwoChunksAndReleasesThemWhateverTheHash() throws {
-        // Arrange
         var ciphertextSink = MemoryAttachmentSink()
         let encryption = try AttachmentCipher.encrypt(source: FilledSource(byteCount: 20 * 1_024), into: &ciphertextSink, chunkSize: 1_024)
         let ciphertext = BytesSource(bytes: ciphertextSink.bytes)
@@ -41,13 +37,11 @@ struct CipherCensusTests {
         let intact = ResourceCensus.standalone()
         let altered = ResourceCensus.standalone()
 
-        // Act
         let matched = try AttachmentCipher.decrypt(
             source: ciphertext, encryption: encryption, into: MemoryAttachmentSink(), chunkSize: 1_024, census: intact)
         let mismatched = try AttachmentCipher.decrypt(
             source: tampered, encryption: encryption, into: MemoryAttachmentSink(), chunkSize: 1_024, census: altered)
 
-        // Assert
         #expect(Self.matches(matched))
         #expect(!Self.matches(mismatched))
         #expect(intact.heldBytes(Self.chunks).reading == HeldReading(current: 0, peak: 2_048, imbalances: 0))
@@ -57,17 +51,14 @@ struct CipherCensusTests {
     /// While a key export streams in pieces the decryptor holds no more than one piece, the header, the trailer and one
     /// session between calls, at 4 and at 40 sessions alike (`ImportKeysJob` meters this as `e2ee.keyExportReader`).
     @Test func keyExportDecryptorBuffersAtMostOnePieceAtAnyFileSize() throws {
-        // Arrange
         var generator = SplitMix64(seed: 0xCE5)
         let session = Array(repeating: UInt8(ascii: "k"), count: 200)
         let small = try Self.export(sessions: 4, session: session, generator: &generator)
         let large = try Self.export(sessions: 40, session: session, generator: &generator)
 
-        // Act
         let smallPeak = try Self.peakBuffered(small, pieceSize: 512)
         let largePeak = try Self.peakBuffered(large, pieceSize: 512)
 
-        // Assert
         let bound = 512 + 37 + 32 + 2 * session.count
         #expect(smallPeak > 0)
         #expect(smallPeak <= bound)

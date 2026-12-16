@@ -19,7 +19,6 @@ struct ProfilePhotoFailureRenders {
     /// not in the sidecar, so the line under them is read); light and dark (`account-photo-failed`, `account-contacts-failed`,
     /// `account-find-me-mixed`).
     @Test func accountInformationRendersItsFailuresAndMixedFindMe() throws {
-        // Arrange
         DrawnTextReader.enable()
         let folder = try DesignRenders.folder(named: "settings")
         let account = SettingsAccount(key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@paper:example.org"), displayName: nil, access: .member)
@@ -40,7 +39,6 @@ struct ProfilePhotoFailureRenders {
             ("account-find-me-mixed", findMe, "People can find you by checked addresses."),
         ]
 
-        // Act
         var outputs: [(state: String, output: RenderOutput)] = []
         for (state, facts, _) in states {
             for appearance in RenderSet.a.appearances {
@@ -50,7 +48,6 @@ struct ProfilePhotoFailureRenders {
             }
         }
 
-        // Assert
         #expect(outputs.count == states.count * RenderSet.a.appearances.count)
         for (state, _, phrase) in states {
             for output in outputs where output.state == state {
@@ -65,7 +62,6 @@ struct ProfilePhotoFailureRenders {
 
     /// The failure's words lie on lines far wider than the photo column, below the photo.
     @Test func aPhotoFailureTakesTheWholeMeasure() throws {
-        // Arrange
         DrawnTextReader.enable()
         let sentence = "Fabric couldn't change your photo. The server said the picture is larger than it accepts."
         let account = SettingsAccount(key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@paper:example.org"), displayName: nil, access: .member)
@@ -75,14 +71,12 @@ struct ProfilePhotoFailureRenders {
         facts.failures[.photo] = AccountFormFailure(row: .photo, sentence: sentence, retry: nil, attempt: 1)
         let model = AccountFormModel(facts: facts) { _ in }
 
-        // Act
         let (_, window) = SettingsSheetRenders.hosted(AccountInformationTab(model: model, settings: nil))
         let drawn: [SidecarDrawnText] = DrawnTextReader.texts(of: window)
         window.close()
         let failure = drawn.filter { sentence.contains($0.text) || $0.text.contains("Fabric couldn") }
         let widest = failure.map { $0.frame.width }.max() ?? 0
 
-        // Assert
         #expect(!failure.isEmpty, "\(drawn.map { $0.text })")
         #expect(widest > 200, "\(failure)")
     }

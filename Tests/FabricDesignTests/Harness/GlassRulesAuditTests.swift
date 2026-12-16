@@ -16,7 +16,6 @@ struct GlassRulesAuditTests {
     /// header's capsules and a glass view with `tintColor` set are flagged, and Send still tinted in a render of the window
     /// not key is flagged too.
     @Test func glassTintAuditFlagsTintsOutsideTheTintColumn() throws {
-        // Arrange
         let window = FixtureWindows.make()
         let content = try #require(window.contentView)
         let accessory = GlassFixtures.region(.bottomAccessory, frame: NSRect(x: 0, y: 0, width: 700, height: 60))
@@ -38,12 +37,10 @@ struct GlassRulesAuditTests {
         }
         let key = try RenderKey(surface: "fixture", state: "tints", appearance: .light)
 
-        // Act
         let sidecar = StructureAuditTests.sidecar(of: window, key: key)
         let keyFindings = GlassTintAudit.findings(in: sidecar)
         let notKeyFindings = GlassTintAudit.findings(in: Self.notKey(sidecar))
 
-        // Assert
         #expect(
             keyFindings.map(\.problem) == [
                 .secondTintInArea(className: "NSButton", region: .bottomAccessory), .tintOutsideTintColumn(className: "NSButton", region: .headerCapsules),
@@ -56,7 +53,6 @@ struct GlassRulesAuditTests {
     /// under the list pane, a shadow on a glass capsule, a border on the view between a capsule and its container and a
     /// translucent layer over the whole window are each flagged; a plain glass capsule in its container is not.
     @Test func materialAuditFlagsMaterialsVibrancyAndEffectsOnGlass() throws {
-        // Arrange
         let window = FixtureWindows.make()
         let content = try #require(window.contentView)
         content.addSubview(FabricMaterialFixture(frame: NSRect(x: 20, y: 20, width: 100, height: 100)))
@@ -83,10 +79,8 @@ struct GlassRulesAuditTests {
         content.addSubview(veil)
         let key = try RenderKey(surface: "fixture", state: "materials", appearance: .dark)
 
-        // Act
         let findings = MaterialAudit.findings(in: StructureAuditTests.sidecar(of: window, key: key))
 
-        // Assert
         #expect(
             findings.map(\.problem) == [
                 .fabricMaterial(className: "FabricDesignTests.FabricMaterialFixture"), .uncoveredMaterial(className: "NSVisualEffectView"),
@@ -100,7 +94,6 @@ struct GlassRulesAuditTests {
     /// the header's accessory is soft again afterwards. `preferredScrollEdgeEffectStyle` is macOS 26.1 API (2.9.8).
     @available(macOS 26.1, *)
     @Test func scrollEdgeAuditFlagsEdgesOffTheTable() throws {
-        // Arrange
         let window = FixtureWindows.make()
         let split = NSSplitViewController()
         let pane = NSViewController()
@@ -120,10 +113,8 @@ struct GlassRulesAuditTests {
         let run = RenderRunFolder(url: try TestScratch.newFolder(named: "renders"))
         let output = try WindowRenderer.render(window, RenderRequest(key: try RenderKey(surface: "fixture", state: "edges", appearance: .light)), into: run)
 
-        // Act
         let findings = ScrollEdgeAudit.findings(in: output.sidecar)
 
-        // Assert
         #expect(output.sidecar.scrollEdges.map(\.style) == [.soft, .automatic], "\(output.sidecar.scrollEdges)")
         #expect(
             findings.map(\.problem) == [
@@ -136,7 +127,6 @@ struct GlassRulesAuditTests {
     /// first renders' orchid glow (#E880D6) planted in the band are flagged, in dark by hue (2.6.13 rejects the orchid by
     /// its hue there) and in light by the ceilings its hue escapes.
     @Test func themeDriftCheckFlagsPinkPixels() throws {
-        // Arrange
         let run = RenderRunFolder(url: try TestScratch.newFolder(named: "renders"))
         var outputs: [RenderOutput] = []
         for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
@@ -148,13 +138,11 @@ struct GlassRulesAuditTests {
         }
         let orchid = try #require(SRGBColour(hex: "#E880D6"))
 
-        // Act
         let clean = outputs.map { ThemeDriftCheck.findings(in: $0.sidecar, pixels: $0.pixels) }
         let planted = outputs.map { output in
             ThemeDriftCheck.findings(in: output.sidecar, pixels: Self.paint(orchid, in: DesignRect(x: 300, y: 4, width: 40, height: 30), over: output.pixels))
         }
 
-        // Assert
         let cleanCount = clean.map(\.count).reduce(0, +)
         #expect(cleanCount == 0, "\(clean)")
         #expect(outputs.allSatisfy { $0.sidecar.field?.theme == FabricTheme.aubergine.name }, "\(outputs.map(\.sidecar.field))")
@@ -171,7 +159,6 @@ struct GlassRulesAuditTests {
     /// (#7D3986, the theme's `listSelected`) it lies inside 2.6.13's limits; with the first renders' #8A3F96 it is flagged
     /// for the selected row by the ceilings it passes, not by its hue, which sits inside the band (principle 14).
     @Test func themeDriftCheckJudgesTheSelectedRowDrawnAsItsOwnView() throws {
-        // Arrange
         let run = RenderRunFolder(url: try TestScratch.newFolder(named: "renders"))
         let slack = FabricColor.resolved(.listSelected, in: FabricUI.DesignAppearance.dark, theme: .aubergine)
         let fills = [NSColor(srgbRed: CGFloat(slack.red), green: CGFloat(slack.green), blue: CGFloat(slack.blue), alpha: 1), Self.nsColour(hex: 0x8A3F96)]
@@ -193,10 +180,8 @@ struct GlassRulesAuditTests {
             outputs.append(try WindowRenderer.render(window, RenderRequest(key: try RenderKey(surface: "fixture", state: "selection-\(index)", appearance: .dark)), into: run))
         }
 
-        // Act
         let findings = outputs.map { ThemeDriftCheck.findings(in: $0.sidecar, pixels: $0.pixels) }
 
-        // Assert
         #expect(outputs.allSatisfy { $0.sidecar.views.contains { $0.row == .selected } })
         #expect(findings[0].isEmpty, "\(findings[0])")
         let planted = findings[1].compactMap { finding -> [String]? in
@@ -210,7 +195,6 @@ struct GlassRulesAuditTests {
     /// panel over the conversation header's star) stays under that view, which shows where the two cross, while a capsule
     /// nothing covers is still painted as glass. Before the fix every platter was painted over everything.
     @Test func criticPassKeepsAViewDrawnOverGlassOnTop() throws {
-        // Arrange
         let run = RenderRunFolder(url: try TestScratch.newFolder(named: "renders"))
         let window = FixtureWindows.make()
         let content = try #require(window.contentView)
@@ -222,13 +206,11 @@ struct GlassRulesAuditTests {
         }
         let key = try RenderKey(surface: "fixture", state: "glass-under-panel", appearance: .light)
 
-        // Act
         let output = try WindowRenderer.render(window, RenderRequest(key: key), into: run)
         let top = Int(content.bounds.height) - 614
         let underPanel = output.criticPixels.colour(x: 130 * 2, y: top * 2)
         let uncovered = output.criticPixels.colour(x: 430 * 2, y: top * 2)
 
-        // Assert
         let panelColour = try #require(SRGBColour(hex: "#2B2D31"))
         #expect(underPanel.map { Self.near($0, panelColour) } == true, "\(String(describing: underPanel?.hex))")
         #expect(uncovered.map { Self.near($0, panelColour) } == false, "\(String(describing: uncovered?.hex))")

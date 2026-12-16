@@ -18,13 +18,11 @@ struct RenameConversationToolTests {
     @Test(arguments: MCPOwner.allCases)
     func renameReachesBobThenIsAlreadyDoneAndIsRefusedWithoutPower(owner: MCPOwner) async throws {
         try await MCPScenario.with(owner: owner) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend, asks: .nothing)
             let room = try kit.scratchRoom()
             let name = "Renamed by the agent"
             let arguments: JSONObject = ["conversation": .string(room.rawValue), "name": .string(name)]
 
-            // Act
             let report = try await kit.callWaitingForItsEnd("rename_conversation", arguments, through: client)
             let state = try await kit.rig.state(of: room, as: kit.world.bob).first { $0.type == "m.room.name" }
             let content = try await kit.stateContent("m.room.name", in: room, as: kit.world.bob)
@@ -37,7 +35,6 @@ struct RenameConversationToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try report.decode(String.self, at: "state") == "succeeded")
             #expect(try report.member("outcome").decode(String.self, at: "event_id") == state?.event)
             #expect(try content.decode(String.self, at: "name") == name)
@@ -54,12 +51,10 @@ struct RenameConversationToolTests {
     /// instead of waiting behind a failed head nothing in the window could retry or cancel.
     @Test func renameLosingPowerAfterTheCheckFailsAndFreesTheRoom() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend, asks: .nothing)
             let room = try kit.scratchRoom()
             try await kit.refuseAtOwner(.put, path: "^/_matrix/client/v3/rooms/[^/]+/state/m\\.room\\.name/?$", status: 403, code: "M_FORBIDDEN")
 
-            // Act
             let call = try await client.callTool(
                 "rename_conversation", arguments: ["conversation": .string(room.rawValue), "name": "Never applied", "wait_seconds": 0]
             ).member("structured")
@@ -73,7 +68,6 @@ struct RenameConversationToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try report.decode(String.self, at: "state") == "failed")
             #expect(try report.member("failure").decode(String.self, at: "code") == "not_permitted")
             #expect(!intents.contains("sync.setState"))

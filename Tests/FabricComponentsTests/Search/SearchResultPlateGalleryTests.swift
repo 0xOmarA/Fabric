@@ -8,7 +8,6 @@ struct SearchResultPlateGalleryTests {
     /// Reads the role tint and loading plate in all four appearances.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func resultPlatesShareTheirMeasuredOutline(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let states: [SearchResultPlateView.State] = [.resting, .hovered, .selected, .resting, .resting]
         let plateFrames = states.indices.map { CGRect(x: 10, y: 12 + $0 * 40, width: 260, height: 32) }
         let dark = appearance == .dark || appearance == .increasedDark
@@ -16,7 +15,6 @@ struct SearchResultPlateGalleryTests {
         let edge: NSColor = appearance.increasedContrast ? .labelColor : .separatorColor
         let size = CGSize(width: 280, height: 224)
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
             let gallery = NSView(frame: CGRect(origin: .zero, size: size))
             for (index, state) in states.enumerated() {
@@ -49,7 +47,6 @@ struct SearchResultPlateGalleryTests {
         })
         try GalleryOutput.frames.save(bitmap, as: "result-card-plates-\(appearance)")
 
-        // Assert
         let chosen = try #require(bitmap.colorAt(x: 460, y: 232)?.usingColorSpace(.sRGB))
         #expect(chosen.blueComponent > chosen.redComponent)
         #expect(bitmap.colorAt(x: 2, y: 232)?.alphaComponent == 0)

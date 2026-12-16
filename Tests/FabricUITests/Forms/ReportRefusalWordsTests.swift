@@ -10,7 +10,6 @@ import Testing
 struct ReportRefusalWordsTests {
     /// Each target's not-found refusal names it and the server; any other failure keeps the room forms' sentence.
     @Test func aMissingTargetIsNamedWithTheServer() throws {
-        // Arrange
         let server = try ServerName("example.org")
         let missing = RoomAdminFailure.connection(.refused(.notFound))
         let forbidden = RoomAdminFailure.connection(.refused(.forbidden))
@@ -18,10 +17,8 @@ struct ReportRefusalWordsTests {
         let person = ReportSubject(target: .user(try UserId("@field:example.org")), server: server, name: "Field Reviewer")
         let message = ReportSubject(target: .event(try RoomId("!plans:example.org"), try EventId("$event")), server: server)
 
-        // Act
         let sentences = [room, person, message].map { $0.sentence(of: missing) }
 
-        // Assert
         #expect(sentences[0].contains("“Plans”") && sentences[0].contains("example.org"), "\(sentences)")
         #expect(sentences[1].contains("Field Reviewer") && sentences[1].contains("example.org"), "\(sentences)")
         #expect(sentences[2].contains("message"), "\(sentences)")

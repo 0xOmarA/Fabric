@@ -40,7 +40,6 @@ struct ActionButtonTests {
     /// Raw colour assertions catch the hover and press precedence and a disabled face retaining either one.
     @Test(arguments: ComponentGalleryAppearance.allCases, Placement.allCases)
     func buttonKeepsItsIntrinsicSizeAndDropsInteractionWhileDisabled(appearance: ComponentGalleryAppearance, placement: Placement) throws {
-        // Arrange
         let title = "Continue"
         let font = NSFont.systemFont(ofSize: 13, weight: .semibold)
         let glyph = NSImage(size: CGSize(width: 8, height: 8), flipped: false) { rect in
@@ -64,7 +63,6 @@ struct ActionButtonTests {
         }
         let size = button.intrinsicContentSize
 
-        // Act
         let rest = try Self.fill(button, size: size, appearance: appearance)
         let glyphPixel = placement == .icon ? try Self.fill(button, size: size, appearance: appearance, centre: true) : nil
         button.setHovered(true)
@@ -86,7 +84,6 @@ struct ActionButtonTests {
         button.isEnabled = true
         let resumed = try Self.fill(button, size: size, appearance: appearance)
 
-        // Assert
         #expect(size.height == placement.metrics.height)
         #expect(placement == .icon ? size.width == 20 : size.width > size.height)
         #expect(button.keyEquivalent == (placement == .primary ? "\r" : ""))
@@ -103,7 +100,6 @@ struct ActionButtonTests {
     /// The measured call title shares its fitted width and plate with the ordinary content control.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func callTitleKeepsItsPaddingAndContinuousPlate(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let leading = 16 + CallButtonMetrics.glyphGap
         let width = ContentButtonMetrics.fittedTitleWidth(title: 29.5, leadingItem: leading, padding: CallButtonMetrics.padding)
         let size = CGSize(width: width, height: 30)
@@ -111,7 +107,6 @@ struct ActionButtonTests {
         let font = NSFont.systemFont(ofSize: 14, weight: .bold)
         let glyph = NSImage(size: CGSize(width: 16, height: 12))
 
-        // Act
         CallButtonFace.show(on: button, title: "Join", glyph: nil, font: font, ink: .white, fill: .blue, radius: 6, pressed: false)
         let titleWidth = CallButtonFace.fittingWidth(of: button)
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in button })
@@ -125,7 +120,6 @@ struct ActionButtonTests {
         CallButtonFace.show(on: button, title: "Join", glyph: glyph, font: font, ink: .white, fill: .blue, radius: 6, pressed: true)
         let disabled = try #require(button.layer?.backgroundColor.flatMap(NSColor.init(cgColor:))?.usingColorSpace(.sRGB))
 
-        // Assert
         #expect(width == 84 && CallButtonMetrics.titleSize == 14 && CallButtonMetrics.leaveTitleSize == 15)
         #expect(button.layer?.cornerRadius == 6 && button.layer?.cornerCurve == .continuous)
         #expect(inside.blueComponent > 0.95 && inside.alphaComponent == 1 && corner.alphaComponent == 0)
@@ -137,12 +131,10 @@ struct ActionButtonTests {
     /// Local and shared reach do not depend on the position of the button in a sheet. A hidden or disabled button
     /// cannot become a key stop.
     @Test func reachAndKeyboardAdmissionFollowTheInstalledAction() {
-        // Arrange
         let button = FirstResponderSample(frame: CGRect(x: 0, y: 0, width: 20, height: 20))
         button.reach = .local
         button.keyboardNavigation = { true }
 
-        // Act
         let local = button.acceptsFirstMouse(for: nil)
         let focused = button.canBecomeKeyView
         button.reach = .shared
@@ -155,7 +147,6 @@ struct ActionButtonTests {
         button.isHidden = false
         button.isEnabled = false
 
-        // Assert
         #expect(local && !shared)
         #expect(focused && !withoutNavigation && !hidden && !button.canBecomeKeyView)
         #expect(!button.acceptsFirstMouse(for: nil))

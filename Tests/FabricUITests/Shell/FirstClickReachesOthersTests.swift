@@ -34,7 +34,6 @@ struct FirstClickReachesOthersTests {
     /// Room Settings' Save Changes in the Name and Photo sheet, and the tab's Allow Guests box, save on the second click
     /// only.
     @Test func roomSettingsSaveChangesAndAllowGuestsActOnlyOnTheSecondClick() async throws {
-        // Arrange
         let gateways = ScriptedRoomGateways()
         let model = RoomSettingsModel(room: Self.room, settings: Self.settings, editor: gateways, time: ManualTimeSource().timeSource)
         let tab = RoomSettingsTabController(model: model)
@@ -47,7 +46,6 @@ struct FirstClickReachesOthersTests {
         InactiveWindowClick.lay(sheet)
         let save = try #require(TestViews.all(FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges })
 
-        // Act
         let saveFirst = InactiveWindowClick.first("Save Changes", on: save)
         await model.settled()
         let afterSaveFirst = gateways.asked
@@ -63,7 +61,6 @@ struct FirstClickReachesOthersTests {
         await model.settled()
         [tabWindow, sheetWindow].forEach { $0.close() }
 
-        // Assert
         #expect(saveFirst.refused, "\(saveFirst)")
         #expect(afterSaveFirst.isEmpty)
         #expect(saveSecond.acted, "\(saveSecond)")
@@ -78,7 +75,6 @@ struct FirstClickReachesOthersTests {
     /// window is not key, is refused and keeps the typed name; Save Changes pressed after it, as the person's next click
     /// and the row's driver press it (Accessibility's press), renames the room.
     @Test func saveChangesPressedAfterARefusedFirstClickSaves() async throws {
-        // Arrange
         let gateways = ScriptedRoomGateways()
         let model = RoomSettingsModel(room: Self.room, settings: Self.settings, editor: gateways, time: ManualTimeSource().timeSource)
         let sheet = SettingsEditSheet(model: model, kind: .name)
@@ -89,7 +85,6 @@ struct FirstClickReachesOthersTests {
         InactiveWindowClick.lay(sheet)
         let save = try #require(TestViews.all(FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges })
 
-        // Act
         let first = InactiveWindowClick.first("Save Changes", on: save)
         await model.settled()
         let afterFirst = (asked: gateways.asked, typed: box.text, enabled: save.isEnabled)
@@ -97,7 +92,6 @@ struct FirstClickReachesOthersTests {
         await model.settled()
         window.close()
 
-        // Assert
         #expect(first.refused, "\(first)")
         #expect(afterFirst.asked.isEmpty && afterFirst.typed == "Ideas" && afterFirst.enabled)
         #expect(gateways.asked == ["apply \(RoomSettingChange.name("Ideas"))"])
@@ -106,7 +100,6 @@ struct FirstClickReachesOthersTests {
     /// Add People's Add, then a failed row's Try Again, invite on the second click only; the sheet's Cancel × takes the
     /// first.
     @Test func addPeoplesAddAndTryAgainInviteOnlyOnTheSecondClick() async throws {
-        // Arrange
         var script = ScriptedRoomGateways.Script()
         script.invite = { _ in .failed(.storage) }
         let gateways = ScriptedRoomGateways(script)
@@ -117,7 +110,6 @@ struct FirstClickReachesOthersTests {
         InactiveWindowClick.lay(sheet)
         let add = try #require(TestViews.all(FormButton.self, in: sheet.view).first { $0.title == FormsCopy.add })
 
-        // Act
         let addFirst = InactiveWindowClick.first("Add", on: add)
         await model.settled()
         let afterAddFirst = gateways.asked
@@ -133,7 +125,6 @@ struct FirstClickReachesOthersTests {
         await model.settled()
         window.close()
 
-        // Assert
         #expect(addFirst.refused, "\(addFirst)")
         #expect(afterAddFirst.filter { $0.hasPrefix("invite") }.isEmpty, "\(afterAddFirst)")
         #expect(addSecond.acted, "\(addSecond)")
@@ -147,7 +138,6 @@ struct FirstClickReachesOthersTests {
     /// Create Room's Create, and Create again after a refusal (the one way to try again, V1N-13), create the room on the
     /// second click only; Back takes the first.
     @Test func createRoomsCreateAndItsRetryCreateOnlyOnTheSecondClick() async throws {
-        // Arrange
         let gateways = ScriptedRoomGateways()
         let model = CreateRoomModel(creator: gateways, offer: .plainRoomsOnly, time: ManualTimeSource().timeSource)
         let sheet = CreateRoomSheetController(model: model)
@@ -159,7 +149,6 @@ struct FirstClickReachesOthersTests {
         let buttons = { (title: String) in TestViews.all(FormButton.self, in: sheet.view).first { $0.title == title && !$0.isHiddenOrHasHiddenAncestor } }
         let back = try #require(buttons(FormsCopy.back))
 
-        // Act
         let backFirst = InactiveWindowClick.first("Back", on: back)
         sheet.prefill(draft, step: 3)
         InactiveWindowClick.lay(sheet)
@@ -180,7 +169,6 @@ struct FirstClickReachesOthersTests {
         await model.settled()
         window.close()
 
-        // Assert
         #expect(backFirst.acted, "\(backFirst)")
         #expect(createFirst.refused, "\(createFirst)")
         #expect(afterCreateFirst.isEmpty)
@@ -196,7 +184,6 @@ struct FirstClickReachesOthersTests {
     /// A prompt whose confirm others see (Leave, a role's Save Changes) confirms on the second click only; its Cancel and
     /// the confirm of a prompt that acts only here (Jump to Date's Go) take the first.
     @Test func aPromptsConfirmThatOthersSeeActsOnlyOnTheSecondClick() throws {
-        // Arrange
         var ended: [NSApplication.ModalResponse] = []
         let leave = PromptSheet(question: PromptQuestion(title: "Leave Plans?", detail: "", confirm: "Leave", cancel: FormsCopy.cancel, destructive: true))
         leave.onEnd = { ended.append($0) }
@@ -209,7 +196,6 @@ struct FirstClickReachesOthersTests {
         let cancel = try #require(TestViews.all(FormButton.self, in: leave.view).first { $0.title == FormsCopy.cancel })
         let go = try #require(local.confirmButton)
 
-        // Act
         let confirmFirst = InactiveWindowClick.first("Leave", on: confirm)
         let afterFirst = ended
         let confirmSecond = InactiveWindowClick.second("Leave", on: confirm)
@@ -218,7 +204,6 @@ struct FirstClickReachesOthersTests {
         let goFirst = InactiveWindowClick.first("Go", on: go)
         [leaveWindow, localWindow].forEach { $0.close() }
 
-        // Assert
         #expect(confirmFirst.refused, "\(confirmFirst)")
         #expect(afterFirst.isEmpty)
         #expect(confirmSecond.acted, "\(confirmSecond)")
@@ -231,7 +216,6 @@ struct FirstClickReachesOthersTests {
     /// Room Settings' Turn On Encryption and Stop Allowing Guests questions, the app's own prompts, confirm on the second
     /// click only; their Cancel takes the first.
     @Test func turnOnEncryptionAndStopAllowingGuestsConfirmOnlyOnTheSecondClick() throws {
-        // Arrange
         let prompts = [RoomSettingsTabController.encryptionPrompt(name: "Plans"), RoomSettingsTabController.guestsOffPrompt()]
         var ended: [[NSApplication.ModalResponse]] = [[], []]
         for (index, prompt) in prompts.enumerated() {
@@ -241,14 +225,12 @@ struct FirstClickReachesOthersTests {
         let confirms = try prompts.map { try #require($0.confirmButton) }
         let cancels = try prompts.map { try #require($0.cancelButton) }
 
-        // Act
         let firsts = confirms.map { InactiveWindowClick.first($0.title, on: $0) }
         let afterFirst = ended
         let cancelFirsts = cancels.map { InactiveWindowClick.wouldTake("Cancel", on: $0) }
         let seconds = confirms.map { InactiveWindowClick.second($0.title, on: $0) }
         windows.forEach { $0.close() }
 
-        // Assert
         #expect(firsts.filter { !$0.refused }.isEmpty, "\(firsts)")
         #expect(afterFirst == [[], []])
         #expect(cancelFirsts.filter { !$0.acted }.isEmpty, "\(cancelFirsts)")
@@ -272,7 +254,6 @@ struct FirstClickReachesOthersTests {
     /// removes what never left this Mac, takes the first; a held message's Review Devices…, which only opens the people,
     /// takes it too.
     @Test func aFailedMessagesTryAgainSendsOnlyOnTheSecondClick() throws {
-        // Arrange
         let handler = SendingRowHandler()
         let view = TranscriptSendingTests.rowView(showing: try TranscriptSendingTests.echo("gave-up", phase: .failed(.noAnswer)), handler: handler)
         let window = Self.rowWindow(view)
@@ -288,7 +269,6 @@ struct FirstClickReachesOthersTests {
         let delete = try #require(view.inlineDeleteButton)
         let review = try #require(heldView.inlineFixButton)
 
-        // Act
         let tryFirst = InactiveWindowClick.first("Try Again", on: tryAgain)
         let afterFirst = handler.performed
         let trySecond = InactiveWindowClick.second("Try Again", on: tryAgain)
@@ -297,7 +277,6 @@ struct FirstClickReachesOthersTests {
         let reviewFirst = InactiveWindowClick.first("Review Devices…", on: review)
         [window, heldWindow].forEach { $0.close() }
 
-        // Assert
         #expect(tryFirst.refused, "\(tryFirst)")
         #expect(afterFirst.isEmpty)
         #expect(trySecond.acted, "\(trySecond)")
@@ -313,13 +292,11 @@ struct FirstClickReachesOthersTests {
     /// fix button). The frame was once handed over in the flipped row's space and read from its bottom, over the
     /// message's words, where no probe met Try Again.
     @Test func theFailureLinesFrameIsWhereTryAgainIsDrawn() throws {
-        // Arrange
         let view = TranscriptSendingTests.rowView(showing: try TranscriptSendingTests.echo("refused", phase: .failed(.noAnswer)))
         let window = Self.rowWindow(view)
         let line = try #require(view.failureLineElement)
         let tryAgain = try #require(view.inlineFixButton)
 
-        // Act
         let frame = window.convertFromScreen(line.accessibilityFrame())
         let fix = tryAgain.convert(tryAgain.bounds, to: nil)
         let met = stride(from: frame.minX + 4, to: frame.maxX, by: 6).compactMap { x -> String? in
@@ -330,7 +307,6 @@ struct FirstClickReachesOthersTests {
         }
         window.close()
 
-        // Assert
         #expect(frame.contains(CGPoint(x: fix.midX, y: fix.midY)), "line \(frame), Try Again \(fix)")
         #expect(met.contains("RowFixButton"), "\(met)")
     }
@@ -338,14 +314,11 @@ struct FirstClickReachesOthersTests {
     /// The rule reads the act: every act that sends refuses the first click, and only the acts that open or show
     /// something, or touch only what never left this Mac, take it; an act added later refuses until it is decided.
     @Test func theFixesRuleReadsTheAct() {
-        // Arrange
         let taking: Set<TimelineRowAction> = [.learnMore, .contactAdministrator, .contactServerSupport, .reviewDevices, .dismissNotice, .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
         ]
 
-        // Act
         let answers = Dictionary(uniqueKeysWithValues: TimelineRowAction.allCases.map { ($0, $0.takesFirstClick) })
 
-        // Assert
         #expect(Set(answers.filter(\.value).keys) == taking)
         #expect(answers[.tryAgain] == false && answers[.sendAsFile] == false && answers[.sendAnyway] == false)
     }
@@ -354,7 +327,6 @@ struct FirstClickReachesOthersTests {
 
     /// Delete in Delete Message deletes on the second click only; Cancel takes the first.
     @Test func deleteMessagesDeleteActsOnlyOnTheSecondClick() throws {
-        // Arrange
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 700), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.contentView = NSView(frame: CGRect(x: 0, y: 0, width: 900, height: 700))
@@ -365,14 +337,12 @@ struct FirstClickReachesOthersTests {
         let delete = modal.card.deleteButton
         let cancel: NSView = modal.card.cancelButton
 
-        // Act
         let deleteFirst = InactiveWindowClick.first("Delete", on: delete)
         let afterFirst = answers
         let cancelAnswer = (cancel as NSView).acceptsFirstMouse(for: InactiveWindowClick.mouseDown(at: InactiveWindowClick.middle(of: cancel), in: window))
         let deleteSecond = InactiveWindowClick.second("Delete", on: delete)
         window.close()
 
-        // Assert
         #expect(deleteFirst.refused, "\(deleteFirst)")
         #expect(afterFirst.isEmpty)
         #expect(cancelAnswer)
@@ -383,7 +353,6 @@ struct FirstClickReachesOthersTests {
     /// A quick reaction on the bar over a message, still up while Fabric is not the active app, reacts on the second
     /// click only; the bar's Add Reaction, Reply in Thread and More take the first.
     @Test func aQuickReactionOnTheBarReactsOnlyOnTheSecondClick() throws {
-        // Arrange
         let bar = TimelineHoverBar()
         bar.show([.emoji("👍"), .addReaction, .replyInThread, .more], disabled: [])
         var pressed: [TimelineHoverBar.Cell] = []
@@ -396,7 +365,6 @@ struct FirstClickReachesOthersTests {
         bar.layout()
         let cells = bar.cellButtons
 
-        // Act
         let thumbsUp = try checked(0, of: cells, "the hover bar's quick reactions")
         let reactFirst = InactiveWindowClick.first("👍", on: thumbsUp)
         let afterFirst = pressed
@@ -405,7 +373,6 @@ struct FirstClickReachesOthersTests {
         let others = cells.dropFirst().map { InactiveWindowClick.first($0.accessibilityLabel() ?? "cell", on: $0) }
         window.close()
 
-        // Assert
         #expect(window.isKeyWindow == false)
         #expect(reactFirst.refused, "\(reactFirst)")
         #expect(afterFirst.isEmpty)
@@ -418,7 +385,6 @@ struct FirstClickReachesOthersTests {
     /// A poll's answer in a row of a window that is not key votes on the second click only: the first meets the answer's
     /// button and only brings the window forward, and nothing is voted.
     @Test func aPollAnswerVotesOnlyOnTheSecondClick() throws {
-        // Arrange
         let item = try PollCardTests.poll(tally: PollCardTests.tally([0, 0, 0]))
         let handler = PollRowHandler()
         let row = PollCardTests.row(item, room: try PollCardTests.room(), handler: handler)
@@ -428,13 +394,11 @@ struct FirstClickReachesOthersTests {
         row.layoutSubtreeIfNeeded()
         let answer = try #require(row.pollOptionButtons.first { $0.answer == "wed" })
 
-        // Act
         let first = InactiveWindowClick.first("Wednesday", on: answer)
         let afterFirst = handler.interactions
         let second = InactiveWindowClick.second("Wednesday", on: answer)
         window.close()
 
-        // Assert
         #expect(first.refused, "\(first)")
         #expect(afterFirst.isEmpty)
         #expect(second.acted, "\(second)")
@@ -458,20 +422,17 @@ struct FirstClickReachesOthersTests {
     /// A first click on the words of Join Earlier Conversation reaches the row, not its label, and only brings the window
     /// forward; the second joins. Invite People…, which opens a sheet, takes the first click on its words.
     @Test func joinEarlierConversationsWordsJoinOnlyOnTheSecondClick() throws {
-        // Arrange
         let join = Self.detailsRow(.action(title: "Join Earlier Conversation", symbol: nil, isDestructive: false, command: .joinEarlierConversation))
         let invite = Self.detailsRow(.action(title: "Invite People…", symbol: nil, isDestructive: false, command: .invitePeople))
         let words = InactiveWindowClick.middle(of: join.view.title)
         let inviteWords = InactiveWindowClick.middle(of: invite.view.title)
 
-        // Act
         let joinFirst = InactiveWindowClick.first("Join Earlier Conversation", on: join.view, at: words)
         let afterFirst = join.sent()
         let joinSecond = InactiveWindowClick.second("Join Earlier Conversation", on: join.view, at: words)
         let inviteFirst = InactiveWindowClick.first("Invite People…", on: invite.view, at: inviteWords)
         [join.window, invite.window].forEach { $0.close() }
 
-        // Assert
         #expect(joinFirst.hit === join.view, "\(joinFirst)")
         #expect(joinFirst.refused, "\(joinFirst)")
         #expect(afterFirst.isEmpty)
@@ -530,7 +491,6 @@ struct FirstClickReachesOthersTests {
     /// the first. In a live call the first click on Mute, Camera, Share Screen, More and Leave acts (the lead's
     /// exception): each asks the call for its change, More opens its menu.
     @Test func callBackRingsOnlyOnTheSecondClickAndALiveCallsControlsTakeTheFirst() async throws {
-        // Arrange
         let facts = CallFacts.test(.ended(.remoteHangup(.leftRoom)), media: .voice)
         let (ended, actions, _) = Self.callWindow(facts, callBack: true)
         let callBack = try #require(ended.callViewController.button(for: .callBack))
@@ -553,7 +513,6 @@ struct FirstClickReachesOthersTests {
         let controls: [CallControl] = [.microphone, .camera, .screenShare, .more]
         let circles = controls.compactMap { live.callViewController.circle(for: $0)?.button }
 
-        // Act
         let callBackFirst = InactiveWindowClick.first("Call Back", on: callBack)
         let afterFirst = pressed
         let callBackSecond = InactiveWindowClick.second("Call Back", on: callBack)
@@ -566,7 +525,6 @@ struct FirstClickReachesOthersTests {
         ended.close()
         live.close()
 
-        // Assert
         #expect(callBackFirst.refused, "\(callBackFirst)")
         #expect(afterFirst.isEmpty)
         #expect(callBackSecond.acted, "\(callBackSecond)")
@@ -604,7 +562,6 @@ struct FirstClickReachesOthersTests {
     /// others (`firstClick(.others)`: Save of the profile photo, Send Report, Sign Out, Create Identity, Allow…) answers
     /// false, so its first click only brings the window forward; the inventory holds every SwiftUI button to a decision.
     @Test func aSwiftUIButtonMarkedAsReachingOthersRefusesTheFirstClick() throws {
-        // Arrange
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 320, height: 220), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         let host = NSHostingView(rootView: MarkedButtons { _ in })
@@ -620,12 +577,10 @@ struct FirstClickReachesOthersTests {
             return hit.acceptsFirstMouse(for: down)
         }
 
-        // Act
         let answers = middles.map(takes)
         let between = gaps.map(takes)
         window.close()
 
-        // Assert
         #expect(answers == [false, true, true], "Save, Cancel, Done: \(answers)")
         #expect(between == [false, false])
     }
@@ -635,7 +590,6 @@ struct FirstClickReachesOthersTests {
     /// tap, and the hosting view takes no click anywhere along the row's line, so that click only brings the window
     /// forward. With help under it the help line takes no click either.
     @Test func aSettingsCheckboxRefusesTheFirstClickOnItsMarkAndItsTitle() throws {
-        // Arrange
         var on = false
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 420, height: 120), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
@@ -645,12 +599,10 @@ struct FirstClickReachesOthersTests {
         host.setFrameSize(CGSize(width: 420, height: 120))
         host.layoutSubtreeIfNeeded()
 
-        // Act
         let titleLine = Self.takingRuns(in: host, window: window, y: 10 + PrefsChoiceMark.side / 2 + PrefsChoiceMark.top)
         let helpLine = Self.takingRuns(in: host, window: window, y: 10 + 22 + 11)
         window.close()
 
-        // Assert
         #expect(titleLine.isEmpty, "the row's line takes the first click at \(titleLine)")
         #expect(helpLine.isEmpty, "the help line takes the first click at \(helpLine)")
     }
@@ -687,7 +639,6 @@ struct FirstClickReachesOthersTests {
     /// takes a click, and the press after the refused click is not made here (Send Report's press itself is
     /// `RoomSettingsAndReportTests`'). Without Send Report's mark the point after Cancel takes the click and this fails.
     @Test func reportsSendReportFilesNothingOnTheFirstClick() async throws {
-        // Arrange
         let gateways = ScriptedRoomGateways()
         let model = ReportModel(target: .room(Self.room), reporter: gateways, time: ManualTimeSource().timeSource)
         let subject = ReportSubject(target: model.target, server: try ServerName("example.org"), name: "Plans")
@@ -701,7 +652,6 @@ struct FirstClickReachesOthersTests {
         let cancel = try #require(footer.1.last)
         let sendPoint = host.convert(CGPoint(x: cancel.upperBound + 2 + 8 + 20, y: footer.0), to: nil)
 
-        // Act
         let sendFirst: Bool = if case .view(let hit) = host.windowHit(at: sendPoint), let down = InactiveWindowClick.mouseDown(at: sendPoint, in: window) {
             hit.acceptsFirstMouse(for: down)
         } else {
@@ -710,7 +660,6 @@ struct FirstClickReachesOthersTests {
         await model.settled()
         window.close()
 
-        // Assert
         #expect(footer.1.count == 1, "the footer line takes the first click at \(footer.1)")
         #expect(!sendFirst)
         #expect(gateways.asked.isEmpty)

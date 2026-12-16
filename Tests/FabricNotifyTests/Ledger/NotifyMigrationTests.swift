@@ -19,14 +19,12 @@ struct NotifyMigrationTests {
     /// A version 1 store migrated by its owner holds the same `notify` objects as a store created at the current version,
     /// through all six steps.
     @Test func versionOneStoreGainsTheHistoryAndIgnoredRingTables() async throws {
-        // Arrange
         let old = StoreLocation(root: FabricPaths(root: try TestScratch.newFolder(named: "notify-v1")), account: LedgerFixture.account)
         _ = try AccountStoreFile.create(old, modules: try Self.versionOneModules(), creator: .app)
         let fresh = try await LedgerFixture.make()
         let current = try LedgerFixture.modules()
         let before = try await Self.objects(of: old, modules: try Self.versionOneModules())
 
-        // Act
         let lease = try await FileLeaseAcquirer(modules: current).acquire(old, as: .app, wait: .immediate)
         let writer = try FencedWriter(store: old, lease: lease, registry: .empty, sealing: FixtureKeys(), feed: ChangeFeed())
         let now = fresh.instants.now
@@ -35,7 +33,6 @@ struct NotifyMigrationTests {
         let migrated = try await Self.objects(of: old, modules: current)
         let created = try await fixture(fresh)
 
-        // Assert
         #expect(outcome == .migrated(steps: 7, followUps: [ActivityHistoryMigration.id]))
         #expect(!before.objects.contains { $0.hasPrefix("table notify_history ") || $0.hasPrefix("table notify_ring_ignored ") })
         #expect(before.version == 1)
@@ -50,14 +47,12 @@ struct NotifyMigrationTests {
 
     /// A store made by `notify` at version 2 gains the current schema and all Activity migrations.
     @Test func versionTwoStoreReachesTheCurrentSchema() async throws {
-        // Arrange
         let old = StoreLocation(root: FabricPaths(root: try TestScratch.newFolder(named: "notify-v2")), account: LedgerFixture.account)
         _ = try AccountStoreFile.create(old, modules: try Self.versionTwoModules(), creator: .app)
         let fresh = try await LedgerFixture.make()
         let current = try LedgerFixture.modules()
         let before = try await Self.objects(of: old, modules: try Self.versionTwoModules())
 
-        // Act
         let lease = try await FileLeaseAcquirer(modules: current).acquire(old, as: .app, wait: .immediate)
         let writer = try FencedWriter(store: old, lease: lease, registry: .empty, sealing: FixtureKeys(), feed: ChangeFeed())
         let now = fresh.instants.now
@@ -66,7 +61,6 @@ struct NotifyMigrationTests {
         let migrated = try await Self.objects(of: old, modules: current)
         let created = try await fixture(fresh)
 
-        // Assert
         #expect(outcome == .migrated(steps: 6, followUps: [ActivityHistoryMigration.id]))
         #expect(before.version == 2)
         #expect(migrated.version == 8)
@@ -77,14 +71,12 @@ struct NotifyMigrationTests {
 
     /// A build at version 2 refuses a current store and leaves its bytes unchanged.
     @Test func aBuildThatKnowsVersionTwoRefusesTheCurrentSchemaAndLeavesItUnchanged() async throws {
-        // Arrange
         let made = try await LedgerFixture.make()
         let store = made.store
         await made.release()
         let before = try Self.digest(store.paths.store)
         let older = try Self.versionTwoModules()
 
-        // Act
         let refusal: OwnershipFailure?
         do {
             _ = try await FileLeaseAcquirer(modules: older).acquire(store, as: .app, wait: .immediate)
@@ -94,7 +86,6 @@ struct NotifyMigrationTests {
         }
         let after = try Self.digest(store.paths.store)
 
-        // Assert
         #expect(refusal == .schemaTooNew(.eighth))
         #expect(after == before)
     }

@@ -58,7 +58,6 @@ struct DeviceListReadRowPlacementCapabilityTests {
     /// replaces that row only, and no row between it and what shows changes, so nothing after it is noted again.
     @Test func messageDeletedFarAboveWithItsNeighboursUnchangedKeepsEveryRowInPlace() async throws {
         try await SecurityPeers.run(on: .tuwunel) { scenario, peers in
-            // Arrange
             let bob = try await peers.person(prefix: "bob")
             _ = try await bob.publishIdentity()
             let carol = try await peers.person(prefix: "carol")
@@ -83,7 +82,6 @@ struct DeviceListReadRowPlacementCapabilityTests {
             let farAbove = timeline.table.rect(ofRow: row).maxY < clip.minY - clip.height
             let before = timeline.table.rect(ofRow: row).height
 
-            // Act
             _ = try await bob.nio.peer.send("redact", ["room": .string(room.rawValue), "event_id": .string(deleted.rawValue)])
             try await app.settle("the deleted message's removal line") {
                 guard let item = timeline.displayed.first(where: { $0.id == .item(.event(deleted)) }), case .redacted = item.content else {
@@ -95,7 +93,6 @@ struct DeviceListReadRowPlacementCapabilityTests {
             let after = timeline.table.rect(ofRow: row).height
             let misplaced = Self.misplaced(in: timeline)
 
-            // Assert
             #expect(farAbove, "the deleted message lies more than a screen above what shows")
             #expect(after != before, "the deleted message's row changed height: \(before) to \(after)")
             #expect(misplaced.isEmpty, "row views off their rows: \(misplaced.prefix(4))")
@@ -106,7 +103,6 @@ struct DeviceListReadRowPlacementCapabilityTests {
     /// without moving a row view away from its row.
     @Test func trustChangesAboveTheViewportKeepEveryRowInPlace() async throws {
         try await SecurityPeers.run(on: .tuwunel) { scenario, peers in
-            // Arrange
             let laptop = try await peers.person(prefix: "bob")
             _ = try await laptop.publishIdentity()
             let carol = try await peers.person(prefix: "carol")
@@ -140,7 +136,6 @@ struct DeviceListReadRowPlacementCapabilityTests {
             let clip = timeline.scrollView.contentView.bounds
             let farAbove = timeline.table.rect(ofRow: lastTablet).maxY < clip.minY - clip.height
 
-            // Act
             try await app.listener.removeRule(lists)
             _ = try await app.listener.release(name: "lists")
             try await app.settle("the tablet's shield updates") {
@@ -148,7 +143,6 @@ struct DeviceListReadRowPlacementCapabilityTests {
             }
             let misplaced = Self.misplaced(in: timeline)
 
-            // Assert
             #expect(farAbove, "the tablet's messages lie more than a screen above what shows")
             #expect(misplaced.isEmpty, "row views off their rows: \(misplaced.prefix(4))")
         }

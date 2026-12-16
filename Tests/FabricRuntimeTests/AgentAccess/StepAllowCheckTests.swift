@@ -24,41 +24,32 @@ struct StepAllowCheckTests {
 
     /// An allowed step under a current grant that admits its class, in a visible room, is submitted.
     @Test func allowedStepUnderAnAdmittingGrantIsSubmitted() async {
-        // Arrange
         let grants = FixedStepGrants(lookup: Self.granted([.read, .converse]), hidden: [])
 
-        // Act
         let verdict = await StepAllowCheck.verdict(for: Self.step, state: .allowed, grants: grants)
 
-        // Assert
         #expect(verdict == .submit)
     }
 
     /// After revocation, an unverified anchor, access turned off, or a narrowing to Read Only or without the class, the
     /// step is withdrawn with the reason.
     @Test func changedAccessWithdrawsTheStep() async {
-        // Arrange
         let lookups: [StepGrantLookup] = [.notGranted, .anchorUnverified, .accessOff, Self.granted([.read, .converse], scope: .read), Self.granted([.read])]
 
-        // Act
         var verdicts: [StepAllowVerdict] = []
         for lookup in lookups {
             verdicts.append(await StepAllowCheck.verdict(for: Self.step, state: .allowed, grants: FixedStepGrants(lookup: lookup, hidden: [])))
         }
 
-        // Assert
         #expect(verdicts == [.withdraw(.accessRevoked), .withdraw(.grantsUnverified), .withdraw(.accessOff), .withdraw(.narrowed), .withdraw(.narrowed)])
     }
 
     /// A step whose room the grant now hides is withdrawn.
     @Test func hiddenRoomWithdrawsTheStep() async {
-        // Arrange
         let grants = FixedStepGrants(lookup: Self.granted([.read, .converse]), hidden: [Self.room])
 
-        // Act
         let verdict = await StepAllowCheck.verdict(for: Self.step, state: .allowed, grants: grants)
 
-        // Assert
         #expect(verdict == .withdraw(.roomHidden))
     }
 
@@ -66,29 +57,23 @@ struct StepAllowCheckTests {
     /// the grant is not even read.
     @Test(arguments: [StepState.pending, .refused, .withdrawn, .done, .expired])
     func stepThatIsNotAllowedSubmitsNothing(state: StepState) async {
-        // Arrange
         let grants = FixedStepGrants(lookup: Self.granted([.read, .converse]), hidden: [])
 
-        // Act
         let verdict = await StepAllowCheck.verdict(for: Self.step, state: state, grants: grants)
 
-        // Assert
         #expect(verdict == .withdraw(.notAllowed(state)))
         #expect(grants.reads == 0)
     }
 
     /// A step-class payload is admitted with its step under Read and Send when its class was consented to.
     @Test func stepClassPayloadPassesWithItsConsent() async {
-        // Arrange
         let moderation = AllowCheckedStep(client: Self.client, account: Self.account, actionClass: .moderation, room: nil)
 
-        // Act
         let consented = await StepAllowCheck.verdict(
             for: moderation, state: .allowed, grants: FixedStepGrants(lookup: Self.granted([.read, .moderation]), hidden: []))
         let unconsented = await StepAllowCheck.verdict(
             for: moderation, state: .allowed, grants: FixedStepGrants(lookup: Self.granted([.read, .converse]), hidden: []))
 
-        // Assert
         #expect(consented == .submit)
         #expect(unconsented == .withdraw(.narrowed))
     }

@@ -9,7 +9,6 @@ struct AcknowledgementListGalleryTests {
     /// Two policies share a label, but their rows and acceptance require two identities.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func identicalLabelsKeepEveryRequiredAcknowledgement(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let first = Policy(id: "privacy-1")
         let second = Policy(id: "community-1")
         let offered = [first, second]
@@ -19,13 +18,11 @@ struct AcknowledgementListGalleryTests {
         })
         let expected = CGSize(width: 180, height: 44)
 
-        // Act
         let image = try #require(ComponentGallery.bitmap(size: expected, appearance: appearance) { _ in host.view })
         let afterOne = AcknowledgementListLayout.allAgreed(offered, selection: [first.id])
         let afterBoth = AcknowledgementListLayout.allAgreed(offered, selection: [first.id, second.id])
         let afterVersionChange = AcknowledgementListLayout.allAgreed([first, Policy(id: "community-2")], selection: [first.id, second.id])
 
-        // Assert
         #expect(image.pixelsHigh == 88)
         #expect(host.sizeThatFits(in: expected).height == 44)
         #expect(!afterOne && afterBoth && !afterVersionChange)

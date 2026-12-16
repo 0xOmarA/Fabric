@@ -13,7 +13,6 @@ struct GroupStackRowTests {
     /// The standard row draws the 36 pt two-member stack in the avatar's place, its first face the first stacked member,
     /// and no count tile; the compact row of the same group keeps the count tile.
     @Test func standardRowsStackTwoFacesAndCompactRowsKeepTheCount() throws {
-        // Arrange
         let first = try UserId("@heron:example.org")
         let second = try UserId("@wren:example.org")
         let item = RoomListItem(
@@ -24,7 +23,6 @@ struct GroupStackRowTests {
         let standard = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 288, height: StandardRowGeometry.height(previewLines: 1)))
         let compact = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 288, height: 28))
 
-        // Act
         standard.configure(item, density: .standard, locale: Locale(identifier: "en_US_POSIX"), time: "9:12 AM", avatars: RecordingRoomAvatars())
         compact.configure(item, density: .compact, locale: Locale(identifier: "en_US_POSIX"), avatars: RecordingRoomAvatars())
         for row in [standard, compact] {
@@ -32,7 +30,6 @@ struct GroupStackRowTests {
         }
         let stack = standard.shownMemberStack
 
-        // Assert
         #expect(stack?.frame == NSRect(x: 16, y: 16, width: 36, height: 36))
         #expect(stack?.first.content == .defaultAvatar(userID: first) && stack?.second.content == .defaultAvatar(userID: second))
         #expect(standard.shownCountTile == nil)

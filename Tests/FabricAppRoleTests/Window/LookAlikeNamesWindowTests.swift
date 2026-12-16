@@ -29,7 +29,6 @@ struct LookAlikeNamesWindowTests {
     /// the server of a name only alike), and the member list names them the same way, with nothing invisible drawn
     /// (before 2026-11-24 its read named no account, so an outside look-alike's server was missing there).
     @Test func everyLookAlikeSenderShowsTheirUserID() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let users = try Self.impostors.map { try UserId($0.user) }
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
@@ -52,7 +51,6 @@ struct LookAlikeNamesWindowTests {
         let timeline = open.window.timeline
         timeline.table.layoutSubtreeIfNeeded()
 
-        // Act
         let events = ["$alice:fabric.test"] + Self.impostors.indices.map { "$m\($0):fabric.test" }
         let senderLines = try events.map { id -> String? in
             guard let lines = SearchNavigationTests.rowView(of: try EventId(id), in: timeline)?.drawnLines,
@@ -69,7 +67,6 @@ struct LookAlikeNamesWindowTests {
         let listed = members.map { ($0.id.rawValue, $0.name + ($0.aside.map { " [\($0)]" } ?? "")) }
         await open.close()
 
-        // Assert
         let expected = ["Alice [@alice:fabric.test]"] + Self.impostors.map { $0.drawn == "Alice" ? "Alice [\($0.user)]" : "\($0.drawn) [evil.test]" }
         #expect(senderLines == expected)
         for (user, shown) in zip(["@alice:fabric.test"] + Self.impostors.map(\.user), expected) {
@@ -84,7 +81,6 @@ struct LookAlikeNamesWindowTests {
     /// IDs); a chat with someone named like nobody; and a chat whose person's profile arrives after the list is drawn,
     /// whose row follows it without being selected.
     @Test func aDirectChatIsNamedByThePersonsNameAlone() async throws {
-        // Arrange
         let impostor = try UserId("@zwsp:evil.test")
         let stranger = try UserId("@zed:elsewhere.test")
         let twin = try UserId("@yan:elsewhere.test")
@@ -127,7 +123,6 @@ struct LookAlikeNamesWindowTests {
         await open.scene.settle { [posing, plain, twins, lateRoom].allSatisfy { title($0) != nil } }
         let before = title(lateRoom)
 
-        // Act
         let named =
             #"{"event_id":"$late-named:fabric.test","type":"m.room.member","state_key":"\#(late.rawValue)","sender":"\#(late.rawValue)","origin_server_ts":1700000600000,"content":{"membership":"join","displayname":"Xia"}}"#
         open.scene.transport.answer(
@@ -143,7 +138,6 @@ struct LookAlikeNamesWindowTests {
         }
         await open.close()
 
-        // Assert
         #expect(before == late.rawValue)
         #expect(titles == ["Alice", "Zed", "Yan and Yan", "Xia"])
         #expect(asides == ["evil.test", nil, nil, nil])

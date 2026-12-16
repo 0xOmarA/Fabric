@@ -9,10 +9,8 @@ struct SettingsIdentityGalleryTests {
     /// Changing the preview's font grows its body and keeps the native control at the same footprint.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func identityRowsFitBothTranscriptSizes(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let native = try #require(NSAppearance(named: appearance.appearance))
 
-        // Act
         var heights: [CGFloat] = []
         for size in [CGFloat(15), CGFloat(30)] {
             let controller = NSHostingController(rootView: Sample(textSize: size))
@@ -23,7 +21,6 @@ struct SettingsIdentityGalleryTests {
             heights.append(measure.height)
         }
 
-        // Assert
         #expect(heights.count == 2)
         #expect(heights[0] + 20 < heights[1])
     }

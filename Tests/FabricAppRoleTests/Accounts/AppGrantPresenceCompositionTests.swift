@@ -13,18 +13,15 @@ import Testing
 struct AppGrantPresenceCompositionTests {
     /// An account a grant row names records and another does not.
     @Test func processEnvironmentSwitchesTheArrivalJournalFromTheRegistrysGrantRows() async throws {
-        // Arrange
         let scene = try AppScene()
         let process = try await AppProcess.open(scene.system)
         let granted = try AccountKey("11111111111111111111111111111111")
         let other = try AccountKey("22222222222222222222222222222222")
         try await GrantRows.write(naming: granted, under: scene.system.paths)
 
-        // Act
         let grantedJournal = await process.environment.grantPresence.journal(for: granted)
         let otherJournal = await process.environment.grantPresence.journal(for: other)
 
-        // Assert
         #expect(grantedJournal == .recording)
         #expect(otherJournal == .off)
     }

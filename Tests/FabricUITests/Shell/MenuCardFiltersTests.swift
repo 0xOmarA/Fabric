@@ -26,7 +26,6 @@ struct MenuCardFiltersTests {
     /// Mistake: the filter card keeping the usual padding, a checkbox or picker row also drawing a trailing check, the
     /// picker row drawn without the arrow, or the box missing, unticked while on or ticked while off.
     @Test func checkboxAndPickerRowsDrawSlacksBoxAndArrowInTheFilterCard() throws {
-        // Arrange
         let ticked = Self.filters(on: true)
         let unticked = Self.filters(on: false)
         let render = { (menu: NSMenu) throws -> (PixelGrid, CGRect) in
@@ -42,7 +41,6 @@ struct MenuCardFiltersTests {
             abs(pixel.red - colour.redComponent) < 0.06 && abs(pixel.green - colour.greenComponent) < 0.06 && abs(pixel.blue - colour.blueComponent) < 0.06
         }
 
-        // Act
         let rows = MenuCardLayout.rows(of: ticked)
         let trailing = ticked.items.map(MenuCardLayout.trailing(of:))
         let (on, onRow) = try render(ticked)
@@ -50,7 +48,6 @@ struct MenuCardFiltersTests {
         let boxInside = { (row: CGRect) in CGPoint(x: 24 + 3, y: row.midY - 3.5) }
         let boxEdge = { (row: CGRect) in CGPoint(x: 24.5, y: row.midY) }
 
-        // Assert
         #expect(rows.first?.frame.minY == 8)
         #expect(MenuCardLayout.height(of: rows, padding: MenuCardLayout.padding(of: ticked)) == CGFloat(8 + 28 + 28 + 8))
         #expect(trailing.allSatisfy { $0 == nil }, "\(trailing)")

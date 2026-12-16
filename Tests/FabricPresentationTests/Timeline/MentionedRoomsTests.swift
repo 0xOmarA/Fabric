@@ -19,7 +19,6 @@ struct MentionedRoomsTests {
     /// The message links `#lobby` by a percent-encoded matrix.to link, `#twice` (published by two rooms) by a
     /// `matrix:r/` link, and `#nobody`; only `#lobby` resolves, to its one room.
     @Test func theWindowResolvesAnAliasExactlyOneStoredRoomPublishes() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let other = try RoomId("!other:example.org")
         try await store.join(Self.room, name: "Links", members: [PresentationStore.alice])
@@ -28,13 +27,11 @@ struct MentionedRoomsTests {
         try await store.sync([TestMessage("$m1", in: Self.room, from: PresentationStore.alice, content: Hoisted.message, at: 1_700_000_100_000)])
         let frames = TestFrames()
 
-        // Act
         let timeline = TimelineModel(context: store.timelineContext(frames: frames, events: RecordingFetches()), room: Self.room, thread: .main)
         await frames.run { timeline.statistics.applications == 1 }
         let rooms = timeline.content.mentionedRooms
         await store.release()
 
-        // Assert
         #expect(rooms == [try RoomAlias("#lobby:example.org"): Self.lobby], "\(rooms)")
     }
 }

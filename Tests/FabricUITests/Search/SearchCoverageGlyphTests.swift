@@ -10,7 +10,6 @@ struct SearchCoverageGlyphTests {
     /// Out of reach, offline and a failed server search warn; a share still being prepared and history still downloading
     /// do not; a filter that failed while results stay warns.
     @Test func theNoteWarnsOnlyWhenSomethingIsOutOfReachOrFailed() {
-        // Arrange
         let now = Date(timeIntervalSince1970: 1_764_300_000)
         let calendar = Calendar(identifier: .gregorian)
         let locale = Locale(identifier: "en_US")
@@ -19,7 +18,6 @@ struct SearchCoverageGlyphTests {
         }
         let unreachable = SearchAccountConnection(server: "localhost", summary: "Can't reach localhost · Fabric will keep trying")
 
-        // Act
         let outOfReach = glyph(SearchCoverageFacts(), connection: unreachable)
         let outOfReachWhilePreparing = glyph(SearchCoverageFacts(indexingPercent: 40), connection: unreachable)
         let failedServer = glyph(SearchCoverageFacts(server: .failed(server: "localhost")))
@@ -27,7 +25,6 @@ struct SearchCoverageGlyphTests {
         let preparing = glyph(SearchCoverageFacts(indexingPercent: 62))
         let failedFilter = glyph(SearchCoverageFacts(indexingPercent: 62), failedFilter: true)
 
-        // Assert
         #expect([outOfReach, outOfReachWhilePreparing, failedServer, offline] == [.warning, .warning, .warning, .warning])
         #expect(preparing == .shield)
         #expect(failedFilter == .warning)

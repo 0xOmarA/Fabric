@@ -16,7 +16,6 @@ struct SyncEngineThreadTests {
     @Test
     func lateJoinerSeesReplyUnderPlaceholderRoot() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let bob = try await fixture.peer("bob")
             let owner = try await fixture.acquire()
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.streaming(snapshot) }
@@ -29,14 +28,12 @@ struct SyncEngineThreadTests {
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.ownMembership(of: room, snapshot) == 1 }
             let reply = try await bob.sendThreadReply("late reply", root: root, to: room)
 
-            // Act
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.placed(reply, in: room, snapshot) }
             let assigned = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.threadRoot(of: reply, snapshot) }
             let replies = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.threadReplies(of: root, snapshot) }
             let rootPlaced = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.placed(root, in: room, snapshot) }
             await bob.stop()
 
-            // Assert
             #expect(assigned == root.rawValue)
             #expect(replies == 1)
             #expect(!rootPlaced)
@@ -49,7 +46,6 @@ struct SyncEngineThreadTests {
     @Test
     func fortyInterleavedRepliesOnceInOrder() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let bob = try await fixture.peer("bob")
             let owner = try await fixture.acquire()
             let room = try await fixture.sharedRoom(with: bob, encrypted: false)
@@ -57,7 +53,6 @@ struct SyncEngineThreadTests {
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.placed(root, in: room, snapshot) }
             var replies: [EventId] = []
 
-            // Act
             for round in 0..<4 {
                 for index in 0..<10 {
                     replies.append(try await bob.sendThreadReply("reply \(round)-\(index)", root: root, to: room))
@@ -72,7 +67,6 @@ struct SyncEngineThreadTests {
             let count = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.threadReplies(of: root, snapshot) }
             await bob.stop()
 
-            // Assert
             #expect(order == replies.map(\.rawValue))
             #expect(count == 40)
             await owner.release()

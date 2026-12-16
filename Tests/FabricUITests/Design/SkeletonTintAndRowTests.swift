@@ -16,15 +16,12 @@ struct SkeletonTintAndRowTests {
     /// column draws its space tiles (D8): 32 pt on the 44 pt space pitch at radius 8, drawn with continuous corners, the
     /// same side, spacing and radius as the drawn tiles.
     @Test func railSkeletonIsTwoSpaceTilesAtTheTilesRadius() throws {
-        // Arrange
         let shapes = SkeletonView.railTiles
         let drawnPitch = RailSpaceLayout.tileTop(at: 1) - RailSpaceLayout.tileTop(at: 0)
         let drawnRadius = RailTileButton.radius(of: .space(try RoomId("!space:example.org")))
 
-        // Act
         let view = SkeletonView(shapes: shapes, surface: .field, label: "Loading", frame: CGRect(x: 0, y: 0, width: 36, height: 80))
 
-        // Assert
         #expect(shapes.map(\.frame) == [CGRect(x: 0, y: 0, width: 36, height: 36), CGRect(x: 0, y: 44, width: 36, height: 36)])
         #expect(shapes.map(\.frame.width) == [FabricMetric[.railSpaceTile], FabricMetric[.railSpaceTile]])
         #expect(shapes[1].frame.minY - shapes[0].frame.minY == drawnPitch)
@@ -36,19 +33,16 @@ struct SkeletonTintAndRowTests {
     /// colour with the title in `onPrimary` over the plain pass, and leaves every pixel outside the bezel and the plain
     /// pass itself as they were.
     @Test func criticPassPaintsTheTintedBezelOverThePlainPass() throws {
-        // Arrange
         let plain = try GalleryRenderer.blankBitmap(size: CGSize(width: 200, height: 60))
         let green = FabricColor.resolved(.primaryGreen, in: .light)
         let bezel = TintedBezel(
             frame: CGRect(x: 20, y: 16, width: 160, height: 28), colour: green, ink: FabricColor.resolved(.onPrimary, in: .light), title: "Show Storage",
             font: NSFont.systemFont(ofSize: 13))
 
-        // Act
         let critic = try OffscreenTints.criticPass(of: plain, painting: [bezel])
         let grid = try PixelGrid(critic)
         let before = try PixelGrid(plain)
 
-        // Assert
         let inside = grid.colour(atPoint: CGPoint(x: 30, y: 30))
         let ink = (0..<grid.width).contains { x in grid[x: x, y: 60].deltaE(to: SRGBValue(hex: 0xFFFFFF)) < 10 }
         #expect(inside.deltaE(to: green) < 2, "\(String(inside.hex, radix: 16))")
@@ -64,17 +58,14 @@ struct SkeletonTintAndRowTests {
     /// not painted.
     @Test(arguments: [DesignAppearance.light, .dark])
     func criticPassFindsTheFullPagesTintedButton(in appearance: DesignAppearance) throws {
-        // Arrange
         let page = FullPageStateView.lockedAccount(server: "example.org", userID: "@noor:example.org", reason: nil, contactSupport: {}, appearance: appearance)
         page.appearance = appearance.appearance
         page.setFrameSize(NSSize(width: 560, height: 340))
         page.layoutSubtreeIfNeeded()
 
-        // Act
         let bezels = OffscreenTints.bezels(in: page)
         let button = try #require(TestViews.all(in: page).compactMap { $0 as? TintedPushButton }.first)
 
-        // Assert
         let bezel = try #require(bezels.first)
         let frame = button.convert(button.bounds, to: page)
         #expect(bezels.count == 1)
@@ -87,16 +78,13 @@ struct SkeletonTintAndRowTests {
     /// draws its title and help in the system's disabled ink; with the parent on, or at the top level, it is enabled
     /// in `bodyText` and `metaText`.
     @Test func dependentCheckboxIsIndentedAndDisabledWhileItsParentIsOff() {
-        // Arrange
         let off = PrefsCheckboxRow("Include the sender's name", isOn: .constant(false), placement: .dependent(parent: .off))
         let on = PrefsCheckboxRow("Include the sender's name", isOn: .constant(true), placement: .dependent(parent: .on))
         let top = PrefsCheckboxRow("Show a preview of the message", isOn: .constant(true))
 
-        // Act
         let indents = [off.indent, on.indent, top.indent]
         let allowed = [off.placementAllowsChanges, on.placementAllowsChanges, top.placementAllowsChanges]
 
-        // Assert
         #expect(indents == [24, 24, 0])
         #expect(allowed == [false, true, true])
         #expect(PrefsCheckboxRow.titleColour(enabled: false) == .fixed(.disabledGlyph) && PrefsCheckboxRow.helpColour(enabled: false) == .fixed(.disabledGlyph))
@@ -115,10 +103,8 @@ struct SkeletonTintAndRowTests {
     /// `monogramText` on a hue.
     @Test(arguments: [DesignAppearance.light, .dark])
     func searchFieldAndMonogramSpecimensSitOnTheirOwnSurfaces(in appearance: DesignAppearance) throws {
-        // Arrange
         let cells = ComponentGallery.cells(of: .typography, appearance: appearance, options: .standard)
 
-        // Act
         let search = try #require(cells.first { $0.state == "searchField" })
         let query = try #require(cells.first { $0.state == "searchField-query" })
         let two = try #require(cells.first { $0.state == "monogram-two-initials" })
@@ -128,7 +114,6 @@ struct SkeletonTintAndRowTests {
         let queryLabel = try #require(TestViews.all(in: query.view).compactMap { $0 as? NSTextField }.first)
         let queryFont = try #require(SpecimenAndNoticeTests.font(of: queryLabel.attributedStringValue))
 
-        // Assert
         let glass = try #require(search.view.layer?.backgroundColor.flatMap(SpecimenAndNoticeTests.colour(cg:)))
         #expect(search.background == .field && query.background == .field)
         let expected = SRGBValue(red: 1, green: 1, blue: 1, alpha: 0.24).over(GalleryBackground.field.colour(in: appearance))

@@ -21,7 +21,6 @@ struct LaunchActivationTests {
     /// The app becomes active while it is still launching (no process, no runtime yet); once the runtime started, the
     /// activation reads the undecided permission and requests it, exactly once, and nothing asked before the first frame.
     @Test func activationDuringTheLaunchRequestsTheUndecidedPermissionOnceTheRuntimeRuns() async throws {
-        // Arrange
         let presenter = UndecidedPresenter()
         let scene = try AppScene(presenter: presenter, wire: .homeserver)
         presenter.follow(scene.milestones)
@@ -29,14 +28,12 @@ struct LaunchActivationTests {
         try await scene.join([SceneRoom(room: try RoomId("!active:fabric.test"), name: "Active")], in: account.key)
         let composition = scene.composition()
 
-        // Act
         await composition.activated()
         let run = scene.launch(composition)
         await scene.runUntilFirstFrame()
         await scene.settle { presenter.requests.count >= 1 }
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(presenter.requests.count == 1)
         #expect(presenter.requests.first?.contains("firstFrame") == true)
         #expect(presenter.requests.first?.contains("runtimeStarted") == true)

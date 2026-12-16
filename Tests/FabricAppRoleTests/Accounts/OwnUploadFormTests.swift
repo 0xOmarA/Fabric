@@ -12,13 +12,10 @@ struct OwnUploadFormTests {
         (.none, .unrecorded),
     ])
     func theRecordedModeSaysWhatTheServerHolds(_ recorded: UploadMode?, _ expected: OwnUploadForm) {
-        // Arrange
         let mode = recorded
 
-        // Act
         let form = OwnUploadForm(recorded: mode)
 
-        // Assert
         #expect(form == expected)
     }
 }

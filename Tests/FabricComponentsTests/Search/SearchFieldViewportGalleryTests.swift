@@ -8,7 +8,6 @@ struct SearchFieldViewportGalleryTests {
     /// Paint deliberately larger than the viewport still leaves both toolbar controls visible.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func idleTokenPaintStopsBeforeTheClearButton(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let field = CGRect(x: 8, y: 8, width: 100, height: 28)
         let text = CGRect(x: 37, y: 15, width: 45, height: 14)
         let viewport = SearchFieldViewport(frame: field, radius: 6)
@@ -16,7 +15,6 @@ struct SearchFieldViewportGalleryTests {
         let graphics = try #require(NSGraphicsContext(bitmapImageRep: bitmap))
         let native = try #require(NSAppearance(named: appearance.appearance))
 
-        // Act
         let container = viewport.idleContainer(in: text, inset: 2, padding: 2)
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = graphics
@@ -29,7 +27,6 @@ struct SearchFieldViewportGalleryTests {
         NSGraphicsContext.restoreGraphicsState()
         try GalleryOutput.frames.save(bitmap, as: "idle-search-viewport-\(appearance)")
 
-        // Assert
         #expect(container.size.width == 41)
         #expect(container.maximumNumberOfLines == 1)
         #expect(container.lineBreakMode == .byTruncatingTail)

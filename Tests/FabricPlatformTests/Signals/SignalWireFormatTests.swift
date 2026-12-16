@@ -9,17 +9,14 @@ struct SignalWireFormatTests {
     /// Every `ProcessSignal` case, account-scoped ones with their key, encodes to a name under the namespace and
     /// decodes to the same signal and sender.
     @Test func everySignalRoundTripsWithItsAccountAndSender() throws {
-        // Arrange
         let namespace = Channel.tests.bundleIdentifier
         let format = SignalWireFormat(namespace: namespace)
         let sender = try SignalSender(token: "0123456789abcdef")
         let signals = try SignalSamples.all()
 
-        // Act
         let wires = signals.map { format.encode($0, from: sender) }
         let decoded = wires.map { format.decode(name: $0.name, object: $0.object) }
 
-        // Assert
         #expect(decoded == signals.map { SignalDecoding.signal($0, from: sender) })
         #expect(wires.map(\.name) == [
             "storeCommitted", "commandsSubmitted", "yieldRequested", "ownershipReleased", "accountsChanged", "agentStatusChanged",
@@ -33,7 +30,6 @@ struct SignalWireFormatTests {
     /// owner's app's signals), a name this build does not know and objects that are not of the format decode to no
     /// signal.
     @Test func foreignNamesAndDamagedObjectsAreNotSignals() throws {
-        // Arrange
         let tests = SignalWireFormat(namespace: Channel.tests.bundleIdentifier)
         let release = SignalWireFormat(namespace: "app.fabric.mac")
         let development = SignalWireFormat(namespace: "app.fabric.mac.dev")
@@ -42,7 +38,6 @@ struct SignalWireFormatTests {
         let developmentPost = development.encode(.accountsChanged, from: sender)
         let name = "\(Channel.tests.bundleIdentifier).signal.storeCommitted"
 
-        // Act
         let readings = [
             tests.decode(name: releasePost.name, object: releasePost.object),
             tests.decode(name: developmentPost.name, object: developmentPost.object),
@@ -54,22 +49,18 @@ struct SignalWireFormatTests {
             tests.decode(name: "\(Channel.tests.bundleIdentifier).signal.accountsChanged", object: "0123456789abcdef|" + SignalSamples.keyText),
         ]
 
-        // Assert
         #expect(readings == [.notASignal, .notASignal, .notASignal, .notASignal, .malformed, .malformed, .malformed, .malformed])
     }
 
     /// The names a process observes are exactly the encodings of the ten cases, so a newer build's case is never
     /// observed by an older process.
     @Test func observedNamesAreExactlyTheKnownCases() throws {
-        // Arrange
         let format = SignalWireFormat(namespace: "test.namespace")
         let sender = SignalSender.random()
 
-        // Act
         let observed = format.observedNames
         let encoded = try SignalSamples.all().map { format.encode($0, from: sender).name }
 
-        // Assert
         #expect(observed == encoded)
         #expect(Set(observed).count == 12)
     }

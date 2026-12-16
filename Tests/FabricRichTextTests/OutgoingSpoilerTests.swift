@@ -16,13 +16,10 @@ struct OutgoingSpoilerTests {
 
     /// An unstated spoiler is `[Spoiler]` in the body, the hidden text only in the formatted body.
     @Test func spoilerBodyIsTheFallbackWithoutTheHiddenText() {
-        // Arrange
         let html = "the end: <span data-mx-spoiler>they win</span>"
 
-        // Act
         let outgoing = Self.outgoing(html)
 
-        // Assert
         #expect(outgoing.body == "the end: [Spoiler]")
         #expect(!outgoing.body.contains("they win"))
         #expect(outgoing.format.formattedBody?.body.contains("<span data-mx-spoiler>they win</span>") == true)
@@ -30,27 +27,21 @@ struct OutgoingSpoilerTests {
 
     /// A stated reason is part of the fallback.
     @Test func spoilerWithAReasonNamesItInTheFallback() {
-        // Arrange
         let html = #"the end: <span data-mx-spoiler="plot">they win</span>"#
 
-        // Act
         let outgoing = Self.outgoing(html)
 
-        // Assert
         #expect(outgoing.body == "the end: [Spoiler for plot]")
     }
 
     /// A spoiler inside a quote and inside a list item keeps the block markers around its fallback.
     @Test func spoilerInAQuoteAndAListItemKeepsTheBlockMarkers() {
-        // Arrange
         let quote = "<blockquote>the end: <span data-mx-spoiler>they win</span></blockquote>"
         let list = "<ul><li>the end: <span data-mx-spoiler>they win</span></li></ul>"
 
-        // Act
         let quoted = Self.outgoing(quote)
         let listed = Self.outgoing(list)
 
-        // Assert
         #expect(quoted.body == "> the end: [Spoiler]")
         #expect(listed.body == "- the end: [Spoiler]")
     }
@@ -58,13 +49,10 @@ struct OutgoingSpoilerTests {
     /// A draft whose HTML would change its visible text goes out as plain text, as C98 says, and its spoiler still says
     /// only the fallback there: the hidden text is in neither body.
     @Test func spoilerDraftFailingTheVisibleTextCheckNeverSendsTheHiddenText() {
-        // Arrange
         let draft = RichDocument(blocks: [.paragraph([.styled(.bold, [.text("a\u{0C}b")]), .text(" "), .spoiler(.unstated, [.text("they win")])])])
 
-        // Act
         let outgoing = OutgoingText(draft: draft, names: NoMentionNames())
 
-        // Assert
         #expect(outgoing.format == .plain(.htmlWouldDiffer))
         #expect(outgoing.body == "a\u{0C}b [Spoiler]")
         #expect(!outgoing.body.contains("they win"))
@@ -72,15 +60,12 @@ struct OutgoingSpoilerTests {
 
     /// The outgoing-body projection writes the fallback where export and the search index keep the text.
     @Test func outgoingBodyProjectionHidesWhatExportAndSearchKeep() {
-        // Arrange
         let document = RichContent.document(html: "the end: <span data-mx-spoiler>they win</span>")
 
-        // Act
         let body = PlainProjection.text(of: document, for: .outgoingBody, names: NoMentionNames()).revealForDisplay()
         let export = PlainProjection.text(of: document, for: .export, names: NoMentionNames()).revealForDisplay()
         let search = PlainProjection.text(of: document, for: .searchIndex, names: NoMentionNames()).revealForDisplay()
 
-        // Assert
         #expect(body == "the end: [Spoiler]")
         #expect(export == "the end: they win")
         #expect(search == "the end: they win")

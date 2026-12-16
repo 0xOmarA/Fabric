@@ -53,7 +53,6 @@ struct RoomListRekeyMigrationTests {
     /// rooms are named for the rekey; after the job Alpha comes first, its user tag `u.work` is indexed, and nothing is
     /// left to rekey.
     @Test func sortKeysOfAVersionTwoStoreAreRewrittenWithTheTagOrder() async throws {
-        // Arrange
         let target = try SchemaFixture(
             rootURL: try TestScratch.newFolder(named: "sync"), modules: try AccountSchema.dataCoreModuleSet(), creation: .useExisting)
         try FileManager.default.createDirectory(at: target.store.paths.spill, withIntermediateDirectories: true)
@@ -70,7 +69,6 @@ struct RoomListRekeyMigrationTests {
         let before = try await Self.listedRooms(target)
         let writer = try await target.writer()
 
-        // Act
         _ = try await target.migrator().runPendingSteps(writer: writer, context: SchemaFixture.context, trace: TraceID.random())
         let stepped = try RoomListRekeyState.read(target.store)
         let afterStep = try await Self.listedRooms(target)
@@ -82,7 +80,6 @@ struct RoomListRekeyMigrationTests {
         let afterJob = try await Self.listedRooms(target)
         let tags = try await target.readers().read { snapshot throws(StoreFailure) in try UserTagReads.tags(in: snapshot) }.value
 
-        // Assert
         #expect(before == ["!beta:fixture.example", "!alpha:fixture.example"])
         #expect(stepped == RoomListRekeyState(keyLengths: [34], pending: 2))
         #expect(afterStep == before)

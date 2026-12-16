@@ -17,9 +17,6 @@ struct AlphaToolToolTestsArgumentsGenericTests {
     /// `ArgumentsGeneric.malformedArgumentsAreRefused` over each case and era.
     @Test(arguments: AlphaToolToolTests.toolCases, [MCPClientEra.modern, .legacy])
     func malformedArgumentsAreRefused(toolCase: ToolCase, era: MCPClientEra) async throws {
-        // Arrange
-        // Act
-        // Assert
         try await ArgumentsGeneric.malformedArgumentsAreRefused(toolCase: toolCase, era: era)
     }
 }

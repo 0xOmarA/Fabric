@@ -17,7 +17,6 @@ import Testing
     /// their twenty commits: the second snapshot was started by a credential renewal, one condition event with no
     /// commit, so nothing else is queued behind it. Once the engine is quiescent no further snapshot follows.
     @Test func eventsQueuedDuringOneSnapshotShareTheNextSnapshot() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let backlog = try await BacklogEngine.make(time: time)
         let engine = backlog.harness.engine()
@@ -27,13 +26,11 @@ import Testing
         await backlog.stop.stopped()
         try await backlog.queuePokes(20, on: engine)
 
-        // Act
         backlog.stop.release()
         let state = try await engine.runUntilQuiescent()
         let statistics = await engine.statistics
         await engine.stop()
 
-        // Assert
         #expect(afterTheFirstSnapshot.reconciles == 1)
         #expect(state == .waiting)
         #expect(statistics.reconciles == 3)
@@ -48,7 +45,6 @@ import Testing
     /// comes up only once the first snapshot is in hand, so that snapshot is read offline and the path's event is the
     /// one batch the second snapshot absorbs, whichever way the engine's start and the test's task interleave.
     @Test func cancelledEngineReadsNoFurtherSnapshotAndStartsNothing() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let backlog = try await BacklogEngine.make(time: time)
         let running = backlog.stop.start(backlog.harness.engine())
@@ -60,14 +56,12 @@ import Testing
         }
         try await backlog.queuePokes(20, on: running.engine)
 
-        // Act
         backlog.stop.release()
         await running.stop()
         let statistics = await running.engine.statistics
         let requests = await backlog.server.requests
         let untried = try await backlog.harness.owner.allIntents().filter { $0.state == .pending && $0.attempts == 0 }
 
-        // Assert
         #expect(statistics.reconciles == 2)
         #expect(statistics.eventsAbsorbed == 1)
         #expect(statistics.plansStarted == 0)

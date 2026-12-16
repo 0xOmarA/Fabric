@@ -15,7 +15,6 @@ struct DurabilityTests {
     /// checkpoint, DC 2.1) on every kind; `FULL`/`1` on the power-safe ones and `NORMAL`/`0` on the crash-safe
     /// ones.
     @Test func durabilityPragmasMatchFileKind() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let writer = try await fixture.writer()
         let modules = try SchemaModuleSet([NoteModule.self])
@@ -24,7 +23,6 @@ struct DurabilityTests {
             .registry: fixture.root.registry, .agentStatus: fixture.root.agentStore, .uiState: fixture.root.uiStore,
         ]
 
-        // Act
         var reports: [StoreFileKind: DurabilityReport] = [
             .accountStore: try await writer.durabilityReport(), .inbox: try await inbox.database.durabilityReport(),
         ]
@@ -33,7 +31,6 @@ struct DurabilityTests {
             reports[kind] = try await database.durabilityReport()
         }
 
-        // Assert
         for kind in StoreFileKind.allCases {
             #expect(reports[kind] == DurabilityReport.expected(for: kind.durability))
             #expect(reports[kind]?.checkpointFullfsync == .enabled)
@@ -51,7 +48,6 @@ struct DurabilityTests {
     /// with `SQLITE_SYNC_FULL`, on the power-safe kinds (account store, inbox, registry), and syncs nothing on the
     /// crash-safe kinds (agent status, UI state).
     @Test func eachFileKindsCommitIssuesTheSyncsItsDurabilityPromises() async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "durability")
         let world = try TestStorage.world(at: root)
         let fixture = try StoreFixture(rootURL: root)
@@ -74,7 +70,6 @@ struct DurabilityTests {
             try await commits[kind]?()
         }
 
-        // Act
         var syncs: [StoreFileKind: [String]] = [:]
         for kind in StoreFileKind.allCases {
             let before = world.ledger
@@ -82,7 +77,6 @@ struct DurabilityTests {
             syncs[kind] = world.ledger.since(before).syncs.map(Self.describe)
         }
 
-        // Assert
         #expect(syncs[.accountStore] == ["accounts/0123456789abcdef0123456789abcdef/store.sqlite-wal wal full"])
         #expect(syncs[.inbox] == ["accounts/0123456789abcdef0123456789abcdef/inbox.sqlite-wal wal full"])
         #expect(syncs[.registry] == ["registry.sqlite-wal wal full"])
@@ -108,13 +102,10 @@ struct DurabilityTests {
     /// and registry are power-safe and salvaged read-only, agent status and UI state are crash-safe and recreated, and
     /// only the account store is migrated by its owner (backbone 2.4, 3.8).
     @Test func fileKindsCarryTheirFixedPolicies() {
-        // Arrange
         let kinds = StoreFileKind.allCases
 
-        // Act
         let policies = kinds.map { "\($0):\($0.durability):\($0.corruptionPolicy):\($0.evolution)" }
 
-        // Assert
         #expect(
             policies == [
                 "accountStore:powerSafe:salvageReadOnly:ownerMigrated", "inbox:powerSafe:salvageReadOnly:additive",

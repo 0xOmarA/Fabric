@@ -23,7 +23,6 @@ struct AgentPushOptionsCapabilityTests {
     /// with no names or text; with it off again, bob's next mention is not pushed.
     @Test func pushOptionTurnsTheChannelOnAndOffInTheRunningSession() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -47,7 +46,6 @@ struct AgentPushOptionsCapabilityTests {
             let notes = Self.conversation(later, of: alice.userID)
             try await live.peer.subscribe([plans, notes])
 
-            // Act
             await app.act { agents.perform(.setPushes(id, .referencesOnly)) }
             try await app.settle("the push option on") { agents.facts.chosenApp?.detail.pushes == .referencesOnly }
             let onMark = try await live.peer.noticeMark()
@@ -59,7 +57,6 @@ struct AgentPushOptionsCapabilityTests {
             _ = try await bob.sendMention(of: alice.userID, named: "alice", saying: "while pushes are off", to: later)
             let whileOff = try await Self.pushes(on: live, from: offMark, until: notes, settling: app)
 
-            // Assert
             #expect(otherSection?.pushes == nil)
             #expect(before == .off)
             #expect(whileOn.count == 1)

@@ -8,7 +8,6 @@ import Testing
 @MainActor
 struct SourceReadingPositionTests {
     @Test func copyingAcrossDisplayModesPreservesTheOriginalAndTheSelection() throws {
-        // Arrange
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
         let controller = SourceWindowController(event: "$example:example.org", account: try AccountKey("0123456789abcdef0123456789abcdef"), board: board, time: ManualTimeSource().timeSource)
@@ -18,7 +17,7 @@ struct SourceReadingPositionTests {
         func children(_ view: NSView) -> [NSView] { view.subviews.flatMap { [$0] + children($0) } }
         let strip = try #require(children(root).compactMap { $0 as? NSSegmentedControl }.first)
         let copy = try #require(children(root).compactMap { $0 as? NSButton }.first { $0.title == "Copy Original" })
-        // Act
+
         for index in [0, 1, 0, 1] {
             strip.selectedSegment = index
             _ = strip.sendAction(strip.action, to: strip.target)
@@ -29,7 +28,7 @@ struct SourceReadingPositionTests {
             let width = copy.frame.width
             for _ in 0..<2 {
                 copy.performClick(nil)
-                // Assert
+
                 #expect(board.string(forType: .string) == source)
                 #expect(copy.title == "Copied")
                 #expect(copy.frame.width == width)

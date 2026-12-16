@@ -10,12 +10,10 @@ struct RailSearchUnlitTests {
     /// Mistake: Home kept lit under the search page, the chosen tab forgotten while unlit, or a tab chosen while unlit
     /// drawn lit.
     @Test func noTabIsLitWhileTheChosenTabIsNotShownAndItComesBackAfter() {
-        // Arrange
         let rail = RailView()
         rail.choose(.home)
         let lit = { rail.tabTiles.filter(\.isChosen).map(\.kind) }
 
-        // Act
         rail.litsChosenTab = false
         let underSearch = lit()
         rail.choose(.directMessages)
@@ -24,7 +22,6 @@ struct RailSearchUnlitTests {
         rail.litsChosenTab = true
         let after = lit()
 
-        // Assert
         #expect(underSearch.isEmpty)
         #expect(chosenUnderSearch.isEmpty)
         #expect(remembered == .directMessages)

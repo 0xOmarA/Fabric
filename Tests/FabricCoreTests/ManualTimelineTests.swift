@@ -12,7 +12,6 @@ struct ManualTimelineTests {
     /// clocks read its deadline, so no source's work runs at an instant another source has not reached; the caller's
     /// settle runs before the first step, after each of the four wakes and once at the end.
     @Test func sleepersOfSeveralSourcesWakeInOneDeadlineOrderWithEveryClockAtTheWokenDeadline() async {
-        // Arrange
         let sources = TimelineSources()
         let journal = TimeRecorder([String]())
         let settles = TimeRecorder(0)
@@ -26,13 +25,11 @@ struct ManualTimelineTests {
         }
         await sources.settle()
 
-        // Act
         await ManualTimeline.advance(sources.moves(.awake), by: .seconds(40), order: .registration) { () async in
             await sources.settle()
             settles.update { $0 += 1 }
         }
 
-        // Assert
         #expect(
             journal.value == [
                 "a5 at a=5s b=5s s=5s", "b10 at a=10s b=10s s=10s", "s20 at a=20s b=20s s=20s", "a30 at a=30s b=30s s=30s",
@@ -50,7 +47,6 @@ struct ManualTimelineTests {
         TimelineOrderCase(order: .reverse, journal: ["s", "b", "a-second", "a-first"]),
     ])
     func sameDeadlineSleepersWakeBySourceOrderThenRegistration(_ scenario: TimelineOrderCase) async {
-        // Arrange
         let sources = TimelineSources()
         let journal = TimeRecorder([String]())
         for (name, sourceName, count) in [("s", "s", 1), ("a-first", "a", 1), ("b", "b", 1), ("a-second", "a", 2)] {
@@ -60,7 +56,6 @@ struct ManualTimelineTests {
         }
         await sources.settle()
 
-        // Act
         await ManualTimeline.advance(
             [TimelineMove(sources.a, .awake), TimelineMove(sources.b, .awake), TimelineMove(sources.s, .awake)], by: .seconds(10),
             order: scenario.order
@@ -68,7 +63,6 @@ struct ManualTimelineTests {
             await sources.settle()
         }
 
-        // Assert
         #expect(journal.value.map { $0.replacing(" at ", with: "") } == scenario.journal)
         #expect(sources.all.map(\.sleeperCount) == [0, 0, 0])
     }
@@ -77,7 +71,6 @@ struct ManualTimelineTests {
     /// settled by the caller before the next wake, so that later sleeper wakes in the same advance, in its turn,
     /// before a sleeper due after it.
     @Test func workAWakeHandsToAnotherSourceSleepsThereAndWakesInTheSameAdvanceInItsTurn() async {
-        // Arrange
         let sources = TimelineSources()
         let journal = TimeRecorder([String]())
         sources.a.activity.root("a10") {
@@ -93,12 +86,10 @@ struct ManualTimelineTests {
         await sources.s.continuous.sleepers(atLeast: 1)
         await sources.settle()
 
-        // Act
         await ManualTimeline.advance(sources.moves(.awake), by: .seconds(30), order: .registration) { () async in
             await sources.settle()
         }
 
-        // Assert
         #expect(journal.value == ["a10", "b15 at s=15s", "s20 at "])
         #expect(sources.all.map(\.sleeperCount) == [0, 0, 0])
         #expect(sources.b.activity.snapshot?.live == 0)
@@ -107,7 +98,6 @@ struct ManualTimelineTests {
     /// A source whose machine sleeps moves only its continuous clock, so its suspending sleeper stays parked, while an
     /// awake source beside it moves both; a negative advance moves nothing and still settles, before and after.
     @Test func anAsleepSourceMovesOnlyItsContinuousClockAndANegativeAdvanceMovesNothing() async {
-        // Arrange
         let sources = TimelineSources()
         let journal = TimeRecorder([String]())
         Self.startSleeper("a-suspending", seconds: 10, on: sources.a.suspending, in: sources.a, journal: journal) { "" }
@@ -119,7 +109,6 @@ struct ManualTimelineTests {
         let moves = [TimelineMove(sources.s, .awake), TimelineMove(sources.a, .asleep)]
         let settles = TimeRecorder(0)
 
-        // Act
         await ManualTimeline.advance(moves, by: .seconds(-5), order: .registration) { () async in
             settles.update { $0 += 1 }
         }
@@ -127,7 +116,6 @@ struct ManualTimelineTests {
             await sources.settle()
         }
 
-        // Assert
         #expect(settles.value == 2)
         #expect(journal.value.map { $0.replacing(" at ", with: "") } == ["s-suspending", "a-continuous"])
         #expect(sources.a.continuous.now.offset == .seconds(60))
@@ -140,7 +128,6 @@ struct ManualTimelineTests {
     /// stays parked, and the failure is the caller's own. The settle before the first step passes here; the one after
     /// the first wake fails.
     @Test func aFailingSettleEndsTheAdvanceAtTheWakeItFollowed() async {
-        // Arrange
         let sources = TimelineSources()
         let journal = TimeRecorder([String]())
         Self.startSleeper("a5", seconds: 5, on: sources.a.continuous, in: sources.a, journal: journal) { "" }
@@ -148,7 +135,6 @@ struct ManualTimelineTests {
         await sources.a.continuous.sleepers(atLeast: 1)
         await sources.b.continuous.sleepers(atLeast: 1)
 
-        // Act
         var failure: TimelineProbeFailure?
         do throws(TimelineProbeFailure) {
             let settles = TimeRecorder(0)
@@ -163,7 +149,6 @@ struct ManualTimelineTests {
             failure = error
         }
 
-        // Assert
         #expect(failure == .refused)
         #expect(journal.value == ["a5 at "])
         #expect(sources.readings == "a=5s b=5s s=5s")
@@ -175,18 +160,15 @@ struct ManualTimelineTests {
     /// at once, the clocks reached 7.8 s before the task ran, and its sleep parked 50 ms after that, past the advance.
     @MainActor
     @Test func workAtTheAdvancesStartReachesItsWaitBeforeAnyClockMoves() async {
-        // Arrange
         let sources = TimelineSources()
         let journal = TimeRecorder([String]())
         let source = sources.a
         source.activity.root("still to run") { await Self.sleepFiftyMilliseconds(on: source, sources: sources, into: journal) }
 
-        // Act
         await ManualTimeline.advance(sources.moves(.awake), by: .milliseconds(7_800), order: .registration) { () async in
             await sources.settle()
         }
 
-        // Assert
         #expect(journal.value == ["woke at \(Duration.milliseconds(50)), \(Duration.milliseconds(50)), \(Duration.milliseconds(50))"])
         #expect(sources.all.map(\.continuous.now.offset) == [Duration](repeating: .milliseconds(7_800), count: 3))
         #expect(source.sleeperCount == 0)

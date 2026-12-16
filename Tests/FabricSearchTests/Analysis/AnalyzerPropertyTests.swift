@@ -15,11 +15,9 @@ struct AnalyzerPropertyTests {
     /// token is the folded word, U+001E, then the spelling case-folded only and differing from its folded form).
     /// Fails if a token is emitted out of order, empty, or unfolded, or an accented token lacks its folded word.
     @Test func positionsNeverDecreaseAndTokensAreFolded() {
-        // Arrange
         var generator = SplitMix64(seed: 0xA11A)
         let texts = (0..<800).map { _ in AnalysisCorpus.text(using: &generator) }
 
-        // Act
         let failures = texts.filter { text in
             let tokens = analyzer.document(text)
             let ordered = zip(tokens, tokens.dropFirst()).allSatisfy { $0.position <= $1.position }
@@ -42,20 +40,17 @@ struct AnalyzerPropertyTests {
             return !ordered || !folded
         }
 
-        // Assert
         #expect(failures.isEmpty, "\(failures.prefix(3).map(\.debugDescription))")
     }
 
     /// The same text gives the same tokens in the same order, analysed eight times at once on separate tasks, and
     /// twice in a row. Fails if analysis keeps shared state between calls.
     @Test func sameTextGivesSameTokensOnAnyThread() async {
-        // Arrange
         var generator = SplitMix64(seed: 0xD371)
         let texts = (0..<40).map { _ in AnalysisCorpus.text(using: &generator) }
         let expected = texts.map { analyzer.document($0) }
         let analyzer = analyzer
 
-        // Act
         let runs = await withTaskGroup(of: [[IndexToken]].self) { group in
             for _ in 0..<8 {
                 group.addTask { texts.map { analyzer.document($0) } }
@@ -67,7 +62,6 @@ struct AnalyzerPropertyTests {
             return all
         }
 
-        // Assert
         #expect(runs.count == 8)
         #expect(runs.allSatisfy { $0 == expected })
         #expect(texts.map { analyzer.document($0) } == expected)
@@ -77,12 +71,10 @@ struct AnalyzerPropertyTests {
     /// finds a text only where it is a whole word, a whole part or the form of a word. Fails if a letter matches inside
     /// a word.
     @Test func singleCharacterFindsOnlyWholeWordsAndParts() {
-        // Arrange
         var generator = SplitMix64(seed: 0x5E77)
         let texts = (0..<1_000).map { _ in AnalysisCorpus.text(using: &generator) }
         let terms = "abcdefghijklmnopqrstuvwxyz0123456789".map { (String($0), analyzer.term(String($0), beginning: true)) }
 
-        // Act
         var failures: [String] = []
         for text in texts {
             let tokens = analyzer.document(text)
@@ -95,7 +87,6 @@ struct AnalyzerPropertyTests {
             }
         }
 
-        // Assert
         #expect(failures.isEmpty, "\(failures.prefix(5))")
     }
 
@@ -109,7 +100,6 @@ struct AnalyzerPropertyTests {
     /// it cut the text. Fails on any step that grows faster than the text, on a splitter call past its stretch or a
     /// scalar handed over twice, or on a token or token count past its limit.
     @Test func hostileTextStaysWithinLinearWorkAndTheLimits() {
-        // Arrange
         let size = 1 << 20
         let shapes: [(String, String)] = [
             ("one character", String(repeating: "a", count: size)),
@@ -127,14 +117,12 @@ struct AnalyzerPropertyTests {
         ]
         let analyzer = SearchAnalyzer(forms: TableWordForms(table: [:]))
 
-        // Act
         let results = shapes.map { name, text in
             var work = AnalysisWork()
             let document = analyzer.analyzed(text, work: &work)
             return (name, min(text.utf8.count, AnalysisLimits.textBytes), work, document)
         }
 
-        // Assert
         for (name, analysedBytes, work, document) in results {
             #expect(work.steps <= 4 * analysedBytes + 1_000, "\(name): \(work.steps) steps for \(analysedBytes) bytes")
             #expect(work.longestSplitterStretch <= TextSegments.splitterStretch, "\(name): \(work.longestSplitterStretch)")
@@ -152,7 +140,6 @@ struct AnalyzerPropertyTests {
     /// 120,000 tokens; an ordinary message is whole. Fails if a
     /// limit is off by one, not applied, or not reported.
     @Test func eachLimitCutsWhereItSaysAndIsReported() {
-        // Arrange
         let analyzer = SearchAnalyzer(forms: TableWordForms(table: [:]))
         let manyWords = String(repeating: "a ", count: 50_000)
         let longWord = String(repeating: "é", count: 150)
@@ -160,14 +147,12 @@ struct AnalyzerPropertyTests {
         let manyTokens = String(repeating: "abcDÉF ", count: 50_000)
         var work = AnalysisWork()
 
-        // Act
         let words = analyzer.analyzed(manyWords, work: &work)
         let long = analyzer.analyzed(longWord, work: &work)
         let parts = analyzer.analyzed(camel, work: &work)
         let ordinary = analyzer.analyzed("Searching PR-1234 café", work: &work)
         let tokens = analyzer.analyzed(manyTokens, work: &work)
 
-        // Assert
         #expect(words.cut == [.tooManyWords])
         #expect(Set(words.tokens.map(\.position)).count == AnalysisLimits.positions)
         #expect(long.cut == [.tokensShortened])
@@ -183,15 +168,12 @@ struct AnalyzerPropertyTests {
     /// 40,000 positions, the compound's first part the last of them, and the analyser says it stopped. Fails if a
     /// compound's parts run past the limit.
     @Test func positionLimitHoldsInsideACompound() {
-        // Arrange
         let analyzer = SearchAnalyzer(forms: TableWordForms(table: [:]))
         let text = String(repeating: "a ", count: AnalysisLimits.positions - 1) + "x-y-z"
         var work = AnalysisWork()
 
-        // Act
         let document = analyzer.analyzed(text, work: &work)
 
-        // Assert
         #expect(Set(document.tokens.map(\.position)).count == AnalysisLimits.positions)
         #expect(document.tokens.last?.text == "x")
         #expect(document.cut == [.tooManyWords])
@@ -201,7 +183,6 @@ struct AnalyzerPropertyTests {
     /// negative end and ends inside a Unicode scalar are counted in the work and left out, and the good words around
     /// them are still indexed. Fails if a bad word traps (the analysis stops), is indexed, or is not counted.
     @Test func malformedSplitterWordsAreSkippedAndCounted() {
-        // Arrange
         let text = "\u{E9}lan word"
         let splitter = FixedSplitter(words: [
             SplitWord(lower: 0, upper: 5), SplitWord(lower: 6, upper: 2), SplitWord(lower: 0, upper: 9_999),
@@ -209,7 +190,6 @@ struct AnalyzerPropertyTests {
         ])
         var work = AnalysisWork()
 
-        // Act
         let segments = TextSegments(text, positionLimit: 100, work: &work, splitter: splitter)
         let words = segments.units.compactMap { unit -> String? in
             guard case .word(_, let range, _) = unit else {
@@ -218,7 +198,6 @@ struct AnalyzerPropertyTests {
             return String(text[range])
         }
 
-        // Assert
         #expect(words == ["\u{E9}lan", "word"])
         #expect(work.rejectedWords == 4)
     }
@@ -227,11 +206,9 @@ struct AnalyzerPropertyTests {
     /// rejected, and the words run forward without overlapping. Fails if the splitter's words are not clipped where the
     /// last one ended, or if a well-formed word is rejected.
     @Test func systemSplitterWordsAreWellFormedAndNeverOverlap() {
-        // Arrange
         var generator = SplitMix64(seed: 0x5E9)
         let texts = (0..<800).map { _ in AnalysisCorpus.text(using: &generator) } + ["x \u{301} y", "a \u{301}\u{301} b c"]
 
-        // Act
         let failures = texts.filter { text in
             var work = AnalysisWork()
             let segments = TextSegments(text, positionLimit: AnalysisLimits.positions, work: &work)
@@ -245,7 +222,6 @@ struct AnalyzerPropertyTests {
             return work.rejectedWords != 0
         }
 
-        // Assert
         #expect(failures.isEmpty, "\(failures.prefix(3).map(\.debugDescription))")
     }
 }

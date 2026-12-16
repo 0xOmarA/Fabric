@@ -31,7 +31,6 @@ struct DockCompositionTests {
 
     /// The Dock badge still reflects notifying conversations when Activity replaces the old Mentions menu.
     @Test func dockRetainsTheBadgeAfterTheMentionsMenuIsRetired() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 3, messages: 0, unreadIn: [0, 1]) { scene, account in
             try await DockSeeds.record(.highlight, of: "$m0-0:fabric.test", in: try RoomId("!room0:fabric.test"), at: 1_700_000_100_000,
                                        scene: scene, account: account.key)
@@ -40,13 +39,11 @@ struct DockCompositionTests {
         }
         let dock = try #require(open.composition.dock)
 
-        // Act
         await open.scene.settle { dock.badge == .activity }
         let shown = (dock.tile as? RecordedDockTile)?.shown
         let menu = dock.menu()
         await open.close()
 
-        // Assert
         #expect(shown?.last == "•")
         #expect(DockSeeds.titles(menu) == ["New Message"])
         #expect(menu.items.last?.isEnabled == true)
@@ -59,7 +56,6 @@ struct DockCompositionTests {
     /// comes back after DMs, Home marked; Go › Space while Mentions is shown scopes Home as a tile does, and Home after
     /// DMs shows the whole account again. The legacy Mentions route selects Activity.
     @Test func homeShowsTheWholeAccountAndKeepsItsFilterAcrossTheRailsViews() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 3, messages: 0, space: "Design", spaceChildren: [0])
         let session = open.session
         let rail = open.window.shell.rail
@@ -72,7 +68,6 @@ struct DockCompositionTests {
         }
         await Self.showsRows(open)
 
-        // Act
         rail.onTab(.directMessages)
         await Self.showsRows(open)
         step()
@@ -104,7 +99,6 @@ struct DockCompositionTests {
         step()
         await open.close()
 
-        // Assert
         let space = RoomListFilter.space(Self.space)
         #expect(
             steps == [
@@ -119,7 +113,6 @@ struct DockCompositionTests {
     /// space it shows every conversation and marks Home, and the Home tab does the same (3.5.1: Home lights Home, never the
     /// space it was scoped to).
     @Test func viewHomeShowsTheWholeAccountFromAnyView() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 3, messages: 0, space: "Design", spaceChildren: [0])
         let session = open.session
         let rail = open.window.shell.rail
@@ -129,7 +122,6 @@ struct DockCompositionTests {
         rail.onTab(.directMessages)
         await Self.showsRows(open)
 
-        // Act
         let delivered = open.window.router.perform(.showMessagesScope, sender: nil)
         await Self.showsRows(open)
         let fromDirect = RailStep(filter: session.listModel.filter, tab: rail.chosenTab)
@@ -149,7 +141,6 @@ struct DockCompositionTests {
         let byTabRing = session.rail.chosen
         await open.close()
 
-        // Assert
         #expect(delivered == .delivered)
         #expect(fromDirect == RailStep(filter: .all, tab: .home))
         #expect(fromMentions == RailStep(filter: .all, tab: .home))
@@ -162,7 +153,6 @@ struct DockCompositionTests {
     /// again, ringed under Home; a click on it while it is shown goes back to every conversation, Home lit; View › Home
     /// clears it too.
     @Test func spaceIsLitOnlyWhileItIsShown() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 3, messages: 0, space: "Design", spaceChildren: [0])
         let session = open.session
         let rail = open.window.shell.rail
@@ -170,7 +160,6 @@ struct DockCompositionTests {
         session.rail.click(Self.space)
         await Self.showsRows(open)
 
-        // Act
         let shownSpace = (ring: session.rail.chosen, tab: rail.chosenTab)
         rail.onTab(.directMessages)
         await Self.showsRows(open)
@@ -193,7 +182,6 @@ struct DockCompositionTests {
         let afterHome = (ring: session.rail.chosen, tab: rail.chosenTab)
         await open.close()
 
-        // Assert
         #expect(shownSpace.ring == Self.space && shownSpace.tab == .home)
         #expect(inDirect.ring == nil && inDirect.tab == .directMessages)
         #expect(inMentions.ring == nil && inMentions.tab == .mentions)
@@ -211,11 +199,9 @@ struct DockCompositionTests {
     /// A pending invite counts on the badge and the user's own knock does not, though the list holds both in its
     /// invitations section: PN 1.11.2 counts pending invites only, as the list's unread markers do.
     @Test func dockBadgeCountsInvitesButNotKnocks() async throws {
-        // Arrange
         let invited = try RoomId("!invited:fabric.test")
         let knocked = try RoomId("!knocked:fabric.test")
 
-        // Act
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             try await scene.invite(to: invited, name: "Invited", in: account.key)
             try await DockSeeds.knock(on: knocked, name: "Knocked", scene: scene, account: account.key)
@@ -226,7 +212,6 @@ struct DockCompositionTests {
         let badge = dock.badge
         await open.close()
 
-        // Assert
         #expect(badge == .count(1))
         #expect(read.badge.count == 3)
         #expect(read.badge.filter { $0 == .invited(.notIgnored) }.count == 1)
@@ -236,10 +221,8 @@ struct DockCompositionTests {
     /// chat's messages, 3, not the rooms, and leaves the group room's message to the dot it would show alone (Slack's
     /// badge, owner decision 2026-11-12). The store's read marks the direct chat and the group room as such.
     @Test func dockBadgeCountsDirectMessagesNotGroupActivity() async throws {
-        // Arrange
         let direct = #"{"\#(AppScene.alice.rawValue)":["!room0:fabric.test"]}"#
 
-        // Act
         let open = try await OpenWindow.launch(rooms: 2, messages: 0, unreadIn: [1], extra: Self.texts(3, in: "!room0:fabric.test")) { scene, account in
             try await scene.syncGlobalAccountData(type: "m.direct", content: direct, in: account.key)
         }
@@ -250,7 +233,6 @@ struct DockCompositionTests {
         let shown = (dock.tile as? RecordedDockTile)?.shown
         await open.close()
 
-        // Assert
         #expect(badge == .count(3))
         #expect(shown?.last == "3")
         let conversations = read.badge.compactMap { room -> BadgeConversation? in
@@ -275,7 +257,6 @@ struct DockCompositionTests {
     /// refused removal and a failed in-room verification item created after every send, which the red state leaves out
     /// too, so neither moves Room 1 up as a newer failure. Choosing a conversation opens it.
     @Test func dockMenuListsConversationsWithUndeliveredMessages() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 4, messages: 1, syncJitter: .none) { scene, account in
             let room = try RoomId("!room1:fabric.test")
             try await DockSeeds.leftOut(.verification, in: room, createdAt: 1_000_000_000, scene: scene, account: account.key)
@@ -291,7 +272,6 @@ struct DockCompositionTests {
         transport.answer(.put, pathPrefix: "/_matrix/client/v3/rooms/\(rooms[2].rawValue)/redact/$m2-0:fabric.test/", status: 403, body: refusal)
         let sends = open.session.surface.sends
 
-        // Act
         _ = try await sends.submit(DockSeeds.message("first", in: rooms[1]), origin: .ui)
         await DockSeeds.waitForPhase(in: rooms[1], of: open) { if case .failed = $0 { true } else { false } }
         _ = try await sends.submit(DockSeeds.message("second", in: rooms[0]), origin: .ui)
@@ -313,7 +293,6 @@ struct DockCompositionTests {
         let opened = session.shownRoom
         await open.close()
 
-        // Assert
         #expect(read.undelivered.map(\.room) == expected)
         #expect(
             DockSeeds.titles(menu) == ["[Not Delivered]", "Room 3", "Room 0", "Room 1", "---", "New Message"])
@@ -325,7 +304,6 @@ struct DockCompositionTests {
     /// the rest, with that row's header (its send state) in view, though a long message after it fills the viewport at
     /// the live end.
     @Test func dockNotDeliveredOpensTheOldestUndeliveredMessage() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1, syncJitter: .none)
         await open.waitUntilOwned()
         let room = open.rooms[0]
@@ -344,14 +322,12 @@ struct DockCompositionTests {
         let timeline = open.window.timeline
         let oldest = TimelineRowID.item(.outgoing(first.transaction))
 
-        // Act
         _ = NSApplication.shared.sendAction(try #require(item.action), to: item.target, from: item)
         await open.scene.settle { open.session.shownRoom == room && timeline.showsTop(of: oldest) }
         let shown = timeline.showsTop(of: oldest)
         let last = timeline.displayed.last?.id
         await open.close()
 
-        // Assert
         #expect(shown)
         #expect(last == .item(.outgoing(behind.transaction)))
     }
@@ -359,7 +335,6 @@ struct DockCompositionTests {
     /// A Not Delivered press whose store read ends after the person chose another destination opens nothing: the
     /// newer destination keeps the window (C-223).
     @Test func aLateNotDeliveredReadNeverOverridesANewerDestination() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1, syncJitter: .none)
         await open.waitUntilOwned()
         let window = open.window
@@ -368,13 +343,11 @@ struct DockCompositionTests {
         window.navigate(to: .room(account, .room(open.rooms[1]), via: []))
         await open.scene.settle { open.session.shownRoom == open.rooms[1] }
 
-        // Act
         window.showUndelivered(open.rooms[0], of: account, message: nil, navigation: pressed)
         _ = await open.scene.rest()
         let shown = open.session.shownRoom
         await open.close()
 
-        // Assert
         #expect(shown == open.rooms[1])
     }
 
@@ -382,7 +355,6 @@ struct DockCompositionTests {
     /// event, which has no row and so is passed over, and the reply is the message the red state counts, so the window
     /// shows the reply's thread, where its row is, not the main timeline.
     @Test func dockNotDeliveredOpensAThreadReplyInItsThread() async throws {
-        // Arrange
         let first = try RoomId("!room0:fabric.test")
         let root = ThreadComposerCompositionTests.root
         let open = try await OpenWindow.launch(rooms: 1, extra: ThreadComposerCompositionTests.thread(in: first), syncJitter: .none) { scene, account in
@@ -414,21 +386,18 @@ struct DockCompositionTests {
         let item = try #require(dock.menu().items.first { $0.title == "Room 0" })
         let timeline = open.window.timeline
 
-        // Act
         _ = NSApplication.shared.sendAction(try #require(item.action), to: item.target, from: item)
         await open.scene.settle { open.session.shownRoom == room && timeline.model?.echoes.isEmpty == false }
         let shownThread = timeline.model?.key.thread
         let echoed = timeline.model?.echoes.map(\.id) ?? []
         await open.close()
 
-        // Assert
         #expect(shownThread == .thread(root: root))
         #expect(echoed == [.item(.outgoing(reply.transaction))])
     }
 
     /// A stored lock keeps account actions unavailable from the first menu. New Message is restored when it lifts.
     @Test func lockedAccountListsNothingUntilTheLockLifts() async throws {
-        // Arrange
         let clock = ManualTimeSource()
         let body = RestrictionSurfaceCompositionTests.lockedBody(reason: "Locked while you were away")
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, time: clock, syncJitter: .none) { scene, account in
@@ -447,7 +416,6 @@ struct DockCompositionTests {
         await open.waitUntilOwned()
         await open.scene.waitForSleeper(ahead: AccountRestrictionCompositionTests.lockedBackoff)
 
-        // Act
         open.scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 200, body: #"{"next_batch":"lifted"}"#)
         AccountRestrictionCompositionTests.acceptTheOwnersStart(on: open.scene.transport)
         await clock.advance(by: AccountRestrictionCompositionTests.lockedBackoff)
@@ -455,7 +423,6 @@ struct DockCompositionTests {
         let lifted = dock.menu()
         await open.close()
 
-        // Assert
         #expect(standing == [.locked])
         #expect(DockSeeds.titles(locked) == ["New Message"])
         #expect(try checked(0, of: locked.items, "the Dock menu").isEnabled == false)

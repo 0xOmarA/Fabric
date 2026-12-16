@@ -21,18 +21,15 @@ struct PrivacyPaneReadingTests {
     /// A blocked list that could not be read says so once, in its card, with Try Again under it, which reads it again
     /// (C-77).
     @Test func anUnreadableBlockedListSaysSoOnce() async throws {
-        // Arrange
         var performed: [PrivacyAction] = []
         let facts = PrivacyFacts(account: try Self.account(), server: "example.org", allowInvitations: nil, blocked: .failed, sharingPolicy: nil)
         let model = PrivacyPaneModel(facts: facts, security: nil, securityActions: nil) { performed.append($0) }
         let pane = await Hosted(PrivacyPane(model: model, accountPicker: nil, chooser: PanelFileChooser(), avatars: nil, presentTransfer: nil))
         let labels = await pane.labels { $0.contains(PrivacyCopy.blockedUnreadable) }
 
-        // Act
         let pressed = pane.press(AccountFormCopy.tryAgain)
         pane.close()
 
-        // Assert
         #expect(labels.filter { $0 == PrivacyCopy.blockedUnreadable }.count == 1, "\(labels)")
         #expect(pressed)
         #expect(performed == [.readBlocked])
@@ -42,17 +39,14 @@ struct PrivacyPaneReadingTests {
     /// recovery key both rows, with the device alone only Use Another Device; Reset Identity… always (C-231).
     @Test(arguments: [false, true])
     func verifyThisMacOffersTheWaysThatCanWork(recoveryKey: Bool) async {
-        // Arrange
         var chosen: [VerifyThisMacChoice] = []
         let sheet = VerifyThisMacSheet(choices: VerifyThisMacChoices(anotherDevice: true, recoveryKey: recoveryKey), close: {}) { chosen.append($0) }
         let hosted = await Hosted(sheet)
         let labels = await hosted.labels { $0.contains(SetupCopy.useAnotherDevice) }
 
-        // Act
         let pressed = hosted.press(SetupCopy.useAnotherDevice)
         hosted.close()
 
-        // Assert
         #expect(labels.contains(VerifyThisMacCopy.title), "\(labels)")
         #expect(labels.contains(SetupCopy.useRecoveryKey) == recoveryKey, "\(labels)")
         #expect(labels.contains(SecurityCopy.resetIdentity), "\(labels)")
@@ -67,7 +61,6 @@ struct PrivacyPaneReadingTests {
 struct RefusedKeyEntryTests {
     /// Continue with a key the storage refuses: the sheet stays, says why, and the strip goes back to rest.
     @Test func aRefusedRecoveryKeyStaysInItsSheet() async throws {
-        // Arrange
         let time = ManualTimeSource().timeSource
         let gateway = ScriptedSecurityGateway(returning: .refused(.recoveryInputWrong))
         let actions = SecurityActionModel(
@@ -77,7 +70,6 @@ struct RefusedKeyEntryTests {
         _ = await sheet.labels { $0.contains(SecurityCopy.confirm) }
         let refusal = SecurityCopy.result(.refused(.recoveryInputWrong))
 
-        // Act
         let typed = sheet.setSecureField(to: "correct horse battery staple")
         _ = await sheet.labels { _ in sheet.enabled(SecurityCopy.confirm) }
         let pressed = sheet.press(SecurityCopy.confirm)
@@ -85,7 +77,6 @@ struct RefusedKeyEntryTests {
         let labels = await sheet.labels { $0.contains(refusal) }
         sheet.close()
 
-        // Assert
         #expect(typed && pressed)
         #expect(gateway.calls.count == 1)
         #expect(closed == 0)
@@ -99,18 +90,15 @@ struct RefusedKeyEntryTests {
 struct RecoveryKeyFieldTests {
     /// The empty secure field shows "Recovery key or passphrase".
     @Test func theRecoveryKeyFieldSaysWhatItTakes() async throws {
-        // Arrange
         let time = ManualTimeSource().timeSource
         let actions = SecurityActionModel(
             account: try AccountKey(String(repeating: "d", count: 32)), gateway: ScriptedSecurityGateway(returning: .cancelledByUser),
             stages: UIAStageModel(time: time), time: time)
         let sheet = await Hosted(SecurityInputSheetView(sheet: .enterRecovery, actions: actions, chooser: PanelFileChooser()) {})
 
-        // Act
         let fields = TestViews.descendants(of: sheet.host).compactMap { $0 as? NSSecureTextField }
         sheet.close()
 
-        // Assert
         #expect(fields.count == 1)
         #expect(fields.first?.placeholderAttributedString?.string == SecurityCopy.recoveryKeyPlaceholder)
     }
@@ -122,18 +110,15 @@ struct RecoveryKeyFieldTests {
 struct RecoveryKeyLastGroupLabelTests {
     /// The label is drawn as text beside the field it names.
     @Test func theLastGroupFieldShowsItsLabel() async throws {
-        // Arrange
         let time = ManualTimeSource().timeSource
         let actions = SecurityActionModel(
             account: try AccountKey(String(repeating: "e", count: 32)), gateway: ScriptedSecurityGateway(returning: .cancelledByUser),
             stages: UIAStageModel(time: time), time: time)
         let strip = await Hosted(RecoveryKeyConfirmation(key: "EsTc WjQa Rz8p 4kMb", actions: actions))
 
-        // Act
         let texts = await strip.staticTexts { $0.contains(SecurityCopy.recoveryKeyLastGroup) }
         strip.close()
 
-        // Assert
         #expect(texts.contains(SecurityCopy.recoveryKeyLastGroup), "\(texts)")
     }
 }

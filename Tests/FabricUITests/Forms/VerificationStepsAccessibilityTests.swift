@@ -29,7 +29,6 @@ struct VerificationStepsAccessibilityTests {
     /// Waiting for the other device, an incoming request, choosing a method, comparing emoji, and the two ends: each
     /// step is built for the client, reads at least one text, and has no control that reads as nothing.
     @Test func everyStepReadsItsWordsAndControls() async throws {
-        // Arrange
         let point = try Curve25519PublicKey(validating: [9] + Array(repeating: 0, count: 31))
         let agreement = SasAgreement(side: .accepter, keyAgreement: .curve25519HkdfSha256, mac: .v2, shortCodes: [.emoji, .decimal], canonicalStart: [])
         let codes = SasCodes(emoji: SasEmojiCode(bytes: [0, 1, 2, 3, 4, 5]), decimals: SasDecimalCode(bytes: [1, 2, 3, 4, 5]))
@@ -47,7 +46,6 @@ struct VerificationStepsAccessibilityTests {
         var unbuilt: [String] = []
         var silent: [String] = []
 
-        // Act
         AssistiveClient.announce()
         defer { AssistiveClient.withdraw() }
         for (name, phase) in phases {
@@ -69,7 +67,6 @@ struct VerificationStepsAccessibilityTests {
             window.close()
         }
 
-        // Assert
         #expect(unbuilt.isEmpty, "SwiftUI built no tree for \(unbuilt)")
         #expect(silent.isEmpty, "steps that read no words: \(silent)")
         #expect(findings.isEmpty, "\(findings.joined(separator: "\n"))")
@@ -80,7 +77,6 @@ struct VerificationStepsAccessibilityTests {
     /// "Verified." without it. Read from the window's accessibility tree, so a view that shows the warning whenever the
     /// camera failed fails here, which the model's own test (`theCameraProblemLeavesWithTheStepItBelongsTo`) cannot see.
     @Test func theFinishedSheetReadsNoCameraWarning() async throws {
-        // Arrange
         let choosing = VerificationPhase.ready(ReadyInfo(ourMethods: [.sasV1, .qrCodeScanV1], theirMethods: [.sasV1, .qrCodeShowV1], shownCode: nil))
         let verified = VerificationPhase.done(.verified(VerifiedSubjects(user: try UserId("@bob:example.org"), device: nil, masterKey: nil)))
         let model = VerificationSheetModel(
@@ -92,14 +88,12 @@ struct VerificationStepsAccessibilityTests {
         AssistiveClient.announce()
         defer { AssistiveClient.withdraw() }
 
-        // Act
         model.cameraFailed(.notAllowed)
         let whileChoosing = await Self.words(of: window, once: { $0.contains(VerificationCopy.cameraProblem) })
         model.update(VerificationFlowSnapshot(id: Self.flowID, phase: verified))
         let whenVerified = await Self.words(of: window, once: { $0.contains("Verified.") })
         window.close()
 
-        // Assert
         #expect(whileChoosing.contains(VerificationCopy.cameraProblem), "\(whileChoosing)")
         #expect(whenVerified.contains("Verified."), "\(whenVerified)")
         #expect(!whenVerified.contains(VerificationCopy.cameraProblem), "\(whenVerified)")
@@ -138,7 +132,6 @@ struct VerificationStepsAccessibilityTests {
 
     /// A real pending sheet identifies its account and offers one live Cancel in its heading.
     @Test func pendingVerificationKeepsItsIdentityAndTitleCancel() async throws {
-        // Arrange
         let user = try UserId("@lake:example.org")
         let subject = VerificationSubject(peer: .person(user), name: "Lake")
         let model = VerificationSheetModel(
@@ -149,7 +142,6 @@ struct VerificationStepsAccessibilityTests {
         let window = SheetPointerTests.laidOut(SheetWindow(contentViewController: controller))
         defer { window.close() }
 
-        // Act
         model.perform(.startSas)
         await model.settled()
         AssistiveClient.announce()
@@ -168,7 +160,6 @@ struct VerificationStepsAccessibilityTests {
             return true
         }
 
-        // Assert
         #expect(built && model.state.pending != nil)
         #expect(root.title == "Verify Lake" || names.contains("Verify Lake"))
         #expect(names.contains(user.rawValue))
@@ -177,7 +168,6 @@ struct VerificationStepsAccessibilityTests {
 
     /// A known own device supplies the quoted title and full device identifier; a stale lookup cannot name a new peer.
     @Test func ownDeviceIdentityFollowsTheCurrentPeer() throws {
-        // Arrange
         let phone = try DeviceId("PHONE7")
         let laptop = try DeviceId("LAPTOP7")
         let model = VerificationSheetModel(
@@ -189,7 +179,6 @@ struct VerificationStepsAccessibilityTests {
         let window = SheetPointerTests.laidOut(SheetWindow(contentViewController: controller))
         defer { window.close() }
 
-        // Act
         model.updateSubject(VerificationSubject(peer: .ownDevice(laptop)))
         model.resolveSubject(VerificationSubject(peer: .ownDevice(phone), name: "Work Phone"))
         let unresolved = model.title
@@ -197,7 +186,6 @@ struct VerificationStepsAccessibilityTests {
         let nativeTitle = window.title
         let accessibleTitle = window.accessibilityTitle()
 
-        // Assert
         #expect(firstTitle == "Verify “Work Phone”")
         #expect(unresolved == "Verify Your Other Device")
         #expect(model.title == "Verify This Mac")

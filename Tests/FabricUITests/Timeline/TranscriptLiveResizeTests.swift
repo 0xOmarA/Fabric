@@ -249,7 +249,6 @@ struct TranscriptLiveResizeTests {
 
     @Test(arguments: TranscriptLiveResizeTests.cases)
     func liveResizeKeepsReactionsAndRowsInPlace(_ test: Case) async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Resize", members: [ListsStore.alice, ListsStore.bob])
         try await store.sync(try Self.conversation(test.place.messages))
@@ -285,7 +284,6 @@ struct TranscriptLiveResizeTests {
         var frames: [String] = []
         let asked = window.pagination.demands.count
 
-        // Act
         host.resizing = true
         timeline.view.viewWillStartLiveResize()
         for width in test.way.widths.dropFirst() {
@@ -327,7 +325,6 @@ struct TranscriptLiveResizeTests {
         window.close()
         await store.release()
 
-        // Assert
         if test.place == .short {
             #expect(test.way == .narrower ? fitsBefore && !narrowFits : !fitsBefore, "the conversation fits the pane only at 900 pt")
         }
@@ -345,7 +342,6 @@ struct TranscriptLiveResizeTests {
     /// typeset at it again, so a second layout at the same width and a frame that changes only the height typeset
     /// nothing. The counts are printed as the cost of a frame.
     @Test func aFrameOfALiveResizeTypesetsOnlyTheRowsOnScreen() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Resize", members: [ListsStore.alice, ListsStore.bob])
         let events = try Self.conversation(400)
@@ -366,7 +362,6 @@ struct TranscriptLiveResizeTests {
         var steps: [(typeset: Int, seen: Int, again: Int)] = []
         let widths = Array(stride(from: 890, through: 520, by: -10)) + Array(stride(from: 530, through: 900, by: 10))
 
-        // Act
         host.resizing = true
         timeline.view.viewWillStartLiveResize()
         for width in [520.0, 900.0] {
@@ -399,7 +394,6 @@ struct TranscriptLiveResizeTests {
             "live-resize-cost: \(steps.count) frames in \(rowCount) rows; typeset per frame at most \(steps.map(\.typeset).max() ?? 0) "
                 + "(\(steps.map(\.seen).max() ?? 0) rows taken by its passes), \(steps.map(\.typeset).reduce(0, +)) in all")
 
-        // Assert
         #expect(restoredWidthFaults.isEmpty, "returning to the last complete width left stale rows: \(restoredWidthFaults.prefix(3))")
         #expect(steps.first.map { $0.typeset > 0 } == true, "the first frame typeset the rows on screen")
         #expect(steps.allSatisfy { $0.typeset <= $0.seen }, "\(steps.filter { $0.typeset > $0.seen }.prefix(3))")
@@ -411,7 +405,6 @@ struct TranscriptLiveResizeTests {
     /// live resize. Every row on screen shrinks; each pass's restore reveals rows above at their old height, which shrink in
     /// turn. The frame makes more than four passes, and every row on screen in it is laid out at 1600 pt.
     @Test func aLongChainOfRowsRevealedAtTheEndIsLaidOutInOneFrame() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Resize", members: [ListsStore.alice, ListsStore.bob])
         var events: [ListsMessage] = []
@@ -441,7 +434,6 @@ struct TranscriptLiveResizeTests {
         timeline.show(model, history: window.pagination)
         _ = await window.settle(model)
 
-        // Act
         host.resizing = true
         timeline.view.viewWillStartLiveResize()
         host.setContentSize(NSSize(width: 1600, height: 2400))
@@ -457,7 +449,6 @@ struct TranscriptLiveResizeTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(passes > 4, "the frame made \(passes) passes")
         #expect(pinned)
         #expect(frame.isEmpty, "\(frame.count) faults: \(frame.prefix(3))")
@@ -477,7 +468,6 @@ struct TranscriptLiveResizeTests {
     /// person selects the words of the newest message, and drags the window narrower. At every frame that row keeps its
     /// view, its selection and its emote (never its placeholder), and no emote is asked for again.
     @Test func aSelectionAndEmotesStayThroughALiveResize() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Resize", members: [ListsStore.alice, ListsStore.bob])
         try await store.sync(
@@ -506,7 +496,6 @@ struct TranscriptLiveResizeTests {
         let asked = source.subscribed.count
         var frames: [String] = []
 
-        // Act
         host.resizing = true
         timeline.view.viewWillStartLiveResize()
         for width in stride(from: 880, through: 560, by: -20) {
@@ -537,7 +526,6 @@ struct TranscriptLiveResizeTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(selected != nil)
         #expect(frames.isEmpty, "\(frames.count) frames: \(frames.prefix(4))")
         #expect(askedAgain == 0, "the newest message's emote was asked for again \(askedAgain) times")
@@ -549,7 +537,6 @@ struct TranscriptLiveResizeTests {
     /// at in that frame, and the layouts that follow at the same width, until the off-main job applies every row,
     /// lay out nothing.
     @Test func aWidthChangeInOneStepLaysTheRowsOnScreenOutOncePerWidth() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Resize", members: [ListsStore.alice, ListsStore.bob])
         let events = try Self.conversation(400)
@@ -569,7 +556,6 @@ struct TranscriptLiveResizeTests {
         var widths: [(typeset: Int, seen: Int, passes: Int)] = []
         var again: [Int] = []
 
-        // Act
         for width in [720, 600] {
             let before = work.count(of: .rowMeasuredOnMainActor)
             host.setContentSize(NSSize(width: CGFloat(width), height: 600))
@@ -593,7 +579,6 @@ struct TranscriptLiveResizeTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(widths.allSatisfy { $0.passes >= 1 && $0.typeset <= $0.seen }, "\(widths)")
         #expect(frame.isEmpty, "the frame of the change: \(frame.prefix(3))")
         #expect(pinned, "the list kept its end")
@@ -605,7 +590,6 @@ struct TranscriptLiveResizeTests {
     /// the frame of the change gives the intro and every row its height at the new width, so the off-main job that
     /// follows moves nothing (the shell pass's report: the list dropped some frames after the window narrowed).
     @Test func theIntroTakesItsHeightInTheFrameOfAWidthChange() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "a-conversation-name-long-enough-to-wrap-the-intro", members: [ListsStore.alice, ListsStore.bob])
         let create = ListsMessage(
@@ -626,7 +610,6 @@ struct TranscriptLiveResizeTests {
         let wide = timeline.table.rect(ofRow: intro).height - RoomIntroTokens.top(at: CGFloat(try #require(timeline.layoutWidth).points))
         var moved: [String] = []
 
-        // Act
         host.setContentSize(NSSize(width: 420, height: 900))
         host.layoutIfNeeded()
         timeline.view.layoutSubtreeIfNeeded()
@@ -645,7 +628,6 @@ struct TranscriptLiveResizeTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(narrow > wide, "the intro's words wrap at the narrow width: \(wide) to \(narrow)")
         #expect(frame.isEmpty, "the frame of the change: \(frame.prefix(3))")
         #expect(moved.isEmpty, "rows moved after the frame of the change: \(moved)")
@@ -663,7 +645,6 @@ struct TranscriptLiveResizeTests {
     /// has the second, so the heights are never those of the first width again, and no layout after the change makes a
     /// further pass at the second width until its own job applies.
     @Test func aLateResultForAnEarlierWidthIsNotApplied() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Resize", members: [ListsStore.alice, ListsStore.bob])
         let events = try Self.conversation(400)
@@ -688,7 +669,6 @@ struct TranscriptLiveResizeTests {
         var appliedFirst = 0
         var passes: [Int] = []
 
-        // Act
         host.setContentSize(NSSize(width: 600, height: 600))
         host.layoutIfNeeded()
         timeline.view.layoutSubtreeIfNeeded()
@@ -714,7 +694,6 @@ struct TranscriptLiveResizeTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(timeline.statistics.layoutJobs >= jobs && jobs > 0, "the first width started its job")
         #expect(appliedFirst == 0, "the first width's heights were applied \(appliedFirst) times after the list had the second")
         #expect(passes.allSatisfy { $0 == 0 }, "layouts after the change made passes: \(passes)")

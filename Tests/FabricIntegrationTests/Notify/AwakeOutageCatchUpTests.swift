@@ -28,17 +28,14 @@ struct AwakeOutageCatchUpTests {
     /// at most 5 s.
     @Test(arguments: ReportedAges.allCases)
     func shortWindowPlacesEveryMessageLiveWhateverItsAge(_ ages: ReportedAges) async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.bob, Self.carol])
         let events = (0..<5).map { OutageEvent(id: "$short\($0)", body: "short \($0)", age: ages.age(.seconds(300))) }
 
-        // Act
         try await OutageSegment.place(events, in: Self.room, window: .continuous(span: .seconds(5)), on: fixture)
         let candidates = try await fixture.candidates(Self.room)
         let shown = try await fixture.presented().filter { $0.row.lane != .ringing }
 
-        // Assert
         #expect(candidates.map(\.arrival) == [ArrivalClass](repeating: .live, count: 5))
         #expect(candidates.map(\.state) == [CandidateState](repeating: .shown(.individual), count: 5))
         #expect(shown.count == 5)
@@ -51,14 +48,12 @@ struct AwakeOutageCatchUpTests {
     /// 20 are catch-up and at most 3 are shown. Every message has one candidate, shown or summarised.
     @Test(arguments: ReportedAges.allCases)
     func outageWindowClassifiesEachMessageByItsReportedAge(_ ages: ReportedAges) async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.bob, Self.carol])
         let events = (0..<20).map { index in
             OutageEvent(id: "$outage\(index)", body: "outage \(index)", age: ages.age(.seconds(240 - 11 * Int64(index))))
         }
 
-        // Act
         try await OutageSegment.place(events, in: Self.room, window: .continuous(span: .seconds(240)), on: fixture)
         let candidates = try await fixture.candidates(Self.room)
         let live = candidates.filter { $0.arrival == .live }
@@ -67,7 +62,6 @@ struct AwakeOutageCatchUpTests {
         let caughtUpAtMostThree = caughtUp.filter { $0.state == .shown(.individual) }.count <= 3
         let caughtUpDecided = caughtUp.allSatisfy { $0.state == .shown(.individual) || $0.state == .summarised }
 
-        // Assert
         #expect(candidates.count == 20)
         #expect(live.count == ages.liveOfTwenty)
         #expect(liveShownIndividually)

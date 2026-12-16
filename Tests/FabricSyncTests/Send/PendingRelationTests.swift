@@ -16,7 +16,6 @@ struct PendingRelationTests {
     /// event; while its own `PUT` is held in flight, the message's aggregate counts it once as this device's outgoing
     /// reaction. Both intents succeed, and the reaction's emoji is recorded once in `m.recent_emoji`.
     @Test func reactionHeldInFlightCountsAsOutgoingAndNamesTheSentMessage() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let message = try SendHarness.text("react to me")
         let reaction = SendRoomEventCommand(
@@ -29,7 +28,6 @@ struct PendingRelationTests {
         let event = try EventId("$\(message.transaction.rawValue)")
         let recentEmoji = ScriptedSendServer.accountDataPath(of: SendHarness.me, type: "m.recent_emoji")
 
-        // Act
         let run = try await harness.launch(watching: [messageIntent, reactionIntent])
         try #require(await harness.server.awaitHeld(1, settling: harness.time) == .reached)
         try await harness.sync([UnreadEvent.message(event.rawValue, from: SendHarness.me, body: "react to me")], edges: try UnreadEdges.first())
@@ -41,7 +39,6 @@ struct PendingRelationTests {
         let intents = try await harness.intents()
         let body = try JSONDocument.parse(try #require(harness.server.puts.last).body).root.value()
 
-        // Assert
         #expect(counted.map(\.count) == [1])
         #expect(counted.map(\.own) == [.outgoing(reaction.transaction)])
         #expect(outcomes == [.succeeded, .succeeded])

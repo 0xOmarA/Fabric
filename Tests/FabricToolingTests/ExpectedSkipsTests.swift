@@ -10,15 +10,12 @@ struct ExpectedSkipsTests {
     /// Every entry names a test function that exists in its target's folder: a type of the entry's suite name holding a
     /// function of the entry's name, and no entry lacks its reason.
     @Test func everyEntryNamesAnExistingTestWithItsReason() throws {
-        // Arrange
         let allowed = try ExpectedSkips.read()
 
-        // Act
         var tests: [String: Set<String>] = [:]
         let missing = try allowed.keys.sorted().filter { try !ExpectedSkips.exists($0, in: &tests) }
         let unexplained = allowed.filter { $0.value.trimmingCharacters(in: .whitespaces).isEmpty }.map(\.key)
 
-        // Assert
         #expect(allowed.count > 0)
         #expect(missing.isEmpty, "\(missing)")
         #expect(unexplained.isEmpty, "\(unexplained)")
@@ -27,15 +24,12 @@ struct ExpectedSkipsTests {
     /// The existence check finds a real test and refuses a made-up one in the same suite, so an empty `missing` above
     /// means something.
     @Test func existenceCheckTellsARealTestFromAMadeUpOne() throws {
-        // Arrange
         let real = "FabricToolingTests.ExpectedSkipsTests/everyEntryNamesAnExistingTestWithItsReason()"
         let madeUp = "FabricToolingTests.ExpectedSkipsTests/noSuchTest()"
 
-        // Act
         let found = try ExpectedSkips.exists(real)
         let invented = try ExpectedSkips.exists(madeUp)
 
-        // Assert
         #expect(found)
         #expect(!invented)
     }

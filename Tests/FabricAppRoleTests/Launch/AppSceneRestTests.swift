@@ -20,20 +20,17 @@ struct AppSceneRestTests {
     /// A launched homeserver scene whose condition never holds comes to rest with its requests parked at the server and
     /// fails the wait there, with the rest's issue, its clock moved by no more than the rest patience.
     @Test func homeserverSceneFailsAWaitAtRestWhenItsConditionNeverHolds() async throws {
-        // Arrange
         let scene = try AppScene(wire: .homeserver)
         _ = try await scene.signIn()
         let composition = scene.composition()
         let run = scene.launch(composition)
         await scene.runUntilFirstFrame()
 
-        // Act
         let settled = await scene.settleEnding { false }
         let failure = scene.failure(of: settled)
         let offset = scene.time.continuous.now.offset
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(settled == .resting)
         #expect(failure?.hasPrefix("the scene came to rest before the condition held") == true)
         #expect(offset <= scene.patience)
@@ -43,7 +40,6 @@ struct AppSceneRestTests {
     /// A launched scene on the held wire whose condition never holds comes to rest with its requests held and fails the
     /// wait there, its requests still held and its clock moved by no more than the rest patience.
     @Test func heldWireSceneFailsAWaitAtRestWithItsRequestsHeld() async throws {
-        // Arrange
         let scene = try AppScene()
         _ = try await scene.signIn()
         let composition = scene.composition()
@@ -51,13 +47,11 @@ struct AppSceneRestTests {
         await scene.runUntilFirstFrame()
         await scene.milestones.waitFor("runtimeStarted")
 
-        // Act
         let settled = await scene.settleEnding { false }
         let held = scene.transport.heldKeys
         let continuous = scene.time.continuous.now.offset
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(settled == .resting)
         #expect(held.contains("\(HTTPMethod.get) /_matrix/client/v3/sync"))
         #expect(continuous <= scene.patience)
@@ -67,7 +61,6 @@ struct AppSceneRestTests {
     /// A timer due within the rest patience runs at rest: a wait for the end of a 100 ms sleep on the scene's clock ends
     /// with the clock exactly 100 ms on and no issue.
     @Test func timerDueWithinTheRestPatienceRunsAtRest() async throws {
-        // Arrange
         let scene = try AppScene()
         let clock = scene.time.timeSource.continuous
         let ended = SceneOutcome<Bool>()
@@ -76,10 +69,8 @@ struct AppSceneRestTests {
         }
         _ = scene.time.activity.root("test.shortTimer", operation: sleeping)
 
-        // Act
         await scene.settle { ended.value != nil }
 
-        // Assert
         #expect(ended.value == true)
         #expect(scene.time.continuous.now.offset == .milliseconds(100))
     }
@@ -87,7 +78,6 @@ struct AppSceneRestTests {
     /// A timer due beyond the rest patience is the test's to advance: a wait for the end of a 2 s sleep fails at rest with
     /// the clock where it was, and the sleep ends once the test moves the clock.
     @Test func timerDueBeyondTheRestPatienceFailsTheWaitAtRest() async throws {
-        // Arrange
         let scene = try AppScene()
         let clock = scene.time.timeSource.continuous
         let ended = SceneOutcome<Bool>()
@@ -96,12 +86,10 @@ struct AppSceneRestTests {
         }
         _ = scene.time.activity.root("test.longTimer", operation: sleeping)
 
-        // Act
         let settled = await scene.settleEnding { ended.value != nil }
         let offsetAtRest = scene.time.continuous.now.offset
         await scene.time.advance(by: .seconds(2))
 
-        // Assert
         #expect(settled == .resting)
         #expect(offsetAtRest == .zero)
         #expect(ended.value == true)
@@ -109,7 +97,6 @@ struct AppSceneRestTests {
 
     /// An unscripted request is held, never failed by the wire itself; an answer scripted later for its path answers it.
     @Test func unscriptedRequestIsHeldUntilAnAnswerIsScriptedForItsPath() async throws {
-        // Arrange
         let wake = WakeSignal()
         let transport = HeldTransport(wake: wake, waiter: SceneWaiter())
         let exchange = RecordedExchange(wake: wake)
@@ -117,11 +104,9 @@ struct AppSceneRestTests {
         let heldBefore = transport.heldCount
         let finishedBefore = exchange.completions
 
-        // Act
         transport.answer(.get, "/_matrix/client/v3/room_keys/version", status: 404, body: #"{"errcode":"M_NOT_FOUND"}"#)
         await exchange.untilFinished()
 
-        // Assert
         #expect(heldBefore == 1)
         #expect(finishedBefore.isEmpty)
         #expect(exchange.completions == ["response"])
@@ -131,7 +116,6 @@ struct AppSceneRestTests {
     /// The test takes the network away by failing what the wire holds: each held request fails as not connected, and
     /// a request cancelled before ends cancelled and is not failed again.
     @Test func failingTheHeldRequestsFailsEachAsNotConnectedAndSkipsACancelledOne() async throws {
-        // Arrange
         let wake = WakeSignal()
         let transport = HeldTransport(wake: wake, waiter: SceneWaiter())
         let failed = RecordedExchange(wake: wake)
@@ -140,10 +124,8 @@ struct AppSceneRestTests {
         let handle = transport.start(Self.request("/_matrix/client/v3/pushrules/"), observer: cancelled)
         handle.cancel()
 
-        // Act
         let count = transport.failHeld()
 
-        // Assert
         #expect(count == 1)
         #expect(failed.completions == ["notConnected"])
         #expect(cancelled.completions == ["cancelled"])
@@ -155,7 +137,6 @@ struct AppSceneRestTests {
     /// with newer data answers the held poll. A wire that served the same batch again would keep sync applying it in a
     /// loop that never parks, so the scene would not rest.
     @Test func standingSyncAnswerWithDataIsHeldForAPollFromItsOwnPosition() async throws {
-        // Arrange
         let wake = WakeSignal()
         let transport = HeldTransport(wake: wake, waiter: SceneWaiter())
         let earlier = RecordedExchange(wake: wake)
@@ -164,14 +145,12 @@ struct AppSceneRestTests {
         _ = transport.start(Self.request("\(Self.syncPath)?since=s1"), observer: earlier)
         await earlier.untilFinished()
 
-        // Act
         _ = transport.start(Self.request("\(Self.syncPath)?since=s2"), observer: fromItsOwn)
         let heldFromItsOwn = transport.heldCount
         let finishedFromItsOwn = fromItsOwn.completions
         transport.answer(.get, Self.syncPath, status: 200, body: Self.batch(next: "s3"))
         await fromItsOwn.untilFinished()
 
-        // Assert
         #expect(earlier.completions == ["response"])
         #expect(heldFromItsOwn == 1)
         #expect(finishedFromItsOwn.isEmpty)
@@ -183,18 +162,15 @@ struct AppSceneRestTests {
     /// sync's non-advancing guard spaces on the clock: the wire answers it, holding nothing (a poll it held would end
     /// failed as not connected when the test takes the network away).
     @Test func standingEmptySyncAnswerIsServedToAPollFromItsOwnPosition() async throws {
-        // Arrange
         let wake = WakeSignal()
         let transport = HeldTransport(wake: wake, waiter: SceneWaiter())
         let poll = RecordedExchange(wake: wake)
         transport.answer(.get, Self.syncPath, status: 200, body: #"{"next_batch":"s1"}"#)
 
-        // Act
         _ = transport.start(Self.request("\(Self.syncPath)?since=s1"), observer: poll)
         let failedAsHeld = transport.failHeld()
         await poll.untilFinished()
 
-        // Assert
         #expect(failedAsHeld == 0)
         #expect(poll.completions == ["response"])
     }
@@ -202,20 +178,17 @@ struct AppSceneRestTests {
     /// A launched scene on the held wire rests with every exchange its process has on the wire held by the wire, and
     /// only then (CR-W13-168): the rest's reading counts the held requests on both sides.
     @Test func heldWireSceneRestsWithEveryExchangeOnTheWireHeldByTheWire() async throws {
-        // Arrange
         let scene = try AppScene()
         _ = try await scene.signIn()
         let composition = scene.composition()
         let run = scene.launch(composition)
         await scene.runUntilFirstFrame()
 
-        // Act
         let settled = await scene.rest()
         let exchanges = scene.exchanges
         let held = scene.transport.heldCount
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(settled == .resting)
         #expect(exchanges == SceneExchanges(onTheWire: held, heldByWire: held))
         #expect(held > 0)
@@ -226,7 +199,6 @@ struct AppSceneRestTests {
     /// then (CR-W13-168): the wire counts what the server received until the server answers it back, so the server-fact
     /// reads it answers at once count on neither side.
     @Test func homeserverSceneRestsWithEveryExchangeOnTheWireParkedAtTheServer() async throws {
-        // Arrange
         let scene = try AppScene(wire: .homeserver)
         let absent = ServerOutcome.response(.matrixError(status: 404, errcode: "M_NOT_FOUND", message: "not served here"))
         scene.server.answerAlways(RequestPattern(.get, "/_matrix/client/v3/capabilities"), with: absent)
@@ -236,14 +208,12 @@ struct AppSceneRestTests {
         let run = scene.launch(composition)
         await scene.runUntilFirstFrame()
 
-        // Act
         let settled = await scene.rest()
         let exchanges = scene.exchanges
         let parked = scene.server.parked.count
         let answered = scene.server.exchanges.count - parked
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(settled == .resting)
         #expect(exchanges == SceneExchanges(onTheWire: parked, heldByWire: parked))
         #expect(parked > 0)
@@ -255,7 +225,6 @@ struct AppSceneRestTests {
     /// with one exchange more on the wire than the wire holds, without moving the clock (CR-W13-168); once the gate lets
     /// it through, the scene rests.
     @Test func aRequestHeldBetweenTheProcessAndItsWireFailsTheScenesRest() async throws {
-        // Arrange
         let gate = SceneHandOffGate(holding: Self.syncPath)
         let scene = try AppScene(handOff: { gate.transport(over: $0) })
         _ = try await scene.signIn()
@@ -264,7 +233,6 @@ struct AppSceneRestTests {
         await scene.runUntilFirstFrame()
         let beforeTheRest = scene.time.continuous.now.offset
 
-        // Act
         let settled = await scene.rest()
         let heldByWire = scene.transport.heldCount
         let heldAtTheGate = gate.heldCount
@@ -273,7 +241,6 @@ struct AppSceneRestTests {
         let after = await scene.rest()
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(settled == .exchangesUnmatched(SceneExchanges(onTheWire: heldByWire + 1, heldByWire: heldByWire)))
         #expect(heldAtTheGate == 1)
         #expect(atTheFailure == beforeTheRest)

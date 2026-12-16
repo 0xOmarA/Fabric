@@ -22,7 +22,6 @@ struct AttentionStandInTests {
     /// key and visible and input reached it; switched back it publishes the window attended again, with the row's dwell
     /// starting at the switch.
     @Test func eachSwitchPublishesTheStandInsFacts() async {
-        // Arrange
         let time = ManualTimeSource()
         let clock = TimeSourceInstantClock(time.timeSource)
         let frames = GalleryFrames()
@@ -39,7 +38,6 @@ struct AttentionStandInTests {
         let attended = sink.published.last
         await time.advance(by: .seconds(5))
 
-        // Act
         standIn.set(.idle)
         frames.tick()
         publisher.windowChanged(.keyAndVisible)
@@ -52,7 +50,6 @@ struct AttentionStandInTests {
         frames.tick()
         let back = sink.published.last
 
-        // Assert
         #expect(Self.window(attended) == PublishedWindow(window: .keyAndVisible, session: .active, input: InputHistory.none))
         #expect(Self.rows(attended) == [shownAt])
         #expect(Self.window(idle) == PublishedWindow(window: .notAttended, session: .active, input: InputHistory.none))

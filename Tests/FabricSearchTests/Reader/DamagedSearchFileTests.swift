@@ -14,7 +14,6 @@ struct DamagedSearchFileTests {
     /// with nothing of the first batch returned, and the counts and the total fail the same way. Mistake caught: a
     /// damaged page reported as a passing failure, retried, or answered with the matches read before it.
     @Test func aDamagedPageEndsThePageAsDamaged() throws {
-        // Arrange
         let fixture = try ReaderFixture()
         try fixture.file.transaction {
             for index in 0..<300 {
@@ -25,13 +24,11 @@ struct DamagedSearchFileTests {
         let store = FailingStore(file: fixture.file, failure: .io(code: 8202), afterReads: 1)
         let reader = BoundReader(store: store, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now), words: StandInAnalyzer())
 
-        // Act
         let page = Result { () throws(SearchReaderFailure) in try reader.page(EngineRequest(query: query, cursor: nil, pageSize: 30), use: ReaderFixture.someUse) }
         let readsOfThePage = store.reads
         let counts = Result { () throws(SearchReaderFailure) in try reader.counts(query) }
         let total = Result { () throws(SearchReaderFailure) in try reader.total(query, upTo: 1_000) }
 
-        // Assert
         #expect(throws: SearchReaderFailure.searchFileDamaged) { try page.get() }
         #expect(readsOfThePage == 2)
         #expect(throws: SearchReaderFailure.searchFileDamaged) { try counts.get() }
@@ -41,17 +38,14 @@ struct DamagedSearchFileTests {
     /// Any other failure of the search file stays a failure worth another try. Mistake caught: every failure read as
     /// damage, which would rebuild the file on a busy moment.
     @Test func anotherFailureIsNotDamage() throws {
-        // Arrange
         let fixture = try ReaderFixture()
         try fixture.add("budget", daysAgo: 1)
         let query = try fixture.engine(Q.words("budget"))
         let store = FailingStore(file: fixture.file, failure: .busy, afterReads: 0)
         let reader = BoundReader(store: store, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now), words: StandInAnalyzer())
 
-        // Act
         let page = Result { () throws(SearchReaderFailure) in try reader.page(EngineRequest(query: query, cursor: nil, pageSize: 30), use: ReaderFixture.noUse) }
 
-        // Assert
         #expect(throws: SearchReaderFailure.store(.busy)) { try page.get() }
     }
 }

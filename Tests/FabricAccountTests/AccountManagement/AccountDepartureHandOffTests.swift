@@ -20,19 +20,16 @@ struct AccountDepartureHandOffTests {
     /// coordinator retires the store on the dead token: the departure enters the journal with the consent and says the
     /// success is unconfirmed, the registry holds the journal's first step, and the stranded runner is cancelled.
     @Test func aRevocationWhileTheRequestMayHaveLeftEntersTheJournalUnconfirmed() async throws {
-        // Arrange
         let scene = try await RegistryScene.make()
         let runner = StrandedRunner(interrupted: .mayHaveLeft)
         let departure = scene.departure(runner: runner)
 
-        // Act
         async let outcome = departure.depart(LogoutAllOperation(), consent: scene.consent, responder: CancellingResponder())
         await runner.started()
         _ = try await AccountRetirement(registry: scene.registry).retire(scene.account, reason: .deviceRevoked(.hardLogout))
         let ended = await outcome
         let stage = try await scene.stage()
 
-        // Assert
         #expect(ended == .journalEnteredUnconfirmed(.loggingOut(.stoppingOwners)))
         #expect(stage == .loggingOut(.stoppingOwners))
         #expect(runner.wasCancelled)
@@ -47,19 +44,16 @@ struct AccountDepartureHandOffTests {
     func aDeviceRemovedWhileTheIntentCouldNotHaveTakenEffectEndsElsewhereWithoutTheJournal(hold: OperationHold)
         async throws
     {
-        // Arrange
         let scene = try await RegistryScene.make()
         let runner = StrandedRunner(interrupted: .held(hold))
         let departure = scene.departure(runner: runner)
 
-        // Act
         async let outcome = departure.depart(LogoutAllOperation(), consent: scene.consent, responder: CancellingResponder())
         await runner.started()
         _ = try await AccountRetirement(registry: scene.registry).retire(scene.account, reason: .deviceRevoked(.hardLogout))
         let ended = await outcome
         let stage = try await scene.stage()
 
-        // Assert
         #expect(ended == .sessionEndedElsewhere(.retired(.deviceRevoked(.hardLogout))))
         #expect(stage == .retired(.deviceRevoked(.hardLogout)))
         #expect(runner.wasCancelled)
@@ -70,7 +64,6 @@ struct AccountDepartureHandOffTests {
     /// the departure must read the registry itself after that end: the device destroyed after a possible send is the
     /// departure, unconfirmed, and the departure cancels the watch it no longer needs.
     @Test func aResendParkedSignedOutOnARevokedDeviceEntersTheJournalUnconfirmed() async throws {
-        // Arrange
         let scene = try await RegistryScene.make()
         let registry = scene.registry
         let account = scene.account
@@ -80,12 +73,10 @@ struct AccountDepartureHandOffTests {
         let watch = HeldBackSessionWatch(registry: registry, signals: scene.signals)
         let departure = scene.departure(runner: runner, session: watch)
 
-        // Act
         let outcome = await departure.depart(
             DeactivateAccountOperation(erasure: .keepContent), consent: scene.consent, responder: CancellingResponder())
         let stage = try await scene.stage()
 
-        // Assert
         #expect(outcome == .journalEnteredUnconfirmed(.loggingOut(.stoppingOwners)))
         #expect(stage == .loggingOut(.stoppingOwners))
         #expect(watch.wasCancelled)
@@ -95,7 +86,6 @@ struct AccountDepartureHandOffTests {
     /// the server did not carry out; one sent after a success would carry a dead token): with the runner ending first,
     /// the departure enters nothing, reports the session ended elsewhere and leaves the retirement in the registry.
     @Test func aRefusalEndingTheRunAfterTheDeviceWasRemovedEndsElsewhereWithoutTheJournal() async throws {
-        // Arrange
         let scene = try await RegistryScene.make()
         let registry = scene.registry
         let account = scene.account
@@ -105,12 +95,10 @@ struct AccountDepartureHandOffTests {
         let watch = HeldBackSessionWatch(registry: registry, signals: scene.signals)
         let departure = scene.departure(runner: runner, session: watch)
 
-        // Act
         let outcome = await departure.depart(
             DeactivateAccountOperation(erasure: .keepContent), consent: scene.consent, responder: CancellingResponder())
         let stage = try await scene.stage()
 
-        // Assert
         #expect(outcome == .sessionEndedElsewhere(.retired(.deviceRevoked(.hardLogout))))
         #expect(stage == .retired(.deviceRevoked(.hardLogout)))
         #expect(watch.wasCancelled)
@@ -119,7 +107,6 @@ struct AccountDepartureHandOffTests {
     /// A soft logout while the operation runs keeps the device on the server: the intent's `signedOut` park is not a
     /// departure, the journal is not entered, and the registry keeps the soft logout.
     @Test func aSoftLogoutDuringTheRunStaysWithTheRunnersEnd() async throws {
-        // Arrange
         let scene = try await RegistryScene.make()
         let registry = scene.registry
         let account = scene.account
@@ -131,11 +118,9 @@ struct AccountDepartureHandOffTests {
         }
         let departure = scene.departure(runner: runner)
 
-        // Act
         let outcome = await departure.depart(LogoutAllOperation(), consent: scene.consent, responder: CancellingResponder())
         let stage = try await scene.stage()
 
-        // Assert
         #expect(outcome == .stayed(.ended(.parked(.signedOut))))
         #expect(stage == .softLoggedOut(.serverRequested))
     }
@@ -144,19 +129,16 @@ struct AccountDepartureHandOffTests {
     /// runs ends the wait without entering the journal: the retired-session sheet takes over, the registry keeps that
     /// reason, and the runner is cancelled.
     @Test func aRetirementForACopiedStoreDuringTheRunEndsElsewhereWithItsReason() async throws {
-        // Arrange
         let scene = try await RegistryScene.make()
         let runner = StrandedRunner(interrupted: .mayHaveLeft)
         let departure = scene.departure(runner: runner)
 
-        // Act
         async let outcome = departure.depart(LogoutAllOperation(), consent: scene.consent, responder: CancellingResponder())
         await runner.started()
         _ = try await AccountRetirement(registry: scene.registry).retire(scene.account, reason: .copiedFromAnotherMac)
         let ended = await outcome
         let stage = try await scene.stage()
 
-        // Assert
         #expect(ended == .sessionEndedElsewhere(.retired(.copiedFromAnotherMac)))
         #expect(stage == .retired(.copiedFromAnotherMac))
         #expect(runner.wasCancelled)
@@ -165,18 +147,15 @@ struct AccountDepartureHandOffTests {
     /// A departure asked for an account whose device the server already destroyed sends nothing: no operation runs, the
     /// refusal names how the session ended, and the registry row is exactly as the retirement left it.
     @Test func aDepartureForAnAccountWhoseDeviceWasAlreadyRevokedRunsNothingAndNamesTheEnd() async throws {
-        // Arrange
         let scene = try await RegistryScene.make()
         _ = try await AccountRetirement(registry: scene.registry).retire(scene.account, reason: .deviceRevoked(.hardLogout))
         let retired = try await scene.row()
         let runner = ScriptedRunner(end: .ended(.succeeded))
         let departure = scene.departure(runner: runner)
 
-        // Act
         let outcome = await departure.depart(LogoutAllOperation(), consent: scene.consent, responder: CancellingResponder())
         let after = try await scene.row()
 
-        // Assert
         #expect(outcome == .refused(.sessionAlreadyEnded(.retired(.deviceRevoked(.hardLogout)))))
         #expect(runner.ran.isEmpty)
         #expect(after == retired)
@@ -194,14 +173,12 @@ extension AccountDepartureHandOffTests {
     /// person who deactivated their account was told the server didn't confirm it.
     @Test(arguments: AnswerOrder.allCases)
     func aSuccessIsConfirmedWhicheverOfItAndTheSessionsEndArrivesFirst(_ order: AnswerOrder) async throws {
-        // Arrange
         let scene = try await RegistryScene.make()
         let time = ManualTimeSource()
         let runner = LateRecordingRunner()
         let departure = scene.departure(
             runner: runner, session: RegistrySessionWatch(registry: scene.registry, signals: scene.signals), time: time.timeSource)
 
-        // Act
         async let outcome = departure.depart(DeactivateAccountOperation(erasure: .keepContent), consent: scene.consent, responder: CancellingResponder())
         await runner.started()
         if order == .beforeTheSessionEnded {
@@ -214,7 +191,6 @@ extension AccountDepartureHandOffTests {
         let ended = await outcome
         let stage = try await scene.stage()
 
-        // Assert
         #expect(ended == .journalEntered(.loggingOut(.stoppingOwners), .notReported))
         #expect(stage == .loggingOut(.stoppingOwners))
     }
@@ -223,14 +199,12 @@ extension AccountDepartureHandOffTests {
     /// was retired first): once `answerGrace` passed the run is cancelled and the departure enters the journal
     /// unconfirmed, as before, so a departure never waits for an answer that will not come.
     @Test func anInFlightSuccessNeverRecordedIsUnconfirmedOnceTheGracePassed() async throws {
-        // Arrange
         let scene = try await RegistryScene.make()
         let time = ManualTimeSource()
         let runner = LateRecordingRunner()
         let departure = scene.departure(
             runner: runner, session: RegistrySessionWatch(registry: scene.registry, signals: scene.signals), time: time.timeSource)
 
-        // Act
         async let outcome = departure.depart(DeactivateAccountOperation(erasure: .keepContent), consent: scene.consent, responder: CancellingResponder())
         await runner.started()
         _ = try await AccountRetirement(registry: scene.registry).retire(scene.account, reason: .deviceRevoked(.hardLogout))
@@ -240,7 +214,6 @@ extension AccountDepartureHandOffTests {
         }
         let ended = await outcome
 
-        // Assert
         #expect(reaction == .waitsForTheAnswer)
         #expect(ended == .journalEnteredUnconfirmed(.loggingOut(.stoppingOwners)))
         #expect(runner.wasCancelled)

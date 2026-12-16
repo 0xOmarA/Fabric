@@ -12,77 +12,59 @@ import Testing
 struct DirectChatReuseRuleTests {
     /// A room `m.direct` lists under Bob, Bob its only other member: reused.
     @Test func chatListedUnderThePersonIsReused() async throws {
-        // Arrange
         let local = try await Self.synced(joined: [Self.room(Self.first, others: [Self.bob])], direct: [Self.bob: [Self.first]])
 
-        // Act
         let choice = try await Self.choice(in: local)
 
-        // Assert
         #expect(choice == .joined(try RoomId(Self.first)))
     }
 
     /// A room `m.direct` lists only under Carol is Carol's chat even with Bob its only other member now: not Bob's.
     @Test func chatListedOnlyUnderSomeoneElseIsNotReused() async throws {
-        // Arrange
         let local = try await Self.synced(joined: [Self.room(Self.first, others: [Self.bob])], direct: [Self.carol: [Self.first]])
 
-        // Act
         let choice = try await Self.choice(in: local)
 
-        // Assert
         #expect(choice == .none)
     }
 
     /// Bob left the chat: a message there would reach no one, so a new chat is made.
     @Test func chatThePersonLeftIsNotReused() async throws {
-        // Arrange
         let local = try await Self.synced(joined: [Self.room(Self.first, others: [], left: [Self.bob])], direct: [Self.bob: [Self.first]])
 
-        // Act
         let choice = try await Self.choice(in: local)
 
-        // Assert
         #expect(choice == .none)
     }
 
     /// Carol joined the direct chat: it grew into a group and is no longer the chat with Bob alone.
     @Test func chatThatGrewIsNotReused() async throws {
-        // Arrange
         let local = try await Self.synced(joined: [Self.room(Self.first, others: [Self.bob, Self.carol])], direct: [Self.bob: [Self.first]])
 
-        // Act
         let choice = try await Self.choice(in: local)
 
-        // Assert
         #expect(choice == .none)
     }
 
     /// The account left the newer of two chats with Bob: the older one it is still in is reused.
     @Test func chatTheAccountLeftIsSkippedForTheOneItIsIn() async throws {
-        // Arrange
         let local = try await Self.synced(
             joined: [Self.room(Self.first, others: [Self.bob], at: 2_000)], left: [Self.leftRoom(Self.second, at: 9_000)],
             direct: [Self.bob: [Self.first, Self.second]])
 
-        // Act
         let choice = try await Self.choice(in: local)
 
-        // Assert
         #expect(choice == .joined(try RoomId(Self.first)))
     }
 
     /// Two chats qualify: the one with the newer activity is reused.
     @Test func newestOfTwoQualifyingChatsIsReused() async throws {
-        // Arrange
         let local = try await Self.synced(
             joined: [Self.room(Self.first, others: [Self.bob], at: 2_000), Self.room(Self.second, others: [Self.bob], at: 9_000)],
             direct: [Self.bob: [Self.first, Self.second]])
 
-        // Act
         let choice = try await Self.choice(in: local)
 
-        // Assert
         #expect(choice == .joined(try RoomId(Self.second)))
     }
 

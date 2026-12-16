@@ -59,7 +59,6 @@ struct LintRobustnessTests {
     /// A rule whose tool fails has found nothing it can vouch for, so the run ends with the internal-error status.
     @Test(arguments: BrokenTool.all)
     func lintExitsWithAnInternalErrorWhenAToolFails(broken: BrokenTool) async throws {
-        // Arrange
         let fixture = Tooling.lintFixtures.appending(path: broken.fixture, directoryHint: .isDirectory)
         let root = try Tooling.copyToScratch(fixture)
         defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
@@ -68,13 +67,11 @@ struct LintRobustnessTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         let path = "\(folder.path()):\(ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin")"
 
-        // Act
         let result = try await Tooling.run(
             Tooling.script("lint.sh"),
             arguments: ["--root", root.path(), "--rules", broken.rule] + broken.options + inputs,
             environment: ["PATH": path])
 
-        // Assert
         #expect(result.status == 70)
         #expect(result.standardError.contains("lint: internal error: \(broken.tool) exited with status 2"))
         #expect(!result.standardError.contains("lint: clean"))
@@ -82,15 +79,12 @@ struct LintRobustnessTests {
 
     /// A descriptor limit below what the script needs is refused instead of producing a hollow "clean" run.
     @Test func lintRefusesToRunUnderADescriptorLimitThatCannotHoldItsRedirections() async throws {
-        // Arrange
         let fixture = Tooling.lintFixtures.appending(path: "L4/bad-print", directoryHint: .isDirectory)
         let root = try Tooling.copyToScratch(fixture)
         defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
 
-        // Act
         let result = try await runLimited(limit: 16, root: root, rules: "L4")
 
-        // Assert
         #expect(result.status == 70)
         #expect(result.standardOutput.isEmpty)
         #expect(result.standardError.contains("lint: internal error: ulimit -n is 16, lint needs at least 24"))
@@ -99,17 +93,14 @@ struct LintRobustnessTests {
     /// A worker of the engine that dies takes its files' findings with it, so the run ends with the internal-error
     /// status instead of reporting fewer findings or clean.
     @Test func lintExitsWithAnInternalErrorWhenAnEngineWorkerIsKilled() async throws {
-        // Arrange
         let fixture = Tooling.lintFixtures.appending(path: "L4/bad-print", directoryHint: .isDirectory)
         let root = try Tooling.copyToScratch(fixture)
         defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
 
-        // Act
         let result = try await Tooling.run(
             Tooling.script("lint.sh"), arguments: ["--root", root.path(), "--rules", "L4"],
             environment: ["FABRIC_LINT_KILL_WORKER": "0"])
 
-        // Assert
         #expect(result.status == 70)
         #expect(result.standardOutput.isEmpty)
         #expect(result.standardError.contains("lint: internal error: worker 0 was killed by signal 9"))
@@ -185,15 +176,12 @@ struct LintRobustnessTests {
     /// A Sources folder the package description has no target for would be judged against no dependencies at all,
     /// and a dump whose format lost the target names would do that for every folder, so it is an internal error.
     @Test func lintFailsWhenThePackageDescriptionHasNoTargetForASourcesFolder() async throws {
-        // Arrange
         let fixture = try fixtureWithInputs("L1/good")
         try #"{"name":"Fixture","targets":[{"name":"FabricJSON","type":"regular","dependencies":[]}]}"#
             .write(to: fixture.root.appending(path: "package.json"), atomically: true, encoding: .utf8)
 
-        // Act
         let result = try await lint(fixture.root, ["--rules", "L1"] + fixture.inputs)
 
-        // Assert
         #expect(result.status == 70)
         #expect(result.standardOutput.isEmpty)
         #expect(result.standardError.contains("lint: internal error: Sources/FabricCore has no target in the package description\n"))
@@ -203,7 +191,6 @@ struct LintRobustnessTests {
     /// cannot add an undocumented symbol, and it no longer builds the package for the graphs. The `swift` stand-in
     /// fails and leaves a mark, so a build started anyway fails the run and shows.
     @Test func changedRunWithoutASourcesChangeBuildsNoGraphs() async throws {
-        // Arrange
         let fixture = try fixtureWithInputs("L6/bad")
         let root = LintRoot(url: fixture.root)
         try await root.git(["init", "-q", "-b", "develop"])
@@ -213,10 +200,8 @@ struct LintRobustnessTests {
         let mark = try Tooling.makeScratchDirectory().appending(path: "swift-ran")
         let path = try swiftStandIn("touch '\(mark.path(percentEncoded: false))'\nexit 1")
 
-        // Act
         let result = try await lint(fixture.root, ["--rules", "L6", "--changed", "--base", "develop"], environment: ["PATH": path])
 
-        // Assert
         #expect(result.status == 0)
         #expect(result.standardOutput.isEmpty)
         #expect(!FileManager.default.fileExists(atPath: mark.path(percentEncoded: false)))
@@ -224,7 +209,6 @@ struct LintRobustnessTests {
 
     /// With `--changed` and a Swift file of Sources changed, L6 reports what the full rule reports.
     @Test func changedRunWithASourcesChangeReportsWhatTheFullRunReports() async throws {
-        // Arrange
         let fixture = try fixtureWithInputs("L6/bad")
         let root = LintRoot(url: fixture.root)
         try await root.git(["init", "-q", "-b", "develop"])
@@ -233,11 +217,9 @@ struct LintRobustnessTests {
         let source = fixture.root.appending(path: "Sources/Lib/Lib.swift")
         try (try String(contentsOf: source, encoding: .utf8) + "// changed\n").write(to: source, atomically: true, encoding: .utf8)
 
-        // Act
         let full = try await lint(fixture.root, ["--rules", "L6"] + fixture.inputs)
         let changed = try await lint(fixture.root, ["--rules", "L6", "--changed", "--base", "develop"] + fixture.inputs)
 
-        // Assert
         #expect(full.status == 1)
         #expect(!full.standardOutput.isEmpty)
         #expect(changed.status == full.status)
@@ -246,14 +228,11 @@ struct LintRobustnessTests {
 
     /// A Sources target without its symbol graph was not checked at all, so L6 refuses to call the run clean.
     @Test func lintFailsWhenASourcesTargetHasNoSymbolGraph() async throws {
-        // Arrange
         let fixture = try fixtureWithInputs("L6/good")
         try FileManager.default.removeItem(at: fixture.root.appending(path: "symbolgraphs/Lib.symbols.json"))
 
-        // Act
         let result = try await lint(fixture.root, ["--rules", "L6"] + fixture.inputs)
 
-        // Assert
         #expect(result.status == 70)
         #expect(result.standardOutput.isEmpty)
         #expect(result.standardError.contains("lint: internal error: Sources/Lib has no symbol graph Lib.symbols.json in "))
@@ -263,14 +242,11 @@ struct LintRobustnessTests {
     /// place, as a changed location format would) would make every symbol look foreign and the run clean, so a
     /// target whose graphs hold no symbol in its own folder is an internal error.
     @Test func lintFailsWhenTheSymbolGraphsHoldNoSymbolInTheTargetsSources() async throws {
-        // Arrange
         let root = try Tooling.copyToScratch(Tooling.lintFixtures.appending(path: "L6/bad", directoryHint: .isDirectory))
         let graphs = root.appending(path: "symbolgraphs", directoryHint: .isDirectory).path(percentEncoded: false)
 
-        // Act
         let result = try await lint(root, ["--rules", "L6", "--symbol-graphs", graphs])
 
-        // Assert
         #expect(result.status == 70)
         #expect(result.standardOutput.isEmpty)
         #expect(result.standardError.contains(
@@ -279,14 +255,11 @@ struct LintRobustnessTests {
 
     /// A graph folder that does not exist is a build that never ran, never a clean tree.
     @Test func lintFailsWhenTheSymbolGraphFolderDoesNotExist() async throws {
-        // Arrange
         let fixture = try fixtureWithInputs("L6/good")
         let missing = fixture.root.appending(path: "no-graphs").path(percentEncoded: false)
 
-        // Act
         let result = try await lint(fixture.root, ["--rules", "L6", "--symbol-graphs", missing])
 
-        // Assert
         #expect(result.status == 70)
         #expect(result.standardOutput.isEmpty)
         #expect(result.standardError.contains("lint: internal error: the symbol graph folder \(missing) does not exist"))
@@ -296,7 +269,6 @@ struct LintRobustnessTests {
     /// extension graph counts only while its file still declares the symbol at that line; current ones are reported,
     /// including an extension block whose source spells the type in sugar (`extension [String]` is `Array`).
     @Test func lintReportsCurrentExtensionGraphSymbolsAndIgnoresOneWhoseDeclarationIsGone() async throws {
-        // Arrange
         let fixture = try fixtureWithInputs("L6/good")
         try "extension [String] {\n    func shout() -> [String] { map { $0.uppercased() } }\n}\n"
             .write(to: fixture.root.appending(path: "Sources/Lib/Shout.swift"), atomically: true, encoding: .utf8)
@@ -308,10 +280,8 @@ struct LintRobustnessTests {
         try symbolGraph(root: fixture.root, target: "Lib", symbols: symbols)
             .write(to: fixture.root.appending(path: "symbolgraphs/Lib@Swift.symbols.json"), atomically: true, encoding: .utf8)
 
-        // Act
         let result = try await lint(fixture.root, ["--rules", "L6"] + fixture.inputs)
 
-        // Assert
         #expect(result.status == 1)
         #expect(result.standardOutput == """
             L6 Sources/Lib/Shout.swift:1: Array has no doc comment
@@ -324,7 +294,6 @@ struct LintRobustnessTests {
     /// folder of the caller's for a foreign root) and reads the graphs that build wrote into the root's
     /// `.build/symbolgraphs`.
     @Test func lintBuildsAndReadsTheGraphsOfTheBuildWhenNoGraphFolderIsGiven() async throws {
-        // Arrange
         let fixture = try fixtureWithInputs("L6/bad")
         let log = try Tooling.makeScratchDirectory().appending(path: "swift.log").path(percentEncoded: false)
         let path = try swiftStandIn("""
@@ -334,13 +303,11 @@ struct LintRobustnessTests {
         let cache = try Tooling.makeScratchDirectory().path(percentEncoded: false)
         let elsewhere = try Tooling.makeScratchDirectory().path(percentEncoded: false)
 
-        // Act
         let result = try await lint(
             fixture.root, ["--rules", "L6"],
             environment: ["PATH": path, "FABRIC_SWIFTPM_CACHE": cache, "FABRIC_SCRATCH_PATH": elsewhere])
         let calls = try String(contentsOfFile: log, encoding: .utf8).split(separator: "\n").map(String.init)
 
-        // Assert
         #expect(result.status == 1)
         #expect(result.standardOutput == "L6 Sources/Lib/Lib.swift:5: Documented.y has no doc comment\n")
         #expect(calls.count == 1)
@@ -352,7 +319,6 @@ struct LintRobustnessTests {
     /// build, so L6's own build goes to that folder: built in the root's `.build` instead, every standalone lint would
     /// compile a second full debug build beside it.
     @Test func lintBuildsInTheScratchPathWhenItChecksItsOwnRepository() async throws {
-        // Arrange
         let repository = try Tooling.copyToScratch(Tooling.lintFixtures.appending(path: "L6/bad", directoryHint: .isDirectory))
         _ = try LintFixture.inputArguments(root: repository)
         let scripts = repository.appending(path: "scripts", directoryHint: .isDirectory)
@@ -369,13 +335,11 @@ struct LintRobustnessTests {
         let cache = try Tooling.makeScratchDirectory().path(percentEncoded: false)
         let scratchPath = try Tooling.makeScratchDirectory().path(percentEncoded: false)
 
-        // Act
         let result = try await Tooling.run(
             scripts.appending(path: "lint.sh"), arguments: ["--rules", "L6"],
             environment: ["PATH": path, "FABRIC_SWIFTPM_CACHE": cache, "FABRIC_SCRATCH_PATH": scratchPath])
         let calls = try String(contentsOfFile: log, encoding: .utf8).split(separator: "\n").map(String.init)
 
-        // Assert
         #expect(result.status == 1, "\(result.standardError)")
         #expect(result.standardOutput == "L6 Sources/Lib/Lib.swift:5: Documented.y has no doc comment\n")
         #expect(calls.count == 1)
@@ -386,7 +350,6 @@ struct LintRobustnessTests {
     /// With no `FABRIC_SCRATCH_PATH`, lint on its own repository builds in the repository's one build folder,
     /// `.build/b`, never in SwiftPM's default `.build`: 47 folders held such a second build of 2.2 GB each on 2026-11-17.
     @Test func lintBuildsInTheRepositorysBuildFolderWhenNoneIsNamed() async throws {
-        // Arrange
         let repository = try Tooling.copyToScratch(Tooling.lintFixtures.appending(path: "L6/bad", directoryHint: .isDirectory))
         _ = try LintFixture.inputArguments(root: repository)
         let scripts = repository.appending(path: "scripts", directoryHint: .isDirectory)
@@ -402,13 +365,11 @@ struct LintRobustnessTests {
             """)
         let cache = try Tooling.makeScratchDirectory().path(percentEncoded: false)
 
-        // Act
         let result = try await Tooling.run(
             scripts.appending(path: "lint.sh"), arguments: ["--rules", "L6"],
             environment: ["PATH": path, "FABRIC_SWIFTPM_CACHE": cache, "FABRIC_SCRATCH_PATH": ""])
         let calls = try String(contentsOfFile: log, encoding: .utf8).split(separator: "\n").map(String.init)
 
-        // Assert
         #expect(result.status == 1, "\(result.standardError)")
         #expect(calls.count == 1)
         #expect(calls.first?.hasSuffix(" --scratch-path \(resolvedPath(repository))/.build/b") == true, "\(calls)")
@@ -418,7 +379,6 @@ struct LintRobustnessTests {
     /// the first call reads the first and the ninth. Its findings follow the graph files' byte order whichever call
     /// read them: neither the calls' order (`Alpha`, `India`, `Bravo`, ...) nor any other shows through.
     @Test func lintPrintsTheFindingsOfNineTargetsInGraphOrderAcrossItsJqCalls() async throws {
-        // Arrange
         let root = try Tooling.makeScratchDirectory().appending(path: "root", directoryHint: .isDirectory)
         let targets = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India"]
         let graphs = root.appending(path: "symbolgraphs", directoryHint: .isDirectory)
@@ -433,10 +393,8 @@ struct LintRobustnessTests {
                 .write(to: graphs.appending(path: "\(target).symbols.json"), atomically: true, encoding: .utf8)
         }
 
-        // Act
         let result = try await lint(root, ["--rules", "L6", "--symbol-graphs", graphs.path(percentEncoded: false)])
 
-        // Assert
         #expect(result.status == 1)
         #expect(result.standardOutput == targets.map { "L6 Sources/\($0)/\($0).swift:1: \($0)Thing has no doc comment\n" }.joined())
     }
@@ -445,16 +403,13 @@ struct LintRobustnessTests {
     /// every symbol would drop out and the run would read clean; the guard counts every symbol a target's graphs
     /// hold, located or not, and fails the run.
     @Test func lintFailsWhenTheSymbolGraphsLostTheLocationKey() async throws {
-        // Arrange
         let fixture = try fixtureWithInputs("L6/bad")
         let graph = fixture.root.appending(path: "symbolgraphs/Lib.symbols.json")
         let text = try String(contentsOf: graph, encoding: .utf8)
         try text.replacingOccurrences(of: "\"location\"", with: "\"loc\"").write(to: graph, atomically: true, encoding: .utf8)
 
-        // Act
         let result = try await lint(fixture.root, ["--rules", "L6"] + fixture.inputs)
 
-        // Assert
         #expect(result.status == 70)
         #expect(result.standardOutput.isEmpty)
         #expect(result.standardError.contains(
@@ -464,7 +419,6 @@ struct LintRobustnessTests {
     /// swift-format checks the files on every core and prints them in whatever order they finish, so L10 puts its
     /// lines in path, line and column order (numbers as numbers), and it runs with the pretty-printer off.
     @Test func lintPrintsSwiftFormatFindingsInPathLineAndColumnOrder() async throws {
-        // Arrange
         let root = try Tooling.copyToScratch(Tooling.lintFixtures.appending(path: "L10/good", directoryHint: .isDirectory))
         let log = try Tooling.makeScratchDirectory().appending(path: "swift.log").path(percentEncoded: false)
         let path = try swiftStandIn("""
@@ -481,11 +435,9 @@ struct LintRobustnessTests {
             esac
             """)
 
-        // Act
         let result = try await lint(root, ["--rules", "L10"], environment: ["PATH": path])
         let calls = try String(contentsOfFile: log, encoding: .utf8)
 
-        // Assert
         #expect(result.status == 1)
         #expect(result.standardOutput == [
             "A.swift:9:7", "A.swift:9:12", "A.swift:10:3", "B.swift:2:1",

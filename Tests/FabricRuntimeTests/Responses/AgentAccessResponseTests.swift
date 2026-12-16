@@ -24,39 +24,30 @@ struct AgentAccessResponseTests {
 
     /// The click decodes as the agent-access URL.
     @Test func clickDecodesAsTheNoticesUrl() async throws {
-        // Arrange
         let response = try Self.delivered(.defaultClick)
 
-        // Act
         let decoded = NotificationResponse.decode(response)
 
-        // Assert
         #expect(decoded == .agentAccess(Self.url))
     }
 
     /// A dismissal decodes as nothing to do.
     @Test func dismissalDoesNothing() throws {
-        // Arrange
         let response = try Self.delivered(.dismissed)
 
-        // Act
         let decoded = NotificationResponse.decode(response)
 
-        // Assert
         #expect(decoded == .dismissed)
     }
 
     /// The router opens a click's URL in the UI role through its navigation, submitting no command.
     @Test func routerOpensTheClickedNoticesUrl() async throws {
-        // Arrange
         let navigation = RecordedNavigation()
         let submitters = CountedSubmitters()
         let router = NotificationResponseRouter(routing: .ui(navigation), resolver: NoDestinations(), submitters: submitters)
 
-        // Act
         let outcome = await router.handle(try Self.delivered(.defaultClick))
 
-        // Assert
         #expect(outcome == .activated(.url(Self.url)))
         #expect(navigation.targets == [.url(Self.url)])
         #expect(submitters.lookups == 0)
@@ -64,15 +55,12 @@ struct AgentAccessResponseTests {
 
     /// The router does nothing for a dismissed notice: no navigation and no command.
     @Test func routerDoesNothingForADismissedNotice() async throws {
-        // Arrange
         let navigation = RecordedNavigation()
         let submitters = CountedSubmitters()
         let router = NotificationResponseRouter(routing: .ui(navigation), resolver: NoDestinations(), submitters: submitters)
 
-        // Act
         let outcome = await router.handle(try Self.delivered(.dismissed))
 
-        // Assert
         #expect(outcome == .nothing)
         #expect(navigation.targets.isEmpty)
         #expect(submitters.lookups == 0)

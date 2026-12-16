@@ -9,7 +9,6 @@ struct EditorLineFieldCellGalleryTests {
     /// what assistive clients read, and a cell with no prompt reads none.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func promptAndTextShareTheEditorLine(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 320, height: 72)
         let dark = appearance == .dark || appearance == .increasedDark
         let ink: NSColor = dark ? .white : .black
@@ -34,7 +33,6 @@ struct EditorLineFieldCellGalleryTests {
         }
         let promptInk = ink.withAlphaComponent(0.5)
 
-        // Act
         let empty = try #require(fields[0].cell as? EditorLineFieldCell)
         empty.prompt = NSAttributedString(string: "Name or @user:example.org", attributes: [.font: font, .foregroundColor: promptInk])
         fields[1].stringValue = "Heron Reed"
@@ -42,7 +40,6 @@ struct EditorLineFieldCellGalleryTests {
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in root })
         try GalleryOutput.rows.save(bitmap, as: "editor-line-field-\(appearance)")
 
-        // Assert
         #expect(empty.accessibilityPlaceholderValue() == "Name or @user:example.org")
         #expect(filled.accessibilityPlaceholderValue() == nil && filled.prompt.length == 0)
     }

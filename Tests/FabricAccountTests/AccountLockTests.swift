@@ -18,7 +18,6 @@ struct AccountLockTests {
     /// next launch's), a lock for an account the registry does not list is not stored, and the account's final removal
     /// takes its lock with it.
     @Test func lockTheAgentStoresReadsBackAfterReopenAndGoesWithTheAccount() async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "locks"))
         let signals = RecordedSignals()
         let app = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: signals)
@@ -28,7 +27,6 @@ struct AccountLockTests {
         try await Self.register(key, in: app)
         let lock = AccountLock(reason: UserText("Locked by an administrator"))
 
-        // Act
         try await agent.storeLock(lock, for: key)
         try await agent.storeLock(lock, for: absent)
         let relaunched = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: signals)
@@ -38,7 +36,6 @@ struct AccountLockTests {
         try await Self.walkToRemoval(key, app: app, agent: agent)
         let afterRemoval = try await relaunched.locks()
 
-        // Assert
         #expect(stored == [key: lock])
         #expect(storedOne == .locked(lock))
         #expect(storedAbsent == .unlocked)
@@ -48,7 +45,6 @@ struct AccountLockTests {
     /// The logout journal's completion (`PendingServerLogouts.complete`) removes the account's stored lock with its row,
     /// so a later launch reads no lock for it; another account's lock stays.
     @Test func completingTheServerLogoutRemovesOnlyThatAccountsLock() async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "locks"))
         let signals = RecordedSignals()
         let app = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: signals)
@@ -63,12 +59,10 @@ struct AccountLockTests {
         let sequence = try await Self.walkToServerLogout(key, app: app, agent: agent)
         let logouts = try await PendingServerLogouts.open(paths, profile: .host)
 
-        // Act
         let completion = try await logouts.complete(key, expected: sequence)
         let relaunched = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: signals)
         let stored = try await relaunched.locks()
 
-        // Assert
         #expect(completion == .removed)
         #expect(stored == [other: lock])
     }
@@ -76,7 +70,6 @@ struct AccountLockTests {
     /// Clearing a stored lock removes it and posts `accountsChanged` once, so another process's session state reads
     /// again; clearing when none is stored posts nothing, and a lock stored again replaces the reason.
     @Test func clearingALockRemovesItAndPostsOnlyWhenOneWasStored() async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "locks"))
         let signals = RecordedSignals()
         let app = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: signals)
@@ -84,7 +77,6 @@ struct AccountLockTests {
         try await Self.register(key, in: app)
         let before = signals.posted.count
 
-        // Act
         try await app.clearLock(of: key)
         let afterEmptyClear = signals.posted.count
         try await app.storeLock(AccountLock(reason: UserText("first")), for: key)
@@ -93,7 +85,6 @@ struct AccountLockTests {
         try await app.clearLock(of: key)
         let cleared = try await app.lock(of: key)
 
-        // Assert
         #expect(afterEmptyClear == before)
         #expect(replaced == .locked(AccountLock(reason: nil)))
         #expect(cleared == .unlocked)

@@ -28,14 +28,12 @@ struct KeyCancellationReportTests {
     static let rooms = ProcessInfo.processInfo.environment["FABRIC_KEY_CANCEL_ROOMS"].flatMap(Int.init) ?? 1
 
     @Test func lateKeysForSixtySentRequestsAreCancelledAtABoundedPace() async throws {
-        // Arrange
         let instance = try await SynapseInstance.start()
         let server = try CapabilityServer.open(test: #function, file: #fileID, on: instance)
         let report = ProcessInfo.processInfo.environment["FABRIC_REPORT_DIR"].map {
             URL(filePath: $0, directoryHint: .isDirectory).appending(path: "key-cancellations.json")
         }
 
-        // Act
         let outcome: Result<Void, any Error>
         do {
             try await record(instance: instance, server: server, into: report)
@@ -45,7 +43,6 @@ struct KeyCancellationReportTests {
         }
         await instance.stop()
 
-        // Assert
         try outcome.get()
     }
 

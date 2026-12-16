@@ -18,7 +18,6 @@ struct NewTagSheetTests {
     /// The sheet opens with its field; spaces and Return keep it and add nothing; " work " adds the account's bare
     /// `work`; "Reading" adds `u.Reading`; each Add closes the sheet.
     @Test func newTagAddsTheExistingTagOrAUserTag() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2) { scene, account in
             try await scene.tag(try RoomId("!room0:fabric.test"), ["work"], in: account.key)
         }
@@ -29,7 +28,6 @@ struct NewTagSheetTests {
         }
         let plain = try #require(list.rows.first { $0.id == .room(open.rooms[1], .rooms) })
 
-        // Act
         let empty = try await Self.answer("   ", for: plain, in: open)
         let keptOpen = open.window.form != nil
         open.window.closeForm()
@@ -40,7 +38,6 @@ struct NewTagSheetTests {
         let both = try await RoomActionsCompositionTests.waitForTagEdits(2, open, open.rooms[1])
         await open.close()
 
-        // Assert
         #expect(empty && existing && fresh, "the New Tag sheet with its Name field opened each time")
         #expect(keptOpen)
         #expect(first == [.roomTags(open.rooms[1], .add(.unknown("work"), nil))])

@@ -25,17 +25,14 @@ struct InvitedEncryptedCapabilityTests {
     /// The room is encrypted from its creation, so the invitation's stripped state shows it.
     @Test(arguments: HomeserverKind.allCases) func anInvitationThatShowsEncryptionIsAnsweredOnlyEncrypted(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await scenario.server.createRoom(as: bob.account, CapabilityRoomSetup(name: "Plans", invite: [alice.userID], encrypted: true))
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
 
-            // Act
             let stored = try await Self.acceptAndAnswer(room, as: alice, app: app, scenario: scenario, reader: bob.account)
 
-            // Assert
             Self.check(stored)
         }
     }
@@ -44,7 +41,6 @@ struct InvitedEncryptedCapabilityTests {
     /// before she accepts. The app must learn the room's encryption before her first message, never guess clear.
     @Test(arguments: HomeserverKind.allCases) func aRoomThatTurnsEncryptedAfterTheInvitationIsAnsweredOnlyEncrypted(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await scenario.server.createRoom(as: bob.account, CapabilityRoomSetup(name: "Plans", invite: [alice.userID]))
@@ -53,10 +49,8 @@ struct InvitedEncryptedCapabilityTests {
             _ = try await app.openInvite(room)
             try await bob.setState("m.room.encryption", content: ["algorithm": "m.megolm.v1.aes-sha2"], in: room)
 
-            // Act
             let stored = try await Self.acceptAndAnswer(room, as: alice, app: app, scenario: scenario, reader: bob.account)
 
-            // Assert
             Self.check(stored)
         }
     }

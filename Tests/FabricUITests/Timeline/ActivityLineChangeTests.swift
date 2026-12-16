@@ -101,7 +101,6 @@ struct ActivityLineChangeTests {
     /// update, the joins leave and come back, and nothing else on screen is drawn again or moves under the row read.
     /// The room's rules are read before the change, so their late read is not part of what the change does.
     @Test func hidingAndShowingJoinsKeepsTheRowReadStill() async throws {
-        // Arrange
         let store = try await Self.store()
         let window = TimelineWindow(store: store)
         let model = window.model(of: Self.room)
@@ -119,7 +118,6 @@ struct ActivityLineChangeTests {
         })
         let joinsShown = window.timeline.displayed.filter { if case .stateChange = $0.content { true } else { false } }.count
 
-        // Act
         let hiding = await Self.change(to: ActivityLineVisibility(hidden: [.joinsAndLeaves]), model: model, window: window, reading: reading)
         let joinsHidden = window.timeline.displayed.filter { if case .stateChange = $0.content { true } else { false } }.count
         let settledHidden = await window.settle(model)
@@ -129,7 +127,6 @@ struct ActivityLineChangeTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(joinsShown > 2)
         #expect(joinsHidden == 0)
         #expect(joinsBack == joinsShown)

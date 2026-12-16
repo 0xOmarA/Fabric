@@ -11,26 +11,20 @@ import Testing
 struct CatalogTests {
     /// The production catalog builds (its index is generated from the tool files).
     @Test func productionCatalogBuilds() throws {
-        // Arrange
         let catalog = try AccessCatalog.production()
 
-        // Act
         let names = catalog.descriptors.map(\.name)
 
-        // Assert
         #expect(Set(names).count == names.count)
         #expect(names.allSatisfy { $0.isValid })
     }
 
     /// A tool with no arguments lists the empty object schema of 5.2.
     @Test func toolWithNoArgumentsHasTheEmptyObjectSchema() throws {
-        // Arrange
         let catalog = try AccessCatalog { NoArguments.self }
 
-        // Act
         let schema = catalog.descriptors.first?.inputSchema
 
-        // Assert
         #expect(schema == ["type": "object", "additionalProperties": false])
     }
 
@@ -38,16 +32,13 @@ struct CatalogTests {
     /// Read Only refuses, a raise into a class that needs a Fabric step, a choice gate missing a case, a domain code
     /// equal to a common code, and two tools with one name.
     @Test func brokenDeclarationsAreRefused() throws {
-        // Arrange
         let entries: [[AccessCatalogEntry]] = [
             [.tool(BadName.self)], [.tool(ModeratingQuery.self)], [.tool(RaiseIntoModeration.self)], [.tool(PartialChoice.self)],
             [.tool(ReusedCode.self)], [.tool(NoArguments.self), .tool(NoArguments.self)],
         ]
 
-        // Act
         let failures = entries.map(Self.failure(building:))
 
-        // Assert
         #expect(
             failures == [
                 .invalidName("Bad-Name"), .classRefusedAtScope("moderating_query", .moderation),
@@ -60,13 +51,10 @@ struct CatalogTests {
     /// account field is refused: with two accounts it would resolve none, and one account's room or power levels would
     /// decide for the other.
     @Test func roomGatesAndRaisesNeedAnAccountField() throws {
-        // Arrange
         let entries: [[AccessCatalogEntry]] = [[.tool(RoomGateWithoutAccount.self)], [.tool(RaiseWithoutAccount.self)], [.tool(GatedRoomRead.self)]]
 
-        // Act
         let failures = entries.map(Self.failure(building:))
 
-        // Assert
         #expect(failures == [.accountFieldMissing("room_gate_without_account"), .accountFieldMissing("raise_without_account"), nil])
     }
 
@@ -83,17 +71,14 @@ struct CatalogTests {
     /// The classes the catalog offers at a scope are the classes of its tools the scope admits, a raising rule's
     /// class included: Read Only offers `read`, Read and Send also `converse`.
     @Test func offeredClassesCountRaisingRules() throws {
-        // Arrange
         let catalog = try AccessCatalog {
             GatedRoomRead.self
             NoArguments.self
         }
 
-        // Act
         let readOnly = catalog.offeredClasses(at: .read)
         let readAndSend = catalog.offeredClasses(at: .readAndSend)
 
-        // Assert
         #expect(readOnly == [.read])
         #expect(readAndSend == [.read, .converse])
     }

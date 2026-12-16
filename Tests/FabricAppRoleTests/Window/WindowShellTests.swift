@@ -23,7 +23,6 @@ struct WindowShellTests {
     /// as the newest-activity choice did: that clears the conversation's unread while the server still counts it and
     /// can tell others it was read.
     @Test func aLaunchWithUnreadConversationsOpensNoneAndSendsNoReceipt() async throws {
-        // Arrange
         let older = try RoomId("!room0:fabric.test")
         let newest = try RoomId("!room1:fabric.test")
         let unread = [
@@ -31,7 +30,6 @@ struct WindowShellTests {
             SceneMessage.text("$newest-unread:fabric.test", in: newest, body: "A newer conversation", at: 1_700_000_300_000),
         ]
 
-        // Act
         let open = try await OpenWindow.launch(rooms: 2, messages: 1, extra: unread)
         await open.scene.settle {
             let items = open.session.listModel.content.items
@@ -46,7 +44,6 @@ struct WindowShellTests {
         let receipts = open.scene.transport.paths.filter { $0.contains("/receipt/") || $0.contains("/read_markers") }
         await open.close()
 
-        // Assert
         #expect(shown == nil)
         #expect(badges[older].map { $0 != .none && $0 != .notCounted } == true, "\(badges)")
         #expect(badges[newest].map { $0 != .none && $0 != .notCounted } == true, "\(badges)")
@@ -56,15 +53,12 @@ struct WindowShellTests {
     /// The window has 3.3.1's chrome: full-size content through the titlebar and a hidden title, the compact
     /// unified toolbar with no separator, the 470 x 480 minimum (the rail, which holds the spaces, and the conversation card), and "Fabric" as the title with no conversation shown.
     @Test func mainWindowChromeIsCompact() throws {
-        // Arrange
         let scene = try AppScene()
         let controller = MainWindowController(parts: scene.parts)
         let window = try #require(controller.window)
 
-        // Act
         controller.present()
 
-        // Assert
         #expect(window.styleMask.contains(.fullSizeContentView))
         #expect(!window.titlebarAppearsTransparent)
         #expect(window.titleVisibility == .hidden)
@@ -76,16 +70,13 @@ struct WindowShellTests {
 
     /// The AppKit toolbar hosts the whole band as one item. ToolbarBandTests covers its controls and their order.
     @Test func toolbarHostsTheSingleBand() throws {
-        // Arrange
         let scene = try AppScene()
         let controller = MainWindowController(parts: scene.parts)
         let toolbar = try #require(controller.window?.toolbar)
 
-        // Act
         controller.present()
         let identifiers = toolbar.items.map(\.itemIdentifier)
 
-        // Assert
         #expect(identifiers == [MainToolbar.bandItem])
         #expect(toolbar.centeredItemIdentifiers.isEmpty)
         let band = controller.toolbar.band
@@ -97,7 +88,6 @@ struct WindowShellTests {
     }
 
     @Test func fullScreenPlacesTheLiveToolbarOverTheFieldAndRestoresItOnExit() throws {
-        // Arrange
         let scene = try AppScene()
         let controller = MainWindowController(parts: scene.parts)
         let window = try #require(controller.window)
@@ -107,12 +97,10 @@ struct WindowShellTests {
         window.layoutIfNeeded()
         try #require(window.toolbar === toolbar.toolbar)
 
-        // Act
         NotificationCenter.default.post(name: NSWindow.didEnterFullScreenNotification, object: window)
         window.setContentSize(NSSize(width: 1500, height: 900))
         window.layoutIfNeeded()
 
-        // Assert
         #expect(controller.shell.isFullScreen)
         #expect(window.toolbar == nil)
         #expect(toolbar.band.isDescendant(of: field))
@@ -144,18 +132,15 @@ struct WindowShellTests {
     /// and the right card (collapsed; at least 320 pt plus the trailing gutter), every one
     /// without a titlebar separator. The item's minimum includes the gutter. No glass wraps the list pane.
     @Test func splitItemsAreListConversationRightCard() throws {
-        // Arrange
         let scene = try AppScene()
         let controller = MainWindowController(parts: scene.parts)
         let window = try #require(controller.window)
 
-        // Act
         controller.present()
         window.layoutIfNeeded()
         let split = controller.split
         let field = try #require(window.contentView as? FieldView)
 
-        // Assert
         let shellViews: [NSView] = [controller.shell.rail, split.view, controller.shell.sidebarDivider]
         #expect(field.subviews.map(ObjectIdentifier.init) == shellViews.map(ObjectIdentifier.init))
         #expect(split.splitViewItems.map(\.behavior) == [.default, .default, .default])
@@ -181,11 +166,9 @@ struct WindowShellTests {
     /// trailing edge; with the right card open the two cards meet, and the right card stops 4 pt before the edge. Only
     /// the container's outer corners are round, including the bottom trailing corner.
     @Test func cardsJoinTheListPaneInSlacksContainer() throws {
-        // Arrange
         let (scene, controller, window) = try AppScene.showingShell()
         defer { withExtendedLifetime(scene) {} }
 
-        // Act
         let rail = controller.shell.rail.frame
         let splitFrame = controller.split.view.frame
         let list = controller.split.listItem.viewController.view.convert(controller.split.listItem.viewController.view.bounds, to: nil)
@@ -198,7 +181,6 @@ struct WindowShellTests {
         let openRadii = controller.shell.conversationCard.card.appliedRadii
         let rightRadii = controller.shell.rightCard.card.appliedRadii
 
-        // Assert
         #expect(rail == CGRect(x: 0, y: 40, width: 70, height: 860))
         #expect(splitFrame == CGRect(x: 70, y: 40, width: 1370, height: 856))
         #expect(abs(closedCard.minX - list.maxX) < 0.5)
@@ -217,17 +199,14 @@ struct WindowShellTests {
     /// The split measures its proportional default on the actual card. The trailing gutter is outside that width.
     @Test(arguments: [(CGFloat(1440), CGFloat(900), CGFloat(415), CGFloat(4)), (1399, 820, 402, 4), (1302, 800, 373, 4), (1280, 800, 366, 4), (979, 720, 320, 0)])
     func rightCardOpensAtItsDefaultWidth(width: CGFloat, height: CGFloat, expected: CGFloat, gutter: CGFloat) throws {
-        // Arrange
         let (scene, controller, window) = try AppScene.showingShell(width: width, height: height)
         defer { withExtendedLifetime(scene) {} }
 
-        // Act
         controller.split.showRightCard(true)
         window.layoutIfNeeded()
         let card = controller.shell.rightCard.card.convert(controller.shell.rightCard.card.bounds, to: nil)
         let stacked = controller.split.rightCardStacked
 
-        // Assert
         #expect(!stacked)
         #expect(abs(card.width - expected) < 0.5, "the right card is \(card.width) pt wide at \(width) x \(height)")
         #expect(abs(width - card.maxX - gutter) < 0.5, "\(card) in a window \(width) wide")
@@ -236,13 +215,11 @@ struct WindowShellTests {
     /// Below 980 pt the shell goes edge to edge: no bottom gutter, the conversation card meets the list pane and the
     /// trailing edge, and the list pane takes the edge-to-edge corners; at 980 pt it floats.
     @Test func shellGoesEdgeToEdgeBelowTheThreshold() throws {
-        // Arrange
         let scene = try AppScene()
         let controller = MainWindowController(parts: scene.parts)
         let window = try #require(controller.window)
         controller.present()
 
-        // Act
         window.setContentSize(NSSize(width: 979, height: 720))
         window.layoutIfNeeded()
         let narrowLayout = controller.shell.layout
@@ -254,7 +231,6 @@ struct WindowShellTests {
         window.layoutIfNeeded()
         let wideLayout = controller.shell.layout
 
-        // Assert
         #expect(narrowLayout == .edgeToEdge)
         #expect(narrowSplit.height == narrowField.height - 40, "\(narrowSplit) in \(narrowField)")
         #expect(narrowCorners == .edgeToEdge)
@@ -267,7 +243,6 @@ struct WindowShellTests {
     /// with no line (3.3.3's `dividersAreInvisibleAndDraggable`, its render half). The split view draws no divider of
     /// its own, and the system's sidebar glass around the list pane would otherwise draw a 1 pt edge there.
     @Test func dividersDrawNothing() throws {
-        // Arrange
         let (scene, controller, window) = try AppScene.showingShell()
         defer { withExtendedLifetime(scene) {} }
         controller.split.showRightCard(true)
@@ -276,7 +251,6 @@ struct WindowShellTests {
         let divider = try #require(splitView.arrangedSubviews.first).frame.maxX
         window.appearance = NSAppearance(named: .aqua)
 
-        // Act
         let rep = try #require(splitView.bitmapImageRepForCachingDisplay(in: splitView.bounds))
         splitView.cacheDisplay(in: splitView.bounds, to: rep)
         let scale = CGFloat(rep.pixelsWide) / splitView.bounds.width
@@ -284,7 +258,6 @@ struct WindowShellTests {
         let first = try #require(rep.colorAt(x: Int((divider + 0.25) * scale), y: row))
         let inside = try #require(rep.colorAt(x: Int((divider + 10) * scale), y: row))
 
-        // Assert
         #expect(splitView.dividerThickness == 0)
         #expect(first == inside, "\(first) against \(inside)")
         #expect(first.alphaComponent == 1)
@@ -294,7 +267,6 @@ struct WindowShellTests {
     /// the conversation's place with a back button, as Slack's full-pane thread does; closing it brings the conversation
     /// back. A wide window keeps the card beside the conversation with its close button.
     @Test func aNarrowWindowStacksTheThreadBesideTheList() throws {
-        // Arrange
         let scene = try AppScene()
         let controller = MainWindowController(parts: scene.parts)
         let window = try #require(controller.window)
@@ -302,7 +274,6 @@ struct WindowShellTests {
         let split = controller.split
         let header = controller.threadCard.header
 
-        // Act
         window.setContentSize(NSSize(width: 865, height: 800))
         window.layoutIfNeeded()
         split.showRightCard(true)
@@ -317,7 +288,6 @@ struct WindowShellTests {
         let besideWhenWide = !split.rightCardStacked && !header.stacked && !header.close.isHidden
         split.showRightCard(false)
 
-        // Assert
         #expect(listKept)
         #expect(stacked)
         #expect(headerStacked)
@@ -328,18 +298,15 @@ struct WindowShellTests {
     /// The rail stays where it is when the list pane collapses, and the conversation card then starts right after it,
     /// taking the container's leading corners.
     @Test func railStaysWhenListPaneCollapses() throws {
-        // Arrange
         let (scene, controller, window) = try AppScene.showingShell()
         defer { withExtendedLifetime(scene) {} }
         let railBefore = controller.shell.rail.frame
 
-        // Act
         controller.split.toggleListPane()
         window.layoutIfNeeded()
         controller.split.view.layoutSubtreeIfNeeded()
         let card = controller.shell.conversationCard.card.convert(controller.shell.conversationCard.card.bounds, to: nil)
 
-        // Assert
         #expect(controller.shell.rail.frame == railBefore)
         #expect(controller.shell.field.subviews.contains { $0 === controller.shell.rail })
         #expect(abs(card.minX - 70) < 0.5)
@@ -349,7 +316,6 @@ struct WindowShellTests {
     /// A store error at the minimum size draws one heading, one reason and its prescribed action.
     @Test(arguments: [false, true])
     func storePageDrawsItsReasonOnce(newerVersion: Bool) throws {
-        // Arrange
         let scene = try AppScene()
         let controller = MainWindowController(parts: scene.parts)
         let window = try #require(controller.window)
@@ -358,7 +324,6 @@ struct WindowShellTests {
         window.setContentSize(NSSize(width: 760, height: 480))
         var quits = 0
 
-        // Act
         if newerVersion {
             controller.showNewerVersionPage { quits += 1 }
         } else {
@@ -375,7 +340,6 @@ struct WindowShellTests {
         if newerVersion { page.primary?.performClick(nil) }
         controller.showStatus(AppCopy.noRoomSelected)
 
-        // Assert
         #expect(visibleReason == 1 && visibleHeading == 1 && outsidePage == 0)
         #expect(action == (newerVersion ? AppCopy.quit : AppCopy.openStorageSettings))
         #expect(quits == (newerVersion ? 1 : 0))
@@ -386,7 +350,6 @@ struct WindowShellTests {
     /// display options' contrast increased, its sentence takes `metaText`'s high-contrast dark value, not the standard
     /// dark one, as every other surface of the shell does.
     @Test func storePageFollowsIncreaseContrast() throws {
-        // Arrange
         let scene = try AppScene()
         var parts = scene.parts
         parts.displayOptions = .fixed(DisplayOptions(contrast: .increased))
@@ -395,7 +358,6 @@ struct WindowShellTests {
         window.appearance = NSAppearance(named: .darkAqua)
         controller.present()
 
-        // Act
         controller.showStoreUnavailable(AppCopy.storeUnavailable)
         let page = try #require(controller.storePage)
         let label = try AttributedString(try #require(page.sentenceLabels.first).attributedStringValue, including: \.appKit)
@@ -405,7 +367,6 @@ struct WindowShellTests {
             sentence = colour?.usingColorSpace(.sRGB).map { SRGBValue(red: $0.redComponent, green: $0.greenComponent, blue: $0.blueComponent).hex }
         }
 
-        // Assert
         #expect(FabricColor.resolved(.metaText, in: .highContrastDark) != FabricColor.resolved(.metaText, in: .dark))
         #expect(sentence == FabricColor.resolved(.metaText, in: .highContrastDark).hex)
     }
@@ -415,7 +376,6 @@ struct WindowShellTests {
     /// high-contrast `primaryGreen`; the window turning light gives the high-contrast light value; Increase Contrast
     /// turned off again gives the standard light values. The page is the one shown first throughout.
     @Test func storePageFollowsAppearanceAndContrastWhileUp() throws {
-        // Arrange
         let scene = try AppScene()
         var parts = scene.parts
         let options = DisplayOptionsSource.fixed(DisplayOptions(contrast: .standard))
@@ -438,7 +398,6 @@ struct WindowShellTests {
         }
         let standardDark = try drawn()
 
-        // Act
         options.set(DisplayOptions(contrast: .increased))
         let increasedDark = try drawn()
         window.appearance = NSAppearance(named: .aqua)
@@ -447,7 +406,6 @@ struct WindowShellTests {
         let standardLight = try drawn()
         let same = controller.storePage === page
 
-        // Assert
         #expect(FabricColor.resolved(.primaryGreen, in: .highContrastDark) != FabricColor.resolved(.primaryGreen, in: .dark))
         #expect(standardDark.sentence == FabricColor.resolved(.metaText, in: .dark).hex)
         #expect(standardDark.bezel == FabricColor.resolved(.primaryGreen, in: .dark).hex)
@@ -463,13 +421,11 @@ struct WindowShellTests {
     /// The toolbar follows window resizing and stays in place when the sidebar opens and closes; a wider window widens the
     /// list pane, as Slack's sidebar takes its share of the window, and the search still starts where the conversation does.
     @Test func globalToolbarStaysInPlaceWhenTogglingTheSidebar() throws {
-        // Arrange
         let (scene, controller, window) = try AppScene.showingShell(width: 1300)
         defer { withExtendedLifetime(scene) {} }
         let band = controller.toolbar.band
         let open = (leading: band.contentLeading, width: band.windowWidth)
 
-        // Act
         controller.perform(.toggleSidebar)
         window.layoutIfNeeded()
         controller.split.view.layoutSubtreeIfNeeded()
@@ -487,7 +443,6 @@ struct WindowShellTests {
         band.help.performClick(nil)
         let helpOpened = controller.statistics.helpOpened
 
-        // Assert
         #expect(open.leading > 70)
         #expect(open.width == 1300)
         #expect(ToolbarBandView.searchLeading(contentLeading: open.leading) == open.leading)
@@ -511,7 +466,6 @@ struct WindowShellTests {
     /// the card starts at the rail. Toolbar items do not lay out offscreen (3.3.2), so a band of the window's width,
     /// right to left, places what the window's band heard.
     @Test func rightToLeftMirrorsTheShell() throws {
-        // Arrange
         let scene = try AppScene()
         let controller = MainWindowController(parts: scene.parts)
         let window = try #require(controller.window)
@@ -527,7 +481,6 @@ struct WindowShellTests {
             view.convert(view.bounds, to: nil)
         }
 
-        // Act
         let rail = shell.rail.frame
         let splitFrame = controller.split.view.frame
         let list = inWindow(controller.split.listItem.viewController.view)
@@ -553,7 +506,6 @@ struct WindowShellTests {
         controller.split.view.layoutSubtreeIfNeeded()
         let collapsedCard = inWindow(shell.conversationCard.card)
 
-        // Assert
         let listWidth = MainSplitViewController.listWidth(forWindowWidth: 1440)
         #expect(rail == CGRect(x: 1370, y: 40, width: 70, height: 860))
         #expect(splitFrame == CGRect(x: 0, y: 40, width: 1370, height: 856))
@@ -588,13 +540,11 @@ struct WindowShellTests {
     /// pt tall while a conversation shows (Slack's two rows); the composer at the bottom; the overlay from the header's
     /// foot down.
     @Test func contentPaneSlotsHostRegisteredViews() throws {
-        // Arrange
         let (scene, controller, window) = try AppScene.showingShell()
         defer { withExtendedLifetime(scene) {} }
         let composer = Self.slot(height: 40)
         let overlay = Self.slot()
 
-        // Act
         controller.slots.fill(.composer, with: composer)
         controller.slots.fill(.overlay, with: overlay)
         controller.conversationCard.showsHeader = true
@@ -604,7 +554,6 @@ struct WindowShellTests {
         let header = try #require(controller.slots.controller(in: .header)).view.frame
         controller.slots.clear(.overlay)
 
-        // Assert
         #expect(header == CGRect(x: 0, y: 0, width: card.width, height: 87))
         #expect(composer.view.frame == CGRect(x: 0, y: card.height - 40, width: card.width, height: 40))
         #expect(overlay.view.frame.minY == 87)
@@ -615,7 +564,6 @@ struct WindowShellTests {
     /// The side pane starts below the spanning conversation header. A supplied header replaces the default
     /// header in place. Measure both slots while mounted, before closing relays the available space to the conversation.
     @Test func sideCardSlotsHostRegisteredViews() throws {
-        // Arrange
         let (scene, controller, window) = try AppScene.showingShell()
         defer { withExtendedLifetime(scene) {} }
         controller.conversationCard.showsHeader = true
@@ -623,7 +571,6 @@ struct WindowShellTests {
         let header = Self.slot()
         let composer = Self.slot(height: 40)
 
-        // Act
         side.header.show(title: "Threads")
         controller.split.showRightCard(true)
         window.layoutIfNeeded()
@@ -642,7 +589,6 @@ struct WindowShellTests {
         let bodyFrame = side.body.view.frame
         side.header.close.performClick(nil)
 
-        // Assert
         #expect(ownHeader.height == 51)
         #expect(abs(ownHeader.maxY - conversationBottom) < 0.5)
         #expect(side.header.title == "Threads")
@@ -657,19 +603,16 @@ struct WindowShellTests {
     /// Escape with focus inside the right card closes it: the cancel command sent from the card's body travels up
     /// the responder chain to the card; sent from the conversation card, it leaves the right card open.
     @Test func escapeClosesTheRightCardFromInsideIt() throws {
-        // Arrange
         let (scene, controller, window) = try AppScene.showingShell()
         defer { withExtendedLifetime(scene) {} }
         controller.split.showRightCard(true)
         window.layoutIfNeeded()
         let cancel = #selector(NSResponder.cancelOperation(_:))
 
-        // Act
         _ = controller.conversationCard.view.tryToPerform(cancel, with: nil)
         let openAfterConversationEscape = controller.split.isRightCardShown
         let handled = controller.sideCard.body.view.tryToPerform(cancel, with: nil)
 
-        // Assert
         #expect(openAfterConversationEscape)
         #expect(handled)
         #expect(controller.split.isRightCardShown == false)

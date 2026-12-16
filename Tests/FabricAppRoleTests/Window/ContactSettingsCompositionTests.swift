@@ -23,7 +23,6 @@ struct ContactSettingsCompositionTests {
     /// On an OAuth server, adding and removing an address open the account page's `org.matrix.profile` link, and no
     /// `/account/3pid` request is sent.
     @Test func oauthAccountContactsOpenTheAccountPage() async throws {
-        // Arrange
         let open = try await AccountSecurityCompositionTests.launch(.oauth(AccountSecurityCompositionTests.metadata(actions: ["org.matrix.profile"])))
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -31,12 +30,10 @@ struct ContactSettingsCompositionTests {
         let opened = OpenedPages()
         settings.openPage = { opened.record($0) }
 
-        // Act
         let added = await open.scene.settled { await settings.contacts.add(.email("ada@example.org")) }
         let writes = transport.paths(.post, prefix: "/_matrix/client/v3/account/3pid")
         await open.close()
 
-        // Assert
         let link = try #require(URL(string: "https://offline.invalid/manage?action=org.matrix.profile"))
         #expect(added == .openedAccountPage(link))
         #expect(opened.pages == [link])
@@ -46,20 +43,17 @@ struct ContactSettingsCompositionTests {
     /// `m.3pid_changes` disabled on a legacy server: adding is refused with the capability, "Let people find me" is not
     /// offered, and no `/account/3pid` request is sent.
     @Test func threePidChangesDisabledRefusesContactChangesWithoutRequests() async throws {
-        // Arrange
         let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: #"{"m.3pid_changes":{"enabled":false}}"#))
         await open.waitUntilOwned()
         let transport = open.scene.transport
         let contacts = open.session.settings.contacts
 
-        // Act
         let number = try PhoneNumber(country: "GB", number: "07700900123")
         let added = await open.scene.settled { await contacts.add(.phone(number)) }
         let findMe = contacts.findMe
         let writes = transport.paths(.post, prefix: "/_matrix/client/v3/account/3pid")
         await open.close()
 
-        // Assert
         #expect(added == .notPermittedByServer(.capability(.threePidChanges)))
         #expect(findMe == .notOffered(.capability(.threePidChanges)))
         #expect(writes.isEmpty)
@@ -68,7 +62,6 @@ struct ContactSettingsCompositionTests {
     /// A phone number whose token answer names a `submit_url`: the code page is asked for, the typed code goes there
     /// byte for byte, the validated number is added through the owner and listed afterwards.
     @Test func addingAPhoneNumberAsksForTheCodeAndSubmitsItToSubmitURL() async throws {
-        // Arrange
         let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"))
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -83,7 +76,6 @@ struct ContactSettingsCompositionTests {
             onceStarted: .post, "/_matrix/client/v3/account/3pid/add")
         let contacts = open.session.settings.contacts
 
-        // Act
         let number = try PhoneNumber(country: "GB", number: "07700900123")
         let started = await open.scene.settled { await contacts.add(.phone(number)) }
         guard case .enterCode(let pending) = started else {
@@ -100,7 +92,6 @@ struct ContactSettingsCompositionTests {
         let adds = try transport.requests(.post, "/_matrix/client/v3/account/3pid/add").map { try JSONDocument.parse($0.body).root.decode(String.self, at: "sid") }
         await open.close()
 
-        // Assert
         #expect(submitted == .submitted(.validated))
         #expect(codes == [" 12 34 "])
         #expect(finished == .done(unbind: nil))
@@ -118,7 +109,6 @@ struct ContactSettingsCompositionTests {
     /// try-again line.
     @Test(arguments: [false, true])
     func aCodeThatCannotBeCheckedSaysWhy(limited: Bool) async throws {
-        // Arrange
         let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"))
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -143,14 +133,12 @@ struct ContactSettingsCompositionTests {
             return
         }
 
-        // Act
         form.perform(.submitContactCode("1234"))
         await open.scene.settle { if case .enterCode(_, _, .some) = form.contactSheet { true } else { false } }
         let after = form.contactSheet
         let sends = transport.count(.post, code)
         await open.close()
 
-        // Assert
         let server = open.account.userId.server.rawValue
         let sentence = limited ? AccountFormCopy.codeAttemptsLimited(server) : AccountFormCopy.codeAddressUntrusted(server)
         #expect(after == .enterCode(.phone, address: address, problem: sentence))
@@ -160,7 +148,6 @@ struct ContactSettingsCompositionTests {
     /// A refused final save stays on the confirmed code. A cancelled authentication retries only the add.
     @Test(arguments: [false, true])
     func finalAddPreservesTheCodeRouteAndOnlyRetriesTheAdd(cancelAuthentication: Bool) async throws {
-        // Arrange
         let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"))
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -193,7 +180,6 @@ struct ContactSettingsCompositionTests {
             return
         }
 
-        // Act
         form.perform(.submitContactCode("1234"))
         let checking = form.contactSheet
         if cancelAuthentication {
@@ -212,7 +198,6 @@ struct ContactSettingsCompositionTests {
         let receipts = try transport.requests(.post, add).map { try JSONDocument.parse($0.body).root.decode(String.self, at: "sid") }
         await open.close()
 
-        // Assert
         let sentence = cancelAuthentication ? AccountFormCopy.addingAddressCancelled : AccountFormCopy.addressDenied(open.account.userId.server.rawValue)
         #expect(checking == .verifying(.phone, address: address))
         #expect(held == .verifiedCode(.phone, address: address, problem: sentence, canRetry: cancelAuthentication))
@@ -225,7 +210,6 @@ struct ContactSettingsCompositionTests {
     /// `send_attempt`, finishing before the server validated it is `notValidatedYet` and keeps the session, and the next
     /// try adds it.
     @Test func addingAnEmailWithoutSubmitURLWaitsForTheLink() async throws {
-        // Arrange
         let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"))
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -235,7 +219,6 @@ struct ContactSettingsCompositionTests {
         transport.answer(.get, "/_matrix/client/v3/account/3pid", status: 200, body: #"{"threepids":[]}"#)
         let contacts = open.session.settings.contacts
 
-        // Act
         let started = await open.scene.settled { await contacts.add(.email("ada@example.org")) }
         guard case .followTheLink(let pending) = started else {
             Issue.record("the link page was not asked for: \(started)")
@@ -249,7 +232,6 @@ struct ContactSettingsCompositionTests {
         let adds = transport.count(.post, "/_matrix/client/v3/account/3pid/add")
         await open.close()
 
-        // Assert
         guard case .followTheLink(let again) = resent else {
             Issue.record("the resend did not keep the link page: \(resent)")
             return
@@ -265,7 +247,6 @@ struct ContactSettingsCompositionTests {
     /// Removing an address sends `delete3pidFromAccount` without `id_server` while no identity server is chosen, and the
     /// answer's `no-support` unbind result reaches the outcome.
     @Test func removingAnAddressReportsTheIdentityServersUnbind() async throws {
-        // Arrange
         let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"))
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -281,12 +262,10 @@ struct ContactSettingsCompositionTests {
             return
         }
 
-        // Act
         let removed = await open.scene.settled { await contacts.remove(address) }
         let bodies = try transport.requests(.post, "/_matrix/client/v3/account/3pid/delete").map { try JSONDocument.parse($0.body).root }
         await open.close()
 
-        // Assert
         #expect(removed == .done(unbind: .noSupport))
         #expect(bodies.count == 1)
         #expect(try bodies.first?.decode(String.self, at: "address") == "ada@example.org")
@@ -301,7 +280,6 @@ struct ContactSettingsCompositionTests {
     /// Weaker oracle: tuwunel refuses every change of an account's addresses (`m.3pid_changes` off), so the scripted
     /// homeserver answers here and the oracle is the request the window's button sent, not a server's list.
     @Test func removeButtonOfAListedAddressAsksThenRemovesIt() async throws {
-        // Arrange
         let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"))
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -319,7 +297,6 @@ struct ContactSettingsCompositionTests {
         let offered = form.facts.removesContacts
         open.scene.prompts.confirmation = .confirmed
 
-        // Act
         form.perform(.removeContact("ada@example.org"))
         await open.scene.settle { form.facts.failure(of: .contacts) != nil }
         let bodies = try transport.requests(.post, "/_matrix/client/v3/account/3pid/delete").map { try JSONDocument.parse($0.body).root }
@@ -327,7 +304,6 @@ struct ContactSettingsCompositionTests {
         let line = form.facts.failure(of: .contacts)?.sentence
         await open.close()
 
-        // Assert
         #expect(offered)
         #expect(asked == [L10n.contactRemoveQuestion(address: "ada@example.org")])
         #expect(bodies.count == 1)
@@ -337,7 +313,6 @@ struct ContactSettingsCompositionTests {
 
     /// Without `m.3pid_changes` the listed addresses have no remove button.
     @Test func addressesHaveNoRemoveButtonWhereTheServerForbidsChanges() async throws {
-        // Arrange
         let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: #"{"m.3pid_changes":{"enabled":false}}"#))
         await open.waitUntilOwned()
         open.scene.transport.answer(
@@ -346,7 +321,6 @@ struct ContactSettingsCompositionTests {
         let key = open.account.key
         let pane = SettingsPane.account(key, tab: .accountInformation)
 
-        // Act
         open.window.openSettings(pane)
         let panes = try #require(open.window.settings?.panes)
         _ = panes.content(for: pane)
@@ -355,7 +329,6 @@ struct ContactSettingsCompositionTests {
         let facts = form.facts
         await open.close()
 
-        // Assert
         #expect(facts.contacts == .listed(["ada@example.org"], kinds: ["ada@example.org": .email]))
         #expect(!facts.removesContacts)
     }
@@ -364,7 +337,6 @@ struct ContactSettingsCompositionTests {
     /// when turned off, for a full account and a guest alike, and a setting built afterwards reads the stored `offline`.
     @Test(arguments: [TokenAccess.member, TokenAccess.guest])
     func presenceTurnedOffIsStoredAndReadBack(_ access: TokenAccess) async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, access: access)
         await open.waitUntilOwned()
         let surface = open.session.surface
@@ -372,7 +344,6 @@ struct ContactSettingsCompositionTests {
         await open.scene.settle { presence.showOnline != .notRead }
         let before = presence.showOnline
 
-        // Act
         let recorded = await open.scene.settled { await presence.setShowOnline(false) }
         let readers = surface.readers
         let stored = await open.scene.committed(feed: surface.feed) { () async -> OwnPresence? in
@@ -385,7 +356,6 @@ struct ContactSettingsCompositionTests {
         let shown = reread.showOnline
         await open.close()
 
-        // Assert
         #expect(before == .shown)
         #expect(recorded == .recorded)
         #expect(stored == .offline)

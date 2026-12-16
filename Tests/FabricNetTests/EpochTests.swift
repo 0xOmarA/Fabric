@@ -11,7 +11,6 @@ struct EpochTests {
     /// A wake cancels a byte-less read at once with `networkChanged`, leaves a read receiving bytes and an
     /// in-flight side effect alone, and flushes the sessions.
     @Test func wakeCancelsBytelessReadsOnly() async throws {
-        // Arrange
         let fixture = try CoordinatorFixture()
         let room = try RoomId("!room:fabric.test")
         let messageType = try EventType("m.room.message")
@@ -36,7 +35,6 @@ struct EpochTests {
             }
             let send = await fixture.transport.next()
 
-            // Act
             await network.observe(.wake)
             let endings = [download.ending, send.ending]
             poll.respond(status: 200, body: #"{"next_batch":"s1"}"#)
@@ -48,7 +46,6 @@ struct EpochTests {
                 pollEnding: poll.ending)
         }
 
-        // Assert
         #expect(observed.byteless == .connectivity(.networkChanged))
         #expect(observed.pollEnding == .cancelled)
         #expect(observed.others == [.running, .running])
@@ -60,7 +57,6 @@ struct EpochTests {
 
     /// A read whose bytes stopped more than 5 s before the epoch is treated like a byte-less read.
     @Test func epochCancelsReadWhoseBytesStoppedFiveSecondsAgo() async throws {
-        // Arrange
         let fixture = try CoordinatorFixture()
         let failure = await following(fixture) { network in
             let read = fixture.call { () throws(NetworkFailure) in
@@ -72,25 +68,21 @@ struct EpochTests {
             exchange.bytes(500)
             await network.advance(by: .seconds(6))
 
-            // Act
             await network.observe(.wake)
             exchange.respond(status: 200, body: #"{"next_batch":"s1"}"#)
             return await read.value.failure
         }
 
-        // Assert
         #expect(failure == .connectivity(.networkChanged))
     }
 
     /// A primary-interface change advances the epoch after 2 s without further changes; returning to the
     /// interface the burst started from within those 2 s is no change.
     @Test func interfaceChangeIsDebouncedAndReturnWithinBurstIsNoChange() async throws {
-        // Arrange
         let fixture = try CoordinatorFixture()
         let epochs = await following(fixture) { network -> [Int] in
             await network.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
 
-            // Act
             await network.observe(.pathSatisfied(PrimaryInterface(name: "utun3")))
             await network.advance(by: .seconds(1))
             await network.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
@@ -103,18 +95,15 @@ struct EpochTests {
             return [afterReturn, beforeSettled, await fixture.coordinator.currentEpoch.value]
         }
 
-        // Assert
         #expect(epochs == [0, 0, 1])
     }
 
     /// Path updates within 2 s of a wake fold into the wake's epoch; a restoration later is its own epoch.
     @Test func wakeFoldsPathUpdatesOfItsFirstTwoSeconds() async throws {
-        // Arrange
         let fixture = try CoordinatorFixture()
         let epochs = await following(fixture) { network -> [Int] in
             await network.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
 
-            // Act
             await network.observe(.wake)
             await network.observe(.pathUnsatisfied)
             await network.observe(.pathSatisfied(PrimaryInterface(name: "en1")))
@@ -126,14 +115,12 @@ struct EpochTests {
             return [afterWake, await fixture.coordinator.currentEpoch.value]
         }
 
-        // Assert
         #expect(epochs == [1, 2])
     }
 
     /// A yield cancels the account's `/sync` request that has no response byte, whatever its profile, and
     /// leaves one receiving bytes to finish (backbone 3.3, attack R3-PERFORMANCE-10).
     @Test func yieldCancelsBytelessSyncAndFinishesFlowingSync() async throws {
-        // Arrange
         let fixture = try CoordinatorFixture()
         let byteless = fixture.call { () throws(NetworkFailure) in
             try await fixture.coordinator.send(Sync(serverTimeout: .zero, profile: .computed(attempt: 0)), scope: fixture.scope, options: fixture.options())
@@ -141,7 +128,6 @@ struct EpochTests {
         _ = await fixture.transport.next()
         await fixture.settle()
 
-        // Act
         let cancelledByteless = await fixture.coordinator.cancelRequestsWithoutResponseBytes(of: fixture.account, in: .sync)
         let bytelessFailure = await byteless.value.failure
         let token = try SyncToken("s1")
@@ -155,7 +141,6 @@ struct EpochTests {
         flowingExchange.respond(status: 200, body: #"{"next_batch":"s2"}"#)
         let flowingFailure = await flowing.value.failure
 
-        // Assert
         #expect(cancelledByteless == 1)
         #expect(bytelessFailure == .cancelled)
         #expect(cancelledFlowing == 0)
@@ -165,7 +150,6 @@ struct EpochTests {
     /// Received bytes of a request are published under its trace, so the sync engine reports them as liveness
     /// (backbone 6.4, attack R1-P2).
     @Test func receivedBytesArePublishedByTrace() async throws {
-        // Arrange
         let fixture = try CoordinatorFixture()
         let options = fixture.options()
         let counts = fixture.coordinator.progress.receivedBytes(of: options.trace)
@@ -174,7 +158,6 @@ struct EpochTests {
         }
         let exchange = await fixture.transport.next()
 
-        // Act
         exchange.head()
         exchange.bytes(4_096)
         var iterator = counts.makeAsyncIterator()
@@ -182,7 +165,6 @@ struct EpochTests {
         exchange.respond(status: 200, body: "{}")
         _ = await sync.value
 
-        // Assert
         #expect(first?.total == 4_096)
         #expect(first?.trace.id == options.trace)
     }
@@ -192,7 +174,6 @@ struct EpochTests {
     /// engine forwarded as received bytes: the watchdog took every restart of a silent long poll for progress and never
     /// reported `syncStalled` (PN 1.10.2, backbone 6.4).
     @Test func bytelessRequestThatEndsPublishesNoTotal() async throws {
-        // Arrange
         let fixture = try CoordinatorFixture()
         let options = fixture.options()
         let counts = fixture.coordinator.progress.receivedBytes(of: options.trace)
@@ -202,7 +183,6 @@ struct EpochTests {
         _ = await fixture.transport.next()
         await fixture.settle()
 
-        // Act
         _ = await fixture.coordinator.cancelRequestsWithoutResponseBytes(of: fixture.account, in: .sync)
         _ = await byteless.value
         let first = fixture.start("test.firstTotal") { () -> Int? in
@@ -220,7 +200,6 @@ struct EpochTests {
         exchange.respond(status: 200, body: "{}")
         _ = await flowing.value
 
-        // Assert
         #expect(firstTotal == 512)
     }
 }

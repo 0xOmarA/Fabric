@@ -81,12 +81,10 @@ struct StatusLineGalleryTests {
     /// Height and placement must agree after resizing, including the stacked remedy and reserved dismiss target.
     @Test(arguments: Variant.allCases, Placement.all)
     func galleryKeepsAllContentInsideTheReservedRow(_ variant: Variant, _ placement: Placement) throws {
-        // Arrange
         let fixture = Self.fixture(variant, placement)
         let row = fixture.row
         let widths: [CGFloat] = [600, 200, 260, 600]
 
-        // Act
         let frames = try widths.map { width in
             let size = NSSize(width: width, height: row.rowHeight(forWidth: width))
             let render = try #require(ComponentGallery.bitmap(size: size, appearance: placement.appearance) { _ in row })
@@ -94,7 +92,6 @@ struct StatusLineGalleryTests {
                     close: fixture.close?.frame, renderedHeight: render.pixelsHigh)
         }
 
-        // Assert
         #expect(frames.first?.bounds == frames.last?.bounds && frames.first?.glyph == frames.last?.glyph)
         #expect(frames.first?.label == frames.last?.label && frames.first?.action == frames.last?.action)
         #expect(row.accessibilityRole() == .group && row.accessibilityLabel() == (variant == .overflow ? "2 more" : variant.sentence))
@@ -148,21 +145,18 @@ struct StatusLineGalleryTests {
     /// The same mounted bar updates at a fraction and percentage boundary without changing its measure.
     @Test(arguments: Placement.all)
     func progressAdvancesInPlace(_ placement: Placement) throws {
-        // Arrange
         let row = Self.fixture(.progress, placement).row
         let size = CGSize(width: 320, height: row.rowHeight(forWidth: 320))
         let initial = try #require(ComponentGallery.bitmap(size: size, appearance: placement.appearance) { _ in row })
         let track = try #require(row.barTrackWidth)
         let label = row.label
 
-        // Act
         row.updateProgress(0.421, text: "Updating your messages… 42%")
         row.layoutSubtreeIfNeeded()
         let subpercent = row.barFillWidth
         row.updateProgress(0.439, text: "Updating your messages… 43%")
         let updated = try #require(ComponentGallery.bitmap(size: size, appearance: placement.appearance) { _ in row })
 
-        // Assert
         #expect(initial.pixelsHigh == updated.pixelsHigh)
         #expect(row.label === label && row.accessibilityLabel() == "Updating your messages… 43%")
         #expect(row.barFillWidth == (track * 0.439).rounded())
@@ -172,7 +166,6 @@ struct StatusLineGalleryTests {
     /// Dismiss shows at rest and under focus and pointer alike (N28L-3), without moving the remedy. VoiceOver uses the same
     /// dismiss callback.
     @Test func dismissAndRemedyKeepTheirSeparateActions() throws {
-        // Arrange
         var pressed: [String] = []
         let placement = Placement(appearance: .light, surface: .sidebar)
         let fixture = Self.fixture(.dismissible, placement, action: { pressed.append("fix") }, dismiss: { pressed.append("dismiss") })
@@ -183,7 +176,6 @@ struct StatusLineGalleryTests {
         let shownAtRest = row.showsDismiss
         let ax = try #require(row.accessibilityCustomActions()?.first)
 
-        // Act
         row.setDismissFocused(true)
         let focused = row.showsDismiss
         row.setDismissFocused(false)
@@ -195,7 +187,6 @@ struct StatusLineGalleryTests {
         _ = ax.handler?()
         row.setHovered(false)
 
-        // Assert
         #expect(shownAtRest && focused && blurred && hovered && row.showsDismiss)
         #expect(fixture.close?.frame == atRest)
         #expect(pressed == ["fix", "dismiss", "dismiss"])
@@ -204,7 +195,6 @@ struct StatusLineGalleryTests {
     /// The recovery consequence fits two lines while longer localized copy can move the remedy down.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func recoveryKeepsTheWholeConsequenceAtSidebarWidth(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let compact = "No recovery key. Losing devices risks losing encrypted messages."
         let longer = "Kein Wiederherstellungsschlüssel. Wenn du deine Geräte verlierst, kannst du auch deine verschlüsselten Nachrichten verlieren."
         let width: CGFloat = 260
@@ -212,7 +202,6 @@ struct StatusLineGalleryTests {
         let oneLine = NSLayoutManager().defaultLineHeight(for: font)
         let palette = Self.colours(Placement(appearance: appearance, surface: .sidebar))
 
-        // Act
         let results = try [compact, longer].map { sentence in
             let button = NSButton(title: "Set Up Recovery…", target: nil, action: nil)
             let row = StatusLineView(
@@ -223,7 +212,6 @@ struct StatusLineGalleryTests {
             return (row: row, button: button, sentence: sentence)
         }
 
-        // Assert
         let short = results[0].row
         let translated = results[1].row
         #expect(font.pointSize == 12.5)
@@ -243,7 +231,6 @@ struct StatusLineGalleryTests {
     /// middle of the notice; the ✕ shows at rest.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func theCloseKeepsTheTrailingCornerWhenTheActionWraps(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let width: CGFloat = 260
         let font = NSFont.systemFont(ofSize: 12.5)
         let oneLine = NSLayoutManager().defaultLineHeight(for: font)
@@ -254,11 +241,9 @@ struct StatusLineGalleryTests {
             text: "Notifications are off for Fabric, so you will miss what people send you", glyph: .waiting, attributes: [.font: font],
             font: font, wrapsFullText: true, button: button, dismissButton: close, look: { _ in palette }, reducesMotion: { true })
 
-        // Act
         let size = CGSize(width: width, height: row.rowHeight(forWidth: width))
         _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in row })
 
-        // Assert
         #expect(close.frame.maxX == width - HealthLineMetrics.trailing, "the ✕ is at the trailing edge: \(close.frame)")
         #expect(close.frame.midY < row.label.frame.minY + oneLine, "the ✕ is on the first row: \(close.frame), words \(row.label.frame)")
         #expect(!close.frame.intersects(row.label.frame) && !close.frame.intersects(button.frame))
@@ -270,7 +255,6 @@ struct StatusLineGalleryTests {
     /// sentence drawn beside it, and a press runs the remedy; the same words as a sentence with a remedy stack to two
     /// lines (A128). Fails if the link line wrapped, drew its words twice, or sat at the trailing edge.
     @Test func aLinkLineStaysOneLine() throws {
-        // Arrange
         var pressed = 0
         let font = NSFont.systemFont(ofSize: 12.5)
         let palette = Self.colours(Placement(appearance: .light, surface: .sidebar))
@@ -283,12 +267,10 @@ struct StatusLineGalleryTests {
             button: NSButton(title: "Open Settings…", target: nil, action: nil), look: { _ in palette }, reducesMotion: { true })
         let width: CGFloat = 175
 
-        // Act
         link.frame = CGRect(x: 0, y: 0, width: width, height: link.rowHeight(forWidth: width))
         link.layoutSubtreeIfNeeded()
         link.button?.performClick(nil)
 
-        // Assert
         #expect(link.rowHeight(forWidth: width) == StatusLineView.height)
         #expect(sentence.rowHeight(forWidth: width) > StatusLineView.height)
         #expect(link.label.isHidden)
@@ -298,7 +280,6 @@ struct StatusLineGalleryTests {
 
     /// A mounted wait follows motion changes and releases its observation when the row detaches.
     @Test func waitingIndicatorStopsWhenMotionChanges() throws {
-        // Arrange
         let size = CGSize(width: 260, height: 28)
         let palette = Self.colours(Placement(appearance: .light, surface: .sidebar))
         let font = NSFont.systemFont(ofSize: 12.5)
@@ -319,7 +300,6 @@ struct StatusLineGalleryTests {
         window.isReleasedWhenClosed = false
         defer { window.close() }
 
-        // Act
         window.contentView = row
         let ready = spinner.isSpinning
         motionChange?(true)
@@ -328,7 +308,6 @@ struct StatusLineGalleryTests {
         let restored = spinner.isSpinning
         window.contentView = nil
 
-        // Assert
         #expect(ready && !reduced && restored && spinner.isDisplayedWhenStopped)
         #expect(motionChange == nil && stopCount == 1)
     }

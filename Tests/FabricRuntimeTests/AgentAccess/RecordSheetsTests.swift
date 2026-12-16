@@ -8,19 +8,16 @@ import Testing
 struct RecordSheetsTests {
     /// Each destination resolves as the table says, and a second registration of a name is refused.
     @Test func recordDestinationOpensTheRegisteredSheet() throws {
-        // Arrange
         let verification = RecordSheetName("verification")
         let command = CommandID.random()
         var sheets = RecordSheets<String>()
         try sheets.register(verification, "verification sheet")
 
-        // Act
         let record = sheets.resolve(.record(verification, RecordReference("flow-1")))
         let park = sheets.resolve(.parkedIntent(command))
         let unknown = sheets.resolve(.record(RecordSheetName("fixtureFlow"), RecordReference("r")))
         let duplicate = #expect(throws: RecordSheetError.duplicate(verification)) { try sheets.register(verification, "another") }
 
-        // Assert
         guard case .sheet(let sheet, let reference) = record else {
             Issue.record("the record destination did not open its sheet")
             return

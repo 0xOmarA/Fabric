@@ -31,7 +31,6 @@ struct MembershipReadBackTests {
     /// goes out.
     @Test(arguments: [DataCoreProfile.member, .guest])
     func anInviteWhoseTargetJoinedBeforeTheReadBackSucceedsAndTheRoomSendsOn(_ profile: DataCoreProfile) async throws {
-        // Arrange
         let harness = try await SendHarness.make(profile: profile)
         harness.server.keepMembers(joiningOnInvite: [Self.carol])
         let invite = try await harness.submit(MembershipCommand(room: SendHarness.room, action: .invite(Self.carol)))
@@ -39,7 +38,6 @@ struct MembershipReadBackTests {
             room: SendHarness.room, transaction: .generate(), eventType: try EventType("m.room.message"), content: SendHarness.content("after the invite"))
         try await harness.submit(message)
 
-        // Act
         let run = try await harness.launch(watching: [invite])
         let putsBeforeTheDeadline = harness.server.puts
         await harness.time.advance(by: Self.observationDeadline)
@@ -47,7 +45,6 @@ struct MembershipReadBackTests {
         await run.stop()
         let inviteRow = try await harness.intent(invite)
 
-        // Assert
         #expect(putsBeforeTheDeadline.isEmpty)
         #expect(outcomes == [.succeeded])
         #expect(inviteRow == .noRow)
@@ -59,15 +56,12 @@ struct MembershipReadBackTests {
     /// is the change's own, satisfies it, or cannot be where the change started.
     @Test(arguments: ReadBackRow.afterAcceptance)
     func aMembershipReadBackAfterAnAcceptedChangeCountsOnlyWhenItCanFollowTheChange(_ row: ReadBackRow) async throws {
-        // Arrange
         let server = AdminServer()
         server.script(GetRoomStateWithKey.self, always: row.answer)
         let kind = MembershipKind(device: try Self.device(), sender: server, kinds: IntentKindRegistry(), route: .member, versions: AdvertisedVersions.unknown)
 
-        // Act
         let outcome = await kind.verify(.request, MembershipCommand(room: SendHarness.room, action: row.action), trace: TraceID.random())
 
-        // Assert
         #expect(ReadBackVerdict(outcome) == row.verdict)
         #expect(server.count(of: GetRoomStateWithKey.self) == 1)
     }
@@ -76,7 +70,6 @@ struct MembershipReadBackTests {
     /// it: a refusal says nothing about where the target was, so an invited user found joined leaves the refusal standing.
     @Test(arguments: ReadBackRow.afterRefusal)
     func aMembershipReadBackAfterARefusalCountsOnlyWhenItIsTheRequestedOne(_ row: ReadBackRow) async throws {
-        // Arrange
         let server = AdminServer()
         let refusal = AdminServer.Reply.failure(.rejected(.forbidden, status: 403))
         server.script(InviteUser.self, always: refusal)
@@ -87,7 +80,6 @@ struct MembershipReadBackTests {
         server.script(GetRoomStateWithKey.self, always: row.answer)
         let kind = MembershipKind(device: try Self.device(), sender: server, kinds: IntentKindRegistry(), route: .member, versions: AdvertisedVersions.unknown)
 
-        // Act
         let verdict: ReadBackVerdict
         do throws(RemoteFailure) {
             _ = try await kind.runRemote(.request, MembershipCommand(room: SendHarness.room, action: row.action), trace: TraceID.random())
@@ -96,7 +88,6 @@ struct MembershipReadBackTests {
             verdict = .notHeld
         }
 
-        // Assert
         #expect(verdict == row.verdict)
         #expect(server.count(of: GetRoomStateWithKey.self) == 1)
     }
@@ -105,7 +96,6 @@ struct MembershipReadBackTests {
     /// the invite, and a membership the invite can start from does not.
     @Test(arguments: [("join", ObservationState.observed), ("invite", .observed), ("leave", .notYet)])
     func anInviteIsObservedWhenTheStoreShowsAMembershipThatFollowsIt(_ stored: String, _ expected: ObservationState) async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let room = try RoomId("!seen:example.org")
         let carol = try RoomEvents.state(
@@ -114,10 +104,8 @@ struct MembershipReadBackTests {
         let kind = MembershipKind(device: try Self.device(), sender: AdminServer(), kinds: IntentKindRegistry(), route: .member, versions: AdvertisedVersions.unknown)
         let payload = MembershipCommand(room: room, action: .invite(Self.carol))
 
-        // Act
         let state = try await harness.read { snapshot throws(StoreFailure) in try kind.isObserved(.request, payload, in: snapshot) }
 
-        // Assert
         #expect(state == expected)
     }
 

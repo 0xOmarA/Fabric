@@ -60,13 +60,11 @@ struct MenuReachabilityTests {
     /// once).
     /// View's space item is titled with the space's name and Verify… with the person's.
     @Test func everyMenuItemIsReachableAndEnabled() async throws {
-        // Arrange
         let open = try await RichWindow.launch()
         let window = try #require(open.window.window)
         let sweep = MenuSweep(window: open.window)
         let owners = try RichWindow.focusOwners(of: open)
 
-        // Act
         var readings: [String: [MenuSweep.Entry]] = [:]
         for (name, view) in owners {
             window.makeFirstResponder(view)
@@ -74,7 +72,6 @@ struct MenuReachabilityTests {
         }
         await open.close()
 
-        // Assert
         let composer = try #require(readings["composer"])
         let fabric = composer.filter { $0.action != nil }
         let shownTitles = Set(fabric.filter { !$0.hidden }.map(\.item.title))
@@ -112,7 +109,6 @@ struct MenuReachabilityTests {
     /// router, and every item but the message items (whose row is the focused card's, 3.29.4) is enabled exactly as from
     /// the conversation's composer.
     @Test func everyMenuItemReachesTheRouterFromTheRightCardAndTheEditors() async throws {
-        // Arrange
         let thread = try await ThreadCardEntryCompositionTests.launch(reply: ThreadCardEntryCompositionTests.textReply)
         try await ThreadCardCompositionTests.openFromRepliesBar(thread)
         await thread.scene.settle { ThreadCardCompositionTests.cardIsOpen(thread) }
@@ -123,7 +119,6 @@ struct MenuReachabilityTests {
         ]
         var readings: [String: [MenuSweep.Entry]] = [:]
 
-        // Act
         for (name, view) in threadOwners {
             let view = try #require(view, "no \(name)")
             threadWindow.makeFirstResponder(view)
@@ -155,7 +150,6 @@ struct MenuReachabilityTests {
         let fromEditor = MenuSweep(window: rich.window).entries(from: editor ?? window.firstResponder)
         await rich.close()
 
-        // Assert
         let threadComposer = try #require(readings["composer"])
         for (name, entries) in readings {
             #expect(Self.strayTargets(entries).isEmpty, "from the \(name): \(Self.strayTargets(entries))")
@@ -179,14 +173,12 @@ struct MenuReachabilityTests {
     /// whose selector the page's container answers while it is in the responder chain, is disabled with nothing to go
     /// back to instead of enabled and doing nothing.
     @Test func everyMenuItemFollowsTheInviteTheLockAndTheSignInPage() async throws {
-        // Arrange
         let invite = try RoomId("!invite:fabric.test")
         let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
             try await scene.invite(to: invite, name: "Invite", in: account.key)
         }
         let window = try #require(open.window.window)
 
-        // Act
         try await open.show(invite, expecting: .invited)
         open.window.focus.focus(.roomList)
         let overInvite = MenuSweep(window: open.window).entries(from: window.firstResponder)
@@ -208,7 +200,6 @@ struct MenuReachabilityTests {
         let onSignIn = MenuSweep(window: signedOut).entries(from: page)
         _ = await scene.quit(composition, run: run)
 
-        // Assert
         let rowItems: Set<FabricMenuAction> = [.toggleRead, .togglePin, .toggleAlerts, .toggleLowPriority, .copyConversationLink]
         let inviteRows = overInvite.filter { $0.action.map(rowItems.contains) == true && !$0.hidden }
         #expect(inviteRows.count == rowItems.count, "\(inviteRows)")
@@ -227,7 +218,6 @@ struct MenuReachabilityTests {
 
     /// The details sheet answers Conversation › Back ⌘[ while it is key: disabled on a tab, enabled with a page pushed.
     @Test func detailsSheetBackIsEnabledOnlyWithAPagePushed() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, crowdedIn: [0])
         try await open.show(open.rooms[0])
         open.window.perform(.toggleInspector)
@@ -235,7 +225,6 @@ struct MenuReachabilityTests {
         let sheet = try #require(open.window.details.sheet)
         let back = NSMenuItem(title: "Back", action: FabricMenuAction.goBack.selector, keyEquivalent: "[")
 
-        // Act
         let onTab = sheet.validateMenuItem(back)
         sheet.handle(.member(AppScene.alice))
         await open.commandsSettled()
@@ -245,7 +234,6 @@ struct MenuReachabilityTests {
         let afterBack = sheet.validateMenuItem(back)
         await open.close()
 
-        // Assert
         #expect(onTab == false)
         #expect(pages == 1)
         #expect(onPage)
@@ -284,13 +272,11 @@ struct MenuReachabilityTests {
     /// The composer takes its formatting keys first. This sweep checks the remaining menu equivalents from the
     /// composer, transcript, list and rail. Scoped actions have their own tests, since they can change the focus here.
     @Test func everyMenuKeyReachesItsItem() async throws {
-        // Arrange
         let open = try await RichWindow.launch()
         let window = try #require(open.window.window)
         let sweep = MenuSweep(window: open.window)
         let owners = try RichWindow.focusOwners(of: open)
 
-        // Act
         var unexpected: [String] = []
         var keyed: [MenuSweep.Entry] = []
         for (name, view) in owners {
@@ -322,7 +308,6 @@ struct MenuReachabilityTests {
         let tookAddLink = window.performKeyEquivalent(with: linkEvent)
         await open.close()
 
-        // Assert
         #expect(unexpected.isEmpty, "\(unexpected)")
         #expect(tookAddLink)
         let keys = keyed.compactMap { MenuKeyEquivalent(of: $0.item) }.filter { $0 != ReservedShortcuts.sharedWithTheMessageBox }
@@ -336,7 +321,6 @@ struct MenuReachabilityTests {
     /// items are hidden. The menu adds no intent; one the launch left pending (the first key upload) may finish while it
     /// runs (2026-11-28: the first read held e2ee.uploadKeys, the second nothing), so no kind may be held more often after.
     @Test func guestAccountOffersNoActionThatNeedsAFullAccount() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1, access: .guest)
         try await open.showRoomWithRows(open.rooms[0])
         let window = try #require(open.window.window)
@@ -347,7 +331,6 @@ struct MenuReachabilityTests {
         let entries = swept.filter { $0.action != nil }
         let before = try await open.scene.intentKinds(of: open.account.key)
 
-        // Act
         var notOffered: [String] = []
         var explained: [String] = []
         for entry in entries where !entry.hidden && entry.enabled {
@@ -365,7 +348,6 @@ struct MenuReachabilityTests {
         let after = try await open.scene.intentKinds(of: open.account.key)
         await open.close()
 
-        // Assert
         let hidden = Set(swept.filter(\.hidden).map(\.item.title))
         #expect(notOffered == [])
         #expect(Set(explained) == ["New Message", "New Group or Room…", "Create Space…"])
@@ -378,7 +360,6 @@ struct MenuReachabilityTests {
     /// confirmed, `POST /rooms/{roomId}/forget` is sent once for it and the window stops showing it. Copy Link to
     /// Conversation stays enabled and Leave Conversation… is hidden (3.29.3).
     @Test func heldConversationOffersForgetAndCopyLinkThroughTheMenuBar() async throws {
-        // Arrange
         let path = "/_matrix/client/v3/rooms/!room1:fabric.test/forget"
         let open = try await OpenWindow.launch(rooms: 2) { scene, account in
             try await scene.leave(try RoomId("!room1:fabric.test"), sender: AppScene.alice, reason: nil, in: account.key)
@@ -392,7 +373,6 @@ struct MenuReachabilityTests {
         let copy = try #require(entries.first { $0.action == .copyConversationLink })
         let leave = try #require(entries.first { $0.action == .leaveConversation })
 
-        // Act
         open.window.router.perform(.forgetConversation, sender: forget.item)
         let rest = await open.scene.rest()
         let sentWhenCancelled = open.scene.transport.count(.post, path)
@@ -404,7 +384,6 @@ struct MenuReachabilityTests {
         let shown = open.session.shownRoom
         await open.close()
 
-        // Assert
         #expect(forget.hidden == false)
         #expect(forget.target is FabricMenuRouter)
         #expect(forget.enabled)
@@ -422,7 +401,6 @@ struct MenuReachabilityTests {
     /// window is closed (3.29.2): with no window in the responder chain they reach the app's delegate, which hands them to
     /// the main window's router, so ⌘0 brings the window back; a window item (Reply) reaches nothing then.
     @Test func appItemsReachTheWindowAfterCloseWindow() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let delegate = AppDelegate(composition: open.composition, events: AppEvents())
         let sweep = MenuSweep(window: open.window)
@@ -437,7 +415,6 @@ struct MenuReachabilityTests {
         open.window.window?.close()
         let shownBefore = surfaces.events.filter { $0 == .shown(.mainWindow) }.count
 
-        // Act
         let targets = AppDelegate.appWideActions.map { action in
             items.first { $0.action == action.selector }.flatMap { sweep.target(of: $0, chain: [NSApplication.shared, delegate]) }
         }
@@ -448,7 +425,6 @@ struct MenuReachabilityTests {
         let replyTarget = sweep.target(of: reply, chain: [NSApplication.shared, delegate])
         await open.close()
 
-        // Assert
         #expect(targets.count == 10, "every app-wide action, Help › Keyboard Shortcuts included")
         #expect(targets.allSatisfy { $0 === delegate })
         #expect(enabled)

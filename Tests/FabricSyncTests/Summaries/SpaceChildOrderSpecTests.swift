@@ -19,7 +19,6 @@ struct SpaceChildOrderSpecTests {
     /// `spaces.md`'s worked example: orders " ", "aaaa" and "first" in that order, then the two children without an
     /// order by ascending timestamp: !b, !a, !c, !e, !d.
     @Test func specFiveChildExampleOrders() throws {
-        // Arrange
         let children = [
             SpaceChildOrder(order: SpaceOrderString(" "), timestamp: 1_640_341_000_000, room: try Self.room("b")),
             SpaceChildOrder(order: SpaceOrderString("aaaa"), timestamp: 1_640_141_000_000, room: try Self.room("a")),
@@ -28,17 +27,14 @@ struct SpaceChildOrderSpecTests {
             SpaceChildOrder(order: nil, timestamp: 1_640_741_000_000, room: try Self.room("d")),
         ]
 
-        // Act
         let sorted = children.reversed().sorted().map(\.room)
 
-        // Assert
         #expect(sorted == [try Self.room("b"), try Self.room("a"), try Self.room("c"), try Self.room("e"), try Self.room("d")])
     }
 
     /// Two children of one order fall back to their timestamps, two of one order and one timestamp to their room IDs
     /// ascending whatever the insertion order, and all four rank before every child without an order.
     @Test func equalOrdersFallBackToTimestampThenRoomId() throws {
-        // Arrange
         let order = SpaceOrderString("m")
         let later = SpaceChildOrder(order: order, timestamp: 20, room: try Self.room("a"))
         let earlier = SpaceChildOrder(order: order, timestamp: 10, room: try Self.room("z"))
@@ -46,10 +42,8 @@ struct SpaceChildOrderSpecTests {
         let tieA = SpaceChildOrder(order: order, timestamp: 30, room: try Self.room("a2"))
         let unordered = SpaceChildOrder(order: nil, timestamp: 1, room: try Self.room("0"))
 
-        // Act
         let sorted = [unordered, tieB, tieA, later, earlier].sorted().map(\.room)
 
-        // Assert
         #expect(sorted == [try Self.room("z"), try Self.room("a"), try Self.room("a2"), try Self.room("b"), try Self.room("0")])
         #expect(earlier < later)
         #expect(tieA < tieB)
@@ -59,14 +53,11 @@ struct SpaceChildOrderSpecTests {
 
     /// Two children without an order and with one timestamp are ordered by room ID ascending.
     @Test func unorderedEqualTimestampsUseRoomIdAscending() throws {
-        // Arrange
         let second = SpaceChildOrder(order: nil, timestamp: 5, room: try Self.room("y"))
         let first = SpaceChildOrder(order: nil, timestamp: 5, room: try Self.room("x"))
 
-        // Act
         let sorted = [second, first].sorted().map(\.room)
 
-        // Assert
         #expect(sorted == [try Self.room("x"), try Self.room("y")])
         #expect(first < second)
         #expect(!(second < first))
@@ -75,7 +66,6 @@ struct SpaceChildOrderSpecTests {
     /// A joined room without a type and one of another type carry `m.space.child` events for two joined rooms: neither
     /// lists children or descendants, while a space with the same events lists both.
     @Test func childEventsInANonSpaceRoomHaveNoEffect() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let plain = RoomID.make("plainParent")
         let typed = RoomID.make("typedParent")
@@ -91,7 +81,6 @@ struct SpaceChildOrderSpecTests {
             ]
         }
 
-        // Act
         try await fixture.join(plain, state: try SummaryState.room(plain, extra: try edges(plain)))
         try await fixture.join(typed, state: try SummaryState.room(typed, type: "org.example.board", extra: try edges(typed)))
         try await fixture.join(space, state: try SummaryState.room(space, type: "m.space", extra: try edges(space)))
@@ -108,7 +97,6 @@ struct SpaceChildOrderSpecTests {
             ]
         }
 
-        // Assert
         #expect(listed == [[], [], [first, second]])
         #expect(below == [[], [], [first, second].sorted()])
     }

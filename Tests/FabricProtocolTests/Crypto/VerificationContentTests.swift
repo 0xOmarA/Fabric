@@ -78,13 +78,10 @@ extension FabricProtocolSuite {
         /// Every message of a complete exchange written by nio decodes with the fields nio put in it and
         /// encodes back to the same members.
         @Test func nioSasExchangeDecodesAndReencodesEqual() throws {
-            // Arrange
             let sent = try exchange()
 
-            // Act
             let decoded = try sent.map { try verification($0) }
 
-            // Assert
             #expect(
                 sent.map(\.type) == [
                     "m.key.verification.start", "m.key.verification.accept", "m.key.verification.key",
@@ -100,13 +97,10 @@ extension FabricProtocolSuite {
         /// The start offers what nio offered, the accept chooses from it and commits, the key messages carry
         /// a key, the MACs name the devices' keys and the cancellation names its code.
         @Test func nioSasMessagesCarryTheirNegotiatedFields() throws {
-            // Arrange
             let sent = try exchange()
 
-            // Act
             let decoded = try sent.map { try verification($0) }
 
-            // Assert
             guard case .start(let start) = decoded[0].body, case .sasV1(let offer) = start.method,
                 case .accept(let accept) = decoded[1].body, case .key(let aliceKey) = decoded[2].body,
                 case .mac(let mac) = decoded[4].body, case .cancel(let cancel) = decoded[6].body
@@ -130,12 +124,10 @@ extension FabricProtocolSuite {
         /// An in-room event names its flow by the `m.reference` relation to the request event, and a
         /// content that names neither a transaction nor a request does not decode.
         @Test func inRoomEventsAreRoutedByTheirRequestEvent() throws {
-            // Arrange
             let inRoom = #"{"m.relates_to":{"rel_type":"m.reference","event_id":"$req:a"},"key":"abc"}"#
             let nowhere = #"{"key":"abc"}"#
             let wrongRelation = #"{"m.relates_to":{"rel_type":"m.thread","event_id":"$req:a"},"key":"abc"}"#
 
-            // Act
             let routed = try VerificationContent(type: .key, json: Support.parse(inRoom))
             let missing = #expect(throws: JSONDecodingError.self) {
                 try VerificationContent(type: .key, json: Support.parse(nowhere))
@@ -144,7 +136,6 @@ extension FabricProtocolSuite {
                 try VerificationContent(type: .key, json: Support.parse(wrongRelation))
             }
 
-            // Assert
             #expect(routed.route == .inRoom(requestEventId: try EventId("$req:a")))
             #expect(missing?.failure == .missingKey("transaction_id"))
             #expect(wrong?.failure == .missingKey("transaction_id"))
@@ -154,15 +145,12 @@ extension FabricProtocolSuite {
         /// A start whose method needs parameters it lacks is `incomplete` and keeps its members, so the
         /// state machine can answer it instead of the event vanishing; an unknown method is kept too.
         @Test func startWithoutSasParametersIsIncompleteAndUnknownMethodIsKept() throws {
-            // Arrange
             let sas = #"{"transaction_id":"t","from_device":"D","method":"m.sas.v1","hashes":["sha256"]}"#
             let reciprocate = #"{"transaction_id":"t","from_device":"D","method":"m.reciprocate.v1"}"#
             let future = #"{"transaction_id":"t","from_device":"D","method":"org.example.method","blob":[1]}"#
 
-            // Act
             let results = try [sas, reciprocate, future].map { try VerificationContent(type: .start, json: Support.parse($0)) }
 
-            // Assert
             let methods = results.map { content -> StartMethod? in
                 guard case .start(let start) = content.body else { return nil }
                 return start.method
@@ -178,18 +166,15 @@ extension FabricProtocolSuite {
         /// was, and re-encodes to exactly the members it was received with; only the consumer maps it to
         /// `m.unknown`.
         @Test func cancelWithMissingOrMistypedCodeReencodesByteIdentically() throws {
-            // Arrange
             let missing = #"{"transaction_id":"t","reason":"gone"}"#
             let number = #"{"transaction_id":"t","code":5,"reason":"gone"}"#
             let null = #"{"transaction_id":"t","code":null}"#
             let known = #"{"transaction_id":"t","code":"m.timeout"}"#
 
-            // Act
             let results = try [missing, number, null, known].map {
                 try VerificationContent(type: .cancel, json: Support.parse($0))
             }
 
-            // Assert
             let codes = results.map { content -> VerificationCancelCodeField? in
                 guard case .cancel(let cancel) = content.body else { return nil }
                 return cancel.code
@@ -203,15 +188,12 @@ extension FabricProtocolSuite {
 
         /// A QR-code reciprocate start carries its secret, and the in-room request carries the target user.
         @Test func reciprocateStartAndInRoomRequestDecodeTheirFields() throws {
-            // Arrange
             let reciprocate = #"{"transaction_id":"t","from_device":"D","method":"m.reciprocate.v1","secret":"c2VjcmV0"}"#
             let request = #"{"msgtype":"m.key.verification.request","body":"verify","from_device":"D","methods":["m.sas.v1","m.qr_code.show.v1","org.example"],"to":"@bob:a"}"#
 
-            // Act
             let start = try VerificationContent(type: .start, json: Support.parse(reciprocate))
             let message = try RoomMessageContent(json: Support.parse(request))
 
-            // Assert
             guard case .start(let value) = start.body, case .keyVerificationRequest(let inRoom) = message.kind else {
                 Issue.record("unexpected content \(start.body) \(message.kind)")
                 return

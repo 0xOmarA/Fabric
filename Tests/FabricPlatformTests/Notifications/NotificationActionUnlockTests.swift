@@ -9,15 +9,12 @@ struct NotificationActionUnlockTests {
     /// Every action of every category, text input included, carries `authenticationRequired`; each category has at least
     /// one of its actions in the table, so the check reads real actions.
     @Test func everyNotificationActionNeedsAnUnlockedMac() {
-        // Arrange
         let categories = NotificationCategoryTable.categories(vocabulary: .base)
 
-        // Act
         let actions = categories.flatMap { category in category.actions.map { (category.identifier, $0) } }
         let unlocked = actions.filter { $0.1.options.contains(.authenticationRequired) }.map { "\($0.0).\($0.1.identifier)" }
         let open = actions.filter { !$0.1.options.contains(.authenticationRequired) }.map { "\($0.0).\($0.1.identifier)" }
 
-        // Assert
         #expect(open.isEmpty, "actions a locked Mac could take: \(open)")
         #expect(unlocked.count == 14)
         #expect(actions.contains { $0.1 is UNTextInputNotificationAction && $0.1.options.contains(.authenticationRequired) })

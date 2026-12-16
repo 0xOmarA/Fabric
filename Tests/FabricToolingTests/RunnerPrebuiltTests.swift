@@ -12,17 +12,14 @@ struct RunnerPrebuiltTests {
     /// After prebuild --with-bundle, `unit` and `system` with --prebuilt make no build and no assembly, and `system` hands its
     /// tests the recorded bundle.
     @Test func suitesAfterAPrebuildBuildAndAssembleNothing() async throws {
-        // Arrange
         let rig = try await Rig.make()
         let prebuild = try await rig.prebuild(withBundle: true)
         let buildsBefore = try rig.builds().count
         let assembliesBefore = try rig.assemblies().count
 
-        // Act
         let unit = try await rig.suite("unit", "--prebuilt")
         let system = try await rig.suite("system", "--prebuilt")
 
-        // Assert
         #expect(prebuild.status == 0, "\(prebuild.standardError)")
         #expect(buildsBefore == 1)
         #expect(assembliesBefore == 1)
@@ -35,16 +32,13 @@ struct RunnerPrebuiltTests {
     }
 
     @Test func defaultPrebuildLeavesTheBundleToSystem() async throws {
-        // Arrange
         let rig = try await Rig.make()
         let prebuild = try await rig.prebuild()
 
-        // Act
         let unit = try await rig.suite("unit", "--prebuilt-only")
         let assembliesAfterUnit = try rig.assemblies()
         let system = try await rig.suite("system", "--prebuilt-only")
 
-        // Assert
         #expect(prebuild.status == 0, "\(prebuild.standardError)")
         #expect(unit.status == 0, "\(unit.standardError)")
         #expect(system.status == 0, "\(system.standardError)")
@@ -60,16 +54,13 @@ struct RunnerPrebuiltTests {
     /// build in the folder since.
     @Test(arguments: Breakage.allCases)
     func aRecordThatNoLongerHoldsBuildsAgainAndSaysWhy(_ breakage: Breakage) async throws {
-        // Arrange
         let rig = try await Rig.make()
         _ = try await rig.prebuild()
         try await rig.break(breakage)
         let buildsBefore = try rig.builds().count
 
-        // Act
         let run = try await rig.suite("unit", "--prebuilt")
 
-        // Assert
         #expect(run.status == 0, "\(run.standardError)")
         #expect(try rig.builds().count > buildsBefore)
         #expect(run.standardError.contains("--prebuilt: the record does not hold (\(breakage.reason)"), "\(run.standardError)")
@@ -77,16 +68,13 @@ struct RunnerPrebuiltTests {
 
     /// --prebuilt-only refuses to build when the record does not hold, and starts no test.
     @Test func prebuiltOnlyFailsInsteadOfBuilding() async throws {
-        // Arrange
         let rig = try await Rig.make()
         _ = try await rig.prebuild()
         try await rig.break(.buildSince)
         let buildsBefore = try rig.builds().count
 
-        // Act
         let run = try await rig.suite("unit", "--prebuilt-only")
 
-        // Assert
         #expect(run.status != 0)
         #expect(run.standardError.contains("--prebuilt-only: the record does not hold"), "\(run.standardError)")
         #expect(try rig.builds().count == buildsBefore)
@@ -95,13 +83,10 @@ struct RunnerPrebuiltTests {
 
     /// Without a record, --prebuilt builds as a run without it does.
     @Test func noRecordBuildsAsWithoutTheOption() async throws {
-        // Arrange
         let rig = try await Rig.make()
 
-        // Act
         let run = try await rig.suite("unit", "--prebuilt")
 
-        // Assert
         #expect(run.status == 0, "\(run.standardError)")
         #expect(try rig.builds().count == 1)
         #expect(run.standardError.contains("--prebuilt: the record does not hold (no record of a whole-package build"), "\(run.standardError)")
@@ -111,7 +96,6 @@ struct RunnerPrebuiltTests {
     /// no suite can trust a build that was not made whole from the recorded tree.
     @Test(arguments: PrebuildFailure.allCases)
     func aFailedPrebuildLeavesNoRecord(_ failure: PrebuildFailure) async throws {
-        // Arrange
         let rig = try await Rig.make()
         _ = try await rig.prebuild()
         var environment: [String: String] = [:]
@@ -120,24 +104,19 @@ struct RunnerPrebuiltTests {
         case .buildFails: environment["FAKE_SWIFT_BUILD_STATUS"] = "1"
         }
 
-        // Act
         let second = try await rig.prebuild(environment)
 
-        // Assert
         #expect(second.status != 0)
         #expect(!FileManager.default.fileExists(atPath: rig.record.path(percentEncoded: false)))
     }
 
     /// A suite's report goes to FABRIC_TEST_REPORT_DIR when it is set, so suites side by side keep their own.
     @Test func reportGoesToTheFolderTheEnvironmentNames() async throws {
-        // Arrange
         let rig = try await Rig.make()
         let folder = rig.repository.appending(path: "build/reports-unit", directoryHint: .isDirectory)
 
-        // Act
         let run = try await rig.suite("unit", environment: ["FABRIC_TEST_REPORT_DIR": folder.path(percentEncoded: false)])
 
-        // Assert
         #expect(run.status == 0, "\(run.standardError)")
         #expect(FileManager.default.fileExists(atPath: folder.appending(path: "test-report.md").path(percentEncoded: false)))
         #expect(!FileManager.default.fileExists(atPath: rig.repository.appending(path: "build/test-report.md").path(percentEncoded: false)))

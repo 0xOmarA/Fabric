@@ -24,7 +24,6 @@ struct SidebarPresenceCompositionTests {
     nonisolated static let direct = "!dm:fabric.test"
 
     @Test func peopleCardsFollowPresenceWhileTheSameResultsStayOnScreen() async throws {
-        // Arrange
         let scene = try AppScene(wire: .homeserver)
         _ = try await scene.signIn()
         let composition = scene.composition()
@@ -35,7 +34,6 @@ struct SidebarPresenceCompositionTests {
         #expect(scene.answerSync(from: nil, with: try Self.response(next: "s1", presence: "online", joining: true)))
         await scene.settle { scene.syncParked(from: "s1") }
 
-        // Act
         window.presentDirectory(tab: .people)
         let directory = try #require(window.directoryPage)
         func alice() -> NSView? {
@@ -53,7 +51,6 @@ struct SidebarPresenceCompositionTests {
         let kept = alice() === card
         _ = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(online == DetailsPresence.online.shortText)
         #expect(away == DetailsPresence.away.shortText)
         #expect(offline == L10n.profileMenuOffline())
@@ -63,7 +60,6 @@ struct SidebarPresenceCompositionTests {
     /// Alice's row shows her presence as each sync reports it: a filled dot while she is online, Slack's ring once she
     /// goes offline (a report that changes nothing in the store, so only the relay's change redraws the row).
     @Test func directRowFollowsThePresenceTheSyncReports() async throws {
-        // Arrange
         let scene = try AppScene(wire: .homeserver)
         _ = try await scene.signIn()
         let composition = scene.composition()
@@ -73,7 +69,6 @@ struct SidebarPresenceCompositionTests {
         let room = try RoomId(Self.direct)
         await scene.settle { scene.syncParked(from: nil) }
 
-        // Act
         #expect(scene.answerSync(from: nil, with: try Self.response(next: "s1", presence: "online", joining: true)))
         await scene.settle { scene.syncParked(from: "s1") && Self.mark(of: room, in: list) == .presence(.online) }
         let online = Self.mark(of: room, in: list)
@@ -82,14 +77,12 @@ struct SidebarPresenceCompositionTests {
         let offline = Self.mark(of: room, in: list)
         _ = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(online == .presence(.online))
         #expect(offline == .presence(.away))
     }
 
     /// A guest's rows show no presence, even when its sync carries some.
     @Test func guestRowsShowNoPresence() async throws {
-        // Arrange
         let scene = try AppScene(wire: .homeserver)
         _ = try await scene.signIn(access: .guest)
         let composition = scene.composition()
@@ -100,7 +93,6 @@ struct SidebarPresenceCompositionTests {
         let room = try RoomId(Self.direct)
         await scene.settle { scene.syncParked(from: nil) }
 
-        // Act
         #expect(scene.answerSync(from: nil, with: try Self.response(next: "s1", presence: "online", joining: true)))
         await scene.settle {
             scene.syncParked(from: "s1") && Self.row(of: room, in: list) != nil && session.surface.ephemeral.snapshot().presence[AppScene.alice]?.state == "online"
@@ -108,7 +100,6 @@ struct SidebarPresenceCompositionTests {
         let mark = Self.mark(of: room, in: list)
         _ = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(mark == AvatarMark.none)
     }
 

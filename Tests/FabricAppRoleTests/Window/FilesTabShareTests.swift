@@ -64,18 +64,15 @@ struct FilesTabShareTests {
     /// A picture sent as "IMG_31be47" with `image/png` (row C8) is shared named "IMG_31be47.png" and typed as a PNG, so
     /// the app a service hands it to opens it as a picture; the Files tab labels it by the name it was sent with.
     @Test func aPictureSentWithoutAnExtensionIsSharedNamedAndTypedAsAPicture() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: [Self.pictureWithoutExtension()])
         // The helper already chooses Media. A cached image can be present on the first layout.
         let tab = try await FilesTabActionsTests.showFilesTab(in: open, count: 1)
         let entry = try #require(tab.shownEntries.first)
 
-        // Act
         _ = tab.mediaMenu(for: entry)
         let file = try #require(open.scene.sharing.files.last)
         await open.close()
 
-        // Assert
         #expect(file.name == "IMG_31be47.png")
         #expect(file.type == UTType.png.identifier)
         #expect(entry.shownName == "IMG_31be47")
@@ -85,12 +82,10 @@ struct FilesTabShareTests {
     /// the decrypted original under its file name, the server was asked for the ciphertext once, and once the service is
     /// done the decrypted copy is gone.
     @Test func shareDecryptsOnlyWhenAServiceAsksAndRemovesTheCopyAfter() async throws {
-        // Arrange
         let (open, tab) = try await Self.showEncryptedPlan()
         let area = open.session.surface.media.temporary
         let entry = try #require(tab.shownEntries.first)
 
-        // Act
         let titles = tab.mediaMenu(for: entry).items.map(\.title)
         let file = try #require(open.scene.sharing.files.last)
         _ = await open.scene.rest()
@@ -108,7 +103,6 @@ struct FilesTabShareTests {
         let count = open.window.statistics.mediaShared
         await open.close()
 
-        // Assert
         #expect(titles.suffix(2) == [StandInSharing.title, L10n.filesTabShowInConversation()], "\(titles)")
         #expect(file.name == "plan.txt" && file.type == UTType.plainText.identifier)
         #expect(!askedBeforeTheService)
@@ -127,12 +121,10 @@ struct FilesTabShareTests {
     /// The menu closed without a service (or the picker reported none chosen): the file ends unasked, and nothing was
     /// downloaded or decrypted.
     @Test func noServiceChosenDownloadsAndDecryptsNothing() async throws {
-        // Arrange
         let (open, tab) = try await Self.showEncryptedPlan()
         let area = open.session.surface.media.temporary
         let entry = try #require(tab.shownEntries.first)
 
-        // Act
         _ = tab.mediaMenu(for: entry)
         let file = try #require(open.scene.sharing.files.last)
         file.end()
@@ -142,7 +134,6 @@ struct FilesTabShareTests {
         let lateLoad = await Self.load(file, in: open)
         await open.close()
 
-        // Assert
         #expect(downloads == 0)
         #expect(copies == 0)
         #expect(lateLoad == nil)
@@ -151,7 +142,6 @@ struct FilesTabShareTests {
     /// A service that is cancelled while the file is still being fetched: the copy that arrives afterwards is removed at
     /// once, and the service gets nothing.
     @Test func aServiceCancelledWhileTheFileIsFetchedKeepsNoCopy() async throws {
-        // Arrange
         let (open, tab) = try await Self.showEncryptedPlan()
         let area = open.session.surface.media.temporary
         let entry = try #require(tab.shownEntries.first)
@@ -159,7 +149,6 @@ struct FilesTabShareTests {
         let file = try #require(open.scene.sharing.files.last)
         let answered = SceneOutcome<URL?>()
 
-        // Act
         file.load { url in answered.value = .some(url) }
         file.end()
         await open.scene.settle { answered.value != nil }
@@ -168,7 +157,6 @@ struct FilesTabShareTests {
         let left = (try? FileManager.default.contentsOfDirectory(atPath: area.directory.path(percentEncoded: false))) ?? []
         await open.close()
 
-        // Assert
         #expect(answered.value == .some(nil))
         #expect(copies.isEmpty)
         #expect(left.isEmpty, "\(left)")
@@ -177,7 +165,6 @@ struct FilesTabShareTests {
     /// The account's media close (a sign-out's registry row retiring) while a service still holds the shared copy: the
     /// copy and its folder are gone.
     @Test func signingOutDeletesASharedCopy() async throws {
-        // Arrange
         let (open, tab) = try await Self.showEncryptedPlan()
         let area = open.session.surface.media.temporary
         let entry = try #require(tab.shownEntries.first)
@@ -186,7 +173,6 @@ struct FilesTabShareTests {
         _ = await Self.load(file, in: open)
         let copiesWhileShared = Self.copies(in: area).count
 
-        // Act
         let registry = try #require(open.composition.process?.registry)
         let row = try #require(try await registry.accounts().first { $0.key == open.account.key })
         _ = try await registry.transition(open.account.key, from: row.sequence, to: .retired(.sealingKeyLost))
@@ -194,7 +180,6 @@ struct FilesTabShareTests {
         let after = Self.copies(in: area)
         await open.close()
 
-        // Assert
         #expect(copiesWhileShared == 1)
         #expect(after.isEmpty)
     }

@@ -14,7 +14,6 @@ struct RoomSettingsCardGalleryTests {
     /// The card shows the current link state on its own row and keeps a read-only note inside the same card.
     @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
     func settingsRowsKeepTheirContentAtEachAppearance(appearance: ComponentGalleryAppearance, readOnly: Bool) throws {
-        // Arrange
         let card = AppKitFormSurface(radius: 9) { _ in (.windowBackgroundColor, .separatorColor, nil) }
         let owner = NSTextField(labelWithString: "Room name")
         owner.font = .boldSystemFont(ofSize: 15)
@@ -38,7 +37,6 @@ struct RoomSettingsCardGalleryTests {
         let summary = try #require(stack.arrangedSubviews.first { line.isDescendant(of: $0) })
         card.widthAnchor.constraint(equalToConstant: 472).isActive = true
 
-        // Act
         if let link {
             presentation.setHovered(true, on: link)
             presentation.setNativePress(true, on: link)
@@ -48,7 +46,6 @@ struct RoomSettingsCardGalleryTests {
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
         try GalleryOutput.frames.save(bitmap, as: "fabric-forms-2-settings-\(appearance)-\(readOnly)")
 
-        // Assert
         #expect(editable.bounds.height >= 76 && summary.bounds.height >= 54)
         #expect(owner.bounds.width >= owner.intrinsicContentSize.width)
         #expect(card.accessibilityRole() == .group)

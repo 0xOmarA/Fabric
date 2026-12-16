@@ -14,19 +14,16 @@ struct RunnerUnitBundleTests {
     /// report; no `swift test` call runs, and the bundles' logs are merged into the suite's log in launch order: the
     /// long bundles first in the runner's order (Search before Runtime), then the others by name.
     @Test func unitLaunchesEveryUnitBundleAsItsOwnTestProcessWithTheSuiteSelection() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let bin = try UnitBundles.make(in: repository, named: UnitBundles.unit + UnitBundles.others)
         let environment = UnitBundles.environment(of: repository, bin: bin, width: 4)
         let printed = try await RunnerCalls.printed("unit", extra: ["--filter", "Alpha"], runner: repository.runner)
 
-        // Act
         let result = try await Tooling.run(
             repository.runner, arguments: ["unit", "--", "--filter", "Alpha"], environment: environment)
         let launches = try repository.lines(of: repository.helperLog).map { $0.components(separatedBy: "\t") }
         let run = try UnitBundles.runFolder(of: repository)
 
-        // Assert
         #expect(result.status == 0, "\(result.standardError)")
         #expect(launches.map(\.[0]).sorted() == UnitBundles.unit.sorted())
         #expect(result.standardError.contains("test.sh: unit: 5 bundles, at most 4 at a time"))
@@ -55,16 +52,13 @@ struct RunnerUnitBundleTests {
         HelperSpelling(extra: ["--skip", "Slow"], helper: ["--skip", "Slow"]),
     ])
     func eachBundleGetsTheExtraArgumentsInTheHelpersSpelling(spelling: HelperSpelling) async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let bin = try UnitBundles.make(in: repository, named: ["RecorderAlphaTests", "RecorderBetaTests"])
         let environment = UnitBundles.environment(of: repository, bin: bin, width: 2)
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["unit", "--"] + spelling.extra, environment: environment)
         let launches = try repository.lines(of: repository.helperLog).map { $0.components(separatedBy: "\t") }
 
-        // Assert
         #expect(result.status == 0, "\(result.standardError)")
         #expect(launches.count == 2)
         for launch in launches {
@@ -78,18 +72,15 @@ struct RunnerUnitBundleTests {
     /// An extra argument the runner knows no helper spelling for keeps `unit` one `swift test` call, which checks it,
     /// instead of bundles that would ignore it.
     @Test func anExtraArgumentWithoutAHelperSpellingKeepsUnitOneSwiftTestCall() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let bin = try UnitBundles.make(in: repository, named: ["RecorderAlphaTests", "RecorderBetaTests"])
         let environment = UnitBundles.environment(of: repository, bin: bin, width: 2)
 
-        // Act
         let result = try await Tooling.run(
             repository.runner, arguments: ["unit", "--", "--repeat-until", "fail", "--experimental-maximum-parallelization-width", "2"],
             environment: environment)
         let calls = try repository.lines(of: repository.swiftLog).filter { $0.hasPrefix("test ") }
 
-        // Assert
         #expect(result.status == 0, "\(result.standardError)")
         #expect(try repository.lines(of: repository.helperLog).isEmpty)
         #expect(calls.count == 1 && calls.allSatisfy { $0.hasSuffix("--repeat-until fail --experimental-maximum-parallelization-width 2") })
@@ -98,18 +89,15 @@ struct RunnerUnitBundleTests {
     /// A bundle that the build folder holds for no test target of Package.swift (a removed or renamed target, or a
     /// build of another branch) is never launched, and the run names it; the current targets' bundles still run.
     @Test func unitLeavesOutABundleOfNoCurrentTestTargetAndNamesIt() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let bin = try UnitBundles.make(
             in: repository, named: ["RecorderAlphaTests", "RecorderGoneTests", "FabricIntegrationTests"],
             targets: ["RecorderAlphaTests", "FabricIntegrationTests"])
         let environment = UnitBundles.environment(of: repository, bin: bin, width: 2)
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["unit"], environment: environment)
         let launched = try repository.lines(of: repository.helperLog).compactMap { $0.components(separatedBy: "\t").first }
 
-        // Assert
         #expect(result.status == 0, "\(result.standardError)")
         #expect(launched == ["RecorderAlphaTests"])
         #expect(result.standardError.contains(
@@ -122,7 +110,6 @@ struct RunnerUnitBundleTests {
     /// than the selected Xcode's and for which xcrun names no platform.
     @Test(arguments: [nil, "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk"])
     func everyBundleGetsTheSelectedDeveloperDirectorysSDKWhateverSDKRootTheRunInherited(inherited: String?) async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let bin = try UnitBundles.make(in: repository, named: ["RecorderAlphaTests", "RecorderBetaTests"])
         let sdkLog = repository.scratch.appending(path: "helper-sdk.log")
@@ -133,11 +120,9 @@ struct RunnerUnitBundleTests {
             URL(filePath: "/usr/bin/xcrun"), arguments: ["--sdk", "macosx", "--show-sdk-path"], inheriting: base)
         if let inherited { base["SDKROOT"] = inherited }
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["unit"], environment: environment, inheriting: base)
         let given = try repository.lines(of: sdkLog).map { $0.components(separatedBy: "\t") }
 
-        // Assert
         #expect(selected.status == 0)
         #expect(result.status == 0, "\(result.standardError)")
         #expect(given.map(\.[0]).sorted() == ["RecorderAlphaTests", "RecorderBetaTests"])
@@ -148,7 +133,6 @@ struct RunnerUnitBundleTests {
     /// naming it, since its tests would otherwise not run; so does a package whose test targets cannot be read.
     @Test(arguments: [MissingTargets.bundleMissing, .manifestMissing])
     func unitFailsWhenAUnitTargetHasNoBundleOrTheTargetsCannotBeRead(run: MissingTargets) async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let bin = try UnitBundles.make(
             in: repository, named: ["RecorderAlphaTests"], targets: ["RecorderAlphaTests", "RecorderBetaTests"])
@@ -157,10 +141,8 @@ struct RunnerUnitBundleTests {
         }
         let environment = UnitBundles.environment(of: repository, bin: bin, width: 2)
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["unit"], environment: environment)
 
-        // Assert
         #expect(result.status == 1)
         #expect(result.standardError.contains(run.message(bin: bin)))
         #expect(try repository.lines(of: repository.helperLog).isEmpty)
@@ -174,7 +156,6 @@ struct RunnerUnitBundleTests {
     /// takes a place only after a bundle gave that place back. A bundle started without reading a place names an
     /// empty place, and a third place in the FIFO lets Gamma take place 2 before any give-back.
     @Test func unitBundlesTakeAndGiveBackNumberedPlacesWithinTheWidth() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let bundles = ["RecorderAlphaTests", "RecorderBetaTests", "RecorderGammaTests"]
         let bin = try UnitBundles.make(in: repository, named: bundles)
@@ -185,12 +166,10 @@ struct RunnerUnitBundleTests {
             "FAKE_HELPER_SIGNALS_RecorderAlphaTests": meeting, "FAKE_HELPER_AWAITS_RecorderBetaTests": meeting,
         ]) { _, new in new }
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["unit"], environment: environment)
         let launched = try repository.lines(of: repository.helperLog).compactMap { $0.components(separatedBy: "\t").first }
         let replay = PlaceReplay(standardError: result.standardError, label: "unit", width: 2)
 
-        // Assert
         #expect(result.status == 0, "\(result.standardError)")
         #expect(launched.sorted() == bundles)
         #expect(result.standardError.contains("test.sh: unit: 3 bundles, at most 2 at a time"))
@@ -208,7 +187,6 @@ struct RunnerUnitBundleTests {
     /// Both bundles take a place before their shells are killed. Alpha leaves a shell descendant alive, and the run
     /// fails while that descendant still waits. It names the bundles it never started and never launches them.
     @Test func aRunWhoseRunningBundlesAllEndWithoutGivingTheirPlacesBackFailsAndNamesTheUnstarted() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let bin = try UnitBundles.make(in: repository, named: ["RecorderAlphaTests", "RecorderBetaTests", "RecorderGammaTests"])
         let descendant = try await AbandonedBundleDescendant(in: repository)
@@ -220,11 +198,9 @@ struct RunnerUnitBundleTests {
             "ABANDONED_BUNDLE_DESCENDANT": descendant.folder.path(percentEncoded: false),
         ]) { _, new in new }
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["unit"], environment: environment)
         let launched = try repository.lines(of: repository.helperLog).compactMap { $0.components(separatedBy: "\t").first }
 
-        // Assert
         #expect(result.status == 1)
         #expect(launched.sorted() == ["RecorderAlphaTests", "RecorderBetaTests"])
         #expect(result.standardError.contains(
@@ -241,7 +217,6 @@ struct RunnerUnitBundleTests {
     /// where the sum would be 90 s, over the whole run. The runner's clock (`FABRIC_CLOCK`) prints the reading each
     /// call's start and end are set to, so the result holds whatever order the bundles ended in.
     @Test func theUnitTotalCountsBundlesThatRanAtOnceOnce() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let bin = try UnitBundles.make(in: repository, named: ["RecorderAlphaTests", "RecorderBetaTests", "RecorderGammaTests"])
         let clock = try UnitBundles.clock(in: repository, readings: [
@@ -251,12 +226,10 @@ struct RunnerUnitBundleTests {
         ])
         let environment = UnitBundles.environment(of: repository, bin: bin, width: 2).merging(clock) { _, new in new }
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["unit"], environment: environment)
         let report = try JSONDecoder().decode(
             SuiteTotals.self, from: Data(contentsOf: URL(filePath: "\(try UnitBundles.runFolder(of: repository))/test-report.json")))
 
-        // Assert
         #expect(result.status == 0, "\(result.standardError)")
         #expect(report.streams.map(\.seconds).sorted() == [20, 30, 40])
         #expect(Dictionary(uniqueKeysWithValues: report.totals.map { ($0.name, $0.seconds) }) == ["all": 60, "unit": 50])
@@ -264,16 +237,13 @@ struct RunnerUnitBundleTests {
 
     /// A bundle that fails fails the unit run, which names it, while the other bundles still run to their end.
     @Test func aFailingBundleFailsTheUnitRunAndIsNamed() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let bin = try UnitBundles.make(in: repository, named: UnitBundles.unit)
         let environment = UnitBundles.environment(of: repository, bin: bin, width: 2)
             .merging(["FAKE_HELPER_STATUS_RecorderBetaTests": "1"]) { _, new in new }
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["unit"], environment: environment)
 
-        // Assert
         #expect(result.status == 1)
         #expect(result.standardError.contains("test.sh: unit: failed bundles: RecorderBetaTests\n"))
         #expect(result.standardError.contains("unit-RecorderBetaTests: swift test exited 1"))
@@ -288,13 +258,11 @@ struct RunnerUnitBundleTests {
     /// naming only Alpha. A bundle run without the watchdog sends the alarm to a shell instead: nothing stops the stand-in
     /// and no hang is reported.
     @Test func aHangingBundleIsStoppedByItsOwnWatchdogWithItsPendingWaitsWhileTheOtherBundlesFinish() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let bin = try UnitBundles.make(in: repository, named: UnitBundles.unit)
         let hanging = try await HangingBundle(in: repository, bin: bin)
         defer { hanging.release() }
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["unit"], environment: hanging.environment)
         let run = try UnitBundles.runFolder(of: repository)
         let report = try JSONDecoder().decode(
@@ -307,7 +275,6 @@ struct RunnerUnitBundleTests {
         let standIn = try #require(try repository.lines(of: repository.hangLog).first)
         let alive = try await Tooling.run(URL(filePath: "/bin/ps"), arguments: ["-p", standIn])
 
-        // Assert
         #expect(result.status == 1)
         #expect(result.standardError.contains("test.sh: unit: 5 bundles, at most 4 at a time"))
         #expect(result.standardOutput.contains(
@@ -336,7 +303,6 @@ struct RunnerUnitBundleTests {
     /// started a test says so. A bundle that started tests and exits 69 failed.
     @Test(arguments: [NoMatchCase.nothingStarted, .testsStarted])
     func aBundleExitingWithNoTestsFoundPassesOnlyWhenItStartedNoTest(run: NoMatchCase) async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let bin = try UnitBundles.make(in: repository, named: ["RecorderBetaTests"])
         var environment = UnitBundles.environment(of: repository, bin: bin, width: 2)
@@ -347,10 +313,8 @@ struct RunnerUnitBundleTests {
             environment["FAKE_HELPER_EVENTS_RecorderBetaTests"] = stream.path(percentEncoded: false)
         }
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["unit"], environment: environment)
 
-        // Assert
         #expect(result.status == (run == .nothingStarted ? 0 : 1), "\(result.standardError)")
         #expect(result.standardError.contains("test.sh: NOTICE suite unit matched no tests") == (run == .nothingStarted))
     }
@@ -363,15 +327,12 @@ struct RunnerUnitBundleTests {
         SerialUnitRun(arguments: ["cost", "unit"], width: 4),
     ])
     func unitIsOneSwiftTestCallWhenItMustNotSplitIntoBundles(run: SerialUnitRun) async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let bin = try UnitBundles.make(in: repository, named: UnitBundles.unit)
         let environment = UnitBundles.environment(of: repository, bin: bin, width: run.width)
 
-        // Act
         _ = try await Tooling.run(repository.runner, arguments: run.arguments, environment: environment)
 
-        // Assert
         #expect(try repository.lines(of: repository.swiftLog).filter { $0.hasPrefix("test ") }.count == 1)
         #expect(try repository.lines(of: repository.helperLog).isEmpty)
     }
@@ -379,28 +340,22 @@ struct RunnerUnitBundleTests {
     /// The bundles `unit` never launches are exactly the targets `run_suite` names for another suite, plus the opt-in
     /// platform checks, so no target's tests run twice in `all` and none falls out of it.
     @Test func bundlesUnitNeverLaunchesAreTheTargetsOfOtherSuites() throws {
-        // Arrange
         let text = try String(contentsOf: Tooling.script("test.sh"), encoding: .utf8)
 
-        // Act
         let block = try #require(text.firstMatch(of: #/\nNON_UNIT_BUNDLES=\(([^)]*)\)/#)?.output.1)
         let listed = Set(block.split(whereSeparator: \.isWhitespace).map(String.init))
 
-        // Assert
         #expect(listed == Set(try RunnerSuites.targetsNamedInRunSuite().keys).union(["FabricPlatformChecks"]))
     }
 
     /// A width that is not a whole number of at least one is refused before anything starts.
     @Test(arguments: ["0", "two", "-1"])
     func unitBundleWidthMustBeAPositiveWholeNumber(width: String) async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let environment = repository.environment.merging(["FABRIC_UNIT_BUNDLE_WIDTH": width]) { _, new in new }
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["unit"], environment: environment)
 
-        // Assert
         #expect(result.status == 1)
         #expect(result.standardError.contains("test.sh: FABRIC_UNIT_BUNDLE_WIDTH must be a whole number, at least 1"))
         #expect(try repository.lines(of: repository.swiftLog).isEmpty)

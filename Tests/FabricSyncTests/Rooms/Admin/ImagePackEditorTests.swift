@@ -24,11 +24,9 @@ struct ImagePackEditorTests {
     /// than 100 bytes (a 101-byte text of one ASCII letter and fifty two-byte letters included) are refused with their
     /// reason, and 100 ASCII bytes are not; the editor refuses an image under such a shortcode before recording anything.
     @Test func shortcodeGrammarRejectsSpacesColonsAndOver100Bytes() async throws {
-        // Arrange
         let harness = try await Self.adminRoom(packs: [PackState("cats", #"{"images":{"cat":{"url":"mxc:@x/cat"}}}"#)])
         let texts = ["a b", "a:b", "é", "", String(repeating: "x", count: 101), "a" + String(repeating: "é", count: 50), String(repeating: "x", count: 100), "Cat-sit_2"]
 
-        // Act
         let verdicts = texts.map { text -> ShortcodeViolation? in
             do throws(ShortcodeViolation) {
                 _ = try ImagePackShortcode(text)
@@ -42,7 +40,6 @@ struct ImagePackEditorTests {
             try Self.editor.addImage("a b", url: url, body: nil, info: nil, to: Self.cats, in: snapshot)
         }
 
-        // Assert
         #expect(verdicts == [.invalidCharacter(" "), .invalidCharacter(":"), .invalidCharacter("é"), .empty, .tooLong(bytes: 101), .tooLong(bytes: 101), nil, nil])
         #expect(refused == .invalidShortcode(.invalidCharacter(" ")))
     }
@@ -50,11 +47,9 @@ struct ImagePackEditorTests {
     /// A shortcode the pack holds is refused for an added and for a renamed image; and when another editor took it
     /// between the check and the write, the merge fails its precondition instead of overwriting their image.
     @Test func duplicateShortcodeIsRefused() async throws {
-        // Arrange
         let harness = try await Self.adminRoom(packs: [PackState("cats", #"{"images":{"cat":{"url":"mxc:@x/cat"},"dog":{"url":"mxc:@x/dog"}}}"#)])
         let latest = try Self.object(#"{"images":{"cat":{"url":"mxc:@x/cat"},"new":{"url":"mxc:@x/theirs"}}}"#)
 
-        // Act
         let other = try Self.uri("other")
         let added = try await Self.refusal(in: harness) { snapshot throws(ImagePackEditRefusal) in
             try Self.editor.addImage("cat", url: other, body: nil, info: nil, to: Self.cats, in: snapshot)
@@ -68,7 +63,6 @@ struct ImagePackEditorTests {
         }
         let merged = try #require(edit).edit
 
-        // Assert
         #expect(added == .duplicateShortcode("cat"))
         #expect(renamed == .duplicateShortcode("cat"))
         #expect(SharedDocumentMerge.merge(merged, onto: .present(latest), policy: .waitForUser) == .preconditionFailed(.present(latest)))
@@ -77,7 +71,6 @@ struct ImagePackEditorTests {
     /// Adding, renaming and describing merge onto the latest copy keeping the pack's unknown keys, the other images in
     /// their order with their own unknown keys, and the `pack` object's unknown keys; a rename keeps the image's place.
     @Test func editKeepsUnknownKeysAndOtherImages() throws {
-        // Arrange
         let latest = try Self.object(
             #"{"images":{"a":{"url":"mxc:@x/a","org.x":1},"b":{"url":"mxc:@x/b"}},"pack":{"display_name":"P","org.y":2},"org.z":3}"#)
         let add = try Self.keyed(.addImage(NewPackImage(shortcode: try ImagePackShortcode("c"), url: try Self.uri("c"), body: "C", info: nil)))
@@ -86,10 +79,8 @@ struct ImagePackEditorTests {
         let clear = try Self.keyed(.describe(.displayName(nil)))
         let remove = try Self.keyed(.removeImage("b"))
 
-        // Act
         let outcomes = [add, rename, describe, clear, remove].map { SharedDocumentMerge.merge($0, onto: .present(latest), policy: .waitForUser) }
 
-        // Assert
         #expect(
             outcomes == [
                 .write(
@@ -114,20 +105,17 @@ struct ImagePackEditorTests {
     /// unknown keys, the pack keeps everything else; a description already there is applied without a write, and one of
     /// an image another editor removed meanwhile fails its precondition instead of bringing the image back.
     @Test func describingAnImageKeepsItsPlace() throws {
-        // Arrange
         let latest = try Self.object(#"{"images":{"a":{"url":"mxc:@x/a","body":"old","org.x":1},"b":{"url":"mxc:@x/b"},"c":{"url":"mxc:@x/c"}},"org.z":3}"#)
         let described = try Self.object(#"{"images":{"a":{"url":"mxc:@x/a","body":"old","org.x":1},"b":{"url":"mxc:@x/b","body":"Bee"},"c":{"url":"mxc:@x/c"}},"org.z":3}"#)
         let set = try Self.keyed(.describeImage("b", body: "Bee"))
         let clear = try Self.keyed(.describeImage("a", body: nil))
         let missing = try Self.keyed(.describeImage("z", body: "Zed"))
 
-        // Act
         let setOutcome = SharedDocumentMerge.merge(set, onto: .present(latest), policy: .waitForUser)
         let clearOutcome = SharedDocumentMerge.merge(clear, onto: .present(latest), policy: .waitForUser)
         let again = SharedDocumentMerge.merge(set, onto: .present(described), policy: .waitForUser)
         let gone = SharedDocumentMerge.merge(missing, onto: .present(latest), policy: .waitForUser)
 
-        // Assert
         #expect(setOutcome == .write(.content(described)))
         #expect(clearOutcome == .write(.content(try Self.object(#"{"images":{"a":{"url":"mxc:@x/a","org.x":1},"b":{"url":"mxc:@x/b"},"c":{"url":"mxc:@x/c"}},"org.z":3}"#))))
         #expect(again == .alreadyApplied)
@@ -137,15 +125,12 @@ struct ImagePackEditorTests {
     /// The description edit is stored as `["describeImage", shortcode, body]`, or without the body when it clears it, and
     /// reads back as the same edit inside its keyed document edit.
     @Test func describeImageRoundTripsItsStoredForm() throws {
-        // Arrange
         let patches: [ImagePackPatch] = [.describeImage("b", body: "Bee"), .describeImage("b", body: nil)]
 
-        // Act
         let stored = patches.map { $0.jsonValue() }
         let keyed = try patches.map(Self.keyed)
         let read = try keyed.map { try KeyedDocumentEdit(json: JSONDocument.parse($0.jsonValue().encoded()).root) }
 
-        // Assert
         #expect(stored == [["describeImage", "b", "Bee"], ["describeImage", "b"]])
         #expect(read == keyed)
     }
@@ -153,10 +138,8 @@ struct ImagePackEditorTests {
     /// The editor describes only an image the pack holds, refusing another shortcode before anything is recorded, and
     /// writes blank text as a cleared description.
     @Test func describeImageNeedsTheImageAndClearsBlankText() async throws {
-        // Arrange
         let harness = try await Self.adminRoom(packs: [PackState("cats", #"{"images":{"cat":{"url":"mxc:@x/cat"}}}"#)])
 
-        // Act
         let refused = try await Self.refusal(in: harness) { snapshot throws(ImagePackEditRefusal) in
             try Self.editor.describeImage("dog", body: "A dog", in: Self.cats, in: snapshot)
         }
@@ -167,7 +150,6 @@ struct ImagePackEditorTests {
             try? Self.editor.describeImage("cat", body: "A cat", in: Self.cats, in: snapshot)
         }
 
-        // Assert
         #expect(refused == .imageNotFound("dog"))
         #expect(blank?.edit == (try Self.keyed(.describeImage("cat", body: nil))))
         #expect(named?.edit == (try Self.keyed(.describeImage("cat", body: "A cat"))))
@@ -177,10 +159,8 @@ struct ImagePackEditorTests {
     /// key included); without a name it is `pack`. Its creation writes an empty pack with the given description, and
     /// fails its precondition when another editor created a pack under that key meanwhile.
     @Test func newPackGetsAUniqueStateKey() async throws {
-        // Arrange
         let harness = try await Self.adminRoom(packs: [PackState("cats", #"{"images":{}}"#), PackState("cats_2", "{}")])
 
-        // Act
         let named = try await harness.read { snapshot throws(StoreFailure) in
             try? Self.editor.create(in: Self.room, displayName: "Cats!", avatar: nil, usage: [.emoticon], in: snapshot)
         }
@@ -190,7 +170,6 @@ struct ImagePackEditorTests {
         let edit = try #require(named).edit
         let taken = try Self.object(#"{"images":{"x":{"url":"mxc:@x/x"}}}"#)
 
-        // Assert
         #expect(named?.pack == ImagePackID(room: Self.room, stateKey: "cats_3"))
         #expect(unnamed?.pack == ImagePackID(room: Self.room, stateKey: "pack"))
         #expect(edit.key == .state(Self.room, try EventType("m.room.image_pack"), StateKey("cats_3")))
@@ -203,15 +182,12 @@ struct ImagePackEditorTests {
     /// Deleting a pack writes `{}` (a state event cannot be removed), which every reader treats as no pack; a pack
     /// already `{}` is deleted without a write.
     @Test func deletePackWritesEmptyContent() async throws {
-        // Arrange
         let harness = try await Self.adminRoom(packs: [PackState("cats", #"{"images":{"cat":{"url":"mxc:@x/cat"}},"pack":{"display_name":"Cats"}}"#)])
         let latest = try Self.object(#"{"images":{"cat":{"url":"mxc:@x/cat"}},"pack":{"display_name":"Cats"}}"#)
 
-        // Act
         let edit = try await harness.read { snapshot throws(StoreFailure) in try? Self.editor.delete(Self.cats, in: snapshot) }
         let delete = try #require(edit).edit
 
-        // Assert
         #expect(SharedDocumentMerge.merge(delete, onto: .present(latest), policy: .waitForUser) == .write(.content(JSONObject())))
         #expect(SharedDocumentMerge.merge(delete, onto: .present(JSONObject()), policy: .waitForUser) == .alreadyApplied)
         #expect((try? ImagePackContent(json: try JSONDocument.parse(Array("{}".utf8)).root)) == nil)
@@ -220,11 +196,9 @@ struct ImagePackEditorTests {
     /// The power to send `m.room.image_pack` decides: in a room whose power levels leave the account below the state
     /// level, every change is refused with the level it needs; a pack the store does not hold cannot be edited.
     @Test func editsNeedThePowerToSendThePacksStateEvent() async throws {
-        // Arrange
         let harness = try await AdminHarness.make()
         try await harness.join(Self.room, extra: [try Self.packEvent("cats", #"{"images":{"cat":{"url":"mxc:@x/cat"}}}"#)])
 
-        // Act
         let dog = try Self.uri("dog")
         let add = try await Self.refusal(in: harness) { snapshot throws(ImagePackEditRefusal) in
             try Self.editor.addImage("dog", url: dog, body: nil, info: nil, to: Self.cats, in: snapshot)
@@ -236,7 +210,6 @@ struct ImagePackEditorTests {
             try Self.editor.delete(ImagePackID(room: Self.room, stateKey: "nope"), in: snapshot)
         }
 
-        // Assert
         #expect(Self.isBelowLevel(add))
         #expect(Self.isBelowLevel(create))
         #expect(missing == .packNotFound(ImagePackID(room: Self.room, stateKey: "nope")))
@@ -245,7 +218,6 @@ struct ImagePackEditorTests {
     /// An emoticon under 128 by 128 pixels, or without a stated size, is added with a warning that stops nothing; one
     /// of 128 by 128 is added without one, and a sticker-only pack warns about no size.
     @Test func smallEmoticonsAreAddedWithAWarning() async throws {
-        // Arrange
         let harness = try await Self.adminRoom(packs: [
             PackState("cats", #"{"images":{}}"#), PackState("stickers", #"{"images":{},"pack":{"usage":["sticker"]}}"#),
         ])
@@ -254,7 +226,6 @@ struct ImagePackEditorTests {
         let stickers = ImagePackID(room: Self.room, stateKey: "stickers")
         let url = try Self.uri("image")
 
-        // Act
         let warnings = try await harness.read { snapshot throws(StoreFailure) in
             [
                 try? Self.editor.addImage("s", url: url, body: nil, info: small, to: Self.cats, in: snapshot),
@@ -264,7 +235,6 @@ struct ImagePackEditorTests {
             ].map { $0?.warnings }
         }
 
-        // Assert
         #expect(warnings == [[.smallEmoticon("s", try PixelSize(width: 64, height: 200))], [.emoticonSizeUnknown("u")], [], []])
     }
 

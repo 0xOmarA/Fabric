@@ -24,7 +24,6 @@ struct RingInvitationGalleryTests {
     /// Long identities keep identifying prefixes, the call kind and the trailing action's reach.
     @Test(arguments: Example.allCases, ComponentGalleryAppearance.allCases)
     func retainsTheInvitationAndLaysOutOnlyAuthorizedResponses(_ example: Example, _ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let portrait = NSImageView(image: DefaultAvatarRenderer.image(DefaultAvatarPalette.pairs[6], side: 20))
         let decline = ActionButtonView()
         decline.attributedTitle = NSAttributedString(string: "Not Now", attributes: [.foregroundColor: NSColor.white])
@@ -52,7 +51,6 @@ struct RingInvitationGalleryTests {
         let name = long ? "Aster " + String(repeating: "north ", count: 30) : "Aster"
         let account = long ? "Work " + String(repeating: "east ", count: 30) : nil
 
-        // Act
         let status = switch example {
         case .checkingPermission: "Checking permission to join…"
         case .offline: "You’re offline."
@@ -63,7 +61,6 @@ struct RingInvitationGalleryTests {
         let bitmap = try #require(ComponentGallery.bitmap(size: RingInvitationMetrics.size, appearance: appearance) { _ in card })
         try GalleryOutput.calls.save(bitmap, as: "ring-invitation-\(example)-\(appearance.appearance.rawValue)")
 
-        // Assert
         #expect(bitmap.pixelsWide == Int(RingInvitationMetrics.size.width * 2))
         #expect(bitmap.pixelsHigh == Int(RingInvitationMetrics.size.height * 2))
         #expect(card.sentence.frame.minY > decline.frame.maxY)
@@ -86,28 +83,22 @@ struct RingInvitationGalleryTests {
     /// The entrance uses the list anchor with or without translation.
     @Test(arguments: [false, true])
     func theInvitationMovesOnlyWhenMotionIsAllowed(_ reduced: Bool) {
-        // Arrange
         let anchor = CGPoint(x: 80, y: 44)
 
-        // Act
         let offset = RingInvitationMetrics.entryOffset(reducingMotion: reduced)
         let start = CGPoint(x: anchor.x, y: anchor.y + offset)
 
-        // Assert
         #expect(start == CGPoint(x: 80, y: reduced ? 44 : 32))
     }
 
     /// Simultaneous cards reserve the established first anchor and their own separate slots.
     @Test func aSecondInvitationDoesNotCoverTheFirst() {
-        // Arrange
         let height = (RingInvitationMetrics.size.height + RingInvitationMetrics.anchorGap) * 2
 
-        // Act
         let first = RingInvitationMetrics.stackOffset(slot: 0, height: height, towardLeading: false)
         let second = RingInvitationMetrics.stackOffset(slot: 1, height: height, towardLeading: false)
         let third = RingInvitationMetrics.stackOffset(slot: 2, height: height, towardLeading: true)
 
-        // Assert
         #expect(first == .zero)
         #expect(second == CGPoint(x: 0, y: RingInvitationMetrics.size.height + RingInvitationMetrics.anchorGap))
         #expect(third == CGPoint(x: -RingInvitationMetrics.size.width - RingInvitationMetrics.anchorGap, y: 0))

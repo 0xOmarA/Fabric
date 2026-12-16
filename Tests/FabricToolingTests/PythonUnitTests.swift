@@ -22,19 +22,16 @@ struct PythonUnitTests {
 
     @Test(arguments: modules)
     func moduleChecksPass(_ module: Module) async throws {
-        // Arrange
         let file = Tooling.repositoryRoot.appending(path: module.path)
         let folder = file.deletingLastPathComponent().path(percentEncoded: false)
         let python = module.path.hasPrefix("Tests/Peers/")
             ? Tooling.repositoryRoot.appending(path: ".tools/venv/bin/python")
             : URL(filePath: "/usr/bin/python3")
 
-        // Act
         let result = try await Tooling.run(
             python,
             arguments: ["-I", "-B", "-m", "unittest", "discover", "-v", "-s", folder, "-t", folder, "-p", file.lastPathComponent])
 
-        // Assert
         let report = result.standardError
         #expect(result.status == 0, "\(report)")
         if let count = module.count {

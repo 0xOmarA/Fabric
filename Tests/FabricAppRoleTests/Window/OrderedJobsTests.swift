@@ -8,13 +8,11 @@ struct OrderedJobsTests {
     /// A job asked for while the one before it is suspended waits until that one returned, so the log reads the first
     /// job's start and end before the second job.
     @Test func aJobStartsOnlyAfterTheOneBeforeItReturned() async {
-        // Arrange
         let jobs = OrderedJobs()
         let gate = JobGate()
         let finished = JobGate()
         var log: [String] = []
 
-        // Act
         jobs.run {
             log.append("first started")
             await gate.wait()
@@ -29,7 +27,6 @@ struct OrderedJobsTests {
         gate.open()
         await finished.untilOpened()
 
-        // Assert
         #expect(whileSuspended == ["first started"])
         #expect(log == ["first started", "first ended", "second"])
     }

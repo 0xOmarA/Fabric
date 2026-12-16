@@ -8,7 +8,6 @@ struct ConversationTransitionCoverGalleryTests {
     /// A transparent area of the snapshot still hides every pixel of the new title below it.
     @Test(arguments: [ComponentGalleryAppearance.light, .dark])
     func theFrozenHeaderRemainsOpaqueBeforeTheSwitch(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 220, height: 70)
         let backing: NSColor = appearance == .dark ? .black : .white
         let ink: NSColor = appearance == .dark ? .white : .black
@@ -26,7 +25,6 @@ struct ConversationTransitionCoverGalleryTests {
         let cover = ConversationTransitionCover(frame: CGRect(origin: .zero, size: size), backing: backing)
         cover.image = picture
 
-        // Act
         let rendered = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
             let pane = ActivityCardField(fill: .systemRed)
             pane.frame = CGRect(origin: .zero, size: size)
@@ -56,7 +54,6 @@ struct ConversationTransitionCoverGalleryTests {
             }
         }
 
-        // Assert
         #expect(cover.frame == CGRect(origin: .zero, size: size))
         #expect(sourceHasTitle)
         #expect(source.colour(x: 401, y: 70).alphaComponent == 0)
@@ -69,7 +66,6 @@ struct ConversationTransitionCoverGalleryTests {
 
     /// A click and keyboard focus stop at the cover while the hidden controls are absent from accessibility.
     @Test func theCoverOwnsInteractionWhileItShows() throws {
-        // Arrange
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 640, height: 400), styleMask: [.borderless], backing: .buffered, defer: true)
         let pane = NSView(frame: CGRect(x: 0, y: 0, width: 640, height: 400))
         let target = CoverFocusTarget(frame: CGRect(x: 20, y: 20, width: 110, height: 40))
@@ -89,7 +85,6 @@ struct ConversationTransitionCoverGalleryTests {
         window.contentView = pane
         window.makeFirstResponder(target)
 
-        // Act
         cover.cover(pane, in: window)
         let hit = pane.hitTest(point)
         let focused = window.firstResponder
@@ -98,7 +93,6 @@ struct ConversationTransitionCoverGalleryTests {
         try GalleryOutput.frames.save(pane, as: "conversation-switch-cover")
         cover.lift()
 
-        // Assert
         #expect(hit === cover)
         #expect(focused === cover)
         #expect(hidden)

@@ -37,17 +37,14 @@ struct ProxyProfileTests {
     /// is the absent `unsigned.age` read through `SyncInspection` and the smaller body.
     @Test func specMinimumProfileStripsOptionalFields() async throws {
         try await ProxyFixture.with(routes: [Self.tuwunelShapedSyncRoute]) { fixture in
-            // Arrange
             let path = ProxyFixture.syncPath
             let baseline = try await fixture.direct.send(ProxyFixture.syncRequest())
             try await fixture.proxy.setProfiles([.specMinimum])
 
-            // Act
             let minimal = try await fixture.viaProxy.send(ProxyFixture.syncRequest())
             let baselineVerdict = try await SpecOracle.verdict(for: baseline, method: .get, path: path)
             let minimalVerdict = try await SpecOracle.verdict(for: minimal, method: .get, path: path)
 
-            // Assert
             guard case .described(let baselineValidity, let baselineOmissible) = baselineVerdict else {
                 Issue.record("the spec does not describe \(path): \(baselineVerdict)")
                 return
@@ -65,13 +62,10 @@ struct ProxyProfileTests {
 
     /// The oracle itself is not vacuous: a sync response without its required `next_batch` is invalid.
     @Test func specOracleRejectsASyncResponseMissingItsRequiredField() async throws {
-        // Arrange
         let response = RawJSONResponse(status: 200, headers: [:], body: Data(#"{"rooms":{}}"#.utf8))
 
-        // Act
         let verdict = try await SpecOracle.verdict(for: response, method: .get, path: "/_matrix/client/v3/sync")
 
-        // Assert
         guard case .described(.invalid(let errors), _) = verdict else {
             Issue.record("expected a described, invalid verdict, got \(verdict)")
             return
@@ -84,16 +78,13 @@ struct ProxyProfileTests {
     /// `use_state_after` and with its other parameters, and without the profile it receives the parameter as sent.
     @Test func specMinimumProfileDropsUseStateAfterFromSyncRequests() async throws {
         try await ProxyFixture.with(routes: [Self.tuwunelShapedSyncRoute]) { fixture in
-            // Arrange
             var request = ProxyFixture.syncRequest()
             request.query["use_state_after"] = "true"
             _ = try await fixture.viaProxy.send(request)
             try await fixture.proxy.setProfiles([.specMinimum])
 
-            // Act
             _ = try await fixture.viaProxy.send(request)
 
-            // Assert
             let received = fixture.upstreamRequests(for: ProxyFixture.syncPath).map(\.query)
             #expect(received == [["use_state_after": "true", "timeout": "0"], ["timeout": "0"]])
         }
@@ -113,17 +104,14 @@ struct ProxyProfileTests {
             CannedRoute(method: .get, path: messagesPath, response: .json(page)),
         ]
         try await ProxyFixture.with(routes: routes) { fixture in
-            // Arrange
             let messages = RawAdminRequest(method: .get, path: messagesPath, query: ["dir": "b"])
             let baseline = try await fixture.direct.send(ProxyFixture.syncRequest())
             let baselinePage = try await fixture.direct.send(messages)
             try await fixture.proxy.setProfiles([.lazyEverywhere])
 
-            // Act
             let lazy = try await fixture.viaProxy.send(ProxyFixture.syncRequest())
             let lazyPage = try await fixture.viaProxy.send(messages)
 
-            // Assert
             #expect(try SyncInspection(response: baseline).memberStateKeys(of: Self.room) == [alice, bob])
             #expect(try SyncInspection(response: lazy).memberStateKeys(of: Self.room) == [alice])
             #expect(try Self.stateKeys(of: baselinePage) == [alice, bob])
@@ -146,14 +134,11 @@ struct ProxyProfileTests {
             ProxyFixture.message(id: "$poisoned", body: "poisoned", timestamp: timestamp),
         ]
         try await ProxyFixture.with(routes: [ProxyFixture.syncRoute(ProxyFixture.syncBody(room: Self.room, timeline: timeline))]) { fixture in
-            // Arrange
             let tenYears: Int64 = 10 * 365 * 24 * 3600 * 1000
             try await fixture.proxy.setProfiles([.hostile])
 
-            // Act
             let hostile = try await fixture.viaProxy.send(ProxyFixture.syncRequest())
 
-            // Assert
             let inspection = SyncInspection(response: hostile)
             let copies = try inspection.events(of: Self.room, withBody: "poisoned")
             #expect(copies == Array(repeating: ObservedEvent(eventID: "$poisoned", age: nil, originServerTimestamp: Int64(timestamp) + tenYears), count: 2))
@@ -178,12 +163,10 @@ struct ProxyProfileTests {
         let sync = ProxyFixture.syncBody(room: Self.room, timeline: [ProxyFixture.message(id: "$older", body: "older", timestamp: 1_700_000_000_000)])
         let routes = [CannedRoute(method: .get, path: capabilitiesPath, response: .json(capabilities)), ProxyFixture.syncRoute(sync)]
         try await ProxyFixture.with(routes: routes) { fixture in
-            // Arrange
             let capabilitiesRequest = RawAdminRequest(method: .get, path: capabilitiesPath)
             let served = try await fixture.direct.send(ProxyFixture.syncRequest())
             try await fixture.proxy.setProfiles([.olderServer()])
 
-            // Act
             let versions = try Self.object(try await fixture.viaProxy.send(ProxyFixture.versions))
             let kept = try Self.object(try await fixture.viaProxy.send(capabilitiesRequest))
             let otherAnswer = try await fixture.viaProxy.send(ProxyFixture.syncRequest())
@@ -191,7 +174,6 @@ struct ProxyProfileTests {
             let named = try Self.object(try await fixture.viaProxy.send(ProxyFixture.versions))
             let none = try Self.object(try await fixture.viaProxy.send(capabilitiesRequest))
 
-            // Assert
             #expect(versions["versions"] as? [String] == ["v1.1"])
             #expect((versions["unstable_features"] as? [String: Any])?.isEmpty == true)
             #expect(((kept["capabilities"] as? [String: Any]).map { Set($0.keys) }) == ["m.change_password", "m.room_versions"])
@@ -213,16 +195,13 @@ struct ProxyProfileTests {
         let timestamp = 1_700_000_000_000
         let sync = ProxyFixture.syncBody(room: Self.room, timeline: [ProxyFixture.message(id: "$scoped", body: "scoped", timestamp: timestamp)])
         try await ProxyFixture.with(routes: [ProxyFixture.syncRoute(sync)]) { fixture in
-            // Arrange
             let asFabric = HarnessHTTP(baseURL: fixture.proxy.url, userAgent: "Fabric/0.0 (macOS 27.0.0)")
             try await fixture.proxy.setProfiles(
                 [.skewedAge(age: .seconds(0), timestamp: .seconds(-300), date: nil)], for: .userAgentPrefix(ServerFace.fabricUserAgentPrefix))
 
-            // Act
             let fabricView = try await asFabric.send(ProxyFixture.syncRequest())
             let otherView = try await fixture.viaProxy.send(ProxyFixture.syncRequest())
 
-            // Assert
             let shifted = try SyncInspection(response: fabricView).events(of: Self.room, withBody: "scoped").map(\.originServerTimestamp)
             let untouched = try SyncInspection(response: otherView).events(of: Self.room, withBody: "scoped").map(\.originServerTimestamp)
             #expect(shifted == [Int64(timestamp) - 300_000])
@@ -244,16 +223,13 @@ struct ProxyProfileTests {
             room: Self.room, state: [ProxyFixture.member(alice, id: "$alice", timestamp: 1), ProxyFixture.member(bob, id: "$bob", timestamp: 2)],
             timeline: [ProxyFixture.message(id: "$faced", body: "faced", sender: alice, timestamp: Int(timestamp), age: 4_000)])
         try await ProxyFixture.with(routes: [ProxyFixture.syncRoute(sync)]) { fixture in
-            // Arrange
             let asFabric = HarnessHTTP(baseURL: fixture.proxy.url, userAgent: "Fabric/0.0 (macOS 27.0.0)")
             let served = try await fixture.direct.send(ProxyFixture.syncRequest())
             try await face.apply(to: fixture.proxy)
 
-            // Act
             let fabricView = try await asFabric.send(ProxyFixture.syncRequest())
             let otherView = try await fixture.viaProxy.send(ProxyFixture.syncRequest())
 
-            // Assert
             let fabric = SyncInspection(response: fabricView)
             let events = try fabric.events(of: Self.room, withBody: "faced")
             let members = try fabric.memberStateKeys(of: Self.room)
@@ -286,17 +262,14 @@ struct ProxyProfileTests {
         let sync = ProxyFixture.syncBody(
             room: Self.room, timeline: [ProxyFixture.message(id: "$aged", body: "aged", timestamp: Int(timestamp), age: 1_000)])
         try await ProxyFixture.with(routes: [ProxyFixture.syncRoute(sync)]) { fixture in
-            // Arrange
             let asFabric = HarnessHTTP(baseURL: fixture.proxy.url, userAgent: "Fabric/0.0 (macOS 27.0.0)")
             try await fixture.proxy.setServerTime(age: .fromVirtualClock, date: .fromVirtualClock)
             try await ServerFace.skewedAge.apply(to: fixture.proxy)
             try await fixture.proxy.advanceClock(by: .seconds(90))
 
-            // Act
             let fabricView = try await asFabric.send(ProxyFixture.syncRequest())
             let otherView = try await fixture.viaProxy.send(ProxyFixture.syncRequest())
 
-            // Assert
             let fabricEvents = try SyncInspection(response: fabricView).events(of: Self.room, withBody: "aged")
             let otherEvents = try SyncInspection(response: otherView).events(of: Self.room, withBody: "aged")
             #expect(fabricEvents == [ObservedEvent(eventID: "$aged", age: 160_000, originServerTimestamp: timestamp - 300_000)])

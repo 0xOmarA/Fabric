@@ -17,7 +17,6 @@ struct SetupPointerTests {
     /// `rowHover` twice over while pressed, on a plate that reaches past the button and lies under its title; at rest
     /// nothing. The pointing hand shows while hovered and the arrow comes back when it leaves.
     @Test func quietButtonShowsThePlateWhileHoveredAndDarkerWhilePressed() throws {
-        // Arrange
         let button = SetupQuietButton(title: "Skip for Now", font: SetupText.stepSkipFont)
         var shapes: [PointerShape] = []
         button.pointerCursor.show = { shapes.append($0) }
@@ -28,7 +27,6 @@ struct SetupPointerTests {
         page.addSubview(button)
         let probe = NSPoint(x: button.frame.minX - SetupQuietButton.plate.x / 2, y: button.frame.midY)
 
-        // Act
         let rest = try Self.colour(of: page, at: probe)
         button.pointerHoverChanged(true)
         let hovered = try Self.colour(of: page, at: probe)
@@ -40,7 +38,6 @@ struct SetupPointerTests {
         let below = page.subviews.firstIndex { $0 === button.plateView }.map { $0 < (page.subviews.firstIndex { $0 === button } ?? 0) }
         window.close()
 
-        // Assert
         let hover = FabricColor.resolved(.rowHover, in: DesignAppearance(NSAppearance(named: .aqua)!, contrast: .standard))
         let twice = hover.withAlpha(1 - (1 - hover.alpha) * (1 - hover.alpha))
         #expect(rest == 0xFFFFFF, "\(String(rest, radix: 16))")
@@ -56,18 +53,15 @@ struct SetupPointerTests {
     /// ended past it, as AppKit's click tracking ends it (`highlight(_:withFrame:in:)`): the button is no longer pressed
     /// (the rail's tiles, which share the cell, kept their press after every click: row K13, 2026-11-17).
     @Test func aPressAppKitEndsPastTheSetterLeavesTheButtonUnpressed() {
-        // Arrange
         let quiet = SetupQuietButton(title: "Skip for Now", font: SetupText.stepSkipFont)
         let primary = SetupPrimaryButton(title: "Continue", contrast: .standard)
 
-        // Act
         quiet.highlight(true)
         primary.highlight(true)
         let pressed = (quiet.isPressed, primary.isPressed)
         quiet.cell?.highlight(false, withFrame: quiet.bounds, in: quiet)
         primary.cell?.highlight(false, withFrame: primary.bounds, in: primary)
 
-        // Assert
         #expect(pressed == (true, true))
         #expect(!quiet.isPressed)
         #expect(!primary.isPressed)
@@ -76,14 +70,12 @@ struct SetupPointerTests {
     /// The aubergine primary (Continue, Sign In, Done) darkens while hovered and darkens again while pressed, by the
     /// black DESIGN gives; a busy or disabled primary does neither. The prominent method button follows the primary.
     @Test func primaryDarkensWhileHoveredAndAgainWhilePressed() throws {
-        // Arrange
         let primary = SetupPrimaryButton(title: "Continue", contrast: .standard)
         let busy = SetupPrimaryButton(title: "Sign In", contrast: .standard)
         busy.activity = .running
         let prominent = SetupMethodButton(method: SetupMethod("Continue in Browser", style: .prominent, action: .submitServer), contrast: .standard)
         let aubergine = FabricColor.resolved(.signInPrimary, in: DesignAppearance(NSAppearance(named: .aqua)!, contrast: .standard))
 
-        // Act
         let rest = try SetupPagesTests.pixels(of: primary).fill
         primary.pointerHoverChanged(true)
         let hovered = try SetupPagesTests.pixels(of: primary).fill
@@ -95,7 +87,6 @@ struct SetupPointerTests {
         prominent.pointerHoverChanged(true)
         let prominentHovered = try SetupPagesTests.pixels(of: prominent).fill
 
-        // Assert
         #expect(SetupPagesTests.near(rest, Self.hex(aubergine)), "\(String(rest, radix: 16))")
         #expect(SetupPagesTests.near(hovered, Self.hex(SRGBValue.black(alpha: SetupPrimaryButton.shade.hovered).over(aubergine))), "\(String(hovered, radix: 16))")
         #expect(SetupPagesTests.near(pressed, Self.hex(SRGBValue.black(alpha: SetupPrimaryButton.shade.pressed).over(aubergine))), "\(String(pressed, radix: 16))")
@@ -108,7 +99,6 @@ struct SetupPointerTests {
     /// underlined while hovered, drawn with more ink then, and acting on the first click while Fabric's window is not
     /// the active one; a disabled link (Create Account… while the page checks the server) stays plain.
     @Test func setupLinksUnderlineWhileHoveredAndTakeTheFirstClick() throws {
-        // Arrange
         var retrying = SetupPagesTests.named
         retrying.retry = .signInWithPassword
         let view = SetupPageView(
@@ -125,7 +115,6 @@ struct SetupPointerTests {
         let disabled = ContentLinkButton(title: SetupCopy.createAccount, ink: .fixed(.metaText))
         disabled.isEnabled = false
 
-        // Act
         let rest = try Self.inkedPixels(of: forgot)
         forgot.pointerHoverChanged(true)
         tryAgain.pointerHoverChanged(true)
@@ -133,7 +122,6 @@ struct SetupPointerTests {
         disabled.pointerHoverChanged(true)
         window.close()
 
-        // Assert
         #expect(forgot.isUnderlined && tryAgain.isUnderlined)
         #expect(hovered > rest, "pixels with ink: \(rest) at rest, \(hovered) hovered")
         #expect(links.allSatisfy { $0.acceptsFirstMouse(for: nil) })
@@ -143,12 +131,10 @@ struct SetupPointerTests {
     /// Every button a setup page draws answers the pointer: its links are the shared link button and its other buttons
     /// setup pointer buttons.
     @Test func everyButtonOfAPageAnswersThePointer() {
-        // Arrange
         var retrying = SetupPagesTests.named
         retrying.retry = .signInWithPassword
         let page = SetupPages.page(for: .choosing(SetupPagesTests.everyMethod(), .connection(.offline)), context: retrying)
 
-        // Act
         let view = SetupPageView(page: page, appIcon: nil, options: .fixed(.standard))
         let window = SetupFlowHarness.window(showing: view)
         let buttons = TestViews.descendants(of: view).compactMap { $0 as? NSButton }
@@ -156,7 +142,6 @@ struct SetupPointerTests {
         let links = buttons.compactMap { $0 as? ContentLinkButton }.map(\.title)
         window.close()
 
-        // Assert
         #expect(plain.isEmpty, "buttons that do not answer the pointer: \(plain)")
         #expect(links.contains(SetupCopy.tryAgain) && links.contains(SetupCopy.forgotPassword), "\(links)")
     }
@@ -164,7 +149,6 @@ struct SetupPointerTests {
     /// The method buttons and the checkbox show the pointing hand while hovered, as everything a click acts on does;
     /// an outlined method button shows `rowHover` while hovered and keeps it while pressed (DESIGN 3.22.2).
     @Test func methodButtonsAndTheCheckboxShowTheHand() throws {
-        // Arrange
         let method = SetupMethodButton(method: SetupMethod("Continue with example.org", action: .submitServer), contrast: .standard)
         let checkbox = SetupCheckboxButton(title: "I agree to the", isOn: false, contrast: .standard)
         var shapes: [PointerShape] = []
@@ -172,7 +156,6 @@ struct SetupPointerTests {
         checkbox.pointerCursor.show = { shapes.append($0) }
         let card = FabricColor.resolved(.cardBackground, in: DesignAppearance(NSAppearance(named: .aqua)!, contrast: .standard))
 
-        // Act
         let rest = try SetupPagesTests.pixels(of: method).fill
         method.pointerHoverChanged(true)
         let hovered = try SetupPagesTests.pixels(of: method).fill
@@ -181,7 +164,6 @@ struct SetupPointerTests {
         method.highlight(true)
         let pressed = try SetupPagesTests.pixels(of: method).fill
 
-        // Assert
         #expect(shapes == [.pointingHand, .pointingHand, .arrow], "\(shapes)")
         #expect(rest == Self.hex(card), "\(String(rest, radix: 16))")
         #expect(pressed == hovered && pressed != rest, "rest \(String(rest, radix: 16)), hovered \(String(hovered, radix: 16)), pressed \(String(pressed, radix: 16))")
@@ -189,7 +171,6 @@ struct SetupPointerTests {
 
     /// A click in a field's box around its line puts the focus in the field, as the text cursor there says it will.
     @Test func aClickInTheFieldBoxFocusesItsField() throws {
-        // Arrange
         let field = NSTextField(string: "")
         let box = SetupFieldBox(field: field)
         let page = WhitePage(frame: NSRect(x: 0, y: 0, width: 440, height: 80))
@@ -203,13 +184,11 @@ struct SetupPointerTests {
                 with: .leftMouseDown, location: corner, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
                 eventNumber: 0, clickCount: 1, pressure: 1))
 
-        // Act
         let before = field.currentEditor()
         box.mouseDown(with: click)
         let after = field.currentEditor()
         window.close()
 
-        // Assert
         #expect(before == nil)
         #expect(after != nil, "the field is being edited")
     }

@@ -24,7 +24,6 @@ struct SharingPolicyIntegrationTests {
     @Test
     func uncrossSignedDeviceOfVerifiedUserWithheld() async throws {
         try await EncryptionScenario.with { scenario in
-            // Arrange
             let bob = try await scenario.register("bob")
             let nio = try await scenario.nio(bob)
             try await nio.syncOnce()
@@ -38,7 +37,6 @@ struct SharingPolicyIntegrationTests {
             try await EncryptionInspection.pinVerified(bob.userID, in: scenario.device.store)
             let device = scenario.device
 
-            // Act
             let sent = try await device.withEngine { engine in
                 try await SendDriver(device: device, engine: engine).send(try .text("for cross-signed devices only"), to: room).sent()
             }
@@ -52,7 +50,6 @@ struct SharingPolicyIntegrationTests {
                 (try? data.decode(String.self, at: "event_id")) == sent.event.rawValue
             }
 
-            // Assert
             await nio.stop()
             await unsignedNio.stop()
             #expect(sent.outcome == .withheldFrom([WithheldDevice(user: bob.userID, target: .device(unsigned.deviceID), code: .unverified)]))
@@ -76,7 +73,6 @@ struct SharingPolicyIntegrationTests {
     @Test
     func serverChangedDeviceKeysRefused() async throws {
         try await EncryptionScenario.with { scenario in
-            // Arrange
             let bob = try await scenario.register("bob")
             let nio = try await scenario.nio(bob)
             let room = try await scenario.encryptedRoom(createdBy: nio)
@@ -92,7 +88,6 @@ struct SharingPolicyIntegrationTests {
                 .rewrite([.set(path: "device_keys/\(bob.userID.rawValue)/\(bob.deviceID.rawValue)", value: try forged.member("device_keys").value())]))
             try await EncryptionInspection.markDirty(bob.userID, device: device)
 
-            // Act
             let (second, lines) = try await LogTap.listen { tap in
                 let second = try await device.withEngine { engine in
                     try await SendDriver(device: device, engine: engine).send(try .text("after the substitution"), to: room).sent()
@@ -109,7 +104,6 @@ struct SharingPolicyIntegrationTests {
                 (try? data.decode(String.self, at: "event_id")) == second.event.rawValue
             }
 
-            // Assert
             await nio.stop()
             let stored = try await device.devices(of: bob.userID)
             #expect(stored.map(\.conflict) == [.serverChangedKeys])
@@ -131,7 +125,6 @@ struct SharingPolicyIntegrationTests {
     @Test
     func blockedSendsQueueInOrderAndDeliverAfterAcknowledge() async throws {
         try await EncryptionScenario.with { scenario in
-            // Arrange
             let bob = try await scenario.register("bob")
             let nio = try await scenario.nio(bob)
             try await nio.syncOnce()
@@ -151,7 +144,6 @@ struct SharingPolicyIntegrationTests {
             let first = try OutgoingContent.text("first in the lane")
             let second = try OutgoingContent.text("second in the lane")
 
-            // Act
             let outcome = try await device.withEngine { engine in
                 let driver = SendDriver(device: device, engine: engine)
                 let blockedFirst = try await driver.send(first, to: room, send: firstSend)
@@ -170,7 +162,6 @@ struct SharingPolicyIntegrationTests {
                 (try? event.data.decode(String.self, at: "body")).map { $0.hasSuffix("in the lane") } ?? false
             }
 
-            // Assert
             await nio.stop()
             #expect(outcome.blocks == [.verifiedIdentityChanged([bob.userID]), .verifiedIdentityChanged([bob.userID])])
             #expect(outcome.sentWhileBlocked == 0)

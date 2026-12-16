@@ -22,7 +22,6 @@ import Testing
 struct MessageLinkRenders {
     /// A message with two previewable links shows the first card while the second request is still pending.
     @Test func aPartlyLoadedPreviewRowKeepsTheResolvedCard() throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "partial-link-previews")
         let url = try PreviewURL("https://example.org/first")
         let preview = try #require(LinkPreview(
@@ -32,7 +31,6 @@ struct MessageLinkRenders {
         let names = TimelineMentionNames()
         var outputs: [RenderOutput] = []
 
-        // Act
         for appearance in RenderSet.a.appearances {
             let (window, view, _) = try Self.window(showing: item, dark: appearance == .dark, names: names, previews: cards)
             defer { window.close() }
@@ -42,7 +40,6 @@ struct MessageLinkRenders {
             #expect(view.previewCards.filter { !$0.isHidden }.count == 1)
         }
 
-        // Assert
         #expect(outputs.count == 2)
         for output in outputs {
             let words = RenderedText.texts(in: output.sidecar)
@@ -56,7 +53,6 @@ struct MessageLinkRenders {
 
     /// Each message renders in light and dark, drawing and reading the words and the pill, or the pill alone.
     @Test func aMessageLinkWithWordsAndABareOneRenderInLightAndDark() throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "message-links")
         let rows: [(state: String, html: String, drawn: String, label: String)] = [
             (
@@ -68,7 +64,6 @@ struct MessageLinkRenders {
         let names = TimelineMentionNames()
         names.learn(rooms: [(id: try RoomId("!big:example.org"), alias: nil, name: UserText("Big Room"))])
 
-        // Act
         var outputs: [RenderOutput] = []
         var seen: [(drawn: String, label: String, pills: Int)] = []
         for row in rows {
@@ -83,7 +78,6 @@ struct MessageLinkRenders {
             }
         }
 
-        // Assert
         #expect(outputs.count == rows.count * RenderSet.a.appearances.count)
         #expect(outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path(percentEncoded: false)) })
         for (index, row) in rows.enumerated() {
@@ -99,7 +93,6 @@ struct MessageLinkRenders {
     /// A list row with a chip still draws the following word's glyphs in the body colour.
     @Test(arguments: [FabricTestHarness.DesignAppearance.light, .dark])
     func aWordAfterInlineCodeRendersInTheBodyColour(_ appearance: FabricTestHarness.DesignAppearance) throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "message-inline-code")
         let item = try Self.message(html: "<ul><li>before <code>code</code> after</li></ul>")
         let (window, row, text) = try Self.window(showing: item, dark: appearance == .dark, names: TimelineMentionNames())
@@ -110,7 +103,6 @@ struct MessageLinkRenders {
         let body = FabricColor.resolved(.bodyText, in: appearance == .dark ? .dark : .light)
         let expected = SRGBColour(red: Double(body.red), green: Double(body.green), blue: Double(body.blue))
 
-        // Act
         let output = try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
         let inWindow = row.textView.convert(rect.cgRect, to: nil)
         let frame = DesignRect(
@@ -118,7 +110,6 @@ struct MessageLinkRenders {
         let background = try #require(ContrastSampler.background(around: frame, in: output.pixels))
         let ink = try #require(ContrastSampler.ink(in: frame, against: background, in: output.pixels))
 
-        // Assert
         print("Inline code suffix \(appearance.rawValue): expected \(expected.hex), sampled \(ink.hex)")
         #expect(ink.deltaE(to: expected) < 1, "After inline code, body ink was \(ink.hex), expected \(expected.hex)")
     }

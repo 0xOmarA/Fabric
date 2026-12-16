@@ -13,7 +13,6 @@ struct FailurePolicyHealthTests {
     /// Three refusing answers in a row report `serverTrouble` at the third, whatever mix of 503, rate limit and a
     /// proxy's 404 they are, and every later one keeps reporting it.
     @Test func thirdRefusingAnswerInARowReportsServerTrouble() throws {
-        // Arrange
         var policy = FailurePolicy()
         let plan = try Self.longPoll()
         let jitter = try Jitter(1)
@@ -21,28 +20,23 @@ struct FailurePolicyHealthTests {
             .serverUnavailable(status: 503), .rateLimited(retryAfter: nil), .rejected(.notFound, status: 404), .serverUnavailable(status: 502),
         ]
 
-        // Act
         let healths = answers.map { Self.health(of: policy.network($0, plan: plan, elapsed: .milliseconds(20), receivedBytes: true, jitter: jitter)) }
 
-        // Assert
         #expect(healths == [.none, .none, .reported(.serverTrouble), .reported(.serverTrouble)])
     }
 
     /// Connection-level failures report no health of their own, slow or fast: the first two are retried at once and the
     /// rest back off blocked offline, however many there are; the homeserver's reach is the coordinator's to say.
     @Test func connectionFailuresReportNoHealth() throws {
-        // Arrange
         var slow = FailurePolicy()
         var fast = FailurePolicy()
         let plan = try Self.longPoll()
         let jitter = try Jitter(1)
         let failures: [ConnectivityFailure] = [.connectTimeout, .refused, .dns, .lostAfterSend, .tls(.handshake), .refused]
 
-        // Act
         let slowDecisions = failures.map { slow.network(.connectivity($0), plan: plan, elapsed: .seconds(2), receivedBytes: false, jitter: jitter) }
         let fastDecisions = failures.map { fast.network(.connectivity($0), plan: plan, elapsed: .milliseconds(50), receivedBytes: false, jitter: jitter) }
 
-        // Assert
         for decisions in [slowDecisions, fastDecisions] {
             #expect(decisions.prefix(2) == [.retryNow(.connectivityRegained), .retryNow(.connectivityRegained)])
             #expect(decisions.dropFirst(2).map(Self.health) == Array(repeating: .none, count: failures.count - 2))
@@ -53,7 +47,6 @@ struct FailurePolicyHealthTests {
     /// A storage fault after server trouble reports nothing of the server's: the disk, I/O, a busy store and a local
     /// fault back off with their own blocker and no health, although the server's streak still stands at three.
     @Test func storageFaultAfterServerTroubleCarriesNoServerHealth() throws {
-        // Arrange
         var policy = FailurePolicy()
         let plan = try Self.longPoll()
         let jitter = try Jitter(1)
@@ -62,11 +55,9 @@ struct FailurePolicyHealthTests {
         }
         let constraint = StoreFailure.constraint(ConstraintName(kind: .storeInvariant, detail: "test"))
 
-        // Act
         let faults: [StoreFailure] = [.diskFull, .io(code: 10), .busy, constraint]
         let decisions = faults.map { policy.storage($0, jitter: jitter) }
 
-        // Assert
         #expect(decisions.map(Self.health) == [ReportedHealth.none, .none, .none, .none])
         #expect(decisions.map(Self.blocker) == [ReportedBlocker.storage(.full), .storage(.unavailable), .storage(.unavailable), .none])
     }
@@ -74,7 +65,6 @@ struct FailurePolicyHealthTests {
     /// An indexed answer ends the server's streak: two refusals, an indexed answer and two more report nothing, and only
     /// the third after the answer reports `serverTrouble` again.
     @Test func indexedAnswerEndsTheServersStreak() throws {
-        // Arrange
         var policy = FailurePolicy()
         let plan = try Self.longPoll()
         let jitter = try Jitter(1)
@@ -83,11 +73,9 @@ struct FailurePolicyHealthTests {
             _ = policy.network(refusal, plan: plan, elapsed: .milliseconds(20), receivedBytes: true, jitter: jitter)
         }
 
-        // Act
         policy.answerIndexed()
         let after = (0..<3).map { _ in Self.health(of: policy.network(refusal, plan: plan, elapsed: .milliseconds(20), receivedBytes: true, jitter: jitter)) }
 
-        // Assert
         #expect(after == [.none, .none, .reported(.serverTrouble)])
     }
 

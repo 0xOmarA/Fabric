@@ -23,7 +23,6 @@ struct MarkedUnreadRuntimeTests {
     @Test
     func markedUnreadPublishedThroughTheRuntimeFlipsOnServerAndReturnsThroughSync() async throws {
         try await RuntimeScenario.with { scenario in
-            // Arrange
             let first = try await scenario.signIn("marker")
             let second = try await scenario.signInAgain(first)
             let room = try await scenario.emojiRoom(as: first)
@@ -34,7 +33,6 @@ struct MarkedUnreadRuntimeTests {
             let initial = try await Self.countedFlag(of: room, user: first.user.userID, in: observing, equalTo: nil)
             let serverBefore = try await scenario.markedUnread(of: room, as: first)
 
-            // Act
             _ = try await marking.submitter.submit(try Command(SetMarkedUnreadCommand(room: room, flag: .yes), lane: .independent, origin: .ui))
             try await Self.published(.yes, in: room, user: first.user.userID, by: marking)
             let serverAfterYes = try await scenario.markedUnread(of: room, as: first)
@@ -47,7 +45,6 @@ struct MarkedUnreadRuntimeTests {
             await runtime.quit(.terminating)
             await running.value
 
-            // Assert
             #expect(serverBefore == nil)
             #expect(initial == .no)
             #expect(try serverAfterYes.map { try Self.canonical($0) } == "{\"unread\":true}")

@@ -26,7 +26,6 @@ struct SearchFileHandleTests {
     /// naming the old file replaces nothing and gets the new one. Fails if each request replaced the file (the second
     /// would throw away the first's new file and the move would start twice), or if an observer were not told.
     @Test func aDamagedFileIsReplacedOnceForEveryoneWhoMetIt() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let readers = store.readers
         let first = Self.file(1, readers: readers)
@@ -44,14 +43,12 @@ struct SearchFileHandleTests {
         handle.onReplace { file in heard.withLock { $0.append(file.identity.generation) } }
         handle.onReplace { file in heard.withLock { $0.append(file.identity.generation) } }
 
-        // Act
         async let byTheWriter = handle.replace(first.identity, because: .damaged)
         async let byTheReader = handle.replace(first.identity, because: .damaged)
         let (writers, readersFile) = try await (byTheWriter, byTheReader)
         let late = try await handle.replace(first.identity, because: .damaged)
         await store.close()
 
-        // Assert
         #expect(renewals.withLock { $0 } == 1)
         #expect(writers.identity.generation == 2)
         #expect(readersFile.identity == writers.identity)
@@ -64,7 +61,6 @@ struct SearchFileHandleTests {
     /// Fails if a failed replacement stayed recorded as running (every later request would wait on it for ever; the
     /// test then stops before making one).
     @Test func aFailedReplacementCanBeTriedAgain() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let readers = store.readers
         let first = Self.file(1, readers: readers)
@@ -82,7 +78,6 @@ struct SearchFileHandleTests {
                 return Self.file(2, readers: readers)
             })
 
-        // Act
         let failed = await #expect(throws: StoreFailure.self) { try await handle.replace(first.identity, because: .damaged) }
         let kept = handle.file.identity
         let stuck = handle.isReplacing
@@ -92,7 +87,6 @@ struct SearchFileHandleTests {
         }
         await store.close()
 
-        // Assert
         #expect(failed == .io(code: 28))
         #expect(kept == first.identity)
         #expect(!stuck)

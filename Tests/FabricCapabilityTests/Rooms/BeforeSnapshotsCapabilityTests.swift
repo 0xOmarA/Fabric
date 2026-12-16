@@ -16,7 +16,6 @@ import Testing
 struct BeforeSnapshotsCapabilityTests {
     @Test func listOpenAndEncryptedSendWorkWhileTheSnapshotIsHeld() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob", extensions: CapabilityServer.crossSigningExtensions)
             try await bob.crossSignOwnDevice()
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -31,7 +30,6 @@ struct BeforeSnapshotsCapabilityTests {
             let session = try await app.signIn(alice)
             let skeletons = try await app.listener.release(name: Self.initial)
 
-            // Act
             try await app.settle("both rooms listed from the skeleton") {
                 let listed = Set(session.listModel.content.items.map(\.id))
                 return listed.contains(plain) && listed.contains(secret)
@@ -51,7 +49,6 @@ struct BeforeSnapshotsCapabilityTests {
             let heldAfterwards = try await app.listener.pending().holds
             let entries = try await app.listener.log(since: mark)
 
-            // Assert
             let initialSyncs = entries.filter { $0.path == "/_matrix/client/v3/sync" && $0.query["since"] == nil }
             let paths = entries.map { $0.path.removingPercentEncoding ?? $0.path }
             let history = paths.filter { $0.hasSuffix("/rooms/\(plain.rawValue)/messages") }

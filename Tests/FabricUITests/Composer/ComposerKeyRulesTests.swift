@@ -63,22 +63,17 @@ struct ComposerKeyRulesTests {
     /// Every row gives its action.
     @Test(arguments: rows)
     func keyGivesItsAction(_ row: Row) {
-        // Arrange
         let rules = ComposerKeyRules.self
 
-        // Act
         let action = rules.action(for: row.key, in: row.context)
 
-        // Assert
         #expect(action == row.action)
     }
 
     /// Selectors and modifiers map to keys as the text system sends them.
     @Test func selectorsMapToKeys() {
-        // Arrange
         let plain: NSEvent.ModifierFlags = []
 
-        // Act
         let keys = [
             ComposerKey(#selector(NSResponder.insertNewline(_:)), modifiers: plain),
             ComposerKey(#selector(NSResponder.insertNewline(_:)), modifiers: .shift),
@@ -88,7 +83,6 @@ struct ComposerKeyRulesTests {
             ComposerKey(#selector(NSResponder.moveLeft(_:)), modifiers: plain),
         ]
 
-        // Assert
         #expect(keys == [.returnKey(.plain), .returnKey(.shift), .returnKey(.option), .returnKey(.command), .escape, .other])
     }
 }

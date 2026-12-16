@@ -13,7 +13,6 @@ struct VerificationNegotiationTests {
     /// A requester offering SAS and showing a code (Element Web) gets a ready with SAS, scanning and reciprocate but
     /// not showing; scanning its code then verifies its master key and answers with its secret.
     @Test func readyToAShowOnlyRequesterAdvertisesScanAndReciprocate() throws {
-        // Arrange
         var generator = SplitMix64(seed: 20)
         let alice = try MachineFixtures.alice(using: &generator)
         let bobKeys = try MachineFixtures.bob(using: &generator)
@@ -23,12 +22,10 @@ struct VerificationNegotiationTests {
         let aliceCode = SpecQRPayload.bytes(
             mode: 0x00, flowId: bob.identity.id.rawValue, first: alice.master.publicKey, second: bobKeys.master.publicKey, secret: SpecQRPayload.secret)
 
-        // Act
         let ready = bob.apply(.action(.accept))
         let shown = Self.shownCode(bob)
         let scanned = bob.apply(.action(.scanQR(aliceCode)))
 
-        // Assert
         #expect(ready.effects == [.send(.ready(VerificationReady(fromDevice: bobKeys.device, methods: [.sasV1, .qrCodeScanV1, .reciprocateV1])), to: .peer)])
         #expect(shown == nil)
         #expect(scanned.effects.first == .send(.start(VerificationStart(fromDevice: bobKeys.device, method: .reciprocateV1(secret: Base64.encode(SpecQRPayload.secret)))), to: .peer))
@@ -43,7 +40,6 @@ struct VerificationNegotiationTests {
     /// A requester that can only scan gets a ready that shows a code (mode 0x00: this user's master key, then the
     /// requester's as stored) and reciprocates.
     @Test func readyToAScanOnlyRequesterShowsACode() throws {
-        // Arrange
         var generator = SplitMix64(seed: 21)
         let alice = try MachineFixtures.alice(using: &generator)
         let bobKeys = try MachineFixtures.bob(using: &generator)
@@ -51,11 +47,9 @@ struct VerificationNegotiationTests {
             bobKeys, peer: alice, role: .responder, peerDevice: alice.device, pinned: nil,
             phase: Self.received(theirMethods: [.qrCodeScanV1, .reciprocateV1]), using: &generator)
 
-        // Act
         let ready = bob.apply(.action(.accept))
         let shown = Self.shownCode(bob)
 
-        // Assert
         #expect(ready.effects == [.send(.ready(VerificationReady(fromDevice: bobKeys.device, methods: [.qrCodeShowV1, .reciprocateV1])), to: .peer)])
         #expect(shown?.mode == .verifyingAnotherUser)
         #expect(shown?.firstKey == QRCodeKey(bobKeys.master.publicKey))
@@ -64,7 +58,6 @@ struct VerificationNegotiationTests {
 
     /// A requester offering SAS alone gets a ready with SAS alone and no code.
     @Test func readyToASasOnlyRequesterOffersNoQr() throws {
-        // Arrange
         var generator = SplitMix64(seed: 22)
         let alice = try MachineFixtures.alice(using: &generator)
         let bobKeys = try MachineFixtures.bob(using: &generator)
@@ -72,11 +65,9 @@ struct VerificationNegotiationTests {
             bobKeys, peer: alice, role: .responder, peerDevice: alice.device, pinned: nil, phase: Self.received(theirMethods: [.sasV1]),
             using: &generator)
 
-        // Act
         let ready = bob.apply(.action(.accept))
         let shown = Self.shownCode(bob)
 
-        // Assert
         #expect(ready.effects == [.send(.ready(VerificationReady(fromDevice: bobKeys.device, methods: [.sasV1])), to: .peer)])
         #expect(shown == nil)
     }
@@ -84,7 +75,6 @@ struct VerificationNegotiationTests {
     /// A request whose methods Fabric runs none of (an unknown method; reciprocate alone; showing without reciprocate)
     /// shares no method, and Accept on it is ignored: nothing is sent, the flow stays requested, nothing cancels it.
     @Test func noCommonMethodIsNeitherCancelledNorAccepted() throws {
-        // Arrange
         var generator = SplitMix64(seed: 23)
         let alice = try MachineFixtures.alice(using: &generator)
         let bobKeys = try MachineFixtures.bob(using: &generator)
@@ -97,11 +87,9 @@ struct VerificationNegotiationTests {
         let sasRequest = RequestInfo(
             ourMethods: VerificationMachine.supportedMethods, theirMethods: [.sasV1], targets: [], origin: .received(requestedAt: 1), buffered: [])
 
-        // Act
         let accepted = parties.indices.map { parties[$0].apply(.action(.accept)) }
         let shared = offers.map { Self.request(theirMethods: $0).sharesAMethod }
 
-        // Assert
         #expect(shared == [false, false, false])
         #expect(sasRequest.sharesAMethod)
         #expect(accepted.map(\.disposition) == Array(repeating: .ignored(.notApplicable), count: 3))

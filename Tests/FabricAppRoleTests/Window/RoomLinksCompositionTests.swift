@@ -26,7 +26,6 @@ struct RoomLinksCompositionTests {
     /// A version 3 event ID holds `/`: Copy Link encodes it, so the pasted link reads back as the whole event of the room,
     /// routed through the room's server.
     @Test func copyLinkPercentEncodesASlashInAV3EventId() async throws {
-        // Arrange
         let event = try EventId("$acR1l0raoZnm60CBwAVgqbZqoO/mYU81xysh1u7XcJk")
         let room = try RoomId("!room0:fabric.test")
         let open = try await OpenWindow.launch(rooms: 1, extra: [SceneMessage.text(event.rawValue, in: room, body: "a v3 event", at: 1_700_000_100_000)])
@@ -35,14 +34,12 @@ struct RoomLinksCompositionTests {
         open.window.pane.pasteboard = pasteboard
         let row = try #require(open.window.timeline.displayed.first { Self.isMessage($0, event) })
 
-        // Act
         open.window.pane.perform(.copyLink, on: row, in: open.timelineKey)
         await open.scene.settle { pasteboard.string(forType: .string) != nil }
         let pasted = pasteboard.string(forType: .string) ?? ""
         pasteboard.releaseGlobally()
         await open.close()
 
-        // Assert
         let afterSigil = pasted.split(separator: "$", maxSplits: 1).dropFirst().first.map(String.init) ?? ""
         #expect(pasted.contains("%2F"))
         #expect(!afterSigil.contains("/"))
@@ -52,7 +49,6 @@ struct RoomLinksCompositionTests {
     /// A room whose ID names no server (a version 12 room) is linked with `via`: the server of its PL100 member first,
     /// then the most populous ones, at most three, in the appendix's order.
     @Test func copyLinkCarriesViaForARoomWithoutAnAlias() async throws {
-        // Arrange
         let room = try RoomId("!OpaqueVersion12RoomIdentifier")
         let message = "$opaque-message:fabric.test"
         let messageEvent = try EventId(message)
@@ -67,14 +63,12 @@ struct RoomLinksCompositionTests {
         open.window.pane.pasteboard = pasteboard
         let row = try #require(open.window.timeline.displayed.first { Self.isMessage($0, messageEvent) })
 
-        // Act
         open.window.pane.perform(.copyLink, on: row, in: open.timelineKey)
         await open.scene.settle { pasteboard.string(forType: .string) != nil }
         let pasted = pasteboard.string(forType: .string) ?? ""
         pasteboard.releaseGlobally()
         await open.close()
 
-        // Assert
         #expect(pasted == "https://matrix.to/#/!OpaqueVersion12RoomIdentifier/$opaque-message:fabric.test?via=a.example&via=b.example&via=fabric.test")
     }
 
@@ -84,7 +78,6 @@ struct RoomLinksCompositionTests {
     /// server answered, and the window shows the room. The process runs on the scene's clock, which the test never
     /// advances, so no sync, retry or backoff runs on its own.
     @Test func unjoinedRoomLinkOpensItsPreviewThenJoinsThroughItsViaAndShowsTheRoom() async throws {
-        // Arrange
         let room = try RoomId("!elsewhere:a.example")
         let joinPath = "/_matrix/client/v3/join/!elsewhere:a.example"
         let clock = ManualTimeSource()
@@ -108,14 +101,12 @@ struct RoomLinksCompositionTests {
         let preview = Self.preview(in: open)
         let agreed = LinkMark(open)
 
-        // Act
         preview?.actionButton.performClick(nil)
         await open.scene.settle { open.session.shownRoom == room || open.scene.prompts.informations.count > agreed.notices }
         let shown = open.session.shownRoom
         let joins = open.scene.transport.requests(.post, joinPath)
         await open.close()
 
-        // Assert
         #expect(open.scene.prompts.confirmations.map(\.message) == Array(repeating: "This link points to a conversation on b.example that you are not in. Look it up?", count: 2))
         #expect(preview?.shownLines.first == "Elsewhere")
         #expect(!intentsAfterPreview.contains("sync.membership"))
@@ -128,12 +119,10 @@ struct RoomLinksCompositionTests {
     /// The preview's Join keeps the preview and its room while the server has not answered (DESIGN.md 3.21.1): the
     /// footer shows Joining… in place of a usable Join, and the window shows neither another conversation nor a notice.
     @Test func previewJoinKeepsThePreviewWhileTheServerHasNotAnswered() async throws {
-        // Arrange
         let open = try await Self.previewOfElsewhere(joinAnswer: nil)
         let preview = Self.preview(in: open)
         let mark = LinkMark(open)
 
-        // Act
         preview?.actionButton.performClick(nil)
         await open.scene.settle { open.scene.transport.count(.post, Self.elsewhereJoin) == 1 }
         let shownPreview = Self.preview(in: open)
@@ -142,7 +131,6 @@ struct RoomLinksCompositionTests {
         let shown = open.session.shownRoom
         await open.close()
 
-        // Assert
         #expect(shownPreview === preview)
         #expect(attempt == .joining)
         #expect(usable == false)
@@ -153,12 +141,10 @@ struct RoomLinksCompositionTests {
     /// A join the room's rules refuse is said under the attempted Join in the same preview (DESIGN.md 3.21.2), with no
     /// Try Again, since the same request would be refused again, and no notice over another conversation.
     @Test func previewJoinRefusalStaysInThePreviewWithoutTryAgain() async throws {
-        // Arrange
         let open = try await Self.previewOfElsewhere(joinAnswer: (403, #"{"errcode":"M_FORBIDDEN","error":"You are not invited to this room."}"#))
         let preview = Self.preview(in: open)
         let mark = LinkMark(open)
 
-        // Act
         preview?.actionButton.performClick(nil)
         await open.scene.settle {
             if case .refused? = preview?.attempt { true } else { open.scene.prompts.informations.count > mark.notices }
@@ -168,7 +154,6 @@ struct RoomLinksCompositionTests {
         let retry = preview?.actionButton.isHidden == false
         await open.close()
 
-        // Assert
         #expect(shownPreview === preview)
         #expect(attempt == .refused(RoomAdminCopy.failure(.connection(.refused(.forbidden))), retry: false))
         #expect(!retry)
@@ -180,11 +165,9 @@ struct RoomLinksCompositionTests {
     /// C-303: a general refusal with Try Again). Fails if the general sentence or "your server" shows or Try Again is
     /// offered.
     @Test func previewJoinRefusedForAnAccountLimitNamesTheServerWithoutTryAgain() async throws {
-        // Arrange
         let open = try await Self.previewOfElsewhere(joinAnswer: (403, #"{"errcode":"M_USER_LIMIT_EXCEEDED","error":"Too many rooms.","can_upgrade":false}"#))
         let preview = Self.preview(in: open)
 
-        // Act
         preview?.actionButton.performClick(nil)
         await open.scene.settle {
             if case .refused? = preview?.attempt { true } else { false }
@@ -194,7 +177,6 @@ struct RoomLinksCompositionTests {
         let server = open.account.userId.server.rawValue
         await open.close()
 
-        // Assert
         #expect(attempt == .refused("You've reached a limit on \(server).", retry: false), "\(String(describing: attempt))")
         #expect(!retry)
     }
@@ -203,11 +185,9 @@ struct RoomLinksCompositionTests {
     /// raised." under Join: the queued join keeps the limit's facts with its refusal (DESIGN 3.21.3; C-303). Fails if the
     /// second sentence is missing.
     @Test func previewJoinRefusedForARaisableLimitSaysItCanBeRaised() async throws {
-        // Arrange
         let open = try await Self.previewOfElsewhere(joinAnswer: (403, #"{"errcode":"M_USER_LIMIT_EXCEEDED","error":"Too many rooms.","can_upgrade":true}"#))
         let preview = Self.preview(in: open)
 
-        // Act
         preview?.actionButton.performClick(nil)
         await open.scene.settle {
             if case .refused? = preview?.attempt { true } else { false }
@@ -216,21 +196,18 @@ struct RoomLinksCompositionTests {
         let server = open.account.userId.server.rawValue
         await open.close()
 
-        // Assert
         #expect(attempt == .refused("You've reached a limit on \(server). This limit can be raised.", retry: false), "\(String(describing: attempt))")
     }
 
     /// A join refused for an account limit with an http(s) page offers Learn More under Join, which opens that page,
     /// and no Try Again (DESIGN 3.21.3; C-303). Fails if Learn More is missing, opens another page, or Try Again shows.
     @Test func previewJoinRefusedForALimitWithAPageOffersLearnMore() async throws {
-        // Arrange
         let open = try await Self.previewOfElsewhere(
             joinAnswer: (403, Self.limitWithPageAnswer))
         let preview = Self.preview(in: open)
         var opened: [URL] = []
         preview?.openPage = { opened.append($0) }
 
-        // Act
         preview?.actionButton.performClick(nil)
         await open.scene.settle {
             switch preview?.attempt {
@@ -243,7 +220,6 @@ struct RoomLinksCompositionTests {
         let retry = preview?.actionButton.isHidden == false
         await open.close()
 
-        // Assert
         #expect(learnMore != nil && opened == [URL(string: "https://a.example/limits")!], "\(opened)")
         #expect(!retry)
     }
@@ -282,7 +258,6 @@ struct RoomLinksCompositionTests {
     /// shows the room's timeline anchored on the linked event rather than at its live end. On the scene's clock, never
     /// advanced, the wait ends when the window's join ended, either way.
     @Test func unjoinedEventLinkJoinsThroughItsViaAndOpensAroundTheEvent() async throws {
-        // Arrange
         let room = try RoomId("!elsewhere:a.example")
         let event = try EventId("$ev:a.example")
         let joinPath = "/_matrix/client/v3/join/!elsewhere:a.example"
@@ -295,7 +270,6 @@ struct RoomLinksCompositionTests {
         open.scene.prompts.confirmation = .confirmed
         let mark = LinkMark(open)
 
-        // Act
         open.window.pane.navigate(DestinationParser.resolve("https://matrix.to/#/!elsewhere:a.example/$ev:a.example?via=c.example&via=b.example", in: open.account.key))
         await Self.settleJoin(open, of: room, since: mark)
         let shown = open.session.shownRoom
@@ -304,7 +278,6 @@ struct RoomLinksCompositionTests {
         let joins = open.scene.transport.requests(.post, joinPath)
         await open.close()
 
-        // Assert
         #expect(open.scene.prompts.confirmations.map(\.confirmTitle) == [AppCopy.joinConfirm])
         #expect(answers == [.agreed(.joined)])
         #expect(joins.map { $0.query.filter { $0.name == "via" }.map(\.value) } == [["c.example", "b.example"]])
@@ -315,13 +288,11 @@ struct RoomLinksCompositionTests {
 
     /// A link to a joined room opens it without a question, and a permalink into it opens around its event.
     @Test func roomIdLinkToJoinedRoomOpensWithoutQuestion() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         let event = try EventId("$m1-0:fabric.test")
 
         let first = LinkMark(open)
 
-        // Act
         open.window.pane.navigate(DestinationParser.resolve("matrix:roomid/room1:fabric.test?via=fabric.test", in: open.account.key))
         await Self.settle(open, since: first, expecting: .room(open.account.key, open.rooms[1])) { open.session.shownRoom == open.rooms[1] }
         let shownByRoomLink = open.session.shownRoom
@@ -332,7 +303,6 @@ struct RoomLinksCompositionTests {
         }
         await open.close()
 
-        // Assert
         #expect(shownByRoomLink == open.rooms[1])
         #expect(open.scene.milestones.milestones.contains(.navigated(.event(open.account.key, open.rooms[1], event))))
         #expect(open.scene.prompts.confirmations.isEmpty)
@@ -341,7 +311,6 @@ struct RoomLinksCompositionTests {
     /// An `action=join` link to a room the account is invited to shows the invite and asks 'Join "Invited"?' over it
     /// (DESIGN 3.15.5), naming the room by its name; Cancel joins nothing.
     @Test func invitedRoomLinkShowsTheInviteWithoutJoining() async throws {
-        // Arrange
         let invited = try RoomId("!invited:fabric.test")
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             try await scene.invite(to: invited, name: "Invited", in: account.key)
@@ -350,14 +319,12 @@ struct RoomLinksCompositionTests {
         let mark = LinkMark(open)
         open.scene.prompts.confirmation = .cancelled
 
-        // Act
         open.window.pane.navigate(DestinationParser.resolve("matrix:roomid/invited:fabric.test?via=fabric.test&action=join", in: open.account.key))
         await Self.settle(open, since: mark, expecting: .room(open.account.key, invited)) { open.session.shownRoom == invited }
         let shown = open.session.shownRoom
         let intents = try await open.scene.intentKinds(of: open.account.key)
         await open.close()
 
-        // Assert
         #expect(shown == invited)
         #expect(open.scene.prompts.confirmations.map(\.message) == [L10n.joinLinkTitle(room: UserText("Invited"))])
         #expect(!intents.contains("sync.membership"))
@@ -367,7 +334,6 @@ struct RoomLinksCompositionTests {
     /// information"): a user's profile, a room by alias once the server resolved it, an event of a joined room, and the
     /// preview of a room ID with `via` the account is not in, with no question (DESIGN.md 3.15.4).
     @Test func mentionPillActivationNavigates() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         open.scene.transport.answer(
             .get, "/_matrix/client/v3/directory/room/#plans:fabric.test", status: 200, body: #"{"room_id":"!room1:fabric.test","servers":["fabric.test"]}"#)
@@ -376,7 +342,6 @@ struct RoomLinksCompositionTests {
         let event = try EventId("$m0-0:fabric.test")
         open.scene.prompts.confirmation = .cancelled
 
-        // Act
         let profileMark = LinkMark(open)
         open.window.pane.open(.mention(.user(AppScene.alice)), in: key)
         await Self.settle(open, since: profileMark, expecting: .profile(open.account.key, AppScene.alice)) {
@@ -397,7 +362,6 @@ struct RoomLinksCompositionTests {
         let previewed = Self.preview(in: open) != nil
         await open.close()
 
-        // Assert
         #expect(open.scene.milestones.milestones.contains(.navigated(.profile(open.account.key, AppScene.alice))))
         #expect(shownByAlias == open.rooms[1])
         #expect(open.scene.milestones.milestones.contains(.navigated(.event(open.account.key, open.rooms[0], event))))
@@ -413,18 +377,15 @@ struct RoomLinksCompositionTests {
     /// `matrix:u/…?action=chat` with nobody to reuse opens New Message with that person in "To:" as a draft: nothing is
     /// queued and nothing is asked, since the chat is created only by the first message.
     @Test func chatActionOpensTheDraftAndQueuesNothing() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let carol = try UserId("@carol:fabric.test")
         let link = DestinationParser.resolve("matrix:u/carol:fabric.test?action=chat", in: open.account.key)
 
-        // Act
         open.window.pane.navigate(link)
         await open.scene.settle { open.window.newMessage?.pane.people == [carol] && open.window.pane.newConversationComposer != nil }
         let intents = try await open.scene.intentKinds(of: open.account.key)
         await open.close()
 
-        // Assert
         #expect(open.window.inspector.content != .profile(carol))
         #expect(!intents.contains("sync.openDM"))
         #expect(open.scene.prompts.confirmations.isEmpty)
@@ -434,7 +395,6 @@ struct RoomLinksCompositionTests {
     /// its only members) reuses it, as the spec appendix asks of clients with a form of canonical DMs: the window shows
     /// that room at once, asks nothing and starts no new chat.
     @Test func chatActionReusesTheExistingDirectChatWithoutAsking() async throws {
-        // Arrange
         let carol = try UserId("@carol:fabric.test")
         let direct = try RoomId("!carol-direct:fabric.test")
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
@@ -444,14 +404,12 @@ struct RoomLinksCompositionTests {
         open.scene.prompts.confirmation = .confirmed
         let mark = LinkMark(open)
 
-        // Act
         open.window.pane.navigate(DestinationParser.resolve("matrix:u/carol:fabric.test?action=chat", in: open.account.key))
         await Self.settle(open, since: mark, expecting: .room(open.account.key, direct)) { open.session.shownRoom == direct }
         let shown = open.session.shownRoom
         let intents = try await open.scene.intentKinds(of: open.account.key)
         await open.close()
 
-        // Assert
         #expect(shown == direct)
         #expect(open.scene.prompts.confirmations.isEmpty)
         #expect(open.scene.milestones.milestones.dropFirst(mark.milestones).contains(.navigated(.room(open.account.key, direct))))
@@ -462,18 +420,15 @@ struct RoomLinksCompositionTests {
     /// reuse it opens the New Message draft with that person, rather than the profile a plain user pill opens, and queues
     /// nothing.
     @Test func chatPillActivationOpensTheDraft() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showRoomWithRows(open.rooms[0])
         let carol = try UserId("@carol:fabric.test")
 
-        // Act
         open.window.pane.open(.mention(.user(carol), action: .chat), in: open.timelineKey)
         await open.scene.settle { open.window.newMessage?.pane.people == [carol] }
         let intents = try await open.scene.intentKinds(of: open.account.key)
         await open.close()
 
-        // Assert
         #expect(open.window.inspector.content != .profile(carol))
         #expect(!intents.contains("sync.openDM"))
         #expect(open.scene.prompts.confirmations.isEmpty)
@@ -482,17 +437,14 @@ struct RoomLinksCompositionTests {
     /// A `matrix:` URI handed to `application(_:open:)` reaches the production window for the shown account: a user URI
     /// opens the profile.
     @Test func externalMatrixUriNavigatesTheProductionWindow() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let openedBefore = open.composition.queue.statistics.opened
 
-        // Act
         await open.composition.queue.open(urls: open.composition.takeSignInCallbacks(["matrix:u/alice:fabric.test"]))
         let openedByURL = open.composition.queue.statistics.opened - openedBefore
         await open.scene.settle { openedByURL == 0 || open.window.inspector.content == .profile(AppScene.alice) }
         await open.close()
 
-        // Assert
         #expect(openedByURL == 1)
         #expect(open.scene.milestones.milestones.contains(.navigated(.profile(open.account.key, AppScene.alice))))
         #expect(open.composition.queue.statistics.refusedURLs == 0)
@@ -501,11 +453,9 @@ struct RoomLinksCompositionTests {
     /// No press of a link ends without a word (DESIGN 3.0): a `matrix:` URI Fabric cannot read, opened from another app,
     /// says so on the production window, which comes forward to say it, and opens nothing.
     @Test func anUnreadableMatrixUriFromOutsideIsSaidOnTheWindow() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let navigationsBefore = open.window.statistics.navigations
 
-        // Act
         await open.composition.queue.open(urls: open.composition.takeSignInCallbacks(["matrix:x/not-a-thing"]))
         await open.scene.settle { !open.scene.prompts.informations.isEmpty }
         let said = open.scene.prompts.informations
@@ -513,7 +463,6 @@ struct RoomLinksCompositionTests {
         let navigations = open.window.statistics.navigations - navigationsBefore
         await open.close()
 
-        // Assert
         #expect(said == [AppCopy.linkRefused(.unreadable)])
         #expect(on == [open.window.window.map(ObjectIdentifier.init)])
         #expect(navigations == 0)
@@ -523,7 +472,6 @@ struct RoomLinksCompositionTests {
     /// A link in the details that Fabric cannot open (a topic's `ftp:` link) says so on the details sheet it was pressed
     /// in, not behind it on the window.
     @Test func anUnopenableLinkInTheDetailsIsSaidOnTheDetailsSheet() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let window = open.window
         try await open.show(open.rooms[0])
@@ -533,7 +481,6 @@ struct RoomLinksCompositionTests {
         let sheet = try #require(window.details.sheet)
         let sheetWindow = try #require(window.details.sheetWindow)
 
-        // Act
         sheet.handle(.openLink("ftp://files.example.org/notes.txt"))
         await open.commandsSettled()
         let said = open.scene.prompts.informations
@@ -541,7 +488,6 @@ struct RoomLinksCompositionTests {
         let opened = window.statistics.externalLinksOpened
         await open.close()
 
-        // Assert
         #expect(said == [AppCopy.linkRefused(.unreadable)])
         #expect(on == [ObjectIdentifier(sheetWindow)])
         #expect(opened == 0)
@@ -551,7 +497,6 @@ struct RoomLinksCompositionTests {
     /// account composes (`AccountSurface.makeRoomPreview()`) shows the room from its summary: on a server advertising
     /// v1.14 with `im.nheko.summary`, through MSC3266's unstable path with the link's `via`, never the stable path.
     @Test func unjoinedLinkOpensAComposedPreviewThroughTheSummaryGate() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         let room = try RoomId("!elsewhere:a.example")
@@ -563,7 +508,6 @@ struct RoomLinksCompositionTests {
         open.scene.transport.answer(.get, unstablePath, status: 200, body: summary)
         open.scene.transport.answer(.get, stablePath, status: 200, body: summary)
 
-        // Act
         let state = await open.session.surface.links.state(of: RoomLink(room: .room(room), event: nil, via: via, intent: .open))
         let preview = open.session.surface.makeRoomPreview()
         if case .notJoined(let target, let servers) = state {
@@ -575,7 +519,6 @@ struct RoomLinksCompositionTests {
         let stableCount = open.scene.transport.count(.get, stablePath)
         await open.close()
 
-        // Assert
         #expect(state == .notJoined(room, via: via))
         #expect(shown?.summary.name == UserText("Elsewhere"))
         #expect(shown?.action == .join)
@@ -588,7 +531,6 @@ struct RoomLinksCompositionTests {
     /// failed preview of #refused-room showed '!eHAhp…' as its only identity). Fails if the page names the room by its ID,
     /// leaves the address out, or offers Try Again.
     @Test func aRefusedPreviewOfAnAddressKeepsTheAddress() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             try await scene.recordFacts(versions: ["v1.15"], of: account.key)
             scene.transport.answer(.get, "/_matrix/client/versions", status: 200, body: #"{"versions":["v1.15"]}"#)
@@ -601,7 +543,6 @@ struct RoomLinksCompositionTests {
         transport.answer(.get, "/_matrix/client/v1/room_summary/!refusedroom:a.example", status: 403, body: refusal)
         transport.answer(.get, "/_matrix/client/unstable/im.nheko.summary/summary/!refusedroom:a.example", status: 403, body: refusal)
 
-        // Act
         await open.composition.queue.open(urls: open.composition.takeSignInCallbacks(["matrix:r/refused:a.example"]))
         await open.scene.settle {
             guard let page = open.window.roomPreviewPage else { return false }
@@ -614,7 +555,6 @@ struct RoomLinksCompositionTests {
         let retry = TestViews.all(FormButton.self, in: page.view).contains { $0.title == FormsCopy.tryAgain }
         await open.close()
 
-        // Assert
         #expect(lines.contains("#refused:a.example"), "\(lines)")
         #expect(!lines.contains { $0.contains("!refusedroom") }, "\(lines)")
         #expect(!retry)

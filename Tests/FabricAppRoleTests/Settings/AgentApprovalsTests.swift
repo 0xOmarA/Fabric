@@ -37,7 +37,6 @@ struct AgentApprovalsTests {
     /// encrypted conversations and ask about everything but joining, and Bea, on whom the request also verified, gets
     /// no grant.
     @Test func allowConsentsToWhatThePublishedCatalogOffersOnTheCheckedAccountsOnly() async throws {
-        // Arrange
         let world = try await ApprovalWorld.make(publishing: [
             CatalogSummaryTool(name: "read_messages", title: "Read Messages", classes: [.read], files: .noFiles, kind: .query),
             CatalogSummaryTool(name: "send_message", title: "Send Message", classes: [.converse], files: .takesFiles, kind: .command),
@@ -46,11 +45,9 @@ struct AgentApprovalsTests {
         let choice = AgentApprovalChoice(
             readAndSend: true, accounts: [Self.ava.rawValue], includeEncrypted: false, notAsked: [.joining], understood: true)
 
-        // Act
         let kept = await world.approvals.allow(Self.code, choice, accounts: [Self.ava, Self.bea])
         let grants = try await world.grants()
 
-        // Assert
         #expect(kept == .kept)
         #expect(grants.map(\.account) == [Self.ava])
         let body = try #require(grants.first?.body)
@@ -65,16 +62,13 @@ struct AgentApprovalsTests {
     /// catalog that offers only reading and sending, Read Only reads the reading clause and Read and Send adds only the
     /// sending clause, never the membership, profile or room settings clauses of a catalog it is not.
     @Test func theSheetSaysWhatThePublishedCatalogOffersAtEachScope() async throws {
-        // Arrange
         let world = try await ApprovalWorld.make(publishing: [
             CatalogSummaryTool(name: "read_messages", title: "Read Messages", classes: [.read], files: .noFiles, kind: .query),
             CatalogSummaryTool(name: "send_message", title: "Send Message", classes: [.converse], files: .takesFiles, kind: .command),
         ])
 
-        // Act
         let reading = await world.approvals.approval(of: Self.code, accounts: world.accounts)
 
-        // Assert
         guard case .sheet(let sheet) = reading else {
             Issue.record("no sheet: \(reading)")
             return
@@ -89,18 +83,15 @@ struct AgentApprovalsTests {
     /// With no catalog published (no agent of this build has started), Review… finds the request waiting but offers no
     /// sheet, and Allow writes no client and no grant.
     @Test func withNoPublishedCatalogNoApprovalIsOfferedOrWritten() async throws {
-        // Arrange
         let world = try await ApprovalWorld.make(publishing: nil)
         let choice = AgentApprovalChoice(
             readAndSend: true, accounts: [Self.ava.rawValue, Self.bea.rawValue], includeEncrypted: true, notAsked: [],
             understood: true)
 
-        // Act
         let reading = await world.approvals.approval(of: Self.code, accounts: world.accounts)
         let kept = await world.approvals.allow(Self.code, choice, accounts: [Self.ava, Self.bea])
         let snapshot = try await AgentAccessRegistry.open(world.paths, profile: .app).snapshot()
 
-        // Assert
         #expect(reading == .agentNotStarted)
         #expect(kept == .failed)
         #expect(snapshot.clients.isEmpty)
@@ -122,7 +113,6 @@ struct AgentAnswerRulesTests {
     /// Allow on a command-line agent's request without "I understand", or with no account checked, writes nothing,
     /// though the sheet's button is the only caller that disables it; with both it is kept.
     @Test func allowWithoutTheAcknowledgementOrAnAccountWritesNothing() async throws {
-        // Arrange
         let world = try await ApprovalWorld.make(publishing: Self.sending)
         let unacknowledged = AgentApprovalChoice(
             readAndSend: true, accounts: [AgentApprovalsTests.ava.rawValue], includeEncrypted: true, notAsked: [], understood: false)
@@ -133,13 +123,11 @@ struct AgentAnswerRulesTests {
         allowed.understood = true
         let keys = [AgentApprovalsTests.ava, AgentApprovalsTests.bea]
 
-        // Act
         let withoutUnderstanding = await world.approvals.allow(AgentApprovalsTests.code, unacknowledged, accounts: keys)
         let withoutAccount = await world.approvals.allow(AgentApprovalsTests.code, noAccount, accounts: keys)
         let before = try await AgentAccessRegistry.open(world.paths, profile: .app).snapshot()
         let kept = await world.approvals.allow(AgentApprovalsTests.code, allowed, accounts: keys)
 
-        // Assert
         #expect(withoutUnderstanding == .failed)
         #expect(withoutAccount == .failed)
         #expect(before.clients.isEmpty)
@@ -150,7 +138,6 @@ struct AgentAnswerRulesTests {
 
     /// An application started by macOS needs no "I understand": Allow without it is kept.
     @Test func anApplicationIsAllowedWithoutTheAcknowledgement() async throws {
-        // Arrange
         let desktop = ClientIdentity(
             code: .signed(team: TeamIdentifier("Q6L2SF6YDW"), identifier: SigningIdentifier("com.anthropic.claudefordesktop")), kind: .application,
             displayName: "Claude", iconPath: "/Applications/Claude.app")
@@ -158,29 +145,24 @@ struct AgentAnswerRulesTests {
         let choice = AgentApprovalChoice(
             readAndSend: false, accounts: [AgentApprovalsTests.ava.rawValue], includeEncrypted: true, notAsked: [], understood: false)
 
-        // Act
         let kept = await world.approvals.allow(AgentApprovalsTests.code, choice, accounts: [AgentApprovalsTests.ava])
 
-        // Assert
         #expect(kept == .kept)
     }
 
     /// Escape after Allow: once Allow is written, Don't Allow on the same request finds it answered and writes nothing,
     /// so the client stays approved with its grant; Allow again is refused the same way.
     @Test func aSecondAnswerNeverOverwritesTheFirst() async throws {
-        // Arrange
         let world = try await ApprovalWorld.make(publishing: Self.sending)
         let choice = AgentApprovalChoice(
             readAndSend: false, accounts: [AgentApprovalsTests.ava.rawValue], includeEncrypted: true, notAsked: [], understood: true)
         let keys = [AgentApprovalsTests.ava, AgentApprovalsTests.bea]
         let allowed = await world.approvals.allow(AgentApprovalsTests.code, choice, accounts: keys)
 
-        // Act
         let denied = await world.approvals.deny(AgentApprovalsTests.code, accounts: keys)
         let again = await world.approvals.allow(AgentApprovalsTests.code, choice, accounts: keys)
         let snapshot = try await AgentAccessRegistry.open(world.paths, profile: .app).snapshot()
 
-        // Assert
         #expect(allowed == .kept)
         #expect(denied == .alreadyAnswered)
         #expect(again == .alreadyAnswered)
@@ -191,7 +173,6 @@ struct AgentAnswerRulesTests {
     /// The sheet draws the measured bundle's icon for signed code, and the generic executable icon for code with no
     /// bundle and for unsigned code, whatever bundle it names.
     @Test func theSheetDrawsTheMeasuredIconAndTheGenericOneForUnsignedCode() async throws {
-        // Arrange
         let signed = ClientIdentity(
             code: .signed(team: TeamIdentifier("Q6L2SF6YDW"), identifier: SigningIdentifier("com.anthropic.claudefordesktop")), kind: .application,
             displayName: "Claude", iconPath: "/Applications/Claude.app")
@@ -205,7 +186,6 @@ struct AgentAnswerRulesTests {
             worlds.append(try await ApprovalWorld.make(publishing: Self.sending, identity: identity))
         }
 
-        // Act
         var icons: [AgentAppIcon?] = []
         for world in worlds {
             let reading = await world.approvals.approval(of: AgentApprovalsTests.code, accounts: world.accounts)
@@ -216,7 +196,6 @@ struct AgentAnswerRulesTests {
             icons.append(sheet.icon)
         }
 
-        // Assert
         #expect(icons == [.bundle("/Applications/Claude.app"), .genericExecutable, .genericExecutable])
     }
 
@@ -224,7 +203,6 @@ struct AgentAnswerRulesTests {
     /// files there: at Read and Send over a catalog whose send takes files, where turning it off writes `dontAsk`; never
     /// at Read Only, and never over a catalog with no such tool, where the grant keeps asking.
     @Test func theFileQuestionFollowsTheCatalog() async throws {
-        // Arrange
         let withFiles = try await ApprovalWorld.make(publishing: Self.sending)
         let withoutFiles = try await ApprovalWorld.make(publishing: [
             CatalogSummaryTool(name: "read_messages", title: "Read Messages", classes: [.read], files: .noFiles, kind: .query),
@@ -234,7 +212,6 @@ struct AgentAnswerRulesTests {
             readAndSend: true, accounts: [AgentApprovalsTests.ava.rawValue], includeEncrypted: true, notAsked: [], understood: true,
             askFiles: false)
 
-        // Act
         let offered = await withFiles.approvals.approval(of: AgentApprovalsTests.code, accounts: withFiles.accounts)
         let notOffered = await withoutFiles.approvals.approval(of: AgentApprovalsTests.code, accounts: withoutFiles.accounts)
         _ = await withFiles.approvals.allow(AgentApprovalsTests.code, choice, accounts: [AgentApprovalsTests.ava])
@@ -242,7 +219,6 @@ struct AgentAnswerRulesTests {
         let asked = try await withFiles.grants().map(\.body.options.files)
         let keptAsking = try await withoutFiles.grants().map(\.body.options.files)
 
-        // Assert
         guard case .sheet(let sheet) = offered, case .sheet(let plain) = notOffered else {
             Issue.record("no sheet: \(offered) \(notOffered)")
             return
@@ -262,7 +238,6 @@ struct AgentAnswerRulesTests {
     /// from its grant (Read and Send, its account); Allow there consents to joining and the app lists as able to read
     /// and send again, while Don't Allow on the review writes nothing.
     @Test func newAbilitiesAreReviewedAndExtendTheConsent() async throws {
-        // Arrange
         let world = try await ApprovalWorld.make(publishing: Self.sending)
         let choice = AgentApprovalChoice(
             readAndSend: true, accounts: [AgentApprovalsTests.ava.rawValue], includeEncrypted: true, notAsked: [], understood: true)
@@ -274,7 +249,6 @@ struct AgentAnswerRulesTests {
         ])
         let client = AgentApprovalsTests.claude.key.hex
 
-        // Act
         let widened = await reader.apps(for: [AgentApprovalsTests.ava])
         let reading = await world.approvals.abilities(of: client, accounts: world.accounts)
         let denied = await world.approvals.deny(client, accounts: [AgentApprovalsTests.ava])
@@ -288,7 +262,6 @@ struct AgentAnswerRulesTests {
         let after = await reader.apps(for: [AgentApprovalsTests.ava])
         let consented = try await world.grants().map(\.body.consentedClasses)
 
-        // Assert
         #expect(approved.withoutDetails == .listed([AgentAppRow(id: client, name: "Claude Code", status: AgentsCopy.canReadAndSend)]))
         #expect(widened.withoutDetails == .listed([AgentAppRow(id: client, name: "Claude Code", status: AgentsCopy.newAbilities, newAbilities: true)]))
         #expect(sheet.subject == .newAbilities)

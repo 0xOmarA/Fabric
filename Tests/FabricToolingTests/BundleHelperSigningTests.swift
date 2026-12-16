@@ -12,18 +12,15 @@ struct BundleHelperSigningTests {
     /// requirement naming only its cdhash) passes; the same helper in a bundle that must carry a stable identity is
     /// refused for its cdhash; an ad-hoc helper without the hardened runtime is refused even in a unit-test bundle.
     @Test func adHocHelperIsAcceptedOnlyInATestBundleAndOnlyWithTheHardenedRuntime() async throws {
-        // Arrange
         let scratch = try Tooling.makeScratchDirectory()
         let hardened = try await Self.bundleWithHelper(in: scratch, named: "Hardened", options: ["--options", "runtime"])
         let soft = try await Self.bundleWithHelper(in: scratch, named: "Soft", options: [])
         let check = try Self.checkScript(in: scratch)
 
-        // Act
         let testBundle = try await Self.verify(hardened, with: check, acceptAdHoc: true)
         let stableBundle = try await Self.verify(hardened, with: check, acceptAdHoc: false)
         let notHardened = try await Self.verify(soft, with: check, acceptAdHoc: true)
 
-        // Assert
         #expect(testBundle.status == 0, "\(testBundle.standardError)")
         #expect(testBundle.standardError.contains("is ad-hoc signed, accepted for a unit-test bundle"))
         #expect(stableBundle.status == 1)

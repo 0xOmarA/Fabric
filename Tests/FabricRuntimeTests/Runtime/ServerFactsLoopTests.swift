@@ -23,17 +23,14 @@ struct ServerFactsLoopTests {
     /// The first refresh records `/versions` with the other facts' knowledge, in one commit that marks `serverFacts`.
     @Test func acquisitionRefreshRecordsTheFactsWithAServerFactsMark() async throws {
         try await FactsRig.with(role: .agent) { rig in
-            // Arrange
             rig.homeserver.answer(["v1.5"])
             let subscription = rig.feed.subscribe([.serverFacts])
 
-            // Act
             rig.start()
             await rig.time.settle()
             let stored = try await rig.stored()
             let records = subscription.drain()
 
-            // Assert
             guard case .recorded(let facts) = stored else {
                 Issue.record("nothing was recorded")
                 return
@@ -49,19 +46,16 @@ struct ServerFactsLoopTests {
     /// A wake after an hour of awake time refreshes again and records what changed: the server now advertises v1.11.
     @Test func wakeAfterAnHourOfAwakeTimeRecordsTheNewVersions() async throws {
         try await FactsRig.with(role: .agent) { rig in
-            // Arrange
             rig.homeserver.answer(["v1.5"], then: ["v1.5", "v1.11"])
             rig.start()
             await rig.time.settle()
 
-            // Act
             await rig.time.advance(by: ServerFactsSchedule.wakeStaleness)
             rig.conditions.record(.didWake)
             await rig.time.settle()
             let stored = try await rig.stored()
             let requests = rig.homeserver.versionRequests
 
-            // Assert
             #expect(stored.mediaEndpointGeneration == .authenticated)
             #expect(requests == 2)
         }
@@ -70,17 +64,14 @@ struct ServerFactsLoopTests {
     /// The app's timer refreshes once 6 hours of awake time passed since the last refresh.
     @Test func appRefreshesAfterSixHoursOfAwakeTime() async throws {
         try await FactsRig.with(role: .app) { rig in
-            // Arrange
             rig.homeserver.answer(["v1.5"], then: ["v1.11"])
             rig.start()
             await rig.time.settle()
 
-            // Act
             await rig.time.advance(by: ServerFactsSchedule.appPeriod)
             let stored = try await rig.stored()
             let requests = rig.homeserver.versionRequests
 
-            // Assert
             #expect(stored.mediaEndpointGeneration == .authenticated)
             #expect(requests == 2)
         }
@@ -89,20 +80,17 @@ struct ServerFactsLoopTests {
     /// A refresh whose answers equal what is stored commits nothing: the store's commit counter does not move.
     @Test func unchangedRefreshCommitsNothing() async throws {
         try await FactsRig.with(role: .agent) { rig in
-            // Arrange
             rig.homeserver.answer(["v1.11"])
             rig.start()
             await rig.time.settle()
             let before = try await rig.commitSeq()
 
-            // Act
             await rig.time.advance(by: ServerFactsSchedule.wakeStaleness)
             rig.conditions.record(.didWake)
             await rig.time.settle()
             let after = try await rig.commitSeq()
             let requests = rig.homeserver.versionRequests
 
-            // Assert
             #expect(requests == 2)
             #expect(after == before)
         }
@@ -114,14 +102,12 @@ struct ServerFactsLoopTests {
     /// before the source settled.
     @Test func wakeWithinTheHourOfAwakeTimeSendsNoRequest() async throws {
         try await FactsRig.with(role: .agent) { rig in
-            // Arrange
             rig.homeserver.answer(["v1.5"], then: ["v1.5", "v1.11"])
             rig.start()
             await rig.time.settle()
             let before = try await rig.commitSeq()
             await rig.time.advance(by: ServerFactsSchedule.wakeStaleness - .seconds(1))
 
-            // Act
             rig.conditions.record(.didWake)
             await rig.time.settle()
             rig.conditions.record(.didWake)
@@ -130,7 +116,6 @@ struct ServerFactsLoopTests {
             let after = try await rig.commitSeq()
             let stored = try await rig.stored()
 
-            // Assert
             #expect(requests == 1)
             #expect(after == before)
             #expect(stored.mediaEndpointGeneration == .legacy)
@@ -145,14 +130,12 @@ extension ServerFactsLoopTests {
     @Test(arguments: [LaunchRole.app, .agent])
     func aVersionsReadThatFailedAtStartIsAskedAgainWithinSeconds(role: LaunchRole) async throws {
         try await FactsRig.with(role: role) { rig in
-            // Arrange
             rig.homeserver.answer(["v1.11"])
             rig.homeserver.fail(first: 1)
             rig.start()
             await rig.time.settle()
             let afterTheFailure = try await rig.stored()
 
-            // Act
             await rig.time.advance(by: .seconds(2) - .milliseconds(1))
             let beforeTheRetry = rig.homeserver.versionRequests
             await rig.time.advance(by: .milliseconds(1))
@@ -161,7 +144,6 @@ extension ServerFactsLoopTests {
             await rig.time.advance(by: ServerFactsSchedule.wakeStaleness - .seconds(1))
             let anHourLater = rig.homeserver.versionRequests
 
-            // Assert
             #expect(afterTheFailure.mediaEndpointGeneration != .authenticated)
             #expect(beforeTheRetry == 1)
             #expect(afterTheRetry == 2)
@@ -175,18 +157,15 @@ extension ServerFactsLoopTests {
     @Test(arguments: [LaunchRole.app, .agent])
     func aReadThatKeepsFailingIsAskedAtTheGrowingPaceCappedAtTenMinutes(role: LaunchRole) async throws {
         try await FactsRig.with(role: role) { rig in
-            // Arrange
             rig.homeserver.answer(["v1.11"])
             rig.homeserver.fail(first: Int.max)
             rig.start()
             await rig.time.settle()
 
-            // Act
             await rig.time.advance(by: .seconds(3_000))
             let times = rig.homeserver.versionRequestTimes
             let gaps = zip(times.dropFirst(), times).map { $0 - $1 }
 
-            // Assert
             let expected: [Duration] = [2, 4, 8, 16, 32, 64, 128, 256, 512, 600, 600, 600].map { .seconds($0) }
             #expect(gaps == expected)
         }

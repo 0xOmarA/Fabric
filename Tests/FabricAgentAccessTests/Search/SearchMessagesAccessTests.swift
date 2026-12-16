@@ -47,13 +47,10 @@ struct SearchMessagesAccessTests {
     /// Results: a hidden conversation's matching message is never a result, even when the read returns it. Mistake it
     /// catches: the tool keeping every hit the reader returns without its own check through the grant's resolver.
     @Test func hiddenConversationIsNeverAResult() async throws {
-        // Arrange
         let server = try SearchWorld.server(try Self.world(leaky: true), rooms: .unencryptedOnly)
 
-        // Act
         let outcome = try await SearchWorld.search(server, #"{"query":"budget"}"#)
 
-        // Assert
         #expect(Self.events(outcome) == ["$a1", "$p3", "$p1"])
         #expect(!outcome.resultText.contains("!secret:example.org"))
         #expect(!outcome.resultText.contains("classified"))
@@ -62,14 +59,11 @@ struct SearchMessagesAccessTests {
     /// Context: no context is read for, and no context message comes from, a hidden conversation. Mistake it catches:
     /// the tool reading context for every hit before checking its conversation.
     @Test func hiddenConversationGivesNoContext() async throws {
-        // Arrange
         let standIn = try Self.world(leaky: true)
         let server = try SearchWorld.server(standIn, rooms: .unencryptedOnly)
 
-        // Act
         let outcome = try await SearchWorld.search(server, #"{"query":"budget","context":2}"#)
 
-        // Assert
         #expect(standIn.log.contexts.map(\.rawValue).sorted() == ["$a1", "$p1", "$p3"])
         #expect(outcome.structured != nil)
         #expect(!outcome.resultText.contains("classified"))
@@ -78,13 +72,10 @@ struct SearchMessagesAccessTests {
     /// Matched words: the words a hidden message matched ("Budget", "zebrafish") are never listed. Mistake it catches:
     /// matched words taken from every hit the reader returned rather than from the results kept.
     @Test func hiddenConversationGivesNoMatchedWords() async throws {
-        // Arrange
         let server = try SearchWorld.server(try Self.world(leaky: true), rooms: .unencryptedOnly)
 
-        // Act
         let outcome = try await SearchWorld.search(server, #"{"query":"budget OR zebrafish"}"#)
 
-        // Assert
         let words = (outcome.structured?[member: "results"]?.elements ?? []).flatMap { $0[member: "matched_words"]?.elements ?? [] }.compactMap(\.text)
         #expect(Set(words) == ["budget"])
     }
@@ -92,14 +83,11 @@ struct SearchMessagesAccessTests {
     /// Candidates: a name shared with a hidden conversation lists only the visible ones, and a name only a hidden
     /// conversation has is not found. Mistake it catches: the resolver's answer passed to `understood` unchecked.
     @Test func hiddenConversationIsNeverACandidate() async throws {
-        // Arrange
         let server = try SearchWorld.server(try Self.world(leaky: true), rooms: .unencryptedOnly)
 
-        // Act
         let shared = try await SearchWorld.search(server, #"{"query":"in:Standup budget"}"#)
         let hidden = try await SearchWorld.search(server, "{\"query\":\"in:\\\"Secret Planning\\\" budget\"}")
 
-        // Assert
         let unresolved = shared.structured?[member: "summary"]?[member: "understood"]?[member: "unresolved"]?.elements ?? []
         #expect(unresolved.first?[member: "candidates"]?.elements.compactMap { $0[member: "id"]?.text } == ["!standupa:example.org", "!standupb:example.org"])
         #expect(!shared.resultText.contains("!standups:example.org"))
@@ -112,13 +100,10 @@ struct SearchMessagesAccessTests {
     /// Coverage: a hidden conversation whose history is partial and keys are missing is not in `incomplete` nor in
     /// `incomplete_count`. Mistake it catches: the coverage list passed on unchecked.
     @Test func hiddenConversationIsNotInTheCoverageList() async throws {
-        // Arrange
         let server = try SearchWorld.server(try Self.world(leaky: true), rooms: .unencryptedOnly)
 
-        // Act
         let outcome = try await SearchWorld.search(server, #"{"query":"budget"}"#)
 
-        // Assert
         let coverage = outcome.structured?[member: "summary"]?[member: "coverage"]
         #expect(coverage?[member: "incomplete"]?.elements.isEmpty == true)
         #expect(coverage?[member: "incomplete_count"]?.integer == 0)
@@ -129,13 +114,10 @@ struct SearchMessagesAccessTests {
     /// conversations are counted in `excluded_encrypted_conversations`. Mistake it catches: the tool asking the reader
     /// and the coverage with every room instead of the grant's filter.
     @Test func hiddenConversationDoesNotMoveTheTotalAndIsCounted() async throws {
-        // Arrange
         let server = try SearchWorld.server(try Self.world(leaky: false), rooms: .unencryptedOnly)
 
-        // Act
         let outcome = try await SearchWorld.search(server, #"{"query":"budget"}"#)
 
-        // Assert
         let summary = outcome.structured?[member: "summary"]
         #expect(summary?[member: "total"]?[member: "count"]?.integer == 3)
         #expect(summary?[member: "coverage"]?[member: "excluded_encrypted_conversations"]?.integer == 2)
@@ -147,7 +129,6 @@ struct SearchMessagesAccessTests {
     /// of 2026-11-16). Mistake it catches: matched words or the excerpt taken from the index's text, or a hit kept whose
     /// message the store shows deleted.
     @Test func deletedAndReplacedTextNeverShowsAndAnEvictedMessageShowsItsKeptText() async throws {
-        // Arrange
         let plain = try SearchWorld.room("plain")
         let standIn = StandInSearch(
             me: AccessWorld.alice, people: try SearchWorld.people(), rooms: [StandInRoom(plain, "Planning")],
@@ -158,11 +139,9 @@ struct SearchMessagesAccessTests {
             ])
         let server = try SearchWorld.server(standIn)
 
-        // Act
         let outcome = try await SearchWorld.search(server, #"{"query":"budget replacedword"}"#)
         let broad = try await SearchWorld.search(server, #"{"query":"budget"}"#)
 
-        // Assert
         #expect(Self.events(broad) == ["$evicted", "$edited"])
         let texts = (broad.structured?[member: "results"]?.elements ?? []).compactMap { $0[member: "message"]?[member: "text"]?.text }
         #expect(texts == ["budget evictedword", "budget revised"])

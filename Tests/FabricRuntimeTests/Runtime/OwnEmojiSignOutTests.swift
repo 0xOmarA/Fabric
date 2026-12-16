@@ -17,7 +17,6 @@ struct OwnEmojiSignOutTests {
     /// A use recorded in the account's store reads back from it; after the sign-out's wipe retires the account's
     /// directory, the store is gone.
     @Test func signingOutRemovesThisMacsOwnEmojiUses() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
         let account = try await unit.signIn()
@@ -32,12 +31,10 @@ struct OwnEmojiSignOutTests {
         }
         let pair = try WipingPair(unit, order: .appFirst)
 
-        // Act
         let lease = try await pair.first.coordinator.acquireForWipe(account.key)
         try pair.retire(account.key)
         await lease.release()
 
-        // Assert
         #expect(stored.withLock { $0 } == [OwnEmojiUses.Use(emoji: "🦊", lastUse: 1, lastStayed: true, stayedTotal: 1)])
         #expect(!unit.storeExists(account.key))
     }

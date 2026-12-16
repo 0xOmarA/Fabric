@@ -16,13 +16,10 @@ struct GuestUpgradeCrashPointTests {
     /// `fail` at `guestUpgrade.afterRequested`: the attempt ends `failed` with a local fault, no `/register` is sent,
     /// and the journal keeps `requested`.
     @Test func failAfterTheRequestedCommitSendsNoRegistrationAndKeepsTheJournal() async throws {
-        // Arrange
         let rule = CrashScopeRule(name: "guestUpgrade.afterRequested", match: .every, action: .fail)
 
-        // Act
         let run = try await Self.attempt(armed: rule)
 
-        // Assert
         #expect(run.outcome == .failed(.network(.localFault(.unclassifiedTransportOutcome))))
         #expect(run.registrations == 0)
         #expect(run.journal == .found(.requested))
@@ -31,13 +28,10 @@ struct GuestUpgradeCrashPointTests {
     /// `fail` at `guestUpgrade.afterAnswer`: the refused `/register` was sent, yet the attempt ends `failed` with a
     /// local fault instead of acting on the answer, and the journal keeps `requested` for the recovery.
     @Test func failAfterTheAnswerIgnoresTheAnswerAndKeepsTheJournal() async throws {
-        // Arrange
         let rule = CrashScopeRule(name: "guestUpgrade.afterAnswer", match: .every, action: .fail)
 
-        // Act
         let run = try await Self.attempt(armed: rule)
 
-        // Assert
         #expect(run.outcome == .failed(.network(.localFault(.unclassifiedTransportOutcome))))
         #expect(run.registrations == 1)
         #expect(run.journal == .found(.requested))

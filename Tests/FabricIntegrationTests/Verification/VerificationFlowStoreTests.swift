@@ -17,7 +17,6 @@ struct VerificationFlowStoreTests {
     /// One flow per phase (every local cancel cause among the ends) is written and read back unchanged, with its
     /// identity, fixed keys, start and deadline; the due-deadline query names exactly the open flows past the instant.
     @Test func everyPhaseRoundTripsThroughTheStore() async throws {
-        // Arrange
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let store = try await E2EEStore.create(account: account)
         let own = OwnDevice(user: try UserId("@alice:fabric.test"), device: try DeviceId("ALICEDEV"), account: account)
@@ -75,7 +74,6 @@ struct VerificationFlowStoreTests {
             }
         }
 
-        // Act
         let read = try await store.read { txn throws(StoreFailure) in
             try flows.map { flow throws(StoreFailure) -> StoredFlow? in
                 guard case .found(let stored) = try VerificationFlowStore.flow(flow.identity.id, own: own, in: txn) else {
@@ -86,7 +84,6 @@ struct VerificationFlowStoreTests {
         }
         let due = try await store.read { txn throws(StoreFailure) in try VerificationFlowStore.due(at: ServerInstant(milliseconds: 1_003), in: txn) }
 
-        // Assert
         for (index, flow) in flows.enumerated() {
             #expect(read[index]?.state.phase == flow.state.phase, "phase \(index)")
         }

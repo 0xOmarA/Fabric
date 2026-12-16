@@ -39,7 +39,6 @@ struct ToolCaseIndexTests {
     /// provider and no other: the new providers' suites take `<Provider>.toolCases` by name and run each body function
     /// (a body file's helper with other parameters is none), calling it with the case and era.
     @Test func toolCaseIndexFollowsTheScenarioFiles() async throws {
-        // Arrange
         let source = try Self.sourceCopy()
         try Self.write(
             "struct AlphaProbeToolTests {}\n\nextension AlphaProbeToolTests: ToolCaseProvider {\n    static let toolCase = ToolCase(\"alpha_probe\")\n}\n\n"
@@ -55,7 +54,6 @@ struct ToolCaseIndexTests {
                 + "    static func helper(toolCase: ToolCase) {}\n}\n",
             named: "LaterGeneric.swift", in: "Generic", of: source)
 
-        // Act
         let generated = try await Tooling.run(
             Tooling.script("generate-tool-case-index.sh"), arguments: ["--source", source.path(percentEncoded: false)])
         let index = try String(contentsOf: source.appending(path: "Support/Generated/ToolCaseIndex.swift"), encoding: .utf8)
@@ -66,7 +64,6 @@ struct ToolCaseIndexTests {
         let zeta = try String(
             contentsOf: source.appending(path: "Generic/Generated/LaterGeneric/ZetaFixtureToolTestsLaterGenericTests.swift"), encoding: .utf8)
 
-        // Assert
         #expect(generated.status == 0)
         #expect(providers.first == "AlphaProbeToolTests" && providers.last == "ZetaFixtureToolTests")
         #expect(suites == [
@@ -80,7 +77,7 @@ struct ToolCaseIndexTests {
         #expect(alpha.contains("        try await OperationStatusGeneric.operationStatusMatchesTheIntentWhileTheAgentOwns(toolCase: toolCase, era: era)\n"))
         #expect(zeta.contains(
             "    @Test(arguments: ZetaFixtureToolTests.toolCases, [MCPClientEra.modern, .legacy])\n    func laterHolds(toolCase: ToolCase, era: MCPClientEra) async throws {\n"
-                + "        // Arrange\n        // Act\n        // Assert\n        try await LaterGeneric.laterHolds(toolCase: toolCase, era: era)\n    }\n}\n"))
+                + "        try await LaterGeneric.laterHolds(toolCase: toolCase, era: era)\n    }\n}\n"))
         #expect(zeta.components(separatedBy: "@Test").count == 2)
         #expect(index.contains("    static let providers: [any ToolCaseProvider.Type] = [\n        AlphaProbeToolTests.self,\n        CancelOperationToolTests.self,\n"))
         #expect(index.contains("        GetOperationToolTests.self,\n"))
@@ -94,7 +91,6 @@ struct ToolCaseIndexTests {
     /// `--check` passes on a fresh copy and fails, naming the file, once a scenario file is added without regenerating:
     /// lint L38's comparison.
     @Test func checkModeFailsWhenTheIndexIsStale() async throws {
-        // Arrange
         let source = try Self.sourceCopy()
         let script = Tooling.script("generate-tool-case-index.sh")
         let fresh = try await Tooling.run(script, arguments: ["--source", source.path(percentEncoded: false), "--check"])
@@ -102,10 +98,8 @@ struct ToolCaseIndexTests {
             "extension NewToolTests: ToolCaseProvider {\n    static let toolCase = ToolCase(\"new_tool\")\n}\n",
             named: "NewToolTests.swift", in: "Tools", of: source)
 
-        // Act
         let stale = try await Tooling.run(script, arguments: ["--source", source.path(percentEncoded: false), "--check"])
 
-        // Assert
         #expect(fresh.status == 0)
         #expect(stale.status == 1)
         #expect(stale.standardError.contains("ToolCaseIndex.swift differs from the scenario files"))
@@ -115,7 +109,6 @@ struct ToolCaseIndexTests {
     /// stay where the test set them, so a scripts/test.sh run on an unchanged tree relinks nothing (the script runs
     /// before every build).
     @Test func regeneratingUnchangedScenarioFilesLeavesTheIndexUntouched() async throws {
-        // Arrange
         let source = try Self.sourceCopy()
         let script = Tooling.script("generate-tool-case-index.sh")
         let first = try await Tooling.run(script, arguments: ["--source", source.path(percentEncoded: false)])
@@ -126,11 +119,9 @@ struct ToolCaseIndexTests {
             try FileManager.default.setAttributes([.modificationDate: stamp], ofItemAtPath: file.path(percentEncoded: false))
         }
 
-        // Act
         let second = try await Tooling.run(script, arguments: ["--source", source.path(percentEncoded: false)])
         let dates = try [index, suite].map { try FileManager.default.attributesOfItem(atPath: $0.path(percentEncoded: false))[.modificationDate] as? Date }
 
-        // Assert
         #expect(first.status == 0)
         #expect(second.status == 0)
         #expect(dates == [stamp, stamp])
@@ -138,17 +129,14 @@ struct ToolCaseIndexTests {
 
     /// A removed scenario file takes its generated suites with it, one per body file, and leaves every other provider's.
     @Test func removingAScenarioFileRemovesItsGeneratedSuites() async throws {
-        // Arrange
         let source = try Self.sourceCopy()
         let before = try Self.generatedSuites(of: "OperationStatusGeneric", in: source)
         try FileManager.default.removeItem(at: source.appending(path: "Tools/SendMessageToolTests.swift"))
 
-        // Act
         let run = try await Tooling.run(
             Tooling.script("generate-tool-case-index.sh"), arguments: ["--source", source.path(percentEncoded: false)])
         let after = try ["AnnotationsGeneric", "OperationStatusGeneric"].map { try Self.generatedSuites(of: $0, in: source) }
 
-        // Assert
         #expect(run.status == 0)
         #expect(before.contains("SendMessageToolTestsOperationStatusGenericTests.swift"))
         #expect(after[1] == before.filter { $0 != "SendMessageToolTestsOperationStatusGenericTests.swift" })
@@ -159,7 +147,6 @@ struct ToolCaseIndexTests {
     /// (here planted under the name every run once shared) keeps its text, and nothing but the index and that file is
     /// left behind.
     @Test func aStaleToolCaseIndexIsWrittenThroughATemporaryFileOfItsOwn() async throws {
-        // Arrange
         let source = try Self.sourceCopy()
         let generated = source.appending(path: "Support/Generated")
         let planted = generated.appending(path: "ToolCaseIndex.swift.partial")
@@ -168,14 +155,12 @@ struct ToolCaseIndexTests {
             "extension NewToolTests: ToolCaseProvider {\n    static let toolCase = ToolCase(\"new_tool\")\n}\n",
             named: "NewToolTests.swift", in: "Tools", of: source)
 
-        // Act
         let run = try await Tooling.run(
             Tooling.script("generate-tool-case-index.sh"), arguments: ["--source", source.path(percentEncoded: false)])
         let left = try FileManager.default.contentsOfDirectory(atPath: generated.path(percentEncoded: false)).sorted()
         let plantedText = try String(contentsOf: planted, encoding: .utf8)
         let index = try String(contentsOf: generated.appending(path: "ToolCaseIndex.swift"), encoding: .utf8)
 
-        // Assert
         #expect(run.status == 0)
         #expect(left == ["ToolCaseIndex.swift", "ToolCaseIndex.swift.partial"])
         #expect(plantedText == "another run's partial index\n")

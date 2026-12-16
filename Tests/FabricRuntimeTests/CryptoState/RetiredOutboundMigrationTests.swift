@@ -15,12 +15,10 @@ struct RetiredOutboundMigrationTests {
     /// The checked-in version 9 fixture (made by the build that took the store to 9) is migrated by the owner through version 10 to the current version: the retired sessions' table exists and is
     /// empty (a session replaced before the upgrade had its owed rows deleted), and the fixture's outbound session stays.
     @Test func versionNineGainsAnEmptyRetiredTableAndKeepsItsSession() async throws {
-        // Arrange
         let store = try CryptoStore.copyOfFixture(E2EEModule.id, .ninth)
         let file = store.store.paths.store
         let sessionsBefore = try RawFile.integer("SELECT count(*) FROM outbound_megolm", on: file)
 
-        // Act
         let writer = try await store.writer()
         _ = try await writer.runPendingMigrations(store.modules, trace: TraceID.random(), context: CryptoStore.context)
         await writer.release()
@@ -28,7 +26,6 @@ struct RetiredOutboundMigrationTests {
         let retired = try RawFile.integer("SELECT count(*) FROM retired_outbound", on: file)
         let sessionsAfter = try RawFile.integer("SELECT count(*) FROM outbound_megolm", on: file)
 
-        // Assert
         #expect(version == E2EEModule.currentVersion.value)
         #expect(E2EEModule.currentVersion.value >= 10)
         #expect(retired == 0)
@@ -38,12 +35,10 @@ struct RetiredOutboundMigrationTests {
     /// A build whose `e2ee` module knows version 9 meets a store this build took to version 10: its owner refuses the
     /// store (`schemaTooNew(10)`), its readers open the store read-only at version 10, and the file keeps its exact bytes.
     @Test func aBuildThatKnowsVersionNineRefusesTheStoreAndLeavesItUnchanged() async throws {
-        // Arrange
         let store = try CryptoStore.copyOfFixture(E2EEModule.id, .tenth)
         let older = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [AccountModule.self, VersionNineE2EEModule.self])
         let before = try RawFile.digest(store.store.paths.store)
 
-        // Act
         let acquisition: OwnershipFailure?
         do {
             _ = try await FileLeaseAcquirer(modules: older).acquire(store.store, as: .app, wait: .immediate)
@@ -55,7 +50,6 @@ struct RetiredOutboundMigrationTests {
             try StoreOpening.openReaders(store.store, modules: older, connections: try ReaderCount(1), profile: .host, sealing: store.keys))
         let after = try RawFile.digest(store.store.paths.store)
 
-        // Assert
         #expect(acquisition == .schemaTooNew(.tenth))
         #expect(opening == .readOnly(.tenth))
         #expect(after == before)

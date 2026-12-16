@@ -21,14 +21,12 @@ struct UnreadsViewCompositionTests {
 
     /// The view shows the conversation's group, Mark as read empties it and leaves the conversation read, and Home ends it.
     @Test func allUnreadsGroupsTheUnreadMessagesAndMarkAsReadClearsAGroup() async throws {
-        // Arrange
         let unread = (0..<3).map { index in
             SceneMessage.text("$u\(index):fabric.test", in: Self.room, body: "unread \(index)", at: 1_700_000_400_000 + Int64(index) * 1_000)
         }
         let open = try await OpenWindow.launch(rooms: 2, extra: unread)
         let window = open.window
 
-        // Act
         let delivered = window.router.perform(.showAllUnreads, sender: nil)
         await open.scene.settle { window.unreadsList?.entries.contains { Self.isHeader($0, of: Self.room) } == true }
         let list = try #require(window.unreadsList)
@@ -50,7 +48,6 @@ struct UnreadsViewCompositionTests {
         let ended = window.unreadsList == nil && !open.session.listView.showsUnreads
         await open.close()
 
-        // Assert
         #expect(delivered == .delivered)
         #expect(Array(lines.drop { $0 != "room:\(Self.room.rawValue)" }.prefix(4)) == [
             "room:\(Self.room.rawValue)", "$u0:fabric.test", "$u1:fabric.test", "$u2:fabric.test",

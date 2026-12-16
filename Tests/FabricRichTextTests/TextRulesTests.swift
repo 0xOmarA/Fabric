@@ -15,25 +15,19 @@ struct TextRulesTests {
         ["open\u{2067}rest", "\u{2068}open\u{2067}rest\u{2069}\u{2069}"],
     ])
     func userTextIsIsolatedWithBalancedControls(_ pair: [String]) {
-        // Arrange
         let text = UserText(pair[0])
 
-        // Act
         let isolated = BidiIsolation.isolate(text)
 
-        // Assert
         #expect(isolated.revealForDisplay().unicodeScalars.elementsEqual(pair[1].unicodeScalars))
     }
 
     /// A paragraph takes the direction of its first strong character outside isolates.
     @Test func paragraphDirectionFollowsTheFirstStrongCharacter() {
-        // Arrange
         let texts = ["123 \u{5E9}\u{5DC}\u{5D5}\u{5DD} abc", "123 abc \u{5E9}", "123 ...", "\u{2068}\u{5E9}\u{2069} abc", "\u{627}\u{644}"]
 
-        // Act
         let directions = texts.map(BidiIsolation.paragraphDirection(of:))
 
-        // Assert
         #expect(directions == [.rightToLeft, .leftToRight, .neutral, .leftToRight, .rightToLeft])
     }
 
@@ -46,39 +40,30 @@ struct TextRulesTests {
         ["\u{A9}\u{FE0F}", "1"], ["", "mixed"],
     ])
     func emojiOnlyMessagesAreDetectedByUnicodeProperties(_ pair: [String]) {
-        // Arrange
         let document = RichContent.document(plainBody: pair[0])
 
-        // Act
         let classification = EmojiClassifier.classify(document)
 
-        // Assert
         let expected: EmojiClassification = Int(pair[1]).map { .emojiOnly(count: $0) } ?? .mixed
         #expect(classification == expected)
     }
 
     /// Truncation counts grapheme clusters and ends in an ellipsis within the limit.
     @Test func truncationKeepsWholeClustersWithinTheLimit() {
-        // Arrange
         let text = "e\u{301}" + String(repeating: "\u{1F1E9}\u{1F1EA}", count: 5)
 
-        // Act
         let results = [GraphemeTruncation.truncate(text, to: 6), GraphemeTruncation.truncate(text, to: 3), GraphemeTruncation.truncate(text, to: 0)]
 
-        // Assert
         #expect(results == [text, "e\u{301}\u{1F1E9}\u{1F1EA}\u{2026}", ""])
     }
 
     /// Mention extraction lists users once in order and notes `@room`, wherever the pills sit.
     @Test func mentionExtractionListsUsersOnceAndNotesRoom() throws {
-        // Arrange
         let document = RichContent.document(
             html: "<ul><li><a href=\"https://matrix.to/#/@b:x.org\">B</a></li></ul><blockquote>@room and <a href=\"https://matrix.to/#/@a:x.org\">A</a> <b><a href=\"https://matrix.to/#/@b:x.org\">B</a></b></blockquote>")
 
-        // Act
         let mentions = MentionExtractor.mentions(in: document)
 
-        // Assert
         #expect(mentions == DocumentMentions(users: [try UserId("@b:x.org"), try UserId("@a:x.org")], room: .present))
     }
 }

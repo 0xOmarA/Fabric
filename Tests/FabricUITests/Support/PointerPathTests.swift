@@ -13,11 +13,9 @@ struct PointerPathTests {
     /// area that tracks moves gets them; a hidden view gets nothing.
     @Test(arguments: PointerPath.Order.allCases)
     func pathCrossesAreasByGeometryInTheOrderAsked(order: PointerPath.Order) {
-        // Arrange
         let scene = Scene()
         let pointer = PointerPath(window: scene.window, order: order)
 
-        // Act
         pointer.move(through: [CGPoint(x: 10, y: 10), CGPoint(x: 120, y: 150), CGPoint(x: 220, y: 150)])
         let overlap = scene.log
         scene.log = []
@@ -25,7 +23,6 @@ struct PointerPathTests {
         let leaving = scene.log
         scene.window.close()
 
-        // Assert
         #expect(overlap == ["under entered (120, 150)", "over entered (220, 150)", "over moved (220, 150)"], "\(overlap)")
         #expect(leaving == ["under exited (280, 150)", "over moved (280, 150)", "over moved (330, 150)", "over exited (390, 10)"], "\(leaving)")
     }
@@ -33,51 +30,42 @@ struct PointerPathTests {
     /// One move that leaves one area and enters another sends the exit first, or the enter first when asked.
     @Test(arguments: PointerPath.Order.allCases)
     func oneMoveAcrossTwoAreasSendsThemInTheOrderAsked(order: PointerPath.Order) {
-        // Arrange
         let scene = Scene()
         let pointer = PointerPath(window: scene.window, order: order)
         pointer.move(to: CGPoint(x: 120, y: 150))
         scene.log = []
 
-        // Act
         pointer.move(to: CGPoint(x: 330, y: 150))
         let log = scene.log.filter { !$0.contains("moved") }
         scene.window.close()
 
-        // Assert
         let expected = ["under exited (330, 150)", "over entered (330, 150)"]
         #expect(log == (order == .exitsFirst ? expected : expected.reversed()), "\(log)")
     }
 
     /// A view scrolled out of its clip view gets no enter where it does not show, and a hidden view none at all.
     @Test func whatDoesNotShowIsNotEntered() {
-        // Arrange
         let scene = Scene()
         let pointer = PointerPath(window: scene.window)
 
-        // Act
         pointer.move(through: [CGPoint(x: 50, y: 395), CGPoint(x: 50, y: 330), CGPoint(x: 380, y: 380)])
         let log = scene.log
         scene.window.close()
 
-        // Assert
         #expect(log == ["scrolled entered (50, 330)", "scrolled exited (380, 380)"], "\(log)")
     }
 
     /// A press reaches the view on top: a button over a tracked view is clicked and sends its action; a view with no
     /// control gets its mouse down and up at the point.
     @Test func pressReachesTheViewOnTop() {
-        // Arrange
         let scene = Scene()
         let pointer = PointerPath(window: scene.window)
 
-        // Act
         let button = pointer.press(at: CGPoint(x: 320, y: 230))
         let onView = pointer.press(at: CGPoint(x: 60, y: 60))
         let log = scene.log.filter { $0.contains("pressed") || $0.contains("mouse") }
         scene.window.close()
 
-        // Assert
         #expect(button === scene.button)
         #expect(onView === scene.under)
         #expect(log == ["button pressed", "under mouse down (60, 60)", "under mouse up (60, 60)"], "\(log)")

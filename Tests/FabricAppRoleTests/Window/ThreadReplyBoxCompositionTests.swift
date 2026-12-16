@@ -16,7 +16,6 @@ struct ThreadReplyBoxCompositionTests {
     /// The thread's 12 pt gap is measured from the replies to the editor. Its root inset lives
     /// inside the scrolling timeline, so that a long thread can use the full height on scroll.
     @Test func threadBoxFollowsTheRepliesThenRestsAtTheFoot() async throws {
-        // Arrange
         let short = try await ThreadCardCompositionTests.launch()
         try await ThreadCardCompositionTests.openFromRepliesBar(short)
         let shortCard = short.window.threadCard
@@ -25,7 +24,6 @@ struct ThreadReplyBoxCompositionTests {
         await short.close()
         let long = try await ThreadCardCompositionTests.launch(replies: 40)
 
-        // Act
         try await ThreadCardCompositionTests.openFromRepliesBar(long, rows: 41)
         let longCard = long.window.threadCard
         longCard.view.layoutSubtreeIfNeeded()
@@ -33,7 +31,6 @@ struct ThreadReplyBoxCompositionTests {
         let rootInset = longCard.timeline.topInset
         await long.close()
 
-        // Assert
         #expect(shortFrames.box.minY > 100)
         #expect(shortFrames.list.minY == shortFrames.box.maxY + 12)
         #expect(shortFrames.lead == "Reply to thread…")
@@ -48,7 +45,6 @@ struct ThreadReplyBoxCompositionTests {
     /// with no placeholder; nothing moves afterwards, and the box takes the keyboard.
     @Test(arguments: [1, 3])
     func aKnownThreadOpensWholeWithItsEditorInPlace(replies: Int) async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: replies)
         let room = try #require(open.rooms.first)
         try await open.showRoomWithRows(room)
@@ -57,7 +53,6 @@ struct ThreadReplyBoxCompositionTests {
         let key = TimelineKey(account: open.account.key, room: room, thread: .main)
         let placeholder = { card.view.subviews.compactMap { $0 as? ThreadPanelState }.first { !$0.isHidden } != nil }
 
-        // Act
         window.openThread(ThreadCardCompositionTests.root, in: key)
         var first: (rows: Int, editor: CGRect, hidden: Bool, placeholder: Bool)?
         await open.scene.settle {
@@ -75,7 +70,6 @@ struct ThreadReplyBoxCompositionTests {
         let tookFocus = window.window?.firstResponder === card.composer?.textView
         await open.close()
 
-        // Assert
         let shown = try #require(first)
         #expect(shown.rows == replies + 1 && finalRows == replies + 1, "first \(shown.rows) rows, at rest \(finalRows)")
         #expect(!shown.hidden && !shown.placeholder)
@@ -88,7 +82,6 @@ struct ThreadReplyBoxCompositionTests {
     /// new width and the card sizes its list to the taller rows, so every row fits the list and the root shows whole
     /// under the header (none of it scrolled away).
     @Test func shortThreadKeepsEveryRowInViewWhenItsRowsGrow() async throws {
-        // Arrange
         let body = "Sharing a few field notes from our launch research, the strongest signal is keeping the first week simple, visible and fun."
         let open = try await ThreadCardCompositionTests.launch(rootBody: body)
         try await ThreadCardCompositionTests.openFromRepliesBar(open)
@@ -97,7 +90,6 @@ struct ThreadReplyBoxCompositionTests {
         let table = card.timeline.table
         let rootBefore = table.rect(ofRow: 0).height
 
-        // Act
         card.view.setFrameSize(CGSize(width: card.view.frame.width - 140, height: card.view.frame.height))
         card.view.layoutSubtreeIfNeeded()
         await open.scene.settle { table.rect(ofRow: 0).height > rootBefore }
@@ -108,7 +100,6 @@ struct ThreadReplyBoxCompositionTests {
         let visible = table.visibleRect
         await open.close()
 
-        // Assert
         #expect(root.height > rootBefore)
         #expect(rows <= list)
         #expect(visible.minY <= root.minY && visible.maxY >= root.maxY)
@@ -117,11 +108,9 @@ struct ThreadReplyBoxCompositionTests {
     /// In a room without encryption the thread's box says "(not encrypted)" as the conversation's box does, from the room's
     /// facts as the header reads them.
     @Test func threadBoxSaysNotEncryptedAsTheConversationBoxDoes() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch()
         let window = open.window
 
-        // Act
         try await ThreadCardCompositionTests.openFromRepliesBar(open)
         await open.scene.settle { window.shownFacts?.room == open.rooms[0] }
         window.pane.composerSurface.layoutSubtreeIfNeeded()
@@ -130,7 +119,6 @@ struct ThreadReplyBoxCompositionTests {
         let thread = window.threadCard.composerSurface.placeholder
         await open.close()
 
-        // Assert
         #expect(conversation.suffix != nil)
         #expect(thread.lead == "Reply to thread…")
         #expect(thread.suffix == conversation.suffix)
@@ -140,11 +128,9 @@ struct ThreadReplyBoxCompositionTests {
     /// (owner/02): the conversation's box says "Message" and the person's name with no glyph, the thread card's header
     /// kind is a direct message, and its reply box's subject is the conversation box's, glyph left out too.
     @Test func directMessageBoxesCarryNoGlyph() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch(direct: true)
         let window = open.window
 
-        // Act
         try await ThreadCardCompositionTests.openFromRepliesBar(open)
         await open.scene.settle {
             guard window.shownFacts?.room == open.rooms[0], case .person = window.header.content?.kind else {
@@ -158,7 +144,6 @@ struct ThreadReplyBoxCompositionTests {
         let thread = window.threadCard.composerSurface.subject
         await open.close()
 
-        // Assert
         #expect(conversation.subject.glyph == nil)
         #expect(!conversation.subject.name.isEmpty)
         #expect(conversation.placeholder.lead == "Message")

@@ -46,11 +46,9 @@ struct SecurityRepairActionTests {
     /// Whatever the gateway reports, each new action ends in `finished` with that typed result (a successful identity
     /// operation as a completed `done`).
     @Test func newBackupAndRepairActionsReachATypedTerminalUnderEveryInjectedResult() async {
-        // Arrange
         var expected: [SecurityActionState] = []
         var ended: [SecurityActionState] = []
 
-        // Act
         for action in Self.actions {
             for result in Self.injected {
                 let model = Self.model(ScriptedSecurityGateway(returning: result))
@@ -63,7 +61,6 @@ struct SecurityRepairActionTests {
             }
         }
 
-        // Assert
         #expect(ended == expected)
         #expect(ended.count == Self.actions.count * Self.injected.count)
     }
@@ -73,13 +70,11 @@ struct SecurityRepairActionTests {
     /// the gateway, since turning backup off deletes nothing already backed up. The re-encryption repairs lose nothing
     /// and start at once. Every new action is a recovery-and-backup action with a deadline.
     @Test func turningBackupOffAndRemovingOtherCopiesAskAndOnlyTheRemovalCarriesAConsent() async {
-        // Arrange
         let gateway = ScriptedSecurityGateway(returning: .completed(.done))
         let removal = SecurityAction.removeOtherCopies(.megolmBackupV1, [Self.otherKey])
         let asking: [SecurityAction] = [.disableBackup, removal]
         var asked: [SecurityActionState] = []
 
-        // Act
         for action in Self.actions {
             let model = Self.model(gateway)
             model.begin(action)
@@ -88,7 +83,6 @@ struct SecurityRepairActionTests {
             await model.settled()
         }
 
-        // Assert
         #expect(asked == Self.actions.map { asking.contains($0) ? .confirming($0) : .running($0) })
         #expect(SecurityAction.disableBackup.consequences == [.newKeysNotBackedUp])
         #expect(removal.consequences == [.otherKeysLoseAccess])
@@ -104,7 +98,6 @@ struct SecurityRepairActionTests {
     /// actions the gateway runs for it; the one repair no action performs yet (resuming an operation) says so instead of
     /// mapping to nothing.
     @Test func everyKeyStorageRepairMapsToTheActionsThatPerformIt() throws {
-        // Arrange
         let operation = IntentID.random()
         let repairs: [ConfigurationRepair] = [
             .wait, .none, .setupRecovery, .reencryptUnderDefault(obtaining: .crossSigningMaster, from: Self.otherKey), .storeHeldSecrets,
@@ -112,12 +105,10 @@ struct SecurityRepairActionTests {
             .removeOtherCopies(.megolmBackupV1, [Self.otherKey]), .enterRecoveryKeyOrResetBackup,
         ]
 
-        // Act
         let offers = repairs.map(SecurityRepairOffer.init)
         let actions = offers.map { $0.actions(recovery: Self.entry, otherKey: Self.otherEntry, choice: .randomKey) }
         let withoutInput = offers.map { $0.actions(recovery: nil, otherKey: nil, choice: nil) }
 
-        // Assert
         #expect(
             offers == [
                 .waitForData, .nothing, .setUpRecovery, .reencryptUnderDefault(secret: .crossSigningMaster, key: Self.otherKey), .storeHeldSecrets,

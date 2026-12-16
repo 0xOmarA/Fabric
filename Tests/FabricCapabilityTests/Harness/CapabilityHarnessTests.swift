@@ -25,13 +25,11 @@ struct CapabilityHarnessTests {
     /// every member's next deadline and the clock's report.
     @Test func settleFailsAtTheCeilingNamingEveryMembersNextDeadline() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
             let before = await scenario.server.timeline.now
 
-            // Act
             let failure: CapabilityFailure?
             do {
                 try await app.settle("a condition that never holds") { false }
@@ -42,7 +40,6 @@ struct CapabilityHarnessTests {
             let moved = await scenario.server.timeline.now - before
             let pending = try #require(await scenario.server.timeline.nextDue)
 
-            // Assert
             guard case .rested(let what, let report) = failure else {
                 Issue.record("the wait did not fail at rest: \(String(describing: failure))")
                 return
@@ -62,7 +59,6 @@ struct CapabilityHarnessTests {
     /// shape of the launch ring test (the background part's hand-over) and of the both-start verification test.
     @Test func settleMovesToAnotherMembersDeadlineToReachItsCondition() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Held", members: [alice])
@@ -72,14 +68,12 @@ struct CapabilityHarnessTests {
             _ = try await app.listener.addRule(ProxyMatch(method: .put, path: "/send/m.room.message/"), .delay(.seconds(10), at: .request))
             let before = await scenario.server.timeline.now
 
-            // Act
             try await app.send("held ten seconds at the listener")
             try await app.settle("the held message answered", untilAsync: {
                 try await app.listener.log().contains { $0.method == "PUT" && $0.path.contains("/send/m.room.message/") && $0.status == 200 }
             })
             let moved = await scenario.server.timeline.now - before
 
-            // Assert
             #expect(moved >= .seconds(10), "the send was answered after \(moved)")
             #expect(moved <= CapabilityApp.restCeiling)
         }
@@ -89,7 +83,6 @@ struct CapabilityHarnessTests {
     /// the wait for the user's decision, and replies nothing to AppKit, instead of waiting for the app's task for ever.
     @Test func quitFailsWithTheClockReportWhenTheAppCannotEnd() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
@@ -97,7 +90,6 @@ struct CapabilityHarnessTests {
             try await app.settle("the background item reported switched off under Login Items") { true }
             app.answersQuitSheet = false
 
-            // Act
             let failure: CapabilityFailure?
             do {
                 try await app.quit(deadlines: 2)
@@ -106,7 +98,6 @@ struct CapabilityHarnessTests {
                 failure = caught
             }
 
-            // Assert
             guard case .notQuit(let why, let phase, let report) = failure else {
                 Issue.record("the quit did not fail: \(String(describing: failure))")
                 return
@@ -125,16 +116,13 @@ struct CapabilityHarnessTests {
     /// 22 November 21:48, CallsLaunchRingCapabilityTests).
     @Test func theAppHoldsAppLockFromItsLaunchUntilItQuits() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let app = try await scenario.launchApp()
             try await app.settle("the app launched") { true }
 
-            // Act
             let whileRunning = RoleLock.isAppRunning(app.mac.paths)
             try await app.quit()
             let afterQuit = RoleLock.isAppRunning(app.mac.paths)
 
-            // Assert
             #expect(whileRunning == .running)
             #expect(afterQuit == .notRunning)
         }
@@ -144,13 +132,11 @@ struct CapabilityHarnessTests {
     /// signs in and settles; joining a second host through a listener another host joined through is refused.
     @Test func twoAppsOnOneScenarioEachSettleThroughTheirOwnListener() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let bob = try await scenario.server.registerUser(prefix: "bob")
             let first = try await scenario.launchApp()
             let second = try await scenario.launchApp()
 
-            // Act
             let aliceSession = try await first.signIn(alice)
             let bobSession = try await second.signIn(bob)
             try await first.settle("both apps at rest") { true }
@@ -162,7 +148,6 @@ struct CapabilityHarnessTests {
                 shared = error
             }
 
-            // Assert
             #expect(first.listener.url != second.listener.url)
             #expect(aliceSession.surface.account.userId == alice.userID)
             #expect(bobSession.surface.account.userId == bob.userID)
@@ -177,7 +162,6 @@ struct CapabilityHarnessTests {
     /// of a search result flashed under. A launch that fixes none has every setting off.
     @Test func theAppDrawsWithTheDisplaySettingsTheTestFixedNeverTheMacs() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let mac = DisplayOptionsSource.shared.options
             let fixed = DisplayOptions(
                 transparency: mac.transparency == .reduced ? .standard : .reduced, contrast: mac.contrast == .increased ? .standard : .increased,
@@ -189,7 +173,6 @@ struct CapabilityHarnessTests {
             let standard = try await scenario.launchApp()
             let app = try await scenario.launchApp(display: fixed)
 
-            // Act
             let standardSignIn = try await standard.signInPage().motion
             let signIn = try await app.signInPage().motion
             let session = try await app.signIn(alice)
@@ -200,7 +183,6 @@ struct CapabilityHarnessTests {
             let shell = window.shell.options
             let card = window.search?.presenter.host.card.options
 
-            // Assert
             #expect(standard.parts.displayOptions !== DisplayOptionsSource.shared)
             #expect(standard.parts.displayOptions.options == .standard)
             #expect(standardSignIn == .standard)
@@ -219,7 +201,6 @@ struct CapabilityHarnessTests {
     /// eleven hops and thirty-three turns, every time. The work stops by itself after sixty turns, so a settle without
     /// the bound returns at the twenty-first hop instead of hanging.
     @Test func hostSettleFailsWhenTheMainQueueKeepsMovingTheComposition() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let census = ResourceCensus(activity: time.activity)
         let queue = ChurningMainQueue(activity: time.activity, turns: 60, turnsPerHop: 3)
@@ -227,7 +208,6 @@ struct CapabilityHarnessTests {
             name: "churning", root: try TestScratch.newFolder(named: "churn"), time: time, exchanges: census.counter(CensusName("net.inFlight")),
             frames: HandFrames(), churnLimit: 10, mainQueueHop: { await queue.hop() })
 
-        // Act
         let failure: HarnessFailure?
         do throws(HarnessFailure) {
             _ = try await host.settle()
@@ -236,7 +216,6 @@ struct CapabilityHarnessTests {
             failure = error
         }
 
-        // Assert
         guard case .malformed(let what, let reason) = failure else {
             Issue.record("the settle did not fail: \(String(describing: failure)), after \(queue.hops) hops")
             return

@@ -9,7 +9,6 @@ struct ArrivalClassifierTests {
     /// negative age clamps to zero; a known age above a continuous span clamps to the span; an unknown age outside
     /// a short window is catch-up.
     @Test func arrivalClassifierTable() {
-        // Arrange
         let short = ObservationWindow.continuous(span: .seconds(30))
         let long = ObservationWindow.continuous(span: .seconds(600))
         let rows: [(ArrivalEvidence, ArrivalClass)] = [
@@ -30,25 +29,20 @@ struct ArrivalClassifierTests {
             (.stream(.continuous(span: .seconds(200)), EventAge.atReceipt(reportedMilliseconds: 900_000, window: .continuous(span: .seconds(100)))), .live),
         ]
 
-        // Act
         let classes = rows.map { ArrivalClassifier.classify($0.0, liveBound: ArrivalClassifier.liveBound) }
 
-        // Assert
         #expect(classes == rows.map(\.1))
     }
 
     /// A known age above a continuous window's span is clamped to the span, and a negative age to zero
     /// (backbone 3.7), which is what makes the window bound decisive.
     @Test func clampedAgesStayInsideTheWindow() {
-        // Arrange
         let window = ObservationWindow.continuous(span: .seconds(45))
 
-        // Act
         let above = EventAge.atReceipt(reportedMilliseconds: 900_000, window: window)
         let negative = EventAge.atReceipt(reportedMilliseconds: -5_000, window: window)
         let absent = EventAge.atReceipt(reportedMilliseconds: nil, window: window)
 
-        // Assert
         #expect(above == EventAge.atReceipt(reportedMilliseconds: 45_000, window: .unobserved))
         #expect(negative == EventAge.atReceipt(reportedMilliseconds: 0, window: .unobserved))
         #expect(absent == .unknown(.notReportedByServer))
@@ -56,13 +50,10 @@ struct ArrivalClassifierTests {
 
     /// Only windows that are not continuous within 120 s open a catch-up episode.
     @Test func onlyLongOrUnobservedWindowsOpenEpisodes() {
-        // Arrange
         let windows: [ObservationWindow] = [.continuous(span: .seconds(119)), .continuous(span: .seconds(120)), .continuous(span: .seconds(121)), .unobserved]
 
-        // Act
         let opens = windows.map { ArrivalClassifier.opensEpisode($0, liveBound: ArrivalClassifier.liveBound) }
 
-        // Assert
         #expect(opens == [false, false, true, true])
     }
 }

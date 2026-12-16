@@ -31,7 +31,6 @@ struct PinsCompositionTests {
     /// The room's state pins `$a` and an event the store lacks, and the account's power reaches the state default;
     /// pinning `$b` sends one `PUT` of the list the server holds with `$b` appended, keeping the unknown entry.
     @Test func pinningThroughTheWindowAppendsAndKeepsUnknownEntries() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.moderator, Self.pins(#"["$a:fabric.test","$unknown"]"#)]]) { scene, account in
             try await scene.sync(
                 [SceneMessage.text("$a:fabric.test", in: Self.room, body: "a", at: 1_700_000_100_000), SceneMessage.text("$b:fabric.test", in: Self.room, body: "b", at: 1_700_000_200_000)],
@@ -40,14 +39,12 @@ struct PinsCompositionTests {
         }
         await open.waitUntilOwned()
 
-        // Act
         let event = try EventId("$b:fabric.test")
         let pins = open.session.surface.pins
         let outcome = await open.scene.settled { await pins.pin(event, in: Self.room) }
         let write = outcome == .recorded ? await open.scene.transport.firstWrite(under: Self.pinsPath) : nil
         await open.close()
 
-        // Assert
         #expect(outcome == .recorded)
         #expect(write?.method == .put)
         #expect(write?.path == Self.pinsPath)
@@ -56,7 +53,6 @@ struct PinsCompositionTests {
 
     /// Unpinning removes every copy of the event from the list the server holds, in one `PUT`.
     @Test func unpinningRemovesEveryCopy() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.moderator, Self.pins(#"["$a:fabric.test","$b:fabric.test","$a:fabric.test"]"#)]]) {
             scene, account in
             try await scene.sync([SceneMessage.text("$a:fabric.test", in: Self.room, body: "a", at: 1_700_000_100_000)], in: account.key)
@@ -64,14 +60,12 @@ struct PinsCompositionTests {
         }
         await open.waitUntilOwned()
 
-        // Act
         let event = try EventId("$a:fabric.test")
         let pins = open.session.surface.pins
         let outcome = await open.scene.settled { await pins.unpin(event, in: Self.room) }
         let write = outcome == .recorded ? await open.scene.transport.firstWrite(under: Self.pinsPath) : nil
         await open.close()
 
-        // Assert
         #expect(outcome == .recorded)
         #expect(write?.path == Self.pinsPath)
         #expect(try Self.pinned(in: write) == ["$b:fabric.test"])
@@ -80,7 +74,6 @@ struct PinsCompositionTests {
     /// In a room whose power levels need 50 for state and give the account 0, Pin is refused with the level it lacks,
     /// and nothing is recorded or sent.
     @Test func pinningWithoutPowerSendsNothing() async throws {
-        // Arrange
         let power = SceneState(type: "m.room.power_levels", content: #"{"users":{"@alice:fabric.test":100,"@me:fabric.test":0}}"#)
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [power, Self.pins("[]")]]) { scene, account in
             try await scene.sync([SceneMessage.text("$a:fabric.test", in: Self.room, body: "a", at: 1_700_000_100_000)], in: account.key)
@@ -88,7 +81,6 @@ struct PinsCompositionTests {
         }
         await open.waitUntilOwned()
 
-        // Act
         let event = try EventId("$a:fabric.test")
         let pins = open.session.surface.pins
         let outcome = await open.scene.settled { await pins.pin(event, in: Self.room) }
@@ -96,7 +88,6 @@ struct PinsCompositionTests {
         let writes = open.scene.transport.requests(.put, Self.pinsPath).count
         await open.close()
 
-        // Assert
         guard case .refused(.belowLevel) = outcome else {
             Issue.record("not refused for the level: \(outcome)")
             return
@@ -108,7 +99,6 @@ struct PinsCompositionTests {
     /// A pinned event the store lacks is unknown; resolving the list fetches it once by ID, the server answers 404
     /// `M_NOT_FOUND`, and the entry is then not displayable.
     @Test func pinnedEventTheServerRefusesIsNotDisplayable() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.pins(#"["$gone:fabric.test"]"#)]]) { scene, _ in
             scene.transport.answer(
                 .get, "/_matrix/client/v3/rooms/!room0:fabric.test/event/$gone:fabric.test", status: 404, body: #"{"errcode":"M_NOT_FOUND","error":"no"}"#)
@@ -117,12 +107,10 @@ struct PinsCompositionTests {
         let surfacePins = open.session.surface.pins
         let pins = try await open.scene.settled(throwing: { try await surfacePins.pins(of: Self.room) })
 
-        // Act
         let resolution = await open.scene.settled { await surfacePins.resolve(pins) }
         let fetches = open.scene.transport.count(.get, "/_matrix/client/v3/rooms/!room0:fabric.test/event/$gone:fabric.test")
         await open.close()
 
-        // Assert
         #expect(pins.entries.map(\.standing) == [.unknown])
         guard case .read(let resolved) = resolution else {
             Issue.record("unreadable")
@@ -137,7 +125,6 @@ struct PinsCompositionTests {
     /// server's `/sync` brings the room joined, tagged `m.server_notice`, with a usage-limit notice in its timeline and
     /// pinned in its state. Once the store holds the notice, the window's active notices hold it with its members.
     @Test func noticesRoomInviteJoinedThroughTheWindowShowsItsPinnedNotice() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.noticesInviteSync)
             scene.transport.answer(.post, Self.noticesJoinPath, status: 200, body: #"{"room_id":"!notices:fabric.test"}"#)
@@ -163,7 +150,6 @@ struct PinsCompositionTests {
         }.value
         let shownWhileInvited = notices.current
 
-        // Act
         open.window.pane.standingBar?.accept(nil)
         _ = await open.scene.committed(feed: open.session.surface.feed) { () async -> Bool? in
             let read = try? await readers.read { snapshot throws(StoreFailure) in
@@ -176,7 +162,6 @@ struct PinsCompositionTests {
         let joins = open.scene.transport.count(.post, Self.noticesJoinPath)
         await open.close()
 
-        // Assert
         #expect(invited == true)
         #expect(whileInvited == .none)
         #expect(shownWhileInvited == .none)
@@ -191,7 +176,6 @@ struct PinsCompositionTests {
     /// on a fetch, so the second notice may show before the first fetch lands: the wait is for both notices, which a
     /// fetch that never happens leaves unmet, and the scene's rest then fails the test.
     @Test func pinnedNoticeMissingFromTheTimelineIsFetchedOnceAndShown() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.noticesSync(timeline: Self.welcomeMessage))
             scene.transport.answer(.get, Self.limitEventPath, status: 200, body: Self.limitEventJSON)
@@ -200,14 +184,12 @@ struct PinsCompositionTests {
         let second = try EventId("$second:fabric.test")
         await open.scene.settle { !notices.current.missing.isEmpty || !notices.current.notices.isEmpty }
 
-        // Act
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.secondNoticeSync)
         await open.scene.settle { notices.current.notices.count == 2 }
         let current = notices.current
         let fetches = open.scene.transport.count(.get, Self.limitEventPath)
         await open.close()
 
-        // Assert
         #expect(current.notices.map(\.event) == [try EventId("$limit:fabric.test"), second])
         #expect(current.notices.first == Self.activeLimitNotice)
         #expect(current.missing.isEmpty)
@@ -219,7 +201,6 @@ struct PinsCompositionTests {
     /// because no read waits on a fetch. Before the fix the watcher awaited each fetch inside its read loop, so the held
     /// request kept it from ever reading the second notice (the failure of develop 995b2b89a's full check).
     @Test func aHeldFetchOfOneMissingPinDoesNotHoldBackTheNextNotice() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.noticesSync(timeline: Self.welcomeMessage))
         }
@@ -227,14 +208,12 @@ struct PinsCompositionTests {
         let second = try EventId("$second:fabric.test")
         await open.scene.settle { open.scene.transport.count(.get, Self.limitEventPath) == 1 }
 
-        // Act
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.secondNoticeSync)
         await open.scene.settle { notices.current.notices.contains { $0.event == second } }
         let current = notices.current
         let fetches = open.scene.transport.count(.get, Self.limitEventPath)
         await open.close()
 
-        // Assert
         #expect(current.notices.map(\.event) == [second])
         #expect(current.missing.map(\.event) == [try EventId("$limit:fabric.test")])
         #expect(fetches == 1)
@@ -245,7 +224,6 @@ struct PinsCompositionTests {
     /// after a handful of requests, never a flood. Before the fix the failed fetch's commit brought one more read whose
     /// fetch the loader answered from its retry instant, without a request or a commit, and nothing ever asked again.
     @Test func aFailedFetchOfAMissingPinIsTriedAgainAtTheBackoff() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.noticesSync(timeline: Self.welcomeMessage))
             scene.transport.answer(.get, Self.limitEventPath, status: 503, body: #"{"errcode":"M_UNKNOWN","error":"busy"}"#)
@@ -256,7 +234,6 @@ struct PinsCompositionTests {
         let whileFailing = notices.current
         let failedRequests = open.scene.transport.count(.get, Self.limitEventPath)
 
-        // Act
         open.scene.transport.answer(.get, Self.limitEventPath, status: 200, body: Self.limitEventJSON)
         var advanced = 0
         while notices.current.notices.isEmpty, advanced < 8 {
@@ -268,7 +245,6 @@ struct PinsCompositionTests {
         let requests = open.scene.transport.count(.get, Self.limitEventPath)
         await open.close()
 
-        // Assert
         #expect(whileFailing.notices.isEmpty)
         #expect(whileFailing.missing.map(\.event) == [try EventId("$limit:fabric.test")])
         #expect(current.notices == [Self.activeLimitNotice])

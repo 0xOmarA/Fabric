@@ -33,11 +33,9 @@ struct AccessLimitsTests {
 
     /// The table of 12.2, and each owner's constant where agent access names it.
     @Test func everyBoundHasItsDocumentedValue() {
-        // Arrange
         let mebibyte = 1_024 * 1_024
         let relay = RelayLimits.standard
 
-        // Act
         let table: [Int] = [
             AccessLimits.inboundLine, AccessLimits.outboundLine, AccessLimits.jsonNesting, AccessLimits.connections, AccessLimits.connectionsPerClient,
             AccessLimits.unapprovedConnections, AccessLimits.inFlightPerConnection, AccessLimits.inFlightPerProcess, AccessLimits.waitsPerConnection,
@@ -49,7 +47,6 @@ struct AccessLimitsTests {
             AccessLimits.resultCharacters, AccessLimits.unapprovedBuckets, AccessLimits.unapprovedClients,
         ]
 
-        // Assert
         #expect(
             table == [
                 5 * mebibyte, 6 * mebibyte, 64, 32, 8, 4, 8, 64, 4, 8, 32, 2 * mebibyte, 40, 256 * 1_024, 256 * 1_024, 32, 4, 32, 1_024, 64, 2_000, 10_000, 1,
@@ -68,7 +65,6 @@ struct AccessLimitsTests {
     /// AA-T12 `everyBoundRefusesAtItsEdge` for the waits (4 per connection, 8 per client, 32 per process): the wait at
     /// each bound is pending, the one past it is `too_many_waits`, and once the deadlines pass none is held.
     @Test func everyBoundRefusesAtItsEdge() async throws {
-        // Arrange
         let world = CommandWorld()
         let hub = world.hub(try Self.catalog(), journal: MemoryJournal())
         let clients = try (0..<8).map { index in try ClientKey(bytes: Array(repeating: UInt8(index + 1), count: 16)) }
@@ -84,7 +80,6 @@ struct AccessLimitsTests {
         }
         await world.time.advance(by: .zero)
 
-        // Act
         let fifthOnConnection = await EventHubTests.attempt { () throws(ToolError) in try await hub.wait(Self.pendingWait(clients[1], connection: 1)) }
         for connection in 2...5 {
             start(clients[0], connection)
@@ -107,7 +102,6 @@ struct AccessLimitsTests {
             }
         }
 
-        // Assert
         #expect(fifthOnConnection.failure?.code == "too_many_waits")
         #expect(ninthOfClient.failure?.code == "too_many_waits")
         #expect(pendingAtTheProcessBound == 32)
@@ -119,7 +113,6 @@ struct AccessLimitsTests {
     /// The journal-read bound (200 arrivals a read): 450 arrivals that match no waiter are read in three reads of at most
     /// 200, and the cursor moves past all of them.
     @Test func journalIsReadTwoHundredArrivalsAtATime() async throws {
-        // Arrange
         let world = CommandWorld()
         let journal = MemoryJournal()
         let hub = world.hub(try Self.catalog(), journal: journal)
@@ -132,14 +125,12 @@ struct AccessLimitsTests {
         }
         let readsBefore = journal.readLimits.count
 
-        // Act
         let result = try await hub.wait(
             EventWaitRequest(
                 client: AccessWorld.client, connection: 1, accounts: [AccessWorld.grant(AccessWorld.alice, key: AccessWorld.aliceKey, scope: .read)],
                 kinds: ["mention"], includeMyOwn: false, after: start.cursor, timeout: .zero))
         let reads = Array(journal.readLimits.dropFirst(readsBefore))
 
-        // Assert
         #expect(result.events.isEmpty)
         #expect(reads == [200, 200, 200])
     }
@@ -147,7 +138,6 @@ struct AccessLimitsTests {
     /// The media-read bound (9, 12.2): an attachment of exactly 4 MiB is read and one byte more is `too_large` with its
     /// size before anything is read; a second read waits until the first ends.
     @Test func mediaReadsRunOneAtATimeWithinTheirBound() async throws {
-        // Arrange
         let world = CommandWorld()
         let gate = MediaReadGate()
         let clock = OpenedClock.continuous(of: world.time.timeSource)
@@ -162,7 +152,6 @@ struct AccessLimitsTests {
         }
         await world.time.advance(by: .zero)
 
-        // Act
         let over = await EventHubTests.attempt { () throws(ToolError) in try await gate.read(size: edge + 1) { () async throws(ToolError) -> String in "over" } }
         let second = world.time.activity.root("test.media.second") {
             await EventHubTests.attempt { () throws(ToolError) in try await gate.read(size: 1) { () async throws(ToolError) -> String in "second" } }
@@ -172,7 +161,6 @@ struct AccessLimitsTests {
         await world.time.advance(by: .milliseconds(1))
         let results = [try await first.value.get(), try await second.value.get()]
 
-        // Assert
         #expect(over.failure?.code == "too_large")
         #expect(readingBeforeTheFirstEnds)
         #expect(results == ["first", "second"])
@@ -182,11 +170,9 @@ struct AccessLimitsTests {
     /// `UnapprovedCalls`' memory bounds (12.2): 65 unapproved clients leave 64 remembered, with 64 refusal counts, the
     /// least recently seen dropped; five connections leave four buckets.
     @Test func unapprovedMemoryStaysWithinItsBounds() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let calls = UnapprovedCalls(time: time.timeSource, sink: RecordingRequests())
 
-        // Act
         for index in 0..<65 {
             _ = await calls.admit(AccessWorld.measured("client\(index)"), declaredName: nil, connection: index % 5 + 1)
             _ = await calls.refused(AccessWorld.measured("client\(index)").key, tool: "no_arguments", code: "client_not_approved")
@@ -194,7 +180,6 @@ struct AccessLimitsTests {
         }
         let remembered = await calls.remembered
 
-        // Assert
         #expect(remembered == RememberedCounts(
                     clients: AccessLimits.unapprovedClients, connections: AccessLimits.unapprovedBuckets, refusingClients: AccessLimits.unapprovedClients))
     }
@@ -232,7 +217,6 @@ extension AccessLimitsTests {
     /// client's ninth connection and the fifth unapproved one are closed with `tooManyConnections`, while another
     /// approved client is still served; a closed connection gives its slot back, and nothing is held once all ended.
     @Test func connectionsPastTheirBoundsAreClosed() async throws {
-        // Arrange
         let bounds = ConnectionBounds(grants: try Self.standings())
         var connection = 0
         let peer = { (name: String) -> PeerContext in
@@ -241,7 +225,6 @@ extension AccessLimitsTests {
         }
         var served: [PeerContext] = []
 
-        // Act
         var firstEight: [String] = []
         for _ in 0..<8 {
             let next = peer("approved")
@@ -268,7 +251,6 @@ extension AccessLimitsTests {
         await bounds.release(AccessWorld.peer("stranger4", connection: 999))
         let leftOver = await bounds.counted
 
-        // Assert
         #expect(firstEight == Array(repeating: "serve", count: AccessLimits.connectionsPerClient))
         #expect(ninthOfClient == "close tooManyConnections")
         #expect(unapprovedFour == Array(repeating: "serve", count: AccessLimits.unapprovedConnections))
@@ -283,20 +265,17 @@ extension AccessLimitsTests {
     /// server whose admission serves releases its peer once after the peer went away; one whose admission closes it
     /// releases nothing.
     @Test func endedConnectionReleasesItsSlotOnce() async throws {
-        // Arrange
         let released = Mutex<[Int]>([])
         let release: @Sendable (PeerContext) async -> Void = { peer in released.withLock { $0.append(peer.connection) } }
         let handler = AccessWorld.server(try Self.catalog(), standing: AccessWorld.aliceAndBob, facts: FixedFacts(accounts: [:], rooms: [:]))
         let servedConnection = HelloThenGone()
         let refusedConnection = HelloThenGone()
 
-        // Act
         await ConnectionServer(connection: servedConnection, handler: handler, limits: .standard, number: 7, admit: { _ in .serve }, release: release).run()
         await ConnectionServer(
             connection: refusedConnection, handler: handler, limits: .standard, number: 8, admit: { _ in .overConnectionBound }, release: release
         ).run()
 
-        // Assert
         #expect(released.withLock { $0 } == [7])
         #expect(refusedConnection.closedWith == [.tooManyConnections])
         #expect(servedConnection.closedWith == [])

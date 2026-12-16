@@ -8,7 +8,6 @@ struct RowAccessibilityGalleryTests {
     /// The same target reads its current name, disclosure and action as the row is reused.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func rowReadsAndActsThroughItsTarget(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 240, height: 36)
         let frame = CGRect(origin: .zero, size: size)
         let canvas = MessageGalleryPictures.panel(frame)
@@ -31,7 +30,6 @@ struct RowAccessibilityGalleryTests {
             return true
         }
 
-        // Act
         target.install(in: row)
         let before = target.isAccessibilityExpanded()
         target.setAccessibilityFocused(true)
@@ -39,7 +37,6 @@ struct RowAccessibilityGalleryTests {
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in canvas })
         try GalleryOutput.messages.save(bitmap, as: "accessible-row-\(appearance)")
 
-        // Assert
         #expect(!row.isAccessibilityElement() && target.isAccessibilityElement())
         #expect(target.frame == row.bounds)
         #expect(target.hitTest(CGPoint(x: 20, y: 10)) == nil)

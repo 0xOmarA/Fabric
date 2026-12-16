@@ -15,7 +15,6 @@ struct SwipeStripPressTests {
     /// A press that comes without its window, located on the screen, counts as pressing the exposed action under it; one
     /// on the conversation's name beside the strip does not.
     @Test func aPressWithoutItsWindowStillLandsOnTheAction() throws {
-        // Arrange
         let row = RoomListRowView(frame: CGRect(x: 0, y: 0, width: 260, height: 28))
         let window = NSWindow(contentRect: CGRect(x: 200, y: 200, width: 260, height: 28), styleMask: .borderless, backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
@@ -32,12 +31,10 @@ struct SwipeStripPressTests {
         let onScreen = window.convertPoint(toScreen: inWindow)
         let name = window.convertPoint(toScreen: row.convert(CGPoint(x: 40, y: 14), to: nil))
 
-        // Act
         let onAction = SidebarRowSwipeController.pressesAction(try Self.press(at: onScreen, window: 0), on: row)
         let besideStrip = SidebarRowSwipeController.pressesAction(try Self.press(at: name, window: 0), on: row)
         window.close()
 
-        // Assert
         #expect(onAction)
         #expect(!besideStrip)
     }
@@ -46,7 +43,6 @@ struct SwipeStripPressTests {
     /// first click from another app that Leave refuses, so the strip stays for the next click), and beside it when the
     /// hit is anything else over the strip or nothing.
     @Test func aPressAnsweredByTheRowsTableStillLandsOnTheAction() throws {
-        // Arrange
         let table = NSTableView(frame: CGRect(x: 0, y: 0, width: 260, height: 28))
         let row = RoomListRowView(frame: CGRect(x: 0, y: 0, width: 260, height: 28))
         table.addSubview(row)
@@ -59,14 +55,12 @@ struct SwipeStripPressTests {
         let otherTable = NSTableView(frame: .zero)
         let overlay = NSView(frame: .zero)
 
-        // Act
         let byButton = SidebarRowSwipeController.landsOn(leave, of: row, hit: leave)
         let byTable = SidebarRowSwipeController.landsOn(leave, of: row, hit: table)
         let byAnotherTable = SidebarRowSwipeController.landsOn(leave, of: row, hit: otherTable)
         let byOverlay = SidebarRowSwipeController.landsOn(leave, of: row, hit: overlay)
         let byNothing = SidebarRowSwipeController.landsOn(leave, of: row, hit: nil)
 
-        // Assert
         #expect(byButton && byTable)
         #expect(!byAnotherTable && !byOverlay && !byNothing)
     }

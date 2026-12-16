@@ -22,15 +22,12 @@ struct TranscriptGuardTests {
 
     /// A, B, A, B, A with nothing arriving: the third swap holds the list, once; the person's action lets it go.
     @Test func thirdSwapWithNothingArrivingHoldsTheList() {
-        // Arrange
         var alarm = ListLoopAlarm()
 
-        // Act
         let holds = [Self.a, Self.b, Self.a, Self.b, Self.a, Self.b].map { alarm.applied(rows: $0, arrived: false) }
         let heldThen = alarm.held
         alarm.personActed()
 
-        // Assert
         #expect(holds == [false, false, false, false, true, false])
         #expect(heldThen)
         #expect(!alarm.held)
@@ -38,12 +35,10 @@ struct TranscriptGuardTests {
 
     /// Something arriving between the swaps, a third set of rows, or the same set shown again holds nothing.
     @Test func arrivalsNewRowsOrTheSameRowsHoldNothing() {
-        // Arrange
         var arriving = ListLoopAlarm()
         var changing = ListLoopAlarm()
         var steady = ListLoopAlarm()
 
-        // Act
         for (index, rows) in [Self.a, Self.b, Self.a, Self.b, Self.a, Self.b].enumerated() {
             _ = arriving.applied(rows: rows, arrived: index == 3)
         }
@@ -54,7 +49,6 @@ struct TranscriptGuardTests {
             _ = steady.applied(rows: Self.a, arrived: false)
         }
 
-        // Assert
         #expect(!arriving.held)
         #expect(!changing.held)
         #expect(!steady.held)
@@ -62,15 +56,12 @@ struct TranscriptGuardTests {
 
     /// A row whose identity an earlier row has is left out, the first of each kept in order.
     @Test func repeatedRowIdentitiesKeepTheFirst() throws {
-        // Arrange
         let marker = TimelineItem(id: .readMarker, content: .readMarker)
         let message = TimelineItem(id: .item(.event(try EventId("$x"))), content: .readMarker)
         let rows = [marker, message, message, marker]
 
-        // Act
         let unique = UniqueRows.firstOfEach(rows)
 
-        // Assert
         #expect(unique.rows.map(\.id) == [marker.id, message.id])
         #expect(unique.dropped == 2)
     }
@@ -78,11 +69,9 @@ struct TranscriptGuardTests {
     /// A table whose row views are moved off their rows on pass after pass with no update says so once; one moved off
     /// right before an update ends is put back without a word.
     @Test func rowViewsLeavingTheirRowsWithNoUpdateAreReported() {
-        // Arrange
         let quiet = RestlessTable()
         let restless = RestlessTable()
 
-        // Act
         for _ in 0..<(TimelineTableView.restlessPassesBeforeAlarm + 1) {
             quiet.displaceFirstRow()
             quiet.table.beginUpdates()
@@ -92,7 +81,6 @@ struct TranscriptGuardTests {
             restless.window.layoutIfNeeded()
         }
 
-        // Assert
         #expect(!quiet.table.rowViewsKeepLeaving)
         #expect(quiet.table.rowViewsPutBack == TimelineTableView.restlessPassesBeforeAlarm + 1)
         #expect(restless.table.rowViewsKeepLeaving)
@@ -102,7 +90,6 @@ struct TranscriptGuardTests {
     /// The text measurements of the rows shown are let go (a room's cache starts afresh): a row's height is measured
     /// again, the same as the table holds, not the height of a row with no text.
     @Test func rowWhoseMeasurementWasLetGoIsMeasuredAgain() async throws {
-        // Arrange
         let room = try RoomId("!guard:example.org")
         let store = try await ListsStore.make()
         try await store.join(room, name: "Guard", members: [ListsStore.alice])
@@ -121,7 +108,6 @@ struct TranscriptGuardTests {
         }
         let letGo = window.heights.measurement(for: row.key, in: model.key) == nil
 
-        // Act
         let height = timeline.height(of: item, width: width, key: model.key)
         let held = timeline.table.rect(ofRow: index).height
         let alarms = timeline.alarms
@@ -129,7 +115,6 @@ struct TranscriptGuardTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(letGo, "the cache let the shown row's measurement go")
         #expect(height == held)
         #expect(alarms == [.measurementLost])
@@ -138,7 +123,6 @@ struct TranscriptGuardTests {
     /// A room at its entry limit lets go of its measurements at another width before those at the width being stored,
     /// and starts afresh only when that width's fill it.
     @Test func cacheAtItsLimitKeepsTheWidthBeingStored() async throws {
-        // Arrange
         let room = try RoomId("!cache:example.org")
         let store = try await ListsStore.make()
         try await store.join(room, name: "Cache", members: [ListsStore.alice])
@@ -163,13 +147,11 @@ struct TranscriptGuardTests {
             cache.store(measurement, for: try key(index, row.key.width), in: model.key)
         }
 
-        // Act
         cache.store(measurement, for: try key(999, row.key.width), in: model.key)
         let keptShown = try (0..<400).allSatisfy { cache.measurement(for: try key($0, row.key.width), in: model.key) != nil }
         let keptOld = try (0..<600).contains { cache.measurement(for: try key($0, old), in: model.key) != nil }
         let entries = cache.entryCount
 
-        // Assert
         #expect(keptShown)
         #expect(!keptOld)
         #expect(entries == 401)
@@ -222,7 +204,6 @@ struct TranscriptHeldListTests {
     /// The third swap in a row holds the list and no history request leaves while it is held; a scroll by the person lets it go,
     /// and so do a change of keyboard focus and a message arriving, each after the list was held again.
     @Test func listSwappingOnItsOwnIsHeldUntilTheScrollFocusOrAnArrival() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Held", members: [ListsStore.alice, ListsStore.bob])
         try await store.sync(try Self.conversation())
@@ -231,7 +212,6 @@ struct TranscriptHeldListTests {
         let timeline = window.timeline
         window.expectedAlarms = [.listSwapping]
 
-        // Act
         await Self.holdBySwapping(window, model)
         let heldAfterSwaps = timeline.historyHeld
         let askedWhenHeld = timeline.statistics.olderRequests
@@ -256,7 +236,6 @@ struct TranscriptHeldListTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(heldAfterSwaps)
         #expect(askedWhileHeld == 0, "history asked while held: \(askedWhileHeld)")
         #expect(!heldAfterScroll)
@@ -271,7 +250,6 @@ struct TranscriptHeldListTests {
     /// The false alarm's side: a long conversation whose window moves toward older rows step after step as the list
     /// scrolls to its top, a message arriving after each step: the list is never held and no guard fires.
     @Test func windowMovesWithMessagesArrivingBetweenNeverHold() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Moving", members: [ListsStore.alice, ListsStore.bob])
         try await store.sync(
@@ -282,7 +260,6 @@ struct TranscriptHeldListTests {
         var held: [Bool] = []
         var firstRows: [TimelineRowID?] = []
 
-        // Act
         for step in 0..<8 {
             let clip = timeline.scrollView.contentView
             clip.scroll(to: .zero)
@@ -297,7 +274,6 @@ struct TranscriptHeldListTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(Set(firstRows.compactMap(\.self)).count > 2, "the window moved: \(firstRows)")
         #expect(!held.contains(true))
         #expect(alarms.isEmpty)

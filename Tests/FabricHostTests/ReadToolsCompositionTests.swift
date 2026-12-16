@@ -22,7 +22,6 @@ struct ReadToolsCompositionTests {
     /// page after it the other fifteen and none, and together they name every conversation once (the breach: the
     /// listing read sixty rows of the room list, kept thirty and said the list ended, so fifteen could never be read).
     @Test func listConversationsPagesEveryConversationWithoutGapsOrRepeats() async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "read-tools-listing")
         let serving = try await world.serve()
         let connection = try await world.approvedConnection(on: serving, scope: "read").client
@@ -30,7 +29,6 @@ struct ReadToolsCompositionTests {
         try await world.syncs.answerNext(with: ReadToolsSyncs.joined(rooms, next: "s2"))
         try await world.settle()
 
-        // Act
         let first = await connection.call(5, "list_conversations", "{}")[member: "result"][member: "structuredContent"]
         let cursor = first[member: "next_cursor"]
         let arguments: JSONValue = ["cursor": cursor]
@@ -38,7 +36,6 @@ struct ReadToolsCompositionTests {
             member: "structuredContent"]
         await world.stop(serving)
 
-        // Assert
         let firstIDs = ReadToolsSyncs.ids(first[member: "conversations"])
         let secondIDs = ReadToolsSyncs.ids(second[member: "conversations"])
         #expect(firstIDs.count == 30)
@@ -56,7 +53,6 @@ struct ReadToolsCompositionTests {
     /// after both (the breach: each read committed a new fill command and answered at once). The listing's preview of
     /// the room names who wrote m3 and when.
     @Test func readMessagesAsksOnceForAGapAndWaitsForItsFill() async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "read-tools-gap")
         let serving = try await world.serve()
         let connection = try await world.approvedConnection(on: serving, scope: "read").client
@@ -66,14 +62,12 @@ struct ReadToolsCompositionTests {
         try await world.settle()
         let fillsBefore = try await Self.historyFills(world)
 
-        // Act
         let first = try await Self.read(5, in: world, connection: connection)
         let second = try await Self.read(6, in: world, connection: connection)
         let fills = try await Self.historyFills(world)
         let listed = await connection.call(7, "list_conversations", "{}")[member: "result"][member: "structuredContent"][member: "conversations"]
         await world.stop(serving)
 
-        // Assert
         let preview = ReadToolsSyncs.first(listed)[member: "last_message"]
         #expect(preview[member: "sender"] == "@alice:fabric.test")
         #expect(preview[member: "at"] == .number(JSONNumber(1_793_005_380_000)))
@@ -93,7 +87,6 @@ struct ReadToolsCompositionTests {
     /// read of the latest page at the gap answers `rate_limited` at once and asks for no fill. The breach: the fill was
     /// charged as a store read only, so a program could make the server page history 600 times a minute.
     @Test func readAtAGapIsChargedAtTheServerReadRate() async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "read-tools-gap-rate")
         let serving = try await world.serve()
         let connection = try await world.approvedConnection(on: serving, scope: "read").client
@@ -107,12 +100,10 @@ struct ReadToolsCompositionTests {
             searches.append(await connection.call(10 + id, "search_people", #"{"query":"zed"}"#)[member: "result"])
         }
 
-        // Act
         let read = try await Self.read(30, in: world, connection: connection)
         let fills = try await Self.historyFills(world)
         await world.stop(serving)
 
-        // Assert
         #expect(searches.allSatisfy { $0[member: "isError"] != true }, "\(searches)")
         let refused = String(decoding: (read.beforeTheWait ?? .null).encoded(), as: UTF8.self)
         #expect(refused.contains("rate_limited"), "\(refused)")
@@ -124,7 +115,6 @@ struct ReadToolsCompositionTests {
     /// page the fill placed: m1, m2 and m3 (the breach: the read answered m3 alone at once and never read the history
     /// its fill placed).
     @Test func readMessagesAnswersWithTheHistoryItsFillPlaced() async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "read-tools-fill")
         let serving = try await world.serve()
         let connection = try await world.approvedConnection(on: serving, scope: "read").client
@@ -140,7 +130,6 @@ struct ReadToolsCompositionTests {
         try await world.settle()
         let beforeTheFill = answered.withLock { $0 }
 
-        // Act
         let older: JSONValue = ["chunk": [ReadToolsSyncs.paged("$m2", at: 2), ReadToolsSyncs.paged("$m1", at: 1)], "start": "p-gap"]
         world.host.server.enqueue(.response(.json(status: 200, older)), for: ReadToolsSyncs.history)
         world.host.server.release(ReadToolsSyncs.history)
@@ -150,7 +139,6 @@ struct ReadToolsCompositionTests {
         await call.value
         await world.stop(serving)
 
-        // Assert
         #expect(beforeTheFill == nil)
         #expect(ReadToolsSyncs.ids(page?[member: "messages"] ?? .null) == ["$m1", "$m2", "$m3"])
     }
@@ -164,7 +152,6 @@ struct ReadToolsCompositionTests {
     /// grant hid it).
     @Test(arguments: [FillWaitEnd.fillAnswered, .waitRanOut])
     func readMessagesAppliesAGrantNarrowedDuringItsFillWait(end: FillWaitEnd) async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "read-tools-narrowed")
         let serving = try await world.serve()
         let connection = try await world.approvedConnection(on: serving, scope: "read").client
@@ -182,7 +169,6 @@ struct ReadToolsCompositionTests {
         try await world.settle()
         let beforeTheNarrowing = answered.withLock { $0 }
 
-        // Act
         let narrowed = await world.send(
             "setAgentGrantOptions",
             ["client": .string(CompositionWorld.client), "account": .string(world.account.rawValue), "options": ["encrypted": "excluded"]])
@@ -201,7 +187,6 @@ struct ReadToolsCompositionTests {
         await call.value
         await world.stop(serving)
 
-        // Assert
         #expect(narrowed[member: "ok"] == true)
         #expect(beforeTheNarrowing == nil)
         #expect(ReadToolsSyncs.errorCode(answer) == "conversation_not_found")
@@ -254,7 +239,6 @@ struct ReadToolsCompositionTests {
     /// Alice leaves a room after Bob's last message there: `get_conversation` describes it as left with its last known
     /// state, and `read_messages` reads that message, where both answered `conversation_not_found` before.
     @Test func leftConversationIsDescribedAndRead() async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "read-tools-left")
         let serving = try await world.serve()
         let connection = try await world.approvedConnection(on: serving, scope: "read").client
@@ -263,12 +247,10 @@ struct ReadToolsCompositionTests {
         try await world.syncs.answerNext(with: ReadToolsSyncs.left(next: "s3"))
         try await world.settle()
 
-        // Act
         let described = await connection.call(5, "get_conversation", #"{"conversation":"!room:fabric.test"}"#)[member: "result"]
         let read = await connection.call(6, "read_messages", #"{"conversation":"!room:fabric.test"}"#)[member: "result"]
         await world.stop(serving)
 
-        // Assert
         #expect(described[member: "isError"] != .bool(true))
         #expect(described[member: "structuredContent"][member: "membership"] == "left")
         #expect(described[member: "structuredContent"][member: "unread"][member: "messages"] != .null)
@@ -281,7 +263,6 @@ struct ReadToolsCompositionTests {
     /// joined and left rooms (15.4), `not_in_conversation` from its room gate (the breach: the resolver named the room
     /// left, and `get_conversation` described it as joined).
     @Test func bannedConversationIsNeitherDescribedNorRead() async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "read-tools-banned")
         let serving = try await world.serve()
         let connection = try await world.approvedConnection(on: serving, scope: "read").client
@@ -290,12 +271,10 @@ struct ReadToolsCompositionTests {
         try await world.syncs.answerNext(with: ReadToolsSyncs.banned(next: "s3"))
         try await world.settle()
 
-        // Act
         let described = await connection.call(5, "get_conversation", #"{"conversation":"!room:fabric.test"}"#)[member: "result"]
         let read = await connection.call(6, "read_messages", #"{"conversation":"!room:fabric.test"}"#)[member: "result"]
         await world.stop(serving)
 
-        // Assert
         #expect(ReadToolsSyncs.errorCode(described) == "conversation_not_found")
         #expect(ReadToolsSyncs.errorCode(read) == "not_in_conversation")
     }
@@ -304,19 +283,16 @@ struct ReadToolsCompositionTests {
     /// `get_conversation` answers `conversation_not_found` (15.3) and `read_messages` `not_in_conversation` from its room
     /// gate (15.4).
     @Test func knockedConversationIsNeitherDescribedNorRead() async throws {
-        // Arrange
         let world = try await CompositionWorld.start(named: "read-tools-knocked")
         let serving = try await world.serve()
         let connection = try await world.approvedConnection(on: serving, scope: "read").client
         try await world.syncs.answerNext(with: ReadToolsSyncs.knocked(next: "s2"))
         try await world.settle()
 
-        // Act
         let described = await connection.call(5, "get_conversation", #"{"conversation":"!knock:fabric.test"}"#)[member: "result"]
         let read = await connection.call(6, "read_messages", #"{"conversation":"!knock:fabric.test"}"#)[member: "result"]
         await world.stop(serving)
 
-        // Assert
         #expect(ReadToolsSyncs.errorCode(described) == "conversation_not_found")
         #expect(ReadToolsSyncs.errorCode(read) == "not_in_conversation")
     }

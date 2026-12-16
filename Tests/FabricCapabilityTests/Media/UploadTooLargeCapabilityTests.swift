@@ -25,27 +25,21 @@ struct UploadTooLargeCapabilityTests {
 
     /// A proxy's bare `413` (an nginx page, no Matrix body) blocks the file as too large, without a limit or Try Again.
     @Test func proxysBare413BlocksTheFileAsTooLargeWithoutTryAgain() async throws {
-        // Arrange
         let refusal = ReplacementResponse(
             status: 413, body: .text("<html><head><title>413 Request Entity Too Large</title></head><body>nginx</body></html>"),
             contentType: "text/html")
 
-        // Act
         let seen = try await Self.sendFile(answeredWith: refusal)
 
-        // Assert
         Self.expectBlockedAsTooLarge(seen)
     }
 
     /// The homeserver's own `413 M_TOO_LARGE` blocks the file the same way.
     @Test func serversTooLargeBlocksTheFileAsTooLargeWithoutTryAgain() async throws {
-        // Arrange
         let refusal = ReplacementResponse(status: 413, body: .json(["errcode": "M_TOO_LARGE", "error": "Uploaded file is too large"]))
 
-        // Act
         let seen = try await Self.sendFile(answeredWith: refusal)
 
-        // Assert
         Self.expectBlockedAsTooLarge(seen)
     }
 

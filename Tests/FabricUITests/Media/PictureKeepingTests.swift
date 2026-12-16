@@ -25,7 +25,6 @@ struct PictureKeepingTests {
     /// Panel-sized pictures (512 × 512, about 1 MiB each) of more people than the 32 MiB cap holds come in: what is kept
     /// stays under the cap, the least recently used going first, and a picture read just before stays (R15 review).
     @Test func theKeptBytesStayUnderTheCapWhenPanelSizedPicturesComeIn() throws {
-        // Arrange
         let kept = KeptPictures()
         let panel = try Self.image(side: 512)
         let cost = panel.bytesPerRow * panel.height
@@ -36,13 +35,11 @@ struct PictureKeepingTests {
         }
         let full = (count: kept.count, bytes: kept.bytes)
 
-        // Act
         _ = kept.picture(of: people[0])
         for person in people.dropFirst(fit) {
             kept.keep(panel, for: person)
         }
 
-        // Assert
         #expect(cost >= 512 * 512 * 3)
         #expect(full.count == fit)
         #expect(full.bytes == fit * cost)
@@ -56,7 +53,6 @@ struct PictureKeepingTests {
     /// A memory warning purges the decoded-image cache, and the kept pictures that follow it are emptied with it; the app
     /// hidden halves them (R15 review).
     @Test func aMemoryWarningEmptiesTheKeptPictures() async throws {
-        // Arrange
         let decoded = DecodedImageCache()
         let warned = KeptPictures(following: decoded.purges)
         let hidden = KeptPictures(following: decoded.purges)
@@ -66,7 +62,6 @@ struct PictureKeepingTests {
         }
         let before = warned.count
 
-        // Act
         await decoded.purge(.warning)
         let afterWarning = warned.count
         for index in 0..<20 {
@@ -74,7 +69,6 @@ struct PictureKeepingTests {
         }
         await decoded.purge(.appHidden)
 
-        // Assert
         #expect(before == 20)
         #expect(afterWarning == 0)
         #expect(hidden.bytes <= KeptPictures.byteCap / 2)
@@ -93,7 +87,6 @@ struct PictureKeepingTests {
 
     /// The conversation shows a person's picture, then shows it again: the second showing asks the server nothing.
     @Test func secondShowingOfAPersonsPictureAsksTheServerNothing() async throws {
-        // Arrange
         let rig = try PictureRig.make()
         let avatars = try #require(await MediaSourceBuilding.built(in: rig.time.activity) { RepositoryRoomAvatars(repository: rig.repository) })
         let first = avatars.subscribe(Self.person, pixels: 72) { _ in }
@@ -102,12 +95,10 @@ struct PictureKeepingTests {
         avatars.release(first)
         await rig.time.settle()
 
-        // Act
         let shown = Mutex(0)
         _ = avatars.subscribe(Self.person, pixels: 72) { _ in shown.withLock { $0 += 1 } }
         await rig.time.settle()
 
-        // Assert
         #expect(firstRequests.count == 1, "first showing asked: \(firstRequests)")
         #expect(rig.transfers.paths.count == firstRequests.count, "second showing asked: \(Array(rig.transfers.paths.dropFirst(firstRequests.count)))")
         #expect(shown.withLock { $0 } == 1)
@@ -116,7 +107,6 @@ struct PictureKeepingTests {
     /// The conversation showed a person's picture; their profile card then opens: the card is handed that picture before
     /// `subscribe` returns, so its first frame holds it, and the larger size follows.
     @Test func profileCardsFirstFrameHoldsThePictureTheConversationShowed() async throws {
-        // Arrange
         let rig = try PictureRig.make()
         let kept = KeptPictures()
         let avatars = try #require(await MediaSourceBuilding.built(in: rig.time.activity) { RepositoryRoomAvatars(repository: rig.repository, kept: kept) })
@@ -125,19 +115,16 @@ struct PictureKeepingTests {
         let card = try #require(await MediaSourceBuilding.built(in: rig.time.activity) { ProfilePhotoImages(repository: rig.repository, kept: kept) })
         let delivered = Mutex(0)
 
-        // Act
         _ = card.subscribe(Self.person, pixels: 144) { _ in delivered.withLock { $0 += 1 } }
         let inTheFirstFrame = delivered.withLock { $0 }
         await rig.time.settle()
 
-        // Assert
         #expect(inTheFirstFrame == 1, "the card's first frame had no picture")
         #expect(delivered.withLock { $0 } == 2, "the larger size did not follow")
     }
 
     /// The profile card shows a person's picture twice: the second showing asks the server nothing.
     @Test func secondProfileCardAsksTheServerNothing() async throws {
-        // Arrange
         let rig = try PictureRig.make()
         let card = try #require(await MediaSourceBuilding.built(in: rig.time.activity) { ProfilePhotoImages(repository: rig.repository) })
         let first = card.subscribe(Self.person, pixels: 144) { _ in }
@@ -146,20 +133,17 @@ struct PictureKeepingTests {
         card.release(first)
         await rig.time.settle()
 
-        // Act
         let shown = Mutex(0)
         _ = card.subscribe(Self.person, pixels: 144) { _ in shown.withLock { $0 += 1 } }
         let inTheFirstFrame = shown.withLock { $0 }
         await rig.time.settle()
 
-        // Assert
         #expect(rig.transfers.paths.count == firstRequests.count, "first: \(firstRequests); second: \(Array(rig.transfers.paths.dropFirst(firstRequests.count)))")
         #expect(inTheFirstFrame == 1, "the second card's first frame had no picture")
     }
 
     /// A message's picture is shown, let go and shown again: the second showing asks the server nothing.
     @Test func secondShowingOfAMessagePictureAsksTheServerNothing() async throws {
-        // Arrange
         let rig = try PictureRig.make()
         let request = try Self.messagePicture()
         let first = await rig.repository.subscribe(request, for: MediaConsumer())
@@ -168,12 +152,10 @@ struct PictureKeepingTests {
         await rig.repository.release(first)
         await rig.time.settle()
 
-        // Act
         let second = await rig.repository.subscribe(request, for: MediaConsumer())
         await rig.time.settle()
         await rig.repository.release(second)
 
-        // Assert
         #expect(firstRequests.count == 1, "first showing asked: \(firstRequests)")
         #expect(rig.transfers.paths.count == firstRequests.count, "second showing asked: \(Array(rig.transfers.paths.dropFirst(firstRequests.count)))")
     }
@@ -181,7 +163,6 @@ struct PictureKeepingTests {
     /// The person's picture and the message's picture are shown, then Fabric starts again over the same cache: neither
     /// asks the server again.
     @Test func keptPicturesSurviveARelaunch() async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "picture-keeping")
         let before = try PictureRig.make(root: root)
         let avatars = try #require(await MediaSourceBuilding.built(in: before.time.activity) { RepositoryRoomAvatars(repository: before.repository) })
@@ -191,14 +172,12 @@ struct PictureKeepingTests {
         await before.repository.release(message)
         await before.stop()
 
-        // Act
         let after = try PictureRig.make(root: root)
         let relaunched = try #require(await MediaSourceBuilding.built(in: after.time.activity) { RepositoryRoomAvatars(repository: after.repository) })
         _ = relaunched.subscribe(Self.person, pixels: 72) { _ in }
         _ = await after.repository.subscribe(try Self.messagePicture(), for: MediaConsumer())
         await after.time.settle()
 
-        // Assert
         #expect(after.transfers.paths.isEmpty, "after a relaunch: \(after.transfers.paths)")
     }
 

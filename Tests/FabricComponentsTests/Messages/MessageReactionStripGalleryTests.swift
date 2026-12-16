@@ -8,7 +8,6 @@ struct MessageReactionStripGalleryTests {
     /// A narrow strip wraps the add control and preserves both faces when mirrored.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func aWrappedStripUsesTheMeasuredFramesInBothDirections(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let width: CGFloat = 118
         let measured = ReactionLayout(
             labels: [.init(emoji: "🎉", count: "12"), .init(emoji: "👍", count: "8")], width: width,
@@ -20,7 +19,6 @@ struct MessageReactionStripGalleryTests {
         faces.forEach { strip.addSubview($0) }
         strip.addSubview(add)
 
-        // Act
         strip.arrange(faces, add: add, layout: measured, direction: .leftToRight)
         let leading = faces.map(\.frame)
         let slot = add.frame
@@ -29,7 +27,6 @@ struct MessageReactionStripGalleryTests {
         let trailing = faces.map(\.frame)
         try Self.capture(strip, in: appearance, direction: "mirrored")
 
-        // Assert
         #expect(leading == measured.pills.map(\.frame))
         #expect(trailing == leading.map { measured.frame($0, direction: .rightToLeft) })
         #expect(slot.minY > leading[0].minY && slot == measured.addSlot)

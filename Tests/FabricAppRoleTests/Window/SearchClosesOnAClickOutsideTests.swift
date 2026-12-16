@@ -38,7 +38,6 @@ struct SearchClosesOnAClickOutsideTests {
 
     @Test(arguments: Place.allCases)
     func oneClickOutsideTheFieldAndPanelClosesSearchAndDoesItsOwnWork(_ place: Place) async throws {
-        // Arrange
         let (open, field) = try await SearchPanelWindowTests.launch(rooms: 2, messages: 3)
         let controller = open.window
         let window = try #require(controller.window)
@@ -61,7 +60,6 @@ struct SearchClosesOnAClickOutsideTests {
             with: .leftMouseDown, location: target.point, modifierFlags: [], timestamp: 0, windowNumber: (other ?? window).windowNumber,
             context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
 
-        // Act
         field.pointerWentDown(down)
         let hit = place.keepsSearchOpen || other != nil ? nil : Self.deliver(down, in: window)
         let pressed = await Self.press(target.control, in: open)
@@ -75,7 +73,6 @@ struct SearchClosesOnAClickOutsideTests {
         other?.close()
         await open.close()
 
-        // Assert
         #expect(openBefore)
         #expect(place.keepsSearchOpen || other != nil || !panelFrame.contains(target.point), "\(place) lies under the panel")
         #expect(after.text == "budget")

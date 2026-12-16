@@ -27,7 +27,6 @@ struct EncryptedSendTests {
     @Test
     func offlineEncryptedSendSurvives503AndKillWithIdenticalCiphertext() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let bob = try await fixture.peer("bob")
             let room = try await fixture.sharedRoom(with: bob, encrypted: true)
             let setup = SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain"))
@@ -41,7 +40,6 @@ struct EncryptedSendTests {
             let clocks = fixture.net.clocks
             setup.conditions.set(.unsatisfied)
 
-            // Act
             let refused = try await first.running { _ in
                 try await first.submit(send)
                 setup.conditions.set(.satisfied)
@@ -76,7 +74,6 @@ struct EncryptedSendTests {
             let events = try await fixture.sent("m.room.encrypted", in: room)
             await bob.stop()
 
-            // Assert
             #expect(refused.statuses == [503])
             #expect(refused.attempt == .intent(.pending, attempts: 1))
             #expect(refused.retryDelay == RetryPolicy.backoff(profile: SendRoomEventKind.profile, attempt: .first, jitter: .none))
@@ -102,7 +99,6 @@ struct EncryptedSendTests {
     @Test
     func ciphertextCommittedBeforeRelease() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let bob = try await fixture.peer("bob")
             let room = try await fixture.sharedRoom(with: bob, encrypted: true)
             let setup = SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain"))
@@ -112,7 +108,6 @@ struct EncryptedSendTests {
             let send = try SendRoomEventCommand.text("frozen before release", in: room)
             let rule = CrashScopeRule(name: "send.afterFreezeBeforePut", match: .every, action: .fail)
 
-            // Act
             try await CrashPoints.withRules([rule], world: fixture.store.paths.directory) { _ in
                 try await first.running { run in
                     try await first.submit(send)
@@ -140,7 +135,6 @@ struct EncryptedSendTests {
             let events = try await fixture.sent("m.room.encrypted", in: room)
             await bob.stop()
 
-            // Assert
             guard case .some(.frozen(let committed)) = frozen else {
                 Issue.record("the send was not frozen when the process died: \(String(describing: frozen))")
                 return
@@ -162,7 +156,6 @@ struct EncryptedSendTests {
     @Test
     func transmitWaitsForCustodyMirror() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let bob = try await fixture.peer("bob")
             let room = try await fixture.sharedRoom(with: bob, encrypted: true)
             let setup = SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain"))
@@ -176,7 +169,6 @@ struct EncryptedSendTests {
                 try await owner.waitForSent(warmUp.transaction, "the session is shared")
             }
 
-            // Act
             let waiting = try await owner.running { _ in
                 setup.custody.hold()
                 try await owner.submit(send)
@@ -197,7 +189,6 @@ struct EncryptedSendTests {
             let puts = setup.sender.puts.filter { $0.transaction == send.transaction }
             await bob.stop()
 
-            // Assert
             guard case .some(.frozen(let committed)) = waiting.frozen, case .watermark(let watermark) = committed.custody else {
                 Issue.record("the send waited without frozen ciphertext: \(String(describing: waiting.frozen))")
                 return
@@ -217,7 +208,6 @@ struct EncryptedSendTests {
     @Test
     func encryptedSendTypedWhileKeychainLockedStaysEditable() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let bob = try await fixture.peer("bob")
             let room = try await fixture.sharedRoom(with: bob, encrypted: true)
             let setup = SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain"))
@@ -229,7 +219,6 @@ struct EncryptedSendTests {
             let edited = JSONObject(members: [JSONObject.Member(key: "msgtype", value: "m.text"), JSONObject.Member(key: "body", value: "edited while locked")])
             setup.custody.lock()
 
-            // Act
             let locked = try await owner.running { _ in
                 try await owner.submit(kept)
                 try await owner.submit(cancelled)
@@ -250,7 +239,6 @@ struct EncryptedSendTests {
             let history = try await fixture.history(of: room).filter { $0.sender == fixture.alice }
             await bob.stop()
 
-            // Assert
             #expect(locked.stage != nil)
             #expect(locked.stage.map(Self.isFrozen) == false)
             #expect(locked.contents == [edited])

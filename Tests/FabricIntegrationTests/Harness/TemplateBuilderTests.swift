@@ -15,7 +15,6 @@ struct TemplateBuilderTests {
     /// database (a clone of an unsettled one replays its write-ahead log at every start); the template names the
     /// account the registration answered and lives in the machine's cache.
     @Test func templateIsSettledByASecondStartAfterTheOperatorRegistered() async throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "machine")
         let standIn = try StandInServer.write(named: "stand-in-tuwunel", in: folder, script: StandInServer.registering())
         let cache = folder.appending(path: "cache", directoryHint: .isDirectory)
@@ -24,10 +23,8 @@ struct TemplateBuilderTests {
                 "FABRIC_TUWUNEL": standIn.path(percentEncoded: false), "FABRIC_CACHE_DIR": cache.path(percentEncoded: false),
             ]) { _, new in new })
 
-        // Act
         let template = try await TemplateStore().template(for: ServerConfiguration(), environment: environment)
 
-        // Assert
         let built = template.database.deletingLastPathComponent()
         let journal = try String(contentsOf: built.appending(path: "journal"), encoding: .utf8)
         #expect(journal.split(separator: "\n") == ["launch", "register operator", "launch"])

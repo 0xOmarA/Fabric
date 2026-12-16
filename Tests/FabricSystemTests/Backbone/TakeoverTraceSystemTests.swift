@@ -21,7 +21,6 @@ struct TakeoverTraceSystemTests {
     /// so an agent that did not take over fails it at once, naming its ownership states and the timers it armed.
     @Test func deadAppIsReplacedByTheStandingAgentWithTheNextGenerationAndNoClockStep() async throws {
         try await HostRig.with(named: "takeover") { rig in
-            // Arrange
             let agent = try await rig.launch(.agent)
             let account = try await rig.signIn("takeover", through: agent)
             let first = try await agent.waitForOwning(account.key)
@@ -33,14 +32,12 @@ struct TakeoverTraceSystemTests {
             let armedWhileStandingBy = agent.time.sleepers.map { $0.label ?? "untracked" }
             let elapsedAtDeath = rig.time.machineElapsed
 
-            // Act
             try await app.abandon()
             try await rig.time.settle()
             let elapsedAtRest = rig.time.machineElapsed
             let states = agent.ownership(of: account.key)
             let armedAtRest = agent.time.sleepers.map { $0.label ?? "untracked" }
 
-            // Assert
             #expect(second == first + 1)
             #expect(armedWhileStandingBy == ["process.safetyPasses"])
             #expect(elapsedAtRest == elapsedAtDeath)
@@ -56,7 +53,6 @@ struct TakeoverTraceSystemTests {
     /// once, and the app's sync continued from the position that response gave, so no request repeated its `since`.
     @Test func flowingResponseIsFinishedByTheYieldingAgentAndDeliveredOnce() async throws {
         try await HostRig.with(named: "flowing-yield") { rig in
-            // Arrange
             IdleServer.answer(rig.server)
             let user = try rig.model.registerUser("yielding")
             let creatorAccount = try rig.model.registerUser("creator")
@@ -81,7 +77,6 @@ struct TakeoverTraceSystemTests {
             let ownedWhileFlowing = app.ownership(of: account).contains { $0.state == "owning" }
             let flowingAtLaunch = rig.server.pacedBodies.map(\.flow)
 
-            // Act
             try await rig.time.advance(by: .seconds(Self.stateEvents * Self.padding / Self.bytesPerSecond + 60))
             let generation = try await app.waitForOwning(account, after: first)
             try await app.settle()
@@ -90,7 +85,6 @@ struct TakeoverTraceSystemTests {
             let syncs = Self.syncs(of: device, on: rig.server)
             let pacedSince = syncs.first { $0.id == paced.exchange }?.request.queryValue("since")
 
-            // Assert
             #expect(ownedWhileFlowing == false)
             #expect(flowingAtLaunch == [.flowing])
             #expect(generation == first + 1)

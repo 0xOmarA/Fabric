@@ -16,7 +16,6 @@ import Testing
     /// A held message and a held room show two rows under the header, top first, and the list starts under them; each
     /// control answers with its own row's index.
     @Test func heldRowsShowOverTheListAndEachControlAnswersForItsRow() throws {
-        // Arrange
         let list = Self.list()
         let bare = list.listFrame
         var opened: [Int] = []
@@ -26,7 +25,6 @@ import Testing
         list.heldStrip.onCreateNow = { created.append($0) }
         list.heldStrip.onDelete = { deleted.append($0) }
 
-        // Act
         list.showHeld([.message(names: "@first:example.org"), .room(name: "Design")])
         list.view.layoutSubtreeIfNeeded()
         let rows = list.heldStrip.rows
@@ -39,7 +37,6 @@ import Testing
         second.delete.performClick(nil)
         first.delete.performClick(nil)
 
-        // Assert
         #expect(rows.map(\.content.title) == ["Not sent: a message to \u{2068}@first:example.org\u{2069}", "Not created: the room “\u{2068}Design\u{2069}”"])
         #expect(rows.map { $0.open != nil } == [true, false])
         #expect(rows.map { $0.createNow?.title } == [nil, "Create Now"])
@@ -62,20 +59,17 @@ import Testing
 
     /// Pressing the second held message opens that conversation.
     @Test func pressingTheSecondHeldMessageOpensItsConversation() throws {
-        // Arrange
         let list = Self.list()
         var opened: [Int] = []
         list.heldStrip.onOpen = { opened.append($0) }
         list.showHeld([.message(names: "@first:example.org"), .message(names: "@second:example.org")])
 
-        // Act
         list.view.layoutSubtreeIfNeeded()
         let rows = list.heldStrip.rows
         let first = try checked(0, of: rows, "the strip's rows")
         let second = try checked(1, of: rows, "the strip's rows")
         second.open?.performClick(nil)
 
-        // Assert
         #expect(rows.map(\.content.title) == [
             "Not sent: a message to \u{2068}@first:example.org\u{2069}",
             "Not sent: a message to \u{2068}@second:example.org\u{2069}",
@@ -86,15 +80,12 @@ import Testing
 
     /// When the held items are gone (opened, created or deleted), the rows go and the list starts under the header again.
     @Test func theListReturnsUnderTheHeaderWhenNothingIsHeld() {
-        // Arrange
         let list = Self.list()
         let bare = list.listFrame
         list.showHeld([.message(names: "@first:example.org"), .room(name: "")])
 
-        // Act
         list.showHeld([])
 
-        // Assert
         #expect(list.heldStrip.rows.isEmpty)
         #expect(list.heldStrip.subviews.isEmpty)
         #expect(list.listFrame == bare)

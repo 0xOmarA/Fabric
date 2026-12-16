@@ -21,12 +21,10 @@ struct InviteHistoryShareTests {
     /// In an encrypted room whose history is shared, an invite creates exactly one history share for the invitee and
     /// depends on it with `mustAttemptFirst`; a kick, a ban and a join in the same room create none.
     @Test func inviteIntentDependsOnTheShareMustAttemptFirst() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let room = try RoomId("!shared:example.org")
         try await harness.join(room, state: try Self.state(of: room, visibility: "shared", encrypted: true))
 
-        // Act
         let invite = try await harness.submit(MembershipCommand(room: room, action: .invite(Self.carol)), lane: .serial(.room(room)))
         let shares = try await Self.shares(in: harness)
         let dependencies = try await Self.dependencies(of: invite, in: harness)
@@ -35,7 +33,6 @@ struct InviteHistoryShareTests {
         _ = try await harness.submit(MembershipCommand(room: room, action: .join(via: [])), lane: .serial(.room(room)))
         let sharesAfter = try await Self.shares(in: harness)
 
-        // Assert
         #expect(shares.map(\.invitee) == [Self.carol])
         #expect(shares.map(\.room) == [room])
         #expect(dependencies == shares.map { InviteDependency(target: $0.id, kind: 2) })
@@ -45,7 +42,6 @@ struct InviteHistoryShareTests {
     /// No share is created for an invite to an unencrypted room, to an encrypted room whose history visibility keeps
     /// history from new members (`joined`), or by a guest's pipeline (D15); each invite carries no dependency.
     @Test func invitesThatCannotShareHistoryCreateNoShare() async throws {
-        // Arrange
         let member = try await SendHarness.make()
         let guest = try await SendHarness.make(profile: .guest)
         let plain = try RoomId("!plain:example.org")
@@ -55,14 +51,12 @@ struct InviteHistoryShareTests {
         try await member.join(joined, state: try Self.state(of: joined, visibility: "joined", encrypted: true))
         try await guest.join(guarded, state: try Self.state(of: guarded, visibility: "shared", encrypted: true))
 
-        // Act
         let invites = [
             try await member.submit(MembershipCommand(room: plain, action: .invite(Self.carol)), lane: .serial(.room(plain))),
             try await member.submit(MembershipCommand(room: joined, action: .invite(Self.carol)), lane: .serial(.room(joined))),
         ]
         let guestInvite = try await guest.submit(MembershipCommand(room: guarded, action: .invite(Self.carol)), lane: .serial(.room(guarded)))
 
-        // Assert
         #expect(try await Self.shares(in: member).isEmpty)
         #expect(try await Self.shares(in: guest).isEmpty)
         for invite in invites {
@@ -79,7 +73,6 @@ struct InviteHistoryShareTests {
     /// wait to a copy of itself that depends on the refresh with `mustAttemptFirst`. Once the refreshed state, which shows
     /// `shared`, lands, the copy's `prepare` goes on to build the bundle.
     @Test func anInviteWhileTheRoomWaitsForItsStateRefreshSharesOnTheRefreshedVisibility() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let room = try RoomId("!refreshing:example.org")
         try await harness.join(room, state: try Self.state(of: room, visibility: "joined", encrypted: true))
@@ -90,7 +83,6 @@ struct InviteHistoryShareTests {
         let created = try await Self.shares(in: harness)
         let payload = ShareHistoryPayload(room: room, invitee: Self.carol, stage: .planned)
 
-        // Act
         let waited = try await harness.write { txn throws(StoreFailure) in Self.outcome(try harness.history.runLocal(.prepare, payload, in: &txn)) }
         let copies = try await Self.shares(in: harness).filter { !created.map(\.id).contains($0.id) }
         var dependencies: [[InviteDependency]] = []
@@ -101,7 +93,6 @@ struct InviteHistoryShareTests {
         try await Self.land(refreshed, room: room, in: harness)
         let decided = try await harness.write { txn throws(StoreFailure) in Self.outcome(try harness.history.runLocal(.prepare, payload, in: &txn)) }
 
-        // Assert
         #expect(created.map(\.invitee) == [Self.carol])
         #expect(waited == "succeeded")
         #expect(copies.map(\.invitee) == [Self.carol])

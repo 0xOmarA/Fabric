@@ -66,7 +66,6 @@ struct WithheldShareReasonsTests {
     /// tablet gets the key late from the index it was owed and its row goes; his phone gets it only from index 6 (allowed
     /// later, from the next message on), so its row stays, readable from 6; Bob's stays.
     @Test func eachRowSaysWhyAndGoesWhenTheKeyCanFollow() async throws {
-        // Arrange
         let store = try await CryptoStore.fresh()
         let writer = try await store.writer()
         try await CryptoStore.write(writer) { txn throws(StoreFailure) in
@@ -78,7 +77,6 @@ struct WithheldShareReasonsTests {
             }
         }
 
-        // Act
         try await CryptoStore.write(writer) { txn throws(StoreFailure) in
             for user in [Self.bob, Self.carol] {
                 try DeferredRecipientStore.insert(DeferredRecipient(user: try txn.intern(user), fromIndex: 3), session: Self.session, room: Self.room, in: &txn)
@@ -104,7 +102,6 @@ struct WithheldShareReasonsTests {
         let after = try await Self.rows(store)
         await writer.release()
 
-        // Assert
         #expect(recorded[Self.bob] == [Row(device: "*", reason: .serverUnreachable, fromIndex: 3)])
         #expect(recorded[Self.carol] == [Row(device: "*", reason: .deviceListPending, fromIndex: 3)])
         #expect(

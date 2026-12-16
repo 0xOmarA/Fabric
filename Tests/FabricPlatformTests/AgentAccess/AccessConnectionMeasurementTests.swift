@@ -16,7 +16,6 @@ struct AccessConnectionMeasurementTests {
     /// is answered with `close(clientExited)` and the connection's frames end, although the bridge (here a pid the
     /// table invents) never went away.
     @Test func measuredParentsExitClosesTheConnection() async throws {
-        // Arrange
         let client = Process()
         client.executableURL = URL(filePath: "/bin/sleep")
         client.arguments = ["600"]
@@ -33,7 +32,6 @@ struct AccessConnectionMeasurementTests {
         let hello = BridgeHello(mode: .standard, parent: clientPID, relay: RelayIdentity.random(), resumed: false)
         let toBridge = OneAnswer<Data>()
 
-        // Act
         let measurement = await connection.peer(for: hello)
         let received = await withTaskCancellationHandler {
             await toBridge.wait {
@@ -50,7 +48,6 @@ struct AccessConnectionMeasurementTests {
             framesAfterExit += 1
         }
 
-        // Assert
         guard case .measured(let measured)? = measurement.principal as? ClientMeasurement else {
             Issue.record("the client was not measured: \(measurement.principal)")
             return
@@ -69,7 +66,6 @@ struct AccessConnectionQueueTests {
     /// With the bridge not receiving, a 6 MiB answer queued as chunks is the line being written and is not counted;
     /// behind it, as many frames as fit in 2 MiB queue, the next one ends the connection, and nothing is queued after.
     @Test func outboundQueueEndsTheConnectionPastTwoMebibytesBehindTheLineBeingWritten() async throws {
-        // Arrange
         let connection = XPCAccessConnection(pid: 11, table: TwoProcessTable(bridge: 11, client: 10), bundles: NoBundles())
         let chunk = AgentFrame.lineChunk(bytes: Data(repeating: 0x61, count: 256 * 1_024))
         let behind = AgentFrame.line(bytes: Data(repeating: 0x62, count: 64 * 1_024), settles: nil)
@@ -79,7 +75,6 @@ struct AccessConnectionQueueTests {
         }
         try await connection.send(.lineEnd(settles: nil))
 
-        // Act
         var accepted = 0
         var ended = false
         while !ended, accepted <= fitting {
@@ -92,7 +87,6 @@ struct AccessConnectionQueueTests {
         }
         let afterwards = await Self.sends(.received(seq: LineSequence(1)), on: connection)
 
-        // Assert
         #expect(accepted == fitting)
         #expect(ended)
         #expect(!afterwards)
@@ -114,16 +108,13 @@ struct AccessListenerRequirementTests {
     /// The requirement on connecting code names the helper's identifier, Apple's anchor and the listening process's
     /// own team; without a team (an ad-hoc build) only the identifier.
     @Test func helperRequirementNamesTheListenersOwnTeam() {
-        // Arrange
         let signed = OwnCodeTable(team: "FABRIC0001")
         let adHoc = OwnCodeTable(team: nil)
 
-        // Act
         let service = Channel.tests.bundleIdentifier + ".mcp"
         let teamRequirement = XPCAccessListener.helperRequirement(service: service, table: signed)
         let bareRequirement = XPCAccessListener.helperRequirement(service: service, table: adHoc)
 
-        // Assert
         #expect(teamRequirement == #"identifier "\#(service)" and anchor apple generic and certificate leaf[subject.OU] = "FABRIC0001""#)
         #expect(bareRequirement == #"identifier "\#(service)""#)
     }
@@ -132,30 +123,24 @@ struct AccessListenerRequirementTests {
     /// nothing about this build, so the requirement is one no code meets, never the identifier-only requirement of an
     /// ad-hoc build that any same-user program signed ad hoc as the helper would meet.
     @Test func anUnreadableOwnSignatureGivesARequirementNoCodeMeets() {
-        // Arrange
         let unreadable = UnreadableCodeTable()
 
-        // Act
         let service = Channel.tests.bundleIdentifier + ".mcp"
         let requirement = XPCAccessListener.helperRequirement(service: service, table: unreadable)
 
-        // Assert
         #expect(requirement == "never")
         #expect(requirement != #"identifier "\#(service)""#)
     }
 
     /// A peer that could not be measured is closed as unidentifiable; a measured one is served.
     @Test func onlyAMeasuredPeerIsAdmitted() {
-        // Arrange
         let unmeasured = PeerMeasurement(principal: ClientMeasurement.unidentifiable(.parentMismatch))
         let measured = PeerMeasurement(principal: ClientMeasurer(table: TwoProcessTable(bridge: 11, client: 10), bundles: NoBundles()).measure(
             peer: ProcessID(pid: 11, started: ProcessStart(seconds: 300, microseconds: 0)), declaredParent: 10))
 
-        // Act
         let refused = XPCAccessListener.admitMeasuredOnly(unmeasured)
         let admitted = XPCAccessListener.admitMeasuredOnly(measured)
 
-        // Assert
         guard case .close(let reason) = refused else {
             Issue.record("an unmeasured peer was served")
             return

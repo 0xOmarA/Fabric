@@ -27,19 +27,16 @@ struct HostSettleTests {
     /// pass the full interval away, and its `exchangesInFlight` and the census's in-flight count are the requests the
     /// homeserver holds.
     @Test func settleAnswersOnceTheProvisionedAccountIsOwnedAndItsReconcilerSettled() async throws {
-        // Arrange
         let host = try await ComposedHost.build(named: "settle-owned", Self.manualApp)
         let running = try await host.running()
         let account = try await Self.provision(running)
 
-        // Act
         let settled = await running.send("settle")
         let reconciler = await running.send("reconciler", ["account": account])
         let census = await running.send("census")
         let parked = host.server.parked.map(\.request.path)
         await running.quit()
 
-        // Assert
         #expect(settled[member: "ok"] == true)
         #expect(reconciler[member: "result"][member: "state"] == "settled")
         #expect(reconciler[member: "result"][member: "timedPassInMilliseconds"] == 300_000)
@@ -54,21 +51,18 @@ struct HostSettleTests {
     /// short of the safety interval leaves it waiting with that millisecond to go, and the advance that reaches it runs
     /// the pass, which `advanceClock` answers only after the pass parked the reconciler for the next interval.
     @Test func reconcilerSafetyPassRunsOnlyWhenAnAdvanceReachesItAndTheAdvanceAnswersAfterIt() async throws {
-        // Arrange
         let host = try await ComposedHost.build(named: "settle-pass", Self.manualApp)
         let running = try await host.running()
         let account = try await Self.provision(running)
         _ = await running.send("settle")
         let interval = PresentationReconciler.safetyInterval / .milliseconds(1)
 
-        // Act
         let short = await running.send("advanceClock", ["milliseconds": .number(JSONNumber(Int64(interval - 1)))])
         let afterShort = await running.send("reconciler", ["account": account])
         let reached = await running.send("advanceClock", ["milliseconds": 1])
         let afterPass = await running.send("reconciler", ["account": account])
         await running.quit()
 
-        // Assert
         #expect(short[member: "result"][member: "suspending"] == .number(JSONNumber(Int64(interval - 1))))
         #expect(afterShort[member: "result"][member: "state"] == "settled")
         #expect(afterShort[member: "result"][member: "timedPassInMilliseconds"] == 1)
@@ -83,7 +77,6 @@ struct HostSettleTests {
     /// began, as a URLSession delegate queue delivers it, and when `settle` returns the caller has read it and nothing
     /// is in flight, where a plain `settle` a moment earlier answered at once with the request still on the wire.
     @Test func settleUntilNoExchangesWaitsForAScriptedResponseToBeConsumed() async throws {
-        // Arrange
         let host = try await ComposedHost.build(named: "settle-exchanges", Self.manualApp)
         let manual = try host.manual
         let consumed = Mutex<[String]>([])
@@ -105,13 +98,11 @@ struct HostSettleTests {
         try await quiescence.settle(untilExchanges: nil)
         let plain = quiescence.reading
 
-        // Act
         try await quiescence.settle(untilExchanges: 0)
         let settled = quiescence.reading
         let seen = consumed.withLock { $0 }
         await read.value
 
-        // Assert
         #expect(plain[member: "exchangesInFlight"] == 1)
         #expect(delivering.waits == 1)
         #expect(seen == ["v1.11"])
@@ -125,7 +116,6 @@ struct HostSettleTests {
     /// fails as cancelled while the caller works on the response (an untracked wait keeps it busy, as processing does);
     /// once the caller has used the response and ended, it answers.
     @Test func settleUntilExchangesDoesNotAnswerWhileACallerAnsweredAtTheCountReadIsBusy() async throws {
-        // Arrange
         let host = try await ComposedHost.build(named: "settle-count-read", Self.manualApp)
         let manual = try host.manual
         let consumed = Mutex<[String]>([])
@@ -148,7 +138,6 @@ struct HostSettleTests {
         }
         let quiescence = HostQuiescence(time: manual, exchanges: delivering)
 
-        // Act
         let whileBusy = await Self.settleAtOnce(quiescence, untilExchanges: 0)
         let usedWhileBusy = consumed.withLock { $0 }
         finish.yield()
@@ -156,7 +145,6 @@ struct HostSettleTests {
         let afterUse = await Self.settleAtOnce(quiescence, untilExchanges: 0)
         let used = consumed.withLock { $0 }
 
-        // Assert
         #expect(delivering.deliveries == 1)
         #expect(whileBusy == .failed(.hostFailure("settle was cancelled")))
         #expect(usedWhileBusy == [])
@@ -172,7 +160,6 @@ struct HostSettleTests {
     /// (2026-11-13: a host answered no exchange in flight with a sync batch running, and the test read its account before
     /// the batch was applied).
     @Test func settleAnswersTheCountOfTheSettledHostWhenAResponseArrivesBeforeTheCountIsRead() async throws {
-        // Arrange
         let host = try await ComposedHost.build(named: "settle-answer-count", Self.manualApp)
         let manual = try host.manual
         let consumed = Mutex<[String]>([])
@@ -191,12 +178,10 @@ struct HostSettleTests {
         }
         let quiescence = HostQuiescence(time: manual, exchanges: delivering)
 
-        // Act
         let answer = try await quiescence.settledReading(untilExchanges: nil)
         let usedAtTheAnswer = consumed.withLock { $0 }
         await read.value
 
-        // Assert
         #expect(delivering.deliveries == 1)
         #expect(usedAtTheAnswer == ["v1.11"])
         #expect(answer[member: "exchangesInFlight"] == 0)
@@ -208,15 +193,12 @@ struct HostSettleTests {
     /// avoids, read after a response may have left the wire while its caller still works on it (2026-11-13: the line
     /// replaced settle's count with that one, so the host answered no exchange in flight with a sync batch running).
     @Test func answerLineKeepsTheExchangeCountItsCommandRead() {
-        // Arrange
         let lines = CapturedLines()
         let output = HostOutput(sink: lines)
 
-        // Act
         output.answer(1, ["exchangesInFlight": 2, "running": []], exchangesInFlight: 0)
         output.answer(2, ["items": []], exchangesInFlight: 3)
 
-        // Assert
         #expect(lines.answer(to: 1)[member: "result"][member: "exchangesInFlight"] == 2)
         #expect(lines.answer(to: 2)[member: "result"][member: "exchangesInFlight"] == 3)
     }
@@ -226,7 +208,6 @@ struct HostSettleTests {
     /// at quiescence. Cancelled while the lane is pending, the advance fails as still settling; once the lane answers
     /// and its task ends, the host settles with nothing running.
     @Test func advanceAnswersOnlyAfterALocalExternalWaitItsTimerStartedHasEnded() async throws {
-        // Arrange
         let manual = ManualTimeSource()
         let lanes = Mutex<[TrackedResumer<Void, Never>]>([])
         let (registered, registering) = AsyncStream<Void>.makeStream()
@@ -240,7 +221,6 @@ struct HostSettleTests {
         await manual.settle()
         let quiescence = HostQuiescence(time: manual, exchanges: NoExchanges())
 
-        // Act
         let advancing = Task { () async -> ControlFailure? in
             do throws(ControlFailure) {
                 try await quiescence.advance(by: .seconds(1), asleep: false)
@@ -259,7 +239,6 @@ struct HostSettleTests {
         try await quiescence.settle(untilExchanges: nil)
         let settled = quiescence.reading
 
-        // Assert
         #expect(failure == .hostFailure("settle was cancelled"))
         #expect(settled[member: "continuous"] == 1_000)
         #expect(settled[member: "running"] == [])
@@ -270,7 +249,6 @@ struct HostSettleTests {
     /// something only that process ends by quitting: the host is settled with the standby parked, and `settle` answers
     /// at once instead of waiting for the app to quit.
     @Test func settleAnswersWhileATaskStandsByOnAnAppLockAnotherHolderHolds() async throws {
-        // Arrange
         let manual = ManualTimeSource()
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "settle-standby"))
         guard case .acquired(let app) = await RoleLock.acquireApp(paths, retryFor: .zero, time: manual.timeSource) else {
@@ -281,12 +259,10 @@ struct HostSettleTests {
         let standing = manual.activity.snapshot
         let quiescence = HostQuiescence(time: manual, exchanges: NoExchanges())
 
-        // Act
         let answer = await Self.settleAtOnce(quiescence)
         app.release()
         await standby.value
 
-        // Assert
         #expect(standing?.external == [RoleLock.appStandbyWaitSource])
         #expect(answer == .settled)
         #expect(manual.activity.snapshot?.live == 0)
@@ -296,7 +272,6 @@ struct HostSettleTests {
     /// host is settled while it waits, and `settle` answers at once; once the holder lets go the acquisition owns the
     /// store with the next generation.
     @Test func settleAnswersWhileALeaseAcquisitionWaitsForAnotherHolder() async throws {
-        // Arrange
         let manual = ManualTimeSource()
         let store = StoreLocation(root: FabricPaths(root: try TestScratch.newFolder(named: "settle-lease")), account: try AccountKey("0123456789abcdef0123456789abcdef"))
         let modules = try SchemaModuleSet.accountStore([])
@@ -311,12 +286,10 @@ struct HostSettleTests {
         let standing = manual.activity.snapshot
         let quiescence = HostQuiescence(time: manual, exchanges: NoExchanges())
 
-        // Act
         let answer = await Self.settleAtOnce(quiescence)
         _ = consume holder
         let generation = try await waiting.value
 
-        // Assert
         #expect(standing?.external == [FileLeaseAcquirer.holderWaitSource])
         #expect(answer == .settled)
         #expect(generation == held + 1)

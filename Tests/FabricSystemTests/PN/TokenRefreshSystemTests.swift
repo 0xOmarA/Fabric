@@ -22,7 +22,6 @@ struct TokenRefreshSystemTests {
     /// server rotated the device's token, and the new token is not refreshed in the next 25 s, before its own half-life.
     @Test func proactiveRefreshFiresInTheAgentMemberAfterTheHandoverAtHalfLife() async throws {
         try await HostRig.with(named: "c57-refresh") { rig in
-            // Arrange
             IdleServer.answer(rig.server)
             let tokens = RigRefreshTokens(model: rig.model, lifetime: .seconds(60))
             tokens.serve(on: rig.server)
@@ -39,7 +38,6 @@ struct TokenRefreshSystemTests {
             try await rig.time.settle()
             let mark = rig.server.exchanges.count
 
-            // Act
             try await rig.time.advance(by: .seconds(29))
             let refreshesBeforeHalfLife = tokens.refreshes
             try await rig.time.advance(by: .seconds(2))
@@ -53,7 +51,6 @@ struct TokenRefreshSystemTests {
             try await rig.time.advance(by: .seconds(25))
             let refreshesBeforeTheNextHalfLife = tokens.refreshes
 
-            // Assert
             #expect(refreshesBeforeHalfLife == 0)
             #expect(unauthorized.isEmpty)
             #expect(refreshesAtHalfLife == 1)

@@ -14,17 +14,14 @@ struct RunnerDriverStartTests {
     /// A lock whose runner is alive refuses the run before the driver is assembled (so a running driver's bundle is
     /// never replaced), names the holder, and stays in place.
     @Test func secondRunIsRefusedWhileAnotherLiveRunHoldsTheMachineWideLock() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let holder = String(ProcessInfo.processInfo.processIdentifier)
         try FileManager.default.createDirectory(at: repository.platformState, withIntermediateDirectories: true)
         try FileManager.default.createSymbolicLink(atPath: repository.platformLock.path(percentEncoded: false), withDestinationPath: holder)
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["platform", "--opt-in"], environment: repository.environment)
         let lock = try FileManager.default.destinationOfSymbolicLink(atPath: repository.platformLock.path(percentEncoded: false))
 
-        // Assert
         #expect(result.status == 1)
         #expect(result.standardError.contains("another platform run holds \(repository.platformLock.path(percentEncoded: false)) (pid \(holder):"))
         #expect(try repository.lines(of: repository.bundleLog).isEmpty)
@@ -35,7 +32,6 @@ struct RunnerDriverStartTests {
     /// instruction, the driver is told to quit (its hello takes the first tick, its quit the second) and the lock is
     /// released; nothing is built.
     @Test func untrustedDriverRefusalNamesEveryJournaledSettingAndQuitsTheDriver() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let journal = #"{"entries":{"settings":[{"focus":{"state":"doNotDisturb"}},{"loginItem":{"name":"Fabric Platform Test","state":"on"}}]}}"#
         let environment = repository.environment.merging([
@@ -43,10 +39,8 @@ struct RunnerDriverStartTests {
         ]) { _, new in new }
         let failure = "test.sh: FAILURE a setting an earlier run changed stays changed and cannot be restored without the grant: "
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["platform", "--opt-in"], environment: environment)
 
-        // Assert
         #expect(result.status == 1)
         #expect(result.standardError.contains(failure + #"{"focus":{"state":"doNotDisturb"}}"#))
         #expect(result.standardError.contains(failure + #"{"loginItem":{"name":"Fabric Platform Test","state":"on"}}"#))
@@ -62,16 +56,13 @@ struct RunnerDriverStartTests {
 
     /// Without the grant and with nothing journaled, only the grant instruction is shown, and the driver still quits.
     @Test func untrustedDriverRefusalWithNothingJournaledNamesOnlyTheGrant() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let environment = repository.environment.merging([
             "FAKE_DRIVER_ACCESSIBILITY": "notGranted", "FAKE_DRIVER_JOURNAL": #"{"entries":{"settings":[]}}"#,
         ]) { _, new in new }
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["platform", "--opt-in"], environment: environment)
 
-        // Assert
         #expect(result.status == 1)
         #expect(result.standardError.contains("Accessibility is not granted to the test driver"))
         #expect(!result.standardError.contains("FAILURE"))
@@ -83,7 +74,6 @@ struct RunnerDriverStartTests {
     /// A driver that journals anywhere but beside the machine-wide lock (an old build journaling under `build/`) is
     /// refused right after its hello, before any restore, and quit; nothing is built and the lock is released.
     @Test func driverJournalingElsewhereIsRefusedAfterItsHelloAndQuit() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let elsewhere = repository.scratch.appending(path: "repo/build/Fabric Test Driver.journal.jsonl").path(percentEncoded: false)
         let environment = repository.environment.merging([
@@ -91,10 +81,8 @@ struct RunnerDriverStartTests {
             "FAKE_DRIVER_JOURNAL_PATH": elsewhere,
         ]) { _, new in new }
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["platform", "--opt-in"], environment: environment)
 
-        // Assert
         #expect(result.status == 1)
         #expect(result.standardError.contains("the test driver journals settings in \(elsewhere), not in "))
         #expect(try repository.driverRequests() == ["quit"])
@@ -107,7 +95,6 @@ struct RunnerDriverStartTests {
     /// anything is built, naming the answer and every setting still in the journal, quits the driver and releases
     /// the lock: hello, restore and quit take one tick each.
     @Test func failedStartOfRunRestoreRefusesTheRunNamingTheJournaledSettings() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         try FileManager.default.createDirectory(at: repository.platformState, withIntermediateDirectories: true)
         try #"{"focus":{"state":"doNotDisturb"}}"#.appending("\n")
@@ -117,10 +104,8 @@ struct RunnerDriverStartTests {
             "FAKE_DRIVER_RESTORES": #"[{"failed":{"reason":"the journal cannot be rewritten"}}]"#,
         ]) { _, new in new }
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["platform", "--opt-in"], environment: environment)
 
-        // Assert
         #expect(result.status == 1)
         #expect(result.standardError.contains("test.sh: FAILURE these settings changed by the test driver could not be restored:"))
         #expect(result.standardError.contains("the journal cannot be rewritten"))
@@ -135,7 +120,6 @@ struct RunnerDriverStartTests {
     /// An end-of-run restore the driver answers with `accessibilityNotGranted` (the grant was revoked mid-run) fails
     /// the run with a FAILURE line and records the restore as incomplete in the summary; the driver still quits.
     @Test func finalRestoreWithoutTheGrantFailsTheRunAndRecordsAnIncompleteRestore() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let environment = repository.environment.merging([
             "FAKE_DRIVER_ACCESSIBILITY": "granted", "FAKE_DRIVER_JOURNAL": #"{"entries":{"settings":[]}}"#,
@@ -145,11 +129,9 @@ struct RunnerDriverStartTests {
                 """#,
         ]) { _, new in new }
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["platform", "--opt-in"], environment: environment)
         let summary = try repository.platformSummary()
 
-        // Assert
         #expect(result.status == 1)
         #expect(result.standardError.contains("test.sh: FAILURE these settings changed by the test driver could not be restored:"))
         #expect(result.standardError.contains("Grant the stand-in driver again."))
@@ -164,17 +146,14 @@ struct RunnerDriverStartTests {
     /// one after it and the quit make four ticks; the driver is gone after its quit, so the runner waits no further
     /// tick, signals nothing and never pauses.
     @Test func grantedRunRestoresEverySettingInExactDriverTicks() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let environment = repository.environment.merging([
             "FAKE_DRIVER_ACCESSIBILITY": "granted", "FAKE_DRIVER_JOURNAL": #"{"entries":{"settings":[]}}"#,
         ]) { _, new in new }
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["platform", "--opt-in"], environment: environment)
         let summary = try repository.platformSummary()
 
-        // Assert
         #expect(result.status == 0)
         #expect(!result.standardError.contains("FAILURE"))
         #expect(try repository.lines(of: repository.swiftLog).contains { $0.hasPrefix("test ") && $0.contains("--filter FabricPlatformChecks") })
@@ -191,19 +170,16 @@ struct RunnerDriverStartTests {
     /// and the quit go to the replacement, which is gone when the run (and its lock) ends: no driver is left alive and
     /// none needed a signal. The replacement says hello and answers the restore in one tick, so the run takes four.
     @Test func replacementDriverAnswersTheFinalRestoreAndQuitAndNoDriverOutlivesTheRun() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let environment = repository.environment.merging([
             "FAKE_DRIVER_ACCESSIBILITY": "granted", "FAKE_DRIVER_JOURNAL": #"{"entries":{"settings":[]}}"#,
             "FAKE_DRIVER_EXIT_AFTER_RESTORES": "1", "FAKE_SWIFT_RESTARTS_DRIVER": "1",
         ]) { _, new in new }
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["platform", "--opt-in"], environment: environment)
         let replacements = try repository.lines(of: repository.driverLog).compactMap { Int($0) }
         let summary = try repository.platformSummary()
 
-        // Assert
         #expect(result.status == 0)
         #expect(!result.standardError.contains("FAILURE"))
         #expect(replacements.count == 1)
@@ -220,20 +196,17 @@ struct RunnerDriverStartTests {
     /// SIGTERM, given one second, and sent SIGKILL when it survived; afterwards no driver is alive and the channel is
     /// forgotten. Run on scripts/lib/platform-driver.sh directly, since no ordinary run reaches it.
     @Test func driverThatAnswersQuitButLingersIsKilledAfterFiftyTicks() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let environment = repository.environment.merging([
             "FAKE_DRIVER_ACCESSIBILITY": "granted", "FAKE_DRIVER_JOURNAL": #"{"entries":{"settings":[]}}"#,
             "FAKE_DRIVER_LINGERS": "1", "FAKE_DRIVER_IGNORES_TERM": "1",
         ]) { _, new in new }
 
-        // Act
         let result = try await repository.runDriverLibrary(
             "driver_launch /stand-in \"$DRIVER_CHANNEL\"\ndriver_quit\necho \"channel=[$DRIVER_CHANNEL]\"",
             environment: environment)
         let pid = try #require(repository.lines(of: repository.driverState.appending(path: "launches.log")).first)
 
-        // Assert
         #expect(result.status == 0, "\(result.standardError)")
         #expect(result.standardOutput == "channel=[]\n")
         #expect(try repository.driverRequests() == ["quit"])
@@ -246,17 +219,14 @@ struct RunnerDriverStartTests {
     /// A request nobody answers while its driver lives is given up after exactly ten ticks per second of its deadline,
     /// and fails; a driver that honours SIGTERM then needs no SIGKILL.
     @Test func requestNobodyAnswersIsGivenUpAfterTenTicksPerSecondOfItsDeadline() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let environment = repository.environment.merging(["FAKE_DRIVER_MUTE": "1"]) { _, new in new }
 
-        // Act
         let result = try await repository.runDriverLibrary(
             "driver_launch /stand-in \"$DRIVER_CHANNEL\"\nif driver_await never 3; then echo answered; else echo \"gave up\"; fi\ndriver_kill",
             environment: environment)
         let pid = try #require(repository.lines(of: repository.driverState.appending(path: "launches.log")).first)
 
-        // Assert
         #expect(result.status == 0, "\(result.standardError)")
         #expect(result.standardOutput == "gave up\n")
         #expect(try repository.driverTicks() == 30)

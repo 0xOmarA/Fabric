@@ -10,7 +10,6 @@ struct CallStageGalleryTests {
     /// Mini audio labels sit outside the portraits, at the compact 24 pt and 14 pt type roles.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func miniAudioNamesAreVisibleBelowThePortrait(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let portrait = NSView()
         let tile = CallParticipantTileView(
             role: .peer, nameFont: .systemFont(ofSize: 14), muteGlyph: nil, invitationGlyph: nil, avatarRadius: { _ in 8 },
@@ -19,11 +18,9 @@ struct CallStageGalleryTests {
         tile.show(name: "Aster", muted: false, invited: false)
         let size = CGSize(width: 78, height: 102)
 
-        // Act
         tile.compactIdentity = true
         _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in tile })
 
-        // Assert
         #expect(!tile.pill.isHidden)
         #expect(tile.pillWords.stringValue == "Aster" && tile.pillWords.font?.pointSize == 14)
         #expect(tile.pill.frame.height == 24)
@@ -37,7 +34,6 @@ struct CallStageGalleryTests {
     /// without a hold keeps its pill. Mistake: the pill stays at the corner while the held caption names the person.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func aHeldPeersTileShowsNoNamePillBesideItsCaption(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 600, height: 420)
         let tiles = (0..<2).map { _ in
             let tile = CallParticipantTileView(
@@ -48,13 +44,11 @@ struct CallStageGalleryTests {
             return tile
         }
 
-        // Act
         tiles[0].heldCaptionHeight = 18
         for tile in tiles {
             _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in tile })
         }
 
-        // Assert
         #expect(tiles[0].pill.isHidden, "the held tile's pill at \(tiles[0].pill.frame)")
         #expect(!tiles[1].pill.isHidden)
     }
@@ -62,7 +56,6 @@ struct CallStageGalleryTests {
     /// The reason still fits above the controls when it spans multiple lines.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func theEndedReasonKeepsItsCompleteInstruction(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let stage = CallStageView(heldFont: .systemFont(ofSize: 13), endedFont: .systemFont(ofSize: 12)) { _ in
             (.black, .black, .white, .black.withAlphaComponent(0.35))
         }
@@ -73,12 +66,10 @@ struct CallStageGalleryTests {
         stage.addSubview(avatar)
         stage.addSubview(stage.endedReason)
 
-        // Act
         stage.endedReason.stringValue = text
         stage.placeEndedContent(avatar: avatar, in: area, width: size.width)
         _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in stage })
 
-        // Assert
         #expect(stage.endedReason.frame.width == 356)
         #expect(stage.endedReason.frame.height >= 26)
         #expect(stage.endedReason.stringValue.hasSuffix("then call again."))
@@ -89,7 +80,6 @@ struct CallStageGalleryTests {
     /// Replacing or removing the caption uses the same quick fade, without geometry changes.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func callCaptionReplacesItsWordsWithoutMoving(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let caption = CallOverlayView()
         let layer = CallCaptionRecordingLayer()
         caption.layer = layer
@@ -101,12 +91,10 @@ struct CallStageGalleryTests {
         _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in caption })
         let original = label.frame
 
-        // Act
         caption.crossfadeCaption(duration: 0.15)
         label.stringValue = "Couldn't put the call on hold"
         let animation = try #require(layer.transition)
 
-        // Assert
         #expect(layer.animationKey == CallOverlayView.captionFadeKey)
         #expect(animation.type == .fade && animation.duration == 0.15)
         #expect(caption.frame.size == size)
@@ -116,7 +104,6 @@ struct CallStageGalleryTests {
     /// Over a bright preview, the 20 pt caption has a dark enough centre for its white text.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func sharingCaptionKeepsItsContrast(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let tile = CallPreviewTileView(caption: "Sharing Screen", font: .systemFont(ofSize: 12), radius: 8) { _ in
             (.white, .black, .black.withAlphaComponent(0.75), .white)
         }
@@ -124,14 +111,12 @@ struct CallStageGalleryTests {
         picture.wantsLayer = true
         picture.layer?.backgroundColor = NSColor.white.cgColor
 
-        // Act
         tile.show(picture)
         let size = CGSize(width: 131, height: 82)
         let drawing = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in tile })
         let caption = try #require(tile.sharingCapsule)
         let sample = try #require(drawing.colorAt(x: Int(caption.frame.minX + 4) * 2, y: 32)?.usingColorSpace(.sRGB))
 
-        // Assert
         #expect(abs(caption.frame.midY - 66) <= 0.5)
         #expect(abs(caption.frame.midX - size.width / 2) <= 0.5)
         #expect(sample.redComponent < 0.46)

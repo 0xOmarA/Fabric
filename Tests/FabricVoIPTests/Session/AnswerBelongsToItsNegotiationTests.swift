@@ -48,7 +48,6 @@ import Testing
     /// goes out as the answer to Bob's offer and the hold's own offer follows it, still waiting for Bob's answer: the
     /// answer did not complete the hold, and the hold's offer was neither applied unsent nor rolled back.
     @Test func calleesAnswerToThePeerIsNotTakenAsItsOwnHold() async {
-        // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room)
         harness.engine.holdNext(.answer)
@@ -57,7 +56,6 @@ import Testing
         await harness.engine.parked()
         let before = harness.engine.operations.count
 
-        // Act
         let updates = await harness.registry.updates()
         let holding = Task { await harness.registry.requestChange(.hold, in: room) }
         let holdStarted = await Self.first(of: updates, in: room) { $0.purpose == .hold }
@@ -66,7 +64,6 @@ import Testing
         _ = await holding.value
         let phase = await harness.phase(in: room)
 
-        // Assert
         let media = ConnectedCalls.media
         #expect(holdStarted)
         #expect(Self.negotiations(harness) == ["answer", "offer"])
@@ -77,7 +74,6 @@ import Testing
     /// The caller (impolite) answers Bob's offer; while the engine makes that answer the network changes and the caller
     /// restarts ICE. The answer goes out as Bob's answer and the restart's offer follows it, waiting for Bob's answer.
     @Test func callersAnswerToThePeerIsNotTakenAsItsOwnRestart() async throws {
-        // Arrange
         let harness = SessionHarness()
         let call = try await ConnectedCalls.asCaller(harness, in: room)
         harness.engine.holdNext(.answer)
@@ -86,7 +82,6 @@ import Testing
         let delivering = Task { await harness.remote("m.call.negotiate", offer, in: room) }
         await harness.engine.parked()
 
-        // Act
         let updates = await harness.registry.updates()
         let changing = Task { await harness.registry.networkChanged() }
         let restartStarted = await Self.first(of: updates, in: room) { $0.purpose == .iceRestart }
@@ -95,7 +90,6 @@ import Testing
         await changing.value
         let phase = await harness.phase(in: room)
 
-        // Assert
         #expect(restartStarted)
         #expect(Self.negotiations(harness) == ["answer", "offer"])
         #expect(phase.purpose == .iceRestart && phase.negotiationProgress == .awaitingAnswer)
@@ -106,7 +100,6 @@ import Testing
     /// the first hold then arrives 2 s into the second, which the server says he sent 60 s ago, before the second hold
     /// began: it is not applied. His answer to the second hold, sent a second ago, completes it.
     @Test func answerToAnEarlierOfferGivenUpSinceIsNotApplied() async {
-        // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room)
         _ = await harness.registry.requestChange(.hold, in: room)
@@ -116,7 +109,6 @@ import Testing
         await harness.advance(.seconds(2))
         let accepted = { harness.engine.operations.filter { $0 == .accept(ConnectedCalls.media) }.count }
 
-        // Act
         await harness.remote(
             "m.call.negotiate", Self.answer(), in: room, age: EventAge.atReceipt(reportedMilliseconds: 60_000, window: .unobserved))
         let afterStale = (phase: await harness.phase(in: room), accepted: accepted())
@@ -124,7 +116,6 @@ import Testing
             "m.call.negotiate", Self.answer(), in: room, age: EventAge.atReceipt(reportedMilliseconds: 1_000, window: .unobserved))
         let outcome = await second.settledOutcome()
 
-        // Assert
         #expect(afterStale.accepted == 0)
         #expect(afterStale.phase.purpose == .hold && afterStale.phase.negotiationProgress == .awaitingAnswer)
         #expect(accepted() == 1)
@@ -136,26 +127,22 @@ import Testing
     /// it a second after the hold began. This call gave up no offer, so the answer completes the hold, whatever its age
     /// reads.
     @Test func answerReportedOlderBySkewedClocksCompletesTheHold() async {
-        // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room)
         let hold = await harness.registry.requestChange(.hold, in: room)
         await harness.advance(.seconds(2))
 
-        // Act
         await harness.remote(
             "m.call.negotiate", Self.answer(), in: room, age: EventAge.atReceipt(reportedMilliseconds: 20_000, window: .unobserved))
         await harness.advance(.seconds(90))
         let outcome = await hold.settledOutcome()
 
-        // Assert
         #expect(outcome == .changed)
     }
 
     /// A hold was given up after 90 s; a second hold began 5 s later. An answer the server reports as 20 s old, which
     /// skewed clocks can make of one sent just now, is within the 30 s margin and completes the second hold.
     @Test func answerWithinTheMarginCompletesTheHoldAfterAnOfferWasGivenUp() async {
-        // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room)
         _ = await harness.registry.requestChange(.hold, in: room)
@@ -164,13 +151,11 @@ import Testing
         let second = await harness.registry.requestChange(.hold, in: room)
         await harness.advance(.seconds(2))
 
-        // Act
         await harness.remote(
             "m.call.negotiate", Self.answer(), in: room, age: EventAge.atReceipt(reportedMilliseconds: 20_000, window: .unobserved))
         await harness.advance(.seconds(90))
         let outcome = await second.settledOutcome()
 
-        // Assert
         #expect(outcome == .changed)
     }
 }

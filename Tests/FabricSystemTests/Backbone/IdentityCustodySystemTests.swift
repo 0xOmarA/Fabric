@@ -23,7 +23,6 @@ struct IdentityCustodySystemTests {
     @Test
     func sameBootDirectoryRestoreIsRetiredBeforeAnyOutboundUseSystem() async throws {
         try await HostRig.with(named: "custody-restore") { rig in
-            // Arrange
             let custody = try await CustodyRig.make(in: rig, localpart: "restore")
             try await custody.owner.quit()
             let directory = custody.directory
@@ -51,13 +50,11 @@ struct IdentityCustodySystemTests {
             try FileManager.default.copyItem(at: snapshot, to: directory)
             let mark = rig.server.exchanges.count
 
-            // Act
             let restored = try await rig.launch(.agent)
             try await rig.time.settle()
             let stage = try await restored.stage(of: custody.account.key)
             let outbound = CustodyRig.outbound(in: Array(rig.server.exchanges.dropFirst(mark)))
 
-            // Assert
             #expect(sentBeforeTheRestore == 3)
             #expect(uploadsAfterTheClaims > uploadsBefore)
             #expect(stage?.hasPrefix("retired") == true)
@@ -74,13 +71,11 @@ struct IdentityCustodySystemTests {
     @Test
     func deletedStoreNeverReusesDeviceIdentity() async throws {
         try await HostRig.with(named: "custody-deleted") { rig in
-            // Arrange
             let custody = try await CustodyRig.make(in: rig, localpart: "deleted")
             try await custody.owner.quit()
             try FileManager.default.removeItem(at: custody.directory)
             let mark = rig.server.exchanges.count
 
-            // Act
             let successor = try await rig.launch(.agent)
             try await rig.time.settle()
             let stage = try await successor.stage(of: custody.account.key)
@@ -104,7 +99,6 @@ struct IdentityCustodySystemTests {
                 CustodyRig.keysUpload.matches(exchange.request) && exchange.request.caller == .bearer(custody.account.user.accessToken)
             }
 
-            // Assert
             #expect(stage?.hasPrefix("retired") == true)
             #expect(!directoryAfter)
             #expect(uploadsForTheOldDevice.isEmpty)

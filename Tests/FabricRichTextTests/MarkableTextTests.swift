@@ -11,13 +11,10 @@ struct MarkableTextTests {
     /// a spoiler, an inline picture's alt, inline and block maths, a closed `details` body, and a word glued to a pill or
     /// a spoiler, whose end is only known once the row draws the pill's name.
     @Test func wordsTheRowDoesNotDrawAsTextAreLeftOut() {
-        // Arrange
         let documents = Self.leftOut
 
-        // Act
         let pieces = documents.map(MarkableText.pieces(of:))
 
-        // Assert
         for (index, found) in pieces.enumerated() {
             #expect(!found.contains { $0.contains("deploy") }, "document \(index): \(found)")
             #expect(found.contains { $0.contains("ok") } || index == 7, "document \(index): \(found)")
@@ -52,15 +49,12 @@ struct MarkableTextTests {
     /// What the row draws as text stays whole across styles and links, and each line is a piece of its own, as the row
     /// draws it: a line break, a paragraph, a code block's lines, a table's caption and cells, a `details` summary.
     @Test func drawnTextIsKeptWholeALineAtATime() {
-        // Arrange
         let styled = RichContent.document(html: Self.styledLine)
         let blocks = RichContent.document(html: Self.blockLines)
 
-        // Act
         let lines = MarkableText.pieces(of: styled)
         let parts = MarkableText.pieces(of: blocks)
 
-        // Assert
         #expect(lines == ["the deploy is done", "next"])
         #expect(parts.map { $0.trimmingCharacters(in: .whitespaces) } == ["one", "two", "three", "four", "five", "six", "seven"])
     }

@@ -22,20 +22,17 @@ struct AlertSoundTests {
     /// message with its sound and the request silently; a later batch carrying only a request presents it with the
     /// standard sound.
     @Test func verificationRequestInABatchWithASoundingMessageIsSilent() async throws {
-        // Arrange
         let fixture = try await AlertFixture.make()
         fixture.homeserver.set(Self.start)
         try await fixture.createRoom(Self.room, members: [Self.alice])
         let first = TestFlow.request("first", from: Self.bob, device: Self.bobDevice, expiresAt: Self.start.advanced(by: .seconds(600)))
         let second = TestFlow.request("second", from: Self.bob, device: Self.bobDevice, expiresAt: Self.start.advanced(by: .seconds(600)))
 
-        // Act
         try await fixture.liveSync(Self.room, [.text("$m1", from: Self.alice, "hello")], flows: [first])
         try await fixture.flow(second)
         let sounds = try await fixture.sounds()
         await fixture.release()
 
-        // Assert
         #expect(
             sounds == [
                 PresentedSound(category: .message, sound: .standard), PresentedSound(category: .verificationRequest, sound: .none),

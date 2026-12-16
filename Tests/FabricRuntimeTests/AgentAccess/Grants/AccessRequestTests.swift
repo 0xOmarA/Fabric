@@ -64,7 +64,6 @@ struct AccessRequestTests {
     /// measured field edited after its MACs were written, or with no MAC, is damaged and cannot be approved.
     @Test(arguments: RequestEdit.allCases)
     func requestRowsAuthenticateWhatTheSheetShows(edit: RequestEdit) async throws {
-        // Arrange
         let sealing = TestSealing(accounts: [GrantWorld.alice, GrantWorld.bob])
         let keys = Self.keys(sealing)
         let macs = Self.fields.macs(under: keys)
@@ -73,10 +72,8 @@ struct AccessRequestTests {
             StoredAccessRequest(fields: Self.fields, macs: [:]),
         ]
 
-        // Act
         let listing = AccessRequestReader.listing(of: rows, accounts: keys)
 
-        // Assert
         guard case .verified(let genuine) = listing[0] else {
             Issue.record("the genuine row did not verify")
             return
@@ -90,7 +87,6 @@ struct AccessRequestTests {
     /// The app's activation check (4.4 step 4): only a URL carrying the token whose SHA-256 is the verified row's opens
     /// the approval sheet; another token, no token, an unknown code and a damaged row only select the request.
     @Test func requestURLOpensTheSheetOnlyWithItsCurrentToken() throws {
-        // Arrange
         let sealing = TestSealing(accounts: [GrantWorld.alice])
         let keys = Self.keys(sealing, [GrantWorld.alice])
         let token = try ActivationToken(bytes: Array(repeating: 5, count: 16))
@@ -102,14 +98,12 @@ struct AccessRequestTests {
         let listing = AccessRequestReader.listing(
             of: [StoredAccessRequest(fields: fields, macs: fields.macs(under: keys)), StoredAccessRequest(fields: damaged, macs: [:])], accounts: keys)
 
-        // Act
         let current = AccessRequestReader.activation(of: fields.code, token: token, in: listing)
         let wrong = AccessRequestReader.activation(of: fields.code, token: other, in: listing)
         let none = AccessRequestReader.activation(of: fields.code, token: nil, in: listing)
         let unknown = AccessRequestReader.activation(of: RequestCode("MMM-333")!, token: token, in: listing)
         let ofDamaged = AccessRequestReader.activation(of: damaged.code, token: token, in: listing)
 
-        // Assert
         guard case .verified(let request) = listing[0] else {
             Issue.record("the genuine row did not verify")
             return
@@ -125,7 +119,6 @@ struct AccessRequestTests {
     /// a row measured in this process is rewritten from memory and signed for every account, and a row that verified
     /// under an earlier account is signed for the new one too.
     @Test func addingAnAccountSignsOnlyMeasuredOrVerifiedRows() async throws {
-        // Arrange
         let sealing = TestSealing(accounts: [GrantWorld.alice, GrantWorld.bob])
         let previous = Self.keys(sealing, [GrantWorld.alice])
         let all = Self.keys(sealing)
@@ -145,11 +138,9 @@ struct AccessRequestTests {
             StoredAccessRequest(fields: verified, macs: verified.macs(under: previous)),
         ]
 
-        // Act
         let kept = AccessRequestReader.resigned(rows, measured: [Self.fields.identity.key: Self.fields], previous: previous, accounts: all)
         let listing = AccessRequestReader.listing(of: kept, accounts: all)
 
-        // Assert
         #expect(kept.map(\.fields) == [Self.fields, verified])
         #expect(listing.allSatisfy { entry in
             if case .verified(let request) = entry { return request.verifiedAccounts == [GrantWorld.alice, GrantWorld.bob] }
@@ -160,7 +151,6 @@ struct AccessRequestTests {
     /// The rows are kept with their MACs across a reopen, refreshed rows move to the front, and past 64 the least
     /// recently seen row is evicted first (AA-T12's request bound).
     @Test func requestRowsAreCappedLeastRecentlySeenFirst() async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "requests"))
         let store = try await AgentStatusStore.open(paths, profile: .host)
         let sealing = TestSealing(accounts: [GrantWorld.alice])
@@ -176,12 +166,10 @@ struct AccessRequestTests {
             try await store.recordAccessRequest(row, macs: row.macs(under: keys))
         }
 
-        // Act
         let touched = try await store.touchAccessRequest(rows[0].identity.key)
         try await store.recordAccessRequest(Self.fields, macs: Self.fields.macs(under: keys))
         let stored = try await AgentStatusStore.open(paths, profile: .host).accessRequests()
 
-        // Assert
         #expect(touched)
         #expect(stored.count == AgentStatusStore.maximumAccessRequests)
         #expect(stored.first?.fields == Self.fields)
@@ -192,14 +180,11 @@ struct AccessRequestTests {
 
     /// A request code is three alphabet characters, a hyphen and three more; anything else is refused.
     @Test func requestCodesHaveTheirFormOnly() {
-        // Arrange
         let texts = ["K7Q-42F", "K7Q42F", "K7QA42F", "K7Q-42O", "k7q-42f", "K7Q-42FF"]
 
-        // Act
         let codes = texts.map(RequestCode.init)
         let random = (0..<50).map { _ in RequestCode.random() }
 
-        // Assert
         #expect(codes.map { $0 != nil } == [true, false, false, false, false, false])
         #expect(random.allSatisfy { RequestCode($0.text) != nil })
     }

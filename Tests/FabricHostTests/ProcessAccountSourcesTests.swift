@@ -46,11 +46,9 @@ struct ProcessAccountSourcesTests {
     /// (the review of programs and links, 2026-11-17, rows 3 to 5: the resolver used to ask the account's homeserver,
     /// which asks the alias's server, before the grant was applied).
     @Test func aliasResolvesFromTheStoreToTheRoomThatPublishesIt() async throws {
-        // Arrange
         let world = try await SourcesWorld.start(named: "sources-alias")
         let grant = try world.grant(rooms: .everyRoom)
 
-        // Act
         let resolved = try await world.sources.visibleRoom(.alias(Self.lobby), in: Set(FabricAgentAccess.OwnMembership.allCases), under: grant)
         let missing = await Self.failure { () async throws(ToolError) in
             _ = try await world.sources.visibleRoom(.alias(Self.nowhere), in: Set(FabricAgentAccess.OwnMembership.allCases), under: grant)
@@ -58,7 +56,6 @@ struct ProcessAccountSourcesTests {
         let lookups = world.host.server.count(matching: SourcesWorld.directory("lobby")) + world.host.server.count(matching: SourcesWorld.directory("nowhere"))
         await world.stop()
 
-        // Assert
         #expect(resolved == VisibleRoom(resolvedByGrant: Self.plain))
         #expect(missing == .conversationNotFound)
         #expect(lookups == 0)
@@ -68,18 +65,15 @@ struct ProcessAccountSourcesTests {
     /// unavailable, as its doc promises, where a readable registry lists it. Before, a failed read left the account out
     /// of the list, and the program was told it had no such account.
     @Test func anAccountWhoseRegistryCannotBeReadIsListedUnavailable() async throws {
-        // Arrange
         let world = try await SourcesWorld.start(named: "sources-unreadable")
         let grant = try world.grant(rooms: .everyRoom)
         let failure = RegistryFailure.store(.constraint(ConstraintName(kind: .storeInvariant, detail: "the registry could not be read")))
         let readable = await world.sources.standing(under: grant)
 
-        // Act
         await world.host.environment.runtime.registry.failReads([failure])
         let unread = await world.sources.standing(under: grant)
         await world.stop()
 
-        // Assert
         #expect(readable != nil)
         #expect(unread == AccountStanding(state: .unavailable, kind: .member, device: nil, capabilities: nil))
     }
@@ -88,7 +82,6 @@ struct ProcessAccountSourcesTests {
     /// encryption and an alias of an encrypted room each answer `conversation_not_found`, exactly what an unknown room
     /// and a room in none of the asked memberships answer; the same rooms are visible under a grant that includes them.
     @Test func roomTheGrantHidesAnswersConversationNotFoundExactlyLikeAnUnknownRoom() async throws {
-        // Arrange
         let world = try await SourcesWorld.start(named: "sources-hidden")
         let unencrypted = try world.grant(rooms: .unencryptedOnly)
         let every = try world.grant(rooms: .everyRoom)
@@ -97,7 +90,6 @@ struct ProcessAccountSourcesTests {
             .room(Self.secret), .room(Self.invitedSecret), .alias(Self.vault), .room(Self.unknown), .room(Self.plain), .room(Self.invitedPlain),
         ]
 
-        // Act
         var hidden: [ToolError?] = []
         var shown: [ToolError?] = []
         for reference in references {
@@ -109,7 +101,6 @@ struct ProcessAccountSourcesTests {
         }
         await world.stop()
 
-        // Assert
         #expect(hidden == [.conversationNotFound, .conversationNotFound, .conversationNotFound, .conversationNotFound, nil, nil])
         #expect(shown == [nil, nil, nil, .conversationNotFound, nil, nil])
         #expect(joinedOnly == .conversationNotFound)
@@ -119,11 +110,9 @@ struct ProcessAccountSourcesTests {
     /// hides; the scope carries the grant's filter, and a room-scoped read model built over the returned `VisibleRoom`
     /// reads that room's facts (its room version) and not another room's.
     @Test func roomScopedReadsAreBuiltFromTheResolversVisibleRoom() async throws {
-        // Arrange
         let world = try await SourcesWorld.start(named: "sources-reads")
         let grant = try world.grant(rooms: .unencryptedOnly)
 
-        // Act
         let gated = try await world.sources.room(.alias(Self.lobby), under: grant)
         let refused = await Self.failure { () async throws(ToolError) in _ = try await world.sources.room(.room(Self.secret), under: grant) }
         let scope = try await world.sources.scope(under: grant)
@@ -131,7 +120,6 @@ struct ProcessAccountSourcesTests {
         let version = try await RoomFactsRepository(scope: scope, room: visible).roomVersion()
         await world.stop()
 
-        // Assert
         #expect(gated.room == Self.plain)
         #expect(refused == .conversationNotFound)
         #expect(scope.rooms == .unencryptedOnly)
@@ -141,12 +129,10 @@ struct ProcessAccountSourcesTests {
     /// The grant view the event hub applies reads the same state: an encrypted room is hidden only when the grant
     /// excludes encrypted conversations, and a room of an account the process cannot read is hidden.
     @Test func grantRoomVisibilityHidesEncryptedRoomsOnlyWhenTheGrantExcludesThem() async throws {
-        // Arrange
         let world = try await SourcesWorld.start(named: "sources-visibility")
         let visibility = ProcessGrantRoomVisibility(access: world.access)
         let stranger = try AccountKey("cccccccccccccccccccccccccccccccc")
 
-        // Act
         let secretExcluded = await visibility.visible(Self.secret, on: world.account, encrypted: .excluded)
         let invitedSecretExcluded = await visibility.visible(Self.invitedSecret, on: world.account, encrypted: .excluded)
         let plainExcluded = await visibility.visible(Self.plain, on: world.account, encrypted: .excluded)
@@ -154,7 +140,6 @@ struct ProcessAccountSourcesTests {
         let unreadable = await visibility.visible(Self.plain, on: stranger, encrypted: .excluded)
         await world.stop()
 
-        // Assert
         #expect(secretExcluded == false)
         #expect(invitedSecretExcluded == false)
         #expect(plainExcluded == true)
@@ -169,16 +154,13 @@ struct ProcessAccountSourcesTests {
         GrantMapping(encrypted: .excluded, files: .dontAsk, rooms: .unencryptedOnly, policy: .sendWithoutAsking),
     ])
     func verifiedGrantMapsItsOptionsToTheRoomFilter(_ mapping: GrantMapping) throws {
-        // Arrange
         let options = GrantOptions(encrypted: mapping.encrypted, asks: .everything, files: mapping.files, sends: .notify, pushes: .off)
         let verified = VerifiedGrant(
             client: SourcesWorld.client, account: try AccountKey("dddddddddddddddddddddddddddddddd"), generation: 3,
             body: GrantBody(scope: .read, options: options, consentedClasses: [], grantedAt: nil))
 
-        // Act
         let grant = RegistryGrantDirectory.grant(verified, user: try UserId("@alice:fabric.test"))
 
-        // Assert
         #expect(grant.rooms == mapping.rooms)
         #expect(grant.files == mapping.policy)
         #expect(grant.generation == 3)
@@ -189,7 +171,6 @@ struct ProcessAccountSourcesTests {
     /// (as an event the store does not hold does) and its room under one with them; once the plain room turns
     /// encryption on, the same event answers `event_not_found` under the first grant, with no new request.
     @Test func mediaEventsRoomIsResolvedAgainAtEveryRead() async throws {
-        // Arrange
         let world = try await SourcesWorld.start(named: "sources-media")
         let unencrypted = try world.grant(rooms: .unencryptedOnly)
         let every = try world.grant(rooms: .everyRoom)
@@ -198,7 +179,6 @@ struct ProcessAccountSourcesTests {
         let nowhere = try EventId("$nowhere")
         try await world.sync(SourcesWorld.images)
 
-        // Act
         let plainBefore = try await world.sources.visibleRoom(ofEvent: plainImage, under: unencrypted)
         let secretHidden = await Self.failure { () async throws(ToolError) in _ = try await world.sources.visibleRoom(ofEvent: secretImage, under: unencrypted) }
         let secretShown = try await world.sources.visibleRoom(ofEvent: secretImage, under: every)
@@ -209,7 +189,6 @@ struct ProcessAccountSourcesTests {
         let plainAfter = await Self.failure { () async throws(ToolError) in _ = try await world.sources.visibleRoom(ofEvent: plainImage, under: unencrypted) }
         await world.stop()
 
-        // Assert
         #expect(plainBefore == VisibleRoom(resolvedByGrant: Self.plain))
         #expect(secretHidden == .eventNotFound)
         #expect(secretShown == VisibleRoom(resolvedByGrant: Self.secret))
@@ -224,7 +203,6 @@ struct ProcessAccountSourcesTests {
     /// how the account stands there (the breach: knocked, left and banned rooms were all named left, and an image of a
     /// left room answered `event_not_found`).
     @Test func bannedRoomIsNotALeftOne() async throws {
-        // Arrange
         let world = try await SourcesWorld.start(named: "sources-banned")
         let every = try world.grant(rooms: .everyRoom)
         let plainImage = try EventId("$image-plain")
@@ -232,7 +210,6 @@ struct ProcessAccountSourcesTests {
         try await world.sync(SourcesWorld.images)
         try await world.sync(SourcesWorld.plainLeftAndSecretBanned)
 
-        // Act
         let leftRoom = await Self.failure { () async throws(ToolError) in _ = try await world.sources.visibleRoom(.room(Self.plain), in: [.left], under: every) }
         let bannedRoom = await Self.failure { () async throws(ToolError) in _ = try await world.sources.visibleRoom(.room(Self.secret), in: [.left], under: every) }
         let bannedForAGate = await Self.failure { () async throws(ToolError) in
@@ -242,7 +219,6 @@ struct ProcessAccountSourcesTests {
         let bannedImage = await Self.failure { () async throws(ToolError) in _ = try await world.sources.visibleRoom(ofEvent: secretImage, under: every) }
         await world.stop()
 
-        // Assert
         #expect(leftRoom == nil)
         #expect(bannedRoom == .conversationNotFound)
         #expect(bannedForAGate == nil)
@@ -475,7 +451,6 @@ extension ProcessAccountSourcesTests {
     /// under a grant with them both are. Mistake caught: the reach decided from every shared room whatever the grant (a
     /// program learning, from the lookup being made, that Carol shares a hidden conversation with the user).
     @Test func otherServerLookupCountsOnlyTheConversationsTheGrantShows() async throws {
-        // Arrange
         let world = try await SourcesWorld.start(named: "sources-reach")
         let carol = try UserId("@carol:elsewhere.test")
         let dave = try UserId("@dave:elsewhere.test")
@@ -484,7 +459,6 @@ extension ProcessAccountSourcesTests {
         let unencrypted = try world.grant(rooms: .unencryptedOnly)
         let every = try world.grant(rooms: .everyRoom)
 
-        // Act
         let before = world.host.server.count(matching: SourcesWorld.profiles)
         let carolHidden = await Self.failure { () async throws(ToolError) in _ = try await world.sources.profile(of: carol, under: unencrypted) }
         let afterCarol = world.host.server.count(matching: SourcesWorld.profiles)
@@ -493,7 +467,6 @@ extension ProcessAccountSourcesTests {
         let after = world.host.server.count(matching: SourcesWorld.profiles)
         await world.stop()
 
-        // Assert
         #expect(carolHidden == .otherServerNotAllowed)
         #expect(afterCarol == before)
         #expect(daveShown == .found(UserText("Someone")))

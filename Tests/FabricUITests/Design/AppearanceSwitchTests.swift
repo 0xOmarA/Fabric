@@ -12,14 +12,11 @@ struct AppearanceSwitchTests {
     /// the other, holds in every view the layer colours and text colours of the same sheet built in the new appearance.
     @Test(arguments: GallerySheet.allCases, AppearanceChange.allCases)
     func rolesResolveAtDrawTime(sheet: GallerySheet, change: AppearanceChange) throws {
-        // Arrange
         let fresh = try GalleryRenderer.productionSidecar(of: sheet, appearance: change.to)
 
-        // Act
         let switched = try GalleryRenderer.sidecar(of: sheet, after: change)
         let stale = AppearanceSwitchDifference.differences(switched: switched, fresh: fresh)
 
-        // Assert
         #expect(switched.cells.map(\.state) == fresh.cells.map(\.state))
         #expect(switched.cells.map(\.views.count) == fresh.cells.map(\.views.count))
         #expect(stale.isEmpty, "\(change), \(stale.count) views keep a colour: \(stale.prefix(6))")

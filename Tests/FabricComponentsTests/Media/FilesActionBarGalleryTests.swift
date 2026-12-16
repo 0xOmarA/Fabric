@@ -8,7 +8,6 @@ struct FilesActionBarGalleryTests {
     /// Three or four actions fit the measured glass and remain in the same order.
     @Test(arguments: [false, true], ComponentGalleryAppearance.allCases)
     func fileActionsFitTheGlassBar(_ offersForward: Bool, _ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let commands = [("Save", "square.and.arrow.down")]
             + (offersForward ? [("Forward", "arrowshape.turn.up.right")] : [])
             + [("Show in Conversation", "text.bubble"), ("More", "ellipsis")]
@@ -35,7 +34,6 @@ struct FilesActionBarGalleryTests {
             ("disabled", false, false, false),
         ]
 
-        // Act
         var plateSizes: [CGSize] = []
         for (name, hovered, pressed, enabled) in states {
             host.layoutSubtreeIfNeeded()
@@ -47,7 +45,6 @@ struct FilesActionBarGalleryTests {
             plateSizes.append(try #require(first.layer).bounds.size)
         }
 
-        // Assert
         #expect(bar.frame.size == CGSize(width: offersForward ? 136 : 104, height: 40))
         #expect(plateSizes.allSatisfy { $0 == CGSize(width: 32, height: 32) })
         #expect(buttons.allSatisfy { $0.frame.size == CGSize(width: 32, height: 32) })

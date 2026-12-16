@@ -10,7 +10,6 @@ import Testing
 @Suite(.scratchDirectory)
 struct TimelineDocumentsTests {
     @Test func aReactionReusesTheParseAndAnEditReplacesIt() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let room = try RoomId("!press:example.org")
         try await store.join(room, name: "Press", members: [PresentationStore.alice])
@@ -24,7 +23,6 @@ struct TimelineDocumentsTests {
         let timeline = TimelineProbe(model: model, frames: frames)
         await frames.run { model.statistics.applications == 1 }
 
-        // Act
         try await store.sync([.reaction("$like", to: "$cover", key: "👍", in: room, from: PresentationStore.me, at: 1_700_000_200_000)])
         await timeline.nextWindow()
         let reacted = timeline.content(of: "$cover")?.messageItem
@@ -34,7 +32,6 @@ struct TimelineDocumentsTests {
         let edited = timeline.content(of: "$cover")?.messageItem
         await store.release()
 
-        // Assert
         #expect(afterReaction == 1)
         #expect(reacted?.document == RichContent.document(html: "<b>Cover</b>"))
         #expect(reacted?.header.reactions.count == 1)
@@ -44,12 +41,10 @@ struct TimelineDocumentsTests {
     }
 
     @Test func theFallbackAndCanonicalSpellingStayCurrent() throws {
-        // Arrange
         let event = try EventId("$draft")
         let documents = TimelineDocuments()
         var message = RoomMessageContent(body: "before", kind: .text(TextMessage(formatted: FormattedBody(format: .customHTML, body: "<p></p>"))))
 
-        // Act
         let first = RichContent.document(for: message) { documents.document(html: $0, for: event) }
         message.body = "after"
         let second = RichContent.document(for: message) { documents.document(html: $0, for: event) }
@@ -57,7 +52,6 @@ struct TimelineDocumentsTests {
         _ = documents.document(html: "<b>café</b>", for: event)
         _ = documents.document(html: "<b>cafe\u{301}</b>", for: event)
 
-        // Assert
         #expect(fallbackParses == 1)
         #expect(first == RichContent.document(plainBody: "before"))
         #expect(second == RichContent.document(plainBody: "after"))
@@ -65,13 +59,11 @@ struct TimelineDocumentsTests {
     }
 
     @Test func recentDocumentsRespectCountAndInputLimits() throws {
-        // Arrange
         let one = try EventId("$one")
         let two = try EventId("$two")
         let three = try EventId("$three")
         let documents = TimelineDocuments(byteLimit: 12, countLimit: 2)
 
-        // Act
         _ = documents.document(html: "first", for: one)
         _ = documents.document(html: "second", for: two)
         _ = documents.document(html: "first", for: one)
@@ -84,7 +76,6 @@ struct TimelineDocumentsTests {
         _ = documents.document(html: "too many bytes", for: two)
         _ = documents.document(html: "too many bytes", for: two)
 
-        // Assert
         #expect(afterCount == 3)
         #expect(afterBytes == 5)
         #expect(documents.parseCount == 7)

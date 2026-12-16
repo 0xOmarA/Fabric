@@ -39,14 +39,12 @@ struct UnverifiedDeviceRowTests {
         (.identitylessDevice, "no verification"),
     ])
     func unverifiedMessageDrawsTheBodyAndShield(authenticity: MessageAuthenticity, word: String) throws {
-        // Arrange
         let message = try Self.row(Self.held, authenticity)
-        // Act
+
         let item = try #require(UnverifiedDeviceHold.collapsed([message], shown: []).first)
         let drawing = TimelineRowLines.drawing(for: item, width: 700, height: 80, context: Self.context, reveal: .resting)
         let description = TimelineRowDescription(item: item, context: Self.context)
 
-        // Assert
         #expect(item == message)
         let layout = TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), style: .standard)
         let text = layout.textRow(for: item, width: try LayoutWidth(points: 600))
@@ -63,15 +61,12 @@ struct UnverifiedDeviceRowTests {
 
     /// A reply to an unsigned device quotes the displayed message just like any readable original.
     @Test func aQuoteOfAnUnsignedDevicesMessageReadsItsBody() throws {
-        // Arrange
         let original = try Self.row(Self.held, .notCrossSigned)
         let item = UnverifiedDeviceHold.collapsed(original, shown: [])
 
-        // Act
         let quote = ReplyQuote(event: Self.held, target: .shown(item.content))
         let words = ReplyQuoteText.of(quote, context: Self.context)
 
-        // Assert
         #expect(words.line == "the secret plan")
         #expect(words.style == .plain)
     }

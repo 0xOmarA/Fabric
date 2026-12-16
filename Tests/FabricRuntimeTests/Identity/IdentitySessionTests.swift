@@ -14,11 +14,9 @@ struct IdentitySessionTests {
     /// the user has not answered and once the user chose none, nothing is sent anywhere and the typed refusal says
     /// why; the session never writes a choice on its own.
     @Test func identitySelectionFollowsAccountData() async throws {
-        // Arrange
         let unknown = try await IdentitySessionUnit.make(streaming: false)
         let unit = try await IdentitySessionUnit.make()
 
-        // Act
         let beforeSync = await Self.failure { () async throws(IdentityAccessFailure) in
             _ = try await unknown.session.credentials(interaction: .none, trace: TraceID.random())
         }
@@ -34,7 +32,6 @@ struct IdentitySessionTests {
         try await unit.setGlobal("m.identity_server", content: "{\"base_url\":\"https://id.example.org\"}")
         let credentials = try await unit.session.credentials(interaction: .none, trace: TraceID.random())
 
-        // Assert
         #expect(beforeSync == .notYetKnown)
         #expect(unanswered == .unanswered)
         #expect(disabled == .disabled)
@@ -49,12 +46,10 @@ struct IdentitySessionTests {
     /// body at `/account/register`; later calls carry the issued token; a new session over the same store reuses it once
     /// `GET /account` answers, and a token the server no longer knows leads to one new registration.
     @Test func identityTokenComesFromTheOpenIdExchange() async throws {
-        // Arrange
         let unit = try await IdentitySessionUnit.make()
         try await unit.setGlobal("m.identity_server", content: "{\"base_url\":\"https://id.example.org\"}")
         let server = "https://id.example.org"
 
-        // Act
         let first = try await unit.session.credentials(interaction: .none, trace: TraceID.random())
         _ = try await unit.session.send(IdentityGetHashDetails(), interaction: .none, trace: TraceID.random())
         let restarted = unit.restarted()
@@ -64,7 +59,6 @@ struct IdentitySessionTests {
         let replaced = try await again.session.credentials(interaction: .none, trace: TraceID.random())
         let stored = try await unit.token(at: server)
 
-        // Assert
         let openId = try #require(unit.server.requests.first)
         let register = try #require(unit.server.requests.first { $0.operation == .identityRegisterAccount })
         #expect(openId.line == "POST /_matrix/client/v3/user/%40me%3Afabric.test/openid/request_token")
@@ -87,7 +81,6 @@ struct IdentitySessionTests {
     /// is asked only for the missing one, in their language; accepting posts its URL, queues `m.accepted_terms` with
     /// both, and the request is sent again and answered.
     @Test func termsNotSignedAsksOnlyForMissingPoliciesThenAppendsAcceptedTerms() async throws {
-        // Arrange
         let unit = try await IdentitySessionUnit.make()
         let server = "https://id.example.org"
         try await unit.setGlobal("m.identity_server", content: "{\"base_url\":\"https://id.example.org\"}")
@@ -96,11 +89,9 @@ struct IdentitySessionTests {
         unit.server.preAccept(["https://id.example.org/privacy-en"], at: server)
         let presenter = RecordingTermsPresenter(.accept)
 
-        // Act
         let details = try await unit.session.send(IdentityGetHashDetails(), interaction: .user(presenter), trace: TraceID.random())
         let accepted = try await unit.accepted()
 
-        // Assert
         #expect(details.lookupPepper == "matrixrocks")
         #expect(presenter.asked.map { $0.policies.map(\.url) } == [["https://id.example.org/terms-fr"]])
         #expect(presenter.asked.first?.policies.first?.language == "fr")
@@ -116,14 +107,12 @@ struct IdentitySessionTests {
     /// Declining the terms ends the call with the typed failure and posts nothing; a call with nobody at hand ends with
     /// the request the user must answer from a surface, and asks no one.
     @Test func declinedOrUnaskedTermsPostNothing() async throws {
-        // Arrange
         let unit = try await IdentitySessionUnit.make()
         let server = "https://id.example.org"
         try await unit.setGlobal("m.identity_server", content: "{\"base_url\":\"https://id.example.org\"}")
         unit.server.offer(Self.policies, at: server)
         let presenter = RecordingTermsPresenter(.decline)
 
-        // Act
         let declined = await Self.failure { () async throws(IdentityAccessFailure) in
             _ = try await unit.session.send(IdentityGetHashDetails(), interaction: .user(presenter), trace: TraceID.random())
         }
@@ -132,7 +121,6 @@ struct IdentitySessionTests {
         }
         let edits = try await unit.pendingEdits()
 
-        // Assert
         #expect(declined == .termsDeclined)
         guard case .termsRequired(let request) = unasked else {
             Issue.record("expected the terms request, got \(String(describing: unasked))")
@@ -148,12 +136,10 @@ struct IdentitySessionTests {
     /// Moving `m.identity_server` to another server mid-session sends the next request there and logs out the old
     /// token first; choosing none logs out the remaining one and sends nothing else.
     @Test func changeOfIdentityServerLogsOutTheOldToken() async throws {
-        // Arrange
         let unit = try await IdentitySessionUnit.make()
         try await unit.setGlobal("m.identity_server", content: "{\"base_url\":\"https://one.example.org\"}")
         _ = try await unit.session.credentials(interaction: .none, trace: TraceID.random())
 
-        // Act
         try await unit.setGlobal("m.identity_server", content: "{\"base_url\":\"https://two.example.org\"}")
         let moved = try await unit.session.credentials(interaction: .none, trace: TraceID.random())
         let oneLiveAfterMove = unit.server.liveTokens(at: "https://one.example.org")
@@ -165,7 +151,6 @@ struct IdentitySessionTests {
         let oneToken = try await unit.token(at: "https://one.example.org")
         let twoToken = try await unit.token(at: "https://two.example.org")
 
-        // Assert
         #expect(moved.server == (try IdentityServerURL(validating: "https://two.example.org")))
         #expect(oneLiveAfterMove.isEmpty)
         #expect(oneTokenAfterMove == .none)
@@ -181,19 +166,16 @@ struct IdentitySessionTests {
     /// The identity question names the `.well-known` recommendation while the user has not answered and makes no
     /// identity request; the answer is written as the user's `m.identity_server` choice and read back at once.
     @Test func identityQuestionRecommendsThenRecordsTheAnswer() async throws {
-        // Arrange
         let unit = try await IdentitySessionUnit.make()
         unit.server.recommend("https://vector.example.org/")
         let recommended = try IdentityServerURL(validating: "https://vector.example.org")
 
-        // Act
         let asked = try await unit.session.question(trace: TraceID.random())
         try await unit.session.answer(.use(recommended), trace: TraceID.random())
         let afterUse = try await unit.session.question(trace: TraceID.random())
         try await unit.session.answer(.dontUse, trace: TraceID.random())
         let afterDontUse = try await unit.selection()
 
-        // Assert
         #expect(asked == .ask(recommended: .server(recommended)))
         #expect(afterUse == .answered(.server(recommended)))
         #expect(afterDontUse == .disabled)
@@ -206,10 +188,8 @@ struct IdentitySessionTests {
     /// server passing every step keeps its token without any account-data write. A server offering only `none` passes
     /// as unhashed (the warning comes before it is chosen); one offering neither `sha256` nor `none` is refused.
     @Test func chosenServerIsCheckedInOrder() async throws {
-        // Arrange
         let unit = try await IdentitySessionUnit.make()
 
-        // Act
         let plain = await unit.session.check("http://id.example.org", trace: TraceID.random())
         unit.server.fail(.identityPingV2, with: .rejected(.unrecognized, status: 404))
         let notIdentity = await unit.session.check("https://web.example.org", trace: TraceID.random())
@@ -225,7 +205,6 @@ struct IdentitySessionTests {
         let unsupported = await unit.session.check("https://odd.example.org", trace: TraceID.random())
         let edits = try await unit.pendingEdits()
 
-        // Assert
         #expect(plain == .refused(.address(.notHTTPS)))
         #expect(notIdentity == .refused(.statusCheck(.rejected(.unrecognized, status: 404))))
         #expect(registration == .refused(.registration(.serverUnavailable(status: 503))))

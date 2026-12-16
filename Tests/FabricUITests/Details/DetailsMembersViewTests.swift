@@ -34,15 +34,12 @@ struct DetailsMembersViewTests {
     /// Joined members alone are listed under no header, as Slack lists a channel's members; once invited people are
     /// listed too, each group takes its header with its count.
     @Test func joinedMembersAloneTakeNoHeader() throws {
-        // Arrange
         let alone = try Self.content(members: 3)
         let mixed = try Self.content(members: 3, invited: 1)
 
-        // Act
         let aloneRows = alone.rows
         let mixedRows = mixed.rows
 
-        // Assert
         #expect(aloneRows.first == .addPeople)
         #expect(!aloneRows.contains { if case .header = $0 { true } else { false } })
         #expect(aloneRows.count == 4)
@@ -54,13 +51,11 @@ struct DetailsMembersViewTests {
     /// starting 8 pt under it; its placeholder reads "Find people", and each change of its text
     /// asks for the members the text finds.
     @Test func findMembersFieldLeadsTheTab() throws {
-        // Arrange
         let view = DetailsMembersView { _ in }
         var asked: [String] = []
         view.onFind = { asked.append($0) }
         let window = Self.shown(view, height: 400)
 
-        // Act
         view.findField.stringValue = "ali"
         view.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: view.findField))
         let field = view.findField.frame
@@ -68,7 +63,6 @@ struct DetailsMembersViewTests {
         let top = view.bounds.maxY
         withExtendedLifetime(window) {}
 
-        // Assert
         #expect(top - field.maxY == 14.75, "\(field)")
         #expect(field.height == MemberLookupFieldMetrics.height)
         #expect(field.minX == 28 - MemberLookupFieldMetrics.outset)
@@ -102,12 +96,10 @@ struct DetailsMembersViewTests {
     /// The pointer over a member row hovers it (the `rowHover` fill and the ⋯ button); over the group header nothing is
     /// hovered; leaving the tab clears the hover.
     @Test func memberRowHoverFollowsThePointer() throws {
-        // Arrange
         let view = DetailsMembersView { _ in }
         view.show(try Self.content(members: 5, invited: 1))
         let window = Self.shown(view, height: 500)
 
-        // Act
         view.mouseMoved(with: try Self.pointer(.mouseMoved, overRow: 3, of: view, in: window))
         let overMember = view.hoveredRow
         let cell = view.table.view(atColumn: 0, row: try checkedRow(3, of: view.table.numberOfRows, "the member table"), makeIfNecessary: false)
@@ -120,7 +112,6 @@ struct DetailsMembersViewTests {
         let afterExit = view.hoveredRow
         view.updateTrackingAreas()
 
-        // Assert
         #expect(try checked(1, of: view.rows, "the member list's rows") == .header(.joined, count: 5))
         #expect(overMember == 3)
         #expect(more?.isHidden == false)
@@ -133,7 +124,6 @@ struct DetailsMembersViewTests {
     /// made again, the hover stays on the row under the still pointer with its ⋯ button, and the member's row reads the
     /// new presence. A member joining reloads the table, and the hover comes back to the row under the pointer.
     @Test func presenceChangeDoesNotRelayoutOtherMemberRows() throws {
-        // Arrange
         let view = DetailsMembersView { _ in }
         let content = try Self.content(members: 5, invited: 1)
         view.show(content)
@@ -144,7 +134,6 @@ struct DetailsMembersViewTests {
         var reported = joined
         reported[3] = DetailsMember(id: joined[3].id, name: joined[3].name, avatar: joined[3].avatar, presence: .online)
 
-        // Act
         view.show(
             DetailsMembersContent(
                 addPeople: true, partial: false, groups: [DetailsMemberGroup(kind: .joined, members: reported), content.groups[1]]))
@@ -163,7 +152,6 @@ struct DetailsMembersViewTests {
         view.table.layoutSubtreeIfNeeded()
         let afterJoin = view.hoveredRow
 
-        // Assert
         #expect(cells.allSatisfy { $0 != nil })
         #expect(zip(cells, after).allSatisfy { $0 === $1 })
         #expect(hovered == 3)
@@ -175,20 +163,17 @@ struct DetailsMembersViewTests {
     /// A member with a status message keeps Slack's one-line row (`channel-header/041`, `042`): the name centred on the
     /// row and no line under it; the status is the row's tooltip and VoiceOver reads it after the presence.
     @Test func memberRowsAreOneLineWithTheStatusSpoken() throws {
-        // Arrange
         let view = DetailsMembersView { _ in }
         let ava = DetailsMember(
             id: try UserId("@ava:example.org"), name: "Ava", avatar: .person("@ava:example.org"), presence: .online, status: "In a meeting")
         view.show(DetailsMembersContent(addPeople: false, partial: false, groups: [DetailsMemberGroup(kind: .joined, members: [ava])]))
 
-        // Act
         _ = Self.shown(view, height: 300)
         let cell = try #require(view.table.view(atColumn: 0, row: try checkedRow(0, of: view.table.numberOfRows, "the member table"), makeIfNecessary: false))
         cell.layoutSubtreeIfNeeded()
         let shown = cell.subviews.flatMap(\.subviews).compactMap { $0 as? NSTextField }.filter { !$0.isHidden && !$0.stringValue.isEmpty }
         let name = try #require(shown.first { $0.attributedStringValue.string.hasPrefix("Ava") })
 
-        // Assert
         #expect(shown.count == 1, "\(shown.map(\.stringValue))")
         #expect(!shown.contains { $0.stringValue.contains("In a meeting") })
         #expect(abs(name.frame.midY - cell.bounds.midY) <= 1, "\(name.frame) in \(cell.bounds)")
@@ -201,7 +186,6 @@ struct DetailsMembersViewTests {
     /// of its end appears, and again once the next page is shown and its end appears; a list with nothing more never
     /// asks.
     @Test func membersTabAsksForTheNextPageNearItsEnd() throws {
-        // Arrange
         let view = DetailsMembersView { _ in }
         var asks = 0
         view.onNearEnd = { asks += 1 }
@@ -209,7 +193,6 @@ struct DetailsMembersViewTests {
         _ = Self.shown(view, height: 400)
         let atTop = asks
 
-        // Act
         view.table.scrollRowToVisible(view.rows.count - 1)
         view.table.layoutSubtreeIfNeeded()
         let atEnd = asks
@@ -227,7 +210,6 @@ struct DetailsMembersViewTests {
         view.table.layoutSubtreeIfNeeded()
         let complete = asks
 
-        // Assert
         #expect(atTop == 0)
         #expect(atEnd == 1)
         #expect(sameEnd == 1)
@@ -238,7 +220,6 @@ struct DetailsMembersViewTests {
     /// A member whose member event names an avatar gets its photo in place of the monogram, asked for once at the row's
     /// 36 pt crop and released when the row leaves the table; a member without one keeps the monogram and asks nothing.
     @Test func memberRowsShowTheirPhotos() throws {
-        // Arrange
         let photos = try DeliveringAvatars()
         let view = DetailsMembersView { _ in }
         view.avatars = photos
@@ -247,7 +228,6 @@ struct DetailsMembersViewTests {
         let ivy = DetailsMember(id: try UserId("@ivy:example.org"), name: "Ivy", avatar: .person("@ivy:example.org"))
         view.show(DetailsMembersContent(addPeople: false, partial: false, groups: [DetailsMemberGroup(kind: .joined, members: [ben, ivy])]))
 
-        // Act
         _ = Self.shown(view, height: 400)
         let faces = (0...1).map { row in
             view.table.view(atColumn: 0, row: row, makeIfNecessary: false).flatMap(Self.avatar(in:))?.content
@@ -255,7 +235,6 @@ struct DetailsMembersViewTests {
         view.show(DetailsMembersContent(addPeople: false, partial: false, groups: []))
         view.table.layoutSubtreeIfNeeded()
 
-        // Assert
         #expect(photos.asked.map(\.uri) == [uri])
         #expect(photos.asked.first.map { $0.pixels >= 36 } == true)
         #expect(faces.first == .photo(photos.image))
@@ -271,7 +250,6 @@ struct DetailsMembersViewTests {
     /// Ending the tab (the sheet closing) releases every photo subscription its rows hold, each once, though the table
     /// reports no row removed; ending it again releases nothing more.
     @Test func endingTheTabReleasesEveryRowsPhoto() throws {
-        // Arrange
         let photos = try DeliveringAvatars()
         let view = DetailsMembersView { _ in }
         view.avatars = photos
@@ -284,13 +262,11 @@ struct DetailsMembersViewTests {
         let window = Self.shown(view, height: 400)
         let held = view.photoSubscriptions
 
-        // Act
         view.releasePhotos()
         let afterEnd = view.photoSubscriptions
         view.releasePhotos()
         window.contentView = nil
 
-        // Assert
         #expect(held == 3)
         #expect(photos.asked.count == 3)
         #expect(afterEnd == 0)

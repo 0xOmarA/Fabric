@@ -7,16 +7,13 @@ import Testing
 struct ComposerPollCritiqueGalleryTests {
     /// In a short composer, the viewport ends at a whole choice.
     @Test func aShortComposerShowsTwoWholeChoices() {
-        // Arrange
         let two = ComposerPollChoiceList.contentHeight(fields: 2)
 
-        // Act
         let twoChoices = ComposerPollChoiceList.viewportHeight(target: 16, available: 300, fields: 2)
         let threeChoices = ComposerPollChoiceList.viewportHeight(target: 16, available: 300, fields: 3)
         let twentyChoices = ComposerPollChoiceList.viewportHeight(target: 16, available: 300, fields: 20)
         let noRoom = ComposerPollChoiceList.viewportHeight(target: 16, available: 40, fields: 20)
 
-        // Assert
         #expect(twoChoices == two)
         #expect(threeChoices == two && twentyChoices == two)
         #expect(noRoom == ComposerPollChoiceList.fieldHeight)
@@ -25,7 +22,6 @@ struct ComposerPollCritiqueGalleryTests {
     /// B-100: a new choice fills the reserved space without moving or narrowing the choice being edited.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func addingAPollChoiceKeepsItsNeighboursInPlace(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let width: CGFloat = 320
         let viewport = ComposerPollChoiceList.viewportHeight(target: 164, available: 200)
         let size = CGSize(width: width, height: ComposerPollChoiceList.headerHeight + viewport + ComposerPollChoiceList.footerHeight)
@@ -51,7 +47,6 @@ struct ComposerPollCritiqueGalleryTests {
         fields[2].showsFocus = true
         fields[3].isHidden = true
 
-        // Act
         list.place(width: width, bandHeight: size.height, fields: 3)
         list.placeChoices(fields: fields, removeButtons: removes, direction: .leftToRight)
         let active = fields[2].frame
@@ -65,7 +60,6 @@ struct ComposerPollCritiqueGalleryTests {
         try GalleryOutput.frames.save(before, as: "poll-choice-before-\(appearance)")
         try GalleryOutput.frames.save(after, as: "poll-choice-after-\(appearance)")
 
-        // Assert
         #expect(fields[2].frame == active)
         #expect(fields[3].frame.minY == active.maxY + ComposerPollChoiceList.fieldGap)
         #expect(list.contentView.documentVisibleRect.contains(fields[3].frame))
@@ -74,14 +68,12 @@ struct ComposerPollCritiqueGalleryTests {
     /// An empty and a filled poll choice have the same line centre as their Remove target.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func pollChoiceCentresTheNativeTextAndPlaceholder(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let choice = ComposerPollChoiceField(fill: .lightGray, focusInk: .controlAccentColor)
         choice.font = .systemFont(ofSize: 13)
         choice.textColor = .black
         choice.placeholderString = "Choice 1"
         let size = CGSize(width: 160, height: 32)
 
-        // Act
         let empty = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in choice })
         let placeholder = choice.lineFrame
         choice.stringValue = "Wednesday"
@@ -94,7 +86,6 @@ struct ComposerPollCritiqueGalleryTests {
             }
         }
 
-        // Assert
         let firstInk = try #require(inkRows.first)
         let lastInk = try #require(inkRows.last)
         #expect(abs((firstInk + lastInk) / 2 - filled.pixelsHigh / 2) <= 6)

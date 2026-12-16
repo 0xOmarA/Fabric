@@ -37,7 +37,6 @@ struct HeldVerificationAcceptRuntimeTests {
     /// unanswered: nothing goes to Bob until the query is answered with the laptop's keys; then one
     /// `m.key.verification.accept` for the start goes to the laptop, carrying a commitment, and no cancel is ever sent.
     @Test func anAcceptBeforeTheRuntimesQueryListsTheStartersKeysGoesOutWithTheAnswer() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: time, epoch: PolicyLaunch.now)
         let unit = try await RuntimeUnit.make(time: time.timeSource, sender: server.sender(time: time.timeSource))
@@ -50,7 +49,6 @@ struct HeldVerificationAcceptRuntimeTests {
             try verification.receive(toDevice: .start, sender: Self.bob, content: Self.legacyStart(flow), in: &txn)
         }
 
-        // Act
         _ = try await launch.owner.submitter.submit(try Command(VerificationCommand.act(flow, .accept), lane: .independent, origin: .ui))
         let importer = await launch.owner.owner.importer
         _ = try await importer.importPending()
@@ -64,7 +62,6 @@ struct HeldVerificationAcceptRuntimeTests {
         await launch.quit()
         server.shutDown()
 
-        // Assert
         #expect(Self.queriedUsers(asked).contains(Self.bob.rawValue))
         #expect(sentBeforeTheAnswer == 0)
         #expect(answered != nil)

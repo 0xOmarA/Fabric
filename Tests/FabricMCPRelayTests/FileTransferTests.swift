@@ -43,7 +43,6 @@ extension FabricMCPRelaySuite {
         /// A regular file is found with its size and a resolved path naming the same file; a symbolic link as the last
         /// component, a folder and a missing path are refused with their closed reasons.
         @Test func statFindsRegularFilesOnlyThroughTheOpenDescriptor() throws {
-            // Arrange
             let folder = try TestScratch.newFolder(named: "transfers")
             let file = folder.appending(path: "photo.jpg")
             try Data(repeating: 7, count: 2_500).write(to: file)
@@ -51,13 +50,11 @@ extension FabricMCPRelaySuite {
             try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
             let files = PosixRelayFiles()
 
-            // Act
             let found = files.stat(file.path(percentEncoded: false))
             let linked = files.stat(link.path(percentEncoded: false))
             let directory = files.stat(folder.path(percentEncoded: false))
             let missing = files.stat(folder.appending(path: "none").path(percentEncoded: false))
 
-            // Assert
             guard case .found(let stat) = found else {
                 Issue.record("the regular file was not found: \(found)")
                 return
@@ -72,7 +69,6 @@ extension FabricMCPRelaySuite {
         /// A read of the file the user allowed streams exactly its bytes and its size; a file changed since its stat,
         /// and one over the bound, are refused without a byte.
         @Test func readStreamsTheAllowedFileAndRefusesAChangedOrLargerOne() throws {
-            // Arrange
             let folder = try TestScratch.newFolder(named: "transfers")
             let file = folder.appending(path: "notes.txt")
             let bytes = Data((0..<4_321).map { UInt8($0 % 256) })
@@ -83,12 +79,10 @@ extension FabricMCPRelaySuite {
             let before = try Self.stat(of: changed)
             try (bytes + Data([1])).write(to: changed)
 
-            // Act
             let parts = Self.read(file, expected: stat, maxBytes: 10_000)
             let refusedChange = Self.read(changed, expected: before, maxBytes: 10_000)
             let refusedSize = Self.read(file, expected: stat, maxBytes: 4_000)
 
-            // Assert
             let streamed = parts.reduce(into: Data()) { total, part in
                 if case .chunk(let chunk) = part {
                     total.append(chunk)
@@ -105,7 +99,6 @@ extension FabricMCPRelaySuite {
         /// a peer, so a `FileInput` path naming a FIFO cannot hold the bridge (an open without `O_NONBLOCK` would wait
         /// here for a writer that never comes).
         @Test func fifoAndDevicePathsAreRefusedWithoutWaiting() async throws {
-            // Arrange
             let folder = try TestScratch.newFolder(named: "transfers")
             let fifo = folder.appending(path: "pipe")
             let made = try Self.makeFIFO(at: fifo)
@@ -116,7 +109,6 @@ extension FabricMCPRelaySuite {
             let writer = FIFOWriter(fifo)
             defer { writer.close() }
 
-            // Act
             let (fifoStat, fifoOpen) = await withTaskCancellationHandler {
                 (files.stat(fifo.path(percentEncoded: false)), files.open(fifo.path(percentEncoded: false), expected: anyStat, maxBytes: 1_000))
             } onCancel: {
@@ -124,7 +116,6 @@ extension FabricMCPRelaySuite {
             }
             let deviceStat = files.stat("/dev/null")
 
-            // Assert
             #expect(made == 0)
             #expect(fifoStat == .refused(.notRegular))
             guard case .refused(let reason) = fifoOpen else {
@@ -139,7 +130,6 @@ extension FabricMCPRelaySuite {
         /// so the file that grew past its allowed size is `changed`, which a read that took the whole file at its
         /// open could not notice.
         @Test func readTakesOneChunkPerCallSoAFileThatGrowsMidReadIsChanged() throws {
-            // Arrange
             let folder = try TestScratch.newFolder(named: "transfers")
             let file = folder.appending(path: "growing.bin")
             try Data(repeating: 3, count: 3_000).write(to: file)
@@ -151,7 +141,6 @@ extension FabricMCPRelaySuite {
             }
             defer { reader.close() }
 
-            // Act
             let first = reader.next(chunkBytes: 1_000)
             let appender = try FileHandle(forWritingTo: file)
             try appender.seekToEnd()
@@ -159,7 +148,6 @@ extension FabricMCPRelaySuite {
             try appender.close()
             let rest = Self.drain(reader)
 
-            // Assert
             #expect(first == .chunk(Data(repeating: 3, count: 1_000)))
             #expect(rest.count == 3)
             #expect(rest.last == .refused(.changed))

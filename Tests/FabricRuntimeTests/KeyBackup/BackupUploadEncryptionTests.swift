@@ -22,31 +22,26 @@ struct BackupUploadEncryptionTests {
     /// Three sessions, one of which does not encrypt: the `PUT` carries two, two are recorded as backed up, and the third
     /// is still eligible.
     @Test func aSessionThatDoesNotEncryptStaysEligible() async throws {
-        // Arrange
         let setUp = try await Self.threeSessions()
         let refused = setUp.sessions[0]
         let server = RecordingBackupServer()
         let job = Self.job(on: setUp.unit, server: server, refusing: [refused])
 
-        // Act
         let output = try await job.compute(.upload(try await Self.batch(on: setUp.unit, backup: setUp.backup)))
         _ = try await setUp.unit.write { txn throws(StoreFailure) in try job.commit(output, in: &txn) }
         let eligible = try await Self.eligible(on: setUp.unit)
 
-        // Assert
         #expect(server.uploads == 1)
         #expect(eligible == [refused])
     }
 
     /// No session of the chunk encrypts: nothing is sent, the chunk fails, and every session is still eligible.
     @Test func aChunkWithNothingEncryptedSendsNothing() async throws {
-        // Arrange
         let setUp = try await Self.threeSessions()
         let server = RecordingBackupServer()
         let job = Self.job(on: setUp.unit, server: server, refusing: Set(setUp.sessions))
         let batch = try await Self.batch(on: setUp.unit, backup: setUp.backup)
 
-        // Act
         var failed = false
         do {
             let output = try await job.compute(.upload(batch))
@@ -56,7 +51,6 @@ struct BackupUploadEncryptionTests {
         }
         let eligible = try await Self.eligible(on: setUp.unit)
 
-        // Assert
         #expect(failed)
         #expect(server.uploads == 0)
         #expect(eligible == Set(setUp.sessions))

@@ -20,7 +20,6 @@ struct EncryptedSendRigTests {
     /// invitee joined, so nio, as that device, opens it; and `m.direct` lists the chat under the invitee (DC 9.5).
     @Test func firstMessageOfANewDirectChatDecryptsForTheInvitedInteropPeer() async throws {
         try await SendRig.with(named: "direct-first") { rig in
-            // Arrange
             let bobAccount = try rig.model.registerUser("bob")
             let bob = try await InteropDevice(bobAccount, on: rig)
             try await rig.submit(raw: OpenDMCommand(user: bobAccount.userId))
@@ -28,7 +27,6 @@ struct EncryptedSendRigTests {
             try await bob.receive(on: rig)
             let room = try RoomId(try #require(await bob.invites.first))
 
-            // Act
             try await rig.send("first words", in: room)
             try await rig.settle()
             let opened = try await bob.open(room, on: rig)
@@ -37,7 +35,6 @@ struct EncryptedSendRigTests {
                 .get, "user/\(RigPath.segment(rig.alice.user.userId.rawValue))/account_data/m.direct", body: nil, as: rig.alice.user)
             await bob.stop()
 
-            // Assert
             #expect(puts.map(\.type) == ["m.room.encrypted"])
             #expect(opened.map(\.decrypted) == [true])
             #expect(opened.map(\.body) == ["first words"])
@@ -53,7 +50,6 @@ struct EncryptedSendRigTests {
     /// Both are `m.room.encrypted`, never in clear, and nio, as Bob's only device, opens each.
     @Test func messagesSentWhileSyncIsHeldWaitForTheJoinAndDecryptForTheInteropPeer() async throws {
         try await SendRig.with(named: "held-sync") { rig in
-            // Arrange
             let bobAccount = try rig.model.registerUser("bob")
             let bob = try await InteropDevice(bobAccount, on: rig)
             let encryption: JSONValue = ["type": "m.room.encryption", "state_key": "", "content": ["algorithm": "m.megolm.v1.aes-sha2"]]
@@ -64,7 +60,6 @@ struct EncryptedSendRigTests {
             let joinedPath = "/_matrix/client/v3/rooms/\(RigPath.segment(joined.rawValue))/"
             rig.model.holdSyncs(of: rig.alice.user)
 
-            // Act
             try await rig.submit(raw: OpenDMCommand(user: bobAccount.userId))
             try await rig.settle()
             try await bob.receive(on: rig)
@@ -85,7 +80,6 @@ struct EncryptedSendRigTests {
             let openedJoined = try await bob.open(joined, on: rig)
             await bob.stop()
 
-            // Assert
             #expect(directWhileHeld.isEmpty)
             #expect(joinedWhileHeld == ["m.room.encrypted"])
             #expect(encryptionReads == 1)
@@ -105,11 +99,9 @@ struct EncryptedSendRigTests {
     /// as its peer.
     @Test func verifyingAUserWithoutAChatCreatesItSendsTheEncryptedRequestAndFollowsTheirReady() async throws {
         try await SendRig.with(named: "verify-user") { rig in
-            // Arrange
             let bobAccount = try rig.model.registerUser("bob")
             let bob = try await InteropDevice(bobAccount, on: rig)
 
-            // Act
             try await rig.submit(raw: VerificationCommand.start(.user(bobAccount.userId)))
             try await rig.settle()
             try await bob.receive(on: rig)
@@ -129,7 +121,6 @@ struct EncryptedSendRigTests {
             let puts = rig.puts(in: room)
             await bob.stop()
 
-            // Assert
             #expect(puts.map(\.type) == ["m.room.encrypted"])
             #expect(opened.map(\.decrypted) == [true])
             #expect(request.content?.field("msgtype")?.textValue == "m.key.verification.request")
@@ -152,7 +143,6 @@ struct EncryptedSendRigTests {
     /// device, opens both messages.
     @Test func kickInviteAndRejoinKeepTheMemberListExactAndDecryptForTheInteropPeer() async throws {
         try await SendRig.with(named: "kick-rejoin") { rig in
-            // Arrange
             let bobAccount = try rig.model.registerUser("bob")
             let bob = try await InteropDevice(bobAccount, on: rig)
             let encryption = CreateRoomRequestInitialState(
@@ -168,7 +158,6 @@ struct EncryptedSendRigTests {
             try await rig.settle()
             rig.server.answerAlways(RequestPattern(.post, "/_matrix/media/v3/upload"), with: .response(.ok(["content_uri": "mxc://fabric.test/bundle"])))
 
-            // Act
             try await rig.membership("kick", in: room, user: bobAccount.userId)
             try await rig.settle()
             let afterKick = rig.model.membership(of: bobAccount.userId, in: room)
@@ -184,7 +173,6 @@ struct EncryptedSendRigTests {
             let opened = try await bob.open(room, on: rig)
             await bob.stop()
 
-            // Assert
             #expect(afterKick == "leave")
             #expect(rig.model.membership(of: bobAccount.userId, in: room) == "join")
             #expect(try members.decode(Int.self, at: "joined") == 2)
@@ -206,7 +194,6 @@ struct EncryptedSendRigTests {
     /// first was retired) whose key reached Carol's new device: nio, as that device, opens it.
     @Test func rejoinDuringGapDecryptsForTheInteropPeer() async throws {
         try await SendRig.with(named: "rejoin-gap") { rig in
-            // Arrange
             let bob = try InProcessPeer(connection: rig.server, account: try rig.model.registerUser("bob"))
             let carolAccount = try rig.model.registerUser("carol")
             let carol = try InProcessPeer(connection: rig.server, account: carolAccount)
@@ -238,7 +225,6 @@ struct EncryptedSendRigTests {
 
             let syncsDuringTheGap = rig.syncs - syncsAtTheGap
 
-            // Act
             _ = try await rig.app.command("path", ["interface": "en0"])
             try await rig.settle()
             try await rig.send("after the rejoin", in: room)
@@ -249,7 +235,6 @@ struct EncryptedSendRigTests {
             let opened = try await phone.open(room, on: rig)
             await phone.stop()
 
-            // Assert
             #expect(syncsDuringTheGap == 0)
             #expect(try members.decode(Int.self, at: "joined") == 3)
             #expect(try members.decode(String.self, at: "coverage") == "2|2")
@@ -273,7 +258,6 @@ struct EncryptedSendRigTests {
     @Test(.tags(.serverQuirks), arguments: [ServerFace.asIs, .lazyEverywhere])
     func memberWhoJoinedInAGapGetsTheKeyWhetherOrNotTheServerLazyLoadsMembers(_ face: ServerFace) async throws {
         try await SendRig.with(named: "gap-joiner-\(face)") { rig in
-            // Arrange
             if face == .lazyEverywhere {
                 rig.server.shape(RequestPattern(.get, "/_matrix/client/v3/sync", caller: .only(.bearer(rig.alice.user.accessToken))), .lazyMembers)
             }
@@ -298,7 +282,6 @@ struct EncryptedSendRigTests {
                 _ = try await bob.send(text: "gap \(index)", in: room)
             }
 
-            // Act
             rig.model.releaseSyncs(of: rig.alice.user)
             try await rig.settle()
             try await rig.send("after the gap", in: room)
@@ -313,7 +296,6 @@ struct EncryptedSendRigTests {
             let lastOpened = try await carol.open(room, on: rig).last { $0.session == sessions.last }
             await carol.stop()
 
-            // Assert
             #expect(reads == (face == .lazyEverywhere ? 1 : 0))
             #expect(afterTheGap.first.map { $0.method == .get && $0.path == membersPath } == (face == .lazyEverywhere))
             #expect(try members.decode(Int.self, at: "joined") == 3)

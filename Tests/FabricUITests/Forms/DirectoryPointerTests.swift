@@ -22,7 +22,6 @@ struct DirectoryPointerTests {
     /// Both orders of AppKit's exits and enters.
     @Test(arguments: PointerPath.Order.allCases)
     func onlyTheRowUnderThePointerLightsAndItsJoinTurnsGreen(order: PointerPath.Order) async throws {
-        // Arrange
         let rooms = (0..<30).map { Self.room("room\($0)") }
         var script = ScriptedRoomGateways.Script()
         script.search = { _, _ in .page(DirectoryPage(rooms: rooms, nextBatch: nil)) }
@@ -38,7 +37,6 @@ struct DirectoryPointerTests {
         let joins = rows.map { $0.litWithRow.first }
         let bare = { (row: RoomRowView) in Self.point(in: row, x: 80) }
 
-        // Act
         HoverWork.reset()
         pointer.move(to: bare(rows[2]))
         let overThird = Self.lit(rows)
@@ -63,7 +61,6 @@ struct DirectoryPointerTests {
         let underCover = Self.lit(rows)
         window.close()
 
-        // Assert
         #expect(rows.count == 30)
         #expect(overThird == [2], "\(overThird)")
         #expect(greenAtRest.0 == .green(.rest))
@@ -83,7 +80,6 @@ struct DirectoryPointerTests {
     /// the pointer moves to a row, which then lights with its Join green; leaving the list drops everything. A row's
     /// joined state offers no Join, so nothing turns green there.
     @Test func spaceBrowserHeaderAndRowsLightUnderThePointer() async throws {
-        // Arrange
         var script = ScriptedRoomGateways.Script()
         script.children = { _ in .page(SpaceChildrenPage(children: [Self.child("alpha", joined: false), Self.child("beta", joined: true)], nextBatch: nil)) }
         let model = SpaceExplorerModel(space: try RoomId("!lobby:example.org"), browser: ScriptedRoomGateways(script), time: ManualTimeSource().timeSource)
@@ -98,7 +94,6 @@ struct DirectoryPointerTests {
         let rows = TestViews.all(RoomRowView.self, in: page.view)
         let pill = { header.layer?.backgroundColor == FabricColor.resolved(.rowHover, in: DesignAppearance(header.effectiveAppearance)).color.cgColor }
 
-        // Act
         let atRest = pill()
         pointer.move(to: Self.point(in: header, x: 40))
         let overHeader = (pill(), Self.lit(rows), header.pointerHand.shape(at: Self.point(in: header, x: 40)))
@@ -110,7 +105,6 @@ struct DirectoryPointerTests {
         let away = (pill(), Self.lit(rows))
         window.close()
 
-        // Assert
         #expect(!atRest)
         #expect(overHeader.0 && overHeader.1.isEmpty && overHeader.2 == .pointingHand, "\(overHeader)")
         #expect(!overRow.0 && overRow.1 == [0] && overRow.2 == .green(.rest) && overRow.3, "\(overRow)")

@@ -20,13 +20,10 @@ import Testing
     /// `next_batch`, `to_device` and `account_data` and then every room, each item with exactly one read of exactly its
     /// own range, so the largest read is one chunk at both sizes and the largest room read is the same.
     @Test func streamReaderReadsAtMostOneChunkPerRoom() throws {
-        // Arrange
         let bodies = [100, 800].map { RecordingBody(bytes: Self.roomsBody(rooms: $0)) }
 
-        // Act
         let runs = try bodies.map { body in try Self.streamItems(body) }
 
-        // Assert
         for (run, body) in zip(runs, bodies) {
             #expect(run.indexReads == stride(from: 0, to: body.byteCount, by: Self.chunk).map { $0..<min($0 + Self.chunk, body.byteCount) })
             #expect(run.itemReads == run.itemRanges.map { [$0] })
@@ -44,7 +41,6 @@ import Testing
     /// for each part cover that part's bytes, lie within them and one chunk on either side, and add up to at most twice
     /// the part (the boundary scan and the part's own read) and two chunks.
     @Test func stateArrayIsReadOnePartAtATime() throws {
-        // Arrange
         let members = 6_000
         let body = RecordingBody(bytes: Self.stateBody(members: members))
         let reader = try JSONStreamReader(body: .source(body), layout: .syncResponse)
@@ -52,7 +48,6 @@ import Testing
         let state = try #require(room.partitions.first)
         _ = body.takeReads()
 
-        // Act
         let roomView = try reader.view(of: room)
         let viewReads = body.takeReads()
         var parts = try reader.parts(of: state)
@@ -69,7 +64,6 @@ import Testing
             partRanges.append(Self.range(of: part.index, members: part.elements.count, in: state.range))
         }
 
-        // Assert
         let interior = (state.range.lowerBound + Self.chunk)..<(state.range.upperBound - Self.chunk)
         #expect(state.placement == .partitioned)
         #expect(state.count == members)
@@ -93,19 +87,16 @@ import Testing
     /// A range longer than one 64 KiB read comes back byte for byte, and a file shortened past the first
     /// chunks is unreadable at the exact offset where it ends (backbone 2.1).
     @Test func longRangeIsReadExactlyAcrossChunksAndShortenedAtTheFailingOffset() throws {
-        // Arrange
         let scratch = try TestScratch.newFolder(named: "spill")
         let spill = scratch.appending(path: "sync.json")
         let bytes = (0..<200_000).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ $0 / 251) }
         try Data(bytes).write(to: spill)
         let source = try FileByteSource(url: spill)
 
-        // Act
         let middle = try source.read(1_000..<151_000)
         try Data(bytes.prefix(130_001)).write(to: spill)
         let shortened = Result { try source.read(65_000..<200_000) }
 
-        // Assert
         #expect(middle == Array(bytes[1_000..<151_000]))
         #expect(throws: JSONByteSourceError.unreadable(offset: 130_001)) { try shortened.get() }
     }
@@ -113,18 +104,15 @@ import Testing
     /// A spill file that vanished or was shortened after it was opened is reported as missing or unreadable
     /// at the failing offset, never read as an empty or truncated body (backbone 2.1).
     @Test func missingOrShortenedSpillFileIsUnreadableNotEmpty() throws {
-        // Arrange
         let scratch = try TestScratch.newFolder(named: "spill")
         let spill = scratch.appending(path: "sync.json")
         try Data(#"{"next_batch":"s1","to_device":{"events":[]}}"#.utf8).write(to: spill)
         let source = try FileByteSource(url: spill)
         try Data(#"{"next_batch""#.utf8).write(to: spill)
 
-        // Act
         let missing = Result { try FileByteSource(url: scratch.appending(path: "absent.json")) }
         let shortened = Result { try source.read(0..<source.byteCount) }
 
-        // Assert
         #expect(throws: FileByteSourceError.missing) { try missing.get() }
         #expect(throws: JSONByteSourceError.unreadable(offset: 13)) { try shortened.get() }
         #expect(source.byteCount == 45)

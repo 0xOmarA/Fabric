@@ -31,7 +31,6 @@ struct CallsEncryptedCapabilityTests {
     /// of his party, and Bob's encrypted answer reaches her engine.
     @Test func callPlaceInAnEncryptedRoomReachesNioDecryptedAndTakesItsEncryptedAnswer() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob", extensions: CapabilityServer.crossSigningExtensions)
             try await bob.crossSignOwnDevice()
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -42,7 +41,6 @@ struct CallsEncryptedCapabilityTests {
             try await app.settleKeys(of: alice, knownTo: bob)
             try await app.open(room)
 
-            // Act
             try await app.choose(.startVoiceCall)
             let placed = try await app.settleCall(in: room, "Alice's encrypted invite sent") { phase in
                 if case .inviting(let invite) = phase, case .delivered = invite.delivery { true } else { false }
@@ -53,7 +51,6 @@ struct CallsEncryptedCapabilityTests {
                 if case .connecting = phase { true } else { false }
             }
 
-            // Assert
             let atTuwunel = try await scenario.server.contentHistory(of: room, as: bob.account)
             let sealed = atTuwunel.filter { $0.sender == alice.userID && $0.type == "m.room.encrypted" }
             let atNio = try await bob.roomEvents(in: room).filter { $0.sender == alice.userID && $0.type.hasPrefix("m.call.") }
@@ -81,7 +78,6 @@ struct CallsEncryptedCapabilityTests {
     /// into her `m.call.answer` to his call, version 1, with her party and her engine's answer.
     @Test func callAnswerInAnEncryptedRoomReachesNioDecrypted() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob", extensions: CapabilityServer.crossSigningExtensions)
             try await bob.crossSignOwnDevice()
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -96,13 +92,11 @@ struct CallsEncryptedCapabilityTests {
                     call: CallsSignallingCapabilityTests.bobCall, party: CallsSignallingCapabilityTests.bobParty, invitee: alice.userID,
                     sdp: CallsSignallingCapabilityTests.bobOffer), to: room)
 
-            // Act
             try await app.pressInRing(.answer, of: room)
             let answered = try await app.settleCall(in: room, "Alice's encrypted answer sent") { phase in
                 if case .connecting = phase { true } else { false }
             }
 
-            // Assert
             let atTuwunel = try await scenario.server.contentHistory(of: room, as: bob.account)
             let sealed = atTuwunel.filter { $0.sender == alice.userID && $0.type == "m.room.encrypted" }
             let atNio = try await bob.roomEvents(in: room).filter { $0.sender == alice.userID && $0.type.hasPrefix("m.call.") }

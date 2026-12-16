@@ -14,7 +14,6 @@ struct DirectoryRemedyTests {
     /// Retry keeps displayed results and repeats the failed query or cursor while leaving new draft text alone.
     @Test(arguments: [false, true])
     func retryRepeatsTheFailedReadAndKeepsDisplayedRooms(paginated: Bool) async throws {
-        // Arrange
         let server = try ServerName("directory.example.org")
         let submitted = DirectoryQuery(text: "projects", server: server)
         let requests = Mutex<[Request]>([])
@@ -48,7 +47,6 @@ struct DirectoryRemedyTests {
         let retained = model.state.rooms
         page.searchBox?.text = "unsubmitted draft"
 
-        // Act
         model.join(oldRoom)
         await model.settled()
         DirectoryPointerTests.apply(page, in: window)
@@ -58,7 +56,6 @@ struct DirectoryRemedyTests {
         DirectoryPointerTests.apply(page, in: window)
         let seen = requests.withLock { $0 }
 
-        // Assert
         let initial = Request(query: submitted, cursor: nil)
         let failed = Request(query: submitted, cursor: paginated ? "next-page" : nil)
         #expect(retained == [oldRoom])

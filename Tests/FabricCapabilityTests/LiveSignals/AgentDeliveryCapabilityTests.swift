@@ -21,7 +21,6 @@ struct AgentDeliveryCapabilityTests {
     /// its last state).
     @Test func notificationFromNioIsDeliveredByTheAgentWhileTheAppIsQuit() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -33,7 +32,6 @@ struct AgentDeliveryCapabilityTests {
             try await alone.settle("the agent at rest with the app quit") { true }
             let postedBefore = try alone.posted()
 
-            // Act
             _ = try await bob.sendText("Are you around?", to: room)
             try await alone.settle("the agent's notification") { (try? alone.posted().isEmpty) == false }
             let posted = try alone.posted()
@@ -42,7 +40,6 @@ struct AgentDeliveryCapabilityTests {
             try await alone.settle("the click relayed to a fresh app") { !agent.launched.isEmpty }
             let launched = agent.launched
 
-            // Assert
             #expect(postedBefore.isEmpty)
             #expect(posted.count == 1)
             #expect(notification.content.body.contains("Are you around?"), "\(notification.content)")
@@ -67,7 +64,6 @@ struct AgentDeliveryCapabilityTests {
     /// her away to Bob, nio's sync applies it, and the agent never makes her look online.
     @Test func agentAloneShowsAliceAwayNeverOnline() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -79,7 +75,6 @@ struct AgentDeliveryCapabilityTests {
             let quitMark = try await app.listener.logMark()
             let alone = try await agent.alone(after: app)
 
-            // Act
             _ = try await bob.sendText("Are you around?", to: room)
             try await alone.settle("the agent synced Bob's message") { (try? alone.posted().isEmpty) == false }
             let atTuwunel = try await scenario.server.presence(of: alice.userID, as: bob.account).presence
@@ -88,7 +83,6 @@ struct AgentDeliveryCapabilityTests {
             let agentSyncs = agentRequests.filter { $0.path == "/_matrix/client/v3/sync" }.map { $0.query["set_presence"] ?? "(absent)" }
             let presenceRequests = agentRequests.filter { $0.path.contains("/presence/") && $0.method != "GET" }.map { "\($0.method) \($0.path)" }
 
-            // Assert
             #expect(whileTheAppRan == "online")
             #expect(!agentSyncs.isEmpty)
             #expect(Set(agentSyncs) == ["unavailable"], "the agent's syncs carried set_presence \(agentSyncs)")

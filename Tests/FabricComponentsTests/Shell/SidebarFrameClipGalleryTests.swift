@@ -8,7 +8,6 @@ struct SidebarFrameClipGalleryTests {
     /// A child spans the clip, exposing the single shaped edge in both reading directions.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func clipTracksTheLeadingEdge(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let clip = SidebarFrameClip()
         let child = NSView(frame: CGRect(x: 0, y: 0, width: 90, height: 30))
         child.wantsLayer = true
@@ -29,7 +28,6 @@ struct SidebarFrameClipGalleryTests {
             return path
         }
 
-        // Act
         clip.userInterfaceLayoutDirection = .leftToRight
         let leftBitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 90, height: 30), appearance: appearance) { _ in clip })
         try GalleryOutput.frames.save(leftBitmap, as: "sidebar-clip-left-\(appearance)")
@@ -40,7 +38,6 @@ struct SidebarFrameClipGalleryTests {
         try GalleryOutput.frames.save(rightBitmap, as: "sidebar-clip-right-\(appearance)")
         let right = try #require(mask.path)
 
-        // Assert
         #expect(!left.contains(CGPoint(x: 1, y: 29)) && left.contains(CGPoint(x: 1, y: 1)))
         #expect(right.contains(CGPoint(x: 1, y: 43)) && !right.contains(CGPoint(x: 119, y: 43)))
         #expect(mask.frame.size == CGSize(width: 120, height: 44))

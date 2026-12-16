@@ -22,7 +22,6 @@ struct LineAcknowledgementTests {
     /// frames before that answer, nothing was recorded or submitted yet, and once the gate opens the index row and the
     /// submission follow the acknowledgement and precede the call's answer.
     @Test func commandLineIsAcknowledgedBeforeItsIndexRowAndSubmission() async throws {
-        // Arrange
         let world = CommandWorld()
         let server = world.server(try AccessCatalog { GatedProbe.self }, standings: ["approved": AccessWorld.sender], facts: FixedFacts(accounts: [:], rooms: [:]))
         let connection = RecordingConnection(trace: world.trace)
@@ -30,7 +29,6 @@ struct LineAcknowledgementTests {
         let gate = PlanGate()
         var frames = connection.sent.makeAsyncIterator()
 
-        // Act
         let (beforeOtherAnswer, full) = await withTaskGroup(of: Void.self) { group -> ([String], [String]) in
             group.addTask { await PlanGate.$current.withValue(gate) { await connectionServer.run() } }
             connection.push(.hello(BridgeHello(mode: .standard, parent: 1234, relay: RelayIdentity.random(), resumed: false)))
@@ -45,7 +43,6 @@ struct LineAcknowledgementTests {
             return (beforeOtherAnswer, world.trace.all)
         }
 
-        // Assert
         #expect(beforeOtherAnswer.contains("frame onDrop 1"))
         #expect(!beforeOtherAnswer.contains { $0.hasPrefix("index") || $0.hasPrefix("submit") })
         #expect(full.filter { ["frame onDrop 1", "frame received 1", "frame retain 1"].contains($0) } == ["frame onDrop 1"])

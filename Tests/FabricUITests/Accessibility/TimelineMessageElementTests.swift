@@ -52,7 +52,6 @@ struct TimelineMessageElementTests {
     /// application in another process reads a child after the call that listed it returned, and an element made anew
     /// on each call is gone by then (it reads as an element with no role and no name).
     @Test func eachMessageIsOneElementWithItsPartsAsChildren() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Parts", members: [ListsStore.alice])
         try await store.sync([
@@ -78,7 +77,6 @@ struct TimelineMessageElementTests {
         let linkedElement = try #require(linked.cell?.element)
         let rootElement = try #require(root.cell?.element)
 
-        // Act
         let label = linkedElement.accessibilityLabel()
         let actions = (linkedElement.accessibilityCustomActions() ?? []).map(\.name)
         let parts = (linkedElement.accessibilityChildren() ?? []).compactMap { $0 as? any NSAccessibilityProtocol }
@@ -99,7 +97,6 @@ struct TimelineMessageElementTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(!tableAnswers.contains { $0 is NSTableRowView }, "\(tableAnswers)")
         #expect(!cells.isEmpty && cells.allSatisfy { ($0 as? TimelineRowCell).map { !$0.isAccessibilityElement() } == true })
         #expect(linkedElement.isAccessibilityElement() && linkedElement.accessibilityRole() == .cell)
@@ -120,7 +117,6 @@ struct TimelineMessageElementTests {
     /// A received file opens from its first accessibility action, a press or a double click.
     /// Its message menu offers Save to file… without Open. Plain text offers neither Open nor a press.
     @Test func aFilesMessageOpensFromItsActionAndItsPressAndATextHasNoPress() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Parts", members: [ListsStore.alice])
         try await store.sync([
@@ -136,7 +132,6 @@ struct TimelineMessageElementTests {
         let text = try #require(Self.element(of: Self.row("$text"), in: window)?.cell?.element)
         let press = #selector(NSAccessibilityElement.accessibilityPerformPress)
 
-        // Act
         let fileActions = (file.accessibilityCustomActions() ?? []).map(\.name)
         let menuTitles = (fileRow.row.messageMenu()?.items ?? []).map(\.title)
         let textActions = (text.accessibilityCustomActions() ?? []).map(\.name)
@@ -153,7 +148,6 @@ struct TimelineMessageElementTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(fileActions.first == "Open")
         #expect(fileActions.contains("Save to File…"))
         #expect(!menuTitles.contains("Open"))

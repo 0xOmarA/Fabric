@@ -105,15 +105,12 @@ struct KeysChangesTests {
     /// fresh and Dave is no longer tracked.
     @Test
     func restartedStreamAsksKeysChangesAndDirtiesOnlyListedUsers() async throws {
-        // Arrange
         let server = KeysChangesServer(
             changes: .answer(GetKeysChangesResponse(changed: ["@bob:fabric.test", "@stranger:fabric.test"], left: ["@dave:other.test"])))
         let restart = try await Self.freshStore(server: server)
 
-        // Act
         let outcome = try await Self.ingestRestartAndRun(restart)
 
-        // Assert
         #expect(outcome == .failed(.rejected(try ErrorCode("M_FORBIDDEN"))))
         #expect(server.requests == [.changes(from: restart.previous, to: restart.next), .query([restart.people.bob])])
         let states = try await Self.states(of: restart.people.all, in: restart.unit)
@@ -131,14 +128,11 @@ struct KeysChangesTests {
     /// for all four users.
     @Test
     func refusedKeysChangesDirtiesEveryTrackedUser() async throws {
-        // Arrange
         let server = KeysChangesServer(changes: .failure(.rejected(.invalidParam, status: 400)))
         let restart = try await Self.freshStore(server: server)
 
-        // Act
         let outcome = try await Self.ingestRestartAndRun(restart)
 
-        // Assert
         #expect(outcome == .failed(.rejected(try ErrorCode("M_FORBIDDEN"))))
         let requests = server.requests
         #expect(requests.first == .changes(from: restart.previous, to: restart.next))
@@ -155,14 +149,11 @@ struct KeysChangesTests {
     /// (EI 1.14): the user's other devices must stay known whatever rooms the account shares.
     @Test
     func keysChangesListingOwnUserAsLeftKeepsItTracked() async throws {
-        // Arrange
         let server = KeysChangesServer(changes: .answer(GetKeysChangesResponse(changed: [], left: ["@alice:fabric.test", "@carol:fabric.test"])))
         let restart = try await Self.freshStore(server: server)
 
-        // Act
         let outcome = try await Self.ingestRestartAndRun(restart)
 
-        // Assert
         #expect(outcome == .succeeded)
         #expect(server.requests == [.changes(from: restart.previous, to: restart.next)])
         let states = try await Self.states(of: [restart.people.alice, restart.people.carol], in: restart.unit)

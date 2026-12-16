@@ -23,7 +23,6 @@ struct IdentityResetCrashMatrixTests {
     /// is never reached. Afterwards a fresh engine finds nothing to do: no live intent, no request.
     @Test(arguments: ResetCrashPoint.all)
     func resetIdentityEndsAsTheJournalSaysAfterAHaltAtEveryStepOnTheKeyServer(_ point: ResetCrashPoint) async throws {
-        // Arrange
         let unit = try await IdentityResetUnit.make()
         let recoveryKey = try await unit.establishIdentity()
         let reset = try PreparedIdentityOperation.resetIdentity()
@@ -33,12 +32,10 @@ struct IdentityResetCrashMatrixTests {
         case .compensationStep: unit.server.armOtherDeviceReset()
         }
 
-        // Act
         let run = try await unit.run(reset, haltingAt: point)
         let other = unit.server.otherReset
         let report = KeyServerChecker.check(unit.server.snapshot, keys: [other?.key ?? newKey])
 
-        // Assert
         #expect(run.haltedAt == (point.isReachable ? point.testDescription : nil))
         #expect(run.requestsAfterEnd == 0)
         #expect(run.liveIntentsAfterEnd == 0)

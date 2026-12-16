@@ -14,11 +14,9 @@ struct SpecExampleTests {
     /// mutes, the `cake` keyword with its sound, `cake*lie`, the `beer` override with `room_member_count <=10`)
     /// are evaluated as whole rulesets.
     @Test func specExamplesEvaluateAsDocumented() throws {
-        // Arrange
         let conditionVectors = SpecVectors.conditions
         let rulesetVectors = SpecVectors.rulesets
 
-        // Act
         let conditionResults = try conditionVectors.map { vector in
             let rules = try PushFixtures.ruleset(
                 #"{"override": [{"rule_id": "vector", "default": false, "enabled": true, "conditions": [\#(vector.condition)], "actions": ["notify"]}]}"#)
@@ -31,7 +29,6 @@ struct SpecExampleTests {
             return VectorResult(label: vector.label, expected: vector.expected, actual: SpecVectors.describe(decision))
         }
 
-        // Assert
         #expect(conditionResults.count == 22)
         #expect(rulesetResults.count == 8)
         for result in conditionResults + rulesetResults {
@@ -42,13 +39,10 @@ struct SpecExampleTests {
     /// The appendix's escape examples parse to the documented property names, and other backslash sequences
     /// stay as written.
     @Test func dottedPathsFollowTheAppendixEscapes() {
-        // Arrange
         let sources = ["content.m\\.relates_to", "content.m\\\\foo", "content.\\x", "a..b", "trailing\\"]
 
-        // Act
         let parsed = sources.map { DottedPath($0).names }
 
-        // Assert
         #expect(parsed[0] == ["content", "m.relates_to"])
         #expect(parsed[1] == ["content", "m\\foo"])
         #expect(parsed[2] == ["content", "\\x"])

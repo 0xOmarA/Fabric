@@ -42,12 +42,10 @@ struct RoomBrowserCompositionTests {
     /// Mistake: Directories' first open mounting People with an empty grid while its own read runs, instead of the
     /// people read as the session started, or, before that read ends, with neither people nor skeleton cards.
     @Test func directoriesFirstOpenShowsThePeopleReadAtTheStartOrSkeletons() async throws {
-        // Arrange
         let open = try await Self.launch(crowdedIn: [0])
         let session = try #require(open.window.session)
         await open.scene.settle { session.knownPeople != nil }
 
-        // Act
         open.window.presentDirectory(tab: .people)
         let directory = try #require(open.window.directoryPage)
         _ = directory.view
@@ -66,7 +64,6 @@ struct RoomBrowserCompositionTests {
         let skeletonAfterRead = unseeded.people.showsLoading
         await open.close()
 
-        // Assert
         #expect(!shownAtOnce.isEmpty && shownAtOnce == shownAfterRead, "\(shownAtOnce) then \(shownAfterRead)")
         #expect(!skeletonWithSeed)
         #expect(skeletonWithoutSeed)
@@ -75,7 +72,6 @@ struct RoomBrowserCompositionTests {
 
     /// Keep all two hundred keyboard and VoiceOver targets while drawing portraits for the viewport only.
     @Test func peopleKeepTheirTargetsAndRecyclePortraitsThroughFiltering() async throws {
-        // Arrange
         let open = try await Self.launch(crowdedIn: [0])
         let window = try #require(open.window.window)
         open.window.presentDirectory(tab: .people)
@@ -90,7 +86,6 @@ struct RoomBrowserCompositionTests {
             return TestViews.descendants(of: document).compactMap { $0 as? PersonPictureView }
         }
 
-        // Act
         grid.show(people, own: AppScene.me, presence: { _ in nil })
         let first = pictures()
         let labels = Self.accessibilityLabels(in: document)
@@ -107,7 +102,6 @@ struct RoomBrowserCompositionTests {
         let redrawn = restored.allSatisfy { $0.artworkIdentity != nil }
         await open.close()
 
-        // Assert
         #expect(labels.contains(last.name))
         #expect(!first.isEmpty && first.count < people.count / 2)
         #expect(moved && focused == last.user)
@@ -118,7 +112,6 @@ struct RoomBrowserCompositionTests {
     }
 
     @Test func peopleKeysFollowThePersonAcrossReorderingAndReturnToSearch() async throws {
-        // Arrange
         let open = try await Self.launch(crowdedIn: [0])
         let window = try #require(open.window.window)
         open.window.presentDirectory(tab: .people)
@@ -133,7 +126,6 @@ struct RoomBrowserCompositionTests {
         let field = directory.peopleField
         let editor = try #require(field.field.currentEditor() as? NSTextView)
 
-        // Act
         let moved = field.control(field.field, textView: editor, doCommandBy: #selector(NSResponder.moveDown(_:)))
         let right = try ComposerFocusRealWindowTests.key("\u{F703}", window, modifiers: .function, code: 124)
         let enter = try ComposerFocusRealWindowTests.key("\r", window, code: 36)
@@ -147,14 +139,12 @@ struct RoomBrowserCompositionTests {
         let returned = field.field.currentEditor() != nil && open.window.directoryPage === directory
         await open.close()
 
-        // Assert
         #expect(moved && focused)
         #expect(opened == next.user)
         #expect(returned)
     }
 
     @Test func typingAfterMovingIntoPeopleRefinesTheQueryAndSelectAllStartsOver() async throws {
-        // Arrange
         let open = try await Self.launch(crowdedIn: [0])
         let window = try #require(open.window.window)
         open.window.presentDirectory(tab: .people)
@@ -164,10 +154,8 @@ struct RoomBrowserCompositionTests {
         field.onChange?("al")
         await open.scene.settle { directory.people.people.map(\.user) == [AppScene.alice] }
 
-        // Act
         let down = try #require(field.onDown)
 
-        // Assert
         #expect(down())
         window.sendEvent(try ComposerFocusRealWindowTests.key("i", window, code: 34))
         let refined = field.text
@@ -182,7 +170,6 @@ struct RoomBrowserCompositionTests {
     }
 
     @Test func openingADirectoryProfileKeepsTheCardWhileItRefreshes() async throws {
-        // Arrange
         let open = try await Self.launch(crowdedIn: [0])
         open.window.presentDirectory(tab: .people)
         let directory = try #require(open.window.directoryPage)
@@ -194,7 +181,6 @@ struct RoomBrowserCompositionTests {
         let requests = open.scene.transport.count(.get, profile)
         open.scene.transport.hold(.get, profile)
 
-        // Act
         directory.peopleField.onReturn?()
         let first = open.window.details.panelPerson
         await open.scene.settle { open.scene.transport.count(.get, profile) > requests }
@@ -203,7 +189,6 @@ struct RoomBrowserCompositionTests {
         let refreshed = open.window.details.panelPerson
         await open.close()
 
-        // Assert
         #expect(first?.user == listed.user)
         #expect(first?.name == listed.name)
         #expect(first?.photo == listed.photo)
@@ -212,7 +197,6 @@ struct RoomBrowserCompositionTests {
     }
 
     @Test func escapeClosesADirectoryProfileBeforeClearingTheQuery() async throws {
-        // Arrange
         let open = try await Self.launch(crowdedIn: [0])
         let window = try #require(open.window.window)
         open.window.presentDirectory(tab: .people)
@@ -223,7 +207,6 @@ struct RoomBrowserCompositionTests {
         let profile = "/_matrix/client/v3/profile/" + AppScene.alice.rawValue
         open.scene.transport.answer(.get, profile, status: 200, body: #"{"displayname":"Alice"}"#)
 
-        // Act
         directory.peopleField.onReturn?()
         await open.scene.settle { open.window.details.panel != nil }
         Self.pressEscape(in: window)
@@ -234,13 +217,11 @@ struct RoomBrowserCompositionTests {
         let keptPage = open.window.directoryPage === directory
         await open.close()
 
-        // Assert
         #expect(closed && kept == "alice")
         #expect(keptPage && cleared.isEmpty)
     }
 
     @Test func closingACompactProfileGivesTheKeyboardBackToTheSameCard() async throws {
-        // Arrange
         let open = try await Self.launch(crowdedIn: [0])
         let window = try #require(open.window.window)
         window.setContentSize(CGSize(width: 874, height: 613))
@@ -252,7 +233,6 @@ struct RoomBrowserCompositionTests {
         open.scene.transport.answer(.get, profile, status: 200, body: #"{"displayname":"Alice"}"#)
         #expect(directory.people.focus(AppScene.alice))
 
-        // Act
         window.sendEvent(try ComposerFocusRealWindowTests.key("\r", window, code: 36))
         await open.scene.settle { open.window.details.panel != nil }
         window.layoutIfNeeded()
@@ -261,14 +241,12 @@ struct RoomBrowserCompositionTests {
         let restored = directory.people.focusedPerson
         await open.close()
 
-        // Assert
         #expect(closed)
         #expect(restored == AppScene.alice)
     }
 
     /// A narrowing query should leave known matches usable until the server corrects them.
     @Test func publicRoomsStayClickableDuringRefreshAndReappearOnBackspace() async throws {
-        // Arrange
         let open = try await Self.launch()
         open.window.presentDirectory(tab: .rooms)
         let directory = try #require(open.window.directoryPage)
@@ -279,7 +257,6 @@ struct RoomBrowserCompositionTests {
         let transport = open.scene.transport
         transport.hold(.post, Self.listingPath)
 
-        // Act
         search.text = "director"
         search.onChange?("director")
         let local = list.rows.map(\.name)
@@ -298,7 +275,6 @@ struct RoomBrowserCompositionTests {
         let unrelated = list.rows.isEmpty
         await open.close()
 
-        // Assert
         #expect(idleButtons == 0)
         #expect(local == ["Directory Room"])
         #expect(pending == local && target != nil)
@@ -311,7 +287,6 @@ struct RoomBrowserCompositionTests {
 
     /// A delayed directory response may rank matches differently from the local listing.
     @Test func theSelectedRoomFollowsItsIdentityWhenResultsChange() async throws {
-        // Arrange
         let open = try await Self.launch()
         open.window.presentDirectory(tab: .rooms)
         let directory = try #require(open.window.directoryPage)
@@ -322,21 +297,18 @@ struct RoomBrowserCompositionTests {
         let selected = try #require(initial.firstIndex { $0.name == "Directory Room" })
         list.table.selectRowIndexes(IndexSet(integer: selected), byExtendingSelection: false)
 
-        // Act
         list.show(initial.reversed(), more: false)
         let moved = list.table.selectedRow
         list.show(initial.filter { $0.name != "Directory Room" }, more: false)
         let absent = list.table.selectedRow
         await open.close()
 
-        // Assert
         #expect(moved == initial.count - selected - 1)
         #expect(absent == -1)
     }
 
     /// The rail and File commands share a pane that leaves the account’s search intact.
     @Test func browseAndPickLeaveTheSidebarUsableAndKeepTheSearchEditor() async throws {
-        // Arrange
         let open = try await Self.launch()
         let originalRoom = open.rooms[0]
         let window = try #require(open.window.window)
@@ -345,7 +317,6 @@ struct RoomBrowserCompositionTests {
         let directory = try #require(open.window.directoryPage)
         let search = directory.roomsField
 
-        // Act
         let row = try await Self.firstResult(in: directory, open: open)
         if let editor = search.field.currentEditor() {
             editor.string = "partly typed search"
@@ -382,7 +353,6 @@ struct RoomBrowserCompositionTests {
         let knocks = open.scene.transport.count(.post, Self.knockPath)
         await open.close()
 
-        // Assert
         #expect(overConversation)
         #expect(noSheet)
         #expect(browseSelected == .on)
@@ -398,7 +368,6 @@ struct RoomBrowserCompositionTests {
     /// A click on a result's name, away from View, previews the room as View does (3.16.1, B-88): the window's hit test
     /// at the name reaches the row, and the press and release the row hears there open the preview without joining.
     @Test func aClickOnAResultsNameShowsItsPreview() async throws {
-        // Arrange
         let open = try await Self.launch()
         let window = try #require(open.window.window)
         open.window.perform(.joinRoom)
@@ -408,7 +377,6 @@ struct RoomBrowserCompositionTests {
         let name = CGPoint(x: min(120, row.bounds.width / 3), y: row.bounds.midY)
         let point = row.convert(name, to: nil)
 
-        // Act
         let hit = window.contentView?.hitTest(point)
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             let event = NSEvent.mouseEvent(
@@ -423,7 +391,6 @@ struct RoomBrowserCompositionTests {
         let joins = open.scene.transport.count(.post, Self.joinPath)
         await open.close()
 
-        // Assert
         #expect(hit === row)
         #expect(preview != nil)
         #expect(joins == 0)
@@ -432,7 +399,6 @@ struct RoomBrowserCompositionTests {
     /// A world-readable room whose history holds no messages says "No messages yet" under its card, unlike a failed or
     /// gated read (C-101), and offers its Join.
     @Test func anEmptyReadableHistorySaysSo() async throws {
-        // Arrange
         let open = try await Self.launch(readable: true)
         open.scene.transport.answer(
             .get, "/_matrix/client/v3/rooms/" + Self.id + "/initialSync", status: 200,
@@ -441,7 +407,6 @@ struct RoomBrowserCompositionTests {
         let directory = try #require(open.window.directoryPage)
         let row = try await Self.firstResult(in: directory, open: open)
 
-        // Act
         #expect(row.accessibilityPerformPress())
         let preview = try #require(open.window.roomPreviewPage)
         await Self.waitForOffer(in: preview, open: open)
@@ -453,7 +418,6 @@ struct RoomBrowserCompositionTests {
         let lines = preview.shownLines
         await open.close()
 
-        // Assert
         #expect(lines.contains(L10n.roomPreviewNoMessages()))
         #expect(!lines.contains(L10n.roomPreviewMessagesUnavailable()))
     }
@@ -462,7 +426,6 @@ struct RoomBrowserCompositionTests {
     /// and the time it was sent on the first line, the body under them, and one line to VoiceOver. Fails if the row
     /// keeps the bare "sender  body" label, loses the picture or the time, or puts the body beside the sender.
     @Test func aPeekedMessageIsATranscriptRowWithItsSendersPictureAndTime() async throws {
-        // Arrange
         let open = try await Self.launch(readable: true)
         let sent: Int64 = 1_764_000_000_000
         let member = #"{"type":"m.room.member","state_key":"@bob:fabric.test","sender":"@bob:fabric.test","event_id":"$m","origin_server_ts":1,"content":{"membership":"join","displayname":"Bob"}}"#
@@ -474,7 +437,6 @@ struct RoomBrowserCompositionTests {
         let directory = try #require(open.window.directoryPage)
         let result = try await Self.firstResult(in: directory, open: open)
 
-        // Act
         #expect(result.accessibilityPerformPress())
         let preview = try #require(open.window.roomPreviewPage)
         await Self.waitForOffer(in: preview, open: open)
@@ -497,7 +459,6 @@ struct RoomBrowserCompositionTests {
         let time = TimeFormatter.current.moment(of: ServerInstant(milliseconds: sent))
         await open.close()
 
-        // Assert
         #expect(list?.arrangedSubviews.count == 1)
         #expect(picture?.size == CGSize(width: 36, height: 36), "the sender's picture: \(String(describing: picture))")
         #expect(picture.map { $0.minX <= 0.5 } == true)
@@ -510,7 +471,6 @@ struct RoomBrowserCompositionTests {
     /// Only a recorded join replaces the preview and moves the keyboard.
     /// A gap left by sync can wait on the server. The composer must work before it fills, without advancing the clock.
     @Test(arguments: [false, true]) func joinStaysInThePreviewUntilMembershipAndThenFocusesTheComposer(olderGap: Bool) async throws {
-        // Arrange
         let open = try await Self.launch(incremental: true, messages: 3)
         let room = try RoomId(Self.id)
         let window = try #require(open.window.window)
@@ -529,7 +489,6 @@ struct RoomBrowserCompositionTests {
             body = Self.joinedSync
         }
 
-        // Act
         preview.actionButton.performClick(nil)
         await open.scene.settle { open.scene.transport.count(.post, Self.joinPath) == 1 }
         let wasWaitingInPlace = open.window.roomPreviewPage === preview && !preview.actionButton.isEnabled
@@ -549,7 +508,6 @@ struct RoomBrowserCompositionTests {
         let joins = open.scene.transport.count(.post, Self.joinPath)
         await open.close()
 
-        // Assert
         #expect(wasWaitingInPlace)
         #expect(stayedDisabled)
         #expect(readyBeforeHistory)
@@ -562,7 +520,6 @@ struct RoomBrowserCompositionTests {
 
     /// The listing stays on screen with its locally resolved offer even before room details arrive.
     @Test func aListedRoomKeepsItsNameAndJoinButtonDuringRefresh() async throws {
-        // Arrange
         let open = try await Self.launch()
         open.scene.transport.hold(.get, Self.summaryPath)
         open.scene.transport.hold(.get, Self.unstablePath)
@@ -570,7 +527,6 @@ struct RoomBrowserCompositionTests {
         let directory = try #require(open.window.directoryPage)
         let row = try await Self.firstResult(in: directory, open: open)
 
-        // Act
         #expect(row.accessibilityPerformPress())
         let page = try #require(open.window.roomPreviewPage)
         await Self.waitForOffer(in: page, open: open)
@@ -579,7 +535,6 @@ struct RoomBrowserCompositionTests {
         let joins = open.scene.transport.count(.post, Self.joinPath)
         await open.close()
 
-        // Assert
         #expect(listed)
         #expect(skeletons == 0)
         #expect(joins == 0)
@@ -587,13 +542,11 @@ struct RoomBrowserCompositionTests {
 
     /// An unlisted link still needs its summary. VoiceOver announces the placeholder while the room loads (C-18).
     @Test func aPreviewBeingReadDrawsItsSkeleton() async throws {
-        // Arrange
         let open = try await Self.launch()
         open.scene.transport.hold(.get, Self.summaryPath)
         open.scene.transport.hold(.get, Self.unstablePath)
         let room = try RoomId("!directory:fabric.test")
 
-        // Act
         open.window.presentRoomPreview(.room(room), via: [], in: open.session)
         let page = try #require(open.window.roomPreviewPage)
         page.view.layoutSubtreeIfNeeded()
@@ -602,7 +555,6 @@ struct RoomBrowserCompositionTests {
         let loading = Self.accessibilityLabels(in: page.view).contains(L10n.roomPreviewLoading())
         await open.close()
 
-        // Assert
         #expect(skeletons >= 1, "no skeleton while the room is read")
         #expect(spinners == 0, "a spinner stands in the card's place")
         #expect(loading)
@@ -615,7 +567,6 @@ struct RoomBrowserCompositionTests {
 
     /// Retry preserves the room introduction obtained from the public listing.
     @Test func aFailedSummaryKeepsTheListedRoomAndRetryUsesTheSamePreview() async throws {
-        // Arrange
         let open = try await Self.launch()
         let failure = #"{"errcode":"M_UNKNOWN","error":"temporarily unavailable"}"#
         open.scene.transport.answerOnce(.get, Self.summaryPath, status: 503, body: failure)
@@ -624,7 +575,6 @@ struct RoomBrowserCompositionTests {
         let directory = try #require(open.window.directoryPage)
         let row = try await Self.firstResult(in: directory, open: open)
 
-        // Act
         #expect(row.accessibilityPerformPress())
         let page = try #require(open.window.roomPreviewPage)
         await open.scene.settle {
@@ -643,7 +593,6 @@ struct RoomBrowserCompositionTests {
         let same = open.window.roomPreviewPage === page && page.shownLines.contains("Directory Room")
         await open.close()
 
-        // Assert
         #expect(fallback)
         #expect(same)
     }
@@ -654,13 +603,11 @@ struct RoomBrowserCompositionTests {
     /// census, UNSTABLE-9.)
     @Test(arguments: ["invite", "knock"])
     func previewsHonorTheRoomsJoinRule(_ rule: String) async throws {
-        // Arrange
         let open = try await Self.launch(rule: rule)
         open.window.perform(.joinRoom)
         let directory = try #require(open.window.directoryPage)
         let row = try await Self.firstResult(in: directory, open: open)
 
-        // Act
         #expect(row.accessibilityPerformPress())
         let preview = try #require(open.window.roomPreviewPage)
         await open.scene.settle {
@@ -673,7 +620,6 @@ struct RoomBrowserCompositionTests {
         let knocks = open.scene.transport.count(.post, Self.knockPath)
         await open.close()
 
-        // Assert
         #expect(buttonTitle == (rule == "knock" ? FormsCopy.askToJoin : nil))
         #expect(caption == (rule == "invite" ? FormsCopy.needsInvitation : nil))
         #expect(joins == 0 && knocks == 0)
@@ -685,7 +631,6 @@ struct RoomBrowserCompositionTests {
     /// if a failed answer does not, or if the listed room leaves the page.
     @Test(arguments: [(403, "M_FORBIDDEN", false), (404, "M_NOT_FOUND", false), (503, "M_UNKNOWN", true)])
     func aRefusedSummaryOffersTryAgainOnlyWhenItMayHelp(_ status: Int, _ code: String, _ retries: Bool) async throws {
-        // Arrange
         let open = try await Self.launch()
         let body = #"{"errcode":"\#(code)","error":"refused"}"#
         open.scene.transport.answerOnce(.get, Self.summaryPath, status: status, body: body)
@@ -694,7 +639,6 @@ struct RoomBrowserCompositionTests {
         let directory = try #require(open.window.directoryPage)
         let row = try await Self.firstResult(in: directory, open: open)
 
-        // Act
         #expect(row.accessibilityPerformPress())
         let page = try #require(open.window.roomPreviewPage)
         await open.scene.settle {
@@ -706,7 +650,6 @@ struct RoomBrowserCompositionTests {
         let offered = TestViews.all(FormButton.self, in: page.view).contains { $0.title == FormsCopy.tryAgain }
         await open.close()
 
-        // Assert
         #expect(kept)
         #expect(offered == retries, "\(status): Try Again \(offered ? "offered" : "not offered")")
     }
@@ -739,7 +682,6 @@ struct RoomBrowserCompositionTests {
     /// Rooms shows Slack's banner until its × closes it, which the window's preferences keep for the next page; the
     /// membership menu's choices narrow the list and the menus name the choice.
     @Test func roomsBannerClosesForGoodAndTheMenusNarrowTheList() async throws {
-        // Arrange
         let open = try await Self.launch()
         let browse = try #require(open.window.createMenu().items.first { $0.action == FabricMenuAction.browsePublicRooms.selector })
         #expect(open.window.router.perform(.browsePublicRooms, sender: browse) == .delivered)
@@ -749,7 +691,6 @@ struct RoomBrowserCompositionTests {
         await open.scene.settle { directory.rooms.rows.count == 3 }
         let shownFirst = directory.showsBanner
 
-        // Act
         var other = DirectoriesRoomFilter()
         other.membership = .notJoined
         directory.choose(other)
@@ -770,7 +711,6 @@ struct RoomBrowserCompositionTests {
         open.window.parts.preferences.roomsBannerDismissed = false
         await open.close()
 
-        // Assert
         #expect(shownFirst)
         #expect(unjoined == ["Directory Room"])
         #expect(otherTitle == L10n.directoriesPageFilterNotJoined())
@@ -847,12 +787,10 @@ struct RoomBrowserCompositionTests {
     /// Rooms opened while the sidebar shows a space lists that space's rooms alone, as Slack's Browse keeps to its
     /// workspace: the space's joined room, not the account's other room nor the server's public room.
     @Test func roomsInASpaceKeepToTheSpace() async throws {
-        // Arrange
         let open = try await Self.launch(space: "Work", spaceChildren: [0])
         open.session.chooseScope(.space(try RoomId("!space:fabric.test")))
         let browse = try #require(open.window.createMenu().items.first { $0.action == FabricMenuAction.browsePublicRooms.selector })
 
-        // Act
         #expect(open.window.router.perform(.browsePublicRooms, sender: browse) == .delivered)
         let directory = try #require(open.window.directoryPage)
         directory.show(.rooms)
@@ -860,14 +798,12 @@ struct RoomBrowserCompositionTests {
         let names = directory.rooms.rows.map(\.name)
         await open.close()
 
-        // Assert
         #expect(names == ["Room 0"])
     }
 
     /// People lists everyone the account knows on Home and, once the sidebar shows a space, the space's members alone, as
     /// Slack's People keeps to its workspace: Carol, in a room outside the space, leaves the open page's list.
     @Test func peopleInASpaceKeepToItsMembers() async throws {
-        // Arrange
         let open = try await Self.launch(space: "Work", spaceChildren: [0], crowdedIn: [1])
         let carol = try UserId("@carol:fabric.test")
         let browse = try #require(open.window.createMenu().items.first { $0.action == FabricMenuAction.browsePublicRooms.selector })
@@ -877,13 +813,11 @@ struct RoomBrowserCompositionTests {
         await open.scene.settle { directory.people.people.contains { $0.user == carol } }
         let onHome = directory.people.people.map(\.user)
 
-        // Act
         open.session.chooseScope(.space(try RoomId("!space:fabric.test")))
         await open.scene.settle { !directory.people.people.isEmpty && !directory.people.people.contains { $0.user == carol } }
         let inSpace = directory.people.people.map(\.user)
         await open.close()
 
-        // Assert
         #expect(onHome.contains(carol) && onHome.contains(AppScene.me))
         #expect(!inSpace.contains(carol) && inSpace.contains(AppScene.me), "\(inSpace)")
         #expect(Set(inSpace).isSubset(of: Set(onHome)))

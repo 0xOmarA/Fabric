@@ -24,7 +24,6 @@ struct BackupSendIntegrationTests {
     @Test
     func uploadDoesNotDelaySends() async throws {
         try await EncryptionScenario.with { scenario in
-            // Arrange
             let bob = try await scenario.register("bob")
             let nio = try await scenario.nio(bob)
             let room = try await scenario.encryptedRoom(createdBy: nio)
@@ -54,14 +53,12 @@ struct BackupSendIntegrationTests {
             let uploading = Task { try await drain.drainAvailable() }
             try await scenario.proxy.awaitPending(.blackHoles, .atLeast(1))
 
-            // Act
             let sent = try await device.withEngine { engine in
                 try await SendDriver(device: device, engine: engine).send(try .text("while the backup uploads"), to: room).sent()
             }
             try await nio.syncOnce()
             let received = try await nio.waitForMessage(body: "while the backup uploads")
 
-            // Assert
             let pending = try await scenario.proxy.pending()
             let backup = try await device.store.read { txn throws(StoreFailure) in
                 let generation = try BackupStateStore.current(in: txn).generation

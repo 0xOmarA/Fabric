@@ -130,7 +130,6 @@ struct ConversationSwitchEveryFrameCompositionTests {
     /// Room 0 opens at its newest with three days, Room 1 at its first unread, Room 2, read in the middle of its history,
     /// where it was read: every switch among them, both ways, by pointer and by key, is whole in the frames above.
     @Test func everySwitchIsWholeFromThePressToTheEnd() async throws {
-        // Arrange
         let room0 = try RoomId("!room0:fabric.test")
         let room2 = try RoomId("!room2:fabric.test")
         let history = (0..<60).map { index in
@@ -148,7 +147,6 @@ struct ConversationSwitchEveryFrameCompositionTests {
         try await open.showRoomWithRows(open.rooms[0])
         let steps: [(Int, Int, OpenOrigin)] = [(0, 1, .pointer), (1, 2, .keyboard), (2, 0, .pointer), (0, 2, .keyboard), (2, 1, .pointer), (1, 0, .keyboard)]
 
-        // Act
         var faults: [String] = []
         for (from, to, origin) in steps {
             let frames = await Self.switchFrames(open, to: open.rooms[to], named: "Room \(to)", origin: origin)
@@ -156,13 +154,11 @@ struct ConversationSwitchEveryFrameCompositionTests {
         }
         await open.close()
 
-        // Assert
         #expect(faults.isEmpty, "\(faults.joined(separator: "\n"))")
     }
     /// A history gap may take a network round trip. The available messages draw while the request is held, and the
     /// rest of the transcript arrives after the server answers.
     @Test func aConversationShowsLocalMessagesBeforeTheHistoryRequestCompletes() async throws {
-        // Arrange
         let room1 = try RoomId("!room1:fabric.test")
         let messagesPath = "/_matrix/client/v3/rooms/!room1:fabric.test/messages"
         let live = (0..<3).map { index in
@@ -187,7 +183,6 @@ struct ConversationSwitchEveryFrameCompositionTests {
             if frames.last != now { frames.append(now) }
         }
 
-        // Act
         open.session.open(room1, origin: .pointer)
         record()
         await open.scene.transport.waitForRequests(1, .get, prefix: messagesPath)
@@ -211,7 +206,6 @@ struct ConversationSwitchEveryFrameCompositionTests {
         let faults = Self.faults(of: frames, to: "Room 1", allowHistoryUpdates: true)
         await open.close()
 
-        // Assert
         #expect(faults.isEmpty, "\(faults.joined(separator: "\n"))")
     }
 }

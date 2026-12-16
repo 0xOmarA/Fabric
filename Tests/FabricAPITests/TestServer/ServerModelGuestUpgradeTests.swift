@@ -13,19 +13,16 @@ struct ServerModelGuestUpgradeTests {
     /// the guest's user on a new device under a new token; the old token still answers for the old device, and both
     /// now act as a full user.
     @Test func anotherDeviceUpgradeKeepingTheOldTokenAnswersANewDeviceOfTheNowFullUser() async throws {
-        // Arrange
         let world = try await ModelWorld.make(time: ManualTimeSource())
         world.model.setGuestUpgrade(.anotherDevice(.kept))
         let guestAccount = try world.model.registerGuest()
         let guestToken = try #require(ModelClient(server: world.server, account: guestAccount).tokenText())
 
-        // Act
         let upgrade = await StagedUpgrade.run(on: world, body: ["password": "pw", "guest_access_token": .string(guestToken)])
         let newToken = upgrade.answer.json?.field("access_token")?.textValue ?? ""
         let oldWhoami = await StagedUpgrade.whoami(on: world, token: guestToken)
         let newWhoami = await StagedUpgrade.whoami(on: world, token: newToken)
 
-        // Assert
         #expect(upgrade.challenge.status == 401)
         #expect(upgrade.challenge.json?.field("flows") == [["stages": ["m.login.registration_token"]]])
         #expect(upgrade.answer.status == 200)
@@ -43,19 +40,16 @@ struct ServerModelGuestUpgradeTests {
     /// An upgrade onto another device revoking the old token at the answer: the answer names the guest's user on a new
     /// device under a new token, the old token is answered 401 `M_UNKNOWN_TOKEN`, and the new one acts as a full user.
     @Test func anotherDeviceUpgradeRevokingTheOldTokenAnswersANewDeviceAndRejectsTheOldToken() async throws {
-        // Arrange
         let world = try await ModelWorld.make(time: ManualTimeSource())
         world.model.setGuestUpgrade(.anotherDevice(.revokedAtAnswer))
         let guestAccount = try world.model.registerGuest()
         let guestToken = try #require(ModelClient(server: world.server, account: guestAccount).tokenText())
 
-        // Act
         let upgrade = await StagedUpgrade.run(on: world, body: ["password": "pw", "guest_access_token": .string(guestToken)])
         let newToken = upgrade.answer.json?.field("access_token")?.textValue ?? ""
         let oldWhoami = await StagedUpgrade.whoami(on: world, token: guestToken)
         let newWhoami = await StagedUpgrade.whoami(on: world, token: newToken)
 
-        // Assert
         #expect(upgrade.challenge.status == 401)
         #expect(upgrade.answer.status == 200)
         #expect(upgrade.answer.json?.field("user_id")?.textValue == guestAccount.userId.rawValue)
@@ -72,20 +66,17 @@ struct ServerModelGuestUpgradeTests {
     /// An upgrade that registers another user: after the registration-token challenge the answer names a separate
     /// full user `<username>-other-<n>`, while the guest keeps its token and stays a guest.
     @Test func anotherUserUpgradeRegistersASeparateFullUserAndLeavesTheGuestAGuest() async throws {
-        // Arrange
         let world = try await ModelWorld.make(time: ManualTimeSource())
         world.model.setGuestUpgrade(.anotherUser)
         let guestAccount = try world.model.registerGuest()
         let guestToken = try #require(ModelClient(server: world.server, account: guestAccount).tokenText())
         let body: JSONValue = ["username": "visitor", "password": "pw", "guest_access_token": .string(guestToken)]
 
-        // Act
         let upgrade = await StagedUpgrade.run(on: world, body: body)
         let newToken = upgrade.answer.json?.field("access_token")?.textValue ?? ""
         let guestWhoami = await StagedUpgrade.whoami(on: world, token: guestToken)
         let otherWhoami = await StagedUpgrade.whoami(on: world, token: newToken)
 
-        // Assert
         let user = upgrade.answer.json?.field("user_id")?.textValue ?? ""
         #expect(upgrade.challenge.status == 401)
         #expect(upgrade.answer.status == 200)
@@ -102,17 +93,14 @@ struct ServerModelGuestUpgradeTests {
     /// An upgrade that leaves the guest a guest: after the registration-token challenge the answer names the guest's
     /// own user, device and token, and the user is still a guest.
     @Test func stillGuestUpgradeAnswersTheGuestsOwnDeviceAndTokenAndChangesNothing() async throws {
-        // Arrange
         let world = try await ModelWorld.make(time: ManualTimeSource())
         world.model.setGuestUpgrade(.stillGuest)
         let guestAccount = try world.model.registerGuest()
         let guestToken = try #require(ModelClient(server: world.server, account: guestAccount).tokenText())
 
-        // Act
         let upgrade = await StagedUpgrade.run(on: world, body: ["password": "pw", "guest_access_token": .string(guestToken)])
         let whoami = await StagedUpgrade.whoami(on: world, token: guestToken)
 
-        // Assert
         #expect(upgrade.challenge.status == 401)
         #expect(upgrade.answer.status == 200)
         #expect(upgrade.answer.json?.field("user_id")?.textValue == guestAccount.userId.rawValue)
@@ -126,18 +114,15 @@ struct ServerModelGuestUpgradeTests {
     /// An upgrade refused with `M_USER_IN_USE` is answered 400 with that code before any stage (no flows, no session),
     /// and the guest stays a guest.
     @Test func upgradeRefusedWithUserInUseIsAnswered400BeforeAnyStage() async throws {
-        // Arrange
         let world = try await ModelWorld.make(time: ManualTimeSource())
         world.model.setGuestUpgrade(.refused(errcode: "M_USER_IN_USE"))
         let guestAccount = try world.model.registerGuest()
         let guestToken = try #require(ModelClient(server: world.server, account: guestAccount).tokenText())
         let anonymous = ModelClient(server: world.server, account: nil)
 
-        // Act
         let refused = await anonymous.call(.post, "register", body: ["password": "pw", "guest_access_token": .string(guestToken)])
         let whoami = await StagedUpgrade.whoami(on: world, token: guestToken)
 
-        // Assert
         #expect(refused.status == 400)
         #expect(refused.json?.field("errcode")?.textValue == "M_USER_IN_USE")
         #expect(refused.json?.field("flows") == nil)
@@ -148,18 +133,15 @@ struct ServerModelGuestUpgradeTests {
     /// An upgrade refused with any other code (`M_FORBIDDEN` here) is answered 403 with that code before any stage,
     /// and the guest stays a guest.
     @Test func upgradeRefusedWithAnotherErrcodeIsAnswered403BeforeAnyStage() async throws {
-        // Arrange
         let world = try await ModelWorld.make(time: ManualTimeSource())
         world.model.setGuestUpgrade(.refused(errcode: "M_FORBIDDEN"))
         let guestAccount = try world.model.registerGuest()
         let guestToken = try #require(ModelClient(server: world.server, account: guestAccount).tokenText())
         let anonymous = ModelClient(server: world.server, account: nil)
 
-        // Act
         let refused = await anonymous.call(.post, "register", body: ["password": "pw", "guest_access_token": .string(guestToken)])
         let whoami = await StagedUpgrade.whoami(on: world, token: guestToken)
 
-        // Assert
         #expect(refused.status == 403)
         #expect(refused.json?.field("errcode")?.textValue == "M_FORBIDDEN")
         #expect(refused.json?.field("flows") == nil)

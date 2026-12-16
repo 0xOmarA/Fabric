@@ -37,7 +37,6 @@ struct ServerSupportCapabilityTests {
     @Test(arguments: AdvertisedServer.allCases)
     func menusOfferWhatTheServerAdvertises(_ server: AdvertisedServer) async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let app = try await scenario.launchApp()
             let listener = app.listener
             if !server.profiles.isEmpty {
@@ -59,7 +58,6 @@ struct ServerSupportCapabilityTests {
             let readers = session.surface.readers
             var stored = StoredServerFacts.neverRecorded
 
-            // Act
             try await app.settle("the server's facts recorded and taken by the window", untilAsync: {
                 stored = (try? await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value) ?? .neverRecorded
                 guard case .known = stored.values.versions, case .known = stored.values.capabilities else {
@@ -71,7 +69,6 @@ struct ServerSupportCapabilityTests {
             let inMenuBar = Self.shownItems(of: window.menuBar.menu).contains(FabricMenuAction.jumpToDate.selector)
             let inHeader = window.headerMenu()?.items.contains { !$0.isHidden && $0.action == FabricMenuAction.jumpToDate.selector } == true
 
-            // Assert
             let versions = try #require(advertised)
             let capabilities = Set(try #require(named).keys).intersection(Self.specCapabilities)
             guard case .known(let recordedVersions) = stored.values.versions, case .known(let recordedCapabilities) = stored.values.capabilities else {

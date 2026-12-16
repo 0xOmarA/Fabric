@@ -26,18 +26,15 @@ struct VoiceOverSweepTests {
     /// key, the conversation's name with its kind and encryption on the header's title, and the message box's symbol
     /// buttons by name.
     @Test func everyControlHasALabelAndTooltip() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: 2)
         try await ThreadCardCompositionTests.openFromRepliesBar(open, rows: 3)
         let window = open.window.window
 
-        // Act
         window?.layoutIfNeeded()
         let findings = VoiceOverSweep.findings(of: window)
         let labels = VoiceOverSweep.labels(of: window)
         await open.close()
 
-        // Assert
         #expect(findings.isEmpty, "\(findings.joined(separator: "\n"))")
         for label in [
             L10n.toolbarBack(), L10n.toolbarForward(), L10n.headerCallOptions(), L10n.sidebarMenuSearchInRoom(), L10n.headerMore(), L10n.tooltipEditNotifications(),
@@ -50,18 +47,15 @@ struct VoiceOverSweepTests {
     /// The field the window's cards sit on, with its gutters, is never an element VoiceOver stops on (DESIGN.md 3.0,
     /// 3.32.2): no element of the production window is a `FieldView`.
     @Test func fieldAndGuttersAreNotExposed() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showRoomWithRows(open.rooms[0])
         let window = try #require(open.window.window)
 
-        // Act
         window.layoutIfNeeded()
         let field = window.contentView as? FieldView
         let exposed = VoiceOverSweep.elements(of: window).filter { $0 is FieldView }
         await open.close()
 
-        // Assert
         #expect(field != nil)
         #expect(field?.isAccessibilityElement() == false)
         #expect(exposed.isEmpty, "\(exposed)")
@@ -75,11 +69,9 @@ struct VoiceOverSweepTests {
     /// A change of the list's view is announced once, by the view's name: DMs, then nothing for DMs chosen again, then
     /// Home (DESIGN.md 3.32.6).
     @Test func viewChangesAreAnnouncedOnceEach() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let tiles = open.window.shell.rail.tabTiles
 
-        // Act
         await open.scene.settled { tiles[1].performClick(nil) }
         let first = open.scene.announcements.spoken
         await open.scene.settled { tiles[1].performClick(nil) }
@@ -88,7 +80,6 @@ struct VoiceOverSweepTests {
         let back = open.scene.announcements.spoken
         await open.close()
 
-        // Assert
         #expect(first == [L10n.railDirectMessages()])
         #expect(again == first)
         #expect(back == [L10n.railDirectMessages(), L10n.railHome()])
@@ -98,13 +89,11 @@ struct VoiceOverSweepTests {
     /// Choosing a space is announced by the space's name, not the view's ("Research", never "Home"), and while VoiceOver
     /// is off a view change says nothing (DESIGN.md 3.32.6).
     @Test func spaceScopeIsAnnouncedByItsNameOnlyWhileVoiceOverRuns() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, space: "Research", spaceChildren: [0])
         await open.scene.settle { !open.session.rail.displayed.isEmpty }
         let tiles = open.window.shell.rail.tabTiles
         let before = open.scene.announcements.spoken.count
 
-        // Act
         await open.scene.settled { open.session.selectSpace(.one) }
         let space = open.scene.announcements.spoken.dropFirst(before).map(AccessibilityAudit.normalised)
         open.scene.screenReader.state = .notRunning
@@ -112,7 +101,6 @@ struct VoiceOverSweepTests {
         let silent = open.scene.announcements.spoken.dropFirst(before).map(AccessibilityAudit.normalised)
         await open.close()
 
-        // Assert
         #expect(space == ["Research"])
         #expect(open.scene.announcements.priorities.dropFirst(before) == [.medium])
         #expect(silent == space)
@@ -121,11 +109,9 @@ struct VoiceOverSweepTests {
     /// A change of the list's filter is announced once by what the list shows now: "Unread only" as View › Unread turns
     /// it on, "All conversations" as it turns it off (DESIGN.md 3.32.6), at medium priority.
     @Test func filterChangesAreAnnouncedOnceEach() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let before = open.scene.announcements.spoken.count
 
-        // Act
         await open.scene.settled { open.window.perform(.unread) }
         let on = Array(open.scene.announcements.spoken.dropFirst(before))
         await open.scene.settled { open.window.perform(.unread) }
@@ -133,7 +119,6 @@ struct VoiceOverSweepTests {
         let priorities = Array(open.scene.announcements.priorities.dropFirst(before))
         await open.close()
 
-        // Assert
         #expect(on == [L10n.a11yUnreadOnly()])
         #expect(off == [L10n.a11yUnreadOnly(), L10n.a11yAllConversations()])
         #expect(priorities == [.medium, .medium])
@@ -143,12 +128,10 @@ struct VoiceOverSweepTests {
     /// placeholder (the text view reads it), the list rows' and the header's glyphs, and the header's member count
     /// (the facepile reads it); the lists are named.
     @Test func decorativePartsAreHiddenAndListsNamed() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window.window
 
-        // Act
         window?.layoutIfNeeded()
         let texts = VoiceOverSweep.labels(of: .staticText, in: window)
         let values = Self.staticValues(in: window)
@@ -156,7 +139,6 @@ struct VoiceOverSweepTests {
         let lists = VoiceOverSweep.labels(of: .table, in: window)
         await open.close()
 
-        // Assert
         let captions = [L10n.railHome(), L10n.railDirectMessages(), L10n.railMentions()]
         #expect(!values.contains { captions.contains($0) }, "\(values)")
         #expect(!values.contains { $0.hasPrefix("Message ") }, "the placeholder is read: \(values)")
@@ -167,14 +149,12 @@ struct VoiceOverSweepTests {
 
     /// The cards and category menu are reachable in the composed page. The count is announced once for the query.
     @Test func searchResultsAreReachableAndTheirCountIsAnnouncedOnce() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
         let search = try #require(open.window.search)
         let window = open.window.window
         let count = SearchPageWords.count(.exact(2), locale: search.page.locale)
 
-        // Act
         await open.scene.settled { search.search(for: "message") }
         await open.scene.settle { search.page.cards.count == 2 && open.scene.announcements.spoken.contains(count) }
         window?.layoutIfNeeded()
@@ -185,7 +165,6 @@ struct VoiceOverSweepTests {
         let spoken = open.scene.announcements.spoken
         await open.close()
 
-        // Assert
         #expect(findings.isEmpty, "\(findings.joined(separator: "\n"))")
         #expect(rows.count >= 2, "\(rows.map(\.label))")
         #expect(category.count == 1)
@@ -197,14 +176,12 @@ struct VoiceOverSweepTests {
     /// The call window's controls read their names (the microphone, camera, screen share and leave controls among
     /// them), its glyphs are hidden, and nothing in it is unreachable; the main window in the call passes too.
     @Test func callWindowControlsReadTheirNames() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         try await CallShellCompositionTests.connect(in: open)
         let coordinator = open.session.calls.coordinator
         await open.scene.settle { coordinator.window(for: open.rooms[0]) != nil }
         let call = coordinator.window(for: open.rooms[0])?.window
 
-        // Act
         call?.layoutIfNeeded()
         let findings = VoiceOverSweep.findings(of: call)
         let main = VoiceOverSweep.findings(of: open.window.window)
@@ -213,7 +190,6 @@ struct VoiceOverSweepTests {
         await open.session.calls.registry.hangUp(in: open.rooms[0])
         await open.close()
 
-        // Assert
         #expect(call != nil)
         #expect(findings.isEmpty, "\(findings.joined(separator: "\n"))")
         #expect(main.isEmpty, "\(main.joined(separator: "\n"))")
@@ -226,11 +202,9 @@ struct VoiceOverSweepTests {
     /// A health problem's card and the list pane's footer pass the audit, and the card's problem is announced once: the
     /// card shows once the problem has held 2 s (`DeliveryNoticeHold`), and says nothing more while it stays.
     @Test func healthCardAndFooterPassTheAudit() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let board = try #require(open.composition.process?.environment.board)
 
-        // Act
         await board.report(.problem(.sessionEnded), from: .session, account: open.account.key)
         let health = open.session.health
         _ = await open.scene.rest()
@@ -243,17 +217,14 @@ struct VoiceOverSweepTests {
         let spoken = open.scene.announcements.spoken
         await open.close()
 
-        // Assert
         #expect(findings.isEmpty, "\(findings.joined(separator: "\n"))")
         #expect(spoken.count == 1, "\(spoken)")
     }
 
     /// The invite form reached from Members labels its field with what it asks for.
     @Test func inviteFormPassesTheAudit() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
 
-        // Act
         _ = try await open.roomForm(.invitePeople)
         _ = await open.scene.rest()
         let sheet = open.window.form?.window
@@ -261,7 +232,6 @@ struct VoiceOverSweepTests {
         let fields = VoiceOverSweep.report(of: sheet).elements.filter { $0.role == .textField }.map(\.label)
         await open.close()
 
-        // Assert
         #expect(sheet != nil)
         #expect(invite.isEmpty, "\(invite.joined(separator: "\n"))")
         #expect(fields.count == 1 && fields.allSatisfy { !$0.isEmpty }, "\(fields)")
@@ -273,14 +243,12 @@ struct VoiceOverSweepTests {
     /// ⌥⌘I is pressed once the window holds the room's facts, which the sheet opens from (UNSTABLE 15:10: pressed before,
     /// on a loaded Mac, it opened nothing).
     @Test func detailsSheetPassesTheAudit() async throws {
-        // Arrange
         let admin = SceneState(type: "m.room.power_levels", content: #"{"users":{"\#(AppScene.me.rawValue)":100,"\#(AppScene.alice.rawValue)":100}}"#)
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [admin]])
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
         await open.scene.settle { window.headerFacts != nil }
 
-        // Act
         window.perform(.toggleInspector)
         await open.commandsSettled()
         await open.scene.settle { window.details.sheet?.content.tabs.contains(.settings) == true }
@@ -307,7 +275,6 @@ struct VoiceOverSweepTests {
         let historyChoices = VoiceOverSweep.members(of: "Who can read history", in: history)
         await open.close()
 
-        // Assert
         #expect(sheet != nil)
         #expect(findings.isEmpty, "\(findings.joined(separator: "\n"))")
         #expect(tabs.first?.selected == true && tabs.dropFirst().allSatisfy { !$0.selected }, "\(tabs)")
@@ -332,12 +299,10 @@ struct VoiceOverSweepTests {
     /// Public Rooms a page of the main window's conversation card (A91).
     @Test(arguments: [MenuCommand.newRoom, .joinRoom])
     func roomFormsPassTheAudit(_ command: MenuCommand) async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         open.scene.transport.answer(.get, "/_matrix/client/v3/publicRooms", status: 200, body: #"{"chunk":[]}"#)
 
-        // Act
         _ = await RoomFormsCompositionTests.form(in: open, pressing: { $0.perform(command) })
         _ = await open.scene.rest()
         let audited = command == .joinRoom ? (open.window.directoryPage == nil ? nil : open.window.window) : open.window.form?.window
@@ -345,7 +310,6 @@ struct VoiceOverSweepTests {
         let findings = VoiceOverSweep.findings(of: audited)
         await open.close()
 
-        // Assert
         #expect(audited != nil)
         #expect(findings.isEmpty, "\(findings.joined(separator: "\n"))")
     }
@@ -354,7 +318,6 @@ struct VoiceOverSweepTests {
     /// placeholders, and step 2's Visibility reads as a radio group of that name whose radio buttons have tooltips
     /// (DESIGN.md 3.32.2, 3.32.3).
     @Test func newRoomStepsPassTheAuditAndFieldsReadTheirLabels() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         _ = await RoomFormsCompositionTests.form(in: open, pressing: { $0.perform(.newRoom) })
@@ -363,7 +326,6 @@ struct VoiceOverSweepTests {
         let sheet = try #require(window?.contentViewController as? CreateRoomSheetController)
         window?.layoutIfNeeded()
 
-        // Act
         let fields = VoiceOverSweep.report(of: window).elements.filter { $0.role == .textField }.map { AccessibilityAudit.normalised($0.label) }
         var draft = sheet.draft
         draft.name = "Plans"
@@ -373,7 +335,6 @@ struct VoiceOverSweepTests {
         let choices = VoiceOverSweep.members(of: FormsCopy.visibility, in: window)
         await open.close()
 
-        // Assert
         #expect(fields == [FormsCopy.nameLabel, FormsCopy.topicLabel])
         #expect(stepTwo.isEmpty, "\(stepTwo.joined(separator: "\n"))")
         #expect(choices.count >= 2 && choices.allSatisfy { $0.role == .radioButton }, "\(choices.map(\.label))")
@@ -385,7 +346,6 @@ struct VoiceOverSweepTests {
     /// with it; so the audit waits for that page to show, not for the model's state, which on a busy Mac ended the wait
     /// before the layout pass and audited the server page still shown.
     @Test func signInPagesPassTheAudit() async throws {
-        // Arrange
         let scene = try AppScene()
         SignInCompositionTests.scriptHomeserver(on: scene.transport, flows: #"[{"type":"m.login.password"}]"#)
         let composition = scene.composition()
@@ -396,14 +356,12 @@ struct VoiceOverSweepTests {
         let flow = try #require(signIn.controller.form as? SetupFlowController)
         let server = VoiceOverSweep.findings(of: composition.window?.window)
 
-        // Act
         signIn.model.submitServer(SignInCompositionTests.server)
         await scene.settle { if case .serverTile = flow.pageView.page.header { true } else { false } }
         let methods = VoiceOverSweep.findings(of: composition.window?.window)
         let images = VoiceOverSweep.labels(of: .image, in: composition.window?.window)
         _ = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(server.isEmpty, "\(server.joined(separator: "\n"))")
         #expect(methods.isEmpty, "\(methods.joined(separator: "\n"))")
         #expect(images == ["offline.invalid"], "\(images)")
@@ -412,7 +370,6 @@ struct VoiceOverSweepTests {
     /// Every settings pane's window passes the audit (the pane list and the AppKit parts; SwiftUI's forms are the XCUI
     /// suite's), and the account's row reads the account once.
     @Test func settingsWindowPassesTheAuditOnEveryPane() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let panes: [SettingsPane] = [
             .account(open.account.key, tab: .accountInformation), .account(open.account.key, tab: .devices), .notifications, .appearance,
@@ -421,7 +378,6 @@ struct VoiceOverSweepTests {
         var findings: [String] = []
         var rows: [String] = []
 
-        // Act
         for pane in panes {
             open.window.openSettings(pane)
             _ = await open.scene.rest()
@@ -432,7 +388,6 @@ struct VoiceOverSweepTests {
         }
         await open.close()
 
-        // Assert
         #expect(findings.isEmpty, "\(findings.joined(separator: "\n"))")
         let account = try #require(rows.first)
         #expect(account.components(separatedBy: AppScene.me.rawValue).count == 2, "the account row reads \(account)")

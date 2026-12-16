@@ -14,21 +14,18 @@ import Testing
 struct CustodianLaneScopeTests {
     /// A read inside a crash scope reaches the backend in that scope; a read outside every scope reaches it in none.
     @Test func itemLaneCallsReachTheBackendInTheCallersCrashScope() async throws {
-        // Arrange
         let backend = ScopeRecordingBackend()
         let time = ManualTimeSource()
         let custodian = KeyCustodian(backend: backend, namespace: .testRun("unit"), time: time.timeSource)
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let world = try TestScratch.newFolder(named: "world")
 
-        // Act
         let scoped = await CrashPoints.withRules([], world: world) { scope in
             let read = await custodian.readSealingItem(account, deadline: .background)
             return (scope: ObjectIdentifier(scope), absent: Self.isAbsent(read))
         }
         let unscoped = await custodian.readSealingItem(account, deadline: .background)
 
-        // Assert
         #expect(scoped.absent)
         #expect(Self.isAbsent(unscoped))
         #expect(backend.scopes == [scoped.scope, nil])

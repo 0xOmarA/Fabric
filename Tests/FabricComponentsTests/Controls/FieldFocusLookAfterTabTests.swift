@@ -10,7 +10,6 @@ struct FieldFocusLookAfterTabTests {
     /// Mistake: the field says it gave the keyboard away after AppKit already gave it back.
     @Test(arguments: [false, true])
     func tabBackToTheOnlyFieldKeepsItsFocusLook(secure: Bool) throws {
-        // Arrange
         _ = NSApplication.shared
         let field: NSTextField = secure ? AccessibleSecureFieldView() : AccessibleTextFieldView()
         var heard: [Bool] = []
@@ -27,11 +26,9 @@ struct FieldFocusLookAfterTabTests {
         _ = window.makeFirstResponder(field)
         field.currentEditor()?.insertText("Selling watches")
 
-        // Act
         (field.currentEditor() as? NSTextView)?.insertTab(nil)
         let kept = window.firstResponder === field.currentEditor()
 
-        // Assert
         #expect(kept, "the keyboard comes back to the only field")
         #expect(heard.last == true, "the form hears the field has the keyboard: \(heard)")
     }

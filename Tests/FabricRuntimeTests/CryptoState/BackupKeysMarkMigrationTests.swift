@@ -17,12 +17,10 @@ struct BackupKeysMarkMigrationTests {
     /// version 6 to the current version: the mark's table exists and is empty (the next version read fills it, and a first mark is never taken for a
     /// change), and the asked row is kept, so the retry timer asks for that session again at its first lease.
     @Test func versionFiveGainsAnEmptyMarkAndKeepsTheAskedSessions() async throws {
-        // Arrange
         let store = try CryptoStore.copyOfFixture(E2EEModule.id, .fifth)
         let file = store.store.paths.store
         try RawFile.execute("INSERT INTO backup_fetch_asked (session_id, version) VALUES ('c2Vzc2lvbg', '7')", on: file)
 
-        // Act
         let writer = try await store.writer()
         _ = try await writer.runPendingMigrations(store.modules, trace: TraceID.random(), context: CryptoStore.context)
         await writer.release()
@@ -30,7 +28,6 @@ struct BackupKeysMarkMigrationTests {
         let marks = try RawFile.integer("SELECT count(*) FROM backup_keys_mark", on: file)
         let asked = try RawFile.integer("SELECT count(*) FROM backup_fetch_asked WHERE session_id = 'c2Vzc2lvbg'", on: file)
 
-        // Assert
         #expect(version == E2EEModule.currentVersion.value)
         #expect(E2EEModule.currentVersion.value >= 6)
         #expect(marks == 0)
@@ -41,12 +38,10 @@ struct BackupKeysMarkMigrationTests {
     /// (`schemaTooNew(6)`, which the app shows as storage it may only read and waits for a newer build), its readers open
     /// the store read-only at version 6, and the file keeps its exact bytes.
     @Test func aBuildThatKnowsVersionFiveRefusesTheStoreAndLeavesItUnchanged() async throws {
-        // Arrange
         let store = try CryptoStore.copyOfFixture(E2EEModule.id, .sixth)
         let older = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [AccountModule.self, VersionFiveE2EEModule.self])
         let before = try RawFile.digest(store.store.paths.store)
 
-        // Act
         let acquisition: OwnershipFailure?
         do {
             _ = try await FileLeaseAcquirer(modules: older).acquire(store.store, as: .app, wait: .immediate)
@@ -58,7 +53,6 @@ struct BackupKeysMarkMigrationTests {
             try StoreOpening.openReaders(store.store, modules: older, connections: try ReaderCount(1), profile: .host, sealing: store.keys))
         let after = try RawFile.digest(store.store.paths.store)
 
-        // Assert
         #expect(acquisition == .schemaTooNew(.sixth))
         #expect(opening == .readOnly(.sixth))
         #expect(after == before)

@@ -22,12 +22,10 @@ struct RailPreviewRenders {
     /// The window with Design Review open renders with 0, 3 and 14 spaces in light and dark; each render's rail shows
     /// as many space tiles as the account has, scrolled where they do not fit.
     @Test func railRendersWithNoneThreeAndFourteenSpaces() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "rail-previews")
         let previews = Self.previewFolder()
         try FileManager.default.createDirectory(at: previews, withIntermediateDirectories: true)
 
-        // Act
         let run = try await DesignScene.run(seeding: Self.parts) { scene, corpus in
             let designReview = try #require(corpus.manifest.rooms[.designReview])
             let window = try #require(scene.composition.window)
@@ -51,7 +49,6 @@ struct RailPreviewRenders {
             return counts
         }
 
-        // Assert
         #expect(run.value == [0: 0, 3: 3, 14: 14])
         for spaces in [0, 3, 14] {
             for appearance in ["light", "dark"] {

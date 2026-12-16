@@ -48,7 +48,6 @@ struct DevicesPaneTests {
     /// A quiet read keeps the rows shown until the server's new list replaces them, with no loading state in between, and
     /// one that fails keeps them (C-330).
     @Test func aQuietReadKeepsTheRowsUntilTheNewListReplacesThem() async {
-        // Arrange
         let changed = Self.model(ScriptedDeviceManager(listings: [.listed(Self.sessions), .listed(Self.afterSignOut)]))
         let failing = Self.model(ScriptedDeviceManager(listings: [.listed(Self.sessions), .failed(.offline)]))
         changed.load()
@@ -56,14 +55,12 @@ struct DevicesPaneTests {
         await changed.settled()
         await failing.settled()
 
-        // Act
         changed.refresh()
         failing.refresh()
         let during = changed.state.listing
         await changed.settled()
         await failing.settled()
 
-        // Assert
         #expect(during == .listed(Self.sessions))
         #expect(changed.state.listing == .listed(Self.afterSignOut))
         #expect(failing.state.listing == .listed(Self.sessions))
@@ -73,7 +70,6 @@ struct DevicesPaneTests {
     /// Fabric becoming active again, as it does when the person comes back from the account page in the browser, reads
     /// the list again, and a device signed out there leaves the pane (DESIGN 3.24.3, C-330).
     @Test func becomingActiveReadsTheListAgain() async {
-        // Arrange
         let manager = ScriptedDeviceManager(listings: [.listed(Self.sessions), .listed(Self.sessions), .listed(Self.afterSignOut)])
         let model = Self.model(manager)
         model.load()
@@ -82,14 +78,12 @@ struct DevicesPaneTests {
         await model.settled()
         let readsBefore = manager.asked.filter { $0 == "list" }.count
 
-        // Act
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApplication.shared)
         await model.settled()
         let reads = manager.asked.filter { $0 == "list" }.count - readsBefore
         let labels = await pane.labels(missing: "Phone")
         pane.close()
 
-        // Assert
         #expect(reads == 1)
         #expect(model.state.listing == .listed(Self.afterSignOut))
         #expect(!labels.contains { $0.hasPrefix("Phone") }, "\(labels)")
@@ -98,18 +92,15 @@ struct DevicesPaneTests {
     /// The account page's link carries the website it opens, spoken and in a line under it, so it never reads as
     /// Fabric's own sign-out (DESIGN 3.24.3, C-328).
     @Test func theAccountPagesLinkSaysWhichWebsiteItOpens() async throws {
-        // Arrange
         let model = Self.model(ScriptedDeviceManager(listing: .listed(Self.sessions), management: try Self.oauth([.deviceDelete])))
         model.load()
         await model.settled()
         model.chosenDevice.value = Self.sessions[1].id
 
-        // Act
         let pane = await Pane(model)
         let labels = await pane.labels(showing: SessionsCopy.pageLinkSpoken(.signOut, host: "auth.example.org"))
         pane.close()
 
-        // Assert
         #expect(labels.contains(SessionsCopy.pageLinkSpoken(.signOut, host: "auth.example.org")), "\(labels)")
         #expect(labels.contains(SessionsCopy.pageLinkHelp(host: "auth.example.org")), "\(labels)")
         #expect(!labels.contains(SessionsCopy.signOut), "\(labels)")
@@ -119,19 +110,16 @@ struct DevicesPaneTests {
     /// when the account page lists no device action, and that the server lets no app do it when it has no page (C-329).
     @Test(arguments: [false, true])
     func aSignOutTheServerDoesNotOfferSaysWhy(page: Bool) async throws {
-        // Arrange
         let model = Self.model(ScriptedDeviceManager(listing: .listed(Self.sessions), management: try Self.oauth([], page: page)))
         model.load()
         await model.settled()
         model.chosenDevice.value = Self.sessions[1].id
         let expected = page ? SessionsCopy.useManageAccount : SessionsCopy.serverSignsOutNoDevices
 
-        // Act
         let pane = await Pane(model)
         let labels = await pane.labels(showing: expected)
         pane.close()
 
-        // Assert
         #expect(labels.contains(expected), "\(labels)")
         #expect(labels.contains(SessionsCopy.rename), "\(labels)")
     }
@@ -139,18 +127,15 @@ struct DevicesPaneTests {
     /// An old session of this Mac is drawn in its own section with Remove… and Not Now, never with Rename…, which a device
     /// the server may no longer list cannot take (C-333).
     @Test func oldSessionsOfThisMacHaveTheirOwnSectionWithRemoveAndNotNow() async {
-        // Arrange
         let model = Self.model(ScriptedDeviceManager(listing: .listed(Self.withOldSession)))
         model.load()
         await model.settled()
         model.chosenDevice.value = Self.withOldSession[2].id
 
-        // Act
         let pane = await Pane(model)
         let labels = await pane.labels(showing: SessionsCopy.oldSessionsTitle)
         pane.close()
 
-        // Assert
         #expect(labels.contains(SessionsCopy.oldSessionsTitle), "\(labels)")
         #expect(labels.contains(SessionsCopy.remove), "\(labels)")
         #expect(labels.contains(SessionsCopy.notNow), "\(labels)")
@@ -160,13 +145,10 @@ struct DevicesPaneTests {
     /// A device without a name the server never saw shows its ID once, as its name, says that no activity was recorded,
     /// and is read as unnamed (C-336).
     @Test func anUnnamedDeviceNeverSeenShowsItsIDOnce() throws {
-        // Arrange
         let session = DeviceSession(id: try DeviceId("QWERTYUIOP"), name: nil, lastSeen: nil, isCurrent: false)
 
-        // Act
         let row = DeviceRowContent(session, verified: false, now: Date(timeIntervalSince1970: 1_700_000_000), locale: Locale(identifier: "en_US"))
 
-        // Assert
         #expect(row.name == "QWERTYUIOP")
         #expect(row.detail == DeviceRowCopy.noActivity)
         #expect(row.spokenName == "\(SessionsCopy.unnamed), QWERTYUIOP")

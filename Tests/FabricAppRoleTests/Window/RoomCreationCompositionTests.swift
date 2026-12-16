@@ -85,12 +85,10 @@ struct RoomCreationCompositionTests {
     /// kind: visibility and preset, the address, the space type and `events_default` 100 only for the space, the
     /// encryption state only for the encrypted room, and no room version for rooms the server's default can hold.
     @Test func newRoomFormSendsTheRequestPerKind() async throws {
-        // Arrange
         let open = try await Self.launch(capabilities: Self.modern)
         let room = CreateRoomSpec(name: "Plans", topic: "Weekly", visibility: .privateRoom, encrypted: true, addressLocalPart: nil, invitees: [], isSpace: false)
         let space = CreateRoomSpec(name: "Guild", topic: nil, visibility: .publicRoom, encrypted: false, addressLocalPart: "guild", invitees: [], isSpace: true)
 
-        // Act
         let answers = [try await Self.submit(room, through: open), try await Self.submit(space, through: open)]
         guard answers == [.queued, .queued] else {
             Issue.record("the creations were answered \(answers)")
@@ -100,7 +98,6 @@ struct RoomCreationCompositionTests {
         let requests = try await open.payloads(of: CreateRoomKind.self, count: 2).map(\.request)
         await open.close()
 
-        // Assert
         #expect(requests.map(\.visibility) == [.private, .public])
         #expect(requests.map(\.preset) == [.privateChat, .publicChat])
         #expect(requests.map(\.roomAliasName) == [nil, "guild"])
@@ -116,13 +113,11 @@ struct RoomCreationCompositionTests {
     /// its initial state, and its creation names the space as its purpose, so the creation intent itself lists the room
     /// in the space once it exists (CR-W12-98), with no further step of the form.
     @Test func createRoomRestrictedToASpaceWritesTheAllowRuleAndHandsItsPlaceToTheCreation() async throws {
-        // Arrange
         let open = try await Self.launch(capabilities: Self.modern)
         let spec = CreateRoomSpec(
             name: "Plans", topic: nil, visibility: .privateRoom, encrypted: false, addressLocalPart: nil, invitees: [], isSpace: false,
             joining: .spaceMembers(Self.team), place: .inSpace(Self.team))
 
-        // Act
         let answer = try await Self.submit(spec, through: open)
         guard answer == .queued else {
             Issue.record("the creation was answered \(String(describing: answer))")
@@ -132,7 +127,6 @@ struct RoomCreationCompositionTests {
         let payloads = try await open.payloads(of: CreateRoomKind.self, count: 1)
         await open.close()
 
-        // Assert
         #expect(payloads.map(\.purpose) == [.roomInSpace(Self.team)])
         #expect(payloads.map(\.request.roomVersion) == ["12"])
         #expect(payloads.map { $0.request.initialState?.map(\.type) } == [["m.room.join_rules", "m.space.parent"]])
@@ -150,7 +144,6 @@ struct RoomCreationCompositionTests {
     /// server with no version that has `restricted`, a room in a space where the account may not add rooms, and a topic
     /// over the limit handed to the backend directly.
     @Test func creationTheServerOrTheSpaceDoesNotAllowIsRefusedBeforeQueueing() async throws {
-        // Arrange
         let open = try await Self.launch(capabilities: Self.old)
         let spec = { (joining: CreationJoining, place: CreationPlace, topic: String?) in
             CreateRoomSpec(
@@ -159,14 +152,12 @@ struct RoomCreationCompositionTests {
         }
         let long = String(repeating: "t", count: RoomTopicLimit.maximum + 1)
 
-        // Act
         let restricted = try await Self.submit(spec(.spaceMembers(Self.team), .standalone, nil), through: open)
         let club = try await Self.submit(spec(.byVisibility, .inSpace(Self.club), nil), through: open)
         let topic = try await Self.submit(spec(.byVisibility, .standalone, long), through: open)
         let kinds = try await open.scene.intentKinds(of: open.account.key)
         await open.close()
 
-        // Assert
         #expect(restricted == .answered(.refused(.versionNotOffered)))
         guard case .answered(.refused(.placement(.belowChildLevel(.belowLevel(let required))))) = club else {
             Issue.record("the room in the club was \(String(describing: club))")
@@ -179,16 +170,13 @@ struct RoomCreationCompositionTests {
 
     /// File › New Room uses the stored default version for access rules and an offered stable version for co-creators.
     @Test func newRoomFormOffersWhatTheStoredRoomVersionsAllow() async throws {
-        // Arrange
         let open = try await Self.launch(capabilities: Self.modern)
 
-        // Act
         open.window.perform(.newRoom)
         let form = open.window.form?.kind
         let offer = open.session.creationOffer
         await open.close()
 
-        // Assert
         guard case .createRoom(let model) = form else {
             Issue.record("New Room did not show its form")
             return
@@ -203,14 +191,12 @@ struct RoomCreationCompositionTests {
     /// session's capabilities, which the same read of the stored facts updates in the main-actor turn that updates the
     /// offer, and fails once the scene comes to rest without them.
     @Test func creationOfferFollowsServerFactsRecordedWhileTheWindowIsOpen() async throws {
-        // Arrange
         let open = try await Self.launch(capabilities: Self.old)
         await open.waitUntilOwned()
         let owner = try #require(await open.composition.process?.runtime.coordinator.runtime(of: open.account.key))
         let newer = try Self.facts(versions: ["v1.12", "v1.13"], capabilities: Self.modern)
         let before = open.session.creationOffer
 
-        // Act
         _ = try await owner.writer.write(.commandImport(TraceID.random()), context: AppScene.context) { txn throws(StoreFailure) in
             try ServerFactsRecord.record(newer, in: &txn)
         }
@@ -220,7 +206,6 @@ struct RoomCreationCompositionTests {
         let form = open.window.form?.kind
         await open.close()
 
-        // Assert
         #expect(before == .plainRoomsOnly)
         #expect(after == RoomCreationOffer(spaceMembers: .notOffered, coCreators: .offered))
         guard case .createRoom(let model) = form else {
@@ -235,12 +220,10 @@ struct RoomCreationCompositionTests {
     /// `m.space.child` level: in the team (an admin) and not in the club (an ordinary member) (DESIGN.md 3.17.2). New
     /// Group or Room follows the space the window shows, which changes with its rows, so each step waits for them.
     @Test func createSpaceAndTheScopedSpaceOpenTheSheetInTheirMode() async throws {
-        // Arrange
         let open = try await Self.launch(capabilities: Self.modern)
         let sheet = { open.window.form?.window.contentViewController as? CreateRoomSheetController }
         let item = try #require(Self.items(of: open.window.menuBar.menu).first { $0.action == FabricMenuAction.createSpace.selector })
 
-        // Act
         let enabled = open.window.router.validateMenuItem(item)
         open.window.router.perform(.createSpace, sender: item)
         let spaceMode = sheet()?.context
@@ -256,7 +239,6 @@ struct RoomCreationCompositionTests {
         let club = sheet()?.context
         await open.close()
 
-        // Assert
         #expect(enabled)
         #expect(spaceMode?.isSpace == true && spaceMode?.space == nil)
         #expect(team?.isSpace == false && team?.space?.mayAddRooms == true)
@@ -268,7 +250,6 @@ struct RoomCreationCompositionTests {
     /// closes the sheet and shows the new room.
     @Test(arguments: [false, true])
     func createdRoomClosesTheSheetAndShowsTheRoom(fromDirectory: Bool) async throws {
-        // Arrange
         let open = try await Self.launch(capabilities: Self.modern)
         await open.waitUntilOwned()
         let made = try RoomId("!made:fabric.test")
@@ -286,7 +267,6 @@ struct RoomCreationCompositionTests {
         draft.name = "Plans"
         open.scene.prompts.holds = true
 
-        // Act
         sheet.prefill(draft, step: 3)
         await open.scene.settled { sheet.createPressed() }
         let first = try #require(open.scene.prompts.held.last)
@@ -306,7 +286,6 @@ struct RoomCreationCompositionTests {
         let waitingName = open.window.header.content?.name
         await open.close()
 
-        // Assert
         #expect(pendingRequests == 0 && editable && first !== next)
         #expect(state == .created(made))
         #expect(open.window.form == nil)
@@ -321,7 +300,6 @@ struct RoomCreationCompositionTests {
     /// Again, since the same request would be refused again (DESIGN 3.21.3; C-303: the form said only "The server refused
     /// the request."). Fails if the general sentence shows, the server is not named, or a Try Again is offered.
     @Test func creationRefusedForAnAccountLimitSaysSoWithoutTryAgain() async throws {
-        // Arrange
         let open = try await Self.launch(capabilities: Self.modern)
         await open.waitUntilOwned()
         open.scene.transport.answer(.get, "/_matrix/client/v3/joined_rooms", status: 200, body: #"{"joined_rooms":[]}"#)
@@ -333,7 +311,6 @@ struct RoomCreationCompositionTests {
         var draft = sheet.draft
         draft.name = "Plans"
 
-        // Act
         sheet.prefill(draft, step: 3)
         await open.scene.settled { sheet.createPressed() }
         await open.scene.settle {
@@ -345,7 +322,6 @@ struct RoomCreationCompositionTests {
         let retry = Self.buttonTitles(in: sheet.view).contains(FormsCopy.tryAgain)
         await open.close()
 
-        // Assert
         #expect(texts.contains { $0.hasPrefix("You've reached a limit on fabric.test.") }, "\(texts)")
         #expect(!texts.contains("The server refused the request."), "\(texts)")
         #expect(!retry)
@@ -356,7 +332,6 @@ struct RoomCreationCompositionTests {
     /// queued creation keeps the limit's facts with its refusal, which kept only the error code before (DESIGN 3.21.3;
     /// C-303). Fails if the second sentence or Learn More is missing, or Learn More opens anything else.
     @Test func creationRefusedForARaisableLimitSaysItCanBeRaised() async throws {
-        // Arrange
         let open = try await Self.launch(capabilities: Self.modern)
         await open.waitUntilOwned()
         open.scene.transport.answer(.get, "/_matrix/client/v3/joined_rooms", status: 200, body: #"{"joined_rooms":[]}"#)
@@ -370,7 +345,6 @@ struct RoomCreationCompositionTests {
         var draft = sheet.draft
         draft.name = "Plans"
 
-        // Act
         sheet.prefill(draft, step: 3)
         await open.scene.settled { sheet.createPressed() }
         await open.scene.settle {
@@ -383,7 +357,6 @@ struct RoomCreationCompositionTests {
         learnMore?.performClick(nil)
         await open.close()
 
-        // Assert
         #expect(texts.contains("You've reached a limit on fabric.test. This limit can be raised."), "\(texts)")
         #expect(learnMore != nil && opened == [URL(string: "https://fabric.test/plans")!], "\(opened)")
     }

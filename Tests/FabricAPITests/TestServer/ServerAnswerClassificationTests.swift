@@ -47,13 +47,10 @@ struct ServerAnswerClassificationTests {
     /// Each answer is the app's failure at the stand-in.
     @Test(arguments: rows)
     func theStandInClassifiesAnAnswerAsTheAppDoes(_ row: Row) {
-        // Arrange
         let headers = ResponseHeaders(fields: row.headers)
 
-        // Act
         let failure = ServerAnswerClassification.failure(status: row.status, headers: headers, body: Array(row.body.utf8))
 
-        // Assert
         #expect(failure == row.expected)
     }
 }

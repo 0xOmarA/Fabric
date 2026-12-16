@@ -22,17 +22,14 @@ struct AccountReadsIntegrationTests {
     @Test
     func pusherBehavesAgainstTuwunel() async throws {
         try await DirectoryScenario.with { scenario in
-            // Arrange
             let request = PostPusherRequest(
                 pushkey: "device-key-1", kind: "http", appId: "org.example.fabrictest", appDisplayName: "Fabric Test App", deviceDisplayName: "Test Phone", lang: "en",
                 data: PostPusherRequestData(url: "https://push.example.org/_matrix/push/v1/notify", format: .eventIdOnly))
             _ = try await scenario.executor.expect(PostPusher(request: request), as: scenario.bob)
 
-            // Act
             let listed = try await scenario.bobReader.pushers()
             let none = try await scenario.aliceReader.pushers()
 
-            // Assert
             #expect(
                 listed == [
                     PusherSummary(
@@ -48,7 +45,6 @@ struct AccountReadsIntegrationTests {
     @Test
     func pusherRemovalEmptiesTheListOnTuwunel() async throws {
         try await DirectoryScenario.with { scenario in
-            // Arrange
             let request = PostPusherRequest(
                 pushkey: "device-key-2", kind: "http", appId: "org.example.fabrictest", appDisplayName: "Fabric Test App", deviceDisplayName: "Test Phone",
                 lang: "en", data: PostPusherRequestData(url: "https://push.example.org/_matrix/push/v1/notify", format: .eventIdOnly))
@@ -59,11 +55,9 @@ struct AccountReadsIntegrationTests {
                 device: OwnDevice(user: scenario.bob.userID, device: scenario.bob.deviceID, account: try AccountKey("00112233445566778899aabbccddeeff")),
                 sender: try AccountSender(server: scenario.server, account: scenario.bob))
 
-            // Act
             _ = try await kind.runRemote(.remove, RemovePusherPayload(command: RemovePusherCommand(identity)), trace: TraceID.random())
             let after = try await scenario.bobReader.pushers()
 
-            // Assert
             #expect(listed.count == 1)
             #expect(after.isEmpty)
         }
@@ -74,17 +68,14 @@ struct AccountReadsIntegrationTests {
     @Test
     func openidBehavesAgainstTuwunel() async throws {
         try await DirectoryScenario.with { scenario in
-            // Arrange
             let key = try AccountKey("00112233445566778899aabbccddeeff")
             let sender = try AccountSender(server: scenario.server, account: scenario.alice)
 
-            // Act
             let token = try await scenario.aliceReader.requestOpenIdToken()
             let foreign = await DirectoryScenario.failure { () async throws(NetworkFailure) in
                 _ = try await sender.send(RequestOpenIdToken(userId: scenario.bob.userID, content: JSONObject()), scope: .account(key), options: SendOptions(trace: .random()))
             }
 
-            // Assert
             #expect(token.matrixServerName == scenario.server.serverName)
             #expect(token.tokenType == "Bearer")
             #expect(token.expiresIn > 0)
@@ -98,13 +89,10 @@ struct AccountReadsIntegrationTests {
     @Test
     func supportBehavesAgainstTuwunel() async throws {
         try await DirectoryScenario.with { scenario in
-            // Arrange
             let reader = scenario.aliceReader
 
-            // Act
             let failure = await DirectoryScenario.failure { () async throws(NetworkFailure) in _ = try await reader.supportContacts() }
 
-            // Assert
             #expect(failure == .rejected(.notFound, status: 404))
         }
     }
@@ -118,11 +106,9 @@ struct AccountReadsIntegrationTests {
     @Test
     func thirdPartyLookupBehavesAgainstTuwunel() async throws {
         try await BridgeFixture.with { scenario, bridge, registration in
-            // Arrange
             let reader = scenario.aliceReader
             let expected = try BridgeFixture.expected()
 
-            // Act
             let networks = try await reader.thirdPartyNetworks()
             let network = try await reader.thirdPartyNetwork("irc")
             let unknown = await DirectoryScenario.failure { () async throws(NetworkFailure) in _ = try await reader.thirdPartyNetwork("xmpp") }
@@ -132,7 +118,6 @@ struct AccountReadsIntegrationTests {
             let byUserId = try await reader.thirdPartyUsers(forUserId: "@irc_swiftie:fabric.test")
             let forwarded = try bridge.requests()
 
-            // Assert
             #expect(networks == [ThirdPartyNetwork(id: "irc", metadata: expected.metadata)])
             #expect(network == ThirdPartyNetwork(id: "irc", metadata: expected.metadata))
             #expect(unknown == .rejected(.notFound, status: 404))
@@ -151,14 +136,11 @@ struct AccountReadsIntegrationTests {
     @Test
     func filterBehavesAgainstTuwunel() async throws {
         try await DirectoryScenario.with { scenario in
-            // Arrange
             let wanted = try DefineFilterRequest(json: JSONDocument.parse(Array(#"{"room":{"timeline":{"limit":7}}}"#.utf8)).root)
 
-            // Act
             let identifier = try await scenario.aliceReader.defineFilter(wanted)
             let read = try await scenario.aliceReader.filter(identifier)
 
-            // Assert
             #expect(!identifier.rawValue.isEmpty)
             #expect(read.room?.timeline?.limit == 7)
         }
@@ -169,14 +151,12 @@ struct AccountReadsIntegrationTests {
     @Test
     func thirdPartyMembershipBehavesAgainstTuwunel() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let owner = try await AdminOwner.acquire(fixture, setup: SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain")))
             let room = try await fixture.createRoom(name: "Invites")
             let invitee = ThirdPartyInvitee(
                 identityServer: try IdentityServerURL(validating: "https://identity.example.org"), address: try ThreePidAddress(email: "bob@example.com"))
             let denied = try ErrorCode("M_THREEPID_DENIED")
 
-            // Act
             let outcome = try await owner.running(sync: .off) { _ in
                 let intent = try await owner.submit(RoomAdminCommand(.inviteByThirdParty(room, invitee)), lane: .independent)
                 let settled = try await owner.settledOnCommits(intent)
@@ -184,7 +164,6 @@ struct AccountReadsIntegrationTests {
             }
             await owner.release()
 
-            // Assert
             #expect(outcome.settled == .failed)
             #expect(outcome.reason == .some(.known(.rejected(denied))))
         }

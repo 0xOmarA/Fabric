@@ -13,7 +13,6 @@ struct SettingsRowPlateGalleryTests {
     func hoverSelectedInactiveAndKeyboardInkStayDistinct(
         variant: SettingsRowPlate.Variant, appearance: ComponentGalleryAppearance
     ) throws {
-        // Arrange
         let size = CGSize(width: 221, height: 52)
         let palette = SettingsRowPlate.Palette(
             hover: Self.ink(30), selected: Self.ink(80), inactive: Self.ink(130),
@@ -24,7 +23,6 @@ struct SettingsRowPlateGalleryTests {
         ]
         let view = SettingsRowPlateView(variant: variant, state: .rest, palette: palette)
 
-        // Act
         let renders = try states.map { state, _ in
             view.show(variant: variant, state: state, palette: palette)
             let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in view })
@@ -39,7 +37,6 @@ struct SettingsRowPlateGalleryTests {
         let commandBitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in view })
         let commandImage = try #require(commandBitmap.cgImage)
 
-        // Assert
         for (specimen, image) in zip(states, renders) {
             #expect(try Self.red(image, x: 120, y: 14) == specimen.1)
         }

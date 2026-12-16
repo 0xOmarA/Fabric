@@ -27,14 +27,12 @@ struct QuitAlertTests {
     /// The repair and suppression controls belong to their warning in both dialog layouts.
     /// Cancel keeps Fabric running and Quit Anyway applies the selected suppressions.
     @Test func quitAlertListsEachReasonWithItsFix() async throws {
-        // Arrange
         let loginItem = try Self.concern(1, "@ada:example.org", .loginItemNeedsApproval)
         let agent = try Self.concern(2, "@bo:example.org", .agentNotRunning(.noLiveAgent))
         let alsoLoginItem = try Self.concern(3, "@cy:example.org", .loginItemNeedsApproval)
         let suppression = RecordingSuppression()
         var ends = 0
 
-        // Act
         let one = try #require(await QuitSheetModel.prepare(concerns: [loginItem], suppression: suppression))
         let oneAlert = Self.dialog(one) { ends += 1 }
         let titles = oneAlert.buttons.map(\.title)
@@ -62,7 +60,6 @@ struct QuitAlertTests {
         let shared = try #require(await QuitSheetModel.prepare(concerns: [loginItem, alsoLoginItem], suppression: RecordingSuppression()))
         let sharedText = Self.dialog(shared).sentence?.stringValue ?? ""
 
-        // Assert
         #expect(oneAlert.sheet?.titleLabel.stringValue == "Fabric can't notify you while it's closed")
         #expect(titles == ["Cancel", "Quit Anyway"])
         #expect(oneAlert.rows.first?.fix?.title == "Open Login Items…")
@@ -83,13 +80,11 @@ struct QuitAlertTests {
 
     /// A healthy or unreadable account still makes it necessary to identify the account affected by a warning.
     @Test func quitReasonsIdentifyOnlyTheAffectedAccountsWhenSeveralAreSignedIn() async throws {
-        // Arrange
         let affected = try Self.concern(1, "@ada:example.org", .loginItemNeedsApproval)
         let other = try Self.concern(2, "@bo:example.org", .agentNotRunning(.noLiveAgent))
         let healthy = QuitConcern(account: try AccountKey(String(repeating: "3", count: 32)), name: "@cy:example.org", state: .on)
         let suppression = RecordingSuppression()
 
-        // Act
         let oneAffected = try #require(await QuitSheetModel.prepare(concerns: [affected, healthy], suppression: suppression))
         let unreadable = try #require(await QuitSheetModel.prepare(concerns: [affected], suppression: suppression, signedInAccountCount: 2))
         let bothAffected = try #require(await QuitSheetModel.prepare(concerns: [affected, other], suppression: suppression))
@@ -97,7 +92,6 @@ struct QuitAlertTests {
         let unreadableText = try #require(Self.dialog(unreadable).sentence?.stringValue)
         let reasons = Self.dialog(bothAffected).rows.map { $0.sentence.stringValue }
 
-        // Assert
         #expect(oneText.contains(affected.name) && !oneText.contains(healthy.name))
         #expect(unreadableText == oneText)
         #expect(reasons.count == 2)
@@ -109,19 +103,16 @@ struct QuitAlertTests {
     /// (the app-modal dialog shown with no main window would otherwise keep running), and a later Quit Anyway or Cancel
     /// changes nothing: Fabric stays open and carries out that row's fix.
     @Test func rowFixEndsTheAlert() async throws {
-        // Arrange
         let loginItem = try Self.concern(1, "@ada:example.org", .loginItemNeedsApproval)
         let agent = try Self.concern(2, "@bo:example.org", .agentNotRunning(.noLiveAgent))
         let model = try #require(await QuitSheetModel.prepare(concerns: [loginItem, agent], suppression: RecordingSuppression()))
         var ends = 0
         let quit = Self.dialog(model) { ends += 1 }
 
-        // Act
         try checked(0, of: quit.rows, "the alert's rows").fix?.performClick(nil)
         quit.buttons.last?.performClick(nil)
         quit.buttons.first?.performClick(nil)
 
-        // Assert
         #expect(ends == 1)
         #expect(model.state == .decided(.fix(.openLoginItems)))
     }

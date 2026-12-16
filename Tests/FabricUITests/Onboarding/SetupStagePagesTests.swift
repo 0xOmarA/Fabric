@@ -43,7 +43,6 @@ struct SetupStagePagesTests {
     /// browser step's Continue in Browser and Done) answering the stage, and Back at the foot during registration, Cancel
     /// on a sheet.
     @Test func everyStageIsASlackSignInStep() throws {
-        // Arrange
         let policies = try AuthFixtures.termsPolicies()
         let validation = ThreePidValidation(sid: "sid", clientSecret: "secret", submitURL: try EndpointURL("https://example.org/submit"))
         let pending = PhoneValidation(number: try PhoneNumber(country: "GB", number: "+44 7700 900123"), session: validation, sendAttempt: 1)
@@ -60,7 +59,6 @@ struct SetupStagePagesTests {
         var context = SetupContext(serverName: "example.org")
         context.region = PhoneRegion(code: "GB")
 
-        // Act
         let pages = steps.map { step in
             SetupStagePages.page(
                 UIAStageRequest(session: nil, step: step.0, previousAttempt: .none), accepted: [], busy: false, form: .registration(Self.server),
@@ -68,7 +66,6 @@ struct SetupStagePagesTests {
         }
         let sheet = SetupStagePages.page(Self.password, accepted: [], busy: false, form: .sheet(Self.server), problem: nil, context: context)
 
-        // Assert
         for (page, step) in zip(pages, steps) {
             #expect(page.header == .serverTile(Self.server), "\(step.1)")
             #expect(page.title == step.1)
@@ -84,17 +81,14 @@ struct SetupStagePagesTests {
     /// deactivation and a routine device change never look alike once the question that led there is hidden (C-174:
     /// every flow but Deactivate said "Enter your password to continue."); registration keeps its plain sentence.
     @Test func eachOperationsPasswordStageNamesItsAccountAndWhatItIsFor() {
-        // Arrange
         let flows = StageFlow.allCases.filter { $0 != .registration }
 
-        // Act
         let sentences = flows.map { AuthCopy.stage(Self.password, form: .sheet(Self.server), flow: $0) }
         let pages = flows.map { flow in
             SetupStagePages.page(Self.password, accepted: [], busy: false, form: .sheet(Self.server), problem: nil, context: SetupContext(serverName: "example.org"), flow: flow)
         }
         let registering = AuthCopy.stage(Self.password, form: .registration(Self.server), flow: .registration)
 
-        // Assert
         #expect(Set(sentences).count == flows.count, "\(sentences)")
         #expect(sentences.allSatisfy { $0.contains("noor") }, "\(sentences)")
         #expect(pages.allSatisfy { if case .accountDetails = $0.body { true } else { false } }, "\(pages.map(\.body))")
@@ -105,11 +99,9 @@ struct SetupStagePagesTests {
     /// password and shakes the field; too many tries, a deactivated, locked or suspended account and any other code each
     /// have their own sentence and leave the field still.
     @Test func aRefusedPasswordSaysTheServersReason() throws {
-        // Arrange
         let kinds: [MatrixErrorKind] = [.forbidden, .limitExceeded(retryAfter: .notGiven), .userDeactivated, .userLocked, .userSuspended, .unknown]
         let context = SetupContext(serverName: "example.org")
 
-        // Act
         let pages = kinds.map { kind in
             SetupStagePages.page(
                 UIAStageRequest(session: nil, step: .collectPassword(.user("noor")), previousAttempt: .rejected(kind)), accepted: [], busy: false,
@@ -119,7 +111,6 @@ struct SetupStagePagesTests {
             page.parts.compactMap { part -> String? in if case .notice(.refusal(let text)) = part { text } else { nil } }
         }
 
-        // Assert
         #expect(
             said == [
                 [SetupCopy.wrongPassword], [SetupCopy.tooManyPasswordTries], [SetupCopy.accountDeactivated], [SetupCopy.accountLocked],
@@ -133,10 +124,8 @@ struct SetupStagePagesTests {
     /// Identity); during registration the same stage is a step for the server; the check that a person is there, an
     /// unknown stage and the account page's reset each say theirs; once the page is open, Done finishes.
     @Test func aBrowserStepSaysWhatTheBrowserIsFor() throws {
-        // Arrange
         let fallback = try #require(URL(string: "https://example.org/fallback"))
 
-        // Act
         let reauthenticating = Self.browserBody(.fallback(.sso), .sheet(Self.server), at: fallback)
         let registering = Self.browserBody(.fallback(.sso), .registration(Self.server), at: fallback)
         let captcha = Self.browserBody(.fallback(.recaptcha), .registration(Self.server), at: fallback)
@@ -144,7 +133,6 @@ struct SetupStagePagesTests {
         let accountPage = Self.browserBody(.accountManagement, .sheet(Self.server), at: fallback)
         let open = Self.browserBody(.fallback(.sso), .sheet(Self.server), at: fallback, opened: true)
 
-        // Assert
         #expect(reauthenticating == SetupBody.plain("Confirm it's you in your browser."))
         #expect(registering == SetupBody.plain("Complete this step for example.org in your browser."))
         #expect(captcha == SetupBody.plain("Complete the check in your browser."))
@@ -167,7 +155,6 @@ struct SetupStagePagesTests {
     /// every line of it readable there (k02: the stage was a stock SwiftUI form over the window's aubergine field, its
     /// near-black text at 1.3:1).
     @Test func registrationStageIsDrawnOnThePageInReadableInk() async throws {
-        // Arrange
         let activity = Activity.tracked()
         let stages = UIAStageModel(time: ManualTimeSource().timeSource)
         let model = RegistrationModel(
@@ -179,7 +166,6 @@ struct SetupStagePagesTests {
         let answer = Self.ask(stages, Self.token, in: activity)
         await activity.quiescent()
 
-        // Act
         controller.view.layoutSubtreeIfNeeded()
         let page = controller.pageView
         let card = FabricColor.resolved(.cardBackground, in: .light)
@@ -194,7 +180,6 @@ struct SetupStagePagesTests {
         await activity.quiescent()
         window.close()
 
-        // Assert
         #expect(controller.view === page)
         #expect(shown.visible && shown.field && shown.title == SetupCopy.registrationTokenTitle, "\(shown)")
         #expect(fill.map { abs($0.red - card.red) < 0.01 && abs($0.green - card.green) < 0.01 && abs($0.blue - card.blue) < 0.01 } == true, "\(String(describing: fill))")
@@ -205,7 +190,6 @@ struct SetupStagePagesTests {
     /// The terms stage's Continue waits until every policy is ticked through its own checkbox, then answers the stage
     /// once; a policy's name opens it in the browser.
     @Test func termsContinueWaitsForEveryTick() async throws {
-        // Arrange
         let activity = Activity.tracked()
         let stages = UIAStageModel(time: ManualTimeSource().timeSource)
         var opened: [URL] = []
@@ -216,7 +200,6 @@ struct SetupStagePagesTests {
         await activity.quiescent()
         controller.view.layoutSubtreeIfNeeded()
 
-        // Act
         let before = controller.pageView.page.footer.trailing?.isEnabled
         controller.perform(.toggleAgreement(0))
         let one = controller.pageView.page.footer.trailing?.isEnabled
@@ -230,7 +213,6 @@ struct SetupStagePagesTests {
         await activity.quiescent()
         window.close()
 
-        // Assert
         #expect(before == false && one == false && both == true)
         #expect(early == nil)
         #expect(ticks == [true, true])
@@ -241,7 +223,6 @@ struct SetupStagePagesTests {
     /// Continue over an empty password refuses the field under it and sends nothing; once typed, the password answers
     /// the stage and leaves the field empty, and the sheet waits on the same page with its primary spinning.
     @Test func emptyFieldIsRefusedAndTypedAnswerIsSent() async throws {
-        // Arrange
         let activity = Activity.tracked()
         let stages = UIAStageModel(time: ManualTimeSource().timeSource)
         let controller = SetupStageController(model: stages, server: "example.org", options: .fixed(.standard), region: nil) { _ in }
@@ -250,7 +231,6 @@ struct SetupStagePagesTests {
         await activity.quiescent()
         controller.view.layoutSubtreeIfNeeded()
 
-        // Act
         controller.perform(.submitStage)
         let refused = controller.pageView.page
         let unanswered = answer.value
@@ -262,7 +242,6 @@ struct SetupStagePagesTests {
         let waiting = controller.pageView.page
         window.close()
 
-        // Assert
         #expect(refused.notice == .refusal(SetupCopy.enterPassword) && refused.refusedField == .password, "\(Self.kinds(refused))")
         #expect(unanswered == nil)
         #expect(edited.notice == nil)
@@ -276,7 +255,6 @@ struct SetupStagePagesTests {
     /// next layout pass) answers that stage as the one shown: an empty number is refused on the page drawn next, and an
     /// address sent on the next stage, asked the same way, waits on the address's busy page, never on the number's.
     @Test func continueBeforeTheStagesPageWasWorkedOutKeepsItsRefusalAndItsBusyPage() async throws {
-        // Arrange
         let activity = Activity.tracked()
         let stages = UIAStageModel(time: ManualTimeSource().timeSource)
         let driver = SetupStageDriver(model: stages, form: .sheet(Self.server), region: PhoneRegion(code: "GB")) { _ in }
@@ -284,7 +262,6 @@ struct SetupStagePagesTests {
         let phone = Self.ask(stages, UIAStageRequest(session: nil, step: .collectPhoneNumber, previousAttempt: .none), in: activity)
         await activity.quiescent()
 
-        // Act
         driver.perform(.submitStage)
         let refused = driver.page(for: stages.state)
         let email = Self.ask(stages, UIAStageRequest(session: nil, step: .collectEmailAddress, previousAttempt: .none), in: activity)
@@ -294,7 +271,6 @@ struct SetupStagePagesTests {
         let sending = driver.page(for: stages.state)
         await activity.quiescent()
 
-        // Assert
         #expect(before?.title == SetupCopy.confirmItsYouTitle)
         #expect(refused?.title == SetupCopy.addPhoneTitle && refused?.notice == .refusal(SetupCopy.enterPhone))
         #expect(phone.value == .cancel)
@@ -306,7 +282,6 @@ struct SetupStagePagesTests {
     /// as an edit and answers the stage, as a typed one does; AppKit's own secure field kept such a value from its
     /// delegate, so the page refused the stage with "Enter your password".
     @Test func passwordSetThroughAccessibilityAnswersTheStage() async throws {
-        // Arrange
         let activity = Activity.tracked()
         let stages = UIAStageModel(time: ManualTimeSource().timeSource)
         let controller = SetupStageController(model: stages, server: "example.org", options: .fixed(.standard), region: nil) { _ in }
@@ -316,14 +291,12 @@ struct SetupStagePagesTests {
         controller.view.layoutSubtreeIfNeeded()
         let field = try #require(controller.pageView.field(.password))
 
-        // Act
         field.setAccessibilityValue("correct horse")
         controller.perform(.submitStage)
         await activity.quiescent()
         let page = controller.pageView.page
         window.close()
 
-        // Assert
         #expect(field is NSSecureTextField)
         #expect(page.refusedField == nil, "\(Self.kinds(page))")
         #expect(answer.value == .password(Passphrase("correct horse")))
@@ -333,7 +306,6 @@ struct SetupStagePagesTests {
     /// server tile, the compact sheets' 420 pt width, the title in the sheets' 22 pt at the leading edge, and Cancel and a
     /// 28 pt Continue on one row ending at the sheet's trailing inset, Continue last; registration keeps the sign-in page.
     @Test func aStageInASettingsSheetIsDrawnAsASettingsSheet() async throws {
-        // Arrange
         let activity = Activity.tracked()
         let stages = UIAStageModel(time: ManualTimeSource().timeSource)
         let controller = SetupStageController(model: stages, server: "example.org", options: .fixed(.standard), region: nil) { _ in }
@@ -344,7 +316,6 @@ struct SetupStagePagesTests {
         let registration = SetupStagePages.page(
             Self.password, accepted: [], busy: false, form: .registration(Self.server), problem: nil, context: SetupContext(serverName: "example.org"))
 
-        // Act
         let page = controller.pageView.page
         let width = controller.preferredContentSize.width
         let title = Self.labels(in: controller.pageView).first { $0.stringValue == SetupCopy.confirmPasswordTitle }
@@ -356,7 +327,6 @@ struct SetupStagePagesTests {
         let pageWidth = controller.pageView.bounds.width
         window.close()
 
-        // Assert
         #expect(page.layout == .sheet && page.header == .none)
         #expect(registration.layout == .centred && registration.header == .serverTile(Self.server))
         #expect(width == 420)
@@ -375,7 +345,6 @@ struct SetupStagePagesTests {
     /// no display shows the window) reaches the page as an edit and answers the stage; AppKit's own field reported such
     /// a value only while it was being edited.
     @Test func tokenSetThroughAccessibilityOnAFieldNotBeingEditedAnswersTheStage() async throws {
-        // Arrange
         let activity = Activity.tracked()
         let stages = UIAStageModel(time: ManualTimeSource().timeSource)
         let controller = SetupStageController(model: stages, server: "example.org", options: .fixed(.standard), region: nil) { _ in }
@@ -386,7 +355,6 @@ struct SetupStagePagesTests {
         let field = try #require(controller.pageView.field(.registrationToken))
         window.makeFirstResponder(nil)
 
-        // Act
         let edited = field.currentEditor() == nil
         field.setAccessibilityValue("token-123")
         controller.perform(.submitStage)
@@ -394,7 +362,6 @@ struct SetupStagePagesTests {
         let page = controller.pageView.page
         window.close()
 
-        // Assert
         #expect(edited)
         #expect(page.refusedField == nil, "\(Self.kinds(page))")
         #expect(answer.value == .registrationToken("token-123"))
@@ -403,7 +370,6 @@ struct SetupStagePagesTests {
     /// The phone stage sends the number with the region the pop-up shows, and an empty number is refused without a
     /// text being asked for.
     @Test func phoneNumberGoesWithTheChosenRegion() async throws {
-        // Arrange
         let activity = Activity.tracked()
         let stages = UIAStageModel(time: ManualTimeSource().timeSource)
         let controller = SetupStageController(model: stages, server: "example.org", options: .fixed(.standard), region: PhoneRegion(code: "US")) { _ in }
@@ -411,7 +377,6 @@ struct SetupStagePagesTests {
         let answer = Self.ask(stages, UIAStageRequest(session: nil, step: .collectPhoneNumber, previousAttempt: .none), in: activity)
         await activity.quiescent()
 
-        // Act
         controller.perform(.submitStage)
         let empty = controller.pageView.page.notice
         controller.perform(.chooseRegion(try #require(PhoneRegion(code: "GB"))))
@@ -420,7 +385,6 @@ struct SetupStagePagesTests {
         await activity.quiescent()
         window.close()
 
-        // Assert
         #expect(empty == .refusal(SetupCopy.enterPhone))
         #expect(answer.value == .phoneNumber(try PhoneNumber(country: "GB", number: "07700 900123")))
     }
@@ -429,14 +393,12 @@ struct SetupStagePagesTests {
     /// divider and the password with Sign In under it and Cancel at the foot; Sign In over an empty password refuses it
     /// and sends nothing, a typed one runs with the primary spinning, and a wrong password is refused under its field.
     @Test func reauthenticationIsASignInPage() async throws {
-        // Arrange
         let backend = ScriptedReauthBackend { () async throws(ReauthFailure) -> ReauthOutcome in throw .signIn(.wrongCredentials) }
         let options = SignInOptions(try AuthFixtures.oauthProfile(createsAccounts: false, deviceGrant: false, legacy: [LoginFlow(type: .password)]))
         let model = ReauthenticationModel(backend: backend, options: options)
         let controller = SetupReauthenticationController(model: model, options: .fixed(.standard), account: "@noor:example.org") {}
         let window = SetupFlowHarness.window(showing: controller.view)
 
-        // Act
         let first = controller.pageView.page
         controller.perform(.signInWithPassword)
         let empty = controller.pageView.page
@@ -449,7 +411,6 @@ struct SetupStagePagesTests {
         let refused = controller.pageView.page
         window.close()
 
-        // Assert
         #expect(first.header == .serverTile(Self.server) && first.title == AuthCopy.reauthTitle)
         #expect(Self.kinds(first) == ["method:\(SetupCopy.continueWith("example.org"))", "or", "field:password"], "\(Self.kinds(first))")
         #expect(first.footer.trailing?.title == SetupCopy.signIn && first.footer.leading?.action == .cancel)
@@ -470,7 +431,6 @@ struct SetupStagePagesTests {
     /// controller from wherever the focus is) presses it, and while an attempt runs it stops the attempt and leaves the
     /// sheet up.
     @Test func reauthenticationCancelClosesTheSheetOrStopsTheAttempt() async throws {
-        // Arrange
         let backend = ScriptedReauthBackend { () async throws(ReauthFailure) -> ReauthOutcome in throw .signIn(.wrongCredentials) }
         let model = ReauthenticationModel(backend: backend, options: SignInOptions(AuthFixtures.legacyProfile([LoginFlow(type: .password)])))
         var closes = 0
@@ -479,7 +439,6 @@ struct SetupStagePagesTests {
         let none = SignInOptions(AuthFixtures.legacyProfile([]))
         let bare = SetupReauthPages.page(.choosing(nil), options: none, server: Self.server, context: SetupContext(serverName: "example.org"), attempt: nil, closes: true, account: "@noor:example.org")
 
-        // Act
         controller.pageView.onEdit(.password, "correct horse")
         controller.perform(.signInWithPassword)
         controller.perform(.cancel)
@@ -489,7 +448,6 @@ struct SetupStagePagesTests {
         await model.settled()
         window.close()
 
-        // Assert
         #expect(bare.footer.leading?.action == .cancel && bare.footer.leading?.isEnabled == true, "\(Self.kinds(bare))")
         #expect(stopped.state == .choosing(nil) && stopped.closes == 0, "\(stopped)")
         #expect(closes == 2)
@@ -498,7 +456,6 @@ struct SetupStagePagesTests {
     /// Escape on the stage sheet (`cancelOperation:`, which reaches the controller from wherever the focus is) presses its
     /// Cancel, which ends the exchange.
     @Test func escapeOnTheStageSheetPressesCancel() async throws {
-        // Arrange
         let activity = Activity.tracked()
         let stages = UIAStageModel(time: ManualTimeSource().timeSource)
         let controller = SetupStageController(model: stages, server: "example.org", options: .fixed(.standard), region: nil) { _ in }
@@ -506,7 +463,6 @@ struct SetupStagePagesTests {
         let answer = Self.ask(stages, Self.password, in: activity)
         await activity.quiescent()
 
-        // Act
         Self.pressEscape(on: controller)
         await activity.quiescent()
         let answered = answer.value
@@ -514,7 +470,6 @@ struct SetupStagePagesTests {
         await activity.quiescent()
         window.close()
 
-        // Assert
         #expect(answered == .cancel)
     }
 
@@ -522,7 +477,6 @@ struct SetupStagePagesTests {
     /// the status line under the field gives up its own spinner; a page busy with a browser method holds its primary
     /// aubergine and spins in the status line; no busy page draws AppKit's spoked wheel (j04).
     @Test func busyPagesKeepSlacksPrimaryAndItsSpinner() throws {
-        // Arrange
         let options = SignInOptions(try AuthFixtures.oauthProfile(createsAccounts: true, deviceGrant: true, legacy: [LoginFlow(type: .password)]))
         var typed = SetupPagesTests.named
         typed.values = [.account: "noor", .password: "correct horse"]
@@ -534,7 +488,6 @@ struct SetupStagePagesTests {
         ]
         let aubergine = FabricColor.resolved(.signInPrimary, in: .light)
 
-        // Act
         let drawn = pages.map { name, page -> (String, SetupPrimaryButton.Activity?, SRGBValue?, Int, Int) in
             let view = SetupPageView(page: page, appIcon: nil, options: .fixed(.standard))
             view.appearance = NSAppearance(named: .aqua)
@@ -545,7 +498,6 @@ struct SetupStagePagesTests {
             return (name, primary?.activity, fill, all.filter { $0 is SetupSpinner }.count, all.filter { $0 is NSProgressIndicator }.count)
         }
 
-        // Assert
         let byName = Dictionary(uniqueKeysWithValues: drawn.map { ($0.0, $0) })
         #expect(byName["signing in"]?.1 == .running && byName["looking up"]?.1 == .running && byName["browser"]?.1 == .held)
         for (name, activity, fill, _, _) in drawn where activity != nil {
@@ -560,7 +512,6 @@ struct SetupStagePagesTests {
     /// sentence case as Slack's are ("Sign in to your workspace", "What's your name?"): no word after the first starts
     /// with a capital unless it is a name (Matrix, Mac, a server), and so is Forgot password? (j03).
     @Test func pageTitlesAreSentenceCase() throws {
-        // Arrange
         let titles = [
             SetupCopy.signInTitle, SetupCopy.signInTo("example.org"), SetupCopy.createAccountTitle, SetupCopy.resetTitle, SetupCopy.checkEmail,
             SetupCopy.newPasswordTitle, SetupCopy.enterTheCode, SetupCopy.guestTitle, SetupCopy.signInCodeTitle, SetupCopy.deviceGrantTitle,
@@ -570,14 +521,12 @@ struct SetupStagePagesTests {
         ]
         let names: Set<String> = ["Matrix", "Mac", "example.org"]
 
-        // Act
         let capitalised = titles.filter { title in
             title.split(separator: " ").dropFirst().contains { word in
                 !names.contains(String(word)) && word.first?.isUppercase == true
             }
         }
 
-        // Assert
         #expect(capitalised.isEmpty, "\(capitalised)")
     }
 }

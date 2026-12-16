@@ -11,26 +11,21 @@ struct RightCardHangTests {
     /// The docked card takes Slack's split share above the breakpoint and half of what the sidebar leaves at or below it,
     /// less the gap before it.
     @Test func dockedCardWidthFollowsSlacksSplitView() {
-        // Act
         let widths = [1564, 1302, 1202, 1200, 1125, 1100].map { MainSplitViewController.dockedCardWidth(forWindowWidth: CGFloat($0)) }
 
-        // Assert
         #expect(widths == [443, 364, 334, 424, 395, 386])
     }
 
     /// The content starts after the leading inset and under the top one, runs on under the trailing rim, and mirrors
     /// right to left; an unflipped card keeps the content's foot at its own.
     @Test func contentInsetFramesTheContentInTheCard() {
-        // Arrange
         let bounds = CGRect(x: 0, y: 0, width: 400, height: 600)
         let inset = CardContentInset(leading: 1, top: 87, underTrailingRim: 2)
 
-        // Act
         let flipped = inset.frame(in: bounds, rightToLeft: false, flipped: true)
         let unflipped = inset.frame(in: bounds, rightToLeft: false, flipped: false)
         let mirrored = inset.frame(in: bounds, rightToLeft: true, flipped: true)
 
-        // Assert
         #expect(flipped == CGRect(x: 1, y: 87, width: 401, height: 513))
         #expect(unflipped == CGRect(x: 1, y: 0, width: 401, height: 513))
         #expect(mirrored == CGRect(x: -2, y: 87, width: 401, height: 513))
@@ -39,7 +34,6 @@ struct RightCardHangTests {
     /// A lent header moves to the host and the card stops framing it, though it keeps the header's height; taken back,
     /// it is in the card again under the pane.
     @Test func conversationCardLendsItsHeaderAndTakesItBack() {
-        // Arrange
         let card = ConversationCardController(pane: NSViewController.empty())
         card.view.frame = CGRect(x: 0, y: 0, width: 600, height: 500)
         let header = NSViewController.empty()
@@ -49,7 +43,6 @@ struct RightCardHangTests {
         var changes = 0
         card.headerShownChanged = { changes += 1 }
 
-        // Act
         card.lendHeader(to: host)
         header.view.frame = CGRect(x: 0, y: 0, width: 1000, height: 87)
         card.view.layoutSubtreeIfNeeded()
@@ -58,7 +51,6 @@ struct RightCardHangTests {
         card.view.layoutSubtreeIfNeeded()
         card.showsHeader = false
 
-        // Assert
         #expect(lent.inHost)
         #expect(lent.width == 1000)
         #expect(lent.paneTop == ConversationHeaderView.height)

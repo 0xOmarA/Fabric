@@ -20,7 +20,6 @@ struct TimelineJumpServerTests {
     @Test(arguments: [HomeserverKind.tuwunel, .synapse])
     func linkToAMessageOfARoomNeverLoadedLandsOnIt(_ homeserver: HomeserverKind) async throws {
         try await NetFixture.with(homeserver: homeserver) { net in
-            // Arrange
             let parts = try await HistoryParts.make(net: net)
             let room = try await net.createRoom(name: "vault")
             var sent: [String] = []
@@ -30,10 +29,8 @@ struct TimelineJumpServerTests {
             try await parts.syncer.sync(limit: 20)
             let target = sent[39]
 
-            // Act
             let landed = await LinkFollow.run(parts: parts, account: net.account, me: net.alice.userID, room: room, target: try EventId(target))
 
-            // Assert
             #expect(landed.statusWhileFetching != .failed)
             #expect(landed.offset.map { $0 >= 0 && $0 < landed.height } == true)
             #expect(landed.offsetAfterFilling == landed.offset)

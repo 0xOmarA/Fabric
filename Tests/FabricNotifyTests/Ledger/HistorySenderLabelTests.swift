@@ -24,17 +24,14 @@ struct HistorySenderLabelTests {
     /// Bob's member event came with an older page only: his message's notification reads "Bob Builder", not his Matrix
     /// ID.
     @Test func aSenderKnownOnlyFromHistoryIsNamed() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.alice])
         try await fixture.seeMember(Self.room, of: Self.bob, content: #"{"membership":"join","displayname":"Bob Builder"}"#)
 
-        // Act
         try await fixture.sync(Self.room, [.text("$m", from: Self.bob, "hi", mentions: [LedgerFixture.me])], origin: LedgerOrigins.live())
         let shown = try await fixture.presented()
         await fixture.release()
 
-        // Assert
         guard case .message(_, let sender, _)? = shown.first?.request?.text else {
             Issue.record("expected a message text")
             return
@@ -46,18 +43,15 @@ struct HistorySenderLabelTests {
     /// "Alice": Mallory's notification names her alone, drawn without the invisible character (`PersonName`, lead
     /// 2026-11-23: only the conversation's sender lines and member list show the user ID).
     @Test func aLookAlikeOfAMembersNameIsShownAlone() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.alice])
         try await fixture.nameMember(Self.room, Self.alice, "Alice")
         try await fixture.seeMember(Self.room, of: Self.mallory, content: #"{"membership":"join","displayname":"Alice​"}"#)
 
-        // Act
         try await fixture.sync(Self.room, [.text("$m", from: Self.mallory, "hi", mentions: [LedgerFixture.me])], origin: LedgerOrigins.live())
         let shown = try await fixture.presented()
         await fixture.release()
 
-        // Assert
         guard case .message(_, let sender, _)? = shown.first?.request?.text else {
             Issue.record("expected a message text")
             return

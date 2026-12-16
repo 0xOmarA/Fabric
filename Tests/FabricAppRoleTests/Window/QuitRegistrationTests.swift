@@ -18,7 +18,6 @@ struct QuitRegistrationTests {
     /// the call stays with launchd, and nothing else is asked of launchd after the quit.
     @Test(arguments: HeldCall.allCases)
     func quitDoesNotWaitOnALaunchdCallInFlight(_ held: HeldCall) async throws {
-        // Arrange
         let launchd = HeldRegistration(status: held.status)
         let own = RegistrationStamp(build: BuildStamp(bytes: [1, 2, 1]), path: BundlePath(stored: "/Applications/Fabric.app"))
         let open = try await OpenWindow.launch(rooms: 1, registration: .reconcile(launchd, own: own)) { scene, _ in
@@ -26,7 +25,6 @@ struct QuitRegistrationTests {
         }
         await open.scene.settle { launchd.held == 1 }
 
-        // Act
         let progress = await open.composition.quit()
         await open.scene.settle { open.composition.phase == .ended }
         let phase = open.composition.phase
@@ -34,7 +32,6 @@ struct QuitRegistrationTests {
         launchd.release()
         await open.close()
 
-        // Assert
         #expect(progress == .stopping)
         #expect(phase == .ended)
         #expect(calls == [held.call])

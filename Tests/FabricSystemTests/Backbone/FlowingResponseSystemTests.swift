@@ -25,7 +25,6 @@ struct FlowingResponseSystemTests {
     /// and health shows progress (catching up) and never a stall.
     @Test func flowingBodyOnTheServerClockIsNeverCut() async throws {
         try await HostRig.with(named: "flowing") { rig in
-            // Arrange
             IdleServer.answer(rig.server)
             let user = try rig.model.registerUser("flowing")
             let creatorAccount = try rig.model.registerUser("creator")
@@ -41,7 +40,6 @@ struct FlowingResponseSystemTests {
             let agent = try await rig.launch(.agent)
             let device = try rig.model.addDevice(for: user)
 
-            // Act
             let account = try await FlowingState.provision(device, through: agent)
             _ = try await agent.waitForOwning(account)
             try await rig.time.advance(by: .seconds(700))
@@ -50,7 +48,6 @@ struct FlowingResponseSystemTests {
             let lifecycle = try await agent.probe("position", account: account).decode(String.self, at: "lifecycle")
             let health = agent.healthReports
 
-            // Assert
             #expect(bodies.count == 1)
             #expect(bodies.first?.flow == .completed)
             #expect(bodies.first?.delivered == bodies.first?.size)

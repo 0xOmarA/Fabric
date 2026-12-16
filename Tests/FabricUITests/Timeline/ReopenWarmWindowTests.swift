@@ -16,7 +16,6 @@ struct ReopenWarmWindowTests {
     /// again with the same warm windows: the list shows the warm rows at once and every later update keeps every
     /// message it showed; the set of rows never shrinks to the folded line alone.
     @Test func reopeningAFoldedStretchKeepsItsRows() async throws {
-        // Arrange
         let store = try await FoldedNewestStretchTests.store(messages: 150, joins: 450)
         let other = try RoomId("!other:example.org")
         try await store.join(other, name: "Other", members: [ListsStore.alice])
@@ -31,13 +30,11 @@ struct ReopenWarmWindowTests {
         window.timeline.show(away, history: window.pagination)
         _ = await window.settle(away)
 
-        // Act
         let again = window.model(of: FoldedNewestStretchTests.room, warm: warm)
         window.timeline.show(again, history: window.pagination)
         let run = await window.settle(again)
         let messagesPerUpdate = run.updates.map { update in update.rows.filter { if case .item(.event(let event)) = $0 { event.rawValue.hasPrefix("$m") } else { false } }.count }
 
-        // Assert
         #expect(shown > 0)
         #expect(run.problems.isEmpty, "\(run.problems)")
         #expect(messagesPerUpdate.allSatisfy { $0 >= shown }, "messages shown per update after reopening: \(messagesPerUpdate), \(shown) before")

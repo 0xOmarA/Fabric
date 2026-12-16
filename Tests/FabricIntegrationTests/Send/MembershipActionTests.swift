@@ -25,7 +25,6 @@ struct MembershipActionTests {
     @Test
     func leavingBehavesAgainstTuwunel() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let bob = try await fixture.peer("bob")
             let room = try await fixture.createRoom(name: "Leaving", encrypted: false, invite: [bob.account.userID])
             let kept = try await fixture.createRoom(name: "Kept", encrypted: false, invite: [bob.account.userID])
@@ -38,7 +37,6 @@ struct MembershipActionTests {
             let lane = Lane.serial(.room(room))
             try await fixture.net.proxy.resetCounters()
 
-            // Act
             let outcomes = try await owner.running(sync: .off) { _ in
                 let early = try await owner.submit(MembershipCommand(room: kept, action: .forget), lane: .serial(.room(kept)))
                 let refused = try await owner.settled(early, "the forget of a joined room settles")
@@ -59,7 +57,6 @@ struct MembershipActionTests {
             let listedAfterForget = try await fixture.leftRoomsInSync()
             let requests = try await fixture.net.proxy.log().filter { $0.method == "POST" && ($0.path.hasSuffix("/leave") || $0.path.hasSuffix("/forget")) }
 
-            // Assert
             #expect(outcomes.refused == .failed)
             #expect(outcomes.scheduledWhileJoined.isEmpty)
             #expect(outcomes.left == .gone)
@@ -83,7 +80,6 @@ struct MembershipActionTests {
     @Test
     func banThenUnbanBehavesAgainstTuwunel() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let bob = try await fixture.peer("bob")
             let room = try await fixture.createRoom(name: "Banning", encrypted: false, invite: [bob.account.userID])
             try await bob.join(room)
@@ -94,7 +90,6 @@ struct MembershipActionTests {
             let lane = Lane.serial(.room(room))
             try await fixture.net.proxy.resetCounters()
 
-            // Act
             let outcomes = try await owner.running(sync: .off) { run in
                 let ban = try await owner.submit(MembershipCommand(room: room, action: .ban(bob.account.userID), reason: .stated("spam")), lane: lane)
                 try await owner.untilAnswered(ban, "the ban is answered")
@@ -116,7 +111,6 @@ struct MembershipActionTests {
             let serverAfterUnban = try await fixture.membership(of: bob.account.userID, in: room, as: fixture.net.alice)
             let log = try await fixture.net.proxy.log()
 
-            // Assert
             #expect(outcomes.banned == .gone)
             #expect(log.filter { $0.method == "POST" && $0.path.hasSuffix("/ban") }.map(\.status) == [200])
             #expect(outcomes.storedAfterBan == Membership.ban.rawValue)
@@ -136,7 +130,6 @@ struct MembershipActionTests {
     @Test
     func knockOnAKnockRoomIsAppliedAndConfirmed() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let bob = try await fixture.peer("bob")
             let room = try await fixture.knockRoom(by: bob.account)
             await bob.stop()
@@ -145,7 +138,6 @@ struct MembershipActionTests {
             try await owner.settle(prefix: "e2ee.uploadKeys")
             try await fixture.net.proxy.resetCounters()
 
-            // Act
             let outcome = try await owner.running(sync: .off) { _ in
                 let knock = try await owner.submit(MembershipCommand(room: room, action: .knock(via: []), reason: .stated("let me in")), lane: .serial(.room(room)))
                 return try await owner.settled(knock, "the knock settles")
@@ -155,7 +147,6 @@ struct MembershipActionTests {
             let server = try await fixture.membership(of: fixture.alice, in: room, as: bob.account)
             let log = try await fixture.net.proxy.log()
 
-            // Assert
             #expect(outcome == .gone)
             #expect(own == OwnMembership.knocked.rawValue)
             #expect(server == "knock")
@@ -169,7 +160,6 @@ struct MembershipActionTests {
     @Test
     func knockRefusedWithForbiddenFailsAndRecordsNothing() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let bob = try await fixture.peer("bob")
             let room = try await fixture.knockRoom(by: bob.account)
             await bob.stop()
@@ -181,7 +171,6 @@ struct MembershipActionTests {
                 .replace(ReplacementResponse(status: 403, body: .json(["errcode": "M_FORBIDDEN", "error": "injected"])), forward: .never))
             try await fixture.net.proxy.resetCounters()
 
-            // Act
             let outcome = try await owner.running(sync: .off) { _ in
                 let knock = try await owner.submit(MembershipCommand(room: room, action: .knock(via: [])), lane: .serial(.room(room)))
                 return try await owner.settled(knock, "the knock settles")
@@ -191,7 +180,6 @@ struct MembershipActionTests {
             let server = try await fixture.membership(of: fixture.alice, in: room, as: bob.account)
             let knocks = try await fixture.net.proxy.log().filter { $0.method == "POST" && $0.path.contains("/knock/") }
 
-            // Assert
             #expect(outcome == .failed)
             #expect(own != OwnMembership.knocked.rawValue)
             #expect(server == nil)

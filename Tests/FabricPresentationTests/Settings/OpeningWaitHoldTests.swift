@@ -32,24 +32,19 @@ struct OpeningWaitHoldTests {
 
     /// A wait of 0.3 s draws nothing at any instant.
     @Test func aWaitOfLessThanASecondDrawsNothing() {
-        // Arrange
         let wait = Duration.milliseconds(300)
 
-        // Act
         let drawn = Self.drawn(forAWaitOf: wait)
         let shownAt = drawn.filter { $0.shown }.map { $0.at }
 
-        // Assert
         #expect(shownAt.isEmpty, "\(shownAt)")
     }
 
     /// A wait of 1.5 s draws the line from 1.0 s, not before, and keeps it until at least 2.0 s; it is gone again by
     /// 3 s.
     @Test func aWaitOfOneAndAHalfSecondsShowsFromOneSecondUntilAtLeastTwo() {
-        // Arrange
         let wait = Duration.milliseconds(1_500)
 
-        // Act
         let drawn = Self.drawn(forAWaitOf: wait)
         let shownAt = drawn.filter { $0.shown }.map { $0.at }
         let settle = OpeningWaitHold.openingSettle
@@ -57,7 +52,6 @@ struct OpeningWaitHoldTests {
         let throughTwo = drawn.filter { $0.at >= .seconds(1) && $0.at <= .seconds(2) }.allSatisfy { $0.shown }
         let outside = drawn.filter { $0.at < .seconds(1) || $0.at >= .seconds(3) }.allSatisfy { !$0.shown }
 
-        // Assert
         #expect(settle == .seconds(1))
         #expect(minimumShown == .seconds(1))
         #expect(shownAt.first == .seconds(1))

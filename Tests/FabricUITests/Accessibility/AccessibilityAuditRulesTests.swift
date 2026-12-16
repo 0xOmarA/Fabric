@@ -183,15 +183,12 @@ struct AccessibilityAuditRulesTests {
     /// Each rule reports its planted defect and nothing in the fixed form.
     @Test(arguments: PlantedRule.allCases)
     func eachRuleFlagsItsDefectAndPassesTheFix(_ rule: PlantedRule) {
-        // Arrange
         let planted = Self.window(holding: Self.views(for: rule, fixed: false))
         let fixed = Self.window(holding: Self.views(for: rule, fixed: true))
 
-        // Act
         let flagged = AccessibilityAudit.audit(planted.contentView).findings
         let clean = AccessibilityAudit.audit(fixed.contentView).findings
 
-        // Assert
         #expect(flagged.contains { Self.isPlanted($0, by: rule) }, "\(flagged)")
         #expect(clean.isEmpty, "\(clean)")
     }
@@ -199,15 +196,12 @@ struct AccessibilityAuditRulesTests {
     /// The loose choice rows trip both rules of an image-only radio: no tooltip that starts with its label, and no named
     /// group; in a `FormChoiceList` each radio reads inside the group named after the question.
     @Test func choiceRowsReadInsideTheirQuestionsGroup() {
-        // Arrange
         let loose = Self.window(holding: Self.views(for: .looseChoiceRows, fixed: false))
         let grouped = Self.window(holding: Self.views(for: .looseChoiceRows, fixed: true))
 
-        // Act
         let flagged = AccessibilityAudit.audit(loose.contentView)
         let clean = AccessibilityAudit.audit(grouped.contentView)
 
-        // Assert
         #expect(flagged.findings.contains { if case .tooltipDoesNotStartWithLabel = $0 { true } else { false } }, "\(flagged.findings)")
         #expect(clean.elements.filter { $0.role == .radioButton }.map(\.group) == ["Who can join", "Who can join"])
     }
@@ -216,7 +210,6 @@ struct AccessibilityAuditRulesTests {
     /// button named after a conversation called "⇧ club", and a title with a glyph inside it are no finding, while a
     /// control whose label ends in its key still is.
     @Test func keysInContentAreNoFinding() {
-        // Arrange
         let row = NSView()
         row.setAccessibilityElement(true)
         row.setAccessibilityRole(.row)
@@ -232,12 +225,10 @@ struct AccessibilityAuditRulesTests {
         bold.setVoiceOverLabel("Bold ⌘B")
         let window = Self.window(holding: [row, message, club, tips, bold])
 
-        // Act
         let keys = AccessibilityAudit.audit(window.contentView).findings.compactMap { finding -> String? in
             if case .keyInLabel(_, let label) = finding { label } else { nil }
         }
 
-        // Assert
         #expect(keys == ["Bold ⌘B"])
     }
 
@@ -245,14 +236,12 @@ struct AccessibilityAuditRulesTests {
     /// control leaves the symbol's own words; a control hidden through `hideFromVoiceOver` leaves the tree with its
     /// cell, where one set not to be an element stays in it.
     @Test func helpersReachTheCellVoiceOverReads() {
-        // Arrange
         let named = Self.symbolButton()
         let plain = Self.symbolButton()
         let hidden = NSTextField(labelWithString: "Home")
         let flagged = NSTextField(labelWithString: "DMs")
         let window = Self.window(holding: [named, plain, hidden, flagged])
 
-        // Act
         named.setVoiceOverLabel("Call Options")
         plain.setAccessibilityLabel("Call Options")
         hidden.hideFromVoiceOver()
@@ -261,7 +250,6 @@ struct AccessibilityAuditRulesTests {
         let buttons = report.elements.filter { $0.role == .button }.map(\.label)
         let texts = (window.contentView?.accessibilityChildren() ?? []).compactMap { ($0 as? NSTextFieldCell)?.stringValue }
 
-        // Assert
         #expect(buttons.count == 2)
         #expect(buttons.first == "Call Options")
         #expect(AccessibilityAudit.symbolWords.contains(buttons.last ?? ""), "\(buttons)")
@@ -271,16 +259,13 @@ struct AccessibilityAuditRulesTests {
     /// A `VoiceOverGroup` takes its members' cells out of the host's children and holds them in its place, named and
     /// with its role, each member naming the group as its parent.
     @Test func groupHoldsItsMembersInTheirPlace() {
-        // Arrange
         let host = RadioHost(fixed: true)
         _ = Self.window(holding: [host])
 
-        // Act
         let children = host.accessibilityChildren() ?? []
         let group = children.compactMap { $0 as? VoiceOverGroup }.first
         let members = group?.accessibilityChildren() ?? []
 
-        // Assert
         #expect(children.count == 2, "\(children)")
         #expect(children.first is VoiceOverGroup)
         #expect(group?.accessibilityRole() == .tabGroup)

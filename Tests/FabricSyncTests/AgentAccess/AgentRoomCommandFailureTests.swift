@@ -33,7 +33,6 @@ struct AgentRoomCommandFailureTests {
     /// waits behind it, unsent.
     @Test(arguments: [FailingOrigin.agent, .user])
     func refusedStateChangeLeavesTheLaneOnlyForTheAgent(origin: FailingOrigin) async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         let agent = try await AgentSide.open(harness)
         try await harness.join(Self.room)
@@ -52,14 +51,12 @@ struct AgentRoomCommandFailureTests {
         _ = try await harness.settle(IntentID(id))
         let message = try SendHarness.text("after the topic")
 
-        // Act
         try await harness.submit(message)
         try await harness.settle()
         let row = try await harness.intent(IntentID(id))
         let status = try await agent.status(of: id, SetStateCommand.kind)
         let sent = harness.server.requests.contains { $0.hasPrefix("PUT ") && $0.contains("/send/m.room.message/\(message.transaction.rawValue)") }
 
-        // Assert
         switch origin {
         case .agent:
             #expect(row == .noRow)
@@ -77,19 +74,16 @@ struct AgentRoomCommandFailureTests {
 
     /// The agent's join of a room it is banned from, refused with 403, leaves the room's lane and reads `not_permitted`.
     @Test func agentsRefusedJoinLeavesTheLaneAndReadsNotPermitted() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         let agent = try await AgentSide.open(harness)
         harness.server.script("POST /_matrix/client/v3/join/\(Self.invited.rawValue)", first: [.refused(.forbidden, status: 403)])
         let id = try await agent.submit(MembershipCommand(room: Self.invited, action: .join(via: [])), lane: .serial(.room(Self.invited)), through: harness)
 
-        // Act
         _ = try await harness.importer.importPending()
         _ = try await harness.settle(IntentID(id))
         let row = try await harness.intent(IntentID(id))
         let status = try await agent.status(of: id, MembershipCommand.kind)
 
-        // Assert
         #expect(row == .noRow)
         #expect(status == .found(.failed(.registered(MembershipCommand.failureReasons[0]))))
     }
@@ -98,7 +92,6 @@ struct AgentRoomCommandFailureTests {
     /// still states the invitation (so the refusal stands), dismisses the invitation (the room list's query reads it
     /// dismissed under its digest), leaves the lane and reads `invitation_gone`.
     @Test func agentsDeclineAnsweredNotFoundDismissesTheInvitation() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         let agent = try await AgentSide.open(harness)
         try await harness.invite(Self.invited, stripped: [Self.ownInvite])
@@ -109,14 +102,12 @@ struct AgentRoomCommandFailureTests {
         let id = try await agent.submit(
             MembershipCommand(room: Self.invited, action: .leave, answersInvitation: true), lane: .serial(.room(Self.invited)), through: harness)
 
-        // Act
         _ = try await harness.importer.importPending()
         _ = try await harness.settle(IntentID(id))
         let after = try await harness.read { snapshot throws(StoreFailure) in try InviteDismissals.isDismissed(Self.invited, in: snapshot) }
         let row = try await harness.intent(IntentID(id))
         let status = try await agent.status(of: id, MembershipCommand.kind)
 
-        // Assert
         #expect(!before)
         #expect(after)
         #expect(row == .noRow)
@@ -127,7 +118,6 @@ struct AgentRoomCommandFailureTests {
     /// send is queued in the room with the command's transaction and content and the operation reads running; once the
     /// room's state is known and the send goes, it reads `succeeded` with the join and the message's event.
     @Test func joinWithAFirstMessageQueuesItAndSucceedsWithItsEvent() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         let agent = try await AgentSide.open(harness)
         try await harness.invite(Self.invited, stripped: [Self.ownInvite])
@@ -135,7 +125,6 @@ struct AgentRoomCommandFailureTests {
         let id = try await agent.submit(
             MembershipCommand(room: Self.invited, action: .join(via: []), firstMessage: first), lane: .serial(.room(Self.invited)), through: harness)
 
-        // Act
         _ = try await harness.importer.importPending()
         _ = try await harness.settle(IntentID(id))
         let queued = try await harness.outgoing(first.transaction)
@@ -144,7 +133,6 @@ struct AgentRoomCommandFailureTests {
         try await harness.settle()
         let finished = try await agent.status(of: id, MembershipCommand.kind)
 
-        // Assert
         guard case .found(let row) = queued else {
             Issue.record("the first message was not queued with the join")
             return
@@ -163,7 +151,6 @@ struct AgentRoomCommandFailureTests {
     /// A join with a first message the server refuses queues nothing: no outgoing row of the message, no send request;
     /// the refusal dismisses the invitation, so the operation reads `invitation_gone`.
     @Test func refusedJoinSendsNoFirstMessage() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         let agent = try await AgentSide.open(harness)
         try await harness.invite(Self.invited, stripped: [Self.ownInvite])
@@ -173,14 +160,12 @@ struct AgentRoomCommandFailureTests {
             MembershipCommand(room: Self.invited, action: .join(via: []), firstMessage: first, answersInvitation: true), lane: .serial(.room(Self.invited)),
             through: harness)
 
-        // Act
         _ = try await harness.importer.importPending()
         _ = try await harness.settle(IntentID(id))
         try await harness.settle()
         let queued = try await harness.outgoing(first.transaction)
         let status = try await agent.status(of: id, MembershipCommand.kind)
 
-        // Assert
         #expect(queued == .noRow)
         #expect(!harness.server.requests.contains { $0.contains("/send/") })
         #expect(status == .found(.failed(.registered(MembershipCommand.failureReasons[3]))))
@@ -191,7 +176,6 @@ struct AgentRoomCommandFailureTests {
     /// operation reads running, never `succeeded` with no event; once the join's answer queued the message and its send
     /// went, it succeeds with the message's event.
     @Test func joinShownBeforeItsAnswerReadsRunningUntilItsMessageIsSent() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         let agent = try await AgentSide.open(harness)
         try await harness.invite(Self.invited, stripped: [Self.ownInvite])
@@ -201,14 +185,12 @@ struct AgentRoomCommandFailureTests {
             through: harness)
         _ = try await harness.importer.importPending()
 
-        // Act
         try await harness.join(Self.invited)
         let early = try await agent.status(of: id, MembershipCommand.kind)
         _ = try await harness.settle(IntentID(id))
         try await harness.settle()
         let finished = try await agent.status(of: id, MembershipCommand.kind)
 
-        // Assert
         #expect(early == .found(.running(.unmeasured)))
         #expect(
             finished
@@ -228,7 +210,6 @@ struct AgentRoomCommandFailureTests {
     /// meets. The send's first attempt is answered 502, so it waits on the clock for its retry while the park is
     /// written; nothing is sent after it.
     @Test func joinsFirstMessageHeldByThePolicyNeedsTheUser() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         let agent = try await AgentSide.open(harness)
         try await harness.invite(Self.invited, stripped: [Self.ownInvite])
@@ -241,7 +222,6 @@ struct AgentRoomCommandFailureTests {
         _ = try await harness.settle(IntentID(id))
         let kinds = try RegisteredKinds(RoomKindRegistrations.all)
 
-        // Act
         try await harness.write { txn throws(StoreFailure) in
             guard case .found(let header) = try IntentRecords.header(of: IntentID(first.send), in: txn),
                 case .found(let record) = try OutgoingRows.record(of: first.transaction, in: txn)
@@ -257,7 +237,6 @@ struct AgentRoomCommandFailureTests {
         let held = try await agent.status(of: id, MembershipCommand.kind)
         let live = try await harness.read { snapshot throws(StoreFailure) in try kinds.agentOperations(in: snapshot) }
 
-        // Assert
         let needs = KindStatus.needsUser(
             NeedsUserReason(
                 wait: .forYouInFabric, sentence: "Fabric needs you to check who receives this.", destination: .parkedIntent(first.send),
@@ -274,7 +253,6 @@ struct AgentRoomCommandFailureTests {
     /// before any request, its outgoing row and intent gone (nothing for the user to retry, nothing holding the lane), no
     /// `PUT /send` is made, and the operation ends `first_message_withheld`.
     @Test func confinedFirstMessageIsWithheldFromARoomThatTurnedOutEncrypted() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         let agent = try await AgentSide.open(harness)
         try await harness.invite(Self.invited, stripped: [Self.ownInvite])
@@ -287,14 +265,12 @@ struct AgentRoomCommandFailureTests {
         let encryption = try RoomEvents.state("m.room.encryption", "", #"{"algorithm":"m.megolm.v1.aes-sha2"}"#, id: "$encryption", in: Self.invited)
         try await harness.join(Self.invited, state: try UnreadFixture.baseState(of: Self.invited) + [encryption])
 
-        // Act
         _ = try await harness.settle(IntentID(id))
         try await harness.settle()
         let queued = try await harness.outgoing(first.transaction)
         let send = try await harness.intent(IntentID(first.send))
         let status = try await agent.status(of: id, MembershipCommand.kind)
 
-        // Assert
         #expect(queued == .noRow)
         #expect(send == .noRow)
         #expect(!harness.server.requests.contains { $0.contains("/send/") })
@@ -306,7 +282,6 @@ struct AgentRoomCommandFailureTests {
     /// stripped state stays for the room's name, C-380), since the reading follows the command and the refusal, not the
     /// invitation.
     @Test func withdrawnInvitationStaysGoneOnceTheSyncRemovedIt() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         let agent = try await AgentSide.open(harness)
         try await harness.invite(Self.invited, stripped: [Self.ownInvite])
@@ -319,7 +294,6 @@ struct AgentRoomCommandFailureTests {
         let left = try RoomEvents.state("m.room.member", SendHarness.me.rawValue, #"{"membership":"leave"}"#, id: "$withdrawn", in: Self.invited)
         let leave = try RoomEvents.delta(.leave, RoomEvents.after([left]), in: Self.invited)
 
-        // Act
         try await harness.write { txn throws(StoreFailure) in
             try txn.isolated(.room(Self.invited)) { txn throws(StoreFailure) in
                 _ = try RoomStateIngest(account: SendHarness.me).apply(leave, from: .stream(.incremental(.unobserved)), in: &txn)
@@ -336,7 +310,6 @@ struct AgentRoomCommandFailureTests {
         }
         let later = try await agent.status(of: id, MembershipCommand.kind)
 
-        // Assert
         #expect(refused == .found(.failed(.registered(MembershipCommand.failureReasons[3]))))
         #expect(!held)
         #expect(later == .found(.failed(.registered(MembershipCommand.failureReasons[3]))))
@@ -347,7 +320,6 @@ struct AgentRoomCommandFailureTests {
     /// invitation; and a message on any change other than a join, or an invitation answered by a change other than a
     /// join or a leave, is refused.
     @Test func versionTwoJoinRoundTripsAndOnlyAJoinCarriesAMessage() throws {
-        // Arrange
         let message = #""message":{"txn":"fabM","send":"0102030405060708090a0b0c0d0e0f10","content":{"msgtype":"m.text","body":"hi"}}"#
         let confinedMessage = #""message":{"txn":"fabM","send":"0102030405060708090a0b0c0d0e0f10","content":{"msgtype":"m.text","body":"hi"},"only":"unencrypted"}"#
         let join = #"{"room":"!r:x.test","action":{"action":"join","via":[]},"reason":null,\#(message)}"#
@@ -356,14 +328,12 @@ struct AgentRoomCommandFailureTests {
         let leaveWithMessage = #"{"room":"!r:x.test","action":{"action":"leave"},"reason":null,\#(message)}"#
         let kickAnswering = #"{"room":"!r:x.test","action":{"action":"kick","user":"@b:x.test"},"reason":null,"answers_invite":true}"#
 
-        // Act
         let decoded = try MembershipCommand(json: try JSONDocument.parse(Array(join.utf8)).root)
         let decodedAccept = try MembershipCommand(json: try JSONDocument.parse(Array(accept.utf8)).root)
         let decodedRelease = try MembershipCommand(json: try JSONDocument.parse(Array(released.utf8)).root)
         let refused = Result { try MembershipCommand(json: try JSONDocument.parse(Array(leaveWithMessage.utf8)).root) }
         let refusedKick = Result { try MembershipCommand(json: try JSONDocument.parse(Array(kickAnswering.utf8)).root) }
 
-        // Assert
         #expect(decoded.firstMessage?.transaction == (try TransactionId("fabM")))
         #expect(decoded.firstMessage?.confinement == .anyRoom)
         #expect(!decoded.answersInvitation)

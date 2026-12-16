@@ -15,7 +15,6 @@ import Testing
     /// Two remote-first intents in one room lane: `cancel` leaves the queued one (frozen bytes); `withdraw` leaves the head
     /// and removes the one queued behind it.
     @Test func withdrawRemovesARemoteIntentQueuedBehindItsLaneButNeverTheHead() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         var kinds = try TestRegistry.kinds(server: FakeServer())
         try kinds.register(LaneRemoteKind())
@@ -27,12 +26,10 @@ import Testing
         _ = try await harness.insert(queued)
         let control = IntentControl(kinds: harness.kinds)
 
-        // Act
         let cancelledQueued = try await harness.owner.write { txn throws(StoreFailure) in try control.cancel(queued.id, in: &txn) }
         let withdrawnHead = try await harness.owner.write { txn throws(StoreFailure) in try control.withdraw(head.id, in: &txn) }
         let withdrawnQueued = try await harness.owner.write { txn throws(StoreFailure) in try control.withdraw(queued.id, in: &txn) }
 
-        // Assert
         #expect(cancelledQueued == .bytesFrozen)
         #expect(withdrawnHead == .bytesFrozen)
         #expect(withdrawnQueued == .cancelled)

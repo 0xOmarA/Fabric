@@ -25,13 +25,10 @@ struct ComposerChipsAndPillTests {
     /// name ("PDF", "Zip", "Plain Text", "File") in 13 pt, the name in 15 pt bold; VoiceOver hears the name, the type and
     /// the size.
     @Test func fileChipsShowSlacksColouredTileAndTypeLine() {
-        // Arrange
         let paths = ["/Volumes/Design/spec-review.pdf", "/Volumes/Design/w7-exactly-1gib.bin", "/Volumes/Design/captures.zip", "/Volumes/Design/notes.txt"]
 
-        // Act
         let chips = paths.map(Self.chip)
 
-        // Assert
         #expect(chips.map(\.content.detail) == [L10n.composerFileKindPdf(), L10n.composerFileKindFile(), L10n.composerFileKindZip(), L10n.composerFileKindText()])
         #expect(chips.map(\.content.kind.tile) == [.fileTilePDF, .fileTileGeneric, .fileTileGeneric, .fileTileText])
         #expect(chips.allSatisfy { $0.tile.frame == CGRect(x: 13, y: 13, width: 36, height: 36) && $0.tile.plateRadius == 8 })
@@ -44,7 +41,6 @@ struct ComposerChipsAndPillTests {
     /// A known ceiling refuses the same draft through Send and Return while the chip explains the refusal; the chip names
     /// the server's limit in the server's own units (ledger V2N-10: a 24 MiB limit read "25.2 MB").
     @Test func oversizedAttachmentDisablesSendAndKeepsTheDraft() throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture)
         surface.attachmentLimit = { 25_165_824 }
@@ -52,7 +48,6 @@ struct ComposerChipsAndPillTests {
         surface.fileSize = { _ in 26_214_400 }
         let attachment = ComposerAttachment.file(URL(fileURLWithPath: "/notes.txt"))
 
-        // Act
         fixture.controller.attach([attachment])
         ComposerSurfaceTests.lay(surface)
         let chip = try #require(surface.chips.first)
@@ -67,7 +62,6 @@ struct ComposerChipsAndPillTests {
         fixture.controller.removeAttachment(at: 0)
         ComposerSurfaceTests.lay(surface)
 
-        // Assert
         #expect(!send && !enabled && refusedCount == 1)
         #expect(limit == "24 MB")
         #expect(hasVisibleLimit)
@@ -79,7 +73,6 @@ struct ComposerChipsAndPillTests {
 
     /// The upload summary has a reserved band so the file card in the transcript stays visible.
     @Test func uploadPillReservesSpaceAboveTheBox() {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let host = ComposerFlippedView(frame: CGRect(x: 0, y: 0, width: 900, height: 600))
         let surface = ComposerSurfaceView(formatting: ComposerFormattingPreference())
@@ -91,7 +84,6 @@ struct ComposerChipsAndPillTests {
         let resting = surface.glassContainer.frame
         let restingHeight = surface.frame.height
 
-        // Act
         surface.uploads = ComposerUploads(label: L10n.composerUploadingOne(name: "launch-plan.pdf"), fraction: 0.4)
         ComposerSurfaceTests.lay(surface)
         let glass = surface.convert(surface.glassContainer.frame, to: host)
@@ -100,7 +92,6 @@ struct ComposerChipsAndPillTests {
         surface.uploads = nil
         ComposerSurfaceTests.lay(surface)
 
-        // Assert
         #expect(host.subviews.contains { $0 === pill })
         #expect(uploading.shown && uploading.rows.isEmpty && uploading.box.size == resting.size)
         #expect(uploading.height == restingHeight + 42 && surface.frame.height == restingHeight)
@@ -117,14 +108,11 @@ struct ComposerChipsAndPillTests {
     /// #C5C4C3 to #CAC9C7, the role renders #C9C9C9 on white), not the message box's focused edge (#B6B6B7); Save Changes
     /// has none.
     @Test func cancelIsOutlinedInSlacksLighterGrey() {
-        // Arrange
         let cancel = InlineEditorButton(title: L10n.composerEditCancel(), style: .outlined)
         let save = InlineEditorButton(title: L10n.composerEditSave(), style: .primary)
 
-        // Act
         let outline = cancel.outline.map { FabricColor.resolved($0, in: .light).over(SRGBValue(red: 1, green: 1, blue: 1)).hex }
 
-        // Assert
         #expect(cancel.outline == .composerEditButtonEdge && save.outline == nil)
         #expect(outline == 0xC9C9C9, "\(String(describing: outline.map { String($0, radix: 16) }))")
     }

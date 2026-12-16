@@ -34,7 +34,6 @@ struct OwnPictureCapabilityTests {
     /// loaded Mac).
     @Test(arguments: HomeserverKind.allCases) func ownPictureSetElsewhereShowsOnTheRailAndInTheMenus(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -51,7 +50,6 @@ struct OwnPictureCapabilityTests {
             let window = try app.window
             let tile = window.shell.rail.profileTile
 
-            // Act
             try await app.settle("the rail's own avatar to draw a photo") { Self.isPhoto(window.shell.rail.ownAvatarContent) }
             let first = try #require(Self.centre(ofPhoto: window.shell.rail.ownAvatarContent))
             let accountMenu = window.accountMenu()
@@ -91,7 +89,6 @@ struct OwnPictureCapabilityTests {
             }
             let second = try #require(Self.centre(ofPhoto: window.shell.rail.ownAvatarContent))
 
-            // Assert
             #expect(
                 Self.closest(first, to: firstColour, not: [secondColour, monogram]),
                 "the tile's photo's centre was \(first), the uploaded picture's \(firstColour), the other's \(secondColour), the monogram's \(monogram)")
@@ -107,11 +104,9 @@ struct OwnPictureCapabilityTests {
     /// An account whose profile has no picture shows its monogram on the rail, and asks for no picture.
     @Test(arguments: HomeserverKind.allCases) func accountWithoutAPictureShowsItsMonogram(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
 
-            // Act
             let session = try await app.signIn(alice)
             let reads = session.settings.ownProfile
             try await app.settle("the own profile read") {
@@ -123,7 +118,6 @@ struct OwnPictureCapabilityTests {
             let window = try app.window
             let content = window.shell.rail.ownAvatarContent
 
-            // Assert
             #expect(content == .defaultAvatar(userID: alice.userID))
             #expect(window.statistics.ownPhotosShown == 0)
         }
@@ -135,16 +129,13 @@ struct OwnPictureCapabilityTests {
     /// colour than the monogram or the other picture. The orange and yellow monograms the fixed orange picture met are
     /// among them.
     @Test func pictureColoursStayFarFromEveryMonogram() throws {
-        // Arrange
         let monograms = try DefaultAvatarPalette.pairs.map { try Self.centre(of: DefaultAvatarRenderer.image($0, side: 36)) }
 
-        // Act
         let margins = monograms.map { monogram in
             let colours = Self.pictureColours(awayFrom: monogram)
             return (monogram, Self.separation(colours.first, colours.second, from: monogram))
         }
 
-        // Assert
         #expect(monograms.count == DefaultAvatarPalette.pairs.count && monograms.count > 20)
         let close = margins.filter { $0.1 <= 2 * 66 }.map { "\($0.0): \($0.1)" }
         #expect(close.isEmpty, "monograms the chosen pictures come within 132 of: \(close)")

@@ -8,7 +8,6 @@ struct ThreadListChromeGalleryTests {
     /// A card shows the host's box at rest under its press target, or hosts the live editor, in the same measured box.
     @Test(arguments: Part.allCases, ComponentGalleryAppearance.allCases)
     func theThreadCardFitsItsCurrentPart(part: Part, appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let colours = DetailsGalleryPictures.palette(appearance)
         let rest = ThreadReplyRestButton(label: "Reply in thread")
         let look = NSTextField(labelWithString: "Reply to thread…")
@@ -25,7 +24,6 @@ struct ThreadListChromeGalleryTests {
         row.showHeading(part == .heading ? ("Design Review", "Mara Avery and you") : nil, more: part == .more ? "Show 3 more replies" : nil)
         row.showReply(part == .editing ? live : nil, press: part == .resting ? { opened += 1 } : nil)
 
-        // Act
         let size = CGSize(width: 360, height: Self.fieldHeight + ThreadCardReplyMetrics.topGap + ThreadCardReplyMetrics.bottomGap)
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
             DetailsGalleryPictures.card(row, size: size, appearance: appearance)
@@ -33,7 +31,6 @@ struct ThreadListChromeGalleryTests {
         try GalleryOutput.details.save(bitmap, as: "threads-card-\(part)-\(appearance)")
         if part == .resting, let action = rest.action { _ = rest.sendAction(action, to: rest.target) }
 
-        // Assert
         #expect(bitmap.pixelsWide == 720)
         #expect(rest.isHidden == (part != .resting))
         #expect(look.isHidden == (part != .resting))
@@ -48,7 +45,6 @@ struct ThreadListChromeGalleryTests {
     /// The shared card paint can read the natural boundaries of the native table's rows.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func theCardAndUnreadBandFollowTheTable(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let rows = GalleryRows()
         let colours = DetailsGalleryPictures.palette(appearance)
         let palette = ActivityCard.Palette(fill: colours.card, border: colours.rule, hover: .clear,
@@ -66,11 +62,9 @@ struct ThreadListChromeGalleryTests {
         table.unreadSpans = { [2...2] }
         table.reloadData()
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 360, height: 100), appearance: appearance) { _ in table })
         try GalleryOutput.details.save(bitmap, as: "threads-card-table-\(appearance)")
 
-        // Assert
         #expect(table.numberOfRows == 3)
         #expect(table.rect(ofRow: 2).size == CGSize(width: 360, height: 24))
         #expect(bitmap.pixelsHigh == 200)

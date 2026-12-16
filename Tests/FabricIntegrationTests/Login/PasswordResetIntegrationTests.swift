@@ -33,19 +33,16 @@ struct PasswordResetIntegrationTests {
     /// without signing in, then the old password is wrong and the new one signs alice in.
     @Test func passwordResetByEmailChangesThePasswordWithoutSigningIn() async throws {
         try await LoginEnvironment.with { env in
-            // Arrange
             try await env.proxy.emulateThreepidReset(
                 ThreepidResetEmulation(medium: .email, address: Self.address, account: env.alice, link: .followed))
             let sheet = await ResetSheet.open(on: env)
             let localpart = Self.localpart(of: env.alice)
 
-            // Act
             let finished = await sheet.resetByEmail(Self.address, newPassword: "Reset-by-email-1")
             let afterReset = try await env.proxy.log()
             let old = await Self.signInFailure(env, user: localpart, password: env.alice.password)
             let renewed = try await env.flows.signIn(user: .user(localpart), password: Passphrase("Reset-by-email-1"), on: env.homeserver)
 
-            // Assert
             let changes = afterReset.filter { $0.method == "POST" && $0.path == "/_matrix/client/v3/account/password" }
             let observed = try await env.proxy.threepidObservations()
             #expect(finished == .changed)
@@ -66,17 +63,14 @@ struct PasswordResetIntegrationTests {
     /// reset then changes the password.
     @Test func passwordResetByPhoneSubmitsTheCodeThenResets() async throws {
         try await LoginEnvironment.with { env in
-            // Arrange
             try await env.proxy.emulateThreepidReset(
                 ThreepidResetEmulation(medium: .msisdn, address: Self.number, account: env.alice, link: .pending, code: "24 68 10"))
             let sheet = await ResetSheet.open(on: env)
             let localpart = Self.localpart(of: env.alice)
 
-            // Act
             let steps = await sheet.resetByPhone(Self.number, codes: ["24 68 11", "24 68 10"], newPassword: "Reset-by-phone-2")
             let renewed = try await env.flows.signIn(user: .user(localpart), password: Passphrase("Reset-by-phone-2"), on: env.homeserver)
 
-            // Assert
             let observed = try await env.proxy.threepidObservations()
             let submissions = try await env.proxy.log().filter { $0.path == "/_fabric/threepid/submit_token" }
             #expect(await sheet.resetMedia == .emailAndPhone)
@@ -95,18 +89,15 @@ struct PasswordResetIntegrationTests {
     /// second mail.
     @Test func passwordResetBeforeTheLinkIsFollowedAsksToOpenItAndKeepsTheSession() async throws {
         try await LoginEnvironment.with { env in
-            // Arrange
             try await env.proxy.emulateThreepidReset(
                 ThreepidResetEmulation(medium: .email, address: Self.address, account: env.alice, link: .pending))
             let sheet = await ResetSheet.open(on: env)
 
-            // Act
             let early = await sheet.resetBeforeTheLink(Self.address, newPassword: "Reset-after-link-3")
             let changesBefore = try await env.proxy.threepidObservations().changes
             try await env.proxy.followThreepidLink()
             let later = await sheet.retry(newPassword: "Reset-after-link-3")
 
-            // Assert
             let observed = try await env.proxy.threepidObservations()
             let requests = try await env.proxy.log().filter { $0.path == "/_matrix/client/v3/account/password/email/requestToken" }
             #expect(early == .followTheLinkFirst)
@@ -124,20 +115,17 @@ struct PasswordResetIntegrationTests {
     /// server does, saw one session sent twice; the password changes, the old one fails and the new one signs alice in.
     @Test func resendThenTheFirstEmailsLinkStillResets() async throws {
         try await LoginEnvironment.with { env in
-            // Arrange
             try await env.proxy.emulateThreepidReset(
                 ThreepidResetEmulation(medium: .email, address: Self.address, account: env.alice, link: .pending))
             let sheet = await ResetSheet.open(on: env)
             let localpart = Self.localpart(of: env.alice)
 
-            // Act
             let finished = try await sheet.resendThenReset(Self.address, newPassword: "Reset-after-resend-5") {
                 try await env.proxy.followThreepidLink(onlyTheFirst: true)
             }
             let old = await Self.signInFailure(env, user: localpart, password: env.alice.password)
             let renewed = try await env.flows.signIn(user: .user(localpart), password: Passphrase("Reset-after-resend-5"), on: env.homeserver)
 
-            // Assert
             let observed = try await env.proxy.threepidObservations()
             #expect(finished == .changed)
             #expect(observed.sessions == 1)
@@ -153,7 +141,6 @@ struct PasswordResetIntegrationTests {
     /// to a signed-in user, answers it with its typed refusal: the reset reports that the server does not offer it.
     @Test func unauthenticatedChangePasswordReachesTheServerWithTheIdentityStage() async throws {
         try await LoginEnvironment.with { env in
-            // Arrange
             let session = PasswordResetSession(
                 contact: .email(Self.address), validation: ThreePidValidation(sid: "no-such-session", clientSecret: "secret123", submitURL: nil),
                 hosts: ValidationHosts(homeserver: env.homeserver, identityServer: nil, issuer: nil),
@@ -161,12 +148,10 @@ struct PasswordResetIntegrationTests {
             try await env.proxy.addRule(.exactPath("/_matrix/client/v3/account/password", method: .post), .record)
             let mark = try await env.proxy.logMark()
 
-            // Act
             let outcome = try await env.flows.resetPassword(session, to: try StrongPassword("Never-set-4"), otherSessions: .signOut)
             let changes = try await env.proxy.log(since: mark).filter { $0.path == "/_matrix/client/v3/account/password" }
             let answers = try await env.proxy.recordedResponses()
 
-            // Assert
             let answer = try JSONDocument.parse(Array(try #require(answers.first).body.utf8)).root
             #expect(outcome == .notOffered)
             #expect(changes.count == 1)
@@ -183,15 +168,12 @@ struct PasswordResetIntegrationTests {
     /// Password?" is still offered, for an email address or a phone number, because the server takes passwords.
     @Test func typingTheAddressAndSigningInSendsNoPasswordChangeAndNoWriteBeforeLogin() async throws {
         try await LoginEnvironment.with { env in
-            // Arrange
             let mark = try await env.proxy.logMark()
             let sheet = await ResetSheet.open(on: env)
 
-            // Act
             let sessions = await sheet.signIn(user: Self.localpart(of: env.alice), password: env.alice.password)
             let log = try await env.proxy.finishedLog(since: mark)
 
-            // Assert
             let logins = log.filter { $0.method == "POST" && $0.path == "/_matrix/client/v3/login" }
             let login = try #require(logins.first)
             let writesBeforeLogin = log.filter { $0.index < login.index && $0.method != "GET" }

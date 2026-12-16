@@ -34,13 +34,11 @@ struct LoadMembersTests {
     /// listed (24 here: the hint only makes the room large), and a second request while the first is live reuses it
     /// instead of queueing another.
     @Test func loadAllMembersFetchesWithAtAndCompletesCoverage() async throws {
-        // Arrange
         let synced = try await Self.synced(members: 24, joined: 2_000)
         let roomId = try RoomId(Self.room)
         let creator = IntentCreator(kinds: synced.kinds)
         let partialBefore = try await synced.coverage()
 
-        // Act
         let ids = try await SchemaFixture.write(synced.local.writer) { txn throws(StoreFailure) in
             [
                 try LoadMembersKind.enqueue(roomId, source: .internalWork, trace: TraceID.random(), creator: creator, in: &txn),
@@ -52,7 +50,6 @@ struct LoadMembersTests {
         let coverage = try await synced.coverage()
         let members = try await synced.memberCount()
 
-        // Assert
         #expect(partialBefore == MemberCoverage.partial.rawValue)
         #expect(ids[0] == ids[1])
         #expect(queued == 1)
@@ -66,14 +63,12 @@ struct LoadMembersTests {
     /// With parts of at most 3 events, 8 members are written in three transactions of 3, 3 and 2 events: the list stays
     /// partial after each of the first two and is complete only after the third, and the spill file is deleted last.
     @Test func membersAreWrittenInBoundedPartsAndCompleteOnlyWithTheLast() async throws {
-        // Arrange
         let synced = try await Self.synced(members: 8)
         let kind = synced.kind(limits: try SnapshotChunkLimits(events: 3, bytes: 1_048_576, batch: 25))
         var payload = try await synced.planned(by: kind)
         _ = try await kind.runRemote(.fetchMembers, payload, trace: TraceID.random())
         payload = try await synced.recorded(.spilled, payload, by: kind)
 
-        // Act
         var steps: [LoadMembersStep] = []
         var readings: [PartReading] = []
         while case .applying = payload.progress {
@@ -87,7 +82,6 @@ struct LoadMembersTests {
         }
         let discarded = try await synced.runLocal(.discardSpill, payload, by: kind)
 
-        // Assert
         #expect(steps == [.applyMembers, .applyMembers, .discardSpill])
         let partial = MemberCoverage.partial.rawValue
         let complete = MemberCoverage.complete.rawValue
@@ -99,7 +93,6 @@ struct LoadMembersTests {
     /// The spill file is gone between two parts (an ownership change empties `staging/spill/`): the next part writes
     /// nothing and plans the read again, and the list stays partial.
     @Test func aMissingSpillFileBetweenPartsPlansTheReadAgain() async throws {
-        // Arrange
         let synced = try await Self.synced(members: 8)
         let kind = synced.kind(limits: try SnapshotChunkLimits(events: 3, bytes: 1_048_576, batch: 25))
         var payload = try await synced.planned(by: kind)
@@ -111,12 +104,10 @@ struct LoadMembersTests {
         }
         synced.deleteSpill(of: payload.intent)
 
-        // Act
         let result = try await synced.runLocal(.applyMembers, afterFirst, by: kind)
         let members = try await synced.memberCount()
         let coverage = try await synced.coverage()
 
-        // Assert
         guard case .next(let step, let next) = result else {
             Issue.record("the part did not plan again: \(result)")
             return
@@ -129,7 +120,6 @@ struct LoadMembersTests {
 
     /// Once the list is complete, a new loading's plan ends at once and sends no request.
     @Test func aCompleteListIsNotLoadedAgain() async throws {
-        // Arrange
         let synced = try await Self.synced(members: 4)
         let roomId = try RoomId(Self.room)
         let creator = IntentCreator(kinds: synced.kinds)
@@ -139,10 +129,8 @@ struct LoadMembersTests {
         _ = try await synced.runEngine(until: first)
         let kind = synced.kind(limits: .standard)
 
-        // Act
         let result = try await synced.runLocal(.plan, LoadMembersPayload(intent: IntentID.random(), room: roomId, progress: .planning), by: kind)
 
-        // Assert
         #expect(Self.succeeded(result))
         #expect(synced.server.ats.count == 1)
     }
@@ -150,7 +138,6 @@ struct LoadMembersTests {
     /// The `/members` answer holds Carol's leave, whose `unsigned.prev_content` is the join that accepted the
     /// third-party invitation `tok-members`: loading the list records the token (DC 9.9).
     @Test func aMembersAnswerRecordsTheTokensOfItsMemberEvents() async throws {
-        // Arrange
         let carol = #"{"event_id":"$carol-left","room_id":"\#(Self.room)","type":"m.room.member","state_key":"@carol:example.org","sender":"@carol:example.org","origin_server_ts":1000,"content":{"membership":"leave"},"unsigned":{"prev_content":{"membership":"join","third_party_invite":{"display_name":"c…","signed":{"mxid":"@carol:example.org","token":"tok-members","signatures":{}}}}}}"#
         let synced = try await Self.synced(members: 3, extra: [carol])
         let roomId = try RoomId(Self.room)
@@ -159,11 +146,9 @@ struct LoadMembersTests {
             try LoadMembersKind.enqueue(roomId, source: .internalWork, trace: TraceID.random(), creator: creator, in: &txn)
         }
 
-        // Act
         _ = try await synced.runEngine(until: id)
         let tokens = try await synced.local.read { snapshot throws(StoreFailure) in try RoomThirdPartyInvites.read(of: roomId, in: snapshot).acceptedTokens }
 
-        // Assert
         #expect(tokens == ["tok-members"])
     }
 

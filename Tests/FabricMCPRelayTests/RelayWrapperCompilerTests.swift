@@ -67,7 +67,6 @@ import Testing
     /// unloggable against this build's modules: an overload or conformance that let one into a log line fails it, and
     /// so does a row missing from the shipped table.
     @Test func agentAccessWireValuesAndRelayFramesFailToCompileInALogger() async throws {
-        // Arrange
         let arguments = ProcessInfo.processInfo.arguments
         let testBinary = arguments.firstIndex(of: "--test-bundle-path").map { URL(filePath: arguments[$0 + 1]) }
         let bundle = testBinary.flatMap { binary in
@@ -91,12 +90,10 @@ import Testing
         process.standardError = reportHandle
         process.standardOutput = FileHandle.nullDevice
 
-        // Act
         try await Self.runToEnd(process)
         try reportHandle.close()
         let report = try String(contentsOf: reportFile, encoding: .utf8)
 
-        // Assert
         #expect(process.terminationStatus == 0, "\(report)")
         for wrapper in ["FabricJSON.JSONValue", "FabricJSON.JSONView", "FabricMCPRelay.BridgeFrame", "FabricMCPRelay.AgentFrame"] {
             #expect(report.contains("\(wrapper) is unloggable"), "\(report)")

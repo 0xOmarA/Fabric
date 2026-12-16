@@ -12,7 +12,6 @@ import Testing
 struct ReportReasonChoicesShowTests {
     /// A message's report shows the question and its four reasons beside Report; a room's shows none of them.
     @Test func aMessageReportShowsItsFourReasonsAndARoomReportNone() async throws {
-        // Arrange
         let reasons = [RoomCopy.reportReasonSpam, RoomCopy.reportReasonAbuse, RoomCopy.reportReasonHarmful, RoomCopy.reportReasonOther]
         let time = ManualTimeSource().timeSource
         let gateways = ScriptedRoomGateways(ScriptedRoomGateways.Script())
@@ -20,7 +19,6 @@ struct ReportReasonChoicesShowTests {
             target: .event(ReportCancelIsTrueTests.room, try EventId("$spam:example.org")), reporter: gateways, time: time)
         let room = ReportModel(target: .room(ReportCancelIsTrueTests.room), reporter: gateways, time: time)
 
-        // Act
         let messageSheet = await ReportCancelIsTrueTests.sheet(message)
         let messageReading = await messageSheet.read(showing: RoomCopy.reportReasonOther)
         messageSheet.close()
@@ -28,7 +26,6 @@ struct ReportReasonChoicesShowTests {
         let roomReading = await roomSheet.read(showing: RoomCopy.reportButton)
         roomSheet.close()
 
-        // Assert
         #expect(message.reasonChoices == reasons)
         for reason in reasons {
             #expect(messageReading.words.contains(reason), "\(reason) on the message's sheet: \(messageReading.words)")

@@ -51,7 +51,6 @@ struct UploadProgressCompositionTests {
     /// server's answer lets the message go and the echo shows it sent. A window that does not follow the board shows the
     /// row's 0 bytes until the upload ends.
     @Test func heldUploadShowsTheBoardsCountUntilItIsSent() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in Self.scriptServer(scene.transport) }
         await open.waitUntilOwned()
         let room = open.rooms[0]
@@ -60,7 +59,6 @@ struct UploadProgressCompositionTests {
         _ = await open.scene.transport.firstWrite(under: Self.uploadPrefix)
         await open.scene.settle { Self.shownPhase(in: open) == .uploading(done: 0, total: 1_000) }
 
-        // Act
         let fortyPercent = open.scene.transport.reportSent(percent: 40, of: .put, pathPrefix: Self.uploadPrefix)
         await open.scene.settle { Self.shownDone(in: open) > 0 }
         let shownAtForty = Self.shownPhase(in: open)
@@ -74,7 +72,6 @@ struct UploadProgressCompositionTests {
         let shownAtTheEnd = Self.shownPhase(in: open)
         await open.close()
 
-        // Assert
         #expect(outcome == .sent)
         #expect(fortyPercent == [400])
         #expect(shownAtForty == .uploading(done: 400, total: 1_000))
@@ -89,7 +86,6 @@ struct UploadProgressCompositionTests {
     /// and the model each count exactly two tasks fewer than while the upload was held. A window that kept following a
     /// sent echo would count as many, and a model that left its followers out of its tasks would count none fewer.
     @Test func uploadFollowersEndOnceTheEchoIsSent() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in Self.scriptServer(scene.transport) }
         await open.waitUntilOwned()
         let room = open.rooms[0]
@@ -104,7 +100,6 @@ struct UploadProgressCompositionTests {
         let whileHeld = tasks.current
         let modelWhileHeld = model.runningTasks
 
-        // Act
         open.scene.transport.answer(.put, pathPrefix: Self.uploadPrefix, status: 200, body: "{}")
         await open.scene.settle { if case .sent = Self.shownPhase(in: open) { true } else { false } }
         let restAfterSent = await open.scene.rest()
@@ -112,7 +107,6 @@ struct UploadProgressCompositionTests {
         let modelAfterSent = model.runningTasks
         await open.close()
 
-        // Assert
         #expect(outcome == .sent)
         #expect(restWhileHeld == .resting)
         #expect(restAfterSent == .resting)
@@ -126,7 +120,6 @@ struct UploadProgressCompositionTests {
     /// thumbnail again); 40 percent of the file shows 600; the server's answer to the file lets the message go. A window
     /// that took the thumbnail's counts for the file's would show 400 once the thumbnail is recorded.
     @Test func thumbnailCountsOnceBeforeTheFile() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in Self.scriptImageServer(scene.transport) }
         await open.waitUntilOwned()
         let room = open.rooms[0]
@@ -135,7 +128,6 @@ struct UploadProgressCompositionTests {
         _ = await open.scene.transport.firstWrite(under: Self.thumbnailPath)
         await open.scene.settle { Self.shownPhase(in: open) == .uploading(done: 0, total: 1_200) }
 
-        // Act
         let halfThumbnail = open.scene.transport.reportSent(percent: 50, of: .put, pathPrefix: Self.thumbnailPath)
         await open.scene.settle { Self.shownDone(in: open) > 0 }
         let shownWhileThumbnailUploads = Self.shownPhase(in: open)
@@ -152,7 +144,6 @@ struct UploadProgressCompositionTests {
         let shownAtTheEnd = Self.shownPhase(in: open)
         await open.close()
 
-        // Assert
         #expect(halfThumbnail == [100])
         #expect(shownWhileThumbnailUploads == .uploading(done: 100, total: 1_200))
         #expect(restOnceThumbnailIsUp == .resting)
@@ -168,7 +159,6 @@ struct UploadProgressCompositionTests {
     /// file's 1,000 bytes, which the window shows; 40 percent of the file shows 400 of 1,000. A window that kept the
     /// refused thumbnail's count would show 100 more, and one that kept the earlier total would show it of 1,200.
     @Test func refusedThumbnailLeavesTheFigureWithItsCount() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in Self.scriptImageServer(scene.transport) }
         await open.waitUntilOwned()
         let room = open.rooms[0]
@@ -180,7 +170,6 @@ struct UploadProgressCompositionTests {
         await open.scene.settle { Self.shownDone(in: open) > 0 }
         let shownWhileThumbnailUploads = Self.shownPhase(in: open)
 
-        // Act
         open.scene.transport.answer(.put, pathPrefix: Self.thumbnailPath, status: 413, body: #"{"errcode":"M_TOO_LARGE","error":"too large"}"#)
         await open.scene.transport.waitForRequests(1, .put, prefix: Self.filePath)
         let restOnceRefused = await open.scene.rest()
@@ -194,7 +183,6 @@ struct UploadProgressCompositionTests {
         let shownAtTheEnd = Self.shownPhase(in: open)
         await open.close()
 
-        // Assert
         #expect(halfThumbnail == [100])
         #expect(shownWhileThumbnailUploads == .uploading(done: 100, total: 1_200))
         #expect(restOnceRefused == .resting)

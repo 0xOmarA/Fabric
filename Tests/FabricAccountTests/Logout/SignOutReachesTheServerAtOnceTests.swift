@@ -18,7 +18,6 @@ struct SignOutReachesTheServerAtOnceTests {
     /// The server refuses every connection five times, then answers: the attempts go at 0, 2, 6, 14 and 30 s (pauses of
     /// 2, 4, 8 and 16 s), and the fifth pause is 30 s, not 32, so the logout that ends the session leaves at 60 s.
     @Test func aServerThatRefusesConnectionsIsTriedAgainWithinThirtySeconds() async throws {
-        // Arrange
         let fixture = try await JournalFixture.make(credentials: .legacyRefreshable)
         let sender = ScriptedSender()
         for _ in 0..<5 {
@@ -30,7 +29,6 @@ struct SignOutReachesTheServerAtOnceTests {
         let resuming = fixture.time.activity.root("test.resume") { await journal.resume(fixture.account) }
         await fixture.time.settle()
 
-        // Act
         for _ in 0..<6 {
             await fixture.time.advance(by: .seconds(10))
         }
@@ -38,7 +36,6 @@ struct SignOutReachesTheServerAtOnceTests {
         await fixture.time.advance(by: .seconds(10))
         let progress = await resuming.value
 
-        // Assert
         #expect(sentBySixtySeconds == 6)
         #expect(progress == .completed(.sessionEnded))
     }
@@ -47,7 +44,6 @@ struct SignOutReachesTheServerAtOnceTests {
     /// request to it was answered, or the path came back): the logout leaves at once, the clock not moving, and ends the
     /// session. A journal that waited out its pause would send nothing until the pause ended.
     @Test func aSignOutMadeWhileTheServerWasOutOfReachLeavesAtOnceWhenItIsBack() async throws {
-        // Arrange
         let fixture = try await JournalFixture.make(credentials: .legacyRefreshable)
         let sender = ScriptedSender()
         sender.script(.logout, .failure(.connectivity(.refused)))
@@ -61,13 +57,11 @@ struct SignOutReachesTheServerAtOnceTests {
         await fixture.time.advance(by: .seconds(3))
         let sentWhileOutOfReach = sender.sessionEndings.count
 
-        // Act
         reachability.turn(reachable: true)
         await fixture.time.settle()
         let sentOnceBack = sender.sessionEndings.count
         let progress = await resuming.value
 
-        // Assert
         #expect(sentWhileOutOfReach == 2)
         #expect(sentOnceBack == 3)
         #expect(progress == .completed(.sessionEnded))

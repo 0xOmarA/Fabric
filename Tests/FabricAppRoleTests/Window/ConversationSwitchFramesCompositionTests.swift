@@ -81,18 +81,15 @@ struct ConversationSwitchFramesCompositionTests {
 
     /// A keyboard open updates the header immediately and shows only the selected room's messages.
     @Test func switchingConversationsShowsTheNewHeaderBeforeAnyNewRows() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 20)
         await open.waitUntilOwned()
         try await open.showRoomWithRows(open.rooms[0])
         let names = ["$m0-": "Room 0", "$m1-": "Room 1"]
 
-        // Act
         let frames = await Self.switchFrames(open, to: open.rooms[1], named: "Room 1", names: names)
         let faults = frames.flatMap { frame in Self.faults(of: frame, from: "Room 0", to: "Room 1").map { "\($0) (\(frame))" } }
         await open.close()
 
-        // Assert
         #expect(faults.isEmpty, "\(frames.count) frames: \(frames)")
         #expect(frames.last?.rows == "Room 1")
     }
@@ -100,7 +97,6 @@ struct ConversationSwitchFramesCompositionTests {
     /// The first cached messages can be preceded by hundreds of events that fold into one line. Opening and returning
     /// both eventually draw the messages while keeping the destination's header.
     @Test func aConversationWhoseNewestStretchFoldsReachesItsMessages() async throws {
-        // Arrange
         let room = try RoomId("!room1:fabric.test")
         let people = (0..<10).map { "@person\($0):fabric.test" }
         let folded = try (0..<450).map { index in
@@ -115,14 +111,12 @@ struct ConversationSwitchFramesCompositionTests {
         let names = ["$m0-": "Room 0", "$m1-": "Room 1"]
         try await open.showRoomWithRows(open.rooms[0])
 
-        // Act
         let first = await Self.switchFrames(open, to: open.rooms[1], named: "Room 1", names: names)
         _ = await Self.switchFrames(open, to: open.rooms[0], named: "Room 0", names: names)
         let again = await Self.switchFrames(open, to: open.rooms[1], named: "Room 1", names: names)
         let faults = (first + again).flatMap { frame in Self.faults(of: frame, from: "Room 0", to: "Room 1").map { "\($0) (\(frame))" } }
         await open.close()
 
-        // Assert
         #expect(faults.isEmpty, "first \(first), again \(again)")
         #expect(first.last?.rows == "Room 1")
         #expect(again.last?.rows == "Room 1")

@@ -19,16 +19,13 @@ struct DrawnRowWindowTests {
     /// A window opened around a join in the middle of 450 joins draws one folded line; asked for newer rows it grows
     /// from its own first row, which it keeps, and holds more rows than before.
     @Test func growingTowardNewerRowsKeepsTheWindowsOwnFirstRow() async throws {
-        // Arrange
         let (store, model, frames) = try await Self.openAroundAJoin()
         let before = try Self.cursors(of: model)
 
-        // Act
         model.loadNewer()
         await frames.run { model.statistics.applications == 2 }
         let after = try Self.cursors(of: model)
 
-        // Assert
         #expect(after.first == before.first)
         #expect(after.count > before.count)
         #expect(after.prefix(before.count).elementsEqual(before))
@@ -37,16 +34,13 @@ struct DrawnRowWindowTests {
 
     /// The same window asked for older rows grows from its own last row, which it keeps, and holds more rows than before.
     @Test func growingTowardOlderRowsKeepsTheWindowsOwnLastRow() async throws {
-        // Arrange
         let (store, model, frames) = try await Self.openAroundAJoin()
         let before = try Self.cursors(of: model)
 
-        // Act
         model.loadOlder()
         await frames.run { model.statistics.applications == 2 }
         let after = try Self.cursors(of: model)
 
-        // Assert
         #expect(after.last == before.last)
         #expect(after.count > before.count)
         #expect(after.suffix(before.count).elementsEqual(before))

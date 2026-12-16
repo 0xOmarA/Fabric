@@ -15,7 +15,6 @@ struct RoomListUpgradeTests {
     /// A two-room tombstone loop whose second link arrives in a later sync keeps exactly the room with the
     /// higher room ID, although the lower room is the only one the second sync touches.
     @Test func tombstoneLoopAcrossTwoSyncsKeepsTheHigherRoom() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let higher = RoomID.make("zeta")
         let lower = RoomID.make("alpha")
@@ -24,12 +23,10 @@ struct RoomListUpgradeTests {
         try await fixture.state(higher, [try Self.tombstone(in: higher, to: lower)])
         let afterFirstLink = try await fixture.list().map(\.room)
 
-        // Act
         try await fixture.state(lower, [try Self.tombstone(in: lower, to: higher)])
         let rows = try await fixture.list().map(\.room)
         let mismatches = try await fixture.audit([higher, lower])
 
-        // Assert
         #expect(afterFirstLink == [lower])
         #expect(rows == [higher])
         #expect(mismatches.isEmpty)
@@ -38,7 +35,6 @@ struct RoomListUpgradeTests {
     /// A three-room tombstone loop closed by a third sync keeps exactly the room with the highest room ID,
     /// which is neither the room the last sync touched nor that room's direct predecessor.
     @Test func tombstoneLoopOfThreeAcrossThreeSyncsKeepsTheHighestRoom() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let highest = RoomID.make("zeta")
         let middle = RoomID.make("mu")
@@ -50,12 +46,10 @@ struct RoomListUpgradeTests {
         try await fixture.state(middle, [try Self.tombstone(in: middle, to: lowest)])
         let beforeClosing = try await fixture.list().map(\.room)
 
-        // Act
         try await fixture.state(lowest, [try Self.tombstone(in: lowest, to: highest)])
         let rows = try await fixture.list().map(\.room)
         let mismatches = try await fixture.audit([highest, middle, lowest])
 
-        // Assert
         #expect(beforeClosing == [lowest])
         #expect(rows == [highest])
         #expect(mismatches.isEmpty)
@@ -65,7 +59,6 @@ struct RoomListUpgradeTests {
     /// room: the highest room, which held the entry, is superseded by its joined successor again although
     /// it is neither the room the sync touched nor that room's direct predecessor.
     @Test func tombstoneLoopOfThreeBrokenAtLowestRoomListsOnlyThatRoom() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let highest = RoomID.make("zeta")
         let middle = RoomID.make("mu")
@@ -79,12 +72,10 @@ struct RoomListUpgradeTests {
         try await fixture.state(lowest, [try Self.tombstone(in: lowest, to: highest)])
         let whileLooped = try await fixture.list().map(\.room)
 
-        // Act
         try await fixture.state(lowest, [try Self.replacementTombstone(in: lowest, to: unknown)])
         let rows = try await fixture.list().map(\.room)
         let mismatches = try await fixture.audit([highest, middle, lowest])
 
-        // Assert
         #expect(whileLooped == [highest])
         #expect(rows == [lowest])
         #expect(mismatches.isEmpty)
@@ -94,7 +85,6 @@ struct RoomListUpgradeTests {
     /// room, so every room of the old loop upstream of the change is re-evaluated, not only its direct
     /// predecessor.
     @Test func tombstoneLoopOfFourBrokenTwoLinksBelowHighestListsOnlyTheBrokenRoom() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let highest = RoomID.make("zeta")
         let second = RoomID.make("mu")
@@ -110,12 +100,10 @@ struct RoomListUpgradeTests {
         try await fixture.state(fourth, [try Self.tombstone(in: fourth, to: highest)])
         let whileLooped = try await fixture.list().map(\.room)
 
-        // Act
         try await fixture.state(third, [try Self.replacementTombstone(in: third, to: unknown)])
         let rows = try await fixture.list().map(\.room)
         let mismatches = try await fixture.audit([highest, second, third, fourth])
 
-        // Assert
         #expect(whileLooped == [highest])
         #expect(rows == [third])
         #expect(mismatches.isEmpty)
@@ -124,7 +112,6 @@ struct RoomListUpgradeTests {
     /// A predecessor named only by its own tombstone (the successor's create event names no predecessor)
     /// returns to the list when the user leaves the successor, since its successor is no longer joined.
     @Test func leavingSuccessorNamedOnlyByTombstoneRelistsThePredecessor() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let old = RoomID.make("old")
         let new = RoomID.make("new")
@@ -132,12 +119,10 @@ struct RoomListUpgradeTests {
         try await fixture.join(old, state: try SummaryState.room(old, extra: [try Self.tombstone(in: old, to: new)]))
         let whileJoined = try await fixture.list().map(\.room)
 
-        // Act
         try await fixture.leave(new, [try SummaryState.member(TestMember("@me:example.org", "leave"), in: new)])
         let rows = try await fixture.list().map(\.room)
         let mismatches = try await fixture.audit([old, new])
 
-        // Assert
         #expect(whileJoined == [new])
         #expect(rows == [old])
         #expect(mismatches.isEmpty)

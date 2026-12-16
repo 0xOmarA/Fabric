@@ -20,7 +20,6 @@ struct UnusableBackupVersionTests {
     /// holds version 2 as unusable, uploads paused (`notApplicable`), the generation advanced, the copy still held, and the
     /// configuration's reading names version 2 as unusable.
     @Test func aVersionWithoutAPublicKeyIsKeptAsUnusableAndKeepsTheHeldCopies() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make()
         let backup = try await UnitBackup.make(on: unit)
         let bob = try UnitCreator.of(try UserId("@bob:fabric.test"))
@@ -33,7 +32,6 @@ struct UnusableBackupVersionTests {
         let two = try BackupVersion("2")
         let twoID = try BackupVersionID("2")
 
-        // Act
         _ = try await unit.write { txn throws(StoreFailure) in try kind.record(.read, .version(answer), ReadBackupVersionPayload(), in: &txn) }
         let after = try await unit.read { snapshot throws(StoreFailure) in try BackupStateStore.current(in: snapshot) }
         let reading = try await unit.read { snapshot throws(StoreFailure) in try BackupVersionReading.current(in: snapshot) }
@@ -41,7 +39,6 @@ struct UnusableBackupVersionTests {
         let own = unit.unit.own
         let asked = try await unit.write { txn throws(StoreFailure) in try FlowContextBuilder.standing(of: own, in: txn).backup }
 
-        // Assert
         #expect(after.version == .unusable(two))
         #expect(after.trust == .notApplicable)
         #expect(after.generation.value == before.generation.value + 1)
@@ -55,7 +52,6 @@ struct UnusableBackupVersionTests {
     /// `auth_data` for it carries a public key, the version is known, with its key's trust evaluated, still in the same
     /// generation, as nothing was ever uploaded to it.
     @Test func theUnusableVersionReadAgainAndThenReadableStaysInItsGeneration() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make()
         _ = try await UnitBackup.make(on: unit)
         let kind = ReadBackupVersionKind(device: unit.unit.own, sender: UnreachableServer())
@@ -66,13 +62,11 @@ struct UnusableBackupVersionTests {
         _ = try await unit.write { txn throws(StoreFailure) in try kind.record(.read, .version(unusable), ReadBackupVersionPayload(), in: &txn) }
         let first = try await unit.read { snapshot throws(StoreFailure) in try BackupStateStore.current(in: snapshot) }
 
-        // Act
         _ = try await unit.write { txn throws(StoreFailure) in try kind.record(.read, .version(unusable), ReadBackupVersionPayload(), in: &txn) }
         let again = try await unit.read { snapshot throws(StoreFailure) in try BackupStateStore.current(in: snapshot) }
         _ = try await unit.write { txn throws(StoreFailure) in try kind.record(.read, .version(readable), ReadBackupVersionPayload(), in: &txn) }
         let fixed = try await unit.read { snapshot throws(StoreFailure) in try BackupStateStore.current(in: snapshot) }
 
-        // Assert
         #expect(again == first)
         #expect(fixed.known?.version == two)
         #expect(fixed.known?.authData.publicKey == fixedKey)

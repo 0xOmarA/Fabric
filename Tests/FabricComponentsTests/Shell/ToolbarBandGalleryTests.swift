@@ -12,7 +12,6 @@ struct ToolbarBandGalleryTests {
 
     /// A narrow toolbar item moves the field before shrinking it and keeps Back clear of the window controls.
     @Test func aNarrowItemKeepsTheHistoryAndHelpHitRegions() {
-        // Arrange
         let back = NSButton()
         let forward = NSButton()
         let help = NSButton()
@@ -21,10 +20,8 @@ struct ToolbarBandGalleryTests {
         band.userInterfaceLayoutDirection = .leftToRight
         band.frame = CGRect(x: 0, y: 0, width: 310, height: 40)
 
-        // Act
         band.layout()
 
-        // Assert
         #expect(back.frame.minX == 84)
         #expect(search.frame.minX - forward.frame.maxX == 11)
         #expect(search.frame.width == 112)

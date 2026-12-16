@@ -17,7 +17,6 @@ struct IdentityLookupTests {
     /// The lookup reads `/hash_details` first and sends its pepper with SHA-256 queries; the user each query is bound to
     /// comes back under the address the caller gave, and an unbound address has none.
     @Test func lookupSendsThePepperFromHashDetails() async throws {
-        // Arrange
         let unit = try await IdentitySessionUnit.make()
         try await unit.setGlobal("m.identity_server", content: "{\"base_url\":\"https://id.example.org\"}")
         let alice = try ThreePidAddress(email: "Alice@Example.com")
@@ -25,10 +24,8 @@ struct IdentityLookupTests {
         unit.server.bind(alice, to: "@alice:example.com")
         unit.server.hash(["none", "sha256"], peppers: ["pepper-1"])
 
-        // Act
         let found = try await IdentityLookup(session: unit.session).lookUp([alice, carol], interaction: .none, trace: TraceID.random())
 
-        // Assert
         let request = try #require(unit.server.requests.first { $0.operation == .identityLookupUsersV2 })
         let body = try IdentityLookupUsersV2Request(json: try JSONDocument.parse(Array(request.body.utf8)).root)
         #expect(body.algorithm == "sha256")
@@ -42,7 +39,6 @@ struct IdentityLookupTests {
     /// A server offering only `none` gets no lookup until the user agreed for it: the lookup says so and sends nothing;
     /// once the consent is recorded, the addresses go in clear text with the pepper.
     @Test func noneOnlyLookupWarnsAndWaitsForTheStoredConsent() async throws {
-        // Arrange
         let unit = try await IdentitySessionUnit.make()
         try await unit.setGlobal("m.identity_server", content: "{\"base_url\":\"https://id.example.org\"}")
         let server = try IdentityServerURL(validating: "https://id.example.org")
@@ -51,7 +47,6 @@ struct IdentityLookupTests {
         unit.server.hash(["none"])
         let lookup = IdentityLookup(session: unit.session)
 
-        // Act
         let refused = await Self.failure { () async throws(IdentityLookupFailure) in
             _ = try await lookup.lookUp([alice], interaction: .none, trace: TraceID.random())
         }
@@ -60,7 +55,6 @@ struct IdentityLookupTests {
         try await unit.session.recordUnhashedConsent(at: server)
         let found = try await lookup.lookUp([alice], interaction: .none, trace: TraceID.random())
 
-        // Assert
         let request = try #require(unit.server.requests.first { $0.operation == .identityLookupUsersV2 })
         let body = try IdentityLookupUsersV2Request(json: try JSONDocument.parse(Array(request.body.utf8)).root)
         #expect(refused == .unhashedNeedsConsent(server))
@@ -75,7 +69,6 @@ struct IdentityLookupTests {
     /// A lookup refused with `M_INVALID_PEPPER` (the server rotated it) reads `/hash_details` once more and repeats with
     /// the new pepper; a second refusal ends the lookup instead of looping.
     @Test func invalidPepperRereadsHashDetailsOnce() async throws {
-        // Arrange
         let unit = try await IdentitySessionUnit.make()
         try await unit.setGlobal("m.identity_server", content: "{\"base_url\":\"https://id.example.org\"}")
         let alice = try ThreePidAddress(email: "alice@example.com")
@@ -83,7 +76,6 @@ struct IdentityLookupTests {
         let lookup = IdentityLookup(session: unit.session)
         unit.server.hash(["sha256"], peppers: ["old", "new"])
 
-        // Act
         unit.server.fail(.identityLookupUsersV2, with: .rejected(.invalidPepper, status: 400))
         let repeated = try await lookup.lookUp([alice], interaction: .none, trace: TraceID.random())
         unit.server.fail(.identityLookupUsersV2, with: .rejected(.invalidPepper, status: 400), times: 2)
@@ -91,7 +83,6 @@ struct IdentityLookupTests {
             _ = try await lookup.lookUp([alice], interaction: .none, trace: TraceID.random())
         }
 
-        // Assert
         let operations = unit.server.requests.filter { $0.server == "https://id.example.org" }.map(\.operation).filter { $0 != .identityRegisterAccount }
         #expect(repeated.user(for: alice) == (try UserId("@alice:example.com")))
         #expect(looping == .identity(.network(.rejected(.invalidPepper, status: 400))))
@@ -106,14 +97,12 @@ struct IdentityLookupTests {
     /// all, not even the OpenID request; with one it looks up; when the server has dropped that token, or asks for
     /// terms, it ends with the reason and neither registers again nor posts terms.
     @Test func passiveLookupUsesOnlyAHeldTokenAndAsksNothing() async throws {
-        // Arrange
         let unit = try await IdentitySessionUnit.make()
         try await unit.setGlobal("m.identity_server", content: "{\"base_url\":\"https://id.example.org\"}")
         let alice = try ThreePidAddress(email: "alice@example.com")
         unit.server.bind(alice, to: "@alice:example.com")
         let lookup = IdentityLookup(session: unit.session)
 
-        // Act
         let unregistered = await Self.failure { () async throws(IdentityLookupFailure) in
             _ = try await lookup.lookUp([alice], interaction: .passive, trace: TraceID.random())
         }
@@ -129,7 +118,6 @@ struct IdentityLookupTests {
             _ = try await IdentityLookup(session: unit.restarted().session).lookUp([alice], interaction: .passive, trace: TraceID.random())
         }
 
-        // Assert
         let server = try IdentityServerURL(validating: "https://id.example.org")
         let operations = unit.server.requests.map(\.operation)
         #expect(unregistered == .identity(.notRegistered))
@@ -152,7 +140,6 @@ struct IdentityLookupTests {
     /// becomes a third-party invitation naming the server it was looked up at, whose command holds no token; an unbound
     /// phone number cannot be invited.
     @Test func boundAddressInvitesTheMatrixUserNotThe3pid() async throws {
-        // Arrange
         let unit = try await IdentitySessionUnit.make()
         try await unit.setGlobal("m.identity_server", content: "{\"base_url\":\"https://id.example.org\"}")
         let room = try RoomId("!room:fabric.test")
@@ -162,11 +149,9 @@ struct IdentityLookupTests {
         unit.server.bind(bound, to: "@alice:example.com")
         let commands = RecordingCommands()
 
-        // Act
         let results = try await AddressInvitations(lookup: IdentityLookup(session: unit.session), commands: commands)
             .invite([bound, unbound, phone], to: room, interaction: .none, trace: TraceID.random())
 
-        // Assert
         let alice = try UserId("@alice:example.com")
         #expect(commands.commands.map(\.kind) == [MembershipCommand.kind, RoomAdminCommand.kind])
         #expect(
@@ -187,7 +172,6 @@ struct IdentityLookupTests {
     /// user, the unbound email address goes to `thirdParty` (never a token), the unbound phone number is not invited,
     /// and each invited address names the creation's receipt.
     @Test func createRoomInvitesBoundAddressesAsUsersAndTheRestByEmail() async throws {
-        // Arrange
         let unit = try await IdentitySessionUnit.make()
         try await unit.setGlobal("m.identity_server", content: "{\"base_url\":\"https://id.example.org\"}")
         let bound = try ThreePidAddress(email: "alice@example.com")
@@ -196,11 +180,9 @@ struct IdentityLookupTests {
         unit.server.bind(bound, to: "@alice:example.com")
         let commands = RecordingCommands()
 
-        // Act
         let creation = try await AddressInvitations(lookup: IdentityLookup(session: unit.session), commands: commands)
             .createRoom(CreateRoomRequest(name: "Planning"), inviting: [bound, unbound, phone], interaction: .none, trace: TraceID.random())
 
-        // Assert
         let command = try #require(commands.commands.first)
         let payload = try CreateRoomCommand(json: Self.view(command.payload))
         let receipt = CommandReceipt(id: command.id, placement: .alreadyPresent)
@@ -219,17 +201,14 @@ struct IdentityLookupTests {
     /// The third-party invitation's request carries all four required members: the identity server's name, the
     /// session's token, the medium and the address.
     @Test func unboundAddressSendsInvite3pidWithServerAndToken() async throws {
-        // Arrange
         let unit = try await IdentitySessionUnit.make()
         try await unit.setGlobal("m.identity_server", content: "{\"base_url\":\"https://id.example.org\"}")
         let room = try RoomId("!room:fabric.test")
         let invitee = ThirdPartyInvitee(identityServer: try IdentityServerURL(validating: "https://id.example.org"), address: try ThreePidAddress(email: "carol@example.com"))
         let kinds = try Self.adminKinds(unit, identity: .session(unit.session))
 
-        // Act
         try await unit.run(Self.adminIntent(.inviteByThirdParty(room, invitee)), kinds: kinds)
 
-        // Assert
         let invite = try #require(unit.server.requests.first { $0.operation == .inviteBy3PID })
         let body = try Invite3pid(json: try JSONDocument.parse(Array(invite.body.utf8)).root)
         #expect(invite.line == "POST /_matrix/client/v3/rooms/%21room%3Afabric.test/invite")
@@ -239,7 +218,6 @@ struct IdentityLookupTests {
     /// With the identity server turned off, an email invitation ends with the refusal's code and nothing reaches the
     /// homeserver's `/invite`.
     @Test func disabledIdentityServerRefusesEmailInviteWithoutSending() async throws {
-        // Arrange
         let unit = try await IdentitySessionUnit.make()
         try await unit.setGlobal("m.identity_server", content: #"{"base_url":null}"#)
         let room = try RoomId("!room:fabric.test")
@@ -247,11 +225,9 @@ struct IdentityLookupTests {
         let kinds = try Self.adminKinds(unit, identity: .session(unit.session))
         let intent = Self.adminIntent(.inviteByThirdParty(room, invitee))
 
-        // Act
         try await unit.run(intent, kinds: kinds)
         let reason = try await unit.terminalReason(of: intent.id)
 
-        // Assert
         #expect(reason == .rejected(try ErrorCode(IdentityRefusal.identityServerOff)))
         #expect(unit.server.requests.isEmpty)
     }
@@ -259,7 +235,6 @@ struct IdentityLookupTests {
     /// Creating a room with an email address sends `invite_3pid` with the session's credentials when the request is made,
     /// and the stored creation holds the address only, never the token.
     @Test func createRoomWithAnEmailAddressCarriesInvite3pid() async throws {
-        // Arrange
         let unit = try await IdentitySessionUnit.make()
         try await unit.setGlobal("m.identity_server", content: "{\"base_url\":\"https://id.example.org\"}")
         let invitee = ThirdPartyInvitee(identityServer: try IdentityServerURL(validating: "https://id.example.org"), address: try ThreePidAddress(email: "carol@example.com"))
@@ -268,14 +243,12 @@ struct IdentityLookupTests {
         let payload = RoomCreationPayload(request: CreateRoomRequest(name: "Planning"), thirdParty: [invitee], purpose: .room)
         let id = IntentID.random()
 
-        // Act
         try await unit.run(
             NewIntent<CreateRoomKind>(
                 id: id, payload: payload, key: IdempotencyKey(kind: CreateRoomKind.id, natural: id.bytes), source: .command(.ui), dependencies: [],
                 trace: TraceID.random()),
             kinds: kinds)
 
-        // Assert
         let create = try #require(unit.server.requests.first { $0.operation == .createRoom })
         let body = try CreateRoomRequest(json: try JSONDocument.parse(Array(create.body.utf8)).root)
         #expect(body.invite3pid == [Invite3pid(idServer: "id.example.org", idAccessToken: IdentityAccessToken("id-token-1"), medium: "email", address: "carol@example.com")])

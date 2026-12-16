@@ -52,7 +52,6 @@ struct SignInFinishRetryIntegrationTests {
         let google = try await StandInIdentityProvider.shared()
         let configuration = try await google.configuration(providers: [.google], password: .notOffered, oauth: .brokered)
         try await LoginEnvironment.with(configuration: configuration) { env in
-            // Arrange
             let local = String(env.alice.userID.rawValue.dropFirst().prefix { $0 != ":" })
             let server = String(env.alice.userID.rawValue.drop { $0 != ":" }.dropFirst())
             let ada = StandInAccount.named("finish-sso-\(local)")
@@ -67,7 +66,6 @@ struct SignInFinishRetryIntegrationTests {
             _ = try await env.proxy.addRule(ProxyMatch(method: .post, path: "^/_tuwunel/oidc/token$"), first.action, times: 1)
             let pauses = ManualTimeSource()
 
-            // Act
             let ssoUncertain = await Self.failing(pauses, pauses: []) { () async throws(SignInFailure) in
                 _ = try await Self.flows(env.coordinator, pauses, continuingAs: ada.subject, devices: ssoDevices)
                     .signInWithSSO(on: env.homeserver, provider: .identityProvider(StandInProvider.google.clientID))
@@ -92,7 +90,6 @@ struct SignInFinishRetryIntegrationTests {
             let oauthListed = try await Self.devices(of: oauth.tokens.access, at: env.server.serverURL)
             let ssoOwner = try await env.rawWhoami(sso.tokens.access)
 
-            // Assert
             #expect(ssoUncertain == .finishUncertain)
             #expect(oauthUncertain == .finishUncertain)
             #expect(log.filter { $0.method == "POST" && $0.path == Self.loginPath }.count == 2)
@@ -114,7 +111,6 @@ struct SignInFinishRetryIntegrationTests {
     /// signs in (Synapse answers 200, never "already used"), and Synapse lists exactly that one device for the user.
     @Test(arguments: FirstExchange.allCases)
     func singleSignOnOnSynapseEndsUncertainAndTheNextAttemptReplacesTheSession(first: FirstExchange) async throws {
-        // Arrange
         let google = try await StandInIdentityProvider.shared()
         let issuer = try await google.prepare(.google)
         let options = SynapseOptions(
@@ -122,7 +118,6 @@ struct SignInFinishRetryIntegrationTests {
             identityProvider: OIDCProvider(issuer: issuer, clientID: StandInProvider.google.clientID, clientSecret: StandInProvider.google.clientSecret))
         let slot = await HarnessPool(capacity: 1, environment: .current).acquire()
 
-        // Act
         let seen = try await SynapseInstance.withInstance(options, using: slot) { synapse in
             let proxy = try await FaultProxy.start(upstream: synapse.baseURL)
             do {
@@ -135,7 +130,6 @@ struct SignInFinishRetryIntegrationTests {
             }
         }
 
-        // Assert
         #expect(seen.uncertain == .finishUncertain)
         #expect(seen.logins.count == 2)
         #expect(seen.logins.last == 200)

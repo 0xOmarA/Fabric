@@ -19,7 +19,6 @@ import Testing
     /// sends no `/voip/turnServer` request and prepares the media with no ICE server: host candidates only. After
     /// the hang-up the registry holds nothing and the engine no session.
     @Test func callSetupSignallingHasNoTimerAndNoTurnRequest() async throws {
-        // Arrange
         let clock = ManualClock()
         let turn = ScriptedTurnServer(answers: [.failure(.rejected(.notFound, status: 404))])
         let cache = TurnCredentialCache(sender: turn, account: TurnFixture.account, time: TurnFixture.time(clock))
@@ -30,7 +29,6 @@ import Testing
             ownUser: SessionHarness.alice, engine: engine, sender: sender, iceServers: cache, time: TurnFixture.time(clock))
         let media = MediaSessionID(1)
 
-        // Act
         let call = try await registry.startCall(
             in: room, target: .user(SessionHarness.bob), media: .video, capture: SessionHarness.capture)
         for index in 0..<2 {
@@ -50,7 +48,6 @@ import Testing
         await registry.hangUp(in: room)
         let afterHangUp = await registry.activity()
 
-        // Assert
         #expect(clock.now == ManualClock.Instant(offset: .zero))
         #expect(turn.requests == 1)
         #expect(engine.requests[media]?.iceServers == [])

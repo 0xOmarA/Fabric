@@ -14,7 +14,6 @@ struct TreeWalkTests {
     /// children read and four label reads, 25 ms, so a walk that handed out the rest of a level after the deadline
     /// would start predicates past it.
     @Test func searchOverSlowTreeStopsAtItsDeadline() {
-        // Arrange
         let clock = HandClock()
         let log = ReadLog()
         let root = FakeNode(depth: 0, fanOut: 4, readCost: .milliseconds(5), clock: clock, log: log)
@@ -22,14 +21,12 @@ struct TreeWalkTests {
         let walk = TreeWalk(root: root, rootInclusion: .excluded, maxDepth: 64, limit: 100_000, deadline: deadline)
         var predicateStarts: [ContinuousClock.Instant] = []
 
-        // Act
         let found = walk.first { node in
             predicateStarts.append(clock.now)
             return node.slowLabel == "match"
         }
         let finished = clock.now
 
-        // Assert
         #expect(found == nil)
         #expect(finished >= deadline.instant)
         #expect(finished - deadline.instant <= .milliseconds(5))
@@ -40,18 +37,15 @@ struct TreeWalkTests {
     /// A search over elements a walk found earlier, run through `until`, stops reading their slow attributes at the
     /// deadline instead of reading every element: with 5 ms per read and a 100 ms deadline, exactly 20 are read.
     @Test func searchOverFoundElementsStopsAtItsDeadline() {
-        // Arrange
         let clock = HandClock()
         let log = ReadLog()
         let candidate = FakeNode(depth: 1, fanOut: 0, readCost: .milliseconds(5), clock: clock, log: log)
         let candidates = Array(repeating: candidate, count: 1000)
         let deadline = Deadline.after(milliseconds: 100, on: clock.deadlineClock)
 
-        // Act
         let matching = Array(candidates.until(deadline).filter { $0.slowLabel == "match" })
         let finished = clock.now
 
-        // Assert
         #expect(matching.isEmpty)
         #expect(finished == deadline.instant)
         #expect(log.labelReads == 20)
@@ -59,17 +53,14 @@ struct TreeWalkTests {
 
     /// A search that matches a child of the root reads the root's children only, never a deeper level.
     @Test func searchMatchingAChildReadsNoDeeperLevel() {
-        // Arrange
         let clock = HandClock()
         let log = ReadLog()
         let root = FakeNode(depth: 0, fanOut: 3, readCost: .zero, clock: clock, log: log)
         let walk = TreeWalk(
             root: root, rootInclusion: .excluded, maxDepth: 8, limit: 1000, deadline: .after(milliseconds: 5000, on: clock.deadlineClock))
 
-        // Act
         let found = walk.first { $0.depth == 1 }
 
-        // Assert
         #expect(found?.depth == 1)
         #expect(log.childrenReads == 1)
     }
@@ -77,34 +68,28 @@ struct TreeWalkTests {
     /// The walk hands out the root first when it is included, then each level in full before the next, and stops at the
     /// depth bound.
     @Test func walkHandsOutLevelsInOrderWithinTheDepthBound() {
-        // Arrange
         let clock = HandClock()
         let log = ReadLog()
         let root = FakeNode(depth: 0, fanOut: 2, readCost: .zero, clock: clock, log: log)
         let walk = TreeWalk(
             root: root, rootInclusion: .included, maxDepth: 2, limit: 1000, deadline: .after(milliseconds: 5000, on: clock.deadlineClock))
 
-        // Act
         let depths = walk.map(\.depth)
 
-        // Assert
         #expect(depths == [0, 1, 1, 2, 2, 2, 2])
         #expect(log.childrenReads == 3)
     }
 
     /// The walk hands out no more elements than its limit.
     @Test func walkStopsAtItsLimit() {
-        // Arrange
         let clock = HandClock()
         let log = ReadLog()
         let root = FakeNode(depth: 0, fanOut: 5, readCost: .zero, clock: clock, log: log)
         let walk = TreeWalk(
             root: root, rootInclusion: .excluded, maxDepth: 8, limit: 7, deadline: .after(milliseconds: 5000, on: clock.deadlineClock))
 
-        // Act
         let depths = walk.map(\.depth)
 
-        // Assert
         #expect(depths == [1, 1, 1, 1, 1, 2, 2])
     }
 }

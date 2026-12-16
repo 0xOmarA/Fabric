@@ -18,17 +18,14 @@ struct HealthSurfacesTests {
     /// A footer line's action on the list pane is Slack's sidebar link: borderless, 12.5 pt Lato Bold, underlined, in the
     /// pane's text colour, no key equivalent; in the drawn list of every line it is the `link` blue.
     @Test func lineActionsAreSlacksLinks() throws {
-        // Arrange
         let line = HealthLine.of(.delivery(.loginItemNeedsApproval), wording: Self.wording)
 
-        // Act
         let pane = HealthLineRowView(line: line, palette: .listPane) { _ in }
         let card = HealthLineRowView(line: line, palette: .popover) { _ in }
         let links = try [pane, card].map { try #require($0.button as? ContentLinkButton) }
         let fonts = links.map { Self.font(of: $0.attributedTitle) }
         let underlines = links.map { Self.underline(of: $0.attributedTitle) }
 
-        // Assert
         #expect(links.allSatisfy { !$0.isBordered && $0.keyEquivalent.isEmpty && $0.title == "Open Login Items…" })
         #expect(fonts.map { $0?.fontName } == ["Lato-Bold", "Lato-Bold"])
         #expect(fonts.map { $0?.pointSize } == [12.5, 12.5])
@@ -40,7 +37,6 @@ struct HealthSurfacesTests {
     /// sentence shows, both what this Mac cannot read and what others may not see, on as many lines as it needs; a line
     /// that does not need the person now takes two at most.
     @Test func theUnverifiedMacReminderShowsItsWholeSentenceInTheFoot() throws {
-        // Arrange
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         let host = try #require(window.contentView)
@@ -50,7 +46,6 @@ struct HealthSurfacesTests {
         let reminder = HealthLine.of(.thisMacUnverified, wording: Self.wording)
         let other = HealthLine.of(.delivery(.loginItemNeedsApproval), wording: Self.wording)
 
-        // Act
         footer.show([reminder])
         footer.layoutSubtreeIfNeeded()
         let row = try #require(footer.rows.first)
@@ -59,7 +54,6 @@ struct HealthSurfacesTests {
             with: CGSize(width: label.frame.width - 4, height: 1_000), options: [.usesLineFragmentOrigin]).height
         let otherRow = HealthLineRowView(line: other, palette: .listPane) { _ in }
 
-        // Assert
         #expect(label.maximumNumberOfLines == 0)
         #expect(label.frame.height + 1 >= needed.rounded(.up), "the sentence needs \(needed) pt and has \(label.frame.height)")
         #expect(label.stringValue.hasSuffix("some people won't see what you send from it."))
@@ -70,7 +64,6 @@ struct HealthSurfacesTests {
     /// with a 1 pt edge, 320 pt wide, 8 pt after the row with its bottom on the row's bottom, holding the whole sentence in
     /// 15 pt Lato; a click outside it closes it; "N more…" opens the same card listing every line, and new lines close it.
     @Test func detailsOpenFabricsDrawnCard() throws {
-        // Arrange
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         let host = try #require(window.contentView)
@@ -82,7 +75,6 @@ struct HealthSurfacesTests {
         footer.layoutSubtreeIfNeeded()
         let row = try #require(footer.rows.first)
 
-        // Act
         row.button?.performClick(nil)
         let surface = try #require(footer.detail)
         let anchor = host.convert(row.bounds, from: row)
@@ -105,7 +97,6 @@ struct HealthSurfacesTests {
         let closedByLines = footer.detail == nil
         window.close()
 
-        // Assert
         #expect(placed.superview)
         #expect(placed.frame.width == HealthDetailSurface.width && placed.frame.minX == anchor.maxX + 8, "\(placed.frame) beside \(anchor)")
         #expect(host.isFlipped ? placed.frame.maxY == anchor.maxY : placed.frame.minY == anchor.minY, "\(placed.frame) beside \(anchor)")
@@ -121,7 +112,6 @@ struct HealthSurfacesTests {
     /// The recovery text and action stay legible when Mentions replaces the themed list with a neutral card.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func mentionsFooterUsesTheCardsTextAndLink(_ option: ComponentGalleryAppearance) throws {
-        // Arrange
         let native = try #require(NSAppearance(named: option.appearance))
         let appearance = DesignAppearance(native)
         let footer = HealthLinesView(actions: NoActions())
@@ -131,7 +121,6 @@ struct HealthSurfacesTests {
         let expectedLink = FabricColor.resolved(.link, in: appearance)
         let expectedGlyph = FabricColor.resolved(.warningGlyph, in: appearance)
 
-        // Act
         footer.appearance = native
         footer.show([line], palette: .listPane)
         let home = try #require(footer.rows.first?.button as? ContentLinkButton)
@@ -151,7 +140,6 @@ struct HealthSurfacesTests {
         footer.show([line], palette: .listPane)
         let restored = try #require(footer.rows.first?.button as? ContentLinkButton)
 
-        // Assert
         #expect(home.ink == .theme(.listText) && restored.ink == home.ink)
         #expect(link.ink == .fixed(.link))
         #expect(Self.hex(textInk) == Self.hex(expectedText.color))
@@ -164,14 +152,12 @@ struct HealthSurfacesTests {
 
     /// Skipped recovery and notification permission keep distinct remedies and a complete sidebar warning.
     @Test func skippedRecoveryFitsBesideThePermissionBanner() throws {
-        // Arrange
         let recovery = try #require(NotificationsBannerContent.of(.recoveryNotSetUp))
         let permission = try #require(NotificationsBannerContent.of(.notificationsNotAuthorized(.denied)))
         let row = HealthLineRowView(line: recovery.sidebarLine, palette: .listPane) { _ in }
         let banner = NotificationsBannerView(content: permission) {} close: {}
         let width: CGFloat = 260
 
-        // Act
         row.setFrameSize(NSSize(width: width, height: row.rowHeight(forWidth: width)))
         row.layout()
         banner.setFrameSize(NSSize(width: 900, height: NotificationsBannerView.height))
@@ -179,7 +165,6 @@ struct HealthSurfacesTests {
         let font = try #require(Self.font(of: row.label.attributedStringValue))
         let oneLine = NSLayoutManager().defaultLineHeight(for: font)
 
-        // Assert
         #expect(recovery.sidebarLine.text == "Recovery key missing")
         #expect(row.label.stringValue == recovery.sidebarLine.text && row.label.maximumNumberOfLines == 0)
         #expect(row.label.frame.width == 202 && font.pointSize == 12.5)
@@ -191,12 +176,10 @@ struct HealthSurfacesTests {
 
     /// The recovery notice keeps both controls at full size and shows complete words at narrow window widths.
     @Test func narrowRecoveryNoticeKeepsWholeWordsAndSeparateControls() throws {
-        // Arrange
         let content = try #require(NotificationsBannerContent.of(.recoveryNotSetUp))
         let windowWidths = [760, ShellWindow.minimumSize.width]
         let railWidth = FabricMetric[.railWidth]
 
-        // Act
         let banners = windowWidths.map { width in
             let banner = NotificationsBannerView(content: content) {} close: {}
             banner.setFrameSize(NSSize(width: width - railWidth, height: NotificationsBannerView.height))
@@ -204,7 +187,6 @@ struct HealthSurfacesTests {
             return banner
         }
 
-        // Assert
         for banner in banners {
             let shown = banner.sentence.stringValue
             let prefix = String(shown.dropLast())
@@ -223,12 +205,10 @@ struct HealthSurfacesTests {
     /// banner runs from the list pane's leading edge to 4 pt before the window's trailing edge and ends 4 pt above the
     /// window's foot, or above the docked call bar while one shows; without it the split view takes the space back.
     @Test func footBannerSitsUnderTheListPaneAndTheCards() {
-        // Arrange
         let (shell, window) = FieldCoverTests.shell()
         let before = shell.split.view.frame
         let gutter = FabricMetric[.cardGutter]
 
-        // Act
         let banner = NSView()
         shell.footBanner = banner
         shell.view.layoutSubtreeIfNeeded()
@@ -243,7 +223,6 @@ struct HealthSurfacesTests {
         let after = shell.split.view.frame
         window.close()
 
-        // Assert
         #expect(shown.banner.minX == before.minX && shown.banner.maxX == 1280 - gutter, "\(shown.banner)")
         #expect(shown.banner.height == 48 && shown.banner.maxY == 800 - gutter, "\(shown.banner)")
         #expect(shown.split.maxY == shown.banner.minY - gutter, "\(shown.split) over \(shown.banner)")
@@ -255,7 +234,6 @@ struct HealthSurfacesTests {
     /// halfway through, the split view's foot and the banner have both moved part of the way, the banner keeps its height
     /// and stays in the field; at the end the banner is gone and the split view has the whole room, as before it showed.
     @Test func closingTheLastFootBannerMovesTheSplitWithIt() throws {
-        // Arrange
         let (shell, window) = FieldCoverTests.shell()
         let before = shell.split.view.frame
         shell.footBandExitAnimates = true
@@ -264,7 +242,6 @@ struct HealthSurfacesTests {
         shell.view.layoutSubtreeIfNeeded()
         let shown = (banner: banner.frame, split: shell.split.view.frame)
 
-        // Act
         shell.footBanner = nil
         let start = try #require(shell.footBandExitStart)
         shell.advanceFootBandExit(at: start + ShellRootController.footBandExitDuration / 2)
@@ -274,7 +251,6 @@ struct HealthSurfacesTests {
         let after = (split: shell.split.view.frame, inField: banner.isDescendant(of: shell.view), running: shell.footBandExitStart != nil)
         window.close()
 
-        // Assert
         #expect(halfway.inField && halfway.reveal > 0 && halfway.reveal < 1)
         #expect(halfway.split.maxY > shown.split.maxY && halfway.split.maxY < before.maxY, "\(halfway.split)")
         #expect(halfway.banner.minY > shown.banner.minY && halfway.banner.height == shown.banner.height, "\(halfway.banner)")

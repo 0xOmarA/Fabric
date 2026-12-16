@@ -15,11 +15,9 @@ struct AdminModerationIntegrationTests {
     /// Lock: the state reads locked and Bob's own requests are refused `M_USER_LOCKED`; unlock: the state reads unlocked.
     @Test func adminLocksAndUnlocksAUserThroughTheApp() async throws {
         try await AccountPolicyRun.with(signedIn: .administrator) { run in
-            // Arrange
             let bob = try await run.scenario.instance.registerUser(prefix: "bob")
             let moderation = run.moderation
 
-            // Act
             let offered = await moderation.availability(for: bob.userID)
             let locked = await moderation.setLocked(.on, for: bob.userID)
             let lockedState = await moderation.state(of: bob.userID)
@@ -27,7 +25,6 @@ struct AdminModerationIntegrationTests {
             let unlocked = await moderation.setLocked(.off, for: bob.userID)
             let unlockedState = await moderation.state(of: bob.userID)
 
-            // Assert
             #expect(offered == .offered([.lock, .suspend]))
             #expect([locked, unlocked] == [.done, .done])
             #expect(lockedState == .read(ModerationState(lock: .known(.on), suspension: .known(.off))))
@@ -39,17 +36,14 @@ struct AdminModerationIntegrationTests {
     /// Suspend and unsuspend: the state reads suspended, then not.
     @Test func adminSuspendsAUserThroughTheApp() async throws {
         try await AccountPolicyRun.with(signedIn: .administrator) { run in
-            // Arrange
             let bob = try await run.scenario.instance.registerUser(prefix: "bob")
             let moderation = run.moderation
 
-            // Act
             let suspended = await moderation.setSuspended(.on, for: bob.userID)
             let suspendedState = await moderation.state(of: bob.userID)
             let lifted = await moderation.setSuspended(.off, for: bob.userID)
             let liftedState = await moderation.state(of: bob.userID)
 
-            // Assert
             #expect([suspended, lifted] == [.done, .done])
             #expect(suspendedState == .read(ModerationState(lock: .known(.off), suspension: .known(.on))))
             #expect(liftedState == .read(ModerationState(lock: .known(.off), suspension: .known(.off))))
@@ -60,14 +54,11 @@ struct AdminModerationIntegrationTests {
     /// session key tuwunel uses for every session (empty, so unattributed).
     @Test func adminWhoisListsTheUsersConnections() async throws {
         try await AccountPolicyRun.with(signedIn: .administrator) { run in
-            // Arrange
             let bob = try await run.scenario.instance.registerUser(prefix: "bob")
             _ = try await run.scenario.instance.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/account/whoami"), as: bob)
 
-            // Act
             let reading = await run.moderation.whois(of: bob.userID)
 
-            // Assert
             guard case .read(let report) = reading else {
                 Issue.record("whois was not read: \(reading)")
                 return
@@ -83,12 +74,10 @@ struct AdminModerationIntegrationTests {
     /// as from someone who is no administrator (`M_FORBIDDEN`).
     @Test func moderationIsNotOfferedToANonAdminOrForARemoteUser() async throws {
         try await AccountPolicyRun.with(signedIn: .member) { run in
-            // Arrange
             let administrator = try #require(run.administrator)
             let remote = try UserId("@someone:remote.example")
             let moderation = run.moderation
 
-            // Act
             let local = await moderation.availability(for: administrator.userID)
             let elsewhere = await moderation.isOffered(for: remote)
             let lockLocal = await moderation.setLocked(.on, for: administrator.userID)
@@ -96,7 +85,6 @@ struct AdminModerationIntegrationTests {
             let puts = try await run.requests { $0.method == "PUT" && $0.path.contains("/admin/") }
             let whois = await moderation.whois(of: administrator.userID)
 
-            // Assert
             #expect(local == .notOffered(.notGranted))
             #expect(elsewhere == false)
             #expect(lockLocal == .notPermittedByServer)

@@ -22,15 +22,12 @@ struct SalvageRetiredJobTests {
     /// byte for byte as they were.
     @Test(arguments: zip([5, 4], [[2, 2, 1], [2, 2, 0]]))
     func salvageMergesEverySessionOnceInChunksOfTheChosenSize(sessions count: Int, chunks expected: [Int]) async throws {
-        // Arrange
         let rig = try await SalvageJobRig.make(sessions: count, pins: .copied)
         let before = try rig.sourceFiles()
 
-        // Act
         let chunks = try await rig.drain(chunk: SalvageChunkSize(sessions: 2))
         let end = try await rig.reading()
 
-        // Assert
         #expect(chunks == expected)
         #expect(end.progress == .finished(.done, merged: Int64(count)))
         #expect(end.sessions == rig.planted)
@@ -46,18 +43,15 @@ struct SalvageRetiredJobTests {
     /// session again would commit five every time.
     @Test(arguments: [1, 2, 3])
     func salvageFailedBeforeACommitResumesWithExactlyTheSessionsAfterItsCursor(failing commit: Int) async throws {
-        // Arrange
         let rig = try await SalvageJobRig.make(sessions: 5, pins: .copied)
         let rule = CrashScopeRule(name: "salvage.beforeCommit", match: .index(commit), action: .fail)
         let failed = try await CrashPoints.withRules([rule], world: try TestScratch.newFolder(named: "world")) { _ async throws -> [Int] in
             try await rig.drain(chunk: SalvageChunkSize(sessions: 2))
         }
 
-        // Act
         let resumed = try await rig.drain(chunk: SalvageChunkSize(sessions: 2))
         let end = try await rig.reading()
 
-        // Assert
         #expect(failed == Array(repeating: 2, count: commit - 1))
         #expect(resumed == [[2, 2, 1], [2, 1], [1]][commit - 1])
         #expect(end.progress == .finished(.done, merged: 5))
@@ -71,7 +65,6 @@ struct SalvageRetiredJobTests {
     /// it and records the source `done` with four. A salvage that ended the source while its owner could still commit
     /// would lose the fourth session.
     @Test func sourceIsDoneOnlyAfterItsPreviousOwnerCommittedItsLastSessionAndLetGo() async throws {
-        // Arrange
         let rig = try await SalvageJobRig.make(sessions: 3, pins: .copied)
         rig.sources.ownerHoldsTheLock(true)
         let held = try await rig.drain(chunk: SalvageChunkSize(sessions: 2))
@@ -81,11 +74,9 @@ struct SalvageRetiredJobTests {
         let last = try await rig.plantInSource(1)
         rig.sources.ownerHoldsTheLock(false)
 
-        // Act
         let released = try await rig.drain(chunk: SalvageChunkSize(sessions: 2))
         let end = try await rig.reading()
 
-        // Assert
         #expect(held == [2, 1])
         #expect(heldProgress.isRunning(merged: 3))
         #expect(idle == [])
@@ -101,19 +92,16 @@ struct SalvageRetiredJobTests {
     /// `notCopied` one; a new store that already holds another key for Bob keeps it. The session is merged every time.
     @Test(arguments: [PinCase.copiedIntoNoPin, .notCopiedIntoNoPin, .copiedOverAnotherKey])
     func verifiedPinsAreCopiedOnlyFromStoresThisMacCreatedAndNeverOverAnotherKey(_ pinCase: PinCase) async throws {
-        // Arrange
         let rig = try await SalvageJobRig.make(sessions: 1, pins: pinCase.pins)
         try await rig.pinVerified(SalvageJobRig.bob, master: SalvageJobRig.bobKey, inSource: true)
         if pinCase == .copiedOverAnotherKey {
             try await rig.pinVerified(SalvageJobRig.bob, master: SalvageJobRig.otherKey, inSource: false)
         }
 
-        // Act
         _ = try await rig.drain(chunk: SalvageChunkSize(sessions: 2))
         let pin = try await rig.targetPin(of: SalvageJobRig.bob)
         let end = try await rig.reading()
 
-        // Assert
         #expect(pin == pinCase.expectedPin)
         #expect(end.progress == .finished(.done, merged: 1))
         #expect(end.sessions == rig.planted)

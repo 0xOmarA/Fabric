@@ -13,14 +13,11 @@ struct MatchExpressionTests {
     /// token of column `f`. Mistake caught: a filter left out of the expression (to be applied after the walk), or
     /// an alternative left out.
     @Test func termsAreOrsOfTheirAlternativesAndFiltersAreFieldTokens() throws {
-        // Arrange
         let fixture = try ReaderFixture()
         let query = Q.all(Q.require(.term("budget", beginning: false)), Q.require(.sender(ReaderFixture.ann)))
 
-        // Act
         let plan = try #require(MatchPlan(try fixture.engine(query)))
 
-        // Assert
         #expect(plan.expression == #"((t : "budget" OR t : "\#u{3}budget")) AND (f : "s:@ann:fabric.test")"#)
         #expect(plan.phrases.map(\.role) == [.text(requirement: 0), .text(requirement: 0), .field])
         #expect(plan.phrases.map(\.grade) == [.folded, .form, .folded])
@@ -32,7 +29,6 @@ struct MatchExpressionTests {
     /// several conversations of `in:` are one OR; the scope is one more requirement. Mistake caught: an exclusion
     /// written as a positive term, or `-a OR -b` read as "neither".
     @Test func orsExclusionsAndConversationsTakeTheirOwnShape() throws {
-        // Arrange
         let fixture = try ReaderFixture()
         let query = Q.all(
             Q.any(.term("budget", beginning: false), .term("plan", beginning: false)),
@@ -42,10 +38,8 @@ struct MatchExpressionTests {
             ]),
             Q.require(.conversation([ReaderFixture.quiet, ReaderFixture.daily])))
 
-        // Act
         let plan = try #require(MatchPlan(try fixture.engine(query, scope: .rooms(SearchRooms(single: ReaderFixture.other)))))
 
-        // Assert
         #expect(
             plan.expression
                 == #"((t : "budget" OR t : "\#u{3}budget") OR (t : "plan" OR t : "\#u{3}plan")) AND (f : "c:!daily:fabric.test" OR f : "c:!quiet:fabric.test") AND (f : "c:!other:fabric.test") NOT (((t : "draft" OR t : "\#u{3}draft")) OR (f : "s:@bob:fabric.test" AND f : "k:0"))"#
@@ -57,14 +51,11 @@ struct MatchExpressionTests {
     /// beginning carries `*`. Mistake caught: a phrase
     /// written as separate terms (any order, any distance), or `term*` matched as a whole word.
     @Test func phrasesAndBeginningsAreWrittenAsFTS5PhrasesAndPrefixes() throws {
-        // Arrange
         let fixture = try ReaderFixture()
         let query = Q.all(Q.require(.phrase("Release notes")), Q.require(.term("dep", beginning: true)))
 
-        // Act
         let plan = try #require(MatchPlan(try fixture.engine(query)))
 
-        // Assert
         #expect(plan.expression == #"(t : "release\#u{1F}notes") AND ((t : "dep" OR t : "\#u{3}dep" OR t : "dep" *))"#)
         #expect(plan.phrases.map(\.length) == [2, 1, 1, 1])
         #expect(plan.phrases.map(\.beginning) == [false, false, false, true])
@@ -75,7 +66,6 @@ struct MatchExpressionTests {
     /// parentheses and carets are characters of a token, which the index runs without a syntax error and matches
     /// only as the token itself (SEARCH-03, Q7). Mistake caught: a token written unquoted, or a quote not doubled.
     @Test func typedSyntaxIsNeverIndexSyntax() throws {
-        // Arrange
         let fixture = try ReaderFixture()
         try fixture.add("NOT budget OR plan", daysAgo: 1)
         let quote = "\u{22}"
@@ -91,11 +81,9 @@ struct MatchExpressionTests {
             }, keys: nil, order: .newest)
         let reader = BoundReader(store: fixture.file, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now), words: StandInAnalyzer())
 
-        // Act
         let plan = try #require(MatchPlan(query))
         let page = try reader.page(EngineRequest(query: query, cursor: nil, pageSize: 30), use: ReaderFixture.noUse)
 
-        // Assert
         #expect(plan.expression.contains("t : \u{22}a\u{22}\u{22} OR \u{22}\u{22}b\u{22}"))
         #expect(plan.expression.contains("t : " + String(repeating: quote, count: 4)))
         #expect(page.hits.isEmpty)
@@ -104,7 +92,6 @@ struct MatchExpressionTests {
     /// A filter the index keeps no token for, an exclusion ORed with a term, and a query of exclusions alone are
     /// refused by name, never answered by dropping them. Mistake caught: `has:video` silently ignored.
     @Test func whatTheIndexCannotAnswerIsRefusedByName() throws {
-        // Arrange
         let fixture = try ReaderFixture()
         let video = Q.all(Q.require(.term("budget", beginning: false)), Q.require(.has(.video)))
         let mixed = Q.all(
@@ -114,10 +101,8 @@ struct MatchExpressionTests {
             ]))
         let onlyExcluded = Q.all(Q.require(.term("draft", beginning: false), excluded: true))
 
-        // Act
         let results = [video, mixed, onlyExcluded].map { query in Result { try fixture.engine(query) } }
 
-        // Assert
         #expect(throws: SearchQueryGap.notInIndex(.has(.video))) { try results[0].get() }
         #expect(throws: SearchQueryGap.exclusionInsideOr) { try results[1].get() }
         #expect(throws: SearchQueryGap.nothingToMatch) { try results[2].get() }
@@ -126,16 +111,13 @@ struct MatchExpressionTests {
     /// Dates become key bounds with O2's ends: `before:` keeps keys below the day's first, `after:` from the next
     /// day's first. Mistake caught: the day typed kept.
     @Test func datesBecomeKeyBounds() throws {
-        // Arrange
         let fixture = try ReaderFixture()
         let start = ReaderFixture.now - 10 * ReaderFixture.day
         let end = ReaderFixture.now - 2 * ReaderFixture.day
         let query = Q.all(Q.require(.term("budget", beginning: false)), Q.require(.time(notBefore: start, before: end)))
 
-        // Act
         let keys = try #require(try fixture.engine(query).keys)
 
-        // Assert
         #expect(keys.lower == SearchDocKey(rawValue: start << 16))
         #expect(keys.upper == SearchDocKey(rawValue: (end << 16) - 1))
     }

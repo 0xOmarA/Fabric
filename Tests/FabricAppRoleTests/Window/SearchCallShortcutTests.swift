@@ -11,7 +11,6 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct SearchCallShortcutTests {
     @Test func aMissInTheSidebarKeepsTheQueryEditableAndReturnsToTheDraft() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showRoomWithRows(try #require(open.rooms.first))
         let window = try #require(open.window.window)
@@ -20,13 +19,11 @@ struct SearchCallShortcutTests {
         window.makeFirstResponder(field)
         let editor = try #require(field.currentEditor() as? NSTextView)
 
-        // Act
         editor.insertText("morning train", replacementRange: NSRange(location: NSNotFound, length: 0))
         editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
         let toolbar = open.window.searchField
         let search = try #require(open.window.search)
 
-        // Assert
         #expect(search.isOpen && search.page.model.text.text == "morning train")
         #expect(toolbar.field.stringValue == "morning train")
         #expect(toolbar.focused && toolbar.field.currentEditor() === window.firstResponder)
@@ -47,7 +44,6 @@ struct SearchCallShortcutTests {
 
     /// Command-F scopes the query and leaves the insertion point in the search editor.
     @Test func commandFSearchesTheShownConversation() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         let room = try #require(open.rooms.first)
         try await open.showRoomWithRows(room)
@@ -55,14 +51,12 @@ struct SearchCallShortcutTests {
         let window = try #require(open.window.window)
         window.makeFirstResponder(editor)
 
-        // Act
         let taken = try Self.press(MenuKeyEquivalent("f", [.command]), in: open.window)
         let search = open.window.searchField
         let focused = search.field.currentEditor() === window.firstResponder && search.focused
         let query = search.field.stringValue
         await open.close()
 
-        // Assert
         #expect(taken)
         #expect(focused)
         #expect(query.hasPrefix("in:"))
@@ -70,21 +64,18 @@ struct SearchCallShortcutTests {
 
     /// Command-G opens account-wide search before a results page exists.
     @Test func commandGStartsAccountSearch() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showRoomWithRows(try #require(open.rooms.first))
         let editor = try #require(open.window.pane.composer?.textView)
         let window = try #require(open.window.window)
         window.makeFirstResponder(editor)
 
-        // Act
         let taken = try Self.press(MenuKeyEquivalent("g", [.command]), in: open.window)
         let search = open.window.searchField
         let focused = search.field.currentEditor() === window.firstResponder && search.focused
         let query = search.field.stringValue
         await open.close()
 
-        // Assert
         #expect(taken)
         #expect(focused)
         #expect(query.isEmpty)
@@ -92,12 +83,10 @@ struct SearchCallShortcutTests {
 
     /// Saved filter commands edit the query and open the rebuilt filter list in the actual search field.
     @Test func savedQuickFiltersUseTheRebuiltSearchField() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         let window = try #require(open.window.window as? ShellWindow)
         let search = open.window.searchField
 
-        // Act
         let focused = try Self.press(MenuKeyEquivalent("g", [.command]), in: open.window)
         let filtered = window.shortcuts.perform("search.hasLink")
         let query = search.field.stringValue
@@ -105,7 +94,6 @@ struct SearchCallShortcutTests {
         let filters = search.driver.panel.content.sections.first
         await open.close()
 
-        // Assert
         #expect(focused && filtered && query.contains("has:link"))
         #expect(openedFilters && filters?.header == .filterList)
         #expect(filters?.rows.contains(.modifier(.in)) == true)
@@ -113,7 +101,6 @@ struct SearchCallShortcutTests {
 
     /// A conversation shortcut cannot take focus while the input method has marked text.
     @Test func conversationSearchLeavesMarkedTextWithTheComposer() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showRoomWithRows(try #require(open.rooms.first))
         let editor = try #require(open.window.pane.composer?.textView)
@@ -122,7 +109,6 @@ struct SearchCallShortcutTests {
         editor.setMarkedText("候", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
         try #require(editor.hasMarkedText())
 
-        // Act
         let (taken, textSystemBeeps) = try AppKitBeeps.expecting {
             try Self.press(MenuKeyEquivalent("f", [.command]), in: open.window)
         }
@@ -130,14 +116,12 @@ struct SearchCallShortcutTests {
         editor.unmarkText()
         await open.close()
 
-        // Assert
         #expect(taken && stayed)
         #expect(textSystemBeeps.allSatisfy { $0.contains("noop:") })
     }
 
     /// A rebound search command takes a Control chord, and the menu drops its previous equivalent.
     @Test func conversationSearchUsesItsChangedBinding() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showRoomWithRows(try #require(open.rooms.first))
         let window = try #require(open.window.window)
@@ -151,7 +135,6 @@ struct SearchCallShortcutTests {
         let event = try #require(MenuReachabilityTests.keyDown(changed, in: window))
         window.makeFirstResponder(composer)
 
-        // Act
         let choice = bindings.set([changed], for: command)
         _ = try Self.press(original, in: open.window)
         let focusAfterOld = window.firstResponder === composer
@@ -161,7 +144,6 @@ struct SearchCallShortcutTests {
         let menuKeys = entries.filter { !$0.hidden && $0.item.representedObject as? String == command.id }.compactMap { MenuKeyEquivalent(of: $0.item) }
         await open.close()
 
-        // Assert
         #expect(choice == .available)
         #expect(focusAfterOld)
         #expect(scope.hasPrefix("in:"))
@@ -170,7 +152,6 @@ struct SearchCallShortcutTests {
 
     /// Changed Find Next and Previous assignments move the chosen result in the production page.
     @Test func changedFindKeysStepThroughRealSearchResults() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 3)
         try await open.showRoomWithRows(try #require(open.rooms.first))
         let search = try #require(open.window.search)
@@ -189,7 +170,6 @@ struct SearchCallShortcutTests {
         let changed = MenuKeyEquivalent("u", [.command, .control, .option, .shift])
         let event = try #require(MenuReachabilityTests.keyDown(changed, in: window))
 
-        // Act
         let assignedNext = bindings.set([changed], for: next)
         _ = try Self.press(old, in: open.window)
         let afterOld = search.page.chosen
@@ -208,7 +188,6 @@ struct SearchCallShortcutTests {
         let afterReset = search.page.chosen
         await open.close()
 
-        // Assert
         #expect(assignedNext == .available && afterOld == originalSelection, "\(next.id)")
         #expect(movedNext && afterNext == first, "\(next.id)")
         #expect(!cleared && afterClear == first, "\(next.id)")
@@ -220,7 +199,6 @@ struct SearchCallShortcutTests {
     /// appears; the account's own work that ends meanwhile (its encryption upkeep after sign-in) does not count
     /// (UNSTABLE 04:57: e2ee.confirmIdentity ended between the two reads).
     @Test func callShortcutDoesNothingInAGroupRoom() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, crowdedIn: [0])
         try await open.showRoomWithRows(try #require(open.rooms.first))
         let window = try #require(open.window.window as? ShellWindow)
@@ -228,14 +206,12 @@ struct SearchCallShortcutTests {
         let event = try #require(MenuReachabilityTests.keyDown(MenuKeyEquivalent("h", [.command, .shift]), in: window))
         let before = try await open.scene.intentKinds(of: open.account.key)
 
-        // Act
         let taken = window.performKeyEquivalent(with: event)
         let enabled = window.shortcuts.canPerform(command.id)
         let after = try await open.scene.intentKinds(of: open.account.key)
         let rooms = open.session.calls.coordinator.callRooms
         await open.close()
 
-        // Assert
         #expect(taken)
         #expect(!enabled)
         #expect(rooms.isEmpty)
@@ -244,7 +220,6 @@ struct SearchCallShortcutTests {
 
     /// Holding the huddle chord still represents one explicit press.
     @Test func holdingTheHuddleChordInvokesTheControlOnce() throws {
-        // Arrange
         let command = SearchCallFileShortcuts.toggleCall
         let key = try #require(command.defaultKeys.first)
         let bindings = ShortcutBindings(commands: [command])
@@ -254,11 +229,9 @@ struct SearchCallShortcutTests {
         let initial = try Self.callEvent(key, repeatPress: false)
         let held = try Self.callEvent(key, repeatPress: true)
 
-        // Act
         let first = dispatcher.handle(initial, textHasFocus: false, hasMarkedText: false, windowUnderSheet: false)
         let repeated = dispatcher.handle(held, textHasFocus: false, hasMarkedText: false, windowUnderSheet: false)
 
-        // Assert
         #expect(first == .handled && repeated == .handled)
         #expect(presses == 1)
     }
@@ -266,7 +239,6 @@ struct SearchCallShortcutTests {
     /// Every fixed pane opens on its assigned key in Settings, and only there.
     @Test(arguments: SearchCallFileShortcuts.settingsPanes.map(\.1))
     func unboundSettingsPaneTakesAnAssignmentInItsOwnWindow(_ pane: SettingsPaneKind) async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         let initial: SettingsPane = pane == .notifications ? .appearance : .notifications
         open.window.openSettings(initial)
@@ -281,7 +253,6 @@ struct SearchCallShortcutTests {
         let settingsKey = try #require(MenuReachabilityTests.keyDown(key, in: window))
         let mainKey = try #require(MenuReachabilityTests.keyDown(key, in: main))
 
-        // Act
         let assigned = bindings.set([key], for: command)
         let takenByMain = main.performKeyEquivalent(with: mainKey)
         let afterMain = settings.model.pane
@@ -296,7 +267,6 @@ struct SearchCallShortcutTests {
         let afterReset = settings.model.pane
         await open.close()
 
-        // Assert
         #expect(original.isEmpty, "\(command.id)")
         #expect(assigned == .available, "\(command.id)")
         #expect(!takenByMain && afterMain == initial, "\(command.id)")
@@ -308,7 +278,6 @@ struct SearchCallShortcutTests {
     /// An assigned account tab key selects the correct tab while keeping the same account.
     @Test(arguments: SearchCallFileShortcuts.accountSettingsTabs.map(\.1))
     func accountTabUsesItsAssignmentInSettings(_ tab: AccountSettingsTab) async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let initial: SettingsPane = .account(open.account.key, tab: tab == .devices ? .accountInformation : .devices)
         open.window.openSettings(initial)
@@ -321,7 +290,6 @@ struct SearchCallShortcutTests {
         let key = MenuKeyEquivalent("j", [.command, .control, .option])
         let event = try #require(MenuReachabilityTests.keyDown(key, in: window))
 
-        // Act
         let assigned = bindings.set([key], for: command)
         let taken = window.performKeyEquivalent(with: event)
         let shown = settings.model.pane
@@ -333,7 +301,6 @@ struct SearchCallShortcutTests {
         let reset = window.performKeyEquivalent(with: event)
         await open.close()
 
-        // Assert
         #expect(original.isEmpty && assigned == .available, "\(command.id)")
         #expect(taken && shown == .account(open.account.key, tab: tab), "\(command.id)")
         #expect(!cleared && afterClear == initial, "\(command.id)")
@@ -342,7 +309,6 @@ struct SearchCallShortcutTests {
 
     /// Reassigned media preferences write the same values as the visible controls in Settings.
     @Test func changedKeysWriteTheVisibleMediaPreferences() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         open.window.openSettings(.messagesAndMedia)
         let settings = try #require(open.window.settings)
@@ -364,7 +330,6 @@ struct SearchCallShortcutTests {
         var values: [Int64] = []
         var missed: [String] = []
 
-        // Act
         for command in commands {
             let assigned = bindings.set([custom], for: command)
             let taken = window.performKeyEquivalent(with: key)
@@ -381,7 +346,6 @@ struct SearchCallShortcutTests {
         let afterClear = local.values.correctsSpelling
         await open.close()
 
-        // Assert
         #expect(values == [0, 1_048_576, 5_242_880, 20_971_520])
         #expect(missed.isEmpty, "\(missed)")
         #expect(assignedSpelling == .available && tookSpelling && !spelled && !afterClear, "\(spelling.id)")

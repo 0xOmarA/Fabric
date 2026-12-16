@@ -24,7 +24,6 @@ struct ReauthenticationEndingTests {
     /// logged out with `POST /logout` under itself, no revocation is sent, the account retires with
     /// `keysMissingAfterReauth`, and the stored tokens are untouched.
     @Test func passwordReloginWithChangedKeysRetiresTheStoreAndLogsTheNewTokenOut() async throws {
-        // Arrange
         let fixture = try await Self.softLoggedOut()
         fixture.sender.script(.login, try Self.login(device: "ALICEDEVICE"))
         fixture.sender.script(.queryKeys, .value(try Self.keys(device: "ALICEDEVICE", curve: "another-key")))
@@ -32,14 +31,12 @@ struct ReauthenticationEndingTests {
         let flows = await Self.flows(fixture, browser: Self.unusableBrowser())
         let row = try await fixture.registryRow()
 
-        // Act
         let outcome = try await flows.reauthenticate(
             row, with: .password(Passphrase("secret")), keys: Self.identityKeys, refresher: fixture.refresher, registry: fixture.registry)
         let stored = try await fixture.row()
         let stage = try await fixture.stage()
         await fixture.writer.release()
 
-        // Assert
         #expect(outcome == .deviceReplaced)
         #expect(stage == .retired(.deviceRevoked(.keysMissingAfterReauth)))
         #expect(stored.access == AccessToken("access-0"))
@@ -51,14 +48,12 @@ struct ReauthenticationEndingTests {
     /// refresh token at the metadata's revocation endpoint with the registered client ID, sends no `POST /logout`,
     /// and leaves the account and its tokens untouched.
     @Test func oauthReauthAsAnotherUserRevokesAccessThenRefreshAndSendsNoLogout() async throws {
-        // Arrange
         let fixture = try await Self.softLoggedOut()
         Self.scriptOAuth(fixture.sender, whoami: try Self.owner("@bob:example.org"))
         let flows = await Self.flows(fixture, browser: Self.oauthBrowser())
         let row = try await fixture.registryRow()
         let metadata = try Self.metadata()
 
-        // Act
         let failure = await Self.failure { () async throws(ReauthFailure) -> ReauthOutcome in
             try await flows.reauthenticate(row, with: .oauth(metadata), keys: Self.identityKeys, refresher: fixture.refresher, registry: fixture.registry)
         }
@@ -66,7 +61,6 @@ struct ReauthenticationEndingTests {
         let stage = try await fixture.stage()
         await fixture.writer.release()
 
-        // Assert
         #expect(failure == .differentUser(try UserId("@bob:example.org")))
         #expect(fixture.sender.sessionEndings == (try Self.revocations()))
         #expect(stage == row.stage)
@@ -76,20 +70,17 @@ struct ReauthenticationEndingTests {
     /// An OAuth re-authentication whose `/keys/query` lists the device with other keys retires the store and
     /// revokes the new access and refresh tokens; no `POST /logout` is sent.
     @Test func oauthReauthWithBrokenContinuityRevokesTheNewTokens() async throws {
-        // Arrange
         let fixture = try await Self.softLoggedOut()
         Self.scriptOAuth(fixture.sender, whoami: try Self.owner())
         fixture.sender.script(.queryKeys, .value(try Self.keys(device: "ALICEDEVICE", curve: "another-key")))
         let flows = await Self.flows(fixture, browser: Self.oauthBrowser())
         let row = try await fixture.registryRow()
 
-        // Act
         let outcome = try await flows.reauthenticate(
             row, with: .oauth(try Self.metadata()), keys: Self.identityKeys, refresher: fixture.refresher, registry: fixture.registry)
         let stage = try await fixture.stage()
         await fixture.writer.release()
 
-        // Assert
         #expect(outcome == .deviceReplaced)
         #expect(stage == .retired(.deviceRevoked(.keysMissingAfterReauth)))
         #expect(fixture.sender.sessionEndings == (try Self.revocations()))
@@ -98,7 +89,6 @@ struct ReauthenticationEndingTests {
     /// An OAuth re-authentication whose continuity query the server refuses (403, final) leaves the account soft logged
     /// out and ends nothing: the new session is this Mac's own device, so its tokens are dropped unused.
     @Test func oauthReauthWhoseContinuityQueryIsRefusedEndsNothing() async throws {
-        // Arrange
         let fixture = try await Self.softLoggedOut()
         Self.scriptOAuth(fixture.sender, whoami: try Self.owner())
         fixture.sender.script(.queryKeys, .failure(.rejected(.forbidden, status: 403)))
@@ -106,14 +96,12 @@ struct ReauthenticationEndingTests {
         let row = try await fixture.registryRow()
         let metadata = try Self.metadata()
 
-        // Act
         let failure = await Self.failure { () async throws(ReauthFailure) -> ReauthOutcome in
             try await flows.reauthenticate(row, with: .oauth(metadata), keys: Self.identityKeys, refresher: fixture.refresher, registry: fixture.registry)
         }
         let stage = try await fixture.stage()
         await fixture.writer.release()
 
-        // Assert
         #expect(failure == .continuityUnchecked(.rejected(.forbidden, status: 403)))
         #expect(stage == row.stage)
         #expect(fixture.sender.sessionEndings.isEmpty)
@@ -122,7 +110,6 @@ struct ReauthenticationEndingTests {
     /// An OAuth re-authentication that passes the continuity check but whose pair the store cannot take (the owner's
     /// writer was released, so the refresher's write is fenced) ends nothing: the device and its keys are kept.
     @Test func oauthReauthWhoseStoreAdoptFailsEndsNothing() async throws {
-        // Arrange
         let fixture = try await Self.softLoggedOut()
         Self.scriptOAuth(fixture.sender, whoami: try Self.owner())
         fixture.sender.script(.queryKeys, .value(try Self.keys(device: "ALICEDEVICE", curve: "curve-key")))
@@ -131,14 +118,12 @@ struct ReauthenticationEndingTests {
         let metadata = try Self.metadata()
         await fixture.writer.release()
 
-        // Act
         let failure = await Self.failure { () async throws(ReauthFailure) -> ReauthOutcome in
             try await flows.reauthenticate(row, with: .oauth(metadata), keys: Self.identityKeys, refresher: fixture.refresher, registry: fixture.registry)
         }
         let stage = try await fixture.stage()
         let storeFailed = if case .store = failure { true } else { false }
 
-        // Assert
         #expect(storeFailed, "\(String(describing: failure))")
         #expect(stage == row.stage)
         #expect(fixture.sender.sessionEndings.isEmpty)
@@ -150,7 +135,6 @@ struct ReauthenticationEndingTests {
     /// ended, and the page heard that it was checking, then trying again, then checking.
     @Test(arguments: ReloginWay.allCases, passingFailures)
     func continuityCheckThatFailsForAPassingReasonGoesAgainAndKeepsTheDevice(way: ReloginWay, failure: NetworkFailure) async throws {
-        // Arrange
         let fixture = try await Self.softLoggedOut()
         try Self.script(way, on: fixture.sender)
         fixture.sender.script(.queryKeys, .failure(failure))
@@ -162,14 +146,12 @@ struct ReauthenticationEndingTests {
         let observer = HeardSteps()
         let expected: [Duration] = if case .rateLimited = failure { [] } else { [.seconds(2)] }
 
-        // Act
         let (result, waited) = await Self.driving(pauses, through: expected.count) { () async throws(ReauthFailure) -> ReauthOutcome in
             try await flows.reauthenticate(
                 row, with: method, keys: Self.identityKeys, refresher: fixture.refresher, registry: fixture.registry, observer: observer)
         }
         await fixture.writer.release()
 
-        // Assert
         #expect(result == .success(.resumed(try CredentialGeneration(1))))
         #expect(waited == expected)
         #expect(fixture.sender.requests(.queryKeys).count == 2)
@@ -181,7 +163,6 @@ struct ReauthenticationEndingTests {
     /// the growing pause up to the profile's cap (2, 4, 8, 16, 32, then 60 s), until the server answers, and the session
     /// resumes with nothing ended.
     @Test func continuityCheckGoesOnUntilItIsAnswered() async throws {
-        // Arrange
         let fixture = try await Self.softLoggedOut()
         try Self.script(.password, on: fixture.sender)
         fixture.sender.script(.queryKeys, .failure(.serverUnavailable(status: 502)), times: 7)
@@ -190,14 +171,12 @@ struct ReauthenticationEndingTests {
         let flows = await Self.flows(fixture, browser: Self.unusableBrowser(), pauses: pauses)
         let row = try await fixture.registryRow()
 
-        // Act
         let (result, waited) = await Self.driving(pauses, through: 7) { () async throws(ReauthFailure) -> ReauthOutcome in
             try await flows.reauthenticate(
                 row, with: .password(Passphrase("secret")), keys: Self.identityKeys, refresher: fixture.refresher, registry: fixture.registry)
         }
         await fixture.writer.release()
 
-        // Assert
         #expect(result == .success(.resumed(try CredentialGeneration(1))))
         #expect(waited == [.seconds(2), .seconds(4), .seconds(8), .seconds(16), .seconds(32), .seconds(60), .seconds(60)])
         #expect(fixture.sender.requests(.queryKeys).count == 8)
@@ -208,7 +187,6 @@ struct ReauthenticationEndingTests {
     /// unchecked continuity, nothing is ended, the account stays soft logged out and its stored tokens are untouched.
     @Test(arguments: ReloginWay.allCases)
     func cancellingTheContinuityCheckEndsNothing(way: ReloginWay) async throws {
-        // Arrange
         let fixture = try await Self.softLoggedOut()
         try Self.script(way, on: fixture.sender)
         fixture.sender.script(.queryKeys, .failure(.serverUnavailable(status: 503)), times: 3)
@@ -217,7 +195,6 @@ struct ReauthenticationEndingTests {
         let row = try await fixture.registryRow()
         let method = try way.method()
 
-        // Act
         let (result, _) = await Self.driving(pauses, through: 0, thenCancel: true) { () async throws(ReauthFailure) -> ReauthOutcome in
             try await flows.reauthenticate(row, with: method, keys: Self.identityKeys, refresher: fixture.refresher, registry: fixture.registry)
         }
@@ -225,7 +202,6 @@ struct ReauthenticationEndingTests {
         let stage = try await fixture.stage()
         await fixture.writer.release()
 
-        // Assert
         #expect(result == .failure(.continuityUnchecked(.cancelled)))
         #expect(fixture.sender.requests(.queryKeys).count == 1)
         #expect(fixture.sender.sessionEndings.isEmpty)
@@ -236,7 +212,6 @@ struct ReauthenticationEndingTests {
     /// OAuth's `whoami` with the new token fails once with 502 during Sign In Again: it goes again after 2 s, the device is
     /// confirmed, the session resumes, and nothing is revoked.
     @Test func oauthReauthWhoseIdentityCheckFailsOnceGoesAgainAndKeepsTheDevice() async throws {
-        // Arrange
         let fixture = try await Self.softLoggedOut()
         fixture.sender.script(.oauthRegister, .value(OAuthClientRegistration(clientId: "client-1")))
         fixture.sender.script(
@@ -250,13 +225,11 @@ struct ReauthenticationEndingTests {
         let row = try await fixture.registryRow()
         let metadata = try Self.metadata()
 
-        // Act
         let (result, waited) = await Self.driving(pauses, through: 1) { () async throws(ReauthFailure) -> ReauthOutcome in
             try await flows.reauthenticate(row, with: .oauth(metadata), keys: Self.identityKeys, refresher: fixture.refresher, registry: fixture.registry)
         }
         await fixture.writer.release()
 
-        // Assert
         #expect(result == .success(.resumed(try CredentialGeneration(1))))
         #expect(waited == [.seconds(2)])
         #expect(fixture.sender.sessionEndings.isEmpty)
@@ -265,21 +238,18 @@ struct ReauthenticationEndingTests {
     /// An OAuth re-authentication whose server grants a device other than the account's revokes that device's tokens
     /// before reporting the mismatch, and asks nothing else with them.
     @Test func oauthReauthGrantingAnotherDeviceRevokesTheIssuedTokens() async throws {
-        // Arrange
         let fixture = try await Self.softLoggedOut()
         Self.scriptOAuth(fixture.sender, whoami: try Self.owner(on: "OTHERDEVICE"))
         let flows = await Self.flows(fixture, browser: Self.oauthBrowser())
         let row = try await fixture.registryRow()
         let metadata = try Self.metadata()
 
-        // Act
         let failure = await Self.failure { () async throws(ReauthFailure) -> ReauthOutcome in
             try await flows.reauthenticate(row, with: .oauth(metadata), keys: Self.identityKeys, refresher: fixture.refresher, registry: fixture.registry)
         }
         let stage = try await fixture.stage()
         await fixture.writer.release()
 
-        // Assert
         #expect(failure == .oauth(.deviceMismatch(requested: try DeviceId("ALICEDEVICE"), granted: try DeviceId("OTHERDEVICE"))))
         #expect(stage == row.stage)
         #expect(fixture.sender.requests(.queryKeys).isEmpty)
@@ -289,21 +259,18 @@ struct ReauthenticationEndingTests {
     /// An OAuth re-authentication whose `whoami` the server refuses cannot learn whose tokens it holds, but asked them for
     /// this Mac's own device, so it ends nothing: the tokens are dropped unused and the device is kept.
     @Test func oauthReauthWhoseIdentityCheckIsRefusedEndsNothing() async throws {
-        // Arrange
         let fixture = try await Self.softLoggedOut()
         Self.scriptOAuth(fixture.sender, whoami: .failure(.rejected(.forbidden, status: 403)))
         let flows = await Self.flows(fixture, browser: Self.oauthBrowser())
         let row = try await fixture.registryRow()
         let metadata = try Self.metadata()
 
-        // Act
         let failure = await Self.failure { () async throws(ReauthFailure) -> ReauthOutcome in
             try await flows.reauthenticate(row, with: .oauth(metadata), keys: Self.identityKeys, refresher: fixture.refresher, registry: fixture.registry)
         }
         let stage = try await fixture.stage()
         await fixture.writer.release()
 
-        // Assert
         #expect(failure == .oauth(.identity(.rejected(.forbidden, status: 403))))
         #expect(stage == row.stage)
         #expect(fixture.sender.sessionEndings.isEmpty)

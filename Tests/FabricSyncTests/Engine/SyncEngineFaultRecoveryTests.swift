@@ -20,7 +20,6 @@ struct SyncEngineFaultRecoveryTests {
     /// clock in all. After each fault the next answer's message is placed once, every request after a fault asks from
     /// the same position as the failed one, and the loop ends only with the terminating stop.
     @Test func loopOutlastsAWakeAnHtml500AndASilentServerAndPlacesEachNextMessage() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         local.server.enqueue([
             .body(Self.response(next: "s1", message: "before", joining: true)),
@@ -33,7 +32,6 @@ struct SyncEngineFaultRecoveryTests {
         ])
         let observer = LoopObserver()
 
-        // Act
         let stop = try await local.apply(through: "s4", observer: observer, sleeps: .wake)
         let placements = try await local.read { snapshot throws(StoreFailure) in
             try ["before", "after the wake", "after the 500", "after the silence"].map { body throws(StoreFailure) in
@@ -41,7 +39,6 @@ struct SyncEngineFaultRecoveryTests {
             }
         }
 
-        // Assert
         let backoffs = observer.recordedActivities.filter { activity in
             if case .backingOff = activity { true } else { false }
         }

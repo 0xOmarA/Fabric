@@ -20,13 +20,11 @@ struct BackupFetchRetryIntegrationTests {
     /// asks nothing for 59 seconds and asks once at 60; that fetch stores the session from the backup.
     @Test func aSessionTheBackupHeldNoKeyForIsAskedAgainOneStepLater() async throws {
         try await BackupScenario.with { scenario in
-            // Arrange
             let fixture = try await RetryFixture.make(scenario)
             let timer = await RetryTimer.start(on: scenario.device)
             try await fixture.waitAndMiss()
             try await fixture.upload()
 
-            // Act
             await scenario.device.time.advance(by: .seconds(59))
             try await scenario.device.settle()
             let before = try await DeviceRows.provenances(of: [fixture.session.sessionId], on: scenario.device)
@@ -36,7 +34,6 @@ struct BackupFetchRetryIntegrationTests {
             let after = try await DeviceRows.provenances(of: [fixture.session.sessionId], on: scenario.device)
             await timer.stop()
 
-            // Assert
             #expect(before.isEmpty)
             #expect(asksBefore.isEmpty)
             #expect(timer.asks == [[fixture.session.sessionId]])
@@ -48,7 +45,6 @@ struct BackupFetchRetryIntegrationTests {
     /// version read answers another count and etag, and the timer asks for the session at once, with no time passing.
     @Test func aChangedBackupAsksForTheMissingSessionAtOnce() async throws {
         try await BackupScenario.with { scenario in
-            // Arrange
             let fixture = try await RetryFixture.make(scenario)
             let timer = await RetryTimer.start(on: scenario.device)
             try await fixture.waitAndMiss()
@@ -57,14 +53,12 @@ struct BackupFetchRetryIntegrationTests {
             let asksUnchanged = timer.asks
             try await fixture.upload()
 
-            // Act
             try await scenario.readVersion()
             await scenario.device.time.settle()
             try await scenario.device.settle()
             let stored = try await DeviceRows.provenances(of: [fixture.session.sessionId], on: scenario.device)
             await timer.stop()
 
-            // Assert
             #expect(asksUnchanged.isEmpty)
             #expect(timer.asks == [[fixture.session.sessionId]])
             #expect(stored == [.backup])

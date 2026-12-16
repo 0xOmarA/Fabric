@@ -25,14 +25,12 @@ struct ScreenShareCompositionTests {
     /// screen with the microphone and no camera; its invite goes out with one `m.screenshare` stream in
     /// `sdp_stream_metadata`, and the call window opens.
     @Test func registeredScreenPlacesACallWithOneScreenShareStreamAndOpensTheWindow() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let calls = open.session.calls
         let room = open.rooms[0]
         let selection = calls.registerScreenContent(PickedScreenContent(SCContentFilter()))
         let registered = open.scene.callMedia.screens.holds(selection)
 
-        // Act
         let outcome = await open.scene.settled { await calls.startScreenShare(selection, in: room) }
         let session = try #require(open.scene.callMedia.engine.prepared.last)
         await calls.registry.deliver(.gatheringComplete, from: session)
@@ -44,7 +42,6 @@ struct ScreenShareCompositionTests {
         let windows = calls.coordinator.windowRooms
         await open.close()
 
-        // Assert
         #expect(registered)
         guard case .placed(let call) = outcome else {
             Issue.record("the call was not placed: \(outcome)")
@@ -62,19 +59,16 @@ struct ScreenShareCompositionTests {
     /// Content the account's calls forgot (the picker's result of a call that ended) is refused as no screen: nothing
     /// is prepared and no window opens.
     @Test func forgottenScreenIsRefusedAndPreparesNothing() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let calls = open.session.calls
         let selection = calls.registerScreenContent(PickedScreenContent(SCContentFilter()))
         calls.forgetScreenContent(selection)
 
-        // Act
         let outcome = await open.scene.settled { await calls.startScreenShare(selection, in: open.rooms[0]) }
         let plans = open.scene.callMedia.engine.plans
         let windows = calls.coordinator.windowRooms
         await open.close()
 
-        // Assert
         #expect(outcome == .captureFailed(.noDevice(.screen)))
         #expect(plans.isEmpty)
         #expect(windows.isEmpty)
@@ -82,17 +76,14 @@ struct ScreenShareCompositionTests {
 
     /// A room with a third member is not one to one: sharing a screen there places nothing.
     @Test func roomWithAThirdMemberPlacesNoScreenShare() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, crowdedIn: [0])
         let calls = open.session.calls
         let selection = calls.registerScreenContent(PickedScreenContent(SCContentFilter()))
 
-        // Act
         let outcome = await open.scene.settled { await calls.startScreenShare(selection, in: open.rooms[0]) }
         let plans = open.scene.callMedia.engine.plans
         await open.close()
 
-        // Assert
         #expect(outcome == .notOneToOne)
         #expect(plans.isEmpty)
     }
@@ -100,7 +91,6 @@ struct ScreenShareCompositionTests {
     /// Content picked again while the call placed by sharing goes on is shared in that call's media session through
     /// the account's calls, with no new call prepared.
     @Test func screenPickedAgainIsSharedInTheCallPlacedBySharing() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let calls = open.session.calls
         let room = open.rooms[0]
@@ -110,13 +100,11 @@ struct ScreenShareCompositionTests {
         let session = try #require(open.scene.callMedia.engine.prepared.last)
         await calls.registry.deliver(.gatheringComplete, from: session)
 
-        // Act
         let outcome = await open.scene.settled { await calls.shareScreen(again, in: room) }
         let shares = open.scene.callMedia.engine.shares
         let prepared = open.scene.callMedia.engine.prepared
         await open.close()
 
-        // Assert
         #expect(outcome == .sharing)
         #expect(shares == [ScriptedScreenShare(session: session, selection: again)])
         #expect(prepared == [session])
@@ -126,17 +114,14 @@ struct ScreenShareCompositionTests {
     /// them makes the engine hold the content, and forgetting through them makes it let go. No factory is created and
     /// nothing is captured; the engine is a test's, on silent devices.
     @Test func runningAppsPickedScreensAreTheEnginesContent() throws {
-        // Arrange
         let parts = WebRTCMedia(time: ManualTimeSource().timeSource, configuration: .automated).media()
         let engine = try #require(parts.engine as? WebRTCCallEngine)
 
-        // Act
         let selection = parts.screens.register(PickedScreenContent(SCContentFilter()))
         let heldAfterRegistering = engine.holdsScreenContent(selection)
         let answeredAfterRegistering = parts.screens.holds(selection)
         parts.screens.forget(selection)
 
-        // Assert
         #expect(heldAfterRegistering)
         #expect(answeredAfterRegistering)
         #expect(engine.holdsScreenContent(selection) == false)

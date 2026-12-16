@@ -12,7 +12,6 @@ struct IdentityScopeTests {
     /// `Authorization: Bearer <identity token>`, no `access_token` query and no read of the homeserver's
     /// credentials; a request that needs no token goes without `Authorization`.
     @Test func identityScopeSendsBearerOnlyAndNeverTheHomeserverToken() async throws {
-        // Arrange
         let fixture = try CoordinatorFixture()
         let server = try IdentityServerURL(validating: "https://id.example.org/")
         let withToken = RequestScope.identityServer(
@@ -25,7 +24,6 @@ struct IdentityScopeTests {
         detailsExchange.respond(status: 200, body: #"{"lookup_pepper":"matrixrocks","algorithms":["sha256"]}"#)
         _ = await details
 
-        // Act
         async let ping = outcome { () throws(NetworkFailure) in
             try await fixture.coordinator.read(IdentityPingV2(), scope: anonymous, options: ReadOptions(base: fixture.options()))
         }
@@ -33,7 +31,6 @@ struct IdentityScopeTests {
         pingExchange.respond(status: 200, body: "{}")
         let pinged = await ping
 
-        // Assert
         #expect(detailsExchange.request.url.absoluteString == "https://id.example.org/_matrix/identity/v2/hash_details")
         #expect(detailsExchange.request.authorization == .identityBearer(IdentityAccessToken("id-token")))
         #expect(URLComponents(url: detailsExchange.request.url, resolvingAgainstBaseURL: false)?.queryItems == nil)
@@ -47,7 +44,6 @@ struct IdentityScopeTests {
     /// the homeserver's `CredentialSource` hears no rejection and nothing is resent; a 403 `M_TERMS_NOT_SIGNED` is a
     /// typed rejection the identity session answers with the terms flow.
     @Test func identityRejectionsNeverReachTheHomeserverCredentials() async throws {
-        // Arrange
         let fixture = try CoordinatorFixture()
         let scope = RequestScope.identityServer(
             IdentityServerScope(
@@ -61,13 +57,11 @@ struct IdentityScopeTests {
             return await read.failure
         }
 
-        // Act
         let unauthorized = await answer(status: 401, body: #"{"errcode":"M_UNAUTHORIZED","error":"Unrecognised access token"}"#)
         let bare = await answer(status: 401, body: "")
         let unknownToken = await answer(status: 401, body: #"{"errcode":"M_UNKNOWN_TOKEN"}"#)
         let terms = await answer(status: 403, body: #"{"errcode":"M_TERMS_NOT_SIGNED","error":"Please accept our updated terms"}"#)
 
-        // Assert
         #expect(unauthorized == .authentication(.identityTokenRejected))
         #expect(bare == .authentication(.identityTokenRejected))
         #expect(unknownToken == .authentication(.identityTokenRejected))
@@ -79,7 +73,6 @@ struct IdentityScopeTests {
     /// An identity endpoint in a homeserver scope, a homeserver endpoint in an identity scope, and an identity request
     /// that needs the identity token in a scope without one fail before anything is sent.
     @Test func misroutedRequestsNeverLeave() async throws {
-        // Arrange
         let fixture = try CoordinatorFixture()
         let server = try IdentityServerURL(validating: "https://id.example.org")
         let identity = RequestScope.identityServer(
@@ -87,7 +80,6 @@ struct IdentityScopeTests {
         let anonymous = RequestScope.identityServer(IdentityServerScope(requester: .account(fixture.account), server: server, credential: .anonymous))
         let signIn = RequestScope.anonymous(try HomeserverURL(validating: "https://example.org"))
 
-        // Act
         let identityAtHomeserver = await outcome { () throws(NetworkFailure) in
             try await fixture.coordinator.read(IdentityGetHashDetails(), scope: fixture.scope, options: ReadOptions(base: fixture.options()))
         }
@@ -102,7 +94,6 @@ struct IdentityScopeTests {
             try await fixture.coordinator.read(IdentityGetAccount(), scope: anonymous, options: ReadOptions(base: fixture.options()))
         }
 
-        // Assert
         #expect(identityAtHomeserver.failure == .localFault(.misroutedRequest))
         #expect(identityAnonymously.failure == .localFault(.misroutedRequest))
         #expect(homeserverAtIdentity.failure == .localFault(.misroutedRequest))

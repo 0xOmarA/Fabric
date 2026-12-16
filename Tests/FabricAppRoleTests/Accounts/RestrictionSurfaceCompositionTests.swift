@@ -38,7 +38,6 @@ struct RestrictionSurfaceCompositionTests {
     /// action (no Sign In Again), its session reads the lock with the server's reason, and the registry stores the
     /// lock. A later `200` to `/sync` clears all three.
     @Test func lockedAnswerShowsRestrictedAndOffersNoSignIn() async throws {
-        // Arrange
         let clock = ManualTimeSource()
         let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none)
         await open.waitUntilOwned()
@@ -53,7 +52,6 @@ struct RestrictionSurfaceCompositionTests {
         let stored = await Self.storedLock(of: key, in: open) { $0 != .unlocked }
         await open.scene.waitForSleeper(ahead: AccountRestrictionCompositionTests.lockedBackoff)
 
-        // Act
         open.scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 200, body: #"{"next_batch":"lifted"}"#)
         AccountRestrictionCompositionTests.acceptTheOwnersStart(on: open.scene.transport)
         await clock.advance(by: AccountRestrictionCompositionTests.lockedBackoff)
@@ -62,7 +60,6 @@ struct RestrictionSurfaceCompositionTests {
         let afterwards = process.restrictions.restriction(of: key)
         await open.close()
 
-        // Assert
         #expect(banner == .banner(.session(.restricted(.locked))))
         #expect(HealthBanner.session(.restricted(.locked)).action == .none)
         #expect(restriction == .restricted(.locked, reason: Self.lockReason))
@@ -74,7 +71,6 @@ struct RestrictionSurfaceCompositionTests {
     /// A send refused with `403 M_USER_SUSPENDED` makes the shown account's banner the suspended session; a suspension
     /// is never stored, so the registry holds no lock.
     @Test func suspendedSendShowsSuspended() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         let process = try #require(open.composition.process)
@@ -84,7 +80,6 @@ struct RestrictionSurfaceCompositionTests {
         let send = AccountRestrictionCompositionTests.message("refused", in: room)
         let health = open.session.health
 
-        // Act
         _ = try await open.session.surface.sends.submit(send, origin: .ui)
         await open.scene.settle { health.selection == .banner(.session(.restricted(.suspended))) }
         let banner = health.selection
@@ -96,7 +91,6 @@ struct RestrictionSurfaceCompositionTests {
         let rowWaits = waits()
         await open.close()
 
-        // Assert
         #expect(banner == .banner(.session(.restricted(.suspended))))
         #expect(rowWaits)
         #expect(restriction == .restricted(.suspended, reason: UserText("You cannot perform this action while suspended.")))
@@ -108,7 +102,6 @@ struct RestrictionSurfaceCompositionTests {
     /// restriction watch starts locked from it; the first `/sync` the server answers proves it lifted, which clears the
     /// board and the stored lock.
     @Test func lockTheAgentStoredShowsLockedFromLaunchUntilSyncSucceeds() async throws {
-        // Arrange
         let clock = ManualTimeSource()
         let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none) { scene, account in
             let agent = try await AccountRegistry.open(scene.paths, writer: .agent, profile: .host, signals: LocalOnlySignals())
@@ -126,7 +119,6 @@ struct RestrictionSurfaceCompositionTests {
         await open.scene.settle { health.selection == .banner(.session(.restricted(.locked))) }
         await open.scene.waitForSleeper(ahead: AccountRestrictionCompositionTests.lockedBackoff)
 
-        // Act
         open.scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 200, body: #"{"next_batch":"lifted"}"#)
         AccountRestrictionCompositionTests.acceptTheOwnersStart(on: open.scene.transport)
         await clock.advance(by: AccountRestrictionCompositionTests.lockedBackoff)
@@ -134,7 +126,6 @@ struct RestrictionSurfaceCompositionTests {
         let cleared = await Self.storedLock(of: key, in: open) { $0 == .unlocked }
         await open.close()
 
-        // Assert
         #expect(atLaunch == .restricted(.locked, reason: UserText("Locked while you were away")))
         #expect(watched == .restricted(.locked))
         #expect(cleared == .unlocked)
@@ -146,7 +137,6 @@ struct RestrictionSurfaceCompositionTests {
     /// owner's restriction watch started from it; the board and the stored lock clear. Until then `/sync` is answered
     /// `503`, so nothing is answered before the clock moves.
     @Test func lockLiftedWhileClosedClearsAtTheFirstAnsweredSync() async throws {
-        // Arrange
         let clock = ManualTimeSource()
         let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none) { scene, account in
             let agent = try await AccountRegistry.open(scene.paths, writer: .agent, profile: .host, signals: LocalOnlySignals())
@@ -161,7 +151,6 @@ struct RestrictionSurfaceCompositionTests {
         let backoff = RetryPolicy.backoff(profile: .userVisible, attempt: .first, jitter: .none)
         await open.scene.waitForSleeper(ahead: backoff)
 
-        // Act
         open.scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 200, body: #"{"next_batch":"after"}"#)
         AccountRestrictionCompositionTests.acceptTheOwnersStart(on: open.scene.transport)
         await clock.advance(by: backoff)
@@ -169,7 +158,6 @@ struct RestrictionSurfaceCompositionTests {
         await open.scene.settle { process.restrictions.restriction(of: key) == .unrestricted }
         await open.close()
 
-        // Assert
         #expect(atLaunch == .restricted(.locked, reason: nil))
         #expect(cleared == .unlocked)
         #expect(process.restrictions.restriction(of: key) == .unrestricted)
@@ -178,18 +166,15 @@ struct RestrictionSurfaceCompositionTests {
     /// Signing out another device while the account is suspended (`403 M_USER_SUSPENDED` on `POST /delete_devices`)
     /// ends with the suspension named, not as a session that needs attention.
     @Test func deviceDeletionRefusedForSuspensionReportsRestriction() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         open.scene.transport.answer(.post, Self.deleteDevicesPath, status: 403, body: AccountRestrictionCompositionTests.suspendedBody)
         open.scene.transport.answer(.get, SettingsCompositionTests.authMetadataPath, status: 404, body: SettingsCompositionTests.noOAuth)
         let sessions = try Self.deviceSessions(open)
 
-        // Act
         let outcome = await open.scene.settled { await sessions.signOut([Self.oldDevice], responder: LateSheet()) }
         await open.close()
 
-        // Assert
         #expect(outcome == .failed(.accountRestricted(.suspended)))
     }
 
@@ -197,7 +182,6 @@ struct RestrictionSurfaceCompositionTests {
     /// serving a cached list) is sent once, never again however long the list lags, and the sessions pane says the
     /// server still lists the session.
     @Test func signOutOfADeviceTheServerKeepsListingIsSentOnceAndSaysSo() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -207,13 +191,11 @@ struct RestrictionSurfaceCompositionTests {
             .get, "/_matrix/client/v3/devices", status: 200, body: #"{"devices":[{"device_id":"APPROLEDEV"},{"device_id":"\#(Self.oldDevice.rawValue)"}]}"#)
         let sessions = try Self.deviceSessions(open)
 
-        // Act
         let outcome = await open.scene.settled { await sessions.signOut([Self.oldDevice], responder: LateSheet()) }
         let ended = await open.scene.rest()
         let deletions = transport.count(.post, Self.deleteDevicesPath)
         await open.close()
 
-        // Assert
         #expect(outcome == .stillListed)
         #expect(ended == .resting)
         #expect(deletions == 1)
@@ -224,7 +206,6 @@ struct RestrictionSurfaceCompositionTests {
     /// account-security lane: no `account.deleteDevices` intent is left, and the next operation (a rename) runs and
     /// succeeds instead of waiting behind it.
     @Test func restrictedOperationFreesTheAccountSecurityLane() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -234,12 +215,10 @@ struct RestrictionSurfaceCompositionTests {
         let sessions = try Self.deviceSessions(open)
         let refused = await open.scene.settled { await sessions.signOut([Self.oldDevice], responder: LateSheet()) }
 
-        // Act
         let left = try await open.scene.intentStates("account.deleteDevices", of: open.account.key)
         let renamed = await open.scene.settled { await sessions.rename(Self.oldDevice, to: "Old laptop") }
         await open.close()
 
-        // Assert
         #expect(refused == .failed(.accountRestricted(.suspended)))
         #expect(left == [])
         #expect(renamed == .done)
@@ -249,7 +228,6 @@ struct RestrictionSurfaceCompositionTests {
     /// `POST /keys/device_signing/upload` and on `/sync`) ends with the lock named, not as an internal fault; the
     /// operation stays parked for its journal to resume when the lock lifts.
     @Test func securityOperationRefusedForLockReportsRestriction() async throws {
-        // Arrange
         let clock = ManualTimeSource()
         let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none) { scene, _ in
             scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 401, body: AccountRestrictionCompositionTests.lockedBody)
@@ -267,12 +245,10 @@ struct RestrictionSurfaceCompositionTests {
             device: device, owner: surface.owner, readers: surface.readers, operations: operations, commands: surface.commands,
             feed: surface.feed, time: open.scene.time.timeSource, verify: { _ in .stoppedWaiting })
 
-        // Act
         let result = await open.scene.settled { await gateway.perform(.bootstrapCrossSigning, consent: nil, responder: LateSheet()) }
         let uploads = open.scene.transport.count(.post, "/_matrix/client/v3/keys/device_signing/upload")
         await open.close()
 
-        // Assert
         #expect(result == .failed(.accountRestricted(.locked)))
         #expect(uploads == 1)
     }

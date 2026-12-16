@@ -97,7 +97,6 @@ struct DetailsMembersPointerTests {
     /// real click is, holds the row in the pressed fill, darker than the hover's, and that view takes an inactive
     /// window's first click; the release over the row opens that member, once per press.
     @Test func aPressOnAMembersPictureOrNameHoldsTheRowAndOpensIt() throws {
-        // Arrange
         var sent: [DetailsCommand] = []
         let shown = try Self.shown(members: 6) { sent.append($0) }
         let view = shown.view
@@ -110,7 +109,6 @@ struct DetailsMembersPointerTests {
         let pressedOpacity = try #require(FabricColor.resolved(.rowPressed, in: appearance).color.usingColorSpace(.sRGB)).alphaComponent
         var readings: [(takesFirstClick: Bool, held: CGFloat?, hovered: CGFloat?)] = []
 
-        // Act
         for spot in [picture, name] {
             let point = view.table.convert(spot, to: nil)
             path.move(to: point)
@@ -130,7 +128,6 @@ struct DetailsMembersPointerTests {
         }
         shown.window.close()
 
-        // Assert
         for reading in readings {
             #expect(reading.takesFirstClick, "the view under the pointer refuses the first click")
             let held = try #require(reading.held)
@@ -143,7 +140,6 @@ struct DetailsMembersPointerTests {
     /// reason wrapped, up to three lines, every word of a two-line reason inside the label's frame, and a
     /// request with no reason keeps the standard 60 pt.
     @Test func aRequestsReasonShowsWholeOnLinesOfItsOwn() throws {
-        // Arrange
         let reason = "I run the quarterly review and need the notes. Thank you."
         let asking = [
             DetailsMember(
@@ -161,7 +157,6 @@ struct DetailsMembersPointerTests {
         view.frame = content.bounds
         content.addSubview(view)
 
-        // Act
         view.show(DetailsMembersContent(addPeople: false, partial: false, groups: [DetailsMemberGroup(kind: .askedToJoin, members: asking)]))
         window.layoutIfNeeded()
         view.layoutSubtreeIfNeeded()
@@ -173,7 +168,6 @@ struct DetailsMembersPointerTests {
         let needed = try #require(label.cell?.cellSize(forBounds: CGRect(x: 0, y: 0, width: label.frame.width, height: .greatestFiniteMagnitude)))
         window.close()
 
-        // Assert
         #expect(heights.count == 2 && heights[0] > DetailsMetrics.memberRow && heights[1] == DetailsMetrics.memberRow, "\(heights)")
         #expect(needed.height <= label.frame.height + 0.5, "the reason needs \(needed.height) pt at \(label.frame.width) pt, its label is \(label.frame.height) pt")
         #expect(label.frame.height > 20 && label.frame.maxY <= cell.bounds.height, "the reason \(label.frame) wraps inside its row \(cell.bounds)")
@@ -183,7 +177,6 @@ struct DetailsMembersPointerTests {
     /// when the answers arrive the row takes them in place, its reason now wraps beside them, and the row grows to hold
     /// every word (the design render showed "I'm taking over the heade…" in a 60 pt row).
     @Test func aRequestRowGrowsWhenItsAnswersArriveInPlace() throws {
-        // Arrange
         let reason = "I'm taking over the header capsules from Ben."
         let sam = try UserId("@sam:example.org")
         func content(_ answers: DetailsRequestAnswers) -> DetailsMembersContent {
@@ -203,7 +196,6 @@ struct DetailsMembersPointerTests {
         let row = try #require(view.rows.indices.first { if case .member = view.rows[$0] { true } else { false } })
         let before = view.table.rect(ofRow: row).height
 
-        // Act
         view.show(content(DetailsRequestAnswers(approve: true, decline: true)))
         window.layoutIfNeeded()
         view.layoutSubtreeIfNeeded()
@@ -214,7 +206,6 @@ struct DetailsMembersPointerTests {
         let needed = try #require(label.cell?.cellSize(forBounds: CGRect(x: 0, y: 0, width: label.frame.width, height: .greatestFiniteMagnitude)))
         window.close()
 
-        // Assert
         #expect(before == DetailsMetrics.memberRow, "\(before)")
         #expect(after > before, "the row stayed \(after) pt once Approve and Decline took their room")
         #expect(needed.height <= label.frame.height + 0.5, "the reason needs \(needed.height) pt at \(label.frame.width) pt, its label is \(label.frame.height) pt")
@@ -224,7 +215,6 @@ struct DetailsMembersPointerTests {
     /// recorder), as every menu of the window opens; the AppKit pop-up it used showed nothing in a window that is not the
     /// active app's (2026-11-27).
     @Test func aMembersMoreOpensTheMemberMenuAsACard() throws {
-        // Arrange
         let member = DetailsMember(id: try UserId("@river:example.org"), name: "River Stone", avatar: .person("@river:example.org"))
         let view = DetailsMembersView { _ in }
         let menu = NSMenu()
@@ -243,14 +233,12 @@ struct DetailsMembersPointerTests {
         let cell = try #require(Self.cell(row, in: view))
         cell.layoutSubtreeIfNeeded()
 
-        // Act
         cell.more.performClick(nil)
         let card = MenuCard.showing(in: window)
         let shown = card?.isShown
         card?.close(.cancelled)
         window.close()
 
-        // Assert
         #expect(shown == true, "no menu card in the window after the ⋯")
     }
 
@@ -289,13 +277,11 @@ struct DetailsMembersPointerTests {
     /// same throughout.
     @Test(arguments: PointerPath.Order.allCases)
     func memberRowsLightOnlyUnderThePointer(order: PointerPath.Order) throws {
-        // Arrange
         let shown = try Self.shown(members: 6)
         let view = shown.view
         let path = PointerPath(window: shown.window, order: order)
         let spokenBefore = (1..<10).map { Self.cell($0, in: view).map(DetailsMembersViewTests.spoken) }
 
-        // Act
         path.move(to: Self.middle(ofRow: 3, in: view))
         let onThree = try Self.litRows(view)
         let moreOnThree = (1..<10).filter { Self.cell($0, in: view)?.more.isHidden == false }
@@ -310,7 +296,6 @@ struct DetailsMembersPointerTests {
         let moreOutside = (1..<10).filter { Self.cell($0, in: view)?.more.isHidden == false }
         shown.window.close()
 
-        // Assert
         #expect(try checked(8, of: view.rows, "the member list's rows") == .header(.invited, count: 1))
         #expect(onThree == [3])
         #expect(moreOnThree == [3])
@@ -326,7 +311,6 @@ struct DetailsMembersPointerTests {
     /// Scrolling through many people uses a small set of native rows and cells. Each recycled
     /// control must read and open the person it now displays, never the person who scrolled away.
     @Test func scrollingReusesRowsAndRoutesActionsToTheDisplayedMember() throws {
-        // Arrange
         var sent: [DetailsCommand] = []
         let shown = try Self.shown(members: 180, height: 400) { sent.append($0) }
         defer { shown.window.close() }
@@ -338,7 +322,6 @@ struct DetailsMembersPointerTests {
         var labels: [Bool] = []
         var builtAnswers = false
 
-        // Act
         for index in stride(from: 8, through: 152, by: 4) {
             clip.scroll(to: CGPoint(x: 0, y: view.table.rect(ofRow: index).minY))
             view.scrollView.reflectScrolledClipView(clip)
@@ -355,7 +338,6 @@ struct DetailsMembersPointerTests {
             _ = cell.pressTarget.accessibilityPerformPress()
         }
 
-        // Assert
         #expect(expected.count > 30)
         #expect(sent == expected)
         #expect(labels.allSatisfy { $0 })
@@ -367,7 +349,6 @@ struct DetailsMembersPointerTests {
     /// The pointer resting over a member while the list scrolls under it: after the scroll the row now under the pointer
     /// is the one lit, and the one that left it is not.
     @Test func scrollingUnderAStillPointerLightsTheRowNowUnderIt() throws {
-        // Arrange
         let shown = try Self.shown(members: 40, height: 400)
         let view = shown.view
         let path = PointerPath(window: shown.window)
@@ -375,7 +356,6 @@ struct DetailsMembersPointerTests {
         path.move(to: pointer)
         let before = try Self.litRows(view)
 
-        // Act
         let clip = view.scrollView.contentView
         clip.scroll(to: CGPoint(x: 0, y: clip.bounds.minY + view.table.rect(ofRow: 3).height * 3))
         view.scrollView.reflectScrolledClipView(clip)
@@ -384,7 +364,6 @@ struct DetailsMembersPointerTests {
         let after = try Self.litRows(view)
         shown.window.close()
 
-        // Assert
         #expect(before == [4])
         #expect(under == 7)
         #expect(after == [under])
@@ -395,13 +374,11 @@ struct DetailsMembersPointerTests {
     /// marks the rows emphasized while the table is the key window's first responder; this window is never key, so the
     /// test marks them as AppKit would.
     @Test func theKeyboardSelectedRowDrawsThePlateAndItsMore() throws {
-        // Arrange
         let shown = try Self.shown(members: 6)
         let view = shown.view
         view.table.selectRowIndexes(IndexSet(integer: 2), byExtendingSelection: false)
         let unfocused = (lit: try Self.litRows(view), more: Self.cell(2, in: view)?.more.isHidden)
 
-        // Act
         view.table.enumerateAvailableRowViews { rowView, _ in rowView.isEmphasized = true }
         view.table.layoutSubtreeIfNeeded()
         let focused = (lit: try Self.litRows(view), more: (1..<10).filter { Self.cell($0, in: view)?.more.isHidden == false })
@@ -410,7 +387,6 @@ struct DetailsMembersPointerTests {
         let moved = (lit: try Self.litRows(view), more: (1..<10).filter { Self.cell($0, in: view)?.more.isHidden == false })
         shown.window.close()
 
-        // Assert
         #expect(unfocused.lit.isEmpty && unfocused.more == true)
         #expect(focused.lit == [2] && focused.more == [2])
         #expect(moved.lit == [4] && moved.more == [4])
@@ -420,7 +396,6 @@ struct DetailsMembersPointerTests {
     /// none on a group header; the hovered row's ⋯, reached the same way, shows the same member's menu under itself; with
     /// no menu offered the ⋯ opens the person page.
     @Test func aRightClickAndTheMoreOpenTheMenuOfThatMember() throws {
-        // Arrange
         let shown = try Self.shown(members: 6)
         let view = shown.view
         var asked: [UserId] = []
@@ -434,7 +409,6 @@ struct DetailsMembersPointerTests {
         view.present = { menu, _, under in presented.append((menu, under)) }
         let path = PointerPath(window: shown.window)
 
-        // Act
         let onName = try Self.rightClickMenu(at: Self.middle(ofRow: 3, in: view), in: shown.window)
         let onHeader = try Self.rightClickMenu(at: Self.middle(ofRow: 8, in: view), in: shown.window)
         path.move(to: Self.middle(ofRow: 4, in: view))
@@ -454,7 +428,6 @@ struct DetailsMembersPointerTests {
         shown.window.close()
         plainWindow.close()
 
-        // Assert
         #expect(onName?.items.map(\.title) == ["@m1:example.org"], "row 3 is the second member")
         #expect(onHeader == nil)
         #expect(moreHit === more)
@@ -467,7 +440,6 @@ struct DetailsMembersPointerTests {
     /// A verified member's seal carries "Member 2 is verified" over exactly where the seal draws (the pixels that differ
     /// from the same member's row unverified); another member has no such area.
     @Test func aVerifiedMembersSealCarriesItsTooltipWhereItDraws() throws {
-        // Arrange
         let shown = try Self.shown(members: 6)
         let view = shown.view
         let verified = try #require(Self.cell(4, in: view))
@@ -484,14 +456,12 @@ struct DetailsMembersPointerTests {
             cell.layoutSubtreeIfNeeded()
         }
 
-        // Act
         let drawn = try Self.pixels(of: verified)
         let unverified = try Self.pixels(of: plain)
         let seal = zip(drawn.points, zip(drawn.colours, unverified.colours)).compactMap { point, pair in pair.0 == pair.1 ? nil : point }
         plain.removeFromSuperview()
         shown.window.close()
 
-        // Assert
         #expect(verified.sealTip.toolTip == L10n.trustPersonVerified(name: UserText("Member 2")))
         #expect(!verified.sealTip.isHidden)
         #expect(!seal.isEmpty, "the seal draws")
@@ -560,7 +530,6 @@ struct DetailsMembersPointerTests {
     /// With a member selected in the focused list, Control-Return and the menu key, handed to the list as the keyboard
     /// hands them, open that member's menu under the row's ⋯; plain Return still opens the person page.
     @Test func controlReturnAndTheMenuKeyOpenTheSelectedMembersMenu() throws {
-        // Arrange
         let shown = try Self.shown(members: 6)
         var sent: [DetailsCommand] = []
         let view = DetailsMembersView { sent.append($0) }
@@ -573,7 +542,6 @@ struct DetailsMembersPointerTests {
         var presented: [(menu: NSMenu, view: NSView)] = []
         view.present = { menu, _, under in presented.append((menu, under)) }
 
-        // Act
         view.table.selectRowIndexes(IndexSet(integer: 3), byExtendingSelection: false)
         view.table.enumerateAvailableRowViews { rowView, _ in rowView.isEmphasized = true }
         view.table.keyDown(with: try Self.key("\r", code: 36, modifiers: [.control], in: shown.window))
@@ -583,7 +551,6 @@ struct DetailsMembersPointerTests {
         view.table.keyDown(with: try Self.key("\r", code: 36, in: shown.window))
         shown.window.close()
 
-        // Assert
         #expect(presented.map { $0.menu.items.first?.title } == ["Message @m1:example.org", "Message @m2:example.org"])
         #expect(presented.first?.view === more && more?.isHidden == false)
         #expect(sent == [.member(try UserId("@m2:example.org"))])
@@ -592,7 +559,6 @@ struct DetailsMembersPointerTests {
     /// Each member row offers its menu's items to VoiceOver as actions, a submenu's items named after it ("Role, Admin");
     /// performing one chooses that item; the row's name and role stay what they were.
     @Test func eachMemberRowOffersItsMenuAsVoiceOverActions() throws {
-        // Arrange
         let shown = try Self.shown(members: 6)
         let view = shown.view
         let chosen = Chosen()
@@ -600,12 +566,10 @@ struct DetailsMembersPointerTests {
         let cell = try #require(Self.cell(3, in: view))
         let target = try #require(cell.subviews.compactMap { $0 as? RowPressTarget }.first)
 
-        // Act
         let actions = target.accessibilityCustomActions() ?? []
         let performed = actions.first { $0.name == "Role, Admin" }?.handler?()
         shown.window.close()
 
-        // Assert
         #expect(actions.map(\.name) == ["Message @m1:example.org", "Role, Admin", "Role, Member"])
         #expect(performed == true)
         #expect(chosen.titles == ["Admin"])

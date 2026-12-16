@@ -27,17 +27,14 @@ struct HeaderNameRoomTests {
     /// Mistake: a long name cut to a few letters in the conversation card of a 760 pt window while every control keeps
     /// its place; or a control dropped while there is room for the name (a wide header, a short name).
     @Test func theNameKeepsItsFloorBeforeTheControlsDo() {
-        // Arrange
         let long = Self.room(named: "Moving the quarterly planning review to Thursday afternoon")
         let short = Self.room(named: "design")
 
-        // Act
         let narrow = Self.header(long, width: 470)
         let narrower = Self.header(long, width: 400)
         let wide = Self.header(long, width: 1_000)
         let shortNarrow = Self.header(short, width: 470)
 
-        // Assert
         #expect(narrow.nameFrame.frame.width >= ConversationHeaderChrome.nameFloor, "\(narrow.nameFrame)")
         #expect(narrower.nameFrame.frame.width >= ConversationHeaderChrome.nameFloor, "\(narrower.nameFrame)")
         #expect(!narrow.more.isHidden && !narrower.more.isHidden)

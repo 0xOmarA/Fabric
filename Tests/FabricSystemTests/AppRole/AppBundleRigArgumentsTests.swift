@@ -9,13 +9,10 @@ import Testing
 struct AppBundleRigArgumentsTests {
     /// The rig's list leaves nothing over, carries the shared settings first and ends with the flag.
     @Test func theRigsLaunchArgumentsLeaveNothingToOpen() throws {
-        // Arrange
         let suite = try AppBundleRig.suiteLaunchArguments()
 
-        // Act
         let launch = try AppBundleRig.launchArguments([])
 
-        // Assert
         #expect(AppBundleRig.appKitStrays(launch) == [])
         #expect(Array(launch.prefix(suite.count)) == suite)
         #expect(launch.last == "--no-agent-registration")
@@ -25,14 +22,11 @@ struct AppBundleRigArgumentsTests {
     /// The order the rig had before (the flag first) leaves the quit sheet's silenced reasons over as a file, and the
     /// order the runner had on 2026-11-17 18:41 leaves "NO": the check names each stray.
     @Test func theOldOrdersLeaveTheirStraysNamed() throws {
-        // Arrange
         let suite = try AppBundleRig.suiteLaunchArguments()
 
-        // Act
         let rigBefore = AppBundleRig.appKitStrays(["--no-agent-registration"] + AppBundleRig.quitSheetSilenced + suite)
         let runnerAt1841 = AppBundleRig.appKitStrays(["--no-agent-registration"] + suite)
 
-        // Assert
         #expect(rigBefore == [AppBundleRig.quitSheetSilenced[1]])
         #expect(runnerAt1841 == ["NO"])
     }

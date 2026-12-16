@@ -67,7 +67,6 @@ import Testing
     /// Every refused construct fails to build on its own line for its own reason and nothing else fails; the control
     /// builds clean; `TextValues.swift` is the only agent-access entry of the reveal allowlist.
     @Test func freeTextHasOneEncoder() async throws {
-        // Arrange
         let scratch = try TestScratch.newFolder(named: "free-text")
         try Self.control.write(to: scratch.appending(path: "control.swift"), atomically: true, encoding: .utf8)
         let firstLine = Self.imports.split(separator: "\n", omittingEmptySubsequences: false).count
@@ -75,12 +74,10 @@ import Testing
             to: scratch.appending(path: "refused.swift"), atomically: true, encoding: .utf8)
         let allowlist = try String(contentsOf: Self.root.appending(path: "scripts/reveal-allowlist.txt"), encoding: .utf8)
 
-        // Act
         let diagnostics = try await Self.typecheck(["control.swift", "refused.swift"], in: scratch)
         let errors = Self.errors(in: diagnostics)
         let agentAccessEntries = allowlist.split(separator: "\n").map(String.init).filter { $0.hasPrefix("Sources/FabricAgentAccess/") }
 
-        // Assert
         #expect(errors.filter { $0.file != "refused.swift" }.isEmpty, "\(diagnostics)")
         #expect(Set(errors.map(\.line)) == Set(Self.refused.indices.map { $0 + firstLine }), "\(diagnostics)")
         for (index, construct) in Self.refused.enumerated() {

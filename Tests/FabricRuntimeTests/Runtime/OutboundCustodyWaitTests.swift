@@ -22,7 +22,6 @@ struct OutboundCustodyWaitTests {
     /// the next one, which never comes.
     @Test
     func theWaitEndsWhenTheMirrorTurnsWritableJustAfterItsRead() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
         let account = try await unit.signIn()
@@ -36,7 +35,6 @@ struct OutboundCustodyWaitTests {
             initial: .unavailable(.interactionRequired))
         let allowed = AllowedFlag()
 
-        // Act
         let waiting = time.activity.root("test.outboundWait") {
             await custody.awaitOutboundAllowed()
             allowed.set()
@@ -46,7 +44,6 @@ struct OutboundCustodyWaitTests {
         waiting.cancel()
         await waiting.value
 
-        // Assert
         #expect(mirror.answers == [.unavailable(.interactionRequired), .writable])
         #expect(allowedOnceSettled)
     }
@@ -57,7 +54,6 @@ struct OutboundCustodyWaitTests {
     /// that took the failed read for an answer would go on to the writable mirror and return at once.
     @Test
     func aGateReadThatFailsHoldsTheWaitUntilTheGateIsConfirmed() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let feed = ChangeFeed()
         let gate = FailsFirstGate()
@@ -72,7 +68,6 @@ struct OutboundCustodyWaitTests {
         await time.settle()
         let afterTheFailure = (allowed: allowed.isSet, reads: gate.reads)
 
-        // Act
         await time.advance(by: IdentityGateObserver.firstRetry)
         let afterTheRetry = (allowed: allowed.isSet, reads: gate.reads)
         gate.confirm()
@@ -84,7 +79,6 @@ struct OutboundCustodyWaitTests {
         waiting.cancel()
         await waiting.value
 
-        // Assert
         #expect(!afterTheFailure.allowed)
         #expect(afterTheFailure.reads == 1)
         #expect(!afterTheRetry.allowed)

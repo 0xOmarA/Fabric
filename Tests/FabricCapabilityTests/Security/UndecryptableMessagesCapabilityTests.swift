@@ -22,7 +22,6 @@ struct UndecryptableMessagesCapabilityTests {
     /// (A150); its VoiceOver label says the same and its first action is Encryption Settings….
     @Test func aMessageFromBeforeThisMacSaysWhyAndLeadsToTheRemedy() async throws {
         try await SecurityPeers.run { scenario, peers in
-            // Arrange
             let bob = try await peers.person(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let phone = try await peers.anotherDevice(of: alice)
@@ -33,7 +32,6 @@ struct UndecryptableMessagesCapabilityTests {
             let before = try await bob.sendText("Before the Mac", to: room)
             let atPhone = try await phone.received(in: room).filter { $0.event == before }
 
-            // Act
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
             try await app.open(room)
@@ -55,7 +53,6 @@ struct UndecryptableMessagesCapabilityTests {
                 if let form = window.form, case .encryption(.verifyThisMac) = form.kind { true } else { false }
             }
 
-            // Assert
             #expect(atPhone.map(\.decrypted) == [true])
             guard case .undecryptable(_, let reason) = row.content else {
                 Issue.record("not undecryptable: \(row.content)")

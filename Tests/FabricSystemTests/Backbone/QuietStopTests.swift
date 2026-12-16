@@ -19,14 +19,12 @@ struct QuietStopTests {
     /// process run again (it is running when the stop says so), waits until it lets go of the lock, and then freezes
     /// it, with every lock free while it is stopped.
     @Test func holderInsideItsWriteTransactionRunsOnAndIsFrozenOnceItLetsGo() async throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "quiet-stop-kept")
         let holder = try await WriteLockHolder.start(in: folder)
         try await holder.take()
         let locks = HostLocks(databases: [holder.database], fileLocks: [folder.appending(path: "app.lock", directoryHint: .notDirectory)])
         let (found, finding) = AsyncStream<String>.makeStream()
 
-        // Act
         let stopping = Task {
             await StopAttempt.run {
                 try await QuietStop.stop(holder.controller, holdingNone: locks, folder: folder) { finding.yield($0.lastPathComponent) }
@@ -40,7 +38,6 @@ struct QuietStopTests {
         let freeWhileFrozen = try QuietStop.noneHeld(locks)
         try await holder.end()
 
-        // Assert
         #expect(firstHeld == "held.sqlite")
         #expect(statusWhileHeld == .running)
         #expect(stop == .stopped)
@@ -51,7 +48,6 @@ struct QuietStopTests {
     /// A process found holding a lock file at every stop is left running: after its attempts the stop refuses, naming
     /// the process and the file, and the process runs (here the lock is the test's own `flock`, which never ends).
     @Test func holderOfALockFileAtEveryStopIsLeftRunningAndRefused() async throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "quiet-stop-file")
         let holder = try await WriteLockHolder.start(in: folder)
         let roleLock = folder.appending(path: "app.lock", directoryHint: .notDirectory)
@@ -61,7 +57,6 @@ struct QuietStopTests {
         let locks = HostLocks(databases: [holder.database], fileLocks: [roleLock])
         let held = Mutex(0)
 
-        // Act
         let stop = await StopAttempt.run {
             try await QuietStop.stop(holder.controller, holdingNone: locks, folder: folder, attempts: 3) { _ in held.withLock { $0 += 1 } }
         }
@@ -70,7 +65,6 @@ struct QuietStopTests {
         try handle.close()
         try await holder.end()
 
-        // Assert
         #expect(locked)
         #expect(stop == .refused(.holdsLock("sqlite3-holder", "app.lock")))
         #expect(held.withLock { $0 } == 3)
@@ -80,7 +74,6 @@ struct QuietStopTests {
     /// A process that let go of the write lock is frozen: the stop returns with the process stopped and every lock free
     /// while it is.
     @Test func holderThatLetGoOfTheWriteLockIsFrozenWithEveryLockFree() async throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "quiet-stop-released")
         let holder = try await WriteLockHolder.start(in: folder)
         try await holder.take()
@@ -88,13 +81,11 @@ struct QuietStopTests {
         try await holder.letGo()
         let locks = HostLocks(databases: [holder.database], fileLocks: [folder.appending(path: "app.lock", directoryHint: .notDirectory)])
 
-        // Act
         let stop = await StopAttempt.run { try await QuietStop.stop(holder.controller, holdingNone: locks, folder: folder) }
         let status = ProcessStatus.of(holder.controller.process.processIdentifier)
         let freeWhileFrozen = try QuietStop.noneHeld(locks)
         try await holder.end()
 
-        // Assert
         #expect(heldBefore)
         #expect(stop == .stopped)
         #expect(status == .stopped)
@@ -105,7 +96,6 @@ struct QuietStopTests {
     /// `LOCK_SH` probe) counts as held, and the file counts as free once it is released.
     @Test
     func roleLockHeldByAnotherOpenCountsAsHeld() throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "quiet-stop-role-lock")
         let roleLock = folder.appending(path: "app.lock", directoryHint: .notDirectory)
         try Data().write(to: roleLock)
@@ -113,13 +103,11 @@ struct QuietStopTests {
         let locks = HostLocks(databases: [], fileLocks: [roleLock])
         let locked = flock(handle.fileDescriptor, LOCK_SH | LOCK_NB) == 0
 
-        // Act
         let freeWhileHeld = try QuietStop.noneHeld(locks)
         flock(handle.fileDescriptor, LOCK_UN)
         let freeAfterRelease = try QuietStop.noneHeld(locks)
         try handle.close()
 
-        // Assert
         #expect(locked)
         #expect(!freeWhileHeld)
         #expect(freeAfterRelease)
@@ -130,7 +118,6 @@ struct QuietStopTests {
     /// `host-keychain.json.lock` another open holds counts as held, and as free once it is released.
     @Test
     func sharedKeychainLockHeldByTheOwnerCountsAsHeld() throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "quiet-stop-keychain-lock")
         let keychainLock = root.appending(path: "host-keychain.json.lock", directoryHint: .notDirectory)
         try Data().write(to: keychainLock)
@@ -138,13 +125,11 @@ struct QuietStopTests {
         let locks = QuietStop.locks(of: try AccountKey("0123456789abcdef0123456789abcdef"), root: root)
         let locked = flock(handle.fileDescriptor, LOCK_EX | LOCK_NB) == 0
 
-        // Act
         let freeWhileHeld = try QuietStop.noneHeld(locks)
         flock(handle.fileDescriptor, LOCK_UN)
         let freeAfterRelease = try QuietStop.noneHeld(locks)
         try handle.close()
 
-        // Assert
         #expect(locked)
         #expect(!freeWhileHeld)
         #expect(freeAfterRelease)

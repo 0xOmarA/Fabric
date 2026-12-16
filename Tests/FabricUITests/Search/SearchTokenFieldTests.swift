@@ -18,7 +18,6 @@ import Testing
 struct SearchTokenFieldTests {
     /// A resolver answer marks its own query without touching the user's draft or caret.
     @Test func unresolvedSearchResultMarksOnlyItsSubmittedQuery() throws {
-        // Arrange
         let (field, editor, window) = try Self.editing()
         defer { window.close() }
         let controller = SearchFieldController(field: field)
@@ -27,7 +26,6 @@ struct SearchTokenFieldTests {
         controller.show(text: query)
         let caret = editor.selectedRange()
 
-        // Act
         controller.showUnresolved([rejected], in: query)
         let marked = field.tokens.map(\.kind)
         let original = field.currentText
@@ -35,7 +33,6 @@ struct SearchTokenFieldTests {
         let correction = "budget from:\"Known Person\" in:#design"
         controller.show(text: correction)
 
-        // Assert
         #expect(marked == [.notFound, .conversation])
         #expect(original == query && markedCaret == caret)
         #expect(field.tokens.map(\.kind) == [.person, .conversation])
@@ -44,7 +41,6 @@ struct SearchTokenFieldTests {
 
     /// Late photos repaint the current editor token, including when two conversations have identical display text.
     @Test func theCurrentConversationOwnsTheFieldBadge() throws {
-        // Arrange
         let gull = try SearchPersonPhotoTests.filterConversation("gull")
         let tern = try SearchPersonPhotoTests.filterConversation("tern")
         let gullURI = try #require(gull.photo)
@@ -64,7 +60,6 @@ struct SearchTokenFieldTests {
         let shown = field.currentText
         let first = try #require(editor.tokenLayout.badges.values.first?.tiffRepresentation)
 
-        // Act
         controller.show(text: "notes in:\(tern.room.rawValue)")
         let sameText = field.currentText == shown
         let fallback = editor.tokenLayout.badges.values.first?.tiffRepresentation
@@ -77,7 +72,6 @@ struct SearchTokenFieldTests {
         controller.clear()
         source.waiting.first { $0.uri == ternURI }?.deliver(late)
 
-        // Assert
         #expect(source.waiting.map(\.uri) == [gullURI, ternURI])
         #expect(sameText)
         #expect(fallback != nil && fallback != first)
@@ -213,13 +207,10 @@ struct SearchTokenFieldTests {
     /// Mistake caught: a field that edits with the window's shared editor (its TextKit 2 view, which takes no temporary
     /// attributes) draws no token; the field edits with its own TextKit 1 editor, and the editor's text is the field's.
     @Test func theFieldEditsWithItsOwnTextKitOneEditor() throws {
-        // Arrange
         let (field, editor, window) = try Self.editing("budget from:@ava")
 
-        // Act
         let layout = editor.textLayoutManager
 
-        // Assert
         #expect(layout == nil)
         #expect(editor.string == "budget from:@ava" && field.stringValue == editor.string)
         #expect(field.tokens == [SearchFieldToken(range: NSRange(location: 7, length: 9), kind: .person)])
@@ -230,12 +221,10 @@ struct SearchTokenFieldTests {
     /// one character at a time, the field's string is what was typed after every key, the tokens follow, and the editor's
     /// text storage holds the typing attributes alone: the token ink exists only as the layout's temporary attribute.
     @Test func theStringIsAlwaysWhatWasTyped() throws {
-        // Arrange
         let typed = "budget from:@ava in:#design before:2026-11-01"
         let (field, editor, window) = try Self.editing()
         var differed: [String] = []
 
-        // Act
         var sofar = ""
         for character in typed {
             editor.insertText(String(character), replacementRange: editor.selectedRange())
@@ -248,7 +237,6 @@ struct SearchTokenFieldTests {
         let kinds = field.tokens.map(\.kind)
         let drawn = Self.drawn(field)
 
-        // Assert
         #expect(differed.isEmpty, "\(differed)")
         #expect(kinds == [.person, .conversation, .date])
         #expect(!storageInk, "the token ink was written into the text storage")
@@ -262,7 +250,6 @@ struct SearchTokenFieldTests {
     /// the clause and pasting it (through a pasteboard of the test's own) does exactly what it does in a plain text field
     /// holding the same text: the same answers, the same text after.
     @Test func theCaretAndSelectionCrossATokenLikeText() throws {
-        // Arrange
         let (field, editor, window) = try Self.editing("a from:@ava b")
         let plainField = NSTextField(string: "a from:@ava b")
         plainField.frame = CGRect(x: 20, y: 0, width: 300, height: 16)
@@ -270,7 +257,6 @@ struct SearchTokenFieldTests {
         editor.setSelectedRange(NSRange(location: 0, length: 0))
         var carets: [Int] = []
 
-        // Act
         for _ in 0..<13 {
             editor.moveRight(nil)
             carets.append(editor.selectedRange().location)
@@ -289,7 +275,6 @@ struct SearchTokenFieldTests {
         let plain = Self.copyAndPaste(in: plainEditor)
         let plainText = plainField.stringValue
 
-        // Assert
         #expect(carets == Array(1...13))
         #expect(selections == [1, 2, 3, 4])
         #expect(token.copied == plain.copied && token.pasted == plain.pasted, "token field \(token), plain field \(plain)")
@@ -313,7 +298,6 @@ struct SearchTokenFieldTests {
     /// Mistake caught: drawing kept apart from the text (ranges stored once and not asked again). Deleting the clause takes
     /// its token away; undo brings the text back and its token with it, drawn at once; redo takes both away again.
     @Test func undoRestoresTheTextAndItsDrawingTogether() throws {
-        // Arrange
         let (field, editor, window) = try Self.editing("budget ")
         editor.setSelectedRange(NSRange(location: 7, length: 0))
         let undo = try #require(editor.undoManager)
@@ -324,7 +308,6 @@ struct SearchTokenFieldTests {
         let typed = (field.tokens, Self.allDrawn(field))
         editor.breakUndoCoalescing()
 
-        // Act
         undo.beginUndoGrouping()
         editor.setSelectedRange(NSRange(location: 7, length: 10))
         editor.deleteBackward(nil)
@@ -337,7 +320,6 @@ struct SearchTokenFieldTests {
         undo.redo()
         let redone = (field.stringValue, field.tokens)
 
-        // Assert
         let token = [SearchFieldToken(range: NSRange(location: 7, length: 10), kind: .conversation)]
         #expect(typed.0 == token && typed.1)
         #expect(deleted.0 == "budget " && deleted.1.isEmpty && deleted.2 == 0)
@@ -353,11 +335,9 @@ struct SearchTokenFieldTests {
     /// attributes go on the pieces of the clause outside it, `SearchTokenFieldEditor.pieces`); once the letter is
     /// committed the clause is one token again, drawn, and the text storage holds no token ink.
     @Test func markedTextInsideATokenDoesNotCorruptIt() throws {
-        // Arrange
         let (field, editor, window) = try Self.editing("x from:@ava")
         editor.setSelectedRange(NSRange(location: 9, length: 0))
 
-        // Act
         editor.setMarkedText("ñ", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
         let marked = editor.markedRange()
         let whileMarked = (text: editor.string, value: field.stringValue, tokens: field.tokens)
@@ -366,7 +346,6 @@ struct SearchTokenFieldTests {
         let committed = (text: field.stringValue, tokens: field.tokens, drawn: Self.allDrawn(field), marked: editor.hasMarkedText())
         let storageInk = try Self.storageHoldsTokenInk(editor, in: field)
 
-        // Assert
         #expect(marked == NSRange(location: 9, length: 1))
         #expect(whileMarked.text == "x from:@añva" && whileMarked.value == whileMarked.text)
         #expect(whileMarked.tokens.allSatisfy { NSMaxRange($0.range) <= (whileMarked.text as NSString).length })
@@ -381,17 +360,14 @@ struct SearchTokenFieldTests {
     /// editor, the element VoiceOver reads while one types, gives the plain text as its value and the plain selection as
     /// its selected range and selected text.
     @Test func accessibilityReadsThePlainText() throws {
-        // Arrange
         let (_, editor, window) = try Self.editing("budget from:@ava in:#design")
         editor.setSelectedRange(NSRange(location: 7, length: 9))
         let element = try #require(AccessibilityElement(editor))
 
-        // Act
         let value = element.value
         let range = (element.attribute("AXSelectedTextRange") as? NSValue)?.rangeValue
         let selected = element.attribute("AXSelectedText") as? String
 
-        // Assert
         #expect(value == "budget from:@ava in:#design")
         #expect(range == NSRange(location: 7, length: 9))
         #expect(selected == "from:@ava")
@@ -400,16 +376,13 @@ struct SearchTokenFieldTests {
 
     /// Both the resolved and unresolved token use the same readable fill at rest and during editing.
     @Test func idleAndEditingDrawTheTokensInOnePlace() throws {
-        // Arrange
         let (field, editor, window) = try Self.editing("budget from:@ava in:@nobody")
         editor.setSelectedRange(NSRange(location: 0, length: 0))
 
-        // Act
         let editing = (shapes: field.tokenShapes, drawn: Self.drawn(field))
         window.makeFirstResponder(nil)
         let idle = (shapes: field.tokenShapes, drawn: Self.drawn(field), editor: field.currentEditor())
 
-        // Assert
         #expect(field.tokens.map(\.kind) == [.person, .notFound])
         #expect(idle.editor == nil)
         #expect(editing.shapes.count == 2 && idle.shapes.count == 2, "\(editing.shapes) \(idle.shapes)")
@@ -462,7 +435,6 @@ struct SearchTokenFieldTests {
     /// An overlong idle room token becomes a filter count while retaining the full query for its next edit.
     @Test(arguments: [214.0, 400.0], [false, true])
     func idleRoomTokenReservesTheClearButton(width: CGFloat, dark: Bool) throws {
-        // Arrange
         let query = "budget in:#" + String(repeating: "quarterly-planning-", count: 12) + "rooms"
         let (field, _, window) = try Self.editing(query)
         defer { window.close() }
@@ -472,7 +444,6 @@ struct SearchTokenFieldTests {
         let cell = try #require(field.cell as? NSSearchFieldCell)
         let text = cell.searchTextRect(forBounds: field.bounds)
 
-        // Act
         let idle = field.idleLayout(in: field.bounds)
         let truncated = idle.layout.truncatedGlyphRange(inLineFragmentForGlyphAt: 0)
         let idleShapes = field.tokenShapes
@@ -486,7 +457,6 @@ struct SearchTokenFieldTests {
         let wasIdle = field.currentEditor() == nil
         window.makeFirstResponder(field)
 
-        // Assert
         #expect(truncated.location == NSNotFound)
         #expect(idleShapes.isEmpty)
         #expect(wasIdle)
@@ -499,18 +469,15 @@ struct SearchTokenFieldTests {
     /// keyboard (as Find in Conversation writes its `in:` clause), the field's editor spans the field's text area and
     /// draws the query and its token; an editor left at the empty text's width drew nothing.
     @Test func aQueryWrittenIntoTheFocusedEmptyFieldIsDrawn() throws {
-        // Arrange
         let (field, editor, window) = try Self.editing("")
         let area = try #require((field.cell as? NSSearchFieldCell)?.searchTextRect(forBounds: field.bounds))
 
-        // Act
         field.stringValue = "in:#design budget"
         editor.setSelectedRange(NSRange(location: 0, length: 0))
         let frame = editor.convert(editor.bounds, to: field)
         let drawn = Self.allDrawn(field)
         window.close()
 
-        // Assert
         #expect(frame.width >= area.width, "the editor is \(frame.width) pt wide in a \(area.width) pt text area")
         #expect(field.tokens.map(\.kind) == [.conversation] && drawn)
     }
@@ -520,12 +487,10 @@ struct SearchTokenFieldTests {
     /// a text change the field hears of; its tokens are drawn at once, with the selection left alone. Without it the
     /// clause showed as plain text until the next key.
     @Test func aValueSetWhileTheFieldIsEditedIsDrawnAtOnce() throws {
-        // Arrange
         let (field, editor, window) = try Self.editing("budget")
         let caret = NSRange(location: 6, length: 0)
         editor.setSelectedRange(caret)
 
-        // Act
         field.stringValue = "from:@ava budget in:#design"
         let text = editor.string
         let selection = editor.selectedRange()
@@ -533,7 +498,6 @@ struct SearchTokenFieldTests {
         let seen = Self.drawn(field).map(\.seen)
         window.close()
 
-        // Assert
         #expect(text == "from:@ava budget in:#design")
         #expect(selection == caret)
         #expect(field.tokens.map(\.kind) == [.person, .conversation])
@@ -545,7 +509,6 @@ struct SearchTokenFieldTests {
     /// middle rows (the fill's 3 pt corners round off the strips' tops and bottoms) and the inner 1.5 pt (the outer half
     /// point is the fill's anti-aliased edge); and every glyph and caret position is where it is with no token at all.
     @Test func theFillReachesTwoPointsPastTheGlyphsAndMovesNone() throws {
-        // Arrange
         let text = "budget from:@ava later"
         let (field, editor, window) = try Self.editing(text)
         let (plainField, plainEditor, plainWindow) = try Self.editing(text)
@@ -554,7 +517,6 @@ struct SearchTokenFieldTests {
             each.setSelectedRange(NSRange(location: 0, length: 0))
         }
 
-        // Act
         let shape = try #require(field.tokenShapes.first)
         let glyphs = shape.insetBy(dx: SearchTokenLook.sidePadding, dy: 0)
         let grab = try #require(Self.pixels(of: field))
@@ -577,7 +539,6 @@ struct SearchTokenFieldTests {
         window.close()
         plainWindow.close()
 
-        // Assert
         #expect(plainShapes.isEmpty)
         #expect(strips.leading * 10 >= strips.total * 9 && strips.trailing * 10 >= strips.total * 9, "\(strips)")
         #expect(placed == plainPlaced, "a glyph moved")
@@ -587,7 +548,6 @@ struct SearchTokenFieldTests {
     /// the text's start, the field's pixels from the end of the first word to the end of the text are the same idle as
     /// edited: the words, the fills and their padding, the ink.
     @Test func idleDrawsTheTokensAsTheEditorDoes() throws {
-        // Arrange
         let (field, editor, window) = try Self.editing("budget from:@ava in:#design")
         editor.setSelectedRange(NSRange(location: 0, length: 0))
         let shapes = field.tokenShapes
@@ -595,7 +555,6 @@ struct SearchTokenFieldTests {
         let to = try #require(shapes.last).maxX
         let rows = (try #require(shapes.first).minY)..<(try #require(shapes.first).maxY)
 
-        // Act
         let editing = try #require(Self.pixels(of: field))
         window.makeFirstResponder(nil)
         let idleEditor = field.currentEditor()
@@ -622,7 +581,6 @@ struct SearchTokenFieldTests {
         }
         window.close()
 
-        // Assert
         #expect(idleEditor == nil)
         #expect(compared > 1_000 && fills > compared / 3, "compared \(compared), fill \(fills)")
         #expect(differing * 100 <= compared, "\(differing) of \(compared) pixels differ between idle and editing")
@@ -632,12 +590,10 @@ struct SearchTokenFieldTests {
     /// suggestions closed, and its value stays the query: the idle line holds both, the editor starts the query after the
     /// prefix and gives the prefix's place back once the prefix goes.
     @Test func theResultsPrefixLeadsTheQueryWithoutJoiningIt() throws {
-        // Arrange
         let (field, editor, window) = try Self.editing("reference")
         defer { window.close() }
         let start = editor.textContainerOrigin.x
 
-        // Act
         field.idlePrefix = "Search: "
         field.editorShowsPrefix = true
         let shifted = editor.textContainerOrigin.x
@@ -651,7 +607,6 @@ struct SearchTokenFieldTests {
         window.makeFirstResponder(field)
         let restored = (field.currentEditor() as? SearchTokenFieldEditor)?.textContainerOrigin.x
 
-        // Assert
         #expect(shifted > start && lead?.x == start + editor.tokenContainer.lineFragmentPadding, "\(start) \(shifted) \(String(describing: lead))")
         #expect(idleText == "Search: reference" && value == "reference", "\(idleText) \(value)")
         #expect(restored == start, "\(String(describing: restored))")
@@ -660,7 +615,6 @@ struct SearchTokenFieldTests {
     /// A long idle filter is summarized inside the toolbar and leaves Clear and Help unobscured.
     @Test(arguments: [NSAppearance.Name.aqua, .darkAqua], [CGFloat(760), 1_680])
     func longIdleTokenStaysInsideTheSearchTextArea(appearance: NSAppearance.Name, width: CGFloat) throws {
-        // Arrange
         let field = BandSearchField()
         let query = "in:#" + String(repeating: "long-room-name-", count: 16)
         field.tokenizer = { text in
@@ -674,7 +628,6 @@ struct SearchTokenFieldTests {
         band.windowWidth = width
         band.setFrameSize(CGSize(width: width, height: 28))
 
-        // Act
         field.stringValue = query
         band.layoutSubtreeIfNeeded()
         let idle = field.idleLayout(in: field.bounds)
@@ -700,7 +653,6 @@ struct SearchTokenFieldTests {
         let visible = stride(from: area.minX + 4, to: area.maxX - 4, by: 2).contains(where: tokenFill(at:))
         let leaked = stride(from: area.maxX + 1, to: min(fieldFrame.maxX + 8, band.bounds.maxX), by: 1).contains(where: tokenFill(at:))
 
-        // Assert
         #expect(truncated.location == NSNotFound)
         #expect(idle.storage.string.contains("+1 filter"))
         #expect(!visible && !leaked)
@@ -723,7 +675,6 @@ struct SearchTokenFieldTests {
 
     /// The mounted field fits the band and edits at the same inset as its placeholder, even while drawing tokens.
     @Test func dropsIntoTheToolbarBand() throws {
-        // Arrange
         let field = BandSearchField()
         field.tokenizer = Self.standIn
         let (band, window) = Self.band(field)
@@ -731,14 +682,12 @@ struct SearchTokenFieldTests {
         let cell = try #require(field.cell as? SearchTokenFieldCell)
         let textFrame = cell.searchTextRect(forBounds: field.bounds)
 
-        // Act
         window.makeFirstResponder(field)
         field.stringValue = "budget from:@ava"
         let editor = try #require(field.currentEditor() as? SearchTokenFieldEditor)
         let editorFrame = editor.convert(editor.bounds, to: field)
         let drawn = Self.allDrawn(field)
 
-        // Assert
         #expect(band.searchField === field)
         #expect(editor === field.editor)
         let leading = ToolbarBandView.searchLeading(contentLeading: 332)
@@ -754,13 +703,11 @@ struct SearchTokenFieldTests {
     /// text at, after, across and inside its end leaves the parts outside it. Each answer is checked by expectation, so a
     /// mistake in the guard or the arithmetic fails here as a wrong answer, never as a trap in the field's focus.
     @Test func piecesOfATokenAtTheTextsEndOutsideMarkedText() {
-        // Arrange
         let text = "budget in:#design"
         let length = (text as NSString).length
         let token = NSRange(location: 7, length: length - 7)
         let none = NSRange(location: NSNotFound, length: 0)
 
-        // Act
         let unmarked = SearchTokenFieldEditor.pieces(of: token, outside: none)
         let atEnd = SearchTokenFieldEditor.pieces(of: token, outside: NSRange(location: length - 3, length: 3))
         let afterEnd = SearchTokenFieldEditor.pieces(of: token, outside: NSRange(location: length, length: 2))
@@ -768,7 +715,6 @@ struct SearchTokenFieldTests {
         let inside = SearchTokenFieldEditor.pieces(of: token, outside: NSRange(location: 9, length: 2))
         let emptyToken = SearchTokenFieldEditor.pieces(of: NSRange(location: length, length: 0), outside: none)
 
-        // Assert
         #expect(NSMaxRange(token) == length)
         #expect(unmarked == [token], "no marked text: the token whole")
         #expect(atEnd == [NSRange(location: 7, length: length - 10)], "marked at the end: the part before it")
@@ -781,17 +727,14 @@ struct SearchTokenFieldTests {
     /// Mistake caught: a stale parse (of a longer text) or overlapping ranges reaching the layout out of bounds. Ranges
     /// past the text's end, empty, or overlapping an earlier one are left out; the rest keep their order.
     @Test func onlyRangesThatFitTheTextAreDrawn() {
-        // Arrange
         let tokens = [
             SearchFieldToken(range: NSRange(location: 10, length: 4), kind: .person), SearchFieldToken(range: NSRange(location: 0, length: 5), kind: .other),
             SearchFieldToken(range: NSRange(location: 3, length: 4), kind: .date), SearchFieldToken(range: NSRange(location: 18, length: 5), kind: .conversation),
             SearchFieldToken(range: NSRange(location: 6, length: 0), kind: .other),
         ]
 
-        // Act
         let kept = SearchFieldToken.fitting(tokens, length: 20)
 
-        // Assert
         #expect(kept.map(\.range) == [NSRange(location: 0, length: 5), NSRange(location: 10, length: 4)])
     }
 }

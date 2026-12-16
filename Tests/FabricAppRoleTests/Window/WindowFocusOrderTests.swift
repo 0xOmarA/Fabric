@@ -21,7 +21,6 @@ struct WindowFocusOrderTests {
     /// Region commands reach the account tile, list, sidebar divider, transcript, right card and composer.
     /// The backward command reverses the order and a closed right card is skipped.
     @Test func focusShortcutsCycleTheVisibleRegions() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 2)
         try await open.showRoomWithRows(open.rooms[0])
         open.window.perform(.members)
@@ -30,7 +29,6 @@ struct WindowFocusOrderTests {
         let rightCardOpen = open.window.split.isRightCardShown
         window.makeFirstResponder(composer)
 
-        // Act
         let forward = try Self.press(.forward, times: 6, in: window, reading: open.window)
         let backward = try Self.press(.backward, times: 6, in: window, reading: open.window)
         let railFocus = try Self.press(.forward, times: 1, in: window, reading: open.window)
@@ -43,7 +41,6 @@ struct WindowFocusOrderTests {
         let withoutRightCard = try Self.press(.forward, times: 5, in: window, reading: open.window)
         await open.close()
 
-        // Assert
         #expect(rightCardOpen)
         #expect(forward == [.rail, .list, .sidebarDivider, .conversation, .rightCard, .composer])
         #expect(backward == [.rightCard, .conversation, .sidebarDivider, .list, .rail, .composer])
@@ -58,18 +55,15 @@ struct WindowFocusOrderTests {
     /// With no conversation shown, F6 from the list passes over the conversation card and the composer, which draw no
     /// transcript or field, and comes back to the list through the rail.
     @Test func f6PassesOverRegionsThatAreNotDrawn() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.commandsSettled()
         open.session.showNoRoom()
         let window = try #require(open.window.window)
         window.makeFirstResponder(open.session.list.table)
 
-        // Act
         let visited = try Self.press(.forward, times: 3, in: window, reading: open.window, functionKey: true)
         await open.close()
 
-        // Assert
         #expect(visited == [.sidebarDivider, .rail, .list])
     }
 
@@ -79,7 +73,6 @@ struct WindowFocusOrderTests {
     /// reach AppKit's key bindings, whose `noop:` no responder takes: AppKit's beep for each, which the beep guard
     /// records instead of playing, as the Mac beeps when an input method leaves F6 alone.
     @Test func f6LeavesAComposingComposerAlone() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 2)
         try await open.showRoomWithRows(open.rooms[0])
         let window = try #require(open.window.window)
@@ -87,7 +80,6 @@ struct WindowFocusOrderTests {
         window.makeFirstResponder(composer)
         composer.setMarkedText("にほんご", selectedRange: NSRange(location: 4, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
 
-        // Act
         let ((forward, backward), beeps) = try AppKitBeeps.expecting {
             (try Self.press(.forward, times: 1, in: window, reading: open.window, functionKey: true), try Self.press(.backward, times: 1, in: window, reading: open.window, functionKey: true))
         }
@@ -98,7 +90,6 @@ struct WindowFocusOrderTests {
         let committed = try Self.press(.forward, times: 1, in: window, reading: open.window, functionKey: false)
         await open.close()
 
-        // Assert
         #expect(forward == [.composer])
         #expect(backward == [.composer])
         #expect(beeps == Array(repeating: "AppKit beeped: a noop: command nobody handled at FabricAppRole.MainWindowController, the end of the responder chain", count: 2))
@@ -117,7 +108,6 @@ struct WindowFocusOrderTests {
     /// key-down sent to the window, so each view answers it as it does for the person: a table selects the next key view,
     /// the toolbar's search field ends its editing.
     @Test func tabWalksAClosedLoopThroughTheRegions() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 2)
         try await open.showRoomWithRows(open.rooms[0])
         let window = try #require(open.window.window as? ShellWindow)
@@ -127,7 +117,6 @@ struct WindowFocusOrderTests {
         let tab = try #require(Self.tab(backward: false, in: window))
         let backtab = try #require(Self.tab(backward: true, in: window))
 
-        // Act
         window.sendEvent(tab)
         let tabInTheComposer = window.firstResponder
         window.selectKeyView(following: composer)
@@ -144,7 +133,6 @@ struct WindowFocusOrderTests {
         }
         await open.close()
 
-        // Assert
         #expect(tabInTheComposer === composer, "Tab in the composer moved the keyboard to \(String(describing: tabInTheComposer))")
         #expect(forward.last == .composer, "\(responders)")
         #expect(Self.regions(forward.dropLast()) == [nil, .list, .conversation], "\(responders)")
@@ -159,7 +147,6 @@ struct WindowFocusOrderTests {
     /// stop (3.7.3): Tab stops at the selected tab alone, and ← → reach the others. Turned off, the same window stops at
     /// none of them.
     @Test func tabWithKeyboardNavigationStopsAtEveryControl() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 2)
         try await open.showRoomWithRows(open.rooms[0])
         let window = try #require(open.window.window as? ShellWindow)
@@ -170,14 +157,12 @@ struct WindowFocusOrderTests {
         window.keyboardNavigation = { true }
         let buttons = Self.buttons(under: content) + Self.buttons(under: open.window.toolbar.band)
 
-        // Act
         let forward = Self.stops(in: window, after: composer, sending: tab)
         let backward = Self.stops(in: window, from: composer, sending: backtab)
         window.keyboardNavigation = { false }
         let withoutNavigation = Self.stops(in: window, after: composer, sending: tab)
         await open.close()
 
-        // Assert
         let header = open.window.header
         let shownTabs = header.tabs.filter { !$0.isHidden }
         let chosenTab = shownTabs.filter { ($0 as? HeaderTabButton)?.isChosenTab == true }
@@ -207,7 +192,6 @@ struct WindowFocusOrderTests {
     /// Filter, the conversation header's star, the right card's header capsule and the composer's field. The right card
     /// takes focus as a focus owner, so Escape there closes the card and gives focus back to the composer it came from.
     @Test func f6WithKeyboardNavigationLandsOnEachRegionsFirstStop() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 2)
         try await open.showRoomWithRows(open.rooms[0])
         open.window.perform(.members)
@@ -217,7 +201,6 @@ struct WindowFocusOrderTests {
         let rightHeader = open.window.sideCard.slots.controller(in: .header)?.view ?? open.window.sideCard.header
         open.window.focus.focus(.mainComposer(open.rooms[0]))
 
-        // Act
         var stops: [NSResponder?] = []
         for _ in 0..<6 {
             _ = try Self.press(.forward, times: 1, in: window, reading: open.window)
@@ -233,7 +216,6 @@ struct WindowFocusOrderTests {
         let ownerAfterEscape = open.window.focus.current
         await open.close()
 
-        // Assert
         #expect(stops.count == 6)
         #expect((stops.first ?? nil) === open.window.shell.rail.accountTile)
         #expect((stops.dropFirst().first ?? nil) === open.session.list.header.filter)
@@ -258,7 +240,6 @@ struct WindowFocusOrderTests {
     /// again.
     @Test(arguments: [false, true])
     func escapeInTheThreadCardClosesItAndReturnsFocusToItsOwner(keyboardNavigation: Bool) async throws {
-        // Arrange
         let open = try await ThreadCardEntryCompositionTests.launch(reply: ThreadCardEntryCompositionTests.textReply)
         try await ThreadCardCompositionTests.openFromRepliesBar(open)
         await open.scene.settle { ThreadCardCompositionTests.cardIsOpen(open) }
@@ -270,7 +251,6 @@ struct WindowFocusOrderTests {
         open.window.focus.focus(.mainComposer(open.rooms[0]))
         let escape = try #require(Self.escape(in: window))
 
-        // Act
         let regions = try Self.press(.backward, times: 1, in: window, reading: open.window)
         let cardStop = window.firstResponder
         let cardOwner = open.window.focus.current
@@ -282,7 +262,6 @@ struct WindowFocusOrderTests {
         let ownerAfterEscape = open.window.focus.current
         await open.close()
 
-        // Assert
         #expect(regions == [.rightCard])
         if keyboardNavigation {
             #expect((cardStop as? NSView).map { $0 is IconButton && $0.isDescendant(of: threadHeader) } == true, "\(String(describing: cardStop))")
@@ -302,7 +281,6 @@ struct WindowFocusOrderTests {
     /// panel as its close does: the details close (no panel, the header slot empty, the card hidden), focus returns to the
     /// composer it came from, View › Show Details is titled so again, and one ⌥⌘I opens the panel anew.
     @Test func escapeInTheProfilePanelClosesItsDetailsAndReturnsFocusToItsOwner() async throws {
-        // Arrange
         let direct = DetailsActionsCompositionTests.direct
         let open = try await DetailsActionsCompositionTests.launchWithDirectChat()
         try await open.show(direct)
@@ -323,7 +301,6 @@ struct WindowFocusOrderTests {
         open.window.focus.focus(.mainComposer(direct))
         let escape = try #require(Self.escape(in: window))
 
-        // Act
         let regions = try Self.press(.backward, times: 1, in: window, reading: open.window)
         let cardStop = window.firstResponder
         let cardOwner = open.window.focus.current
@@ -341,7 +318,6 @@ struct WindowFocusOrderTests {
         let reopened = (form: open.window.details.form, card: open.window.split.isRightCardShown)
         await open.close()
 
-        // Assert
         #expect(stopsWithNavigation == [true, true])
         #expect(stopsWithoutNavigation == [false, false])
         #expect(regions == [.rightCard])
@@ -364,7 +340,6 @@ struct WindowFocusOrderTests {
     /// is left, its account tile still working; on the sign-in page no region is drawn, so F6 is left to the page and
     /// focus stays where it was.
     @Test func f6PassesOverTheRegionsAStateHides() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 2) { scene, account in
             try await scene.invite(to: try RoomId("!invite:fabric.test"), name: "Invite", in: account.key)
         }
@@ -373,7 +348,6 @@ struct WindowFocusOrderTests {
         window.keyboardNavigation = { false }
         let composer = try #require(open.window.pane.composer?.textView)
 
-        // Act
         open.window.perform(.toggleSidebar)
         window.makeFirstResponder(composer)
         let collapsed = try Self.press(.forward, times: 3, in: window, reading: open.window)
@@ -388,7 +362,6 @@ struct WindowFocusOrderTests {
         let locked = try Self.press(.forward, times: 2, in: window, reading: open.window)
         await open.close()
 
-        // Assert
         #expect(collapsed == [.rail, .conversation, .composer])
         #expect(invite == [.sidebarDivider, .conversation, .rail, .list])
         #expect(locked == [.rail, .rail])
@@ -396,7 +369,6 @@ struct WindowFocusOrderTests {
 
     /// On the sign-in page, which covers the window, no region is drawn: F6 moves nothing and is left to the page.
     @Test func f6OnTheSignInPageMovesNothing() async throws {
-        // Arrange
         let scene = try AppScene()
         let composition = scene.composition()
         let run = scene.launch(composition)
@@ -408,7 +380,6 @@ struct WindowFocusOrderTests {
         let page = try #require(controller.signInPage)
         let before = window.firstResponder
 
-        // Act
         let answer = controller.cycleRegions(.forward)
         let backward = controller.cycleRegions(.backward)
         let targets = controller.regionTargets()
@@ -416,7 +387,6 @@ struct WindowFocusOrderTests {
         let region = controller.focusedRegion
         _ = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(page.view.isHiddenOrHasHiddenAncestor == false)
         #expect(answer == .notHandled)
         #expect(backward == .notHandled)
@@ -430,7 +400,6 @@ struct WindowFocusOrderTests {
     /// ↑ reaches the section's header, where Return collapses and expands the section; in the transcript ↓ moves the
     /// selection, Escape clears it, and Return on a thread root opens its thread in the thread card.
     @Test func listAndTranscriptKeysActOnTheProductionWindow() async throws {
-        // Arrange
         let open = try await ThreadCardEntryCompositionTests.launch(reply: ThreadCardEntryCompositionTests.textReply)
         try await open.showRoomWithRows(open.rooms[0])
         let window = try #require(open.window.window)
@@ -446,7 +415,6 @@ struct WindowFocusOrderTests {
         list.table.selectRowIndexes(IndexSet(integer: first), byExtendingSelection: false)
         await open.scene.settle { open.session.shownRoom == open.rooms[0] }
 
-        // Act
         window.sendEvent(down)
         let highlighted = list.rowUnderShortcutCursor?.item?.id
         let stillOpen = open.session.shownRoom
@@ -485,7 +453,6 @@ struct WindowFocusOrderTests {
         let threadOpened = ThreadCardCompositionTests.cardIsOpen(open)
         await open.close()
 
-        // Assert
         #expect(highlighted == open.rooms[1])
         #expect(stillOpen == open.rooms[0])
         #expect(listFocusAfterDown)
@@ -503,7 +470,6 @@ struct WindowFocusOrderTests {
     /// Space on a selected media message opens it in its viewer, as a double click does (3.8.5); Space on a text
     /// message types into the composer instead.
     @Test func spaceOnASelectedMediaMessageOpensIt() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, extra: [MediaCompositionTests.image("$beach:fabric.test", media: "beach")])
         open.scene.transport.answer(
             .get, "/_matrix/client/v1/media/download/fabric.test/beach", status: 404, body: #"{"errcode":"M_NOT_FOUND","error":"Not found"}"#)
@@ -514,14 +480,12 @@ struct WindowFocusOrderTests {
         let space = try #require(Self.character(" ", in: window))
         open.window.focus.focus(.timeline(open.rooms[0]))
 
-        // Act
         timeline.table.selectRowIndexes(IndexSet(integer: media), byExtendingSelection: false)
         window.sendEvent(space)
         await open.scene.settle { open.window.statistics.mediaOpenFailures + open.window.statistics.mediaFilesOpened == 1 }
         let opened = open.window.statistics.mediaOpenFailures + open.window.statistics.mediaFilesOpened
         await open.close()
 
-        // Assert
         #expect(opened == 1)
     }
 

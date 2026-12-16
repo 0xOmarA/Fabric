@@ -29,7 +29,6 @@ struct SignOutEndsTheSessionIntegrationTests {
     @Test(arguments: [HomeserverKind.tuwunel, .synapse])
     func anExpiredTokenIsRenewedAndTheServerNoLongerListsTheDevice(_ homeserver: HomeserverKind) async throws {
         try await LogoutScenario.with(homeserver: homeserver, configuration: Self.configuration(of: homeserver)) { scenario in
-            // Arrange
             let device = try await scenario.signInRefreshable("expired")
             let listedBefore = try await scenario.listedDevices(of: device)
             await scenario.observe(.pathUnsatisfied)
@@ -41,7 +40,6 @@ struct SignOutEndsTheSessionIntegrationTests {
             }
             try await scenario.proxy.expireAccessToken(device.user.accessToken, logout: .soft)
 
-            // Act
             await scenario.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
             _ = await PendingWaits.shared.awaiting("the logout meets the expired token and the refresh waits for a stable path") {
                 await scenario.time.activity.idle()
@@ -56,7 +54,6 @@ struct SignOutEndsTheSessionIntegrationTests {
             let progress = await finished.value
             let listedAfter = try await scenario.listedDevices(of: device)
 
-            // Assert
             #expect(listedBefore.contains(device.user.deviceID.rawValue))
             #expect(row == .confirmedAbsent, "the journal did not finish; the proxy saw \(exchanges)")
             #expect(progress == .completed(.sessionEnded))
@@ -71,13 +68,11 @@ struct SignOutEndsTheSessionIntegrationTests {
     @Test(arguments: [HomeserverKind.tuwunel, .synapse])
     func aSoftLoggedOutSessionWithNothingToRenewItIsNotCountedAsEnded(_ homeserver: HomeserverKind) async throws {
         try await LogoutScenario.with(homeserver: homeserver, configuration: Self.configuration(of: homeserver)) { scenario in
-            // Arrange
             let device = try await scenario.signIn("soft")
             try await scenario.proxy.expireAccessToken(device.user.accessToken, logout: .soft)
             let journal = scenario.journal()
             _ = try await journal.beginLogout(device.account, consent: scenario.consent(device))
 
-            // Act
             let drive = scenario.time.activity.root("journal.resume") { await journal.resume(device.account) }
             _ = await PendingWaits.shared.awaiting("the journal parks in the pause after the soft logout") {
                 await scenario.time.activity.idle()
@@ -88,7 +83,6 @@ struct SignOutEndsTheSessionIntegrationTests {
             drive.cancel()
             let progress = await drive.value
 
-            // Assert
             #expect(unended == [device.user.userID])
             #expect(remains.pendingItem && remains.pendingRow && !remains.directory)
             #expect(listed.contains(device.user.deviceID.rawValue))

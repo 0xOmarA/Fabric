@@ -26,7 +26,6 @@ import Testing
 struct ReactionsListTests {
     /// A reactor with a known photo draws it on the first render and takes a later decode on the same view.
     @Test func aReactorsKeptPhotoDrawsAndUpdatesInPlace() throws {
-        // Arrange
         let uri = try MxcUri("mxc://example.org/tern")
         let user = try UserId("@tern:example.org")
         let image = try RoomListAvatarTests.image()
@@ -36,14 +35,12 @@ struct ReactionsListTests {
         let person = ReactionListPerson(user: user, label: .named(UserText("Tern")), isAccount: false, time: ServerInstant(milliseconds: 1), avatar: uri)
         let list = ReactionsListController(reactions: [], times: .current, avatars: source)
 
-        // Act
         list.show(.groups([ReactionListGroup(key: "🎉", people: [person])]))
         let view = try #require(TestViews.descendants(AvatarView.self, of: list.view).first)
         let drawn = view.content
         source.deliver(lateImage)
         let updated = TestViews.descendants(AvatarView.self, of: list.view).first
 
-        // Assert
         #expect(drawn == .photo(image))
         #expect(source.waiting.map(\.uri) == [uri])
         #expect(updated === view)
@@ -78,15 +75,12 @@ struct ReactionsListTests {
 
     /// The menu offers View reactions on the message with reactions, after Add reaction, and not on the one without.
     @Test func theMessageMenuOffersViewReactionsWhereThereAreReactions() async throws {
-        // Arrange
         let scene = try await Self.scene()
 
-        // Act
         let reacted = scene.window.timeline.messageMenu(of: .item(.event(try EventId("$message"))))?.items.map(\.title) ?? []
         let plain = scene.window.timeline.messageMenu(of: .item(.event(try EventId("$plain"))))?.items.map(\.title) ?? []
         await Self.close(scene)
 
-        // Assert
         let add = try #require(reacted.firstIndex(of: L10n.actionsMenuAddReaction()))
         #expect(reacted.indices.contains(add + 1) && reacted[add + 1] == L10n.messageMenuViewReactions(), "\(reacted)")
         #expect(!plain.contains(L10n.messageMenuViewReactions()), "\(plain)")
@@ -95,14 +89,12 @@ struct ReactionsListTests {
     /// View reactions lists every reaction with every person who gave it: 🎉's six, the account first as "You", then the
     /// five others in the order they reacted, then 🔥's one, each header with its count; the list springs from the pills.
     @Test func viewReactionsListsEveryoneWhoReacted() async throws {
-        // Arrange
         let scene = try await Self.scene()
         let presented = PresentedReactions()
         scene.window.timeline.presentReactions = presented.record
         let item = try #require(TimelineItem.row(.item(.event(try EventId("$message"))), in: scene.window.timeline.displayed))
         let row = try RowPointerTests.rowView("$message", in: scene.window)
 
-        // Act
         scene.window.timeline.perform(.viewReactions, on: item)
         await Self.listRead(in: scene)
         let rows = presented.list?.rows ?? []
@@ -114,7 +106,6 @@ struct ReactionsListTests {
         let stripWidth = strip.bounds.width
         await Self.close(scene)
 
-        // Assert
         #expect(Self.headers(in: rows) == ["🎉 6", "🔥 1"])
         #expect(Self.people(in: rows).map(\.user) == [ListsStore.me] + Self.others + [ListsStore.bob])
         #expect(Self.people(in: rows).first?.name == L10n.actionsReactorYou())
@@ -127,7 +118,6 @@ struct ReactionsListTests {
     /// C-415: View reactions on a message scrolled out of view brings it into view first and the list springs from its
     /// pills, which the list fits beside inside the window; from the whole list it would have no room and never open.
     @Test func viewReactionsOnAMessageOutOfViewBringsItIntoView() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Reactions", members: [ListsStore.alice, ListsStore.bob])
         let later = (1...40).map { n in
@@ -145,21 +135,18 @@ struct ReactionsListTests {
         let index = try #require(window.timeline.displayed.firstIndex { $0.id == item.id })
         let hiddenBefore = !window.timeline.scrollView.contentView.documentVisibleRect.intersects(window.timeline.table.rect(ofRow: index))
 
-        // Act
         window.timeline.perform(.viewReactions, on: item)
         let row = window.timeline.table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView
         let anchor = presented.anchor
         window.close()
         await store.release()
 
-        // Assert
         #expect(hiddenBefore)
         #expect(row != nil && anchor === row?.pills, "the list springs from \(String(describing: anchor))")
     }
 
     /// VoiceOver reaches the same list without a pointer: each pill's View Reactions action opens it from the pills.
     @Test func aPillsAccessibilityActionOpensTheList() async throws {
-        // Arrange
         let scene = try await Self.scene()
         let presented = PresentedReactions()
         scene.window.timeline.presentReactions = presented.record
@@ -167,13 +154,11 @@ struct ReactionsListTests {
         let pill = try #require(row.pills.pills.first)
         let action = try #require(pill.accessibilityCustomActions()?.first)
 
-        // Act
         let answered = action.handler?() ?? false
         await Self.listRead(in: scene)
         let anchor = presented.anchor
         await Self.close(scene)
 
-        // Assert
         #expect(action.name == L10n.actionViewReactions())
         #expect(answered)
         #expect(anchor === row.pills)
@@ -181,27 +166,23 @@ struct ReactionsListTests {
 
     /// Opening the list sends nothing: the row's handler hears no action and no interaction.
     @Test func openingTheListSendsNothing() async throws {
-        // Arrange
         let scene = try await Self.scene()
         let presented = PresentedReactions()
         scene.window.timeline.presentReactions = presented.record
         let item = try #require(TimelineItem.row(.item(.event(try EventId("$message"))), in: scene.window.timeline.displayed))
         let before = (scene.window.actions.performed, scene.window.actions.interactions.count)
 
-        // Act
         scene.window.timeline.perform(.viewReactions, on: item)
         await Self.listRead(in: scene)
         let after = (scene.window.actions.performed, scene.window.actions.interactions.count)
         await Self.close(scene)
 
-        // Assert
         #expect(after.0 == before.0, "\(after.0)")
         #expect(after.1 == before.1)
     }
 
     /// Thirty people make the list scroll: it stops growing at 420 pt and its rows run on below.
     @Test func aLongListScrollsPast420Points() {
-        // Arrange
         let reaction = ReactionItem(key: "🎉", count: 30, own: .none)
         let list = ReactionsListController(reactions: [reaction], times: .current)
         let people = (0..<30).map { index in
@@ -210,11 +191,9 @@ struct ReactionsListTests {
                 time: ServerInstant(milliseconds: 1_700_000_000_000 + Int64(index)))
         }
 
-        // Act
         list.show(.groups([ReactionListGroup(key: "🎉", people: people)]))
         let documentHeight = list.view.subviews.compactMap { $0 as? NSScrollView }.first?.documentView?.frame.height ?? 0
 
-        // Assert
         #expect(list.view.frame.height == ReactionsListController.maximumHeight)
         #expect(documentHeight > ReactionsListController.maximumHeight)
         #expect(Self.people(in: list.rows).count == 30)
@@ -223,16 +202,13 @@ struct ReactionsListTests {
     /// Every row is a VoiceOver element that reads as it shows: a header its reaction and count, a person their name and
     /// when; the labels inside are not read twice.
     @Test func everyRowIsAVoiceOverElement() throws {
-        // Arrange
         let reaction = ReactionItem(key: "🎉", count: 1, own: .reacted(try EventId("$own")))
         let list = ReactionsListController(reactions: [reaction], times: .current)
         let person = ReactionListPerson(user: ListsStore.me, label: .named(UserText("Me")), isAccount: true, time: ServerInstant(milliseconds: 1_700_000_000_000))
 
-        // Act
         list.show(.groups([ReactionListGroup(key: "🎉", people: [person])]))
         let views = Self.rowViews(in: list.view)
 
-        // Assert
         #expect(views.count == 2)
         #expect(views.allSatisfy { $0.isAccessibilityElement() })
         #expect(views.compactMap { $0.accessibilityLabel() } == list.rows.map(\.spoken))
@@ -243,7 +219,6 @@ struct ReactionsListTests {
     /// C-416: a person's row says when they reacted in the short form that fits: the time today, "Yesterday" the day
     /// before, never the year and date that cut the time off.
     @Test func reactionTimesAreShortAndRelative() throws {
-        // Arrange
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
         let times = TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US"))
@@ -255,11 +230,9 @@ struct ReactionsListTests {
         let yesterday = ReactionListPerson(
             user: try UserId("@wren:example.org"), label: .named(UserText("Wren")), isAccount: false, time: ServerInstant(milliseconds: 1_699_960_000_000))
 
-        // Act
         list.show(.groups([ReactionListGroup(key: "🎉", people: [today, yesterday])]))
         let shown = list.rows.compactMap { row -> String? in if case .person(_, _, let time) = row { time } else { nil } }
 
-        // Assert
         #expect(shown.count == 2)
         #expect(shown.first?.replacingOccurrences(of: "\u{202F}", with: " ") == "9:20 AM")
         #expect(shown.last == "Yesterday")
@@ -267,17 +240,14 @@ struct ReactionsListTests {
 
     /// A pill names three people and then how many more: "and 2 others", in its card and its VoiceOver help.
     @Test func aPillNamesThreeAndThenHowManyOthers() {
-        // Arrange
         let reaction = ReactionItem(
             key: "🎉", count: 5, own: .none,
             reactors: .named([WhoReactedTests.named("Ava Chen"), WhoReactedTests.named("Ben Ortiz"), WhoReactedTests.named("Cy Doe")]))
 
-        // Act
         let gating = ReactionGating(adding: .allowed, takingBack: .allowed)
         let card = HoverCardContent.of(reaction, gating: gating, locale: Locale(identifier: "en_US"))
         let spoken = HoverCardContent.of(reaction, gating: gating, locale: Locale(identifier: "en_US"), spoken: true)
 
-        // Assert
         #expect(WhoReactedTests.withoutIsolates(card.words) == "Ava Chen, Ben Ortiz, Cy Doe, and 2 others reacted with :tada:")
         #expect(WhoReactedTests.withoutIsolates(spoken.words) == "Ava Chen, Ben Ortiz, Cy Doe, and 2 others reacted with Party Popper")
     }

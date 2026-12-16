@@ -10,16 +10,13 @@ struct FixtureGatedToolTests {
     /// The tool is listed for alice and `gate: action` answers `action`.
     @Test func actionGateHoldsForAFullAccount() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.read)
 
-            // Act
             let listed = try await client.listTools()
             let answer = try await client.callTool("fixture_gated", arguments: ["gate": "action"])
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(listed.contains("fixture_gated"))
             #expect(try answer.member("structured").decode(String.self, at: "gate") == "action")
         }

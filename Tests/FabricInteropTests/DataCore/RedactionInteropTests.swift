@@ -23,7 +23,6 @@ struct RedactionInteropTests {
     /// copy servers add to version 11+ redaction events; that copy is asserted to equal `content.redacts`.
     @Test func redactionMatchesTuwunelForEveryRoomVersion() async throws {
         try await TuwunelInstance.withInstance(InstanceVariant(suite: "redaction")) { instance in
-            // Arrange
             let account = try await instance.registerUser(prefix: "alice")
             let nio = try await NioPeer.start(account: account, homeserver: instance.baseURL)
             try await nio.syncOnce()
@@ -33,7 +32,6 @@ struct RedactionInteropTests {
                 subjects[version] = try await scenario.prepareSubjects(version: version)
             }
 
-            // Act
             var comparisons: [RedactionComparison] = []
             var served: [JSONDocument] = []
             for version in RedactionScenario.creatableVersions {
@@ -48,7 +46,6 @@ struct RedactionInteropTests {
             }
             await nio.stop()
 
-            // Assert
             #expect(comparisons.count == 10 * 12 + 5)
             #expect(served.allSatisfy { $0.carriesRedactedBecause })
             #expect(served.filter { $0.topLevelRedacts != nil }.allSatisfy { $0.topLevelRedacts == $0.contentRedacts })

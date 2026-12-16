@@ -18,16 +18,13 @@ struct RoomNamingTests {
     /// an invite, and the room ID when nothing is known.
     @Test(arguments: NamingCase.allCases)
     func nameFallbacksAliasHeroesEmptyWas(_ row: NamingCase) async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make(row.rawValue)
 
-        // Act
         try await row.drive(fixture, room: room)
         let summary = try await fixture.summary(room)
         let audit = try await fixture.audit([room])
 
-        // Assert
         #expect(summary?.displayName == row.expected(room), "\(row)")
         #expect(summary?.health == .healthy)
         #expect(audit.isEmpty, "\(row): \(audit)")
@@ -37,7 +34,6 @@ struct RoomNamingTests {
     /// stripped state gave: the conversation still shown once it ended reads its name, not an opaque ID (C-380: the
     /// invite's stripped state was deleted on the way out of invited, and a room never joined has no stored name).
     @Test func aWithdrawnInvitationKeepsTheRoomsName() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make("withdrawn")
         try await fixture.invite(
@@ -48,25 +44,22 @@ struct RoomNamingTests {
             ])
         let invited = try await fixture.summary(room)
 
-        // Act
         try await fixture.leave(room, [try SummaryState.member(TestMember("@me:example.org", "leave", name: "Me"), in: room)])
         let left = try await fixture.summary(room)
 
-        // Assert
         #expect(invited?.displayName == .named(UserText("Budget review")), "\(String(describing: invited?.displayName))")
         #expect(left?.displayName == .named(UserText("Budget review")), "\(String(describing: left?.displayName))")
     }
 
     /// An accepted invitation keeps its title until a complete joined snapshot supplies the authoritative state.
     @Test func acceptedInvitationKeepsItsNameUntilJoinedStateArrives() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make("accepted")
         try await fixture.invite(room, stripped: [
             #"{"type":"m.room.name","state_key":"","sender":"@bob:example.org","content":{"name":"Project planning"}}"#,
             #"{"type":"m.room.member","state_key":"@me:example.org","sender":"@bob:example.org","content":{"membership":"invite"}}"#,
         ])
-        // Act
+
         _ = try await fixture.writer.write(.commandImport(TraceID.random()), context: SchemaFixture.context) { txn throws(StoreFailure) in
             _ = try RoomStateIngest(account: SummaryFixture.me).applyOwnMembership(.joined, room: room, in: &txn)
         }
@@ -75,7 +68,6 @@ struct RoomNamingTests {
         let synced = try await fixture.summary(room)
         let audit = try await fixture.audit([room])
 
-        // Assert
         #expect(accepted?.displayName == .named(UserText("Project planning")))
         #expect(synced != nil && synced?.displayName != accepted?.displayName)
         #expect(audit.isEmpty)
@@ -85,13 +77,11 @@ struct RoomNamingTests {
     /// is still stored: the invitation names the room, and the other member's avatar is the room's, because the
     /// members are read whenever no name or alias names the room.
     @Test func reinvitedFormerDirectRoomShowsTheOtherMembersAvatar() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make("formerDirect")
         try await fixture.join(room, state: try SummaryState.room(room, extra: [try FormerDirectRoom.bobWithAvatar(in: room)]))
         try await fixture.leave(room, [try SummaryState.member(TestMember("@me:example.org", "leave", name: "Me"), in: room)])
 
-        // Act
         try await fixture.invite(
             room,
             stripped: [
@@ -101,7 +91,6 @@ struct RoomNamingTests {
         let summary = try await fixture.summary(room)
         let audit = try await fixture.audit([room])
 
-        // Assert
         #expect(summary?.displayName == .invitedBy(UserText("Bob")))
         #expect(summary?.avatar?.rawValue == FormerDirectRoom.bobAvatar)
         #expect(audit.isEmpty, "\(audit)")

@@ -16,13 +16,11 @@ struct SyncEngineMalformedTimelineTests {
     /// and one with no `event_id` (no slot: dropped): the good and the inert events are stored, and the one committed
     /// unit reports once, two kept and one dropped by reason, with the skeleton request's trace.
     @Test func malformedTimelineEventsReachTheObserverOncePerCommittedUnit() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(Self.malformedBatch()))
         let recorder = MalformedRecorder()
         let ids = try (Self.good + Self.inert).map { try EventId($0) }
 
-        // Act
         try await local.apply(through: "s1", observer: recorder, log: recorder.sink)
         let stored = try await local.read { snapshot throws(StoreFailure) in
             try ids.filter { id throws(StoreFailure) in
@@ -34,7 +32,6 @@ struct SyncEngineMalformedTimelineTests {
         }
         let traces = local.server.requests.map(\.trace)
 
-        // Assert
         #expect(stored == ids)
         #expect(traces.count == 2)
         #expect(recorder.reports == traces.prefix(1).map(Self.expectedReport))
@@ -46,17 +43,14 @@ struct SyncEngineMalformedTimelineTests {
     /// backoff: one report and one line, for the second request, whose unit committed, none for the attempt that
     /// rolled back.
     @Test func malformedTimelineOfAUnitThatRolledBackIsReportedOnlyForTheCommittedAttempt() async throws {
-        // Arrange
         let probe = FirstSyncCommitFailure()
         let local = try await LocalEngine.make(probes: [probe])
         local.server.answer(since: nil, with: .body(Self.malformedBatch()))
         let recorder = MalformedRecorder()
 
-        // Act
         try await local.apply(through: "s1", observer: recorder, log: recorder.sink, sleeps: .wake)
         let requests = local.server.requests
 
-        // Assert
         #expect(probe.failed == 1)
         #expect(requests.map(\.since?.rawValue) == [nil, nil, "s1"])
         #expect(recorder.reports == [Self.expectedReport(trace: requests[1].trace)])
@@ -66,7 +60,6 @@ struct SyncEngineMalformedTimelineTests {
     /// A bootstrap chunk delivers the malformed batch's room: the chunk's unit, once committed, reports the same
     /// counts once, with the trace of the chunk's request.
     @Test func malformedTimelineOfABootstrapChunkReachesTheObserverOnce() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         let state = SyntheticSync.baseState(room: Self.room, creator: Self.me, encrypted: false) + [SyntheticSync.ownJoin(of: Self.room, user: Self.me)]
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [SyntheticSync.room(Self.room, state: state, timeline: [])])))
@@ -74,11 +67,9 @@ struct SyncEngineMalformedTimelineTests {
         local.server.answerChunk(of: Self.room, with: Self.malformedRoom())
         let recorder = MalformedRecorder()
 
-        // Act
         let report = try await BootstrapJob(parts: local.parts(observer: recorder, log: recorder.sink), stop: SyncStopSwitch()).drain()
         let traces = local.server.chunkTraces
 
-        // Assert
         #expect(report.rooms == 1)
         #expect(traces.count == 1)
         #expect(recorder.reports == traces.map(Self.expectedReport))

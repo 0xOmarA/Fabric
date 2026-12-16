@@ -22,14 +22,11 @@ struct WindowEdgeRowTests {
     /// the list shows the newest 60 messages under one "Older messages" row whose button is Show Older Messages, and no
     /// "Newer messages" row, and settles.
     @Test func aStretchLongerThanTheWindowEndsInTheOlderRowAndSettles() async throws {
-        // Arrange
         let (store, window, model) = try await Self.open()
 
-        // Act
         let problems = await Self.readUpToTheOlderRow(window, model)
         let rows = window.timeline.displayed
 
-        // Assert
         #expect(problems.isEmpty, "\(problems)")
         #expect(rows.first?.id == .windowEdge(.older))
         #expect(!rows.contains { $0.id == .windowEdge(.newer) })
@@ -41,11 +38,9 @@ struct WindowEdgeRowTests {
 
     /// Both directions keep the messages near the pressed edge while reading across the hidden stretch.
     @Test func crossingTheStretchInEitherDirectionKeepsTheMessagesAtTheSeam() async throws {
-        // Arrange
         let (store, window, model) = try await Self.open()
         var problems = await Self.readUpToTheOlderRow(window, model)
 
-        // Act
         let beforeStretch = TimelineRowID.item(.event(try EventId("$m119")))
         let afterStretch = TimelineRowID.item(.event(try EventId("$m120")))
         let oldest = TimelineRowID.item(.event(try EventId("$m0")))
@@ -69,7 +64,6 @@ struct WindowEdgeRowTests {
         let lastRead = window.timeline.displayed.map(\.id)
         let keptOffset = window.visibleOffsets()[beforeStretch]?.offset
 
-        // Assert
         #expect(problems.isEmpty, "\(problems)")
         #expect(firstRead.contains(beforeStretch) && firstRead.contains(afterStretch) && firstRead.contains(newest))
         #expect(afterOffset != nil && newOffset == afterOffset)
@@ -85,18 +79,15 @@ struct WindowEdgeRowTests {
     /// Jump to Latest from behind the cap (after Show Older Messages) goes to the newest messages in one press: the list
     /// is at its end with no "Newer messages" row.
     @Test func jumpToLatestFromBehindTheCapShowsTheNewestWithNoNewerRow() async throws {
-        // Arrange
         let (store, window, model) = try await Self.open()
         _ = await Self.readUpToTheOlderRow(window, model)
         try await Self.moveBehindTheCap(window, model)
 
-        // Act
         window.timeline.jumpToLatestRows(nil)
         let run = await window.settle(model)
         let rows = window.timeline.displayed
         let newest = TimelineRowID.item(.event(try EventId("$m179")))
 
-        // Assert
         #expect(run.swaps.isEmpty, "\(run.swaps)")
         #expect(rows.last?.id == newest)
         #expect(!rows.contains { $0.id == .windowEdge(.newer) })
@@ -111,20 +102,17 @@ struct WindowEdgeRowTests {
     /// carries the message (`newestBeyond`): `settle` lets the query's loop hold the commit's wakeup before it asks for
     /// that read, so a loaded Mac once judged the pill before the read (1118-232249-a7ce).
     @Test func aMessageArrivingBehindTheCapRaisesThePillAndMovesNothing() async throws {
-        // Arrange
         let (store, window, model) = try await Self.open()
         _ = await Self.readUpToTheOlderRow(window, model)
         try await Self.moveBehindTheCap(window, model)
         let shown = window.timeline.displayed.map(\.id)
         let anchor = model.anchor
 
-        // Act
         try await store.sync([ListsMessage("$late", in: FoldedNewestStretchTests.room, from: ListsStore.alice, body: "late", at: 1_900_000_000_000)])
         let late = TimelineRowID.item(.event(try EventId("$late")))
         await window.run { model.newestBeyond.contains { $0.id == late } }
         let run = await window.settle(model)
 
-        // Assert
         #expect(run.problems.isEmpty, "\(run.problems)")
         #expect(window.timeline.displayed.map(\.id) == shown)
         #expect(model.anchor == anchor)
@@ -136,7 +124,6 @@ struct WindowEdgeRowTests {
     /// The old behavior showed an empty page between two visible groups. One press now joins both groups across
     /// 1,000 hidden joins with a 400-row cap.
     @Test func onePressJoinsTheMessagesAcrossAStretchLongerThanTwoWindows() async throws {
-        // Arrange
         let store = try await FoldedNewestStretchTests.store(messages: 60, joins: 1_000, after: 40)
         let window = TimelineWindow(store: store)
         let model = window.model(of: FoldedNewestStretchTests.room, visibility: .joinsAndLeavesOff, storedRowCap: 400)
@@ -144,12 +131,10 @@ struct WindowEdgeRowTests {
         var problems = await Self.readUpToTheOlderRow(window, model)
         let expected = try (0..<100).map { TimelineRowID.item(.event(try EventId("$m\($0)"))) }
 
-        // Act
         try Self.press(.older, in: window)
         problems += await window.settle(model).problems
         let rows = window.timeline.displayed
 
-        // Assert
         #expect(problems.isEmpty, "\(problems)")
         #expect(rows.filter { if case .message = $0.content { true } else { false } }.map(\.id) == expected)
         #expect(!rows.contains { $0.id == .windowEdge(.older) || $0.id == .windowEdge(.newer) })
@@ -162,7 +147,6 @@ struct WindowEdgeRowTests {
     /// names or the test's scratch folder: scrolled to the top of a window that holds its cap ("Older messages" with its
     /// button), then at the join between the older and newer messages.
     @Test func windowEndsRenderIntoTheRenderFolder() async throws {
-        // Arrange
         let folder =
             if let root = ProcessInfo.processInfo.environment["FABRIC_DESIGN_RENDERS"], !root.isEmpty {
                 URL(filePath: root, directoryHint: .isDirectory)
@@ -174,7 +158,6 @@ struct WindowEdgeRowTests {
         Self.scrollToTop(window)
         _ = await window.settle(model)
 
-        // Act
         var written = try Self.render(window, as: "window-end-older", into: folder)
         try Self.press(.older, in: window)
         _ = await window.settle(model)
@@ -184,7 +167,6 @@ struct WindowEdgeRowTests {
         _ = await window.settle(model)
         written += try Self.render(window, as: "window-history-joined", into: folder)
 
-        // Assert
         #expect(written.count == 4)
         #expect(written.allSatisfy { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) })
         window.close()
@@ -227,7 +209,6 @@ struct WindowEdgeRowTests {
 
     /// A server gap at the start stays actionable after the continuation joins the messages and folded activity.
     @Test func olderContinuationPreservesTheRoomsStartGapAndFoldedActivity() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = FoldedNewestStretchTests.room
         try await store.join(room, name: "Folded", members: [ListsStore.alice])
@@ -248,7 +229,6 @@ struct WindowEdgeRowTests {
         var problems = await Self.readUpToTheOlderRow(window, model)
         let lastMessage = TimelineRowID.item(.event(try EventId("$m59")))
 
-        // Act
         try Self.press(.older, in: window)
         let pressed = await window.settle(model)
         Self.scrollToBottom(window)
@@ -256,7 +236,6 @@ struct WindowEdgeRowTests {
         problems += pressed.moves + bottom.moves + Self.returnedSets(pressed) + Self.returnedSets(bottom)
         let rows = window.timeline.displayed
 
-        // Assert
         #expect(pressed.settled && bottom.settled)
         #expect(problems.isEmpty, "\(problems)")
         #expect(rows.contains { $0.id == lastMessage })

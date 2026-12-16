@@ -22,7 +22,6 @@ struct ProfileIntegrationTests {
     @Test
     func profileBehavesAgainstTuwunel() async throws {
         try await NetFixture.with { fixture in
-            // Arrange
             let bob = try await fixture.server.registerUser(prefix: "bob")
             let executor = try EndpointExecutor(server: fixture.server)
             _ = try await executor.expect(
@@ -35,7 +34,6 @@ struct ProfileIntegrationTests {
             let search = PeopleSearch(directory: DirectorySearch(readers: store.readers, damage: IgnoredDamage()), server: server)
             let read = ReadOptions(base: fixture.options())
 
-            // Act
             let field = try await fixture.coordinator.read(GetProfileField(userId: bob.userID, keyName: "displayname"), scope: fixture.scope, options: read)
             let profile = try await fixture.coordinator.read(GetUserProfile(userId: bob.userID), scope: fixture.scope, options: read)
             let missing = await netOutcome { () throws(NetworkFailure) in
@@ -48,7 +46,6 @@ struct ProfileIntegrationTests {
             let requestsAfterSecond = Self.profileRequests(of: "nobody", in: try await fixture.proxy.counters().requests)
             await store.close()
 
-            // Assert
             #expect(field.value[JSONKey("displayname")] == .string("Bob Builder"))
             #expect(profile.value.displayname == "Bob Builder")
             #expect(missing.networkFailure == .rejected(.notFound, status: 404))

@@ -50,10 +50,8 @@ struct RaisedLimitOrderTests {
     /// The limit raised: the view under the new limit subscribes, then the view under the old one is released.
     @Test func aRaisedLimitStartsAWaitingOriginalWhileTheOldLimitsViewIsStillThere() async throws {
         try await RepositoryHarness.with { harness in
-            // Arrange
             let declared = DeclaredByteCount.valid(try ByteCount(3 << 20))
 
-            // Act
             let stuck = try await Self.rounds(in: harness) { key in
                 let old = await harness.repository.subscribe(Self.request(key, .automaticUpTo(try ByteCount(1 << 20), declared: declared)), for: MediaConsumer())
                 await harness.time.settle()
@@ -62,7 +60,6 @@ struct RaisedLimitOrderTests {
                 return [new]
             }
 
-            // Assert
             #expect(stuck.isEmpty, "rounds whose original was never asked for although the raised limit allows it: \(stuck)")
         }
     }
@@ -70,10 +67,8 @@ struct RaisedLimitOrderTests {
     /// Two views of one picture under two limits, both kept: the higher limit, which allows it, starts the download.
     @Test func theHigherOfTwoLimitsStartsTheDownloadWhileBothViewsHoldIt() async throws {
         try await RepositoryHarness.with { harness in
-            // Arrange
             let declared = DeclaredByteCount.valid(try ByteCount(3 << 20))
 
-            // Act
             let stuck = try await Self.rounds(in: harness) { key in
                 let low = await harness.repository.subscribe(Self.request(key, .automaticUpTo(try ByteCount(1 << 20), declared: declared)), for: MediaConsumer())
                 await harness.time.settle()
@@ -81,7 +76,6 @@ struct RaisedLimitOrderTests {
                 return [low, high]
             }
 
-            // Assert
             #expect(stuck.isEmpty, "rounds whose original was never asked for although one view's limit allows it: \(stuck)")
         }
     }
@@ -90,10 +84,8 @@ struct RaisedLimitOrderTests {
     /// size.
     @Test func aViewThatKnowsTheSizeStartsTheDownloadBesideOneThatDoesNot() async throws {
         try await RepositoryHarness.with { harness in
-            // Arrange
             let known = DeclaredByteCount.valid(try ByteCount(500_000))
 
-            // Act
             let stuck = try await Self.rounds(in: harness) { key in
                 let blind = await harness.repository.subscribe(Self.request(key, .automaticUpTo(try ByteCount(20 << 20), declared: .absent)), for: MediaConsumer())
                 await harness.time.settle()
@@ -102,7 +94,6 @@ struct RaisedLimitOrderTests {
                 return [blind, knowing]
             }
 
-            // Assert
             #expect(stuck.isEmpty, "rounds whose original was never asked for although one view knows it is within its limit: \(stuck)")
         }
     }
@@ -111,11 +102,9 @@ struct RaisedLimitOrderTests {
     /// size came first and the resource already waited.
     @Test func viewsThatWaitShowTheSizeOneOfThemKnows() async throws {
         try await RepositoryHarness.with { harness in
-            // Arrange
             let size = DeclaredByteCount.valid(try ByteCount(3 << 20))
             var shown: [MediaFetchState?] = []
 
-            // Act
             _ = try await Self.rounds(in: harness) { key in
                 let blind = await harness.repository.subscribe(Self.request(key, .userAction(declared: .absent)), for: MediaConsumer())
                 await harness.time.settle()
@@ -124,7 +113,6 @@ struct RaisedLimitOrderTests {
                 return [blind, knowing]
             }
 
-            // Assert
             #expect(shown.allSatisfy { $0 == .failed(.awaitingUserAction(size), .onUserAction) }, "\(shown)")
         }
     }

@@ -11,17 +11,14 @@ struct SuitePictureTests {
 
     /// The top row comes first: a window drawn green over black is written green first, black last.
     @Test func theTopRowComesFirst() throws {
-        // Arrange
         let window = Self.window(width: 2, height: 4, boxes: [
             (NSRect(x: 0, y: 0, width: 2, height: 2), NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 1)),
             (NSRect(x: 0, y: 2, width: 2, height: 2), NSColor(srgbRed: 0, green: 1, blue: 0, alpha: 1)),
         ])
         let drawing = try #require(SuitePicture.drawing(of: window))
 
-        // Act
         let bmp = try #require(SuitePicture.bmp(of: drawing))
 
-        // Assert
         let bytes = [UInt8](bmp)
         let first = Self.pixel(bytes, width: drawing.width, x: 0, y: 0), last = Self.pixel(bytes, width: drawing.width, x: 0, y: drawing.height - 1)
         #expect(Self.near(first, [0, 255, 0, 255]), "\(first)")
@@ -31,15 +28,12 @@ struct SuitePictureTests {
     /// A window never put on screen is drawn in the appearance it was given: its window background reads dark in dark
     /// and light in light, from the window's own drawing.
     @Test func aWindowNeverShownIsDrawnInItsOwnAppearance() throws {
-        // Arrange
         let light = Self.window(NSAppearance(named: .aqua))
         let dark = Self.window(NSAppearance(named: .darkAqua))
 
-        // Act
         let lightDrawing = try #require(SuitePicture.drawing(of: light))
         let darkDrawing = try #require(SuitePicture.drawing(of: dark))
 
-        // Assert
         let lightLevel = try #require(Self.middleLevel(of: lightDrawing))
         let darkLevel = try #require(Self.middleLevel(of: darkDrawing))
         #expect(!light.isVisible && !dark.isVisible)
@@ -48,28 +42,22 @@ struct SuitePictureTests {
 
     /// Only 1 to 40 lowercase letters, digits and hyphens name a picture: never a path, never empty.
     @Test func onlyAPlainNameNamesAPicture() {
-        // Arrange
         let plain = ["dark", "right-to-left", "k7-1", String(repeating: "a", count: 40)]
         let other = ["", "../dark", "a/b", "Dark", "dark.bmp", " dark", String(repeating: "a", count: 41)]
 
-        // Act
         let taken = plain.map(SuitePicture.isName)
         let refused = other.map(SuitePicture.isName)
 
-        // Assert
         #expect(taken == [true, true, true, true])
         #expect(refused == Array(repeating: false, count: 7))
     }
 
     /// A socket that names no folder for pictures refuses `picture` as bad arguments and writes nothing.
     @Test func aSocketWithoutAFolderRefusesPictures() {
-        // Arrange
         let pid = ProcessInfo.processInfo.processIdentifier
 
-        // Act
         let answer = SuiteDriverCommands.answer(["picture", "\(pid)", "dark"], pid: pid) { NSApplication.shared }.answer
 
-        // Assert
         #expect(answer.status == 64 && answer.out.isEmpty && answer.err.contains("no pictures"))
     }
 

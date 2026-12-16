@@ -11,12 +11,10 @@ import Testing
 struct AppKitFormSurfaceRenders {
     /// The delivered surfaces retain their row order, tab selection and native transparency variants.
     @Test func nativeSurfacesKeepTheirMeasuredStates() throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "forms")
         let states: Set<String> = ["content-card", "tabs", "tabs-not-key"]
         var renders: [(RenderOutput, GalleryCell, FabricUI.DesignAppearance)] = []
 
-        // Act
         for set in [RenderSet.a, .c] {
             for lightOrDark in set.appearances {
                 let contrast: ContrastSetting = set == .c ? .increased : .standard
@@ -39,7 +37,6 @@ struct AppKitFormSurfaceRenders {
             }
         }
 
-        // Assert
         #expect(renders.count == (3 + 6) * 4)
         for (_, cell, appearance) in renders {
             if let card = cell.view as? ContentCardView {

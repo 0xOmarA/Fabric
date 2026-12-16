@@ -13,13 +13,11 @@ struct AgentAccountRowTests {
     /// Writing the ownership and health the row already holds, 100 times over, changes no row; a new problem changes
     /// the one row once, the same problem again nothing, and a new ownership the row once more.
     @Test func writingTheStoredStateAgainChangesNoRow() async throws {
-        // Arrange
         let store = try await AgentStatusStore.open(FabricPaths(root: try TestScratch.newFolder(named: "agent-rows")), profile: .host)
         let account = try AccountKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
         try await store.writeAccount(account, ownership: .owning, problem: .clear)
         let start = try await Self.changedRows(store)
 
-        // Act
         for _ in 0..<100 {
             try await store.writeAccount(account, ownership: .owning, problem: .clear)
         }
@@ -30,7 +28,6 @@ struct AgentAccountRowTests {
         try await store.writeAccount(account, ownership: .yielding, problem: .problem(.syncStalled))
         let afterOwnership = try await Self.changedRows(store)
 
-        // Assert
         #expect([afterRepeats - start, afterProblem - afterRepeats, afterOwnership - afterProblem] == [0, 1, 1])
     }
 

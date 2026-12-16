@@ -26,14 +26,11 @@ struct HealthSystemTests {
     @Test(arguments: PermissionCase.allCases)
     func missingPermissionStopsPostingInBothRigRolesAndIsVisible(permission: PermissionCase) async throws {
         try await HostRig.with(named: "s13-\(permission.rawValue)", timelineLimit: 250) { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
             let room = try await catchUp.pairRooms(1)[0]
 
-            // Act
             let outcome = try await permission.run(catchUp, room: room)
 
-            // Assert
             #expect(outcome.addsWhileBlocked == 0)
             #expect(outcome.problemReported)
             #expect(outcome.staleAddsAfterGrant == 0)
@@ -50,7 +47,6 @@ struct HealthSystemTests {
     /// the agent's `observing` event before it settles the rig.
     @Test func unavailableSealingKeyInTheAgentNeverWritesAndIsVisible() async throws {
         try await HostRig.with(named: "s38-locked") { rig in
-            // Arrange
             IdleServer.answer(rig.server)
             let agent = try await rig.launch(.agent)
             try await agent.command("keychain", ["state": "locked"])
@@ -65,7 +61,6 @@ struct HealthSystemTests {
             _ = try await app.quit()
             let keychain = try RootFiles.digests(of: ["host-keychain.json"], in: rig.root)
 
-            // Act
             let blocked = try await agent.waitForBlocked(key, by: "custody")
             try await catchUp.settlePresented()
             let health = RigHealth.states(of: key, from: agent)
@@ -82,7 +77,6 @@ struct HealthSystemTests {
             let placed = try await agent.eventStates([unowned], account: key)
             let resumed = try rig.center.eventAdds(byText: ["unowned-s38"])
 
-            // Assert
             #expect(appPost["app-s38"]?.first?.presenter == "app")
             #expect(RigHealth.anyContains(health, "sealingKeyUnavailable"))
             #expect(notices.count == 1)
@@ -103,7 +97,6 @@ struct HealthSystemTests {
     /// degraded, with one notice from the agent.
     @Test func agentNeverCreatesAStoreOrADevice() async throws {
         try await HostRig.with(named: "s39-storeless") { rig in
-            // Arrange
             IdleServer.answer(rig.server)
             let app = try await rig.launch(.app)
             let account = try await rig.signIn("alice", through: app)
@@ -114,7 +107,6 @@ struct HealthSystemTests {
             try FileManager.default.removeItem(at: directory)
             let requestsBefore = rig.server.exchanges.count
 
-            // Act
             let agent = try await rig.launch(.agent)
             try await rig.time.settle()
             try await rig.time.advance(by: PresentationReconciler.coalescing)
@@ -122,7 +114,6 @@ struct HealthSystemTests {
             let notices = try rig.center.healthNotices()
             let requests = Array(rig.server.exchanges.dropFirst(requestsBefore))
 
-            // Assert
             #expect(!FileManager.default.fileExists(atPath: directory.path(percentEncoded: false)))
             #expect(RigHealth.anyContains(health, "degraded"))
             #expect(RigRequests.made(by: account, in: requests).isEmpty)
@@ -145,7 +136,6 @@ struct CrashLoopSystemTests {
     /// quits with no new events each hand the account back to it without blocking it.
     @Test func agentDyingOnOneCatchUpStopsAfterThreeOwnershipsAndAnAppSyncsPastIt() async throws {
         try await HostRig.with(named: "s59-dying") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
             let key = catchUp.account.key
             let rooms = try await catchUp.groupRooms(12)
@@ -155,7 +145,6 @@ struct CrashLoopSystemTests {
             let sent = try await RigSends.send(perRoom: 10, rooms: rooms, prefix: "dying-s59", in: catchUp)
             let doomed = CrashScopeRule(name: "sync.afterSegment", match: .index(0), action: .halt)
 
-            // Act
             var deaths: [Bool] = []
             for _ in 0..<3 {
                 let next = try await LargeCatchUpRooms.nextAgent(in: catchUp, halting: doomed)
@@ -192,7 +181,6 @@ struct CrashLoopSystemTests {
                 try await rig.time.settle()
             }
 
-            // Assert
             #expect(deaths == [true, true, true])
             #expect(block.state == "observing")
             #expect(blockedReached == 0)

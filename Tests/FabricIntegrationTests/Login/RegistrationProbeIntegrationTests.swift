@@ -42,12 +42,10 @@ struct RegistrationProbeIntegrationTests {
     /// Account… with that flow, and going back and continuing with the same server sends no second probe.
     @Test func registrationProbeFollowsTheLoginAnswerAndOffersTuwunelsTokenFlowOnce() async throws {
         try await LoginEnvironment.with { @MainActor env in
-            // Arrange
             try await env.proxy.addRule(.exactPath("/_matrix/client/v3/login", method: .get), .hold(name: "login", until: .release), times: 1)
             let mark = try await env.proxy.logMark()
             let model = SignInModel(backend: env.flows, accounts: RefusingCompletion(), deviceName: nil, time: ManualTimeSource().timeSource)
 
-            // Act
             model.submitServer(env.homeserver.baseText)
             _ = try await env.proxy.awaitParked(.exactly(1))
             let whileHeld = try await env.proxy.log(since: mark)
@@ -59,7 +57,6 @@ struct RegistrationProbeIntegrationTests {
             await model.settled()
             let log = try await env.proxy.finishedLog(since: mark)
 
-            // Assert
             let probes = log.filter { $0.method == "POST" && $0.path == Self.register }
             let loginIndex = try #require(log.first { $0.method == "GET" && $0.path == "/_matrix/client/v3/login" }?.index)
             let metadataIndex = try #require(log.first { $0.path == "/_matrix/client/v1/auth_metadata" }?.index)
@@ -80,7 +77,6 @@ struct RegistrationProbeIntegrationTests {
     /// form is never handed over.
     @Test func forbiddenRegistrationProbeRemovesCreateAccount() async throws {
         try await LoginEnvironment.with { @MainActor env in
-            // Arrange
             try await env.proxy.addRule(
                 .exactPath(Self.register, method: .post),
                 .replace(
@@ -90,10 +86,8 @@ struct RegistrationProbeIntegrationTests {
             let model = await Self.open(env)
             let methods = model.state
 
-            // Act
             model.requestRegistration()
 
-            // Assert
             let page = try #require(Self.options(of: model))
             #expect(page.registration == .notOffered)
             #expect(!page.controls.contains(.legacyRegistration))
@@ -107,16 +101,13 @@ struct RegistrationProbeIntegrationTests {
     /// the same, since it waits for no answer.
     @Test func unavailableServerShowsACheckingLineUnderCreateAccount() async throws {
         try await LoginEnvironment.with { @MainActor env in
-            // Arrange
             let unavailable = ReplacementResponse(status: 503, body: .json(["errcode": "M_UNKNOWN", "error": "Try later"]))
             try await env.proxy.addRule(.exactPath(Self.register, method: .post), .replace(unavailable, forward: .never))
             let model = await Self.open(env)
             let methods = model.state
 
-            // Act
             model.requestRegistration()
 
-            // Assert
             let page = try #require(Self.options(of: model))
             let probes = try await env.proxy.finishedLog { $0.method == "POST" && $0.path == Self.register }
             #expect(page.registration == .checking)

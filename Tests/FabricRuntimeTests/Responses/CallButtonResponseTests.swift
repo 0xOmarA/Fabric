@@ -18,17 +18,14 @@ struct CallButtonResponseTests {
 
     /// Answer activates the ring's answer, Call Back the missed call's call back, and the clicks open as before.
     @Test func answerAndCallBackActivateWhatTheyAreNamed() async throws {
-        // Arrange
         let identifier = try NotificationIdentifier.ledger(
             account: Self.account, storeTag: try StoreTag("a1b2c3d4"), subject: .ring(room: try RoomNid(7), invite: try EventNid(42)))
 
-        // Act
         let answer = await NotificationResponseRouter.effect(of: .call(Self.ring, .answer), identifier: identifier, resolver: NoCallDestinations())
         let callBack = await NotificationResponseRouter.effect(of: .callBack(Self.missed), identifier: identifier, resolver: NoCallDestinations())
         let ringClick = await NotificationResponseRouter.effect(of: .open(Self.ring), identifier: identifier, resolver: NoCallDestinations())
         let missedClick = await NotificationResponseRouter.effect(of: .open(Self.missed), identifier: identifier, resolver: NoCallDestinations())
 
-        // Assert
         #expect(answer == .activate(.url(ActivationURL(.callAction(Self.ring, .answer)))))
         #expect(callBack == .activate(.url(ActivationURL(.callAction(Self.missed, .callBack)))))
         #expect(ringClick == .activate(.url(ActivationURL(.notification(Self.ring)))))
@@ -37,7 +34,6 @@ struct CallButtonResponseTests {
 
     /// The delivered responses decode to those responses: the ring's Answer button, the missed call's Call Back button.
     @Test func buttonsDecodeAsTheirResponses() throws {
-        // Arrange
         let identifier = try NotificationIdentifier.ledger(
             account: Self.account, storeTag: try StoreTag("a1b2c3d4"), subject: .ring(room: try RoomNid(7), invite: try EventNid(42)))
         let answer = DeliveredResponse(
@@ -46,10 +42,8 @@ struct CallButtonResponseTests {
             identifier: identifier, category: .known(.missedCall), action: .action(.callBack),
             activation: .present(ActivationURL(.notification(Self.missed)).text))
 
-        // Act
         let decoded = [NotificationResponse.decode(answer), NotificationResponse.decode(callBack)]
 
-        // Assert
         #expect(decoded == [.response(.call(Self.ring, .answer)), .response(.callBack(Self.missed))])
     }
 }

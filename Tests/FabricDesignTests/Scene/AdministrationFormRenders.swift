@@ -20,14 +20,12 @@ struct AdministrationFormRenders {
     /// Captures empty, mixed, loaded, pending, offline and refused states of the production sheet.
     /// Without sessions a viewport shows only when the whole body scrolls in a narrow or short parent.
     @Test func administrationStatesAtBothWidths() throws {
-        // Arrange
         DrawnTextReader.enable()
         let folder = try DesignRenders.folder(named: "forms")
         let fixtures = Self.fixtures()
         let widths: [CGFloat] = [320, 480]
         var samples: [Sample] = []
 
-        // Act
         for appearance in RenderSet.a.appearances {
             for width in widths {
                 for fixture in fixtures {
@@ -59,7 +57,6 @@ struct AdministrationFormRenders {
             }
         }
 
-        // Assert
         #expect(samples.count == fixtures.count * 4)
         for sample in samples {
             #expect(sample.size.width == sample.width && sample.size.height <= 384, "\(sample.fixture.state) at \(sample.width): \(sample.size)")

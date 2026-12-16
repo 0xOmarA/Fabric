@@ -24,16 +24,13 @@ import Testing
     /// A screen capture that stops on its own (the system's menu bar item, a closed window) is Stop Sharing: the
     /// track is muted and one `m.call.sdp_stream_metadata_changed` says `video_muted`, and the call stays connected.
     @Test func captureStoppedOnItsOwnMutesTheShareAndKeepsTheCall() async throws {
-        // Arrange
         let harness = SessionHarness()
         try await connectedCall(harness, capture: Self.share)
         let before = harness.sender.types
 
-        // Act
         await harness.registry.deliver(.screenShareStopped, from: Self.media)
         let phase = await harness.phase(in: room)
 
-        // Assert
         #expect(harness.sender.types == before + ["m.call.sdp_stream_metadata_changed"])
         #expect(Self.streams(of: harness.sender.last("m.call.sdp_stream_metadata_changed")) == [Self.shared(.muted)])
         #expect(harness.engine.operations.last == .setMute(Self.media, .screen, .muted))
@@ -46,16 +43,13 @@ import Testing
 
     /// A stop reported for a call that shares no screen changes nothing and sends nothing.
     @Test func captureStopOfACallSharingNoScreenChangesNothing() async throws {
-        // Arrange
         let harness = SessionHarness()
         try await connectedCall(harness, capture: Self.camera)
         let before = harness.sender.types
         let operations = harness.engine.operations
 
-        // Act
         await harness.registry.deliver(.screenShareStopped, from: Self.media)
 
-        // Assert
         #expect(harness.sender.types == before)
         #expect(harness.engine.operations == operations)
     }
@@ -63,16 +57,13 @@ import Testing
     /// The restart from the picker after Stop Sharing shares the newly picked window in the same session and sends
     /// `video_muted` false in one metadata change: no negotiation, and the screen is never unmuted through a mute.
     @Test func restartFromThePickerSharesTheNewWindowWithoutRenegotiating() async throws {
-        // Arrange
         let harness = SessionHarness()
         try await connectedCall(harness, capture: Self.share)
         await harness.registry.setMute(.screen, .muted, in: room)
         let before = harness.sender.types
 
-        // Act
         let outcome = await harness.registry.shareScreen(Self.secondWindow, in: room)
 
-        // Assert
         #expect(outcome == .sharing)
         #expect(harness.engine.operations.last == .shareScreen(Self.media, Self.secondWindow))
         #expect(!harness.engine.operations.contains(.setMute(Self.media, .screen, .unmuted)))
@@ -84,18 +75,15 @@ import Testing
     /// System Settings alert for that one: the screen stays muted and nothing is sent.
     @Test(arguments: [CallMediaFailure.permissionDenied(.screen), .deviceUnavailable(.screen)])
     func refusedRestartLeavesTheScreenMutedAndSendsNothing(_ failure: CallMediaFailure) async throws {
-        // Arrange
         let harness = SessionHarness()
         try await connectedCall(harness, capture: Self.share)
         await harness.registry.setMute(.screen, .muted, in: room)
         let before = harness.sender.types
         harness.engine.failNext(failure)
 
-        // Act
         let outcome = await harness.registry.shareScreen(Self.secondWindow, in: room)
         let phase = await harness.phase(in: room)
 
-        // Assert
         #expect(outcome == .refused(failure))
         #expect(harness.sender.types == before)
         guard case .connected(let party, _) = phase else {
@@ -107,17 +95,14 @@ import Testing
 
     /// Unmuting the screen without the picker is ignored: the engine is not asked and the peer is told nothing.
     @Test func screenUnmuteWithoutThePickerIsIgnored() async throws {
-        // Arrange
         let harness = SessionHarness()
         try await connectedCall(harness, capture: Self.share)
         await harness.registry.setMute(.screen, .muted, in: room)
         let before = harness.sender.types
         let operations = harness.engine.operations
 
-        // Act
         await harness.registry.setMute(.screen, .unmuted, in: room)
 
-        // Assert
         #expect(harness.sender.types == before)
         #expect(harness.engine.operations == operations)
     }
@@ -125,17 +110,14 @@ import Testing
     /// Stop Sharing and a restart from the picker while the call rings leave the invite's description true, so
     /// nothing is sent again once the answer is selected; the engine shared the new window in the ringing call.
     @Test func stopAndRestartWhileRingingSendNothingAfterTheAnswer() async throws {
-        // Arrange
         let harness = SessionHarness()
         let call = try await harness.registry.startCall(in: room, target: .user(SessionHarness.bob), media: .video, capture: Self.share)
         await harness.advance(.milliseconds(200))
         await harness.registry.setMute(.screen, .muted, in: room)
 
-        // Act
         let outcome = await harness.registry.shareScreen(Self.secondWindow, in: room)
         await harness.remote("m.call.answer", Self.answer(call.call.rawValue), in: room)
 
-        // Assert
         #expect(outcome == .sharing)
         #expect(harness.engine.operations.contains(.shareScreen(Self.media, Self.secondWindow)))
         #expect(harness.sender.types == ["m.call.invite", "m.call.select_answer"])
@@ -144,15 +126,12 @@ import Testing
     /// A camera call has no screen stream to share into: the engine is not asked (sharing during such a call is a
     /// negotiation of its own, A121).
     @Test func cameraCallHasNoScreenStreamToShareInto() async throws {
-        // Arrange
         let harness = SessionHarness()
         try await connectedCall(harness, capture: Self.camera)
         let before = harness.sender.types
 
-        // Act
         let outcome = await harness.registry.shareScreen(Self.secondWindow, in: room)
 
-        // Assert
         #expect(outcome == .noScreenStream)
         #expect(!harness.engine.operations.contains(.shareScreen(Self.media, Self.secondWindow)))
         #expect(harness.sender.types == before)

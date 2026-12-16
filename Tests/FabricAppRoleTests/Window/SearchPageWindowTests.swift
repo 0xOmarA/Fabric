@@ -24,7 +24,6 @@ struct SearchPageWindowTests {
     /// Mistake: a hit opening somewhere else than its event (no neighbours around it), its words not marked, or Back
     /// building the page anew (scrolled to the top, the choice lost).
     @Test func aHitOpensAmongItsNeighboursAndBackReturnsToTheSamePlace() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 40, state: Self.privateRooms, time: ManualTimeSource())
         let controller = open.window
         let window = try #require(controller.window)
@@ -35,7 +34,6 @@ struct SearchPageWindowTests {
         let target = try EventId("$m1-30:fabric.test")
         let neighbours = [try EventId("$m1-29:fabric.test"), try EventId("$m1-31:fabric.test")]
 
-        // Act
         await open.scene.settled { page.choose(target) }
         await open.scene.settle {
             open.session.shownRoom == open.rooms[1] && SearchNavigationTests.rowView(of: target, in: controller.timeline)?.textView.text != nil
@@ -51,7 +49,6 @@ struct SearchPageWindowTests {
         let back = (search.page === page, page.scrollOffset, page.chosen, window.firstResponder === page.document)
         await open.close()
 
-        // Assert
         #expect(around == [true, true])
         #expect(marked == ["message"])
         #expect(place.y == 400)
@@ -64,17 +61,14 @@ struct SearchPageWindowTests {
 
     /// Mistake: the row keeping a filter of its own that the field does not show (Q9, S14).
     @Test func aFilterChosenInTheRowIsWrittenIntoTheField() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 40, state: Self.privateRooms, time: ManualTimeSource())
         let controller = open.window
         let page = try await Self.usePage(in: open, query: "message")
 
-        // Act
         await open.scene.settled { page.model.toggle(.inThread) }
         let field = controller.searchField.field.stringValue
         await open.close()
 
-        // Assert
         #expect(field == "message is:thread")
     }
 
@@ -82,7 +76,6 @@ struct SearchPageWindowTests {
     /// the field. Mistake: the window's page offering no Custom Range… (the hook unset), the sheet asked elsewhere than
     /// through the account, or the days chosen not reaching the query.
     @Test func customRangeAsksTheWindowsSheetAndWritesTheDaysIntoTheField() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 40, state: Self.privateRooms, time: ManualTimeSource())
         let controller = open.window
         let page = try await Self.usePage(in: open, query: "message")
@@ -92,13 +85,11 @@ struct SearchPageWindowTests {
         open.scene.prompts.dateRange = .chosen(first...last)
         let custom = try #require(page.moreMenu().items.first { $0.title == "Date" }?.submenu?.items.last)
 
-        // Act
         await open.scene.settled { page.customRangeChosen(custom) }
         let field = controller.searchField.field.stringValue
         let starts = open.scene.prompts.dateRangeStarts
         await open.close()
 
-        // Assert
         #expect(custom.title == "Range…")
         #expect(starts.count == 1)
         let before = try #require(calendar.date(byAdding: .day, value: -1, to: first))
@@ -108,7 +99,6 @@ struct SearchPageWindowTests {
 
     /// Escape from each search responder closes the facet first and keeps the committed query as the newest recent when leaving results.
     @Test func escapeUnwindsTheFacetBeforeLeavingSearch() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 40, state: Self.privateRooms, time: ManualTimeSource())
         let controller = open.window
         let window = try #require(controller.window)
@@ -122,7 +112,6 @@ struct SearchPageWindowTests {
         let escape = #selector(NSResponder.cancelOperation(_:))
         let editor = NSTextView()
 
-        // Act
         page.openFacet(.people, under: chip)
         page.scrollOffset = CGPoint(x: 0, y: 120)
         let place = page.scrollOffset
@@ -142,7 +131,6 @@ struct SearchPageWindowTests {
         let returned = !search.isOpen && open.session.shownRoom == open.rooms[0]
         await open.close()
 
-        // Assert
         #expect(toolbarClosedOnlyTheFacet && pickerClosedOnlyTheFacet && documentClosedOnlyTheFacet)
         #expect(retainedQuery == query && newest == query)
         #expect(returned)
@@ -151,7 +139,6 @@ struct SearchPageWindowTests {
     /// With focus in the composer, both Find shortcuts advance in list order and wrap. The chosen card scrolls into
     /// view, VoiceOver speaks it, and the preview sends no message, receipt, read marker or typing notice.
     @Test func commandGStepsTheResultsFromTheComposer() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let open = try await OpenWindow.launch(rooms: 2, messages: 15, state: Self.privateRooms, time: time)
         let controller = open.window
@@ -173,7 +160,6 @@ struct SearchPageWindowTests {
         let announcements = open.scene.announcements.spoken.count
         let writes = Self.visibleWrites(in: open)
 
-        // Act
         var chosen: [EventId?] = []
         var taken: [Bool] = []
         var inView: [Bool] = []
@@ -191,7 +177,6 @@ struct SearchPageWindowTests {
         let writesAfter = Self.visibleWrites(in: open)
         await open.close()
 
-        // Assert
         #expect(taken == Array(repeating: true, count: expected.count))
         #expect(chosen == expected.map { Optional($0.result.record.event) })
         #expect(inView == taken)
@@ -204,7 +189,6 @@ struct SearchPageWindowTests {
     /// card stays visible. Mistake: scrolling once to the old frame, then allowing the new layout to hide the choice.
     /// The stand-in text lets Show More control exactly when the earlier card changes height.
     @Test func findPreviousKeepsTheAnnouncedCardInViewWhenCardsGrow() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let long = try EventId("$long:fabric.test")
         let body = "message " + String(repeating: "The long message wraps across many lines. ", count: 24)
@@ -236,7 +220,6 @@ struct SearchPageWindowTests {
         page.poster = poster
         let before = first.frame.height
 
-        // Act
         let result = await open.scene.settled {
             page.view.needsLayout = true
             let answered = window.performKeyEquivalent(with: previous)
@@ -249,7 +232,6 @@ struct SearchPageWindowTests {
         let grew = first.frame.height > before
         await open.close()
 
-        // Assert
         #expect(result.0)
         #expect(result.1 == last.result.record.event)
         #expect(visibleWhenSpoken == [true])
@@ -263,7 +245,6 @@ struct SearchPageWindowTests {
     /// (C-388): each card keeps its place in the list and its height, its row already laid out at the first frame.
     @Test(arguments: [false, true])
     func theFirstVisibleResultAlreadyHasItsTranscriptLayout(late: Bool) async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let open = try await OpenWindow.launch(rooms: 1, messages: 3, state: Self.privateRooms, time: ManualTimeSource()) { scene, account in
             if !late {
@@ -286,7 +267,6 @@ struct SearchPageWindowTests {
         let reader = try #require(page.model.itemReader)
         page.model.itemReader = HeldSearchItems(reader: reader, gate: gate)
 
-        // Act
         search.search(for: "message")
         await open.scene.settle { gate.heldCount == 1 }
         let waiting = page.cards.isEmpty
@@ -321,7 +301,6 @@ struct SearchPageWindowTests {
         let label = first.accessibilityLabel()
         await open.close()
 
-        // Assert
         #expect(waiting)
         #expect(prepared && firstFrames.allSatisfy { !$0.isEmpty })
         #expect(firstFrames.map { [$0.minY, $0.height] } == lastFrames.map { [$0.minY, $0.height] }, "\(firstFrames) \(lastFrames)")
@@ -352,7 +331,6 @@ struct SearchPageWindowTests {
     /// composer while the results page is open (only ⌘G stepped the results), or they take the menu from the focused text
     /// while the page is closed, or Use Selection for Find is taken too.
     @Test func findNextAndPreviousFromTheMenuStepTheResults() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 15, state: Self.privateRooms, time: ManualTimeSource())
         let controller = open.window
         let window = try #require(controller.window)
@@ -369,7 +347,6 @@ struct SearchPageWindowTests {
         window.makeFirstResponder(composer)
         let events = page.cards.map(\.result.record.event)
 
-        // Act
         var chosen: [EventId?] = []
         var enabled: [Bool] = []
         for item in [next, next, previous, previous, next] {
@@ -383,7 +360,6 @@ struct SearchPageWindowTests {
         let other = FindStepTarget.target(for: #selector(NSText.selectAll(_:)), from: next, in: window)
         await open.close()
 
-        // Assert
         #expect(closed == nil)
         #expect(closedWindow == nil)
         #expect(openWindow === window, "with no key or main window, the window with the page open steps")
@@ -423,7 +399,6 @@ struct SearchPageWindowTests {
     /// Mistake: the card's own drawing of the file's name (another card layout in the same list), because the row had
     /// no text to measure.
     @Test func aCaptionlessFileResultDrawsItsMessageAsTheConversationDoes() async throws {
-        // Arrange
         let room = try RoomId("!room1:fabric.test")
         let event = try EventId("$notes:fabric.test")
         let body = "spacing-notes.pdf"
@@ -434,7 +409,6 @@ struct SearchPageWindowTests {
         SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
         let corpus = try Self.corpus(rooms: [room], messages: [(event, room, body)])
 
-        // Act
         let page = try await Self.usePage(in: open, corpus: corpus, query: "spacing") { page in
             guard let card = page.cards.first, page.model.items[event] != nil else { return false }
             card.layoutSubtreeIfNeeded()
@@ -446,7 +420,6 @@ struct SearchPageWindowTests {
         let read = page.model.items[event] != nil
         await open.close()
 
-        // Assert
         #expect(read)
         #expect(drawsRow == true)
         #expect(rowHeight > 0)
@@ -461,7 +434,6 @@ struct SearchPageWindowTests {
     /// arrives before AppKit places the row and its text view.
     /// The window shows no conversation.
     @Test func aResultDrawsItsMessageAsTheConversationDoes() async throws {
-        // Arrange
         let room = try RoomId("!room1:fabric.test")
         let event = try EventId("$pill:fabric.test")
         let body = "wrapped words: see https://example.com/plan"
@@ -488,7 +460,6 @@ struct SearchPageWindowTests {
         var opened: [RegionTarget] = []
         page.opensRegion = { target, _ in opened.append(target) }
 
-        // Act
         let regions = text.regionFrames
         let pill = regions.first { if case .mention(.user(AppScene.alice), _) = $0.target { true } else { false } }
         let link = regions.first { if case .link(let target) = $0.target { "\(target.url)".contains("example.com/plan") } else { false } }
@@ -505,7 +476,6 @@ struct SearchPageWindowTests {
         let shownRoom = open.session.shownRoom
         await open.close()
 
-        // Assert
         #expect(pill != nil, "the mention is a pill: \(regions.map(\.target))")
         #expect(!drawn.contains("wrapped words"), "a pill never shows the words its sender wrapped the link in: \(drawn)")
         #expect(shownRoom != room, "the result's conversation is not the one shown")
@@ -559,7 +529,6 @@ struct SearchPageWindowTests {
     /// so someone on the server the person never wrote to is not found. The window's page asks the account's
     /// homeserver's user directory, the suggestions panel's one people source, and lists who it answers.
     @Test func thePeopleKindFindsSomeoneOnTheServerNeverWrittenTo() async throws {
-        // Arrange
         let stranger = try UserId("@nadia:fabric.test")
         let open = try await OpenWindow.launch(rooms: 1, state: Self.privateRooms)
         open.scene.transport.answer(
@@ -569,7 +538,6 @@ struct SearchPageWindowTests {
             if case .shown = page.model.state { true } else { false }
         }
 
-        // Act
         await open.scene.settled { page.model.choose(SearchResultKind.people) }
         await open.scene.settle { if case .shown(let shown) = page.model.state { shown.request.kind == .people } else { false } }
         let listed: [UserId] =
@@ -581,14 +549,12 @@ struct SearchPageWindowTests {
         let asked = open.scene.transport.count(.post, "/_matrix/client/v3/user_directory/search")
         await open.close()
 
-        // Assert
         #expect(listed == [stranger])
         #expect(asked >= 1)
     }
 
     /// Starting a toolbar edit or submitting a replacement query dismisses the previous results picker.
     @Test func toolbarSearchDismissesThePreviousQuerysFacet() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 40, state: Self.privateRooms, time: ManualTimeSource())
         let controller = open.window
         let window = try #require(controller.window)
@@ -598,7 +564,6 @@ struct SearchPageWindowTests {
         let original = page.model.text.text
         window.makeFirstResponder(page.document)
 
-        // Act
         page.openFacet(.conversations, under: chip)
         window.makeFirstResponder(controller.searchField.field)
         let focused = (closed: page.popover == nil, query: page.model.text.text)
@@ -611,14 +576,12 @@ struct SearchPageWindowTests {
         let submitted = (closed: page.popover == nil, query: page.model.text.text)
         await open.close()
 
-        // Assert
         #expect(focused.closed && focused.query == original && edited)
         #expect(submitted.closed && submitted.query == "another query")
     }
 
     /// The active picker takes Tab first and keeps the same choice focused across repeated answers.
     @Test func aFacetKeepsItsKeyboardFocusThroughRefreshAndDismissal() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 40, state: Self.privateRooms, time: ManualTimeSource())
         let window = try #require(open.window.window as? ShellWindow)
         window.keyboardNavigation = { true }
@@ -633,7 +596,6 @@ struct SearchPageWindowTests {
         window.layoutIfNeeded()
         let row = try #require(picker.rows.first)
 
-        // Act
         window.selectKeyView(following: picker.field)
         let tabReachedChoice = window.firstResponder === row.checkbox
         picker.show([value], chosen: [value.value])
@@ -644,7 +606,6 @@ struct SearchPageWindowTests {
         let openerRegainedFocus = window.firstResponder === chip
         await open.close()
 
-        // Assert
         #expect(enteredEditor && tabReachedChoice && choiceKeptFocus)
         #expect(removedChoiceReturnedToEditor && dismissed && openerRegainedFocus)
     }
@@ -653,7 +614,6 @@ struct SearchPageWindowTests {
     /// The account directory returns no people when the initial query has no messages.
     @Test(arguments: [SearchFilterFacet.people, .conversations])
     func aLateFacetReplyCannotReplaceChoicesForTheCurrentEdit(facet: SearchFilterFacet) async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, time: ManualTimeSource())
         open.scene.transport.answer(.post, "/_matrix/client/v3/user_directory/search", status: 200, body: #"{"limited":false,"results":[]}"#)
         let delay = ClockFreeLatch()
@@ -671,7 +631,6 @@ struct SearchPageWindowTests {
         let picker = try #require(page.popover)
         await open.scene.settle { picker.rows.map(\.value.name) == ["Initial choice"] }
 
-        // Act
         picker.field.stringValue = "r"
         picker.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
         let cleared = picker.rows.isEmpty
@@ -685,7 +644,6 @@ struct SearchPageWindowTests {
         let unchangedQuery = page.model.text.text
         await open.close()
 
-        // Assert
         #expect(cleared)
         #expect(displayed == ["River plans"])
         #expect(unchangedQuery == "message")
@@ -693,7 +651,6 @@ struct SearchPageWindowTests {
 
     /// Stored results measure their matched words in the special ink and face without restyling the conversation's cache.
     @Test func aStoredSearchHitShapesItsHighlightSeparatelyFromTheTranscript() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 40, state: Self.privateRooms, time: ManualTimeSource())
         let page = try await Self.usePage(in: open, query: "message")
         let card = try #require(page.cards.first)
@@ -702,7 +659,6 @@ struct SearchPageWindowTests {
         let item = try #require(page.model.items[card.result.record.event])
         let width = try LayoutWidth(points: Double(SearchPageCardView.rowTextWidth(card.frame.width)))
 
-        // Act
         await open.scene.settle { card.row.textView.text != nil }
         let marked = try #require(card.row.textView.text)
         let normalRow = try #require(rows.textLayout.textRow(for: item, width: width))
@@ -717,7 +673,6 @@ struct SearchPageWindowTests {
         let semibold = markedFont.map { Typeface.font(weight: .semibold, slant: .upright, size: $0.pointSize) }
         await open.close()
 
-        // Assert
         #expect(marked.lines.flatMap(\.inkSegments).contains { $0.role?.rawValue == "searchMatch" })
         #expect(normal.lines.flatMap(\.inkSegments).allSatisfy { $0.role?.rawValue != "searchMatch" })
         #expect(markedFont?.pointSize == plainFont?.pointSize)

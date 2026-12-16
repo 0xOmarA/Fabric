@@ -11,16 +11,13 @@ struct SearchSessionTests {
     /// SEARCH-05: once a newer query of a view started, an older sequence is answered `.superseded` and never
     /// runs; the newer one returns its page.
     @Test func staleQuerySequenceDiscarded() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         try await store.store([TestEvent.text("a", "fresh results", at: 1_000)], in: TestIDs.room("r"))
         let session = SearchSession(readers: store.readers, damage: RecordingDamage())
 
-        // Act
         let newer = try await session.firstPage(SearchQuery(text: UserText("fresh"), scope: .account, sequence: 9))
         let older = try await session.firstPage(SearchQuery(text: UserText("fresh"), scope: .account, sequence: 8))
 
-        // Assert
         guard case .page(let page) = newer else {
             Issue.record("the newest query was superseded")
             return
@@ -38,7 +35,6 @@ struct SearchSessionTests {
     /// `.both`, a result only the server matched (by its own token rules) is listed and labelled `.server`, and the merged
     /// list is newest first by message time.
     @Test func mergeLabelsBothSourcesAndKeepsMessageTimeOrder() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let room = TestIDs.room("r")
         try await store.store(
@@ -53,11 +49,9 @@ struct SearchSessionTests {
             highlights: [UserText("reporting")], receiveLimit: SearchStore.receiveLimit, continuation: .end)
         let server = try await ServerSearchHitReader(readers: store.readers, plaintext: store.plaintext).hits(of: page)
 
-        // Act
         let merged = SearchMerge.merge(local: local, server: server)
         let labels = SearchMerge.labels(of: server, against: local)
 
-        // Assert
         #expect(merged.map(\.event) == ["new", "mid", "old"].map(TestIDs.event))
         #expect(merged.map(\.emphasis) == [.queryTerms, .serverHighlights([UserText("reporting")]), .serverHighlights([UserText("reporting")])])
         #expect(labels == [TestIDs.event("mid"): .both, TestIDs.event("old"): .server])
@@ -70,7 +64,6 @@ struct SearchSessionTests {
     /// rule refuses, spec M9) is listed after the local hits, never hidden. Mistake caught: the old merge that sorted
     /// every hit by message time (the newer word-beginning and server hits above the whole word).
     @Test func mergeKeepsTheLocalGroupsAndListsServerOnlyHitsAfter() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let room = TestIDs.room("r")
         try await store.store(
@@ -87,10 +80,8 @@ struct SearchSessionTests {
             highlights: [UserText("report"), UserText("misreport")], receiveLimit: SearchStore.receiveLimit, continuation: .end)
         let server = try await ServerSearchHitReader(readers: store.readers, plaintext: store.plaintext).hits(of: page)
 
-        // Act
         let merged = SearchMerge.merge(local: local, server: server)
 
-        // Assert
         #expect(local.map(\.event) == ["mid", "new"].map(TestIDs.event))
         #expect(merged.map(\.event) == ["mid", "new", "far"].map(TestIDs.event))
         #expect(merged.first?.emphasis == .serverHighlights([UserText("report"), UserText("misreport")]))
@@ -100,11 +91,9 @@ struct SearchSessionTests {
     /// SEARCH-10: a failed server page is reported once; the pager then stops until `retry`, which resumes from the
     /// page that failed, without URLs or tokens in the failure.
     @Test func serverSearchFailureIsReportedOnceAndStopsUntilRetry() async throws {
-        // Arrange
         let source = FlakyServerSearch()
         let pager = ServerSearchPager(source: source, term: UserText("report"), rooms: [TestIDs.room("r")])
 
-        // Act
         let first = await pager.next()
         let failed = await pager.next()
         let stopped = await pager.next()
@@ -112,7 +101,6 @@ struct SearchSessionTests {
         let resumed = await pager.next()
         let end = await pager.next()
 
-        // Assert
         #expect(first == .page(FlakyServerSearch.firstPage(in: TestIDs.room("r")), .morePages))
         #expect(failed == .failed(.failed(.serverTransient)))
         #expect(stopped == .stoppedAfterFailure)
@@ -123,17 +111,14 @@ struct SearchSessionTests {
 
     /// A verification run over an intact index samples every chunk, finds every sample, and rebuilds nothing.
     @Test func verificationOfAnIntactIndexChangesNothing() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         try await store.store((0..<40).map { TestEvent.text("v\($0)", "verified text \($0)", at: Int64(1_000 + $0)) }, in: TestIDs.room("r"))
         try await store.write { txn throws(StoreFailure) in try SearchVerificationJob.scheduleRun(in: &txn) }
         let before = try await IndexRows.read(store, room: TestIDs.room("r"))
 
-        // Act
         let chunks = try await store.drain()
         let after = try await IndexRows.read(store, room: TestIDs.room("r"))
 
-        // Assert
         #expect(chunks == Array(repeating: SearchVerificationJob.name, count: 10))
         #expect(after == before)
         await store.close()

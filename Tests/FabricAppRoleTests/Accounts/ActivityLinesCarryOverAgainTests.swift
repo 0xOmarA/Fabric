@@ -25,7 +25,6 @@ import Testing
 struct ActivityLinesCarryOverAgainTests {
     /// Mistake: a refused carry-over is recorded as done, or the next run does not carry the conversation.
     @Test func aRefusedCarryOverRunsAgainAndIsRecordedOnceTaken() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let roomPath = ActivityLinesCompositionTests.roomPath(room)
         let syncPath = ActivityLinesCompositionTests.syncPath
@@ -44,7 +43,6 @@ struct ActivityLinesCarryOverAgainTests {
         let member = AccountCapabilities(access: .member, versions: .unknown(.notYetLoaded))
         let run = { await ActivityLinesCarryOver.run(for: open.account.key, switches: switches, backend: surface.activityLines, capabilities: member) }
 
-        // Act
         let refused = await open.scene.settled { await run() }
         let markedAfterRefusal = switches.carriedActivityLines(of: open.account.key)
         _ = try await open.scene.waitForIntentStates("sync.sharedDocumentEdit", of: open.account.key, feed: surface.feed) { $0.isEmpty }
@@ -57,7 +55,6 @@ struct ActivityLinesCarryOverAgainTests {
         let writes = open.scene.transport.paths(.put, prefix: roomPath).count
         await open.close()
 
-        // Assert
         #expect(refused == .refused(carried: []))
         #expect(!markedAfterRefusal)
         #expect(writes == 2)

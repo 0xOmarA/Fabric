@@ -26,11 +26,9 @@ struct HeldMessageCompositionTests {
     /// Review Devices… opens the profile of the person whose changed identity holds the message (with its Verify), and
     /// changes nothing: the message stays held and Alice's change unaccepted.
     @Test func reviewDevicesShowsThePersonHoldingTheMessage() async throws {
-        // Arrange
         let (open, send, row) = try await Self.heldMessage()
         let window = open.window
 
-        // Act
         let offered = SendingFixes.of(row)
         window.pane.perform(.reviewDevices, on: row, in: Self.key(open))
         await open.scene.settle { window.inspector.content == .profile(AppScene.alice) }
@@ -39,7 +37,6 @@ struct HeldMessageCompositionTests {
         let item = try await Self.item(send.transaction, in: open)
         await open.close()
 
-        // Assert
         #expect(offered?.inline == .reviewDevices)
         #expect(offered?.actions == [.reviewDevices, .sendAnyway, .deleteUnsent])
         #expect(window.statistics.heldDeviceReviews == 1)
@@ -49,18 +46,15 @@ struct HeldMessageCompositionTests {
 
     /// An old row naming a different holder cannot open someone else from the room's trust warning.
     @Test func reviewDevicesReportsStaleHoldersForTheSelectedMessage() async throws {
-        // Arrange
         let (open, _, row) = try await Self.heldMessage(carol: true)
         let stale = try #require(Self.row(row, naming: [Self.carol]))
 
-        // Act
         open.window.pane.perform(.reviewDevices, on: stale, in: Self.key(open))
         await open.commandsSettled()
         let opened = open.window.inspector.content
         let updates = open.scene.prompts.informations
         await open.close()
 
-        // Assert
         #expect(opened != .profile(AppScene.alice))
         #expect(updates.count == 1)
     }
@@ -68,17 +62,14 @@ struct HeldMessageCompositionTests {
     /// Send Anyway accepts Alice's changed identity (her pin is `pinned` on the new key), which reopens the held message
     /// in the same transaction: it is no longer held, and nothing was said to the user.
     @Test func sendAnywayAcceptsTheChangeAndReleasesTheMessage() async throws {
-        // Arrange
         let (open, send, row) = try await Self.heldMessage()
 
-        // Act
         open.window.pane.perform(.sendAnyway, on: row, in: Self.key(open))
         let released = await SendQueueCompositionTests.settledItem(send.transaction, in: open) { $0.phase != .blocked(.trustPolicy) }
         await open.commandsSettled()
         let pin = try await Self.alicesPin(in: open)
         await open.close()
 
-        // Assert
         #expect(released != nil && released != .gone)
         #expect(pin == .pinned)
         #expect(open.window.statistics.heldSendsReleased == 1)
@@ -87,10 +78,8 @@ struct HeldMessageCompositionTests {
 
     /// Delete Message drops the held message, and accepts nothing: Alice's change stays unaccepted.
     @Test func deleteMessageDropsTheHeldMessage() async throws {
-        // Arrange
         let (open, send, row) = try await Self.heldMessage()
 
-        // Act
         let offered = SendingFixes.of(row)?.actions ?? []
         open.window.pane.perform(.deleteUnsent, on: row, in: Self.key(open))
         let gone = await SendQueueCompositionTests.settledItem(send.transaction, in: open) { _ in false }
@@ -98,7 +87,6 @@ struct HeldMessageCompositionTests {
         let pin = try await Self.alicesPin(in: open)
         await open.close()
 
-        // Assert
         #expect(offered.contains(.deleteUnsent))
         #expect(gone == .gone)
         #expect(pin == .verifiedThenChanged)
@@ -106,18 +94,15 @@ struct HeldMessageCompositionTests {
 
     /// When both verified identities change, the row names both people and Send Anyway asks before accepting either.
     @Test func sendAnywayWarnsForAVerifiedPersonAndAcceptsEveryoneItsRowNames() async throws {
-        // Arrange
         let (open, send, row) = try await Self.heldMessage(carol: true)
         let shown = Self.echo(of: row)?.heldPeople ?? []
 
-        // Act
         open.window.pane.perform(.sendAnyway, on: row, in: Self.key(open))
         let released = await SendQueueCompositionTests.settledItem(send.transaction, in: open) { $0.phase != .blocked(.trustPolicy) }
         await open.commandsSettled()
         let pins = [try await Self.pin(of: AppScene.alice, in: open), try await Self.pin(of: Self.carol, in: open)]
         await open.close()
 
-        // Assert
         #expect(shown.map(\.user) == [AppScene.alice, Self.carol])
         #expect(shown.map(\.verified) == [true, true])
         #expect(open.scene.prompts.confirmations.map(\.message) == [MainWindowController.verifiedChangeQuestion(shown.map(\.name))])
@@ -129,18 +114,15 @@ struct HeldMessageCompositionTests {
     /// Cancelling the warning for a verified person's changed identity accepts no one: the message stays held, both pins
     /// stay changed, and nothing is recorded.
     @Test func cancellingTheVerifiedWarningAcceptsNoOne() async throws {
-        // Arrange
         let (open, send, row) = try await Self.heldMessage(carol: true)
         open.scene.prompts.confirmation = .cancelled
 
-        // Act
         open.window.pane.perform(.sendAnyway, on: row, in: Self.key(open))
         await open.commandsSettled()
         let pins = [try await Self.pin(of: AppScene.alice, in: open), try await Self.pin(of: Self.carol, in: open)]
         let item = try await Self.item(send.transaction, in: open)
         await open.close()
 
-        // Assert
         #expect(open.scene.prompts.confirmations.count == 1)
         #expect(open.window.statistics.heldSendsKept == 1)
         #expect(open.window.statistics.heldSendsReleased == 0)
@@ -151,11 +133,9 @@ struct HeldMessageCompositionTests {
     /// Send Anyway accepts exactly the people its row named, not those the store holds when it is clicked: a row drawn
     /// before Alice's verified identity changed names only Carol, so Send Anyway on it asks about and accepts Carol alone, and Alice keeps her changed verified pin. The message stays held, and its row then names Alice.
     @Test func sendAnywayAcceptsOnlyThePeopleItsRowNamed() async throws {
-        // Arrange
         let (open, send, row) = try await Self.heldMessage(carol: true)
         let drawnEarlier = try #require(Self.row(row, naming: [Self.carol]))
 
-        // Act
         open.window.pane.perform(.sendAnyway, on: drawnEarlier, in: Self.key(open))
         await open.commandsSettled()
         var named: [HeldPerson] = []
@@ -167,7 +147,6 @@ struct HeldMessageCompositionTests {
         let item = try await Self.item(send.transaction, in: open)
         await open.close()
 
-        // Assert
         #expect(open.scene.prompts.confirmations.count == 1)
         #expect(pins == [.verifiedThenChanged, .pinned])
         #expect(item?.phase == .blocked(.trustPolicy))
@@ -178,7 +157,6 @@ struct HeldMessageCompositionTests {
     /// again (`sync.retryOutgoing`) and accepts no one. On a row naming Alice, it asks first and records the exact
     /// replacement key. The lease is held elsewhere, so both commands stay in the inbox to be read.
     @Test func sendAnywayWithNobodyNamedRunsTheMessageAgain() async throws {
-        // Arrange
         let bench = try await WindowBench.launch(rooms: 1, messages: 1)
         try await bench.open.showRoomWithRows(bench.open.rooms[0])
         let transaction = try TransactionId("held-1")
@@ -192,7 +170,6 @@ struct HeldMessageCompositionTests {
         let named = TimelineItem(id: .item(.outgoing(transaction)), content: .outgoing(echo))
         let before = try await bench.commandKinds()
 
-        // Act
         bench.window.pane.perform(.sendAnyway, on: unnamed, in: bench.open.timelineKey)
         let restAfterUnnamed = await bench.scene.rest()
         let afterUnnamed = try await bench.commandKinds()
@@ -204,7 +181,6 @@ struct HeldMessageCompositionTests {
         let pins = try await bench.commands(of: PinCommand.self)
         await bench.close()
 
-        // Assert
         #expect(restAfterUnnamed == .resting && restAfterNamed == .resting)
         #expect(afterUnnamed == before + [RetryOutgoingCommand.kind.rawValue])
         #expect(after == afterUnnamed + [PinCommand.kind.rawValue])
@@ -250,10 +226,8 @@ struct HeldMessageCompositionTests {
     /// The held row keeps, for each person it names, the changed master key it read, which Send Anyway accepts and nothing
     /// newer (the audit's C-10): the row's key for Alice is the key her pin holds.
     @Test func aHeldRowKeepsTheChangedKeyItShows() async throws {
-        // Arrange
         let (open, _, row) = try await Self.heldMessage()
 
-        // Act
         let pinned = try await open.session.surface.readers.read { snapshot throws(StoreFailure) -> [UInt8]? in
             guard case .interned(let nid) = try snapshot.lookup(AppScene.alice), case .found(let pin) = try IdentityPins.pin(of: nid, in: snapshot) else {
                 return nil
@@ -262,7 +236,6 @@ struct HeldMessageCompositionTests {
         }.value
         await open.close()
 
-        // Assert
         guard case .outgoing(let echo) = row.content else {
             Issue.record("the held row is not an outgoing message")
             return

@@ -22,7 +22,6 @@ struct CrashSafeFilesSystemTests {
     @Test
     func tornCrashSafeFilesAreRecreatedWithoutStoppingDelivery() async throws {
         try await ProcessRig.with(storeSyncs: .declared) { rig in
-            // Arrange
             let bob = try await rig.tenant.registerUser(prefix: "bob")
             let alice = try await rig.tenant.registerUser(prefix: "alice")
             let room = try await rig.room(createdBy: bob, joining: [alice])
@@ -41,7 +40,6 @@ struct CrashSafeFilesSystemTests {
             }
             let damaged = RootFiles.entries(of: rig.root)
 
-            // Act
             let second = try await rig.launch(.app, arguments: ["--runtime", "held"])
             let ready = try #require(second.events(named: "ready").first)
             let after = try RootFiles.digests(of: storeFiles, in: store)
@@ -57,7 +55,6 @@ struct CrashSafeFilesSystemTests {
                 return try? event.data.decode(String.self, at: "identifier")
             }
 
-            // Assert
             #expect(firstShown == 1)
             #expect(try ready.data.decode(String.self, at: "agentStatus") == "recreated")
             #expect(try ready.data.decode(String.self, at: "uiState") == "recreated")

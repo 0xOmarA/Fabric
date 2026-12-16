@@ -23,13 +23,10 @@ struct GenericKitTests {
     /// Every provider of the generated index contributes its cases, its `toolCase` first and `fixture_moderate` one per
     /// moderation value, each provider one tool, so the generic tests run each registered case.
     @Test func indexYieldsEveryRegisteredCase() {
-        // Arrange
         let providers = ToolCaseIndex.providers
 
-        // Act
         let cases = GenericCases.all
 
-        // Assert
         #expect(providers.allSatisfy { provider in provider.toolCases.first?.tool == provider.toolCase.tool })
         #expect(cases.filter { $0.tool == "fixture_moderate" }.count == 4)
         #expect(Set(cases.map(\.tool)).count == providers.count)
@@ -43,14 +40,12 @@ struct GenericKitTests {
     /// leaves out an era fails here. The body files are found beside this file (Framework/), in Generic/. AA-G23's body
     /// crosses `MCPOwner` by one function per owner, so it has exactly one per owner, in `MCPOwner`'s order.
     @Test func generatedSuitesCoverEveryCaseOfEveryBody() throws {
-        // Arrange
         let generic = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .appending(path: "Generic", directoryHint: .isDirectory)
         let bodies = try GenericSuiteSource.bodies(in: generic)
         let providers = Dictionary(uniqueKeysWithValues: ToolCaseIndex.providers.map { (String(describing: $0), $0) })
         let eras = [MCPClientEra.modern, .legacy]
 
-        // Act
         let generated = try GenericSuiteSource.generatedTests(in: generic.appending(path: "Generated", directoryHint: .isDirectory))
         let covered = generated.flatMap { test in
             (providers[test.provider]?.toolCases ?? []).flatMap { toolCase in
@@ -58,7 +53,6 @@ struct GenericKitTests {
             }
         }
 
-        // Assert
         let expected = bodies.flatMap { body in
             body.functions.flatMap { function in
                 GenericCases.all.flatMap { toolCase in eras.map { "\(body.name).\(function) \(toolCase.testDescription) \($0.rawValue)" } }
@@ -82,9 +76,6 @@ struct GenericKitTests {
     /// leased the same world after it would read no marker. Run alone, the second case would lease the world the first
     /// one gave back.
     @Test func aCommandCaseLeavesItsUntrustedTextWorldToNoLaterRead() async throws {
-        // Arrange
-        // Act
-        // Assert
         try await UntrustedTextGeneric.untrustedTextStaysInDataFields(toolCase: SetDisplayNameToolTests.toolCase, era: .modern)
         try await UntrustedTextGeneric.untrustedTextStaysInDataFields(toolCase: GetMyProfileToolTests.toolCase, era: .modern)
     }
@@ -92,7 +83,6 @@ struct GenericKitTests {
     /// A case of a suite that carries `.genericCaseSlot` runs holding a slot, so a generic body it calls runs; outside
     /// one, the body refuses at once with `notHeld`, before it builds a rig.
     @Test func aCaseOfTheSuiteRunsHoldingAGenericCaseSlot() async throws {
-        // Arrange
         let outside = Task.detached { () -> GenericCaseSlotFailure? in
             do throws(GenericCaseSlotFailure) {
                 try GenericCaseSlots.required()
@@ -102,10 +92,8 @@ struct GenericKitTests {
             }
         }
 
-        // Act
         let refusedOutside = await outside.value
 
-        // Assert
         #expect(GenericCaseSlots.holdsSlot)
         #expect(throws: Never.self) { try GenericCaseSlots.required() }
         #expect(refusedOutside == .notHeld)
@@ -114,11 +102,9 @@ struct GenericKitTests {
     /// On a pool of one slot, a second run waits until the first gives its slot back: the pool counts it waiting before
     /// its body starts, and it runs holding the slot once the first ends, after which no slot is held.
     @Test func aRunWaitsWhileEverySlotIsHeld() async throws {
-        // Arrange
         let pool = HarnessPool(capacity: 1, environment: .current)
         let (secondRan, ran) = AsyncStream<Void>.makeStream()
 
-        // Act
         let (winner, second) = try await GenericCaseSlots.run(in: pool) { () async -> (SlotRaceWinner?, Task<Bool, any Error>) in
             let second = Task {
                 try await GenericCaseSlots.run(in: pool) { () async -> Bool in
@@ -131,7 +117,6 @@ struct GenericKitTests {
         let secondHeld = try await second.value
         let heldAfter = await pool.heldSlots
 
-        // Assert
         #expect(winner == .secondWaits)
         #expect(secondHeld)
         #expect(heldAfter == 0)
@@ -171,13 +156,10 @@ struct GenericKitTests {
     /// served tool, so a fixture added without its scenario file (or a scenario file for a tool nobody serves) fails here
     /// before the generic tests silently skip it; lint L31 checks only production's tools.
     @Test func everyServedToolHasACase() throws {
-        // Arrange
         let catalog = try AccessCatalog(entries: AccessCatalog.productionEntries + FixtureCatalog.entries)
 
-        // Act
         let cased = Set(GenericCases.all.map(\.tool))
 
-        // Assert
         #expect(cased == Set(catalog.descriptors.map(\.name.rawValue)))
     }
 
@@ -185,18 +167,15 @@ struct GenericKitTests {
     /// is reported as an effect not seen once, so a broken probe cannot pass the generic tests.
     @Test func caseWithABrokenEffectProbeIsReported() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend, asks: .nothing)
             let broken = ToolCase(
                 "fixture_room_gated", arguments: ["conversation": .room(.scratch), "gate": .literal("send_state")],
                 effect: .stateEvent("app.fabric.fixture.other", in: .scratch))
 
-            // Act
             let findings = try await kit.annotationFindings(of: broken, client: client)
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(findings == [.effectNotSeenOnce(0)])
         }
     }
@@ -207,7 +186,6 @@ struct GenericKitTests {
     /// name and a file input the corpus JPEG; a leaf of another shape (an object of other members, a string whose
     /// grammar no rule knows, an array) stops the case with the tool and member named, never a guessed value.
     @Test func everyLeafHasItsRuleAndALeafWithoutOneStopsTheCase() throws {
-        // Arrange
         let leaves: [(JSONValue, SynthesisRule?)] = [
             (["type": "string", "format": "matrix-room-id", "pattern": "^![^:]+(:.+)?$"], .role(.room(.plain))),
             (["type": "string", "format": "matrix-room-id-or-alias"], .role(.room(.plain))),
@@ -231,14 +209,12 @@ struct GenericKitTests {
             (["type": "array"], nil),
         ]
 
-        // Act
         let rules = try leaves.map { leaf in ArgumentSynthesis.rule(for: try Self.view(leaf.0)) }
         let tool = ListedTool(name: "kit_tool", readOnly: true, idempotent: nil, properties: ["shape": try Self.view(["type": "object"])], required: ["shape"])
         let failure = #expect(throws: CaseRunFailure.self) {
             _ = try ArgumentSynthesis.rule(for: "shape", of: tool)
         }
 
-        // Assert
         #expect(rules == leaves.map(\.1))
         #expect(failure == .noSynthesisRule(tool: "kit_tool", member: "shape"))
     }
@@ -249,7 +225,6 @@ struct GenericKitTests {
     /// newest event, `.freshName` a name no earlier bind gave and `.file(.jpeg)` the corpus JPEG with its GPS position.
     @Test func eachRoleBindsToTheWorldsOwnValue() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let roles: [String: ToolArgument] = [
                 "plain": .room(.plain), "scratch": .room(.scratch), "encrypted": .room(.encrypted), "bob": .person(.bob), "carol": .person(.carol),
                 "device": .ownDevice(.fresh), "event": .event(.latestIn(.plain)), "name": .freshName, "file": .file(.jpeg),
@@ -258,11 +233,9 @@ struct GenericKitTests {
             let latest = try await kit.rig.post(kit.rig.tenant.name("Latest"), to: kit.world.plainRoom, as: kit.world.bob, transaction: "kit-latest")
             try await kit.settle()
 
-            // Act
             let first = try await kit.bind(ToolCase("kit_roles", arguments: roles), for: tool)
             let second = try await kit.bind(ToolCase("kit_roles", arguments: ["device": .ownDevice(.fresh), "name": .freshName]), for: tool)
 
-            // Assert
             let bound = first.arguments
             let encrypted = try await kit.worldPart { try await $0.room(.encryptedRoom) }
             #expect(bound["plain"] == .string(kit.world.plainRoom.rawValue))
@@ -298,11 +271,9 @@ struct GenericKitTests {
     /// necessarily its newest.
     @Test func everyWorldPartIsAtTheServerAsRecorded() async throws {
         try await MCPScenario.with(world: Set(WorldPart.allCases)) { kit in
-            // Arrange
             let alice = kit.world.alice.user
             let parts = kit.parts
 
-            // Act
             let encrypted = try await parts.room(.encryptedRoom)
             let direct = try await parts.room(.encryptedDirectChat)
             let alias = try await parts.publicAlias()
@@ -316,7 +287,6 @@ struct GenericKitTests {
                 RawAdminRequest(method: .get, path: "/_matrix/client/v3/profile/\(alice.userID.rawValue)/displayname"), as: kit.world.bob
             ).requiring(status: 200..<300, path: "profile").document().root.decode(String.self, at: "displayname")
 
-            // Assert
             #expect(try await kit.roomEvents(in: encrypted).contains { $0.type == "m.room.encryption" && $0.isState })
             #expect(try await kit.roomEvents(in: direct).contains { $0.type == "m.room.encryption" && $0.isState })
             #expect(try await kit.directChats() == [kit.world.bob.userID.rawValue: [direct.rawValue]])
@@ -351,13 +321,11 @@ struct GenericKitTests {
     /// without a caller leaves `after` out.
     @Test func searchTermAndEventCursorBindToWhatTheCaseReads() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.read, asks: .nothing)
             let listing = try await client.listing()
             let search = try ListedTool.named("search_public_rooms", in: listing)
             let wait = try ListedTool.named("wait_for_events", in: listing)
 
-            // Act
             let term = try await kit.bind(SearchPublicRoomsToolTests.toolCase, for: search).arguments["query"]
             let found = try await kit.directoryChunks(matching: kit.rig.tenant.name("")).compactMap { $0["id"] }
             let uncalled = try await kit.bind(WaitForEventsToolTests.toolCase, for: wait, runningSetup: false).arguments
@@ -366,7 +334,6 @@ struct GenericKitTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             let rooms = [try await kit.parts.room(.publicRoom)] + (try await kit.parts.directoryEntries()).map(\.room)
             #expect(term == .string(kit.rig.tenant.name("")))
             #expect(Set(found).isSuperset(of: rooms.map(\.rawValue)))
@@ -382,12 +349,10 @@ struct GenericKitTests {
     /// `noSynthesisRule`. The scratch pool grows when cases take more rooms than it holds.
     @Test func everyCaseAndEveryUnregisteredToolBinds() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend, asks: .nothing)
             let listing = try await client.listing()
             let cases = GenericCases.all + Set(GenericCases.all.map(\.tool)).sorted().map { ToolCase($0) }
 
-            // Act
             var failures: [String] = []
             for toolCase in cases {
                 do {
@@ -399,7 +364,6 @@ struct GenericKitTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(failures == [])
         }
     }
@@ -410,14 +374,12 @@ struct GenericKitTests {
     /// a fresh device of alice's sends one, none more after another type.
     @Test func mediaAndToDeviceProbesCountExactlyTheirEffect() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let rooms = BoundRooms(byRole: [.plain: kit.world.plainRoom])
             let bob = try await kit.nio(.bob)
             let device = try await kit.freshDevice()
             let mediaBefore = try await kit.reading(of: .media(in: .plain), rooms: rooms)
             let pingsBefore = try await kit.reading(of: .toDevice("app.fabric.fixture.ping"), rooms: rooms)
 
-            // Act
             try await kit.postAttachment(in: kit.world.plainRoom, statingExtraBytes: 0)
             let afterPhoto = try await kit.reading(of: .media(in: .plain), rooms: rooms)
             _ = try await bob.sendText("not an attachment", to: kit.world.plainRoom)
@@ -428,7 +390,6 @@ struct GenericKitTests {
             try await device.peer.sendToDevice("app.fabric.fixture.other", content: ["n": 2], to: kit.world.bob.userID, device: kit.world.bob.deviceID, as: .plaintext)
             let afterOther = try await kit.reading(of: .toDevice("app.fabric.fixture.ping"), rooms: rooms)
 
-            // Assert
             #expect(mediaBefore == 0)
             #expect(afterPhoto == 1)
             #expect(afterOthers == 1)
@@ -448,17 +409,14 @@ struct GenericKitTests {
         let from = try await NioPeer.start(account: sender, homeserver: tenant.serverURL)
         let to = try await NioPeer.start(account: receiver, homeserver: tenant.serverURL)
         do {
-            // Arrange
             try await from.syncOnce()
             try await to.syncOnce()
 
-            // Act
             try await from.sendToDevice("app.fabric.fixture.ping", content: ["n": 1], to: receiver.userID, device: receiver.deviceID, as: .plaintext)
             try await from.sendToDevice("app.fabric.fixture.ping", content: ["n": 2], to: receiver.userID, device: receiver.deviceID, as: .olm)
             try await to.syncOnce()
             let received = to.toDeviceReceived.filter { $0.type == "app.fabric.fixture.ping" }
 
-            // Assert
             #expect(
                 received == [
                     ReceivedToDevice(type: "app.fabric.fixture.ping", sender: sender.userID.rawValue, senderDevice: nil, encrypted: false, content: #"{"n":1}"#),
@@ -479,18 +437,15 @@ struct GenericKitTests {
     /// (joined first, then invited, then left); to fail, one outside it (joined first, then left, then invited); a
     /// pending invitation holds invited and fails joined; a side no reachable membership is on has none.
     @Test func membershipWitnessesChooseByTheAllowedSet() {
-        // Arrange
         let witnesses: [GateWitness] = [
             .membership([.invited]), .membership([.joined]), .membership([.joined, .left]), .membership([]), .membership([.joined, .invited, .left]),
             .pendingInvite,
         ]
 
-        // Act
         let choices = witnesses.map { witness in
             [true, false].map { holds in witness.membership(holds: holds)?.rawValue ?? "none" }.joined(separator: "/")
         }
 
-        // Assert
         #expect(choices == ["invited/joined", "joined/left", "joined/invited", "none/joined", "joined/none", "invited/joined"])
     }
 
@@ -520,13 +475,11 @@ struct GenericKitTests {
             AccountActionWitness.of($0) != .universal
         })
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend, asks: .nothing)
             let room = try await kit.witnessRoom()
             try await kit.asBob("PUT", "/_matrix/client/v3/rooms/\(room.rawValue)/state/app.fabric.fixture/", Self.fixtureState)
             try await kit.settle()
 
-            // Act
             var observed: [String] = []
             for reading in readings {
                 for holds in [false, true] {
@@ -539,7 +492,6 @@ struct GenericKitTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(observed == readings.flatMap { ["\($0.witness) false: refused by its fact", "\($0.witness) true: holds"] })
         }
     }
@@ -547,11 +499,9 @@ struct GenericKitTests {
     /// Each event trigger, fired once, makes a `wait_for_events` after the cursor before it return its kind.
     @Test func eventTriggersProduceTheirKinds() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let client = try await kit.client(.read, asks: .nothing)
             var cursor = try await kit.eventCursor(through: client)
 
-            // Act
             var produced: [String: [String]] = [:]
             for trigger in EventTrigger.allCases {
                 try await kit.fire(trigger)
@@ -562,7 +512,6 @@ struct GenericKitTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             for trigger in EventTrigger.allCases {
                 #expect(produced[trigger.kind]?.contains(trigger.kind) == true, "\(trigger) produced \(produced[trigger.kind] ?? [])")
             }
@@ -574,15 +523,12 @@ struct GenericKitTests {
     /// owns the account again after.
     @Test func commandCaseRunsUnderTheAgentOwner() async throws {
         try await MCPScenario.with(owner: .agent, catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend, asks: .nothing)
 
-            // Act
             let findings = try await kit.annotationFindings(of: FixtureStepToolTests.toolCase, client: client)
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(findings == [])
             #expect(kit.owner == .agent)
         }
@@ -592,18 +538,15 @@ struct GenericKitTests {
     /// listeners logged, instead of waiting for news that cannot come until the MCP peer's read timeout.
     @Test func allowedStepWhoseCommandTheServerRefusesFailsAtOnce() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend, asks: .nothing)
             try await kit.refuseSends()
 
-            // Act
             let failure = await #expect(throws: MCPScenarioFailure.self) {
                 _ = try await kit.annotationFindings(of: FixtureStepToolTests.toolCase, client: client)
             }
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             guard case .noAcceptedRequest(let logged) = failure else {
                 Issue.record("expected noAcceptedRequest, got \(String(describing: failure))")
                 return
@@ -616,10 +559,8 @@ struct GenericKitTests {
     /// `clientInfo` name as the name the client calls itself, for each of two profiles.
     @Test func clientProfilesDeclareTheirClients() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let profiles: [ClientProfile] = [.claudeCode, .minimal]
 
-            // Act
             var names: [String] = []
             for profile in profiles {
                 let client = try await kit.client(.read, profile: profile, asks: .nothing)
@@ -628,7 +569,6 @@ struct GenericKitTests {
                 await client.stop()
             }
 
-            // Assert
             #expect(Set(names).isSuperset(of: profiles.map(\.declaration.name)))
         }
     }
@@ -639,12 +579,10 @@ struct GenericKitTests {
     @Test(arguments: MCPOwner.allCases)
     func twoAccountsReachTheirOwnServers(owner: MCPOwner) async throws {
         try await MCPScenario.with(owner: owner, accounts: .twoAccounts) { kit in
-            // Arrange
             let alice = kit.world.alice.user.accessToken
             let alice2 = try #require(kit.world.alice2)
             try await kit.rig.settle()
 
-            // Act
             var first: [String?] = []
             var second: [String?] = []
             for host in kit.rig.launched {
@@ -654,7 +592,6 @@ struct GenericKitTests {
                 }
             }
 
-            // Assert
             #expect(alice2.user.userID.server.rawValue == WorldAccounts.secondServerName)
             #expect(kit.world.secondServer?.serverName == WorldAccounts.secondServerName)
             #expect(Set(first) == [alice])

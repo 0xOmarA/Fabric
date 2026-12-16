@@ -26,13 +26,11 @@ struct AppGuiReportTests {
     /// ES-B1 `app.coldLaunch` over a root seeded with 2,000 rooms: five launches, each timed from the launcher's
     /// `CLOCK_UPTIME_RAW` reading to the first frame (targets p50 250 ms, p95 350 ms), with the first page of rooms shown.
     @Test @MainActor func appColdLaunchOnTheBenchBundleReport() async throws {
-        // Arrange
         let bench = try await BenchRun.prepare(SeedPlan(rooms: 2_000))
         defer { bench.cleanUp() }
         var samples: [Int64] = []
         var rooms: [Int64] = []
 
-        // Act
         for _ in 0..<5 {
             let before = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
             let line = try await bench.run("app.coldLaunch")
@@ -40,7 +38,6 @@ struct AppGuiReportTests {
             rooms.append(try line.decode(Int64.self, at: "rooms"))
         }
 
-        // Assert
         #expect(rooms.allSatisfy { $0 == 60 })
         try ReportRun.record(try ReportFigure(scenario: "app.coldLaunch", unit: .nanoseconds, samples: samples, target: FigureTarget(.p95, limit: 350_000_000)))
     }
@@ -48,30 +45,24 @@ struct AppGuiReportTests {
     /// ES-B2 `app.roomSwitchWarm` among five rooms of 50 messages: from opening a room to the refresh that shows its
     /// rows (target p95 16 ms).
     @Test @MainActor func appRoomSwitchWarmReport() async throws {
-        // Arrange
         let bench = try await BenchRun.prepare(SeedPlan(rooms: 5, messagesPerRoom: 50))
         defer { bench.cleanUp() }
 
-        // Act
         let line = try await bench.run("app.roomSwitchWarm")
         let samples = try BenchRun.samples(line, "switchSamples")
 
-        // Assert
         #expect(!samples.isEmpty)
         try ReportRun.record(try ReportFigure(scenario: "app.roomSwitchWarm", unit: .nanoseconds, samples: samples, target: FigureTarget(.p95, limit: 16_000_000)))
     }
 
     /// ES-B3 `app.roomSwitchCold` into three rooms of 100,000 events each, never shown before (target p95 60 ms).
     @Test @MainActor func appRoomSwitchColdReport() async throws {
-        // Arrange
         let bench = try await BenchRun.prepare(SeedPlan(rooms: 3, largeRooms: 3, largeRoomMessages: 100_000))
         defer { bench.cleanUp() }
 
-        // Act
         let line = try await bench.run("app.roomSwitchCold")
         let samples = try BenchRun.samples(line, "switchSamples")
 
-        // Assert
         #expect(!samples.isEmpty)
         try ReportRun.record(try ReportFigure(scenario: "app.roomSwitchCold", unit: .nanoseconds, samples: samples, target: FigureTarget(.p95, limit: 60_000_000)))
     }
@@ -79,17 +70,14 @@ struct AppGuiReportTests {
     /// ES-B4 `app.scroll10k` in a room of 10,000 mixed messages: the frame interval's p99 (target 8.3 ms), the frames
     /// over 16.7 ms (target none) and the main-thread work per frame's p99 (target 4 ms).
     @Test @MainActor func appScroll10kReport() async throws {
-        // Arrange
         let bench = try await BenchRun.prepare(SeedPlan(rooms: 1, largeRooms: 1, largeRoomMessages: 10_000))
         defer { bench.cleanUp() }
 
-        // Act
         let line = try await bench.run("app.scroll10k")
         let interval = try BenchRun.nanoseconds(line, "intervalP99")
         let work = try BenchRun.nanoseconds(line, "workP99")
         let slowFrames = try line.decode(Int64.self, at: "framesOver16ms")
 
-        // Assert
         #expect(interval > 0)
         #expect(work > 0)
         try ReportRun.record(try ReportFigure(scenario: "app.scroll10k.intervalP99", unit: .nanoseconds, samples: [interval], target: FigureTarget(.p99, limit: 8_300_000)))
@@ -100,30 +88,24 @@ struct AppGuiReportTests {
     /// ES-B5 `app.typing` in a room of 10,000 members at 30 keys/s while 50 sends/s are recorded in another room:
     /// main-thread time per keystroke (target p99 8 ms).
     @Test @MainActor func appTypingReport() async throws {
-        // Arrange
         let bench = try await BenchRun.prepare(SeedPlan(rooms: 2, messagesPerRoom: 20, membersInFirstRoom: 10_000))
         defer { bench.cleanUp() }
 
-        // Act
         let line = try await bench.run("app.typing")
         let keystroke = try BenchRun.nanoseconds(line, "keystrokeP99")
 
-        // Assert
         #expect(keystroke > 0)
         try ReportRun.record(try ReportFigure(scenario: "app.typing.keystrokeP99", unit: .nanoseconds, samples: [keystroke], target: FigureTarget(.p99, limit: 8_000_000)))
     }
 
     /// ES-B6 `app.sendEcho`: from Return to the refresh that shows the echo (target p95 16 ms).
     @Test @MainActor func appSendEchoReport() async throws {
-        // Arrange
         let bench = try await BenchRun.prepare(SeedPlan(rooms: 1, messagesPerRoom: 50))
         defer { bench.cleanUp() }
 
-        // Act
         let line = try await bench.run("app.sendEcho")
         let echo = try BenchRun.nanoseconds(line, "echoP95")
 
-        // Assert
         #expect(echo > 0)
         try ReportRun.record(try ReportFigure(scenario: "app.sendEcho.echoP95", unit: .nanoseconds, samples: [echo], target: FigureTarget(.p95, limit: 16_000_000)))
     }
@@ -132,12 +114,10 @@ struct AppGuiReportTests {
     /// static, 0.5% occluded and minimised), with the run's CPU time `ps -o time=` read around it as a diagnostic. It takes
     /// the focus, so it runs only with the owner at the Mac (`OwnerAtTheMac`), and says so to the bundle.
     @Test(.enabled(if: OwnerAtTheMac.isPresent, OwnerAtTheMac.reason)) @MainActor func appIdleCPUReport() async throws {
-        // Arrange
         let bench = try await BenchRun.prepare(SeedPlan(rooms: 1_000, messagesPerRoom: 1))
         defer { bench.cleanUp() }
         let phases = [IdlePhase(name: "frontmost", limit: 20_000), IdlePhase(name: "occluded", limit: 5_000), IdlePhase(name: "minimised", limit: 5_000)]
 
-        // Act
         let observed = try await bench.runMeasuringCPU("app.idleCPU", arguments: ["--perf-owner-present"])
         let shares = try phases.map { phase in
             let member = try observed.line.member(JSONKey(phase.name))
@@ -146,7 +126,6 @@ struct AppGuiReportTests {
             return Int64(truncatingIfNeeded: Int128(cpu) * 1_000_000 / Int128(wall))
         }
 
-        // Assert
         #expect(shares.count == phases.count)
         for (phase, share) in zip(phases, shares) {
             try ReportRun.record(
@@ -158,15 +137,12 @@ struct AppGuiReportTests {
     /// ES-B13 `app.memory` with 1,000 rooms holding 100,000 cached events, one room open and idle: physical footprint
     /// (target 200 MB).
     @Test @MainActor func appMemoryReport() async throws {
-        // Arrange
         let bench = try await BenchRun.prepare(SeedPlan(rooms: 1_000, messagesPerRoom: 100))
         defer { bench.cleanUp() }
 
-        // Act
         let line = try await bench.run("app.memory")
         let footprint = try line.decode(Int64.self, at: "physicalFootprintBytes")
 
-        // Assert
         #expect(footprint > 0)
         try ReportRun.record(try ReportFigure(scenario: "app.memory", unit: .bytes, samples: [footprint], target: FigureTarget(.median, limit: 200 * 1_024 * 1_024)))
     }
@@ -176,17 +152,14 @@ struct AppGuiReportTests {
     /// side (checked), the peak footprint (target 400 MB) and the footprint left above where it started (target 10% of
     /// the start, read by the owner) are reported.
     @Test @MainActor func appMediaScrollReport() async throws {
-        // Arrange
         let bench = try await BenchRun.prepare(SeedPlan(rooms: 1, photosAndVoicesInFirstRoom: 2_000))
         defer { bench.cleanUp() }
 
-        // Act
         let line = try await bench.run("app.mediaScroll")
         let start = try line.decode(Int64.self, at: "startFootprintBytes")
         let end = try line.decode(Int64.self, at: "endFootprintBytes")
         let peak = try line.decode(Int64.self, at: "peakFootprintBytes")
 
-        // Assert
         #expect(try line.decode(Bool.self, at: "reachedOldest"))
         #expect(try line.decode(Bool.self, at: "reachedNewest"))
         #expect(try line.decode(Int64.self, at: "maxHeldInterest") <= 5 * line.decode(Int64.self, at: "rowsPerScreen"))
@@ -199,16 +172,13 @@ struct AppGuiReportTests {
     /// shows a reply (targets p95 60 ms cold and 16 ms warm, CR-W14-12). Every thread must be opened, and warm samples
     /// taken; the work behind them is gated by `ThreadCardWorkTests` (DESIGN.md R3-8).
     @Test @MainActor func appThreadOpenReport() async throws {
-        // Arrange
         let bench = try await BenchRun.prepare(SeedPlan(rooms: 2, messagesPerRoom: 20, threadsInFirstRoom: 30, repliesPerThread: 200))
         defer { bench.cleanUp() }
 
-        // Act
         let line = try await bench.run("app.threadOpen")
         let cold = try BenchRun.samples(line, "coldSamples")
         let warm = try BenchRun.samples(line, "warmSamples")
 
-        // Assert
         #expect(cold.count == 30)
         #expect(!warm.isEmpty)
         try ReportRun.record(try ReportFigure(scenario: "app.threadOpen.cold", unit: .nanoseconds, samples: cold, target: FigureTarget(.p95, limit: 60_000_000)))
@@ -225,14 +195,12 @@ struct AppGuiReportTests {
     /// store never becomes `initialized`. The app writes the new account's sealing item under the run's test Keychain
     /// namespace, so this leg runs once build-W13-2-gui's test-only keychain is on develop (PLAN W13.2 notes).
     @Test @MainActor func appFirstSyncLargeAccountReport() async throws {
-        // Arrange
         let large = try await LargeAccount.prepare(suite: "gui")
         let bundle = try AppBundleRig.assemble(suite: "bench")
         defer { AppBundleRig.unregister(bundle) }
         let root = try TestScratch.newFolder(named: "first-sync-root")
         let instance = try await TuwunelInstance.start(large.variant)
 
-        // Act
         let line: JSONView
         do {
             let main = large.manifest.main
@@ -247,7 +215,6 @@ struct AppGuiReportTests {
         let firstRooms = try BenchRun.nanoseconds(line, "firstRoomsNanoseconds")
         let initialized = try BenchRun.nanoseconds(line, "initializedNanoseconds")
 
-        // Assert
         #expect(try line.decode(Int64.self, at: "roomsShown") >= 60)
         try ReportRun.record(
             try ReportFigure(scenario: "app.firstSyncLargeAccount.firstRooms", unit: .nanoseconds, samples: [firstRooms], target: FigureTarget(.p95, limit: 10_000_000_000)))

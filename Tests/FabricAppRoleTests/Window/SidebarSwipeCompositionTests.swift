@@ -18,7 +18,6 @@ import Testing
 struct SidebarSwipeCompositionTests {
     /// A full swipe exposes Leave but can't dispatch it. Clicking it asks the same question as the context item.
     @Test func swipeCommandsSlideTheTitleAndUseTheAccountConfirmation() async throws {
-        // Arrange
         let open = try await Self.launch()
         let list = open.session.list
         let room = try #require(open.rooms.first)
@@ -30,7 +29,6 @@ struct SidebarSwipeCompositionTests {
         let originalName = row.partFrames.name
         let isKey = window.isKeyWindow
 
-        // Act
         let buttons = try Self.reveal(row, in: window)
         let alerts = try #require(buttons.first { $0.title == L10n.cardHideAlerts() })
         let overlap = Self.titleOverlaps(row, buttons: buttons)
@@ -53,7 +51,6 @@ struct SidebarSwipeCompositionTests {
         let writes = open.scene.transport.count(.post, "/_matrix/client/v3/rooms/\(room.rawValue)/leave")
         await open.close()
 
-        // Assert
         #expect(!isKey)
         #expect(originalTitleWouldOverlap)
         #expect(moved)
@@ -68,7 +65,6 @@ struct SidebarSwipeCompositionTests {
     /// Twelve independent background windows verify real hit testing, room notification writes, and the updated label.
     @Test(arguments: Array(1...12))
     func realWindowSwipeChangesAlertsAndKeepsTheActionAreaClear(pass: Int) async throws {
-        // Arrange
         let open = try await Self.launch()
         let list = open.session.list
         let room = try #require(open.rooms.first)
@@ -79,7 +75,6 @@ struct SidebarSwipeCompositionTests {
         let row = try #require(list.table.rowView(atRow: index, makeIfNecessary: true) as? RoomListRowView)
         let before = try await open.session.surface.notifications.state(of: room)
 
-        // Act
         let buttons = try Self.reveal(row, in: window)
         let button = try #require(buttons.first { $0.title == L10n.cardHideAlerts() })
         let overlap = Self.titleOverlaps(row, buttons: buttons)
@@ -92,7 +87,6 @@ struct SidebarSwipeCompositionTests {
         let writes = open.scene.transport.count(.put, RoomNotificationsCompositionTests.overridePath)
         await open.close()
 
-        // Assert
         #expect(!before.alertsHidden && after.alertsHidden, "pass \(pass)")
         #expect(clicked && !overlap, "pass \(pass)")
         #expect(nextButtons.contains { $0.title == L10n.cardShowAlerts() })
@@ -102,7 +96,6 @@ struct SidebarSwipeCompositionTests {
     /// The owner's report 6 (2026-11-23, row U1122S): a real click on Hide Alerts in a window that is not key reaches
     /// the action's button outside the test driver's row input, and the alerts are hidden as when the window is key.
     @Test func aPressOnAVisibleActionActsInAWindowThatIsNotKey() async throws {
-        // Arrange
         let open = try await Self.launch()
         let list = open.session.list
         let room = try #require(open.rooms.first)
@@ -113,21 +106,18 @@ struct SidebarSwipeCompositionTests {
         let buttons = try Self.reveal(row, in: window)
         let button = try #require(buttons.first { $0.title == L10n.cardHideAlerts() })
 
-        // Act
         let isKey = window.isKeyWindow
         await open.scene.settled { button.performClick(nil) }
         await open.scene.settle { list.displayed.first { $0.id == room }?.alerts == .hidden }
         let after = try await open.session.surface.notifications.state(of: room)
         await open.close()
 
-        // Assert
         #expect(!isKey)
         #expect(after.alertsHidden)
     }
 
     /// AppKit's scroll, selection and key-resign notifications close the mounted strip.
     @Test func windowAndListTransitionsDismissTheRevealedActions() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         let list = open.session.list
         let window = try #require(open.window.window)
@@ -139,7 +129,6 @@ struct SidebarSwipeCompositionTests {
         let other = try #require(open.rooms.last)
         let clip = try #require(list.table.enclosingScrollView?.contentView)
 
-        // Act
         let first = try Self.reveal(row, in: window)
         NotificationCenter.default.post(name: NSView.boundsDidChangeNotification, object: clip)
         let closedOnScroll = row.swipeActionsView == nil
@@ -152,27 +141,23 @@ struct SidebarSwipeCompositionTests {
         let closedOnSelection = row.swipeActionsView == nil
         await open.close()
 
-        // Assert
         #expect(!first.isEmpty && !second.isEmpty && !third.isEmpty)
         #expect(closedOnScroll && closedOnResign && closedOnSelection)
     }
 
     /// A DM uses the same menu candidates, its menu saying Leave conversation. A server-notice room can't be left through a swipe.
     @Test func directMessagesUseMenuCommandsAndOmitUnsupportedLeave() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let list = open.session.list
         let id = try #require(open.rooms.first)
         let dm = Self.directRow(id, section: .rooms)
         let notice = Self.directRow(id, section: .serverNotices)
 
-        // Act
         let dmTitles = list.rowSwipes(dm).map(\.kind.menuTitle)
         let menuTitles = list.rowMenu(dm)?.items.map(\.title) ?? []
         let noticeTitles = list.rowSwipes(notice).map(\.kind.menuTitle)
         await open.close()
 
-        // Assert
         #expect(dmTitles.contains(L10n.menuLeaveConversation()) && menuTitles.contains(L10n.sidebarMenuLeaveConversation()))
         #expect(dmTitles.filter { $0 != L10n.menuLeaveConversation() }.allSatisfy { menuTitles.contains($0) })
         #expect(noticeTitles.contains(L10n.cardHideAlerts()))

@@ -30,7 +30,6 @@ struct InvitationPreflightGalleryTests {
     /// A failed read or decline offers Retry. A reduced count simply explains the unavailable action.
     @Test(arguments: ComponentGalleryAppearance.allCases, Scenario.allCases)
     func thePromptFitsTheBatchResult(_ appearance: ComponentGalleryAppearance, _ scenario: Scenario) throws {
-        // Arrange
         let canRetry = scenario != .changedList
         let surface = AppKitFormLayout.sheetContainer(cancel: {})
         let native = try #require(NSAppearance(named: appearance.appearance))
@@ -44,7 +43,6 @@ struct InvitationPreflightGalleryTests {
         let forward = NSButton(title: canRetry ? "Try Again" : "OK", target: nil, action: nil)
         let actions = canRetry ? [cancel, forward] : [forward]
 
-        // Act
         AppKitFormLayout.installSheet(in: surface, width: 480, inset: 24, title: words, subtitle: nil, close: close,
                                       body: AppKitFormLayout.column([], spacing: 0), titleGap: 24, notice: nil, leading: nil, actions: actions)
         let size = surface.fittingSize
@@ -56,7 +54,6 @@ struct InvitationPreflightGalleryTests {
         let wordsMeasure = try #require(words.cell?.cellSize(forBounds: CGRect(x: 0, y: 0, width: wordsFrame.width, height: 1000)))
         let heading = words.alignmentRect(forFrame: wordsFrame)
 
-        // Assert
         #expect(size.width == 480 && heading.minX == 24 && heading.maxX < closeFrame.minX, "\(size), heading \(heading), close \(closeFrame)")
         #expect(wordsFrame.height >= wordsMeasure.height && actionFrame.minY > wordsFrame.maxY)
         #expect(surface.bounds.contains(actionFrame) && surface.bounds.contains(closeFrame))

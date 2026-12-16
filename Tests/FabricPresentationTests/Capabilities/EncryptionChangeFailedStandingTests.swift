@@ -20,7 +20,6 @@ struct EncryptionChangeFailedStandingTests {
     /// test waits for the second reading only when the first named the failed change, so a reading that never names it
     /// fails instead of waiting.
     @Test func aFailedChangeTakesTheComposersPlaceUntilItIsGone() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let room = try RoomId("!held:example.org")
         try await store.join(room, name: "Held")
@@ -32,7 +31,6 @@ struct EncryptionChangeFailedStandingTests {
         await frames.run { model.standing != .notRead }
         let failed = model.standing
 
-        // Act
         try await store.write { txn throws(StoreFailure) in
             try txn.execute(FailedIntentFixture.delete, Parameters("", change.bytes), effect: .changes([.outgoing: [.room(room)]]))
         }
@@ -42,7 +40,6 @@ struct EncryptionChangeFailedStandingTests {
         let after = model.standing
         await store.release()
 
-        // Assert
         #expect(failed == .encryptionChangeFailed)
         #expect(after == .joined)
     }

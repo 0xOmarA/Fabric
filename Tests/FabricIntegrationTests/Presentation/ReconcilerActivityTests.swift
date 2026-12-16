@@ -18,19 +18,16 @@ struct ReconcilerActivityTests {
     /// A pass that adds one notification begins one assertion before the add and ends it after; a second pass, with
     /// nothing to add, is held as well.
     @Test func eachPassIsHeldFromBeforeItsAddsUntilAfterThem() async throws {
-        // Arrange
         let center = SharedNotificationCenter()
         let activity = CenterActivity(center: center)
         let fixture = try await PosterFixture.make(center: center, activity: activity)
         try await fixture.createRoom(Self.room, members: [Self.bob])
         try await fixture.sync(Self.room, [.text("$m1", from: Self.bob, "first")])
 
-        // Act
         let first = try await fixture.reconciler.pass()
         let second = try await fixture.reconciler.pass()
         await fixture.release()
 
-        // Assert
         #expect(first.added.count == 1)
         #expect(second.added.isEmpty)
         #expect(

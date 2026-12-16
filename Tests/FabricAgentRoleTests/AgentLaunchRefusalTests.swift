@@ -36,16 +36,13 @@ struct AgentLaunchRefusalTests {
     /// No environment and a keychain run alone are each refused for the missing data root; a data root alone for the
     /// missing keychain run.
     @Test func suiteAgentWithoutItsSettingsIsRefused() throws {
-        // Arrange
         let library = try Self.library()
         let root = library.own.path(percentEncoded: false)
 
-        // Act
         let empty = try Self.refusal([:], locations: library.locations)
         let runOnly = try Self.refusal(["FABRIC_KEYCHAIN_RUN": "run"], locations: library.locations)
         let rootOnly = try Self.refusal(["FABRIC_DATA_ROOT": root], locations: library.locations)
 
-        // Assert
         #expect(empty == .noDataRoot)
         #expect(runOnly == .noDataRoot)
         #expect(rootOnly == .noKeychainRun)
@@ -53,20 +50,17 @@ struct AgentLaunchRefusalTests {
 
     /// The channel's real folder as the data root, missing or there, and a symbolic link to it are refused.
     @Test func suiteAgentOnTheChannelFolderIsRefused() throws {
-        // Arrange
         let library = try Self.library()
         let channel = library.applicationSupport.appending(path: "Fabric Dev").path(percentEncoded: false)
         let link = library.own.appending(path: "link").path(percentEncoded: false)
         try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: channel)
 
-        // Act
         let missing = try Self.refusal(["FABRIC_DATA_ROOT": channel, "FABRIC_KEYCHAIN_RUN": "run"], locations: library.locations)
         let danglingLink = try Self.refusal(["FABRIC_DATA_ROOT": link, "FABRIC_KEYCHAIN_RUN": "run"], locations: library.locations)
         try FileManager.default.createDirectory(atPath: channel, withIntermediateDirectories: true)
         let existing = try Self.refusal(["FABRIC_DATA_ROOT": channel, "FABRIC_KEYCHAIN_RUN": "run"], locations: library.locations)
         let existingLink = try Self.refusal(["FABRIC_DATA_ROOT": link, "FABRIC_KEYCHAIN_RUN": "run"], locations: library.locations)
 
-        // Assert
         #expect(missing == .channelFolder(.development, .data))
         #expect(danglingLink == .channelFolder(.development, .data))
         #expect(existing == .channelFolder(.development, .data))
@@ -75,17 +69,14 @@ struct AgentLaunchRefusalTests {
 
     /// A test copy's agent on a data root and keychain run of its own runs there.
     @Test func suiteAgentOnItsOwnRootRunsThere() throws {
-        // Arrange
         let library = try Self.library()
         let root = library.own.path(percentEncoded: false)
         let suite = try AgentRolePartsTests.bundle(named: "OwnAgent", suite: "gui")
 
-        // Act
         let options = try AgentLaunchOptions.read(
             bundle: suite, environment: ["FABRIC_DATA_ROOT": root, "FABRIC_KEYCHAIN_RUN": "run"], time: ManualTimeSource().timeSource,
             locations: library.locations)
 
-        // Assert
         #expect(options.root == .folder(URL(filePath: root, directoryHint: .isDirectory)))
         #expect(options.keychain == .testRun("run"))
     }

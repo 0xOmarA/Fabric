@@ -21,7 +21,6 @@ struct ThreadCapabilityTests {
     /// shows Bob's message as the root of one reply and no row of hers.
     @Test func threadStartedFromTheRowReachesNioAndTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -31,7 +30,6 @@ struct ThreadCapabilityTests {
             try await app.open(room)
             try await app.settle("Bob's message in Alice's timeline") { (try? app.shownItem(root)) != nil }
 
-            // Act
             try await app.perform(.replyInThread, on: root)
             try await app.settle("the thread card of Bob's message with its composer") {
                 (try? app.window.threadCard.content?.root) == root && (try? app.window.threadCard.composer) != nil
@@ -42,7 +40,6 @@ struct ThreadCapabilityTests {
                     && Self.replies(of: root, in: app) == .exact(1)
             }
 
-            // Assert
             let reply = try #require(try app.shownThreadMessages().first { $0.sender == alice.userID }).event
             let atTuwunel = try await scenario.server.messageEvents(of: room, as: bob.account).messages(from: alice.userID)
             let atNio = try await bob.messageEvents(in: room).messages(from: alice.userID)
@@ -60,7 +57,6 @@ struct ThreadCapabilityTests {
     /// no row of the reply, and opening the thread from the root shows the reply in the card.
     @Test(arguments: HomeserverKind.allCases) func threadFromNioShowsItsRootsRepliesAndTheCard(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -70,13 +66,11 @@ struct ThreadCapabilityTests {
             try await app.open(room)
             try await app.settle("Bob's message in Alice's timeline") { (try? app.shownItem(root)) != nil }
 
-            // Act
             let reply = try await bob.replyInThread(of: root, latest: root, with: "Room booked", in: room)
             try await app.settle("Bob's thread counted on the root") { Self.replies(of: root, in: app) == .exact(1) }
             try await app.perform(.replyInThread, on: root)
             try await app.settle("Bob's reply in the thread card") { (try? app.shownThreadItem(reply)) != nil }
 
-            // Assert
             #expect(try app.shownItem(reply) == nil)
             #expect(try app.shownThreadMessages().filter { $0.sender == bob.user }.map(\.event).contains(reply))
             #expect(try app.shownThreadMessages().first { $0.event == reply }?.text == "Room booked")
@@ -89,7 +83,6 @@ struct ThreadCapabilityTests {
     /// and the card shows it quoting Bob's reply.
     @Test func threadReplyToAThreadMessageReachesNioAndTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -104,14 +97,12 @@ struct ThreadCapabilityTests {
                 (try? app.shownThreadItem(bobsReply)) != nil && (try? app.window.threadCard.composer) != nil
             }
 
-            // Act
             try await app.perform(.reply, on: bobsReply, in: .threadCard)
             try await app.sendInThread("I do")
             try await app.settle("Alice's answer placed in the card") {
                 (try? app.shownThreadMessages().contains { $0.sender == alice.userID && $0.text == "I do" }) == true
             }
 
-            // Assert
             let answer = try #require(try app.shownThreadMessages().first { $0.sender == alice.userID }).event
             let atTuwunel = try await scenario.server.messageEvents(of: room, as: bob.account).messages(from: alice.userID)
             let atNio = try await bob.messageEvents(in: room).messages(from: alice.userID)
@@ -135,7 +126,6 @@ struct ThreadCapabilityTests {
     /// row of it.
     @Test func threadReplyFromNioQuotesItsMessageInTheCard() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -147,13 +137,11 @@ struct ThreadCapabilityTests {
             try await app.open(room)
             try await app.settle("Bob's thread counted on the root") { Self.replies(of: root, in: app) == .exact(2) }
 
-            // Act
             let answer = try await bob.replyInThread(of: root, answering: question, with: "I do", in: room)
             try await app.settle("Bob's answer counted on the root") { Self.replies(of: root, in: app) == .exact(3) }
             try await app.perform(.replyInThread, on: root)
             try await app.settle("Bob's answer in the thread card") { (try? app.shownThreadItem(answer)) != nil }
 
-            // Assert
             guard case .to(let quote) = try app.shownThreadItem(answer)?.content.reply else {
                 Issue.record("Bob's answer quotes nothing in the card")
                 return

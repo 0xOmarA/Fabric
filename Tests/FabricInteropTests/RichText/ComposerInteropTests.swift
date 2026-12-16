@@ -25,7 +25,6 @@ import Testing
     /// here its longest prefix that fits a 64 KiB event (60,000 characters) goes over the wire.
     @Test func adversarialComposerCorpusSendsVisibleText() async throws {
         try await TuwunelInstance.withInstance(InstanceVariant(suite: "richtext")) { instance in
-            // Arrange
             let alice = try await instance.registerUser(prefix: "alice")
             let bob = try await instance.registerUser(prefix: "bob")
             let nio = try await NioPeer.start(account: bob, homeserver: instance.baseURL)
@@ -42,7 +41,6 @@ import Testing
                 ]
             let contents = drafts.map { OutgoingText(draft: $0.draft, names: NoMentionNames()).messageContent(.text).jsonValue() }
 
-            // Act
             var sent: [EventId] = []
             for content in contents {
                 sent.append(try await ComposerTraffic.send(content, to: room, as: alice, on: instance))
@@ -52,7 +50,6 @@ import Testing
             let verdicts = try ComposerTraffic.schemaVerdicts(received.map(\.source))
             await nio.stop()
 
-            // Assert
             let byEvent = Dictionary(received.map { ($0.eventId, $0) }, uniquingKeysWith: { first, _ in first })
             for (draft, event) in zip(drafts, sent) {
                 let message = try #require(byEvent[event.rawValue])
@@ -78,7 +75,6 @@ import Testing
     /// validates against the spec schema.
     @Test func quotesReachThePeerAsQuotes() async throws {
         try await TuwunelInstance.withInstance(InstanceVariant(suite: "richtext")) { instance in
-            // Arrange
             let alice = try await instance.registerUser(prefix: "alice")
             let bob = try await instance.registerUser(prefix: "bob")
             let nio = try await NioPeer.start(account: bob, homeserver: instance.baseURL)
@@ -94,7 +90,6 @@ import Testing
                 ),
             ]
 
-            // Act
             var sent: [EventId] = []
             for draft in drafts {
                 let content = OutgoingText(draft: draft.draft, names: NoMentionNames()).messageContent(.text).jsonValue()
@@ -105,7 +100,6 @@ import Testing
             let verdicts = try ComposerTraffic.schemaVerdicts(received.map(\.source))
             await nio.stop()
 
-            // Assert
             let byEvent = Dictionary(received.map { ($0.eventId, $0) }, uniquingKeysWith: { first, _ in first })
             for (draft, event) in zip(drafts, sent) {
                 let message = try #require(byEvent[event.rawValue])
@@ -121,7 +115,6 @@ import Testing
     /// code block each holding a tab reach nio with the tab in `formatted_body` and in nio's `body`.
     @Test func tabsReachThePeerInsideFormattedText() async throws {
         try await TuwunelInstance.withInstance(InstanceVariant(suite: "richtext")) { instance in
-            // Arrange
             let alice = try await instance.registerUser(prefix: "alice")
             let bob = try await instance.registerUser(prefix: "bob")
             let nio = try await NioPeer.start(account: bob, homeserver: instance.baseURL)
@@ -137,7 +130,6 @@ import Testing
                 (RichDocument(blocks: [.codeBlock(.unspecified, UserText("\tindented"))]), "```\n\tindented\n```", "<pre><code>\tindented</code></pre>"),
             ]
 
-            // Act
             var sent: [EventId] = []
             for draft in drafts {
                 let content = OutgoingText(draft: draft.draft, names: NoMentionNames()).messageContent(.text).jsonValue()
@@ -147,7 +139,6 @@ import Testing
             let received = try await ComposerTraffic.messages(in: room, nio: nio)
             await nio.stop()
 
-            // Assert
             let byEvent = Dictionary(received.map { ($0.eventId, $0) }, uniquingKeysWith: { first, _ in first })
             for (draft, event) in zip(drafts, sent) {
                 let message = try #require(byEvent[event.rawValue])

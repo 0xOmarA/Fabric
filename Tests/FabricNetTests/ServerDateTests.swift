@@ -17,7 +17,6 @@ struct ServerDateTests {
     /// them, in either order; a list keeps the dates it holds when one of its parts is no date; an empty value and a
     /// value with no date read as no date.
     @Test func dateFieldReadsOneDateOrTheNewestOfSeveral() {
-        // Arrange
         let values = [
             "Sun, 06 Nov 1994 08:49:37 GMT",
             "Sun, 06 Nov 1994 08:49:37 GMT, Sun, 06 Nov 1994 08:49:38 GMT",
@@ -28,17 +27,14 @@ struct ServerDateTests {
             "yesterday, today",
         ]
 
-        // Act
         let read = values.map { HTTPDate.serverDate(in: ResponseHeaders(fields: [ResponseHeaders.Field(name: "Date", value: $0)])) }
 
-        // Assert
         #expect(read == [Self.first, Self.second, Self.second, Self.second, Self.first, nil, nil])
     }
 
     /// An answer whose `Date` came twice, as URLSession hands it over, dates the answer; before, it read as an answer
     /// the server did not date, so no token it issued got a refresh schedule.
     @Test func answerWithARepeatedDateIsDated() {
-        // Arrange
         let response = TransportResponse(
             status: 200,
             headers: ResponseHeaders(fields: [
@@ -46,10 +42,8 @@ struct ServerDateTests {
             ]),
             body: .memory(Array("{}".utf8)))
 
-        // Act
         let date = RequestCoordinator.serverDate(of: response)
 
-        // Assert
         #expect(date == .known(Self.second))
     }
 }

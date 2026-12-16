@@ -14,13 +14,10 @@ struct KeyCustodianTests {
     /// unnamed status (here `-25244`, a deletion refused to an unlisted application, and `-34018`) is a transient
     /// unavailability with its code, never absence.
     @Test func statusTableKeepsUnavailableApartFromAbsent() {
-        // Arrange
         let statuses: [Int32] = [0, -25300, -25299, -25308, -25293, -128, -25294, -25307, -25291, -25244, -34018]
 
-        // Act
         let outcomes = statuses.map { KeychainStatus($0).outcome }
 
-        // Assert
         #expect(
             outcomes == [
                 .success, .itemNotFound, .duplicateItem, .unavailable(.interactionRequired), .unavailable(.denied),
@@ -34,19 +31,16 @@ struct KeyCustodianTests {
     /// returned key check is CryptoKit's HMAC of the documented label and store ID under the stored key, and a
     /// second creation is refused without touching the first item.
     @Test func createdKeyUsesTheDocumentedLayoutAndIsNeverReplaced() async throws {
-        // Arrange
         let fixture = try await CustodyFixture.make()
         fixture.keychain.removeBehindTheBack(fixture.item)
         let creator = SealingKeyCreator(custodian: fixture.custodian)
 
-        // Act
         let created = try await creator.createSealingKey(fixture.account, storeID: fixture.storeID)
         let stored = try #require(fixture.keychain.value(of: fixture.item))
         let second = await captured { () async throws(CustodyFailure) in
             try await creator.createSealingKey(fixture.account, storeID: fixture.storeID)
         }
 
-        // Assert
         #expect(stored.count == 57)
         #expect(stored.first == 1)
         #expect(Array(stored[1..<17]) == fixture.storeID.bytes)
@@ -67,7 +61,6 @@ struct KeyCustodianItemTests {
     /// duplicate, the mirror refuses to rewrite it, the foreign bytes stay exactly as written, no update or deletion
     /// reaches the keychain and no key is published.
     @Test func anItemAnotherProcessOverwroteIsAMismatchAndNeverReplacedByANewKey() async throws {
-        // Arrange
         let fixture = try await CustodyFixture.make()
         let otherStore = try StoreID(bytes: Array(repeating: 0xEE, count: 16))
         let otherKey = Array(repeating: UInt8(0x5A), count: 32)
@@ -76,7 +69,6 @@ struct KeyCustodianItemTests {
         let creator = SealingKeyCreator(custodian: fixture.custodian)
         let store = try fixture.mirroredStore()
 
-        // Act
         fixture.keychain.overwrite(fixture.item, with: foreignStoreBytes)
         let otherStoreVerdict = await fixture.custody.check(fixture.account, deadline: .launch)
         let refusedCreate = await captured { () async throws(CustodyFailure) in
@@ -89,7 +81,6 @@ struct KeyCustodianItemTests {
         fixture.keychain.overwrite(fixture.item, with: foreignKeyBytes)
         let otherKeyVerdict = await fixture.custody.check(fixture.account, deadline: .launch)
 
-        // Assert
         #expect(otherStoreVerdict == .keyMissing(.mismatched(.otherStore)))
         #expect(otherKeyVerdict == .keyMissing(.mismatched(.keyCheckFailed)))
         #expect(throws: CustodyFailure.duplicateItem) { try refusedCreate.get() }
@@ -106,13 +97,11 @@ struct KeyCustodianItemTests {
     /// same write over the store's own item goes through and records the new watermark (EI 1.6: a mismatched item is
     /// never overwritten). Only the Keychain is involved, so the fixture has no store at all.
     @Test func theMirrorRefusesAnItemNamingThisStoreUnderAnotherKeyAndWritesItsOwn() async throws {
-        // Arrange
         let fixture = try KeychainFixture.make()
         let store = try fixture.mirroredStore()
         let foreignKeyBytes = fixture.itemBytes(watermark: 3, key: Array(repeating: UInt8(0x5A), count: 32))
         fixture.keychain.overwrite(fixture.item, with: foreignKeyBytes)
 
-        // Act
         let refused = await captured { () async throws(MirrorWriteFailure) in
             try await fixture.custodian.maintainer.recordWatermark(CustodyWatermark(12), for: fixture.account, store: store)
         }
@@ -122,7 +111,6 @@ struct KeyCustodianItemTests {
         let accepted = try await fixture.custodian.maintainer.recordWatermark(
             CustodyWatermark(12), for: fixture.account, store: store)
 
-        // Assert
         #expect(throws: MirrorWriteFailure.itemLost(.mismatched(.keyCheckFailed))) { try refused.get() }
         #expect(afterRefusal == foreignKeyBytes)
         #expect(updatesAfterRefusal == 0)
@@ -137,7 +125,6 @@ struct KeyCustodianItemTests {
     /// cancelling them answers `cancelled`, `undecided(.cancelled)`, `MirrorWriteFailure.cancelled` and
     /// `CustodyFailure.cancelled`, with exactly one read having reached the keychain.
     @Test func callersCancelledWhileTheirItemCallIsOutstandingLearnCancellation() async throws {
-        // Arrange
         let fixture = try await CustodyFixture.make()
         let store = try fixture.mirroredStore()
         let creator = SealingKeyCreator(custodian: fixture.custodian)
@@ -161,7 +148,6 @@ struct KeyCustodianItemTests {
         await fixture.keychainClock.settle()
         let readsWhileOutstanding = fixture.keychain.counts.reads - readsBefore
 
-        // Act
         [read.cancel, check.cancel, write.cancel, create.cancel].forEach { $0() }
         let readAnswer = await read.value
         let verdict = await check.value
@@ -169,7 +155,6 @@ struct KeyCustodianItemTests {
         let createAnswer = await create.value
         release.signal()
 
-        // Assert
         #expect(readsWhileOutstanding == 1)
         #expect(fixture.keychainClock.continuous.now.offset == .zero)
         guard case .cancelled = readAnswer else {

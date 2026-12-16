@@ -20,10 +20,8 @@ struct AiortcRouteCallsTests {
     /// Two cuts in one call, each outlasting the old single restart's 15 s on the call clock, end nothing.
     @Test func callSurvivesTheRouteCutAndRestoredTwice() async throws {
         let outcome = try await NegotiationRig.run(timing: .prompt) { rig in
-            // Arrange
             try await rig.connectedCall()
 
-            // Act
             var rounds: [RouteRound] = []
             for _ in 0..<2 {
                 _ = try await rig.peer.send("cut_route")
@@ -55,7 +53,6 @@ struct AiortcRouteCallsTests {
             return (rounds: rounds, peer: peer, negotiations: offers, hungUp: rig.sender.sent.contains { $0.type == "m.call.hangup" })
         }
 
-        // Assert
         #expect(outcome.rounds == [RouteRound(restarted: true, recovered: true), RouteRound(restarted: true, recovered: true)])
         #expect(outcome.peer.phase == "connected")
         #expect(outcome.peer.negotiationsAnswered == 2)

@@ -30,17 +30,14 @@ struct DestructionFreeRecoveryTests {
     /// is private to it. The cases run one after another on the test's one reserved server slot.
     @Test(.serialized, arguments: RecoveryFault.allCases)
     func definitiveAuthAndStorageFaultsLeaveStoreAndKeyByteIdentical(fault: RecoveryFault) async throws {
-        // Arrange
         let observe: @Sendable (RecoveryFault) async throws -> RecoveryObservation =
             switch fault {
             case .invalidGrant, .softLogoutFalse: Self.authenticationFault
             case .newerSchema, .keychainUnavailable, .allServerErrors: Self.storageFault
             }
 
-        // Act
         let observation = try await observe(fault)
 
-        // Assert
         #expect(observation.evidence == fault.expectedEvidence)
         #expect(observation.stageAtVerdict == observation.stageAfter)
         #expect(fault.expectsRetirement ? observation.stageAfter.isDeviceRevoked : observation.stageAfter == .active)

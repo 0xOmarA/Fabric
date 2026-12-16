@@ -23,7 +23,6 @@ struct FixturePostStepToolTests {
     /// name it; the app's Retry finishes it.
     @Test func postStepWaitsForTheUserInFabricThenSucceedsOnceAnswered() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             let arguments: JSONObject = ["client_request_id": "compare-1", "wait_seconds": 0]
             let started = try await client.callTool("fixture_post_step", arguments: arguments).member("structured")
@@ -31,7 +30,6 @@ struct FixturePostStepToolTests {
             try await kit.settle()
             let running = try await FixturePostStepRun.read(operation, through: client)
 
-            // Act
             try await kit.rig.advance(by: .milliseconds(200))
             try await kit.settle()
             let waiting = try await FixturePostStepRun.read(operation, through: client)
@@ -49,7 +47,6 @@ struct FixturePostStepToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try running.decode(String.self, at: "state") == "running")
             #expect(try FixturePostStepRun.waiting(waiting) == "waiting fixture_compare needs_you_in_fabric")
             guard case .answered(let answer) = retried else {

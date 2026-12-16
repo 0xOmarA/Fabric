@@ -18,7 +18,6 @@ struct MemberNameRefoldMigrationTests {
     /// Alpha under names version 11 told apart: after the step Alpha is named for the refold and the index exists; after
     /// the job both names carry their user IDs, each member's `name_fold` is the key of their name, and nothing is left.
     @Test func aVersionElevenStoreGetsLookAlikeKeysAndNames() async throws {
-        // Arrange
         let target = try SchemaFixture(
             rootURL: try TestScratch.newFolder(named: "sync"), modules: try AccountSchema.dataCoreModuleSet(), creation: .useExisting)
         try FileManager.default.createDirectory(at: target.store.paths.spill, withIntermediateDirectories: true)
@@ -42,7 +41,6 @@ struct MemberNameRefoldMigrationTests {
             """, on: target.store)
         let writer = try await target.writer()
 
-        // Act
         let report = try await target.migrator().runPendingSteps(writer: writer, context: SchemaFixture.context, trace: TraceID.random())
         let named = try RawStore.integer("SELECT count(*) FROM member_name_refold", on: target.store)
         let invitationNamed = try RawStore.integer(
@@ -65,7 +63,6 @@ struct MemberNameRefoldMigrationTests {
             WHERE r.room_id = '!alpha:fixture.example' AND m.user_id IN ('@alice:fixture.example', '@bob:fixture.example') ORDER BY m.user_id
             """, on: target.store)
 
-        // Assert
         #expect(
             report.applied.filter { $0.module == SyncModule.id }.map(\.kind)
                 == SyncModule.steps.filter { $0.from >= .eleventh }.map { AppliedSchemaWorkKind.stepped(from: $0.from, $0.followUp) })

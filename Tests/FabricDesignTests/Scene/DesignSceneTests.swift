@@ -30,15 +30,12 @@ struct DesignSceneTests {
     /// a process at all).
     @Test
     func designSceneEndsQuiescent() async throws {
-        // Arrange
         let presenter = DesignScenePresenter.quiet
 
-        // Act
         let run = try await DesignScene.run(cloning: .signedIn, presenter: presenter) { scene, _ in
             await scene.rest()
         }
 
-        // Assert
         #expect(run.end.launched)
         #expect(run.end.phase == "ended", "\(run.end)")
         #expect(run.end.sleepers.isEmpty, "\(run.end)")
@@ -52,11 +49,9 @@ struct DesignSceneTests {
     /// alive unseen (the timeline's controller cycle of CR-W14-63 (12)).
     @Test
     func aSceneThatLeavesATrackedTaskAliveFailsAtItsEnd() async throws {
-        // Arrange
         let release = WakeSignal()
         let left = LeftTask()
 
-        // Act
         let failure = await #expect(throws: DesignSceneFailure.self) {
             _ = try await DesignScene.run(cloning: .signedIn) { scene, _ in
                 let generation = release.generation
@@ -67,7 +62,6 @@ struct DesignSceneTests {
         release.notify()
         await left.task?.value
 
-        // Assert
         guard case .notQuiescentAtEnd(let problems, _) = failure else {
             Issue.record("the scene ended without failing: \(String(describing: failure))")
             return
@@ -83,10 +77,8 @@ struct DesignSceneTests {
     /// storage problem. Fails if a settle rests at a start still due, or if the faults never reached the store.
     @Test
     func aStoreThatFailsItsFirstOpenOpensAtTheAccountsNextStart() async throws {
-        // Arrange
         let inbox = "inbox.sqlite-journal"
 
-        // Act
         let run = try await DesignScene.run(storage: .faultable) { scene in
             let storage = try #require(scene.storage)
             storage.failNextWrites(2, toFileNamed: inbox)
@@ -99,7 +91,6 @@ struct DesignSceneTests {
             return (owned, problem, scene.moves.map(\.reason), failed)
         }
 
-        // Assert
         let (owned, problem, moves, failed) = run.value
         #expect(failed == 2, "the inbox journal's writes that failed: \(failed)")
         #expect(owned)
@@ -113,10 +104,8 @@ struct DesignSceneTests {
     /// the gate lets it through, the world parks it and the scene rests.
     @Test
     func aRequestHeldBetweenFabricNetAndTheWorldsFailsTheScenesRest() async throws {
-        // Arrange
         let gate = DesignHandOffGate()
 
-        // Act
         let run = try await DesignScene.run(cloning: .signedIn, handOff: { gate.transport(over: $0) }) { scene, _ in
             await scene.rest()
             gate.close(holding: "/_matrix/client/v3/sync")
@@ -133,7 +122,6 @@ struct DesignSceneTests {
                 after: after)
         }
 
-        // Assert
         #expect(run.value.answered == 1, "\(run.value)")
         #expect(run.value.held == .exchangesUnmatched(DesignExchanges(onTheWire: run.value.heldByWorlds + 1, heldByWorlds: run.value.heldByWorlds)), "\(run.value)")
         #expect(run.value.clockMoved == .zero, "\(run.value)")
@@ -150,10 +138,8 @@ struct DesignSceneTests {
     /// beside them, and its waits fail at "@noor:example.net created" or before the directory lists its rooms.
     @Test
     func formsTheSceneOpensCountTheirWorkInItsActivity() async throws {
-        // Arrange
         let presenter = DesignScenePresenter.quiet
 
-        // Act
         let run = try await DesignScene.run(cloning: .signedIn, presenter: presenter) { scene, _ in
             let surface = try await scene.addSignIn()
             await scene.rest()
@@ -168,7 +154,6 @@ struct DesignSceneTests {
             return FormWork(signingIn: signingIn, searching: searching)
         }
 
-        // Assert
         #expect(run.value.signingIn.contains("model"), "\(run.value.signingIn)")
         #expect(run.value.searching.contains("model"), "\(run.value.searching)")
         #expect(run.end.busyTasks == 0 && run.end.liveTasks == 0, "\(run.end)")
@@ -181,10 +166,8 @@ struct DesignSceneTests {
     /// before the draft is written (row 10's community draft).
     @Test
     func roomsTheSceneShowsCountTheirComposersWorkInItsActivity() async throws {
-        // Arrange
         let text = "A draft the scene waits for"
 
-        // Act
         let run = try await DesignScene.run(cloning: .signedIn) { scene, corpus in
             let session = corpus.session
             let room = try await DraftRoom.make(in: scene, session: session)
@@ -203,7 +186,6 @@ struct DesignSceneTests {
             return ComposerWork(saves: saves.map { $0.label ?? "untracked" }, saved: read != .none)
         }
 
-        // Assert
         #expect(run.value.saves == ["model"], "\(run.value.saves)")
         #expect(run.value.saved)
     }
@@ -216,10 +198,8 @@ struct DesignSceneTests {
     /// and her list live, as a render needs (`waitForRenderable()`).
     @Test
     func corpusClockMovesEndWithTheServerAnswering() async throws {
-        // Arrange
         let move = DesignCorpus.awakeGap
 
-        // Act
         let run = try await DesignScene.run(cloning: .signedIn) { scene, corpus in
             let session = corpus.session
             let board = try #require(scene.composition.process?.freshness)
@@ -231,7 +211,6 @@ struct DesignSceneTests {
                 parked: parked, parkedList: parkedList, answered: board.standing(of: session.surface.key), answeredList: session.listModel.freshness)
         }
 
-        // Assert
         #expect(run.value.parked == .serverUnreachable, "\(run.value)")
         #expect(run.value.parkedList == .offline, "\(run.value)")
         #expect(run.value.answered == .answering(.live), "\(run.value)")
@@ -244,10 +223,8 @@ struct DesignSceneTests {
     /// fill, the transcript's own area drawn with its messages, and Alice's name among the text drawn.
     @Test
     func renderOfTodaysWindowIsNotBlank() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "todays-window")
 
-        // Act
         let run = try await DesignScene.run(seeding: [.row(.aliceDirect)]) { scene, corpus in
             let session = corpus.session
             let manifest = corpus.manifest
@@ -256,7 +233,6 @@ struct DesignSceneTests {
             return try await scene.render(RenderRequest(key: try RenderKey(surface: "s8", state: "alice-direct", appearance: .dark)), into: folder)
         }
 
-        // Assert
         let picture = PixelSummary(run.value.criticPixels)
         let transcript = try #require(run.value.sidecar.views.first { $0.className == "FabricUI.TimelineTableView" })
         let messages = PixelSummary(run.value.criticPixels, in: transcript.frame)
@@ -273,7 +249,6 @@ struct DesignSceneTests {
     /// or visible, the production window included.
     @Test
     func rendersAreSRGBAndWindowsNeverShow() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "srgb")
         let watch = ScreenWatch()
         let swatchWindow = FixtureWindows.make()
@@ -281,7 +256,6 @@ struct DesignSceneTests {
         content.addSubview(FixtureWindows.swatch(frame: content.bounds, colour: .systemBlue))
         let expected = try #require(RenderAuditTests.srgb(.systemBlue, in: .aqua))
 
-        // Act
         let run = try await DesignScene.run(cloning: .signedIn, beforeLaunch: { _ in watch.look() }) { scene, _ in
             watch.look()
             let window = try await scene.render(RenderRequest(key: try RenderKey(surface: "s3", state: "signed-in", appearance: .light)), into: folder)
@@ -292,7 +266,6 @@ struct DesignSceneTests {
         }
         watch.look()
 
-        // Assert
         #expect(run.value.allSatisfy { PNGPixels.isSRGB($0.png) })
         let centre = try #require(run.value.last?.pixels.colour(x: 1100, y: 720))
         #expect(centre.deltaE(to: expected) < 0.6, "\(centre.hex) against \(expected.hex)")
@@ -309,11 +282,9 @@ struct DesignSceneTests {
     /// plant the sampler ignored would leave the white case flagged too.
     @Test
     func contrastSamplerFlagsDarkTextOnTheDarkCard() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "dark-text")
         let plantedText = CorpusText.aliceConversation.last?.text ?? ""
 
-        // Act
         let run = try await DesignScene.run(seeding: [.row(.aliceDirect)]) { scene, corpus in
             let session = corpus.session
             let manifest = corpus.manifest
@@ -333,7 +304,6 @@ struct DesignSceneTests {
         let darkBlack = DarkInk.plant(black, onRunsContaining: plantedText, in: dark.sidecar)
         let lightBlack = DarkInk.plant(black, onRunsContaining: plantedText, in: light.sidecar)
 
-        // Assert
         let whiteFlags = DarkInk.lowContrastTexts(in: darkWhite.sidecar, pixels: dark.pixels)
         let blackFlags = DarkInk.lowContrastTexts(in: darkBlack.sidecar, pixels: dark.pixels)
         let lightFlags = DarkInk.lowContrastTexts(in: lightBlack.sidecar, pixels: light.pixels)
@@ -348,10 +318,8 @@ struct DesignSceneTests {
     /// the clock has moved by the hold after the session's own read of the board landed (`lastRead`, when the hold starts).
     @Test
     func deniedPresenterSelectsTheNotificationsLine() async throws {
-        // Arrange
         let expected = BannerSelection.banner(.delivery(.notificationsNotAuthorized(.denied)))
 
-        // Act
         let run = try await DesignScene.run(cloning: .signedIn, presenter: .denied) { scene, corpus in
             let session = corpus.session
             let board = try #require(scene.composition.process?.environment.board)
@@ -367,7 +335,6 @@ struct DesignSceneTests {
             return session.health.selection
         }
 
-        // Assert
         #expect(run.value == expected)
     }
 
@@ -376,17 +343,14 @@ struct DesignSceneTests {
     /// An account without recovery is not healthy: its window reminds it to set recovery up (3.20, `recoveryNotSetUp`).
     @Test
     func healthySceneShowsNoHealthLineOrBanner() async throws {
-        // Arrange
         let presenter = DesignScenePresenter.quiet
 
-        // Act
         let run = try await DesignScene.run(cloning: .recoverySetUp, presenter: presenter) { scene, corpus in
             let session = corpus.session
             try await scene.waitForRenderable()
             return session.health.selection
         }
 
-        // Assert
         #expect(run.value == .none, "\(run.value)")
     }
 }

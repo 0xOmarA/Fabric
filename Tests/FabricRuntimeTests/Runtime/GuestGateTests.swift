@@ -25,7 +25,6 @@ struct GuestGateTests {
     /// marker is written exactly once (200) and the gate is confirmed on `serverMarker`; a relaunch in the same boot
     /// session sends no `account_data` request.
     @Test func aGuestsGateConfirmsFromLocalEvidenceAcrossARebootAndTheMemberGateWritesTheMarkerOnce() async throws {
-        // Arrange
         let host = RebootableHost()
         let world = try await GuestWorld.make(role: .app, versions: ["v1.1", "v1.2", "v1.19"], upgrade: .inPlace(.kept), host: host)
         let first = try await world.launch()
@@ -37,7 +36,6 @@ struct GuestGateTests {
         host.reboot()
         let rebootStart = world.server.exchanges.count
 
-        // Act
         let rebooted = try await world.launch()
         let afterReboot = try await GuestGateReading.read(rebooted)
         let rebootLaunch = world.guestRequests(from: rebootStart)
@@ -54,7 +52,6 @@ struct GuestGateTests {
         world.server.shutDown()
         let rebootUnlisted = try GuestRequestJudge.unlisted(rebootLaunch, advertising: SpecVersion(major: 1, minor: 19))
 
-        // Assert
         #expect(before.gate == GuestGateReading.confirmed && before.basis == GuestUpgradeTests.localEvidence)
         #expect(!before.outbound.isEmpty)
         #expect(afterReboot.bootSession != before.bootSession)
@@ -75,7 +72,6 @@ struct GuestGateTests {
     /// retry: the gate stays pending on `localEvidence`. The next acquisition repeats the confirmation: it writes the
     /// marker once (200) and records `serverMarker`.
     @Test func aMemberGateWhoseMarkerWriteNeverEndedIsConfirmedByTheNextAcquisition() async throws {
-        // Arrange
         let world = try await GuestWorld.make(role: .app, versions: ["v1.1", "v1.2", "v1.19"], upgrade: .inPlace(.kept))
         let first = try await world.launch()
         world.server.enqueue(.fault(.connectionLost), for: GuestGateSteps.marker(of: world))
@@ -84,14 +80,12 @@ struct GuestGateTests {
         await first.quit()
         let start = world.server.exchanges.count
 
-        // Act
         let again = try await world.launch()
         let resumed = try await GuestGateReading.read(again)
         let writes = GuestGateSteps.markerWrites(of: world, from: start)
         await again.quit()
         world.server.shutDown()
 
-        // Assert
         #expect(outcome == .upgraded)
         #expect(stopped.gate == GuestGateReading.pending && stopped.basis == GuestUpgradeTests.localEvidence, "\(stopped)")
         #expect(resumed.gate == GuestGateReading.confirmed && resumed.basis == GuestUpgradeTests.serverMarker)
@@ -106,7 +100,6 @@ extension GuestGateTests {
     /// server's marker with exactly one `GET` of it, answered 200, and no `PUT`, and the gate is confirmed on
     /// `serverMarker` with the new boot session recorded.
     @Test func afterAnInPlaceUpgradeAnAgentInANewBootSessionReadsTheServersMarkerOnceAndWritesNone() async throws {
-        // Arrange
         let host = RebootableHost()
         let world = try await GuestWorld.make(role: .app, versions: ["v1.1", "v1.2", "v1.19"], upgrade: .inPlace(.kept), host: host)
         let app = try await world.launch()
@@ -118,14 +111,12 @@ extension GuestGateTests {
         host.reboot()
         let agentStart = world.server.exchanges.count
 
-        // Act
         let agent = try await GuestGateSteps.launchAgent(of: world, host: host)
         let reading = try await GuestGateReading.read(agent)
         let agentMarker = GuestGateSteps.markerExchanges(of: world, from: agentStart)
         await agent.quit()
         world.server.shutDown()
 
-        // Assert
         #expect(asGuest == [])
         #expect(outcome == .upgraded)
         #expect(upgradeWrites == [200], "\(upgradeWrites)")

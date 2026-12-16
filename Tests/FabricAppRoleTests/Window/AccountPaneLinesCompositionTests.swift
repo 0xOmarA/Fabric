@@ -21,7 +21,6 @@ struct AccountPaneLinesCompositionTests {
     /// The name write fails, then a time-zone write succeeds after it: the name's line stays, the field still shows the
     /// stored name; a later name write that succeeds clears it.
     @Test func aFailedWritesLineStaysUntilItsOwnRowSucceeds() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in SettingsOpenersCompositionTests.answerLegacyFacts(scene) }
         let transport = open.scene.transport
         transport.answer(.put, pathPrefix: Self.profile, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"no"}"#)
@@ -38,7 +37,6 @@ struct AccountPaneLinesCompositionTests {
         transport.answer(.put, namePath, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"no"}"#)
         transport.answer(.put, pathPrefix: Self.profile, status: 200, body: "{}")
 
-        // Act
         form.perform(.shareTimeZone(true))
         await open.scene.settle { transport.paths(.put, prefix: Self.profile).count == 2 }
         _ = await open.scene.rest()
@@ -50,7 +48,6 @@ struct AccountPaneLinesCompositionTests {
         let afterItsOwnRow = form.facts
         await open.close()
 
-        // Assert
         #expect(afterTheOtherRow.failure(of: .name)?.sentence.hasPrefix(AccountFormCopy.nameFailed) == true)
         #expect(afterTheOtherRow.failure(of: .timeZone) == nil)
         #expect(afterTheOtherRow.displayName == stored)
@@ -78,7 +75,6 @@ struct AccountPaneLinesCompositionTests {
     /// and the result lands there.
     @Test(arguments: AfterClosing.allCases)
     func aPasswordChangesResultLandsOnItsOwnSheetOrUnderTheButton(after closing: AfterClosing) async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in SettingsOpenersCompositionTests.answerLegacyFacts(scene) }
         let transport = open.scene.transport
         transport.hold(.post, Self.password)
@@ -97,7 +93,6 @@ struct AccountPaneLinesCompositionTests {
         }
         let whileSending = form.passwordSheet
 
-        // Act
         transport.answerOnce(.post, Self.password, status: 200, body: "{}")
         await open.scene.settle { form.passwordSheet == .changed || form.facts.passwordLine != nil }
         _ = await open.scene.rest()
@@ -105,7 +100,6 @@ struct AccountPaneLinesCompositionTests {
         let line = form.facts.passwordLine
         await open.close()
 
-        // Assert
         switch closing {
         case .staysClosed:
             #expect(whileSending == nil)

@@ -66,7 +66,6 @@ struct ComposerNoticeBandGalleryTests {
     /// The edge follows the band's height and the action either aligns with the first baseline or moves below the text.
     @Test(arguments: Variant.allCases, ComponentGalleryAppearance.allCases)
     func bandKeepsItsEdgeAndUsableControls(_ variant: Variant, _ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let review = NSButton(title: "", target: nil, action: nil)
         let close = NSButton(title: "Close", target: nil, action: nil)
         let image = NSImage(systemSymbolName: variant.isValidation ? "exclamationmark.triangle.fill" : "exclamationmark.shield", accessibilityDescription: nil)
@@ -79,7 +78,6 @@ struct ComposerNoticeBandGalleryTests {
         let lineCount = band.lines(forWidth: variant.width)
         let size = CGSize(width: variant.width, height: ComposerNoticeBand.height(lines: lineCount))
 
-        // Act
         let pixels = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in band })
         let first = (glyph: band.glyph.frame, text: band.sentence.frame, link: review.frame, close: close.frame)
         let leftBaseline = band.sentence.frame.minY + band.sentence.firstBaselineOffsetFromTop
@@ -88,7 +86,6 @@ struct ComposerNoticeBandGalleryTests {
         let titleRect = review.cell?.titleRect(forBounds: review.bounds)
         let titleTop = titleRect.map { review.isFlipped ? $0.minY : review.bounds.maxY - $0.maxY }
 
-        // Assert
         #expect(size.height == variant.height)
         #expect(pixels.pixelsHigh == Int(variant.height * 2))
         #expect(band.rule.frame == CGRect(x: 0, y: variant.height - 1, width: variant.width, height: 1))
@@ -126,7 +123,6 @@ struct ComposerNoticeBandGalleryTests {
     /// The recovery action stays inside a narrow validation band beside its wrapping sentence.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func draftReadRetryKeepsAReachableTarget(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let retry = NSButton(title: "Try Again", target: nil, action: nil)
         let band = ComposerNoticeBand(
             kind: .validation, inset: 13, image: NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: nil),
@@ -134,7 +130,6 @@ struct ComposerNoticeBandGalleryTests {
             review: retry)
         let width: CGFloat = 224
 
-        // Act
         band.show("Fabric couldn't read your saved draft on this Mac.", actionTitle: "Try Again")
         let height = ComposerNoticeBand.height(lines: band.lines(forWidth: width))
         let picture = try #require(ComponentGallery.bitmap(size: CGSize(width: width, height: height), appearance: appearance) { _ in band })
@@ -142,7 +137,6 @@ struct ComposerNoticeBandGalleryTests {
         let separation = retry.frame.minX - band.sentence.frame.maxX
         band.show("Reading your saved draft…")
 
-        // Assert
         #expect(height == 52 && picture.pixelsWide == 448)
         #expect(reaches && separation == 12)
         #expect(retry.isHidden)

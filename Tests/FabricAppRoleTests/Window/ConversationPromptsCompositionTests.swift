@@ -45,13 +45,11 @@ struct ConversationPromptsCompositionTests {
     /// Location confirmed in the conversation it was started in sends the position there, and its sheet named it: the
     /// control that shows the rest of this suite drops something on purpose, not by accident.
     @Test func locationConfirmedWhereItWasStartedSendsThere() async throws {
-        // Arrange
         let open = try await Self.launch()
         let window = open.window
         open.scene.prompts.holds = true
         let composer = try #require(window.pane.composer)
 
-        // Act
         window.shareLocation(from: composer)
         await open.scene.settle { open.scene.prompts.held.contains { $0.isOpen } }
         let preview = open.scene.prompts.locationPreviews.last
@@ -61,7 +59,6 @@ struct ConversationPromptsCompositionTests {
         let sent = Self.locationsSent(in: open)
         await open.close()
 
-        // Assert
         #expect(preview?.conversation == "Room 0")
         #expect(preview?.inThread == false)
         #expect(preview?.title == L10n.locationConfirmTitle(conversation: "Room 0"), "\(String(describing: preview?.title))")
@@ -71,7 +68,6 @@ struct ConversationPromptsCompositionTests {
     /// The position is read slowly (held here, as macOS's first permission prompt holds it), and meanwhile the person
     /// opens the other conversation: the position read for the first shows no sheet over the second and sends nothing.
     @Test func aPositionReadAfterTheWindowMovedShowsNothing() async throws {
-        // Arrange
         let open = try await Self.launch()
         let window = open.window
         let composer = try #require(window.pane.composer)
@@ -82,7 +78,6 @@ struct ConversationPromptsCompositionTests {
         await open.scene.settle { held.gate.waiting == 1 }
         try await open.showHeader(of: open.rooms[1])
 
-        // Act
         held.gate.release()
         await open.scene.settle { held.firstLanded }
         _ = await open.scene.rest()
@@ -91,7 +86,6 @@ struct ConversationPromptsCompositionTests {
         let sent = Self.locationsSent(in: open)
         await open.close()
 
-        // Assert
         #expect(sheets.isEmpty, "a sheet showed over the other conversation: \(sheets)")
         #expect(counted == 0)
         #expect(sent.isEmpty, "\(sent)")
@@ -100,7 +94,6 @@ struct ConversationPromptsCompositionTests {
     /// A failure in the first composition clears its progress and cannot ask anything over the next one.
     @Test(arguments: [LocationFixOutcome.refused(.restricted), .failed(.unavailable)])
     func aLocationFailureAfterNavigationShowsNothing(outcome: LocationFixOutcome) async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1, location: FixedLocationSource(outcome))
         let window = open.window
         await open.waitUntilOwned()
@@ -111,7 +104,6 @@ struct ConversationPromptsCompositionTests {
         open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
         let before = open.scene.prompts.askedOn.count
 
-        // Act
         window.shareLocation(from: composer)
         await open.scene.settle { held.gate.waiting == 1 }
         let waiting = composer.isReadingLocation
@@ -124,7 +116,6 @@ struct ConversationPromptsCompositionTests {
         let after = open.scene.prompts.askedOn.count
         await open.close()
 
-        // Assert
         #expect(waiting && busy?.isEnabled == false)
         #expect(before == after)
     }
@@ -132,7 +123,6 @@ struct ConversationPromptsCompositionTests {
     /// The Location sheet shows for the first conversation, and the window moves to the second (a notification's click):
     /// the sheet closes, and Send pressed on it afterwards sends nothing anywhere.
     @Test func theLocationSheetClosesWhenTheWindowMovesAndSendsNothing() async throws {
-        // Arrange
         let open = try await Self.launch()
         let window = open.window
         open.scene.prompts.holds = true
@@ -141,7 +131,6 @@ struct ConversationPromptsCompositionTests {
         await open.scene.settle { open.scene.prompts.held.contains { $0.isOpen } }
         let sheet = try #require(open.scene.prompts.held.last)
 
-        // Act
         window.navigate(to: .room(open.account.key, .room(open.rooms[1]), via: []))
         await open.scene.settle { window.shownFacts?.room == open.rooms[1] }
         let openAfterMove = sheet.isOpen
@@ -151,7 +140,6 @@ struct ConversationPromptsCompositionTests {
         let sent = Self.locationsSent(in: open)
         await open.close()
 
-        // Assert
         #expect(!openAfterMove, "the sheet stayed over the other conversation")
         #expect(counted == 0)
         #expect(sent.isEmpty, "\(sent)")
@@ -162,7 +150,6 @@ struct ConversationPromptsCompositionTests {
     /// timeline. Send puts the position into the thread it was started in, never into the main timeline the window shows
     /// by then (the placement is the one taken when Location was chosen).
     @Test func aLocationStartedInAThreadGoesIntoThatThreadWhateverTheWindowShowsBySend() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let root = ThreadComposerCompositionTests.root
         let open = try await OpenWindow.launch(rooms: 1, extra: ThreadComposerCompositionTests.thread(in: room), location: Self.here) { scene, account in
@@ -184,7 +171,6 @@ struct ConversationPromptsCompositionTests {
         let sheet = try #require(open.scene.prompts.held.last)
         let preview = open.scene.prompts.locationPreviews.last
 
-        // Act
         window.closeThread()
         await open.scene.settle { window.threadCard.composer == nil }
         let stillOpen = sheet.isOpen
@@ -193,7 +179,6 @@ struct ConversationPromptsCompositionTests {
         let relation = ThreadComposerCompositionTests.relation(of: sent)
         await open.close()
 
-        // Assert
         #expect(preview?.inThread == true)
         #expect(preview?.title == L10n.locationConfirmTitleThread(conversation: "Room 0"), "\(String(describing: preview?.title))")
         #expect(stillOpen, "the sheet closed although the window still shows its conversation")
@@ -206,7 +191,6 @@ struct ConversationPromptsCompositionTests {
     /// window moved to the second does nothing, even from a prompt that did not close (an answer already on its way, a
     /// sheet AppKit still held). One answered before the move acts: the control that the guard, not the prompt, refused.
     @Test func anAnswerArrivingAfterTheWindowMovedActsOnNothing() async throws {
-        // Arrange
         let open = try await Self.launch()
         let window = open.window
         let heard = AnswersHeard()
@@ -218,19 +202,16 @@ struct ConversationPromptsCompositionTests {
         }
         heard.deliver[0](1)
 
-        // Act
         try await open.showHeader(of: open.rooms[1])
         heard.deliver[1](2)
         await open.close()
 
-        // Assert
         #expect(heard.acted == [1], "\(heard.acted)")
     }
 
     /// A message's Delete asked in the first conversation closes when the window moves to the second, and its
     /// confirmation pressed afterwards redacts nothing.
     @Test func aMessagesDeleteQuestionClosesWhenTheWindowMoves() async throws {
-        // Arrange
         let open = try await Self.launch()
         let window = open.window
         open.scene.prompts.holds = true
@@ -239,7 +220,6 @@ struct ConversationPromptsCompositionTests {
         await open.scene.settle { open.scene.prompts.held.contains { $0.isOpen } }
         let sheet = try #require(open.scene.prompts.held.last)
 
-        // Act
         try await open.showHeader(of: open.rooms[1])
         let openAfterMove = sheet.isOpen
         sheet.answer(.confirmed)
@@ -248,7 +228,6 @@ struct ConversationPromptsCompositionTests {
         let redactions = open.rooms.map { open.scene.transport.requests(.put, under: "/_matrix/client/v3/rooms/\($0.rawValue)/redact/").count }
         await open.close()
 
-        // Assert
         #expect(!openAfterMove, "the Delete question stayed over the other conversation")
         #expect(redactions == [0, 0], "\(redactions)")
     }

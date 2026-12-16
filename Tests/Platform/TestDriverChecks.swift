@@ -30,12 +30,10 @@ import Testing
     /// intermediate and holds no cdhash (the property that keeps the Accessibility grant across rebuilds), and the
     /// bundle is an LSUIElement application that is not Fabric.
     @Test func driverBundleIsSignedWithARequirementThatSurvivesRebuilds() throws {
-        // Arrange
         let output = try Repository.scratchFolder(named: "driver-bundle")
         let scratch = Repository.root.appending(path: "build/platform-swiftpm").path(percentEncoded: false)
         let leaf = try BundleSigningTests.identityName()
 
-        // Act
         let assembly = try Processes.script("bundle-test-driver.sh", ["--output", output.path(percentEncoded: false), "--scratch-path", scratch])
         let app = output.appending(path: "Fabric Test Driver.app", directoryHint: .isDirectory)
         let requirement = try Processes.tool("/usr/bin/codesign", ["-dr", "-", app.path(percentEncoded: false)]).standardOutput
@@ -43,7 +41,6 @@ import Testing
         let agentElement = try Processes.tool(
             "/usr/bin/plutil", ["-extract", "LSUIElement", "raw", "-o", "-", app.appending(path: "Contents/Info.plist").path(percentEncoded: false)])
 
-        // Assert
         #expect(assembly.status == 0)
         #expect(assembly.standardOutput.hasSuffix("Fabric Test Driver.app\n"))
         #expect(identifier == "app.fabric.mac.testdriver")
@@ -58,14 +55,11 @@ import Testing
     /// `dumpTree` reads another application's tree without changing anything: with the grant the Dock's tree lists the
     /// Finder's application item (the Dock always keeps it), without it the command answers `accessibilityNotGranted`.
     @Test func treeDumpListsTheDocksFinderItemAccordingToTheDriversOwnTrust() throws {
-        // Arrange
         let target = TreeDumpTarget(root: .application(bundleIdentifier: "com.apple.dock"), preparation: .nothing, maxDepth: 3)
 
-        // Act
         let status = try driver.currentStatus()
         let answer = try driver.send(.dumpTree(target: target), timeout: .seconds(10))
 
-        // Assert
         switch (status.accessibility, answer) {
         case (.granted, .tree(let lines)):
             #expect(lines.contains { $0.contains("AXDockItem/AXApplicationDockItem") && $0.contains("title=\"Finder\"") })
@@ -80,11 +74,9 @@ import Testing
     /// grant answers `accessibilityNotGranted` with exactly that step when it is missing, and answers from the
     /// interface (here: no such banner) when it is granted, instead of hanging either way.
     @Test func interfaceCommandsAnswerAccordingToTheDriversOwnTrust() throws {
-        // Arrange
         let text = "no-such-notification-\(UUID().uuidString)"
         let match = NotificationMatch(appName: "Fabric Platform Test", text: text)
 
-        // Act
         let status = try driver.perform(.status) { (result: DriverResult) -> DriverStatus? in
             guard case .status(let report) = result else {
                 return nil
@@ -93,7 +85,6 @@ import Testing
         }
         let answer = try driver.send(.findNotification(match: match, scope: .banner), timeout: .seconds(2))
 
-        // Assert
         let expected: DriverResult = switch status.accessibility {
         case .granted: .notFound(what: "a banner showing \"\(text)\" of Fabric Platform Test")
         case .notGranted: .accessibilityNotGranted(instruction: status.instruction)
@@ -109,14 +100,11 @@ import Testing
     /// Support), never a file inside a checkout, so a run in any worktree or clone sees what a crashed run elsewhere
     /// left changed and deleting `build/` cannot lose it; `scripts/test.sh` refuses a driver that reports another file.
     @Test func driverJournalsSettingsInTheMachineWideFileOutsideTheCheckout() throws {
-        // Arrange
         let expected = PlatformState.journal.path(percentEncoded: false)
         let checkout = Repository.root.standardizedFileURL.path(percentEncoded: false)
 
-        // Act
         let status = try driver.currentStatus()
 
-        // Assert
         #expect(status.journalPath == expected)
         #expect(!status.journalPath.hasPrefix(checkout))
     }
@@ -125,14 +113,11 @@ import Testing
     /// LaunchServices types as Foreground; its Dock tile is counted with the grant and reported as not observable
     /// without it.
     @Test func presenceOfARunningApplicationIsReportedWithoutTheGrant() throws {
-        // Arrange
         let finder = PresenceTarget(bundleIdentifier: "com.apple.finder", bundlePath: "/System/Library/CoreServices/Finder.app")
 
-        // Act
         let report = try driver.presence(of: finder)
         let trust = driver.status.accessibility
 
-        // Assert
         #expect(report.processes.count == 1)
         #expect(report.processes.first?.policy == .regular)
         #expect(report.processes.first?.launchServicesType == "Foreground")
@@ -142,15 +127,12 @@ import Testing
     /// A line that is not a request is answered with `failed` under the id it carries, and the driver keeps serving:
     /// the next request is answered normally, by the same process.
     @Test func undecodableRequestIsRefusedAndTheChannelKeepsServing() throws {
-        // Arrange
         let id = "malformed-\(UUID().uuidString)"
         let line = Data(#"{"id":"\#(id)","timeoutMilliseconds":1000,"command":{"noSuchCommand":{}}}"#.utf8)
 
-        // Act
         let refusal = try driver.exchange(line, id: id, waiting: .seconds(10), for: "a malformed line")
         let next = try driver.currentStatus()
 
-        // Assert
         #expect(refusal == .failed(reason: "the request does not decode"))
         #expect(next.pid == driver.status.pid)
         #expect(next.instruction == driver.status.instruction)
@@ -159,13 +141,10 @@ import Testing
     /// Started outside LaunchServices with a relative channel folder, the driver refuses its arguments with `EX_USAGE`
     /// before it opens any channel.
     @Test func relativeChannelFolderIsRefusedWithUsageStatus() throws {
-        // Arrange
         let executable = TestDriver.bundle.appending(path: "Contents/MacOS/FabricTestDriver")
 
-        // Act
         let outcome = try Processes.run(executable, arguments: ["--channel", "relative/folder"], timeout: .seconds(10))
 
-        // Assert
         #expect(outcome.status == 64)
     }
 }

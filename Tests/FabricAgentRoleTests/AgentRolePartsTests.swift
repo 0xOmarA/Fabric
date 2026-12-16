@@ -18,21 +18,18 @@ struct AgentRolePartsTests {
     /// Every phase rewrites the status row with this build, this pid, one instance per process and the permission read;
     /// a disk build check updates only the disk column.
     @Test func statusRowCarriesThePhaseOneInstanceAndTheDiskBuild() async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "agent-root"))
         let store = try await AgentStatusStore.open(paths, profile: .host)
         let running = BuildStamp(bytes: Array(repeating: 1, count: 16))
         let disk = BuildStamp(bytes: Array(repeating: 2, count: 16))
         let recorder = AgentStatusRecorder(store: store, build: running, presenter: FixedPermissionPresenter(.alertsOff))
 
-        // Act
         let launching = await recorder.record(.launching)
         let first = try await store.status()
         _ = await recorder.record(.running)
         await recorder.recordDiskBuild(disk)
         let second = try await store.status()
 
-        // Assert
         #expect(launching == .written)
         guard case .reported(let before) = first, case .reported(let after) = second else {
             Issue.record("no status row was written")
@@ -52,7 +49,6 @@ struct AgentRolePartsTests {
     /// A production bundle ignores every test-suite value; a bundle assembled for a suite honours them, and is refused
     /// rather than put on the channel's root without a root of its own (`AgentLaunchRefusalTests`).
     @Test func onlyATestSuiteBundleHonoursTheSuiteEnvironment() throws {
-        // Arrange
         let production = try Self.bundle(named: "Production", suite: .none)
         let suite = try Self.bundle(named: "Suite", suite: "gui")
         let environment = [
@@ -60,14 +56,12 @@ struct AgentRolePartsTests {
         ]
         let time = ManualTimeSource().timeSource
 
-        // Act
         let productionOptions = try AgentLaunchOptions.read(bundle: production, environment: environment, time: time)
         let suiteOptions = try AgentLaunchOptions.read(bundle: suite, environment: environment, time: time)
         let relative = Result { () throws(SuiteRefusal) in
             try AgentLaunchOptions.read(bundle: suite, environment: ["FABRIC_DATA_ROOT": "relative/root", "FABRIC_KEYCHAIN_RUN": "run7"], time: time)
         }
 
-        // Assert
         #expect(productionOptions.root == .channel)
         #expect(productionOptions.keychain == .channel)
         #expect(productionOptions.dataJob == .released)
@@ -84,16 +78,13 @@ struct AgentRolePartsTests {
 
     /// Each phase maps to its own `agent_status.phase` code, the dormant reason and the serving mode folded in.
     @Test func everyPhaseHasItsOwnStoredCode() {
-        // Arrange
         let phases: [AgentPhase] = [
             .launching, .dormant(.userTurnedOff), .dormant(.noAccounts), .dormant(.notTheRegisteredCopy), .running, .serving(.noAccounts),
             .serving(.onDemand), .stopping,
         ]
 
-        // Act
         let codes = phases.map(\.code)
 
-        // Assert
         #expect(
             codes == [
                 .launching, .dormantUserTurnedOff, .dormantNoAccounts, .dormantNotTheRegisteredCopy, .running, .servingNoAccounts, .servingOnDemand,
@@ -104,18 +95,15 @@ struct AgentRolePartsTests {
     /// A serving phase is written to the status row the registrar reads under its own code (agent access 2.3), so the
     /// app reads a serving agent, not a dormant or running one.
     @Test func servingPhasesAreWrittenToTheStatusRow() async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "agent-root"))
         let store = try await AgentStatusStore.open(paths, profile: .host)
         let recorder = AgentStatusRecorder(store: store, build: BuildStamp(bytes: Array(repeating: 1, count: 16)), presenter: FixedPermissionPresenter(.alertsOff))
 
-        // Act
         _ = await recorder.record(.serving(.noAccounts))
         let noAccounts = try await store.status()
         _ = await recorder.record(.serving(.onDemand))
         let onDemand = try await store.status()
 
-        // Assert
         guard case .reported(let first) = noAccounts, case .reported(let second) = onDemand else {
             Issue.record("no status row was written")
             return
@@ -126,11 +114,9 @@ struct AgentRolePartsTests {
 
     /// The runtime's safety pass reaches the lifecycle's stream as `safetyPassRan`, after the events already queued.
     @Test func safetyPassOfTheRuntimeReachesTheLifecycleStream() async {
-        // Arrange
         let feed = AgentEventFeed()
         feed.send(.standingMayHaveChanged)
 
-        // Act
         await feed.safetyPassRan()
         var received: [AgentEvent] = []
         for await event in feed.events {
@@ -140,7 +126,6 @@ struct AgentRolePartsTests {
             }
         }
 
-        // Assert
         #expect(received == [.standingMayHaveChanged, .safetyPassRan])
     }
 

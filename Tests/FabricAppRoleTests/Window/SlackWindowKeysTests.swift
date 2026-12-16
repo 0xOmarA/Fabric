@@ -17,7 +17,6 @@ struct SlackWindowKeysTests {
     /// ⌘J shows the first unread message of the conversation, also from the message box, and does nothing to the main
     /// window under a sheet or with Settings in front.
     @Test func commandJJumpsToTheFirstUnreadOnlyFromTheMainWindow() async throws {
-        // Arrange
         Self.takers = []
         let open = try await OpenWindow.launch(rooms: 1, messages: 3)
         open.session.open(open.rooms[0], origin: .keyboard)
@@ -27,7 +26,6 @@ struct SlackWindowKeysTests {
         let key = MenuKeyEquivalent("j", [.command])
         let jumped = { open.scene.milestones.milestones.filter { $0 == .navigated(.event(open.account.key, open.rooms[0], first)) }.count }
 
-        // Act
         let underSheet = try await Self.underSheet(of: open) { sheet in try Self.press(key, in: sheet, open: open) }
         let afterSheet = jumped()
         let inSettings = try Self.inSettings(of: open) { settings in try Self.press(key, in: settings, open: open) }
@@ -38,7 +36,6 @@ struct SlackWindowKeysTests {
         let afterBox = jumped()
         await open.close()
 
-        // Assert
         #expect(!underSheet && afterSheet == 0, "\(Self.takers)")
         #expect(!inSettings && afterSettings == 0, "\(Self.takers)")
         #expect(fromBox && afterBox == 1, "\(Self.takers)")
@@ -47,7 +44,6 @@ struct SlackWindowKeysTests {
     /// ⌥⇧↓ and ⌥⇧↑ open the next and previous unread conversation, also from the message box, whose draft stays; under a
     /// sheet or with Settings in front they leave the shown conversation alone.
     @Test func optionShiftArrowsStepThroughUnreadConversationsOnlyFromTheMainWindow() async throws {
-        // Arrange
         Self.takers = []
         let open = try await OpenWindow.launch(rooms: 3, messages: 0, unreadIn: [0, 2])
         await open.commandsSettled()
@@ -56,7 +52,6 @@ struct SlackWindowKeysTests {
         let down = MenuKeyEquivalent(MenuKeyEquivalent.downArrow, [.option, .shift])
         let up = MenuKeyEquivalent(MenuKeyEquivalent.upArrow, [.option, .shift])
 
-        // Act
         let underSheet = try await Self.underSheet(of: open) { sheet in try Self.press(down, in: sheet, open: open) }
         let afterSheet = open.session.shownRoom
         let inSettings = try Self.inSettings(of: open) { settings in try Self.press(down, in: settings, open: open) }
@@ -77,7 +72,6 @@ struct SlackWindowKeysTests {
         let draft = open.window.pane.composer?.textView.string
         await open.close()
 
-        // Assert
         #expect(!underSheet && afterSheet == open.rooms[1], "\(Self.takers)")
         #expect(!inSettings && afterSettings == open.rooms[1], "\(Self.takers)")
         #expect(next && afterNext == open.rooms[2], "\(Self.takers)")
@@ -88,7 +82,6 @@ struct SlackWindowKeysTests {
     /// ⌘+, ⌘- and ⌘0 step the text size and restore it, also from the message box, and change nothing under a sheet
     /// or with Settings in front.
     @Test func commandPlusMinusAndZeroSizeTheTextOnlyFromTheMainWindow() async throws {
-        // Arrange
         Self.takers = []
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         open.session.open(open.rooms[0], origin: .keyboard)
@@ -100,7 +93,6 @@ struct SlackWindowKeysTests {
         let smaller = MenuKeyEquivalent("-", [.command])
         let actual = MenuKeyEquivalent("0", [.command])
 
-        // Act
         let underSheet = try await Self.underSheet(of: open) { sheet in try Self.press(bigger, in: sheet, open: open) }
         let afterSheet = size()
         let inSettings = try Self.inSettings(of: open) { settings in try Self.press(bigger, in: settings, open: open) }
@@ -117,7 +109,6 @@ struct SlackWindowKeysTests {
         let afterSmaller = size()
         await open.close()
 
-        // Assert
         #expect(!underSheet && afterSheet == initial, "\(Self.takers)")
         #expect(!inSettings && afterSettings == initial, "\(Self.takers)")
         #expect(tookBigger && afterBigger == initial + 1, "\(Self.takers)")
@@ -129,7 +120,6 @@ struct SlackWindowKeysTests {
     /// ⌘[ and ⌘] go back and forward through the conversations the window showed, also from the message box; under a
     /// sheet or with Settings in front they leave the shown conversation alone.
     @Test func commandBracketsRetraceHistoryOnlyFromTheMainWindow() async throws {
-        // Arrange
         Self.takers = []
         let open = try await OpenWindow.launch(rooms: 3)
         open.session.open(open.rooms[0], origin: .keyboard)
@@ -140,7 +130,6 @@ struct SlackWindowKeysTests {
         let back = MenuKeyEquivalent("[", [.command])
         let forward = MenuKeyEquivalent("]", [.command])
 
-        // Act
         let underSheet = try await Self.underSheet(of: open) { sheet in try Self.press(back, in: sheet, open: open) }
         let afterSheet = open.session.shownRoom
         let inSettings = try Self.inSettings(of: open) { settings in try Self.press(back, in: settings, open: open) }
@@ -156,7 +145,6 @@ struct SlackWindowKeysTests {
         let afterForward = open.session.shownRoom
         await open.close()
 
-        // Assert
         #expect(!underSheet && afterSheet == open.rooms[2], "\(Self.takers)")
         #expect(!inSettings && afterSettings == open.rooms[2], "\(Self.takers)")
         #expect(tookBack && afterBack == open.rooms[1], "\(Self.takers)")

@@ -16,7 +16,6 @@ struct SearchFileRepairTests {
     /// text, the second stays, the third is gone. Fails if the repair removes what a kept row vouches for, or keeps
     /// what nothing vouches for (the deliberate mistake: unvouched records skipped).
     @Test func refusedHitsAreRepairedFromTheStore() async throws {
-        // Arrange
         let harness = try await SearchFileHarness.make()
         let stale = TestEvent.text("repair-stale", "old wording", at: 1_700_000_000_000)
         let edit = TestEvent.edit("repair-edit", of: stale, body: "new wording", at: 1_700_000_100_000)
@@ -30,10 +29,8 @@ struct SearchFileRepairTests {
         }
         try await harness.store.edit(stale, with: edit, in: Self.room)
 
-        // Act
         let counts = try await harness.live.repair(refused: [stale.id, kept.id, orphan.id])
 
-        // Assert
         #expect(try await harness.record(stale)?.text == "new wording")
         #expect(try await harness.record(kept)?.text == "vouched words")
         #expect(try await harness.record(orphan) == nil)

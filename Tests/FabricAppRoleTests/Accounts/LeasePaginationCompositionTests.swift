@@ -29,7 +29,6 @@ struct LeasePaginationCompositionTests {
     /// placed oldest first between the gap and `r4`, and the gap left open with the page's `next_batch` as its newer
     /// side. A lease that answers thread gaps as not owned, or a controller that never reaches `/relations`, fails it.
     @Test func threadGapDemandFillsTheGapThroughTheRuntimesThreadLoader() async throws {
-        // Arrange
         let thread = try ThreadHistory(room: try RoomId("!threaded:fabric.test"))
         let open = try await OpenWindow.launch(rooms: 0) { scene, account in
             try await thread.place(in: scene, account: account.key)
@@ -39,7 +38,6 @@ struct LeasePaginationCompositionTests {
         let gaps = try await thread.gaps(in: open.scene, account: open.account.key)
         await open.waitUntilOwned()
 
-        // Act
         let target = try VisibleItemTarget(2)
         let pagination = open.session.surface.pagination
         let result = await open.scene.settled { await pagination.paginate(.threadGap(gaps.newer, targetReplies: target)) }
@@ -48,7 +46,6 @@ struct LeasePaginationCompositionTests {
         let tokens = try await thread.tokens(of: gaps.newer, in: open.scene, account: open.account.key)
         await open.close()
 
-        // Assert
         #expect(result.placedReplies == 2)
         #expect(requests.map(RelationsQuery.init) == [RelationsQuery(from: "thread-s2", to: "thread-s1")])
         #expect(requests.first?.authorization == .bearer(AppScene.accessToken))
@@ -62,7 +59,6 @@ struct LeasePaginationCompositionTests {
     /// verified one, so no key request is opened and the reply reads as that plain reason, never as being asked for
     /// (EI 1.22). A thread loader whose settlement decrypts over detached sources records `unknown` instead.
     @Test func encryptedThreadReplyIsClassifiedFromTheOwnersSources() async throws {
-        // Arrange
         let thread = try ThreadHistory(room: try RoomId("!sealed-thread:fabric.test"))
         let open = try await OpenWindow.launch(rooms: 0) { scene, account in
             try await thread.place(in: scene, account: account.key)
@@ -71,7 +67,6 @@ struct LeasePaginationCompositionTests {
         let gaps = try await thread.gaps(in: open.scene, account: open.account.key)
         await open.waitUntilOwned()
 
-        // Act
         let target = try VisibleItemTarget(2)
         let pagination = open.session.surface.pagination
         let result = await open.scene.settled { await pagination.paginate(.threadGap(gaps.newer, targetReplies: target)) }
@@ -82,7 +77,6 @@ struct LeasePaginationCompositionTests {
         }
         await open.close()
 
-        // Assert
         #expect(result.placedReplies == 2)
         #expect(reason == .keyNotYetReceived)
         #expect(keyRequests == 0)
@@ -95,7 +89,6 @@ struct LeasePaginationCompositionTests {
     /// the message reads as its key being asked for (EI 1.22); a controller over detached sources records `unknown` and
     /// requests nothing. The test waits only on events: the ownership change and the page's own answer.
     @Test func aRoomPageThroughTheLeaseRecordsAMissingKeyAndItsRequest() async throws {
-        // Arrange
         let room = try RoomId("!paged:fabric.test")
         let history = try EncryptedHistory(room: room)
         let open = try await OpenWindow.launch(rooms: 0) { scene, account in
@@ -106,7 +99,6 @@ struct LeasePaginationCompositionTests {
         let gap = try #require(try await history.gap(in: open.scene, account: open.account.key))
         await open.waitUntilOwned()
 
-        // Act
         let target = try VisibleItemTarget(50)
         let pagination = open.session.surface.pagination
         let result = await open.scene.settled { await pagination.paginate(.visibleGap(gap, targetVisibleItems: target)) }
@@ -117,7 +109,6 @@ struct LeasePaginationCompositionTests {
         }
         await open.close()
 
-        // Assert
         #expect(result.paged)
         #expect(reason == .askingOtherDevices(.keyNotYetReceived))
         #expect(keyRequests == 1)

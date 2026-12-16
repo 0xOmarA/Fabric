@@ -22,16 +22,13 @@ struct ReceivedFilesTests {
     /// A written file carries the mark: Fabric as the agent and the mark's time, as `com.apple.quarantine`
     /// the system reads back; the attribute's text is the browsers' format.
     @Test func markWritesTheQuarantineAttribute() throws {
-        // Arrange
         let file = try TestScratch.newFolder(named: "mark").appending(path: "a.pdf")
         try Data("%PDF".utf8).write(to: file)
         let before = try Self.quarantine(of: file)
 
-        // Act
         try Self.mark.apply(to: file)
         let after = try #require(try Self.quarantine(of: file))
 
-        // Assert
         #expect(before == nil)
         #expect(after["LSQuarantineAgentName"] as? String == ReceivedFileMark.agentName)
         #expect(Self.mark.attribute == "0081;\(String(1_763_000_000, radix: 16));Fabric;")
@@ -40,13 +37,10 @@ struct ReceivedFilesTests {
 
     /// A file that is not there cannot be marked, and says so, so its caller hands nothing on.
     @Test func aMissingFileIsNotMarked() throws {
-        // Arrange
         let missing = try TestScratch.newFolder(named: "mark").appending(path: "gone.pdf")
 
-        // Act
         let failure = #expect(throws: MediaStorageFailure.self) { try Self.mark.apply(to: missing) }
 
-        // Assert
         #expect(failure == .io)
     }
 
@@ -90,14 +84,11 @@ struct ReceivedFilesTests {
         WarningCase(name: "README", declared: "text/plain", expected: .none),
     ])
     func warningFollowsTheNameAndTheDeclaredType(_ testCase: WarningCase) throws {
-        // Arrange
         let name = SafeFileName(untrusted: testCase.name, sniffedExtension: .unknown)
         let declared: DeclaredMimeType = try testCase.declared.map { .hint(try MIMEType($0)) } ?? .absent
 
-        // Act
         let warning = ReceivedFileWarning.of(name: name, declared: declared)
 
-        // Assert
         switch (testCase.expected, warning) {
         case (.runs, .runs?), (.typeDiffers, .typeDiffers?), (.none, nil): break
         default: Issue.record("\(testCase.testDescription): \(String(describing: warning))")
@@ -107,7 +98,6 @@ struct ReceivedFilesTests {
     /// Web content is recognised by its declared type, its extension or its first bytes, so an SVG or an HTML page sent
     /// as `photo.png` with `image/png` still is; a real PNG and plain text are not.
     @Test func webContentIsRecognisedHoweverItIsDressed() throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "web")
         let svg = folder.appending(path: "1")
         try Data("\u{FEFF}  <svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>".utf8).write(to: svg)
@@ -122,12 +112,10 @@ struct ReceivedFilesTests {
         let photo = SafeFileName(untrusted: "photo.png", sniffedExtension: .unknown)
         let pngType = DeclaredMimeType.hint(try MIMEType("image/png"))
 
-        // Act
         let found = [svg, html, xml, png, text].map { WebContentCheck.isWebContent($0, name: photo, declared: pngType) }
         let byType = WebContentCheck.isWebContent(png, name: photo, declared: .hint(try MIMEType("image/svg+xml")))
         let byName = WebContentCheck.isWebContent(png, name: SafeFileName(untrusted: "page.HTML", sniffedExtension: .unknown), declared: .absent)
 
-        // Assert
         #expect(found == [true, true, true, false, false])
         #expect(byType)
         #expect(byName)

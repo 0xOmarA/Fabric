@@ -16,20 +16,17 @@ struct ResponseCollectorTests {
     /// A body whose `Content-Length` is above the threshold has its first chunk, and only it, in the partial spill
     /// file before the second arrives, and finishes as the complete spill file holding every byte.
     @Test func bodyDeclaredAboveThresholdIsInSpillFileFromFirstChunk() throws {
-        // Arrange
         let plan = try Self.plan(threshold: 1_024)
         let observer = RecordingObserver()
         let collector = ResponseCollector(observer: observer, destination: .spill(plan))
         let chunks = Self.chunks(count: 8, size: 512)
 
-        // Act
         collector.received(head: try CollectorWorkload.response(fields: ["Content-Length": "4096"]))
         collector.received(data: chunks[0])
         let afterFirst = try? Data(contentsOf: plan.partial)
         chunks.dropFirst().forEach { collector.received(data: $0) }
         collector.finished(error: nil)
 
-        // Assert
         #expect(afterFirst == chunks[0])
         #expect(try Self.spilledBytes(of: observer) == Array(chunks.joined()))
         #expect(try Data(contentsOf: plan.complete) == Data(chunks.joined()))
@@ -38,38 +35,32 @@ struct ResponseCollectorTests {
     /// A gzip body whose encoded `Content-Length` is above the threshold also spills from its first chunk, since
     /// the decoded body URLSession delivers is at least about that large.
     @Test func encodedBodyDeclaredAboveThresholdIsInSpillFileFromFirstChunk() throws {
-        // Arrange
         let plan = try Self.plan(threshold: 1_024)
         let observer = RecordingObserver()
         let collector = ResponseCollector(observer: observer, destination: .spill(plan))
         let chunk = Self.chunks(count: 1, size: 100)[0]
 
-        // Act
         collector.received(head: try CollectorWorkload.response(fields: ["Content-Length": "2000", "Content-Encoding": "gzip"]))
         collector.received(data: chunk)
         let afterFirst = try? Data(contentsOf: plan.partial)
 
-        // Assert
         #expect(afterFirst == chunk)
     }
 
     /// A body without `Content-Length` stays out of the spill file up to the threshold, then the file holds every
     /// chunk in delivery order, and the body finishes as that file.
     @Test func undeclaredBodyPassingThresholdSpillsEveryChunkInOrder() throws {
-        // Arrange
         let plan = try Self.plan(threshold: 1_024)
         let observer = RecordingObserver()
         let collector = ResponseCollector(observer: observer, destination: .spill(plan))
         let chunks = Self.chunks(count: 10, size: 300)
 
-        // Act
         collector.received(head: try CollectorWorkload.response(fields: [:]))
         chunks.prefix(3).forEach { collector.received(data: $0) }
         let belowThreshold = FileManager.default.fileExists(atPath: plan.partial.path(percentEncoded: false))
         chunks.dropFirst(3).forEach { collector.received(data: $0) }
         collector.finished(error: nil)
 
-        // Assert
         #expect(belowThreshold == false)
         #expect(try Self.spilledBytes(of: observer) == Array(chunks.joined()))
     }
@@ -77,18 +68,15 @@ struct ResponseCollectorTests {
     /// A body below the threshold finishes in memory with every byte in order, with and without a declared length.
     @Test(arguments: [["Content-Length": "3000"], [:]])
     func bodyBelowThresholdFinishesInMemory(fields: [String: String]) throws {
-        // Arrange
         let plan = try Self.plan(threshold: 4_096)
         let observer = RecordingObserver()
         let collector = ResponseCollector(observer: observer, destination: .spill(plan))
         let chunks = Self.chunks(count: 10, size: 300)
 
-        // Act
         collector.received(head: try CollectorWorkload.response(fields: fields))
         chunks.forEach { collector.received(data: $0) }
         collector.finished(error: nil)
 
-        // Assert
         guard case .some(.response(let response)) = observer.completion, case .memory(let bytes) = response.body else {
             Issue.record("expected an in-memory body, got \(String(describing: observer.completion))")
             return
@@ -100,15 +88,12 @@ struct ResponseCollectorTests {
     /// A body of declared length is held in the buffer reserved for it, whose capacity never changes while every
     /// declared byte arrives.
     @Test func declaredBodyIsHeldInItsReservedBufferWithoutRegrowth() {
-        // Arrange
         var held = HeldBody(declared: .exact(3_000), limit: SpillThreshold.standard.bytes)
         let reserved = Self.capacity(of: held)
         let chunks = Self.chunks(count: 10, size: 300)
 
-        // Act
         chunks.forEach { held.append($0) }
 
-        // Assert
         #expect(reserved.map { $0 >= 3_000 } == true)
         #expect(Self.capacity(of: held) == reserved)
         #expect(held.joined() == Array(chunks.joined()))
@@ -117,14 +102,11 @@ struct ResponseCollectorTests {
     /// A body without a declared length is held as the chunks it arrived in, with no contiguous buffer until it is
     /// joined.
     @Test func undeclaredBodyIsHeldAsDeliveredChunks() {
-        // Arrange
         var held = HeldBody(declared: .unknown, limit: SpillThreshold.standard.bytes)
         let chunks = Self.chunks(count: 10, size: 300)
 
-        // Act
         chunks.forEach { held.append($0) }
 
-        // Assert
         guard case .chunks(let stored, let byteCount) = held else {
             Issue.record("expected chunks, got a reserved buffer")
             return
@@ -138,31 +120,25 @@ struct ResponseCollectorTests {
     /// is held as chunks.
     @Test(arguments: [DeclaredLength.exact(SpillThreshold.standard.bytes + 1), .encoded(100), .unknown])
     func lengthThatCannotBeReservedIsHeldAsChunks(declared: DeclaredLength) {
-        // Arrange
         let limit = SpillThreshold.standard.bytes
 
-        // Act
         let held = HeldBody(declared: declared, limit: limit)
 
-        // Assert
         #expect(Self.capacity(of: held) == nil)
     }
 
     /// `Content-Length` is exact without `Content-Encoding` or with `identity`, encoded with any other coding, and
     /// unknown when absent or malformed.
     @Test func declaredLengthReadsContentLengthAndEncoding() {
-        // Arrange
         let heads: [[String: String]] = [
             ["Content-Length": "42"], ["Content-Length": "42", "Content-Encoding": "identity"],
             ["content-length": "42", "content-encoding": "br"], [:], ["Content-Length": "-1"], ["Content-Length": "4x"],
         ]
 
-        // Act
         let lengths = heads.map { fields in
             DeclaredLength(head: ResponseHead(status: 200, headers: ResponseHeaders(fields: fields.map { ResponseHeaders.Field(name: $0.key, value: $0.value) })))
         }
 
-        // Assert
         #expect(lengths == [.exact(42), .exact(42), .encoded(42), .unknown, .unknown, .unknown])
     }
 
@@ -170,14 +146,12 @@ struct ResponseCollectorTests {
     /// cannot be spilled: the response fails as an unwritable destination, and neither `accounts/<key>/` nor its
     /// `staging/spill/` comes back, since only the store's creation makes the account directory (backbone 3.1).
     @Test func spillAfterTheWipeRetiredTheAccountDirectoryFailsAndCreatesNothing() throws {
-        // Arrange
         let accounts = try TestScratch.newFolder(named: "accounts")
         let directory = accounts.appending(path: "0123456789abcdef0123456789abcdef", directoryHint: .isDirectory)
         let plan = SpillPlan(threshold: 1_024, folder: AccountFolder(["staging", "spill"], in: directory), name: .sync)
         let observer = RecordingObserver()
         let collector = ResponseCollector(observer: observer, destination: .spill(plan))
 
-        // Act
         collector.received(head: try CollectorWorkload.response(fields: ["Content-Length": "4096"]))
         Self.chunks(count: 8, size: 512).forEach { collector.received(data: $0) }
         collector.finished(error: nil)
@@ -187,7 +161,6 @@ struct ResponseCollectorTests {
             case .some(.response), .some(.cancelled), .none: nil
             }
 
-        // Assert
         #expect(failure == .destinationUnwritable)
         #expect(try FileManager.default.contentsOfDirectory(atPath: accounts.path(percentEncoded: false)) == [])
     }

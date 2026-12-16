@@ -25,17 +25,14 @@ struct RoomPhotoSendTests {
     /// The image is reserved a media ID, its plaintext uploaded there, and `m.room.avatar` written with that `url` and
     /// `info` of the image's type, size and pixel size.
     @Test func roomPhotoUploadsThenWritesRoomAvatarWithTheReturnedUrl() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let command = try Self.photo(into: harness)
 
-        // Act
         try await harness.submit(command, lane: .serial(.room(SendHarness.room)))
         try await harness.runEngine(on: ManualTimeSource().timeSource, until: Self.photoSettled)
         let created = harness.server.createdMedia
         let uploads = harness.server.uploads
 
-        // Assert
         #expect(created.count == 1)
         #expect(uploads.map(\.uri) == created)
         #expect(uploads.map(\.method) == [.toCreated])
@@ -48,7 +45,6 @@ struct RoomPhotoSendTests {
     /// In an encrypted room the image still goes up as its plaintext, never as the staged ciphertext: room state is not
     /// encrypted, so an encrypted file there would be unreadable to every member.
     @Test func roomPhotoInAnEncryptedRoomUploadsPlaintextNotAnEncryptedFile() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let room = try RoomId("!encrypted:example.org")
         try await harness.join(
@@ -59,12 +55,10 @@ struct RoomPhotoSendTests {
         let staged = try SendLimitFailureTests.stage(Self.image, into: harness.staging)
         let command = SetRoomPhotoCommand(room: room, image: staged, dimensions: .pixels(width: 64, height: 48))
 
-        // Act
         try await harness.submit(command, lane: .serial(.room(room)))
         try await harness.runEngine(on: ManualTimeSource().timeSource, until: Self.photoSettled)
         let ciphertext = try Data(contentsOf: staged.url(in: harness.staging))
 
-        // Assert
         #expect(harness.server.uploads.map(\.bytes) == [Array(Self.image)])
         #expect(harness.server.uploads.first?.bytes != Array(ciphertext))
         #expect(harness.server.stateWrites.first?.json == Self.avatar(url: harness.server.createdMedia.first, size: Self.image.count))
@@ -73,7 +67,6 @@ struct RoomPhotoSendTests {
     /// The owner is killed after the server stored the image and before the upload's recording committed: the next owner
     /// uploads to the same reserved ID again and writes `m.room.avatar` exactly once, with that `url`.
     @Test func roomPhotoKilledAfterUploadWritesStateOnceWithTheSameUrl() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         try await harness.submit(try Self.photo(into: harness), lane: .serial(.room(SendHarness.room)))
         let rule = CrashScopeRule(name: "photo.afterUploadBeforeRecord", match: .occurrence(1), action: .fail)
@@ -82,11 +75,9 @@ struct RoomPhotoSendTests {
         }
         let writesBeforeRestart = harness.server.stateWrites.count
 
-        // Act
         try await harness.runEngine(on: ManualTimeSource().timeSource, until: Self.photoSettled)
         let created = harness.server.createdMedia
 
-        // Assert
         #expect((try? killed.get()) == nil)
         #expect(writesBeforeRestart == 0)
         #expect(created.count == 1)
@@ -97,15 +88,12 @@ struct RoomPhotoSendTests {
 
     /// Removing the photo is `m.room.avatar` with content exactly `{}`: no media ID, no upload.
     @Test func removingTheRoomPhotoWritesAvatarWithoutUrl() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let removal = SetStateCommand(room: SendHarness.room, eventType: try EventType("m.room.avatar"), stateKey: StateKey(""), content: JSONObject())
 
-        // Act
         try await harness.submit(removal)
         try await harness.runEngine(on: ManualTimeSource().timeSource, until: Self.photoSettled)
 
-        // Assert
         #expect(harness.server.stateWrites.map(\.eventType) == ["m.room.avatar"])
         #expect(harness.server.stateWrites.map(\.content) == [Array("{}".utf8)])
         #expect(harness.server.createdMedia.isEmpty)
@@ -115,15 +103,12 @@ struct RoomPhotoSendTests {
     /// An image larger than the server's `m.upload.size` is refused before any request: no media ID, no upload, no state
     /// write, and the photo leaves the room's lane.
     @Test func roomPhotoOverTheServersLimitSendsNothing() async throws {
-        // Arrange
         let harness = try await SendHarness.make(uploadLimit: StatedUploadLimit(bytes: Int64(Self.image.count) - 1))
         try await harness.submit(try Self.photo(into: harness), lane: .serial(.room(SendHarness.room)))
 
-        // Act
         try await harness.runEngine(on: ManualTimeSource().timeSource, until: Self.photoSettled)
         let intents = try await harness.intents()
 
-        // Assert
         #expect(harness.server.createdMedia.isEmpty)
         #expect(harness.server.uploads.isEmpty)
         #expect(harness.server.stateWrites.isEmpty)
@@ -133,16 +118,13 @@ struct RoomPhotoSendTests {
     /// The photo's media ID expired on its upload (`404 M_NOT_FOUND`): it is reserved again once and the state names the
     /// second ID.
     @Test func expiredRoomPhotoIdIsReplacedOnce() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         harness.server.expireUploads(of: .original, count: 1)
         try await harness.submit(try Self.photo(into: harness), lane: .serial(.room(SendHarness.room)))
 
-        // Act
         try await harness.runEngine(on: ManualTimeSource().timeSource, until: Self.photoSettled)
         let created = harness.server.createdMedia
 
-        // Assert
         #expect(created.count == 2)
         #expect(harness.server.uploads.map(\.expired) == [true, false])
         #expect(harness.server.stateWrites.first?.json == Self.avatar(url: created.last, size: Self.image.count))
@@ -152,7 +134,6 @@ struct RoomPhotoSendTests {
     /// recording creates the hold, and deletes the images of a photo refused for good (its intent left the store), a
     /// succeeded one and a cancelled one.
     @Test func sweepKeepsAQueuedPhotosImageAndDeletesTheImagesOfEndedPhotos() async throws {
-        // Arrange
         let harness = try await SendHarness.make(uploadLimit: StatedUploadLimit(bytes: Int64(Self.image.count)))
         let refused = try SendLimitFailureTests.stage(Data(repeating: 7, count: Self.image.count + 1), into: harness.staging)
         try await harness.submit(
@@ -173,12 +154,10 @@ struct RoomPhotoSendTests {
             try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: file.url(in: harness.staging).path(percentEncoded: false))
         }
 
-        // Act
         let report = try await StagedMediaSweep(readers: harness.readers, staging: harness.staging, inbox: harness.inbox)
             .sweep(now: Date(timeIntervalSince1970: 2_000_000))
         let left = try FileManager.default.contentsOfDirectory(atPath: harness.staging.path(percentEncoded: false)).filter { $0 != "spill" }
 
-        // Assert
         #expect(report.unclaimed == [refused.name, succeeded.image.name, cancelled.image.name].sorted())
         #expect(left == [queued.image.name])
     }

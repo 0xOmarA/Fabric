@@ -18,11 +18,9 @@ struct GuestNamePolicyIntegrationTests {
     /// "Ada", and no request the guest module does not list (no `GET /capabilities`) reached the proxy.
     @Test func guestTypedNameIsSetWithoutAskingForCapabilities() async throws {
         try await GuestScenario.with(InstanceVariant(suite: "guests", configuration: .init(guests: .allowed))) { scenario in
-            // Arrange
             let runtime = try scenario.processRuntime()
             let running = Task { await runtime.run() }
 
-            // Act
             let signIn = await scenario.continueAsGuestOnTheSheet(name: "Ada")
             let account = try #require(signIn.account, "\(signIn.end)")
             let owner = try await scenario.acquired(account, in: runtime)
@@ -34,7 +32,6 @@ struct GuestNamePolicyIntegrationTests {
             let capabilityReads = try await scenario.proxy.log().filter { $0.path == "/_matrix/client/v3/capabilities" }
             let forbidden = try await scenario.proxy.counters().guestForbidden
 
-            // Assert
             #expect(end == .succeeded)
             #expect(name == "Ada")
             #expect(capabilityReads.isEmpty)

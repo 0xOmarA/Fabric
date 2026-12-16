@@ -22,14 +22,11 @@ struct SuiteAutoFillTests {
     /// A bundle assembled for a test suite turns AutoFill off; a bundle without the suite mark, the shipping app, leaves
     /// it as the system has it.
     @Test func aTestCopyTurnsAutoFillOffAndTheShippingAppLeavesIt() throws {
-        // Arrange
         let environment = ["FABRIC_DATA_ROOT": "/Volumes/Scratch/suite/root", "FABRIC_KEYCHAIN_RUN": "autofill"]
 
-        // Act
         let copy = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: environment, benchmarks: .excluded)
         let shipping = try AppLaunchOptions.read(bundle: Bundle(for: AutoFillBundleMarker.self), arguments: ["Fabric"], environment: environment)
 
-        // Assert
         #expect(copy.autoFill == .off)
         #expect(shipping.autoFill == .system)
         #expect(AppLaunchOptions.production.autoFill == .system)
@@ -38,7 +35,6 @@ struct SuiteAutoFillTests {
     /// `off` sets both defaults false in the argument domain and keeps what the domain held (a launch argument);
     /// `system` leaves the domain exactly as it was.
     @Test func offSetsBothDefaultsInTheArgumentDomainAndSystemChangesNothing() throws {
-        // Arrange
         let defaults = try #require(UserDefaults(suiteName: try TestScratch.newDefaultsDomain(named: "autofill")))
         let before = Self.arguments(of: defaults)
         var withArgument = before
@@ -50,13 +46,11 @@ struct SuiteAutoFillTests {
             defaults.setVolatileDomain(before, forName: UserDefaults.argumentDomain)
         }
 
-        // Act
         SuiteAutoFillChoice.system.apply(to: defaults)
         let afterSystem = Self.arguments(of: defaults)
         SuiteAutoFillChoice.off.apply(to: defaults)
         let afterOff = Self.arguments(of: defaults)
 
-        // Assert
         #expect(NSDictionary(dictionary: afterSystem).isEqual(to: withArgument))
         #expect(afterOff["FabricAutoFillTestArgument"] as? String == "kept")
         for key in SuiteAutoFillChoice.defaults {
@@ -112,7 +106,6 @@ struct SuiteAutoFillTests {
     /// offers a moment after a field takes focus, could not open here anyway: what this test holds the copy to is the
     /// defaults AppKit reads for every field.
     @Test func aFocusedFieldOfEveryDeclaredContentTypeOpensNoAutoFillList() throws {
-        // Arrange
         _ = NSApplication.shared
         SuiteAutoFillChoice.off.apply(to: .standard)
         let declared = try Self.declaredContentTypes()
@@ -121,7 +114,6 @@ struct SuiteAutoFillTests {
             contentRect: CGRect(x: -20000, y: -20000, width: 400, height: 120), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
 
-        // Act
         var opened: [String: [String]] = [:]
         for name in declared.sorted() {
             guard let contentType = Self.contentTypes[name] else {
@@ -138,7 +130,6 @@ struct SuiteAutoFillTests {
         }
         window.close()
 
-        // Assert
         #expect(declared.isSuperset(of: ["username", "password", "newPassword", "oneTimeCode"]), "\(declared)")
         #expect(unknown.isEmpty, "a field declares a content type this test does not cover: \(unknown)")
         let anyOpened = opened.filter { !$0.value.isEmpty }

@@ -14,7 +14,6 @@ import Testing
 struct ComposerSurfaceWorkTests {
     /// A soft-wrapped word can be edited one character at a time, then removed without hiding the original line.
     @Test func deletingTheWrappedWordRestoresTheWholeFirstLine() throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture, width: 320)
         surface.heightChanged = { ComposerSurfaceTests.lay(surface) }
@@ -24,7 +23,6 @@ struct ComposerSurfaceWorkTests {
         var prefix = ""
         let word = " review"
 
-        // Act
         for _ in 0..<20 {
             for character in word { fixture.type(String(character)) }
             ComposerSurfaceTests.lay(surface)
@@ -35,7 +33,6 @@ struct ComposerSurfaceWorkTests {
         for _ in word { editor.deleteBackward(nil) }
         ComposerSurfaceTests.lay(surface)
 
-        // Assert
         #expect(editor.string == prefix)
         #expect(clip.bounds.height == initial)
         #expect(clip.bounds.origin == .zero)
@@ -50,7 +47,6 @@ struct ComposerSurfaceWorkTests {
     /// height changed, reads no chip's file and asks TextKit for no caret geometry. The chip's file is read once, when the
     /// chip is made.
     @Test func keystrokeMeasuresTheDraftOnceAndReadsNoChipFile() {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let window = ComposerSurfaceBehaviourTests.window()
         fixture.controller.window = window
@@ -67,7 +63,6 @@ struct ComposerSurfaceWorkTests {
         let view = fixture.controller.textView
         var keystrokes: [KeystrokeSurfaceWork] = []
 
-        // Act
         for (index, character) in text.enumerated() {
             if index == 350 {
                 fixture.controller.attach([.file(URL(fileURLWithPath: "/Volumes/Design/spec.pdf"))])
@@ -83,7 +78,6 @@ struct ComposerSurfaceWorkTests {
         }
         window.close()
 
-        // Assert
         #expect(keystrokes.count == 400)
         #expect(keystrokes.allSatisfy { $0.work.textMeasures <= 1 })
         #expect(keystrokes.allSatisfy { $0.work.hostLayouts == ($0.grew ? 1 : 0) })
@@ -94,7 +88,6 @@ struct ComposerSurfaceWorkTests {
     }
 
     @Test func returningToTheSameDraftReusesOnlyUnchangedPhotoPreviews() async throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture)
         let keeper = DraftKeeper(store: fixture.drafts)
@@ -110,7 +103,6 @@ struct ComposerSurfaceWorkTests {
         await surface.thumbnailsSettled()
         let original = surface.chips.map { $0.thumbnail != nil }
 
-        // Act
         surface.bind(fixture.controller)
         try Data("replaced".utf8).write(to: other, options: .atomic)
         surface.thumbnail = { _ in nil }
@@ -126,7 +118,6 @@ struct ComposerSurfaceWorkTests {
         await surface.thumbnailsSettled()
         let fresh = surface.chips.map { $0.thumbnail != nil }
 
-        // Assert
         #expect(original == [true, true, true])
         #expect(firstFrame == [true, false, true])
         #expect(after == [true, false, true])
@@ -136,18 +127,15 @@ struct ComposerSurfaceWorkTests {
     /// A photo's chip shows the photo glyph as soon as it is attached, its picture not decoded on the main actor while
     /// it attaches, and its thumbnail, no larger than 180 pixels, once read.
     @Test func photoChipReadsItsThumbnailAfterItShows() async throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture)
         let photo = try Self.photo(side: 1_200)
 
-        // Act
         fixture.controller.attach([.file(photo)])
         let chip = try #require(surface.chips.first)
         let atAttach = (glyph: chip.showsGlyph, thumbnail: chip.thumbnail)
         await surface.thumbnailsSettled()
 
-        // Assert
         #expect(atAttach.glyph && atAttach.thumbnail == nil)
         #expect(!chip.showsGlyph)
         let read = try #require(chip.thumbnail?.size)
@@ -158,7 +146,6 @@ struct ComposerSurfaceWorkTests {
     /// A composer bound in a window on screen that is not key (the app launched in the background, as a login item) shows
     /// Send untinted and no Return hint from the first keystroke; the window becoming key tints Send.
     @Test func sendStartsUntintedWhenBoundInAWindowThatIsNotKey() {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let window = ComposerSurfaceBehaviourTests.window()
         fixture.controller.window = window
@@ -166,7 +153,6 @@ struct ComposerSurfaceWorkTests {
         surface.frame = CGRect(x: 0, y: 0, width: 900, height: 100)
         surface.readKeyState = { _ in .notKey }
 
-        // Act
         surface.bind(fixture.controller)
         fixture.type("hello")
         ComposerSurfaceTests.lay(surface)
@@ -175,7 +161,6 @@ struct ComposerSurfaceWorkTests {
         ComposerSurfaceTests.lay(surface)
         window.close()
 
-        // Assert
         #expect(!unkeyed.tinted && !unkeyed.hint)
         #expect(surface.sendButton.isTinted && !surface.returnHint.isHidden)
     }
@@ -185,7 +170,6 @@ struct ComposerSurfaceWorkTests {
     /// opens and closes over such a window (AppKit's sheet and key notifications, as the window posts them, with no
     /// window server), the composer still sends; a window that reads as not key still does not.
     @Test func aNeverActiveWindowStillSendsAfterASheetOpensAndCloses() {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let window = ComposerSurfaceBehaviourTests.window()
         fixture.controller.window = window
@@ -198,7 +182,6 @@ struct ComposerSurfaceWorkTests {
         fixture.type("hello")
         ComposerSurfaceTests.lay(surface)
 
-        // Act
         NotificationCenter.default.post(name: NSWindow.willBeginSheetNotification, object: window)
         NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
         NotificationCenter.default.post(name: NSWindow.didEndSheetNotification, object: window)
@@ -210,7 +193,6 @@ struct ComposerSurfaceWorkTests {
         let person = surface.sendability.sends
         window.close()
 
-        // Assert
         #expect(neverActive.sends && neverActive.tinted)
         #expect(!person)
     }
@@ -218,7 +200,6 @@ struct ComposerSurfaceWorkTests {
     /// A composer bound while its window is not yet on screen draws as a key window; when the window comes on screen
     /// without becoming key (an app opened in the background), Send loses its tint at once.
     @Test func sendFollowsTheKeyStateTheWindowComesOnScreenWith() {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let window = ComposerSurfaceBehaviourTests.window()
         fixture.controller.window = window
@@ -231,13 +212,11 @@ struct ComposerSurfaceWorkTests {
         ComposerSurfaceTests.lay(surface)
         let offScreen = surface.sendButton.isTinted
 
-        // Act
         screen.state = .notKey
         NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: window)
         ComposerSurfaceTests.lay(surface)
         window.close()
 
-        // Assert
         #expect(offScreen)
         #expect(!surface.sendButton.isTinted)
         #expect(surface.returnHint.isHidden)

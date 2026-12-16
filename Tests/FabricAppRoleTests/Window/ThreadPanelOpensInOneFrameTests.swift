@@ -23,7 +23,6 @@ struct ThreadPanelOpensInOneFrameTests {
     /// a click on the replies line keeps that line instead, `ThreadPanelKeepsWhatWasClickedTests`) and closing again: the first frame of each equals the settled one, and the opened
     /// message keeps its distance from the transcript's top through both.
     @Test func thePanelOpensAndClosesInOneFrame() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: 2, rootBody: Self.long, laterMessages: 30)
         try await open.showRoomWithRows(open.rooms[0])
         let window = try #require(open.window.window)
@@ -34,7 +33,6 @@ struct ThreadPanelOpensInOneFrameTests {
         _ = await open.scene.rest()
         let before = try Self.read(open)
 
-        // Act
         let openingTurns = TurnRecorder(open)
         open.window.openThread(ThreadCardCompositionTests.root, in: TimelineKey(account: open.account.key, room: open.rooms[0], thread: .main))
         _ = await open.scene.rest()
@@ -47,7 +45,6 @@ struct ThreadPanelOpensInOneFrameTests {
         closingTurns.stop()
         await open.close()
 
-        // Assert
         let opening = openingTurns.readings.first { $0.panelShown || abs($0.transcript.width - before.transcript.width) > 0.5 }
         let closing = closingTurns.readings.first { !$0.panelShown || abs($0.transcript.width - opened.transcript.width) > 0.5 }
         #expect(opened.panelShown && !closed.panelShown)
@@ -105,7 +102,6 @@ struct ThreadPanelOpensInOneFrameTests {
 
     /// A reply the server still holds cannot delay opening the root and reply box.
     @Test func aThreadOpensWhileItFetchesTheServersReply() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let rootID = ThreadCardCompositionTests.root
         var root = SceneMessage.text(rootID.rawValue, in: room, body: "where should we meet?", at: 1_700_000_100_000)
@@ -118,7 +114,6 @@ struct ThreadPanelOpensInOneFrameTests {
         let relations = "/_matrix/client/v1/rooms/\(room.rawValue)/relations/\(rootID.rawValue)"
         let card = open.window.threadCard.timeline
 
-        // Act
         open.window.openThread(rootID, in: TimelineKey(account: open.account.key, room: room, thread: .main))
         await open.scene.settle { open.window.split.isRightCardShown }
         #expect(open.window.split.isRightCardShown)
@@ -131,7 +126,6 @@ struct ThreadPanelOpensInOneFrameTests {
         let rows = card.displayed
         await open.close()
 
-        // Assert
         #expect(rows.contains { $0.shownEvent == reply })
     }
 

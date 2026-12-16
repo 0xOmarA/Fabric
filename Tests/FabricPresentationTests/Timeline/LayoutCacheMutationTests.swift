@@ -15,17 +15,14 @@ struct LayoutCacheMutationTests {
 
     /// The caller can modify the value without a second reference to the previous one in the store.
     @Test func changingAnExistingEntryHasExclusiveOwnership() {
-        // Arrange
         var store = RecencyStore<String, Marker>(capacity: 2)
         store.set(Marker(), for: "studio")
         var unique = false
 
-        // Act
         store.update("studio", default: Marker()) { marker in
             unique = isKnownUniquelyReferenced(&marker)
         }
 
-        // Assert
         #expect(unique)
         #expect(store.count == 1)
     }
@@ -33,7 +30,6 @@ struct LayoutCacheMutationTests {
     /// Replace a layout in the oldest room, then add one room beyond the limit. The next oldest
     /// room leaves, and the byte count stays at the cost of exactly one layout per remaining room.
     @Test func replacingPreparedTextRenewsTheRoomAndReplacesItsCost() throws {
-        // Arrange
         let cache = PreparedTextCache()
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let rooms = try (0...PreparedTextCache.rooms).map { index in
@@ -50,13 +46,11 @@ struct LayoutCacheMutationTests {
         }
         let full = cache.bytes
 
-        // Act
         let replacement = TextLayoutEngine.preparedText(for: request)
         cache.store(replacement, for: key, in: rooms[0])
         let afterReplacement = cache.bytes
         cache.store(text, for: key, in: rooms[PreparedTextCache.rooms])
 
-        // Assert
         #expect(full > 0)
         #expect(afterReplacement == full)
         #expect(cache.bytes == full)

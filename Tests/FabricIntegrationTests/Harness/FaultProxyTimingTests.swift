@@ -14,12 +14,10 @@ struct FaultProxyTimingTests {
     @Test func proxyCountsConcurrentSinceSyncsPerToken() async throws {
         let sync = ProxyFixture.syncBody(room: "!counted:fabric.test", timeline: [ProxyFixture.message(id: "$n", body: "n", timestamp: 1)])
         try await ProxyFixture.with(routes: [ProxyFixture.syncRoute(sync)]) { fixture in
-            // Arrange
             let alice = "token-alice"
             let bob = "token-bob"
             try await fixture.proxy.addRule(ProxyMatch(path: "/sync$", since: .present), .delay(.seconds(60), at: .firstByte))
 
-            // Act
             async let first = fixture.viaProxy.send(ProxyFixture.syncRequest(since: "s1"), bearer: alice)
             async let second = fixture.viaProxy.send(ProxyFixture.syncRequest(since: "s1"), bearer: alice)
             async let third = fixture.viaProxy.send(ProxyFixture.syncRequest(since: "s1"), bearer: alice)
@@ -31,7 +29,6 @@ struct FaultProxyTimingTests {
             let statuses = try await [first.status, second.status, third.status, bobs.status]
             let after = try await fixture.proxy.counters()
 
-            // Assert
             #expect(initial.status == 200)
             #expect(held.waitingMilliseconds == Array(repeating: 60_000, count: 4))
             #expect(statuses == [200, 200, 200, 200])
@@ -53,15 +50,12 @@ struct FaultProxyTimingTests {
         let paths = ["!one:fabric.test", "!two:fabric.test"].map { "/_matrix/client/v3/rooms/\($0)/send/m.room.message/txn-\($0.dropFirst().prefix(3))" }
         let routes = paths.map { CannedRoute(method: .put, path: $0, response: .json(["event_id": "$sent"])) }
         try await ProxyFixture.with(routes: routes) { fixture in
-            // Arrange
             let sends = paths.map { RawAdminRequest(method: .put, path: $0, body: ["msgtype": "m.text", "body": "hi"]) }
 
-            // Act
             let first = try await fixture.viaProxy.send(sends[0], bearer: "token-counted")
             let second = try await fixture.viaProxy.send(sends[1], bearer: "token-counted")
             let counters = try await fixture.proxy.counters()
 
-            // Assert
             #expect(first.status == 200)
             #expect(second.status == 200)
             #expect(counters.operations["PUT /_matrix/client/v3/rooms/{id}/send/{type}/{txn}"] == 2)
@@ -73,12 +67,10 @@ struct FaultProxyTimingTests {
     /// waits its last second with nothing written, and the 90th second answers it with the upstream's body.
     @Test func firstByteDelayOfNinetySecondsAnswersOnlyOnceTheClockPassedIt() async throws {
         try await ProxyFixture.with { fixture in
-            // Arrange
             try await fixture.proxy.addRule(.exactPath(ProxyFixture.versionsPath), .delay(.seconds(90), at: .firstByte))
             async let response = fixture.viaProxy.send(ProxyFixture.versions)
             let delayed = try await fixture.proxy.awaitPending(.waiting, .exactly(1))
 
-            // Act
             try await fixture.proxy.advanceClock(by: .seconds(89))
             let atEightyNine = try await fixture.proxy.awaitParked(.everyOpenRequest)
             let logAtEightyNine = try await fixture.proxy.log()
@@ -86,7 +78,6 @@ struct FaultProxyTimingTests {
             let versions = try await response
             let finished = try await fixture.proxy.finishedLog()
 
-            // Assert
             #expect(delayed.waitingMilliseconds == [90_000])
             #expect(atEightyNine.waitingMilliseconds == [1000])
             #expect(logAtEightyNine.map(\.status) == [nil])
@@ -102,19 +93,16 @@ struct FaultProxyTimingTests {
     /// time (asyncio's sleep, `clock.py`) and never a test's advance; the virtual listener of the same host accepts
     /// the advance.
     @Test func realClockListenerReportsItsClockAndRefusesAnAdvance() async throws {
-        // Arrange
         let upstream = try await CannedUpstream.start(routes: [ProxyFixture.versionsRoute])
         defer { upstream.stop() }
         let real = try await FaultProxy.start(upstream: upstream.url, clock: .real)
         let virtual = try await FaultProxy.start(upstream: upstream.url, clock: .virtual)
 
-        // Act
         let failure = await #expect(throws: HarnessFailure.self) { try await real.advanceClock(by: .seconds(1)) }
         try await virtual.advanceClock(by: .seconds(1))
         await real.stop()
         await virtual.stop()
 
-        // Assert
         #expect(real.clock == .real)
         #expect(virtual.clock == .virtual)
         guard case .counterpart(let counterpart) = failure else {

@@ -11,13 +11,11 @@ struct LintInputFocusRuleTests {
     /// only when they hold. A second entry, a lost check or a warp elsewhere fails here. The warp's and the tap's names are
     /// put together from parts, so this test's own text holds neither (L45 reads string contents).
     @Test func theRealPointerExceptionIsOneFunctionThatChecksItsThreeConditions() throws {
-        // Arrange
         let root = Tooling.repositoryRoot
         let rule = try String(contentsOf: root.appending(path: "scripts/lint/rules/L45.pm"), encoding: .utf8)
         let driver = try String(contentsOf: root.appending(path: "scripts/acceptance/axdrive.swift"), encoding: .utf8)
         let kit = try String(contentsOf: root.appending(path: "scripts/acceptance/kit.py"), encoding: .utf8)
 
-        // Act
         let listLine = rule.split(separator: "\n").first { $0.hasPrefix("our @EXCEPTIONS = (") }.map(String.init) ?? ""
         let entries = listLine.components(separatedBy: "['").count - 1
         let lines = driver.components(separatedBy: "\n")
@@ -31,7 +29,6 @@ struct LintInputFocusRuleTests {
         let outside = moves.filter { index in !(start.map { index > $0 } ?? false && end.map { index < $0 } ?? false) }
         let kitOptions = kit.components(separatedBy: "    def real_pointer_options(").dropFirst().first ?? ""
 
-        // Assert
         #expect(entries == 1 && listLine.contains("['scripts/acceptance/axdrive.swift', 'realPointerAct']"), "\(listLine)")
         #expect(start != nil && end != nil && firstMove != nil)
         #expect(beforeMove.contains("guard mayComeForward"))

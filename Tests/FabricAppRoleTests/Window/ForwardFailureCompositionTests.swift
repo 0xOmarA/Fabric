@@ -26,7 +26,6 @@ struct ForwardFailureCompositionTests {
     /// the chooser for Forward… on her message in Room 0's timeline, so the copy's inbox write fails: the conversation
     /// card's composer says the disk is full, no sheet or toast shows, and Room 1 holds no copy.
     @Test func forwardTheDiskCannotRecordIsSaidInTheConversationsComposer() async throws {
-        // Arrange
         var world: SQLiteTestWorld?
         let open = try await OpenWindow.launch(rooms: 2, messages: 1) { scene, account in
             world = try TestStorage.world(at: StoreLocation(root: scene.paths, account: account.key).paths.directory)
@@ -39,7 +38,6 @@ struct ForwardFailureCompositionTests {
         open.scene.prompts.conversation = open.rooms[1]
         full.arm([SQLiteFaultRule(at: try #require(SQLiteIOOrdinal((full.ledger.lastOrdinal?.value ?? 0) + 1)), .fullUntilReleased)])
 
-        // Act
         await open.scene.settled { window.timeline.perform(.forward, on: row) }
         await open.scene.settle { composer.notice != nil }
         let notice = composer.notice
@@ -48,7 +46,6 @@ struct ForwardFailureCompositionTests {
         let copies = try await open.session.surface.echoes.echoes(in: open.rooms[1])
         await open.close()
 
-        // Assert
         #expect(open.scene.prompts.conversationChoices.map { $0.map(\.room) } == [[open.rooms[0], open.rooms[1]]])
         #expect(open.scene.prompts.forwardedMessages.map { $0?.senderID } == [AppScene.alice.rawValue], "the chooser showed no message (B-80)")
         #expect(notice == .forwardFailed(.diskFull))
@@ -63,7 +60,6 @@ struct ForwardFailureCompositionTests {
     /// conversation card's composer says a storage problem kept the message from being forwarded, no sheet or toast
     /// shows, and Room 1 holds no copy.
     @Test func forwardWhoseConversationsTheStoreCannotReadIsSaidInTheConversationsComposer() async throws {
-        // Arrange
         var world: SQLiteTestWorld?
         let open = try await OpenWindow.launch(rooms: 2, messages: 1) { scene, account in
             world = try TestStorage.world(at: StoreLocation(root: scene.paths, account: account.key).paths.directory)
@@ -76,7 +72,6 @@ struct ForwardFailureCompositionTests {
         open.scene.prompts.conversation = open.rooms[1]
         store.refuseReads()
 
-        // Act
         await open.scene.settled { window.timeline.perform(.forward, on: row) }
         await open.scene.settle { composer.notice != nil }
         let notice = composer.notice
@@ -85,7 +80,6 @@ struct ForwardFailureCompositionTests {
         let copies = try await open.session.surface.echoes.echoes(in: open.rooms[1])
         await open.close()
 
-        // Assert
         let readFailed = if case .forwardFailed(.storage(.io))? = notice { true } else { false }
         #expect(open.scene.prompts.conversationChoices.isEmpty)
         #expect(readFailed, "\(String(describing: notice))")
@@ -99,7 +93,6 @@ struct ForwardFailureCompositionTests {
     /// (removed between the row's frame and the copy): the thread card's composer says the message was removed or can't
     /// be read, the conversation card's composer says nothing, no sheet or toast shows, and Room 1 holds no copy.
     @Test func forwardOfAMessageNoLongerReadableIsSaidInTheThreadCardsComposer() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch()
         try await ThreadCardCompositionTests.openFromRepliesBar(open)
         let window = open.window
@@ -109,13 +102,11 @@ struct ForwardFailureCompositionTests {
         let gone = try EventId("$gone:fabric.test")
         open.scene.prompts.conversation = open.rooms[1]
 
-        // Act
         await open.scene.settled { window.pane.forward(gone, card) }
         await open.scene.settle { threadComposer.notice != nil }
         let copies = try await open.session.surface.echoes.echoes(in: open.rooms[1])
         await open.close()
 
-        // Assert
         #expect(card.thread == .thread(root: ThreadCardCompositionTests.root))
         #expect(threadComposer.notice == .forwardUnreadable)
         #expect(threadComposer.notice?.text == "The message wasn't forwarded because it was removed or can't be read any more.")
@@ -127,7 +118,6 @@ struct ForwardFailureCompositionTests {
 
     /// A failure survives closure of its source card and stays in the originating account until dismissed.
     @Test func forwardOfAnUnreadableMessageRemainsInTheSidebarAfterItsThreadCloses() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch()
         try await ThreadCardCompositionTests.openFromRepliesBar(open)
         let window = open.window
@@ -138,7 +128,6 @@ struct ForwardFailureCompositionTests {
         open.scene.prompts.conversation = destination
         open.scene.prompts.beforeConversationAnswer = { [weak window] in window?.closeThread() }
 
-        // Act
         await open.scene.settled { window.pane.forward(gone, card) }
         let failureLines = {
             window.windowHealth.footer.lines.filter {
@@ -158,7 +147,6 @@ struct ForwardFailureCompositionTests {
         let copies = try await open.session.surface.echoes.echoes(in: destination)
         await open.close()
 
-        // Assert
         #expect(closed)
         #expect(lines.count == 1 && remaining.isEmpty)
         #expect(line.text.contains(ComposerNotice.forwardUnreadable.text) && line.text.contains(choice.name))

@@ -159,16 +159,13 @@ struct MutationRunnerTests {
     /// A test command that never fails lets the comparison's mutant survive and names it; one that checks the
     /// comparison kills the same mutant, so the survivor is the missing assertion's.
     @Test func mutationRunnerFindsASurvivorInAFixtureWithoutAssertions() async throws {
-        // Arrange
         let blind = try MutationRoot.make(["Sources/Calc/Calc.swift": MutationFixture.calc])
         let asserting = try MutationRoot.make(["Sources/Calc/Calc.swift": MutationFixture.calc])
         let options = ["--operators", "swap-comparison", "--build-command", "true", "Sources/Calc/Calc.swift"]
 
-        // Act
         let unasserted = try await blind.mutate(options + ["--test-command", "true"])
         let checked = try await asserting.mutate(options + ["--test-command", "grep -qF 'age >= 18' \"$MUTATE_FILE\""])
 
-        // Assert
         #expect(
             unasserted.standardOutput == """
                 survivors:
@@ -194,16 +191,13 @@ struct MutationRunnerTests {
 
     /// A mutant whose build fails is not viable: it counts apart and never as killed or alive.
     @Test func mutantThatDoesNotBuildIsNotViable() async throws {
-        // Arrange
         let root = try MutationRoot.make(["Sources/Calc/Calc.swift": MutationFixture.calc])
 
-        // Act
         let result = try await root.mutate([
             "--operators", "swap-comparison", "--build-command", "grep -qF 'age >= 18' \"$MUTATE_FILE\"",
             "--test-command", "true", "Sources/Calc/Calc.swift",
         ])
 
-        // Assert
         #expect(result.standardOutput.contains("| Calc | 1 | 0 | 0 | 1 | 0 | 0 |\n"))
         #expect(result.standardOutput.hasPrefix("survivors:\nsummary:\n"))
         #expect(result.status == 0)
@@ -212,13 +206,10 @@ struct MutationRunnerTests {
     /// Each of the seven operators makes its mutant of the one fixture that holds a site of each, listed in line order
     /// without changing the file.
     @Test func everyOperatorMakesItsMutantOfAFixture() async throws {
-        // Arrange
         let root = try MutationRoot.make(["Sources/Calc/Ledger.swift": MutationFixture.ledger])
 
-        // Act
         let result = try await root.mutate(["--list", "--per-file", "20", "Sources/Calc/Ledger.swift"])
 
-        // Assert
         #expect(
             result.standardOutput == """
                 Sources/Calc/Ledger.swift:8: skip-cancellation: `try Task.checkCancellation()` removed
@@ -242,13 +233,10 @@ struct MutationRunnerTests {
     /// Deleting the call of a one-line switch arm leaves `break` in its place, so the switch stays exhaustive and the
     /// mutant compiles.
     @Test func deleteStatementLeavesBreakInAOneLineSwitchArm() async throws {
-        // Arrange
         let root = try MutationRoot.make(["Sources/Calc/Dispatch.swift": MutationFixture.dispatch])
 
-        // Act
         let result = try await root.mutate(["--list", "--per-file", "20", "Sources/Calc/Dispatch.swift"])
 
-        // Assert
         #expect(
             result.standardOutput == """
                 Sources/Calc/Dispatch.swift:3: delete-statement: `case .agent: AgentRole.run()` -> `case .agent: break`
@@ -261,13 +249,10 @@ struct MutationRunnerTests {
     /// A signature over several lines gives its return type to the `return` it holds, a protocol's requirement opens no
     /// body, and a comparison in a `where` clause is never swapped: those mutants would not compile.
     @Test func operatorsReadMultiLineSignaturesAndLeaveDeclarationsAlone() async throws {
-        // Arrange
         let root = try MutationRoot.make(["Sources/Calc/Scopes.swift": MutationFixture.scopes])
 
-        // Act
         let result = try await root.mutate(["--list", "--per-file", "20", "Sources/Calc/Scopes.swift"])
 
-        // Assert
         #expect(
             result.standardOutput == """
                 Sources/Calc/Scopes.swift:14: return-early-or-default: `return values.first { $0 == value }` -> `return nil`
@@ -282,16 +267,13 @@ struct MutationRunnerTests {
     /// Skipping a cancellation guard removes the guard with its whole else block, and a cancellation read in an `if`
     /// becomes `false` there; each mutant is in place while its tests run.
     @Test func cancellationMutantsRemoveTheGuardWithItsElseBlock() async throws {
-        // Arrange
         let root = try MutationRoot.make(["Sources/Calc/Cancel.swift": MutationFixture.cancel])
 
-        // Act
         let result = try await root.mutate([
             "--no-baseline", "--per-file", "20", "--operators", "skip-cancellation", "--build-command", "true",
             "--test-command", "cat \"$MUTATE_FILE\" >> \"$MUTATE_ROOT/seen.txt\"", "Sources/Calc/Cancel.swift",
         ])
 
-        // Assert
         let seen = try String(contentsOf: root.url.appending(path: "seen.txt"), encoding: .utf8)
         let withoutGuard = MutationFixture.cancel.replacingOccurrences(
             of: "        guard !Task.isCancelled else {\n            return\n        }\n", with: "        \n\n\n")
@@ -304,16 +286,13 @@ struct MutationRunnerTests {
     /// One seed picks the same mutants on every run and as many per file as asked, taking the operators in turn; another
     /// seed picks others.
     @Test func samplingPicksTheSameMutantsForOneSeed() async throws {
-        // Arrange
         let root = try MutationRoot.make(["Sources/Calc/Ledger.swift": MutationFixture.ledger])
         let sample = ["--list", "--per-file", "3", "Sources/Calc/Ledger.swift"]
 
-        // Act
         let first = try await root.mutate(sample + ["--seed", "7"])
         let again = try await root.mutate(sample + ["--seed", "7"])
         let other = try await root.mutate(sample + ["--seed", "8"])
 
-        // Assert
         let picked = first.standardOutput.split(separator: "\n")
         let operators = Set(picked.map { $0.split(separator: ":")[2].trimmingCharacters(in: .whitespaces) })
         #expect(picked.count == 3)
@@ -325,7 +304,6 @@ struct MutationRunnerTests {
     /// A file named beside its target is sampled whatever the target's draw picks, and the draw stays the one the
     /// target gives without the name, so a rerun of a sample with a survivor's file named repeats that sample.
     @Test func namedFileIsSampledBesideTheDrawOfItsTarget() async throws {
-        // Arrange
         let root = try MutationRoot.make([
             "Sources/Calc/Calc.swift": MutationFixture.calc, "Sources/Calc/Rate.swift": MutationFixture.rate,
         ])
@@ -334,10 +312,8 @@ struct MutationRunnerTests {
         let drawn = alone.standardOutput.split(separator: "\n").map(String.init)
         let other = drawn.first?.hasPrefix("Sources/Calc/Calc.swift:") == true ? "Sources/Calc/Rate.swift" : "Sources/Calc/Calc.swift"
 
-        // Act
         let named = try await root.mutate(draw + [other])
 
-        // Assert
         let listed = named.standardOutput.split(separator: "\n").map(String.init)
         #expect(drawn.count == 1)
         #expect(listed.count == 2)
@@ -349,19 +325,16 @@ struct MutationRunnerTests {
     /// After a run over two files every file holds its original bytes and the journal is empty, although each
     /// mutant was in place while its tests ran (the test command copies what it saw).
     @Test func mutationRunnerRestoresEveryFileItChanged() async throws {
-        // Arrange
         let root = try MutationRoot.make([
             "Sources/Calc/Calc.swift": MutationFixture.calc, "Sources/Calc/Rate.swift": MutationFixture.rate,
         ])
 
-        // Act
         let result = try await root.mutate([
             "--per-file", "2", "--build-command", "true",
             "--test-command", "cat \"$MUTATE_FILE\" >> \"$MUTATE_ROOT/seen.txt\"",
             "Sources/Calc/Calc.swift", "Sources/Calc/Rate.swift",
         ])
 
-        // Assert
         let seen = try String(contentsOf: root.url.appending(path: "seen.txt"), encoding: .utf8)
         #expect(seen.contains("return age > 18"))
         #expect(seen.contains("return rate >= limit"))
@@ -374,10 +347,8 @@ struct MutationRunnerTests {
     /// A run killed with SIGKILL while a mutant is in place leaves the file changed and its original in the journal;
     /// `--restore` puts the original back byte for byte and empties the journal.
     @Test func mutationRunnerRestoresEveryFileItChangedWhenKilled() async throws {
-        // Arrange
         let root = try MutationRoot.make(["Sources/Calc/Calc.swift": MutationFixture.calc])
 
-        // Act
         let killed = try await root.mutate([
             "--operators", "swap-comparison", "--no-baseline", "--build-command", "true",
             "--test-command", "kill -KILL \"$MUTATE_RUNNER_PID\"", "Sources/Calc/Calc.swift",
@@ -386,7 +357,6 @@ struct MutationRunnerTests {
         let journalled = root.exists(".build/mutate/journal/index.json")
         let restored = try await root.mutate(["--restore"])
 
-        // Assert
         #expect(killed.status == 9)
         #expect(leftBehind != Data(MutationFixture.calc.utf8))
         #expect(journalled)
@@ -400,7 +370,6 @@ struct MutationRunnerTests {
     /// with the journalled original: `--list` and `--restore` refuse with status 3 and name the file, which keeps its
     /// new bytes, and the journal keeps its entry.
     @Test func mutationRunnerLeavesAFileThatChangedAfterAKilledRun() async throws {
-        // Arrange
         let root = try MutationRoot.make(["Sources/Calc/Calc.swift": MutationFixture.calc])
         let killed = try await root.mutate([
             "--operators", "swap-comparison", "--no-baseline", "--build-command", "true",
@@ -408,11 +377,9 @@ struct MutationRunnerTests {
         ])
         try root.write("Sources/Calc/Calc.swift", MutationFixture.rate)
 
-        // Act
         let listed = try await root.mutate(["--list", "Sources/Calc/Calc.swift"])
         let restored = try await root.mutate(["--restore"])
 
-        // Assert
         #expect(killed.status == 9)
         #expect(
             listed.standardError
@@ -429,16 +396,13 @@ struct MutationRunnerTests {
 
     /// SIGTERM while a mutant's tests run ends the run with 143 after the file is back.
     @Test func mutationRunnerStoppedBySignalRestoresBeforeItExits() async throws {
-        // Arrange
         let root = try MutationRoot.make(["Sources/Calc/Calc.swift": MutationFixture.calc])
 
-        // Act
         let stopped = try await root.mutate([
             "--operators", "swap-comparison", "--no-baseline", "--build-command", "true",
             "--test-command", "kill -TERM \"$MUTATE_RUNNER_PID\"", "Sources/Calc/Calc.swift",
         ])
 
-        // Assert
         #expect(stopped.status == 143)
         #expect(stopped.standardError.contains("mutate: stopped by signal 15\n"))
         #expect(try root.bytes("Sources/Calc/Calc.swift") == Data(MutationFixture.calc.utf8))
@@ -449,7 +413,6 @@ struct MutationRunnerTests {
     /// outside the repository and a build folder outside it are refused with the usage status, and the file outside
     /// stays as it was; the commands of a run get a TMPDIR inside the repository.
     @Test func mutationRunnerStaysInTheRepository() async throws {
-        // Arrange
         let root = try MutationRoot.make(["Sources/Calc/Calc.swift": MutationFixture.calc])
         let outside = root.url.deletingLastPathComponent().appending(path: "Outside.swift")
         try Data(MutationFixture.rate.utf8).write(to: outside)
@@ -457,7 +420,6 @@ struct MutationRunnerTests {
             at: root.url.appending(path: "Sources/Calc/Linked.swift"), withDestinationURL: outside)
         let outsidePath = outside.resolvingSymlinksInPath().path(percentEncoded: false)
 
-        // Act
         let named = try await root.mutate(["--list", "../Outside.swift"])
         let linked = try await root.mutate(["--list", "Sources/Calc/Linked.swift"])
         let folder = try await root.mutate(["--list", "Sources/Calc"])
@@ -468,7 +430,6 @@ struct MutationRunnerTests {
             "--test-command", "printf '%s' \"$TMPDIR\" > \"$MUTATE_ROOT/tmpdir.txt\"", "Sources/Calc/Calc.swift",
         ])
 
-        // Assert
         #expect(named.status == 64)
         #expect(named.standardError.contains("../Outside.swift is outside"))
         #expect(linked.status == 64)

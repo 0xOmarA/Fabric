@@ -23,17 +23,14 @@ struct CreationPowerLossTests {
     /// the whole account (`active`, its item, its store holding the credentials), and the whole one once the creation
     /// had returned; some cuts leave each.
     @Test func everyPowerCutDuringCreationLeavesNoAccountOrAWholeOneAfterTheNextLaunch() async throws {
-        // Arrange
         let workload = CreationJournalWorkload()
         let tally = CreationTally()
 
-        // Act
         let report = try await PowerCutMatrix.run(scenario: workload, models: CreationJournalWorkload.models) { cutCase, reading in
             tally.record(reading)
             return CreationJournalWorkload.violations(of: cutCase, in: reading)
         }
 
-        // Assert
         #expect(report.findings == [])
         #expect(report.cuts >= 10)
         #expect(tally.undone > 0)

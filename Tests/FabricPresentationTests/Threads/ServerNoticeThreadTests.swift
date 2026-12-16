@@ -21,7 +21,6 @@ struct ServerNoticeThreadTests {
     /// A server notice from Alice as the root of a thread in each room: the untagged room's thread list does not show
     /// the root, the tagged room's shows it with the server-notice style.
     @Test func serverNoticeThreadRootHasTheServerNoticeStyleOnlyInTheTaggedRoom() async throws {
-        // Arrange
         let store = try await ServerNoticeTimelineTests.prepared()
         try await store.sync([
             Self.notice("$groot", in: Self.group, at: 1_700_000_100_000), Self.reply("$greply", to: "$groot", in: Self.group, at: 1_700_000_200_000),
@@ -30,7 +29,6 @@ struct ServerNoticeThreadTests {
         let frames = TestFrames()
         let formatter = store.timelineContext(frames: frames).formatter
 
-        // Act
         let untagged = ThreadListModel(
             room: Self.group, own: PresentationStore.own, reader: store.readers, feed: store.feed, scheduler: frames, formatter: formatter,
             history: ScriptedThreadHistory([.notOwned]), events: RecordingFetches(), clock: ManualClock())
@@ -41,7 +39,6 @@ struct ServerNoticeThreadTests {
         let untaggedItems = ThreadListTests.items(of: untagged)
         let taggedItems = ThreadListTests.items(of: tagged)
 
-        // Assert
         #expect(untaggedItems.map(\.id) == [try EventId("$groot")])
         #expect(untaggedItems.first?.root == .notShown)
         #expect(taggedItems.map(\.id) == [try EventId("$nroot")])
@@ -52,7 +49,6 @@ struct ServerNoticeThreadTests {
     /// A server notice from Alice inside a thread of each room: the untagged room's thread timeline shows only the
     /// text reply, the tagged room's shows the notice with the server-notice style.
     @Test func serverNoticeInsideAThreadHasTheServerNoticeStyleOnlyInTheTaggedRoom() async throws {
-        // Arrange
         let store = try await ServerNoticeTimelineTests.prepared()
         try await store.sync([
             TestMessage("$groot", in: Self.group, body: "shall we meet?", at: 1_700_000_100_000),
@@ -65,14 +61,12 @@ struct ServerNoticeThreadTests {
         try await Self.append(["$nnotice"], toThreadOf: "$nroot", in: Self.notices, store: store)
         let frames = TestFrames()
 
-        // Act
         let untagged = TimelineModel(context: store.timelineContext(frames: frames), room: Self.group, thread: .thread(root: try EventId("$groot")))
         let tagged = TimelineModel(context: store.timelineContext(frames: frames), room: Self.notices, thread: .thread(root: try EventId("$nroot")))
         await frames.run { untagged.statistics.applications == 1 && tagged.statistics.applications == 1 }
         let untaggedStyles = ServerNoticeTimelineTests.styles(of: untagged)
         let taggedStyles = ServerNoticeTimelineTests.styles(of: tagged)
 
-        // Assert
         #expect(untaggedStyles == [try EventId("$gtext"): .text])
         #expect(taggedStyles == [try EventId("$nnotice"): .serverNotice])
         await store.release()

@@ -18,7 +18,6 @@ struct MembershipLineTests {
 
     /// A removal and a ban carry the reasons their content gives.
     @Test func kickAndBanCarryTheirReason() async throws {
-        // Arrange
         let store = try await Self.store()
         try await store.sync([
             Self.member(
@@ -30,13 +29,11 @@ struct MembershipLineTests {
                 previous: #"{"membership":"leave"}"#, at: 1_700_000_200_000),
         ])
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let kick = Self.change(timeline.content(of: "$kick"))
         let ban = Self.change(timeline.content(of: "$ban"))
         await store.release()
 
-        // Assert
         #expect(kick?.kind == .kicked)
         #expect(kick?.reason == UserText("Posting spam links"))
         #expect(ban?.kind == .banned)
@@ -45,7 +42,6 @@ struct MembershipLineTests {
 
     /// A leave carries no `displayname`: the line names the member from the previous content.
     @Test func leaveEventNamesTheSubjectFromPreviousContent() async throws {
-        // Arrange
         let store = try await Self.store()
         try await store.sync([
             Self.member(
@@ -53,12 +49,10 @@ struct MembershipLineTests {
                 previous: #"{"membership":"join","displayname":"Samantha"}"#, at: 1_700_000_100_000)
         ])
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let leave = Self.change(timeline.content(of: "$leave"))
         await store.release()
 
-        // Assert
         #expect(leave?.kind == .left)
         #expect(leave?.subject == (try UserId("@sam:example.org")))
         #expect(leave?.subjectName == UserText("Samantha"))
@@ -67,7 +61,6 @@ struct MembershipLineTests {
     /// A member who joined as "sam" and later set the name "Sam Taylor" is named Sam Taylor on the line of their join, as
     /// their message rows name them (Slack names a person the same way on every row), not by the name the join carried.
     @Test func joinNamesTheMemberAsTheirMessagesDo() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let sam = try UserId("@sam:example.org")
         try await store.join(Self.room, name: "Lines", members: [PresentationStore.alice], state: [Self.samTaylor])
@@ -80,7 +73,6 @@ struct MembershipLineTests {
                 previous: #"{"membership":"join","displayname":"sam"}"#, at: 1_700_000_120_000),
         ])
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let joins = timeline.rows.flatMap { row -> [MembershipChange] in
             switch row.content {
@@ -92,7 +84,6 @@ struct MembershipLineTests {
         let message = timeline.content(of: "$hello")?.messageItem?.header.senderLabel
         await store.release()
 
-        // Assert
         #expect(message == .named(UserText("Sam Taylor")))
         #expect(joins.map(\.subjectName) == [UserText("Sam Taylor")])
     }
@@ -100,7 +91,6 @@ struct MembershipLineTests {
     /// A member who joined as "sam" and was then removed has no display name in the room's state now, so the room names
     /// them by their bare user ID; their join and removal lines still read "sam", the name the events carry.
     @Test func departedMemberKeepsTheNameTheirEventsCarry() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let sam = try UserId("@sam:example.org")
         try await store.join(Self.room, name: "Lines", members: [PresentationStore.alice], state: [Self.samRemoved])
@@ -113,7 +103,6 @@ struct MembershipLineTests {
                 previous: #"{"membership":"join","displayname":"sam"}"#, at: 1_700_000_120_000),
         ])
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let lines = timeline.rows.flatMap { row -> [MembershipChange] in
             switch row.content {
@@ -124,7 +113,6 @@ struct MembershipLineTests {
         }.filter { $0.subject == sam }
         await store.release()
 
-        // Assert
         #expect(lines.map(\.kind) == [.joined, .kicked])
         #expect(lines.map(\.subjectName) == [UserText("sam"), UserText("sam")])
     }
@@ -132,7 +120,6 @@ struct MembershipLineTests {
     /// Sam joined as "sam" and was removed, so the room's state names him by his bare user ID; his message rows read
     /// "sam", the name his join and removal lines read, not "@sam:example.org". Alice, still a member, keeps her name.
     @Test func departedMembersMessagesTakeTheirLastName() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let sam = try UserId("@sam:example.org")
         try await store.join(Self.room, name: "Lines", members: [PresentationStore.alice], state: [Self.samRemoved])
@@ -146,14 +133,12 @@ struct MembershipLineTests {
                 previous: #"{"membership":"join","displayname":"sam"}"#, at: 1_700_000_120_000),
         ])
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let labels = timeline.rows.compactMap { row -> SenderLabel? in
             if case .message(let message) = row.content { message.header.senderLabel } else { nil }
         }
         await store.release()
 
-        // Assert
         #expect(labels == [.named(UserText("sam")), .named(UserText("Alice"))])
     }
 
@@ -161,7 +146,6 @@ struct MembershipLineTests {
     /// leave for each with no picture. Sam's rows keep the picture of his last membership, as his profile card shows
     /// it (owner report 2026-11-17: the generated picture while the card showed the photo); Pat's stay without one.
     @Test func departedMembersMessagesKeepTheirLastPicture() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let sam = try UserId("@sam:example.org")
         let pat = try UserId("@pat:example.org")
@@ -182,20 +166,17 @@ struct MembershipLineTests {
                 previous: #"{"membership":"join","displayname":"Pat"}"#, at: 1_700_000_121_000),
         ])
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let pictures = timeline.rows.compactMap { row -> String? in
             if case .message(let message) = row.content { message.header.senderAvatar?.rawValue ?? "none" } else { nil }
         }
         await store.release()
 
-        // Assert
         #expect(pictures == ["mxc://example.org/sam", "none"])
     }
 
     /// A moderator declining a request to join (knock → leave by someone else) is a declined request, not a removal.
     @Test func rejectedKnockIsNotARemoval() async throws {
-        // Arrange
         let store = try await Self.store()
         try await store.sync([
             Self.member(
@@ -203,12 +184,10 @@ struct MembershipLineTests {
                 previous: #"{"membership":"knock"}"#, at: 1_700_000_100_000)
         ])
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let declined = Self.change(timeline.content(of: "$declined"))
         await store.release()
 
-        // Assert
         #expect(declined?.kind == .knockDeclined)
         #expect(declined?.kind != .kicked)
     }
@@ -216,7 +195,6 @@ struct MembershipLineTests {
     /// Joins fold into one collapsed run; a removal with a reason, a ban and a declined request each stand as their own
     /// line, and the removal ends the run before it.
     @Test func removalsAndReasonsStandOutsideRuns() async throws {
-        // Arrange
         let store = try await Self.store()
         try await store.sync([
             Self.member("$j1", subject: "@a1:example.org", sender: "@a1:example.org", content: #"{"membership":"join"}"#, previous: nil, at: 1_700_000_100_000),
@@ -232,7 +210,6 @@ struct MembershipLineTests {
                 previous: #"{"membership":"knock"}"#, at: 1_700_000_140_000),
         ])
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let shapes = timeline.rows.compactMap { row -> String? in
             switch row.content {
@@ -243,7 +220,6 @@ struct MembershipLineTests {
         }
         await store.release()
 
-        // Assert
         #expect(
             shapes == [
                 "run \([MembershipChangeKind.joined, .joined])", "line \(MembershipChangeKind.kicked)", "line \(MembershipChangeKind.kickedAndBanned)",
@@ -253,7 +229,6 @@ struct MembershipLineTests {
 
     /// An invite carrying `third_party_invite` names the invitation it binds, in place of the plain invite line.
     @Test func boundThirdPartyInviteNamesTheInvitation() async throws {
-        // Arrange
         let store = try await Self.store()
         try await store.sync([
             Self.member(
@@ -262,18 +237,15 @@ struct MembershipLineTests {
                 previous: nil, at: 1_700_000_100_000)
         ])
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let bound = Self.change(timeline.content(of: "$bound"))
         await store.release()
 
-        // Assert
         #expect(bound?.kind == .thirdPartyInviteBound(UserText("s...@example.com")))
     }
 
     /// A join over a join that changes only the avatar is a profile change of the avatar.
     @Test func avatarChangeIsAProfileChange() async throws {
-        // Arrange
         let store = try await Self.store()
         try await store.sync([
             Self.member(
@@ -287,12 +259,10 @@ struct MembershipLineTests {
                 previous: Hoisted.literal4, at: 1_700_000_200_000),
         ])
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let avatar = Self.change(timeline.content(of: "$avatar"))
         await store.release()
 
-        // Assert
         #expect(avatar?.kind == .profileChanged(ProfileChange(name: .unchanged, avatar: .changed)))
         #expect(!timeline.events.contains("$same"))
     }

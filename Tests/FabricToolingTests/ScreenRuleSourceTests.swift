@@ -74,10 +74,8 @@ struct DriverBackstopTests {
 
     /// Each backstop returns the gate's refusal before it opens anything.
     @Test func everyBackstopReturnsTheGatesRefusalBeforeItOpens() throws {
-        // Arrange
         let root = Tooling.repositoryRoot
 
-        // Act
         var unguarded: [String] = []
         for backstop in Self.backstops {
             let text = try String(contentsOf: root.appending(path: backstop.file), encoding: .utf8)
@@ -91,23 +89,19 @@ struct DriverBackstopTests {
             }
         }
 
-        // Assert
         #expect(unguarded.isEmpty, "\(unguarded)")
     }
 
     /// Menu-bar extras are looked up and URLs opened only where a backstop guards them (or a close presses again).
     @Test func onlyTheBackstopsOpenSystemSettingsOrAMenuBarExtra() throws {
-        // Arrange
         let files = try ScreenRuleSource.swiftFiles(under: "Sources/FabricTestDriver")
 
-        // Act
         let lookups = Set(
             files.flatMap { file in
                 SwiftDeclarations(file.text).functions.filter { $0.body.contains("MenuExtras.item(") }.map { "\(file.path):\($0.name)" }
             })
         let openers = Set(files.filter { $0.text.contains("NSWorkspace.shared.open(") }.map(\.path))
 
-        // Assert
         #expect(lookups == Self.extraLookups)
         #expect(openers == Self.urlOpeners)
     }
@@ -222,10 +216,8 @@ struct PlatformSkipTraitTests {
     /// it can reach is System Settings through the driver, whose backstop refuses it
     /// (`DriverBackstopTests.everyBackstopReturnsTheGatesRefusalBeforeItOpens`).
     @Test func everyBackstopOnlyHelperNeverAsksForThePermission() throws {
-        // Arrange
         let root = Tooling.repositoryRoot
 
-        // Act
         var asking: [String] = []
         var missing: [String] = []
         for refusal in Self.backstopRefusals {
@@ -239,7 +231,6 @@ struct PlatformSkipTraitTests {
             }
         }
 
-        // Assert
         #expect(Set(Self.backstopRefusals.map(\.function)) == Self.backstopOnly)
         #expect(missing.isEmpty, "\(missing)")
         #expect(asking.isEmpty, "\(asking)")
@@ -341,13 +332,10 @@ struct PlatformSkipTraitTests {
 
     /// Every check of the platform suite that reaches a window of another app carries the trait that skips it.
     @Test func everyCheckReachingAnotherAppsWindowCarriesItsSkipTrait() throws {
-        // Arrange
         let files = try Self.platformFiles()
 
-        // Act
         let missing = Self.rules.flatMap { rule in Self.untraited(rule, in: files).map { "\($0) lacks \(rule.trait)" } }
 
-        // Assert
         #expect(missing.isEmpty, "\(missing)")
     }
 
@@ -356,7 +344,6 @@ struct PlatformSkipTraitTests {
     /// their traits, and the trait (never a comment naming it) satisfies it; a call of the same name on another type or a
     /// static helper's name called on a value reaches nothing.
     @Test func checksReachingThroughHelpersNeedTheirTraits() {
-        // Arrange
         let source = """
             struct GlassRun {
                 func measure() async throws { try await settle() }
@@ -381,11 +368,9 @@ struct PlatformSkipTraitTests {
             """
         let files = [(path: "Checks.swift", text: source)]
 
-        // Act
         let settings = Self.untraited(Self.rules[0], in: files)
         let notifications = Self.untraited(Self.rules[1], in: files)
 
-        // Assert
         #expect(settings == ["Checks.swift:glass"])
         #expect(notifications == ["Checks.swift:trial"])
     }
@@ -394,7 +379,6 @@ struct PlatformSkipTraitTests {
     /// helper by name (`Self.listening`) reaches it as well; the trait satisfies both, and a value of the same name on
     /// another type reaches nothing.
     @Test func checksInAnExtensionOrPassingAHelperByNameNeedTheirTraits() {
-        // Arrange
         let source = """
             extension Outer {
                 struct Probes {
@@ -410,10 +394,8 @@ struct PlatformSkipTraitTests {
             """
         let files = [(path: "Checks.swift", text: source)]
 
-        // Act
         let untraited = Self.untraited(Self.rule(".registersABackgroundItem"), in: files)
 
-        // Assert
         #expect(untraited == ["Checks.swift:viaSelf", "Checks.swift:byName"])
     }
 
@@ -424,7 +406,6 @@ struct PlatformSkipTraitTests {
     /// new-instance open of a bundle, a posted banner or the delivered notifications listed, which take no focus, nor the
     /// permission asked, which `.showsSystemNotificationUI` covers.
     @Test func focusAndRegistrationRulesFindTheirCalls() {
-        // Arrange
         let focus = Self.rule(".takesFocus")
         let registration = Self.rule(".registersABackgroundItem")
         let reaching = [
@@ -447,12 +428,10 @@ struct PlatformSkipTraitTests {
             #"try Processes.tool("/usr/bin/open", ["-g", "-n"] + LaunchForwarding.openArguments() + [app.path()])"#,
         ]
 
-        // Act
         let missed = reaching.filter { sample in !focus.reaches.contains { sample.contains($0) } }
         let wrong = other.filter { sample in focus.reaches.contains { sample.contains($0) } }
         let registers = registration.reaches.contains { #"_ = try await perform("register", on: .app)"#.contains($0) }
 
-        // Assert
         #expect(missed.isEmpty, "\(missed)")
         #expect(wrong.isEmpty, "\(wrong)")
         #expect(registers)
@@ -462,7 +441,6 @@ struct PlatformSkipTraitTests {
     /// `.takesFocus` besides the trait of the window it shows: the window trait alone skips it only while another
     /// display is attached, and the click, the pane and the dialog take the person's focus with the built-in display alone too.
     @Test func checksThatTakeFocusThroughAnotherAppNeedTakesFocus() {
-        // Arrange
         let source = """
             struct Checks {
                 @Test(.opensSystemSettingsOrControlCenter) func loginItem() async throws { _ = try driver.readLoginItem(item) }
@@ -474,10 +452,8 @@ struct PlatformSkipTraitTests {
             """
         let files = [(path: "Checks.swift", text: source)]
 
-        // Act
         let untraited = Self.untraited(Self.rule(".takesFocus"), in: files)
 
-        // Assert
         #expect(untraited == ["Checks.swift:loginItem", "Checks.swift:click", "Checks.swift:custody"])
     }
 
@@ -485,10 +461,8 @@ struct PlatformSkipTraitTests {
     /// `UnplacedWindows.focusIsRuledOut` before the open, so a leg run without its check's trait (another caller, a trait
     /// dropped) still opens no window under the request.
     @Test func everyOpenIntoANamedAppChecksTheFocusRuleFirst() throws {
-        // Arrange
         let files = try Self.platformFiles()
 
-        // Act
         let openers = files.flatMap { file in
             SwiftDeclarations(file.text).functions.filter { $0.body.contains(Self.namedAppOpens) }.map { (path: file.path, function: $0) }
         }
@@ -501,7 +475,6 @@ struct PlatformSkipTraitTests {
             return check.lowerBound > open.lowerBound
         }
 
-        // Assert
         #expect(openers.map(\.path) == ["Tests/Platform/AgentAccess/Probes/HostKindLegs.swift"])
         #expect(unguarded.isEmpty, "\(unguarded.map { "\($0.path):\($0.function.name)" })")
     }
@@ -511,7 +484,6 @@ struct PlatformSkipTraitTests {
     /// the windows are not; and the two rule-outs read the run's environment through `WindowScreenRequest`. The platform
     /// target runs only opt-in, so a dropped `!` would otherwise fail nothing.
     @Test func everySkipTraitSkipsOnItsCondition() throws {
-        // Arrange
         let text = try String(
             contentsOf: Tooling.repositoryRoot.appending(path: "Tests/Platform/Support/UnplacedWindows.swift"), encoding: .utf8)
         let focus = #/\{\s*!UnplacedWindows\.focusIsRuledOut\s*\}/#
@@ -523,7 +495,6 @@ struct PlatformSkipTraitTests {
             ".opensSystemSettingsOrControlCenter": ("skipped(windowOffTheBuiltInDisplay): ", windows),
         ]
 
-        // Act
         let wrong = expected.keys.sorted().filter { trait in
             guard let body = Self.body(of: "static var \(trait.dropFirst()): Self", in: text), let want = expected[trait] else {
                 return true
@@ -533,7 +504,6 @@ struct PlatformSkipTraitTests {
         let focusRule = Self.body(of: "static var focusIsRuledOut: Bool", in: text) ?? ""
         let windowRule = Self.body(of: "@MainActor static var areRuledOut: Bool", in: text) ?? ""
 
-        // Assert
         #expect(Set(expected.keys) == Set(Self.rules.map(\.trait)))
         #expect(wrong.isEmpty, "\(wrong)")
         #expect(focusRule.contains(#/\{\s*!WindowScreenRequest\.allowsActivation\(ProcessInfo\.processInfo\.environment\)\s*\}/#))
@@ -557,16 +527,13 @@ struct PlatformSkipTraitTests {
     /// in a window of its own: every `ssh` the platform suite runs takes `HostLeg.sshOptions`, which pass
     /// `IdentityAgent=none` beside `BatchMode=yes`.
     @Test func everySshOfThePlatformSuiteAsksNoAgent() throws {
-        // Arrange
         let files = try Self.platformFiles()
 
-        // Act
         let functions = files.flatMap { file in SwiftDeclarations(file.text).functions.map { (path: file.path, function: $0) } }
         let runners = functions.filter { $0.function.body.contains(#""/usr/bin/ssh""#) }
         let without = runners.filter { !$0.function.body.contains("Self.sshOptions(scratch: scratch)") }.map { "\($0.path):\($0.function.name)" }
         let options = functions.first { $0.function.type == "HostLeg" && $0.function.name == "sshOptions" }?.function.body ?? ""
 
-        // Assert
         #expect(!runners.isEmpty)
         #expect(without.isEmpty, "\(without)")
         #expect(options.contains(#""-o", "BatchMode=yes""#) && options.contains(#""-o", "IdentityAgent=none""#), "\(options)")
@@ -576,7 +543,6 @@ struct PlatformSkipTraitTests {
     /// (`runInANewWindow`, which opens the script with `open -a`) needs `.takesFocus`, and the trait satisfies it; a
     /// check whose leg runs through `run`, which starts the windowless hosts, does not.
     @Test func aLegOpenedInATerminalAppsWindowNeedsTakesFocus() {
-        // Arrange
         let source = """
             enum HostLeg {
                 case terminal, tmux
@@ -600,10 +566,8 @@ struct PlatformSkipTraitTests {
             """
         let files = [(path: "Checks.swift", text: source)]
 
-        // Act
         let untraited = Self.untraited(Self.rule(".takesFocus"), in: files)
 
-        // Assert
         #expect(untraited == ["Checks.swift:terminal"])
     }
 }
@@ -631,11 +595,9 @@ struct FocusSourceTests {
     /// The probe, the driver, the platform suite and the system suites activate an app only in the allowed functions,
     /// and the probe's hand-over begins only after its check.
     @Test func activationHappensOnlyWhereTheRunAllowsIt() throws {
-        // Arrange
         let folders = ["Sources/FabricPlatformProbe", "Sources/FabricTestDriver", "Tests/Platform", "Tests/FabricSystemTests"]
         let files = try folders.flatMap { try ScreenRuleSource.swiftFiles(under: $0) }
 
-        // Act
         let found = Set(
             files.filter { $0.text.contains("activate(") }.flatMap { file in
                 SwiftDeclarations(file.text).functions.filter { SwiftDeclarations.code($0.body).contains(Self.activation) }.map { "\(file.path):\($0.name)" }
@@ -644,7 +606,6 @@ struct FocusSourceTests {
             contentsOf: Tooling.repositoryRoot.appending(path: "Sources/FabricPlatformProbe/Probes/ActivationProbe.swift"), encoding: .utf8)
         let start = SwiftDeclarations(handOver).functions.first { $0.type == "ActivationHandOver" && $0.name == "start" }
 
-        // Assert
         #expect(found == Set(Self.activators.keys), "\(found.subtracting(Self.activators.keys))")
         #expect(start?.body.contains(#/guard ProbeFocus\.mayActivate else \{\s*return\s*\}/#) == true)
     }
@@ -654,16 +615,13 @@ struct FocusSourceTests {
     /// bundle's keychain self-tests are gone (nothing in the app dispatched them, and a test copy may not use the login
     /// keychain), so no such suite is left, and one added later is held to the same rule.
     @Test func optedInCredentialChecksRespectTheDisplayRequest() throws {
-        // Arrange
         let files = try ScreenRuleSource.swiftFiles(under: "Tests/FabricAccountTests")
 
-        // Act
         let suites = files.flatMap { file in
             Self.suiteAttributes(of: file.text).filter { $0.contains(#"["FABRIC_OPT_IN_SUITE"] == "keychain""#) }.map { (file.path, $0) }
         }
         let unskipped = suites.filter { !$0.1.contains(#/\{\s*WindowScreenRequest\.allowsActivation\(ProcessInfo\.processInfo\.environment\)\s*\}/#) }.map(\.0)
 
-        // Assert
         #expect(unskipped.isEmpty, "\(unskipped)")
     }
 
@@ -679,14 +637,11 @@ struct FocusSourceTests {
     /// The scans find what they name: an activation of each kind and a suite's attributes; a dispatch source's
     /// activation is not found.
     @Test func theScansFindWhatTheyName() {
-        // Arrange
         let activations = ["NSApplication.shared.activate()", "NSApp.activate()", "application.activate()", "target.activate(from: .current)"]
         let suite = "@Suite(.serialized, .enabled(if: GuiSuite.isOptedIn))\nstruct Checks {}"
 
-        // Act
         let missed = activations.filter { !$0.contains(Self.activation) }
 
-        // Assert
         #expect(missed.isEmpty, "\(missed)")
         #expect(!"source.activate()".contains(Self.activation))
         #expect(Self.suiteAttributes(of: suite) == ["@Suite(.serialized, .enabled(if: GuiSuite.isOptedIn))\n"])

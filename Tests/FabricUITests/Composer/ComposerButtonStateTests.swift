@@ -57,10 +57,8 @@ struct ComposerButtonStateTests {
     /// Idle the cell renders no fill; hovered, the grey square (`iconButtonHover`) and the pointing hand; held down, the pressed
     /// fill; the pointer leaving takes the square and the hand away.
     @Test func cellRendersHoverAndPressedAndShowsTheHand() throws {
-        // Arrange
         let (button, window, shapes) = Self.cell()
 
-        // Act
         let idle = try Self.renderedFill(of: button)
         button.pointerHoverChanged(true)
         let hovered = try Self.renderedFill(of: button)
@@ -71,7 +69,6 @@ struct ComposerButtonStateTests {
         let left = try Self.renderedFill(of: button)
         window.close()
 
-        // Assert
         #expect(idle == nil)
         #expect(Self.matches(hovered, button.hoverFill, in: button))
         #expect(Self.matches(pressed, button.pressedFill, in: button))
@@ -83,18 +80,15 @@ struct ComposerButtonStateTests {
     /// dimmed over the dark composer (#45474A), as Slack dims its bar; in light and under Increase Contrast
     /// they keep 3:1 against the bars.
     @Test func unfocusedFormattingStillReadsAsAvailable() {
-        // Arrange
         let samples: [(DesignAppearance, UInt32)] = [(.light, 0xF8F8F8), (.highContrastLight, 0xF8F8F8), (.highContrastDark, 0x25282D)]
         let row = ComposerFormattingRow(target: nil, action: #selector(NSResponder.selectAll(_:)))
 
-        // Act
         row.show(active: [], focused: false)
         let ratios = samples.map { appearance, background in
             FabricColor.resolved(.composerFormatQuietGlyph, in: appearance).contrast(with: SRGBValue(hex: background))
         }
         let dark = FabricColor.resolved(.composerFormatQuietGlyph, in: .dark)
 
-        // Assert
         #expect(row.cells.allSatisfy { $0.isEnabled && $0.tint == .composerFormatQuietGlyph })
         #expect(ratios.allSatisfy { $0 >= 3 }, "\(ratios)")
         #expect(dark == SRGBValue(hex: 0x45474A), "\(dark)")
@@ -102,18 +96,15 @@ struct ComposerButtonStateTests {
 
     /// A disabled cell (Commands once the box holds text) shows no hover square and no pressed fill.
     @Test func disabledCellShowsNoHoverOrPress() throws {
-        // Arrange
         let (button, window, _) = Self.cell()
         button.isEnabled = false
 
-        // Act
         button.pointerHoverChanged(true)
         let hovered = try Self.renderedFill(of: button)
         button.isHighlighted = true
         let pressed = try Self.renderedFill(of: button)
         window.close()
 
-        // Assert
         #expect(hovered == nil)
         #expect(pressed == nil)
     }
@@ -122,7 +113,6 @@ struct ComposerButtonStateTests {
     /// until the chip is hovered or the ✕ has the keyboard, and shows while it has it. (The window's content view lies at
     /// the window's origin unflipped, so a window point is a point of its own superview, which its `hitTest` takes.)
     @Test func chipRemoveIsReachableByKeyboardAndShowsWithFocus() throws {
-        // Arrange
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         let url = URL(fileURLWithPath: "/notes.txt")
@@ -131,7 +121,6 @@ struct ComposerButtonStateTests {
         Self.mount(chip, in: content)
         let centre = chip.remove.convert(CGPoint(x: chip.remove.bounds.midX, y: chip.remove.bounds.midY), to: nil)
 
-        // Act
         let before = (alpha: chip.removeOverlay.alphaValue, hit: content.hitTest(centre) === chip.remove)
         let took = window.makeFirstResponder(chip.remove)
         let focused = (alpha: chip.removeOverlay.alphaValue, hit: content.hitTest(centre) === chip.remove)
@@ -139,7 +128,6 @@ struct ComposerButtonStateTests {
         let after = chip.removeOverlay.alphaValue
         window.close()
 
-        // Assert
         #expect(!chip.remove.isHidden)
         #expect(chip.remove.acceptsFirstResponder)
         #expect(before.alpha == 0 && !before.hit)
@@ -150,7 +138,6 @@ struct ComposerButtonStateTests {
 
     /// The chip reveals Remove while the pointer is on it, and a hidden Remove takes no click.
     @Test func chipRemoveShowsWhileThePointerIsOnTheChip() throws {
-        // Arrange
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         let content = try #require(window.contentView)
@@ -162,7 +149,6 @@ struct ComposerButtonStateTests {
         let enter = try Self.hoverEvent(at: inside)
         let exit = try Self.hoverEvent(at: .zero)
 
-        // Act
         let hidden = content.hitTest(target) === chip.remove
         chip.mouseEntered(with: enter)
         chip.mouseMoved(with: enter)
@@ -171,7 +157,6 @@ struct ComposerButtonStateTests {
         let left = chip.removeOverlay.alphaValue == 0 && content.hitTest(target) !== chip.remove
         window.close()
 
-        // Assert
         #expect(!hidden)
         #expect(shown)
         #expect(left)
@@ -179,7 +164,6 @@ struct ComposerButtonStateTests {
 
     /// After a mouse removal the next action should already work under the stationary pointer.
     @Test func removingAFileKeepsTheNextTargetUnderTheMouse() throws {
-        // Arrange
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 400), styleMask: .titled, backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         defer { window.close() }
@@ -201,7 +185,6 @@ struct ComposerButtonStateTests {
         first.removeOverlay.mouseEntered(with: try Self.hoverEvent(at: point))
         let active = content.hitTest(point) === first.remove
 
-        // Act
         first.remove.performClick(nil)
         ComposerSurfaceTests.lay(surface)
         let next = content.hitTest(point) === second.remove
@@ -211,7 +194,6 @@ struct ComposerButtonStateTests {
         second.remove.performClick(nil)
         ComposerSurfaceTests.lay(surface)
 
-        // Assert
         #expect(active)
         #expect(next)
         #expect(hidden)
@@ -223,7 +205,6 @@ struct ComposerButtonStateTests {
     /// exit. Neither order may hide the button on the way to its outer half.
     @Test(arguments: ["proof.png", "Gallery one review copy.pdf"])
     func crossingIntoRemoveKeepsItClickable(name: String) throws {
-        // Arrange
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 200), styleMask: .titled, backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         defer { window.close() }
@@ -233,11 +214,9 @@ struct ComposerButtonStateTests {
         let inside = chip.convert(CGPoint(x: 20, y: 30), to: nil)
         let outside = chip.remove.convert(CGPoint(x: 14, y: 6), to: nil)
 
-        // Act
         let toChip = try Self.hoverEvent(at: inside)
         let toButton = try Self.hoverEvent(at: outside)
 
-        // Assert
         #expect(!chip.bounds.contains(chip.convert(outside, from: nil)))
         #expect(content.hitTest(outside) !== chip.remove)
         #expect(chip.drawnTooltip(at: inside)?.1.title == name)
@@ -258,7 +237,6 @@ struct ComposerButtonStateTests {
 
     /// VoiceOver reads Remove inside its chip, though the view overhangs the chip from the band, and only there.
     @Test func chipRemoveIsReadAsPartOfTheChip() throws {
-        // Arrange
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         let content = try #require(window.contentView)
@@ -266,13 +244,11 @@ struct ComposerButtonStateTests {
         let chip = ComposerChipView(content: ComposerChipContent(attachment: attachment, size: { _ in 17 }), attachment: attachment, image: nil)
         Self.mount(chip, in: content)
 
-        // Act
         let children = chip.accessibilityChildren() ?? []
         let overlayChildren = chip.removeOverlay.accessibilityChildren() ?? []
         let action = try #require(chip.remove.cell)
         window.close()
 
-        // Assert
         #expect(children.filter { ($0 as AnyObject) === action }.count == 1)
         #expect(action.accessibilityRole() == .button)
         #expect(overlayChildren.isEmpty)

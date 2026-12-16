@@ -18,7 +18,6 @@ struct ListingWithExtraKeysIntegrationTests {
     @Test
     func aDeviceListingExtraKeysBesideItsOwnGetsTheKeyAndReads() async throws {
         try await EncryptionScenario.with(policy: StoredSharingPolicy()) { scenario in
-            // Arrange
             let bob = try await scenario.register("bob")
             let laptop = try await scenario.nio(bob)
             try await laptop.syncOnce()
@@ -33,7 +32,6 @@ struct ListingWithExtraKeysIntegrationTests {
             try await scenario.device.settle()
             let device = scenario.device
 
-            // Act
             _ = try await device.withEngine { engine in
                 try await SendDriver(device: device, engine: engine).send(try .text("for a device with extra keys"), to: room).sent()
             }
@@ -47,7 +45,6 @@ struct ListingWithExtraKeysIntegrationTests {
             try await laptop.syncOnce()
             let read = try await laptop.waitForMessage(body: "for a device with extra keys")
 
-            // Assert
             await laptop.stop()
             #expect(try read.data.decode(Bool.self, at: "decrypted"))
             #expect(stored.devices == [bob.deviceID.rawValue])

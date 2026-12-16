@@ -33,17 +33,14 @@ struct OlmTests {
     /// Both sides derive the same session ID from the same three keys, the first messages are pre-key
     /// messages and, after a reply, normal messages flow both ways.
     @Test func sessionEstablishesAndSwitchesToNormalMessagesAfterReply() throws {
-        // Arrange
         var generator = SplitMix64(seed: 1)
         let unreplied = try OlmPair.established(using: &generator, replied: .no)
 
-        // Act
         let secondFromAlice = try Olm.encrypt(unreplied.alice, Array("again".utf8), using: &generator)
         let replied = try OlmPair.established(using: &generator)
         let fromAlice = try Olm.encrypt(replied.alice, Array("normal".utf8), using: &generator)
         let decrypted = try Olm.decrypt(replied.bob, fromAlice.message)
 
-        // Assert
         #expect(unreplied.alice.sessionId == unreplied.bob.sessionId)
         #expect(secondFromAlice.message.type == .preKey)
         #expect(fromAlice.message.type == .normal)
@@ -55,11 +52,9 @@ struct OlmTests {
     /// Messages delivered newest first decrypt while at most forty keys were skipped: with 41 or 50
     /// skipped, exactly forty older messages remain decryptable and the oldest are lost (V1).
     @Test func skippedKeysAreBoundedAtFortyPerChain() throws {
-        // Arrange
         var generator = SplitMix64(seed: 2)
         let skips = [39, 40, 41, 50]
 
-        // Act
         let recovered = try skips.map { skip in
             let pair = try OlmPair.established(using: &generator)
             let sent = try Self.send(Self.numbered(skip + 1), from: pair.alice, using: &generator)
@@ -72,22 +67,18 @@ struct OlmTests {
             }.count
         }
 
-        // Assert
         #expect(recovered == [39, 40, 40, 40])
     }
 
     /// A message 2,000 indices ahead of its chain decrypts and one 2,001 ahead is refused with the gap (V2).
     @Test func chainGapAbove2000IsRefused() throws {
-        // Arrange
         var generator = SplitMix64(seed: 3)
         let pair = try OlmPair.established(using: &generator)
         let sent = try Self.send(Self.numbered(2_002), from: pair.alice, using: &generator)
 
-        // Act
         let accepted = Result { try Olm.decrypt(pair.bob, sent.messages[2_000]) }.map(\.plaintext.revealed)
         let refused = Result { () throws(OlmError) in try Olm.decrypt(pair.bob, sent.messages[2_001]) }
 
-        // Assert
         #expect(try accepted.get() == Array("m2000".utf8))
         #expect(OlmTests.error(of: refused) == .gapTooLarge(2_001))
     }
@@ -95,11 +86,9 @@ struct OlmTests {
     /// A held message survives five ratchet round trips and is lost after six, because only five
     /// receiving chains are kept (V8).
     @Test func receivingChainsAreBoundedAtFive() throws {
-        // Arrange
         var generator = SplitMix64(seed: 4)
         let turns = [3, 4, 5, 6, 8]
 
-        // Act
         let outcomes = try turns.map { count in
             var pair = try OlmPair.established(using: &generator)
             let held = try Olm.encrypt(pair.alice, Array("held".utf8), using: &generator)
@@ -115,24 +104,20 @@ struct OlmTests {
             return (try? Olm.decrypt(pair.bob, held.message))?.plaintext.revealed
         }
 
-        // Assert
         #expect(outcomes == [Array("held".utf8), Array("held".utf8), Array("held".utf8), nil, nil])
     }
 
     /// Decrypting the same message a second time is refused as an unavailable message key (V3), and the
     /// refused attempt leaves the caller's state able to decrypt the next message.
     @Test func replayedMessageIsRefusedAndLeavesStateUsable() throws {
-        // Arrange
         var generator = SplitMix64(seed: 5)
         let pair = try OlmPair.established(using: &generator)
         let sent = try Self.send(Self.numbered(2), from: pair.alice, using: &generator)
         let first = try Olm.decrypt(pair.bob, sent.messages[0])
 
-        // Act
         let replay = Result { () throws(OlmError) in try Olm.decrypt(first.successor, sent.messages[0]) }
         let next = try Olm.decrypt(first.successor, sent.messages[1])
 
-        // Assert
         #expect(OlmTests.error(of: replay) == .messageKeyUnavailable)
         #expect(next.plaintext.revealed == Array("m1".utf8))
     }
@@ -140,7 +125,6 @@ struct OlmTests {
     /// A flipped ciphertext byte fails the MAC, a pre-key message for another session is refused, and the
     /// wrong one-time key or sender key never creates a session.
     @Test func corruptedAndMisdirectedMessagesAreRefused() throws {
-        // Arrange
         var generator = SplitMix64(seed: 6)
         let pair = try OlmPair.established(using: &generator)
         let other = try OlmPair.established(using: &generator, replied: .no)
@@ -152,7 +136,6 @@ struct OlmTests {
         }
         let wrongKey = try Curve25519PrivateKey.generate(using: &generator)
 
-        // Act
         let corrupted = Result { () throws(OlmError) in try Olm.decrypt(pair.bob, try OlmMessage(decoding: flippedBytes)) }
         let misdirected = Result { () throws(OlmError) in try Olm.decrypt(pair.bob, foreignPreKey) }
         let unknownKey = Result { () throws(OlmError) in
@@ -166,7 +149,6 @@ struct OlmTests {
                 oneTimeKey: wrongKey)
         }
 
-        // Assert
         #expect(OlmTests.error(of: corrupted) == .badMac)
         #expect(OlmTests.error(of: misdirected) == .sessionMismatch)
         #expect(OlmTests.error(of: unknownKey) == .unknownOneTimeKey)
@@ -178,7 +160,6 @@ struct OlmTests {
     /// A session restored from its persisted layout continues exactly where the original was: with the
     /// same random draws it produces byte-identical messages and decrypts the same skipped message.
     @Test func persistedSessionContinuesIdentically() throws {
-        // Arrange
         var generator = SplitMix64(seed: 7)
         let pair = try OlmPair.established(using: &generator)
         let sent = try Self.send(Self.numbered(3), from: pair.alice, using: &generator)
@@ -186,14 +167,12 @@ struct OlmTests {
         var originalDraws = SplitMix64(seed: 70)
         var restoredDraws = SplitMix64(seed: 70)
 
-        // Act
         let restoredBob = try OlmSessionState(serialized: bobAfterNewest.serialized())
         let original = try Olm.encrypt(bobAfterNewest, Array("z".utf8), using: &originalDraws)
         let restored = try Olm.encrypt(restoredBob, Array("z".utf8), using: &restoredDraws)
         let skipped = try Olm.decrypt(restoredBob, sent.messages[0])
         let accountRoundTrip = try OlmAccountSecrets(serialized: pair.bobAccount.serialized())
 
-        // Assert
         #expect(restoredBob.sessionId == bobAfterNewest.sessionId)
         #expect(restored.message == original.message)
         #expect(restored.successor.serialized().revealed == original.successor.serialized().revealed)
@@ -205,17 +184,14 @@ struct OlmTests {
     /// A persisted layout of an unknown format, cut short, or with trailing bytes is refused rather than
     /// read as a different state.
     @Test func damagedPersistedSessionIsRefused() throws {
-        // Arrange
         var generator = SplitMix64(seed: 8)
         let pair = try OlmPair.established(using: &generator)
         let bytes = pair.bob.serialized().revealed
 
-        // Act
         let outcomes = [[UInt8(9)] + bytes.dropFirst(), Array(bytes.dropLast(5)), bytes + [0]].map { damaged in
             Result { () throws(CryptoStateDecodingError) in try OlmSessionState(serialized: SecretBytes(damaged)) }
         }
 
-        // Assert
         #expect(outcomes.map(OlmTests.error) == [.unknownFormat(9), .truncated, .trailingBytes])
     }
 

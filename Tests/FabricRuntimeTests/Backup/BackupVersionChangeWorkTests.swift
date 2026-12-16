@@ -17,7 +17,6 @@ struct BackupVersionChangeWorkTests {
     /// the same SQLite steps on both stores (within two steps for the deeper session index), and every session stays
     /// eligible afterwards.
     @Test func versionChangesWriteOneRowInStepsEqualAtOneThousandAndFortyThousandSessions() async throws {
-        // Arrange
         var stores: [Int: BackupUnitStore] = [:]
         for sessions in [1_000, 40_000] {
             let store = try await BackupUnitStore.with(sessions: Int64(sessions), uploadedTo: 1)
@@ -31,7 +30,6 @@ struct BackupVersionChangeWorkTests {
         var changedRows: [Int: [Int64]] = [:]
         var eligible: [Int: Int64] = [:]
 
-        // Act
         let verdict = try await WorkScaling.expectIndependent(sizes: [1_000, 40_000], tolerance: 2 * Int64(Self.changes)) { sessions in
             let store = try #require(stores[sessions])
             var steps: Int64 = 0
@@ -52,7 +50,6 @@ struct BackupVersionChangeWorkTests {
             return steps
         }
 
-        // Assert
         #expect(verdict.violations == [], "\(verdict.samples)")
         #expect(changedRows[1_000] == Array(repeating: 1, count: Self.changes))
         #expect(changedRows[40_000] == Array(repeating: 1, count: Self.changes))

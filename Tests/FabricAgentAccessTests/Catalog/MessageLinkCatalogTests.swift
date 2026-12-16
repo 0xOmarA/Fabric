@@ -15,7 +15,6 @@ struct MessageLinkCatalogTests {
     /// The walk over the whole catalog finds no object that names an event without its link, and finds objects that
     /// carry one in the places that return messages.
     @Test func everyObjectThatNamesAMessageCarriesItsLink() throws {
-        // Arrange
         let catalog = try AccessCatalog.production()
         var schemas: [(String, JSONValue)] = catalog.descriptors.map { ($0.name.rawValue, $0.outputSchema) }
         for descriptor in catalog.descriptors {
@@ -25,14 +24,12 @@ struct MessageLinkCatalogTests {
         }
         schemas += catalog.eventKinds.map { ("event \($0.name.rawValue)", $0.payloadSchema) }
 
-        // Act
         var missing: [String] = []
         var linked: Set<String> = []
         for (place, schema) in schemas {
             Self.walk(schema, at: place, missing: &missing, linked: &linked)
         }
 
-        // Assert
         #expect(missing.isEmpty, "objects that name an event without a link marked as data: \(missing)")
         for place in ["read_messages", "list_conversations", "get_message", "send_message outcome", "message_person outcome", "event message", "event mention"] {
             #expect(linked.contains(place), "\(place) carries no link")

@@ -31,7 +31,6 @@ struct RateLimitIntegrationTests {
     @Test
     func rateLimitPausesOperationAndHonoursRetryAfter() async throws {
         try await NetFixture.with(configuration: ServerConfiguration(media: .createRateLimited), proxyClock: .virtual) { fixture in
-            // Arrange
             try await fixture.proxy.addRule(ProxyMatch(method: .post, path: "^/_matrix/media/v1/create$"), .delay(.seconds(1), at: .request), times: 2)
             let creations = (0..<2).map { number in
                 fixture.clocks.activity.root("test.create\(number)") {
@@ -59,7 +58,6 @@ struct RateLimitIntegrationTests {
                 try await fixture.coordinator.read(GetUserProfile(userId: fixture.alice.userID), scope: fixture.scope, options: ReadOptions(base: fixture.options()))
             }
 
-            // Act
             let pausedCreate = fixture.clocks.activity.root("test.pausedCreate") {
                 await netOutcome { () throws(NetworkFailure) in
                     try await fixture.coordinator.send(CreateContent(), scope: fixture.scope, options: fixture.options())
@@ -94,7 +92,6 @@ struct RateLimitIntegrationTests {
             let idleAfterPauses = await Self.idle(fixture, "the coordinator to settle after ten idle minutes")
             let sentWhileIdle = try await fixture.proxy.log(since: idleMark)
 
-            // Assert
             #expect(granted.count == 1)
             #expect(refused == [.rateLimited(retryAfter: nil)])
             #expect(profileLimited.networkFailure == .rateLimited(retryAfter: .seconds(20)))
@@ -123,7 +120,6 @@ struct RateLimitIntegrationTests {
     @Test
     func joinRateLimitDoesNotDelayMessageSends() async throws {
         try await NetFixture.with { fixture in
-            // Arrange
             let joinTarget = try await fixture.createRoom(name: "Space child")
             let chat = try await fixture.createRoom(name: "Chat")
             let lastEvent = try EventId(try await fixture.sendText("before", to: chat))
@@ -136,7 +132,6 @@ struct RateLimitIntegrationTests {
                 try await fixture.coordinator.send(JoinRoomById(roomId: joinTarget), scope: fixture.scope, options: fixture.options())
             }
 
-            // Act
             let secondJoin = fixture.clocks.activity.root("test.secondJoin") {
                 await netOutcome { () throws(NetworkFailure) in
                     try await fixture.coordinator.send(JoinRoomById(roomId: joinTarget), scope: fixture.scope, options: fixture.options())
@@ -165,7 +160,6 @@ struct RateLimitIntegrationTests {
             await fixture.advance(by: .seconds(1), step: .milliseconds(100))
             let joined = await secondJoin.value
 
-            // Assert
             #expect(firstJoin.networkFailure == .rateLimited(retryAfter: .seconds(30)))
             #expect(sends == [nil, nil])
             #expect(clockAfterSends == pausedAt)

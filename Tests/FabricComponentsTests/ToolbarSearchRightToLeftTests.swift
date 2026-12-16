@@ -99,19 +99,16 @@ struct ToolbarSearchRightToLeftTests {
     /// left to right.
     @Test(arguments: [false, true])
     func aTypedQueryDrawsRightToLeft(leave: Bool) throws {
-        // Arrange
         let query = "notes for the review"
         let arguments = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
         UserDefaults.standard.setVolatileDomain(
             arguments.merging(["NSForceRightToLeftWritingDirection": true, "AppleTextDirection": true]) { _, new in new }, forName: UserDefaults.argumentDomain)
         defer { UserDefaults.standard.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain) }
 
-        // Act
         let leftToRight = try Self.typedInk(query, direction: .leftToRight, leave: leave)
         let rightToLeft = try Self.typedInk(query, direction: .rightToLeft, leave: leave)
         let empty = try Self.typedInk("", direction: .rightToLeft, leave: leave)
 
-        // Assert
         #expect(leftToRight > empty + 50, "left to right \(leftToRight), empty \(empty)")
         #expect(rightToLeft > empty + 50, "right to left \(rightToLeft), left to right \(leftToRight), empty \(empty)")
     }
@@ -121,7 +118,6 @@ struct ToolbarSearchRightToLeftTests {
     /// field's width, which put a right-to-left window's right-aligned query past the field's edge, out of sight.
     @Test(arguments: [NSUserInterfaceLayoutDirection.leftToRight, .rightToLeft])
     func theEditorStaysInsideTheFieldAfterItNarrows(direction: NSUserInterfaceLayoutDirection) throws {
-        // Arrange
         let style = ToolbarSearchStyle(
             font: NSFont.systemFont(ofSize: ToolbarSearchMetrics.font), expandedFont: NSFont.systemFont(ofSize: ToolbarSearchMetrics.expandedFont),
             glyph: nil, clearGlyph: nil
@@ -143,27 +139,22 @@ struct ToolbarSearchRightToLeftTests {
         window.makeFirstResponder(field)
         (field.currentEditor() as? NSTextView)?.insertText("notes", replacementRange: NSRange(location: NSNotFound, length: 0))
 
-        // Act
         field.frame = CGRect(x: 10, y: 6, width: 420, height: 28)
         container.layoutSubtreeIfNeeded()
         let editor = try #require(field.currentEditor() as? NSTextView)
         let placed = editor.convert(editor.bounds, to: field)
 
-        // Assert
         #expect(placed.minX >= field.bounds.minX - 0.5 && placed.maxX <= field.bounds.maxX + 0.5, "the editor at \(placed) in a field \(field.bounds)")
     }
 
     /// The same query draws as much ink right to left as left to right, and more than the field without it.
     @Test func theQueryDrawsRightToLeft() throws {
-        // Arrange
         let query = "notes for the review"
 
-        // Act
         let leftToRight = try Self.ink(query, direction: .leftToRight)
         let rightToLeft = try Self.ink(query, direction: .rightToLeft)
         let empty = try Self.ink("", direction: .rightToLeft)
 
-        // Assert
         #expect(leftToRight > empty + 50, "left to right \(leftToRight), empty \(empty)")
         #expect(rightToLeft > empty + 50, "right to left \(rightToLeft), left to right \(leftToRight), empty \(empty)")
     }

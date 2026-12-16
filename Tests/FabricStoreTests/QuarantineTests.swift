@@ -9,13 +9,11 @@ import Testing
 struct QuarantineTests {
     /// A room that faults on every batch keeps one `quarantine` row and at most one `quarantine_item` per key.
     @Test func quarantineRowsAreBoundedByKeys() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let writer = try await fixture.writer()
         let scope = DirtyScope.room(try RoomId("!faulty:example.org"))
         let keys = ["receipt:m.read:main", "account_data:m.fully_read", "stripped:m.room.member"].map(QuarantineItemKey.init)
 
-        // Act
         for delta in 1...30 {
             _ = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) { txn throws(StoreFailure) in
                 try txn.recordQuarantinedDelta(
@@ -29,7 +27,6 @@ struct QuarantineTests {
             txn throws(StoreFailure) in try txn.quarantineItems(of: scope)
         }
 
-        // Assert
         guard case .quarantined(let record) = state.value else {
             Issue.record("the room is not quarantined")
             return
@@ -45,7 +42,6 @@ struct QuarantineTests {
     /// Clearing a repaired room deletes its quarantine row and items and marks only that room's health; another
     /// quarantined room keeps its rows (backbone 2.7).
     @Test func successfulRepairClearsTheScopeAndKeepsOtherRooms() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let writer = try await fixture.writer()
         let repaired = DirtyScope.room(try RoomId("!repaired:example.org"))
@@ -57,7 +53,6 @@ struct QuarantineTests {
             }
         }
 
-        // Act
         let record = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) {
             txn throws(StoreFailure) in try txn.clearQuarantine(repaired)
         }.record
@@ -65,7 +60,6 @@ struct QuarantineTests {
             [try snapshot.quarantineItemCount(of: repaired), try snapshot.quarantineItemCount(of: other)]
         }
 
-        // Assert
         #expect(counts.value == [0, 1])
         #expect(record.changes.scopes(of: .health) == [repaired])
         #expect(try await fixture.readers().read { snapshot throws(StoreFailure) in try snapshot.quarantine(of: repaired) }.value == .clear)
@@ -74,7 +68,6 @@ struct QuarantineTests {
     /// A `quarantine.failure` name written by a newer build decodes as `unknown` with its text kept, so the row
     /// stays readable and the repair job still finds the room.
     @Test func failureNameOfANewerBuildReadsAsUnknownWithItsText() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let writer = try await fixture.writer()
         let scope = DirtyScope.room(try RoomId("!future:example.org"))
@@ -83,10 +76,8 @@ struct QuarantineTests {
             try txn.execute(QuarantineFailureOverwrite.name, Parameters("failureOfTheFuture", scope.encoded), effect: .bookkeeping)
         }
 
-        // Act
         let state = try await fixture.readers().read { snapshot throws(StoreFailure) in try snapshot.quarantine(of: scope) }
 
-        // Assert
         guard case .quarantined(let record) = state.value, case .unknown(let name) = record.failure else {
             Issue.record("the stored name did not decode as unknown: \(state.value)")
             return
@@ -98,7 +89,6 @@ struct QuarantineTests {
 
     /// Every `StoreFailure` case is written under one name and reads back as the same case, never as `unknown`.
     @Test func everyFailureNameReadsBackAsTheCaseThatWroteIt() throws {
-        // Arrange
         let generation = try OwnershipGeneration(1)
         let failures: [StoreFailure] = [
             .fenced(expected: generation, found: generation), .positionMoved, .diskFull, .io(code: 778), .busy, .corrupt,
@@ -107,10 +97,8 @@ struct QuarantineTests {
             .constraint(ConstraintName(kind: .unique, detail: "d")), .projectionOrder(ProjectionName("P")),
         ]
 
-        // Act
         let decoded = failures.map { StoreFailureName(caseName: $0.name.caseName) }
 
-        // Assert
         #expect(decoded == [
             .fenced, .positionMoved, .diskFull, .io, .busy, .corrupt, .corruptRow, .corruptProjection, .schemaTooNew,
             .sealingKeyUnavailable, .constraint, .projectionOrder,

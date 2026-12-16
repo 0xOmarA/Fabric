@@ -16,7 +16,6 @@ struct DetailsOpenShowsItsPeopleTests {
     /// Room 0 with Alice and Carol: every event and frame from the open to rest is looked at. The sheet never lists
     /// nobody, ends listing the three of them, and each member's row keeps its first view and configuration.
     @Test func membersTabOpensListingItsPeopleAndDrawsNoRowAgain() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, crowdedIn: [0])
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
@@ -26,7 +25,6 @@ struct DetailsOpenShowsItsPeopleTests {
         var looks = 0
         var listed: Set<UserId> = []
 
-        // Act
         window.openConversationDetails(tab: .members)
         _ = await open.scene.settleEnding {
             guard let sheet = window.details.sheet else {
@@ -48,7 +46,6 @@ struct DetailsOpenShowsItsPeopleTests {
         }
         await open.close()
 
-        // Assert
         #expect(looks > 0)
         #expect(listed == [AppScene.me, AppScene.alice, carol])
         #expect(findings.isEmpty, "\(findings)")

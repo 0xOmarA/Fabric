@@ -19,7 +19,6 @@ struct ReconcilerReadTests {
     /// With 200 pending first presents, a pass opens the 64 payloads it adds and no other, and asks for the next
     /// pass at once.
     @Test func passOverManyPendingRowsOpensOnlyThePayloadsItAdds() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.reconciler.prepare()
         try await fixture.createRoom(Self.room, members: [Self.bob])
@@ -28,11 +27,9 @@ struct ReconcilerReadTests {
         }
         let before = fixture.readerKeys.readCount
 
-        // Act
         let outcome = try await fixture.reconciler.pass()
         let opened = fixture.readerKeys.readCount - before
 
-        // Assert
         #expect(outcome.added.count == ReconcilerPlan.addLimit)
         #expect(opened == ReconcilerPlan.addLimit)
         #expect(outcome.next == .immediately)
@@ -42,7 +39,6 @@ struct ReconcilerReadTests {
 
     /// With 300 notifications delivered and recorded, a pass that has nothing to add opens no payload.
     @Test func passOverDeliveredRowsOpensNoPayload() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.bob])
         for batch in 0..<6 {
@@ -51,11 +47,9 @@ struct ReconcilerReadTests {
         while try await fixture.reconciler.pass().next == .immediately {}
         let before = fixture.readerKeys.readCount
 
-        // Act
         let outcome = try await fixture.reconciler.pass()
         let opened = fixture.readerKeys.readCount - before
 
-        // Assert
         #expect(try fixture.center.state().delivered.count == 300)
         #expect(outcome.added.isEmpty)
         #expect(outcome.recorded == 0)
@@ -67,14 +61,12 @@ struct ReconcilerReadTests {
     /// read sits between them) is not added; the pass asks for the next one at once, which neither adds nor removes
     /// it.
     @Test func rowWithdrawnBetweenTheLiveReadAndThePayloadReadIsNotAdded() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.bob])
         try await fixture.sync(Self.room, [.text("$m1", from: Self.bob, "first")])
         let identifier = try await fixture.identifier(of: try EventId("$m1"), in: Self.room)
         let hold = await fixture.presenter.holdNextAuthorizationRead()
 
-        // Act
         async let racing = fixture.reconciler.pass()
         await hold.reached()
         try await fixture.receipt(Self.room, at: try EventId("$m1"))
@@ -83,7 +75,6 @@ struct ReconcilerReadTests {
         let followUp = try await fixture.reconciler.pass()
         let state = try fixture.center.state()
 
-        // Assert
         #expect(raced.plan?.adds.map(\.revision.identifier) == [identifier])
         #expect(raced.added.isEmpty)
         #expect(raced.next == .immediately)
@@ -99,7 +90,6 @@ struct ReconcilerReadTests {
     /// present, so the edit is the user's one alert (PN 1.8.2). The reconciler is prepared before the present is
     /// decided, so the present is this instance's own and fresh, not an inherited one added quietly.
     @Test func rowEditedBetweenTheLiveReadAndThePayloadReadIsAddedOnceAtItsNewRevision() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.bob])
         try await fixture.reconciler.prepare()
@@ -107,7 +97,6 @@ struct ReconcilerReadTests {
         let identifier = try await fixture.identifier(of: try EventId("$m1"), in: Self.room)
         let hold = await fixture.presenter.holdNextAuthorizationRead()
 
-        // Act
         async let racing = fixture.reconciler.pass()
         await hold.reached()
         try await fixture.sync(Self.room, [.edit("$e1", from: Self.bob, of: "$m1", "first, edited")])
@@ -116,7 +105,6 @@ struct ReconcilerReadTests {
         let followUp = try await fixture.reconciler.pass()
         let adds = try fixture.center.state().adds(of: identifier)
 
-        // Assert
         #expect(raced.added.isEmpty)
         #expect(raced.next == .immediately)
         #expect(followUp.added.map(\.identifier) == [identifier])
@@ -137,7 +125,6 @@ struct ReconcilerReadTests {
     /// add is quiet whatever the payload says and nothing sounds twice. The reconciler is prepared first, so the
     /// present is its own and its first add sounds.
     @Test func firstPresentEditedWhileItsAddRunsIsUpdatedInPlaceByTheNextPass() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.bob])
         try await fixture.reconciler.prepare()
@@ -145,7 +132,6 @@ struct ReconcilerReadTests {
         let identifier = try await fixture.identifier(of: try EventId("$m1"), in: Self.room)
         let hold = await fixture.presenter.holdNextAdd()
 
-        // Act
         async let racing = fixture.reconciler.pass()
         await hold.reached()
         try await fixture.sync(Self.room, [.edit("$e1", from: Self.bob, of: "$m1", "first, edited")])
@@ -155,7 +141,6 @@ struct ReconcilerReadTests {
         let followUp = try await fixture.reconciler.pass()
         let adds = try fixture.center.state().adds(of: identifier)
 
-        // Assert
         #expect(raced.added.map(\.identifier) == [identifier])
         #expect(raced.recorded == 0)
         #expect(raced.added.first?.sound == .standard)

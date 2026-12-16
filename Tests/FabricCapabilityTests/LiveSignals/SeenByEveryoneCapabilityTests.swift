@@ -18,7 +18,6 @@ import Testing
 struct SeenByEveryoneCapabilityTests {
     @Test func showAllListsEveryReaderAndAsksTheServerNothing() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             var readers: [TestAccount] = []
@@ -47,7 +46,6 @@ struct SeenByEveryoneCapabilityTests {
             })
             let before = try await scenario.server.served(room, as: bob.account).receipts
 
-            // Act
             let mark = try await app.listener.logMark()
             let sheet = try #require(try await app.seenByAll(message))
             let asked = try await app.listener.log(since: mark).filter { !$0.path.hasPrefix("/_matrix/client/v3/sync") }
@@ -56,7 +54,6 @@ struct SeenByEveryoneCapabilityTests {
             let atMessage = Set(sheet.readers.filter(\.reader.atMessage).map(\.reader.user))
             sheet.cancel()
 
-            // Assert
             #expect(sheet.total == 25)
             #expect(listed == Set(readers.map(\.userID)))
             #expect(atMessage == Set(readers.prefix(12).map(\.userID)))

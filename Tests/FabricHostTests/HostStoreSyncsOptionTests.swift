@@ -24,16 +24,13 @@ struct HostStoreSyncsOptionTests {
     /// No option, `declared` and `skipped` on both roles; the runtime role of a skipping host opens its stores with
     /// the skipping profile in the sizes of the role it behaves as.
     @Test func storeSyncsAreDeclaredUnlessTheRigSkipsThem() throws {
-        // Arrange
         let roles = ["app", "agent"]
 
-        // Act
         let none = try roles.map { try Self.syncs([], role: $0) }
         let declared = try roles.map { try Self.syncs(["--store-syncs", "declared"], role: $0) }
         let skipped = try roles.map { try Self.syncs(["--store-syncs", "skipped"], role: $0) }
         let other = try Self.syncs(["--store-syncs", "never"], role: "app")
 
-        // Assert
         #expect(none == [.success(.declared), .success(.declared)])
         #expect(declared == [.success(.declared), .success(.declared)])
         #expect(skipped == [.success(.skippedByTheTestHost), .success(.skippedByTheTestHost)])

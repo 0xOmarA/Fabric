@@ -18,7 +18,6 @@ struct SendGiveUpTests {
     /// `failed(.noAnswer)`, the room's send queue reads `failed` and the not-sent list holds it; the engine waited exactly
     /// the profile's backoffs (2 + 4 + 8 + 16 + 32 + 60 + 60 s) and sent nothing more.
     @Test func transientlyFailingSendBecomesNotDeliveredAfterGiveUp() async throws {
-        // Arrange
         let harness = try await SendHarness.make(projections: .relationsAndSummaries)
         let clock = SteppedClock()
         let send = try SendHarness.text("unanswered")
@@ -26,14 +25,12 @@ struct SendGiveUpTests {
         try await harness.submit(send)
         let driver = Self.drive(clock)
 
-        // Act
         let read = try await harness.runEngine(on: clock.timeSource) { snapshot throws(StoreFailure) -> GiveUpRead? in
             try Self.giveUp(of: send.transaction, server: harness.server, in: snapshot)
         }
         driver.cancel()
         let unsent = try await harness.repository.failedItems().map(\.transaction)
 
-        // Assert
         #expect(read.phase == .failed(.noAnswer))
         #expect(read.terminal == .known(.gaveUp))
         #expect(read.sendQueue == .failed)
@@ -44,7 +41,6 @@ struct SendGiveUpTests {
     /// Retrying the given-up item (`sync.retryOutgoing`, Try Again) sends it again under the same transaction ID with the
     /// same bytes (backbone 4.5) once the server recovers, and it reads sent.
     @Test func retryAfterGiveUpResendsTheSameTransaction() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let clock = SteppedClock()
         let send = try SendHarness.text("tried again")
@@ -56,7 +52,6 @@ struct SendGiveUpTests {
         }
         driver.cancel()
 
-        // Act
         try await harness.submit(RetryOutgoingCommand(room: SendHarness.room, item: send.transaction), lane: .independent)
         let phase = try await harness.runEngine(on: clock.timeSource) { snapshot throws(StoreFailure) -> OutgoingPhase? in
             guard case .found(let record) = try OutgoingRows.record(of: send.transaction, in: snapshot) else {
@@ -70,7 +65,6 @@ struct SendGiveUpTests {
             }
         }
 
-        // Assert
         #expect(phase == .sent(try EventId("$\(send.transaction.rawValue)")))
         #expect(harness.server.puts.map(\.transaction) == Array(repeating: send.transaction, count: 9))
         #expect(Set(harness.server.puts.map(\.body)).count == 1)
@@ -89,7 +83,6 @@ struct SendGiveUpTests {
     /// an engine that sleeps once more ends the run with the item still pending, so a broken guarantee fails the
     /// assertions and never leaves the test waiting.
     @Test func connectionFailuresNeverCountTowardTheGiveUp() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let clock = SteppedClock()
         let send = try SendHarness.text("offline for a while")
@@ -105,7 +98,6 @@ struct SendGiveUpTests {
             _ = try? await harness.write { _ throws(StoreFailure) in }
         }
 
-        // Act
         let end = try await harness.runEngine(on: clock.timeSource) { snapshot throws(StoreFailure) -> ConnectionRunEnd? in
             let lookup = try OutgoingRows.record(of: send.transaction, in: snapshot)
             if case .found(let record) = lookup {
@@ -124,7 +116,6 @@ struct SendGiveUpTests {
         }
         let waited = await driver.stop()
 
-        // Assert
         #expect(end == .ended(.sent(try EventId("$\(send.transaction.rawValue)"))))
         #expect(waited == backoffs + [afterThe502])
         #expect(harness.server.pathlessAttempts == failures)

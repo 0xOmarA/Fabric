@@ -19,13 +19,11 @@ struct ThreadCardSlackTests {
     /// Opening a thread tints its root in the conversation, on the row view shown and on one the table makes again;
     /// closing the thread takes the tint off.
     @Test func openThreadRootIsTintedInTheConversationUntilItCloses() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch()
         try await ThreadCardCompositionTests.openFromRepliesBar(open)
         let window = open.window
         let root = ThreadCardCompositionTests.root
 
-        // Act
         let shown = try ThreadCardCompositionTests.rowView(of: root.rawValue, in: window.timeline)
         let opened = (root: window.timeline.openThreadRoot, row: shown.thread)
         window.timeline.table.reloadData()
@@ -35,7 +33,6 @@ struct ThreadCardSlackTests {
         let closed = (root: window.timeline.openThreadRoot, row: closedRow.thread)
         await open.close()
 
-        // Assert
         #expect(opened.root == root)
         #expect(opened.row == .openBeside)
         #expect(remade == .openBeside)
@@ -46,7 +43,6 @@ struct ThreadCardSlackTests {
     /// A conversation row and a reply use the current body ink in light, in dark, back in light and after a theme switch.
     @Test(arguments: [false, true])
     func repliesKeepTheirTextWhenTheWindowTurnsDark(_ inlineCode: Bool) async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: 2, inlineCode: inlineCode)
         try await ThreadCardCompositionTests.openFromRepliesBar(open, rows: 3)
         let window = open.window
@@ -55,7 +51,6 @@ struct ThreadCardSlackTests {
         let size = window.textLayout.style.textSize
         let theme = Self.contrastingTheme()
 
-        // Act
         var discrepancies: [String] = []
         for appearance in [FabricTextLayout.Appearance.light, .dark, .light] {
             let style = StyleSheet.transcript(textSize: size, appearance: appearance).revision
@@ -79,7 +74,6 @@ struct ThreadCardSlackTests {
         let blank = texts.filter { $0.textView.text == nil }.count
         await open.close()
 
-        // Assert
         #expect(discrepancies.isEmpty, "\(discrepancies)")
         #expect(textsBeforeTheme.count == 2 && textsAfterTheme.count == 2 && unchangedPreparation)
         #expect(texts.count >= 3)
@@ -162,17 +156,14 @@ struct ThreadCardSlackTests {
     /// The card's rows read the window's current day, as the conversation's do, so its replies bar and day dividers say
     /// "today" from it.
     @Test func cardRowsReadTheWindowsDay() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch()
         try await ThreadCardCompositionTests.openFromRepliesBar(open)
         let window = open.window
 
-        // Act
         let card = window.threadCard.timeline.shownToday
         let conversation = window.timeline.shownToday
         await open.close()
 
-        // Assert
         #expect(card != .unknown)
         #expect(card == conversation)
     }

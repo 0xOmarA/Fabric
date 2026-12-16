@@ -7,21 +7,18 @@ import Testing
 struct AppKitSheetGalleryTests {
     /// The pending message has one shared busy sign next to the sentence before the footer.
     @Test func pendingSheetProgressStaysBesideItsSentence() {
-        // Arrange
         let sign = NSView()
         sign.translatesAutoresizingMaskIntoConstraints = false
         sign.widthAnchor.constraint(equalToConstant: 14).isActive = true
         sign.heightAnchor.constraint(equalToConstant: 14).isActive = true
         let sentence = NSTextField(labelWithString: "Saving changes…")
 
-        // Act
         let row = AppKitFormLayout.submissionProgress(indicator: sign, sentence: sentence)
         row.setFrameSize(row.fittingSize)
         row.layoutSubtreeIfNeeded()
         let signLayout = sign.alignmentRect(forFrame: sign.frame)
         let sentenceLayout = sentence.alignmentRect(forFrame: sentence.frame)
 
-        // Assert
         #expect(row.arrangedSubviews.first === sign && row.arrangedSubviews.last === sentence)
         #expect(sentenceLayout.minX - signLayout.maxX == 8)
         #expect(signLayout.midY == sentenceLayout.midY)
@@ -31,7 +28,6 @@ struct AppKitSheetGalleryTests {
     /// Taking focus must not resize the sheet.
     @Test(arguments: ComponentGalleryAppearance.allCases, [2, 3, 4])
     func multilineFieldsReserveEveryLineBeforeFirstFocus(appearance: ComponentGalleryAppearance, lines: Int) throws {
-        // Arrange
         let native = try #require(NSAppearance(named: appearance.appearance))
         let box = AppKitFormSurface(radius: TextFieldChromeVariant.radius) { _ in (nil, nil, nil) }
         let font = CenteredTextProbe.lato(18)
@@ -57,7 +53,6 @@ struct AppKitSheetGalleryTests {
         let editable = field.alignmentRect(forFrame: field.frame)
         let pitch = NSLayoutManager().defaultLineHeight(for: font)
 
-        // Act
         let focused = window.makeFirstResponder(field)
         root.layoutSubtreeIfNeeded()
         let editor = try #require(field.currentEditor() as? NSTextView)
@@ -67,7 +62,6 @@ struct AppKitSheetGalleryTests {
         editor.scrollRangeToVisible(NSRange(location: editor.string.utf16.count, length: 0))
         let bottom = editor.visibleRect
 
-        // Assert
         #expect(before.size == CGSize(width: 372, height: 24 * CGFloat(lines) + 20))
         #expect(after == before)
         #expect(editable.width == 348)
@@ -83,19 +77,16 @@ struct AppKitSheetGalleryTests {
     /// The close target follows the title and the footer follows the final body or refusal at either height.
     @Test(arguments: [420.0, 440.0, 480.0, 520.0], ComponentGalleryAppearance.allCases)
     func nativeSheetsKeepTheirInsetsAndActionOrder(available: Double, appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let width = CGFloat(available)
         let native = try #require(NSAppearance(named: appearance.appearance))
         let plain = Sample(width: width, appearance: native)
         let detail = Sample(width: width, appearance: native, refusalHeight: 18)
         let wrapped = Sample(width: width, appearance: native, refusalHeight: 58)
 
-        // Act
         let short = plain.layout()
         let tall = detail.layout()
         let longer = wrapped.layout()
 
-        // Assert
         #expect(short == CGSize(width: width, height: 188))
         #expect(tall == CGSize(width: width, height: 288))
         #expect(longer == CGSize(width: width, height: 328))

@@ -23,7 +23,6 @@ struct RetiredSessionOwedKeyIntegrationTests {
     @Test
     func aReplacedKeyStillOwedToADeviceReachesItWhenItsClaimAnswers() async throws {
         try await EncryptionScenario.with { scenario in
-            // Arrange
             let bob = try await scenario.register("bob")
             let carol = try await scenario.register("carol")
             let nio = try await scenario.nio(bob)
@@ -43,7 +42,6 @@ struct RetiredSessionOwedKeyIntegrationTests {
                 _ = try await scenario.proxy.addRule(
                     ProxyMatch(method: .post, path: "^/_matrix/client/v3/keys/claim$"), .hold(name: "claim", until: .release))
 
-                // Act
                 let firstSending = driver.start(try .text("owed to carol"), to: room)
                 try await scenario.proxy.awaitPending(.holdsNamed("claim"), .atLeast(1))
                 try await scenario.settle()
@@ -76,7 +74,6 @@ struct RetiredSessionOwedKeyIntegrationTests {
                     secondAtCarol: secondAtCarol, keptAfterwards: keptAfterwards)
             }
 
-            // Assert
             await nio.stop()
             await carolsNio.stop()
             #expect(outcome.first.outcome == .withheldFrom([WithheldDevice(user: carol.userID, target: .device(carol.deviceID), code: .noOlm)]))
@@ -101,7 +98,6 @@ struct RetiredSessionOwedKeyIntegrationTests {
     @Test
     func twoReplacedKeysOwedAtOnceBothReachTheDevice() async throws {
         try await EncryptionScenario.with { scenario in
-            // Arrange
             let bob = try await scenario.register("bob")
             let carol = try await scenario.register("carol")
             let nio = try await scenario.nio(bob)
@@ -128,7 +124,6 @@ struct RetiredSessionOwedKeyIntegrationTests {
                     return try await sending.value.sent()
                 }
 
-                // Act
                 let first = try await send("first owed")
                 try await Self.retire(room, in: device.store)
                 let second = try await send("second owed")
@@ -155,7 +150,6 @@ struct RetiredSessionOwedKeyIntegrationTests {
                 }
             }
 
-            // Assert
             await nio.stop()
             await carolsNio.stop()
             #expect(read == Array(repeating: OwedRead(keyArrived: true, decrypted: true), count: 3))
@@ -169,7 +163,6 @@ struct RetiredSessionOwedKeyIntegrationTests {
     @Test
     func aMemberWhoseListArrivesAfterTheKeyWasReplacedGetsTheKeptKey() async throws {
         try await EncryptionScenario.with { scenario in
-            // Arrange
             let bob = try await scenario.register("bob")
             let carol = try await scenario.register("carol")
             let nio = try await scenario.nio(bob)
@@ -196,7 +189,6 @@ struct RetiredSessionOwedKeyIntegrationTests {
                     return try await sending.value.sent()
                 }
 
-                // Act
                 let first = try await send("deferred for carol")
                 try await Self.retire(room, in: device.store)
                 let second = try await send("on the new key")
@@ -215,7 +207,6 @@ struct RetiredSessionOwedKeyIntegrationTests {
                 return (first.outcome, keptWhileDeferred, decrypted)
             }
 
-            // Assert
             await nio.stop()
             await carolsNio.stop()
             #expect(read.0 == .withheldFrom([WithheldDevice(user: carol.userID, target: .allDevices, code: .noOlm)]))
@@ -233,7 +224,6 @@ struct RetiredSessionOwedKeyIntegrationTests {
     @Test
     func aListArrivingWhenOnlyReplacedKeysAwaitTheMemberReachesThem() async throws {
         try await EncryptionScenario.with { scenario in
-            // Arrange
             let bob = try await scenario.register("bob")
             let carol = try await scenario.register("carol")
             let nio = try await scenario.nio(bob)
@@ -262,7 +252,6 @@ struct RetiredSessionOwedKeyIntegrationTests {
                     return try await sending.value.sent()
                 }
 
-                // Act
                 let first = try await send("deferred on the first key")
                 try await Self.retire(room, in: device.store)
                 _ = try await send("on the second key")
@@ -277,7 +266,6 @@ struct RetiredSessionOwedKeyIntegrationTests {
                 return try event?.decode(Bool.self, at: "decrypted") ?? false
             }
 
-            // Assert
             await nio.stop()
             await carolsNio.stop()
             #expect(read)
@@ -294,7 +282,6 @@ struct RetiredSessionOwedKeyIntegrationTests {
     @Test
     func aReplacedKeyWaitsAWeekForItsOwedDeviceAndNoLonger() async throws {
         try await EncryptionScenario.with { scenario in
-            // Arrange
             let bob = try await scenario.register("bob")
             let carol = try await scenario.register("carol")
             let nio = try await scenario.nio(bob)
@@ -322,7 +309,6 @@ struct RetiredSessionOwedKeyIntegrationTests {
                     return try await sending.value.sent()
                 }
 
-                // Act
                 let first = try await send("owed to carol")
                 try await Self.retire(room, in: device.store)
                 let second = try await send("on the second key")
@@ -345,7 +331,6 @@ struct RetiredSessionOwedKeyIntegrationTests {
                     queriesInTheSend: queriesInTheSend, settleRounds: settleRounds)
             }
 
-            // Assert
             await nio.stop()
             await carolsNio.stop()
             #expect(kept.kept == [true, false, true, true])

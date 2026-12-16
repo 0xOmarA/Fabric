@@ -22,14 +22,11 @@ struct GuestUpgradeElsewhereTests {
     /// Answered for another user, the attempt ends `separateAccount`: the answer is added as a separate member account
     /// of that user and the guest's row is unchanged (guest access, `active`), still the only row of the guest's user.
     @Test func anUpgradeAnsweredForAnotherUserAddsASeparateAccountAndLeavesTheGuest() async throws {
-        // Arrange
         let mac = try LifecycleMac(upgrade: .anotherUser)
         let guest = try await GuestSeed.signIn(on: mac)
 
-        // Act
         let round = try await ElsewhereRound.anotherUser(guest: guest, on: mac)
 
-        // Assert
         #expect(round.outcome == "separateAccount")
         #expect(round.guestRow == "guest active")
         #expect(round.otherRows == ["member active"])
@@ -45,17 +42,14 @@ struct GuestUpgradeElsewhereTests {
     /// store done; `sync.carryHeld` publishes the read position the guest held once, at the newest message, answered
     /// 200, and `carried_from` records the guest store once.
     @Test func anUpgradeAnsweredForAnotherDeviceReplacesTheGuestAndCarriesItsKeysAndPosition() async throws {
-        // Arrange
         let mac = try LifecycleMac(upgrade: .anotherDevice(.kept))
         mac.server.addRoute(LifecycleMac.receipts)
         let guest = try await GuestSeed.signIn(on: mac)
         let bob = try InProcessPeer(connection: mac.server, account: try mac.model.registerUser("bob"))
         try await bob.uploadKeys()
 
-        // Act
         let round = try await ElsewhereRound.anotherDevice(guest: guest, bob: bob, on: mac)
 
-        // Assert
         #expect(round.outcome == "upgradedOnNewDevice")
         #expect(round.decryptedByGuest == ElsewhereRound.secret)
         #expect(round.replacing?.replaces == .replacing(guest.key))

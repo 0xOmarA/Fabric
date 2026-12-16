@@ -14,13 +14,10 @@ struct MonogramDrawingTests {
     /// 72 and 40 pt, each with the capitals' middle on the tile's middle and centred across it ("HI" and "H" have flat
     /// tops and bottoms, so their ink is exactly the cap height).
     @Test func monogramFaceDrawsTheInitialsAtTheirShareOfTheSideOnTheCapHeight() throws {
-        // Arrange
         let cases: [(face: String, side: CGFloat, share: CGFloat)] = [("HI", 72, 0.4), ("HI", 40, 0.4), ("H", 72, 0.5), ("H", 40, 0.5)]
 
-        // Act
         let inks = try cases.map { try MonogramInk.face(.initials($0.face), side: $0.side) }
 
-        // Assert
         for (sample, ink) in zip(cases, inks) {
             let capHeight = FabricFont.font(size: sample.side * sample.share, weight: .semibold, design: .standard).capHeight
             #expect(abs(ink.height - capHeight) <= 0.5, "\(sample.face) at \(sample.side): ink \(ink), cap height \(capHeight)")
@@ -31,14 +28,11 @@ struct MonogramDrawingTests {
 
     /// An emoji draws as wide as the same emoji set alone at 0.55 of the side, centred across the tile, at 72 and 40 pt.
     @Test func monogramFaceDrawsAnEmojiAtFiftyFivePercentOfTheSide() throws {
-        // Arrange
         let sides: [CGFloat] = [72, 40]
         let references = try sides.map { try MonogramInk.alone("🌿", size: $0 * 0.55) }
 
-        // Act
         let inks = try sides.map { try MonogramInk.face(.emoji("🌿"), side: $0) }
 
-        // Assert
         for (side, (ink, reference)) in zip(sides, zip(inks, references)) {
             #expect(abs(ink.width - reference.width) <= 1, "at \(side): ink \(ink), the emoji alone \(reference)")
             #expect(abs(ink.midX - side / 2) <= 1, "at \(side): ink \(ink)")

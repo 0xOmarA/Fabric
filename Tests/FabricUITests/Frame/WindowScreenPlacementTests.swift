@@ -37,14 +37,11 @@ struct WindowScreenPlacementTests {
     /// A window centred on the external display moves to the built-in one, keeps its size, lies inside its visible
     /// frame and stays centred there.
     @Test func windowOnTheExternalDisplayMovesToTheBuiltInOneWithItsSize() {
-        // Arrange
         let window = Self.window(CGRect(x: 880, y: 400, width: 800, height: 615))
         let placement = Self.placement()
 
-        // Act
         let moved = placement.place(window)
 
-        // Assert
         #expect(moved)
         #expect(window.frame.size == CGSize(width: 800, height: 615))
         #expect(Self.builtin.visibleFrame.contains(window.frame))
@@ -53,41 +50,32 @@ struct WindowScreenPlacementTests {
 
     /// A window in the external display's top left corner goes to the built-in display's top left corner.
     @Test func windowInACornerGoesToTheSameCorner() {
-        // Arrange
         let frame = CGRect(x: 0, y: 815, width: 800, height: 600)
         let placement = Self.placement()
 
-        // Act
         let placed = placement.frame(for: frame)
 
-        // Assert
         #expect(placed == CGRect(x: 2560, y: 349, width: 800, height: 600))
     }
 
     /// A window larger than the built-in display's visible frame is shrunk to it and lies inside it.
     @Test func windowLargerThanTheBuiltInDisplayIsClampedInsideIt() {
-        // Arrange
         let frame = CGRect(x: 100, y: 50, width: 2200, height: 1300)
         let placement = Self.placement()
 
-        // Act
         let placed = placement.frame(for: frame)
 
-        // Assert
         #expect(placed == Self.builtin.visibleFrame)
     }
 
     /// Without the request nothing moves, though both displays are there.
     @Test func nothingMovesWhenTheVariableIsUnset() {
-        // Arrange
         let frame = CGRect(x: 880, y: 400, width: 800, height: 615)
         let window = Self.window(frame)
         let placement = Self.placement([:])
 
-        // Act
         let moved = placement.place(window)
 
-        // Assert
         #expect(!moved)
         #expect(window.frame == frame)
         #expect(placement.target == nil)
@@ -96,30 +84,24 @@ struct WindowScreenPlacementTests {
 
     /// Another value of the variable is no request either.
     @Test func anotherValueOfTheVariableMovesNothing() {
-        // Arrange
         let frame = CGRect(x: 880, y: 400, width: 800, height: 615)
         let window = Self.window(frame)
         let placement = Self.placement(["FABRIC_WINDOW_SCREEN": "main"])
 
-        // Act
         let moved = placement.place(window)
 
-        // Assert
         #expect(!moved)
         #expect(window.frame == frame)
     }
 
     /// With the built-in display the only one, nothing moves (there is no other display to keep windows off).
     @Test func nothingMovesWhenTheBuiltInDisplayIsTheOnlyOne() {
-        // Arrange
         let frame = CGRect(x: 2600, y: 100, width: 800, height: 600)
         let window = Self.window(frame)
         let placement = Self.placement(Self.asked, [Self.builtin])
 
-        // Act
         let moved = placement.place(window)
 
-        // Assert
         #expect(!moved)
         #expect(window.frame == frame)
         #expect(placement.target == nil)
@@ -127,15 +109,12 @@ struct WindowScreenPlacementTests {
 
     /// With two external displays and no built-in one, a window on the second display stays there.
     @Test func nothingMovesWhenNoDisplayIsBuiltIn() {
-        // Arrange
         let frame = CGRect(x: -1500, y: 200, width: 800, height: 600)
         let window = Self.window(frame)
         let placement = Self.placement(Self.asked, [Self.external, Self.otherExternal])
 
-        // Act
         let moved = placement.place(window)
 
-        // Assert
         #expect(!moved)
         #expect(window.frame == frame)
         #expect(placement.target == nil)
@@ -143,42 +122,33 @@ struct WindowScreenPlacementTests {
 
     /// A window already on the built-in display stays where it is.
     @Test func windowAlreadyOnTheBuiltInDisplayStays() {
-        // Arrange
         let frame = CGRect(x: 2700, y: 100, width: 800, height: 600)
         let placement = Self.placement()
 
-        // Act
         let placed = placement.frame(for: frame)
 
-        // Assert
         #expect(placed == nil)
     }
 
     /// A window built away from every display (shown on none) is not brought onto one.
     @Test func windowOnNoDisplayStays() {
-        // Arrange
         let frame = CGRect(x: -20000, y: -20000, width: 800, height: 600)
         let placement = Self.placement()
 
-        // Act
         let placed = placement.frame(for: frame)
 
-        // Assert
         #expect(placed == nil)
     }
 
     /// A menu-level window follows its parent and is not moved on its own.
     @Test func menuLevelWindowFollowsItsParent() {
-        // Arrange
         let frame = CGRect(x: 880, y: 407, width: 200, height: 300)
         let window = Self.window(frame)
         window.level = .popUpMenu
         let placement = Self.placement()
 
-        // Act
         let moved = placement.place(window)
 
-        // Assert
         #expect(!moved)
         #expect(window.frame == frame)
     }
@@ -186,15 +156,12 @@ struct WindowScreenPlacementTests {
     /// An alert or a modal panel (AppKit runs them at the modal panel level, centred on the main screen) is a window of
     /// its own and moves to the built-in display; only the levels above it follow a parent.
     @Test func modalPanelLevelWindowMovesToTheBuiltInDisplay() {
-        // Arrange
         let window = Self.window(CGRect(x: 1040, y: 557, width: 480, height: 300))
         window.level = .modalPanel
         let placement = Self.placement()
 
-        // Act
         let moved = placement.place(window)
 
-        // Assert
         #expect(moved)
         #expect(Self.builtin.visibleFrame.contains(window.frame))
     }
@@ -203,40 +170,31 @@ struct WindowScreenPlacementTests {
     /// the boundary) is pulled inside the built-in display's visible frame with its size, so none of it shows on the
     /// external display.
     @Test func windowStraddlingFromTheBuiltInDisplayIsPulledInsideIt() {
-        // Arrange
         let frame = CGRect(x: 2300, y: 200, width: 800, height: 600)
         let placement = Self.placement()
 
-        // Act
         let placed = placement.frame(for: frame)
 
-        // Assert
         #expect(placed == CGRect(x: 2560, y: 200, width: 800, height: 600))
     }
 
     /// A straddling window taller than the built-in display's visible frame is shrunk to its height as it is pulled in.
     @Test func straddlingWindowTallerThanTheBuiltInDisplayIsShrunkInside() {
-        // Arrange
         let window = Self.window(CGRect(x: 2400, y: 0, width: 1000, height: 1200))
         let placement = Self.placement()
 
-        // Act
         placement.place(window)
 
-        // Assert
         #expect(window.frame == CGRect(x: 2560, y: 60, width: 1000, height: 889))
     }
 
     /// The placement gives no frame for a window that lies on the built-in display alone, even partly under its menu
     /// bar: only another display's overlap moves it.
     @Test func windowOnTheBuiltInDisplayAloneGetsNoFrame() {
-        // Arrange
         let placement = Self.placement()
 
-        // Act
         let frame = placement.frame(for: CGRect(x: 2700, y: 400, width: 800, height: 570))
 
-        // Assert
         #expect(frame == nil)
     }
 
@@ -244,18 +202,15 @@ struct WindowScreenPlacementTests {
     /// AppKit saves neither the placed frame nor any later one over the frame the user left (`saveFrame(usingName:)`, which
     /// frame autosave calls on every change, is never called).
     @Test func windowThePlacementMovesSavesNoFrame() {
-        // Arrange
         let window = SaveRecordingWindow(contentRect: CGRect(x: 880, y: 400, width: 800, height: 615), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         let name = "FabricPlacementTest-\(UUID().uuidString)"
         window.setFrameAutosaveName(name)
         let placement = Self.placement()
 
-        // Act
         let moved = placement.place(window)
         window.setFrameOrigin(CGPoint(x: 2600, y: 100))
 
-        // Assert
         #expect(moved)
         #expect(window.saves.isEmpty)
         #expect(window.frameAutosaveName.isEmpty)
@@ -264,18 +219,15 @@ struct WindowScreenPlacementTests {
     /// A window the placement leaves where it is keeps its frame autosave name and saves its frame as always: the
     /// recorder sees AppKit's save of each change.
     @Test func windowThePlacementLeavesSavesItsFrameAsAlways() {
-        // Arrange
         let window = SaveRecordingWindow(contentRect: CGRect(x: 2700, y: 100, width: 800, height: 600), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         let name = "FabricPlacementTest-\(UUID().uuidString)"
         window.setFrameAutosaveName(name)
         let placement = Self.placement()
 
-        // Act
         let moved = placement.place(window)
         window.setFrameOrigin(CGPoint(x: 2800, y: 120))
 
-        // Assert
         #expect(!moved)
         #expect(window.frameAutosaveName == name)
         #expect(window.saves == [name])
@@ -285,16 +237,13 @@ struct WindowScreenPlacementTests {
     /// centres the window where AppKit centres it (here, as on the main display, the external one), then moves it to the
     /// built-in display, still centred.
     @Test func placeCentredCentresTheWindowThenPlacesIt() {
-        // Arrange
         let window = CentringWindow(contentRect: CGRect(x: 0, y: 0, width: 800, height: 615), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.centredFrame = CGRect(x: 880, y: 400, width: 800, height: 615)
         let placement = Self.placement()
 
-        // Act
         placement.placeCentred(window)
 
-        // Assert
         #expect(window.centred == 1)
         #expect(window.frame == CGRect(x: 2916, y: 197, width: 800, height: 615))
     }
@@ -303,29 +252,23 @@ struct WindowScreenPlacementTests {
     /// window controller's window on the external display to the built-in one before it shows it: the frame the window
     /// has as it is asked to show already lies there.
     @Test func showWindowPlacesTheWindowBeforeItShows() {
-        // Arrange
         let controller = ShowRecordingController(window: Self.window(CGRect(x: 880, y: 400, width: 800, height: 615)))
         let placement = Self.placement()
 
-        // Act
         placement.showWindow(controller)
 
-        // Assert
         #expect(controller.shownAt == [CGRect(x: 2916, y: 197, width: 800, height: 615)])
     }
 
     /// The watch moves a window that became main on the external display, as it moves one that became key.
     @Test func watchPlacesAWindowThatBecameMain() {
-        // Arrange
         let center = NotificationCenter()
         let watch = WindowScreenWatch(placement: Self.placement(), center: center)
         let window = Self.window(CGRect(x: 880, y: 400, width: 800, height: 615))
         watch.start()
 
-        // Act
         center.post(name: NSWindow.didBecomeMainNotification, object: window)
 
-        // Assert
         #expect(window.frame == CGRect(x: 2916, y: 197, width: 800, height: 615))
         #expect(watch.moves == 1)
     }
@@ -333,18 +276,15 @@ struct WindowScreenPlacementTests {
     /// The watch moves a window that became key on the external display, and leaves one whose occlusion changed
     /// without it becoming visible.
     @Test func watchPlacesAWindowThatBecameKeyButNotOneThatIsNotVisible() {
-        // Arrange
         let center = NotificationCenter()
         let watch = WindowScreenWatch(placement: Self.placement(), center: center)
         let hidden = Self.window(CGRect(x: 100, y: 100, width: 400, height: 300))
         let keyed = Self.window(CGRect(x: 880, y: 400, width: 800, height: 615))
         watch.start()
 
-        // Act
         center.post(name: NSWindow.didChangeOcclusionStateNotification, object: hidden)
         center.post(name: NSWindow.didBecomeKeyNotification, object: keyed)
 
-        // Assert
         #expect(hidden.frame == CGRect(x: 100, y: 100, width: 400, height: 300))
         #expect(keyed.frame == CGRect(x: 2916, y: 197, width: 800, height: 615))
         #expect(watch.moves == 1)
@@ -352,16 +292,13 @@ struct WindowScreenPlacementTests {
 
     /// A watch without the request moves nothing that becomes key.
     @Test func watchWithoutTheRequestMovesNothing() {
-        // Arrange
         let center = NotificationCenter()
         let watch = WindowScreenWatch(placement: Self.placement([:]), center: center)
         let window = Self.window(CGRect(x: 880, y: 400, width: 800, height: 615))
         watch.start()
 
-        // Act
         center.post(name: NSWindow.didBecomeKeyNotification, object: window)
 
-        // Assert
         #expect(window.frame == CGRect(x: 880, y: 400, width: 800, height: 615))
         #expect(watch.moves == 0)
     }
@@ -369,17 +306,14 @@ struct WindowScreenPlacementTests {
     /// A process started without the run's environment (a UI role macOS starts itself) that takes the stored request
     /// on gets a started watch, and it moves a window that became key on the external display to the built-in one.
     @Test func storedRequestTakenOnStartsAWatchThatPlacesWindows() throws {
-        // Arrange
         let center = NotificationCenter()
         let environment = WindowScreenRequest.adopting("builtin\n", into: ["HOME": "/Users/someone"])
         let placement = WindowScreenPlacement(environment: environment, screens: { [Self.external, Self.builtin] })
         let window = Self.window(CGRect(x: 880, y: 400, width: 800, height: 615))
 
-        // Act
         let watch = try #require(WindowScreenWatch.started(for: placement, center: center))
         center.post(name: NSWindow.didBecomeKeyNotification, object: window)
 
-        // Assert
         #expect(placement.target == Self.builtin)
         #expect(window.frame == CGRect(x: 2916, y: 197, width: 800, height: 615))
         #expect(watch.moves == 1)
@@ -387,14 +321,11 @@ struct WindowScreenPlacementTests {
 
     /// A process with no request of its own and none stored gets no watch.
     @Test func noWatchStartsWithoutAStoredRequest() {
-        // Arrange
         let environment = WindowScreenRequest.adopting(nil, into: ["HOME": "/Users/someone"])
         let placement = WindowScreenPlacement(environment: environment, screens: { [Self.external, Self.builtin] })
 
-        // Act
         let watch = WindowScreenWatch.started(for: placement, center: NotificationCenter())
 
-        // Assert
         #expect(watch == nil)
     }
 }

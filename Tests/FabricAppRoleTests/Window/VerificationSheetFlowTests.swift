@@ -25,13 +25,11 @@ struct VerificationSheetFlowTests {
     /// command, a cancel of that flow; the read of the flow ended by that cancel moves the sheet to the flow's end with
     /// nothing pending, and the response wait is gone, so a full response wait later the sheet still has no notice.
     @Test func incomingRequestPresentsOnceAndItsDeclineRecordsOneCancelThatTheEndedFlowShows() async throws {
-        // Arrange
         let rig = try FlowRig()
         rig.verifications.take([rig.request])
         let sheet = try #require(rig.verifications.shown)
         let firstStep = sheet.state.step
 
-        // Act
         sheet.perform(.cancel)
         await sheet.settled()
         await rig.time.settle()
@@ -40,7 +38,6 @@ struct VerificationSheetFlowTests {
         await rig.time.advance(by: VerificationSheetModel.responseWait)
         let ended = sheet.state
 
-        // Assert
         #expect(rig.presented.count == 1)
         #expect(firstStep == .incomingRequest)
         #expect(try rig.commands.recorded() == [.act(rig.request.id, .cancel)])
@@ -55,7 +52,6 @@ struct VerificationSheetFlowTests {
     /// A decline the flow never answers keeps the sheet waiting until exactly the response wait has passed on the
     /// account's clock, and then says the other side did not answer.
     @Test func aDeclineTheFlowNeverAnswersShowsNoResponseAtExactlyTheResponseWait() async throws {
-        // Arrange
         let rig = try FlowRig()
         rig.verifications.take([rig.request])
         let sheet = try #require(rig.verifications.shown)
@@ -63,13 +59,11 @@ struct VerificationSheetFlowTests {
         await sheet.settled()
         await rig.time.settle()
 
-        // Act
         await rig.time.advance(by: VerificationSheetModel.responseWait - .milliseconds(1))
         let justBefore = sheet.state
         await rig.time.advance(by: .milliseconds(1))
         let after = sheet.state
 
-        // Assert
         #expect(justBefore.pending == .cancel)
         #expect(justBefore.notice == nil)
         #expect(after.pending == nil)
@@ -79,20 +73,17 @@ struct VerificationSheetFlowTests {
     /// A sheet the user closed is not presented again for its flow, however often the flow is read open again, while
     /// another open flow read afterwards gets a sheet of its own.
     @Test func aClosedSheetStaysClosedAcrossLaterReadsWhileAnotherOpenFlowGetsOne() async throws {
-        // Arrange
         let rig = try FlowRig()
         let other = try FlowRig.request("flow-from-bob", startedAt: 2_000)
         rig.verifications.take([rig.request])
         let sheet = try #require(rig.verifications.shown)
 
-        // Act
         rig.verifications.closed(sheet)
         rig.verifications.take([rig.request])
         rig.verifications.take([rig.request])
         let shownAfterRereads = rig.verifications.shown
         rig.verifications.take([rig.request, other])
 
-        // Assert
         #expect(shownAfterRereads == nil)
         #expect(rig.presented.map(\.flowID) == [rig.request.id, other.id])
         #expect(rig.verifications.shown?.flowID == other.id)

@@ -56,7 +56,6 @@ struct DetailsFormAndGatesCompositionTests {
     /// since the server counts three joined; the one-to-one conversation whose store holds no member event of Dave's
     /// opens Dave's profile panel, since the server counts two and names Dave.
     @Test func detailsFormFollowsTheServersCountWhileMembersArePartial() async throws {
-        // Arrange
         let members = [AppScene.me, Self.carol, Self.dave].enumerated().map { index, user in
             #"{"event_id":"$trio-all-\#(index):fabric.test","room_id":"\#(Self.trio.rawValue)","type":"m.room.member","state_key":"\#(user.rawValue)","sender":"\#(user.rawValue)","origin_server_ts":1700000500000,"content":{"membership":"join"}}"#
         }
@@ -71,7 +70,6 @@ struct DetailsFormAndGatesCompositionTests {
         }
         let window = open.window
 
-        // Act
         try await open.show(Self.trio)
         window.perform(.toggleInspector)
         await open.commandsSettled()
@@ -83,7 +81,6 @@ struct DetailsFormAndGatesCompositionTests {
         let direct = (form: window.details.form, inspector: window.inspector.content)
         await open.close()
 
-        // Assert
         #expect(group.form == .sheet)
         #expect(group.inspector != .profile(Self.carol))
         #expect(direct.form == .panel)
@@ -94,7 +91,6 @@ struct DetailsFormAndGatesCompositionTests {
     /// header's call menu; once a power change refuses the user the call invite, the header's call button goes and the
     /// panel's goes with it.
     @Test func profileCallFollowsTheHeadersCallState() async throws {
-        // Arrange
         let direct = DetailsActionsCompositionTests.direct
         let me = AppScene.me.rawValue
         let power =
@@ -112,14 +108,12 @@ struct DetailsFormAndGatesCompositionTests {
         let panelMenu = panel.body.callMenu?()?.items.map(\.title)
         let headerMenu = window.callMenu().items.map(\.title)
 
-        // Act
         open.scene.transport.answer(.get, RoomLinksCompositionTests.syncPath, status: 200, body: echo)
         await open.scene.settle { window.menuRules.callItem == .hidden }
         await open.scene.settle { panel.content.call == .hidden }
         let after = (buttons: panel.content.buttons, split: panel.body.callSplit)
         await open.close()
 
-        // Assert
         #expect(before == .menu(.enabled))
         #expect(split?.chevron.isHidden == false)
         #expect(panelMenu == headerMenu)
@@ -130,7 +124,6 @@ struct DetailsFormAndGatesCompositionTests {
     /// The profile panel's call segment does what the header's does: it places a voice call to Carol, whose invite is
     /// sent; the call that starts gives the header its in-call state, and the panel's split button takes the same.
     @Test func profileCallPlacesTheCallAndTakesTheInCallState() async throws {
-        // Arrange
         let direct = DetailsActionsCompositionTests.direct
         let open = try await DetailsActionsCompositionTests.launchWithDirectChat()
         let window = open.window
@@ -142,7 +135,6 @@ struct DetailsFormAndGatesCompositionTests {
         let panel = try #require(window.details.panel)
         let split = try #require(panel.body.callSplit)
 
-        // Act
         split.call.performClick(nil)
         try await open.scene.waitForIntent("sync.sendRoomEvent", of: open.account.key, feed: session.surface.feed)
         await open.scene.settle { session.calls.live[direct] != nil }
@@ -152,7 +144,6 @@ struct DetailsFormAndGatesCompositionTests {
         let chevronHidden = panel.body.callSplit?.chevron.isHidden
         await open.close()
 
-        // Assert
         #expect(header != .menu(.enabled))
         #expect(header != .hidden)
         #expect(shown == header)
@@ -165,7 +156,6 @@ struct DetailsFormAndGatesCompositionTests {
     /// thread's message box is kept, so the thread opened again shows it; opening the thread closes the panel; and the
     /// panel closes when another conversation is selected.
     @Test func profilePanelTakesTheThreadSlot() async throws {
-        // Arrange
         let threads = ThreadCardCompositionTests.self
         let room = try RoomId("!room0:fabric.test")
         let thread = [SceneMessage.text(threads.root.rawValue, in: room, body: "where should we meet?", at: 1_700_000_100_000)] + [
@@ -198,7 +188,6 @@ struct DetailsFormAndGatesCompositionTests {
         let draft = "Meet at the station"
         try #require(window.threadCard.composer).textView.insertText(draft, replacementRange: NSRange(location: NSNotFound, length: 0))
 
-        // Act
         window.perform(.toggleInspector)
         await open.commandsSettled()
         let panel = (
@@ -218,7 +207,6 @@ struct DetailsFormAndGatesCompositionTests {
         let afterSelection = (form: window.details.form, inspector: window.inspector.content)
         await open.close()
 
-        // Assert
         #expect(listBefore == .shown)
         #expect(alone.form == .panel)
         #expect(!alone.thread)
@@ -242,7 +230,6 @@ struct DetailsFormAndGatesCompositionTests {
     /// first account's profile panel: the right card and its header slot let go of it, and in the other account the
     /// header's title opens that account's details with one click.
     @Test func switchingAccountsClosesTheProfilePanelOfTheSameRoom() async throws {
-        // Arrange
         let shared = try RoomId("!room0:fabric.test")
         let open = try await OpenWindow.launch(rooms: 2) { scene, account in
             try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room0:fabric.test"]}"#, in: account.key)
@@ -259,7 +246,6 @@ struct DetailsFormAndGatesCompositionTests {
         await open.commandsSettled()
         let panelOpened = window.details.form
 
-        // Act
         try await WindowAccountSwitchTests.choose(second, in: open)
         await open.scene.settle { open.session.shownRoom == shared && window.headerFacts != nil && window.conversation != .none }
         let afterSwitch = (form: window.details.form, slot: window.sideCard.slots.controller(in: .header) == nil, inspector: window.inspector.content)
@@ -268,7 +254,6 @@ struct DetailsFormAndGatesCompositionTests {
         let oneClick = window.details.form
         await open.close()
 
-        // Assert
         #expect(panelOpened == .panel)
         #expect(afterSwitch.form == DetailsForm.none)
         #expect(afterSwitch.slot)
@@ -280,7 +265,6 @@ struct DetailsFormAndGatesCompositionTests {
     /// Send Read Receipts reads off; while the account sends public ones, it sends them; turning the switch on sends
     /// them whatever the account chose.
     @Test func typingFollowsTheAccountsReceiptChoiceWhereNeverSwitched() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2)
         await open.waitUntilOwned()
         let session = open.session
@@ -289,7 +273,6 @@ struct DetailsFormAndGatesCompositionTests {
         await open.scene.settle { session.receiptChoice.sendsPublic == true }
         let typingWhilePublic = session.composing.sendsTyping(room)
 
-        // Act
         try await session.surface.owner.write { txn throws(StoreFailure) in try LedgerPreferences.setReceiptVisibility(.privateReceipt, in: &txn) }
         await open.scene.settle { session.receiptChoice.sendsPublic == false }
         let typingWhilePrivate = session.composing.sendsTyping(room)
@@ -303,7 +286,6 @@ struct DetailsFormAndGatesCompositionTests {
         let otherRoom = session.composing.sendsTyping(open.rooms[1])
         await open.close()
 
-        // Assert
         #expect(typingWhilePublic)
         #expect(!typingWhilePrivate)
         #expect(switchWhilePrivate == false)

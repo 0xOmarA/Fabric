@@ -16,7 +16,6 @@ struct OwnDeviceStandingTests {
     /// A device whose signature under the self-signing key's ID was made by another key is untrusted, beside a properly
     /// cross-signed device that is trusted.
     @Test func aForgedCrossSignatureIsNoCrossSignature() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make()
         let own = unit.unit.own
         let identity = try UnitCrossSigning.create(for: own.user)
@@ -27,17 +26,14 @@ struct OwnDeviceStandingTests {
         ]
         try await Self.install(identity, devices, in: unit)
 
-        // Act
         let standings = try await Self.standings(of: ["SIGNED", "FORGED"], in: unit)
 
-        // Assert
         #expect(standings == [.trusted, .untrusted])
     }
 
     /// A self-signing key whose signature under the master key's ID was made by another key signs nothing: the device it
     /// signed is untrusted.
     @Test func aSelfSigningKeyTheMasterDidNotSignVouchesForNoDevice() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make()
         let own = unit.unit.own
         let identity = try UnitCrossSigning.create(for: own.user)
@@ -45,16 +41,13 @@ struct OwnDeviceStandingTests {
         let forger = try Ed25519PrivateKey.generate()
         try await Self.install(identity, [device], selfSigningSignedBy: forger, in: unit)
 
-        // Act
         let standings = try await Self.standings(of: ["SIGNED"], in: unit)
 
-        // Assert
         #expect(standings == [.untrusted])
     }
 
     /// A cross-signed device the server stopped listing (deleted) is untrusted from that query on.
     @Test func aDeletedOwnDeviceIsUntrusted() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make()
         let own = unit.unit.own
         let identity = try UnitCrossSigning.create(for: own.user)
@@ -65,14 +58,12 @@ struct OwnDeviceStandingTests {
         try await Self.install(identity, devices, in: unit)
         let before = try await Self.standings(of: ["KEPT", "GONE"], in: unit)
 
-        // Act
         let kept: Set<DeviceId> = [try DeviceId("KEPT")]
         try await unit.write { txn throws(StoreFailure) in
             _ = try DeviceStore.markUnlisted(own.user, user: try txn.intern(own.user), keeping: kept, in: &txn)
         }
         let after = try await Self.standings(of: ["KEPT", "GONE"], in: unit)
 
-        // Assert
         #expect(before == [.trusted, .trusted])
         #expect(after == [.trusted, .untrusted])
     }

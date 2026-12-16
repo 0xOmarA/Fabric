@@ -15,15 +15,12 @@ import Testing
 struct OperationIndexCrashTests {
     /// Every boundary of the index writes, killed once and twice, recovers to both rows with their account and tool.
     @Test func indexWritesHoldAtEveryBoundaryKilledOnceAndTwice() async throws {
-        // Arrange
         let scenario = IndexWrites()
 
-        // Act
         let report = try await CrashMatrix.run(scenario: scenario) { _, entries in
             entries == IndexWrites.entries ? [] : ["the index holds \(entries.map(\.tool.rawValue))"]
         }
 
-        // Assert
         #expect(report.findings.map(\.description) == [])
         #expect(report.boundaries.contains { $0.text.hasPrefix("index.afterRecord") })
     }

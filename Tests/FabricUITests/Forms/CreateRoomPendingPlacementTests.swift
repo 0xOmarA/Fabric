@@ -13,7 +13,6 @@ struct CreateRoomPendingPlacementTests {
     /// The submitted snapshot stays visible, with a spinner in Create and no text editing or second submit.
     @Test(arguments: [NSAppearance.Name.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua])
     func creatingAndTimedOutKeepTheSameSubmittedPeople(appearance: NSAppearance.Name) async throws {
-        // Arrange
         let time = ManualTimeSource()
         let hold = Gate()
         let room = try RoomId("!created:example.org")
@@ -40,7 +39,6 @@ struct CreateRoomPendingPlacementTests {
         controller.prefill(draft, step: 3)
         let editable = try #require(TestViews.all(PeopleTokenField.self, in: controller.view).first)
 
-        // Act
         controller.createPressed()
         await model.awaitHeld(at: hold)
         DirectoryPointerTests.apply(controller, in: window)
@@ -61,7 +59,6 @@ struct CreateRoomPendingPlacementTests {
         hold.open()
         await model.settled()
 
-        // Assert
         let waiting = try #require(timeoutWords.firstIndex(of: FormsCopy.creationStillOnItsWay))
         let firstName = try #require(timeoutWords.firstIndex(of: "Noor"))
         #expect(waiting < firstName && timeoutWords.contains("Leila"))

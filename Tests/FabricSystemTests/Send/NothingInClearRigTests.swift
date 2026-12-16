@@ -22,14 +22,12 @@ struct NothingInClearRigTests {
     /// only an `m.room.encrypted` from her, which nio opens.
     @Test func anInvitationThatShowsEncryptionIsAnsweredAtOnceOnlyEncrypted() async throws {
         try await SendRig.with(named: "invited-encrypted") { rig in
-            // Arrange
             let bobAccount = try rig.model.registerUser("bob")
             let bob = try await InteropDevice(bobAccount, on: rig)
             let room = try await Self.room(by: bobAccount, inviting: rig, encrypted: true)
             try await rig.settle()
             rig.model.holdSyncs(of: rig.alice.user)
 
-            // Act
             try await rig.membership("join", in: room)
             try await rig.send("answered at once", in: room)
             try await rig.settle()
@@ -40,7 +38,6 @@ struct NothingInClearRigTests {
             let opened = try await bob.open(room, on: rig)
             await bob.stop()
 
-            // Assert
             #expect(whileHeld == ["m.room.encrypted"])
             #expect(stored.map(\.type) == ["m.room.encrypted"])
             #expect(stored.flatMap { ClearEnvelope.leaks(type: $0.type, content: $0.content) }.isEmpty)
@@ -53,7 +50,6 @@ struct NothingInClearRigTests {
     /// holds only an `m.room.encrypted` from her, which nio opens.
     @Test func aRoomThatTurnsEncryptedAfterTheInvitationIsAnsweredOnlyEncrypted() async throws {
         try await SendRig.with(named: "invited-turns-encrypted") { rig in
-            // Arrange
             let bobAccount = try rig.model.registerUser("bob")
             let bob = try await InteropDevice(bobAccount, on: rig)
             let room = try await Self.room(by: bobAccount, inviting: rig, encrypted: false)
@@ -63,7 +59,6 @@ struct NothingInClearRigTests {
             rig.model.holdSyncs(of: rig.alice.user)
             let path = "/_matrix/client/v3/rooms/\(RigPath.segment(room.rawValue))/"
 
-            // Act
             try await rig.membership("join", in: room)
             try await rig.send("answered at once", in: room)
             try await rig.settle()
@@ -75,7 +70,6 @@ struct NothingInClearRigTests {
             let opened = try await bob.open(room, on: rig)
             await bob.stop()
 
-            // Assert
             #expect(encryptionReads >= 1, "the room's encryption was asked before the first send")
             #expect(whileHeld.allSatisfy { $0 == "m.room.encrypted" })
             #expect(stored.map(\.type) == ["m.room.encrypted"])
@@ -89,7 +83,6 @@ struct NothingInClearRigTests {
     /// tuwunel in `NothingInClearWireTests`.)
     @Test func everyKindIntoAnEncryptedRoomShowsOnlyTheEnvelopeAndTheNamedExceptions() async throws {
         try await SendRig.with(named: "every-kind") { rig in
-            // Arrange
             let bobAccount = try rig.model.registerUser("bob")
             let bob = try await InteropDevice(bobAccount, on: rig)
             let room = try await Self.room(by: bobAccount, inviting: rig, encrypted: true)
@@ -102,7 +95,6 @@ struct NothingInClearRigTests {
             try await rig.settle()
             let reason = "spam from the rig test"
 
-            // Act
             try await rig.submit(raw: try RigKind.text.command(in: room, target: anchor, own: rig.alice.user.userId), room: room)
             try await rig.settle()
             let first = try EventId(try #require(Self.storedFromAlice(in: room, rig: rig).first?.eventId))
@@ -115,7 +107,6 @@ struct NothingInClearRigTests {
             let stored = Self.storedFromAlice(in: room, rig: rig)
             await bob.stop()
 
-            // Assert
             let leaks = stored.flatMap { event in ClearEnvelope.leaks(type: event.type, content: event.content).map { "\(event.eventId): \($0)" } }
             #expect(leaks.isEmpty, "readable beyond the envelope: \(leaks)")
             #expect(stored.filter { $0.type == "m.room.encrypted" }.count == RigKind.allCases.count - 1, "every kind but the reaction")

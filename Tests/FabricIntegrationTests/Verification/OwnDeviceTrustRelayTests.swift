@@ -26,7 +26,6 @@ struct OwnDeviceTrustRelayTests {
     /// sends no Olm message at all, and shows the identity change.
     @Test func aDevicePlantedUnderKeysTheServerSwappedGetsNoSecretAndTheChangeIsShown() async throws {
         try await RelayScenario.with { scenario in
-            // Arrange
             let holder = try await scenario.driver("HOLDERDEV", oneTimeKeys: 1)
             try await scenario.fabricAsVerifier(holder: holder)
             let planted = try await scenario.driver("PLANTEDDEV", oneTimeKeys: 2)
@@ -36,7 +35,6 @@ struct OwnDeviceTrustRelayTests {
             scenario.relay.markChanged(scenario.alice)
             try await scenario.device.sync()
 
-            // Act
             planted.send("m.secret.request", content: Self.secretRequest(Self.selfSigning, id: "planted-ssk", from: planted))
             planted.send("m.secret.request", content: Self.secretRequest("m.cross_signing.master", id: "planted-msk", from: planted))
             holder.send("m.secret.request", content: Self.secretRequest(Self.selfSigning, id: "holder-ssk", from: holder))
@@ -48,7 +46,6 @@ struct OwnDeviceTrustRelayTests {
                 try TrustGraph.ownIdentity(of: own, secretStorage: .loaded(.notConfigured), in: txn)
             }
 
-            // Assert
             #expect(scenario.relay.outbox(type: "m.room.encrypted").isEmpty)
             #expect(counts == RequestCounts(answered: 0, refused: 3))
             guard case .identityChanged(let change) = identity else {
@@ -66,7 +63,6 @@ struct OwnDeviceTrustRelayTests {
     /// holding the self-signing key is no evidence for the master key that signs it.
     @Test func aMasterKeyTheServerSwappedOverThisMacsSelfSigningKeyStopsEverySecret() async throws {
         try await RelayScenario.with { scenario in
-            // Arrange
             let alice = scenario.alice
             let identity = scenario.identity
             let holder = try await scenario.driver("HOLDERDEV", oneTimeKeys: 2)
@@ -84,7 +80,6 @@ struct OwnDeviceTrustRelayTests {
             try await scenario.device.answerSecretRequests()
             let before = try await holder.decryptedPayloads()
 
-            // Act
             let swapped = TestIdentity(
                 user: alice, master: try Ed25519PrivateKey.generate(), selfSigning: identity.selfSigning, userSigning: identity.userSigning)
             try scenario.relay.publish(swapped)
@@ -96,7 +91,6 @@ struct OwnDeviceTrustRelayTests {
             let messages = holder.received("m.room.encrypted").count
             let counts = try await Self.counts(scenario)
 
-            // Assert
             #expect(before.map { $0.field("content")?.field("request_id")?.textValue } == ["before-swap"])
             #expect(messages == 1)
             #expect(counts == RequestCounts(answered: 1, refused: 1))
@@ -107,7 +101,6 @@ struct OwnDeviceTrustRelayTests {
     /// change in between, the key arrives on the claim's retry and the secret goes out: the control for the next test.
     @Test func anAnswerWaitingForItsClaimGoesOutToADeviceStillTrusted() async throws {
         try await RelayScenario.with { scenario in
-            // Arrange
             let holder = try await scenario.driver("HOLDERDEV", oneTimeKeys: 1)
             try await scenario.fabricAsVerifier(holder: holder)
             scenario.relay.failClaims(1)
@@ -116,12 +109,10 @@ struct OwnDeviceTrustRelayTests {
             try await scenario.device.answerSecretRequests()
             let sentWhileHeld = scenario.relay.outbox(type: "m.room.encrypted").count
 
-            // Act
             await scenario.time.advance(by: .seconds(600))
             try await scenario.device.settle()
             let received = try await holder.decryptedPayloads()
 
-            // Assert
             #expect(sentWhileHeld == 0)
             #expect(scenario.relay.requests(to: "keys/claim").count == 2)
             #expect(received.map { $0.field("content")?.field("request_id")?.textValue } == ["held"])
@@ -134,7 +125,6 @@ struct OwnDeviceTrustRelayTests {
     /// out or counts as answered.
     @Test func trustLostWhileTheAnswerWaitsForItsClaimSendsNothing() async throws {
         try await RelayScenario.with { scenario in
-            // Arrange
             let alice = scenario.alice
             let identity = scenario.identity
             let holder = try await scenario.driver("HOLDERDEV", oneTimeKeys: 1)
@@ -145,7 +135,6 @@ struct OwnDeviceTrustRelayTests {
             try await scenario.device.answerSecretRequests()
             let waitingForClaim = try await Self.counts(scenario)
 
-            // Act
             let swapped = TestIdentity(
                 user: alice, master: try Ed25519PrivateKey.generate(), selfSigning: identity.selfSigning, userSigning: identity.userSigning)
             try scenario.relay.publish(swapped)
@@ -155,7 +144,6 @@ struct OwnDeviceTrustRelayTests {
             try await scenario.device.settle()
             let after = try await Self.counts(scenario)
 
-            // Assert
             #expect(waitingForClaim == RequestCounts(answered: 0, refused: 0, answering: 1))
             #expect(after.answered == 0)
             #expect(scenario.relay.requests(to: "keys/claim").count == 2)
@@ -167,11 +155,9 @@ struct OwnDeviceTrustRelayTests {
     /// of that transaction. Repeating the request during backoff or after delivery creates no extra send or count.
     @Test func anAnswerWhoseSendFailedOnceGoesOutOnTheRetry() async throws {
         try await RelayScenario.with { scenario in
-            // Arrange
             let holder = try await Self.answerHeldAtTheSend(scenario)
             let repeated = Self.secretRequest(Self.selfSigning, id: "held", from: holder)
 
-            // Act
             holder.send("m.secret.request", content: repeated)
             try await scenario.device.sync()
             try await scenario.device.answerSecretRequests()
@@ -187,7 +173,6 @@ struct OwnDeviceTrustRelayTests {
             let attempts = Self.sendPaths(scenario)
             let received = try await holder.decryptedPayloads()
 
-            // Assert
             #expect(waitingForRetry == RequestCounts(answered: 0, refused: 0, answering: 1))
             #expect(beforeRetry.count == 1)
             #expect(afterRetry == RequestCounts(answered: 1, refused: 0))
@@ -202,12 +187,10 @@ struct OwnDeviceTrustRelayTests {
     /// retry checks the device again. The pending answer never leaves or counts as answered.
     @Test func aDeviceNoLongerTrustedWhileTheSendIsHeldGetsNothing() async throws {
         try await RelayScenario.with { scenario in
-            // Arrange
             let alice = scenario.alice
             let identity = scenario.identity
             let holder = try await Self.answerHeldAtTheSend(scenario)
 
-            // Act
             try scenario.relay.publish(
                 TestIdentity(user: alice, master: try Ed25519PrivateKey.generate(), selfSigning: identity.selfSigning, userSigning: identity.userSigning))
             scenario.relay.markChanged(alice)
@@ -216,7 +199,6 @@ struct OwnDeviceTrustRelayTests {
             try await scenario.device.settle()
             let after = try await Self.counts(scenario)
 
-            // Assert
             #expect(after.answered == 0)
             #expect(Self.sendPaths(scenario).count == 1)
             #expect(holder.received("m.room.encrypted").isEmpty)
@@ -228,11 +210,9 @@ struct OwnDeviceTrustRelayTests {
     /// sign the device. The pending answer never leaves or counts as answered.
     @Test func anIdentityResetWhileTheSendIsHeldCutsTheDeviceOff() async throws {
         try await RelayScenario.with { scenario in
-            // Arrange
             let alice = scenario.alice
             let holder = try await Self.answerHeldAtTheSend(scenario)
 
-            // Act
             let reset = try TestIdentity(user: alice)
             try scenario.relay.publish(reset)
             try await scenario.device.plantPrivateKeys([
@@ -249,7 +229,6 @@ struct OwnDeviceTrustRelayTests {
             try await scenario.device.settle()
             let after = try await Self.counts(scenario)
 
-            // Assert
             #expect(trusted == .written)
             #expect(after.answered == 0)
             #expect(Self.sendPaths(scenario).count == 1)
@@ -261,11 +240,9 @@ struct OwnDeviceTrustRelayTests {
     /// never leaves or counts as answered.
     @Test func aDeviceSignedOutWhileTheSendIsHeldGetsNothing() async throws {
         try await RelayScenario.with { scenario in
-            // Arrange
             let alice = scenario.alice
             let holder = try await Self.answerHeldAtTheSend(scenario)
 
-            // Act
             scenario.relay.unpublish(device: holder.device, of: alice)
             scenario.relay.markChanged(alice)
             try await scenario.device.sync()
@@ -273,7 +250,6 @@ struct OwnDeviceTrustRelayTests {
             try await scenario.device.settle()
             let after = try await Self.counts(scenario)
 
-            // Assert
             #expect(after.answered == 0)
             #expect(Self.sendPaths(scenario).count == 1)
             #expect(holder.received("m.room.encrypted").isEmpty)

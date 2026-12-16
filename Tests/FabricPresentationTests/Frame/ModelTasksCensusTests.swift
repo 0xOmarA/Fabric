@@ -14,7 +14,6 @@ struct ModelTasksCensusTests {
 
     /// Two tasks waiting on a latch count two; once the latch opens and they return, the census is where it started.
     @Test func spawnedTasksCountUntilTheirOperationsReturn() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let census = ResourceCensus(activity: time.activity)
         let tasks = ModelTasks(census: census)
@@ -26,11 +25,9 @@ struct ModelTasksCensusTests {
         await time.settle()
         let waiting = census.snapshot()[Self.live]
 
-        // Act
         release.open()
         await time.settle()
 
-        // Assert
         #expect(waiting == 2)
         #expect(try census.snapshot().difference(from: before).isEmpty)
     }
@@ -38,7 +35,6 @@ struct ModelTasksCensusTests {
     /// A root that goes away cancels its tasks; a task that keeps waiting stays counted until its operation returns, so
     /// a window closed while its listener still waits shows the listener, and the count falls once it ended.
     @Test func aTaskOfARootThatWentAwayCountsUntilItReturns() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let census = ResourceCensus(activity: time.activity)
         let release = UncancellableGate()
@@ -47,14 +43,12 @@ struct ModelTasksCensusTests {
         tasks?.spawn(tracked: time.activity, "listener") { await release.pass() }
         await time.settle()
 
-        // Act
         tasks = nil
         await time.settle()
         let afterRootWent = census.snapshot()[Self.live]
         release.open()
         await time.settle()
 
-        // Assert
         #expect(afterRootWent == 1)
         #expect(try census.snapshot().difference(from: before).isEmpty)
     }

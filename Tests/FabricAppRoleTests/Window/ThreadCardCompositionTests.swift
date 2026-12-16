@@ -111,7 +111,6 @@ struct ThreadCardCompositionTests {
     /// The local timeline read can outlast the first few keys of a reply. None of them may
     /// reach the conversation, including a Return typed before the panel appears.
     @Test func typingDuringThreadOpeningBelongsOnlyToTheReply() async throws {
-        // Arrange
         let open = try await Self.launch(replies: 3)
         let controller = open.window
         let room = open.rooms[0]
@@ -123,14 +122,12 @@ struct ThreadCardCompositionTests {
         let key = TimelineKey(account: open.session.surface.key, room: room, thread: .main)
         let keys = try [("h", UInt16(4)), ("i", 34), ("\r", 36)].map { try ComposerFocusRealWindowTests.key($0.0, shell, code: $0.1) }
 
-        // Act
         controller.openThread(Self.root, in: key)
         for event in keys { shell.sendEvent(event) }
         let sent = await ThreadComposerCompositionTests.outgoing(in: open, room: room) { _ in true }
         let kept = main.textView.string
         await open.close()
 
-        // Assert
         #expect(kept == "keep")
         #expect(sent?.content["body"] == "hi")
         #expect(sent?.thread == .thread(root: Self.root))
@@ -141,7 +138,6 @@ struct ThreadCardCompositionTests {
     /// clipboard change must never substitute different content into a reply.
     @Test(arguments: [false, true])
     func pasteAcrossAThreadHandoffUsesOnlyTheIntendedContents(changed: Bool) async throws {
-        // Arrange
         let open = try await Self.launch(replies: 2)
         try await Self.openFromRepliesBar(open)
         let shell = try #require(open.window.window as? ShellWindow)
@@ -160,7 +156,6 @@ struct ThreadCardCompositionTests {
         shell.returningComposer = pending
         let paste = try ComposerFocusRealWindowTests.key("v", shell, modifiers: .command, code: 9)
 
-        // Act
         let held = shell.performKeyEquivalent(with: paste)
         if changed {
             board.clearContents()
@@ -172,7 +167,6 @@ struct ThreadCardCompositionTests {
         let response = reply.textView.string
         await open.close()
 
-        // Assert
         #expect(held)
         #expect(channel.isEmpty)
         #expect(response == (changed ? "" : "paper"))
@@ -181,7 +175,6 @@ struct ThreadCardCompositionTests {
     /// The replies bar opens the card with focus in its composer and the root above the reply; Escape in the composer
     /// gives focus to the card's timeline, Escape there closes the card, and focus returns to the conversation.
     @Test func repliesBarOpensTheCardAndEscapeClosesIt() async throws {
-        // Arrange
         let open = try await Self.launch()
         try await Self.openFromRepliesBar(open)
         let window = open.window
@@ -190,7 +183,6 @@ struct ThreadCardCompositionTests {
         let focusInComposer = window.window?.firstResponder === card.composer?.textView
         let rows = card.timeline.displayed.map(\.id)
 
-        // Act
         card.composer?.textView.doCommand(by: Self.cancel)
         let focusAfterFirstEscape = window.window?.firstResponder === card.timeline.table
         _ = card.timeline.table.tryToPerform(Self.cancel, with: nil)
@@ -198,7 +190,6 @@ struct ThreadCardCompositionTests {
         let focusAfterClose = window.window?.firstResponder === window.timeline.table
         await open.close()
 
-        // Assert
         #expect(opened)
         #expect(focusInComposer)
         #expect(rows.first == .item(.event(Self.root)))
@@ -212,7 +203,6 @@ struct ThreadCardCompositionTests {
     /// The card names the thread's own room: opened from the room shown, the name its header shows; opened while
     /// another room's header is still up, never that other room's name (the card once named the previous room).
     @Test func cardNamesTheThreadsOwnRoom() async throws {
-        // Arrange
         let open = try await Self.launch()
         try await Self.openFromRepliesBar(open)
         let shownName = open.window.header.content?.name
@@ -223,12 +213,10 @@ struct ThreadCardCompositionTests {
         let otherName = open.window.header.content?.name
         let account = try #require(open.window.session?.surface.key)
 
-        // Act
         open.window.openThread(Self.root, in: TimelineKey(account: account, room: open.rooms[0], thread: .main))
         let whileOther = open.window.threadCard.content?.roomName
         await open.close()
 
-        // Assert
         #expect(named == shownName)
         #expect(named?.isEmpty == false)
         #expect(otherName != nil)
@@ -239,13 +227,10 @@ struct ThreadCardCompositionTests {
     /// the padlock for a private one, and no glyph for a one-to-one conversation (Slack never puts a padlock on a DM) or
     /// while the room's kind is not known yet.
     @Test func threadKindFollowsTheConversationHeader() {
-        // Arrange
         let headers: [HeaderKind?] = [.publicRoom, .privateRoom, .person(.person("@ava:fabric.test")), nil]
 
-        // Act
         let kinds = headers.map { MainWindowController.threadKind($0) }
 
-        // Assert
         #expect(kinds == [.channel, .privateRoom, .directMessage, .unknown])
     }
 
@@ -254,14 +239,12 @@ struct ThreadCardCompositionTests {
     /// are read): the card takes that name, keeps the name and kind the header shows once the facts are read, and its
     /// header gives the name to VoiceOver.
     @Test func cardTakesTheRoomsNameFromTheHeaderAtOnce() async throws {
-        // Arrange
         let open = try await Self.launch()
         try await open.showRoomWithRows(open.rooms[0])
         let key = try #require(open.window.timeline.model?.key)
         open.session.open(open.rooms[1], origin: .keyboard)
         await open.scene.settle { open.window.shownFacts?.room == open.rooms[1] }
 
-        // Act
         open.session.open(open.rooms[0], origin: .keyboard)
         open.window.openThread(Self.root, in: key)
         var firstRoot: EventId?
@@ -278,7 +261,6 @@ struct ThreadCardCompositionTests {
         let spoken = open.window.threadCard.header.accessibilityValue() as? String
         await open.close()
 
-        // Assert
         #expect(before == "Room 0")
         #expect(firstRoot == Self.root)
         #expect(named?.roomName == header?.name && header?.name == "Room 0")
@@ -291,7 +273,6 @@ struct ThreadCardCompositionTests {
     /// card's composer, never the conversation's, which sends an `m.thread` reply naming the reply with
     /// `is_falling_back` false, ends reply mode and keeps the card open.
     @Test func cardComposerSendsIntoTheThreadAndReplyStaysInIt() async throws {
-        // Arrange
         let open = try await Self.launch()
         let room = open.rooms[0]
         try await open.showRoomWithRows(room)
@@ -302,7 +283,6 @@ struct ThreadCardCompositionTests {
         await open.scene.settle { window.threadCard.timeline.displayed.count >= 2 }
         let composer = try #require(window.threadCard.composer)
 
-        // Act
         await Self.send("see you there", in: composer, open: open)
         let threadMessage = await ThreadComposerCompositionTests.outgoing(in: open, room: room) { $0.content["body"] == "see you there" }
         let openAfterSend = Self.cardIsOpen(open)
@@ -320,7 +300,6 @@ struct ThreadCardCompositionTests {
         let openAfterReply = Self.cardIsOpen(open)
         await open.close()
 
-        // Assert
         #expect(threadMessage?.thread == .thread(root: Self.root))
         #expect(ThreadComposerCompositionTests.relation(of: threadMessage)?["rel_type"] == "m.thread")
         #expect(ThreadComposerCompositionTests.relation(of: threadMessage)?["event_id"] == .string(Self.root.rawValue))
@@ -339,7 +318,6 @@ struct ThreadCardCompositionTests {
     /// A key typed while the card's timeline has focus lands in the card's composer, which takes focus; the
     /// conversation's composer stays empty.
     @Test func typingInTheCardsTimelineLandsInItsComposer() async throws {
-        // Arrange
         let open = try await Self.launch()
         try await Self.openFromRepliesBar(open)
         let window = open.window
@@ -351,14 +329,12 @@ struct ThreadCardCompositionTests {
                 with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: nsWindow.windowNumber, context: nil, characters: "k",
                 charactersIgnoringModifiers: "k", isARepeat: false, keyCode: 40))
 
-        // Act
         card.timeline.table.keyDown(with: key)
         let cardText = card.composer?.textView.string
         let mainText = window.pane.composer?.textView.string
         let focus = nsWindow.firstResponder === card.composer?.textView
         await open.close()
 
-        // Assert
         #expect(cardText == "k")
         #expect(mainText == "")
         #expect(focus)
@@ -367,12 +343,10 @@ struct ThreadCardCompositionTests {
     /// Choosing another conversation closes the card; so does showing a status in place of the account, with no header
     /// left in the right card's slot and no thread kept alive.
     @Test func anotherConversationOrAStatusClosesTheCard() async throws {
-        // Arrange
         let open = try await Self.launch()
         try await Self.openFromRepliesBar(open)
         let openedFirst = Self.cardIsOpen(open)
 
-        // Act
         await open.openRoom(open.rooms[1])
         let goneAfterSwitch = Self.cardIsGone(open)
         try await Self.openFromRepliesBar(open)
@@ -381,7 +355,6 @@ struct ThreadCardCompositionTests {
         let goneAfterStatus = Self.cardIsGone(open)
         await open.close()
 
-        // Assert
         #expect(openedFirst)
         #expect(goneAfterSwitch)
         #expect(openedAgain)
@@ -392,7 +365,6 @@ struct ThreadCardCompositionTests {
     /// (C54, Slack's "Open in channel") shows the root in the conversation card again, and the thread card stays open
     /// beside it. A reply's time is no link.
     @Test func rootTimeShowsTheRootInTheConversation() async throws {
-        // Arrange
         let open = try await Self.launch(laterMessages: 60)
         try await Self.openFromRepliesBar(open)
         let conversation = open.window.timeline
@@ -408,7 +380,6 @@ struct ThreadCardCompositionTests {
         let linked = time.onActivate != nil && !time.isHidden
         let replyLinked = replyRow.timeLink.onActivate != nil
 
-        // Act
         time.onActivate?()
         await open.scene.settle { conversation.isAnimatingMessageLanding || conversation.searchJump?.event == Self.root }
         if conversation.isAnimatingMessageLanding {
@@ -420,7 +391,6 @@ struct ThreadCardCompositionTests {
         let cardOpen = Self.cardIsOpen(open)
         await open.close()
 
-        // Assert
         #expect(linked)
         #expect(!replyLinked)
         #expect(!shownBefore)
@@ -430,18 +400,15 @@ struct ThreadCardCompositionTests {
 
     /// A thread longer than the card opens at its newest replies. The root's message menu is still available.
     @Test func moreOpensTheRootsMenuWithTheRootScrolledAway() async throws {
-        // Arrange
         let open = try await Self.launch(replies: 40)
         try await Self.openFromRepliesBar(open, rows: 41)
         let card = open.window.threadCard.timeline
         card.view.layoutSubtreeIfNeeded()
         let rootVisible = card.table.visibleRect.intersects(card.table.rect(ofRow: 0))
 
-        // Act
         let menu = open.window.threadRootMenu()
         await open.close()
 
-        // Assert
         #expect(!rootVisible)
         #expect(menu?.items.contains { $0.title == "Reply" } == true)
     }
@@ -449,7 +416,6 @@ struct ThreadCardCompositionTests {
     /// Alice answers her own message and Carol's; the account blocked Carol: the reply to Alice offers Show Original to
     /// VoiceOver, the reply to Carol does not (its click leads nowhere by the same rule).
     @Test func replyToABlockedSenderLeadsNowhere() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let carol = try UserId("@carol:fabric.test")
         var carolMessage = SceneMessage.text("$carol:fabric.test", in: room, body: "a secret", at: 1_700_000_110_000)
@@ -465,14 +431,12 @@ struct ThreadCardCompositionTests {
         try await open.showRoomWithRows(room)
         let timeline = open.window.timeline
 
-        // Act
         let toAlice = try Self.rowView(of: "$toAlice:fabric.test", in: timeline)
         let toCarol = try Self.rowView(of: "$toCarol:fabric.test", in: timeline)
         let aliceActions = toAlice.accessibilityCustomActions()?.map(\.name) ?? []
         let carolActions = toCarol.accessibilityCustomActions()?.map(\.name) ?? []
         await open.close()
 
-        // Assert
         #expect(aliceActions.contains("Show Original"))
         #expect(!carolActions.contains("Show Original"))
         #expect(carolActions.contains("Reply"))

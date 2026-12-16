@@ -39,15 +39,12 @@ struct RunnerEmptyFilterTests {
 
     /// One filter over both targets: matched in one, in none, and by a test that exits 69.
     @Test func aTargetTheFilterLeavesEmptyFailsOnlyWhenNoTargetRanATest() async throws {
-        // Arrange
         let package = try PlantedPackage([("AlphaTests", Self.alpha), ("BetaTests", Self.beta)])
 
-        // Act
         let inOne = try await package.run("alphaPasses")
         let inNone = try await package.run("noTestHasThisName")
         let exitsAfterStarting = try await package.run("exitsWithNoTestsStatus")
 
-        // Assert
         #expect(inOne.status == 0, "\(inOne.output)")
         #expect(inOne.output.contains("test-target.sh: BetaTests has no test that the arguments select"), "\(inOne.output)")
         #expect(inOne.output.contains("Test run with 1 test"), "\(inOne.output)")

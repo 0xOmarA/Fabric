@@ -22,7 +22,6 @@ import Testing
     /// (2 MiB, whatever the file's size), and once the attachment is returned no chunk is held, the staging file is
     /// closed and the census is where it started.
     @Test func fileStagingHoldsTwoChunksAtMostAndEndsAtTheBaseline() async throws {
-        // Arrange
         let scratch = try TestScratch.newFolder(named: "census")
         let document = scratch.appending(path: "notes.txt")
         try Data(repeating: UInt8(ascii: "n"), count: 3 * AttachmentCipher.chunkSize).write(to: document)
@@ -31,11 +30,9 @@ import Testing
         let preparer = AttachmentPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded), census: census)
         let before = census.snapshot()
 
-        // Act
         let prepared = try await preparer.prepareFile(.file(document), name: "notes.txt")
         let after = census.snapshot()
 
-        // Assert
         #expect(prepared.size.value == Int64(3 * AttachmentCipher.chunkSize))
         #expect(census.heldBytes(Self.chunks).reading == HeldReading(current: 0, peak: 2 * AttachmentCipher.chunkSize, imbalances: 0))
         #expect(after.counts.keys.contains(Self.openFiles))
@@ -46,7 +43,6 @@ import Testing
     /// above what staging the thumbnail alone holds (its plaintext and ciphertext), stays within two chunks, and once the
     /// image is returned nothing is held, no file is open and the census is where it started.
     @Test func stillImageRewriteStreamsThroughTheChunkMeterAndEndsAtTheBaseline() async throws {
-        // Arrange
         let scratch = try TestScratch.newFolder(named: "census")
         let photo = scratch.appending(path: "photo.jpg")
         try PhotoFixtures.jpeg(width: 4_000, height: 3_000, location: .at(latitude: 51.5, longitude: 0.12)).write(to: photo)
@@ -55,11 +51,9 @@ import Testing
         let preparer = AttachmentPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded), census: census)
         let before = census.snapshot()
 
-        // Act
         let preparation = try await preparer.prepare(.file(photo), name: "photo.jpg", budget: .interface)
         let after = census.snapshot()
 
-        // Assert
         guard case .prepared(let prepared) = preparation, case .staged(let thumbnail, _) = prepared.thumbnail else {
             Issue.record("expected an image with a staged thumbnail, got \(preparation)")
             return

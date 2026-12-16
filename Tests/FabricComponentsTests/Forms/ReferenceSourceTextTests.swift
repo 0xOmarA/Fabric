@@ -10,13 +10,11 @@ struct ReferenceSourceTextTests {
     /// A stored event on one line, 560 pt wide: every line ends after a `,`, `:`, `{` or `[`, so `origin_server_ts`,
     /// `unsigned` and the room ID each stay on one line; a copy of the whole text is the stored text.
     @Test func theSourceWrapsBetweenTokensAndCopiesTheStoredText() throws {
-        // Arrange
         let source = #"{"content":{"body":"hello","msgtype":"m.text"},"event_id":"$abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG","origin_server_ts":1764320000000,"room_id":"!room0:fabric.test","sender":"@alice:fabric.test","type":"m.room.message","unsigned":{"age":1234,"transaction_id":"fabric-0123456789abcdef"}}"#
         let view = ReferenceTextView(text: source, title: "Source", font: .monospacedSystemFont(ofSize: 12, weight: .regular), size: CGSize(width: 560, height: 480))
         let layout = try #require(view.bodyLayout)
         let container = try #require(layout.textContainers.first)
 
-        // Act
         layout.ensureLayout(for: container)
         let shown = view.shownText as NSString
         var endings: [String] = []
@@ -38,7 +36,6 @@ struct ReferenceSourceTextTests {
         endings.append(character(before: layout.numberOfGlyphs))
         let copied = view.copied(NSRange(location: 0, length: shown.length))
 
-        // Assert
         #expect(endings.count > 1, "a 560 pt window wraps the event")
         #expect(endings.dropLast().allSatisfy { [",", ":", "{", "["].contains($0) }, "every line but the last ends between tokens: \(endings)")
         #expect(copied == source)
@@ -46,13 +43,10 @@ struct ReferenceSourceTextTests {
 
     /// The text starts 12 pt from the window's edges.
     @Test func theTextStartsTwelvePointsIn() {
-        // Arrange
         let view = ReferenceTextView(text: "{}", title: "Source", font: .systemFont(ofSize: 12), size: CGSize(width: 300, height: 200))
 
-        // Act
         let start = view.textStart
 
-        // Assert
         #expect(start == CGPoint(x: 12, y: 12) && ReferenceTextView.textInset == 12)
     }
 }

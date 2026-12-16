@@ -13,13 +13,11 @@ struct HealthBannerTests {
     /// re-authentication; without the soft logout the agent's banner opens the notifications pane; without both, the
     /// offline banner shows only once 3 s have passed; catching up alone shows nothing.
     @Test func mostSevereProblemWinsAndCatchingUpIsNoBanner() {
-        // Arrange
         let now = ManualClock().continuousInstant
         let offline = ConnectivityFact.offline(since: now.advanced(by: .seconds(-10)))
         let justOffline = ConnectivityFact.offline(since: now.advanced(by: .seconds(-1)))
         let approval = DeliveryHealth.degraded(.loginItemNeedsApproval)
 
-        // Act
         let all = HealthBanner.select(BannerFacts(session: .softLoggedOut(.serverRequested), delivery: approval, connectivity: offline, identity: .verified, now: now))
         let agent = HealthBanner.select(BannerFacts(session: .active, delivery: approval, connectivity: offline, identity: .verified, now: now))
         let late = HealthBanner.select(BannerFacts(session: .active, delivery: .healthy, connectivity: offline, identity: .verified, now: now))
@@ -29,7 +27,6 @@ struct HealthBannerTests {
         let waiting = HealthBanner.select(
             BannerFacts(session: .credentialsUnavailable(.locked), delivery: .healthy, connectivity: .online, identity: .verified, now: now))
 
-        // Assert
         #expect(all == .banner(.session(.softLoggedOut(.serverRequested))))
         #expect(HealthBanner.session(.softLoggedOut(.serverRequested)).action == .reauthenticate)
         #expect(agent == .banner(.delivery(.loginItemNeedsApproval)))
@@ -45,7 +42,6 @@ struct HealthBannerTests {
     /// not the storage line's: "Fabric is opening this account." shows, never "cannot write to its storage" for a lock
     /// that clears in seconds; once the opening wait ends the storage line shows, and a full disk shows at once (N28L-26).
     @Test func aBusyStoreWhileTheAccountOpensIsTheOpeningWait() {
-        // Arrange
         let now = ManualClock().continuousInstant
         let notOpened = SessionPresentation.credentialsUnavailable(.interactionRequired)
         let facts = { (opening: Bool, problem: StorageProblem) in
@@ -54,13 +50,11 @@ struct HealthBannerTests {
                 opening: opening)
         }
 
-        // Act
         let whileOpening = HealthBanner.select(facts(true, .unavailable))
         let linesWhileOpening = HealthBanner.tiers(facts(true, .unavailable)).lines
         let afterOpening = HealthBanner.select(facts(false, .unavailable))
         let fullWhileOpening = HealthBanner.select(facts(true, .full))
 
-        // Assert
         #expect(whileOpening == .banner(.openingAccount), "\(whileOpening)")
         #expect(!linesWhileOpening.contains(.storage(.unavailable(.unavailable))), "\(linesWhileOpening)")
         #expect(afterOpening == .banner(.storage(.unavailable(.unavailable))), "\(afterOpening)")
@@ -72,11 +66,9 @@ struct HealthBannerTests {
     /// waiting line, never the Keychain, and before that nothing. The same reason reported by custody shows the Keychain
     /// wait, and so does a locked or refused Keychain the session read alone.
     @Test func accountStillOpeningShowsItsOpeningStatus() {
-        // Arrange
         let now = ManualClock().continuousInstant
         let notOpened = SessionPresentation.credentialsUnavailable(.interactionRequired)
 
-        // Act
         let waits = HealthBanner.waitsForOpening(notOpened)
         let notYetShown = HealthBanner.select(BannerFacts(session: notOpened, delivery: .healthy, connectivity: .online, identity: .verified, now: now))
         let openingFacts = BannerFacts(session: notOpened, delivery: .healthy, connectivity: .online, identity: .verified, now: now, opening: waits)
@@ -92,7 +84,6 @@ struct HealthBannerTests {
         let denied = HealthBanner.select(
             BannerFacts(session: .credentialsUnavailable(.denied), delivery: .healthy, connectivity: .online, identity: .verified, now: now))
 
-        // Assert
         #expect(waits)
         #expect(!HealthBanner.waitsForOpening(.credentialsUnavailable(.locked)) && !HealthBanner.waitsForOpening(.active))
         #expect(notYetShown == .none)

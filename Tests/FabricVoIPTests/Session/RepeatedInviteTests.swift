@@ -15,21 +15,18 @@ import Testing
     /// answers the second; nothing is sent for the first.
     @Test
     func aNewInviteFromTheSameCallerReplacesTheOneStillRinging() async throws {
-        // Arrange
         let harness = SessionHarness()
         let first = CallKey(room: room, call: try CallID("first"))
         let second = CallKey(room: room, call: try CallID("second"))
         await harness.remote("m.call.invite", CallContent.invite("first", party: "BOBPARTY1"), in: room)
         let sentBefore = harness.sender.types
 
-        // Act
         await harness.remote("m.call.invite", CallContent.invite("second", party: "BOBPARTY2"), in: room)
         let presented = await harness.registry.sessions().filter { $0.call.room == room }
         let sentForTheFirst = harness.sender.types
         await harness.registry.answer(in: room, capture: SessionHarness.capture)
         let answered = await harness.registry.sessions().filter { $0.call.room == room }
 
-        // Assert
         #expect(presented.map(\.call) == [second])
         guard case .incoming = presented.first?.phase else {
             Issue.record("the second invite is not presented: \(presented)")
@@ -47,17 +44,14 @@ import Testing
     /// An invite from someone else while Bob's still rings changes nothing: Bob's stays presented (one session per room).
     @Test
     func anInviteFromAnotherCallerLeavesThePresentedOneAlone() async throws {
-        // Arrange
         let harness = SessionHarness()
         let bobs = CallKey(room: room, call: try CallID("bobs"))
         await harness.remote("m.call.invite", CallContent.invite("bobs", party: "BOBPARTY"), in: room)
 
-        // Act
         await harness.remote(
             "m.call.invite", CallContent.invite("carols", party: "CAROLPARTY"), from: TestIDs.user("@carol:fabric.test"), in: room)
         let presented = await harness.registry.sessions().filter { $0.call.room == room }
 
-        // Assert
         #expect(presented.map(\.call) == [bobs])
         #expect(await harness.registry.outcome(of: bobs) == nil)
     }

@@ -8,7 +8,6 @@ struct DirectMessagesPaletteGalleryTests {
     /// A theme-colored surface or a faint focused, inactive or hovered row fails for its appearance.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func thePaneIsNeutralAndItsRowStatesKeepTheirInk(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let dark = appearance == .dark || appearance == .increasedDark
         let expectedSurface: UInt32 = switch appearance {
         case .light: 0xf6f7f9
@@ -22,7 +21,6 @@ struct DirectMessagesPaletteGalleryTests {
             (.presence, .surface), (.selectedPresence, .selected),
         ]
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 260, height: 168), appearance: appearance) { _ in
             PalettePlate(dark: dark, increasedContrast: appearance.increasedContrast)
         })
@@ -34,7 +32,6 @@ struct DirectMessagesPaletteGalleryTests {
             return (max(a, b) + 0.05) / (min(a, b) + 0.05)
         }
 
-        // Assert
         #expect(pixel.alphaComponent == 1)
         #expect(abs(pixel.redComponent - CGFloat((expectedSurface >> 16) & 0xff) / 255) <= 1.0 / 255)
         #expect(abs(pixel.greenComponent - CGFloat((expectedSurface >> 8) & 0xff) / 255) <= 1.0 / 255)

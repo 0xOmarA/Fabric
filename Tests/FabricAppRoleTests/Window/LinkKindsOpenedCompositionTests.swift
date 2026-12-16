@@ -25,18 +25,15 @@ struct LinkKindsOpenedCompositionTests {
     @Test(arguments: MismatchedLinkCompositionTests.Press.allCases)
     func aPressOnAnFtpOrMagnetLinkOpensNothingAndSaysWhy(_ press: MismatchedLinkCompositionTests.Press) async throws {
         for content in [Self.magnet, Self.ftp] {
-            // Arrange
             let shown = try await MismatchedLinkCompositionTests.show(content)
             let openedBefore = shown.open.window.statistics.externalLinksOpened
 
-            // Act
             try MismatchedLinkCompositionTests.press(press, on: shown)
             await shown.open.commandsSettled()
             let said = shown.open.scene.prompts.informations
             let opened = shown.open.window.statistics.externalLinksOpened - openedBefore
             await shown.open.close()
 
-            // Assert
             #expect(opened == 0)
             #expect(said == ["Fabric opens web and email links only. Copy this link's address to open it in another app."])
         }

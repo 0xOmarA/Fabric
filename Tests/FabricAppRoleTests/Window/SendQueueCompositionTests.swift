@@ -41,7 +41,6 @@ struct SendQueueCompositionTests {
 
     /// Waiting on the server cannot turn a dated conversation into a brand new, undated DM.
     @Test func aPendingReplyKeepsItsDMDateAndSender() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 2) { scene, account in
             try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room0:fabric.test"]}"#, in: account.key)
         }
@@ -60,21 +59,18 @@ struct SendQueueCompositionTests {
         transport.hold(.put, under: Self.sendPrefix)
         let composer = try #require(open.window.pane.composer)
 
-        // Act
         composer.textView.setDocument(RichContent.document(plainBody: "On my way"))
         composer.send()
         await open.scene.settle { transport.heldKeys.contains { $0.hasPrefix("\(HTTPMethod.put) \(Self.sendPrefix)") } }
         let pending = try await readDM()
         await open.close()
 
-        // Assert
         #expect(pending.directMessageDate?.preview == date)
         #expect(pending.preview == .yours(.text(UserText("On my way"))))
     }
 
     /// The first visible echo uses the composer formatting while the server is still holding the send.
     @Test func formattedMessageDrawsItsFirstEchoBeforeTheServerAnswers() async throws {
-        // Arrange
         let open = try await Self.launch()
         try await open.showRoomWithRows(Self.room)
         let timeline = open.window.timeline
@@ -83,7 +79,6 @@ struct SendQueueCompositionTests {
         transport.hold(.put, under: Self.sendPrefix)
         let draft = await RichContent.parseDocument(html: "<strong>bold</strong> and <code>code</code><blockquote>quoted</blockquote>")
 
-        // Act
         composer.textView.setDocument(draft)
         composer.send()
         await open.scene.settle {
@@ -97,7 +92,6 @@ struct SendQueueCompositionTests {
         let heldByServer = stillWaiting()
         await open.close()
 
-        // Assert
         #expect(drawn == draft)
         #expect(heldByServer)
     }
@@ -105,7 +99,6 @@ struct SendQueueCompositionTests {
     /// Try Again on a refused message (`RoomActions.retryOutgoing`) sends it once more under the same transaction ID
     /// with the same bytes (backbone 4.5), and once the server takes it, it is delivered.
     @Test func failedMessageResentThroughRoomActionsIsDelivered() async throws {
-        // Arrange
         let open = try await Self.launch()
         let transport = open.scene.transport
         transport.answer(.put, pathPrefix: Self.sendPrefix, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"Not now"}"#)
@@ -114,14 +107,12 @@ struct SendQueueCompositionTests {
         let refused = await Self.item(send.transaction, in: open) { if case .failed = $0.phase { true } else { false } }
         transport.answer(.put, pathPrefix: Self.sendPrefix, status: 200, body: #"{"event_id":"$delivered:fabric.test"}"#)
 
-        // Act
         try await open.session.actions.retryOutgoing(send.transaction, in: Self.room)
         let delivered = await Self.settledItem(send.transaction, in: open) { if case .sent = $0.phase { true } else { false } }
         let puts = transport.requests(.put, under: Self.sendPrefix)
         let paths = transport.paths(.put, prefix: Self.sendPrefix)
         await open.close()
 
-        // Assert
         #expect(refused?.phase == .failed(.rejected(try ErrorCode("M_FORBIDDEN"))))
         #expect(delivered == .present(.sent(try EventId("$delivered:fabric.test"))))
         #expect(paths == Array(repeating: Self.sendPrefix + send.transaction.rawValue, count: 2))
@@ -131,7 +122,6 @@ struct SendQueueCompositionTests {
     /// Delete Message on a refused message (`RoomActions.discardOutgoing`) removes its echo and its row; nothing more is
     /// sent and the room's send queue is empty again.
     @Test func discardedFailedMessageLeavesNoEcho() async throws {
-        // Arrange
         let open = try await Self.launch()
         let transport = open.scene.transport
         transport.answer(.put, pathPrefix: Self.sendPrefix, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"No"}"#)
@@ -139,7 +129,6 @@ struct SendQueueCompositionTests {
         _ = try await open.session.surface.sends.submit(send, origin: .ui)
         let refused = await Self.item(send.transaction, in: open) { if case .failed = $0.phase { true } else { false } }
 
-        // Act
         try await open.session.actions.discardOutgoing(send.transaction, in: Self.room)
         let echoes = await Self.firstRead(of: open) { () async -> [TransactionId]? in
             guard let items = try? await open.session.surface.echoes.echoes(in: Self.room),
@@ -153,7 +142,6 @@ struct SendQueueCompositionTests {
         let puts = transport.paths(.put, prefix: Self.sendPrefix)
         await open.close()
 
-        // Assert
         #expect(refused?.phase == .failed(.rejected(try ErrorCode("M_FORBIDDEN"))))
         #expect(echoes == [])
         #expect(queue == .empty)
@@ -165,19 +153,16 @@ struct SendQueueCompositionTests {
     /// Reacting with "❤" and then "❤️" to one message, before either was sent, queues one annotation, whose key carries
     /// the emoji presentation selector.
     @Test func reactingTwiceWithTheSameKeySubmitsOneAnnotation() async throws {
-        // Arrange
         let events = ScriptedSystemEvents()
         events.goOffline()
         let open = try await Self.launch(systemEvents: events)
         let actions = open.session.actions
 
-        // Act
         try await actions.react(to: Self.received, in: Self.room, with: "❤")
         try await actions.react(to: Self.received, in: Self.room, with: "❤\u{FE0F}")
         let reactions = try await Self.reactions(in: open)
         await open.close()
 
-        // Assert
         #expect(reactions.count == 1)
         #expect(reactions.compactMap { ReactionKey.key(ofReaction: $0.content) } == ["❤\u{FE0F}"])
     }
@@ -185,7 +170,6 @@ struct SendQueueCompositionTests {
     /// Toggling a reaction the account already gave, synced, redacts its annotation event on the room's lane and sends
     /// no new annotation.
     @Test func togglingAConfirmedOwnReactionRedactsIt() async throws {
-        // Arrange
         let annotation = SceneMessage(
             room: Self.room, id: "$thumb-me:fabric.test", type: "m.reaction",
             content: #"{"m.relates_to":{"rel_type":"m.annotation","event_id":"\#(Self.received.rawValue)","key":"👍️"}}"#,
@@ -194,13 +178,11 @@ struct SendQueueCompositionTests {
         events.goOffline()
         let open = try await Self.launch(extra: [annotation], systemEvents: events)
 
-        // Act
         try await open.session.actions.toggleReaction(on: Self.received, in: Self.room, key: "👍")
         let queued = await Self.storedItem(where: { $0.kind == .redaction || $0.kind == .reaction }, in: open)
         let reactions = try await Self.reactions(in: open)
         await open.close()
 
-        // Assert
         #expect(queued?.kind == .redaction)
         #expect(queued?.target == .event(try EventId("$thumb-me:fabric.test")))
         #expect(reactions.isEmpty)
@@ -211,7 +193,6 @@ struct SendQueueCompositionTests {
     /// sends nothing. Each reaction is read as the window reads it once `react` returned: from the inbox it was written
     /// to, or the store.
     @Test func reactingAgainWhileTheReactionIsBeingTakenBackQueuesOneNewAnnotation() async throws {
-        // Arrange
         let annotation = SceneMessage(
             room: Self.room, id: "$thumb-me:fabric.test", type: "m.reaction",
             content: #"{"m.relates_to":{"rel_type":"m.annotation","event_id":"\#(Self.received.rawValue)","key":"👍️"}}"#,
@@ -225,14 +206,12 @@ struct SendQueueCompositionTests {
         try await actions.toggleReaction(on: Self.received, in: Self.room, key: "👍")
         _ = await Self.storedItem(where: { $0.kind == .redaction || $0.kind == .reaction }, in: open)
 
-        // Act
         try await actions.react(to: Self.received, in: Self.room, with: "👍")
         try await actions.react(to: Self.received, in: Self.room, with: "👍")
         let reactions = try await Self.reactions(in: open)
         let redactions = try await Self.repository(open).items(in: Self.room).filter { $0.kind == .redaction }
         await open.close()
 
-        // Assert
         #expect(whileConfirmed.isEmpty)
         #expect(redactions.map(\.target) == [.event(try EventId("$thumb-me:fabric.test"))])
         #expect(reactions.compactMap { ReactionKey.key(ofReaction: $0.content) } == ["👍\u{FE0F}"])
@@ -240,7 +219,6 @@ struct SendQueueCompositionTests {
 
     /// Toggling a reaction still queued offline withdraws it: its row and intent go, and no redaction or send is made.
     @Test func togglingAnOutgoingOwnReactionCancelsIt() async throws {
-        // Arrange
         let events = ScriptedSystemEvents()
         events.goOffline()
         let open = try await Self.launch(systemEvents: events)
@@ -248,7 +226,6 @@ struct SendQueueCompositionTests {
         try await actions.react(to: Self.received, in: Self.room, with: "🎉")
         let queued = await Self.storedItem(where: { $0.kind == .reaction }, in: open)
 
-        // Act
         try await actions.toggleReaction(on: Self.received, in: Self.room, key: "🎉")
         let remaining = await Self.firstRead(of: open) { () async -> [OutgoingItem]? in
             guard let items = try? await open.session.surface.echoes.echoes(in: Self.room), items.filter({ $0.kind == .reaction }).count != 1 else {
@@ -259,7 +236,6 @@ struct SendQueueCompositionTests {
         let kinds = try await open.scene.intentKinds(of: open.account.key).filter { $0 == "sync.sendRoomEvent" || $0 == "sync.redact" }
         await open.close()
 
-        // Assert
         #expect(queued?.kind == .reaction)
         #expect(remaining == [])
         #expect(kinds.isEmpty)
@@ -270,7 +246,6 @@ struct SendQueueCompositionTests {
     /// chosen, the thumbs up carrying the emoji presentation selector; the picker offers an account without recent emoji
     /// Slack's one-click defaults, each as a reaction key carries it.
     @Test func reactSendsAnAnnotationOfTheSelectedMessageWithThePresentationSelector() async throws {
-        // Arrange
         let events = ScriptedSystemEvents()
         events.goOffline()
         let open = try await Self.launch(systemEvents: events)
@@ -278,13 +253,11 @@ struct SendQueueCompositionTests {
         open.selectFirstMessage()
         open.scene.prompts.reaction = .chosen("👍")
 
-        // Act
         open.window.perform(.react)
         let reaction = await Self.storedItem(where: { $0.kind == .reaction }, in: open)
         let offered = open.scene.prompts.reactionChoices
         await open.close()
 
-        // Assert
         let relation: JSONValue = ["rel_type": "m.annotation", "event_id": .string(Self.received.rawValue), "key": "👍\u{FE0F}"]
         #expect(reaction?.content["m.relates_to"] == relation)
         #expect(reaction?.target == .event(Self.received))
@@ -296,7 +269,6 @@ struct SendQueueCompositionTests {
     /// the key that groups with the reaction; and a reaction that has not left (the Mac is offline) counts nothing yet:
     /// no `m.recent_emoji` edit waits for it.
     @Test func reactionsThroughRoomActionsSendQualifiedKeysAndCountNothingUntilTheyLeave() async throws {
-        // Arrange
         let events = ScriptedSystemEvents()
         events.goOffline()
         let open = try await Self.launch(systemEvents: events)
@@ -305,7 +277,6 @@ struct SendQueueCompositionTests {
         let echoes = open.session.surface.echoes
         let document = SharedDocumentKey.globalAccountData(try EventType("m.recent_emoji"))
 
-        // Act
         try await actions.react(to: Self.received, in: Self.room, with: "👍")
         try await actions.toggleReaction(on: Self.received, in: Self.room, key: "👎")
         let reactions = await Self.firstRead(of: open) { () async -> [OutgoingItem]? in
@@ -317,7 +288,6 @@ struct SendQueueCompositionTests {
         let recorded = try await readers.read({ snapshot throws(StoreFailure) in try SharedDocumentPending.edits(for: document, in: snapshot) }).value
         await open.close()
 
-        // Assert
         #expect(recorded == [])
         #expect(reactions.compactMap { ReactionKey.key(ofReaction: $0.content) } == ["👍\u{FE0F}", "👎\u{FE0F}"])
     }
@@ -328,7 +298,6 @@ struct SendQueueCompositionTests {
     /// request goes out and the row reads `sending` until sync places the redaction; the very read that shows the row
     /// redacted shows no pending redaction, and no read before it lost the redaction.
     @Test func pendingUnsendIsQueuedOfflineThenSendingAndClearsWhenItLands() async throws {
-        // Arrange
         let own = SceneMessage.ownText("$own:fabric.test", in: Self.room, body: "mine", at: 1_700_000_200_000)
         let unsend = RedactCommand(room: Self.room, target: .event(try EventId(own.id)), reason: .none, transaction: .generate())
         let redactPath = "/_matrix/client/v3/rooms/!room0:fabric.test/redact/$own:fabric.test/\(unsend.transaction.rawValue)"
@@ -345,14 +314,12 @@ struct SendQueueCompositionTests {
         events.goOnline()
         let sending = await Self.ownRow(in: open) { if case .pending(let redaction) = $0.pending { redaction.progress == .sending } else { true } }
 
-        // Act
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: placed)
         let history = await Self.ownRows(in: open) { $0.redacted }
         let redactions = open.scene.transport.count(.put, redactPath)
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: #"{"next_batch":"placed"}"#)
         await open.close()
 
-        // Assert
         #expect(queued?.pending == .pending(PendingRedaction(transaction: unsend.transaction, progress: .queued, purpose: .unsend, reason: .none)))
         #expect(sending?.pending == .pending(PendingRedaction(transaction: unsend.transaction, progress: .sending, purpose: .unsend, reason: .none)))
         #expect(history.last == OwnRow(redacted: true, pending: .none))
@@ -362,7 +329,6 @@ struct SendQueueCompositionTests {
 
     /// Offline, a removal of alice's message reads `queued` as a removal with its reason; cancelling it clears the row.
     @Test func cancellingAPendingRemovalClearsIt() async throws {
-        // Arrange
         let events = ScriptedSystemEvents()
         events.goOffline()
         let open = try await Self.launch(systemEvents: events)
@@ -370,12 +336,10 @@ struct SendQueueCompositionTests {
         _ = try await open.session.surface.commands.submit(try Command(removal, lane: .serial(.room(Self.room)), origin: .ui))
         let queued = await Self.receivedRow(in: open) { $0 != .none }
 
-        // Act
         try await open.session.actions.discardOutgoing(removal.transaction, in: Self.room)
         let cancelled = await Self.receivedRow(in: open) { $0 == .none }
         await open.close()
 
-        // Assert
         #expect(queued == .pending(PendingRedaction(transaction: removal.transaction, progress: .queued, purpose: .removal, reason: .stated("spam"))))
         #expect(cancelled == PendingRedactionMark.none)
     }
@@ -383,7 +347,6 @@ struct SendQueueCompositionTests {
     /// A removal the server refuses (`403 M_FORBIDDEN`) clears the row's pending redaction, is kept as a refusal, and the
     /// message queued after it in the room is delivered.
     @Test func refusedRedactionClearsAndTheNextMessageIsDelivered() async throws {
-        // Arrange
         let open = try await Self.launch()
         let transport = open.scene.transport
         let redactPrefix = "/_matrix/client/v3/rooms/!room0:fabric.test/redact/\(Self.received.rawValue)/"
@@ -392,7 +355,6 @@ struct SendQueueCompositionTests {
         let removal = RedactCommand(room: Self.room, target: .event(Self.received), reason: .none, transaction: .generate())
         let after = Self.message("after the removal")
 
-        // Act
         _ = try await open.session.surface.commands.submit(try Command(removal, lane: .serial(.room(Self.room)), origin: .ui))
         _ = try await open.session.surface.sends.submit(after, origin: .ui)
         let delivered = await Self.item(after.transaction, in: open) { if case .sent = $0.phase { true } else { false } }
@@ -402,7 +364,6 @@ struct SendQueueCompositionTests {
         }.value
         await open.close()
 
-        // Assert
         #expect(delivered?.phase == .sent(try EventId("$after:fabric.test")))
         #expect(mark == PendingRedactionMark.none)
         #expect(refusals.map(\.failure) == [.rejected(try ErrorCode("M_FORBIDDEN"))])
@@ -416,7 +377,6 @@ struct SendQueueCompositionTests {
     /// commit marks account data at the room (DC 9.9) and the panel's next read, the first at or after that commit, no
     /// longer lists the thread. The network change, not a backoff, decides when that sync goes out.
     @Test func ignoringTheRootSenderOnceOnlineDropsTheThreadFromTheOpenList() async throws {
-        // Arrange
         let reply = SceneMessage(
             room: Self.room, id: "$reply:fabric.test", type: "m.room.message",
             content: #"{"msgtype":"m.text","body":"in the thread","m.relates_to":{"rel_type":"m.thread","event_id":"\#(Self.received.rawValue)"}}"#,
@@ -436,14 +396,12 @@ struct SendQueueCompositionTests {
         let commits = open.session.surface.feed.subscribeToEveryCommit()
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: ignoring)
 
-        // Act
         events.goOnline()
         let ignore = try #require(await Self.ignoreCommit(of: open, among: commits))
         await open.scene.settle { Self.shows(threads, readAtOrAfter: ignore) }
         let afterwards = threads.displayed.map(\.id)
         await open.close()
 
-        // Assert
         #expect(listed == [Self.received])
         #expect(afterwards == [])
     }

@@ -33,13 +33,11 @@ struct RestrictionReleaseLoopTests {
     /// transaction ID, and nothing stays parked.
     @Test func probesAtTheLeaseStartThenOncePerIntervalUntilAProbeGoesThrough() async throws {
         try await ReleaseRig.with { rig in
-            // Arrange
             let parked = try await rig.parkTwo()
             rig.startLoop()
             await rig.time.settle()
             let afterStart = await rig.server.attempts
 
-            // Act
             await rig.time.advance(by: Self.interval - .seconds(1))
             let sleepersShortOfTheInterval = rig.time.sleeperCount
             let attemptsShortOfTheInterval = await rig.server.attempts
@@ -52,7 +50,6 @@ struct RestrictionReleaseLoopTests {
             let afterLift = await rig.server.attempts
             let delivered = await rig.server.delivered
 
-            // Assert
             let older = parked.older.payload.txnId.rawValue
             let younger = parked.younger.payload.txnId.rawValue
             #expect(afterStart == [older, younger, older])
@@ -73,7 +70,6 @@ struct RestrictionReleaseLoopTests {
     /// the same probe deadline, half an interval ahead, rather than a full interval from the release.
     @Test func watchedLiftReleasesEveryParkAtOnceAndKeepsTheProbeDeadline() async throws {
         try await ReleaseRig.with { rig in
-            // Arrange
             let parked = try await rig.parkTwo()
             rig.startLoop()
             await rig.time.settle()
@@ -84,7 +80,6 @@ struct RestrictionReleaseLoopTests {
             rig.watch.refused(.suspended, reason: nil, kind: kind)
             let retry = rig.watch.begin()
 
-            // Act
             rig.watch.answered(kind, began: retry)
             await rig.time.settle()
             try await rig.waitUntilGone([parked.older, parked.younger])
@@ -93,7 +88,6 @@ struct RestrictionReleaseLoopTests {
             let deadlinesAfterRelease = rig.time.continuous.sleepers.map(\.deadline)
             let leadAfterRelease = rig.time.nextDeadline?.after
 
-            // Assert
             let older = parked.older.payload.txnId.rawValue
             let younger = parked.younger.payload.txnId.rawValue
             #expect(try await rig.header(of: parked.older) == .noRow)

@@ -9,7 +9,6 @@ struct ProfilePictureEditorGalleryTests {
     /// The existing photo, the editable overlay and the uploading picture have distinct states on the same surface.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func settingsPortraitAndCropShareTheirGeometry(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let native = try #require(NSAppearance(named: appearance.appearance))
         let dark = native.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         let picture = try #require(Self.picture())
@@ -33,11 +32,9 @@ struct ProfilePictureEditorGalleryTests {
             return view
         }
 
-        // Act
         let render = try #require(ComponentGallery.bitmap(size: tray.size, appearance: appearance) { _ in surface })
         try GalleryOutput.settings.save(render, as: "settings-photo-editor-\(appearance)")
 
-        // Assert
         #expect(render.pixelsWide == 720 && render.pixelsHigh == 684)
         #expect(editors.map(\.showsEditBand) == [false, true, false])
         #expect(editors.map(\.editCursor) == [.pointingHand, .pointingHand, .arrow])
@@ -50,7 +47,6 @@ struct ProfilePictureEditorGalleryTests {
     /// The same tab strip used by conversations fits Settings typography and only activates available tabs.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func settingsAccountTabsUseTheSharedStrip(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let native = try #require(NSAppearance(named: appearance.appearance))
         let dark = native.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         let ink: NSColor = dark ? .white : .black
@@ -94,7 +90,6 @@ struct ProfilePictureEditorGalleryTests {
         stripe.frame = CGRect(origin: CGPoint(x: 28, y: 8), size: stripe.intrinsicContentSize)
         backing.addSubview(stripe)
 
-        // Act
         let picture = try #require(ComponentGallery.bitmap(size: bounds.size, appearance: appearance) { _ in backing })
         try GalleryOutput.settings.save(picture, as: "settings-account-tabs-\(appearance)")
         let selection = stripe.buttons.map { $0.isAccessibilitySelected() }
@@ -104,7 +99,6 @@ struct ProfilePictureEditorGalleryTests {
         let heldSelection = stripe.buttons.map { $0.isAccessibilitySelected() }
         stripe.show(items, selected: "profile") { chosen = $0 }
 
-        // Assert
         #expect(selection == [false, true, false] && heldSelection == selection)
         #expect(stripe.buttons.map { $0.isAccessibilitySelected() } == [true, false, false])
         #expect(stripe.buttons.count == 3 && stripe.buttons[0].subviews.contains { $0 is ControlHoverView })
@@ -124,7 +118,6 @@ struct ProfilePictureEditorGalleryTests {
 
     /// Uploading a focused photo advances past disabled controls and leaves the new focus alone when it ends.
     @Test func uploadingPhotoPassesFocusToTheNextEnabledControl() throws {
-        // Arrange
         let bounds = CGRect(x: 0, y: 0, width: 340, height: 118)
         let window = NSWindow(contentRect: bounds, styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
@@ -156,7 +149,6 @@ struct ProfilePictureEditorGalleryTests {
         try #require(window.makeFirstResponder(photo))
         try #require(window.firstResponder === photo)
 
-        // Act
         photo.show(inFlight)
         let during = window.firstResponder
         let bitmap = try #require(ComponentGallery.bitmap(size: bounds.size, appearance: .light) { _ in surface })
@@ -164,7 +156,6 @@ struct ProfilePictureEditorGalleryTests {
         photo.show(ready)
         let after = window.firstResponder
 
-        // Assert
         #expect(during != nil && (during === next || during === next.currentEditor()))
         #expect(after === during)
         #expect(photo.acceptsFirstResponder)

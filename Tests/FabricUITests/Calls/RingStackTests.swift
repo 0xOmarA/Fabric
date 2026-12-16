@@ -12,20 +12,17 @@ struct RingStackTests {
     /// Mistake: the slide ending at the slot the card had when it first showed; a running slide left aimed at the old
     /// slot; a later placement treated as a slide.
     @Test func aCardPlacedAgainWhileItSlidesInEndsInItsNewSlot() {
-        // Arrange
         let slotZero = CGPoint(x: 200, y: 200)
         let slotOne = CGPoint(x: 200, y: 332)
         var placement = RingCardPlacement()
         let firstPlacementSlides = placement.place(at: slotZero)
         placement.startSlide(moving: true)
 
-        // Act
         let aimsTheSlide = placement.place(at: slotOne)
         let afterSlide = placement.endSlide(at: slotZero)
         let laterMoveSlides = placement.place(at: CGPoint(x: 200, y: 464))
         let settled = placement.endSlide(at: CGPoint(x: 200, y: 464))
 
-        // Assert
         #expect(!firstPlacementSlides)
         #expect(aimsTheSlide)
         #expect(afterSlide == slotOne)

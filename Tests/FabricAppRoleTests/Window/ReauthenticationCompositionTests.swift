@@ -27,11 +27,9 @@ struct ReauthenticationCompositionTests {
     /// open the authorisation page with that registration's `client_id`, resume the session, and leave the second
     /// registration's `client_id` in the stored credentials.
     @Test func secondSoftLogoutReauthenticationRegistersANewClient() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         Self.scriptAuthorisationServer(on: open.scene.transport, account: open.account, keys: try await Self.identityKeys(of: open))
 
-        // Act
         let first = try await Self.reauthenticate(open, registering: "client-1")
         let second = try await Self.reauthenticate(open, registering: "client-2")
         let registrations = open.scene.transport.count(.post, "/oauth/register")
@@ -43,7 +41,6 @@ struct ReauthenticationCompositionTests {
             stored.withLock { $0 = lookup }
         }
 
-        // Assert
         #expect(first == .resumed)
         #expect(second == .resumed)
         #expect(registrations == 2)
@@ -62,7 +59,6 @@ struct ReauthenticationCompositionTests {
     /// would be begun on no window, titled, closable and resizable. The sheet has no close button, so the page's Cancel,
     /// pressed while no attempt runs, ends it.
     @Test func signInAgainIsASignInPageInASheetOnTheMainWindow() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         Self.scriptAuthorisationServer(on: open.scene.transport, account: open.account, keys: try await Self.identityKeys(of: open))
         let registry = try #require(open.composition.process?.registry)
@@ -72,7 +68,6 @@ struct ReauthenticationCompositionTests {
         _ = try await registry.transition(open.account.key, from: row.sequence, to: .softLoggedOut(.serverRequested))
         let server = SetupServer(name: open.account.homeserver.url.host() ?? "")
 
-        // Act
         try #require(open.composition.bannerActions).perform(.reauthenticate)
         await open.commandsSettled()
         let form = try #require(open.window.form)
@@ -88,7 +83,6 @@ struct ReauthenticationCompositionTests {
         let ended = open.window.form == nil
         await open.close()
 
-        // Assert
         #expect(isReauthentication)
         #expect(shown.0)
         #expect(shown.1 == [.titled, .fullSizeContentView])

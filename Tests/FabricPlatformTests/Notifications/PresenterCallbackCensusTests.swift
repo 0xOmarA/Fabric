@@ -15,12 +15,10 @@ struct PresenterCallbackCensusTests {
     /// them, leave no request alive, neither before that pool drains nor after it, and every delivered request reads
     /// back as Fabric's entry.
     @Test func aThousandPresenterCallbacksLeaveNoObjectiveCObjectAlive() throws {
-        // Arrange
         let request = try NotificationFixture.request(category: .message, sound: .standard, interruption: .active, relevance: .other, marker: .plain)
         let census = WeakObjectCensus()
         let callbacks = 1_000
 
-        // Act
         var entries = 0
         let aliveBeforeThePoolDrains = autoreleasepool {
             for _ in 0..<callbacks {
@@ -32,7 +30,6 @@ struct PresenterCallbackCensusTests {
         }
         let aliveAfterThePoolDrained = census.alive
 
-        // Assert
         #expect(census.tracked == callbacks)
         #expect(entries == callbacks)
         #expect(aliveBeforeThePoolDrains == 0)

@@ -22,16 +22,13 @@ struct ResponseBoundsServerTests {
 
     /// A `/versions` answer of exactly 1 MiB decodes; the same answer one byte longer fails as too large, unread.
     @Test func answerAtItsBoundIsReadAndOneByteMoreIsDropped() async throws {
-        // Arrange
         let world = try BoundsWorld()
         world.server.enqueue(.response(Self.versionsAnswer(bytes: 1 << 20)), for: Self.versions)
         world.server.enqueue(.response(Self.versionsAnswer(bytes: (1 << 20) + 1)), for: Self.versions)
 
-        // Act
         let atTheBound = await world.read(GetVersions())
         let pastTheBound = await world.read(GetVersions())
 
-        // Assert
         #expect(atTheBound == nil)
         #expect(pastTheBound == .protocolViolation(.tooLarge(limit: 1 << 20)))
     }
@@ -39,16 +36,13 @@ struct ResponseBoundsServerTests {
     /// A read the server answers with 96 MiB (an answer that would go on) is cut at its 64 MiB bound: the app never
     /// holds more than the bound and one 64 KiB delivery of it, and the caller learns an unreadable answer.
     @Test func endlessAnswerIsCutAtItsBoundWithMemoryNearTheBound() async throws {
-        // Arrange
         let world = try BoundsWorld()
         let endless = ServerResponse(status: 200, body: .bytes([UInt8](repeating: 0x20, count: 96 << 20), contentType: "application/json"))
         world.server.enqueue(.response(endless), for: Self.capabilities)
 
-        // Act
         let failure = await world.read(GetCapabilities())
         let peak = world.census.heldBytes(CensusName("net.responseBody")).peak
 
-        // Assert
         #expect(failure == .protocolViolation(.tooLarge(limit: 64 << 20)))
         #expect(peak <= (64 << 20) + 2 * AnswerCollection.deliveryBytes)
         #expect(peak >= 64 << 20)
@@ -58,14 +52,12 @@ struct ResponseBoundsServerTests {
     /// total bound, 3,307 s after it started, as a lost read; a second before, it is still waiting. The clock then runs past the
     /// whole body's 4,000 seconds, so a read the bound did not end completes instead of hanging the test.
     @Test func answerTrickledAByteASecondEndsAtTheTotalBound() async throws {
-        // Arrange
         let world = try BoundsWorld()
         world.server.enqueue(.response(Self.versionsAnswer(bytes: 4_000)), for: Self.capabilities)
         world.server.pace(Self.capabilities, try BodyPacing(firstByte: .seconds(1), bytesPerSecond: 1))
         let read = Activity.untracked.root("bounds.read") { await world.read(GetCapabilities()) }
         _ = await world.server.awaitRequest(Self.capabilities)
 
-        // Act
         await world.time.advance(by: .seconds(3_306))
         let onTheWireBefore = world.coordinator.exchangesInFlight
         await world.time.advance(by: .seconds(1))
@@ -73,7 +65,6 @@ struct ResponseBoundsServerTests {
         await world.time.advance(by: .seconds(4_000))
         let failure = await read.value
 
-        // Assert
         #expect(onTheWireBefore == 1)
         #expect(onTheWireAfter == 0)
         #expect(failure == .connectivity(.lostAfterSend))

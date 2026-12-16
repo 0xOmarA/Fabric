@@ -27,7 +27,6 @@ struct RoomPreviewCapabilityTests {
     /// sends while the preview is open appears in it; Join then joins her at tuwunel and shows the conversation.
     @Test func directoryViewPreviewsAWorldReadableRoomThenJoinsIt() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let name = scenario.server.ownName("Atrium")
@@ -45,7 +44,6 @@ struct RoomPreviewCapabilityTests {
                Bob's message is stored, so tuwunel answers it at once. */
             _ = try await app.listener.addRule(ProxyMatch(method: .get, path: "^/_matrix/client/v3/events$"), .delay(Self.pollPause, at: .request))
 
-            // Act
             try await app.pressRow(ofRoomNamed: name, in: page)
             let preview = try await app.shownPreview(showing: "hello before you join")
             let before = try await scenario.server.membership(of: alice.userID, in: room, as: bob.account)
@@ -56,7 +54,6 @@ struct RoomPreviewCapabilityTests {
             await app.act { CapabilityApp.press(preview.actionButton) }
             try await app.settle("the joined room shown") { session.shownRoom == room }
 
-            // Assert
             let member = try await scenario.server.membership(of: alice.userID, in: room, as: bob.account)
             let history = try await bob.stateHistory(in: room).all("m.room.member", stateKey: alice.userID.rawValue)
             #expect(shown.prefix(3) == [name, "Open to all readers", FormsCopy.members(1)])
@@ -74,7 +71,6 @@ struct RoomPreviewCapabilityTests {
     /// the room's name and member count and "Join to see messages", and no message; Join joins her at tuwunel.
     @Test func linkToAnUnjoinedRoomOpensItsPreviewThenJoins() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let name = scenario.server.ownName("Porch")
@@ -89,7 +85,6 @@ struct RoomPreviewCapabilityTests {
                 return
             }
 
-            // Act
             await app.act { window.navigate(to: .link(session.surface.key, link)) }
             let preview = try await app.shownPreview(showing: L10nText.joinToSee)
             let before = try await scenario.server.membership(of: alice.userID, in: room, as: bob.account)
@@ -97,7 +92,6 @@ struct RoomPreviewCapabilityTests {
             await app.act { CapabilityApp.press(preview.actionButton) }
             try await app.settle("the joined room shown") { session.shownRoom == room }
 
-            // Assert
             let member = try await scenario.server.membership(of: alice.userID, in: room, as: bob.account)
             #expect(shown == [name, FormsCopy.members(1), L10nText.joinToSee])
             #expect(before?.string("membership") == nil)

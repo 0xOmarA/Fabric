@@ -16,17 +16,14 @@ struct JoinedRoomsReconciliationTests {
     /// Two stored joined rooms are missing from the skeleton and `/joined_rooms` still lists one of them: the listed
     /// room stays joined and only the other one is left.
     @Test func skeletonOmissionLeavesOnlyTheRoomsTheServerNoLongerLists() async throws {
-        // Arrange
         let local = try await Self.engineWithTwoJoinedRooms()
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "fresh")))
         local.server.answerJoinedRooms([Self.kept])
 
-        // Act
         try await local.apply(through: "fresh")
         let kept = try await local.read { snapshot throws(StoreFailure) in try Self.membership(of: Self.kept, snapshot) }
         let gone = try await local.read { snapshot throws(StoreFailure) in try Self.membership(of: Self.gone, snapshot) }
 
-        // Assert
         #expect(local.server.joinedRoomsRequests == 1)
         #expect(kept == .joined)
         #expect(gone == .left)
@@ -36,18 +33,15 @@ struct JoinedRoomsReconciliationTests {
     /// reconciliation's one commit queues a check of each room's own membership, which asks again until the server
     /// answers (L-3).
     @Test func failedJoinedRoomsReadQueuesACheckOfEachAbsentRoom() async throws {
-        // Arrange
         let probe = ContextProbe()
         let local = try await Self.engineWithTwoJoinedRooms(probes: [probe])
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "fresh")))
 
-        // Act
         try await local.apply(through: "fresh")
         let kept = try await local.read { snapshot throws(StoreFailure) in try Self.membership(of: Self.kept, snapshot) }
         let gone = try await local.read { snapshot throws(StoreFailure) in try Self.membership(of: Self.gone, snapshot) }
         let checks = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(LiveMembershipChecks.count, NoBindings()).first }
 
-        // Assert
         #expect(local.server.joinedRoomsRequests == 1)
         #expect(kept == .joined)
         #expect(gone == .joined)
@@ -59,7 +53,6 @@ struct JoinedRoomsReconciliationTests {
     /// `/joined_rooms` fails, the check of `gone` is refused once more (503), and asked again after the 2 s pause the
     /// server answers 404: `gone` is left, `kept` never was in question.
     @Test func aRoomLeftElsewhereIsLeftOnceTheCheckIsAnswered() async throws {
-        // Arrange
         let local = try await Self.engineWithTwoJoinedRooms()
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "fresh", joined: [Self.joinedRoom(Self.kept)])))
         local.server.failMemberStateReads(with: [.serverUnavailable(status: 503)])
@@ -69,7 +62,6 @@ struct JoinedRoomsReconciliationTests {
             writer: local.writer, readers: local.readers, feed: local.feed, kinds: local.kinds, conditions: AlwaysOnline(), time: local.time.timeSource,
             jitter: .none)
 
-        // Act
         _ = try await engine.runUntilQuiescent()
         let afterTheRefusal = try await local.read { snapshot throws(StoreFailure) in try Self.membership(of: Self.gone, snapshot) }
         await local.time.advance(by: .seconds(2))
@@ -78,7 +70,6 @@ struct JoinedRoomsReconciliationTests {
         let gone = try await local.read { snapshot throws(StoreFailure) in try Self.membership(of: Self.gone, snapshot) }
         let kept = try await local.read { snapshot throws(StoreFailure) in try Self.membership(of: Self.kept, snapshot) }
 
-        // Assert
         #expect(afterTheRefusal == .joined)
         #expect(gone == .left)
         #expect(kept == .joined)
@@ -88,17 +79,14 @@ struct JoinedRoomsReconciliationTests {
     /// A guest reads each absent room's own member state instead of `/joined_rooms`: a 503 for `gone` leaves it joined
     /// for now and queues the same check, which asks again until it is answered.
     @Test func aGuestsFailedMemberStateReadQueuesACheck() async throws {
-        // Arrange
         let local = try await Self.engineWithTwoJoinedRooms()
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "fresh", joined: [Self.joinedRoom(Self.kept)])))
         local.server.failMemberStateReads(with: [.serverUnavailable(status: 503)])
 
-        // Act
         try await local.start(local.parts(absentRooms: .ownMemberState)).stop(whenParkedFrom: "fresh")
         let gone = try await local.read { snapshot throws(StoreFailure) in try Self.membership(of: Self.gone, snapshot) }
         let checks = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(LiveMembershipChecks.count, NoBindings()).first }
 
-        // Assert
         #expect(local.server.joinedRoomsRequests == 0)
         #expect(local.server.memberStateRequests == 1)
         #expect(gone == .joined)
@@ -108,18 +96,15 @@ struct JoinedRoomsReconciliationTests {
     /// A skeleton that names every stored joined room leaves nothing to reconcile: no `/joined_rooms` request is sent
     /// before the stream goes on, and both rooms stay joined.
     @Test func skeletonNamingEveryStoredRoomSendsNoJoinedRoomsRequest() async throws {
-        // Arrange
         let local = try await Self.engineWithTwoJoinedRooms()
         local.server.answer(
             since: nil, with: .body(SyntheticSync.response(nextBatch: "fresh", joined: [Self.joinedRoom(Self.kept), Self.joinedRoom(Self.gone)])))
         local.server.answerJoinedRooms([])
 
-        // Act
         try await local.apply(through: "fresh")
         let kept = try await local.read { snapshot throws(StoreFailure) in try Self.membership(of: Self.kept, snapshot) }
         let gone = try await local.read { snapshot throws(StoreFailure) in try Self.membership(of: Self.gone, snapshot) }
 
-        // Assert
         #expect(local.server.joinedRoomsRequests == 0)
         #expect(kept == .joined)
         #expect(gone == .joined)

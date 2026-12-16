@@ -9,7 +9,6 @@ struct LabeledFormGroupGalleryTests {
     /// A guest can see Message keys alone, and a status plus link keeps both gaps below the Recovery title.
     @Test(arguments: ComponentGalleryAppearance.allCases, [320.0, 496.0, 559.0])
     func groupsKeepTheirMeasureWithOptionalActionsAndHeadings(appearance: ComponentGalleryAppearance, available: Double) throws {
-        // Arrange
         let native = try #require(NSAppearance(named: appearance.appearance))
         let title = Color.primary.frame(width: 88, height: 22)
         let status = Color.secondary.frame(width: 180, height: 22)
@@ -22,7 +21,6 @@ struct LabeledFormGroupGalleryTests {
         }
         let transfer = LabeledFormGroup { title } content: { action }
 
-        // Act
         let firstRead = Self.measure(FormGroupList {
             waiting
             transfer
@@ -33,7 +31,6 @@ struct LabeledFormGroupGalleryTests {
         }, width: available, appearance: native)
         let guest = Self.measure(FormGroupList { transfer }, width: available, appearance: native)
 
-        // Assert
         let width = min(available, 496)
         #expect(firstRead == CGSize(width: width, height: 132))
         #expect(full == CGSize(width: width, height: 158))

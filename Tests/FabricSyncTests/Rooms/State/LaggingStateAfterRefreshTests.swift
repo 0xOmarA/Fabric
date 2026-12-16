@@ -36,7 +36,6 @@ struct LaggingStateAfterRefreshTests {
     /// the recipients follow the new visibility, and Carol gets the key exactly when it is `shared`.
     @Test(arguments: changes)
     func aLaggingHistoryVisibilityHoldsTheRecipientsUntilARefreshFetchedAfterItLands(_ change: VisibilityChange) async throws {
-        // Arrange
         let harness = try await RoomStateHarness.make()
         let server = StateServer()
         let limits = try SnapshotChunkLimits(events: 3, bytes: 1_048_576, batch: 25)
@@ -56,7 +55,6 @@ struct LaggingStateAfterRefreshTests {
         let heldVisibility = try await harness.read { snapshot throws(StoreFailure) in try harness.facts.historyVisibility(of: RoomEvents.room, in: snapshot) }
         server.answer(Self.state(visibility: change.timeline, id: "$visibilityChanged"))
 
-        // Act
         let restarted = try await Self.next(kind.runStep(.applyState, earlySnapshot, harness), expecting: .capture)
         let afterTheEarlySnapshot = try await Self.recipients(harness)
         let refetching = try await Self.next(kind.runStep(.capture, restarted, harness), expecting: .fetchState)
@@ -70,7 +68,6 @@ struct LaggingStateAfterRefreshTests {
         let after = try await Self.recipients(harness)
         let afterVisibility = try await harness.read { snapshot throws(StoreFailure) in try harness.facts.historyVisibility(of: RoomEvents.room, in: snapshot) }
 
-        // Assert
         let invitedBefore = change.stored == "shared" ? [Self.carol] : []
         #expect(before == .known(invited: invitedBefore))
         #expect(lagging.refresh == .needed)
@@ -91,7 +88,6 @@ struct LaggingStateAfterRefreshTests {
     /// refresh, so the refresh itself goes back to `capture` instead of ending, and the room waits until its new snapshot,
     /// which shows the change, lands; that refresh then ends.
     @Test func aLaggingDeltaAfterTheRefreshsLastChunkSendsTheRefreshBackToCapture() async throws {
-        // Arrange
         let harness = try await RoomStateHarness.make()
         let server = StateServer()
         let kind = RefreshRoomStateKind(
@@ -109,7 +105,6 @@ struct LaggingStateAfterRefreshTests {
         let lagging = try await harness.apply(try RoomEvents.join(RoomEvents.after([]), timeline: [try changed.decoded]))
         server.answer(Self.state(visibility: "joined", id: "$visibilityChanged"))
 
-        // Act
         let restarted = try await Self.next(kind.runStep(.discardSpill, finished, harness), expecting: .capture)
         let held = try await Self.recipients(harness)
         let refetching = try await Self.next(kind.runStep(.capture, restarted, harness), expecting: .fetchState)
@@ -118,7 +113,6 @@ struct LaggingStateAfterRefreshTests {
         let ended = try await kind.runStep(.discardSpill, refinished, harness)
         let after = try await Self.recipients(harness)
 
-        // Assert
         #expect(refreshed == .known(invited: [Self.carol]))
         #expect(lagging.refresh == .needed)
         #expect(restarted.progress == .capturing)
@@ -135,7 +129,6 @@ struct LaggingStateAfterRefreshTests {
     /// refresh's snapshot, which lacks Dave, sets the state `full` but leaves the list partial, so the first send after
     /// the room turns encrypted reads the members rather than sharing the key without Dave.
     @Test func aRefreshFetchedBeforeALaggingJoinLeavesAnUnencryptedRoomsMemberListPartial() async throws {
-        // Arrange
         let harness = try await RoomStateHarness.make()
         let server = StateServer()
         let kind = RefreshRoomStateKind(
@@ -151,12 +144,10 @@ struct LaggingStateAfterRefreshTests {
         let dave = try RoomEvents.state("m.room.member", "@dave:example.org", #"{"membership":"join"}"#, id: "$dave", sender: "@dave:example.org")
         let lagging = try await harness.apply(try RoomEvents.join(RoomEvents.after([]), timeline: [dave]))
 
-        // Act
         let finished = try await Self.next(kind.runStep(.applyState, earlySnapshot, harness), expecting: .discardSpill)
         let commit = try await harness.commit()
         let presence = try await harness.meta(RoomEvents.room)
 
-        // Assert
         #expect(lagging.refresh == .notNeeded)
         #expect(finished.progress == .finished)
         guard case .known(let meta) = presence else {
@@ -170,7 +161,6 @@ struct LaggingStateAfterRefreshTests {
     /// A complete snapshot fetched outside the stream before the lagging delta (a bootstrap chunk) leaves the room
     /// waiting; one fetched after it ends the wait.
     @Test func aCompleteSnapshotFetchedBeforeALaggingDeltaLeavesTheRoomWaiting() async throws {
-        // Arrange
         let harness = try await RoomStateHarness.make()
         let shared = Self.state(visibility: "shared")
         try await harness.apply(try RoomEvents.join(RoomEvents.fullSnapshot(shared.map { try $0.decoded })))
@@ -180,13 +170,11 @@ struct LaggingStateAfterRefreshTests {
         let late = try await harness.commit()
         let joined = Self.state(visibility: "joined", id: "$visibilityChanged")
 
-        // Act
         try await harness.apply(try RoomEvents.join(RoomEvents.fullSnapshot(shared.map { try $0.decoded })), from: .fetchedSnapshot(issuedAt: early))
         let held = try await Self.recipients(harness)
         try await harness.apply(try RoomEvents.join(RoomEvents.fullSnapshot(joined.map { try $0.decoded })), from: .fetchedSnapshot(issuedAt: late))
         let after = try await Self.recipients(harness)
 
-        // Assert
         #expect(held == .unknown)
         #expect(after == .known(invited: []))
     }

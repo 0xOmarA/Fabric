@@ -21,7 +21,6 @@ struct OlderRowsKeepPlaceTests {
     /// 1,200 messages of one day, opened at the newest and scrolled to the top four times: each time the window grows by a
     /// page above, no row on screen moves, and the list never shows a set of rows twice.
     @Test func olderMessagesLoadingAboveMoveNoRowOnScreen() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Older", members: [ListsStore.alice])
         let messages = (0..<1_200).map {
@@ -36,7 +35,6 @@ struct OlderRowsKeepPlaceTests {
         var problems = await window.settle(model).problems
         var grown = 0
 
-        // Act
         for _ in 0..<4 {
             let rows = window.timeline.displayed.count
             let clip = window.timeline.scrollView.contentView
@@ -47,7 +45,6 @@ struct OlderRowsKeepPlaceTests {
             grown += window.timeline.displayed.count > rows ? 1 : 0
         }
 
-        // Assert
         #expect(problems.isEmpty, "\(problems)")
         #expect(grown == 3)
         window.close()
@@ -58,7 +55,6 @@ struct OlderRowsKeepPlaceTests {
     /// At each top edge, give layout the bounds it would see during rubber-banding. Programmatic scrolling clamps
     /// bounds to zero at the top, so the test supplies the negative offset at the layout call.
     @Test func momentumAtTheTopNeverJumpsToNewerHistory() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Older", members: [ListsStore.alice, ListsStore.bob])
         let join = 325
@@ -91,7 +87,6 @@ struct OlderRowsKeepPlaceTests {
         let ownJoin = TimelineRowID.item(.event(try EventId("$history\(join)")))
         var showedJoin = false
 
-        // Act
         for _ in 0..<4 {
             let start = max(clip.bounds.minY - 120, 0)
             for y in stride(from: start, through: -120, by: -120) {
@@ -115,7 +110,6 @@ struct OlderRowsKeepPlaceTests {
             previous = top
         }
 
-        // Assert
         #expect(prepends >= 3)
         #expect(showedJoin)
         #expect(previous < join)
@@ -139,7 +133,6 @@ struct OlderRowsKeepPlaceTests {
     /// settle: a settle alone returns at once while the commit has not yet asked for a frame, and the rows were read
     /// before they changed (the test's fault behind two failures on 2026-11-17).
     @Test func everyVisibleMessageDeletedAtOnceKeepsTheFirstRowsTopAndClosesUp() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Older", members: [ListsStore.alice])
         let long = String(repeating: "a long message that wraps over several lines of the list ", count: 4)
@@ -162,7 +155,6 @@ struct OlderRowsKeepPlaceTests {
 
         let drained = model.statistics.recordsDrained
 
-        // Act
         try await store.sync(
             deleted.enumerated().map { index, event in
                 ListsMessage(
@@ -173,7 +165,6 @@ struct OlderRowsKeepPlaceTests {
         _ = await window.settle(model)
         let after = window.visibleOffsets(onScreenOnly: false)
 
-        // Assert
         let held = try #require(order.first { (before[$0]?.offset ?? -1) >= 0 })
         let shown = order.drop { $0 != held }
         #expect(deleted.count > 2)

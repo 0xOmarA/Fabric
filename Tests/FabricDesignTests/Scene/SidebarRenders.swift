@@ -33,10 +33,8 @@ struct SidebarRenders {
     /// near-black chip of the plain row, which would show as a square on the pill. The row is found by the start of what VoiceOver reads for it (its
     /// press target's label), its name; its preview ("You joined": the group has no message yet) follows.
     @Test func selectedGroupConversationRendersInLightAndDark() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "sidebar")
 
-        // Act
         let run = try await DesignScene.run(seeding: Self.parts) { scene, corpus in
             let session = corpus.session
             let manifest = corpus.manifest
@@ -50,7 +48,6 @@ struct SidebarRenders {
             return outputs
         }
 
-        // Assert
         #expect(run.value.count == 2)
         for output in run.value {
             let sidecar = output.sidecar
@@ -84,10 +81,8 @@ struct SidebarRenders {
     /// render shows both long-named rooms in the list's visible rows, the narrowest renders draw the list pane at
     /// `listMinimum`, and no long-named row reaches past the pane's trailing edge.
     @Test func longNamesRenderAtTheDefaultAndTheNarrowestListWidth() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "sidebar")
 
-        // Act
         let run = try await DesignScene.run(seeding: Self.parts) { scene, corpus in
             let session = corpus.session
             let window = try #require(scene.composition.window)
@@ -130,7 +125,6 @@ struct SidebarRenders {
             return (outputs, widths)
         }
 
-        // Assert
         let (outputs, widths) = run.value
         #expect(outputs.count == 6)
         for output in outputs {
@@ -161,10 +155,8 @@ struct SidebarRenders {
     /// the DMs view with Unread off and on. The native Filter menu cannot be drawn, so its model is read instead: the
     /// account's tags listed and the chosen one checked, in Home and in the space.
     @Test func filtersAndScopesRenderSideBySide() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "sidebar")
 
-        // Act
         let run = try await DesignScene.run(seeding: Self.parts) { scene, corpus in
             let session = corpus.session
             let window = try #require(scene.composition.window)
@@ -213,7 +205,6 @@ struct SidebarRenders {
             return (outputs, shown, menus, emptyStates, normal)
         }
 
-        // Assert
         let (outputs, shown, menus, emptyStates, normal) = run.value
         #expect(outputs.count == 18)
         for output in outputs {

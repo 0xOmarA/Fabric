@@ -8,7 +8,6 @@ struct WindowRailGalleryTests {
     /// The content stays clipped while step and live gestures follow the same pitch.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func railColumnKeepsItsControlsAndScrollEdges(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let frame = CGSize(width: 72, height: 510)
         let field = WindowFieldSurface(frame: CGRect(origin: .zero, size: frame), opaque: true)
         let dark = appearance == .dark || appearance == .increasedDark
@@ -79,7 +78,6 @@ struct WindowRailGalleryTests {
         }
         for part in [account, tab, mentions, create, own] { part.plate.place(unread: false) }
 
-        // Act
         let top = try #require(ComponentGallery.bitmap(size: frame, appearance: appearance) { _ in field })
         try GalleryOutput.frames.save(top, as: "window-rail-top-\(appearance)")
         let background = top.colorAt(x: 4, y: 4)?.usingColorSpace(.sRGB)
@@ -98,7 +96,6 @@ struct WindowRailGalleryTests {
         scroll.reflectScrolledClipView(scroll.contentView)
         viewport.placeFades()
 
-        // Assert
         #expect((background?.alphaComponent ?? 0) > 0.95)
         #expect((background?.redComponent ?? 0) > (background?.greenComponent ?? 1))
         #expect(viewport.topFade.hitTest(.zero) == nil && viewport.bottomFade.hitTest(.zero) == nil)
@@ -123,11 +120,9 @@ struct WindowRailGalleryTests {
     /// An interrupted turn of the + starts back from the angle on screen (B-53): closing the menu halfway through its
     /// opening turn returns from the eased halfway angle, never from the open −45°, and rests at 0.
     @Test func anInterruptedCreateTurnStartsFromTheDisplayedAngle() throws {
-        // Arrange
         let create = Self.button(kind: .create, title: "", radius: 18)
         let open = -CGFloat.pi / 4
 
-        // Act
         create.plate.turn(menuOpen: true, duration: 0.15, now: 100)
         let halfway = create.plate.displayedAngle(at: 100.075)
         create.plate.turn(menuOpen: false, duration: 0.15, now: 100.075)
@@ -135,7 +130,6 @@ struct WindowRailGalleryTests {
         let from = try #require(back.fromValue as? CGFloat)
         let rest = create.plate.displayedAngle(at: 101)
 
-        // Assert
         #expect(halfway < open * 0.5 && halfway > open * 0.9)
         #expect(abs(from - halfway) < 0.0001)
         #expect(back.toValue as? CGFloat == 0 && abs(rest) < 0.0001 && create.plate.plusAngle == 0)

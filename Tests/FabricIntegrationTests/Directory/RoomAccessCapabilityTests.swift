@@ -63,19 +63,16 @@ struct RoomAccessCapabilityTests {
     /// with the space as the one `m.room_membership` condition of `allow`.
     @Test func roomSettingsSetRestrictedToASpaceAndReadItBack() async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
-            // Arrange
             let space = try await RoomAdminSteps.roomHeld(Self.space(named: "Team"), in: scenario)
             let room = try await RoomAdminSteps.roomHeld(["preset": "private_chat", "room_version": "10", "name": "Plans"], in: scenario)
             let before = try await RoomAdminSteps.newestEvent("m.room.join_rules", of: room, in: scenario)
 
-            // Act
             let outcome = await scenario.surface.forms.settings.apply(.joinRule(.restricted([space])), in: room)
             if outcome == .applied {
                 try await RoomAdminSteps.untilArrived("m.room.join_rules", of: room, after: before, in: scenario)
             }
             let rule = try await RoomAdminSteps.serverState("m.room.join_rules", of: room, readBy: scenario.user, in: scenario)
 
-            // Assert
             #expect(outcome == .applied)
             #expect(rule?["join_rule"] == "restricted")
             #expect(rule?["allow"].map(RoomAdminSteps.sorted) == Self.allowing(space))
@@ -86,15 +83,12 @@ struct RoomAccessCapabilityTests {
     /// state, in a version the server lists with the rule (its default here).
     @Test func createRoomRestrictedToASpaceWritesTheAllowRule() async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
-            // Arrange
             let space = try await RoomAdminSteps.roomHeld(Self.space(named: "Team"), in: scenario)
             _ = try await RoomAdminSteps.untilServerFacts(in: scenario, RoomAdminSteps.capabilitiesRead)
 
-            // Act
             let outcome = await scenario.surface.forms.creator.create(Self.plans(joining: .spaceMembers(space)))
             let rule = try await Self.createdState("m.room.join_rules", of: outcome, in: scenario)
 
-            // Assert
             #expect(Self.created(outcome) != nil)
             #expect(rule?["join_rule"] == "restricted")
             #expect(rule?["allow"].map(RoomAdminSteps.sorted) == Self.allowing(space))
@@ -105,16 +99,13 @@ struct RoomAccessCapabilityTests {
     /// cannot post (`events_default` 100 in its power levels, `spaces.md`).
     @Test func createSpaceReadsBackTheSpaceTypeAndAPostingLevelOfAHundred() async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
-            // Arrange
             let spec = CreateRoomSpec(
                 name: "Team", topic: nil, visibility: .privateRoom, encrypted: false, addressLocalPart: nil, invitees: [], isSpace: true)
 
-            // Act
             let outcome = await scenario.surface.forms.creator.create(spec)
             let create = try await Self.createdState("m.room.create", of: outcome, in: scenario)
             let levels = try await Self.createdState("m.room.power_levels", of: outcome, in: scenario)
 
-            // Assert
             #expect(Self.created(outcome) != nil)
             #expect(create?["type"] == "m.space")
             #expect(levels?["events_default"] == 100)
@@ -125,15 +116,12 @@ struct RoomAccessCapabilityTests {
     /// lists with `additional_creators`, whose `m.room.create` names Bob there.
     @Test func createRoomWithACoCreatorReadsBackAdditionalCreators() async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
-            // Arrange
             let bob = try await scenario.server.registerUser(prefix: "bob")
             _ = try await RoomAdminSteps.untilServerFacts(in: scenario, RoomAdminSteps.capabilitiesRead)
 
-            // Act
             let outcome = await scenario.surface.forms.creator.create(Self.plans(coCreators: [bob.userID]))
             let create = try await Self.createdState("m.room.create", of: outcome, in: scenario)
 
-            // Assert
             #expect(Self.created(outcome) != nil)
             #expect(create?["room_version"] == "12")
             #expect(create?["additional_creators"] == [.string(bob.userID.rawValue)])

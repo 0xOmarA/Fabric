@@ -17,17 +17,14 @@ import Testing
 struct CommandCatalogTests {
     /// The well-formed command and paged tools build, and their listed inputs carry the framework's arguments.
     @Test func commandAndPagedToolsBuildWithTheirFrameworkArguments() throws {
-        // Arrange
         let catalog = try AccessCatalog {
             ConverseProbe.self
             NumberPages.self
         }
 
-        // Act
         let command = try #require(catalog.tool(named: "probe_converse")?.descriptor)
         let paged = try #require(catalog.tool(named: "number_pages")?.descriptor)
 
-        // Assert
         #expect(command.frameworkFields.map(\.name.rawValue) == ["client_request_id", "wait_seconds", "confirmation"])
         #expect(paged.frameworkFields.map(\.name.rawValue) == ["cursor", "limit"])
         #expect(Self.properties(command.inputSchema).contains("client_request_id"))
@@ -40,10 +37,8 @@ struct CommandCatalogTests {
     /// command effect, one without an account field; a paged tool whose default passes its maximum, and one without an
     /// account field; an input field named like a framework argument.
     @Test func brokenCommandAndPagedDeclarationsAreRefused() {
-        // Arrange
         var failures: [CatalogFailure?] = []
 
-        // Act
         failures.append(Self.failure { () throws(CatalogFailure) in try AccessCatalog(entries: [.tool(ReadScopedCommand.self)]) })
         failures.append(Self.failure { () throws(CatalogFailure) in try AccessCatalog(entries: [.tool(QueryEffectCommand.self)]) })
         failures.append(Self.failure { () throws(CatalogFailure) in try AccessCatalog(entries: [.tool(AccountlessCommand.self)]) })
@@ -51,7 +46,6 @@ struct CommandCatalogTests {
         failures.append(Self.failure { () throws(CatalogFailure) in try AccessCatalog(entries: [.tool(AccountlessPages.self)]) })
         failures.append(Self.failure { () throws(CatalogFailure) in try AccessCatalog(entries: [.tool(CursorFieldPages.self)]) })
 
-        // Assert
         #expect(
             failures == [
                 .commandBelowReadAndSend("read_scoped_command"), .commandWithoutCommandEffect("query_effect_command"),
@@ -66,16 +60,13 @@ struct CommandCatalogTests {
     /// Every tool is listed whatever its form: the writing tools are command tools, so a listing of the operation tools
     /// alone holds none of them. The floors of `ProductionToolFloor` catch a tool of agent access 15 going missing.
     @Test func productionCatalogHoldsTheFrameworkOperationTools() throws {
-        // Arrange
         let catalog = try AccessCatalog.production()
 
-        // Act
         let descriptors = catalog.descriptors
         let tools = descriptors.map { "\($0.name.rawValue):\($0.baseScope.rawValue)" }
         let writing = descriptors.filter(\.isCommand)
         let reading = descriptors.filter(\.isReading)
 
-        // Assert
         #expect(tools.filter { $0.hasPrefix("cancel_operation:") || $0.hasPrefix("get_operation:") } == ["cancel_operation:readAndSend", "get_operation:read"])
         #expect(writing.filter { $0.baseScope != .readAndSend }.map(\.name.rawValue) == [])
         #expect(reading.filter { $0.baseScope != .read }.map(\.name.rawValue) == [])

@@ -16,19 +16,16 @@ struct IdentityDocumentsTests {
     /// `use` writes the URL text and `disable` an explicit `null`, each keeping the document's other members, and a
     /// document already holding the value needs no write.
     @Test func identityServerPatchWritesTheChoiceAndKeepsOtherMembers() throws {
-        // Arrange
         let server = try IdentityServerURL(validating: "https://id.example.org")
         let use = try KeyedDocumentEdit(.identityServer(.use(server)))
         let disable = try KeyedDocumentEdit(.identityServer(.disable))
         let other = JSONObject(members: [JSONObject.Member(key: "org.example.x", value: .bool(true))])
         let chosen = JSONObject(members: [JSONObject.Member(key: "base_url", value: "https://id.example.org")])
 
-        // Act
         let used = SharedDocumentMerge.merge(use, onto: .present(other), policy: .waitForUser)
         let disabled = SharedDocumentMerge.merge(disable, onto: .absent, policy: .waitForUser)
         let unchanged = SharedDocumentMerge.merge(use, onto: .present(chosen), policy: .waitForUser)
 
-        // Assert
         #expect(use.key == .globalAccountData(try EventType("m.identity_server")))
         #expect(
             used
@@ -44,7 +41,6 @@ struct IdentityDocumentsTests {
     /// Accepting appends each URL `accepted` lacks once, after the earlier ones, keeping other members; a list that
     /// already holds every URL needs no write; an `accepted` that is not a list waits for the user.
     @Test func acceptedTermsAppendOnceKeepingEarlierURLsAndOtherMembers() throws {
-        // Arrange
         let edit = try KeyedDocumentEdit(.acceptedTerms(.accept(["https://id.example/terms-en", "https://id.example/privacy-en"])))
         let earlier = JSONObject(members: [
             JSONObject.Member(key: "accepted", value: ["https://other.example/terms", "https://id.example/privacy-en"]),
@@ -55,13 +51,11 @@ struct IdentityDocumentsTests {
         ])
         let broken = JSONObject(members: [JSONObject.Member(key: "accepted", value: "not a list")])
 
-        // Act
         let appended = SharedDocumentMerge.merge(edit, onto: .present(earlier), policy: .waitForUser)
         let created = SharedDocumentMerge.merge(edit, onto: .absent, policy: .waitForUser)
         let applied = SharedDocumentMerge.merge(edit, onto: .present(complete), policy: .waitForUser)
         let waiting = SharedDocumentMerge.merge(edit, onto: .present(broken), policy: .waitForUser)
 
-        // Assert
         #expect(
             appended
                 == .write(
@@ -85,12 +79,10 @@ struct IdentityDocumentsTests {
     /// `null` disabled, an `https` URL that server, an `http` one misconfigured; the account's pending choice is laid
     /// over the synced one at once.
     @Test func identityServerSelectionFollowsAccountDataAndThePendingChoice() async throws {
-        // Arrange
         let unit = try await IdentityDocumentsUnit.make()
         let server = try IdentityServerURL(validating: "https://id.example.org")
         var seen: [IdentityServerSelection] = []
 
-        // Act
         seen.append(try await unit.selection())
         try await unit.startStreaming()
         seen.append(try await unit.selection())
@@ -105,24 +97,20 @@ struct IdentityDocumentsTests {
         try await unit.enqueue(.identityServer(.disable))
         seen.append(try await unit.selection())
 
-        // Assert
         #expect(seen == [.notYetKnown, .unanswered, .unanswered, .disabled, .server(server), .misconfigured, .disabled])
     }
 
     /// The accepted URLs are the synced list with the account's pending append laid over it; none without the event.
     @Test func acceptedTermsDocumentReadsTheListWithThePendingAppend() async throws {
-        // Arrange
         let unit = try await IdentityDocumentsUnit.make()
         try await unit.startStreaming()
         let before = try await unit.accepted()
         try await unit.setGlobal("m.accepted_terms", content: "{\"accepted\":[\"https://id.example/privacy-en\"]}")
 
-        // Act
         let synced = try await unit.accepted()
         try await unit.enqueue(.acceptedTerms(.accept(["https://id.example/terms-en"])))
         let overlaid = try await unit.accepted()
 
-        // Assert
         #expect(before.isEmpty)
         #expect(synced == ["https://id.example/privacy-en"])
         #expect(overlaid == ["https://id.example/privacy-en", "https://id.example/terms-en"])

@@ -39,7 +39,6 @@ struct InlineImageCompositionTests {
     /// account's repository: the homeserver is asked for the emote's thumbnail, and nothing is asked of the web image's
     /// host.
     @Test func receivedCustomEmoteAsksTheAccountsRepositoryForItsThumbnail() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let messages = [
             SceneMessage(room: room, id: "$emote:fabric.test", type: "m.room.message", content: Self.emoteContent, timestamp: 1_700_000_100_000),
@@ -47,7 +46,6 @@ struct InlineImageCompositionTests {
         ]
         let open = try await OpenWindow.launch(rooms: 1, extra: messages)
 
-        // Act
         try await open.showRoomWithRows(open.rooms[0])
         await open.scene.settle { Self.rowsShowingText(in: open) >= 2 }
         let asked = open.window.inlineImages.held
@@ -55,7 +53,6 @@ struct InlineImageCompositionTests {
         let urls = open.scene.transport.urls
         await open.close()
 
-        // Assert
         #expect(asked == 1)
         #expect(urls.contains { $0.contains(Self.catThumbnail) })
         #expect(!urls.contains { $0.contains(Self.webHost) })

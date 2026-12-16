@@ -28,7 +28,6 @@ struct SearchPageRenders {
     /// held answer of the loading state waits at a tracked gate (`ClockFreeLatch`), so the scene rests while it is held:
     /// an untracked wait there kept the scene busy for good, and the render never rested.
     @Test func resultsPageStates() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "search-page")
         let company = try SearchPageCompany.corpus()
         let corpus = try SearchPageCompany.standIn(company)
@@ -44,7 +43,6 @@ struct SearchPageRenders {
         let calendar = SearchPageCompany.calendar
         let march = try #require(calendar.date(from: DateComponents(year: 2024, month: 3, day: 12)))
 
-        // Act
         let run = try await DesignScene.run(seeding: [.designReview(.files)]) { scene, _ in
             let window = try #require(scene.composition.window)
             await scene.operate("page.use") {
@@ -80,7 +78,6 @@ struct SearchPageRenders {
             return (outputs, words)
         }
 
-        // Assert
         let (outputs, words) = run.value
         #expect(outputs.count == 10)
         #expect(words["page-empty"] == "Nothing turned up")
@@ -91,7 +88,6 @@ struct SearchPageRenders {
 
     /// Records the active facet editor and its choices through short, pending, empty and reordered results.
     @Test func compactFacetAndInvalidDateScreens() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "search-page")
         let calendar = SearchPageCompany.calendar
         let today = Date(timeIntervalSince1970: 1_700_000_000)
@@ -100,7 +96,6 @@ struct SearchPageRenders {
         let source = FacetRenderSource(inner: SearchStandInSource(corpus: corpus), delay: delay)
         let invalidDate = "on:2026-99-99"
 
-        // Act
         let run = try await DesignScene.run(seeding: [.designReview(.files)]) { scene, _ in
             defer { delay.open() }
             let window = try #require(scene.composition.window)
@@ -158,7 +153,6 @@ struct SearchPageRenders {
             return (outputs, scrolls, pending, afterOlder, empty, opened, committed, toolbar, previousTitle, restoredTitle)
         }
 
-        // Assert
         let (outputs, scrolls, pending, afterOlder, empty, opened, committed, toolbar, previousTitle, restoredTitle) = run.value
         #expect(outputs.count == 16)
         #expect(outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path) })

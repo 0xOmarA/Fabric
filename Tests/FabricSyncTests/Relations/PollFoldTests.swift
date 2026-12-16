@@ -14,7 +14,6 @@ struct PollFoldTests {
     /// response without a valid answer is spoiled, an end event from anyone but the poll's sender is
     /// ignored and responses after the sender's end do not count.
     @Test func pollTallyFollowsLatestValidResponseUntilTheCreatorEndsIt() async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         let room = RoomID.make("polls")
         let poll = EventID.make("poll")
@@ -54,10 +53,8 @@ struct PollFoldTests {
         try await fixture.store([.redaction("undo-change", of: "carol-change", sender: RelationsFixture.carol, timestamp: 170)], in: room)
         let fold = PollFold(ownUser: RelationsFixture.alice, plaintext: fixture.plaintexts)
 
-        // Act
         let read = try await fixture.read { snapshot throws(StoreFailure) in try fold.tally(of: poll, in: snapshot) }
 
-        // Assert
         #expect(
             read
                 == .tally(
@@ -72,14 +69,11 @@ struct PollFoldTests {
     /// this array to `max_selections`", then "If an entry is repeated after truncation, only one of those entries
     /// counts"), so `[a, a, b]` under a limit of two counts for `a` alone.
     @Test func selectionsAreCutToTheLimitBeforeRepeatsCountOnce() async throws {
-        // Arrange
         let poll = try await PollScenario.make(maxSelections: 2)
         try await poll.store([poll.response("alice-vote", RelationsFixture.alice, ["a", "a", "b"], at: 100)])
 
-        // Act
         let tally = try await poll.tally(own: RelationsFixture.alice)
 
-        // Assert
         #expect(
             tally.answers == [
                 PollAnswerVotes(answerID: "a", voters: 1, people: [RelationsFixture.alice]), PollAnswerVotes(answerID: "b", voters: 0),
@@ -92,7 +86,6 @@ struct PollFoldTests {
     /// answers is unknown, the sender's vote is spoiled"), and so is one naming the twenty-first answer, which a poll
     /// truncates; a spoiled latest response replaces the voter's earlier valid one ("even if that event is invalid").
     @Test func anUnknownAnswerSpoilsTheWholeResponseAndReplacesAnEarlierVote() async throws {
-        // Arrange
         let answers = (1...21).map { "x\($0)" }
         let poll = try await PollScenario.make(answers: answers, maxSelections: 2)
         try await poll.store([
@@ -102,10 +95,8 @@ struct PollFoldTests {
             poll.response("carol-vote", RelationsFixture.carol, ["x3", "x1"], at: 100),
         ])
 
-        // Act
         let tally = try await poll.tally(own: RelationsFixture.alice)
 
-        // Assert
         #expect(tally.answers.count == 20)
         #expect(
             tally.answers.filter { $0.voters > 0 } == [
@@ -120,7 +111,6 @@ struct PollFoldTests {
     /// Votes sent at or before the end's `origin_server_ts` count, a later one does not (MSC3381: "only votes sent on or
     /// before that timestamp are considered"): a response with the end's own timestamp counts whatever its event ID.
     @Test func aVoteAtTheEndsTimestampCountsAndALaterOneDoesNot() async throws {
-        // Arrange
         let poll = try await PollScenario.make()
         try await poll.store([
             poll.response("alice-vote", RelationsFixture.alice, ["a"], at: 100),
@@ -129,10 +119,8 @@ struct PollFoldTests {
             poll.response("alice-late", RelationsFixture.alice, ["c"], at: 141),
         ])
 
-        // Act
         let tally = try await poll.tally(own: RelationsFixture.alice)
 
-        // Assert
         #expect(tally.answers.map(\.voters) == [1, 1, 0])
         #expect(tally.state == .ended(by: EventID.make("bob-end")))
         #expect(tally.ownVote == .voted(["a"]))
@@ -142,7 +130,6 @@ struct PollFoldTests {
     /// (MSC3381): Carol at 50 with `redact` 50 ends Bob's poll, Alice at 0 does not, and while the room's power levels
     /// are unknown only Bob's own end would count.
     @Test func anEndCountsFromTheSenderOrFromAMemberWhoMayRedactOthers() async throws {
-        // Arrange
         let poll = try await PollScenario.make()
         try await poll.store([
             poll.end("alice-end", RelationsFixture.alice, at: 120),
@@ -152,11 +139,9 @@ struct PollFoldTests {
         ])
         let power = try PollScenario.power(#"{"users":{"@bob:fabric.test":100,"@carol:fabric.test":50},"redact":50}"#)
 
-        // Act
         let known = try await poll.tally(own: RelationsFixture.alice, power: power)
         let unknown = try await poll.tally(own: RelationsFixture.alice)
 
-        // Assert
         #expect(known.state == .ended(by: EventID.make("carol-end")))
         #expect(known.answers.map(\.voters) == [1, 0, 0])
         #expect(unknown.state == .open)
@@ -166,17 +151,14 @@ struct PollFoldTests {
     /// The account's newest queued response is its vote at once while the poll is open: the counts follow it and the vote
     /// reads as being sent; a failed one leaves the counts and the vote as the server has them and says what was tried.
     @Test func aQueuedVoteShowsAtOnceAndAFailedOneLeavesTheCountedVote() async throws {
-        // Arrange
         let poll = try await PollScenario.make()
         try await poll.store([poll.response("alice-vote", RelationsFixture.alice, ["a"], at: 100), poll.response("bob-vote", RelationsFixture.bob, ["a"], at: 100)])
         try await poll.fixture.queuePollVote("t1", ["b"], to: poll.start, in: poll.room)
 
-        // Act
         let queued = try await poll.tally(own: RelationsFixture.alice)
         try await poll.fixture.queuePollVote("t2", ["c"], to: poll.start, in: poll.room, failed: true)
         let failed = try await poll.tally(own: RelationsFixture.alice)
 
-        // Assert
         #expect(queued.answers.map(\.voters) == [1, 1, 0])
         #expect(queued.ownVote == .sending(["b"]))
         #expect(failed.answers.map(\.voters) == [2, 0, 0])
@@ -186,7 +168,6 @@ struct PollFoldTests {
     /// Each answer names its voters, the latest counted response first (ties by event ID), and the account's queued vote
     /// leads them at once, leaving the answer it no longer chooses.
     @Test func eachAnswerNamesItsVotersTheLatestFirstWithTheQueuedVoteAhead() async throws {
-        // Arrange
         let poll = try await PollScenario.make(maxSelections: 2)
         try await poll.store([
             poll.response("alice-vote", RelationsFixture.alice, ["a"], at: 100),
@@ -196,43 +177,35 @@ struct PollFoldTests {
             poll.response("dave-tie", PollScenario.dave, ["a", "b"], at: 120),
         ])
 
-        // Act
         let counted = try await poll.tally(own: RelationsFixture.alice)
         try await poll.fixture.queuePollVote("t1", ["b"], to: poll.start, in: poll.room)
         let queued = try await poll.tally(own: RelationsFixture.alice)
 
-        // Assert
         #expect(counted.answers.map(\.people) == [[PollScenario.dave, RelationsFixture.bob, RelationsFixture.carol, RelationsFixture.alice], [PollScenario.dave, RelationsFixture.bob], []])
         #expect(queued.answers.map(\.people) == [[PollScenario.dave, RelationsFixture.bob, RelationsFixture.carol], [RelationsFixture.alice, PollScenario.dave, RelationsFixture.bob], []])
     }
 
     /// A poll without `max_selections`, or with one below one, takes one answer per vote.
     @Test func anAbsentOrZeroLimitTakesOneAnswer() async throws {
-        // Arrange
         let poll = try await PollScenario.make(maxSelections: 0)
         try await poll.store([poll.response("alice-vote", RelationsFixture.alice, ["b", "a"], at: 100)])
 
-        // Act
         let tally = try await poll.tally(own: RelationsFixture.alice)
 
-        // Assert
         #expect(tally.answers.map(\.voters) == [0, 1, 0])
     }
 
     /// An event that is not a poll start reads as such instead of an empty tally.
     @Test func messageIsNotAPoll() async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         let room = RoomID.make("not-poll")
         try await fixture.store([.message("plain", "hello")], in: room)
         let fold = PollFold(ownUser: RelationsFixture.alice, plaintext: fixture.plaintexts)
 
-        // Act
         let read = try await fixture.read { snapshot throws(StoreFailure) in
             [try fold.tally(of: EventID.make("plain"), in: snapshot), try fold.tally(of: EventID.make("absent"), in: snapshot)]
         }
 
-        // Assert
         #expect(read == [.notAPoll, .notStored])
     }
 }

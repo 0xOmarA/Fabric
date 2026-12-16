@@ -18,15 +18,12 @@ struct StateLineTests {
 
     /// `deny` gains evil.example over the previous ACL: the line names it as no longer allowed, and nothing else changed.
     @Test func serverACLChangeIsDescribed() async throws {
-        // Arrange
         let event = Self.state(
             "$acl", type: "m.room.server_acl", content: #"{"allow":["*"],"deny":["spam.example","evil.example"],"allow_ip_literals":false}"#,
             previous: #"{"allow":["*"],"deny":["spam.example"],"allow_ip_literals":false}"#)
 
-        // Act
         let change = try await Self.change(of: event)
 
-        // Assert
         #expect(
             change
                 == .serverACL(ServerACLChange(baseline: .previousRules, notAllowed: [UserText("evil.example")], allowedAgain: [], ipLiterals: .unchanged)))
@@ -34,14 +31,11 @@ struct StateLineTests {
 
     /// An ACL without previous content is the summary form, listing the servers it keeps out and the IP-literal rule.
     @Test func firstServerACLIsASummaryLine() async throws {
-        // Arrange
         let event = Self.state(
             "$acl", type: "m.room.server_acl", content: #"{"allow":["*"],"deny":["evil.example"],"allow_ip_literals":false}"#, previous: nil)
 
-        // Act
         let change = try await Self.change(of: event)
 
-        // Assert
         #expect(
             change
                 == .serverACL(
@@ -50,14 +44,11 @@ struct StateLineTests {
 
     /// A server taken back off `deny` is allowed again.
     @Test func serverTakenOffDenyIsAllowedAgain() async throws {
-        // Arrange
         let event = Self.state(
             "$acl", type: "m.room.server_acl", content: #"{"allow":["*"],"deny":[]}"#, previous: #"{"allow":["*"],"deny":["evil.example"]}"#)
 
-        // Act
         let change = try await Self.change(of: event)
 
-        // Assert
         #expect(
             change
                 == .serverACL(ServerACLChange(baseline: .previousRules, notAllowed: [], allowedAgain: [UserText("evil.example")], ipLiterals: .unchanged)))
@@ -65,78 +56,60 @@ struct StateLineTests {
 
     /// A third-party invitation reads by the name the inviter gave it.
     @Test func thirdPartyInviteShowsItsDisplayName() async throws {
-        // Arrange
         let event = Self.state(
             "$tpi", type: "m.room.third_party_invite", key: "token1",
             content: Hoisted.literal1, previous: nil)
 
-        // Act
         let change = try await Self.change(of: event)
 
-        // Assert
         #expect(change == .thirdPartyInvite(UserText("s...@example.com")))
     }
 
     /// A revoked third-party invitation (its content emptied) is a line named from the previous content.
     @Test func revokedThirdPartyInviteIsALine() async throws {
-        // Arrange
         let event = Self.state(
             "$tpi", type: "m.room.third_party_invite", key: "token1", content: "{}",
             previous: Hoisted.literal2)
 
-        // Act
         let change = try await Self.change(of: event)
 
-        // Assert
         #expect(change == .thirdPartyInviteRevoked(UserText("s...@example.com")))
     }
 
     /// The tombstone is a visible line naming the replacement room.
     @Test func tombstoneIsAVisibleLineNamingTheReplacement() async throws {
-        // Arrange
         let event = Self.state(
             "$tomb", type: "m.room.tombstone", content: #"{"body":"This room has been replaced","replacement_room":"!new:example.org"}"#, previous: nil)
 
-        // Act
         let change = try await Self.change(of: event)
 
-        // Assert
         #expect(change == .tombstone(try RoomId("!new:example.org")))
     }
 
     /// An `m.room.policy` whose content is wiped turns the policy server off.
     @Test func wipedPolicyContentShowsRemoved() async throws {
-        // Arrange
         let event = Self.state("$policy", type: "m.room.policy", content: "{}", previous: nil)
 
-        // Act
         let change = try await Self.change(of: event)
 
-        // Assert
         #expect(change == .policyServer(nil))
     }
 
     /// An `m.room.policy` without its public keys turns the policy server off.
     @Test func policyWithoutPublicKeysShowsRemoved() async throws {
-        // Arrange
         let event = Self.state("$policy", type: "m.room.policy", content: #"{"via":"policy.example.org"}"#, previous: nil)
 
-        // Act
         let change = try await Self.change(of: event)
 
-        // Assert
         #expect(change == .policyServer(nil))
     }
 
     /// An `m.room.policy` without `via` turns the policy server off.
     @Test func policyWithoutViaShowsRemoved() async throws {
-        // Arrange
         let event = Self.state("$policy", type: "m.room.policy", content: #"{"public_keys":{"ed25519":"base64key"}}"#, previous: nil)
 
-        // Act
         let change = try await Self.change(of: event)
 
-        // Assert
         #expect(change == .policyServer(nil))
     }
 

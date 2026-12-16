@@ -44,10 +44,8 @@ struct ImagePackRenders {
     /// packs sheet dropped from the bottom of the title bar and toolbar (the top of the content layout rect), as AppKit
     /// drops a sheet, each in the window.
     @Test func packSurfacesRenderInTheAssembledWindow() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "image-packs")
 
-        // Act
         let run = try await DesignScene.run(seeding: [.designReview(.conversation), .row(.accountData)]) { scene, corpus in
             let window = try #require(scene.composition.window)
             let content = try #require(window.window?.contentView)
@@ -153,7 +151,6 @@ struct ImagePackRenders {
             return (outputs, menu, rows, sheetRows, placements)
         }
 
-        // Assert
         let (outputs, menu, rows, sheetRows, placements) = run.value
         #expect(outputs.count == 8)
         #expect(placements.count == 2)

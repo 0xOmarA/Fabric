@@ -9,7 +9,6 @@ import Testing
 struct ReactionPressTests {
     /// An aborted or repeated release must not send. Each complete click and a VoiceOver press send once.
     @Test func aReactingMouseMustBeReleasedInsideItsCapsule() throws {
-        // Arrange
         _ = NSApplication.shared
         let strip = ReactionPillsView()
         strip.onHoverCard = { _, _ in }
@@ -24,7 +23,6 @@ struct ReactionPressTests {
         let outside = try Self.event(.leftMouseUp, in: pill, point: CGPoint(x: 70, y: 12))
         let inside = try Self.event(.leftMouseUp, in: pill, point: CGPoint(x: 12, y: 12))
 
-        // Act
         pill.mouseDown(with: down)
         let atDown = toggles
         pill.mouseDragged(with: drag)
@@ -41,7 +39,6 @@ struct ReactionPressTests {
         let atClick = toggles
         let voiceOver = pill.accessibilityPerformPress()
 
-        // Assert
         #expect(atDown.isEmpty && atCancel.isEmpty && afterReturning.isEmpty)
         #expect(atClick == ["🎉"])
         #expect(voiceOver && toggles == ["🎉", "🎉"])

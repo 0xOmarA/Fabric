@@ -20,7 +20,6 @@ struct InvitationSenderCapabilityTests {
     /// Mallory's ID, and the bar reads Mallory's ID, the warning naming Sam Taylor and the first-contact line, as VoiceOver does.
     @Test func aSecondAccountUnderAContactsNameIsShownByItsID() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let me = try await scenario.server.registerUser(prefix: "me")
             let sam = try await scenario.server.registerUser(prefix: "sam")
             let mallory = try await scenario.server.registerUser(prefix: "mallory")
@@ -32,7 +31,6 @@ struct InvitationSenderCapabilityTests {
             let app = try await scenario.launchApp()
             _ = try await app.signIn(me)
 
-            // Act
             let bar = try await app.openInvite(room)
             try await app.settle("the warning on the invitation's bar") { bar.shown.invitation?.resembles != nil }
             let lines = bar.shown.line.components(separatedBy: "\n").map(Self.plain)
@@ -41,7 +39,6 @@ struct InvitationSenderCapabilityTests {
             let list = try app.session.list
             let row = list.row(of: room).flatMap { list.table.rowView(atRow: $0, makeIfNecessary: false) as? RoomListRowView }
 
-            // Assert
             let id = mallory.userID.rawValue
             #expect(lines == ["Sam Taylor (\(id)) invited you", "This is not the Sam Taylor you know. Their ID is \(id).", "You have no conversations with this person."])
             #expect(spoken == lines.joined(separator: "\n"))

@@ -22,7 +22,6 @@ struct UpgradedDeviceContinuityTests {
     /// limit, whose wait the coordinator holds) and finds the device intact; nothing is logged out.
     @Test(arguments: passingFailures)
     func aCheckThatFailsOnceGoesAgainAndFindsTheDevice(failure: NetworkFailure) async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(.queryKeys, .failure(failure))
         sender.script(.queryKeys, .value(try Self.keys()))
@@ -30,12 +29,10 @@ struct UpgradedDeviceContinuityTests {
         let flows = Self.flows(sender, pauses)
         let expected: [Duration] = if case .rateLimited = failure { [] } else { [.seconds(2)] }
 
-        // Act
         let (continuity, waited) = await Self.driving(pauses, through: expected.count) {
             await flows.upgradedDeviceContinues(try! Self.session(), device: try! DeviceId("GUESTDEVICE"), keys: Self.identityKeys)
         }
 
-        // Assert
         #expect(continuity == .intact)
         #expect(waited == expected)
         #expect(sender.requests(.queryKeys).count == 2)
@@ -45,19 +42,16 @@ struct UpgradedDeviceContinuityTests {
     /// The check keeps failing with 502: it is sent five times (pauses 2, 4, 8 and 16 s) and ends unchecked; the guest's
     /// device is not logged out.
     @Test func aCheckThatKeepsFailingEndsUncheckedAndLogsNothingOut() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(.queryKeys, .failure(.serverUnavailable(status: 502)), times: 8)
         sender.script(.logout, .value(JSONObject()))
         let pauses = ManualTimeSource()
         let flows = Self.flows(sender, pauses)
 
-        // Act
         let (continuity, waited) = await Self.driving(pauses, through: 4) {
             await flows.upgradedDeviceContinues(try! Self.session(), device: try! DeviceId("GUESTDEVICE"), keys: Self.identityKeys)
         }
 
-        // Assert
         #expect(continuity == .unchecked)
         #expect(waited == [.seconds(2), .seconds(4), .seconds(8), .seconds(16)])
         #expect(sender.requests(.queryKeys).count == 5)
@@ -66,19 +60,16 @@ struct UpgradedDeviceContinuityTests {
 
     /// A refused check (403) is final: it ends unchecked at once, and nothing is logged out.
     @Test func aRefusedCheckEndsUncheckedAndLogsNothingOut() async throws {
-        // Arrange
         let sender = ScriptedSender()
         sender.script(.queryKeys, .failure(.rejected(.forbidden, status: 403)))
         sender.script(.logout, .value(JSONObject()))
         let pauses = ManualTimeSource()
         let flows = Self.flows(sender, pauses)
 
-        // Act
         let (continuity, waited) = await Self.driving(pauses, through: 0) {
             await flows.upgradedDeviceContinues(try! Self.session(), device: try! DeviceId("GUESTDEVICE"), keys: Self.identityKeys)
         }
 
-        // Assert
         #expect(continuity == .unchecked)
         #expect(waited.isEmpty)
         #expect(sender.sessionEndings.isEmpty)

@@ -21,7 +21,6 @@ struct EncryptionStateAnswerTests {
     /// unencrypted and the message goes out once, in clear. Recorded, the content-only answer would leave the encryption
     /// unknown and the send would read again at once, for as long as the server answered that way.
     @Test func encryptionAnswerThatIsNotTheStateEventIsReadAgainOnlyAfterTheBackoff() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let room = try RoomId("!unseen:example.org")
         try await harness.write { txn throws(StoreFailure) in
@@ -33,7 +32,6 @@ struct EncryptionStateAnswerTests {
         harness.server.script(read, first: [.json(#"{"algorithm":"m.megolm.v1.aes-sha2"}"#)])
         let intent = try await harness.submit(send)
 
-        // Act
         let run = try await harness.launch(watching: [intent])
         let requestsBeforeTheBackoff = harness.server.requests.filter { $0.contains(room.rawValue) }
         let retryDeadline = harness.time.nextDeadline?.after
@@ -42,7 +40,6 @@ struct EncryptionStateAnswerTests {
         await run.stop()
         let encryption = try await harness.read { snapshot throws(StoreFailure) in try RoomFacts(account: SendHarness.me).encryption(of: room, in: snapshot) }
 
-        // Assert
         #expect(requestsBeforeTheBackoff == [read])
         #expect(retryDeadline == Self.firstBackoff)
         #expect(outcome == [.succeeded])

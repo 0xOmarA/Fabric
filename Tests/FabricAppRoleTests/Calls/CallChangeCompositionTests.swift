@@ -21,13 +21,11 @@ struct CallChangeCompositionTests {
     /// Share My Screen with a selection nobody registered (no picker result names it) is refused as no screen: the
     /// engine is asked to add nothing, no negotiation is sent, and the call stays connected.
     @Test func unregisteredSharingSelectionIsRefusedBeforeTheRegistryIsAsked() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let calls = open.session.calls
         let room = open.rooms[0]
         let connected = try await Self.connectCall(in: open)
 
-        // Act
         let outcome = await open.scene.settled { await calls.change(.startSharing(ScreenShareSelection(contentID: "never-picked")), in: room) }
         let added = open.scene.callMedia.engine.addedVideos
         let phase = await calls.registry.sessions().first { $0.call.room == room }?.phase
@@ -35,7 +33,6 @@ struct CallChangeCompositionTests {
         await calls.registry.hangUp(in: room)
         await open.close()
 
-        // Assert
         #expect(connected)
         #expect(outcome == .failed(.capture(.noDevice(.screen))))
         #expect(added.isEmpty)
@@ -46,14 +43,12 @@ struct CallChangeCompositionTests {
     /// Hold Call through the account's calls reaches the registry: the engine is told to hold the call's sending, and
     /// the change waits for Alice's answer to its negotiation, so hanging up first ends it as `callEnded`.
     @Test func holdThroughTheAccountsCallsReachesTheRegistry() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let calls = open.session.calls
         let room = open.rooms[0]
         let connected = try await Self.connectCall(in: open)
         let change = PendingChange()
 
-        // Act
         let running = open.scene.start("test.callChange") { change.outcome = await calls.change(.hold, in: room) }
         await open.scene.settle { !open.scene.callMedia.engine.holds.isEmpty || change.outcome != nil }
         let waitingForAnswer = change.outcome == nil
@@ -63,7 +58,6 @@ struct CallChangeCompositionTests {
         let holds = open.scene.callMedia.engine.holds
         await open.close()
 
-        // Assert
         #expect(connected)
         #expect(waitingForAnswer)
         #expect(holds == [.hold])
@@ -73,7 +67,6 @@ struct CallChangeCompositionTests {
     /// Turn On Camera with the account's `cameraSource` adds the camera the Calls pane chose to the voice call's own
     /// stream, and waits for Alice's answer to its negotiation.
     @Test func turnOnCameraAddsTheCameraTheCallsPaneChose() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let calls = open.session.calls
         let room = open.rooms[0]
@@ -81,7 +74,6 @@ struct CallChangeCompositionTests {
         calls.devices.select(.pinned(uniqueID: "camera-7"))
         let change = PendingChange()
 
-        // Act
         let running = open.scene.start("test.callChange") { change.outcome = await calls.change(.turnOnCamera(calls.cameraSource), in: room) }
         await open.scene.settle { !open.scene.callMedia.engine.addedVideos.isEmpty || change.outcome != nil }
         let waitingForAnswer = change.outcome == nil
@@ -91,7 +83,6 @@ struct CallChangeCompositionTests {
         let added = open.scene.callMedia.engine.addedVideos
         await open.close()
 
-        // Assert
         #expect(connected)
         #expect(waitingForAnswer)
         #expect(added == [AddedVideo(stream: LocalStream.userMediaID, source: .camera(.camera(.pinned(uniqueID: "camera-7"))))])

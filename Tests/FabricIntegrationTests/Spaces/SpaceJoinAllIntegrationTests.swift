@@ -23,7 +23,6 @@ import Testing
 struct SpaceJoinAllIntegrationTests {
     @Test func joinAllAsksBeforeTheServerSeesAJoinAndJoinsOnlyTheListedRooms() async throws {
         try await AppSurfaceScenario.with(user: "bob") { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let space = try await PublishedRooms.create(
                 ["name": "Engineering", "preset": "public_chat", "creation_content": ["type": "m.space"]], by: alice, in: scenario)
@@ -45,7 +44,6 @@ struct SpaceJoinAllIntegrationTests {
             await model.settled()
             let mark = try await scenario.proxy.logMark()
 
-            // Act
             model.joinAll()
             await model.settled()
             let activity = model.state.activity
@@ -72,7 +70,6 @@ struct SpaceJoinAllIntegrationTests {
             }
             let sent = try await PublishedRooms.membershipRequests(since: mark, in: scenario)
 
-            // Assert
             guard case .asking(let question) = activity else {
                 Issue.record("Join All did not ask: \(activity)")
                 return

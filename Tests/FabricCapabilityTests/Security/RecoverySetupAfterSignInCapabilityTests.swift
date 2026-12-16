@@ -25,7 +25,6 @@ struct RecoverySetupAfterSignInCapabilityTests {
     /// wait it ended `crossSigningKeysNotHeld` the moment it was pressed.
     @Test func setUpRecoveryPressedBeforeTheIdentityIsPublishedWaitsForItAndMakesTheKey() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             _ = try await app.listener.addRule(.exactPath(Self.keysUpload, method: .post), .hold(name: "keys", until: .release))
@@ -34,7 +33,6 @@ struct RecoverySetupAfterSignInCapabilityTests {
             try await Self.settleHeld(app, since: mark)
             let actions = try app.session.settings.securityActions
 
-            // Act
             await app.act { actions.begin(.setUpRecovery(.randomKey)) }
             try await app.server.timeline.settle()
             let whileHeld = actions.state
@@ -43,7 +41,6 @@ struct RecoverySetupAfterSignInCapabilityTests {
                 if case .finished = actions.state { true } else { false }
             }
 
-            // Assert
             #expect(whileHeld == .running(.setUpRecovery(.randomKey)))
             guard case .finished(_, .completed(.recoveryKeyCreated(.some))) = actions.state else {
                 Issue.record("Set Up Recovery ended \(actions.state)")
@@ -56,7 +53,6 @@ struct RecoverySetupAfterSignInCapabilityTests {
     /// says this Mac is still setting up the keys recovery protects, and has written nothing to secret storage.
     @Test func setUpRecoveryGivesUpAfterItsBoundWhenTheIdentityNeverArrivesAndWritesNothing() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             _ = try await app.listener.addRule(.exactPath(Self.keysUpload, method: .post), .hold(name: "keys", until: .release))
@@ -65,7 +61,6 @@ struct RecoverySetupAfterSignInCapabilityTests {
             try await Self.settleHeld(app, since: mark)
             let actions = try app.session.settings.securityActions
 
-            // Act
             await app.act { actions.begin(.setUpRecovery(.randomKey)) }
             let waited = try await app.advanceUntil(SecurityGateway.identityWait + .seconds(1), clock: WallVirtual(app: app)) {
                 if case .finished = actions.state { true } else { false }
@@ -76,7 +71,6 @@ struct RecoverySetupAfterSignInCapabilityTests {
             }
             _ = try await app.listener.release(name: "keys")
 
-            // Assert
             #expect(waited.map { $0 >= SecurityGateway.identityWait } == true, "virtual time waited: \(String(describing: waited))")
             #expect(actions.state == .finished(.setUpRecovery(.randomKey), .refused(.identityStillPublishing)), "\(actions.state)")
             #expect(secretWrites.isEmpty, "\(secretWrites.map(\.path))")

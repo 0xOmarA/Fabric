@@ -24,7 +24,6 @@ struct SuitePointerTests {
     }
 
     @Test func movingInsideOneTargetDoesNotVisitItsSiblingsOrReenterIt() {
-        // Arrange
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 260), styleMask: .titled, backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         defer {
@@ -38,12 +37,10 @@ struct SuitePointerTests {
             window.contentView?.addSubview(target)
         }
 
-        // Act
         for x in [100, 107, 119, 160] {
             _ = SuitePointer.hover(at: CGPoint(x: x, y: 50), in: window)
         }
 
-        // Assert
         #expect(first.events == ["enter", "move", "move", "move", "exit"])
         #expect(other.events.isEmpty)
     }

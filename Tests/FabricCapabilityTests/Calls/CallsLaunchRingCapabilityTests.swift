@@ -47,7 +47,6 @@ struct CallsLaunchRingCapabilityTests {
     /// which escalates after the agent's idle threshold).
     @Test func inviteStillValidAtLaunchRingsOnceAndIsAnswerable() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let quit = try await Self.agentRinging(in: scenario)
             _ = try await quit.app.listener.addRule(ProxyMatch(method: .get, path: "/voip/turnServer$"), .hold(name: Self.heldTurn, until: .release))
             let media = AnsweringCallMedia()
@@ -57,7 +56,6 @@ struct CallsLaunchRingCapabilityTests {
                 if case .answering = phase { true } else { false }
             }
 
-            // Act
             try await scenario.server.timeline.advance(by: TurnCredentialCache.setupPatience)
             _ = try await app.settleCall(in: quit.room, "Alice's answer sent") { phase in
                 if case .connecting = phase { true } else { false }
@@ -70,7 +68,6 @@ struct CallsLaunchRingCapabilityTests {
             }
             try await app.listener.release(name: Self.heldTurn)
 
-            // Assert
             #expect(answers.map(\.sender) == [quit.alice.userID])
             #expect(answers.map(\.content["call_id"]) == [Self.bobCall])
             #expect(media.engine.preparedServers == [[]], "the answer's media was prepared with TURN servers the listener never gave")
@@ -85,7 +82,6 @@ struct CallsLaunchRingCapabilityTests {
     /// it out on its own at about 130 s.
     @Test func launchRingEndsWithTheSystemRing() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let quit = try await Self.agentRinging(in: scenario)
             try await scenario.server.timeline.advance(by: .seconds(40))
             let app = try await Self.relaunchWithFreshSync(quit, in: scenario, media: AnsweringCallMedia())
@@ -93,7 +89,6 @@ struct CallsLaunchRingCapabilityTests {
             try await app.settle("Bob's call in the ring mirror") { calls.coordinator.ringPanel(for: quit.room) != nil }
             let ringing = try #require(calls.live[quit.room]?.call)
 
-            // Act
             try await scenario.server.timeline.advance(by: .seconds(52))
             try await scenario.server.timeline.advance(by: .seconds(20))
             try await app.settle("the missed call of the ended ring") {
@@ -101,7 +96,6 @@ struct CallsLaunchRingCapabilityTests {
             }
             let outcome = await calls.registry.outcome(of: ringing)
 
-            // Assert
             #expect(calls.coordinator.ringPanel(for: quit.room) == nil)
             #expect(calls.live[quit.room] == nil)
             #expect(outcome == .inviteExpired)
@@ -112,17 +106,14 @@ struct CallsLaunchRingCapabilityTests {
     /// it shows no ring mirror and holds no call at rest.
     @Test func inviteExpiredBeforeLaunchDoesNotRing() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let quit = try await Self.agentRinging(in: scenario)
             try await scenario.server.timeline.advance(by: .seconds(95))
             try await quit.alone.settle("the agent's missed call") { (try? quit.alone.posted().contains { $0.category == .missedCall }) == true }
 
-            // Act
             let app = try await scenario.relaunchApp(after: quit.app, leaving: quit.alone, calls: AnsweringCallMedia())
             try await app.settle("Alice's account shown again") { (try? app.session) != nil }
             try await app.settle("the relaunched app at rest") { true }
 
-            // Assert
             #expect(try app.calls.coordinator.ringPanel(for: quit.room) == nil)
             #expect(try app.call(in: quit.room) == nil)
             let rings = try Self.rings(on: quit.mac)
@@ -134,7 +125,6 @@ struct CallsLaunchRingCapabilityTests {
     /// launched afterwards shows no ring mirror and holds no call at rest.
     @Test func inviteAnsweredOnAnotherDeviceBeforeLaunchDoesNotRing() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let quit = try await Self.agentRinging(in: scenario)
             let answer: JSONValue = [
                 "call_id": .string(Self.bobCall), "party_id": "ALICEPHONE", "version": "1", "answer": ["type": "answer", "sdp": .string(Self.bobOffer)],
@@ -143,12 +133,10 @@ struct CallsLaunchRingCapabilityTests {
             let ring = try #require(try quit.alone.posted().first { $0.category == .ring })
             try await quit.alone.settle("the agent's ring withdrawn") { (try? quit.mac.notifications.state().removals.contains(ring.identifier)) == true }
 
-            // Act
             let app = try await scenario.relaunchApp(after: quit.app, leaving: quit.alone, calls: AnsweringCallMedia())
             try await app.settle("Alice's account shown again") { (try? app.session) != nil }
             try await app.settle("the relaunched app at rest") { true }
 
-            // Assert
             #expect(try app.calls.coordinator.ringPanel(for: quit.room) == nil)
             #expect(try app.call(in: quit.room) == nil)
             let rings = try Self.rings(on: quit.mac)
@@ -160,7 +148,6 @@ struct CallsLaunchRingCapabilityTests {
     /// in the app's ring mirror.
     @Test func appAndAgentTogetherRingOnce() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Bob and Alice", members: [alice])
@@ -168,13 +155,11 @@ struct CallsLaunchRingCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.settle("the app at rest") { true }
 
-            // Act
             _ = try await bob.sendCallInvite(Self.invite(to: alice), to: room)
             let calls = try app.calls
             try await app.settle("Bob's call in the ring mirror") { calls.coordinator.ringPanel(for: room) != nil }
             try await app.settle("the system's ring posted") { (try? Self.rings(on: app.mac).isEmpty) == false }
 
-            // Assert
             let rings = try Self.rings(on: app.mac)
             let everything = try app.mac.notifications.state().adds.map { "\($0.presenter) \($0.request.category) \($0.request.identifier.rawValue)" }
             #expect(rings.count == 1, "\(everything)")
@@ -185,7 +170,6 @@ struct CallsLaunchRingCapabilityTests {
     /// With the app alone (no agent), Bob's call rings once in the Mac's notification centre and shows in the ring mirror.
     @Test func appAloneRingsOnce() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Bob and Alice", members: [alice])
@@ -193,13 +177,11 @@ struct CallsLaunchRingCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.settle("the app at rest") { true }
 
-            // Act
             _ = try await bob.sendCallInvite(Self.invite(to: alice), to: room)
             let calls = try app.calls
             try await app.settle("Bob's call in the ring mirror") { calls.coordinator.ringPanel(for: room) != nil }
             try await app.settle("the system's ring posted") { (try? Self.rings(on: app.mac).isEmpty) == false }
 
-            // Assert
             let rings = try Self.rings(on: app.mac)
             let everything = try app.mac.notifications.state().adds.map { "\($0.presenter) \($0.request.category) \($0.request.identifier.rawValue)" }
             #expect(rings.count == 1, "\(everything)")

@@ -50,13 +50,11 @@ struct DraftConversationRouteTests {
     /// The route opens the draft and sends nothing; the first message creates the chat, invites Alice and is queued.
     @Test(arguments: Route.allCases)
     func choosingAPersonOpensADraftAndOnlyTheFirstMessageCreatesTheChat(_ route: Route) async throws {
-        // Arrange
         let open = try await Self.launch(messages: 1)
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
         let made = try RoomId("!made:fabric.test")
 
-        // Act
         try await Self.choose(AppScene.alice, by: route, in: open)
         _ = await open.scene.rest()
         await open.commandsSettled()
@@ -77,7 +75,6 @@ struct DraftConversationRouteTests {
         }
         await open.close()
 
-        // Assert
         #expect(chosen == [AppScene.alice])
         #expect(line == L10n.newMessageDraftLineOne())
         #expect(createdBefore == 0)
@@ -91,7 +88,6 @@ struct DraftConversationRouteTests {
 
     /// A slow creation can finish after the user has already gone back to another room.
     @Test func finishingAChatKeepsTheChosenRoomAndDeliversOnlyConfirmedWords() async throws {
-        // Arrange
         let open = try await Self.launch(messages: 1)
         let window = open.window
         let path = "/_matrix/client/v3/createRoom"
@@ -107,7 +103,6 @@ struct DraftConversationRouteTests {
             composer.textView.insertText(words, replacementRange: NSRange(location: NSNotFound, length: 0))
         }
 
-        // Act
         type("Hello Alice", into: first)
         first.send()
         await open.scene.settle { transport.count(.post, path) == 1 }
@@ -132,7 +127,6 @@ struct DraftConversationRouteTests {
         let stored = try await window.draftKeeper?.drafts(of: open.account.key).first { $0.key == key }
         let kinds = try await open.scene.intentKinds(of: open.account.key)
 
-        // Assert
         #expect(open.session.shownRoom == open.rooms[0])
         #expect(window.pane.composer === current)
         #expect(window.window?.firstResponder === focus)
@@ -148,13 +142,11 @@ struct DraftConversationRouteTests {
     /// Several people chosen in New Message: the draft names them, nothing is sent; the first message creates one group
     /// inviting both, not marked direct.
     @Test func severalPeopleOpenADraftAndOnlyTheFirstMessageCreatesTheGroup() async throws {
-        // Arrange
         let open = try await Self.launch(messages: 0)
         let window = open.window
         let carol = try UserId("@carol:fabric.test")
         let made = try RoomId("!group:fabric.test")
 
-        // Act
         window.showNewMessage(to: [AppScene.alice, carol], in: open.session)
         await open.scene.settle { window.newMessage?.pane.people == [AppScene.alice, carol] && window.pane.newConversationComposer != nil }
         await open.commandsSettled()
@@ -175,7 +167,6 @@ struct DraftConversationRouteTests {
         let creations = open.scene.transport.requests(.post, "/_matrix/client/v3/createRoom").compactMap(Self.root(of:))
         await open.close()
 
-        // Assert
         #expect(line == L10n.newMessageDraftLineGroup())
         #expect(shown == ListFormatter.localizedString(byJoining: names))
         #expect(sent == ["Hello both"])
@@ -246,7 +237,6 @@ struct DraftConversationRouteTests {
 
     /// The room underneath cannot rename the draft, and a changed recipient list covers its old editor until resolved.
     @Test func theEditorFollowsTheResolvedRecipientsWhileTheRoomRefreshes() async throws {
-        // Arrange
         let open = try await Self.launch(messages: 1)
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
@@ -260,7 +250,6 @@ struct DraftConversationRouteTests {
         open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
         let carol = try UserId("@carol:fabric.test")
 
-        // Act
         first.textView.insertText("Print proofs", replacementRange: NSRange(location: NSNotFound, length: 0))
         let selected = NSRange(location: 6, length: 6)
         first.textView.setSelectedRange(selected)
@@ -288,7 +277,6 @@ struct DraftConversationRouteTests {
         #expect(open.scene.transport.count(.post, "/_matrix/client/v3/createRoom") == 0)
         await open.close()
 
-        // Assert
         #expect(namesAfterRefresh == name)
         #expect(previousEditorHidden && !previousEditorFocused)
         #expect(namesAfterLookup == ListFormatter.localizedString(byJoining: [name, "Carol"]))
@@ -297,7 +285,6 @@ struct DraftConversationRouteTests {
 
     /// A shared room supplies a selectable match while the directory is still looking for other people.
     @Test func aLocalRecipientCanBeChosenBeforeTheDirectoryAnswers() async throws {
-        // Arrange
         let open = try await Self.launch(messages: 1)
         let path = "/_matrix/client/v3/user_directory/search"
         let transport = open.scene.transport
@@ -305,7 +292,6 @@ struct DraftConversationRouteTests {
         open.window.perform(.newMessage)
         let pane = try #require(open.window.newMessage?.pane)
 
-        // Act
         pane.field.text = "alice"
         pane.field.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: pane.field.input))
         await open.scene.settle { transport.count(.post, path) == 1 }
@@ -318,7 +304,6 @@ struct DraftConversationRouteTests {
         let after = pane.people
         await open.close()
 
-        // Assert
         #expect(current == AppScene.alice)
         #expect(chosen == [AppScene.alice])
         #expect(after == chosen)
@@ -328,7 +313,6 @@ struct DraftConversationRouteTests {
     /// the server holds; the person then types Dave's instead, whose lookup answers at once and shows Dave; then Carol's
     /// answer arrives. Dave stays suggested, and Return adds Dave's chip, never Carol's.
     @Test func anOlderPeopleSearchAnsweringLastChangesNothingAndReturnAddsThePersonShown() async throws {
-        // Arrange
         let open = try await Self.launch(messages: 0)
         let window = open.window
         let carol = try UserId("@carol:remote.test")
@@ -352,7 +336,6 @@ struct DraftConversationRouteTests {
         type(dave.rawValue)
         await open.scene.settle { suggested()?.name == "Dave Newer" }
 
-        // Act
         transport.answerOnce(.get, "/_matrix/client/v3/profile/\(carol.rawValue)", status: 200, body: #"{"displayname":"Carol Older"}"#)
         _ = await open.scene.rest()
         let shown = suggested()
@@ -361,7 +344,6 @@ struct DraftConversationRouteTests {
         let chosen = pane.people
         await open.close()
 
-        // Assert
         #expect(shown?.user == dave, "the suggestion shown is \(String(describing: shown))")
         #expect(chosen == [dave])
     }
@@ -371,7 +353,6 @@ struct DraftConversationRouteTests {
     /// keeps Carol's draft, and the first message, sent with Return, creates the conversation with Carol alone; without
     /// the order kept, the draft was Alice's and the message went to her.
     @Test func anOlderConversationLookupLandingLastIsDroppedAndTheSendGoesToThePersonShown() async throws {
-        // Arrange
         let open = try await Self.launch(messages: 0)
         let window = open.window
         let carol = try UserId("@carol:fabric.test")
@@ -387,7 +368,6 @@ struct DraftConversationRouteTests {
         await open.scene.settle { window.pane.newConversationComposer != nil }
         let lineBefore = window.pane.draftLine
 
-        // Act
         held.gate.release()
         await open.scene.settle { held.firstLanded }
         _ = await open.scene.rest()
@@ -401,7 +381,6 @@ struct DraftConversationRouteTests {
         let creations = open.scene.transport.requests(.post, "/_matrix/client/v3/createRoom").compactMap(Self.root(of:))
         await open.close()
 
-        // Assert
         #expect(people == [carol])
         #expect(lineAfter == lineBefore, "the draft line changed to \(String(describing: lineAfter))")
         #expect(creations.count == 1)

@@ -35,16 +35,13 @@ struct FirstSyncLargeAccountReportTests {
     /// The first sign-in to the large account, timed from the token to 60 listed rooms, to `initialized` and to rest.
     @Test
     func firstSyncLargeAccountReport() async throws {
-        // Arrange
         let large = try await LargeAccount.prepare(suite: "system")
 
-        // Act
         let run = try await OwnedServerProcessRig.with(variant: large.variant) { rig in
             try await FirstSyncLargeAccount.run(large.manifest, on: rig, firstPage: Self.firstPage)
         }
         FileHandle.standardOutput.write(Data("ES-B18 diagnostics: \(run.listedAtRest) rooms listed at rest of \(large.manifest.rooms.count) seeded\n".utf8))
 
-        // Assert
         let firstRooms = try #require(run.firstRooms, "the store never listed \(Self.firstPage) rooms")
         let initialized = try #require(run.initialized, "the store never became initialized")
         #expect(run.listedAtRest >= Self.firstPage)

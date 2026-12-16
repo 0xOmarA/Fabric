@@ -62,14 +62,12 @@ struct DraftKeepsWhatYouTypeTests {
     /// Two sends pressed while the chat is created go into it in order after the first message, and the line typed but
     /// not sent is in the chat's box afterwards with the cursor where it was.
     @Test func sendsDuringTheCreationArriveInOrderAndUnsentTextCarriesOver() async throws {
-        // Arrange
         let open = try await Self.launch()
         let window = open.window
         let made = try RoomId("!made:fabric.test")
         let draft = try await Self.draft(for: AppScene.alice, in: open)
         let recipient = try #require(window.newMessage?.pane.field.tokens.first?.name)
 
-        // Act
         Self.type("first", into: draft, send: true)
         await open.scene.settle { open.scene.transport.count(.post, Self.createRoom) == 1 }
         Self.type("second", into: draft, send: true)
@@ -89,7 +87,6 @@ struct DraftKeepsWhatYouTypeTests {
         let cursor = window.pane.composer?.textView.selectedRange()
         await open.close()
 
-        // Assert
         #expect(whileCreating == "still typing")
         #expect(shown == recipient)
         #expect(bodies == ["first", "second", "third"])
@@ -101,12 +98,10 @@ struct DraftKeepsWhatYouTypeTests {
     /// The server refuses the chat: the draft stays with the first message, the two pressed sends and the unsent line,
     /// in that order, and the reason; nothing was queued in any room and only the one creation was asked.
     @Test func refusedCreationLosesNothingAndSendsNothing() async throws {
-        // Arrange
         let open = try await Self.launch()
         let window = open.window
         let draft = try await Self.draft(for: AppScene.alice, in: open)
 
-        // Act
         Self.type("first", into: draft, send: true)
         await open.scene.settle { open.scene.transport.count(.post, Self.createRoom) == 1 }
         Self.type("second", into: draft, send: true)
@@ -119,7 +114,6 @@ struct DraftKeepsWhatYouTypeTests {
         let creations = open.scene.transport.count(.post, Self.createRoom)
         await open.close()
 
-        // Assert
         #expect(lines == ["first", "second", "third", "still typing"])
         #expect(window.newMessage != nil)
         #expect(!intents.contains("sync.sendRoomEvent"))

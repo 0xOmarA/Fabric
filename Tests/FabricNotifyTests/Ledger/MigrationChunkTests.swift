@@ -62,7 +62,6 @@ struct MigrationChunkTests {
     /// and resumed at every chunk boundary: both stores end with the same candidates, presented rows and counts,
     /// and the job ran to completion.
     @Test func notificationPathCorrectAtEveryMigrationChunk() async throws {
-        // Arrange
         var migrating = try await LedgerFixture.make()
         let reference = try await LedgerFixture.make()
         for fixture in [migrating, reference] {
@@ -74,7 +73,6 @@ struct MigrationChunkTests {
             try txn.startMigrationJob(ReorderedEventBytes.id, total: 15)
         }
 
-        // Act
         var chunks = 0
         for (index, batch) in Self.batches.enumerated().dropFirst() {
             let planning = try await migrating.read { snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }
@@ -100,7 +98,6 @@ struct MigrationChunkTests {
         let expected = try await Self.observe(reference)
         let rewritten = try await migrating.read { snapshot throws(StoreFailure) in try snapshot.query(TestRewrittenQuery.count, NoBindings()).first ?? 0 }
 
-        // Assert
         #expect(migrated == expected)
         #expect(chunks >= 4)
         #expect(rewritten == 15)

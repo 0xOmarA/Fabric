@@ -34,14 +34,12 @@ struct CallWindowTests {
     /// the camera, the screen share control and End sends those four requests in order, and more opens Hold Call, a
     /// separator, then the device menu with the system default checked.
     @Test func callWindowControlsAreLabelledAndActionable() async throws {
-        // Arrange
         let facts = CallFacts.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true))
         let cameras = [CameraDescription(uniqueID: "cam-1", name: "Studio Display Camera")]
         let window = makeWindow(facts, cameras: cameras)
         let controls: [CallControl] = [.microphone, .camera, .screenShare, .more, .hangUp]
         let buttons = controls.map { window.controller.button(for: $0) }
 
-        // Act
         let described = buttons.map(ControlReading.init(reading:))
         let pressed = [CallControl.microphone, .camera, .screenShare, .hangUp].compactMap { window.controller.button(for: $0) }.filter(\.isEnabled)
         pressed.forEach { $0.performClick(nil) }
@@ -49,7 +47,6 @@ struct CallWindowTests {
         _ = await window.menus.next()
         let requests = await window.actions.next(pressed.count)
 
-        // Assert
         #expect(
             described == [
                 ControlReading(identifier: "microphone", label: "Mute", role: .button, enabled: true, tooltip: "Mute"),
@@ -84,7 +81,6 @@ struct CallWindowTests {
     /// with "Starting screen sharing…"; stopping, it reads off at once and is disabled with "Stopping screen sharing…".
     /// Each press asks for exactly its one change.
     @Test func shareControlWaitsForTheShareItAskedFor() async throws {
-        // Arrange
         let idle = CallFacts.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true))
         let sharing = CallFacts.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, sharing: true, cameraTrack: true))
         let starting = makeWindow(idle)
@@ -93,7 +89,6 @@ struct CallWindowTests {
         let stop = try #require(stopping.controller.button(for: .screenShare))
         let stopBefore = stop.accessibilityLabel()
 
-        // Act
         start.performClick(nil)
         let whileStarting = ControlReading(reading: start)
         stop.performClick(nil)
@@ -101,7 +96,6 @@ struct CallWindowTests {
         let startRequests = await starting.actions.next(1)
         let stopRequests = await stopping.actions.next(1)
 
-        // Assert
         #expect(whileStarting == ControlReading(identifier: "screenShare", label: "Share My Screen", role: .button, enabled: false, tooltip: "Starting screen sharing\u{2026}"))
         #expect(stopBefore == "Stop Sharing")
         #expect(whileStopping == ControlReading(identifier: "screenShare", label: "Share My Screen", role: .button, enabled: false, tooltip: "Stopping screen sharing\u{2026}"))
@@ -111,18 +105,15 @@ struct CallWindowTests {
 
     /// A failure appears in the status of both call layouts with the title and controls visible.
     @Test func failureTextKeepsCallIdentityAndControlsVisible() async throws {
-        // Arrange
         let video = makeWindow(CallFacts.test(.connected(.good), media: .video, streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true)))
         let audio = makeWindow(CallFacts.test(.connected(.good), media: .voice, streams: CallMediaFacts(negotiated: Self.offered)))
         video.controller.loadViewIfNeeded()
         audio.controller.loadViewIfNeeded()
         video.controller.setControlsShown(false)
 
-        // Act
         video.controller.showFailure("Couldn't share your screen")
         audio.controller.showFailure("Couldn't share your screen")
 
-        // Assert
         #expect(video.controller.nameCapsuleText.hasPrefix("Call with") && video.controller.titleShown)
         #expect(video.controller.statusText == "Couldn't share your screen" && video.controller.controlsShown)
         #expect(audio.controller.statusText == "Couldn't share your screen")
@@ -133,7 +124,6 @@ struct CallWindowTests {
     /// A failure's words cross-fade into the status, including when the video controls were hidden: the caption's
     /// layer takes the quick fade the moment the failure shows. Fails if the words cut in outside any transition.
     @Test func aFailureCrossFadesIntoTheStatus() async throws {
-        // Arrange
         let video = makeWindow(CallFacts.test(.connected(.good), media: .video, streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true)))
         video.controller.loadViewIfNeeded()
         let overlays = ([video.controller.view] + TestViews.descendants(of: video.controller.view)).compactMap { $0 as? CallOverlayView }
@@ -145,11 +135,9 @@ struct CallWindowTests {
         video.controller.setControlsShown(false)
         let before = layers.compactMap { $0.added[CallOverlayView.captionFadeKey] }
 
-        // Act
         video.controller.showFailure("Couldn't share your screen")
         let after = layers.compactMap { $0.added[CallOverlayView.captionFadeKey] as? CATransition }
 
-        // Assert
         #expect(before.isEmpty)
         #expect(after.count == 1, "\(after.count) caption fades over \(overlays.count) overlays")
         #expect(after.allSatisfy { $0.type == .fade && $0.duration == MotionToken.quick.seconds })
@@ -158,23 +146,19 @@ struct CallWindowTests {
 
     /// A muted microphone reads "Unmute", and pressing it asks for the microphone to send again.
     @Test func mutedMicrophoneOffersUnmuteAndAsksForSending() async throws {
-        // Arrange
         let facts = CallFacts.test(.connected(.good), microphone: .muted)
         let window = makeWindow(facts)
 
-        // Act
         let label = window.controller.button(for: .microphone)?.accessibilityLabel()
         window.controller.button(for: .microphone)?.performClick(nil)
         let requests = await window.actions.next(1)
 
-        // Assert
         #expect(label == "Unmute")
         #expect(requests == [.setMute(.microphone, .unmuted, facts.room)])
     }
 
     /// The call panel forwards the new microphone chord to its visible control.
     @Test func reassignedMicrophoneChordUsesTheCallPanelsControl() async throws {
-        // Arrange
         let facts = CallFacts.test(.connected(.good), microphone: .muted)
         let fixture = makeWindow(facts)
         let bindings = ShortcutBindings()
@@ -187,14 +171,12 @@ struct CallWindowTests {
         let oldEvent = try Self.shortcutEvent(old, in: window)
         let newEvent = try Self.shortcutEvent(new, in: window)
 
-        // Act
         let assigned = bindings.set([new], for: command)
         let oldTaken = window.performKeyEquivalent(with: oldEvent)
         let newTaken = window.performKeyEquivalent(with: newEvent)
         let label = fixture.controller.button(for: .microphone)?.accessibilityLabel()
         let requests = newTaken && label == "Mute" ? await fixture.actions.next(1) : []
 
-        // Assert
         #expect(assigned == .available && !oldTaken && newTaken)
         #expect(label == "Mute")
         #expect(requests == [.setMute(.microphone, .unmuted, facts.room)])
@@ -206,7 +188,6 @@ struct CallWindowTests {
         SearchCallFileShortcuts.endCall.id, SearchCallFileShortcuts.toggleCall.id,
     ])
     func customCallControlUsesItsWindowAction(_ id: String) async throws {
-        // Arrange
         let facts = CallFacts.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true))
         let fixture = makeWindow(facts)
         let bindings = ShortcutBindings()
@@ -223,7 +204,6 @@ struct CallWindowTests {
         default: .hangUp(facts.room)
         }
 
-        // Act
         let assigned = bindings.set([changed], for: command)
         let stale = oldEvents.contains { window.performKeyEquivalent(with: $0) }
         let enabled = shortcuts.canPerform(id)
@@ -234,7 +214,6 @@ struct CallWindowTests {
         bindings.set(command.defaultKeys, for: command)
         let afterReset = window.performKeyEquivalent(with: newEvent)
 
-        // Assert
         #expect(assigned == .available, "\(id)")
         #expect(enabled, "\(id)")
         #expect(taken && !stale, "\(id)")
@@ -256,14 +235,12 @@ struct CallWindowTests {
     /// same. Without it, both presses asked to unmute and the microphone stayed on although the person pressed it last to
     /// mute.
     @Test func aQuickSecondPressReversesTheFirstBeforeTheSnapshotArrives() async throws {
-        // Arrange
         let facts = CallFacts.test(
             .connected(.good), microphone: .muted, streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true))
         let window = makeWindow(facts)
         let microphone = try #require(window.controller.button(for: .microphone))
         let camera = try #require(window.controller.button(for: .camera))
 
-        // Act
         microphone.performClick(nil)
         let afterFirst = microphone.accessibilityLabel()
         microphone.performClick(nil)
@@ -272,7 +249,6 @@ struct CallWindowTests {
         camera.performClick(nil)
         let requests = await window.actions.next(4)
 
-        // Assert
         #expect(afterFirst == "Mute")
         #expect(afterSecond == "Unmute")
         #expect(
@@ -285,11 +261,9 @@ struct CallWindowTests {
     /// New content changes the same buttons in place: a hold disables the microphone with its reason as help text,
     /// a resume enables it again, and the button object the user may have focused stays the same.
     @Test func holdDisablesTheMuteButtonWithItsReasonWithoutReplacingIt() throws {
-        // Arrange
         let window = makeWindow(.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true)))
         let before = window.controller.button(for: .microphone)
 
-        // Act
         window.controller.apply(
             CallWindowContent(.test(.connected(.good), streams: CallMediaFacts(hold: .local, negotiated: Self.offered, cameraTrack: true))))
         let held = window.controller.button(for: .microphone)
@@ -297,7 +271,6 @@ struct CallWindowTests {
         window.controller.apply(CallWindowContent(.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true))))
         let after = window.controller.button(for: .microphone)
 
-        // Assert
         #expect(heldReading.enabled == false)
         #expect(heldReading.help == "The call is on hold")
         #expect(heldReading.tooltip == "The call is on hold")
@@ -308,11 +281,9 @@ struct CallWindowTests {
     /// Choosing Hold Call in the more menu asks for the hold, and once the call is held here the same menu offers Resume
     /// Call, which asks to resume.
     @Test func holdItemOfTheMoreMenuHoldsAndResumes() async throws {
-        // Arrange
         let window = makeWindow(.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true)))
         let held = CallWindowContent(.test(.connected(.good), streams: CallMediaFacts(hold: .local, negotiated: Self.offered, cameraTrack: true)))
 
-        // Act
         window.controller.button(for: .more)?.performClick(nil)
         _ = await window.menus.next()
         let chose = window.menus.choose("Hold Call")
@@ -325,7 +296,6 @@ struct CallWindowTests {
         window.menus.close()
         let resuming = choseResume ? await window.actions.next(1) : []
 
-        // Assert
         #expect(chose && choseResume)
         #expect(holding == [.setHold(true, window.controller.content.facts.room)])
         #expect(resuming == [.setHold(false, window.controller.content.facts.room)])
@@ -334,7 +304,6 @@ struct CallWindowTests {
     /// A tone the call could not take is not dropped without a word: the window shows "Couldn't send the keypad tone",
     /// and the tones pressed after it are not sent, since without the missing digit they would enter a wrong number.
     @Test func aToneTheCallCouldNotTakeIsShownAndTheTonesAfterItAreNotSent() async throws {
-        // Arrange
         let facts = CallFacts.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, keypad: .available))
         let actions = RecordingActions()
         let poster = StreamingPoster()
@@ -347,7 +316,6 @@ struct CallWindowTests {
         controller.showKeypad()
         let keypad = try #require(controller.keypad)
 
-        // Act
         for tone in [DialTone.seven, .star, .zero] {
             keypad.key(for: tone)?.performClick(nil)
         }
@@ -357,7 +325,6 @@ struct CallWindowTests {
         keypad.key(for: .one)?.performClick(nil)
         let next = await actions.next(1)
 
-        // Assert
         #expect(sent == [.sendTone(.seven, room), .sendTone(.star, room)])
         #expect(failure == "Couldn't send the keypad tone")
         #expect(announced == "Couldn't send the keypad tone")
@@ -368,7 +335,6 @@ struct CallWindowTests {
     /// session as its media facts: the window says "Couldn't send the keypad tone" once, as for a tone the call could not
     /// take, a later report of the same count says nothing more, and a tone pressed after it is sent.
     @Test func tonesTheAudioDidNotCarryAreShown() async throws {
-        // Arrange
         let facts = CallFacts.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, keypad: .available))
         let refused = CallFacts.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, keypad: .available, toneRefusals: 1))
         let actions = RecordingActions()
@@ -384,7 +350,6 @@ struct CallWindowTests {
         let sent = await actions.next(1)
         let before = controller.failureText
 
-        // Act
         controller.apply(CallWindowContent(refused))
         let failure = controller.failureText
         let announcedOnce = poster.pending
@@ -394,7 +359,6 @@ struct CallWindowTests {
         keypad.key(for: .one)?.performClick(nil)
         let next = await actions.next(1)
 
-        // Assert
         #expect(sent == [.sendTone(.seven, room)])
         #expect(before == nil)
         #expect(failure == "Couldn't send the keypad tone")
@@ -407,11 +371,9 @@ struct CallWindowTests {
     /// While the call's audio carries telephone tones the more menu offers Show Keypad after Hold Call; the keypad's keys
     /// ask for their tones in the order pressed, and the keypad closes and leaves the menu when the peer holds the call.
     @Test func keypadOfTheMoreMenuSendsTonesUntilTheCallIsHeld() async throws {
-        // Arrange
         let window = makeWindow(.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, keypad: .available)))
         let room = window.controller.content.facts.room
 
-        // Act
         window.controller.button(for: .more)?.performClick(nil)
         _ = await window.menus.next()
         let offered = window.menus.shown.last?.map(\.title).prefix(2)
@@ -428,7 +390,6 @@ struct CallWindowTests {
         _ = await window.menus.next()
         let heldTitles = window.menus.shown.last?.map(\.title) ?? []
 
-        // Assert
         #expect(offered.map(Array.init) == ["Hold Call", "Show Keypad"])
         #expect(chose)
         #expect(sent == [.sendTone(.seven, room), .sendTone(.star, room), .sendTone(.zero, room)])
@@ -440,18 +401,15 @@ struct CallWindowTests {
     /// The keypad passes the accessibility audit (DESIGN.md 3.32): every key is reached, named and has a role, in the
     /// group named Keypad. It is audited in a window of its own, as the test never puts its popover on screen.
     @Test func keypadPassesTheAccessibilityAudit() {
-        // Arrange
         let keypad = CallKeypadController { _ in }
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 240, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.contentViewController = keypad
 
-        // Act
         window.layoutIfNeeded()
         let report = AccessibilityAudit.audit(window.contentView)
         let keys = report.elements.filter { $0.role == .button }.map(\.label)
 
-        // Assert
         #expect(report.findings.isEmpty, "\(report.findings)")
         #expect(keys.count == 12, "\(keys)")
         #expect(keys.allSatisfy { !$0.isEmpty }, "\(keys)")
@@ -462,16 +420,13 @@ struct CallWindowTests {
     /// reporting it (G5 on Synapse): the more menu asks the media as it opens, offers Show Keypad after Hold Call, and the
     /// keypad opens, although the last report said the audio carried no tones.
     @Test func moreOffersTheKeypadWhenTheMediaCarriesTonesSinceItsLastReport() async throws {
-        // Arrange
         let window = makeWindow(.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, keypad: .unavailable)))
         window.actions.keypadNow = .available
 
-        // Act
         window.controller.button(for: .more)?.performClick(nil)
         let offered = await window.menus.next().map(\.title)
         let chose = window.menus.choose("Show Keypad")
 
-        // Assert
         #expect(Array(offered.prefix(2)) == ["Hold Call", "Show Keypad"], "\(offered)")
         #expect(chose)
         #expect(window.controller.keypad != nil)
@@ -480,31 +435,25 @@ struct CallWindowTests {
     /// The other way round: the last report said the audio carried tones, the media says it no longer does; the more
     /// menu offers no keypad, and Show Keypad opens nothing.
     @Test func moreNeverOffersTheKeypadWhenTheMediaCannotCarryTones() async {
-        // Arrange
         let window = makeWindow(.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, keypad: .available)))
         window.actions.keypadNow = .unavailable
 
-        // Act
         window.controller.button(for: .more)?.performClick(nil)
         let offered = await window.menus.next().map(\.title)
         window.controller.showKeypad()
 
-        // Assert
         #expect(!offered.contains("Show Keypad"), "\(offered)")
         #expect(window.controller.keypad == nil)
     }
 
     /// A connected call whose audio carries no tones offers no keypad, and Show Keypad opens nothing.
     @Test func keypadIsNotOfferedWithoutTones() async {
-        // Arrange
         let window = makeWindow(.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered)))
 
-        // Act
         window.controller.button(for: .more)?.performClick(nil)
         _ = await window.menus.next()
         window.controller.showKeypad()
 
-        // Assert
         #expect(window.menus.shown.last?.contains { $0.title == "Show Keypad" } == false)
         #expect(window.controller.keypad == nil)
     }
@@ -515,10 +464,8 @@ struct CallWindowTests {
     /// microphone or camera, a sleep through the call and the other side's unconfirmed identity each have their own
     /// words, the last naming the other side.
     @Test func statusLineNamesTheStageAndHowACallEnded() throws {
-        // Arrange
         let window = makeWindow(.test(.calling, media: .voice))
 
-        // Act
         let calling = window.controller.statusText
         window.controller.apply(CallWindowContent(.test(.connected(.good), media: .voice), connectedFor: .seconds(724)))
         let connected = window.controller.statusText
@@ -537,7 +484,6 @@ struct CallWindowTests {
             endings.append(window.controller.statusText)
         }
 
-        // Assert
         #expect(calling == "Calling\u{2026}")
         #expect(connected == "12:04")
         #expect(held == "\u{2068}@alice:example.org\u{2069} put the call on hold")
@@ -555,23 +501,19 @@ struct CallWindowTests {
     /// Statistics are sampled only while the window is on screen: the engine is told when the window appears and
     /// when it goes away, and never about a call with no media session.
     @Test func qualitySamplingFollowsTheWindowsVisibility() throws {
-        // Arrange
         let window = makeWindow(.test(.connected(.good), session: 7))
         window.controller.loadViewIfNeeded()
 
-        // Act
         window.controller.viewDidAppear()
         window.controller.viewDidDisappear()
         let requests = window.surfaces.sampling
 
-        // Assert
         #expect(requests.last == SamplingRequest(visibility: .hidden, session: MediaSessionID(7)))
         #expect(requests.contains(SamplingRequest(visibility: .visible, session: MediaSessionID(7))))
     }
 
     /// Choosing a camera in the device menu pins it for the next call, and the menu then shows it checked.
     @Test func choosingACameraPinsItForTheNextCall() throws {
-        // Arrange
         let choice = CallDeviceChoice()
         let first = CameraDescription(uniqueID: "cam-4", name: "Desk Camera")
         let second = CameraDescription(uniqueID: "cam-9", name: "Desk Camera")
@@ -580,13 +522,11 @@ struct CallWindowTests {
         let first1 = L10n.callNumberedCamera(name: UserText("Desk Camera"), number: 1)
         let item = menu.makeMenu().items.first { $0.title == second2 }
 
-        // Act
         if let item, let action = item.action {
             _ = NSApplication.shared.sendAction(action, to: item.target, from: item)
         }
         let reopened = menu.makeMenu().items.map { MenuEntry(title: $0.title, isChecked: $0.state == .on, isEnabled: $0.isEnabled) }
 
-        // Assert
         #expect(choice.camera == .pinned(uniqueID: "cam-9"))
         #expect(reopened.first { $0.title == second2 }?.isChecked == true)
         #expect(reopened.first { $0.title == first1 }?.isChecked == false)
@@ -597,16 +537,13 @@ struct CallWindowTests {
     /// back to, and says the saved camera is disconnected, so the user sees which camera applies. Fails if no item is
     /// checked, a connected camera is, or the menu says nothing of the missing one.
     @Test func aPinnedCameraThatIsGoneChecksSystemDefault() throws {
-        // Arrange
         let choice = CallDeviceChoice()
         choice.select(.pinned(uniqueID: "cam-gone"))
         let desk = CameraDescription(uniqueID: "cam-4", name: "Desk Camera")
         let menu = CallDeviceMenu(listing: FixedCameras(list: [desk]), choice: choice)
 
-        // Act
         let entries = menu.makeMenu().items.map { MenuEntry(title: $0.title, isChecked: $0.state == .on, isEnabled: $0.isEnabled) }
 
-        // Assert
         #expect(entries.filter(\.isChecked).map(\.title) == ["System default camera"], "\(entries)")
         #expect(entries.contains { $0.title == L10n.callSavedCameraDisconnected() })
         #expect(choice.camera == .pinned(uniqueID: "cam-gone"), "the saved choice stays for when the camera returns")

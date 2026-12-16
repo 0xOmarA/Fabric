@@ -29,7 +29,6 @@ struct EncryptionTurnedOnHereTests {
     /// but the reaction, which is sent in clear in every room (DC 9.4's first named exception; the owner's report R19).
     @Test(arguments: TurnedOnKind.allCases.filter { $0 != .reaction }, ServerHolds.allCases)
     func aSendBetweenTurnOnAndItsEchoIsNeverInClear(_ kind: TurnedOnKind, _ server: ServerHolds) async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         try await harness.createOlmAccount()
         server.script(harness.server)
@@ -45,7 +44,6 @@ struct EncryptionTurnedOnHereTests {
             return try ExpectedEncryption.isExpected(nid, in: snapshot)
         }
 
-        // Act
         let run = try await harness.launch()
         var waited = Duration.zero
         while waited < Self.held {
@@ -59,7 +57,6 @@ struct EncryptionTurnedOnHereTests {
         try await run.settle()
         await run.stop()
 
-        // Assert
         #expect(expected, "the room is expected encrypted from the press")
         #expect(harness.server.stateWrites.map(\.eventType).first == "m.room.encryption")
         #expect(putsWhileHeld.allSatisfy { $0 == "m.room.encrypted" }, "sent in clear while the echo was held: \(putsWhileHeld)")
@@ -70,13 +67,11 @@ struct EncryptionTurnedOnHereTests {
 
     /// A change of another state type marks nothing: the room's later messages still go out as the room is.
     @Test func anotherStateChangeLeavesTheRoomAsItIs() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         let topic = SetStateCommand(
             room: SendHarness.room, eventType: try EventType("m.room.topic"), stateKey: StateKey(""),
             content: JSONObject(members: [JSONObject.Member(key: "topic", value: "plans")]))
 
-        // Act
         try await harness.submit(topic, lane: .serial(.room(SendHarness.room)))
         let expected = try await harness.read { snapshot throws(StoreFailure) -> Bool in
             guard case .interned(let nid) = try snapshot.lookup(SendHarness.room) else {
@@ -85,7 +80,6 @@ struct EncryptionTurnedOnHereTests {
             return try ExpectedEncryption.isExpected(nid, in: snapshot)
         }
 
-        // Assert
         #expect(!expected)
     }
 

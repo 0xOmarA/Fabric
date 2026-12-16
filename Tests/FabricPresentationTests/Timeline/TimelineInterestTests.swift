@@ -18,43 +18,34 @@ struct TimelineInterestTests {
 
     /// A device list or cross-signing change of one user (marked at that user's scope) concerns the timeline.
     @Test func trustChangeOfAnyUserTouchesTheTimeline() {
-        // Arrange
         let definition = TimelineDefinition(own: PresentationStore.own)
         let parameters = TimelineParameters(room: Self.room, thread: .main, anchor: .liveEnd, rows: .page, formatter: Self.formatter)
         let changes = DirtySet([.trust: [.user(PresentationStore.alice)]])
 
-        // Act
         let touched = definition.touches(changes, parameters: parameters)
 
-        // Assert
         #expect(touched)
     }
 
     /// A change of the account's push rules concerns the timeline, whose rows carry the push highlight.
     @Test func pushRuleChangeTouchesTheTimeline() {
-        // Arrange
         let definition = TimelineDefinition(own: PresentationStore.own)
         let parameters = TimelineParameters(room: Self.room, thread: .main, anchor: .liveEnd, rows: .page, formatter: Self.formatter)
         let changes = DirtySet([.pushRules: [.account]])
 
-        // Act
         let touched = definition.touches(changes, parameters: parameters)
 
-        // Assert
         #expect(touched)
     }
 
     /// Another room's timeline changes do not concern the window.
     @Test func otherRoomsTimelineDoesNotTouchTheTimeline() {
-        // Arrange
         let definition = TimelineDefinition(own: PresentationStore.own)
         let parameters = TimelineParameters(room: Self.room, thread: .main, anchor: .liveEnd, rows: .page, formatter: Self.formatter)
         let changes = DirtySet([.timeline: [.room(Self.elsewhere)]])
 
-        // Act
         let touched = definition.touches(changes, parameters: parameters)
 
-        // Assert
         #expect(!touched)
     }
 }

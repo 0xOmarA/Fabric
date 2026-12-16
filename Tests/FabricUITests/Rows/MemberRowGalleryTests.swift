@@ -33,7 +33,6 @@ struct MemberRowGalleryTests {
     /// Hover and keyboard focus fill the entire row. Inactive selection leaves both edges clear.
     @Test(arguments: DetailsState.allCases, DesignAppearance.allCases)
     func detailsKeepsItsPlateAndActionTogether(_ state: DetailsState, _ appearance: DesignAppearance) throws {
-        // Arrange
         let size = CGSize(width: 560, height: 220)
         let background = FabricColor.resolved(.cardBackground, in: appearance)
         let host = SurfaceHost(colour: background, size: size)
@@ -53,7 +52,6 @@ struct MemberRowGalleryTests {
         let row = try #require(view.table.rowView(atRow: index, makeIfNecessary: true) as? MemberRowView)
         let cell = try #require(view.table.view(atColumn: 0, row: index, makeIfNecessary: true) as? DetailsMemberCell)
 
-        // Act
         row.contrast = ContrastSetting(appearance)
         view.showHover(atRow: state.hovered ? index : nil)
         if state.selected {
@@ -66,7 +64,6 @@ struct MemberRowGalleryTests {
         let probeY = host.bounds.height - frame.maxY + 8
         let fill = state.showsAction ? FabricColor.resolved(.detailsRowHover, in: appearance).over(background) : background
 
-        // Assert
         #expect(frame.height == 60)
         for x in [frame.minX + 0.5, frame.midX, frame.maxX - 0.5] {
             let pixel = bitmap.colour(atPoint: CGPoint(x: x, y: probeY))
@@ -79,7 +76,6 @@ struct MemberRowGalleryTests {
     /// A stale name, moved caption, unexpected action, or empty rendered row fails after reuse.
     @Test(arguments: [180.0, 320.0], DesignAppearance.allCases)
     func summaryReusesItsReadOnlyLabels(_ width: Double, _ appearance: DesignAppearance) throws {
-        // Arrange
         let size = CGSize(width: width, height: MemberRowLayout.summaryHeight)
         let background = FabricColor.resolved(.cardBackground, in: appearance)
         let host = SurfaceHost(colour: background, size: size)
@@ -89,7 +85,6 @@ struct MemberRowGalleryTests {
         host.addSubview(row)
         row.show(.init(id: try UserId("@gull:example.org"), name: "Gull", detail: ""))
 
-        // Act
         row.prepareForReuse()
         row.show(.init(id: try UserId("@tern:example.org"), name: "Tern", detail: "Invited"))
         host.layoutSubtreeIfNeeded()
@@ -100,7 +95,6 @@ struct MemberRowGalleryTests {
         let firstInk = Self.hasInk(in: name.frame, bitmap: bitmap, background: background)
         let detailInk = Self.hasInk(in: detail.frame, bitmap: bitmap, background: background)
 
-        // Assert
         #expect(row.bounds.height == 32)
         #expect(labels.map(\.text) == ["Tern", "Invited"])
         #expect(name.frame == CGRect(x: 12, y: 7, width: width - 100, height: 18))

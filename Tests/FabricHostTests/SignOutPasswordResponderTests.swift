@@ -24,7 +24,6 @@ struct SignOutPasswordResponderTests {
     /// A server that refuses the password every time: the line submits it once, as an `m.login.password` stage in the
     /// challenge's session, and cancels the challenge the refusal brings, so one request carries the password.
     @Test func serverThatRefusesThePasswordEveryTimeGetsItOnce() async throws {
-        // Arrange
         let responder = SignOutPasswordResponder(password: Passphrase("wrong horse"))
         let context = UIAContext(homeserver: try HomeserverURL(validating: "https://example.org"), user: .user(Self.user))
         let refusal = try Self.challenge(Self.refusal)
@@ -32,7 +31,6 @@ struct SignOutPasswordResponderTests {
         var submitted: [InteractiveAuthAttempt] = []
         var end: InteractiveAuthPromptOutcome?
 
-        // Act
         for _ in 0..<Self.roundLimit where end == nil {
             let prompt = InteractiveAuthPrompt(challenge: challenge, context: context)
             let outcome = prompt.reply(to: await responder.respond(to: prompt.request))
@@ -44,7 +42,6 @@ struct SignOutPasswordResponderTests {
             }
         }
 
-        // Assert
         let password = UIAAuthData(
             session: try UIASessionID("signout"), stage: .password(identifier: .user(Self.user), password: Passphrase("wrong horse")))
         #expect(submitted == [InteractiveAuthAttempt(auth: password, completedBefore: [])])
@@ -54,16 +51,13 @@ struct SignOutPasswordResponderTests {
     /// The first password stage, which no attempt preceded, gets the line's password; a stage that is not a password
     /// is cancelled rather than answered with it.
     @Test func firstPasswordStageGetsThePasswordAndOtherStagesAreCancelled() async throws {
-        // Arrange
         let responder = SignOutPasswordResponder(password: Passphrase("correct horse"))
         let session = try UIASessionID("signout")
         let password = UIAStageRequest(session: session, step: .collectPassword(.user(Self.user)), previousAttempt: .none)
         let token = UIAStageRequest(session: session, step: .collectRegistrationToken, previousAttempt: .none)
 
-        // Act
         let answers = [await responder.respond(to: password), await responder.respond(to: token)]
 
-        // Assert
         #expect(answers == [.password(Passphrase("correct horse")), .cancel])
     }
 

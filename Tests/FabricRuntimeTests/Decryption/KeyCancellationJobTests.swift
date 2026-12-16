@@ -16,13 +16,11 @@ struct KeyCancellationJobTests {
     /// transaction; the job starts five cancellations, waits while they are live, starts five more as they go out, and
     /// so on: twelve chunks of five, every request cancelled once, and the pass ends.
     @Test func sixtyKeysArrivingAtOnceAreCancelledFiveAtATime() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make()
         let sessions = try await Self.sentRequests(60, in: unit)
         let sendsBefore = try await unit.unit.intents(of: SendToDeviceKind.id)
         let requests = KeyRequests(device: unit.unit.own, creator: unit.creator, policy: .ownDevices)
 
-        // Act
         try await unit.write { txn throws(StoreFailure) in
             for session in sessions {
                 try requests.fulfil(session, in: &txn)
@@ -52,7 +50,6 @@ struct KeyCancellationJobTests {
         }
         let states = try await unit.read { snapshot throws(StoreFailure) in try KeyRequestStore.all(in: snapshot).map(\.state) }
 
-        // Assert
         #expect(sendsAtOnce == 0, "nothing goes out in the transaction the keys arrive in")
         #expect(cancellationsAtOnce == 0)
         #expect(started == Array(repeating: 5, count: 12) + [0])
@@ -65,7 +62,6 @@ struct KeyCancellationJobTests {
     /// asks for no chunk, since none is owed (every commit wakes the drain, so an empty chunk would wake it again at
     /// once, for as long as their pace); once they went out it asks for an empty one, whose commit ends the pass.
     @Test func whileTheLastCancellationsWaitTheirPaceTheJobAsksForNothing() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make()
         let sessions = try await Self.sentRequests(3, in: unit)
         let requests = KeyRequests(device: unit.unit.own, creator: unit.creator, policy: .ownDevices)
@@ -82,7 +78,6 @@ struct KeyCancellationJobTests {
         }
         _ = try await unit.write { txn throws(StoreFailure) in try job.commit(budget, in: &txn) }
 
-        // Act
         let whileLive = try await unit.read { snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }
         try await Self.sendLiveCancellations(sessions, in: unit)
         let afterwards = try await unit.read { snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }
@@ -93,7 +88,6 @@ struct KeyCancellationJobTests {
             !(try JobMarks.next(job: KeyCancellationJob.name, limit: 1, in: snapshot)).isEmpty
         }
 
-        // Assert
         #expect(budget == 5)
         if case .chunk(let asked) = whileLive {
             Issue.record("three live and none owed, yet the job asked for a chunk of \(asked)")
@@ -109,7 +103,6 @@ struct KeyCancellationJobTests {
     /// A cancellation waits its pace before it sends; when its session is asked again meanwhile (a later undecryptable
     /// event), its wait is over and it sends nothing, and the new request is left as it is.
     @Test func aCancellationWaitsItsPaceAndStandsDownWhenTheSessionIsAskedAgain() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make()
         let sessions = try await Self.sentRequests(1, in: unit)
         let session = try #require(sessions.first)
@@ -121,7 +114,6 @@ struct KeyCancellationJobTests {
         let room = unit.room
         let payload = RequestKeyPayload(session: session, room: room, requestID: owed.requestID, stage: .planned)
 
-        // Act
         let frozen = try await unit.write { txn throws(StoreFailure) in try kind.runLocal(.freeze, payload, in: &txn) }
         guard case .awaitObservation(.send, let waiting) = frozen else {
             Issue.record("the cancellation did not wait to send: \(frozen)")
@@ -135,7 +127,6 @@ struct KeyCancellationJobTests {
         let recorded = try await unit.write { txn throws(StoreFailure) in try kind.record(.send, ToDeviceDelivery(), waiting, in: &txn) }
         let state = try await unit.read { snapshot throws(StoreFailure) in try KeyRequestStore.request(for: session, in: snapshot) }
 
-        // Assert
         if case .remote(_, .observation(let deadline)) = kind.placement(of: .send) {
             #expect(deadline == KeyCancellationLimits.standard.pace)
         } else {

@@ -13,15 +13,12 @@ struct ListAccountsToolTests {
     /// encrypted conversations included, offering every read tool.
     @Test func listAccountsShowsTheGrantedAccount() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let client = try await kit.client(.read)
 
-            // Act
             let answer = try await client.callTool("list_accounts", arguments: [:])
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try answer.decode(Bool.self, at: "is_error") == false)
             let accounts = try answer.member("structured").member("accounts").elements()
             #expect(accounts.count == 1)

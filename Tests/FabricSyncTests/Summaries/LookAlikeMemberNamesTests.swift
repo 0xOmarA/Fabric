@@ -28,18 +28,15 @@ struct LookAlikeMemberNamesTests {
     /// name and Alice nothing; the audit finds the stored names equal to the recomputed ones.
     @Test(arguments: impostors.indices)
     func lookAlikeNamesAreToldApartBesideTheName(_ index: Int) async throws {
-        // Arrange
         let row = Self.impostors[index]
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make("lookalike\(index)")
         let members = [TestMember("@alice:example.org", "join", name: "Alice"), TestMember("@mallory:evil.example", "join", name: row.name)]
 
-        // Act
         try await fixture.join(room, state: try SummaryState.room(room, members: members))
         let names = try await Self.names(of: ["@alice:example.org", "@mallory:evil.example"], in: room, fixture: fixture)
         let audit = try await fixture.audit([room])
 
-        // Assert
         let expected =
             row.shown == "Alice"
             ? ["Alice [@alice:example.org]", "Alice [@mallory:evil.example]"] : ["Alice", "\(row.shown) [evil.example]"]
@@ -50,7 +47,6 @@ struct LookAlikeMemberNamesTests {
     /// A rename into a look-alike gives the outside member her server beside her name at once, and a rename away from it
     /// takes it away again; names that only resemble each other stand alone.
     @Test func aRenameIntoALookAlikeAndAwayFromItIsFollowed() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make("rename")
         let members = [TestMember("@alice:example.org", "join", name: "Alice"), TestMember("@mallory:evil.example", "join", name: "Alicia")]
@@ -58,14 +54,12 @@ struct LookAlikeMemberNamesTests {
         let users = ["@alice:example.org", "@mallory:evil.example"]
         let before = try await Self.names(of: users, in: room, fixture: fixture)
 
-        // Act
         try await fixture.state(room, [try SummaryState.member(TestMember("@mallory:evil.example", "join", name: "\u{0410}lice"), in: room)])
         let posing = try await Self.names(of: users, in: room, fixture: fixture)
         try await fixture.state(room, [try SummaryState.member(TestMember("@mallory:evil.example", "join", name: "Mallory"), in: room)])
         let after = try await Self.names(of: users, in: room, fixture: fixture)
         let audit = try await fixture.audit([room])
 
-        // Assert
         #expect(before == ["Alice", "Alicia"])
         #expect(posing == ["Alice", "\u{0410}lice [evil.example]"])
         #expect(after == ["Alice", "Mallory"])
@@ -75,7 +69,6 @@ struct LookAlikeMemberNamesTests {
     /// On the account's own server, Sam and Sam (exactly the same name) have their user IDs beside it, and Carol and a
     /// Cyrillic "Саrol" (alike, not the same) are not marked: two colleagues are two people with the same name.
     @Test func namesakesOnTheAccountsServerAreMarkedOnlyWhenExactlyTheSame() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make("colleagues")
         let members = [
@@ -84,10 +77,8 @@ struct LookAlikeMemberNamesTests {
         ]
         try await fixture.join(room, state: try SummaryState.room(room, members: members))
 
-        // Act
         let names = try await Self.names(of: members.map(\.user), in: room, fixture: fixture)
 
-        // Assert
         #expect(names == ["Sam [@sam:example.org]", "Sam [@sam.b:example.org]", "Carol", "\u{0421}\u{0430}rol"])
     }
 

@@ -15,13 +15,11 @@ struct E2EEPruneJobTests {
     /// 1,010 published one-time keys: the first chunk plans their pruning, its commit leaves 1,000, and the next
     /// planning finds nothing due.
     @Test func publishedOneTimeKeysBeyondRetentionArePruned() async throws {
-        // Arrange
         let bound = try await CryptoStore.bound()
         let job = E2EEPruneJob(own: try UserId("@alice:fabric.test"), clock: ObservedHomeserverClock(continuous: ManualClock()))
         let readers = try bound.fixture.readers()
         try await PruneSeeds.publishOneTimeKeys(1_010, writer: bound.writer)
 
-        // Act
         let first = try await CryptoStore.read(readers) { snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }
         guard case .chunk(let plan) = first else {
             Issue.record("nothing was due")
@@ -33,7 +31,6 @@ struct E2EEPruneJobTests {
         }
         let second = try await CryptoStore.read(readers) { snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }
 
-        // Assert
         #expect(plan.work == [.oneTimeKeys])
         #expect(outcome == .progressed(processed: 1))
         #expect(remaining == 1_000)
@@ -49,14 +46,12 @@ extension E2EEPruneJobTests {
     /// thousand; the prune removes exactly the first ten, whose public halves the server has long handed out or dropped,
     /// and keeps every key the server may still hand to a new contact.
     @Test func theOldestPublishedOneTimeKeysAreTheOnesPruned() async throws {
-        // Arrange
         let bound = try await CryptoStore.bound()
         let job = E2EEPruneJob(own: try UserId("@alice:fabric.test"), clock: ObservedHomeserverClock(continuous: ManualClock()))
         let readers = try bound.fixture.readers()
         let oldest = try await PruneSeeds.publishOneTimeKeys(10, writer: bound.writer)
         let newest = try await PruneSeeds.publishOneTimeKeys(1_000, writer: bound.writer, account: false)
 
-        // Act
         let first = try await CryptoStore.read(readers) { snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }
         guard case .chunk(let plan) = first else {
             Issue.record("nothing was due")
@@ -67,7 +62,6 @@ extension E2EEPruneJobTests {
             try PreKeyStore.keys(.oneTime, state: .published, in: snapshot).map(\.id)
         }
 
-        // Assert
         #expect(Set(remaining) == Set(newest))
         #expect(Set(remaining).isDisjoint(with: Set(oldest)))
     }

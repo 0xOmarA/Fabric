@@ -16,7 +16,6 @@ struct MessageShortcutCompositionTests {
     /// window's commands to end: Delete follows its redaction to the server's answer to say a refusal (N28M-28), and
     /// this bench never sends it.
     @Test func deleteShortcutUsesTheMessageConfirmation() async throws {
-        // Arrange
         let bench = try await WindowBench.launch(rooms: 1, extra: [TimelineActionsTests.own("$own:fabric.test", body: "keyboard")])
         let room = try #require(bench.open.rooms.first)
         try await bench.open.showRoomWithRows(room)
@@ -29,7 +28,6 @@ struct MessageShortcutCompositionTests {
         let key = try Self.event("\u{7f}", code: 51, in: window)
         let selected = try EventId("$own:fabric.test")
 
-        // Act
         bench.scene.prompts.confirmation = .cancelled
         try #require(window.makeFirstResponder(nil))
         _ = AppKitBeeps.expecting { window.sendEvent(key) }
@@ -45,7 +43,6 @@ struct MessageShortcutCompositionTests {
         let questions = bench.scene.prompts.confirmations.map(\.confirmTitle)
         await bench.close()
 
-        // Assert
         #expect(questions == [AppCopy.deleteConfirm, AppCopy.deleteConfirm])
         #expect(afterCancel.isEmpty)
         #expect(afterConfirmation.map(\.room) == [room])
@@ -54,14 +51,12 @@ struct MessageShortcutCompositionTests {
 
     /// The whole-account action confirms and clears rooms outside the selected list section.
     @Test func shiftEscapeConfirmsTheAccountWideRead() async throws {
-        // Arrange
         let bench = try await WindowBench.launch(rooms: 2, messages: 1)
         let window = try #require(bench.window.window as? ShellWindow)
         let key = try Self.event("\u{1b}", code: 53, modifiers: [.shift], in: window)
         let expected = Set(bench.open.rooms)
         let before = try await bench.commands(of: MarkRoomReadCommand.self).count
 
-        // Act
         bench.scene.prompts.confirmation = .cancelled
         window.sendEvent(key)
         _ = await bench.scene.rest()
@@ -73,7 +68,6 @@ struct MessageShortcutCompositionTests {
         let questions = bench.scene.prompts.confirmations.count
         await bench.close()
 
-        // Assert
         #expect(cancelled == before)
         #expect(Set(confirmed.dropFirst(before).map(\.room)) == expected)
         #expect(questions == 2)

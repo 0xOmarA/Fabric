@@ -20,17 +20,14 @@ struct EncryptionRightCompositionTests {
 
     /// The room needs 50 for state and gives the account 0: Turn On is refused with that level, and no change is queued.
     @Test func turnOnBelowTheStateLevelIsRefusedAtThePress() async throws {
-        // Arrange
         let power = SceneState(type: "m.room.power_levels", content: #"{"users":{"@alice:fabric.test":100,"@me:fabric.test":0}}"#)
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [power]])
         await open.waitUntilOwned()
 
-        // Act
         let outcome = await open.session.surface.forms.settings.apply(.enableEncryption, in: Self.room)
         let writes = try await open.scene.intentStates(SetStateKind.id.rawValue, of: open.account.key)
         await open.close()
 
-        // Assert
         #expect(outcome == .refused(.notPermitted(.belowLevel(RequiredLevel(source: .send(wireType: "m.room.encryption"), level: 50)))))
         #expect(writes.isEmpty)
     }

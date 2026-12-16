@@ -15,11 +15,9 @@ struct DeterminismTests {
     /// Eight concurrent parallel batches over the varied corpus, each fanned out across the global executor's
     /// threads, equal the serial measurements bit for bit, and `prepare` agrees with both.
     @Test func measurementIsDeterministicAcrossThreads() async throws {
-        // Arrange
         let requests = try LayoutFixtures.variedRequests()
         let serial = requests.map { TextLayoutEngine.measurement(of: $0) }
 
-        // Act
         let parallel = await withTaskGroup(of: [TextMeasurement].self) { group in
             for _ in 0..<8 {
                 group.addTask { await TextLayoutEngine.measure(requests) }
@@ -28,7 +26,6 @@ struct DeterminismTests {
         }
         let prepared = await TextLayoutEngine.prepare(requests).map(\.measurement)
 
-        // Assert
         #expect(parallel.count == 8)
         #expect(parallel.allSatisfy { $0 == serial })
         #expect(prepared == serial)
@@ -67,7 +64,6 @@ struct DeterminismTests {
     /// layout corpus's 64 KiB bodies leave to this test, so each of them is laid out once. Few spans keep its two
     /// layouts a fraction of a corpus body's work, which grows with the pieces of line its thousand spans cover.
     @Test func batchMeasurementOfABodyOverAThousandLinesEqualsItsPreparedText() async throws {
-        // Arrange
         let words = String(repeating: "word ", count: 60)
         let paragraphs = (0..<200).map { paragraph in
             paragraph.isMultiple(of: 20)
@@ -76,11 +72,9 @@ struct DeterminismTests {
         }
         let request = try LayoutFixtures.request(html: paragraphs.joined(), width: 320)
 
-        // Act
         let batch = await TextLayoutEngine.measure([request])
         let prepared = TextLayoutEngine.preparedText(for: request)
 
-        // Assert
         #expect(batch == [prepared.measurement])
         #expect(prepared.lines.count > 1_000)
         #expect(prepared.interactiveRegions.count == 20)
@@ -89,14 +83,11 @@ struct DeterminismTests {
     /// A batch larger than the processor count is split into chunks and reassembled in request order: the i-th
     /// measurement belongs to the i-th request.
     @Test func parallelBatchKeepsRequestOrder() async throws {
-        // Arrange
         let requests = try (1...64).map { count in try LayoutFixtures.request(plain: String(repeating: "word ", count: count * 10), width: 200) }
         let expected = requests.map { TextLayoutEngine.measurement(of: $0).lineCount }
 
-        // Act
         let measured = await TextLayoutEngine.measure(requests).map(\.lineCount)
 
-        // Assert
         #expect(measured == expected)
         #expect(measured == measured.sorted())
         #expect(measured.first ?? 0 < measured.last ?? 0)
@@ -104,14 +95,11 @@ struct DeterminismTests {
 
     /// An empty batch measures and prepares to nothing.
     @Test func emptyBatchYieldsNoResults() async {
-        // Arrange
         let requests = [LayoutRequest]()
 
-        // Act
         let measured = await TextLayoutEngine.measure(requests)
         let prepared = await TextLayoutEngine.prepare(requests)
 
-        // Assert
         #expect(measured.isEmpty)
         #expect(prepared.isEmpty)
     }

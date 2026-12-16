@@ -20,7 +20,6 @@ struct RolledBackStoreRuntimeTests {
     /// afterwards reads the retirement from the registry and shows the same problem. Neither process ever owns the
     /// account, and once both quit the presenter holds that one notice and nothing else was ever added.
     @Test func rolledBackStoreIsRetiredInBothRolesAndItsNotificationsAreNeverAddedAgain() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let center = NoticeCenter()
         let unit = try await RuntimeUnit.make(role: .agent, presenting: .given(center), time: time.timeSource)
@@ -37,7 +36,6 @@ struct RolledBackStoreRuntimeTests {
         let appHealth = appEnvironment.board.changes()
         let identifier = try NotificationIdentifier.health(.account(account.key))
 
-        // Act
         let agentRunning = time.activity.root("test.agent") { await agent.run() }
         let shownByTheAgent = await Self.firstProblem(of: account.key, in: agentHealth)
         await center.addsReached(1)
@@ -52,7 +50,6 @@ struct RolledBackStoreRuntimeTests {
             return
         }
 
-        // Assert
         let integrity = DeliveryHealth.degraded(.storeIntegrity(.retired(.rolledBack(.keychainAhead))))
         #expect(shownByTheAgent == integrity)
         #expect(shownByTheApp == integrity)

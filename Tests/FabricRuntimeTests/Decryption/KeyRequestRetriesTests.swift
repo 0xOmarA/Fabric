@@ -20,12 +20,10 @@ struct KeyRequestRetriesTests {
     /// at that first sight), then 6 and 24 hours after each ask, and never again; after the last ask no timer is left.
     @Test(arguments: [KeyRequestRetriesTests.Settled.sent, .cancelled, .pendingWithoutIntent])
     func aSettledRequestIsAskedAgainAtOneSixAndTwentyFourHoursThenNever(_ settled: Settled) async throws {
-        // Arrange
         let world = try await RetryWorld.make()
         let session = try await world.waiting(reason: 1, request: settled)
         let timer = await world.start()
 
-        // Act
         let atStart = timer.asks
         let offsets: [Duration] = [.seconds(3_599), .seconds(1), .seconds(6 * 3_600 - 1), .seconds(1), .seconds(24 * 3_600 - 1), .seconds(1), .seconds(72 * 3_600)]
         var seen: [Int] = []
@@ -40,7 +38,6 @@ struct KeyRequestRetriesTests {
         let row = try await world.request(session)
         await timer.stop()
 
-        // Assert
         #expect(atStart.isEmpty)
         #expect(seen == [0, 1, 1, 2, 2, 3, 3])
         #expect(timer.asks.allSatisfy { $0 == [session] })
@@ -56,7 +53,6 @@ struct KeyRequestRetriesTests {
     /// turned the row back to "Asking your other devices for this message's key…" for its two minutes.
     @Test(arguments: [KeyRequestRetriesTests.Settled.sent, .cancelled])
     func theLaterAsksGoOnSilently(_ settled: Settled) async throws {
-        // Arrange
         let world = try await RetryWorld.make()
         let session = try await world.waiting(reason: StoredReason.keyNotYetReceivedCode, request: settled)
         let event = try EventNid(world.lastEvent)
@@ -64,7 +60,6 @@ struct KeyRequestRetriesTests {
         let firstEvent = try EventNid(world.lastEvent)
         let timer = await world.start()
 
-        // Act
         var read: [String] = []
         for offset: Duration in [.seconds(3_600), .seconds(6 * 3_600), .seconds(24 * 3_600)] {
             await world.time.advance(by: offset)
@@ -78,7 +73,6 @@ struct KeyRequestRetriesTests {
         let asked = try await world.request(session).asks
         await timer.stop()
 
-        // Assert
         #expect(asked == 3, "the session was not asked again three times: the test did not reach the later asks")
         #expect(read == ["keyNotYetReceived", "keyNotYetReceived", "keyNotYetReceived"], "a later ask reads as asked for: \(read)")
         #expect(firstRead == "asking(keyNotYetReceived)", "a first request with a live intent does not wait: \(firstRead)")
@@ -87,13 +81,11 @@ struct KeyRequestRetriesTests {
     /// One person leaves the app open for a day; another quits and reopens it ten times in that day, every 2 hours 24
     /// minutes. Both ask the session again the same number of times, at the same steps.
     @Test func quittingAndReopeningTenTimesADayAsksNoMoreThanLeavingItOpen() async throws {
-        // Arrange
         let open = try await RetryWorld.make()
         let openSession = try await open.waiting(reason: 1, request: .sent)
         let reopened = try await RetryWorld.make()
         let reopenedSession = try await reopened.waiting(reason: 1, request: .sent)
 
-        // Act
         let timer = await open.start()
         try await open.run(for: .seconds(24 * 3_600), session: openSession)
         await timer.stop()
@@ -106,7 +98,6 @@ struct KeyRequestRetriesTests {
             reopenedAsks += launch.asks.count
         }
 
-        // Assert
         #expect(openAsks == 2)
         #expect(reopenedAsks == openAsks)
     }
@@ -114,18 +105,15 @@ struct KeyRequestRetriesTests {
     /// A session whose messages were sent before this device existed is not on this pace: its request is asked once, and
     /// no timer is held for it.
     @Test func aSessionSentBeforeThisDeviceIsNotAskedAgain() async throws {
-        // Arrange
         let world = try await RetryWorld.make()
         _ = try await world.waiting(reason: 2, request: .sent)
         let timer = await world.start()
 
-        // Act
         await world.time.advance(by: .seconds(48 * 3_600))
         await world.time.settle()
         let sleepers = world.time.sleeperCount
         await timer.stop()
 
-        // Assert
         #expect(timer.asks.isEmpty)
         #expect(sleepers == 0)
     }
@@ -133,7 +121,6 @@ struct KeyRequestRetriesTests {
     /// With 25 sessions due at once, one tick asks 20 of them, the most urgent first, and the next tick, a minute later, the
     /// other 5.
     @Test func oneTickAsksAtMostTwentySessions() async throws {
-        // Arrange
         let world = try await RetryWorld.make()
         var sessions: [FabricCore.MegolmSessionId] = []
         for _ in 0..<25 {
@@ -141,7 +128,6 @@ struct KeyRequestRetriesTests {
         }
         let timer = await world.start()
 
-        // Act
         await world.time.advance(by: .seconds(3_600))
         await world.time.settle()
         let first = timer.asks
@@ -152,7 +138,6 @@ struct KeyRequestRetriesTests {
         await world.time.settle()
         await timer.stop()
 
-        // Assert
         #expect(first.map(\.count) == [20])
         #expect(beforeSpacing == 1)
         #expect(timer.asks.map(\.count) == [20, 5])
@@ -161,15 +146,12 @@ struct KeyRequestRetriesTests {
 
     /// An account with nothing waiting holds no timer: the app at rest does nothing.
     @Test func nothingWaitingHoldsNoTimer() async throws {
-        // Arrange
         let world = try await RetryWorld.make()
 
-        // Act
         let timer = await world.start()
         let sleepers = world.time.sleeperCount
         await timer.stop()
 
-        // Assert
         #expect(sleepers == 0)
         #expect(timer.asks.isEmpty)
     }

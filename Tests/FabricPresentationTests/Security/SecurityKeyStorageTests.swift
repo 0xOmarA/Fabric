@@ -16,13 +16,10 @@ struct SecurityKeyStorageTests {
     /// up without them): the overview's verdict is `crossSigningMissingFromSecretStorage`, whose repair stores the held
     /// keys, and recovery does not read as fully set up.
     @Test func aDefaultKeyWithoutTheSecretsIsNotRecoverySetUp() async throws {
-        // Arrange
         let scene = try await KeyStorageScene.make()
 
-        // Act
         let overview = try await scene.overview(after: [])
 
-        // Assert
         #expect(overview?.recovery == .loaded(.configured))
         #expect(overview?.keyStorage == .crossSigningMissingFromSecretStorage)
         #expect(overview?.keyStorage.repair == .storeHeldSecrets)
@@ -33,15 +30,12 @@ struct SecurityKeyStorageTests {
     /// The same pointer with every cross-signing key stored under the default key and nothing else wrong: the verdict is
     /// `consistent` and recovery reads as fully set up.
     @Test func aDefaultKeyHoldingTheSecretsIsRecoverySetUp() async throws {
-        // Arrange
         let scene = try await KeyStorageScene.make()
         let entry = #"{"encrypted":{"k1":{"iv":"aaaaaaaaaaaaaaaaaaaaaa==","ciphertext":"YWJj","mac":"bWFjbWFjbWFjbWFjbWFjbWFjbWFjbWFjbWFjbWFjbWE="}}}"#
         let secrets = ["m.cross_signing.master", "m.cross_signing.self_signing", "m.cross_signing.user_signing"].map { ($0, entry) }
 
-        // Act
         let overview = try await scene.overview(after: secrets)
 
-        // Assert
         #expect(overview?.keyStorage == .consistent)
         #expect(overview?.isRecoveryFullySetUp == true)
         await scene.store.release()

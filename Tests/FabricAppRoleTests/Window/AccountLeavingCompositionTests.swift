@@ -84,7 +84,6 @@ struct AccountLeavingCompositionTests {
     /// The pictures the first account's window kept (R15) go when that account is removed and the window shows the second
     /// account: nothing but the account's session holds them.
     @Test func theKeptPicturesGoWhenTheAccountLeaves() async throws {
-        // Arrange
         let open = try await Self.launchWithThread()
         let window = open.window
         try await open.showRoomWithRows(open.rooms[0])
@@ -93,14 +92,12 @@ struct AccountLeavingCompositionTests {
         weak let kept = open.session.keptPictures
         let keptBefore = kept?.count
 
-        // Act
         try await Self.retire(open.account.key, in: open)
         await open.scene.settle { window.session?.surface.key == AppScene.secondAccount }
         _ = await open.scene.rest()
         let freed = kept == nil
         await open.close()
 
-        // Assert
         #expect(keptBefore == 1)
         #expect(freed, "the departed account's kept pictures outlived its session")
     }
@@ -108,7 +105,6 @@ struct AccountLeavingCompositionTests {
     /// Alice's suggestion is up in the shown room's composer and in the thread card's when the first account is removed:
     /// both popups go, the thread card's included, which the shown room's composer does not hold.
     @Test func everyComposersSuggestionsGoWhenTheAccountLeaves() async throws {
-        // Arrange
         let open = try await Self.launchWithThread()
         open.scene.transport.answer(.post, "/_matrix/client/v3/user_directory/search", status: 200, body: #"{"limited":false,"results":[]}"#)
         let window = open.window
@@ -123,14 +119,12 @@ struct AccountLeavingCompositionTests {
         let before = (main.popupVisibility, thread.popupVisibility, thread.suggestions.map(\.title))
         let first = open.session
 
-        // Act
         try await Self.retire(open.account.key, in: open)
         await open.scene.settle { window.signedInAccounts.map(\.key) == [AppScene.secondAccount] }
         let after = (main.popupVisibility, thread.popupVisibility, first.ui.isLive)
         await open.scene.settle { window.session?.surface.key == AppScene.secondAccount }
         await open.close()
 
-        // Assert
         #expect(before.0 == .visible)
         #expect(before.1 == .visible)
         #expect(before.2 == ["Alice"])
@@ -142,7 +136,6 @@ struct AccountLeavingCompositionTests {
     /// Share My Screen…'s picker is still up when the shown account is removed: once the user picks a window, no call is
     /// placed, nothing is captured and nothing is said, and the account's calls refuse any later call.
     @Test func aScreenShareWhosePickerWasUpWhenTheAccountLeftPlacesNoCall() async throws {
-        // Arrange
         let open = try await WindowAccountSwitchTests.launch()
         let window = open.window
         let room = open.rooms[0]
@@ -159,7 +152,6 @@ struct AccountLeavingCompositionTests {
         window.perform(.shareMyScreen)
         await open.scene.settle { gate.waiting == 1 }
 
-        // Act
         try await Self.retire(open.account.key, in: open)
         await open.scene.settle { window.session?.surface.key == AppScene.secondAccount }
         gate.release()
@@ -169,7 +161,6 @@ struct AccountLeavingCompositionTests {
         let after = (engine.plans, first.calls.live.isEmpty, first.calls.isClosed, prompts.informations, prompts.confirmations.count, picker.shown)
         await open.close()
 
-        // Assert
         #expect(after.0.isEmpty)
         #expect(after.1)
         #expect(after.2)
@@ -183,7 +174,6 @@ struct AccountLeavingCompositionTests {
     /// and the account tile's menu, which names the second account too, is registered with its scope until it ended; a
     /// menu of the menu bar names no account and is registered with none.
     @Test func theOpenMenusOfADepartedAccountEndTheirTracking() async throws {
-        // Arrange
         let open = try await WindowAccountSwitchTests.launch()
         let window = open.window
         let first = open.session
@@ -197,7 +187,6 @@ struct AccountLeavingCompositionTests {
         window.menuBar.menu.addItem(barItem)
         let menusBefore = (first.ui.presented.filter { $0 == .menu }.count, second.presented.filter { $0 == .menu }.count)
 
-        // Act
         for menu in [context, accounts, bar] {
             open.scene.menuTracking.post(name: NSMenu.didBeginTrackingNotification, object: menu)
         }
@@ -209,7 +198,6 @@ struct AccountLeavingCompositionTests {
         await open.scene.settle { window.session?.surface.key == AppScene.secondAccount }
         await open.close()
 
-        // Assert
         #expect(menusBefore.0 == 0)
         #expect(menusBefore.1 == 0)
         #expect(open1.0 == 2)
@@ -224,7 +212,6 @@ struct AccountLeavingCompositionTests {
     /// menu opens in the Settings window: it is registered with the second account's scope only, so the first account's
     /// removal leaves it open, and the second account's removal ends its tracking.
     @Test func aSettingsMenuEndsWithTheAccountOfItsPaneOnly() async throws {
-        // Arrange
         let open = try await WindowAccountSwitchTests.launch()
         let window = open.window
         let first = open.session
@@ -235,7 +222,6 @@ struct AccountLeavingCompositionTests {
         let second = window.accountScope(of: AppScene.secondAccount)
         let popUp = TrackedMenu(center: open.scene.menuTracking)
 
-        // Act
         open.scene.menuTracking.post(name: NSMenu.didBeginTrackingNotification, object: popUp)
         let registered = (first.ui.presented.filter { $0 == .menu }.count, second.presented.filter { $0 == .menu }.count)
         try await Self.retire(open.account.key, in: open)
@@ -246,7 +232,6 @@ struct AccountLeavingCompositionTests {
         let afterTheSecondLeft = popUp.cancels
         await open.close()
 
-        // Assert
         #expect(registered.0 == 0)
         #expect(registered.1 == 1)
         #expect(afterTheFirstLeft == 0)
@@ -258,12 +243,10 @@ struct AccountLeavingCompositionTests {
     /// account leaving (another test's departure, or its end) leaves it open. Heard on one center for the whole process,
     /// the other composition's window registered it with its own shown account too, and its departure ended it.
     @Test func aMenuOfOneCompositionStaysOpenWhenAnotherCompositionsAccountLeaves() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let other = try await OpenWindow.launch(rooms: 1)
         let menu = TrackedMenu(center: open.scene.menuTracking)
 
-        // Act
         open.scene.menuTracking.post(name: NSMenu.didBeginTrackingNotification, object: menu)
         let registered = (open.session.ui.presented.filter { $0 == .menu }.count, other.session.ui.presented.filter { $0 == .menu }.count)
         try await Self.retire(other.account.key, in: other)
@@ -272,7 +255,6 @@ struct AccountLeavingCompositionTests {
         await other.close()
         await open.close()
 
-        // Assert
         #expect(registered.0 == 1)
         #expect(registered.1 == 0)
         #expect(afterTheOtherLeft == 0)
@@ -285,20 +267,17 @@ struct AccountLeavingCompositionTests {
     /// that preferred the key window would register a Settings pop-up with the main window's account, which the pane does
     /// not name. Neither window is shown or has a window device.
     @Test func theMenuWindowIsTheWindowOfTheEventElseTheKeyWindow() {
-        // Arrange
         let settingsWindow = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 780, height: 640), styleMask: [.titled], backing: .buffered, defer: true)
         let mainWindow = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), styleMask: [.titled], backing: .buffered, defer: true)
         for window in [settingsWindow, mainWindow] {
             window.isReleasedWhenClosed = false
         }
 
-        // Act
         let found = (
             MainWindowController.menuWindow(eventWindow: settingsWindow, keyWindow: mainWindow),
             MainWindowController.menuWindow(eventWindow: nil, keyWindow: mainWindow), MainWindowController.menuWindow(eventWindow: nil, keyWindow: nil)
         )
 
-        // Assert
         #expect(found.0 === settingsWindow)
         #expect(found.1 === mainWindow)
         #expect(found.2 == nil)
@@ -308,7 +287,6 @@ struct AccountLeavingCompositionTests {
     /// the second account is removed: its tracking ends. The menu the Dock builds carries the identifier that registers
     /// it with every signed-in account's scope.
     @Test func theDockMenuEndsWhenAnAccountItNamesLeaves() async throws {
-        // Arrange
         let open = try await WindowAccountSwitchTests.launch()
         let window = open.window
         let dock = try #require(open.composition.dock)
@@ -317,7 +295,6 @@ struct AccountLeavingCompositionTests {
         let menu = TrackedMenu(center: open.scene.menuTracking)
         menu.identifier = DockMenuBuilder.menuIdentifier
 
-        // Act
         open.scene.menuTracking.post(name: NSMenu.didBeginTrackingNotification, object: menu)
         let registered = (open.session.ui.presented.filter { $0 == .menu }.count, second.presented.filter { $0 == .menu }.count)
         try await Self.retire(AppScene.secondAccount, in: open)
@@ -325,7 +302,6 @@ struct AccountLeavingCompositionTests {
         let after = menu.cancels
         await open.close()
 
-        // Assert
         #expect(built == DockMenuBuilder.menuIdentifier)
         #expect(registered.0 == 1)
         #expect(registered.1 == 1)
@@ -337,7 +313,6 @@ struct AccountLeavingCompositionTests {
     /// hand back, nothing is placed, captured, received or answered, and the call says the account left.
     @Test(arguments: DepartedCallStep.allCases)
     func aCallWhoseRoomReadsEndAfterTheAccountLeftDoesNothing(_ step: DepartedCallStep) async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let call = try CallID("stored-call")
         let open = try await OpenWindow.launch(
@@ -366,7 +341,6 @@ struct AccountLeavingCompositionTests {
         }
         await open.scene.settle { gate.waiting == 1 }
 
-        // Act
         try await Self.retire(open.account.key, in: open)
         await open.scene.settle { calls.isClosed && open.window.session?.surface.key == AppScene.secondAccount }
         gate.release()
@@ -376,7 +350,6 @@ struct AccountLeavingCompositionTests {
         let after = (engine.plans, engine.prepared, sessions.map(\.call.room))
         await open.close()
 
-        // Assert
         #expect(end == step.end)
         #expect(after.0.isEmpty)
         #expect(after.1.isEmpty)
@@ -388,7 +361,6 @@ struct AccountLeavingCompositionTests {
     /// first account's answer, which comes after, never reaches the panel, and the field focused again shows nothing
     /// until the second account's recents are read, and then only conversations of the second account.
     @Test func aRecentsReadHeldAcrossTheNextAccountsSearchSetUpShowsNothingOfTheFirst() async throws {
-        // Arrange
         let open = try await WindowAccountSwitchTests.launch()
         let window = open.window
         let field = window.searchField
@@ -401,7 +373,6 @@ struct AccountLeavingCompositionTests {
         try #require(field.focused)
         await open.scene.settle { gate.waiting >= 1 }
 
-        // Act
         try await Self.retire(open.account.key, in: open)
         await open.scene.settle { window.session?.surface.key == AppScene.secondAccount && field.driver.feeds.directory is StoreSearchPanelDirectory }
         gate.release()
@@ -414,7 +385,6 @@ struct AccountLeavingCompositionTests {
         let nextRecents = field.driver.panel.content
         await open.close()
 
-        // Assert
         #expect(!Self.rooms(in: afterTheAnswer).contains(firstRoom))
         #expect(Self.rooms(in: onFocus).isEmpty)
         #expect(Set(Self.rooms(in: nextRecents)).isSubset(of: WindowAccountSwitchTests.others))
@@ -434,7 +404,6 @@ struct AccountLeavingCompositionTests {
     /// read applied that: its rows, which still list the second account, are ignored, so the window lists only the first
     /// account and the second account has no live scope again.
     @Test func aRegistryReadThatEndsAfterANewerOneListsNoDepartedAccountAgain() async throws {
-        // Arrange
         let open = try await WindowAccountSwitchTests.launch()
         let window = open.window
         try await Self.failTheNextAccountsRead(in: open)
@@ -450,7 +419,6 @@ struct AccountLeavingCompositionTests {
         let activation = open.scene.begin("test.activated") { await open.composition.activated() }
         await open.scene.settle { gate.waiting == 1 }
 
-        // Act
         try await Self.retire(AppScene.secondAccount, in: open)
         await open.scene.settle { window.signedInAccounts.map(\.key) == [open.account.key] }
         gate.release()
@@ -462,7 +430,6 @@ struct AccountLeavingCompositionTests {
         )
         await open.close()
 
-        // Assert
         #expect(after.0 == [open.account.key])
         #expect(after.1 == false)
         #expect(after.2 == false)
@@ -474,7 +441,6 @@ struct AccountLeavingCompositionTests {
     /// keeps it until the app's next activation, which reads the registry again, so its scope tears down and the window
     /// moves on to the first account.
     @Test func aDepartureMissedOnAnUnreadableReadIsFollowedAtTheNextActivation() async throws {
-        // Arrange
         let open = try await WindowAccountSwitchTests.launch()
         let window = open.window
         window.navigate(to: .room(AppScene.secondAccount, .room(WindowAccountSwitchTests.others[0]), via: []))
@@ -486,7 +452,6 @@ struct AccountLeavingCompositionTests {
             try? UnreadableRegistry.make(under: paths)
         }
 
-        // Act
         try await Self.retire(AppScene.secondAccount, in: open)
         await open.scene.settle { open.composition.unreadableRegistryReads > reads }
         open.composition.accountsReading = {}
@@ -497,7 +462,6 @@ struct AccountLeavingCompositionTests {
         let followed = (second.ui.isLive, window.signedInAccounts.map(\.key), window.openedSessions().map(\.surface.key))
         await open.close()
 
-        // Assert
         #expect(missed.0)
         #expect(missed.1)
         #expect(missed.2 == 2)
@@ -510,7 +474,6 @@ struct AccountLeavingCompositionTests {
     /// of the registry fail: once the composition reads the departure, the Dock lists only the first account, its badge
     /// counts nothing and its menu names no conversation of the second.
     @Test func theDockDropsADepartedAccountWhileItsOwnReadsFail() async throws {
-        // Arrange
         let invited = try RoomId("!invited:fabric.test")
         let open = try await WindowAccountSwitchTests.launch { scene, second in
             try await scene.invite(to: invited, name: "Invited", in: second.key)
@@ -525,7 +488,6 @@ struct AccountLeavingCompositionTests {
             try? UnreadableRegistry.make(under: paths)
         }
 
-        // Act
         await open.scene.settled { await open.composition.activated() }
         await open.scene.settle { open.window.signedInAccounts.map(\.key) == [open.account.key] }
         let reads = dock.reads
@@ -537,7 +499,6 @@ struct AccountLeavingCompositionTests {
         try UnreadableRegistry.restore(under: paths)
         await open.close()
 
-        // Assert
         #expect(after.0 == [open.account.key])
         #expect(after.1 == BadgeValue.hidden)
         #expect(after.2 == false)
@@ -548,7 +509,6 @@ struct AccountLeavingCompositionTests {
     /// read lists the second account; the held read then applies rows without it, which drops it from the Dock, and the
     /// read the sign-in's change asked for lists it again: the Dock lists it again, beside the first account.
     @Test func theDockListsAgainAnAccountAnOlderReadLeftOut() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let process = try #require(open.composition.process)
         let dock = try #require(open.composition.dock)
@@ -567,7 +527,6 @@ struct AccountLeavingCompositionTests {
         await open.scene.settle { dock.accounts.count == 2 }
         let listed = dock.accounts.map(\.key)
 
-        // Act
         older.release()
         await open.scene.settle { newer.waiting == 1 }
         let leftOut = dock.accounts.map(\.key)
@@ -578,7 +537,6 @@ struct AccountLeavingCompositionTests {
         open.composition.accountsRead = {}
         await open.close()
 
-        // Assert
         #expect(listed == [open.account.key, second.key])
         #expect(leftOut == [open.account.key])
         #expect(after == [open.account.key, second.key])
@@ -588,20 +546,17 @@ struct AccountLeavingCompositionTests {
     /// own name and server facts; the account is removed while the test still holds the session: every one of them
     /// stops.
     @Test func theSessionsFollowersStopWhenItsAccountLeaves() async throws {
-        // Arrange
         let open = try await WindowAccountSwitchTests.launch()
         let first = open.session
         await open.scene.settle { first.showOnline != .notRead }
         let before = first.runningFollowers
 
-        // Act
         try await Self.retire(open.account.key, in: open)
         await open.scene.settle { open.window.session?.surface.key == AppScene.secondAccount }
         await open.scene.settle { first.runningFollowers == 0 }
         let after = first.runningFollowers
         await open.close()
 
-        // Assert
         #expect(before > 0)
         #expect(after == 0)
     }
@@ -609,7 +564,6 @@ struct AccountLeavingCompositionTests {
     /// Text typed in the thread card's message box is kept when the card is closed at once, before its 2 s save: the
     /// thread opened again shows it.
     @Test func closingTheThreadCardKeepsTheDraftTypedJustBefore() async throws {
-        // Arrange
         let threads = ThreadCardCompositionTests.self
         let open = try await threads.launch()
         let window = open.window
@@ -617,7 +571,6 @@ struct AccountLeavingCompositionTests {
         let draft = "Meet at the station"
         try #require(window.threadCard.composer).textView.insertText(draft, replacementRange: NSRange(location: NSNotFound, length: 0))
 
-        // Act
         window.threadCard.onClose()
         await open.commandsSettled()
         let closed = threads.cardIsGone(open)
@@ -626,7 +579,6 @@ struct AccountLeavingCompositionTests {
         let reopened = window.threadCard.composer?.textView.string
         await open.close()
 
-        // Assert
         #expect(closed)
         #expect(reopened == draft)
     }
@@ -635,7 +587,6 @@ struct AccountLeavingCompositionTests {
     /// lists is asked about; one it does not list is said to be not signed in, and while the registry cannot be read the
     /// window says that the accounts cannot be read, so the click is never ignored.
     @Test func signOutOfAnAccountTheWindowDoesNotListReadsTheRegistryOrSaysWhy() async throws {
-        // Arrange
         let open = try await WindowAccountSwitchTests.launch()
         let window = open.window
         let prompts = open.scene.prompts
@@ -644,7 +595,6 @@ struct AccountLeavingCompositionTests {
         window.signedInAccounts = window.signedInAccounts.filter { $0.key != AppScene.secondAccount }
         let unlisted = window.accountScope(of: AppScene.secondAccount).isLive
 
-        // Act
         window.askToLeave(AppScene.secondAccount, guest: false)
         await open.commandsSettled()
         let listed = (prompts.confirmations, window.signedInAccounts.map(\.key))
@@ -659,7 +609,6 @@ struct AccountLeavingCompositionTests {
         let said = (prompts.informations, prompts.confirmations.count, window.statistics.departureListingReads)
         await open.close()
 
-        // Assert
         #expect(unlisted == false)
         #expect(listed.0 == [AppCopy.signOutQuestion(secondRow.userId.rawValue, risk: nil, unsent: .unreadable)])
         #expect(listed.1 == [open.account.key, AppScene.secondAccount])

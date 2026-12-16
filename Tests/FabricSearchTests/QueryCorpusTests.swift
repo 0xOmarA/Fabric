@@ -48,7 +48,6 @@ struct QueryCorpusTests {
     /// Fabric's result set of every query equals the Python oracle's (SEARCH-03); a room scope narrows results to
     /// that room only.
     @Test func queryCorpusQuotesColonsOperatorsCjkCaseDiacritics() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let room = TestIDs.room("corpus")
         let other = TestIDs.room("other")
@@ -57,7 +56,6 @@ struct QueryCorpusTests {
         try await store.store([TestEvent.text("elsewhere", "hello world elsewhere", at: 5_000)], in: other)
         let expected = try Self.oracle()
 
-        // Act
         var actual: [String: [String]] = [:]
         for query in Self.queries {
             actual[query] = try await store.searchAll(query, scope: .rooms(SearchRooms(single: room)))
@@ -65,7 +63,6 @@ struct QueryCorpusTests {
         }
         let accountWide = try await store.searchAll("\"hello world\"").map { String($0.event.rawValue.dropFirst()) }.sorted()
 
-        // Assert
         for query in Self.queries {
             #expect(actual[query] == expected[query], "query \(query.debugDescription)")
         }

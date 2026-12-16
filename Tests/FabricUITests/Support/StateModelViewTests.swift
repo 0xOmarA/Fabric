@@ -40,7 +40,6 @@ private struct LineView: View {
 struct StateModelViewTests {
     /// A move of the model reaches the hosted view that read the state, which draws the new state.
     @Test func aMovedStateRedrawsTheViewThatReadsIt() async {
-        // Arrange
         let model = Line("before")
         let reads = Reads()
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 60), styleMask: [.titled], backing: .buffered, defer: true)
@@ -49,11 +48,9 @@ struct StateModelViewTests {
         defer { window.close() }
         let first = await Self.untilRead("before", by: reads, in: window)
 
-        // Act
         model.show("after")
         let second = await Self.untilRead("after", by: reads, in: window)
 
-        // Assert
         #expect(first, "the body read \(reads.seen)")
         #expect(second, "the body read \(reads.seen) after the move")
         #expect(reads.seen.last == "after")

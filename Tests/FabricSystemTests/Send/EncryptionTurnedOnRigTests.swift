@@ -22,7 +22,6 @@ struct EncryptionTurnedOnRigTests {
     /// a message would be encrypted (DC 9.4's first named exception; the owner's report R19).
     @Test func everyKindSentBetweenTurnOnAndItsHeldEchoIsEncrypted() async throws {
         try await SendRig.with(named: "turned-on") { rig in
-            // Arrange
             let bobAccount = try rig.model.registerUser("bob")
             let bob = try await InteropDevice(bobAccount, on: rig)
             let created = try await rig.call(.post, "createRoom", body: ["invite": [.string(rig.alice.user.userId.rawValue)]], as: bobAccount)
@@ -37,7 +36,6 @@ struct EncryptionTurnedOnRigTests {
             let putsBefore = rig.puts(in: room).count
             rig.model.holdSyncs(of: rig.alice.user)
 
-            // Act
             try await rig.submit(
                 raw: SetStateCommand(
                     room: room, eventType: try EventType("m.room.encryption"), stateKey: StateKey(""),
@@ -58,7 +56,6 @@ struct EncryptionTurnedOnRigTests {
             let opened = try await bob.open(room, on: rig)
             await bob.stop()
 
-            // Assert
             #expect(whileHeld.allSatisfy { $0 == "m.room.encrypted" }, "sent in clear while the echo was held: \(whileHeld)")
             #expect(all.allSatisfy { $0 == "m.room.encrypted" }, "sent in clear: \(all)")
             #expect(stored.map(\.type) == Array(repeating: "m.room.encrypted", count: RigTurnedOnKind.allCases.count - 1))

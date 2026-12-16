@@ -8,7 +8,6 @@ struct ThreadPanelStateGalleryTests {
     /// The empty wait shows nothing. The static placeholder fills its slot and then gives way to a single reason.
     @Test(arguments: [280.0, 520.0], ComponentGalleryAppearance.allCases)
     func feedbackReplacesTheWaitingField(width: Double, appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let state = ThreadPanelState(inset: 20)
         let size = CGSize(width: width, height: 96)
         state.frame.size = size
@@ -18,7 +17,6 @@ struct ThreadPanelStateGalleryTests {
         let reason = NSTextField(labelWithString: "The server is unavailable.")
         reason.textColor = DetailsGalleryPictures.palette(appearance).ink
 
-        // Act
         let waiting = state.subviews.isEmpty
         state.show(skeleton) { _ in 32 }
         state.layout()
@@ -30,7 +28,6 @@ struct ThreadPanelStateGalleryTests {
 
         try GalleryOutput.details.save(bitmap, as: "thread-failure-\(Int(width))-\(appearance)")
 
-        // Assert
         #expect(waiting)
         #expect(skeletonFrame == CGRect(x: 20, y: 20, width: width - 40, height: 32))
         #expect(!state.subviews.contains { $0 === skeleton })

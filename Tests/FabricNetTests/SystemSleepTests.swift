@@ -15,7 +15,6 @@ struct SystemSleepTests {
     /// Two hundred hour-long sleeps are armed; cancelling their tasks ends every sleep with `CancellationError` and
     /// leaves no sleep pending, long before any deadline.
     @Test func cancelledSleepsReleaseTheirTimersAtOnce() async throws {
-        // Arrange
         let activity = Activity.tracked()
         let deadline = TimeSource.system.continuousNow.advanced(by: .seconds(3_600))
         let sleepers = (0..<200).map { _ in
@@ -31,14 +30,12 @@ struct SystemSleepTests {
         await activity.quiescent()
         let pendingBeforeCancel = activity.snapshot?.external.count
 
-        // Act
         sleepers.forEach { $0.cancel() }
         var endings: [SleepEnding] = []
         for sleeper in sleepers {
             endings.append(await sleeper.value)
         }
 
-        // Assert
         #expect(pendingBeforeCancel == 200)
         #expect(endings == Array(repeating: .cancelled, count: 200))
         #expect(activity.snapshot?.external == [])
@@ -47,7 +44,6 @@ struct SystemSleepTests {
 
     /// A task cancelled before it sleeps ends the sleep at once without arming a timer.
     @Test func sleepOfACancelledTaskEndsWithoutATimer() async throws {
-        // Arrange
         let gate = SleepGate()
         let sleeper = Task { () -> SleepEnding in
             await gate.wait()
@@ -60,11 +56,9 @@ struct SystemSleepTests {
         }
         sleeper.cancel()
 
-        // Act
         await gate.open()
         let ending = await sleeper.value
 
-        // Assert
         #expect(ending == .cancelled)
     }
 
@@ -73,7 +67,6 @@ struct SystemSleepTests {
     /// while the exchange runs and holds none once it completed; its census counts that one armed timer
     /// (`timers.systemSleep`, CR-W13-70) and is back at its baseline afterwards.
     @Test func coordinatorOnTheSystemClockLeavesNoTimerAfterAnExchange() async throws {
-        // Arrange
         let activity = Activity.tracked()
         let time = TimeSource(continuous: TimeSource.system.continuous, suspending: TimeSource.system.suspending, activity: activity)
         let census = ResourceCensus(activity: activity)
@@ -96,11 +89,9 @@ struct SystemSleepTests {
         let pendingWhileRunning = activity.snapshot?.external.sorted()
         let timersWhileRunning = census.snapshot()[.live(CensusName("timers.systemSleep"))]
 
-        // Act
         exchange.respond(status: 200, headers: ["Content-Type": "application/json"], body: #"{"versions":["v1.11"]}"#)
         let result = await read.value
 
-        // Assert
         #expect(pendingWhileRunning == ["SystemSleep", "net.exchange"])
         #expect(result.failure == nil)
         #expect(activity.snapshot?.external == [])

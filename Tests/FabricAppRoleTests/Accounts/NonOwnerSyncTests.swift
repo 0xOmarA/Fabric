@@ -33,7 +33,6 @@ struct NonOwnerSyncTests {
     /// `/sync` and no other request with the account's token than the capability probes. Once the holder lets go, the
     /// app owns the account, its first `/sync` arrives and the owner imports the creation.
     @Test func nonOwnerAppSendsNoSyncWhileTheHolderNeverYields() async throws {
-        // Arrange
         let scene = try AppScene(wire: .homeserver)
         let account = try await scene.signIn()
         let holder = try await scene.holdLeaseAsForeignProcess(of: account.key)
@@ -47,7 +46,6 @@ struct NonOwnerSyncTests {
         let before = try await Self.probe(surface.readers)
         let creation = try Command(CreateRoomCommand(request: CreateRoomRequest(name: "c55")), lane: .independent, origin: .ui)
 
-        // Act
         _ = try await scene.settled(throwing: { try await surface.commands.submit(creation) })
         var ownedWhileHeld: [Bool] = []
         for _ in 0..<6 {
@@ -69,7 +67,6 @@ struct NonOwnerSyncTests {
         let firstSync = scene.server.exchanges(matching: .sync).first
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(stateWhileHeld == .observing(.waitingForYield), "\(stateWhileHeld)")
         #expect(ownedWhileHeld == [false, false, false, false, false, false])
         #expect(after == before)

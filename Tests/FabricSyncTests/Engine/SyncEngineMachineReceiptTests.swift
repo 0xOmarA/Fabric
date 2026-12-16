@@ -15,7 +15,6 @@ struct SyncEngineMachineReceiptTests {
     /// response stored, spanning exactly the machine time between the two receipts when both are of one boot session:
     /// 7 s of the manual clock pass between the two instances.
     @Test func nextInstanceContinuesTheWindowFromTheStoredReceipt() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         let machine = MachineReceiptScript.machine(of: local, boot: MachineReceiptScript.boot)
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1")))
@@ -25,11 +24,9 @@ struct SyncEngineMachineReceiptTests {
         local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s2")))
         let subscription = local.feed.subscribeToEveryCommit()
 
-        // Act
         try await local.apply(through: "s2", machine: machine)
         let windows = MachineReceiptScript.windows(subscription.drain())
 
-        // Assert
         #expect(stored == .machine(MachineReceipt(bootSession: MachineReceiptScript.boot, nanoseconds: MachineReceiptScript.bootNanoseconds)))
         #expect(windows == [.continuous(span: .seconds(7))])
     }
@@ -39,14 +36,12 @@ struct SyncEngineMachineReceiptTests {
     /// second response is continuous from its first, over the 3 s the manual clock moved between them.
     @Test(arguments: StaleReceipt.allCases)
     func receiptOfAnotherBootOrAheadLeavesTheWindowUnobserved(stale: StaleReceipt) async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1")))
         try await local.apply(through: "s1", machine: stale.first(of: local))
         local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s2")))
         let subscription = local.feed.subscribeToEveryCommit()
 
-        // Act
         let run = local.start(machine: stale.next(of: local))
         await local.server.parked(since: "s2")
         await local.time.advance(by: .seconds(3))
@@ -54,27 +49,23 @@ struct SyncEngineMachineReceiptTests {
         try await run.stop(whenParkedFrom: "s3")
         let windows = MachineReceiptScript.windows(subscription.drain())
 
-        // Assert
         #expect(windows == [.unobserved, .continuous(span: .seconds(3))])
     }
 
     /// A continuity loss drops the receipt with the token (DC 6.8): the skeleton that follows starts no window from
     /// a receipt of the old stream.
     @Test func continuityLossDropsTheStoredReceipt() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         let machine = MachineReceiptScript.machine(of: local, boot: MachineReceiptScript.boot)
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1")))
         try await local.apply(through: "s1", machine: machine)
         let before = try await local.read { snapshot throws(StoreFailure) in try MachineReceiptScript.receipt(snapshot) }
 
-        // Act
         _ = try await SchemaFixture.write(local.writer) { txn throws(StoreFailure) in
             try StreamPositionStore.resetStream(in: &txn)
         }
         let receipt = try await local.read { snapshot throws(StoreFailure) in try MachineReceiptScript.receipt(snapshot) }
 
-        // Assert
         #expect(before == .machine(MachineReceipt(bootSession: MachineReceiptScript.boot, nanoseconds: MachineReceiptScript.bootNanoseconds)))
         #expect(receipt == .unstamped)
     }

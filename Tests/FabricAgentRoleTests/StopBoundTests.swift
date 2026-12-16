@@ -14,7 +14,6 @@ struct StopBoundTests {
     /// nanosecond before 5 s of awake time and is ended exactly once at 5 s, and the lifecycle hears `terminate` as well.
     @Test(arguments: [StopRequest.sigterm, .composition])
     func stopRequestEndsTheProcessAfterFiveSecondsOfAwakeTime(request: StopRequest) async {
-        // Arrange
         let time = ManualTimeSource()
         let feed = AgentEventFeed()
         let exits = CountingExit()
@@ -22,7 +21,6 @@ struct StopBoundTests {
         let running = time.activity.root("test.stopBound") { await bound.run(feed.stopRequests) }
         await time.settle()
 
-        // Act
         feed.requestStop(request)
         await time.settle()
         await time.advance(by: StopBound.duration - .nanoseconds(1))
@@ -32,7 +30,6 @@ struct StopBoundTests {
         var events = feed.events.makeAsyncIterator()
         let heard = await events.next()
 
-        // Assert
         #expect(beforeBound == 0)
         #expect(exits.count == 1)
         #expect(heard == .terminate)
@@ -43,7 +40,6 @@ struct StopBoundTests {
     /// under way ends the process 5 s after its arrival, though composition has not finished, and the role's exit status
     /// is composition's once it does.
     @Test func stopRequestDuringCompositionEndsTheProcessAfterFiveSeconds() async {
-        // Arrange
         let time = ManualTimeSource()
         let feed = AgentEventFeed()
         let exits = CountingExit()
@@ -59,7 +55,6 @@ struct StopBoundTests {
         }
         await time.settle()
 
-        // Act
         feed.requestStop(.sigterm)
         await time.settle()
         await time.advance(by: StopBound.duration - .nanoseconds(1))
@@ -69,7 +64,6 @@ struct StopBoundTests {
         composition.continuation.yield(EX_CONFIG)
         let status = await running.value
 
-        // Assert
         #expect(beforeBound == 0)
         #expect(atBound == 1)
         #expect(status == EX_CONFIG)
@@ -79,14 +73,12 @@ struct StopBoundTests {
     /// Work that returns cancels the bound, so the role's status reaches its `_exit` at once instead of waiting for a
     /// stop request that never comes, and a later request arms no timer.
     @Test func guardedWorkThatReturnsCancelsTheBound() async {
-        // Arrange
         let time = ManualTimeSource()
         let feed = AgentEventFeed()
         let exits = CountingExit()
         let bound = StopBound(time: time.timeSource, exit: exits)
         let returned = Mutex<Int32?>(nil)
 
-        // Act
         let running = time.activity.root("test.agentRole") {
             let status = await bound.guarding(feed.stopRequests, in: time.activity) { EX_CONFIG }
             returned.withLock { $0 = status }
@@ -97,7 +89,6 @@ struct StopBoundTests {
         await time.advance(by: .seconds(3_600))
         await running.value
 
-        // Assert
         #expect(statusBeforeAnyRequest == EX_CONFIG)
         #expect(exits.count == 0)
         #expect(time.sleeperCount == 0)
@@ -106,7 +97,6 @@ struct StopBoundTests {
     /// Machine sleep does not count toward the bound: a stopped Mac's sleep never ends an agent whose stop is still
     /// under way.
     @Test func machineSleepDoesNotCountTowardTheStopBound() async {
-        // Arrange
         let time = ManualTimeSource()
         let feed = AgentEventFeed()
         let exits = CountingExit()
@@ -115,20 +105,17 @@ struct StopBoundTests {
         feed.requestStop(.composition)
         await time.settle()
 
-        // Act
         await time.sleepMachine(for: .seconds(3_600))
         let afterSleep = exits.count
         running.cancel()
         await running.value
 
-        // Assert
         #expect(afterSleep == 0)
         #expect(exits.count == 0)
     }
 
     /// Without a stop request the bound arms no timer, so an hour of awake time ends nothing.
     @Test func boundWithoutAStopRequestArmsNothing() async {
-        // Arrange
         let time = ManualTimeSource()
         let feed = AgentEventFeed()
         let exits = CountingExit()
@@ -136,13 +123,11 @@ struct StopBoundTests {
         let running = time.activity.root("test.stopBound") { await bound.run(feed.stopRequests) }
         await time.settle()
 
-        // Act
         let sleepers = time.sleeperCount
         await time.advance(by: .seconds(3_600))
         running.cancel()
         await running.value
 
-        // Assert
         #expect(sleepers == 0)
         #expect(exits.count == 0)
     }

@@ -25,19 +25,16 @@ struct LinkPreviewIntegrationTests {
     /// summary request carried the link's server.
     @Test func linkToUnjoinedRoomYieldsSummaryPreview() async throws {
         try await AppSurfaceScenario.with(user: "bob") { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await PublishedRooms.create(["preset": "public_chat", "visibility": "public", "name": "Link Room"], by: alice, in: scenario)
             let server = try ServerName(scenario.server.serverName)
             let link = try Self.roomLink(Permalink.room(room, canonicalAlias: nil, via: [server]), in: scenario)
             let mark = try await scenario.proxy.logMark()
 
-            // Act
             let state = await scenario.surface.links.state(of: link)
             let shown = try await LinkPreviews.settled(state, in: scenario.surface.makeRoomPreview())
             let summaries = try await scenario.proxy.log(since: mark).filter { $0.path.contains("/room_summary/") || $0.path.contains("/im.nheko.summary/summary/") }
 
-            // Assert
             #expect(state == .notJoined(room, via: [server]))
             #expect(shown?.summary.name == UserText("Link Room"))
             #expect(shown?.summary.joinedMembers == 1)
@@ -50,7 +47,6 @@ struct LinkPreviewIntegrationTests {
     /// summary and then the peeked message, without joining.
     @Test func worldReadableRoomPreviewPeeksEvents() async throws {
         try await AppSurfaceScenario.with(use: .outsiderReadsWorldReadableRoom, user: "bob") { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let visibility: JSONValue = ["type": "m.room.history_visibility", "state_key": "", "content": ["history_visibility": "world_readable"]]
             let room = try await PublishedRooms.create(
@@ -58,12 +54,10 @@ struct LinkPreviewIntegrationTests {
             try await LinkPreviews.say("hello from the open air", in: room, as: alice, in: scenario)
             let link = try Self.roomLink(Permalink.room(room, canonicalAlias: nil, via: [try ServerName(scenario.server.serverName)]), in: scenario)
 
-            // Act
             let state = await scenario.surface.links.state(of: link)
             let shown = try await LinkPreviews.settled(state, in: scenario.surface.makeRoomPreview())
             let membership = try await PublishedRooms.ownMembership(in: room, of: scenario)
 
-            // Assert
             #expect(shown?.summary.worldReadable == true)
             guard case .peeked(let peek)? = shown?.content else {
                 Issue.record("the preview of a world-readable room peeked nothing: \(String(describing: shown?.content))")

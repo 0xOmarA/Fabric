@@ -15,14 +15,12 @@ struct SyncExclusivitySystemTests {
     /// decrypted, with no one-time key claimed.
     @Test func handoversKeepAtMostOneSyncInFlight() async throws {
         try await HostPair.with(named: "sync-exclusive") { pair in
-            // Arrange
             var agent = pair.agent
             var app: RigHost?
             var generations = [pair.first]
             var deliveries: [Delivery] = []
             let rounds = 2
 
-            // Act
             for round in 0..<rounds {
                 for (step, transition) in OwnerTransition.round.enumerated() {
                     deliveries.append(try await pair.deliver("round \(round) step \(step)"))
@@ -52,7 +50,6 @@ struct SyncExclusivitySystemTests {
             }
             let states = try await agent.eventStates(deliveries.flatMap(\.events), account: pair.alice.key)
 
-            // Assert
             #expect(pair.peakSyncsInFlight == 1)
             #expect(generations == Array(pair.first...(pair.first + Int64(rounds * OwnerTransition.round.count))))
             #expect(states.map(\.placements) == Array(repeating: 1, count: deliveries.count * 2))

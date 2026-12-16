@@ -32,7 +32,6 @@ struct KeyExportRoundTripInteropTests {
     /// before any session is read. nio's files use 1,000 rounds: nio derives its keys in pure Python, where the
     /// production 500,000 alone take seconds.
     @Test func keyExportsCrossBetweenFabricAndNioAndEachSideDecryptsTheSameMessages() async throws {
-        // Arrange
         var generator = SplitMix64(seed: 0xE4B_0002)
         let core = try await CoreDevice.create(sender: ToDeviceServer(), oneTimeKeys: 0)
         let fabric = try await FabricSessions.plant(120, rooms: 5, on: core, generator: &generator)
@@ -45,7 +44,6 @@ struct KeyExportRoundTripInteropTests {
             writer: core.writer, readers: core.readers, jobs: jobs, role: .app, time: ManualTimeSource().timeSource, jitter: .none)
         let ticket = exports.submit(KeyExportRequest(destination: files.fabricExport, passphrase: Passphrase(Self.passphrase)))
 
-        // Act
         _ = try await drain.drainAvailable()
         let nio = try await EIPeer.with(.nio) { nio in
             (
@@ -73,7 +71,6 @@ struct KeyExportRoundTripInteropTests {
             try Self.alteredCopy(of: files.nioExport, into: files.altered), passphrase: Passphrase(Self.passphrase))
         let fabricText = try String(contentsOf: files.fabricExport, encoding: .utf8)
 
-        // Assert
         #expect(Self.outcome(exports.status(of: ticket)) == .exported(sessions: 120, skipped: 0))
         #expect(fabric.expected.decrypted == 240 && fabric.expected.undecryptable == 114)
         #expect(nio.imported.sessions == SessionsRead(count: 120, digest: fabric.digest))

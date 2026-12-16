@@ -10,7 +10,6 @@ import Testing
 struct SSOCallbackTests {
     /// The attempt's own callback, with the items in either order, yields its token.
     @Test func callbackOfTheAttemptYieldsItsLoginToken() throws {
-        // Arrange
         let scheme = Channel.tests.bundleIdentifier
         let attempt = SSOAttemptIdentifier.random()
         let callbacks = [
@@ -18,10 +17,8 @@ struct SSOCallbackTests {
             "\(scheme):/sso/callback?loginToken=token-1&attempt=\(attempt.text)",
         ]
 
-        // Act
         let tokens = try callbacks.map { SSOCallback.loginToken(in: try #require(URL(string: $0)), for: attempt, channel: .tests) }
 
-        // Assert
         #expect(tokens == ["token-1", "token-1"])
     }
 
@@ -29,7 +26,6 @@ struct SSOCallbackTests {
     /// another path, another channel's scheme (the release and development identities', on purpose), a path that merely starts with the SSO path, and a missing, empty or
     /// repeated `loginToken`.
     @Test func callbackThatIsNotTheAttemptsYieldsNoToken() throws {
-        // Arrange
         let scheme = Channel.tests.bundleIdentifier
         let attempt = SSOAttemptIdentifier.random()
         let other = SSOAttemptIdentifier.random()
@@ -51,23 +47,18 @@ struct SSOCallbackTests {
             "\(scheme):/sso/callback#attempt=\(id)&loginToken=token-1",
         ]
 
-        // Act
         let tokens = try callbacks.map { SSOCallback.loginToken(in: try #require(URL(string: $0)), for: attempt, channel: .tests) }
 
-        // Assert
         #expect(tokens == Array(repeating: nil, count: callbacks.count))
     }
 
     /// The attempt's `redirectUrl` is the channel's SSO callback naming the identifier, and identifiers are 32
     /// URL-safe characters (192 bits) that differ between attempts.
     @Test func redirectNamesAFreshIdentifierOfTheAttempt() {
-        // Arrange
         let attempts = (0..<100).map { _ in SSOAttemptIdentifier.random() }
 
-        // Act
         let redirect = OAuthRedirect.ssoCallback(channel: .tests, attempt: attempts[0])
 
-        // Assert
         #expect(redirect == "\(Channel.tests.bundleIdentifier):/sso/callback?attempt=\(attempts[0].text)")
         #expect(Set(attempts).count == 100)
         #expect(attempts.allSatisfy { $0.text.count == 32 })

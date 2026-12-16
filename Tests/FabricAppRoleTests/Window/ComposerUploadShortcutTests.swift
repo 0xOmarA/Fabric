@@ -12,7 +12,6 @@ struct ComposerUploadShortcutTests {
     /// Command-O chooses a file only when the current composer accepts attachments.
     @Test(arguments: [true, false])
     func uploadOpensTheExistingFilesChooser(_ editable: Bool) async throws {
-        // Arrange
         let open = try await ComposerFocusRealWindowTests.launch()
         let surface = open.controller.pane.composerSurface
         let composer = try #require(open.controller.pane.composer)
@@ -28,13 +27,11 @@ struct ComposerUploadShortcutTests {
             windowNumber: open.window.windowNumber, context: nil, characters: "o",
             charactersIgnoringModifiers: "o", isARepeat: false, keyCode: 31))
 
-        // Act
         let handled = open.window.performKeyEquivalent(with: event)
         let attachments = composer.attachments
         let focused = open.window.firstResponder === composer.textView
         await open.close()
 
-        // Assert
         #expect(handled)
         #expect(chooserUses == (editable ? [false] : []))
         #expect(attachments == (editable ? [.file(file)] : []))

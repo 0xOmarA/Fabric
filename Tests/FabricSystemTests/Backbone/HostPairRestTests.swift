@@ -20,12 +20,10 @@ struct HostPairRestTests {
     @Test func presentationPassOnAMemberWithARequestHeldBeforeTheServerFailsBeforeItsClockMoves() async throws {
         let gate = HandOffGate()
         try await HostPair.with(named: "pair-present-hand-off", agentTransport: { gate.transport(over: $0) }) { pair in
-            // Arrange
             gate.close(holding: Self.sync)
             _ = try await pair.deliver("held")
             let clockBefore = pair.agent.time.continuous.now
 
-            // Act
             let refusal = await Self.refusal { try await pair.present(on: pair.agent) }
             let atTheRefusal = pair.agent.exchanges
             let clockAfter = pair.agent.time.continuous.now
@@ -33,7 +31,6 @@ struct HostPairRestTests {
             let released = gate.open()
             try await pair.settle()
 
-            // Assert
             #expect(refusal == .refused(.exchangesUnmatched([atTheRefusal])))
             #expect(atTheRefusal.onTheWire == atTheRefusal.heldByServer + 1)
             #expect(clockAfter == clockBefore)
@@ -48,11 +45,9 @@ struct HostPairRestTests {
     @Test func settleAroundTheCutOfAMemberWithARequestHeldBeforeTheServerFails() async throws {
         let gate = HandOffGate()
         try await HostPair.with(named: "pair-cut-hand-off", agentTransport: { gate.transport(over: $0) }) { pair in
-            // Arrange
             gate.close(holding: Self.sync)
             _ = try await pair.deliver("held")
 
-            // Act
             let refusal = await Self.refusal { try await pair.settleAroundTheCut(pair.agent) }
             let atTheRefusal = pair.agent.exchanges
             let held = gate.heldCount
@@ -60,7 +55,6 @@ struct HostPairRestTests {
             let after = await Self.refusal { try await pair.settleAroundTheCut(pair.agent) }
             try await pair.settle()
 
-            // Assert
             #expect(refusal == .refused(.exchangesUnmatched([atTheRefusal])))
             #expect(atTheRefusal.onTheWire == atTheRefusal.heldByServer + 1)
             #expect(held == 1)

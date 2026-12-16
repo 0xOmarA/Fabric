@@ -21,10 +21,8 @@ import Testing
 struct ComposerRenders {
     /// Three or twenty answers leave the question, actions and at least 96 pt of transcript in the minimum window.
     @Test func compactPollKeepsTheConversationVisible() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "composer-poll-compact")
 
-        // Act
         let run = try await DesignScene.run(seeding: [.designReview(.files)]) { scene, corpus in
             let window = try #require(scene.composition.window)
             let session = corpus.session
@@ -48,7 +46,6 @@ struct ComposerRenders {
             return (three + twenty, transcript, maximumTranscript)
         }
 
-        // Assert
         #expect(run.value.0.count == 4)
         #expect(run.value.1 >= 96 && run.value.2 >= 96)
         for render in run.value.0 {
@@ -74,11 +71,9 @@ struct ComposerRenders {
     /// Glass-experiments' empty composer, whose placeholder ends "(not encrypted)", and the invite bar of Book Club in
     /// the composer's place, light and dark.
     @Test func composerRendersOtherConversations() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "composer")
         let cases: [(CorpusRow, CorpusRoom, String)] = [(.glassExperiments, .glassExperiments, "not-encrypted"), (.invites, .bookClub, "invite-bar")]
 
-        // Act
         var renders: [ComposerRender] = []
         for (row, room, state) in cases {
             let run = try await DesignScene.run(seeding: [.row(row)]) { scene, corpus in
@@ -98,7 +93,6 @@ struct ComposerRenders {
             renders += run.value
         }
 
-        // Assert
         #expect(renders.count == 4)
         for render in renders {
             let problems = Self.problems(of: render)
@@ -110,10 +104,8 @@ struct ComposerRenders {
     /// code takes the inline code role's size, as the sent message does, and its chip meets the space before it, so the
     /// chip stands one space from "of" and not two.
     @Test func composerRendersInlineCodeAsSent() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "composer")
 
-        // Act
         let run = try await DesignScene.run(seeding: [.designReview(.files)]) { scene, corpus in
             let window = try #require(scene.composition.window)
             await scene.show(try #require(corpus.manifest.rooms[.designReview]), in: corpus.session)
@@ -131,7 +123,6 @@ struct ComposerRenders {
             return InlineCodeRun(renders: outputs, text: view.string, chipEdge: chip.rect.minX - view.textContainerOrigin.x, textBefore: before, codeSize: font.pointSize)
         }
 
-        // Assert
         #expect(run.value.renders.count == 2)
         for render in run.value.renders {
             let problems = Self.problems(of: render)
@@ -158,12 +149,10 @@ struct ComposerRenders {
 
     /// Four New Message states keep the title, recipient row and recovery line at the minimum window size.
     @Test func composerRendersNewMessageRecipients() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "composer")
         let recipient = try UserId("@ava:example.org")
         let suspended = L10n.newMessageSuspendedLine(server: "example.org")
 
-        // Act
         let run = try await DesignScene.run(seeding: [.designReview(.relations)]) { scene, _ in
             let window = try #require(scene.composition.window)
             var outputs: [ComposerRender] = []
@@ -199,7 +188,6 @@ struct ComposerRenders {
             return outputs
         }
 
-        // Assert
         #expect(run.value.count == 8)
         for render in run.value {
             let drawn = RenderedTranscript.drawn(in: render.output.sidecar)
@@ -216,11 +204,9 @@ struct ComposerRenders {
 
     /// The attachment's Remove action draws at rest, hovered, held, released away and keyboard focused.
     @Test func composerRendersAttachmentRemoveStates() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "composer")
         let attachment = try #require(Self.attachmentFiles().first)
 
-        // Act
         let run = try await DesignScene.run(seeding: [.designReview(.files)]) { scene, corpus in
             let window = try #require(scene.composition.window)
             await scene.show(try #require(corpus.manifest.rooms[.designReview]), in: corpus.session)
@@ -254,7 +240,6 @@ struct ComposerRenders {
             return (outputs, reached, released, focused)
         }
 
-        // Assert
         let (outputs, reached, released, focused) = run.value
         #expect(outputs.count == 10)
         #expect(reached)
@@ -271,10 +256,8 @@ struct ComposerRenders {
 
     /// A visible file provides the single progress readout while its upload is held at 40 percent.
     @Test func composerRendersTheUploadRow() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "composer")
 
-        // Act
         let run = try await DesignScene.run(seeding: CorpusRecipe(parts: [.row(.delays)], entering: false)) { scene, corpus in
             let entry = try await corpus.enter(.pacedUpload)
             let window = try #require(scene.composition.window)
@@ -291,7 +274,6 @@ struct ComposerRenders {
             return outputs
         }
 
-        // Assert
         #expect(run.value.count == 2)
         for output in run.value {
             let shown = output.sidecar.views.filter { $0.visibility == .shown }
@@ -307,14 +289,12 @@ struct ComposerRenders {
     /// line on the box's edge and its halo outside with nothing of it inside the box, as the PNG shows them; and in the
     /// thread card, Noor's reply edited in place and the card's box replying to Ben's reply.
     @Test func composerRendersEditsAndTheFocusRing() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "composer")
         let tab = try #require(
             NSEvent.keyEvent(
                 with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: "\t", charactersIgnoringModifiers: "\t",
                 isARepeat: false, keyCode: 48))
 
-        // Act
         let run = try await DesignScene.run(seeding: [.designReview(.relations)]) { scene, corpus in
             let session = corpus.session
             let manifest = corpus.manifest
@@ -363,7 +343,6 @@ struct ComposerRenders {
             return outputs
         }
 
-        // Assert
         let renders = run.value
         #expect(renders.map(\.state) == ["edit", "edit", "focus-ring", "focus-ring", "thread-edit", "thread-edit", "thread-box-reply", "thread-box-reply"])
         for render in renders {

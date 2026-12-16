@@ -18,7 +18,6 @@ struct SealedPageFileSafetyTests {
     /// (deliberate mistake 7: the identity checks and `SQLITE_OPEN_NOFOLLOW` removed, after which the record text is
     /// written into the store in clear).
     @Test func aLinkInPlaceOfTheSearchFileIsRefused() throws {
-        // Arrange
         let outsideFolder = try TestScratch.newFolder(named: "outside")
         let outside = outsideFolder.appending(path: "elsewhere.sqlite")
         try Data("outside".utf8).write(to: outside)
@@ -41,7 +40,6 @@ struct SealedPageFileSafetyTests {
             }, true, true),
         ]
 
-        // Act
         for (index, entry) in cases.enumerated() {
             let files = try SealedSearchFolder.make("link-\(index)")
             if entry.3 {
@@ -92,7 +90,6 @@ struct SealedPageFileSafetyTests {
             shmOpened = false
         }
 
-        // Assert
         #expect(accepted.isEmpty, "\(accepted)")
         #expect(try Data(contentsOf: outside) == Data("outside".utf8))
         #expect(!shmOpened)
@@ -104,7 +101,6 @@ struct SealedPageFileSafetyTests {
     /// unread. Fails on journal reads forwarded or the journal answered as present (deliberate mistake 3), after which
     /// SQLite plays the forged pages back and the layer seals them under the real key.
     @Test func aPlantedJournalIsDeletedUnreadNeverPlayedBack() throws {
-        // Arrange
         let files = try SealedPageLayerTests.closedFile("journal-plant", rows: 0 ..< 40)
         let forged = try Self.forgedPages()
         let journal = files.folder.appending(path: "search.sqlite-journal")
@@ -112,7 +108,6 @@ struct SealedPageFileSafetyTests {
         try Data().write(to: files.folder.appending(path: "search.sqlite-wal"))
         SealedPageVFS.forget(file: files.search)
 
-        // Act
         let connection = try files.open(key: SealedKeys.key(), access: .write(.existingFile))
         let rows = try SealedSearchFolder.records(on: connection)
         let forgedTable = try SealedSearchFolder.scalar(
@@ -120,7 +115,6 @@ struct SealedPageFileSafetyTests {
         let work = SealedPageVFS.work(file: files.search)
         connection.close()
 
-        // Assert
         #expect(rows.count == 40)
         #expect(forgedTable == .integer(0))
         #expect(work?.pagesSealed == 0)
@@ -136,7 +130,6 @@ struct SealedPageFileSafetyTests {
     /// refused and the log keeps every byte. Fails on a trial open that reaches recovery and truncates the log at close
     /// (deliberate mistake 8: the opening check removed).
     @Test func aWrongKeyNeitherReadsNorLosesTheLog() throws {
-        // Arrange
         let files = try SealedSearchFolder.make("wrong-key-log")
         let writer = try files.open(key: SealedKeys.key(), keepLogOnClose: true)
         try SealedSearchFolder.createSchema(on: writer)
@@ -151,7 +144,6 @@ struct SealedPageFileSafetyTests {
             ("salt", PageKey(key: SymmetricKey(data: [UInt8](repeating: 77, count: 32)), generation: 1)),
         ]
 
-        // Act
         var outcomes: [String] = []
         for (name, key) in wrongKeys {
             var opened = false
@@ -191,7 +183,6 @@ struct SealedPageFileSafetyTests {
         let rows = try SealedSearchFolder.records(on: right)
         right.close()
 
-        // Assert
         #expect(outcomes == [
             "account: refused, 1 failure, 0 opened", "generation: refused, 1 failure, 0 opened",
             "salt: refused, 1 failure, 0 opened",

@@ -20,19 +20,16 @@ struct SidebarFindFieldTests {
     /// clear button, an 18 pt square 5 pt from the box's trailing edge, centred on it.
     @Test(arguments: [SidebarFindField.Variant.conversations, .directMessages])
     func glyphTextAndClearButtonSitWhereSlacksDo(variant: SidebarFindField.Variant) throws {
-        // Arrange
         let field = Self.field()
         field.frame = SidebarFindFieldMetrics.frame(top: 38, minX: 0, maxX: 317)
         field.variant = variant
         let cell = try #require(field.cell as? SidebarFindCell)
         let box = SidebarFindFieldMetrics.box(in: field.bounds)
 
-        // Act
         let glyph = field.glyphRect(of: NSSize(width: 16, height: 16))
         let text = cell.searchTextRect(forBounds: field.bounds)
         let clear = cell.cancelButtonRect(forBounds: field.bounds)
 
-        // Assert
         #expect(glyph == NSRect(x: box.minX + variant.glyphInset, y: box.minY + 6, width: 16, height: 16))
         #expect(variant.glyphInset == (variant == .conversations ? 5 : 9))
         #expect(text.minX == box.minX + (variant == .conversations ? 23 : 31) && text.maxX == clear.minX - 4)
@@ -42,19 +39,16 @@ struct SidebarFindFieldTests {
     /// A click in the halo's reach passes to what lies below; one in the box reaches the field. Assistive applications
     /// are told the box once the host can place it on the screen.
     @Test func onlyTheBoxTakesClicksAndIsReported() {
-        // Arrange
         let host = NSView(frame: NSRect(x: 0, y: 0, width: 317, height: 100))
         let field = Self.field()
         field.frame = SidebarFindFieldMetrics.frame(top: 90, minX: 0, maxX: 317)
         host.addSubview(field)
         field.screenFrame = { view, rect in view.convert(rect, to: nil) }
 
-        // Act
         let inReach = field.hitTest(NSPoint(x: 5, y: field.frame.midY))
         let inBox = field.hitTest(NSPoint(x: 20, y: field.frame.midY))
         let reported = field.accessibilityFrame()
 
-        // Assert
         #expect(inReach == nil && inBox != nil)
         #expect(reported == NSRect(x: 8, y: 62, width: 301, height: 28))
     }
@@ -62,7 +56,6 @@ struct SidebarFindFieldTests {
     /// Escape clears the words and tells the host once, and with no words does nothing more, both times keeping the
     /// keyboard, as Slack's field does; Down asks the host to take the keyboard; other commands are AppKit's.
     @Test func escapeClearsAndKeepsTheFieldAndDownLeavesIt() {
-        // Arrange
         let field = Self.field()
         var told: [String] = []
         var left = 0
@@ -74,13 +67,11 @@ struct SidebarFindFieldTests {
         field.stringValue = "des"
         let editor = NSTextView()
 
-        // Act
         let escaped = field.control(field, textView: editor, doCommandBy: #selector(NSResponder.cancelOperation(_:)))
         let escapedAgain = field.control(field, textView: editor, doCommandBy: #selector(NSResponder.cancelOperation(_:)))
         let down = field.control(field, textView: editor, doCommandBy: #selector(NSResponder.moveDown(_:)))
         let up = field.control(field, textView: editor, doCommandBy: #selector(NSResponder.moveUp(_:)))
 
-        // Assert
         #expect(escaped && escapedAgain && down && !up)
         #expect(field.stringValue.isEmpty && told == [""] && left == 1)
     }

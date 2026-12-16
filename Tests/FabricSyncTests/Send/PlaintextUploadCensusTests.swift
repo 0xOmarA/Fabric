@@ -15,18 +15,15 @@ struct PlaintextUploadCensusTests {
     /// it (600 000 bytes at the peak), and its temporary file in `files.open`; once the item is sent the census holds no
     /// chunk and no open file.
     @Test func plaintextUploadDecryptsInTheContextCensusAndReleasesWhatItHeld() async throws {
-        // Arrange
         let census = ResourceCensus.standalone()
         let harness = try await SendHarness.make(census: census)
         let before = census.snapshot()
         let send = try SendLimitFailureTests.media(try SendLimitFailureTests.stage(Data(repeating: 7, count: 300_000), into: harness.staging))
         try await harness.submit(send)
 
-        // Act
         try await harness.runEngine(on: ManualTimeSource().timeSource, until: SendFailureTests.settled(send.transaction))
         let after = census.snapshot()
 
-        // Assert
         #expect(after.peak(of: CensusName("crypto.attachmentChunks")) == 600_000)
         #expect(after.counts.keys.contains(.live(CensusName("files.open"))))
         #expect(harness.server.uploads.count == 1)

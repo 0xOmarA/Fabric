@@ -22,14 +22,12 @@ struct CustodyWatermarkTests {
     /// observe the watermark, which is Fabric's alone.
     @Test(arguments: [UInt64(0x5EED_0001), 0x5EED_0002, 0x5EED_0003])
     func everyOutboundCryptoWriteAdvancesWatermarkOncePerTransaction(seed: UInt64) async throws {
-        // Arrange
         let bound = try await CryptoStore.bound()
         let world = try await CryptoWorld.seed(bound.writer)
         let baseline = try await CryptoWorld.binding(try bound.fixture.readers())
         var generator = SplitMix64(seed: seed)
         let plan = (0..<60).map { _ in PlannedTransaction.random(using: &generator, world: world) }
 
-        // Act
         var observations: [TransactionObservation] = []
         for transaction in plan {
             let outcome = await StoreOutcome.of {
@@ -41,7 +39,6 @@ struct CustodyWatermarkTests {
             observations.append(TransactionObservation(transaction: transaction, outcome: outcome, after: after))
         }
 
-        // Assert
         var expected = baseline.watermark.value
         var lastAdvance = baseline.lastAdvance
         for (offset, observation) in observations.enumerated() {
@@ -71,13 +68,11 @@ struct CustodyWatermarkTests {
     /// A store without its identity binding cannot record outbound state: the write throws and the session it
     /// tried to store is not there afterwards.
     @Test func outboundWriteOnUnboundStoreRollsBackWithoutState() async throws {
-        // Arrange
         let fixture = try await CryptoStore.fresh()
         let writer = try await fixture.writer()
         let material = try SessionMaterial.make()
         let id = material.session.sessionId
 
-        // Act
         let outcome = await StoreOutcome.of {
             try await CryptoStore.write(writer) { txn throws(StoreFailure) in
                 try OlmSessionStore.insertOutbound(material.session, peer: material.peer, in: &txn)
@@ -87,7 +82,6 @@ struct CustodyWatermarkTests {
             try OlmSessionStore.session(id, in: snapshot)
         }
 
-        // Assert
         #expect(
             outcome
                 == .failed(

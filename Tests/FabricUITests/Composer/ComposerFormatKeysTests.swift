@@ -18,21 +18,18 @@ struct ComposerFormatKeysTests {
     /// Each of Slack's keys turns its format on over a selection and off again, and the bar's formats follow.
     @Test(arguments: [ComposerFormat.bold, .italic, .underline, .strikethrough, .inlineCode, .bulletedList, .numberedList, .quote, .codeBlock])
     func eachKeyTogglesItsFormatOnTheSelection(_ format: ComposerFormat) {
-        // Arrange
         let keyboard = ComposerKeyboard()
         defer { keyboard.close() }
         keyboard.type("some words")
         keyboard.select(NSRange(location: 0, length: 4))
         let before = keyboard.document
 
-        // Act
         let taken = keyboard.shortcut(for: format)
         let on = keyboard.view.formatsCoveringSelection()
         let formatted = keyboard.document
         keyboard.shortcut(for: format)
         let off = keyboard.view.formatsCoveringSelection()
 
-        // Assert
         #expect(taken)
         #expect(on.contains(format))
         #expect(formatted != before)
@@ -43,7 +40,6 @@ struct ComposerFormatKeysTests {
     /// Reassignment, clear and reset each change the keys that reach a real composer action; Divider has no key, as in Slack.
     @Test(arguments: ComposerFormat.allCases.filter { $0 != .divider })
     func reassignmentFollowsTheFocusedComposer(_ format: ComposerFormat) throws {
-        // Arrange
         let bindings = ShortcutBindings()
         let keyboard = ComposerKeyboard(bindings: bindings)
         defer { keyboard.close() }
@@ -57,7 +53,6 @@ struct ComposerFormatKeysTests {
             format == .link ? keyboard.actions.requests.count : (keyboard.view.formatsCoveringSelection().contains(format) ? 1 : 0)
         }
 
-        // Act
         let assigned = bindings.set([custom], for: command)
         keyboard.shortcut(original.key, keyCode: 0, original.modifiers.mask)
         let oldEffect = effect()
@@ -71,7 +66,6 @@ struct ComposerFormatKeysTests {
         keyboard.shortcut(original.key, keyCode: 0, original.modifiers.mask)
         let restoredEffect = effect()
 
-        // Assert
         #expect(assigned == .available, "\(command.id)")
         #expect(oldEffect == 0, "\(command.id)")
         #expect(changedEffect == 1 && clearedEffect == 1, "\(command.id)")
@@ -84,13 +78,11 @@ struct ComposerFormatKeysTests {
     /// turns it off for what follows; the bar hears of each change.
     @Test(arguments: inline)
     func withNothingSelectedTheKeyIsATypingState(_ format: ComposerFormat, _ style: InlineStyle) {
-        // Arrange
         let keyboard = ComposerKeyboard()
         defer { keyboard.close() }
         var heard = 0
         keyboard.view.formatsChanged = { heard += 1 }
 
-        // Act
         keyboard.shortcut(for: format)
         let shown = keyboard.view.formatsCoveringSelection()
         let heardOn = heard
@@ -98,7 +90,6 @@ struct ComposerFormatKeysTests {
         keyboard.shortcut(for: format)
         keyboard.type(" off")
 
-        // Assert
         #expect(shown.contains(format))
         #expect(heardOn > 0)
         #expect(keyboard.document == RichDocument(blocks: [.paragraph([.styled(style, [.text("on")]), .text(" off")])]))
@@ -106,16 +97,13 @@ struct ComposerFormatKeysTests {
 
     /// ⇧⌘U asks for a link on the selection, as Add Link… does.
     @Test func shiftCommandUAsksForALink() {
-        // Arrange
         let keyboard = ComposerKeyboard()
         defer { keyboard.close() }
         keyboard.type("site")
         keyboard.select(NSRange(location: 0, length: 4))
 
-        // Act
         let taken = keyboard.shortcut(for: .link)
 
-        // Assert
         #expect(taken)
         #expect(keyboard.actions.requests == ["link"])
     }
@@ -123,7 +111,6 @@ struct ComposerFormatKeysTests {
     /// The keys belong to the box only while it has the keyboard: elsewhere they reach the menu bar, so ⇧⌘U there
     /// marks the conversation and ⌘B does nothing to the box.
     @Test func keysActOnlyWhileTheBoxHasTheKeyboard() {
-        // Arrange
         let keyboard = ComposerKeyboard()
         defer { keyboard.close() }
         keyboard.type("word")
@@ -131,11 +118,9 @@ struct ComposerFormatKeysTests {
         keyboard.window.makeFirstResponder(nil)
         let before = keyboard.document
 
-        // Act
         let bold = keyboard.shortcut(for: .bold)
         let link = keyboard.shortcut(for: .link)
 
-        // Assert
         #expect(!bold && !link)
         #expect(keyboard.document == before)
         #expect(keyboard.actions.requests.isEmpty)
@@ -143,21 +128,18 @@ struct ComposerFormatKeysTests {
 
     /// A key's format is one undo step, and redo puts it back.
     @Test func aKeysFormatIsOneUndo() {
-        // Arrange
         let keyboard = ComposerKeyboard()
         defer { keyboard.close() }
         keyboard.type("word")
         let plain = keyboard.document
         keyboard.select(NSRange(location: 0, length: 4))
 
-        // Act
         keyboard.shortcut(for: .bold)
         let bold = keyboard.document
         keyboard.undo.undo()
         let undone = keyboard.document
         keyboard.undo.redo()
 
-        // Assert
         #expect(bold == RichDocument(blocks: [.paragraph([.styled(.bold, [.text("word")])])]))
         #expect(undone == plain)
         #expect(keyboard.document == bold)
@@ -166,7 +148,6 @@ struct ComposerFormatKeysTests {
     /// The Format menu's items carry Slack's keys, each the box's own action, checked while its format is on at the
     /// selection; the bar's cells name the same keys.
     @Test func formatMenuShowsEachKeyAndState() throws {
-        // Arrange
         let keyboard = ComposerKeyboard()
         defer { keyboard.close() }
         keyboard.type("- item")
@@ -179,13 +160,11 @@ struct ComposerFormatKeysTests {
             (item.representedObject as? String).map { formatIDs.contains($0) } ?? false
         }
 
-        // Act
         let checked = items.filter { item in
             _ = keyboard.view.validateMenuItem(item)
             return item.state == .on
         }.map(\.title)
 
-        // Assert
         let byTitle = Dictionary(grouping: items, by: \.title)
         let expected: [String: ComposerFormat] = [
             "Bold": .bold, "Italic": .italic, "Underline": .underline, "Strikethrough": .strikethrough, "Add Link…": .link, "Inline Code": .inlineCode,
@@ -208,38 +187,32 @@ struct ComposerFormatKeysTests {
 
     @Test(arguments: [ComposerFormat.codeBlock, .inlineCode])
     func togglingCodeTwiceRestoresLinksAndEmphasis(_ code: ComposerFormat) {
-        // Arrange
         let keyboard = ComposerKeyboard()
         defer { keyboard.close() }
         keyboard.view.paste(.plain("**Bold** and [link](https://example.org) with _emphasis_"), changeCount: 1)
         let original = keyboard.document
         keyboard.select(NSRange(location: 0, length: keyboard.view.string.utf16.count))
 
-        // Act
         keyboard.view.applyFormat(code, sender: nil)
         let coded = keyboard.document
         keyboard.view.applyFormat(code, sender: nil)
 
-        // Assert
         #expect(coded != original)
         #expect(keyboard.document == original)
     }
 
     @Test(arguments: ["# Heading\n\nBody", "Before `sample` after", "Before\n\n```js\ncode\n```\n\nAfter"])
     func boldAcrossDifferentTypefacesOnlyCountsTextItCanChange(_ draft: String) {
-        // Arrange
         let keyboard = ComposerKeyboard()
         defer { keyboard.close() }
         keyboard.view.paste(.plain(draft), changeCount: 1)
         keyboard.select(NSRange(location: 0, length: keyboard.view.string.utf16.count))
         let original = keyboard.document
 
-        // Act
         keyboard.view.toggleComposerBold(nil)
         let active = keyboard.view.formatsCoveringSelection()
         keyboard.view.toggleComposerBold(nil)
 
-        // Assert
         #expect(active.contains(.bold))
         #expect(keyboard.document == original)
     }

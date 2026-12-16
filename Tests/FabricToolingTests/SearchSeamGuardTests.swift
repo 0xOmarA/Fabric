@@ -98,16 +98,13 @@ struct SearchSeamGuardTests {
     /// No source reaches an engine but through the seam, and each allowed place still holds what its rule finds, so the
     /// walk reads the sources it means to.
     @Test func noSourceReachesAnEngineButThroughTheSeam() async throws {
-        // Arrange
         let root = Tooling.repositoryRoot
         func read(_ path: String) throws -> String {
             try String(contentsOf: root.appending(path: path), encoding: .utf8)
         }
 
-        // Act
         let found = try await Self.breaches(under: root)
 
-        // Assert
         #expect(found == [], "\(found.joined(separator: "\n"))")
         #expect(try read("Sources/FabricSearch/Seam/MessageSearchEngines.swift").contains("SearchSession(readers: parts.readers"))
         #expect(try read("Sources/FabricAppRole/Composition/AppSystem.swift").contains(
@@ -120,12 +117,10 @@ struct SearchSeamGuardTests {
     /// No text Fabric shows names an engine or tells the person which one answered (the lead's third condition of
     /// 2026-11-17): no line of the strings under `Localization` says "engine", "old index", "new index" or "search index".
     @Test func noShownTextNamesAnEngine() throws {
-        // Arrange
         let folder = Tooling.repositoryRoot.appending(path: "Localization")
         let files = ["en.strings", "en.stringsdict"].map { folder.appending(path: $0) }
         let naming = try Regex(#"(?i)\bengines?\b|\b(old|new|search) index\b"#)
 
-        // Act
         var found: [String] = []
         for file in files {
             let text = try String(contentsOf: file, encoding: .utf8)
@@ -135,7 +130,6 @@ struct SearchSeamGuardTests {
             }
         }
 
-        // Assert
         #expect(found == [], "\(found.joined(separator: "\n"))")
         #expect(files.allSatisfy { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) })
     }
@@ -143,7 +137,6 @@ struct SearchSeamGuardTests {
     /// A window, a model, the runtime and a tool that each build an engine, or read the switch themselves, are reported
     /// by file and line; the same names in a comment, and in the places each rule allows, are not.
     @Test func plantedWaysAroundTheSeamAreReportedByFileAndLine() async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "seam")
         let files = [
             "Sources/FabricUI/Search/Planted.swift": """
@@ -188,10 +181,8 @@ struct SearchSeamGuardTests {
             try text.write(to: file, atomically: true, encoding: .utf8)
         }
 
-        // Act
         let found = try await Self.breaches(under: root)
 
-        // Assert
         #expect(
             found.sorted() == [
                 "Sources/FabricAgentAccess/Search/Planted.swift:1: reads the search switch",

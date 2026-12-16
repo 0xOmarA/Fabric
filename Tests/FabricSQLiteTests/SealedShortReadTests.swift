@@ -42,14 +42,11 @@ struct SealedShortReadTests {
     /// open to changes, as SQLite reads such a page from any file; a page within the file opens. Fails on a layer that
     /// takes every short read for a truncation (deliberate mistake 11, the rule of 47d19af206).
     @Test func aPageWhollyPastTheEndReadsAsZeros() {
-        // Arrange
         let shortRead = SQLITE_IOERR | (2 << 8)
 
-        // Act
         let past = Self.read(size: 4096, offset: 4096, count: 4096)
         let within = Self.read(size: 8192, offset: 4096, count: 4096)
 
-        // Assert
         #expect(past.code == shortRead)
         #expect(past.bytes == [UInt8](repeating: 0, count: 4096))
         #expect(!past.closed)
@@ -60,13 +57,10 @@ struct SealedShortReadTests {
     /// A page only partly on disk (the file cut inside it) is `SQLITE_IOERR_DATA` and closes the file to changes, never
     /// zeros. Fails on a layer that reads a torn page as zeros (deliberate mistake 10).
     @Test func aPagePartlyPastTheEndIsADataError() {
-        // Arrange
         let dataError = SQLITE_IOERR | (32 << 8)
 
-        // Act
         let torn = Self.read(size: 6000, offset: 4096, count: 4096)
 
-        // Assert
         #expect(torn.code == dataError)
         #expect(torn.closed)
     }

@@ -15,7 +15,6 @@ struct JournalBackoffTests {
     /// backoff, is sent again only when it ends, and the second answer ends the session and removes the owed logout
     /// and the pending item.
     @Test func aServerLogoutThatFailedTransientlyIsSentAgainExactlyWhenItsBackoffEnds() async throws {
-        // Arrange
         let fixture = try await JournalFixture.make()
         let sender = ScriptedSender()
         sender.script(.logout, .failure(.serverUnavailable(status: 503)))
@@ -25,7 +24,6 @@ struct JournalBackoffTests {
         let resuming = fixture.time.activity.root("test.resume") { await journal.resume(fixture.account) }
         await fixture.time.continuous.sleepers(atLeast: 1)
 
-        // Act
         let backoff = fixture.time.nextDeadline
         let owedWhileWaiting = try await fixture.logouts.lookup(fixture.account)
         await fixture.time.advance(by: .seconds(2) - .nanoseconds(1))
@@ -33,7 +31,6 @@ struct JournalBackoffTests {
         await fixture.time.advance(by: .nanoseconds(1))
         let progress = await resuming.value
 
-        // Assert
         #expect(backoff?.after == .seconds(2))
         #expect(sentBeforeTheBackoffEnded == 1)
         #expect(progress == .completed(.sessionEnded))

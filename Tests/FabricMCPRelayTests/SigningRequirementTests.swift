@@ -8,15 +8,12 @@ extension FabricMCPRelaySuite {
     @Suite struct SigningRequirementTests {
         /// The three readings of the own signature give the three requirements.
         @Test func anUnreadableOwnSignatureRequiresWhatNoCodeMeets() {
-            // Arrange
             let identifier = "app.fabric.mac.tests"
 
-            // Act
             let signed = SigningRequirement.text(identifier: identifier, ownTeam: .team("FABRIC0001"))
             let adHoc = SigningRequirement.text(identifier: identifier, ownTeam: .noTeam)
             let unreadable = SigningRequirement.text(identifier: identifier, ownTeam: .unreadable)
 
-            // Assert
             #expect(signed == #"identifier "app.fabric.mac.tests" and anchor apple generic and certificate leaf[subject.OU] = "FABRIC0001""#)
             #expect(adHoc == #"identifier "app.fabric.mac.tests""#)
             #expect(unreadable == "never")

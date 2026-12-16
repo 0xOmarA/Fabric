@@ -25,7 +25,6 @@ struct TypingTests {
     @Test
     func typingBehavesAgainstTuwunel() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let bob = try await fixture.keyPeer("bob")
             let room = try await fixture.createRoom(name: "Typing", invite: [bob.account.userID])
             try await bob.join(room)
@@ -37,7 +36,6 @@ struct TypingTests {
             let alicesTyping = SetTyping(userId: alice, roomId: room, request: SetTypingRequest(typing: false)).path.encoded
             let proxy = fixture.net.proxy
 
-            // Act
             let observed = try await owner.running(sync: .off) { _ in
                 let start = try await owner.submit(SetTypingCommand(room: room, typing: .typing), lane: .independent)
                 _ = try await owner.settled(start, "the typing start settles")
@@ -57,7 +55,6 @@ struct TypingTests {
             let puts = try await proxy.finishedLog(since: logStart) { $0.method == "PUT" && $0.path.contains("/typing/") }
             await bob.stop()
 
-            // Assert
             #expect(observed.typing.matched)
             #expect(observed.typing.users.contains(alice.rawValue))
             #expect(observed.stopped.matched)

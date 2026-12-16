@@ -16,7 +16,6 @@ struct OwnershipPlanTests {
     /// whose owner is composed silent; the same scope posting as usual yields `b` with `planChanged` and acquires it again
     /// composed standard.
     @Test func planScopesAcquisitionAndYieldsWhatItChanges() async throws {
-        // Arrange
         let unit = try await RuntimeUnit.make(role: .app)
         let first = try await unit.signIn()
         let second = try await unit.signIn()
@@ -32,7 +31,6 @@ struct OwnershipPlanTests {
         await recordSecond.waitFor { $0 == .observing(.blocked(.outOfScope)) || $0.isOwning }
         let secondBefore = recordSecond.history
 
-        // Act
         await runtime.apply(OwnershipPlan(scope: .only([second.key]), posting: .silent))
         await recordSecond.waitForOwning()
         await recordFirst.waitFor { $0 == .observing(.blocked(.outOfScope)) }
@@ -44,7 +42,6 @@ struct OwnershipPlanTests {
         await runtime.quit(.terminating)
         await running.value
 
-        // Assert
         #expect(!secondBefore.contains { $0.isOwning || $0 == .acquiring })
         #expect(recordFirst.history.contains(.yielding(.planChanged)))
         #expect(firstOwned == nil)

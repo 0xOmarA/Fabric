@@ -22,7 +22,6 @@ struct QuitVerificationCancelTests {
     /// it is let go, the cancel is recorded while this process still owns the account, and then the account yields and
     /// the run ends.
     @Test func aQuitYieldsOnlyOnceTheCancelOfAClosedFlowIsRecorded() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             try await VerificationCompositionTests.placeRequest(in: scene, account: account)
         }
@@ -33,7 +32,6 @@ struct QuitVerificationCancelTests {
         let held = HeldRecording(commands: open.session.surface.commands) { await coordinator.runtime(of: key) != nil }
         open.session.verifications.gateway = InboxVerifications(commands: held)
 
-        // Act
         open.composition.takeDownForQuit(everything: false)
         await held.latch.untilHeld(atLeast: 1)
         let quitting = open.scene.begin("test.quit") { await open.composition.quit() }
@@ -47,7 +45,6 @@ struct QuitVerificationCancelTests {
         let recorded = held.ownedAtEachRecording
         await open.close()
 
-        // Assert
         #expect(ownedWhileHeld)
         #expect(recordedWhileHeld.isEmpty)
         #expect(progress == .stopping)

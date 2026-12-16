@@ -23,11 +23,9 @@ struct SourceWindowRenders {
     /// The window titled for its event, holding the stored JSON as it was read, and, when the read failed, the sentence
     /// with Try Again. Mistake: the window drawn empty, or with the reading line once the read ended.
     @Test func viewSourceRendersTheSourceAndAFailedReadInBothAppearances() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "source-window")
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
 
-        // Act
         let run = try await DesignScene.run { scene in
             var outputs: [RenderOutput] = []
             var texts: [String] = []
@@ -49,7 +47,6 @@ struct SourceWindowRenders {
             return (outputs, texts)
         }
 
-        // Assert
         let (outputs, texts) = run.value
         #expect(outputs.count == 4)
         #expect(texts.first == Self.source)

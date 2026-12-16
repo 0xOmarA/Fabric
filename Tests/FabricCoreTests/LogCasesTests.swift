@@ -12,7 +12,6 @@ struct LogCasesTests {
     /// Case names, numbers and Booleans are in clear; identifiers hashed; text redacted; a URL hashed; a collection by
     /// its count; a struct by its type name; Foundation's errors by domain and code.
     @Test func aValueShowsItsCasesAndNumbersAndHidesWhatItCarries() throws {
-        // Arrange
         let room = try RoomId("!planted-room-4Q:example.org")
         let values: [Any?] = [
             Shape.plain, Shape.counted(404, retry: true), Shape.about(room), Shape.said("planted server text 4Q"),
@@ -22,10 +21,8 @@ struct LogCasesTests {
             Optional<Shape>.none,
         ]
 
-        // Act
         let shown = values.map(LogCases.publicText(of:))
 
-        // Assert
         #expect(
             shown == [
                 "plain", "counted(404, retry: true)", "about(<mask.hash>)", "said(<private>)", "fetched(<mask.hash>)", "bytes([16])",
@@ -41,19 +38,16 @@ struct LogCasesTests {
     /// code: the line's public text holds neither the path of the folder nor the home folder above it, which the
     /// error's description quotes.
     @Test func accountFolderFailureLogsNoPath() async throws {
-        // Arrange
         let account = try TestScratch.newFolder(named: "planted-account-4Q")
         try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: account.path(percentEncoded: false))
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: account.path(percentEncoded: false)) }
         let folder = AccountFolder(["planted-folder-4Q"], in: account)
 
-        // Act
         let lines = await LogTap.listen { tap in
             #expect(throws: AccountFolderFailure.refused) { try folder.create(.standard) }
             return tap.records.filter { $0.category == .store && $0.text.hasPrefix("an account folder could not be created") }
         }
 
-        // Assert
         #expect(!lines.isEmpty)
         #expect(lines.allSatisfy { !$0.publicText.contains("planted") && !$0.publicText.contains(NSHomeDirectory()) }, "\(lines.map(\.publicText))")
     }

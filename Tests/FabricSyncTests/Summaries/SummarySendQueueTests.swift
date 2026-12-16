@@ -13,38 +13,32 @@ struct SummarySendQueueTests {
     /// Each set of outgoing phases yields the state DC 12.3 prescribes.
     @Test(arguments: SendQueueCase.allCases)
     func outgoingPhasesYieldSendQueueState(_ row: SendQueueCase) async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make("queue")
         try await fixture.join(room, state: try SummaryState.room(room))
 
-        // Act
         for (index, phase) in row.phases.enumerated() {
             try await fixture.queue("t\(index)", kind: .message, content: ["msgtype": "m.text", "body": "queued"], phase: phase, in: room)
         }
         try await fixture.touch(.outgoing, scope: .room(room))
         let summary = try await fixture.summary(room)
 
-        // Assert
         #expect(summary?.sendQueue == row.expected, "\(row)")
     }
 
     /// In-room verification items (a failed one and a queued one) leave the room's send queue empty: the user sees
     /// the flow, not its events, and has no Retry or Cancel for them (CR-W7-9).
     @Test func verificationItemsLeaveTheSendQueueEmpty() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make("queue")
         try await fixture.join(room, state: try SummaryState.room(room))
         let content: JSONValue = ["from_device": "DEVICE", "m.relates_to": ["rel_type": "m.reference", "event_id": "$request"]]
 
-        // Act
         try await fixture.queue("t0", kind: .verification, content: content, phase: 7, in: room)
         try await fixture.queue("t1", kind: .verification, content: content, phase: 1, in: room)
         try await fixture.touch(.outgoing, scope: .room(room))
         let summary = try await fixture.summary(room)
 
-        // Assert
         #expect(summary?.sendQueue == .empty)
     }
 }

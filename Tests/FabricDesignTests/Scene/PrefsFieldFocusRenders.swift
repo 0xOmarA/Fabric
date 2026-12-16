@@ -17,7 +17,6 @@ struct PrefsFieldFocusRenders {
     /// no edge again.
     @Test(arguments: kinds)
     func theEdgeFollowsTheKeyboard(kind: String) async throws {
-        // Arrange
         let text = Box()
         let binding = Binding(get: { text.value }, set: { text.value = $0 })
         let input = switch kind {
@@ -39,14 +38,12 @@ struct PrefsFieldFocusRenders {
         content.layoutSubtreeIfNeeded()
         let field = try #require(Self.field(in: host))
 
-        // Act
         let resting = try await Self.edgePixels(around: field, in: content, window: window)
         _ = window.makeFirstResponder(field)
         let keyboard = try await Self.edgePixels(around: field, in: content, window: window)
         _ = window.makeFirstResponder(other)
         let left = try await Self.edgePixels(around: field, in: content, window: window)
 
-        // Assert
         #expect(resting == 0, "\(kind) at rest: \(resting)")
         #expect(keyboard > 40, "\(kind) with the keyboard: \(keyboard)")
         #expect(left == 0, "\(kind) after the keyboard left: \(left)")

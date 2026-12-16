@@ -7,11 +7,9 @@ import Testing
 @Suite(.scratchDirectory, .reportRun)
 struct ShippedSearchReportTests {
     @Test func reportTheShippedReadersAnswers() async throws {
-        // Arrange
         let corpus = try await SharedCorpus.corpus(.small)
         let engine = try await ShippedSearch.make(corpus)
 
-        // Act
         let run: YardstickRun
         do {
             run = try await YardstickRun.measure(engine, on: corpus)
@@ -25,7 +23,6 @@ struct ShippedSearchReportTests {
             QueryResult(query: $0, run: run, gap: gaps[$0.text], firstTexts: engine.firstTexts(for: $0.text), searchedAs: engine.searchedAs(for: $0.text))
         }
 
-        // Assert
         #expect(run.answers.count == corpus.queries.count)
         #expect(results.contains { result in result.firstPage.contains { result.best.contains($0.id) } })
         let report = SearchReport(graded: run.scores().questions, queries: results)

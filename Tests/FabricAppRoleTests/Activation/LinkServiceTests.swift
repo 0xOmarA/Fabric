@@ -32,14 +32,12 @@ struct LinkServiceTests {
     /// for a request with neither. Fails if a request is dropped, read from anywhere but its own pasteboard, or sent as
     /// anything but a link to open.
     @Test func eachRequestGoesToTheRoleAsALinkToOpen() async throws {
-        // Arrange
         let scene = try AppScene()
         let events = AppEvents()
         let delegate = AppDelegate(composition: scene.composition(), events: events)
         let boards = [Self.pasteboard("matrix:u/alice:example.org", as: .URL), Self.pasteboard(Self.message), Self.pasteboard(nil)]
         defer { boards.forEach { $0.releaseGlobally() } }
 
-        // Act
         for board in boards {
             delegate.linkService.request(board)
         }
@@ -51,7 +49,6 @@ struct LinkServiceTests {
             }
         }
 
-        // Assert
         #expect(received == [.openLink("matrix:u/alice:example.org"), .openLink(Self.message), .openLink("")])
         #expect(LinkService.instancesRespond(to: NSSelectorFromString(LinkService.message + ":userData:error:")))
     }
@@ -60,16 +57,13 @@ struct LinkServiceTests {
     /// it does, the test host and a bundle without it (a test copy) do not. Fails if a bundle without the Service would
     /// register the provider, or the real app's would not.
     @Test func onlyABundleDeclaringTheServiceRegistersIt() throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "link-service")
         let declaring = try Self.bundle(in: folder, named: "Declaring", services: [["NSMessage": LinkService.message, "NSPortName": "Fabric"]])
         let stripped = try Self.bundle(in: folder, named: "Stripped", services: nil)
         let other = try Self.bundle(in: folder, named: "Other", services: [["NSMessage": "somethingElse", "NSPortName": "Fabric"]])
 
-        // Act
         let answers = [declaring, stripped, other, Bundle.main].map(LinkService.declares(in:))
 
-        // Assert
         #expect(answers == [true, false, false, false])
     }
 

@@ -27,13 +27,11 @@ struct RoomPreviewRenders {
 
     /// Every state draws its own words, and a state that has none of a neighbour's words does not show them.
     @Test func previewStatesRenderInLightAndDark() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "room-preview")
         let states = Self.states
         var words: [String: [String]] = [:]
         var joins: [String: Bool] = [:]
 
-        // Act
         for appearance in RenderSet.a.appearances {
             for state in states {
                 let source = StatePreviews(summary: state.summary, peek: state.peek)
@@ -65,7 +63,6 @@ struct RoomPreviewRenders {
             }
         }
 
-        // Assert
         for state in states {
             let shown = words[state.name] ?? []
             for line in state.shows {

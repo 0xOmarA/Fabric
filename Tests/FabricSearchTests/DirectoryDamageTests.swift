@@ -23,11 +23,9 @@ struct DirectoryDamageTests {
     /// same rows.
     @Test(arguments: FullTextTable.directories)
     func membershipChangeAfterFlippedDirectoryByteCommitsAndRebuildsDirectoriesOnly(table: FullTextTable) async throws {
-        // Arrange
         let damaged = try await Self.damagedStore(table)
         let search = DirectorySearch(readers: damaged.readers, damage: RecordingDamage())
 
-        // Act
         try await damaged.setRoom(
             Self.team, own: .joined, members: [TestMember(user: Self.erin, membership: "join", displayName: "Erin Quill")])
         let requested = try await damaged.read { snapshot throws(StoreFailure) in
@@ -42,7 +40,6 @@ struct DirectoryDamageTests {
         let messages = try await damaged.searchAll("agenda")
         let after = try await IndexRows.read(damaged, room: Self.team)
 
-        // Assert
         #expect(requested == [.directories])
         #expect(rows.documents == 3)
         #expect(rows.pending.isEmpty)
@@ -60,7 +57,6 @@ struct DirectoryDamageTests {
     /// the directory rebuild rather than a message-index rebuild, the job yields to it, one rebuild runs, and the
     /// drain ends with the joined room's members found and the message index unchanged.
     @Test func peopleMarksAfterFlippedPeopleByteRebuildDirectoriesOnceAndDrain() async throws {
-        // Arrange
         let damaged = try await Self.damagedStore(.peopleTrigram) { store in
             try await store.setRoom(
                 TestIDs.room("second"), own: .joined,
@@ -72,13 +68,11 @@ struct DirectoryDamageTests {
         let before = try await IndexRows.read(damaged, room: Self.team)
         let search = DirectorySearch(readers: damaged.readers, damage: RecordingDamage())
 
-        // Act
         let report = try await damaged.drain(passLimit: 20)
         let frank = try await search.people(matching: UserText("nadir"), limit: 10)
         let dave = try await search.people(matching: UserText("orsted"), limit: 10)
         let after = try await IndexRows.read(damaged, room: Self.team)
 
-        // Assert
         #expect(report.filter { $0 == SearchVerificationJob.name }.count == 1)
         #expect(frank.map(\.user) == [TestIDs.user("@frank:fabric.test")])
         #expect(dave.map(\.user) == [Self.dave])
@@ -93,12 +87,10 @@ struct DirectoryDamageTests {
     /// query finds the room or the person again (DC 14.8).
     @Test(arguments: FullTextTable.directories)
     func leafDamageOnlyQueriesSeeIsReportedAndRebuilt(table: FullTextTable) async throws {
-        // Arrange
         let damaged = try await Self.damagedStore(table, block: .firstLeaf)
         let sink = RequestingDamage(store: damaged)
         let search = DirectorySearch(readers: damaged.readers, damage: sink)
 
-        // Act
         try await damaged.setRoom(
             Self.team, own: .joined, members: [TestMember(user: Self.erin, membership: "join", displayName: "Erin Quill")])
         let afterWrite = try await damaged.read { snapshot throws(StoreFailure) in
@@ -111,7 +103,6 @@ struct DirectoryDamageTests {
         let report = try await damaged.drain()
         let repaired = await Self.probe(table, in: search)
 
-        // Assert
         #expect(afterWrite.isEmpty)
         #expect(broken == .damaged)
         #expect(sink.targets == [.directories])

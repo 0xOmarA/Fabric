@@ -8,7 +8,6 @@ struct OriginalFileActionGalleryTests {
     /// The menu and card use the same availability and explanation for the same original.
     @Test(arguments: [false, true], ComponentGalleryAppearance.allCases)
     func nativeActionsExplainWhenTheOriginalIsPending(_ pending: Bool, _ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let message = "Available when the download finishes"
         let state = OriginalFileActionState(pendingReason: pending ? message : nil)
         let commands = [("Save…", "square.and.arrow.down"), ("Forward", "arrowshape.turn.up.right"),
@@ -34,13 +33,11 @@ struct OriginalFileActionGalleryTests {
         bar.frame = CGRect(x: 16, y: 16, width: bar.width, height: FilesActionBar.height)
         host.addSubview(bar)
 
-        // Act
         state.apply(to: button, title: button.title)
         menu.forEach { state.apply(to: $0) }
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host })
         try GalleryOutput.calls.save(bitmap, as: "file-action-\(pending ? "pending" : "ready")-\(appearance.appearance.rawValue)")
 
-        // Assert
         #expect(button.isEnabled == !pending)
         #expect(button.toolTip == (pending ? message : "Save…"))
         #expect((button.accessibilityHelp() == message) == pending)

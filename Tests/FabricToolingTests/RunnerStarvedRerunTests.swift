@@ -28,18 +28,15 @@ struct RunnerStarvedRerunTests {
     /// the rerun judges them (`fails()` fails, `crashes()` passes) and the tests that ended before the stall keep their
     /// outcome.
     @Test func aStarvedCallRunsItsUnfinishedTestsOnceMoreOnceTheLoadAllowsAndTheRerunJudgesThem() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let starving = try await StarvingSwift(in: repository, starves: 1, idles: ["2.5", "4.0", "31.0"])
 
-        // Act
         let run = try await Tooling.run(repository.runner, arguments: ["unit"], environment: starving.environment)
         let said = run.output
         let report = try StarvedReport.latest(in: repository)
         let calls = try repository.lines(of: repository.swiftLog).filter { $0.hasPrefix("test ") }
         let readings = try repository.lines(of: starving.readings)
 
-        // Assert
         #expect(calls.count == 2)
         #expect(Self.filters(of: calls.last ?? "") == Self.unfinished.map(Self.escaped))
         #expect(calls.last?.contains("events-unit-rerun.jsonl") == true && calls.last?.contains("xunit-unit-rerun.xml") == true)
@@ -60,18 +57,15 @@ struct RunnerStarvedRerunTests {
     /// processors still busy it runs anyway, starves, and the run fails saying the one rerun starved and its tests are
     /// not judged.
     @Test func aRerunThatStarvesAgainIsNotRunAThirdTimeAndFailsTheRun() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let starving = try await StarvingSwift(in: repository, starves: 2, idles: ["2.5"], waitSeconds: 30)
 
-        // Act
         let run = try await Tooling.run(repository.runner, arguments: ["unit"], environment: starving.environment)
         let said = run.output
         let report = try StarvedReport.latest(in: repository)
         let calls = try repository.lines(of: repository.swiftLog).filter { $0.hasPrefix("test ") }
         let readings = try repository.lines(of: starving.readings)
 
-        // Assert
         #expect(calls.count == 2)
         #expect(readings.count == 6)
         #expect(said.contains("the processors were still only 2.5% idle after 30 s; running the starved tests again anyway"))
@@ -85,17 +79,14 @@ struct RunnerStarvedRerunTests {
     /// A call stopped while busy, parked or slow is a hang as before: nothing runs again and the run fails with it.
     @Test(arguments: ["busy", "parked", "slow"])
     func aCallStoppedForAnyOtherVerdictStaysAHangAndRunsNoMore(verdict: String) async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let stalled = try await StarvingSwift(in: repository, starves: 1, idles: ["50.0"], verdict: verdict)
 
-        // Act
         let run = try await Tooling.run(repository.runner, arguments: ["unit"], environment: stalled.environment)
         let said = run.output
         let report = try StarvedReport.latest(in: repository)
         let calls = try repository.lines(of: repository.swiftLog).filter { $0.hasPrefix("test ") }
 
-        // Assert
         #expect(calls.count == 1)
         #expect(!said.contains("STARVED"))
         #expect(report.failures.contains { $0.hasPrefix("unit: HANG: no test ended for 86400 s") })
@@ -106,15 +97,12 @@ struct RunnerStarvedRerunTests {
     /// A rerun whose stream has no record of a test it was to judge fails the run naming each such test, so no
     /// starved test goes unjudged.
     @Test func aRerunThatLeavesAStarvedTestUnjudgedFailsTheRunNamingIt() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let starving = try await StarvingSwift(in: repository, starves: 1, idles: ["50.0"], rerunBundle: "RecorderBetaTests")
 
-        // Act
         let run = try await Tooling.run(repository.runner, arguments: ["unit"], environment: starving.environment)
         let report = try StarvedReport.latest(in: repository)
 
-        // Assert
         #expect(report.failures.filter { $0.hasPrefix("UNJUDGED ") }.sorted() == Self.unfinished.map {
             "UNJUDGED \($0) (unit): starved, and its rerun unit-rerun has no record of it"
         })

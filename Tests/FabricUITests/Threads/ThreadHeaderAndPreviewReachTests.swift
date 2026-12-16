@@ -19,18 +19,15 @@ struct ThreadHeaderAndPreviewReachTests {
     /// ⋮ and close keep their names for VoiceOver, and the header gives the thread's room as its value, since it draws
     /// no room name.
     @Test func headerButtonsKeepTheirNamesAndTheHeaderNamesTheRoom() throws {
-        // Arrange
         let header = ThreadCardHeader()
         let window = Self.window(holding: header)
         header.show(ThreadCardContent(room: try RoomId("!r:example.org"), root: try EventId("$root"), roomName: "design-review", kind: .channel, notEncrypted: false, repliesWords: "1 reply"))
         header.layoutSubtreeIfNeeded()
 
-        // Act
         let names = (header.more.accessibilityLabel(), header.close.accessibilityLabel())
         let value = header.accessibilityValue() as? String
         window.close()
 
-        // Assert
         #expect(names == (L10n.threadCardMore(), L10n.threadCardClose()))
         #expect(value == "design-review")
     }
@@ -38,7 +35,6 @@ struct ThreadHeaderAndPreviewReachTests {
     /// ⋮ and close show the pointing hand at their middles and take the first click from another app.
     @Test(arguments: ThreadHeaderControl.allCases)
     func headerControlsShowTheHandAndTakeTheFirstClick(control: ThreadHeaderControl) throws {
-        // Arrange
         let header = ThreadCardHeader()
         let window = Self.window(holding: header)
         header.show(ThreadCardContent(room: try RoomId("!r:example.org"), root: try EventId("$root"), roomName: "design-review", kind: .channel, notEncrypted: false, repliesWords: "1 reply"))
@@ -48,12 +44,10 @@ struct ThreadHeaderAndPreviewReachTests {
         let middle = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
         let event = try Self.event(.leftMouseDown, at: middle, in: window)
 
-        // Act
         let shape = button.pointerHand.shape(at: middle)
         let firstClick = button.acceptsFirstMouse(for: event)
         window.close()
 
-        // Assert
         #expect(!button.isHidden && button.frame.width > 0)
         #expect(shape == .pointingHand)
         #expect(firstClick)
@@ -62,7 +56,6 @@ struct ThreadHeaderAndPreviewReachTests {
     /// The preview card takes the first click from another app, and its × shows while it holds keyboard focus, hovered
     /// or not, and goes when focus leaves an unhovered card; a hovered card keeps it.
     @Test func previewCardTakesTheFirstClickAndShowsTheCrossOnFocus() throws {
-        // Arrange
         let preview = try #require(LinkPreview(url: try PreviewURL("https://example.com/a"), body: Data(#"{"og:title":"A page","og:site_name":"Example"}"#.utf8)))
         let card = LinkPreviewCard(preview, image: nil)
         let layout = LinkPreviewCardLayout(card, column: 600)
@@ -71,7 +64,6 @@ struct ThreadHeaderAndPreviewReachTests {
         let window = Self.window(holding: view)
         let middle = view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
 
-        // Act
         let firstClick = view.acceptsFirstMouse(for: try Self.event(.leftMouseDown, at: middle, in: window))
         let atRest = view.hideButton.image != nil
         _ = view.hideButton.becomeFirstResponder()
@@ -85,7 +77,6 @@ struct ThreadHeaderAndPreviewReachTests {
         let label = view.hideButton.accessibilityLabel()
         window.close()
 
-        // Assert
         #expect(firstClick)
         #expect(!atRest)
         #expect(focused)

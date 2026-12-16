@@ -16,7 +16,6 @@ extension PlatformChecks {
         /// the UI role created through LaunchServices, before and after a rebuild and re-sign.
         @Test(.showsSystemNotificationUI, .mayShowAKeychainDialog, .registersABackgroundItem, .takesFocus, arguments: ProbeBackend.allCases)
         func headlessRoleSharesPermissionAndKeychainAcrossRebuilds(backend: ProbeBackend) async throws {
-            // Arrange
             let bundle = try ScratchBundle.assemble(backend: backend)
             defer { bundle.tearDown() }
             let driver = try TestDriver.connect()
@@ -25,14 +24,12 @@ extension PlatformChecks {
             let roles = try await bundle.startBothRoles()
             let created = try await bundle.perform("keychain", on: .app, argument: "create")
 
-            // Act
             let before = try await facts.note("before", Self.headlessObservations(bundle, posting: bundle.notification("pn-p5-before")))
             let restarted = try await bundle.rebuildAndRestart(after: roles)
             let after = try await facts.note("rebuilt", Self.headlessObservations(bundle, posting: bundle.notification("pn-p5-after")))
             let dialogs = try facts.note("dialogs", driver.systemDialogs().appeared(since: earlier))
             try facts.finish()
 
-            // Assert
             #expect(try roles.agent.value("backend") == backend.rawValue)
             #expect(try restarted.agent.value("backend") == backend.rawValue)
             #expect(try created.value("status") == "0")

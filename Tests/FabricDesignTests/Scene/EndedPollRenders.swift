@@ -16,10 +16,8 @@ import Testing
 struct EndedPollRenders {
     /// Mistake: the ended poll left off screen, or drawn without its question.
     @Test func anEndedPollRendersItsResults() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "ended-poll")
 
-        // Act
         let run = try await DesignScene.run(seeding: [.row(.polls)]) { scene, corpus in
             let room = try #require(corpus.manifest.rooms[.designReview])
             let ended = try corpus.event("poll-ended")
@@ -35,7 +33,6 @@ struct EndedPollRenders {
             return (outputs, lines)
         }
 
-        // Assert
         let (outputs, lines) = run.value
         #expect(outputs.count == RenderSet.a.appearances.count)
         #expect(lines.allSatisfy { $0.contains { $0.contains("Ship the sidebar this week?") } }, "\(lines.first ?? [])")

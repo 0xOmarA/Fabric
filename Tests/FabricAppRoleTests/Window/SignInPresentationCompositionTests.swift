@@ -16,7 +16,6 @@ struct SignInPresentationCompositionTests {
     /// Both Add Account entry points keep the attached conversation and dismiss through the visible Cancel.
     @Test(arguments: [false, true])
     func addAccountKeepsTheConversationAndReturnsOnCancel(fromSettings: Bool) async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 4)
         let window = open.window
         let room = try #require(open.rooms.first)
@@ -30,7 +29,6 @@ struct SignInPresentationCompositionTests {
         let parent = try #require(fromSettings ? window.settings?.window : window.window)
         let parts = try #require(window.processParts)
 
-        // Act
         if fromSettings {
             parts.addAccountFromSettings()
         } else {
@@ -55,7 +53,6 @@ struct SignInPresentationCompositionTests {
         let paneAfterClose = window.settings?.model.pane
         await open.close()
 
-        // Assert
         #expect(form.sheetParent === parent && form.account == account.surface.key)
         #expect(dismiss?.title == "Cancel" && dismiss?.action == .cancel && dismiss?.isEnabled == true)
         #expect(hostWhileOpen === account && hostAfterClose === account && currentRoom == room)
@@ -66,12 +63,10 @@ struct SignInPresentationCompositionTests {
     /// The rail's account tile opens its menu as Slack's menu card (A67), and Add account… pressed in it as an assistive
     /// client presses a row opens the sign-in page over the window, as the system's menu did.
     @Test func addAccountChosenInTheAccountTilesCardOpensTheSignInPage() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 4)
         let window = open.window
         let host = try #require(window.window)
 
-        // Act
         window.shell.rail.accountTile.performClick(nil)
         let card = try #require(MenuCard.showing(in: host))
         let rows = (card.view.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityElement }
@@ -82,7 +77,6 @@ struct SignInPresentationCompositionTests {
         let cardGone = MenuCard.showing(in: host) == nil
         await open.close()
 
-        // Assert
         #expect(pressed && cardGone)
         #expect(form != nil, "Add Account… in the card opened no sign-in page")
     }
@@ -90,7 +84,6 @@ struct SignInPresentationCompositionTests {
     /// A prepared answer from a previous account presentation never replaces the current sheet, even after switching back.
     @Test(arguments: [false, true])
     func onlyTheCurrentAccountPresentationShowsItsPassword(returnToFirst: Bool) async throws {
-        // Arrange
         let open = try await WindowAccountSwitchTests.launch()
         let window = open.window
         let gate = HeldGate()
@@ -112,7 +105,6 @@ struct SignInPresentationCompositionTests {
         }
         let active = open.session.surface.account
 
-        // Act
         window.reauthenticationPreparation = { _, _ in .ready(latest) }
         window.presentReauthentication()
         await open.scene.settle { window.form?.account == active.key }
@@ -124,7 +116,6 @@ struct SignInPresentationCompositionTests {
         let browserRequests = open.scene.browser.requests.count
         await open.close()
 
-        // Assert
         guard case .reauthentication(let model)? = shown?.kind else {
             Issue.record("the current credential sheet was lost")
             return
@@ -136,7 +127,6 @@ struct SignInPresentationCompositionTests {
 
     /// The replacement explanation survives the attempt and is still delivered if account retirement ends the sheet.
     @Test func aReplacedDeviceIsExplainedBeforeRetiringItsSheet() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let window = open.window
         let registry = try #require(open.composition.process?.registry)
@@ -152,7 +142,6 @@ struct SignInPresentationCompositionTests {
         let passwordField = try #require(page.pageView.field(.password))
         passwordField.stringValue = "fixture"
 
-        // Act
         page.pageView.onEdit(.password, "fixture")
         page.perform(.signInWithPassword)
         await open.scene.settle { model.state == .deviceReplaced }
@@ -168,7 +157,6 @@ struct SignInPresentationCompositionTests {
         let notices = open.scene.prompts.informations
         await open.close()
 
-        // Assert
         let message = AuthCopy.reauthReplaced(for: row.userId.rawValue)
         #expect(reason == .weather(message, []))
         #expect(done == .finish && passwordCleared)

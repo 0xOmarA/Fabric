@@ -28,7 +28,6 @@ struct ThreadsPageCompositionTests {
 
     /// Moving from the composer to the page and back must never open toolbar suggestions, even transiently.
     @Test func changingPagesSkipsSearch() async throws {
-        // Arrange
         let open = try await Self.launch()
         let room = try #require(open.rooms.first)
         try await open.showRoomWithRows(room)
@@ -44,7 +43,6 @@ struct ThreadsPageCompositionTests {
             changed()
         }
 
-        // Act
         try Self.pressThreadsLink(in: open)
         let page = try #require(open.window.threadsPage)
         await open.scene.settle { page.threads.displayed.count == 2 }
@@ -56,7 +54,6 @@ struct ThreadsPageCompositionTests {
         suggestions.selectionChanged = changed
         await open.close()
 
-        // Assert
         #expect(onPage)
         #expect(entering == 0)
         #expect(leaving == 0)
@@ -66,11 +63,9 @@ struct ThreadsPageCompositionTests {
     /// threads, the newest reply first, from both rooms, each headed by its room's name. Alice's thread the account took
     /// no part in has no card, and the link shows as the current one.
     @Test func theThreadsLinkShowsEveryThreadTheAccountTookPartIn() async throws {
-        // Arrange
         let open = try await Self.launch()
         try await open.showRoomWithRows(open.rooms[0])
 
-        // Act
         try Self.pressThreadsLink(in: open)
         let page = try #require(open.window.threadsPage)
         await open.scene.settle { page.threads.displayed.count == 2 }
@@ -83,7 +78,6 @@ struct ThreadsPageCompositionTests {
         let expectedRooms = open.rooms
         await open.close()
 
-        // Assert
         #expect(roots == [Self.theirs, Self.mine])
         #expect(rooms == [expectedRooms[0], expectedRooms[1]])
         #expect(names == ["Room 0", "Room 1"])
@@ -95,13 +89,11 @@ struct ThreadsPageCompositionTests {
     /// Escape leaves the page showing; Back leaves it for the conversation shown before, and the link is no longer the
     /// current one.
     @Test func escapeKeepsThePageAndBackLeavesIt() async throws {
-        // Arrange
         let open = try await Self.launch()
         try await open.showRoomWithRows(open.rooms[0])
         try Self.pressThreadsLink(in: open)
         let window = try #require(open.window.window)
 
-        // Act
         Self.pressEscape(in: window)
         let keptByEscape = open.window.threadsPage != nil
         open.window.perform(.back)
@@ -111,7 +103,6 @@ struct ThreadsPageCompositionTests {
         let expected = open.rooms[0]
         await open.close()
 
-        // Assert
         #expect(keptByEscape)
         #expect(leftByBack)
         #expect(current == nil)
@@ -139,7 +130,6 @@ struct ThreadsPageCompositionTests {
     /// A click on the root of the account's thread in Room 1, pressed while Room 0 shows under the page, opens that thread
     /// in Room 1's thread panel, and the page gives way to Room 1.
     @Test func aCardsMessageOpensItsThreadInItsConversation() async throws {
-        // Arrange
         let open = try await Self.launch()
         try await open.showRoomWithRows(open.rooms[0])
         try Self.pressThreadsLink(in: open)
@@ -148,7 +138,6 @@ struct ThreadsPageCompositionTests {
         let row = try #require(page.threads.rows.firstIndex { $0.item?.shownEvent == Self.mine })
         let room = open.rooms[1]
 
-        // Act
         let opened = page.threads.openThread(fromRow: row)
         let retained = open.window.threadsPage === page
         await open.scene.settle { open.window.threadsPage == nil }
@@ -163,7 +152,6 @@ struct ThreadsPageCompositionTests {
         let panel = open.window.split.isRightCardShown
         await open.close()
 
-        // Assert
         #expect(opened)
         #expect(retained)
         #expect(together)
@@ -174,7 +162,6 @@ struct ThreadsPageCompositionTests {
     }
 
     @Test func editFromThreadsWaitsForTheRightTranscript() async throws {
-        // Arrange
         let open = try await Self.launch()
         let controller = open.window
         try await open.showRoomWithRows(open.rooms[0])
@@ -183,11 +170,9 @@ struct ThreadsPageCompositionTests {
         await open.scene.settle { list.displayed.count == 2 }
         let root = try #require(list.rows.first { $0.item?.shownEvent == Self.mine }?.item)
 
-        // Act
         list.perform(.edit, on: root)
         await open.scene.settle { controller.pane.inlineEditor != nil }
 
-        // Assert
         #expect(open.session.shownRoom == open.rooms[1])
         #expect(controller.pane.inlineEditor?.message.event == Self.mine)
         #expect(controller.pane.inlineEditor?.composer.textView.string == "who has the notes?")
@@ -196,7 +181,6 @@ struct ThreadsPageCompositionTests {
     }
 
     @Test func editAReplyFromAnotherRoomUsesThatThreadAndKeepsTheDraft() async throws {
-        // Arrange
         let open = try await Self.launch()
         let controller = open.window
         try await open.showRoomWithRows(open.rooms[1])
@@ -210,12 +194,10 @@ struct ThreadsPageCompositionTests {
         let box = try #require(list.replyComposer?.textView)
         box.insertText("Next reply", replacementRange: box.selectedRange())
 
-        // Act
         list.perform(.edit, on: reply)
         let card = controller.threadCard
         await open.scene.settle { card.inlineEditor != nil && card.composer?.textView.string == "Next reply" }
 
-        // Assert
         #expect(open.session.shownRoom == open.rooms[0])
         #expect(controller.pane.inlineEditor == nil)
         #expect(card.inlineEditor?.message.event == mine)
@@ -226,7 +208,6 @@ struct ThreadsPageCompositionTests {
     }
 
     @Test func backFromEditingInTheMountedRoomReturnsToTheReplyBox() async throws {
-        // Arrange
         let open = try await Self.launch()
         let controller = open.window
         try await open.showRoomWithRows(open.rooms[0])
@@ -237,7 +218,6 @@ struct ThreadsPageCompositionTests {
         _ = await open.scene.rest()
         let field = try #require(list.replyComposer?.textView)
 
-        // Act
         field.doCommand(by: #selector(NSResponder.moveUp(_:)))
         await open.scene.settle { controller.threadCard.inlineEditor != nil }
         let editor = try #require(controller.threadCard.inlineEditor)
@@ -247,7 +227,6 @@ struct ThreadsPageCompositionTests {
         controller.perform(.back)
         _ = await open.scene.rest()
 
-        // Assert
         let restored = try #require(controller.threadsPage?.threads)
         await open.scene.settle { restored.replyingIn == Self.theirs }
         #expect(restored.replyingIn == Self.theirs)
@@ -256,7 +235,6 @@ struct ThreadsPageCompositionTests {
     }
 
     @Test func aNewerNavigationCancelsAPendingEdit() async throws {
-        // Arrange
         let open = try await Self.launch()
         let controller = open.window
         try await open.showRoomWithRows(open.rooms[0])
@@ -265,12 +243,10 @@ struct ThreadsPageCompositionTests {
         await open.scene.settle { list.displayed.count == 2 }
         let root = try #require(list.rows.first { $0.item?.shownEvent == Self.mine }?.item)
 
-        // Act
         list.perform(.edit, on: root)
         _ = controller.startNavigation()
         _ = await open.scene.rest()
 
-        // Assert
         #expect(open.session.shownRoom == open.rooms[0])
         #expect(controller.pane.inlineEditor == nil)
         #expect(controller.threadCard.inlineEditor == nil)
@@ -278,7 +254,6 @@ struct ThreadsPageCompositionTests {
     }
 
     @Test func upNeverEditsTheParentOrAnUnrelatedReply() async throws {
-        // Arrange
         let open = try await Self.launch()
         let controller = open.window
         try await open.showRoomWithRows(open.rooms[0])
@@ -289,11 +264,9 @@ struct ThreadsPageCompositionTests {
         _ = await open.scene.rest()
         let field = try #require(list.replyComposer?.textView)
 
-        // Act
         field.doCommand(by: #selector(NSResponder.moveUp(_:)))
         _ = await open.scene.rest()
 
-        // Assert
         #expect(controller.threadsPage?.threads === list)
         #expect(controller.window?.firstResponder === field)
         #expect(controller.pane.inlineEditor == nil)
@@ -302,7 +275,6 @@ struct ThreadsPageCompositionTests {
     }
 
     @Test func returningFromAnotherRoomResumesTheReplyInItsOwnThread() async throws {
-        // Arrange
         let open = try await Self.launch()
         let controller = open.window
         try await open.showRoomWithRows(open.rooms[0])
@@ -316,10 +288,8 @@ struct ThreadsPageCompositionTests {
         let words = NSRange(location: 7, length: 3)
         editor.setSelectedRange(words)
 
-        // Act
         try await open.showRoomWithRows(open.rooms[1])
 
-        // Assert
         #expect(controller.threadsPage == nil)
         let recent = controller.history.recent
         controller.perform(.back)
@@ -338,7 +308,6 @@ struct ThreadsPageCompositionTests {
     }
 
     @Test func choosingTheAlreadyMountedRoomKeepsThreadsInHistory() async throws {
-        // Arrange
         let open = try await Self.launch()
         let controller = open.window
         let room = open.rooms[0]
@@ -346,11 +315,9 @@ struct ThreadsPageCompositionTests {
         try Self.pressThreadsLink(in: open)
         await open.scene.settle { controller.threadsPage?.threads.displayed.count == 2 }
 
-        // Act
         open.session.open(room, origin: .pointer)
         _ = await open.scene.rest()
 
-        // Assert
         #expect(controller.threadsPage == nil && controller.history.current?.target == .conversation)
         #expect(controller.window?.firstResponder is NSView)
         controller.perform(.back)

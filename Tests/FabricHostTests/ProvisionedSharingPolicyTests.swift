@@ -9,14 +9,11 @@ struct ProvisionedSharingPolicyTests {
     /// Every member value maps to the policy it names, no member to `crossSignedOrIdentityless`, and an unknown name is
     /// a bad request rather than some policy.
     @Test func provisionLineNamesTheAccountsSharingPolicy() {
-        // Arrange
         let members: [String?] = [nil, "default", "crossSignedOnly", "crossSignedOrIdentityless", "verifiedUsersOnly"]
 
-        // Act
         let read = members.map { try? ProvisionedSharingPolicy(member: $0) }
         let refused = #expect(throws: ControlFailure.self) { try ProvisionedSharingPolicy(member: "everyone") }
 
-        // Assert
         #expect(
             read == [
                 .chosen(.crossSignedOrIdentityless), .accountDefault, .chosen(.crossSignedOnly), .chosen(.crossSignedOrIdentityless),

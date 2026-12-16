@@ -24,7 +24,6 @@ struct ViewerLoadingTests {
     /// (a) While an original arrives, the opener hands the viewer the bytes received as a fraction of the size, read from the
     /// transfer the repository names for that original; the follower ends with the opening.
     @Test func anOriginalsDownloadReportsItsBytesAsAFraction() async throws {
-        // Arrange
         let rig = try ImageLoadingRig(named: "viewer-progress")
         let bytes = ImageLoadingRig.png(width: 32, height: 24)
         rig.transfers.answer(ImageLoadingRig.downloadPath("photo"), .after(.seconds(1), bytes))
@@ -38,14 +37,12 @@ struct ViewerLoadingTests {
             return
         }
 
-        // Act
         let opening = rig.time.activity.root("test.viewer.open") { await Self.opens(entry, with: opener, telling: recorder) }
         await rig.time.settle()
         let whileArriving = recorder.seen
         await rig.time.advance(by: .seconds(1))
         let opened = await opening.value
 
-        // Assert
         #expect(opened)
         #expect(downloads.followed == [TransferID(owner: original.key.digest.hex, part: .original)])
         #expect(whileArriving.contains(.downloading(nil)))
@@ -69,7 +66,6 @@ struct ViewerLoadingTests {
     /// (b) A row the viewer keeps holds its interest and its picture however far the conversation scrolls, where a row it
     /// does not keep gives them back; let go, a row out of range gives them back at once, and one in range keeps them.
     @Test func aRowTheViewerKeepsHoldsItsPictureWhileItShowsIt() async throws {
-        // Arrange
         let media = TimelineMediaInterestTests.RecordingMedia()
         let interest = TimelineMediaInterest(source: media)
         let frames = try await Self.photoRows(count: 30)
@@ -85,7 +81,6 @@ struct ViewerLoadingTests {
         }
         let keptToken = try #require(media.tokens[kept])
 
-        // Act
         interest.keep(kept)
         interest.keep(nearby)
         interest.letGo(nearby)
@@ -98,7 +93,6 @@ struct ViewerLoadingTests {
         let keptHeldFar = media.held[keptToken] != nil
         interest.letGo(kept)
 
-        // Assert
         #expect(nearbyHeld, "a row let go in range gave its picture back")
         #expect(keptPicture === picture)
         #expect(keptHeldFar)
@@ -110,7 +104,6 @@ struct ViewerLoadingTests {
     /// (b, c) The viewer's picture of a row it does not draw is a 1440-pixel thumbnail asked at the person's priority, the
     /// gallery's cells keep `.visible`, and the original is asked at the person's priority on their action.
     @Test func theViewersThumbnailAndOriginalAreAskedAtThePersonsPriority() throws {
-        // Arrange
         let plain = GalleryEntry(
             try ImageLoadingRig.item(MediaMessage(url: try ImageLoadingRig.uri("photo"), info: MediaInfo(byteCount: .valid(try ByteCount(300_000))))))
         let withThumbnail = GalleryEntry(
@@ -120,14 +113,12 @@ struct ViewerLoadingTests {
                     info: MediaInfo(byteCount: .valid(try ByteCount(9_000_000)), thumbnailUrl: try ImageLoadingRig.uri("photo-thumb")))))
         let viewerSize = try TargetPixels(1_440)
 
-        // Act
         let viewer = GalleryMediaRequests.thumbnail(of: plain, pixels: viewerSize, automaticLimit: 5 << 20, priority: .userInitiated)
         let viewerFromThumbnail = GalleryMediaRequests.thumbnail(
             of: withThumbnail, pixels: viewerSize, automaticLimit: 5 << 20, priority: .userInitiated)
         let cell = GalleryMediaRequests.thumbnail(of: plain, pixels: try TargetPixels(200), automaticLimit: 5 << 20)
         let original = GalleryMediaRequests.original(of: plain)
 
-        // Assert
         guard case .request(let viewerRequest) = viewer, case .request(let thumbnailRequest) = viewerFromThumbnail,
             case .request(let cellRequest) = cell, case .request(let originalRequest) = original
         else {

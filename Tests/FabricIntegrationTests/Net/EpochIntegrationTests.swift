@@ -22,7 +22,6 @@ struct EpochIntegrationTests {
     @Test
     func wakeCancelsBlackHoledLongPollAndReissuesWithinOneSecond() async throws {
         try await NetFixture.with(proxyClock: .virtual) { fixture in
-            // Arrange
             let since = try await Self.initialSync(fixture)
             try await fixture.proxy.addRule(ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .present), .blackHole, times: 1)
             async let stuck = netOutcome { () throws(NetworkFailure) in
@@ -32,7 +31,6 @@ struct EpochIntegrationTests {
             }
             try await fixture.proxy.awaitPending(.blackHoles, .exactly(1))
 
-            // Act
             let wokeAt = fixture.clocks.continuous.now
             await fixture.observe(.wake)
             let stuckFailure = await stuck.networkFailure
@@ -44,7 +42,6 @@ struct EpochIntegrationTests {
             let elapsed = wokeAt.duration(to: fixture.clocks.continuous.now)
             let continuations = try await fixture.syncContinuations()
 
-            // Assert
             #expect(stuckFailure == .connectivity(.networkChanged))
             #expect(elapsed == .zero)
             #expect(answer.networkFailure == nil)
@@ -57,7 +54,6 @@ struct EpochIntegrationTests {
     @Test
     func computedRequestSurvivesNinetySecondFirstByte() async throws {
         try await NetFixture.with(proxyClock: .virtual) { fixture in
-            // Arrange
             try await fixture.proxy.addRule(
                 ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .absent, query: ["timeout": "0"]), .delay(.seconds(90), at: .firstByte), times: 1)
             async let catchUp = netOutcome { () throws(NetworkFailure) in
@@ -65,7 +61,6 @@ struct EpochIntegrationTests {
             }
             try await fixture.proxy.awaitPending(.waiting, .exactly(1))
 
-            // Act
             for _ in 0..<18 {
                 try await fixture.proxy.advanceClock(by: .seconds(5))
                 await fixture.advance(by: .seconds(5), step: .seconds(1))
@@ -73,7 +68,6 @@ struct EpochIntegrationTests {
             let answer = await catchUp
             let initialSyncs = try await fixture.proxy.counters().sync(token: fixture.alice.accessToken, since: .absent)?.total
 
-            // Assert
             #expect(answer.networkFailure == nil)
             #expect((try? answer.get()).map { (try? nextBatch(of: $0.value)) != nil } == true)
             #expect(initialSyncs == 1)
@@ -87,7 +81,6 @@ struct EpochIntegrationTests {
     @Test
     func interfaceChangeReissuesByteLessComputedRequestAtOnce() async throws {
         try await NetFixture.with(proxyClock: .virtual) { fixture in
-            // Arrange
             let since = try await Self.initialSync(fixture)
             await fixture.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
             try await fixture.proxy.addRule(
@@ -99,7 +92,6 @@ struct EpochIntegrationTests {
             try await fixture.proxy.advanceClock(by: .seconds(15))
             await fixture.advance(by: .seconds(15), step: .seconds(1))
 
-            // Act
             await fixture.observe(.pathSatisfied(PrimaryInterface(name: "en7")))
             await fixture.advance(by: .seconds(2), step: .milliseconds(100))
             let epochAt = fixture.clocks.continuous.now
@@ -109,7 +101,6 @@ struct EpochIntegrationTests {
             }
             let elapsed = epochAt.duration(to: fixture.clocks.continuous.now)
 
-            // Assert
             #expect(cancelled == .connectivity(.networkChanged))
             #expect(elapsed == .zero)
             #expect(try await fixture.syncContinuations() == 2)
@@ -124,7 +115,6 @@ struct EpochIntegrationTests {
     @Test
     func wakeCancelsComputedRequestIssuedBeforeSleep() async throws {
         try await NetFixture.with(proxyClock: .virtual) { fixture in
-            // Arrange
             let since = try await Self.initialSync(fixture)
             try await fixture.proxy.addRule(ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .present), .blackHole, times: 1)
             async let beforeSleep = netOutcome { () throws(NetworkFailure) in
@@ -132,7 +122,6 @@ struct EpochIntegrationTests {
             }
             try await fixture.proxy.awaitPending(.blackHoles, .exactly(1))
 
-            // Act
             await fixture.clocks.sleepMachine(for: .seconds(40))
             let wokeAt = fixture.clocks.continuous.now
             await fixture.observe(.wake)
@@ -142,7 +131,6 @@ struct EpochIntegrationTests {
             }
             let elapsed = wokeAt.duration(to: fixture.clocks.continuous.now)
 
-            // Assert
             #expect(cancelled == .connectivity(.networkChanged))
             #expect(elapsed == .zero)
             #expect(reissued.networkFailure == nil)
@@ -162,7 +150,6 @@ struct EpochIntegrationTests {
     @Test
     func epochChangeDuringAFlowingBodyNeverRestartsIt() async throws {
         try await NetFixture.with(proxyClock: .virtual) { fixture in
-            // Arrange
             let since = try await Self.initialSync(fixture)
             let padding = String(repeating: "x", count: 20_000)
             try await fixture.proxy.addRule(
@@ -180,7 +167,6 @@ struct EpochIntegrationTests {
             let downloadOptions = fixture.options(.visible)
             let flips = 3
 
-            // Act
             async let catchUp = netOutcome { () throws(NetworkFailure) in
                 try await fixture.coordinator.send(Sync(since: since, serverTimeout: .zero, profile: .computed(attempt: 0)), scope: fixture.scope, options: syncOptions)
             }
@@ -210,7 +196,6 @@ struct EpochIntegrationTests {
             let counters = try await fixture.proxy.counters()
             let epoch = await fixture.coordinator.currentEpoch.value
 
-            // Assert
             #expect(syncAnswer.networkFailure == nil)
             #expect((try? syncAnswer.get()).map { Self.body($0.value, contains: padding) } == true)
             #expect(downloadAnswer.networkFailure == nil)

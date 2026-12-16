@@ -21,10 +21,8 @@ struct CallCorpusRenders {
     /// spans the window's foot in `call-capsule`, the mirror 8 pt after the rail in `ring-mirror`. Then Ben's
     /// conversation while his call rings, light and dark, with the header's Join pill, Slack's mint ringing state.
     @Test func rowTwentyThreeRendersTheCallSurfacesOverAlicesCall() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "calls")
 
-        // Act
         let run = try await DesignScene.run { scene in
             let session = try await scene.signIn()
             let manifest = try await DesignCorpus(scene: scene, session: session).seed(parts: [.row(.calls)])
@@ -68,7 +66,6 @@ struct CallCorpusRenders {
             return (outputs + ringing, placed)
         }
 
-        // Assert
         let (outputs, placed) = run.value
         #expect(outputs.count == 6)
         for output in outputs.prefix(2) {

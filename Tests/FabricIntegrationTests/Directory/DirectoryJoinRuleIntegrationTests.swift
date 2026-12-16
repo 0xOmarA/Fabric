@@ -34,20 +34,17 @@ struct DirectoryJoinRuleIntegrationTests {
     /// member event on the server is `knock` with the message as its reason, and Bob's store holds the room as knocked.
     @Test func directoryKnockRoomIsKnockedOnWithTheMessage() async throws {
         try await AppSurfaceScenario.with(user: "bob") { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await PublishedRooms.publish(name: "Knock Club", rule: ["join_rule": "knock"], by: alice, in: scenario)
             let directory = scenario.surface.forms.timingJoins(on: TestClock()).rooms(access: .member)
             let row = try await PublishedRooms.row(of: room, in: directory)
             let mark = try await scenario.proxy.logMark()
 
-            // Act
             let answer = await directory.join(row, as: row.joinAction, via: nil, reason: .stated("Hi, I'm Bob"))
             let stored = try await PublishedRooms.ownMembership(in: room.id, of: scenario)
             let member = try await PublishedRooms.memberEvent(of: scenario.user.userID, in: room.id, readBy: alice, in: scenario)
             let sent = try await PublishedRooms.membershipRequests(since: mark, in: scenario)
 
-            // Assert
             #expect(row.joinRule == .knock)
             #expect(row.joinAction == .knock)
             #expect(answer == .knocked)
@@ -63,20 +60,17 @@ struct DirectoryJoinRuleIntegrationTests {
     /// whatever was queued there before it, is the only membership request the server sees (and refuses).
     @Test func directoryInviteOnlyRoomSendsNothing() async throws {
         try await AppSurfaceScenario.with(user: "bob") { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await PublishedRooms.publish(name: "Members Only", rule: ["join_rule": "invite"], by: alice, in: scenario)
             let directory = scenario.surface.forms.timingJoins(on: TestClock()).rooms(access: .member)
             let row = try await PublishedRooms.row(of: room, in: directory)
             let mark = try await scenario.proxy.logMark()
 
-            // Act
             let answer = await directory.join(row, as: row.joinAction, via: nil, reason: .none)
             let barrier = await directory.join(row, as: .knock, via: nil, reason: .none)
             let sent = try await PublishedRooms.membershipRequests(since: mark, in: scenario)
             let member = try await PublishedRooms.memberEvent(of: scenario.user.userID, in: room.id, readBy: alice, in: scenario)
 
-            // Assert
             #expect(row.joinRule == .invite)
             #expect(row.joinAction == .needsInvitation)
             #expect(answer == .needsInvitation)
@@ -94,7 +88,6 @@ struct DirectoryJoinRuleIntegrationTests {
     /// offers the knock. The knock Bob then sends is accepted: his member event is `knock`.
     @Test func directoryKnockRestrictedRoomOffersTheKnockOnceTheJoinIsRefused() async throws {
         try await AppSurfaceScenario.with(user: "bob") { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let allowed = try await PublishedRooms.create(["preset": "private_chat", "name": "Inner Circle"], by: alice, in: scenario)
             let rule: JSONValue = [
@@ -105,13 +98,11 @@ struct DirectoryJoinRuleIntegrationTests {
             let row = try await PublishedRooms.row(of: room, in: directory)
             let mark = try await scenario.proxy.logMark()
 
-            // Act
             let joined = await directory.join(row, as: row.joinAction, via: nil, reason: .none)
             let afterJoin = try await PublishedRooms.membershipRequests(since: mark, in: scenario)
             let knocked = await directory.join(row, as: .knock, via: nil, reason: .stated("Let me in"))
             let member = try await PublishedRooms.memberEvent(of: scenario.user.userID, in: room.id, readBy: alice, in: scenario)
 
-            // Assert
             #expect(row.joinRule == .knockRestricted)
             #expect(row.joinAction == .joinRestrictedOrKnock(allowedRooms: []))
             guard case .knockOffered(let refusal) = joined else {
@@ -131,7 +122,6 @@ struct DirectoryJoinRuleIntegrationTests {
     /// the answer is queued, and the bound slept is exactly 10 s of that clock, none of the machine's.
     @Test func directoryJoinTheServerNeverAnswersIsQueuedAfterTheOutcomeWait() async throws {
         try await AppSurfaceScenario.with(user: "bob") { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await PublishedRooms.publish(name: "Quiet Hall", rule: ["join_rule": "public"], by: alice, in: scenario)
             let clock = SteppedClock()
@@ -139,11 +129,9 @@ struct DirectoryJoinRuleIntegrationTests {
             let row = try await PublishedRooms.row(of: room, in: directory)
             _ = try await scenario.proxy.addRule(ProxyMatch(method: .post, path: "/join"), .blackHole)
 
-            // Act
             let answer = await directory.join(row, as: row.joinAction, via: nil, reason: .none)
             let slept = clock.slept
 
-            // Assert
             #expect(row.joinAction == .join)
             #expect(answer == .queued)
             #expect(slept == .seconds(10))

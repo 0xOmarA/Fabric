@@ -13,14 +13,12 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct FilesTabParentWalkTests {
     @Test func everyFileNamesTheGroupThatListsIt() async throws {
-        // Arrange
         let (open, tab) = try await FilesTabPointerTests.filesTab()
         AssistiveClient.announce()
         defer { AssistiveClient.withdraw() }
         _ = await open.scene.rest()
         let grid = try #require(AccessibilityElement(tab.gridArea))
 
-        // Act
         let files = grid.children
         let loaded = tab.shownEntries.filter { tab.itemView(of: $0.id) != nil }.count
         let strays = files.compactMap { file -> String? in
@@ -31,7 +29,6 @@ struct FilesTabParentWalkTests {
         }
         await open.close()
 
-        // Assert
         #expect(files.count == 40 && loaded > 0 && loaded < 40, "\(files.count) files, \(loaded) loaded")
         #expect(strays.isEmpty, "\(strays.count) strays: \(strays.prefix(4).joined(separator: "; "))")
     }

@@ -28,7 +28,6 @@ struct DirectoryKeyboardTests {
     /// the only one it can list (C-151: a chevron opened a menu of that one server). A row's VoiceOver actions are its buttons. The page has
     /// no default button.
     @Test func directoryRowsTakeFocusMoveWithArrowsAndReturnNeverJoinsByItself() async throws {
-        // Arrange
         let alpha = Self.room("alpha", worldReadable: false)
         let beta = Self.room("beta", worldReadable: true)
         let gamma = Self.room("gamma", worldReadable: false)
@@ -54,7 +53,6 @@ struct DirectoryKeyboardTests {
         let press = { (key: NSEvent.SpecialKey) in (window.firstResponder as? NSView)?.keyDown(with: Self.key(key, in: window)) }
         let focused = { (window.firstResponder as? RoomRowView)?.hoverElement }
 
-        // Act
         let loop = Self.loop(from: search, names: Self.names(rows: rows(), search: search, address: page.addressBox.field, chip: server))
         window.makeFirstResponder(search)
         let down = page.searchBox?.control(search, textView: NSTextView(), doCommandBy: #selector(NSResponder.moveDown(_:)))
@@ -85,7 +83,6 @@ struct DirectoryKeyboardTests {
         let joinedByItsButton = (gateway.asked, focused(), (try row(0, "11")).hasKeyFocus)
         window.close()
 
-        // Assert
         let (a, b, c) = (RoomRowsHover.Element.room(alpha.id.rawValue), RoomRowsHover.Element.room(beta.id.rawValue), RoomRowsHover.Element.room(gamma.id.rawValue))
         #expect(loop == ["search", "row alpha", "Join", "row beta", "View", "Join", "row gamma", "address", "Open", "Close"], "\(loop)")
         #expect(down == true)
@@ -110,7 +107,6 @@ struct DirectoryKeyboardTests {
     /// stopped short of the centred 760 pt column, lining up with nothing). Fails if either edge leaves the column's.
     @Test(arguments: [CGSize(width: 1180, height: 700), CGSize(width: 760, height: 480)])
     func theSearchFieldStandsInTheResultsColumn(size: CGSize) async throws {
-        // Arrange
         var script = ScriptedRoomGateways.Script()
         script.search = { _, _ in .page(DirectoryPage(rooms: [Self.room("alpha", worldReadable: false)], nextBatch: nil)) }
         let model = DirectoryModel(directory: ScriptedRoomGateways(script), time: ManualTimeSource().timeSource)
@@ -118,14 +114,12 @@ struct DirectoryKeyboardTests {
         let window = DirectoryPointerTests.window(for: page)
         await model.settled()
 
-        // Act
         DirectoryPointerTests.apply(page, in: window)
         let search = try #require(page.searchBox)
         let field = search.convert(search.alignmentRect(forFrame: search.bounds), to: page.view)
         let column = page.resultsColumn.convert(page.resultsColumn.bounds, to: page.view)
         window.close()
 
-        // Assert
         #expect(column.width > 0 && !page.roomRows.isEmpty)
         #expect(abs(field.minX - column.minX) <= 0.5 && abs(field.maxX - column.maxX) <= 0.5, "field \(field), column \(column)")
     }
@@ -135,7 +129,6 @@ struct DirectoryKeyboardTests {
     /// and keeps focus on the header, → expands it again; Return on a row that offers Join sends nothing, and on a
     /// joined row opens its conversation. Join All is no default button.
     @Test func spaceBrowserHeaderAndRowsFromTheKeyboard() async throws {
-        // Arrange
         var script = ScriptedRoomGateways.Script()
         script.children = { _ in
             .page(SpaceChildrenPage(children: [DirectoryPointerTests.child("alpha", joined: false), DirectoryPointerTests.child("beta", joined: true)], nextBatch: nil))
@@ -154,7 +147,6 @@ struct DirectoryKeyboardTests {
         let rows = page.roomRows
         let close = try #require(TestViews.all(FormButton.self, in: page.view).first { $0.accessibilityLabel() == "Close" })
 
-        // Act
         let loop = Self.loop(from: close, names: Self.names(rows: rows, search: nil, address: nil, chip: nil, header: header))
         window.makeFirstResponder(header)
         let headerRing = header.showsKeyboardFocus
@@ -177,7 +169,6 @@ struct DirectoryKeyboardTests {
         let defaults = (window.defaultButtonCell == nil, TestViews.all(NSButton.self, in: page.view).allSatisfy { $0.keyEquivalent.isEmpty })
         window.close()
 
-        // Assert
         #expect(loop == ["Close", "header", "row alpha", "Join", "row beta", "Join All"], "\(loop)")
         #expect(headerRing)
         #expect(onRow.0 && onRow.1 && onRow.2, "\(onRow)")

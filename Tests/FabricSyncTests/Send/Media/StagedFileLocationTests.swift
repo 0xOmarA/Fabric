@@ -14,7 +14,6 @@ import Testing
     /// Each file, staged as an agent's transfer and as the user's file, is sent unchanged or refused as `refusal` says.
     @Test(arguments: StagedFileCase.all)
     func fileIsSentOnlyWhenItsBytesCarryNoLocation(_ sample: StagedFileCase) async throws {
-        // Arrange
         let scratch = try TestScratch.newFolder(named: "staged-file")
         let staging = AccountFolder(["staging"], in: scratch)
         let staged = try StagingWriter.stage(MemoryByteSource(data: sample.bytes), in: staging, census: .standalone())
@@ -22,12 +21,10 @@ import Testing
         try sample.bytes.write(to: original)
         let preparer = AttachmentPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded))
 
-        // Act
         let fromAgent = await Self.prepared(preparer, .staged(staged), name: sample.name)
         let fromComposer = await Self.prepared(preparer, .file(original), name: sample.name)
         let left = try FileManager.default.contentsOfDirectory(atPath: staging.url.path(percentEncoded: false))
 
-        // Assert
         for (source, outcome) in [("agent", fromAgent), ("composer", fromComposer)] {
             switch (outcome, sample.refusal) {
             case (.success(let prepared), nil):

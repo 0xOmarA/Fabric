@@ -16,7 +16,6 @@ import Testing
     /// backoff, and a second flap at the same instant changes nothing, so a flapping path cannot hold backoff at its
     /// first step.
     @Test func attemptCountResetsOnceAtSixtyManualSeconds() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         await server.script(.send, Array(repeating: .failBeforeDelivery(.serverTransient), count: 10))
@@ -30,7 +29,6 @@ import Testing
         _ = try await engine.runUntilQuiescent()
         let afterFirstFailure = try await RetryReading.read(send, harness: harness, server: server, time: time)
 
-        // Act
         await Self.flap(conditions, time: time)
         let afterEarlyFlap = try await RetryReading.read(send, harness: harness, server: server, time: time)
         await time.advance(by: RetryPolicy.attemptResetInterval - .nanoseconds(1))
@@ -43,7 +41,6 @@ import Testing
         let afterSecondFlap = try await RetryReading.read(send, harness: harness, server: server, time: time)
         await engine.stop()
 
-        // Assert
         let firstStep = RetryPolicy.backoff(profile: .userVisible, attempt: .first, jitter: .none)
         #expect(afterFirstFailure == RetryReading(attempts: 1, requests: 1, nextRetry: firstStep))
         #expect(afterEarlyFlap == RetryReading(attempts: 1, requests: 1, nextRetry: firstStep))
@@ -56,7 +53,6 @@ import Testing
     /// counted: the engine neither traps nor starts counting from the first attempt again. The count is
     /// overwritten after the first failure, so the acquisition reset has already run.
     @Test func exhaustedAttemptCountSaturatesOnTheNextFailure() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         await server.script(.send, Array(repeating: .failBeforeDelivery(.serverTransient), count: 2))
@@ -71,14 +67,12 @@ import Testing
             try txn.execute(IntentCounterOverwrite.attempts, Parameters(Int64.max, send.id.bytes), effect: .bookkeeping)
         }
 
-        // Act
         await time.advance(by: RetryPolicy.backoff(profile: .userVisible, attempt: .first, jitter: .none))
         let row = try await harness.owner.header(send.id)
         let requests = await server.requests(of: .send).count
         let sleepers = time.sleeperCount
         await engine.stop()
 
-        // Assert
         #expect(afterFirstFailure == RetryReading(attempts: 1, requests: 1, nextRetry: .seconds(2)))
         #expect(requests == 2)
         #expect(sleepers == 1)
@@ -91,7 +85,6 @@ import Testing
     /// next transient failure instead of treating the count as the first attempt and restarting backoff. The
     /// count is overwritten after the first failure, once the intent is at its remote step.
     @Test func negativeAttemptCountFailsTheIntentAsALocalFault() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         await server.script(.send, Array(repeating: .failBeforeDelivery(.serverTransient), count: 2))
@@ -106,13 +99,11 @@ import Testing
             try txn.execute(IntentCounterOverwrite.attempts, Parameters(Int64(-1), send.id.bytes), effect: .bookkeeping)
         }
 
-        // Act
         await time.advance(by: RetryPolicy.backoff(profile: .userVisible, attempt: .first, jitter: .none))
         let row = try await harness.owner.header(send.id)
         let sleepers = time.sleeperCount
         await engine.stop()
 
-        // Assert
         #expect(afterFirstFailure == RetryReading(attempts: 1, requests: 1, nextRetry: .seconds(2)))
         #expect(row.state == .failed)
         #expect(row.terminalReason == .known(.localFault))
@@ -123,7 +114,6 @@ import Testing
     /// A step rejected for its credentials waits for the next credential generation with no timer armed and no
     /// attempt counted, and resends once the generation changes (backbone 4.6 `waitForCredentials`).
     @Test func credentialsRejectedSendWaitsUncountedUntilTheNextGeneration() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         await server.script(.send, [.failBeforeDelivery(.credentialsRejected)])
@@ -139,13 +129,11 @@ import Testing
         let sleepersWhileWaiting = time.sleeperCount
         let stateWhileWaiting = try await harness.owner.header(send.id).state
 
-        // Act
         conditions.renewCredentials()
         await time.settle()
         let rowAfterRenewal = try await harness.owner.header(send.id)
         await engine.stop()
 
-        // Assert
         #expect(whileWaiting == RetryReading(attempts: 0, requests: 1, nextRetry: nil))
         #expect(sleepersWhileWaiting == 0)
         #expect(stateWhileWaiting == .pending)
@@ -158,7 +146,6 @@ import Testing
     /// 4 s, never at once, and the waits are not counted, so the send never gives up; it is delivered once the server
     /// answers (backbone 4.6 `waitForConnectivity`).
     @Test func refusedConnectionsOnASatisfiedPathWaitTheBackoffUncounted() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         await server.script(.send, [.refuseConnection, .refuseConnection])
@@ -172,7 +159,6 @@ import Testing
         let second = RetryPolicy.backoff(profile: .userVisible, attempt: RetryAttempt.first.next, jitter: .none)
         let afterTheFirstRefusal = try await RetryReading.read(send, harness: harness, server: server, time: time)
 
-        // Act
         await time.advance(by: first)
         await time.settle()
         let afterTheSecondRefusal = try await RetryReading.read(send, harness: harness, server: server, time: time)
@@ -184,7 +170,6 @@ import Testing
         let row = try await harness.owner.header(send.id)
         await engine.stop()
 
-        // Assert
         #expect(afterTheFirstRefusal == RetryReading(attempts: 0, requests: 1, nextRetry: first))
         #expect(afterTheSecondRefusal == RetryReading(attempts: 0, requests: 2, nextRetry: second))
         #expect(requestsJustBeforeTheThird == 2)
@@ -199,7 +184,6 @@ import Testing
     /// of the network's interface at the same moment, within 60 s of the wake, sends nothing. The refusal at 64 s waits
     /// 4 s, and the send after it is delivered.
     @Test func aWakeEndsTheConnectionPauseOnceAMinuteAndThePaceStartsAgain() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         await server.script(.send, Array(repeating: .refuseConnection, count: 8))
@@ -210,7 +194,6 @@ import Testing
         let engine = harness.engine()
         let inTheMinutePause = try await Self.refuseForAMinute(send, engine: engine, harness: harness, server: server, time: time)
 
-        // Act
         harness.conditions.wake()
         await time.settle()
         let afterTheWake = try await RetryReading.read(send, harness: harness, server: server, time: time)
@@ -228,7 +211,6 @@ import Testing
         let row = try await harness.owner.header(send.id)
         await engine.stop()
 
-        // Assert
         #expect(inTheMinutePause == RetryReading(attempts: 0, requests: 6, nextRetry: .seconds(60)))
         #expect(afterTheWake == RetryReading(attempts: 0, requests: 7, nextRetry: .seconds(2)))
         #expect(afterTheChange == 7)
@@ -241,7 +223,6 @@ import Testing
     /// A change of the network's interface (a VPN connecting) ends the connection pause as a wake does: in the 60 s
     /// pause at 62 s, the change sends the message at once, and it is delivered with the clock still at 62 s.
     @Test func aNetworkChangeEndsTheConnectionPause() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         await server.script(.send, Array(repeating: .refuseConnection, count: 6))
@@ -252,13 +233,11 @@ import Testing
         let engine = harness.engine()
         let inTheMinutePause = try await Self.refuseForAMinute(send, engine: engine, harness: harness, server: server, time: time)
 
-        // Act
         harness.conditions.networkChanged()
         await time.settle()
         let row = try await harness.owner.header(send.id)
         await engine.stop()
 
-        // Assert
         #expect(inTheMinutePause == RetryReading(attempts: 0, requests: 6, nextRetry: .seconds(60)))
         #expect(row == .noRow)
         #expect(await server.requests(of: .send).count == 7)
@@ -269,7 +248,6 @@ import Testing
     /// after server errors) ends that intent's retry delay at once: a send that four server errors left waiting its
     /// fourth pause is sent again with the clock where it was, and delivered.
     @Test func aRetryAskedForNowEndsThatIntentsBackoffAtOnce() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         await server.script(.send, Array(repeating: .failBeforeDelivery(.serverTransient), count: 4))
@@ -286,13 +264,11 @@ import Testing
         let waiting = try await RetryReading.read(send, harness: harness, server: server, time: time)
         let at = time.continuous.now.offset
 
-        // Act
         harness.conditions.retryNow(send.id)
         await time.settle()
         let row = try await harness.owner.header(send.id)
         await engine.stop()
 
-        // Assert
         #expect(waiting.requests == 4 && (waiting.nextRetry ?? .zero) > .zero, "\(waiting)")
         #expect(row == .noRow)
         #expect(await server.requests(of: .send).count == 5)
@@ -315,7 +291,6 @@ import Testing
     /// A `mustSucceedFirst` dependent of an intent that fails for good parks with `dependencyFailed` and never
     /// runs (DC 5.1).
     @Test func mustSucceedFirstDependentParksWhenItsDependencyFails() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         await server.script(.createRoom, [.reject("M_FORBIDDEN")])
@@ -330,12 +305,10 @@ import Testing
         let engine = harness.engine()
         let watch = await engine.watch(message.id)
 
-        // Act
         _ = try await engine.runUntilQuiescent()
         let outcome = watch.settled
         await engine.stop()
 
-        // Assert
         #expect(outcome == .parked(.dependencyFailed(create.id)))
         #expect(try await harness.owner.header(create.id).state == .failed)
         #expect(await server.requests(of: .send).isEmpty)
@@ -344,7 +317,6 @@ import Testing
     /// A `mustAttemptFirst` dependent runs once its dependency completed one attempt, even though the dependency
     /// keeps retrying, so a slow remote server never blocks it (C31).
     @Test func mustAttemptFirstDependentRunsAfterOneFailedAttempt() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         await server.script(.createRoom, [.failBeforeDelivery(.serverTransient)])
@@ -358,14 +330,12 @@ import Testing
         _ = try await harness.insert(message)
         let engine = harness.engine()
 
-        // Act
         _ = try await engine.runUntilQuiescent()
         let slowRow = try await harness.owner.header(slow.id)
         let messageRow = try await harness.owner.header(message.id)
         let sleepers = time.sleeperCount
         await engine.stop()
 
-        // Assert
         #expect(await server.timeline == ["not blocked"])
         #expect(messageRow == .noRow)
         #expect(slowRow.state == .pending)
@@ -378,7 +348,6 @@ import Testing
     /// watch registered before the cancel `cancelled`; once the path is up its `mustSucceedFirst` dependent parks
     /// `dependencyFailed` and nothing is sent (backbone 4.4, DC 12.7).
     @Test func cancelAtTheFreezeStepResolvesAWatchCancelledAndParksTheDependent() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let time = ManualTimeSource()
@@ -399,7 +368,6 @@ import Testing
         let reactionWatch = await engine.watch(reaction.id)
         let beforeTheCancel = watch.settled
 
-        // Act
         let cancel = try await engine.cancel(item.id)
         let outcome = watch.settled
         conditions.setPath(.satisfied)
@@ -407,7 +375,6 @@ import Testing
         let reactionOutcome = reactionWatch.settled
         await engine.stop()
 
-        // Assert
         #expect(stepWhileOffline == SendStep.freeze.rawValue)
         #expect(beforeTheCancel == nil)
         #expect(cancel == .cancelled)

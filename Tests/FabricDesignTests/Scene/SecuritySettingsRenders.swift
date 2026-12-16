@@ -26,7 +26,6 @@ import Testing
 struct SecuritySettingsRenders {
     /// The live encryption pane renders each account's read, backup progress and guest capability state.
     @Test func encryptionCardRendersEachState() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "security-settings")
         let states: [(String, EncryptionRead)] = [
             ("encryption-unverified", .read(Self.overview(.thisDeviceUnverified(Self.options), .noSecretStorage, .unset, .notBackingUp))),
@@ -49,7 +48,6 @@ struct SecuritySettingsRenders {
         let key = try AccountKey("0123456789abcdef0123456789abcdef")
         let actions = SecurityActionModel(account: key, gateway: RenderSecurityAction(), stages: UIAStageModel(time: time), time: time)
 
-        // Act
         var outputs: [RenderOutput] = []
         var drawn: [String: [String]] = [:]
         for (state, read) in states {
@@ -81,7 +79,6 @@ struct SecuritySettingsRenders {
         }
         _ = try DesignAudits.write(outputs, surface: "s14-settings", context: .other, into: folder)
 
-        // Assert
         #expect(outputs.count == states.count * 2 + 2)
         #expect(outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path) })
         #expect(drawn["encryption-unverified-every-way"].map { RenderedText.contains(PrivacyCopy.backupUnreadable, in: $0) } == true)
@@ -99,13 +96,11 @@ struct SecuritySettingsRenders {
 
     /// Every key storage verdict's line, fix and link (3.14.12), one Recovery row each in one card, light and dark.
     @Test func everyKeyStorageVerdictRendersItsLine() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "security-settings")
         let lines = try Self.verdicts.map { verdict in
             EncryptionRows.recovery(Self.overview(.verified, verdict, .enabled, .notBackingUp))
         }
 
-        // Act
         var outputs: [RenderOutput] = []
         for appearance in RenderSet.a.appearances {
             let view = SettingsColumn(title: "Privacy & security") {
@@ -115,7 +110,6 @@ struct SecuritySettingsRenders {
         }
         let words = RenderedText.texts(in: outputs[0].sidecar)
 
-        // Assert
         #expect(outputs.count == 2)
         for line in Set(lines.map(\.line)) {
             #expect(RenderedText.contains(line, in: words), "\(line) not drawn in \(words)")
@@ -125,7 +119,6 @@ struct SecuritySettingsRenders {
     /// The Devices pane shows listed, loading and failed states in light and dark. Injected SwiftUI control states
     /// verify reading order while the window stays offscreen.
     @Test func devicesListRendersSelectionAndLoading() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "security-settings")
         let now: Int64 = 1_700_000_000
         let sessions = try Self.deviceSessions(now: Date(timeIntervalSince1970: Double(now)))
@@ -139,7 +132,6 @@ struct SecuritySettingsRenders {
             ("devices-loading", pending, .key), ("devices-failed", failed, .key),
         ]
 
-        // Act
         loaded.load()
         failed.load()
         await loaded.settled()
@@ -159,7 +151,6 @@ struct SecuritySettingsRenders {
         }
         _ = try DesignAudits.write(outputs, surface: "s14-devices", context: .other, into: folder)
 
-        // Assert
         #expect(outputs.count == 8)
         let words = try #require(drawn["devices-simulated-key"])
         #expect(RenderedText.contains("This Mac", in: words))
@@ -174,7 +165,6 @@ struct SecuritySettingsRenders {
     /// Out…, the account page's link with the website it opens, the two lines that say why there is none, Remove… and Not
     /// Now, and the empty list's sentence.
     @Test func devicesRendersEachSignOutRouteAndTheOldSessions() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "security-settings")
         let now: Int64 = 1_700_000_000
         let sessions = try Self.deviceSessions(now: Date(timeIntervalSince1970: Double(now)))
@@ -200,7 +190,6 @@ struct SecuritySettingsRenders {
             models.append(model)
         }
 
-        // Act
         var outputs: [RenderOutput] = []
         var drawn: [String: [String]] = [:]
         for (item, model) in zip(cases, models) {
@@ -215,7 +204,6 @@ struct SecuritySettingsRenders {
         }
         _ = try DesignAudits.write(outputs, surface: "s14-devices-routes", context: .other, into: folder)
 
-        // Assert
         #expect(outputs.count == cases.count * RenderSet.a.appearances.count)
         for item in cases {
             let words = try #require(drawn[item.state])
@@ -236,7 +224,6 @@ struct SecuritySettingsRenders {
 
     /// The production card keeps a 52 pt slot and the persistent blue selection, even when Settings is inactive.
     @Test func devicesSelectionUsesTheSamePlateInsideSettings() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "devices-selection")
         let clock = ManualTimeSource(macStart: ServerInstant(milliseconds: 1_700_000_000_000)).timeSource
         let sessions = try Self.deviceSessions(now: Date(timeIntervalSince1970: 1_700_000_000))
@@ -244,7 +231,6 @@ struct SecuritySettingsRenders {
         models.load()
         await models.settled()
 
-        // Act
         var readings: [(DesignRect, SRGBColour, SRGBColour, SRGBColour)] = []
         for appearance in RenderSet.a.appearances {
             let expected = try #require(SRGBColour(hex: appearance == .light ? "#1263A3" : "#004E76"))
@@ -259,7 +245,6 @@ struct SecuritySettingsRenders {
             readings.append((plate.frame, inside, clearance, expected))
         }
 
-        // Assert
         for (plate, inside, clearance, expected) in readings {
             #expect(plate.height == 52)
             #expect(inside.deltaE(to: expected) <= 2)
@@ -273,7 +258,6 @@ struct SecuritySettingsRenders {
     /// down to the unsupported form at 200 pt, the button ends 16 pt from the pane's edge (its focus ring's frame in the
     /// sidecar).
     @Test func ownDeviceRequestLineKeepsItsVerb() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "security-line")
         let long = OwnDeviceRequestLine(deviceName: "Ava Chen's iPhone 15 Pro Max for Travels", methods: .supported)
         let states: [(String, OwnDeviceRequestLine, CGFloat)] = [
@@ -287,7 +271,6 @@ struct SecuritySettingsRenders {
             ("own-device-unnamed-200", OwnDeviceRequestLine(deviceName: nil, methods: .supported), 200),
         ]
 
-        // Act
         var outputs: [RenderOutput] = []
         for (state, line, width) in states {
             for appearance in RenderSet.a.appearances {
@@ -299,7 +282,6 @@ struct SecuritySettingsRenders {
             output.sidecar.views.filter { $0.className.contains("FocusRingView") }.map { $0.frame.x + $0.frame.width }
         }
 
-        // Assert
         #expect(long.name?.count == 40)
         for (index, ends) in buttons.enumerated() {
             let (state, _, width) = states[index / RenderSet.a.appearances.count]

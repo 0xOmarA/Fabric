@@ -13,7 +13,6 @@ struct TrackedWaitTests {
     /// After versions discovery, the two public reads describe independent sign-in methods. Neither
     /// depends on the other or handles a credential.
     @Test func anonymousDiscoveryStartsBothPublicSignInReadsTogether() async throws {
-        // Arrange
         let fixture = try CoordinatorFixture()
         let scope = RequestScope.anonymous(fixture.homeserver)
         let metadata = fixture.call("test.metadata") { () throws(NetworkFailure) in
@@ -23,7 +22,6 @@ struct TrackedWaitTests {
             try await fixture.coordinator.read(GetLoginFlows(), scope: scope, options: ReadOptions(base: fixture.options()))
         }
 
-        // Act
         await fixture.settle()
         let running = fixture.transport.requests.count
         for _ in 0..<2 {
@@ -33,7 +31,6 @@ struct TrackedWaitTests {
         _ = await methods.value
         await fixture.settle()
 
-        // Assert
         #expect(running == 2)
         #expect(fixture.transport.requests.count == 2)
         #expect(fixture.time.activity.snapshot?.live == 0)
@@ -42,14 +39,12 @@ struct TrackedWaitTests {
     /// A request held by the test parks its caller as an external wait on the network, its deadline watch as a sleeper
     /// due at the first-byte deadline, and leaves nothing running.
     @Test func heldRequestParksItsCallerOnTheNetworkAndItsWatchOnTheClock() async throws {
-        // Arrange
         let fixture = try CoordinatorFixture()
         let read = fixture.call("test.read") { () throws(NetworkFailure) in
             try await fixture.coordinator.read(GetCapabilities(), scope: fixture.scope, options: ReadOptions(base: fixture.options()))
         }
         let exchange = await fixture.transport.next()
 
-        // Act
         await fixture.settle()
         let snapshot = fixture.time.activity.snapshot
         let sleepers = fixture.time.sleepers.map { SleeperRow(label: $0.label, deadline: $0.deadline) }
@@ -57,7 +52,6 @@ struct TrackedWaitTests {
         let failure = await read.value.failure
         await fixture.settle()
 
-        // Assert
         #expect(snapshot?.running == [])
         #expect(snapshot?.external == ["net.exchange"])
         #expect(sleepers == [SleeperRow(label: "net.exchange.deadlines", deadline: .seconds(30))])
@@ -71,7 +65,6 @@ struct TrackedWaitTests {
     /// waits on `net.exchange` yet, so no host reads as settled while a request it started has not reached its
     /// transport.
     @Test func transportReceivesTheRequestOnTheCallersTaskBeforeItParksOnTheNetwork() async throws {
-        // Arrange
         let handOff = HandOffMoment()
         let fixture = try CoordinatorFixture { _ in
             handOff.record()
@@ -82,13 +75,11 @@ struct TrackedWaitTests {
         }
         let exchange = await fixture.transport.next()
 
-        // Act
         await fixture.settle()
         let settled = fixture.time.activity.snapshot
         exchange.respond(status: 200, body: #"{"capabilities":{}}"#)
         let failure = await read.value.failure
 
-        // Assert
         #expect(handOff.moments == [HandOffReading(label: "test.read", running: ["test.read"], external: [])])
         #expect(settled?.external == ["net.exchange"])
         #expect(failure == nil)
@@ -97,7 +88,6 @@ struct TrackedWaitTests {
     /// A second `/sync` waiting for the sync class's one slot is parked, not on the network: only the first is an
     /// external wait, and the release when the first completes sends the second.
     @Test func callerWaitingForASlotIsParkedUntilTheReleaseSendsIt() async throws {
-        // Arrange
         let fixture = try CoordinatorFixture()
         let token = try SyncToken("s0")
         let syncs = [nil, token].map { since in
@@ -111,7 +101,6 @@ struct TrackedWaitTests {
         await fixture.settle()
         let whileFirstRuns = fixture.time.activity.snapshot
 
-        // Act
         first.respond(status: 200, body: #"{"next_batch":"s1"}"#)
         let second = await fixture.transport.next()
         second.respond(status: 200, body: #"{"next_batch":"s2"}"#)
@@ -120,7 +109,6 @@ struct TrackedWaitTests {
             failures.append(await sync.value.failure)
         }
 
-        // Assert
         #expect(whileFirstRuns?.running == [])
         #expect(whileFirstRuns?.external == ["net.exchange"])
         #expect(whileFirstRuns?.parked.filter { $0 == "test.sync" }.count == 2)
@@ -131,7 +119,6 @@ struct TrackedWaitTests {
     /// An epoch advance reaches a subscriber parked on `epochAdvances()`, a tracked stream: once the wake settles, the
     /// subscriber has read the advance and nothing is left running.
     @Test func epochAdvanceReachesATrackedSubscriberBeforeTheWakeSettles() async throws {
-        // Arrange
         let fixture = try CoordinatorFixture()
         let advances = fixture.coordinator.epochAdvances()
         let seen = Mutex<[EpochAdvance]>([])
@@ -141,7 +128,6 @@ struct TrackedWaitTests {
             }
         }
 
-        // Act
         let observed = await following(fixture) { network -> [EpochAdvance] in
             await network.observe(.wake)
             return seen.withLock { $0 }
@@ -149,7 +135,6 @@ struct TrackedWaitTests {
         subscriber.cancel()
         await subscriber.value
 
-        // Assert
         #expect(observed == [EpochAdvance(epoch: NetworkEpoch.initial.next, cause: .wake)])
     }
 
@@ -157,13 +142,11 @@ struct TrackedWaitTests {
     /// caller's activity: when it settles, three are on the wire and `/auth_metadata` or `/versions` waits for the one
     /// slot of the authentication class the other holds; the release sends it.
     @Test func serverFactsRefreshSendsItsReadsConcurrentlyAsTrackedChildren() async throws {
-        // Arrange
         let fixture = try CoordinatorFixture()
         let refresh = fixture.start("test.facts") {
             await ServerFactsJob(sender: fixture.coordinator).refresh(account: fixture.account, previous: .neverFetched, trace: .random())
         }
 
-        // Act
         await fixture.settle()
         let onTheWire = fixture.transport.requests.count
         let waiting = fixture.time.activity.snapshot?.external
@@ -172,7 +155,6 @@ struct TrackedWaitTests {
         }
         let update = await refresh.value
 
-        // Assert
         #expect(onTheWire == 3)
         #expect(waiting == Array(repeating: "net.exchange", count: 3))
         #expect(fixture.transport.requests.count == 4)
@@ -185,20 +167,16 @@ struct TrackedWaitTests {
 struct BackstopTests {
     /// On a manual clock a request carries no backstop, so only the coordinator's own deadline can end it.
     @Test func requestOnAManualClockCarriesNoBackstop() async throws {
-        // Arrange
         let fixture = try CoordinatorFixture(responder: { _ in BackstopTests.capabilities })
 
-        // Act
         _ = try await fixture.coordinator.read(GetCapabilities(), scope: fixture.scope, options: ReadOptions(base: fixture.options()))
 
-        // Assert
         #expect(fixture.transport.requests.map(\.backstop) == [.none])
     }
 
     /// On the system clocks a standard read carries a backstop 60 s behind its 30 s deadlines, and a computed `/sync`
     /// one 60 s behind its 120 s first-byte deadline.
     @Test func requestOnTheSystemClocksCarriesABackstopBehindItsDeadlines() async throws {
-        // Arrange
         let transport = ScriptedTransport(responder: { _ in Self.capabilities })
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let coordinator = RequestCoordinator(
@@ -207,11 +185,9 @@ struct BackstopTests {
                 credentials: ScriptedCredentials(), transport: transport, time: .system, spill: .memoryOnly))
         let options = SendOptions(priority: .userInitiated, trace: .random())
 
-        // Act
         _ = try await coordinator.read(GetCapabilities(), scope: .account(account), options: ReadOptions(base: options))
         _ = try await coordinator.send(Sync(serverTimeout: .zero, profile: .computed(attempt: 0)), scope: .account(account), options: options)
 
-        // Assert
         #expect(transport.requests.map(\.backstop) == [.after(.seconds(90)), .after(.seconds(180))])
     }
 

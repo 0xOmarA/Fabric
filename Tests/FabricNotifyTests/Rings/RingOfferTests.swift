@@ -20,18 +20,15 @@ struct RingOfferTests {
     /// calls it is one silent "Call from" notification (the `missedCall` category, with Call Back) and no ring row.
     @Test(arguments: [RingOfferCase.answerable, .notOffered])
     func liveInviteRingsOnlyWhereTheAccountMayAnswer(_ entry: RingOfferCase) async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make(incomingCalls: FixedCallOffer(availability: entry.availability))
         fixture.homeserver.set(Self.start)
         try await fixture.createRoom(Self.room, members: [Self.caller])
 
-        // Act
         try await fixture.sync(Self.room, [CallEvents.invite("$invite", from: Self.caller, call: "c1", lifetime: 60_000, age: 1_000)], origin: LedgerOrigins.live())
         let ring = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.ring(room: Self.room, callId: "c1", in: snapshot) }
         let presented = try await fixture.presented()
         await fixture.release()
 
-        // Assert
         #expect((ring != nil) == entry.rings)
         #expect(presented.map(\.request?.category) == [entry.category])
         #expect(presented.map(\.row.lane) == [entry.lane])

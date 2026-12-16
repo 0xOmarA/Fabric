@@ -22,17 +22,14 @@ struct SegmentBookkeepingWorkTests {
     /// bookkeeping visits at most linear in the rooms; the larger segment publishes 1,000 summary scopes and 11,000
     /// timeline scopes (a room scope and ten event scopes per room).
     @Test func isolatedRoomsCostBookkeepingLinearInTheSegment() async throws {
-        // Arrange
         var commits: [Int: SegmentWork] = [:]
 
-        // Act
         let verdict = try await WorkScaling.expectAtMostLinear(sizes: [100, 1_000], tolerance: 0) { rooms in
             let work = try await Self.commit(try SegmentPlan(rooms: rooms, eventsPerRoom: Self.eventsPerRoom))
             commits[rooms] = work
             return work.visits
         }
 
-        // Assert
         #expect(verdict.violations == [], "\(verdict.samples)")
         #expect(commits[1_000]?.summaryScopes == 1_000)
         #expect(commits[1_000]?.timelineScopes == 1_000 * (1 + Self.eventsPerRoom))
@@ -42,17 +39,14 @@ struct SegmentBookkeepingWorkTests {
     /// the state parts of an oversized room are), costs bookkeeping visits at most linear in the parts; the larger
     /// one publishes 1 summary scope and 10,001 timeline scopes.
     @Test func partsOfOneRoomCostBookkeepingLinearInTheParts() async throws {
-        // Arrange
         var commits: [Int: SegmentWork] = [:]
 
-        // Act
         let verdict = try await WorkScaling.expectAtMostLinear(sizes: [100, 1_000], tolerance: 0) { parts in
             let work = try await Self.commit(try SegmentPlan(partsOfOneRoom: parts, eventsPerPart: Self.eventsPerRoom))
             commits[parts] = work
             return work.visits
         }
 
-        // Assert
         #expect(verdict.violations == [], "\(verdict.samples)")
         #expect(commits[1_000]?.summaryScopes == 1)
         #expect(commits[1_000]?.timelineScopes == 1 + 1_000 * Self.eventsPerRoom)
@@ -63,11 +57,9 @@ struct SegmentBookkeepingWorkTests {
     /// transaction's bookkeeping visits, at least one visit per room for each of the two walks, though the set it
     /// returns holds one mark: the count lives in the transaction's tally, so no value built from its marks restarts it.
     @Test func walkOverEveryRoomNarrowedToOneRoomCountsEveryRoomItWalked() async throws {
-        // Arrange
         let rooms = try (0..<200).map { try RoomId("!walked\($0):example.org") }
         let writer = try await StoreFixture.fresh().writer()
 
-        // Act
         let walk = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) {
             txn throws(StoreFailure) in
             for room in rooms {
@@ -80,7 +72,6 @@ struct SegmentBookkeepingWorkTests {
             return (visits: txn.bookkeepingVisits - before, result: narrowed)
         }.value
 
-        // Assert
         #expect(walk.result == DirtySet([.timeline: [.room(rooms[0])]]))
         #expect(walk.visits >= 2 * Int64(rooms.count), "\(walk.visits) visits")
     }

@@ -20,7 +20,6 @@ struct JoinBatchOrderCountsTests {
     /// with exactly the messages Bob sent after the own join unread.
     @Test(arguments: JoinOrder.allCases)
     func everyCommitOfTheJoinLeavesTheCountsEqualToTheirRebuild(order: JoinOrder) async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         let room = try RoomId(JoinScript.room)
         let counts = UnreadCounts(account: LocalEngine.me, plaintext: DecryptedRelationPlaintext())
@@ -28,7 +27,6 @@ struct JoinBatchOrderCountsTests {
         try await local.apply(through: "s1")
         var position = 1
 
-        // Act
         var differing: [JoinCommitAudit] = []
         for (index, step) in order.steps.enumerated() {
             switch step {
@@ -59,7 +57,6 @@ struct JoinBatchOrderCountsTests {
             case .notCounted: nil
             }
 
-        // Assert
         #expect(differing.isEmpty, "\(differing)")
         #expect(unread == order.unreadAfterJoin)
     }

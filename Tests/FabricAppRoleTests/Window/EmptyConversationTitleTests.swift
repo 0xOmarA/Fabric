@@ -27,7 +27,6 @@ struct EmptyConversationTitleTests {
     /// row draws), the header's name and the window's title are the one title, never her ID, and the row and the header
     /// show her photo.
     @Test func aDirectMessageWhosePersonLeftIsTitledByHerName() async throws {
-        // Arrange
         let picture = try MxcUri("mxc://fabric.test/alice")
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             try await scene.join([SceneRoom(room: Self.room, name: "")], in: account.key)
@@ -38,7 +37,6 @@ struct EmptyConversationTitleTests {
         let locale = Locale(identifier: "en_US_POSIX")
         await open.scene.settle { open.session.list.displayed.contains { $0.id == Self.room } }
 
-        // Act
         let item = try #require(open.session.list.displayed.first { $0.id == Self.room })
         let avatars = CountingAvatars()
         let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
@@ -48,7 +46,6 @@ struct EmptyConversationTitleTests {
         let windowTitle = open.window.window?.title ?? ""
         await open.close()
 
-        // Assert
         #expect(RoomListText.title(item.title, locale: locale) == Self.title)
         #expect(item.directPeer == AppScene.alice)
         #expect(item.personAvatar == picture)

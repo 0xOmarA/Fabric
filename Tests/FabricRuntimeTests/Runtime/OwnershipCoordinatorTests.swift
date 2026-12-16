@@ -21,7 +21,6 @@ struct OwnershipCoordinatorTests {
     /// releases it without ever owning the account.
     @Test
     func aLockTakenAfterTheAccountEnteredLogoutIsReleasedWithoutOwning() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(time: time.timeSource)
         let account = try await unit.signIn()
@@ -32,14 +31,12 @@ struct OwnershipCoordinatorTests {
         await recorder.waitFor { $0 == .observing(.waitingForYield) }
         try await unit.beginLogout(account.key)
 
-        // Act
         holder.release()
         let history = await recorder.waitFor { $0 == .observing(.blocked(.stageNotOwnable)) }
         let lockFree = try await unit.lockIsFree(account.key)
         await coordinator.yieldAll(.terminating)
         await running.value
 
-        // Assert
         #expect(unit.platform.posted.contains(.yieldRequested(account.key)))
         #expect(history.filter(\.isOwning).isEmpty)
         #expect(history.last == .observing(.blocked(.stageNotOwnable)))
@@ -51,7 +48,6 @@ struct OwnershipCoordinatorTests {
     /// life of the process, one more loop in the app and the background part for every account ever signed out.
     @Test
     func theLoopOfAnAccountWhoseRegistryRowIsGoneEndsWithoutAQuit() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(time: time.timeSource)
         let account = try await unit.signIn()
@@ -65,7 +61,6 @@ struct OwnershipCoordinatorTests {
         }
         await recorder.waitFor { $0 == .observing(.blocked(.stageNotOwnable)) }
 
-        // Act
         for step in [LogoutStep.savingServerLogout, .wipingLocal, .serverLogout] {
             guard case .found(let row) = try await unit.registry.account(account.key),
                 case .applied = try await unit.registry.transition(account.key, from: row.sequence, to: .loggingOut(step))
@@ -84,7 +79,6 @@ struct OwnershipCoordinatorTests {
         await coordinator.yieldAll(.terminating)
         await running.value
 
-        // Assert
         #expect(endedByItself)
         #expect(!slotLeft)
     }
@@ -94,7 +88,6 @@ struct OwnershipCoordinatorTests {
     /// until the wipe releases it.
     @Test
     func theWipeTakesOverTheOwnersHeldLockWithoutASecondOpen() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(time: time.timeSource)
         let account = try await unit.signIn()
@@ -104,7 +97,6 @@ struct OwnershipCoordinatorTests {
         await recorder.waitForOwning()
         try await unit.beginLogout(account.key)
 
-        // Act
         let lease = try await coordinator.acquireForWipe(account.key)
         let origin = (lease as? CoordinatorWipeLease)?.origin
         let freeWhileHeld = try await unit.lockIsFree(account.key)
@@ -114,7 +106,6 @@ struct OwnershipCoordinatorTests {
         await coordinator.yieldAll(.terminating)
         await running.value
 
-        // Assert
         #expect(origin == .ownLockHandedOver)
         #expect(!unit.platform.posted.contains(.yieldRequested(account.key)))
         #expect(!freeWhileHeld)
@@ -129,7 +120,6 @@ struct OwnershipCoordinatorTests {
     /// the same process takes the lock and wipes the account locally.
     @Test
     func anOwnerYieldsAsALogoutAtOnceWhenItsAccountEntersLoggingOut() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(time: time.timeSource)
         let account = try await unit.signIn()
@@ -144,7 +134,6 @@ struct OwnershipCoordinatorTests {
         await unit.presenter.listings.waitForReads(2)
         let listingsBeforeLogout = unit.presenter.listings.count
 
-        // Act
         try await unit.beginLogout(account.key)
         let history = await recorder.waitFor { $0 == .observing(.blocked(.stageNotOwnable)) }
         let listingsAfterYield = unit.presenter.listings.count
@@ -157,7 +146,6 @@ struct OwnershipCoordinatorTests {
         await runtime.quit(.terminating)
         await running.value
 
-        // Assert
         #expect(history.filter(\.isOwning).count == 1)
         #expect(history.last == .observing(.blocked(.stageNotOwnable)))
         #expect(listingsAfterYield == listingsBeforeLogout)
@@ -175,7 +163,6 @@ struct OwnershipCoordinatorTests {
     /// the item records the store's watermark.
     @Test
     func aQuitKeepsTheLockUntilTheInFlightCustodyMirrorLands() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(time: time.timeSource)
         let account = try await unit.signIn()
@@ -187,7 +174,6 @@ struct OwnershipCoordinatorTests {
         await recorder.waitForOwning()
         await unit.keychain.waitForHeldUpdate()
 
-        // Act
         await runtime.quit(.terminating)
         await time.settle()
         let lockedWhileWriting = try await !unit.lockIsFree(account.key)
@@ -195,7 +181,6 @@ struct OwnershipCoordinatorTests {
         unit.keychain.open()
         await running.value
 
-        // Assert
         #expect(lockedWhileWriting)
         #expect(mirroredWhileWriting == 0)
         #expect(try await unit.lockIsFree(account.key))
@@ -208,7 +193,6 @@ struct OwnershipCoordinatorTests {
     /// the watermark.
     @Test
     func aMirrorWritePastItsDeadlineStillHoldsTheLockUntilItLands() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(time: time.timeSource)
         let account = try await unit.signIn()
@@ -221,7 +205,6 @@ struct OwnershipCoordinatorTests {
         await unit.keychain.waitForHeldUpdate()
         await time.advance(by: .seconds(2))
 
-        // Act
         await runtime.quit(.terminating)
         await time.settle()
         let lockedWhileWriting = try await !unit.lockIsFree(account.key)
@@ -229,7 +212,6 @@ struct OwnershipCoordinatorTests {
         unit.keychain.open()
         await running.value
 
-        // Assert
         #expect(lockedWhileWriting)
         #expect(mirroredWhileWriting == 0)
         #expect(try await unit.lockIsFree(account.key))
@@ -241,7 +223,6 @@ struct OwnershipCoordinatorTests {
     /// kind of DC, EI and ES registered.
     @Test
     func theOwnerRegistersEveryExpectedIntentKindPastTheLaneCheck() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(time: time.timeSource)
         let account = try await unit.signIn()
@@ -249,13 +230,11 @@ struct OwnershipCoordinatorTests {
         let recorder = OwnershipRecorder(coordinator, account: account.key)
         let running = time.activity.root("test.coordinator") { await coordinator.run(account) }
 
-        // Act
         let history = await recorder.waitFor { state in state.isOwning || state == .observing(.blocked(.composition)) }
         let registered = await coordinator.runtime(of: account.key)?.kinds.registeredKinds ?? []
         await coordinator.yieldAll(.terminating)
         await running.value
 
-        // Assert
         #expect(history.last?.isOwning == true)
         #expect(RuntimeKinds.expected.subtracting(registered).isEmpty)
         #expect(registered.count > RuntimeKinds.expected.count)
@@ -266,7 +245,6 @@ struct OwnershipCoordinatorTests {
     /// ownership events and `agent.sqlite` show the yield while the lease still tears down.
     @Test
     func aRequestedYieldIsPublishedOnceBetweenTwoOwnings() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(time: time.timeSource)
         let account = try await unit.signIn()
@@ -275,13 +253,11 @@ struct OwnershipCoordinatorTests {
         let running = time.activity.root("test.coordinator") { await coordinator.run(account) }
         let owned = await recorder.waitForOwning()
 
-        // Act
         await coordinator.yield(account.key, reason: .requested)
         let history = await recorder.waitFor { $0.isOwning && $0 != owned.last }
         await coordinator.yieldAll(.terminating)
         await running.value
 
-        // Assert
         #expect(history.drop { !$0.isOwning }.dropFirst().first == .yielding(.requested))
         #expect(history.filter { $0 == .yielding(.requested) }.count == 1)
         #expect(history.filter(\.isOwning).count == 2)

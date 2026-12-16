@@ -24,7 +24,6 @@ struct LateKeyCapabilityTests {
     /// draws its words.
     @Test func aNewMacShowsWaitingForALateKeyThenTheMessage() async throws {
         try await SecurityPeers.run { scenario, peers in
-            // Arrange
             let bob = try await peers.person(prefix: "bob", keyDelivery: true)
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let phone = try await peers.anotherDevice(of: alice)
@@ -37,7 +36,6 @@ struct LateKeyCapabilityTests {
             try await app.open(room)
             let mac = try app.device
 
-            // Act
             let late = try await bob.nio.peer.send(
                 "ext_sync_send_withheld",
                 [
@@ -62,7 +60,6 @@ struct LateKeyCapabilityTests {
             let touched = rowsBefore.filter { id, was in id != lateRow && rowsAfter[id].map { $0 != was } == true }.map { "\($0.key)" }
             let drawsWords = try !app.rowView(of: event, in: .conversation).textView.lineFrames.isEmpty
 
-            // Assert
             #expect(waitingLabel.contains("Unable to decrypt · Key not received"), "\(waitingLabel)")
             #expect(!waitingLabel.contains("After the Mac joined"))
             if case .undecryptable(_, let reason) = beforeRow {

@@ -26,7 +26,6 @@ struct SearchFileUseFactsReadTests {
     /// window of 15 days), if a conversation qualifies on its days in total rather than those in the window, or if an
     /// invalid direct entry counts.
     @Test func theWindowsAndTheDirectListDecide() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let opened = try await SearchFileOpening.open(
             paths: store.location.paths, state: SearchStoreState(store), connect: Self.connect(store))
@@ -55,10 +54,8 @@ struct SearchFileUseFactsReadTests {
         let readers = try ReaderPool(
             store: store.location, connections: try ReaderCount(1), profile: .host, sealing: FixedKeys(), searchFile: opened.attachment)
 
-        // Act
         let facts = try await readers.read { snapshot throws(StoreFailure) in try UseFacts.read(me: me, at: Self.now, in: snapshot) }.value
 
-        // Assert
         #expect(facts.me == me)
         #expect(facts.usedConversations == [sentRecently, openedOften])
         #expect(facts.people == [repliedRecently, direct])

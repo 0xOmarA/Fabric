@@ -22,7 +22,6 @@ struct UnregisteredAgentTests {
     /// A registered item whose agent runs, reports `running` for this build and is unknown to LaunchServices is accepted
     /// at once by the registrar with the production probe; nothing is unregistered or registered.
     @Test func aHealthyAgentLaunchServicesDoesNotKnowIsKeptAndAccepted() async throws {
-        // Arrange
         let agent = try ProbeChild.startWaiting(arguments: [LaunchRole.agentArgument])
         defer { agent.process.terminate() }
         let pid = agent.process.processIdentifier
@@ -47,13 +46,11 @@ struct UnregisteredAgentTests {
             }
         }
 
-        // Act
         await time.settle()
         await time.advance(by: VerificationTiming.production.bound)
         await time.advance(by: VerificationTiming.production.bound)
         let state = await reconciling.value
 
-        // Assert
         #expect(state == .success(.running(AgentInstance(pid: pid, build: RegistrarParts.build))))
         #expect(launchd.calls.isEmpty)
     }

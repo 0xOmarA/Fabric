@@ -16,7 +16,6 @@ struct StoreOpeningTests {
     /// is written, and the file's SHA-256 is the same afterwards (C24). The version is derived from the current one
     /// so a later schema bump keeps the store newer than this build.
     @Test func newerSchemaOpensReadOnlyWithUnchangedHash() async throws {
-        // Arrange
         let fixture = try SchemaFixture.fresh()
         let room = try RoomId("!kept:example.org")
         let writer = try await fixture.writer()
@@ -26,7 +25,6 @@ struct StoreOpeningTests {
         try RawStore.execute("UPDATE schema_module SET version = \(newer.value) WHERE module = 'sync'", on: fixture.store)
         let before = try FileBytes.digest(fixture.store.paths.store)
 
-        // Act
         let outcome = try StoreOpening.openReaders(
             fixture.store, modules: fixture.modules, connections: try ReaderCount(1), profile: .host, sealing: fixture.keys)
         let lookup = try await OpenedStore.readers(outcome).read { txn throws(StoreFailure) in try txn.lookup(room) }.value
@@ -35,7 +33,6 @@ struct StoreOpeningTests {
         }
         let after = try FileBytes.digest(fixture.store.paths.store)
 
-        // Assert
         #expect(OpenedStore.summary(outcome) == .readOnly(newer.value))
         #expect(lookup == .interned(nid))
         #expect(refusal == .schemaTooNew(newer))
@@ -45,33 +42,27 @@ struct StoreOpeningTests {
     /// A reader floor above this build makes the store unreadable, and no reader is opened; the outcome names the
     /// version the store holds for the refusing module (`search`, at this build's version).
     @Test func readerFloorAboveTheBuildMakesTheStoreUnreadable() throws {
-        // Arrange
         let fixture = try SchemaFixture.fresh()
         try RawStore.execute("UPDATE schema_module SET min_reader_build = 9000000000 WHERE module = 'search'", on: fixture.store)
 
-        // Act
         let outcome = try StoreOpening.openReaders(
             fixture.store, modules: fixture.modules, connections: try ReaderCount(1), profile: .host, sealing: fixture.keys)
 
-        // Assert
         #expect(OpenedStore.summary(outcome) == .unreadable(SearchModule.currentVersion.value))
     }
 
     /// A store an older build created reports the units of schema work the owner still has to run, while its
     /// readers already serve it; a current store reports `current`.
     @Test func olderStoreIsReadableAndReportsItsPendingSchemaWork() throws {
-        // Arrange
         let older = try SchemaFixture(rootURL: try TestScratch.newFolder(named: "sync"), modules: try MigrationScenarioModules.ledgerV1())
         let current = try SchemaFixture.fresh()
 
-        // Act
         let olderOutcome = try StoreOpening.openReaders(
             older.store, modules: try MigrationScenarioModules.ledgerV4(), connections: try ReaderCount(1),
             profile: .host, sealing: older.keys)
         let currentOutcome = try StoreOpening.openReaders(
             current.store, modules: current.modules, connections: try ReaderCount(1), profile: .host, sealing: current.keys)
 
-        // Assert
         #expect(OpenedStore.summary(olderOutcome) == .readable(.behind(pendingUnits: 3)))
         #expect(OpenedStore.summary(currentOutcome) == .readable(.current))
     }
@@ -79,18 +70,15 @@ struct StoreOpeningTests {
     /// A location without a store is `missing`, and a store whose sealing key is locked is
     /// `sealingKeyUnavailable(.locked)`; neither creates a file.
     @Test func missingStoreAndLockedKeyAreTypedOutcomes() throws {
-        // Arrange
         let empty = try SchemaFixture(
             rootURL: try TestScratch.newFolder(named: "sync"), modules: try AccountSchema.dataCoreModuleSet(), creation: .useExisting)
         let locked = try SchemaFixture.fresh()
 
-        // Act
         let missing = try StoreOpening.openReaders(
             empty.store, modules: empty.modules, connections: try ReaderCount(1), profile: .host, sealing: empty.keys)
         let unavailable = try StoreOpening.openReaders(
             locked.store, modules: locked.modules, connections: try ReaderCount(1), profile: .host, sealing: LockedKeys())
 
-        // Assert
         #expect(OpenedStore.summary(missing) == .missing)
         #expect(OpenedStore.summary(unavailable) == .sealingKeyUnavailable(.locked))
         #expect(!FileManager.default.fileExists(atPath: empty.store.paths.store.path(percentEncoded: false)))
@@ -99,7 +87,6 @@ struct StoreOpeningTests {
     /// A readable store reports the identity its rows hold: `store_meta`'s store ID and commit counter, and the
     /// user and device of `store_identity` with the user resolved through `user_ref` (DC 15).
     @Test func readableStoreCarriesTheIdentityItsRowsHold() throws {
-        // Arrange
         let fixture = try SchemaFixture.fresh()
         try RawStore.execute(
             """
@@ -111,11 +98,9 @@ struct StoreOpeningTests {
             storeID: try StoreID(bytes: [0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF]),
             userId: try UserId("@alice:example.org"), deviceId: try DeviceId("ALICEDEVICE"), commitSeq: try CommitSeq(41))
 
-        // Act
         let outcome = try StoreOpening.openReaders(
             fixture.store, modules: fixture.modules, connections: try ReaderCount(1), profile: .host, sealing: fixture.keys)
 
-        // Assert
         #expect(try OpenedStore.identity(outcome) == .written(expected))
         #expect(OpenedStore.summary(outcome) == .readable(.current))
     }
@@ -123,18 +108,15 @@ struct StoreOpeningTests {
     /// A store whose `store_identity` row is not written yet, and a store an older build created without the
     /// `datacore` tables (four modules still to create), are readable with the identity `notWritten`.
     @Test func storeWithoutAnIdentityRowIsReadableWithIdentityNotWritten() throws {
-        // Arrange
         let unbound = try SchemaFixture.fresh()
         let older = try SchemaFixture(rootURL: try TestScratch.newFolder(named: "sync"), modules: try MigrationScenarioModules.ledgerV1())
 
-        // Act
         let unboundOutcome = try StoreOpening.openReaders(
             unbound.store, modules: unbound.modules, connections: try ReaderCount(1), profile: .host, sealing: unbound.keys)
         let olderOutcome = try StoreOpening.openReaders(
             older.store, modules: try SchemaModuleSet.accountStore([LedgerV1Module.self] + AccountSchema.dataCoreModules),
             connections: try ReaderCount(1), profile: .host, sealing: older.keys)
 
-        // Assert
         #expect(try OpenedStore.identity(unboundOutcome) == .notWritten)
         #expect(try OpenedStore.identity(olderOutcome) == .notWritten)
         #expect(OpenedStore.summary(olderOutcome) == .readable(.behind(pendingUnits: 4)))
@@ -142,20 +124,17 @@ struct StoreOpeningTests {
 
     /// An identity row whose `user_nid` names no `user_ref` row is a damaged row, never an unwritten identity.
     @Test func identityRowNamingNoInternedUserIsCorrupt() throws {
-        // Arrange
         let fixture = try SchemaFixture.fresh()
         try RawStore.execute(
             "INSERT INTO store_identity (id, user_nid, device_id, created_build) VALUES (1, 99, 'ORPHANDEVICE', 1)",
             on: fixture.store)
 
-        // Act
         let failure = #expect(throws: StoreFailure.self) {
             _ = try StoreOpening.openReaders(
                 fixture.store, modules: fixture.modules, connections: try ReaderCount(1), profile: .host,
                 sealing: fixture.keys)
         }
 
-        // Assert
         #expect(failure == .corruptRow(RowLocation(module: .dataCore, column: "user_id", defect: .outOfRange)))
     }
 }

@@ -15,14 +15,11 @@ struct RecoveryKeySheetActionsTests {
     /// under a Settings section. Both rows are drawn in windows made alike, so their places compare directly: at the
     /// trailing edge in the sheet I Saved It starts more than half the row's width further right than under a section.
     @Test func theStripsActionsSitAtASheetsTrailingEdgeAndAPanesLeadingEdge() async throws {
-        // Arrange
         let width: CGFloat = 480
 
-        // Act
         let inSheet = try await Self.frame(of: SecurityCopy.recoveryKeySaved, width: width, inSheet: true)
         let inPane = try await Self.frame(of: SecurityCopy.recoveryKeySaved, width: width, inSheet: false)
 
-        // Assert
         #expect(inSheet.minX - inPane.minX > width / 2, "I Saved It at \(inSheet.minX) in a sheet, \(inPane.minX) under a section")
     }
 

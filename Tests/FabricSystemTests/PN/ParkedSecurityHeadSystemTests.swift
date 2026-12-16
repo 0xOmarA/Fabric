@@ -19,7 +19,6 @@ struct ParkedSecurityHeadSystemTests {
     @Test
     func parkedAccountSecurityHeadNeverBlocksOutboundCrypto() async throws {
         try await SystemScenario.with { scenario in
-            // Arrange
             let app = try await scenario.launch(.app)
             let account = try await scenario.signedIn("parked", through: app)
             let other = try await SecondSession.login(account.user, in: scenario)
@@ -45,7 +44,6 @@ struct ParkedSecurityHeadSystemTests {
             try await scenario.claimOneTimeKeys(of: account, as: bob.account, count: 60)
             let mark = try await scenario.logMark()
 
-            // Act
             let agent = try await scenario.launch(.agent, arguments: ["--boot-session", "0123456789abcdef0123456789abcdef"])
             try await agent.waitForOwning(account.key)
             try await agent.submitText("reply-bba26", to: room, account: account.key)
@@ -53,7 +51,6 @@ struct ParkedSecurityHeadSystemTests {
             let uploads = try await scenario.proxy.finishedLog(since: mark) { $0.path == "/_matrix/client/v3/keys/upload" }
             let intents = try await agent.probe("intents", account: account.key).member("intents").elements()
 
-            // Assert
             #expect(try reply.data.decode(Bool.self, at: "decrypted"))
             #expect(uploads.contains { $0.status == 200 })
             #expect(intents.contains { (try? $0.decode(String.self, at: "kind")) == "account.deleteDevices" })

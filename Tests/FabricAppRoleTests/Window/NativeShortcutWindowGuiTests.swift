@@ -13,7 +13,6 @@ struct NativeShortcutWindowGuiTests {
     /// A reassigned Hide key sends AppKit's hide(_:) action and a reassigned Minimize key minimizes the child's own window.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["FABRIC_OPT_IN_SUITE"] == "gui"), arguments: NativeWindowAction.allCases)
     func assignedWindowKeyChangesTheOffscreenChild(_ action: NativeWindowAction) async throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "native-shortcut")
         let arguments = ProcessInfo.processInfo.arguments
         let helper = try #require(arguments.first)
@@ -37,7 +36,6 @@ struct NativeShortcutWindowGuiTests {
         child.standardOutput = output
         child.standardError = output
 
-        // Act
         let status = try await withCheckedThrowingContinuation { (finished: CheckedContinuation<Int32, any Error>) in
             child.terminationHandler = { process in finished.resume(returning: process.terminationStatus) }
             do {
@@ -50,14 +48,12 @@ struct NativeShortcutWindowGuiTests {
         let outcome = try? String(contentsOf: result, encoding: .utf8)
         let diagnostic = outcome ?? (try? String(contentsOf: log, encoding: .utf8)) ?? "no child result"
 
-        // Assert
         #expect(status == 0 && outcome == "changed", "\(action.rawValue): \(diagnostic), exit \(status)")
     }
 
     /// The child sends the equivalent to its own AppKit menu without posting an event to the session.
     @Test(.enabled(if: NativeWindowAction.requested != nil))
     func ownWindowActionChild() throws {
-        // Arrange
         let action = try #require(NativeWindowAction.requested)
         let result = URL(filePath: try #require(ProcessInfo.processInfo.environment[NativeWindowAction.resultVariable]))
         let app = try #require(FabricApplication.shared as? FabricApplication)
@@ -87,7 +83,6 @@ struct NativeShortcutWindowGuiTests {
         let oldEvent = try Self.event(defaultKey, in: window)
         let newEvent = try Self.event(changedKey, in: window)
 
-        // Act
         let before = action.changed(hider: hider, window: window)
         let assigned = bindings.set([changedKey], for: command)
         let stale = hostMenu.performKeyEquivalent(with: oldEvent)
@@ -99,7 +94,6 @@ struct NativeShortcutWindowGuiTests {
         try (passed ? "changed" : "old handled \(stale), new handled \(handled), changed \(changed), inactive \(safe)")
             .write(to: result, atomically: true, encoding: .utf8)
 
-        // Assert
         #expect(passed)
     }
 

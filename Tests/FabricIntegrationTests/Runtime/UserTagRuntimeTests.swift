@@ -20,7 +20,6 @@ struct UserTagRuntimeTests {
     @Test
     func userTagEditRoundTrips() async throws {
         try await RuntimeScenario.with { scenario in
-            // Arrange
             let device = try await scenario.signIn("tagger")
             let bob = try await NioPeer.start(account: try await scenario.server.registerUser(prefix: "bob"), homeserver: scenario.server.serverURL)
             let room = try await bob.createRoom(name: "Tagged", invite: [device.user.userID])
@@ -35,7 +34,6 @@ struct UserTagRuntimeTests {
             let remove = try KeyedDocumentEdit(.roomTags(room, .remove(tag)))
             let mark = try await scenario.proxy.logMark()
 
-            // Act
             try await run.submit(EditSharedDocumentCommand(add), lane: add.lane)
             let added = try await run.until("the tag's echo") { snapshot throws(StoreFailure) -> TagIndex? in
                 try SummaryTagsProbe.mention("u.work", of: room, in: snapshot) ? try TagIndex.read(in: snapshot) : nil
@@ -47,7 +45,6 @@ struct UserTagRuntimeTests {
             let writes = try await scenario.proxy.log(since: mark).filter { $0.path.contains("/tags/") }
             await run.stop()
 
-            // Assert
             #expect(added == TagIndex(names: ["work"], rooms: [room]))
             #expect(removed == TagIndex(names: [], rooms: []))
             #expect(writes.map(\.method) == ["PUT", "DELETE"])

@@ -20,7 +20,6 @@ struct DropCapabilityTests {
     /// file's name, its text type and its size, and nio downloads it byte for byte.
     @Test func fileDroppedOnTheConversationReachesTuwunelAsAFile() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob", extensions: CapabilityServer.mediaExtensions)
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Drops", members: [alice])
@@ -31,14 +30,12 @@ struct DropCapabilityTests {
             let drag = ScriptedDrag(files: [file])
             defer { drag.release() }
 
-            // Act
             let taken = try await app.drop(drag, on: .conversation)
             try await app.pressReturn()
             try await app.settle("Alice's file placed in her timeline") {
                 (try? app.shownMedia().contains { $0.sender == alice.userID }) == true
             }
 
-            // Assert
             let files = try await scenario.server.contentHistory(of: room, as: bob.account).filter { $0.type == "m.room.message" }
             #expect(taken)
             #expect(files.map(\.sender) == [alice.userID])
@@ -55,7 +52,6 @@ struct DropCapabilityTests {
     /// the picture's size, which nio downloads.
     @Test func imageDroppedOnTheMessageBoxReachesTuwunelAsAnImage() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob", extensions: CapabilityServer.mediaExtensions)
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Drops", members: [alice])
@@ -65,14 +61,12 @@ struct DropCapabilityTests {
             let drag = ScriptedDrag(image: MediaCapabilityTests.picture, type: .png)
             defer { drag.release() }
 
-            // Act
             let taken = try await app.drop(drag, on: .messageBox)
             try await app.pressReturn()
             try await app.settle("Alice's image placed in her timeline") {
                 (try? app.shownMedia().contains { $0.sender == alice.userID }) == true
             }
 
-            // Assert
             let images = try await scenario.server.contentHistory(of: room, as: bob.account).filter { $0.type == "m.room.message" }
             #expect(taken)
             #expect(images.map(\.sender) == [alice.userID])
@@ -89,7 +83,6 @@ struct DropCapabilityTests {
     /// is refused, the highlight says so, no chip appears, and tuwunel holds no message of hers.
     @Test func dropInARoomThatRefusesAlicesMessagesSendsNothing() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob", extensions: CapabilityServer.mediaExtensions)
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Announcements", members: [alice])
@@ -103,12 +96,10 @@ struct DropCapabilityTests {
             let drag = ScriptedDrag(files: [file])
             defer { drag.release() }
 
-            // Act
             let taken = try await app.drop(drag, on: .conversation)
             let chips = try app.window.pane.composer?.attachments ?? []
             try await app.pressReturn()
 
-            // Assert
             let sent = try await scenario.server.contentHistory(of: room, as: bob.account).filter { $0.type == "m.room.message" && $0.sender == alice.userID }
             #expect(!taken)
             #expect(chips.isEmpty)

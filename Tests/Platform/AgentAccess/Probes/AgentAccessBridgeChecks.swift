@@ -11,7 +11,6 @@ extension PlatformChecks {
         /// Two hundred round trips each answered with their own id, the upload and the read answered whole, and the
         /// bridge gone with status 0 after stdin's end.
         @Test(.registersABackgroundItem) func bridgeRelaysEveryRequestAndExitsOnStdinEnd() async throws {
-            // Arrange
             let bundle = try await AgentAccessProbes.listening().bundle
             defer { bundle.tearDown() }
             let facts = try FactRecord("AA-B9")
@@ -19,7 +18,6 @@ extension PlatformChecks {
             defer { bridge.stop() }
             _ = try Self.answer(bridge, to: Self.line(id: 0))
 
-            // Act
             var answeredOwnID = 0
             for id in 1...200 {
                 let answer = try Self.answer(bridge, to: Self.line(id: id))
@@ -37,7 +35,6 @@ extension PlatformChecks {
             try facts.note("exitStatus", Int(bridge.process.terminationStatus))
             try facts.finish()
 
-            // Assert
             #expect(answeredOwnID == 200)
             #expect(String(decoding: upload.prefix(200), as: UTF8.self).contains(#""id":300"#))
             #expect(read.count > 4 * 1024 * 1024)
@@ -47,7 +44,6 @@ extension PlatformChecks {
 
         /// `SIGINT` and `SIGTERM` each end a connected bridge.
         @Test(.registersABackgroundItem) func bridgeExitsOnASignal() async throws {
-            // Arrange
             let bundle = try await AgentAccessProbes.listening().bundle
             defer { bundle.tearDown() }
             let facts = try FactRecord("AA-B9-signals")
@@ -58,7 +54,6 @@ extension PlatformChecks {
             _ = try Self.answer(interrupted, to: Self.line(id: 1))
             _ = try Self.answer(terminated, to: Self.line(id: 1))
 
-            // Act
             kill(interrupted.pid, SIGINT)
             interrupted.process.waitUntilExit()
             kill(terminated.pid, SIGTERM)
@@ -67,7 +62,6 @@ extension PlatformChecks {
             try facts.note("exitedAfterSIGTERM", !terminated.process.isRunning)
             try facts.finish()
 
-            // Assert
             #expect(!interrupted.process.isRunning)
             #expect(!terminated.process.isRunning)
         }
@@ -80,7 +74,6 @@ extension PlatformChecks {
         /// own exit as a kernel event (`ProcessExit`), so the check passes when that wait ends. A bridge that ignores
         /// its parent's exit never ends, which is the hang the runner's watchdog names.
         @Test(.registersABackgroundItem) func bridgeExitsOnceItsParentHasExited() async throws {
-            // Arrange
             let bundle = try await AgentAccessProbes.listening().bundle
             defer { bundle.tearDown() }
             let facts = try FactRecord("AA-B9-parent")
@@ -95,7 +88,6 @@ extension PlatformChecks {
             try run.input.fileHandleForWriting.write(contentsOf: Data((Self.line(id: 1) + "\n").utf8))
             let answered = try await run.line(startingWith: [#"{"jsonrpc""#], whileRuns: child)
 
-            // Act
             kill(parent, SIGKILL)
             await ProcessExit.of(parent)
             await ProcessExit.of(child)
@@ -103,7 +95,6 @@ extension PlatformChecks {
             try facts.note("exitedAfterParent", true)
             try facts.finish()
 
-            // Assert
             #expect(answered != nil)
         }
 

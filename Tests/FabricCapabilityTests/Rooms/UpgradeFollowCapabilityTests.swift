@@ -22,7 +22,6 @@ struct UpgradeFollowCapabilityTests {
     /// room and not the old, and the new room's details take her back to the old room, which shows the bar again.
     @Test func upgradeByAnotherMemberIsFollowedBothWays() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createPublicRoom(named: "Plans")
@@ -32,7 +31,6 @@ struct UpgradeFollowCapabilityTests {
             try await app.open(room)
             let window = try app.window
 
-            // Act
             let successor = try await RoomPostingCapabilityTests.upgrade(room, by: bob)
             try await app.settle("Join New Room offered") { RoomPostingCapabilityTests.offers(.joinNewRoom, in: window) }
             let bar = try #require(window.pane.standingBar)
@@ -44,7 +42,6 @@ struct UpgradeFollowCapabilityTests {
                 session.shownRoom == room && RoomPostingCapabilityTests.offersGoToNewRoom(window)
             }
 
-            // Assert
             #expect(listed.contains(successor))
             #expect(!listed.contains(room.rawValue))
         }
@@ -54,7 +51,6 @@ struct UpgradeFollowCapabilityTests {
     /// not the old, and the new room's details take her back to the old room, whose bar leads to the new one again.
     @Test func upgradeFromRoomSettingsIsFollowedBothWays() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await RoomUpgradeControlCapabilityTests.olderRoom(by: bob, with: alice, adminLevel: 100, scenario: scenario)
@@ -64,7 +60,6 @@ struct UpgradeFollowCapabilityTests {
             let window = try app.window
             let tab = try await app.openSettings()
 
-            // Act
             try await app.pressAdminAction("Upgrade Conversation…", of: tab)
             try await app.settle("the new room shown") { session.shownRoom != nil && session.shownRoom != room }
             let successor = try #require(session.shownRoom)
@@ -77,7 +72,6 @@ struct UpgradeFollowCapabilityTests {
                 session.shownRoom == room && RoomPostingCapabilityTests.offersGoToNewRoom(window)
             }
 
-            // Assert
             let tombstone = try await bob.stateHistory(in: room).all("m.room.tombstone").last
             #expect(tombstone?.string("replacement_room") == successor.rawValue)
         }

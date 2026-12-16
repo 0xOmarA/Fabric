@@ -94,17 +94,14 @@ struct NewLineFollowsReadsElsewhereTests {
     /// not over `$opening`, which they read. No read ran while the store counted nothing unread: the window had no frame
     /// until it came back, and its one read then saw both syncs at once.
     @Test func comingBackAfterReadingElsewhereShowsTheLineOverTheNewMessagesOnly() async throws {
-        // Arrange
         let opened = try await Self.open(messages: ["seed", "opening"])
         let before = Self.underTheLine(opened.window.timeline.displayed)
 
-        // Act
         let rows = try await Self.awayWhile(
             opened, syncs: [(next: "read", messages: [], receipt: try EventId("$opening")), (next: "new", messages: ["one", "two"], receipt: nil)],
             shown: try EventId("$two"))
         _ = await opened.scene.quit(opened.composition, run: opened.run)
 
-        // Assert
         #expect(before == (try EventId("$opening")))
         #expect(Self.underTheLine(rows) == (try EventId("$one")), "\(rows.map(\.id))")
     }
@@ -113,16 +110,13 @@ struct NewLineFollowsReadsElsewhereTests {
     /// sleep): the store never counted nothing unread, and the New line still stands over `$one`, the first message the
     /// person has not read.
     @Test func aReceiptAndNewMessagesInOneSyncWhileAwayShowTheLineOverTheNewMessages() async throws {
-        // Arrange
         let opened = try await Self.open(messages: ["seed", "opening"])
         let before = Self.underTheLine(opened.window.timeline.displayed)
 
-        // Act
         let rows = try await Self.awayWhile(
             opened, syncs: [(next: "new", messages: ["one", "two"], receipt: try EventId("$opening"))], shown: try EventId("$two"))
         _ = await opened.scene.quit(opened.composition, run: opened.run)
 
-        // Assert
         #expect(before == (try EventId("$opening")))
         #expect(Self.underTheLine(rows) == (try EventId("$one")), "\(rows.map(\.id))")
     }
@@ -130,14 +124,12 @@ struct NewLineFollowsReadsElsewhereTests {
     /// While the person reads the window (key and visible, frames drawn), a receipt of their own moving to `$one` is read
     /// by the timeline and the New line stays over `$opening`, where they are reading from.
     @Test func aReceiptOfTheirOwnWhileTheyReadKeepsTheLine() async throws {
-        // Arrange
         let opened = try await Self.open(messages: ["seed", "opening", "one", "two"])
         let scene = opened.scene
         let model = opened.model
         let before = Self.underTheLine(opened.window.timeline.displayed)
         let reads = model.statistics.readsStarted
 
-        // Act
         #expect(scene.answerSync(
             from: "start", with: try AppScene.syncResponse(next: "read", room: Self.room, messages: [], joining: false, receipt: try EventId("$one"))))
         await scene.settle {
@@ -146,7 +138,6 @@ struct NewLineFollowsReadsElsewhereTests {
         let rows = opened.window.timeline.displayed
         _ = await scene.quit(opened.composition, run: opened.run)
 
-        // Assert
         #expect(before == (try EventId("$opening")))
         #expect(Self.underTheLine(rows) == (try EventId("$opening")), "\(rows.map(\.id))")
     }

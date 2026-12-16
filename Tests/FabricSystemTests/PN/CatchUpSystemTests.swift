@@ -21,7 +21,6 @@ struct CatchUpSystemTests {
     /// for the two read ones; a later message is notified as usual.
     @Test func streamResetSkeletonNotifiesNewestUnreadOnly() async throws {
         try await HostRig.with(named: "s51-reset") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
             let rooms = try await catchUp.pairRooms(2)
             let night = try await RigNight.begin(catchUp, flush: rooms[1], rest: .awake)
@@ -31,7 +30,6 @@ struct CatchUpSystemTests {
             try await catchUp.bob.send(text: "dm-3-s51", in: rooms[0])
             try await catchUp.readElsewhere(read, in: rooms[0])
 
-            // Act
             let reset = rig.server.answer(.sync, with: .matrixError(status: 400, errcode: "M_UNKNOWN_POS", message: "Unknown position"))
             try await night.end(after: .seconds(5), rest: .awake)
             let resetAdds = Array(try rig.center.adds().dropFirst(addsBefore)).of(.event).excluding("flush")
@@ -39,7 +37,6 @@ struct CatchUpSystemTests {
             try await catchUp.settlePresented()
             let posted = try catchUp.eventAdds(byText: ["dm-1-s51", "dm-2-s51", "dm-3-s51", "marker-s51"])
 
-            // Assert
             #expect(reset != nil)
             #expect(resetAdds.count == 1)
             #expect(resetAdds.first?.text.contains("dm-3-s51") == true)
@@ -68,21 +65,18 @@ struct CatchUpRigTests {
     /// mention rooms one highlight each, 0 in A).
     @Test func wakeAfterANightInFiveRoomsCapsTheEpisodeAndSkipsTheRoomReadElsewhere() async throws {
         try await HostRig.with(named: "s6-wake") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .app)
             let rooms = try await catchUp.groupRooms(5)
             let night = try await RigNight.begin(catchUp, flush: rooms[0], rest: .asleep)
             let sent = try await RigSends.send(perRoom: 24, rooms: rooms, mentions: [1: 20, 2: 17], prefix: "s6", in: catchUp)
             try await catchUp.readElsewhere(sent.events[0][23], in: rooms[0])
 
-            // Act
             try await night.end(rest: .asleep)
             let adds = try catchUp.center().adds
             let byText = try catchUp.eventAdds(byText: sent.allTexts)
             let store = catchUp.store
             let counts = try store.notifyAndHighlightCounts(of: rooms)
 
-            // Assert
             #expect(RigTexts.noneShown(sent.texts[0], in: byText))
             #expect(byText[sent.texts[1][20]]?.identifiers.count == 1)
             #expect(byText[sent.texts[2][17]]?.identifiers.count == 1)
@@ -105,18 +99,15 @@ struct CatchUpRigTests {
     /// 1.7.5), by the agent.
     @Test func agentAloneNotifiesAnOvernightMentionBehindTheGap() async throws {
         try await HostRig.with(named: "s6a-lid") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
             let room = try await catchUp.groupRooms(1)[0]
             let night = try await RigNight.begin(catchUp, flush: room, rest: .asleep)
             let sent = try await RigSends.send(perRoom: 30, rooms: [room], mentions: [0: 5], prefix: "s6a", in: catchUp)
 
-            // Act
             try await night.end(rest: .asleep)
             let mention = try catchUp.eventAdds(byText: [sent.texts[0][5]])[sent.texts[0][5]] ?? []
             let mentionStates = try catchUp.store.candidateStates(of: sent.events[0][5])
 
-            // Assert
             #expect(mentionStates == [CandidateCode.shown] || mentionStates == [CandidateCode.summarised])
             #expect(mention.identifiers.count <= 1)
             #expect(mention.presenters.isSubset(of: [catchUp.owner.role.name]))
@@ -133,14 +124,12 @@ struct CatchUpRigTests {
     /// message individual while a newer one of the same room is summarised.
     @Test func eightBusyRoomsAndTheirGapFillsShareOneEpisodeCap() async throws {
         try await HostRig.with(named: "s6b-busy") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .app)
             let rooms = try await catchUp.groupRooms(8)
             let night = try await RigNight.begin(catchUp, flush: rooms[0], rest: .asleep)
             let mentions = [0: 2, 2: 2, 4: 2, 5: 2, 7: 2]
             let sent = try await RigSends.send(perRoom: 24, rooms: rooms, mentions: mentions, prefix: "s6b", in: catchUp)
 
-            // Act
             try await night.end(rest: .asleep)
             let store = catchUp.store
             let adds = try catchUp.center().adds
@@ -148,7 +137,6 @@ struct CatchUpRigTests {
             let mentionOutcomes = try sent.mentionsNotifiedOnce(mentions, store: store, byText: byText, summariesShown: !adds.of(.summary).isEmpty)
             let inversions = try store.individualBelowSummarised(excluding: sent.events(at: mentions))
 
-            // Assert
             #expect(byText.allAdds.identifiers.count <= 20)
             #expect(adds.messagesAndSummaries.sounding.count <= 1)
             #expect(mentionOutcomes == [Bool](repeating: true, count: mentions.count))
@@ -164,20 +152,17 @@ struct CatchUpRigTests {
     /// summary of the room still says "More messages".
     @Test func agentAloneContinuesADeepGapPastTwoHundredEventsToItsMention() async throws {
         try await HostRig.with(named: "s6c-deep") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
             let room = try await catchUp.groupRooms(1)[0]
             let night = try await RigNight.begin(catchUp, flush: room, rest: .asleep)
             let sent = try await RigSends.send(perRoom: 330, rooms: [room], mentions: [0: 60], prefix: "s6c", in: catchUp)
 
-            // Act
             try await night.end(rest: .asleep)
             let store = catchUp.store
             let mention = try catchUp.eventAdds(byText: [sent.texts[0][60]])[sent.texts[0][60]] ?? []
             let mentionStates = try store.candidateStates(of: sent.events[0][60])
             let latestSummaries = try catchUp.center().adds.latestSummaries
 
-            // Assert
             #expect(mentionStates == [CandidateCode.shown] || mentionStates == [CandidateCode.summarised])
             #expect(mention.identifiers.count <= 1)
             #expect(latestSummaries.containing("More messages").isEmpty)
@@ -194,7 +179,6 @@ struct CatchUpRigTests {
     @Test(arguments: RigJoinPath.allCases)
     func joinThenANightNotifiesTheMentionAfterTheJoinOnly(path: RigJoinPath) async throws {
         try await HostRig.with(named: "s52-\(path.rawValue)") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
             let team = try await catchUp.bob.createRoom(inviting: [catchUp.carol.userId], encrypted: false)
             try await catchUp.carol.join(team)
@@ -210,13 +194,11 @@ struct CatchUpRigTests {
             let night = try await RigNight.begin(catchUp, flush: flushRoom, rest: .asleep)
             let sent = try await RigSends.send(perRoom: 25, rooms: [team], mentions: [0: 2], prefix: "s52", in: catchUp)
 
-            // Act
             try await night.end(rest: .asleep)
             let store = catchUp.store
             let mention = try catchUp.eventAdds(byText: [sent.texts[0][2]])[sent.texts[0][2]] ?? []
             let mentionStates = try store.candidateStates(of: sent.events[0][2])
 
-            // Assert
             #expect(mentionStates == [CandidateCode.shown] || mentionStates == [CandidateCode.summarised])
             #expect(mention.identifiers.count <= 1)
             #expect(try store.candidateCount(of: history) == 0)
@@ -232,14 +214,12 @@ struct CatchUpRigTests {
     /// most 3 in any room, at least one, at most one sound, and no candidate left undecided.
     @Test func appRelaunchedAfterANightNobodyOwnedPresentsTheNightAsOneCatchUp() async throws {
         try await HostRig.with(named: "s43-relaunch") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .app)
             let rooms = try await catchUp.groupRooms(10)
             _ = try await catchUp.owner.quit()
             let sent = try await RigSends.send(perRoom: 4, rooms: rooms, prefix: "s43", in: catchUp)
             try await rig.time.sleepMachine(for: .seconds(36_000))
 
-            // Act
             let next = try await rig.launch(.app)
             _ = try await next.waitForOwning(catchUp.account.key)
             try await catchUp.settlePresented()
@@ -248,7 +228,6 @@ struct CatchUpRigTests {
             let individual = byText.allAdds
             let undecided = try catchUp.store.undecidedCount(of: sent.all)
 
-            // Assert
             #expect(individual.identifiers.count <= 20)
             #expect(individual.identifiers.count >= 1)
             #expect(RigTexts.mostShownInARoom(sent.texts, in: byText) <= 3)
@@ -269,7 +248,6 @@ struct CatchUpRigTests {
     @Test(arguments: OutageAges.allCases)
     func awakeOutageResponseSplitsLiveAndCatchUpByAge(_ ages: OutageAges) async throws {
         try await HostRig.with(named: "s5-outage-\(ages.rawValue)") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
             let room = try await catchUp.groupRooms(1)[0]
             rig.server.shape(.sync, .unsignedAge(ages.script))
@@ -281,7 +259,6 @@ struct CatchUpRigTests {
                 try await rig.time.advance(by: .seconds(11))
             }
 
-            // Act
             try await night.end(after: .seconds(20), rest: .awake)
             let store = catchUp.store
             let texts = RigTexts.burst("s5", count: 20)
@@ -289,7 +266,6 @@ struct CatchUpRigTests {
             let split = OutageSplit(arrivals: try store.arrivals(of: events), states: try store.candidateStates(of: events), texts: texts, byText: byText)
             let adds = try catchUp.center().adds
 
-            // Assert
             #expect(split.live == ages.live)
             #expect(split.liveAddedOnce == ages.live)
             #expect(split.caughtUpShown.count <= 3)

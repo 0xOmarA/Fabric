@@ -39,15 +39,12 @@ struct SearchSurfaceTests {
 
     /// The band's field has one action target, installed by the window's search controller.
     @Test func searchFieldIsTheToolbarsCentredItem() {
-        // Arrange
         let toolbar = MainToolbar()
         let previousTarget = toolbar.searchField.target
         let previousAction = toolbar.searchField.action
 
-        // Act
         let controller = SearchFieldController(field: toolbar.searchField)
 
-        // Assert
         #expect(toolbar.searchField === toolbar.band.searchField)
         #expect(controller.field === toolbar.searchField)
         #expect(previousTarget == nil)
@@ -59,17 +56,14 @@ struct SearchSurfaceTests {
     /// The placeholder names the account's server, or its full user ID when another signed-in account shares the
     /// server.
     @Test func windowTitleAndSearchPlaceholderNameTheAccount() {
-        // Arrange
         let (controller, window) = Self.field()
 
-        // Act
         controller.name(server: "example.org", user: nil)
         let alone = controller.field.placeholderString
         controller.name(server: "example.org", user: "@noor:example.org")
         let shared = controller.field.placeholderString
         window.close()
 
-        // Assert
         #expect(alone == "Search \u{2068}example.org\u{2069}")
         #expect(shared == "Search \u{2068}@noor:example.org\u{2069}")
     }
@@ -77,7 +71,6 @@ struct SearchSurfaceTests {
     /// Each keystroke asks for the conversations matching the text then in the field; an answer for older text is
     /// dropped, so the panel lists the newest text's matches only, after the query row.
     @Test func conversationSuggestionsFollowEachKeystroke() async {
-        // Arrange
         let (controller, window) = Self.field()
         let describer = GatedDescriber()
         controller.driver.feeds.directory = describer
@@ -85,7 +78,6 @@ struct SearchSurfaceTests {
         let general = SearchConversation(
             room: try! RoomId("!general:example.org"), name: "general", mark: .publicRoom, line: .members(9), membership: .joined, encrypted: false)
 
-        // Act
         Self.type("g", into: controller)
         Self.type("gl", into: controller)
         await describer.waitForAsked(2)
@@ -96,14 +88,12 @@ struct SearchSurfaceTests {
         let content = controller.driver.panel.content
         window.close()
 
-        // Assert
         #expect(requests == ["g", "gl"])
         #expect(content.rows == [.query("gl"), .conversation(glass, query: "gl")])
     }
 
     /// C-190: incompatible targets disappear on editing, while matching history remains usable during the new read.
     @Test func editingSearchDropsOldTargetsAndKeepsMatchingRecents() async {
-        // Arrange
         let (controller, window) = Self.field()
         let directory = GatedDescriber()
         controller.driver.feeds.directory = directory
@@ -115,7 +105,6 @@ struct SearchSurfaceTests {
         await controller.settled()
         let firstRows = controller.driver.panel.content.rows
 
-        // Act
         Self.type("b", into: controller)
         let waitingRows = controller.driver.panel.content.rows
         await directory.waitForAsked(2)
@@ -124,7 +113,6 @@ struct SearchSurfaceTests {
         let answeredRows = controller.driver.panel.content.rows
         window.close()
 
-        // Assert
         #expect(firstRows == [.query("g"), .conversation(glass, query: "g"), .recentSearch("glass plans")])
         #expect(waitingRows == [.query("b"), .recentSearch("budget review")])
         #expect(answeredRows == waitingRows)
@@ -134,7 +122,6 @@ struct SearchSurfaceTests {
     /// shows the panel empty. Rows still matching keep their view while obsolete matches leave immediately. The new
     /// answer does not reconfigure a row that already shows the same content.
     @Test func typingLetterByLetterKeepsTheRowsThatStay() async {
-        // Arrange
         let (controller, window) = Self.field()
         let describer = GatedDescriber()
         controller.driver.feeds.directory = describer
@@ -149,7 +136,6 @@ struct SearchSurfaceTests {
         }
         let glassKey = SearchPanelRowView.Key.conversation(glass.room)
 
-        // Act
         Self.type("g", into: controller)
         await describer.waitForAsked(1)
         await describer.answer("g", with: [general, glass, guide])
@@ -169,7 +155,6 @@ struct SearchSurfaceTests {
         let answeredAgain = seen()
         window.close()
 
-        // Assert
         let frames: [(String, PanelFrame)] = [("g answered", answeredG), ("gl waiting", waitingGL), ("gl answered", answeredGL), ("gl again", sameText), ("gl answered again", answeredAgain)]
         for (name, frame) in frames {
             #expect(!frame.hidden && !frame.rows.isEmpty, "the panel showed nothing at \(name)")
@@ -189,7 +174,6 @@ struct SearchSurfaceTests {
     /// The field asked the account's matches for "gl" when it forgets the account (the account left): the answer, which
     /// comes after, reaches neither the panel nor the field's next refresh, though the field still holds "gl".
     @Test func aMatchesReadHeldAcrossForgettingTheAccountShowsNothing() async {
-        // Arrange
         let (controller, window) = Self.field()
         let describer = GatedDescriber()
         controller.driver.feeds.directory = describer
@@ -197,7 +181,6 @@ struct SearchSurfaceTests {
         Self.type("gl", into: controller)
         await describer.waitForAsked(1)
 
-        // Act
         controller.forgetAccount()
         await describer.answer("gl", with: [glass])
         await controller.settled()
@@ -207,14 +190,12 @@ struct SearchSurfaceTests {
         let refreshed = controller.driver.panel.content
         window.close()
 
-        // Assert
         #expect(answered == .hidden)
         #expect(refreshed.rows == [.query("gl")])
     }
 
     /// A reply to a typed query cannot reopen the panel after the field loses focus.
     @Test func anAnswerAfterFocusLeavesKeepsThePanelClosed() async {
-        // Arrange
         let (controller, window) = Self.field()
         let directory = GatedDescriber()
         controller.driver.feeds.directory = directory
@@ -223,7 +204,6 @@ struct SearchSurfaceTests {
         Self.type("gl", into: controller)
         await directory.waitForAsked(1)
 
-        // Act
         window.makeFirstResponder(nil)
         controller.noteFocus()
         await directory.answer("gl", with: [])
@@ -232,7 +212,6 @@ struct SearchSurfaceTests {
         let panelHidden = controller.driver.panel.isHidden
         window.close()
 
-        // Assert
         #expect(!focused)
         #expect(panelHidden)
     }
@@ -242,7 +221,6 @@ struct SearchSurfaceTests {
     /// next account's recents are read, and then lists them only. The field must hold focus first, or no recents would be
     /// asked for to wait on.
     @Test func aRecentsReadHeldAcrossTheNextAccountsSetupShowsOnlyTheNextAccounts() async throws {
-        // Arrange
         let (controller, window) = Self.field()
         let first = GatedRecents()
         controller.driver.feeds.directory = first
@@ -255,7 +233,6 @@ struct SearchSurfaceTests {
         try #require(controller.focused)
         await first.waitForAsked(1)
 
-        // Act
         controller.forgetAccount()
         controller.driver.feeds.directory = AnsweringRecents(recents: [general])
         controller.driver.feeds.recentRooms = { [general.room] }
@@ -269,7 +246,6 @@ struct SearchSurfaceTests {
         let nextRecents = controller.driver.panel.content
         window.close()
 
-        // Assert
         #expect(onFocus.rows.isEmpty)
         #expect(nextRecents.rows == [.recentConversation(general)])
     }
@@ -277,7 +253,6 @@ struct SearchSurfaceTests {
     /// ↓ moves the selection, Return acts on the selected row (a conversation opens and the field clears), Escape
     /// clears the field and reports it.
     @Test func arrowsReturnAndEscapeReachThePanelThroughTheField() async {
-        // Arrange
         let (controller, window) = Self.field()
         let describer = GatedDescriber()
         controller.driver.feeds.directory = describer
@@ -292,7 +267,6 @@ struct SearchSurfaceTests {
         await controller.settled()
         let editor = NSTextView()
 
-        // Act
         let first = controller.driver.panel.selection
         let moved = controller.control(controller.field, textView: editor, doCommandBy: #selector(NSResponder.moveDown(_:)))
         let second = controller.driver.panel.selection
@@ -307,7 +281,6 @@ struct SearchSurfaceTests {
         await controller.settled()
         window.close()
 
-        // Assert
         #expect(first == .row(0))
         #expect(moved)
         #expect(second == .row(1))
@@ -329,7 +302,6 @@ struct SearchSurfaceTests {
     /// Without the keyboard: an Accessibility press on the panel's "Search for" row submits the query, and a press on a
     /// conversation's row opens it, as a click does (VoiceOver, Voice Control, Switch Control).
     @Test func pressingASuggestionRowThroughAccessibilityActsOnIt() async throws {
-        // Arrange
         let (controller, window) = Self.field()
         let describer = GatedDescriber()
         controller.driver.feeds.directory = describer
@@ -347,7 +319,6 @@ struct SearchSurfaceTests {
         let query = try #require(rows.first)
         let conversation = try #require(rows.first { $0.accessibilityLabel()?.contains("glass-experiments") == true })
 
-        // Act
         let pressedQuery = query.accessibilityPerformPress()
         try #require(pressedQuery && submitted == ["gl"], "the query row's press submitted nothing: \(submitted)")
         Self.type("gl", into: controller)
@@ -358,7 +329,6 @@ struct SearchSurfaceTests {
         let pressedConversation = again.accessibilityPerformPress()
         window.close()
 
-        // Assert
         #expect(labels.count >= 2, "\(labels)")
         #expect(conversation !== query)
         #expect(pressedQuery && pressedConversation)
@@ -370,21 +340,18 @@ struct SearchSurfaceTests {
     /// empty (the clear button's action) it submits nothing; and the field sends it only for the whole string, never
     /// while typing pauses.
     @Test func confirmingTheFieldSubmitsATypedQuery() async throws {
-        // Arrange
         let (controller, window) = Self.field()
         var submitted: [String] = []
         controller.onSubmit = { text in submitted.append(text) }
         let field = controller.field
         let action = try #require(field.action)
 
-        // Act
         Self.type("budget", into: controller)
         let sent = field.sendAction(action, to: field.target)
         Self.type("", into: controller)
         _ = field.sendAction(action, to: field.target)
         window.close()
 
-        // Assert
         #expect(sent)
         #expect(submitted == ["budget"])
         #expect(field.sendsWholeSearchString)
@@ -392,14 +359,11 @@ struct SearchSurfaceTests {
 
     /// The Add People directory shows its arc while the server answers.
     @Test func thePeopleDirectoryShowsAnArcWhileItSearches() {
-        // Arrange
         let people = PeopleSuggestionsView()
 
-        // Act
         people.show([], searching: "example.org")
         let spinner = people.searchSpinner
 
-        // Assert
         #expect(spinner.map { $0.isDescendant(of: people) && !$0.isHidden } == true)
         #expect(TestViews.descendants(NSProgressIndicator.self, of: people).isEmpty)
     }
@@ -408,15 +372,12 @@ struct SearchSurfaceTests {
     /// content area), beside a chosen result's conversation; as Slack's, the results fill the content area alone until a
     /// result is chosen, and below 980 pt a chosen result replaces the results.
     @Test func searchResultsAreMasterDetailAndNarrowWindowsStack() {
-        // Arrange
         let content: CGFloat = 1_108
 
-        // Act
         let standard = SearchLayout.cardWidth(contentArea: content)
         let narrow = SearchLayout.cardWidth(contentArea: 700)
         let wide = SearchLayout.cardWidth(contentArea: 2_000)
 
-        // Assert
         #expect(standard == 532)
         #expect(narrow == 400)
         #expect(wide == 600)
@@ -576,12 +537,10 @@ struct AnsweringRecents: SearchPanelDirectory {
 struct SearchSuggestionIsolationTests {
     /// Three keystrokes ask three times, and every ask ran off the main thread.
     @Test func suggestionQueryDoesNoMainActorWork() async {
-        // Arrange
         let (controller, window) = SearchSurfaceTests.field()
         let describer = ThreadRecordingDescriber()
         controller.driver.feeds.directory = describer
 
-        // Act
         for text in ["g", "gl", "ga"] {
             SearchSurfaceTests.type(text, into: controller)
         }
@@ -589,7 +548,6 @@ struct SearchSuggestionIsolationTests {
         let asks = describer.asks
         window.close()
 
-        // Assert
         #expect(asks.count == 3)
         #expect(asks.allSatisfy { !$0 })
     }

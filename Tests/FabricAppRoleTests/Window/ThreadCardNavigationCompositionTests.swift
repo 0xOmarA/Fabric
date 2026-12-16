@@ -48,13 +48,10 @@ struct ThreadCardNavigationCompositionTests {
     /// A notification of a thread reply opens the thread card at the reply; the conversation shows the room's main
     /// timeline, never the thread.
     @Test func threadNotificationOpensTheThreadCard() async throws {
-        // Arrange
         let open = try await Self.launchShowingTheOtherRoom()
 
-        // Act
         let shown = await Self.navigate(open, to: .event(open.account.key, open.rooms[0], Self.reply, .thread(root: Self.root)))
 
-        // Assert
         #expect(shown.opened)
         #expect(shown.selected == .item(.event(Self.reply)))
         #expect(shown.thread == .main)
@@ -62,13 +59,10 @@ struct ThreadCardNavigationCompositionTests {
 
     /// A search result names its event without its thread: the store places it in the thread, so the card opens at it.
     @Test func searchResultInAThreadOpensTheThreadCard() async throws {
-        // Arrange
         let open = try await Self.launchShowingTheOtherRoom()
 
-        // Act
         let shown = await Self.navigate(open, to: .event(open.account.key, open.rooms[0], Self.reply, .main))
 
-        // Assert
         #expect(shown.opened)
         #expect(shown.selected == .item(.event(Self.reply)))
         #expect(shown.thread == .main)
@@ -76,14 +70,11 @@ struct ThreadCardNavigationCompositionTests {
 
     /// A permalink to a thread reply opens the thread card at the reply, not the main timeline where it is hidden.
     @Test func permalinkToThreadReplyOpensTheThreadCard() async throws {
-        // Arrange
         let open = try await Self.launchShowingTheOtherRoom()
         let link = RoomLink(room: .room(open.rooms[0]), event: Self.reply, via: [], intent: .open)
 
-        // Act
         let shown = await Self.navigate(open, to: .link(open.account.key, link))
 
-        // Assert
         #expect(shown.opened)
         #expect(shown.selected == .item(.event(Self.reply)))
         #expect(shown.room == ThreadCardEntryCompositionTests.room)
@@ -93,7 +84,6 @@ struct ThreadCardNavigationCompositionTests {
     /// A permalink to a thread reply the store does not hold: once `/context` placed it, the store knows it is in the
     /// thread, and the card opens on the thread while the conversation keeps the main timeline.
     @Test func permalinkToAnUnstoredThreadReplyOpensTheThreadCard() async throws {
-        // Arrange
         let late = try EventId("$late:fabric.test")
         let open = try await ThreadCardCompositionTests.launch()
         let room = open.rooms[0]
@@ -102,7 +92,6 @@ struct ThreadCardNavigationCompositionTests {
         await open.openRoom(open.rooms[1])
         let window = open.window
 
-        // Act
         await open.scene.settled { window.navigate(to: .link(open.account.key, RoomLink(room: .room(room), event: late, via: [], intent: .open))) }
         await open.scene.settle { ThreadCardCompositionTests.cardIsOpen(open) }
         let opened = ThreadCardCompositionTests.cardIsOpen(open)
@@ -110,7 +99,6 @@ struct ThreadCardNavigationCompositionTests {
         let shownRoom = window.timeline.model?.room
         await open.close()
 
-        // Assert
         #expect(opened)
         #expect(thread == .main)
         #expect(shownRoom == room)
@@ -119,7 +107,6 @@ struct ThreadCardNavigationCompositionTests {
     /// Show Original in the card for an event its thread does not hold: the card reads back to the thread's start (the
     /// server has no older replies), then stops looking and the window says the message could not be found, once.
     @Test func originalTheCardCannotReachIsReported() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch()
         let room = open.rooms[0]
         open.scene.transport.answer(.get, "/_matrix/client/v1/rooms/\(room.rawValue)/relations/\(Self.root.rawValue)", status: 200, body: #"{"chunk":[]}"#)
@@ -127,14 +114,12 @@ struct ThreadCardNavigationCompositionTests {
         try await ThreadCardCompositionTests.openFromRepliesBar(open)
         let card = open.window.threadCard.timeline
 
-        // Act
         await open.scene.settled { card.showOriginal(try! EventId("$elsewhere:fabric.test")) }
         await open.scene.settle { card.pendingOriginal == nil }
         let pending = card.pendingOriginal
         let told = open.scene.prompts.informations
         await open.close()
 
-        // Assert
         #expect(pending == nil)
         #expect(told == [AppCopy.originalUnreachable])
     }
@@ -144,7 +129,6 @@ struct ThreadCardNavigationCompositionTests {
     /// so the card waits for it and selects it, and the window never says the message could not be found. The stream
     /// stands at an earlier owner's sync position, where a first open seeds the thread's order.
     @Test func notificationOfAnUnorderedThreadSelectsTheReply() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let root = SceneMessage.text(Self.root.rawValue, in: room, body: "where should we meet?", at: 1_700_000_100_000)
         let open = try await OpenWindow.launch(rooms: 2, extra: [root]) { scene, account in
@@ -156,7 +140,6 @@ struct ThreadCardNavigationCompositionTests {
         let window = open.window
         let card = window.threadCard.timeline
 
-        // Act
         await open.scene.settled { window.navigate(to: .event(open.account.key, room, Self.reply, .thread(root: Self.root))) }
         await open.scene.settle { card.displayed.indices.contains(card.table.selectedRow) || !open.scene.prompts.informations.isEmpty }
         let selected = card.displayed.indices.contains(card.table.selectedRow) ? card.displayed[card.table.selectedRow].id : nil
@@ -165,7 +148,6 @@ struct ThreadCardNavigationCompositionTests {
         let fetched = open.scene.transport.requests(.get, "/_matrix/client/v1/rooms/\(room.rawValue)/relations/\(Self.root.rawValue)").count
         await open.close()
 
-        // Assert
         #expect(fetched > 0)
         #expect(selected == .item(.event(Self.reply)))
         #expect(pending == nil)
@@ -176,21 +158,18 @@ struct ThreadCardNavigationCompositionTests {
     /// the thread's newest rows first, then moves its window back through the thread's stored order until it holds the
     /// reply, and selects it; the window never says it could not be found.
     @Test func originalAboveTheCardsNewestRowsIsSelected() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: TimelineRows.maximum.value + 20)
         let window = open.window
         let card = window.threadCard.timeline
         await open.scene.settled { window.openThread(Self.root, in: TimelineKey(account: open.account.key, room: open.rooms[0], thread: .main)) }
         await open.scene.settle { card.displayed.count > 1 }
 
-        // Act
         await open.scene.settled { card.showOriginal(Self.reply) }
         await open.scene.settle { card.pendingOriginal == nil }
         let selected = card.displayed.indices.contains(card.table.selectedRow) ? card.displayed[card.table.selectedRow].id : nil
         let told = open.scene.prompts.informations
         await open.close()
 
-        // Assert
         #expect(selected == .item(.event(Self.reply)))
         #expect(told.isEmpty)
     }
@@ -199,7 +178,6 @@ struct ThreadCardNavigationCompositionTests {
     /// once more for the user's Show Original, and when that fails too the window says the thread could not be loaded,
     /// not that the message could not be found, and stops looking.
     @Test func originalAboveAFailingHistoryFillIsReportedAsNotLoaded() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch()
         let room = open.rooms[0]
         let late = try EventId("$late:fabric.test")
@@ -214,14 +192,12 @@ struct ThreadCardNavigationCompositionTests {
         try await ThreadCardCompositionTests.openFromRepliesBar(open)
         let card = open.window.threadCard.timeline
 
-        // Act
         await open.scene.settled { card.showOriginal(try! EventId("$elsewhere:fabric.test")) }
         await open.scene.settle { card.pendingOriginal == nil }
         let pending = card.pendingOriginal
         let told = open.scene.prompts.informations
         await open.close()
 
-        // Assert
         #expect(pending == nil)
         #expect(told == [AppCopy.originalNotLoaded])
     }
@@ -229,7 +205,6 @@ struct ThreadCardNavigationCompositionTests {
     /// A notification of a reply in a thread the store holds no order for, whose first open the server refuses: the card
     /// shows nothing stored, and the window says the thread could not be loaded, never that the message is not in it.
     @Test func notificationOfAThreadThatFailsToOpenSaysItCouldNotLoad() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let root = SceneMessage.text(Self.root.rawValue, in: room, body: "where should we meet?", at: 1_700_000_100_000)
         let open = try await OpenWindow.launch(rooms: 2, extra: [root]) { scene, account in
@@ -242,14 +217,12 @@ struct ThreadCardNavigationCompositionTests {
         let window = open.window
         let card = window.threadCard.timeline
 
-        // Act
         await open.scene.settled { window.navigate(to: .event(open.account.key, room, Self.reply, .thread(root: Self.root))) }
         await open.scene.settle { !open.scene.prompts.informations.isEmpty }
         let pending = card.pendingOriginal
         let told = open.scene.prompts.informations
         await open.close()
 
-        // Assert
         #expect(pending == nil)
         #expect(told == [AppCopy.originalNotLoaded])
     }

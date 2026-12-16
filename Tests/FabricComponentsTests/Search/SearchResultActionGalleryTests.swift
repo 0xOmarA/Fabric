@@ -8,7 +8,6 @@ struct SearchResultActionGalleryTests {
     /// A pointer hold can be cancelled, including when an updated result changes the link under it.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func aLinkOpensOnlyOnReleaseInsideTheOriginalText(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let text = SearchLinkTextView()
         let words = NSAttributedString(
             string: "Open conversation", attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.linkColor])
@@ -20,7 +19,6 @@ struct SearchResultActionGalleryTests {
         var opened: [String] = []
         text.followed = { opened.append($0) }
 
-        // Act
         text.beginPress(at: point)
         let held = opened
         text.endPress(at: CGPoint(x: run.maxX + 1, y: run.midY))
@@ -53,7 +51,6 @@ struct SearchResultActionGalleryTests {
         })
         try GalleryOutput.frames.save(bitmap, as: "search-result-link-actions-\(appearance)")
 
-        // Assert
         #expect(held.isEmpty && cancelled.isEmpty && updated.isEmpty)
         #expect(opened == ["example.org/two"])
         #expect(run.width > 80)
@@ -62,18 +59,15 @@ struct SearchResultActionGalleryTests {
 
     /// The shared secondary outline takes both measured paddings around a refreshed title.
     @Test func theRetryTitleFitsItsOutlineAfterItChanges() {
-        // Arrange
         let button = ContentButtonView(.title("", .systemFont(ofSize: 13, weight: .semibold)), metrics: .init(height: 28, radius: 6, padding: 12, outlineWidth: 1)) {
             _, _, _ in ContentButtonColours(fill: nil, ink: .labelColor, edge: .separatorColor)
         }
 
-        // Act
         button.title = "Try again"
         button.setColours { _, _, _ in ContentButtonColours(fill: nil, ink: .labelColor, edge: .separatorColor) }
         let measure = button.intrinsicContentSize
         button.setFrameSize(measure)
 
-        // Assert
         #expect(button.title == "Try again")
         #expect(button.bounds.width >= button.attributedTitle.size().width + 24)
         #expect(button.bounds.height == 28)
@@ -81,7 +75,6 @@ struct SearchResultActionGalleryTests {
 
     /// A measured two-line hint leaves only the prescribed space above its outlined action.
     @Test func theEmptyHintAndActionFitTheirText() throws {
-        // Arrange
         let paragraph = NSMutableParagraphStyle()
         paragraph.minimumLineHeight = 22
         paragraph.maximumLineHeight = 22
@@ -101,7 +94,6 @@ struct SearchResultActionGalleryTests {
             }
         ) { _, _, _ in ContentButtonColours(fill: nil, ink: .textColor, edge: .gray) }
 
-        // Act
         let height = hint.sizeThatFits(CGSize(width: 250, height: CGFloat.greatestFiniteMagnitude)).height.rounded(.up)
         let button = clear.intrinsicContentSize
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 250, height: 110), appearance: .light) { _ in
@@ -116,7 +108,6 @@ struct SearchResultActionGalleryTests {
         })
         try GalleryOutput.frames.save(bitmap, as: "search-empty-hint-and-action")
 
-        // Assert
         #expect(height >= 40 && height < 66)
         #expect(hint.frame.minY - clear.frame.maxY == 12)
     }

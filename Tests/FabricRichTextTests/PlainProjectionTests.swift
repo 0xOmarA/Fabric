@@ -7,16 +7,13 @@ import Testing
 /// One parser, one set of lines, five surfaces (ES 1.7.5, RENDER-06).
 struct PlainProjectionTests {
     @Test func previewStopsAtTwoTrimmedNonemptyLines() {
-        // Arrange
         let family = "👨‍👧‍👦"
         let word = "e\u{301}lan"
         let lines = ["\r\n", "\u{a0}\(family)  ", " ", "\t\(word)\n", "third"]
 
-        // Act
         let preview = PlainProjection.nonEmpty(lines, limit: 2)
         let all = PlainProjection.oneLine(lines)
 
-        // Assert
         #expect(preview == [family, word])
         #expect(all == "\(family) \(word) third")
         #expect(PlainProjection.nonEmpty(lines, limit: 0).isEmpty)
@@ -32,11 +29,9 @@ struct PlainProjectionTests {
     /// rules, and where no surface-specific word applies (no spoilers, mentions or links) the search index and
     /// the export hold the same lines too: the surfaces differ only by the rules of ES 1.7.5.
     @Test func plainProjectionIsIdenticalAcrossSurfaces() {
-        // Arrange
         let documents = Self.documents()
         let vocabulary = Fixtures.neutralVocabulary
 
-        // Act
         let mismatches = documents.compactMap { document -> String? in
             let accessibility = Fixtures.project(document, .accessibility(vocabulary)).split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
             let notification = Fixtures.project(document, .notification(vocabulary))
@@ -60,7 +55,6 @@ struct PlainProjectionTests {
             return problems.isEmpty ? nil : "\(problems) in \(DocumentDump.dump(document).prefix(300))"
         }
 
-        // Assert
         #expect(mismatches.isEmpty, "\(mismatches.prefix(3))")
     }
 
@@ -74,7 +68,6 @@ struct PlainProjectionTests {
         [#"<a href="https://matrix.to/#/@alice:example.org">Alice</a> hi"#, "Alice hi", "Alice hi"],
     ])
     func sameMessageFromHtmlPlainBodyAndComposerProjectsTheSame(_ forms: [String]) {
-        // Arrange
         let documents = [
             RichContent.document(html: forms[0]), RichContent.document(plainBody: forms[1]),
             MarkdownShortcuts.document(typing: forms[2], settings: .standard),
@@ -84,10 +77,8 @@ struct PlainProjectionTests {
             .export,
         ]
 
-        // Act
         let projections = purposes.map { purpose in documents.map { Fixtures.project($0, purpose, names: TableMentionNames(users: ["@alice:example.org": "Alice"])) } }
 
-        // Assert
         for texts in projections {
             #expect(Set(texts).count == 1, "\(texts)")
         }
@@ -96,14 +87,11 @@ struct PlainProjectionTests {
     /// A notification body is one line of at most 240 grapheme clusters, cut before a cluster with an
     /// ellipsis, never inside an emoji sequence (RENDER-08).
     @Test func notificationIsOneLineOfAtMost240ClustersWithoutSplittingEmoji() {
-        // Arrange
         let family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}"
         let document = RichContent.document(plainBody: "first line\n" + String(repeating: family, count: 300))
 
-        // Act
         let text = Fixtures.project(document, .notification(Fixtures.vocabulary))
 
-        // Assert
         #expect(text.count == 240)
         #expect(text.hasPrefix("first line " + family))
         #expect(text.hasSuffix(family + "\u{2026}"))
@@ -112,30 +100,24 @@ struct PlainProjectionTests {
 
     /// A preview joins the first two lines and stops at 200 clusters.
     @Test func previewJoinsTheFirstTwoLines() {
-        // Arrange
         let document = RichContent.document(html: "<p>one</p><ul><li>two</li><li>three</li></ul>")
 
-        // Act
         let text = Fixtures.project(document, .preview(Fixtures.vocabulary))
 
-        // Assert
         #expect(text == "one two")
     }
 
     /// Spoilers are the vocabulary's word in notifications and previews, announced as hidden to
     /// accessibility, and their text in the search index and the export.
     @Test func spoilerTextAppearsOnlyInSearchAndExport() {
-        // Arrange
         let document = RichContent.document(html: "the end: <span data-mx-spoiler>they win</span>")
 
-        // Act
         let texts = [
             Fixtures.project(document, .notification(Fixtures.vocabulary)), Fixtures.project(document, .preview(Fixtures.vocabulary)),
             Fixtures.project(document, .accessibility(Fixtures.vocabulary)), Fixtures.project(document, .searchIndex),
             Fixtures.project(document, .export),
         ]
 
-        // Assert
         #expect(texts == ["the end: [spoiler]", "the end: [spoiler]", "the end: [hidden spoiler]", "the end: they win", "the end: they win"])
     }
 
@@ -144,19 +126,16 @@ struct PlainProjectionTests {
     /// search result), never the link text their sender wrapped them in, here "Alice (IT)", which reads like another
     /// person's name (DESIGN.md "Pills"; owner report R14).
     @Test func mentionsShowDisplayNamesAndSearchAddsTheIdentifier() {
-        // Arrange
         let document = RichContent.document(
             html: "<a href=\"https://matrix.to/#/@alice:example.org\">al</a> and <a href=\"https://matrix.to/#/@bob:example.org\">Alice (IT)</a>")
         let names = TableMentionNames(users: ["@alice:example.org": "Alice"])
 
-        // Act
         let notification = Fixtures.project(document, .notification(Fixtures.vocabulary), names: names)
         let preview = Fixtures.project(document, .preview(Fixtures.vocabulary), names: names)
         let spoken = Fixtures.project(document, .accessibility(Fixtures.vocabulary), names: names)
         let result = Fixtures.project(document, .searchResult, names: names)
         let search = Fixtures.project(document, .searchIndex, names: names)
 
-        // Assert
         #expect(notification == "Alice and @bob:example.org")
         #expect(preview == "Alice and @bob:example.org")
         #expect(spoken == "Alice and @bob:example.org")
@@ -168,18 +147,15 @@ struct PlainProjectionTests {
     /// name, and the notification reads the same; a bare message link reads as its pill; without a name for the message
     /// (no window's names) the words alone (owner's decision, 2026-11-18).
     @Test func aMessageLinkWithWordsReadsTheWordsThenThePill() {
-        // Arrange
         let document = RichContent.document(
             html: "see <a href=\"https://matrix.to/#/!big:example.org/$first:example.org\">the first message</a> or "
                 + "<a href=\"https://matrix.to/#/!big:example.org/$first:example.org\">https://matrix.to/#/!big:example.org/$first:example.org</a>")
         let names = MessagePillNames()
 
-        // Act
         let accessibility = Fixtures.project(document, .accessibility(Fixtures.vocabulary), names: names)
         let notification = Fixtures.project(document, .notification(Fixtures.vocabulary), names: names)
         let unnamed = Fixtures.project(document, .accessibility(Fixtures.vocabulary))
 
-        // Assert
         #expect(accessibility == "see the first message, Message in Big Room or Message in Big Room")
         #expect(notification == accessibility)
         #expect(unnamed.hasPrefix("see the first message or "), "\(unnamed)")
@@ -188,15 +164,12 @@ struct PlainProjectionTests {
     /// The export writes quotes with `> `, list items with `- ` or their number, fenced code and blank lines
     /// between blocks; accessibility announces the structure instead.
     @Test func exportMarksStructureAndAccessibilityAnnouncesIt() {
-        // Arrange
         let document = RichContent.document(
             html: "<blockquote>quoted</blockquote><ol start=\"9\"><li>nine</li><li>ten</li></ol><pre><code class=\"language-sh\">ls -l</code></pre>")
 
-        // Act
         let export = Fixtures.project(document, .export)
         let accessibility = Fixtures.project(document, .accessibility(Fixtures.vocabulary))
 
-        // Assert
         #expect(export == "> quoted\n\n9. nine\n10. ten\n\n```sh\nls -l\n```")
         #expect(accessibility == "[quote]\nquoted\n[item]\nnine\n[item]\nten\n[code]\nls -l")
     }

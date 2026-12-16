@@ -26,7 +26,6 @@ struct AccountServerSearchIntegrationTests {
     /// local-only query finds all twenty.
     @Test func serverResultsStoredAsIndexedIslandsOpenWithoutRequest() async throws {
         try await ServerSearchFixture.with { fixture in
-            // Arrange
             let room = try await fixture.net.createRoom(name: "Budgets")
             var sent: [EventId] = []
             for index in 0..<15 {
@@ -45,7 +44,6 @@ struct AccountServerSearchIntegrationTests {
             }.value
             let pager = ServerSearchPager(source: fixture.source, term: UserText("budget review"), rooms: eligible)
 
-            // Act
             var pages: [[ServerSearchResult]] = []
             pagination: while true {
                 switch await pager.next() {
@@ -64,7 +62,6 @@ struct AccountServerSearchIntegrationTests {
             }.value
             let order = try await fixture.storedOrder(of: room)
 
-            // Assert
             #expect(Set(before) == Set(sent.suffix(5)))
             #expect(eligible.contains(room))
             #expect(Set(pages.flatMap { $0 }.map(\.event)) == Set(sent))

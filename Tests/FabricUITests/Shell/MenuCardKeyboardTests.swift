@@ -27,7 +27,6 @@ struct MenuCardKeyboardTests {
     /// In AppKit’s two-point overlap both menus can receive one event. A turn down the parent still switches rows immediately.
     @Test(arguments: [CGFloat(44), 838])
     func directRouteIntoASubmenuCrossesAnotherRowWithoutClosingIt(anchorX: CGFloat) throws {
-        // Arrange
         let (window, _, anchor) = Self.scene()
         defer { window.close() }
         anchor.frame.origin.x = anchorX
@@ -53,14 +52,12 @@ struct MenuCardKeyboardTests {
         }
         let origin = CGPoint(x: first.midX, y: first.midY)
 
-        // Act
         try move(origin)
         let child = try #require(view.submenuCard)
         let edge = view.convert(child.bounds, from: child)
         let next = CGPoint(x: edge.midX > origin.x ? first.maxX - 30 : first.minX + 30, y: second.minY + 2)
         try move(next)
 
-        // Assert
         #expect(view.highlighted == 0)
         #expect(view.submenuCard === child)
         #expect(grace == MotionToken.quick.seconds)
@@ -93,7 +90,6 @@ struct MenuCardKeyboardTests {
     }
 
     @Test func menuEdgesPageKeysAndTypedNamesSkipDisabledItems() throws {
-        // Arrange
         let (window, _, anchor) = Self.scene()
         defer { window.close() }
         let menu = Self.menu()
@@ -111,10 +107,8 @@ struct MenuCardKeyboardTests {
             #expect(card.view.key(event))
         }
 
-        // Act
         try press(119, "\u{F72B}")
 
-        // Assert
         #expect(card.view.highlighted == menu.numberOfItems - 2)
         try press(115, "\u{F729}")
         #expect(card.view.highlighted == 1)
@@ -131,7 +125,6 @@ struct MenuCardKeyboardTests {
     }
 
     @Test func aSecondEscapeDismissesTheMenuAfterLeavingAChild() throws {
-        // Arrange
         let (window, _, anchor) = Self.scene()
         defer { window.close() }
         let menu = Self.menu()
@@ -140,11 +133,9 @@ struct MenuCardKeyboardTests {
         let card = try #require(MenuCard.show(menu, from: anchor))
         defer { card.close(.cancelled) }
 
-        // Act
         _ = card.view.key(try Self.key(125, "\u{F701}", in: window))
         _ = card.view.key(try Self.key(124, "\u{F703}", in: window))
 
-        // Assert
         #expect(card.view.submenuCard != nil)
         _ = card.view.key(try Self.key(53, "\u{1B}", in: window))
         #expect(card.isShown && card.view.submenuCard == nil)
@@ -154,7 +145,6 @@ struct MenuCardKeyboardTests {
     }
 
     @Test func inactiveContextMenuTakesFirstClickOnlyOnEnabledOrdinaryRows() throws {
-        // Arrange
         let (window, _, anchor) = Self.scene()
         defer { window.close() }
         let menu = Self.menu()
@@ -164,7 +154,6 @@ struct MenuCardKeyboardTests {
         let card = try #require(MenuCard.show(menu, from: anchor, placement: .at(.zero)))
         defer { card.close(.cancelled) }
 
-        // Act
         func accepts(_ index: Int) throws -> Bool {
             let row = card.view.drawnFrame(ofItem: index)
             let point = card.view.convert(CGPoint(x: row.midX, y: row.midY), to: nil)
@@ -174,7 +163,6 @@ struct MenuCardKeyboardTests {
             return card.view.acceptsFirstMouse(for: event)
         }
 
-        // Assert
         #expect(try accepts(0))
         #expect(try !accepts(1))
         ordinary.isEnabled = false
@@ -191,10 +179,8 @@ struct MenuCardKeyboardTests {
     /// The open card is the first responder and ↓ sent to the window highlights its first item; Escape closes it and the
     /// field has the keyboard again.
     @Test func anOpenCardTakesTheKeyboardAndGivesItBackOnEscape() throws {
-        // Arrange
         let (window, field, anchor) = Self.scene()
 
-        // Act
         let card = try #require(MenuCard.show(Self.menu(), from: anchor))
         let tookKeyboard = window.firstResponder === card.view
         window.sendEvent(try Self.key(125, "\u{F701}", in: window))
@@ -204,7 +190,6 @@ struct MenuCardKeyboardTests {
         let back = window.firstResponder === field.currentEditor() || window.firstResponder === field
         window.close()
 
-        // Assert
         #expect(tookKeyboard)
         #expect(highlighted == 0)
         #expect(!shown && back)
@@ -228,18 +213,15 @@ struct MenuCardKeyboardTests {
     /// With the keyboard moved elsewhere in the window while the card shows, Escape handed to the window still closes it,
     /// and the keyboard stays where it went.
     @Test func escapeClosesTheCardWhereverTheWindowsKeyboardIs() throws {
-        // Arrange
         let (window, field, anchor) = Self.scene()
         let card = try #require(MenuCard.show(Self.menu(), from: anchor))
 
-        // Act
         window.makeFirstResponder(field)
         window.sendEvent(try Self.key(53, "\u{1B}", in: window))
         let shown = card.isShown
         let stayed = window.firstResponder === field.currentEditor() || window.firstResponder === field
         window.close()
 
-        // Assert
         #expect(!shown && stayed)
     }
 }

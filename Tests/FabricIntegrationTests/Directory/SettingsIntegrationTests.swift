@@ -33,7 +33,6 @@ struct SettingsIntegrationTests {
     @Test
     func settingsRoundTripThroughTuwunelSyncAndReaders() async throws {
         try await EngineFixture.with(proxyClock: .virtual) { fixture in
-            // Arrange
             let owner = try await AdminOwner.acquire(fixture, setup: SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain")))
             let home = try await fixture.createRoom(name: "Home")
             let party = try await fixture.createRoom(name: "Party Pack Room")
@@ -45,7 +44,6 @@ struct SettingsIntegrationTests {
             let used = try [KeyedDocumentEdit(.recentEmoji(.used(try RecentEmoji("🎉")))), KeyedDocumentEdit(.recentEmoji(.used(try RecentEmoji("🎉")))), KeyedDocumentEdit(.recentEmoji(.used(try RecentEmoji("👍"))))]
             let block = try KeyedDocumentEdit(.invitePermission(.setDefaultAction(.block)))
 
-            // Act
             let outcome = try await owner.running { _ in
                 _ = try await owner.untilCommitted("the store holds both rooms") { snapshot throws(StoreFailure) -> Bool? in
                     let homeJoined = try EngineProbes.ownMembership(of: home, snapshot) == 1
@@ -77,7 +75,6 @@ struct SettingsIntegrationTests {
             }
             await owner.release()
 
-            // Assert
             #expect(outcome.settlements == Array(repeating: .gone, count: 6))
             #expect(outcome.settings.packs.packs.map { [$0.id.room.rawValue, $0.id.stateKey] } == [[party.rawValue, "party"], [home.rawValue, "cats"]])
             #expect(outcome.settings.packs.packs.map(\.source) == [.enabledGlobally, .thisRoom])
@@ -101,7 +98,6 @@ struct SettingsIntegrationTests {
     @Test
     func invitePermissionBehavesAgainstTuwunel() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let owner = try await AdminOwner.acquire(fixture, setup: SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain")))
             let bob = try await fixture.net.server.registerUser(prefix: "bob")
             let executor = try EndpointExecutor(server: fixture.net.server)
@@ -119,7 +115,6 @@ struct SettingsIntegrationTests {
             let bobAllows = SetAccountData(userId: bob.userID, type: "m.invite_permission_config", content: JSONObject(members: []))
             let invitingBob = MembershipCommand(room: alicesRoom, action: .invite(bob.userID))
 
-            // Act
             let outcome = try await owner.running { _ in
                 let blocking = try await owner.settledOnCommits(try await owner.submit(EditSharedDocumentCommand(block), lane: block.lane))
                 let refused = await DirectoryScenario.failure { () async throws(NetworkFailure) in
@@ -152,7 +147,6 @@ struct SettingsIntegrationTests {
             let bobsMembership: JSONValue? =
                 if case .object(let content) = bobOnServer { content["membership"] } else { nil }
 
-            // Assert
             #expect(outcome.blocking != .failed && outcome.blocking != .parked)
             #expect(outcome.refused == .rejected(.inviteBlocked, status: 403))
             #expect(outcome.allowing != .failed && outcome.allowing != .parked)

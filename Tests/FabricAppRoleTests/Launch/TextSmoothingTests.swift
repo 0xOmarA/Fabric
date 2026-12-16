@@ -12,7 +12,6 @@ import Testing
 struct TextSmoothingTests {
     /// Applying turns smoothing off in the argument domain and keeps what the domain already held (a launch argument).
     @Test func applyTurnsSmoothingOffInTheArgumentDomainAndKeepsTheArguments() throws {
-        // Arrange
         let defaults = try #require(UserDefaults(suiteName: try TestScratch.newDefaultsDomain(named: "smoothing")))
         let before = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
         var withArgument = before
@@ -24,11 +23,9 @@ struct TextSmoothingTests {
             defaults.setVolatileDomain(before, forName: UserDefaults.argumentDomain)
         }
 
-        // Act
         TextSmoothing.apply(to: defaults)
         let after = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
 
-        // Assert
         #expect(after[TextSmoothing.key] as? Int == 0)
         #expect(defaults.integer(forKey: TextSmoothing.key) == 0)
         #expect(defaults.object(forKey: TextSmoothing.key) != nil)

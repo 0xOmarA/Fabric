@@ -32,21 +32,18 @@ struct EncryptedReplyFetchCompositionTests {
     /// payload has none: the row reads the target from the clear content, fetches it once by ID, and the quote shows
     /// its decrypted text.
     @Test func decryptedReplyWithItsRelationOnlyInTheClearContentFetchesItByIdAndTheQuoteResolves() async throws {
-        // Arrange
         let room = try EncryptedReplyRoom(relation: .clearOnly)
         let open = try await OpenWindow.launch(rooms: 0) { scene, account in
             try await room.place(in: scene, account: account.key)
         }
         open.scene.transport.answer(.get, room.targetPath, status: 200, body: room.targetJSON)
 
-        // Act
         try await open.showRoomWithRows(room.room)
         await open.scene.settle { if case .shown = ReplyFetchCompositionTests.quote(in: open.window.timeline.displayed)?.target { true } else { false } }
         let shown = EncryptedReplyShown(items: open.window.timeline.displayed)
         let fetches = open.scene.transport.paths.filter { $0 == room.targetPath }.count
         await open.close()
 
-        // Assert
         #expect(shown.quotedEvent == room.target)
         #expect(shown.quotedDocument == RichContent.document(plainBody: EncryptedReplyRoom.targetBody))
         #expect(shown.replyDocument == RichContent.document(plainBody: EncryptedReplyRoom.replyBody))
@@ -58,21 +55,18 @@ struct EncryptedReplyFetchCompositionTests {
     /// cleartext copy wins, so the row fetches only the target by ID and the quote shows its decrypted text; the event
     /// the payload names is never asked for.
     @Test func decryptedReplyWithRelationsInBothPlacesQuotesTheClearContentsTarget() async throws {
-        // Arrange
         let room = try EncryptedReplyRoom(relation: .clearAndPayload)
         let open = try await OpenWindow.launch(rooms: 0) { scene, account in
             try await room.place(in: scene, account: account.key)
         }
         open.scene.transport.answer(.get, room.targetPath, status: 200, body: room.targetJSON)
 
-        // Act
         try await open.showRoomWithRows(room.room)
         await open.scene.settle { if case .shown = ReplyFetchCompositionTests.quote(in: open.window.timeline.displayed)?.target { true } else { false } }
         let shown = EncryptedReplyShown(items: open.window.timeline.displayed)
         let paths = open.scene.transport.paths
         await open.close()
 
-        // Assert
         #expect(shown.quotedEvent == room.target)
         #expect(shown.quotedDocument == RichContent.document(plainBody: EncryptedReplyRoom.targetBody))
         #expect(paths.filter { $0 == room.targetPath }.count == 1)
@@ -83,21 +77,18 @@ struct EncryptedReplyFetchCompositionTests {
     /// the row shows the decrypted text with no quote. The quote is read in the row's own snapshot, so a row shown
     /// without one stays without one, and nothing is fetched by ID.
     @Test func decryptedReplyNamingItsTargetOnlyInThePayloadQuotesNothing() async throws {
-        // Arrange
         let room = try EncryptedReplyRoom(relation: .payloadOnly)
         let open = try await OpenWindow.launch(rooms: 0) { scene, account in
             try await room.place(in: scene, account: account.key)
         }
         open.scene.transport.answer(.get, room.targetPath, status: 200, body: room.targetJSON)
 
-        // Act
         try await open.showRoomWithRows(room.room)
         await open.scene.settle { EncryptedReplyShown(items: open.window.timeline.displayed).messages == 1 }
         let shown = EncryptedReplyShown(items: open.window.timeline.displayed)
         let fetches = open.scene.transport.paths.filter { $0 == room.targetPath }.count
         await open.close()
 
-        // Assert
         #expect(shown.replyDocument == RichContent.document(plainBody: EncryptedReplyRoom.replyBody))
         #expect(shown.quotedEvent == nil)
         #expect(fetches == 0)

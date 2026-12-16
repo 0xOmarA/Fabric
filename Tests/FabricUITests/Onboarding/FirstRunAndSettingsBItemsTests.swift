@@ -15,18 +15,15 @@ struct FirstRunAndSettingsBItemsTests {
     /// F10: Verify This Mac offers Use Another Device only when another device can verify this one; with recovery only,
     /// Use Recovery Key alone. F7: Keep Your Messages Safe is left out where Set Up Recovery could only fail.
     @Test func firstRunOffersOnlyWaysThatCanWork() throws {
-        // Arrange
         let recoveryOnly = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: true, hasRecovery: true, canAskAnotherDevice: false)
         let both = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: true, hasRecovery: true)
 
         let cannotSetUp = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: false, hasRecovery: false, canSetUpRecovery: false)
         let canSetUp = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: false, hasRecovery: false)
 
-        // Act
         let onlyKey = Self.methods(on: recoveryOnly.page(.verify))
         let bothWays = Self.methods(on: both.page(.verify))
 
-        // Assert
         #expect(onlyKey == [.verifyWithRecoveryKey])
         #expect(bothWays == [.verifyWithAnotherDevice, .verifyWithRecoveryKey])
         #expect(!cannotSetUp.steps.contains(.keepSafe))
@@ -36,7 +33,6 @@ struct FirstRunAndSettingsBItemsTests {
     /// F5: a key backup key entered on the recovery key page opens the backup but verifies nothing: the page stops
     /// checking, says it was accepted and offers its ways again; it never spins until Back.
     @Test func aBackupKeyEnteredOnVerifyThisMacEndsTheCheck() throws {
-        // Arrange
         let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: true, hasRecovery: true)
         let pages = FirstRunController(plan: plan, appIcon: nil, options: .fixed(.standard))
         let handler = BRecordingFirstRun()
@@ -46,14 +42,12 @@ struct FirstRunAndSettingsBItemsTests {
         pages.perform(.submitRecoveryKey)
         let checking = pages.stage
 
-        // Act
         pages.backupKeyAccepted("Your backup key was accepted.")
         let window = SetupFlowHarness.window(showing: pages.pageView)
         pages.pageView.layoutSubtreeIfNeeded()
         let drawn = Self.texts(in: pages.pageView)
         window.close()
 
-        // Assert
         #expect(checking == .checkingKey)
         #expect(pages.stage == .page)
         #expect(!pages.page.isBusy)
@@ -65,14 +59,12 @@ struct FirstRunAndSettingsBItemsTests {
     /// F6: Set Up Recovery's failure says the action's own reason and offers Try Again, which makes the key again, as
     /// well as Later.
     @Test func aFailedSetUpSaysWhyAndOffersTryAgain() throws {
-        // Arrange
         let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: false, hasRecovery: false)
         let pages = FirstRunController(plan: plan, appIcon: nil, options: .fixed(.standard))
         let handler = BRecordingFirstRun()
         pages.handler = handler
         pages.perform(.makeRecoveryKey)
 
-        // Act
         pages.recoveryKeyFailed("This Mac is still setting up its encryption keys.")
         let failed = pages.page
         let window = SetupFlowHarness.window(showing: pages.pageView)
@@ -81,7 +73,6 @@ struct FirstRunAndSettingsBItemsTests {
         window.close()
         pages.perform(.makeRecoveryKey)
 
-        // Assert
         #expect(failed.footer.trailing?.action == .makeRecoveryKey)
         #expect(failed.footer.trailing?.title == SetupCopy.tryAgain)
         #expect(failed.footer.leading?.action == .skipStep)
@@ -93,7 +84,6 @@ struct FirstRunAndSettingsBItemsTests {
     /// F3: while "Sign out of your other devices" is checked, the reset page says under it that the keys only those
     /// devices hold go with them; unchecked, the line goes.
     @Test func resetSaysWhatSigningOutOtherDevicesLoses() throws {
-        // Arrange
         let hosts = ValidationHosts(homeserver: try HomeserverURL(validating: "https://example.org"), identityServer: nil, issuer: nil)
         let session = PasswordResetSession(
             contact: .email("noor@example.org"), validation: ThreePidValidation(sid: "sid", clientSecret: "secret", submitURL: nil), hosts: hosts,
@@ -101,7 +91,6 @@ struct FirstRunAndSettingsBItemsTests {
         var keeping = SetupPagesTests.named
         keeping.signsOutOtherDevices = false
 
-        // Act
         let signingOut = SetupResetPages.page(
             .choosingPassword(session, nil), media: .email, server: SetupServer(name: "example.org"), context: SetupPagesTests.named, mismatch: false)
         let kept = SetupResetPages.page(.choosingPassword(session, nil), media: .email, server: SetupServer(name: "example.org"), context: keeping, mismatch: false)
@@ -111,7 +100,6 @@ struct FirstRunAndSettingsBItemsTests {
         let drawn = Self.texts(in: view)
         window.close()
 
-        // Assert
         #expect(signingOut.parts.contains(.line(SetupLine(SetupCopy.signOutOthersLosesKeys, alignment: .leading))))
         #expect(!kept.parts.contains(.line(SetupLine(SetupCopy.signOutOthersLosesKeys, alignment: .leading))))
         #expect(drawn.contains { $0.contains("Encryption keys that only those devices hold") }, "\(drawn)")
@@ -120,14 +108,11 @@ struct FirstRunAndSettingsBItemsTests {
     /// S10: Block is on only for a text that parses as a user ID; text that cannot become one (a server named already, no
     /// leading @, a space, as a name has: A95) says so.
     @Test func blockSomeoneTakesOnlyAUserID() {
-        // Arrange
         let typed = ["  @sam:example.org ", "@sam:"]
 
-        // Act
         let valid = BlockEntry.user(in: typed[0])
         let broken = BlockEntry.user(in: typed[1])
 
-        // Assert
         #expect(valid?.rawValue == "@sam:example.org")
         #expect(broken == nil)
         #expect(BlockEntry.problem(in: "@sam:") == PrivacyCopy.blockNotAUserID)

@@ -12,17 +12,14 @@ struct ReplySummaryLayoutTests {
     /// An unread dot moves the count while the faces and the outline keep their places: the faces 5 pt inside Slack's
     /// 34 pt box, the count 7 pt after them, and the outline the box itself.
     @Test func anUnreadMarkOnlyMovesTheLabels() {
-        // Arrange
         let bounds = CGRect(x: 0, y: 0, width: 480, height: 34)
         let label = CGSize(width: 65, height: 15)
         let left = ReplySummaryLayout(
             bounds: bounds, variant: .bar, faceCount: 2, countSize: label, lastSize: label, unread: false, metrics: Self.metrics)
 
-        // Act
         let unread = ReplySummaryLayout(
             bounds: bounds, variant: .bar, faceCount: 2, countSize: label, lastSize: label, unread: true, metrics: Self.metrics)
 
-        // Assert
         #expect(unread.faces.map(\.minX) == [5, 33] && unread.faces.allSatisfy { $0.minY == 5 })
         #expect(unread.faces == left.faces && unread.hover == left.hover)
         #expect(left.count.minX == 64 && unread.count.minX == 78)
@@ -32,15 +29,12 @@ struct ReplySummaryLayoutTests {
 
     /// The divider mirrors its count and line, with no avatar stack or action cue.
     @Test func theDividerMirrorsWithoutTakingTheBarsControls() {
-        // Arrange
         let bounds = CGRect(x: 0, y: 0, width: 400, height: 24)
         let label = CGSize(width: 65, height: 15)
 
-        // Act
         let divider = ReplySummaryLayout(
             bounds: bounds, variant: .divider, faceCount: 2, countSize: label, lastSize: label, unread: true, rightToLeft: true, metrics: Self.metrics)
 
-        // Assert
         #expect(divider.faces.isEmpty)
         #expect(divider.dot == nil && divider.hover == nil && divider.cue == nil)
         #expect(divider.count.maxX == 395)
@@ -54,7 +48,6 @@ struct ReplySummaryGalleryTests {
     /// The narrow bar elides the time on hover and holds an eight-point gap before the cue in either direction.
     @Test(arguments: [ComponentGalleryAppearance.light, .dark], [false, true])
     func theTimeKeepsItsLaneWhenViewThreadAppears(appearance: ComponentGalleryAppearance, rightToLeft: Bool) throws {
-        // Arrange
         let canvas = CGSize(width: 320, height: 64)
         let bounds = CGRect(x: 0, y: 0, width: 300, height: 28)
         let type = NSFont.systemFont(ofSize: 13)
@@ -69,7 +62,6 @@ struct ReplySummaryGalleryTests {
             cueSize: ink.cue.size(), chevronSize: CGSize(width: 10, height: 10),
             rightToLeft: rightToLeft, metrics: ReplySummaryLayoutTests.metrics)
 
-        // Act
         let rest = try #require(geometry.lastReply)
         let time = try #require(geometry.lastReplyOnHover)
         let cue = try #require(geometry.cue)
@@ -89,7 +81,6 @@ struct ReplySummaryGalleryTests {
             try GalleryOutput.messages.save(rendered, as: stem + (hovered ? "-hover" : "-rest"))
         }
 
-        // Assert
         #expect(time.width < rest.width)
         #expect(!time.intersects(geometry.count) && !time.intersects(cue))
         #expect(abs((rightToLeft ? time.minX - cue.maxX : cue.minX - time.maxX) - 8) < 0.01)
@@ -99,11 +90,9 @@ struct ReplySummaryGalleryTests {
     /// All applicable variants of reply summary ink.
     @Test(arguments: ComponentGalleryAppearance.allCases, ReplySummarySample.allCases)
     func theSelectedVariantUsesItsMeasuredInk(appearance: ComponentGalleryAppearance, state: ReplySummarySample) throws {
-        // Arrange
         let size = CGSize(width: 260, height: 24)
         let sample = state.view(size: size)
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in sample })
         let ink = try DatePillTests.pixel(in: bitmap, x: 508, y: 24)
         let background = try DatePillTests.pixel(in: bitmap, x: 12, y: 4)
@@ -112,7 +101,6 @@ struct ReplySummaryGalleryTests {
         let blue = try #require(dot.dropFirst(2).first)
         let clear = Data([0, 0, 0, 0])
 
-        // Assert
         switch state {
         case .divider:
             #expect(ink != clear && background == clear)

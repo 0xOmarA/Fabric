@@ -8,20 +8,17 @@ struct AppKitConfirmationGalleryTests {
     /// The action row remains below the shared preview at each of its rendered heights.
     @Test(arguments: ComponentGalleryAppearance.allCases, [18.0, 44.0])
     func previewCapsLongMessagesAndKeepsBothActionsBelow(appearance: ComponentGalleryAppearance, question: Double) throws {
-        // Arrange
         let native = try #require(NSAppearance(named: appearance.appearance))
         let card = NSView(frame: CGRect(x: 0, y: 0, width: 520, height: 0))
         card.appearance = native
         let cancel = CGSize(width: 100, height: 36)
         let confirm = CGSize(width: 92, height: 36)
 
-        // Act
         let short = AppKitConfirmationLayout(titleInkHeight: 24, questionHeight: question, previewHeight: 64, cancellation: cancel, confirmation: confirm)
         let wrapped = AppKitConfirmationLayout(titleInkHeight: 24, questionHeight: question, previewHeight: 100, cancellation: cancel, confirmation: confirm)
         let long = AppKitConfirmationLayout(titleInkHeight: 24, questionHeight: question, previewHeight: 112, cancellation: cancel, confirmation: confirm)
         card.setFrameSize(CGSize(width: card.bounds.width, height: long.height))
 
-        // Assert
         #expect(long.title == CGRect(x: 24, y: 20.5, width: 436, height: 26))
         #expect(long.sentence == CGRect(x: 24, y: 67, width: 472, height: question))
         #expect(long.preview == CGRect(x: 24, y: 85 + question, width: 472, height: 112))
@@ -40,7 +37,6 @@ struct ConfirmationActionGalleryTests {
     /// The quiet and destructive faces retain their dimensions through a press.
     @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
     func confirmationRetainsItsLayoutDuringPress(appearance: ComponentGalleryAppearance, pressed: Bool) throws {
-        // Arrange
         let headline = NSFont.systemFont(ofSize: AppKitConfirmationLayout.headingSize, weight: .black)
         let body = NSFont.systemFont(ofSize: AppKitConfirmationLayout.bodySize)
         let bold = NSFont.systemFont(ofSize: AppKitConfirmationLayout.bodySize, weight: .bold)
@@ -71,12 +67,10 @@ struct ConfirmationActionGalleryTests {
         card.addSubview(confirm)
         scrim.addSubview(card)
 
-        // Act
         confirm.highlight(pressed)
         let pixels = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in scrim })
         try GalleryOutput.composer.save(pixels, as: "confirmation-\(appearance)-\(pressed ? "pressed" : "rest")")
 
-        // Assert
         #expect(confirm.frame.height == 36 && cancel.frame.width >= 80)
         #expect(confirm.faceState == (pressed ? .pressed : .rest))
         #expect(cancel.frame.maxX + 12 == confirm.frame.minX)

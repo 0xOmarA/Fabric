@@ -23,12 +23,10 @@ struct IdentityServerLeaveCapabilityTests {
     /// Continue stops the address at the stand-in, then writes `"base_url": null`.
     @Test func noneAsksFirstAndStopsBeingFindableBeforeSwitching() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let (app, identity, alice) = try await Self.findable(scenario)
             let form = try await app.openServerSettings()
             try await app.settle("the identity server section") { form.facts.identityServer?.current == .server("id.capability.test") }
 
-            // Act
             await app.perform(.identityServer(.choose(.none)), on: form)
             try await app.settle("the question") { form.identityServerLeave != nil }
             let asked = form.identityServerLeave
@@ -38,7 +36,6 @@ struct IdentityServerLeaveCapabilityTests {
             try await app.settle("None") { form.facts.identityServer?.current == IdentityServerShown.none }
             let turnedOff = try await scenario.accountData("m.identity_server", of: alice)
 
-            // Assert
             #expect(asked?.server == "id.capability.test")
             #expect(asked?.addresses == [Self.address])
             #expect(asked?.problem == nil)
@@ -54,13 +51,11 @@ struct IdentityServerLeaveCapabilityTests {
     /// A stop the server refuses is said under the boxes, and the identity server stays as it was.
     @Test func aRefusedStopIsSaidAndNothingSwitches() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let (app, identity, alice) = try await Self.findable(scenario)
             identity.refuseUnbinds(true)
             let form = try await app.openServerSettings()
             try await app.settle("the identity server section") { form.facts.identityServer?.current == .server("id.capability.test") }
 
-            // Act
             await app.perform(.identityServer(.choose(.none)), on: form)
             try await app.settle("the question") { form.identityServerLeave != nil }
             await app.perform(.identityServer(.leave(stopping: [Self.address])), on: form)
@@ -68,7 +63,6 @@ struct IdentityServerLeaveCapabilityTests {
             let said = form.identityServerLeave
             let kept = try await scenario.accountData("m.identity_server", of: alice)
 
-            // Assert
             #expect(said?.problem == L10n.identityServerLeaveStopFailed(address: Self.address, server: "id.capability.test"))
             #expect(said?.stopping == false)
             #expect(kept == ["base_url": .string("https://id.capability.test")])
@@ -80,12 +74,10 @@ struct IdentityServerLeaveCapabilityTests {
     /// Cancel stops nothing and switches nothing; an address unchecked is not stopped, and the switch goes ahead.
     @Test func cancelChangesNothingAndAnUncheckedAddressStaysFindable() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let (app, identity, alice) = try await Self.findable(scenario)
             let form = try await app.openServerSettings()
             try await app.settle("the identity server section") { form.facts.identityServer?.current == .server("id.capability.test") }
 
-            // Act
             await app.perform(.identityServer(.choose(.none)), on: form)
             try await app.settle("the question") { form.identityServerLeave != nil }
             await app.perform(.identityServer(.stay), on: form)
@@ -96,7 +88,6 @@ struct IdentityServerLeaveCapabilityTests {
             await app.perform(.identityServer(.leave(stopping: [])), on: form)
             try await app.settle("None") { form.facts.identityServer?.current == IdentityServerShown.none }
 
-            // Assert
             #expect(afterCancel == ["base_url": .string("https://id.capability.test")])
             #expect(unbindsAfterCancel.isEmpty)
             #expect(identity.unbinds.isEmpty)
@@ -111,7 +102,6 @@ struct IdentityServerLeaveCapabilityTests {
     /// in `IdentityServerLeaveRenders` (a test copy orders no sheet: `SurfacePresentation.offscreen`).
     @Test func noneFromTheSettingsWindowsPopUpAsksBeforeItWrites() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let (app, identity, alice) = try await Self.findable(scenario)
             let form = try await app.openServerSettings()
             try await app.settle("the identity server section") { form.facts.identityServer?.current == .server("id.capability.test") }
@@ -126,7 +116,6 @@ struct IdentityServerLeaveCapabilityTests {
             let chooser = try #require(popUp)
             let before = chooser.titleOfSelectedItem
 
-            // Act
             await app.act {
                 chooser.selectItem(withTitle: none)
                 _ = chooser.sendAction(chooser.action, to: chooser.target)
@@ -144,7 +133,6 @@ struct IdentityServerLeaveCapabilityTests {
             }
             let turnedOff = try await scenario.accountData("m.identity_server", of: alice)
 
-            // Assert
             #expect(before == "id.capability.test")
             #expect(asked?.addresses == [Self.address])
             #expect(asked?.server == "id.capability.test")

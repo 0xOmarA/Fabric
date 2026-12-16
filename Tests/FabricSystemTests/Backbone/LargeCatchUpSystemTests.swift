@@ -31,7 +31,6 @@ struct LargeCatchUpSystemTests {
     /// presented twice: no two alerting adds carry the same identifier and text.
     @Test func largeCatchUpAtThresholdsPlusOneResumesAfterAHalt() async throws {
         try await HostRig.with(named: "large-catch-up") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
             let rooms = try await catchUp.groupRooms(25)
             let crowd = try await LargeCatchUpRooms.crowdedRoom(members: 501, in: catchUp)
@@ -53,7 +52,6 @@ struct LargeCatchUpSystemTests {
             let first = UnitTally(store: catchUp.store, scope: catchUp.owner.scope)
             catchUp.owner.scope.arm(CrashScopeRule(name: "sync.afterSegment", match: .index(2), action: .fail))
 
-            // Act
             try await night.end(rest: .asleep)
             try await catchUp.owner.abandon()
             let afterSegmentHalt = try catchUp.store.values("SELECT token FROM sync_position")
@@ -73,7 +71,6 @@ struct LargeCatchUpSystemTests {
             let alerting = messageAdds.alertingPresentations
             let bounds = UnitBounds(units)
 
-            // Assert
             #expect(!before.isEmpty)
             #expect(afterSegmentHalt == before)
             #expect(afterPartHalt == before)
@@ -109,7 +106,6 @@ struct LargeCatchUpSystemTests {
     /// report, `SynapseFirstSyncReportTests`); at 5,000 it is ten times that, still one request and the same units.
     @Test func appAfterTheAgentBootstrapsTheSkeletonsRoomsWithOneRequest() async throws {
         try await HostRig.with(named: "bootstrap-chunks") { rig in
-            // Arrange
             IdleServer.answer(rig.server)
             let user = try rig.model.registerUser("alice")
             let bob = try InProcessPeer(connection: rig.server, account: try rig.model.registerUser("bob"))
@@ -129,7 +125,6 @@ struct LargeCatchUpSystemTests {
             _ = try await agent.quit()
             let syncsBefore = rig.server.exchanges(matching: .sync).count
 
-            // Act
             let app = try await rig.launch(.app)
             _ = try await app.waitForOwning(account)
             try await rig.time.settle()
@@ -140,7 +135,6 @@ struct LargeCatchUpSystemTests {
                 joined.append(try await app.probe("room", account: account, room: room).decode(Int64.self, at: "joined"))
             }
 
-            // Assert
             #expect(pendingAtTheAgent.count == 26)
             #expect(!pendingAtTheAgent.contains(LargeCatchUpRooms.planDone))
             #expect(plan == [Int64](repeating: LargeCatchUpRooms.planDone, count: 26))

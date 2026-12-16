@@ -8,7 +8,6 @@ struct InvitationDeclineRowGalleryTests {
     /// Pending and refused states remain readable at the compact list measure.
     @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
     func invitationMarksFitTheCompactSidebar(_ appearance: ComponentGalleryAppearance, _ refused: Bool) throws {
-        // Arrange
         let size = CGSize(width: 256, height: 28)
         let bounds = CGRect(origin: .zero, size: size)
         let native = try #require(NSAppearance(named: appearance.appearance))
@@ -27,7 +26,6 @@ struct InvitationDeclineRowGalleryTests {
         dot.layer?.backgroundColor = NSColor.controlAccentColor.cgColor
         dot.layer?.cornerRadius = 3
 
-        // Act
         var trailing = TrailingListRowLayout(in: bounds, inset: 16)
         dot.frame = trailing.reserve(width: 6, gap: 4, y: 11, height: 6)
         mark.frame = trailing.reserve(width: 13, gap: 4, y: 7.5, height: 13)
@@ -37,7 +35,6 @@ struct InvitationDeclineRowGalleryTests {
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in root })
         try GalleryOutput.frames.save(bitmap, as: "invitation-decline-row-\(refused)-\(appearance)")
 
-        // Assert
         #expect(identifier.frame.maxX + 4 == mark.frame.minX)
         #expect(mark.frame.maxX + 4 == dot.frame.minX && dot.frame.maxX == size.width - 16)
         #expect(mark.frame.midY == dot.frame.midY && mark.image != nil)

@@ -32,11 +32,9 @@ struct RunnerHangGuardTests {
     /// short are not), a wait outside any test is listed with the call, the bundle that ended keeps its outcome, and
     /// the run fails.
     @Test func swiftThatNeverExitsIsKilledAndItsInFlightTestsAreHangItemsWithTheirPendingWaits() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let hang = try await HangingSwift(in: repository, mode: "ignoring-term")
 
-        // Act
         let run = try await Tooling.run(repository.runner, arguments: ["unit"], environment: hang.environment)
         let items = try JSONDecoder().decode(
             [HangWorkItem].self, from: Data(contentsOf: repository.repositoryRoot.appending(path: "build/test-work-items.json")))
@@ -44,7 +42,6 @@ struct RunnerHangGuardTests {
         let standIn = try #require(try repository.lines(of: repository.hangLog).first)
         let alive = try await Tooling.run(URL(filePath: "/bin/ps"), arguments: ["-p", standIn])
 
-        // Assert
         #expect(run.status == 1)
         #expect(run.standardOutput.contains("test.sh: HANG no test ended for 86400 s: stopped swift test (1 processes) with SIGKILL"))
         #expect(Dictionary(uniqueKeysWithValues: items.filter { $0.kind == "unfinished" }.map { ($0.testID, $0.pendingWaits ?? ["not stopped by the watchdog"]) }) == [
@@ -64,15 +61,12 @@ struct RunnerHangGuardTests {
     /// A `swift test` that never exits but honours SIGTERM ends with the SIGTERM: the watchdog waits out no grace
     /// (the injected grace is a day) and sends no SIGKILL, and the run still fails with the hang.
     @Test func swiftThatHonoursSigtermIsStoppedBySigtermAlone() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let hang = try await HangingSwift(in: repository, mode: "honouring-term", graceSeconds: 86400)
 
-        // Act
         let run = try await Tooling.run(repository.runner, arguments: ["unit"], environment: hang.environment)
         let report = try HangReport.latest(in: repository)
 
-        // Assert
         #expect(run.status == 1)
         #expect(report.hang?.stoppedWith == "SIGTERM")
         #expect(report.failures.contains { $0.hasPrefix("unit: HANG: no test ended for 86400 s") })
@@ -82,15 +76,12 @@ struct RunnerHangGuardTests {
     /// design suite, whose renders take minutes inside one test, so a hung design run gets its hang report.
     @Test(arguments: [DefaultInterval(suite: "unit", seconds: 300), DefaultInterval(suite: "design", seconds: 900)])
     func watchdogIntervalDefaultsToFiveMinutesAndFifteenMinutesForDesign(expected: DefaultInterval) async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let hang = try await HangingSwift(in: repository, mode: "honouring-term", intervalSeconds: nil)
 
-        // Act
         let run = try await Tooling.run(repository.runner, arguments: [expected.suite], environment: hang.environment)
         let report = try HangReport.latest(in: repository)
 
-        // Assert
         #expect(run.status == 1)
         #expect(report.hang?.intervalSeconds == expected.seconds)
     }
@@ -106,16 +97,13 @@ struct RunnerWatchdogProgressTests {
     /// run ends on its own and passes.
     @Test(arguments: ["testEnded", "testCaseEnded"])
     func endedTestBeforeEveryTickKeepsTheWatchdogQuietPastItsInterval(kind: String) async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let ticking = try await TickingSwift(in: repository, ticks: 4, progress: kind, stream: .own, intervalTicks: 2)
 
-        // Act
         let run = try await Tooling.run(repository.runner, arguments: ["unit"], environment: ticking.environment)
         let report = try HangReport.latest(in: repository)
         let acknowledged = try repository.lines(of: ticking.log)
 
-        // Assert
         #expect(run.status == 0)
         #expect(acknowledged == ["idle 0", "idle 0", "idle 0", "idle 0"])
         #expect(report.hang == nil)
@@ -129,11 +117,9 @@ struct RunnerWatchdogProgressTests {
     /// end (`waitpid`), or with the mask it inherited, never sees the first tick and the run hangs; one that handed
     /// its own mask on would leave `swift test` deaf to the SIGTERM that stops it.
     @Test func runStartedWithTheTickBlockedWakesTheWatchdogForEveryTickAndHandsSwiftTestThatMask() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let ticking = try await TickingSwift(in: repository, ticks: 4, progress: "testEnded", stream: .own, intervalTicks: 2)
 
-        // Act
         let run = try await Tooling.run(
             URL(filePath: "/usr/bin/perl"),
             arguments: ["-MPOSIX", "-e", Self.withTheTickBlocked, repository.runner.path(percentEncoded: false), "unit"],
@@ -141,7 +127,6 @@ struct RunnerWatchdogProgressTests {
         let acknowledged = try repository.lines(of: ticking.log)
         let masks = try String(contentsOf: ticking.masks, encoding: .utf8)
 
-        // Assert
         #expect(run.status == 0)
         #expect(acknowledged == ["idle 0", "idle 0", "idle 0", "idle 0"])
         #expect(masks == "ALRM\n")
@@ -163,17 +148,14 @@ struct RunnerWatchdogProgressTests {
         NoProgress(kind: "testEnded", stream: .earlier),
     ])
     func ticksWithoutATestEndingFireTheWatchdogOnTheIntervalsTick(noProgress: NoProgress) async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
         let ticking = try await TickingSwift(
             in: repository, ticks: 5, progress: noProgress.kind, stream: noProgress.stream, intervalTicks: 3)
 
-        // Act
         let run = try await Tooling.run(repository.runner, arguments: ["unit"], environment: ticking.environment)
         let report = try HangReport.latest(in: repository)
         let acknowledged = try repository.lines(of: ticking.log)
 
-        // Assert
         #expect(run.status == 1)
         #expect(acknowledged == ["idle 1", "idle 2"])
         #expect(report.hang?.intervalSeconds == 3)

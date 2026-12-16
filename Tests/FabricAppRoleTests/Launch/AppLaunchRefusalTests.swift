@@ -70,17 +70,14 @@ struct AppLaunchRefusalTests {
     /// Finder), or with only a keychain run, is refused for its missing data root; the real app started the same way
     /// runs on its channel.
     @Test func suiteCopyWithoutDataRootIsRefused() throws {
-        // Arrange
         let library = try Library.make()
 
-        // Act
         let empty = Self.refusal(try Self.read([:], in: library))
         let runOnly = Self.refusal(try Self.read(["FABRIC_KEYCHAIN_RUN": "run"], in: library))
         let relative = Self.refusal(try Self.read(["FABRIC_DATA_ROOT": "relative/root", "FABRIC_KEYCHAIN_RUN": "run"], in: library))
         let production = try AppLaunchOptions.read(
             bundle: try Self.bundle(suite: nil), arguments: ["Fabric"], environment: [:], benchmarks: .included, locations: library.locations)
 
-        // Assert
         #expect(empty == .noDataRoot)
         #expect(runOnly == .noDataRoot)
         #expect(relative == .relativeDataRoot)
@@ -91,7 +88,6 @@ struct AppLaunchRefusalTests {
     /// (`LaunchForwarding.variables`: the window-screen request and the signpost switch, never the data root) is
     /// refused, so that launcher's gap cannot put the copy on the channel's folder.
     @Test func suiteCopyStartedWithTheForwardedSettingsAloneIsRefused() throws {
-        // Arrange
         let library = try Library.make()
         let full = [
             "FABRIC_DATA_ROOT": library.own.path(percentEncoded: false), "FABRIC_KEYCHAIN_RUN": "run", WindowScreenRequest.variable: "builtin",
@@ -99,10 +95,8 @@ struct AppLaunchRefusalTests {
         ]
         let forwarded = LaunchForwarding.variables(from: full)
 
-        // Act
         let refusal = Self.refusal(try Self.read(forwarded, in: library))
 
-        // Assert
         #expect(forwarded[WindowScreenRequest.variable] == "builtin")
         #expect(refusal == .noDataRoot)
     }
@@ -110,19 +104,16 @@ struct AppLaunchRefusalTests {
     /// A test copy whose data root is the channel's real folder, before and after that folder exists, or a symbolic
     /// link to it, is refused.
     @Test func suiteCopyOnTheChannelFolderIsRefused() throws {
-        // Arrange
         let library = try Library.make()
         let link = library.own.appending(path: "link").path(percentEncoded: false)
         try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: library.channelData)
 
-        // Act
         let missing = Self.refusal(try Self.read(["FABRIC_DATA_ROOT": library.channelData, "FABRIC_KEYCHAIN_RUN": "run"], in: library))
         let danglingLink = Self.refusal(try Self.read(["FABRIC_DATA_ROOT": link, "FABRIC_KEYCHAIN_RUN": "run"], in: library))
         try FileManager.default.createDirectory(atPath: library.channelData, withIntermediateDirectories: true)
         let existing = Self.refusal(try Self.read(["FABRIC_DATA_ROOT": library.channelData, "FABRIC_KEYCHAIN_RUN": "run"], in: library))
         let existingLink = Self.refusal(try Self.read(["FABRIC_DATA_ROOT": link, "FABRIC_KEYCHAIN_RUN": "run"], in: library))
 
-        // Assert
         #expect(missing == .channelFolder(.development, .data))
         #expect(danglingLink == .channelFolder(.development, .data))
         #expect(existing == .channelFolder(.development, .data))
@@ -132,15 +123,12 @@ struct AppLaunchRefusalTests {
     /// A test copy on its own data root without a keychain run, or with an empty one, is refused: it would use the
     /// channel's item names in the login keychain.
     @Test func suiteCopyWithoutItemsRunIsRefused() throws {
-        // Arrange
         let library = try Library.make()
         let root = library.own.path(percentEncoded: false)
 
-        // Act
         let none = Self.refusal(try Self.read(["FABRIC_DATA_ROOT": root], in: library))
         let empty = Self.refusal(try Self.read(["FABRIC_DATA_ROOT": root, "FABRIC_KEYCHAIN_RUN": ""], in: library))
 
-        // Assert
         #expect(none == .noKeychainRun)
         #expect(empty == .noKeychainRun)
     }
@@ -148,28 +136,22 @@ struct AppLaunchRefusalTests {
     /// A bench copy whose scenario root is the channel's folder is refused even on a data root of its own, because the
     /// scenario root becomes the data root.
     @Test func benchRootOnTheChannelFolderIsRefused() throws {
-        // Arrange
         let library = try Library.make()
         let arguments = ["Fabric", "--perf-scenario", "app.coldLaunch", "--perf-root", library.channelData]
         let environment = ["FABRIC_DATA_ROOT": library.own.path(percentEncoded: false), "FABRIC_KEYCHAIN_RUN": "run"]
 
-        // Act
         let refusal = Self.refusal(try Self.read(environment, arguments: arguments, in: library))
 
-        // Assert
         #expect(refusal == .channelFolder(.development, .data))
     }
 
     /// A test copy on a data root and keychain run of its own reads them, and nothing of the channel's.
     @Test func suiteCopyOnItsOwnRootRunsThere() throws {
-        // Arrange
         let library = try Library.make()
         let root = library.own.path(percentEncoded: false)
 
-        // Act
         let options = try Self.read(["FABRIC_DATA_ROOT": root, "FABRIC_KEYCHAIN_RUN": "run"], in: library).get()
 
-        // Assert
         #expect(options.root == .folder(URL(filePath: root, directoryHint: .isDirectory)))
         #expect(options.keychain == .testRun("run"))
         #expect(options.namespace.prefix == "app.fabric.test.run")
@@ -180,7 +162,6 @@ struct AppLaunchRefusalTests {
     /// takes the new search and drops the saved choice; the suite override still wins for a suite bundle only.
     @MainActor
     @Test func launchDropsAnEarlierSearchChoiceSavedByAPreviousBuild() throws {
-        // Arrange
         let domain = try TestScratch.newDefaultsDomain(named: "search-engine")
         let defaults = try #require(UserDefaults(suiteName: domain))
         defaults.set(SearchEngineChoice.blindIndex.rawValue, forKey: "FabricSearchEngine")
@@ -189,7 +170,6 @@ struct AppLaunchRefusalTests {
         let suite = try Self.bundle(suite: "gui")
         var environment = ["FABRIC_DATA_ROOT": library.own.path(percentEncoded: false), "FABRIC_KEYCHAIN_RUN": "search"]
 
-        // Act
         let chosen = SearchEngineChoice.launchChoice(clearing: defaults)
         let left = try #require(UserDefaults(suiteName: domain)).object(forKey: "FabricSearchEngine")
         let suiteDefault = try AppLaunchOptions.read(
@@ -200,7 +180,6 @@ struct AppLaunchRefusalTests {
         let overridden = try AppLaunchOptions.read(
             bundle: suite, arguments: ["Fabric"], environment: environment, locations: library.locations, searchPreference: chosen)
 
-        // Assert
         #expect(chosen == .searchFile)
         #expect(left == nil)
         #expect(normal.searchEngine == .searchFile)

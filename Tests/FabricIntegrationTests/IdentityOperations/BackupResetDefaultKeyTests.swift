@@ -18,17 +18,14 @@ extension IdentityOperationTests {
     @Test
     func resetBackupWithTheRecoveryKeyStoresTheNewKeyUnderTheDefaultKey() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
             let old = try await scenario.enableBackup(identity)
             let unlocked = try await scenario.unlock(identity.recoveryKey)
 
-            // Act
             let outcome = try await Self.reset(old, defaultKey: unlocked, in: scenario)
             let report = try await scenario.checker.check(keys: [identity.keyBase64])
             let verdict = try await scenario.verdict()
 
-            // Assert
             let current = try #require(report.backup?.version)
             #expect(outcome == .succeeded || outcome == .removed, "\(outcome)")
             #expect(current != old.rawValue)
@@ -50,12 +47,10 @@ extension IdentityOperationTests {
     @Test
     func resetBackupWithoutTheRecoveryKeyRemovesTheReplacedKeyAndAsksForTheKey() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
             let old = try await scenario.enableBackup(identity)
             let before = try await scenario.checker.check(keys: [identity.keyBase64])
 
-            // Act
             let outcome = try await Self.reset(old, defaultKey: nil, in: scenario)
             let report = try await scenario.checker.check(keys: [identity.keyBase64])
             let verdict = try await scenario.verdict()
@@ -64,7 +59,6 @@ extension IdentityOperationTests {
             let repaired = try await scenario.checker.check(keys: [identity.keyBase64])
             let repairedVerdict = try await scenario.verdict()
 
-            // Assert
             let current = try #require(report.backup?.version)
             #expect(before.keyIds["m.megolm_backup.v1"] == [before.defaultKey].compactMap { $0 })
             #expect(outcome == .succeeded || outcome == .removed, "\(outcome)")

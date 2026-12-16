@@ -12,7 +12,6 @@ extension SettingsSheetRenders {
     /// never before From, light and dark at a fixed day in UTC. Each reads its title, its line and its buttons, and the
     /// calendars hold the days they were given.
     @Test func dateSheetsRenderWithTheirCalendars() throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "date-sheets")
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
@@ -23,7 +22,6 @@ extension SettingsSheetRenders {
         var jumpDays: [Date] = []
         var ranges: [ClosedRange<Date>] = []
 
-        // Act
         for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
             let jump = SheetPrompts.jumpToDateSheet(latest: latest, calendar: calendar)
             let range = SheetPrompts.customRangeSheet(initial: start...end, latest: latest, calendar: calendar)
@@ -48,7 +46,6 @@ extension SettingsSheetRenders {
             }
         }
 
-        // Assert
         #expect(outputs.count == 4)
         for output in outputs {
             for word in output.expected {

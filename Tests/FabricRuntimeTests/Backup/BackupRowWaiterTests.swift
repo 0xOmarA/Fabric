@@ -25,7 +25,6 @@ struct BackupRowWaiterTests {
     /// sessions still waiting, before the clock moved.
     @Test(arguments: UploadStop.allCases)
     func uploadWaitEndsNamingWhyNothingUploadsTheWaitingSessions(_ stop: UploadStop) async throws {
-        // Arrange
         let feed = ChangeFeed()
         let bound = try await CryptoStore.bound(feed: feed)
         let time = ManualTimeSource()
@@ -49,7 +48,6 @@ struct BackupRowWaiterTests {
         await time.settle()
         let whileUploading = record.ended
 
-        // Act
         try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in
             switch stop {
             case .backupTurnedOff: try BackupStateStore.setPreference(.disabled, in: &txn)
@@ -61,7 +59,6 @@ struct BackupRowWaiterTests {
         wait.cancel()
         await wait.value
 
-        // Assert
         let waiting = try await CryptoStore.read(try bound.fixture.readers()) { snapshot throws(StoreFailure) in
             try BackupProgressRows.eligibleSessions(in: snapshot)
         }
@@ -76,7 +73,6 @@ struct BackupRowWaiterTests {
     /// version, so the wait ends `versionNotCurrent` with the room still pending, before the clock moved.
     @Test
     func restoreWaitEndsNamingTheVersionNoLongerCurrentOnceAnotherIsRecorded() async throws {
-        // Arrange
         let feed = ChangeFeed()
         let bound = try await CryptoStore.bound(feed: feed)
         let time = ManualTimeSource()
@@ -97,7 +93,6 @@ struct BackupRowWaiterTests {
         await time.settle()
         let whilePending = record.ended
 
-        // Act
         try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in
             try BackupStateStore.recordRead(.known(second), trust: .untrusted, in: &txn)
         }
@@ -106,7 +101,6 @@ struct BackupRowWaiterTests {
         wait.cancel()
         await wait.value
 
-        // Assert
         let rows = try await CryptoStore.read(try bound.fixture.readers()) { snapshot throws(StoreFailure) in
             try RestoreProgressStore.summary(old, in: snapshot)
         }
@@ -119,7 +113,6 @@ struct BackupRowWaiterTests {
     /// The clock never moves; sync stores a changed `m.megolm_backup.v1` while the pause runs: the pause ends.
     @Test
     func syncedBackupKeyChangeEndsThePauseBeforeItsBound() async throws {
-        // Arrange
         let feed = ChangeFeed()
         let bound = try await CryptoStore.bound(feed: feed)
         let time = ManualTimeSource()
@@ -132,7 +125,6 @@ struct BackupRowWaiterTests {
         }
         await time.settle()
 
-        // Act
         try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in
             try SyncedAccountData.store("m.megolm_backup.v1", #"{"encrypted":{"K":{"iv":"a","ciphertext":"b","mac":"c"}}}"#, in: &txn)
         }
@@ -141,7 +133,6 @@ struct BackupRowWaiterTests {
         pause.cancel()
         await pause.value
 
-        // Assert
         #expect(afterTheChange == BackupKeyPauseSnapshot(events: [.ended], sleepers: 0))
         #expect(time.continuous.now.offset == .zero)
     }
@@ -149,7 +140,6 @@ struct BackupRowWaiterTests {
     /// No commit changes the document: the pause ends once its bound passed on the continuous clock.
     @Test
     func pauseWithoutAChangeEndsAtItsBound() async throws {
-        // Arrange
         let feed = ChangeFeed()
         let bound = try await CryptoStore.bound(feed: feed)
         let time = ManualTimeSource()
@@ -162,13 +152,11 @@ struct BackupRowWaiterTests {
         await time.settle()
         let beforeTheBound = BackupKeyPauseSnapshot(events: record.events, sleepers: time.sleeperCount)
 
-        // Act
         await time.advance(by: .seconds(2))
         let atTheBound = BackupKeyPauseSnapshot(events: record.events, sleepers: time.sleeperCount)
         pause.cancel()
         await pause.value
 
-        // Assert
         #expect(beforeTheBound == BackupKeyPauseSnapshot(events: [], sleepers: 1))
         #expect(atTheBound == BackupKeyPauseSnapshot(events: [.ended], sleepers: 0))
     }
@@ -177,7 +165,6 @@ struct BackupRowWaiterTests {
     /// only once the clock reaches its bound.
     @Test
     func commitsToAnotherAccountDataTypeLeaveThePauseRunningToItsBound() async throws {
-        // Arrange
         let feed = ChangeFeed()
         let bound = try await CryptoStore.bound(feed: feed)
         let time = ManualTimeSource()
@@ -192,7 +179,6 @@ struct BackupRowWaiterTests {
         }
         await time.settle()
 
-        // Act
         try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in try SyncedAccountData.store("m.direct", #"{"@a:x":["!r:x"]}"#, in: &txn) }
         await record.waitForLooksOrEnd(1)
         try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in try SyncedAccountData.store("m.direct", #"{"@b:x":["!s:x"]}"#, in: &txn) }
@@ -201,7 +187,6 @@ struct BackupRowWaiterTests {
         await time.advance(by: .seconds(2))
         await pause.value
 
-        // Assert
         #expect(whileRunning == BackupKeyPauseSnapshot(events: [.looked(.unchanged), .looked(.unchanged)], sleepers: 1))
         #expect(record.events == [.looked(.unchanged), .looked(.unchanged), .ended])
         #expect(time.sleeperCount == 0)
@@ -211,7 +196,6 @@ struct BackupRowWaiterTests {
     /// began with, so neither commit ends it, and it ends only once the clock reaches its bound.
     @Test
     func storingTheSameBackupKeyAgainLeavesThePauseRunningToItsBound() async throws {
-        // Arrange
         let feed = ChangeFeed()
         let bound = try await CryptoStore.bound(feed: feed)
         let time = ManualTimeSource()
@@ -227,7 +211,6 @@ struct BackupRowWaiterTests {
         }
         await time.settle()
 
-        // Act
         try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in try SyncedAccountData.store("m.megolm_backup.v1", held, in: &txn) }
         await record.waitForLooksOrEnd(1)
         try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in try SyncedAccountData.store("m.megolm_backup.v1", held, in: &txn) }
@@ -236,7 +219,6 @@ struct BackupRowWaiterTests {
         await time.advance(by: .seconds(2))
         await pause.value
 
-        // Assert
         #expect(whileRunning == BackupKeyPauseSnapshot(events: [.looked(.unchanged), .looked(.unchanged)], sleepers: 1))
         #expect(record.events == [.looked(.unchanged), .looked(.unchanged), .ended])
         #expect(time.sleeperCount == 0)
@@ -246,7 +228,6 @@ struct BackupRowWaiterTests {
     /// second ends it before the clock moved.
     @Test
     func changedBackupKeyAfterAnUnrelatedCommitEndsThePause() async throws {
-        // Arrange
         let feed = ChangeFeed()
         let bound = try await CryptoStore.bound(feed: feed)
         let time = ManualTimeSource()
@@ -261,7 +242,6 @@ struct BackupRowWaiterTests {
         }
         await time.settle()
 
-        // Act
         try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in try SyncedAccountData.store("m.direct", #"{"@a:x":["!r:x"]}"#, in: &txn) }
         await record.waitForLooksOrEnd(1)
         try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in
@@ -273,7 +253,6 @@ struct BackupRowWaiterTests {
         pause.cancel()
         await pause.value
 
-        // Assert
         #expect(events == [.looked(.unchanged), .looked(.changed), .ended])
         #expect(time.continuous.now.offset == .zero)
         #expect(sleepersAfterTheChange == 0)

@@ -24,7 +24,6 @@ struct SyncEngineKeyDeliveryTests {
     @Test
     func lateKeyReordersAndHighlightsWithoutAnotherMessage() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let bob = try await fixture.keyPeer("bob")
             let alice = fixture.alice
             let device = fixture.net.alice.deviceID
@@ -41,13 +40,11 @@ struct SyncEngineKeyDeliveryTests {
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.placed(held.event, in: encrypted, snapshot) }
             let waiting = try await owner.read { snapshot throws(StoreFailure) in try LateKeyView.of(encrypted, held.event, account: alice, snapshot) }
 
-            // Act
             try await bob.releaseHeld([held.session], to: device, of: alice)
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.decryptedBody(held.event, snapshot) != nil }
             let decrypted = try await owner.read { snapshot throws(StoreFailure) in try LateKeyView.of(encrypted, held.event, account: alice, snapshot) }
             await bob.stop()
 
-            // Assert
             #expect(orderBefore == [plain.rawValue, encrypted.rawValue])
             #expect(waiting.order.filter(rooms.contains) == [encrypted.rawValue, plain.rawValue])
             #expect(waiting.preview == .undecryptable)
@@ -80,7 +77,6 @@ struct SyncEngineKeyDeliveryTests {
     @Test
     func sixteenEventsUnlockedByOneResponseDecryptEightInlineAndTheRestInChunksOfFour() async throws {
         try await EngineFixture.with(proxyClock: .virtual) { fixture in
-            // Arrange
             let bob = try await fixture.keyPeer("bob")
             let second = try await fixture.keyPeer(account: try await fixture.aliceSecondDevice())
             let alice = fixture.alice
@@ -112,7 +108,6 @@ struct SyncEngineKeyDeliveryTests {
             }
             let answered = try await second.answerKeyRequests(expecting: 4)
 
-            // Act
             try await owner.syncOnce { snapshot throws(StoreFailure) in
                 let states = try EngineProbes.keyRequestStates(snapshot)
                 return !states.isEmpty && states.allSatisfy { $0 == 5 }
@@ -124,7 +119,6 @@ struct SyncEngineKeyDeliveryTests {
             await bob.stop()
             await second.stop()
 
-            // Assert
             let deferred = Set(sent.filter { !inline.contains($0.event) }.map(\.session))
             #expect(answered == 4)
             #expect(Set(sent.map(\.session)).count == 4)
@@ -147,7 +141,6 @@ struct SyncEngineKeyDeliveryTests {
     @Test
     func roomsBeforeHeadBodyAppliesHeadFirst() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let bob = try await fixture.keyPeer("bob")
             let alice = fixture.alice
             let owner = try await fixture.acquire()
@@ -167,7 +160,6 @@ struct SyncEngineKeyDeliveryTests {
                 ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .present), .replace(ReplacementResponse(status: 200, body: .text(body.text)), forward: .never),
                 times: 1)
 
-            // Act
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.token(snapshot) == body.nextBatch }
             let plaintext = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.decryptedBody(secret, snapshot) }
             let requests = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.keyRequestStates(snapshot) }
@@ -175,7 +167,6 @@ struct SyncEngineKeyDeliveryTests {
             let loudCount = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.notify(of: loud, account: alice, snapshot) }
             await bob.stop()
 
-            // Assert
             #expect(body.order.first == "rooms")
             #expect(body.order.contains("to_device"))
             #expect(body.order.contains("account_data"))

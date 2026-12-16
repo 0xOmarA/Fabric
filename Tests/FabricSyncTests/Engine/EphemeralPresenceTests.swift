@@ -11,7 +11,6 @@ struct EphemeralPresenceTests {
     /// Bob keeps his; Carol's fields of the wrong JSON type are absent while she is still listed; an event without a
     /// sender is not recorded.
     @Test func presenceOfEveryResponseIsKeptPerUserWithTheNewestReportWinning() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         let first = [
             SyntheticSync.presence(sender: "@alice:example.org", content: #"{"presence":"unavailable","currently_active":false}"#),
@@ -27,11 +26,9 @@ struct EphemeralPresenceTests {
         let bob = try UserId("@bob:example.org")
         let carol = try UserId("@carol:example.org")
 
-        // Act
         try await local.apply(through: "s2", ephemeral: ephemeral)
         let presence = ephemeral.snapshot().presence
 
-        // Assert
         #expect(local.server.requests.map(\.since?.rawValue) == [nil, "s1", "s2"])
         #expect(Set(presence.keys) == [alice, bob, carol])
         #expect(presence[alice]?.state == "offline")

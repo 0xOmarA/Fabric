@@ -10,7 +10,6 @@ extension FabricMCPRelaySuite {
         /// A regular file as stdin is read in pieces of at most the asked count, which together are the file, and
         /// then answers end of input.
         @Test func regularFileInputIsReadNoMoreThanTheAskedCountAtATime() async throws {
-            // Arrange
             let folder = try TestScratch.newFolder(named: "stdin")
             let file = folder.appending(path: "input")
             let bytes = Data((0..<2_500).map { UInt8($0 % 251) })
@@ -19,13 +18,11 @@ extension FabricMCPRelaySuite {
             defer { try? handle.close() }
             let streams = StandardStreams(input: handle)
 
-            // Act
             var reads: [Data] = []
             while let read = await streams.read(maximum: 1_000) {
                 reads.append(read)
             }
 
-            // Assert
             #expect(reads.map(\.count) == [1_000, 1_000, 500])
             #expect(reads.reduce(into: Data()) { $0.append($1) } == bytes)
         }

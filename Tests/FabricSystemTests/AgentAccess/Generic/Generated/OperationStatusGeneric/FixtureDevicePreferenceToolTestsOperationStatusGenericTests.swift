@@ -17,18 +17,12 @@ struct FixtureDevicePreferenceToolTestsOperationStatusGenericTests {
     /// `OperationStatusGeneric.operationStatusMatchesTheIntentWhileTheAppOwns` over each case and era.
     @Test(arguments: FixtureDevicePreferenceToolTests.toolCases, [MCPClientEra.modern, .legacy])
     func operationStatusMatchesTheIntentWhileTheAppOwns(toolCase: ToolCase, era: MCPClientEra) async throws {
-        // Arrange
-        // Act
-        // Assert
         try await OperationStatusGeneric.operationStatusMatchesTheIntentWhileTheAppOwns(toolCase: toolCase, era: era)
     }
 
     /// `OperationStatusGeneric.operationStatusMatchesTheIntentWhileTheAgentOwns` over each case and era.
     @Test(arguments: FixtureDevicePreferenceToolTests.toolCases, [MCPClientEra.modern, .legacy])
     func operationStatusMatchesTheIntentWhileTheAgentOwns(toolCase: ToolCase, era: MCPClientEra) async throws {
-        // Arrange
-        // Act
-        // Assert
         try await OperationStatusGeneric.operationStatusMatchesTheIntentWhileTheAgentOwns(toolCase: toolCase, era: era)
     }
 }

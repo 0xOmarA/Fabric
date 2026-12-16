@@ -23,7 +23,6 @@ struct AcceptedInviteTokenSyncTests {
     /// An initial sync whose state holds Carol's member event after a display-name change, whose `prev_content` is the
     /// join that carried `tok-a`: the invitation `tok-a` is not pending, while `tok-b`, which nobody used, is.
     @Test func joinSeenOnlyInPrevContentOfAnInitialSyncBindsTheInvitation() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         let state = Self.baseState + [
             Self.invitation("tok-a", name: "c…@e…"), Self.invitation("tok-b", name: "d…@e…"),
@@ -31,11 +30,9 @@ struct AcceptedInviteTokenSyncTests {
         ]
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [SyntheticSync.room(Self.room, state: state, timeline: [])])))
 
-        // Act
         try await Self.sync(local, until: "s1")
         let invites = try await Self.invites(local)
 
-        // Assert
         #expect(invites.acceptedTokens == ["tok-a"])
         #expect(invites.pending.map(\.token) == ["tok-b"])
         #expect(invites.pending.first?.content == .invitation(displayName: "d…@e…"))
@@ -45,7 +42,6 @@ struct AcceptedInviteTokenSyncTests {
     /// scripted only once the first was read, carries in its timeline Carol's leave, whose `prev_content` is the join with
     /// `tok-c`, and nothing else: the invitation is no longer pending.
     @Test func leaveInTheTimelineAfterTheInvitationEndsIt() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         let state = Self.baseState + [Self.invitation("tok-c", name: "c…@e…")]
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [SyntheticSync.room(Self.room, state: state, timeline: [])])))
@@ -54,11 +50,9 @@ struct AcceptedInviteTokenSyncTests {
         let leave = Self.member(Self.carol, content: #"{"membership":"leave"}"#, previous: Self.boundJoin("tok-c"), id: "$carol-left")
         local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s2", joined: [SyntheticSync.room(Self.room, state: [], timeline: [leave])])))
 
-        // Act
         try await Self.sync(local, until: "s2")
         let after = try await Self.invites(local)
 
-        // Assert
         #expect(before.pending.map(\.token) == ["tok-c"])
         #expect(after.acceptedTokens == ["tok-c"])
         #expect(after.pending.isEmpty)
@@ -67,7 +61,6 @@ struct AcceptedInviteTokenSyncTests {
     /// After the join that bound `tok-a`, a limited response whose state no longer carries Carol's member event changes
     /// nothing: a reader opened afterwards on the same store still finds `tok-a`, and the invitation stays bound.
     @Test func aLimitedSyncAndAFreshReaderKeepTheTokens() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         let state = Self.baseState + [Self.invitation("tok-a", name: "c…@e…"), Self.member(Self.carol, content: Self.boundJoin("tok-a"), previous: nil)]
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [SyntheticSync.room(Self.room, state: state, timeline: [])])))
@@ -76,12 +69,10 @@ struct AcceptedInviteTokenSyncTests {
         local.server.answer(
             since: "s1", with: .body(SyntheticSync.response(nextBatch: "s2", joined: [SyntheticSync.room(Self.room, state: [], timeline: [message], limited: true)])))
 
-        // Act
         try await Self.sync(local, until: "s2")
         let fresh = try local.fixture.readers()
         let invites = try await fresh.read { snapshot throws(StoreFailure) in try RoomThirdPartyInvites.read(of: try! RoomId(Self.room), in: snapshot) }.value
 
-        // Assert
         #expect(invites.acceptedTokens == ["tok-a"])
         #expect(invites.pending.isEmpty)
     }
@@ -89,17 +80,14 @@ struct AcceptedInviteTokenSyncTests {
     /// Bob revokes the invitation `tok-d` by emptying its content: it is read as revoked and is not pending, while no
     /// member event ever carried its token.
     @Test func revokedInvitationWithEmptyContentIsNotPending() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         let revoked = SyntheticSync.state("$revoked", type: "m.room.third_party_invite", key: "tok-d", sender: Self.bob, content: "{}")
         local.server.answer(
             since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [SyntheticSync.room(Self.room, state: Self.baseState + [revoked], timeline: [])])))
 
-        // Act
         try await Self.sync(local, until: "s1")
         let invites = try await Self.invites(local)
 
-        // Assert
         #expect(invites.invitations.map(\.content) == [.revoked])
         #expect(invites.acceptedTokens.isEmpty)
         #expect(invites.pending.isEmpty)

@@ -12,18 +12,15 @@ struct LayoutWorkTests {
     /// on one thread: each measurement typesets the text once and each formula once, and the second creates no font.
     @Test(arguments: TypicalMessage.allCases)
     func measuringATypicalMessageTypesetsItOnceAndMakesNoFontAfterTheFirst(message: TypicalMessage) throws {
-        // Arrange
         let request = LayoutRequest(
             document: RichContent.document(html: message.html), width: try LayoutWidth(points: 600), style: .standard, names: NoMentionNames(),
             details: .allCollapsed)
         let first = LayoutWorkCounts()
         let second = LayoutWorkCounts()
 
-        // Act
         let measured = TextLayoutEngine.measurement(of: request, meter: first)
         let again = TextLayoutEngine.measurement(of: request, meter: second)
 
-        // Assert
         #expect(again == measured)
         #expect(first.count(of: .typesetting) == 1)
         #expect(first.count(of: .formulaTypesetting) == message.formulas)
@@ -35,7 +32,6 @@ struct LayoutWorkTests {
     /// A batch measured off the main actor counts its work on the meter it was given, across its parallel chunks: one
     /// typesetting per request, and none on a meter it was not given.
     @Test func batchMeasurementCountsOneTypesettingPerRequestOnItsOwnMeter() async throws {
-        // Arrange
         let requests = try (0..<12).map { index in
             LayoutRequest(
                 document: RichContent.document(plainBody: "message \(index) of a batch"), width: try LayoutWidth(points: 600), style: .standard,
@@ -44,11 +40,9 @@ struct LayoutWorkTests {
         let batch = LayoutWorkCounts()
         let other = LayoutWorkCounts()
 
-        // Act
         let measured = await TextLayoutEngine.measure(requests, meter: batch)
         let prepared = await TextLayoutEngine.prepare(Array(requests.prefix(3)), meter: batch)
 
-        // Assert
         #expect(measured.count == requests.count)
         #expect(prepared.count == 3)
         #expect(batch.count(of: .typesetting) == requests.count + 3)

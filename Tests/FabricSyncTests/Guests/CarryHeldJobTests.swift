@@ -19,13 +19,11 @@ struct CarryHeldJobTests {
     /// member's own commands would (a read position at the held event, one publishing intent per marker, one `m.direct`
     /// edit), the room the new store does not hold gets nothing, and the source is recorded so the job drains.
     @Test func heldValuesReachTheJoinedRoomsOfTheNewStoreOnce() async throws {
-        // Arrange
         let guest = try await HeldGuestStore.make(rooms: [Self.shared, Self.guestOnly])
         let member = try await CarryTarget.make(joined: Self.shared)
         let sources = ScriptedHeldSources(source: guest.key, readers: guest.harness.fixture.readers, ownerMayCommit: false)
         let job = CarryHeldJob(account: UnreadFixture.me, kinds: member.kinds, sources: sources)
 
-        // Act
         let outcome = try await member.runChunk(job)
         let drained = try await member.isDrained(job)
         let position = try await member.fixture.position(Self.shared, scope: .main)
@@ -33,7 +31,6 @@ struct CarryHeldJobTests {
         let intents = try await member.intentKinds()
         let pendingDirect = try await member.pendingDirectEdits()
 
-        // Assert
         #expect(outcome == .progressed(processed: 3))
         #expect(drained)
         #expect(Self.key(of: position) == heldKey)
@@ -44,19 +41,16 @@ struct CarryHeldJobTests {
     /// While the guest's previous owner may still commit (its `owner.lock` is held), the chunk fails as transient and
     /// writes nothing; once the lock is free the same chunk carries the values.
     @Test func carryingWaitsUntilTheGuestsOwnerCanNoLongerCommit() async throws {
-        // Arrange
         let guest = try await HeldGuestStore.make(rooms: [Self.shared])
         let member = try await CarryTarget.make(joined: Self.shared)
         let sources = ScriptedHeldSources(source: guest.key, readers: guest.harness.fixture.readers, ownerMayCommit: true)
         let job = CarryHeldJob(account: UnreadFixture.me, kinds: member.kinds, sources: sources)
 
-        // Act
         let waiting = try await member.computeFailure(job)
         let intentsWhileWaiting = try await member.intentKinds()
         sources.releaseOwner()
         let outcome = try await member.runChunk(job)
 
-        // Assert
         #expect(waiting == .classified(.storageTransient))
         #expect(intentsWhileWaiting.isEmpty)
         #expect(outcome == .progressed(processed: 3))

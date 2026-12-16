@@ -36,7 +36,6 @@ struct ReceivedMediaBoundsTests {
     /// file to resume either.
     @Test func aDownloadFarOverItsDeclaredSizeIsCutAtTheBoundAndNothingIsKept() async throws {
         try await RepositoryHarness.with { harness in
-            // Arrange
             let gate = FakeGate()
             harness.transfers.answer(RepositoryHarness.downloadPath("liar"), with: .chunked(gate, chunk: Self.chunk))
             let declared = try ByteCount(500_000)
@@ -44,12 +43,10 @@ struct ReceivedMediaBoundsTests {
             let subscription = await harness.repository.subscribe(request, for: MediaConsumer())
             await harness.time.settle()
 
-            // Act
             gate.open(with: Data(count: Self.served))
             let failed = await firstState(of: subscription, where: isSettled)
             await harness.time.settle()
 
-            // Assert
             #expect(failed == .failed(.largerThanAllowed(.declared(declared, allowed: 565_536)), .onUserAction))
             #expect(harness.transfers.written(RepositoryHarness.downloadPath("liar")) == 565_536 + 1)
             #expect(harness.transfers.answerLimits == [.atMost(bytes: 565_536)])
@@ -61,19 +58,16 @@ struct ReceivedMediaBoundsTests {
     /// the finished file is measured, deleted, and the open fails as larger than declared; nothing is cached.
     @Test func aFinishedDownloadOverItsBoundIsDeletedEvenWithoutCounts() async throws {
         try await RepositoryHarness.with { harness in
-            // Arrange
             harness.transfers.answer(RepositoryHarness.downloadPath("quiet-liar"), with: .bytes(Data(count: Self.served)))
             let declared = try ByteCount(500_000)
             let request = try Self.request("quiet-liar", demand: .userAction(declared: .valid(declared)))
 
-            // Act
             let subscription = await harness.repository.subscribe(request, for: MediaConsumer())
             _ = await firstState(of: subscription, where: { if case .failed(.awaitingUserAction, _) = $0 { true } else { false } })
             await harness.repository.requestDownload(request.key)
             let failed = await firstState(of: subscription, where: { if case .failed(.awaitingUserAction, _) = $0 { false } else { isSettled($0) } })
             await harness.time.settle()
 
-            // Assert
             #expect(failed == .failed(.largerThanAllowed(.declared(declared, allowed: 565_536)), .onUserAction))
             #expect(Self.leftovers(in: harness) == [])
         }
@@ -82,19 +76,16 @@ struct ReceivedMediaBoundsTests {
     /// A picture fetched without asking that declares no size (a sender's thumbnail in the Files tab) stops at 8 MiB.
     @Test func anUndeclaredAutomaticDownloadStopsAtEightMebibytes() async throws {
         try await RepositoryHarness.with { harness in
-            // Arrange
             let gate = FakeGate()
             harness.transfers.answer(RepositoryHarness.downloadPath("thumb"), with: .chunked(gate, chunk: Self.chunk))
             let request = try Self.request("thumb", demand: .automatic, target: .image(try TargetPixels(64)))
             let subscription = await harness.repository.subscribe(request, for: MediaConsumer())
             await harness.time.settle()
 
-            // Act
             gate.open(with: Data(count: Self.served))
             let failed = await firstState(of: subscription, where: isSettled)
             await harness.time.settle()
 
-            // Assert
             #expect(failed == .failed(.largerThanAllowed(.undeclared(allowed: 8 << 20)), .onUserAction))
             #expect(harness.transfers.written(RepositoryHarness.downloadPath("thumb")) == (8 << 20) + 1)
             #expect(harness.transfers.answerLimits == [.atMost(bytes: 8 << 20)])
@@ -105,7 +96,6 @@ struct ReceivedMediaBoundsTests {
     /// A file the person asked for that declares no size is not bounded here: 9 MiB arrive whole and are cached.
     @Test func anUndeclaredFileThePersonAskedForIsBoundedByTheRequestLayerAlone() async throws {
         try await RepositoryHarness.with { harness in
-            // Arrange
             let gate = FakeGate()
             harness.transfers.answer(RepositoryHarness.downloadPath("asked"), with: .chunked(gate, chunk: Self.chunk))
             let request = try Self.request("asked", demand: .userAction(declared: .absent))
@@ -114,11 +104,9 @@ struct ReceivedMediaBoundsTests {
             await harness.repository.requestDownload(request.key)
             await harness.time.settle()
 
-            // Act
             gate.open(with: Data(count: 9 << 20))
             let ready = await firstState(of: subscription, where: { if case .failed(.awaitingUserAction, _) = $0 { false } else { isSettled($0) } })
 
-            // Assert
             guard case .ready(.file(let media)) = ready else {
                 Issue.record("expected the file, got \(String(describing: ready))")
                 return
@@ -130,12 +118,10 @@ struct ReceivedMediaBoundsTests {
     /// The table: a declared size gets an eighth more, at least 64 KiB; nothing declared gets 8 MiB when fetched without
     /// asking and the request layer's bound when the person asked; one download wanted by several views takes the widest.
     @Test func boundsFollowTheDeclaredSizeAndTheWidestDemand() throws {
-        // Arrange
         let small = try ByteCount(1_000)
         let large = try ByteCount(80_000_000)
         let limit = try ByteCount(1 << 20)
 
-        // Act
         let bounds = [
             ReceivedMediaBounds.bound(for: .userAction(declared: .valid(small))),
             ReceivedMediaBounds.bound(for: .automaticUpTo(limit, declared: .valid(large))),
@@ -146,7 +132,6 @@ struct ReceivedMediaBoundsTests {
         let widest = ReceivedMediaBounds.bound(for: [.automatic, .userAction(declared: .valid(small))])
         let unbounded = ReceivedMediaBounds.bound(for: [.automatic, .userAction(declared: .absent)])
 
-        // Assert
         #expect(
             bounds == [
                 .declared(small, allowed: 1_000 + 65_536), .declared(large, allowed: 90_000_000), .undeclared(allowed: 8 << 20),

@@ -16,13 +16,11 @@ struct GuestRuleTests {
     /// one goes with it. `refresh` is left out: its admission waits for a path stable for 5 s, which this fixture never
     /// reports, and it needs no token, so a guest's goes like anyone's.
     @Test func guestTokenRequestsFollowTheModuleForEveryOperation() async throws {
-        // Arrange
         let operations = EndpointCatalog.specEndpoints.filter { $0.operation != .refresh }
             .map { OperationMetadata(operation: $0.operation, method: $0.method, auth: $0.auth, effect: $0.effect) }
         let guest = try CoordinatorFixture(credentials: Self.credentials(.guest), responder: { _ in .emptyObject })
         let member = try CoordinatorFixture(credentials: Self.credentials(.member), responder: { _ in .emptyObject })
 
-        // Act
         var guestOutcomes: [ProbeOutcome] = []
         var memberOutcomes: [ProbeOutcome] = []
         for metadata in operations {
@@ -36,7 +34,6 @@ struct GuestRuleTests {
             await Self.profile(.deleteProfileField, field: "m.tz", through: guest),
         ]
 
-        // Assert
         let listed = Set(GuestListedOperation.allCases.map(\.operation))
         for outcome in guestOutcomes where outcome.metadata.operation != .setProfileField && outcome.metadata.operation != .deleteProfileField {
             let metadata = outcome.metadata
@@ -59,7 +56,6 @@ struct GuestRuleTests {
     /// operation, once per refusal, and a listed operation is not: two `createRoom` probes and one listed `sync` probe
     /// with a guest token leave `createRoom` with two runs and nothing else; with a member token nothing is counted.
     @Test func everyRefusedGuestRequestIsCountedByItsOperationAndNoSentOneIs() async throws {
-        // Arrange
         let guest = try CoordinatorFixture(credentials: Self.credentials(.guest), responder: { _ in .emptyObject })
         let member = try CoordinatorFixture(credentials: Self.credentials(.member), responder: { _ in .emptyObject })
         let create = try #require(EndpointCatalog.specEndpoints.first { $0.operation == .createRoom })
@@ -70,7 +66,6 @@ struct GuestRuleTests {
         guestTally.start()
         memberTally.start()
 
-        // Act
         var outcomes: [ProbeResult] = []
         for metadata in probes {
             outcomes.append(await Self.probe(metadata, through: guest).result)
@@ -79,7 +74,6 @@ struct GuestRuleTests {
         let guestRuns = guestTally.stop().mapValues(\.runs)
         let memberRuns = memberTally.stop()
 
-        // Assert
         #expect(outcomes == [.refusedBeforeSending, .refusedBeforeSending, .sent(.bearer(AccessToken("guest-token")))])
         #expect(guestRuns == [OperationID.createRoom.rawValue: 2])
         #expect(memberRuns.isEmpty)

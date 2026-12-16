@@ -13,41 +13,32 @@ struct ClassifierTests {
     /// Every row maps its recorded outcome to exactly the failure (or success) the table names.
     @Test(arguments: ClassifierCase.table)
     func classifierTableOnRecordedOutcomes(_ row: ClassifierCase) {
-        // Arrange
         let context = ClassificationContext(effect: row.effect, authorization: row.authorization, family: row.family)
 
-        // Act
         let verdict = FailureClassifier.classify(row.outcome, context: context)
 
-        // Assert
         #expect(Verdict(verdict) == row.expected, "\(row.name)")
     }
 
     /// A `Retry-After` date is measured against the response's own `Date`, never the local clock (Law 14).
     @Test func retryAfterHttpDateUsesServerDate() {
-        // Arrange
         let outcome = ClassifierCase.response(
             429, headers: ["Retry-After": "Sun, 06 Nov 1994 08:50:17 GMT", "Date": "Sun, 06 Nov 1994 08:49:37 GMT"])
         let context = ClassificationContext(effect: .read, authorization: .none, family: .matrix)
 
-        // Act
         let verdict = FailureClassifier.classify(outcome, context: context)
 
-        // Assert
         #expect(Verdict(verdict) == .failure(.rateLimited(retryAfter: .seconds(40))))
     }
 
     /// A `Retry-After` date is measured against the newest `Date` when an intermediary repeated it.
     @Test func retryAfterHttpDateUsesTheNewestOfARepeatedServerDate() {
-        // Arrange
         let outcome = ClassifierCase.response(
             429, headers: ["Retry-After": "Sun, 06 Nov 1994 08:50:17 GMT", "Date": "Sun, 06 Nov 1994 08:49:27 GMT, Sun, 06 Nov 1994 08:49:37 GMT"])
         let context = ClassificationContext(effect: .read, authorization: .none, family: .matrix)
 
-        // Act
         let verdict = FailureClassifier.classify(outcome, context: context)
 
-        // Assert
         #expect(Verdict(verdict) == .failure(.rateLimited(retryAfter: .seconds(40))))
     }
 }

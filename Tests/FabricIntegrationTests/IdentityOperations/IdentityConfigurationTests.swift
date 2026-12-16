@@ -16,17 +16,14 @@ extension IdentityOperationTests {
     /// the user turned off is reported as such and needs no repair.
     @Test
     func eachInconsistentConfigurationReportsVerdictAndRepairs() async throws {
-        // Arrange
         let expected: [String] = [
             "publicKeysNotPublished", "privateKeysMismatchPublished", "noSecretStorage", "secretAlsoEncryptedUnderOtherKeys",
             "crossSigningMissingFromSecretStorage", "secretEncryptedWithNonDefaultKey", "backupUntrusted", "backupKeyMismatchesBackupVersion",
             "backupKeyMissingFromSecretStorage", "backupDisabledByPreference",
         ]
 
-        // Act
         let visited = try await ConfigurationWalk.identityConfigurations() + (try await ConfigurationWalk.storageConfigurations())
 
-        // Assert
         #expect(visited.map(\.name) == expected)
         #expect(visited.map { $0.first.map(VerdictName.of) } == expected)
         for configuration in visited.dropLast() {

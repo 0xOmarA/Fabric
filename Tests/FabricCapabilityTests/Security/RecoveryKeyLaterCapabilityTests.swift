@@ -30,7 +30,6 @@ struct RecoveryKeyLaterCapabilityTests {
     /// confirmation there ends the reminder.
     @Test func aKeyShownAndLeftWithLaterIsOfferedAgainUntilConfirmed() async throws {
         try await SecurityPeers.run { scenario, _ in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             let pages = try await Self.keepSafe(app, alice)
@@ -38,7 +37,6 @@ struct RecoveryKeyLaterCapabilityTests {
             try await app.settle("the key shown") { EncryptionRemindersCapabilityTests.key(on: pages.page) != nil }
             let shown = try #require(EncryptionRemindersCapabilityTests.key(on: pages.page))
 
-            // Act
             await app.act { pages.perform(.skipStep) }
             try await Self.finishFirstRun(app, pages)
             try await app.settle("the reminder that the key is not saved") { app.footBanner?.content.fix == .showRecoveryKey }
@@ -54,7 +52,6 @@ struct RecoveryKeyLaterCapabilityTests {
             let confirmed = try await app.perform(.confirmRecoveryKeySaved(RecoveryKeyText(shown)))
             try await app.settle("no reminder once the key is confirmed") { app.footBanner == nil }
 
-            // Assert
             guard case .finished(.showKeptRecoveryKey, .completed(.keptRecoveryKey(let kept))) = offered else {
                 Issue.record("Show Recovery Key ended \(offered)")
                 return
@@ -71,7 +68,6 @@ struct RecoveryKeyLaterCapabilityTests {
     /// reminder says so, and the kept key opens the server's secret storage.
     @Test func aKeyArrivingWhileLaterIsPressedIsKept() async throws {
         try await SecurityPeers.run { scenario, _ in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             let pages = try await Self.keepSafe(app, alice)
@@ -80,14 +76,12 @@ struct RecoveryKeyLaterCapabilityTests {
             await app.act { pages.perform(.makeRecoveryKey) }
             try await Self.settleWritten(app, since: mark)
 
-            // Act
             let making = pages.stage
             await app.act { pages.perform(.skipStep) }
             let left = pages.step
             _ = try await app.listener.release(name: "default")
             let (kept, verdict) = try await Self.keptKeyOpensStorage(app, alice, scenario)
 
-            // Assert
             #expect(making == .makingKey)
             #expect(left == .notify)
             #expect(kept != nil)
@@ -100,7 +94,6 @@ struct RecoveryKeyLaterCapabilityTests {
     /// The key is kept all the same and the reminder offers it.
     @Test func aKeyArrivingAfterFirstRunClosedIsKept() async throws {
         try await SecurityPeers.run { scenario, _ in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             let pages = try await Self.keepSafe(app, alice)
@@ -110,7 +103,6 @@ struct RecoveryKeyLaterCapabilityTests {
             await app.act { pages.perform(.makeRecoveryKey) }
             try await Self.settleWritten(app, since: mark)
 
-            // Act
             await app.act { pages.perform(.skipStep) }
             try await Self.finishFirstRun(app, pages)
             let closed = firstRun.ended
@@ -118,7 +110,6 @@ struct RecoveryKeyLaterCapabilityTests {
             _ = try await app.listener.release(name: "default")
             let (kept, verdict) = try await Self.keptKeyOpensStorage(app, alice, scenario)
 
-            // Assert
             #expect(closed)
             #expect(letGo, "the window let first run go once it ended")
             #expect(kept != nil)
@@ -132,7 +123,6 @@ struct RecoveryKeyLaterCapabilityTests {
     /// cannot be written says so and leaves the key on the page, and Continue stays off until the last group is typed.
     @Test func saveToFileSaysWhetherTheFileHoldsTheKey() async throws {
         try await SecurityPeers.run { scenario, _ in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             let pages = try await Self.keepSafe(app, alice)
@@ -143,7 +133,6 @@ struct RecoveryKeyLaterCapabilityTests {
             let good = folder.appending(path: "Fabric Recovery Key.txt")
             let bad = folder.appending(path: "missing folder").appending(path: "Fabric Recovery Key.txt")
 
-            // Act
             app.files.destination = bad
             await app.act { pages.perform(.saveRecoveryKey) }
             let failed = Self.notice(on: pages.page)
@@ -156,7 +145,6 @@ struct RecoveryKeyLaterCapabilityTests {
             let panelWindows = app.files.exportWindows
             let accountWindow = try app.window.window
 
-            // Assert
             #expect(failed == .refusal(SetupCopy.recoveryKeyNotSaved(to: "Fabric Recovery Key.txt")))
             #expect(keyAfterFailure == shown)
             #expect(continueAfterFailure == false)

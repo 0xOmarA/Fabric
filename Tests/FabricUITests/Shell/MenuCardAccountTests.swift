@@ -36,13 +36,10 @@ struct MenuCardAccountTests {
     /// The header holds its name and both lines, the status field its box and the gap under it, each row 28 pt and the
     /// separator 17; the titles start at the plain inset although the header shows a photo.
     @Test func theAccountMenuIsLaidOutAsSlacks() {
-        // Arrange
         let menu = Self.menu()
 
-        // Act
         let rows = MenuCardLayout.rows(of: menu).map(\.frame)
 
-        // Assert
         #expect(rows.map(\.minY) == [12, 92.25, 140.75, 168.75, 196.75, 213.75], "\(rows)")
         #expect(rows.map(\.height) == [80.25, 48.5, 28, 28, 17, 28], "\(rows)")
         #expect(MenuCardLayout.titleInset(of: menu) == AppKitMenuCardSurface.plainTitleInset)
@@ -50,10 +47,8 @@ struct MenuCardAccountTests {
 
     /// With one line under the name, the header is Slack's: the name, its presence line and the gap to the field.
     @Test func aHeaderWithOneLineIsSlacksHeight() {
-        // Act
         let height = AppKitMenuCardSurface.personHeight(lines: 1)
 
-        // Assert
         #expect(height == 62.25)
     }
 }

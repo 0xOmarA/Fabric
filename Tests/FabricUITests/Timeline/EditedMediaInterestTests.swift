@@ -13,7 +13,6 @@ struct EditedMediaInterestTests {
     /// A row whose picture an edit replaced gives back the old picture's interest and asks for the new one; the same
     /// picture shown again asks for nothing more.
     @Test func editedPictureIsAskedForAndTheOldOneLetGo() throws {
-        // Arrange
         let media = TimelineMediaInterestTests.RecordingMedia()
         let interest = TimelineMediaInterest(source: media)
         let viewport = NSRect(x: 0, y: 0, width: 600, height: 400)
@@ -22,11 +21,9 @@ struct EditedMediaInterestTests {
         interest.viewportChanged(frames: [original], viewport: viewport)
         let firstToken = Set(media.held.keys)
 
-        // Act
         interest.viewportChanged(frames: [edited], viewport: viewport)
         interest.viewportChanged(frames: [edited], viewport: viewport)
 
-        // Assert
         #expect(media.subscribed.count == 2)
         #expect(media.held.count == 1)
         #expect(Set(media.held.keys).isDisjoint(with: firstToken))
@@ -37,7 +34,6 @@ struct EditedMediaInterestTests {
     /// A tile state that arrives late for the picture an edit replaced never shows over the new picture's: the row keeps
     /// the new picture.
     @Test func aLateStateOfTheReplacedPictureIsDropped() throws {
-        // Arrange
         let media = TimelineMediaInterestTests.RecordingMedia()
         let interest = TimelineMediaInterest(source: media)
         let viewport = NSRect(x: 0, y: 0, width: 600, height: 400)
@@ -50,11 +46,9 @@ struct EditedMediaInterestTests {
         let newPicture = try #require(Self.picture(width: 2))
         let oldPicture = try #require(Self.picture(width: 1))
 
-        // Act
         media.deliveriesByToken[newToken]?(.picture(newPicture))
         media.deliveriesByToken[oldToken]?(.picture(oldPicture))
 
-        // Assert
         #expect(oldToken != newToken)
         #expect(interest.image(for: edited.item.id)?.width == 2)
     }
@@ -66,7 +60,6 @@ struct EditedMediaInterestTests {
 
     /// A row whose picture was redacted gives its interest back.
     @Test func rowThatNoLongerShowsAnImageLetsItsInterestGo() throws {
-        // Arrange
         let media = TimelineMediaInterestTests.RecordingMedia()
         let interest = TimelineMediaInterest(source: media)
         let viewport = NSRect(x: 0, y: 0, width: 600, height: 400)
@@ -74,10 +67,8 @@ struct EditedMediaInterestTests {
         interest.viewportChanged(frames: [picture], viewport: viewport)
         let redacted = RowFrame(item: TimelineItem(id: picture.item.id, content: .redacted(try Self.header())), rect: picture.rect)
 
-        // Act
         interest.viewportChanged(frames: [redacted], viewport: viewport)
 
-        // Assert
         #expect(media.held.isEmpty)
         #expect(interest.image(for: picture.item.id) == nil)
     }

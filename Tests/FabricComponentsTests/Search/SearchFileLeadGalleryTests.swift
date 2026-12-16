@@ -10,7 +10,6 @@ struct SearchFileLeadGalleryTests {
     /// comes back when the picture goes.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func pictureReplacesTheGlyphInTheSameSquare(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         _ = NSApplication.shared
         let symbol = try #require(NSImage(systemSymbolName: "doc.text.fill", accessibilityDescription: nil))
         let picture = try #require(try Self.picture(NSColor(srgbRed: 0.92, green: 0.45, blue: 0.1, alpha: 1)))
@@ -19,7 +18,6 @@ struct SearchFileLeadGalleryTests {
         let photo = SearchFileLeadView(.glyph(symbol), looks: look)
         let returned = SearchFileLeadView(.picture(picture), looks: look)
 
-        // Act
         photo.show(.picture(picture))
         returned.show(.glyph(symbol))
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 140, height: 44), appearance: appearance) { _ in
@@ -32,7 +30,6 @@ struct SearchFileLeadGalleryTests {
         })
         try GalleryOutput.frames.save(bitmap, as: "file-lead-\(appearance)")
 
-        // Assert
         #expect(!document.showsPicture && photo.showsPicture && !returned.showsPicture)
         let pixels = try GalleryPixels(bitmap)
         let scale = CGFloat(pixels.width) / 140

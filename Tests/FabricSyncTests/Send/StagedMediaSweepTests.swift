@@ -19,14 +19,12 @@ struct StagedMediaSweepTests {
     /// A sent file stays while its hold keeps it for the media repository, and goes at the first pass after the hold
     /// ended; the plaintext its upload read is gone once the send is done.
     @Test func sentFileStaysWhileHeldAndGoesOnceTheHoldEnds() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let file = try SendLimitFailureTests.stage(Data("a picture".utf8), into: harness.staging)
         let sweep = Self.sweep(harness)
         let intent = try await harness.submit(try SendLimitFailureTests.media(file))
         let queued = try await sweep.sweep(now: Self.moment)
 
-        // Act
         let outcome = try await harness.settle(intent)
         let plaintextAfterSend = try Self.plaintextFiles(harness)
         let held = try await sweep.sweep(now: Self.moment)
@@ -34,7 +32,6 @@ struct StagedMediaSweepTests {
         try await Self.endHolds(in: harness)
         let ended = try await sweep.sweep(now: Self.moment)
 
-        // Assert
         #expect(outcome == .succeeded)
         #expect(harness.server.uploads.first?.bytes == Array("a picture".utf8))
         #expect(queued.kept == [file.name])
@@ -47,7 +44,6 @@ struct StagedMediaSweepTests {
 
     /// A send the server refused keeps its file for Try Again; dismissing it lets the next pass delete the file.
     @Test func failedSendKeepsItsFileUntilDismissed() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         harness.server.refuseUploads(with: .forbidden, status: 403)
         let file = try SendLimitFailureTests.stage(Data("refused".utf8), into: harness.staging)
@@ -55,14 +51,12 @@ struct StagedMediaSweepTests {
         let send = try SendLimitFailureTests.media(file)
         let intent = try await harness.submit(send)
 
-        // Act
         let outcome = try await harness.settle(intent)
         let failed = try await sweep.sweep(now: Self.moment)
         let plaintextAfterFailure = try Self.plaintextFiles(harness)
         try await harness.submit(CancelOutgoingCommand(room: SendHarness.room, item: send.transaction))
         let dismissed = try await sweep.sweep(now: Self.moment)
 
-        // Assert
         #expect(outcome.map { if case .failed = $0 { true } else { false } } == true)
         #expect(failed.kept == [file.name])
         #expect(plaintextAfterFailure.isEmpty)
@@ -72,7 +66,6 @@ struct StagedMediaSweepTests {
 
     /// A queued send cancelled before it ran leaves nothing once the next pass ran.
     @Test func cancelledSendLeavesNothing() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let file = try SendLimitFailureTests.stage(Data("cancelled".utf8), into: harness.staging)
         let sweep = Self.sweep(harness)
@@ -80,11 +73,9 @@ struct StagedMediaSweepTests {
         try await harness.submit(send)
         let queued = try await sweep.sweep(now: Self.moment)
 
-        // Act
         try await harness.submit(CancelOutgoingCommand(room: SendHarness.room, item: send.transaction))
         let cancelled = try await sweep.sweep(now: Self.moment)
 
-        // Assert
         #expect(queued.kept == [file.name])
         #expect(cancelled.released == [file.name])
         #expect(try Self.stagedNames(harness).isEmpty)
@@ -94,7 +85,6 @@ struct StagedMediaSweepTests {
     /// A quit while the message waits on the server (its file uploaded, the plaintext read and deleted) keeps the file
     /// for the next launch, whose pass keeps it, and the send then completes once, its hold keeping the file.
     @Test func quitInTheMiddleKeepsTheFileForTheNextLaunch() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         harness.server.hold()
         let file = try SendLimitFailureTests.stage(Data("interrupted".utf8), into: harness.staging)
@@ -102,13 +92,11 @@ struct StagedMediaSweepTests {
         let run = try await harness.launch(watching: [intent])
         let held = await harness.server.awaitHeld(1, settling: harness.time)
 
-        // Act
         await run.stop()
         let plaintextAfterQuit = try Self.plaintextFiles(harness)
         let relaunch = try await Self.sweep(harness).sweep(now: Self.moment)
         try await harness.settle()
 
-        // Assert
         #expect(held == .reached)
         #expect(plaintextAfterQuit.isEmpty)
         #expect(relaunch.kept == [file.name])
@@ -119,12 +107,10 @@ struct StagedMediaSweepTests {
     /// A kill between staging and the inbox commit leaves ciphertext whose key died with the process: the next launch
     /// keeps it while the send could still be on its way and deletes it once it is `unclaimedAge` old.
     @Test func killBeforeTheInboxCommitLeavesAFileDeletedOnceUnclaimedAge() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let file = try SendLimitFailureTests.stage(Data("never recorded".utf8), into: harness.staging)
         let rule = CrashScopeRule(name: "shared.inbox.beforeCommit", match: .occurrence(1), action: .halt)
 
-        // Act
         let submitted = await CrashPoints.withRules([rule], world: harness.schema.rootURL) { _ in
             (try? await harness.submit(try SendLimitFailureTests.media(file))) != nil
         }
@@ -132,7 +118,6 @@ struct StagedMediaSweepTests {
         let atLaunch = try await Self.sweep(harness).sweep(now: staged)
         let anHourLater = try await Self.sweep(harness).sweep(now: staged.addingTimeInterval(3_600))
 
-        // Assert
         #expect(!submitted)
         #expect(try await Self.intentCount(harness) == 0)
         #expect(atLaunch.waiting == [file.name])
@@ -143,12 +128,10 @@ struct StagedMediaSweepTests {
     /// A kill before the import's commit leaves the command in the inbox: the next launch keeps its file, however old,
     /// until the command is an intent.
     @Test func killBeforeTheImportCommitKeepsTheFileTheInboxNames() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let file = try SendLimitFailureTests.stage(Data("in the inbox".utf8), into: harness.staging)
         let rule = CrashScopeRule(name: "store.beforeCommit", match: .occurrence(1), action: .halt)
 
-        // Act
         let imported = await CrashPoints.withRules([rule], world: harness.schema.rootURL) { _ in
             (try? await harness.submit(try SendLimitFailureTests.media(file))) != nil
         }
@@ -157,7 +140,6 @@ struct StagedMediaSweepTests {
         _ = try await harness.importer.importPending()
         let afterImport = try await Self.sweep(harness).sweep(now: staged.addingTimeInterval(86_400))
 
-        // Assert
         #expect(!imported)
         #expect(atLaunch.waiting == [file.name])
         #expect(afterImport.kept == [file.name])
@@ -166,7 +148,6 @@ struct StagedMediaSweepTests {
     /// A kill right after a cancel committed, before any pass ran: the next launch deletes the file at once, because a
     /// pass had seen it referred to.
     @Test func killAfterTheCancelCommitLeavesAFileTheNextLaunchDeletes() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let file = try SendLimitFailureTests.stage(Data("cancelled then killed".utf8), into: harness.staging)
         let send = try SendLimitFailureTests.media(file)
@@ -174,13 +155,11 @@ struct StagedMediaSweepTests {
         _ = try await Self.sweep(harness).sweep(now: Self.moment)
         let rule = CrashScopeRule(name: "store.afterCommit", match: .occurrence(1), action: .halt)
 
-        // Act
         _ = await CrashPoints.withRules([rule], world: harness.schema.rootURL) { _ in
             try? await harness.submit(CancelOutgoingCommand(room: SendHarness.room, item: send.transaction))
         }
         let atLaunch = try await Self.sweep(harness).sweep(now: Self.moment)
 
-        // Assert
         #expect(try await Self.intentCount(harness) == 0)
         #expect(atLaunch.released == [file.name])
         #expect(try Self.stagedNames(harness).isEmpty)
@@ -189,7 +168,6 @@ struct StagedMediaSweepTests {
     /// The pass only judges what the staging writer makes: the spill folder, a history bundle's file and a name of
     /// another form stay, and a partial file goes once it is `unclaimedAge` old.
     @Test func passLeavesWhatTheStagingWriterDidNotMake() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let spill = harness.staging.appending(path: "spill", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: spill, withIntermediateDirectories: true)
@@ -202,11 +180,9 @@ struct StagedMediaSweepTests {
             try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: url.path(percentEncoded: false))
         }
 
-        // Act
         let report = try await Self.sweep(harness).sweep(now: Date(timeIntervalSince1970: 2_000_000))
         let left = try FileManager.default.contentsOfDirectory(atPath: harness.staging.path(percentEncoded: false)).sorted()
 
-        // Assert
         #expect(report.unclaimed == [partialName])
         #expect(left == ["bundle-2", "history-bundle-1.bin", "notes.txt", "spill"])
     }
@@ -214,7 +190,6 @@ struct StagedMediaSweepTests {
     /// The follower's first pass waits for the lease's first import pass, then a cancel's commit alone brings the
     /// next one, which deletes the file.
     @Test func followerPassesAfterTheFirstImportAndAfterEachOutgoingChange() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let file = try SendLimitFailureTests.stage(Data("followed".utf8), into: harness.staging)
         let send = try SendLimitFailureTests.media(file)
@@ -228,7 +203,6 @@ struct StagedMediaSweepTests {
         await time.settle()
         let beforeImport = Self.modified(file, in: harness)
 
-        // Act
         _ = try await harness.importer.importPending()
         await time.settle()
         let afterImport = Self.modified(file, in: harness)
@@ -238,7 +212,6 @@ struct StagedMediaSweepTests {
         follower.cancel()
         await follower.value
 
-        // Assert
         #expect(beforeImport != StagedMediaSweep.releasedMark)
         #expect(afterImport == StagedMediaSweep.releasedMark)
         #expect(left.isEmpty)
@@ -247,7 +220,6 @@ struct StagedMediaSweepTests {
     /// An idle account whose staging folder holds nothing the sweep could later delete (a file a queued send refers to,
     /// a history bundle) leaves no timer after its passes: an idle owner wakes for nothing.
     @Test func followerLeavesNoTimerWhileNothingCanAge() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let file = try SendLimitFailureTests.stage(Data("queued".utf8), into: harness.staging)
         try await harness.submit(try SendLimitFailureTests.media(file))
@@ -257,7 +229,6 @@ struct StagedMediaSweepTests {
         let feed = harness.feed
         let imports = harness.importer.passEnds
 
-        // Act
         let follower = time.activity.root("test.stagedSweep") { await sweep.follow(feed: feed, firstImport: imports, since: 0, time: time.timeSource) }
         _ = try await harness.importer.importPending()
         await time.settle()
@@ -266,7 +237,6 @@ struct StagedMediaSweepTests {
         follower.cancel()
         await follower.value
 
-        // Assert
         #expect(marked == StagedMediaSweep.releasedMark)
         #expect(sleepers == 0, "sleepers: \(time.sleepers)")
     }
@@ -274,7 +244,6 @@ struct StagedMediaSweepTests {
     /// A file a killed process staged and never recorded keeps one timer, set to the moment it is an hour old: the pass
     /// then deletes it and no timer is left.
     @Test func followerSleepsUntilAnUnclaimedFileIsAnHourOldThenDeletesIt() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let time = harness.time
         let file = try SendLimitFailureTests.stage(Data("never recorded".utf8), into: harness.staging)
@@ -288,7 +257,6 @@ struct StagedMediaSweepTests {
         await time.settle()
         let sleepersWhileYoung = time.sleeperCount
 
-        // Act
         await time.advance(by: .seconds(3_599))
         let leftBeforeTheHour = try Self.stagedNames(harness)
         await time.advance(by: .seconds(1))
@@ -297,7 +265,6 @@ struct StagedMediaSweepTests {
         follower.cancel()
         await follower.value
 
-        // Assert
         #expect(sleepersWhileYoung == 1)
         #expect(leftBeforeTheHour == [file.name])
         #expect(leftAfterTheHour.isEmpty)

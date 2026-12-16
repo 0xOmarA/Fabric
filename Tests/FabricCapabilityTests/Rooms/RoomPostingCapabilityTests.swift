@@ -24,7 +24,6 @@ struct RoomPostingCapabilityTests {
     /// Bob lets everyone post while the room is open, the message box comes back.
     @Test func messageBoxFollowsTheRoomsRightToPost() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Announcements", members: [alice])
@@ -35,7 +34,6 @@ struct RoomPostingCapabilityTests {
             let window = try app.window
             try await app.settle("the room in the list") { session.listModel.content.items.contains { $0.id == room } }
 
-            // Act
             await app.act { session.open(room, origin: .keyboard) }
             try await app.settle("the read-only line") { Self.line(of: window) == "You can't send messages in this conversation." }
             try await Self.edit(room, by: bob) { $0["events_default"] = 0 }
@@ -43,7 +41,6 @@ struct RoomPostingCapabilityTests {
                 if case .composer = window.pane.standing { window.pane.composer != nil } else { false }
             }
 
-            // Assert
             #expect(Self.line(of: window) == nil)
         }
     }
@@ -53,7 +50,6 @@ struct RoomPostingCapabilityTests {
     /// lists the new room and no longer the old.
     @Test func replacedRoomOffersGoToNewRoomWhichJoinsAndOpensIt() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createPublicRoom(named: "Plans")
@@ -63,7 +59,6 @@ struct RoomPostingCapabilityTests {
             try await app.open(room)
             let window = try app.window
 
-            // Act
             let successor = try await Self.upgrade(room, by: bob)
             try await app.settle("Join New Room offered") { Self.offers(.joinNewRoom, in: window) }
             let line = Self.line(of: window)
@@ -75,7 +70,6 @@ struct RoomPostingCapabilityTests {
                 return listed.contains(successor) && !listed.contains(room.rawValue)
             }
 
-            // Assert
             #expect(line == "This conversation was replaced by a new one. The conversation continues there.")
             #expect(app.prompts.informations.isEmpty, "\(app.prompts.informations)")
             let joined = try await scenario.server.joinedRooms(of: alice).map(\.rawValue)
@@ -88,7 +82,6 @@ struct RoomPostingCapabilityTests {
     /// the server's refusal is said in a message while the window stays on the old room.
     @Test func replacedInviteOnlyRoomSaysTheServersRefusal() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -97,14 +90,12 @@ struct RoomPostingCapabilityTests {
             try await app.open(room)
             let window = try app.window
 
-            // Act
             let successor = try await Self.upgrade(room, by: bob)
             try await app.settle("Join New Room offered") { Self.offers(.joinNewRoom, in: window) }
             let bar = try #require(window.pane.standingBar)
             await app.act { CapabilityApp.press(bar.joinNewRoomButton) }
             try await app.settle("the refusal told") { !app.prompts.informations.isEmpty }
 
-            // Assert
             #expect(session.shownRoom == room)
             #expect(try await !scenario.server.joinedRooms(of: alice).map(\.rawValue).contains(successor))
         }
@@ -114,7 +105,6 @@ struct RoomPostingCapabilityTests {
     /// at the default level, it was not offered.
     @Test func moderatorDeletesAnotherPersonsMessage() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -125,7 +115,6 @@ struct RoomPostingCapabilityTests {
             try await app.settle("Bob's message shown") { (try? app.shownItem(message)) != nil }
             let offeredAtZero = app.offeredActions(on: message)
 
-            // Act
             try await scenario.server.setPowerLevel(of: alice.userID, to: 50, in: room, as: bob.account)
             try await app.settle("Delete offered on Bob's message") { app.offeredActions(on: message).contains("Delete") }
             try await app.perform(.delete, on: message)
@@ -133,7 +122,6 @@ struct RoomPostingCapabilityTests {
                 (try? await scenario.server.messageEvents(of: room, as: bob.account))?.first { $0.event == message }?.redacted == true
             })
 
-            // Assert
             #expect(!offeredAtZero.contains("Delete"), "\(offeredAtZero)")
             let redaction = try await scenario.server.messageEvents(of: room, as: bob.account).first { $0.redacts == message }
             #expect(redaction?.sender == alice.userID)

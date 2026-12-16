@@ -23,14 +23,11 @@ struct IdentityOperationTests {
     @Test
     func bootstrapThenRecoverySetupIsConsistentForTheChecker() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
 
-            // Act
             let report = try await scenario.checker.check(keys: [identity.keyBase64])
             let verdict = try await scenario.verdict()
 
-            // Assert
             #expect(report.problems == [])
             #expect(report.consistent)
             #expect(verdict == .consistent)
@@ -43,20 +40,17 @@ struct IdentityOperationTests {
     @Test
     func wrongUiaPasswordRepromptsWithoutPartialState() async throws {
         try await IdentityScenario.with { scenario in
-            // Arrange
             let identity = try await scenario.establishIdentity()
             let before = try await scenario.checker.check(keys: [identity.keyBase64])
             let reset = try PreparedIdentityOperation.resetIdentity()
             let run = try await scenario.device.perform(reset)
 
-            // Act
             let wrong = try await scenario.device.answer(run.id, password: "not-the-password")
             let challenge = try await scenario.device.challenge(of: run.id)
             let between = try await scenario.checker.check(keys: [identity.keyBase64])
             let right = try await scenario.device.answer(run.id, password: scenario.alice.password)
             let after = try await scenario.checker.check(keys: [try IdentityScenario.base64(of: try #require(reset.recoveryKey))])
 
-            // Assert
             #expect(run.outcome == .parked(.interactiveAuthRequired))
             #expect(wrong == .parked(.interactiveAuthRequired))
             #expect(challenge?.stageError != StageError.none)

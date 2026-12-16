@@ -21,7 +21,6 @@ struct WronglyListedDeviceIntegrationTests {
     @Test
     func aDeviceListedWronglyGetsNoKeyEvenUnderEveryDeviceAndIsCounted() async throws {
         try await EncryptionScenario.with(policy: StoredSharingPolicy()) { scenario in
-            // Arrange
             let bob = try await scenario.register("bob")
             let laptop = try await scenario.nio(bob)
             try await laptop.syncOnce()
@@ -41,7 +40,6 @@ struct WronglyListedDeviceIntegrationTests {
             try await scenario.device.store.write { txn throws(StoreFailure) in try SharingPolicyStore.setAccount(.allDevices, in: &txn) }
             let device = scenario.device
 
-            // Act
             let sent = try await device.withEngine { engine in
                 try await SendDriver(device: device, engine: engine).send(try .text("for every device"), to: room).sent()
             }
@@ -67,7 +65,6 @@ struct WronglyListedDeviceIntegrationTests {
                 try PeopleTrust.person(bob.userID, in: snapshot)
             }
 
-            // Assert
             await laptop.stop()
             await phone.stop()
             #expect(try readAtLaptop.data.decode(Bool.self, at: "decrypted"))

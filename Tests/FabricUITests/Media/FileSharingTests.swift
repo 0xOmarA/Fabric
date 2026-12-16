@@ -56,15 +56,12 @@ struct FileSharingTests {
     /// Building the Share item asks for nothing; the item carries its session, whose provider offers the file's type and
     /// name.
     @Test func buildingTheShareItemProducesNothing() throws {
-        // Arrange
         let producer = Producer(folder: try TestScratch.newFolder(named: "share"))
         let file = producer.file()
 
-        // Act
         let item = SystemFileSharing().shareMenuItem(for: file)
         let session = item.representedObject as? ShareSession
 
-        // Assert
         #expect(session?.file === file)
         #expect(session?.provider.registeredTypeIdentifiers == [UTType.plainText.identifier])
         #expect(session?.provider.suggestedName == "report.txt")
@@ -76,13 +73,11 @@ struct FileSharingTests {
     /// A service loads the file: produced once, read whole; a cancelled service (a failure) removes it, and a later load
     /// gets nothing.
     @Test func aServiceLoadProducesTheFileAndItsCancelRemovesIt() async throws {
-        // Arrange
         let producer = Producer(folder: try TestScratch.newFolder(named: "share"))
         let file = producer.file()
         let session = try #require(SystemFileSharing().shareMenuItem(for: file).representedObject as? ShareSession)
         let service = NSSharingService(title: "Stand-in", image: NSImage(), alternateImage: nil) {}
 
-        // Act
         let read = await Self.serviceLoad(session.provider)
         let presentWhileShared = producer.present
         let delegate = session.sharingServicePicker(session.picker, delegateFor: service)
@@ -90,7 +85,6 @@ struct FileSharingTests {
         let presentAfter = producer.present
         let late = await Self.serviceLoad(session.provider)
 
-        // Assert
         #expect(read == producer.bytes)
         #expect(producer.runs == 1)
         #expect(presentWhileShared)
@@ -101,33 +95,27 @@ struct FileSharingTests {
 
     /// A service that shared the file removes it too.
     @Test func aServiceThatSharedRemovesTheFile() async throws {
-        // Arrange
         let producer = Producer(folder: try TestScratch.newFolder(named: "share"))
         let file = producer.file()
         let session = try #require(SystemFileSharing().shareMenuItem(for: file).representedObject as? ShareSession)
         let service = NSSharingService(title: "Stand-in", image: NSImage(), alternateImage: nil) {}
 
-        // Act
         _ = await Self.serviceLoad(session.provider)
         session.sharingService(service, didShareItems: [session.provider])
 
-        // Assert
         #expect(producer.runs == 1)
         #expect(!producer.present)
     }
 
     /// The picker reports that no service was chosen: the file ends without ever being produced.
     @Test func noServiceChosenEndsTheFileUnproduced() async throws {
-        // Arrange
         let producer = Producer(folder: try TestScratch.newFolder(named: "share"))
         let file = producer.file()
         let session = try #require(SystemFileSharing().shareMenuItem(for: file).representedObject as? ShareSession)
 
-        // Act
         session.sharingServicePicker(session.picker, didChoose: nil)
         let late = await Self.serviceLoad(session.provider)
 
-        // Assert
         #expect(producer.runs == 0)
         #expect(late == nil)
         #expect(!producer.present)

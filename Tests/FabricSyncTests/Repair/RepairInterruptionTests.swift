@@ -30,7 +30,6 @@ struct RepairInterruptionTests {
     /// requests were made, and no spill file is left.
     @Test(arguments: [0, 1, 4, 9])
     func repairInterruptedAfterAnyStateChunkResumesFromAFreshSnapshot(chunk: Int) async throws {
-        // Arrange
         let room = try ServerRoom(tag: "ri", head: 11)
         let limits = try SnapshotChunkLimits(events: Self.chunkKeys, bytes: 2 * 1_024 * 1_024, batch: 5)
         let fixture = try await PaginationFixture.make(room, snapshotLimits: limits)
@@ -54,7 +53,6 @@ struct RepairInterruptionTests {
         await fixture.server.setState(ScriptedState.room(room, members: 100, joined: 18))
         var resumed = RepairDriver(resuming: driver)
 
-        // Act
         try await resumed.finish()
         let members = try await Self.snapshotMembers(fixture)
         let joined = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(JoinedSnapshotMembers.all, NoBindings()) }
@@ -65,7 +63,6 @@ struct RepairInterruptionTests {
         let stateRequests = await fixture.server.requests(.state).count
         let spillLeft = FileManager.default.fileExists(atPath: resumed.spillFile.path(percentEncoded: false))
 
-        // Assert
         #expect(interruption == .interrupted(at: .applyState))
         #expect(membersAtInterruption == Array(0..<max(0, Self.chunkKeys * chunk - 1)))
         #expect(resumed.transactions.map(\.step).prefix(1) == [.applyState])

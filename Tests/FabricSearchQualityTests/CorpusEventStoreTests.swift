@@ -12,14 +12,12 @@ struct CorpusEventStoreTests {
     /// The store holds one message event per held message plus one per edit, an `m.room.encrypted` event per message
     /// waiting for keys or never readable, nothing of history not downloaded, and every deleted message redacted.
     @Test func theStoreHoldsWhatThisMacHolds() async throws {
-        // Arrange
         let corpus = try await SharedCorpus.corpus(.small)
         let held = corpus.messages.filter { $0.availability != .notDownloaded }
         let edits = held.filter { if case .edited = $0.history { $0.availability == .onThisMac } else { false } }.count
         let deleted = held.filter { if case .deleted = $0.history { $0.availability == .onThisMac } else { false } }.count
         let unreadable = held.filter { $0.availability == .waitingForKeys || $0.availability == .neverReadable }.count
 
-        // Act
         let store = try await CorpusEventStore.make(corpus)
         let counts = try await store.readers.read { snapshot throws(StoreFailure) in
             (
@@ -31,7 +29,6 @@ struct CorpusEventStoreTests {
         }.value
         await store.writer.release()
 
-        // Assert
         #expect(Int(counts.messages) == held.count - unreadable + edits)
         #expect(Int(counts.encrypted) == unreadable)
         #expect(Int(counts.redacted) == deleted)
@@ -47,16 +44,13 @@ struct YardstickReportFileTests {
     /// Mistake: a summary that hides a failing rule, or names one that holds. The truth's summary has a line for every
     /// kind of search and names no failing rule; a worse engine's names the rule it breaks.
     @Test func theSummaryNamesExactlyTheFailingRules() async throws {
-        // Arrange
         let corpus = try await SharedCorpus.planted.value
         let truth = try await SharedRuns.plantedTruth.value
         let worse = try await YardstickRun.measure(WorseEngine(corpus: corpus, fault: .duplicateAcrossPages), on: corpus)
 
-        // Act
         let truthLines = YardstickReportFile.summary(truth, title: "truth")
         let worseLines = YardstickReportFile.summary(worse, title: "worse")
 
-        // Assert
         #expect(truthLines.filter { $0.contains(" fails: ") } == [])
         #expect(truthLines.filter { $0.hasPrefix("YARDSTICK kind ") }.count >= 10)
         #expect(worseLines.filter { $0.contains(" fails: ") }.map { $0.split(separator: " ")[2] } == ["pagingExactlyOnce"])

@@ -25,20 +25,17 @@ struct CatchUpPolicyTests {
     /// ranking equal to ranking the whole response at once, and no episode row once its gap work ended.
     @Test(arguments: Array(UInt64(1)...UInt64(40)))
     func catchUpPolicyRespectsEpisodeCapsAgesAndSound(seed: UInt64) async throws {
-        // Arrange
         var generator = SplitMix64(seed: seed)
         let fixture = try await LedgerFixture.make()
         let scenario = EpisodeScenario(seed: seed, generator: &generator)
         try await fixture.createRooms(scenario.rooms.map { RoomMembers(room: $0.id, members: $0.direct ? [Self.alice] : [Self.alice, Self.bob]) })
 
-        // Act
         try await scenario.apply(to: fixture, generator: &generator)
         let afterResponse = try await LedgerSnapshot.read(fixture, scenario: scenario)
         try await scenario.fillGaps(fixture, generator: &generator)
         let final = try await LedgerSnapshot.read(fixture, scenario: scenario)
         let expected = try await scenario.wholeResponseRanking(fixture, liveSounded: afterResponse.liveSounded)
 
-        // Assert
         #expect(final.individualByRoom.values.allSatisfy { $0 <= 3 }, "per room \(final.individualByRoom)")
         #expect(final.individualTotal <= 20)
         #expect(final.gapIndividualsNotHighlight == 0)
@@ -63,20 +60,17 @@ struct CatchUpPolicyTests {
     /// throttled body flowed, so where it landed was throughput against a poll.
     @Test(arguments: Array(UInt64(1)...UInt64(40)))
     func catchUpCutByAnOwnerChangeAfterAnySegmentStaysOneEpisode(seed: UInt64) async throws {
-        // Arrange
         var generator = SplitMix64(seed: seed)
         let first = try await LedgerFixture.make()
         let scenario = EpisodeScenario(seed: seed, generator: &generator, minimumSegments: 2)
         try await first.createRooms(scenario.rooms.map { RoomMembers(room: $0.id, members: $0.direct ? [Self.alice] : [Self.alice, Self.bob]) })
 
-        // Act
         let owner = try await scenario.applyAcrossAnOwnerChange(from: first)
         let afterResponse = try await LedgerSnapshot.read(owner, scenario: scenario)
         try await scenario.fillGaps(owner, generator: &generator)
         let final = try await LedgerSnapshot.read(owner, scenario: scenario)
         let expected = try await scenario.wholeResponseRanking(owner, liveSounded: afterResponse.liveSounded)
 
-        // Assert
         #expect(afterResponse.episodes <= 1)
         #expect(final.individualByRoom.values.allSatisfy { $0 <= 3 }, "per room \(final.individualByRoom)")
         #expect(final.individualTotal <= 20)
@@ -96,7 +90,6 @@ struct CatchUpPolicyTests {
     /// Two since-less responses (skeletons after a continuity loss) of different continuity epochs open two episodes
     /// with fresh budgets and sounds, while a re-request in one epoch continues its episode.
     @Test func continuityEpochsOpenFreshEpisodes() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         let rooms = (0..<4).map { try! RoomId("!dm\($0):example.org") }
         for room in rooms {
@@ -106,7 +99,6 @@ struct CatchUpPolicyTests {
         var firstEpisodes: [LedgerEpisode] = []
         var secondEpisodes: [LedgerEpisode] = []
 
-        // Act
         for (index, room) in rooms.prefix(4).enumerated() {
             let events = (0..<5).map { TestEvent.text("$e1_\(index)_\($0)", from: Self.alice, "m", age: hour) }
             let segment: BatchSegment = index == 3 ? .final(index: index) : .partial(index: index)
@@ -127,7 +119,6 @@ struct CatchUpPolicyTests {
         let individual = presented.filter { $0.request?.category == .message }
         let sounding = individual.filter { $0.request?.sound != NotificationSound.none }
 
-        // Assert
         #expect(firstEpisodes.count == 1)
         #expect(secondEpisodes.count == 1)
         #expect(firstEpisodes.first?.digest != secondEpisodes.first?.digest)
@@ -140,7 +131,6 @@ struct CatchUpPolicyTests {
     /// Gap work whose gap DC marks `unavailable` (a definitive rejection, no progress, a deterministic merge fault) is
     /// deleted in that transaction and its episode ends.
     @Test func unavailableGapEndsItsWorkAndItsEpisode() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         let room = try RoomId("!limited:example.org")
         try await fixture.createRoom(room, members: [Self.alice, Self.bob])
@@ -148,13 +138,11 @@ struct CatchUpPolicyTests {
         let before = try await fixture.read { snapshot throws(StoreFailure) in (try LedgerInspection.gapWork(in: snapshot), try LedgerInspection.episodes(in: snapshot)) }
         let gap = try #require(try await fixture.gaps(room).first)
 
-        // Act
         try await fixture.write(LedgerOrigins.gapFill) { txn throws(StoreFailure) in
             try txn.execute(TestGapUnavailable.mark, gap.value, effect: .changes([.timeline: [.room(room)]]))
         }
         let after = try await fixture.read { snapshot throws(StoreFailure) in (try LedgerInspection.gapWork(in: snapshot), try LedgerInspection.episodes(in: snapshot)) }
 
-        // Assert
         #expect(before.0.count == 1)
         #expect(before.1.count == 1)
         #expect(before.0.first?.episode == before.1.first?.id)

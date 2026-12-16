@@ -27,21 +27,18 @@ struct PaginationContractTests {
     /// the server's order with no gap.
     @Test func backPaginationOfTheSeededStateHistoryToItsStartLeavesTheLiveStateAndMatchesTuwunelsOrder() async throws {
         try await SeededHistoryFixture.with { fixture in
-            // Arrange
             let room = fixture.manifest.history.room
             let historical = fixture.manifest.history.stateEvents.map(\.rawValue)
             try await fixture.syncer.sync(limit: 10)
             let before = try await fixture.liveStateDigest(of: room)
             let unpaged = try await fixture.storedOrder(of: room)
 
-            // Act
             let pages = try await fixture.paginateToRoomStart(room, rounds: 20)
             let after = try await fixture.liveStateDigest(of: room)
             let order = try await fixture.storedOrder(of: room)
             let serverState = try await fixture.serverState(of: room)
             let server = try await fixture.serverOrder(of: room)
 
-            // Assert
             #expect(historical.count == 400)
             #expect(unpaged.mainEvents.count <= 10)
             #expect(unpaged.mainEvents.last == fixture.manifest.history.liveEnd.rawValue)
@@ -66,12 +63,10 @@ struct PaginationContractTests {
     @Test(.tags(.serverQuirks), arguments: ServerFace.allCases)
     func backPaginationToTheRoomsCreationEndsAtItsStartWithNoGapAndAsksNothingMore(face: ServerFace) async throws {
         try await SeededHistoryFixture.with(face: face) { fixture in
-            // Arrange
             let room = fixture.manifest.permalink.room
             try await fixture.syncer.sync(limit: 10)
             let unpaged = try await fixture.storedOrder(of: room)
 
-            // Act
             let pages = try await fixture.paginateToRoomStart(room, rounds: 10)
             let order = try await fixture.storedOrder(of: room)
             let requests = try await fixture.fabricRequests(startingWith: "/messages")
@@ -79,7 +74,6 @@ struct PaginationContractTests {
             let requestsAfter = try await fixture.fabricRequests(startingWith: "/messages")
             let server = try await fixture.serverOrder(of: room)
 
-            // Assert
             #expect(unpaged.mainGaps.count == 1)
             #expect(!pages.isEmpty)
             #expect(pages.allSatisfy { if case .paged = $0 { true } else { false } })
@@ -100,12 +94,10 @@ struct PaginationContractTests {
     /// server's order from the island's first event to the live end, every event once.
     @Test func permalinkOnAColdStoreIsAnIslandCentredByTuwunelsContextThatFoldsIntoMain() async throws {
         try await SeededHistoryFixture.with { fixture in
-            // Arrange
             let room = fixture.manifest.permalink.room
             try await fixture.syncer.sync(limit: 10)
             let focus = fixture.manifest.permalink.events[20]
 
-            // Act
             let opened = await fixture.controller.paginate(.focus(room, focus))
             let island = try await fixture.storedOrder(of: room)
             var folded = island
@@ -118,7 +110,6 @@ struct PaginationContractTests {
             }
             let server = try await fixture.serverOrder(of: room)
 
-            // Assert
             guard case .focused(.placed(let placement)) = opened else {
                 Issue.record("not placed: \(opened)")
                 return
@@ -143,7 +134,6 @@ struct PaginationContractTests {
     /// summary from the reply bundled in it, which is what the threads panel lists; nothing is fetched by ID.
     @Test func threadListPagesTuwunelsFiftyRootsThenTheLastStoringEachUnplacedWithItsSummary() async throws {
         try await SeededHistoryFixture.with { fixture in
-            // Arrange
             let room = fixture.manifest.threads.room
             let threads = fixture.manifest.threads.threads
             let synced = try await fixture.syncer.sync(limit: 1)
@@ -151,7 +141,6 @@ struct PaginationContractTests {
             let loader = fixture.threadLoader
             let mark = try await fixture.net.proxy.log().count
 
-            // Act
             let first = try await loader.threadList(of: room, from: nil, trace: .random())
             var second: ThreadListPage?
             if let next = first.next {
@@ -164,7 +153,6 @@ struct PaginationContractTests {
             let summaries = try await fixture.threadSummaries(of: roots)
             let fetchesById = try await fixture.fabricRequests(startingWith: "/event/")
 
-            // Assert
             #expect(synced.limited[room] == .limited)
             #expect(placed == [fixture.manifest.threads.after.rawValue])
             #expect(first.roots.count == 50)
@@ -190,7 +178,6 @@ struct PaginationContractTests {
     /// built afresh (a relaunch) answers all thirteen from the store without a request.
     @Test func eventByIdAsksTuwunelOnceForEachReplyTargetAndUnknownIdAndARelaunchAsksNothing() async throws {
         try await SeededHistoryFixture.with { fixture in
-            // Arrange
             let room = fixture.manifest.replies.room
             let targets = fixture.manifest.replies.targets
             try await fixture.syncer.sync(limit: 10)
@@ -198,7 +185,6 @@ struct PaginationContractTests {
             let unknown = try (0..<3).map { try EventId("$unknown\($0):fabric.test") }
             let loader = fixture.loader
 
-            // Act
             var loads: [EventLoad] = []
             for id in targets + unknown {
                 loads.append(await loader.load(id, in: room, trace: .random()))
@@ -211,7 +197,6 @@ struct PaginationContractTests {
             }
             let requestsAfterTheRelaunch = try await fixture.eventRequests(for: targets + unknown)
 
-            // Assert
             #expect(placed == fixture.manifest.replies.replies.map(\.rawValue))
             #expect(requests == Array(repeating: 1, count: 13))
             #expect(loads.prefix(10).allSatisfy { if case .stored(let loaded) = $0 { loaded.placement == .unplaced } else { false } })

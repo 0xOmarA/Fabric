@@ -15,7 +15,6 @@ struct RoomEncryptionMachineTests {
     /// in `RoomStateModelTests.encryptionNeverLeavesEncrypted` and the interop test exercise the same rules
     /// through the writer.
     @Test func encryptionMachineNeverLeavesEncryptedOverRandomSequences() throws {
-        // Arrange
         var generator = SplitMix64(seed: 0x5EED_0F_FAB1)
         let settings = [
             EncryptionSettings(algorithm: .megolmV1, rotation: .specDefaults, event: try EventNid(1)),
@@ -29,17 +28,14 @@ struct RoomEncryptionMachineTests {
             (0..<Int.random(in: 1...16, using: &generator)).map { _ in observations[Int.random(in: 0..<observations.count, using: &generator)] }
         }
 
-        // Act
         let violations = sequences.compactMap { sequence in EncryptionInvariants.firstViolation(in: sequence) }
 
-        // Assert
         #expect(violations.isEmpty, "\(violations.prefix(3))")
         #expect(sequences.count == 10_000)
     }
 
     /// Every cell of DC 9.4's table.
     @Test func everyObservationFromEveryStateFollowsTheTable() throws {
-        // Arrange
         let first = EncryptionSettings(algorithm: .megolmV1, rotation: .specDefaults, event: try EventNid(1))
         let second = EncryptionSettings(algorithm: .megolmV1, rotation: .specDefaults, event: try EventNid(2))
         let ref = SnapshotRef(evidence: .stateEndpoint404, commit: try CommitSeq(7))
@@ -59,10 +55,8 @@ struct RoomEncryptionMachineTests {
             (downgraded, .validEvent(second), downgraded),
         ]
 
-        // Act
         let results = cases.map { $0.0.observing($0.1) }
 
-        // Assert
         #expect(results == cases.map(\.2))
     }
 }

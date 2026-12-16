@@ -37,7 +37,6 @@ struct GuestRefusedActionsCompositionTests {
     /// and no failure. Afterwards the wire holds no request of any of those routes, and the text message in another
     /// room was sent.
     @Test func everyActionAGuestIsNotOfferedEndsTypedInTheAppWithoutARequest() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1, access: .guest) { scene, account in
             try await scene.recordFacts(versions: ["v1.19"], capabilities: GuestRefusedAttempts.capabilities, of: account.key)
             scene.transport.answer(.get, "/_matrix/client/versions", status: 200, body: #"{"versions":["v1.19"]}"#)
@@ -55,7 +54,6 @@ struct GuestRefusedActionsCompositionTests {
         open.scene.transport.answer(.get, pathPrefix: "/_matrix/client/v3/rooms/\(open.rooms[0].rawValue)/state/", status: 404, body: GuestRefusedAttempts.notFound)
         let start = open.scene.transport.urls.count
 
-        // Act
         var ends: [AccountAction: RefusedEnd] = [:]
         for action in refused {
             ends[action] = try await attempts.end(of: try attempts.attempt(of: action))
@@ -67,7 +65,6 @@ struct GuestRefusedActionsCompositionTests {
         let requests = Array(open.scene.transport.urls.dropFirst(start))
         await open.close()
 
-        // Assert
         #expect(Set(refused) == GuestRefusedAttempts.needsFullAccount, "\(Set(refused).symmetricDifference(GuestRefusedAttempts.needsFullAccount))")
         #expect(ends.filter { $0.key != .receiptsAndTyping && $0.value != .refusedForGuest } == [:])
         #expect(ends[.receiptsAndTyping] == .noRowLeft)

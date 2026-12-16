@@ -34,15 +34,12 @@ struct CryptoEffectsCrashMatrixTests {
     /// the batch's `since`, a kill after it at its `next_batch`.
     @Test(arguments: CryptoEffectsStretch.all)
     func cryptoEffectsMatrixHoldsAtEveryEffectsAndDeliveryBoundary(of stretch: CryptoEffectsStretch) async throws {
-        // Arrange
         let scenario = CryptoEffectsScenario()
 
-        // Act
         let report = try await CrashMatrix.run(scenario: scenario, killing: .positions(stretch.positions)) { step, observation in
             CryptoEffectsOracle.violations(of: observation, after: step)
         }
 
-        // Assert
         let killedOnce = report.cases.compactMap { step -> String? in
             guard case .killed(let boundary) = step else {
                 return nil

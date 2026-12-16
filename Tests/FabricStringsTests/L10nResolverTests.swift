@@ -15,7 +15,6 @@ struct L10nResolverTests {
     /// C104: a translation that cannot be formatted safely is dropped and its key renders from the base,
     /// while a sound translation in the same table is used.
     @Test func brokenTranslationFallsBackToBase() {
-        // Arrange
         let table = [
             "roomSummary": "Nouveaux messages : %2$d",
             "inviteBody": "%1$s vos a invité",
@@ -28,7 +27,6 @@ struct L10nResolverTests {
         let resolver = L10nResolver(translations: table)
         let name = UserText("Ada")
 
-        // Act
         let rendered = [
             L10n.roomSummary(room: name, count: 3, resolver: resolver),
             L10n.inviteBody(inviter: name, resolver: resolver),
@@ -38,7 +36,6 @@ struct L10nResolverTests {
             L10n.previewImage(resolver: resolver),
         ]
 
-        // Assert
         let ada = StringsFixtures.isolated("Ada")
         #expect(
             rendered == [
@@ -61,26 +58,20 @@ struct L10nResolverTests {
 
     /// A translation may move placeholders around, since they are positional.
     @Test func translationThatReordersPlaceholdersIsUsed() {
-        // Arrange
         let resolver = L10nResolver(translations: ["roomSummary": "%2$d neue in %1$@"])
 
-        // Act
         let text = L10n.roomSummary(room: UserText("Ops"), count: 4, resolver: resolver)
 
-        // Assert
         #expect(text == "4 neue in \(StringsFixtures.isolated("Ops"))")
         #expect(resolver.rejections == [])
     }
 
     /// A key a translation does not have renders from the base, silently.
     @Test func keyMissingFromATranslationRendersFromTheBase() {
-        // Arrange
         let resolver = L10nResolver(translations: ["previewImage": "Foto"])
 
-        // Act
         let text = L10n.previewVideo(resolver: resolver)
 
-        // Assert
         #expect(text == "Video")
         #expect(resolver.rejections == [])
     }
@@ -88,56 +79,44 @@ struct L10nResolverTests {
     /// I18N-05: a bundle that does not offer the user's language gives the base strings, and one that
     /// does gives its translations.
     @Test func missingLocaleFallsBackToBase() throws {
-        // Arrange
         let directory = try TestScratch.newFolder(named: "strings")
         let german = StringsFixtures.stringsFileText(["previewImage": "Foto"])
         let bundle = try StringsFixtures.bundle(in: directory, tables: ["de": german])
 
-        // Act
         let french = L10nResolver(bundle: bundle, preferredLanguages: ["fr"])
         let preferringGerman = L10nResolver(bundle: bundle, preferredLanguages: ["de"])
 
-        // Assert
         #expect(L10n.previewImage(resolver: french) == "Photo")
         #expect(L10n.previewImage(resolver: preferringGerman) == "Foto")
     }
 
     /// A strings file that cannot be parsed never reaches the user as a missing string.
     @Test func unreadableTableInABundleFallsBackToBase() throws {
-        // Arrange
         let directory = try TestScratch.newFolder(named: "strings")
         let bundle = try StringsFixtures.bundle(in: directory, tables: ["de": "\"previewImage\" = \"unterminated"])
 
-        // Act
         let resolver = L10nResolver(bundle: bundle, preferredLanguages: ["de"])
 
-        // Assert
         #expect(L10n.previewImage(resolver: resolver) == "Photo")
     }
 
     /// A strings file holding something other than a table of text fails with the matching error.
     @Test func tableThatIsNotAStringDictionaryIsRefused() throws {
-        // Arrange
         let directory = try TestScratch.newFolder(named: "strings")
         let url = directory.appending(path: "Localizable.strings")
         try "{ \"previewImage\" = (\"a\", \"b\"); }".write(to: url, atomically: true, encoding: .utf8)
 
-        // Act
         let read = { try L10nTable.contents(of: url) }
 
-        // Assert
         #expect(throws: L10nTableError.notATextTable, performing: read)
     }
 
     /// A missing file fails as unreadable rather than yielding an empty table.
     @Test func missingTableFileIsReportedAsUnreadable() throws {
-        // Arrange
         let url = try TestScratch.newFolder(named: "strings").appending(path: "absent.strings")
 
-        // Act
         let read = { try L10nTable.contents(of: url) }
 
-        // Assert
         #expect(throws: L10nTableError.unreadable, performing: read)
     }
 }

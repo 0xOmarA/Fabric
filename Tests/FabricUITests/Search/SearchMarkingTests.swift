@@ -16,17 +16,14 @@ struct SearchMarkingTests {
     /// marks the "S" of "Sales" and nothing inside "Design" or "Bass". Mistake caught: the old marking of every
     /// case-insensitive substring (a letter marked wherever it stands).
     @Test func rowsMarkWordBeginningsNeverFragments() throws {
-        // Arrange
         let font = NSFont.systemFont(ofSize: 13)
         let body = "Research on search: Searching a database"
         let name = "Sales Design Bass"
 
-        // Act
         let search = try Self.marked(SearchMarking.marked(body, marks: ["search"], attributes: [.font: font], bold: font))
         let letter = try Self.marked(SearchMarking.marked(body, marks: ["a"], attributes: [.font: font], bold: font))
         let room = try Self.marked(SearchMarking.marked(name, marks: ["s"], rule: .name, attributes: [.font: font], bold: font))
 
-        // Assert
         #expect(search == ["search", "Searching"])
         #expect(letter == ["a"])
         #expect(room == ["S"])
@@ -38,7 +35,6 @@ struct SearchMarkingTests {
     /// the server part unmarked; "plan" marks the name and adds no address. Mistakes caught: a row marking a name by the
     /// message rule (one letter marking nothing, the panel's fault on develop), the matching address left out.
     @Test func conversationRowsMarkTheNameOrTheAddressThatMatched() throws {
-        // Arrange
         let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
         let sales = SearchConversation(
             room: try RoomId("!sales:example.org"), name: "Sales", mark: .publicRoom, line: .members(3), membership: .joined, encrypted: false)
@@ -49,12 +45,10 @@ struct SearchMarkingTests {
             SearchMarking.conversationName(conversation, query: query, attributes: [.font: font], bold: font, addressColour: FabricColor.color(.metaText))
         }
 
-        // Act
         let letter = title(sales, "s")
         let address = title(q3, "road")
         let name = title(q3, "plan")
 
-        // Assert
         #expect(try Self.marked(letter) == ["S"])
         #expect(address.string == "Q3 Planning  #roadmap:example.org")
         #expect(try Self.marked(address) == ["road"])

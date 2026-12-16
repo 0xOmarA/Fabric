@@ -27,7 +27,6 @@ struct SignInIntegrationTests {
         try await LoginEnvironment.with(
             configuration: ServerConfiguration(listening: .reserved, oauth: .native), use: .nativeOAuthSignIn, proxyClock: .virtual
         ) { env in
-            // Arrange
             try await env.proxy.setServerTime(age: .asServed, date: .fromVirtualClock)
             let metadata = try await env.oauthMetadata()
             let first = try await env.flows.signInWithOAuth(metadata: metadata, on: env.homeserver)
@@ -36,7 +35,6 @@ struct SignInIntegrationTests {
             try await env.proxy.setProfiles([.skewedAge(age: .zero, timestamp: .zero, date: .seconds(7_200))])
             let mark = try await env.proxy.log().count
 
-            // Act
             let second = try await env.flows.signInWithOAuth(metadata: metadata, on: env.homeserver)
             let exchanges = try await env.proxy.finishedLog(since: mark) { $0.method == "POST" && $0.path.hasPrefix("/_tuwunel/oidc/token") }
             let registrationPath = try #require(metadata.registrationEndpoint.flatMap { URL(string: $0.text)?.path() })
@@ -44,7 +42,6 @@ struct SignInIntegrationTests {
             let firstOwner = try await env.rawWhoami(first.tokens.access)
             let secondOwner = try await env.rawWhoami(second.tokens.access)
 
-            // Assert
             #expect(exchanges.count == 1)
             #expect(exchanges.allSatisfy { $0.status == 200 })
             #expect(registrations.count == 1)
@@ -74,12 +71,10 @@ struct SignInIntegrationTests {
     /// watch is still waiting then), and ends `.failed(.cancelled)` when the user cancels while `/versions` never
     /// answers. Only the server and the base URL it declares are contacted.
     @Test func discoveryWithAndWithoutWellKnownAndSlowVersions() async throws {
-        // Arrange
         let name = try ServerName("fabric.test")
         let published = ServerConfiguration(listening: .reserved, oauth: .native)
         let unpublished = ServerConfiguration.standard
 
-        // Act
         let followed = try await LoginEnvironment.with(configuration: published) { env in
             (
                 outcome: await env.flows.discover(.serverName(name)), paths: try await env.proxy.log().map(\.path),
@@ -106,7 +101,6 @@ struct SignInIntegrationTests {
                 slow: slow, watchedAtLastMillisecond: watchedAtLastMillisecond, cancelled: cancelled, wellKnownStatuses: wellKnownStatuses)
         }
 
-        // Assert
         guard case .ready(let followedProfile) = followed.outcome, case .oauth = followedProfile.auth else {
             Issue.record("expected an OAuth profile, got \(followed.outcome)")
             return
@@ -141,17 +135,14 @@ extension SignInIntegrationTests {
     /// the refresh token it asked for (owner decision 11).
     @Test func registrationReasksAWrongTokenThenSignsIn() async throws {
         try await LoginEnvironment.with { env in
-            // Arrange
             let token = env.registrationToken()
             let responder = ScriptedUIAResponder(answers: [.registrationToken("not-the-token"), .registrationToken(token)])
 
-            // Act
             let session = try await env.flows.register(
                 username: "carol\(UUID().uuidString.prefix(8).lowercased())", password: try StrongPassword("Carol-secret-1"),
                 on: ValidationHosts(homeserver: env.homeserver, identityServer: nil, issuer: nil), responder: responder)
             let owner = try await env.rawWhoami(session.tokens.access)
 
-            // Assert
             let asked = responder.asked
             #expect(asked.count == 2)
             #expect(asked.allSatisfy { $0.step == .collectRegistrationToken })
@@ -168,18 +159,15 @@ extension SignInIntegrationTests {
     /// the instance's configured token is valid, an unknown one is not, and both answers come from the server.
     @Test func registrationTokenValidityAcceptsTheConfiguredTokenOnly() async throws {
         try await LoginEnvironment.with { env in
-            // Arrange
             let token = env.registrationToken()
             let mark = try await env.proxy.log().count
 
-            // Act
             let configured = try await env.flows.registrationTokenIsValid(token, on: env.homeserver)
             let unknown = try await env.flows.registrationTokenIsValid("not-the-token", on: env.homeserver)
             let checks = try await env.proxy.finishedLog(since: mark) {
                 $0.method == "GET" && $0.path == "/_matrix/client/v1/register/m.login.registration_token/validity"
             }
 
-            // Assert
             #expect(configured == true)
             #expect(unknown == false)
             #expect(checks.map(\.status) == [200, 200])
@@ -191,11 +179,9 @@ extension SignInIntegrationTests {
     /// time is refused as wrong credentials. Its lifetime is the one the server granted (`login_token_ttl`).
     @Test func generatedLoginTokenSignsInAnotherDeviceExactlyOnce() async throws {
         try await LoginEnvironment.with { env in
-            // Arrange
             let localpart = String(env.alice.userID.rawValue.dropFirst().prefix { $0 != ":" })
             let responder = ScriptedUIAResponder(answers: [.password(Passphrase(env.alice.password))])
 
-            // Act
             let generated = try await env.flows.generateLoginToken(
                 for: env.account, on: env.homeserver, user: .user(localpart), responder: responder)
             let session = try await env.flows.signIn(loginToken: generated.loginToken, on: env.homeserver)
@@ -208,7 +194,6 @@ extension SignInIntegrationTests {
                 replay = error
             }
 
-            // Assert
             #expect(responder.asked.map(\.step) == [.collectPassword(.user(localpart))])
             #expect(generated.expiresInMs > 0)
             #expect(generated.expiresInMs == TuwunelConfiguration.loginTokenLifetimeMs)
@@ -223,14 +208,11 @@ extension SignInIntegrationTests {
     /// no refresh token (`guest_access.md`).
     @Test func guestSignInBehavesAgainstTuwunel() async throws {
         try await LoginEnvironment.with(configuration: ServerConfiguration(guests: .allowed)) { env in
-            // Arrange
             let deviceName = "Fabric guest test"
 
-            // Act
             let session = try await env.flows.signInAsGuest(on: env.homeserver, deviceName: deviceName)
             let owner = try await env.rawWhoami(session.tokens.access)
 
-            // Assert
             #expect(session.userId.rawValue.hasSuffix(":\(env.server.serverName)"))
             #expect(session.userId != env.alice.userID)
             #expect(session.tokens.refresh == .notIssued)
@@ -242,13 +224,10 @@ extension SignInIntegrationTests {
     /// no session.
     @Test func guestSignInIsNotOfferedWithoutGuestRegistration() async throws {
         try await LoginEnvironment.with { env in
-            // Arrange
             let flows = env.flows
 
-            // Act
             let refused = await Self.failure { () async throws(SignInFailure) in _ = try await flows.signInAsGuest(on: env.homeserver) }
 
-            // Assert
             #expect(refused == .methodNotOffered)
         }
     }

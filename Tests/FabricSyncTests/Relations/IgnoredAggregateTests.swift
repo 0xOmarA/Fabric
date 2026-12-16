@@ -13,7 +13,6 @@ struct IgnoredAggregateTests {
     /// The timeline has the storage identity from its window read. Both routes must resolve the same
     /// edit, replies, room assignment and reactions, including ignored senders.
     @Test func alreadyLocatedRowsReadTheSameRelations() async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         let room = RoomID.make("located")
         try await fixture.store([
@@ -26,7 +25,6 @@ struct IgnoredAggregateTests {
         ], in: room)
         try await IgnoredUserRows.ignore(RelationsFixture.carol, writer: fixture.writer)
 
-        // Act
         let equal = try await fixture.read { snapshot throws(StoreFailure) in
             for key in ["root", "reply", "ignored", "applause", "edit"] {
                 let id = EventID.make(key)
@@ -40,7 +38,6 @@ struct IgnoredAggregateTests {
             return true
         }
 
-        // Assert
         #expect(equal)
     }
 
@@ -48,7 +45,6 @@ struct IgnoredAggregateTests {
     /// list orders by) moves back to bob's newest shown reply; unignoring her restores both, and the stored summaries
     /// never differ from a rebuild.
     @Test func ignoredSenderRepliesLeaveThreadSummaryUntilUnignored() async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         let room = RoomID.make("ignored-thread")
         try await fixture.store([.message("root", "topic", sender: RelationsFixture.alice)], in: room)
@@ -56,14 +52,12 @@ struct IgnoredAggregateTests {
         try await fixture.store([.threadReply("reply-carol", root: "root", "second", sender: RelationsFixture.carol)], in: room)
         try await fixture.place([EventID.make("reply-bob"), EventID.make("reply-carol")], in: room, from: 10)
 
-        // Act
         try await IgnoredUserRows.ignore(RelationsFixture.carol, writer: fixture.writer)
         let ignored = try await Self.summary(of: "root", in: fixture)
         try await IgnoredUserRows.unignore(RelationsFixture.carol, writer: fixture.writer)
         let restored = try await Self.summary(of: "root", in: fixture)
         let audit = try await fixture.audit([room])
 
-        // Assert
         #expect(ignored?.replies == .exact(1))
         #expect(ignored?.knownReplies == 1)
         #expect(ignored?.latest == EventID.make("reply-bob"))
@@ -95,7 +89,6 @@ struct IgnoredAggregateTests {
 
     /// A thread whose every reply an ignored user sent has no shown reply.
     @Test func threadWithOnlyIgnoredRepliesReadsNoReplies() async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         let room = RoomID.make("ignored-only")
         try await fixture.store(
@@ -104,18 +97,15 @@ struct IgnoredAggregateTests {
                 .threadReply("reply-carol", root: "root", "only carol", sender: RelationsFixture.carol),
             ], in: room)
 
-        // Act
         try await IgnoredUserRows.ignore(RelationsFixture.carol, writer: fixture.writer)
         let read = try await fixture.read { snapshot throws(StoreFailure) in try RelationsRead.threadSummary(of: EventID.make("root"), in: snapshot) }
 
-        // Assert
         #expect(read == .noReplies)
     }
 
     /// The server's bundled `m.thread.count` already leaves ignored users out, so it is compared with the shown count:
     /// two replies stored, one of them carol's, against the server's two read "at least 2" while she is ignored.
     @Test func serverCountIsComparedWithShownCount() async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         let room = RoomID.make("server-count")
         let bobReply = TestEvent.threadReply("reply-bob", root: "root", "from bob", sender: RelationsFixture.bob)
@@ -129,11 +119,9 @@ struct IgnoredAggregateTests {
             ], in: room)
         let shownAll = try await Self.summary(of: "root", in: fixture)
 
-        // Act
         try await IgnoredUserRows.ignore(RelationsFixture.carol, writer: fixture.writer)
         let shownWithout = try await Self.summary(of: "root", in: fixture)
 
-        // Assert
         #expect(shownAll?.replies == .exact(2))
         #expect(shownWithout?.replies == .approximate(atLeast: 2))
         #expect(shownWithout?.knownReplies == 1)
@@ -142,7 +130,6 @@ struct IgnoredAggregateTests {
     /// While carol and bob are ignored carol's vote leaves the tally, but bob's stays, since he started the poll (his end
     /// event must keep ending it); unignoring them counts carol's vote again.
     @Test func ignoredVotersLeaveTheTallyUntilUnignored() async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         let room = RoomID.make("ignored-poll")
         let poll = EventID.make("poll")
@@ -169,7 +156,6 @@ struct IgnoredAggregateTests {
             ], in: room)
         let fold = PollFold(ownUser: RelationsFixture.alice, plaintext: fixture.plaintexts)
 
-        // Act
         try await IgnoredUserRows.ignore(RelationsFixture.carol, writer: fixture.writer)
         try await IgnoredUserRows.ignore(RelationsFixture.bob, writer: fixture.writer)
         let ignored = try await fixture.read { snapshot throws(StoreFailure) in try fold.tally(of: poll, in: snapshot) }
@@ -177,7 +163,6 @@ struct IgnoredAggregateTests {
         try await IgnoredUserRows.unignore(RelationsFixture.bob, writer: fixture.writer)
         let restored = try await fixture.read { snapshot throws(StoreFailure) in try fold.tally(of: poll, in: snapshot) }
 
-        // Assert
         #expect(
             ignored
                 == .tally(

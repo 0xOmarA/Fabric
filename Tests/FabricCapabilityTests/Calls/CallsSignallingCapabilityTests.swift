@@ -38,7 +38,6 @@ struct CallsSignallingCapabilityTests {
     /// nio reaches her engine and she selects his party.
     @Test func callPlaceFromTheConversationMenuRingsAtNioAndTakesItsAnswer() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Bob and Alice", members: [alice])
@@ -47,7 +46,6 @@ struct CallsSignallingCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.open(room)
 
-            // Act
             try await app.choose(.startVoiceCall)
             let placed = try await app.settleCall(in: room, "Alice's invite sent") { phase in
                 if case .inviting(let invite) = phase, case .delivered = invite.delivery { true } else { false }
@@ -59,7 +57,6 @@ struct CallsSignallingCapabilityTests {
                 if case .connecting = phase { true } else { false }
             }
 
-            // Assert
             #expect(invites.map(\.sender) == [alice.userID])
             #expect(invites.map(\.content["call_id"]) == [placed.call.call.rawValue])
             #expect(invites.map(\.content["party_id"]) == [placed.party.rawValue])
@@ -81,7 +78,6 @@ struct CallsSignallingCapabilityTests {
     /// hold her `m.call.answer` to his call, version 1, with her party and the answer her engine made.
     @Test func callAnswerFromTheRingMirrorReachesNioAsTheAnswer() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Bob and Alice", members: [alice])
@@ -91,13 +87,11 @@ struct CallsSignallingCapabilityTests {
             try await app.open(room)
             _ = try await bob.sendCallInvite(CapabilityCallInvite(call: Self.bobCall, party: Self.bobParty, invitee: alice.userID, sdp: Self.bobOffer), to: room)
 
-            // Act
             try await app.pressInRing(.answer, of: room)
             let answered = try await app.settleCall(in: room, "Alice's answer sent") { phase in
                 if case .connecting = phase { true } else { false }
             }
 
-            // Assert
             let answers = try await scenario.server.contentHistory(of: room, as: bob.account).filter { $0.type == "m.call.answer" }
             let received = try await bob.roomEvents(in: room).filter { $0.type == "m.call.answer" }
             #expect(media.engine.answeredOffers == [Self.bobOffer])
@@ -116,7 +110,6 @@ struct CallsSignallingCapabilityTests {
     /// tuwunel and nio hold her `m.call.reject` of his call, version 1.
     @Test func callDeclineFromTheRingMirrorReachesNioAsAReject() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Bob and Alice", members: [alice])
@@ -126,12 +119,10 @@ struct CallsSignallingCapabilityTests {
             try await app.open(room)
             _ = try await bob.sendCallInvite(CapabilityCallInvite(call: Self.bobCall, party: Self.bobParty, invitee: alice.userID, sdp: Self.bobOffer), to: room)
 
-            // Act
             try await app.pressInRing(.decline, of: room)
             let calls = try app.calls
             try await app.settle("the declined call ended") { calls.live[room] == nil && calls.coordinator.ringRooms.isEmpty }
 
-            // Assert
             let rejects = try await scenario.server.contentHistory(of: room, as: bob.account).filter { $0.type == "m.call.reject" }
             let received = try await bob.roomEvents(in: room).filter { $0.type == "m.call.reject" }
             #expect(rejects.map(\.sender) == [alice.userID])
@@ -148,7 +139,6 @@ struct CallsSignallingCapabilityTests {
     /// engine ends its session, and tuwunel and nio hold her `m.call.hangup` of the call with her party.
     @Test func callEndFromTheCallWindowReachesNioAsAHangup() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Bob and Alice", members: [alice])
@@ -173,12 +163,10 @@ struct CallsSignallingCapabilityTests {
                 if case .connected = phase { true } else { false }
             }
 
-            // Act
             try await app.pressInCallWindow(.hangUp, of: room)
             let calls = try app.calls
             try await app.settle("Alice's call ended") { calls.live[room] == nil }
 
-            // Assert
             let hangups = try await scenario.server.contentHistory(of: room, as: bob.account).filter { $0.type == "m.call.hangup" }
             let received = try await bob.roomEvents(in: room).filter { $0.type == "m.call.hangup" }
             #expect(hangups.map(\.sender) == [alice.userID])
@@ -194,7 +182,6 @@ struct CallsSignallingCapabilityTests {
     /// invite under the event tuwunel gave it, and when Bob hangs up from nio the ring ends with no answer sent.
     @Test func callRingingFromNioShowsTheRingMirrorUntilNioHangsUp() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Bob and Alice", members: [alice])
@@ -203,7 +190,6 @@ struct CallsSignallingCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.open(room)
 
-            // Act
             let invite = try await bob.sendCallInvite(
                 CapabilityCallInvite(call: Self.bobCall, party: Self.bobParty, invitee: alice.userID, sdp: Self.bobOffer), to: room)
             let ringing = try await app.settleCall(in: room, "Bob's call ringing") { phase in
@@ -220,7 +206,6 @@ struct CallsSignallingCapabilityTests {
             _ = try await bob.sendCallHangup(call: Self.bobCall, party: Self.bobParty, to: room)
             try await app.settle("the ring ended by Bob's hangup") { calls.live[room] == nil && calls.coordinator.ringRooms.isEmpty }
 
-            // Assert
             #expect(ringing.call.call.rawValue == Self.bobCall)
             if case .incoming(let incoming) = ringing.phase {
                 #expect(incoming.caller.user == bob.user)

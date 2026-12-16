@@ -19,7 +19,6 @@ struct CredentialWakeIntegrationTests {
     /// timer is left on the clocks.
     @Test
     func lockedKeychainParksTheRequestAndTheUnlockSendsItOnceWithTheToken() async throws {
-        // Arrange
         let fixture = try await CredentialWakeFixture.make(token: "syt_wake", generation: 5)
         fixture.keychain.set(.locked)
         let lockedVerdict = await fixture.custody.check(fixture.account, deadline: .launch)
@@ -30,7 +29,6 @@ struct CredentialWakeIntegrationTests {
         let readsWhileLocked = fixture.counted.reads
         let requestsWhileLocked = fixture.transport.requests.count
 
-        // Act
         fixture.keychain.set(.unlocked)
         let unlockedVerdict = await fixture.custody.check(fixture.account, deadline: .launch)
         let outcome = await read.value
@@ -42,7 +40,6 @@ struct CredentialWakeIntegrationTests {
         await follower.value
         await fixture.release()
 
-        // Assert
         #expect(lockedVerdict == .waitingForKey(.interactionRequired))
         #expect(readsWhileLocked == 1)
         #expect(requestsWhileLocked == 0)

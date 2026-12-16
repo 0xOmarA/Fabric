@@ -17,17 +17,14 @@ struct RoomListVolumeTests {
     /// batch with one new message writes at most 16 pages, no more than the same batch on a 200-room store plus
     /// three B-tree levels, while 50 rooms write more than one room and at most 50 times as much.
     @Test func twoThousandRoomsServeTheFirstPageAndWriteInProportionToChange() async throws {
-        // Arrange
         let large = try await Self.seeded(rooms: 2_000)
         let small = try await Self.seeded(rooms: 200)
 
-        // Act
         let coldStart = try await Self.coldStart(large)
         let largeOne = try await Self.walPages(large, newMessagesIn: [1_000], at: 1_800_000_000_000)
         let smallOne = try await Self.walPages(small, newMessagesIn: [100], at: 1_800_000_000_000)
         let largeFifty = try await Self.walPages(large, newMessagesIn: (0..<50).map { $0 * 40 }, at: 1_800_000_001_000)
 
-        // Assert
         #expect(coldStart.rooms.count == 60)
         #expect(coldStart.rooms.first == RoomListSeeder.roomID(1_999))
         #expect(coldStart.rooms.last == RoomListSeeder.roomID(1_940))
@@ -43,7 +40,6 @@ struct RoomListVolumeTests {
     /// one step per B-tree level the larger tables gain, and on each store it returns the 60 most recent rooms and
     /// reports more. A first page that scanned or sorted the list would cost steps in proportion to the rooms.
     @Test func firstPageStepsAreEqualAtOneHundredOneThousandAndTenThousandRooms() async throws {
-        // Arrange
         let sizes = [100, 1_000, 10_000]
         var stores: [Int: SchemaFixture] = [:]
         for rooms in sizes {
@@ -51,14 +47,12 @@ struct RoomListVolumeTests {
         }
         var starts: [Int: ColdStart] = [:]
 
-        // Act
         let verdict = try await WorkScaling.expectIndependent(sizes: sizes, tolerance: 4) { rooms in
             let start = try await Self.coldStart(try #require(stores[rooms]))
             starts[rooms] = start
             return start.steps
         }
 
-        // Assert
         #expect(verdict.violations == [], "\(verdict.samples)")
         for rooms in sizes {
             #expect(starts[rooms]?.rooms.count == 60, "\(rooms) rooms")

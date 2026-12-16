@@ -18,7 +18,6 @@ struct PasswordSheetReplacedCompositionTests {
     /// (Browse opens in the window's pane and New Room keeps the prompt waiting for its typed text). The change
     /// ends cancelled with nothing sent but its first request; a second change shows the password sheet again.
     @Test func aReplacedPasswordSheetCancelsItsOperationAndTheNextPromptShows() async throws {
-        // Arrange
         let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"))
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -32,7 +31,6 @@ struct PasswordSheetReplacedCompositionTests {
         }
         await open.scene.settle { SettingsCompositionTests.showsStageSheet(open.window.form, of: stages) }
 
-        // Act
         open.window.manageImagePacks(returningTo: nil)
         await open.scene.settle { firstEnd.outcome != nil }
         let replaced: Bool = if case .managePacks? = open.window.form?.kind { true } else { false }
@@ -51,7 +49,6 @@ struct PasswordSheetReplacedCompositionTests {
         second.cancel()
         await open.close()
 
-        // Assert
         #expect(replaced)
         #expect(ended == .cancelled)
         #expect(sentByFirst == 1)

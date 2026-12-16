@@ -20,7 +20,6 @@ struct AccountSettingsCapabilityTests {
     /// as to nio's client. She then sets "On the train" in another client: the Status field shows that one.
     @Test func accountSettingsStatusReachesNioAndTuwunelAndFollowsAStatusSetElsewhere() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -30,7 +29,6 @@ struct AccountSettingsCapabilityTests {
             let form = try await app.openAccountInformation()
             try await app.settle("the online status read") { form.facts.showOnline != nil }
 
-            // Act
             await app.perform(.setStatus("Back at three"), on: form)
             try await app.settle("the status in Account Information") { form.facts.status == "Back at three" }
             let atTuwunel = try await scenario.server.presence(of: alice.userID, as: bob.account)
@@ -39,7 +37,6 @@ struct AccountSettingsCapabilityTests {
             try await app.settle("the status set elsewhere in Account Information") { form.facts.status == "On the train" }
             let followed = form.facts.status
 
-            // Assert
             #expect(atTuwunel.statusMessage == "Back at three")
             #expect(atNio.statusMessage == "Back at three")
             #expect(atTuwunel.presence == "online")
@@ -52,7 +49,6 @@ struct AccountSettingsCapabilityTests {
     /// the form keeps the box unchecked; checking it again brings her back online.
     @Test func showWhenOnlineHidesAndShowsThePresenceAtNioAndTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -68,7 +64,6 @@ struct AccountSettingsCapabilityTests {
                 return (try? await server.presence(of: alice.userID, as: bob.account))?.presence == "online"
             })
 
-            // Act
             await app.perform(.showOnline(false), on: form)
             try await app.settle("Alice offline at tuwunel", untilAsync: {
                 (try? await server.presence(of: alice.userID, as: bob.account))?.presence == "offline"
@@ -80,7 +75,6 @@ struct AccountSettingsCapabilityTests {
                 (try? await server.presence(of: alice.userID, as: bob.account))?.presence == "online"
             })
 
-            // Assert
             #expect(hiddenAtNio.presence == "offline")
             #expect(hiddenInForm == false)
             #expect(form.facts.showOnline == true)
@@ -92,7 +86,6 @@ struct AccountSettingsCapabilityTests {
     /// test column); unchecking it removes the field.
     @Test(arguments: HomeserverKind.allCases) func shareMyTimeZoneSetsAndRemovesTz(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
@@ -100,7 +93,6 @@ struct AccountSettingsCapabilityTests {
             try await app.settle("Share my time zone offered") { form.facts.shareTimeZone == false }
             let server = scenario.server
 
-            // Act
             await app.perform(.shareTimeZone(true), on: form)
             try await app.settle("m.tz at tuwunel", untilAsync: { (try? await server.profileField("m.tz", of: alice.userID, as: alice)) != nil })
             let shared = try await server.profileField("m.tz", of: alice.userID, as: alice)
@@ -110,7 +102,6 @@ struct AccountSettingsCapabilityTests {
                 (try? await server.profileField("m.tz", of: alice.userID, as: alice)) == .some(nil)
             })
 
-            // Assert
             #expect(shared == TimeZone.gmt.identifier)
             #expect(checked == true)
             #expect(form.facts.shareTimeZone == false)
@@ -122,7 +113,6 @@ struct AccountSettingsCapabilityTests {
     /// tuwunel then signs her in with the new password and no longer with the old.
     @Test(arguments: HomeserverKind.allCases) func changePasswordChangesWhatTuwunelSignsInWith(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
@@ -130,7 +120,6 @@ struct AccountSettingsCapabilityTests {
             try await app.settle("Change Password… offered") { form.facts.password == .change }
             let newPassword = "A fresh Passphrase, 2026"
 
-            // Act
             await app.perform(.changePassword, on: form)
             await app.perform(.submitPassword(current: alice.password, new: newPassword, signOutOthers: false), on: form)
             do {
@@ -144,7 +133,6 @@ struct AccountSettingsCapabilityTests {
             let newAccepted = try await scenario.server.acceptsPassword(newPassword, of: alice.userID)
             let oldAccepted = try await scenario.server.acceptsPassword(alice.password, of: alice.userID)
 
-            // Assert
             #expect(answered == .changed)
             #expect(newAccepted)
             #expect(!oldAccepted)
@@ -155,19 +143,16 @@ struct AccountSettingsCapabilityTests {
     /// which the card shows as its empty state, with the add pull-down still drawn under it.
     @Test func emailAndPhoneListShowsWhatTuwunelHolds() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
 
-            // Act
             let form = try await app.openAccountInformation()
             try await app.settle("the email and phone list read") {
                 if case .listed = form.facts.contacts { true } else { false }
             }
             let atTuwunel = try await scenario.server.contacts(of: alice)
 
-            // Assert
             guard case .listed(let listed, _) = form.facts.contacts else {
                 Issue.record("the card is \(String(describing: form.facts.contacts))")
                 return

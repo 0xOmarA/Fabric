@@ -14,15 +14,12 @@ struct LaunchRingsTests {
     /// commit, presented then, and followed until the ledger ends it. Before, the failed read dropped it: the system's
     /// notification rang, and the app showed no ring mirror and no Join for the whole call.
     @Test func aRingWhoseInviteCouldNotBeReadIsPresentedAtTheNextCommit() async throws {
-        // Arrange
         let ring = try Self.ring()
         let side = ScriptedLaunchRingSide(rings: [[ring], [ring], []], presentations: [.unreadable, .presented])
         let rings = LaunchRings(side: side, feed: side.feed, start: .after(try EventNid(10)), started: .unstamped)
 
-        // Act
         await rings.run()
 
-        // Assert
         #expect(side.presented == [ring.call, ring.call])
         #expect(side.stops == [LaunchRingStop(call: ring.call, atRead: 3)])
     }
@@ -32,16 +29,13 @@ struct LaunchRingsTests {
     /// ledger with no ring open: the app dropped the launch's rings, or ended a ring mirror whose call still rang.
     @Test(arguments: LedgerFailure.allCases)
     func aLedgerThatCouldNotBeReadEndsAndDropsNoRing(_ failure: LedgerFailure) async throws {
-        // Arrange
         let ring = try Self.ring()
         let reads: [[OpenRing]?] = failure == .atTheFirstRead ? [nil, [ring], [ring], []] : [[ring], nil, [ring], []]
         let side = ScriptedLaunchRingSide(rings: reads, presentations: [.presented])
         let rings = LaunchRings(side: side, feed: side.feed, start: .after(try EventNid(10)), started: .unstamped)
 
-        // Act
         await rings.run()
 
-        // Assert
         #expect(side.presented == [ring.call])
         #expect(side.stops == [LaunchRingStop(call: ring.call, atRead: 4)])
     }

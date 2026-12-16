@@ -20,7 +20,6 @@ struct StoreDamageSystemTests {
     /// again (one notification that alerted once), and the notice never alerts a second time.
     @Test func corruptAccountStoreBecomesHealthAndLosesNothing() async throws {
         try await HostRig.with(named: "s42-corrupt") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
             let room = try await catchUp.pairRooms(1)[0]
             try await catchUp.bob.send(text: "before-corrupt-s42", in: room)
@@ -31,7 +30,6 @@ struct StoreDamageSystemTests {
             try StoreFiles.flip(names, in: store)
             let damaged = try RootFiles.digests(of: names, in: store)
 
-            // Act
             let corrupt = try await rig.launch(.agent)
             try await catchUp.settlePresented()
             let health = RigHealth.states(of: catchUp.account.key, from: corrupt)
@@ -54,7 +52,6 @@ struct StoreDamageSystemTests {
             let noticeAdds = try rig.center.adds().withIdentifier(notice.add.request.identifier)
             let earlier = try rig.center.eventAdds(containing: "before-corrupt-s42")
 
-            // Assert
             #expect(RigHealth.anyContains(health, "corrupt"))
             #expect(notices.count == 1)
             #expect(notice.problem.hasPrefix("storageUnavailable"))

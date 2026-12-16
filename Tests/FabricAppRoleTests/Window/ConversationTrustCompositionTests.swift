@@ -54,7 +54,6 @@ struct ConversationTrustCompositionTests {
     /// Devices… on the row opens her profile and accepts nothing, and once Send Anyway accepted her new identity the row
     /// goes and the message is released.
     @Test func theComposerSaysAVerifiedPersonsIdentityChangedUntilTheChangeIsAccepted() async throws {
-        // Arrange
         let (open, send, row) = try await HeldMessageCompositionTests.heldMessage()
         var changed = ConversationTrust.quiet
         await open.scene.settle {
@@ -63,7 +62,6 @@ struct ConversationTrustCompositionTests {
         }
         let words = Self.surface(open).trustRow.sentence.stringValue
 
-        // Act
         _ = Self.surface(open).trustReview.sendAction(Self.surface(open).trustReview.action, to: Self.surface(open).trustReview.target)
         await open.scene.settle { open.window.inspector.content == .profile(AppScene.alice) }
         let whileReviewed = try await HeldMessageCompositionTests.item(send.transaction, in: open)
@@ -73,7 +71,6 @@ struct ConversationTrustCompositionTests {
         let after = await Self.statement(of: open)
         await open.close()
 
-        // Assert
         #expect(changed.changed.map(\.user) == [AppScene.alice])
         #expect(changed.changed.map(\.verified) == [true])
         #expect(words == changed.changed.first.map { L10n.composerTrustIdentityChangedOne(person: $0.name) })
@@ -87,7 +84,6 @@ struct ConversationTrustCompositionTests {
     /// (EI 1.18) silences that, since the phone now gets what is sent; going back to the account's choice names her again.
     /// Each choice arrives in its own commit.
     @Test func aConversationSharingWithEveryDeviceNamesNoUnsignedDevice() async throws {
-        // Arrange
         let encryption = SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#)
         let identity = try SceneCrossSigning.create(for: AppScene.alice)
         let secrets = try (0..<2).map { _ in try OlmAccountSecrets.generate() }
@@ -114,7 +110,6 @@ struct ConversationTrustCompositionTests {
         await open.scene.settle { (open.window.timeline.model?.trust?.state ?? .quiet).unsigned.map(\.devices) == [1] }
         let named = await Self.statement(of: open)
 
-        // Act
         try await write(.roomOverride(SendQueueCompositionTests.room, .allDevices))
         await open.scene.settle { Self.shows(.quiet, in: open) && open.window.timeline.model?.trust?.state == .quiet }
         let everyDevice = await Self.statement(of: open)
@@ -123,7 +118,6 @@ struct ConversationTrustCompositionTests {
         let followsAccount = await Self.statement(of: open)
         await open.close()
 
-        // Assert
         #expect(named.unsigned.map(\.user) == [AppScene.alice])
         #expect(everyDevice == .quiet)
         #expect(followsAccount.unsigned.map(\.devices) == [1])
@@ -133,7 +127,6 @@ struct ConversationTrustCompositionTests {
     /// has not verified, with Show Devices… beside it; a tablet she never signed makes it two; once she signs both, the
     /// row goes. Each device and each signature arrives in its own commit, in that order.
     @Test func devicesAliceNeverSignedAreNamedUntilSheSignsThem() async throws {
-        // Arrange
         let encryption = SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#)
         let identity = try SceneCrossSigning.create(for: AppScene.alice)
         let secrets = try (0..<3).map { _ in try OlmAccountSecrets.generate() }
@@ -157,7 +150,6 @@ struct ConversationTrustCompositionTests {
             }
         }
 
-        // Act
         let signedOnly = await Self.statement(of: open)
         let quietAtFirst = Self.shows(.quiet, in: open)
         try await install([phone])
@@ -180,7 +172,6 @@ struct ConversationTrustCompositionTests {
         let signed = await Self.statement(of: open)
         await open.close()
 
-        // Assert
         #expect(signedOnly == .quiet)
         #expect(quietAtFirst)
         #expect(one.unsigned.map(\.user) == [AppScene.alice])
@@ -196,7 +187,6 @@ struct ConversationTrustCompositionTests {
     /// says people whose clients hide messages from unverified devices won't see what is sent here, with Verify This Mac…;
     /// once the identity signs this Mac, the row goes. Each state arrives in its own commit.
     @Test func anUnverifiedMacIsSaidAboveTheBoxUntilTheIdentitySignsIt() async throws {
-        // Arrange
         let encryption = SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#)
         let identity = try SceneCrossSigning.create(for: AppScene.me)
         let secrets = try OlmAccountSecrets.generate()
@@ -213,7 +203,6 @@ struct ConversationTrustCompositionTests {
             }
         }
 
-        // Act
         try await install([unsignedMac])
         var unverified = ConversationTrust.quiet
         await open.scene.settle {
@@ -227,7 +216,6 @@ struct ConversationTrustCompositionTests {
         let signed = await Self.statement(of: open)
         await open.close()
 
-        // Assert
         #expect(quietAtFirst == .quiet)
         #expect(unverified.thisMacUnverified)
         #expect(words == Self.plain(L10n.composerTrustThisMacUnverified()))
@@ -239,7 +227,6 @@ struct ConversationTrustCompositionTests {
     /// sent, with no button; the account's choice of every device leaves the sentence, since the phone gets no key under
     /// any choice; once an answer lists nothing wrongly, the row goes. Each state arrives in its own commit.
     @Test func aDeviceListedWronglyIsSaidEvenUnderEveryDeviceUntilAnAnswerListsItRightly() async throws {
-        // Arrange
         let encryption = SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#)
         let identity = try SceneCrossSigning.create(for: AppScene.alice)
         let laptop = try identity.deviceKeys(try DeviceId("LAPTOP"), secrets: try OlmAccountSecrets.generate(), crossSigned: true)
@@ -260,7 +247,6 @@ struct ConversationTrustCompositionTests {
         }
         let quietAtFirst = await Self.statement(of: open)
 
-        // Act
         try await listed([WrongListing(device: "PHONE", refusal: .deviceMismatch)])
         var wrong = ConversationTrust.quiet
         await open.scene.settle {
@@ -280,7 +266,6 @@ struct ConversationTrustCompositionTests {
         let answered = await Self.statement(of: open)
         await open.close()
 
-        // Assert
         #expect(quietAtFirst == .quiet)
         #expect(wrong.wronglyListed.map(\.user) == [alice])
         #expect(wrong.unsigned.isEmpty)
@@ -295,7 +280,6 @@ struct ConversationTrustCompositionTests {
     /// person opens another conversation and comes back (this Mac remembers the phone with the closed line); a tablet she
     /// never signed brings it back, naming her two devices.
     @Test func aClosedLineStaysClosedUntilAnotherUnverifiedDeviceAppears() async throws {
-        // Arrange
         let encryption = SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#)
         let identity = try SceneCrossSigning.create(for: AppScene.alice)
         let secrets = try (0..<3).map { _ in try OlmAccountSecrets.generate() }
@@ -314,7 +298,6 @@ struct ConversationTrustCompositionTests {
         await open.scene.settle { Self.surface(open).trustCopy?.closable == true && !Self.surface(open).trustRow.isHidden }
         let shownWords = Self.surface(open).trustRow.sentence.stringValue
 
-        // Act
         let close = Self.surface(open).trustClose
         _ = close.sendAction(close.action, to: close.target)
         let hiddenAtOnce = !Self.surface(open).fillRows.contains { if case .trust = $0 { true } else { false } }
@@ -329,7 +312,6 @@ struct ConversationTrustCompositionTests {
         let returnedWords = Self.surface(open).trustRow.sentence.stringValue
         await open.close()
 
-        // Assert
         let plain: (String) -> String = { $0.filter { $0 != "\u{2068}" && $0 != "\u{2069}" } }
         #expect(plain(shownWords).hasSuffix(" has a device they haven't verified"), "\(shownWords)")
         #expect(hiddenAtOnce)
@@ -340,7 +322,6 @@ struct ConversationTrustCompositionTests {
     /// In a small conversation, Show Devices… on the line opens the Members tab listing only Alice, her row naming the
     /// phone she never signed, under the line that says only she can verify it.
     @Test func showDevicesOnTheLineListsThePeopleWithTheirDevices() async throws {
-        // Arrange
         let encryption = SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#)
         let identity = try SceneCrossSigning.create(for: AppScene.alice)
         let secrets = try (0..<2).map { _ in try OlmAccountSecrets.generate() }
@@ -357,7 +338,6 @@ struct ConversationTrustCompositionTests {
         await open.scene.settle { Self.surface(open).trustCopy?.closable == true && !Self.surface(open).trustReview.isHidden }
         let link = Self.surface(open).trustReview
 
-        // Act
         _ = link.sendAction(link.action, to: link.target)
         await open.scene.settle {
             open.window.details.feed?.shown?.groups.flatMap(\.members).contains { $0.id == AppScene.alice } == true
@@ -365,7 +345,6 @@ struct ConversationTrustCompositionTests {
         let listed = open.window.details.feed?.shown
         await open.close()
 
-        // Assert
         #expect(link.title == "Show Devices…")
         #expect(listed?.filtered == true)
         #expect(listed?.rows.first == .filterLine)
@@ -377,7 +356,6 @@ struct ConversationTrustCompositionTests {
     /// always has such a device there, so the line would stand in nearly every conversation), and its Members tab names
     /// her and the phone: the silence above the box holds only while the tab says it, and this fails if it stops.
     @Test func aConversationOfMoreThanTenPeopleSaysNothingAboveTheBoxAndItsMembersTabNamesThePeople() async throws {
-        // Arrange
         let encryption = SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#)
         let members = try (1...10).map { index in
             let user = try UserId("@member\(index):fabric.test")
@@ -396,7 +374,6 @@ struct ConversationTrustCompositionTests {
         await open.waitUntilOwned()
         try await open.showRoomWithRows(SendQueueCompositionTests.room)
 
-        // Act
         let statement = await Self.statement(of: open)
         await open.scene.settle { open.window.timeline.model?.trust?.state.unverifiedPeople.isEmpty == false }
         let shown = Self.shows(.quiet, in: open)
@@ -407,7 +384,6 @@ struct ConversationTrustCompositionTests {
         let listed = open.window.details.feed?.shown
         await open.close()
 
-        // Assert
         #expect(statement.unsigned.isEmpty)
         #expect(statement.unverifiedPeople.map(\.user) == [AppScene.alice])
         #expect(shown)
@@ -420,7 +396,6 @@ struct ConversationTrustCompositionTests {
     /// Alice's server fails the device query: the composer says Fabric could not get her devices and that it keeps
     /// asking, with no button; once a query answers for her, the row goes. Each state arrives in its own commit.
     @Test func aPersonWhoseDevicesCouldNotBeReadIsSaidUntilHerServerAnswers() async throws {
-        // Arrange
         let encryption = SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#)
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [encryption]])
         await open.waitUntilOwned()
@@ -441,7 +416,6 @@ struct ConversationTrustCompositionTests {
             }
         }
 
-        // Act
         try await answer(true)
         var failing = ConversationTrust.quiet
         await open.scene.settle {
@@ -455,7 +429,6 @@ struct ConversationTrustCompositionTests {
         let answered = await Self.statement(of: open)
         await open.close()
 
-        // Assert
         #expect(failing.unreadDevices.map(\.user) == [alice])
         #expect(words == failing.unreadDevices.first.map { L10n.composerTrustUnreadDevicesOne(person: $0.name) })
         #expect(!offersReview)

@@ -17,7 +17,6 @@ struct BackupTrustStaleTests {
     /// Version 1's trust refresh and both jobs' wrong-version answers about version 1 commit after version 2 was read:
     /// each is discarded as stale and version 2's trust stands; a refresh worked out for version 2 then lands.
     @Test func aTrustWorkedOutForAnOlderVersionNeverLandsOverANewerOne() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make(backup: true)
         let backup = try await UnitBackup.make(on: unit)
         var kinds = unit.unit.kinds
@@ -32,7 +31,6 @@ struct BackupTrustStaleTests {
             rawAuthData: JSONValue.object(
                 JSONObject(members: [JSONObject.Member(key: "public_key", value: .string(try BackupPrivateKey.generate().publicKey.base64))])).encoded())
 
-        // Act
         try await unit.write { txn throws(StoreFailure) in
             _ = try BackupStateStore.recordRead(.known(second), trust: .keyMatchesTrustedKey, in: &txn)
         }
@@ -51,7 +49,6 @@ struct BackupTrustStaleTests {
         }
         let refreshed = try await unit.read { snapshot throws(StoreFailure) in try BackupStateStore.current(in: snapshot).trust }
 
-        // Assert
         #expect(stale == [.discardedStale, .discardedStale, .discardedStale])
         #expect(standing == .keyMatchesTrustedKey)
         #expect(reads == 0)

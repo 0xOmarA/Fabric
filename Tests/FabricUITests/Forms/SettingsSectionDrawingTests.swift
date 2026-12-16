@@ -10,7 +10,6 @@ struct SettingsSectionDrawingTests {
     /// A divider clipped to the control column or stretched to the wider pane fails the ink bounds.
     @Test(arguments: DesignAppearance.allCases)
     func sectionRuleFillsTheSettingsMeasure(appearance: DesignAppearance) throws {
-        // Arrange
         let width: CGFloat = 560
         let divider = PrefsSectionDivider().frame(width: width, alignment: .leading)
             .environment(\.fabricContrast, ContrastSetting(appearance))
@@ -21,7 +20,6 @@ struct SettingsSectionDrawingTests {
         host.frame = probe.sheet.bounds
         probe.sheet.addSubview(host)
 
-        // Act
         let grid = try PixelGrid(GalleryRenderer.bitmap(of: probe.laidOut()))
         let scale = CGFloat(grid.width) / width
         let background = grid[x: grid.width - 1, y: 0]
@@ -29,7 +27,6 @@ struct SettingsSectionDrawingTests {
         let firstRow = try #require(inkRows.first)
         let inkColumns = (0..<grid.width).filter { grid[x: $0, y: firstRow].deltaE(to: background) > 2 }
 
-        // Assert
         #expect(inkColumns.first == 0)
         #expect(abs(CGFloat(inkColumns.count) / scale - 496) <= 0.5)
         #expect(abs(CGFloat(firstRow) / scale - 24) <= 0.5)

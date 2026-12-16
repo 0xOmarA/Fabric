@@ -15,7 +15,6 @@ struct MarkedUnreadRowTests {
     /// Of a marked room and a read one, only the marked room's label carries "marked unread", and its badge text is
     /// the unread dot.
     @Test func markedUnreadRowSpeaksItsState() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let marked = try RoomId("!flagged:example.org")
         let read = try RoomId("!read:example.org")
@@ -25,7 +24,6 @@ struct MarkedUnreadRowTests {
         await window.run { Set(window.modelRooms) == [marked, read] && window.scheduler.state == .paused }
         let locale = Locale(identifier: "en_US_POSIX")
 
-        // Act
         let items = window.model.content.items
         let markedItem = try #require(items.first { $0.id == marked })
         let readItem = try #require(items.first { $0.id == read })
@@ -35,7 +33,6 @@ struct MarkedUnreadRowTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(markedItem.badge == .markedUnread)
         #expect(markedLabel.contains(L10n.a11yMarkedUnread()))
         #expect(readLabel.contains(L10n.a11yMarkedUnread()) == false)

@@ -17,16 +17,13 @@ import Testing
 struct AnswerDeliveryTests {
     /// The forward reads answering, and answered once the send records it.
     @Test func aForwardCountsAsAnsweredOnlyOnceItLeft() async throws {
-        // Arrange
         let setUp = try await Self.answering()
 
-        // Act
         let before = try await Self.states(setUp.unit)
         let batch = setUp.batch
         try await setUp.unit.write { txn throws(StoreFailure) in try IncomingRequestStore.delivered(batch: batch, in: &txn) }
         let after = try await Self.states(setUp.unit)
 
-        // Assert
         #expect(before == RequestStates(answering: 1, answered: 0, undelivered: 0, open: 0, cancelled: 0))
         #expect(after == RequestStates(answering: 0, answered: 1, undelivered: 0, open: 0, cancelled: 0))
     }
@@ -34,13 +31,11 @@ struct AnswerDeliveryTests {
     /// The intent carrying the forward ends without it leaving (cancelled here, as a failed claim or send ends it): the
     /// answer job marks the request undelivered, and the same request delivered again opens again and is answered again.
     @Test func anAnswerThatNeverLeftIsUndeliveredAndTheRequestOpensAgain() async throws {
-        // Arrange
         let setUp = try await Self.answering()
         let batch = setUp.batch
         let kinds = setUp.unit.unit.kinds
         try await setUp.unit.write { txn throws(StoreFailure) in _ = try IntentControl(kinds: kinds).cancel(batch, in: &txn) }
 
-        // Act
         let job = AnswerRequestsJob(device: setUp.unit.unit.own, creator: setUp.unit.creator)
         let planned = try await setUp.unit.read { snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }
         guard case .chunk(let plan) = planned else {
@@ -52,27 +47,23 @@ struct AnswerDeliveryTests {
         _ = try await DecryptionServiceTests.applyToDevice([setUp.request], in: setUp.unit)
         let reopened = try await Self.states(setUp.unit)
 
-        // Assert
         #expect(swept == RequestStates(answering: 0, answered: 0, undelivered: 1, open: 0, cancelled: 0))
         #expect(reopened == RequestStates(answering: 0, answered: 0, undelivered: 0, open: 1, cancelled: 0))
     }
 
     /// The requester cancels while the forward is answering: the request is cancelled and the send carries nothing.
     @Test func aCancellationWhileAnsweringKeepsTheAnswerFromLeaving() async throws {
-        // Arrange
         let setUp = try await Self.answering()
         let cancellation: JSONValue = [
             "sender": setUp.unit.unit.own.user.jsonValue(), "type": "m.room_key_request",
             "content": ["action": "request_cancellation", "requesting_device_id": "TRUSTED", "request_id": "r1"],
         ]
 
-        // Act
         _ = try await DecryptionServiceTests.applyToDevice([cancellation], in: setUp.unit)
         let states = try await Self.states(setUp.unit)
         let batch = setUp.batch
         let cancelled = try await setUp.unit.read { snapshot throws(StoreFailure) in try IncomingRequestStore.isCancelledAnswer(batch: batch, in: snapshot) }
 
-        // Assert
         #expect(states == RequestStates(answering: 0, answered: 0, undelivered: 0, open: 0, cancelled: 1))
         #expect(cancelled)
     }

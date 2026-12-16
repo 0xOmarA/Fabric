@@ -16,7 +16,6 @@ struct ServerSearchIslandsTests {
     /// in server order, stored with `Arrival.serverSearch`; the stored result and main are unchanged; the other room's
     /// result is neither stored nor reported.
     @Test func overlappingContextsFoldIntoOneIslandAndOtherRoomIsLeftOut() async throws {
-        // Arrange
         let fixture = try await PaginationFixture.make(try ServerRoom(tag: "ss", head: 41))
         try await fixture.createRoom()
         try await fixture.applySync(try fixture.room.sync(since: nil, limit: 10, epoch: 1))
@@ -34,13 +33,11 @@ struct ServerSearchIslandsTests {
         let islands = ServerSearchIslands(
             writer: fixture.writer, settlement: FetchedEventSettlement(account: PaginationFixture.me, payloads: NoStoredPayloads()), time: fixture.time)
 
-        // Act
         let stored = try await islands.store(results, receivedAt: fixture.time.continuousNow, rooms: [fixture.room.room], trace: .random())
         let shape = try await fixture.shape().shape
         let arrival = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(ArrivalQuery.ofEvent, "$sse12") }
         let foreignStored = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(ArrivalQuery.ofEvent, "$foreign") }
 
-        // Assert
         #expect(stored.map(\.event) == [try fixture.room.eventID(12), try fixture.room.eventID(14), try fixture.room.eventID(38)])
         #expect(stored.map(\.originServerTimestamp) == [1_700_000_000_012, 1_700_000_000_014, 1_700_000_000_038])
         #expect(shape.islands.count == 1)
@@ -54,7 +51,6 @@ struct ServerSearchIslandsTests {
     /// (`profile_info`), so he is named at once; it gave none for Quinn (tuwunel never does), so the page says she is
     /// unnamed, and her member event as the server holds it now, once recorded, names her.
     @Test func aResultsSenderIsNamedByTheProfileGivenOrByTheirMemberEventNow() async throws {
-        // Arrange
         let fixture = try await PaginationFixture.make(try ServerRoom(tag: "sp", head: 41))
         try await fixture.createRoom()
         try await fixture.applySync(try fixture.room.sync(since: nil, limit: 10, epoch: 1))
@@ -68,7 +64,6 @@ struct ServerSearchIslandsTests {
         let islands = ServerSearchIslands(
             writer: fixture.writer, settlement: FetchedEventSettlement(account: PaginationFixture.me, payloads: NoStoredPayloads()), time: fixture.time)
 
-        // Act
         let page = try await islands.storeNaming(results, receivedAt: fixture.time.continuousNow, rooms: [room], trace: .random())
         let before = try await Self.names([hal, quinn], in: room, fixture: fixture)
         try await islands.recordCurrent(
@@ -76,7 +71,6 @@ struct ServerSearchIslandsTests {
             receivedAt: fixture.time.continuousNow, trace: .random())
         let after = try await Self.names([hal, quinn], in: room, fixture: fixture)
 
-        // Assert
         #expect(page.results.map(\.sender) == [hal, quinn])
         #expect(page.unnamed == [ServerSearchSender(room: room, user: quinn)])
         #expect(before == ["Hal Jordan", nil])

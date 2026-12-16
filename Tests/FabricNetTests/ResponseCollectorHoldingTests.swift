@@ -29,13 +29,10 @@ struct ResponseCollectorHoldingTests {
     /// nothing held. A collector that grew one buffer would hold one block; one that never spilled would peak at the
     /// body's size.
     @Test func unlengthedBodyIsHeldAsItsChunksUntilItSpillsWhateverItsSize() throws {
-        // Arrange
         let bodies = [64, 512]
 
-        // Act
         let runs = try bodies.map { count in try Self.deliverUnlengthed(chunks: count) }
 
-        // Assert
         let sixteenChunks = Array(repeating: Self.chunk, count: 16)
         let peak = HeldReading(current: 0, peak: Self.threshold + Self.chunk, imbalances: 0)
         #expect(runs.map(\.buffersAtThreshold) == [sixteenChunks, sixteenChunks])
@@ -49,13 +46,10 @@ struct ResponseCollectorHoldingTests {
     /// between deliveries, each delivery is held only while it is written, so both peak at one chunk, the file holds
     /// every byte and no file stays open.
     @Test func downloadBodyGoesToItsFileAsItArrivesWhateverItsSize() throws {
-        // Arrange
         let bodies = [8, 64]
 
-        // Act
         let runs = try bodies.map { count in try Self.download(chunks: count) }
 
-        // Assert
         let peak = HeldReading(current: 0, peak: Self.chunk, imbalances: 0)
         #expect(runs.map(\.buffersBetweenDeliveries) == [0, 0])
         #expect(runs.map(\.reading) == [peak, peak])
@@ -66,7 +60,6 @@ struct ResponseCollectorHoldingTests {
     /// An upload of a 300 MB staged file goes to the wire as that file on the transfer session, never as bytes read into
     /// the request, and completes with the content URI it was created at.
     @Test func uploadStreamsItsStagedFileOnTheTransferSession() async throws {
-        // Arrange
         let fixture = try CoordinatorFixture()
         let file = StagedFile(url: URL(filePath: "/staged/fabric-transfer-body.bin"), byteCount: 300_000_000)
         let endpoint = UploadContentToMXC(serverName: try ServerName("fabric.test"), mediaId: "large", file: file)
@@ -76,12 +69,10 @@ struct ResponseCollectorHoldingTests {
                 progress: TransferID(owner: "intent-large", part: .original))
         }
 
-        // Act
         let exchange = await fixture.transport.next()
         exchange.respond(status: 200, body: "{}")
         let receipt = await upload.value
 
-        // Assert
         #expect(exchange.request.body == .file(file))
         #expect(exchange.request.session == .transfer)
         #expect((try? receipt.get())?.uri == (try MxcUri("mxc://fabric.test/large")))
@@ -91,7 +82,6 @@ struct ResponseCollectorHoldingTests {
     /// URLSession sends them (an `NSData` over the regions), are held as fifteen buffers of the regions' sizes, not as
     /// three blocks of the deliveries' sizes, and the body finishes with every byte in order.
     @Test func sessionDelegateHandsEachRegionOfADeliveryOnUnjoined() async throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "regions")
         let regions = try RegionFile(folder: folder)
         let lastRegions = [4_096, 8_192, 12_288]
@@ -109,7 +99,6 @@ struct ResponseCollectorHoldingTests {
         collector.received(head: try CollectorWorkload.response(fields: [:]))
         let receiver: AnyObject = delegate
 
-        // Act
         for delivery in deliveries {
             receiver.deliver?(session, dataTask: task, didReceiveData: delivery)
         }
@@ -117,7 +106,6 @@ struct ResponseCollectorHoldingTests {
         collector.finished(error: nil)
         session.invalidateAndCancel()
 
-        // Assert
         let expected = lastRegions.flatMap { [65_536, 65_536, 65_536, 65_536, $0] }
         let body: [UInt8]? =
             switch observer.completion {

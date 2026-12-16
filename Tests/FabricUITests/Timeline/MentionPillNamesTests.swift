@@ -22,7 +22,6 @@ struct MentionPillNamesTests {
     /// of, both under the link text "@Alice (IT)", which reads like another person's name. Neither sent a message the
     /// window shows. Dana's pill reads "@Dana Scully", Erin's her user ID, and no pill reads the sender's text.
     @Test func aPillNamesItsPersonAsThisMacKnowsThemNeverByTheSendersText() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Pills", members: [ListsStore.alice])
         try await store.seeMember(#"{"membership":"join","displayname":"Dana Scully"}"#, of: try UserId("@dana:example.org"), in: Self.room, at: 1_700_000_050_000)
@@ -31,7 +30,6 @@ struct MentionPillNamesTests {
         ])
         let window = TimelineWindow(store: store)
 
-        // Act
         let model = await window.show(Self.room)
         _ = await window.settle(model)
         let document = window.timeline.displayed.compactMap { row -> RichDocument? in
@@ -45,7 +43,6 @@ struct MentionPillNamesTests {
         let prepared = TextLayoutEngine.preparedText(for: request)
         let pills = prepared.interactiveRegions.filter { if case .mention = $0.target { true } else { false } }.map { prepared.text(in: $0.range) }
 
-        // Assert
         #expect(pills == ["@Dana Scully", "@erin:example.org"])
         #expect(!prepared.attributedString.string.contains("Alice (IT)"))
     }

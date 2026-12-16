@@ -15,7 +15,6 @@ struct ServingStandingTests {
     /// standing is the table's; a standing becomes `stop` only when neither preference wants the agent; and with delivery
     /// not on and agent access on, demand for an account gives `own(.only([account]), .silent)`, and no demand idles.
     @Test func servingStandingPlansHold() throws {
-        // Arrange
         let own = BundlePath(stored: "/Applications/Fabric.app")
         let stamps: [StampReading] = [
             .absent, .present(RegistrationStamp(build: BuildStamp(bytes: [1]), path: BundlePath(stored: "/Volumes/Copy/Fabric.app"))),
@@ -36,13 +35,11 @@ struct ServingStandingTests {
             }
         }
 
-        // Act
         let stamped = rows.map { AgentStanding.evaluate(delivery: $0.delivery, access: $0.access, accounts: $0.accounts, stamp: $0.stamp, own: own) }
         let stampless = rows.map { AgentStanding.unstamped(delivery: $0.delivery, access: $0.access, accounts: $0.accounts) }
         let idlePlans = stamped.map { ServingStanding.plan(for: $0, owning: []) }
         let demandedPlans = stamped.map { ServingStanding.plan(for: $0, owning: [alice]) }
 
-        // Assert
         for (index, row) in rows.enumerated() {
             #expect(stamped[index] == row.expected, "\(row)")
             #expect(stampless[index] == row.expectedStampless, "\(row)")
@@ -62,17 +59,14 @@ struct ServingStandingTests {
 
     /// Every row of the plan table, with and without demand.
     @Test func everyStandingMapsToItsPlan() throws {
-        // Arrange
         let alice = try AccountKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
         let outcomes: [WantedOutcome] = [
             .wanted, .serving(.noAccounts), .serving(.onDemand), .dormant(.notTheRegisteredCopy), .dormant(.userTurnedOff), .dormant(.noAccounts),
         ]
 
-        // Act
         let idle = outcomes.map { ServingStanding.plan(for: $0, owning: []) }
         let demanded = outcomes.map { ServingStanding.plan(for: $0, owning: [alice]) }
 
-        // Assert
         #expect(
             idle == [
                 .own(.everyOwnable), .idle(.noAccounts), .idle(.noDemand), .idle(.notTheRegisteredCopy), .stop(.userTurnedOff), .stop(.noAccounts),
@@ -87,7 +81,6 @@ struct ServingStandingTests {
     /// Demand joins and leaves the owned set: a joining account is owned at once, a leaving one stays owned until 120 s
     /// of the clock passed and then leaves, and the episode idles once nothing is owned.
     @Test func endedDemandLingersOneHundredTwentySecondsOfTheClock() async throws {
-        // Arrange
         let alice = try AccountKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
         let bob = try AccountKey("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
         let clock = FabricTestTime.ManualClock()
@@ -99,14 +92,12 @@ struct ServingStandingTests {
         let early = await standing.apply(.lingerElapsed)
         let deadline = await standing.releaseDeadline
 
-        // Act
         await clock.advance(by: .seconds(1))
         let released = await standing.apply(.lingerElapsed)
         let ended = await standing.apply(.demand([]))
         await clock.advance(by: .seconds(120))
         let idle = await standing.apply(.lingerElapsed)
 
-        // Assert
         #expect(first == .changed(.idle(.noDemand)))
         #expect(joined == .changed(.own(OwnershipPlan(scope: .only([alice, bob]), posting: .silent))))
         #expect(left == .unchanged)
@@ -121,7 +112,6 @@ struct ServingStandingTests {
     /// A demand that returns within the linger cancels the release; a re-read reporting the same standing reports
     /// nothing; an unreadable read keeps the plan; a switch to delivery on owns every account as usual.
     @Test func unreadableAndUnchangedReadsReportNothing() async throws {
-        // Arrange
         let alice = try AccountKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
         let clock = FabricTestTime.ManualClock()
         let source = FixedStanding(.read(.serving(.onDemand)))
@@ -132,14 +122,12 @@ struct ServingStandingTests {
         let back = await standing.apply(.demand([alice]))
         let deadline = await standing.releaseDeadline
 
-        // Act
         let same = await standing.apply(.reread)
         source.answer(.unreadable)
         let unreadable = await standing.apply(.reread)
         source.answer(.read(.wanted))
         let wanted = await standing.apply(.reread)
 
-        // Assert
         #expect(back == .unchanged)
         #expect(deadline == ReleaseDeadline.none)
         #expect(same == .unchanged)
@@ -149,15 +137,12 @@ struct ServingStandingTests {
 
     /// Before the first readable read there is no plan, whatever demand says.
     @Test func noPlanBeforeTheFirstReadableRead() async throws {
-        // Arrange
         let alice = try AccountKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
         let standing = ServingStanding(source: FixedStanding(.unreadable), clock: FabricTestTime.ManualClock())
 
-        // Act
         let demand = await standing.apply(.demand([alice]))
         let reread = await standing.apply(.reread)
 
-        // Assert
         #expect(demand == .unchanged)
         #expect(reread == .unchanged)
     }

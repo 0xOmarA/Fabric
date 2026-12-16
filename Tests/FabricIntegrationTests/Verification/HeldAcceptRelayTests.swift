@@ -21,7 +21,6 @@ struct HeldAcceptRelayTests {
     /// Fabric's key and the start as the laptop sent it.
     @Test func anAcceptHeldForAChangedListGoesOutWithTheAnswerOfTheEnginesNextQuery() async throws {
         try await RelayScenario.with { scenario in
-            // Arrange
             let bob = try UserId("@bob:fabric.test")
             let laptop = try await scenario.driver("BOBLAPTOP", of: bob)
             let start: JSONValue = [
@@ -36,7 +35,6 @@ struct HeldAcceptRelayTests {
             let flow = try FlowID("held-1")
             let tracker = DeviceTracker(creator: scenario.device.creator)
 
-            // Act
             let device = scenario.device
             let held = try await device.store.write { txn throws(StoreFailure) -> VerificationPhase? in
                 try tracker.markDirty([bob], in: &txn)
@@ -56,7 +54,6 @@ struct HeldAcceptRelayTests {
             let expected = try await scenario.oracle.commitment(publicKey: fabricKey, start: start)
             let phase = try await scenario.device.phase(flow)
 
-            // Assert
             guard case .sasNegotiating(.acceptHeld)? = held else {
                 Issue.record("the accept must be held while Bob's changed list is due, not \(String(describing: held))")
                 return

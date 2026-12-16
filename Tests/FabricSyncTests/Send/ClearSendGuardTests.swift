@@ -19,17 +19,14 @@ struct ClearSendGuardTests {
     /// A room seen encrypted: the frozen plaintext is refused and nothing is sent; the recording goes back to the
     /// prerequisites.
     @Test func plaintextFrozenForAnEncryptedRoomNeverLeaves() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         try await harness.join(Self.room, state: try EncryptedCreationOrderTests.created(of: Self.room))
         let kind = SendRoomEventKind(context: harness.context, creator: IntentCreator(kinds: harness.kinds))
         let payload = try Self.frozenInClear(in: Self.room)
 
-        // Act
         let response = try await kind.runRemote(.transmit, payload, trace: TraceID.random())
         let recorded = try await harness.write { txn throws(StoreFailure) in try kind.record(.transmit, response, payload, in: &txn) }
 
-        // Assert
         #expect(harness.server.puts.isEmpty)
         guard case .clearRefused = response else {
             Issue.record("the plaintext was not refused: \(response)")
@@ -45,7 +42,6 @@ struct ClearSendGuardTests {
     /// A room the account created encrypted whose encryption event no sync has shown yet (its state reads unknown): the
     /// frozen plaintext is refused all the same.
     @Test func plaintextFrozenForARoomExpectedEncryptedNeverLeaves() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         try await harness.join(Self.room, state: try EncryptedCreationOrderTests.midCreation(of: Self.room))
         try await harness.write { txn throws(StoreFailure) in
@@ -53,10 +49,8 @@ struct ClearSendGuardTests {
         }
         let kind = SendRoomEventKind(context: harness.context, creator: IntentCreator(kinds: harness.kinds))
 
-        // Act
         let response = try await kind.runRemote(.transmit, try Self.frozenInClear(in: Self.room), trace: TraceID.random())
 
-        // Assert
         #expect(harness.server.puts.isEmpty)
         guard case .clearRefused = response else {
             Issue.record("the plaintext was not refused: \(response)")
@@ -66,14 +60,11 @@ struct ClearSendGuardTests {
 
     /// A room confirmed unencrypted by a complete snapshot (the harness's own room): the plaintext goes out once.
     @Test func plaintextForARoomConfirmedUnencryptedLeaves() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         let kind = SendRoomEventKind(context: harness.context, creator: IntentCreator(kinds: harness.kinds))
 
-        // Act
         let response = try await kind.runRemote(.transmit, try Self.frozenInClear(in: SendHarness.room), trace: TraceID.random())
 
-        // Assert
         #expect(harness.server.puts.map(\.eventType) == ["m.room.message"])
         guard case .sent = response else {
             Issue.record("the plaintext into an unencrypted room did not leave: \(response)")

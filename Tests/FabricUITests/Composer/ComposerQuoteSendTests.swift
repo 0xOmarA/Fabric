@@ -127,15 +127,12 @@ struct ComposerQuoteSendTests {
 
     /// Each way sends `<blockquote>` and a `body` whose quoted lines start with `> `.
     @Test(arguments: ways) func quoteIsSentAsAQuote(_ way: Way) {
-        // Arrange
         let keyboard = ComposerKeyboard()
         defer { keyboard.close() }
 
-        // Act
         way.drive(keyboard)
         let sent = keyboard.sent
 
-        // Assert
         #expect(sent.html == way.html)
         #expect(sent.body == way.body)
     }
@@ -144,7 +141,6 @@ struct ComposerQuoteSendTests {
     /// switches conversations, as the stored draft a relaunch reads (its HTML), and as the message opened for editing (the
     /// event read back as the transcript reads it); in each the quote is drawn with its bar and sends the same message.
     @Test(arguments: ways) func quoteComesBackInDraftsAndEdits(_ way: Way) throws {
-        // Arrange
         let keyboard = ComposerKeyboard()
         defer { keyboard.close() }
         way.drive(keyboard)
@@ -156,7 +152,6 @@ struct ComposerQuoteSendTests {
             MessageParagraphs.forEditing(RichContent.document(for: content), body: UserText(content.body)),
         ]
 
-        // Act
         let refilled = fills.map { document -> (sent: (body: String, html: String?), bars: Int) in
             let box = ComposerKeyboard()
             defer { box.close() }
@@ -164,7 +159,6 @@ struct ComposerQuoteSendTests {
             return (box.sent, box.marks.filter { $0.kind == .quoteBar }.count)
         }
 
-        // Assert
         for (index, box) in refilled.enumerated() {
             #expect(box.sent.html == way.html, "fill \(index)")
             #expect(box.sent.body == way.body, "fill \(index)")
@@ -175,32 +169,26 @@ struct ComposerQuoteSendTests {
     /// A table row pasted into a quote, then bold typed after it: the tab costs the message neither its quote nor its bold;
     /// the HTML and the body hold the tab (owner-1123-B).
     @Test func tableRowPastedIntoAQuoteKeepsItsFormatting() {
-        // Arrange
         let keyboard = ComposerKeyboard()
         defer { keyboard.close() }
 
-        // Act
         keyboard.type(">")
         keyboard.view.paste(.plain("name\tvalue"), changeCount: 0)
         keyboard.type(" and *b*")
         let sent = keyboard.sent
 
-        // Assert
         #expect(sent.html == "<blockquote>name\tvalue and <strong>b</strong></blockquote>")
         #expect(sent.body == "> name\tvalue and b")
     }
 
     /// Plain text pasted with a `>` becomes a quote with an empty line after it, as Slack lands pasted Markdown.
     @Test func pastedTextStartingWithAMarkerIsQuoted() {
-        // Arrange
         let keyboard = ComposerKeyboard()
         defer { keyboard.close() }
 
-        // Act
         keyboard.view.paste(.plain("> quoted\nmine"), changeCount: 0)
         let sent = keyboard.sent
 
-        // Assert
         #expect(sent.body == "> quoted\n\nmine")
         #expect(sent.html?.hasPrefix("<blockquote>quoted</blockquote>") == true)
     }

@@ -14,14 +14,11 @@ import Testing
     /// throttle out of reach, presence and typing that never expire on their own, login and OpenID tokens that outlive
     /// the process, and the refresh reuse grace written explicitly as a day.
     @Test func plainConfigurationRendersTheKeysThatMakeItShareable() throws {
-        // Arrange
         let directory = try TestScratch.newFolder(named: "shared-keys")
         let configuration = TuwunelConfiguration(configuration: ServerConfiguration(), directory: directory, port: nil, registrationToken: "t")
 
-        // Act
         let lines = try configuration.rendered().split(separator: "\n").map(String.init)
 
-        // Assert
         let expected = [
             "oidc_rc_per_second = 0", "oidc_rc_burst_count = 0", "rendezvous_rc_per_second = 1000000",
             "rendezvous_rc_burst_count = 1000000", "presence_idle_timeout_s = 31536000", "presence_offline_timeout_s = 31536000",
@@ -35,32 +32,26 @@ import Testing
     /// A token policy writes its own reuse grace and the default one is not written as well, so the key appears exactly
     /// once (tuwunel refuses a configuration that repeats a key).
     @Test func tokenPolicyReuseGraceReplacesTheDefaultOne() throws {
-        // Arrange
         let directory = try TestScratch.newFolder(named: "policy-grace")
         let policy = TokenPolicy.shortLived(access: .seconds(30), refresh: .seconds(600), grace: .seconds(0), expiredRefresh: .softLogout)
         let configuration = TuwunelConfiguration(
             configuration: ServerConfiguration(tokens: policy), directory: directory, port: nil, registrationToken: "t")
 
-        // Act
         let lines = try configuration.rendered().split(separator: "\n").map(String.init)
 
-        // Assert
         #expect(lines.filter { $0.hasPrefix("refresh_token_reuse_grace") } == ["refresh_token_reuse_grace = 1"])
     }
 
     /// The configuration is the farm's key: two variants that differ only in their run folder have equal, equally
     /// hashed configurations, and a variant that differs in a field does not.
     @Test func variantsDifferingOnlyInTheirSuiteShareOneConfiguration() {
-        // Arrange
         let settings = ServerConfiguration(guests: .allowed)
         let first = InstanceVariant(suite: "first", configuration: settings)
         let second = InstanceVariant(suite: "second", configuration: settings)
         let other = InstanceVariant(suite: "first", configuration: .init(guests: .allowedWithOperator))
 
-        // Act
         let keys: Set<ServerConfiguration> = [first.configuration, second.configuration, other.configuration]
 
-        // Assert
         #expect(first.configuration == second.configuration)
         #expect(keys.count == 2)
         #expect(first.configuration.guests == .allowed)
@@ -70,30 +61,24 @@ import Testing
     /// A real media rate limit and a prebuilt database are exclusive; every other field leaves a configuration
     /// shareable.
     @Test func rateLimitedAndPrebuiltConfigurationsAreExclusive() throws {
-        // Arrange
         let prebuilt = try TestScratch.newFolder(named: "prebuilt")
         let configurations = [
             ServerConfiguration(media: .createRateLimited), ServerConfiguration(database: .prebuilt(prebuilt)),
             ServerConfiguration(guests: .allowedWithOperator, tokenlessReads: .allowed), ServerConfiguration(media: .uploadLimit(bytes: 10_485_760)),
         ]
 
-        // Act
         let sharing = configurations.map(\.sharing)
 
-        // Assert
         #expect(sharing == [.exclusive(.realRateLimit), .exclusive(.prebuiltAccounts), .shared, .shared])
     }
 
     /// The farm refuses an exclusive configuration with its reason and launches nothing for it.
     @Test func farmRefusesAnExclusiveConfigurationWithoutLaunching() async {
-        // Arrange
         let configuration = ServerConfiguration(serverName: "refused.test", media: .createRateLimited)
 
-        // Act
         let failure = await #expect(throws: HarnessFailure.self) { try await ServerFarm.shared.tenant(configuration) }
         let launches = await ServerFarm.shared.launches(of: configuration)
 
-        // Assert
         #expect(failure == .unshareable(.realRateLimit))
         #expect(launches == 0)
     }
@@ -101,28 +86,22 @@ import Testing
     /// The tag is the FNV-1a hash of the test's ID in 8 lowercase hex digits, zero-padded, followed by the ordinal
     /// (reference vectors: "foobar" hashes to bf9cf968, "akd" to 0d368b73).
     @Test func tenantTagIsTheTestHashFollowedByTheOrdinal() {
-        // Arrange
         let tests = ["foobar", "akd", "foobar"]
         let ordinals = [3, 1, 12]
 
-        // Act
         let tags = zip(tests, ordinals).map { TenantNaming(test: $0, ordinal: $1).tag }
 
-        // Assert
         #expect(tags == ["bf9cf9683", "0d368b731", "bf9cf96812"])
     }
 
     /// A localpart is the prefix in lowercase with every character outside the user ID grammar replaced, then the tag
     /// and the user's number, and it passes the strict user ID grammar; a name is the base and the tag.
     @Test func localpartsAndNamesCarryTheTag() throws {
-        // Arrange
         let naming = TenantNaming(test: "foobar", ordinal: 3)
 
-        // Act
         let localpart = naming.localpart(prefix: "Alice Smith!", number: 2)
         let name = naming.name("Lobby")
 
-        // Assert
         #expect(localpart == "alice_smith_-bf9cf9683-2")
         #expect(try UserId(strict: "@\(localpart):fabric.test").rawValue == "@alice_smith_-bf9cf9683-2:fabric.test")
         #expect(name == "Lobby-bf9cf9683")
@@ -131,18 +110,15 @@ import Testing
     /// A run-folder lock is exclusive: while it is held, another open of its file cannot take even a shared lock (a
     /// shared lock would let a second process build the same template at once), and once it is released it can.
     @Test func runFolderLockRefusesEvenASharedLockUntilReleased() async throws {
-        // Arrange
         let file = try TestScratch.newFolder(named: "lock").appending(path: "template.lock")
         let lock = try await RunFolderLock.acquire(file)
         let other = try FileHandle(forUpdating: file)
         defer { try? other.close() }
 
-        // Act
         let whileHeld = flock(other.fileDescriptor, LOCK_SH | LOCK_NB)
         lock.release()
         let afterRelease = flock(other.fileDescriptor, LOCK_SH | LOCK_NB)
 
-        // Assert
         #expect(whileHeld == -1)
         #expect(afterRelease == 0)
     }
@@ -151,17 +127,14 @@ import Testing
     /// environment's tuwunel is a file that cannot run, so a build would fail), and the template names the manifest's
     /// operator.
     @Test func finishedTemplateIsReusedWithoutABuild() async throws {
-        // Arrange
         let environment = try Self.cacheEnvironment(binary: "tuwunel 1")
         let folder = try TemplateStore.folder(for: ServerConfiguration(), environment: environment)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let account = TestAccount(userID: try UserId("@operator:fabric.test"), deviceID: try DeviceId("OPERATOR"), accessToken: "token", password: "pw")
         try TemplateManifest.write(account, into: folder)
 
-        // Act
         let template = try await TemplateStore().template(for: ServerConfiguration(), environment: environment)
 
-        // Assert
         #expect(template.operatorAccount == account)
         #expect(template.database.path(percentEncoded: false) == folder.appending(path: "db", directoryHint: .isDirectory).path(percentEncoded: false))
     }
@@ -169,19 +142,16 @@ import Testing
     /// A template folder without a manifest is what a builder killed halfway left: it is removed before the build
     /// starts again (here the build then fails, as the environment's tuwunel cannot run).
     @Test func partialTemplateIsDiscardedBeforeItIsBuiltAgain() async throws {
-        // Arrange
         let environment = try Self.cacheEnvironment(binary: "tuwunel 1")
         let folder = try TemplateStore.folder(for: ServerConfiguration(), environment: environment)
         try FileManager.default.createDirectory(at: folder.appending(path: "db"), withIntermediateDirectories: true)
         let leftover = folder.appending(path: "db/half-written")
         try Data("x".utf8).write(to: leftover)
 
-        // Act
         let failure = await #expect(throws: HarnessFailure.self) {
             try await TemplateStore().template(for: ServerConfiguration(), environment: environment)
         }
 
-        // Assert
         #expect(failure == .toolMissing(name: "tuwunel", path: environment.tuwunel.path()))
         #expect(FileManager.default.fileExists(atPath: leftover.path(percentEncoded: false)) == false)
     }
@@ -190,16 +160,13 @@ import Testing
     /// the cache's `server-templates`, starting with the template key, and the binary rewritten in place (another
     /// tuwunel under the same path) names another one, so no run clones a database another tuwunel made.
     @Test func cachedTemplateFolderFollowsTheTuwunelBinary() throws {
-        // Arrange
         let environment = try Self.cacheEnvironment(binary: "tuwunel 1")
         let before = try TemplateStore.folder(for: ServerConfiguration(), environment: environment)
         let again = try TemplateStore.folder(for: ServerConfiguration(), environment: environment)
 
-        // Act
         try Data("tuwunel 2, a longer build".utf8).write(to: environment.tuwunel)
         let after = try TemplateStore.folder(for: ServerConfiguration(), environment: environment)
 
-        // Assert
         #expect(again == before)
         #expect(after != before)
         #expect(before.deletingLastPathComponent().path(percentEncoded: false) == environment.cacheDirectory.appending(path: "server-templates/").path(percentEncoded: false))
@@ -210,33 +177,27 @@ import Testing
     /// Configurations whose fresh databases are the same share one cached template whatever else they set, and one
     /// without the admin room or of another server name has its own.
     @Test func cachedTemplateIsSharedOnlyByConfigurationsOfOneDatabase() throws {
-        // Arrange
         let environment = try Self.cacheEnvironment(binary: "tuwunel 1")
         let configurations = [
             ServerConfiguration(), ServerConfiguration(guests: .allowed), ServerConfiguration(adminRoom: .absent),
             ServerConfiguration(serverName: "other.test"),
         ]
 
-        // Act
         let folders = try configurations.map { try TemplateStore.folder(for: $0, environment: environment) }
 
-        // Assert
         #expect(folders[0] == folders[1])
         #expect(Set(folders).count == 3)
     }
 
     /// Without a tuwunel binary the template's cache folder cannot be named, which fails as a start would.
     @Test func cachedTemplateOfAMissingTuwunelFailsAsAStartWould() throws {
-        // Arrange
         let cache = try TestScratch.newFolder(named: "cache")
         let environment = HarnessEnvironment(variables: ["FABRIC_CACHE_DIR": cache.path(percentEncoded: false), "FABRIC_TUWUNEL": "/nonexistent/tuwunel"])
 
-        // Act
         let failure = #expect(throws: HarnessFailure.self) {
             try TemplateStore.folder(for: ServerConfiguration(), environment: environment)
         }
 
-        // Assert
         #expect(failure == .toolMissing(name: "tuwunel", path: "/nonexistent/tuwunel"))
     }
 

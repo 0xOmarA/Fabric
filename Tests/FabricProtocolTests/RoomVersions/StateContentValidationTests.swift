@@ -45,30 +45,24 @@ struct StateContentValidationTests {
         ValidityCase(type: "m.room.topic", content: "[]", expected: .invalid(.contentNotAnObject)),
     ])
     func stateContentIsValidatedPerType(_ testCase: ValidityCase) throws {
-        // Arrange
         let rules = testCase.version.rules
         let type = try EventType(testCase.type)
         let content = try JSONFixture.view(testCase.content)
 
-        // Act
         let validity = rules.validateStateContent(type: type, content: content)
 
-        // Assert
         #expect(validity == testCase.expected)
     }
 
     /// A tombstone whose `replacement_room` is not a room ID cannot be followed by the typed view, so the
     /// state map does not call it valid either.
     @Test func tombstoneWithoutARoomIdReadsAsAbsent() throws {
-        // Arrange
         let rules = KnownRoomVersion.v12.rules
         let content = try JSONFixture.view(#"{"body":"moved","replacement_room":"not a room"}"#)
 
-        // Act
         let validity = rules.validateStateContent(type: try EventType("m.room.tombstone"), content: content)
         let decoderFailure = Result { () throws(JSONDecodingError) in try TombstoneContent(json: content) }
 
-        // Assert
         guard case .failure(let error) = decoderFailure else {
             Issue.record("the tombstone decoder accepted a replacement that is not a room ID")
             return

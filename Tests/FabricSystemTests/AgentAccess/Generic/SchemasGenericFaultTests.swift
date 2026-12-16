@@ -11,14 +11,11 @@ struct SchemasGenericFaultTests {
     /// The SDK refuses the call's structured result as invalid against the listed output schema, and nothing else is
     /// found.
     @Test func schemaMismatchIsFound() async throws {
-        // Arrange
         let toolCase = FixtureDevicePreferenceToolTests.toolCase
 
-        // Act
         let findings = try await SchemasGeneric.schemaFindings(
             of: toolCase, era: .modern, catalog: .withFixturesSeeding(.schemaMismatch), test: #function, file: #fileID)
 
-        // Assert
         #expect(findings.count == 1)
         #expect(
             findings.allSatisfy { finding in

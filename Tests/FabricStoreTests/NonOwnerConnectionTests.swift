@@ -17,7 +17,6 @@ struct NonOwnerConnectionTests {
     /// leaves the database file byte-identical. `PRAGMA query_only` alone does not stop a checkpoint, which copies the
     /// log into the database file.
     @Test func connectionsWithoutOwnershipAreReadOnlyAndCannotCheckpoint() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let owner = try await fixture.writer(checkpoints: .manual)
         try await owner.insertProbe(label: "owned elsewhere")
@@ -25,7 +24,6 @@ struct NonOwnerConnectionTests {
         let before = try FileBytes.digest(file)
         let opener = ConnectionOpener(kind: .accountStore, profile: .app)
 
-        // Act
         let reader = try opener.open(file, as: .reader)
         let inspection = try opener.open(file, as: .inspection)
         defer {
@@ -36,7 +34,6 @@ struct NonOwnerConnectionTests {
         let inspectionCheckpoint = Self.checkpoint(inspection)
         let after = try FileBytes.digest(file)
 
-        // Assert
         #expect(try reader.fileAccess() == .readOnly)
         #expect(try inspection.fileAccess() == .readOnly)
         #expect(readerCheckpoint == .refused)
@@ -50,7 +47,6 @@ struct NonOwnerConnectionTests {
     /// and a creation grant for a store already in place are each refused before SQLite opens the file, and a writer's
     /// checkpoint grant is refused once the writer released its lease. The store is unchanged by every attempt.
     @Test func readWriteOpensWithoutTheHeldOwnerLockAreRefused() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let other = StoreLocation(root: fixture.root, account: try AccountKey("fedcba9876543210fedcba9876543210"))
         try FileManager.default.createDirectory(at: other.paths.directory, withIntermediateDirectories: true)
@@ -65,7 +61,6 @@ struct NonOwnerConnectionTests {
         let before = try FileBytes.databaseDigests(file)
         let opener = ConnectionOpener(kind: .accountStore, profile: .agent)
 
-        // Act
         let attempts: [OpenAttempt] = [
             Self.attempt { () throws(StoreFailure) in try opener.open(file, as: .writer(.owner(fixture.store.paths, released))) },
             Self.attempt { () throws(StoreFailure) in try opener.open(file, as: .writer(.owner(fixture.store.paths, otherLock))) },
@@ -76,7 +71,6 @@ struct NonOwnerConnectionTests {
         ]
         otherLock.release()
 
-        // Assert
         #expect(attempts == Array(repeating: .refusedWithoutGrant, count: 6))
         #expect(try FileBytes.databaseDigests(file) == before)
         #expect(try await fixture.labels() == ["kept"])
@@ -87,20 +81,17 @@ struct NonOwnerConnectionTests {
     /// app's first page right after sign-in, the agent's before its first acquisition) still open and read it, through
     /// an empty log made beside it, and its database file and log hold the same bytes and frames as before.
     @Test func aStoreWithoutItsLogOpensForReadingUnchanged() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let file = fixture.store.paths.store
         let log = file.path(percentEncoded: false) + "-wal"
         let logBefore = FileManager.default.fileExists(atPath: log)
         let before = try FileBytes.databaseDigests(file)
 
-        // Act
         let opened = try StoreOpening.openReaders(
             fixture.store, modules: fixture.modules, connections: .forRole(.app), profile: .app, sealing: fixture.keys)
         let labels = try await fixture.labels()
         let after = try FileBytes.databaseDigests(file)
 
-        // Assert
         #expect(logBefore == false)
         guard case .readable = opened else {
             Issue.record("the store did not open for reading: \(opened)")

@@ -35,14 +35,11 @@ struct RankingLimitTests {
     /// Under the limit the page is the full ranking and says every match was ranked. Mistake caught: a limit that
     /// cuts or reports when it was not reached.
     @Test func underTheLimitThePageIsTheFullRanking() throws {
-        // Arrange
         let fixture = try Self.corpus()
         let full = try Self.fullRanking(fixture)
 
-        // Act
         let page = try fixture.page(Q.words("budget"), pageSize: 5, use: ReaderFixture.someUse, rankingLimit: 100)
 
-        // Assert
         #expect(page.keys == Array(full.prefix(5)))
         #expect(page.texts.first == "budget kept")
         #expect(page.ranked == .everyMatch)
@@ -51,15 +48,12 @@ struct RankingLimitTests {
     /// Over the limit the page is the best of the newest 40 matches, scored exactly 40, and says it was ranked among
     /// the newest 40, so the three-year-old best match is not on it. Mistake caught: the limit not stated, or one off.
     @Test func overTheLimitThePageSaysSoAndRanksTheNewest() throws {
-        // Arrange
         let fixture = try Self.corpus()
         let newestForty = try fixture.page(Q.words("budget"), sort: .newest, pageSize: 40).keys
         let full = try Self.fullRanking(fixture).filter(Set(newestForty).contains)
 
-        // Act
         let page = try fixture.page(Q.words("budget"), pageSize: 5, use: ReaderFixture.someUse, rankingLimit: 40)
 
-        // Assert
         #expect(page.ranked == .newest(40))
         #expect(page.keys == Array(full.prefix(5)))
         #expect(!page.texts.contains("budget kept"))

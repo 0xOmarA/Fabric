@@ -22,7 +22,6 @@ struct IntentEngineWorkTests {
     /// in use) visit at most three entries per row read. A creation waiting for the path never reaches slot admission;
     /// `reconcileWithNoSlotFreeCostsAtMostThreeTrackingVisitsPerLiveRow` counts the work of admission itself.
     @Test func reconcileReadsEachLiveRowOnceInStepsLinearInTheQueue() async throws {
-        // Arrange
         var engines: [Int: IntentEngine] = [:]
         for count in [290, 2_900] {
             let harness = try EngineHarness(
@@ -33,7 +32,6 @@ struct IntentEngineWorkTests {
         }
         var statistics: [Int: EngineLoopStatistics] = [:]
 
-        // Act
         let verdict = try await WorkScaling.expectAtMostLinear(sizes: [290, 2_900], tolerance: 2_900) { count in
             let engine = try #require(engines[count])
             _ = try await engine.runUntilQuiescent()
@@ -43,7 +41,6 @@ struct IntentEngineWorkTests {
             return read.snapshotSteps
         }
 
-        // Assert
         #expect(verdict.violations == [], "\(verdict.samples)")
         #expect(statistics[290]?.reconciles == 1)
         #expect(statistics[2_900]?.reconciles == 1)
@@ -61,7 +58,6 @@ struct IntentEngineWorkTests {
     /// the reconcile's passes over the tracking table visit at most three entries per row read; recounting the slots
     /// in use for each due creation it admits or refuses would visit about 4.2 million entries at 2,900.
     @Test func reconcileWithNoSlotFreeCostsAtMostThreeTrackingVisitsPerLiveRow() async throws {
-        // Arrange
         let noIndependentSlot = RemoteStepLimits(total: 8, roomLanes: 6, independent: 0, maintenance: 1)
         var harnesses: [Int: EngineHarness] = [:]
         var engines: [Int: IntentEngine] = [:]
@@ -76,7 +72,6 @@ struct IntentEngineWorkTests {
         var statistics: [Int: EngineLoopStatistics] = [:]
         var untried: [Int: Int] = [:]
 
-        // Act
         for count in [290, 2_900] {
             let engine = try #require(engines[count])
             let harness = try #require(harnesses[count])
@@ -86,7 +81,6 @@ struct IntentEngineWorkTests {
             untried[count] = try await harness.owner.allIntents().filter { $0.state == .pending && $0.attempts == 0 }.count
         }
 
-        // Assert
         for count in [290, 2_900] {
             let read = try #require(statistics[count])
             #expect(read.reconciles == 1, "\(count) intents")
@@ -102,7 +96,6 @@ struct IntentEngineWorkTests {
     /// armed. The scale of a large catch-up's queue is the reconcile test's subject; here the slots are refilled
     /// until the queue is empty.
     @Test func sixtyFourIndependentIntentsAllSucceedThroughTheIndependentSlots() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let time = ManualTimeSource()
@@ -110,13 +103,11 @@ struct IntentEngineWorkTests {
         try await Self.insertRoomCreations(64, through: harness)
         let engine = harness.engine()
 
-        // Act
         let state = try await engine.runUntilQuiescent()
         let live = try await harness.owner.allIntents()
         let rooms = await server.rooms
         await engine.stop()
 
-        // Assert
         #expect(state == .waiting)
         #expect(live.isEmpty)
         #expect(rooms.count == 64)
@@ -129,7 +120,6 @@ struct IntentEngineWorkTests {
     /// returns, the cancelled engine starts no plan, absorbs none of the queued events and reads no further snapshot:
     /// no room is created, every creation stays pending with no attempt, and every one of the writer's commits lands.
     @Test func engineCancelledDuringItsSnapshotStartsNoPlanAndAbsorbsNoQueuedEvent() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let stop = SnapshotStop()
@@ -145,7 +135,6 @@ struct IntentEngineWorkTests {
         }
         let room = try TestRooms.r()
 
-        // Act
         let running = stop.start(harness.engine())
         await stop.stopped()
         for index in 0..<20 {
@@ -160,7 +149,6 @@ struct IntentEngineWorkTests {
         let pending = try await harness.owner.allIntents().filter { $0.state == .pending && $0.attempts == 0 }
         let rooms = await server.rooms
 
-        // Assert
         #expect(stop.reads == 1)
         #expect(statistics.reconciles == 1)
         #expect(statistics.plansStarted == 0)
@@ -180,7 +168,6 @@ struct IntentEngineWorkTests {
     /// it out. With `reconcileKeepsBesideItsSnapshotOnlyTheHeadersHandlesWaitFor` and `SnapshotRowBufferTests`, this
     /// replaces a footprint reading of the same properties with exact counts, those arrays aside (docs/TESTING.md rule 3).
     @Test func reconcileHoldsOneSnapshotOfRowsAtTwoHundredAndTwoThousandIntents() async throws {
-        // Arrange
         var held: [Int: SnapshotCensusReading] = [:]
         var statistics: [Int: EngineLoopStatistics] = [:]
         var engines: [Int: SnapshotCensusEngine] = [:]
@@ -188,7 +175,6 @@ struct IntentEngineWorkTests {
             engines[count] = try await SnapshotCensusEngine.make(intents: count)
         }
 
-        // Act
         for count in [200, 2_000] {
             let subject = try #require(engines[count])
             _ = try await subject.engine.runUntilQuiescent()
@@ -201,7 +187,6 @@ struct IntentEngineWorkTests {
             await subject.engine.stop()
         }
 
-        // Assert
         for count in [200, 2_000] {
             #expect(statistics[count]?.reconciles == 3, "\(count) intents")
             #expect(statistics[count]?.rowsRead == 3 * count, "\(count) intents")
@@ -217,7 +202,6 @@ struct IntentEngineWorkTests {
     /// reconcile that kept every live header for its waits would peak at twice the live rows; with no handle waiting
     /// the peak is the live rows alone (`reconcileHoldsOneSnapshotOfRowsAtTwoHundredAndTwoThousandIntents`).
     @Test func reconcileKeepsBesideItsSnapshotOnlyTheHeadersHandlesWaitFor() async throws {
-        // Arrange
         var held: [Int: SnapshotCensusReading] = [:]
         var statistics: [Int: EngineLoopStatistics] = [:]
         var settled: [Int: [IntentOutcome?]] = [:]
@@ -232,7 +216,6 @@ struct IntentEngineWorkTests {
             ]
         }
 
-        // Act
         for count in [200, 2_000] {
             let subject = try #require(engines[count])
             _ = try await subject.engine.runUntilQuiescent()
@@ -242,7 +225,6 @@ struct IntentEngineWorkTests {
             await subject.engine.stop()
         }
 
-        // Assert
         for count in [200, 2_000] {
             #expect(statistics[count]?.reconciles == 1, "\(count) intents")
             #expect(statistics[count]?.rowsRead == count, "\(count) intents")

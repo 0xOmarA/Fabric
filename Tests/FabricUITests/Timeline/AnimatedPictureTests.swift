@@ -73,11 +73,9 @@ struct AnimatedPictureTests {
     /// With both settings as a Mac ships them, the picture moves to its next frame after each frame's delay, and loops; no
     /// play circle shows.
     @Test func anAnimatedPictureMovesFrameByFrameAndLoops() async throws {
-        // Arrange
         let stage = Stage()
         let animation = try await Self.animation(frames: 3)
 
-        // Act
         stage.show(animation)
         await stage.time.settle()
         let before = stage.frame
@@ -92,7 +90,6 @@ struct AnimatedPictureTests {
         await stage.advance(100)
         let looped = stage.frame
 
-        // Assert
         #expect(before == 0)
         #expect(early == 0, "a frame moved before its delay")
         #expect(second == 1)
@@ -106,7 +103,6 @@ struct AnimatedPictureTests {
 
     /// Off draws the first frame and Play. The first click starts a loop and the second returns to the first frame.
     @Test func manualPlaybackTogglesAtThePlayControl() async throws {
-        // Arrange
         let stage = Stage(options: DisplayOptions(autoplay: .off))
         let animation = try await Self.animation(frames: 3)
         stage.show(animation)
@@ -115,7 +111,6 @@ struct AnimatedPictureTests {
         let offered = stage.box.offersPlay
         let decoded = await animation.frameDecodes
 
-        // Act
         _ = stage.box.playButton.sendAction(stage.box.playButton.action, to: stage.box.playButton.target)
         await stage.time.settle()
         var frames: [Int?] = []
@@ -127,7 +122,6 @@ struct AnimatedPictureTests {
         _ = stage.box.playButton.sendAction(stage.box.playButton.action, to: stage.box.playButton.target)
         await stage.advance(500)
 
-        // Assert
         #expect(before === animation.first.image)
         #expect(decoded == 0)
         #expect(offered)
@@ -141,16 +135,13 @@ struct AnimatedPictureTests {
 
     /// Reduce Motion leaves GIF playback governed by the separate autoplay setting.
     @Test func reduceMotionDoesNotDisableAnimatedPictures() async throws {
-        // Arrange
         let stage = Stage(options: DisplayOptions(motion: .reduced))
         let animation = try await Self.animation(frames: 3)
         stage.show(animation)
         await stage.time.settle()
 
-        // Act
         await stage.advance(100)
 
-        // Assert
         #expect(stage.frame == 1)
         #expect(stage.box.drawnImage !== animation.first.image)
         #expect(!stage.box.offersPlay)
@@ -160,14 +151,12 @@ struct AnimatedPictureTests {
     /// A covered window holds the picture on its frame. Exposed again, it continues
     /// from that frame.
     @Test func aCoveredWindowHoldsPlaybackUntilExposed() async throws {
-        // Arrange
         let stage = Stage()
         let animation = try await Self.animation(frames: 4)
         stage.show(animation)
         await stage.advance(100)
         await stage.advance(100)
 
-        // Act
         stage.context.surroundings = .fixed(window: .hidden)
         await stage.advance(1_000)
         let held = stage.frame
@@ -176,7 +165,6 @@ struct AnimatedPictureTests {
         await stage.advance(100)
         let resumed = stage.frame
 
-        // Assert
         #expect(held == 2)
         #expect(!circleWhileHeld, "a held picture shows the play circle")
         #expect(resumed == 3)
@@ -185,7 +173,6 @@ struct AnimatedPictureTests {
 
     /// Turning autoplay off brings the picture back to its first frame with Play.
     @Test func turningAutoplayOffRestoresTheFirstFrame() async throws {
-        // Arrange
         let stage = Stage()
         let animation = try await Self.animation(frames: 4)
         stage.show(animation)
@@ -193,11 +180,9 @@ struct AnimatedPictureTests {
         await stage.advance(100)
         let playing = stage.frame
 
-        // Act
         stage.options.set(DisplayOptions(autoplay: .off))
         await stage.advance(300)
 
-        // Assert
         #expect(playing == 2)
         #expect(stage.frame == 0)
         #expect(stage.box.offersPlay)
@@ -207,20 +192,17 @@ struct AnimatedPictureTests {
 
     /// A tile out of its window holds its frame and advances none.
     @Test func aTileOutOfItsWindowAdvancesNoFrame() async throws {
-        // Arrange
         let stage = Stage()
         let animation = try await Self.animation(frames: 4)
         stage.show(animation)
         await stage.advance(100)
 
-        // Act
         stage.box.removeFromSuperview()
         await stage.advance(1_000)
         let away = stage.frame
         let decision = stage.box.player?.decision
         let decodes = await animation.frameDecodes
 
-        // Assert
         #expect(decodes == 1)
         #expect(away == 1)
         #expect(decision == .hold)
@@ -229,7 +211,6 @@ struct AnimatedPictureTests {
 
     /// Scrolling a manually playing tile out of the clip view cancels playback. Scrolling back leaves Play available.
     @Test func aManualAnimationStopsAtTheViewportEdge() async throws {
-        // Arrange
         let stage = Stage(options: DisplayOptions(autoplay: .off))
         let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 250, height: 180))
         let document = NSView(frame: NSRect(x: 0, y: 0, width: 250, height: 800))
@@ -245,13 +226,11 @@ struct AnimatedPictureTests {
         await stage.advance(100)
         let decodes = await animation.frameDecodes
 
-        // Act
         scroll.contentView.scroll(to: NSPoint(x: 0, y: 500))
         await stage.advance(500)
         scroll.contentView.scroll(to: .zero)
         await stage.advance(200)
 
-        // Assert
         #expect(started)
         #expect(decodes == 1)
         #expect(await animation.frameDecodes == decodes)
@@ -263,7 +242,6 @@ struct AnimatedPictureTests {
 
     /// Twenty visible tiles advance independently in one viewport while retaining two decoded frames apiece.
     @Test func twentyVisibleAnimationsStayWithinTheDecodedPixelBudget() async throws {
-        // Arrange
         let stage = Stage()
         let data = Self.gif(frames: 24, width: 192, height: 144)
         let target = try TargetPixels(192)
@@ -285,7 +263,6 @@ struct AnimatedPictureTests {
         }
         await stage.time.settle()
 
-        // Act
         var peak = 0
         for _ in 0..<20 {
             await stage.advance(100)
@@ -299,7 +276,6 @@ struct AnimatedPictureTests {
         boxes.forEach { $0.removeFromSuperview() }
         stage.end()
 
-        // Assert
         print("20 GIFs, 192×144, 400 advances: \(peak) peak retained pixel bytes")
         #expect(frames == Array(repeating: 20, count: 20))
         #expect(peak > 0 && peak <= 4_423_680)
@@ -309,7 +285,6 @@ struct AnimatedPictureTests {
     /// marked `is_animated: false`, asks for a still one; the sender's `is_animated: true` asks for an animated one whatever
     /// the type.
     @Test func aPictureThatMayMoveAsksTheServerForAnAnimatedThumbnail() throws {
-        // Arrange
         func animation(_ type: String?, isAnimated: Bool? = nil) throws -> ThumbnailAnimation? {
             let declared: DeclaredMimeType = try type.map { DeclaredMimeType.hint(try MIMEType($0)) } ?? .absent
             let media = try ImageLoadingRig.item(
@@ -323,7 +298,6 @@ struct AnimatedPictureTests {
             return animation
         }
 
-        // Act
         let gif = try animation("image/gif")
         let webp = try animation("image/WebP")
         let jpeg = try animation("image/jpeg")
@@ -331,7 +305,6 @@ struct AnimatedPictureTests {
         let markedStill = try animation("image/gif", isAnimated: false)
         let markedMoving = try animation("image/jpeg", isAnimated: true)
 
-        // Assert
         #expect(gif == .animatedIfAvailable)
         #expect(webp == .animatedIfAvailable)
         #expect(jpeg == .still)
@@ -342,20 +315,16 @@ struct AnimatedPictureTests {
 
     /// The repository's animation reaches the row as an animation, never as its first frame alone.
     @Test func anAnimationFromTheRepositoryReachesTheTileWhole() async throws {
-        // Arrange
         let animation = try await Self.animation(frames: 2)
 
-        // Act
         let step = TimelineImageSources.step(.ready(.animated(animation)), last: true)
 
-        // Assert
         #expect(step == .show(.animation(animation)))
     }
 
     /// In the timeline, a row's animated picture plays on the controller's context; kept still by a setting, the row offers
     /// Play to VoiceOver and Return on the selected message plays it, where Return otherwise opens the picture.
     @Test func aRowsAnimatedPictureKeptStillPlaysFromVoiceOverAndReturn() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let options = DisplayOptionsSource.fixed(DisplayOptions(autoplay: .off))
         let media = TimelineMediaInterestTests.RecordingMedia()
@@ -370,7 +339,6 @@ struct AnimatedPictureTests {
         let deliver = try #require(media.deliveries[id])
         let animation = try await Self.animation(frames: 3)
 
-        // Act
         deliver(.animation(animation))
         let row = try #require(PictureTileTests.row("$dance", in: window))
         await time.settle()
@@ -383,7 +351,6 @@ struct AnimatedPictureTests {
         await time.settle()
         let afterReturn = row.mediaBox.player?.frame
 
-        // Assert
         #expect(play != nil, "the row offers no Play action")
         #expect(circle)
         #expect(handled)

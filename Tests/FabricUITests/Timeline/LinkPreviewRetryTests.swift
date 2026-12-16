@@ -25,7 +25,6 @@ struct LinkPreviewRetryTests {
     /// The server's preview fetch of the newest message's link fails once with a 502. Nothing is asked before 2 s; at
     /// 2 s the row asks again, the server answers, and the card shows.
     @Test func aPreviewThatFailedOnceIsAskedAgainAfterTwoSecondsAndShows() async throws {
-        // Arrange
         let scene = try await PreviewScene.make(LinkPreviewTimelineTests.messages(10, links: [9])) {
             $0.fail("https://example.com/9", times: 1, with: .unavailable(.network(.serverUnavailable(status: 502))))
         }
@@ -35,7 +34,6 @@ struct LinkPreviewRetryTests {
         try #require(scene.previews.retriesWaiting == 1, "the failed preview left no retry waiting on the timeline's clock")
         await scene.time.continuous.sleepers(atLeast: 1)
 
-        // Act
         await scene.time.continuous.advance(by: .seconds(2) - .milliseconds(1))
         let askedBeforeTheBackoff = scene.source.asked.count
         await scene.time.continuous.advance(by: .milliseconds(1))
@@ -44,7 +42,6 @@ struct LinkPreviewRetryTests {
         try #require(scene.source.asked.count == 2, "the retry's backoff passed with the message on screen and it asked nothing")
         let cards = scene.previews.cards(for: row).count
 
-        // Assert
         #expect(cardsAfterTheFailure == 0)
         #expect(askedBeforeTheBackoff == 1)
         #expect(scene.source.asked == ["https://example.com/9", "https://example.com/9"])
@@ -56,7 +53,6 @@ struct LinkPreviewRetryTests {
     /// The preview of a message read and scrolled away from fails with a timeout. Its backoff passes while the message
     /// is far from the viewport: nothing is asked. Scrolled back to it, the row asks at once and the card shows.
     @Test func aRowAwayFromTheViewportAsksOnlyWhenItComesBack() async throws {
-        // Arrange
         let scene = try await PreviewScene.make(LinkPreviewTimelineTests.messages(90, links: [9])) {
             $0.fail("https://example.com/9", times: 1, with: .unavailable(.network(.outcomeUnknown(.timedOutAfterSend))))
         }
@@ -70,7 +66,6 @@ struct LinkPreviewRetryTests {
         scene.scroll(toY: timeline.table.bounds.maxY)
         await scene.time.continuous.sleepers(atLeast: 1)
 
-        // Act
         await scene.time.continuous.advance(by: .seconds(2))
         await scene.previews.untilRetries(atMost: 0)
         let askedWhileAway = scene.source.asked.count
@@ -79,7 +74,6 @@ struct LinkPreviewRetryTests {
         try #require(scene.source.asked.count == 2, "the message came back on screen with its retry due and asked nothing")
         let cards = scene.previews.cards(for: id).count
 
-        // Assert
         #expect(askedWhileAway == 1)
         #expect(scene.source.asked.count == 2)
         #expect(cards == 1)
@@ -89,13 +83,11 @@ struct LinkPreviewRetryTests {
     /// The newest message's preview fails with a 502 every time for 50 minutes: the row asks 2 s, 4 s, 8 s ... 512 s
     /// apart, then every 600 s, never more often.
     @Test func aPreviewThatKeepsFailingIsAskedAtTheGrowingPaceCappedAtTenMinutes() async throws {
-        // Arrange
         let scene = try await PreviewScene.make(LinkPreviewTimelineTests.messages(10, links: [9])) {
             $0.fail("https://example.com/9", times: Int.max, with: .unavailable(.network(.serverUnavailable(status: 502))))
         }
         await scene.previews.untilSettled()
 
-        // Act
         for asked in 2...13 {
             try #require(scene.previews.retriesWaiting == 1, "ask \(asked - 1) failed and left no retry waiting")
             await scene.time.continuous.sleepers(atLeast: 1)
@@ -108,7 +100,6 @@ struct LinkPreviewRetryTests {
         let times = scene.source.askedAt
         let gaps = zip(times.dropFirst(), times).map { $0 - $1 }
 
-        // Assert
         let expected: [Duration] = [2, 4, 8, 16, 32, 64, 128, 256, 512, 600, 600, 600].map { .seconds($0) }
         #expect(gaps == expected)
         scene.close()
@@ -116,7 +107,6 @@ struct LinkPreviewRetryTests {
     /// A three-link row keeps its card and reading anchor as one link resolves
     /// and the other returns no card. Only the previously failed links are retried.
     @Test func retryKeepsTheShownCardAndOnlyReadsTheFailedLinks() async throws {
-        // Arrange
         let kept = "https://example.com/kept"
         let recovers = "https://example.com/recovers"
         let empty = "https://example.com/empty"
@@ -145,7 +135,6 @@ struct LinkPreviewRetryTests {
         let before = scene.reading()
         scene.source.holding = true
 
-        // Act
         await scene.time.continuous.advance(by: .seconds(2))
         await scene.previews.untilRetries(atMost: 0)
         await scene.window.run { scene.source.asked.count >= 4 }
@@ -157,7 +146,6 @@ struct LinkPreviewRetryTests {
         scene.window.layout()
         let after = scene.reading()
 
-        // Assert
         #expect(shown == [kept])
         #expect(held == shown)
         #expect(heldHeight == shownHeight)

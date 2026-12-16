@@ -11,7 +11,6 @@ extension SettingsSheetRenders {
     /// members unread; and no policy server offered. Each render reads the words under the field, and only the offered
     /// key shows Use Server.
     @Test func policyServerSheetRendersEachAnswer() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "policy-server")
         let key = "l8Hft5qXKn1vfHrg3p4+W8gELQVo8N13JkluMfmn2sQ"
         let cases: [(state: String, typed: String, answer: PolicyServerCheck?, words: [String], offersUse: Bool)] = [
@@ -24,7 +23,6 @@ extension SettingsSheetRenders {
         ]
         var outputs: [(state: String, words: [String], expected: [String], offersUse: Bool, expectedUse: Bool, shown: [String])] = []
 
-        // Act
         for entry in cases {
             for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
                 let held = HeldReportCalls()
@@ -59,7 +57,6 @@ extension SettingsSheetRenders {
             }
         }
 
-        // Assert
         #expect(outputs.count == cases.count * 2)
         for output in outputs {
             #expect(output.offersUse == output.expectedUse, "\(output.state)")

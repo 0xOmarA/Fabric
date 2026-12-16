@@ -14,7 +14,6 @@ import Testing
 struct InviteResultsViewportTests {
     /// The 14-person fixture scrolls to the last retry, which re-invites just that person.
     @Test func lastRetryRemainsReachableAndOnlyRetriesItsPerson() async throws {
-        // Arrange
         let people = try (1...14).map { try UserId("@visitor\($0):example.org") }
         let first = try #require(people.first)
         let last = try #require(people.last)
@@ -41,7 +40,6 @@ struct InviteResultsViewportTests {
             window.close()
         }
 
-        // Act
         model.invite(people.map(\.rawValue).joined(separator: ", "))
         await model.awaitHeld(at: hold)
         DirectoryPointerTests.apply(editor, in: window)
@@ -64,7 +62,6 @@ struct InviteResultsViewportTests {
         await model.settled()
         DirectoryPointerTests.apply(editor, in: window)
 
-        // Assert
         #expect(pending.count == 14 && busy.count == 1 && queueLabels.count == 13)
         #expect(!pendingDoneEnabled && settledDone === pendingDone && settledDone?.isEnabled == true)
         #expect(editor.preferredContentSize.height <= 384)

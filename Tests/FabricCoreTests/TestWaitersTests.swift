@@ -8,7 +8,6 @@ import Testing
 struct TestWaitersTests {
     /// Each count waiter resumes exactly when the count reaches its own target, whether the count grows by one or jumps.
     @Test func countWaitersResumeEachWaiterWhenTheCountReachesItsTarget() async {
-        // Arrange
         let time = ManualTimeSource()
         let count = CountWaiters()
         let journal = TimeRecorder([String]())
@@ -20,7 +19,6 @@ struct TestWaitersTests {
         }
         await time.settle()
 
-        // Act
         count.increment()
         await time.settle()
         let afterOne = journal.value
@@ -30,7 +28,6 @@ struct TestWaitersTests {
         count.update(to: 7)
         await time.settle()
 
-        // Assert
         #expect(afterOne.isEmpty)
         #expect(afterTwo == ["2 reached"])
         #expect(journal.value == ["2 reached", "4 reached"])
@@ -40,18 +37,15 @@ struct TestWaitersTests {
 
     /// A count already reached returns at once, and a cancelled waiter returns `.cancelled` and leaves no waiter behind.
     @Test func countWaiterReachedReturnsAtOnceAndACancelledOneReturnsCancelled() async {
-        // Arrange
         let time = ManualTimeSource()
         let count = CountWaiters(initial: 3)
         let pending = time.activity.root("pending") { await count.wait(atLeast: 10) }
         await time.settle()
 
-        // Act
         let reached = await count.wait(atLeast: 3)
         pending.cancel()
         let cancelled = await pending.value
 
-        // Assert
         #expect(reached == .reached)
         #expect(cancelled == .cancelled)
         #expect(count.waiterCount == 0)
@@ -60,7 +54,6 @@ struct TestWaitersTests {
 
     /// An event latch keeps its waiters parked until it opens, then lets every wait through, including later ones.
     @Test func eventLatchParksWaitersUntilItOpensAndLetsLaterWaitsThrough() async {
-        // Arrange
         let time = ManualTimeSource()
         let latch = EventLatch()
         let journal = TimeRecorder([String]())
@@ -71,12 +64,10 @@ struct TestWaitersTests {
         await time.settle()
         let beforeOpen = journal.value
 
-        // Act
         latch.open()
         await time.settle()
         let later = await latch.wait()
 
-        // Assert
         #expect(beforeOpen.isEmpty)
         #expect(journal.value == ["opened"])
         #expect(later == .opened)
@@ -88,7 +79,6 @@ struct TestWaitersTests {
     /// passes later tasks straight through, and holds again once closed; a held task that is cancelled goes without
     /// opening the gate.
     @Test func clockFreeLatchHoldsPassersUntilOpenedAndAgainOnceClosed() async {
-        // Arrange
         let time = ManualTimeSource()
         let latch = ClockFreeLatch()
         let passed = CountWaiters()
@@ -103,7 +93,6 @@ struct TestWaitersTests {
         let heldBeforeOpen = latch.heldCount
         let passedBeforeOpen = passed.count
 
-        // Act
         latch.open()
         await time.settle()
         let throughOpen = await latch.pass()
@@ -115,7 +104,6 @@ struct TestWaitersTests {
         late.cancel()
         let lateOutcome = await late.value
 
-        // Assert
         #expect(heldBeforeOpen == 2)
         #expect(passedBeforeOpen == 0)
         #expect(passed.count == 2)

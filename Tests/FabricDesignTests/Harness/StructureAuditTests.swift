@@ -18,7 +18,6 @@ struct StructureAuditTests {
     /// which are solid as Slack's (3.25.2, 3.25.3), is glass in content. The composer's glass, in the bottom accessory
     /// with Send beside it in one container and a control inside, passes.
     @Test func glassAuditFlagsGlassInContent() throws {
-        // Arrange
         let window = FixtureWindows.make()
         let content = try #require(window.contentView)
         let document = GlassFixtures.region(.cardDocument, frame: NSRect(x: 0, y: 100, width: 700, height: 520))
@@ -51,10 +50,8 @@ struct StructureAuditTests {
         }
         let key = try RenderKey(surface: "fixture", state: "glass", appearance: .dark)
 
-        // Act
         let findings = GlassAudit.findings(in: Self.sidecar(of: window, key: key))
 
-        // Assert
         #expect(
             findings.map(\.problem) == [
                 .glassInContent(className: "NSGlassEffectView", region: .cardDocument), .glassOutsideHost(className: "NSGlassEffectView"),
@@ -68,7 +65,6 @@ struct StructureAuditTests {
     /// A view subclass that neither DESIGN.md 2.1 nor a package's registered list names is flagged; a registered
     /// subclass and AppKit's own views are not.
     @Test func customViewAuditFlagsUnlistedViews() throws {
-        // Arrange
         let window = FixtureWindows.make()
         let content = try #require(window.contentView)
         content.addSubview(UnlistedFixtureView(frame: NSRect(x: 20, y: 20, width: 100, height: 100)))
@@ -79,17 +75,14 @@ struct StructureAuditTests {
         ])
         let key = try RenderKey(surface: "fixture", state: "custom-views", appearance: .dark)
 
-        // Act
         let findings = CustomViewAudit.findings(in: Self.sidecar(of: window, key: key), catalog: catalog)
 
-        // Assert
         #expect(findings.map(\.problem) == [.unlistedView(className: "FabricDesignTests.UnlistedFixtureView")])
     }
 
     /// A menu with a Send Later item fails the feature audit (DESIGN.md 1.4, rubric G17), and a Reply item beside it
     /// passes; a Send Later button and a recording waveform symbol are flagged too.
     @Test func featureAuditFlagsExcludedItems() throws {
-        // Arrange
         let window = FixtureWindows.make()
         let content = try #require(window.contentView)
         let button = NSButton(title: "Send Later", target: nil, action: nil)
@@ -104,10 +97,8 @@ struct StructureAuditTests {
         let key = try RenderKey(surface: "fixture", state: "features", appearance: .dark)
         let sidecar = Self.sidecar(of: window, key: key, menus: ViewSnapshotter.menus([menu]))
 
-        // Act
         let findings = FeatureAudit.findings(in: sidecar, context: .other, traces: .notChecked)
 
-        // Assert
         #expect(
             findings.map(\.problem) == [
                 .excludedFeature(entry: "Send Later", found: "Send Later", place: .text),
@@ -119,7 +110,6 @@ struct StructureAuditTests {
 
     /// The microphone belongs to calls: a `mic.fill` symbol passes in a call window and fails anywhere else.
     @Test func featureAuditAllowsTheMicrophoneOnlyInCalls() throws {
-        // Arrange
         let window = FixtureWindows.make()
         let content = try #require(window.contentView)
         let microphone = NSImageView(frame: NSRect(x: 20, y: 20, width: 24, height: 24))
@@ -127,11 +117,9 @@ struct StructureAuditTests {
         content.addSubview(microphone)
         let sidecar = Self.sidecar(of: window, key: try RenderKey(surface: "fixture", state: "microphone", appearance: .dark))
 
-        // Act
         let inCall = FeatureAudit.findings(in: sidecar, context: .calls, traces: .notChecked)
         let elsewhere = FeatureAudit.findings(in: sidecar, context: .other, traces: .notChecked)
 
-        // Assert
         #expect(inCall.isEmpty)
         #expect(elsewhere.count == 1, "\(sidecar.views.flatMap(\.symbols).map(\.name))")
         #expect(elsewhere.allSatisfy { if case .excludedFeature("Recording voice messages", _, .symbol) = $0.problem { true } else { false } })
@@ -140,7 +128,6 @@ struct StructureAuditTests {
     /// With a menu trace table, a menu item that maps to no feature row of DESIGN.md 1.5 is flagged and a traced one
     /// is not (W14.3's menu test supplies the menu bar's table).
     @Test func featureAuditFlagsMenuItemsWithoutATraceRow() throws {
-        // Arrange
         let window = FixtureWindows.make()
         let menu = NSMenu(title: "Conversation")
         menu.addItem(withTitle: "Pin", action: nil, keyEquivalent: "")
@@ -148,10 +135,8 @@ struct StructureAuditTests {
         let table = MenuTraceTable(rows: ["Pin": "Favourites and low priority"])
         let sidecar = Self.sidecar(of: window, key: try RenderKey(surface: "fixture", state: "traces", appearance: .dark), menus: ViewSnapshotter.menus([menu]))
 
-        // Act
         let findings = FeatureAudit.findings(in: sidecar, context: .other, traces: .against(table))
 
-        // Assert
         #expect(findings.map(\.problem) == [.menuItemWithoutTrace(menu: "Conversation", title: "Make Coffee")])
     }
 
@@ -159,7 +144,6 @@ struct StructureAuditTests {
     /// buttons and comes back; a button outside the loop is flagged as unreachable, and a loop whose last view leads
     /// nowhere is flagged as open.
     @Test func keyViewLoopAuditFlagsUnreachableControlsAndOpenLoops() throws {
-        // Arrange
         let window = FixtureWindows.make()
         let content = try #require(window.contentView)
         let search = NSSearchField(frame: NSRect(x: 20, y: 600, width: 200, height: 28))
@@ -180,11 +164,9 @@ struct StructureAuditTests {
         let closed = Self.sidecar(of: window, key: key)
         ViewTreeIsland.setNextKeyView(of: second, to: content)
 
-        // Act
         let closedFindings = KeyViewLoopAudit.findings(in: closed)
         let openFindings = KeyViewLoopAudit.findings(in: Self.sidecar(of: window, key: key))
 
-        // Assert
         #expect(
             closedFindings.map(\.problem) == [.unreachableByKeyboard(className: "NSButton")],
             "\(closedFindings.compactMap { $0.view.flatMap(closed.view) }.map { view in ([view] + closed.ancestors(of: view)).map { "\($0.className) \($0.identifier ?? "")" } })")
@@ -193,7 +175,6 @@ struct StructureAuditTests {
 
     /// A symbol outside DESIGN.md 2.8's table is flagged; one in the table is not.
     @Test func symbolAuditFlagsSymbolsOutsideTheTable() throws {
-        // Arrange
         let window = FixtureWindows.make()
         let content = try #require(window.contentView)
         for (index, name) in ["square.and.pencil", "cloud.sun"].enumerated() {
@@ -203,10 +184,8 @@ struct StructureAuditTests {
         }
         let sidecar = Self.sidecar(of: window, key: try RenderKey(surface: "fixture", state: "symbols", appearance: .dark))
 
-        // Act
         let findings = SymbolAudit.findings(in: sidecar)
 
-        // Assert
         #expect(findings.map(\.problem) == [.symbolNotInTable(name: "cloud.sun")], "\(findings)")
     }
 
@@ -214,7 +193,6 @@ struct StructureAuditTests {
     /// the shield is not; beside a "Private" join-rule label the shield is flagged and the padlock is not; and a retired
     /// padlock (`lock.fill`) is flagged wherever it stands, here beside nothing.
     @Test func encryptionNeverUsesThePadlock() throws {
-        // Arrange
         let window = FixtureWindows.make()
         let content = try #require(window.contentView)
         let cases: [(symbol: String, label: String)] = [
@@ -233,10 +211,8 @@ struct StructureAuditTests {
         }
         let sidecar = Self.sidecar(of: window, key: try RenderKey(surface: "fixture", state: "padlocks", appearance: .dark))
 
-        // Act
         let findings = SymbolAudit.padlockFindings(in: sidecar)
 
-        // Assert
         #expect(
             findings.map(\.problem) == [.padlockOnEncryption(name: "lock"), .shieldOnJoinRule(name: "checkmark.shield"), .retiredPadlock(name: "lock.fill")],
             "\(findings)")

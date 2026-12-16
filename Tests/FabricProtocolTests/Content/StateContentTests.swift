@@ -24,7 +24,6 @@ extension FabricProtocolSuite {
         /// Values the specification does not list decode into `unknown` and re-encode verbatim, in every
         /// open enum a state event has.
         @Test func openEnumsKeepUnknownValuesVerbatim() throws {
-            // Arrange
             let join = #"{"join_rule":"org.example.vip","allow":[{"type":"org.example.cond","room_id":"!r:a"}]}"#
             let member = #"{"membership":"org.example.visiting"}"#
             let history = #"{"history_visibility":"org.example.secret"}"#
@@ -32,14 +31,12 @@ extension FabricProtocolSuite {
             let encryption = #"{"algorithm":"org.example.crypt","rotation_period_ms":1}"#
             let create = #"{"room_version":"org.example.v13","type":"org.example.room"}"#
 
-            // Act
             let decoded = try [
                 content("m.room.join_rules", join), content("m.room.member", member),
                 content("m.room.history_visibility", history), content("m.room.guest_access", guest),
                 content("m.room.encryption", encryption), content("m.room.create", create),
             ]
 
-            // Assert
             guard case .joinRules(let rules) = decoded[0], case .member(let membership) = decoded[1],
                 case .historyVisibility(let visibility) = decoded[2], case .guestAccess(let access) = decoded[3],
                 case .roomEncryption(let algorithm) = decoded[4], case .roomCreate(let created) = decoded[5]
@@ -64,16 +61,13 @@ extension FabricProtocolSuite {
         /// Power levels keep every level as written: integers written as strings, huge numbers and members
         /// Fabric does not model all survive, because the room version decides what they mean.
         @Test func powerLevelsKeepLevelsAsWritten() throws {
-            // Arrange
             let text = """
                 {"ban":"50","kick":100,"users_default":0,"events":{"m.room.name":"60"},
                  "users":{"@a:b":9007199254740993},"notifications":{"room":"50"},"org.example.extra":true}
                 """
 
-            // Act
             let decoded = try content("m.room.power_levels", text)
 
-            // Assert
             guard case .powerLevels(let levels) = decoded else {
                 Issue.record("expected power levels, got \(decoded)")
                 return
@@ -88,16 +82,13 @@ extension FabricProtocolSuite {
         /// A create content without `room_version` has none, which the room-version rules read as
         /// version 1, and it keeps the predecessor and creators.
         @Test func createContentWithoutRoomVersionHasNone() throws {
-            // Arrange
             let text = """
                 {"creator":"@a:b","m.federate":false,"predecessor":{"room_id":"!old:b","event_id":"$e:b"},
                  "additional_creators":["@c:b"]}
                 """
 
-            // Act
             let decoded = try content("m.room.create", text)
 
-            // Assert
             guard case .roomCreate(let create) = decoded else {
                 Issue.record("expected create, got \(decoded)")
                 return
@@ -112,15 +103,12 @@ extension FabricProtocolSuite {
         /// An empty content removes a space child, so it decodes with no `via` instead of failing, and a
         /// `null` display name stays as sent.
         @Test func emptyAndNullMembersDecodeAsAbsent() throws {
-            // Arrange
             let child = "{}"
             let member = #"{"membership":"join","displayname":null,"avatar_url":null}"#
 
-            // Act
             let space = try content("m.space.child", child)
             let joined = try content("m.room.member", member)
 
-            // Assert
             guard case .spaceChild(let spaceChild) = space, case .member(let memberContent) = joined else {
                 Issue.record("unexpected cases \(space) \(joined)")
                 return
@@ -135,13 +123,10 @@ extension FabricProtocolSuite {
         /// A member of a direct-chat map that is not a user with a list of rooms is not an entry and is kept
         /// beside the entries.
         @Test func directMapKeepsInvalidMembersBesideEntries() throws {
-            // Arrange
             let text = #"{"@bob:a":["!r1:a","!r2:a"],"not a user":["!r:a"],"@carol:a":"!r:a"}"#
 
-            // Act
             let decoded = try content("m.direct", text)
 
-            // Assert
             guard case .direct(let direct) = decoded else {
                 Issue.record("expected direct, got \(decoded)")
                 return
@@ -155,17 +140,14 @@ extension FabricProtocolSuite {
         /// Receipts decode per event, per type and per user with their thread and timestamp, and anything
         /// that is not a receipt is kept.
         @Test func receiptsDecodeByEventTypeAndUser() throws {
-            // Arrange
             let text = """
                 {"$e1:a":{"m.read":{"@a:b":{"ts":5,"thread_id":"main"}},"m.read.private":{"@c:d":{"ts":6}},
                           "org.example.type":{"@a:b":{}}},
                  "not an event":{"m.read":{}},"$e2:a":"oops"}
                 """
 
-            // Act
             let decoded = try content("m.receipt", text)
 
-            // Assert
             guard case .receipt(let receipts) = decoded else {
                 Issue.record("expected receipt, got \(decoded)")
                 return
@@ -183,15 +165,12 @@ extension FabricProtocolSuite {
         /// Tags keep their order values as written and their user-defined names, and the ignore list keeps
         /// every ignored user.
         @Test func tagsAndIgnoredUsersKeepEveryEntry() throws {
-            // Arrange
             let tags = #"{"tags":{"m.favourite":{"order":0.25},"u.work":{"order":1},"m.lowpriority":{}}}"#
             let ignored = #"{"ignored_users":{"@spam:a":{},"@more:b":{"reason":"rude"}}}"#
 
-            // Act
             let tagContent = try content("m.tag", tags)
             let ignoredContent = try content("m.ignored_user_list", ignored)
 
-            // Assert
             guard case .tag(let tag) = tagContent, case .ignoredUserList(let list) = ignoredContent else {
                 Issue.record("unexpected cases \(tagContent) \(ignoredContent)")
                 return
@@ -207,18 +186,15 @@ extension FabricProtocolSuite {
         /// An image pack keeps its images in order under their shortcodes, and a policy rule with a
         /// recommendation Fabric does not know keeps it.
         @Test func imagePackAndPolicyRuleKeepOrderAndUnknownValues() throws {
-            // Arrange
             let pack = """
                 {"images":{"wave":{"url":"mxc://a/w","body":"wave"},"smile":{"url":"mxc://a/s","info":{"w":8,"h":8}}},
                  "pack":{"display_name":"Fun","usage":["emoticon","org.example.use"]}}
                 """
             let rule = #"{"entity":"@bad:a","recommendation":"org.matrix.mjolnir.ban","reason":"spam"}"#
 
-            // Act
             let packContent = try content("m.room.image_pack", pack)
             let ruleContent = try content("m.policy.rule.user", rule)
 
-            // Assert
             guard case .imagePack(let imagePack) = packContent, case .policyRule(let target, let policy) = ruleContent
             else {
                 Issue.record("unexpected cases \(packContent) \(ruleContent)")

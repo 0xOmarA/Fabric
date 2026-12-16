@@ -41,17 +41,14 @@ struct CustomEmoteCompositionTests {
     /// The room's emoji pack is offered for `:wave`, the equal shortcode first and named by its pack, before the emoji;
     /// the sticker pack offers nothing.
     @Test func roomPackImagesAreOfferedFirstWhenTheirNameIsEqual() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(
             rooms: 1, messages: 1,
             state: [0: [SceneState(type: "m.room.image_pack", content: Self.party, stateKey: "party"), SceneState(type: "m.room.image_pack", content: Self.stickers, stateKey: "stickers")]])
         await open.waitUntilOwned()
 
-        // Act
         let found = try await Self.suggestions("wave", in: open)
         await open.close()
 
-        // Assert
         #expect(found.first?.title == ":wave:")
         #expect(found.first?.detail == "Party")
         #expect(found.first?.insertion == .emote(ImagePackImage(shortcode: "wave", url: try MxcUri("mxc://fabric.test/wave"), body: "a waving cat")))
@@ -63,24 +60,20 @@ struct CustomEmoteCompositionTests {
 
     /// Two packs sharing `wave` give two rows, each with the pack's slug, and neither is chosen for the user.
     @Test func sharedShortcodeGivesTwoRowsToldApartByPack() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(
             rooms: 1, messages: 1,
             state: [0: [SceneState(type: "m.room.image_pack", content: Self.party, stateKey: "party"), SceneState(type: "m.room.image_pack", content: Self.other, stateKey: "other")]])
         await open.waitUntilOwned()
 
-        // Act
         let found = try await Self.suggestions("wave", in: open).filter { if case .packImage = $0.leading { true } else { false } }
         await open.close()
 
-        // Assert
         #expect(found.map(\.title).filter { $0.hasPrefix(":wave/") }.sorted() == [":wave/other:", ":wave/party:"])
         #expect(Set(found.compactMap(\.detail)).isSuperset(of: ["Party", "Other"]))
     }
 
     /// A pack tab's Manage Packs… closes the picker and opens the packs sheet, whose rows are the account's references.
     @Test func managePacksOpensTheSheetFromATab() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(
             rooms: 1, messages: 1, state: [0: [SceneState(type: "m.room.image_pack", content: Self.stickers, stateKey: "stickers")]])
         await open.waitUntilOwned()
@@ -89,14 +82,12 @@ struct CustomEmoteCompositionTests {
         let menu = try #require(picker.pickerView.tabs.last?.menu)
         let manage = try #require(menu.items.firstIndex { $0.title == "Manage Packs…" })
 
-        // Act
         await open.scene.settled { menu.performActionForItem(at: manage) }
         await open.scene.settle { if case .managePacks? = open.window.form?.kind { true } else { false } }
         let sheet = open.window.form?.window.contentViewController as? ManagePacksViewController
         let pickerOpen = open.window.stickerPicker
         await open.close()
 
-        // Assert
         #expect(pickerOpen == nil)
         #expect(sheet?.title == "Stickers and emoji")
         #expect(sheet?.packs == [])

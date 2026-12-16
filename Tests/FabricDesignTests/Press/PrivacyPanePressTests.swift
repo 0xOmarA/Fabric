@@ -23,7 +23,6 @@ struct PrivacyPanePressTests {
     /// SwiftUI updates on a run-loop turn the test never takes); a checkbox row's press reports false though its action
     /// ran, so the model's state is the oracle of that press.
     @Test func aShownRecoveryKeySurvivesAPressOfTheCardUntilLater() async throws {
-        // Arrange
         DrawnTextReader.enable()
         let gateway = KeyMakingGateway()
         let actions = SecurityActionModel(account: Self.account.key, gateway: gateway, stages: UIAStageModel(time: ManualTimeSource().timeSource), time: ManualTimeSource().timeSource)
@@ -36,7 +35,6 @@ struct PrivacyPanePressTests {
         let shown = SettingsPressWindow(account: Self.account, pane: .privacyAndSecurity, rows: rows)
         let keyBefore = Self.showsRecoveryKey(in: shown.window)
 
-        // Act
         let pressedWithKey = shown.press(PrivacyCopy.backUpKeys)
         await actions.settled()
         shown.close()
@@ -52,7 +50,6 @@ struct PrivacyPanePressTests {
         let stateAfterLater = actions.state
         afterLater.close()
 
-        // Assert
         #expect(keyBefore, "the window shows \(shown.labels())")
         #expect(keyAfterPress, "the key was wiped by the press (pressed: \(pressedWithKey))")
         guard case .finished(.setUpRecovery, .completed(.recoveryKeyCreated)) = stateAfterPress else {

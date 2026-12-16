@@ -34,7 +34,6 @@ struct DeferredMigrationTests {
     /// and shows its 40 rows, the composer takes typing, and the footer's line shows two of six items done; once the chunk is
     /// let go the job finishes and the line goes. No chunk ran on the main thread.
     @Test func heldMigrationChunkLeavesTheRoomTheComposerAndTheProgressBannerWorking() async throws {
-        // Arrange
         let gate = MigrationGate(holdAt: 2)
         let scene = try AppScene(migrations: try DataMigrationSet([GatedMigration(total: 6, gate: gate)]), wire: .homeserver)
         scene.waitEndedOnlyByTheTest(MigrationGate.heldChunk)
@@ -57,7 +56,6 @@ struct DeferredMigrationTests {
         })
         await scene.settle { gate.isHolding }
 
-        // Act
         session.open(rooms[1].room, origin: .pointer)
         let footer = try #require(composition.window?.windowHealth.footer)
         await scene.settle {
@@ -73,7 +71,6 @@ struct DeferredMigrationTests {
         await scene.settle { session.migrationProgress == .none && footer.lines.allSatisfy { $0.progress == nil } }
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(rested == .resting)
         #expect(heldWhileInteracting)
         #expect(rowsWhileHeld == 40, "\(composition.window?.timeline.displayed.map(\.id) ?? [])")

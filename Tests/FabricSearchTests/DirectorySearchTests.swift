@@ -11,7 +11,6 @@ struct DirectorySearchTests {
     /// The switcher finds rooms offline by name with a diacritic-free query and an unnamed DM by its member's display
     /// name, never a room by a piece inside its topic's words; a left room disappears from the directory.
     @Test func offlineSwitcherFindsObscureRoomAndUnnamedDmMember() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let carol = TestIDs.user("@carol:fabric.test")
         let named = TestIDs.room("named")
@@ -28,13 +27,11 @@ struct DirectorySearchTests {
         try await store.setRoom(left, own: .left)
         let search = DirectorySearch(readers: store.readers, damage: RecordingDamage())
 
-        // Act
         let byName = try await search.rooms(matching: UserText("societe"), limit: 10)
         let byTopic = try await search.rooms(matching: UserText("scur"), limit: 10)
         let byMember = try await search.rooms(matching: UserText("zyx"), limit: 10)
         let byPrefix = try await search.rooms(matching: UserText("so"), limit: 10)
 
-        // Assert
         #expect(byName == [named])
         #expect(byTopic.isEmpty)
         #expect(byMember == [dm])
@@ -47,7 +44,6 @@ struct DirectorySearchTests {
     /// trigram table) and a two-letter prefix (the word table), at most `suggestionStepBudget` steps each, and lists
     /// the three matching rooms. The work is counted by `ReadTransaction.statementSteps`, summed per store.
     @Test func fiveThousandRoomSuggestionQueryStaysWithinItsWorkCount() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let matching = ["Glass Experiments", "Glass Studio", "Stained Glass"].enumerated().map { (room: TestIDs.room("glass\($0.offset)"), name: $0.element) }
         try await store.setRooms(named: matching + Self.filler(0..<497))
@@ -55,11 +51,9 @@ struct DirectorySearchTests {
         let atFiveHundred = try await Self.work(of: ["glass", "gl"], on: search, in: store)
         try await store.setRooms(named: Self.filler(497..<4_997))
 
-        // Act
         let atFiveThousand = try await Self.work(of: ["glass", "gl"], on: search, in: store)
         let rooms = try await search.rooms(matching: UserText("glass"), limit: 24)
 
-        // Assert
         #expect(Set(rooms) == Set(matching.map(\.room)))
         for (index, work) in atFiveThousand.enumerated() {
             #expect(work == atFiveHundred[index])
@@ -91,7 +85,6 @@ struct DirectorySearchTests {
     /// room is dropped. The account's own join changes every member's shared rooms, so those rows come from the
     /// `searchIndex` job, which the test drains.
     @Test func peopleSearchFindsJoinedMembersByNameAndUserId() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let room = TestIDs.room("team")
         let dave = TestIDs.user("@dave:fabric.test")
@@ -107,12 +100,10 @@ struct DirectorySearchTests {
         _ = try await store.drain()
         let search = DirectorySearch(readers: store.readers, damage: RecordingDamage())
 
-        // Act
         let byName = try await search.people(matching: UserText("orsted"), limit: 10)
         let byId = try await search.people(matching: UserText("dave:fabric"), limit: 10)
         let leftMember = try await search.people(matching: UserText("erin"), limit: 10)
 
-        // Assert
         #expect(byName.map(\.user) == [dave])
         #expect(byName.first?.displayNames == [UserText("Dave Örsted")])
         #expect(byId.map(\.user) == [dave])
@@ -124,7 +115,6 @@ struct DirectorySearchTests {
     /// user ID nobody shares a room with still yields that user through the profile lookup; a directory failure
     /// leaves the local results and is reported once.
     @Test func peopleMergeLocalDirectoryAndProfileByUserId() async throws {
-        // Arrange
         let store = try await SearchStore.make()
         let room = TestIDs.room("crew")
         let frank = TestIDs.user("@frank:fabric.test")
@@ -134,13 +124,11 @@ struct DirectorySearchTests {
         let server = FakePeopleServer(directory: [DirectoryPerson(user: frank, displayName: UserText("Frank")), DirectoryPerson(user: gina, displayName: nil)])
         let search = PeopleSearch(directory: DirectorySearch(readers: store.readers, damage: RecordingDamage()), server: server)
 
-        // Act
         let merged = try await search.people(matching: UserText("frank"))
         let byId = try await search.people(matching: UserText(stranger.rawValue))
         server.failDirectory()
         let failing = try await search.people(matching: UserText("frank"))
 
-        // Assert
         #expect(merged.people.map(\.user) == [frank, gina])
         #expect(merged.people.map(\.source) == [.localAndDirectory, .directory])
         #expect(byId.people.last?.user == stranger)

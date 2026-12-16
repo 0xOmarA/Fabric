@@ -21,14 +21,12 @@ struct SearchFirstPageReportTests {
     /// Twenty warm and twenty cold first pages of each query over 1,000,000 documents, reported as `search.firstPage`,
     /// `search.firstPage.twoTerms` and `search.roomScopedCommonTerm`, each also with `.cold`.
     @Test func firstPageOverAMillionDocumentsReport() async throws {
-        // Arrange
         var index = try await SeededIndex.make()
         try await index.grow(to: 1_000_000)
         var warm: [SeededQuery: [Duration]] = [:]
         var cold: [SeededQuery: [Duration]] = [:]
         var wrongPages: [String] = []
 
-        // Act
         for query in SeededQuery.allCases {
             for _ in 0..<Self.samples {
                 let warmPage = try await Self.timedFirstPage(query, on: index.store.readers)
@@ -42,7 +40,6 @@ struct SearchFirstPageReportTests {
             }
         }
 
-        // Assert
         #expect(wrongPages.isEmpty)
         for query in SeededQuery.allCases {
             try ReportRun.record(try ReportFigure(scenario: query.scenario, durations: warm[query] ?? [], target: Self.target))

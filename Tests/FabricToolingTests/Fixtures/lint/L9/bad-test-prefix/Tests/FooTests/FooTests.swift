@@ -1,12 +1,10 @@
 import Testing
 
 struct FooTests {
-    @Test func testReturnsOne() {
-        // Arrange
+    @Test("works across lines")
+    func testReturnsOne() {
         let one = 1
-        // Act
         let value = one
-        // Assert
         #expect(value == 1)
     }
 }

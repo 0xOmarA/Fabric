@@ -17,7 +17,6 @@ struct CryptoStateCodecTests {
     /// neighbour written by this build still decodes to exactly the stored ratchet; the stored plaintext of a
     /// row this build wrote starts with the current codec version, so the version really is per row.
     @Test func cryptoStateCodecVersionedPerRow() async throws {
-        // Arrange
         let bound = try await CryptoStore.bound()
         let damaged = try SessionMaterial.make()
         let neighbour = try SessionMaterial.make()
@@ -32,7 +31,6 @@ struct CryptoStateCodecTests {
         }.value
         let readers = try bound.fixture.readers()
 
-        // Act
         let snapshotRead = await StoreOutcome.of {
             try await CryptoStore.read(readers) { snapshot throws(StoreFailure) in
                 try OlmSessionStore.session(damagedID, in: snapshot)
@@ -47,7 +45,6 @@ struct CryptoStateCodecTests {
             try OlmSessionStore.session(neighbourID, in: snapshot)
         }
 
-        // Assert
         let expectedFailure = StoreFailure.corruptRow(
             RowLocation(module: .e2ee, column: "olm_session.state", defect: .sealedFormat))
         #expect(originalVersion == CryptoStateCodec.currentVersion)
@@ -65,7 +62,6 @@ struct CryptoStateCodecTests {
     /// A sealed state copied into another session's row fails authentication there, because the associated
     /// data binds the row key: it never decrypts to plausible state.
     @Test func sealedStateMovedToAnotherRowFailsAuthentication() async throws {
-        // Arrange
         let bound = try await CryptoStore.bound()
         let source = try SessionMaterial.make()
         let target = try SessionMaterial.make()
@@ -78,14 +74,12 @@ struct CryptoStateCodecTests {
         }
         let readers = try bound.fixture.readers()
 
-        // Act
         let moved = await StoreOutcome.of {
             try await CryptoStore.read(readers) { snapshot throws(StoreFailure) in
                 try OlmSessionStore.session(targetID, in: snapshot)
             }
         }
 
-        // Assert
         #expect(
             moved == .failed(.corruptRow(RowLocation(module: .e2ee, column: "olm_session.state", defect: .sealedAuthenticationFailed))))
     }

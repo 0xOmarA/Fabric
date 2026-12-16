@@ -15,7 +15,6 @@ struct SystemEventsTests {
     /// Sleep, wake and display notifications reach a subscriber as their events, in the order they were posted,
     /// after the path status the stream starts with.
     @Test func workspaceNotificationsArriveAsEventsInOrder() async {
-        // Arrange
         let sources = SystemEventFixture.sources()
         let events = WorkspaceSystemEvents(sources: sources)
         let stream = events.events()
@@ -25,26 +24,22 @@ struct SystemEventsTests {
             NSWorkspace.screensDidWakeNotification,
         ]
 
-        // Act
         for name in names {
             sources.workspace.post(name: name, object: nil)
         }
         let later = await StreamCollection.collect(4, from: stream, where: SystemEventFixture.isNotPath)
 
-        // Assert
         #expect(first.count == 1 && SystemEventFixture.isPath(first[0]))
         #expect(later == [.willSleep, .didWake, .displaysAsleep, .displaysAwake])
     }
 
     /// Switching away and back, and locking and unlocking, each make the session inactive and then active again.
     @Test func sessionSwitchAndScreenLockReportInactiveThenActive() async {
-        // Arrange
         let sources = SystemEventFixture.sources()
         let events = WorkspaceSystemEvents(sources: sources)
         let stream = events.events()
         _ = await StreamCollection.collect(1, from: stream)
 
-        // Act
         sources.workspace.post(name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
         let away = await StreamCollection.collect(1, from: stream, where: SystemEventFixture.isNotPath)
         sources.workspace.post(name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
@@ -54,34 +49,27 @@ struct SystemEventsTests {
         sources.distributed.postNotificationName(sources.screenUnlocked, object: nil, userInfo: nil, deliverImmediately: true)
         let unlocked = await StreamCollection.collect(1, from: stream, where: SystemEventFixture.isNotPath)
 
-        // Assert
         #expect(away + back + locked + unlocked == [.sessionInactive, .sessionActive, .sessionInactive, .sessionActive])
     }
 
     /// The combined session state: a lock while switched away and an unlock before switching back change nothing;
     /// only the return to an unlocked session in front reports `sessionActive`.
     @Test func sessionPresenceCombinesSwitchAndLock() {
-        // Arrange
         var presence = SessionPresence()
         let changes: [SessionChange] = [.switchedAway, .screenLocked, .screenUnlocked, .switchedBack, .screenLocked, .switchedAway, .switchedBack, .screenUnlocked]
 
-        // Act
         let events = changes.map { presence.apply($0) }
 
-        // Assert
         #expect(events == [.sessionInactive, nil, nil, .sessionActive, .sessionInactive, nil, nil, .sessionActive])
     }
 
     /// A satisfied path names its first interface, unsatisfied and requires-connection read as unsatisfied, and a
     /// satisfied path without interfaces is not reported.
     @Test func pathReadingCarriesThePrimaryInterface() {
-        // Arrange
         let cases: [(NWPath.Status, [String])] = [(.satisfied, ["en0", "utun3"]), (.satisfied, ["utun3", "en0"]), (.unsatisfied, ["en0"]), (.requiresConnection, []), (.satisfied, [])]
 
-        // Act
         let readings = cases.map { PathStatusReading(status: $0.0, interfaces: $0.1) }
 
-        // Assert
         #expect(
             readings == [
                 .report(.satisfied(PrimaryInterface(name: "en0"))), .report(.satisfied(PrimaryInterface(name: "utun3"))), .report(.unsatisfied),
@@ -92,15 +80,12 @@ struct SystemEventsTests {
     /// The first event of a stream is the path status an independent path monitor reads now, and a second subscriber
     /// receives the same status at once.
     @Test func eventsBeginWithTheCurrentPathStatus() async {
-        // Arrange
         let events = WorkspaceSystemEvents(sources: SystemEventFixture.sources())
         let expected = await SystemEventFixture.currentPath()
 
-        // Act
         let first = await StreamCollection.collect(1, from: events.events())
         let second = await StreamCollection.collect(1, from: events.events())
 
-        // Assert
         #expect(first == expected.map { [.path($0)] })
         #expect(second == first)
     }
@@ -108,14 +93,11 @@ struct SystemEventsTests {
     /// The system idle reading converts to a duration: negative and not-a-number readings are no idle time, readings
     /// above a day are a day, and the live reading lies within those bounds.
     @Test func inputIdleReadingIsBoundedAndNonNegative() {
-        // Arrange
         let readings: [Double] = [-3, .nan, 0, 1.5, 172_800, .infinity]
 
-        // Act
         let durations = readings.map(IdleReading.duration(seconds:))
         let live = SystemInputIdle().idleNow()
 
-        // Assert
         #expect(durations == [.zero, .zero, .zero, .milliseconds(1_500), IdleReading.ceiling, IdleReading.ceiling])
         #expect(live >= .zero && live <= IdleReading.ceiling)
     }

@@ -18,13 +18,10 @@ struct ComponentGalleryTests {
     /// flat form) and its veil; on the colour sheet every swatch fills with its role's resolved value (5.4 step 6).
     @Test(arguments: GallerySheet.allCases, DesignAppearance.allCases)
     func gallerySidecarHoldsEveryStateWithItsEdgesFillsAndSwatches(sheet: GallerySheet, appearance: DesignAppearance) throws {
-        // Arrange
         let required = ComponentGallery.requiredStates(of: sheet)
 
-        // Act
         let sidecar = try GalleryRenderer.sidecar(of: sheet, appearance: appearance)
 
-        // Assert
         #expect(sidecar.cells.map(\.state) == required)
         #expect(sidecar.scale == 2 && sidecar.sheet == sheet.rawValue && sidecar.appearance == appearance.rawValue)
         #expect(sidecar.size.width == sidecar.size.width.rounded() && sidecar.size.height == sidecar.size.height.rounded(), "\(sidecar.size)")
@@ -63,14 +60,11 @@ struct ComponentGalleryTests {
     /// band's corners is `cardBackground` of the appearance.
     @Test(arguments: GalleryRenderCase.all)
     func everyGalleryCellDrawsOverItsAppearancesBackground(of render: GalleryRenderCase) throws {
-        // Arrange
         let background = FabricColor.resolved(.cardBackground, in: render.appearance)
 
-        // Act
         let drawing = try GalleryRenderer.draw(render.sheet, appearance: render.appearance, band: render.band)
         let grid = try PixelGrid(drawing.bitmap)
 
-        // Assert
         let region = drawing.region
         #expect(GalleryBand.regions(in: drawing.sidecar).count == GalleryRenderCase.bands(of: render.sheet), "\(render.sheet) changed its number of bands")
         let cells = drawing.sidecar.cells.filter { region.contains(CGPoint(x: $0.frame.x, y: $0.frame.y)) }
@@ -92,14 +86,11 @@ struct ComponentGalleryTests {
     /// `.json` and nothing else; the PNG is RGB in sRGB at the sidecar's scale of 2 and holds exactly the drawn pixels;
     /// the sidecar on disk decodes to the one returned.
     @Test func galleryFileIsAnSRGBPNGAtScaleTwoBesideItsSidecar() throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "gallery-file")
         let drawing = try GalleryRenderer.draw(.inlineErrorLine, appearance: .highContrastDark)
 
-        // Act
         let render = try GalleryRenderer.write(drawing, into: folder)
 
-        // Assert
         let size = drawing.sidecar.size
         let stem = "inline-error-line.dark.high.\(Int(size.width))x\(Int(size.height))"
         let gallery = folder.appending(path: "gallery", directoryHint: .isDirectory)
@@ -119,13 +110,10 @@ struct ComponentGalleryTests {
     /// in its rows, for every band: the bands tile the sheet and stack into the whole drawing.
     @Test(arguments: GalleryRenderCase.all.filter { $0.sheet == .typography && $0.appearance == .highContrastDark })
     func galleryBandsStackIntoTheWholeSheet(of render: GalleryRenderCase) throws {
-        // Arrange
         let whole = try PixelGrid(GalleryRenderer.draw(render.sheet, appearance: render.appearance).bitmap)
 
-        // Act
         let drawing = try GalleryRenderer.draw(render.sheet, appearance: render.appearance, band: render.band)
 
-        // Assert
         let region = drawing.region
         #expect(region.height > 0 && region.minX == 0 && Int(region.width) * 2 == whole.width, "\(region)")
         let rows = whole.cropped(x: 0, y: Int(region.minY) * 2, width: whole.width, height: Int(region.height) * 2)
@@ -138,13 +126,10 @@ struct ComponentGalleryTests {
     /// reaches into the band.
     @Test(arguments: GalleryRenderCase.all.filter { $0.sheet == .avatars && $0.appearance == .highContrastDark })
     func galleryBandHidesNothingThatDrawsIntoIt(of render: GalleryRenderCase) throws {
-        // Arrange
         let sheet = render.sheet, appearance = render.appearance
 
-        // Act
         let comparison = try GalleryRenderer.drawBandBothWays(sheet, appearance: appearance, band: render.band)
 
-        // Assert
         let region = comparison.band.region
         #expect(region == render.band.region(in: comparison.band.sidecar), "\(region)")
         let hidden = try PixelGrid(comparison.band.bitmap), everyView = try PixelGrid(comparison.everyView)
@@ -157,14 +142,11 @@ struct ComponentGalleryTests {
     /// and a band past the last has no region.
     @Test(arguments: BandSheet.allCases)
     nonisolated func galleryBandsCutTheSheetAtRowsWithinTheirHeight(of sheet: BandSheet) throws {
-        // Arrange
         let sidecar = try sheet.sidecar()
 
-        // Act
         let regions = GalleryBand.regions(in: sidecar)
         let past = try #require(GalleryBand(index: regions.count)).region(in: sidecar)
 
-        // Assert
         #expect(regions.map { [$0.minY, $0.maxY] } == sheet.cuts, "\(regions)")
         #expect(regions.allSatisfy { $0.minX == 0 && $0.width == 960 })
         #expect(past == nil)
@@ -175,13 +157,10 @@ struct ComponentGalleryTests {
     /// skipped otherwise.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["FABRIC_DESIGN_RENDERS"] != nil))
     func galleryRendersIntoTheRenderFolder() throws {
-        // Arrange
         let folder = URL(filePath: ProcessInfo.processInfo.environment["FABRIC_DESIGN_RENDERS"] ?? "", directoryHint: .isDirectory)
 
-        // Act
         let renders = try GalleryRenderer.renderAll(into: folder)
 
-        // Assert
         #expect(renders.count == GallerySheet.allCases.count * DesignAppearance.allCases.count)
     }
 

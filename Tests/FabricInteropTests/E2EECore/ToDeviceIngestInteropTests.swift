@@ -25,7 +25,6 @@ import Testing
     /// leaves every crypto table and the intents exactly as the first left them.
     @Test func duplicatedSyncResponseIsIdempotent() async throws {
         try await Vodozemac.with { oracle in
-            // Arrange
             let device = try await CoreDevice.create(sender: ToDeviceServer(), oneTimeKeys: 5)
             let fabric = try await device.keys()
             let oneTimeKey = try await device.read { txn throws(StoreFailure) in try PreKeyStore.keys(.oneTime, state: .published, in: txn) }
@@ -38,13 +37,11 @@ import Testing
             let ingest = device.ingest
             let before = try await CoreSnapshot.of(device)
 
-            // Act
             let first = try await device.write { txn throws(StoreFailure) in try ingest.applyToDevice(batch, context: context, in: &txn) }
             let afterFirst = try await CoreSnapshot.of(device)
             let second = try await device.write { txn throws(StoreFailure) in try ingest.applyToDevice(batch, context: context, in: &txn) }
             let afterSecond = try await CoreSnapshot.of(device)
 
-            // Assert
             #expect(first.decrypted == 1)
             #expect(first.roomKeys == 1)
             #expect(second.duplicates == 1)
@@ -64,7 +61,6 @@ import Testing
     /// cancelled request collapses before an answer could be built, so one request stays open.
     @Test func requestBacklogDoesNotDelayRoomKey() async throws {
         try await Vodozemac.with { oracle in
-            // Arrange
             let device = try await CoreDevice.create(sender: ToDeviceServer(), oneTimeKeys: 5)
             let fabric = try await device.keys()
             let oneTimeKey = try await device.read { txn throws(StoreFailure) in try PreKeyStore.keys(.oneTime, state: .published, in: txn) }
@@ -81,10 +77,8 @@ import Testing
             let ingest = device.ingest
             let before = try await CoreSnapshot.of(device)
 
-            // Act
             let summary = try await device.write { txn throws(StoreFailure) in try ingest.applyToDevice(batch, context: context, in: &txn) }
 
-            // Assert
             let after = try await CoreSnapshot.of(device)
             #expect(summary.roomKeys == 1)
             #expect(summary.plaintext == 4_001)
@@ -100,7 +94,6 @@ import Testing
     /// B7; EI 1.16): a re-addressed to-device event never files a session under the wrong sender.
     @Test func olmPayloadsThatMisnameSenderOrRecipientAreDiscarded() async throws {
         try await Vodozemac.with { oracle in
-            // Arrange
             let device = try await CoreDevice.create(sender: ToDeviceServer(), oneTimeKeys: 5)
             let fabric = try await device.keys()
             let oneTimeKey = try await device.read { txn throws(StoreFailure) in try PreKeyStore.keys(.oneTime, state: .published, in: txn) }
@@ -118,11 +111,9 @@ import Testing
             let context = try Self.context(events: batch.count)
             let ingest = device.ingest
 
-            // Act
             let summary = try await device.write { txn throws(StoreFailure) in try ingest.applyToDevice(batch, context: context, in: &txn) }
             let after = try await CoreSnapshot.of(device)
 
-            // Assert
             #expect(summary.discarded == 4)
             #expect(summary.roomKeys == 1)
             #expect(after.tables.inboundSessions == 1)

@@ -18,7 +18,6 @@ struct OpenedAroundAMessageTests {
     /// surrounding history must never announce those earlier messages as new.
     @Test(arguments: [false, true])
     func loadingALinkCountsJustTheLiveDelivery(duringFetch: Bool) async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!linked:example.org")
         try await store.join(room, name: "Printing", members: [ListsStore.alice])
@@ -35,7 +34,6 @@ struct OpenedAroundAMessageTests {
         _ = await window.settle(model)
         let awaiting = window.timeline.displayed
 
-        // Act
         if duringFetch {
             let drained = model.statistics.recordsDrained
             try await store.sync(TimelineWorkTests.messages(1, in: room, from: 191))
@@ -50,7 +48,6 @@ struct OpenedAroundAMessageTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(awaiting.isEmpty)
         #expect(shown.contains { $0.id == .item(.event(event)) })
         #expect(count == (duringFetch ? 1 : nil))
@@ -59,7 +56,6 @@ struct OpenedAroundAMessageTests {
     /// The first frame can be empty while a search opens. Messages already in the store
     /// beyond the target belong to history. Only a later delivery should raise the pill.
     @Test func jumpingIntoHistoryCountsOnlySubsequentDeliveries() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!review:example.org")
         try await store.join(room, name: "Review", members: [ListsStore.alice])
@@ -70,13 +66,11 @@ struct OpenedAroundAMessageTests {
         let selected = try EventId("$w25-review")
         let model = window.model(of: room, anchor: .around(selected))
 
-        // Act
         window.timeline.show(model, history: window.pagination)
         window.timeline.drawNow()
         reader.open()
         _ = await window.settle(model)
 
-        // Assert
         #expect(!model.reachesLiveEnd)
         #expect(model.rows.contains { $0.id == .item(.event(selected)) })
         #expect(model.newestBeyond.isEmpty)
@@ -105,7 +99,6 @@ struct OpenedAroundAMessageTests {
     /// warm window at once, the message's row centred in the viewport. It is drawn the turn it shows (`drawNow`, as a
     /// thread card's first frame is): the read around the message is held, so only the warm window can give it rows.
     @Test func aWarmWindowThatDrawsTheMessageShowsCentredOnItBeforeAnyRead() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!recent:example.org")
         try await store.join(room, name: "Recent", members: [ListsStore.alice])
@@ -119,7 +112,6 @@ struct OpenedAroundAMessageTests {
         let message = try EventId("$w30-recent")
         reader.close()
 
-        // Act
         let around = window.model(of: room, warm: warm, anchor: .around(message))
         window.timeline.show(around, history: window.pagination)
         window.timeline.drawNow()
@@ -129,7 +121,6 @@ struct OpenedAroundAMessageTests {
         let messages = TimelineWorkTests.messages(in: window.timeline.displayed.map(\.id))
         reader.open()
 
-        // Assert
         #expect(messages == 60)
         #expect(row.map { abs($0.midY - viewport.midY) < 1 } == true, "row \(String(describing: row)), viewport \(viewport)")
         window.close()
@@ -139,7 +130,6 @@ struct OpenedAroundAMessageTests {
     /// A room of 60 messages opened cold around its 21st, far above its newest screen: every message row the first frame
     /// shows has its text, none an empty body waiting for its lines.
     @Test func theRowsAroundTheMessageShowTheirTextInTheFirstFrame() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!around:example.org")
         try await store.join(room, name: "Around", members: [ListsStore.alice])
@@ -147,7 +137,6 @@ struct OpenedAroundAMessageTests {
         let window = TimelineWindow(store: store)
         let message = try EventId("$w20-around")
 
-        // Act
         window.timeline.show(window.model(of: room, anchor: .around(message)), history: window.pagination)
         await window.frames.run { !window.timeline.displayed.isEmpty }
         window.layout()
@@ -156,7 +145,6 @@ struct OpenedAroundAMessageTests {
         let shown = window.rowViews().filter { index, _ in messageRows.contains(index) && window.timeline.table.rect(ofRow: index).intersects(viewport) }
         let withoutText = shown.filter { $0.value.textView.text == nil }.keys.sorted()
 
-        // Assert
         #expect(shown.keys.contains { window.timeline.displayed[$0].id == .item(.event(message)) })
         #expect(withoutText.isEmpty, "message rows on screen without their text: \(withoutText) of \(shown.keys.sorted())")
         window.close()

@@ -23,7 +23,6 @@ struct LogoutListingTests {
     /// returned before, returns once it is listed, and the journal's wipe then finds the notification at its first
     /// listing and removes it.
     @Test func aLoggingOutOwnerWaitsUntilItsLastAddIsListed() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         let added = try await Self.addNotification(in: fixture)
         let journal = RecordingPresenter(center: fixture.center, build: BuildStamp(bytes: [1]), label: "journal")
@@ -38,7 +37,6 @@ struct LogoutListingTests {
         }
         await fixture.time.continuous.sleepers(atLeast: sleepers + 1)
 
-        // Act
         await fixture.time.advance(by: .milliseconds(300))
         let returnedBeforeListing = returned.isOpen
         await fixture.presenter.list(added)
@@ -47,7 +45,6 @@ struct LogoutListingTests {
         let removed = await NotificationWipe(presenter: journal).removeDelivered(account: PosterFixture.account)
         let delivered = try fixture.center.state().delivered.map(\.request.identifier)
 
-        // Assert
         #expect(!returnedBeforeListing)
         #expect(await fixture.presenter.listingWaits == [1])
         #expect(removed == .removed(1))
@@ -60,7 +57,6 @@ struct LogoutListingTests {
     /// tracked root and the unlisted add is a tracked wait, so the advance returns once the wait has returned or is
     /// parked again; the task is cancelled at the end only so that a wait with no bound ends the test instead of hanging.
     @Test func aLoggingOutOwnersWaitIsCutAtExactlyOneSecond() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         let added = try await Self.addNotification(in: fixture)
         await fixture.presenter.holdOffListing(added)
@@ -73,13 +69,11 @@ struct LogoutListingTests {
         }
         await fixture.time.continuous.sleepers(atLeast: sleepers + 1)
 
-        // Act
         await fixture.time.advance(by: .milliseconds(999))
         let returnedAt999Milliseconds = returned.isOpen
         await fixture.time.advance(by: .milliseconds(1))
         let returnedAtOneSecond = returned.isOpen
 
-        // Assert
         #expect(!returnedAt999Milliseconds)
         #expect(returnedAtOneSecond)
         waiting.cancel()
@@ -91,7 +85,6 @@ struct LogoutListingTests {
     /// journal's wipe lists before that and removes nothing. Its listing at 1 s still misses it; its listing at 5 s
     /// removes it. The account's health notice, which no wipe touches, stays.
     @Test func theWipeRemovesANotificationMacOSListsAfterTheOwnersWait() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         let added = try await Self.addNotification(in: fixture)
         let notice = HealthNotice(scope: .account(PosterFixture.account), problem: try HealthProblemCode("posterStalled"), text: .agentPaused)
@@ -103,7 +96,6 @@ struct LogoutListingTests {
 
         let sleepers = fixture.time.continuous.sleeperCount
 
-        // Act
         let first = await wipe.removeDelivered(account: PosterFixture.account)
         await fixture.time.continuous.sleepers(atLeast: sleepers + 1)
         await fixture.time.advance(by: .seconds(1))
@@ -113,7 +105,6 @@ struct LogoutListingTests {
         await fixture.time.advance(by: .seconds(3))
         let deliveredAtFiveSeconds = try fixture.center.state().delivered.map(\.request.identifier)
 
-        // Assert
         #expect(first == .removed(0))
         #expect(deliveredAtOneSecond.contains(added))
         #expect(!deliveredAtFiveSeconds.contains(added))

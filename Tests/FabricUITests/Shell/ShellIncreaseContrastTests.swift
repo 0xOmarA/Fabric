@@ -62,13 +62,11 @@ struct ShellIncreaseContrastTests {
     /// separation back, and turned on again the edge, on the same cards.
     @Test(arguments: [DesignAppearance.light, .dark])
     func shellCardsCarryTheirEdgeUnderIncreaseContrast(_ appearance: DesignAppearance) throws {
-        // Arrange
         let options = DisplayOptionsSource.fixed(DisplayOptions(contrast: .increased))
         let (shell, window) = Self.shell(appearance, options: options)
         let cards = [shell.conversationCard.card, shell.rightCard.card]
         let edge = FabricColor.resolved(.cardEdge, in: appearance.highContrast)
 
-        // Act
         let increased = cards.map { (separation: $0.appliedSeparation, stroke: Self.edgeStroke(of: $0)) }
         options.set(.standard)
         shell.view.layoutSubtreeIfNeeded()
@@ -77,7 +75,6 @@ struct ShellIncreaseContrastTests {
         shell.view.layoutSubtreeIfNeeded()
         let again = cards.map(\.appliedSeparation)
 
-        // Assert
         #expect(window.isVisible == false)
         for card in increased {
             #expect(card.separation == .edge)
@@ -137,18 +134,15 @@ struct ShellIncreaseContrastTests {
     /// edge and the facepile's outline go, as Slack draws none.
     @Test(arguments: [DesignAppearance.light, .dark])
     func headerTakesItsIncreasedContrastValues(_ appearance: DesignAppearance) throws {
-        // Arrange
         let options = DisplayOptionsSource.fixed(DisplayOptions(contrast: .increased))
         let header = Self.header(appearance, options: options)
         let high = appearance.highContrast
 
-        // Act
         let increased = try Self.drawn(header)
         options.set(.standard)
         header.layoutSubtreeIfNeeded()
         let standard = try Self.drawn(header)
 
-        // Assert
         #expect(FabricColor.resolved(.headerButtonEdge, in: high) != FabricColor.resolved(.headerButtonEdge, in: appearance))
         #expect(Self.same(increased.underline, FabricColor.resolved(.tabUnderline, in: high)), "\(String(describing: increased.underline))")
         #expect(increased.facepile.allSatisfy { Self.same($0, FabricColor.resolved(.headerButtonEdge, in: high)) }, "\(increased.facepile)")
@@ -224,7 +218,6 @@ extension ShellIncreaseContrastTests {
     /// off while the window is up, the standard values come back and the edge goes; on again, the edge returns.
     @Test(arguments: [DesignAppearance.light, .dark])
     func railTakesItsIncreasedContrastValues(_ appearance: DesignAppearance) {
-        // Arrange
         let options = DisplayOptionsSource.fixed(DisplayOptions(contrast: .increased))
         let (shell, window) = Self.shell(appearance, options: options)
         let rail = shell.rail
@@ -232,14 +225,12 @@ extension ShellIncreaseContrastTests {
         rail.showOwnPresence(.online)
         let high = appearance.highContrast
 
-        // Act
         let increased = Self.drawn(rail)
         options.set(.standard)
         let standard = Self.drawn(rail)
         options.set(DisplayOptions(contrast: .increased))
         let again = Self.drawn(rail)
 
-        // Assert
         #expect(window.isVisible == false)
         for role in [ThemeColourRole.railTileSelected, .accountTile, .accountTileText, .railCreateFill, .presenceOnTheme] {
             #expect(FabricColor.resolved(role, in: high) != FabricColor.resolved(role, in: appearance), "\(role)")

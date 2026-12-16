@@ -34,7 +34,6 @@ struct CustomEmoteCapabilityTests {
     /// Alice's chosen custom emoji reaches Bob's nio as an emote image with the shortcode in the plain body.
     @Test(arguments: HomeserverKind.allCases) func chosenCustomEmojiReachesNioAsAnEmoteImage(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Party", members: [alice])
@@ -50,7 +49,6 @@ struct CustomEmoteCapabilityTests {
                 throw CapabilityFailure.noComposer
             }
 
-            // Act
             try await app.type(":wav")
             try await app.settle("the pack's row in the colon list") { composer.suggestions.contains { $0.title == ":wave:" } }
             let row = composer.suggestions.firstIndex { $0.title == ":wave:" }
@@ -61,7 +59,6 @@ struct CustomEmoteCapabilityTests {
                 (try? await bob.roomEvents(in: room).contains { $0.sender == alice.userID && $0.type == "m.room.message" }) == true
             })
 
-            // Assert
             let received = try await bob.roomEvents(in: room).filter { $0.sender == alice.userID && $0.type == "m.room.message" }
             #expect(received.count == 1)
             #expect(received.map(\.content["body"]) == [":wave: hi"])

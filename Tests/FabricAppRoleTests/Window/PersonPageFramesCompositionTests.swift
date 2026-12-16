@@ -48,7 +48,6 @@ struct PersonPageFramesCompositionTests {
     /// Alice with a name and a photo, her profile answering both: Show Profile opens her page, whose frames are no page,
     /// then the page with her photo and her name.
     @Test func thePageShowsThePhotoAndTheNameFromItsFirstFrame() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
             try await scene.name(AppScene.alice, "Alice Liddell", avatar: Self.photo, in: try RoomId("!room0:fabric.test"), of: account.key)
             try Self.serve(scene)
@@ -66,7 +65,6 @@ struct PersonPageFramesCompositionTests {
         }
         record()
 
-        // Act
         window.showProfile(AppScene.alice, of: open.account.key, click: nil)
         record()
         await open.scene.settle {
@@ -77,19 +75,16 @@ struct PersonPageFramesCompositionTests {
         record()
         await open.close()
 
-        // Assert
         #expect(frames == ["no page", "page with the photo, named Alice Liddell"], "\(frames)")
     }
 
     /// The conversation at its end beside a page that opens: once the page shows, every row on screen is laid out at the
     /// conversation's new width, the list still at its end.
     @Test func theConversationIsLaidOutAtItsNewWidthWhenThePageShows() async throws {
-        // Arrange
         let (open, top) = try await ThreadPanelKeepsTheMessageInViewTests.shown(.atEnd)
         let window = open.window
         let before = window.timeline.table.bounds.width
 
-        // Act
         window.showProfile(AppScene.alice, of: open.account.key, click: nil)
         await open.scene.settle { window.split.isRightCardShown && window.details.panel != nil }
         let first = ThreadPanelKeepsTheMessageInViewTests.faults(open, top: top, place: .atEnd)
@@ -98,7 +93,6 @@ struct PersonPageFramesCompositionTests {
         let after = window.timeline.table.bounds.width
         await open.close()
 
-        // Assert
         #expect(after < before - 100, "the page took width: \(before) to \(after)")
         #expect(first.isEmpty, "\(first.count) faults as the page shows: \(first.prefix(4))")
         #expect(settled.isEmpty, "\(settled.count) faults at rest: \(settled.prefix(4))")

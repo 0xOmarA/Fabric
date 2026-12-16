@@ -16,7 +16,6 @@ struct AgentRegistrarTests {
     /// copy's path and build, the agent it starts reads itself wanted, and the agent's `running` report is accepted.
     @Test(arguments: RegistrationScenario.allCases)
     func registrationWritesTheStampBeforeRegisterAndAcceptsOnlyARunningAgent(scenario: RegistrationScenario) async throws {
-        // Arrange
         let rig = try await RegistrationRig.make()
         try await rig.addAccount()
         if case .present(let stamp) = scenario.existingStamp {
@@ -24,10 +23,8 @@ struct AgentRegistrarTests {
         }
         let launchd = rig.launchd(status: scenario.status, agent: .runs)
 
-        // Act
         let state = try await rig.registrar(launchd).reconcile()
 
-        // Assert
         #expect(launchd.calls == scenario.expectedCalls)
         #expect(launchd.stampsAtRegister == [.present(RegistrationRig.own)])
         #expect(launchd.agentStandings == [.read(.wanted)])
@@ -44,7 +41,6 @@ struct AgentRegistrarTests {
         .dies,
     ], ItemAtPass.allCases)
     func verificationRejectsADormantAnOldOrADeadAgent(agent: StandInAgent, item: ItemAtPass) async throws {
-        // Arrange
         let rig = try await RegistrationRig.make()
         try await rig.addAccount()
         try await rig.writeStatus(build: RegistrationRig.build, pid: item.earlierAgentPid, instance: Array(repeating: 3, count: 16), phase: .running)
@@ -53,10 +49,8 @@ struct AgentRegistrarTests {
         }
         let launchd = rig.launchd(status: item.status, agent: agent)
 
-        // Act
         let state = try await rig.reconcileThroughBothWindows(rig.registrar(launchd))
 
-        // Assert
         #expect(state == .notRunning(.noLiveAgent))
         #expect(launchd.calls == item.calls)
     }
@@ -66,13 +60,11 @@ struct AgentRegistrarTests {
     /// `register()`, then `notRunning(.noLiveAgent)` with no poll left sleeping. The reconcile is cancelled once the wait
     /// is read, so a registrar that looks longer fails the sleeper count instead of waiting for time nobody advances.
     @Test func aRegistrationIsWaitedForExactlyItsBoundAndNeverRemoved() async throws {
-        // Arrange
         let rig = try await RegistrationRig.make()
         try await rig.addAccount()
         let launchd = rig.launchd(status: .notRegistered, agent: .dies)
         let reconciling = await rig.startReconcile(rig.registrar(launchd))
 
-        // Act
         await rig.time.advance(by: RegistrationRig.registrationBound - .milliseconds(1))
         let sleepersBeforeTheBound = rig.time.sleeperCount
         await rig.time.advance(by: .milliseconds(1))
@@ -80,7 +72,6 @@ struct AgentRegistrarTests {
         reconciling.cancel()
         let state = try await reconciling.value.get()
 
-        // Assert
         #expect(launchd.calls == ["register"])
         #expect(sleepersBeforeTheBound == 1)
         #expect(sleepersAtTheBound == 0)
@@ -90,14 +81,12 @@ struct AgentRegistrarTests {
     /// An item found registered with no live agent is looked for during exactly the 10 s bound, then unregistered and
     /// registered once more, and that registration's agent is waited for exactly 30 s before `notRunning(.noLiveAgent)`.
     @Test func anItemFoundRegisteredIsLookedForItsBoundThenRegisteredOnceMore() async throws {
-        // Arrange
         let rig = try await RegistrationRig.make()
         try await rig.addAccount()
         try await rig.preferences.writeStamp(RegistrationRig.own)
         let launchd = rig.launchd(status: .enabled, agent: .dies)
         let reconciling = await rig.startReconcile(rig.registrar(launchd))
 
-        // Act
         await rig.time.advance(by: RegistrationRig.bound - .milliseconds(1))
         let callsBeforeTheBound = launchd.calls
         await rig.time.advance(by: .milliseconds(1))
@@ -109,7 +98,6 @@ struct AgentRegistrarTests {
         reconciling.cancel()
         let state = try await reconciling.value.get()
 
-        // Assert
         #expect(callsBeforeTheBound.isEmpty)
         #expect(callsAtTheBound == ["unregister", "register"])
         #expect(sleepersBeforeTheWait == 1)
@@ -121,7 +109,6 @@ struct AgentRegistrarTests {
     /// throttle) is accepted: the pass that registered it keeps waiting, never removes the item, and publishes nothing
     /// that reads as "not running" meanwhile.
     @Test func anAgentReportingAfterTheOldWindowIsWaitedForAndAccepted() async throws {
-        // Arrange
         let rig = try await RegistrationRig.make()
         try await rig.addAccount()
         let launchd = rig.launchd(status: .notRegistered, agent: .startsLate)
@@ -129,7 +116,6 @@ struct AgentRegistrarTests {
         let states = await registrar.states()
         let reconciling = await rig.startReconcile(registrar)
 
-        // Act
         await rig.time.advance(by: .seconds(15))
         let callsBeforeTheReport = launchd.calls
         try await rig.writeStatus(build: RegistrationRig.build, pid: LaunchdStandIn.agentPid, instance: Array(repeating: 9, count: 16), phase: .running)
@@ -143,7 +129,6 @@ struct AgentRegistrarTests {
             }
         }
 
-        // Assert
         #expect(callsBeforeTheReport == ["register"])
         #expect(launchd.calls == ["register"])
         #expect(state == .running(AgentInstance(pid: LaunchdStandIn.agentPid, build: RegistrationRig.build)))
@@ -153,17 +138,14 @@ struct AgentRegistrarTests {
     /// An in-place update keeps the bundle path: the new build re-registers over the old stamp, and the agent it starts
     /// reads itself wanted, never dormant; an agent of another copy reading the same stamp idles without unregistering.
     @Test func inPlaceUpdateKeepsTheNewAgentWantedAndAnotherCopyIdles() async throws {
-        // Arrange
         let rig = try await RegistrationRig.make()
         try await rig.addAccount()
         try await rig.preferences.writeStamp(RegistrationStamp(build: RegistrationRig.olderBuild, path: RegistrationRig.path))
         let launchd = rig.launchd(status: .enabled, agent: .runs)
 
-        // Act
         let state = try await rig.registrar(launchd).reconcile()
         let otherCopy = await rig.standing(of: RegistrationRig.otherPath)
 
-        // Assert
         #expect(launchd.calls == ["unregister", "register"])
         #expect(launchd.agentStandings == [.read(.wanted)])
         #expect(state == .running(AgentInstance(pid: LaunchdStandIn.agentPid, build: RegistrationRig.build)))
@@ -174,17 +156,14 @@ struct AgentRegistrarTests {
     /// An item that is already this copy's and runs this build is verified without touching the registration: the
     /// next launch verifies again rather than trusting the stamp.
     @Test func registeredCopyIsVerifiedWithoutReRegistering() async throws {
-        // Arrange
         let rig = try await RegistrationRig.make()
         try await rig.addAccount()
         try await rig.preferences.writeStamp(RegistrationRig.own)
         try await rig.writeStatus(build: RegistrationRig.build, pid: LaunchdStandIn.agentPid, instance: Array(repeating: 5, count: 16), phase: .running)
         let launchd = rig.launchd(status: .enabled, agent: .runs)
 
-        // Act
         let state = try await rig.registrar(launchd).reconcile()
 
-        // Assert
         #expect(launchd.calls.isEmpty)
         #expect(state == .running(AgentInstance(pid: LaunchdStandIn.agentPid, build: RegistrationRig.build)))
     }
@@ -192,7 +171,6 @@ struct AgentRegistrarTests {
     /// A running agent of another build behind a matching stamp is not accepted: the stamp can never stand in for a live
     /// agent of this build.
     @Test func agentOfAnotherBuildBehindAMatchingStampIsNotAccepted() async throws {
-        // Arrange
         let rig = try await RegistrationRig.make()
         try await rig.addAccount()
         try await rig.preferences.writeStamp(RegistrationRig.own)
@@ -200,10 +178,8 @@ struct AgentRegistrarTests {
             build: RegistrationRig.olderBuild, pid: LaunchdStandIn.agentPid, instance: Array(repeating: 5, count: 16), phase: .running)
         let launchd = rig.launchd(status: .enabled, agent: .staysDormant(.dormantNoAccounts))
 
-        // Act
         let state = try await rig.reconcileThroughBothWindows(rig.registrar(launchd))
 
-        // Assert
         #expect(launchd.calls == ["unregister", "register"])
         #expect(state == .notRunning(.noLiveAgent))
     }
@@ -211,18 +187,15 @@ struct AgentRegistrarTests {
     /// Not wanted (the preference off, or no account) unregisters an existing item and never registers; turning the
     /// preference off posts `agentStatusChanged`, which a dormant agent re-reads.
     @Test func backgroundDeliveryNotWantedUnregistersAndNeverRegisters() async throws {
-        // Arrange
         let withoutAccounts = try await RegistrationRig.make()
         let turnedOff = try await RegistrationRig.make()
         try await turnedOff.addAccount()
         let noAccountsLaunchd = withoutAccounts.launchd(status: .enabled, agent: .runs)
         let turnedOffLaunchd = turnedOff.launchd(status: .requiresApproval, agent: .runs)
 
-        // Act
         let noAccountsState = try await withoutAccounts.registrar(noAccountsLaunchd).reconcile()
         let turnedOffState = try await turnedOff.registrar(turnedOffLaunchd).setBackgroundDelivery(.off)
 
-        // Assert
         #expect(noAccountsState == .notWanted(.noAccounts))
         #expect(noAccountsLaunchd.calls == ["unregister"])
         #expect(turnedOffState == .notWanted(.userTurnedOff))
@@ -235,7 +208,6 @@ struct AgentRegistrarTests {
     /// An item the user switched off reads `needsApproval` and registers nothing; a refused `register()` keeps the
     /// OS's code for the banner.
     @Test func approvalAndRefusedRegistrationAreReportedWithoutVerifying() async throws {
-        // Arrange
         let approval = try await RegistrationRig.make()
         try await approval.addAccount()
         let refused = try await RegistrationRig.make()
@@ -243,11 +215,9 @@ struct AgentRegistrarTests {
         let approvalLaunchd = approval.launchd(status: .requiresApproval, agent: .runs)
         let refusedLaunchd = refused.launchd(status: .notFound, agent: .refused(code: 22))
 
-        // Act
         let approvalState = try await approval.registrar(approvalLaunchd).reconcile()
         let refusedState = try await refused.registrar(refusedLaunchd).reconcile()
 
-        // Assert
         #expect(approvalState == .needsApproval)
         #expect(approvalLaunchd.calls.isEmpty)
         #expect(refusedState == .notRunning(.registerFailed(code: 22)))
@@ -257,13 +227,11 @@ struct AgentRegistrarTests {
 
     /// The registrar publishes each state it passes through, in order.
     @Test func registrarPublishesEveryStateInOrder() async throws {
-        // Arrange
         let rig = try await RegistrationRig.make()
         try await rig.addAccount()
         let registrar = rig.registrar(rig.launchd(status: .notRegistered, agent: .runs))
         let states = await registrar.states()
 
-        // Act
         _ = try await registrar.reconcile()
         var published: [RegistrationState] = []
         for await state in states {
@@ -273,7 +241,6 @@ struct AgentRegistrarTests {
             }
         }
 
-        // Assert
         #expect(
             published == [
                 .registering, .verifying(attempt: .first), .running(AgentInstance(pid: LaunchdStandIn.agentPid, build: RegistrationRig.build)),
@@ -286,7 +253,6 @@ struct AgentRegistrarTests {
     /// wait, `notRunning(.noLiveAgent)`.
     @Test(arguments: [UpdatingCase.updateInPlace, .anotherCopy, .movedBundle])
     func replacingAnotherBuildsItemPublishesUpdatingUntilTheAgentIsLive(_ replacing: UpdatingCase) async throws {
-        // Arrange
         let rig = try await RegistrationRig.make()
         try await rig.addAccount()
         try await rig.preferences.writeStamp(replacing.stamp)
@@ -298,13 +264,11 @@ struct AgentRegistrarTests {
         let missing = missingRig.registrar(missingRig.launchd(status: .enabled, agent: .dies))
         let missingStates = await missing.states()
 
-        // Act
         _ = try await live.reconcile()
         let livePublished = await Self.published(liveStates) { if case .running = $0 { true } else { false } }
         let ended = try await missingRig.reconcileThroughBothWindows(missing)
         let missingPublished = await Self.published(missingStates) { if case .notRunning = $0 { true } else { false } }
 
-        // Assert
         #expect(livePublished == [.registering, replacing.waiting, .running(AgentInstance(pid: LaunchdStandIn.agentPid, build: RegistrationRig.build))])
         #expect(ended == .notRunning(.noLiveAgent))
         #expect(missingPublished == [.registering, replacing.waiting, .notRunning(.noLiveAgent)])
@@ -329,7 +293,6 @@ struct AgentRegistrarTests {
     /// `notRunning(.noLiveAgent)` and fails the assertions instead of polling on a clock nobody advances.
     @Test(arguments: ServingCase.allCases)
     func servingAgentPassesRegistrationVerify(serving: ServingCase) async throws {
-        // Arrange
         let rig = try await RegistrationRig.make(agentAccess: .written(.on))
         if serving.hasAccount {
             try await rig.addAccount()
@@ -339,11 +302,9 @@ struct AgentRegistrarTests {
         try await rig.writeStatus(build: RegistrationRig.build, pid: LaunchdStandIn.agentPid, instance: Array(repeating: 8, count: 16), phase: serving.phase)
         let launchd = rig.launchd(status: .enabled, agent: .runs)
 
-        // Act
         let state = try await rig.reconcileThroughBothWindows(rig.registrar(launchd))
         let sleepers = rig.time.sleeperCount
 
-        // Assert
         #expect(state == .serving(AgentInstance(pid: LaunchdStandIn.agentPid, build: RegistrationRig.build), serving.reason))
         #expect(launchd.calls.isEmpty)
         #expect(sleepers == 0)
@@ -354,13 +315,11 @@ struct AgentRegistrarTests {
     /// a tracked task through both verification windows, so a registrar that rejects the serving agent gives up and
     /// fails the assertions instead of polling on a clock nobody advances.
     @Test func deliveryOffWithAgentAccessOnKeepsTheAgentRegistered() async throws {
-        // Arrange
         let rig = try await RegistrationRig.make(agentAccess: .written(.on))
         try await rig.addAccount()
         let launchd = rig.launchd(status: .notRegistered, agent: .runs)
         let registrar = rig.registrar(launchd)
 
-        // Act
         let serving = try await rig.throughBothWindows { () async throws(RegistrarFailure) -> RegistrationState in
             try await registrar.setBackgroundDelivery(.off)
         }
@@ -369,7 +328,6 @@ struct AgentRegistrarTests {
         }
         let sleepers = rig.time.sleeperCount
 
-        // Assert
         #expect(serving == .serving(AgentInstance(pid: LaunchdStandIn.agentPid, build: RegistrationRig.build), .deliveryOff))
         #expect(launchd.agentStandings == [.read(.serving(.onDemand))])
         #expect(neither == .notWanted(.userTurnedOff))
@@ -382,7 +340,6 @@ struct AgentRegistrarTests {
     /// change arrive together): two reconciles that arrive while the first pass waits for the agent it started are
     /// answered by one more pass after it, which accepts that agent; nothing is registered twice or removed.
     @Test func overlappingRequestsAreAnsweredByOneMorePassAfterTheFirst() async throws {
-        // Arrange
         let rig = try await RegistrationRig.make()
         try await rig.addAccount()
         let launchd = rig.launchd(status: .notRegistered, agent: .launchesSlowly)
@@ -396,12 +353,10 @@ struct AgentRegistrarTests {
             return
         }
 
-        // Act
         try await rig.writeStatus(build: RegistrationRig.build, pid: LaunchdStandIn.agentPid, instance: row.instance, phase: .running)
         await rig.time.advance(by: VerificationTiming.production.poll)
         let states = [try await first.value.get(), try await second.value.get(), try await third.value.get()]
 
-        // Assert
         let running = RegistrationState.running(AgentInstance(pid: LaunchdStandIn.agentPid, build: RegistrationRig.build))
         #expect(passesWhileTheFirstWaits == 1)
         #expect(states == [running, running, running])
@@ -413,7 +368,6 @@ struct AgentRegistrarTests {
     /// waiting for its turn: a cancelled wait is never read as "no live agent", so nothing is unregistered or loaded
     /// again and no `notRunning` is reported, and the quit waits for no launchd call.
     @Test func aCancelledPassRemovesNothingAndReportsNoMissingAgent() async throws {
-        // Arrange
         let rig = try await RegistrationRig.make()
         try await rig.addAccount()
         let launchd = rig.launchd(status: .notRegistered, agent: .launchesSlowly)
@@ -422,12 +376,10 @@ struct AgentRegistrarTests {
         let waiting = await rig.startReconcile(registrar)
         await rig.time.advance(by: .seconds(1))
 
-        // Act
         waiting.cancel()
         running.cancel()
         let outcomes = [await running.value, await waiting.value]
 
-        // Assert
         #expect(outcomes == [.failure(.cancelled), .failure(.cancelled)])
         #expect(launchd.calls == ["register"])
         #expect(rig.time.sleeperCount == 0)
@@ -440,7 +392,6 @@ struct AgentRegistrarTests {
     /// touches nothing more. launchd sees one `register` and no `unregister`, so termination has nothing left to wait for
     /// and launchd keeps the agent it started.
     @Test func aQuitDuringAHeldRegistrationRegistersOnceAndRemovesNothing() async throws {
-        // Arrange
         let rig = try await RegistrationRig.make()
         try await rig.addAccount()
         let launchd = rig.launchd(status: .notRegistered, agent: .launchesSlowly, holdsFirstRegister: true)
@@ -449,7 +400,6 @@ struct AgentRegistrarTests {
         let second = await rig.startReconcile(registrar)
         let heldWhileTheSecondArrived = launchd.heldRegisters
 
-        // Act
         second.cancel()
         let secondOutcome = await second.value
         first.cancel()
@@ -457,7 +407,6 @@ struct AgentRegistrarTests {
         let firstOutcome = await first.value
         await rig.time.settle()
 
-        // Assert
         #expect(heldWhileTheSecondArrived == 1)
         #expect(secondOutcome == .failure(.cancelled))
         #expect(firstOutcome == .failure(.cancelled))
@@ -469,7 +418,6 @@ struct AgentRegistrarTests {
     /// none: it ends with `cancelled` before it reads the item's status, so the quit costs no launchd call and no state is
     /// published for it.
     @Test func aRequestArrivingCancelledStartsNoPass() async throws {
-        // Arrange
         let rig = try await RegistrationRig.make()
         try await rig.addAccount()
         let launchd = rig.launchd(status: .notRegistered, agent: .runs)
@@ -485,11 +433,9 @@ struct AgentRegistrarTests {
         }
         await rig.time.settle()
 
-        // Act
         calling.cancel()
         let outcome = await calling.value
 
-        // Assert
         #expect(outcome == .failure(.cancelled))
         #expect(launchd.statusReads == 0)
         #expect(launchd.calls.isEmpty)
@@ -502,7 +448,6 @@ struct AgentRegistrarTests {
     /// does when its status lagged behind, is accepted at once.
     @Test(arguments: HealthyAgent.allCases)
     func aHealthyAgentIsKeptAndAccepted(agent: HealthyAgent) async throws {
-        // Arrange
         let rig = try await RegistrationRig.make()
         try await rig.addAccount()
         let old = Array(repeating: UInt8(3), count: 16)
@@ -516,7 +461,6 @@ struct AgentRegistrarTests {
         }
         let reconciling = await rig.startReconcile(rig.registrar(launchd))
 
-        // Act
         await rig.time.advance(by: RegistrationRig.bound)
         if case .stillLaunching = agent, case .reported(let row) = try await rig.agentStore.status() {
             try await rig.writeStatus(build: RegistrationRig.build, pid: LaunchdStandIn.agentPid, instance: row.instance, phase: .running)
@@ -524,7 +468,6 @@ struct AgentRegistrarTests {
         await rig.time.advance(by: RegistrationRig.bound)
         let state = try await reconciling.value.get()
 
-        // Assert
         #expect(state == .running(AgentInstance(pid: LaunchdStandIn.agentPid, build: RegistrationRig.build)))
         #expect(launchd.calls == ["register"])
     }
@@ -532,7 +475,6 @@ struct AgentRegistrarTests {
     /// The log line of step 4 names whose background part this copy puts its own in place of: after an older copy
     /// opened from the Desktop took the item, the next launch of this copy says that it takes it back.
     @Test func stepFourNamesWhoseBackgroundPartItReplaces() {
-        // Arrange
         let own = RegistrationRig.own
         let stamps: [StampReading] = [
             .absent, .present(RegistrationStamp(build: RegistrationRig.olderBuild, path: RegistrationRig.otherPath)),
@@ -540,10 +482,8 @@ struct AgentRegistrarTests {
             .present(RegistrationStamp(build: own.build, path: RegistrationRig.otherPath)), .present(own),
         ]
 
-        // Act
         let takeovers = stamps.map { RegistrationTakeover(stamp: $0, own: own) }
 
-        // Assert
         #expect(takeovers == [.unstamped, .anotherCopy, .anotherBuildHere, .thisBuildMoved, .thisCopy])
     }
 }

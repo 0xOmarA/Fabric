@@ -20,7 +20,6 @@ struct MentionedPeopleTests {
     /// mentions Alice, a member named "Alice". None of them sent a message the window shows but Alice: the window names
     /// Dana, Gus, Frank and Alice, and not Erin.
     @Test func theWindowNamesEveryMentionedPersonTheStoreHolds() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Mentions", members: [PresentationStore.alice, PresentationStore.bob])
         try await Self.see(["@dana:example.org": "Dana Scully", "@gus:example.org": "Gus Grissom", "@frank:example.org": "Frank Poole"], in: store)
@@ -30,7 +29,6 @@ struct MentionedPeopleTests {
         ])
         let frames = TestFrames()
 
-        // Act
         let timeline = TimelineModel(context: store.timelineContext(frames: frames, events: RecordingFetches()), room: Self.room, thread: .main)
         await frames.run { timeline.statistics.applications == 1 }
         let names = timeline.content.mentionedNames.mapValues { $0.revealForDisplay() }
@@ -43,7 +41,6 @@ struct MentionedPeopleTests {
         }.first
         await store.release()
 
-        // Assert
         #expect(
             names == [
                 try UserId("@dana:example.org"): "Dana Scully", try UserId("@gus:example.org"): "Gus Grissom", try UserId("@frank:example.org"): "Frank Poole",

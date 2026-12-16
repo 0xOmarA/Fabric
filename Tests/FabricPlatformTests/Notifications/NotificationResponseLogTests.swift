@@ -19,7 +19,6 @@ struct NotificationResponseLogTests {
     /// A click on an agent-access step notice is handled and logged as `activated(destination)`: the line holds none of
     /// the token's bytes, as hex digits or as the numbers `String(describing:)` printed.
     @Test func handledResponseLineNamesTheOutcomeAndNotTheStepsToken() async throws {
-        // Arrange
         let token = ActivationBytes(bytes: Array(0xC0...0xCF))!
         let url = ActivationURL(.agentAccess(.step(step: ActivationBytes(bytes: Array(repeating: 7, count: 16))!, token: token)))
         let delivered = DeliveredResponse(
@@ -27,14 +26,12 @@ struct NotificationResponseLogTests {
         let delegate = NotificationResponseDelegate(
             router: NotificationResponseRouter(routing: .ui(IgnoredNavigation()), resolver: NoDestinations(), submitters: NoInboxes()))
 
-        // Act
         let lines = await LogTap.listen { tap in
             let outcome = await delegate.respond(delivered)
             #expect(outcome == .activated(.url(url)))
             return tap.records.filter { $0.category == .notifications && $0.text.hasPrefix("handled a notification response") }
         }
 
-        // Assert
         let hex = token.bytes.map { String($0, radix: 16) }.joined()
         #expect(lines.map(\.text).contains("handled a notification response: activated(destination)"))
         #expect(lines.allSatisfy { !$0.text.contains(hex) && !$0.text.contains("192, 193, 194") }, "lines: \(lines.map(\.text))")

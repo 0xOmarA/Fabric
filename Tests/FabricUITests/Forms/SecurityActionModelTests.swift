@@ -77,11 +77,9 @@ struct SecurityActionModelTests {
 
     /// Whatever an operation reports, the action ends in `finished` with that typed result.
     @Test func everyActionEndsInATypedResultWhateverTheOperationReports() async {
-        // Arrange
         var expected: [SecurityActionState] = []
         var ended: [SecurityActionState] = []
 
-        // Act
         for action in Self.actions {
             for result in Self.injected {
                 let model = Self.model(ScriptedSecurityGateway(returning: result))
@@ -91,7 +89,6 @@ struct SecurityActionModelTests {
             }
         }
 
-        // Assert
         #expect(ended == expected)
         #expect(ended.count == Self.actions.count * Self.injected.count)
     }
@@ -100,14 +97,12 @@ struct SecurityActionModelTests {
     /// except an import's: the import goes on in the account's runtime, so its late answer is how it ended (second audit
     /// F8).
     @Test func silentOperationEndsTimedOutAtTheDeadlineAndItsLateAnswerIsDiscarded() async {
-        // Arrange
         var stillRunning: [Bool] = []
         var ended: [SecurityActionState] = []
         var afterLateAnswer: [SecurityActionState] = []
         var discarded: [Int] = []
         var sleepersLeft: [Int] = []
 
-        // Act
         for action in Self.actions {
             let release = Gate()
             let time = ManualTimeSource()
@@ -129,7 +124,6 @@ struct SecurityActionModelTests {
             sleepersLeft.append(time.sleeperCount)
         }
 
-        // Assert
         #expect(stillRunning.allSatisfy { $0 })
         #expect(ended == Self.actions.map { .finished($0, .timedOut) })
         #expect(afterLateAnswer == Self.actions.map { $0.showsLateResult ? .finished($0, .completed(.done)) : .finished($0, .timedOut) })
@@ -141,12 +135,10 @@ struct SecurityActionModelTests {
     /// An import past its deadline ends with its late result also when the person dismissed the timed-out line, but never
     /// over another action they began meanwhile (second audit F8).
     @Test func aLateImportResultShowsUnlessAnotherActionBegan() async {
-        // Arrange
         let importing = SecurityAction.importKeys(source: URL(filePath: "/keys.txt"), passphrase: Passphrase("file"))
         let counts = Self.twelveImported
         var ends: [SecurityActionState] = []
 
-        // Act
         for beganAnother in [false, true] {
             let release = Gate()
             let time = ManualTimeSource()
@@ -170,13 +162,11 @@ struct SecurityActionModelTests {
             ends.append(await Self.settle(model))
         }
 
-        // Assert
         #expect(ends == [.finished(importing, .completed(.imported(counts))), .confirming(.resetIdentity)])
     }
 
     /// An authentication prompt pauses the deadline: the user may take as long as they need, and cancelling ends the action.
     @Test func authenticationPromptPausesTheDeadlineAndCancellingEndsTheAction() async {
-        // Arrange
         let stage = UIAStageRequest(session: nil, step: .collectPassword(.user("ada")), previousAttempt: .none)
         let time = ManualTimeSource()
         let gateway = ScriptedSecurityGateway { _, responder in
@@ -191,13 +181,11 @@ struct SecurityActionModelTests {
         await time.settle()
         let asked = model.stages.state
 
-        // Act
         await time.advance(by: .seconds(3600))
         let whilePrompted = model.state
         model.stages.cancel()
         let ended = await Self.settle(model)
 
-        // Assert
         #expect(asked == .asking(stage))
         #expect(whilePrompted == .running(.resetIdentity))
         #expect(ended == .finished(.resetIdentity, .cancelledByUser))
@@ -205,7 +193,6 @@ struct SecurityActionModelTests {
 
     /// After the user answers the prompt, the deadline counts again.
     @Test func deadlineCountsAgainAfterThePromptIsAnswered() async {
-        // Arrange
         let stage = UIAStageRequest(session: nil, step: .collectPassword(.user("ada")), previousAttempt: .none)
         let time = ManualTimeSource()
         let never = Gate()
@@ -221,7 +208,6 @@ struct SecurityActionModelTests {
         await model.awaitHeld(at: never)
         await time.settle()
 
-        // Act
         await time.advance(by: SecurityAction.resetIdentity.deadline - .seconds(1))
         let beforeDeadline = model.state
         await time.advance(by: .seconds(1))
@@ -229,7 +215,6 @@ struct SecurityActionModelTests {
         never.open()
         await model.settled()
 
-        // Assert
         #expect(beforeDeadline == .running(.resetIdentity))
         #expect(ended == .finished(.resetIdentity, .timedOut))
         #expect(model.discardedResults == 1)
@@ -238,12 +223,10 @@ struct SecurityActionModelTests {
 
     /// Actions that lose something ask first, name what is lost, and declining changes nothing.
     @Test func destructiveActionsAskFirstAndDecliningChangesNothing() {
-        // Arrange
         let gateway = ScriptedSecurityGateway(returning: .completed(.done))
         var asked: [SecurityActionState] = []
         var declined: [SecurityActionState] = []
 
-        // Act
         for action in Self.destructive {
             let model = Self.model(gateway)
             model.begin(action)
@@ -252,7 +235,6 @@ struct SecurityActionModelTests {
             declined.append(model.state)
         }
 
-        // Assert
         #expect(asked == Self.destructive.map { .confirming($0) })
         #expect(declined == Array(repeating: .idle, count: Self.destructive.count))
         #expect(gateway.calls.isEmpty)
@@ -265,14 +247,11 @@ struct SecurityActionModelTests {
 
     /// Only the lossy actions ask; every other action starts at once, and every action has a deadline.
     @Test func onlyLossyActionsAskAndEveryActionHasADeadline() {
-        // Arrange
         let model = Self.model(ScriptedSecurityGateway { _, _ in .timedOut })
 
-        // Act
         let asking = Self.actions.filter { $0.needsConfirmation }
         model.begin(.enableBackup)
 
-        // Assert
         #expect(Set(asking.map { "\($0)" }) == Set(Self.destructive.map { "\($0)" }))
         #expect(Self.actions.allSatisfy { $0.deadline > .zero })
         #expect(model.state == .running(.enableBackup))
@@ -280,17 +259,14 @@ struct SecurityActionModelTests {
 
     /// Resetting the backup constructs the consent at the confirmation and no other action carries one.
     @Test func backupResetCarriesTheConsentAndNoOtherActionDoes() async {
-        // Arrange
         let gateway = ScriptedSecurityGateway(returning: .completed(.done))
 
-        // Act
         for action in [SecurityAction.resetBackup(nil), .resetBackupLosingKeys(nil, keysAtRisk: 4), .resetIdentity, .enableBackup] {
             let model = Self.model(gateway)
             Self.start(action, on: model)
             _ = await Self.settle(model)
         }
 
-        // Assert
         #expect(
             gateway.calls == [
                 SecurityCall(action: .resetBackup(nil), consent: DestructiveConsent(confirming: .keyBackup(Self.account))),
@@ -302,7 +278,6 @@ struct SecurityActionModelTests {
 
     /// A second action is ignored while one runs, and dismissing a result returns to idle.
     @Test func secondActionIsIgnoredWhileOneRunsAndDismissReturnsToIdle() async {
-        // Arrange
         let release = Gate()
         let gateway = ScriptedSecurityGateway { _, _ in
             await release.wait()
@@ -312,14 +287,12 @@ struct SecurityActionModelTests {
         model.begin(.enableBackup)
         await model.awaitHeld(at: release)
 
-        // Act
         model.begin(.bootstrapCrossSigning)
         let whileRunning = model.state
         release.open()
         let finished = await Self.settle(model)
         model.dismiss()
 
-        // Assert
         #expect(whileRunning == .running(.enableBackup))
         #expect(finished == .finished(.enableBackup, .completed(.done)))
         #expect(model.state == .idle)

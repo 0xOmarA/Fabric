@@ -8,7 +8,6 @@ struct ThreadReplyPlacementGalleryTests {
     /// A waiting editor is absent for the root-only frame and the gallery's delayed placeholder.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func pendingRepliesReserveTheSpaceAboveAnUnreachableEditor(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 320, height: 500)
         let placement = ThreadReplyPlacement(size: size, editorHeight: 100, gap: 10, rowsHeight: 72, preparing: true)
         let host = NSView(frame: CGRect(origin: .zero, size: size))
@@ -24,12 +23,10 @@ struct ThreadReplyPlacementGalleryTests {
         host.addSubview(skeleton)
         host.addSubview(editor)
 
-        // Act
         editor.isHidden = !placement.showsEditor
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host })
         try GalleryOutput.details.save(bitmap, as: "thread-awaiting-replies-\(appearance)")
 
-        // Assert
         #expect(bitmap.pixelsWide == 640)
         #expect(editor.isHidden)
         #expect(root.frame == CGRect(x: 0, y: 428, width: 320, height: 72))
@@ -40,7 +37,6 @@ struct ThreadReplyPlacementGalleryTests {
     /// Short and overflowing threads reveal a composer one gap below the measured rows.
     @Test(arguments: [250.0, 420.0], ComponentGalleryAppearance.allCases)
     func preparedRowsPlaceTheVisibleEditorAtItsFinalGap(rows: Double, appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 320, height: 500)
         let placement = ThreadReplyPlacement(size: size, editorHeight: 100, gap: 10, rowsHeight: rows, preparing: false)
         let host = NSView(frame: CGRect(origin: .zero, size: size))
@@ -50,12 +46,10 @@ struct ThreadReplyPlacementGalleryTests {
         host.addSubview(transcript)
         host.addSubview(editor)
 
-        // Act
         editor.isHidden = !placement.showsEditor
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host })
         try GalleryOutput.details.save(bitmap, as: "thread-prepared-replies-\(Int(rows))-\(appearance)")
 
-        // Assert
         #expect(bitmap.pixelsHigh == 1000)
         #expect(!editor.isHidden)
         #expect(editor.frame.minY == (rows == 250 ? 140 : 0))
@@ -67,14 +61,11 @@ struct ThreadReplyPlacementGalleryTests {
     /// height and takes it from what the first screen may hold.
     @Test(arguments: [250.0, 420.0])
     func aClearTopMovesTheRowsAndTheEditorDown(rows: Double) {
-        // Arrange
         let size = CGSize(width: 320, height: 500)
 
-        // Act
         let flush = ThreadReplyPlacement(size: size, editorHeight: 100, gap: 10, rowsHeight: rows, preparing: false)
         let banded = ThreadReplyPlacement(size: size, editorHeight: 100, gap: 10, rowsHeight: rows, preparing: false, top: 12)
 
-        // Assert
         #expect(banded.capacity == flush.capacity - 12)
         #expect(banded.transcript.maxY == 488)
         #expect(banded.editor.maxY + 10 == banded.transcript.minY)

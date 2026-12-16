@@ -47,7 +47,6 @@ struct DeliveryFeedbackGalleryTests {
     /// Long copy never consumes the space for the two available actions.
     @Test(arguments: Example.allCases, ComponentGalleryAppearance.allCases)
     func theFooterKeepsBothAvailableActions(_ example: Example, _ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let font = NSFont.systemFont(ofSize: 13, weight: .semibold)
         let delete = example == .quiet ? nil : "Delete"
         let layout = DeliveryFeedbackLayout(text: example.text, font: font, dividerFont: font, width: example.width,
@@ -55,7 +54,6 @@ struct DeliveryFeedbackGalleryTests {
         let height = layout.height + 9
         let size = CGSize(width: example.width, height: height)
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { current in
             let host = FlippedContainerView()
             NSAppearance(named: current.appearance)?.performAsCurrentDrawingAppearance {
@@ -82,7 +80,6 @@ struct DeliveryFeedbackGalleryTests {
         })
         try GalleryOutput.frames.save(bitmap, as: "delivery-\(example)-\(appearance)")
 
-        // Assert
         #expect(bitmap.pixelsHigh == Int(height * 2) && bitmap.pixelsWide == Int(example.width * 2))
         #expect(layout.lines.allSatisfy { $0.frame.maxX <= example.width })
         #expect(layout.lines.map(\.text).joined(separator: " ") == example.text)

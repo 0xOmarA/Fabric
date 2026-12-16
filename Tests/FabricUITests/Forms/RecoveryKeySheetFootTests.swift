@@ -17,7 +17,6 @@ struct RecoveryKeySheetFootTests {
     /// hosted at its fitted size as the window hosts it: I Saved It's lower edge is the sheet's padding above the sheet's
     /// lower edge, both read from the accessibility tree (screen frames, from the bottom).
     @Test func laterAndISavedItSitAtTheSheetsFoot() async throws {
-        // Arrange
         let time = ManualTimeSource().timeSource
         let key = "EsTd ZcyH 7jPi jDfF VpEL 8FsR YMve SFzu awS2 ZCBe KdiZ Kxht"
         let gateway = ScriptedSecurityGateway(returning: .completed(.recoveryKeyCreated(RecoveryKeyText(key))))
@@ -36,13 +35,11 @@ struct RecoveryKeySheetFootTests {
             SuiteDriverCommands.prepare(NSApplication.shared) { done.resume(returning: $0) }
         }
 
-        // Act
         window.setContentSize(try #require(controller as? any SwiftUISheetSizing).sheetFittingSize)
         let saved = await Self.button(SecurityCopy.recoveryKeySaved, in: window)
         let sheet = AccessibilityElement(window)?.frame
         let foot = saved.flatMap { button in sheet.map { button.minY - $0.minY } }
 
-        // Assert
         let gap = try #require(foot, "no I Saved It in the sheet, or no frame for the sheet")
         #expect(abs(gap - SheetShellMetrics.padding) < 1, "I Saved It ends \(gap) pt above the sheet's foot; sheet \(String(describing: sheet)), button \(String(describing: saved))")
     }

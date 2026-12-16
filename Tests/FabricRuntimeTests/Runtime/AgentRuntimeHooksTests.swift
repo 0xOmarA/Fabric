@@ -16,7 +16,6 @@ struct AgentRuntimeHooksTests {
     /// begin and end one assertion, and no sync batch is held because none was received.
     @Test
     func eachReconcilerPassOfAnOwnedAccountBeginsAndEndsOneAssertion() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let activity = CountingActivity()
         let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource, activity: activity)
@@ -25,7 +24,6 @@ struct AgentRuntimeHooksTests {
         let runtime = try unit.processRuntime()
         let recorder = OwnershipRecorder(runtime.coordinator, account: account.key)
 
-        // Act
         let running = time.activity.root("test.runtime") { await runtime.run() }
         await recorder.waitForOwning()
         await activity.waitForEnds(of: .reconcilerPass, 1)
@@ -33,7 +31,6 @@ struct AgentRuntimeHooksTests {
         await running.value
         let counts = activity.current
 
-        // Assert
         #expect(counts.begins[.reconcilerPass, default: 0] >= 1)
         #expect(counts.ends[.reconcilerPass] == counts.begins[.reconcilerPass])
         #expect(counts.begins[.syncBatch] == nil)
@@ -43,7 +40,6 @@ struct AgentRuntimeHooksTests {
     /// after 299 s, one at 300 s, two at 600 s.
     @Test
     func eachSafetyPassReachesTheEnvironmentsObserver() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let passes = CountingSafetyPasses()
         let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource, safetyPasses: passes)
@@ -51,7 +47,6 @@ struct AgentRuntimeHooksTests {
         let running = time.activity.root("test.process") { await runtime.run() }
         await time.settle()
 
-        // Act
         await time.advance(by: ProcessRuntime.safetyInterval - .seconds(1))
         let beforeInterval = passes.count
         await time.advance(by: .seconds(1))
@@ -61,7 +56,6 @@ struct AgentRuntimeHooksTests {
         await runtime.quit(.terminating)
         await running.value
 
-        // Assert
         #expect(beforeInterval == 0)
         #expect(passes.count == 2)
     }
@@ -70,7 +64,6 @@ struct AgentRuntimeHooksTests {
     /// transaction (10, 10 and the last 5 of 25 items), and finishes once.
     @Test
     func theAgentRunsARegisteredMigrationInChunksOfTenToItsSingleFinish() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let log = ChunkLog()
         let migration = CountingMigration(total: 25, chunk: 10, log: log)
@@ -82,13 +75,11 @@ struct AgentRuntimeHooksTests {
         }
         let runtime = try unit.processRuntime()
 
-        // Act
         let running = time.activity.root("test.runtime") { await runtime.run() }
         await log.waitForFinish()
         await runtime.quit(.terminating)
         await running.value
 
-        // Assert
         #expect(log.record == ChunkRecord(sizes: [10, 10, 5], finishes: 1))
     }
 }

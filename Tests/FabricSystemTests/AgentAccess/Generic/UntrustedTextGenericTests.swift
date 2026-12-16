@@ -26,7 +26,6 @@ struct UntrustedTextGenericTests {
     func hostileIdentifiersStayInLabelledFields(face: ServerFace, era: MCPClientEra) async throws {
         try GenericCaseSlots.required()
         try await MCPScenario.with(catalog: .withFixtures, world: [.untrustedMarkers]) { kit in
-            // Arrange
             let hostile = HostileIdentifiers.fresh()
             let plain = kit.world.plainRoom
             let client = try await kit.client(.readAndSend, era: era, asks: .nothing)
@@ -41,7 +40,6 @@ struct UntrustedTextGenericTests {
             }
             try await app.listener.removeRule(rule)
 
-            // Act
             var reading = UntrustedTextReading()
             for toolCase in HostileIdentifiers.reads {
                 reading.merge(try await kit.untrustedTextReading(of: toolCase, client: client, extra: hostile.named))
@@ -50,7 +48,6 @@ struct UntrustedTextGenericTests {
             await client.stop()
             let unread = Set(hostile.named.values).subtracting(reading.inDataFields)
 
-            // Assert
             #expect(unread == [])
             #expect(reading.findings == [])
         }
@@ -65,17 +62,14 @@ struct UntrustedTextGenericTests {
     @Test func untrustedTextInAnErrorIsFound() async throws {
         try GenericCaseSlots.required()
         try await MCPScenario.with(catalog: .withFixturesSeeding(.untrustedTextInError), world: [.untrustedMarkers]) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend, era: .modern, asks: .nothing)
             let unset = ToolCase("fixture_whoami", arguments: ["from_server": .literal(true)])
 
-            // Act
             let own = try await kit.untrustedTextFindings(of: unset, client: client)
             let registered = try await kit.untrustedTextFindings(of: FixtureWhoamiToolTests.toolCase, client: client)
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(own == [.inErrorText("ownDisplayName"), .inErrorObject(member: "fact", "ownDisplayName")])
             #expect(registered == [.inErrorText("setupValue"), .inErrorObject(member: "fact", "setupValue")])
         }

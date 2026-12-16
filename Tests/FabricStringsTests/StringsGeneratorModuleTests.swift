@@ -66,15 +66,12 @@ struct StringsGeneratorModuleTests {
     /// A module's file holds exactly the keys listed for it, internal to the module, with the same typed functions as
     /// the file of every key, which still holds every key.
     @Test func aModulesFileHoldsOnlyItsListedKeys() throws {
-        // Arrange
         let layout = try layout(lists: ["FabricThing": "# what FabricThing shows\nbravo\ncharlie\n"])
 
-        // Act
         let result = try layout.generate()
         let module = try String(contentsOf: layout.generated("FabricThing"), encoding: .utf8)
         let everyKey = try String(contentsOf: layout.everyKey, encoding: .utf8)
 
-        // Assert
         #expect(result.status == 0, "\(result.output)")
         #expect(module.contains("internal import FabricStringsBase"))
         #expect(module.contains("\nenum L10nKey: String, CaseIterable, Sendable, L10nKeyed {"))
@@ -120,13 +117,10 @@ struct StringsGeneratorModuleTests {
     /// written, neither the module's file nor the file of every key.
     @Test(arguments: badLists)
     func generatorRefusesABadList(_ bad: BadList) throws {
-        // Arrange
         let layout = try layout(lists: [bad.module: bad.contents])
 
-        // Act
         let result = try layout.generate()
 
-        // Assert
         #expect(result.status == 1)
         #expect(result.output.contains("gen-strings: \(layout.list(bad.module).path()):\(bad.line): "), "\(result.output)")
         #expect(result.output.contains(bad.reason), "\(result.output)")
@@ -137,7 +131,6 @@ struct StringsGeneratorModuleTests {
     /// `--check` fails on a module file edited by hand and on a module file whose list is gone, names each and changes
     /// neither; generating again rewrites the first and removes the second.
     @Test func checkCoversTheModuleFiles() throws {
-        // Arrange
         let layout = try layout(lists: ["FabricThing": "alpha\n", "FabricOther": "charlie\n"], modules: ["FabricThing", "FabricOther"])
         let first = try layout.generate()
         let written = try String(contentsOf: layout.generated("FabricThing"), encoding: .utf8)
@@ -145,13 +138,11 @@ struct StringsGeneratorModuleTests {
         try edited.write(to: layout.generated("FabricThing"), atomically: true, encoding: .utf8)
         try FileManager.default.removeItem(at: layout.list("FabricOther"))
 
-        // Act
         let check = try layout.generate(["--check"])
         let afterCheck = try String(contentsOf: layout.generated("FabricThing"), encoding: .utf8)
         let orphanKept = FileManager.default.fileExists(atPath: layout.generated("FabricOther").path())
         let regenerate = try layout.generate()
 
-        // Assert
         #expect(first.status == 0, "\(first.output)")
         #expect(edited != written)
         #expect(check.status == 1)

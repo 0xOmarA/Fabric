@@ -23,7 +23,6 @@ struct InstanceStartupTests {
     /// manual time (still retrying at 499 ms, done at 500 ms), becomes an accessory, yields
     /// activation to the running UI once, posts `activationRequested` and builds no UI at all.
     @Test func heldLockIsRetriedForExactlyFiveHundredMillisecondsOfManualTimeThenTheLaunchYields() async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "instance"))
         let time = ManualTimeSource()
         guard case .acquired(let running) = await RoleLock.acquireApp(paths, retryFor: .zero, time: time.timeSource) else {
@@ -39,7 +38,6 @@ struct InstanceStartupTests {
         let taking = time.activity.root("test.instanceLock") { await taker.takeAppLock(paths) }
         await time.continuous.sleepers(atLeast: 1)
 
-        // Act
         await time.advance(by: .milliseconds(499))
         let retryingAt499Milliseconds = time.continuous.sleeperCount
         await time.advance(by: .milliseconds(1))
@@ -54,7 +52,6 @@ struct InstanceStartupTests {
         }
         running.release()
 
-        // Assert
         #expect(retryingAt499Milliseconds == 1)
         #expect(retryingAt500Milliseconds == 0)
         #expect(Self.isActivator(start))
@@ -70,7 +67,6 @@ struct InstanceStartupTests {
     /// 20 ms later on the manual clock: the launch becomes the UI, keeps its regular policy while building its UI, builds
     /// it once and yields to nobody.
     @Test func lockReleasedInsideTheRetryWindowIsTakenAtTheNextRetryAndTheLaunchBuildsTheInterface() async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "instance"))
         let time = ManualTimeSource()
         guard case .acquired(let running) = await RoleLock.acquireApp(paths, retryFor: .zero, time: time.timeSource) else {
@@ -85,7 +81,6 @@ struct InstanceStartupTests {
         await time.continuous.sleepers(atLeast: 1)
         await time.advance(by: .milliseconds(200))
 
-        // Act
         running.release()
         let retryingAfterTheRelease = time.continuous.sleeperCount
         await time.advance(by: .milliseconds(20))
@@ -102,7 +97,6 @@ struct InstanceStartupTests {
         let presenceWhileHeld = RoleLock.isAppRunning(paths)
         held?.release()
 
-        // Assert
         #expect(retryingAfterTheRelease == 1)
         #expect(retryingAt220Milliseconds == 0)
         #expect(held != nil)
@@ -115,14 +109,12 @@ struct InstanceStartupTests {
     /// The first UI-role launch takes `app.lock`, keeps its regular policy while building its UI, builds it once and
     /// signals nothing; the lock is held until released, so a second taker finds it held.
     @Test func firstLaunchTakesTheLockAndBuildsTheInterfaceOnce() async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "instance"))
         let policy = RecordedPolicy(initial: .regular)
         let yielder = RecordedYielder()
         let signals = RecordedSignals()
         var policiesWhenBuilt: [NSApplication.ActivationPolicy] = []
 
-        // Act
         let attempt = await RoleLockTaker(time: ManualTimeSource().timeSource).takeAppLock(paths)
         let start = InstanceStartup.start(
             InstanceGate.standing(of: attempt), policy: policy, yielder: yielder, signals: signals, recording: RecordedMilestones()
@@ -135,7 +127,6 @@ struct InstanceStartupTests {
         held?.release()
         let presenceAfter = RoleLock.isAppRunning(paths)
 
-        // Assert
         #expect(held != nil)
         #expect(policiesWhenBuilt.isEmpty)
         #expect(yielder.yields == 0)
@@ -148,14 +139,12 @@ struct InstanceStartupTests {
     /// still an accessory: it asks to turn regular only once it is active, so it cannot come to the front by itself
     /// when macOS has just seen real input.
     @Test(arguments: [false, true]) func aSuiteCopyStaysAnAccessoryUntilItIsFirstActive(hasDriver: Bool) async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "suite-instance"))
         let policy = RecordedPolicy(initial: .accessory)
         var policiesWhenBuilt: [NSApplication.ActivationPolicy] = []
         let socket = URL(filePath: "/Volumes/Scratch/suite/root/driver/socket", directoryHint: .notDirectory)
         let activation = InterfaceActivation(mark: .suite("gui"), driver: hasDriver ? .socket(socket, root: socket.deletingLastPathComponent()) : .none)
 
-        // Act
         let attempt = await RoleLockTaker(time: ManualTimeSource().timeSource).takeAppLock(paths)
         let start = InstanceStartup.start(
             InstanceGate.standing(of: attempt), policy: policy, yielder: RecordedYielder(), signals: RecordedSignals(), recording: RecordedMilestones(),
@@ -166,7 +155,6 @@ struct InstanceStartupTests {
         }
         if case .interface(let lock) = start { lock.release() }
 
-        // Assert
         #expect(activation == .onceActive)
         #expect(policiesWhenBuilt.isEmpty && policy.policies.isEmpty)
         #expect(policy.waitsForActivation == 1)
@@ -175,14 +163,12 @@ struct InstanceStartupTests {
     /// LaunchServices grants a bundled GUI its regular policy. Preserve that grant from check-in through window
     /// creation even if the environment contains test-driver variables.
     @Test func shippingLaunchPreservesTheRegularPolicyThroughWindowCreation() async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "shipping-instance"))
         let environment = ["FABRIC_DATA_ROOT": "/Volumes/Scratch/acceptance/3/A2/root", SuiteDriverChoice.variable: "/Volumes/Scratch/acceptance/3/A2/root/driver/socket"]
         let shipping = try AppLaunchOptions.read(bundle: Bundle(for: ShippingBundleMarker.self), arguments: ["Fabric"], environment: environment, benchmarks: .excluded)
         let policy = RecordedPolicy(initial: .regular)
         var policiesWhenBuilt: [NSApplication.ActivationPolicy] = []
 
-        // Act
         let activation = InterfaceActivation(mark: .production, driver: shipping.driver)
         let attempt = await RoleLockTaker(time: ManualTimeSource().timeSource).takeAppLock(paths)
         let start = InstanceStartup.start(
@@ -194,7 +180,6 @@ struct InstanceStartupTests {
         }
         if case .interface(let lock) = start { lock.release() }
 
-        // Assert
         #expect(activation == .workspace)
         #expect(policiesWhenBuilt.isEmpty && policy.policies.isEmpty)
         #expect(policy.waitsForActivation == 0)
@@ -202,16 +187,13 @@ struct InstanceStartupTests {
 
     /// A second automated launch can deliver work to the first without transferring keyboard focus.
     @Test func duplicateSuiteLaunchOnlySignalsTheRunningCopy() {
-        // Arrange
         let yielder = RecordedYielder()
         let signals = RecordedSignals()
         let milestones = RecordedMilestones()
 
-        // Act
         let start = InstanceStartup.start(.activator, policy: RecordedPolicy(initial: .accessory), yielder: yielder,
             signals: signals, recording: milestones, activation: .onceActive) { _ in Issue.record("duplicate built a window") }
 
-        // Assert
         #expect(Self.isActivator(start))
         #expect(yielder.yields == 0)
         #expect(signals.posted == [.activationRequested])

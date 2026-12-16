@@ -17,7 +17,6 @@ struct CredentialStoreTests {
     /// generation, so its first element is the replacement. The custody check runs on the fixture's Keychain clock,
     /// which never moves, so it always publishes the key before the readers open.
     @Test func aRejectionIsRetriedWithTheNewerGenerationRefreshedByTheOwnerOrHandedToTheOwnerElsewhere() async throws {
-        // Arrange
         let open = try await CustodyFixture.writing(credentials: StoredToken(token: "syt_first", generation: 1))
         let fixture = open.fixture
         let writer = open.writer
@@ -34,7 +33,6 @@ struct CredentialStoreTests {
         await reader.attach(fixture.account, readers: try fixture.readers(), route: .nonOwner(requests))
         var generations = reader.generationChanges(fixture.account).makeAsyncIterator()
 
-        // Act
         let ownerRecovery = await owner.tokenRejected(
             TokenRejection(account: fixture.account, generation: try CredentialGeneration(1), softLogout: .hard))
         let readerRecovery = await reader.tokenRejected(
@@ -49,7 +47,6 @@ struct CredentialStoreTests {
         let current = await reader.current(for: fixture.account)
         await writer.release()
 
-        // Assert
         try #expect(first == CredentialGeneration(2))
         #expect(ownerRecovery == .retry(with: try CredentialGeneration(7)))
         #expect(readerRecovery == .waitForOwner)
@@ -69,7 +66,6 @@ struct CredentialStoreTests {
     /// then reads the token; over an owner's attachment, `attachForReads` keeps the owner's route, so the owner's
     /// refresher still answers a rejection of the current generation.
     @Test func attachingForReadsReadsTheTokenAndKeepsAnOwnersRoute() async throws {
-        // Arrange
         let open = try await CustodyFixture.writing(credentials: StoredToken(token: "syt_first", generation: 1))
         let fixture = open.fixture
         let writer = open.writer
@@ -84,7 +80,6 @@ struct CredentialStoreTests {
         let owner = CredentialStore(registry: registry)
         await owner.attach(fixture.account, readers: try fixture.readers(), route: .owner(refresher))
 
-        // Act
         let before = await reader.current(for: fixture.account)
         await reader.attachForReads(fixture.account, readers: try fixture.readers(), route: .nonOwner(requests))
         let after = await reader.current(for: fixture.account)
@@ -93,7 +88,6 @@ struct CredentialStoreTests {
             TokenRejection(account: fixture.account, generation: try CredentialGeneration(1), softLogout: .hard))
         await writer.release()
 
-        // Assert
         guard case .unavailable = before else {
             Issue.record("expected no credentials before the attachment, got \(before)")
             return
@@ -113,7 +107,6 @@ struct CredentialStoreTests {
     /// own refresher answered; after the non-owner's rejection of its current generation it waits, and a re-read that
     /// finds the same generation keeps it waiting, until the owner stores a newer generation.
     @Test func aNonOwnersRejectionAwaitsTheOwnersRefreshUntilANewerGenerationIsStored() async throws {
-        // Arrange
         let open = try await CustodyFixture.writing(credentials: StoredToken(token: "syt_first", generation: 1))
         let fixture = open.fixture
         let writer = open.writer
@@ -128,7 +121,6 @@ struct CredentialStoreTests {
         await reader.attachForReads(fixture.account, readers: try fixture.readers(), route: .nonOwner(CountingRequests()))
         let first = TokenRejection(account: fixture.account, generation: try CredentialGeneration(1), softLogout: .hard)
 
-        // Act
         let beforeTheRejection = await reader.awaitsOwnerRefresh(of: fixture.account)
         _ = await owner.tokenRejected(first)
         let afterTheOwnersRefresh = await owner.awaitsOwnerRefresh(of: fixture.account)
@@ -139,7 +131,6 @@ struct CredentialStoreTests {
         let afterTheNewerGeneration = await reader.awaitsOwnerRefresh(of: fixture.account)
         await writer.release()
 
-        // Assert
         #expect(!beforeTheRejection)
         #expect(!afterTheOwnersRefresh)
         #expect(recovery == .waitForOwner)
@@ -153,7 +144,6 @@ struct CredentialStoreTests {
     /// announced exactly once (the next element is the following commit's generation), so a request waiting
     /// through `unavailable` resumes on unlock and never spins while the keychain stays locked.
     @Test func unlockAnnouncesTheUnchangedGenerationOnceAndLockedRereadsStayQuiet() async throws {
-        // Arrange
         let open = try await CustodyFixture.writing(credentials: StoredToken(token: "syt_locked", generation: 3))
         let fixture = open.fixture
         let writer = open.writer
@@ -165,7 +155,6 @@ struct CredentialStoreTests {
         var generations = credentials.generationChanges(fixture.account).makeAsyncIterator()
         let unlockSignal = credentials.generationChanges(fixture.account)
 
-        // Act
         fixture.keychain.failEveryCall(with: .interactionNotAllowed)
         _ = await fixture.custody.check(fixture.account, deadline: .launch)
         let lockedRead = await credentials.current(for: fixture.account)
@@ -184,7 +173,6 @@ struct CredentialStoreTests {
         let unlockedRead = await credentials.current(for: fixture.account)
         await writer.release()
 
-        // Assert
         guard case .unavailable(.interactionRequired) = lockedRead else {
             Issue.record("expected the locked read to be unavailable, got \(lockedRead)")
             return
@@ -204,7 +192,6 @@ struct CredentialStoreTests {
     /// logging-out accounts read as `notSignedIn` with their reason, and a rejection maps to the matching
     /// recovery (`softLoggedOut`, `deviceRevoked`) without any refresh.
     @Test func signedOutStagesNeverAttachATokenOrRefresh() async throws {
-        // Arrange
         let fixture = try await CustodyFixture.make(credentials: StoredToken(token: "syt_kept", generation: 4))
         _ = await fixture.custody.check(fixture.account, deadline: .launch)
         let registry = try await fixture.activeRegistry(as: .app)
@@ -213,7 +200,6 @@ struct CredentialStoreTests {
         await credentials.attach(fixture.account, readers: try fixture.readers(), route: .owner(refresher))
         let rejection = TokenRejection(account: fixture.account, generation: try CredentialGeneration(4), softLogout: .soft)
 
-        // Act
         let active = try await fixture.registryRow(registry)
         _ = try await registry.transition(fixture.account, from: active.sequence, to: .softLoggedOut(.serverRequested))
         let softRead = await credentials.current(for: fixture.account)
@@ -223,7 +209,6 @@ struct CredentialStoreTests {
         let retiredRead = await credentials.current(for: fixture.account)
         let retiredRecovery = await credentials.tokenRejected(rejection)
 
-        // Assert
         guard case .notSignedIn(.softLoggedOut) = softRead, case .notSignedIn(.retired) = retiredRead else {
             Issue.record("expected notSignedIn, got \(softRead) and \(retiredRead)")
             return
@@ -237,17 +222,14 @@ struct CredentialStoreTests {
     /// 5.2 class (`localFault` for an unreadable row), never as a keychain status with a made-up OS code and
     /// never as signed out.
     @Test func undecodableCredentialsRowReadsAsStoreFailureNotAsOSStatus() async throws {
-        // Arrange
         let fixture = try await CustodyFixture.make(credentials: StoredToken(token: "syt_damaged", generation: -1))
         _ = await fixture.custody.check(fixture.account, deadline: .launch)
         let registry = try await fixture.activeRegistry(as: .agent)
         let credentials = CredentialStore(registry: registry)
         await credentials.attach(fixture.account, readers: try fixture.readers(), route: .owner(CountingRefresher()))
 
-        // Act
         let damagedRead = await credentials.current(for: fixture.account)
 
-        // Assert
         guard case .unavailable(let reason) = damagedRead else {
             Issue.record("expected the damaged row to read unavailable, got \(damagedRead)")
             return

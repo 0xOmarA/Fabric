@@ -25,7 +25,6 @@ struct HostManualClockTests {
     /// and they stay there while the host settles; 60 s of awake time moves both, 30 s of machine sleep only the
     /// continuous one, and a receipt stamped then is the epoch plus the continuous clock's 95 s.
     @Test func manualHostClocksMoveOnlyByAdvancesAndMachineSleepMovesOnlyTheContinuousClock() async throws {
-        // Arrange
         let host = try await ComposedHost.build(
             named: "manual-clocks",
             ["--host-role", "agent", "--clock", "manual", "--clock-epoch", "7000000000", "--machine-slept", "5000", "--boot-session", Self.boot])
@@ -34,14 +33,12 @@ struct HostManualClockTests {
         try await quiescence.settle(untilExchanges: nil)
         let settled = quiescence.reading
 
-        // Act
         try await quiescence.advance(by: .seconds(60), asleep: false)
         let awake = quiescence.reading
         try await quiescence.advance(by: .seconds(30), asleep: true)
         let asleep = quiescence.reading
         let stamp = host.environment.runtime.machine.stamp(host.environment.time.source.continuousNow)
 
-        // Assert
         #expect(Self.clocks(start) == [5_000, 0])
         #expect(Self.clocks(settled) == [5_000, 0])
         #expect(Self.clocks(awake) == [65_000, 60_000])
@@ -54,7 +51,6 @@ struct HostManualClockTests {
     /// deadline the next one 1 ms away; the 30 000th millisecond fires the coordinator's deadline, which withdraws the
     /// request and fails the read as timed out.
     @Test func coordinatorDeadlineOnAManualHostFiresOnlyWhenAnAdvanceReachesIt() async throws {
-        // Arrange
         let host = try await ComposedHost.build(named: "manual-deadline", ["--host-role", "agent", "--clock", "manual", "--boot-session", Self.boot])
         let quiescence = try host.quiescence
         let manual = try host.manual
@@ -73,7 +69,6 @@ struct HostManualClockTests {
         _ = await host.server.awaitRequest(RequestPattern(.get, "/_matrix/client/versions"))
         try await quiescence.settle(untilExchanges: 1)
 
-        // Act
         try await quiescence.advance(by: .milliseconds(29_999), asleep: false)
         let before = quiescence.reading
         let heldBefore = host.server.parked.count
@@ -81,7 +76,6 @@ struct HostManualClockTests {
         let after = quiescence.reading
         await read.value
 
-        // Assert
         #expect(before[member: "exchangesInFlight"] == 1)
         #expect(before[member: "nextDeadline"] == 1)
         #expect(heldBefore == 1)
@@ -93,12 +87,10 @@ struct HostManualClockTests {
     /// The system clocks take no epoch and no machine sleep, and refuse the lines that move or settle a manual clock;
     /// `--timing` is no option any more.
     @Test func systemClocksRefuseTheManualClocksOptionsAndLines() async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "system-clocks").path(percentEncoded: false)
         let host = try await ComposedHost.build(named: "system-lines", ["--host-role", "agent", "--boot-session", Self.boot])
         let running = try await host.running()
 
-        // Act
         let epoch = Self.refusal(["--host-role", "app", "--root", root, "--clock-epoch", "5"])
         let slept = Self.refusal(["--host-role", "app", "--root", root, "--clock", "system", "--machine-slept", "5"])
         let unknown = Self.refusal(["--host-role", "app", "--root", root, "--clock", "fast"])
@@ -107,7 +99,6 @@ struct HostManualClockTests {
         let settle = await running.send("settle")
         await running.quit()
 
-        // Assert
         #expect(epoch == .needsManualClock("--clock-epoch"))
         #expect(slept == .needsManualClock("--machine-slept"))
         #expect(unknown == .malformed("--clock", "fast"))
@@ -122,7 +113,6 @@ struct HostManualClockTests {
     /// that clock would wait forever (the attempt runs in a task the test cancels once the host settled, which ends
     /// such a retry instead of leaving the test waiting).
     @Test func manualAppHostWhoseAppLockAnotherInstanceHoldsIsRefusedAtOnce() async throws {
-        // Arrange
         let host = try await ComposedHost.build(named: "manual-app-lock", HostSettleTests.manualApp)
         let manual = try host.manual
         let paths = host.environment.options.paths
@@ -131,7 +121,6 @@ struct HostManualClockTests {
             throw SettleTestFailure.lockNotTaken
         }
 
-        // Act
         let taking = manual.activity.root("test.roleLock") { () -> RoleLockStart in
             do throws(HostStartFailure) {
                 try await HostMember.takeRoleLock(.app, paths: paths, time: time).release()
@@ -148,7 +137,6 @@ struct HostManualClockTests {
         let start = await taking.value
         other.release()
 
-        // Assert
         #expect(sleepers == 0)
         #expect(start == .refusedAsHeld)
         #expect(manual.continuous.now.offset == .zero)

@@ -12,17 +12,14 @@ struct ComposerLayoutTests {
     /// (`composer/018`); each further line adds 22.5 pt, the line Slack's message input sets its 15 pt text on (the
     /// reference Slack, 2026-12-05); a context band stacks on top of the bar.
     @Test func composerHeightsAreSlacks() {
-        // Arrange
         let card: CGFloat = 900
 
-        // Act
         let bare = ComposerLayout.glassHeight(lines: 1, fillRows: [], chipRows: 0, cardHeight: card)
         let formatting = ComposerLayout.glassHeight(lines: 1, fillRows: [.formatting], chipRows: 0, cardHeight: card)
         let fourLines = ComposerLayout.glassHeight(lines: 4, fillRows: [.formatting], chipRows: 0, cardHeight: card)
         let replying = ComposerLayout.glassHeight(lines: 1, fillRows: [.reply, .formatting], chipRows: 0, cardHeight: card)
         let chips = ComposerLayout.glassHeight(lines: 1, fillRows: [], chipRows: 1, cardHeight: card)
 
-        // Assert
         #expect(bare == ComposerHeight(glass: 84.5, visibleLines: 1))
         #expect(formatting == ComposerHeight(glass: 122.5, visibleLines: 1))
         #expect(fourLines == ComposerHeight(glass: 122.5 + 3 * 22.5, visibleLines: 4))
@@ -35,14 +32,11 @@ struct ComposerLayoutTests {
     /// The formatting bar's cells keep their pitch and the rules between groups, Bold 5 pt in as Slack's.
     @MainActor
     @Test func formattingCellsKeepTheirPitchAndGroups() {
-        // Arrange
         let items = ComposerFormattingRow.items.count
 
-        // Act
         let bar = ComposerLayout.cells(
             count: items, groupStarts: ComposerFormattingRow.groupStarts, leading: ComposerLayout.formattingLeading, ruleGap: ComposerLayout.formattingRuleGap)
 
-        // Assert
         #expect(bar.cells == [5, 37, 69, 101, 142, 174, 206, 247, 279, 311, 343])
         #expect(bar.rules == [135, 240])
         #expect(ComposerFormattingRow.items == [.bold, .italic, .underline, .strikethrough, .link, .numberedList, .bulletedList, .quote, .inlineCode, .codeBlock, .divider])
@@ -52,17 +46,14 @@ struct ComposerLayoutTests {
     /// Text pasted to 40 lines stops growing at 40 percent of the card and shows fewer lines than it holds; with the
     /// reply, formatting and notice bands in a short card three full text lines still show, past the cap (A117).
     @Test func composerGrowsThenScrollsAtItsCap() {
-        // Arrange
         let tall: CGFloat = 822
         let short: CGFloat = 402
         let rows: [ComposerFillRow] = [.notice(lines: 1), .reply, .formatting]
 
-        // Act
         let pasted = ComposerLayout.glassHeight(lines: 40, fillRows: [], chipRows: 0, cardHeight: tall)
         let pastedShort = ComposerLayout.glassHeight(lines: 40, fillRows: [], chipRows: 0, cardHeight: short)
         let crowded = ComposerLayout.glassHeight(lines: 5, fillRows: rows, chipRows: 0, cardHeight: short)
 
-        // Assert
         #expect(pasted.glass <= tall * 0.4 && pasted.visibleLines < 40 && pasted.visibleLines > 4)
         #expect(pastedShort.glass <= short * 0.4 && pastedShort.visibleLines < pasted.visibleLines)
         #expect(crowded.visibleLines == 3)
@@ -72,14 +63,11 @@ struct ComposerLayoutTests {
     /// A117: in the minimum window, where the 40 percent cap leaves less than one line beside the formatting bar, a
     /// fourteen-line draft still shows three lines, and a two-line draft shows both.
     @Test func longDraftShowsThreeLinesInTheMinimumWindow() {
-        // Arrange
         let card: CGFloat = 300
 
-        // Act
         let long = ComposerLayout.glassHeight(lines: 14, fillRows: [.formatting], chipRows: 0, cardHeight: card)
         let short = ComposerLayout.glassHeight(lines: 2, fillRows: [.formatting], chipRows: 0, cardHeight: card)
 
-        // Assert
         #expect(long == ComposerHeight(glass: 122.5 + 2 * 22.5, visibleLines: 3))
         #expect(short == ComposerHeight(glass: 122.5 + 22.5, visibleLines: 2))
     }
@@ -88,16 +76,13 @@ struct ComposerLayoutTests {
     /// the 140 pt a 600 pt card leaves beside the bar), and the text area ends at the last shown line's bottom, never
     /// inside the next line; at the minimum window three show.
     @Test func longDraftShowsWholeLinesOnly() {
-        // Arrange
         let bottoms = (1...14).map { CGFloat($0) * 20.5 }
         let fixed = ComposerLayout.glassHeight(lines: 1, fillRows: [.formatting], chipRows: 0, cardHeight: 900).glass - 22.5
 
-        // Act
         let tall = ComposerLayout.glassHeight(lineBottoms: bottoms, fillRows: [.formatting], chipRows: 0, cardHeight: 600)
         let minimum = ComposerLayout.glassHeight(lineBottoms: bottoms, fillRows: [.formatting], chipRows: 0, cardHeight: 300)
         let one = ComposerLayout.glassHeight(lineBottoms: [20.5], fillRows: [.formatting], chipRows: 0, cardHeight: 600)
 
-        // Assert
         #expect(tall.visibleLines == 6 && tall.glass - fixed == 6 * 20.5)
         #expect(minimum.visibleLines == 3 && minimum.glass - fixed == 3 * 20.5)
         #expect(one == ComposerHeight(glass: 122.5, visibleLines: 1))
@@ -105,46 +90,37 @@ struct ComposerLayoutTests {
 
     /// In a window, a draft longer than Slack's share of it fills that share exactly; a shorter one ends at its last line.
     @Test func draftInAWindowFillsSlacksShareOnceItOverflows() {
-        // Arrange
         let bottoms = (1...40).map { CGFloat($0) * 20.5 }
         let fixed = ComposerLayout.glassHeight(lines: 1, fillRows: [.formatting], chipRows: 0, cardHeight: 900).glass - ComposerLayout.lineHeight
         let room = ComposerLayout.textRoom(windowHeight: 800)
 
-        // Act
         let long = ComposerLayout.glassHeight(lineBottoms: bottoms, fillRows: [.formatting], chipRows: 0, cardHeight: 600, windowHeight: 800)
         let short = ComposerLayout.glassHeight(lineBottoms: Array(bottoms.prefix(3)), fillRows: [.formatting], chipRows: 0, cardHeight: 600, windowHeight: 800)
 
-        // Assert
         #expect(long.glass - fixed == room)
         #expect(short.glass - fixed == 3 * 20.5)
     }
 
     /// Large text keeps a full editable line without forcing three large lines into a short viewport.
     @Test func largeDraftKeepsRoomForTheTranscript() {
-        // Arrange
         let lines: [CGFloat] = [56, 112, 168, 224]
 
-        // Act
         let layout = ComposerLayout.glassHeight(
             lineBottoms: lines, fillRows: [.formatting], chipRows: 0, cardHeight: 320, bodyLineHeight: 56)
 
-        // Assert
         #expect(layout.visibleLines == 1)
     }
 
     /// Three chips wrap into the band's rows by width; ten chips need more rows than the band shows, so the band
     /// shows two rows and scrolls.
     @Test func attachmentChipsWrapThenScroll() {
-        // Arrange
         let file = ComposerChipContent(name: "spec.pdf", detail: "PDF · 2.4 MB", isVisual: false)
         let image = ComposerChipContent(name: "photo.png", detail: "", isVisual: true)
 
-        // Act
         let three = ComposerChipContent.rows(of: [file, file, image], width: 500)
         let ten = ComposerChipContent.rows(of: Array(repeating: file, count: 10), width: 500)
         let band = ComposerLayout.chipBandHeight(chipRows: ten)
 
-        // Assert
         #expect(three == 2)
         #expect(ten == 5)
         #expect(band == 62 + 12 + 62 as CGFloat)
@@ -157,17 +133,14 @@ struct SuggestionPlacementTests {
     /// thread's narrow one, the panel's bottom edge is on the glass's drawn edge, it stays inside the composer's width, and
     /// it is never wider than the composer.
     @Test func autocompletePanelNeverCoversComposer() {
-        // Arrange
         let composers = [CGRect(x: 300, y: 100, width: 868, height: 44), CGRect(x: 1100, y: 100, width: 288, height: 84)]
 
         for composer in composers {
             for caretX in [composer.minX + 46, composer.midX, composer.maxX - 60] {
-                // Act
                 let caret = CGRect(x: caretX, y: composer.minY + 12, width: 1, height: 21)
                 let people = SuggestionPlacement(caret: caret, composer: composer, rows: 12, commands: false).frame
                 let commands = SuggestionPlacement(caret: caret, composer: composer, rows: 3, commands: true).frame
 
-                // Assert
                 for frame in [people, commands] {
                     #expect(frame.map { $0.minY >= composer.maxY + SuggestionPlacement.gap } == true, "\(composer) \(caretX)")
                     #expect(frame.map { $0.minX >= composer.minX && $0.maxX <= composer.maxX } == true, "\(composer) \(caretX)")
@@ -190,12 +163,10 @@ struct ComposerPlaceholderTests {
 
     /// Each row of the placeholder table in an encrypted and an unencrypted conversation.
     @Test func placeholderFollowsRoomEncryption() {
-        // Arrange
         let encrypted = ComposerSubject(name: "design-review", glyph: .privateRoom, notEncrypted: false)
         let open = ComposerSubject(name: "glass-experiments", glyph: .number, notEncrypted: true)
         let person = ComposerSubject(name: "Ava Chen", glyph: nil, notEncrypted: false)
 
-        // Act
         let message = ComposerPlaceholder(subject: encrypted, purpose: .message)
         let openMessage = ComposerPlaceholder(subject: open, purpose: .message)
         let reply = ComposerPlaceholder(subject: open, purpose: .reply)
@@ -203,7 +174,6 @@ struct ComposerPlaceholderTests {
         let caption = ComposerPlaceholder(subject: open, purpose: .caption)
         let direct = ComposerPlaceholder(subject: person, purpose: .message)
 
-        // Assert
         #expect(message == ComposerPlaceholder(lead: "Message", glyph: .privateRoom, name: "design-review", suffix: nil))
         #expect(openMessage == ComposerPlaceholder(lead: "Message", glyph: .number, name: "glass-experiments", suffix: "(not encrypted)"))
         #expect(reply == ComposerPlaceholder(lead: "Reply…", glyph: nil, name: nil, suffix: "(not encrypted)"))
@@ -217,30 +187,24 @@ struct ComposerPlaceholderTests {
     /// A conversation not named yet (its facts are being read and the list does not show it) gets "Message" alone: no
     /// glyph before a name that is not there.
     @Test func anUnnamedConversationGetsTheLeadAlone() {
-        // Arrange
         let unnamed = ComposerSubject(name: "", glyph: .number, notEncrypted: false)
 
-        // Act
         let message = ComposerPlaceholder(subject: unnamed, purpose: .message)
 
-        // Assert
         #expect(message == ComposerPlaceholder(lead: "Message", glyph: nil, name: nil, suffix: nil))
     }
 
     /// The glyph is the room row's: `number` for a room anyone can join, `lock` for one people must be invited to,
     /// none for a person; the "Not encrypted" fact is the header's.
     @Test func placeholderGlyphMatchesTheRoomRow() {
-        // Arrange
         func header(_ kind: HeaderKind, notEncrypted: Bool) -> ConversationHeaderContent {
             ConversationHeaderContent(name: "Room", kind: kind, star: .off, notEncrypted: notEncrypted, members: nil, alerts: .absent, tabs: .all)
         }
 
-        // Act
         let open = ComposerSubject(header: header(.publicRoom, notEncrypted: true))
         let invited = ComposerSubject(header: header(.privateRoom, notEncrypted: false))
         let person = ComposerSubject(header: header(.person(.person("@ava:example.org")), notEncrypted: false))
 
-        // Assert
         #expect(open == ComposerSubject(name: "Room", glyph: .number, notEncrypted: true))
         #expect(invited == ComposerSubject(name: "Room", glyph: .privateRoom, notEncrypted: false))
         #expect(person.glyph == nil)
@@ -250,18 +214,15 @@ struct ComposerPlaceholderTests {
     /// "(not encrypted)" stays whole; when not one character fits, the glyph and the name go.
     @MainActor
     @Test func unencryptedSuffixNeverTruncates() {
-        // Arrange
         let name = String(repeating: "glass-experiments-", count: 4).prefix(64)
         let subject = ComposerSubject(name: String(name), glyph: .number, notEncrypted: true)
         let full = ComposerPlaceholder(subject: subject, purpose: .message)
         let measure: (ComposerPlaceholder) -> CGFloat = { ComposerSurfaceView.placeholderText($0).size().width }
 
-        // Act
         let thread = full.fitted(to: ComposerLayout.textWidth(glassWidth: 320 - 40), measure: measure)
         let card = full.fitted(to: ComposerLayout.textWidth(glassWidth: 480 - 40), measure: measure)
         let tiny = full.fitted(to: measure(ComposerPlaceholder(lead: "Message", glyph: nil, name: nil, suffix: "(not encrypted)")) + 2, measure: measure)
 
-        // Assert
         for fitted in [thread, card] {
             #expect(fitted.suffix == "(not encrypted)")
             #expect(fitted.lead == "Message")
@@ -276,17 +237,14 @@ struct ComposerPlaceholderTests {
     /// and width: the new text view is still named for VoiceOver by the placeholder (3.11.12), as the first one was.
     @MainActor
     @Test func newComposerForTheSameConversationIsNamed() {
-        // Arrange
         let first = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(first)
         let second = ComposerControllerFixture()
 
-        // Act
         surface.bind(second.controller)
         surface.show(subject: ComposerSubject(name: "design-review", glyph: .privateRoom, notEncrypted: false))
         ComposerSurfaceTests.lay(surface)
 
-        // Assert
         #expect(Self.plain(first.controller.textView.accessibilityLabel() ?? "") == "Message design-review")
         #expect(Self.plain(second.controller.textView.accessibilityLabel() ?? "") == "Message design-review")
         #expect(Self.plain(second.controller.textView.accessibilityPlaceholderValue() ?? "") == "Message design-review")
@@ -298,18 +256,15 @@ struct ComposerSendTests {
     /// Send is tinted exactly when Return would send: text that is not whitespace or a chip, none too large, not
     /// editing, in the key window.
     @Test func sendTintFollowsSendability() {
-        // Arrange
         func sends(_ text: String, chips: Int = 0, tooLarge: Int = 0, editing: Bool = false, key: Bool = true) -> Bool {
             ComposerSendability(text: text, chips: chips, tooLargeChips: tooLarge, editing: editing, windowIsKey: key).sends
         }
 
-        // Act
         let cases = [
             sends(""), sends("  \n "), sends("hi"), sends("", chips: 1), sends("", chips: 1, tooLarge: 1), sends("hi", chips: 1, tooLarge: 1),
             sends("hi", editing: true), sends("hi", key: false),
         ]
 
-        // Assert
         #expect(cases == [false, false, true, true, false, false, false, false])
     }
 
@@ -317,20 +272,17 @@ struct ComposerSendTests {
     /// new line" while Return sends, "Shift + Return to send" while Return breaks the line; the key rules do exactly that
     /// with the key it names, and the name is the bold run.
     @Test func returnHintMatchesKeyHandling() {
-        // Arrange
         let keys: [String: ComposerKey] = ["Return": .returnKey(.plain), "Shift + Return": .returnKey(.shift)]
         let cases: [(setting: ReturnKeySetting, text: String, action: ComposerKeyAction)] = [
             (.returnSends, "Shift + Return to add a new line", .insertNewline), (.returnInsertsNewline, "Shift + Return to send", .send),
         ]
 
         for (setting, text, action) in cases {
-            // Act
             let hint = ReturnHint(setting: setting)
             let context = ComposerKeyContext(composition: .committed, content: .hasText, popup: .hidden, returnSetting: setting, caretLine: .ordinary, reply: .none)
             let named = keys[hint.shownKey].map { ComposerKeyRules.action(for: $0, in: context) }
             let send = keys[hint.sendKey].map { ComposerKeyRules.action(for: $0, in: context) }
 
-            // Assert
             #expect(ComposerPlaceholderTests.plain(hint.text) == text, "\(setting)")
             #expect(named == action, "\(setting)")
             #expect(send == .send, "\(setting)")
@@ -362,7 +314,6 @@ struct ComposerSurfaceTests {
 
     /// A page of threads has many reply boxes. Layout and shortcut validation should only build controls in use.
     @Test func aPlainMessageBoxDefersItsFormattingAndPollEditors() throws {
-        // Arrange
         func optionalRows(_ view: NSView) -> [NSView] {
             if view is ComposerFormattingRow || view is ComposerPollEditorRow { return [view] }
             return view.subviews.flatMap { optionalRows($0) }
@@ -372,11 +323,9 @@ struct ComposerSurfaceTests {
         let surface = Self.surface(fixture, formatting: false)
         let resting = ComposerSurfaceView(formatting: surface.formatting)
 
-        // Act
         resting.resting = .threadReply
         Self.lay(resting)
 
-        // Assert
         #expect(surface.action(for: .moreFormatting) == nil)
         #expect(optionalRows(surface).isEmpty)
         #expect(optionalRows(resting).isEmpty)
@@ -442,7 +391,6 @@ struct ComposerSurfaceTests {
     /// can be sent, Send shows the hand and its green darkens a step on hover and two while the cell is held down, as a
     /// real press of this momentary-change button holds it.
     @Test func sendReactsToThePointerOnlyWhenItCanSend() throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = Self.surface(fixture)
         let send = surface.sendButton
@@ -452,7 +400,6 @@ struct ComposerSurfaceTests {
         let idle = (hand: send.pointerHand.shape(at: middle), face: Self.sendFace(send))
         send.pointerHoverChanged(false)
 
-        // Act
         fixture.controller.textView.insertText("ready", replacementRange: NSRange(location: 0, length: 0))
         Self.lay(surface)
         let resting = Self.sendFace(send)
@@ -465,7 +412,6 @@ struct ComposerSurfaceTests {
         send.isHighlighted = false
         let released = Self.sendFace(send)
 
-        // Assert
         #expect(send.trackingAreas.contains { $0.owner === send.pointerHover }, "the real pointer has no route to Send's hover face")
         #expect(idle.hand == .arrow && idle.face == nil)
         #expect(send.isTinted && resting == .rest)
@@ -488,12 +434,10 @@ struct ComposerSurfaceTests {
     /// an untinted Send, at the height the resting height names; with the bar hidden, the bar goes from both.
     @Test(arguments: [true, false])
     func aRestingBoxIsTheEmptyThreadBox(formatting: Bool) throws {
-        // Arrange
         let bound = Self.surface(ComposerControllerFixture(timeline: .thread(root: try EventId("$root:example.org"))), formatting: formatting)
         let resting = ComposerSurfaceView(formatting: ComposerFormattingPreference(shown: formatting))
         resting.frame = CGRect(x: 0, y: 0, width: 900, height: 100)
 
-        // Act
         resting.resting = .threadReply
         Self.lay(resting)
         let parts = { (surface: ComposerSurfaceView) in
@@ -501,7 +445,6 @@ struct ComposerSurfaceTests {
              surface.formattingButton.frame, surface.draftsButton.frame, surface.sendButton.frame]
         }
 
-        // Assert
         #expect(parts(resting) == parts(bound))
         #expect(resting.frame.height == bound.frame.height)
         #expect(resting.glassContainer.frame.height == resting.restingGlassHeight)
@@ -515,13 +458,11 @@ struct ComposerSurfaceTests {
     /// A reply puts the reply row into the glass and the placeholder says "Reply…"; its ✕ removes the row and keeps
     /// the text.
     @Test func replyRowFollowsTheReply() throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = Self.surface(fixture, formatting: false)
         surface.replyPreview = { _ in ComposerReplyPreview(sender: UserText("Ava Chen"), quote: "Can we settle the rail order?") }
         let event = try EventId("$target")
 
-        // Act
         fixture.controller.beginReply(to: event, thread: .main)
         Self.lay(surface)
         let replying = (rows: surface.fillRows, lead: surface.placeholder.lead, shown: !surface.replyRow.isHidden, height: surface.glassContainer.frame.height)
@@ -529,7 +470,6 @@ struct ComposerSurfaceTests {
         surface.replyRow.close.performClick(nil)
         Self.lay(surface)
 
-        // Assert
         #expect(replying.rows == [.reply])
         #expect(replying.lead == "Reply…")
         #expect(replying.shown)
@@ -541,17 +481,14 @@ struct ComposerSurfaceTests {
 
     /// Text in the key window tints Send and shows the Return hint; an empty field leaves both off.
     @Test func sendAndHintFollowTheText() {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = Self.surface(fixture)
         let emptyTinted = surface.sendButton.isTinted
         let emptyHintHidden = surface.returnHint.isHidden
 
-        // Act
         fixture.controller.textView.insertText("hello", replacementRange: NSRange(location: 0, length: 0))
         Self.lay(surface)
 
-        // Assert
         #expect(!emptyTinted)
         #expect(emptyHintHidden)
         #expect(surface.sendButton.isTinted)
@@ -562,19 +499,16 @@ struct ComposerSurfaceTests {
     /// A bar in the composer's place takes the glass at its own height and hides every part of the composer and the
     /// strip; taking it away brings the composer back.
     @Test func replacementBarTakesTheComposersGlass() {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = Self.surface(fixture, formatting: false)
         let bar = FixedBar(height: 64)
 
-        // Act
         surface.showReplacement(bar)
         Self.lay(surface)
         let replaced = (glass: surface.glassContainer.frame.height, bar: bar.frame, send: surface.sendButton.isHidden, strip: surface.strip.isHidden)
         surface.showReplacement(nil)
         Self.lay(surface)
 
-        // Assert
         #expect(replaced.glass == 64)
         #expect(replaced.bar == CGRect(x: 0, y: 0, width: 860, height: 64))
         #expect(replaced.send && replaced.strip)

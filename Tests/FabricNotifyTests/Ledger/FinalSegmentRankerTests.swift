@@ -15,12 +15,10 @@ struct FinalSegmentRankerTests {
     /// grants, in its order, and summarises the rest.
     @Test(arguments: Array(UInt64(1)...UInt64(60)))
     func roomByRoomRankingEqualsWholeResponseRanking(seed: UInt64) throws {
-        // Arrange
         var generator = SplitMix64(seed: seed)
         let response = try RandomResponse(generator: &generator)
         let expected = WholeResponseRule(policy: .standard, budget: response.budget).rank(response.candidates)
 
-        // Act
         var ranker = FinalSegmentRanker(policy: .standard, budget: EpisodeBudget(used: response.budget.used, perRoom: [:], sound: response.budget.sound))
         var summarised: [CatchUpCandidate] = []
         for room in response.rooms.shuffled(using: &generator) {
@@ -30,7 +28,6 @@ struct FinalSegmentRankerTests {
         summarised += ranking.grants.filter { $0.presentation == .summarised }.map(\.candidate)
         let individual = ranking.grants.filter { $0.presentation == .individual }
 
-        // Assert
         #expect(individual.map(\.candidate.subject) == expected.individual.map(\.candidate.subject))
         #expect(individual.map(\.sound) == expected.individual.map(\.sound))
         #expect(ranking.budget.used == expected.budget.used)
@@ -46,7 +43,6 @@ struct FinalSegmentRankerTests {
     /// of the room at once, among them every member older than a day; and none is held once the ranker is gone.
     @Test(arguments: Array(UInt64(1)...UInt64(60)))
     func rankerHoldsEachRoomsBestAndOpenSlotsOnlyAfterEveryRoom(seed: UInt64) throws {
-        // Arrange
         var generator = SplitMix64(seed: seed)
         let response = try RandomResponse(generator: &generator)
         let census = ResourceCensus.standalone()
@@ -56,7 +52,6 @@ struct FinalSegmentRankerTests {
         var expectedHeld = 0
         var added = 0
 
-        // Act
         do {
             var ranker = FinalSegmentRanker(
                 policy: policy, budget: EpisodeBudget(used: response.budget.used, perRoom: [:], sound: response.budget.sound), census: census)
@@ -82,7 +77,6 @@ struct FinalSegmentRankerTests {
             _ = ranker.finish()
         }
 
-        // Assert
         #expect(violations.isEmpty, "\(violations.prefix(5))")
         #expect(views.reading == HeldReading(current: 0, peak: expectedHeld, imbalances: 0))
     }

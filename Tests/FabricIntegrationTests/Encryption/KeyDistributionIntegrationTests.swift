@@ -22,7 +22,6 @@ struct KeyDistributionIntegrationTests {
     @Test
     func roomEventFollowsSuccessfulToDevicePut() async throws {
         try await EncryptionScenario.with { scenario in
-            // Arrange
             let bob = try await scenario.register("bob")
             let nio = try await scenario.nio(bob)
             let room = try await nio.createRoom(name: "shares", encryption: .encrypted, invite: [scenario.alice.userID])
@@ -34,7 +33,6 @@ struct KeyDistributionIntegrationTests {
                 .replace(ReplacementResponse(status: 500, body: .json(["errcode": "M_UNKNOWN", "error": "injected"])), forward: .never),
                 times: 3)
 
-            // Act
             let retried = try await scenario.device.withEngine { engine in
                 let sending = SendDriver(device: scenario.device, engine: engine).start(try .text("after the keys"), to: room)
                 var retries: [[SleeperInfo]] = []
@@ -50,7 +48,6 @@ struct KeyDistributionIntegrationTests {
             try await nio.syncOnce()
             let received = try await nio.waitForMessage(body: "after the keys")
 
-            // Assert
             await nio.stop()
             let shares = try await scenario.puts(containing: "/sendToDevice/m.room.encrypted/")
             let events = try await scenario.puts(containing: "/send/m.room.encrypted/")
@@ -74,7 +71,6 @@ struct KeyDistributionIntegrationTests {
     @Test
     func killAfterRoomKeyEncryptionDeliversDecryptable() async throws {
         try await EncryptionScenario.with { scenario in
-            // Arrange
             let bob = try await scenario.register("bob")
             let nio = try await scenario.nio(bob)
             let room = try await scenario.encryptedRoom(createdBy: nio)
@@ -94,14 +90,12 @@ struct KeyDistributionIntegrationTests {
             let batch = try #require(try await EncryptionInspection.batch(of: session, device: bob.deviceID.rawValue, in: device.store))
             let frozen = try #require(try await EncryptionInspection.frozen(batch, in: device.store))
 
-            // Act
             let sent = try await device.withEngine { engine in
                 try await SendDriver(device: device, engine: engine).send(content, to: room, send: send).sent()
             }
             try await nio.syncOnce()
             let received = try await nio.waitForMessage(body: "survives the kill")
 
-            // Assert
             await nio.stop()
             let forwarded = scenario.sender.requests(.sendToDevice)
             #expect(forwarded.count == 1)
@@ -121,7 +115,6 @@ struct KeyDistributionIntegrationTests {
     @Test
     func callEventAndMessageInOneRoomBothDecrypt() async throws {
         try await EncryptionScenario.with { scenario in
-            // Arrange
             let bob = try await scenario.register("bob")
             let carol = try await scenario.register("carol")
             let nio = try await scenario.nio(bob)
@@ -144,7 +137,6 @@ struct KeyDistributionIntegrationTests {
                 _ = try await scenario.raw(.post, "/_matrix/client/v3/rooms/\(room.rawValue)/leave", body: .object(JSONObject()), as: carol)
                 try await device.sync()
 
-                // Act
                 let callEvent = try await driver.send(call, to: room).sent()
                 let refused = try await driver.transmit(message, to: room, with: held, outcome: outcome)
                 guard case .ready(let session, let newOutcome) = try await driver.prepare(room, send: messageSend),
@@ -160,7 +152,6 @@ struct KeyDistributionIntegrationTests {
                 (try? data.decode(String.self, at: "type")) == "m.call.invite"
             }
 
-            // Assert
             await nio.stop()
             await carolsNio.stop()
             guard case .sessionReplaced = result.refused else {

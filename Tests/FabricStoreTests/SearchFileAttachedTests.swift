@@ -81,7 +81,6 @@ struct SearchFileAttachedTests {
     /// (a search table in the account store, or the store's log switched off WAL, which a crash would turn into lost
     /// data), or if the qualified lists created another schema.
     @Test func creationThroughTheAttachmentStaysInTheSearchFile() throws {
-        // Arrange
         let storeFile = try Self.accountCopy()
         let folder = storeFile.deletingLastPathComponent()
         let reference = try SQLiteConnection(
@@ -101,7 +100,6 @@ struct SearchFileAttachedTests {
         let quoted = searchFile.path(percentEncoded: false).replacing("'", with: "''")
         try writer.execute("ATTACH DATABASE '\(quoted)' AS search")
 
-        // Act
         for setting in SearchFileModule.creationSettings {
             try writer.execute(setting)
         }
@@ -114,7 +112,6 @@ struct SearchFileAttachedTests {
             .map { try Self.pragma($0, on: writer) }
         writer.close()
 
-        // Assert
         #expect(storeAfter == storeObjects)
         #expect(settings == [.text("wal"), storeVacuum, .text("wal"), .integer(2), .integer(4096)])
         #expect(searchObjects == referenceObjects)
@@ -126,16 +123,13 @@ struct SearchFileAttachedTests {
     /// Fails if one were unqualified (run on a store connection, `journal_mode` would take the account store off WAL,
     /// and a table would be created in the store).
     @Test func everySearchFileSettingAndStatementNamesTheSearchSchema() throws {
-        // Arrange
         let settings = SearchFileModule.creationSettings + SearchFileModule.attachedSettings
         let statements = SearchFileModule.attachedCreation
         let heads = ["CREATE VIRTUAL TABLE search.", "CREATE TABLE search.", "CREATE UNIQUE INDEX search.", "CREATE INDEX search."]
 
-        // Act
         let unqualifiedSettings = settings.filter { !$0.hasPrefix("PRAGMA search.") }
         let unqualifiedStatements = statements.filter { statement in !heads.contains { statement.hasPrefix($0) } }
 
-        // Assert
         #expect(unqualifiedSettings.isEmpty)
         #expect(unqualifiedStatements.isEmpty)
         #expect(statements.count == SearchFileModule.creation.count)
@@ -156,7 +150,6 @@ struct SearchFileAttachedTests {
     /// copy of a real one under another name, so the production opener's scratch grant may write it without the owner's
     /// lock (it refuses `store.sqlite` itself); its schema and connection settings are the real ones.
     @Test func searchFileWorksAttachedToAnAccountStoreConnection() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let original = fixture.store.paths.store
         let storeFile = original.deletingLastPathComponent().appending(path: "account-copy.sqlite")
@@ -178,7 +171,6 @@ struct SearchFileAttachedTests {
         try writer.observeWALCommits { schema, frames in checkpointer.committed(schema, frames) }
         let storeBefore = (Self.size(storeFile), Self.size(URL(filePath: storeFile.path(percentEncoded: false) + "-wal")))
 
-        // Act
         try writer.execute(
             "INSERT INTO search.search_text (rowid, t, f) VALUES (7, 'deploying\u{1F}\u{1D}\u{3}deploy\u{1F}plan', 'c:!a:fabric.test')")
         let select = try writer.prepareUncached(
@@ -194,7 +186,6 @@ struct SearchFileAttachedTests {
         _ = await checkpointer.settled()
         writer.close()
 
-        // Assert
         #expect(step == .row)
         #expect(rowid == .integer(7))
         #expect(instances == .blob([0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0]))

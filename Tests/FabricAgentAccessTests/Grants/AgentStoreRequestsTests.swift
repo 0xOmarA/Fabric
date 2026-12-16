@@ -44,15 +44,12 @@ struct AgentStoreRequestsTests {
 
     /// A recorded row carries one MAC per registered account, and each verifies under its own account only.
     @Test func requestRowsAreSignedUnderEveryRegisteredAccount() async throws {
-        // Arrange
         let world = try await Self.world("signed", accounts: [Self.alice, Self.work])
         let fields = Self.fields("claude")
 
-        // Act
         await world.sink.record(fields)
         let rows = try await world.store.accessRequests()
 
-        // Assert
         #expect(rows.map(\.fields) == [fields])
         #expect(rows.first.map { Set($0.macs.keys) } == [Self.alice, Self.work])
         #expect(rows.first?.verifiedAccounts(among: Self.keys([Self.alice, Self.work])) == [Self.alice, Self.work])
@@ -63,19 +60,16 @@ struct AgentStoreRequestsTests {
     /// no earlier account, only those 64 clients' rows survive, the first recorded one deleted with the store's own
     /// oldest row.
     @Test func measuredFieldsAreCappedAtTheRequestBound() async throws {
-        // Arrange
         let world = try await Self.world("capped", accounts: [])
         for index in 0...AccessLimits.accessRequests {
             await world.sink.record(Self.fields("client\(index)"))
         }
         world.registered.set([Self.alice])
 
-        // Act
         let measuredCount = await world.sink.measuredCount
         try await world.sink.accountsChanged(previous: [])
         let rows = try await world.store.accessRequests()
 
-        // Assert
         #expect(measuredCount == AccessLimits.accessRequests)
         #expect(rows.count == AccessLimits.accessRequests)
         #expect(!rows.contains { $0.fields.identity.displayName == "client0" })
@@ -86,7 +80,6 @@ struct AgentStoreRequestsTests {
     /// the first refreshed, a 65th drops the second from memory as the store drops its row, so an account added with no
     /// earlier account signs all 64 rows, the refreshed client's among them.
     @Test func refreshedRequestKeepsItsMeasuredFieldsPastTheBound() async throws {
-        // Arrange
         let world = try await Self.world("refreshed", accounts: [])
         for index in 0..<AccessLimits.accessRequests {
             await world.sink.record(Self.fields("client\(index)"))
@@ -95,12 +88,10 @@ struct AgentStoreRequestsTests {
         await world.sink.record(Self.fields("client\(AccessLimits.accessRequests)"))
         world.registered.set([Self.alice])
 
-        // Act
         let measuredCount = await world.sink.measuredCount
         try await world.sink.accountsChanged(previous: [])
         let rows = try await world.store.accessRequests()
 
-        // Assert
         let names = Set(rows.map(\.fields.identity.displayName))
         #expect(measuredCount == AccessLimits.accessRequests)
         #expect(names.contains("client0"))
@@ -112,7 +103,6 @@ struct AgentStoreRequestsTests {
 
     /// A first request recorded while an account change loads signing keys remains available for approval.
     @Test func requestRecordedWhileSigningKeysLoadRemainsVerifiable() async throws {
-        // Arrange
         let store = try await AgentStatusStore.open(FabricPaths(root: try TestScratch.newFolder(named: "resign-race")), profile: .host)
         let current = Self.keys([Self.alice])
         let loading = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
@@ -132,7 +122,6 @@ struct AgentStoreRequestsTests {
         }
         let fields = Self.fields("pending-request")
 
-        // Act
         async let changed: Void = sink.accountsChanged(previous: [])
         var lookup = loading.stream.makeAsyncIterator()
         _ = await lookup.next()
@@ -141,7 +130,6 @@ struct AgentStoreRequestsTests {
         try await changed
         let rows = try await store.accessRequests()
 
-        // Assert
         #expect(recorded)
         #expect(rows.map(\.fields) == [fields])
         #expect(rows.first?.verifiedAccounts(among: current) == [Self.alice])
@@ -151,7 +139,6 @@ struct AgentStoreRequestsTests {
     /// earlier process wrote that verifies under the earlier account is kept, and each is signed for both accounts; a
     /// row from a time with no account (no MAC) and a row whose MAC does not verify are deleted.
     @Test func addingAnAccountSignsOnlyMeasuredOrVerifiedRows() async throws {
-        // Arrange
         let world = try await Self.world("added", accounts: [Self.alice])
         let measured = Self.fields("claude")
         let edited = Self.fields("claude", displayName: "Claude Code (edited)")
@@ -165,11 +152,9 @@ struct AgentStoreRequestsTests {
         try await world.store.recordAccessRequest(broken, macs: planted.macs(under: Self.keys([Self.alice])))
         world.registered.set([Self.alice, Self.work])
 
-        // Act
         try await world.sink.accountsChanged(previous: Self.keys([Self.alice]))
         let rows = try await world.store.accessRequests()
 
-        // Assert
         #expect(Set(rows.map(\.fields)) == [measured, earlier])
         #expect(rows.allSatisfy { $0.verifiedAccounts(among: Self.keys([Self.alice, Self.work])) == [Self.alice, Self.work] })
     }

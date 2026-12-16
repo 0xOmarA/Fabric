@@ -16,7 +16,6 @@ struct ReactionAggregateTests {
     /// redaction applied in a later commit removes its reaction, and reactions whose redaction arrived first
     /// (in an earlier commit or earlier in the same commit) are stored redacted and never count.
     @Test func variationSelectorAndDelayedRedactionCounts() async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         let room = RoomID.make("reactions")
         try await fixture.store(
@@ -40,14 +39,12 @@ struct ReactionAggregateTests {
             try RelationsRead.reactions(on: EventID.make("target"), in: snapshot)
         }
 
-        // Act
         try await fixture.store([.redaction("late-redaction", of: "thumb-bob")], in: room)
         let after = try await fixture.read { snapshot throws(StoreFailure) in
             try RelationsRead.reactions(on: EventID.make("target"), in: snapshot)
         }
         let audit = try await fixture.audit([room])
 
-        // Assert
         #expect(
             before == [
                 ReactionGroup(key: "👍", groupKey: "👍", count: 3, own: .confirmed(EventID.make("thumb-alice"))),
@@ -65,7 +62,6 @@ struct ReactionAggregateTests {
     /// used is not shown, and a key she sent first is shown as the first shown sender sent it); unignoring her shows
     /// them again, and the stored aggregates never differ from a rebuild.
     @Test func ignoredSenderAnnotationsLeaveCountsUntilUnignored() async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         let room = RoomID.make("ignored-reactions")
         try await fixture.store(
@@ -78,7 +74,6 @@ struct ReactionAggregateTests {
                 .reaction("heart-alice", to: "target", key: "❤", sender: RelationsFixture.alice),
             ], in: room)
 
-        // Act
         try await IgnoredUserRows.ignore(RelationsFixture.carol, writer: fixture.writer)
         let ignored = try await fixture.read { snapshot throws(StoreFailure) in
             try RelationsRead.reactions(on: EventID.make("target"), in: snapshot)
@@ -89,7 +84,6 @@ struct ReactionAggregateTests {
         }
         let audit = try await fixture.audit([room])
 
-        // Assert
         #expect(
             ignored == [
                 ReactionGroup(key: "❤", groupKey: "❤", count: 1, own: .confirmed(EventID.make("heart-alice"))),
@@ -109,7 +103,6 @@ struct ReactionAggregateTests {
     /// thread reply taken from the root's bundle and later redacted leaves no summary although the bundle
     /// still claims nine replies (DC 8.9).
     @Test func bundledCountCannotResurrectRedactedReaction() async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         let room = RoomID.make("bundles")
         let reply = TestEvent.threadReply("bundled-reply", root: "root", "in the thread", sender: RelationsFixture.carol)
@@ -133,7 +126,6 @@ struct ReactionAggregateTests {
         }
         try await fixture.store([.redaction("redact-thumb", of: "thumb"), .redaction("redact-reply", of: "bundled-reply")], in: room)
 
-        // Act
         try await fixture.store([root, reaction, reply], in: room)
         let reactions = try await fixture.read { snapshot throws(StoreFailure) in
             try RelationsRead.reactions(on: EventID.make("root"), in: snapshot)
@@ -146,7 +138,6 @@ struct ReactionAggregateTests {
         }
         let audit = try await fixture.audit([room])
 
-        // Assert
         #expect(relating == [EventID.make("bundled-reply")])
         #expect(withReply.replies == .approximate(atLeast: 9))
         #expect(reactions == [])
@@ -162,7 +153,6 @@ struct ReactionAggregateTests {
     /// The user's outgoing reaction counts at once and is replaced by the real reaction in the transaction
     /// that stores it, so the count never doubles; a queued edit shows beside the confirmed content.
     @Test func outgoingReactionCountsOnceThroughReconciliation() async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         let room = RoomID.make("outgoing")
         try await fixture.store(
@@ -173,7 +163,6 @@ struct ReactionAggregateTests {
             try RelationsRead.reactions(on: EventID.make("target"), in: snapshot)
         }
 
-        // Act
         try await fixture.unqueue(
             "txn-thumb", target: EventID.make("target"), in: room,
             alongside: [.reaction("thumb-alice", to: "target", key: "👍", sender: RelationsFixture.alice)])
@@ -186,7 +175,6 @@ struct ReactionAggregateTests {
         }
         let audit = try await fixture.audit([room])
 
-        // Assert
         #expect(provisional == [ReactionGroup(key: "👍", groupKey: "👍", count: 2, own: .outgoing(try TransactionId("txn-thumb")))])
         #expect(confirmed == [ReactionGroup(key: "👍", groupKey: "👍", count: 2, own: .confirmed(EventID.make("thumb-alice")))])
         #expect(queuedEdit.queued == .queued(try TransactionId("txn-edit")))
@@ -199,7 +187,6 @@ struct ReactionAggregateTests {
     /// the annotations of the target's room, as the whole-room rebuild does, and names the group by the real
     /// reaction's key although the stale row is older and sent another form of it; the audit finds nothing.
     @Test func applyIgnoresAStaleAnnotationRowOfAnotherRoom() async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         let room = RoomID.make("applyStaleAnnotation")
         let elsewhere = RoomID.make("applyStaleAnnotationElsewhere")
@@ -210,14 +197,12 @@ struct ReactionAggregateTests {
             try ChunkedRebuilds.revalidate(EventID.make("apply-stale-annotation"), txn: &txn)
         }
 
-        // Act
         try await fixture.store([.reaction("apply-stale-real", to: "apply-stale-target", key: "👍", sender: RelationsFixture.bob)], in: room)
         let reactions = try await fixture.read { snapshot throws(StoreFailure) in
             try RelationsRead.reactions(on: EventID.make("apply-stale-target"), in: snapshot)
         }
         let audit = try await fixture.audit([room])
 
-        // Assert
         #expect(reactions == [ReactionGroup(key: "👍", groupKey: "👍", count: 1, own: .none)])
         #expect(audit.mismatches == [])
     }
@@ -228,7 +213,6 @@ struct ReactionAggregateTests {
     /// check finds them. Afterwards the aggregate's one home is the target's room and the audit of both rooms
     /// finds nothing.
     @Test func applyMovesEqualAggregatesStoredUnderAStaleHome() async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         let room = RoomID.make("applyHomeTarget")
         let elsewhere = RoomID.make("applyHomeElsewhere")
@@ -239,7 +223,6 @@ struct ReactionAggregateTests {
             try ChunkedRebuilds.moveAggregates(of: EventID.make("apply-home-target"), to: elsewhere, txn: &txn)
         }
 
-        // Act
         try await fixture.store(
             [.reaction("apply-home-foreign", to: "apply-home-target", key: "👍", sender: RelationsFixture.carol)], in: elsewhere)
         let homes = try await fixture.read { snapshot throws(StoreFailure) in
@@ -253,7 +236,6 @@ struct ReactionAggregateTests {
         }
         let audit = try await fixture.audit([room, elsewhere])
 
-        // Assert
         #expect(homes == [room.rawValue])
         #expect(reactions == [ReactionGroup(key: "👍", groupKey: "👍", count: 1, own: .none)])
         #expect(foreign == .invalid(.crossRoom))
@@ -262,7 +244,6 @@ struct ReactionAggregateTests {
 
     /// An annotation of an annotation or of an edit is ignored (spec "Event annotations").
     @Test func annotationOfAnAnnotationIsIgnored() async throws {
-        // Arrange
         let fixture = try await RelationsFixture.make()
         let room = RoomID.make("nested")
         let events: [TestEvent] = [
@@ -273,7 +254,6 @@ struct ReactionAggregateTests {
             .reaction("thumb-on-edit", to: "edit", key: "👀", sender: RelationsFixture.carol),
         ]
 
-        // Act
         try await fixture.store(events, in: room)
         let validities = try await fixture.read { snapshot throws(StoreFailure) in
             try ["thumb", "thumb-on-thumb", "thumb-on-edit"].map { name throws(StoreFailure) in
@@ -284,7 +264,6 @@ struct ReactionAggregateTests {
             try RelationsRead.reactions(on: EventID.make("thumb"), in: snapshot)
         }
 
-        // Assert
         #expect(validities == [.valid, .invalid(.targetIsRelation), .invalid(.targetIsRelation)])
         #expect(onThumb == [])
     }

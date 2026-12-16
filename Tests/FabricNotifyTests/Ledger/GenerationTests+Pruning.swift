@@ -47,13 +47,10 @@ extension GenerationTests {
 
     /// The default prune keeps PN 1.7.1's windows: 10,000 decisions, 10,000 commits, chunks of 500 rows.
     @Test func defaultPruneKeepsTenThousandDecisionsAndCommitsInChunksOfFiveHundred() {
-        // Arrange
         let job = NotifyPruneJob()
 
-        // Act
         let windows = job.windows
 
-        // Assert
         #expect(windows == PruneWindows(decisions: 10_000, commits: 10_000, chunkRows: 500))
     }
 
@@ -70,7 +67,6 @@ extension GenerationTests {
     /// 15 candidates of the old and the long burst were placed more than 25 commits before the last; the summarised
     /// candidates stay open.
     @Test func prunedInChunksAfterBurstsKeepsExactlyTheRowsInsideBothWindows() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         fixture.homeserver.set(Self.start)
         try await fixture.createRooms([Self.room, Self.chat], members: [Self.alice, try UserId("@bob:example.org")])
@@ -93,7 +89,6 @@ extension GenerationTests {
         let inner = try #require(presentedBefore.first { $0.row.decisionSeq == edge && Self.isTerminal($0.row.state) })
         let outer = try #require(presentedBefore.first { $0.row.decisionSeq == edge - 1 && Self.isTerminal($0.row.state) })
 
-        // Act
         try await fixture.prune(NotifyPruneJob(retainedDecisions: Self.window, retainedCommits: Self.window, chunkRows: 3))
         let presentedAfter = try await fixture.presented()
         let candidatesAfter = try await fixture.candidates(Self.chat) + fixture.candidates(Self.room)
@@ -102,7 +97,6 @@ extension GenerationTests {
         try await fixture.quarantine(Self.room)
         let rows = try await fixture.presented()
 
-        // Assert
         let keptPresented = presentedBefore.filter { !Self.isTerminal($0.row.state) || $0.row.decisionSeq >= edge }
         let keptCandidates = candidatesBefore.filter { $0.state.isOpen || $0.arrivalCommit > clocks.commit - Self.window }
         let after = Set(presentedAfter.map(\.row.identifier.rawValue))
@@ -130,7 +124,6 @@ extension GenerationTests {
     /// the one placed a commit later, and deletes a terminal presented row one decision older than the window and keeps
     /// the one at its first decision: both windows are exact at their edges.
     @Test func onePruneChunkDeletesTheRowsJustOutsideBothWindowsAndKeepsThoseJustInside() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.chat, members: [Self.alice, try UserId("@bob:example.org")])
         try await fixture.sync(Self.chat, [TestEvent.text("$p1", from: Self.alice, "first")], origin: LedgerOrigins.live(since: "p1"))
@@ -146,11 +139,9 @@ extension GenerationTests {
         let job = NotifyPruneJob(
             retainedDecisions: clocks.nextDecision - secondRow.row.decisionSeq, retainedCommits: clocks.commit - first.arrivalCommit, chunkRows: 10)
 
-        // Act
         try await fixture.pruneOneChunk(job)
         let pruned = try await fixture.inspect(Self.chat, events: [try EventId("$p1"), try EventId("$p2")])
 
-        // Assert
         #expect(second.arrivalCommit == first.arrivalCommit + 1)
         #expect(firstRow.row.decisionSeq == secondRow.row.decisionSeq - 1)
         #expect(Self.isTerminal(firstRow.row.state) && Self.isTerminal(secondRow.row.state))

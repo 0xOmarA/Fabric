@@ -13,7 +13,6 @@ struct GetMyProfileToolTests {
     /// read from her own member events in the rooms the store holds.
     @Test func getMyProfileMatchesTuwunel() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let alice = kit.world.alice.user
             let name = kit.rig.tenant.name("Alice Profile")
             try await kit.atServer {
@@ -24,13 +23,11 @@ struct GetMyProfileToolTests {
             }
             let client = try await kit.client(.read)
 
-            // Act
             let answer = try await client.callTool("get_my_profile", arguments: [:])
             let accounts = try await client.callTool("list_accounts", arguments: [:]).member("structured").member("accounts").elements()
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try answer.decode(Bool.self, at: "is_error") == false)
             let profile = try answer.member("structured")
             #expect(try profile.decode(UserId.self, at: "user_id") == alice.userID)

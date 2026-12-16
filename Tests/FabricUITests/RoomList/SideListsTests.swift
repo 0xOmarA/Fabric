@@ -32,7 +32,6 @@ struct SideListsTests {
     /// clicking the chosen tile again shows every conversation (DESIGN.md 3.5.1). The chooser rings the chosen tile, as
     /// the window does once it shows the chosen rows.
     @Test func spacesRegionShowsTopLevelSpacesAndTheChosenTileTogglesTheScope() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let work = try RoomId("!work:example.org")
         let team = try RoomId("!team:example.org")
@@ -58,7 +57,6 @@ struct SideListsTests {
         shown = rail
         let window = Self.window(for: rail)
 
-        // Act
         await frames.run { rail.displayed.count == 2 && scheduler.state == .paused }
         window.layoutIfNeeded()
         let titles = rail.displayed.indices.compactMap { rail.title(at: $0) }
@@ -67,7 +65,6 @@ struct SideListsTests {
         let ringedAfterChoosing = rail.tiles.filter(\.isChosen).count
         rail.click(work)
 
-        // Assert
         #expect(Set(rail.displayed.map(\.id)) == [work, play])
         #expect(Set(titles) == ["Work", "Play"])
         #expect(tiles == 2)
@@ -84,7 +81,6 @@ struct SideListsTests {
     /// at twice the tile's side and showing it once it is decoded; the chosen tile sits on the chosen tab's 36 pt plate,
     /// 2 pt outside it.
     @Test func spaceTilesAreSlacksWorkspaceTilesWithTheirPhotos() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let design = try RoomId("!design:example.org")
         let photo = try RoomId("!photo:example.org")
@@ -98,7 +94,6 @@ struct SideListsTests {
             scheduler: scheduler, reader: store.readers, feed: store.feed, locale: Locale(identifier: "en_US_POSIX"), avatars: avatars, choose: { _ in })
         let window = Self.window(for: rail)
 
-        // Act
         await frames.run { rail.displayed.count == 2 && scheduler.state == .paused }
         window.layoutIfNeeded()
         let tiles = Dictionary(uniqueKeysWithValues: rail.tiles.compactMap { tile -> (RoomId, RailTileButton)? in
@@ -112,7 +107,6 @@ struct SideListsTests {
         rail.mark(design)
         designTile.layoutSubtreeIfNeeded()
 
-        // Assert
         #expect(rail.tiles.map(\.frame.size) == [CGSize(width: 36, height: 36), CGSize(width: 36, height: 36)])
         #expect(rail.tiles.map(\.frame.minY) == [4, 48])
         #expect(rail.tiles.allSatisfy { $0.layer?.cornerRadius == 8 })
@@ -145,7 +139,6 @@ struct SideListsTests {
     /// `accountTile`'s and their initials in `accountTileText`'s increased-contrast values; turned off while they show,
     /// the same tiles draw the standard values.
     @Test func spaceTilesFollowTheWindowsIncreaseContrast() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let design = try RoomId("!design:example.org")
         try await store.joinAll([ListsRoom(room: design, name: "Fabric Design", kind: .space)])
@@ -156,7 +149,6 @@ struct SideListsTests {
         let spaces = SpacesRailViewController(
             scheduler: scheduler, reader: store.readers, feed: store.feed, locale: Locale(identifier: "en_US_POSIX"), choose: { _ in })
 
-        // Act
         shell.rail.showSpaces(spaces)
         shell.rail.hasSpaces = true
         await frames.run { spaces.displayed.count == 1 && scheduler.state == .paused }
@@ -165,7 +157,6 @@ struct SideListsTests {
         options.set(.standard)
         let standard = Self.face(of: tile)
 
-        // Assert
         let high = FabricUI.DesignAppearance.highContrastDark
         #expect(FabricColor.resolved(ThemeColourRole.accountTile, in: high) != FabricColor.resolved(ThemeColourRole.accountTile, in: .dark))
         #expect(ShellIncreaseContrastTests.same(increased.fill, FabricColor.resolved(ThemeColourRole.accountTile, in: high)), "\(String(describing: increased.fill))")
@@ -185,14 +176,11 @@ struct SideListsTests {
     /// nearest whole pitch, or on the end of the document when that is nearer; the fades reach the half gap between
     /// tiles, so at rest they lie over no tile.
     @Test func spaceRegionHoldsWholeTilesAndSettlesOnThem() {
-        // Arrange
         let columnHeight: CGFloat = 860
 
-        // Act
         let region = RailSpaceLayout.region(columnHeight: columnHeight)
         let settled = [CGFloat(20), 30, 52, 70, 500].map { RailSpaceLayout.settled(offset: $0, maximum: 480) }
 
-        // Assert
         #expect(region.lowerBound == 2)
         #expect((region.upperBound - region.lowerBound).truncatingRemainder(dividingBy: 44) == 0)
         #expect(region.upperBound <= columnHeight && region.upperBound + 44 > columnHeight)
@@ -206,14 +194,11 @@ struct SideListsTests {
     /// never read alike; a single word gives one letter; an emoji the name starts with stands alone; a name with neither
     /// falls back to C28's room rule.
     @Test func spaceTileInitialsFollowSlacksWorkspaceInitials() {
-        // Arrange
         let locale = Locale(identifier: "en_US_POSIX")
         let names = ["Fabric Design", "research", "Space 4", "🚀 Launch", "Big Fabric Team", "!!", "Space 10", "Space 11", "Space 123"]
 
-        // Act
         let faces = names.map { SpaceTileInitials.face(name: $0, roomID: "!xyz:example.org", locale: locale) }
 
-        // Assert
         #expect(faces == [
             .initials("FD"), .initials("R"), .initials("S4"), .emoji("🚀"), .initials("BF"), .initials("X"), .initials("S10"), .initials("S11"),
             .initials("S12"),
@@ -231,17 +216,14 @@ struct SideListsTests {
     /// others the first letter and the initial of the word where they part; a space no other shares keeps Slack's
     /// initials, and an emoji or a group no token tells apart keeps its own face.
     @Test func spacesWithTheSameInitialsAreToldApartOnTheRail() {
-        // Arrange
         let locale = Locale(identifier: "en_US_POSIX")
         let names = [
             "Paper Workshop 01", "Paper Workshop 02", "Paper Workshop 11", "Design Team Alpha", "Design Team Beta", "Research", "Paper Workshop",
             "🚀 Launch", "🚀 Liftoff", "Same Name", "Same Name",
         ]
 
-        // Act
         let faces = SpaceTileInitials.faces(of: names.map { (name: $0, roomID: "!xyz:example.org") }, locale: locale)
 
-        // Assert
         #expect(faces == [
             .initials("P01"), .initials("P02"), .initials("P11"), .initials("DA"), .initials("DB"), .initials("R"), .initials("PW"),
             .emoji("🚀"), .emoji("🚀"), .initials("SN"), .initials("SN"),
@@ -250,7 +232,6 @@ struct SideListsTests {
 
     /// Activity starts its badge query after the first frame and reports the eligible invitation once it answers.
     @Test func activityCountArrivesAfterTheFirstFrameWithoutHoldingItUp() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let space = try RoomId("!space:example.org")
         let invited = try RoomId("!invited:example.org")
@@ -268,7 +249,6 @@ struct SideListsTests {
         rail.activityBadgeChanged = { heard.append($0) }
         let window = Self.window(for: rail)
 
-        // Act
         await frames.run { rail.displayed.count == 1 }
         let firstBadge = rail.activityBadge
         let firstSpaces = rail.displayed.map(\.id)
@@ -277,7 +257,6 @@ struct SideListsTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(firstSpaces == [space])
         #expect(firstBadge == .none && firstNotifications.isEmpty)
         #expect(heard == [.count(1)])
@@ -288,11 +267,9 @@ struct SideListsTests {
     /// the column reads as scrolling; a click just above +, on the hidden part of the cut tile, opens no space; scrolled
     /// to the end, the last tile is whole and clear of +. While every space fits, no tile is cut and no fade shows.
     @Test func spaceRegionShowsTheNextTileCutAboveThePlusWhileMoreFollow() async throws {
-        // Arrange
         let (many, manyStore) = try await Self.railWithSpaces(14)
         let (few, fewStore) = try await Self.railWithSpaces(3)
 
-        // Act
         let rail = many.rail
         let region = many.spaces.scrollingView
         let top = rail.spaceRegion.frame.minY + region.frame.minY
@@ -324,7 +301,6 @@ struct SideListsTests {
         await manyStore.release()
         await fewStore.release()
 
-        // Assert
         #expect(bottom == plusTop - FabricMetric[.railSpaceFade], "region \(top)...\(bottom), + at \(plusTop)")
         #expect(cut.count == 1, "\(frames)")
         #expect(fadeShown)
@@ -406,7 +382,6 @@ struct SideListsTests {
     /// corner while one is unread with alerts on; a space whose only unread room has its alerts hidden, or with nothing
     /// unread, shows neither. A later message changes a tile's mark in place: the tiles are not built again.
     @Test func spaceTileMarksFollowTheRoomFormulas() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let id = { (name: String) in try RoomId("!\(name):example.org") }
         let mentions = try id("mentions"), dots = try id("dots"), muted = try id("muted"), quiet = try id("quiet"), inner = try id("inner")
@@ -435,7 +410,6 @@ struct SideListsTests {
         let markOf = { (space: RoomId) in rail.displayed.first { $0.id == space }?.mark }
         let tileOf = { (space: RoomId) in rail.tiles.first { $0.kind == .space(space) } }
 
-        // Act
         await frames.run { rail.displayed.count == 4 && markOf(dots) == .dot && scheduler.state == .paused }
         window.layoutIfNeeded()
         let marks = [mentions, dots, muted, quiet].map(markOf)
@@ -447,7 +421,6 @@ struct SideListsTests {
         await frames.run { markOf(quiet) == .dot && scheduler.state == .paused }
         let rebuilt = zip(tilesBefore, rail.tiles).contains { $0 !== $1 }
 
-        // Assert
         #expect(marks == [.mentions(2), .dot, SpaceTileMark.none, SpaceTileMark.none])
         #expect(count == 2)
         #expect(dot.map { ($0.width, $0.midX) } .map { $0 == (7, 36 + 1.25) } == true)
@@ -462,7 +435,6 @@ struct SideListsTests {
     /// push rules, however many spaces are unread: an unread change anywhere costs the same three statements, never a
     /// query and a push-rule read per space; the marks are each space's own.
     @Test func railReadsEveryMarkWithOneQueryAndThePushRulesOnce() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let id = { (name: String) throws in try RoomId("!\(name):example.org") }
         let spaces = try (0..<4).map { try id("space\($0)") }
@@ -485,7 +457,6 @@ struct SideListsTests {
         let definition = SpacesRailDefinition(account: ListsStore.me)
         let parameters = SpacesRailParameters(locale: Locale(identifier: "en_US_POSIX"))
 
-        // Act
         runs.start()
         let entries = try await readers.read { snapshot throws(StoreFailure) in try definition.read(parameters, in: snapshot) }.value
         let counted = runs.stop()
@@ -495,7 +466,6 @@ struct SideListsTests {
         let spaceRuns = counted.filter { $0.key.contains("WHERE s.kind = 2") }.map(\.value.runs)
         await store.release()
 
-        // Assert
         #expect(marks == [.dot, .mentions(1), .dot, SpaceTileMark.none])
         #expect(unreadRuns == [1], "\(counted.keys.sorted())")
         #expect(ruleRuns.reduce(0, +) == 1, "\(counted.keys.sorted())")
@@ -507,7 +477,6 @@ struct SideListsTests {
     /// says it ended; a mouse wheel's notch moves exactly one pitch; keyboard focus scrolling a tile into view lands on a
     /// pitch; and choosing a space scrolled out of view brings its tile in whole.
     @Test func spaceRegionRestsOnWholeTilesAfterEveryScroll() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let spaces = try (0..<10).map { try RoomId("!space\($0):example.org") }
         try await store.joinAll(spaces.enumerated().map { ListsRoom(room: $1, name: "Space \($0)", kind: .space) })
@@ -525,7 +494,6 @@ struct SideListsTests {
             return clip.bounds.contains(clip.convert(tile.frame, from: clip.documentView))
         }
 
-        // Act
         NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: region)
         clip.scroll(to: NSPoint(x: 0, y: 70))
         let duringLive = rail.scrollOffset
@@ -542,7 +510,6 @@ struct SideListsTests {
         let afterChoosing = rail.scrollOffset
         let chosen = shown(9)
 
-        // Assert
         #expect(duringLive == 70)
         #expect(afterLive == 88)
         #expect(afterWheel == 132)
@@ -557,7 +524,6 @@ struct SideListsTests {
     /// follow. Found 2026-11-18: the region handed such a notch to AppKit, which began a live scroll that never ended, and
     /// from then on a tile scrolled into view for keyboard focus rested cut in half.
     @Test func aWheelNotchThatMovesNothingLeavesTheSpaceRegionOnWholeTiles() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let spaces = try (0..<10).map { try RoomId("!space\($0):example.org") }
         try await store.joinAll(spaces.enumerated().map { ListsRoom(room: $1, name: "Space \($0)", kind: .space) })
@@ -570,13 +536,11 @@ struct SideListsTests {
         let nothing = try #require(
             CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 2, wheel1: 0, wheel2: 0, wheel3: 0).flatMap(NSEvent.init(cgEvent:)))
 
-        // Act
         rail.scrollingView.scrollWheel(with: nothing)
         let afterNothing = rail.scrollOffset
         rail.tiles[6].scrollToVisible(rail.tiles[6].bounds)
         let afterFocus = rail.scrollOffset
 
-        // Assert
         #expect(nothing.scrollingDeltaY == 0 && !nothing.hasPreciseScrollingDeltas)
         #expect(afterNothing == 0)
         #expect(afterFocus.truncatingRemainder(dividingBy: 44) == 0 && afterFocus > 0, "rests at \(afterFocus)")
@@ -588,7 +552,6 @@ struct SideListsTests {
     /// subscription when it goes, so no photo interest outlives its tile. The window lets go of the region inside an
     /// autorelease pool, so dropping the last reference frees it at once.
     @Test func spacePhotosAreGivenBackOnRebuildAndWhenTheRegionGoes() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let first = try RoomId("!first:example.org"), second = try RoomId("!second:example.org")
         try await store.joinAll([
@@ -603,7 +566,6 @@ struct SideListsTests {
         await frames.run { rail?.displayed.count == 2 && scheduler.state == .paused }
         let firstAsked = avatars.asked.count
 
-        // Act
         try await store.sync(
             [],
             state: [ListsMessage("$rename", in: first, from: ListsStore.alice, type: "m.room.name", content: #"{"name":"Renamed"}"#, at: 1_700_000_001_000, stateKey: "")])
@@ -620,7 +582,6 @@ struct SideListsTests {
         let released = avatars.released.count
         await store.release()
 
-        // Assert
         #expect(firstAsked == 2)
         #expect(afterRebuild == (2, 0))
         #expect(freed)
@@ -631,7 +592,6 @@ struct SideListsTests {
     /// read as loading, and keeps its place under the tabs; once the read answers with no space the placeholder and the
     /// region go, and an answer with spaces replaces the placeholder with their tiles.
     @Test func aPendingSpaceRegionIsToldApartFromAnEmptyOne() async throws {
-        // Arrange
         let empty = try await ListsStore.make()
         let filled = try await ListsStore.make()
         try await filled.joinAll([ListsRoom(room: try RoomId("!space:example.org"), name: "Design", kind: .space)])
@@ -646,10 +606,8 @@ struct SideListsTests {
         let windows = [Self.window(for: none), Self.window(for: some)]
         let pending = (none.showsRegion, none.hasRead, none.pendingTiles?.accessibilityLabel(), none.pendingTiles?.placeholderLayers.count)
 
-        // Act
         await frames.run { none.hasRead && some.hasRead && some.displayed.count == 1 && scheduler.state == .paused }
 
-        // Assert
         #expect(pending.0 && !pending.1 && pending.2 == "Loading spaces…" && pending.3 == 2)
         #expect(!none.showsRegion && none.pendingTiles == nil && regionShown == [false])
         #expect(some.showsRegion && some.pendingTiles == nil && some.tiles.count == 1)
@@ -661,7 +619,6 @@ struct SideListsTests {
     /// A data-only change to one space keeps every tile (C-144): the tile of another space holding the keyboard stays
     /// the same view, keeps the keyboard, and the region does not scroll back to the chosen space.
     @Test func renamingASpaceKeepsTheOtherTilesAndTheKeyboard() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let first = try RoomId("!first:example.org"), second = try RoomId("!second:example.org"), third = try RoomId("!third:example.org")
         try await store.joinAll([
@@ -679,7 +636,6 @@ struct SideListsTests {
         let firstTile = try #require(tileOf(first))
         let focused = window.makeFirstResponder(focusedTile)
 
-        // Act
         try await store.sync(
             [],
             state: [ListsMessage("$rename", in: first, from: ListsStore.alice, type: "m.room.name", content: #"{"name":"Alpine"}"#, at: 1_700_000_001_000, stateKey: "")])
@@ -687,7 +643,6 @@ struct SideListsTests {
         await frames.run { scheduler.state == .paused }
         let renamed = tileOf(first)
 
-        // Assert
         #expect(tileOf(third) === focusedTile && renamed === firstTile)
         #expect(renamed?.slackTooltip?.title == "Alpine" && renamed?.accessibilityLabel() == "Alpine")
         #expect(!focused || window.firstResponder === focusedTile)
@@ -707,7 +662,6 @@ struct SideListsTests {
     /// joined or invited (never the account, never someone who left), with that person's photo and the number of others,
     /// even when the group is named.
     @Test func directConversationsNameTheirPeopleFromTheStore() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let pair = try RoomId("!pair:example.org"), trio = try RoomId("!trio:example.org")
         let zoe = try UserId("@zoe:example.org"), yan = try UserId("@yan:example.org"), xia = try UserId("@xia:example.org"), abe = try UserId("@abe:example.org")
@@ -727,7 +681,6 @@ struct SideListsTests {
         let window = RoomListWindow(store: store)
         let list = window.list
 
-        // Act
         await window.run { list.displayed.count == 2 && list.displayed.allSatisfy { $0.directness == .direct } && window.scheduler.state == .paused }
         let item = { (room: RoomId) in list.displayed.first { $0.id == room } }
         let one = item(pair), group = item(trio)
@@ -735,7 +688,6 @@ struct SideListsTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(one?.directPeer == zoe && one?.groupLead == nil && one?.personAvatar == zoePhoto)
         #expect(group?.directPeer == nil && group?.groupLead == xia && group?.otherMembers == 3)
         #expect(group?.personAvatar == xiaPhoto)
@@ -744,7 +696,6 @@ struct SideListsTests {
     /// A room whose members arrived lazily shows its known members under "Loading all members…", never as the room's
     /// whole member list; a fully loaded room shows no such line.
     @Test func lazilyLoadedMemberListIsLabelledPartial() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let lazy = try RoomId("!lazy:example.org")
         let full = try RoomId("!full:example.org")
@@ -759,12 +710,10 @@ struct SideListsTests {
         let lazyWindow = Self.window(for: lazyList)
         let fullWindow = Self.window(for: fullList)
 
-        // Act
         lazyList.show(MemberListModel(room: lazy, own: nil, reader: store.readers, feed: store.feed, scheduler: scheduler, loading: IgnoredMemberLoading()))
         fullList.show(MemberListModel(room: full, own: nil, reader: store.readers, feed: store.feed, scheduler: scheduler, loading: IgnoredMemberLoading()))
         await frames.run { !lazyList.displayed.isEmpty && fullList.displayed.count == 3 && scheduler.state == .paused }
 
-        // Assert
         #expect(lazyList.statusText == "Loading all members…")
         #expect(fullList.statusText == nil)
         #expect(Set(fullList.displayed.map(\.id)) == [ListsStore.me, ListsStore.alice, ListsStore.bob])
@@ -778,7 +727,6 @@ struct SideListsTests {
     /// inside the row (the row view, which AppKit serves as the row's cell, reads nothing itself), and the list offers
     /// the "Update list" action.
     @Test func roomRowsReadNameCountsAndPreview() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!audit:example.org")
         try await store.join(room, name: "Audited", members: [ListsStore.alice])
@@ -786,12 +734,10 @@ struct SideListsTests {
         let window = RoomListWindow(store: store)
         await window.run { window.shownRooms == [room] && window.scheduler.state == .paused }
 
-        // Act
         let report = AccessibilityAudit.audit(window.window.contentView)
         let row = report.elements.first { $0.element is RowPressTarget && $0.label.contains("Audited") }
         let listActions = window.list.table.accessibilityCustomActions()?.map(\.name) ?? []
 
-        // Assert
         #expect(report.findings.isEmpty)
         #expect(row?.role == .cell)
         #expect(row.map { SideListsTests.withoutIsolation($0.label) } == "Audited, 1 unread, hi there")

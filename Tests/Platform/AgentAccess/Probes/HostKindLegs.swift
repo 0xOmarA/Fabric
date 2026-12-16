@@ -9,26 +9,20 @@ extension PlatformChecks.AgentAccessProbes {
     /// display or more (`.takesFocus`); like every leg it registers the job (`.registersABackgroundItem`). The leg's own
     /// record `skipped(takesFocus)` (`HostLeg.runInANewWindow`) is the backstop.
     @Test(.registersABackgroundItem, .takesFocus) func terminalLegNamesTerminal() async throws {
-        // Arrange
         let leg = HostLeg.terminal
 
-        // Act
         let outcome = try await leg.runInANewWindow(listening: Self.listening)
 
-        // Assert
         leg.expectDocumentedAnswer(outcome)
     }
 
     /// AA-P7's iTerm2 leg: as Terminal's, for iTerm2; recorded `skipped(hostAbsent)` when iTerm2 is not installed, and
     /// skipped as Terminal's whenever the run asks for the built-in display.
     @Test(.registersABackgroundItem, .takesFocus) func iTermLegNamesITerm() async throws {
-        // Arrange
         let leg = HostLeg.iTerm2
 
-        // Act
         let outcome = try await leg.runInANewWindow(listening: Self.listening)
 
-        // Assert
         leg.expectDocumentedAnswer(outcome)
     }
 
@@ -36,58 +30,45 @@ extension PlatformChecks.AgentAccessProbes {
     /// `.remoteSession` host; recorded `skipped(remoteLoginUnavailable)` when a key login to this Mac does not succeed
     /// without a prompt (Remote Login off, or no key the Mac accepts from a file; no agent is asked, `HostLeg.sshOptions`).
     @Test(.registersABackgroundItem) func sshLegNamesTheRemoteSession() async throws {
-        // Arrange
         let leg = HostLeg.ssh
 
-        // Act
         let outcome = try await leg.run(listening: Self.listening)
 
-        // Assert
         leg.expectDocumentedAnswer(outcome)
     }
 
     /// AA-P7's tmux leg: a program run inside tmux, whose server's parent is launchd, measures as tmux, a `.terminal`
     /// host; recorded `skipped(hostAbsent)` when tmux is not installed.
     @Test(.registersABackgroundItem) func tmuxLegNamesTmux() async throws {
-        // Arrange
         let leg = HostLeg.tmux
 
-        // Act
         let outcome = try await leg.run(listening: Self.listening)
 
-        // Assert
         leg.expectDocumentedAnswer(outcome)
     }
 
     /// AA-P7's screen leg: as tmux's, for screen.
     @Test(.registersABackgroundItem) func screenLegNamesScreen() async throws {
-        // Arrange
         let leg = HostLeg.screen
 
-        // Act
         let outcome = try await leg.run(listening: Self.listening)
 
-        // Assert
         leg.expectDocumentedAnswer(outcome)
     }
 
     /// AA-P7's `sudo` leg: `sudo` is never stepped over, so a program run under it measures as `sudo` itself; recorded
     /// `skipped(sudoNeedsPassword)` when `sudo -n` would need a password, which the suite never types.
     @Test(.registersABackgroundItem) func sudoLegIsNotSteppedOver() async throws {
-        // Arrange
         let leg = HostLeg.sudo
 
-        // Act
         let outcome = try await leg.run(listening: Self.listening)
 
-        // Assert
         leg.expectDocumentedAnswer(outcome)
     }
 
     /// AA-P7's fuse leg: the probe reads the installed desktop client's Electron framework with `ElectronFuses`, which
     /// needs no session of the client; recorded `skipped(clientAbsent)` only when the client is not installed.
     @Test(.registersABackgroundItem) func desktopClientFusesAreRead() async throws {
-        // Arrange
         let facts = try FactRecord("AA-P7-fuses")
         let framework = HostLeg.desktopClientFramework
         guard FileManager.default.fileExists(atPath: framework.path(percentEncoded: false)) else {
@@ -98,13 +79,11 @@ extension PlatformChecks.AgentAccessProbes {
         let listening = try await Self.listening()
         defer { listening.bundle.tearDown() }
 
-        // Act
         let read = try await listening.bundle.perform("readElectronFuses", on: .agent, argument: framework.path(percentEncoded: false))
         try facts.note("outcome", "read")
         try facts.note("read", read.values)
         try facts.finish()
 
-        // Assert
         #expect(read.values["exists"] == "true")
         #expect(["closed", "runnableAsNode"].contains(read.values["fuses"] ?? ""))
     }

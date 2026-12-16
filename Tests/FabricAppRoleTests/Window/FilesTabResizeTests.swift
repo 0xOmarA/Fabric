@@ -70,7 +70,6 @@ struct FilesTabResizeTests {
     /// here. The window is on screen, as the grid's reflow differs off it, yet seen by nobody and closed to the pointer:
     /// behind every window, transparent, with no activation.
     @Test func aColumnAddedByAResizeLandsInOneFrame() async throws {
-        // Arrange
         let (open, tab) = try await FilesTabPointerTests.filesTab()
         let window = try #require(open.window.window)
         let ids = tab.shownEntries.map(\.id)
@@ -89,7 +88,6 @@ struct FilesTabResizeTests {
         let before = Self.columns(in: tab, of: ids)
         var step: (columns: Int, moving: Bool, sides: Set<CGFloat>, leadingShown: Bool)?
 
-        // Act
         var width: CGFloat = 900
         while step == nil, width < 1_500 {
             width += 2
@@ -105,7 +103,6 @@ struct FilesTabResizeTests {
         window.orderOut(nil)
         await open.close()
 
-        // Assert
         let added = try #require(step, "no step from 900 to 1500 pt showed an added column in the pass of its resize")
         #expect(added.columns == before + 1)
         #expect(!added.moving, "a tile was still moving after the resize that added a column")

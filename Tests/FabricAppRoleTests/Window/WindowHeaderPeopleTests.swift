@@ -33,7 +33,6 @@ struct WindowHeaderPeopleTests {
     /// person's profile panel, as ⌥⌘I (View › Show Details) does; over an invitation it and Find in Conversation are
     /// hidden, the title's action opens nothing and ⌥⌘I is not offered and opens nothing either (3.7.1 item 4).
     @Test func headerConversationDetailsOnlyOpens() async throws {
-        // Arrange
         let invite = try RoomId("!invite:fabric.test")
         let open = try await OpenWindow.launch(rooms: 2, crowdedIn: [0]) { scene, account in
             try await scene.syncGlobalAccountData(type: "m.direct", content: Self.direct, in: account.key)
@@ -48,7 +47,6 @@ struct WindowHeaderPeopleTests {
         }
         try await open.showHeader(of: open.rooms[0])
 
-        // Act
         window.header.facepileButton.performClick(nil)
         await open.commandsSettled()
         let membersOpen = (form: window.details.form, tab: window.details.sheet?.selectedTab)
@@ -78,7 +76,6 @@ struct WindowHeaderPeopleTests {
         let afterInvite = window.details.form
         await open.close()
 
-        // Assert
         #expect(membersOpen.form == .sheet)
         #expect(membersOpen.tab == .members)
         #expect(overMembers.form == .sheet)
@@ -102,7 +99,6 @@ struct WindowHeaderPeopleTests {
     /// her presence reports set and clear it, and never the room's own topic; her presence dot follows her presence
     /// (3.7.1 items 2 and 6). The facepile is absent and the kind is her avatar named by her member event.
     @Test func dmHeaderShowsNoStatusMessage() async throws {
-        // Arrange
         let topic = SceneState(type: "m.room.topic", content: #"{"topic":"The room's own topic"}"#)
         let open = try await OpenWindow.launch(rooms: 2, state: [1: [topic]]) { scene, account in
             try await scene.syncGlobalAccountData(type: "m.direct", content: Self.direct, in: account.key)
@@ -113,7 +109,6 @@ struct WindowHeaderPeopleTests {
         try await open.showHeader(of: open.rooms[1])
         let before = window.header.content
 
-        // Act
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.presence("p1", #"{"presence":"online","status_msg":"In a meeting"}"#))
         await open.scene.settle { window.header.content?.kindPresence == .online }
         let set = window.header.content
@@ -124,7 +119,6 @@ struct WindowHeaderPeopleTests {
         let cleared = window.header.content
         await open.close()
 
-        // Assert
         #expect(before?.kind == .person(.defaultAvatar(userID: AppScene.alice)))
         #expect(before?.kindPresence == nil)
         #expect(before?.members == nil)
@@ -138,7 +132,6 @@ struct WindowHeaderPeopleTests {
     /// report does not stay: sync reported Alice online a second before her conversation was shown; the server now
     /// holds her away, and the header shows that.
     @Test func dmHeaderReadsThePersonsPresenceWhenShown() async throws {
-        // Arrange
         let clock = ManualTimeSource()
         let open = try await OpenWindow.launch(rooms: 2, time: clock, syncJitter: .none) { scene, account in
             try await scene.syncGlobalAccountData(type: "m.direct", content: Self.direct, in: account.key)
@@ -152,14 +145,12 @@ struct WindowHeaderPeopleTests {
         open.scene.transport.answer(
             .get, pathPrefix: Self.presenceReads, status: 200, body: #"{"presence":"unavailable","status_msg":"Back at two"}"#)
 
-        // Act
         try await open.showHeader(of: open.rooms[1])
         await open.scene.settle { window.header.content?.kindPresence == .away }
         let shown = window.header.content
         let reads = open.scene.transport.paths(.get, prefix: Self.aliceReads)
         await open.close()
 
-        // Assert
         #expect(shown?.kindPresence == .away)
         #expect(reads.count == 1)
     }
@@ -169,7 +160,6 @@ struct WindowHeaderPeopleTests {
     /// says Alice is online; four minutes later nothing more is asked; at five the server, now holding her away, is
     /// asked once more and the header follows. A sync report at six minutes pushes the next read back to eleven.
     @Test func dmHeaderReadsAgainWhenThePresenceReportAges() async throws {
-        // Arrange
         let clock = ManualTimeSource()
         let open = try await OpenWindow.launch(rooms: 2, time: clock, syncJitter: .none) { scene, account in
             try await scene.syncGlobalAccountData(type: "m.direct", content: Self.direct, in: account.key)
@@ -182,7 +172,6 @@ struct WindowHeaderPeopleTests {
         await open.scene.settle { window.header.content?.kindPresence == .online }
         let shown = transport.paths(.get, prefix: Self.aliceReads).count
 
-        // Act
         await clock.advance(by: .seconds(240))
         let afterFour = transport.paths(.get, prefix: Self.aliceReads).count
         transport.answer(.get, pathPrefix: Self.presenceReads, status: 200, body: #"{"presence":"unavailable"}"#)
@@ -199,7 +188,6 @@ struct WindowHeaderPeopleTests {
         let atEleven = transport.paths(.get, prefix: Self.aliceReads).count
         await open.close()
 
-        // Assert
         #expect(shown == 1)
         #expect(afterFour == 1)
         #expect(afterFive.0 == 2)
@@ -227,7 +215,6 @@ struct WindowHeaderPeopleTests {
     /// the room's nor a status message; a room's facepile shows each face's picture or named monogram and counts the
     /// requests to join. The introduction owns the room topic.
     @Test func headerContentShowsThePeoplesNamesPicturesAndPresence() throws {
-        // Arrange
         let room = try RoomId("!room:fabric.test")
         let alice = AppScene.alice
         let picture = try MxcUri("mxc://fabric.test/alice")
@@ -256,7 +243,6 @@ struct WindowHeaderPeopleTests {
                 capabilities: capabilities, call: .hidden, peer: status, images: images)
         }
 
-        // Act
         let named = content(pair, .direct)
         let pictured = content(pair, .direct, images: [picture: image])
         let guestView = content(pair, .direct, guest)
@@ -264,7 +250,6 @@ struct WindowHeaderPeopleTests {
         let header = ConversationHeaderView()
         header.show(room2)
 
-        // Assert
         #expect(named.kind == .person(.defaultAvatar(userID: alice)))
         #expect(named.kindPresence == .online)
         #expect(named.members == nil)
@@ -285,7 +270,6 @@ struct WindowHeaderPeopleTests {
     /// (the facepile, no person), and one whose list holds only the user while the server counts two and `m.heroes`
     /// names Dave (his member event not stored) is Dave's one-to-one conversation, with his default avatar.
     @Test func headerPersonFollowsTheSoleOtherRule() throws {
-        // Arrange
         let room = try RoomId("!trio:fabric.test")
         let carol = try UserId("@carol:fabric.test")
         let dave = try UserId("@dave:fabric.test")
@@ -303,11 +287,9 @@ struct WindowHeaderPeopleTests {
                 capabilities: .member, call: .hidden, peer: nil, images: [:])
         }
 
-        // Act
         let group = content(trio)
         let person = content(unstored)
 
-        // Assert
         #expect(group.kind == .privateRoom)
         #expect(group.members?.count == 3)
         #expect(person.kind == .person(.defaultAvatar(userID: dave)))
@@ -323,7 +305,6 @@ struct WindowHeaderPeopleTests {
 
     /// Find in Conversation writes a conversation filter. An unscoped query then searches the account after the conversation closes.
     @Test func findScopeEndsWithItsConversation() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         let window = open.window
         try await open.showHeader(of: try #require(open.rooms.first))
@@ -333,7 +314,6 @@ struct WindowHeaderPeopleTests {
         window.header.find.performClick(nil)
         let scoped = field.stringValue
 
-        // Act
         open.session.showNoRoom()
         let afterNone = field.placeholderString
         field.stringValue = "message"
@@ -343,7 +323,6 @@ struct WindowHeaderPeopleTests {
         let searched = search.page.model.text
         await open.close()
 
-        // Assert
         #expect(scoped.hasPrefix("in:") && scoped.contains("Room 0"))
         #expect(afterNone == accountPlaceholder)
         #expect(accountPlaceholder == "Search \u{2068}fabric.test\u{2069}")
@@ -353,13 +332,10 @@ struct WindowHeaderPeopleTests {
     /// The header announces the actual words without a spoken symbol. Unknown and unsupported
     /// choices cannot be toggled and make no claim about the account's availability.
     @Test func profileMenuClaimsNoPresenceItHasNotRead() {
-        // Arrange
         let visibilities: [OnlineVisibility] = [.shown, .hidden, .notRead, .unreadable, .notKeptByServer]
 
-        // Act
         let shown = visibilities.map { MainWindowController.profilePresence($0) }
 
-        // Assert
         #expect(shown[0] == ProfileMenuPresence(line: "Active", checked: true, isKnown: true))
         #expect(shown[1] == ProfileMenuPresence(line: "Away", checked: false, isKnown: true))
         #expect(shown[2] == ProfileMenuPresence(line: nil, checked: false, isKnown: false))
@@ -371,20 +347,16 @@ struct WindowHeaderPeopleTests {
     /// presence and the server said nothing else, a ring while it said unavailable, nothing while it said offline,
     /// while the account hides its presence, or while the choice is not read.
     @Test func ownAvatarShowsTheAccountsPresence() {
-        // Arrange
         let cases: [(OnlineVisibility, PresenceState?)] = [(.shown, nil), (.shown, .unavailable), (.shown, .offline), (.hidden, nil), (.notRead, .online)]
 
-        // Act
         let marks = cases.map { MainWindowController.ownPresence(showOnline: $0.0, said: $0.1) }
 
-        // Assert
         #expect(marks == [.online, .away, nil, nil, nil])
     }
 
     /// The production window's rail shows the own avatar's dot once the choice reads shown, and drops it when the
     /// account hides its presence.
     @Test func railFollowsShowWhenOnline() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         let presence = open.session.settings.presence
@@ -392,18 +364,15 @@ struct WindowHeaderPeopleTests {
         await open.scene.settle { presence.showOnline == .shown && rail.profileTile.presence == .online }
         let shown = rail.profileTile.presence
 
-        // Act
         _ = await presence.setShowOnline(false)
         await open.scene.settle { presence.showOnline == .hidden && rail.profileTile.presence == nil }
 
-        // Assert
         #expect(shown == .online)
         #expect(rail.profileTile.presence == nil)
     }
 
     /// Choosing “Set yourself as away” after already going away must not flip the choice back.
     @Test func theProfileMenuHonorsTheActionItShowedEvenAfterPresenceChanges() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         let presence = open.session.settings.presence
@@ -412,7 +381,6 @@ struct WindowHeaderPeopleTests {
         let openedWhileShown = try #require(active.items.first { $0.title == "Set yourself as away" })
         _ = await open.scene.settled { await presence.setShowOnline(false) }
 
-        // Act
         _ = NSApplication.shared.sendAction(try #require(openedWhileShown.action), to: openedWhileShown.target, from: openedWhileShown)
         await open.commandsSettled()
         let afterStaleClick = presence.showOnline
@@ -423,7 +391,6 @@ struct WindowHeaderPeopleTests {
         let afterClick = presence.showOnline
         await open.close()
 
-        // Assert
         #expect(active.items.first?.subtitle?.split(separator: "\n").first == "Active")
         #expect(active.items.first?.representedObject as? AppKitMenuCardSurface.Presence == .active)
         #expect(afterStaleClick == .hidden)

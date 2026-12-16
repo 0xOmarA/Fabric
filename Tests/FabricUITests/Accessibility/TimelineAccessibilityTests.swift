@@ -69,7 +69,6 @@ struct TimelineAccessibilityTests {
     /// reactions where they apply; each row offers exactly its actions; links are link children; and performing Reply
     /// on Alice's message reaches the app's reply action.
     @Test func accessibilityAuditFindsLabelsAndActionsOnEveryRow() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Audit", members: [ListsStore.alice])
         try await store.syncLimited([Self.event("$topic", type: "m.room.topic", content: #"{"topic":"Audits"}"#, at: 1, stateKey: "")], prevBatch: "older")
@@ -85,7 +84,6 @@ struct TimelineAccessibilityTests {
         var links: [String] = []
         var buttons: [String] = []
 
-        // Act
         var y: CGFloat = 0
         repeat {
             clip.scroll(to: NSPoint(x: 0, y: y))
@@ -110,7 +108,6 @@ struct TimelineAccessibilityTests {
         let reply = hello.element.accessibilityCustomActions()?.first { $0.name == "Reply" }
         let replied = reply?.handler?() ?? false
 
-        // Assert
         #expect(findings.isEmpty, "\(findings)")
         #expect(Set(rows.keys) == Set(window.timeline.displayed.filter { !TimelineRowAction.available(for: $0, capabilities: .member, room: .notRead).isEmpty }.map(\.id)))
         #expect(unlabelledRows == 0)
@@ -140,7 +137,6 @@ struct TimelineAccessibilityTests {
     /// (C102). Each announcement is stamped with the window's clock when the announcer makes it; the announcer's own
     /// limits for single messages are `NewMessageAnnouncerTests`.
     @Test func messageFloodStaysWithinAnnouncementLimit() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Flood", members: [ListsStore.alice])
         try await store.sync([Self.event("$first", content: #"{"msgtype":"m.text","body":"start"}"#, at: 0)])
@@ -150,7 +146,6 @@ struct TimelineAccessibilityTests {
         let start = window.clock.now()
         window.poster.stamp = { window.clock.now() }
 
-        // Act
         for second in 0..<10 {
             await window.time.advance(by: .seconds(1))
             let ids = (0..<10).map { "$flood\(second * 10 + $0)" }
@@ -168,7 +163,6 @@ struct TimelineAccessibilityTests {
         let offsets = window.poster.announcedAt.map { $0 - start }
         let gaps = zip(offsets.dropFirst(), offsets).map { $0 - $1 }
 
-        // Assert
         #expect(beforeTheLastFlush == 2)
         #expect(window.announcer.announcedCounts == [10, 40, 50])
         #expect(offsets == [.seconds(1), .seconds(6), .seconds(11)])

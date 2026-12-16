@@ -21,10 +21,8 @@ struct SharedMarkerIntegrationTests {
     /// alone, and no per-device entry.
     @Test func signInLeavesOneEntryWithThisDevicesKey() async throws {
         try await GateScenario.with { scenario in
-            // Arrange
             let legacyType = "app.fabric.rollback_marker.\(scenario.alice.deviceID.rawValue)"
 
-            // Act
             let types = try await scenario.markerTypes()
             let document = try #require(try await scenario.markerDocument())
             let legacy = try await scenario.server.request(
@@ -33,7 +31,6 @@ struct SharedMarkerIntegrationTests {
                     path: "/_matrix/client/v3/user/\(scenario.alice.userID.rawValue)/account_data/\(legacyType)"),
                 as: scenario.alice)
 
-            // Assert
             #expect(types == [RollbackMarkerDocument.type])
             #expect(RollbackMarkerDocument.devices(in: document) == [scenario.alice.deviceID.rawValue])
             #expect(legacy.status == 404)
@@ -45,11 +42,9 @@ struct SharedMarkerIntegrationTests {
     /// stays.
     @Test func secondDeviceSharesTheEntryAndSignOutRemovesItsKey() async throws {
         try await GateScenario.with { scenario in
-            // Arrange
             let second = try await GateSecondDevice.start(in: scenario)
             let ids = [scenario.alice.deviceID.rawValue, second.device.own.device.rawValue]
 
-            // Act
             _ = try await second.device.acquireAndRun()
             let typesWithBoth = try await scenario.markerTypes()
             let withBoth = try #require(try await scenario.markerDocument())
@@ -62,7 +57,6 @@ struct SharedMarkerIntegrationTests {
                 as: TestAccount(userID: scenario.alice.userID, deviceID: second.device.own.device, accessToken: second.token.revealForAuthorizationHeader(), password: ""))
             await second.close()
 
-            // Assert
             #expect(typesWithBoth == [RollbackMarkerDocument.type])
             #expect(Set(RollbackMarkerDocument.devices(in: withBoth)) == Set(ids))
             #expect(answer == .ended)
@@ -76,7 +70,6 @@ struct SharedMarkerIntegrationTests {
     /// any other device: the first device's next confirmation drops it.
     @Test func keyOfADeviceThatNoLongerExistsIsDroppedAtTheNextWrite() async throws {
         try await GateScenario.with { scenario in
-            // Arrange
             let second = try await GateSecondDevice.start(in: scenario)
             _ = try await second.device.acquireAndRun()
             await second.device.release()
@@ -86,12 +79,10 @@ struct SharedMarkerIntegrationTests {
             await second.close()
             let before = try #require(try await scenario.markerDocument())
 
-            // Act
             await scenario.device.release()
             scenario.device.host.reboot()
             _ = try await scenario.device.acquireAndRun()
 
-            // Assert
             let after = try #require(try await scenario.markerDocument())
             #expect(RollbackMarkerDocument.devices(in: before).count == 2)
             #expect(RollbackMarkerDocument.devices(in: after) == [scenario.alice.deviceID.rawValue])
@@ -107,7 +98,6 @@ struct SharedMarkerIntegrationTests {
     /// its key back onto the latest copy, keeping the first device's newer entry.
     @Test func concurrentWriteThatDropsAKeyIsRepairedByThatDevicesNextSync() async throws {
         try await GateScenario.with { scenario in
-            // Arrange
             let carol = try await scenario.register("carol")
             try await scenario.claimAliceKeys(5, as: carol)
             try await scenario.sync()
@@ -127,7 +117,6 @@ struct SharedMarkerIntegrationTests {
             let first = Task { try await owner.outcome(of: confirmation) }
             _ = try await scenario.proxy.awaitParked(.exactly(1))
 
-            // Act
             _ = try await second.device.acquireAndRun()
             let withSecond = try #require(try await scenario.markerDocument())
             _ = try await scenario.proxy.release(name: "first-read")
@@ -141,7 +130,6 @@ struct SharedMarkerIntegrationTests {
             let repaired = try #require(try await scenario.markerDocument())
             await second.close()
 
-            // Assert
             let secondID = second.device.own.device.rawValue
             #expect(Set(RollbackMarkerDocument.devices(in: withSecond)) == [scenario.alice.deviceID.rawValue, secondID])
             #expect(RollbackMarkerDocument.devices(in: dropped) == [scenario.alice.deviceID.rawValue])

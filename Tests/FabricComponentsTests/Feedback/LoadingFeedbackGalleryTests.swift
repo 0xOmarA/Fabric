@@ -8,12 +8,10 @@ struct LoadingFeedbackGalleryTests {
     /// Fails if the arc disappears, uses the wrong measure, or keeps rotating under Reduce Motion.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func indeterminateArcRestsWithoutLosingItsShape(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 16, height: 16)
         let colour = Self.arcInk(appearance)
         let indicator = ProgressArcView(side: size.width, animates: true, ink: { _ in colour })
 
-        // Act
         _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in indicator })
         let live = indicator.shapeLayer.animation(forKey: ProgressArcView.animationKey)
         let before = try #require(indicator.shapeLayer.path?.boundingBoxOfPath)
@@ -23,7 +21,6 @@ struct LoadingFeedbackGalleryTests {
         let resting = indicator.shapeLayer.animation(forKey: ProgressArcView.animationKey)
         indicator.animates = true
 
-        // Assert
         #expect(indicator.intrinsicContentSize == size && indicator.bounds.size == size)
         #expect(abs(before.minX - 1) <= 0.1 && abs(before.maxY - 15) <= 0.1)
         #expect(before.maxX > 11 && before.maxX < 14 && after == before)
@@ -37,7 +34,6 @@ struct LoadingFeedbackGalleryTests {
     /// Fails if a loading surface changes any reserved frame, animates its placeholders, or reads every shape separately.
     @Test(arguments: SkeletonPlaceholderFade.allCases, ComponentGalleryAppearance.allCases)
     func skeletonReservesTheSameGeometryWithoutShimmer(_ fade: SkeletonPlaceholderFade, _ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let size = CGSize(width: 140, height: 100)
         let block = CGRect(x: 16, y: 0, width: 24, height: 24)
         let bar = CGRect(x: 52, y: 20, width: 68, height: 8)
@@ -47,11 +43,9 @@ struct LoadingFeedbackGalleryTests {
             shapes: [.init(frame: block, radius: 6), .init(frame: bar, radius: 4), .init(frame: tile, radius: 10)],
             fade: fade, label: "Loading messages", frame: CGRect(origin: .zero, size: size), ink: { _ in ink })
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in view })
         let layers = view.placeholderLayers
 
-        // Assert
         #expect(bitmap.pixelsHigh == 200 && bitmap.pixelsWide == 280)
         #expect(view.isAccessibilityElement() && view.accessibilityRole() == .group && view.accessibilityLabel() == "Loading messages")
         #expect(view.subviews.isEmpty)
@@ -69,7 +63,6 @@ struct LoadingFeedbackGalleryTests {
     func loadingRowsKeepTheirGeometryWhenTheColumnNarrows(
         _ placement: SkeletonPlaceholderRow.Placement, _ appearance: ComponentGalleryAppearance
     ) throws {
-        // Arrange
         let dark = appearance == .dark || appearance == .increasedDark
         let fill: NSColor = dark ? .windowBackgroundColor : .white
         let ink: NSColor = dark ? NSColor(white: 0.39, alpha: 1) : NSColor(white: 0.8, alpha: 1)
@@ -85,7 +78,6 @@ struct LoadingFeedbackGalleryTests {
         let wideLayers = drawing.placeholderLayers
         let wideBars = wideLayers.dropFirst().map(\.frame.width)
 
-        // Act
         for width in [wide.width, 180] {
             let size = CGSize(width: width, height: placement.height)
             let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in row })
@@ -94,7 +86,6 @@ struct LoadingFeedbackGalleryTests {
         let narrowLayers = drawing.placeholderLayers
         let narrowBars = narrowLayers.dropFirst().map(\.frame.width)
 
-        // Assert
         #expect(row.frame.size == CGSize(width: 180, height: search ? 154.5 : 64))
         if search {
             let card: [CGRect] = [

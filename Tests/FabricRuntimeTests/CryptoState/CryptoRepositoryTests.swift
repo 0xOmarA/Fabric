@@ -13,7 +13,6 @@ struct CryptoRepositoryTests {
     /// Key IDs are drawn from a counter that never repeats; the boot-session jump moves it to the next
     /// multiple of 2^32, and IDs are the 11-character Base64 of the counter's eight big-endian bytes (V7).
     @Test func keyIdsNeverRepeatAndJumpToTheNextEpochAtABootChange() async throws {
-        // Arrange
         let bound = try await CryptoStore.bound()
         let secrets = try OlmAccountSecrets.generate()
         try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in
@@ -22,7 +21,6 @@ struct CryptoRepositoryTests {
         let three = try KeyIdCount(3)
         let two = try KeyIdCount(2)
 
-        // Act
         let first = try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in
             try OlmAccountStore.reserveKeyIds(three, in: &txn)
         }.value
@@ -36,7 +34,6 @@ struct CryptoRepositoryTests {
             try OlmAccountStore.account(in: snapshot)
         }
 
-        // Assert
         #expect(first.ids.map(\.counter.value) == [0, 1, 2])
         #expect(first.ids.map(\.text) == ["AAAAAAAAAAA", "AAAAAAAAAAE", "AAAAAAAAAAI"])
         #expect(jumped.value == 1 << 32)
@@ -57,7 +54,6 @@ struct CryptoRepositoryTests {
     /// A batch moves generated, uploading, published; publishing a batch with a newer fallback key
     /// supersedes the published fallback at the given server instant; a consumed key is gone.
     @Test func preKeyBatchesMoveThroughTheirStatesAndANewFallbackSupersedesTheOld() async throws {
-        // Arrange
         let bound = try await CryptoStore.bound()
         let firstBatch = IntentID.random()
         let secondBatch = IntentID.random()
@@ -71,7 +67,6 @@ struct CryptoRepositoryTests {
                 in: &txn)
         }
 
-        // Act
         let generated = try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in
             let ids = try OlmAccountStore.reserveKeyIds(try lifted { () throws(PreKeyIdError) in try KeyIdCount(2) }, in: &txn).ids
             _ = try PreKeyStore.insert(
@@ -106,7 +101,6 @@ struct CryptoRepositoryTests {
             try PreKeyStore.key(consumed.record.id, in: snapshot)
         }
 
-        // Assert
         #expect(generated == [[.generated(batch: firstBatch)], [.uploading(batch: firstBatch)], [.published]])
         #expect(fallbacks.map(\.publicKey) == [oldFallback.publicKey, newFallback.publicKey])
         #expect(fallbacks.map(\.phase) == [.superseded(at: published), .published])
@@ -121,7 +115,6 @@ struct CryptoRepositoryTests {
     /// A retiring outbound session refuses the successor of an encryption, so no index of a retired session
     /// is ever committed as used; the row keeps its message count.
     @Test func retiringOutboundSessionRefusesAnEncryptionSuccessor() async throws {
-        // Arrange
         let bound = try await CryptoStore.bound()
         let room = try RoomId("!retire:example.org")
         let nid = try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in
@@ -131,7 +124,6 @@ struct CryptoRepositoryTests {
             return nid
         }.value
 
-        // Act
         let outcome = await StoreOutcome.of {
             try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in
                 guard case .found(let stored) = try OutboundMegolmStore.session(for: nid, in: txn) else {
@@ -145,7 +137,6 @@ struct CryptoRepositoryTests {
             try OutboundMegolmStore.session(for: nid, in: snapshot)
         }
 
-        // Assert
         #expect(
             outcome
                 == .failed(
@@ -166,7 +157,6 @@ struct CryptoRepositoryTests {
     /// leaves a key for the backup to upload, so its commit changes the account's `keyBackup` (the Key backup row's
     /// "N keys left" follows it), as an insert's does.
     @Test func earlierInboundCopyReplacesTheRatchetAndAnUnknownSessionIsRefused() async throws {
-        // Arrange
         let bound = try await CryptoStore.bound()
         let outbound = try Megolm.newOutbound()
         let advanced = try Megolm.encrypt(try Megolm.encrypt(outbound, [1]).successor, [2]).successor
@@ -185,7 +175,6 @@ struct CryptoRepositoryTests {
                 in: &txn)
         }
 
-        // Act
         let replacement = try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in
             try InboundMegolmStore.replaceRatchet(earliest, capability: .direct, in: &txn)
         }
@@ -198,7 +187,6 @@ struct CryptoRepositoryTests {
             try InboundMegolmStore.session(earliest.sessionId, in: snapshot)
         }
 
-        // Assert
         #expect(refusal == .failed(.constraint(ConstraintName(kind: .storeInvariant, detail: "e2ee.inbound_megolm has no row for this write"))))
         guard case .found(let session) = stored else {
             Issue.record("the session is missing")
@@ -219,13 +207,11 @@ struct CryptoRepositoryTests {
     /// A stored private key reads back with its bytes, public key and source, a replacement wins, and a
     /// removed key is confirmed absent.
     @Test func privateKeysRoundTripAndRemovalIsConfirmedAbsent() async throws {
-        // Arrange
         let bound = try await CryptoStore.bound()
         let first = try PrivateKeyMaterial(SecretBytes(Array(repeating: 7, count: 32)))
         let second = try PrivateKeyMaterial(SecretBytes(Array(repeating: 9, count: 32)))
         let readers = try bound.fixture.readers()
 
-        // Act
         try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in
             try PrivateKeyStore.store(first, as: .master, publicKey: [1], source: .generatedHere, in: &txn)
             try PrivateKeyStore.store(second, as: .master, publicKey: [2], source: .secretStorage, in: &txn)
@@ -240,7 +226,6 @@ struct CryptoRepositoryTests {
             try PrivateKeyStore.key(.master, in: snapshot)
         }
 
-        // Assert
         guard case .found(let key) = replaced else {
             Issue.record("the key is missing")
             return

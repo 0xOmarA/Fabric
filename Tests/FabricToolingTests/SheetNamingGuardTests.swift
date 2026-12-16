@@ -210,7 +210,6 @@ struct SheetNamingGuardTests {
     /// `isPresented:` is on a later line and a sheet showing one of a named and a plain view; the named ones beside them
     /// (one of two named views among them), and an enum case named `alert`, are not.
     @Test func plantedPlainSheetsAreReportedByFile() async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "sheets")
         let folder = root.appending(path: "Sources/FabricUI/Planted", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -300,10 +299,8 @@ struct SheetNamingGuardTests {
             try text.write(to: folder.appending(path: name), atomically: true, encoding: .utf8)
         }
 
-        // Act
         let unnamed = try await Self.unnamedSheets(under: root)
 
-        // Assert
         #expect(unnamed.count == 7, "\(unnamed)")
         #expect(unnamed.contains { $0.hasPrefix("Sources/FabricUI/Planted/PlainSheet.swift:2: beginSheet") })
         #expect(unnamed.contains { $0.hasPrefix("Sources/FabricUI/Planted/PlainAlert.swift:2: beginSheetModal") })

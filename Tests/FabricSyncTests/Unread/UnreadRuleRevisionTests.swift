@@ -18,7 +18,6 @@ struct UnreadRuleRevisionTests {
     /// reply, and it has no followed threads' row): the first drain names it and recounts it, which leaves its total at
     /// the main timeline's count with no new event.
     @Test func aStoreCountedUnderTheOldRuleShowsTheNewTotalAfterItsFirstDrain() async throws {
-        // Arrange
         let fixture = try await UnreadFixture.make()
         try await fixture.join(Self.room)
         try await fixture.sync(
@@ -30,11 +29,9 @@ struct UnreadRuleRevisionTests {
         }
         let stuck = try await fixture.counts(Self.room)
 
-        // Act
         let processed = try await fixture.drainRuleRevision()
         let after = try await fixture.counts(Self.room)
 
-        // Assert
         guard case .counted(let before) = stuck, case .counted(let now) = after else {
             Issue.record("the room has no counts: \(stuck), \(after)")
             return
@@ -49,7 +46,6 @@ struct UnreadRuleRevisionTests {
     /// in her thread and the user read it, as an older build stored it (the thread not followed); after the first drain
     /// Alice's next plain reply in it counts in the thread, not in the room's total (R18: only mentions do).
     @Test func aThreadTheUserWasMentionedInIsTheirsAfterTheFirstDrain() async throws {
-        // Arrange
         let fixture = try await UnreadFixture.make()
         try await fixture.join(Self.room)
         let root = try EventId("$root")
@@ -59,12 +55,10 @@ struct UnreadRuleRevisionTests {
             try txn.execute(OldRuleRows.noThreadFollowed, NoBindings(), effect: .bookkeeping)
         }
 
-        // Act
         _ = try await fixture.drainRuleRevision()
         try await fixture.sync(Self.room, [.threadReply("$t2", root: root)], edges: try UnreadEdges.next(since: 1, limit: 20))
         let after = try await fixture.counts(Self.room)
 
-        // Assert
         guard case .counted(let now) = after else {
             Issue.record("the room has no counts: \(after)")
             return
@@ -75,16 +69,13 @@ struct UnreadRuleRevisionTests {
 
     /// Once the stamp is written, a second launch's drain names no room and recounts nothing.
     @Test func aSecondLaunchRecountsNothing() async throws {
-        // Arrange
         let fixture = try await UnreadFixture.make()
         try await fixture.join(Self.room)
         try await fixture.sync(Self.room, [.message("$m1")], edges: try UnreadEdges.first())
         _ = try await fixture.drainRuleRevision()
 
-        // Act
         let processed = try await fixture.drainRuleRevision()
 
-        // Assert
         #expect(processed == 0)
     }
 }

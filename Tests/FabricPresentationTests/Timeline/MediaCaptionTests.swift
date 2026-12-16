@@ -19,42 +19,33 @@ struct MediaCaptionTests {
 
     /// An image whose `filename` differs from its `body` carries the body as its caption.
     @Test func imageWithFilenameAndDifferentBodyCarriesCaption() async throws {
-        // Arrange
         let store = try await Self.store(
             Hoisted.literal1)
 
-        // Act
         let media = await Self.media(in: store)
 
-        // Assert
         #expect(media?.caption?.document == RichContent.document(plainBody: "our dog at the beach"))
         #expect(media?.media.filename == "dog.jpg")
     }
 
     /// A caption with a `formatted_body` shows the formatted form.
     @Test func formattedCaptionIsPreferred() async throws {
-        // Arrange
         let store = try await Self.store(
             Hoisted.literal2
         )
 
-        // Act
         let media = await Self.media(in: store)
 
-        // Assert
         #expect(media?.caption?.document == RichContent.document(html: "<strong>our</strong> dog"))
         #expect(media?.caption?.document != RichContent.document(plainBody: "our dog"))
     }
 
     /// A `body` equal to the `filename` is the file's name, not a caption.
     @Test func bodyEqualToFilenameIsNoCaption() async throws {
-        // Arrange
         let store = try await Self.store(Hoisted.literal3)
 
-        // Act
         let media = await Self.media(in: store)
 
-        // Assert
         #expect(media != nil)
         #expect(media?.caption == nil)
         #expect(media?.body == UserText("dog.jpg"))
@@ -62,13 +53,10 @@ struct MediaCaptionTests {
 
     /// Without a `filename`, the `body` is the file's name.
     @Test func missingFilenameMeansBodyIsTheName() async throws {
-        // Arrange
         let store = try await Self.store(Hoisted.literal4)
 
-        // Act
         let media = await Self.media(in: store)
 
-        // Assert
         #expect(media != nil)
         #expect(media?.caption == nil)
         #expect(media?.body == UserText("report.pdf"))
@@ -76,7 +64,6 @@ struct MediaCaptionTests {
 
     /// An edit of the caption shows the new caption.
     @Test func editedCaptionShowsTheNewCaption() async throws {
-        // Arrange
         let store = try await Self.store(Hoisted.literal5)
         try await store.sync([
             TestMessage(
@@ -85,10 +72,8 @@ struct MediaCaptionTests {
                 at: 1_700_000_200_000)
         ])
 
-        // Act
         let media = await Self.media(in: store)
 
-        // Assert
         #expect(media?.caption?.document == RichContent.document(plainBody: "our good dog"))
     }
 

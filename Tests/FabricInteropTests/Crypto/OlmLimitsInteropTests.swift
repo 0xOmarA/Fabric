@@ -12,12 +12,10 @@ import Testing
     /// 3, 4 or 5 ratchet turns decrypts and through 6 or 8 does not; and a vodozemac twin of Fabric's state
     /// decides every one of these deliveries the same way, with the same successor state.
     @Test func olmLimitsMatchVodozemac() async throws {
-        // Arrange
         var generator = SplitMix64(seed: 0x1_1A17)
         let account = try OlmAccountSecrets.generate(using: &generator)
         let oneTimeKeys = try (0..<10).map { _ in try Curve25519PrivateKey.generate(using: &generator) }
 
-        // Act
         let outcome = try await Vodozemac.with { vodozemac in
             let twin = OlmTwin(vodozemac: vodozemac)
             var local = generator
@@ -54,7 +52,6 @@ import Testing
             return (recovered: recovered, gap: gapDecisions, held: held, disagreements: twin.disagreements)
         }
 
-        // Assert
         #expect(outcome.disagreements == [])
         #expect(outcome.recovered == [39, 40, 40, 40])
         #expect(outcome.gap == [.accepted(Array("n2000".utf8)), .refused])

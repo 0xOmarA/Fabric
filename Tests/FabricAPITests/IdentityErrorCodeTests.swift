@@ -10,18 +10,15 @@ struct IdentityErrorCodeTests {
     /// Python) is in the fixture's `identityCodes`, among them the terms, session, address and pepper codes the
     /// identity session and lookup act on, and each decodes to its own typed kind reporting the same code.
     @Test func identityErrorCodesAreTypedKinds() throws {
-        // Arrange
         let output = try SpecFixtures.runPython(Self.codeScanner, arguments: [try SpecFixtures.specDirectory().path(percentEncoded: false)])
         #expect(output.status == 0, "\(output.standardError)")
         let identityCodes = try JSONDocument.parse(output.standardOutput).root.decode([String].self)
         let fixture = try SpecFixtures.document("error-codes.json").root
 
-        // Act
         let kinds = try identityCodes.map { code -> MatrixErrorKind in
             try MatrixErrorBody(json: try JSONDocument.parse(Array("{\"errcode\":\"\(code)\"}".utf8)).root).kind
         }
 
-        // Assert
         #expect(Set(try fixture.decode([String].self, at: "identityCodes")) == Set(identityCodes))
         #expect(
             Set(identityCodes).isSuperset(of: [

@@ -19,7 +19,6 @@ struct ParkedAgentWorkTests {
     /// only the agent invite is listed, attributed to its client with its preview and the grant's coverage; asking who
     /// requested the user's invite answers that no agent did.
     @Test func onlyAgentOperationsThatNeedTheUserAreListed() async throws {
-        // Arrange
         let store = try await ParkedStore.make()
         let room = try RoomId("!parked:fabric.test")
         let bob = try UserId("@bob:fabric.test")
@@ -36,12 +35,10 @@ struct ParkedAgentWorkTests {
         let work = ParkedAgentWork(
             kinds: try RegisteredKinds(RoomKindRegistrations.all), clients: NamedClients(), grants: ChangedGrants(changed: origin.client))
 
-        // Act
         let operations = try await work.operations(of: ParkedStore.account, readers: store.readers)
         let requested = try await work.attribution(of: parked, account: ParkedStore.account, readers: store.readers)
         let notRequested = try await work.attribution(of: users, account: ParkedStore.account, readers: store.readers)
 
-        // Assert
         let attribution = AgentAttribution(
             client: origin.client, display: .verified(name: "Claude Code", icon: .generic), preview: .preview(invite.preview), coverage: .changed)
         #expect(operations.map(\.command) == [parked])

@@ -8,7 +8,6 @@ struct NewMessageHeaderGalleryTests {
     /// The smaller caption and the placeholder still share a baseline.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func recipientCaptionAndPlaceholderShareABaseline(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let overlay = NewMessageOverlayView()
         let header = NewMessageOverlayView()
         header.translatesAutoresizingMaskIntoConstraints = false
@@ -35,7 +34,6 @@ struct NewMessageHeaderGalleryTests {
         end.isActive = true
         input.heightAnchor.constraint(equalToConstant: PeopleTokenLayout.compactHeight).isActive = true
 
-        // Act
         let image = try #require(ComponentGallery.bitmap(size: CGSize(width: 420, height: 84), appearance: appearance) { appearance in
             NSAppearance(named: appearance.appearance)?.performAsCurrentDrawingAppearance {
                 header.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
@@ -46,7 +44,6 @@ struct NewMessageHeaderGalleryTests {
         let labelBaseline = label.alignmentRect(forFrame: label.frame).minY + label.firstBaselineOffsetFromTop
         let inputBaseline = input.alignmentRect(forFrame: input.frame).minY + input.firstBaselineOffsetFromTop
 
-        // Assert
         #expect(!label.frame.isEmpty && !input.frame.isEmpty)
         #expect(label.font?.pointSize == 13 && input.font?.pointSize == 15)
         #expect(abs(labelBaseline - inputBaseline) <= 0.5)
@@ -55,7 +52,6 @@ struct NewMessageHeaderGalleryTests {
     /// Owner report 16: while the recipient entry is edited, its text and caret sit on the line its resting placeholder
     /// draws on, in the middle of the 32 pt token row.
     @Test func recipientEntryTypesOnThePlaceholderLineInTheMiddleOfItsRow() throws {
-        // Arrange
         let width: CGFloat = 240
         let host = NewMessageOverlayView(frame: CGRect(x: 0, y: 0, width: width, height: PeopleTokenLayout.height))
         let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: true)
@@ -76,7 +72,6 @@ struct NewMessageHeaderGalleryTests {
         input.frame = PeopleTokenLayout.arrange(chipWidths: [], editorTextWidth: 0, editorHeight: line, in: width).field
         let resting = try #require(GalleryInk.verticalExtent(of: host))
 
-        // Act
         try #require(window.makeFirstResponder(input))
         let editor = try #require(input.currentEditor() as? NSTextView)
         editor.insertionPointColor = .clear
@@ -90,7 +85,6 @@ struct NewMessageHeaderGalleryTests {
         let caretLine = layout.boundingRect(forGlyphRange: NSRange(location: 0, length: 1), in: container)
         let caret = host.convert(caretLine.offsetBy(dx: editor.textContainerOrigin.x, dy: editor.textContainerOrigin.y), from: editor)
 
-        // Assert
         let row = PeopleTokenLayout.height / 2
         #expect(abs(typed.top - resting.top) <= 0.5 && abs(typed.bottom - resting.bottom) <= 0.5, "typed \(typed), resting \(resting)")
         #expect(abs((resting.top + resting.bottom) / 2 - row) <= 1, "resting ink \(resting) in a \(PeopleTokenLayout.height) pt row")

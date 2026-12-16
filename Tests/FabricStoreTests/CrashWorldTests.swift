@@ -15,12 +15,10 @@ struct CrashWorldTests {
     /// A kill right after a commit keeps that commit; a later write through the writer and a raw SQLite write on the
     /// store file, both made by the doomed incarnation after the kill, never reach the successor.
     @Test func writesAfterTheKillNeverReachTheSuccessor() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let world = try CrashWorld(root: fixture.root.root)
         let halt = CrashScopeRule(name: "store.afterCommit", match: .occurrence(1), action: .halt)
 
-        // Act
         let killed = try await world.run(rules: [halt]) { process in
             let writer = try await fixture.writer(checkpoints: .manual)
             process.onEnd { await writer.release() }
@@ -32,7 +30,6 @@ struct CrashWorldTests {
         }
         let labels = try await fixture.labels()
 
-        // Assert
         #expect(killed.end == .killed(CrashBoundary(point: CommitBoundary.store(.afterCommit, file: fixture.store.paths.store), occurrence: 1)))
         #expect(labels == ["committed before the kill"])
     }
@@ -40,12 +37,10 @@ struct CrashWorldTests {
     /// A kill at the second transaction's `store.beforeCommit`, inside its BEGIN..COMMIT, leaves the successor the
     /// state before that transaction, even though the doomed incarnation goes on writing raw rows afterwards.
     @Test func aKillInsideTheTransactionLeavesThePreTransactionState() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let world = try CrashWorld(root: fixture.root.root)
         let halt = CrashScopeRule(name: "store.beforeCommit", match: .occurrence(2), action: .halt)
 
-        // Act
         let killed = try await world.run(rules: [halt]) { process in
             let writer = try await fixture.writer(checkpoints: .manual)
             process.onEnd { await writer.release() }
@@ -57,7 +52,6 @@ struct CrashWorldTests {
         }
         let labels = try await fixture.labels()
 
-        // Assert
         #expect(killed.end == .killed(CrashBoundary(point: CommitBoundary.store(.beforeCommit, file: fixture.store.paths.store), occurrence: 2)))
         #expect(labels == ["first"])
     }
@@ -65,7 +59,6 @@ struct CrashWorldTests {
     /// The doomed incarnation never releases its writer, as a killed process never does; the successor still acquires
     /// the store's lease, with the generation after the one the doomed acquisition committed.
     @Test func theSuccessorAcquiresTheLease() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let world = try CrashWorld(root: fixture.root.root)
         let halt = CrashScopeRule(name: "store.afterCommit", match: .occurrence(1), action: .halt)
@@ -75,7 +68,6 @@ struct CrashWorldTests {
             return writer
         }
 
-        // Act
         let successor = try await world.run { _ throws(OwnershipFailure) in
             let lease = try await fixture.acquirer().acquire(fixture.store, as: .app, wait: .immediate)
             return lease.generation.value
@@ -84,7 +76,6 @@ struct CrashWorldTests {
             await writer.release()
         }
 
-        // Assert
         #expect(doomed.end != .survived)
         #expect(try successor.outcome.get() == 2)
         #expect(successor.end == .survived)
@@ -93,13 +84,11 @@ struct CrashWorldTests {
     /// At the kill the body is cancelled at once, a spawned task waiting on a signal ends through its cancellation
     /// before the run returns, and a task the dead incarnation spawns afterwards never starts.
     @Test func theKillCancelsTheIncarnationsTasksAndADeadOneStartsNone() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let world = try CrashWorld(root: fixture.root.root)
         let halt = CrashScopeRule(name: "store.beforeCommit", match: .occurrence(1), action: .halt)
         let events = Mutex<[String]>([])
 
-        // Act
         let killed = try await world.run(rules: [halt]) { process in
             let writer = try await fixture.writer(checkpoints: .manual)
             process.onEnd { await writer.release() }
@@ -113,7 +102,6 @@ struct CrashWorldTests {
             process.spawn("after the kill") { events.withLock { $0.append("started after the kill") } }
         }
 
-        // Assert
         #expect(killed.end != .survived)
         #expect(events.withLock { $0 }.sorted() == ["body cancelled: true", "waiter ended, cancelled: true"])
     }
@@ -121,14 +109,12 @@ struct CrashWorldTests {
     /// The Keychain outlives the kill: a write the dead incarnation makes after it is dropped and counted, and the
     /// successor's write lands.
     @Test func aWriteAfterTheKillToADoubleThatOutlivesItIsDroppedAndTheSuccessorsLands() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let world = try CrashWorld(root: fixture.root.root)
         let keychain = MemoryKeychain()
         let item = MemoryKeychainItem(service: "app.fabric.test.crash.account", account: fixture.account.rawValue)
         let halt = CrashScopeRule(name: "store.afterCommit", match: .occurrence(1), action: .halt)
 
-        // Act
         let killed = try await world.run(rules: [halt]) { process in
             let writer = try await fixture.writer(checkpoints: .manual)
             process.onEnd { await writer.release() }
@@ -137,7 +123,6 @@ struct CrashWorldTests {
         }
         let successor = try await world.run { _ in keychain.add(item, value: SecretBytes([2])) }
 
-        // Assert
         #expect(try killed.outcome.get() == .interactionNotAllowed)
         #expect(successor.outcome.get() == .success)
         #expect(keychain.value(of: item) == [2])
@@ -147,12 +132,10 @@ struct CrashWorldTests {
     /// `CrashWorld.current` is the incarnation of the calling task's scope, also on a thread the scope is carried to
     /// with `CrashPoints.bound`, and it is dead from the kill on; outside every world there is none.
     @Test func currentFollowsTheScopeAcrossABoundThreadHop() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let world = try CrashWorld(root: fixture.root.root)
         let halt = CrashScopeRule(name: "store.afterCommit", match: .occurrence(1), action: .halt)
 
-        // Act
         let killed = try await world.run(rules: [halt]) { process in
             let writer = try await fixture.writer(checkpoints: .manual)
             process.onEnd { await writer.release() }
@@ -163,7 +146,6 @@ struct CrashWorldTests {
             return [before, after, unbound]
         }
 
-        // Assert
         #expect(try killed.outcome.get() == [true, false, nil])
         #expect(CrashWorld.current?.isAlive == nil)
     }
@@ -172,13 +154,11 @@ struct CrashWorldTests {
     /// good still carries its scope, whose halt handler holds the incarnation's life: what a simulated process's end
     /// closes (its runtime, its registry) is never kept reachable through such a task (CR-W13-112).
     @Test func anEndedIncarnationKeepsNothingItsEndActionsCapturedWhileATaskItLeftParkedLives() async throws {
-        // Arrange
         let fixture = try StoreFixture.fresh()
         let world = try CrashWorld(root: fixture.root.root)
         let release = WakeSignal()
         let witness = EndWitness()
 
-        // Act
         let run = try await world.run { process in
             let captured = EndCapture()
             witness.watch(captured)
@@ -191,7 +171,6 @@ struct CrashWorldTests {
         release.notify()
         await parked.value
 
-        // Assert
         #expect(keptAfterTheRun == false)
     }
 

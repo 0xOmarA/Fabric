@@ -19,7 +19,6 @@ struct DeviceVerificationCapabilityTests {
     /// Mac's MAC and marked the Mac's device verified.
     @Test func deviceVerificationWithNioComparesNumbersAndVerifiesBothSides() async throws {
         try await SecurityPeers.run { scenario, peers in
-            // Arrange
             let bob = try await peers.person(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Keys", encryption: .encrypted, members: [alice])
@@ -30,7 +29,6 @@ struct DeviceVerificationCapabilityTests {
             let mac = try app.device
             let devices = try await bob.track(alice.userID)
 
-            // Act
             let txn = try await bob.startSas(with: alice.userID, device: mac)
             let sheet = try await app.settle(sheet: "the incoming request's sheet") { $0 == .incomingRequest }
             await app.press(.accept, on: sheet)
@@ -50,7 +48,6 @@ struct DeviceVerificationCapabilityTests {
             try await bob.stepSas()
             let nio = try await bob.sasState(txn)
 
-            // Assert
             #expect(devices.contains(mac))
             #expect(comparison.numbers == nioNumbers)
             #expect(comparison.numbers.count == 3)

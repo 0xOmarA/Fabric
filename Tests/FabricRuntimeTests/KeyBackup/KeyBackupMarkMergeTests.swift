@@ -24,16 +24,13 @@ struct KeyBackupMarkMergeTests {
     /// Turning backup on over another device's `enabled: false` and its mark writes `enabled: true` with the mark gone
     /// and the other members kept; turning it off over `enabled: true` writes `enabled: false` with this Mac's mark.
     @Test func turningBackupOnRemovesTheMarkAndOffWritesThisMacs() throws {
-        // Arrange
         let editor = try Self.editor()
         let offElsewhere: JSONObject = ["enabled": false, "app.fabric.disabled_by": "OTHERMAC", "com.example.note": "kept"]
         let on: JSONObject = ["enabled": true, "com.example.note": "kept"]
 
-        // Act
         let enabling = editor.merge(.keyBackup(.enabled), onto: .present(offElsewhere))
         let disabling = editor.merge(.keyBackup(.disabled), onto: .present(on))
 
-        // Assert
         #expect(enabling == .write(DocumentWrite(content: ["enabled": true, "com.example.note": "kept"])))
         #expect(disabling == .write(DocumentWrite(content: ["enabled": false, "com.example.note": "kept", "app.fabric.disabled_by": "THISMAC"])))
     }

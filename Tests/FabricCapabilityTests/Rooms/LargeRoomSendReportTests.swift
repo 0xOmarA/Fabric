@@ -41,7 +41,6 @@ struct LargeRoomSendReportTests {
     static let lateKeyPatience = Duration.seconds(600)
 
     @Test func messagesIntoACompanyRoomOnSynapse() async throws {
-        // Arrange
         let company = try await SynapseCompanyRoom.prepare()
         let instance = try await SynapseInstance.start(company.options)
         let server = try CapabilityServer.open(test: #function, file: #fileID, on: instance)
@@ -49,7 +48,6 @@ struct LargeRoomSendReportTests {
             URL(filePath: $0, directoryHint: .isDirectory).appending(path: "large-room-send.json")
         }
 
-        // Act
         let outcome: Result<Void, any Error>
         do {
             try await record(company, instance: instance, server: server, into: report)
@@ -59,7 +57,6 @@ struct LargeRoomSendReportTests {
         }
         await instance.stop()
 
-        // Assert
         try outcome.get()
     }
 

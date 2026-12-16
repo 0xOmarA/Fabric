@@ -11,13 +11,10 @@ struct CryptoStateLintTests {
     /// A fixture root whose `CryptoState/` folder holds a clean repository and one file with an added `package func`
     /// returning an `Optional` has exactly that one finding, at the injected line, and the clean file has none.
     @Test func repositoriesNeverReturnOptional() throws {
-        // Arrange
         let root = try LintScratch.cryptoStateFixture(injecting: "package func lookup(_ id: Int) -> Int? { nil }")
 
-        // Act
         let run = try LintScratch.runL3(root: root)
 
-        // Assert
         #expect(run.status == 1)
         #expect(run.findings.count == 1, "\(run.findings)")
         #expect(run.findings.first?.hasPrefix("L3 Sources/FabricE2EE/CryptoState/Injected.swift:3:") == true)

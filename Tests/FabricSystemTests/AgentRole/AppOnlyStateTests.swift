@@ -8,81 +8,63 @@ import Testing
     /// A readable agent's `heap` report yields exactly its rows whose class names an app-only fragment, Objective-C,
     /// Swift and `non-object` rows alike skipped unless they match.
     @Test func heapReportOfAReadableAgentNamesOnlyItsAppOnlyClasses() throws {
-        // Arrange
         let report = ToolRun.Outcome(status: 0, standardOutput: Self.heapReport(rows: Self.objectRows + [Self.webRTCRow]), standardError: "")
 
-        // Act
         let names = try AppOnlyState.objects(inHeapReport: report)
 
-        // Assert
         #expect(names == ["RTCPeerConnection"])
     }
 
     /// A `heap` report of only `non-object` rows (what a process whose objects cannot be read leaves) fails as read
     /// nothing, where the old reading answered "no app-only object".
     @Test func heapReportWithoutAClassifiedObjectFails() {
-        // Arrange
         let report = ToolRun.Outcome(status: 0, standardOutput: Self.heapReport(rows: []), standardError: "")
 
-        // Act
         let reading = Result { () throws(AppOnlyStateError) in try AppOnlyState.objects(inHeapReport: report) }
 
-        // Assert
         #expect(reading == .failure(.noneRead(tool: "heap")))
     }
 
     /// `heap`'s notice that the process is not debuggable (a hardened agent without `get-task-allow`) fails the
     /// reading even when the report still lists rows.
     @Test func heapNoticeThatTheAgentIsNotDebuggableFails() {
-        // Arrange
         let notice = "Process 4242 is not debuggable. Due to security restrictions, heap can only show contents of readonly memory of restricted processes.\n"
         let report = ToolRun.Outcome(status: 0, standardOutput: Self.heapReport(rows: Self.objectRows), standardError: notice)
 
-        // Act
         let reading = Result { () throws(AppOnlyStateError) in try AppOnlyState.objects(inHeapReport: report) }
 
-        // Assert
         #expect(reading == .failure(.unreadable(tool: "heap")))
     }
 
     /// A tool that exits with a failure status fails the reading with that status, for `heap` and `sample` alike,
     /// whatever its standard output holds.
     @Test func toolThatExitsWithAFailureFailsTheReading() {
-        // Arrange
         let heap = ToolRun.Outcome(status: 1, standardOutput: Self.heapReport(rows: Self.objectRows), standardError: "heap: cannot examine process 4242")
         let sample = ToolRun.Outcome(status: 1, standardOutput: Self.sampleReport(threads: Self.ordinaryThreads), standardError: "sample: cannot examine process 4242")
 
-        // Act
         let heapReading = Result { () throws(AppOnlyStateError) in try AppOnlyState.objects(inHeapReport: heap) }
         let sampleReading = Result { () throws(AppOnlyStateError) in try AppOnlyState.threads(inSample: sample) }
 
-        // Assert
         #expect(heapReading == .failure(.toolFailed(tool: "heap", status: 1, standardError: "heap: cannot examine process 4242")))
         #expect(sampleReading == .failure(.toolFailed(tool: "sample", status: 1, standardError: "sample: cannot examine process 4242")))
     }
 
     /// A readable agent's `sample` report yields exactly its thread lines that name app-only work.
     @Test func sampleReportOfAReadableAgentNamesOnlyItsAppOnlyThreads() throws {
-        // Arrange
         let webRTC = "    1 Thread_7001003: webrtc_signaling_thread"
         let report = ToolRun.Outcome(status: 0, standardOutput: Self.sampleReport(threads: Self.ordinaryThreads + [webRTC]), standardError: "")
 
-        // Act
         let lines = try AppOnlyState.threads(inSample: report)
 
-        // Assert
         #expect(lines == [webRTC])
     }
 
     /// A `sample` report that lists no thread (every process has its main thread) fails as read nothing.
     @Test func sampleReportWithoutAThreadFails() {
-        // Arrange
         let report = ToolRun.Outcome(status: 0, standardOutput: Self.sampleReport(threads: []), standardError: "")
 
-        // Act
         let reading = Result { () throws(AppOnlyStateError) in try AppOnlyState.threads(inSample: report) }
 
-        // Assert
         #expect(reading == .failure(.noneRead(tool: "sample")))
     }
 

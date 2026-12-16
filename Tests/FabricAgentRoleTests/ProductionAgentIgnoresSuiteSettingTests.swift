@@ -52,19 +52,16 @@ struct ProductionAgentIgnoresSuiteSettingTests {
     /// others than the same copy without it.
     @Test(arguments: settings.keys.sorted())
     func productionAgentIgnoresTheSetting(_ name: String) throws {
-        // Arrange
         let setting = try #require(Self.settings[name])
         let time = ManualTimeSource().timeSource
         let production = try AgentRolePartsTests.bundle(named: "IgnoringAgent", suite: .none)
         let suite = try AgentRolePartsTests.bundle(named: "ReadingAgent", suite: "gui")
         let own = ["FABRIC_DATA_ROOT": "/Volumes/Scratch/suite/root", "FABRIC_KEYCHAIN_RUN": "suite"]
 
-        // Act
         let real = Read(try AgentLaunchOptions.read(bundle: production, environment: setting, time: time))
         let copyWith = Read(try AgentLaunchOptions.read(bundle: suite, environment: own.merging(setting) { _, setting in setting }, time: time))
         let copyWithout = Read(try AgentLaunchOptions.read(bundle: suite, environment: own, time: time))
 
-        // Assert
         #expect(real == Read(.production(time: time)))
         #expect(copyWith != copyWithout)
     }
@@ -73,7 +70,6 @@ struct ProductionAgentIgnoresSuiteSettingTests {
     /// suite copy.
     @Test(arguments: SearchEngineChoice.allCases)
     func theAgentLaunchUsesTheAdvancedSearchPreference(_ choice: SearchEngineChoice) throws {
-        // Arrange
         let time = ManualTimeSource().timeSource
         let production = try AgentRolePartsTests.bundle(named: "PreferredSearchAgent", suite: nil)
         let suite = try AgentRolePartsTests.bundle(named: "OverrideSearchAgent", suite: "gui")
@@ -82,11 +78,9 @@ struct ProductionAgentIgnoresSuiteSettingTests {
             "FABRIC_DATA_ROOT": "/Volumes/Scratch/suite/root", "FABRIC_KEYCHAIN_RUN": "suite", SearchEngineChoice.variable: other.rawValue,
         ]
 
-        // Act
         let normal = try AgentLaunchOptions.read(bundle: production, environment: environment, time: time, searchPreference: choice)
         let overridden = try AgentLaunchOptions.read(bundle: suite, environment: environment, time: time, searchPreference: choice)
 
-        // Assert
         #expect(normal.searchEngine == choice)
         #expect(overridden.searchEngine == other)
     }

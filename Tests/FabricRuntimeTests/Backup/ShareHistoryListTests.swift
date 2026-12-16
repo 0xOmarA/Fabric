@@ -28,7 +28,6 @@ struct ShareHistoryListTests {
     /// while the share waits; once the loop's answer lists it, the copy queues the bundle notice to bob's cross-signed
     /// phone and laptop, and to no device bob did not cross-sign.
     @Test func shareHistoryUsesTheTrackerLoopsList() async throws {
-        // Arrange
         let server = RecordingServer()
         let unit = try await CoreUnitStore.make(sender: server)
         let share = try ShareRig.kind(unit: unit, sender: server)
@@ -45,7 +44,6 @@ struct ShareHistoryListTests {
         let built = try ShareRig.builtPayload(room: Self.room, invitee: Self.bob)
         let mxc = try ShareRig.mxc()
 
-        // Act
         let uploaded = try await unit.write { txn throws(StoreFailure) in
             try ShareRig.next(try share.record(.upload, .uploaded(mxc), built, in: &txn))
         }
@@ -65,7 +63,6 @@ struct ShareHistoryListTests {
             ShareRig.outcome(try share.runLocal(.query, uploaded, in: &txn))
         }
 
-        // Assert
         #expect(share.placement(of: .query) == .local(.ordinary))
         #expect(server.endpoints.isEmpty)
         #expect(waited == .succeeded)

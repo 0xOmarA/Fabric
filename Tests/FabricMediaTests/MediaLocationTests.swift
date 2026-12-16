@@ -19,13 +19,10 @@ import UniformTypeIdentifiers
     /// are staged with no trace of the location, as the same kind of media of the same length.
     @Test(arguments: MediaLocationCase.allCases)
     func locatedMediaIsStagedWithoutItsLocation(_ sample: MediaLocationCase) async throws {
-        // Arrange
         let run = try await MediaRun(sample)
 
-        // Act
         let preparation = try await run.preparer.prepare(run.source, name: sample.fileName)
 
-        // Assert
         #expect(!MovieFixtures.traces(in: try Data(contentsOf: run.source)).isEmpty, "the fixture must carry the planted location")
         guard case .prepared(let plan) = preparation else {
             Issue.record("expected a plan, got \(preparation)")
@@ -42,13 +39,10 @@ import UniformTypeIdentifiers
     /// A video or recording that carries no location is staged as it is, byte for byte.
     @Test(arguments: [MediaLocationCase.cleanMovie, .cleanWave])
     func mediaWithoutALocationIsStagedUnchanged(_ sample: MediaLocationCase) async throws {
-        // Arrange
         let run = try await MediaRun(sample)
 
-        // Act
         let preparation = try await run.preparer.prepare(run.source, name: sample.fileName)
 
-        // Assert
         guard case .prepared(let plan) = preparation else {
             Issue.record("expected a plan, got \(preparation)")
             return
@@ -68,10 +62,8 @@ import UniformTypeIdentifiers
         TrackCase(sample: .chapteredMpeg4, refusal: .locationNotCheckable(.video)),
     ])
     func videoWithAnotherKindOfTrackIsSentCleanOrRefused(_ track: TrackCase) async throws {
-        // Arrange
         let run = try await MediaRun(track.sample)
 
-        // Act
         var outcome: Result<MediaPlan, MediaPreparationFailure>
         do {
             switch try await run.preparer.prepare(run.source, name: track.sample.fileName) {
@@ -82,7 +74,6 @@ import UniformTypeIdentifiers
             outcome = .failure(error)
         }
 
-        // Assert
         #expect(!MovieFixtures.traces(in: try Data(contentsOf: run.source)).isEmpty, "the fixture must carry the planted location")
         switch (outcome, track.refusal) {
         case (.success(let plan), nil):
@@ -103,14 +94,12 @@ import UniformTypeIdentifiers
     /// editing app's MP4 in row C3), and either changes what the person meant to send without telling them.
     @Test(arguments: [MediaLocationCase.subtitledVideo, .chapteredVideo, .chapteredMpeg4])
     func videoWithATrackOfWordsIsRefusedBeforeAnyExport(_ sample: MediaLocationCase) async throws {
-        // Arrange
         let asked = Mutex(0)
         let run = try await MediaRun(sample) { video, type in
             asked.withLock { $0 += 1 }
             return LocationExport.ways(video: video, type: type)
         }
 
-        // Act
         var failure: MediaPreparationFailure?
         do {
             _ = try await run.preparer.prepare(run.source, name: sample.fileName)
@@ -118,7 +107,6 @@ import UniformTypeIdentifiers
             failure = error
         }
 
-        // Assert
         #expect(failure == .locationNotCheckable(.video))
         #expect(asked.withLock { $0 } == 0, "an export was tried")
         #expect(try run.stagedNames() == [])
@@ -127,13 +115,10 @@ import UniformTypeIdentifiers
     /// A recording whose container holds metadata the check cannot read (a WAVE `LIST` chunk) is re-encoded into an
     /// `.m4a` without it, under the same name with the new extension.
     @Test func recordingTheCheckCannotReadIsSentReencoded() async throws {
-        // Arrange
         let run = try await MediaRun(.waveWithInfo)
 
-        // Act
         let preparation = try await run.preparer.prepare(run.source, name: "memo.wav")
 
-        // Assert
         guard case .prepared(let plan) = preparation else {
             Issue.record("expected a plan, got \(preparation)")
             return
@@ -153,10 +138,8 @@ import UniformTypeIdentifiers
         RefusalCase(sample: .waveWithInfo, refusal: .locationNotCheckable(.recording)),
     ])
     func mediaIsRefusedWhenNoExportRemovesItsLocation(_ refusal: RefusalCase) async throws {
-        // Arrange
         let run = try await MediaRun(refusal.sample, exports: false)
 
-        // Act
         var failure: MediaPreparationFailure?
         do {
             _ = try await run.preparer.prepare(run.source, name: refusal.sample.fileName)
@@ -164,7 +147,6 @@ import UniformTypeIdentifiers
             failure = error
         }
 
-        // Assert
         #expect(failure == refusal.refusal)
         #expect(try run.stagedNames() == [])
     }
@@ -172,14 +154,11 @@ import UniformTypeIdentifiers
     /// The app's check reads every planted location the test's search finds, and passes the files that carry none.
     @Test(arguments: MediaLocationCase.allCases + [.cleanMovie, .cleanWave, .waveWithInfo, .telemetryVideo, .subtitledVideo, .chapteredVideo, .chapteredMpeg4])
     func checkFindsThePlantedLocation(_ sample: MediaLocationCase) async throws {
-        // Arrange
         let run = try await MediaRun(sample)
         let data = try Data(contentsOf: run.source)
 
-        // Act
         let traces = MediaLocationCheck.traces(in: data)
 
-        // Assert
         switch sample {
         case .cleanMovie, .cleanWave: #expect(traces.isEmpty)
         case .waveWithInfo: #expect(traces == [.unreadableMetadata(.mediaContainer)])

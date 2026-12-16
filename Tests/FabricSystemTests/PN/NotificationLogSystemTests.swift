@@ -23,14 +23,12 @@ struct NotificationLogSystemTests {
     @Test func postedWithdrawnRemovedAndFocusedNotificationsEachLogOneSafeLine() async throws {
         try await LogTap.listen { tap in
             try await HostRig.with(named: "notification-log") { rig in
-                // Arrange
                 let catchUp = try await CatchUpRig.make(in: rig, role: .app)
                 let app = catchUp.owner
                 let key = catchUp.account.key
                 let room = try await catchUp.pairRooms(1)[0]
                 let texts = ["posted-nl-0451", "marker-nl-0451", "focused-nl-0451"]
 
-                // Act
                 let posted = try await catchUp.bob.send(text: texts[0], in: room)
                 try await catchUp.settlePresented()
                 let identifiers = Array(try rig.center.eventIdentifiers(containing: texts[0]))
@@ -46,7 +44,6 @@ struct NotificationLogSystemTests {
                 let lines = tap.records.filter { $0.category == .notifications && $0.origin == .crashWorld(rig.root) }
                 let clear = [room.rawValue, catchUp.bob.userId.rawValue, catchUp.account.user.userId.rawValue] + identifiers.map(\.rawValue)
 
-                // Assert
                 #expect(identifiers.count == 1)
                 #expect(lines.contains { $0.level == .notice && $0.text.hasPrefix("notification posted by the app process: event ") })
                 #expect(lines.contains { $0.level == .notice && $0.text.hasPrefix("notification withdrawn: receipt, live timeline in room ") })

@@ -11,7 +11,6 @@ struct SessionPresentationTests {
     /// Each registry stage and credential read renders as ES 1.4.2 says: an unreadable token waits, a read that races a
     /// stage change waits too, and only soft logout, revocation and retirement ask the user to act.
     @Test func eachStageAndCredentialReadRendersItsState() {
-        // Arrange
         let cases: [(SessionFacts, SessionPresentation)] = [
             (SessionFacts(stage: .active, credentials: .readable, restriction: .unrestricted), .active),
             (SessionFacts(stage: .active, credentials: .readable, restriction: .restricted(.suspended, reason: nil)), .restricted(.suspended)),
@@ -34,10 +33,8 @@ struct SessionPresentationTests {
             ),
         ]
 
-        // Act
         let rendered = cases.map { SessionPresentation($0.0) }
 
-        // Assert
         #expect(rendered == cases.map(\.1))
         #expect(LogoutProgress(step: .serverLogout).local == .complete)
         #expect(LogoutProgress(step: .wipingLocal).local == .inProgress)

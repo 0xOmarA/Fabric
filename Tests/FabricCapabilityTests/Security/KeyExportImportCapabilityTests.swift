@@ -19,7 +19,6 @@ struct KeyExportImportCapabilityTests {
     /// and then shows Bob's words.
     @Test func keysExportedByOneMacAndRewrittenByNioOpenTheMessageOnAnother() async throws {
         try await SecurityPeers.run { scenario, peers in
-            // Arrange
             let bob = try await peers.person(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", encryption: .encrypted, members: [alice])
@@ -36,7 +35,6 @@ struct KeyExportImportCapabilityTests {
             let nioExport = folder.appending(path: "nio-room-keys.txt", directoryHint: .notDirectory)
             let passphrase = "correct horse battery staple"
 
-            // Act
             let exported = try await first.perform(.exportKeys(destination: fabricExport, passphrase: Passphrase(passphrase)))
             let nio = try await NioKeyFiles.start(in: folder)
             let rewritten: JSONView
@@ -61,7 +59,6 @@ struct KeyExportImportCapabilityTests {
                 (try? second.shownMessages().contains { $0.event == sent }) == true
             }
 
-            // Assert
             #expect(exported.succeeded)
             #expect(try rewritten.member("accepted").bool())
             #expect(try rewritten.decode(Int64.self, at: "count") >= 1)

@@ -23,17 +23,14 @@ struct PowerLossMatrixTests {
     /// returned ones, and at most the one in flight.
     @Test(arguments: [StoreFileKind.accountStore, .inbox, .registry])
     func everyPowerCutKeepsEveryReturnedCommitOfAPowerSafeFile(_ kind: StoreFileKind) async throws {
-        // Arrange
         let workload = KindWorkload(kind: kind)
         let tally = CutTally()
 
-        // Act
         let report = try await PowerCutMatrix.run(scenario: workload, models: KindWorkload.models) { cutCase, reading in
             tally.record(cutCase, reading)
             return workload.violations(of: cutCase, in: reading, promise: .powerSafe)
         }
 
-        // Assert
         #expect(report.findings == [])
         #expect(report.calls >= 12)
         #expect(report.cases.count == report.cuts * KindWorkload.modelsPerCut)
@@ -47,17 +44,14 @@ struct PowerLossMatrixTests {
     /// after it may be lost, and some are.
     @Test(arguments: [StoreFileKind.agentStatus, .uiState])
     func everyPowerCutLeavesACrashSafeFileOpeningWithAPrefixOfItsCommits(_ kind: StoreFileKind) async throws {
-        // Arrange
         let workload = KindWorkload(kind: kind)
         let tally = CutTally()
 
-        // Act
         let report = try await PowerCutMatrix.run(scenario: workload, models: KindWorkload.models) { cutCase, reading in
             tally.record(cutCase, reading)
             return workload.violations(of: cutCase, in: reading, promise: .crashSafe)
         }
 
-        // Assert
         #expect(report.findings == [])
         #expect(report.calls >= 8)
         #expect(report.cases.count == report.cuts * KindWorkload.modelsPerCut)
@@ -69,16 +63,13 @@ struct PowerLossMatrixTests {
     /// after they returned (the log of a crash-safe file is not synced at commit), and names the cut after the last
     /// call.
     @Test func crashSafeFileJudgedByThePowerSafePromiseFailsTheMatrix() async throws {
-        // Arrange
         let workload = KindWorkload(kind: .agentStatus)
 
-        // Act
         let report = try await PowerCutMatrix.run(scenario: workload, models: { _ in [.allUnsyncedWritesLost] }) { cutCase, reading in
             workload.violations(of: cutCase, in: reading, promise: .powerSafe)
         }
         let atTheEnd = report.findings.filter { $0.description.hasPrefix("cut after the last call") }
 
-        // Assert
         #expect(!report.findings.isEmpty)
         #expect(atTheEnd.count == 1)
         #expect(atTheEnd.first?.description.contains("holds 2 commits, the promise is 4...4") == true)
@@ -87,13 +78,10 @@ struct PowerLossMatrixTests {
     /// An operation whose calls differ between two runs (here a second commit only on the second run) makes the
     /// matrix fail before any cut: its images would not belong to the cuts.
     @Test func operationWhoseCallsDifferBetweenRunsFailsTheMatrixBeforeAnyCut() async throws {
-        // Arrange
         let workload = DriftingWorkload()
 
-        // Act
         let report = try await PowerCutMatrix.run(scenario: workload, models: { _ in [.allUnsyncedWritesLost] }) { _, _ in [] }
 
-        // Assert
         #expect(report.cases.isEmpty)
         #expect(report.findings.count == 1)
         guard case .runsDiffer = report.findings.first else {
@@ -106,17 +94,14 @@ struct PowerLossMatrixTests {
     /// `AccountStoreFile.create` leaves either no `store.sqlite`, and a new creation on the image succeeds over the
     /// leftovers, or a whole store that acquires sound, never a half-created one in place.
     @Test func powerCutDuringAccountStoreCreationLeavesNoStoreOrAWholeOne() async throws {
-        // Arrange
         let workload = CreationWorkload()
         let tally = CutTally()
 
-        // Act
         let report = try await PowerCutMatrix.run(scenario: workload, models: KindWorkload.models) { cutCase, reading in
             tally.record(cutCase, reading)
             return CreationWorkload.violations(of: cutCase, in: reading)
         }
 
-        // Assert
         #expect(report.findings == [])
         #expect(report.calls >= 6)
         #expect(tally.absentStores > 0)

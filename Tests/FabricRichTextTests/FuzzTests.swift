@@ -22,30 +22,24 @@ struct FuzzTests {
     /// The shards of both corpora together hold every index of the corpus exactly once, so the sharded tests below
     /// check every input the whole-corpus run checked.
     @Test func corpusShardsCoverEveryInputOnce() {
-        // Arrange
         let corpora = [(Self.corpusSize, Self.corpusShards), (Self.plainCorpusSize, Self.plainCorpusShards)]
 
-        // Act
         let covered = corpora.map { size, shards in (0..<shards).flatMap { Array(FuzzCorpus.slice($0, of: shards, size: size)) } }
 
-        // Assert
         #expect(covered == corpora.map { size, _ in Array(0..<size) })
     }
 
     /// Every corpus input of the shard yields a document within the sanitiser's invariants, and its serialisation
     /// parses back into the same document whenever the HTML stays within the nesting limit.
     @Test(arguments: 0..<FuzzTests.corpusShards) func fuzzedHtmlNeverThrows(shard: Int) {
-        // Arrange
         let indices = FuzzCorpus.slice(shard, of: Self.corpusShards, size: Self.corpusSize)
         let inputs = FuzzCorpus.inputs(seed: 0xF022_2026, indices: indices)
         let vocabulary = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden spoiler", quote: "quote", codeBlock: "code", listItem: "item")
 
-        // Act
         let violations = zip(indices, inputs).flatMap { index, input in
             Self.violations(of: input, vocabulary: vocabulary).map { "input \(index): \($0)" }
         }
 
-        // Assert
         #expect(inputs.count == indices.count)
         #expect(violations.isEmpty, "\(violations.count) violations, first: \(violations.prefix(5).joined(separator: "; "))")
     }
@@ -53,17 +47,14 @@ struct FuzzTests {
     /// The plain-body path is total too, and keeps every non-whitespace character of the body, for every input of
     /// the shard.
     @Test(arguments: 0..<FuzzTests.plainCorpusShards) func fuzzedPlainBodiesKeepTheirText(shard: Int) {
-        // Arrange
         let indices = FuzzCorpus.slice(shard, of: Self.plainCorpusShards, size: Self.plainCorpusSize)
         let inputs = FuzzCorpus.inputs(seed: 0xB0D7_2026, indices: indices)
 
-        // Act
         let lost = inputs.filter { input in
             let visible = VisibleText.of(RichContent.document(plainBody: input))
             return visible.unicodeScalars.filter { !$0.properties.isWhitespace } != input.unicodeScalars.filter { !$0.properties.isWhitespace }
         }
 
-        // Assert
         #expect(inputs.count == indices.count)
         #expect(lost.isEmpty)
     }

@@ -7,17 +7,14 @@ import Testing
 struct EphemeralSecretStoreTests {
     /// An item that was written reads back as present with its length, an item never written as absent.
     @Test func readDistinguishesPresentFromAbsent() throws {
-        // Arrange
         let store = EphemeralSecretStore()
         let item = try SecretItemName("access-token")
         let missing = try SecretItemName("refresh-token")
         try store.write(SecretBytes([1, 2, 3, 4, 5]), to: item)
 
-        // Act
         let present = store.read(item)
         let absent = store.read(missing)
 
-        // Assert
         guard case .present(let secret) = present else {
             Issue.record("expected a present secret, got \(present)")
             return
@@ -32,19 +29,16 @@ struct EphemeralSecretStoreTests {
     /// A store switched to unavailable answers every read as unavailable with the reason, even for items it
     /// holds, and answers normally again when switched back.
     @Test func unavailableStoreNeverAnswersAbsentOrPresent() throws {
-        // Arrange
         let store = EphemeralSecretStore()
         let item = try SecretItemName("access-token")
         try store.write(SecretBytes([9]), to: item)
 
-        // Act
         store.setAnswering(.unavailable(.locked))
         let whileLocked = store.read(item)
         let missingWhileLocked = store.read(try SecretItemName("other"))
         store.setAnswering(.answering)
         let afterUnlock = store.read(item)
 
-        // Assert
         guard case .unavailable(.locked) = whileLocked, case .unavailable(.locked) = missingWhileLocked else {
             Issue.record("expected unavailable(locked) twice, got \(whileLocked) and \(missingWhileLocked)")
             return
@@ -58,13 +52,11 @@ struct EphemeralSecretStoreTests {
 
     /// Writes and deletes fail while the store is unavailable and change nothing.
     @Test func unavailableStoreRefusesWritesAndKeepsItsItems() throws {
-        // Arrange
         let store = EphemeralSecretStore()
         let item = try SecretItemName("access-token")
         try store.write(SecretBytes([7, 7]), to: item)
         store.setAnswering(.unavailable(.interactionRequired))
 
-        // Act
         let writeFailure = #expect(throws: EphemeralSecretStoreError.self) {
             try store.write(SecretBytes([8]), to: item)
         }
@@ -74,7 +66,6 @@ struct EphemeralSecretStoreTests {
         store.setAnswering(.answering)
         let afterwards = store.read(item)
 
-        // Assert
         #expect(writeFailure == .unavailable(.interactionRequired))
         #expect(deleteFailure == .unavailable(.interactionRequired))
         guard case .present(let secret) = afterwards else {
@@ -86,15 +77,12 @@ struct EphemeralSecretStoreTests {
 
     /// An empty item name is refused.
     @Test func emptyItemNameIsRefused() {
-        // Arrange
         let name = ""
 
-        // Act
         let failure = #expect(throws: SecretItemNameError.self) {
             try SecretItemName(name)
         }
 
-        // Assert
         #expect(failure == .empty)
     }
 
@@ -102,13 +90,11 @@ struct EphemeralSecretStoreTests {
     /// unavailable with the store's reason, and a deleted key is reported as unavailable, never as a key of
     /// zeros.
     @Test func sealingKeyProviderFollowsTheStore() throws {
-        // Arrange
         let store = EphemeralSecretStore()
         let keys = store.sealingKeyProvider(for: .sealingKey)
         let beforeProvisioning = keys.currentSealingKey()
         try store.provisionSealingKey(.sealingKey, seed: 11)
 
-        // Act
         let provisioned = keys.currentSealingKey()
         store.setAnswering(.unavailable(.locked))
         let locked = keys.currentSealingKey()
@@ -116,7 +102,6 @@ struct EphemeralSecretStoreTests {
         try store.delete(.sealingKey)
         let deleted = keys.currentSealingKey()
 
-        // Assert
         guard case .unavailable(.denied) = beforeProvisioning else {
             Issue.record("expected unavailable(denied) before provisioning, got \(beforeProvisioning)")
             return
@@ -137,14 +122,11 @@ struct EphemeralSecretStoreTests {
 
     /// A key that is not 32 bytes cannot be a sealing key, so the provider reports it unavailable.
     @Test func wronglySizedSealingKeyIsUnavailable() throws {
-        // Arrange
         let store = EphemeralSecretStore()
         try store.write(SecretBytes(Array(repeating: 1, count: 16)), to: .sealingKey)
 
-        // Act
         let read = store.sealingKeyProvider(for: .sealingKey).currentSealingKey()
 
-        // Assert
         guard case .unavailable(.denied) = read else {
             Issue.record("expected unavailable(denied), got \(read)")
             return

@@ -17,13 +17,10 @@ struct SearchFileDamageTests {
     /// takes every I/O error for damage (the deliberate mistake: comparing the primary code 10 only), which would
     /// rebuild the file on a passing write error, or misses 8202.
     @Test func onlyAPageThatFailsToOpenIsDamage() {
-        // Arrange
         let failures: [StoreFailure] = [.io(code: 8202), .io(code: 778), .io(code: 10), .diskFull, .busy, .corrupt]
 
-        // Act
         let damage = failures.map(SearchFileFailure.isPageDamage)
 
-        // Assert
         #expect(damage == [true, false, false, false, false, false])
     }
 
@@ -31,13 +28,11 @@ struct SearchFileDamageTests {
     /// time it is asked, without retrying; the open of the same process reports the rebuild; the file a rebuild makes
     /// takes the rows. Fails if damage is retried (a drain that writes or throws) or forgotten before the new file.
     @Test func damageStopsTheDrainUntilANewFile() async throws {
-        // Arrange
         let harness = try await SearchFileHarness.make()
         let message = TestEvent.text("after-damage", "waits for the rebuild", at: 1_700_000_000_000)
         await harness.live.recordDamage()
         try await harness.store.store([message], in: Self.room)
 
-        // Act
         let first = try await harness.live.step()
         let second = try await harness.live.step()
         let recovery = try await harness.live.recover()
@@ -47,7 +42,6 @@ struct SearchFileDamageTests {
         let redo = try await harness.live.finishGenerationChange(rebuilt)
         let damagedAfter = await harness.live.isDamaged
 
-        // Assert
         #expect(first.verdict == .rebuild(.fileDamaged))
         #expect(second.verdict == .rebuild(.fileDamaged))
         #expect(first.counts == SearchWriteCounts())

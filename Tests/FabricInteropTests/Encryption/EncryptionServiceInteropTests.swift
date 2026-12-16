@@ -18,7 +18,6 @@ struct EncryptionServiceInteropTests {
     @Test
     func encryptNeverRotates() async throws {
         try await Vodozemac.with { oracle in
-            // Arrange
             let room = try RoomId("!limit:fabric.test")
             let empty = try RoomId("!empty:fabric.test")
             let unit = try await EncryptionUnit.create(
@@ -27,7 +26,6 @@ struct EncryptionServiceInteropTests {
             let prepared = try await unit.preparedSession(room, send: IntentID.random())
             let contents = try ["first", "second", "third"].map { try OutgoingContent.text($0) }
 
-            // Act
             var attempts: [EncryptAttempt] = []
             for content in contents {
                 attempts.append(try await unit.encrypt(content, in: room, with: prepared))
@@ -37,7 +35,6 @@ struct EncryptionServiceInteropTests {
             let storedElsewhere = try await unit.storedSession(of: empty)
             let next = try await unit.preparedSession(room, send: IntentID.random())
 
-            // Assert
             guard case .encrypted(let first) = attempts[0], case .encrypted(let second) = attempts[1] else {
                 Issue.record("the first two encryptions were refused: \(attempts)")
                 return
@@ -66,7 +63,6 @@ struct EncryptionServiceInteropTests {
     @Test(arguments: RotationTriggerCase.allCases)
     func retiringMarkRefusesPreparedSessionWhateverTheTrigger(_ trigger: RotationTriggerCase) async throws {
         try await Vodozemac.with { oracle in
-            // Arrange
             let room = try RoomId("!triggers:fabric.test")
             let bob = try UserId("@bob:fabric.test")
             let phone = try DeviceId("BOBPHONE")
@@ -78,13 +74,11 @@ struct EncryptionServiceInteropTests {
             try await trigger.fire(on: unit, room: room, prepared: prepared, member: bob, device: phone)
             let content = try OutgoingContent.text("held between prepare and encrypt")
 
-            // Act
             let refused = try await unit.encrypt(content, in: room, with: prepared)
             let markAfterRefusal = try await unit.storedSession(of: room)
             let reprepared = try await unit.preparedSession(room, send: held)
             let retried = try await unit.encrypt(content, in: room, with: reprepared)
 
-            // Assert
             #expect(sharedBefore == ["BOBPHONE": 2])
             #expect(refused == .sessionReplaced)
             #expect(
@@ -109,7 +103,6 @@ struct EncryptionServiceInteropTests {
     @Test
     func everyContentTypeUsesTheSameDecision() async throws {
         try await Vodozemac.with { oracle in
-            // Arrange
             let rooms = try RoomStateCase.allCases.map { StateRoom(state: $0, room: try RoomId("!\($0.rawValue):fabric.test")) }
             let megolmRoom = try RoomId("!decided:fabric.test")
             let unit = try await EncryptionUnit.create(room: megolmRoom)
@@ -121,7 +114,6 @@ struct EncryptionServiceInteropTests {
             let service = unit.service
             let session = try await unit.preparedSession(megolmRoom, send: IntentID.random())
 
-            // Act
             let decisions = try await unit.core.read { txn throws(StoreFailure) in
                 try rooms.map { entry throws(StoreFailure) in
                     try (contents.map(\.eventType) + [redaction]).map { type throws(StoreFailure) in
@@ -134,7 +126,6 @@ struct EncryptionServiceInteropTests {
                 encrypted.append(try await unit.encrypt(content, in: megolmRoom, with: session))
             }
 
-            // Assert
             let typeCount = contents.count
             for (index, entry) in rooms.enumerated() {
                 #expect(Array(decisions[index].prefix(typeCount)) == Array(repeating: entry.state.expected, count: typeCount))
@@ -159,7 +150,6 @@ struct EncryptionServiceInteropTests {
     /// and encrypts at index 0 (EI 1.19, E9).
     @Test
     func encryptWithoutHomeserverTimeRefusesWithoutRetiring() async throws {
-        // Arrange
         let room = try RoomId("!clockless:fabric.test")
         let unit = try await EncryptionUnit.create(room: room)
         let held = IntentID.random()
@@ -167,7 +157,6 @@ struct EncryptionServiceInteropTests {
         let content = try OutgoingContent.text("prepared before the relaunch")
         unit.clock.forget()
 
-        // Act
         let refused = try await unit.encrypt(content, in: room, with: prepared)
         let stored = try await unit.storedSession(of: room)
         let waiting = try await unit.prepare(room, send: held)
@@ -175,7 +164,6 @@ struct EncryptionServiceInteropTests {
         let reprepared = try await unit.preparedSession(room, send: held)
         let retried = try await unit.encrypt(content, in: room, with: reprepared)
 
-        // Assert
         #expect(refused == .sessionReplaced)
         #expect(stored == .session(id: prepared.sessionId.rawValue, retirement: .active, messages: 0))
         guard case .waiting(.homeserverTimeUnknown, _) = waiting else {
@@ -197,7 +185,6 @@ struct EncryptionServiceInteropTests {
     @Test
     func deferredRecipientIsSharedFromItsIndexWhenItsListArrives() async throws {
         try await Vodozemac.with { oracle in
-            // Arrange
             let room = try RoomId("!deferred:fabric.test")
             let carol = try UserId("@carol:fabric.test")
             let laptop = try DeviceId("CAROLLAPTOP")
@@ -214,11 +201,9 @@ struct EncryptionServiceInteropTests {
             try await unit.addDeviceWithSession(laptop, of: carol)
             try await unit.markListsFresh([carol])
 
-            // Act
             let second = try await unit.prepare(room, send: IntentID.random())
             let payloads = try await unit.toDevicePayloads()
 
-            // Assert
             guard case .ready(let sameSession, _, let outcome) = second else {
                 Issue.record("the second preparation was not ready: \(second)")
                 return

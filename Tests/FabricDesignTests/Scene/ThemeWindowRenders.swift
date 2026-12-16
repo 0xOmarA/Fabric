@@ -15,13 +15,10 @@ import Testing
 struct ThemeWindowRenders {
     /// The child runs both theme renders and passes; this process's running theme never changed while it ran.
     @Test func theThemeRendersRunInAProcessOfTheirOwn() async throws {
-        // Arrange
         let changes = RunningTheme.shared.changes
 
-        // Act
         let child = try await ThemeChild.run()
 
-        // Assert
         #expect(child.status == 0, "\(child.summary)\n\(child.log.suffix(4000))")
         #expect(child.log.contains("twoMadeUpThemesDrawTheWholeWindow") && child.log.contains("aChosenThemeRedrawsEveryOpenWindowInPlace"), "\(child.summary)")
         #expect(RunningTheme.shared.changes == changes && RunningTheme.shared.theme == .aubergine)
@@ -57,12 +54,10 @@ struct ThemeWindowRendersChild {
     /// Meadow's renders must leave the running theme selected by this window in place.
     /// The scene chooses its themes on the process's running theme; every later render of the process reads Aubergine.
     @Test(.enabled(if: ThemeChild.isChild)) func twoMadeUpThemesDrawTheWholeWindow() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "themes-whole")
         let files = [("harbour", try Self.example("harbour")), ("meadow", try Self.example("meadow"))]
         defer { RunningTheme.shared.switchTo(.aubergine, windows: []) }
 
-        // Act
         let run = try await DesignScene.run(seeding: AssembledWindowRenders.parts, runningTheme: .shared) { scene, corpus in
             let designReview = try #require(corpus.manifest.rooms[.designReview])
             let controller = try #require(scene.composition.window)
@@ -87,7 +82,6 @@ struct ThemeWindowRendersChild {
             return renders
         }
 
-        // Assert
         let renders = run.value
         for appearance in ["light", "dark"] {
             let plum = try #require(renders["aubergine"]?[appearance], "Aubergine in \(appearance)")
@@ -129,12 +123,10 @@ struct ThemeWindowRendersChild {
     /// A failure before the scene chooses Aubergine again must not leave Harbour to the process's later renders.
     /// The scene fixes the scroller style so AppKit's offscreen gutter changes cannot affect the palette comparison.
     @Test(.enabled(if: ThemeChild.isChild)) func aChosenThemeRedrawsEveryOpenWindowInPlace() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "themes")
         let file = try Self.harbour
         defer { RunningTheme.shared.switchTo(.aubergine, windows: []) }
 
-        // Act
         let run = try await DesignScene.run(seeding: AssembledWindowRenders.parts, runningTheme: .shared) { scene, corpus in
             let designReview = try #require(corpus.manifest.rooms[.designReview])
             let controller = try #require(scene.composition.window)
@@ -168,7 +160,6 @@ struct ThemeWindowRendersChild {
                 chosen: chosen, windows: [before, during, beforeAubergine, after])
         }
 
-        // Assert
         let renders = run.value
         #expect(renders.chosen == "Harbour")
         let first = try checked(0, of: renders.windows, "the windows before the theme"), second = try checked(1, of: renders.windows, "the windows under the theme")

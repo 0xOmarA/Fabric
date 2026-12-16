@@ -25,7 +25,6 @@ struct WithheldShareRecordIntegrationTests {
     @Test
     func theRecordNamesTheRefusedDeviceOutlivesRotationAndLetsGoOnceTheDeviceIsCaughtUp() async throws {
         try await EncryptionScenario.with { scenario in
-            // Arrange
             let bob = try await scenario.register("bob")
             let laptop = try await scenario.nio(bob)
             try await laptop.syncOnce()
@@ -39,7 +38,6 @@ struct WithheldShareRecordIntegrationTests {
             let device = scenario.device
             let refusedPhone = [RecordedRefusal(device: phoneAccount.deviceID.rawValue, code: WithheldCode.unverified.wireValue, reason: .deviceNotVerified)]
 
-            // Act
             let first = try await device.withEngine { engine in
                 try await SendDriver(device: device, engine: engine).send(try .text("before the rotation"), to: room).sent()
             }
@@ -76,7 +74,6 @@ struct WithheldShareRecordIntegrationTests {
                 try WithheldShareRecord.devices(of: second.encrypted.session.sessionId, in: txn).first
             }
 
-            // Assert
             await laptop.stop()
             await phone.stop()
             #expect(recordedFirst == refusedPhone)

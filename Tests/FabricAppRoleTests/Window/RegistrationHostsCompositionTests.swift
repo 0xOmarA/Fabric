@@ -28,7 +28,6 @@ struct RegistrationHostsCompositionTests {
     /// Weaker oracle for the server: the wire answers as a homeserver would (the scene has no network).
     @Test(arguments: [identityServerSubmitURL, issuerSubmitURL])
     func registrationPhoneCodeGoesToTheDiscoveredServersOwnHosts(submitURL: String) async throws {
-        // Arrange
         let scene = try AppScene()
         Self.scriptServer(on: scene.transport, submitURL: submitURL)
         let composition = scene.composition()
@@ -41,7 +40,6 @@ struct RegistrationHostsCompositionTests {
         await scene.settle { form.stages.state != .idle || RegistrationTermsCompositionTests.hasFailed(form.state) }
         let numberAsked = form.stages.state
 
-        // Act
         try form.stages.submitPhoneNumber(country: "GB", number: "07700900123")
         await scene.settle { Self.codeAsked(form.stages.state) != nil || Self.hasStopped(form, composition, scene) }
         let codeAsked = Self.codeAsked(form.stages.state)
@@ -63,7 +61,6 @@ struct RegistrationHostsCompositionTests {
         let registrations = sentToRegister.dropFirst()
         let end = await scene.quit(composition, run: run)
 
-        // Assert
         let phoneSession = try UIASessionID("phone-session")
         #expect(numberAsked == .asking(UIAStageRequest(session: phoneSession, step: .collectPhoneNumber, previousAttempt: .none)))
         #expect(codeAsked?.session.submitURL == (try EndpointURL(submitURL)))

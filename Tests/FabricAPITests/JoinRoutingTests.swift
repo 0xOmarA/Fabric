@@ -38,26 +38,20 @@ struct JoinRoutingTests {
     /// Each advertised list routes the join's servers under one name, in order.
     @Test(arguments: routingCases)
     func joinServersTakeTheNameTheServerReads(_ routing: RoutingCase) throws {
-        // Arrange
         let servers = JoinRouting(servers: Self.servers, advertised: routing.advertised)
 
-        // Act
         let target = JoinRoom(roomIdOrAlias: .room(try RoomId("!r:s")), servers: servers).target
 
-        // Assert
         #expect(target == routing.target)
     }
 
     /// A knock's servers follow the same rule: `server_name` before v1.12, `via` from it.
     @Test func knockServersTakeTheNameTheServerReads() throws {
-        // Arrange
         let older = JoinRouting(servers: Self.servers, advertised: .known(SupportedVersions(versions: ["v1.11"])))
         let newer = JoinRouting(servers: Self.servers, advertised: .known(SupportedVersions(versions: ["v1.12"])))
 
-        // Act
         let targets = [older, newer].map { KnockRoom(roomIdOrAlias: .room(try! RoomId("!r:s")), servers: $0).target }
 
-        // Assert
         #expect(
             targets == [
                 "/_matrix/client/v3/knock/%21r%3As?server_name=a.example&server_name=b.example%3A8448",
@@ -67,14 +61,11 @@ struct JoinRoutingTests {
 
     /// Without servers neither parameter is sent, whatever the server advertises.
     @Test func noServersSendNeitherParameter() throws {
-        // Arrange
         let advertised: [Knowledge<SupportedVersions>] = [.known(SupportedVersions(versions: ["v1.12"])), .known(SupportedVersions(versions: ["v1.11"])), .unknown(.notYetLoaded)]
 
-        // Act
         let routings = advertised.map { JoinRouting(servers: [], advertised: $0) }
         let target = JoinRoom(roomIdOrAlias: .room(try RoomId("!r:s")), servers: routings[0]).target
 
-        // Assert
         #expect(routings == [nil, nil, nil])
         #expect(target == "/_matrix/client/v3/join/%21r%3As")
     }

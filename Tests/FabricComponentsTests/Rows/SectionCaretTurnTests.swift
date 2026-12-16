@@ -13,7 +13,6 @@ struct SectionCaretTurnTests {
     /// waits on no clock, so the steps stop at once and the test fails rather than waiting for a step that never comes.
     @Test(arguments: [true, false])
     func theCaretTurnsThroughItsQuarterOverTheTurn(ahead: Bool) async throws {
-        // Arrange
         let caret = SectionCaretView()
         caret.pointsAhead = !ahead
         let clock = ManualClock()
@@ -26,7 +25,6 @@ struct SectionCaretTurnTests {
         let start: CGFloat = ahead ? 0 : 1
         let target: CGFloat = ahead ? 1 : 0
 
-        // Act
         caret.point(ahead: ahead, turningFor: seconds) {
             ending.continuation.yield()
             ending.continuation.finish()
@@ -42,7 +40,6 @@ struct SectionCaretTurnTests {
         let ended: Void? = await endings.next()
         let last = caret.turn
 
-        // Assert
         #expect(pointsAheadAtOnce == ahead)
         #expect(turning, "the caret turns over the duration instead of snapping")
         #expect(seen.count == steps, "a step at every tick of the turn: \(seen)")
@@ -55,15 +52,12 @@ struct SectionCaretTurnTests {
 
     /// A zero duration swaps the caret at once and waits for nothing.
     @Test func aZeroTurnSwapsAtOnce() {
-        // Arrange
         let caret = SectionCaretView()
         caret.pause = { _ in Issue.record("a swap waits for nothing") }
         var ended = false
 
-        // Act
         caret.point(ahead: true, turningFor: 0) { ended = true }
 
-        // Assert
         #expect(caret.turn == 1 && caret.pointsAhead && ended)
     }
 }

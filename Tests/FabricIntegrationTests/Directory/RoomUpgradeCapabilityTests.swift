@@ -68,7 +68,6 @@ struct RoomUpgradeCapabilityTests {
     @Test(arguments: routingCases)
     func goToNewRoomFollowsBobsUpgradeAndLeadsBack(_ routing: RoutingCase) async throws {
         try await AppSurfaceScenario.with(user: "alice", rules: routing.rules) { scenario in
-            // Arrange
             let alice = scenario.user.userID
             let bob = try await scenario.server.registerUser(prefix: "bob")
             let old = try await PublishedRooms.create(["preset": "public_chat", "room_version": "11", "name": "Plans"], by: bob, in: scenario)
@@ -86,7 +85,6 @@ struct RoomUpgradeCapabilityTests {
             try await scenario.proxy.addRule(UpgradeSteps.tagsRead(of: successor), .hold(name: UpgradeSteps.tagsHold, until: .release))
             let mark = try await scenario.proxy.logMark()
 
-            // Act
             let first = await upgrades.goToSuccessor(from: old, access: .member, mayJoin: true)
             let carried = try await UpgradeSteps.favouriteEditQueued(for: successor, after: first, in: scenario)
             try await scenario.proxy.release(name: UpgradeSteps.tagsHold)
@@ -99,7 +97,6 @@ struct RoomUpgradeCapabilityTests {
             let back = await upgrades.goToPredecessor(from: successor, access: .member, mayJoin: true)
             let later = try await UpgradeSteps.joinQueries(since: secondMark, in: scenario)
 
-            // Assert
             #expect(first == .joined(.successor(successor)))
             #expect(carried)
             #expect(joins == [[routing.parameter: bob.userID.server.rawValue]])
@@ -115,7 +112,6 @@ struct RoomUpgradeCapabilityTests {
     @Test(arguments: routingCases)
     func directoryJoinAndKnockSendTheServerUnderTheAdvertisedName(_ routing: RoutingCase) async throws {
         try await AppSurfaceScenario.with(user: "alice", rules: routing.rules) { scenario in
-            // Arrange
             let bob = try await scenario.server.registerUser(prefix: "bob")
             let open = try await PublishedRooms.publish(name: "Open Hall", rule: ["join_rule": "public"], by: bob, in: scenario)
             let knock = try await PublishedRooms.publish(name: "Knock Club", rule: ["join_rule": "knock"], by: bob, in: scenario)
@@ -125,12 +121,10 @@ struct RoomUpgradeCapabilityTests {
             let server = bob.userID.server
             let mark = try await scenario.proxy.logMark()
 
-            // Act
             let joined = await directory.join(openRow, as: .join, via: server, reason: .none)
             let knocked = await directory.join(knockRow, as: .knock, via: server, reason: .none)
             let sent = try await scenario.proxy.log(since: mark).filter { $0.method == "POST" && ($0.path.contains("/join/") || $0.path.contains("/knock/")) }
 
-            // Assert
             #expect(joined == .joined)
             #expect(knocked == .knocked)
             #expect(sent.map { $0.path.contains("/knock/") ? "knock" : "join" } == ["join", "knock"])
@@ -143,19 +137,16 @@ struct RoomUpgradeCapabilityTests {
     /// room as its predecessor, and the old room's tombstone names it.
     @Test func upgradeFromRoomSettingsBackendKeepsTheCoCreatorOnTuwunel() async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
-            // Arrange
             let bob = try await scenario.server.registerUser(prefix: "bob")
             let old = try await PublishedRooms.create(["preset": "private_chat", "room_version": "11", "name": "Plans"], by: scenario.user, in: scenario)
             let upgrader = scenario.surface.admin.upgrader
             let plan = try await UpgradeSteps.plan(of: old, offering: .known(.v12), by: upgrader, in: scenario)
 
-            // Act
             let outcome = await upgrader.upgrade(plan, to: .version(.known(.v12)), creators: .chosen([bob.userID]))
             let tombstone = try await UpgradeSteps.state("m.room.tombstone", of: old, readBy: scenario.user, in: scenario)
             let successor = try await UpgradeSteps.successor(of: tombstone)
             let create = try await UpgradeSteps.state("m.room.create", of: successor, readBy: scenario.user, in: scenario)
 
-            // Assert
             #expect(outcome == .upgraded(successor))
             #expect(create["room_version"] == "12")
             #expect(create["additional_creators"] == [.string(bob.userID.rawValue)])

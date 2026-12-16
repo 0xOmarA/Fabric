@@ -19,7 +19,6 @@ struct GuestRemovalTests {
     /// declines the one it is invited to: one `POST /rooms/{roomId}/leave` per room and no `/logout`; Bob reads the guest's
     /// membership as `leave` in each, the registry row is gone and the account's directory with it.
     @Test func removingAGuestThatLeavesItsConversationsLeavesEveryRoomOnceAndSendsNoLogout() async throws {
-        // Arrange
         let chat = try await GuestChat.start(role: .app, rooms: [.plain, .plain])
         let world = chat.world
         let invited = try await chat.bob.createRoom(inviting: [world.guest.userId], encrypted: false)
@@ -28,7 +27,6 @@ struct GuestRemovalTests {
         let removal = chat.launch.runtime.guestRemoval()
         let start = world.server.exchanges.count
 
-        // Act
         let offered = await removal.confirmation(of: world.key)
         let removed = await removal.remove(world.key, consent: DestructiveConsent(confirming: .account(world.key)), leaveConversations: true)
         await world.settle()
@@ -38,7 +36,6 @@ struct GuestRemovalTests {
         let memberships = rooms.map { world.model.membership(of: world.guest.userId, in: $0) }
         await chat.end()
 
-        // Assert
         #expect(offered == .guest(leaveConversations: .offered))
         #expect(GuestRemovalSteps.started(removed))
         #expect(requests.filter(GuestRemovalSteps.isLeave).map(\.path).sorted() == rooms.map(GuestRemovalSteps.leavePath).sorted())
@@ -53,7 +50,6 @@ struct GuestRemovalTests {
     /// every room; it says so, the row and the directory stay, and nothing reaches the server. Tried again once the read
     /// answers, it leaves the room and removes the guest.
     @Test func aGuestWhoseRoomsCannotBeReadIsNotRemovedAndCanBeTriedAgain() async throws {
-        // Arrange
         let chat = try await GuestChat.start(role: .app, rooms: [.plain])
         let world = chat.world
         let store = GuestRoomReads.store(of: chat.launch.runtime.environment)
@@ -68,7 +64,6 @@ struct GuestRemovalTests {
         let consent = DestructiveConsent(confirming: .account(world.key))
         let start = world.server.exchanges.count
 
-        // Act
         let refused = await removal.remove(world.key, consent: consent, leaveConversations: true)
         await world.settle()
         let requestsWhileRefused = world.guestRequests(from: start)
@@ -82,7 +77,6 @@ struct GuestRemovalTests {
         let row = try await GuestRemovalSteps.row(of: world)
         await chat.end()
 
-        // Assert
         #expect(refused == .conversationsUnreadable(.busy))
         #expect(requestsWhileRefused.map(\.path) == [])
         #expect(rowWhileRefused?.stage == .active)
@@ -96,13 +90,11 @@ struct GuestRemovalTests {
     /// With "Leave conversations" off, the removal sends nothing at all from the guest's device: it stays joined in Bob's
     /// room, while the registry row and the account's directory are gone.
     @Test func removingAGuestThatKeepsItsConversationsSendsNoRequest() async throws {
-        // Arrange
         let chat = try await GuestChat.start(role: .app, rooms: [.plain])
         let world = chat.world
         let removal = chat.launch.runtime.guestRemoval()
         let start = world.server.exchanges.count
 
-        // Act
         let removed = await removal.remove(world.key, consent: DestructiveConsent(confirming: .account(world.key)), leaveConversations: false)
         await world.settle()
         let requests = world.guestRequests(from: start)
@@ -111,7 +103,6 @@ struct GuestRemovalTests {
         let membership = world.model.membership(of: world.guest.userId, in: chat.rooms[0])
         await chat.end()
 
-        // Assert
         #expect(GuestRemovalSteps.started(removed))
         #expect(requests.map(\.path) == [])
         #expect(membership == "join")
@@ -122,7 +113,6 @@ struct GuestRemovalTests {
     /// The server answers the guest's leave `401 M_UNKNOWN_TOKEN` (its token is gone): the leave step ends there, one
     /// leave was sent and no `/logout`, and the removal still completes, the row and the directory gone.
     @Test func aRefusedLeaveEndsTheLeaveStepAndTheRemovalStillCompletes() async throws {
-        // Arrange
         let chat = try await GuestChat.start(role: .app, rooms: [.plain])
         let world = chat.world
         world.server.enqueue(
@@ -131,7 +121,6 @@ struct GuestRemovalTests {
         let removal = chat.launch.runtime.guestRemoval()
         let start = world.server.exchanges.count
 
-        // Act
         let removed = await removal.remove(world.key, consent: DestructiveConsent(confirming: .account(world.key)), leaveConversations: true)
         await world.settle()
         let requests = world.guestRequests(from: start)
@@ -139,7 +128,6 @@ struct GuestRemovalTests {
         let directory = GuestRemovalSteps.directoryExists(of: world)
         await chat.end()
 
-        // Assert
         #expect(GuestRemovalSteps.started(removed))
         #expect(requests.filter(GuestRemovalSteps.isLeave).map(\.path) == [GuestRemovalSteps.leavePath(chat.rooms[0])])
         #expect(requests.filter(GuestRemovalSteps.isLogout).map(\.path) == [])
@@ -150,20 +138,17 @@ struct GuestRemovalTests {
     /// A guest whose session the server ended (`softLoggedOut`) is offered removal only, without "Leave conversations",
     /// while an active guest is offered the checkbox on by default.
     @Test func aGuestTheServerSignedOutIsOfferedRemovalWithoutLeavingItsConversations() async throws {
-        // Arrange
         let chat = try await GuestChat.start(role: .app, rooms: [])
         let world = chat.world
         let removal = chat.launch.runtime.guestRemoval()
         let active = await removal.confirmation(of: world.key)
         let row = try #require(try await GuestRemovalSteps.row(of: world))
 
-        // Act
         _ = try await world.unit.registry.transition(world.key, from: row.sequence, to: .softLoggedOut(.serverRequested))
         await world.settle()
         let ended = await removal.confirmation(of: world.key)
         await chat.end()
 
-        // Assert
         #expect(active == .guest(leaveConversations: .offered))
         #expect(ended == .endedGuest)
     }

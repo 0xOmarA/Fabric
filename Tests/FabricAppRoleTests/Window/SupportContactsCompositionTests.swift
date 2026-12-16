@@ -25,7 +25,6 @@ struct SupportContactsCompositionTests {
     /// The support read goes to `https://fabric.test/.well-known/matrix/support` with no `Authorization`, and the
     /// contacts it answers come back.
     @Test func supportIsReadAnonymouslyFromTheServerNameHost() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 0)
         open.scene.transport.answer(
             .get, "/.well-known/matrix/support", status: 200,
@@ -34,13 +33,11 @@ struct SupportContactsCompositionTests {
         let device = OwnDevice(user: open.account.userId, device: open.account.deviceId, account: open.account.key)
         let reader = DirectoryReader(device: device, sender: sender)
 
-        // Act
         let support = try await reader.supportContacts()
         let urls = open.scene.transport.urls.filter { $0.hasSuffix("/.well-known/matrix/support") }
         let credentials = open.scene.transport.requests(.get, "/.well-known/matrix/support").map(\.authorization)
         await open.close()
 
-        // Assert
         #expect(support.contacts == [SupportContact(role: .administrator, user: nil, email: "admin@fabric.test")])
         #expect(urls == ["https://fabric.test/.well-known/matrix/support"])
         #expect(credentials == [.none])
@@ -54,7 +51,6 @@ struct SupportContactsCompositionTests {
 
     /// The same read updates a permanent locked page and its button opens the same account's contact sheet.
     @Test func lockedPageGainsItsSupportActionWhenTheAccountOfferArrives() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 0)
         let path = "/.well-known/matrix/support"
         open.scene.transport.hold(.get, path)
@@ -64,7 +60,6 @@ struct SupportContactsCompositionTests {
         await open.scene.settle { window.lockedSlots.state == .locked && open.scene.transport.count(.get, path) == 1 }
         let unknown = (window.lockedSlots.views?.pane as? FullPageStateView)?.buttons.map(\.title)
 
-        // Act
         open.scene.transport.answerOnce(.get, path, status: 200, body: Self.lockedSupportDocument)
         await open.scene.settle { (window.lockedSlots.views?.pane as? FullPageStateView)?.primary != nil }
         let page = try #require(window.lockedSlots.views?.pane as? FullPageStateView)
@@ -90,7 +85,6 @@ struct SupportContactsCompositionTests {
         let names = open.scene.prompts.alerts.map(\.title)
         await open.close()
 
-        // Assert
         #expect(unknown == [] && absent == [])
         #expect(action == ["Contact Server Support…"])
         #expect(form == open.account.key)
@@ -99,7 +93,6 @@ struct SupportContactsCompositionTests {
 
     /// The restriction alert opens a sheet in its own account with every contact, plus the support page.
     @Test func alertOpensTheWholeSupportDirectory() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 0)
         let path = "/.well-known/matrix/support"
         open.scene.transport.answer(.get, path, status: 200, body: Self.directoryWithPage)
@@ -107,7 +100,6 @@ struct SupportContactsCompositionTests {
         let process = try #require(open.composition.process)
         let window = open.window
 
-        // Act
         process.restrictions.apply(.restricted(open.account.key, .suspended, reason: nil))
         await open.scene.settle {
             guard case .serverSupport(let model)? = window.form?.kind else {
@@ -126,7 +118,6 @@ struct SupportContactsCompositionTests {
         let buttons = open.scene.prompts.alerts.first?.buttons
         await open.close()
 
-        // Assert
         #expect(form == open.account.key)
         #expect(emails == ["admin@example.org", "security@example.org"] && page == "support.example.org")
         #expect(buttons == [.contactServerSupport, .ok])
@@ -143,7 +134,6 @@ struct SupportContactsCompositionTests {
     /// A stale directory answer shows no alert. A later current read is allowed to show exactly one.
     @Test(arguments: Superseding.allCases)
     func staleSupportLookupDoesNotShowAnAlert(_ superseding: Superseding) async throws {
-        // Arrange
         let open = try await WindowAccountSwitchTests.launch()
         let window = open.window
         let process = try #require(open.composition.process)
@@ -154,7 +144,6 @@ struct SupportContactsCompositionTests {
         process.restrictions.apply(.restricted(account, .locked, reason: nil))
         await open.scene.settle { window.lockedSlots.state == .locked && open.scene.transport.count(.get, path) == 1 }
 
-        // Act
         switch superseding {
         case .lift:
             process.restrictions.apply(.lifted(account))
@@ -180,7 +169,6 @@ struct SupportContactsCompositionTests {
         let reads = open.scene.transport.count(.get, path)
         await open.close()
 
-        // Assert
         #expect(stale.isEmpty)
         #expect(inScope == (superseding == .lift ? account : AppScene.secondAccount))
         #expect(current.map(\.title) == ["Account Locked"])

@@ -97,65 +97,55 @@ struct MessageShortcutTests {
 
     /// Each single-key shortcut acts once on the selected message without scrolling the transcript.
     @Test(arguments: messageKeys) func aShortcutActsOnTheFocusedMessage(_ key: Press) async throws {
-        // Arrange
         let window = try await Self.transcript()
         let selected = try Self.focus("$mine", in: window)
         let table = window.timeline.table
         let origin = table.enclosingScrollView?.contentView.bounds.origin
 
-        // Act
         try Self.send(key, to: window.window)
         let performed = window.actions.performed
         let newOrigin = table.enclosingScrollView?.contentView.bounds.origin
         window.close()
         await window.store.release()
 
-        // Assert
         #expect(performed == [PerformedAction(action: key.action, row: selected)])
         #expect(origin == newOrigin)
     }
 
     /// Edit and Delete stay disabled on another sender's message.
     @Test func aShortcutRespectsTheRowMenuPermissions() async throws {
-        // Arrange
         let window = try await Self.transcript()
         _ = try Self.focus("$linked", in: window)
 
-        // Act
         try Self.send(Press("e", 14, .edit), to: window.window)
         try Self.send(Press("\u{7f}", 51, .delete), to: window.window)
         let performed = window.actions.performed
         window.close()
         await window.store.release()
 
-        // Assert
         #expect(performed.isEmpty)
     }
 
     /// A selected message cannot take a key typed into a different responder.
     @Test func typingInATextViewDoesNotActOnASelectedMessage() async throws {
-        // Arrange
         let window = try await Self.transcript()
         _ = try Self.focus("$mine", in: window)
         let field = NSTextView(frame: CGRect(x: 0, y: 0, width: 60, height: 20))
         window.window.contentView?.addSubview(field)
         try #require(window.window.makeFirstResponder(field))
 
-        // Act
         try Self.send(Press("e", 14, .edit), to: window.window)
         let performed = window.actions.performed
         let typed = field.string
         window.close()
         await window.store.release()
 
-        // Assert
         #expect(performed.isEmpty)
         #expect(typed == "e")
     }
 
     /// The window protects text entry even if a handler advertises an overly broad scope.
     @Test func aTextInputKeepsAReboundPlainKey() throws {
-        // Arrange
         let command = MessageShortcuts.edit
         let bindings = ShortcutBindings(commands: [command])
         let changed = bindings.set([MenuKeyEquivalent("k", [])], for: command)
@@ -170,45 +160,38 @@ struct MessageShortcutTests {
         var edits = 0
         dispatcher.register(command, isEnabled: { true }, perform: { edits += 1 })
 
-        // Act
         try Self.send(Press("k", 40, .edit), to: window)
         let typed = field.string
         window.close()
 
-        // Assert
         #expect(changed == .available)
         #expect(edits == 0 && typed == "k")
     }
 
     /// A retained selection does not receive commands when another non-text control has the keyboard.
     @Test func aSelectionOutsideTheKeyboardScopeDoesNotAct() async throws {
-        // Arrange
         let window = try await Self.transcript()
         _ = try Self.focus("$mine", in: window)
         let control = OtherFocus(frame: .zero)
         window.window.contentView?.addSubview(control)
         try #require(window.window.makeFirstResponder(control))
 
-        // Act
         _ = try AppKitBeeps.expecting { try Self.send(Press("e", 14, .edit), to: window.window) }
         let performed = window.actions.performed
         window.close()
         await window.store.release()
 
-        // Assert
         #expect(performed.isEmpty)
     }
 
     /// The menu uses the assigned key, then clears its hint when the command is unbound.
     @Test func menuKeysFollowTheCurrentMessageBinding() throws {
-        // Arrange
         let command = MessageShortcuts.edit
         let bindings = ShortcutBindings()
         let menu = MainMenuBuilder.build(bindings: bindings)
         let item = { menu.menu(.conversation)?.items.first { $0.representedObject as? String == command.id } }
         let custom = MenuKeyEquivalent("y", [.command, .control, .option])
 
-        // Act
         let changed = bindings.set([custom], for: command)
         let newKey = item().flatMap(MenuKeyEquivalent.init(of:))
         let shown = item()?.isHidden == false
@@ -216,7 +199,6 @@ struct MessageShortcutTests {
         let noKey = item().flatMap(MenuKeyEquivalent.init(of:))
         let hidden = item()?.isHidden ?? true
 
-        // Assert
         #expect(changed == .available && cleared == .available)
         #expect(newKey == custom && shown)
         #expect(noKey == nil && hidden)
@@ -224,7 +206,6 @@ struct MessageShortcutTests {
 
     /// A rebound plain key works only at a message. Clearing and resetting use the same dispatch path.
     @Test func rebindingReplacesTheOldKeyAndKeepsTheTextScope() async throws {
-        // Arrange
         let bindings = ShortcutBindings()
         let window = try await Self.transcript(bindings: bindings)
         let selected = try Self.focus("$mine", in: window)
@@ -234,7 +215,6 @@ struct MessageShortcutTests {
         let field = NSTextView(frame: CGRect(x: 0, y: 0, width: 60, height: 20))
         window.window.contentView?.addSubview(field)
 
-        // Act
         let changed = bindings.set([MenuKeyEquivalent("k", [])], for: command)
         _ = try AppKitBeeps.expecting { try Self.send(original, to: window.window) }
         try Self.send(custom, to: window.window)
@@ -253,7 +233,6 @@ struct MessageShortcutTests {
         window.close()
         await window.store.release()
 
-        // Assert
         #expect(changed == .available && cleared == .available)
         #expect(typed == "k")
         #expect(performed == Array(repeating: PerformedAction(action: .edit, row: selected), count: 2))

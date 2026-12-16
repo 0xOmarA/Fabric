@@ -34,7 +34,6 @@ struct UnreadableFixSheetsCompositionTests {
     /// carry the fix's own row action) opens its sheet over the main window; Settings stays closed.
     @Test(arguments: [0, 1, 2])
     func aConversationsFixOpensItsSheetOverTheWindow(_ index: Int) async throws {
-        // Arrange
         let (action, sheet) = Self.fixes[index]
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         await open.waitUntilOwned()
@@ -42,26 +41,22 @@ struct UnreadableFixSheetsCompositionTests {
         let key = TimelineKey(account: open.account.key, room: open.rooms[0], thread: .main)
         let item = try #require(open.window.timeline.displayed.first)
 
-        // Act
         open.window.pane.perform(action, on: item, in: key)
         await open.scene.settle { Self.shows(sheet, in: open.window) }
         let shown = Self.shows(sheet, in: open.window)
         let settings = open.window.settings
         await open.close()
 
-        // Assert
         #expect(shown, "\(action) did not open \(sheet) over the main window")
         #expect(settings == nil, "\(action) sent the person to Settings")
     }
 
     /// The foot's Restore from Recovery Key… and Set Up Recovery… open the same sheets over the main window.
     @Test func theFootsRemindersOpenTheSameSheets() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         let actions = try #require(open.composition.bannerActions)
 
-        // Act
         actions.perform(.restoreFromRecoveryKey)
         await open.scene.settle { Self.shows(.enterRecovery, in: open.window) }
         let restore = Self.shows(.enterRecovery, in: open.window)
@@ -72,7 +67,6 @@ struct UnreadableFixSheetsCompositionTests {
         let settings = open.window.settings
         await open.close()
 
-        // Assert
         #expect(restore)
         #expect(setUp)
         #expect(settings == nil)
@@ -83,7 +77,6 @@ struct UnreadableFixSheetsCompositionTests {
     /// separate Privacy & Security window, the main window giving up its keyboard). The foot's reminder that the key is
     /// not saved waits while that sheet shows the key and I Saved It, and comes back once the sheet is gone (N28M-23).
     @Test func setUpRecoveryFromTheFootEndsOverTheSameWindow() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         let actions = try #require(open.composition.bannerActions)
@@ -94,7 +87,6 @@ struct UnreadableFixSheetsCompositionTests {
         defer { AssistiveClient.withdraw() }
         _ = await SwiftUIFormsAccessibilityTests.treesBuilt(in: sheet)
 
-        // Act
         let pressed = SwiftUIFormsAccessibilityTests.find(in: sheet) { $0.role == "AXButton" && $0.label == SecurityCopy.confirm }?.perform("AXPress") ?? false
         await open.scene.settle { if case .encryptionProgress? = open.window.form?.kind { true } else { false } }
         let form = open.window.form
@@ -105,7 +97,6 @@ struct UnreadableFixSheetsCompositionTests {
         let heldAfterClose = health.encryptionSheetShows
         await open.close()
 
-        // Assert
         #expect(pressed)
         guard case .encryptionProgress? = form?.kind else {
             Issue.record("no progress sheet followed Continue: \(String(describing: form?.kind))")
@@ -119,7 +110,6 @@ struct UnreadableFixSheetsCompositionTests {
 
     /// With New Group or Room's form up, Import Keys… opens nothing over it, which would replace it, and the window says so.
     @Test func aFixWithAnotherFormUpSaysSoInTheWindow() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         await open.waitUntilOwned()
         try await open.showRoomWithRows(open.rooms[0])
@@ -128,14 +118,12 @@ struct UnreadableFixSheetsCompositionTests {
         open.window.perform(.newRoom)
         await open.scene.settle { if case .createRoom? = open.window.form?.kind { true } else { false } }
 
-        // Act
         open.window.pane.perform(.importKeys, on: item, in: key)
         await open.scene.settle { !open.scene.prompts.informations.isEmpty }
         let said = open.scene.prompts.informations
         let kept = open.window.form?.kind
         await open.close()
 
-        // Assert
         #expect(said == ["Finish or close the window that is open, then try again."])
         guard case .createRoom? = kept else {
             Issue.record("the open form was replaced: \(String(describing: kept))")

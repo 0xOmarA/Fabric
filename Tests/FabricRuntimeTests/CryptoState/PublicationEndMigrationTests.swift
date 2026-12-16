@@ -16,19 +16,16 @@ struct PublicationEndMigrationTests {
     /// The checked-in version 8 fixture, given an ended identity operation, is migrated by the owner through version 9 to the
     /// current version and keeps that row as it was.
     @Test func versionEightMovesToNineAndKeepsItsJournal() async throws {
-        // Arrange
         let store = try CryptoStore.copyOfFixture(E2EEModule.id, .eighth)
         let file = store.store.paths.store
         try RawFile.execute("INSERT INTO identity_operation (operation_id, kind, step, material, keys_at_risk) VALUES (x'01', 1, 1003, x'', NULL)", on: file)
 
-        // Act
         let writer = try await store.writer()
         _ = try await writer.runPendingMigrations(store.modules, trace: TraceID.random(), context: CryptoStore.context)
         await writer.release()
         let version = try RawFile.integer("SELECT version FROM schema_module WHERE module = 'e2ee'", on: file)
         let ended = try RawFile.integer("SELECT count(*) FROM identity_operation WHERE operation_id = x'01' AND step = 1003", on: file)
 
-        // Assert
         #expect(version == E2EEModule.currentVersion.value)
         #expect(E2EEModule.currentVersion.value >= 9)
         #expect(ended == 1)
@@ -37,12 +34,10 @@ struct PublicationEndMigrationTests {
     /// A build whose `e2ee` module knows version 8 meets a store this build took to version 9: its owner refuses the store
     /// (`schemaTooNew(9)`), its readers open it read-only at version 9, and the file keeps its exact bytes.
     @Test func aBuildThatKnowsVersionEightRefusesTheStoreAndLeavesItUnchanged() async throws {
-        // Arrange
         let store = try CryptoStore.copyOfFixture(E2EEModule.id, .ninth)
         let older = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [AccountModule.self, VersionEightE2EEModule.self])
         let before = try RawFile.digest(store.store.paths.store)
 
-        // Act
         let acquisition: OwnershipFailure?
         do {
             _ = try await FileLeaseAcquirer(modules: older).acquire(store.store, as: .app, wait: .immediate)
@@ -54,7 +49,6 @@ struct PublicationEndMigrationTests {
             try StoreOpening.openReaders(store.store, modules: older, connections: try ReaderCount(1), profile: .host, sealing: store.keys))
         let after = try RawFile.digest(store.store.paths.store)
 
-        // Assert
         #expect(acquisition == .schemaTooNew(.ninth))
         #expect(opening == .readOnly(.ninth))
         #expect(after == before)

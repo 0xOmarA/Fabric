@@ -23,13 +23,10 @@ struct PersonNameTests {
     /// Every stored name of the table is shown as the table says.
     @Test(arguments: names.indices)
     func aStoredNameIsShownAlone(_ index: Int) {
-        // Arrange
         let row = Self.names[index]
 
-        // Act
         let shown = PersonName.alone(row.stored)
 
-        // Assert
         #expect(shown == row.shown, "\(row.stored)")
     }
 }

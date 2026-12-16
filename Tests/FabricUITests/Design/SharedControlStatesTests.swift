@@ -17,12 +17,10 @@ struct SharedControlStatesTests {
     /// plain: `rowHover` while hovered, DESIGN C67), each state rendering differently from the others at the fill.
     @Test(arguments: ContentButtonStyle.allCases)
     func contentButtonDrawsItsHoveredAndPressedStates(style: ContentButtonStyle) throws {
-        // Arrange
         let button = style == .plain ? ContentButton(symbol: SymbolUse(.xmark, 12), label: "Close") : ContentButton(title: "Try Again", style: style)
         let window = Self.window(holding: button)
         let appearance = button.designAppearance
 
-        // Act
         let rest = (fill: button.layer?.backgroundColor, pixel: try Self.pixel(of: button))
         button.pointerHoverChanged(true)
         let hovered = (fill: button.layer?.backgroundColor, pixel: try Self.pixel(of: button))
@@ -33,7 +31,6 @@ struct SharedControlStatesTests {
         let after = button.layer?.backgroundColor
         window.close()
 
-        // Assert
         #expect(hovered.fill == ContentButtonLook.fill(of: style, in: .hovered, appearance: appearance)?.cgColor)
         #expect(pressed.fill == ContentButtonLook.fill(of: style, in: .pressed, appearance: appearance)?.cgColor)
         if style.hasEdge || style == .plain {
@@ -45,7 +42,6 @@ struct SharedControlStatesTests {
 
     /// Native button tracking can cross the edge both ways without ordinary enter or exit events.
     @Test func heldButtonFollowsTheDragWithoutHoverEvents() throws {
-        // Arrange
         let button = ContentButton(title: "Try Again", style: .outlined)
         let window = Self.window(holding: button)
         defer { window.close() }
@@ -55,7 +51,6 @@ struct SharedControlStatesTests {
         let entered = try Self.event(.leftMouseDragged, at: inside, in: window)
         let left = try Self.event(.leftMouseDragged, at: outside, in: window)
 
-        // Act
         follow(entered)
         let reached = button.isHovered
         follow(left)
@@ -63,7 +58,6 @@ struct SharedControlStatesTests {
         follow(entered)
         let back = button.lookState
 
-        // Assert
         #expect(reached)
         #expect(cancelled == .rest)
         #expect(back == .hovered)
@@ -74,7 +68,6 @@ struct SharedControlStatesTests {
     /// updates.
     @Test(arguments: SharedButtonKind.allCases)
     func sharedButtonsShowTheHandWhereAClickActs(kind: SharedButtonKind) throws {
-        // Arrange
         let button = kind.make()
         let hand = try #require(SharedButtonKind.hand(of: button))
         var shown: [PointerShape] = []
@@ -83,7 +76,6 @@ struct SharedControlStatesTests {
         let middle = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
         let event = try Self.event(.mouseMoved, at: middle, in: window)
 
-        // Act
         hand.cursorUpdate(with: event)
         let over = hand.cursor.shown
         hand.mouseExited(with: event)
@@ -99,7 +91,6 @@ struct SharedControlStatesTests {
         let asks = button.trackingAreas.contains { $0.owner === hand && $0.options.contains(.cursorUpdate) }
         window.close()
 
-        // Assert
         #expect(over == .pointingHand)
         #expect(disabled == .arrow)
         #expect(covered == .arrow)
@@ -110,12 +101,10 @@ struct SharedControlStatesTests {
     /// The link button is underlined while hovered and while pressed, in `link`; set to underline always, it is underlined
     /// at rest.
     @Test func linkButtonUnderlinesWhileHoveredAndPressed() throws {
-        // Arrange
         let link = ContentLinkButton(title: "Forgot password?")
         let window = Self.window(holding: link)
         let colour = FabricColor.color(.fixed(.link))
 
-        // Act
         let rest = Self.underline(of: link)
         link.pointerHoverChanged(true)
         let hovered = Self.underline(of: link)
@@ -129,7 +118,6 @@ struct SharedControlStatesTests {
         let alwaysAtRest = Self.underline(of: link)
         window.close()
 
-        // Assert
         #expect(rest == nil)
         #expect(hovered == NSUnderlineStyle.single.rawValue)
         #expect(pressed == NSUnderlineStyle.single.rawValue)
@@ -140,13 +128,11 @@ struct SharedControlStatesTests {
     /// A disabled link neither underlines nor keeps a hover it had (DESIGN 3.22.2), and takes the underline back once
     /// enabled and hovered again; a link with a trailing symbol draws it after the title and is wider for it.
     @Test func disabledLinkDoesNotUnderlineAndATrailingSymbolCounts() throws {
-        // Arrange
         let link = ContentLinkButton(title: "Create Account…")
         let pullDown = ContentLinkButton(title: "Other Sign-In Options", trailingSymbol: SymbolUse(.chevronDown, 9, .semibold))
         let plain = ContentLinkButton(title: "Other Sign-In Options")
         let window = Self.window(holding: link)
 
-        // Act
         link.pointerHoverChanged(true)
         link.isEnabled = false
         let droppedOnDisable = (link.isHovered, Self.underline(of: link))
@@ -158,7 +144,6 @@ struct SharedControlStatesTests {
         let attachments = pullDown.attributedTitle.displayRuns.filter { $0.attachment != nil }.count
         window.close()
 
-        // Assert
         #expect(droppedOnDisable.0 == false && droppedOnDisable.1 == nil)
         #expect(hoveredWhileDisabled.0 == false && hoveredWhileDisabled.1 == nil)
         #expect(enabledAgain == NSUnderlineStyle.single.rawValue)
@@ -171,7 +156,6 @@ struct SharedControlStatesTests {
     /// once it accepts the first mouse) it acts once, and a mouse that comes up outside it does not act. A window that was
     /// never shown delivers no event sent to it, so the test calls those entry points itself.
     @Test func linkButtonActsOnTheFirstClickInAWindowThatIsNotKey() throws {
-        // Arrange
         let link = ContentLinkButton(title: "Learn more")
         let recorder = LinkRecorder()
         link.target = recorder
@@ -180,7 +164,6 @@ struct SharedControlStatesTests {
         let middle = link.convert(CGPoint(x: link.bounds.midX, y: link.bounds.midY), to: nil)
         let outside = CGPoint(x: middle.x + 300, y: middle.y + 200)
 
-        // Act
         let accepts = link.acceptsFirstMouse(for: try Self.event(.leftMouseDown, at: middle, in: window))
         let wasKey = window.isKeyWindow
         link.mouseDown(with: try Self.event(.leftMouseDown, at: middle, in: window))
@@ -190,7 +173,6 @@ struct SharedControlStatesTests {
         link.mouseUp(with: try Self.event(.leftMouseUp, at: outside, in: window))
         window.close()
 
-        // Assert
         #expect(accepts)
         #expect(!wasKey)
         #expect(afterClick == 1)
@@ -199,16 +181,13 @@ struct SharedControlStatesTests {
 
     /// The shared card replaces AppKit’s tooltip. The composer waits longer for its first hint.
     @Test(.scratchDirectory) func tooltipDelaysMatchTheirSurfaces() throws {
-        // Arrange
         let domain = try TestScratch.newDefaultsDomain(named: "tooltip")
         let defaults = try #require(UserDefaults(suiteName: domain))
 
-        // Act
         TooltipDelay.register(in: defaults)
         let delay = defaults.integer(forKey: TooltipDelay.defaultsKey)
         let persisted = defaults.persistentDomain(forName: domain) ?? [:]
 
-        // Assert
         #expect(delay == TooltipDelay.nativeMilliseconds)
         #expect(delay > TooltipDelay.milliseconds)
         #expect(TooltipDelay.milliseconds == 150)

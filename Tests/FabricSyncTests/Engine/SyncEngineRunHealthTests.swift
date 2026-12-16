@@ -17,7 +17,6 @@ struct SyncEngineRunHealthTests {
     /// run, a new engine over the same store, reports `healthy` as soon as its first answer is indexed, before its first
     /// committed unit and the response's `live`, although it never failed itself.
     @Test func runAfterOneThatLeftServerTroubleReportsHealthyOnceItsFirstAnswerIsIndexed() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1")))
         try await local.apply(through: "s1")
@@ -29,10 +28,8 @@ struct SyncEngineRunHealthTests {
         let afterTroubledRun = log.reports
         local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s2")))
 
-        // Act
         try await local.apply(through: "s2", observer: log)
 
-        // Assert
         #expect(afterTroubledRun == [.freshness(.catchingUp(since: loaded)), .health(.serverTrouble)])
         #expect(
             Array(log.reports.dropFirst(afterTroubledRun.count)) == [
@@ -45,7 +42,6 @@ struct SyncEngineRunHealthTests {
     /// shows. Five fast refusals, then an answer: the run reports `offline`, then only `healthy`, the catch-up of the
     /// answer after the backoffs' minutes and `live`.
     @Test func fastConnectionFailuresReportOfflineButNoServerHealth() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1")))
         try await local.apply(through: "s1")
@@ -54,10 +50,8 @@ struct SyncEngineRunHealthTests {
         local.server.enqueue([refused, refused, refused, refused, refused, .body(SyntheticSync.response(nextBatch: "s2"))])
         let log = RunReportLog()
 
-        // Act
         try await local.apply(through: "s2", observer: log, sleeps: .wake)
 
-        // Assert
         #expect(
             log.reports == [
                 .freshness(.catchingUp(since: loaded)), .freshness(.offline), .health(.healthy), .freshness(.catchingUp(since: loaded)),

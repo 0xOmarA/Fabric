@@ -34,7 +34,6 @@ struct SearchFileMentionsTests {
     /// The held event must highlight under the same rule as Mentions. A name quoted by a message mentioning a
     /// different user, or a room mention lacking sender permission, must not enter the result set.
     @Test func heldMentionsUseStructuredMetadataAndRoomPermission() async throws {
-        // Arrange
         let file = try await Self.open()
         try await Self.setRoomPower(in: file, room: Self.room)
         let me = Self.message("explicit-self", body: "Review the budget", mentions: [Self.account], at: 8)
@@ -45,10 +44,8 @@ struct SearchFileMentionsTests {
         try await Self.writeAlreadyIndexed(file)
         let pager = Self.pager(file)
 
-        // Act
         let answer = try await Self.page(pager)
 
-        // Assert
         #expect(answer.hits.map(\.event) == [room.id, me.id])
         #expect(answer.hits.allSatisfy { !$0.olderMention })
         await file.close()
@@ -57,7 +54,6 @@ struct SearchFileMentionsTests {
     /// A name by itself is eligible only behind the ledger floor. Explicit mentions of someone else still win over
     /// their body there, and a partial word must never match.
     @Test func aWholeNameOutsideAFullLedgerIsApproximate() async throws {
-        // Arrange
         let file = try await Self.open()
         try await Self.setRoomPower(in: file, room: Self.room)
         let body = "Could Jordan help?"
@@ -73,10 +69,8 @@ struct SearchFileMentionsTests {
         try await Self.seedLedger(in: file, stride: 1, firstTime: 100, kept: false)
         let pager = Self.pager(file)
 
-        // Act
         let answer = try await Self.page(pager)
 
-        // Assert
         #expect(answer.hits.map(\.event) == [older.id, userID.id, olderRoom.id])
         #expect(answer.hits.allSatisfy { $0.olderMention })
         await file.close()
@@ -85,7 +79,6 @@ struct SearchFileMentionsTests {
     /// A sealed payload supplies the structured mention as soon as the event can be read. A mention in ciphertext
     /// is not inferred from an undecrypted envelope.
     @Test func aDecryptedMentionUsesTheStoredPlaintext() async throws {
-        // Arrange
         let file = try await Self.open()
         let event = TestEvent.encrypted("encrypted-mention", at: 300)
         let plaintext: JSONValue = [
@@ -96,12 +89,10 @@ struct SearchFileMentionsTests {
         let pager = Self.pager(file)
         let before = try await Self.page(pager)
 
-        // Act
         try await Self.recordDecryption(of: event, plaintext: plaintext, in: file)
         try await Self.writeAlreadyIndexed(file)
         let after = try await Self.page(pager)
 
-        // Assert
         #expect(before.hits.isEmpty)
         #expect(after.hits.map(\.event) == [event.id])
         #expect(after.hits.first?.olderMention == false)
@@ -111,7 +102,6 @@ struct SearchFileMentionsTests {
     /// The retained ledger can confirm an evicted highlight, but an unrecorded evicted name inside its time window
     /// is not evidence. An evicted name before the known window is eligible even if the ledger is not full.
     @Test func evictedMessagesUseTheLedgersReach() async throws {
-        // Arrange
         let file = try await Self.open()
         let exact = Self.message("evicted-exact", body: "Read the budget", at: 110)
         let inside = Self.message("evicted-inside", body: "Jordan at eleven", at: 109)
@@ -131,10 +121,8 @@ struct SearchFileMentionsTests {
         try await file.store.evict(events, in: Self.room)
         let pager = Self.pager(file)
 
-        // Act
         let answer = try await Self.page(pager)
 
-        // Assert
         #expect(answer.hits.map(\.event) == [exact.id, older.id])
         #expect(answer.hits.map(\.olderMention) == [false, true])
         #expect(answer.hits.allSatisfy { $0.standing.event == .evicted })
@@ -144,7 +132,6 @@ struct SearchFileMentionsTests {
     /// A sender, conversation, and date range each remove a different would-be match. All three combine with the
     /// exact filter before the page and its counts are built.
     @Test func mentionsCombineWithConversationSenderAndDate() async throws {
-        // Arrange
         let file = try await Self.open()
         let otherRoom = try RoomId("!search-mentions-other:example.org")
         try await file.store.setRoom(otherRoom, own: .joined)
@@ -161,11 +148,9 @@ struct SearchFileMentionsTests {
         let request = Self.request(query: filter, sort: .oldest)
         let pager = Self.pager(file)
 
-        // Act
         let answer = try await Self.page(pager, request: request)
         let counts = try await pager.counts(request)
 
-        // Assert
         #expect(answer.hits.map(\.event) == [wanted.id])
         #expect(counts?.total == 1)
         #expect(counts?.conversations == [Self.room: 1])
@@ -175,18 +160,15 @@ struct SearchFileMentionsTests {
 
     /// All 5,000 retained highlights page across the search file once, including the oldest match.
     @Test func aFullLedgerPagesInOrderWithoutGapsOrRepeats() async throws {
-        // Arrange
         let file = try await Self.open()
         try await Self.seedLedger(in: file, stride: 1, firstTime: 1, kept: true)
         try Self.seedSearchFile(file, documents: 5_000)
         let pager = Self.pager(file)
 
-        // Act
         let read = try await Self.walk(sort: .newest) { request in
             try await Self.page(pager, request: request)
         }
 
-        // Assert
         #expect(read == (1...5_000).reversed().map(Self.fixtureID))
         await file.close()
     }

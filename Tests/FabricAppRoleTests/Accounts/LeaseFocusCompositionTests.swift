@@ -30,20 +30,17 @@ struct LeaseFocusCompositionTests {
     /// The server answers `/context` for the link's event with 404 `M_NOT_FOUND`: one request, with limit 20 and lazily
     /// loaded members, and the focus state says not found.
     @Test func permalinkToUnknownEventReportsNotFound() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 3)
         let room = open.rooms[0]
         open.scene.transport.answer(.get, Self.contextPath(room, Self.missing), status: 404, body: #"{"errcode":"M_NOT_FOUND","error":"Event not found."}"#)
         await open.waitUntilOwned()
 
-        // Act
         open.window.navigate(to: .event(open.account.key, room, Self.missing, .main))
         await open.scene.settle { Self.settled(Self.focus(of: open), on: Self.missing) }
         let focus = Self.focus(of: open)
         let requests = open.scene.transport.requests(.get, Self.contextPath(room, Self.missing))
         await open.close()
 
-        // Assert
         #expect(focus == .notFound(Self.missing))
         #expect(requests.count == 1)
         #expect(requests.first?.query.first { $0.name == "limit" }?.value == "20")
@@ -53,7 +50,6 @@ struct LeaseFocusCompositionTests {
     /// The store holds Alice's message and her edit of it: a link to the edit opens the window on the original, which
     /// the navigation reports shown, and no `/context` is sent.
     @Test func permalinkToAStoredEditOpensTheOriginal() async throws {
-        // Arrange
         let original = try EventId("$original:fabric.test")
         let edit = try EventId("$edit:fabric.test")
         let open = try await OpenWindow.launch(rooms: 1, messages: 3) { scene, account in
@@ -69,7 +65,6 @@ struct LeaseFocusCompositionTests {
         }
         let room = open.rooms[0]
 
-        // Act
         open.window.navigate(to: .event(open.account.key, room, edit, .main))
         await open.scene.settle { Self.shown(original, in: room, of: open) || Self.ended(Self.focus(of: open), on: original, framesIdle: open) }
         let shown = Self.shown(original, in: room, of: open)
@@ -78,7 +73,6 @@ struct LeaseFocusCompositionTests {
         let contexts = open.scene.transport.paths(.get, prefix: "/_matrix/client/v3/rooms/\(room.rawValue)/context/").count
         await open.close()
 
-        // Assert
         #expect(shown)
         #expect(anchor == .around(original))
         #expect(focus == .placed(original))
@@ -89,7 +83,6 @@ struct LeaseFocusCompositionTests {
     /// `/context` for the original alone (never for the edit, which is placed), the window opens on the original, and the
     /// navigation reports the original shown.
     @Test func permalinkToAStoredEditWhoseOriginalIsNotStoredFetchesTheOriginal() async throws {
-        // Arrange
         let original = try EventId("$far-original:fabric.test")
         let edit = try EventId("$near-edit:fabric.test")
         let open = try await OpenWindow.launch(rooms: 1, messages: 3) { scene, account in
@@ -106,7 +99,6 @@ struct LeaseFocusCompositionTests {
         open.scene.transport.answer(.get, Self.contextPath(room, original), status: 200, body: Self.farOriginalContext)
         await open.waitUntilOwned()
 
-        // Act
         open.window.navigate(to: .event(open.account.key, room, edit, .main))
         await open.scene.settle { Self.shown(original, in: room, of: open) || Self.ended(Self.focus(of: open), on: original, framesIdle: open) }
         let shown = Self.shown(original, in: room, of: open)
@@ -115,7 +107,6 @@ struct LeaseFocusCompositionTests {
         let editContexts = open.scene.transport.count(.get, Self.contextPath(room, edit))
         await open.close()
 
-        // Assert
         #expect(focus == .placed(original))
         #expect(originalContexts == 1)
         #expect(editContexts == 0)
@@ -126,7 +117,6 @@ struct LeaseFocusCompositionTests {
     /// the server holds waits, shown as waiting for the owner, with no `/context`; once the holder lets go and this
     /// process owns the account, exactly one `/context` is sent and the event is placed.
     @Test func focusWhileNotOwnedWaitsThenFetchesOnce() async throws {
-        // Arrange
         let elsewhere = HeldElsewhere()
         let open = try await OpenWindow.launch(rooms: 1, messages: 3, syncJitter: .none) { scene, account in
             try await elsewhere.hold(account.key, in: scene)
@@ -138,7 +128,6 @@ struct LeaseFocusCompositionTests {
         let waiting = Self.focus(of: open)
         let contextsWhileWaiting = open.scene.transport.count(.get, Self.contextPath(room, Self.far))
 
-        // Act
         elsewhere.release()
         await open.waitUntilOwned()
         await open.scene.settle { Self.shown(Self.far, in: room, of: open) || Self.ended(Self.focus(of: open), on: Self.far, framesIdle: open) }
@@ -147,7 +136,6 @@ struct LeaseFocusCompositionTests {
         let shown = Self.shown(Self.far, in: room, of: open)
         await open.close()
 
-        // Assert
         #expect(waiting == .waitingForOwner(Self.far))
         #expect(contextsWhileWaiting == 0)
         #expect(focus == .placed(Self.far))
@@ -160,7 +148,6 @@ struct LeaseFocusCompositionTests {
     /// link's next ask answers that another process owns and the link waits again; once the app owns the account a
     /// second time, exactly one `/context` is sent and the event is placed.
     @Test func ownershipFlapsDoNotDuplicateContext() async throws {
-        // Arrange
         let elsewhere = HeldElsewhere()
         let open = try await OpenWindow.launch(rooms: 1, messages: 3, syncJitter: .none) { scene, account in
             try await elsewhere.hold(account.key, in: scene)
@@ -183,7 +170,6 @@ struct LeaseFocusCompositionTests {
         let secondWait = Self.focus(of: open)
         let contextsWhileWaiting = open.scene.transport.count(.get, Self.contextPath(room, Self.far))
 
-        // Act
         open.scene.openSealingReads(of: account)
         await open.scene.settle { Self.reached(.owning, after: .yielding, of: account, in: changes) }
         await open.scene.settle { Self.shown(Self.far, in: room, of: open) || Self.ended(Self.focus(of: open), on: Self.far, framesIdle: open) }
@@ -193,7 +179,6 @@ struct LeaseFocusCompositionTests {
         changes.stop()
         await open.close()
 
-        // Assert
         #expect(firstWait == .waitingForOwner(Self.far))
         #expect(secondWait == .waitingForOwner(Self.far))
         #expect(contextsWhileWaiting == 0)
@@ -206,7 +191,6 @@ struct LeaseFocusCompositionTests {
     /// waiting shape, so the model waits for the owner and asks again, and sends nothing: a jump to date answers
     /// `focusedDate(.unavailable(.ownershipLost))` and a thread's first open `threadNotStarted(.ownershipLost)`.
     @Test func jumpToDateAndThreadStartWhileNotOwnedAnswerOwnershipLostAndSendNothing() async throws {
-        // Arrange
         let elsewhere = HeldElsewhere()
         let open = try await OpenWindow.launch(rooms: 1, messages: 3, syncJitter: .none) { scene, account in
             try await elsewhere.hold(account.key, in: scene)
@@ -215,7 +199,6 @@ struct LeaseFocusCompositionTests {
         let pagination = open.session.surface.pagination
         let target = try VisibleItemTarget(20)
 
-        // Act
         let jump = await Self.passingDeadlines(of: open) {
             await pagination.paginate(.focusDate(room, ServerInstant(milliseconds: 1_700_000_000_000), .forward))
         }
@@ -226,7 +209,6 @@ struct LeaseFocusCompositionTests {
         elsewhere.release()
         await open.close()
 
-        // Assert
         #expect(jump == .focusedDate(.unavailable(.ownershipLost)))
         #expect(thread == .threadNotStarted(.ownershipLost))
         #expect(sent.isEmpty)

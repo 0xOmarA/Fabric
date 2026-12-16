@@ -27,7 +27,6 @@ struct AnnouncementsCompositionTests {
     /// most once every 5 s and every message is counted in exactly one announcement; typing at low priority once, then
     /// once 5 s later; the view at medium priority once; the health problem at high priority once; nothing else is said.
     @Test func announcementsStayWithinTheirCaps() async throws {
-        // Arrange
         let scene = try AppScene(wire: .homeserver)
         let account = try await scene.signIn()
         let room = "!flood:fabric.test"
@@ -52,7 +51,6 @@ struct AnnouncementsCompositionTests {
         let both = L10n.typingTwo(first: UserText("Ava"), second: UserText("Ben"))
         let board = try #require(composition.process?.environment.board)
 
-        // Act
         typing.typingChanged(ava, from: window.pane.composerSurface)
         var batches: [String] = []
         for batch in 0..<20 {
@@ -84,7 +82,6 @@ struct AnnouncementsCompositionTests {
         let counts = window.timeline.environment.announcer.announcedCounts
         _ = await scene.quit(composition, run: run)
 
-        // Assert
         let kinds = AnnouncementCaps.Kinds(typing: [ava, both], scope: [L10n.railDirectMessages()])
         let problems = AnnouncementCaps.problems(in: requests, kinds: kinds)
         #expect(problems.isEmpty, "\(problems.joined(separator: "\n"))")
@@ -103,7 +100,6 @@ struct AnnouncementsCompositionTests {
     /// line however long the opening's own reads take (a read of the window waits for the one still running).
     /// Stopping frames alone leaves the window reading and holds its New line in place.
     @Test func aReceiptMovingTheNewLineDoesNotHideNewMessagesFromVoiceOver() async throws {
-        // Arrange
         let scene = try AppScene(wire: .homeserver)
         _ = try await scene.signIn()
         let room = "!receipts:example.org"
@@ -132,7 +128,6 @@ struct AnnouncementsCompositionTests {
         let opening = try EventId("$opening")
         let words = ["one", "two", "three"]
 
-        // Act
         window.publisher.windowChanged(.notAttended)
         scene.frames.covered = true
         #expect(scene.answerSync(
@@ -161,7 +156,6 @@ struct AnnouncementsCompositionTests {
         let counts = window.timeline.environment.announcer.announcedCounts
         _ = await scene.quit(composition, run: run)
 
-        // Assert
         #expect(before.contains(.readMarker))
         #expect(whileCovered == before)
         let beforeLine = try #require(after.firstIndex(of: .item(.event(read))))
@@ -181,7 +175,6 @@ struct AnnouncementsCompositionTests {
     /// The caps check fails on each planted mistake: new messages announced 1 s apart, typing at medium priority, a
     /// health problem announced twice, the same scope said twice, and words no event of the table gives.
     @Test func capsCheckFailsOnPlantedMistakes() {
-        // Arrange
         let zero = TimeSourceInstantClock(ManualTimeSource().timeSource).now()
         let kinds = AnnouncementCaps.Kinds(typing: ["Ava is typing…"], scope: [Self.spaceName])
         let planted = [
@@ -195,10 +188,8 @@ struct AnnouncementsCompositionTests {
             RecordedAnnouncement(text: "Message sent", priority: .low, at: zero),
         ]
 
-        // Act
         let problems = AnnouncementCaps.problems(in: planted, kinds: kinds)
 
-        // Assert
         #expect(problems.contains { $0.hasPrefix("new messages 1.0 s apart") }, "\(problems)")
         #expect(problems.contains { $0.hasPrefix("typing at medium") }, "\(problems)")
         #expect(problems.contains { $0.hasPrefix("health said twice") }, "\(problems)")
@@ -211,7 +202,6 @@ struct AnnouncementsCompositionTests {
     /// conversations"; the DMs view its name. Each is said once at medium priority, and choosing what is already chosen
     /// says nothing.
     @Test func scopeAndFilterChangesAreAnnounced() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, space: Self.spaceName, spaceChildren: [0]) { scene, account in
             try await scene.syncRoomAccountData(
                 try RoomId("!room1:fabric.test"), type: "m.tag", content: #"{"tags":{"u.Work":{}}}"#, in: account.key)
@@ -220,7 +210,6 @@ struct AnnouncementsCompositionTests {
         let spaceId = try RoomId("!space:fabric.test")
         await open.scene.settle { session.list.offersTagFilterShortcut }
 
-        // Act
         await open.scene.settled { session.chooseScope(.space(spaceId)) }
         await open.scene.settled { session.chooseScope(.all) }
         await open.scene.settled { session.chooseScope(.all) }
@@ -232,7 +221,6 @@ struct AnnouncementsCompositionTests {
         let requests = open.scene.announcements.requests
         await open.close()
 
-        // Assert
         let work = L10n.a11yTaggedFilter(tag: UserText("Work"))
         #expect(
             requests.map(\.text) == [

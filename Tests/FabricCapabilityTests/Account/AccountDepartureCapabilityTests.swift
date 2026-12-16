@@ -22,7 +22,6 @@ struct AccountDepartureCapabilityTests {
     /// alerts: the sheet is the consent.
     @Test func signOutOfAllDevicesEndsEverySessionAtTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
@@ -34,12 +33,10 @@ struct AccountDepartureCapabilityTests {
             try await app.settle("the consent") { if case .asking = form.departureSheet { true } else { false } }
             let asked = form.departureSheet
 
-            // Act
             await app.perform(.confirmDeparture(.signOutOfAllDevices, erase: false), on: form)
             let composition = app.composition
             try await app.settle("the sign-in after every session ended") { composition.window?.session == nil && composition.signIn != nil }
 
-            // Assert
             let otherAfter = try await scenario.server.whoami(token: alice.accessToken)
             var standings: [CapabilityTokenStanding] = []
             for token in tokens {
@@ -69,7 +66,6 @@ struct AccountDepartureCapabilityTests {
     /// refused, Bob (nio) sees her leave the room they share, and the window returns to the sign-in.
     @Test func deactivateAccountAsksThePasswordAndDeactivatesAtTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -84,13 +80,11 @@ struct AccountDepartureCapabilityTests {
                 return
             }
 
-            // Act
             await app.perform(.confirmDeparture(.deactivate, erase: false), on: form)
             try await app.answerPasswordStage(with: alice.password)
             let composition = app.composition
             try await app.settle("the sign-in after the deactivation") { composition.window?.session == nil && composition.signIn != nil }
 
-            // Assert
             let login = try await scenario.server.passwordLogin(of: alice.userID, password: alice.password)
             let other = try await scenario.server.whoami(token: alice.accessToken)
             let membership = try await scenario.server.membership(of: alice.userID, in: room, as: bob.account)
@@ -112,7 +106,6 @@ struct AccountDepartureCapabilityTests {
     /// password chosen in the sheet.
     @Test func createAccountUpgradesTheGuestInPlace() async throws {
         try await CapabilityScenario.run(configuration: ServerConfiguration(guests: .allowedWithOperator)) { scenario in
-            // Arrange
             let app = try await scenario.launchApp()
             let session = try await app.signInAsGuest()
             let guest = session.surface.account.userId
@@ -125,14 +118,12 @@ struct AccountDepartureCapabilityTests {
             await app.perform(.createAccount, on: form)
             try await app.settle("Create an Account") { form.upgradeSheet == .editing(problem: nil) }
 
-            // Act
             await app.perform(.submitUpgrade(password: Self.chosen), on: form)
             let stages = try app.session.settings.stages
             try await app.settle("the registration token stage") { if case .asking = stages.state { true } else { false } }
             await app.act { stages.submitRegistrationToken(tenant.registrationToken) }
             try await app.settle("the account is ready") { form.upgradeSheet == .ready && !form.facts.account.isGuest }
 
-            // Assert
             let after = try await scenario.server.passwordLogin(of: guest, password: Self.chosen)
             #expect(before != .valid)
             #expect(after == .valid)

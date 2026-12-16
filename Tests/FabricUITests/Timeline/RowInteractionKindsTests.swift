@@ -64,7 +64,6 @@ struct RowInteractionKindsTests {
     /// and the replies bar, and their rows are taller by exactly those lines; a location with none of them is its name
     /// row and its card (DESIGN C42), a poll its name row and its card (C44).
     @Test func locationAndPollRowsDrawTheirReplyReactionsAndReplies() throws {
-        // Arrange
         let handler = SilentRowHandler()
         let original = try Self.message(Self.original, body: "where should we meet?")
         let reply = try Self.quote(of: original)
@@ -86,11 +85,9 @@ struct RowInteractionKindsTests {
         let headerAndCard = TimelineRowMetrics.runTop + TimelineRowMetrics.headerHeight + TimelineRowMetrics.headerToBody
             + TimelineRowMetrics.mediaAbove + TimelineRowMetrics.fileCardHeight + TimelineRowMetrics.runBottom
 
-        // Act
         let rows = [location, poll].map { Self.row($0, handler: handler) }
         let plainRow = Self.row(plain, handler: handler)
 
-        // Assert
         for row in rows {
             #expect(!row.replyContext.isHidden)
             #expect(!row.replyQuote.isHidden)
@@ -113,17 +110,14 @@ struct RowInteractionKindsTests {
     /// VoiceOver reads a root's thread in the singular for one reply ("1 reply in thread", never "1 replies in
     /// thread") and in the plural for more, as its replies bar shows "1 reply" and "3 replies".
     @Test func rootLabelSaysOneReplyInTheSingular() throws {
-        // Arrange
         let one = try Self.header(Self.subject, thread: .root(replies: .exact(1), participation: .no))
         let three = try Self.header(Self.subject, thread: .root(replies: .exact(3), participation: .no))
         let items = [one, three].map { header in
             TimelineItem(id: .item(.event(Self.subject)), content: .location(LocationItem(header: header, body: UserText("The cafe"), geoUri: "geo:51.5,-0.1", reply: .none)))
         }
 
-        // Act
         let labels = items.map { TimelineRowDescription(item: $0, context: Self.context).label }
 
-        // Assert
         #expect(labels[0].hasSuffix(", 1 reply in thread"), "\(labels[0])")
         #expect(labels[1].hasSuffix(", 3 replies in thread"), "\(labels[1])")
     }
@@ -133,7 +127,6 @@ struct RowInteractionKindsTests {
     /// seated higher and the divider further below it, which runs from under the avatar's edge to 22 pt before the row's
     /// end, in a band shorter than the bar's, as Slack's does.
     @Test func removedThreadRootKeepsItsRepliesBar() throws {
-        // Arrange
         let handler = SilentRowHandler()
         let header = try Self.header(Self.subject, thread: .root(replies: .exact(4), participation: .no))
         let removed = TimelineItem(id: .item(.event(Self.subject)), content: .redacted(header))
@@ -141,14 +134,12 @@ struct RowInteractionKindsTests {
         let cardContext = TimelineRowContext(
             backward: .idle, freshness: .live, names: NoMentionNames(), locale: Locale(identifier: "en_US"), thread: .thread(root: Self.subject))
 
-        // Act
         let row = Self.row(removed, handler: handler)
         let cardHeight = TimelineRowMetrics.measure(of: removed, textHeight: 0, textWidth: textWidth, thread: .thread(root: Self.subject)).height
         let cardRow = TimelineRowView(frame: NSRect(x: 0, y: 0, width: Self.width, height: cardHeight))
         cardRow.configure(TimelineRowConfiguration(item: removed, prepared: nil, textHeight: 0, image: nil, context: cardContext, handler: handler))
         cardRow.layoutSubtreeIfNeeded()
 
-        // Assert
         #expect(!row.repliesBar.isHidden)
         #expect(row.accessibilityChildren()?.contains { $0 is RepliesBarView } == true)
         #expect(
@@ -171,14 +162,12 @@ struct RowInteractionKindsTests {
     /// A reply whose original is the row directly above shows the context without the quote, and its row is a quote line
     /// shorter; one row between them brings the quote back. Show Original stays offered either way.
     @Test func replyRightUnderItsOriginalShowsOnlyTheContext() throws {
-        // Arrange
         let handler = SilentRowHandler()
         let original = try Self.message(Self.original, body: "where should we meet?")
         let other = try Self.message(try EventId("$other:example.org"), body: "anyone?")
         let reply = try Self.message(Self.subject, body: "the cafe", reply: try Self.quote(of: original))
         let textWidth = TimelineRowMetrics.textWidth(inTableOf: Self.width)
 
-        // Act
         let adjacent = ReplyAdjacency.marked([original, reply])[1]
         let apart = ReplyAdjacency.marked([original, other, reply])[2]
         let adjacentRow = Self.row(adjacent, handler: handler)
@@ -186,7 +175,6 @@ struct RowInteractionKindsTests {
         let adjacentHeight = TimelineRowMetrics.height(of: adjacent, textHeight: 18, textWidth: textWidth)
         let apartHeight = TimelineRowMetrics.height(of: apart, textHeight: 18, textWidth: textWidth)
 
-        // Assert
         #expect(!adjacentRow.replyContext.isHidden)
         #expect(adjacentRow.replyQuote.isHidden)
         #expect(adjacentRow.openableQuote?.event == Self.original)
@@ -198,16 +186,13 @@ struct RowInteractionKindsTests {
     /// VoiceOver reads a rich reply's context and its quote's words after the sender and time, before the reply's text;
     /// a reply to someone the account blocked reads only that its sender is blocked.
     @Test func voiceOverReadsTheReplyContext() throws {
-        // Arrange
         let original = try Self.message(Self.original, body: "where should we meet?")
         let reply = try Self.message(Self.subject, body: "the cafe", reply: try Self.quote(of: original))
         let blocked = try Self.message(Self.subject, body: "the cafe", reply: .to(ReplyQuote(event: Self.original, target: .blocked)))
 
-        // Act
         let label = TimelineRowDescription(item: reply, context: Self.context).label.filter { $0 != "\u{2068}" && $0 != "\u{2069}" }
         let blockedLabel = TimelineRowDescription(item: blocked, context: Self.context).label.filter { $0 != "\u{2068}" && $0 != "\u{2069}" }
 
-        // Assert
         #expect(label == "Ava Chen, 09:10, replied to Ava Chen, where should we meet?, the cafe")
         #expect(blockedLabel == "Ava Chen, 09:10, replied to a message, Message from someone you blocked, the cafe")
     }
@@ -215,7 +200,6 @@ struct RowInteractionKindsTests {
     /// Under the root the thread card shows the first reply and nothing before it: no gap for the thread's start not read
     /// yet and no day separator; later separators stay. A thread whose replies are not read yet shows its root alone.
     @Test func threadCardShowsNoGapOrDaySeparatorBeforeTheFirstReply() throws {
-        // Arrange
         let root = try Self.message(Self.original, body: "where should we meet?")
         let first = try Self.message(Self.subject, body: "the cafe")
         let later = try Self.message(try EventId("$later:example.org"), body: "see you")
@@ -230,11 +214,9 @@ struct RowInteractionKindsTests {
             id: .daySeparator(wednesday, before: .event(try EventId("$later:example.org"))),
             content: .daySeparator(DaySeparatorItem(day: wednesday, text: "Wednesday, October 28, 2026")))
 
-        // Act
         let shown = ThreadCardRows.rows([gap, firstDay, first, laterDay, later], root: root)
         let loading = ThreadCardRows.rows([gap], root: root)
 
-        // Assert
         #expect(shown.map(\.id) == [root.id, first.id, laterDay.id, later.id])
         #expect(loading.map(\.id) == [root.id])
     }

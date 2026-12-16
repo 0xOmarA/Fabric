@@ -19,7 +19,6 @@ struct DisableBackupResumeTests {
     /// The restarted runtime fetches the flag again, finds it set and ends the operation: the flag is put exactly once,
     /// the operation succeeds, the local preference is disabled, and no backup version is created, changed or deleted.
     @Test func disableBackupKilledAfterItsWriteResumesWithoutWritingAgain() async throws {
-        // Arrange
         let account = try await BackupLaunch.signedIn()
         let flag = RequestPattern(.get, account.accountDataPath("m.key_backup"))
         let put = RequestPattern(.put, account.accountDataPath("m.key_backup"))
@@ -29,7 +28,6 @@ struct DisableBackupResumeTests {
         let kill = CrashScopeRule(name: "e2ee.afterIdentityStep", match: .index(1), action: .halt)
         let (deaths, death) = AsyncStream.makeStream(of: CrashBoundary.self)
 
-        // Act
         let killed = try await CrashPoints.withRules([kill], world: account.root, onHalt: { Self.record($0, in: death) }) { _ in
             try await Self.startDisabling(account, untilKilled: deaths) { _ in }
         }
@@ -40,7 +38,6 @@ struct DisableBackupResumeTests {
         let versionWrites = restarted.versionWriteCount()
         await restarted.quit()
 
-        // Assert
         #expect(killed.boundary?.point.text == "e2ee.afterIdentityStep(1)")
         #expect(puts == 1)
         #expect(status == .ended(.succeeded))
@@ -52,14 +49,12 @@ struct DisableBackupResumeTests {
     /// kills the runtime. The restarted runtime fetches the flag again, puts `{"enabled": false}` once and reads it back:
     /// the flag is put exactly once over both runs, the operation succeeds and the local preference is disabled.
     @Test func disableBackupKilledBeforeItsWritePutsTheFlagOnceAfterTheRestart() async throws {
-        // Arrange
         let account = try await BackupLaunch.signedIn()
         let flag = RequestPattern(.get, account.accountDataPath("m.key_backup"))
         let put = RequestPattern(.put, account.accountDataPath("m.key_backup"))
         account.server.answerAlways(put, with: .response(.ok([:])))
         let (deaths, death) = AsyncStream.makeStream(of: CrashBoundary.self)
 
-        // Act
         let killed = try await CrashPoints.withRules([], world: account.root, onHalt: { Self.record($0, in: death) }) { scope in
             try await Self.startDisabling(account, untilKilled: deaths) { server in
                 _ = await server.awaitRequest(flag)
@@ -76,7 +71,6 @@ struct DisableBackupResumeTests {
         let puts = account.server.count(matching: put)
         await restarted.quit()
 
-        // Assert
         #expect(killed.boundary?.point.name == "store.beforeCommit")
         #expect(putsBeforeRestart == 0)
         #expect(puts == 1)

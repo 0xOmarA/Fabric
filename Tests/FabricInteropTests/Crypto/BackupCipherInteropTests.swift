@@ -13,7 +13,6 @@ import Testing
     /// in each way PKCS#7 can be, ciphertexts of the wrong length, low-order and short ephemeral keys,
     /// padded and URL-safe Base64) Fabric accepts exactly what vodozemac accepts, with the same plaintext.
     @Test func backupCipherBothDirectionsWithVodozemacPk() async throws {
-        // Arrange
         var generator = SplitMix64(seed: 0xBAC_0001)
         let fabricKey = try BackupPrivateKey.generate(using: &generator)
         let sharedKey = try BackupPrivateKey.generate(using: &generator)
@@ -23,7 +22,6 @@ import Testing
         let ephemeral = try Curve25519PrivateKey.generate(using: &generator)
         let crafted = try Self.craftedCases(recipient: sharedKey.publicKey, ephemeral: ephemeral, generator: &generator)
 
-        // Act
         let observed = try await EIPeer.with(.vodozemac) { oracle in
             try await Self.observe(oracle, fabricKey: fabricKey, sharedKey: sharedKey, plaintexts: plaintexts, crafted: crafted)
         }
@@ -36,7 +34,6 @@ import Testing
             }
         }
 
-        // Assert
         #expect(observed.fabricDecrypted == plaintexts.map { Decision.accepted($0) })
         #expect(observed.vodozemacDecrypted == plaintexts.map { Decision.accepted($0) })
         #expect(observed.derivedPublicKeyMatches)

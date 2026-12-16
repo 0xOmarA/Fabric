@@ -31,7 +31,6 @@ struct FillHistoryRuntimeTests {
     /// event is placed, the gap closes at the room's start and the intent is gone.
     @Test(arguments: [RuntimeRole.app, .agent])
     func fillHistoryRunsInWhicheverProcessOwns(role: RuntimeRole) async throws {
-        // Arrange
         let time = ManualTimeSource()
         let history = try PagedHistory(room: try RoomId("!history:fabric.test"), owner: try UserId("@alice:fabric.test"))
         let server = PagedHistoryServer(page: history.page, answeredLimit: 200)
@@ -49,7 +48,6 @@ struct FillHistoryRuntimeTests {
         let command = try Command(FillHistoryCommand(room: history.room, before: gap, limit: try HistoryFillLimit(30)), lane: .independent, origin: Self.origin)
         let registered = try await owner.composesHistoryFills()
 
-        // Act
         if registered {
             _ = try await owner.submitter.submit(command)
             _ = await CommitWait.until(feed: owner.feed) { await Self.settled(IntentID(command.id), placing: history.paged, in: owner) }
@@ -59,7 +57,6 @@ struct FillHistoryRuntimeTests {
         await runtime.quit(.terminating)
         await running.value
 
-        // Assert
         #expect(registered)
         #expect(server.pages == 1)
         #expect(placed == .filled)

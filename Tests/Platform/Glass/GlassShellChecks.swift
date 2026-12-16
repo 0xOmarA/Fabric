@@ -40,40 +40,31 @@ extension PlatformChecks {
         /// The nine items' light half at the Mac's current glass setting: items 1, 2, 3, 4, 5, 8 and 9; with the window
         /// inactive item 7.
         @Test(.takesFocus) func glassItemsInLightAtTheCurrentGlass() async throws {
-            // Arrange
             var run = try await GlassRun.open("light")
 
-            // Act
             let failure = await run.attempt { run throws(PlatformCheckError) in try await run.measureAppearance(dark: false) }
             try await run.finish()
 
-            // Assert
             run.expect(failure: failure, items: [1, 2, 3, 4, 5, 7, 8, 9], probes: [])
         }
 
         /// The nine items' dark half, as `glassItemsInLightAtTheCurrentGlass` measures them in light.
         @Test(.takesFocus) func glassItemsInDarkAtTheCurrentGlass() async throws {
-            // Arrange
             var run = try await GlassRun.open("dark")
 
-            // Act
             let failure = await run.attempt { run throws(PlatformCheckError) in try await run.measureAppearance(dark: true) }
             try await run.finish()
 
-            // Assert
             run.expect(failure: failure, items: [1, 2, 3, 4, 5, 7, 8, 9], probes: [])
         }
 
         /// Items 2 and 8 with the sidebar toggled, and items 2, 3 and 8 in full screen, in dark (R1, R3, R5, R6).
         @Test(.takesFocus) func glassLayoutItemsWithTheSidebarToggledAndInFullScreen() async throws {
-            // Arrange
             var run = try await GlassRun.open("layout")
 
-            // Act
             let failure = await run.attempt { run throws(PlatformCheckError) in try await run.measureLayoutStates() }
             try await run.finish()
 
-            // Assert
             run.expect(failure: failure, items: [2, 3, 8], probes: [])
         }
 
@@ -81,28 +72,22 @@ extension PlatformChecks {
         /// they are on now, and the shell's own overrides: Fabric's opaque drawing under Reduce Transparency against the
         /// capture at the current settings, and the bordered glass of the high-contrast appearance.
         @Test(.takesFocus) func glassFormsAtTheCurrentSettingsAndUnderTheShellsOverrides() async throws {
-            // Arrange
             var run = try await GlassRun.open("accessibility")
 
-            // Act
             let failure = await run.attempt { run throws(PlatformCheckError) in try await run.measureAccessibilityForms() }
             try await run.finish()
 
-            // Assert
             run.expect(failure: failure, items: [6], probes: [])
         }
 
         /// R15: the source-list table's effective row size follows the Mac's current sidebar icon size, read and never
         /// changed.
         @Test(.takesFocus) func glassProbeRowSizeFollowsTheSidebarIconSize() async throws {
-            // Arrange
             var run = try await GlassRun.open("r15")
 
-            // Act
             let failure = await run.attempt { run throws(PlatformCheckError) in try await run.measureRowSizes() }
             try await run.finish()
 
-            // Assert
             run.expect(failure: failure, items: [], probes: ["R15"])
         }
 
@@ -113,14 +98,11 @@ extension PlatformChecks {
         /// acts as the title bar's (the person's Double-click a window's title bar setting). The toolbar holds nothing for
         /// a call, as Slack's title bar holds nothing for a huddle.
         @Test(.takesFocus) func toolbarGeometryMatchesSpec() async throws {
-            // Arrange
             var run = try await GlassRun.open("toolbar-band")
 
-            // Act
             let failure = await run.attempt { run throws(PlatformCheckError) in try await run.measureBand(broken: false) }
             try await run.finish()
 
-            // Assert
             run.expect(failure: failure, items: [], probes: ["B1", "B2", "B3", "B4"])
             let failing = run.answers.filter { !$0.passes }
             #expect(failing.isEmpty, "\(failing.map { "\($0.probe) \($0.detail)" })")
@@ -128,14 +110,11 @@ extension PlatformChecks {
 
         /// R2 and R17 on the dark card: the corner probe's radii and the platters' edges against the emulation's frames.
         @Test(.takesFocus) func glassProbesCornersAndPlatters() async throws {
-            // Arrange
             var run = try await GlassRun.open("r2-r17")
 
-            // Act
             let failure = await run.attempt { run throws(PlatformCheckError) in try await run.measureToolbarCornersAndPlatters() }
             try await run.finish()
 
-            // Assert
             run.expect(failure: failure, items: [], probes: ["R2", "R17"])
         }
 
@@ -144,42 +123,33 @@ extension PlatformChecks {
         /// the traffic lights item 8, with the header's capsules merged item 5, with the placeholder in the band's
         /// colour item 1, and with Send's glyph taken away item 9.
         @Test(.takesFocus) func glassItemsFailOnABrokenShell() async throws {
-            // Arrange
             var run = try await GlassRun.open("broken-items")
 
-            // Act
             let failure = await run.attempt { run throws(PlatformCheckError) in try await run.measureBrokenItems() }
             try await run.finish()
 
-            // Assert
             run.expectBroken(failure: failure, items: [1, 2, 3, 5, 8, 9], probes: [])
         }
 
         /// The broken runs of R2, R15 and R17: corners configured otherwise than reported, a table that pins its row size
         /// and platter frames moved 6 pt; each answer fails.
         @Test(.takesFocus) func glassProbesFailOnABrokenShell() async throws {
-            // Arrange
             var run = try await GlassRun.open("broken-probes")
 
-            // Act
             let failure = await run.attempt { run throws(PlatformCheckError) in try await run.measureBrokenProbes() }
             try await run.finish()
 
-            // Assert
             run.expectBroken(failure: failure, items: [], probes: ["R2", "R15", "R17"])
         }
 
         /// The broken run of B1 to B4: with the band item held to 500 pt B1 fails, with a fill behind the band (a
         /// platter's stand-in) B2, and with a view over the band's empty part that keeps the mouse to itself B3 and B4.
         @Test(.takesFocus) func toolbarBandChecksFailOnABrokenShell() async throws {
-            // Arrange
             var run = try await GlassRun.open("broken-toolbar-band")
 
-            // Act
             let failure = await run.attempt { run throws(PlatformCheckError) in try await run.measureBand(broken: true) }
             try await run.finish()
 
-            // Assert
             run.expectBroken(failure: failure, items: [], probes: ["B1", "B2", "B3", "B4"])
         }
     }

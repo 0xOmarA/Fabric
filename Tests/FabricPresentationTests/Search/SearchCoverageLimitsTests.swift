@@ -11,7 +11,6 @@ struct SearchCoverageLimitsTests {
     /// Mistake: the list cut to a sample (it held the first twenty), so an account of hundreds of conversations lists
     /// only some of those whose messages were not searched.
     @Test func everyIncompleteConversationIsListedWithItsLimit() throws {
-        // Arrange
         let rooms = try (0..<45).map { try RoomId("!short\($0):example.org") }
         let report = SearchCoverageReport(
             searched: 300,
@@ -21,10 +20,8 @@ struct SearchCoverageLimitsTests {
                     unreadable: 0, cut: 0)
             }, preparing: nil)
 
-        // Act
         let limits = SeamResultsSource.limits(of: report)
 
-        // Assert
         #expect(limits.map(\.room) == rooms)
         #expect(limits[0].limit == .waitingForKeys(messages: 1), "waiting wins over history not downloaded (lead, 2026-11-27)")
         #expect(limits[1].limit == .waitingForKeys(messages: 2))

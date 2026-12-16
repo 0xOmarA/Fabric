@@ -22,18 +22,15 @@ struct GetMessageCompositionTests {
     /// request in either), whether a message exists where it may not read. The breach this guards: a link resolved by
     /// fetching first would answer a hidden conversation's message differently, or only after a request.
     @Test func forbiddenAndUnknownConversationsAnswerAlikeWithNoRequest() async throws {
-        // Arrange
         let world = try await Self.world(named: "get-message-forbidden")
         let before = world.world.host.server.exchanges.count
 
-        // Act
         let hidden = await world.connection.call(10, "get_message", Self.arguments(Self.link(Self.secret, "$hidden")))[member: "result"]
         let afterHidden = world.world.host.server.exchanges.count
         let nowhere = await world.connection.call(11, "get_message", Self.arguments(Self.link("!nowhere:example.org", "$hidden")))[member: "result"]
         let afterNowhere = world.world.host.server.exchanges.count
         await world.world.stop(world.serving)
 
-        // Assert
         #expect(hidden[member: "isError"] == true)
         #expect(hidden[member: "content"] == nowhere[member: "content"], "\(hidden) against \(nowhere)")
         #expect(Self.code(hidden) == "conversation_not_found")
@@ -45,7 +42,6 @@ struct GetMessageCompositionTests {
     /// does not hold, in the plain room, is asked of the user's own server once and comes back `held: false`; one the
     /// server does not have is `event_not_found`; a word and a room link are `not_a_message_link`.
     @Test func heldFetchedMissingAndNonLinks() async throws {
-        // Arrange
         let world = try await Self.world(named: "get-message-read")
         let server = world.world.host.server
         server.answerAlways(
@@ -57,7 +53,6 @@ struct GetMessageCompositionTests {
         let page = await world.connection.call(9, "read_messages", ##"{"conversation":"!plain:fabric.test","limit":1}"##)[member: "result"]
         let before = server.exchanges.count
 
-        // Act
         let held = await world.connection.call(10, "get_message", Self.arguments(Self.link(Self.plain, "$held")))[member: "result"]
         let afterHeld = server.exchanges.count
         let fetched = await world.connection.call(11, "get_message", Self.arguments(Self.link(Self.plain, "$later")))[member: "result"]
@@ -67,7 +62,6 @@ struct GetMessageCompositionTests {
         let fetches = server.exchanges.dropFirst(before).map(\.request.path).filter { $0.contains("/event/") }
         await world.world.stop(world.serving)
 
-        // Assert
         let shown = held[member: "structuredContent"]
         #expect(shown[member: "message"][member: "id"] == "$held")
         #expect(shown[member: "message"][member: "text"] == "held words")
@@ -90,17 +84,14 @@ struct GetMessageCompositionTests {
     /// Review finding 1: in an encrypted conversation the grant shows, a clear message this Mac does not hold is fetched
     /// and says `not_encrypted`, as `read_messages` says it of a held one.
     @Test func fetchedClearMessageInAnEncryptedConversationIsMarked() async throws {
-        // Arrange
         let world = try await Self.world(named: "get-message-clear", encrypted: "included")
         world.world.host.server.answerAlways(
             RequestPattern(.get, "/_matrix/client/v3/rooms/%21secret%3Afabric.test/event/%24clear"),
             with: .response(.ok(Self.message("$clear", body: "clear words", room: Self.secret))))
 
-        // Act
         let fetched = await world.connection.call(10, "get_message", Self.arguments(Self.link(Self.secret, "$clear")))[member: "result"]
         await world.world.stop(world.serving)
 
-        // Assert
         #expect(fetched[member: "structuredContent"][member: "held"] == false, "\(fetched)")
         #expect(fetched[member: "structuredContent"][member: "message"][member: "not_encrypted"] == true)
     }
@@ -111,14 +102,12 @@ struct GetMessageCompositionTests {
     /// breach: an unknown address on Alice's own server looked up in her server's directory, so a program's link made
     /// the server hear of it.
     @Test func addressLinksResolveOnlyFromTheStore() async throws {
-        // Arrange
         let world = try await Self.world(named: "get-message-address")
         world.world.host.server.answerAlways(
             RequestPattern(.get, "/_matrix/client/v3/directory/room/%23unheard%3Afabric.test"),
             with: .response(.matrixError(status: 404, errcode: "M_NOT_FOUND", message: "not found")))
         let before = world.world.host.server.exchanges.count
 
-        // Act
         let known = await world.connection.call(10, "get_message", Self.arguments("https://matrix.to/#/%23plain%3Aelsewhere.test/%24held"))[member: "result"]
         let unknown = await world.connection.call(11, "get_message", Self.arguments("https://matrix.to/#/%23anything%3Aother.example/%24held"))[member: "result"]
         let unknownOwn = await world.connection.call(13, "get_message", Self.arguments("https://matrix.to/#/%23unheard%3Afabric.test/%24held"))[member: "result"]
@@ -126,7 +115,6 @@ struct GetMessageCompositionTests {
         let requests = world.world.host.server.exchanges.dropFirst(before).map(\.request.path)
         await world.world.stop(world.serving)
 
-        // Assert
         #expect(known[member: "structuredContent"][member: "message"][member: "id"] == "$held", "\(known)")
         #expect(unknown[member: "content"] == noRoom[member: "content"], "\(unknown) against \(noRoom)")
         #expect(unknownOwn[member: "content"] == noRoom[member: "content"], "\(unknownOwn) against \(noRoom)")
@@ -137,7 +125,6 @@ struct GetMessageCompositionTests {
     /// Review finding 3: what the conversation hides from Alice the tool hides from the program: a held message of
     /// Eve's, whom she ignores, answers `event_not_found` with no request, and so does one of Eve's the server gives.
     @Test func ignoredSendersMessagesAreNotFoundHeldOrFetched() async throws {
-        // Arrange
         let world = try await Self.world(named: "get-message-ignored")
         let server = world.world.host.server
         server.answerAlways(
@@ -145,13 +132,11 @@ struct GetMessageCompositionTests {
             with: .response(.ok(Self.message("$eve-later", body: "later ignored words", room: Self.plain, from: "@eve:fabric.test"))))
         let before = server.exchanges.count
 
-        // Act
         let held = await world.connection.call(10, "get_message", Self.arguments(Self.link(Self.plain, "$ignored")))[member: "result"]
         let afterHeld = server.exchanges.count
         let fetched = await world.connection.call(11, "get_message", Self.arguments(Self.link(Self.plain, "$eve-later")))[member: "result"]
         await world.world.stop(world.serving)
 
-        // Assert
         #expect(Self.code(held) == "event_not_found", "\(held)")
         #expect(afterHeld == before)
         #expect(Self.code(fetched) == "event_not_found", "\(fetched)")
@@ -162,13 +147,11 @@ struct GetMessageCompositionTests {
     /// answers `rate_limited` with no request, and a held message still reads at once. The breach: the fetch was charged
     /// as a store read only, so a program could ask the server 600 times a minute.
     @Test func fetchesAreChargedAtTheServerReadRate() async throws {
-        // Arrange
         let world = try await Self.world(named: "get-message-rate")
         let server = world.world.host.server
         let fetch = RequestPattern(.get, "/_matrix/client/v3/rooms/%21plain%3Afabric.test/event/%24later")
         server.answerAlways(fetch, with: .response(.ok(Self.message("$later", body: "fetched words", room: Self.plain))))
 
-        // Act
         var fetched: [JSONValue] = []
         for id in 0..<11 {
             fetched.append(await world.connection.call(10 + id, "get_message", Self.arguments(Self.link(Self.plain, "$later")))[member: "result"])
@@ -177,7 +160,6 @@ struct GetMessageCompositionTests {
         let asked = server.exchanges(matching: fetch).count
         await world.world.stop(world.serving)
 
-        // Assert
         #expect(fetched.prefix(10).allSatisfy { $0[member: "structuredContent"][member: "held"] == false }, "\(fetched)")
         #expect(Self.code(fetched[10]) == "rate_limited", "\(fetched[10])")
         #expect(asked == 10)
@@ -190,19 +172,16 @@ struct GetMessageCompositionTests {
     /// held, so no link is made from them either; `$held` keeps its link. The breach: the event ID with a newline became
     /// a link in every program's result, server-chosen bytes in a field a program follows.
     @Test func malformedEventIDsGiveNoLink() async throws {
-        // Arrange
         let world = try await Self.world(named: "get-message-malformed")
         let ids = ["$line\nbreak", "$nul\u{0}byte", "$" + String(repeating: "a", count: 300)]
         let timeline: [JSONValue] = ids.enumerated().map { Self.message($0.element, body: "malformed \($0.offset)", room: nil) }
         try await world.world.syncs.answerNext(with: ["next_batch": "s3", "rooms": ["join": [JSONKey(Self.plain): ["timeline": ["events": .array(timeline), "limited": false]]]]])
         try await world.world.settle()
 
-        // Act
         let page = await world.connection.call(10, "read_messages", ##"{"conversation":"!plain:fabric.test","limit":10}"##)[member: "result"][member: "structuredContent"]
         let fetched = await world.connection.call(11, "get_message", Self.arguments("https://matrix.to/#/%21plain%3Afabric.test/%24line%0Abreak"))[member: "result"]
         await world.world.stop(world.serving)
 
-        // Assert
         guard case .array(let messages) = page[member: "messages"] else {
             Issue.record("no messages: \(page)")
             return

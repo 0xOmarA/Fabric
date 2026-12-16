@@ -19,7 +19,6 @@ struct ThreadsTabEmptyCompositionTests {
     static let threadsPath = "/_matrix/client/v1/rooms/!room0:fabric.test/threads"
 
     @Test func aConversationWithoutThreadsSaysSoOnlyOnceItKnows() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.transport.answer(.get, Self.threadsPath, status: 200, body: #"{"chunk":[]}"#)
         }
@@ -27,7 +26,6 @@ struct ThreadsTabEmptyCompositionTests {
         open.session.open(open.rooms[0], origin: .keyboard)
         await open.scene.settle { open.window.shownFacts?.room == open.rooms[0] }
 
-        // Act
         open.window.perform(.threads)
         let beforeRead = open.window.threadsTab?.emptyState
         await open.scene.settle { open.window.threadsTab?.emptyState != nil }
@@ -42,7 +40,6 @@ struct ThreadsTabEmptyCompositionTests {
         let bounds = state.bounds
         await open.close()
 
-        // Assert
         #expect(beforeRead == nil)
         #expect(emoji == L10n.threadsTabEmptyEmoji())
         #expect(line == L10n.threadsTabEmptyLine())
@@ -57,12 +54,10 @@ struct ThreadsTabEmptyCompositionTests {
     /// A conversation with a thread never shows the empty words on its way to its card: at every frame from opening the
     /// tab until the card's rows show, there is no empty state.
     @Test func aConversationWithAThreadNeverSaysItHasNone() async throws {
-        // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: 1)
         try await open.showRoomWithRows(open.rooms[0])
         var saidNone = 0
 
-        // Act
         open.window.perform(.threads)
         await open.scene.settle {
             if open.window.threadsTab?.emptyState != nil {
@@ -73,7 +68,6 @@ struct ThreadsTabEmptyCompositionTests {
         let shown = open.window.threadsTab?.rows.isEmpty == false
         await open.close()
 
-        // Assert
         #expect(shown)
         #expect(saidNone == 0)
     }

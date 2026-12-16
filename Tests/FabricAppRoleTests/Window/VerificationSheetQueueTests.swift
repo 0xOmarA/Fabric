@@ -20,18 +20,15 @@ struct VerificationSheetQueueTests {
     /// room, both ending the flow `cancelled(by: .peer, code: .accepted)`) closes its untouched sheet: the window is told
     /// to take it away, nothing is shown, and a later read does not bring it back.
     @Test func requestAnsweredOnAnotherDeviceClosesTheSheet() throws {
-        // Arrange
         let transports: [FlowTransport] = [.toDevice, .inRoom(try RoomId("!dm:example.org"))]
         let rigs = try transports.map { try QueueRig(request: Self.request("flow-\($0 == .toDevice ? "td" : "room")", transport: $0, startedAt: 1_000)) }
 
-        // Act
         for rig in rigs {
             rig.verifications.take([rig.request])
             rig.verifications.take([try rig.request.ended(.cancelled(by: .peer, code: .accepted))])
             rig.verifications.take([try rig.request.ended(.cancelled(by: .peer, code: .accepted))])
         }
 
-        // Assert
         for rig in rigs {
             #expect(rig.presented.count == 1)
             #expect(rig.dismissed.count == 1)
@@ -43,17 +40,14 @@ struct VerificationSheetQueueTests {
     /// The requester cancels before the user touched the sheet, or the prompt deadline passes: the sheet closes
     /// quietly.
     @Test func requesterCancelBeforeInteractionClosesTheSheet() throws {
-        // Arrange
         let cancelled = try QueueRig(request: Self.request("cancelled", transport: .toDevice, startedAt: 1_000))
         let expired = try QueueRig(request: Self.request("expired", transport: .toDevice, startedAt: 1_000))
         cancelled.verifications.take([cancelled.request])
         expired.verifications.take([expired.request])
 
-        // Act
         cancelled.verifications.take([try cancelled.request.ended(.cancelled(by: .peer, code: .user))])
         expired.verifications.take([try expired.request.ended(.timedOut)])
 
-        // Assert
         #expect(cancelled.dismissed.count == 1)
         #expect(cancelled.verifications.shown == nil)
         #expect(expired.dismissed.count == 1)
@@ -62,16 +56,13 @@ struct VerificationSheetQueueTests {
 
     /// The user accepted, then the other side cancelled: the sheet stays and shows the result.
     @Test func interactedFlowCancelledByPeerKeepsItsResult() throws {
-        // Arrange
         let rig = try QueueRig(request: Self.request("touched", transport: .toDevice, startedAt: 1_000))
         rig.verifications.take([rig.request])
         let sheet = try #require(rig.verifications.shown)
         sheet.perform(.accept)
 
-        // Act
         rig.verifications.take([try rig.request.ended(.cancelled(by: .peer, code: .user))])
 
-        // Assert
         #expect(rig.dismissed.isEmpty)
         #expect(rig.verifications.shown === sheet)
         #expect(sheet.state.step == .finished(.cancelled(by: .peer, code: .user)))
@@ -79,15 +70,12 @@ struct VerificationSheetQueueTests {
 
     /// Of two open requests the one received last is offered, even when the older one's prompt deadline is later.
     @Test func newestOfTwoOpenRequestsIsOffered() throws {
-        // Arrange
         let older = try Self.request("older", transport: .toDevice, startedAt: 1_000, expiresAt: 120_000)
         let newer = try Self.request("newer", transport: .toDevice, startedAt: 60_000, expiresAt: 100_000)
         let rig = try QueueRig(request: older)
 
-        // Act
         rig.verifications.take([older, newer])
 
-        // Assert
         #expect(rig.presented.map(\.flowID) == [newer.id])
     }
 

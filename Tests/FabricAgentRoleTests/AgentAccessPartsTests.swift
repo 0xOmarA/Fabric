@@ -21,19 +21,16 @@ struct AgentAccessPartsTests {
     /// A demand published through `LifecycleDemandSink` arrives in the lifecycle's feed as `demandChanged` with the set,
     /// and the lifecycle serving on demand applies it: the runtime owns exactly the demanded account, silently.
     @Test func demandPublishedThroughTheSinkReachesTheServingStanding() async throws {
-        // Arrange
         let alice = try AccountKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
         let rig = LifecycleRig([.read(.serving(.onDemand))])
         let feed = AgentEventFeed()
         let sink = LifecycleDemandSink(events: feed)
         let lifecycle = AgentLifecycle(parts: rig.parts)
 
-        // Act
         await sink.publish([alice])
         feed.send(.terminate)
         let exit = await lifecycle.run(feed.events)
 
-        // Assert
         #expect(exit == .terminated)
         #expect(rig.runtimes.appliedPlans == [OwnershipPlan(scope: .only([alice]), posting: .silent)])
     }
@@ -42,7 +39,6 @@ struct AgentAccessPartsTests {
     /// launch namespace's anchor item in the given Keychain, the demand going to the given lifecycle feed and the
     /// running build the catalog summary names.
     @Test func agentChoosesProductionPartsForItsRole() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let episode = try await AgentEpisodeFixture.parts(named: "access-parts", time: time.timeSource)
         let preferences = try await DevicePreferences.open(episode.paths, profile: .agent, signals: episode.signals)
@@ -51,7 +47,6 @@ struct AgentAccessPartsTests {
         let keychain = OneItemKeychain()
         let alice = try AccountKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 
-        // Act
         let parts = try await AgentAccessComposition.parts(
             of: episode, preferences: preferences, accounts: runtimes.accounts, events: feed, listener: SilentListener(), keychain: keychain,
             presenter: FixedPermissionPresenter(.alertsOff))
@@ -63,7 +58,6 @@ struct AgentAccessPartsTests {
         var events = feed.events.makeAsyncIterator()
         let firstEvent = await events.next()
 
-        // Assert
         let chosen = try AccessCatalog(entries: parts.catalog)
         let production = try AccessCatalog(entries: AccessCatalog.productionEntries)
         #expect(chosen.tools.map(\.descriptor.name) == production.tools.map(\.descriptor.name))

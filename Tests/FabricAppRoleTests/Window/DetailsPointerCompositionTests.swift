@@ -22,7 +22,6 @@ import Testing
 struct DetailsPointerCompositionTests {
     /// The sheet's About rows and the panel's buttons light where the pointer is, in the real windows.
     @Test func detailsControlsLightUnderThePointerInTheRealWindows() async throws {
-        // Arrange
         let carol = try UserId("@carol:fabric.test")
         let direct = try RoomId("!carol-direct:fabric.test")
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
@@ -40,7 +39,6 @@ struct DetailsPointerCompositionTests {
         let cards = TestViews.descendants(of: try #require(sheetWindow.contentView)).compactMap { $0 as? DetailsCardView }.filter { !$0.isHiddenOrHasHiddenAncestor }
         let pressable = cards.flatMap { card in card.rowViews.filter { $0.rowCommand != nil }.map { (card, $0) } }
 
-        // Act
         var sheetResults: [(row: String, lit: [String])] = []
         for (card, row) in pressable {
             let point = row.convert(CGPoint(x: row.bounds.midX, y: row.bounds.midY), to: nil)
@@ -81,7 +79,6 @@ struct DetailsPointerCompositionTests {
         let flipped = content.isFlipped
         await open.close()
 
-        // Assert
         #expect(!pressable.isEmpty, "the sheet's About tab has pressable rows")
         for result in sheetResults {
             #expect(result.lit == [result.row], "pointer over \(result.row) lit \(result.lit)")

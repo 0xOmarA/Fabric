@@ -29,7 +29,6 @@ struct EmoteEditCompositionTests {
     /// homeserver served; the media repository's fetch waits on the scene's clock, whose deadlines are passed in order
     /// until the picture arrives.
     @Test func editInPlaceDrawsTheMessagesCustomEmoji() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let own = SceneMessage(room: room, id: "$own:fabric.test", type: "m.room.message", content: Self.content, timestamp: 1_700_000_100_000, sender: AppScene.me)
         let open = try await OpenWindow.launch(rooms: 1, extra: [own])
@@ -40,7 +39,6 @@ struct EmoteEditCompositionTests {
         let index = try #require(window.timeline.displayed.firstIndex { TimelineActionsTests.isOwnMessage($0) })
         let source = try MxcUri(Self.source)
 
-        // Act
         window.pane.perform(.edit, on: window.timeline.displayed[index], in: open.timelineKey)
         let editor = try #require(window.pane.inlineEditor)
         await open.scene.run(until: { EmoteImageCache.shared.image(for: source) != nil }, passingAtMost: 10)
@@ -49,7 +47,6 @@ struct EmoteEditCompositionTests {
         let drawn = EmoteImageCache.shared.image(for: source)
         await open.close()
 
-        // Assert
         #expect(loaded == RichDocument(blocks: [.paragraph([.text("hi "), .inlineImage(source, alt: UserText("a cat"), kind: .customEmote(title: UserText("cat_wave")))])]))
         #expect(drawn?.width == 1, "the picture's requests: \(asked)")
     }

@@ -8,15 +8,12 @@ struct ListDiffTests {
     /// A list where one item left, one arrived, one moved from the end to the front and one changed content: the diff
     /// names exactly those, and replaying it on the old list gives the new list.
     @Test func diffNamesRemovalsInsertionsTheFewestMovesAndUpdates() {
-        // Arrange
         let old = [Row(id: "a", text: "1"), Row(id: "b", text: "1"), Row(id: "c", text: "1"), Row(id: "d", text: "1"), Row(id: "e", text: "1")]
         let new = [Row(id: "e", text: "1"), Row(id: "a", text: "1"), Row(id: "c", text: "2"), Row(id: "d", text: "1"), Row(id: "f", text: "1")]
 
-        // Act
         let diff = ListDiffer.diff(from: old, to: new)
         let replayed = Self.replay(diff, old: old, new: new)
 
-        // Assert
         #expect(diff.removals == [1])
         #expect(diff.insertions == [4])
         #expect(diff.moves == [ListMove(from: 4, to: 0)])
@@ -26,14 +23,11 @@ struct ListDiffTests {
 
     /// Equal lists give an empty diff; a first list inserts everything.
     @Test func equalListsGiveNoChangesAndAFirstListInsertsEverything() {
-        // Arrange
         let rows = (0..<50).map { Row(id: "r\($0)", text: "\($0)") }
 
-        // Act
         let same = ListDiffer.diff(from: rows, to: rows)
         let first = ListDiff.inserting(count: rows.count)
 
-        // Assert
         #expect(same.isEmpty)
         #expect(first.insertions == Array(0..<50))
         #expect(first.removals.isEmpty)

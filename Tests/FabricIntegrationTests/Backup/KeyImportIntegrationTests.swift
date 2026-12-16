@@ -41,16 +41,13 @@ struct KeyImportIntegrationTests {
     /// peak at the same values for both, at most one piece and one filler of text and two transactions' elements, and
     /// both meters end at zero.
     @Test func keyImportHoldsTheSamePeakBytesForAFileEightTimesLarger() async throws {
-        // Arrange
         let fillers = [81, 81 + 34 * Self.perPiece]
 
-        // Act
         var runs: [ImportRun] = []
         for count in fillers {
             runs.append(try await Self.importExport(fillers: count))
         }
 
-        // Assert
         #expect(runs[1].bytes - runs[0].bytes == 34 * Self.limits.pieceBytes)
         #expect(runs.map(\.result) == fillers.map { ImportResult.imported(sessions: Self.realSessions, refused: $0) })
         #expect(runs.map(\.held) == [Int64(Self.realSessions), Int64(Self.realSessions)])

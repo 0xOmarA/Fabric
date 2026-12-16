@@ -15,15 +15,12 @@ import Testing
 struct SyncPresenceTests {
     /// A store whose user never chose a presence syncs as `online`.
     @Test func appSyncWithoutAChoiceSetsOnline() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1")))
         let server = local.server
 
-        // Act
         try await local.apply(through: "s1")
 
-        // Assert
         #expect(server.requests.map(\.presence) == [.online, .online])
     }
 
@@ -31,7 +28,6 @@ struct SyncPresenceTests {
     /// after it, sends that choice instead of `online`.
     @Test(arguments: [(OwnPresence.offline, SyncSetPresence.offline), (.unavailable, .unavailable)])
     func appSyncSendsTheChosenPresence(_ chosen: OwnPresence, _ expected: SyncSetPresence) async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         try await SchemaFixture.write(local.writer) { txn throws(StoreFailure) in
             try txn.execute(PresenceChoiceWrite.insert, Parameters(chosen), effect: .bookkeeping)
@@ -39,10 +35,8 @@ struct SyncPresenceTests {
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1")))
         let server = local.server
 
-        // Act
         try await local.apply(through: "s1")
 
-        // Assert
         #expect(server.requests.map(\.presence) == [expected, expected])
     }
 
@@ -51,7 +45,6 @@ struct SyncPresenceTests {
     /// `offline` turned a user who chose `online` or `unavailable` offline until the next poll.
     @Test(arguments: [(OwnPresence?.none, SyncSetPresence.online), (.online, .online), (.unavailable, .unavailable), (.offline, .offline)])
     func bootstrapChunkSendsThePresenceOfTheAppStream(_ chosen: OwnPresence?, _ expected: SyncSetPresence) async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [Self.skeletonRoom()])))
         try await local.apply(through: "s1")
@@ -62,10 +55,8 @@ struct SyncPresenceTests {
         }
         local.server.answerOtherChunks { room in SyntheticSync.room(room, state: Self.state(of: room), timeline: []) }
 
-        // Act
         let report = try await BootstrapJob(parts: local.parts(), stop: SyncStopSwitch()).drain()
 
-        // Assert
         #expect(report.rooms == 1)
         #expect(local.server.chunkPresences == [expected])
     }
@@ -76,7 +67,6 @@ struct SyncPresenceTests {
         (OwnPresence?.none, SyncSetPresence.unavailable), (.online, .unavailable), (.unavailable, .unavailable), (.offline, .offline),
     ])
     func agentSyncSaysAwayNeverOnline(_ chosen: OwnPresence?, _ expected: SyncSetPresence) async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         if let chosen {
             try await SchemaFixture.write(local.writer) { txn throws(StoreFailure) in
@@ -86,10 +76,8 @@ struct SyncPresenceTests {
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1")))
         let server = local.server
 
-        // Act
         try await local.apply(through: "s1", role: .agent)
 
-        // Assert
         #expect(server.requests.map(\.presence) == [expected, expected])
     }
 
@@ -100,7 +88,6 @@ struct SyncPresenceTests {
         (OwnPresence?.none, SyncSetPresence.unavailable), (.online, .unavailable), (.unavailable, .unavailable), (.offline, .offline),
     ])
     func agentBootstrapChunkSaysAwayNeverOnline(_ chosen: OwnPresence?, _ expected: SyncSetPresence) async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [Self.skeletonRoom()])))
         try await local.apply(through: "s1")
@@ -111,10 +98,8 @@ struct SyncPresenceTests {
         }
         local.server.answerOtherChunks { room in SyntheticSync.room(room, state: Self.state(of: room), timeline: []) }
 
-        // Act
         let report = try await BootstrapJob(parts: local.parts(role: .agent), stop: SyncStopSwitch()).drain()
 
-        // Assert
         #expect(report.rooms == 1)
         #expect(local.server.chunkPresences == [expected])
     }
@@ -128,7 +113,6 @@ struct SyncPresenceTests {
         (.agent, .none, .zero, .unavailable), (.agent, .offline, .zero, .offline),
     ])
     func appSyncSaysUnavailableOnceThePersonIsIdle(_ role: SyncRole, _ chosen: OwnPresence?, _ idle: Duration, _ expected: SyncSetPresence) async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         if let chosen {
             try await SchemaFixture.write(local.writer) { txn throws(StoreFailure) in
@@ -139,26 +123,21 @@ struct SyncPresenceTests {
         let server = local.server
         let parts = local.parts(role: role, attendance: PresenceAttendance(input: FixedIdle(idle: idle)))
 
-        // Act
         _ = try await local.start(parts).stop(whenParkedFrom: "s1", sleeps: .fail)
 
-        // Assert
         #expect(server.requests.map(\.presence) == [expected, expected])
     }
 
     /// A bootstrap chunk of an idle person's app says `unavailable`, as the stream it runs beside.
     @Test func bootstrapChunkOfAnIdlePersonSaysUnavailable() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [Self.skeletonRoom()])))
         try await local.apply(through: "s1")
         local.server.answerOtherChunks { room in SyntheticSync.room(room, state: Self.state(of: room), timeline: []) }
         let parts = local.parts(attendance: PresenceAttendance(input: FixedIdle(idle: .seconds(600))))
 
-        // Act
         let report = try await BootstrapJob(parts: parts, stop: SyncStopSwitch()).drain()
 
-        // Assert
         #expect(report.rooms == 1)
         #expect(local.server.chunkPresences == [.unavailable])
     }

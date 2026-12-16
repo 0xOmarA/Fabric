@@ -38,7 +38,6 @@ struct InlineNoticeGalleryTests {
     /// The triangle finishes on the sentence baseline and native actions stay in the expected row.
     @Test(arguments: Sample.allCases, ComponentGalleryAppearance.allCases)
     func nativeNoticesKeepTheMarkAndActionPlacement(_ sample: Sample, _ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let descender: CGFloat = -3
         let sentence = NSTextField(wrappingLabelWithString: sample == .search ? "No matching members." : "Check the server and try again.")
         sentence.font = .systemFont(ofSize: 13)
@@ -60,7 +59,6 @@ struct InlineNoticeGalleryTests {
             actions: actions, showsMarker: sample != .search, retryAction: { retries += 1 })
         let height = notice.height(forWidth: sample.width)
 
-        // Act
         let size = CGSize(width: sample.width, height: height)
         let pixels = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
             DetailsGalleryPictures.card(notice, size: size, appearance: appearance)
@@ -71,7 +69,6 @@ struct InlineNoticeGalleryTests {
         }
         let baseline = sample.isField ? 18 + descender : sentence.frame.minY + sentence.firstBaselineOffsetFromTop
 
-        // Assert
         #expect(pixels.pixelsHigh == Int(height * 2))
         #expect(notice.contentHeight == height)
         #expect(notice.glyph.frame.size == CGSize(width: 12, height: 10))
@@ -99,7 +96,6 @@ struct InlineNoticeGalleryTests {
     /// A Settings field preserves the width of the native sentence plus the 12 pt mark and 6 pt gap.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func settingsFieldUsesTheMeasuredOutlineAndGap(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let sentence = Text("A name is required.").font(.system(size: 13)).fixedSize()
         let plain = NSHostingView(rootView: sentence)
         let field = InlineNoticeField(tint: Color(nsColor: .secondaryLabelColor)) { sentence }.fixedSize()
@@ -116,7 +112,6 @@ struct InlineNoticeGalleryTests {
         wide.appearance = native
         narrow.appearance = native
 
-        // Act
         let size = warning.fittingSize
         let image = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in warning })
         let added = size.width - plain.fittingSize.width
@@ -124,7 +119,6 @@ struct InlineNoticeGalleryTests {
         let narrowHeight = narrow.fittingSize.height
         let wrapped = try #require(ComponentGallery.bitmap(size: narrow.fittingSize, appearance: appearance) { _ in narrow })
 
-        // Assert
         #expect(image.pixelsWide > 0 && image.pixelsHigh > 0)
         #expect(abs(added - 18) <= 0.5)
         #expect(wrapped.pixelsWide == 280)

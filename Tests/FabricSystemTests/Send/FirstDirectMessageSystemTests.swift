@@ -17,13 +17,10 @@ struct FirstDirectMessageSystemTests {
     /// reads the message, decrypted, whether she joins after the send or before it.
     @Test(arguments: CarolJoins.allCases)
     func carolReadsTheFirstMessageWhenTheAccountSharesWithIdentitylessUsers(join: CarolJoins) async throws {
-        // Arrange
         let policy = "crossSignedOrIdentityless"
 
-        // Act
         let delivery = try await FirstDirectMessage.send(join: join, sharingPolicy: policy)
 
-        // Assert
         #expect(delivery.decrypted == [true])
         #expect(delivery.undecryptable == 0)
         #expect(delivery.withheldCodes.isEmpty)
@@ -32,13 +29,10 @@ struct FirstDirectMessageSystemTests {
     /// The default shares the first message with a device whose user has no cross-signing identity.
     @Test(arguments: CarolJoins.allCases)
     func carolsUnsignedDeviceReadsTheFirstMessageUnderTheDefaultPolicy(join: CarolJoins) async throws {
-        // Arrange
         let policy = "default"
 
-        // Act
         let delivery = try await FirstDirectMessage.send(join: join, sharingPolicy: policy)
 
-        // Assert
         #expect(delivery.decrypted == [true])
         #expect(delivery.undecryptable == 0)
         #expect(delivery.withheldCodes.isEmpty)

@@ -23,7 +23,6 @@ struct TranscriptPeopleReadTests {
     /// A sender whose member event carries an `avatar_url` has it on their rows' headers and on the replies bar's
     /// repliers; a sender without one has none.
     @Test func sendersPictureIsReadFromTheirMemberEvent() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(
             Self.room, name: "People", members: [PresentationStore.bob],
@@ -33,13 +32,11 @@ struct TranscriptPeopleReadTests {
             TestMessage("$bob", in: Self.room, from: PresentationStore.bob, body: "hi", at: Self.at + 1_000),
         ])
 
-        // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
         let alice = timeline.content(of: "$alice")?.eventHeader?.senderAvatar
         let bob = timeline.content(of: "$bob")?.eventHeader
         await store.release()
 
-        // Assert
         #expect(alice == (try MxcUri("mxc://example.org/alice")))
         #expect(bob != nil && bob?.senderAvatar == nil)
     }
@@ -48,7 +45,6 @@ struct TranscriptPeopleReadTests {
     /// badge, so it stays in its sender's run as Slack keeps a keyword alert (`messages/025`); a message highlighted with
     /// nothing in its body to mark keeps the badge and starts a run.
     @Test func keywordHighlightMarksTheWordsAndKeepsTheRun() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "People", members: [PresentationStore.alice])
         try await store.syncPushRules(
@@ -58,11 +54,9 @@ struct TranscriptPeopleReadTests {
             TestMessage("$keyword", in: Self.room, from: PresentationStore.alice, body: "the Deploy is done", at: Self.at + 10_000),
         ])
 
-        // Act
         let rows = await TimelineProbe.open(store, room: Self.room).model.rows
         let keyword = rows.first { $0.id == .item(.event(try! EventId("$keyword"))) }
 
-        // Assert
         let mentions = keyword?.content.messageItem?.mentionsOfYou
         #expect(mentions?.highlight == .highlighted)
         #expect(mentions?.keywords == ["Deploy"])
@@ -76,7 +70,6 @@ struct TranscriptPeopleReadTests {
     /// its drawn text has no such word, so it names none and draws the badge, starting a run so its name row holds it; a
     /// reply that says the keyword itself marks it; a captioned picture, whose row draws no caption, draws the badge.
     @Test func keywordOnlyInWhatTheRowDoesNotDrawKeepsTheBadge() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "People", members: [PresentationStore.alice, PresentationStore.bob])
         try await store.syncPushRules(
@@ -88,14 +81,12 @@ struct TranscriptPeopleReadTests {
             TestMessage("$picture", in: Self.room, from: PresentationStore.alice, content: Self.captionedPicture, at: Self.at + 30_000),
         ])
 
-        // Act
         let rows = await TimelineProbe.open(store, room: Self.room).model.rows
         let row = { (id: String) in rows.first { $0.id == .item(.event(try! EventId(id))) } }
         let quoted = row("$fallback")
         let own = row("$own")
         let picture = row("$picture")
 
-        // Assert
         let mentions = quoted?.content.messageItem?.mentionsOfYou
         #expect(mentions?.highlight == .highlighted)
         #expect(mentions?.keywords == [])
@@ -113,7 +104,6 @@ struct TranscriptPeopleReadTests {
     /// a picture with a plain caption does, and run on from the sender's message before it, since a mention no longer
     /// starts a run.
     @Test func captionPillsOfAHighlightedPictureKeepTheBadge() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "People", members: [PresentationStore.alice])
         try await store.syncPushRules(
@@ -124,12 +114,10 @@ struct TranscriptPeopleReadTests {
             TestMessage("$everyone", in: Self.room, from: PresentationStore.alice, content: Self.pictureNamingTheRoom, at: Self.at + 20_000),
         ])
 
-        // Act
         let rows = await TimelineProbe.open(store, room: Self.room).model.rows
         let row = { (id: String) in rows.first { $0.id == .item(.event(try! EventId(id))) } }
         let pictures = [row("$you"), row("$everyone")]
 
-        // Assert
         #expect(pictures[0]?.content.mediaItem?.caption?.mentions.users == [PresentationStore.me])
         #expect(pictures[1]?.content.mediaItem?.caption?.mentions.room == .present)
         #expect(pictures.map { $0?.content.mediaItem?.mentionsOfYou.highlight } == [.highlighted, .highlighted])
@@ -142,7 +130,6 @@ struct TranscriptPeopleReadTests {
     /// person's name, as their rows name them, and carries that name for the line under the title; one with two other
     /// members is a group, with no one person.
     @Test func directIntroIsTitledByItsPersonAndGroupsAreMarked() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Bridged chat", state: [Self.member("@alice:example.org", name: "Alice Bridge", avatar: "mxc://example.org/alice")])
         try await store.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:example.org":["!people:example.org"]}"#)
@@ -153,13 +140,11 @@ struct TranscriptPeopleReadTests {
         let direct = TimelineModel(context: store.timelineContext(frames: frames), room: Self.room, thread: .main)
         let grouped = TimelineModel(context: store.timelineContext(frames: frames), room: group, thread: .main)
 
-        // Act
         direct.rowsShown()
         grouped.rowsShown()
         let one = await TranscriptPlacementTests.known(direct)
         let many = await TranscriptPlacementTests.known(grouped)
 
-        // Assert
         let picture = try MxcUri("mxc://example.org/alice")
         #expect(one?.title == .plain(UserText("Alice Bridge")))
         #expect(one?.person == PresentationStore.alice && one?.personAvatar == picture && one?.isOneToOne == true)

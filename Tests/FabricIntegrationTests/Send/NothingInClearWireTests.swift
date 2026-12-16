@@ -21,7 +21,6 @@ struct NothingInClearWireTests {
     /// The kinds, their files and the removal, against the stored events and media.
     @Test func everyKindIntoAnEncryptedRoomShowsOnlyTheEnvelopeAndTheNamedExceptions() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let bob = try await fixture.mediaPeer("bob")
             let room = try await fixture.sharedRoom(with: bob, encrypted: true)
             let anchor = try await bob.sendText("the anchor", to: room)
@@ -34,7 +33,6 @@ struct NothingInClearWireTests {
             let first = try WireKind.text.command(in: room, target: anchor, own: fixture.alice, staging: owner.staging, scratch: scratch)
             let reason = "spam from the wire test"
 
-            // Act
             let sent = try await owner.running { _ in
                 try await owner.submit(first)
                 let firstEvent = try await owner.sentEvent(first.transaction, "the first text")
@@ -63,7 +61,6 @@ struct NothingInClearWireTests {
             }
             await bob.stop()
 
-            // Assert
             let leaks = stored.flatMap { event in ClearEnvelope.leaks(type: event.type, content: event.content).map { "\(event.id): \($0)" } }
             #expect(leaks.isEmpty, "readable beyond the envelope: \(leaks)")
             #expect(stored.filter { $0.type == "m.room.redaction" }.count == 1)

@@ -34,7 +34,6 @@ struct ActionRateLimitCapabilityTests {
     /// holds one reaction, one edit and one redaction from her.
     @Test func reactionEditAndRedactionWaitAsToldAndGoOnce() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.registerUser(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await scenario.server.createRoom(as: bob, CapabilityRoomSetup(name: "Actions", invite: [alice.userID], members: [alice]))
@@ -54,7 +53,6 @@ struct ActionRateLimitCapabilityTests {
 
             app.prompts.reaction = RecentReactions.list(of: []).first
 
-            // Act
             try await app.perform(.react, on: mine[0])
             try await app.perform(.edit, on: mine[0])
             try await app.settle("the edit field in the message's row") { (try? app.window.pane.inlineEditor) != nil }
@@ -65,7 +63,6 @@ struct ActionRateLimitCapabilityTests {
                 return !done.isEmpty
             })
 
-            // Assert
             let log = try await app.listener.finishedLog(since: mark) { entry in
                 entry.method == "PUT" && ["/send/m.reaction/", "/send/m.room.message/", "/redact/"].contains { entry.path.contains($0) }
             }
@@ -87,7 +84,6 @@ struct ActionRateLimitCapabilityTests {
     /// `AdmissionTests`.)
     @Test func displayNameChangeWaitsAsToldAndGoesOnce() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
@@ -95,7 +91,6 @@ struct ActionRateLimitCapabilityTests {
             try await app.settle("the name field offered") { form.facts.nameEditable }
             _ = try await app.listener.addRule(ProxyMatch(method: .put, path: "^/_matrix/client/v3/profile/[^/]+/displayname$"), Self.limited, times: 1)
 
-            // Act
             await app.perform(.setName("Ada Byron"), on: form)
             var atServer = false
             for _ in 1...15 where !atServer {
@@ -104,7 +99,6 @@ struct ActionRateLimitCapabilityTests {
                 atServer = try await scenario.server.profile(of: alice.userID, as: alice).displayName == "Ada Byron"
             }
 
-            // Assert
             let names = try await app.listener.finishedLog { $0.path.hasSuffix("/displayname") && $0.method == "PUT" }.map(\.status)
             #expect(atServer)
             #expect(names == [429, 200])

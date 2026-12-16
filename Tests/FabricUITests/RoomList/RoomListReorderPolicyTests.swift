@@ -10,7 +10,6 @@ struct RoomListReorderPolicyTests {
     /// The decision for each focus and pointer state: keyboard or accessibility focus freezes, the pointer alone holds
     /// until 2 s after the reorder became pending and then applies, and nothing at all applies at once.
     @Test func decisionFollowsFocusThenPointer() {
-        // Arrange
         let pending = ManualTimeSource().timeSource.continuousNow
         var keyboard = RoomListReorderPolicy()
         keyboard.keyboard = .focused
@@ -21,7 +20,6 @@ struct RoomListReorderPolicyTests {
         pointer.pointer = .inside
         let idle = RoomListReorderPolicy()
 
-        // Act
         let decisions = [
             keyboard.decision(pendingSince: pending, at: pending + .seconds(10)),
             accessibility.decision(pendingSince: pending, at: pending),
@@ -30,7 +28,6 @@ struct RoomListReorderPolicyTests {
             idle.decision(pendingSince: pending, at: pending),
         ]
 
-        // Assert
         #expect(decisions == [.freeze, .freeze, .hold(until: pending + .seconds(2)), .apply, .apply])
     }
 }

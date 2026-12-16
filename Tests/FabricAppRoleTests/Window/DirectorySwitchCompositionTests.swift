@@ -81,7 +81,6 @@ struct DirectorySwitchCompositionTests {
     /// reached by the sheet window's hit test, once the switch is scrolled into view (the card sits below the tab's own
     /// cards), sends `PUT {"visibility":"private"}`, and the switch then shows the server's answer read again (off).
     @Test func directorySwitchSetsVisibility() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [.roomAdmin]]) { scene, _ in
             scene.transport.answer(.get, Self.path, status: 200, body: Self.listed)
             scene.transport.answer(.put, Self.path, status: 200, body: "{}")
@@ -93,7 +92,6 @@ struct DirectorySwitchCompositionTests {
         let sheetWindow = try #require(open.window.details.sheetWindow)
         tab.view.layoutSubtreeIfNeeded()
 
-        // Act
         let shownFirst = box.isOn
         let enabled = box.isEnabled
         let firstClick = (box as NSView).acceptsFirstMouse(for: nil)
@@ -107,7 +105,6 @@ struct DirectorySwitchCompositionTests {
         let puts = Self.puts(open)
         await open.close()
 
-        // Assert
         #expect(shownFirst)
         #expect(enabled)
         #expect(!firstClick, "the switch acted on a click that only brings Fabric forward")
@@ -118,7 +115,6 @@ struct DirectorySwitchCompositionTests {
 
     /// The pending request keeps its confirmed value and remains single even if its details close and reopen.
     @Test func directoryWaitsForOneConfirmedChangeAfterReopening() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [.roomAdmin]]) { scene, _ in
             scene.transport.answer(.get, Self.path, status: 200, body: Self.listed)
             scene.transport.hold(.put, Self.path)
@@ -129,7 +125,6 @@ struct DirectorySwitchCompositionTests {
         let room = try #require(open.rooms.first)
         let pendingText = FormsCopy.changingDirectoryVisibility(false)
 
-        // Act
         box.performClick(nil)
         await open.scene.settle {
             !Self.puts(open).isEmpty && Self.box(in: tab)?.isEnabled == false
@@ -154,7 +149,6 @@ struct DirectorySwitchCompositionTests {
         let progressAfter = Self.settingsWords(in: reopened).contains(pendingText)
         await open.close()
 
-        // Assert
         #expect(waiting.0 == .listed && waiting.1 == .unlisted && waiting.2.contains(pendingText))
         #expect(pendingOn && !pendingEnabled)
         #expect(beforeConfirmation == ["private"] && afterConfirmation == ["private"])
@@ -164,7 +158,6 @@ struct DirectorySwitchCompositionTests {
     /// The server takes the `PUT` but still answers that the room is listed: the switch shows the server's answer (on),
     /// not the change it asked for.
     @Test func theSwitchShowsTheServersAnswerNotTheChangeAskedFor() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [.roomAdmin]]) { scene, _ in
             scene.transport.answer(.get, Self.path, status: 200, body: Self.listed)
             scene.transport.answer(.put, Self.path, status: 200, body: "{}")
@@ -172,7 +165,6 @@ struct DirectorySwitchCompositionTests {
         let tab = try await Self.openSettings(of: open)
         await open.scene.settle { Self.box(in: tab) != nil }
 
-        // Act
         Self.box(in: tab)?.performClick(nil)
         await open.scene.settle { !Self.puts(open).isEmpty && open.window.details.directory.pending == nil }
         await open.commandsSettled()
@@ -180,7 +172,6 @@ struct DirectorySwitchCompositionTests {
         let puts = Self.puts(open)
         await open.close()
 
-        // Assert
         #expect(puts == ["private"])
         #expect(shown == true, "the switch showed the change asked for, not the server's answer")
     }
@@ -188,7 +179,6 @@ struct DirectorySwitchCompositionTests {
     /// A member below the `m.room.canonical_alias` level (who may change the topic, so the tab shows) sees the switch
     /// on as the server answers, disabled, with the card's read-only line; a click sends nothing.
     @Test func directorySwitchReadOnlyWithoutAliasPower() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(
             rooms: 1, messages: 1,
             state: [0: [SceneState.levels(#"{"@me:fabric.test":50}"#, extra: #""state_default":50,"events":{"m.room.canonical_alias":100}"#)]]
@@ -199,14 +189,12 @@ struct DirectorySwitchCompositionTests {
         await open.scene.settle { Self.box(in: tab) != nil }
         let box = try #require(Self.box(in: tab), "no directory switch")
 
-        // Act
         box.performClick(nil)
         await open.commandsSettled()
         let words = Self.words(in: try #require(Self.card(L10n.roomAdminDirectoryTitle(), in: tab)))
         let puts = Self.puts(open)
         await open.close()
 
-        // Assert
         #expect(box.isOn)
         #expect(!box.isEnabled)
         #expect(words.contains(FormsCopy.onlyAdmins), "\(words)")
@@ -215,12 +203,10 @@ struct DirectorySwitchCompositionTests {
 
     /// An unreadable first response leaves a directory card with one GET retry and keeps the Addresses card available.
     @Test(arguments: [500, 404]) func anUnreadableListingOffersItsOwnRetry(_ status: Int) async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [.roomAdmin]]) { scene, _ in
             scene.transport.answer(.get, Self.path, status: status, body: #"{"errcode":"M_UNKNOWN","error":"no"}"#)
         }
 
-        // Act
         let tab = try await Self.openSettings(of: open)
         await open.scene.settle { Self.card(L10n.roomAdminDirectoryTitle(), in: tab) != nil }
         let unavailable = try #require(Self.card(L10n.roomAdminDirectoryTitle(), in: tab))
@@ -237,7 +223,6 @@ struct DirectorySwitchCompositionTests {
         let puts = Self.puts(open)
         await open.close()
 
-        // Assert
         #expect(showedNoUnconfirmedSwitch)
         #expect(words.contains(FormsCopy.listingReadFailed))
         #expect(retry.acceptsFirstMouse(for: nil))
@@ -249,10 +234,8 @@ struct DirectorySwitchCompositionTests {
     /// The server has not answered the listing read: the window's other cards are drawn (Addresses), without the
     /// switch, and nothing is sent.
     @Test func theOtherCardsDoNotWaitForTheListing() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [.roomAdmin]])
 
-        // Act
         let tab = try await Self.openSettings(of: open)
         let addresses = Self.card(L10n.roomAdminAddressesTitle(), in: tab)
         let directory = Self.card(L10n.roomAdminDirectoryTitle(), in: tab)
@@ -260,7 +243,6 @@ struct DirectorySwitchCompositionTests {
         let puts = Self.puts(open)
         await open.close()
 
-        // Assert
         #expect(addresses != nil, "the cards waited for the server's listing")
         #expect(directory == nil)
         #expect(reads == 1)
@@ -270,7 +252,6 @@ struct DirectorySwitchCompositionTests {
     /// Details opened on the Members tab ask the server nothing for the listing (a read nobody looks at would hold the
     /// window's work while the server is silent); choosing the Settings tab reads it, once, and the switch shows.
     @Test func theListingIsReadOnlyOnceTheSettingsTabShows() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [.roomAdmin]]) { scene, _ in
             scene.transport.answer(.get, Self.path, status: 200, body: Self.listed)
         }
@@ -280,14 +261,12 @@ struct DirectorySwitchCompositionTests {
         await open.commandsSettled()
         let readsOnMembers = open.scene.transport.requests(.get, Self.path).count
 
-        // Act
         open.window.details.sheet?.select(.settings)
         let tab = try #require(open.window.details.sheet?.settings as? RoomSettingsTabController)
         await open.scene.settle { Self.box(in: tab) != nil }
         let readsOnSettings = open.scene.transport.requests(.get, Self.path).count
         await open.close()
 
-        // Assert
         #expect(readsOnMembers == 0, "the listing was read while the Members tab showed")
         #expect(readsOnSettings == 1)
     }
@@ -295,7 +274,6 @@ struct DirectorySwitchCompositionTests {
     /// The server refuses the change (403 `M_FORBIDDEN`): the switch goes back to the server's answer (on) and the card
     /// says why with Try Again, which refuses a click that only brings Fabric forward and sends the change again.
     @Test func aRefusedChangeGoesBackAndIsSaidWithTryAgain() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [.roomAdmin]]) { scene, _ in
             scene.transport.answer(.get, Self.path, status: 200, body: Self.listed)
             scene.transport.answer(.put, Self.path, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"no"}"#)
@@ -304,7 +282,6 @@ struct DirectorySwitchCompositionTests {
         await open.scene.settle { Self.box(in: tab) != nil }
         let sentence = RoomAdminCopy.failure(.connection(.refused(.forbidden)))
 
-        // Act
         Self.box(in: tab)?.performClick(nil)
         await open.scene.settle { open.window.details.directory.problem != nil && open.window.details.directory.pending == nil }
         await open.commandsSettled()
@@ -318,7 +295,6 @@ struct DirectorySwitchCompositionTests {
         let puts = Self.puts(open)
         await open.close()
 
-        // Assert
         #expect(shown == true, "the switch did not go back to the server's answer")
         #expect(words.contains(sentence), "\(words)")
         #expect(retry != nil)

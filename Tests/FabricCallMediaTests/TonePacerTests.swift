@@ -80,19 +80,16 @@ import Testing
     /// Five tones pressed at once, with WebRTC taking a tone between every read and the next call, are each played
     /// exactly once in the order pressed; every insert hands WebRTC one tone, into an empty buffer.
     @Test func everyToneIsPlayedOnceInTheOrderPressedWhateverWebRTCTakesBetweenCalls() async {
-        // Arrange
         let time = ManualTimeSource()
         let buffer = RacingBuffer()
         let pacer = makePacer(buffer, time)
 
-        // Act
         for tone in [DialTone.one, .pound, .five, .star, .zero] {
             pacer.send(tone)
         }
         await time.advance(by: .seconds(2))
         buffer.playOut()
 
-        // Assert
         #expect(buffer.played == "1#5*0")
         #expect(buffer.inserts == ["1", "#", "5", "*", "0"])
         #expect(pacer.waiting.isEmpty && pacer.givenUp.isEmpty)
@@ -100,12 +97,10 @@ import Testing
 
     /// Tones pressed one at a time while WebRTC still plays the earlier ones keep their order too.
     @Test func tonesPressedWhileOthersPlayKeepTheirOrder() async {
-        // Arrange
         let time = ManualTimeSource()
         let buffer = RacingBuffer()
         let pacer = makePacer(buffer, time)
 
-        // Act
         for tone in [DialTone.nine, .eight, .seven, .six] {
             pacer.send(tone)
             await time.advance(by: .milliseconds(30))
@@ -113,7 +108,6 @@ import Testing
         await time.advance(by: .seconds(2))
         buffer.playOut()
 
-        // Assert
         #expect(buffer.played == "9876")
         #expect(buffer.inserts.allSatisfy { $0.count == 1 })
     }
@@ -121,7 +115,6 @@ import Testing
     /// A buffer WebRTC never empties holds the waiting tones back, and after `patience` they are given up, all of
     /// them, in one report, so the person is told: nothing replaces what WebRTC holds.
     @Test func tonesWebRTCNeverTakesAreGivenUpAfterThePatience() async {
-        // Arrange
         let time = ManualTimeSource()
         let buffer = RacingBuffer()
         buffer.takesAfterEveryRead = false
@@ -129,7 +122,6 @@ import Testing
         let reports = Reports()
         let pacer = makePacer(buffer, time, reporting: reports)
 
-        // Act
         pacer.send(.one)
         pacer.send(.two)
         await time.advance(by: .milliseconds(1900))
@@ -137,7 +129,6 @@ import Testing
         let reportedBefore = reports.refused
         await time.advance(by: .milliseconds(200))
 
-        // Assert
         #expect(before == [.one, .two])
         #expect(reportedBefore.isEmpty)
         #expect(pacer.waiting.isEmpty)
@@ -149,7 +140,6 @@ import Testing
     /// When the audio carries no tones, or WebRTC refuses one, the waiting tones are given up at once, in one report.
     @Test(arguments: [false, true])
     func refusedTonesAreGivenUp(audioCarriesTones: Bool) async {
-        // Arrange
         let time = ManualTimeSource()
         let buffer = RacingBuffer()
         buffer.canInsertDtmf = audioCarriesTones
@@ -157,12 +147,10 @@ import Testing
         let reports = Reports()
         let pacer = makePacer(buffer, time, reporting: reports)
 
-        // Act
         pacer.send(.one)
         pacer.send(.two)
         await time.settle()
 
-        // Assert
         #expect(pacer.givenUp == [.one, .two])
         #expect(reports.refused == [[.one, .two]])
         #expect(pacer.handed.isEmpty)
@@ -171,20 +159,17 @@ import Testing
 
     /// Ending the media gives the waiting tones up and stops the loop, and reports nothing: the call ends with it.
     @Test func stoppingGivesTheWaitingTonesUp() async {
-        // Arrange
         let time = ManualTimeSource()
         let buffer = RacingBuffer()
         let reports = Reports()
         let pacer = makePacer(buffer, time, reporting: reports)
 
-        // Act
         pacer.send(.one)
         pacer.send(.two)
         await time.settle()
         pacer.stop()
         await time.advance(by: .seconds(1))
 
-        // Assert
         #expect(pacer.handed == [.one])
         #expect(pacer.givenUp == [.two])
         #expect(reports.refused.isEmpty)

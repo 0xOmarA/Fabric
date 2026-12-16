@@ -31,19 +31,16 @@ struct LaggingStateAfterShareRuntimeTests {
     /// list, which the room's state refresh reads again (the send waits for it), instead of sharing the key with Bob's
     /// phone alone.
     @Test func aJoinOnlyTheTimelineCarriesHoldsTheNextShareForTheMembers() async throws {
-        // Arrange
         let unit = try await RuntimeUnit.make()
         let account = try await unit.signIn()
         let launch = try await PolicyLaunch.start(unit, account: account)
         try await launch.seed(rooms: [Self.room], peer: Self.bob, device: Self.phone)
         let before = try await Self.preparation(in: launch)
 
-        // Act
         try await Self.streamGuestJoinOnlyInTheTimeline(through: launch)
         let after = try await Self.preparation(in: launch)
         await launch.quit()
 
-        // Assert
         guard case .ready = before else {
             Issue.record("the share was not ready before the join: \(before)")
             return
@@ -59,7 +56,6 @@ struct LaggingStateAfterShareRuntimeTests {
     /// the refresh the sync engine queues for the delta, which a history share waits for (EI 1.30).
     @Test(arguments: [("shared", "joined"), ("joined", "shared")])
     func aHistoryVisibilityOnlyTheTimelineCarriesHoldsTheNextShare(_ stored: String, _ changed: String) async throws {
-        // Arrange
         let unit = try await RuntimeUnit.make()
         let account = try await unit.signIn()
         let launch = try await PolicyLaunch.start(unit, account: account)
@@ -67,7 +63,6 @@ struct LaggingStateAfterShareRuntimeTests {
         let before = try await Self.preparation(in: launch)
         let facts = DataCoreRoomFacts(account: await launch.owner.context.user)
 
-        // Act
         try await Self.stream(
             #"{"event_id":"$visibility-changed","type":"m.room.history_visibility","state_key":"","sender":"\#(Self.bob.rawValue)","origin_server_ts":1700000000002,"content":{"history_visibility":"\#(changed)"}}"#,
             through: launch)
@@ -80,7 +75,6 @@ struct LaggingStateAfterShareRuntimeTests {
         let pending = try await launch.write { txn throws(StoreFailure) in try facts.pendingStateRefresh(of: Self.room, in: txn) }
         await launch.quit()
 
-        // Assert
         guard case .ready = before else {
             Issue.record("the share was not ready before the change: \(before)")
             return

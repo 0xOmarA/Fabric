@@ -38,13 +38,11 @@ struct RoomAddressCapabilityTests {
     /// its one `alt_aliases` entry.
     @Test func publishAliasThenMakeItTheMainAddressReadsBack() async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
-            // Arrange
             let room = try await RoomAdminSteps.roomHeld(["preset": "private_chat", "name": "Plans"], in: scenario)
             let main = try Self.alias("plans", in: scenario)
             let alternative = try Self.alias("plans-team", in: scenario)
             let settings = scenario.surface.admin.roomSettings
 
-            // Act
             let publishedMain = await RoomAdminSteps.end(of: await settings.publish(main, in: room), in: scenario)
             let publishedAlternative = await RoomAdminSteps.end(of: await settings.publish(alternative, in: room), in: scenario)
             let madeMain = await RoomAdminSteps.end(of: await settings.editAddresses(.setMain(main), in: room), in: scenario)
@@ -52,7 +50,6 @@ struct RoomAddressCapabilityTests {
             let resolved = try await Self.resolution(of: main, in: scenario)
             let canonical = try await RoomAdminSteps.serverState("m.room.canonical_alias", of: room, readBy: scenario.user, in: scenario)
 
-            // Assert
             #expect([publishedMain, publishedAlternative, madeMain, addedAlternative] == Array(repeating: .accepted, count: 4))
             #expect(resolved.content?["room_id"] == .string(room.rawValue))
             #expect(canonical?["alias"] == .string(main.rawValue))
@@ -63,18 +60,15 @@ struct RoomAddressCapabilityTests {
     /// R041: listing the room in the directory makes the server answer `public` for it, and taking it out `private`.
     @Test func listRoomInDirectoryThenUnlistReadsBack() async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
-            // Arrange
             let room = try await RoomAdminSteps.roomHeld(["preset": "private_chat", "name": "Plans"], in: scenario)
             let path = "/_matrix/client/v3/directory/list/room/\(PublishedRooms.encoded(room.rawValue))"
             let settings = scenario.surface.admin.roomSettings
 
-            // Act
             let listed = await RoomAdminSteps.end(of: await settings.setDirectoryVisibility(.listed, of: room), in: scenario)
             let whileListed = try await RoomAdminSteps.serverRead(path, readBy: scenario.user, in: scenario)
             let unlisted = await RoomAdminSteps.end(of: await settings.setDirectoryVisibility(.unlisted, of: room), in: scenario)
             let afterUnlisting = try await RoomAdminSteps.serverRead(path, readBy: scenario.user, in: scenario)
 
-            // Assert
             #expect(listed == .accepted)
             #expect(whileListed.content?["visibility"] == "public")
             #expect(unlisted == .accepted)
@@ -93,7 +87,6 @@ struct RoomAddressCapabilityTests {
     /// own clearing, from the removal that runs beside it on another lane, already emptied it.
     @Test func removingTheMainAddressClearsTheCanonicalAlias() async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
-            // Arrange
             let room = try await RoomAdminSteps.roomHeld(["preset": "private_chat", "name": "Plans", "room_alias_name": .string(scenario.server.name("plans"))], in: scenario)
             let main = try Self.alias("plans", in: scenario)
             let user = scenario.user.userID
@@ -106,13 +99,11 @@ struct RoomAddressCapabilityTests {
 
             let mark = try await scenario.proxy.logMark()
 
-            // Act
             let removed = await RoomAdminSteps.end(of: await scenario.surface.admin.roomSettings.removeAlias(main, from: room), in: scenario)
             let canonical = try await RoomAdminSteps.serverState("m.room.canonical_alias", of: room, readBy: scenario.user, in: scenario)
             let resolved = try await Self.resolution(of: main, in: scenario)
             let clearing = try await scenario.proxy.log(since: mark).filter { $0.path.hasSuffix("/state/m.room.canonical_alias/") }.map(\.method)
 
-            // Assert
             #expect(removed == .accepted)
             #expect(clearing.first == "GET")
             #expect(canonical != nil)

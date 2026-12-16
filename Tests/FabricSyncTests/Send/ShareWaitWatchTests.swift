@@ -25,12 +25,10 @@ struct ShareWaitWatchTests {
     /// Nothing but the step's own commit came: the wait holds with EI's whole recheck time (10 s) on the clock and ends
     /// when the clock reaches it, not at once.
     @Test func aSharesWaitThatSawNoLaterCommitHoldsUntilItsRecheckTime() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .gatePending)
         let kind = SendRoomEventKind(context: harness.context, creator: IntentCreator(kinds: harness.kinds))
         let waiting = try await Self.waitingShares(of: try SendHarness.text("held"), kind: kind, harness: harness)
 
-        // Act
         let wait = Self.startWait(kind, waiting, harness: harness)
         await harness.time.settle()
         let endedBeforeTheRecheck = wait.end.reached
@@ -39,7 +37,6 @@ struct ShareWaitWatchTests {
         await wait.task.value
         let endedAtTheRecheck = wait.end.reached
 
-        // Assert
         #expect(endedBeforeTheRecheck == false)
         #expect(bounds == [SendReadiness.shareBound])
         #expect(endedAtTheRecheck)
@@ -48,14 +45,12 @@ struct ShareWaitWatchTests {
     /// The gate was confirmed after the step's commit and before its wait began, as an issued query's answer lands
     /// before the engine runs the send again: the wait ends at once, with no time passing and no bound left armed.
     @Test func aRelevantCommitBetweenTheSharesStepAndItsWaitEndsTheWaitAtOnce() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .gatePending)
         let kind = SendRoomEventKind(context: harness.context, creator: IntentCreator(kinds: harness.kinds))
         let waiting = try await Self.waitingShares(of: try SendHarness.text("released"), kind: kind, harness: harness)
         let start = harness.time.continuous.now
         try await harness.write { txn throws(StoreFailure) in try IdentityBindingStore.confirmGate(in: &txn) }
 
-        // Act
         let wait = Self.startWait(kind, waiting, harness: harness)
         await harness.time.settle()
         let ended = wait.end.reached
@@ -63,7 +58,6 @@ struct ShareWaitWatchTests {
         await harness.time.advance(by: SendReadiness.shareBound)
         await wait.task.value
 
-        // Assert
         #expect(ended)
         #expect(bounds.isEmpty)
         #expect(wait.end.at == start)
@@ -72,17 +66,14 @@ struct ShareWaitWatchTests {
     /// The send's wait never starts (the path went unsatisfied, so the engine does not run it again) and the user cancels
     /// it: the cancel's import ends its watch, and the feed is back at its count before the step.
     @Test func aCancelOfASendWhoseShareWaitNeverStartedEndsItsWatch() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .gatePending)
         let kind = SendRoomEventKind(context: harness.context, creator: IntentCreator(kinds: harness.kinds))
         let baseline = Self.subscribers(harness)
         let waiting = try await Self.waitingShares(of: try SendHarness.text("cancelled"), kind: kind, harness: harness)
         let watched = Self.subscribers(harness)
 
-        // Act
         try await harness.submit(CancelOutgoingCommand(room: SendHarness.room, item: waiting.transaction))
 
-        // Assert
         #expect(watched == baseline + 1)
         #expect(Self.subscribers(harness) == baseline)
         #expect(try await harness.outgoing(waiting.transaction) == .noRow)
@@ -91,7 +82,6 @@ struct ShareWaitWatchTests {
     /// The user cancels the send while its share wait runs: the cancel ends the wait at once, with no time passing, and
     /// its watch with it.
     @Test func aCancelDuringAShareWaitEndsTheWaitAndItsWatch() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .gatePending)
         let kind = SendRoomEventKind(context: harness.context, creator: IntentCreator(kinds: harness.kinds))
         let baseline = Self.subscribers(harness)
@@ -101,7 +91,6 @@ struct ShareWaitWatchTests {
         await harness.time.settle()
         let heldBefore = wait.end.reached
 
-        // Act
         try await harness.submit(CancelOutgoingCommand(room: SendHarness.room, item: waiting.transaction))
         await harness.time.settle()
         let ended = wait.end.reached
@@ -109,7 +98,6 @@ struct ShareWaitWatchTests {
         await harness.time.advance(by: SendReadiness.shareBound)
         await wait.task.value
 
-        // Assert
         #expect(heldBefore == false)
         #expect(ended)
         #expect(wait.end.at == start)
@@ -119,21 +107,18 @@ struct ShareWaitWatchTests {
     /// Fifty commits, each of them relevant, arrive while the send's watch is held and its wait has not started: the
     /// watch keeps no record of them, and it is still held.
     @Test func aHeldShareWatchKeepsNoRecordAcrossFiftyCommits() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .gatePending)
         let kind = SendRoomEventKind(context: harness.context, creator: IntentCreator(kinds: harness.kinds))
         let baseline = Self.subscribers(harness)
         _ = try await Self.waitingShares(of: try SendHarness.text("held across commits"), kind: kind, harness: harness)
         let heldBefore = harness.feed.heldRecordCount
 
-        // Act
         for _ in 0..<50 {
             try await harness.write { txn throws(StoreFailure) in
                 try txn.execute(SummaryTestTouch.meta, NoBindings(), effect: .changes([.accountData: [.account]]))
             }
         }
 
-        // Assert
         #expect(harness.feed.heldRecordCount == heldBefore)
         #expect(Self.subscribers(harness) == baseline + 1)
     }
@@ -141,14 +126,12 @@ struct ShareWaitWatchTests {
     /// After the step, only commits that changed another room's outgoing rows arrive, before the wait and during it: none
     /// ends it, it arms EI's whole recheck time, and it ends when the clock reaches that.
     @Test func aShareWaitHoldsThroughCommitsThatChangedOnlyAnotherRoomsOutgoingRows() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .gatePending)
         let kind = SendRoomEventKind(context: harness.context, creator: IntentCreator(kinds: harness.kinds))
         let waiting = try await Self.waitingShares(of: try SendHarness.text("held by other rooms"), kind: kind, harness: harness)
         let other = try RoomId("!other:example.org")
         try await Self.touchOutgoing(of: other, times: 3, harness: harness)
 
-        // Act
         let wait = Self.startWait(kind, waiting, harness: harness)
         await harness.time.settle()
         try await Self.touchOutgoing(of: other, times: 3, harness: harness)
@@ -159,7 +142,6 @@ struct ShareWaitWatchTests {
         await wait.task.value
         let endedAtTheRecheck = wait.end.reached
 
-        // Assert
         #expect(endedBeforeTheRecheck == false)
         #expect(bounds == [SendReadiness.shareBound])
         #expect(endedAtTheRecheck)
@@ -168,17 +150,14 @@ struct ShareWaitWatchTests {
     /// The send fails while it waits for its shares (its kind's `failing` runs in the failure's transaction): its watch
     /// ends with no later step.
     @Test func aSendThatFailsWhileItWaitsForSharesEndsItsWatch() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .gatePending)
         let kind = SendRoomEventKind(context: harness.context, creator: IntentCreator(kinds: harness.kinds))
         let baseline = Self.subscribers(harness)
         let waiting = try await Self.waitingShares(of: try SendHarness.text("failed"), kind: kind, harness: harness)
         let watched = Self.subscribers(harness)
 
-        // Act
         _ = try await harness.write { txn throws(StoreFailure) in try kind.failing(waiting, because: .gaveUp, in: &txn) }
 
-        // Assert
         #expect(watched == baseline + 1)
         #expect(Self.subscribers(harness) == baseline)
     }
@@ -186,7 +165,6 @@ struct ShareWaitWatchTests {
     /// A send's intent is removed by a path that does not release its watch (engine-side supersession), then another
     /// send's step opens a watch: the open ends the first one, so only the second remains.
     @Test func openingAShareWatchEndsTheWatchOfASendNoLongerPending() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .gatePending)
         let kind = SendRoomEventKind(context: harness.context, creator: IntentCreator(kinds: harness.kinds))
         let baseline = Self.subscribers(harness)
@@ -195,10 +173,8 @@ struct ShareWaitWatchTests {
         try await Self.removeIntent(of: first.transaction, harness: harness)
         let afterRemoval = Self.subscribers(harness)
 
-        // Act
         _ = try await Self.waitingShares(of: try SendHarness.text("second"), kind: kind, harness: harness)
 
-        // Assert
         #expect(afterRemoval == baseline + 1)
         #expect(Self.subscribers(harness) == baseline + 1)
     }
@@ -206,7 +182,6 @@ struct ShareWaitWatchTests {
     /// A send's intent is removed by a path that does not release its watch, then another send's readiness wait runs, at
     /// a step that waits for nothing: the wait ends the first watch.
     @Test func aReadinessWaitEndsTheWatchOfASendNoLongerPending() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .gatePending)
         let kind = SendRoomEventKind(context: harness.context, creator: IntentCreator(kinds: harness.kinds))
         let baseline = Self.subscribers(harness)
@@ -217,10 +192,8 @@ struct ShareWaitWatchTests {
         try await harness.submit(second)
         let afterRemoval = Self.subscribers(harness)
 
-        // Act
         await kind.awaitReadiness(for: .checkLimits, Self.fresh(second))
 
-        // Assert
         #expect(afterRemoval == baseline + 1)
         #expect(Self.subscribers(harness) == baseline)
     }
@@ -228,7 +201,6 @@ struct ShareWaitWatchTests {
     /// The transaction that ran the step and opened the watch rolls back, so the stage it wrote never commits: the send's
     /// next readiness wait, on its committed stage, ends the watch and returns at once.
     @Test func aWatchWhoseOpeningTransactionDidNotCommitEndsAtTheSendsNextWait() async throws {
-        // Arrange
         let harness = try await SendHarness.make(binding: .gatePending)
         let kind = SendRoomEventKind(context: harness.context, creator: IntentCreator(kinds: harness.kinds))
         let baseline = Self.subscribers(harness)
@@ -238,10 +210,8 @@ struct ShareWaitWatchTests {
         let rollback = await Self.prepareSharesRolledBack(fresh, kind: kind, harness: harness)
         let watched = Self.subscribers(harness)
 
-        // Act
         await kind.awaitReadiness(for: .prepareShares, fresh)
 
-        // Assert
         #expect(rollback == .rolledBack)
         #expect(watched == baseline + 1)
         #expect(Self.subscribers(harness) == baseline)

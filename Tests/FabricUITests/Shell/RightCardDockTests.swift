@@ -10,12 +10,10 @@ import Testing
 struct RightCardDockTests {
     /// Docking parts the cards by the gutter and rounds both, and undocking joins them again.
     @Test func aDockedRightCardStandsApartFromTheConversation() throws {
-        // Arrange
         let (shell, window) = ShellIncreaseContrastTests.shell(.dark, options: .fixed(.standard))
         defer { window.close() }
         let field = shell.field
 
-        // Act
         shell.rightCardDocks = true
         shell.view.layoutSubtreeIfNeeded()
         let conversation = shell.conversationCard.card.convert(shell.conversationCard.card.bounds, to: field)
@@ -25,7 +23,6 @@ struct RightCardDockTests {
         shell.view.layoutSubtreeIfNeeded()
         let joined = shell.rightCard.card.placement
 
-        // Assert
         #expect(right.minX - conversation.maxX == FabricMetric[.cardGutter])
         #expect(right.maxY == conversation.maxY)
         #expect(docked.conversation.isTrailingPane)
@@ -35,17 +32,14 @@ struct RightCardDockTests {
 
     /// The docked card's rim is the container rim over the card's own fill, opaque, as Slack's pane border draws.
     @Test func aDockedRightCardDrawsItsRimOverItsFill() throws {
-        // Arrange
         let (shell, window) = ShellIncreaseContrastTests.shell(.dark, options: .fixed(.standard))
         defer { window.close() }
         let expected = FabricColor.resolved(.containerRim, in: .dark).over(FabricColor.resolved(.cardBackground, in: .dark))
 
-        // Act
         shell.rightCardDocks = true
         shell.view.layoutSubtreeIfNeeded()
         let stroke = try #require(ShellIncreaseContrastTests.edgeStroke(of: shell.rightCard.card))
 
-        // Assert
         #expect(ShellIncreaseContrastTests.same(stroke.colour, expected))
     }
 }

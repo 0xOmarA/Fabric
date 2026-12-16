@@ -28,7 +28,6 @@ struct FixtureFailureWireFormTests {
     /// in its slots, and whose `_meta["app.fabric/error"]` is `{code, retryable}` as registered; `fixture_fail`'s
     /// `fixture_refused` is among them.
     @Test func everyFixtureDomainFailureRendersItsCodeFirst() throws {
-        // Arrange
         let production = Set(try AccessCatalog(entries: HostAccessCatalog.production.entries).descriptors.map(\.name))
         let fixtures = try AccessCatalog(entries: HostAccessCatalog.withFixtures.entries).descriptors.filter { !production.contains($0.name) }
         let registrations = fixtures.flatMap(\.domainFailures.registrations)
@@ -37,10 +36,8 @@ struct FixtureFailureWireFormTests {
         let account = try #require(OwnIdentifier(checked, among: accounts))
         let values = FailureValues(account: account, number: 7, fact: GateFact(text: "spec:v1.16"))
 
-        // Act
         let bodies = registrations.map { $0.thrown(filling: values).resultBody }
 
-        // Assert
         #expect(registrations.map(\.code.rawValue).contains("fixture_refused"))
         #expect(bodies.map(\.status) == Array(repeating: .error, count: registrations.count))
         #expect(bodies.map(\.content) == registrations.map { registration -> [ContentBlock] in
@@ -59,7 +56,6 @@ struct FixtureFailureWireFormTests {
     /// `failure` is `{code, retryable, message}` as registered: a snake_case code, and a sentence of Fabric's that is not
     /// empty and names no Matrix identifier. `fixture.access.step`'s `fixture_refused` is among them.
     @Test func everyFixtureHostKindFailureReasonRendersItsCodeFirst() async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "fixture-host").path(percentEncoded: false)
         let host = try HostOptions.parse(
             ["--host-role", "agent", "--root", root, "--agent-access", "fixtures", "--access-port", "any", "--registrations", "fixtures"])
@@ -67,7 +63,6 @@ struct FixtureFailureWireFormTests {
         let reasons = registrations.flatMap(\.failureReasons)
         let handle = OperationHandle(CommandID.random())
 
-        // Act
         var failures: [JSONValue?] = []
         for reason in reasons {
             let report = try await OperationReports.report(handle, tool: "fixture_step", status: .failed(.registered(reason))) {
@@ -76,7 +71,6 @@ struct FixtureFailureWireFormTests {
             failures.append(report.schemaJSON().objectValue["failure"])
         }
 
-        // Assert
         #expect(try host.registrations.accessKindTable().commandKinds == Set(registrations.map(\.commandKind)))
         #expect(registrations.map(\.commandKind).contains(FixtureStepCommand.kind))
         #expect(reasons.map(\.code).contains("fixture_refused"))

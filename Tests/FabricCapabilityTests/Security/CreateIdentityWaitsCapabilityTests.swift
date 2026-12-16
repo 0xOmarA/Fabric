@@ -25,7 +25,6 @@ struct CreateIdentityWaitsCapabilityTests {
     /// more, and leaves the identity on the server as the silent bootstrap published it.
     @Test func createIdentityPressedWhileThisMacPublishesItsIdentityWaitsAndSendsNothing() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             _ = try await app.listener.addRule(.exactPath(Self.upload, method: .post), .hold(name: "upload", until: .release))
@@ -38,7 +37,6 @@ struct CreateIdentityWaitsCapabilityTests {
             let stages = try app.session.settings.stages
             let first = try await scenario.server.publishedKeys(of: alice.userID, device: try app.device, as: alice).master
 
-            // Act
             await app.act { actions.begin(.bootstrapCrossSigning) }
             try await app.server.timeline.settle()
             let whileHeld = actions.state
@@ -48,7 +46,6 @@ struct CreateIdentityWaitsCapabilityTests {
             let uploads = try await app.listener.log(since: mark).filter { $0.method == "POST" && $0.path == Self.upload }
             let after = try await scenario.server.publishedKeys(of: alice.userID, device: try app.device, as: alice).master
 
-            // Assert
             #expect(first != nil)
             #expect(after == first, "the identity on the server was replaced")
             #expect(whileHeld == .running(.bootstrapCrossSigning), "\(whileHeld)")
@@ -66,7 +63,6 @@ struct CreateIdentityWaitsCapabilityTests {
     /// request timed out on the app's clock, with the same keys), never a second.
     @Test func createIdentityGivesUpAfterItsBoundAndMakesNothing() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             _ = try await app.listener.addRule(.exactPath(Self.upload, method: .post), .hold(name: "upload", until: .release))
@@ -79,7 +75,6 @@ struct CreateIdentityWaitsCapabilityTests {
             let stages = try app.session.settings.stages
             let first = try await scenario.server.publishedKeys(of: alice.userID, device: try app.device, as: alice).master
 
-            // Act
             await app.act { actions.begin(.bootstrapCrossSigning) }
             let waited = try await app.advanceUntil(SecurityGateway.identityWait + .seconds(1), clock: WallVirtual(app: app)) {
                 if case .finished = actions.state { true } else { false }
@@ -88,7 +83,6 @@ struct CreateIdentityWaitsCapabilityTests {
             try await app.settle(identity: "this Mac verified by the identity it published") { $0 == .verified }
             let after = try await scenario.server.publishedKeys(of: alice.userID, device: try app.device, as: alice).master
 
-            // Assert
             #expect(waited.map { $0 >= SecurityGateway.identityWait } == true, "virtual time waited: \(String(describing: waited))")
             #expect(actions.state == .finished(.bootstrapCrossSigning, .refused(.firstIdentityStillPublishing)), "\(actions.state)")
             #expect(!SecurityCopy.result(.refused(.firstIdentityStillPublishing)).contains("recovery"))
@@ -105,7 +99,6 @@ struct CreateIdentityWaitsCapabilityTests {
     /// backoff (row K11's failure of 2026-11-18 in the gate: no identity within the row's 100 s).
     @Test func createIdentityAfterTheServerRecoversMakesTheWaitingSetupTryAgainAtOnce() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             let down = ReplacementResponse(status: 502, body: .json(["errcode": "M_UNKNOWN", "error": "the server is down"]))
@@ -120,7 +113,6 @@ struct CreateIdentityWaitsCapabilityTests {
             let actions = try app.session.settings.securityActions
             let stages = try app.session.settings.stages
 
-            // Act
             await app.act { actions.begin(.bootstrapCrossSigning) }
             let ended = try await app.advanceUntil(.seconds(10), clock: WallVirtual(app: app)) {
                 if case .finished = actions.state { true } else { false }
@@ -128,7 +120,6 @@ struct CreateIdentityWaitsCapabilityTests {
             let published = try await scenario.server.publishedKeys(of: alice.userID, device: try app.device, as: alice).master
             let failures = await failed()
 
-            // Assert
             #expect(sixth != nil, "the setup failed \(failures) times")
             #expect(ended != nil, "Create Identity still \(actions.state) after 10 s of the app's time")
             #expect(actions.state == .finished(.bootstrapCrossSigning, .completed(.done)), "\(actions.state)")
@@ -143,7 +134,6 @@ struct CreateIdentityWaitsCapabilityTests {
     /// says this Mac is verified, with no press.
     @Test func theThisMacRowSaysTheIdentityIsBeingSetUpWhileItPublishes() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             _ = try await app.listener.addRule(.exactPath(Self.upload, method: .post), .hold(name: "upload", until: .release))
@@ -153,7 +143,6 @@ struct CreateIdentityWaitsCapabilityTests {
                 ((try? await app.listener.log(since: mark)) ?? []).contains { $0.method == "POST" && $0.path == Self.upload }
             })
 
-            // Act
             try await app.settle("This Mac says its identity is being set up") { Self.row(app).line == SecurityPaneCopy.settingUpIdentity }
             let whilePublishing = Self.row(app)
             let waited = try await app.advanceUntil(IdentityOperations.publishingWait + .seconds(1), clock: WallVirtual(app: app)) {
@@ -166,7 +155,6 @@ struct CreateIdentityWaitsCapabilityTests {
             try await app.settle("This Mac says it is verified") { Self.row(app).line == PrivacyCopy.macVerified }
             let published = Self.row(app)
 
-            // Assert
             #expect(whilePublishing.busy && whilePublishing.button == nil && whilePublishing.link == nil, "\(whilePublishing)")
             #expect(waited.map { $0 >= IdentityOperations.publishingWait } == true, "virtual time waited: \(String(describing: waited))")
             #expect(pastTheBound == plain && !pastTheBound.busy, "\(pastTheBound)")
@@ -178,7 +166,6 @@ struct CreateIdentityWaitsCapabilityTests {
     /// nothing is sent, and the strip says that device created the identity (not "changed": nothing was changed).
     @Test func createIdentityAfterAnotherDeviceCreatedTheIdentitySaysCreated() async throws {
         try await SecurityPeers.run { scenario, peers in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let phone = try await peers.anotherDevice(of: alice)
             _ = try await phone.publishIdentity()
@@ -188,12 +175,10 @@ struct CreateIdentityWaitsCapabilityTests {
             let actions = try app.session.settings.securityActions
             let mark = try await app.listener.logMark()
 
-            // Act
             await app.act { actions.begin(.bootstrapCrossSigning) }
             try await app.settle("Create Identity ending") { if case .finished = actions.state { true } else { false } }
             let uploads = try await app.listener.log(since: mark).filter { $0.method == "POST" && $0.path == Self.upload }
 
-            // Assert
             #expect(actions.state == .finished(.bootstrapCrossSigning, .refused(.identityCreatedElsewhere)), "\(actions.state)")
             #expect(SecurityCopy.result(.refused(.identityCreatedElsewhere)).contains("created your identity"))
             #expect(uploads.isEmpty, "\(uploads.map(\.path))")

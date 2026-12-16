@@ -15,7 +15,6 @@ struct IdentitySessionRecordTests {
     /// earlier one, the tokens of other servers are listed for logout, forgetting clears only the token, and the
     /// consent starts not given and stays given.
     @Test func identityTokensAreSealedPerServerAndForgottenAlone() async throws {
-        // Arrange
         let unit = try await IdentitySessionUnit.make()
         let one = try IdentityServerURL(validating: "https://one.example.org")
         let two = try IdentityServerURL(validating: "https://two.example.org")
@@ -25,7 +24,6 @@ struct IdentitySessionRecordTests {
             _ = try await unit.writer.write(.commandImport(TraceID.random()), context: CommitContext(attention: .none, now: now, receivedAt: now), body)
         }
 
-        // Act
         try await write { txn throws(StoreFailure) in
             try IdentitySessionRecord.store(IdentityAccessToken("first-one"), for: one, in: &txn)
             try IdentitySessionRecord.store(IdentityAccessToken("second-one"), for: one, in: &txn)
@@ -42,7 +40,6 @@ struct IdentitySessionRecordTests {
             [try IdentitySessionRecord.unhashedConsent(for: one, in: snapshot), try IdentitySessionRecord.unhashedConsent(for: two, in: snapshot)]
         }.value
 
-        // Assert
         #expect(try await unit.token(at: "https://one.example.org") == .token(IdentityAccessToken("second-one")))
         #expect(others == [HeldIdentityToken(serverText: "https://two.example.org", token: IdentityAccessToken("token-two"))])
         #expect(!raw.isEmpty)
@@ -54,12 +51,10 @@ struct IdentitySessionRecordTests {
     /// The `account-v2.sqlite` fixture, migrated by the owner, records the module at this build's version with an empty
     /// `identity_session`, so its first identity feature registers; its credentials still read.
     @Test func accountVersionTwoStoreMigratesToAnEmptyIdentitySession() async throws {
-        // Arrange
         let store = try CryptoStore.copyOfFixture(AccountModule.id, .second)
         let time = ManualTimeSource()
         let now = time.timeSource.continuousNow
 
-        // Act
         let writer = try await store.writer()
         _ = try await writer.runPendingMigrations(
             store.modules, trace: TraceID.random(), context: CommitContext(attention: .none, now: now, receivedAt: now))
@@ -68,7 +63,6 @@ struct IdentitySessionRecordTests {
         let rows = try RawFile.integer("SELECT count(*) FROM identity_session", on: store.store.paths.store)
         let credentials = try RawFile.integer("SELECT count(*) FROM credentials", on: store.store.paths.store)
 
-        // Assert
         #expect(version == AccountModule.currentVersion.value)
         #expect(version == 4)
         #expect(rows == 0)

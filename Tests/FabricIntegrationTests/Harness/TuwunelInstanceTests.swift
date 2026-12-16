@@ -13,15 +13,12 @@ struct TuwunelInstanceTests {
     /// own, as in every server test of this suite, so none waits behind the shared pool's starts.
     @Test func registeredUserAuthenticatesAsItself() async throws {
         try await TuwunelInstance.withInstance(InstanceVariant(suite: "registration"), using: await Self.ownSlot()) { instance in
-            // Arrange
             let alice = try await instance.registerUser(prefix: "alice")
 
-            // Act
             let versions = try await instance.request(RawAdminRequest(method: .get, path: "/_matrix/client/versions"), as: nil)
             let whoami = try await instance.request(
                 RawAdminRequest(method: .get, path: "/_matrix/client/v3/account/whoami"), as: alice)
 
-            // Assert
             #expect(versions.status == 200)
             #expect(try versions.document().root.member("versions").elements().isEmpty == false)
             let root = try whoami.document().root
@@ -35,14 +32,11 @@ struct TuwunelInstanceTests {
     /// The first user of a variant with an admin room is its admin and sees the admin room as joined.
     @Test func firstUserOfAdminRoomVariantJoinsTheAdminRoom() async throws {
         try await TuwunelInstance.withInstance(InstanceVariant(suite: "admin"), using: await Self.ownSlot()) { instance in
-            // Arrange
             let admin = try await instance.admin()
 
-            // Act
             let joined = try await instance.adminRequest(
                 RawAdminRequest(method: .get, path: "/_matrix/client/v3/joined_rooms"))
 
-            // Assert
             #expect(joined.status == 200)
             #expect(try joined.document().root.member("joined_rooms").elements().count == 1)
             #expect(try await instance.admin() == admin)
@@ -53,18 +47,15 @@ struct TuwunelInstanceTests {
     /// variant with the admin room on a template database has its operator as the admin. The guard is a pure function
     /// of the variant and the database, so no server starts.
     @Test func adminIsTheOperatorOnlyOfAVariantWithTheAdminRoomAndADatabaseNamingIt() throws {
-        // Arrange
         let operatorAccount = TestAccount(
             userID: try UserId("@operator:fabric.test"), deviceID: try DeviceId("OPERATOR"), accessToken: "unused", password: "unused")
 
-        // Act
         let withRoom = try TuwunelInstance.admin(adminRoom: .created, operatorAccount: .registered(operatorAccount))
         let withoutRoom = #expect(throws: HarnessFailure.self) {
             try TuwunelInstance.admin(adminRoom: .absent, operatorAccount: .registered(operatorAccount))
         }
         let unnamed = #expect(throws: HarnessFailure.self) { try TuwunelInstance.admin(adminRoom: .created, operatorAccount: .unknown) }
 
-        // Assert
         #expect(withRoom == operatorAccount)
         #expect(withoutRoom == .invalidVariant(reason: "this variant has no admin room, so no user is admin"))
         #expect(unnamed == .invalidVariant(reason: "a prebuilt database names no operator account"))
@@ -75,14 +66,11 @@ struct TuwunelInstanceTests {
         try await TuwunelInstance.withInstance(
             InstanceVariant(suite: "reserved", configuration: .init(listening: .reserved)), using: await Self.ownSlot()
         ) { instance in
-            // Arrange
             let port = instance.baseURL.port
 
-            // Act
             let versions = try await instance.request(
                 RawAdminRequest(method: .get, path: "/_matrix/client/versions"), as: nil)
 
-            // Assert
             #expect(port != nil)
             #expect(versions.status == 200)
         }
@@ -93,14 +81,12 @@ struct TuwunelInstanceTests {
     /// reaching one against the third caller's `acquire()` returning, so a pool that grants a slot beyond its capacity
     /// loses the race at once instead of the test polling or pausing.
     @Test func poolWaitsForAReleasedSlotWhenAllAreHeld() async {
-        // Arrange
         let pool = HarnessPool(capacity: 2, environment: .current)
         let first = await pool.acquire()
         let second = await pool.acquire()
         let thirdHasSlot = Flag()
         let thirdAcquired = AsyncStream<Void>.makeStream()
 
-        // Act
         async let third: Void = {
             let slot = await pool.acquire()
             thirdHasSlot.raise()
@@ -117,7 +103,6 @@ struct TuwunelInstanceTests {
         await third
         await second.release()
 
-        // Assert
         #expect(winner == .thirdWaits)
         #expect(heldWhileWaiting == 2)
         #expect(acquiredWhileFull == false)
@@ -159,12 +144,10 @@ struct TuwunelInstanceTests {
     /// failure from the harness's; the instance is stopped and its slot, from a one-slot pool of the test's own (so the
     /// test never waits for the shared pool), is back.
     @Test func withInstanceReportsABodyFailureAsTheBodysOwnError() async {
-        // Arrange
         let failure = HarnessFailure.timedOut(what: "the body")
         let pool = HarnessPool(capacity: 1, environment: .current)
         let slot = await pool.acquire()
 
-        // Act
         let reported = await #expect(throws: InstanceRunFailure<HarnessFailure>.self) {
             try await TuwunelInstance.withInstance(InstanceVariant(suite: "body-failure"), using: slot) {
                 (_: TuwunelInstance) async throws(HarnessFailure) -> Int in
@@ -173,7 +156,6 @@ struct TuwunelInstanceTests {
         }
         let heldSlots = await pool.heldSlots
 
-        // Assert
         #expect(reported == .body(failure))
         #expect(heldSlots == 0)
     }

@@ -19,10 +19,8 @@ struct FilesTabRenders {
     /// PNG beside its sidecar: the tiles are drawn in the card below the header's four tabs, Files the chosen one, and the
     /// Documents render draws both file names.
     @Test func filesTabRendersInLightAndDark() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "files-tab")
 
-        // Act
         let run = try await DesignScene.run(seeding: [.designReview(.files)]) { scene, corpus in
             let session = corpus.session
             let room = try #require(corpus.manifest.rooms[.designReview])
@@ -54,7 +52,6 @@ struct FilesTabRenders {
             return outputs
         }
 
-        // Assert
         let outputs = run.value
         #expect(outputs.count == 2 * RenderSet.a.appearances.count)
         for (index, output) in outputs.enumerated() {

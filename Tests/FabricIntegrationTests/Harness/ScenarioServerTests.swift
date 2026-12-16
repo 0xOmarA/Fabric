@@ -12,13 +12,11 @@ struct ScenarioServerTests {
     /// A scenario whose body passed fails at its end with the number of requests its listener refused for carrying the
     /// token of a user another tenant of the shared server registered.
     @Test func scenarioWhoseListenerRefusedAnotherTenantsTokenFailsAtItsEnd() async throws {
-        // Arrange
         let theirs = try await ServerFarm.shared.tenant()
         let theirProxy = try await theirs.proxy(clock: .virtual)
         let bob = try await theirs.registerUser(prefix: "bob")
         let whoami = RawAdminRequest(method: .get, path: "/_matrix/client/v3/account/whoami")
 
-        // Act
         let ended: ScenarioServerFailure?
         do {
             _ = try await ScenarioServer.with(.standard, proxyClock: .virtual) { _, proxy in
@@ -30,22 +28,18 @@ struct ScenarioServerTests {
         }
         await theirProxy.stop()
 
-        // Assert
         #expect(ended == .foreignTokens(1))
     }
 
     /// A scenario whose requests carried only its own users' tokens ends with its body's value.
     @Test func scenarioThatKeptToItsOwnTokensEndsWithItsBodysValue() async throws {
-        // Arrange
         let whoami = RawAdminRequest(method: .get, path: "/_matrix/client/v3/account/whoami")
 
-        // Act
         let status = try await ScenarioServer.with(.standard, proxyClock: .virtual) { server, proxy in
             let alice = try await server.registerUser(prefix: "alice")
             return try await HarnessHTTP(baseURL: proxy.url).send(whoami, bearer: alice.accessToken).status
         }
 
-        // Assert
         #expect(status == 200)
     }
 
@@ -53,10 +47,8 @@ struct ScenarioServerTests {
     /// configuration opened for a scenario that must not share starts a server of its own, which leaves names as they
     /// are.
     @Test func ownUseStartsAServerOfItsOwnWhereTheTenantUseSharesTheFarms() async throws {
-        // Arrange
         let configuration = ServerConfiguration.standard
 
-        // Act
         let shared = try await ScenarioServer.open(configuration)
         let own = try await ScenarioServer.open(configuration, use: .own(reason: "the self-test of the own use"))
         let sharedName = shared.name("lobby")
@@ -64,7 +56,6 @@ struct ScenarioServerTests {
         await own.close(retaining: .discard)
         await shared.close(retaining: .discard)
 
-        // Assert
         guard case .tenant(let tenant) = shared, case .exclusive = own else {
             Issue.record("the uses opened \(shared) and \(own)")
             return
@@ -76,7 +67,6 @@ struct ScenarioServerTests {
     /// `apply` returns only once the follow loop applied the observation: the loop's work for each observation
     /// includes a hop to another actor, and every observation sent before `apply` returned is already recorded then.
     @Test func applyReturnsOnceTheFollowLoopAppliedTheObservation() async {
-        // Arrange
         let feed = NetworkFeed()
         let applied = AppliedObservations()
         let loop = Task {
@@ -85,7 +75,6 @@ struct ScenarioServerTests {
             }
         }
 
-        // Act
         await feed.apply(.wake)
         let afterWake = await applied.recorded
         await feed.apply(.pathUnsatisfied)
@@ -93,7 +82,6 @@ struct ScenarioServerTests {
         feed.finish()
         await loop.value
 
-        // Assert
         #expect(afterWake == [.wake])
         #expect(afterPath == [.wake, .pathUnsatisfied])
     }

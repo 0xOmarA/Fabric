@@ -29,7 +29,6 @@ struct QuarantinedSendIntegrationTests {
     @Test
     func faultInOneRoomQuarantinesItAndBlocksPlaintextUntilRepair() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let bob = try await fixture.peer("bob")
             let other = try await fixture.createRoom(name: "unaffected")
             let setup = SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain"))
@@ -47,7 +46,6 @@ struct QuarantinedSendIntegrationTests {
             let committed = try await fixture.send("still committed", to: other)
             let send = try SendRoomEventCommand.text("before the repair", in: dm)
 
-            // Act
             let observed = try await owner.running { _ in
                 try await Self.awaitCommit(owner, "the DM is quarantined and the other room committed") { snapshot throws(StoreFailure) -> Bool? in
                     guard case .quarantined = try snapshot.quarantine(of: .room(dm)), try EngineProbes.placed(committed, in: other, snapshot) else {
@@ -81,7 +79,6 @@ struct QuarantinedSendIntegrationTests {
             await owner.release()
             await bob.stop()
 
-            // Assert
             #expect(observed.quarantinedEncryption == .unknown)
             #expect(observed.repairHeldAtSend)
             #expect(observed.quarantinedAtSend)

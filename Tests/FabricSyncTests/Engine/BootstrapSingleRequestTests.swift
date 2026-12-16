@@ -20,7 +20,6 @@ struct BootstrapSingleRequestTests {
     /// order, the most recent activity first: with thirteen rooms to a unit, the snapshot's topics of the thirteen most
     /// active rooms were written at a commit before the other thirteen's.
     @Test func everyPendingRoomComesFromOneRequestNamingNoRoomsAndIsAppliedMostActiveFirst() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         let rooms = (0..<26).map { "!room\($0):example.org" }
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: rooms.enumerated().map { Self.skeletonRoom($1, ts: 1_000 + $0) })))
@@ -28,7 +27,6 @@ struct BootstrapSingleRequestTests {
         local.server.answerOtherChunks { room in Self.snapshotRoom(room) }
         local.server.answerUnnamedChunks(alsoWith: [Self.stranger])
 
-        // Act
         let report = try await BootstrapJob(parts: local.parts(budget: try Self.halfPerUnit()), stop: SyncStopSwitch()).drain()
         let requests = local.server.chunkLog
         let order = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(TopicCommits.all, NoBindings()) }
@@ -38,7 +36,6 @@ struct BootstrapSingleRequestTests {
             try rooms.map { room throws(StoreFailure) in try snapshot.query(LocalCoverage.ofRoom, room).first }
         }
 
-        // Assert
         #expect(requests.count == 1)
         #expect(requests.first?.rooms.count == 26)
         #expect(requests.first.map(Self.filter(of:))?.contains("\"rooms\"") == false)
@@ -58,19 +55,16 @@ struct BootstrapSingleRequestTests {
 
     /// Three planned rooms, few enough to name: the one chunk request's filter lists exactly them, and all three are done.
     @Test func aFewPendingRoomsAreNamedInTheOneRequest() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         let rooms = (0..<3).map { "!few\($0):example.org" }
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: rooms.enumerated().map { Self.skeletonRoom($1, ts: 1_000 + $0) })))
         try await local.apply(through: "s1")
         local.server.answerOtherChunks { room in Self.snapshotRoom(room) }
 
-        // Act
         let report = try await BootstrapJob(parts: local.parts(), stop: SyncStopSwitch()).drain()
         let requests = local.server.chunkLog
         let states = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(PlanStateRows.all, NoBindings()) }
 
-        // Assert
         #expect(requests.count == 1)
         #expect(requests.first.map(Self.filter(of:)).map { filter in rooms.allSatisfy { filter.contains("\"\($0)\"") } } == true)
         #expect(report.rooms == 3)
@@ -84,7 +78,6 @@ struct BootstrapSingleRequestTests {
     /// newly read chunk would have sent as its `set_presence` and so a request the server computes anew; the repeat
     /// keeps the first's. Every room is done, and the job reported only that it fetches as usual.
     @Test func aSnapshotAnsweredAfterTheClientsDeadlineIsAskedAgainUnchangedAfterABackoff() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         let rooms = (0..<26).map { "!late\($0):example.org" }
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: rooms.enumerated().map { Self.skeletonRoom($1, ts: 1_000 + $0) })))
@@ -96,7 +89,6 @@ struct BootstrapSingleRequestTests {
 
         let writer = local.writer
 
-        // Act
         let drained = await Self.drain(job, on: local) {
             try? await SchemaFixture.write(writer) { txn throws(StoreFailure) in
                 try txn.execute(ChoiceWrite.insert, Parameters(OwnPresence.unavailable), effect: .bookkeeping)
@@ -107,7 +99,6 @@ struct BootstrapSingleRequestTests {
         let requests = local.server.chunkLog
         let states = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(PlanStateRows.all, NoBindings()) }
 
-        // Assert
         #expect(requestsAtBackoff == [1, 2])
         #expect(requests.count == 3)
         #expect(Set(requests.map(\.query)).count == 1)
@@ -125,7 +116,6 @@ struct BootstrapSingleRequestTests {
     /// after a failed chunk (L-4: up to an hour under `maintenance`): the chunk refused once waits 2 s, and the request
     /// asks it again at once, with the clock where it was, and every room is done.
     @Test func aRetryRequestEndsThePauseAfterAFailedChunk() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         let rooms = (0..<3).map { "!back\($0):example.org" }
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: rooms.enumerated().map { Self.skeletonRoom($1, ts: 1_000 + $0) })))
@@ -145,7 +135,6 @@ struct BootstrapSingleRequestTests {
         let inThePause = (requests: local.server.chunkLog.count, pause: local.time.nextDeadline?.after)
         let clockBefore = local.time.continuous.now.offset
 
-        // Act
         stop.retrySoon()
         await local.time.settle()
         let afterTheRequest = local.server.chunkLog.count
@@ -153,7 +142,6 @@ struct BootstrapSingleRequestTests {
         await local.time.advance(by: .seconds(2))
         let report = try await task.value.get()
 
-        // Assert
         #expect(inThePause.requests == 1)
         #expect(inThePause.pause == .seconds(2))
         #expect(afterTheRequest == 2)
@@ -166,7 +154,6 @@ struct BootstrapSingleRequestTests {
     /// (`slowServerPause`) and asks the same chunk again; answered then, every room is applied. A job that gave up for the
     /// run instead (the owner's report of 2026-11-22) sends no fifth request and leaves both rooms pending.
     @Test func aServerThatDoesNotAnswerInTimeIsReportedSlowAndAskedAgainAfterAPause() async throws {
-        // Arrange
         let local = try await LocalEngine.make()
         let rooms = (0..<2).map { "!slow\($0):example.org" }
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: rooms.enumerated().map { Self.skeletonRoom($1, ts: 1_000 + $0) })))
@@ -178,14 +165,12 @@ struct BootstrapSingleRequestTests {
         let job = BootstrapJob(parts: local.parts(observer: observer), stop: SyncStopSwitch())
         let before = local.time.continuous.now.offset
 
-        // Act
         let drained = await Self.drain(job, on: local)
         let report = try drained.report.get()
         let requests = local.server.chunkLog
         let waited = local.time.continuous.now.offset - before
         let rows = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(PlanAttemptRows.all, NoBindings()) }
 
-        // Assert
         #expect(drained.requestsAtSleeps == Array(1...limit))
         #expect(requests.count == limit + 1)
         #expect(Set(requests.map(\.query)).count == 1)

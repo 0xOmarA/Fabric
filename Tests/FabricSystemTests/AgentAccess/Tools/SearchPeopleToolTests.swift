@@ -17,18 +17,15 @@ struct SearchPeopleToolTests {
     /// alice, so neither result names one.
     @Test func searchPeopleFindsBobAndCarolByTheirIds() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let client = try await kit.client(.read)
             let bob = kit.world.bob.userID
             let carol = kit.world.carol.userID
 
-            // Act
             let forBob = try await client.callTool("search_people", arguments: ["query": .string(bob.rawValue)])
             let forCarol = try await client.callTool("search_people", arguments: ["query": .string(carol.rawValue)])
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             let bobs = try forBob.member("structured").member("people").elements()
             let foundBob = try #require(bobs.first { (try? $0.decode(UserId.self, at: "person")) == bob })
             #expect(foundBob["direct_conversation"] == nil)
@@ -46,7 +43,6 @@ extension SearchPeopleToolTests {
     /// (agent access 4.10).
     @Test func searchPeopleNamesOnlyADirectChatTheGrantShows() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let alice = kit.world.alice.user
             let bob = kit.world.bob.userID
             let room = try kit.scratchRoom()
@@ -68,7 +64,6 @@ extension SearchPeopleToolTests {
             let included = try await kit.client(.read)
             let excluded = try await kit.client(.read, encrypted: .excluded)
 
-            // Act
             var found: [JSONView] = []
             var listed: [[JSONView]] = []
             for client in [included, excluded] {
@@ -79,7 +74,6 @@ extension SearchPeopleToolTests {
                 await client.stop()
             }
 
-            // Assert
             #expect(try found[0].decode(RoomId.self, at: "direct_conversation") == room)
             #expect(found[1]["direct_conversation"] == nil)
             #expect(try listed[0].map { try $0.decode(RoomId.self, at: "id") } == [room])
@@ -97,7 +91,6 @@ extension SearchPeopleToolTests {
     /// (dana a `contact` through a hidden room).
     @Test func aPersonOnlyInAHiddenConversationIsNoContact() async throws {
         try await MCPScenario.with { kit in
-            // Arrange
             let alice = kit.world.alice.user
             let carol = kit.world.carol
             let room = try kit.scratchRoom()
@@ -121,7 +114,6 @@ extension SearchPeopleToolTests {
             let excluded = try await kit.client(.read, encrypted: .excluded)
             let local = String(dana.userID.rawValue.dropFirst().prefix { $0 != ":" })
 
-            // Act
             var found: [[JSONView]] = []
             for (client, query) in [(included, local), (excluded, local), (excluded, dana.userID.rawValue), (excluded, String(carol.userID.rawValue.dropFirst().prefix { $0 != ":" }))] {
                 let people = try await client.callTool("search_people", arguments: ["query": .string(query)]).member("structured").member("people")
@@ -132,7 +124,6 @@ extension SearchPeopleToolTests {
                 await client.stop()
             }
 
-            // Assert
             let danaIn = { (people: [JSONView]) in people.first { (try? $0.decode(UserId.self, at: "person")) == dana.userID } }
             #expect(try danaIn(found[0])?.decode(String.self, at: "source") == "contact")
             for people in [found[1], found[2]] {

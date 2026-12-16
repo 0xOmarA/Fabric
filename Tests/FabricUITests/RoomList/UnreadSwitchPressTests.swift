@@ -9,7 +9,6 @@ struct UnreadSwitchPressTests {
     /// Pointer-down holds the switch without flipping it; the release inside flips it once; a press dragged out and
     /// released leaves it as it was.
     @Test func theSwitchFlipsOnReleaseInsideOnly() throws {
-        // Arrange
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 80), styleMask: [.borderless], backing: .buffered, defer: true)
         let toggle = ListSwitch()
         toggle.frame.origin = NSPoint(x: 20, y: 20)
@@ -21,7 +20,6 @@ struct UnreadSwitchPressTests {
                 eventNumber: 0, clickCount: 1, pressure: 1))
         }
 
-        // Act
         toggle.mouseDown(with: try event(.leftMouseDown, middle))
         let held = (toggle.isPressed, toggle.state)
         toggle.mouseUp(with: try event(.leftMouseUp, middle))
@@ -31,7 +29,6 @@ struct UnreadSwitchPressTests {
         toggle.mouseUp(with: try event(.leftMouseUp, middle))
         let cancelled = toggle.state
 
-        // Assert
         #expect(held == (true, .off))
         #expect(released == (false, .on))
         #expect(cancelled == .on)

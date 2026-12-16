@@ -10,7 +10,6 @@ struct ForwardDestinationIdentityTests {
     /// A unique canonical address first, then a unique topic's opening words, then a unique member count, then the last
     /// six characters of the room ID; a name no other conversation has shows alone.
     @Test func duplicatesAreToldApartByWhatAPersonReads() throws {
-        // Arrange
         let one = try RoomId("!Nih2zd3YF0tje730Kz6ISdCpgVo7gJEuWtg0fKyVBDU")
         let two = try RoomId("!Qx81mVb0Lr5sWq2Zt7nYpK4cHd9eJf3gTu6aRi1oPlM")
         let alias = try RoomAlias("#plans:example.org")
@@ -24,7 +23,6 @@ struct ForwardDestinationIdentityTests {
         let counts = [ConversationChoice(room: one, name: "Design archive", members: 3), ConversationChoice(room: two, name: "Design archive", members: 12)]
         let alike = [ConversationChoice(room: one, name: "Design archive", members: 3), ConversationChoice(room: two, name: "Design archive", members: 3)]
 
-        // Act
         let mixed = ConversationChoice.display([aliased, unaliased])
         let shared = ConversationChoice.display([aliased, colliding])
         let byTopic = ConversationChoice.display(topics)
@@ -33,7 +31,6 @@ struct ForwardDestinationIdentityTests {
         let unique = ConversationChoice.display([aliased])
         let everyIdentity = (mixed + shared + byTopic + byCount + byTail).compactMap(\.identity)
 
-        // Assert
         #expect(mixed.map(\.identity) == [alias.rawValue, "…i1oPlM"])
         #expect(shared.map(\.identity) == ["…KyVBDU", "…i1oPlM"])
         #expect(byTopic.map(\.identity) == ["Old reviews and the pictures we kept…", "Moved here from the old server"])

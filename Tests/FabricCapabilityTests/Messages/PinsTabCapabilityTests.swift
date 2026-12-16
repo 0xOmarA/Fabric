@@ -21,7 +21,6 @@ struct PinsTabCapabilityTests {
     @Test(arguments: HomeserverKind.allCases)
     func pinsTabFollowsAnotherClientsPinsAndOffersNoUnpinWithoutThePower(_ homeserver: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: homeserver) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -35,7 +34,6 @@ struct PinsTabCapabilityTests {
             try await app.settle("the empty Pins tab") { (window.pinsTab?.stateView as? TextStateView) != nil }
             let emptyBody = (window.pinsTab?.stateView as? TextStateView)?.bodyLabel?.stringValue.replacingOccurrences(of: "\u{00A0}", with: " ")
 
-            // Act
             _ = try await bob.pin([first, second], in: room)
             try await app.settle("both of Bob's pins listed") { Self.events(in: window) == [first, second] && window.header.pinCount == 2 }
             let listed = Self.events(in: window)
@@ -45,7 +43,6 @@ struct PinsTabCapabilityTests {
             try await app.settle("Bob's first pin gone") { Self.events(in: window) == [second] && window.header.pinCount == 1 }
             let afterUnpin = Self.events(in: window)
 
-            // Assert
             #expect(emptyBody == L10n.pinsTabEmptyBody())
             #expect(listed == [first, second])
             #expect(menu == [L10n.messageMenuCopyLink(), L10n.messageMenuCopy()])

@@ -26,10 +26,8 @@ struct AgentSoakGuiReportTests {
     /// reported in bytes per hour. The bundled agent observes the Mac's real sleep, wake and path events, which a test
     /// cannot inject, so PN 4.2's sleep, wake and path changes are not part of this run.
     @Test func bundledAgentIdleFootprintOverTwoHoursReport() async throws {
-        // Arrange
         let minutes = SoakScale.minutes
 
-        // Act
         let samples = try await BundledAgentScenario.with(keepAlive: true) { context in
             var samples: [FootprintSample] = []
             let start = ContinuousClock.now
@@ -47,7 +45,6 @@ struct AgentSoakGuiReportTests {
             return samples
         }
 
-        // Assert
         let lastHour = samples.suffix(max(samples.count / 2, 2))
         #expect(samples.count == minutes)
         try ReportRun.record(
@@ -67,10 +64,8 @@ struct AgentSoakGuiReportTests {
     /// the idle window (against 0.1%), and the idle window's held and early long polls and other requests (PN 1.15).
     /// Gating: every handover completes, and the agent's lease census logs no owner component that outlived its lease.
     @Test func bundledAgentFootprintAndIdleCpuOverAMillionEventsReport() async throws {
-        // Arrange
         let plan = SoakPlan.full(events: SoakScale.events)
 
-        // Act
         let run = try await BundledAgentScenario.with(keepAlive: true) { context in
             let capture = try await LeaseFaultCapture.start(folder: context.scenario.folder)
             let outcome: Result<BundledSoakRun, any Error>
@@ -84,7 +79,6 @@ struct AgentSoakGuiReportTests {
             return try outcome.get().with(faults: faults)
         }
 
-        // Assert
         #expect(run.samples.count == plan.handovers)
         #expect(run.leaseFaults.isEmpty, "owner components outlived their lease: \(run.leaseFaults)")
         try ReportRun.record(

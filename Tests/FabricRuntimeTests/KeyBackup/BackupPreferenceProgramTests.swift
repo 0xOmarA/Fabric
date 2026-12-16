@@ -12,17 +12,14 @@ import Testing
 struct BackupPreferenceProgramTests {
     /// `enableBackup`'s step 10 plans exactly the patch `m.key_backup` `{enabled: true}`.
     @Test func enableBackupProgramPlansTheEnabledPreference() async throws {
-        // Arrange
         let unit = try await KeyBackupUnit.make()
         let groups = Self.patchGroups(of: .enableBackup)
         let payload = IdentityOperationPayload(operation: IntentID.random(), kind: .enableBackup)
 
-        // Act
         let planned = try await unit.write { txn throws(StoreFailure) in
             try Self.planned(PatchGroup.enableBackupPreference, for: payload, in: txn)
         }
 
-        // Assert
         #expect(groups.last == .enableBackupPreference)
         #expect(planned == [.keyBackup(.enabled)])
     }
@@ -30,30 +27,24 @@ struct BackupPreferenceProgramTests {
     /// `disableBackup` is one patch phase and the end: the phase plans exactly `m.key_backup` `{enabled: false}`, and
     /// nothing in the program reads, creates, signs or deletes a backup version or touches `m.megolm_backup.v1`.
     @Test func disableBackupProgramPlansOnlyTheDisabledPreference() async throws {
-        // Arrange
         let unit = try await KeyBackupUnit.make()
         let program = OperationProgram.steps(for: .disableBackup)
         let payload = IdentityOperationPayload(operation: IntentID.random(), kind: .disableBackup)
 
-        // Act
         let planned = try await unit.write { txn throws(StoreFailure) in
             try Self.planned(PatchGroup.disableBackupPreference, for: payload, in: txn)
         }
 
-        // Assert
         #expect(program == [ProgramStep(1, .patches(.disableBackupPreference, resume: .refetch, onPrecondition: .fault)), ProgramStep(2, .finish)])
         #expect(planned == [.keyBackup(.disabled)])
     }
 
     /// The new kind keeps every earlier persisted code and adds its own after them, and its tagged form round-trips.
     @Test func disableBackupIsAppendedToThePersistedKinds() throws {
-        // Arrange
         let kind = IdentityOperationKind.disableBackup
 
-        // Act
         let decoded = try IdentityOperationKind(json: try JSONDocument.parse(kind.jsonValue().encoded()).root)
 
-        // Assert
         #expect(decoded == kind)
         #expect(kind.code.rawValue == 9)
         #expect(IdentityOperationCode.allCases.map(\.rawValue) == Array(1...10))
@@ -63,13 +54,10 @@ struct BackupPreferenceProgramTests {
     /// `adoptIdentity` reads the server's backup version with the secrets, before the own keys, so the unlock decides from
     /// a fresh read rather than a store that has never read one.
     @Test func adoptionReadsTheBackupVersionWithTheSecrets() {
-        // Arrange
         let kind = CheckKind.unlockSecrets
 
-        // Act
         let reads = OperationChecks.reads(of: kind)
 
-        // Assert
         #expect(reads == SecretName.held.map { CheckRead.document(.secret($0)) } + [.version, .ownKeys])
     }
 

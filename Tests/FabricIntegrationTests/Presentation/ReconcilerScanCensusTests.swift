@@ -23,7 +23,6 @@ struct ReconcilerScanCensusTests {
     /// page of them at once, and holds none after it.
     @Test(arguments: [300, 600])
     func passOverDeliveredRowsHoldsOnePageOfThemAtOnce(delivered: Int) async throws {
-        // Arrange
         let census = ResourceCensus.standalone()
         let fixture = try await PosterFixture.make(census: census)
         try await fixture.createRoom(Self.room, members: [Self.bob])
@@ -31,10 +30,8 @@ struct ReconcilerScanCensusTests {
         while try await fixture.reconciler.pass().next == .immediately {}
         census.heldBytes(Self.rows).resetPeak()
 
-        // Act
         let outcome = try await fixture.reconciler.pass()
 
-        // Assert
         #expect(try fixture.center.state().delivered.count == delivered)
         #expect(outcome.added.isEmpty)
         #expect(census.heldBytes(Self.rows).reading == HeldReading(current: 0, peak: Self.page, imbalances: 0))
@@ -45,16 +42,13 @@ struct ReconcilerScanCensusTests {
     /// holding at most one page of them at once, and holds none after it.
     @Test(arguments: [300, 600])
     func prepareOverPendingRowsHoldsOnePageOfThemAtOnce(pending: Int) async throws {
-        // Arrange
         let census = ResourceCensus.standalone()
         let fixture = try await PosterFixture.make(census: census)
         try await fixture.createRoom(Self.room, members: [Self.bob])
         try await Self.decide(pending, in: fixture)
 
-        // Act
         try await fixture.reconciler.prepare()
 
-        // Assert
         #expect(try fixture.center.state().delivered.isEmpty)
         #expect(census.heldBytes(Self.rows).reading == HeldReading(current: 0, peak: Self.page, imbalances: 0))
         await fixture.release()

@@ -15,13 +15,10 @@ struct WindowCaptureTests {
     /// Without the grant the capture answers `screenRecordingNotGranted` with the owner's one-time step, and never asks
     /// for the windows: listing them is what would make macOS prompt.
     @Test func captureWithoutTheGrantAnswersNotGrantedAndListsNothing() {
-        // Arrange
         let system = StandInCaptureSystem(grant: .notGranted, windows: [StandInCaptureSystem.window(7, owner: WindowCapture.capturableOwner)])
 
-        // Act
         let result = WindowCapture.capture(windowNumber: 7, path: "/Captures/never.png", deadline: Self.deadline, system: system)
 
-        // Assert
         guard case .screenRecordingNotGranted(let instruction) = result else {
             Issue.record("expected screenRecordingNotGranted, got \(result)")
             return
@@ -36,13 +33,10 @@ struct WindowCaptureTests {
     /// listed under the number asked for.
     @Test(arguments: ["com.apple.Safari", "app.fabric.mac", "app.fabric.mac.testdriver", nil] as [String?])
     func windowOfAnotherOwnerIsRefusedAndNeverCaptured(owner: String?) {
-        // Arrange
         let system = StandInCaptureSystem(grant: .granted, windows: [StandInCaptureSystem.window(7, owner: owner)])
 
-        // Act
         let result = WindowCapture.capture(windowNumber: 7, path: "/Captures/never.png", deadline: Self.deadline, system: system)
 
-        // Assert
         guard case .failed(let reason) = result else {
             Issue.record("expected the window to be refused, got \(result)")
             return
@@ -55,16 +49,13 @@ struct WindowCaptureTests {
     /// The scratch bundle's window under the number asked for is captured into the path asked for, and no other window
     /// is.
     @Test func scratchBundlesWindowIsCapturedAlone() {
-        // Arrange
         let system = StandInCaptureSystem(grant: .granted, windows: [
             StandInCaptureSystem.window(6, owner: WindowCapture.capturableOwner),
             StandInCaptureSystem.window(7, owner: WindowCapture.capturableOwner),
         ])
 
-        // Act
         let result = WindowCapture.capture(windowNumber: 7, path: "/Captures/shell.png", deadline: Self.deadline, system: system)
 
-        // Assert
         #expect(result == StandInCaptureSystem.captured("/Captures/shell.png"))
         #expect(system.log.captured == [CapturedWindow(number: 7, path: "/Captures/shell.png")])
     }

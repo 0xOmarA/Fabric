@@ -28,17 +28,14 @@ struct AccountInformationReadingTests {
     /// Online status that could not be read stays, says so and offers Try Again, which reads it again, rather than
     /// leaving the section out (C-287).
     @Test func unreadableOnlineStatusSaysSoWithTryAgain() async throws {
-        // Arrange
         var performed: [AccountFormAction] = []
         let model = AccountFormModel(facts: try Self.facts { $0.showOnline = nil; $0.presenceUnreadable = true }) { performed.append($0) }
         let form = await HostedForm(model)
         let labels = await form.labels(showing: AccountFormCopy.presenceUnreadable)
 
-        // Act
         let pressed = form.press(AccountFormCopy.tryAgain)
         form.close()
 
-        // Assert
         #expect(labels.contains(AccountFormCopy.onlineStatus), "\(labels)")
         #expect(labels.contains(AccountFormCopy.presenceUnreadable), "\(labels)")
         #expect(pressed)
@@ -49,17 +46,14 @@ struct AccountInformationReadingTests {
     /// saying so with Try Again in the Status field's place, which reads it again (C-287: the setting held it, but no
     /// test read the form's line, so Account information could drop it and nothing failed).
     @Test func unreadableOwnStatusSaysSoWithTryAgain() async throws {
-        // Arrange
         var performed: [AccountFormAction] = []
         let model = AccountFormModel(facts: try Self.facts { $0.showOnline = true; $0.statusUnreadable = true }) { performed.append($0) }
         let form = await HostedForm(model)
         let labels = await form.labels(showing: AccountFormCopy.statusUnreadable)
 
-        // Act
         let pressed = form.press(AccountFormCopy.tryAgain)
         form.close()
 
-        // Assert
         #expect(labels.contains(AccountFormCopy.onlineStatus), "\(labels)")
         #expect(labels.contains(AccountFormCopy.showOnline), "\(labels)")
         #expect(labels.contains(AccountFormCopy.statusUnreadable), "\(labels)")
@@ -70,20 +64,17 @@ struct AccountInformationReadingTests {
     /// A Find Me box Fabric has not asked the identity server about shows the mixed state, never an unchecked box, and
     /// the checked and unchecked ones show theirs (C-285).
     @Test func aFindMeBoxNotAskedYetIsMixed() async throws {
-        // Arrange
         let other = "noor@example.org"
         let model = AccountFormModel(facts: try Self.facts { facts in
             facts.contacts = .listed([Self.email, other, Self.phone], kinds: [Self.email: .email, other: .email, Self.phone: .phone])
             facts.findMe = FindMeFacts(server: "vector.im", boxes: [Self.email: .unknown, other: .checked, Self.phone: .unchecked])
         }) { _ in }
 
-        // Act
         let form = await HostedForm(model)
         let marks = TestViews.descendants(of: form.host).compactMap { $0 as? FabricChoiceMark }
         let states = Dictionary(marks.map { ($0.cell?.accessibilityLabel() ?? "", $0.state) }, uniquingKeysWith: { first, _ in first })
         form.close()
 
-        // Assert
         let mixed = states.filter { $0.value == .mixed }.map(\.key)
         #expect(mixed.count == 1, "\(states)")
         #expect(mixed.first?.contains(Self.email) == true, "\(states)")
@@ -94,18 +85,15 @@ struct AccountInformationReadingTests {
     /// Each address is read with its kind first, with Find Me boxes and without (C-284).
     @Test(arguments: [false, true])
     func addressesAreReadWithTheirKind(findMe: Bool) async throws {
-        // Arrange
         let model = AccountFormModel(facts: try Self.facts { facts in
             facts.contacts = .listed([Self.email, Self.phone], kinds: [Self.email: .email, Self.phone: .phone])
             facts.findMe = findMe ? FindMeFacts(server: "vector.im", boxes: [Self.email: .checked, Self.phone: .checked]) : nil
         }) { _ in }
 
-        // Act
         let form = await HostedForm(model)
         let labels = await form.labels { labels in labels.contains { $0.hasPrefix(AccountFormCopy.phoneKind + ", ") } }
         form.close()
 
-        // Assert
         #expect(labels.contains { $0.hasPrefix(AccountFormCopy.emailKind + ", ") && $0.contains(Self.email) }, "\(labels)")
         #expect(labels.contains { $0.hasPrefix(AccountFormCopy.phoneKind + ", ") && $0.contains(AccountFormCopy.shown(Self.phone, kind: .phone)) }, "\(labels)")
     }

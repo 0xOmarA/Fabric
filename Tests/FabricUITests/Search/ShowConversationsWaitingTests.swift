@@ -17,7 +17,6 @@ struct ShowConversationsWaitingTests {
     /// still to download. Locked plans gets the waiting limit and stands after the waiting header and its help line; Open
     /// plans stands under Still Downloading. Fails if the history's limit wins for Locked plans (develop 761f9f35fe, H24).
     @Test func aConversationWaitingForKeysStandsUnderTheWaitingHelpEvenWhileItsHistoryDownloads() throws {
-        // Arrange
         let locked = try RoomId("!locked:example.org")
         let open = try RoomId("!open:example.org")
         let instant = ServerInstant(milliseconds: 1_763_900_000_000)
@@ -33,7 +32,6 @@ struct ShowConversationsWaitingTests {
         let calendar = Calendar(identifier: .gregorian)
         let locale = Locale(identifier: "en_US")
 
-        // Act
         let limits = SeamResultsSource.limits(of: report)
         let menu = SearchCoverageMenu.make(
             limits.map { SearchIncompleteConversation(room: $0.room, name: names[$0.room] ?? "", limit: $0.limit) },
@@ -41,7 +39,6 @@ struct ShowConversationsWaitingTests {
             calendar: calendar, locale: locale, target: nil, action: #selector(NSResponder.noResponder(for:)))
         let titles = menu.items.map(\.title)
 
-        // Assert
         #expect(limits.first { $0.room == locked }?.limit == .waitingForKeys(messages: 4))
         let downloading = try #require(titles.firstIndex(of: "Still Downloading"), "\(titles)")
         let waiting = try #require(titles.firstIndex(of: "Can't Be Read Yet"), "\(titles)")

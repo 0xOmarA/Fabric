@@ -30,7 +30,6 @@ struct PartedMemberLoadingTests {
     /// passes (it looks again and waits again); after the room's final part, with the position still `s1`, it still
     /// waits; once the last unit stores `s2` it reads `GET /members?at=s2` and completes the list.
     @Test func aLoadingAskedForDuringTheRoomsStatePartsCompletesTheListAfterThem() async throws {
-        // Arrange
         let synced = try await LoadMembersTests.synced(members: 8)
         let local = synced.local
         let budget = PartedDeltaScript().budget
@@ -52,7 +51,6 @@ struct PartedMemberLoadingTests {
             CrashScopeRule(name: "sync.afterSegment", match: .occurrence(2), action: .pause(afterFinalPart)),
         ]
 
-        // Act
         let observed = try await CrashPoints.withRules(rules, world: local.fixture.rootURL) { _ async throws -> PartedLoading in
             let run = local.start(budget: budget)
             _ = await afterFirstPart.arrival()
@@ -83,7 +81,6 @@ struct PartedMemberLoadingTests {
         }
         await engine.stop()
 
-        // Assert
         let awaitParts = LoadMembersStep.awaitParts.rawValue
         #expect(observed.duringParts == PartsReading(applying: true, position: "s1"))
         #expect(observed.waiting == awaitParts)

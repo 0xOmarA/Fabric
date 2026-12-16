@@ -19,12 +19,10 @@ struct ObservedAccountServerClockTests {
     /// the agent never having owned the account.
     @Test func quotaChargedCommandRunsWhileTheAppOwnsTheAccount() async throws {
         try await MCPScenario.with(owner: .app, catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             let room = try kit.scratchRoom()
             let alice = kit.world.alice.key
 
-            // Act
             let answer = try await client.callTool(
                 "fixture_step",
                 arguments: [
@@ -38,7 +36,6 @@ struct ObservedAccountServerClockTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(ToolCallAnswer(answer).isError == false)
             #expect((try? answer.member("structured").decode(String.self, at: "state")) == "waiting")
             let outcomes: [String?] = rows.map { try? $0.decode(String.self, at: "outcome") }

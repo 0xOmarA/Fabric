@@ -12,37 +12,28 @@ struct ForwardRecipientSearchTests {
     }
 
     @Test func emptyTextListsEveryRecipientInOrder() throws {
-        // Arrange
         let recipients = try ["design", "all-hands", "Zoë"].map(Self.room)
 
-        // Act
         let found = ForwardRecipientSearch.matching("  ", in: recipients)
 
-        // Assert
         #expect(found == recipients)
     }
 
     @Test func namesStartingWithTheTextComeBeforeWordsThenAnywhere() throws {
-        // Arrange
         let recipients = try ["team-design", "redesign", "Design reviews", "design-reference", "general"].map(Self.room)
 
-        // Act
         let found = ForwardRecipientSearch.matching("DES", in: recipients).map(\.name)
 
-        // Assert
         #expect(found == ["Design reviews", "design-reference", "team-design", "redesign"])
     }
 
     @Test func accentsAndCaseAreIgnored() throws {
-        // Arrange
         let recipients = try ["Zoë Park", "Renée", "Bob"].map(Self.room)
 
-        // Act
         let zoe = ForwardRecipientSearch.matching("zoe", in: recipients).map(\.name)
         let renee = ForwardRecipientSearch.matching("RENEE", in: recipients).map(\.name)
         let none = ForwardRecipientSearch.matching("xyz", in: recipients)
 
-        // Assert
         #expect(zoe == ["Zoë Park"])
         #expect(renee == ["Renée"])
         #expect(none.isEmpty)

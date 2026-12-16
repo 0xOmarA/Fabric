@@ -16,11 +16,9 @@ struct WorkBoundMigrationTests {
     /// exists and is empty, and the fixture's intent is kept as it was. An intent from before the step has no bound row, so the
     /// engine starts its hour the first time it looks at it (`IntentEngine.boundAdmits`).
     @Test func versionThreeGainsAnEmptyBoundsTable() async throws {
-        // Arrange
         let target = try Self.copy(of: .third)
         let intentsBefore = try RawStore.integer("SELECT count(*) FROM intent", on: target.store)
 
-        // Act
         let writer = try await target.writer()
         _ = try await target.migrator().runPendingSteps(writer: writer, context: SchemaFixture.context, trace: TraceID.random())
         await writer.release()
@@ -28,7 +26,6 @@ struct WorkBoundMigrationTests {
         let bounds = try RawStore.integer("SELECT count(*) FROM intent_bound", on: target.store)
         let intentsAfter = try RawStore.integer("SELECT count(*) FROM intent", on: target.store)
 
-        // Assert
         #expect(version == WorkModule.currentVersion.value)
         #expect(version == 5)
         #expect(bounds == 0)
@@ -39,13 +36,11 @@ struct WorkBoundMigrationTests {
     /// (`schemaTooNew(4)`), its readers open it read-only at version 4, and the file keeps its exact bytes, so no older
     /// build sends a held message by itself.
     @Test func aBuildThatKnowsVersionThreeRefusesTheStoreAndLeavesItUnchanged() async throws {
-        // Arrange
         let target = try Self.copy(of: .fourth)
         let older = try SchemaModuleSet.accountStore(
             AccountSchema.dataCoreModules.filter { $0.id != WorkModule.id } + [VersionThreeWorkModule.self])
         let before = try FileBytes.digest(target.store.paths.store)
 
-        // Act
         let acquisition: OwnershipFailure?
         do {
             _ = try await FileLeaseAcquirer(modules: older).acquire(target.store, as: .app, wait: .immediate)
@@ -56,7 +51,6 @@ struct WorkBoundMigrationTests {
         let outcome = try StoreOpening.openReaders(target.store, modules: older, connections: try ReaderCount(1), profile: .host, sealing: target.keys)
         let after = try FileBytes.digest(target.store.paths.store)
 
-        // Assert
         #expect(acquisition == .schemaTooNew(.fourth))
         #expect(OpenedStore.summary(outcome) == .readOnly(4))
         #expect(after == before)
@@ -66,10 +60,8 @@ struct WorkBoundMigrationTests {
     /// keeps its act's instant with no wait, boot, continuous reading or wall reading, which the engine's first look gives
     /// it once (`IntentBoundMark.waited(at:bound:)`, never more than five minutes short of the bound).
     @Test func versionFourKeepsItsBoundRowWithNoWait() async throws {
-        // Arrange
         let target = try Self.copy(of: .fourth)
 
-        // Act
         let writer = try await target.writer()
         _ = try await target.migrator().runPendingSteps(writer: writer, context: SchemaFixture.context, trace: TraceID.random())
         await writer.release()
@@ -78,7 +70,6 @@ struct WorkBoundMigrationTests {
         let unset = try RawStore.integer(
             "SELECT count(*) FROM intent_bound WHERE waited_ms IS NULL AND boot IS NULL AND mono_ms IS NULL AND read_ms IS NULL", on: target.store)
 
-        // Assert
         #expect(version == 5)
         #expect(since == 1_794_700_800_000)
         #expect(unset == 1)
@@ -88,13 +79,11 @@ struct WorkBoundMigrationTests {
     /// (`schemaTooNew(5)`), its readers open it read-only at version 5, and the file keeps its exact bytes, so no build
     /// that judges the bound on two clocks writes into it.
     @Test func aBuildThatKnowsVersionFourRefusesTheStoreAndLeavesItUnchanged() async throws {
-        // Arrange
         let target = try Self.copy(of: .fifth)
         let older = try SchemaModuleSet.accountStore(
             AccountSchema.dataCoreModules.filter { $0.id != WorkModule.id } + [VersionFourWorkModule.self])
         let before = try FileBytes.digest(target.store.paths.store)
 
-        // Act
         let acquisition: OwnershipFailure?
         do {
             _ = try await FileLeaseAcquirer(modules: older).acquire(target.store, as: .app, wait: .immediate)
@@ -105,7 +94,6 @@ struct WorkBoundMigrationTests {
         let outcome = try StoreOpening.openReaders(target.store, modules: older, connections: try ReaderCount(1), profile: .host, sealing: target.keys)
         let after = try FileBytes.digest(target.store.paths.store)
 
-        // Assert
         #expect(acquisition == .schemaTooNew(.fifth))
         #expect(OpenedStore.summary(outcome) == .readOnly(5))
         #expect(after == before)

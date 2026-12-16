@@ -16,13 +16,11 @@ struct HostAgentAccessServerTests {
     /// A catalog with every production tool twice fails 5.8: nothing is composed and `accessFailed` names the catalog;
     /// the runtime still answers `status` afterwards.
     @Test func catalogFailingItsChecksLeavesTheServerOffAndTheHostRunning() async throws {
-        // Arrange
         let host = try await ComposedHost.build(named: "catalog-fails", ["--host-role", "agent", "--clock", "manual"])
         let running = try await host.running()
         let access = ProcessAccess(initial: running.runtime)
         let failing = AccessCatalog.productionEntries + AccessCatalog.productionEntries
 
-        // Act
         let composition = await HostAgentAccessServer.compose(
             port: .anyFree, rates: .standard, catalog: failing, listPageSize: .standard, environment: host.environment, access: access, demand: HostDemand(),
             output: HostOutput(sink: host.lines))
@@ -37,7 +35,6 @@ struct HostAgentAccessServerTests {
         let status = await running.send("status")
         await running.quit()
 
-        // Assert
         #expect(!composed)
         let failed = host.lines.events(named: "accessFailed")
         #expect(failed.count == 1)

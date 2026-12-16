@@ -9,7 +9,6 @@ struct InteractionTreatmentTests {
     /// Every phase has a distinct sample so falling through to another phase fails.
     @Test(arguments: ComponentGalleryAppearance.allCases, InteractionPlate.allCases)
     func plateKeepsTheExpectedPrecedenceAndClipping(appearance: ComponentGalleryAppearance, phase: InteractionPlate) throws {
-        // Arrange
         let sample = InteractionSample()
         let state: InteractionState = switch phase {
         case .rest: InteractionState()
@@ -20,13 +19,11 @@ struct InteractionTreatmentTests {
         case .disabled: InteractionState(isEnabled: false, isHovered: true, isPressed: true, selection: .key, isFocused: true)
         }
 
-        // Act
         let bitmap = try sample.bitmap(state, appearance: appearance)
         let plate = try Self.pixel(bitmap, x: 24, y: 22)
         let corner = try Self.pixel(bitmap, x: 10, y: 10)
         let outside = try Self.pixel(bitmap, x: 9, y: 22)
 
-        // Assert
         #expect(state.plate == phase)
         #expect(plate == sample.expected(phase))
         #expect(corner.last == 0)
@@ -36,10 +33,8 @@ struct InteractionTreatmentTests {
     /// A focused selected row keeps its selected fill. Reuse drops the line and halo without changing the plate bounds.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func focusSharesThePlatePathAndClearsWhenTheActionIsDisabled(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let sample = InteractionSample()
 
-        // Act
         let focused = try sample.bitmap(InteractionState(selection: .key, isFocused: true), appearance: appearance)
         let disabled = try sample.bitmap(InteractionState(isEnabled: false, selection: .key, isFocused: true), appearance: appearance)
         let centre = try Self.pixel(focused, x: 24, y: 22)
@@ -48,7 +43,6 @@ struct InteractionTreatmentTests {
         let clearedEdge = try Self.pixel(disabled, x: 9, y: 22)
         let clearedHalo = try Self.pixel(disabled, x: 6, y: 22)
 
-        // Assert
         #expect(centre == sample.expected(.selected))
         #expect(edge == [255, 255, 255, 255])
         #expect(halo == [0, 255, 255, 255])

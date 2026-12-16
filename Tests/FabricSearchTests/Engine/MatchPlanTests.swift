@@ -200,16 +200,13 @@ struct MatchPlanTests {
 
     /// if a term matched inside a word (the owner's first report).
     @Test func wholeWordOutranksItsForm() throws {
-        // Arrange
         let file = try Self.searchFile()
         let deploy = Self.term("deploy", also: [(.form, "deploy", .form)])
         let search = Self.term("search", also: [(.form, "search", .form)])
 
-        // Act
         let deployed = try Self.run(Self.query([.term(deploy)]), on: file)
         let searched = try Self.run(Self.query([.term(search)]), on: file)
 
-        // Assert
         #expect(deployed[1]?.grades == [.folded])
         #expect(deployed[2]?.grades == [.form])
         #expect(deployed[2]?.positions == [[0]])
@@ -222,15 +219,12 @@ struct MatchPlanTests {
     /// order 3. Fails if colocated forms shifted later positions ("planned" would not be at 2), or if order were
     /// ignored (row 6 would equal row 2).
     @Test func closenessComesFromPositions() throws {
-        // Arrange
         let file = try Self.searchFile()
         let deploy = Self.term("deploy", also: [(.form, "deploy", .form)])
         let plan = Self.term("plan", also: [(.form, "plan", .form)])
 
-        // Act
         let matches = try Self.run(Self.query([.term(deploy), .term(plan)]), on: file)
 
-        // Assert
         #expect(matches[1]?.closeness == .adjacentInOrder)
         #expect(matches[2]?.closeness == .withinEightInOrder)
         #expect(matches[2]?.quality == .form)
@@ -240,7 +234,6 @@ struct MatchPlanTests {
     /// A word that is part of a compound grades 8 (M11), and the compound typed whole matches its parts in order as
     /// a phrase at grade 9 (M9). Fails if the part mark did not cap the grade, or if a compound term had no phrase.
     @Test func compoundPartsGradeBelowWholeWords() throws {
-        // Arrange
         let file = try Self.searchFile()
         let snake = Self.term("snake", also: [(.part, "snake", .part)])
         let compound = AnalyzedTerm(
@@ -250,11 +243,9 @@ struct MatchPlanTests {
                 [TermAlternative(token: Self.word(0, "case"), beginning: false, grade: .folded)],
             ])
 
-        // Act
         let part = try Self.run(Self.query([.term(snake)]), on: file)
         let whole = try Self.run(Self.query([.term(compound)]), on: file)
 
-        // Assert
         #expect(part[3]?.grades == [.part])
         #expect(whole[3]?.grades == [.folded])
         #expect(Set(whole.keys) == [3])
@@ -263,16 +254,13 @@ struct MatchPlanTests {
     /// A typed accent the message also has grades 10, the folded match 9 (M18). Fails if the accented spelling were
     /// not at the word's position or not graded above the folded word.
     @Test func sameAccentsOutrankFolded() throws {
-        // Arrange
         let file = try Self.searchFile()
         let accented = Self.term("cafe", also: [(.accented, "café", .accented)])
         let plain = Self.term("cafe")
 
-        // Act
         let withAccent = try Self.run(Self.query([.term(accented)]), on: file)
         let withoutAccent = try Self.run(Self.query([.term(plain)]), on: file)
 
-        // Assert
         #expect(withAccent[4]?.grades == [.accented])
         #expect(withoutAccent[4]?.grades == [.folded])
     }
@@ -282,7 +270,6 @@ struct MatchPlanTests {
     /// so does a quoted phrase holding such a term. "京都" alone holds no "東京都". Fails if the plan built its phrase
     /// from `.word` alternatives only (none of these would match anything).
     @Test func chineseJapaneseAndMixedTermsMatchAsPhrases() throws {
-        // Arrange
         let file = try Self.searchFile()
         let tokyoMetropolis = AnalyzedTerm(
             alternatives: [],
@@ -298,12 +285,10 @@ struct MatchPlanTests {
             ])
         let office = AnalyzedTerm(alternatives: [Self.alternative(.cjkCharacter, "庁", .folded)], parts: [])
 
-        // Act
         let metropolis = try Self.run(Self.query([.term(tokyoMetropolis)]), on: file)
         let toward = try Self.run(Self.query([.term(towardTokyo)]), on: file)
         let quoted = try Self.run(Self.query([.phrase([tokyoMetropolis, office])]), on: file)
 
-        // Assert
         #expect(Set(metropolis.keys) == [8])
         #expect(metropolis[8]?.grades == [.folded])
         #expect(Set(toward.keys) == [9])
@@ -317,7 +302,6 @@ struct MatchPlanTests {
     /// its position at 9 and never matches by itself: "caña" begins as the probe does and holds no "cafe". Fails if the
     /// probe did not cap (both rows would grade 10), or if it widened the match set (row 11 would be found).
     @Test func accentProbeCapsTheAccentedSpellingAndFindsNothingAlone() throws {
-        // Arrange
         let file = try Self.searchFile()
         let typed = AnalyzedTerm(
             alternatives: [
@@ -326,11 +310,9 @@ struct MatchPlanTests {
             ],
             parts: [])
 
-        // Act
         let matches = try Self.run(Self.query([.term(typed)]), on: file)
         let excluded = try Self.run(Self.query([.term(Self.term("open"))], excluding: [.term(typed)]), on: file)
 
-        // Assert
         #expect(Set(matches.keys) == [4, 7])
         #expect(matches[7]?.grades == [.accented])
         #expect(matches[4]?.grades == [.folded])
@@ -342,7 +324,6 @@ struct MatchPlanTests {
     /// once, at its final text, newest first), rows, grades, positions and closeness alike (search-spec-proposal.md#the-search-engine-contract 5).
     /// Fails if the order rows were written in, a replaced row's old tokens, or a deleted row left anything a query reads.
     @Test func aFileWrittenLiveAnswersAsAMovedOne() throws {
-        // Arrange
         let edited: (Int64, [IndexToken], RoomId) = (1, [Self.word(0, "deploy"), Self.word(1, "draft")], Self.roomA)
         let redacted: (Int64, [IndexToken], RoomId) = (12, [Self.word(0, "deploy"), Self.word(1, "secret")], Self.roomB)
         let live = try Self.searchFile(named: "live", rows: [edited] + Self.rows.filter { $0.0 != 1 } + [redacted])
@@ -360,11 +341,9 @@ struct MatchPlanTests {
             Self.query([.term(deploy)], fields: [[.conversation(Self.roomB)]]),
         ]
 
-        // Act
         let liveAnswers = try queries.map { try Self.run($0, on: live) }
         let movedAnswers = try queries.map { try Self.run($0, on: moved) }
 
-        // Assert
         #expect(liveAnswers == movedAnswers)
         #expect(liveAnswers[0].count == 3)
         #expect(liveAnswers[2].isEmpty)
@@ -374,15 +353,12 @@ struct MatchPlanTests {
     /// Exclusions and field groups decide the set inside the index: `-friday` drops row 1, `in:` conversation b keeps
     /// row 2 only. Fails if NOT or the field column were ignored.
     @Test func exclusionsAndFieldsNarrowInsideTheIndex() throws {
-        // Arrange
         let file = try Self.searchFile()
         let deploy = Self.term("deploy", also: [(.form, "deploy", .form)])
 
-        // Act
         let excluded = try Self.run(Self.query([.term(deploy)], excluding: [.term(Self.term("friday"))]), on: file)
         let filtered = try Self.run(Self.query([.term(deploy)], fields: [[.conversation(Self.roomB)]]), on: file)
 
-        // Assert
         #expect(Set(excluded.keys) == [2, 6])
         #expect(Set(filtered.keys) == [2])
     }
@@ -390,29 +366,23 @@ struct MatchPlanTests {
     /// No typed text becomes FTS5 syntax (SEARCH-03): a term holding quotes, `OR`, `*` and a column filter is one
     /// quoted token that matches nothing. Fails if quotes were not doubled (FTS5 would report a syntax error).
     @Test func typedSyntaxIsOnlyEverAToken() throws {
-        // Arrange
         let file = try Self.searchFile()
         let hostile = Self.term("a\" OR t : deploy * \"")
 
-        // Act
         let matches = try Self.run(Self.query([.term(hostile)]), on: file)
 
-        // Assert
         #expect(matches.isEmpty)
     }
 
     /// The writer's column text refuses positions with a gap, which FTS5 would close up and so shift every later
     /// position. Fails if the gap were written.
     @Test func columnTextRefusesAGapInPositions() throws {
-        // Arrange
         let tokens = [Self.word(0, "a"), Self.word(2, "c")]
 
-        // Act
         let failure = #expect(throws: SearchTextColumnError.self) {
             _ = try SearchTextColumns.text(tokens)
         }
 
-        // Assert
         #expect(failure == .positionsNotDense(expected: 1, found: 2))
     }
 }

@@ -26,7 +26,6 @@ struct AuthenticationDialogRenders {
     /// The stages, each as a Settings sheet (V1N-2): the password, the password the server refused, the terms and a
     /// browser step.
     @Test func authenticationStagesRenderAsSettingsSheets() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "authentication-dialogs")
         let page = try #require(URL(string: "https://example.org/_matrix/client/v3/auth/m.login.sso/fallback/web?session=s"))
         let terms = try Self.termsPolicies()
@@ -47,7 +46,6 @@ struct AuthenticationDialogRenders {
         ]
         var written: [DialogSheetRender] = []
 
-        // Act
         for entry in stages {
             for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
                 let activity = Activity.tracked()
@@ -67,7 +65,6 @@ struct AuthenticationDialogRenders {
             }
         }
 
-        // Assert
         #expect(written.count == stages.count * 2)
         written.forEach(Self.expectSettingsSheet)
     }
@@ -75,7 +72,6 @@ struct AuthenticationDialogRenders {
     /// Sign In Again with the server's browser method and the password, and after the server refused the password. Its
     /// Cancel, pressed while no attempt runs, closes the sheet once.
     @Test func signInAgainRendersAsASignInPageInTheSheet() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "authentication-dialogs")
         let options = try SetupRenderPages.oauth(createsAccounts: false, deviceGrant: false, legacy: [LoginFlow(type: .password)])
         let states: [(state: String, refused: Bool, said: String)] = [
@@ -86,7 +82,6 @@ struct AuthenticationDialogRenders {
         let closes = CloseCount()
         var closedOnce: Bool?
 
-        // Act
         for entry in states {
             for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
                 let model = ReauthenticationModel(backend: RefusingReauthentication(), options: options)
@@ -107,7 +102,6 @@ struct AuthenticationDialogRenders {
             }
         }
 
-        // Assert
         #expect(closedOnce == true)
         #expect(closes.count == 1)
         #expect(written.count == states.count * 2)
@@ -117,11 +111,9 @@ struct AuthenticationDialogRenders {
     /// Both composed Add Account routes render their own Cancel and restore the conversation it covered.
     @Test(arguments: [false, true])
     func addAccountRendersThroughItsInitiatingWindow(fromSettings: Bool) async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "authentication-dialogs")
         let route = fromSettings ? "settings" : "account-menu"
 
-        // Act
         let run = try await DesignScene.run(seeding: AssembledWindowRenders.parts) { scene, corpus in
             let controller = try #require(scene.composition.window)
             let main = try #require(controller.window)
@@ -154,7 +146,6 @@ struct AuthenticationDialogRenders {
             return (outputs, onParent, restored, returned)
         }
 
-        // Assert
         let (sheets, onParent, restored, returned) = run.value
         #expect(onParent && restored && sheets.count == 2)
         for sheet in sheets {
@@ -165,11 +156,9 @@ struct AuthenticationDialogRenders {
 
     /// A composed Sign In Again sheet holds the continuity wait, replacement explanation and unsupported methods.
     @Test func reauthenticationContinuityAndNoMethodRenderInTheHost() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "authentication-dialogs")
         let result = ReviewedContinuity()
 
-        // Act
         let run = try await DesignScene.run(seeding: AssembledWindowRenders.parts) { scene, corpus in
             let window = try #require(scene.composition.window)
             let account = corpus.session.surface.account
@@ -200,7 +189,6 @@ struct AuthenticationDialogRenders {
             return (retry, replaced, noMethods, account.userId.rawValue)
         }
 
-        // Assert
         let (retry, replaced, noMethods, account) = run.value
         #expect(RenderedText.contains(SetupCopy.finishingAgain("example.org"), in: retry.sidecar))
         #expect(RenderedText.contains(AuthCopy.reauthReplaced(for: account), in: replaced.sidecar))
@@ -211,11 +199,9 @@ struct AuthenticationDialogRenders {
 
     /// A late discovery answer cannot open the previous account's password sheet after a switch.
     @Test func switchingAccountsDuringAuthenticationDiscoveryRendersTheSelectedAccount() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "authentication-dialogs")
         let reply = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
 
-        // Act
         let run = try await DesignScene.run(seeding: [.row(.cast)]) { scene, corpus in
             let window = try #require(scene.composition.window)
             let main = try #require(window.window)
@@ -246,7 +232,6 @@ struct AuthenticationDialogRenders {
             return (waiting, selected, window.form == nil, window.shownAccount == second.key)
         }
 
-        // Assert
         let (waiting, selected, noForm, switched) = run.value
         #expect(noForm && switched)
         #expect(!RenderedText.contains(AuthCopy.reauthTitle, in: waiting.sidecar))
@@ -262,7 +247,6 @@ struct AuthenticationDialogRenders {
 
     /// The in-app stage shows Done, waits on the server, and offers Continue in Browser only after an unconfirmed answer.
     @Test func browserDoneAndReturnRenderWithoutOpeningAnExternalPage() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "authentication-dialogs")
         let clock = ManualTimeSource()
         let activity = clock.timeSource.activity
@@ -273,7 +257,6 @@ struct AuthenticationDialogRenders {
         let responder = model.responder(for: .contacts)
         var opened = 0
 
-        // Act
         let initial = activity.root("review.browserReturned") { await responder.respond(to: request) }
         await activity.quiescent()
         let page = SetupStageController(model: model, server: "example.org", options: .fixed(.standard)) { _ in opened += 1 }
@@ -296,7 +279,6 @@ struct AuthenticationDialogRenders {
         model.cancel()
         _ = await next.value
 
-        // Assert
         #expect(opened == 0)
         #expect(answer == .browserFinished && checked == .checking(request))
         #expect(RenderedText.contains(SetupCopy.checkingCode, in: checking.sidecar))

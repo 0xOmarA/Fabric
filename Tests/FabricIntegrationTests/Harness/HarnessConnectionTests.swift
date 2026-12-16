@@ -21,7 +21,6 @@ struct HarnessConnectionTests {
     /// the second `POST` a pooled client sends with -1005, which shows the stand-in is the fault; the harness's client
     /// registers three users through it one after the other, and the stand-in never had to drop a request of it.
     @Test func registrationsNeverMeetAConnectionTheServerClosed() async throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "dropping")
         let standIn = try StandInServer.write(
             named: "stand-in-tuwunel", in: folder, script: StandInServer.registeringDroppingReusedConnections())
@@ -30,7 +29,6 @@ struct HarnessConnectionTests {
         let pooled = URLSession(configuration: .ephemeral)
         let registration = RawUIARegistration(http: HarnessHTTP(baseURL: running.baseURL), registrationToken: "t")
 
-        // Act
         let control = await Self.twoPosts(to: running.baseURL, on: pooled)
         pooled.invalidateAndCancel()
         var registered: [String] = []
@@ -44,7 +42,6 @@ struct HarnessConnectionTests {
         await TuwunelLauncher.terminate(running.process)
         let dropped = running.process.logTail(lines: 100).split(separator: "\n").filter { $0.hasPrefix("DROPPED ") }
 
-        // Assert
         #expect(control == [.answered(401), .lost])
         #expect(registered == ["@alice:fabric.test", "@bob:fabric.test", "@carol:fabric.test"])
         #expect(dropped == ["DROPPED POST /_matrix/client/v3/register"])
@@ -54,7 +51,6 @@ struct HarnessConnectionTests {
     /// when the server closed the kept one under it: through the same stand-in, three reads one after the other on one
     /// client are all answered, and the stand-in did drop at least one of them on a reused connection.
     @Test func aReadThatMeetsAConnectionTheServerClosedIsSentAgain() async throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "dropping-reads")
         let standIn = try StandInServer.write(
             named: "stand-in-tuwunel", in: folder, script: StandInServer.registeringDroppingReusedConnections())
@@ -62,7 +58,6 @@ struct HarnessConnectionTests {
             configuration: ServerConfiguration(), directory: folder.appending(path: "server"), registrationToken: "t")
         let http = HarnessHTTP(baseURL: running.baseURL, sessions: HarnessSessions(lifetime: .seconds(15), connectionsPerServer: 16) { .zero })
 
-        // Act
         var statuses: [String] = []
         for _ in 0..<3 {
             do {
@@ -75,7 +70,6 @@ struct HarnessConnectionTests {
         await TuwunelLauncher.terminate(running.process)
         let dropped = running.process.logTail(lines: 100).split(separator: "\n").filter { $0.hasPrefix("DROPPED ") }
 
-        // Assert
         #expect(statuses == ["200", "200", "200"])
         #expect(dropped.contains("DROPPED GET /_matrix/client/versions"), "\(dropped)")
     }

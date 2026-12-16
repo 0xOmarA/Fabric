@@ -38,7 +38,6 @@ struct FieldCoverTests {
     /// the suggestions' own placement, wait under it with the rail, split view and keyboard resize handle. The page
     /// is the only view that draws. Removing it restores the covered views in their original order.
     @Test func viewsAddedWhileThePageIsUpStayUnderIt() {
-        // Arrange
         let (shell, window) = Self.shell()
         let field = shell.field
         let cover = FieldCover(field: field)
@@ -46,7 +45,6 @@ struct FieldCoverTests {
         cover.cover(with: page)
         field.addSubview(page)
 
-        // Act
         let bar = NSView(frame: NSRect(x: 0, y: 0, width: 1280, height: ShellRootController.dockBarHeight))
         shell.dockBar = bar
         let suggestions = Self.openSuggestions(over: field)
@@ -61,7 +59,6 @@ struct FieldCoverTests {
         let order = field.subviews.map { view in views.firstIndex { $0 === view } }
         window.close()
 
-        // Assert
         #expect(reachableWhileUp == [false, false, false, false, false], "\(reachableWhileUp)")
         #expect(drawingWhileUp.count == 1 && drawingWhileUp.first === page, "\(drawingWhileUp.map { "\(type(of: $0))" }) draw beside the page")
         #expect(topWhileUp === page, "\(String(describing: topWhileUp)) is over the page")
@@ -73,7 +70,6 @@ struct FieldCoverTests {
     /// once it goes, a view its owner showed meanwhile stays out of reach under the page and shows after, and a bar that
     /// left meanwhile does not come back.
     @Test func eachViewIsBackAsItsOwnerLeftIt() {
-        // Arrange
         let (shell, window) = Self.shell()
         let field = shell.field
         let suggestions = Self.openSuggestions(over: field)
@@ -87,7 +83,6 @@ struct FieldCoverTests {
         cover.cover(with: page)
         field.addSubview(page)
 
-        // Act
         suggestions.show(.hidden, selection: .none)
         closed.isHidden = false
         let openedReachable = Self.reachable(closed, in: field)
@@ -100,7 +95,6 @@ struct FieldCoverTests {
         )
         window.close()
 
-        // Assert
         #expect(!openedReachable, "a view its owner showed drew beside the page")
         #expect(!after.suggestions, "the suggestions closed under the page showed again")
         #expect(after.closed, "the view its owner showed under the page stayed hidden")
@@ -112,7 +106,6 @@ struct FieldCoverTests {
     /// waits in that place among the covered views, out of reach, and is back right above the rail, under the split view
     /// and search's panel, once the page goes (it used to land last, over the split view and the panel).
     @Test func viewPlacedAboveAWaitingViewKeepsItsPlace() {
-        // Arrange
         let (shell, window) = Self.shell()
         let field = shell.field
         let suggestions = Self.openSuggestions(over: field)
@@ -121,7 +114,6 @@ struct FieldCoverTests {
         cover.cover(with: page)
         field.addSubview(page)
 
-        // Act
         let column = NSView(frame: NSRect(x: 0, y: 0, width: 60, height: 400))
         field.addSubview(column, positioned: .above, relativeTo: shell.rail)
         let reachableWhileUp = Self.reachable(column, in: field)
@@ -132,7 +124,6 @@ struct FieldCoverTests {
         let order = field.subviews.map { view in views.firstIndex { $0 === view } }
         window.close()
 
-        // Assert
         #expect(!reachableWhileUp)
         #expect(topWhileUp === page)
         #expect(order == [0, 1, 2, 3, 4], "the field's views came back as \(order)")
@@ -142,7 +133,6 @@ struct FieldCoverTests {
     /// leaves it where it waits instead of moving it out from under the page and back; once a later view waits over it,
     /// or the page went and a view stands over it, it is raised again.
     @Test func suggestionsWaitingOnTopUnderThePageAreLeftWhereTheyWait() {
-        // Arrange
         let (shell, window) = Self.shell()
         let field = shell.field
         let suggestions = Self.openSuggestions(over: field)
@@ -151,7 +141,6 @@ struct FieldCoverTests {
         cover.cover(with: page)
         field.addSubview(page)
 
-        // Act
         let waiting = SearchFieldController.standsFrontmost(suggestions, in: field)
         let bar = NSView(frame: NSRect(x: 0, y: 0, width: 1280, height: ShellRootController.dockBarHeight))
         shell.dockBar = bar
@@ -163,7 +152,6 @@ struct FieldCoverTests {
         let raised = SearchFieldController.standsFrontmost(suggestions, in: field)
         window.close()
 
-        // Assert
         #expect(waiting, "the panel waiting on top under the page reads as needing to be added again")
         #expect(!underBar && !afterUnderBar)
         #expect(raised)

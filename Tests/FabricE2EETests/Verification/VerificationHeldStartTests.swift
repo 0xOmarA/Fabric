@@ -15,7 +15,6 @@ struct VerificationHeldStartTests {
     /// `AAADEV` holds its start for `ZZZDEV`'s keys; `ZZZDEV`'s start arrives: `AAADEV` holds an accept of it, sends
     /// nothing, and once the list answers with `ZZZDEV` sends that accept as the accepter, never a start.
     @Test func aHeldStartGivesWayToTheOtherDevicesStartAndAcceptsItOnceTheKeysArrive() throws {
-        // Arrange
         var generator = SplitMix64(seed: 31)
         let smaller = try PartyKeys(user: "@alice:fabric.test", device: "AAADEV", using: &generator)
         let larger = PartyKeys(user: smaller.user, device: try DeviceId("ZZZDEV"), deviceKey: try Ed25519PrivateKey.generate(using: &generator), master: smaller.master)
@@ -28,12 +27,10 @@ struct VerificationHeldStartTests {
         let pressed = low.apply(.action(.startSas))
         let theirs = try #require(high.outgoing(high.apply(.action(.startSas))).first)
 
-        // Act
         let atTheirStart = low.apply(.message(theirs))
         low.peer = listed
         let answered = low.apply(.deviceListAnswered)
 
-        // Assert
         #expect(pressed.phase == .sasNegotiating(.startHeld))
         #expect(pressed.effects.isEmpty)
         guard case .sasNegotiating(.acceptHeld) = atTheirStart.phase else {

@@ -25,7 +25,6 @@ struct SpaceJoinAllQuestionTests {
     /// the room that takes a request named apart; until Join nothing is joined. Join then joins exactly the listed rooms,
     /// in order, sends no knock, and the card goes.
     @Test func joinAllLoadsEveryPageAsksAndJoinsOnlyTheListedRoomsOnJoin() async throws {
-        // Arrange
         let second = (1...9).map { Self.child("later\($0)") }
         var script = ScriptedRoomGateways.Script()
         script.children = { after in
@@ -40,7 +39,6 @@ struct SpaceJoinAllQuestionTests {
         await model.settled()
         Self.apply(page)
 
-        // Act
         Self.press(Self.button(FormsCopy.joinAll, in: page.view))
         await model.settled()
         Self.apply(page)
@@ -58,7 +56,6 @@ struct SpaceJoinAllQuestionTests {
         let pageWords = Self.words(in: page.view)
         window.close()
 
-        // Assert
         let listed = ["alpha", "gamma"] + (1...9).map { "later\($0)" }
         #expect(askedBeforeJoin == ["children after -", "children after p2"])
         #expect(words.contains("Join 11 rooms in Fabric?"))
@@ -75,7 +72,6 @@ struct SpaceJoinAllQuestionTests {
 
     /// Joining the confirmed list reports the actual remaining count and gates room-level join actions.
     @Test func joinAllShowsRemainingRoomsAndGatesRowActions() async throws {
-        // Arrange
         let first = Self.child("alpha")
         let second = Self.child("beta")
         let request = Self.child("door", rule: .knock)
@@ -98,7 +94,6 @@ struct SpaceJoinAllQuestionTests {
         Self.apply(page)
         let confirm = try #require(page.question?.joinButton)
 
-        // Act
         Self.press(confirm)
         await model.awaitHeld(at: firstJoin)
         Self.apply(page)
@@ -115,7 +110,6 @@ struct SpaceJoinAllQuestionTests {
         let finished = Self.words(in: page.view)
         let askAfter = Self.button(FormsCopy.askToJoin, in: page.view)?.isEnabled == true
 
-        // Assert
         #expect(initial.contains("Joining 2 more rooms…"))
         #expect(!enabledJoin && !enabledAsk)
         #expect(midway.contains("Joining 1 more room…"))
@@ -126,7 +120,6 @@ struct SpaceJoinAllQuestionTests {
 
     /// The inline question takes focus and hides its covered page from VoiceOver, then restores both.
     @Test func joinAllQuestionHoldsTabAndRestoresThePriorKeyView() async throws {
-        // Arrange
         var script = ScriptedRoomGateways.Script()
         script.children = { _ in .page(SpaceChildrenPage(children: [Self.child("review")], nextBatch: nil)) }
         let gateways = ScriptedRoomGateways(script)
@@ -139,7 +132,6 @@ struct SpaceJoinAllQuestionTests {
         let opener = try #require(Self.button(FormsCopy.joinAll, in: page.view))
         window.makeFirstResponder(opener)
 
-        // Act
         Self.press(opener)
         Self.apply(page)
         let card = try #require(page.question)
@@ -152,7 +144,6 @@ struct SpaceJoinAllQuestionTests {
         let cancelled = page.routeQuestionKey(escape: true)
         Self.apply(page)
 
-        // Assert
         #expect(held && startedOnCancel)
         #expect(visibleToAX == [card])
         #expect(routedTab && routedBackTab && cancelled)
@@ -164,7 +155,6 @@ struct SpaceJoinAllQuestionTests {
     /// Cancel while Join All loads the space's pages stops the loading: the card goes, nothing is joined, no further
     /// page is asked for, and the page that answers afterwards is thrown away, so the list still shows the first page.
     @Test func cancelWhileFindingEveryRoomJoinsNothingAndStopsLoading() async throws {
-        // Arrange
         let release = Gate()
         var script = ScriptedRoomGateways.Script()
         script.children = { after in
@@ -186,7 +176,6 @@ struct SpaceJoinAllQuestionTests {
         let finding = try #require(page.question)
         let findingWords = Self.words(in: finding)
 
-        // Act
         Self.press(finding.cancelButton)
         Self.apply(page)
         let afterCancel = page.question
@@ -195,7 +184,6 @@ struct SpaceJoinAllQuestionTests {
         Self.apply(page)
         window.close()
 
-        // Assert
         #expect(findingWords.contains(FormsCopy.findingEveryRoom("Fabric")))
         #expect(finding.joinButton == nil)
         #expect(afterCancel == nil)
@@ -208,7 +196,6 @@ struct SpaceJoinAllQuestionTests {
     /// Cancel on the question, and Escape while it shows, join nothing; Escape takes the question down and leaves the page
     /// open.
     @Test func cancelAndEscapeOnTheQuestionJoinNothing() async throws {
-        // Arrange
         var script = ScriptedRoomGateways.Script()
         script.children = { _ in .page(SpaceChildrenPage(children: [Self.child("alpha"), Self.child("gamma")], nextBatch: nil)) }
         let gateways = ScriptedRoomGateways(script)
@@ -220,7 +207,6 @@ struct SpaceJoinAllQuestionTests {
         await model.settled()
         Self.apply(page)
 
-        // Act
         Self.press(Self.button(FormsCopy.joinAll, in: page.view))
         Self.apply(page)
         let asked = page.question != nil
@@ -234,7 +220,6 @@ struct SpaceJoinAllQuestionTests {
         Self.apply(page)
         window.close()
 
-        // Assert
         #expect(asked)
         #expect(afterEscape == nil)
         #expect(closed == 0)
@@ -246,7 +231,6 @@ struct SpaceJoinAllQuestionTests {
     /// A join that fails part-way through is named, with how many rooms were joined and the one that did not answer in
     /// time.
     @Test func aFailurePartWaySaysHowManyJoinedAndWhichWereNot() async throws {
-        // Arrange
         let time = ManualTimeSource()
         var script = ScriptedRoomGateways.Script()
         script.children = { _ in .page(SpaceChildrenPage(children: ["alpha", "beta", "gamma", "delta"].map { Self.child($0) }, nextBatch: nil)) }
@@ -260,7 +244,6 @@ struct SpaceJoinAllQuestionTests {
         await model.settled()
         Self.apply(page)
 
-        // Act
         Self.press(Self.button(FormsCopy.joinAll, in: page.view))
         Self.apply(page)
         Self.press(page.question?.joinButton)
@@ -269,7 +252,6 @@ struct SpaceJoinAllQuestionTests {
         let words = Self.words(in: page.view)
         window.close()
 
-        // Assert
         let report = JoinAllReport(joined: 2, queued: 1, failed: ["beta"])
         #expect(model.state.notice == .joinedAll(report))
         #expect(RoomCopy.joinedAll(report) == "Joined 2 rooms. 1 more will be joined shortly. Couldn't join beta.")
@@ -278,7 +260,6 @@ struct SpaceJoinAllQuestionTests {
 
     /// A space whose rooms all take a request asks nothing and says there is nothing to join without asking.
     @Test func nothingToJoinAsksNothing() async throws {
-        // Arrange
         var script = ScriptedRoomGateways.Script()
         script.children = { after in
             after == nil
@@ -292,11 +273,9 @@ struct SpaceJoinAllQuestionTests {
         model.join(Self.child("alpha"))
         await model.settled()
 
-        // Act
         model.joinAll()
         await model.settled()
 
-        // Assert
         #expect(model.state.notice == .nothingToJoin)
         #expect(model.state.activity == .idle)
         #expect(gateways.asked == ["children after -", "join !alpha:example.org", "children after p2"])
@@ -305,7 +284,6 @@ struct SpaceJoinAllQuestionTests {
     /// The question's Join joins rooms, so a click that only brings the window forward never presses it; its Cancel
     /// takes that click. A server that answers pages that add no room ends the loading, so the question is asked.
     @Test func theQuestionsJoinRefusesTheFirstClickAndARepeatingServerEndsTheLoading() async throws {
-        // Arrange
         var script = ScriptedRoomGateways.Script()
         script.children = { _ in .page(SpaceChildrenPage(children: [Self.child("alpha")], nextBatch: "again")) }
         let gateways = ScriptedRoomGateways(script)
@@ -315,7 +293,6 @@ struct SpaceJoinAllQuestionTests {
         await model.settled()
         Self.apply(page)
 
-        // Act
         Self.press(Self.button(FormsCopy.joinAll, in: page.view))
         await model.settled()
         Self.apply(page)
@@ -324,7 +301,6 @@ struct SpaceJoinAllQuestionTests {
         let cancelTakes = (card.cancelButton as NSView).acceptsFirstMouse(for: nil)
         window.close()
 
-        // Assert
         #expect(card.names == ["alpha"])
         #expect(gateways.asked == ["children after -", "children after again"])
         #expect(joinTakes == false)

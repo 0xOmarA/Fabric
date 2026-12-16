@@ -24,7 +24,6 @@ struct SearchCoverageReportTests {
 
     @Test
     func searchCoverageAfterFirstSignInReport() async throws {
-        // Arrange
         let account = try await SearchCoverageAccount.prepare(suite: "system")
         let total = account.rooms.map(\.messages).reduce(0, +)
         let readable = account.rooms.filter { $0.kind != .encrypted }.map(\.messages).reduce(0, +)
@@ -35,7 +34,6 @@ struct SearchCoverageReportTests {
             let signedIn = try await rig.signIn(account.manifest.main, through: app)
             let store = StoreRows(file: rig.root.appending(path: "accounts/\(signedIn.key.rawValue)/store.sqlite", directoryHint: .notDirectory))
 
-            // Act
             try await rig.settle()
             let atRest = try Coverage.read(store, account)
             let pagesAtRest = try await Self.messagesRequests(app)
@@ -79,7 +77,6 @@ struct SearchCoverageReportTests {
                 raw.append(try await Self.pageRaw(deep.room, limit: limit, as: account.manifest.main, on: rig.instance))
             }
 
-            // Assert
             #expect(atRest.rows == account.rooms.count, "every conversation has a coverage row")
 
             Self.line("after first sign-in, at rest: \(atRest.summary(total: total, readable: readable)); /messages requests \(pagesAtRest)")

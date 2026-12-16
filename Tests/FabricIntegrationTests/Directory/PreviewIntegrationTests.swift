@@ -22,20 +22,17 @@ struct PreviewIntegrationTests {
     @Test
     func roomSummaryBehavesAgainstTuwunel() async throws {
         try await DirectoryScenario.with { scenario in
-            // Arrange
             let address = scenario.server.name("summary-room")
             let room = try await scenario.createPublicRoom(name: "Summary Room", topic: "What the room is for", alias: address)
             let alias = try RoomAlias("#\(address):\(scenario.server.serverName)")
             let unknown = try RoomId("!nobody:\(scenario.server.serverName)")
 
-            // Act
             let byId = try await scenario.bobReader.summary(of: .room(room), via: [])
             let byAlias = try await scenario.bobReader.summary(of: .alias(alias), via: [])
             try await scenario.join(room, as: scenario.bob)
             let joined = try await scenario.bobReader.summary(of: .room(room), via: [])
             let missing = await DirectoryScenario.failure { () async throws(NetworkFailure) in _ = try await scenario.bobReader.summary(of: .room(unknown), via: []) }
 
-            // Assert
             #expect(byId.id == room)
             #expect(byId.name == UserText("Summary Room"))
             #expect(byId.topic == UserText("What the room is for"))
@@ -58,14 +55,12 @@ struct PreviewIntegrationTests {
     @Test
     func peekingEventsBehavesAgainstTuwunel() async throws {
         try await DirectoryScenario.with(use: .outsiderReadsWorldReadableRoom) { scenario in
-            // Arrange
             let open = try await scenario.createPublicRoom(name: "Open Air", worldReadable: true)
             let closed = try await scenario.createPublicRoom(name: "Closed Door")
             try await scenario.say("first", in: open, as: scenario.alice)
             try await scenario.say("second", in: open, as: scenario.alice)
             try await scenario.say("secret", in: closed, as: scenario.alice)
 
-            // Act
             let peek = try await scenario.bobReader.peek(open)
             let token = try #require(peek.end)
             try await scenario.say("third", in: open, as: scenario.alice)
@@ -75,7 +70,6 @@ struct PreviewIntegrationTests {
             }
             let refused = await DirectoryScenario.failure { () async throws(NetworkFailure) in _ = try await scenario.bobReader.peek(closed) }
 
-            // Assert
             #expect(peek.events.compactMap(Self.body).contains("first"))
             #expect(peek.events.compactMap(Self.body).contains("second"))
             #expect(peek.state.map(Self.type).contains("m.room.name"))
@@ -96,16 +90,13 @@ struct PreviewIntegrationTests {
     @Test
     func roomInitialSyncBehavesAgainstTuwunel() async throws {
         try await DirectoryScenario.with(use: .outsiderReadsWorldReadableRoom) { scenario in
-            // Arrange
             let room = try await scenario.createPublicRoom(name: "Initial", worldReadable: true)
             try await scenario.say("hello outsiders", in: room, as: scenario.alice)
             let sender = try AccountSender(server: scenario.server, account: scenario.bob)
             let key = try AccountKey("00112233445566778899aabbccddeeff")
 
-            // Act
             let response = try await sender.read(RoomInitialSync(roomId: room), scope: .account(key), options: ReadOptions(base: SendOptions(trace: .random()))).value
 
-            // Assert
             #expect(response.roomId == room)
             #expect(response.messages?.chunk.compactMap(Self.body).contains("hello outsiders") == true)
             #expect(response.state?.map(Self.type).contains("m.room.name") == true)
@@ -118,7 +109,6 @@ struct PreviewIntegrationTests {
     @Test
     func moderationPoliciesBehaveAgainstTuwunel() async throws {
         try await DirectoryScenario.with { scenario in
-            // Arrange
             let room = try await scenario.createPublicRoom(name: "Policy list", worldReadable: true)
             func rule(_ type: String, _ key: String, _ content: JSONObject) async throws {
                 _ = try await scenario.executor.expect(
@@ -133,7 +123,6 @@ struct PreviewIntegrationTests {
             try await rule("m.policy.rule.room", "gone", JSONObject(members: [JSONObject.Member(key: "entity", value: "!old:evil.example"), JSONObject.Member(key: "recommendation", value: "m.ban")]))
             try await rule("m.policy.rule.room", "gone", JSONObject())
 
-            // Act
             let peek = try await scenario.bobReader.peek(room)
             var outcomes: [String: ModerationPolicyOutcome] = [:]
             for received in peek.state {
@@ -151,7 +140,6 @@ struct PreviewIntegrationTests {
                 outcomes[key] = ModerationPolicyTile.of(target, content: try JSONDocument.parse(content.encoded()).root)
             }
 
-            // Assert
             #expect(
                 outcomes == [
                     "spammers": .rule(ModerationPolicyTile(target: .user, entity: UserText("@spam*:evil.example"), recommendation: .ban, reason: UserText("spam waves"))),
@@ -166,14 +154,12 @@ struct PreviewIntegrationTests {
     @Test
     func mutualRoomsBehavesAgainstTuwunel() async throws {
         try await DirectoryScenario.with { scenario in
-            // Arrange
             let shared = try await scenario.createPublicRoom(name: "Shared One")
             let alsoShared = try await scenario.createPublicRoom(name: "Shared Two")
             let aliceOnly = try await scenario.createPublicRoom(name: "Alice Only")
             try await scenario.join(shared, as: scenario.bob)
             try await scenario.join(alsoShared, as: scenario.bob)
 
-            // Act
             let read = try await scenario.aliceReader.mutualRooms(with: scenario.bob.userID)
             let noneRead = try await scenario.aliceReader.mutualRooms(with: try UserId("@nobody:\(scenario.server.serverName)"))
             guard case .page(let page) = read, case .page(let none) = noneRead else {
@@ -182,7 +168,6 @@ struct PreviewIntegrationTests {
             }
             let merged = MutualRooms.merged(local: [shared], server: page.rooms)
 
-            // Assert
             #expect(Set(page.rooms) == [shared, alsoShared])
             #expect(!page.rooms.contains(aliceOnly))
             #expect(page.total == 2)

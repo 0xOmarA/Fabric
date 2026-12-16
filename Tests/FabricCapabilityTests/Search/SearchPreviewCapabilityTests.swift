@@ -22,13 +22,11 @@ struct SearchPreviewCapabilityTests {
     /// receipt of Bob's message arrives in that conversation only.
     @Test func arrowingThroughResultsSendsNothingUntilReturnOpensOne() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let three = try await Self.threeConversations(in: scenario)
             let app = three.app
             try await app.searchMessages(for: "lantern")
             try await app.attend()
 
-            // Act
             var previewed: [RoomId] = []
             for _ in three.rooms {
                 try await Self.pressDownArrow(in: app)
@@ -47,7 +45,6 @@ struct SearchPreviewCapabilityTests {
             let afterOpening = try await Self.aliceSeen(in: three, scenario: scenario)
             let openedEvent = try #require(three.sent[opened])
 
-            // Assert
             #expect(Set(previewed) == Set(three.rooms), "the arrow keys previewed \(previewed)")
             #expect(whilePreviewed.receipts.values.flatMap { $0 } == [], "\(whilePreviewed.receipts)")
             #expect(whilePreviewed.atNio.values.flatMap { $0 } == [], "\(whilePreviewed.atNio)")
@@ -61,7 +58,6 @@ struct SearchPreviewCapabilityTests {
     /// A double click on the result opens it for real, and her receipt arrives.
     @Test func oneClickAndTypingSendNothingUntilADoubleClickOpensIt() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let three = try await Self.threeConversations(in: scenario)
             let app = three.app
             try await app.searchMessages(for: "lantern")
@@ -69,7 +65,6 @@ struct SearchPreviewCapabilityTests {
             let chosen = try #require(three.rooms.dropFirst().first)
             let event = try #require(three.sent[chosen])
 
-            // Act
             _ = try await app.openSearchResult(event)
             try await app.type("on my way")
             try await scenario.server.timeline.advance(by: AttentionFacts.seenDwell * 3)
@@ -98,7 +93,6 @@ struct SearchPreviewCapabilityTests {
             let afterOpening = try await scenario.server.served(chosen, as: three.bob.account).receipts.filter { $0.user == three.alice.userID }
             let shown = try app.session.shownRoom
 
-            // Assert
             #expect(shown == chosen)
             #expect(!typingAtTuwunel.contains(three.alice.userID), "\(typingAtTuwunel)")
             #expect(!typingAtNio.contains(three.alice.userID), "\(typingAtNio)")

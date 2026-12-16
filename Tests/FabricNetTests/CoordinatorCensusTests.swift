@@ -24,7 +24,6 @@ struct CoordinatorCensusTests {
     /// Three identical reads share one exchange: while it is on the wire the census holds one exchange, one shareable
     /// key, one deadline watch per caller and their sleepers; once it is answered every count is back at the baseline.
     @Test func sharedReadCountsItsExchangeKeyAndWatchesUntilItIsAnswered() async throws {
-        // Arrange
         let fixture = try CoordinatorFixture()
         let before = fixture.census.snapshot()
         let callers = (0..<3).map { _ in
@@ -36,14 +35,12 @@ struct CoordinatorCensusTests {
         await fixture.settle()
         let onTheWire = fixture.census.snapshot()
 
-        // Act
         exchange.respond(status: 200, body: #"{"capabilities":{}}"#)
         for caller in callers {
             _ = await caller.value
         }
         await fixture.settle()
 
-        // Assert
         #expect(onTheWire[Self.inFlight] == 1)
         #expect(onTheWire[Self.singleFlight] == 1)
         #expect(onTheWire[Self.deadlineWatches] == 3)
@@ -54,7 +51,6 @@ struct CoordinatorCensusTests {
     /// A keyed read answered 404 leaves one remembered failure; the success of the same key after the backoff forgets
     /// it, and the census is back at the baseline.
     @Test func negativeCacheEntryCountsUntilASuccessForgetsIt() async throws {
-        // Arrange
         let fixture = try CoordinatorFixture()
         let user = try UserId("@u:fabric.test")
         let read = {
@@ -71,14 +67,12 @@ struct CoordinatorCensusTests {
         await fixture.settle()
         let remembered = fixture.census.snapshot()[Self.negativeCache]
 
-        // Act
         await fixture.advance(by: .seconds(60))
         let second = read()
         await fixture.transport.next().respond(status: 200, body: #"{"displayname":"U"}"#)
         _ = await second.value
         await fixture.settle()
 
-        // Assert
         #expect(remembered == 1)
         #expect(try fixture.census.snapshot().difference(from: before).isEmpty)
     }
@@ -86,7 +80,6 @@ struct CoordinatorCensusTests {
     /// A join paused by a 429 waits at admission as one admission waiter until the pause ends and it goes out; once it
     /// is answered the waiter count is back at zero.
     @Test func requestHeldByAPauseCountsAsAnAdmissionWaiterUntilItGoesOut() async throws {
-        // Arrange
         let fixture = try CoordinatorFixture()
         let room = try RoomId("!room:fabric.test")
         let join = {
@@ -101,13 +94,11 @@ struct CoordinatorCensusTests {
         await fixture.settle()
         let held = fixture.census.snapshot()[Self.admissionWaiters]
 
-        // Act
         await fixture.advance(by: .seconds(30))
         await fixture.transport.next().respond(status: 200, body: #"{"room_id":"!room:fabric.test"}"#)
         _ = await second.value
         await fixture.settle()
 
-        // Assert
         #expect(held == 1)
         #expect(fixture.census.snapshot()[Self.admissionWaiters] == 0)
         #expect(fixture.census.snapshot()[Self.inFlight] == 0)

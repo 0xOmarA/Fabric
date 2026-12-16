@@ -17,11 +17,9 @@ struct StatusPlateGalleryTests {
     /// The hit target keeps a clear rest face, four-point corners and the measured hover and press alpha.
     @Test(arguments: Label.allCases, ComponentGalleryAppearance.allCases)
     func statusControlsShareTheQuietPlate(_ label: Label, _ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let ink = NSColor(srgbRed: 0.4, green: 0.4, blue: 0.4, alpha: 0.3)
         let button = Self.button(label, hover: ink)
 
-        // Act
         let resting = button.layer?.backgroundColor?.alpha ?? 0
         Self.hover(button, true)
         let hovering = button.layer?.backgroundColor?.alpha
@@ -32,7 +30,6 @@ struct StatusPlateGalleryTests {
         button.highlight(false)
         Self.hover(button, false)
 
-        // Assert
         #expect(bitmap.pixelsWide == 160)
         #expect(button.layer?.cornerRadius == 4)
         #expect(resting == 0 && (button.layer?.backgroundColor?.alpha ?? 0) == 0)

@@ -34,16 +34,13 @@ struct KeyTransferWorkTests {
     /// the last page: the page query seeks from its cursor whatever the store's size. An export that read every session
     /// in one page, or kept the file's text until the end, fails.
     @Test func exportWritesEveryPageToTheFileAndReadsEachInTheSameStepsAtTenTimesTheSessions() async throws {
-        // Arrange
         let sizes = [6, 60]
 
-        // Act
         var runs: [ExportRun] = []
         for size in sizes {
             runs.append(try await Self.export(sessions: size))
         }
 
-        // Assert
         #expect(runs.map(\.outcome) == sizes.map { KeyExportOutcome.exported(sessions: $0, skipped: 0) })
         #expect(runs.map { $0.pages.map(\.written) } == sizes.map { Array(repeating: 2, count: $0 / 2) + [0] })
         #expect(runs.map(\.notReadable) == sizes.map { Array(repeating: 1, count: $0 / 2) + [0] })
@@ -62,16 +59,13 @@ struct KeyTransferWorkTests {
     /// transactions' sessions, and both meters end at zero. An import that kept the line until its line break, or more
     /// than its batch of sessions, fails.
     @Test func importOfANioShapedFileHoldsTheSamePeaksAndMergesEveryBatchInTheSameStepsAtTenTimesTheSessions() async throws {
-        // Arrange
         let sizes = [6, 60]
 
-        // Act
         var runs: [ImportRun] = []
         for size in sizes {
             runs.append(try await Self.importNioShaped(sessions: size))
         }
 
-        // Assert
         #expect(runs.map(\.result) == sizes.map { ImportResult.imported(sessions: $0, refused: 0) })
         #expect(runs.map(\.held) == sizes.map { Int64($0) })
         #expect(runs.map { $0.transactions.map(\.merged) } == sizes.map { Array(repeating: Self.perPiece, count: $0 / Self.perPiece) })

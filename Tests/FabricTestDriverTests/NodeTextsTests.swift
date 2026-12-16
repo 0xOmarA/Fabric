@@ -10,18 +10,15 @@ struct NodeTextsTests {
     /// "Reply", and the first child's child "Send" and "Archive". The texts come in breadth-first order, each once, the
     /// root's own first, and a text below the depth asked for is left out.
     @Test func allTextsListsEachTextOnceInTreeOrderDownToTheDepthAskedFor() {
-        // Arrange
         let deeper = TextTree(texts: ["Send", "Archive"], children: [])
         let root = TextTree(
             texts: ["Inbox", "Inbox"],
             children: [TextTree(texts: ["Send", "Inbox"], children: [deeper]), TextTree(texts: ["Reply"], children: [])])
         let deadline = Deadline.after(milliseconds: 1_000, on: TextTree.stoppedClock)
 
-        // Act
         let all = root.allTexts(within: deadline)
         let shallow = root.allTexts(maxDepth: 1, within: deadline)
 
-        // Assert
         #expect(all == ["Inbox", "Send", "Reply", "Archive"])
         #expect(shallow == ["Inbox", "Send", "Reply"])
         #expect(root.shows("Archive", within: deadline))

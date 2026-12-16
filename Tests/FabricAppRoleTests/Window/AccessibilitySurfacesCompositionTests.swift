@@ -22,14 +22,12 @@ struct AccessibilitySurfacesCompositionTests {
     /// The sweep fails on a surface with a planted mistake: a symbol-only button with no label or tooltip added to the
     /// conversation card is found, by its path, and the card passes again once it goes.
     @Test func surfaceSweepFailsOnAPlantedMistake() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
         let planted = NSButton(image: NSImage(size: NSSize(width: 16, height: 16)), target: nil, action: nil)
         planted.frame = CGRect(x: 40, y: 40, width: 28, height: 28)
 
-        // Act
         var clean = SurfaceSweep()
         clean.audit("conversation", window.window)
         window.shell.conversationCard.view.addSubview(planted)
@@ -40,7 +38,6 @@ struct AccessibilitySurfacesCompositionTests {
         again.audit("conversation", window.window)
         await open.close()
 
-        // Assert
         #expect(clean.findings.isEmpty, "\(clean.findings)")
         #expect(broken.findings.contains { $0.hasPrefix("conversation:") && $0.contains("NSButton") }, "\(broken.findings)")
         #expect(again.findings.isEmpty, "\(again.findings)")

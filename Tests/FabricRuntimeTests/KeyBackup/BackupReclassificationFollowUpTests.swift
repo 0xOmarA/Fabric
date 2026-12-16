@@ -21,14 +21,12 @@ struct BackupReclassificationFollowUpTests {
     /// restore job's next chunk takes the fifty the first call left, and every message waits for its key from Bob's
     /// devices instead.
     @Test func everyMessageOfARoomIsClassifiedAgainOnceItsRestoreFinished() async throws {
-        // Arrange
         let setUp = try await Self.waitingMessages(askedBefore: true)
         let unit = setUp.unit
         let room = unit.room
         let version = setUp.version
         let decryption = unit.decryption
 
-        // Act
         try await unit.write { txn throws(StoreFailure) in
             let nid = try txn.intern(room)
             try RestoreProgressStore.markRestored(nid, version: version, imported: 0, rejected: 0, in: &txn)
@@ -37,7 +35,6 @@ struct BackupReclassificationFollowUpTests {
         let chunks = try await Self.drain(on: unit)
         let after = try await Self.reasons(of: setUp.events, on: unit)
 
-        // Assert
         #expect(setUp.before == [.awaitingBackup: Self.waiting])
         #expect(after == [.keyNotYetReceived: Self.waiting])
         #expect(chunks == 1)
@@ -46,7 +43,6 @@ struct BackupReclassificationFollowUpTests {
     /// The room's restore finished, and the on-demand fetch of the session answers that the backup holds no copy: the
     /// restore job's next chunk takes the fifty the fetch's own call left.
     @Test func everyMessageOfASessionIsClassifiedAgainOnceItsFetchFindsNoCopy() async throws {
-        // Arrange
         let setUp = try await Self.waitingMessages(askedBefore: true)
         let unit = setUp.unit
         let room = unit.room
@@ -57,12 +53,10 @@ struct BackupReclassificationFollowUpTests {
         let kind = BackupFetchKind(device: unit.unit.own, sender: UnreachableServer(), decryption: unit.decryption, creator: unit.creator)
         let payload = BackupFetchPayload(session: setUp.session, room: room, version: version, stage: .answered(.notInBackup))
 
-        // Act
         _ = try await unit.write { txn throws(StoreFailure) in try kind.runLocal(.settle, payload, in: &txn) }
         let chunks = try await Self.drain(on: unit)
         let after = try await Self.reasons(of: setUp.events, on: unit)
 
-        // Assert
         #expect(setUp.before == [.awaitingBackup: Self.waiting])
         #expect(after == [.keyNotYetReceived: Self.waiting])
         #expect(chunks == 1)
@@ -73,14 +67,12 @@ struct BackupReclassificationFollowUpTests {
     /// follow-up takes the fifty after the first hundred once and ends; it never takes the first hundred again, which
     /// would keep the restore job busy for as long as the fetch is out.
     @Test func messagesWaitingAgainForTheirFetchAreTakenOnce() async throws {
-        // Arrange
         let setUp = try await Self.waitingMessages(askedBefore: false)
         let unit = setUp.unit
         let room = unit.room
         let version = setUp.version
         let decryption = unit.decryption
 
-        // Act
         try await unit.write { txn throws(StoreFailure) in
             let nid = try txn.intern(room)
             try RestoreProgressStore.markRestored(nid, version: version, imported: 0, rejected: 0, in: &txn)
@@ -90,7 +82,6 @@ struct BackupReclassificationFollowUpTests {
         let after = try await Self.reasons(of: setUp.events, on: unit)
         let fetches = try await unit.unit.intents(of: BackupFetchKind.id)
 
-        // Assert
         #expect(after == [.awaitingBackup: Self.waiting])
         #expect(fetches == 1)
         #expect(chunks == 1)

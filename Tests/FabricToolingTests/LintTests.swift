@@ -110,16 +110,13 @@ struct LintFixture: Sendable, CustomTestStringConvertible {
 struct LintFixtureTests {
     @Test(arguments: LintFixture.all)
     func lintReportsExpectedFindings(fixture: LintFixture) async throws {
-        // Arrange
         let root = try Tooling.copyToScratch(fixture.directory)
         let inputs = try LintFixture.inputArguments(root: root)
         let expected = try fixture.expectedFindings()
 
-        // Act
         let result = try await Tooling.run(
             Tooling.script("lint.sh"), arguments: ["--root", root.path(percentEncoded: false), "--rules", fixture.rule] + inputs)
 
-        // Assert
         if let expected {
             #expect(result.standardOutput == expected)
             #expect(result.status == (expected.isEmpty ? 0 : 1))
@@ -137,18 +134,15 @@ struct LintFixtureTests {
 
     /// Every rule needs a passing and failing example, and the required regression cases must still run.
     @Test func everyLintRuleHasAViolatingAndAConformingFixture() async throws {
-        // Arrange
         let listing = try await Tooling.run(Tooling.script("lint.sh"), arguments: ["--list-rules"])
         let fixtures = LintFixture.all
 
-        // Act
         let expected = Set(listing.standardOutput.split(separator: "\n").map(String.init))
         let violating = Set(fixtures.filter { $0.name.hasPrefix("bad") }.map(\.rule))
         let conforming = Set(fixtures.filter { $0.name.hasPrefix("good") }.map(\.rule))
         let required = LintFixture.required.flatMap { rule, names in names.map { "\(rule)/\($0)" } }
         let missing = Set(required).subtracting(fixtures.map(\.testDescription))
 
-        // Assert
         #expect(listing.status == 0)
         #expect(expected.contains("L1"))
         #expect(violating == expected)
@@ -160,16 +154,13 @@ struct LintFixtureTests {
     /// Pins the exact finding format (rule, repository-relative path, line, message) that the rest of the
     /// tooling parses.
     @Test func lintNamesTheRuleAndLocationOfEachFindingInTheRightFile() async throws {
-        // Arrange
         let fixture = Tooling.lintFixtures.appending(path: "L5/bad-reveal", directoryHint: .isDirectory)
         let root = try Tooling.copyToScratch(fixture)
         defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
 
-        // Act
         let result = try await Tooling.run(
             Tooling.script("lint.sh"), arguments: ["--root", root.path(), "--rules", "L5"])
 
-        // Assert
         #expect(
             result.standardOutput
                 == "L5 Sources/FabricSync/Sync.swift:2: reveal or withSecretBytes call outside scripts/reveal-allowlist.txt (BB 7.3)\n"
@@ -178,16 +169,13 @@ struct LintFixtureTests {
 
     /// A misspelt rule id must fail with the usage status instead of running nothing and reading as clean.
     @Test func lintRejectsAnUnknownRule() async throws {
-        // Arrange
         let fixture = Tooling.lintFixtures.appending(path: "L4/bad-print", directoryHint: .isDirectory)
         let root = try Tooling.copyToScratch(fixture)
         defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
 
-        // Act
         let result = try await Tooling.run(
             Tooling.script("lint.sh"), arguments: ["--root", root.path(), "--rules", "L4,L404"])
 
-        // Assert
         #expect(result.status == 64)
         #expect(result.standardOutput.isEmpty)
         #expect(result.standardError.contains("lint: unknown rule L404"))
@@ -196,18 +184,15 @@ struct LintFixtureTests {
     /// `--skip-rules` takes rules out of the selection (scripts/test.sh lints every rule but L6 before its build), so
     /// a skipped rule's violation is not reported while the rules left are still run.
     @Test func lintLeavesOutTheRulesItIsToldToSkip() async throws {
-        // Arrange
         let fixture = Tooling.lintFixtures.appending(path: "L4/bad-print", directoryHint: .isDirectory)
         let root = try Tooling.copyToScratch(fixture)
         defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
 
-        // Act
         let skipped = try await Tooling.run(
             Tooling.script("lint.sh"), arguments: ["--root", root.path(), "--rules", "L4,L5", "--skip-rules", "L4"])
         let kept = try await Tooling.run(
             Tooling.script("lint.sh"), arguments: ["--root", root.path(), "--rules", "L4,L5", "--skip-rules", "L5"])
 
-        // Assert
         #expect(skipped.status == 0)
         #expect(skipped.standardOutput.isEmpty)
         #expect(skipped.standardError.contains("lint: clean"))
@@ -217,16 +202,13 @@ struct LintFixtureTests {
 
     /// A misspelt rule to skip must fail with the usage status instead of skipping nothing.
     @Test func lintRejectsAnUnknownRuleToSkip() async throws {
-        // Arrange
         let fixture = Tooling.lintFixtures.appending(path: "L4/bad-print", directoryHint: .isDirectory)
         let root = try Tooling.copyToScratch(fixture)
         defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
 
-        // Act
         let result = try await Tooling.run(
             Tooling.script("lint.sh"), arguments: ["--root", root.path(), "--rules", "L4", "--skip-rules", "L6x"])
 
-        // Assert
         #expect(result.status == 64)
         #expect(result.standardOutput.isEmpty)
         #expect(result.standardError.contains("lint: unknown rule L6x"))
@@ -234,13 +216,10 @@ struct LintFixtureTests {
 
     /// A misspelt option must fail with the usage status instead of silently linting the whole repository.
     @Test func lintRejectsUnknownArguments() async throws {
-        // Arrange
         let arguments = ["--no-such-option"]
 
-        // Act
         let result = try await Tooling.run(Tooling.script("lint.sh"), arguments: arguments)
 
-        // Assert
         #expect(result.status == 64)
         #expect(result.standardError.contains("unknown argument --no-such-option"))
     }

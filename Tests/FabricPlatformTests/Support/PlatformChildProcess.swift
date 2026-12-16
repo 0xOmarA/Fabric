@@ -13,14 +13,12 @@ struct PlatformChildProcess {
     /// readiness, collects every signal up to the terminator, writes them down and answers with `agentStatusChanged`.
     @Test(.enabled(if: PlatformChildScenario.current == .signalEcho))
     func childEchoesTheSignalsItReceives() async throws {
-        // Arrange
         let environment = try PlatformChildEnvironment.current()
         let signals = DistributedProcessSignals(namespace: environment.namespace)
         let incoming = signals.incoming()
         _ = try await SignalEcho.confirmObserving(incoming, namespace: environment.namespace)
         try environment.write("ready", to: SignalEcho.readyMarker)
 
-        // Act
         var received: [ProcessSignal] = []
         for await signal in incoming {
             received.append(signal)
@@ -31,7 +29,6 @@ struct PlatformChildProcess {
         try environment.write(SignalEcho.encode(received), to: SignalEcho.receivedMarker)
         signals.post(.agentStatusChanged)
 
-        // Assert
         #expect(received.last == SignalEcho.terminator)
     }
 

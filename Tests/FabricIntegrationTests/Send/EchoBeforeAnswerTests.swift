@@ -17,7 +17,6 @@ struct EchoBeforeAnswerTests {
     /// then it is released. The row never read `sent`, and the event the send is found as is the one the server stored.
     @Test func aSendWhoseEchoComesBeforeItsAnswerIsFoundByItsEvent() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let bob = try await fixture.mediaPeer("bob")
             let room = try await fixture.sharedRoom(with: bob, encrypted: true)
             let setup = SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain"))
@@ -29,7 +28,6 @@ struct EchoBeforeAnswerTests {
             _ = try await proxy.addRule(
                 ProxyMatch(method: .put, path: "^/_matrix/client/v3/rooms/[^/]+/send/m.room.encrypted/"), .hold(name: "answer", until: .release), times: 1)
 
-            // Act
             let found = try await owner.running { _ in
                 try await owner.submit(send)
                 try await owner.until("the send's answer is held", sending: send.transaction) {
@@ -46,7 +44,6 @@ struct EchoBeforeAnswerTests {
             await bob.stop()
             let atServer = try await fixture.history(of: room).filter { $0.sender == fixture.alice && $0.type == "m.room.encrypted" }.map(\.id)
 
-            // Assert
             #expect(found.placed == nil, "the row was still there when its echo was stored: \(String(describing: found.placed))")
             #expect([found.event.rawValue] == atServer, "found \(found.event), the server holds \(atServer)")
         }

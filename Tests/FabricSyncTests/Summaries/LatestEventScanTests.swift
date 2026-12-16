@@ -21,11 +21,9 @@ struct LatestEventScanTests {
     /// message in exactly 2 chunks of 3 items; with 3 reactions, the previous message is the 4th item and the commit
     /// finds it at once, leaving no job.
     @Test func latestEventScanIsBounded() async throws {
-        // Arrange
         let far = try await Self.roomWithReactions(7)
         let near = try await Self.roomWithReactions(3)
 
-        // Act
         try await far.fixture.deliver([.redaction("r", of: "b", sender: SummaryFixture.bob)], in: far.room)
         try await near.fixture.deliver([.redaction("r", of: "b", sender: SummaryFixture.bob)], in: near.room)
         let farAfterRedaction = try await far.fixture.summary(far.room)
@@ -38,7 +36,6 @@ struct LatestEventScanTests {
         let farAfterScan = try await far.fixture.summary(far.room)
         let audit = try await far.fixture.audit([far.room])
 
-        // Assert
         #expect(farAfterRedaction?.latest == LatestItemRecord.none)
         #expect(farAfterRedaction?.preview == SummaryPreview.none)
         #expect(farFullSelection.latest == .event(EventID.make("a")))
@@ -57,18 +54,15 @@ struct LatestEventScanTests {
     /// `d` are unread), and the scan job then finds `a` in exactly 1 chunk of 3 items, the item a rebuild selects.
     @Test(arguments: OldEventChange.allCases)
     func oldEventChangedBelowUnfinishedScanLeavesLatestToScanJob(_ change: OldEventChange) async throws {
-        // Arrange
         let scan = try await Self.roomWithReactions(6, below: [LatestEventCase.encrypted("d", timestamp: 500)])
         let decryption = TestDecryption(event: EventID.make("d"), type: "m.room.message", content: ["msgtype": "m.text", "body": "old secret"])
 
-        // Act
         try await change.apply(decryption, redacting: "b", in: scan)
         let afterChange = try await scan.fixture.summary(scan.room)
         let chunks = try await scan.fixture.drainScans()
         let afterScan = try await scan.fixture.summary(scan.room)
         let audit = try await scan.fixture.audit([scan.room])
 
-        // Assert
         #expect(afterChange?.latest == LatestItemRecord.none, "\(change)")
         #expect(afterChange?.preview == SummaryPreview.none, "\(change)")
         #expect(chunks == 1, "\(change)")

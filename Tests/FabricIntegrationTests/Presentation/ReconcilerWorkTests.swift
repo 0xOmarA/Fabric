@@ -23,7 +23,6 @@ struct ReconcilerWorkTests {
     /// Each of 40 passes after 20 new messages adds those 20, reads two snapshots and records them in exactly one
     /// transaction: 800 adds in all, 40 record transactions.
     @Test func passesAfterTwentyNewMessagesEachAddThemAndRecordInOneTransaction() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.reconciler.prepare()
         try await fixture.createRoom(Self.room, members: [Self.bob])
@@ -31,7 +30,6 @@ struct ReconcilerWorkTests {
         var snapshots: [Int] = []
         var commits: [Int] = []
 
-        // Act
         for round in 0..<40 {
             try await fixture.sync(Self.room, (0..<20).map { .text("$r\(round)m\($0)", from: Self.bob, "message \($0)") })
             let before = await fixture.reconciler.work
@@ -43,7 +41,6 @@ struct ReconcilerWorkTests {
         }
         let delivered = try fixture.center.state().delivered.count
 
-        // Assert
         #expect(added == Array(repeating: 20, count: 40))
         #expect(snapshots == Array(repeating: 2, count: 40))
         #expect(commits == Array(repeating: 1, count: 40))
@@ -57,7 +54,6 @@ struct ReconcilerWorkTests {
     /// commit that decides adds does, and the pass that adds the twenty and records them in its one transaction syncs
     /// nothing at all, so no batch committed behind a record, and no pass after it, waits for a sync of the record's.
     @Test func eachPassRecordsWithoutASyncWhileTheBatchThatDecidedItsAddsSyncsTheLog() async throws {
-        // Arrange
         let fixture = try await PosterFixture.make(observed: true)
         let world = try #require(fixture.world)
         try await fixture.reconciler.prepare()
@@ -67,7 +63,6 @@ struct ReconcilerWorkTests {
         var added: [Int] = []
         var commits: [Int] = []
 
-        // Act
         for round in 0..<3 {
             let beforeBatch = world.ledger
             try await fixture.sync(Self.room, (0..<20).map { .text("$s\(round)m\($0)", from: Self.bob, "message \($0)") })
@@ -81,7 +76,6 @@ struct ReconcilerWorkTests {
             commits.append(after.recordCommits - before.recordCommits)
         }
 
-        // Assert
         #expect(batchSyncs == Array(repeating: ["wal full"], count: 3))
         #expect(passSyncs == Array(repeating: [], count: 3))
         #expect(added == [20, 20, 20])
@@ -96,7 +90,6 @@ struct ReconcilerWorkTests {
     /// delivered and no longer listed, and records its dismissal: the dismissed notification is added once in all,
     /// never again with its sound, and only the second message is added beside it.
     @Test func passStartedWhileARecordIsHeldWaitsForItSoANotificationDismissedMeanwhileIsNeverAddedAgain() async throws {
-        // Arrange
         let gate = ClockFreeLatch()
         let fixture = try await PosterFixture.make(recordGate: gate)
         try await fixture.reconciler.prepare()
@@ -111,7 +104,6 @@ struct ReconcilerWorkTests {
         let second = try await fixture.identifier(of: try EventId("$second"), in: Self.room)
         let snapshotsBefore = await reconciler.work.snapshots
 
-        // Act
         let secondPass = fixture.time.activity.root("notify.reconcile.second") { try? await reconciler.pass() }
         await fixture.time.settle()
         let snapshotsWhileHeld = await reconciler.work.snapshots - snapshotsBefore
@@ -122,7 +114,6 @@ struct ReconcilerWorkTests {
         let adds = try fixture.center.state().adds.map(\.request.identifier)
         let states = [try await fixture.row(first)?.state, try await fixture.row(second)?.state]
 
-        // Assert
         #expect(snapshotsWhileHeld == 0)
         #expect(addsWhileHeld == [first])
         #expect(adds == [first, second])
@@ -142,12 +133,10 @@ struct ReconcilerWorkTests {
     /// transaction, and reads the live rows in steps at most linear in them (within one step per row of the larger
     /// list, for the B-tree levels it gains).
     @Test func passOverDeliveredNotificationsChangesNothingInStepsLinearInTheLiveRows() async throws {
-        // Arrange
         let fixtures = [50: try await Self.delivered(50), 500: try await Self.delivered(500)]
         var touched: [Int: Int] = [:]
         var commits: [Int: Int] = [:]
 
-        // Act
         let verdict = try await WorkScaling.expectAtMostLinear(sizes: [50, 500], tolerance: 500) { count in
             let fixture = try #require(fixtures[count])
             let before = await fixture.reconciler.work
@@ -162,7 +151,6 @@ struct ReconcilerWorkTests {
             await fixture.release()
         }
 
-        // Assert
         #expect(verdict.violations == [], "\(verdict.samples)")
         #expect(touched == [50: 0, 500: 0])
         #expect(commits == [50: 0, 500: 0])
@@ -173,14 +161,12 @@ struct ReconcilerWorkTests {
     /// SQLite steps (preparing reads the pending rows alone, PN 1.3.5), each in one snapshot, and every notification
     /// stays delivered.
     @Test func preparationReadsThePendingRowsAloneWhateverIsDelivered() async throws {
-        // Arrange
         var owners: [Int: PosterFixture] = [:]
         for count in [100, 1_000] {
             owners[count] = try await Self.delivered(count).reopened()
         }
         var snapshots: [Int: Int] = [:]
 
-        // Act
         let verdict = try await WorkScaling.expectIndependent(sizes: [100, 1_000], tolerance: 2) { count in
             let owner = try #require(owners[count])
             try await owner.reconciler.prepare()
@@ -193,7 +179,6 @@ struct ReconcilerWorkTests {
             await owner.release()
         }
 
-        // Assert
         #expect(verdict.violations == [], "\(verdict.samples)")
         #expect(snapshots == [100: 1, 1_000: 1])
         #expect(delivered == [100: 100, 1_000: 1_000])

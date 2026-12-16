@@ -16,13 +16,11 @@ struct InProcessPeerTests {
     /// one, four sessions of 25 messages at indices 0 to 24, from four room keys that arrived over one Olm session on
     /// one claimed one-time key, with no failure, replay or waiting event.
     @Test func peerDecryptsAHundredMessagesAcrossThreeRotationsWithExactCounts() async throws {
-        // Arrange
         let world = try await PeerWorld.make()
         let room = world.room
         let alice = world.alice
         let bob = world.bob
 
-        // Act
         for number in 1...100 {
             if [26, 51, 76].contains(number) {
                 await alice.rotate(room)
@@ -33,7 +31,6 @@ struct InProcessPeerTests {
             }
         }
 
-        // Assert
         let decrypted = await bob.messages(in: room).compactMap(DecryptedMessage.init)
         #expect(decrypted.map(\.body) == (1...100).map { "message \($0)" })
         let sessions = decrypted.map(\.session).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
@@ -62,11 +59,9 @@ struct InProcessPeerTests {
     /// carries the edit's `m.relates_to`, as the spec has relations sent so a server can aggregate them; a message
     /// without a relation carries none.
     @Test func relationOfAnEncryptedEventTravelsInTheClear() async throws {
-        // Arrange
         let world = try await PeerWorld.make()
         let original = try await world.alice.send(text: "original", in: world.room)
 
-        // Act
         let edit = try await world.alice.send(
             ["msgtype": "m.text", "body": "* new", "m.relates_to": ["rel_type": "m.replace", "event_id": .string(original.rawValue)]],
             type: "m.room.message", in: world.room)
@@ -74,7 +69,6 @@ struct InProcessPeerTests {
         let sentEdit = events.first { $0.eventId == edit.rawValue }
         let sentOriginal = events.first { $0.eventId == original.rawValue }
 
-        // Assert
         #expect(sentEdit?.type == "m.room.encrypted")
         #expect(sentEdit?.content.field("m.relates_to")?.field("rel_type")?.textValue == "m.replace")
         #expect(sentEdit?.content.field("m.relates_to")?.field("event_id")?.textValue == original.rawValue)
@@ -87,18 +81,15 @@ struct InProcessPeerTests {
     /// the other fork's use did not consume), takes the room key and decrypts the message once; the first then tops the
     /// server's one-time keys up again, so the second makes its sync alone. Bob himself is left as he was.
     @Test func forksOfAPeerDecryptFromItsStateIndependentlyWithCountsOfTheirOwn() async throws {
-        // Arrange
         let world = try await PeerWorld.make()
         try await world.alice.send(text: "forked", in: world.room)
         let before = await world.bob.counts
         let first = await world.bob.fork(over: world.server)
         let second = await world.bob.fork(over: world.server)
 
-        // Act
         let firstCounts = try await first.sync()
         let secondCounts = try await second.sync()
 
-        // Assert
         var expected = PeerCounts()
         expected.requests = 2
         expected.olmSessionsCreated = 1
@@ -117,7 +108,6 @@ struct InProcessPeerTests {
     /// A room key that reaches Bob after the event it opens leaves the event waiting, counted as one failure; when the
     /// key arrives, the next sync decrypts the event and nothing waits.
     @Test func eventWhoseRoomKeyArrivesLaterIsDecryptedWhenTheKeyComes() async throws {
-        // Arrange
         let world = try await PeerWorld.make()
         world.server.enqueue(.response(.ok([:])), for: Self.toDevice)
         try await world.alice.send(text: "early", in: world.room)
@@ -125,11 +115,9 @@ struct InProcessPeerTests {
         let waitingBefore = await world.bob.counts.waiting
         let dropped = try Self.toDeviceContent(in: world.server.exchanges(matching: Self.toDevice)[0].request, for: world.bobAccount)
 
-        // Act
         world.model.deliverToDevice(type: "m.room.encrypted", content: dropped, from: world.alice.userId, to: world.bobAccount)
         try await world.bob.sync()
 
-        // Assert
         #expect(waitingBefore == 1)
         let counts = await world.bob.counts
         #expect(counts.waiting == 0)
@@ -142,18 +130,15 @@ struct InProcessPeerTests {
     /// `m.room.encrypted` event and not in the encrypted payload, as the spec has clients send relations, and Bob still
     /// decrypts its body.
     @Test func anEncryptedThreadReplyCarriesItsRelationInTheCleartext() async throws {
-        // Arrange
         let world = try await PeerWorld.make()
         let root = try await world.alice.send(text: "root", in: world.room)
         let relation: JSONValue = ["rel_type": "m.thread", "event_id": .string(root.rawValue)]
         let send = RequestPattern(.put, pathPrefix: "/_matrix/client/v3/rooms/\(world.room.rawValue.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")/send/")
 
-        // Act
         try await world.alice.send(["msgtype": "m.text", "body": "reply", "m.relates_to": relation], type: "m.room.message", in: world.room)
         try await world.bob.sync()
         let wire = try #require(world.server.exchanges(matching: send).last?.request.body.json)
 
-        // Assert
         guard case .parsed(let document) = wire else {
             Issue.record("the reply's body is not JSON")
             return
@@ -168,7 +153,6 @@ struct InProcessPeerTests {
     /// `sendToDevice` of `m.room.encrypted` holding one Olm message for Bob's device from Alice's identity key, which
     /// Bob's next `/sync` delivers and his device decrypts; the share counts one notice.
     @Test func aHistoryShareUploadsTheBundleAndSendsItsNoticeOverOlmToEachDeviceOfTheInvitee() async throws {
-        // Arrange
         let world = try await PeerWorld.make()
         let upload = RequestPattern(.post, "/_matrix/media/v3/upload")
         world.server.answerAlways(upload, with: .response(.ok(["content_uri": "mxc://example.org/bundle"])))
@@ -178,7 +162,6 @@ struct InProcessPeerTests {
         let notices = RequestPattern(.put, pathPrefix: "/_matrix/client/v3/sendToDevice/m.room.encrypted/")
         let noticesBefore = world.server.count(matching: notices)
 
-        // Act
         let uri = try await world.alice.shareHistory(of: world.room, with: world.bob.userId)
         try await world.bob.sync()
         let decryptedAfter = await world.bob.counts.toDeviceDecrypted
@@ -189,7 +172,6 @@ struct InProcessPeerTests {
             return try? document.root.value()
         }
 
-        // Assert
         let bob = world.bobAccount.userId.rawValue
         let message = sent.first?.field("messages")?.field(bob)?.field(world.bobAccount.deviceId.rawValue)
         #expect(uri == "mxc://example.org/bundle")
@@ -204,7 +186,6 @@ struct InProcessPeerTests {
     /// The same Megolm message sent again under a new event ID decrypts once and is counted as a replay the second
     /// time.
     @Test func megolmMessageSentAgainUnderAnotherEventIsCountedAsAReplay() async throws {
-        // Arrange
         let world = try await PeerWorld.make()
         try await world.alice.send(text: "once", in: world.room)
         let encrypted = try #require(world.model.timeline(of: world.room).last { $0.type == "m.room.encrypted" })
@@ -212,11 +193,9 @@ struct InProcessPeerTests {
             .put, "/_matrix/client/v3/rooms/\(Self.encoded(world.room.rawValue))/send/m.room.encrypted/replay",
             body: .bytes(encrypted.content.encoded()), caller: .bearer(world.aliceAccount.accessToken))
 
-        // Act
         _ = await world.server.exchange(resend)
         try await world.bob.sync()
 
-        // Assert
         let counts = await world.bob.counts
         #expect(counts.decrypted == 1)
         #expect(counts.replays == 1)
@@ -227,7 +206,6 @@ struct InProcessPeerTests {
     /// A member whose uploaded device keys are not signed by the Ed25519 key they hold is refused when Alice queries
     /// it: her room key goes to Bob alone and she claims no key of the member.
     @Test func memberWhoseDeviceKeysAreNotSelfSignedNeverGetsTheRoomKey() async throws {
-        // Arrange
         let world = try await PeerWorld.make()
         let mallory = try world.model.registerUser("mallory")
         try await world.alice.invite(mallory.userId, to: world.room)
@@ -261,10 +239,8 @@ struct InProcessPeerTests {
                 caller: .bearer(mallory.accessToken)))
         try await world.alice.sync()
 
-        // Act
         try await world.alice.send(text: "not for mallory", in: world.room)
 
-        // Assert
         let counts = await world.alice.counts
         #expect(counts.rejectedDevices == 1)
         #expect(counts.roomKeysSent == 1)
@@ -277,10 +253,8 @@ struct InProcessPeerTests {
     /// a valid signature by that self-signing key. The second upload replaces the first only because it carries the
     /// password stage; the same upload without it is answered 401 and changes nothing.
     @Test func peerPublishesACrossSigningIdentityAndReplacesItThroughThePasswordStage() async throws {
-        // Arrange
         let world = try await PeerWorld.make()
 
-        // Act
         let first = try await world.alice.publishCrossSigning()
         let afterFirst = try await PeerIdentityReading.query(world)
         let refusedStatus = await PeerIdentityReading.uploadWithoutAuth(world)
@@ -288,7 +262,6 @@ struct InProcessPeerTests {
         let second = try await world.alice.publishCrossSigning()
         let afterSecond = try await PeerIdentityReading.query(world)
 
-        // Assert
         #expect(afterFirst.selfSigning == first)
         #expect(afterFirst.selfSigningSignedByMaster)
         #expect(afterFirst.deviceSignedBySelfSigning)
@@ -305,7 +278,6 @@ struct InProcessPeerTests {
     /// once while the first two wait, and Alice sent him only the third's key. When she shares the held key (one
     /// session, one payload for Bob's one device), Bob's next sync decrypts both from their first index.
     @Test func messagesWhoseRoomKeyIsHeldWaitUntilItIsSharedAndThenDecrypt() async throws {
-        // Arrange
         let world = try await PeerWorld.make()
         try await world.alice.send(text: "first", in: world.room, roomKey: .held)
         try await world.alice.send(text: "second", in: world.room, roomKey: .held)
@@ -314,11 +286,9 @@ struct InProcessPeerTests {
         let decryptedBefore = await world.bob.messages(in: world.room).compactMap(DecryptedMessage.init).map(\.body)
         let waitingBefore = await world.bob.counts.waiting
 
-        // Act
         let shared = try await world.alice.shareHeldRoomKeys(in: world.room)
         try await world.bob.sync()
 
-        // Assert
         #expect(decryptedBefore == ["third"])
         #expect(waitingBefore == 2)
         #expect(shared == 1)
@@ -336,15 +306,12 @@ struct InProcessPeerTests {
 
     /// Holding a room key in a room that is not encrypted, and sharing held keys where none is held, are refused.
     @Test func holdingAKeyWithoutEncryptionOrSharingNoneHeldIsRefused() async throws {
-        // Arrange
         let world = try await PeerWorld.make()
         let plain = try await world.alice.createRoom(encrypted: false)
 
-        // Act
         let held = await Self.refusal { () async throws(PeerError) in _ = try await world.alice.send(text: "plain", in: plain, roomKey: .held) }
         let shared = await Self.refusal { () async throws(PeerError) in _ = try await world.alice.shareHeldRoomKeys(in: world.room) }
 
-        // Assert
         #expect(held == .notEncrypted)
         #expect(shared == .noHeldRoomKey)
     }
@@ -355,7 +322,6 @@ struct InProcessPeerTests {
     /// or ready, start or accept, key, MAC, done), handled the other's five and ignored none.
     @Test(arguments: [PeerSasStarter.requester, .responder])
     func twoPeersVerifyEachOtherBySasWithTheV2MacWhicheverStarts(_ starter: PeerSasStarter) async throws {
-        // Arrange
         let world = try await PeerWorld.make()
         let aliceMaster = try await Self.publishIdentity(of: world.alice)
         let bobMaster = try await Self.publishIdentity(of: world.bob)
@@ -365,7 +331,6 @@ struct InProcessPeerTests {
         try await world.alice.sync()
         let (first, second) = starter == .requester ? (world.alice, world.bob) : (world.bob, world.alice)
 
-        // Act
         try await first.startSas(id)
         try await second.sync()
         try await first.sync()
@@ -379,7 +344,6 @@ struct InProcessPeerTests {
         try await world.bob.sync()
         try await world.alice.sync()
 
-        // Assert
         guard case .comparing(let codes) = aliceCodes else {
             Issue.record("Alice is not comparing: \(String(describing: aliceCodes))")
             return
@@ -398,7 +362,6 @@ struct InProcessPeerTests {
     /// Bob's MAC of a key Alice did not fix for him (his master key, published after she started) makes Alice cancel
     /// with `m.key_mismatch` when his MAC arrives, and Bob's flow ends cancelled by her.
     @Test func aMacOfAKeyNotFixedAtTheStartIsCancelledAsAKeyMismatch() async throws {
-        // Arrange
         let world = try await PeerWorld.make()
         let id = try await world.alice.requestVerification(of: world.bob.userId, device: world.bobAccount.deviceId, at: world.server.now)
         try await world.bob.sync()
@@ -411,13 +374,11 @@ struct InProcessPeerTests {
         try await world.alice.sync()
         _ = try await Self.publishIdentity(of: world.bob)
 
-        // Act
         try await world.bob.confirmSas(id)
         try await world.alice.confirmSas(id)
         try await world.alice.sync()
         try await world.bob.sync()
 
-        // Assert
         #expect(await world.alice.verification(id)?.phase == .cancelled(PeerSasCancellation(code: "m.key_mismatch", by: .peer)))
         #expect(await world.bob.verification(id)?.phase == .cancelled(PeerSasCancellation(code: "m.key_mismatch", by: .other)))
     }

@@ -14,7 +14,6 @@ struct SetupAccountIdentityGalleryTests {
     /// Changing the account ID changes each visible sign-in reassurance without altering the password form.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func reauthenticationNamesTheAccountThroughChecking(_ appearance: ComponentGalleryAppearance) {
-        // Arrange
         let server = SetupServer(name: "example.org")
         let options = SignInOptions(AuthFixtures.legacyProfile([LoginFlow(type: .password), LoginFlow(type: .sso)]))
         let accounts = ["@noor:example.org", "@\(String(repeating: "sam", count: 30)):example.org"]
@@ -23,7 +22,6 @@ struct SetupAccountIdentityGalleryTests {
             (.checking(.finishing), .browser), (.choosing(.signIn(.wrongCredentials)), nil),
         ]
 
-        // Act
         let pages = accounts.flatMap { account in
             fixtures.map { state, attempt in
                 SetupReauthPages.page(state, options: options, server: server, context: SetupContext(), attempt: attempt, account: account)
@@ -31,7 +29,6 @@ struct SetupAccountIdentityGalleryTests {
         }
         let rendered = pages.map { page in snapshot(page, appearance: appearance, expectsUncappedBody: true) }
 
-        // Assert
         #expect(rendered.allSatisfy { $0 })
         for (account, pagesForAccount) in zip(accounts, [pages.prefix(fixtures.count), pages.suffix(fixtures.count)]) {
             #expect(pagesForAccount.allSatisfy { $0.body?.words.contains(account) == true })
@@ -44,19 +41,16 @@ struct SetupAccountIdentityGalleryTests {
     /// alike, and both keep the same field and footer (C-174).
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func deactivationPasswordNamesTheAccountAndOperation(_ appearance: ComponentGalleryAppearance) async throws {
-        // Arrange
         let account = "@noor:example.org"
         let request = UIAStageRequest(session: nil, step: .collectPassword(.user(account)), previousAttempt: .none)
         let form = SetupStageForm.sheet(SetupServer(name: "example.org"))
 
-        // Act
         let destructivePage = await stagePage(request, form: form, flow: .deactivateAccount)
         let routinePage = await stagePage(request, form: form, flow: .signOutDevices)
         let deactivation = try #require(destructivePage)
         let routine = try #require(routinePage)
         let pixels = snapshot(deactivation, appearance: appearance, expectsUncappedBody: true)
 
-        // Assert
         #expect(pixels)
         #expect(deactivation.body?.words == "Enter the password for @noor:example.org to deactivate it.")
         #expect(routine.body?.words == "Enter the password for @noor:example.org to sign out the devices you chose.")

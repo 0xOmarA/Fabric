@@ -18,7 +18,6 @@ struct LongMessageShowsWholeTests {
     /// The account's own 300-line message ends the conversation: its row is as tall as all its text in the first settled
     /// frame, offers no "Show More", and the list stands at its end with the message's last line in view above the bottom.
     @Test func aThreeHundredLineOwnMessageEndsTheListWhole() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!long-message:example.org")
         try await store.join(room, name: "Long messages", members: [ListsStore.alice, ListsStore.bob])
@@ -33,7 +32,6 @@ struct LongMessageShowsWholeTests {
         let timeline = window.timeline
         host.contentViewController = timeline
 
-        // Act
         let model = window.model(of: room)
         timeline.show(model, history: window.pagination)
         _ = await window.settle(model)
@@ -48,7 +46,6 @@ struct LongMessageShowsWholeTests {
         let showMore = row.subviews.contains { !$0.isHidden && $0.accessibilityLabel() == L10n.searchPageShowMore() }
         host.close()
 
-        // Assert
         #expect(timeline.displayed.last?.id == .item(.event(try EventId("$long"))))
         #expect(text.lines.count >= 300)
         #expect(frame.height >= CGFloat(text.size.height), "row \(frame.height), text \(text.size.height)")

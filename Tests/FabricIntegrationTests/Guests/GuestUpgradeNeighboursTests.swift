@@ -26,17 +26,14 @@ struct GuestUpgradeNeighboursTests {
     /// session's key with the upgraded device, exactly once and to that device, and the upgraded account's store
     /// decrypts both messages.
     @Test func aFabricMembersMessagesFromBeforeAndAfterAnInPlaceUpgradeDecryptForTheUpgradedDevice() async throws {
-        // Arrange
         let mac = try LifecycleMac(upgrade: .inPlace(.kept))
         mac.advertise(UpgradeNeighbours.versions)
         mac.model.setGuestGate(.strict(try GuestTokenRequests.oracle.get(), advertising: UpgradeNeighbours.advertised))
         let guest = try await GuestSeed.signIn(on: mac)
         let bob = try await MemberSeed.signIn("bob", sharingServerOf: mac)
 
-        // Act
         let round = try await MessagesAcrossUpgrade.run(guest: guest, bob: bob, on: mac)
 
-        // Assert
         #expect(round.sharesBeforeUpgrade == [guest.model.deviceId.rawValue])
         #expect(round.outcome == .upgraded)
         #expect(round.decryptedBeforeUpgrade == MessagesAcrossUpgrade.before)
@@ -53,7 +50,6 @@ struct GuestUpgradeNeighboursTests {
     /// JSON) and Carol's master key with no signature of the user; no signature upload of the upgraded device names
     /// Carol.
     @Test func aGuestsHeldVerificationsAreSignedAfterItsInPlaceUpgradeExceptThePeerWhoResetHerIdentity() async throws {
-        // Arrange
         let mac = try LifecycleMac(upgrade: .inPlace(.kept))
         mac.advertise(UpgradeNeighbours.versions)
         mac.model.setGuestGate(.strict(try GuestTokenRequests.oracle.get(), advertising: UpgradeNeighbours.advertised))
@@ -61,10 +57,8 @@ struct GuestUpgradeNeighboursTests {
         let bob = try await MemberSeed.signIn("bob", sharingServerOf: mac)
         let carol = try await MemberSeed.signIn("carol", sharingServerOf: mac)
 
-        // Act
         let round = try await HeldVerificationsAcrossUpgrade.run(guest: guest, bob: bob, carol: carol, on: mac)
 
-        // Assert
         #expect(round.verified == [true, true])
         #expect(round.pinsAsGuest == [.verified, .verified])
         #expect(round.signingUploadsAsGuest == [])

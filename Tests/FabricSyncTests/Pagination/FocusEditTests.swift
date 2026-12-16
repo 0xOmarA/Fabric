@@ -16,31 +16,25 @@ struct FocusEditTests {
     /// `/context` for an edit the store lacks brings the original before it: one request, and the placement names the
     /// original in the island, so the view centres the original rather than the edit's hidden row.
     @Test func focusOnAnUnstoredEditFetchesItsContextAndPlacesTheOriginal() async throws {
-        // Arrange
         let room = try await EditRoom.make(tag: "fu")
         await room.fixture.server.script(.context, .body(room.contextOfEdit(withOriginal: true)))
 
-        // Act
         let result = await room.fixture.controller.paginate(.focus(room.room, room.edit))
         let requests = await room.fixture.server.requests(.context)
 
-        // Assert
         #expect(EditRoom.placed(result) == PlacedFocus(event: room.original, role: .island))
         #expect(requests.map(EditRoom.contextTarget) == [room.edit.rawValue])
     }
 
     /// Once the edit is stored, focusing on it again places the original from the store without a request.
     @Test func focusOnAStoredEditPlacesItsOriginalWithoutARequest() async throws {
-        // Arrange
         let room = try await EditRoom.make(tag: "fs")
         await room.fixture.server.script(.context, .body(room.contextOfEdit(withOriginal: true)))
         _ = await room.fixture.controller.paginate(.focus(room.room, room.edit))
 
-        // Act
         let result = await room.fixture.controller.paginate(.focus(room.room, room.edit))
         let requests = await room.fixture.server.requests(.context).count
 
-        // Assert
         #expect(EditRoom.placed(result) == PlacedFocus(event: room.original, role: .island))
         #expect(requests == 1)
     }
@@ -48,15 +42,12 @@ struct FocusEditTests {
     /// An encrypted edit carries its relation in the cleartext content, which the relations index reads without the
     /// payload: the link resolves to the original though nothing was decrypted.
     @Test func focusOnAnEncryptedEditResolvesThroughItsCleartextRelation() async throws {
-        // Arrange
         let room = try await EditRoom.make(tag: "fc")
         await room.fixture.server.script(.context, .body(room.contextOfEdit(withOriginal: true, encrypted: true)))
         _ = await room.fixture.controller.paginate(.focus(room.room, room.edit))
 
-        // Act
         let result = await room.fixture.controller.paginate(.focus(room.room, room.edit))
 
-        // Assert
         #expect(EditRoom.placed(result) == PlacedFocus(event: room.original, role: .island))
         #expect(await room.fixture.server.requests(.context).count == 1)
     }
@@ -64,16 +55,13 @@ struct FocusEditTests {
     /// `/context` for the edit brings the edit alone: the loader then asks `/context` for the original, which it places
     /// and names.
     @Test func focusOnAnEditWhoseOriginalIsOutsideItsContextFetchesTheOriginal() async throws {
-        // Arrange
         let room = try await EditRoom.make(tag: "fo")
         await room.fixture.server.script(.context, .body(room.contextOfEdit(withOriginal: false)))
         await room.fixture.server.script(.context, .body(room.contextOfOriginal()))
 
-        // Act
         let result = await room.fixture.controller.paginate(.focus(room.room, room.edit))
         let requests = await room.fixture.server.requests(.context)
 
-        // Assert
         #expect(EditRoom.placed(result) == PlacedFocus(event: room.original, role: .island))
         #expect(requests.map(EditRoom.contextTarget) == [room.edit.rawValue, room.original.rawValue])
     }

@@ -7,13 +7,10 @@ import FabricRuntime
 struct AgentEnglishTests {
     /// None, one, two, three and four items.
     @Test func listsJoinWithAndAndTheSerialComma() {
-        // Arrange
         let lists = [[], ["Ann"], ["Ann", "Ben"], ["Ann", "Ben", "Cat"], ["read", "send", "react", "manage rooms"]]
 
-        // Act
         let joined = lists.map(AgentEnglish.and)
 
-        // Assert
         #expect(joined == ["", "Ann", "Ann and Ben", "Ann, Ben, and Cat", "read, send, react, and manage rooms"])
     }
 }

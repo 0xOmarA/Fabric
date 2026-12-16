@@ -22,19 +22,16 @@ struct DirectoryReadsTests {
     /// A `DirectoryReads` made while one episode ran reads through the next episode's sender once that one replaced it,
     /// so a body that holds its reads across an episode switch never reaches the old episode's server.
     @Test func eachReadGoesThroughTheNewestEpisodesSender() async throws {
-        // Arrange
         let world = EpisodeReadsWorld()
         let first = world.server(answering: "Alice First")
         let second = world.server(answering: "Alice Second")
         await world.episodes.switchTo(first.sender(time: world.time.timeSource))
         let reads = world.reads()
 
-        // Act
         let before = try await reads.profile(of: EpisodeReadsWorld.alice)
         await world.episodes.switchTo(second.sender(time: world.time.timeSource))
         let after = try await reads.profile(of: EpisodeReadsWorld.alice)
 
-        // Assert
         #expect(before == .found(UserText("Alice First")))
         #expect(after == .found(UserText("Alice Second")))
         #expect(first.count(matching: EpisodeReadsWorld.profile) == 1)
@@ -45,12 +42,10 @@ struct DirectoryReadsTests {
     /// nothing, and answers through the sender of the episode its demand starts; one whose deadline passes first answers
     /// the retryable `waiting_for_owner` at exactly 8 seconds.
     @Test func readWaitsForTheSenderOfTheEpisodeItsDemandStarts() async throws {
-        // Arrange
         let world = EpisodeReadsWorld()
         let server = world.server(answering: "Alice")
         let reads = world.reads()
 
-        // Act
         let demanded = world.start { () async throws(ToolError) in try await reads.profile(of: EpisodeReadsWorld.alice) }
         await world.time.settle()
         let answeredBeforeTheEpisode = demanded.answer
@@ -65,7 +60,6 @@ struct DirectoryReadsTests {
         let answeredJustBeforeTheDeadline = unanswered.answer
         await world.time.advance(by: .milliseconds(1))
 
-        // Assert
         #expect(answeredBeforeTheEpisode == nil)
         #expect(sentBeforeTheEpisode == 0)
         #expect(answeredByTheEpisode == .success(.found(UserText("Alice"))))
@@ -80,7 +74,6 @@ struct DirectoryReadsTests {
     /// owner, answers `server_unreachable` naming the server at the same deadline.
     @Test(arguments: EpisodeRead.allCases)
     func deadlineAnswersWaitingForOwnerWhileTheReadWaitsForTheOwnersRefresh(read: EpisodeRead) async throws {
-        // Arrange
         let world = EpisodeReadsWorld()
         let server = world.server(answering: "Alice")
         server.hold(read.pattern(.get))
@@ -89,7 +82,6 @@ struct DirectoryReadsTests {
         await world.episodes.setAwaitingTheOwnersRefresh(true)
         let reads = world.reads()
 
-        // Act
         let waiting = world.start { () async throws(ToolError) in try await read.run(on: reads) }
         await world.time.settle()
         await world.time.advance(by: read.deadline - .milliseconds(1))
@@ -100,7 +92,6 @@ struct DirectoryReadsTests {
         await world.time.settle()
         await world.time.advance(by: read.deadline)
 
-        // Assert
         #expect(answeredJustBeforeTheDeadline == nil)
         #expect(waiting.answer == .failure(.waitingForOwner))
         #expect(unreachable.answer == .failure(.serverUnreachable(EpisodeReadsWorld.alice.server)))

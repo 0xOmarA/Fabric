@@ -30,7 +30,6 @@ struct ClientMeasurementTests {
     /// parent is not launchd is unidentifiable; an honest hello is measured as its kernel parent, whatever the
     /// connecting process's own code is.
     @Test func measurementBelievesOnlyTheKernel() {
-        // Arrange
         let bundles = FakeBundles(bundles: [
             Codes.claudeDesktop.executable.rawValue: BundleFacts(
                 path: "/Applications/Claude.app", isApplication: true, isOwnMainExecutable: true, name: "Claude", electronFramework: "/fw"),
@@ -45,7 +44,6 @@ struct ClientMeasurementTests {
         let impostorWorld = Self.world(client: Codes.claudeDesktop)
         impostorWorld.table.add(200, parent: 100, start: 20, code: Codes.other(Channel.tests.bundleIdentifier + ".mcp", team: "SELFSIGNED", path: "/Users/me/fabric-mcp"))
 
-        // Act
         let honest = ClientMeasurer(table: honestWorld.table, bundles: bundles).measure(peer: honestWorld.peer, declaredParent: 100)
         let lying = ClientMeasurer(table: honestWorld.table, bundles: bundles).measure(peer: honestWorld.peer, declaredParent: 4242)
         let exiting = ClientMeasurer(table: exitingWorld.table, bundles: bundles).measure(peer: exitingWorld.peer, declaredParent: 100)
@@ -55,7 +53,6 @@ struct ClientMeasurementTests {
         let reusedPid = ClientMeasurer(table: honestWorld.table, bundles: bundles).measure(
             peer: ProcessID(pid: 200, started: ProcessStart(seconds: 99, microseconds: 0)), declaredParent: 100)
 
-        // Assert
         guard case .measured(let client) = honest else {
             Issue.record("the honest client was not measured: \(honest)")
             return
@@ -75,7 +72,6 @@ struct ClientMeasurementTests {
     /// its own parent's bundle, never `sudo`; it stops at three steps, refuses start times that do not increase, and
     /// an orphan or a launchd job is no client.
     @Test func wrapperWalkStepsOverShellsAndLoginOnly() {
-        // Arrange
         let bundles = FakeBundles(bundles: [
             Codes.claudeDesktop.executable.rawValue: BundleFacts(
                 path: "/Applications/Claude.app", isApplication: true, isOwnMainExecutable: true, name: "Claude", electronFramework: "/fw"),
@@ -107,7 +103,6 @@ struct ClientMeasurementTests {
         let orphan = FakeProcessTable()
         let orphanPeer = orphan.add(13, parent: 1, start: 4, code: Codes.helper)
 
-        // Act
         let viaLogin = ClientMeasurer(table: terminal, bundles: bundles).measure(peer: terminalPeer, declaredParent: 12)
         let viaSudo = ClientMeasurer(table: sudo, bundles: bundles).measure(peer: sudoPeer, declaredParent: 12)
         let tooDeep = ClientMeasurer(table: deep, bundles: bundles).measure(peer: deepPeer, declaredParent: 14)
@@ -115,7 +110,6 @@ struct ClientMeasurementTests {
         let viaDisclaimer = ClientMeasurer(table: desktop, bundles: bundles).measure(peer: desktopPeer, declaredParent: 11)
         let orphaned = ClientMeasurer(table: orphan, bundles: bundles).measure(peer: orphanPeer, declaredParent: 1)
 
-        // Assert
         guard case .measured(let terminalClient) = viaLogin, case .measured(let sudoClient) = viaSudo,
             case .measured(let desktopClient) = viaDisclaimer
         else {
@@ -139,7 +133,6 @@ struct ClientMeasurementTests {
     /// application with RunAsNode or NODE_OPTIONS on, or unreadable fuses, is a `.program` with the warning; timeouts
     /// and interaction quirks give their documented answers and no identity gets the custom-scheme URL route.
     @Test func clientTablesHold() {
-        // Arrange
         let electron = { (state: FuseState) in
             FakeBundles(bundles: [
                 Codes.claudeDesktop.executable.rawValue: BundleFacts(
@@ -160,7 +153,6 @@ struct ClientMeasurementTests {
             return ClientMeasurer(table: table, bundles: bundles).measure(peer: peer, declaredParent: 100)
         }
 
-        // Act
         let codes = [
             Codes.vouched("com.example.devid", team: "DEVIDTEAM1", path: "/a"), Codes.other("com.example.dev", team: "APPLEDEV01", path: "/b"),
             Codes.other("com.example.personal", team: "PERSONAL01", path: "/c"), Codes.other(nil, team: nil, path: "/d"),
@@ -172,7 +164,6 @@ struct ClientMeasurementTests {
         let ownApp = measureUnderLaunchd(otherApp, appBundles)
         let helperTool = measureUnderLaunchd(toolInApp, appBundles)
 
-        // Assert
         #expect(codes[0] == .signed(team: TeamIdentifier("DEVIDTEAM1"), identifier: SigningIdentifier("com.example.devid")))
         #expect(codes[1...3].allSatisfy { if case .unstable = $0 { true } else { false } })
         #expect(codes[4] == .platform(identifier: SigningIdentifier("com.apple.python3")))
@@ -202,7 +193,6 @@ struct ClientMeasurementTests {
     /// chunk's end (its first 10 bytes in the first chunk) and is read through the carried tail; the other binaries
     /// are small, since a long run of padding before the sentinel shows nothing more.
     @Test func electronFusesAreReadFromTheFrameworkBinary() throws {
-        // Arrange
         let scratch = try TestScratch.newFolder(named: "fuses")
         let sentinel = Array("dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX".utf8)
         let padding = [UInt8](repeating: 0x5A, count: 64)
@@ -224,11 +214,9 @@ struct ClientMeasurementTests {
         let missing = scratch.appending(path: "missing")
         try Data(padding).write(to: missing)
 
-        // Act
         let states = files.mapValues { ElectronFuses.read(frameworkBinary: $0) }
         let none = ElectronFuses.read(frameworkBinary: missing)
 
-        // Assert
         #expect(states["closed"] == .closed)
         #expect(states["runAsNode"] == .runnableAsNode)
         #expect(states["nodeOptions"] == .runnableAsNode)
@@ -243,7 +231,6 @@ struct ClientMeasurementTests {
     /// child of this test process: `/bin/sleep` is Apple platform code, and the test process, which is not signed by
     /// Developer ID, measures as unstable code at its own path.
     @Test func systemTableMeasuresRealProcesses() throws {
-        // Arrange
         let child = Process()
         child.executableURL = URL(filePath: "/bin/sleep")
         child.arguments = ["30"]
@@ -251,12 +238,10 @@ struct ClientMeasurementTests {
         defer { child.terminate() }
         let table = SystemProcessTable()
 
-        // Act
         let childRecord = try table.process(child.processIdentifier)
         let childCode = try table.code(child.processIdentifier)
         let ownCode = try table.code(getpid())
 
-        // Assert
         #expect(childRecord.parent == getpid())
         #expect(childCode.clientCode == .platform(identifier: SigningIdentifier("com.apple.sleep")))
         guard case .unstable(_, let path) = ownCode.clientCode else {

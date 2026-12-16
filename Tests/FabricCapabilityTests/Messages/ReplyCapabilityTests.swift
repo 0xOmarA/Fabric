@@ -18,7 +18,6 @@ struct ReplyCapabilityTests {
     /// shows it quoting Bob's message.
     @Test func replyFromTheRowReachesNioAndTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -28,14 +27,12 @@ struct ReplyCapabilityTests {
             try await app.open(room)
             try await app.settle("Bob's message in Alice's timeline") { (try? app.shownItem(question)) != nil }
 
-            // Act
             try await app.perform(.reply, on: question)
             try await app.send("I will")
             try await app.settle("Alice's reply placed in her timeline") {
                 (try? app.shownMessages().contains { $0.sender == alice.userID && $0.text == "I will" }) == true
             }
 
-            // Assert
             let answer = try #require(try app.shownMessages().first { $0.sender == alice.userID }).event
             let atTuwunel = try await scenario.server.messageEvents(of: room, as: bob.account).messages(from: alice.userID)
             let atNio = try await bob.messageEvents(in: room).messages(from: alice.userID)
@@ -51,7 +48,6 @@ struct ReplyCapabilityTests {
     /// Bob replies to Alice's message from nio: her open room shows his message quoting hers.
     @Test func replyFromNioShowsTheQuoteInTheOpenTimeline() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
@@ -64,11 +60,9 @@ struct ReplyCapabilityTests {
             }
             let question = try #require(try app.shownMessages().first { $0.sender == alice.userID }).event
 
-            // Act
             let answer = try await bob.reply(to: question, with: "I will", in: room)
             try await app.settle("Bob's reply in Alice's timeline") { (try? app.shownItem(answer)) != nil }
 
-            // Assert
             #expect(try app.shownMessages().filter { $0.sender == bob.user } == [ShownMessage(event: answer, sender: bob.user, text: "I will")])
             #expect(Self.quoted(by: answer, in: app) == question)
         }

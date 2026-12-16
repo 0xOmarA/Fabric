@@ -34,18 +34,15 @@ struct GuestOfferedActionsCompositionTests {
     /// may not send.
     @Test(arguments: WindowGuestAction.allCases)
     func everyOfferedGuestActionTheWindowPerformsReachesItsEffectWithGuestListedOperationsOnly(_ action: WindowGuestAction) async throws {
-        // Arrange
         let open = try await WindowGuestScene.launch(for: action)
         let offered = open.session.capabilities.current.availability(of: action.accountAction)
         let start = WindowGuestScene.requests(of: open)
 
-        // Act
         let effect = try await action.perform(in: open)
         let requests = Array(WindowGuestScene.requests(of: open).dropFirst(start.count))
         await open.close()
         let unlisted = try GuestAccessJudge.unlisted(requests, advertising: SpecVersion(major: 1, minor: 19))
 
-        // Assert
         #expect(offered == .offered)
         #expect(effect.reached, "\(action): \(effect.detail)")
         #expect(unlisted == [], "\(action)")

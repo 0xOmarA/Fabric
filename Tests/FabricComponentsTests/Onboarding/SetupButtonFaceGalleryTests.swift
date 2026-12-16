@@ -8,7 +8,6 @@ struct SetupButtonFaceGalleryTests {
     /// A primary stays filled while occupied and reserves the title's square for the progress arc.
     @Test(arguments: ComponentGalleryAppearance.allCases, [SetupButtonFace.Activity.idle, .running, .held])
     func primaryKeepsItsBusyFace(_ appearance: ComponentGalleryAppearance, activity: SetupButtonFace.Activity) throws {
-        // Arrange
         let button = NSButton(title: "Continue", target: nil, action: nil)
         button.isBordered = false
         button.wantsLayer = true
@@ -16,7 +15,6 @@ struct SetupButtonFaceGalleryTests {
         let size = CGSize(width: 400, height: SetupButtonMetrics.height)
         button.setFrameSize(size)
 
-        // Act
         let look = SetupButtonFace.PrimaryLook(activity: activity, state: state)
         let font = NSFont.systemFont(ofSize: 18, weight: .bold)
         let dark = appearance == .dark || appearance == .increasedDark
@@ -41,7 +39,6 @@ struct SetupButtonFaceGalleryTests {
             try GalleryOutput.signIn.save(restored, as: "primary-retry-\(appearance)")
         }
 
-        // Assert
         #expect(button.frame.height == 44 && button.layer?.cornerRadius == 12)
         #expect(look.shade == 0 && look.usesPrimary == (activity != .idle))
         #expect(look.titleAlpha == (activity == .held ? 0.6 : 1))
@@ -53,20 +50,17 @@ struct SetupButtonFaceGalleryTests {
     /// Press takes precedence while hover and press have their measured amounts of darkening.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func pressAndHoverUseTheirMeasuredShades(_ appearance: ComponentGalleryAppearance) {
-        // Arrange
         let button = NSButton()
         button.appearance = NSAppearance(named: appearance.appearance)
         let rest = InteractionState()
         let hovered = InteractionState(isHovered: true)
         let pressed = InteractionState(isHovered: true, isPressed: true)
 
-        // Act
         let shades = [rest, hovered, pressed].map(SetupButtonFace.shade)
         let title = SetupButtonFace.title("Continue with example.org", attributes: [.font: NSFont.systemFont(ofSize: 18)])
         let nativeWidth = SetupButtonFace.width(of: title)
         let nextToProvider = SetupButtonFace.width(of: title, image: 16, gap: 8)
 
-        // Assert
         #expect(shades == [0, 0.12, 0.24])
         #expect(nextToProvider - nativeWidth == 24)
     }
@@ -74,7 +68,6 @@ struct SetupButtonFaceGalleryTests {
     /// The measured hit area remains the size of the visible plate in each pointer state.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func quietActionPlateUsesOneHitFrame(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let title = CGRect(x: 10, y: 4, width: 60, height: 28)
         let footprint = SetupQuietActionMetrics.hitFrame(for: title)
         let plate = SetupQuietActionPlate()
@@ -98,14 +91,12 @@ struct SetupButtonFaceGalleryTests {
         let press = InteractionPlate.pressed.quietOverlayAlpha(0.12).map { ink.withAlphaComponent($0) }
         let fills: [(String, NSColor?)] = [("rest", nil), ("hover", hover), ("press", press)]
 
-        // Act
         for (state, fill) in fills {
             plate.fill = fill
             let pixels = try #require(ComponentGallery.bitmap(size: paper, appearance: appearance) { _ in root })
             try GalleryOutput.signIn.save(pixels, as: "quiet-\(state)-\(appearance)")
         }
 
-        // Assert
         #expect(footprint == CGRect(x: 0, y: 0, width: 80, height: 36))
         #expect(plate.frame == button.frame)
         #expect(root.hitTest(CGPoint(x: placed.minX + 5, y: placed.midY)) === button)

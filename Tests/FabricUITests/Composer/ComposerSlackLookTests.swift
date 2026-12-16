@@ -24,7 +24,6 @@ struct ComposerSlackLookTests {
     /// the glass where the glass never covers it; leaving the field takes both away; a click into the field darkens the
     /// edge only.
     @Test func keyboardFocusDrawsTheRingAndAClickOnlyTheEdge() {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let window = ComposerSurfaceBehaviourTests.window()
         fixture.controller.window = window
@@ -32,7 +31,6 @@ struct ComposerSlackLookTests {
         window.contentView?.addSubview(surface)
         let view = fixture.controller.textView
 
-        // Act
         surface.focusEvent = { Self.tab }
         window.makeFirstResponder(view)
         ComposerSurfaceTests.lay(surface)
@@ -46,7 +44,6 @@ struct ComposerSlackLookTests {
         let clicked = (ring: !surface.focusRing.isHidden, edge: surface.edge.focus)
         window.close()
 
-        // Assert
         #expect(tabbed.ring && tabbed.edge == .keyboard)
         #expect(surface.glass.contentView?.subviews.contains { $0 === surface.edge } == true)
         #expect(!left.ring && left.edge == .resting)
@@ -59,7 +56,6 @@ struct ComposerSlackLookTests {
     /// #46CFE7, the 4 pt halo outside it the same blue at a third (over white or black, each channel about a third of
     /// the way to the blue), and nothing of the ring inside the box, in light and dark.
     @Test func focusRingIsSlacksSkyBlueWhateverTheAccent() throws {
-        // Arrange
         let backdrop = Backdrop(frame: CGRect(x: 0, y: 0, width: 200, height: 100))
         let chrome = ComposerFieldPalette.conversation()
         let ring = chrome.halo
@@ -72,7 +68,6 @@ struct ComposerSlackLookTests {
         backdrop.addSubview(edge)
         var drawn: [(line: Int, halo: Int, inside: Int)] = []
 
-        // Act
         for (name, fill) in [(NSAppearance.Name.aqua, NSColor.white), (.darkAqua, .black)] {
             backdrop.appearance = NSAppearance(named: name)
             backdrop.fill = fill
@@ -85,7 +80,6 @@ struct ComposerSlackLookTests {
             drawn.append((Self.hex(line), Self.hex(halo), Self.hex(inside)))
         }
 
-        // Assert
         #expect(ComposerFieldMetrics.halo == 4)
         let found = drawn.map { "line \(String($0.line, radix: 16)) halo \(String($0.halo, radix: 16)) inside \(String($0.inside, radix: 16))" }
         #expect(Self.near(drawn[0].line, 0x46CFE7) && Self.near(drawn[1].line, 0x46CFE7), "\(found)")
@@ -98,11 +92,9 @@ struct ComposerSlackLookTests {
     /// the whole line in one grey with "Shift + Return" bold, its words about 145 pt long, ending 0.5 pt inside Send's
     /// trailing edge (their ink 1.5 pt), on a baseline 16.5 pt under the box.
     @Test func newLineHintIsSlacksSizeGreyAndPlace() throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture)
 
-        // Act
         fixture.controller.textView.insertText("hello", replacementRange: NSRange(location: 0, length: 0))
         ComposerSurfaceTests.lay(surface)
         let text = surface.returnHint.attributedStringValue
@@ -114,7 +106,6 @@ struct ComposerSlackLookTests {
         let hint = surface.returnHint.frame.offsetBy(dx: surface.strip.frame.minX, dy: surface.strip.frame.minY)
         let sendEnd = glass.minX + surface.sendButton.frame.maxX
 
-        // Assert
         #expect(!surface.returnHint.isHidden)
         #expect(font.pointSize == 10.5)
         #expect(colours == [String(describing: Optional(FabricColor.color(.composerGlyph)))])
@@ -129,7 +120,6 @@ struct ComposerSlackLookTests {
     /// the left, the formatting bar runs from the right with Bold rightmost, and under the box the typing line starts at
     /// the right and the new-line hint sits at the left, its words aligned to its left edge.
     @Test func boxMirrorsForRightToLeft() throws {
-        // Arrange
         let plainFixture = ComposerControllerFixture()
         let fixture = ComposerControllerFixture()
         let plain = ComposerSurfaceTests.surface(plainFixture)
@@ -153,12 +143,10 @@ struct ComposerSlackLookTests {
             return parts.map(\.frame)
         }
 
-        // Act
         let shownTools = tools(surface)
         let shownCells = surface.formattingRow.cells.map(\.frame)
         let hint = surface.returnHint.frame
 
-        // Assert
         #expect(shownTools == tools(plain).map { mirrored($0, in: glassWidth) }, "\(shownTools)")
         #expect(surface.plusButton.frame.minX > surface.sendButton.frame.maxX)
         #expect(shownCells == plain.formattingRow.cells.map { mirrored($0.frame, in: surface.formattingRow.bounds.width) }, "\(shownCells)")
@@ -189,13 +177,11 @@ struct ComposerSlackLookTests {
 
     /// More opens the same labeled Commands action at any width and follows whether the editor is empty.
     @Test func moreShowsCommandsAtEveryWidth() throws {
-        // Arrange
         let fixture = ComposerControllerFixture()
         let narrow = ComposerSurfaceTests.surface(fixture, width: 356)
         let edge = ComposerSurfaceTests.surface(ComposerControllerFixture(), width: 40 + 520)
         let wide = ComposerSurfaceTests.surface(ComposerControllerFixture())
 
-        // Act
         let emptyMenu = narrow.moreToolsMenu()
         let emptyItem = try #require(emptyMenu.items.first)
         emptyMenu.performActionForItem(at: 0)
@@ -203,7 +189,6 @@ struct ComposerSlackLookTests {
         fixture.type("waves")
         let textItem = try #require(narrow.moreToolsMenu().items.first)
 
-        // Assert
         #expect(narrow.attachmentMenu().item(withTitle: L10n.composerMoreTools())?.submenu?.item(withTitle: L10n.composerCommands()) != nil)
         #expect(emptyMenu.items.count == 2 && emptyItem.title == L10n.composerCommands() && emptyItem.isEnabled)
         #expect(started == "/")
@@ -219,15 +204,12 @@ struct ComposerSlackLookTests {
     /// #212428 (`--dt_color-ctr-sec`), opaque, a step lighter than the #1A1D21 pane whatever the glass picks up; in light
     /// the body is clear and the glass over the white card is Slack's white.
     @Test func boxBodyIsSlacksGraphiteInDarkAndClearInLight() {
-        // Arrange
         let fixture = ComposerControllerFixture()
 
-        // Act
         let surface = ComposerSurfaceTests.surface(fixture)
         let dark = FabricColor.resolved(.composerBody, in: .dark)
         let light = FabricColor.resolved(.composerBody, in: .light)
 
-        // Assert
         #expect(surface.glass.contentView?.subviews.first === surface.body)
         #expect(surface.body.frame == CGRect(origin: .zero, size: surface.glassContainer.frame.size))
         surface.body.updateLayer()

@@ -20,7 +20,6 @@ struct LateWipeLeaseTests {
     /// The second process asks for the lease after the first one retired the directory and released its lease.
     @Test(arguments: [WipeOrder.appFirst, .agentFirst])
     func aWipeLeaseAskedForAfterTheRetirementReportsTheDirectoryWipedAndCreatesNothing(order: WipeOrder) async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
         let account = try await unit.signIn()
@@ -30,10 +29,8 @@ struct LateWipeLeaseTests {
         try pair.retire(account.key)
         await first.release()
 
-        // Act
         let late = await pair.second.wipeLease(of: account.key, time: time).value
 
-        // Assert
         #expect(late == .refused(.alreadyWiped))
         #expect(!unit.storeExists(account.key))
     }
@@ -42,7 +39,6 @@ struct LateWipeLeaseTests {
     /// waiting lease then reports the directory wiped instead of locking the tombstone or creating the directory again.
     @Test(arguments: [WipeOrder.appFirst, .agentFirst])
     func aWipeLeaseWaitingWhileTheOtherProcessRetiresReportsTheDirectoryWiped(order: WipeOrder) async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
         let account = try await unit.signIn()
@@ -52,12 +48,10 @@ struct LateWipeLeaseTests {
         let waiting = pair.second.wipeLease(of: account.key, time: time)
         await time.settle()
 
-        // Act
         try pair.retire(account.key)
         await first.release()
         let late = await waiting.value
 
-        // Assert
         #expect(late == .refused(.alreadyWiped))
         #expect(!unit.storeExists(account.key))
     }

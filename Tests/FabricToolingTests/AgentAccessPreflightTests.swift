@@ -63,14 +63,11 @@ struct AgentAccessPreflightTests {
     /// A Python without the SDK stops an `all` run in preflight naming the interpreter and the pinned version, before
     /// lint or any build.
     @Test func allRunStopsBeforeLintWhenTheMcpSdkIsMissing() async throws {
-        // Arrange
         let repository = try await Self.repository()
         let environment = Self.environment(of: repository, reportingSDK: nil)
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["all"], environment: environment)
 
-        // Assert
         #expect(result.status == 1)
         #expect(
             result.standardError.contains(
@@ -82,14 +79,11 @@ struct AgentAccessPreflightTests {
     /// A Python with another version of the SDK stops an `all` run in preflight naming the version it found and the
     /// pinned one, before lint or any build.
     @Test func allRunStopsBeforeLintWhenTheMcpSdkIsNotThePinnedVersion() async throws {
-        // Arrange
         let repository = try await Self.repository()
         let environment = Self.environment(of: repository, reportingSDK: "2.2.0")
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["all"], environment: environment)
 
-        // Assert
         #expect(result.status == 1)
         #expect(result.standardError.contains("is 2.2.0, not the pinned mcp 2.3.0"))
         #expect(try repository.lines(of: repository.lintLog).isEmpty)
@@ -98,18 +92,15 @@ struct AgentAccessPreflightTests {
 
     /// The schema pin accepts the pinned files and refuses a changed one by name, without fetching anything.
     @Test func schemaPinRefusesAChangedSchemaByName() async throws {
-        // Arrange
         let pinned = Tooling.repositoryRoot.appending(path: ".tools/mcp-spec", directoryHint: .isDirectory)
         let copy = try Self.schemaCopy(from: pinned)
         let intact = try Self.schemaCopy(from: pinned)
         try Self.damageSchema(in: copy)
         let python = Tooling.repositoryRoot.appending(path: ".tools/venv/bin/python")
 
-        // Act
         let good = try await Tooling.run(python, arguments: ["-I", Tooling.script("mcp-spec.py").path(percentEncoded: false), intact.path(percentEncoded: false)])
         let bad = try await Tooling.run(python, arguments: ["-I", Tooling.script("mcp-spec.py").path(percentEncoded: false), copy.path(percentEncoded: false)])
 
-        // Assert
         #expect(good.status == 0, "\(good.standardError)")
         #expect(bad.status == 1)
         #expect(bad.standardError.contains("2025-06-18/schema.json does not have its pinned SHA-256"))
@@ -117,7 +108,6 @@ struct AgentAccessPreflightTests {
 
     /// Damaging a copy made through worktree tools and schema directory links leaves the source bytes intact.
     @Test func changingACopiedSchemaLeavesItsSymlinkedSourceIntact() throws {
-        // Arrange
         let root = try Tooling.makeScratchDirectory()
         let pinned = root.appending(path: "pinned", directoryHint: .isDirectory)
         let tools = root.appending(path: "shared-tools", directoryHint: .isDirectory)
@@ -136,11 +126,9 @@ struct AgentAccessPreflightTests {
         try files.createSymbolicLink(at: linkedSchemas, withDestinationURL: pinned)
         try files.createSymbolicLink(at: linkedTools, withDestinationURL: tools)
 
-        // Act
         let copy = try Self.schemaCopy(from: linkedTools.appending(path: "mcp-spec", directoryHint: .isDirectory))
         try Self.damageSchema(in: copy)
 
-        // Assert
         #expect(try Data(contentsOf: pinned.appending(path: Self.damagedSchema)) == bytes)
         #expect(try Data(contentsOf: copy.appending(path: Self.damagedSchema)) == bytes + Data(" ".utf8))
     }

@@ -57,15 +57,12 @@ struct ActivityLineCountsTests {
     /// owner's is, so a deletion is applied before the count is read.
     @Test(arguments: lines)
     func noKindOfActivityLineCounts(_ line: Line) async throws {
-        // Arrange
         let fixture = try await UnreadFixture.make()
         try await fixture.join(Self.room)
 
-        // Act
         _ = try await fixture.settledSync(Self.room, [.message("$counted")] + line.events, edges: try UnreadEdges.first())
         let counts = try await fixture.mainCounts(Self.room)
 
-        // Assert
         #expect(counts.unread == .exact(1))
         #expect(try await fixture.auditMatches(Self.room))
     }

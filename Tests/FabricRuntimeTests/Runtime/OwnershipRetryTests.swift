@@ -32,15 +32,12 @@ struct OwnershipRetryTests {
     /// process's own next lease would find it held.
     @Test(arguments: [RuntimeRole.app, .agent], RowReadStep.allCases)
     func aRegistryRowReadThatFailsBusyIsReadAgainAfterTheBackoffAndTheAccountIsOwned(role: RuntimeRole, step: RowReadStep) async throws {
-        // Arrange
         let faults = AccountSetFaults()
         faults.failRowRead(step.ordinal, with: .store(.busy))
         let rig = try await RetryRig.start(role: role, accountSet: .faulted(faults))
 
-        // Act
         let run = await rig.retryOnce(showingOn: .ownership)
 
-        // Assert
         #expect(run.blocked == .observing(.blocked(.registryUnreadable(.store(.busy)))))
         #expect(run.justBeforeTheBackoff == run.blocked)
         #expect(run.afterTheBackoff.isOwning, "after the backoff: \(run.afterTheBackoff)")
@@ -52,15 +49,12 @@ struct OwnershipRetryTests {
     /// and at exactly 2 s the check runs again, finds the store usable, clears the problem and the account is owned.
     @Test(arguments: [RuntimeRole.app, .agent])
     func aCustodyCheckWhoseBindingReadFailsBusyRunsAgainAfterTheBackoffAndTheAccountIsOwned(role: RuntimeRole) async throws {
-        // Arrange
         let bindings = BindingFaults()
         bindings.failRead(1, with: .busy)
         let rig = try await RetryRig.start(role: role, bindings: bindings)
 
-        // Act
         let run = await rig.retryOnce(showingOn: .custody)
 
-        // Assert
         #expect(run.blocked == .observing(.blocked(.custody)))
         #expect(run.shownWhileBlocked == .problem(.storageUnavailable(.unavailable)))
         #expect(run.justBeforeTheBackoff == run.blocked)
@@ -75,13 +69,10 @@ struct OwnershipRetryTests {
     /// cleared and the account is owned.
     @Test(arguments: [RuntimeRole.app, .agent])
     func aLeaseWhoseStoreWriteFailsIsTakenAgainAfterTheBackoffAndTheAccountIsOwned(role: RuntimeRole) async throws {
-        // Arrange
         let rig = try await RetryRig.start(role: role, store: .ioErrorAtFirstWrite)
 
-        // Act
         let run = await rig.retryOnce(showingOn: .ownership)
 
-        // Assert
         #expect(run.blocked == .observing(.blocked(.acquisition(.store(.io(code: RetryRig.writeError))))))
         #expect(run.shownWhileBlocked == .problem(.storageUnavailable(.unavailable)))
         #expect(run.justBeforeTheBackoff == run.blocked)
@@ -95,13 +86,11 @@ struct OwnershipRetryTests {
     /// the row, so the account is owned.
     @Test
     func aRegistryRowThatStaysUnreadableIsReadAgainAfterTwoAndThenFourSeconds() async throws {
-        // Arrange
         let faults = AccountSetFaults()
         faults.failRowRead(1, with: .store(.io(code: 10)))
         faults.failRowRead(2, with: .store(.io(code: 10)))
         let rig = try await RetryRig.start(role: .app, accountSet: .faulted(faults))
 
-        // Act
         await rig.rest()
         let readsAtLaunch = faults.rowReads
         await rig.time.advance(by: Self.firstBackoff)
@@ -115,7 +104,6 @@ struct OwnershipRetryTests {
         let owned = await rig.state()
         await rig.quit()
 
-        // Assert
         #expect(readsAtLaunch == 1)
         #expect(readsAfterTheFirstBackoff == 2)
         #expect(readsJustBeforeTheSecondBackoff == 2)
@@ -126,19 +114,16 @@ struct OwnershipRetryTests {
     /// unavailable. In either case there is no search owner to use the file.
     @Test(arguments: [SearchEngineChoice.blindIndex, .searchFile])
     func acquisitionWithoutASearchFileOwnerLeavesNoSearchFile(choice: SearchEngineChoice) async throws {
-        // Arrange
         let rig = try await RetryRig.start(role: .app, search: choice)
         let paths = StoreLocation(root: rig.unit.paths, account: rig.account).paths
         let files = ["", "-wal", "-shm"].map { paths.searchFile.path(percentEncoded: false) + $0 }
 
-        // Act
         await rig.rest()
         let owned = await rig.state()
         let handed = await rig.runtime.coordinator.runtime(of: rig.account)?.searchFile
         await rig.quit()
         let present = files.filter { FileManager.default.fileExists(atPath: $0) }
 
-        // Assert
         #expect(owned.isOwning, "\(owned)")
         #expect(present.isEmpty, "\(present)")
         #expect(handed == nil)
@@ -151,11 +136,9 @@ struct OwnershipRetryTests {
     /// handed out no file.
     @Test
     func theFirstOwnedLaunchOnTheSearchFileCreatesItBesideTheStore() async throws {
-        // Arrange
         let rig = try await RetryRig.start(role: .app, search: .searchFile, searchEngine: RecordingOwnerEngine())
         let paths = StoreLocation(root: rig.unit.paths, account: rig.account).paths
 
-        // Act
         await rig.rest()
         let owned = await rig.state()
         let handed = await rig.runtime.coordinator.runtime(of: rig.account)?.searchFile
@@ -179,7 +162,6 @@ struct OwnershipRetryTests {
         let searchTablesInTheStore = select.column(at: 0)
         store.close()
 
-        // Assert
         #expect(owned.isOwning, "\(owned)")
         #expect(created)
         #expect(searchTablesInTheStore == .integer(0))
@@ -193,7 +175,6 @@ struct OwnershipRetryTests {
     /// before.
     @Test
     func anAgentWhoseStoreStaysBusyReportsOwnershipUnavailableAtTwoMinutesDespiteTheRetries() async throws {
-        // Arrange
         let bindings = BindingFaults()
         for ordinal in 1...20 {
             bindings.failRead(ordinal, with: .busy)
@@ -201,7 +182,6 @@ struct OwnershipRetryTests {
         let rig = try await RetryRig.start(role: .agent, bindings: bindings)
         await rig.rest()
 
-        // Act
         await rig.time.advance(by: OwnershipCoordinator.ownershipUnavailableAfter - .milliseconds(1))
         await rig.rest()
         let shownJustBefore = await rig.unit.environment.board.report(of: .ownership, account: rig.account)
@@ -211,7 +191,6 @@ struct OwnershipRetryTests {
         let state = await rig.state()
         await rig.quit()
 
-        // Assert
         #expect(shownJustBefore == .clear)
         #expect(shownAtTwoMinutes == .problem(.ownershipUnavailable))
         #expect(state == .observing(.blocked(.custody)))
@@ -225,11 +204,9 @@ struct OwnershipRetryTests {
     /// the one start counted.
     @Test
     func anAgentWhoseOwnerKeepsFailingToStartCountsNoCrashLoopAndOwnsOnceTheInboxOpens() async throws {
-        // Arrange
         let rig = try await RetryRig.start(role: .agent, store: .inboxObstructed, status: .written)
         let fifthBackoff = Self.firstBackoff * 8
 
-        // Act
         await rig.rest()
         var states = [await rig.state()]
         var shown = [await rig.unit.environment.board.report(of: .ownership, account: rig.account)]
@@ -250,7 +227,6 @@ struct OwnershipRetryTests {
         let countedOnceOwned = try await rig.catchUpRecord()
         await rig.quit()
 
-        // Assert
         #expect(states == Array(repeating: .observing(.blocked(.composition)), count: 4))
         #expect(shown == Array(repeating: .problem(.storageUnavailable(.unavailable)), count: 4))
         #expect(countedWhileFailing == .none)
@@ -266,12 +242,10 @@ struct OwnershipRetryTests {
     /// safety pass.
     @Test(arguments: [RuntimeRole.app, .agent], OwnershipRetryTests.failuresNoWaitEnds)
     func aBindingReadFailureThatTimeDoesNotEndIsNotReadAgainBeforeSomethingChanges(role: RuntimeRole, failure: StoreFailure) async throws {
-        // Arrange
         let bindings = BindingFaults()
         bindings.failRead(1, with: failure)
         let rig = try await RetryRig.start(role: role, bindings: bindings)
 
-        // Act
         await rig.rest()
         let blocked = await rig.state()
         await rig.time.advance(by: ProcessRuntime.safetyInterval - .milliseconds(1))
@@ -280,7 +254,6 @@ struct OwnershipRetryTests {
         let reads = bindings.reads
         await rig.quit()
 
-        // Assert
         #expect(blocked == .observing(.blocked(.custody)))
         #expect(stillBlocked == blocked)
         #expect(reads == 1)
@@ -512,7 +485,6 @@ struct SearchFileOwnerRuntimeTests {
     /// were not composed (outbox rows would never be written), if the work were not started or got another handle, if
     /// its commits were not the lease's (no drain would follow a commit), or if the work outlived the lease.
     @Test func theOwnerRunsTheEnginesWorkOnItsFileAndItsCommits() async throws {
-        // Arrange
         let engine = RecordingOwnerEngine()
         let rig = try await RetryRig.start(role: .app, search: .searchFile, searchEngine: engine)
         await rig.rest()
@@ -520,7 +492,6 @@ struct SearchFileOwnerRuntimeTests {
         let handle = try #require(runtime.searchFile)
         let wakeupsBefore = engine.owner.wakeups
 
-        // Act
         try await runtime.writer.write(
             .job(JobName("test.searchFileCommit"), TraceID.random()),
             context: CommitContext(attention: .none, now: rig.time.timeSource.continuousNow, receivedAt: rig.time.timeSource.continuousNow)
@@ -533,7 +504,6 @@ struct SearchFileOwnerRuntimeTests {
         let ranOn = engine.owner.handles
         await rig.quit()
 
-        // Assert
         #expect(engine.accounts == [rig.account])
         #expect(names.contains(RecordingStage.name))
         #expect(ranOn.count == 1)
@@ -545,16 +515,13 @@ struct SearchFileOwnerRuntimeTests {
     /// With the blind index chosen, a linked search file engine is never asked for an owner: no stage,
     /// no work. Fails if the owner were made whatever the switch says.
     @Test func theBlindIndexMakesNoFileOwner() async throws {
-        // Arrange
         let engine = RecordingOwnerEngine()
         let rig = try await RetryRig.start(role: .app, search: .blindIndex, searchEngine: engine)
 
-        // Act
         await rig.rest()
         let names = await rig.runtime.coordinator.runtime(of: rig.account)?.projectionNames ?? []
         await rig.quit()
 
-        // Assert
         #expect(engine.accounts.isEmpty)
         #expect(!names.contains(RecordingStage.name))
         #expect(engine.owner.handles.isEmpty)

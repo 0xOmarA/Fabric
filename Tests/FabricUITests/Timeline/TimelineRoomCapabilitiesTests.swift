@@ -25,7 +25,6 @@ struct TimelineRoomCapabilitiesTests {
     /// follows the new rules.
     @Test(arguments: [RedactionChange.raised, .lowered])
     func anUpdateWithNewRowsAndChangedRulesReconfiguresTheKeptRows(_ change: RedactionChange) async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Rules", members: [ListsStore.alice])
         let shown = [
@@ -51,7 +50,6 @@ struct TimelineRoomCapabilitiesTests {
         await Self.untilHandedBack(model, rowTasks: rowTasks, rulesTasks: rulesTasks)
         let rulesBeforeTheUpdate = Self.ownRedaction(window.timeline.shownRoomCapabilities)
 
-        // Act
         await window.run { window.timeline.displayed.contains { Self.event(of: $0) == Self.later } }
         let after = Self.ownRowActions(window)
         let updates = window.timeline.statistics.applications - applications
@@ -59,7 +57,6 @@ struct TimelineRoomCapabilitiesTests {
         window.close()
         await store.release()
 
-        // Assert
         #expect(before.contains(TimelineRowAction.delete.title) == change.offeredBefore)
         #expect(rulesBeforeTheUpdate == change.offeredBefore)
         #expect(updates == 1)

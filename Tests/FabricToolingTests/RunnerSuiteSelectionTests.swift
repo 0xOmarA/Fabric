@@ -12,13 +12,10 @@ struct RunnerSuiteSelectionTests {
     /// whose type name ends in `LongTests` is an ordinary integration suite now that no `long` suite exists: the
     /// integration suite runs every one of them, so no test falls between two suites.
     @Test func integrationSuiteRunsEveryIntegrationTestMentioningLong() async throws {
-        // Arrange
         let suite = "integration"
 
-        // Act
         let selection = try await RunnerSelection.of(suite)
 
-        // Assert
         #expect(SampleTests.integration.filter(selection.selects) == SampleTests.integration)
     }
 
@@ -29,16 +26,13 @@ struct RunnerSuiteSelectionTests {
         TargetSuite(suite: "system", module: "FabricSystemTests"),
     ])
     func targetSuiteKeepsEveryTestMentioningLong(target: TargetSuite) async throws {
-        // Arrange
         let candidates = [
             TestID(module: target.module, suites: ["HandoverTests"], function: "staleLongPollIsDropped()", file: "LongPollTests.swift"),
             TestID(module: target.module, suites: ["AgentCensusLongTests"], function: "agentHoldsTenTimers()", file: "AgentCensus.swift"),
         ]
 
-        // Act
         let selection = try await RunnerSelection.of(target.suite)
 
-        // Assert
         #expect(candidates.filter(selection.selects) == candidates)
     }
 
@@ -55,7 +49,6 @@ struct RunnerSuiteSelectionTests {
         TargetSuite(suite: "unit", module: "FabricSyncTests"),
     ])
     func targetSuiteRunsTestsNamedForABudgetWithTheOthers(target: TargetSuite) async throws {
-        // Arrange
         /* The design suite runs the suites its shards name (scripts/design-shards.txt, W14.17), so its two tests are in
            shard suites; every other target suite selects its whole module. */
         let sharded = target.suite == "design"
@@ -66,26 +59,21 @@ struct RunnerSuiteSelectionTests {
             module: target.module, suites: [sharded ? "DesignCorpusTests" : "ReconcilerBudgetCountTests"],
             function: "reconcilerPassStepsStayWithinTheBudgetRows()", file: "ReconcilerBudgetCountTests.swift")
 
-        // Act
         let selections = try await RunnerCalls.printed(target.suite).map { try SwiftTestingSelection(words: $0.arguments) }
 
-        // Assert
         #expect([plain, budgetNamed].filter { test in selections.contains { $0.selects(test) } } == [plain, budgetNamed])
     }
 
     /// No call of any suite selects or skips by the word Budget (run-17 E-RUNNER-FINAL): the word names no suite of
     /// its own, so a pattern holding it could only hide tests from every suite.
     @Test func noSuiteCallSelectsOrSkipsByTheWordBudget() async throws {
-        // Arrange
         let suites = ["unit", "integration", "interop", "calls", "system", "ui", "locale", "design", "all", "cost"]
 
-        // Act
         var arguments: [String] = []
         for suite in suites {
             arguments += try await RunnerCalls.printed(suite).flatMap(\.arguments)
         }
 
-        // Assert
         #expect(arguments.contains("--skip"))
         #expect(arguments.filter { $0.localizedCaseInsensitiveContains("budget") } == [])
     }
@@ -93,28 +81,22 @@ struct RunnerSuiteSelectionTests {
     /// `unit` keeps every library test whose name, file or suite mentions `Long`: with no `long` suite to take
     /// them, a library suite whose type name ends in `LongTests` is the library's own.
     @Test func unitSuiteKeepsEveryLibraryTestMentioningLong() async throws {
-        // Arrange
         let longNamedSuite = TestID(
             module: "FabricSyncTests", suites: ["CatchUpLongTests"], function: "millionEventsReadTenPages()", file: "CatchUp.swift")
         let candidates = SampleTests.library + [longNamedSuite]
 
-        // Act
         let selection = try await RunnerSelection.of("unit")
 
-        // Assert
         #expect(candidates.filter(selection.selects) == candidates)
     }
 
     /// The `long` suite is gone, so asking for it is refused like
     /// any other unknown suite instead of building and running nothing.
     @Test func longSuiteIsRefusedAsAnUnknownSuite() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["long"], environment: repository.environment)
 
-        // Assert
         #expect(result.status == 1)
         #expect(result.standardError.contains("test.sh: unknown suite long"))
         #expect(try repository.lines(of: repository.swiftLog).isEmpty)
@@ -124,34 +106,27 @@ struct RunnerSuiteSelectionTests {
     /// scenes, composition and settings panes, a test whose name mentions `Calls` among them), and nothing of a
     /// library or another target.
     @Test func uiSuiteRunsTheUITargetAndTheAppRoleTarget() async throws {
-        // Arrange
         let interface = [SampleTests.uiPlain] + SampleTests.appRole
         let others = SampleTests.library + SampleTests.mentioningCalls + [SampleTests.integrationPlain, SampleTests.designRender]
         let candidates = interface + others
 
-        // Act
         let selection = try await RunnerSelection.of("ui")
 
-        // Assert
         #expect(candidates.filter(selection.selects) == interface)
     }
 
     /// `unit` leaves the app role's tests to `ui`, so none of them runs twice in `all`, and keeps the library tests.
     @Test func unitSuiteLeavesTheAppRoleTargetToTheUISuite() async throws {
-        // Arrange
         let suite = "unit"
 
-        // Act
         let selection = try await RunnerSelection.of(suite)
 
-        // Assert
         #expect((SampleTests.appRole + SampleTests.library).filter(selection.selects) == SampleTests.library)
     }
 
     /// A filter after `--` narrows `ui` across both of its targets: a test of either target that the filter matches
     /// runs, and a library test of the same name does not.
     @Test func filterAfterSeparatorNarrowsTheUISuiteAcrossBothTargets() async throws {
-        // Arrange
         let uiNamesake = TestID(
             module: "FabricUITests", suites: ["SettingsCompositionTests"], function: "generalPaneShowsTheAccount()",
             file: "SettingsCompositionTests.swift")
@@ -160,10 +135,8 @@ struct RunnerSuiteSelectionTests {
             file: "SettingsCompositionTests.swift")
         let candidates = SampleTests.appRole + [SampleTests.uiPlain, uiNamesake, libraryNamesake]
 
-        // Act
         let selection = try await RunnerSelection.of("ui", extra: ["--filter", "SettingsComposition"])
 
-        // Assert
         #expect(candidates.filter(selection.selects) == [SampleTests.appRoleSettingsPane, uiNamesake])
     }
 
@@ -172,14 +145,11 @@ struct RunnerSuiteSelectionTests {
     /// tests the pattern matched.
     @Test(arguments: [["--filter", "SyncEngineYieldTests"], ["--filter=SyncEngineYieldTests"]])
     func filterAfterSeparatorNarrowsTheIntegrationSuite(extra: [String]) async throws {
-        // Arrange
         let otherModule = TestID(
             module: "FabricSyncTests", suites: ["SyncEngineYieldTests"], function: "yieldsAtOnce()", file: "SyncEngineYieldTests.swift")
 
-        // Act
         let selection = try await RunnerSelection.of("integration", extra: extra)
 
-        // Assert
         #expect((SampleTests.integration + [otherModule]).filter(selection.selects) == [
             SampleTests.lateLongPoll, SampleTests.integrationPlain,
         ])
@@ -188,13 +158,10 @@ struct RunnerSuiteSelectionTests {
     /// `bench` is gone with the wall-clock Budget suites it ran (no `bench` suite; FabricBench runs in
     /// `report`), so asking for it is refused like any other unknown suite instead of building or running anything.
     @Test func benchSuiteIsRefusedAsAnUnknownSuite() async throws {
-        // Arrange
         let repository = try await RunnerStandIns()
 
-        // Act
         let result = try await Tooling.run(repository.runner, arguments: ["bench"], environment: repository.environment)
 
-        // Assert
         #expect(result.status == 1)
         #expect(result.standardError.contains("test.sh: unknown suite bench"))
         #expect(try repository.lines(of: repository.swiftLog).isEmpty)
@@ -205,29 +172,23 @@ struct RunnerSuiteSelectionTests {
     /// tests whose names hold `Calls` belong to `unit`; a bare `Calls` selector left them out of every default suite
     /// but `calls`. `unit` still leaves the calls suites (`...CallsTests`) to `calls`.
     @Test func unitSuiteKeepsLibraryTestsMentioningCallsAndLeavesTheCallsSuites() async throws {
-        // Arrange
         let suite = "unit"
 
-        // Act
         let selection = try await RunnerSelection.of(suite)
 
-        // Assert
         #expect((SampleTests.mentioningCalls + SampleTests.callsSuite).filter(selection.selects) == SampleTests.mentioningCalls)
     }
 
     /// `calls` runs every test of a calls suite, nested ones included, and nothing whose name or file merely mentions
     /// `Calls`: not the library tests `unit` runs and not the system test `system` runs.
     @Test func callsSuiteRunsExactlyTheCallsSuites() async throws {
-        // Arrange
         let nested = TestID(
             module: "FabricCallMediaTests", suites: ["CallMediaSuite", "GlareCallsTests"],
             function: "glareConverges()", file: "Glare.swift")
         let candidates = SampleTests.mentioningCalls + [SampleTests.systemMentioningCalls] + SampleTests.callsSuite + [nested]
 
-        // Act
         let selection = try await RunnerSelection.of("calls")
 
-        // Assert
         #expect(candidates.filter(selection.selects) == SampleTests.callsSuite + [nested])
     }
 
@@ -238,7 +199,6 @@ struct RunnerSuiteSelectionTests {
         TargetSuite(suite: "system", module: "FabricSystemTests"),
     ])
     func targetSuiteKeepsTestsMentioningCalls(target: TargetSuite) async throws {
-        // Arrange
         let kept = TestID(
             module: target.module, suites: ["CallSystemTests"],
             function: "endedOrExpiredCallsNeverRing(call:)", file: "CallSystemTests.swift")
@@ -246,23 +206,18 @@ struct RunnerSuiteSelectionTests {
             module: target.module, suites: ["NioCallsTests"], function: "nioAnswersAnInvite()", file: "NioCallsTests.swift")
         let expected = target.suite == "interop" ? [kept] : [kept, callsSuite]
 
-        // Act
         let selection = try await RunnerSelection.of(target.suite)
 
-        // Assert
         #expect([kept, callsSuite].filter(selection.selects) == expected)
     }
 
     /// The design suite (DESIGN.md 4.4, CR-W14-14) runs every test of the design target and no test of another
     /// target. It runs in shards (W14.17), so the tests its calls select together are the suite's.
     @Test func designSuiteRunsEveryTestOfTheDesignTargetAndNoOther() async throws {
-        // Arrange
         let candidates = SampleTests.design + [SampleTests.integrationPlain] + SampleTests.library
 
-        // Act
         let selections = try await RunnerCalls.printed("design").map { try SwiftTestingSelection(words: $0.arguments) }
 
-        // Assert
         #expect(candidates.filter { test in selections.contains { $0.selects(test) } } == SampleTests.design)
     }
 
@@ -270,17 +225,14 @@ struct RunnerSuiteSelectionTests {
     /// labelled design-<shard>, each selecting only its own shard's suites; `--shard` keeps exactly that shard's call and
     /// `cost design` measures one shard serially (DESIGN.md 4.4 and 5.1, W14.17).
     @Test func designSuiteRunsEachShardInACallOfItsOwn() async throws {
-        // Arrange
         let shards = try DesignShards.read()
         let scene = TestID(module: "FabricDesignTests", suites: ["DesignSceneTests"], function: "designSceneEndsQuiescent()", file: "DesignSceneTests.swift")
         let harness = TestID(module: "FabricDesignTests", suites: ["StructureAuditTests"], function: "glassAuditFlagsGlassInContent()", file: "StructureAuditTests.swift")
 
-        // Act
         let every = try await RunnerCalls.printed("design")
         let one = try await RunnerCalls.printed("design", options: ["--shard", "harness"])
         let cost = try await RunnerCalls.printed("cost", options: ["design"])
 
-        // Assert
         #expect(every.map(\.label) == shards.map { "design-\($0.name)" })
         let selections = try every.map { try SwiftTestingSelection(words: $0.arguments) }
         #expect(selections.map { [scene, harness].filter($0.selects) } == shards.map { shard in [scene, harness].filter { shard.suites.contains($0.suites[0]) } })
@@ -291,7 +243,6 @@ struct RunnerSuiteSelectionTests {
     }
 
     @Test func filteredDesignSplitsTheSameTestsAcrossProcesses() async throws {
-        // Arrange
         let filter = #"^FabricDesignTests\."#
         let theme = TestID(
             module: "FabricDesignTests", suites: ["ThemeWindowRenders"],
@@ -301,11 +252,9 @@ struct RunnerSuiteSelectionTests {
             function: "colourAuditFlagsColoursWithoutARoleAndRedOutsideFailure()", file: "RevisionThreeAuditTests.swift")
         let design = SampleTests.design + [theme, audit]
 
-        // Act
         let calls = try await RunnerCalls.printed("design", extra: ["--filter", filter])
         let selections = try calls.map { try SwiftTestingSelection(words: $0.arguments) }
 
-        // Assert
         #expect(calls.count == 8)
         #expect(design.allSatisfy { test in selections.filter { $0.selects(test) }.count == 1 })
         let themeShard = try #require(selections.first { $0.selects(theme) })
@@ -316,13 +265,10 @@ struct RunnerSuiteSelectionTests {
     /// Every suite of FabricDesignTests (each `@Suite` type of the target's Swift files) is in exactly one shard, and every
     /// suite a shard names exists, so a new render suite never runs in no shard or in two (DESIGN.md 5.1, W14.17).
     @Test func everyDesignSuiteIsInExactlyOneShard() throws {
-        // Arrange
         let named = try DesignShards.read().flatMap(\.suites)
 
-        // Act
         let declared = try DesignShards.declaredSuites()
 
-        // Assert
         #expect(named.sorted() == declared.sorted())
         #expect(Set(named).count == named.count)
     }
@@ -330,13 +276,10 @@ struct RunnerSuiteSelectionTests {
     /// The design target's renders take minutes and run in their own shards (`scripts/design-shards.txt`), so `unit`
     /// (and with it `all`) leaves the whole target to `design` and keeps the library tests.
     @Test func unitSuiteLeavesTheDesignTargetToTheDesignSuite() async throws {
-        // Arrange
         let suite = "unit"
 
-        // Act
         let selection = try await RunnerSelection.of(suite)
 
-        // Assert
         #expect((SampleTests.design + SampleTests.library).filter(selection.selects) == SampleTests.library)
     }
 
@@ -345,11 +288,9 @@ struct RunnerSuiteSelectionTests {
     /// call of a default suite (`all`, `cost` and the suites they run, `design`) selects it. The platform suite's own
     /// filter selects the sample, so the sample is shaped like the real check's ID.
     @Test func noDefaultSuiteSelectsTheGlassScreenCheck() async throws {
-        // Arrange
         let glass = SampleTests.glassScreenCheck
         let suites = ["unit", "integration", "interop", "calls", "system", "ui", "locale", "design", "all", "cost"]
 
-        // Act
         var selecting: [String] = []
         for suite in suites {
             for call in try await RunnerCalls.printed(suite) where try SwiftTestingSelection(words: call.arguments).selects(glass) {
@@ -357,7 +298,6 @@ struct RunnerSuiteSelectionTests {
             }
         }
 
-        // Assert
         #expect(try SwiftTestingSelection(words: ["--filter", "FabricPlatformChecks"]).selects(glass))
         #expect(selecting == [])
     }
@@ -365,13 +305,10 @@ struct RunnerSuiteSelectionTests {
     /// A filter naming one test narrows `calls` to that test of the calls suites, although the suite's own pattern
     /// matches the calls suite's ID and the caller's matches only the test's.
     @Test func filterAfterSeparatorNarrowsTheCallsSuiteToOneTest() async throws {
-        // Arrange
         let candidates = SampleTests.callsSuite + SampleTests.mentioningCalls
 
-        // Act
         let selection = try await RunnerSelection.of("calls", extra: ["--filter", "videoInviteAnswered"])
 
-        // Assert
         #expect(candidates.filter(selection.selects) == [SampleTests.aiortcReceiveOnlyVideo])
     }
 
@@ -385,7 +322,6 @@ struct RunnerSuiteSelectionTests {
         TargetSuite(suite: "integration", module: "FabricCapabilityTests"),
     ])
     func splitBundleRunsEachTestInExactlyOneProcess(target: TargetSuite) async throws {
-        // Arrange
         let whole = try await RunnerSelection.of(target.suite)
         let narrowed = try await RunnerSelection.of(target.suite, extra: ["--filter", "Tests"])
         let printed = try await RunnerCalls.printed(target.suite)
@@ -398,11 +334,9 @@ struct RunnerSuiteSelectionTests {
             TestID(module: target.module, suites: [stem], function: "runs()", file: stem + ".swift")
         }
 
-        // Act
         let wholeRuns: [String] = tests.filter { whole.labels(running: $0).count != 1 }.map { $0.description }
         let narrowedRuns: [String] = tests.filter { narrowed.labels(running: $0).count != 1 }.map { $0.description }
 
-        // Assert
         #expect(named.count > 20)
         #expect(Set(whole.calls.filter { $0.bundle == target.module }.map(\.label)).count > 1)
         #expect(wholeRuns == [])

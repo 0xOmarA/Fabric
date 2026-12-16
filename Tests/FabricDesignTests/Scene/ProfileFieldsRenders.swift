@@ -16,7 +16,6 @@ import Testing
 struct ProfileFieldsRenders {
     /// The rows' two states render, and Cancel writes nothing and takes Save and Cancel away; Save writes the draft.
     @Test func nameSavesOnlyWithSaveAndCancelPutsTheNameBack() async throws {
-        // Arrange
         DrawnTextReader.enable()
         let folder = try DesignRenders.folder(named: "profile-fields")
         let writes = Writes()
@@ -28,7 +27,6 @@ struct ProfileFieldsRenders {
         let cancelling = Self.hosted(Self.column(edited()))
         let saving = Self.hosted(Self.column(edited()))
 
-        // Act
         let drawn = RenderedText.texts(in: outputs[0].sidecar)
         let cancelled = SwiftUIElements.press(PrefsDraftCopy.cancel, in: cancelling.host)
         await SwiftUIElements.mainQueueTurn()
@@ -39,7 +37,6 @@ struct ProfileFieldsRenders {
         cancelling.window.close()
         saving.window.close()
 
-        // Assert
         #expect(RenderedText.contains(PrefsDraftCopy.save, in: drawn) && RenderedText.contains(PrefsDraftCopy.cancel, in: drawn), "\(drawn)")
         #expect(cancelled && saved)
         #expect(writesAfterCancel.isEmpty)
@@ -50,14 +47,12 @@ struct ProfileFieldsRenders {
     /// Saving an emptied name asks "Remove your display name? People will see your user ID instead." and writes
     /// nothing; Remove writes the empty name; the question's Cancel writes nothing.
     @Test func anEmptiedNameAsksBeforeItIsRemoved() async throws {
-        // Arrange
         DrawnTextReader.enable()
         let folder = try DesignRenders.folder(named: "profile-fields")
         let writes = Writes()
         let row = Self.hosted(Self.column(Self.nameRow(writes, draft: "")))
         let declining = Self.hosted(Self.column(Self.nameRow(writes, draft: "")))
 
-        // Act
         let asked = SwiftUIElements.press(PrefsDraftCopy.save, in: row.host)
         await SwiftUIElements.mainQueueTurn()
         row.host.layoutSubtreeIfNeeded()
@@ -83,7 +78,6 @@ struct ProfileFieldsRenders {
         row.window.close()
         declining.window.close()
 
-        // Assert
         #expect(asked && declined && removed)
         #expect(question.contains(AccountFormCopy.removeNameQuestion), "\(question)")
         #expect(RenderedText.contains(AccountFormCopy.removeNameQuestion, in: RenderedText.texts(in: outputs[0].sidecar)))
@@ -94,14 +88,12 @@ struct ProfileFieldsRenders {
 
     /// The status saves with Save as the name does, and an emptied status clears it without a question.
     @Test func statusSavesWithSaveAndAnEmptyOneClearsIt() async throws {
-        // Arrange
         DrawnTextReader.enable()
         let writes = Writes()
         let edited = Self.hosted(Self.column(StatusFieldRow(value: "In a meeting", enabled: true, settings: nil, draft: "At lunch") { writes.values.append($0) }))
         let emptied = Self.hosted(Self.column(StatusFieldRow(value: "In a meeting", enabled: true, settings: nil, draft: "") { writes.values.append($0) }))
         let unchanged = Self.hosted(Self.column(StatusFieldRow(value: "In a meeting", enabled: true, settings: nil) { writes.values.append($0) }))
 
-        // Act
         let shownUnchanged = SwiftUIElements.labels(in: unchanged.host)
         let saved = SwiftUIElements.press(PrefsDraftCopy.save, in: edited.host)
         await SwiftUIElements.mainQueueTurn()
@@ -111,7 +103,6 @@ struct ProfileFieldsRenders {
             window.close()
         }
 
-        // Assert
         #expect(!shownUnchanged.contains(PrefsDraftCopy.save), "\(shownUnchanged)")
         #expect(saved && cleared)
         #expect(writes.values == ["At lunch", ""])
@@ -119,13 +110,11 @@ struct ProfileFieldsRenders {
 
     /// Leaving the name field with a draft writes nothing and keeps Save and Cancel.
     @Test func leavingTheFieldKeepsTheDraft() async throws {
-        // Arrange
         DrawnTextReader.enable()
         let writes = Writes()
         let row = Self.hosted(Self.column(Self.nameRow(writes, draft: "Noor H")))
         let field = try #require(Self.textFields(under: row.host).first, "no name field")
 
-        // Act
         let focused = row.window.makeFirstResponder(field)
         await SwiftUIElements.mainQueueTurn()
         let left = row.window.makeFirstResponder(nil)
@@ -133,7 +122,6 @@ struct ProfileFieldsRenders {
         let shown = SwiftUIElements.labels(in: row.host)
         row.window.close()
 
-        // Assert
         #expect(focused && left)
         #expect(writes.values.isEmpty)
         #expect(shown.contains(PrefsDraftCopy.save), "\(shown)")

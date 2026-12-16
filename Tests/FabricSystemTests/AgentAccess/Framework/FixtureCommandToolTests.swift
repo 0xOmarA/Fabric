@@ -18,10 +18,8 @@ struct FixtureCommandToolTests {
     /// one, then `succeeded` with its label and two steps, each only after the test moved the clock a step's length.
     @Test func runMovesQueuedRunningSucceededOnTheInjectedClock() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
 
-            // Act
             let started = try await FixtureCommandRun.start(client, holdSteps: 2, label: "nightly")
             try await kit.settle()
             let unheld = try await started.read(through: client)
@@ -32,7 +30,6 @@ struct FixtureCommandToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try started.report.decode(String.self, at: "state") == "queued")
             #expect(try FixtureCommandRun.progress(of: unheld) == "running 0/2")
             #expect(try FixtureCommandRun.progress(of: halfway) == "running 1/2")
@@ -45,7 +42,6 @@ struct FixtureCommandToolTests {
     /// two more steps with three held, once.
     @Test func agentQuitMidRunCompletesItOnceAfterItsRestart() async throws {
         try await MCPScenario.with(owner: .agent, catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             let started = try await FixtureCommandRun.start(client, holdSteps: 3, label: "restarted")
             try await kit.settle()
@@ -53,7 +49,6 @@ struct FixtureCommandToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Act
             try await kit.restartAgentAlone()
             let again = try await kit.connect(as: kit.lastApprovedIdentity)
             let resumed = try await started.read(through: again)
@@ -65,7 +60,6 @@ struct FixtureCommandToolTests {
             try await again.disconnect()
             await again.stop()
 
-            // Assert
             #expect(try FixtureCommandRun.progress(of: resumed) == "running 1/3")
             #expect(try FixtureCommandRun.progress(of: second) == "running 2/3")
             #expect(try FixtureCommandRun.outcome(of: finished) == "succeeded restarted 3")
@@ -77,13 +71,11 @@ struct FixtureCommandToolTests {
     /// account for, takes the run over and finishes it.
     @Test func appQuitMidRunLetsTheAgentFinishIt() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             let started = try await FixtureCommandRun.start(client, holdSteps: 3, label: "handed_over")
             try await kit.settle()
             try await FixtureCommandRun.holdOneStep(kit)
 
-            // Act
             try await kit.quitApp()
             let handedOver = try await started.read(through: client)
             try await FixtureCommandRun.holdOneStep(kit)
@@ -92,7 +84,6 @@ struct FixtureCommandToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try FixtureCommandRun.progress(of: handedOver) == "running 1/3")
             #expect(try FixtureCommandRun.outcome(of: finished) == "succeeded handed_over 3")
         }
@@ -101,10 +92,8 @@ struct FixtureCommandToolTests {
     /// Two calls with one `client_request_id` and the same arguments answer one handle, and one run of the tool is live.
     @Test func repeatedClientRequestIdGivesOneIntent() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
 
-            // Act
             let first = try await FixtureCommandRun.start(client, holdSteps: 2, label: "once", requestID: "run-1")
             try await kit.settle()
             let second = try await FixtureCommandRun.start(client, holdSteps: 2, label: "once", requestID: "run-1")
@@ -113,7 +102,6 @@ struct FixtureCommandToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(first.operation == second.operation)
             #expect(live == ["fixture_command"])
         }
@@ -123,13 +111,11 @@ struct FixtureCommandToolTests {
     /// the first client reads its run.
     @Test func anotherClientsHandleIsNotFound() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let owner = try await kit.client(.readAndSend)
             let other = try await kit.client(.readAndSend)
             let started = try await FixtureCommandRun.start(owner, holdSteps: 2, label: "mine")
             try await kit.settle()
 
-            // Act
             let own = ToolCallAnswer(try await owner.callTool("get_operation", arguments: ["operation": .string(started.operation)]))
             let read = ToolCallAnswer(try await other.callTool("get_operation", arguments: ["operation": .string(started.operation)]))
             let cancelled = ToolCallAnswer(try await other.callTool("cancel_operation", arguments: ["operation": .string(started.operation)]))
@@ -138,7 +124,6 @@ struct FixtureCommandToolTests {
             try await other.disconnect()
             await other.stop()
 
-            // Assert
             #expect(own == ToolCallAnswer(isError: false, leadingCode: ""))
             #expect(read == ToolCallAnswer(isError: true, leadingCode: "operation_not_found"))
             #expect(cancelled == ToolCallAnswer(isError: true, leadingCode: "operation_not_found"))
@@ -150,13 +135,11 @@ struct FixtureCommandToolTests {
     /// account's committed data each time.
     @Test func outcomeIsRebuiltAfterRestartFromASecondConnectionAndWithTheAgentStoreRecreated() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             let started = try await FixtureCommandRun.start(client, holdSteps: 0, label: "kept")
             try await kit.settle()
             let first = try await started.read(through: client)
 
-            // Act
             let second = try await kit.connect(as: kit.lastApprovedIdentity)
             let fromSecond = try await started.read(through: second)
             try await second.disconnect()
@@ -175,7 +158,6 @@ struct FixtureCommandToolTests {
             try await recreated.disconnect()
             await recreated.stop()
 
-            // Assert
             #expect(try FixtureCommandRun.outcome(of: first) == "succeeded kept 0")
             #expect(try FixtureCommandRun.outcome(of: fromSecond) == "succeeded kept 0")
             #expect(try FixtureCommandRun.outcome(of: afterRestart) == "succeeded kept 0")
@@ -187,10 +169,8 @@ struct FixtureCommandToolTests {
     /// kind's registered reason and its sentence.
     @Test func failWithEndsWithTheTerminalReasonOrFixtureRefused() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
 
-            // Act
             let gaveUp = try await FixtureCommandRun.start(client, holdSteps: 0, label: "shared", failWith: "gave_up")
             let refused = try await FixtureCommandRun.start(client, holdSteps: 0, label: "own", failWith: "fixture_refused")
             try await kit.settle()
@@ -199,7 +179,6 @@ struct FixtureCommandToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try FixtureCommandRun.failure(of: shared) == "failed gave_up")
             #expect(try FixtureCommandRun.failure(of: own) == "failed fixture_refused")
             #expect(try own.member("failure").decode(String.self, at: "message") == "The fixture refused this run.")
@@ -211,13 +190,11 @@ struct FixtureCommandToolTests {
     /// reads `cancelled`, and moving the clock past its remaining steps holds none of them.
     @Test func heldRunIsWithdrawnByCancelOperationThroughTheKindsCancelRule() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.readAndSend)
             let started = try await FixtureCommandRun.start(client, holdSteps: 5, label: "withdrawn")
             try await kit.settle()
             let held = try await started.read(through: client)
 
-            // Act
             let answer = try await kit.cancelCarryingImports(started.operation, through: client)
             let cancel = ToolCallAnswer(answer)
             try await kit.settle()
@@ -230,7 +207,6 @@ struct FixtureCommandToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(try FixtureCommandRun.progress(of: held) == "running 0/5")
             #expect(cancel == ToolCallAnswer(isError: false, leadingCode: ""))
             #expect(try answer.member("structured").decode(String.self, at: "state") == "cancelled")

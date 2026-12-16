@@ -26,17 +26,14 @@ struct StateTextWrapTests {
 
     /// Mistake: a state's sentence wrapping as plain text does, leaving the last word alone at some width.
     @Test func theSentenceNeverEndsOnOneWordAlone() throws {
-        // Arrange
         let sentence = "Messages that mention you appear here."
         let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13)]
         let plain = NSAttributedString(string: sentence, attributes: attributes)
         let orphaned = try #require((120...320).map(CGFloat.init).first { Self.lastLine(of: plain, width: $0) == "here." })
 
-        // Act
         let styled = ContentStateView.styledText(ContentStateView.keepingLastWordsTogether(sentence), attributes: attributes, alignment: .center)
         let last = Self.lastLine(of: styled, width: orphaned)
 
-        // Assert
         #expect(last.split(whereSeparator: { $0 == " " || $0 == "\u{00A0}" }).count >= 2, "at \(orphaned) pt the last line is “\(last)”")
     }
 }

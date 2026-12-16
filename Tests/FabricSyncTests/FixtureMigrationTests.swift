@@ -33,7 +33,6 @@ struct FixtureMigrationTests {
     /// counts are right is reported or repaired. Weaker oracle for the content (the samples were written by Fabric
     /// itself) and for the audit (it registers no other projection), labelled as DC 20.2 requires.
     @Test func everyFixtureMigratesAndReadsBack() async throws {
-        // Arrange
         let missing = FixtureContent.modules.flatMap { module in
             (1...module.current.value).compactMap { version -> String? in
                 let url = FixtureContent.url(module.id, try! SchemaVersion(version))
@@ -42,11 +41,9 @@ struct FixtureMigrationTests {
         }
         let accountFixtures = Self.accountFixtures()
 
-        // Act
         let results = try await Self.migrateSideBySide(accountFixtures, growth: Self.correctnessGrowth)
         let inboxLines = try await Self.openInboxFixture()
 
-        // Assert
         #expect(missing.isEmpty, "missing fixtures: \(missing)")
         #expect(results.map(\.fixture.description) == accountFixtures.map(\.description))
         for result in results {
@@ -70,14 +67,11 @@ struct FixtureMigrationTests {
     /// a schema step or a module creation leaves row work to chunked data jobs (backbone 3.8; DC 2.6). A named unit that
     /// walked the events twice, or any other unit that walked them at all, fails.
     @Test func everyFixtureMigratesInUnitsWhoseStepsDoNotGrowWithTheEvents() async throws {
-        // Arrange
         let accountFixtures = Self.accountFixtures()
 
-        // Act
         let small = try await Self.migrateSideBySide(accountFixtures, growth: Self.smallGrowth)
         let large = try await Self.migrateSideBySide(accountFixtures, growth: Self.correctnessGrowth)
 
-        // Assert
         #expect(small.map(\.fixture.description) == accountFixtures.map(\.description))
         #expect(large.map(\.fixture.description) == accountFixtures.map(\.description))
         for (smaller, larger) in zip(small, large) {
@@ -113,15 +107,12 @@ struct FixtureMigrationTests {
     /// version is among them and judged, every other fixture's own module is judged unless this target cannot
     /// see it or its version is superseded, and no test leaves side files in the folder.
     @Test func everyFixtureSchemaEqualsItsModulesDDL() async throws {
-        // Arrange
         let admitted: [FixtureCoverage] = [.judged, .outsideThisTarget, .superseded]
         let currentFixtures = Set(FixtureContent.modules.map { FixtureCase(module: $0.id, version: $0.current).description })
 
-        // Act
         let checks = try await FixtureSchema.checkAll()
         let sideFiles = try FixtureSchema.sideFiles()
 
-        // Assert
         let current = checks.filter { currentFixtures.contains($0.fixture.description) }
         #expect(current.map(\.fixture.description).sorted() == currentFixtures.sorted(), "\(checks)")
         #expect(current.allSatisfy { $0.coverage == .judged }, "\(current)")
@@ -136,18 +127,15 @@ struct FixtureMigrationTests {
     /// `FABRIC_GENERATE_SCHEMA_FIXTURES=1`, and never rewrites an existing (released) fixture.
     @Test(.enabled(if: ProcessInfo.processInfo.environment[FixtureMigrationTests.generateVariable] == "1"))
     func missingFixturesAreGeneratedOnRequest() async throws {
-        // Arrange
         let wanted = FixtureContent.modules.filter { module in
             !FileManager.default.fileExists(atPath: FixtureContent.url(module.id, module.current).path(percentEncoded: false))
         }
         try FileManager.default.createDirectory(at: Repository.fixtures, withIntermediateDirectories: true)
 
-        // Act
         for module in wanted {
             try await Self.generate(module)
         }
 
-        // Assert
         #expect(
             FixtureContent.modules.allSatisfy { module in
                 FileManager.default.fileExists(atPath: FixtureContent.url(module.id, module.current).path(percentEncoded: false))

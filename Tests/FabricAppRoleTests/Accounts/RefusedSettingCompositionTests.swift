@@ -34,7 +34,6 @@ struct RefusedSettingCompositionTests {
     /// put up as an alert, and the refused edit leaves the lane. Blocking Ann next completes after the server's
     /// read-back. Each edit writes once, and closing the line takes it away.
     @Test func aRefusalNoPaneFollowsIsALineInTheFooterAndTheNextChangeGoesOut() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.transport.keepAccountData(.read, pathPrefix: Self.listPath)
             scene.transport.keepAccountData(.write, pathPrefix: Self.listPath)
@@ -44,7 +43,6 @@ struct RefusedSettingCompositionTests {
         let window = open.window
         let transport = open.scene.transport
 
-        // Act
         let refused = await open.scene.settled { await open.session.surface.ignoredUsers.ignore(Self.ben, capabilities: .member) }
         await transport.waitForRequests(1, .put, prefix: Self.listPath)
         let leftLane = try await open.scene.waitForIntentStates("sync.sharedDocumentEdit", of: open.account.key, feed: open.session.surface.feed) {
@@ -66,7 +64,6 @@ struct RefusedSettingCompositionTests {
         let alerts = open.scene.prompts.informations
         await open.close()
 
-        // Assert
         #expect(refused == .recorded)
         #expect(shown?.glyph == .attention)
         #expect(shown?.button?.title == "Details…")
@@ -84,7 +81,6 @@ struct RefusedSettingCompositionTests {
     /// The Activity sheet closes once its change is queued and leaves it unfollowed: the server's refusal of the
     /// conversation's choices is the footer's line, and the refused edit leaves the lane.
     @Test func aChangeTheSheetLeftIsSaidInTheFooter() async throws {
-        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let path = "/_matrix/client/v3/user/@me:fabric.test/rooms/!room0:fabric.test/account_data/app.fabric.activity_lines"
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
@@ -96,7 +92,6 @@ struct RefusedSettingCompositionTests {
         let window = open.window
         let line = "Your change to \u{2068}a conversation's activity\u{2069} wasn't saved"
 
-        // Act
         let queued = await open.scene.settled { () async -> Bool in
             guard case .queued(let change) = await backend.set([.joinsAndLeaves: .alwaysHide], in: room, capabilities: .member) else {
                 return false
@@ -111,7 +106,6 @@ struct RefusedSettingCompositionTests {
         }
         await open.close()
 
-        // Assert
         #expect(queued)
         #expect(shown.contains(line))
         #expect(leftLane.isEmpty)
@@ -120,7 +114,6 @@ struct RefusedSettingCompositionTests {
     /// Settings' activity line choice follows its own edit: the server's refusal comes back to the pane as a failure,
     /// the edit leaves the lane, and the footer says nothing of it.
     @Test func aRefusalAPaneFollowsIsSaidThereAndNotInTheFooter() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.transport.answer(.get, Self.activityPath, status: 404, body: #"{"errcode":"M_NOT_FOUND","error":"none"}"#)
             scene.transport.answer(.put, Self.activityPath, status: 403, body: Self.forbidden)
@@ -128,7 +121,6 @@ struct RefusedSettingCompositionTests {
         await open.waitUntilOwned()
         let backend = open.session.surface.activityLines
 
-        // Act
         let end: CommandEnd? = await open.scene.settled {
             guard case .queued(let change) = await backend.set(.joinsAndLeaves, to: .hide, capabilities: .member) else {
                 return nil
@@ -141,7 +133,6 @@ struct RefusedSettingCompositionTests {
         let refusals = open.session.health.tiers.lines.filter { if case .changeNotSaved = $0 { true } else { false } }
         await open.close()
 
-        // Assert
         guard case .failed? = end else {
             Issue.record("the pane's change ended \(String(describing: end))")
             return

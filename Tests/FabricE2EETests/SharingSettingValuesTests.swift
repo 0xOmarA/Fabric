@@ -11,16 +11,13 @@ struct SharingSettingValuesTests {
     /// Each policy keeps its stored code and command name, a name reads back as its policy, and a name this build does
     /// not know is refused rather than read as some policy.
     @Test func sharingPolicyCodesAndNamesNeverChange() throws {
-        // Arrange
         let policies = SharingPolicy.allCases
 
-        // Act
         let codes = policies.map(\.rawValue)
         let names = policies.map(\.name)
         let read = try names.map { try SharingPolicy(name: $0) }
         let refused = #expect(throws: JSONDecodingError.self) { try SharingPolicy(name: "everyone") }
 
-        // Assert
         #expect(codes == [1, 2, 3, 4])
         #expect(names == ["crossSignedOrIdentityless", "crossSignedOnly", "verifiedUsersOnly", "allDevices"])
         #expect(read == policies)
@@ -30,7 +27,6 @@ struct SharingSettingValuesTests {
     /// A room's override wins over the account's choice, the account's choice over the default, and the default of an
     /// account that never chose is the spec's: only devices their owner cross-signed (owner decision 15).
     @Test func theOverrideBeatsTheAccountChoiceWhichBeatsTheSpecDefault() {
-        // Arrange
         let settings = [
             SharingPolicySettings(account: .notChosen, room: .inheritsAccount),
             SharingPolicySettings(account: .chosen(.crossSignedOrIdentityless), room: .inheritsAccount),
@@ -38,10 +34,8 @@ struct SharingSettingValuesTests {
             SharingPolicySettings(account: .notChosen, room: .overrides(.crossSignedOrIdentityless)),
         ]
 
-        // Act
         let effective = settings.map(\.effective)
 
-        // Assert
         #expect(SharingPolicy.accountDefault == .allDevices)
         #expect(effective == [.allDevices, .crossSignedOrIdentityless, .verifiedUsersOnly, .crossSignedOrIdentityless])
     }
@@ -49,14 +43,12 @@ struct SharingSettingValuesTests {
     /// Every `setSharingPolicy` change reads back from its JSON form, a room without a policy clears the override, and
     /// an unknown scope or policy is refused.
     @Test func setSharingPolicyPayloadRoundTripsAndRefusesUnknowns() throws {
-        // Arrange
         let room = try RoomId("!policy:fabric.test")
         let changes: [SharingPolicyChange] = [
             .account(.verifiedUsersOnly), .roomOverride(room, .crossSignedOrIdentityless), .clearRoomOverride(room),
         ]
         let unknown = [#"{"scope":"device","policy":"crossSignedOnly"}"#, #"{"scope":"account","policy":"everyone"}"#, #"{"scope":"account"}"#]
 
-        // Act
         let read = try changes.map { change in
             try SharingPolicyCommand(json: try JSONDocument.parse(SharingPolicyCommand(change).jsonValue().encoded()).root).change
         }
@@ -65,7 +57,6 @@ struct SharingSettingValuesTests {
             (try? SharingPolicyCommand(json: try JSONDocument.parse(Array(text.utf8)).root)) == nil
         }
 
-        // Assert
         #expect(read == changes)
         #expect(cleared.change == .clearRoomOverride(room))
         #expect(refused == [true, true, true])
@@ -76,18 +67,15 @@ struct SharingSettingValuesTests {
     /// not know do not; an unencrypted room never does; and while the encryption or the visibility has not arrived the
     /// fact is unknown. The flag a session gets is `shared` exactly where the fact says shared.
     @Test func historySharingDisplayFollowsVisibilityAndEncryption() {
-        // Arrange
         let visibilities: [Knowledge<HistoryVisibility>] = [
             .known(.shared), .known(.worldReadable), .confirmedAbsent, .known(.joined), .known(.invited), .known(.unknown("org.example")),
             .unknown(.notYetLoaded),
         ]
         let encryptions: [HistorySharingEncryption] = [.encrypted, .unencrypted, .unknown]
 
-        // Act
         let table = encryptions.map { encryption in visibilities.map { HistorySharingRule.display(encryption: encryption, visibility: $0) } }
         let sessions = visibilities.map(HistorySharingRule.sessions(under:))
 
-        // Assert
         #expect(table[0] == [.sharedWithNewMembers, .sharedWithNewMembers, .sharedWithNewMembers, .notShared, .notShared, .notShared, .unknown])
         #expect(table[1] == Array(repeating: .notShared, count: visibilities.count))
         #expect(table[2] == Array(repeating: .unknown, count: visibilities.count))

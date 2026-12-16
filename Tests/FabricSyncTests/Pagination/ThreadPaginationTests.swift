@@ -24,17 +24,14 @@ struct ThreadPaginationTests {
     /// the gap open with the page's `next_batch` as its newer side and its older side unchanged, and the request carried
     /// the gap's tokens; the demand stops once its target of replies is reached.
     @Test func pageWithNextBatchPlacesRepliesOldestFirstAndMovesTheGapsNewerSide() async throws {
-        // Arrange
         let thread = try await ScriptedThread.make(tag: "tn")
         await thread.fixture.server.script(.relations, .body(["chunk": thread.events([30, 29, 28]), "next_batch": "r1"]))
 
-        // Act
         let result = await thread.fixture.controller.paginate(.threadGap(thread.newerGap, targetReplies: try VisibleItemTarget(2)))
         let order = try await thread.order()
         let tokens = try await thread.tokens(of: thread.newerGap)
         let requests = await thread.fixture.server.requests(.relations)
 
-        // Assert
         #expect(PageSummary.of(result) == PageSummary(requests: 1, placed: 2, visible: 2, stop: .targetReached))
         #expect(order == [thread.olderGapItem, thread.id(22), thread.newerGapItem, thread.id(28), thread.id(29), thread.id(30)])
         #expect(tokens == ThreadGapTokens(from: "r1", to: "s1"))
@@ -44,18 +41,15 @@ struct ThreadPaginationTests {
     /// The next page starts at the moved newer side; it reaches `e22`, a reply placed on the gap's older side, so the
     /// replies newer than it are placed and the gap closes, though the page still names a `next_batch`.
     @Test func pageReachingAReplyOnTheOlderSideClosesTheGap() async throws {
-        // Arrange
         let thread = try await ScriptedThread.make(tag: "tc")
         await thread.fixture.server.script(.relations, .body(["chunk": thread.events([30, 29, 28]), "next_batch": "r1"]))
         await thread.fixture.server.script(.relations, .body(["chunk": thread.events([27, 26, 25, 24, 23, 22, 21]), "next_batch": "r2"]))
 
-        // Act
         let result = await thread.fixture.controller.paginate(.threadGap(thread.newerGap, targetReplies: try VisibleItemTarget(30)))
         let order = try await thread.order()
         let tokens = try await thread.tokens(of: thread.newerGap)
         let requests = await thread.fixture.server.requests(.relations)
 
-        // Assert
         #expect(PageSummary.of(result) == PageSummary(requests: 2, placed: 7, visible: 7, stop: .gapClosed))
         #expect(order == [thread.olderGapItem] + (22...30).map { thread.id($0) })
         #expect(tokens == nil)
@@ -68,16 +62,13 @@ struct ThreadPaginationTests {
     /// A page without `next_batch` reached the thread's first reply or the bound: its replies older than `e22` are
     /// placed before it, oldest first, and the gap closes; the older gap, which has no older side, is asked without `to`.
     @Test func pageWithoutNextBatchClosesAGapWithNoOlderSide() async throws {
-        // Arrange
         let thread = try await ScriptedThread.make(tag: "to")
         await thread.fixture.server.script(.relations, .body(["chunk": thread.events([22, 15, 12])]))
 
-        // Act
         let result = await thread.fixture.controller.paginate(.threadGap(thread.olderGap, targetReplies: try VisibleItemTarget(30)))
         let order = try await thread.order()
         let requests = await thread.fixture.server.requests(.relations)
 
-        // Assert
         #expect(PageSummary.of(result) == PageSummary(requests: 1, placed: 2, visible: 2, stop: .gapClosed))
         #expect(order == [thread.id(12), thread.id(15), thread.id(22), thread.newerGapItem, thread.id(30)])
         #expect(requests.map { ThreadRequest($0.target) } == [ThreadRequest(root: thread.id(21), from: "s1", to: nil)])
@@ -86,20 +77,17 @@ struct ThreadPaginationTests {
     /// DC 7.4 "Progress required": an empty page whose `next_batch` is the gap's own newer side changes nothing, and a
     /// demand right after it waits for the gap's retry instant instead of asking again; once the instant passed, it asks.
     @Test func emptyPageRepeatingTheNewerSideIsNoProgressAndWaitsForItsRetry() async throws {
-        // Arrange
         let thread = try await ScriptedThread.make(tag: "tp")
         await thread.fixture.server.script(.relations, .body(["chunk": [], "next_batch": "s2"]))
         await thread.fixture.server.script(.relations, .body(["chunk": thread.events([30, 29]), "next_batch": "r1"]))
         let target = try VisibleItemTarget(1)
         let first = await thread.fixture.controller.paginate(.threadGap(thread.newerGap, targetReplies: target))
 
-        // Act
         let waiting = await thread.fixture.controller.paginate(.threadGap(thread.newerGap, targetReplies: target))
         let requestsWhileWaiting = await thread.fixture.server.requests(.relations).count
         await thread.fixture.clock.advance(by: .seconds(3_600))
         let retried = await thread.fixture.controller.paginate(.threadGap(thread.newerGap, targetReplies: target))
 
-        // Assert
         #expect(PageSummary.of(first) == PageSummary(requests: 1, placed: 0, visible: 0, stop: .noProgress))
         #expect(waiting == .threadFailing(thread.newerGap, .serverTransient))
         #expect(requestsWhileWaiting == 1)
@@ -110,17 +98,14 @@ struct ThreadPaginationTests {
     /// A failed `/relations` request leaves the gap as it was and answers `threadFailing`; a demand before the retry
     /// instant sends nothing.
     @Test func failedRequestIsThreadFailingAndNotRepeatedBeforeItsRetryInstant() async throws {
-        // Arrange
         let thread = try await ScriptedThread.make(tag: "tf")
         await thread.fixture.server.script(.relations, .failure(.serverUnavailable(status: 503)))
         let target = try VisibleItemTarget(5)
 
-        // Act
         let failed = await thread.fixture.controller.paginate(.threadGap(thread.newerGap, targetReplies: target))
         let again = await thread.fixture.controller.paginate(.threadGap(thread.newerGap, targetReplies: target))
         let requests = await thread.fixture.server.requests(.relations).count
 
-        // Assert
         #expect(failed == .threadFailing(thread.newerGap, .serverTransient))
         #expect(again == .threadFailing(thread.newerGap, .serverTransient))
         #expect(requests == 1)
@@ -129,7 +114,6 @@ struct ThreadPaginationTests {
 
     /// One request per thread gap: a second demand for a gap whose page is in flight waits for that page's result.
     @Test func secondDemandForAThreadGapInFlightSharesItsRequest() async throws {
-        // Arrange
         let thread = try await ScriptedThread.make(tag: "ts")
         let controller = thread.fixture.controller
         let gap = thread.newerGap
@@ -141,12 +125,10 @@ struct ThreadPaginationTests {
         let second = Task { await controller.paginate(.threadGap(gap, targetReplies: target)) }
         await controller.awaitWaitingThreadDemands(of: gap, count: 1)
 
-        // Act
         await thread.fixture.server.release(.relations)
         let results = [await first.value, await second.value]
         let requests = await thread.fixture.server.requests(.relations).count
 
-        // Assert
         let page = PageSummary(requests: 1, placed: 1, visible: 1, stop: .targetReached)
         #expect(results.map(PageSummary.of) == [page, page])
         #expect(requests == 1)
@@ -154,15 +136,12 @@ struct ThreadPaginationTests {
 
     /// A gap that no longer exists has nothing to fill and sends no request.
     @Test func goneThreadGapHasNothingToFill() async throws {
-        // Arrange
         let thread = try await ScriptedThread.make(tag: "tg")
         let gone = try ThreadGapID(thread.newerGap.value + 100)
 
-        // Act
         let result = await thread.fixture.controller.paginate(.threadGap(gone, targetReplies: try VisibleItemTarget(5)))
         let requests = await thread.fixture.server.requests(.relations).count
 
-        // Assert
         #expect(result == .nothingToFill)
         #expect(requests == 0)
     }

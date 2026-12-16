@@ -111,7 +111,6 @@ struct TimelineMediaInterestTests {
     /// fetched ahead, at most a bounded number of interests is held at once, and releasing all of them leaves none. Each
     /// image is asked for once, whether it comes on screen or not.
     @Test func interestStaysWithinTwoScreensAndIsReleasedBeyondFour() async throws {
-        // Arrange
         let media = RecordingMedia()
         let interest = TimelineMediaInterest(source: media)
         let frames = try await Self.mediaRows()
@@ -119,7 +118,6 @@ struct TimelineMediaInterestTests {
         var subscribedOutsidePrefetch = 0
         var heldOutsideRelease = 0
 
-        // Act
         var top: CGFloat = 0
         while top < CGFloat(frames.count) * 200 {
             let viewport = NSRect(x: 0, y: top, width: 600, height: screen)
@@ -141,7 +139,6 @@ struct TimelineMediaInterestTests {
         let mostHeld = interest.statistics.mostHeld
         interest.releaseAll()
 
-        // Assert
         #expect(frames.count == 400)
         #expect(media.subscribed.count == 200)
         #expect(subscribedOutsidePrefetch == 0)
@@ -154,7 +151,6 @@ struct TimelineMediaInterestTests {
     /// A timeline showing images holds their interest; hiding it through the controller, with no scroll afterwards,
     /// releases every one at the source and drops them from the timeline's interest (ES 1.8.5, C78).
     @Test func hidingTheTimelineReleasesEveryImageInterest() async throws {
-        // Arrange
         let media = RecordingMedia()
         let interest = TimelineMediaInterest(source: media)
         let store = try await ListsStore.make(named: "hide")
@@ -165,10 +161,8 @@ struct TimelineMediaInterestTests {
         let heldWhileShown = media.held.count
         let rowsWhileShown = interest.heldRows.count
 
-        // Act
         window.timeline.hide()
 
-        // Assert
         #expect(heldWhileShown > 0)
         #expect(rowsWhileShown == heldWhileShown)
         #expect(media.held.isEmpty)
@@ -180,7 +174,6 @@ struct TimelineMediaInterestTests {
     /// A click before the thumbnail finishes should still show that thumbnail. Moving to the next picture
     /// disconnects the viewer, even if the previous row is still visible and continues loading.
     @Test func viewerReceivesTheKeptRowsFirstPictureOnlyWhileShowingIt() async throws {
-        // Arrange
         let source = RecordingMedia()
         let interest = TimelineMediaInterest(source: source)
         let frames = try await Self.mediaRows().filter { frame in
@@ -195,7 +188,6 @@ struct TimelineMediaInterestTests {
         var delivered: [CGImage] = []
         let image = try Self.picture()
 
-        // Act
         interest.keep(first.item.id)
         interest.whenKeptPictureArrives(for: first.item.id, showing: item) { delivered.append($0) }
         interest.letGo(first.item.id)
@@ -209,7 +201,6 @@ struct TimelineMediaInterestTests {
         interest.keep(first.item.id)
         interest.whenKeptPictureArrives(for: first.item.id, showing: other) { delivered.append($0) }
 
-        // Assert
         #expect(before == 0)
         #expect(delivered == [image])
         #expect(source.subscribed.count == 2)
@@ -256,7 +247,6 @@ struct TimelineMediaInterestTests {
     }
 
     @Test func uploadingPhotoHasItsOwnPreviewBehindTheProgressBar() throws {
-        // Arrange
         let media = KeepingMedia()
         let interest = TimelineMediaInterest(source: media)
         let size = DeclaredSize.valid(try PixelSize(width: 1600, height: 1200))
@@ -267,7 +257,6 @@ struct TimelineMediaInterestTests {
         let transaction = try TransactionId("photo")
         let height = TimelineRowMetrics.height(of: uploading, textHeight: 18, textWidth: 600)
 
-        // Act
         media.uploadPictures?.keepUpload(image, for: transaction)
         let shown = interest.shownTile(for: uploading)
         let another = interest.shownTile(for: other)
@@ -278,7 +267,6 @@ struct TimelineMediaInterestTests {
         let bar = try #require(drawing.marks.firstIndex { TranscriptSendingTests.fill($0) == .accent })
         media.uploadPictures?.dropUpload(for: transaction)
 
-        // Assert
         #expect(shown == .preview(image))
         #expect(photo < bar)
         #expect(drawing.marks[photo].frame.size == CGSize(width: 360, height: 270))
@@ -292,7 +280,6 @@ struct TimelineMediaInterestTests {
     /// once, and neither the source's later "still on its way" nor its decode of the same picture replaces it. A
     /// picture nobody kept waits as before.
     @Test func aKeptPictureShowsAtOnceAndWaitingNeverReplacesIt() async throws {
-        // Arrange
         let media = KeepingMedia()
         let interest = TimelineMediaInterest(source: media)
         let store = try await ListsStore.make(named: "kept")
@@ -316,7 +303,6 @@ struct TimelineMediaInterestTests {
             RowFrame(item: photo.0, rect: NSRect(x: 0, y: CGFloat(index) * 200, width: 600, height: 200))
         }
 
-        // Act
         let configured = interest.tile(for: keptItem.id, showing: keptMedia)
         let otherConfigured = interest.tile(for: otherItem.id, showing: otherMedia)
         interest.viewportChanged(frames: frames, viewport: NSRect(x: 0, y: 0, width: 600, height: 600))
@@ -326,7 +312,6 @@ struct TimelineMediaInterestTests {
         media.deliveries[keptItem.id]?(.picture(try Self.picture()))
         let afterSameSize = interest.tile(for: keptItem.id)
 
-        // Assert
         #expect(configured == .picture(image))
         #expect(otherConfigured == .waiting)
         #expect(handedAtOnce == [.picture(image)])

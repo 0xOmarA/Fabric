@@ -20,14 +20,12 @@ struct RecoveryKeyKeptCapabilityTests {
     /// default key, which the checker opens with the recovery key the pane showed.
     @Test func backupTurnedOnBeforeSyncBringsTheNewRecoveryKeyBackIsStoredUnderIt() async throws {
         try await SecurityPeers.run { scenario, _ in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
             try await app.settle(identity: "This Mac verified by its own identity") { $0 == .verified }
             let withheld = try await Self.withholdSyncedAccountData(on: app)
 
-            // Act
             let made = try await app.perform(.setUpRecovery(.randomKey))
             let syncedDefault = try await app.syncedDefaultKey()
             let enabled = try await app.perform(.enableBackup)
@@ -40,7 +38,6 @@ struct RecoveryKeyKeptCapabilityTests {
             let backup = try await scenario.server.backupVersion(as: alice)
             let verdict = try await SecretStorageChecker.with(alice, on: scenario.server) { checker in try await checker.check(key: key) }
 
-            // Assert
             #expect(syncedDefault == .none)
             #expect(enabled.succeeded, "\(enabled)")
             #expect(backup != nil)
@@ -56,7 +53,6 @@ struct RecoveryKeyKeptCapabilityTests {
     /// the synced description again).
     @Test func backupTurnedOnAfterRecoveryWithAPassphraseIsStoredUnderThePassphrasesKey() async throws {
         try await SecurityPeers.run { scenario, _ in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
@@ -64,14 +60,12 @@ struct RecoveryKeyKeptCapabilityTests {
             let passphrase = "plenty of words make a passphrase"
             let withheld = try await Self.withholdSyncedAccountData(on: app)
 
-            // Act
             let made = try await app.perform(.setUpRecovery(.passphrase(Passphrase(passphrase))))
             let syncedDefault = try await app.syncedDefaultKey()
             let enabled = try await app.perform(.enableBackup)
             try await app.listener.removeRule(withheld)
             let verdict = try await SecretStorageChecker.with(alice, on: scenario.server) { checker in try await checker.check(passphrase: passphrase) }
 
-            // Assert
             #expect(made.succeeded, "\(made)")
             #expect(syncedDefault == .none)
             #expect(enabled.succeeded, "\(enabled)")
@@ -85,14 +79,12 @@ struct RecoveryKeyKeptCapabilityTests {
     /// key under the new recovery key, not the one set up first, and the checker opens everything with the new key alone.
     @Test func backupTurnedOnAfterChangingTheRecoveryKeyIsStoredUnderTheNewKey() async throws {
         try await SecurityPeers.run { scenario, _ in
-            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
             try await app.settle(identity: "This Mac verified by its own identity") { $0 == .verified }
             let first = try await app.perform(.setUpRecovery(.randomKey))
 
-            // Act
             let changed = try await app.perform(.changeRecoveryKey(.randomKey))
             let enabled = try await app.perform(.enableBackup)
             guard case .completed(.recoveryKeyCreated(let shown?)) = changed else {
@@ -102,7 +94,6 @@ struct RecoveryKeyKeptCapabilityTests {
             let key = try #require(RecoveryKeyBytes.base64(of: shown.revealForRecovery()))
             let verdict = try await SecretStorageChecker.with(alice, on: scenario.server) { checker in try await checker.check(key: key) }
 
-            // Assert
             #expect(first.succeeded, "\(first)")
             #expect(enabled.succeeded, "\(enabled)")
             #expect(verdict.problems == [])
@@ -116,7 +107,6 @@ struct RecoveryKeyKeptCapabilityTests {
     /// key, which the checker opens with the key the reset showed, and the version is signed by the new master key.
     @Test(arguments: HomeserverKind.allCases) func backupResetAfterResettingTheIdentityIsStoredUnderTheResetsRecoveryKey(on server: HomeserverKind) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
-            // Arrange
             let bob = try await peers.person(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", encryption: .encrypted, members: [alice])
@@ -128,7 +118,6 @@ struct RecoveryKeyKeptCapabilityTests {
             let enabled = try await app.perform(.enableBackup)
             let before = try await scenario.server.backupVersion(as: alice)
 
-            // Act
             let reset = try await app.perform(.resetIdentity, password: alice.password)
             let resetBackup = try await app.perform(.resetBackup(nil))
             guard case .completed(.recoveryKeyCreated(let shown?)) = reset else {
@@ -139,7 +128,6 @@ struct RecoveryKeyKeptCapabilityTests {
             let after = try await scenario.server.backupVersion(as: alice)
             let verdict = try await SecretStorageChecker.with(alice, on: scenario.server) { checker in try await checker.check(key: key) }
 
-            // Assert
             #expect(first.succeeded, "\(first)")
             #expect(enabled.succeeded, "\(enabled)")
             #expect(resetBackup.succeeded, "\(resetBackup)")

@@ -9,7 +9,6 @@ struct TrackedGroupRetentionTests {
     /// Three children that ended while their parent waited elsewhere are retained, three; the parent's three `next()`
     /// calls take them, and the count is back at zero while the parent still holds the group open.
     @Test func endedChildrenOfAKeepingGroupAreRetainedUntilNextTakesThem() async {
-        // Arrange
         let activity = Activity.tracked()
         let taking = WakeSignal()
         let closing = WakeSignal()
@@ -28,14 +27,12 @@ struct TrackedGroupRetentionTests {
         await activity.quiescent()
         let untaken = activity.snapshot
 
-        // Act
         taking.notify()
         await activity.quiescent()
         let taken = activity.snapshot
         closing.notify()
         await root.value
 
-        // Assert
         #expect(untaken?.retained == 3)
         #expect(untaken?.live == 1)
         #expect(taken?.retained == 0)
@@ -47,7 +44,6 @@ struct TrackedGroupRetentionTests {
     /// A keeping group's body that returns without taking its two ended children leaves them to the scope's own drain,
     /// which takes both: once the root ended, nothing is retained.
     @Test func aKeepingGroupsScopeEndTakesTheChildrenItsBodyLeft() async {
-        // Arrange
         let activity = Activity.tracked()
         let leaving = WakeSignal()
         let root = activity.root("parent") {
@@ -60,11 +56,9 @@ struct TrackedGroupRetentionTests {
         await activity.quiescent()
         let beforeTheEnd = activity.snapshot
 
-        // Act
         leaving.notify()
         await root.value
 
-        // Assert
         #expect(beforeTheEnd?.retained == 2)
         #expect(activity.snapshot?.retained == 0)
         #expect(activity.snapshot?.live == 0)
@@ -74,7 +68,6 @@ struct TrackedGroupRetentionTests {
     /// A discarding group frees every child that ended: with three children ended and the parent parked inside the
     /// scope, the ledger retains none.
     @Test func aDiscardingGroupRetainsNoChildThatEnded() async {
-        // Arrange
         let activity = Activity.tracked()
         let leaving = WakeSignal()
         let root = activity.root("parent") {
@@ -86,13 +79,11 @@ struct TrackedGroupRetentionTests {
             }
         }
 
-        // Act
         await activity.quiescent()
         let parked = activity.snapshot
         leaving.notify()
         await root.value
 
-        // Assert
         #expect(parked?.retained == 0)
         #expect(parked?.parked == ["parent"])
         #expect(parked?.live == 1)

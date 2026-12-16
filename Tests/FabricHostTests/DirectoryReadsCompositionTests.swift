@@ -39,7 +39,6 @@ struct DirectoryReadsCompositionTests {
     /// no token there would wait for one until its deadline and answer `server_unreachable` (the search), or go out
     /// without one (the profile).
     @Test func nonOwnersReadsCarryTheTokenMadeReadableInTheEpisodesOwnStore() async throws {
-        // Arrange
         let host = try await ComposedHost.build(named: "directory-own-store", HostSettleTests.manualApp)
         let process = try await NonOwningProcess.build(over: host)
         host.server.answerAlways(Self.profile, with: .response(.ok(["displayname": .string("Alice")])))
@@ -47,7 +46,6 @@ struct DirectoryReadsCompositionTests {
         let reads = try await ProcessAccountSources(access: process.access, migrations: .empty).directory(under: process.grant)
         let manual = try host.manual
 
-        // Act
         let reading = manual.activity.root("test.directoryReads") { () async -> DirectoryAnswers in
             let rooms: Result<Int, ToolError>
             let profile: Result<ProfileLookup, ToolError>
@@ -70,7 +68,6 @@ struct DirectoryReadsCompositionTests {
         let answers = await reading.value
         await host.settleAfterQuit()
 
-        // Assert
         #expect(searchCallers == [.bearer(AccessToken("token-a"))])
         #expect(profileCallers == [.bearer(AccessToken("token-a"))])
         #expect(answers == DirectoryAnswers(rooms: .success(0), profile: .success(.found(UserText("Alice")))))
@@ -80,7 +77,6 @@ struct DirectoryReadsCompositionTests {
     /// account holds a refresh token), waits for the owner's refresh, and answers the retryable `waiting_for_owner` once
     /// its 8-second deadline passes on the host's clock, not a moment before and never `server_unreachable`.
     @Test func nonOwnersRejectedTokenWaitsForTheOwnersRefreshUntilTheDeadline() async throws {
-        // Arrange
         let host = try await ComposedHost.build(named: "directory-non-owner", HostSettleTests.manualApp)
         let process = try await NonOwningProcess.build(over: host)
         host.server.answerAlways(Self.profile, with: .response(.matrixError(status: 401, errcode: "M_UNKNOWN_TOKEN", message: "unknown token")))
@@ -88,7 +84,6 @@ struct DirectoryReadsCompositionTests {
         let manual = try host.manual
         let ended = ReadEnded()
 
-        // Act
         let read = manual.activity.root("test.directoryRead") { () async -> Result<ProfileLookup, ToolError> in
             defer { ended.mark() }
             do throws(ToolError) {
@@ -107,7 +102,6 @@ struct DirectoryReadsCompositionTests {
         let answer = await read.value
         await host.settleAfterQuit()
 
-        // Assert
         #expect(!endedBeforeTheDeadline)
         #expect(profileRequests == 1)
         #expect(refreshRequests == 0)

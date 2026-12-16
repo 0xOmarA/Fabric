@@ -16,16 +16,13 @@ import Testing
 struct SeenMemberNamesTests {
     /// Bob's member event came with an older page only: his messages carry his name and his picture.
     @Test func aSenderKnownFromAPageIsNamedAndPictured() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make("lazy")
         try await fixture.join(room, state: try SummaryState.room(room, members: [TestMember("@alice:example.org", "join", name: "Alice")]))
         try await Self.see(Hoisted.bobBuilder, of: "@bob:example.org", in: room, fixture: fixture)
 
-        // Act
         let shown = try await Self.shown("@bob:example.org", in: room, fixture: fixture)
 
-        // Assert
         #expect(shown.name == "Bob Builder")
         #expect(shown.picture == Hoisted.bobPhoto)
     }
@@ -33,18 +30,15 @@ struct SeenMemberNamesTests {
     /// A current member is named by the room's members, whatever an older page carried for them; a stored member event
     /// without a name names nobody, and its picture still shows.
     @Test func theRoomsMembersWinAndANamelessEventNamesNobody() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make("both")
         try await fixture.join(room, state: try SummaryState.room(room, members: [TestMember("@alice:example.org", "join", name: "Alice")]))
         try await Self.see(Hoisted.oldAlice, of: "@alice:example.org", in: room, fixture: fixture)
         try await Self.see(Hoisted.namelessCarol, of: "@carol:example.org", in: room, fixture: fixture)
 
-        // Act
         let alice = try await Self.shown("@alice:example.org", in: room, fixture: fixture)
         let carol = try await Self.shown("@carol:example.org", in: room, fixture: fixture)
 
-        // Assert
         #expect(alice.name == "Alice")
         #expect(alice.picture == nil)
         #expect(carol.name == nil)
@@ -55,18 +49,15 @@ struct SeenMemberNamesTests {
     /// it): her rows name her alone, drawn without the invisible character (`PersonName`; what tells her apart is beside
     /// the name, `PersonAsides`), and keep that name when the members arrive with her among them.
     @Test func aLookAlikeOfAMembersNameIsShownAloneAndKeptWhenTheMembersArrive() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make("alike")
         try await fixture.join(room, state: try SummaryState.room(room, members: [TestMember("@alice:example.org", "join", name: "Alice")]))
         try await Self.see(#"{"membership":"join","displayname":"Alice\u200b"}"#, of: "@mallory:example.org", in: room, fixture: fixture)
 
-        // Act
         let paged = try await Self.shown("@mallory:example.org", in: room, fixture: fixture)
         try await fixture.state(room, [try SummaryState.member(TestMember("@mallory:example.org", "join", name: "Alice\u{200B}"), in: room)])
         let loaded = try await Self.shown("@mallory:example.org", in: room, fixture: fixture)
 
-        // Assert
         #expect(paged.name == "Alice")
         #expect(loaded.name == paged.name)
     }
@@ -75,13 +66,11 @@ struct SeenMemberNamesTests {
     /// older page comes after it, and replaced by a still newer one; a lookup of his member event now is kept against
     /// any page.
     @Test func anOlderPageNeverReplacesANewerNameOrPicture() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make("pages")
         try await fixture.join(room, state: try SummaryState.room(room, members: [TestMember("@alice:example.org", "join", name: "Alice")]))
         try await Self.page(Hoisted.robert, of: "@bob:example.org", at: 2_000, in: room, fixture: fixture)
 
-        // Act
         try await Self.page(Hoisted.bobby, of: "@bob:example.org", at: 1_000, in: room, fixture: fixture)
         let afterOlder = try await Self.shown("@bob:example.org", in: room, fixture: fixture)
         try await Self.page(Hoisted.rob, of: "@bob:example.org", at: 3_000, in: room, fixture: fixture)
@@ -90,7 +79,6 @@ struct SeenMemberNamesTests {
         try await Self.page(Hoisted.carolThen, of: "@carol:example.org", at: 4_000, in: room, fixture: fixture)
         let carol = try await Self.shown("@carol:example.org", in: room, fixture: fixture)
 
-        // Assert
         #expect(afterOlder.name == "Robert" && afterOlder.picture == Hoisted.robertPhoto)
         #expect(afterNewer.name == "Rob" && afterNewer.picture == Hoisted.robPhoto)
         #expect(carol.name == "Carol Now")

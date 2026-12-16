@@ -85,14 +85,11 @@ struct ManifestGraphTests {
     /// `~/Library/Logs/DiagnosticReports`), and the Swift runtime then prints "Fatal error" before the message.
     @Test(arguments: ManifestViolation.all)
     func manifestRejectsProhibitedDependencies(violation: ManifestViolation) async throws {
-        // Arrange
         let manifest = try checkedInManifest()
         let edited = try violation.addingEdge(to: manifest)
 
-        // Act
         let result = try await evaluate(manifest: edited)
 
-        // Assert
         #expect(edited != manifest)
         #expect(result.status != 0)
         #expect(result.standardError.contains("error: " + violation.expectedMessage), "\(result.standardError)")
@@ -102,15 +99,12 @@ struct ManifestGraphTests {
     /// The manifest holds no call that traps (`precondition`, `fatalError`, `assert`, `assertionFailure`, a force
     /// unwrap of a lookup): each rule refuses through `require`, which exits, so no refusal writes a crash report.
     @Test func theManifestRefusesWithoutTrapping() throws {
-        // Arrange
         let code = try checkedInManifest().components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
 
-        // Act
         let trapping = code.filter { line in
             ["precondition(", "fatalError(", "assert(", "assertionFailure(", "]!"].contains { line.contains($0) }
         }
 
-        // Assert
         #expect(trapping == [])
         #expect(code.contains { $0.hasPrefix("func require(_ condition: Bool, _ message: String)") })
     }
@@ -118,13 +112,10 @@ struct ManifestGraphTests {
     /// Guards the checked-in manifest itself, so the failures above prove the edits and not a broken
     /// baseline.
     @Test func checkedInManifestEvaluatesAndListsTheDispatchingExecutable() async throws {
-        // Arrange
         let manifest = try checkedInManifest()
 
-        // Act
         let result = try await evaluate(manifest: manifest)
 
-        // Assert
         #expect(result.status == 0)
         #expect(result.standardOutput.contains(#""name" : "Fabric""#))
         #expect(result.standardOutput.contains(#""name" : "FabricPlatformProbe""#))
@@ -133,13 +124,10 @@ struct ManifestGraphTests {
     /// BB G7: no target has a SwiftPM resource but FabricUI's catalogue of DESIGN.md 2.8's custom symbols and
     /// FabricTextLayout's fonts; every table Fabric reads is generated Swift.
     @Test func onlyTheSymbolCatalogueAndTheFontsAreSwiftPMResources() async throws {
-        // Arrange
         let manifest = try await EvaluatedManifest.checkedIn()
 
-        // Act
         let resources = manifest.resources
 
-        // Assert
         #expect(resources == ["FabricUI": ["process Design/Symbols.xcassets"], "FabricTextLayout": ["copy Resources/Fonts"]])
     }
 }

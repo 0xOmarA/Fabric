@@ -9,7 +9,6 @@ import Testing
     /// The automated policy narrows device plans to receive-only audio and no video, keeps synthetic video, and
     /// never asks the system anything, so no automated run can raise a TCC prompt.
     @Test func automatedPolicyNarrowsDevicePlansWithoutAskingTheSystem() async throws {
-        // Arrange
         let access = TableAccess(presence: .present, authorization: .notDetermined, answer: .granted)
         let authorizer = CaptureAuthorizer(policy: .neverRequest, access: access)
         let plans = [
@@ -18,13 +17,11 @@ import Testing
             CapturePlan(audio: .receiveOnly, video: .synthetic(.frameCounter)),
         ]
 
-        // Act
         var resolved: [CapturePlan] = []
         for plan in plans {
             resolved.append(try await authorizer.resolve(plan))
         }
 
-        // Assert
         #expect(
             resolved == [
                 CapturePlan(audio: .receiveOnly, video: .none), CapturePlan(audio: .receiveOnly, video: .none),
@@ -38,7 +35,6 @@ import Testing
     /// call's video and a shared screen on one Mac without a device or a prompt (A13, A52, C-293).
     /// Mistake: a camera or a screen narrowed to no video under the stand-in feed; the system asked.
     @Test func standInFeedPolicyDrawsTheCameraAndTheScreenWithoutAskingTheSystem() async throws {
-        // Arrange
         let access = TableAccess(presence: .present, authorization: .notDetermined, answer: .granted)
         let authorizer = CaptureAuthorizer(policy: .standInFeed, access: access)
         let plans = [
@@ -47,13 +43,11 @@ import Testing
             CapturePlan(audio: .receiveOnly, video: .none),
         ]
 
-        // Act
         var resolved: [CapturePlan] = []
         for plan in plans {
             resolved.append(try await authorizer.resolve(plan))
         }
 
-        // Assert
         #expect(
             resolved == [
                 CapturePlan(audio: .microphone, video: .synthetic(.frameCounter)), CapturePlan(audio: .microphone, video: .synthetic(.sharedScreen)),
@@ -66,7 +60,6 @@ import Testing
     /// The suite bundle's policy keeps the microphone, which its silent audio device records as a tone, narrows a
     /// camera or a screen to no video, keeps synthetic video, and never asks the system anything.
     @Test func syntheticMicrophonePolicyKeepsTheMicrophoneWithoutAskingTheSystem() async throws {
-        // Arrange
         let access = TableAccess(presence: .present, authorization: .notDetermined, answer: .granted)
         let authorizer = CaptureAuthorizer(policy: .syntheticMicrophone, access: access)
         let plans = [
@@ -75,13 +68,11 @@ import Testing
             CapturePlan(audio: .receiveOnly, video: .synthetic(.frameCounter)),
         ]
 
-        // Act
         var resolved: [CapturePlan] = []
         for plan in plans {
             resolved.append(try await authorizer.resolve(plan))
         }
 
-        // Assert
         #expect(
             resolved == [
                 CapturePlan(audio: .microphone, video: .none), CapturePlan(audio: .microphone, video: .none),
@@ -92,31 +83,25 @@ import Testing
 
     /// A denied microphone fails as a microphone permission problem, never as a camera or network one (V8).
     @Test func deniedMicrophoneFailsAsMicrophonePermissionDenied() async {
-        // Arrange
         let access = TableAccess(presence: .present, authorization: .denied, answer: .granted)
         let authorizer = CaptureAuthorizer(policy: .requestWhenNeeded, access: access)
 
-        // Act
         let failure = await #expect(throws: CallMediaFailure.self) {
             try await authorizer.resolve(CapturePlan(audio: .microphone, video: .none))
         }
 
-        // Assert
         #expect(failure == .permissionDenied(.microphone))
         #expect(access.queries == [.presence(.microphone), .authorization(.microphone)])
     }
 
     /// A camera the user has not decided on is requested once and the plan is kept when access is granted.
     @Test func undeterminedCameraIsRequestedOnceAndKeptWhenGranted() async throws {
-        // Arrange
         let access = TableAccess(presence: .present, authorization: .notDetermined, answer: .granted)
         let authorizer = CaptureAuthorizer(policy: .requestWhenNeeded, access: access)
         let plan = CapturePlan(audio: .receiveOnly, video: .camera(.pinned(uniqueID: "cam-1")))
 
-        // Act
         let resolved = try await authorizer.resolve(plan)
 
-        // Assert
         #expect(resolved == plan)
         #expect(access.queries == [.presence(.camera), .authorization(.camera), .request(.camera)])
     }
@@ -124,31 +109,25 @@ import Testing
     /// A screen plan is kept as it is with nothing asked of the system: screen-recording access is neither
     /// preflighted nor requested (CR-W14-17 (1)); ScreenCaptureKit reports a refusal when capture starts.
     @Test func screenPlanIsKeptWithoutPreflightOrRequest() async throws {
-        // Arrange
         let access = TableAccess(presence: .present, authorization: .denied, answer: .denied)
         let authorizer = CaptureAuthorizer(policy: .requestWhenNeeded, access: access)
         let plan = CapturePlan(audio: .receiveOnly, video: .screen(ScreenShareSelection(contentID: "window")))
 
-        // Act
         let resolved = try await authorizer.resolve(plan)
 
-        // Assert
         #expect(resolved == plan)
         #expect(access.queries.isEmpty)
     }
 
     /// With no camera connected the plan fails as `noDevice` before any status is read or prompt shown.
     @Test func missingCameraFailsAsNoDeviceBeforeAnyPrompt() async {
-        // Arrange
         let access = TableAccess(presence: .absent, authorization: .notDetermined, answer: .granted)
         let authorizer = CaptureAuthorizer(policy: .requestWhenNeeded, access: access)
 
-        // Act
         let failure = await #expect(throws: CallMediaFailure.self) {
             try await authorizer.resolve(CapturePlan(audio: .receiveOnly, video: .camera(.systemDefault)))
         }
 
-        // Assert
         #expect(failure == .noDevice(.camera))
         #expect(access.queries == [.presence(.camera)])
     }

@@ -19,7 +19,6 @@ struct SendPrerequisiteTests {
     /// room unencrypted and the message goes out in clear (C86: unknown never means plaintext by itself): the requests of
     /// the room are exactly that read, then one `m.room.message` `PUT`.
     @Test func roomOfUnknownEncryptionIsReadFromTheStateEndpointBeforeOnePlaintextPut() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let room = try RoomId("!unseen:example.org")
         try await harness.write { txn throws(StoreFailure) in
@@ -32,11 +31,9 @@ struct SendPrerequisiteTests {
         let put = ScriptedSendServer.path(
             of: SendMessage(roomId: room, eventType: try EventType("m.room.message"), txnId: send.transaction, content: SendHarness.content("hi")))
 
-        // Act
         let outcome = try await harness.settle(intent)
         let after = try await harness.read { snapshot throws(StoreFailure) in try RoomFacts(account: SendHarness.me).encryption(of: room, in: snapshot) }
 
-        // Assert
         #expect(before == .unknown)
         #expect(outcome == .succeeded)
         guard case .unencrypted(let confirmation) = after else {
@@ -50,7 +47,6 @@ struct SendPrerequisiteTests {
 
     /// A send into a room the user left fails with the reason shown on its row; nothing reaches the server.
     @Test func sendIntoARoomTheUserLeftFailsNotJoinedWithNoRequest() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         try await harness.write { txn throws(StoreFailure) in
             _ = try RoomStateIngest(account: SendHarness.me).applyOwnMembership(.left, room: SendHarness.room, in: &txn)
@@ -58,11 +54,9 @@ struct SendPrerequisiteTests {
         let send = try SendHarness.text("too late")
         let intent = try await harness.submit(send)
 
-        // Act
         let outcome = try await harness.settle(intent)
         let row = try await harness.outgoing(send.transaction)
 
-        // Assert
         guard case .found(let record) = row else {
             Issue.record("the row is gone")
             return
@@ -76,19 +70,16 @@ struct SendPrerequisiteTests {
     /// A sent file's staged ciphertext is kept for the media repository under the URI it was uploaded to, with its key;
     /// once the repository imported it the copy is deleted, and the URI no longer answers.
     @Test func sentFileIsKeptStagedUnderItsUriUntilTheRepositoryImportsIt() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let staged = try Self.stage(Data("a picture".utf8), into: harness.staging)
         let outcome = try await harness.settle(try await harness.submit(try Self.media(staged)))
         let uri = try #require(try Self.url(of: harness.server.puts.first))
         let records = OutgoingMediaRecords(readers: harness.readers, staging: harness.staging)
 
-        // Act
         let before = await records.stagedFile(for: uri)
         await records.markImported(uri)
         let after = await records.stagedFile(for: uri)
 
-        // Assert
         #expect(outcome == .succeeded)
         #expect(harness.server.puts.count == 1)
         guard case .known(let kept) = before else {
@@ -110,7 +101,6 @@ struct SendPrerequisiteTests {
     /// `info.thumbnail_url`.
     @Test(arguments: [false, true])
     func serverWithoutMediaCreateGetsOneDirectUploadPerPartAndOnePut(advertisesCreate: Bool) async throws {
-        // Arrange
         let versions = advertisesCreate ? AdvertisedVersions.listing("v1.7") : AdvertisedVersions.unknown
         let harness = try await SendHarness.make(versions: versions)
         harness.server.refuseMediaCreation()
@@ -118,13 +108,11 @@ struct SendPrerequisiteTests {
         let thumbnail = try Self.stage(Data("a small picture".utf8), into: harness.staging)
         let intent = try await harness.submit(try Self.media(file, thumbnail: thumbnail))
 
-        // Act
         let outcome = try await harness.settle(intent)
         let body = try JSONDocument.parse(try #require(harness.server.puts.first).body).root
         let url = try body.decode(String.self, at: "url")
         let thumbnailURL = try body.member("info").decode(String.self, at: "thumbnail_url")
 
-        // Assert
         let uploads = harness.server.uploads
         #expect(outcome == .succeeded)
         #expect(uploads.map(\.method) == [.direct, .direct])
@@ -137,14 +125,12 @@ struct SendPrerequisiteTests {
     /// Older servers get a single probe. In both cases the original and thumbnail must keep their own URLs.
     @Test(arguments: ["v1.6", "v1.7", "v1.13"])
     func mediaIDsForBothPartsCanBeReservedTogether(version: String) async throws {
-        // Arrange
         let harness = try await SendHarness.make(versions: AdvertisedVersions.listing(version))
         let file = try Self.stage(Data("original".utf8), into: harness.staging)
         let thumbnail = try Self.stage(Data("thumbnail".utf8), into: harness.staging)
         harness.server.holdMediaCreations()
         try await harness.submit(try Self.media(file, thumbnail: thumbnail))
 
-        // Act
         let run = try await harness.launch()
         let waiting = harness.server.held
         let uploadsBeforeReservations = harness.server.uploads.count
@@ -156,7 +142,6 @@ struct SendPrerequisiteTests {
         let url = try body.decode(String.self, at: "url")
         let preview = try body.member("info").decode(String.self, at: "thumbnail_url")
 
-        // Assert
         #expect(waiting == (version == "v1.6" ? 1 : 2))
         #expect(uploadsBeforeReservations == 0)
         #expect(harness.server.mediaCreations == 2)
@@ -169,7 +154,6 @@ struct SendPrerequisiteTests {
     /// The sweep deletes old staged files nothing refers to, and keeps a file a queued send refers to and a file too
     /// recent to judge (its command may still be on its way).
     @Test func sweepDeletesOnlyOldUnreferencedStagedFiles() async throws {
-        // Arrange
         let harness = try await SendHarness.make()
         let queued = try Self.stage(Data("queued".utf8), into: harness.staging)
         let orphan = try Self.stage(Data("orphan".utf8), into: harness.staging)
@@ -180,12 +164,10 @@ struct SendPrerequisiteTests {
             try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: file.url(in: harness.staging).path(percentEncoded: false))
         }
 
-        // Act
         let report = try await StagedMediaSweep(readers: harness.readers, staging: harness.staging, inbox: harness.inbox)
             .sweep(now: Date(timeIntervalSince1970: 2_000_000))
         let left = try FileManager.default.contentsOfDirectory(atPath: harness.staging.path(percentEncoded: false)).filter { $0 != "spill" }.sorted()
 
-        // Assert
         #expect(report.unclaimed == [orphan.name])
         #expect(left == [queued.name, fresh.name].sorted())
     }

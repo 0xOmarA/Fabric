@@ -15,7 +15,6 @@ struct RelationsInputTests {
     /// the paginated one has, the edit applies, and the audit finds no mismatch in any projection, the relations
     /// index included.
     @Test func stateSnapshotThenTimelineLeavesTheAuditNoMismatch() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make("snapshotThenTimeline")
         try await fixture.join(room, state: try SummaryState.room(room, members: [TestMember("@bob:example.org", "join", name: "Bob")]))
@@ -23,7 +22,6 @@ struct RelationsInputTests {
             "snapshotThenTimeline_m.room.power_levels_", type: "m.room.power_levels", sender: SummaryFixture.alice, stateKey: "",
             content: ["users": ["@alice:example.org": 100]])
 
-        // Act
         try await fixture.deliver(
             [.message("snapshot-message", "hello"), .edit("snapshot-edit", of: "snapshot-message", "hello again", timestamp: 2_000)], in: room)
         try await fixture.deliver([powerLevels], in: room, origin: .pagination)
@@ -34,7 +32,6 @@ struct RelationsInputTests {
         }
         let audit = try await fixture.audit([room])
 
-        // Assert
         #expect(effective.count == 3)
         #expect(effective.first == .notComputed)
         #expect(effective.dropFirst().first?.editCount == 0)
@@ -48,7 +45,6 @@ struct RelationsInputTests {
     /// assignment, after it has both, the snapshot event no page carried still has neither, and the audit finds
     /// no mismatch. Without the upgrade the page leaves the event out of the relations index.
     @Test func stateBlockEventThenPaginatedPageEntersTheRelationsIndex() async throws {
-        // Arrange
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make("stateThenPage")
         let powerLevels = try SummaryState.event("m.room.power_levels", "", #"{"users":{"@alice:example.org":100}}"#, in: room)
@@ -62,7 +58,6 @@ struct RelationsInputTests {
         try await fixture.join(room, state: try SummaryState.room(room))
         let gap = try await fixture.syncLimited([message], in: room, prevBatch: "t-before-message")
 
-        // Act
         let before = try await fixture.read { snapshot throws(StoreFailure) in try RelationsInputRead(paged, in: snapshot) }
         try await fixture.paginate([powerLevels], into: gap, in: room)
         let after = try await fixture.read { snapshot throws(StoreFailure) in
@@ -70,7 +65,6 @@ struct RelationsInputTests {
         }
         let audit = try await fixture.audit([room])
 
-        // Assert
         #expect(before == RelationsInputRead(effective: .notComputed, assignment: .notComputed))
         #expect(after.count == 2)
         #expect(after.first?.effective.edit == .unedited)

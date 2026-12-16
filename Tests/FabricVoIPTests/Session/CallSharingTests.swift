@@ -22,12 +22,10 @@ import Testing
     /// Share My Screen during a voice call starts the screen in a second, video-only `m.screenshare` stream, sends a
     /// negotiate offer describing both streams, and the session says it shares once Bob answers.
     @Test func startSharingAddsAVideoOnlyScreenShareStream() async {
-        // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room)
         let before = harness.engine.operations.count
 
-        // Act
         let sharing = await harness.registry.requestChange(.startSharing(Self.screen), in: room)
         let offer = harness.sender.last("m.call.negotiate")
         await harness.remote(
@@ -38,7 +36,6 @@ import Testing
         let outcome = await sharing.settledOutcome()
         let party = await ConnectedCalls.party(harness, in: room)
 
-        // Assert
         let media = ConnectedCalls.media
         #expect(
             Array(harness.engine.operations.dropFirst(before)) == [
@@ -55,14 +52,12 @@ import Testing
     /// `m.call.sdp_stream_metadata_changed` before anything else, then removes the stream's track and offers the
     /// removal; once Bob answers the call no longer shares and describes only its own stream.
     @Test func stopSharingRemovesTheScreenStream() async {
-        // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room)
         await share(harness)
         let operations = harness.engine.operations.count
         let sent = harness.sender.submissions.count
 
-        // Act
         let stopping = await harness.registry.requestChange(.stopSharing, in: room)
         await harness.remote(
             "m.call.negotiate",
@@ -71,7 +66,6 @@ import Testing
         let outcome = await stopping.settledOutcome()
         let party = await ConnectedCalls.party(harness, in: room)
 
-        // Assert
         let media = ConnectedCalls.media
         #expect(
             Array(harness.engine.operations.dropFirst(operations)) == [
@@ -89,19 +83,16 @@ import Testing
     /// A removal that gets no answer leaves the stream described and muted, is no error for the window (sharing
     /// stopped), and sends nothing more.
     @Test func failedRemovalLeavesTheStreamMuted() async {
-        // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room)
         await share(harness)
         let stopping = await harness.registry.requestChange(.stopSharing, in: room)
         let sent = harness.sender.submissions.count
 
-        // Act
         await harness.advance(.seconds(90))
         let outcome = await stopping.settledOutcome()
         let party = await ConnectedCalls.party(harness, in: room)
 
-        // Assert
         #expect(outcome == .changed)
         #expect(party?.added?.purpose == .screenShare)
         #expect(party?.mute.screen == .muted)
@@ -113,16 +104,13 @@ import Testing
     /// The screen capture stopping on its own (the system's menu bar item) during a share is Stop Sharing: muted and
     /// described at once, then removed through `m.call.negotiate`.
     @Test func systemStoppedShareIsRemovedLikeStopSharing() async {
-        // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room)
         await share(harness)
         let sent = harness.sender.submissions.count
 
-        // Act
         await harness.registry.deliver(.screenShareStopped, from: ConnectedCalls.media)
 
-        // Assert
         let after = Array(harness.sender.submissions.dropFirst(sent))
         #expect(after.map(\.signal.eventType) == ["m.call.sdp_stream_metadata_changed", "m.call.negotiate"])
         #expect(harness.engine.operations.contains(.removeVideo(ConnectedCalls.media, LocalStream.screenShareID)))
@@ -132,15 +120,12 @@ import Testing
     /// A peer that answered without `sdp_stream_metadata` would draw only one stream, so sharing during the call is not
     /// offered and asking starts no capture.
     @Test func sharingIsNotOfferedWithoutPeerMetadata() async {
-        // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room, metadata: nil)
 
-        // Act
         let controls = await harness.phase(in: room)?.controls
         let attempt = await ConnectedCalls.attempt(.startSharing(Self.screen), harness, in: room)
 
-        // Assert
         #expect(controls?.sharing == .absent)
         #expect(attempt.outcome == .unavailable)
         #expect(attempt.operations.isEmpty)
@@ -148,18 +133,15 @@ import Testing
 
     /// While Bob holds the call, sharing is drawn but disabled, and asking starts nothing.
     @Test func sharingIsDisabledWhileTheCallIsHeld() async {
-        // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room)
         await harness.remote(
             "m.call.negotiate", NegotiationContent.negotiate("c1", party: "BOBPARTY", type: "offer", sdp: NegotiationContent.sdp(audio: "sendonly")),
             in: room)
 
-        // Act
         let controls = await harness.phase(in: room)?.controls
         let attempt = await ConnectedCalls.attempt(.startSharing(Self.screen), harness, in: room)
 
-        // Assert
         #expect(controls == NegotiatedControls(hold: .enabled, camera: .disabled, sharing: .disabled))
         #expect(attempt.outcome == .unavailable)
         #expect(attempt.operations.isEmpty)
@@ -169,20 +151,17 @@ import Testing
     /// engine stops the track and its capture) and `video_muted` true is sent, with no wait for the restart, which goes
     /// on. Share My Screen during the same restart is not offered, since it needs a negotiation of its own.
     @Test func stopSharingActsWhileAnotherNegotiationRuns() async {
-        // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room)
         await share(harness)
         await harness.registry.networkChanged()
         let sharingControls = await harness.phase(in: room)?.controls
 
-        // Act
         let stopping = await harness.registry.requestChange(.stopSharing, in: room)
         let outcome = await stopping.settledOutcome()
         let phase = await harness.phase(in: room)
         let party = await ConnectedCalls.party(harness, in: room)
 
-        // Assert
         #expect(sharingControls?.sharing == .enabled)
         #expect(outcome == .changed)
         #expect(harness.engine.operations.last == .setMute(ConnectedCalls.media, .screen, .muted), "\(harness.engine.operations)")
@@ -197,15 +176,12 @@ import Testing
 
     /// Share My Screen is not offered while an ICE restart runs in a call that does not share.
     @Test func shareMyScreenWaitsForTheRunningNegotiation() async {
-        // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room)
 
-        // Act
         await harness.registry.networkChanged()
         let controls = await harness.phase(in: room)?.controls
 
-        // Assert
         #expect(controls?.sharing == .disabled)
     }
 

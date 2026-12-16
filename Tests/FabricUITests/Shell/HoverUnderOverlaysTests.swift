@@ -28,19 +28,16 @@ struct HoverUnderOverlaysTests {
 
     @Test(arguments: Overlay.allCases)
     func nothingShowsItsHoverUnderAnOverlay(overlay: Overlay) throws {
-        // Arrange
         let scene = try Scene()
         let pointer = PointerPath(window: scene.window)
         let before = scene.hoveredWhilePassing(pointer)
         let close = try scene.show(overlay)
 
-        // Act
         let under = scene.hoveredWhilePassing(pointer)
         close()
         let after = scene.hoveredWhilePassing(pointer)
         scene.window.close()
 
-        // Assert
         let all = scene.names
         #expect(before == all, "\(before)")
         #expect(under.isEmpty, "hovered under \(overlay): \(under)")
@@ -48,7 +45,6 @@ struct HoverUnderOverlaysTests {
     }
     /// Covering and revealing a window point changes individual hover faces without another pointer event.
     @Test func stationaryPointRefreshesWhenAnOverlayChangesTheHit() {
-        // Arrange
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 220, height: 120), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         let root = NSView(frame: CGRect(x: 0, y: 0, width: 220, height: 120))
@@ -60,7 +56,6 @@ struct HoverUnderOverlaysTests {
         root.addSubview(control)
         control.tracker.install(on: control)
 
-        // Act
         PointerHover.refresh(in: window, at: pointer)
         let before = control.tracker.isHovered
         root.addSubview(scrim, positioned: .above, relativeTo: control)
@@ -73,14 +68,12 @@ struct HoverUnderOverlaysTests {
         let faces = control.faces
         window.close()
 
-        // Assert
         #expect(before && !covered && after)
         #expect(faces == [true, false, true] && duration == 0.15)
     }
 
     /// Search hides its panel in place. The Files tab changes ink without waiting for the next pointer event.
     @Test func hidingSearchPanelRestoresTheFilesTabUnderAStationaryPointer() {
-        // Arrange
         let window = StationaryHoverWindow()
         let root = FieldView(state: FieldState(options: .fixed(.standard)), frame: CGRect(x: 0, y: 0, width: 220, height: 120))
         let tab = HeaderTabButton()
@@ -97,7 +90,6 @@ struct HoverUnderOverlaysTests {
         root.layoutSubtreeIfNeeded()
         let before = tab.drawnInk
 
-        // Act
         root.addSubview(searchPanel, positioned: .above, relativeTo: nil)
         root.layoutSubtreeIfNeeded()
         let covered = tab.drawnInk
@@ -109,7 +101,6 @@ struct HoverUnderOverlaysTests {
         let afterMove = tab.drawnInk
         window.close()
 
-        // Assert
         #expect(before == .blue && covered == .gray)
         #expect(revealed == .blue && afterMove == .blue && duration == 0.15)
         #expect(root.subviews.contains { $0 === searchPanel } && searchPanel.isHidden)
@@ -118,18 +109,15 @@ struct HoverUnderOverlaysTests {
     /// The list's scope button and header button show the pointing hand while hovered and the arrow once the pointer
     /// leaves them.
     @Test func listHeaderButtonsShowThePointingHand() throws {
-        // Arrange
         let scene = try Scene()
         let pointer = PointerPath(window: scene.window)
         var shapes: [String: [PointerShape]] = [:]
         scene.scope.pointerCursor.show = { shapes["scope", default: []].append($0) }
         scene.listButton.pointerCursor.show = { shapes["list button", default: []].append($0) }
 
-        // Act
         _ = scene.hoveredWhilePassing(pointer)
         scene.window.close()
 
-        // Assert
         #expect(shapes["scope"] == [.pointingHand, .arrow] && shapes["list button"] == [.pointingHand, .arrow], "\(shapes)")
     }
 }

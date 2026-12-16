@@ -10,13 +10,10 @@ import Testing
 struct RedirectCredentialsTests {
     /// `https://h/a` redirected to `https://h:443/b` is one origin: the hop keeps the token and nothing is withheld.
     @Test func redirectToExplicitDefaultPortKeepsToken() throws {
-        // Arrange
         let probe = try RedirectProbe(original: "https://h/a")
 
-        // Act
         let hops = try probe.follow(["https://h:443/b"])
 
-        // Assert
         #expect(hops.map(\.authorization) == [RedirectProbe.bearer])
         #expect(probe.collector.credentials == .asSent)
     }
@@ -25,13 +22,10 @@ struct RedirectCredentialsTests {
     /// records the removal.
     @Test(arguments: OriginCase.table)
     func redirectKeepsTokenOnlyWithinOrigin(_ row: OriginCase) throws {
-        // Arrange
         let probe = try RedirectProbe(original: row.original)
 
-        // Act
         let hops = try probe.follow([row.target])
 
-        // Assert
         #expect(hops.map(\.authorization) == [row.keepsToken ? RedirectProbe.bearer : nil], "\(row.name)")
         #expect(probe.collector.credentials == (row.keepsToken ? .asSent : .withheldOnRedirect), "\(row.name)")
     }
@@ -39,13 +33,10 @@ struct RedirectCredentialsTests {
     /// A hop to another origin offered with the original request's headers still goes without the token, so the
     /// strip holds even if URLSession ever stops dropping `Authorization` itself.
     @Test func crossOriginHopOfferedWithTokenLosesIt() throws {
-        // Arrange
         let probe = try RedirectProbe(original: "https://matrix.example.org/_matrix/client/v1/media/thumbnail/s/m")
 
-        // Act
         let hops = try probe.follow(["https://cdn.example.net/t"], offering: .allOriginal)
 
-        // Assert
         #expect(hops.map(\.authorization) == [nil])
         #expect(probe.collector.credentials == .withheldOnRedirect)
     }
@@ -54,14 +45,11 @@ struct RedirectCredentialsTests {
     /// again, whether the hops are offered without `Authorization` (URLSession) or with the original request's headers.
     @Test(arguments: [OfferedHeaders.asURLSession, .allOriginal])
     func hopBackToOriginalOriginAfterStripStaysWithoutToken(offered: OfferedHeaders) throws {
-        // Arrange
         let probe = try RedirectProbe(original: "https://matrix.example.org/_matrix/client/v1/media/download/s/m")
 
-        // Act
         let hops = try probe.follow(
             ["https://cdn.example.net/m", "https://matrix.example.org/_matrix/client/v1/media/download/s/m2"], offering: offered)
 
-        // Assert
         #expect(hops.map(\.authorization) == [nil, nil])
         #expect(probe.collector.credentials == .withheldOnRedirect)
     }
@@ -69,16 +57,13 @@ struct RedirectCredentialsTests {
     /// The answer that follows a stripped hop reaches the classifier marked as withheld, so its 401 is a plain
     /// rejection rather than a rejected token.
     @Test func answerAfterStrippedHopReportsWithheldCredentials() throws {
-        // Arrange
         let probe = try RedirectProbe(original: "https://matrix.example.org/_matrix/client/v1/media/thumbnail/s/m")
         _ = try probe.follow(["https://cdn.example.net/t"])
         let head = try RedirectProbe.response(to: "https://cdn.example.net/t", status: 401, fields: [:])
 
-        // Act
         probe.collector.received(head: head)
         probe.collector.finished(error: nil)
 
-        // Assert
         guard case .response(let response) = probe.observer.completion else {
             Issue.record("the collector reported \(String(describing: probe.observer.completion))")
             return
@@ -92,13 +77,10 @@ struct RedirectCredentialsTests {
     /// A request sent without a token has nothing to withhold: a cross-origin hop changes nothing and the answer
     /// keeps the ordinary rows.
     @Test func unauthenticatedCrossOriginHopWithholdsNothing() throws {
-        // Arrange
         let probe = try RedirectProbe(original: "https://matrix.example.org/_matrix/client/v1/login", authorized: false)
 
-        // Act
         let hops = try probe.follow(["https://sso.example.net/start"])
 
-        // Assert
         #expect(hops.map(\.authorization) == [nil])
         #expect(hops.map(\.url) == [URL(string: "https://sso.example.net/start")])
         #expect(probe.collector.credentials == .asSent)

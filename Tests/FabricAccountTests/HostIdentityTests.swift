@@ -7,18 +7,15 @@ struct HostIdentityTests {
     /// `gethostuuid()` yields the IOPlatformUUID that `ioreg` reports, and the boot session is the UUID that
     /// `sysctl -n kern.bootsessionuuid` prints; both are stable across reads.
     @Test func hostUUIDAndBootSessionMatchIoregAndSysctl() throws {
-        // Arrange
         let identity = HostIdentity()
         let ioreg = try SystemTool.output("/usr/sbin/ioreg", ["-rd1", "-c", "IOPlatformExpertDevice"])
         let sysctl = try SystemTool.output("/usr/sbin/sysctl", ["-n", "kern.bootsessionuuid"])
 
-        // Act
         let host = try identity.hostUUID()
         let hostAgain = try identity.hostUUID()
         let session = try identity.bootSession()
         let sessionAgain = try identity.bootSession()
 
-        // Assert
         let platformLine = ioreg.split(separator: "\n").first { $0.contains("\"IOPlatformUUID\"") } ?? ""
         let platformText = platformLine.split(separator: "\"").dropFirst(3).first.map(String.init) ?? ""
         #expect(SystemTool.uuidText(host.bytes) == platformText.uppercased())

@@ -22,7 +22,6 @@ struct DeviceGrantPollIntegrationTests {
         let google = try await StandInIdentityProvider.shared()
         let configuration = try await google.configuration(providers: [.google], password: .notOffered, oauth: .brokered)
         try await LoginEnvironment.with(configuration: configuration) { env in
-            // Arrange
             let local = String(env.alice.userID.rawValue.dropFirst().prefix { $0 != ":" })
             let server = String(env.alice.userID.rawValue.drop { $0 != ":" }.dropFirst())
             let ada = StandInAccount.named("grant-\(local)")
@@ -35,7 +34,6 @@ struct DeviceGrantPollIntegrationTests {
             let presenter = PromptRecorder()
             let mark = try await env.proxy.logMark()
 
-            // Act
             let grant = Task { () async -> Result<SignedInSession, OAuthFailure> in
                 do throws(OAuthFailure) {
                     return .success(try await flows.signInWithDeviceGrant(metadata: metadata, on: env.homeserver, presenter: presenter))
@@ -77,7 +75,6 @@ struct DeviceGrantPollIntegrationTests {
             }
             let owner = try await env.rawWhoami(session.tokens.access)
 
-            // Assert
             #expect(waits == [.seconds(5), .seconds(5), .seconds(5)])
             #expect(polls.map(\.status) == [400, 502, 200])
             #expect(presenter.prompts.count == 1)
@@ -96,7 +93,6 @@ struct DeviceGrantPollIntegrationTests {
         let google = try await StandInIdentityProvider.shared()
         let configuration = try await google.configuration(providers: [.google], password: .notOffered, oauth: .brokered)
         try await LoginEnvironment.with(configuration: configuration) { env in
-            // Arrange
             let local = String(env.alice.userID.rawValue.dropFirst().prefix { $0 != ":" })
             let ada = StandInAccount.named("grant-lost-\(local)")
             try await google.addAccount(ada, to: .google)
@@ -108,7 +104,6 @@ struct DeviceGrantPollIntegrationTests {
                 time: pauses.timeSource, jitter: .none, devices: devices)
             let presenter = PromptRecorder()
 
-            // Act
             let first = try await Self.grant(flows, metadata: metadata, env: env, pauses: pauses, presenter: presenter, approving: ada, droppingTokens: true)
             let kept = devices.device(on: env.homeserver)
             let session: SignedInSession
@@ -125,7 +120,6 @@ struct DeviceGrantPollIntegrationTests {
                 RawAdminRequest(method: .get, path: "/_matrix/client/v3/devices"), bearer: session.tokens.access.revealForAuthorizationHeader()
             ).requiring(status: 200..<300, path: "devices").document().root.member("devices").elements().map { try $0.decode(String.self, at: "device_id") }
 
-            // Assert
             #expect(session.deviceId == kept)
             #expect(listed == [session.deviceId.rawValue])
             #expect(devices.device(on: env.homeserver) == nil)

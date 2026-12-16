@@ -20,7 +20,6 @@ struct CallRoomFactsCompositionTests {
     /// A video call placed in a room named "Room 0" is titled with Alice's display name from the room's members, and the
     /// window's name capsule shows that conversation again after the user moved to another one.
     @Test func callWindowIsNamedFromTheMembersAndItsCapsuleShowsTheConversation() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, state: [0: [Self.named]])
         let calls = open.session.calls
         let room = open.rooms[0]
@@ -34,13 +33,11 @@ struct CallRoomFactsCompositionTests {
         window?.callViewController.loadViewIfNeeded()
         let capsule = window.flatMap { Self.button(identified: "nameCapsule", in: $0.callViewController.view) }
 
-        // Act
         capsule?.performClick(nil)
         let shown = open.session.shownRoom
         await calls.registry.hangUp(in: room)
         await open.close()
 
-        // Assert
         #expect(title == "Call with \u{2068}\(Self.aliceName)\u{2069}")
         #expect(capsule != nil)
         #expect(shown == room)
@@ -52,7 +49,6 @@ struct CallRoomFactsCompositionTests {
     /// `m.room.encrypted` is. Placing a call where Call Back is absent sends nothing.
     @Test(arguments: PlacingRoom.allCases)
     func endedWindowOffersCallBackUnderThePlacingFact(_ placing: PlacingRoom) async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, state: [0: placing.state])
         let calls = open.session.calls
         let room = open.rooms[0]
@@ -60,7 +56,6 @@ struct CallRoomFactsCompositionTests {
         await calls.registry.answer(in: room, capture: CapturePlan(audio: .receiveOnly, video: .none))
         await open.scene.settle { calls.coordinator.window(for: room) != nil }
 
-        // Act
         await calls.registry.hangUp(in: room)
         await open.scene.settle { calls.coordinator.window(for: room)?.callViewController.content.layout == .ended }
         let actions = calls.coordinator.window(for: room)?.callViewController.content.endedActions.map(\.control)
@@ -70,7 +65,6 @@ struct CallRoomFactsCompositionTests {
         }
         await open.close()
 
-        // Assert
         #expect(actions == (placing.callBack ? [.close, .callBack] : [.close]))
         #expect((started == .belowInviteLevel) == !placing.callBack)
     }
@@ -79,7 +73,6 @@ struct CallRoomFactsCompositionTests {
     /// answering fact false, so the mirror draws Decline alone; the peer is named from the room's members, and with two
     /// accounts signed in the called account is named too.
     @Test func ringingCallReadsTheAnsweringFactThePeerAndTheAccount() async throws {
-        // Arrange
         let refusing = SceneState(type: "m.room.power_levels", content: #"{"users":{"@alice:fabric.test":100},"events":{"m.call.answer":50}}"#)
         let photo = try MxcUri("mxc://example.org/tern")
         let member = SceneState(
@@ -90,14 +83,12 @@ struct CallRoomFactsCompositionTests {
         let room = open.rooms[0]
         calls.signedInAccounts = 2
 
-        // Act
         await calls.registry.receive(try Self.aliceInvite(), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
         await open.scene.settle { calls.coordinator.roomFacts(of: room) != nil }
         let facts = calls.coordinator.roomFacts(of: room)
         await calls.registry.hangUp(in: room)
         await open.close()
 
-        // Assert
         #expect(facts == CallRoomFacts(
             peerName: UserText(Self.aliceName), placing: true, answering: false, account: UserText(AppScene.me.rawValue),
             peer: AppScene.alice, peerPhoto: photo))
@@ -107,7 +98,6 @@ struct CallRoomFactsCompositionTests {
     /// room's other facts, and a room with no such entry the permission, so a restart the server would refuse is not sent.
     @Test(arguments: [true, false])
     func callRoomFactsTellTheRegistryWhetherTheRoomAllowsNegotiation(_ refusing: Bool) async throws {
-        // Arrange
         let entry = refusing ? #""m.call.negotiate":50"# : #""m.call.answer":0"#
         let levels = SceneState(type: "m.room.power_levels", content: #"{"users":{"@alice:fabric.test":100},"events":{\#(entry)}}"#)
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [levels, Self.named]])
@@ -115,14 +105,12 @@ struct CallRoomFactsCompositionTests {
         let room = open.rooms[0]
         let expected: NegotiationPower = refusing ? .refused : .allowed
 
-        // Act
         await calls.registry.receive(try Self.aliceInvite(), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
         await open.scene.settle(untilAsync: { await calls.registry.negotiationPower(in: room) == expected })
         let power = await calls.registry.negotiationPower(in: room)
         await calls.registry.hangUp(in: room)
         await open.close()
 
-        // Assert
         #expect(power == expected)
     }
 

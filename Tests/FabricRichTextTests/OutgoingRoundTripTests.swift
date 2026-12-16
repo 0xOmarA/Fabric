@@ -142,14 +142,11 @@ struct OutgoingRoundTripTests {
     /// Each row leaves with its `body` and `formatted_body`, and the transcript reads it back to the same structure and
     /// the same `body`.
     @Test(arguments: rows) func sentTextReadsBackAsTyped(_ row: SentRow) {
-        // Arrange
         let draft = row.draft
 
-        // Act
         let content = OutgoingText(draft: draft, names: NoMentionNames()).messageContent(.text)
         let transcript = RichContent.document(for: content)
 
-        // Assert
         let formatted: FormattedBody? = if case .text(let message) = content.kind { message.formatted } else { nil }
         #expect(content.body == row.body, "body of \(row.name)")
         #expect(formatted?.body == row.html, "formatted_body of \(row.name)")

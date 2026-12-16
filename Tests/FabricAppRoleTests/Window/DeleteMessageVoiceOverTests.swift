@@ -20,7 +20,6 @@ struct DeleteMessageVoiceOverTests {
     /// question, the message, Cancel and Delete, the texts framed where the card draws them. Cancel gives the content
     /// its children back.
     @Test func theQuestionAndTheMessageAreReadAndVoiceOverStaysInside() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showRoomWithRows(open.rooms[0])
         let window = try #require(open.window.window)
@@ -35,7 +34,6 @@ struct DeleteMessageVoiceOverTests {
         let preview = try #require(open.window.timeline.messagePreview(of: event))
         let before = Self.elements(under: content)
 
-        // Act
         SheetPrompts(sheets: QueuedSheets(), windows: .unrequested).confirmDelete(open.window.deletePreview(of: event), on: window) { _ in }
         let modal = try #require(DeleteMessageModal.showing(in: window))
         window.layoutIfNeeded()
@@ -49,7 +47,6 @@ struct DeleteMessageVoiceOverTests {
         let after = Self.elements(under: content)
         await open.close()
 
-        // Assert
         let read = during.map { Self.reading($0) }
         #expect(during.allSatisfy { Self.isInside($0, card) }, "VoiceOver reaches past the dialog: \(read)")
         #expect(

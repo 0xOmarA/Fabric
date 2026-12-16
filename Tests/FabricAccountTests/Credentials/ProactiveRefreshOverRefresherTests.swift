@@ -20,7 +20,6 @@ struct ProactiveRefreshOverRefresherTests {
     @Test func aStoredTokenDueOnTheEstimateIsRefreshedOnceAfterTheFirstSegmentAndAQuietPathAndItsNewScheduleAnnounced()
         async throws
     {
-        // Arrange
         let fixture = try await RefresherFixture.make()
         fixture.sender.script(.refresh, RefresherFixture.refreshed("access-1", "refresh-1"))
         fixture.estimate.observe(.known(RefresherFixture.issuedAt))
@@ -34,7 +33,6 @@ struct ProactiveRefreshOverRefresherTests {
         }
         await fixture.time.settle()
 
-        // Act
         await fixture.time.advance(by: .seconds(61))
         let beforeSegment = fixture.sender.requests(.refresh).count
         moments.continuation.yield(.pathChanged)
@@ -51,7 +49,6 @@ struct ProactiveRefreshOverRefresherTests {
         let row = try await fixture.row()
         await fixture.writer.release()
 
-        // Assert
         #expect(beforeSegment == 0)
         #expect(withinQuietTime == 0)
         #expect(afterQuietTime == 1)
@@ -67,7 +64,6 @@ struct ProactiveRefreshOverRefresherTests {
     /// that committed before the sleep, nor after the wake alone; the first segment after the wake sends exactly one
     /// refresh.
     @Test func aStoredTokenDueOnTheEstimateIsNotRefreshedWhileAsleepNorAfterTheWakeUntilItsFirstSegment() async throws {
-        // Arrange
         let fixture = try await RefresherFixture.make()
         fixture.sender.script(.refresh, RefresherFixture.refreshed("access-1", "refresh-1"))
         fixture.estimate.observe(.known(RefresherFixture.issuedAt))
@@ -76,7 +72,6 @@ struct ProactiveRefreshOverRefresherTests {
         let run = fixture.time.activity.root("test.timer") { await timer.run(moments.stream) }
         await fixture.time.settle()
 
-        // Act
         moments.continuation.yield(.firstSegmentCommitted)
         moments.continuation.yield(.willSleep)
         await fixture.time.settle()
@@ -93,7 +88,6 @@ struct ProactiveRefreshOverRefresherTests {
         let generation = await fixture.refresher.generation
         await fixture.writer.release()
 
-        // Assert
         #expect([asleep, wokenWithoutSegment, afterSegment] == [0, 0, 1])
         #expect(generation == (try CredentialGeneration(1)))
     }

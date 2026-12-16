@@ -13,7 +13,6 @@ struct SheetRefitGalleryTests {
     /// The sheet reports its parent rather than being attached on the window server, so the test needs no screen.
     @Test(arguments: [SheetBodyFit.fitted, .settingsReview])
     func anAttachedSheetFollowsItsFields(fit: SheetBodyFit) async throws {
-        // Arrange
         let model = Choice()
         let host = NSHostingView(rootView: Sample(choice: model, fit: fit))
         host.sizingOptions = []
@@ -25,7 +24,6 @@ struct SheetRefitGalleryTests {
         await Self.settle(host)
         let atStart = Self.contentHeight(of: sheet)
 
-        // Act
         model.passphrase = true
         await Self.settle(host)
         let grown = (fit: Self.measure(model, fit: fit).height, window: Self.contentHeight(of: sheet))
@@ -33,7 +31,6 @@ struct SheetRefitGalleryTests {
         await Self.settle(host)
         let shrunk = (fit: Self.measure(model, fit: fit).height, window: Self.contentHeight(of: sheet))
 
-        // Assert
         #expect(abs(atStart - start.height) < 1)
         #expect(grown.fit > start.height + 40)
         #expect(abs(grown.window - grown.fit) < 1)

@@ -23,11 +23,9 @@ struct HostSeededFaultOptionTests {
     /// Each name is its fault on a host serving the fixtures, on either role; no option is no fault. An unknown name, a
     /// fault on production's catalog and a fault without agent access are refused.
     @Test func seededFaultsNeedTheFixtureCatalog() throws {
-        // Arrange
         let fixtures = ["--agent-access", "fixtures", "--access-port", "any"]
         let production = ["--agent-access", "on", "--access-port", "any"]
 
-        // Act
         let named = try SeededFault.allCases.map { fault throws in try Self.seeded(fixtures + ["--seeded-fault", fault.rawValue]) }
         let onApp = try Self.seeded(fixtures + ["--seeded-fault", "wrong-annotation"], role: "app")
         let none = try Self.seeded(fixtures)
@@ -35,7 +33,6 @@ struct HostSeededFaultOptionTests {
         let onProduction = try Self.seeded(production + ["--seeded-fault", "wrong-annotation"])
         let withoutAccess = try Self.seeded(["--seeded-fault", "wrong-annotation"])
 
-        // Assert
         #expect(named == SeededFault.allCases.map { .success($0) })
         #expect(onApp == .success(.wrongAnnotation))
         #expect(none == .success(nil))
@@ -49,11 +46,9 @@ struct HostSeededFaultOptionTests {
     /// annotation changes `fixture_step`'s declared effect alone, the untrusted text changes no listing; no fault serves
     /// the catalog as it is.
     @Test func fixtureFaultsReplaceOnlyTheirFixture() throws {
-        // Arrange
         let plain = try AccessCatalog(entries: HostAccessCatalog.withFixtures.entries).descriptors
         let annotated: [SeededFault: String] = [.wrongAnnotation: "fixture_step"]
 
-        // Act
         var changed: [SeededFault: [String]] = [:]
         var reannotated: [SeededFault: [String]] = [:]
         var names: [SeededFault: [ToolName]] = [:]
@@ -66,7 +61,6 @@ struct HostSeededFaultOptionTests {
         }
         let unseeded = try AccessCatalog(entries: SeededFault.entries(of: .withFixtures, seeding: nil)).descriptors.map(\.name)
 
-        // Assert
         for fault in SeededFault.allCases {
             #expect(names[fault] == plain.map(\.name))
             #expect(changed[fault] == [], "\(fault)")

@@ -18,7 +18,6 @@ struct IncomingCallOfferTests {
     /// Each account and stored facts give the availability ES 1.4.7's Calls row names.
     @Test(arguments: IncomingCallOfferCase.all)
     func composedLedgerRingsAsTheAccessAndTheStoredVersionsAllow(_ entry: IncomingCallOfferCase) async throws {
-        // Arrange
         let unit = try await RuntimeUnit.make()
         let row = try await unit.signIn(access: entry.access)
         let composition = try AccountComposition(context: AccountContext(account: row, role: .app, environment: unit.environment))
@@ -32,7 +31,6 @@ struct IncomingCallOfferTests {
         }
         let offer = composition.ledger.configuration.incomingCalls
 
-        // Act
         let availability = try await writer.write(.commandImport(TraceID.random()), context: RuntimeUnit.context) {
             txn throws(StoreFailure) -> IncomingCallAvailability in
             if let facts {
@@ -42,7 +40,6 @@ struct IncomingCallOfferTests {
         }.value
         await writer.release()
 
-        // Assert
         #expect(availability == entry.expected)
     }
 }

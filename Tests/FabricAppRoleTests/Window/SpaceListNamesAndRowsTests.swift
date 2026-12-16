@@ -67,17 +67,14 @@ struct SpaceListNamesAndRowsTests {
     /// No row is named by a room ID: joined conversations by the sidebar's name, an unjoined one by its address without
     /// "#" and server, else "Unnamed conversation".
     @Test func everyRowIsNamedAsTheSidebarNamesIt() async throws {
-        // Arrange
         let (open, page) = try await Self.openList()
         await open.scene.settle { open.session.list.displayed.count >= 4 }
 
-        // Act
         let names = page.roomRows.map { $0.title }
         let sidebar = [1, 2, 3].map { index in open.session.list.displayed.first { $0.id == open.rooms[index] }.map { RoomListText.title($0.title, locale: .current) } }
         let byRoom = Dictionary(zip(page.roomRows.map { $0.room }, names), uniquingKeysWith: { first, _ in first })
         await open.close()
 
-        // Assert
         #expect(!names.contains { $0.hasPrefix("!") }, "\(names)")
         #expect([1, 2, 3].map { byRoom[open.rooms[$0].rawValue] } == sidebar, "\(names) against \(sidebar)")
         #expect(byRoom["!aliased:fabric.test"] == "lobby")
@@ -87,10 +84,8 @@ struct SpaceListNamesAndRowsTests {
     /// Every row is as tall as the others with its name at the same inset, and the line under the name is one line,
     /// cut at the row's end with an ellipsis: the long description's lines and link never wrap or end mid-letter.
     @Test func everyRowIsOneHeightWithOneLineUnderTheName() async throws {
-        // Arrange
         let (open, page) = try await Self.openList()
 
-        // Act
         let heights = Set(page.roomRows.map { $0.frame.height })
         let insets = Set(page.roomRows.map { $0.titleInset })
         let lines = page.roomRows.map { $0.metaLineCount }
@@ -98,7 +93,6 @@ struct SpaceListNamesAndRowsTests {
         let long = page.roomRows.first { $0.room == "!long:fabric.test" }
         await open.close()
 
-        // Assert
         #expect(heights.count == 1, "\(heights)")
         #expect(insets.count == 1, "\(insets)")
         #expect(lines.allSatisfy { $0 == 1 }, "\(lines)")
@@ -109,13 +103,11 @@ struct SpaceListNamesAndRowsTests {
     /// The direct messages and the empty room are pictured as the sidebar pictures them: a person's conversation by its
     /// person with no join-rule glyph, never by a letter tile made from the room ID or under a "#".
     @Test func everyJoinedRowIsPicturedAsTheSidebarPicturesIt() async throws {
-        // Arrange
         let (open, page) = try await Self.openList()
         await open.scene.settle { open.session.list.displayed.count >= 4 }
         let list = open.session.list
         list.table.layoutSubtreeIfNeeded()
 
-        // Act
         let rooms = [1, 2, 3].map { open.rooms[$0] }
         let inTheList = rooms.map { room in page.roomRows.first { $0.room == room.rawValue }?.picture }
         let glyphs = rooms.map { room in page.roomRows.first { $0.room == room.rawValue }?.showsGlyph }
@@ -125,7 +117,6 @@ struct SpaceListNamesAndRowsTests {
         }
         await open.close()
 
-        // Assert
         #expect(inTheList == inTheSidebar, "\(inTheList) against \(inTheSidebar)")
         #expect(inTheList.first == .defaultAvatar(userID: AppScene.alice))
         #expect(glyphs.first == false && glyphs[1] == false, "\(glyphs)")

@@ -13,10 +13,8 @@ struct FixtureFailToolTests {
     /// account and the number its template slots take.
     @Test func everyCodeRendersAsAnErrorLeadingWithItsCode() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.read)
 
-            // Act
             var answers: [ToolCallAnswer] = []
             for code in Self.codes {
                 answers.append(ToolCallAnswer(try await client.callTool("fixture_fail", arguments: ["case": .string(code)])))
@@ -25,7 +23,6 @@ struct FixtureFailToolTests {
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             #expect(answers == Self.codes.map { ToolCallAnswer(isError: true, leadingCode: $0) })
             #expect(
                 try domain.member("content").elements().first?.decode(String.self, at: "text")

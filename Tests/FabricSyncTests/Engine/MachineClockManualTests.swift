@@ -13,16 +13,13 @@ struct MachineClockManualTests {
 
     /// Ninety seconds after the epoch's origin, the stamp is the epoch's five seconds since boot plus ninety.
     @Test func stampIsTheEpochPlusTheManualClocksDistance() async {
-        // Arrange
         let time = ManualTimeSource()
         let epoch = MachineEpoch(nanosecondsSinceBoot: 5_000_000_000, origin: time.timeSource.continuousNow)
         let machine = MachineClock.manual(epoch: epoch, bootSession: Self.boot)
         await time.advance(by: .seconds(90))
 
-        // Act
         let stamp = machine.stamp(time.timeSource.continuousNow)
 
-        // Assert
         #expect(stamp == .machine(MachineReceipt(bootSession: Self.boot, nanoseconds: 95_000_000_000)))
     }
 
@@ -30,7 +27,6 @@ struct MachineClockManualTests {
     /// second stamps seventy seconds in are sixty seconds apart, the window a handover from the first to the second
     /// observes.
     @Test func hostsSharingAnEpochStampOneTimeline() async {
-        // Arrange
         let first = ManualTimeSource()
         let second = ManualTimeSource()
         let shared: Int64 = 1_000_000_000_000
@@ -41,11 +37,9 @@ struct MachineClockManualTests {
         await first.advance(by: .seconds(10))
         await second.advance(by: .seconds(70))
 
-        // Act
         let earlier = firstMachine.stamp(first.timeSource.continuousNow)
         let later = secondMachine.stamp(second.timeSource.continuousNow)
 
-        // Assert
         guard case .machine(let from) = earlier, case .machine(let to) = later else {
             Issue.record("a manual stamp was unstamped: \(earlier), \(later)")
             return
@@ -55,16 +49,13 @@ struct MachineClockManualTests {
 
     /// A stamp whose sum leaves the 64-bit range of nanoseconds is unstamped rather than wrapped.
     @Test func stampPastTheNanosecondRangeIsUnstamped() async {
-        // Arrange
         let time = ManualTimeSource()
         let epoch = MachineEpoch(nanosecondsSinceBoot: Int64.max - 1_000, origin: time.timeSource.continuousNow)
         let machine = MachineClock.manual(epoch: epoch, bootSession: Self.boot)
         await time.advance(by: .seconds(1))
 
-        // Act
         let stamp = machine.stamp(time.timeSource.continuousNow)
 
-        // Assert
         #expect(stamp == .unstamped)
     }
 }

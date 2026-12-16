@@ -13,28 +13,23 @@ import Testing
 struct UploadBodyStandingTests {
     /// The transport wrote the whole body and has reported none of it: the body has gone whole.
     @Test func aBodyWrittenWholeReadsWholeBeforeItsReportArrives() async throws {
-        // Arrange
         let fixture = try CoordinatorFixture()
         let (exchange, transfer) = try await Self.upload(on: fixture)
 
-        // Act
         let beforeAnyByte = fixture.coordinator.bodyStanding(of: transfer)
         exchange.wrote(Self.size)
         let written = fixture.coordinator.bodyStanding(of: transfer)
         exchange.respond(status: 200)
 
-        // Assert
         #expect(beforeAnyByte == .partlySent)
         #expect(written == .wholeBodySent)
     }
 
     /// Part of the body written, part reported: still on its way; a later report of the whole body reads whole.
     @Test func aBodyPartlyWrittenReadsPartlySent() async throws {
-        // Arrange
         let fixture = try CoordinatorFixture()
         let (exchange, transfer) = try await Self.upload(on: fixture)
 
-        // Act
         exchange.wrote(Self.size / 2)
         exchange.sent(Self.size / 4)
         let partly = fixture.coordinator.bodyStanding(of: transfer)
@@ -42,7 +37,6 @@ struct UploadBodyStandingTests {
         let reported = fixture.coordinator.bodyStanding(of: transfer)
         exchange.respond(status: 200)
 
-        // Assert
         #expect(partly == .partlySent)
         #expect(reported == .wholeBodySent)
     }

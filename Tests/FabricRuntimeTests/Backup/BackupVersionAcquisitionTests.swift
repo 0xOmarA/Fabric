@@ -26,7 +26,6 @@ struct BackupVersionAcquisitionTests {
     /// for no read fails at once instead of waiting; the count is read after the runtime quit, so it is final.
     @Test(arguments: [RuntimeRole.app, .agent])
     func ownerReadsTheBackupVersionAtAcquisitionOnManualRuntime(role: RuntimeRole) async throws {
-        // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: role, time: time.timeSource)
         let account = try await unit.signIn()
@@ -35,7 +34,6 @@ struct BackupVersionAcquisitionTests {
         let recorder = OwnershipRecorder(runtime.coordinator, account: account.key)
         let running = time.activity.root("test.runtime") { await runtime.run() }
 
-        // Act
         await recorder.waitForOwning()
         let owner = await runtime.coordinator.runtime(of: account.key)
         let intents = try await owner?.readers.read { snapshot throws(StoreFailure) in
@@ -48,7 +46,6 @@ struct BackupVersionAcquisitionTests {
         await running.value
         let reads = unit.server.backupVersionReads
 
-        // Assert
         #expect(intents == 1)
         #expect(reads == 1)
     }

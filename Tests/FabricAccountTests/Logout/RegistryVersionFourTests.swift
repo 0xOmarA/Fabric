@@ -15,7 +15,6 @@ import Testing
 struct RegistryVersionFourTests {
     /// A version 3 registry with an owed server logout migrates without losing it.
     @Test func aVersionThreeRegistryKeepsItsOwedSignOutAndGainsTheNotices() async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "registry-v3"))
         let account = try AccountKey(String(repeating: "d", count: 32))
         let homeserver = try HomeserverURL(validating: "https://example.org")
@@ -25,7 +24,6 @@ struct RegistryVersionFourTests {
         try Self.downgradeToVersionThree(paths.registry)
         let earlierRow = try Self.pendingRowColumns(paths.registry)
 
-        // Act
         let reopened = try await PendingServerLogouts.open(paths, profile: .host)
         let migrated = try await reopened.lookup(account)
         _ = try await reopened.recordFailure(account, .connectivity, now: ServerInstant(milliseconds: 5_000))
@@ -34,7 +32,6 @@ struct RegistryVersionFourTests {
         let notices = try await reopened.signOutNotices(among: [])
         let catalog = try Self.catalog(paths.registry)
 
-        // Assert
         #expect(earlierRow == 5)
         guard case .owed(let row) = migrated, case .owed(let failed) = afterFailure else {
             Issue.record("the owed server logout did not survive the migration")

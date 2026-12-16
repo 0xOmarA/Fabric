@@ -18,7 +18,6 @@ struct SealedPageCountAndShortReadTests {
     /// next write is refused while every record still reads. Fails on a registration under an existing key that
     /// ignores or lowers the count (deliberate mistake 9), which would let the key pass its limit.
     @Test func aRepeatedRegistrationTakesAHigherCountAndNeverLowersIt() throws {
-        // Arrange
         let budget = SealedWriteBudget(keyChangeAt: 100, refusedAt: 160)
         let files = try SealedSearchFolder.make("count")
         let writer = try files.open(key: SealedKeys.key(), budget: budget)
@@ -29,7 +28,6 @@ struct SealedPageCountAndShortReadTests {
             try SealedPageVFS.register(file: files.search, key: SealedKeys.key(), sealedBefore: count, budget: budget)
         }
 
-        // Act
         let first = state()
         try register(150)
         let raised = state()
@@ -46,7 +44,6 @@ struct SealedPageCountAndShortReadTests {
         let rows = try SealedSearchFolder.records(on: writer).count
         writer.close()
 
-        // Assert
         #expect(first == .withinBudget)
         #expect(raised == .keyChangeDue)
         #expect(afterLower == .keyChangeDue)
@@ -61,12 +58,10 @@ struct SealedPageCountAndShortReadTests {
     /// its size that lie past the file's end): every statement passes, the records read back on the writer and on a
     /// reader, and both integrity checks pass. Fails on a layer that takes every short read for a truncation.
     @Test func tablesCreatedAfterTheSchemasOwnReadPagesPastTheEndAsZeros() throws {
-        // Arrange
         let files = try SealedSearchFolder.make("past-the-end")
         let search = SearchFileAttachment(file: files.search, key: SealedKeys.key(), sealedBefore: 0)
         let writer = try SearchFileScratch.writer(files.store, search: search)
 
-        // Act
         try SealedSearchFolder.createSchema(on: writer)
         try SealedSearchFolder.insert(0 ..< 200, on: writer)
         let reader = try SearchFileScratch.reader(files.store, search: search)
@@ -76,7 +71,6 @@ struct SealedPageCountAndShortReadTests {
         reader.close()
         writer.close()
 
-        // Assert
         #expect(read == 200)
         #expect(intact)
         #expect(closed == false)
@@ -87,7 +81,6 @@ struct SealedPageCountAndShortReadTests {
     /// index's and only `integrity_check` reads it, as a page it reports it could not get. Fails on a layer that reads a partly present
     /// page as zeros (deliberate mistake 10), which would hand SQLite a page that never existed.
     @Test func aTornLastPageIsADataErrorNotZeros() throws {
-        // Arrange
         let files = try SealedPageLayerTests.closedFile("torn-last", rows: 0 ..< 300)
         let size = try Data(contentsOf: files.search).count
         let handle = try FileHandle(forWritingTo: files.search)
@@ -95,7 +88,6 @@ struct SealedPageCountAndShortReadTests {
         try handle.close()
         SealedPageVFS.forget(file: files.search)
 
-        // Act
         var code: Int32?
         var intact = true
         do {
@@ -108,7 +100,6 @@ struct SealedPageCountAndShortReadTests {
         }
         let closed = SealedPageVFS.refusesChanges(file: files.search)
 
-        // Assert
         #expect(code == SealedPageLayerTests.ioErrorData || (code == nil && !intact))
         #expect(closed == true)
     }

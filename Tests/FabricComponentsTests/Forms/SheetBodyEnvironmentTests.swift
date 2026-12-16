@@ -10,7 +10,6 @@ struct SheetBodyEnvironmentTests {
     /// The shell's body says it is a sheet body; the same row outside a sheet hears that it is not, and the footer is not
     /// part of the body.
     @Test func rowsHearThatTheySitInASheetBody() {
-        // Arrange
         let heard = Heard()
         let sheet = SheetShell("Set Up Recovery", size: .standard) {
             Text("Set Up Recovery")
@@ -23,14 +22,12 @@ struct SheetBodyEnvironmentTests {
         }
         let pane = VStack { Probe(name: "pane", heard: heard) }
 
-        // Act
         for root in [AnyView(sheet), AnyView(pane)] {
             let host = NSHostingView(rootView: root)
             host.frame = CGRect(origin: .zero, size: host.fittingSize)
             host.layoutSubtreeIfNeeded()
         }
 
-        // Assert
         #expect(heard.values["body"] == true)
         #expect(heard.values["footer"] == false)
         #expect(heard.values["pane"] == false)

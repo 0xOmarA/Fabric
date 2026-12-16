@@ -27,7 +27,6 @@ struct InviteTimeoutIntegrationTests {
 
     @Test func aLateInvitationIsSentOnceAndArrives() async throws {
         try await AppSurfaceScenario.with(user: "bob") { scenario in
-            // Arrange
             let carol = try await scenario.server.registerUser(prefix: "carol")
             let room = try await RoomAdminSteps.roomHeld(["preset": "private_chat", "name": "Late"], in: scenario)
             _ = try await scenario.proxy.addRule(
@@ -36,7 +35,6 @@ struct InviteTimeoutIntegrationTests {
             let model = InviteModel(room: room, inviter: scenario.surface.admin.inviter, people: ScriptedNoPeople(), time: clock.timeSource)
             let mark = try await scenario.proxy.logMark()
 
-            // Act
             model.invite(carol.userID.rawValue)
             var change = try await scenario.proxy.pendingMarked().mark
             while try await !scenario.proxy.log(since: mark).contains(where: { $0.method == "POST" && $0.path.hasSuffix("/invite") }) {
@@ -63,7 +61,6 @@ struct InviteTimeoutIntegrationTests {
                 .requiring(status: 200..<300, path: "sync").document().root
             let invitedToRoom = (try? carolsSync.member("rooms").member("invite").member(JSONKey(room.rawValue))) != nil
 
-            // Assert
             #expect(timedOut == .finished([InviteResult(user: invitee, outcome: nil)]))
             #expect(afterRetry == timedOut)
             #expect(invites == 1)

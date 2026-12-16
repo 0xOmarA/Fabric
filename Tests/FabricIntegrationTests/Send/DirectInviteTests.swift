@@ -24,7 +24,6 @@ struct DirectInviteTests {
     @Test
     func acceptingDirectInviteListsTheRoomUnderTheInviter() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let bob = try await fixture.peer("bob")
             let room = try await bob.createDirectRoom(inviting: fixture.alice)
             let setup = SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain"))
@@ -32,7 +31,6 @@ struct DirectInviteTests {
             try await owner.settle(prefix: "e2ee.uploadKeys")
             let invited = try await owner.awaitDirectInvite(room)
 
-            // Act
             let found = try await owner.running(sync: .off) { run in
                 let join = try await owner.submit(MembershipCommand(room: room, action: .join(via: [])), lane: .serial(.room(room)))
                 let joined = try await owner.settled(join, "the join settles")
@@ -44,7 +42,6 @@ struct DirectInviteTests {
             let direct = try await fixture.accountData("m.direct")
             await bob.stop()
 
-            // Assert
             #expect(invited == DirectProbes.direct)
             #expect(direct[bob.account.userID.rawValue] == [.string(room.rawValue)])
             #expect(directness == DirectProbes.direct)

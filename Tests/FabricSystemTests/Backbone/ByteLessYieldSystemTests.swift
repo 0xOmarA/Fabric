@@ -19,7 +19,6 @@ struct ByteLessYieldSystemTests {
     @Test(arguments: HeldSync.allCases)
     func yieldCancelsARequestWithoutBytesAndTheAppOwnsWithNoClockAdvance(held: HeldSync) async throws {
         try await HostPair.with(named: "byte-less-\(held.rawValue)") { pair in
-            // Arrange
             let rig = pair.rig
             let since = try await pair.agent.syncToken(of: pair.alice.key)
             rig.model.holdSyncs(of: pair.alice.user)
@@ -32,7 +31,6 @@ struct ByteLessYieldSystemTests {
             let elapsedAtLaunch = rig.time.machineElapsed
             let syncsBefore = Self.syncs(of: pair).count
 
-            // Act
             let app = try await rig.launch(.app)
             let generation = try await app.waitForOwning(pair.alice.key, after: pair.first)
             let elapsedAtOwning = rig.time.machineElapsed
@@ -43,7 +41,6 @@ struct ByteLessYieldSystemTests {
             try await pair.settle()
             let states = try await app.eventStates([message], account: pair.alice.key)
 
-            // Assert
             #expect(generation == pair.first + 1)
             #expect(elapsedAtOwning == elapsedAtLaunch)
             #expect(heldAtLaunch?.disposition == .withdrawn)

@@ -8,7 +8,6 @@ struct UnreadMentionsCapsuleGalleryTests {
     /// Both directions stay legible, including over the opaque Reduce Transparency surface.
     @Test(arguments: ComponentGalleryAppearance.allCases, [true, false])
     func capsuleFollowsTheWindowDisplayOptions(appearance: ComponentGalleryAppearance, opaque: Bool) throws {
-        // Arrange
         let dark = appearance == .dark || appearance == .increasedDark
         let highContrast = appearance.increasedContrast
         let regular = dark ? NSColor(srgbRed: 0.54, green: 0.36, blue: 0.68, alpha: 1) : NSColor(srgbRed: 0.82, green: 0.72, blue: 0.89, alpha: 1)
@@ -24,7 +23,6 @@ struct UnreadMentionsCapsuleGalleryTests {
             palette: { _, increased in (increased ? strong : regular, ink) })
         let direction: UnreadMentionsDirection = opaque ? .above : .below
 
-        // Act
         capsule.show(direction)
         capsule.showDisplayOptions(increasedContrast: highContrast, reducesTransparency: opaque)
         let bitmap = try #require(ComponentGallery.bitmap(size: capsule.intrinsicContentSize, appearance: appearance) { _ in capsule })
@@ -32,7 +30,6 @@ struct UnreadMentionsCapsuleGalleryTests {
         let surface = try #require(capsule.contentView?.layer?.backgroundColor)
         let expected = (highContrast ? strong : regular).withAlphaComponent(opaque ? 1 : 0.92).cgColor
 
-        // Assert
         #expect(surface.components == expected.components)
         #expect(button.frame == capsule.bounds)
         #expect(button.accessibilityLabel() == (opaque ? "Unread mentions above" : "Unread mentions below"))
@@ -43,7 +40,6 @@ struct UnreadMentionsCapsuleGalleryTests {
     /// mentions" when a mention is out of view again; the button reads the shown words (C-421).
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func capsuleNamesUnreadMessagesWithoutAMention(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let dark = appearance == .dark || appearance == .increasedDark
         let fill = dark ? NSColor(srgbRed: 0.54, green: 0.36, blue: 0.68, alpha: 1) : NSColor(srgbRed: 0.82, green: 0.72, blue: 0.89, alpha: 1)
         let ink: NSColor = dark ? .white : .black
@@ -56,7 +52,6 @@ struct UnreadMentionsCapsuleGalleryTests {
             spoken: { $0 == .above ? "Unread mentions above" : "Unread mentions below" },
             palette: { _, _ in (fill, ink) })
 
-        // Act
         capsule.show(.below, caption: "Unread messages", spoken: "Unread messages below")
         let bitmap = try #require(ComponentGallery.bitmap(size: capsule.intrinsicContentSize, appearance: appearance) { _ in capsule })
         try GalleryOutput.rows.save(bitmap, as: "unread-messages-\(appearance)")
@@ -64,7 +59,6 @@ struct UnreadMentionsCapsuleGalleryTests {
         capsule.show(.above)
         let mentions = (capsule.shownCaption, button.accessibilityLabel())
 
-        // Assert
         #expect(messages.0 == "Unread messages" && messages.1 == "Unread messages below")
         #expect(mentions.0 == "Unread mentions" && mentions.1 == "Unread mentions above")
     }

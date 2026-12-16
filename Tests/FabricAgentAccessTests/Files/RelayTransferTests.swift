@@ -43,7 +43,6 @@ struct RelayTransferTests {
     /// its bytes; the call is queued, the connection is delisted once the relay ends, and the directory notes the stat
     /// and the read with their sizes and none of the bytes (17.3's `bridgeTransfers`).
     @Test func pathIsStatedAndReadThroughTheRelay() async throws {
-        // Arrange
         let world = CommandWorld()
         let directory = BridgeTransferDirectory()
         let server = try Self.server(world, directory: directory)
@@ -51,13 +50,11 @@ struct RelayTransferTests {
         files.put(Data((0..<600_000).map { UInt8(truncatingIfNeeded: $0) }), at: Self.path)
         let rig = RelayRig(handler: server, directory: directory, files: files)
 
-        // Act
         let answer = try await rig.run { rig in
             rig.terminal.type(Self.call(Self.path))
             return try await rig.terminal.answer(to: 1)
         }
 
-        // Assert
         let result = try #require(answer["result"])
         #expect(try result["structuredContent"]?["state"]?.string() == "queued")
         #expect(files.calls == ["stat \(Self.path)", "open \(Self.path)", "chunk 262144", "chunk 262144", "chunk 75712", "end 600000"])
@@ -77,20 +74,17 @@ struct RelayTransferTests {
     /// A path the bridge finds nothing at answers `file_unreadable` with the reason `notFound`, after the stat alone:
     /// nothing is read, charged or submitted, and the directory notes the refused stat.
     @Test func pathTheBridgeRefusesIsUnreadable() async throws {
-        // Arrange
         let world = CommandWorld()
         let directory = BridgeTransferDirectory()
         let server = try Self.server(world, directory: directory)
         let files = MemoryRelayFiles()
         let rig = RelayRig(handler: server, directory: directory, files: files)
 
-        // Act
         let answer = try await rig.run { rig in
             rig.terminal.type(Self.call(Self.path))
             return try await rig.terminal.answer(to: 1)
         }
 
-        // Assert
         let error = try #require(answer["result"]?["_meta"]?["app.fabric/error"])
         #expect(try error["code"]?.string() == "file_unreadable")
         #expect(try error["reason"]?.string() == "notFound")

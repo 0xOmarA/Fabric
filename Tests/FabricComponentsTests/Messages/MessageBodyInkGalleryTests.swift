@@ -9,17 +9,14 @@ struct MessageBodyInkGalleryTests {
     /// The first ink ends exactly where the second starts, with both sharing one shaped baseline.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func textStretchesHaveNoInkOutsideTheirReservedWidths(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
         let face = Sample()
         let bounds = CGSize(width: 120, height: 42)
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: bounds, appearance: appearance) { _ in face })
         let red = Self.columns(in: bitmap, red: true)
         let blue = Self.columns(in: bitmap, red: false)
         let boundary = Int((face.cut * 2).rounded())
 
-        // Assert
         #expect(red.count > 12 && blue.count > 12)
         #expect(red.allSatisfy { $0 <= boundary })
         #expect(blue.allSatisfy { $0 >= boundary - 1 })
@@ -29,16 +26,13 @@ struct MessageBodyInkGalleryTests {
     /// C-409: a hidden spoiler's mask is opaque, so no glyph shows through a translucent mid-tone, and it stays darker
     /// than the white text it hides on a dark card.
     @Test func aHiddenSpoilerIsAnOpaqueMidToneMask() throws {
-        // Arrange
         let plate = CGRect(x: 8, y: 8, width: 60, height: 22)
         let face = SpoilerSample(plate: plate)
 
-        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 80, height: 40), appearance: .dark) { _ in face })
         let inside = (24..<52).flatMap { x in (22..<54).map { y in bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) } }.compactMap { $0 }
         let brightness = inside.map(\.redComponent)
 
-        // Assert
         try GalleryOutput.messages.save(bitmap, as: "message-spoiler-mask-dark")
         #expect(!inside.isEmpty && Set(brightness.map { Int(($0 * 255).rounded()) }).count == 1)
         #expect(brightness.allSatisfy { $0 > 0.1 && $0 < 0.5 })

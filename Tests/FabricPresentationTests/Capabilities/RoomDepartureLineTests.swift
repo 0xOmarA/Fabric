@@ -22,7 +22,6 @@ struct RoomDepartureLineTests {
     /// Alice with that reason and no name. A later `leave` section carries her member event named "Hosty": the same
     /// model reads the removal again with the name "Hosty".
     @Test func departureLineNamesTheRemoverOnceItsMemberEventIsKnown() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let room = try RoomId("!left:example.org")
         try await store.join(room, name: "Left")
@@ -41,7 +40,6 @@ struct RoomDepartureLineTests {
         let notified = NotificationCount()
         Self.observe(model, counting: notified)
 
-        // Act
         try await store.applyLeave(
             [
                 try PresentationStore.event(
@@ -52,7 +50,6 @@ struct RoomDepartureLineTests {
         let named = model.standing
         await store.release()
 
-        // Assert
         let removal = RoomDeparture.removed(by: PresentationStore.alice, reason: UserText("quiet please"))
         #expect(unnamed == .left(DepartureLine(departure: removal, removerName: nil)))
         #expect(named == .left(DepartureLine(departure: removal, removerName: UserText("Hosty"))))
@@ -60,7 +57,6 @@ struct RoomDepartureLineTests {
 
     /// A known ban and a public departure become different held-room facts from the same live query.
     @Test func standingReadsBanAndPublicReentryFromMembership() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         let ban = try RoomId("!banned:example.org")
         let left = try RoomId("!departed:example.org")
@@ -75,7 +71,6 @@ struct RoomDepartureLineTests {
             room: left, own: PresentationStore.me, capabilities: capabilities, reader: store.readers, feed: store.feed, scheduler: frames)
         await frames.run { banned.standing == .joined && departed.standing == .joined }
 
-        // Act
         try await store.applyLeave([try PresentationStore.event(
             #"{"event_id":"$ban","type":"m.room.member","state_key":"@me:example.org","sender":"@alice:example.org","origin_server_ts":1700000000010,"content":{"membership":"ban"}}"#,
             in: ban)], in: ban)
@@ -86,7 +81,6 @@ struct RoomDepartureLineTests {
         let results = (banned.standing, departed.standing)
         await store.release()
 
-        // Assert
         #expect(results.0 == .banned)
         #expect(results.1 == .left(DepartureLine(departure: .left, removerName: nil), reentry: .rejoin))
     }

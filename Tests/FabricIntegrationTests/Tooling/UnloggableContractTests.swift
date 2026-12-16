@@ -33,7 +33,6 @@ struct UnloggableContractTests {
     /// compiler run, and is still judged. The snippets see FabricCore's `package` facade under the package name the
     /// script derives from the checkout, so the control compiles.
     @Test func realCompilerDiagnosticsReadAsTheScriptClassifiesThem() async throws {
-        // Arrange
         let folder = try TestScratch.newFolder(named: "unloggable")
         let temporary = try TestScratch.newFolder(named: "tmp").path(percentEncoded: false)
         let wrap = try await buildFixture(
@@ -51,7 +50,6 @@ struct UnloggableContractTests {
         let table = folder.appending(path: "table.txt")
         try "Wrap Safe Leaky Missing\nSecond Sealed\nNoSuchModule Safe\n".write(to: table, atomically: true, encoding: .utf8)
 
-        // Act
         let result = try await ContractChild.run(
             ContractChild.repositoryRoot.appending(path: "scripts/check-unloggable.sh"),
             arguments: [
@@ -60,7 +58,6 @@ struct UnloggableContractTests {
             ],
             temporaryFolder: temporary)
 
-        // Assert
         #expect(wrap.status == 0, "\(wrap.standardError)")
         #expect(second.status == 0, "\(second.standardError)")
         #expect(result.status == 1)

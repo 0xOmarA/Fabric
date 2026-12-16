@@ -15,18 +15,15 @@ struct FillHistoryTests {
     /// A fill of a room's gap with a limit of 30 pages it as the interface's scroll does: one page of 200 placed right
     /// before the batch (events 191 to 390), the gap left older than them, and the intent succeeds.
     @Test func historyFillPagesTheCommandsGapUpToItsLimit() async throws {
-        // Arrange
         let fixture = try await PaginationFixture.make(try ServerRoom(tag: "fh", head: 401))
         try await fixture.createRoom()
         try await fixture.applySync(try fixture.room.sync(since: nil, limit: 10, epoch: 1))
         let gap = try #require(try await fixture.shape().gaps.first?.id)
         let fill = try Self.fill(FillHistoryCommand(room: fixture.room.room, before: gap, limit: try HistoryFillLimit(30)), in: fixture)
 
-        // Act
         let outcome = try await fill.run()
         let after = try await fixture.shape()
 
-        // Assert
         #expect(outcome == .removed || outcome == .succeeded)
         #expect(await fixture.server.requests(.messages).count == 1)
         #expect(after.shape.main == [.gap(ShapeGap(backward: 191, forward: nil, cause: .limitedSync))] + (191...400).map(ShapeItem.event))
@@ -35,7 +32,6 @@ struct FillHistoryTests {
     /// A command naming a gap that is not its room's (another room's, or one gone since) asks for nothing and
     /// succeeds, so a command can never page a room it does not name.
     @Test func historyFillOfAGapOutsideItsRoomSendsNothing() async throws {
-        // Arrange
         let fixture = try await PaginationFixture.make(try ServerRoom(tag: "fo", head: 101))
         try await fixture.createRoom()
         try await fixture.applySync(try fixture.room.sync(since: nil, limit: 10, epoch: 1))
@@ -43,11 +39,9 @@ struct FillHistoryTests {
         let gap = try #require(before.gaps.first?.id)
         let fill = try Self.fill(FillHistoryCommand(room: try RoomId("!elsewhere:server.example"), before: gap, limit: try HistoryFillLimit(30)), in: fixture)
 
-        // Act
         let outcome = try await fill.run()
         let after = try await fixture.shape()
 
-        // Assert
         #expect(outcome == .removed || outcome == .succeeded)
         #expect(await fixture.server.requests(.messages).isEmpty)
         #expect(after.shape.main == before.shape.main)
@@ -56,11 +50,9 @@ struct FillHistoryTests {
     /// The limit is 1 to 100, `read_messages`' page sizes; a stored payload outside them does not decode.
     @Test(arguments: [0, 101])
     func historyFillLimitOutsideOneToAHundredIsRefused(_ count: Int) throws {
-        // Arrange
         let stored: JSONValue = ["room": "!r:server.example", "before": .number(JSONNumber(Int64(1))), "limit": .number(JSONNumber(Int64(count)))]
         let document = try JSONDocument.parse(stored.encoded())
 
-        // Act
         let refusal: HistoryFillLimitError?
         do throws(HistoryFillLimitError) {
             _ = try HistoryFillLimit(count)
@@ -70,7 +62,6 @@ struct FillHistoryTests {
         }
         let decoded = try? FillHistoryCommand(json: document.root)
 
-        // Assert
         #expect(refusal == .outOfRange(count))
         #expect(decoded == nil)
     }

@@ -12,7 +12,6 @@ import Testing
 struct OperationIndexMigrationTests {
     /// A version 1 file opens as itself, keeps its identity, and records and reads an operation.
     @Test func versionOneFileGainsTheOperationIndex() async throws {
-        // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "agent-v1"))
         let old = try await SharedDatabase.open(paths.agentStore, kind: .agentStatus, modules: try SchemaModuleSet([AgentModuleVersionOne.self]), profile: .host)
             .database
@@ -21,14 +20,12 @@ struct OperationIndexMigrationTests {
             command: try CommandID(bytes: Array(repeating: 3, count: 16)), account: try AccountKey("11111111111111111111111111111111"),
             tool: try CommandTag("send_message"))
 
-        // Act
         let store = try await AgentStatusStore.open(paths, profile: .host)
         let before = try await store.accessOperation(entry.command)
         try await store.recordAccessOperation(entry)
         let after = try await store.accessOperation(entry.command)
         let identity = try await store.fileID()
 
-        // Assert
         #expect(store.opening == .opened)
         #expect(before == nil)
         #expect(after == entry)

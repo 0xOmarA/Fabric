@@ -17,24 +17,20 @@ struct IgnoredCallTimelineTests {
 
     /// An invite in a public conversation is shown as ignored for that reason.
     @Test func callInviteInPublicRoomIsShownAsIgnored() async throws {
-        // Arrange
         let store = try await PresentationStore.composed()
         try await store.join(
             Self.room, name: "Lobby", members: [PresentationStore.alice, PresentationStore.bob],
             state: [#"{"event_id":"$rules","type":"m.room.join_rules","state_key":"","sender":"@alice:example.org","origin_server_ts":1700000000000,"content":{"join_rule":"public"}}"#])
 
-        // Act
         try await store.sync([Self.invite("$invite", invitee: nil, media: "audio")])
         let calls = try await Self.calls(in: store)
 
-        // Assert
         #expect(calls == [try EventId("$invite"): .ignored(.voice, .publicConversation)])
         await store.release()
     }
 
     /// A video invite the push rules leave silent is shown as ignored by the notification settings.
     @Test func callInviteSilencedByThePushRulesIsShownAsIgnored() async throws {
-        // Arrange
         let store = try await PresentationStore.composed()
         try await store.join(Self.room, name: "Pair", members: [PresentationStore.alice])
         let rules = Array(Self.silentCalls.utf8)
@@ -42,41 +38,33 @@ struct IgnoredCallTimelineTests {
             try txn.execute(TimelineRulesWrite.global, rules, effect: .changes([.pushRules: [.account]]))
         }
 
-        // Act
         try await store.sync([Self.invite("$invite", invitee: nil, media: "video")])
         let calls = try await Self.calls(in: store)
 
-        // Assert
         #expect(calls == [try EventId("$invite"): .ignored(.video, .notificationSettings)])
         await store.release()
     }
 
     /// An invite for another member reads as a call to them.
     @Test func callInviteForAnotherMemberNamesThem() async throws {
-        // Arrange
         let store = try await PresentationStore.composed()
         try await store.join(Self.room, name: "Group", members: [PresentationStore.alice, PresentationStore.bob])
 
-        // Act
         try await store.sync([Self.invite("$invite", invitee: PresentationStore.bob, media: "audio")])
         let calls = try await Self.calls(in: store)
 
-        // Assert
         #expect(calls == [try EventId("$invite"): .ignored(.voice, .forAnotherMember(PresentationStore.bob))])
         await store.release()
     }
 
     /// An invite that rang here, for anyone in a private conversation, stays a started call.
     @Test func callInviteThatRangShowsInvited() async throws {
-        // Arrange
         let store = try await PresentationStore.composed()
         try await store.join(Self.room, name: "Pair", members: [PresentationStore.alice])
 
-        // Act
         try await store.sync([Self.invite("$invite", invitee: nil, media: "audio")])
         let calls = try await Self.calls(in: store)
 
-        // Assert
         #expect(calls == [try EventId("$invite"): .invited(.voice)])
         await store.release()
     }

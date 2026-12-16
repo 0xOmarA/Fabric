@@ -16,14 +16,11 @@ import Testing
 struct AgentAllocatorModeReportTests {
     /// The freed memory each mode keeps, one figure per mode.
     @Test func freedMemoryKeptInEachAllocatorModeReport() throws {
-        // Arrange
         let probe = HarnessEnvironment.current.peersDirectory.appending(path: "platform/allocator_probe.py", directoryHint: .notDirectory)
 
-        // Act
         let standard = try AllocatorProbe.run(probe, environment: ["MallocSpaceEfficient": "0"])
         let spaceEfficient = try AllocatorProbe.run(probe, environment: try AgentLaunchEnvironment.variables())
 
-        // Assert
         try ReportRun.record(try ReportFigure(scenario: "agent.allocator.defaultModeKeeps", unit: .bytes, samples: [standard.kept]))
         try ReportRun.record(
             try ReportFigure(

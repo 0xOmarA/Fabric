@@ -18,18 +18,15 @@ struct UnignoreRefetchLedgerTests {
     /// A one-second-old message placed by a refetch page is suppressed as `missedWhileIgnored` and presents nothing;
     /// the next one, placed by a live segment, is shown.
     @Test func aRefetchedMessageIsRecordedAndNeverPresented() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.bob])
 
-        // Act
         try await fixture.sync(Self.room, [.text("$withheld", from: Self.bob, "while ignored")], origin: .pagination(.random(), .unignoreRefetch(Self.room)))
         let refetched = try await fixture.candidate(Self.room, try EventId("$withheld"))
         let presentedAfterRefetch = try await fixture.presented()
         try await fixture.sync(Self.room, [.text("$live", from: Self.bob, "after the unblock")], origin: LedgerOrigins.live())
         let live = try await fixture.candidate(Self.room, try EventId("$live"))
 
-        // Assert
         #expect(refetched?.state == .suppressed(.missedWhileIgnored))
         #expect(presentedAfterRefetch.isEmpty)
         #expect(live?.state == .shown(.individual))
@@ -40,7 +37,6 @@ struct UnignoreRefetchLedgerTests {
     /// bootstrap snapshot or the live stream places it first (the server did not wake the client's long poll for it while
     /// he was ignored, so the first sync after the unignore carries it as news); one sent after it is presented.
     @Test func aMessageSentBeforeTheUnignoreIsNeverPresentedWhateverPlacesIt() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.bob])
         let unignoredAt: Int64 = 1_700_000_100_000
@@ -53,7 +49,6 @@ struct UnignoreRefetchLedgerTests {
         let live = Self.message("$live", sentAt: unignoredAt - 500)
         let liveAfter = Self.message("$liveAfter", sentAt: unignoredAt + 2_000)
 
-        // Act
         try await fixture.sync(Self.room, [paged], origin: .pagination(.random(), .focus))
         try await fixture.sync(Self.room, [snapshot], origin: .job(JobName("bootstrap"), .random()))
         try await fixture.sync(Self.room, [after], origin: .pagination(.random(), .focus))
@@ -64,7 +59,6 @@ struct UnignoreRefetchLedgerTests {
             states[id] = try await fixture.candidate(Self.room, try EventId(id))?.state
         }
 
-        // Assert
         #expect(states["$paged"] == .some(.suppressed(.missedWhileIgnored)))
         #expect(states["$snapshot"] == .some(.suppressed(.missedWhileIgnored)))
         #expect(states["$after"] != .some(.suppressed(.missedWhileIgnored)))
@@ -77,7 +71,6 @@ struct UnignoreRefetchLedgerTests {
     /// before the server computed the response, so it is never presented, even from the live stream; one sent in the
     /// next second is presented.
     @Test func aMessageSentInTheSecondOfTheUnignoresDateIsNeverPresented() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.bob])
         let date: Int64 = 1_700_000_100_000
@@ -87,13 +80,11 @@ struct UnignoreRefetchLedgerTests {
         let sameSecond = Self.message("$sameSecond", sentAt: date + 999)
         let nextSecond = Self.message("$nextSecond", sentAt: date + 1_000)
 
-        // Act
         try await fixture.sync(Self.room, [sameSecond], origin: LedgerOrigins.live())
         try await fixture.sync(Self.room, [nextSecond], origin: LedgerOrigins.live(since: "s2"))
         let first = try await fixture.candidate(Self.room, try EventId("$sameSecond"))?.state
         let second = try await fixture.candidate(Self.room, try EventId("$nextSecond"))?.state
 
-        // Assert
         #expect(first == .suppressed(.missedWhileIgnored))
         #expect(second == .shown(.individual))
         await fixture.release()

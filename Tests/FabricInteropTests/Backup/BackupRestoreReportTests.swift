@@ -29,7 +29,6 @@ struct BackupRestoreReportTests {
 
     @Test(arguments: [RestoreCreators.listedDevice, .unlistedDevices])
     func restoreOfTenThousandSessions(creators: RestoreCreators) async throws {
-        // Arrange
         let key = try BackupPrivateKey.generate()
         let core = try await CoreDevice.create(sender: ToDeviceServer(), oneTimeKeys: 0)
         let own = try await core.keys()
@@ -54,7 +53,6 @@ struct BackupRestoreReportTests {
         let ticks = MainActorTicks()
         await ticks.start()
 
-        // Act
         let clock = ContinuousClock()
         let start = clock.now
         var writes: [Duration] = []
@@ -73,7 +71,6 @@ struct BackupRestoreReportTests {
         let stored = try await FabricBackedUpSessions.heldFromBackup(made.ids, on: core)
         let held = try await core.read { txn throws(StoreFailure) in try txn.query(HeldCopyCount.all, NoBindings()).first ?? 0 }
 
-        // Assert
         switch creators {
         case .listedDevice:
             #expect(stored == Self.sessions)

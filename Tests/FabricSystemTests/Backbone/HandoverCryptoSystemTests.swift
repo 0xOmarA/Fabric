@@ -27,7 +27,6 @@ struct HandoverCryptoSystemTests {
     func agentReceivedOlmSessionUsedByAppAfterHandover(firstUpload: FirstKeyUpload) async throws {
         try await ProcessRig.with { rig in
             try await HandoverCryptoPeer.with(in: rig) { bob in
-                // Arrange
                 let agent = try await rig.launch(.agent)
                 try await firstUpload.arm(at: agent.listener)
                 let account = try await rig.signIn("inbound", through: agent)
@@ -40,7 +39,6 @@ struct HandoverCryptoSystemTests {
                 try await rig.settle()
                 let next = try await app.waitForOwning(account.key, after: first)
 
-                // Act
                 try await app.submitText("from the app", to: room, account: account.key)
                 try await rig.settle()
                 try await bob.syncOnce()
@@ -50,7 +48,6 @@ struct HandoverCryptoSystemTests {
                 let rotated = try await bob.sendText("under a new room key", to: room)
                 let openedByTheApp = try await rig.applied(rotated, account: account, through: app)
 
-                // Assert
                 #expect(openedByTheAgent.body == "from bob")
                 #expect(next == first + 1)
                 #expect(received.map { try? $0.data.decode(Bool.self, at: "decrypted") } == [true])

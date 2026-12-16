@@ -21,7 +21,6 @@ struct ReactionInTheClearCapabilityTests {
     /// message or as a deleted one. Bob's notification count, read once her message reached him, never rose.
     @Test(arguments: HomeserverKind.allCases) func aReactionAddedAndTakenBackLeavesNoMessageAndNotifiesNobody(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", encryption: .encrypted, members: [alice])
@@ -37,7 +36,6 @@ struct ReactionInTheClearCapabilityTests {
             app.prompts.reaction = key
             let before = try await scenario.server.served(room, as: bob.account).notifications
 
-            // Act
             try await app.perform(.react, on: message)
             try await app.settle("Alice's reaction placed on Bob's message") {
                 ReactCapabilityTests.reactions(on: message, in: app).contains { $0.key == key && ReactCapabilityTests.isPlaced($0.own) }
@@ -50,7 +48,6 @@ struct ReactionInTheClearCapabilityTests {
             let atNio = try await bob.messageEvents(in: room).filter { $0.sender == alice.userID && $0.event != message && $0.type != "m.room.member" }
             let afterRemoving = try await scenario.server.served(room, as: bob.account).notifications
 
-            // Assert
             #expect(added.map(\.type) == ["m.reaction"], "sent as \(added.map(\.type))")
             #expect(added.map(\.relation) == [CapabilityRelation(type: "m.annotation", event: message, key: key)])
             #expect(afterAdding == before, "Bob's notifications rose from \(before) to \(afterAdding)")
@@ -67,7 +64,6 @@ struct ReactionInTheClearCapabilityTests {
     /// encrypted reaction is read from its clear relation, which the specification keeps outside the ciphertext.)
     @Test(arguments: HomeserverKind.allCases) func anotherClientsClearReactionInAnEncryptedRoomIsShown(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", encryption: .encrypted, members: [alice])
@@ -80,12 +76,10 @@ struct ReactionInTheClearCapabilityTests {
             }
             let message = try #require(try app.shownMessages().first { $0.sender == alice.userID }).event
 
-            // Act
             let reaction = try await bob.react(to: message, with: "🎉", in: room)
             try await app.settle("Bob's reaction on Alice's message") { !ReactCapabilityTests.reactions(on: message, in: app).isEmpty }
             let atServer = try await scenario.server.messageEvents(of: room, as: bob.account).filter { $0.event == reaction }
 
-            // Assert
             #expect(atServer.map(\.type) == ["m.reaction"], "nio sent it as \(atServer.map(\.type))")
             #expect(ReactCapabilityTests.reactions(on: message, in: app) == [ShownReaction(key: "🎉", count: 1, own: .none)])
         }

@@ -22,21 +22,18 @@ struct SignatureUploadRelayTests {
     /// accepts.
     @Test func lostSignatureUploadAnswerIsUploadedAgainAndVerifiedOnlyAfterTheReadBack() async throws {
         try await RelayScenario.with { scenario in
-            // Arrange
             let newcomer = try await Self.newcomerOfAVerifier(scenario)
             scenario.relay.answerSignatureUploads([.acceptAndLoseTheAnswer])
             let run = try await RelaySas.driverRequests(scenario, with: newcomer, txn: "lost-upload-answer")
 
             let requestsBefore = scenario.relay.requests.count
 
-            // Act
             try await run.driverSendsMac([MacEntry(id: "ed25519:\(newcomer.device.rawValue)", value: newcomer.deviceKey)])
             let afterTheLostAnswer = try await scenario.device.phase(run.flow)
             let retry = try #require(scenario.time.nextDeadline)
             await scenario.time.advance(by: retry.after)
             try await scenario.device.settle()
 
-            // Assert
             let uploads = scenario.relay.requests(to: "keys/signatures/upload")
             let keyRequests = scenario.relay.requests.dropFirst(requestsBefore).map(\.path).filter { $0.hasSuffix("/keys/signatures/upload") || $0.hasSuffix("/keys/query") }
             #expect(afterTheLostAnswer?.isOpen == true)
@@ -58,7 +55,6 @@ struct SignatureUploadRelayTests {
     /// never verified, after one upload, and the relay holds no signature on the new device.
     @Test func refusedSignatureEndsTheFlowWithItsTypedFailureOverTheRelay() async throws {
         try await RelayScenario.with { scenario in
-            // Arrange
             let newcomer = try await Self.newcomerOfAVerifier(scenario)
             scenario.relay.answerSignatureUploads([
                 .refuse([
@@ -67,10 +63,8 @@ struct SignatureUploadRelayTests {
             ])
             let run = try await RelaySas.driverRequests(scenario, with: newcomer, txn: "refused-upload")
 
-            // Act
             try await run.driverSendsMac([MacEntry(id: "ed25519:\(newcomer.device.rawValue)", value: newcomer.deviceKey)])
 
-            // Assert
             #expect(try await scenario.device.phase(run.flow) == .done(.failed(.signatureRejected(try ErrorCode("M_INVALID_SIGNATURE")))))
             #expect(scenario.relay.requests(to: "keys/signatures/upload").count == 1)
             #expect(!scenario.relay.signatures(of: newcomer.device, of: scenario.alice).contains("ed25519:\(scenario.identity.selfSigning.publicKey.base64)"))

@@ -10,14 +10,12 @@ struct CountBadgeAdapterTests {
     /// A stale palette, retained count, or automatic capping changes an existing Settings badge.
     @Test(arguments: DesignAppearance.allCases, [false, true])
     func settingsBadgesUseTheirExistingRoles(appearance: DesignAppearance, selected: Bool) throws {
-        // Arrange
         let badge = SettingsCountBadgeView()
         badge.appearance = appearance.appearance
         let contrast = ContrastSetting(appearance)
         let selectionRole: ColourRole = .prefsNavSelectedText
         let sample = CGPoint(x: 2, y: 4)
 
-        // Act
         badge.show(.count(1234), onSelectedRow: selected, contrast: contrast)
         let count = badge.digitsLabel.stringValue
         let countHasSymbol = badge.subviews.contains { $0 is NSImageView }
@@ -28,7 +26,6 @@ struct CountBadgeAdapterTests {
         let dotHasSymbol = badge.subviews.contains { $0 is NSImageView }
         badge.show(nil, onSelectedRow: selected, contrast: contrast)
 
-        // Assert
         #expect(count == "1234" && capsule.height == 36)
         #expect(!countHasSymbol && !dotHasSymbol)
         #expect(dot.width == 16 && dot.height == 16 && dotText.isEmpty)

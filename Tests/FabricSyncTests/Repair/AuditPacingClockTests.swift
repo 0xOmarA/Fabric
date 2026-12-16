@@ -9,16 +9,13 @@ struct AuditPacingClockTests {
     /// An hour after the last audited room on the process clock, an idle app may audit the next room even though
     /// almost no system time has passed.
     @Test func nextRoomIsAdmittedAnHourLaterOnTheInjectedClock() async {
-        // Arrange
         let time = ManualTimeSource()
         let pacing = IdleAuditPacing(idle: LongIdle(), time: time.timeSource)
         pacing.audited()
         await time.advance(by: .seconds(3_600))
 
-        // Act
         let admission = pacing.admission()
 
-        // Assert
         #expect(admission == .admitted)
     }
 }

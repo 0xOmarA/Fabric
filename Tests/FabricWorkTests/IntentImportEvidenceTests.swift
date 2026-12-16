@@ -14,7 +14,6 @@ import Testing
     /// and as not imported again once the next pass, which no longer finds its row, prunes the tombstone; another
     /// command's tombstone never answers for it.
     @Test func tombstoneShowsTheImportFromItsPassUntilTheNextPassPrunesIt() async throws {
-        // Arrange
         let fixture = try await WorkFixture.fresh()
         let inbox = try await fixture.inbox()
         let submitter = InboxCommandSubmitter(
@@ -28,14 +27,12 @@ import Testing
             time: ManualTimeSource().timeSource)
         _ = try await submitter.submit(send)
 
-        // Act
         let waiting = try await Self.imported([send, other], in: owner)
         _ = try await importer.importPending()
         let afterItsPass = try await Self.imported([send, other], in: owner)
         _ = try await importer.importPending()
         let afterTheNextPass = try await Self.imported([send, other], in: owner)
 
-        // Assert
         #expect(waiting == [false, false])
         #expect(afterItsPass == [true, false])
         #expect(afterTheNextPass == [false, false])

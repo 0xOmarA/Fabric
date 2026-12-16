@@ -27,7 +27,6 @@ struct ReadElsewhereSystemTests {
     @Test(arguments: RigOwnershipLayout.allCases)
     func readElsewhereWithdrawsInEveryRigOwnershipLayout(layout: RigOwnershipLayout) async throws {
         try await HostRig.with(named: "s10-\(layout.rawValue)") { rig in
-            // Arrange
             let hosts = try await layout.start(rig)
             let catchUp = hosts.catchUp
             let room = try await catchUp.groupRooms(1)[0]
@@ -40,7 +39,6 @@ struct ReadElsewhereSystemTests {
             let posted = try rig.center.eventAdds(byText: texts)
             let owner = try await layout.handOver(hosts, in: rig)
 
-            // Act
             try await Self.read(reply, thread: root, then: "marker-1-s10", in: room, catchUp: catchUp)
             let afterThreaded = try rig.center.delivered(among: texts)
             try await Self.read(first, type: "m.read.private", then: "marker-2-s10", in: room, catchUp: catchUp)
@@ -49,7 +47,6 @@ struct ReadElsewhereSystemTests {
             let afterPublic = try rig.center.delivered(among: texts)
             let withdrawers = try rig.center.removers(of: Array(posted.allAdds.identifiers))
 
-            // Assert
             #expect(posted.count == 4)
             #expect(posted.allAdds.identifiers.count == 4)
             #expect(posted.allAdds.presenters == [layout.postingRole])
@@ -68,7 +65,6 @@ struct ReadElsewhereSystemTests {
     /// included.
     @Test func agentMemberWithdrawsWhatTheQuitAppPostedAndNeverAddsADismissedMessageAgain() async throws {
         try await HostRig.with(named: "s12-sealed") { rig in
-            // Arrange
             IdleServer.answer(rig.server)
             let agent = try await rig.launch(.agent)
             try await agent.command("keychain", ["state": "locked"])
@@ -92,7 +88,6 @@ struct ReadElsewhereSystemTests {
             _ = try await agent.waitForOwning(catchUp.account.key, after: generation)
             try await catchUp.settlePresented()
 
-            // Act
             try await catchUp.elsewhere.receipt(events[4], in: room)
             try await catchUp.settlePresented()
             let deliveredAfterRead = try rig.center.delivered(among: texts)
@@ -101,7 +96,6 @@ struct ReadElsewhereSystemTests {
             try await catchUp.settlePresented()
             let removers = try rig.center.removers(of: Array(posted.allAdds.identifiers))
 
-            // Assert
             #expect(posted.count == 5)
             #expect(posted.allAdds.presenters == ["app"])
             #expect(try rig.center.addsAfterDismissal(of: dismissed) == 0)
@@ -117,7 +111,6 @@ struct ReadElsewhereSystemTests {
     /// no new identifier, only one silent passive update of the same one with the new text.
     @Test func redactionWithdrawsAndEditUpdatesInPlace() async throws {
         try await HostRig.with(named: "s22-redact") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .app)
             let room = try await catchUp.pairRooms(1)[0]
             let redacted = try await catchUp.bob.send(text: "redacted-s22", in: room)
@@ -125,7 +118,6 @@ struct ReadElsewhereSystemTests {
             try await catchUp.settlePresented()
             let postedBefore = try rig.center.delivered(among: ["redacted-s22", "edited-s22"])
 
-            // Act
             try await catchUp.bob.redact(redacted, in: room)
             try await catchUp.settlePresented()
             let afterRedaction = try rig.center.isDelivered(containing: "redacted-s22")
@@ -143,7 +135,6 @@ struct ReadElsewhereSystemTests {
             let update = try #require(try rig.center.eventAdds(containing: "edited-s22 new text").first)
             let editedAdds = try rig.center.state().adds(of: update.request.identifier)
 
-            // Assert
             #expect(postedBefore == ["redacted-s22", "edited-s22"])
             #expect(!afterRedaction)
             #expect(offlinePlacements.first?.placements == 1)
@@ -161,7 +152,6 @@ struct ReadElsewhereSystemTests {
     /// notification.
     @Test func threadReplyGroupedAndQuickReplyCarriesThread() async throws {
         try await HostRig.with(named: "s23-thread") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .app)
             let room = try await catchUp.pairRooms(1)[0]
             let root = try await catchUp.bob.send(text: "root-s23", in: room)
@@ -171,14 +161,12 @@ struct ReadElsewhereSystemTests {
             let reply = try #require(posted["reply-s23"]?.first)
             let rootThread = try #require(posted["root-s23"]?.first?.request.threadIdentifier)
 
-            // Act
             try await catchUp.owner.respond(to: reply, action: "reply", text: "answer-s23")
             try await catchUp.settlePresented()
             let sent = try #require(rig.serverMessages(in: room).first(body: "answer-s23"))
             let relation = sent.content.field("m.relates_to")
             let stillDelivered = try rig.center.isDelivered(containing: "reply-s23")
 
-            // Assert
             #expect(posted["reply-s23"]?.count == 1)
             #expect(reply.request.threadIdentifier != rootThread)
             #expect(reply.request.threadIdentifier.hasPrefix(rootThread))
@@ -196,7 +184,6 @@ struct ReadElsewhereSystemTests {
     /// its flag, applied locally at import and published by whichever process owns the account).
     @Test func offlineReadsFlushedByTheAgentMemberAfterQuit() async throws {
         try await HostRig.with(named: "s30-offline-reads") { rig in
-            // Arrange
             IdleServer.answer(rig.server)
             let agent = try await rig.launch(.agent)
             try await rig.time.settle()
@@ -213,7 +200,6 @@ struct ReadElsewhereSystemTests {
             let generation = try await app.waitForOwning(catchUp.account.key)
             let outage = RigOutage.begin(catchUp)
 
-            // Act
             for (room, event) in zip(rooms, newest) {
                 try await app.showRoom(room, rows: [event], account: catchUp.account.key)
                 try await rig.time.settle()
@@ -226,7 +212,6 @@ struct ReadElsewhereSystemTests {
             let flags = try catchUp.store.markedUnread(of: rooms)
             let serverFlags = try await catchUp.elsewhere.markedUnread(rooms)
 
-            // Assert
             #expect(markedBefore == [true, true, true])
             #expect(gated == RigTexts.identifiers(of: rooms))
             #expect(receipts == newest)
@@ -240,14 +225,12 @@ struct ReadElsewhereSystemTests {
     /// highlight, and the rooms the Dock badge counts are exactly that room (the oracle: bob's sends and no reads).
     @Test func localCountsIgnoreInjectedServerCounts() async throws {
         try await HostRig.with(named: "s31-counts") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .app)
             let room = try await catchUp.groupRooms(1)[0]
             rig.server.shape(
                 .sync,
                 .setting(JSONPath(.key("rooms"), .key("join"), .each, .key("unread_notifications")), ["notification_count": 99, "highlight_count": 42]))
 
-            // Act
             try await catchUp.bob.send(text: "one-s31", in: room)
             try await catchUp.bob.send(mention: "two-s31", of: catchUp.account.user.userId, in: room)
             try await catchUp.bob.send(text: "three-s31", in: room)
@@ -256,7 +239,6 @@ struct ReadElsewhereSystemTests {
             let counts = try catchUp.store.counts(of: room)
             let badgeRooms = try catchUp.store.roomsWithNotifications()
 
-            // Assert
             #expect(posted.count == 3)
             #expect(counts?.notify == 3)
             #expect(counts?.highlight == 1)
@@ -271,7 +253,6 @@ struct ReadElsewhereSystemTests {
     /// position unchanged: messages 1 to 5 are still never posted and 6 to 10 stay delivered.
     @Test func receiptBeforeEventAndOlderReceiptsNeverMoveBack() async throws {
         try await HostRig.with(named: "s32-early") { rig in
-            // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .app)
             let room = try await catchUp.pairRooms(1)[0]
             RigAges.reportFromServerClock(rig.server)
@@ -281,7 +262,6 @@ struct ReadElsewhereSystemTests {
             let read = RigTexts.burst("burst-s32", count: 5)
             let unread = Array(RigTexts.burst("burst-s32", count: 10).dropFirst(5))
 
-            // Act
             try await night.end(after: .seconds(5), rest: .awake)
             let placements = try await catchUp.owner.eventStates(Array(events.prefix(10)), account: catchUp.account.key)
             let readEarly = try catchUp.eventAdds(byText: read)
@@ -292,7 +272,6 @@ struct ReadElsewhereSystemTests {
             let readAfterOlder = try catchUp.eventAdds(byText: read)
             let deliveredAfterOlder = try rig.center.delivered(among: unread)
 
-            // Assert
             #expect(placements.count == 10)
             #expect(placements.placedOnce)
             #expect(readEarly.isEmpty)

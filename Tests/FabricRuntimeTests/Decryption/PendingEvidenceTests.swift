@@ -18,7 +18,6 @@ import Testing
     /// More notes than one application reads, all of a user whose device list never arrives and all sorting
     /// before the other user's note, leave the other user's session to be upgraded by its list, and stay noted.
     @Test func notesOfANeverListedUserDoNotDelayAnotherUsersUpgrade() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make()
         let bob = try UserId("@bob:fabric.test")
         let carol = try UserId("@carol:fabric.test")
@@ -41,10 +40,8 @@ import Testing
         let listed = try Self.listing(of: bob, device: phone, secrets: secrets)
         try await Self.track(bob, in: unit)
 
-        // Act
         let summary = try await Self.apply(listed, in: unit)
 
-        // Assert
         #expect(summary.upgradedEvidence == 1)
         #expect(
             try await Self.provenance(of: session, in: unit)
@@ -56,7 +53,6 @@ import Testing
     /// note of the same user that sorts after all of them, so the next list upgrades that session although the
     /// stale notes alone fill one application's bound.
     @Test func unresolvedNotesSinkBehindANewerSessionOfTheSameUser() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make()
         let bob = try UserId("@bob:fabric.test")
         let phone = try DeviceId("PHONE")
@@ -74,14 +70,12 @@ import Testing
             return try txn.intern(bob)
         }
 
-        // Act
         let upgraded = try await unit.write { txn throws(StoreFailure) in
             let first = try PendingEvidence.listsArrived(for: [bobNid: bob], notesPerUser: Self.bound, in: &txn)
             let second = try PendingEvidence.listsArrived(for: [bobNid: bob], notesPerUser: Self.bound, in: &txn)
             return [first, second]
         }
 
-        // Assert
         #expect(upgraded == [0, 1])
         #expect(
             try await Self.provenance(of: session, in: unit)

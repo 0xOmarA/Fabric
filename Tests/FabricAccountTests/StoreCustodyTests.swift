@@ -21,7 +21,6 @@ struct StoreCustodyTests {
     /// the 50 ms launch deadline, not a nanosecond before.
     @Test(arguments: KeychainFault.all)
     func anUnavailableSecretStoreWritesAndDeletesNothingAndEveryReadReportsItsReason(_ fault: KeychainFault) async throws {
-        // Arrange
         let fixture = try await CustodyFixture.make()
         guard case .usable = await fixture.custody.check(fixture.account, deadline: .launch) else {
             Issue.record("the fixture store is not usable")
@@ -49,7 +48,6 @@ struct StoreCustodyTests {
         }
         await fault.waitUntilTheCheckGotAsFarAsItCan(on: clock, keychain: fixture.keychain, readsBefore: readsBefore)
 
-        // Act
         let answeredAtOnce = returned.isMarked
         await clock.advance(by: .milliseconds(50) - .nanoseconds(1))
         let answeredBeforeTheDeadline = returned.isMarked
@@ -66,7 +64,6 @@ struct StoreCustodyTests {
         let rowAfter = try await fixture.registryRow(registry)
         release.signal()
 
-        // Assert
         #expect(answeredAtOnce == fault.answersAtOnce)
         #expect(answeredBeforeTheDeadline == fault.answersAtOnce)
         #expect(verdict == .waitingForKey(fault.reason))
@@ -87,7 +84,6 @@ struct StoreCustodyTests {
     /// retries (one every 5 s, no timer loop) waits with the store untouched, and the first retry after the
     /// keychain opens finds the store usable and reads the token sealed before the outage (C29).
     @Test func keychainUnavailable30sThenOpens() async throws {
-        // Arrange
         let fixture = try await CustodyFixture.make()
         _ = await fixture.custody.check(fixture.account, deadline: .launch)
         let writer = try await fixture.writer()
@@ -105,7 +101,6 @@ struct StoreCustodyTests {
             route: .nonOwner(NoRefreshRequests()))
         fixture.keychain.failEveryCall(with: .interactionNotAllowed)
 
-        // Act
         var outage: [CustodyVerdict] = []
         for _ in stride(from: 0, to: 30, by: 5) {
             outage.append(await process.custody.check(fixture.account, deadline: .background))
@@ -116,7 +111,6 @@ struct StoreCustodyTests {
         let opened = await process.custody.check(fixture.account, deadline: .background)
         let readAfter = await credentials.current(for: fixture.account)
 
-        // Assert
         #expect(outage == Array(repeating: .waitingForKey(.interactionRequired), count: 6))
         guard case .unavailable(.interactionRequired) = readDuringOutage else {
             Issue.record("expected the credential read to wait, got \(readDuringOutage)")
@@ -140,7 +134,6 @@ struct StoreCustodyTests {
     /// A store whose item the keychain reports as not found is `keyMissing(.itemAbsent)`: the store's bytes, its
     /// directory listing and the registry row are unchanged and no item is created (C29: never "start fresh").
     @Test func itemNotFoundWithStoreKeepsStoreUntouched() async throws {
-        // Arrange
         let fixture = try await CustodyFixture.make()
         let registry = try await fixture.activeRegistry(as: .agent)
         let rowBefore = try await fixture.registryRow(registry)
@@ -148,11 +141,9 @@ struct StoreCustodyTests {
         let listingBefore = try FileManager.default.contentsOfDirectory(atPath: fixture.store.paths.directory.path()).sorted()
         fixture.keychain.removeBehindTheBack(fixture.item)
 
-        // Act
         let verdict = await fixture.custody.check(fixture.account, deadline: .background)
         let again = await fixture.custody.check(fixture.account, deadline: .background)
 
-        // Assert
         #expect(verdict == .keyMissing(.itemAbsent))
         #expect(again == .keyMissing(.itemAbsent))
         try #expect(fixture.storeDigest() == digestBefore)
@@ -168,7 +159,6 @@ struct StoreCustodyTests {
     /// would see as `keychainAhead` twice. Then with real concurrency: an owner with a `CustodyMirror` publishing
     /// 40 outputs while another process checks the store over and over.
     @Test func concurrentWatermarkMirrorNeverRetiresHealthyStore() async throws {
-        // Arrange
         let fixture = try await CustodyFixture.make()
         guard case .usable(let identity) = await fixture.custody.check(fixture.account, deadline: .launch) else {
             Issue.record("the fixture store is not usable")
@@ -181,7 +171,6 @@ struct StoreCustodyTests {
             lease: writer, identity: identity, watermarks: StoreWatermarkSource(readers: try fixture.readers()),
             maintainer: fixture.custodian.maintainer)
 
-        // Act
         fixture.keychain.onEveryRead { interleaving.commitAndMirrorOne() }
         var interleaved: [CustodyVerdict] = []
         for _ in 0..<5 {
@@ -210,7 +199,6 @@ struct StoreCustodyTests {
         await mirror.finish()
         await writer.release()
 
-        // Assert
         #expect(interleaved.count == 5)
         #expect(interleaved.filter { !$0.isUsable }.isEmpty, "\(interleaved)")
         #expect(interleaving.outputs == 5)
@@ -222,7 +210,6 @@ struct StoreCustodyTests {
     /// The one repeat of R1-IC-11: a comparison that finds the Keychain ahead once and level on the repeat is
     /// usable; ahead on both reads it is `rolledBack(.keychainAhead)`, and the store is left as it was.
     @Test func keychainAheadIsActedOnOnlyWhenTheRepeatAgrees() async throws {
-        // Arrange
         let fixture = try await CustodyFixture.make()
         let onceStale = ScriptedBindings(staleReads: 1)
         let alwaysStale = ScriptedBindings(staleReads: 2)
@@ -232,7 +219,6 @@ struct StoreCustodyTests {
         await writer.release()
         let digestBefore = try fixture.storeDigest()
 
-        // Act
         let recovered = await StoreCustody(
             custodian: fixture.custodian, host: fixture.host, bindings: onceStale, root: fixture.paths
         ).check(fixture.account, deadline: .launch)
@@ -240,7 +226,6 @@ struct StoreCustodyTests {
             custodian: fixture.custodian, host: fixture.host, bindings: alwaysStale, root: fixture.paths
         ).check(fixture.account, deadline: .launch)
 
-        // Assert
         #expect(recovered.isUsable, "\(recovered)")
         #expect(rolledBack == .retired(.rolledBack(.keychainAhead)))
         #expect(onceStale.reads == 2)
@@ -252,7 +237,6 @@ struct StoreCustodyTests {
     /// stays usable: it can reuse nothing (EI 1.7). The same copy restored after one more output left the
     /// process is behind the Keychain mirror and is retired as rolled back.
     @Test func directoryRestoreWithoutLaterOutboundUseStaysUsable() async throws {
-        // Arrange
         let fixture = try await CustodyFixture.make()
         guard case .usable(let identity) = await fixture.custody.check(fixture.account, deadline: .launch) else {
             Issue.record("the fixture store is not usable")
@@ -269,7 +253,6 @@ struct StoreCustodyTests {
         await writer.release()
         let backup = try DirectoryCopy.take(fixture.store.paths.directory)
 
-        // Act
         try DirectoryCopy.restore(backup, to: fixture.store.paths.directory)
         let restoredQuietly = await fixture.anotherProcess().custody.check(fixture.account, deadline: .launch)
         let laterWriter = try await fixture.writer()
@@ -286,7 +269,6 @@ struct StoreCustodyTests {
         try DirectoryCopy.restore(backup, to: fixture.store.paths.directory)
         let restoredAfterOutput = await fixture.anotherProcess().custody.check(fixture.account, deadline: .launch)
 
-        // Assert
         #expect(later.storeWatermark == CustodyWatermark(3))
         #expect(later.keychainWatermark == CustodyWatermark(3))
         #expect(fourth == .mirrored(CustodyWatermark(4)))
@@ -296,17 +278,14 @@ struct StoreCustodyTests {
     /// A store whose binding names another Mac (Migration Assistant, a clone) is retired before any use, with
     /// the key still published so its history stays readable; a missing store directory is `storeMissing`.
     @Test func copiedOrMissingStoreIsRetired() async throws {
-        // Arrange
         let fixture = try await CustodyFixture.make()
         let missing = try await CustodyFixture.make()
         fixture.host.becomeAnotherMac()
         try FileManager.default.removeItem(at: missing.store.paths.directory)
 
-        // Act
         let copied = await fixture.custody.check(fixture.account, deadline: .launch)
         let gone = await missing.custody.check(missing.account, deadline: .launch)
 
-        // Assert
         #expect(copied == .retired(.copiedFromAnotherMac))
         #expect(!fixture.custodian.sealingKey(for: fixture.account).isUnavailable)
         #expect(gone == .retired(.storeMissing))

@@ -23,7 +23,6 @@ struct PoisonCorpusRowTests {
 
     /// Each of the 200 events is shown once as the row its family calls for.
     @Test func everyEventOfATwoHundredEventPoisonCorpusBuildsTheOneRowItsFamilyCallsFor() async throws {
-        // Arrange
         let corpus = PoisonCorpus.events(count: Self.count)
         let store = try await PresentationStore.relationsOnly()
         try await store.join(Self.room, name: "Poison", members: [PresentationStore.alice])
@@ -37,7 +36,6 @@ struct PoisonCorpusRowTests {
         let model = TimelineModel(context: store.timelineContext(frames: frames), room: Self.room, thread: .main)
         await frames.run { model.statistics.applications == 1 }
 
-        // Act
         var seen: [String: TimelineItemContent] = [:]
         var repeated = 0
         var older = Self.older(of: model)
@@ -50,7 +48,6 @@ struct PoisonCorpusRowTests {
         }
         await store.release()
 
-        // Assert
         let expected = (0..<Self.count).map { "$poison\($0)" }
         #expect(older != .stored)
         #expect(Set(seen.keys) == Set(expected))

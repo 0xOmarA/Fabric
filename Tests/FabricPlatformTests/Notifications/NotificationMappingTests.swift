@@ -19,14 +19,11 @@ struct NotificationMappingTests {
     /// category adds an Open button (the default click opens), a request without a supported method offers Ignore
     /// alone, and the agent-access categories have no action.
     @Test func notificationActionsFollowTheHIGTable() {
-        // Arrange
         let vocabulary = CategoryVocabulary.base
 
-        // Act
         let categories = NotificationCategoryTable.categories(vocabulary: vocabulary)
         let described = categories.sorted { $0.identifier < $1.identifier }.map(NotificationFixture.describe)
 
-        // Assert
         #expect(
             described == [
                 "callWaiting [answer:Answer:foreground, decline:Decline:] Call",
@@ -52,16 +49,13 @@ struct NotificationMappingTests {
     /// A request's identifier group, category, text, sound, interruption, relevance and activation URL land in the
     /// content's fields, and a health notice carries its tag.
     @Test func requestFieldsLandInTheContent() throws {
-        // Arrange
         let ring = try NotificationFixture.request(category: .ring, sound: .ring, interruption: .active, relevance: .twoMemberRoom, marker: .plain)
         let tag = try HealthNoticeTag(scope: .agent, problem: HealthProblemCode("syncStalled"))
         let health = try NotificationFixture.request(category: .health, sound: .none, interruption: .passive, relevance: .other, marker: .healthNotice(tag))
 
-        // Act
         let ringContent = NotificationContentMapping.content(of: ring, sounds: .played)
         let healthContent = NotificationContentMapping.content(of: health, sounds: .played)
 
-        // Assert
         #expect(ringContent.title == "Room" && ringContent.subtitle == "Sender" && ringContent.body == "Calling")
         #expect(ringContent.threadIdentifier == ring.threadIdentifier)
         #expect(ringContent.categoryIdentifier == "ring")
@@ -77,16 +71,13 @@ struct NotificationMappingTests {
     /// included, maps to content without a sound, and its presenter asks for alerts and the badge; the shipping app's keep their
     /// sounds and ask for both, each with the Dock badge (E11).
     @Test func suiteBundleNotificationsCarryNoSound() throws {
-        // Arrange
         let requests = try [NotificationSound.ring, .standard, .none].map { sound in
             try NotificationFixture.request(category: .ring, sound: sound, interruption: .active, relevance: .other, marker: .plain)
         }
 
-        // Act
         let silent = requests.map { NotificationContentMapping.content(of: $0, sounds: .silent).sound }
         let played = requests.map { NotificationContentMapping.content(of: $0, sounds: .played).sound }
 
-        // Assert
         #expect(silent == [nil, nil, nil])
         #expect(played == [UNNotificationSound(named: UNNotificationSoundName("fabric-ring.caf")), .default, nil])
         #expect(NotificationSounds.silent.authorizationOptions == [.alert, .badge])
@@ -97,17 +88,14 @@ struct NotificationMappingTests {
     /// assembled, which both roles of a suite run from, a folder that is no application bundle and this test runner's
     /// own main bundle are silent.
     @Test func onlyTheShippingAppsNotificationsPlaySounds() throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "bundles")
         let shipping = try NotificationFixture.bundle(in: root, named: "Fabric.app", info: ["CFBundleIdentifier": Channel.tests.bundleIdentifier])
         let suite = try NotificationFixture.bundle(
             in: root, named: "Suite.app", info: ["CFBundleIdentifier": Channel.tests.bundleIdentifier, NotificationSounds.suiteKey: "gui"])
         let plain = try NotificationFixture.bundle(in: root, named: "Fabric.bundle", info: ["CFBundleIdentifier": Channel.tests.bundleIdentifier])
 
-        // Act
         let sounds = [shipping, suite, plain, Bundle.main].map(NotificationSounds.init(of:))
 
-        // Assert
         #expect(sounds == [.played, .silent, .silent, .silent])
         #expect(NotificationSounds.suiteKey == "FabricTestSuite")
     }
@@ -117,7 +105,6 @@ struct NotificationMappingTests {
     /// it stands, granted while authorised, asking the center nothing. Only the shipping app's asks, for alerts, sounds
     /// and the Dock badge (E11: without the badge, macOS hides the badge once notifications are allowed).
     @Test func suiteBundleNeverAsksForThePermissionAndAnswersFromItsStanding() async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "bundles")
         let suite = try NotificationFixture.bundle(
             in: root, named: "Suite.app", info: ["CFBundleIdentifier": Channel.tests.bundleIdentifier, NotificationSounds.suiteKey: "gui"])
@@ -125,14 +112,12 @@ struct NotificationMappingTests {
         let suiteCenters = PresenterAuthorization.allCases.map { PermissionCenter(standing: $0, answer: .granted) }
         let shippingCenter = PermissionCenter(standing: .notDetermined, answer: .notGranted)
 
-        // Act
         var suiteAnswers: [AuthorizationRequestOutcome] = []
         for center in suiteCenters {
             suiteAnswers.append(await NotificationPermission(of: suite, center: center).request())
         }
         let shippingAnswer = await NotificationPermission(of: shipping, center: shippingCenter).request()
 
-        // Assert
         #expect(PresenterAuthorization.allCases == [.authorized, .alertsOff, .denied, .notDetermined])
         #expect(suiteAnswers == [.granted, .granted, .notGranted, .notGranted])
         #expect(suiteCenters.map(\.calls) == Array(repeating: ["standing"], count: 4))
@@ -145,7 +130,6 @@ struct NotificationMappingTests {
     /// once the permission is decided; a suite bundle never asks, and a permission undecided or denied, or one with the
     /// badge recorded, is never asked from a read (E11).
     @Test func aDecidedPermissionWithoutTheBadgeIsAskedForItOnce() async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "bundles")
         let shipping = try NotificationFixture.bundle(in: root, named: "Fabric.app", info: ["CFBundleIdentifier": Channel.tests.bundleIdentifier])
         let suite = try NotificationFixture.bundle(
@@ -156,7 +140,6 @@ struct NotificationMappingTests {
         let undecided = PermissionCenter(standing: .notDetermined, answer: .granted, badge: .neverAsked)
         let denied = PermissionCenter(standing: .denied, answer: .granted, badge: .neverAsked)
 
-        // Act
         let permission = NotificationPermission(of: shipping, center: allowed)
         _ = await permission.read()
         _ = await permission.read()
@@ -165,7 +148,6 @@ struct NotificationMappingTests {
             _ = await NotificationPermission(of: shipping, center: center).read()
         }
 
-        // Assert
         #expect(allowed.calls == ["standing", "badge", "ask alert, sound, badge", "standing", "badge"])
         #expect(suiteAllowed.calls == ["standing", "badge"])
         #expect(recorded.calls == ["standing", "badge"])
@@ -177,7 +159,6 @@ struct NotificationMappingTests {
     /// restart, a stop of the background part), as abandoned, and an answer that comes after that changes nothing: no
     /// stop of either role waits for the alert. The stand-in center never shows anything.
     @Test func aRequestTheAlertHasNotAnsweredEndsAbandonedWhenItsTaskIsCancelled() async throws {
-        // Arrange
         let root = try TestScratch.newFolder(named: "bundles")
         let shipping = try NotificationFixture.bundle(in: root, named: "Fabric.app", info: ["CFBundleIdentifier": Channel.tests.bundleIdentifier])
         let center = PermissionCenter(standing: .notDetermined, answer: nil)
@@ -186,12 +167,10 @@ struct NotificationMappingTests {
         var asked = center.asked.makeAsyncIterator()
         _ = await asked.next()
 
-        // Act
         asking.cancel()
         center.answerWaitingRequest(.granted)
         let outcome = await asking.value
 
-        // Assert
         #expect(center.calls == ["ask alert, sound, badge"])
         #expect(outcome == .abandoned)
     }
@@ -199,16 +178,13 @@ struct NotificationMappingTests {
     /// The delivered list keeps Fabric's notifications with their health tag, a health notice whose tag cannot be read
     /// as plain, and leaves foreign identifiers out.
     @Test func deliveredEntriesReadBackWithTheirHealthTag() throws {
-        // Arrange
         let cases: [(String, [AnyHashable: Any])] = [
             ("fab1.00112233445566778899aabbccddeeff.e.1", ["x-fabric-open": "x"]), ("fab1.h.agent", ["x-fabric-health": "agent|syncStalled"]),
             ("fab1.h.agent", ["x-fabric-health": "broken"]), ("probe-1", [:]),
         ]
 
-        // Act
         let readings = cases.map { NotificationContentMapping.delivered(identifier: $0.0, userInfo: $0.1) }
 
-        // Assert
         let tag = try HealthNoticeTag(scope: .agent, problem: HealthProblemCode("syncStalled"))
         #expect(
             readings == [
@@ -221,16 +197,13 @@ struct NotificationMappingTests {
     /// The permission table of PN 1.8.1: authorised or provisional with alerts or Notification Center on is
     /// `authorized`, with both off `alertsOff`; denied and undetermined map to themselves.
     @Test func settingsMapToThePermission() {
-        // Arrange
         let cases: [(UNAuthorizationStatus, UNNotificationSetting, UNNotificationSetting)] = [
             (.authorized, .enabled, .enabled), (.authorized, .disabled, .enabled), (.provisional, .disabled, .enabled), (.authorized, .disabled, .disabled),
             (.denied, .enabled, .enabled), (.notDetermined, .disabled, .disabled),
         ]
 
-        // Act
         let mapped = cases.map { NotificationContentMapping.authorization(status: $0.0, alerts: $0.1, center: $0.2) }
 
-        // Assert
         #expect(mapped == [.authorized, .authorized, .authorized, .alertsOff, .denied, .notDetermined])
     }
 
@@ -238,17 +211,14 @@ struct NotificationMappingTests {
     /// acceptance runner reads (`authorized` and `enabled` let a notification row run), so no other state can pass
     /// for permission.
     @Test func permissionReadingsNameEachState() {
-        // Arrange
         let statuses: [UNAuthorizationStatus] = [.authorized, .denied, .notDetermined, .provisional]
         let settings: [UNNotificationSetting] = [.enabled, .disabled, .notSupported]
         let styles: [UNAlertStyle] = [.none, .banner, .alert]
 
-        // Act
         let statusNames = statuses.map { NotificationPermissionCheck.name(of: $0) }
         let settingNames = settings.map { NotificationPermissionCheck.name(of: $0) }
         let styleNames = styles.map { NotificationPermissionCheck.name(of: $0) }
 
-        // Assert
         #expect(statusNames == ["authorized", "denied", "notDetermined", "provisional"])
         #expect(settingNames == ["enabled", "disabled", "notSupported"])
         #expect(styleNames == ["none", "banner", "alert"])
@@ -257,7 +227,6 @@ struct NotificationMappingTests {
     /// Responses decode to the runtime's delivered response: click and dismissal identifiers, registered actions,
     /// typed replies, unknown categories and actions, and a foreign notification.
     @Test func responsesDecodeToDeliveredResponses() throws {
-        // Arrange
         let id = "fab1.00112233445566778899aabbccddeeff.e.1"
         let fields = [
             ResponseFields(identifier: id, category: "message", action: UNNotificationDefaultActionIdentifier, reply: .none, activation: .present("u")),
@@ -268,10 +237,8 @@ struct NotificationMappingTests {
             ResponseFields(identifier: "probe-1", category: "probe", action: "reply", reply: .none, activation: .absent),
         ]
 
-        // Act
         let readings = fields.map(ResponseMapping.read)
 
-        // Assert
         let identifier = try NotificationIdentifier(id)
         #expect(
             readings == [
@@ -287,30 +254,24 @@ struct NotificationMappingTests {
     /// Invalid-request errors of UserNotifications refuse the request; every other error leaves the center
     /// unavailable for a retry.
     @Test func addErrorsSplitIntoRefusedAndUnavailable() {
-        // Arrange
         let errors: [(String, Int)] = [
             (UNErrorDomain, UNError.Code.notificationInvalidNoContent.rawValue), (UNErrorDomain, UNError.Code.attachmentCorrupt.rawValue),
             (UNErrorDomain, UNError.Code.notificationsNotAllowed.rawValue), (NSCocoaErrorDomain, 4),
         ]
 
-        // Act
         let failures = errors.map { PresenterErrorMapping.failure(domain: $0.0, code: $0.1) }
 
-        // Assert
         #expect(failures == [.refused(.invalidRequest), .refused(.invalidRequest), .unavailable(.centerError), .unavailable(.centerError)])
     }
 
     /// Outside an application bundle (this test process) the presenter is not created, because UserNotifications
     /// would raise an exception there.
     @Test func presenterRefusesAProcessOutsideAnApplicationBundle() {
-        // Arrange
         let bundle = Bundle.main
         let time = ManualTimeSource().timeSource
 
-        // Act
         let error = #expect(throws: PresenterSetupError.self) { try UserNotificationPresenter(bundle: bundle, time: time) }
 
-        // Assert
         #expect(error == .notInAnApplicationBundle)
     }
 }

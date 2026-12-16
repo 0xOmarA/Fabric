@@ -23,18 +23,15 @@ struct IgnoredRingLedgerTests {
 
     /// An invite in a room whose join rule is `public` rings nowhere and is recorded as ignored for the public room.
     @Test func publicRoomInviteIsRecordedAsIgnored() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         fixture.homeserver.set(Self.start)
         try await fixture.createRoom(Self.room, members: [Self.caller, Self.bob])
         try await fixture.placeState(Self.room, [Self.joinRule("public")])
 
-        // Act
         try await fixture.sync(Self.room, [CallEvents.invite("$invite", from: Self.caller, call: "c1")], origin: LedgerOrigins.live())
         let ignored = try await fixture.ignoredRings()
         let rings = try await fixture.presented()
 
-        // Assert
         #expect(ignored == ["$invite": .publicRoom])
         #expect(rings.isEmpty)
         await fixture.release()
@@ -42,7 +39,6 @@ struct IgnoredRingLedgerTests {
 
     /// An invite the push rules leave silent (`.m.rule.call` disabled) is recorded as ignored by the rules.
     @Test func inviteSilencedByThePushRulesIsRecordedAsIgnored() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         fixture.homeserver.set(Self.start)
         try await fixture.createRoom(Self.room, members: [Self.caller])
@@ -50,11 +46,9 @@ struct IgnoredRingLedgerTests {
             try txn.execute(TestRulesWrite.global, Self.silentCalls.encoded(), effect: .changes([.pushRules: [.account]]))
         }
 
-        // Act
         try await fixture.sync(Self.room, [CallEvents.invite("$invite", from: Self.caller, call: "c1")], origin: LedgerOrigins.live())
         let ignored = try await fixture.ignoredRings()
 
-        // Assert
         #expect(ignored == ["$invite": .silentByRules])
         #expect(try await fixture.presented().isEmpty)
         await fixture.release()
@@ -62,16 +56,13 @@ struct IgnoredRingLedgerTests {
 
     /// An invite naming another member as its invitee never rings for the user and is recorded as not for the user.
     @Test func inviteForAnotherMemberIsRecordedAsNotForTheUser() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         fixture.homeserver.set(Self.start)
         try await fixture.createRoom(Self.room, members: [Self.caller, Self.bob])
 
-        // Act
         try await fixture.sync(Self.room, [Self.invite("$invite", call: "c1", invitee: Self.bob)], origin: LedgerOrigins.live())
         let ignored = try await fixture.ignoredRings()
 
-        // Assert
         #expect(ignored == ["$invite": .notForMe])
         #expect(try await fixture.presented().isEmpty)
         await fixture.release()
@@ -80,12 +71,10 @@ struct IgnoredRingLedgerTests {
     /// An invite that rings, one for the user by name, the user's own call, a call settled in its own batch, an
     /// invite too close to its end and a catch-up invite are shown or skipped as before, and none is recorded.
     @Test func invitesWhoseRingWasNotSuppressedRecordNothing() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         fixture.homeserver.set(Self.start)
         try await fixture.createRoom(Self.room, members: [Self.caller])
 
-        // Act
         try await fixture.sync(Self.room, [CallEvents.invite("$rings", from: Self.caller, call: "c1")], origin: LedgerOrigins.live())
         try await fixture.sync(Self.room, [Self.invite("$named", call: "c2", invitee: LedgerFixture.me)], origin: LedgerOrigins.live())
         try await fixture.sync(Self.room, [CallEvents.invite("$own", from: LedgerFixture.me, call: "c3")], origin: LedgerOrigins.live())
@@ -98,7 +87,6 @@ struct IgnoredRingLedgerTests {
         let ignored = try await fixture.ignoredRings()
         let categories = try await fixture.presented().compactMap { $0.request?.category }
 
-        // Assert
         #expect(ignored.isEmpty)
         #expect(categories.filter { $0 == .ring }.count == 2)
         #expect(categories.contains(.missedCall))
@@ -107,7 +95,6 @@ struct IgnoredRingLedgerTests {
 
     /// The prune keeps the newest suppressed rings by invite and removes the older ones.
     @Test func pruneKeepsTheNewestSuppressedRings() async throws {
-        // Arrange
         let fixture = try await LedgerFixture.make()
         fixture.homeserver.set(Self.start)
         try await fixture.createRoom(Self.room, members: [Self.caller, Self.bob])
@@ -115,11 +102,9 @@ struct IgnoredRingLedgerTests {
             try await fixture.sync(Self.room, [Self.invite("$i\(index)", call: "c\(index)", invitee: Self.bob)], origin: LedgerOrigins.live())
         }
 
-        // Act
         try await fixture.prune(NotifyPruneJob(retainedIgnoredRings: 2))
         let ignored = try await fixture.ignoredRings()
 
-        // Assert
         #expect(ignored == ["$i2": .notForMe, "$i3": .notForMe])
         await fixture.release()
     }

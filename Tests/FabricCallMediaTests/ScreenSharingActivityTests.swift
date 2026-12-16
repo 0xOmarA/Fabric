@@ -14,7 +14,6 @@ import WebRTC
     /// A cancelled pick for other content while a share runs leaves the picker active for the running share; once the
     /// share stops the picker is inactive.
     @Test func cancelledPickKeepsThePickerActiveForTheRunningShare() async throws {
-        // Arrange
         let rig = SharingRig()
         let capturer = rig.capturer(for: SCContentFilter())
         try await capturer.start()
@@ -25,13 +24,11 @@ import WebRTC
             rig.screenPicker.end(.cancelled)
         }
 
-        // Act
         let answer = await rig.screenPicker.pick()
         let afterCancel = rig.picker.isActive
         await capturer.stop()
         let afterStop = rig.picker.isActive
 
-        // Assert
         #expect(whileSharing && whilePicking)
         #expect(answer == .cancelled)
         #expect(afterCancel)
@@ -41,7 +38,6 @@ import WebRTC
     /// A chosen content whose share never starts (the capture fails, the call refuses it) leaves the picker inactive;
     /// one whose share starts keeps it active until it stops.
     @Test func pickWhoseShareNeverStartsLeavesThePickerInactive() async throws {
-        // Arrange
         let rig = SharingRig()
         let filter = SCContentFilter()
         var whilePicking = false
@@ -50,7 +46,6 @@ import WebRTC
             rig.screenPicker.chose(filter, for: nil)
         }
 
-        // Act
         let picked = await rig.screenPicker.pick()
         let afterFailedShare = rig.picker.isActive
         _ = await rig.screenPicker.pick()
@@ -59,7 +54,6 @@ import WebRTC
         let afterShare = rig.picker.isActive
         await capturer.stop()
 
-        // Assert
         #expect(whilePicking)
         #expect(picked == .picked(ScreenShareSelection(contentID: "picked-1")))
         #expect(!afterFailedShare)
@@ -71,7 +65,6 @@ import WebRTC
     /// stream's filter and the stream's size follow the new content, and a restart starts from it; nothing is
     /// registered with the engine.
     @Test func menuBarContentChangeReachesTheRunningCaptureAtItsSize() async throws {
-        // Arrange
         let rig = SharingRig()
         let window = SCContentFilter()
         let display = SCContentFilter()
@@ -81,7 +74,6 @@ import WebRTC
         try await capturer.start()
         let stream = try #require(rig.streams.last)
 
-        // Act
         rig.screenPicker.chose(display, for: stream.identity)
         let size = capturer.pixelSize
         let followed = capturer.filter === display
@@ -89,7 +81,6 @@ import WebRTC
         let restarted = rig.streams.last?.started
         await capturer.stop()
 
-        // Assert
         #expect(followed)
         #expect(stream.updates.map { ObjectIdentifier($0.filter) } == [ObjectIdentifier(display)])
         #expect(stream.updates.map { CGSize(width: $0.configuration.width, height: $0.configuration.height) } == [CGSize(width: 3024, height: 1964)])
@@ -101,19 +92,16 @@ import WebRTC
     /// A choice that arrives while no pick waits and no running stream is named is dropped: nothing is registered and
     /// no capture changes.
     @Test func choiceWithNoPickAndNoStreamIsDropped() async throws {
-        // Arrange
         let rig = SharingRig()
         let capturer = rig.capturer(for: SCContentFilter())
         try await capturer.start()
         let first = capturer.filter
 
-        // Act
         rig.screenPicker.chose(SCContentFilter(), for: nil)
         rig.screenPicker.chose(SCContentFilter(), for: ObjectIdentifier(rig.picker))
         let kept = capturer.filter === first
         await capturer.stop()
 
-        // Assert
         #expect(rig.registered.isEmpty)
         #expect(kept)
         #expect(rig.streams.last?.updates.isEmpty == true)

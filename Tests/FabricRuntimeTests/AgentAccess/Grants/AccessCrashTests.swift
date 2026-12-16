@@ -15,10 +15,8 @@ struct AccessCrashTests {
     /// Killed anywhere in an approval under Read Only and its widening to Read and Send, the reader never refuses the
     /// grants as unanchored, and the app's retry of the widening leaves the widened grant.
     @Test func approvalAndWideningHoldAtEveryBoundaryKilledOnceAndTwice() async throws {
-        // Arrange
         let scenario = ApprovalAndWidening()
 
-        // Act
         let report = try await CrashMatrix.run(scenario: scenario) { _, observed in
             var violations: [String] = []
             if observed.unanchoredBeforeRecovery {
@@ -30,7 +28,6 @@ struct AccessCrashTests {
             return violations
         }
 
-        // Assert
         #expect(report.findings.map(\.description) == [])
         #expect(report.boundaries.contains { $0.text.hasPrefix("anchor.afterWrite") })
     }
@@ -39,10 +36,8 @@ struct AccessCrashTests {
     /// reader never refuses the grants as unanchored, and the app's retry of the three writes leaves the answer, no row
     /// of the removed client and alice still widened.
     @Test func answerDenialAndRemovalHoldAtEveryBoundaryKilledOnceAndTwice() async throws {
-        // Arrange
         let scenario = AnswerDenialAndRemoval()
 
-        // Act
         let report = try await CrashMatrix.run(scenario: scenario) { _, observed in
             var violations: [String] = []
             if observed.unanchoredBeforeRecovery {
@@ -60,7 +55,6 @@ struct AccessCrashTests {
             return violations
         }
 
-        // Assert
         #expect(report.findings.map(\.description) == [])
         #expect(!report.boundaries.isEmpty)
     }
@@ -69,10 +63,8 @@ struct AccessCrashTests {
     /// every client and the anchor's removal), the reader never refuses the grants as unanchored, and the app's retry
     /// of the forget leaves no client, no grant, no anchor and a forget request at the module's current generation.
     @Test func forgetWritesHoldAtEveryBoundaryKilledOnceAndTwice() async throws {
-        // Arrange
         let scenario = ForgetWrites()
 
-        // Act
         let report = try await CrashMatrix.run(scenario: scenario) { _, observed in
             var violations: [String] = []
             if observed.unanchoredBeforeRecovery {
@@ -87,7 +79,6 @@ struct AccessCrashTests {
             return violations
         }
 
-        // Assert
         #expect(report.findings.map(\.description) == [])
         #expect(report.boundaries.contains { $0.text.hasPrefix("anchor.afterWrite") })
     }
@@ -97,10 +88,8 @@ struct AccessCrashTests {
     /// quotas are charged together or not at all, the forget is all or nothing (applied means the rows are gone), and
     /// its retry applies it once.
     @Test func agentStoreWritesHoldAtEveryBoundaryKilledOnceAndTwice() async throws {
-        // Arrange
         let scenario = AgentStoreWrites()
 
-        // Act
         let report = try await CrashMatrix.run(scenario: scenario) { _, observed in
             var violations: [String] = []
             if observed.appliedBefore && observed.rowsBefore > 0 {
@@ -115,7 +104,6 @@ struct AccessCrashTests {
             return violations
         }
 
-        // Assert
         #expect(report.findings.map(\.description) == [])
         #expect(report.boundaries.contains { $0.text.hasPrefix("agentStore.afterWrite") })
     }
@@ -125,10 +113,8 @@ struct AccessCrashTests {
     /// batch's counts read added to both rows or to neither, and the retry of what did not land leaves every write
     /// applied once.
     @Test func quotaAndRefusalCountWritesHoldAtEveryBoundaryKilledOnceAndTwice() async throws {
-        // Arrange
         let scenario = QuotaAndCountWrites()
 
-        // Act
         let report = try await CrashMatrix.run(scenario: scenario) { _, observed in
             var violations: [String] = []
             if ![QuotaAndCountWrites.uploadBefore, QuotaAndCountWrites.uploadAfter].contains(observed.before.upload) {
@@ -148,7 +134,6 @@ struct AccessCrashTests {
             return violations
         }
 
-        // Assert
         #expect(report.findings.map(\.description) == [])
         #expect(report.boundaries.contains { $0.text.hasPrefix("agentStore.afterWrite") })
     }
@@ -157,10 +142,8 @@ struct AccessCrashTests {
     /// a listed call), the file never holds a call's row without the reset row before it, never two reset rows, and
     /// the next start leaves exactly one.
     @Test func historyResetHoldsAtEveryBoundaryKilledOnceAndTwice() async throws {
-        // Arrange
         let scenario = ResetWrites()
 
-        // Act
         let report = try await CrashMatrix.run(scenario: scenario) { _, observed in
             var violations: [String] = []
             if observed.othersBefore > 0 && observed.resetsBefore == 0 {
@@ -172,7 +155,6 @@ struct AccessCrashTests {
             return violations
         }
 
-        // Assert
         #expect(report.findings.map(\.description) == [])
     }
 }

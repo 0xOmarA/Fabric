@@ -23,7 +23,6 @@ struct MembershipRetryTests {
     @Test
     func unbanOfMemberWhoIsNotBannedStillFails() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let bob = try await fixture.peer("bob")
             let room = try await fixture.createRoom(name: "Unban refused", encrypted: false, invite: [bob.account.userID])
             try await bob.join(room)
@@ -33,7 +32,6 @@ struct MembershipRetryTests {
             try await owner.awaitJoin(room)
             try await fixture.net.proxy.resetCounters()
 
-            // Act
             let outcome = try await owner.running(sync: .off) { _ in
                 let unban = try await owner.submit(MembershipCommand(room: room, action: .unban(bob.account.userID)), lane: .serial(.room(room)))
                 return try await owner.settled(unban, "the unban settles")
@@ -42,7 +40,6 @@ struct MembershipRetryTests {
             let unbans = try await fixture.net.proxy.log().filter { $0.method == "POST" && $0.path.hasSuffix("/unban") }
             let server = try await fixture.joinedMembers(of: room)
 
-            // Assert
             #expect(outcome == .failed)
             #expect(unbans.map(\.status) == [403])
             #expect(server == [fixture.alice.rawValue, bob.account.userID.rawValue])
@@ -56,7 +53,6 @@ struct MembershipRetryTests {
     @Test
     func refusedOwnLeaveStaysJoined() async throws {
         try await EngineFixture.with { fixture in
-            // Arrange
             let room = try await fixture.createRoom(name: "Server Notices", encrypted: false)
             let setup = SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain"))
             let owner = try await SendOwner.acquire(fixture, setup: setup)
@@ -66,7 +62,6 @@ struct MembershipRetryTests {
             _ = try await fixture.net.proxy.addRule(ProxyMatch(method: .post, path: "/leave$"), .replace(refusal, forward: .never), times: 1)
             try await fixture.net.proxy.resetCounters()
 
-            // Act
             let outcome = try await owner.running(sync: .off) { _ in
                 let leave = try await owner.submit(MembershipCommand(room: room, action: .leave), lane: .serial(.room(room)))
                 let settled = try await owner.settled(leave, "the leave settles")
@@ -81,7 +76,6 @@ struct MembershipRetryTests {
             let leaves = try await fixture.net.proxy.log().filter { $0.method == "POST" && $0.path.hasSuffix("/leave") }
             let server = try await fixture.joinedMembers(of: room)
 
-            // Assert
             #expect(outcome.settled == .failed)
             #expect(outcome.reason == .known(.rejected(try ErrorCode("M_CANNOT_LEAVE_SERVER_NOTICE_ROOM"))))
             #expect(membership == .known(.joined))

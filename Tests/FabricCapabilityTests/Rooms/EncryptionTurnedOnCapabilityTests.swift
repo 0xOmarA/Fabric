@@ -31,7 +31,6 @@ struct EncryptionTurnedOnCapabilityTests {
     /// never on the wall clock (waiting for it on the wall clock cost 90 s on tuwunel and 35 s on Synapse).
     @Test(arguments: HomeserverKind.allCases) func whatIsSentRightAfterTurnOnIsNeverInClear(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob", extensions: CapabilityServer.crossSigningExtensions)
             try await bob.crossSignOwnDevice()
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -51,7 +50,6 @@ struct EncryptionTurnedOnCapabilityTests {
             _ = try await app.listener.addRule(
                 ProxyMatch(method: .get, path: "/state/m\\.room\\.encryption/$", query: ["format": "event"]), .delay(.seconds(5), at: .request))
 
-            // Act
             try await app.pressSettingsLink(FormsCopy.turnOnEncryption, in: tab)
             await app.act { tab.model.confirmEncryption() }
             try await app.session.actions.react(to: anchor, in: room, with: "👍")
@@ -75,7 +73,6 @@ struct EncryptionTurnedOnCapabilityTests {
             try await app.settle("the room shown encrypted once the echo arrives") { tab.model.settingsShown.encrypted }
             let all = try await scenario.server.contentHistory(of: room, as: bob.account).filter { $0.sender == alice.userID && Self.isSent($0.type) }
 
-            // Assert
             #expect(syncsHeld >= 1, "the echo was held")
             #expect(probeStatuses.contains(200), "the send read the state event")
             #expect(!probeStatuses.contains(404), "the probe did not race Turn On")

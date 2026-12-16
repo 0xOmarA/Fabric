@@ -29,18 +29,15 @@ struct DirectoryReaderTests {
     /// A listing without a search is a plain `GET` and a search is the filtered `POST` with the term in its filter;
     /// the page carries the rooms as Fabric's values and both tokens.
     @Test func plainListingUsesGetAndSearchUsesTheFilteredPost() async throws {
-        // Arrange
         let server = AdminServer()
         let page = #"{"chunk":[\#(Self.chunk)],"next_batch":"n1","prev_batch":"p1","total_room_count_estimate":120}"#
         server.script(GetPublicRooms.self, always: .json(page))
         server.script(QueryPublicRooms.self, always: .json(page))
         let reader = DirectoryReader(device: Self.device, sender: server)
 
-        // Act
         let listed = try await reader.publicRooms(PublicRoomsQuery(search: nil, server: nil, limit: 30, since: nil))
         let searched = try await reader.publicRooms(PublicRoomsQuery(search: "swift", server: nil, limit: 30, since: "n0"))
 
-        // Assert
         #expect(server.count(of: GetPublicRooms.self) == 1)
         #expect(server.bodies(of: QueryPublicRooms.self) == [#"{"limit":30,"since":"n0","filter":{"generic_search_term":"swift"}}"#])
         #expect(listed == searched)
@@ -64,33 +61,27 @@ struct DirectoryReaderTests {
     /// dependency and its negative cache key, so a server that keeps failing is not asked again at once; the user's
     /// own directory has neither.
     @Test func anotherServersDirectoryCarriesItsNegativeCacheKeyAndDependency() async throws {
-        // Arrange
         let server = AdminServer()
         server.script(GetPublicRooms.self, always: .json(#"{"chunk":[]}"#))
         let reader = DirectoryReader(device: Self.device, sender: server)
 
-        // Act
         _ = try await reader.publicRooms(PublicRoomsQuery(search: nil, server: Self.remote, limit: 10, since: nil))
         _ = try await reader.publicRooms(PublicRoomsQuery(search: nil, server: nil, limit: 10, since: nil))
         let options = server.readOptions(of: GetPublicRooms.self)
 
-        // Assert
         #expect(options.map(\.negativeCaching) == [.key(.publicRooms(Self.remote)), .off])
         #expect(options.map(\.base.dependency) == [.remoteServer(Self.remote), .homeserverOnly])
     }
 
     /// An alias resolves to its room and the servers that know it; the alias's own server is the remote dependency.
     @Test func aliasResolutionNamesTheRoomAndItsServers() async throws {
-        // Arrange
         let server = AdminServer()
         server.script(GetRoomIdByAlias.self, always: .json(#"{"room_id":"!swift:example.org","servers":["example.org","other.net"]}"#))
         let reader = DirectoryReader(device: Self.device, sender: server)
         let alias = try RoomAlias("#swift:example.org")
 
-        // Act
         let resolved = try await reader.resolve(alias)
 
-        // Assert
         #expect(resolved == ResolvedAlias(room: AdminHarness.swiftRoom, servers: [try ServerName("example.org"), try ServerName("other.net")]))
         #expect(server.readOptions(of: GetRoomIdByAlias.self).map(\.base.dependency) == [.remoteServer(alias.server)])
     }
@@ -98,17 +89,14 @@ struct DirectoryReaderTests {
     /// An alias nobody holds is the server's `M_NOT_FOUND`, and a 2xx answer without a room is a protocol violation:
     /// neither becomes an empty resolution.
     @Test func unknownAliasAndRoomlessAnswerAreTypedFailures() async throws {
-        // Arrange
         let missing = AdminServer()
         let roomless = AdminServer()
         roomless.script(GetRoomIdByAlias.self, always: .json("{}"))
         let alias = try RoomAlias("#nobody:example.org")
 
-        // Act
         let notFound = await Self.failure { () async throws(NetworkFailure) in _ = try await DirectoryReader(device: Self.device, sender: missing).resolve(alias) }
         let violation = await Self.failure { () async throws(NetworkFailure) in _ = try await DirectoryReader(device: Self.device, sender: roomless).resolve(alias) }
 
-        // Assert
         #expect(notFound == .rejected(.notFound, status: 404))
         guard case .protocolViolation? = violation else {
             Issue.record("a roomless answer was \(String(describing: violation))")
@@ -119,7 +107,6 @@ struct DirectoryReaderTests {
     /// A room summary maps its fields and the user's own membership, asks with `via`, and is cached negatively under
     /// the target it was asked for.
     @Test func summaryMapsTheRoomAndCarriesItsNegativeCacheKey() async throws {
-        // Arrange
         let server = AdminServer()
         server.script(
             GetRoomSummary.self,
@@ -132,11 +119,9 @@ struct DirectoryReaderTests {
         let reader = DirectoryReader(device: Self.device, sender: server)
         let target = RoomOrAlias.alias(try RoomAlias("#swift:matrix.example.net"))
 
-        // Act
         let summary = try await reader.summary(of: target, via: [Self.remote])
         let options = try #require(server.readOptions(of: GetRoomSummary.self).first)
 
-        // Assert
         #expect(summary.id == AdminHarness.swiftRoom)
         #expect(summary.guestsCanJoin)
         #expect(summary.joinRule == .restricted)
@@ -158,7 +143,6 @@ struct DirectoryReaderTests {
         SummaryGateCase(versions: #"{"versions":["v1.14"]}"#, stable: 0, unstable: 0, served: false),
     ])
     func summaryRequestFollowsTheAdvertisedVersions(_ gate: SummaryGateCase) async throws {
-        // Arrange
         let server = AdminServer()
         let answer = #"{"room_id":"!swift:example.org","num_joined_members":3,"world_readable":false,"guest_can_join":false,"im.nheko.summary.room_version":"10"}"#
         server.script(GetRoomSummary.self, always: .json(answer))
@@ -167,7 +151,6 @@ struct DirectoryReaderTests {
         let reader = DirectoryReader(device: Self.device, sender: server)
         let target = RoomOrAlias.room(AdminHarness.swiftRoom)
 
-        // Act
         let outcome: Result<RoomPreviewSummary, NetworkFailure>
         do throws(NetworkFailure) {
             outcome = .success(try await reader.summary(of: target, via: [Self.remote]))
@@ -175,7 +158,6 @@ struct DirectoryReaderTests {
             outcome = .failure(error)
         }
 
-        // Assert
         #expect(server.count(of: GetRoomSummary.self) == gate.stable)
         #expect(server.count(of: GetRoomSummaryUnstable.self) == gate.unstable)
         switch outcome {
@@ -191,19 +173,16 @@ struct DirectoryReaderTests {
 
     /// Versions the store recorded spare the `/versions` request; while the store knows none, the server is asked.
     @Test func recordedVersionsSpareTheVersionsRequest() async throws {
-        // Arrange
         let server = AdminServer()
         server.script(GetRoomSummary.self, always: .json(#"{"room_id":"!swift:example.org","num_joined_members":3,"world_readable":false,"guest_can_join":false}"#))
         server.script(GetVersions.self, always: .json(#"{"versions":["v1.15"]}"#))
         let recorded = DirectoryReader(device: Self.device, sender: server, versions: .recorded(FixedVersions(.known(SupportedVersions(versions: ["v1.15"])))))
         let unknown = DirectoryReader(device: Self.device, sender: server, versions: .recorded(FixedVersions(.unknown(.notYetLoaded))))
 
-        // Act
         _ = try await recorded.summary(of: .room(AdminHarness.swiftRoom), via: [])
         let askedAfterRecorded = server.count(of: GetVersions.self)
         _ = try await unknown.summary(of: .room(AdminHarness.swiftRoom), via: [])
 
-        // Assert
         #expect(askedAfterRecorded == 0)
         #expect(server.count(of: GetVersions.self) == 1)
         #expect(server.count(of: GetRoomSummary.self) == 2)
@@ -211,7 +190,6 @@ struct DirectoryReaderTests {
 
     /// A peek reads the room's `initialSync` when the server serves it, with the events and state of its answer.
     @Test func peekReadsInitialSyncWhenTheServerServesIt() async throws {
-        // Arrange
         let server = AdminServer()
         server.script(
             RoomInitialSync.self,
@@ -222,10 +200,8 @@ struct DirectoryReaderTests {
                 """))
         let reader = DirectoryReader(device: Self.device, sender: server)
 
-        // Act
         let peek = try await reader.peek(AdminHarness.swiftRoom)
 
-        // Assert
         #expect(peek.events.map(Self.eventId) == [try EventId("$one")])
         #expect(peek.state.count == 1)
         #expect(peek.end == "t7")
@@ -235,17 +211,14 @@ struct DirectoryReaderTests {
     /// A server that does not serve `initialSync` (`M_UNRECOGNIZED`) is read through `/messages` and `/state`
     /// instead, oldest event first, and the peek then has no live token because history tokens page backwards.
     @Test func peekFallsBackToHistoryWhenInitialSyncIsUnrecognised() async throws {
-        // Arrange
         let server = AdminServer()
         server.script(RoomInitialSync.self, always: .failure(.rejected(.unrecognized, status: 404)))
         server.script(GetRoomEvents.self, always: .json(#"{"start":"s","end":"e","chunk":[\#(Self.message("$newer")),\#(Self.message("$older"))]}"#))
         server.script(GetRoomState.self, always: .json("[\(Self.topic)]"))
         let reader = DirectoryReader(device: Self.device, sender: server)
 
-        // Act
         let peek = try await reader.peek(AdminHarness.swiftRoom)
 
-        // Assert
         #expect(peek.events.map(Self.eventId) == [try EventId("$older"), try EventId("$newer")])
         #expect(peek.state.count == 1)
         #expect(peek.end == nil)
@@ -254,31 +227,26 @@ struct DirectoryReaderTests {
     /// A server that refuses a guest `initialSync` with `M_GUEST_ACCESS_FORBIDDEN` (tuwunel does, although the
     /// specification lists the endpoint among the guest ones) is read through `/messages` and `/state` too.
     @Test func peekFallsBackToHistoryWhenInitialSyncRefusesGuests() async throws {
-        // Arrange
         let server = AdminServer()
         server.script(RoomInitialSync.self, always: .failure(.rejected(.guestAccessForbidden, status: 403)))
         server.script(GetRoomEvents.self, always: .json(#"{"start":"s","end":"e","chunk":[\#(Self.message("$only"))]}"#))
         server.script(GetRoomState.self, always: .json("[]"))
         let reader = DirectoryReader(device: Self.device, sender: server)
 
-        // Act
         let peek = try await reader.peek(AdminHarness.swiftRoom)
 
-        // Assert
         #expect(peek.events.map(Self.eventId) == [try EventId("$only")])
         #expect(server.count(of: RoomInitialSync.self) == 1)
     }
 
     /// Both reads are in flight before either is allowed to finish. Cancelling ends the whole preview.
     @Test func fallbackPreviewDoesNotQueueStateBehindMessages() async {
-        // Arrange
         let server = AdminServer()
         server.script(RoomInitialSync.self, always: .failure(.rejected(.notFound, status: 404)))
         server.hangUnscripted()
         let time = ManualTimeSource()
         let reader = DirectoryReader(device: Self.device, sender: server)
 
-        // Act
         let preview = time.activity.root("test.peek") {
             await Self.failure { () async throws(NetworkFailure) in _ = try await reader.peek(AdminHarness.swiftRoom) }
         }
@@ -288,7 +256,6 @@ struct DirectoryReaderTests {
         preview.cancel()
         let failure = await preview.value
 
-        // Assert
         #expect(messages == 1)
         #expect(state == 1)
         #expect(failure == .cancelled)
@@ -296,7 +263,6 @@ struct DirectoryReaderTests {
 
     /// A refusal ends the preview even when the other half never answers. No partial data is returned.
     @Test(arguments: [true, false]) func fallbackRefusalEndsBothReads(rejectState: Bool) async {
-        // Arrange
         let server = AdminServer()
         let denied = NetworkFailure.rejected(.forbidden, status: 403)
         server.script(RoomInitialSync.self, always: .failure(.rejected(.unrecognized, status: 404)))
@@ -305,7 +271,6 @@ struct DirectoryReaderTests {
         let time = ManualTimeSource()
         let reader = DirectoryReader(device: Self.device, sender: server)
 
-        // Act
         let preview = time.activity.root("test.peek") {
             await Self.failure { () async throws(NetworkFailure) in _ = try await reader.peek(AdminHarness.swiftRoom) }
         }
@@ -313,38 +278,31 @@ struct DirectoryReaderTests {
         preview.cancel()
         let failure = await preview.value
 
-        // Assert
         #expect(failure == denied)
     }
 
     /// A room the user may not see is the server's `M_FORBIDDEN`; it is never answered with an empty peek.
     @Test func peekOfARoomTheUserMayNotSeeIsForbidden() async throws {
-        // Arrange
         let server = AdminServer()
         server.script(RoomInitialSync.self, always: .failure(.rejected(.forbidden, status: 403)))
         let reader = DirectoryReader(device: Self.device, sender: server)
 
-        // Act
         let failure = await Self.failure { () async throws(NetworkFailure) in _ = try await reader.peek(AdminHarness.swiftRoom) }
 
-        // Assert
         #expect(failure == .rejected(.forbidden, status: 403))
         #expect(server.count(of: GetRoomEvents.self) == 0)
     }
 
     /// Following a peek asks `/events` for the room after the token, with the wait the caller chose.
     @Test func peekNextAsksForEventsAfterTheToken() async throws {
-        // Arrange
         let server = AdminServer()
         server.script(PeekEvents.self) { request in
             request.from == "t7" && request.serverTimeout == .seconds(5) ? .json(#"{"start":"t7","end":"t9","chunk":[\#(Self.message("$live"))]}"#) : .failure(.cancelled)
         }
         let reader = DirectoryReader(device: Self.device, sender: server)
 
-        // Act
         let peek = try await reader.peekNext(AdminHarness.swiftRoom, after: "t7", wait: .seconds(5))
 
-        // Assert
         #expect(peek.events.map(Self.eventId) == [try EventId("$live")])
         #expect(peek.end == "t9")
     }
@@ -352,7 +310,6 @@ struct DirectoryReaderTests {
     /// The pushers list shows what other clients registered and keeps each push key, which its removal names, as an
     /// opaque handle that never prints, since it identifies a device.
     @Test func pusherSummaryNeverPrintsThePushkey() async throws {
-        // Arrange
         let server = AdminServer()
         server.script(
             GetPushers.self,
@@ -363,10 +320,8 @@ struct DirectoryReaderTests {
                 """))
         let reader = DirectoryReader(device: Self.device, sender: server)
 
-        // Act
         let pushers = try await reader.pushers()
 
-        // Assert
         #expect(
             pushers == [
                 PusherSummary(
@@ -380,7 +335,6 @@ struct DirectoryReaderTests {
 
     /// The support document lists administrators and security contacts and the support page.
     @Test func supportContactsMapRolesAndPage() async throws {
-        // Arrange
         let server = AdminServer()
         server.script(
             GetWellknownSupport.self,
@@ -392,10 +346,8 @@ struct DirectoryReaderTests {
                 """))
         let reader = DirectoryReader(device: Self.device, sender: server)
 
-        // Act
         let support = try await reader.supportContacts()
 
-        // Assert
         #expect(support.page == "https://example.org/support")
         #expect(
             support.contacts == [
@@ -412,15 +364,12 @@ struct DirectoryReaderTests {
     /// and under a path prefix, and whose token must not travel to the server name's host. The URL on the wire is
     /// checked over the real coordinator by `SupportContactsCompositionTests`.
     @Test func supportIsReadFromTheServerNameHostNotTheBaseURL() async throws {
-        // Arrange
         let server = AdminServer()
         server.script(GetWellknownSupport.self, always: .json("{\"support_page\":\"https://matrix.org/support\"}"))
         let device = OwnDevice(user: try UserId("@a:matrix.org"), device: try DeviceId("READERDEVICE"), account: try AccountKey("00112233445566778899aabbccddeeff"))
 
-        // Act
         let support = try await DirectoryReader(device: device, sender: server).supportContacts()
 
-        // Assert
         #expect(support == ServerSupport(contacts: [], page: "https://matrix.org/support"))
         #expect(server.scopes(of: GetWellknownSupport.self) == [.anonymous(try HomeserverURL(validating: "https://matrix.org"))])
     }
@@ -428,22 +377,18 @@ struct DirectoryReaderTests {
     /// A server name with a port is asked on its hostname alone, as the spec's `https://hostname/.well-known/...`
     /// says: the port is usually the federation port.
     @Test func supportDropsTheServerNamePort() async throws {
-        // Arrange
         let server = AdminServer()
         server.script(GetWellknownSupport.self, always: .json("{\"support_page\":\"https://example.org/support\"}"))
         let device = OwnDevice(
             user: try UserId("@a:example.org:8448"), device: try DeviceId("READERDEVICE"), account: try AccountKey("00112233445566778899aabbccddeeff"))
 
-        // Act
         _ = try await DirectoryReader(device: device, sender: server).supportContacts()
 
-        // Assert
         #expect(server.scopes(of: GetWellknownSupport.self) == [.anonymous(try HomeserverURL(validating: "https://example.org"))])
     }
 
     /// Third-party networks are listed by protocol ID in order, and a location query sends its fields as a map.
     @Test func thirdPartyNetworksAreSortedAndLocationFieldsTravelAsAMap() async throws {
-        // Arrange
         let protocolBody = #"{"user_fields":["nick"],"location_fields":["channel"],"field_types":{},"instances":[]}"#
         let server = AdminServer()
         server.script(GetProtocols.self, always: .json(#"{"slack":\#(protocolBody),"irc":\#(protocolBody)}"#))
@@ -451,11 +396,9 @@ struct DirectoryReaderTests {
             QueryLocationByProtocol.self, always: .json(##"[{"alias":"#irc_swift:example.org","protocol":"irc","fields":{"channel":"#swift"}}]"##))
         let reader = DirectoryReader(device: Self.device, sender: server)
 
-        // Act
         let networks = try await reader.thirdPartyNetworks()
         let locations = try await reader.thirdPartyLocations(in: "irc", matching: ["channel": "#swift"])
 
-        // Assert
         #expect(networks.map(\.id) == ["irc", "slack"])
         #expect(locations.map(\.alias) == ["#irc_swift:example.org"])
         #expect(locations.first?.`protocol` == "irc")
@@ -465,7 +408,6 @@ struct DirectoryReaderTests {
     /// every entry the server lists, with its fields (the specification's examples; tuwunel answers both with empty
     /// lists, so this is the oracle for their non-empty answers).
     @Test func thirdPartyReverseLookupsDecodeEveryListedEntry() async throws {
-        // Arrange
         let server = AdminServer()
         server.script(QueryLocationByAlias.self) { request in
             request.alias == "#freenode_#matrix:matrix.org"
@@ -478,11 +420,9 @@ struct DirectoryReaderTests {
         }
         let reader = DirectoryReader(device: Self.device, sender: server)
 
-        // Act
         let locations = try await reader.thirdPartyLocations(forAlias: "#freenode_#matrix:matrix.org")
         let users = try await reader.thirdPartyUsers(forUserId: "@_gitter_jim:matrix.org")
 
-        // Assert
         #expect(locations.map(\.alias) == ["#freenode_#matrix:matrix.org"])
         #expect(locations.map(\.`protocol`) == ["irc"])
         #expect(locations.first?.fields["channel"] == .string("#matrix"))
@@ -492,7 +432,6 @@ struct DirectoryReaderTests {
 
     /// An OpenID token request is addressed to the account's own user, and the answer is the token with its lifetime.
     @Test func openIdTokenRequestIsAddressedToTheAccountsUser() async throws {
-        // Arrange
         let server = AdminServer()
         let asked = AskedUsers()
         server.script(RequestOpenIdToken.self) { request in
@@ -501,10 +440,8 @@ struct DirectoryReaderTests {
         }
         let reader = DirectoryReader(device: Self.device, sender: server)
 
-        // Act
         let token = try await reader.requestOpenIdToken()
 
-        // Assert
         #expect(asked.users == [AdminHarness.me])
         #expect(token.expiresIn == 3600)
         #expect(token.matrixServerName == "example.org")
@@ -512,17 +449,14 @@ struct DirectoryReaderTests {
 
     /// A stored filter is named by the ID the server gives, and the same ID reads it back.
     @Test func definedFilterIsReadBackByItsId() async throws {
-        // Arrange
         let server = AdminServer()
         server.script(DefineFilter.self, always: .json(#"{"filter_id":"filter-7"}"#))
         server.script(GetFilter.self) { request in request.filterId.rawValue == "filter-7" ? .json(#"{"room":{"timeline":{"limit":5}}}"#) : .failure(.cancelled) }
         let reader = DirectoryReader(device: Self.device, sender: server)
 
-        // Act
         let identifier = try await reader.defineFilter(DefineFilterRequest())
         let filter = try await reader.filter(identifier)
 
-        // Assert
         #expect(identifier.rawValue == "filter-7")
         #expect(filter.room != nil)
     }
@@ -530,16 +464,13 @@ struct DirectoryReaderTests {
     /// A policy server is looked up at the typed name over `https` under the anonymous scope of that server, and
     /// designating it writes `m.room.policy` with the name and the key it published.
     @Test func policyServerLookupAndDesignationCarryNameAndKey() async throws {
-        // Arrange
         let server = AdminServer()
         server.script(GetWellknownPolicy.self, always: .json(#"{"public_keys":{"ed25519":"base64key"}}"#))
         let policy = try ServerName("policy.example.net")
 
-        // Act
         let offer = try await PolicyServerDiscovery.lookup(policy, sender: server)
         let command = try PolicyServerDiscovery.designation(of: offer, in: AdminHarness.room)
 
-        // Assert
         #expect(offer == PolicyServerOffer(server: policy, ed25519Key: "base64key"))
         #expect(server.scopes(of: GetWellknownPolicy.self) == [.anonymous(try HomeserverURL(validating: "https://policy.example.net"))])
         #expect(command.eventType.rawValue == "m.room.policy")
@@ -553,28 +484,22 @@ struct DirectoryReaderTests {
     /// A policy server named with a port is looked up on its hostname alone (`policy_server.yaml`:
     /// `https://hostname/.well-known/matrix/policy_server`), while the designation keeps the name the user typed.
     @Test func policyServerLookupDropsTheServerNamePort() async throws {
-        // Arrange
         let server = AdminServer()
         server.script(GetWellknownPolicy.self, always: .json(#"{"public_keys":{"ed25519":"base64key"}}"#))
         let policy = try ServerName("policy.example.net:8448")
 
-        // Act
         let offer = try await PolicyServerDiscovery.lookup(policy, sender: server)
 
-        // Assert
         #expect(offer == PolicyServerOffer(server: policy, ed25519Key: "base64key"))
         #expect(server.scopes(of: GetWellknownPolicy.self) == [.anonymous(try HomeserverURL(validating: "https://policy.example.net"))])
     }
 
     /// A server that publishes no policy server answers 404, which stays the server's `M_NOT_FOUND`.
     @Test func serverWithoutPolicyServerAnswersNotFound() async throws {
-        // Arrange
         let server = AdminServer()
 
-        // Act
         let failure = await Self.failure { () async throws(NetworkFailure) in _ = try await PolicyServerDiscovery.lookup(Self.remote, sender: server) }
 
-        // Assert
         #expect(failure == .rejected(.notFound, status: 404))
     }
 }

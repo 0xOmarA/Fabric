@@ -18,13 +18,11 @@ struct ProductionBundleTests {
     /// a designated requirement with Apple's anchor and no `cdhash`. Weaker oracle: no self-signed identity is created in
     /// the owner's keychain, so the self-signed case is the unlisted fingerprint it reduces to.
     @Test func bundleRefusesNonAppleSignedProductionBuild() throws {
-        // Arrange
         let refusedOutput = try Repository.scratchFolder(named: "refused-output")
         let unlisted = try Self.identityPlist(naming: String(repeating: "1", count: 40))
         let signedOutput = try Repository.scratchFolder(named: "signed-output")
         let copyFolder = try Repository.scratchFolder(named: "adhoc-copy")
 
-        // Act
         let adHocAssembly = try ProductionBundle.assemble(into: refusedOutput, extra: ["--sign", "adhoc"])
         let unlistedAssembly = try ProductionBundle.assemble(into: refusedOutput, extra: ["--identity-plist", unlisted.path()])
         let signed = try ProductionBundle.assemble(into: signedOutput)
@@ -35,7 +33,6 @@ struct ProductionBundleTests {
         let adHocVerify = try Processes.script("bundle.sh", ["verify", copy.path(percentEncoded: false)])
         let adHocSign = try Processes.script("bundle.sh", ["sign", copy.path(percentEncoded: false), "--sign", "adhoc"])
 
-        // Assert
         #expect(adHocAssembly.outcome.status == 1)
         #expect(adHocAssembly.outcome.standardError.contains("ad-hoc signing is refused outside --test-bundle"))
         #expect(unlistedAssembly.outcome.status == 1)
@@ -62,7 +59,6 @@ struct ProductionBundleTests {
     /// `SymbolCatalogue` finds them in the main bundle, and `AccentColor`, which `NSAccentColorName` names (2.6.7;
     /// CR-W14-55).
     @Test func productionBundleIconIsPresentAndRenders() throws {
-        // Arrange
         let output = try Repository.scratchFolder(named: "icon-output")
         let assembled = try ProductionBundle.assemble(into: output)
         let resources = assembled.app.appending(path: "Contents/Resources")
@@ -70,7 +66,6 @@ struct ProductionBundleTests {
         let master = try #require(NSImage(contentsOf: Repository.root.appending(path: "Packaging/AppIcon-1024.png")))
         let plist = assembled.app.appending(path: "Contents/Info.plist")
 
-        // Act
         let iconName = try Repository.plistString("CFBundleIconName", in: plist)
         let iconFile = try Repository.plistString("CFBundleIconFile", in: plist)
         let catalog = try Processes.tool("/usr/bin/xcrun", ["assetutil", "--info", resources.appending(path: "Assets.car").path(percentEncoded: false)])
@@ -89,7 +84,6 @@ struct ProductionBundleTests {
         let accentName = try Repository.plistString("NSAccentColorName", in: plist)
         let accent = NSColor(named: accentName, bundle: bundle)
 
-        // Assert
         #expect(assembled.outcome.status == 0)
         #expect(iconName == "AppIcon")
         #expect(iconFile == "AppIcon")

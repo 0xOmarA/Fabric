@@ -16,16 +16,13 @@ import Testing
 struct AgentAsksWindowTests {
     /// Under Read Only the sheet shows no ask option; under Read and Send it shows the six, each ticked.
     @Test func approvalSheetOffersEveryAskOnUnderReadAndSend() throws {
-        // Arrange
         let hosted = AgentApprovalSheetTests.host(AgentApprovalSheetTests.approval(icon: .genericExecutable, readOnlyTakesFiles: false, readAndSendTakesFiles: false))
         let before = Self.asks(in: hosted.view)
 
-        // Act
         try AgentApprovalSheetTests.chooseReadAndSend(in: hosted)
         let after = Self.asks(in: hosted.view)
         hosted.window.close()
 
-        // Assert
         #expect(before.isEmpty)
         #expect(after.map(\.title) == AgentAsk.allCases.map(\.title))
         #expect(after.allSatisfy { $0.state == .on })
@@ -34,7 +31,6 @@ struct AgentAsksWindowTests {
     /// An approved app with Read and Send shows its asks as its grants hold them (renaming off here), and a click on
     /// the renaming option asks for exactly that change; an app with Read Only shows none.
     @Test func appSectionShowsItsAsksAndAClickChangesOne() throws {
-        // Arrange
         let performed = Mutex<[AgentsAction]>([])
         let row = AgentAppRow(id: "c1", name: "Claude Code", status: AgentsCopy.canReadAndSend)
         let detail = AgentAppDetail(signer: "Anthropic", scope: .readAndSend, accounts: ["@ava:example.org"], approved: nil, lastUsed: nil, notAsked: [.renaming])
@@ -43,7 +39,6 @@ struct AgentAsksWindowTests {
         let readOnlySection = Self.host(AgentAppSection(app: row, detail: readOnly, failed: false) { _ in })
         let shown = Self.asks(in: section.view)
 
-        // Act
         let renaming = try #require(shown.first { $0.title == AgentsCopy.askRenaming }?.button)
         renaming.state = .on
         _ = renaming.sendAction(renaming.action, to: renaming.target)
@@ -52,7 +47,6 @@ struct AgentAsksWindowTests {
         section.window.close()
         readOnlySection.window.close()
 
-        // Assert
         #expect(shown.map(\.title) == AgentAsk.allCases.map(\.title))
         #expect(shown.map(\.state) == AgentAsk.allCases.map { $0 == .renaming ? .off : .on })
         #expect(performed.withLock { $0 } == [.setAsk("c1", .renaming, true)])

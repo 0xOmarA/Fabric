@@ -25,32 +25,26 @@ struct RoomPhotoSettingsTests {
 
     /// Saving the shown settings with a chosen photo applies exactly one change, the photo, and ends with its result.
     @Test func savingOnlyAPhotoAppliesOnePhotoChange() async {
-        // Arrange
         let gateways = ScriptedRoomGateways()
         let model = RoomSettingsModel(room: Self.room, settings: Self.current, editor: gateways, time: ManualTimeSource().timeSource)
 
-        // Act
         model.save(Self.current, photo: .choose(Self.choice))
         await model.settled()
         let saved = model.state
 
-        // Assert
         #expect(saved == .saved([RoomSettingResult(change: .photo(Self.choice), outcome: .applied)]))
         #expect(gateways.asked == ["apply \(RoomSettingChange.photo(Self.choice))"])
     }
 
     /// Removing the photo (or choosing the monogram) applies one removal and nothing else.
     @Test func removingThePhotoAppliesOneRemoval() async {
-        // Arrange
         let gateways = ScriptedRoomGateways()
         let model = RoomSettingsModel(room: Self.room, settings: Self.current, editor: gateways, time: ManualTimeSource().timeSource)
 
-        // Act
         model.save(Self.current, photo: .remove)
         await model.settled()
         let saved = model.state
 
-        // Assert
         #expect(saved == .saved([RoomSettingResult(change: .removePhoto, outcome: .applied)]))
         #expect(gateways.asked == ["apply \(RoomSettingChange.removePhoto)"])
     }
@@ -59,14 +53,12 @@ struct RoomPhotoSettingsTests {
     /// upload): the photo ends refused for a full account without reaching the backend, the name change and the
     /// removal go out.
     @Test func aGuestsPhotoIsRefusedBeforeTheBackendAndItsRemovalGoesOut() async {
-        // Arrange
         let gateways = ScriptedRoomGateways()
         let guest = LiveCapabilities(AccountCapabilities(access: .guest, versions: .known(SupportedVersions(versions: ["v1.19"]))))
         let setting = RoomSettingsModel(room: Self.room, settings: Self.current, editor: gateways, capabilities: guest, time: ManualTimeSource().timeSource)
         let removing = RoomSettingsModel(room: Self.room, settings: Self.current, editor: gateways, capabilities: guest, time: ManualTimeSource().timeSource)
         let renamed = RoomSettings(name: "Ideas", topic: "Weekly", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
 
-        // Act
         setting.save(renamed, photo: .choose(Self.choice))
         await setting.settled()
         let refused = setting.state
@@ -74,7 +66,6 @@ struct RoomPhotoSettingsTests {
         await removing.settled()
         let removed = removing.state
 
-        // Assert
         #expect(
             refused
                 == .saved([
@@ -88,13 +79,11 @@ struct RoomPhotoSettingsTests {
     /// A draft that switches encryption on keeps its photo while the form asks: confirming applies both, last the
     /// photo; declining forgets the photo, so the next save of the shown settings changes nothing.
     @Test func thePhotoWaitsForTheEncryptionQuestionWithTheDraft() async {
-        // Arrange
         let gateways = ScriptedRoomGateways()
         let confirming = RoomSettingsModel(room: Self.room, settings: Self.current, editor: gateways, time: ManualTimeSource().timeSource)
         let declining = RoomSettingsModel(room: Self.room, settings: Self.current, editor: ScriptedRoomGateways(), time: ManualTimeSource().timeSource)
         let encrypted = RoomSettings(name: "Plans", topic: "Weekly", joinRule: .invite, history: .shared, encrypted: true, guests: .notAllowed)
 
-        // Act
         confirming.save(encrypted, photo: .choose(Self.choice))
         confirming.confirmEncryption()
         await confirming.settled()
@@ -104,7 +93,6 @@ struct RoomPhotoSettingsTests {
         declining.save(Self.current)
         let afterDecline = declining.state
 
-        // Assert
         #expect(
             confirmed
                 == .saved([
@@ -115,17 +103,14 @@ struct RoomPhotoSettingsTests {
 
     /// Each refusal of a photo change says why in its result line.
     @Test func refusedPhotoResultsSayWhy() throws {
-        // Arrange
         let results = [
             RoomSettingResult(change: .photo(Self.choice), outcome: .refused(.photoNotPrepared(.preparation(.tooLarge(limit: 1_000))))),
             RoomSettingResult(change: .photo(Self.choice), outcome: .refused(.photoNotPrepared(.notAnImage))),
             RoomSettingResult(change: .removePhoto, outcome: .refused(.notPermitted(.belowLevel(RequiredLevel(source: .send(wireType: "m.room.avatar"), level: 50))))),
         ]
 
-        // Act
         let lines = results.map(RoomCopy.result)
 
-        // Assert
         #expect(lines[0].hasPrefix("Photo: This photo is larger than the server allows"))
         #expect(lines[1] == "Photo: Choose a photo or another image.")
         #expect(lines[2] == "Photo: You don't have permission to change this in this room.")

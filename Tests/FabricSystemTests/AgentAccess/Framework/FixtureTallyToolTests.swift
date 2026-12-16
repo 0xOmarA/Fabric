@@ -16,7 +16,6 @@ struct FixtureTallyToolTests {
     /// the plain room's two unread messages.
     @Test func tallyCountsTheUnreadOfEachRoomTheAccountSees() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let client = try await kit.client(.read)
             for number in 1...2 {
                 try await kit.atServer {
@@ -24,12 +23,10 @@ struct FixtureTallyToolTests {
                 }
             }
 
-            // Act
             let tally = try await TalliedRooms.read(through: client)
             try await client.disconnect()
             await client.stop()
 
-            // Assert
             let world = kit.world
             #expect(Set(tally.keys) == Set([world.plainRoom, world.separatedRoom] + world.scratchRooms))
             #expect(tally[world.plainRoom].flatMap { $0 } == 2)
@@ -40,7 +37,6 @@ struct FixtureTallyToolTests {
     /// a client without them does not; every other room is in both tallies.
     @Test func roomTheGrantHidesIsNotTallied() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
             let included = try await kit.client(.read)
             let excluded = try await kit.client(.read, encrypted: .excluded)
             let room = try kit.scratchRoom()
@@ -53,7 +49,6 @@ struct FixtureTallyToolTests {
                 ).requiring(status: 200..<300, path: "state")
             }
 
-            // Act
             let all = try await TalliedRooms.read(through: included)
             let unencrypted = try await TalliedRooms.read(through: excluded)
             for client in [included, excluded] {
@@ -61,7 +56,6 @@ struct FixtureTallyToolTests {
                 await client.stop()
             }
 
-            // Assert
             let world = kit.world
             #expect(Set(all.keys) == Set([world.plainRoom, world.separatedRoom] + world.scratchRooms))
             #expect(Set(unencrypted.keys) == Set(all.keys).subtracting([room]))

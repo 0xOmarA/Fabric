@@ -23,7 +23,6 @@ struct TimelineModelWindowTests {
     /// The opening and the live view can share a page only across an unchanged snapshot.
     @Test(arguments: [false, true])
     func validatingAnOpeningReadsTheRowsAgainOnlyAfterAWrite(changed: Bool) async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Office", members: [PresentationStore.alice])
         try await store.sync([TestMessage("$before", in: Self.room, body: "At the desk", at: Self.dayTwo)])
@@ -38,7 +37,6 @@ struct TimelineModelWindowTests {
             try await store.sync([TestMessage("$after", in: Self.room, body: "In a meeting", at: Self.dayTwo + 1)])
         }
 
-        // Act
         let model = TimelineModel(context: context, room: Self.room, thread: .main, startImmediately: true, prepared: page)
         await frames.run { model.statistics.applications == 1 }
         let checks = reader.versionChecks - initial
@@ -49,7 +47,6 @@ struct TimelineModelWindowTests {
         await frames.run { model.rows.contains { $0.id == .item(.event(live)) } }
         await store.release()
 
-        // Assert
         #expect(checks == (changed ? 0 : 1))
         #expect(showedNew == changed)
     }
@@ -129,7 +126,6 @@ struct TimelineModelWindowTests {
     /// day separator before each day's first message, the first message with the edit's content marked edited, and
     /// no row for the edit itself.
     @Test func windowShowsEditedContentUnderDaySeparatorsAndHidesTheEdit() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Timeline", members: [PresentationStore.alice])
         try await store.sync([
@@ -139,14 +135,12 @@ struct TimelineModelWindowTests {
         ])
         let frames = TestFrames()
 
-        // Act
         let model = TimelineModel(context: store.timelineContext(frames: frames), room: Self.room, thread: .main)
         await frames.run { model.statistics.applications == 1 }
         let rows = model.rows.filter { if case .gap = $0.content { false } else { true } }
         let ids = rows.map(\.id)
         let first = rows.compactMap { row -> MessageItem? in if case .message(let message) = row.content { message } else { nil } }.first
 
-        // Assert
         #expect(rows.first?.content == .boundary(.visibilityLimit))
         #expect(
             Array(ids.dropFirst()) == [
@@ -165,7 +159,6 @@ struct TimelineModelWindowTests {
     /// message the edit's `m.new_content` mentions, a message with `m.mentions` exactly those (`room: true` as the
     /// room), and a legacy message without `m.mentions` the pills of its document.
     @Test func messageItemsCarryTheMentionsOfTheirShownRevision() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Mentions", members: [PresentationStore.alice])
         let alice = PresentationStore.alice
@@ -186,7 +179,6 @@ struct TimelineModelWindowTests {
         ])
         let frames = TestFrames()
 
-        // Act
         let model = TimelineModel(context: store.timelineContext(frames: frames), room: Self.room, thread: .main)
         await frames.run { model.statistics.applications == 1 }
         let mentions = Dictionary(
@@ -194,7 +186,6 @@ struct TimelineModelWindowTests {
                 if case .message(let message) = row.content { (message.header.event.rawValue, message.mentions) } else { nil }
             })
 
-        // Assert
         #expect(mentions["$edited"] == DocumentMentions(users: [alice, bob], room: .absent))
         #expect(mentions["$room"] == DocumentMentions(users: [], room: .present))
         #expect(mentions["$legacy"] == DocumentMentions(users: [carol], room: .absent))
@@ -204,7 +195,6 @@ struct TimelineModelWindowTests {
     /// The first message after a pause can read before the display link wakes up. A burst behind
     /// it shares the next read, and rows still only change at a frame.
     @Test func incomingMessagesBeginReadingBeforeTheFirstRefresh() async throws {
-        // Arrange
         let store = try await PresentationStore.relationsOnly()
         try await store.join(Self.room, name: "Studio", members: [PresentationStore.alice])
         let frames = TestFrames()
@@ -213,11 +203,9 @@ struct TimelineModelWindowTests {
         let before = model.statistics
         let first = TestMessage("$first", in: Self.room, body: "Ready?", at: Self.dayTwo)
 
-        // Act
         try await store.sync([first])
         await frames.nextRequest()
 
-        // Assert
         #expect(model.statistics.readsStarted == before.readsStarted + 1)
         #expect(model.statistics.applications == before.applications)
         for index in 1...5 {
@@ -237,7 +225,6 @@ struct TimelineModelWindowTests {
     /// 400 rows, then moves it toward older rows, so the window never holds more than 400 rows; each scroll costs
     /// exactly one read and none is thrown away.
     @Test func scrollingUpGrowsTheWindowToFourHundredRowsThenMovesIt() async throws {
-        // Arrange
         let store = try await PresentationStore.relationsOnly()
         try await store.join(Self.room, name: "Long", members: [PresentationStore.alice])
         try await store.sync((0..<650).map { TestMessage("$m\($0)", in: Self.room, body: "message \($0)", at: Self.dayTwo + Int64($0)) })
@@ -246,7 +233,6 @@ struct TimelineModelWindowTests {
         await frames.run { model.statistics.applications == 1 }
         var sizes: [Int] = []
 
-        // Act
         for step in 1...4 {
             model.loadOlder()
             await frames.run { model.statistics.applications == step + 1 }
@@ -254,7 +240,6 @@ struct TimelineModelWindowTests {
         }
         let messages = model.rows.compactMap { row -> EventId? in if case .item(.event(let event)) = row.id { event } else { nil } }
 
-        // Assert
         #expect(sizes == [200, 300, 400, 400])
         #expect(messages.count == 400)
         #expect(messages.first == (try EventId("$m150")))
@@ -268,7 +253,6 @@ struct TimelineModelWindowTests {
     /// A gap at the top of the window asks DC for history once: a second scroll while the request is in flight asks
     /// nothing more, and the server's "unavailable" answer is shown on the gap.
     @Test func gapAtTheTopAsksForHistoryOnceWhileInFlight() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Gappy", members: [PresentationStore.alice])
         try await store.syncLimited((0..<5).map { TestMessage("$g\($0)", in: Self.room, body: "after the gap \($0)", at: Self.dayTwo + Int64($0)) }, prevBatch: "t1")
@@ -281,7 +265,6 @@ struct TimelineModelWindowTests {
             return
         }
 
-        // Act
         model.loadOlder()
         model.loadOlder()
         let inFlight = model.backward
@@ -289,7 +272,6 @@ struct TimelineModelWindowTests {
         pagination.releaseAll(with: .unavailable(gap))
         await untilChanged({ model.backward }, from: inFlight)
 
-        // Assert
         #expect(inFlight == .loading(.room(gap)))
         #expect(pagination.demands == [.visibleGap(gap, targetVisibleItems: try VisibleItemTarget(TimelineModel.pageTarget))])
         #expect(model.backward == .unavailable(.room(gap)))
@@ -301,7 +283,6 @@ struct TimelineModelWindowTests {
     /// timeline read again without bob's messages and without bob's reaction in the count, still at the live end
     /// although bob sent the newest message; unignoring him shows them again.
     @Test func ignoringASenderHidesTheirMessagesAndReactionsInTheOpenTimeline() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Ignore", members: [PresentationStore.alice, PresentationStore.bob])
         try await store.sync([
@@ -317,7 +298,6 @@ struct TimelineModelWindowTests {
         let before = Self.shownMessages(model)
         let marks: [InputKind: Set<DirtyScope>] = [.accountData: [.account, .room(Self.room)]]
 
-        // Act
         try await store.write { txn throws(StoreFailure) in
             try txn.execute(
                 IgnoredUserWrite.insert, try txn.intern(PresentationStore.bob), effect: .changes(marks))
@@ -332,7 +312,6 @@ struct TimelineModelWindowTests {
         await frames.run { model.statistics.applications == 3 }
         let restored = Self.shownMessages(model)
 
-        // Assert
         let all = [
             ShownMessage(event: "$hello", counts: [2]), ShownMessage(event: "$spam", counts: []), ShownMessage(event: "$newest", counts: []),
         ]
@@ -347,7 +326,6 @@ struct TimelineModelWindowTests {
     /// both sides of the focused message, one before it and one after, leave the window when he is ignored and come
     /// back when he is unignored.
     @Test func ignoringASenderHidesTheirMessagesOnBothSidesOfAFocusedEvent() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Ignore", members: [PresentationStore.alice, PresentationStore.bob])
         try await store.sync(Self.alternating(["$a0", "$b1", "$a2", "$focus", "$a4", "$b5", "$a6"]))
@@ -357,7 +335,6 @@ struct TimelineModelWindowTests {
         await frames.run { model.statistics.applications == 1 }
         let before = Self.shownMessages(model).map(\.event)
 
-        // Act
         try await Self.setIgnored(.insert, in: store)
         await frames.run { model.statistics.applications == 2 }
         let ignored = Self.shownMessages(model).map(\.event)
@@ -365,7 +342,6 @@ struct TimelineModelWindowTests {
         await frames.run { model.statistics.applications == 3 }
         let restored = Self.shownMessages(model).map(\.event)
 
-        // Assert
         #expect(before == ["$a0", "$b1", "$a2", "$focus", "$a4", "$b5", "$a6"])
         #expect(ignored == ["$a0", "$a2", "$focus", "$a4", "$a6"])
         #expect(restored == before)
@@ -376,7 +352,6 @@ struct TimelineModelWindowTests {
     /// rows) and a window after the oldest row (scrolled back toward newer rows) both leave out bob's stored messages
     /// while he is ignored and show them again when he is unignored.
     @Test func ignoringASenderHidesTheirMessagesInWindowsMovedBeforeAndAfterACursor() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Ignore", members: [PresentationStore.alice, PresentationStore.bob])
         try await store.sync(Self.alternating(["$a0", "$b1", "$a2", "$b3", "$a4"]))
@@ -394,7 +369,6 @@ struct TimelineModelWindowTests {
         let shownBefore = Self.shownMessages(older).map(\.event)
         let shownAfter = Self.shownMessages(newer).map(\.event)
 
-        // Act
         try await Self.setIgnored(.insert, in: store)
         await frames.run { older.statistics.applications == 2 && newer.statistics.applications == 2 }
         let ignoredBefore = Self.shownMessages(older).map(\.event)
@@ -404,7 +378,6 @@ struct TimelineModelWindowTests {
         let restoredBefore = Self.shownMessages(older).map(\.event)
         let restoredAfter = Self.shownMessages(newer).map(\.event)
 
-        // Assert
         #expect(shownBefore == ["$a0", "$b1", "$a2", "$b3"])
         #expect(shownAfter == ["$a0", "$b1", "$a2", "$b3", "$a4"])
         #expect(ignoredBefore == ["$a0", "$a2"])
@@ -418,7 +391,6 @@ struct TimelineModelWindowTests {
     /// is ignored and comes back when he is unignored. The replies are appended to the thread's order as the sync merge
     /// appends them (`ThreadOrder.appendLive`).
     @Test func ignoringASenderHidesTheirRepliesInTheOpenThread() async throws {
-        // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Ignore", members: [PresentationStore.alice, PresentationStore.bob])
         try await store.sync([
@@ -435,7 +407,6 @@ struct TimelineModelWindowTests {
         await frames.run { thread.statistics.applications == 1 }
         let before = Self.shownMessages(thread).map(\.event)
 
-        // Act
         try await Self.setIgnored(.insert, in: store)
         await frames.run { thread.statistics.applications == 2 }
         let ignored = Self.shownMessages(thread).map(\.event)
@@ -443,7 +414,6 @@ struct TimelineModelWindowTests {
         await frames.run { thread.statistics.applications == 3 }
         let restored = Self.shownMessages(thread).map(\.event)
 
-        // Assert
         #expect(before == ["$t1", "$t2", "$t3"])
         #expect(ignored == ["$t1", "$t3"])
         #expect(restored == before)

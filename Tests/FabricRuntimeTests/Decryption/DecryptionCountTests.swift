@@ -19,7 +19,6 @@ struct DecryptionCountTests {
     /// same store, with a meter of its own) prepares nothing, finds every event already decrypted and shows every
     /// payload, with zero Megolm decryptions.
     @Test func relaunchOverDecryptedEventsMakesZeroMegolmDecryptions() async throws {
-        // Arrange
         let unit = try await DecryptionUnit.make()
         let bob = try UserId("@bob:fabric.test")
         let creator = try UnitCreator.of(bob)
@@ -35,7 +34,6 @@ struct DecryptionCountTests {
         let room = unit.room
         let all = refs
 
-        // Act
         let prepared = try await unit.read { snapshot throws(StoreFailure) in
             try relaunch.decryption.preDecrypt(all, room: room, in: snapshot)
         }
@@ -49,7 +47,6 @@ struct DecryptionCountTests {
             }
         }
 
-        // Assert
         #expect(firstLaunch.decrypted == 40)
         #expect(prepared.count == 0)
         #expect(reapplied.alreadyDecrypted == 40)
@@ -63,7 +60,6 @@ struct DecryptionCountTests {
     /// candidates among them; the first session's events fill the rest, and the second session, whose events did not
     /// all fit, is marked for the re-decryption job with its other 100 events still waiting.
     @Test func lateKeysDecryptAtMostTwoHundredWaitingEventsInlineCandidatesFirst() async throws {
-        // Arrange
         let relevance = UnitMarkedRelevance()
         let unit = try await DecryptionUnit.make(relevance: relevance)
         let bob = try UserId("@bob:fabric.test")
@@ -86,7 +82,6 @@ struct DecryptionCountTests {
         let room = unit.room
         let backup = try BackupVersion("1")
 
-        // Act
         let delivery = try await unit.write { txn throws(StoreFailure) in
             let sender = InboundSender(curve: creator.curve, user: try txn.intern(creator.user), claimedEd25519: creator.ed25519)
             let roomNid = try txn.intern(room)
@@ -107,7 +102,6 @@ struct DecryptionCountTests {
             }
         }
 
-        // Assert
         #expect(waiting.undecryptable == [.keyNotYetReceived: 300])
         #expect(delivery.stored == 2)
         #expect(DecryptionBudget.standard.inlineEvents == 200)

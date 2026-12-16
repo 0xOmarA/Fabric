@@ -15,7 +15,6 @@ import Testing
 struct AccountDepartureRenders {
     /// Signs of progress remain while a consent is held, and only an available header Close sends an action.
     @Test func departureKeepsItsCompactMeasureAndRealCloseGate() async throws {
-        // Arrange
         DrawnTextReader.enable()
         let account = SettingsAccount(
             key: try AccountKey(String(repeating: "c", count: 32)), userId: try UserId("@sender:example.org"), displayName: nil, access: .member)
@@ -41,7 +40,6 @@ struct AccountDepartureRenders {
         var warned: [(RenderOutput, String, String)] = []
         var actions: [AccountFormAction] = []
 
-        // Act
         for (name, state, title, sentence) in states {
             let model = AccountFormModel(facts: facts) { actions.append($0) }
             model.showDepartureSheet(state)
@@ -64,7 +62,6 @@ struct AccountDepartureRenders {
             window.close()
         }
 
-        // Assert
         #expect(warned.count == states.count * 4)
         #expect(actions == Array(repeating: .closeDepartureSheet, count: states.count - 1))
         for (output, title, sentence) in warned {

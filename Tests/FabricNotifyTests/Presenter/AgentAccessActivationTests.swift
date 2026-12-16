@@ -14,18 +14,15 @@ struct AgentAccessActivationTests {
 
     /// Each agent-access destination decodes to what it encodes, and no URL holds a Matrix sigil.
     @Test func agentAccessUrlsRoundTripWithoutMatrixIdentifiers() throws {
-        // Arrange
         let destinations: [ActivationDestination] = [
             .agentAccess(.request(code: ActivationRequestCode("K7Q-42F")!, token: Self.bytes(0xA5))),
             .agentAccess(.step(step: Self.bytes(1), token: Self.bytes(0xFE))),
             .agentAccess(.operation(account: try AccountKey("0123456789abcdef0123456789abcdef"), command: try CommandID(bytes: Array(repeating: 3, count: 16)))),
         ]
 
-        // Act
         let texts = destinations.map { ActivationURL($0).text }
         let decoded = try texts.map { text throws in try ActivationURL(parsing: text).destination }
 
-        // Assert
         #expect(decoded == destinations)
         #expect(texts.allSatisfy { !$0.contains("@") && !$0.contains("!") && !$0.contains("#") })
         #expect(texts[0] == "x-fabric-open://n?v=1&k=agentRequest&c=K7Q-42F&o=" + String(repeating: "a5", count: 16))
@@ -40,13 +37,10 @@ struct AgentAccessActivationTests {
         "x-fabric-open://n?v=1&k=agentOperation&a=0123456789abcdef0123456789abcdef&c=" + String(repeating: "0", count: 30),
     ])
     func malformedAgentAccessUrlsAreRefused(text: String) {
-        // Arrange
         let parse = { () throws(ActivationURLError) -> ActivationURL in try ActivationURL(parsing: text) }
 
-        // Act
         let result = Result(catching: parse)
 
-        // Assert
         #expect(throws: ActivationURLError.malformed) { try result.get() }
     }
 }

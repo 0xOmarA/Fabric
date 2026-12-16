@@ -21,7 +21,6 @@ struct MembersFindKeepsRowsTests {
 
     /// A completed query shows one empty line below Find members. Clearing it restores the list and keyboard focus.
     @Test func noMatchesCanBeCleared() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!crowd:example.org")
         try await store.join(room, name: "Crowd", members: [try UserId("@anna:example.org")])
@@ -35,7 +34,6 @@ struct MembersFindKeepsRowsTests {
         let window = DetailsMembersViewTests.shown(view, height: 640)
         await frames.run { Self.listed(view).contains("Anna") && !frames.running }
 
-        // Act
         view.findField.stringValue = "no one"
         view.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: view.findField))
         let waitedForRead = view.noMatches == nil && Self.listed(view).contains("Anna")
@@ -50,7 +48,6 @@ struct MembersFindKeepsRowsTests {
         withExtendedLifetime(feed) {}
         await store.release()
 
-        // Assert
         #expect(waitedForRead && isBelowFind && onlySearchFeedback)
         #expect(line?.sentence.stringValue == L10n.detailsNoMatchingMembers())
         #expect(line?.retry?.title == L10n.detailsClearMemberSearch())

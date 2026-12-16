@@ -128,9 +128,6 @@ def suite_text(body, provider, functions):
             f"    /// `{body}.{function}` over each case and era.",
             f"    @Test(arguments: {provider}.toolCases, [MCPClientEra.modern, .legacy])",
             f"    func {function}(toolCase: ToolCase, era: MCPClientEra) async throws {{",
-            "        // Arrange",
-            "        // Act",
-            "        // Assert",
             f"        try await {body}.{function}(toolCase: toolCase, era: era)",
             "    }",
         ]

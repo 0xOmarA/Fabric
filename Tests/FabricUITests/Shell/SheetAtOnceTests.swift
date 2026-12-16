@@ -15,7 +15,6 @@ struct SheetAtOnceTests {
     /// step never showed).
     /// Mistake: the inner sheet handed to AppKit's sheet; the outer sheet not reading it as attached; or its end lost.
     @Test func aSheetOverASheetComesAndGoesInTheTurnItIsAskedFor() throws {
-        // Arrange
         let shell = ShellWindow(size: NSSize(width: 1_000, height: 700), movementLog: nil)
         shell.isReleasedWhenClosed = false
         let details = SheetWindow(contentRect: NSRect(x: 0, y: 0, width: 580, height: 600), styleMask: [.titled], backing: .buffered, defer: true)
@@ -29,7 +28,6 @@ struct SheetAtOnceTests {
         let probe = PressProbe(frame: details.contentView?.bounds ?? .zero)
         details.contentView?.addSubview(probe, positioned: .below, relativeTo: nil)
 
-        // Act
         prompt.begin(on: details) { answers.append($0) }
         let shown = (
             visible: prompt.isVisible, attached: details.attachedSheet === prompt, child: details.childWindows?.contains { $0 === prompt } == true,
@@ -46,7 +44,6 @@ struct SheetAtOnceTests {
         shell.endSheet(details)
         shell.close()
 
-        // Assert
         #expect(shown.visible && shown.attached && shown.child, "\(shown)")
         #expect(shown.role == .sheet)
         #expect(pressedUnder == 0)
@@ -57,20 +54,17 @@ struct SheetAtOnceTests {
     /// A sheet that does not present at once stays AppKit's: it never becomes the window's child.
     /// Mistake: every sheet shown as a child window, so confirmations lose AppKit's sheet behaviour.
     @Test func anOrdinarySheetStaysAppKits() throws {
-        // Arrange
         let shell = ShellWindow(size: NSSize(width: 800, height: 600), movementLog: nil)
         shell.isReleasedWhenClosed = false
         let sheet = SheetWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
         sheet.isReleasedWhenClosed = false
 
-        // Act
         sheet.begin(on: shell)
         let child = shell.childWindows?.contains { $0 === sheet } == true
         let dim = shell.frameView?.subviews.contains { $0 is ModalScrimView } == true
         shell.endSheet(sheet)
         shell.close()
 
-        // Assert
         #expect(!child)
         #expect(!dim)
     }

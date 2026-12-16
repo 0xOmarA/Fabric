@@ -12,14 +12,12 @@ struct GlassCheckSettingsTests {
     /// Every code line (comments left out) of `Tests/Platform/Glass/` and of the glass probe shell is free of the calls
     /// that change the Mac's settings.
     @Test func glassChecksAndTheirShellNeverChangeTheMacsSettings() throws {
-        // Arrange
         let root = Tooling.repositoryRoot
         let folder = root.appending(path: "Tests/Platform/Glass", directoryHint: .isDirectory)
         let checks = try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)).filter { $0.hasSuffix(".swift") }
             .map { "Tests/Platform/Glass/\($0)" }
         let files = checks.sorted() + ["Sources/FabricPlatformProbe/Roles/GlassShellRole.swift"]
 
-        // Act
         var changing: [String] = []
         for path in files {
             let text = try String(contentsOf: root.appending(path: path), encoding: .utf8)
@@ -31,7 +29,6 @@ struct GlassCheckSettingsTests {
             }
         }
 
-        // Assert
         #expect(checks.contains("Tests/Platform/Glass/GlassShellChecks.swift"))
         #expect(changing == [])
     }

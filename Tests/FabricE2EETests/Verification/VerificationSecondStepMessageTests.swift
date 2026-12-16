@@ -13,7 +13,6 @@ struct VerificationSecondStepMessageTests {
     /// The other device's MAC arrives while the user compares, then another MAC of it; the user confirms: the comparison
     /// stays open through the second MAC, the confirmation sends this device's MAC, and the first MAC verifies the device.
     @Test func aSecondMacWhileComparingLeavesTheComparisonOpenAndTheConfirmationVerifies() throws {
-        // Arrange
         var generator = SplitMix64(seed: 60)
         let alice = try MachineFixtures.alice(using: &generator)
         let bob = try MachineFixtures.bob(using: &generator)
@@ -23,12 +22,10 @@ struct VerificationSecondStepMessageTests {
         let first = try MachineFixtures.peerMac(keys: [device], method: .hkdfHmacSha256V2, bobEphemeral: bobEphemeral, alice: comparing, bob: bob)
         let second = try MachineFixtures.peerMac(keys: [device], method: .hkdfHmacSha256, bobEphemeral: bobEphemeral, alice: comparing, bob: bob)
 
-        // Act
         let early = comparing.apply(.message(MachineFixtures.message(.mac(first), from: bob.user, flow: comparing.identity.id)))
         let repeated = comparing.apply(.message(MachineFixtures.message(.mac(second), from: bob.user, flow: comparing.identity.id)))
         let confirmed = comparing.apply(.action(.confirmSas))
 
-        // Assert
         #expect(Self.earlyMac(of: early.phase) == first)
         #expect(Self.earlyMac(of: repeated.phase) == first)
         #expect(repeated.effects.isEmpty)
@@ -40,7 +37,6 @@ struct VerificationSecondStepMessageTests {
     /// Another key of the other device arrives while the user compares, and again after they confirmed, before its MAC:
     /// neither cancels; the confirmation sends this device's MAC, and the MAC then verifies the device.
     @Test func anotherKeyWhileComparingOrAfterTheConfirmationNeverCancels() throws {
-        // Arrange
         var generator = SplitMix64(seed: 61)
         let alice = try MachineFixtures.alice(using: &generator)
         let bob = try MachineFixtures.bob(using: &generator)
@@ -51,14 +47,12 @@ struct VerificationSecondStepMessageTests {
         let mac = try MachineFixtures.peerMac(keys: [device], method: .hkdfHmacSha256V2, bobEphemeral: bobEphemeral, alice: comparing, bob: bob)
         let key = MachineFixtures.message(.key(SasKey(key: otherKey.base64)), from: bob.user, flow: comparing.identity.id)
 
-        // Act
         let whileComparing = comparing.apply(.message(key))
         let confirmed = comparing.apply(.action(.confirmSas))
         let afterConfirming = comparing.apply(
             .message(MachineFixtures.message(.key(SasKey(key: bobEphemeral.publicKey.base64)), from: bob.user, flow: comparing.identity.id)))
         let verified = comparing.apply(.message(MachineFixtures.message(.mac(mac), from: bob.user, flow: comparing.identity.id)))
 
-        // Assert
         #expect(Self.earlyMac(of: whileComparing.phase) == .some(nil))
         #expect(whileComparing.cancelCodes.isEmpty)
         #expect(Self.sendsMac(confirmed))

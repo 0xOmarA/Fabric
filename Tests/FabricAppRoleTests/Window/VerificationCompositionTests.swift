@@ -21,7 +21,6 @@ struct VerificationCompositionTests {
     /// it, the next read of the flows (the commit of the owner's next import) leaves the window with no sheet, the
     /// sheet still shown only that once.
     @Test func incomingRequestOpensTheWindowsSheetOnceAndAClosedSheetStaysClosedAfterTheNextRead() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             try await Self.placeRequest(in: scene, account: account)
         }
@@ -31,7 +30,6 @@ struct VerificationCompositionTests {
         let firstStep = model.state.step
         let verifications = open.session.verifications
 
-        // Act
         verifications.closed(model)
         let readsBefore = verifications.reads
         try await open.untilEveryRecordedCommandIsImported()
@@ -41,7 +39,6 @@ struct VerificationCompositionTests {
         let sheets = open.window.statistics.verificationSheets
         await open.close()
 
-        // Assert
         #expect(firstStep == .incomingRequest)
         #expect(rest == .resting)
         #expect(shownAfterClose == nil)
@@ -52,7 +49,6 @@ struct VerificationCompositionTests {
     /// This Mac's flow in front, row A15): the window shows no sheet, and once the owner imported the cancel the flow is no
     /// longer open, so the other device stops waiting. Before, the quit left the sheet to AppKit and no cancel was sent.
     @Test func aQuitClosesTheFlowsSheetThroughItsOwnCloseAndCancelsTheFlow() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             try await Self.placeRequest(in: scene, account: account)
         }
@@ -62,7 +58,6 @@ struct VerificationCompositionTests {
         let flow = try FlowID("flow-from-alice")
         let openBefore = verifications.flows[flow]?.phase.isOpen
 
-        // Act
         open.composition.takeDownForQuit(everything: false)
         let sheetAfter = open.window.verificationSheet.model == nil
         let shownAfter = verifications.shown == nil
@@ -72,7 +67,6 @@ struct VerificationCompositionTests {
         let openAfter = verifications.flows[flow]?.phase.isOpen
         await open.close()
 
-        // Assert
         #expect(openBefore == true)
         #expect(sheetAfter)
         #expect(shownAfter)
@@ -84,7 +78,6 @@ struct VerificationCompositionTests {
     /// (`InterfaceParts.capture`, the scene's scripted camera): exactly one scan starts, shown in the sheet, so no test
     /// opens the Mac's camera or reaches its device gate. The code the camera sees is recorded as the sheet's scan.
     @Test func scanInTheWindowsSheetStartsOneScanOnTheWindowsCamera() async throws {
-        // Arrange
         let ready = VerificationPhase.ready(
             ReadyInfo(ourMethods: VerificationMachine.supportedMethods, theirMethods: [.qrCodeShowV1, .reciprocateV1], shownCode: nil))
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
@@ -108,7 +101,6 @@ struct VerificationCompositionTests {
         let cameras = open.scene.capture.qrCameras
         let before = cameras.scans.count
 
-        // Act
         model.openCamera()
         host.layoutSubtreeIfNeeded()
         let scans = cameras.scans
@@ -118,7 +110,6 @@ struct VerificationCompositionTests {
         let pending = model.state.pending
         await open.close()
 
-        // Assert
         #expect(before == 0)
         #expect(scans.count == 1)
         #expect(shownInSheet == [true])
@@ -131,19 +122,16 @@ struct VerificationCompositionTests {
     /// a window behind the main window. The flow's surface is a sheet without title bar buttons (it closes only through
     /// its own Cancel or Done), and it is the one verification surface shown.
     @Test func aFlowShowsAsASheetNeverAsAWindowOfItsOwn() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             try await Self.placeRequest(in: scene, account: account)
         }
         await open.waitUntilOwned()
 
-        // Act
         await open.scene.settle { open.window.verificationSheet.model != nil }
         let presence = open.window.verificationSheet
         let sheets = open.window.statistics.verificationSheets
         await open.close()
 
-        // Assert
         guard case .shown(_, let surface, _) = presence else {
             Issue.record("no verification sheet: \(presence)")
             return
@@ -157,7 +145,6 @@ struct VerificationCompositionTests {
     /// The sheet a flow's sheet goes on is the window's topmost sheet: first run's pages while they show, so the flow
     /// Verify This Mac started appears on the page that waits for it, in front of it; the window itself when it has none.
     @Test func theFlowsSheetGoesOnTheWindowsTopmostSheet() {
-        // Arrange
         let sheets = WindowQueues()
         let main = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered, defer: true)
         let pages = SheetWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 360), styleMask: [.titled], backing: .buffered, defer: true)
@@ -165,11 +152,9 @@ struct VerificationCompositionTests {
         pages.isReleasedWhenClosed = false
         let bare = MainWindowController.topmostSheet(of: main, in: sheets)
 
-        // Act
         sheets.begin(pages, on: main)
         let withPages = MainWindowController.topmostSheet(of: main, in: sheets)
 
-        // Assert
         #expect(bare === main)
         #expect(withPages === pages)
     }

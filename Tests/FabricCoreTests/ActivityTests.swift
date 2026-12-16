@@ -9,18 +9,15 @@ struct ActivityTests {
     /// A root that parks at a wait is idle until the wait ends and leaves the ledger when its operation returns; the
     /// busy count fell to zero exactly at the park and at the end.
     @Test func rootIsIdleWhileParkedAndLeavesTheLedgerWhenItEnds() async {
-        // Arrange
         let activity = Activity.tracked()
         let signal = WakeSignal()
         let root = activity.root("loop") { await signal.wait(since: 0) }
         await activity.quiescent()
         let parked = activity.snapshot
 
-        // Act
         signal.notify()
         await root.value
 
-        // Assert
         #expect(parked?.busy == 0)
         #expect(parked?.parked == ["loop"])
         #expect(parked?.quiescences == 1)
@@ -34,16 +31,13 @@ struct ActivityTests {
     /// `Activity.current` is the calling task's activity: inside a tracked root it reads the root's own ledger, which
     /// names the root as the one busy task, and outside every tracked task it is untracked and counts nothing.
     @Test func currentIsTheTrackedCallersOwnLedgerAndUntrackedElsewhere() async {
-        // Arrange
         let activity = Activity.tracked()
         let inside = TimeRecorder<ActivitySnapshot?>(nil)
 
-        // Act
         let root = activity.root("caller") { inside.update { $0 = Activity.current.snapshot } }
         await root.value
         let outside = Activity.current.snapshot
 
-        // Assert
         #expect(inside.value?.running == ["caller"])
         #expect(inside.value?.live == 1)
         #expect(outside == nil)
@@ -52,16 +46,13 @@ struct ActivityTests {
     /// A waiter whose generation already moved returns without parking, so the busy count reaches zero only once, when
     /// the root ends: a wait that let go of its count before registering would show a second quiescence.
     @Test func waiterWhoseGenerationAlreadyMovedNeverReachesASpuriousZero() async {
-        // Arrange
         let activity = Activity.tracked()
         let signal = WakeSignal()
         signal.notify()
 
-        // Act
         let root = activity.root("stale") { await signal.wait(since: 0) }
         await root.value
 
-        // Assert
         let ended = activity.snapshot
         #expect(ended?.quiescences == 1)
         #expect(ended?.imbalances == 0)
@@ -71,7 +62,6 @@ struct ActivityTests {
     /// `notify()` counts the woken task busy before resuming it, so a `quiescent()` that follows the notify returns
     /// only after the task did its work and parked again.
     @Test func wakeCountsTheWokenTaskUntilItParksAgain() async {
-        // Arrange
         let activity = Activity.tracked()
         let signal = WakeSignal()
         let passes = TimeRecorder(0)
@@ -82,11 +72,9 @@ struct ActivityTests {
         }
         await activity.quiescent()
 
-        // Act
         signal.notify()
         await activity.quiescent()
 
-        // Assert
         #expect(passes.value == 1)
         let second = activity.snapshot
         #expect(second?.quiescences == 2)
@@ -99,17 +87,14 @@ struct ActivityTests {
     /// Cancelling a parked waiter counts it busy before resuming it: the root ends with a balanced ledger and leaves no
     /// waiter on the signal.
     @Test func cancelledWaiterIsCountedBeforeItResumes() async {
-        // Arrange
         let activity = Activity.tracked()
         let signal = WakeSignal()
         let root = activity.root("loop") { await signal.wait(since: 0) }
         await activity.quiescent()
 
-        // Act
         root.cancel()
         await root.value
 
-        // Assert
         let ended = activity.snapshot
         #expect(ended?.quiescences == 2)
         #expect(ended?.imbalances == 0)
@@ -120,17 +105,14 @@ struct ActivityTests {
     /// A task on a raw continuation stays busy (it has not reached a declared wait), and a cancelled `quiescent()`
     /// returns without the count reaching zero.
     @Test func rawWaitStaysBusyAndACancelledQuiescenceWaitReturns() async {
-        // Arrange
         let activity = Activity.tracked()
         let gate = RawGate()
         let root = activity.root("raw") { await gate.hold() }
         let waiter = Task { await activity.quiescent() }
 
-        // Act
         waiter.cancel()
         await waiter.value
 
-        // Assert
         let held = activity.snapshot
         #expect(held?.busy == 1)
         #expect(held?.running == ["raw"])
@@ -143,7 +125,6 @@ struct ActivityTests {
     /// An untracked root started by a tracked task clears the mark it would inherit: its waits never park the slot of the
     /// task that created it.
     @Test func untrackedRootStartedByATrackedTaskNeverParksItsCreator() async {
-        // Arrange
         let activity = Activity.tracked()
         let inner = WakeSignal()
         let outer = WakeSignal()
@@ -154,13 +135,11 @@ struct ActivityTests {
         }
         await activity.quiescent()
 
-        // Act
         outer.notify()
         let untracked = await root.value
         inner.notify()
         await untracked.value
 
-        // Assert
         let ended = activity.snapshot
         #expect(ended?.imbalances == 0)
         #expect(ended?.quiescences == 2)
@@ -170,7 +149,6 @@ struct ActivityTests {
     /// A parent awaiting `next()` with no ended child is parked; the child that ends unparks it before its own count
     /// ends, so the count reaches zero next only when the parent parks again.
     @Test func parentAwaitingNextIsParkedAndTheEndingChildHandsItsCountOver() async {
-        // Arrange
         let activity = Activity.tracked()
         let childSignal = WakeSignal()
         let parentSignal = WakeSignal()
@@ -184,11 +162,9 @@ struct ActivityTests {
         await activity.quiescent()
         let waiting = activity.snapshot
 
-        // Act
         childSignal.notify()
         await activity.quiescent()
 
-        // Assert
         #expect(waiting?.parked == ["parent", "child"])
         #expect(waiting?.quiescences == 1)
         let handedOver = activity.snapshot
@@ -205,7 +181,6 @@ struct ActivityTests {
     /// parking, even while another child still runs, and parks only on the `next()` that has to wait for that child.
     @Test(arguments: [1, 3])
     func endedChildrenLeftUnconsumedAreTakenWithoutParking(children: Int) async {
-        // Arrange
         let activity = Activity.tracked()
         let parentSignal = WakeSignal()
         let lateSignal = WakeSignal()
@@ -231,11 +206,9 @@ struct ActivityTests {
         await activity.quiescent()
         let unconsumed = activity.snapshot
 
-        // Act
         parentSignal.notify()
         await activity.quiescent()
 
-        // Assert
         #expect(unconsumed?.parked == ["parent", "late"])
         #expect(unconsumed?.quiescences == 1)
         let waitingForLate = activity.snapshot
@@ -249,10 +222,8 @@ struct ActivityTests {
 
     /// `next()` on a group with no child left returns `nil` without parking the parent.
     @Test func nextWithNoChildLeftReturnsNilWithoutParking() async {
-        // Arrange
         let activity = Activity.tracked()
 
-        // Act
         let root = activity.root("parent") {
             await withTrackedTaskGroup(in: activity, of: Int.self) { group in
                 await group.next()
@@ -260,7 +231,6 @@ struct ActivityTests {
         }
         let result = await root.value
 
-        // Assert
         #expect(result == nil)
         #expect(activity.snapshot?.quiescences == 1)
         #expect(activity.snapshot?.imbalances == 0)
@@ -269,7 +239,6 @@ struct ActivityTests {
     /// A discarding group's parent parks at the end of its scope until the last child has ended, and that child unparks
     /// it before its own count ends.
     @Test func discardingParentParksAtTheScopeEndUntilItsLastChildEnds() async {
-        // Arrange
         let activity = Activity.tracked()
         let childSignal = WakeSignal()
         let parentSignal = WakeSignal()
@@ -283,11 +252,9 @@ struct ActivityTests {
         await activity.quiescent()
         let waiting = activity.snapshot
 
-        // Act
         childSignal.notify()
         await activity.quiescent()
 
-        // Assert
         #expect(waiting?.parked == ["parent", "first", "second"])
         #expect(waiting?.quiescences == 1)
         #expect(activity.snapshot?.parked == ["parent"])
@@ -301,11 +268,9 @@ struct ActivityTests {
     /// A throwing body cancels its tracked children and drains them before rethrowing its typed error; the parent is
     /// busy throughout, so the count reaches zero once, at the end.
     @Test func throwingBodyCancelsAndDrainsItsTrackedChildren() async {
-        // Arrange
         let activity = Activity.tracked()
         let signal = WakeSignal()
 
-        // Act
         let root = activity.root("parent") {
             do throws(GroupStop) {
                 try await withTrackedThrowingTaskGroup(in: activity, of: Void.self) { group throws(GroupStop) in
@@ -319,7 +284,6 @@ struct ActivityTests {
         }
         let threw = await root.value
 
-        // Assert
         #expect(threw)
         let ended = activity.snapshot
         #expect(ended?.live == 0)
@@ -331,7 +295,6 @@ struct ActivityTests {
     /// The acceptance case: a tracked consumer parked on an empty `TrackedStream` leaves the activity at zero, and each
     /// `yield` counts it busy until it has handled the element and parked again.
     @Test func streamConsumerParkedWithNoElementIsIdleAndEachYieldCountsItUntilItParksAgain() async {
-        // Arrange
         let activity = Activity.tracked()
         let pair = TrackedStream<Int>.makeStream()
         let handled = TimeRecorder<[Int]>([])
@@ -343,11 +306,9 @@ struct ActivityTests {
         await activity.quiescent()
         let idle = activity.snapshot
 
-        // Act
         pair.continuation.yield(7)
         await activity.quiescent()
 
-        // Assert
         #expect(idle?.busy == 0)
         #expect(idle?.live == 1)
         #expect(idle?.parked == ["consumer"])
@@ -361,7 +322,6 @@ struct ActivityTests {
 
     /// Elements buffered before the consumer reads are taken without parking, and `finish()` ends the loop after them.
     @Test func bufferedElementsAreReadWithoutParking() async {
-        // Arrange
         let activity = Activity.tracked()
         let pair = TrackedStream<Int>.makeStream()
         pair.continuation.yield(1)
@@ -369,7 +329,6 @@ struct ActivityTests {
         pair.continuation.yield(3)
         pair.continuation.finish()
 
-        // Act
         let consumer = activity.root("consumer") {
             var read: [Int] = []
             for await element in pair.stream {
@@ -379,7 +338,6 @@ struct ActivityTests {
         }
         let read = await consumer.value
 
-        // Assert
         #expect(read == [1, 2, 3])
         #expect(activity.snapshot?.quiescences == 1)
     }
@@ -392,14 +350,11 @@ struct ActivityTests {
         BufferingCase(policy: .unbounded, yields: [.enqueued, .enqueued, .enqueued], kept: [1, 2, 3]),
     ])
     func bufferingPolicyKeepsAndDropsLikeAsyncStream(scenario: BufferingCase) async {
-        // Arrange
         let pair = TrackedStream<Int>.makeStream(bufferingPolicy: scenario.policy)
 
-        // Act
         let yields = [1, 2, 3].map { pair.continuation.yield($0) }
         pair.continuation.finish()
 
-        // Assert
         var kept: [Int] = []
         for await element in pair.stream {
             kept.append(element)
@@ -412,7 +367,6 @@ struct ActivityTests {
     /// Cancelling a parked consumer counts it busy before resuming it with `nil`, terminates the stream once with
     /// `.cancelled` and refuses later elements.
     @Test func cancelledConsumerTerminatesTheStreamOnce() async {
-        // Arrange
         let activity = Activity.tracked()
         let pair = TrackedStream<Int>.makeStream()
         let endings = TimeRecorder<[TrackedStreamTermination]>([])
@@ -422,11 +376,9 @@ struct ActivityTests {
         }
         await activity.quiescent()
 
-        // Act
         consumer.cancel()
         await consumer.value
 
-        // Assert
         #expect(endings.value == [.cancelled])
         #expect(pair.continuation.yield(1) == .terminated)
         #expect(activity.snapshot?.quiescences == 2)
@@ -436,7 +388,6 @@ struct ActivityTests {
     /// Cancelling one of two parked consumers terminates the stream for both: each is counted busy before it resumes
     /// with `nil`, so both loops end and no consumer is left parked on a stream that will never yield again.
     @Test func cancellingOneOfTwoParkedConsumersEndsBoth() async {
-        // Arrange
         let activity = Activity.tracked()
         let pair = TrackedStream<Int>.makeStream()
         let first = activity.root("first") { for await _ in pair.stream {} }
@@ -444,7 +395,6 @@ struct ActivityTests {
         await activity.quiescent()
         let waiting = activity.snapshot
 
-        // Act
         first.cancel()
         await first.value
         await activity.quiescent()
@@ -452,7 +402,6 @@ struct ActivityTests {
         second.cancel()
         await second.value
 
-        // Assert
         #expect(waiting?.parked == ["first", "second"])
         #expect(ended?.live == 0)
         #expect(ended?.quiescences == 2)
@@ -461,30 +410,24 @@ struct ActivityTests {
 
     /// Releasing every copy of the stream terminates it with `.cancelled`; `finish()` afterwards changes nothing.
     @Test func releasedStreamTerminatesWithCancelled() {
-        // Arrange
         let endings = TimeRecorder<[TrackedStreamTermination]>([])
         let continuation = Self.continuationOfReleasedStream(endings)
 
-        // Act
         continuation.finish()
 
-        // Assert
         #expect(endings.value == [.cancelled])
         #expect(continuation.yield(1) == .terminated)
     }
 
     /// A resumption that comes before the task parks ends the wait without parking: the count reaches zero once.
     @Test func continuationResumedBeforeTheWaitNeverParks() async {
-        // Arrange
         let activity = Activity.tracked()
 
-        // Act
         let root = activity.root("waiter") {
             await TrackedContinuation.wait { (resumer: TrackedResumer<Int, Never>) in resumer.resume(returning: 7) }
         }
         let value = await root.value
 
-        // Assert
         #expect(value == 7)
         #expect(activity.snapshot?.quiescences == 1)
         #expect(activity.snapshot?.imbalances == 0)
@@ -492,7 +435,6 @@ struct ActivityTests {
 
     /// A continuation resumed later parks its task until then; the first resumption wins and the second is refused.
     @Test func continuationParksUntilItsFirstResumption() async {
-        // Arrange
         let activity = Activity.tracked()
         let pending = TimeRecorder<TrackedResumer<Int, Never>?>(nil)
         let root = activity.root("waiter") {
@@ -504,11 +446,9 @@ struct ActivityTests {
         let parked = activity.snapshot
         let resumer = pending.value
 
-        // Act
         let first = resumer?.resume(returning: 5)
         let second = resumer?.resume(returning: 6)
 
-        // Assert
         #expect(parked?.parked == ["waiter"])
         #expect(first == true)
         #expect(second == false)
@@ -519,10 +459,8 @@ struct ActivityTests {
 
     /// A continuation resumed with a typed error throws it from the wait; resumed before the wait, it never parks.
     @Test func continuationResumedWithAnErrorThrowsIt() async {
-        // Arrange
         let activity = Activity.tracked()
 
-        // Act
         let root = activity.root("waiter") {
             do throws(GroupStop) {
                 _ = try await TrackedContinuation.wait { (resumer: TrackedResumer<Int, GroupStop>) in
@@ -534,7 +472,6 @@ struct ActivityTests {
             }
         }
 
-        // Assert
         #expect(await root.value == .requested)
         #expect(activity.snapshot?.quiescences == 1)
     }
@@ -542,7 +479,6 @@ struct ActivityTests {
     /// A wait that ends on cancellation, parked when its task is cancelled, ends with its cancellation value: the task
     /// counts busy, ends, and the resumer its waker kept no longer ends anything (CR-W13-152).
     @Test func cancellingAParkedCancellableWaitEndsItWithItsCancellationValue() async {
-        // Arrange
         let activity = Activity.tracked()
         let pending = TimeRecorder<TrackedResumer<Int, Never>?>(nil)
         let root = activity.root("waiter") {
@@ -553,14 +489,12 @@ struct ActivityTests {
         await activity.quiescent()
         let parked = activity.snapshot
 
-        // Act
         root.cancel()
         await activity.quiescent()
         let afterCancel = activity.snapshot
         let late = pending.value?.resume(returning: 5)
         let value = await root.value
 
-        // Assert
         #expect(parked?.parked == ["waiter"])
         #expect(afterCancel?.live == 0)
         #expect(late == false)
@@ -571,7 +505,6 @@ struct ActivityTests {
     /// A task cancelled before it waits returns the cancellation value at once: the waker never gets a resumer and the
     /// task never parks there (it parked once before, at the signal its cancellation ended) (CR-W13-152).
     @Test func cancellableWaitOfAnAlreadyCancelledTaskNeverParks() async {
-        // Arrange
         let activity = Activity.tracked()
         let signal = WakeSignal()
         let pending = TimeRecorder<TrackedResumer<Int, Never>?>(nil)
@@ -583,14 +516,12 @@ struct ActivityTests {
         }
         await activity.quiescent()
 
-        // Act
         root.cancel()
         await activity.quiescent()
         let handed = pending.value
         handed?.resume(returning: 5)
         let value = await root.value
 
-        // Assert
         #expect(handed == nil)
         #expect(value == 0)
         #expect(activity.snapshot?.quiescences == 2)
@@ -600,7 +531,6 @@ struct ActivityTests {
     /// cancellation value: the task ends, and the resumer the outside source kept (a browser sheet's completion) no
     /// longer ends anything.
     @Test func cancellingACancellableExternalWaitEndsItWithItsCancellationValue() async {
-        // Arrange
         let activity = Activity.tracked()
         let pending = TimeRecorder<TrackedResumer<String, Never>?>(nil)
         let root = activity.root("sheet") {
@@ -611,13 +541,11 @@ struct ActivityTests {
         await activity.quiescent()
         let waiting = activity.snapshot
 
-        // Act
         root.cancel()
         await activity.quiescent()
         let late = pending.value?.resume(returning: "callback")
         let value = await root.value
 
-        // Assert
         #expect(waiting?.external == ["ui.webAuthentication"])
         #expect(late == false)
         #expect(value == "abandoned")
@@ -628,7 +556,6 @@ struct ActivityTests {
     /// An external wait leaves its task idle and names its source while it is pending; the answer counts the task busy
     /// before resuming it and clears the source.
     @Test func externalWaitNamesItsSourceUntilItIsAnswered() async {
-        // Arrange
         let activity = Activity.tracked()
         let pending = TimeRecorder<TrackedResumer<String, Never>?>(nil)
         let root = activity.root("exchange") {
@@ -639,11 +566,9 @@ struct ActivityTests {
         await activity.quiescent()
         let waiting = activity.snapshot
 
-        // Act
         pending.value?.resume(returning: "200")
         let answer = await root.value
 
-        // Assert
         #expect(waiting?.external == ["net.exchange"])
         #expect(waiting?.busy == 0)
         #expect(answer == "200")

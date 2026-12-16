@@ -18,7 +18,6 @@ struct LogExportExchangeTests {
     /// clock moved (the answer ends the wait), each process exported from the request's start, and none of the
     /// exchange's files is left.
     @Test func nonAdministratorExportMergesTheAgentsEntriesInTimeOrder() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let folder = LogExportFolder(paths: FabricPaths(root: try TestScratch.newFolder(named: "exchange-answered")))
         let bus = SignalBus()
@@ -29,7 +28,6 @@ struct LogExportExchangeTests {
         let export = AppLogExport(folder: folder, source: app, signals: bus.end("app"), time: time.timeSource)
         let destination = folder.root.appending(path: "fabric-logs.txt")
 
-        // Act
         let exporting = time.activity.root("test.export") { await ExchangeResult.of(export, to: destination) }
         await time.settle()
         let result = await exporting.value
@@ -37,7 +35,6 @@ struct LogExportExchangeTests {
         let lines = try String(contentsOf: destination, encoding: .utf8).split(separator: "\n").map(String.init)
         let left = folder.fileNames()
 
-        // Assert
         #expect(result == .written(LogExportSummary(scope: .thisProcessAndAgent, entries: 2 * ExchangeSamples.linesPerProcess)))
         #expect(lines.map { $0.split(separator: "\t")[2] } == ["app", "agent", "app", "agent", "app", "agent", "app", "agent", "app", "agent"])
         #expect(lines.allSatisfy { !$0.contains(ExchangeSamples.token) })
@@ -50,7 +47,6 @@ struct LogExportExchangeTests {
     /// No agent runs: the export waits `agentWait` on the clock, no less, then writes the app's lines alone, as an
     /// export of this process.
     @Test func withNoAgentTheExportWritesTheAppsEntriesAloneAfterTheWait() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let folder = LogExportFolder(paths: FabricPaths(root: try TestScratch.newFolder(named: "exchange-unanswered")))
         let bus = SignalBus()
@@ -59,7 +55,6 @@ struct LogExportExchangeTests {
         let destination = folder.root.appending(path: "fabric-logs.txt")
         let finished = ExchangeFlag()
 
-        // Act
         let exporting = time.activity.root("test.export") {
             let result = await ExchangeResult.of(export, to: destination)
             finished.raise()
@@ -72,7 +67,6 @@ struct LogExportExchangeTests {
         let result = await exporting.value
         let lines = try String(contentsOf: destination, encoding: .utf8).split(separator: "\n")
 
-        // Assert
         #expect(!finishedBeforeTheWait)
         #expect(result == .written(LogExportSummary(scope: .thisProcess, entries: ExchangeSamples.linesPerProcess)))
         #expect(lines.count == ExchangeSamples.linesPerProcess)
@@ -81,7 +75,6 @@ struct LogExportExchangeTests {
 
     /// An administrator's store holds every process: the export reads it once and asks no agent.
     @Test func administratorExportReadsEveryProcessAndAsksNoAgent() async throws {
-        // Arrange
         let time = ManualTimeSource()
         let folder = LogExportFolder(paths: FabricPaths(root: try TestScratch.newFolder(named: "exchange-administrator")))
         let bus = SignalBus()
@@ -90,10 +83,8 @@ struct LogExportExchangeTests {
         let export = AppLogExport(folder: folder, source: app, signals: bus.end("app"), time: time.timeSource)
         let destination = folder.root.appending(path: "fabric-logs.txt")
 
-        // Act
         let result = await ExchangeResult.of(export, to: destination)
 
-        // Assert
         #expect(result == .written(LogExportSummary(scope: .allProcesses, entries: 2 * ExchangeSamples.linesPerProcess)))
         #expect(bus.posted.isEmpty)
         #expect(app.startsAsked.isEmpty)

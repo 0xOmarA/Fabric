@@ -50,14 +50,12 @@ struct LaunchTellsNobodyTests {
     /// person in this session: no receipt, marker or typing reaches the server, its row stays bold and its New line stays
     /// above the unread message (the person's own earlier message marks where they read to).
     @Test func aRelaunchShowsTheRememberedConversationAndTellsNobodyItWasRead() async throws {
-        // Arrange
         let attending = SuiteAttention(.attended)
         let own = SceneMessage.ownText("$own-earlier:fabric.test", in: Self.newest, body: "Morning", at: 1_700_000_150_000)
         let open = try await OpenWindow.launch(rooms: 2, messages: 1, extra: [own] + Self.unread(), attention: .standIn(attending)) { scene, account in
             try await scene.select(Self.newest, of: account.key)
         }
 
-        // Act
         await open.scene.settle { open.session.shownRoom == Self.newest && !open.window.timeline.displayed.isEmpty }
         await open.scene.settle { open.session.listModel.content.items.allSatisfy { $0.badge != .notCounted } }
         await Self.attendLong(open)
@@ -67,7 +65,6 @@ struct LaunchTellsNobodyTests {
         let newLine = open.window.timeline.displayed.contains { $0.id == .readMarker }
         await open.close()
 
-        // Assert
         #expect(shown == Self.newest)
         #expect(told.isEmpty, "sent for a conversation the app restored: \(told)")
         #expect(Self.unread(badge), "the restored conversation's row: \(String(describing: badge))")
@@ -77,7 +74,6 @@ struct LaunchTellsNobodyTests {
     /// The restored conversation counts as seen once the person clicks in it: from then its rows dwell as any shown
     /// conversation's do, and the receipt for its newest message goes.
     @Test func aClickInTheRestoredConversationCountsItAsSeen() async throws {
-        // Arrange
         let attending = SuiteAttention(.attended)
         let open = try await OpenWindow.launch(rooms: 2, messages: 1, extra: Self.unread(), attention: .standIn(attending)) { scene, account in
             try await scene.select(Self.newest, of: account.key)
@@ -93,13 +89,11 @@ struct LaunchTellsNobodyTests {
                 with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: windowNumber, context: nil, eventNumber: 0,
                 clickCount: 1, pressure: 1))
 
-        // Act
         open.window.personActed(click)
         await Self.attendLong(open)
         let told = Self.toldOthers(open)
         await open.close()
 
-        // Assert
         #expect(beforeClick.isEmpty, "\(beforeClick)")
         #expect(told.contains { $0.contains("/receipt/") && $0.contains("$newest-unread") }, "\(told)")
     }
@@ -107,13 +101,11 @@ struct LaunchTellsNobodyTests {
     /// A first launch after signing in on this Mac, or any launch with no conversation remembered, opens none, and a
     /// visit to Home opens none either: nothing reaches the server and both rows stay bold.
     @Test func aLaunchWithNothingRememberedOpensNoneEvenAtHomeAndTellsNobody() async throws {
-        // Arrange
         let attending = SuiteAttention(.attended)
         let open = try await OpenWindow.launch(rooms: 2, messages: 1, extra: Self.unread(), attention: .standIn(attending))
         await open.scene.settle { open.session.listModel.content.items.count == 2 && open.session.listModel.content.items.allSatisfy { $0.badge != .notCounted } }
         await open.commandsSettled()
 
-        // Act
         open.window.perform(.home)
         await open.commandsSettled()
         await Self.attendLong(open)
@@ -122,7 +114,6 @@ struct LaunchTellsNobodyTests {
         let badges = Dictionary(uniqueKeysWithValues: open.session.listModel.content.items.map { ($0.id, $0.badge) })
         await open.close()
 
-        // Assert
         #expect(shown == nil)
         #expect(told.isEmpty, "\(told)")
         #expect(Self.unread(badges[Self.older]) && Self.unread(badges[Self.newest]), "\(badges)")
@@ -131,7 +122,6 @@ struct LaunchTellsNobodyTests {
     /// The first visit of a second account, chosen in the account menu, opens none of its conversations: nothing
     /// reaches the server for its unread conversation and the row stays bold.
     @Test func aSecondAccountsFirstVisitOpensNoneAndTellsNobody() async throws {
-        // Arrange
         let attending = SuiteAttention(.attended)
         let others = WindowAccountSwitchTests.others
         let open = try await OpenWindow.launch(rooms: 2, messages: 1, extra: Self.unread(), attention: .standIn(attending)) { scene, _ in
@@ -141,7 +131,6 @@ struct LaunchTellsNobodyTests {
         }
         await open.commandsSettled()
 
-        // Act
         try await WindowAccountSwitchTests.choose(AppScene.secondAccount, in: open)
         let session = open.session
         await open.scene.settle { session.listModel.content.items.contains { $0.id == others[0] && $0.badge != .notCounted } }
@@ -151,7 +140,6 @@ struct LaunchTellsNobodyTests {
         let badge = session.listModel.content.items.first { $0.id == others[0] }?.badge
         await open.close()
 
-        // Assert
         #expect(session.surface.key == AppScene.secondAccount)
         #expect(shown == nil, "\(String(describing: shown))")
         #expect(told.isEmpty, "\(told)")

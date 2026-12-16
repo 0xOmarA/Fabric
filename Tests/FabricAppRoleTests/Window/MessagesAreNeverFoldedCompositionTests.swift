@@ -32,12 +32,10 @@ struct MessagesAreNeverFoldedCompositionTests {
     /// "Show More", its text view holds every line of the text and its row is at least as tall as the text.
     /// Opening Pins inside the scene makes the controller's text preparation part of the manual clock's activity.
     @Test func aLongMessageShowsWholeWhereverItIsRead() async throws {
-        // Arrange
         let open = try await Self.launch()
         let window = open.window
         let id = TimelineRowID.item(.event(Self.long))
 
-        // Act
         try await open.showRoomWithRows(Self.room)
         let messagesRow = await Self.settledRow(open) { Self.row(id, in: window.timeline) }
         let messages = Self.faults(of: messagesRow)
@@ -62,7 +60,6 @@ struct MessagesAreNeverFoldedCompositionTests {
         let pin = Self.faults(of: pinRow)
         await open.close()
 
-        // Assert
         #expect(messages.isEmpty, "Messages tab: \(messages)")
         #expect(panel.isEmpty, "thread panel: \(panel)")
         #expect(card.isEmpty, "Threads tab card: \(card)")
@@ -72,7 +69,6 @@ struct MessagesAreNeverFoldedCompositionTests {
     /// The same message as a search result is an excerpt of a message that lives in its conversation: the card cuts it
     /// and offers "Show More".
     @Test func theSameMessageFoldsInTheSearchResults() async throws {
-        // Arrange
         let open = try await OpenWindow.launch(
             rooms: 1, messages: 0, extra: [Self.longMessage], state: [0: SearchPageWindowTests.privateRooms[0] ?? []], time: ManualTimeSource())
         await open.commandsSettled()
@@ -81,7 +77,6 @@ struct MessagesAreNeverFoldedCompositionTests {
         SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
         let corpus = try SearchPageWindowTests.corpus(rooms: [Self.room], messages: [(Self.long, Self.room, Self.lines.joined(separator: "\n"))])
 
-        // Act
         let page = try await SearchPageWindowTests.usePage(in: open, corpus: corpus, query: "plan") { page in
             guard let card = page.cards.first, card.drawsRow, card.row.textView.text != nil else {
                 return false
@@ -94,7 +89,6 @@ struct MessagesAreNeverFoldedCompositionTests {
         let whole = card.whole
         await open.close()
 
-        // Assert
         #expect(offersShowMore)
         #expect(!whole)
     }

@@ -27,10 +27,8 @@ import Testing
         URICase(text: "turn:turn.example.org?foo=bar", outcome: .rejected(.unsupportedQuery)),
     ])
     func eachUriIsValidatedAlone(_ example: URICase) {
-        // Arrange
         let text = example.text
 
-        // Act
         let outcome: URIOutcome
         do {
             outcome = .accepted(try IceServerURI(validating: text).description)
@@ -38,22 +36,18 @@ import Testing
             outcome = .rejected(error)
         }
 
-        // Assert
         #expect(outcome == example.outcome)
     }
 
     /// An invalid URI in the response is dropped and the rest form the servers: STUN without credentials and
     /// TURN with the response's credentials.
     @Test func invalidUriIsDroppedAndTheRestAreKept() async {
-        // Arrange
         let sender = ScriptedTurnServer(answers: [.servers(uris: ["turn://bad", "turn:192.0.2.1:3478?transport=udp", "stun:192.0.2.1:3478?transport=udp"], ttl: 600)])
         let cache = TurnCredentialCache(sender: sender, account: TurnFixture.account, time: TurnFixture.time(ManualClock()))
 
-        // Act
         let servers = await cache.iceServers()
         let state = await cache.state
 
-        // Assert
         #expect(servers.map { $0.uris.map(\.description) } == [["stun:192.0.2.1:3478"], ["turn:192.0.2.1:3478?transport=udp"]])
         #expect(servers.map(\.credential) == [.none, .turn(IceCredential(username: "1700000000:@alice:fabric.test", password: Passphrase("secret")))])
         guard case .servers(let configuration) = state else {
@@ -65,19 +59,16 @@ import Testing
 
     /// The entry is fetched again once it is half its `ttl` old, not before.
     @Test func entryIsFetchedAgainAfterHalfItsTtl() async {
-        // Arrange
         let clock = ManualClock()
         let sender = ScriptedTurnServer(answers: [.servers(uris: ["turn:192.0.2.1"], ttl: 600), .servers(uris: ["turn:192.0.2.2"], ttl: 600)])
         let cache = TurnCredentialCache(sender: sender, account: TurnFixture.account, time: TurnFixture.time(clock))
         _ = await cache.iceServers()
 
-        // Act
         await clock.advance(by: .seconds(299))
         let early = await cache.iceServers()
         await clock.advance(by: .seconds(1))
         let refreshed = await cache.iceServers()
 
-        // Assert
         #expect(sender.requests == 2)
         #expect(early.first?.uris.map(\.description) == ["turn:192.0.2.1"])
         #expect(refreshed.first?.uris.map(\.description) == ["turn:192.0.2.2"])
@@ -87,7 +78,6 @@ import Testing
     /// Fetched credentials are due again at half their `ttl`; nothing is due before a fetch or when the server offers no
     /// TURN.
     @Test func credentialsAreDueAgainAtHalfTheirTtl() async {
-        // Arrange
         let clock = ManualClock()
         let sender = ScriptedTurnServer(answers: [.servers(uris: ["turn:192.0.2.1"], ttl: 600)])
         let cache = TurnCredentialCache(sender: sender, account: TurnFixture.account, time: TurnFixture.time(clock))
@@ -95,13 +85,11 @@ import Testing
             sender: ScriptedTurnServer(answers: [.failure(.rejected(.notFound, status: 404))]), account: TurnFixture.account, time: TurnFixture.time(clock))
         let before = await cache.untilRefresh()
 
-        // Act
         _ = await cache.iceServers()
         _ = await absent.iceServers()
         let atFetch = await cache.untilRefresh()
         await clock.advance(by: .seconds(100))
 
-        // Assert
         #expect(before == nil)
         #expect(atFetch == .seconds(300))
         #expect(await cache.untilRefresh() == .seconds(200))
@@ -109,12 +97,10 @@ import Testing
     }
 
     @Test func notFoundIsConfirmedAbsentAndRecheckedAfterSixHours() async {
-        // Arrange
         let clock = ManualClock()
         let sender = ScriptedTurnServer(answers: [.failure(.rejected(.notFound, status: 404)), .servers(uris: ["turn:192.0.2.1"], ttl: 600)])
         let cache = TurnCredentialCache(sender: sender, account: TurnFixture.account, time: TurnFixture.time(clock))
 
-        // Act
         let absent = await cache.iceServers()
         await cache.ringArrived()
         await clock.advance(by: .seconds(6 * 3_600 - 1))
@@ -123,7 +109,6 @@ import Testing
         await clock.advance(by: .seconds(1))
         let found = await cache.iceServers()
 
-        // Assert
         #expect(absent.isEmpty)
         #expect(stillAbsent.isEmpty)
         #expect(stateBefore == .confirmedAbsent)
@@ -134,7 +119,6 @@ import Testing
     /// A failed refresh keeps credentials that are still within their `ttl`, and yields none once they
     /// expired.
     @Test func failedRefreshKeepsCredentialsOnlyWithinTheirTtl() async {
-        // Arrange
         let clock = ManualClock()
         let sender = ScriptedTurnServer(answers: [
             .servers(uris: ["turn:192.0.2.1"], ttl: 600), .failure(.serverUnavailable(status: 503)),
@@ -143,13 +127,11 @@ import Testing
         let cache = TurnCredentialCache(sender: sender, account: TurnFixture.account, time: TurnFixture.time(clock))
         _ = await cache.iceServers()
 
-        // Act
         await clock.advance(by: .seconds(400))
         let kept = await cache.iceServers()
         await clock.advance(by: .seconds(200))
         let expired = await cache.iceServers()
 
-        // Assert
         #expect(kept.map { $0.uris.map(\.description) } == [["turn:192.0.2.1"]])
         #expect(expired.isEmpty)
         #expect(sender.requests == 3)
@@ -160,7 +142,6 @@ import Testing
     /// goes on with no servers; the fetch goes on, and the call after it uses what the fetch brought without asking
     /// again.
     @Test func callSetupWaitsForTheFetchAtMostThePatience() async {
-        // Arrange
         let clock = ManualClock()
         let server = HeldTurnServer(answers: [.servers(uris: ["turn:192.0.2.1"], ttl: 600)])
         let cache = TurnCredentialCache(sender: server, account: TurnFixture.account, time: TurnFixture.time(clock))
@@ -172,7 +153,6 @@ import Testing
         }
         await clock.activity.quiescent()
 
-        // Act
         await clock.advance(by: TurnCredentialCache.setupPatience - .milliseconds(1))
         let returnedEarly = returned.isSet
         await clock.advance(by: .milliseconds(1))
@@ -182,7 +162,6 @@ import Testing
         let first = await setup.value
         let second = await cache.iceServers()
 
-        // Assert
         #expect(!returnedEarly, "the call went on before the patience")
         #expect(returnedAtPatience, "the call still waited for the fetch at the end of the patience")
         #expect(first.isEmpty)
@@ -193,13 +172,11 @@ import Testing
     /// A ring starts the fetch and returns at once, whatever the fetch waits for: the call intake that tells the cache of
     /// a ring never waits behind it, so a hangup or another call after the ring is not held back.
     @Test func aRingStartsTheFetchWithoutWaitingForIt() async {
-        // Arrange
         let clock = ManualClock()
         let server = HeldTurnServer(answers: [.servers(uris: ["turn:192.0.2.1"], ttl: 600)])
         let cache = TurnCredentialCache(sender: server, account: TurnFixture.account, time: TurnFixture.time(clock))
         let returned = ReturnFlag()
 
-        // Act
         let ring = clock.activity.root("test.ring") {
             await cache.ringArrived()
             returned.set()
@@ -213,7 +190,6 @@ import Testing
         await ring.value
         let fetched = await cache.state
 
-        // Assert
         #expect(returnedWhileHeld, "the ring waited for the fetch")
         #expect(whileHeld == .empty)
         #expect(asked == 1)

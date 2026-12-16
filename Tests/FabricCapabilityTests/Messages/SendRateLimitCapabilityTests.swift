@@ -35,7 +35,6 @@ struct SendRateLimitCapabilityTests {
     /// Bob is served.)
     @Test func burstOverTheLimitWaitsAsToldAndArrivesInOrderOnce() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.registerUser(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await scenario.server.createRoom(as: bob, CapabilityRoomSetup(name: "Burst", invite: [alice.userID], members: [alice]))
@@ -47,7 +46,6 @@ struct SendRateLimitCapabilityTests {
             let mark = try await app.listener.logMark()
             let typed = (1...5).map { "m\($0)" }
 
-            // Act
             for text in typed {
                 try await app.send(text)
                 /* The next message is typed once this one is recorded: two Returns inside one inbox write join their
@@ -58,7 +56,6 @@ struct SendRateLimitCapabilityTests {
                 (try? app.shownMessages().filter { $0.sender == alice.userID }.count) == typed.count
             }
 
-            // Assert
             let sends = try await app.listener.finishedLog(since: mark) { $0.method == "PUT" && $0.path.contains("/send/m.room.message/") }
             let atTuwunel = try await scenario.server.history(of: room, as: bob).filter { $0.type == "m.room.message" }
             #expect(failures.isEmpty)
@@ -74,7 +71,6 @@ struct SendRateLimitCapabilityTests {
     /// seconds have passed it goes by itself, once, and is placed after the first.
     @Test func longWaitSaysTheServerAskedToSlowDownAndSendsByItself() async throws {
         try await CapabilityScenario.run { scenario in
-            // Arrange
             let bob = try await scenario.server.registerUser(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await scenario.server.createRoom(as: bob, CapabilityRoomSetup(name: "Slow", invite: [alice.userID], members: [alice]))
@@ -89,7 +85,6 @@ struct SendRateLimitCapabilityTests {
                 (try? app.shownMessages().contains { $0.text == "first" }) == true && (try? app.slowedEcho()) != nil
             }
 
-            // Act
             try await app.server.timeline.advance(by: .seconds(3))
             try await app.server.timeline.settle()
             let words = try app.slowedEcho().map { SendingState.asked($0) }
@@ -99,7 +94,6 @@ struct SendRateLimitCapabilityTests {
                 (try? app.shownMessages().filter { $0.sender == alice.userID }.map(\.text)) == ["first", "second"]
             }
 
-            // Assert
             let sends = try await app.listener.finishedLog(since: mark) { $0.method == "PUT" && $0.path.contains("/send/m.room.message/") }
             let atTuwunel = try await scenario.server.history(of: room, as: bob).filter { $0.type == "m.room.message" }
             #expect(words == .status("Sending · The server asked Fabric to slow down"))

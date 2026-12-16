@@ -23,7 +23,6 @@ struct TranscriptControllerTests {
     /// live end hides it; scrolled away again, one more arriving shows 1, and opening another room hides it and forgets
     /// the count.
     @Test func jumpPillsFollowTheScrollState() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!pill:example.org")
         let other = try RoomId("!quiet:example.org")
@@ -35,7 +34,6 @@ struct TranscriptControllerTests {
         _ = await window.show(room)
         let clip = try #require(window.timeline.view.subviews.compactMap { $0 as? NSScrollView }.first).contentView
 
-        // Act
         clip.scroll(to: .zero)
         window.layout()
         try await Self.arrive(["$a1", "$a2", "$a3"], in: room, store: store, window: window)
@@ -50,7 +48,6 @@ struct TranscriptControllerTests {
         _ = await window.show(other)
         let inTheOtherRoom = window.timeline.jumpPillCount
 
-        // Assert
         #expect(whileAway == 3)
         #expect(atTheLiveEnd == nil)
         #expect(awayAgain == 1)
@@ -63,7 +60,6 @@ struct TranscriptControllerTests {
     /// them), scrolled to its middle, that loads forward to the live end appends the newer hundred rows, Alice's among
     /// them, and the pill stays hidden: they are history loaded forward, not messages that arrived.
     @Test func forwardPagesOfHistoryAreNotCountedAsArrivals() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!forward:example.org")
         try await store.join(room, name: "Forward", members: [ListsStore.alice])
@@ -82,11 +78,9 @@ struct TranscriptControllerTests {
         window.layout()
         let startedAtTheLiveEnd = model.reachesLiveEnd
 
-        // Act
         model.loadNewer()
         await window.run { window.timeline.displayed.contains { $0.id == newest } }
 
-        // Assert
         #expect(!startedAtTheLiveEnd)
         #expect(model.reachesLiveEnd)
         #expect(window.timeline.jumpPillCount == nil)
@@ -98,7 +92,6 @@ struct TranscriptControllerTests {
     /// read from its top and so not pinned to its newest row, grows with no scroll: the growth prepares the newly visible
     /// rows' text, so none shows an empty body.
     @Test func rowsShownBeforeTheListGrewGetTheirTextWhenItGrows() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!grow:example.org")
         try await store.join(room, name: "Grow", members: [ListsStore.alice])
@@ -111,12 +104,10 @@ struct TranscriptControllerTests {
         window.timeline.table.scroll(.zero)
         await census.activity.quiescent()
 
-        // Act
         window.window.setContentSize(TimelineWindow.size)
         window.layout()
         await census.activity.quiescent()
 
-        // Assert
         let textRows = window.rowViews().values.filter { $0.item.map { TimelineRowMetrics.kind(of: $0) == .message } ?? false }
         #expect(textRows.count > 3)
         #expect(textRows.allSatisfy { $0.textView.text != nil })
@@ -127,7 +118,6 @@ struct TranscriptControllerTests {
     /// A day divider that says "Today" says "Yesterday" once the day reader moves to the next day: the move asks for a
     /// frame by itself, and the frame redraws the divider.
     @Test func dayDividersFollowTheCurrentDay() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!days:example.org")
         try await store.join(room, name: "Days", members: [ListsStore.alice])
@@ -139,14 +129,12 @@ struct TranscriptControllerTests {
         await window.run { !window.frames.running }
         let before = Self.dividerWords(in: window)
 
-        // Act
         day.current = .known(try DayStamp(year: 2023, month: 11, day: 15))
         let asked = window.frames.running
         window.frames.refresh()
         window.layout()
         let after = Self.dividerWords(in: window)
 
-        // Assert
         #expect(before == ["Today"])
         #expect(asked)
         #expect(after == ["Yesterday"])
@@ -157,7 +145,6 @@ struct TranscriptControllerTests {
     /// A message on its way, shown a day after the room's last message, draws on the table after that message under its
     /// own day's divider, with nothing under it (DESIGN 3.12.2).
     @Test func echoOfALaterDayShowsUnderItsDivider() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!echo:example.org")
         try await store.join(room, name: "Echo", members: [ListsStore.alice])
@@ -166,13 +153,11 @@ struct TranscriptControllerTests {
         let window = TimelineWindow(store: store)
         let model = window.model(of: room, echoes: echoes, clock: ListsFixedClock(instant: ServerInstant(milliseconds: 1_700_000_100_000 + 86_400_000)))
 
-        // Act
         window.timeline.show(model, history: window.pagination)
         await window.run { window.timeline.displayed.contains { $0.id == .item(.outgoing(echoes.transaction)) } }
         let tail = window.timeline.displayed.suffix(2).map(\.id)
         let echoView = window.rowViews().first { $0.value.item?.id == .item(.outgoing(echoes.transaction)) }?.value
 
-        // Assert
         #expect(window.timeline.table.numberOfRows == window.timeline.displayed.count)
         #expect(tail == [.daySeparator(try DayStamp(year: 2023, month: 11, day: 15), before: .outgoing(echoes.transaction)), .item(.outgoing(echoes.transaction))])
         #expect(echoView != nil)

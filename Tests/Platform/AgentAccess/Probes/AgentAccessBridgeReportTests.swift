@@ -10,7 +10,6 @@ extension PlatformChecks {
     @Suite struct AgentAccessBridgeReportTests {
         /// The footprint, the round trip's median and p95 over 200 requests and the exit after stdin's end.
         @Test(.registersABackgroundItem) func bridgeReportsItsFootprintRoundTripAndExit() async throws {
-            // Arrange
             let bundle = try await AgentAccessProbes.listening().bundle
             defer { bundle.tearDown() }
             let facts = try FactRecord("AA-B9-report")
@@ -19,7 +18,6 @@ extension PlatformChecks {
             defer { bridge.stop() }
             _ = try AgentAccessBridgeChecks.answer(bridge, to: AgentAccessBridgeChecks.line(id: 0))
 
-            // Act
             var roundTrips: [Duration] = []
             for id in 1...200 {
                 let start = ContinuousClock.now
@@ -37,13 +35,11 @@ extension PlatformChecks {
             try facts.note("exitAfterStdinEnd", "\(exit)")
             try facts.finish()
 
-            // Assert
             #expect(roundTrips.count == 200)
         }
 
         /// The time a connected bridge takes to exit after `SIGINT` and after `SIGTERM`.
         @Test(.registersABackgroundItem) func bridgeReportsItsExitAfterASignal() async throws {
-            // Arrange
             let bundle = try await AgentAccessProbes.listening().bundle
             defer { bundle.tearDown() }
             let facts = try FactRecord("AA-B9-signals-report")
@@ -54,14 +50,12 @@ extension PlatformChecks {
             _ = try AgentAccessBridgeChecks.answer(interrupted, to: AgentAccessBridgeChecks.line(id: 1))
             _ = try AgentAccessBridgeChecks.answer(terminated, to: AgentAccessBridgeChecks.line(id: 1))
 
-            // Act
             let afterInterrupt = Self.timeToExit(interrupted) { kill(interrupted.pid, SIGINT) }
             let afterTerminate = Self.timeToExit(terminated) { kill(terminated.pid, SIGTERM) }
             try facts.note("exitAfterSIGINT", "\(afterInterrupt)")
             try facts.note("exitAfterSIGTERM", "\(afterTerminate)")
             try facts.finish()
 
-            // Assert
             #expect(!interrupted.process.isRunning && !terminated.process.isRunning)
         }
 

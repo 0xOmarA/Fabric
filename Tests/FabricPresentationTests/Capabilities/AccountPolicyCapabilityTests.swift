@@ -19,15 +19,12 @@ struct AccountPolicyCapabilityTests {
     /// `m.profile_fields` allowing only `avatar_url` on a v1.16 server: the member is offered the photo but neither the
     /// display name nor its removal, each refused by the capability.
     @Test func memberIsNotOfferedADisplayNameTheServerManages() {
-        // Arrange
         let capabilities = Self.member(capabilities: ServerCapabilities(profileFields: ProfileFieldsCapability(enabled: true, allowed: ["avatar_url"])))
 
-        // Act
         let name = capabilities.availability(of: .setDisplayName)
         let removal = capabilities.availability(of: .removeDisplayName)
         let photo = capabilities.availability(of: .setProfilePhoto)
 
-        // Assert
         #expect(name == .notOfferedByServer(.capability(.profileFields)))
         #expect(removal == .notOfferedByServer(.capability(.profileFields)))
         #expect(photo == .offered)
@@ -36,15 +33,12 @@ struct AccountPolicyCapabilityTests {
     /// A server advertising v1.15 without `m.profile_fields`: the name and the photo stay offered through the deprecated
     /// flags, `m.set_avatar_url: false` withholds the photo, and removing the name needs v1.16.
     @Test func memberOnAServerBeforeVersionOneSixteenIsNotOfferedRemoval() {
-        // Arrange
         let capabilities = Self.member(versions: ["v1.15"], capabilities: ServerCapabilities(setAvatarUrl: BooleanCapability(enabled: false)))
 
-        // Act
         let name = capabilities.availability(of: .setDisplayName)
         let removal = capabilities.availability(of: .removeDisplayName)
         let photo = capabilities.availability(of: .setProfilePhoto)
 
-        // Assert
         #expect(name == .offered)
         #expect(removal == .notOfferedByServer(.specVersion(MatrixVersion(major: 1, minor: 16))))
         #expect(photo == .notOfferedByServer(.capability(.setAvatarUrl)))
@@ -53,14 +47,11 @@ struct AccountPolicyCapabilityTests {
     /// `m.change_password` and `m.3pid_changes` disabled: the member is offered neither the password nor contact
     /// addresses, while signing out everywhere and deactivation stay native.
     @Test func memberIsNotOfferedThePasswordOrContactsTheServerDisables() {
-        // Arrange
         let capabilities = Self.member(
             capabilities: ServerCapabilities(changePassword: BooleanCapability(enabled: false), threePidChanges: BooleanCapability(enabled: false)))
 
-        // Act
         let answers = Self.policyActions.map { capabilities.availability(of: $0) }
 
-        // Assert
         #expect(
             answers == [
                 .offered, .offered, .offered, .notOfferedByServer(.capability(.changePassword)), .notOfferedByServer(.capability(.threePidChanges)),
@@ -71,47 +62,38 @@ struct AccountPolicyCapabilityTests {
     /// On an OAuth server the native password, contact, sign-out-everywhere and deactivation controls are left out: they
     /// belong on the account page; the profile fields follow their own capability.
     @Test func memberOnAnOAuthServerIsNotOfferedTheNativeAccountActions() throws {
-        // Arrange
         let metadata = AuthServerMetadata(
             issuer: "https://auth.example.org/", authorizationEndpoint: try EndpointURL("https://auth.example.org/authorize"),
             tokenEndpoint: try EndpointURL("https://auth.example.org/token"), accountManagementURI: "https://auth.example.org/account",
             accountManagementActionsSupported: nil)
         let capabilities = Self.member(metadata: .known(metadata))
 
-        // Act
         let answers = Self.policyActions.map { capabilities.availability(of: $0) }
 
-        // Assert
         let page = ActionAvailability.notOfferedByServer(.accountManagementPage)
         #expect(answers == [.offered, .offered, .offered, page, page, page, page])
     }
 
     /// While the server's facts were not read the policy withholds nothing: a member is offered every action it decides.
     @Test func unreadFactsOfferEveryPolicyActionToAMember() {
-        // Arrange
         let capabilities = AccountCapabilities(access: .member, versions: .unknown(.notYetLoaded), policy: .unknown)
 
-        // Act
         let answers = Self.policyActions.map { capabilities.availability(of: $0) }
 
-        // Assert
         #expect(answers == Array(repeating: .offered, count: Self.policyActions.count))
     }
 
     /// A guest on a v1.16 server that manages `displayname` is offered neither its name nor its removal, although ES
     /// 1.4.7's table offers both on that version; on a v1.16 server that leaves the name editable both are offered.
     @Test func guestNameAndItsRemovalFollowTheFieldNotTheVersionAlone() {
-        // Arrange
         let managed = Self.capabilities(
             access: .guest, versions: ["v1.16"], capabilities: ServerCapabilities(profileFields: ProfileFieldsCapability(enabled: true, disallowed: ["displayname"])))
         let editable = Self.capabilities(access: .guest, versions: ["v1.16"], capabilities: ServerCapabilities())
 
-        // Act
         let managedAnswers = [managed.availability(of: .setDisplayName), managed.availability(of: .removeDisplayName)]
         let editableAnswers = [editable.availability(of: .setDisplayName), editable.availability(of: .removeDisplayName)]
         let photo = editable.availability(of: .setProfilePhoto)
 
-        // Assert
         #expect(managedAnswers == Array(repeating: .notOfferedByServer(.capability(.profileFields)), count: 2))
         #expect(editableAnswers == [.offered, .offered])
         #expect(photo == .needsFullAccount)

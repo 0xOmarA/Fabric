@@ -18,7 +18,6 @@ struct KeyMaintenanceTests {
     /// A sync count from a request issued before the last upload response committed is ignored; one issued
     /// after it is recorded, and a count below 25 then asks for a batch while none is on its way.
     @Test func syncCountIssuedBeforeTheUploadResponseIsIgnored() async throws {
-        // Arrange
         let unit = try await CoreUnitStore.make()
         let keys = KeyMaintenance(creator: unit.creator)
         try await unit.write { txn throws(StoreFailure) in
@@ -32,11 +31,9 @@ struct KeyMaintenanceTests {
         let stale = try CommitSeq(report.observed.value - 1)
         let low = try Self.counts(3)
 
-        // Act
         let ignored = try await unit.write { txn throws(StoreFailure) in try keys.applyCounts(low, issuedAt: stale, in: &txn) }
         let accepted = try await unit.write { txn throws(StoreFailure) in try keys.applyCounts(low, issuedAt: report.observed, in: &txn) }
 
-        // Assert
         #expect(ignored == .ignoredStale)
         #expect(accepted == .replenishing)
         #expect(try await unit.intents(of: UploadKeysKind.id) == 1)
@@ -52,7 +49,6 @@ struct KeyMaintenanceTests {
     /// Responses without a count ask for one confirmation per streak: the first omission requests it, the
     /// next ones do not, and a consumed one-time key starts a new streak that asks once more.
     @Test func omittedCountsAskOnceUntilAKeyIsConsumed() async throws {
-        // Arrange
         let unit = try await CoreUnitStore.make()
         let keys = KeyMaintenance(creator: unit.creator)
         try await unit.write { txn throws(StoreFailure) in
@@ -61,7 +57,6 @@ struct KeyMaintenanceTests {
         let issued = try CommitSeq(100)
         let omitted = Knowledge<OneTimeKeyCounts>.unknown(.notReportedByServer)
 
-        // Act
         let decisions = try await unit.write { txn throws(StoreFailure) in
             let first = try keys.applyCounts(omitted, issuedAt: issued, in: &txn)
             let second = try keys.applyCounts(omitted, issuedAt: issued, in: &txn)
@@ -71,7 +66,6 @@ struct KeyMaintenanceTests {
             return [first, second, third, afterConsumption]
         }
 
-        // Assert
         #expect(decisions == [.confirmationRequested, .confirmationAlreadyRequested, .confirmationAlreadyRequested, .confirmationRequested])
         #expect(try await unit.intents(of: UploadKeysKind.id) == 1)
     }
@@ -80,13 +74,11 @@ struct KeyMaintenanceTests {
     /// unknown report (an older server) never rotates, and a report that still lists the algorithm changes
     /// nothing.
     @Test func usedFallbackRotatesOnlyWhenPublishedAndReported() async throws {
-        // Arrange
         let unit = try await CoreUnitStore.make()
         let keys = KeyMaintenance(creator: unit.creator)
         let own = unit.own
         let issued = try CommitSeq(0)
 
-        // Act
         let beforePublication = try await unit.write { txn throws(StoreFailure) in
             try keys.applyFallbackReport(.known([]), issuedAt: issued, in: &txn)
         }
@@ -107,7 +99,6 @@ struct KeyMaintenanceTests {
             ]
         }
 
-        // Assert
         #expect(beforePublication == .unchanged)
         #expect(decisions == [.unchanged, .unchanged, .rotating])
         #expect(try await unit.intents(of: UploadKeysKind.id) == 1)
@@ -119,7 +110,6 @@ struct KeyMaintenanceTests {
     /// confirmation alike. An upload that carried keys ends there, so a server that keeps answering a low count cannot
     /// loop it, and a keyless upload that learns enough keys are left ends too.
     @Test func keylessUploadThatLearnsALowCountContinuesWithAReplenish() async throws {
-        // Arrange
         let unit = try await CoreUnitStore.make()
         let kind = UploadKeysKind(device: unit.own, sender: UnreachableServer(), custody: OpenCustody())
         let fallbackOnly: JSONValue = ["fallback_keys": ["signed_curve25519:AAAAAQ": "key"]]
@@ -130,7 +120,6 @@ struct KeyMaintenanceTests {
         let confirmation = Self.frozen(.confirmCount, body: [:])
         let topUp = Self.frozen(.replenish(.asNeeded), body: withKeys)
 
-        // Act
         let results = try await unit.write { txn throws(StoreFailure) in
             [
                 try kind.record(.upload, low, rotation, in: &txn), try kind.record(.upload, low, confirmation, in: &txn),
@@ -138,7 +127,6 @@ struct KeyMaintenanceTests {
             ].map(Self.continuation)
         }
 
-        // Assert
         #expect(results == [.replenish, .replenish, .done, .done])
     }
 

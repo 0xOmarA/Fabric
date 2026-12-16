@@ -10,13 +10,11 @@ extension FabricMCPRelaySuite {
         /// A first lookup that never answers ends the bridge with the unavailable line and 69 when the window ends,
         /// with nothing on stdout, and not a moment of virtual time before.
         @Test func firstLookupThatNeverAnswersEndsTheBridgeWhenTheWindowEnds() async throws {
-            // Arrange
             let entered = Gate()
             let clock = VirtualClock()
             let terminal = FakeTerminal()
             let pump = makePump(ScriptedUpstream([.hang(entered: entered)]), terminal, clock: clock)
 
-            // Act
             async let exit = pump.run()
             await entered.passed()
             clock.advance(by: .seconds(29))
@@ -24,7 +22,6 @@ extension FabricMCPRelaySuite {
             clock.advance(by: .seconds(1))
             let status = await exit
 
-            // Assert
             #expect(noticesBeforeTheEnd.isEmpty)
             #expect(status == .unavailable)
             #expect(status.status == 69)
@@ -35,7 +32,6 @@ extension FabricMCPRelaySuite {
         /// After a drop, a lookup that never answers still ends at the window's end: the retained listen request's
         /// give-up answer is written, then the fixed line, and the bridge exits 69.
         @Test func reconnectLookupThatNeverAnswersGivesUpAtTheWindowsEnd() async throws {
-            // Arrange
             let entered = Gate()
             let clock = VirtualClock()
             let first = FakeSession()
@@ -45,7 +41,6 @@ extension FabricMCPRelaySuite {
             var sent = first.sent.makeAsyncIterator()
             let giveUp = bytes(#"{"jsonrpc":"2.0","id":"l","error":{"code":-31004}}"#)
 
-            // Act
             async let exit = pump.run()
             terminal.type(bytes("listen\n"))
             _ = await sentUntil(&sent) { $0 == .lineEnd(seq: LineSequence(1)) }
@@ -57,7 +52,6 @@ extension FabricMCPRelaySuite {
             clock.advance(by: .seconds(30))
             let status = await exit
 
-            // Assert
             #expect(outputWhileLookingUp.isEmpty)
             #expect(status == .unavailable)
             #expect(terminal.output == giveUp + Data([0x0A]))

@@ -46,7 +46,6 @@ struct ReturnFramesCompositionTests {
     /// lets go and the window's process takes the account over: no frame empties a pane, and every message row keeps its
     /// view.
     @Test func takingTheAccountOverFromTheBackgroundKeepsEveryRow() async throws {
-        // Arrange
         let bench = try await WindowBench.launch(rooms: 3, messages: 20)
         let open = bench.open
         let window = open.window
@@ -63,7 +62,6 @@ struct ReturnFramesCompositionTests {
         }
         record()
 
-        // Act
         bench.releaseHolder()
         record()
         await open.scene.settle(untilAsync: {
@@ -76,7 +74,6 @@ struct ReturnFramesCompositionTests {
         let remade = views.keys.filter { after[$0] != nil && after[$0] != views[$0] }
         await bench.close()
 
-        // Assert
         #expect(Self.faults(of: frames).isEmpty, "\(frames)")
         #expect(remade.isEmpty, "\(remade.count) rows remade: \(remade.prefix(4))")
     }
@@ -84,7 +81,6 @@ struct ReturnFramesCompositionTests {
     /// A conversation shown with its rows; the Mac sleeps and wakes, and the sync after the wake brings three messages
     /// from Alice: no frame empties a pane, and every message row on screen before keeps its view.
     @Test func aSleepAndAWakeKeepEveryRow() async throws {
-        // Arrange
         let events = ScriptedSystemEvents()
         let open = try await OpenWindow.launch(rooms: 3, messages: 20, systemEvents: events)
         await open.waitUntilOwned()
@@ -101,7 +97,6 @@ struct ReturnFramesCompositionTests {
         }
         record()
 
-        // Act
         events.post(.willSleep)
         await open.scene.settle {
             record()
@@ -124,7 +119,6 @@ struct ReturnFramesCompositionTests {
         let remade = views.keys.filter { after[$0] != nil && after[$0] != views[$0] }
         await open.close()
 
-        // Assert
         #expect(Self.faults(of: frames).isEmpty, "\(frames)")
         #expect(remade.isEmpty, "\(remade.count) rows remade: \(remade.prefix(4))")
     }

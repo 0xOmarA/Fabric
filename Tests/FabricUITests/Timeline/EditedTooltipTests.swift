@@ -30,7 +30,6 @@ struct EditedTooltipTests {
     }
 
     @Test func editedNamesTheEditsTimeToTheMinute() async throws {
-        // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Edited", members: [ListsStore.alice])
         try await store.sync(Self.events())
@@ -45,13 +44,11 @@ struct EditedTooltipTests {
         let point = RowPointerTests.middle(of: mark, in: edited)
         PointerPath(window: window.window).move(to: point)
 
-        // Act
         let tip = Tooltips.tooltip(at: point, in: window.window)
         let plainMark = plain.editedTipFrame
         window.close()
         await store.release()
 
-        // Assert
         let calendar = Calendar.autoupdatingCurrent
         let minutes = Date.FormatStyle(locale: Locale(identifier: "en_US"), calendar: calendar, timeZone: calendar.timeZone).hour().minute()
         let words = { (text: String?) in text.map { TranscriptRowTests.withoutIsolates($0).replacingOccurrences(of: "\u{202F}", with: " ") } }

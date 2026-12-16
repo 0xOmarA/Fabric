@@ -15,13 +15,10 @@ struct CrashMatrixTests {
     /// in order, killed once with the right state recovered, and killed again in recovery wherever the recovery reaches
     /// a boundary of the same name.
     @Test func resumingRecoveryHoldsAtEveryBoundaryKilledOnceAndTwice() async throws {
-        // Arrange
         let scenario = ProbeWrites(labels: ["a", "b"], recovery: .writesWhatIsMissing)
 
-        // Act
         let report = try await CrashMatrix.run(scenario: scenario) { _, labels in Self.exactlyOnce(["a", "b"], labels) }
 
-        // Assert
         #expect(report.findings.map(\.description) == [])
         #expect(report.boundaries.map(\.text) == [
             "lease.afterBump#1",
@@ -39,13 +36,10 @@ struct CrashMatrixTests {
     /// bump, before the first commit, before and after the one commit the successor of the first commit makes). The
     /// killing matrix needs twenty and fourteen killed operations.
     @Test func imagedMatrixJudgesTheKillingMatrixsCasesFromTwoOperationRuns() async throws {
-        // Arrange
         let scenario = ProbeWrites(labels: ["a", "b"], recovery: .writesWhatIsMissing, surviving: .underTheRoot)
 
-        // Act
         let report = try await CrashMatrix.run(scenario: scenario) { _, labels in Self.exactlyOnce(["a", "b"], labels) }
 
-        // Assert
         #expect(report.findings.map(\.description) == [])
         #expect(report.cases.map(\.description) == Self.resumingCases)
         #expect(scenario.operationRuns == 2)
@@ -58,15 +52,12 @@ struct CrashMatrixTests {
     /// reached, the unselected ones included (CR-W13-76).
     @Test(arguments: [CrashSurvivingState.outsideTheRoot, .underTheRoot])
     func selectedMatrixKillsOnlyTheSelectedBoundariesAndStillListsEveryBoundary(surviving: CrashSurvivingState) async throws {
-        // Arrange
         let scenario = ProbeWrites(labels: ["a", "b"], recovery: .writesWhatIsMissing, surviving: surviving)
         let oracle: @Sendable (CrashMatrixCase, [String]) -> [String] = { _, labels in Self.exactlyOnce(["a", "b"], labels) }
 
-        // Act
         let named = try await CrashMatrix.run(scenario: scenario, killing: .named(["store.afterCommit", "probe.afterWrite"]), oracle: oracle)
         let positioned = try await CrashMatrix.run(scenario: scenario, killing: .positions(1..<4), oracle: oracle)
 
-        // Assert
         #expect(named.findings.map(\.description) == [])
         #expect(positioned.findings.map(\.description) == [])
         #expect(named.boundaries.count == 7)
@@ -91,13 +82,10 @@ struct CrashMatrixTests {
     /// each image costs a file-by-file comparison of the root and often a copy, so a case selecting a few boundaries of
     /// a long operation pays for those only (CR-CRYPTO).
     @Test func imagedMatrixImagesTheRootOnlyAtTheSelectedBoundaries() async throws {
-        // Arrange
         let scenario = ProbeWrites(labels: ["a", "b"], recovery: .writesWhatIsMissing, surviving: .underTheRoot)
 
-        // Act
         let report = try await CrashMatrix.run(scenario: scenario, killing: .positions(1..<4)) { _, labels in Self.exactlyOnce(["a", "b"], labels) }
 
-        // Assert
         #expect(report.findings.map(\.description) == [])
         #expect(report.imaged.map(\.text) == ["store.beforeCommit#1", "store.afterCommit#1", "probe.afterWrite(1)#1"])
     }
@@ -105,13 +93,10 @@ struct CrashMatrixTests {
     /// A recovery that writes every label again duplicates whatever the operation committed: the oracle's violation
     /// is reported for exactly the cases whose operation committed something before it died.
     @Test func recoveryThatRepeatsCommittedWritesFailsWhereSomethingWasCommitted() async throws {
-        // Arrange
         let scenario = ProbeWrites(labels: ["a", "b"], recovery: .writesEverythingAgain)
 
-        // Act
         let report = try await CrashMatrix.run(scenario: scenario) { _, labels in Self.exactlyOnce(["a", "b"], labels) }
 
-        // Assert
         let violated = report.findings.compactMap { finding -> String? in
             guard case .oracleViolated(let step, _) = finding else {
                 return nil
@@ -125,13 +110,10 @@ struct CrashMatrixTests {
     /// The imaged matrix finds the same violations as the killing one: each image holds what a kill at its boundary
     /// leaves, so the cases whose operation committed something before the boundary are exactly the violated ones.
     @Test func imagedMatrixReportsTheViolationsOfTheCasesThatCommittedBeforeTheirBoundary() async throws {
-        // Arrange
         let scenario = ProbeWrites(labels: ["a", "b"], recovery: .writesEverythingAgain, surviving: .underTheRoot)
 
-        // Act
         let report = try await CrashMatrix.run(scenario: scenario) { _, labels in Self.exactlyOnce(["a", "b"], labels) }
 
-        // Assert
         let violated = report.findings.compactMap { finding -> String? in
             guard case .oracleViolated(let step, _) = finding else {
                 return nil
@@ -145,13 +127,10 @@ struct CrashMatrixTests {
     /// A scenario whose declared point is reached from a detached task, which does not inherit the scope, fails the
     /// matrix naming that point: no kill could ever happen there.
     @Test func declaredPointReachedFromADetachedTaskFailsTheMatrixNamingIt() async throws {
-        // Arrange
         let scenario = DetachedPoint()
 
-        // Act
         let report = try await CrashMatrix.run(scenario: scenario) { _, _ in [] }
 
-        // Assert
         #expect(report.findings == [.namedPointNotReached("probe.detached")])
         #expect(report.boundaries.isEmpty)
     }
@@ -159,13 +138,10 @@ struct CrashMatrixTests {
     /// An operation that writes one more label on its second run makes the two dry runs differ, and the matrix stops
     /// there instead of killing at boundaries that do not repeat.
     @Test func dryRunsThatDifferFailTheMatrixBeforeAnyKill() async throws {
-        // Arrange
         let scenario = ProbeWrites(labels: ["a"], recovery: .writesWhatIsMissing, extraLabelOnRun: 2)
 
-        // Act
         let report = try await CrashMatrix.run(scenario: scenario) { _, _ in [] }
 
-        // Assert
         #expect(report.findings == [
             .dryRunsDiffer(
                 first: ["lease.afterBump#1", "store.beforeCommit#1", "store.afterCommit#1", "probe.afterWrite(1)#1"],
@@ -180,13 +156,10 @@ struct CrashMatrixTests {
     /// An operation that stops writing its second label after the dry runs never reaches the second label's
     /// boundaries when the matrix kills there: each such kill is reported as missed, with the run surviving.
     @Test func aKillThatNeverFiresAtItsBoundaryIsReportedAsMissed() async throws {
-        // Arrange
         let scenario = ProbeWrites(labels: ["a", "b"], recovery: .writesWhatIsMissing, lastLabelUntilRun: 2)
 
-        // Act
         let report = try await CrashMatrix.run(scenario: scenario) { _, _ in [] }
 
-        // Assert
         #expect(report.findings.map(\.description) == [
             "kill at store.beforeCommit#2 did not fire exactly there: survived",
             "kill at store.afterCommit#2 did not fire exactly there: survived",
@@ -197,13 +170,10 @@ struct CrashMatrixTests {
     /// A commit to the world's store from a detached task is an out-of-scope fault of the run that made it: both dry
     /// runs record it (the kill at the acquisition's bump stops the operation before it commits).
     @Test func aCommitUnderTheRootFromOutsideTheScopeIsAFinding() async throws {
-        // Arrange
         let scenario = DetachedCommit()
 
-        // Act
         let report = try await CrashMatrix.run(scenario: scenario) { _, _ in [] }
 
-        // Assert
         let steps = report.findings.compactMap { finding -> String? in
             guard case .outOfScopeFault(let step, .unscopedReach(let point)) = finding else {
                 return nil

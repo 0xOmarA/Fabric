@@ -16,7 +16,6 @@ struct IdentityResetCapabilityTests {
     /// that Bob reads too, and this Mac is signed by the new self-signing key and stays verified.
     @Test func resetIdentityPublishesANewIdentityThatSignsThisMac() async throws {
         try await SecurityPeers.run { scenario, peers in
-            // Arrange
             let bob = try await peers.person(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
@@ -25,13 +24,11 @@ struct IdentityResetCapabilityTests {
             let mac = try app.device
             let before = try #require(try await scenario.server.publishedKeys(of: alice.userID, device: mac, as: alice).master)
 
-            // Act
             let result = try await app.perform(.resetIdentity, password: alice.password)
             try await app.settle(identity: "This Mac verified by the new identity") { $0 == .verified }
             let after = try await scenario.server.publishedKeys(of: alice.userID, device: mac, as: alice)
             let seenByBob = try await scenario.server.publishedKeys(of: alice.userID, device: mac, as: bob.account)
 
-            // Assert
             #expect(result.succeeded)
             #expect(after.master != nil)
             #expect(after.master?.key != before.key)

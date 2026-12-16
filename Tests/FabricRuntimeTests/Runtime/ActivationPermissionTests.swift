@@ -14,7 +14,6 @@ struct ActivationPermissionTests {
     /// nothing was asked.
     @Test
     func activationOfTheUIRoleRequestsAnUndecidedPermission() async throws {
-        // Arrange
         let presenter = UndecidedPresenter()
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(presenting: .given(presenter), time: time.timeSource)
@@ -24,13 +23,11 @@ struct ActivationPermissionTests {
         await time.settle()
         let requestsBeforeActivation = await presenter.requests
 
-        // Act
         await runtime.activated()
         await presenter.waitForRequest()
         await runtime.quit(.terminating)
         await running.value
 
-        // Assert
         #expect(requestsBeforeActivation == 0)
         #expect(await presenter.requests == 1)
     }

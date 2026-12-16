@@ -21,7 +21,6 @@ struct DeviceTrackingIntegrationTests {
     @Test
     func failingRemoteUserIsAskedAgainOnAGrowingPause() async throws {
         try await E2EEScenario.with { scenario in
-            // Arrange
             try await scenario.device.settle()
             try await scenario.device.sync()
             try await scenario.device.settle()
@@ -40,7 +39,6 @@ struct DeviceTrackingIntegrationTests {
                 try await scenario.device.settle()
             }
 
-            // Act
             try await look()
             let atLeaseStart = queries()
             for _ in 0..<5 {
@@ -60,7 +58,6 @@ struct DeviceTrackingIntegrationTests {
             try await look()
             let atFourMore = queries()
 
-            // Assert
             #expect(afterFirstQuery == 1)
             #expect(atLeaseStart == 2)
             #expect(afterIdle == 2)
@@ -87,7 +84,6 @@ struct DeviceTrackingIntegrationTests {
     @Test
     func ownNewDeviceIsQueriedWithoutAnyEncryptedRoom() async throws {
         try await E2EEScenario.with { scenario in
-            // Arrange
             try await scenario.device.settle()
             try await scenario.device.sync()
             try await scenario.device.settle()
@@ -103,11 +99,9 @@ struct DeviceTrackingIntegrationTests {
                 throw error
             }
 
-            // Act
             try await scenario.device.sync()
             try await scenario.device.settle()
 
-            // Assert
             let alice = scenario.alice.userID
             let stored = try await scenario.device.store.read { txn throws(StoreFailure) -> [StoredDevice] in
                 guard case .interned(let nid) = try txn.lookup(alice) else { return [] }

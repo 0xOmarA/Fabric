@@ -17,62 +17,47 @@ struct TestWindowGuardTests {
 
     /// The guard replaced the window and menu calls in this test process, which has AppKit.
     @Test func guardIsInstalledInATestProcessWithAppKit() {
-        // Arrange
         _ = NSScreen.self
 
-        // Act
         let watching = TestWindows.isWatching
 
-        // Assert
         #expect(watching)
     }
 
     /// A frame on the external display, as the test window's text input bubble stood at (445, 483) on 2026-11-13, is
     /// named with the display it touches.
     @Test func frameOnAnotherDisplayNamesThatDisplay() {
-        // Arrange
         let bubble = CGRect(x: 445, y: 483, width: 121, height: 59)
 
-        // Act
         let touched = fabric_test_windows_touched(bubble, Self.screens, 1)
 
-        // Assert
         #expect(touched == NSStringFromRect(Self.external))
     }
 
     /// A frame on the requested display alone touches nothing else.
     @Test func frameOnTheRequestedDisplayTouchesNoOther() {
-        // Arrange
         let window = CGRect(x: -1500, y: 200, width: 800, height: 600)
 
-        // Act
         let touched = fabric_test_windows_touched(window, Self.screens, 1)
 
-        // Assert
         #expect(touched == nil)
     }
 
     /// A frame across the border is named: part of it shows on the other display.
     @Test func frameAcrossTheBorderNamesTheOtherDisplay() {
-        // Arrange
         let window = CGRect(x: -400, y: 200, width: 800, height: 600)
 
-        // Act
         let touched = fabric_test_windows_touched(window, Self.screens, 1)
 
-        // Assert
         #expect(touched == NSStringFromRect(Self.external))
     }
 
     /// With the requested display not attached (no target), every display a frame touches is named.
     @Test func withoutTheRequestedDisplayEveryTouchedDisplayIsNamed() {
-        // Arrange
         let window = CGRect(x: 100, y: 100, width: 10, height: 10)
 
-        // Act
         let touched = fabric_test_windows_touched(window, Self.screens, UInt(NSNotFound))
 
-        // Assert
         #expect(touched == NSStringFromRect(Self.external))
     }
 }
